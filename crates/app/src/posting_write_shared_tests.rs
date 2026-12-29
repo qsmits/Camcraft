@@ -27,7 +27,11 @@ fn one_new_name_given_twice_is_refused_by_name() {
     let err = write_all(&[(&a, "FIRST"), (&again, "SECOND")]).expect_err("one file, two programs");
     assert!(err.contains("both names reach one file"), "says why: {err}");
     assert!(err.matches("job_1.nc").count() >= 2, "names the two: {err}");
-    assert!(listing(dir).is_empty(), "nothing written, no temp left: {:?}", listing(dir));
+    assert!(
+        listing(dir).is_empty(),
+        "nothing written, no temp left: {:?}",
+        listing(dir)
+    );
 }
 
 #[test]
@@ -37,10 +41,17 @@ fn one_old_file_given_twice_keeps_its_text() {
     let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
     std::fs::write(&a, "OLD").expect("old");
     std::fs::write(&b, "OLD B").expect("old b");
-    let err = write_all(&[(&a, "FIRST"), (&b, "B"), (&dir.join(".").join("job_1.nc"), "SECOND")])
-        .expect_err("one file, two programs");
+    let err = write_all(&[
+        (&a, "FIRST"),
+        (&b, "B"),
+        (&dir.join(".").join("job_1.nc"), "SECOND"),
+    ])
+    .expect_err("one file, two programs");
     assert!(err.contains("both names reach one file"), "{err}");
-    assert_eq!((read(&a), read(&b)), ("OLD".to_string(), "OLD B".to_string()));
+    assert_eq!(
+        (read(&a), read(&b)),
+        ("OLD".to_string(), "OLD B".to_string())
+    );
     assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"]);
 }
 
@@ -67,7 +78,10 @@ mod unix {
         link_two(&shared, &two);
 
         let err = write_all(&[(&one, "MOUNT-ONE"), (&two, "MOUNT-TWO")]).expect_err("must refuse");
-        assert!(err.contains("job_MOUNT-ONE.nc") && err.contains("job_MOUNT-TWO.nc"), "names the two: {err}");
+        assert!(
+            err.contains("job_MOUNT-ONE.nc") && err.contains("job_MOUNT-TWO.nc"),
+            "names the two: {err}"
+        );
         assert!(err.contains("both names reach one file"), "says why: {err}");
         if expect_symlinks {
             assert!(err.contains("mount.nc"), "names the file: {err}");
@@ -78,7 +92,13 @@ mod unix {
         assert_eq!(listing(&share), ["mount.nc"], "no temp left at the target");
         if expect_symlinks {
             for link in [&one, &two] {
-                assert!(std::fs::symlink_metadata(link).expect("meta").file_type().is_symlink(), "still a link");
+                assert!(
+                    std::fs::symlink_metadata(link)
+                        .expect("meta")
+                        .file_type()
+                        .is_symlink(),
+                    "still a link"
+                );
             }
         }
     }
@@ -122,7 +142,10 @@ mod unix {
         std::fs::write(&file, "OLD").expect("old");
         symlink(&file, &link).expect("link");
         let err = write_all(&[(&file, "ONE"), (&link, "TWO")]).expect_err("must refuse");
-        assert!(err.contains("job_1.nc") && err.contains("job_2.nc"), "{err}");
+        assert!(
+            err.contains("job_1.nc") && err.contains("job_2.nc"),
+            "{err}"
+        );
         assert_eq!(read(&file), "OLD");
     }
 
@@ -133,22 +156,36 @@ mod unix {
     fn a_free_name_that_reaches_an_earlier_new_program_is_refused() {
         let tmp = tempfile::tempdir().expect("temp folder");
         let dir = tmp.path();
-        let (a, b, c) = (dir.join("job_1.nc"), dir.join("job_2.nc"), dir.join("job_3.nc"));
+        let (a, b, c) = (
+            dir.join("job_1.nc"),
+            dir.join("job_2.nc"),
+            dir.join("job_3.nc"),
+        );
         std::fs::write(&c, "OLD C").expect("old c");
         let mut placed = 0;
-        let err = write_all_with(&[(&c, "NEW C"), (&a, "NEW A"), (&b, "NEW B")], |new, target| {
-            std::fs::rename(new, target)?;
-            placed += 1;
-            if placed == 2 {
-                // job_2.nc now reaches job_1.nc, as a second spelling would.
-                symlink(target, &b)?;
-            }
-            Ok(())
-        })
+        let err = write_all_with(
+            &[(&c, "NEW C"), (&a, "NEW A"), (&b, "NEW B")],
+            |new, target| {
+                std::fs::rename(new, target)?;
+                placed += 1;
+                if placed == 2 {
+                    // job_2.nc now reaches job_1.nc, as a second spelling would.
+                    symlink(target, &b)?;
+                }
+                Ok(())
+            },
+        )
         .expect_err("must refuse");
-        assert!(err.contains("job_1.nc") && err.contains("job_2.nc"), "{err}");
+        assert!(
+            err.contains("job_1.nc") && err.contains("job_2.nc"),
+            "{err}"
+        );
         assert_eq!(read(&c), "OLD C", "the earlier old file is put back");
         assert!(!a.exists(), "the new job_1.nc is removed");
-        assert_eq!(listing(dir), ["job_2.nc", "job_3.nc"], "no temp or backup left");
+        assert_eq!(
+            listing(dir),
+            ["job_2.nc", "job_3.nc"],
+            "no temp or backup left"
+        );
     }
 }

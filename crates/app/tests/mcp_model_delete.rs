@@ -2,7 +2,7 @@
 //! Gate map: covers app::mcp::model_tools, app::commands::delete_entity.
 
 use camcraft_app::mcp::Server;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct Client {
     server: Server,
@@ -141,10 +141,12 @@ fn delete_model_refuses_an_operation_source_without_history() {
     c.op("part");
     c.refused(json!({ "name": "part" }), &["part", "F1"]);
     c.ok("undo", json!({}));
-    assert!(c.job()["operations"]
-        .as_array()
-        .expect("operations")
-        .is_empty());
+    assert!(
+        c.job()["operations"]
+            .as_array()
+            .expect("operations")
+            .is_empty()
+    );
 }
 
 #[test]

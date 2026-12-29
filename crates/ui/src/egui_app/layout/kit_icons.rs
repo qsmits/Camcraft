@@ -147,11 +147,16 @@ mod tests {
             let r = icons::resolve(name);
             assert!(!r.placeholder, "{name} resolves to the placeholder");
             for dark in [false, true] {
-                let doc = icons::doc_for(r.master, 16).unwrap_or_else(|| panic!("{name} has no master"));
+                let doc =
+                    icons::doc_for(r.master, 16).unwrap_or_else(|| panic!("{name} has no master"));
                 let look = Look::themed(dark, r.accent, solidcraft_theme::ColorVision::default());
-                let pm = icons::render(doc, look, 16).unwrap_or_else(|| panic!("{name} does not render"));
+                let pm = icons::render(doc, look, 16)
+                    .unwrap_or_else(|| panic!("{name} does not render"));
                 let inked = pm.pixels().iter().filter(|p| p.alpha() > 0).count();
-                assert!(inked >= 16, "{name} (dark {dark}) paints {inked} pixels of 256");
+                assert!(
+                    inked >= 16,
+                    "{name} (dark {dark}) paints {inked} pixels of 256"
+                );
             }
         }
     }
@@ -201,19 +206,29 @@ mod tests {
     fn a_seam_drop_down_paints_its_chevron() {
         let field = Arc::new(Mutex::new(Rect::NOTHING));
         let seen = Arc::clone(&field);
-        let mut h = Harness::builder().with_size(Vec2::new(300.0, 120.0)).build_ui(move |ui| {
-            let mut selected = 1;
-            let r = super::super::kit_dropdown(ui, "coolant", &mut selected, &["Off", "Flood", "Mist"], 140.0);
-            if let Ok(mut f) = seen.lock() {
-                *f = r.rect;
-            }
-        });
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(300.0, 120.0))
+            .build_ui(move |ui| {
+                let mut selected = 1;
+                let r = super::super::kit_dropdown(
+                    ui,
+                    "coolant",
+                    &mut selected,
+                    &["Off", "Flood", "Mist"],
+                    140.0,
+                );
+                if let Ok(mut f) = seen.lock() {
+                    *f = r.rect;
+                }
+            });
         h.run_steps(2);
         let field = field.lock().map(|f| *f).unwrap_or(Rect::NOTHING);
         assert!(field.is_positive(), "the drop-down was laid out");
         let meshes = icon_meshes(&h);
         assert!(
-            meshes.iter().any(|m| field.expand(1.0).contains_rect(*m) && m.center().x > field.center().x),
+            meshes
+                .iter()
+                .any(|m| field.expand(1.0).contains_rect(*m) && m.center().x > field.center().x),
             "no chevron painted in the right half of the drop-down {field:?}; icon meshes: {meshes:?}"
         );
     }

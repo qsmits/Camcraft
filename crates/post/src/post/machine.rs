@@ -6,7 +6,7 @@
 //! Clean-Room Protocol). The grammar and every key name are ours.
 
 use super::machine_rotary::is_rotary_letter;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Parse the file text (syntax only; absent fields default at read
 /// time, so a minimal file is legal).
@@ -57,7 +57,8 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
         if let Some(f) = a.feed {
             speeds.insert("normal".to_owned(), json!(f));
         }
-        let mut axis = json!({ "letter": a.name, "direction": direction, "speeds": Value::Object(speeds) });
+        let mut axis =
+            json!({ "letter": a.name, "direction": direction, "speeds": Value::Object(speeds) });
         if let (Some((lo, hi)), Some(o)) = (a.travel, axis.as_object_mut()) {
             o.insert("travel".to_owned(), json!([lo, hi])); // #1882
         }
@@ -87,7 +88,11 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
     }
     if !m.spindle_ranges.is_empty() {
         // #170: the hand-changed speed ranges, [[low, high], ...] rpm.
-        let rs: Vec<Value> = m.spindle_ranges.iter().map(|(lo, hi)| json!([lo, hi])).collect();
+        let rs: Vec<Value> = m
+            .spindle_ranges
+            .iter()
+            .map(|(lo, hi)| json!([lo, hi]))
+            .collect();
         head.insert("spindleRanges".to_owned(), Value::Array(rs));
     }
     if let Some(b) = m.rigid_tapping {
@@ -156,7 +161,10 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
     if let Some(h) = m.marking_head
         && let Some(o) = out.as_object_mut()
     {
-        o.insert("markingHead".to_owned(), json!({ "dx": h.dx, "dy": h.dy, "on": h.on_code, "off": h.off_code }));
+        o.insert(
+            "markingHead".to_owned(),
+            json!({ "dx": h.dx, "dy": h.dy, "on": h.on_code, "off": h.off_code }),
+        );
     }
     // #671: a declared plasma table says so, for the plasma post's
     // machine check; every other mirror is unchanged.
@@ -185,8 +193,10 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
     // a wire mirror keeps main's two keys, plus its condition table when
     // the file states one (#3214).
     let k = crate::machine::kind(Some(m));
-    if matches!(k, crate::machine::Kind::WireEdm | crate::machine::Kind::SinkerEdm)
-        && let Some(o) = out.as_object_mut()
+    if matches!(
+        k,
+        crate::machine::Kind::WireEdm | crate::machine::Kind::SinkerEdm
+    ) && let Some(o) = out.as_object_mut()
     {
         o.insert("kind".to_owned(), json!(k.word()));
         let awt = m.edm.as_ref().and_then(|e| e.awt);
@@ -196,7 +206,10 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
         {
             eo.insert("orbits".to_owned(), json!(e.orbits));
             eo.insert("pickup".to_owned(), json!(e.pickup));
-            eo.insert("conditions".to_owned(), serde_json::to_value(&e.conditions).unwrap_or_else(|_| json!([])));
+            eo.insert(
+                "conditions".to_owned(),
+                serde_json::to_value(&e.conditions).unwrap_or_else(|_| json!([])),
+            );
         } else if let (Some(e), Some(eo)) = (m.edm.as_ref(), edm.as_object_mut())
             && !e.conditions.is_empty()
         {
@@ -204,7 +217,10 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
             // the Sodick post can state the gap the kerf used and flag an
             // EXAMPLE row. Only when stated: a wire file with no table
             // mirrors exactly as before.
-            eo.insert("conditions".to_owned(), serde_json::to_value(&e.conditions).unwrap_or_else(|_| json!([])));
+            eo.insert(
+                "conditions".to_owned(),
+                serde_json::to_value(&e.conditions).unwrap_or_else(|_| json!([])),
+            );
         }
         // #1499: a wire's stated tank and flushing, as their words - only
         // when stated, so a mirror that states neither is main's.
@@ -291,22 +307,25 @@ pub(super) fn flatten(m: &Value) -> Value {
         get(m, &["kinematics", "static", "head", "spindle", "max"]).or(get(m, &["spindleMax"])),
         0.0,
     );
-    let coolants: Vec<Value> = get(m, &["kinematics", "static", "head", "toolStation", "coolants"])
-        .or(get(m, &["coolants"]))
-        .and_then(Value::as_array)
-        .map(|c| {
-            c.iter()
-                .map(|e| {
-                    e.as_str().map(Value::from).unwrap_or_else(|| {
-                        json!({
-                            "name": get(e, &["name"]).and_then(Value::as_str).unwrap_or(""),
-                            "mCode": get(e, &["mCode"]).and_then(Value::as_str).unwrap_or(""),
-                        })
+    let coolants: Vec<Value> = get(
+        m,
+        &["kinematics", "static", "head", "toolStation", "coolants"],
+    )
+    .or(get(m, &["coolants"]))
+    .and_then(Value::as_array)
+    .map(|c| {
+        c.iter()
+            .map(|e| {
+                e.as_str().map(Value::from).unwrap_or_else(|| {
+                    json!({
+                        "name": get(e, &["name"]).and_then(Value::as_str).unwrap_or(""),
+                        "mCode": get(e, &["mCode"]).and_then(Value::as_str).unwrap_or(""),
                     })
                 })
-                .collect()
-        })
-        .unwrap_or_default();
+            })
+            .collect()
+    })
+    .unwrap_or_default();
     let (rotaries, rtcp, sign_convention) = super::machine_rotary::props_rotaries_and_rtcp(m);
     // The spindle inventory (M5.3 C): the mirror's stated count, the
     // serde mirror's field, or - through the raw door - the same
@@ -408,7 +427,9 @@ fn safe_retract_z(m: &Value) -> Option<f64> {
         return z.is_finite().then_some(z);
     }
     if get(m, &["kinematics", "default", "parts"]).is_some() {
-        return crate::machine::parse_mch(&m.to_string()).ok()?.safe_retract_z;
+        return crate::machine::parse_mch(&m.to_string())
+            .ok()?
+            .safe_retract_z;
     }
     None
 }

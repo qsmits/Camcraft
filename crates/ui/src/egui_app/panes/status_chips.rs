@@ -19,7 +19,10 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     let post = posting::post_label(&state.world);
     [
         (state.units().suffix().to_owned(), "Units"),
-        (crate::gizmo_label::offset_words(&state.world, active.as_deref()), "Work offset"),
+        (
+            crate::gizmo_label::offset_words(&state.world, active.as_deref()),
+            "Work offset",
+        ),
         (post_chip(state, &post), "Post"),
     ]
 }
@@ -28,17 +31,19 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
 pub(crate) const EXPERIMENTAL: &str = "experimental";
 
 /// The chip's hover text: what the word means and how to leave it.
-const EXPERIMENTAL_TIP: &str =
-    "The V2 path planner (DEBUGGING V2 PATHS) made the path of the selected operation; it is not posted";
+const EXPERIMENTAL_TIP: &str = "The V2 path planner (DEBUGGING V2 PATHS) made the path of the selected operation; it is not posted";
 
 /// "experimental" when the selected operation's path on record is a V2
 /// path (#8179): the app's one test (`planner_choice::is_v2_path`), the
 /// same that holds the post, so each kind that V2 plans shows it.
 #[must_use]
 pub(crate) fn experimental(state: &State) -> Option<&'static str> {
-    let crate::state::UiTarget::Operation(name) = state.pane_target() else { return None };
+    let crate::state::UiTarget::Operation(name) = state.pane_target() else {
+        return None;
+    };
     let entity = camcraft_app::model::find_by_name(&state.world, &name)?;
-    camcraft_app::operation::planner_choice::is_v2_path(&state.world, &entity).then_some(EXPERIMENTAL)
+    camcraft_app::operation::planner_choice::is_v2_path(&state.world, &entity)
+        .then_some(EXPERIMENTAL)
 }
 
 /// The post chip before a machine or a post is chosen.
@@ -64,7 +69,10 @@ fn post_chip(state: &State, label: &str) -> String {
     // post as if it were chosen. Until a machine or a post is chosen, say so.
     let active = setup::active(&state.world);
     let (path, machine) = camcraft_app::setup_mount::machine_of(&state.world, active.as_deref());
-    if machine.is_none() && path.is_empty() && posting::post_of(&state.world) == camcraft_app::schema::PostRef::Builtin {
+    if machine.is_none()
+        && path.is_empty()
+        && posting::post_of(&state.world) == camcraft_app::schema::PostRef::Builtin
+    {
         return NO_POST.to_owned();
     }
     let text = post_text(label);
@@ -79,7 +87,11 @@ fn post_chip(state: &State, label: &str) -> String {
 fn post_text(label: &str) -> String {
     let name = label.split(" (built-in").next().unwrap_or(label);
     let tail = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    if tail.is_empty() { "custom post".to_owned() } else { tail.to_owned() }
+    if tail.is_empty() {
+        "custom post".to_owned()
+    } else {
+        tail.to_owned()
+    }
 }
 
 fn chip(ui: &mut Ui, text: &str, what: &str, ink: egui::Color32) -> Response {
@@ -117,7 +129,13 @@ mod tests {
 
     fn with_setup() -> State {
         let mut state = State::new();
-        run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+        run(
+            &mut state,
+            CommandKind::CreateSetup {
+                name: None,
+                datum_from: None,
+            },
+        );
         state
     }
 
@@ -134,7 +152,15 @@ mod tests {
     }
 
     fn place(state: &mut State) {
-        run(state, CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        run(
+            state,
+            CommandKind::SetWcs {
+                pos: [0.0; 3],
+                roll_deg: 0.0,
+                pitch_deg: 0.0,
+                yaw_deg: 0.0,
+            },
+        );
     }
 
     /// The chip text and the setup tree's WCS word for the active setup.
@@ -156,7 +182,10 @@ mod tests {
     fn the_offset_chip_equals_the_setup_tree_on_heidenhain_preset_1() {
         let mut state = with_setup();
         place(&mut state);
-        run(&mut state, CommandKind::SelectPostNamed("Heidenhain".into()));
+        run(
+            &mut state,
+            CommandKind::SelectPostNamed("Heidenhain".into()),
+        );
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "preset 1");
         assert_eq!(chip, tree);
@@ -166,8 +195,17 @@ mod tests {
     fn the_offset_chip_equals_the_setup_tree_on_a_named_extended_offset() {
         let mut state = with_setup();
         place(&mut state);
-        run(&mut state, CommandKind::SelectPostNamed("Tormach PathPilot".into()));
-        run(&mut state, CommandKind::SetSetupWorkOffset { setup: "Setup1".into(), slot: Some(9) });
+        run(
+            &mut state,
+            CommandKind::SelectPostNamed("Tormach PathPilot".into()),
+        );
+        run(
+            &mut state,
+            CommandKind::SetSetupWorkOffset {
+                setup: "Setup1".into(),
+                slot: Some(9),
+            },
+        );
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "G54.1 P10");
         assert_eq!(chip, tree);
@@ -177,10 +215,17 @@ mod tests {
     fn the_post_chip_flags_a_post_that_does_not_serve_the_machine() {
         // #5489: a mill post on a wire EDM says so on the chip.
         let mut state = State::new();
-        run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
+        run(
+            &mut state,
+            CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()),
+        );
         assert_eq!(texts(&state)[2].0, "Fanuc - not for wire EDM");
         run(&mut state, CommandKind::Undo);
-        assert_eq!(texts(&state)[2].0, super::NO_POST, "undo: no machine, and no post chosen");
+        assert_eq!(
+            texts(&state)[2].0,
+            super::NO_POST,
+            "undo: no machine, and no post chosen"
+        );
     }
 
     /// The walk of 22 Dec: a new document with no machine names no post;
@@ -190,10 +235,20 @@ mod tests {
         let mut state = State::new();
         assert_eq!(texts(&state)[2].0, super::NO_POST);
         run(&mut state, CommandKind::SelectPostNamed("Fanuc".into()));
-        assert_eq!(texts(&state)[2].0, "Fanuc", "a post chosen by name is named");
+        assert_eq!(
+            texts(&state)[2].0,
+            "Fanuc",
+            "a post chosen by name is named"
+        );
         run(&mut state, CommandKind::Undo);
-        run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
-        assert!(texts(&state)[2].0.starts_with("Fanuc"), "a machine: its post is named");
+        run(
+            &mut state,
+            CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()),
+        );
+        assert!(
+            texts(&state)[2].0.starts_with("Fanuc"),
+            "a machine: its post is named"
+        );
     }
 
     /// The walk of 22 Dec: the setup page and the Browser row say what the
@@ -203,7 +258,10 @@ mod tests {
         let mut state = State::new();
         assert_eq!(super::setup_post_words(&state.world, None), super::NO_POST);
         run(&mut state, CommandKind::SelectPostNamed("Fanuc".into()));
-        assert!(super::setup_post_words(&state.world, None).starts_with("Fanuc"), "a chosen post is named");
+        assert!(
+            super::setup_post_words(&state.world, None).starts_with("Fanuc"),
+            "a chosen post is named"
+        );
     }
 
     #[test]

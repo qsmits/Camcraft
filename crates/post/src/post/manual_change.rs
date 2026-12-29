@@ -11,8 +11,8 @@
 //! `coolantModes`, `afterModes`) and the machine-file grammar of #3181. No
 //! vendor material.
 
-use super::js::Script;
 use super::PostError;
+use super::js::Script;
 use serde_json::Value;
 
 /// The manual tool change modes of the machine-file grammar (#3181).
@@ -38,7 +38,10 @@ pub fn refusal(s: &mut Script, mch: &Value) -> Result<Option<String>, PostError>
     let what = if declared.is_empty() {
         "does not declare manualToolChange (it writes no stop for a manual tool change)".to_owned()
     } else {
-        format!("handles only the manual tool change modes {}", declared.join(", "))
+        format!(
+            "handles only the manual tool change modes {}",
+            declared.join(", ")
+        )
     };
     Ok(Some(format!(
         "{machine} changes tools by hand (tooling.tool_change = \"{mode}\"), but {who} {what} - the program would run on with the old tool and the new tool's length; pick a post that writes the manual tool change for this machine"
@@ -68,22 +71,41 @@ mod tests {
     fn a_manual_machine_needs_the_declared_mode() {
         let mut none = Script::load("description = \"Plain ISO (3-axis mill)\";").expect("loads");
         for mode in MANUAL_MODES {
-            let why = refusal(&mut none, &manual(mode)).expect("reads").expect("refused");
-            assert!(why.contains("the machine Hand Mill changes tools by hand"), "{why}");
-            assert!(why.contains("the Plain ISO post does not declare manualToolChange"), "{why}");
+            let why = refusal(&mut none, &manual(mode))
+                .expect("reads")
+                .expect("refused");
+            assert!(
+                why.contains("the machine Hand Mill changes tools by hand"),
+                "{why}"
+            );
+            assert!(
+                why.contains("the Plain ISO post does not declare manualToolChange"),
+                "{why}"
+            );
             assert!(why.contains(mode), "{why}");
         }
         let mut top = Script::load("manualToolChange = [\"manual-retract-top\"];").expect("loads");
-        assert_eq!(refusal(&mut top, &manual("manual-retract-top")).expect("reads"), None);
-        let why = refusal(&mut top, &manual("manual")).expect("reads").expect("refused");
-        assert!(why.contains("handles only the manual tool change modes manual-retract-top"), "{why}");
+        assert_eq!(
+            refusal(&mut top, &manual("manual-retract-top")).expect("reads"),
+            None
+        );
+        let why = refusal(&mut top, &manual("manual"))
+            .expect("reads")
+            .expect("refused");
+        assert!(
+            why.contains("handles only the manual tool change modes manual-retract-top"),
+            "{why}"
+        );
     }
 
     #[test]
     fn an_automatic_or_unstated_change_never_asks_the_manifest() {
         let mut none = Script::load("function onOpen() {}").expect("loads");
         assert_eq!(refusal(&mut none, &manual("changer")).expect("reads"), None);
-        assert_eq!(refusal(&mut none, &json!({ "name": "VMC" })).expect("reads"), None);
+        assert_eq!(
+            refusal(&mut none, &json!({ "name": "VMC" })).expect("reads"),
+            None
+        );
         assert_eq!(refusal(&mut none, &Value::Null).expect("reads"), None);
     }
 }

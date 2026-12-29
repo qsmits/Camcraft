@@ -72,7 +72,12 @@ fn bounds(tris: &[Triangle]) -> (Point3, Point3) {
     let inf = f64::INFINITY;
     tris.iter().flat_map(|t| [t.a, t.b, t.c]).fold(
         (Point3::new(inf, inf, inf), Point3::new(-inf, -inf, -inf)),
-        |(l, h), p| (Point3::new(l.x.min(p.x), l.y.min(p.y), l.z.min(p.z)), Point3::new(h.x.max(p.x), h.y.max(p.y), h.z.max(p.z))),
+        |(l, h), p| {
+            (
+                Point3::new(l.x.min(p.x), l.y.min(p.y), l.z.min(p.z)),
+                Point3::new(h.x.max(p.x), h.y.max(p.y), h.z.max(p.z)),
+            )
+        },
     )
 }
 
@@ -82,7 +87,11 @@ fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
     } else if t >= 1.0 {
         b
     } else {
-        Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+        Point3::new(
+            a.x + (b.x - a.x) * t,
+            a.y + (b.y - a.y) * t,
+            a.z + (b.z - a.z) * t,
+        )
     }
 }
 
@@ -97,7 +106,11 @@ impl Keepout {
     /// world facets into the kernel's frame (the identity for a world
     /// frame).
     #[must_use]
-    pub fn of(spec: &AvoidSpec, r: f64, map: &dyn Fn(&[Triangle]) -> Vec<Triangle>) -> Option<Keepout> {
+    pub fn of(
+        spec: &AvoidSpec,
+        r: f64,
+        map: &dyn Fn(&[Triangle]) -> Vec<Triangle>,
+    ) -> Option<Keepout> {
         let items: Vec<Item> = spec
             .items
             .iter()
@@ -107,13 +120,22 @@ impl Keepout {
                     let (a, b) = (Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]));
                     world.push(Triangle::new(a, b, b));
                 }
-                let tris: Vec<Triangle> =
-                    map(&world).into_iter().filter(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite()).collect();
+                let tris: Vec<Triangle> = map(&world)
+                    .into_iter()
+                    .filter(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
+                    .collect();
                 if tris.is_empty() {
                     return None;
                 }
                 let (lo, hi) = bounds(&tris);
-                Some(Item { label: it.label.clone(), tris, lo, hi, stops: Cell::new(0), first: Cell::new(None) })
+                Some(Item {
+                    label: it.label.clone(),
+                    tris,
+                    lo,
+                    hi,
+                    stops: Cell::new(0),
+                    first: Cell::new(None),
+                })
             })
             .collect();
         if items.is_empty() {
@@ -122,29 +144,60 @@ impl Keepout {
         let c = &spec.cutter;
         let clearance = spec.clearance.max(0.0);
         let flute = (c.flute_len - r).max(0.0);
-        let shank_r = if c.shank_radius.is_finite() { c.shank_radius.max(0.0) } else { 0.0 };
-        let shank = if c.shank_len.is_finite() { c.shank_len.max(0.0) } else { 0.0 };
-        Some(Keepout { items, clearance, reach: r + clearance + AVOID_PAD, flute, shank_r, shank })
+        let shank_r = if c.shank_radius.is_finite() {
+            c.shank_radius.max(0.0)
+        } else {
+            0.0
+        };
+        let shank = if c.shank_len.is_finite() {
+            c.shank_len.max(0.0)
+        } else {
+            0.0
+        };
+        Some(Keepout {
+            items,
+            clearance,
+            reach: r + clearance + AVOID_PAD,
+            flute,
+            shank_r,
+            shank,
+        })
     }
 
     /// The distances the trim keeps: the ball reach, the flute top over
     /// the ball centre, the shank's gap and its length.
     #[cfg(test)]
     pub(super) fn law(&self) -> [f64; 4] {
-        [self.reach, self.flute, self.shank_r + self.clearance, self.shank]
+        [
+            self.reach,
+            self.flute,
+            self.shank_r + self.clearance,
+            self.shank,
+        ]
     }
 
     /// The first item the tool posed on `up` (or only the ball when `up`
     /// is `None`) comes within reach + `slack` of, or `None`.
     fn hit_up(&self, c: Point3, up: Option<Point3>, slack: f64) -> Option<usize> {
-        let at = |k: f64| up.map_or(c, |u| Point3::new(c.x + u.x * k, c.y + u.y * k, c.z + u.z * k));
+        let at = |k: f64| {
+            up.map_or(c, |u| {
+                Point3::new(c.x + u.x * k, c.y + u.y * k, c.z + u.z * k)
+            })
+        };
         // The ball and flutes as one capsule, the shank as a second.
         let shank_gap = self.shank_r + self.clearance + AVOID_PAD + slack;
-        let parts = [(c, at(self.flute), self.reach + slack), (at(self.flute), at(self.flute + self.shank), shank_gap)];
+        let parts = [
+            (c, at(self.flute), self.reach + slack),
+            (at(self.flute), at(self.flute + self.shank), shank_gap),
+        ];
         let span = parts.iter().map(|(_, _, g)| *g).fold(0.0, f64::max) + self.flute + self.shank;
         self.items.iter().position(|it| {
-            if c.x < it.lo.x - span || c.x > it.hi.x + span || c.y < it.lo.y - span || c.y > it.hi.y + span
-                || c.z < it.lo.z - span || c.z > it.hi.z + span
+            if c.x < it.lo.x - span
+                || c.x > it.hi.x + span
+                || c.y < it.lo.y - span
+                || c.y > it.hi.y + span
+                || c.z < it.lo.z - span
+                || c.z > it.hi.z + span
             {
                 return false;
             }
@@ -154,11 +207,20 @@ impl Keepout {
                     let (ql, qh) = (a.x.min(b.x), a.x.max(b.x));
                     let (yl, yh) = (a.y.min(b.y), a.y.max(b.y));
                     let (zl, zh) = (a.z.min(b.z), a.z.max(b.z));
-                    if ql > hi.x + g || qh < lo.x - g || yl > hi.y + g || yh < lo.y - g || zl > hi.z + g || zh < lo.z - g {
+                    if ql > hi.x + g
+                        || qh < lo.x - g
+                        || yl > hi.y + g
+                        || yh < lo.y - g
+                        || zl > hi.z + g
+                        || zh < lo.z - g
+                    {
                         return false;
                     }
                     // A NaN distance reads as a hit: never kept unproved.
-                    matches!(dist_seg_tri(a, b, t).partial_cmp(&g), None | Some(std::cmp::Ordering::Less))
+                    matches!(
+                        dist_seg_tri(a, b, t).partial_cmp(&g),
+                        None | Some(std::cmp::Ordering::Less)
+                    )
                 })
             })
         })
@@ -171,7 +233,11 @@ impl Keepout {
     fn hit(&self, ax: &Axis, c: Point3, slack: f64) -> Option<usize> {
         let d = c - ax.origin;
         let s = d.dot(ax.dir);
-        let up = unit_v(Point3::new(d.x - ax.dir.x * s, d.y - ax.dir.y * s, d.z - ax.dir.z * s));
+        let up = unit_v(Point3::new(
+            d.x - ax.dir.x * s,
+            d.y - ax.dir.y * s,
+            d.z - ax.dir.z * s,
+        ));
         self.hit_up(c, up, slack)
     }
 
@@ -283,9 +349,14 @@ impl Keepout {
     /// links them over the retract cylinder. Refused by name when no cut
     /// is left.
     pub(super) fn parallel(&self, base: &Toolpath, r: f64) -> Result<Toolpath, GenError> {
-        let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
+        let ax = Axis {
+            origin: Point3::ZERO,
+            dir: Point3::new(1.0, 0.0, 0.0),
+        };
         let up = |p: Point3| Point3::new(p.x, p.y, p.z + r);
-        let out = super::rotary_pick::clip_with(base, &mut |a, b, fresh| self.spans(&ax, up(a), up(b), fresh));
+        let out = super::rotary_pick::clip_with(base, &mut |a, b, fresh| {
+            self.spans(&ax, up(a), up(b), fresh)
+        });
         if out.moves.iter().any(|m| m.kind == MoveKind::Feed) {
             return Ok(out);
         }
@@ -309,11 +380,17 @@ impl Keepout {
     /// sampled a step apart, so every point of it is within half a step of
     /// a sample: half a step of slack covers the ball between samples, and
     /// a trimmed pass's end (kept a whole step out) reads clear.
-    fn first_hit_with(&self, cs: &[Point3], hit_at: impl Fn(Point3) -> Option<usize>) -> Option<(usize, Point3)> {
+    fn first_hit_with(
+        &self,
+        cs: &[Point3],
+        hit_at: impl Fn(Point3) -> Option<usize>,
+    ) -> Option<(usize, Point3)> {
         cs.windows(2).find_map(|w| {
             let len = (w[1] - w[0]).dot(w[1] - w[0]).sqrt();
             let n = ((len / STEP).ceil() as usize).clamp(1, 1 << 20);
-            (0..=n).map(|k| lerp(w[0], w[1], k as f64 / n as f64)).find_map(|c| hit_at(c).map(|i| (i, c)))
+            (0..=n)
+                .map(|k| lerp(w[0], w[1], k as f64 / n as f64))
+                .find_map(|c| hit_at(c).map(|i| (i, c)))
         })
     }
 
@@ -327,8 +404,16 @@ impl Keepout {
         self.first_hit(ax, cs).is_none()
     }
 
-    fn link_with(&self, ax: &Axis, kind: &str, cs: &[Point3], hit_at: impl Fn(Point3) -> Option<usize>) -> Result<(), GenError> {
-        let Some((i, at)) = self.first_hit_with(cs, hit_at) else { return Ok(()) };
+    fn link_with(
+        &self,
+        ax: &Axis,
+        kind: &str,
+        cs: &[Point3],
+        hit_at: impl Fn(Point3) -> Option<usize>,
+    ) -> Result<(), GenError> {
+        let Some((i, at)) = self.first_hit_with(cs, hit_at) else {
+            return Ok(());
+        };
         let label = self.items.get(i).map_or("", |it| it.label.as_str());
         Err(GenError::invalid_at(
             format!(
@@ -351,7 +436,13 @@ impl Keepout {
     }
 
     /// [`Self::link`] read under one held tool-axis vector `pose` (#6762).
-    pub(super) fn link_posed(&self, ax: &Axis, kind: &str, cs: &[Point3], pose: [f64; 3]) -> Result<(), GenError> {
+    pub(super) fn link_posed(
+        &self,
+        ax: &Axis,
+        kind: &str,
+        cs: &[Point3],
+        pose: [f64; 3],
+    ) -> Result<(), GenError> {
         let up = unit_v(Point3::new(pose[0], pose[1], pose[2]));
         self.link_with(ax, kind, cs, |c| self.hit_up(c, up, 0.5 * STEP))
     }
@@ -379,7 +470,12 @@ impl Keepout {
                 )
             })
             .collect();
-        let clear: Vec<&str> = self.items.iter().filter(|it| it.stops.get() == 0).map(|it| it.label.as_str()).collect();
+        let clear: Vec<&str> = self
+            .items
+            .iter()
+            .filter(|it| it.stops.get() == 0)
+            .map(|it| it.label.as_str())
+            .collect();
         if !clear.is_empty() {
             out.push(format!(
                 "{kind}: no pass comes within the {:.3} mm clearance of 'Do not touch' {}",

@@ -35,7 +35,13 @@ pub fn face_ids(features: &Arc<Features>) -> Arc<HashSet<FaceId>> {
         if let Some((_, ids)) = memo.iter().find(|(w, _)| w.ptr_eq(&key)) {
             return Arc::clone(ids);
         }
-        let ids = Arc::new(features.faces.iter().map(|f| f.id).collect::<HashSet<FaceId>>());
+        let ids = Arc::new(
+            features
+                .faces
+                .iter()
+                .map(|f| f.id)
+                .collect::<HashSet<FaceId>>(),
+        );
         if memo.len() >= CAP {
             memo.remove(0);
         }
@@ -62,7 +68,10 @@ mod tests {
             assert!(face_ids(&f).contains(id), "a memo hit names the same faces");
         }
         assert_eq!(face_ids(&f).len(), fresh.len());
-        assert!(!face_ids(&f).contains(&12345), "an unknown id is not a face");
+        assert!(
+            !face_ids(&f).contains(&12345),
+            "an unknown id is not a face"
+        );
         // Another allocation is another key: it answers for its own faces.
         let small = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0)).facets;
         let g = Arc::new(features_of_facets(&small));

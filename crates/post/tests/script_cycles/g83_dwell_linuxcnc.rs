@@ -12,7 +12,7 @@
 use camcraft_post::cl::{Cycle, CycleKind, MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{cnc, dump, engine, Dump};
+use camcraft_post::post::{Dump, cnc, dump, engine};
 use std::path::Path;
 
 /// The posts whose G83 has no dwell word.
@@ -52,7 +52,8 @@ fn program(dwell: f64) -> Toolpath {
         entry_z: 0.0,
         peck: 3.0,
         dwell,
-        first_move: fm, deep: None,
+        first_move: fm,
+        deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(10.0, 10.0, HOP), None);
     b.finish()

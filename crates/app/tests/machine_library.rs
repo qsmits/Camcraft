@@ -11,9 +11,9 @@
 
 use std::path::PathBuf;
 
+use camcraft_app::machine::Kind;
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
 use camcraft_app::machine::validate::validate_text;
-use camcraft_app::machine::Kind;
 use camcraft_app::posting;
 
 // #3244: the Mikron WF3 DCM (LinuxCNC) machine file (suite directory, #3187).
@@ -57,7 +57,8 @@ fn mill(patch: impl FnOnce(&mut serde_json::Value)) -> String {
 }
 
 fn at<'a>(v: &'a mut serde_json::Value, ptr: &str) -> &'a mut serde_json::Value {
-    v.pointer_mut(ptr).unwrap_or_else(|| panic!("fixture has {ptr}"))
+    v.pointer_mut(ptr)
+        .unwrap_or_else(|| panic!("fixture has {ptr}"))
 }
 
 /// The refusals' keys, for asserting a rule refused by name.
@@ -85,7 +86,12 @@ fn a_good_crafted_mill_validates_clean() {
 #[test]
 fn every_shipped_machine_lists_and_validates_clean() {
     let list = library::builtins();
-    assert_eq!(list.len(), camcraft_app::posting::shipped_machines().expect("the shipped machines read").len());
+    assert_eq!(
+        list.len(),
+        camcraft_app::posting::shipped_machines()
+            .expect("the shipped machines read")
+            .len()
+    );
     for e in &list {
         assert!(e.is_valid(), "{} refuses: {:?}", e.name, e.refusals);
         assert!(matches!(e.source, MachineSource::Builtin(_)));
@@ -93,23 +99,41 @@ fn every_shipped_machine_lists_and_validates_clean() {
         if e.kind == Some(Kind::Plasma) {
             // #671: the plasma post alone - a cutting post never serves a
             // plasma table.
-            assert_eq!(e.posts, posting::PLASMA_POSTS, "{}: only the plasma post serves a plasma table", e.name);
+            assert_eq!(
+                e.posts,
+                posting::PLASMA_POSTS,
+                "{}: only the plasma post serves a plasma table",
+                e.name
+            );
         } else {
             assert!(!e.posts.is_empty(), "{} has a post", e.name);
         }
         assert!(!e.groups.is_empty(), "{} has a property sheet", e.name);
     }
-    let lathe = list.iter().find(|e| e.name == "Lathe").expect("the library has a lathe");
+    let lathe = list
+        .iter()
+        .find(|e| e.name == "Lathe")
+        .expect("the library has a lathe");
     assert_eq!(lathe.kind, Some(Kind::Lathe));
     assert_eq!(lathe.axes, vec!["X", "Z"]);
     assert!(lathe.posts.contains(&"Fanuc Lathe") && !lathe.posts.contains(&"Fanuc"));
-    let mt = list.iter().find(|e| e.name == "Mill-turn").expect("the library has a mill-turn");
+    let mt = list
+        .iter()
+        .find(|e| e.name == "Mill-turn")
+        .expect("the library has a mill-turn");
     assert_eq!(mt.kind, Some(Kind::MillTurn));
     assert_eq!(mt.rotaries, vec!["C"]);
-    let tm = list.iter().find(|e| e.name == "Tormach 770MX").expect("the library has the 770MX");
+    let tm = list
+        .iter()
+        .find(|e| e.name == "Tormach 770MX")
+        .expect("the library has the 770MX");
     assert_eq!(tm.units, "inch");
     // The sheet quotes the file's own numbers, not the mm restatement.
-    let axes = tm.groups.iter().find(|g| g.title == "Axes").expect("an Axes group");
+    let axes = tm
+        .groups
+        .iter()
+        .find(|g| g.title == "Axes")
+        .expect("an Axes group");
     let x = axes.rows.iter().find(|(l, _)| l == "X").expect("an X row");
     assert!(x.1.contains("-14 .. 14 in"), "{x:?}");
 }
@@ -128,22 +152,40 @@ fn maxicam_s0609_uses_full_strokes_and_leaves_disputed_limits_unset() {
         .iter()
         .map(|a| (a.name.as_str(), a.travel, a.rapid, a.feed))
         .collect();
-    assert_eq!(axes, [
-        ("X", Some((-600.0, 600.0)), Some(6000.0), None),
-        ("Y", Some((-900.0, 900.0)), Some(6000.0), None),
-        ("Z", Some((-100.0, 100.0)), None, None),
-    ]);
+    assert_eq!(
+        axes,
+        [
+            ("X", Some((-600.0, 600.0)), Some(6000.0), None),
+            ("Y", Some((-900.0, 900.0)), Some(6000.0), None),
+            ("Z", Some((-100.0, 100.0)), None, None),
+        ]
+    );
     assert_eq!((machine.spindle_min, machine.spindle_max), (None, None));
     assert!(machine.spindle_ranges.is_empty());
     assert_eq!(machine.spindle_power, Some(1.5));
     assert_eq!(machine.rigid_tapping, Some(false));
     assert_eq!(machine.tool_count, Some(1));
-    assert_eq!(machine.tool_change, Some(camcraft_app::machine::ToolChangeMode::Manual));
+    assert_eq!(
+        machine.tool_change,
+        Some(camcraft_app::machine::ToolChangeMode::Manual)
+    );
     let text = posting::builtin_machine_text(&entry.name).expect("machine file");
     let value: serde_json::Value = serde_json::from_str(text).expect("machine JSON");
-    let description = value["general"]["description"].as_str().expect("machine description");
-    for detail in ["NK105 G2", "#5203", "24000 rpm", "18000 rpm", "4000 mm/min", "5000 mm/min"] {
-        assert!(description.contains(detail), "description must record {detail}");
+    let description = value["general"]["description"]
+        .as_str()
+        .expect("machine description");
+    for detail in [
+        "NK105 G2",
+        "#5203",
+        "24000 rpm",
+        "18000 rpm",
+        "4000 mm/min",
+        "5000 mm/min",
+    ] {
+        assert!(
+            description.contains(detail),
+            "description must record {detail}"
+        );
     }
 }
 
@@ -159,17 +201,32 @@ fn agiecut_classic_2s_exposes_the_sourced_axes_and_wire_sizes() {
     assert_eq!(entry.units, "mm");
     let (_, machine) = library::read_for_assign(&entry.source).expect("assignable template");
     let uv = Some((-70.0, 70.0));
-    let axes: Vec<_> = machine.axes.iter().map(|a| (a.name.as_str(), a.travel, a.rapid)).collect();
-    assert_eq!(axes, [
-        ("X", None, Some(900.0)),
-        ("Y", None, Some(900.0)),
-        ("Z", None, Some(600.0)),
-        ("U", uv, Some(600.0)),
-        ("V", uv, Some(600.0)),
-    ]);
+    let axes: Vec<_> = machine
+        .axes
+        .iter()
+        .map(|a| (a.name.as_str(), a.travel, a.rapid))
+        .collect();
+    assert_eq!(
+        axes,
+        [
+            ("X", None, Some(900.0)),
+            ("Y", None, Some(900.0)),
+            ("Z", None, Some(600.0)),
+            ("U", uv, Some(600.0)),
+            ("V", uv, Some(600.0)),
+        ]
+    );
     let edm = machine.edm.expect("EDM capabilities");
     assert_eq!(edm.wire_diameters, [0.20, 0.25, 0.30, 0.33]);
-    assert_eq!((edm.lower_guide_z, edm.upper_guide_z, edm.max_taper_deg, edm.awt), (None, None, Some(30.0), Some(true)));
+    assert_eq!(
+        (
+            edm.lower_guide_z,
+            edm.upper_guide_z,
+            edm.max_taper_deg,
+            edm.awt
+        ),
+        (None, None, Some(30.0), Some(true))
+    );
     assert!(edm.conditions.is_empty());
 }
 
@@ -185,12 +242,19 @@ fn ooznest_workbee_states_the_smaller_envelope_and_feed() {
     assert_eq!(entry.kind, Some(Kind::Mill));
     assert_eq!(entry.units, "mm");
     let (_, machine) = library::read_for_assign(&entry.source).expect("assignable machine");
-    let axes: Vec<_> = machine.axes.iter().map(|a| (a.name.as_str(), a.travel, a.rapid)).collect();
-    assert_eq!(axes, [
-        ("X", Some((-1200.0, 1200.0)), Some(2500.0)),
-        ("Y", Some((-770.0, 770.0)), Some(2500.0)),
-        ("Z", Some((-88.0, 88.0)), None),
-    ]);
+    let axes: Vec<_> = machine
+        .axes
+        .iter()
+        .map(|a| (a.name.as_str(), a.travel, a.rapid))
+        .collect();
+    assert_eq!(
+        axes,
+        [
+            ("X", Some((-1200.0, 1200.0)), Some(2500.0)),
+            ("Y", Some((-770.0, 770.0)), Some(2500.0)),
+            ("Z", Some((-88.0, 88.0)), None),
+        ]
+    );
 }
 
 /// Every `.mch` in `assets/machines` is a library entry, except the
@@ -200,14 +264,24 @@ fn ooznest_workbee_states_the_smaller_envelope_and_feed() {
 fn every_machine_file_in_assets_is_in_the_library() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines");
     let files = library::scan_dir(&dir);
-    let named: Vec<String> = camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().map(|(_, t)| t.to_string()).collect();
+    let named: Vec<String> = camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
+        .iter()
+        .map(|(_, t)| t.to_string())
+        .collect();
     for e in files {
-        let MachineSource::File(p) = &e.source else { panic!("scan lists files") };
+        let MachineSource::File(p) = &e.source else {
+            panic!("scan lists files")
+        };
         if p.file_name().is_some_and(|n| n == "3axis-vmc.mch") {
             continue;
         }
         let text = std::fs::read_to_string(p).expect("read the asset");
-        assert!(named.contains(&text), "{} is not registered in posting::MACHINES", p.display());
+        assert!(
+            named.contains(&text),
+            "{} is not registered in posting::MACHINES",
+            p.display()
+        );
         assert!(e.is_valid(), "{} refuses: {:?}", p.display(), e.refusals);
     }
 }
@@ -222,15 +296,27 @@ fn backwards_travel_refuses_naming_the_axis() {
 
 #[test]
 fn non_positive_feeds_and_speeds_refuse_by_name() {
-    let t = mill(|v| *at(v, "/controller/synced_configuration/parts/Y/max_normal_speed") = 0.0.into());
+    let t = mill(|v| {
+        *at(
+            v,
+            "/controller/synced_configuration/parts/Y/max_normal_speed",
+        ) = 0.0.into()
+    });
     one_refusal(&t, "Y feed (max_normal_speed)", "above 0");
-    let t = mill(|v| *at(v, "/controller/synced_configuration/parts/Z/max_rapid_speed") = (-5.0).into());
+    let t = mill(|v| {
+        *at(
+            v,
+            "/controller/synced_configuration/parts/Z/max_rapid_speed",
+        ) = (-5.0).into()
+    });
     one_refusal(&t, "Z rapid (max_rapid_speed)", "above 0");
     let t = mill(|v| *at(v, &format!("{SPINDLE}/max_speed")) = "fast".into());
     one_refusal(&t, "spindle max_speed", "above 0");
     let t = mill(|v| *at(v, &format!("{SPINDLE}/min_speed")) = 9000.0.into());
     one_refusal(&t, "spindle", "must not exceed max_speed");
-    let t = mill(|v| at(v, SPINDLE)["ranges"] = serde_json::json!([{ "min_speed": 500.0, "max_speed": 100.0 }]));
+    let t = mill(|v| {
+        at(v, SPINDLE)["ranges"] = serde_json::json!([{ "min_speed": 500.0, "max_speed": 100.0 }])
+    });
     one_refusal(&t, "spindle range 1", "below max_speed");
 }
 
@@ -253,8 +339,7 @@ fn malformed_codes_refuse_by_name() {
     let t = mill(|v| *at(v, COOLANTS) = serde_json::json!([{ "name": "Flood", "mCode": "M" }]));
     one_refusal(&t, "coolant Flood", "no number after M");
     let t = mill(|v| {
-        at(v, "/kinematics/default/parts/0/parts/1/tool_station")["live_tool"] =
-            serde_json::json!({ "c_axis_on": "M", "c_axis_off": "M155", "spindle_on": "M133", "spindle_off": "M135" });
+        at(v, "/kinematics/default/parts/0/parts/1/tool_station")["live_tool"] = serde_json::json!({ "c_axis_on": "M", "c_axis_off": "M155", "spindle_on": "M133", "spindle_off": "M135" });
     });
     one_refusal(&t, "live_tool.c_axis_on", "no number after M");
 }
@@ -272,7 +357,11 @@ fn required_keys_per_kind_refuse_by_name() {
     one_refusal(&t, "rotary axis", "required for a mill-turn");
     // A declared lathe needs X and Z only - the mill fixture still has them.
     let t = mill(|v| *at(v, "/general/kind") = "lathe".into());
-    assert!(!keys(&t).iter().any(|k| k.ends_with("axis")), "{:?}", validate_text(&t));
+    assert!(
+        !keys(&t).iter().any(|k| k.ends_with("axis")),
+        "{:?}",
+        validate_text(&t)
+    );
     let t = mill(|v| *at(v, "/general/model") = "".into());
     one_refusal(&t, "general.model", "required");
     let t = mill(|v| v["kinematics"] = serde_json::json!({}));
@@ -282,7 +371,11 @@ fn required_keys_per_kind_refuse_by_name() {
 #[test]
 fn other_stated_values_refuse_by_name() {
     let t = mill(|v| *at(v, "/general/kind") = "drill press".into());
-    one_refusal(&t, "general.kind", "not mill, router, lathe, mill-turn, plasma, waterjet, laser, wire_edm or sinker_edm");
+    one_refusal(
+        &t,
+        "general.kind",
+        "not mill, router, lathe, mill-turn, plasma, waterjet, laser, wire_edm or sinker_edm",
+    );
     let t = mill(|v| *at(v, "/kinematics/default/units/length") = "cm".into());
     one_refusal(&t, "units.length", "not mm or inch");
     let t = mill(|v| *at(v, "/tooling/number_of_tools") = 0.into());
@@ -298,17 +391,41 @@ fn other_stated_values_refuse_by_name() {
 #[test]
 fn the_named_post_must_be_a_built_in_post_that_serves_the_machine() {
     let named = |post: serde_json::Value| mill(|v| at(v, "/controller")["post"] = post);
-    assert_eq!(validate_text(&named("grblHAL".into())), vec![], "a mill post on a mill");
-    one_refusal(&named("Fanuc 0i".into()), "controller.post", "not a built-in post");
-    one_refusal(&named("Fanuc Lathe".into()), "controller.post", "does not serve a mill");
-    one_refusal(&named(7.into()), "controller.post", "must be the name of a post");
-    one_refusal(&named("".into()), "controller.post", "must be the name of a post");
+    assert_eq!(
+        validate_text(&named("grblHAL".into())),
+        vec![],
+        "a mill post on a mill"
+    );
+    one_refusal(
+        &named("Fanuc 0i".into()),
+        "controller.post",
+        "not a built-in post",
+    );
+    one_refusal(
+        &named("Fanuc Lathe".into()),
+        "controller.post",
+        "does not serve a mill",
+    );
+    one_refusal(
+        &named(7.into()),
+        "controller.post",
+        "must be the name of a post",
+    );
+    one_refusal(
+        &named("".into()),
+        "controller.post",
+        "must be the name of a post",
+    );
     // A lathe names a lathe post.
     let lathe = mill(|v| {
         *at(v, "/general/kind") = "lathe".into();
         at(v, "/controller")["post"] = "Tormach PathPilot Lathe".into();
     });
-    assert!(!keys(&lathe).contains(&"controller.post".to_owned()), "{:?}", validate_text(&lathe));
+    assert!(
+        !keys(&lathe).contains(&"controller.post".to_owned()),
+        "{:?}",
+        validate_text(&lathe)
+    );
 }
 
 /// #2374: the file editor's Post field is a dropdown of the built-in posts
@@ -318,21 +435,49 @@ fn the_named_post_must_be_a_built_in_post_that_serves_the_machine() {
 fn the_editor_offers_the_built_in_posts_that_serve_the_machine() {
     let post_field = |text: String| {
         let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-        let all = camcraft_app::machine::fields::groups(&v).into_iter().flat_map(|g| g.fields);
-        all.into_iter().find(|f| f.pointer == "/controller/post").expect("a Post field")
+        let all = camcraft_app::machine::fields::groups(&v)
+            .into_iter()
+            .flat_map(|g| g.fields);
+        all.into_iter()
+            .find(|f| f.pointer == "/controller/post")
+            .expect("a Post field")
     };
     let has = |f: &camcraft_app::machine::fields::Field, n: &str| f.choices.iter().any(|c| c == n);
     let f = post_field(mill(|_| {}));
-    assert_eq!((f.label.as_str(), f.value.as_str()), ("Post", ""), "unstated");
-    let mill_posts = posting::BUILTINS.iter().map(|(n, _)| *n).filter(|n| posting::post_serves(n, Kind::Mill));
+    assert_eq!(
+        (f.label.as_str(), f.value.as_str()),
+        ("Post", ""),
+        "unstated"
+    );
+    let mill_posts = posting::BUILTINS
+        .iter()
+        .map(|(n, _)| *n)
+        .filter(|n| posting::post_serves(n, Kind::Mill));
     assert_eq!(f.choices, mill_posts.map(str::to_owned).collect::<Vec<_>>());
-    assert!(has(&f, "grblHAL") && !has(&f, "Fanuc Lathe"), "{:?}", f.choices);
+    assert!(
+        has(&f, "grblHAL") && !has(&f, "Fanuc Lathe"),
+        "{:?}",
+        f.choices
+    );
     let lathe = post_field(mill(|v| *at(v, "/general/kind") = "lathe".into()));
-    assert!(has(&lathe, "Tormach PathPilot Lathe") && !has(&lathe, "grblHAL"), "{:?}", lathe.choices);
-    let odd = post_field(mill(|v| at(v, "/controller")["post"] = "Fanuc Lathe".into()));
+    assert!(
+        has(&lathe, "Tormach PathPilot Lathe") && !has(&lathe, "grblHAL"),
+        "{:?}",
+        lathe.choices
+    );
+    let odd = post_field(mill(|v| {
+        at(v, "/controller")["post"] = "Fanuc Lathe".into()
+    }));
     assert_eq!(odd.value, "Fanuc Lathe");
-    assert!(has(&odd, "Fanuc Lathe"), "a stated name stays in view: {:?}", odd.choices);
-    assert!(odd.refusal_keys.contains(&"controller.post".to_owned()), "its refusal sits on the field");
+    assert!(
+        has(&odd, "Fanuc Lathe"),
+        "a stated name stays in view: {:?}",
+        odd.choices
+    );
+    assert!(
+        odd.refusal_keys.contains(&"controller.post".to_owned()),
+        "its refusal sits on the field"
+    );
 }
 
 /// #2374, #6542: a mounted machine that names its post selects it, in one
@@ -344,20 +489,46 @@ fn a_machine_that_names_its_post_selects_it_and_the_mount_rides_undo() {
     use camcraft_app::schema::PostRef;
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::builtin(&world, "grblHAL 3-axis").expect("mount"));
-    assert_eq!(posting::post_of(&world), PostRef::Named("grblHAL".into()), "the mount selects the machine's post");
-    assert!(posting::post_offer(&world).is_none(), "the machine's post is the setup's: no offer");
+    h.execute(
+        &world,
+        LoadMachine::builtin(&world, "grblHAL 3-axis").expect("mount"),
+    );
+    assert_eq!(
+        posting::post_of(&world),
+        PostRef::Named("grblHAL".into()),
+        "the mount selects the machine's post"
+    );
+    assert!(
+        posting::post_offer(&world).is_none(),
+        "the machine's post is the setup's: no offer"
+    );
     h.undo(&world);
-    assert_eq!(posting::post_of(&world), PostRef::Builtin, "undo brings Fanuc back with the old machine");
+    assert_eq!(
+        posting::post_of(&world),
+        PostRef::Builtin,
+        "undo brings Fanuc back with the old machine"
+    );
     let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/grblhal.cps");
     let own = PostRef::File(own.to_string_lossy().into_owned());
     h.execute(&world, SelectPost::new(&world, own).expect("a file post"));
-    h.execute(&world, LoadMachine::builtin(&world, "grblHAL 3-axis").expect("mount"));
-    assert!(posting::post_offer(&world).is_none(), "a file post is never offered over");
+    h.execute(
+        &world,
+        LoadMachine::builtin(&world, "grblHAL 3-axis").expect("mount"),
+    );
+    assert!(
+        posting::post_offer(&world).is_none(),
+        "a file post is never offered over"
+    );
     h.undo(&world);
     h.undo(&world);
-    h.execute(&world, LoadMachine::builtin(&world, "VMC 3-axis").expect("mount"));
-    assert!(posting::post_offer(&world).is_none(), "a machine naming no post: a mill post serves, no offer");
+    h.execute(
+        &world,
+        LoadMachine::builtin(&world, "VMC 3-axis").expect("mount"),
+    );
+    assert!(
+        posting::post_offer(&world).is_none(),
+        "a machine naming no post: a mill post serves, no offer"
+    );
 }
 
 /// #2374 with #2303 and #2481: the generic LinuxCNC and Grbl machines that
@@ -367,13 +538,22 @@ fn a_machine_that_names_its_post_selects_it_and_the_mount_rides_undo() {
 fn the_linuxcnc_machine_selects_the_linuxcnc_post() {
     use camcraft_app::commands::{History, LoadMachine};
     use camcraft_app::schema::PostRef;
-    for (machine, post) in
-        [("LinuxCNC 3-axis", "LinuxCNC"), ("Grbl 3-axis", "Grbl 1.1"), ("3040 router (FluidNC)", "FluidNC")]
-    {
+    for (machine, post) in [
+        ("LinuxCNC 3-axis", "LinuxCNC"),
+        ("Grbl 3-axis", "Grbl 1.1"),
+        ("3040 router (FluidNC)", "FluidNC"),
+    ] {
         let world = camcraft_app::world::new_world();
         let mut h = History::default();
-        h.execute(&world, LoadMachine::builtin(&world, machine).expect("mount"));
-        assert_eq!(posting::post_of(&world), PostRef::Named(post.into()), "{machine}: the mount selects its post");
+        h.execute(
+            &world,
+            LoadMachine::builtin(&world, machine).expect("mount"),
+        );
+        assert_eq!(
+            posting::post_of(&world),
+            PostRef::Named(post.into()),
+            "{machine}: the mount selects its post"
+        );
         assert!(posting::post_offer(&world).is_none(), "{machine}");
     }
 }

@@ -50,13 +50,22 @@ fn deepest(t: &Toolpath, top: f64) -> [f64; 2] {
             for s in 0..pieces {
                 let at = |k: usize| {
                     let u = k as f64 / pieces as f64;
-                    (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z))
+                    (
+                        a.x + u * (b.x - a.x),
+                        a.y + u * (b.y - a.y),
+                        a.z + u * (b.z - a.z),
+                    )
                 };
                 let ((x0, y0, z0), (x1, y1, z1)) = (at(s), at(s + 1));
                 for j in span(y0, y1) {
                     for i in span(x0, x1) {
-                        let q = ((i as f64 + 0.5) * CELL - HALF - x0, (j as f64 + 0.5) * CELL - HALF - y0);
-                        let Some((lo, hi)) = covered(q, (x1 - x0, y1 - y0), r) else { continue };
+                        let q = (
+                            (i as f64 + 0.5) * CELL - HALF - x0,
+                            (j as f64 + 0.5) * CELL - HALF - y0,
+                        );
+                        let Some((lo, hi)) = covered(q, (x1 - x0, y1 - y0), r) else {
+                            continue;
+                        };
                         let z = (z0 + lo * (z1 - z0)).min(z0 + hi * (z1 - z0));
                         let h = &mut height[j * n + i];
                         if *h > z {
@@ -91,12 +100,26 @@ fn covered(q: (f64, f64), d: (f64, f64), r: f64) -> Option<(f64, f64)> {
 /// and with a smaller one.
 #[test]
 fn the_arc_descents_of_a_tool_that_does_not_cut_on_center_cut_one_stepdown() {
-    let ell = [(-20.0, -20.0), (20.0, -20.0), (20.0, 2.0), (2.0, 2.0), (2.0, 20.0), (-20.0, 20.0)];
+    let ell = [
+        (-20.0, -20.0),
+        (20.0, -20.0),
+        (20.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 20.0),
+        (-20.0, 20.0),
+    ];
     let ell = Region::new(vec![ring(&ell)]).expect("L");
     for (stepdown, bottom_z, carried) in [(2.5, -7.5, 2.0), (4.0, -8.0, 4.0), (4.0, -8.0, 0.4)] {
         for material_top in [None, Some(carried)] {
             for arc_radius in [0.0, 3.0] {
-                let base = params(Entry3D::Arc, false, Links { level: Link::Clearance, ..Links::PLANAR });
+                let base = params(
+                    Entry3D::Arc,
+                    false,
+                    Links {
+                        level: Link::Clearance,
+                        ..Links::PLANAR
+                    },
+                );
                 let mut p = ContourParams {
                     side: Side::Inside,
                     lead: Lead::Arc { radius: 1.5 },
@@ -111,12 +134,24 @@ fn the_arc_descents_of_a_tool_that_does_not_cut_on_center_cut_one_stepdown() {
                 (a.plunge_height, a.center_cutting, a.arc_radius) = (5.0, false, arc_radius);
                 (a.stock_top, a.material_top) = (Some(carried), material_top);
                 let t = contour(&ell, &p).expect("a legal contour");
-                let case = format!("stepdown {stepdown}, stock +{carried}, material_top {material_top:?}, arc radius {arc_radius}");
+                let case = format!(
+                    "stepdown {stepdown}, stock +{carried}, material_top {material_top:?}, arc radius {arc_radius}"
+                );
                 assert!(t.is_chained() && t.all_finite(), "{case}");
                 let [feed, rapid] = deepest(&t, carried);
-                assert!(feed > 0.9 * stepdown, "{case}: the measure must see the cut ({feed:.3})");
-                assert!(feed <= stepdown + 0.005, "{case}: a feed cuts {feed:.3} mm deep; notes {:?}", t.notes);
-                assert!(rapid <= 1e-6, "{case}: a rapid goes {rapid:.3} mm into stock");
+                assert!(
+                    feed > 0.9 * stepdown,
+                    "{case}: the measure must see the cut ({feed:.3})"
+                );
+                assert!(
+                    feed <= stepdown + 0.005,
+                    "{case}: a feed cuts {feed:.3} mm deep; notes {:?}",
+                    t.notes
+                );
+                assert!(
+                    rapid <= 1e-6,
+                    "{case}: a rapid goes {rapid:.3} mm into stock"
+                );
             }
         }
     }

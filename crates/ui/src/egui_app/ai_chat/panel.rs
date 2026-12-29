@@ -63,7 +63,10 @@ fn draw_header(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
             .width(185.0)
             .show_ui(ui, |ui| {
                 for (i, preset) in state.ai_chat.presets().iter().enumerate() {
-                    if ui.selectable_label(i == selected_idx, &preset.label).clicked() {
+                    if ui
+                        .selectable_label(i == selected_idx, &preset.label)
+                        .clicked()
+                    {
                         next_preset = Some(i);
                     }
                 }
@@ -75,9 +78,9 @@ fn draw_header(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
 
     let model_hint = match state.ai_chat.selected_preset().endpoint_kind {
         super::EndpointKind::Local => "Automatic: installed tool-capable model",
-        super::EndpointKind::Cloud => camcraft_app::ai::presets::default_model(
-            state.ai_chat.selected_preset().provider,
-        ),
+        super::EndpointKind::Cloud => {
+            camcraft_app::ai::presets::default_model(state.ai_chat.selected_preset().provider)
+        }
     };
     ui.horizontal(|ui| {
         let model_lbl = ui.label("Model");
@@ -96,7 +99,12 @@ fn draw_header(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
     ui.horizontal_wrapped(|ui| {
         // #1945: the switch is the person's policy - kept in prefs.json.
         // #4494: it is in the Settings window's AI section now.
-        crate::egui_app::settings_moved::link(ui, state, crate::egui_app::settings_moved::LINK_OFFLINE, crate::egui_app::settings_window::Section::Ai);
+        crate::egui_app::settings_moved::link(
+            ui,
+            state,
+            crate::egui_app::settings_moved::LINK_OFFLINE,
+            crate::egui_app::settings_window::Section::Ai,
+        );
         ui.checkbox(&mut state.ai_chat.attach_selection, "Attach selection");
         ui.add_enabled(
             false,
@@ -139,7 +147,8 @@ fn draw_model_list(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
     };
     super::model_picker::draw(ui, &mut chat.settings, &mut chat.model_input, &request);
     let sentence = super::model_mode::provider_sentence(&request.preset_id);
-    let mode = super::model_mode::mode_line(chosen, local, &chat.model_input, &chat.settings.models);
+    let mode =
+        super::model_mode::mode_line(chosen, local, &chat.model_input, &chat.settings.models);
     for text in [sentence, mode] {
         ui.label(RichText::new(text).small().color(pal.text_dim));
     }
@@ -254,7 +263,11 @@ fn draw_transcript(
                         ui.label(RichText::new("Cancelled").small().color(inks.warn));
                     }
                     TurnStatus::Failed(err) => {
-                        ui.label(RichText::new(format!("Failed: {err}")).small().color(inks.error));
+                        ui.label(
+                            RichText::new(format!("Failed: {err}"))
+                                .small()
+                                .color(inks.error),
+                        );
                     }
                     TurnStatus::Completed => {}
                 }

@@ -19,7 +19,11 @@ pub(crate) fn view_name(cam: &Camera) -> String {
     let (_, _, (fx, fy, fz)) = cam.view_basis();
     // The eye sits opposite the view direction.
     let e = [-fx, -fy, -fz];
-    let sides = [(2, "top", "bottom"), (1, "back", "front"), (0, "right", "left")];
+    let sides = [
+        (2, "top", "bottom"),
+        (1, "back", "front"),
+        (0, "right", "left"),
+    ];
     let mut words: Vec<&str> = Vec::new();
     for (k, pos, neg) in sides {
         let c = e.get(k).copied().unwrap_or(0.0);
@@ -34,7 +38,9 @@ pub(crate) fn view_name(cam: &Camera) -> String {
     }
     let joined = words.join(" ");
     let mut chars = joined.chars();
-    chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
 /// "G54 · Top back right": the active setup's work offset, then the view.
@@ -69,7 +75,10 @@ pub(crate) fn caption_fit(
             format!("{short} \u{b7} {view}"),
             format!("{name} \u{b7} {short}"),
         ];
-        return forms.into_iter().find(|t| width_of(t) <= max_w).unwrap_or_else(|| short.to_owned());
+        return forms
+            .into_iter()
+            .find(|t| width_of(t) <= max_w)
+            .unwrap_or_else(|| short.to_owned());
     }
     fit(&wcs, &view, max_w, width_of)
 }
@@ -129,19 +138,42 @@ mod tests {
         let wcs = camcraft_app::setup::wcs_name(&state.world, None);
         // Nobody placed the zero: the caption says so, also where it is narrow.
         let cam = Camera::default();
-        assert_eq!(caption(&state, &cam), format!("{wcs} \u{b7} model origin (not placed) \u{b7} Top front right"));
+        assert_eq!(
+            caption(&state, &cam),
+            format!("{wcs} \u{b7} model origin (not placed) \u{b7} Top front right")
+        );
         let width = |t: &str| t.chars().count() as f32 * 7.0;
-        assert_eq!(caption_fit(&state, &cam, 210.0, width), "not placed \u{b7} Top front right");
-        assert_eq!(caption_fit(&state, &cam, 125.0, width), "G54 \u{b7} not placed", "never the bare name of the offset");
+        assert_eq!(
+            caption_fit(&state, &cam, 210.0, width),
+            "not placed \u{b7} Top front right"
+        );
+        assert_eq!(
+            caption_fit(&state, &cam, 125.0, width),
+            "G54 \u{b7} not placed",
+            "never the bare name of the offset"
+        );
         assert_eq!(caption_fit(&state, &cam, 77.0, width), "not placed");
-        state.run(crate::state::CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
-        assert_eq!(caption(&state, &cam), format!("{wcs} \u{b7} Top front right"));
+        state.run(crate::state::CommandKind::SetWcs {
+            pos: [0.0; 3],
+            roll_deg: 0.0,
+            pitch_deg: 0.0,
+            yaw_deg: 0.0,
+        });
+        assert_eq!(
+            caption(&state, &cam),
+            format!("{wcs} \u{b7} Top front right")
+        );
     }
 
     #[test]
     fn a_long_work_offset_name_is_cut_to_the_space_and_keeps_the_view() {
         let width = |t: &str| t.chars().count() as f32 * 7.0;
-        let out = fit("G54.1 P12 Fixture plate left", "Bottom front right", 280.0, width);
+        let out = fit(
+            "G54.1 P12 Fixture plate left",
+            "Bottom front right",
+            280.0,
+            width,
+        );
         assert!(width(&out) <= 280.0, "{out}");
         assert!(out.contains('\u{2026}'), "{out}");
         assert!(out.ends_with("Bottom front right"), "{out}");
@@ -185,7 +217,9 @@ mod tests {
     }
 
     fn select(state: &mut State, path: &str) {
-        state.pending.push_back(crate::state::CommandKind::SelectPostFile(path.into()));
+        state
+            .pending
+            .push_back(crate::state::CommandKind::SelectPostFile(path.into()));
         state.drain_actions();
     }
 
@@ -201,7 +235,11 @@ mod tests {
             let _ = caption(&state, &Camera::default());
             let _ = crate::egui_app::panes::status_chips::texts(&state);
         }
-        assert!(file_reads(&path) - before <= 1, "reads: {}", file_reads(&path) - before);
+        assert!(
+            file_reads(&path) - before <= 1,
+            "reads: {}",
+            file_reads(&path) - before
+        );
         assert!(file_reads(&path) <= 1, "one read in all");
     }
 
@@ -213,12 +251,15 @@ mod tests {
         select(&mut state, &path);
         let first = caption(&state, &Camera::default());
         // A different post text with a different size gives a new stamp.
-        let next = std::fs::read_to_string(&path).expect("read") + "\n// changed, longer than before\n";
+        let next =
+            std::fs::read_to_string(&path).expect("read") + "\n// changed, longer than before\n";
         std::fs::write(&path, next).expect("rewrite post");
         expire_file_stamps();
         let reads = file_reads(&path);
         let again = caption(&state, &Camera::default());
-        let chip = crate::egui_app::panes::status_chips::texts(&state)[1].0.clone();
+        let chip = crate::egui_app::panes::status_chips::texts(&state)[1]
+            .0
+            .clone();
         assert_eq!(file_reads(&path), reads + 1, "the new stamp is read once");
         assert!(again.starts_with(&chip), "{again} / {chip}");
         let _ = first;
@@ -229,19 +270,26 @@ mod tests {
 
     #[test]
     fn an_absent_file_post_keeps_the_documented_fallback_name() {
-        use camcraft_app::setup_offsets::file_reads;
         use camcraft_app::setup_offsets::expire_file_stamps;
+        use camcraft_app::setup_offsets::file_reads;
         let path = file_post("absent", "function onOpen() { writeln(\"(A)\"); }");
         let mut state = State::new();
         select(&mut state, &path);
         std::fs::remove_file(&path).expect("remove the post file");
         expire_file_stamps();
         let first = caption(&state, &Camera::default());
-        assert!(first.starts_with("G54 \u{b7} "), "the legacy table names offset 1: {first}");
+        assert!(
+            first.starts_with("G54 \u{b7} "),
+            "the legacy table names offset 1: {first}"
+        );
         let reads = file_reads(&path);
         for _ in 0..20 {
             assert_eq!(caption(&state, &Camera::default()), first);
         }
-        assert_eq!(file_reads(&path), reads, "the missing file is not asked again");
+        assert_eq!(
+            file_reads(&path),
+            reads,
+            "the missing file is not asked again"
+        );
     }
 }

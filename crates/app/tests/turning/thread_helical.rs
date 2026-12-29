@@ -11,7 +11,9 @@
 //! of generate).
 //! Lane shape (M4.4): all tests here run in seconds.
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -38,7 +40,12 @@ fn revolve(meridian: &[(f64, f64)], t: &mut Vec<Triangle>) {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..N {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra > 1e-12 {
                 t.push(Triangle::new(a1, a2, b2));
             }
@@ -55,7 +62,11 @@ fn revolve(meridian: &[(f64, f64)], t: &mut Vec<Triangle>) {
 fn helical_shaft() -> Mesh {
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / N as f64;
-        let r = if i.is_multiple_of(2) { MAJOR } else { MAJOR - DEPTH };
+        let r = if i.is_multiple_of(2) {
+            MAJOR
+        } else {
+            MAJOR - DEPTH
+        };
         let z = i as f64 * PITCH * 0.5 + PITCH * j as f64 / N as f64;
         p3(r * th.cos(), r * th.sin(), z)
     };
@@ -77,7 +88,15 @@ fn helical_shaft() -> Mesh {
     revolve(&[(0.0, 0.0), (MAJOR, 0.0)], &mut t);
     let top = PITCH * TURNS as f64 + PITCH;
     revolve(
-        &[(MAJOR, top), (MAJOR, 17.0), (12.0, 17.0), (12.0, 53.0), (15.0, 53.0), (15.0, 70.0), (0.0, 70.0)],
+        &[
+            (MAJOR, top),
+            (MAJOR, 17.0),
+            (12.0, 17.0),
+            (12.0, 53.0),
+            (15.0, 53.0),
+            (15.0, 70.0),
+            (0.0, 70.0),
+        ],
         &mut t,
     );
     Mesh::from_facets(t)
@@ -91,15 +110,35 @@ fn a_helical_thread_is_refused_by_name_before_the_slice() {
         &world,
         SetStock::new(
             &world,
-            camcraft_app::stock::StockShape::Cylinder { diameter: 30.0, height: 70.0 },
-            Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() },
+            camcraft_app::stock::StockShape::Cylinder {
+                diameter: 30.0,
+                height: 70.0,
+            },
+            Location {
+                pos: Point3::new(0.0, 0.0, 0.0),
+                ..Location::default()
+            },
         )
         .expect("bar stock"),
     );
-    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("catalog insert");
-    history.execute(&world, AddTool::new(&world, "TD-1732-60", tool).expect("tool"));
+    let lathe = Machine {
+        model: "TestBench lathe".into(),
+        kind: Some("lathe".into()),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TD-1732-60")
+        .map(|(_, t)| t)
+        .expect("catalog insert");
+    history.execute(
+        &world,
+        AddTool::new(&world, "TD-1732-60", tool).expect("tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("shaft", helical_shaft()));
     let params = OpParams::Threading {
         tolerance: 0.01,
@@ -116,11 +155,20 @@ fn a_helical_thread_is_refused_by_name_before_the_slice() {
         thread_spec: None,
         picks: Default::default(),
     };
-    let create = CreateOperation::new(&world, "M16", "TD-1732-60", SrcRef::Entity("shaft".into()), params);
+    let create = CreateOperation::new(
+        &world,
+        "M16",
+        "TD-1732-60",
+        SrcRef::Entity("shaft".into()),
+        params,
+    );
     history.execute(&world, create.expect("create"));
     let Err(err) = GenerateOperation::new(&world, "M16") else {
         panic!("a helical thread must be refused");
     };
     let msg = err.to_string();
-    assert!(msg.contains("HELICAL") && msg.contains("right-hand") && msg.contains("revolved V"), "{msg}");
+    assert!(
+        msg.contains("HELICAL") && msg.contains("right-hand") && msg.contains("revolved V"),
+        "{msg}"
+    );
 }

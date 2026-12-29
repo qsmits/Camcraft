@@ -40,18 +40,35 @@ impl StockEye {
         let shows = |f: &Arc<FieldView>| Arc::ptr_eq(f, fv) || same_session(f, fv);
         if let Some(p) = cpu.take() {
             if p.key == Key::NONE {
-                return Err(p.frame.err().unwrap_or_else(|| "cpu eye: the worker is lost".into()));
+                return Err(p
+                    .frame
+                    .err()
+                    .unwrap_or_else(|| "cpu eye: the worker is lost".into()));
             }
-            if p.key == key && let Some(src) = p.fv.filter(shows) {
+            if p.key == key
+                && let Some(src) = p.fv.filter(shows)
+            {
                 let pv = p.frame?;
                 if !cpu.in_flight(key, fv) && !Arc::ptr_eq(&src, fv) {
-                    cpu.request(CpuJob { fv: Arc::clone(fv), cam: *pcam, w, h, key });
+                    cpu.request(CpuJob {
+                        fv: Arc::clone(fv),
+                        cam: *pcam,
+                        w,
+                        h,
+                        key,
+                    });
                 }
                 return Ok(Some((pv, src)));
             }
         }
         if !cpu.in_flight(key, fv) {
-            cpu.request(CpuJob { fv: Arc::clone(fv), cam: *pcam, w, h, key });
+            cpu.request(CpuJob {
+                fv: Arc::clone(fv),
+                cam: *pcam,
+                w,
+                h,
+                key,
+            });
         }
         Ok(None)
     }

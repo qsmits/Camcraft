@@ -13,7 +13,9 @@
 
 use std::sync::Arc;
 
-use camcraft_app::commands::{BatchCommand, Command, CommandError, DeleteEntity, EditOperationLinks, InsertText, TextOptions};
+use camcraft_app::commands::{
+    BatchCommand, Command, CommandError, DeleteEntity, EditOperationLinks, InsertText, TextOptions,
+};
 use camcraft_app::geometry::{Point3, transform_inverse_point};
 use camcraft_app::operation::SrcRef;
 use camcraft_app::sketch_data::SketchData;
@@ -65,7 +67,9 @@ impl State {
         if let Some(draft) = &self.sketch_ui.text
             && !(self.properties_shown
                 && match &draft.op {
-                    None => crate::setup_groups::page_setup(self).is_some_and(|page| page == draft.setup && page == setup::active(&self.world)),
+                    None => crate::setup_groups::page_setup(self).is_some_and(|page| {
+                        page == draft.setup && page == setup::active(&self.world)
+                    }),
                     Some(op) => self.pane_target() == UiTarget::Operation(op.clone()),
                 })
         {
@@ -74,7 +78,10 @@ impl State {
     }
 
     pub(crate) fn text_pick_collecting(&self) -> bool {
-        self.sketch_ui.text.as_ref().is_some_and(|draft| draft.picking)
+        self.sketch_ui
+            .text
+            .as_ref()
+            .is_some_and(|draft| draft.picking)
     }
 
     pub(crate) fn take_text_pick(&mut self, [x, y, z]: [f64; 3]) {
@@ -95,18 +102,31 @@ impl State {
 
     pub(crate) fn insert_text_profile(&mut self, setup: Option<&str>, options: &TextOptions) {
         if setup::active(&self.world).as_deref() != setup {
-            self.refuse(ErrorScope::Setup, "Text profile not placed: the active setup changed".into());
+            self.refuse(
+                ErrorScope::Setup,
+                "Text profile not placed: the active setup changed".into(),
+            );
             return;
         }
         let name = match InsertText::new(&self.world, setup, options) {
             Ok(cmd) => cmd.name().to_owned(),
-            Err(err) => return self.refuse(ErrorScope::Setup, format!("Text profile not placed: {err}")),
+            Err(err) => {
+                return self.refuse(ErrorScope::Setup, format!("Text profile not placed: {err}"));
+            }
         };
-        let insert = Step::Insert(setup.map(str::to_owned), TextOptions { name: Some(name.clone()), ..options.clone() });
+        let insert = Step::Insert(
+            setup.map(str::to_owned),
+            TextOptions {
+                name: Some(name.clone()),
+                ..options.clone()
+            },
+        );
         if let Err(err) = self.run_steps(&format!("Insert text {name}"), vec![insert]) {
             return self.refuse(ErrorScope::Setup, format!("Text profile not placed: {err}"));
         }
-        *self.status = format!("Placed {name} on the stock top. Select it as the source of an Engrave operation.");
+        *self.status = format!(
+            "Placed {name} on the stock top. Select it as the source of an Engrave operation."
+        );
         self.sketch_ui.text = None;
         self.remember_typed(&name, options);
     }
@@ -124,7 +144,9 @@ impl State {
     /// #7195: open the form on the typed-text profile `name`, with the
     /// values it was made from and where it lies now.
     pub(crate) fn edit_engrave_text(&mut self, op: &str, name: &str) {
-        let Some(typed) = self.typed_text_of(name) else { return };
+        let Some(typed) = self.typed_text_of(name) else {
+            return;
+        };
         let setup = sketch::find(&self.world, name).and_then(|(_, s)| s.setup);
         self.start_engrave_text(op, setup);
         if let Some(draft) = self.sketch_ui.text.as_mut() {
@@ -137,17 +159,38 @@ impl State {
     /// placement; `None` when `name` holds no such strokes.
     pub(crate) fn typed_text_of(&self, name: &str) -> Option<TypedText> {
         let (entity, profile) = sketch::find(&self.world, name)?;
-        let typed = self.sketch_ui.typed.iter().rev().find(|t| Arc::ptr_eq(&t.data, &profile.data))?;
-        let (x, y, angle_deg) = model::transform_of(&self.world, &entity).and_then(sketch::face_placement)?;
-        let options = TextOptions { x, y, angle_deg, name: None, ..typed.options.clone() };
-        Some(TypedText { data: profile.data, options })
+        let typed = self
+            .sketch_ui
+            .typed
+            .iter()
+            .rev()
+            .find(|t| Arc::ptr_eq(&t.data, &profile.data))?;
+        let (x, y, angle_deg) =
+            model::transform_of(&self.world, &entity).and_then(sketch::face_placement)?;
+        let options = TextOptions {
+            x,
+            y,
+            angle_deg,
+            name: None,
+            ..typed.options.clone()
+        };
+        Some(TypedText {
+            data: profile.data,
+            options,
+        })
     }
 
     /// Keep the options that made the profile `name` (just placed).
     fn remember_typed(&mut self, name: &str, options: &TextOptions) {
         if let Some((_, profile)) = sketch::find(&self.world, name) {
-            let options = TextOptions { name: None, ..options.clone() };
-            self.sketch_ui.typed.push(TypedText { data: profile.data, options });
+            let options = TextOptions {
+                name: None,
+                ..options.clone()
+            };
+            self.sketch_ui.typed.push(TypedText {
+                data: profile.data,
+                options,
+            });
         }
     }
 
@@ -157,15 +200,31 @@ impl State {
     pub(crate) fn engrave_text(&mut self, op: &str, setup: Option<&str>, options: &TextOptions) {
         let name = match InsertText::new(&self.world, setup, options) {
             Ok(cmd) => cmd.name().to_owned(),
-            Err(err) => return self.refuse(ErrorScope::Operation, format!("Text profile not placed: {err}")),
+            Err(err) => {
+                return self.refuse(
+                    ErrorScope::Operation,
+                    format!("Text profile not placed: {err}"),
+                );
+            }
         };
-        let mut steps = vec![Step::Insert(setup.map(str::to_owned), TextOptions { name: Some(name.clone()), ..options.clone() })];
+        let mut steps = vec![Step::Insert(
+            setup.map(str::to_owned),
+            TextOptions {
+                name: Some(name.clone()),
+                ..options.clone()
+            },
+        )];
         // A page with no operation behind it takes the Source on its draft.
-        if model::find_by_name(&self.world, op).is_some_and(|e| model::is_operation(&self.world, &e)) {
+        if model::find_by_name(&self.world, op)
+            .is_some_and(|e| model::is_operation(&self.world, &e))
+        {
             steps.push(Step::Link(op.to_owned(), name.clone()));
         }
         if let Err(err) = self.run_steps(&format!("Engrave text {name}"), steps) {
-            return self.refuse(ErrorScope::Operation, format!("Text profile not placed: {err}"));
+            return self.refuse(
+                ErrorScope::Operation,
+                format!("Text profile not placed: {err}"),
+            );
         }
         self.op_ui.src_kind = 1;
         self.op_ui.src_name.clone_from(&name);
@@ -178,7 +237,10 @@ impl State {
     /// that engraves it follows (and reads Stale). A refusal changes nothing.
     pub(crate) fn update_engrave_text(&mut self, name: &str, options: &TextOptions) {
         let Some(old) = self.typed_text_of(name) else {
-            return self.refuse(ErrorScope::Operation, format!("Text profile not updated: '{name}' is not a typed text of this session"));
+            return self.refuse(
+                ErrorScope::Operation,
+                format!("Text profile not updated: '{name}' is not a typed text of this session"),
+            );
         };
         let (o, n) = (&old.options, options);
         if o.text == n.text && o.height == n.height && o.letter_spacing == n.letter_spacing {
@@ -187,14 +249,26 @@ impl State {
         let setup = sketch::find(&self.world, name).and_then(|(_, s)| s.setup);
         // Check the new text first, under a free name: a refusal names the
         // text's own fault, not the name the profile still holds.
-        let fresh = TextOptions { name: None, ..options.clone() };
+        let fresh = TextOptions {
+            name: None,
+            ..options.clone()
+        };
         if let Err(err) = InsertText::new(&self.world, setup.as_deref(), &fresh) {
-            return self.refuse(ErrorScope::Operation, format!("Text profile not updated: {err}"));
+            return self.refuse(
+                ErrorScope::Operation,
+                format!("Text profile not updated: {err}"),
+            );
         }
-        let same = TextOptions { name: Some(name.to_owned()), ..options.clone() };
+        let same = TextOptions {
+            name: Some(name.to_owned()),
+            ..options.clone()
+        };
         let steps = vec![Step::Delete(name.to_owned()), Step::Insert(setup, same)];
         if let Err(err) = self.run_steps(&format!("Update text {name}"), steps) {
-            return self.refuse(ErrorScope::Operation, format!("Text profile not updated: {err}"));
+            return self.refuse(
+                ErrorScope::Operation,
+                format!("Text profile not updated: {err}"),
+            );
         }
         self.remember_typed(name, options);
         *self.status = format!("Updated {name} to \"{}\".", options.text);
@@ -207,12 +281,20 @@ impl State {
         self.history.begin_group(label);
         for step in steps {
             let built: Result<Box<dyn Command>, CommandError> = match step {
-                Step::Delete(n) => DeleteEntity::new(&self.world, &n).map(|c| Box::new(c) as Box<dyn Command>),
-                Step::Insert(setup, o) => InsertText::new(&self.world, setup.as_deref(), &o).map(|c| Box::new(c) as Box<dyn Command>),
-                Step::Link(op, n) => EditOperationLinks::new(&self.world, &op, None, Some(SrcRef::Entity(n))).map(|c| Box::new(c) as Box<dyn Command>),
+                Step::Delete(n) => {
+                    DeleteEntity::new(&self.world, &n).map(|c| Box::new(c) as Box<dyn Command>)
+                }
+                Step::Insert(setup, o) => InsertText::new(&self.world, setup.as_deref(), &o)
+                    .map(|c| Box::new(c) as Box<dyn Command>),
+                Step::Link(op, n) => {
+                    EditOperationLinks::new(&self.world, &op, None, Some(SrcRef::Entity(n)))
+                        .map(|c| Box::new(c) as Box<dyn Command>)
+                }
             };
             match built {
-                Ok(cmd) => self.history.execute(&self.world, BatchCommand::new(label, vec![cmd])),
+                Ok(cmd) => self
+                    .history
+                    .execute(&self.world, BatchCommand::new(label, vec![cmd])),
                 Err(err) => {
                     self.history.rollback_group(&self.world);
                     return Err(err);

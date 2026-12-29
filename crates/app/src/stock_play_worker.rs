@@ -4,4 +4,4 @@
 //! (`clock::monotonic`). Provenance: our own playback design; nothing
 //! from vendor binaries.
 
-pub use camcraft_sim::play_worker::{PlayFrame, PlayWorker, JUMP_MOVES, JUMP_PUBLISH, MIN_PUBLISH};
+pub use camcraft_sim::play_worker::{JUMP_MOVES, JUMP_PUBLISH, MIN_PUBLISH, PlayFrame, PlayWorker};

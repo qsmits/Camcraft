@@ -33,7 +33,9 @@ use super::equal_steps::cut_levels_for;
 use super::face::GenError;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket::{PocketParams, PocketStrategy};
-use super::pocket_hsm::{EntryRoom, FeedScales, HELIX_SHARE, Planned, adaptive_ordered_with_feeds, triangle_about};
+use super::pocket_hsm::{
+    EntryRoom, FeedScales, HELIX_SHARE, Planned, adaptive_ordered_with_feeds, triangle_about,
+};
 use super::pocket_hsm_start::adaptive_passes_from_with_feeds;
 use super::predrilled::PreHole;
 
@@ -46,11 +48,21 @@ const Z_EPS: f64 = 1e-6;
 
 /// The entry room on the proved hole that seats the plan, or why none
 /// does (the words that follow "pre-drilled entry not used here - ").
-pub(super) fn seat(center: &Region, p: &PocketParams, holes: &[PreHole], start: PassStart) -> Result<Result<EntryRoom, String>, GenError> {
+pub(super) fn seat(
+    center: &Region,
+    p: &PocketParams,
+    holes: &[PreHole],
+    start: PassStart,
+) -> Result<Result<EntryRoom, String>, GenError> {
     if start != PassStart::Auto {
-        return Ok(Err(format!("Pass starts at {} keeps its own start", start.label())));
+        return Ok(Err(format!(
+            "Pass starts at {} keeps its own start",
+            start.label()
+        )));
     }
-    let last = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.into_iter().fold(f64::INFINITY, f64::min);
+    let last = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?
+        .into_iter()
+        .fold(f64::INFINITY, f64::min);
     if !last.is_finite() {
         return Ok(Err("the operation has no cut level".to_owned()));
     }
@@ -61,17 +73,31 @@ pub(super) fn seat(center: &Region, p: &PocketParams, holes: &[PreHole], start: 
         .filter(|(_, clear)| clear.is_finite() && *clear >= WALL_ROOM)
         .collect();
     if inside.is_empty() {
-        return Ok(Err("no proved hole stands inside the area the tool centre can reach".to_owned()));
+        return Ok(Err(
+            "no proved hole stands inside the area the tool centre can reach".to_owned(),
+        ));
     }
     // The roomiest hole that reaches the last level: the plan grows from it.
-    let Some((h, clear)) = inside.iter().filter(|(h, _)| h.floor <= last + Z_EPS).max_by(|a, b| a.1.total_cmp(&b.1)) else {
-        let deepest = inside.iter().map(|(h, _)| h.floor).fold(f64::INFINITY, f64::min);
+    let Some((h, clear)) = inside
+        .iter()
+        .filter(|(h, _)| h.floor <= last + Z_EPS)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+    else {
+        let deepest = inside
+            .iter()
+            .map(|(h, _)| h.floor)
+            .fold(f64::INFINITY, f64::min);
         return Ok(Err(format!(
             "the deepest proved hole in the area is open only to Z {deepest:.3}, above the last level at Z {last:.3}, and an adaptive plan has one entry spot for all its levels"
         )));
     };
     let tess = triangle_about(h.at, 0.01)?;
-    Ok(Ok(EntryRoom { seed: h.at, clear: clear - 1e-6, helix_r: 0.0, tess }))
+    Ok(Ok(EntryRoom {
+        seed: h.at,
+        clear: clear - 1e-6,
+        helix_r: 0.0,
+        tess,
+    }))
 }
 
 /// The Adaptive passes of `pocket_hsm_start::adaptive_passes_from`, seated
@@ -105,26 +131,48 @@ pub(super) fn passes_from<'h>(
             let at = room.seed;
             // No trochoid or ring fallback is taken from the hole: a plan
             // that cannot grow from it gives way to the asked plan below.
-            let ((passes, notes, s, room, joins), feed_scales) =
-                adaptive_ordered_with_feeds(None, center, p, what, false, None, None, side.start, side.around_part, Some(room), None)?;
+            let ((passes, notes, s, room, joins), feed_scales) = adaptive_ordered_with_feeds(
+                None,
+                center,
+                p,
+                what,
+                false,
+                None,
+                None,
+                side.start,
+                side.around_part,
+                Some(room),
+                None,
+            )?;
             match room {
                 Some(r) if s == PocketStrategy::Adaptive && r.seed == at => {
                     // The ladder's own entries elsewhere (a separate
                     // piece, a solid restart) keep the asked helix.
                     let helix_r = if p.entry == Entry3D::Helix {
-                        p.helix_radius.min(r.clear - 0.01).min(HELIX_SHARE * r.clear).max(0.0)
+                        p.helix_radius
+                            .min(r.clear - 0.01)
+                            .min(HELIX_SHARE * r.clear)
+                            .max(0.0)
                     } else {
                         0.0
                     };
-                    return Ok(((passes, notes, s, Some(EntryRoom { helix_r, ..r }), joins), feed_scales, holes));
+                    return Ok((
+                        (passes, notes, s, Some(EntryRoom { helix_r, ..r }), joins),
+                        feed_scales,
+                        holes,
+                    ));
                 }
                 _ => "the adaptive plan cannot grow from the proved hole".to_owned(),
             }
         }
         Err(why) => why,
     };
-    let ((passes, mut notes, s, room, joins), feed_scales) = adaptive_passes_from_with_feeds(region, center, p, what, side)?;
-    notes.insert(0, format!("entry: pre-drilled entry not used here - {why}; the asked entry stands"));
+    let ((passes, mut notes, s, room, joins), feed_scales) =
+        adaptive_passes_from_with_feeds(region, center, p, what, side)?;
+    notes.insert(
+        0,
+        format!("entry: pre-drilled entry not used here - {why}; the asked entry stands"),
+    );
     Ok(((passes, notes, s, room, joins), feed_scales, &[]))
 }
 

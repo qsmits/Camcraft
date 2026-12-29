@@ -44,10 +44,10 @@ pub mod stop;
 pub mod verify;
 
 pub use camcraft_cl::cl;
-pub use camcraft_geometry::{geo2d, geometry};
 pub use camcraft_geometry::geometry::{stock, units};
-pub use camcraft_tools::tools;
+pub use camcraft_geometry::{geo2d, geometry};
 pub use camcraft_tools::holder_profile::{HolderBand, HolderStack};
+pub use camcraft_tools::tools;
 
 /// Parametric fixture solids and profile interchange.
 pub mod fixture_profile;

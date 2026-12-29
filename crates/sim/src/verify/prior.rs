@@ -28,18 +28,36 @@ use crate::stock_sim::Columns;
 /// #9581: a column counts here only where its centre is under the disc, so a
 /// contact thinner than half a cell reads as air. This read holds no post:
 /// generation reads [`super::acquit_dives_by_proof`].
-pub fn acquit_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-    acquit_dives_under(path, z_tol, warns, |_, q, tip| prior_surface(prior, q, tool_r).is_some_and(|top| tip >= top - z_tol));
+pub fn acquit_by_prior(
+    path: &Toolpath,
+    prior: &Columns<'_>,
+    tool_r: f64,
+    z_tol: f64,
+    warns: &mut Vec<Warning>,
+) {
+    acquit_dives_under(path, z_tol, warns, |_, q, tip| {
+        prior_surface(prior, q, tool_r).is_some_and(|top| tip >= top - z_tol)
+    });
 }
 
 /// `warns` without each vertical rapid down that `clear` clears, given its move,
 /// its point and the height that its tip goes to.
-pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Warning>, clear: impl Fn(usize, Point2, f64) -> bool) {
+pub(super) fn acquit_dives_under(
+    path: &Toolpath,
+    z_tol: f64,
+    warns: &mut Vec<Warning>,
+    clear: impl Fn(usize, Point2, f64) -> bool,
+) {
     warns.retain(|w| {
-        let Warning::RapidInStock { at } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::RapidInStock { at } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
-        let vertical_down = m.kind == MoveKind::Rapid && dx * dx + dy * dy <= z_tol * z_tol && m.to.z < m.from.z;
+        let vertical_down =
+            m.kind == MoveKind::Rapid && dx * dx + dy * dy <= z_tol * z_tol && m.to.z < m.from.z;
         !(vertical_down && clear(at, Point2::new(m.to.x, m.to.y), m.to.z))
     });
 }
@@ -71,10 +89,20 @@ pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Wa
 /// cut. The read can miss a rim bite of up to a half-diagonal plus half
 /// a cell (one cell diagonal at worst), and only on a grid of at most an
 /// eighth of the radius; a coarser grid keeps the full-radius read.
-pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
+pub fn acquit_plunge_by_prior(
+    path: &Toolpath,
+    prior: &Columns<'_>,
+    tool_r: f64,
+    z_tol: f64,
+    warns: &mut Vec<Warning>,
+) {
     warns.retain(|w| {
-        let Warning::PlungeTooDeep { at, limit_mm, .. } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::PlungeTooDeep { at, limit_mm, .. } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
         let feed_descent = m.kind != MoveKind::Rapid
             && dx * dx + dy * dy <= z_tol * z_tol
@@ -85,7 +113,9 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
         // The `partial_cmp` form is the law's own fail-closed
         // `!(.. <= ..)`: a limit no number can read is no acquittal.
         match prior_plunge_surface(prior, Point2::new(m.to.x, m.to.y), tool_r) {
-            Some(top) => (top - m.to.z).partial_cmp(&(limit_mm + z_tol)).is_none_or(|o| o.is_gt()),
+            Some(top) => (top - m.to.z)
+                .partial_cmp(&(limit_mm + z_tol))
+                .is_none_or(|o| o.is_gt()),
             None => true,
         }
     });
@@ -140,8 +170,12 @@ pub(super) fn acquit_reach_by_prior(
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     let r = cx.tool.radius;
     // The bands law (c) judges upright: a length, and wider than the cutter.
-    let bands: Vec<(f64, f64, f64)> =
-        cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
+    let bands: Vec<(f64, f64, f64)> = cutter
+        .shank_bands()
+        .into_iter()
+        .chain(cutter.holder_bands())
+        .filter(|b| b.2 > 0.0 && b.1 > r)
+        .collect();
     let (chord_tol, grow) = (cx.gouge_tol, cx.band_growth());
     let step = reach_step(r, &bands, chord_tol);
     let kerf = super::kerf_reach::kerf_bands(cx);
@@ -160,52 +194,85 @@ pub(super) fn acquit_reach_by_prior(
     // prior material without scanning thousands of cells per sample point.
     // The outer move shortcut is strictly limited to straight moves (where Z
     // is monotonic between endpoints); arcs still sample `reach_points`.
-    let global_top = prior.grid().and_then(|d| crate::stock_sim::sure_top(d, None));
+    let global_top = prior
+        .grid()
+        .and_then(|d| crate::stock_sim::sure_top(d, None));
     // #7104: a band over its disc's block maxima is over the disc itself.
     let blocks = super::prior_bound::BlockMax::new(prior);
     let mut k = 0;
     warns.retain(|w| {
         k += 1;
-        let Warning::ShankHit { at, .. } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::ShankHit { at, .. } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         if turning.get(at).is_none_or(|&t| t) {
             return true;
         }
-        if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
+        if m.kind == MoveKind::Rapid
+            || m.axis.is_some_and(|a| !is_upright(&a))
+            || path.cycles.iter().any(|c| c.first_move == at)
+        {
             return true;
         }
         let over = (m.arc.is_none()
             && m.from.z.is_finite()
             && m.to.z.is_finite()
             && global_top.is_some_and(|g| {
-                bands.iter().all(|&(above, _, _)| m.from.z.min(m.to.z) + above >= g + z_tol)
+                bands
+                    .iter()
+                    .all(|&(above, _, _)| m.from.z.min(m.to.z) + above >= g + z_tol)
             }))
             || reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
-            bands.iter().all(|&(above, band_r, _)| {
-                if let Some(g) = global_top
-                    && z + above >= g + z_tol
-                {
-                    return true;
-                }
-                let rad = band_r + grow;
-                let over = |top: f64| z + above >= top + z_tol;
-                if blocks.as_ref().and_then(|b| b.bound(prior, p, rad)).is_some_and(over) {
-                    return true;
-                }
-                match prior_surface(prior, p, rad) {
-                    Some(top) => over(top),
-                    // No column centre under the disc. Wholly past the
-                    // stock it is over air; with its rim in a boundary
-                    // cell it answers to that cell, read one cell out.
-                    None => past_the_stock(prior, p, rad) || prior_surface(prior, p, rad + prior.cell()).is_some_and(over),
-                }
+                bands.iter().all(|&(above, band_r, _)| {
+                    if let Some(g) = global_top
+                        && z + above >= g + z_tol
+                    {
+                        return true;
+                    }
+                    let rad = band_r + grow;
+                    let over = |top: f64| z + above >= top + z_tol;
+                    if blocks
+                        .as_ref()
+                        .and_then(|b| b.bound(prior, p, rad))
+                        .is_some_and(over)
+                    {
+                        return true;
+                    }
+                    match prior_surface(prior, p, rad) {
+                        Some(top) => over(top),
+                        // No column centre under the disc. Wholly past the
+                        // stock it is over air; with its rim in a boundary
+                        // cell it answers to that cell, read one cell out.
+                        None => {
+                            past_the_stock(prior, p, rad)
+                                || prior_surface(prior, p, rad + prior.cell()).is_some_and(over)
+                        }
+                    }
+                })
+            });
+        let Some(rest) = rest.as_ref() else {
+            return !over;
+        };
+        let left = super::kerf_reach::left::Left {
+            rest,
+            path,
+            cutter: &cutter,
+            at,
+            tol: cx.tightened(cx.gouge_tol),
+        };
+        let named = |stands: &dyn Fn(Point2, f64) -> bool| {
+            super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), stands, &|q| {
+                rest.in_stock(q)
             })
-        });
-        let Some(rest) = rest.as_ref() else { return !over };
-        let left = super::kerf_reach::left::Left { rest, path, cutter: &cutter, at, tol: cx.tightened(cx.gouge_tol) };
-        let named = |stands: &dyn Fn(Point2, f64) -> bool| super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), stands, &|q| rest.in_stock(q));
-        let top = |q: Point2| column_ahead(prior, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t));
-        !(over || k > kerf_from && !named(&|q, h| left.stands_if_cut_whole(q, h))) || named(&|q, h| left.stands(q, top(q), h)) || rest.failed_slice().is_some()
+        };
+        let top =
+            |q: Point2| column_ahead(prior, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t));
+        !(over || k > kerf_from && !named(&|q, h| left.stands_if_cut_whole(q, h)))
+            || named(&|q, h| left.stands(q, top(q), h))
+            || rest.failed_slice().is_some()
     });
 }
 
@@ -374,7 +441,10 @@ fn visit_disc_columns(
 /// continuous history is present, an exact ray exceeds its budget, or the
 /// grid is not a laid cylinder.
 pub fn prior_material_top(dex: &Columns<'_>, q: Point2, r: f64, z_slack: f64) -> Option<f64> {
-    if let Some(Ok(top)) = dex.grid().and_then(|g| g.carried_top_in_disk(q, r, z_slack)) {
+    if let Some(Ok(top)) = dex
+        .grid()
+        .and_then(|g| g.carried_top_in_disk(q, r, z_slack))
+    {
         return top;
     }
     if let Some(top) = dex.grid().and_then(|g| g.record_free_top_in_disk(q, r)) {

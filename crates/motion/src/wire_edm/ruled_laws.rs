@@ -52,12 +52,22 @@ pub(super) fn lerp(p: Point2, q: Point2, v: f64) -> Point2 {
 /// the turn of the upper end against the lower, degrees.
 pub(super) fn fold_of((l0, u0): Ruling, (l1, u1): Ruling) -> Option<(f64, f64)> {
     let (a, b) = ((l1.x - l0.x, l1.y - l0.y), (u1.x - u0.x, u1.y - u0.y));
-    let (aa, bb, ab) = (a.0 * a.0 + a.1 * a.1, b.0 * b.0 + b.1 * b.1, a.0 * b.0 + a.1 * b.1);
+    let (aa, bb, ab) = (
+        a.0 * a.0 + a.1 * a.1,
+        b.0 * b.0 + b.1 * b.1,
+        a.0 * b.0 + a.1 * b.1,
+    );
     // A ruling end that stands still makes no fold of its own.
     if aa.sqrt() < 1e-9 || bb.sqrt() < 1e-9 || ab >= -1e-9 * aa.sqrt() * bb.sqrt() {
         return None;
     }
-    Some((aa / (aa - ab), (ab / (aa.sqrt() * bb.sqrt())).clamp(-1.0, 1.0).acos().to_degrees()))
+    Some((
+        aa / (aa - ab),
+        (ab / (aa.sqrt() * bb.sqrt()))
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees(),
+    ))
 }
 
 /// The fold law over the closed ring of rulings; `rule` and `hint` are
@@ -99,7 +109,12 @@ pub(super) fn tangle(s: &[Point2]) -> Option<Point2> {
                 continue;
             }
             let (c, d) = (s[j], s[(j + 1) % n]);
-            let (d1, d2, d3, d4) = (cross(c, d, p), cross(c, d, q), cross(p, q, c), cross(p, q, d));
+            let (d1, d2, d3, d4) = (
+                cross(c, d, p),
+                cross(c, d, q),
+                cross(p, q, c),
+                cross(p, q, d),
+            );
             if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
                 return Some(p);
             }
@@ -132,7 +147,11 @@ pub(super) fn crossing(r: &[Ruling], z0: f64, h: f64) -> Result<(), GenError> {
 pub(super) fn foot(q: Point2, a: Point2, b: Point2) -> (f64, Point2) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (t, Point2::new(a.x + t * dx, a.y + t * dy))
 }
 
@@ -155,16 +174,33 @@ pub(super) struct Clearance {
 /// foot), threaded upright at `start`, against the stated surface's
 /// rulings `product`, for kerf offset `k`, lower plane `z0` and height
 /// `h`.
-pub(super) fn clearance(product: &[Ruling], wire: &[Ruling], start: Point2, k: f64, z0: f64, h: f64) -> Clearance {
+pub(super) fn clearance(
+    product: &[Ruling],
+    wire: &[Ruling],
+    start: Point2,
+    k: f64,
+    z0: f64,
+    h: f64,
+) -> Clearance {
     let n = wire.len();
-    let mut out = Clearance { ratio: 0.0, at: Point3::new(start.x, start.y, z0), lead: None, per: vec![[0.0; 2]; n] };
+    let mut out = Clearance {
+        ratio: 0.0,
+        at: Point3::new(start.x, start.y, z0),
+        lead: None,
+        per: vec![[0.0; 2]; n],
+    };
     let Some(first) = wire.first().copied() else {
         return out;
     };
     // The walk: the start hole, every ruling, the first again, the hole.
-    let walk: Vec<Ruling> =
-        std::iter::once((start, start)).chain(wire.iter().copied()).chain([first, (start, start)]).collect();
-    let lean: Vec<(f64, f64)> = walk.iter().map(|(l, u)| ((u.x - l.x) / h, (u.y - l.y) / h)).collect();
+    let walk: Vec<Ruling> = std::iter::once((start, start))
+        .chain(wire.iter().copied())
+        .chain([first, (start, start)])
+        .collect();
+    let lean: Vec<(f64, f64)> = walk
+        .iter()
+        .map(|(l, u)| ((u.x - l.x) / h, (u.y - l.y) / h))
+        .collect();
     let last = walk.len() - 2;
     for j in 0..=HEIGHTS {
         let v = f64::from(j) / f64::from(HEIGHTS);
@@ -178,7 +214,11 @@ pub(super) fn clearance(product: &[Ruling], wire: &[Ruling], start: Point2, k: f
             let d = dist(wp, pp);
             let (ta, tb) = (lean[seg], lean[seg + 1]);
             let t = (ta.0 + s * (tb.0 - ta.0), ta.1 + s * (tb.1 - ta.1));
-            let tu = if d > 0.0 { (t.0 * (pp.x - wp.x) + t.1 * (pp.y - wp.y)) / d } else { t.0.hypot(t.1) };
+            let tu = if d > 0.0 {
+                (t.0 * (pp.x - wp.x) + t.1 * (pp.y - wp.y)) / d
+            } else {
+                t.0.hypot(t.1)
+            };
             let need = k * tu.mul_add(tu, 1.0).sqrt();
             let spot = Point3::new(wp.x, wp.y, z);
             if seg == 0 || seg == last {
@@ -241,7 +281,14 @@ pub(super) fn clearance(product: &[Ruling], wire: &[Ruling], start: Point2, k: f
 
 /// Every ruling's lean against the machine's maximum `max` (degrees);
 /// the steepest. `rule` and `machine` are the refusal's words.
-pub(super) fn lean_law(wire: &[Ruling], z0: f64, h: f64, max: f64, rule: &str, machine: &str) -> Result<f64, GenError> {
+pub(super) fn lean_law(
+    wire: &[Ruling],
+    z0: f64,
+    h: f64,
+    max: f64,
+    rule: &str,
+    machine: &str,
+) -> Result<f64, GenError> {
     let mut steepest = 0.0f64;
     for (l, u) in wire {
         let lean = (u.x - l.x).hypot(u.y - l.y).atan2(h).to_degrees();

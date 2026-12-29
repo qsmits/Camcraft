@@ -14,17 +14,26 @@
 use camcraft_kernel::CancelToken;
 use camcraft_kernel::machining_mesh::MachiningMesh;
 use camcraft_kernel::solidcore_step::StepModel;
-use camcraft_kernel::thread_detect::{self, DetectLimits, Detection, EndKind, Hand, NotChecked, ThreadCause, ThreadFind};
+use camcraft_kernel::thread_detect::{
+    self, DetectLimits, Detection, EndKind, Hand, NotChecked, ThreadCause, ThreadFind,
+};
 
 use super::StepMesh;
 use crate::thread_scan::{FoundThread, ScanHand, ScanState, ThreadScan, ranges_of};
 
 /// The scan of `read`'s file, stored on it, with one note when the scan did
 /// not run to its end.
-pub(super) fn attach(mut read: StepMesh, import: &StepModel, meshes: &[(String, MachiningMesh)], stop: &CancelToken) -> StepMesh {
+pub(super) fn attach(
+    mut read: StepMesh,
+    import: &StepModel,
+    meshes: &[(String, MachiningMesh)],
+    stop: &CancelToken,
+) -> StepMesh {
     let scan = scan(import, meshes, DetectLimits::default(), stop);
     if let ScanState::NotChecked(why) = &scan.state {
-        read.notes.push(format!("STEP: the modeled threads were not checked ({why})"));
+        read.notes.push(format!(
+            "STEP: the modeled threads were not checked ({why})"
+        ));
     }
     read.threads = Some(scan);
     read
@@ -32,7 +41,12 @@ pub(super) fn attach(mut read: StepMesh, import: &StepModel, meshes: &[(String, 
 
 /// Scan every solid of the file. The facet index of a solid starts where the
 /// facets of the solids before it end (the order of `finish`).
-fn scan(import: &StepModel, meshes: &[(String, MachiningMesh)], limits: DetectLimits, stop: &CancelToken) -> ThreadScan {
+fn scan(
+    import: &StepModel,
+    meshes: &[(String, MachiningMesh)],
+    limits: DetectLimits,
+    stop: &CancelToken,
+) -> ThreadScan {
     let mut finds = Vec::new();
     let mut unchecked: Vec<String> = Vec::new();
     if !import.sheets.is_empty() {
@@ -46,7 +60,9 @@ fn scan(import: &StepModel, meshes: &[(String, MachiningMesh)], limits: DetectLi
             continue; // a sheet: named above
         };
         match thread_detect::detect_step(solid, mesh, limits, stop) {
-            Ok(Detection::Complete(list)) => finds.extend(list.iter().map(|f| found(i, start, f, mesh))),
+            Ok(Detection::Complete(list)) => {
+                finds.extend(list.iter().map(|f| found(i, start, f, mesh)))
+            }
             Ok(Detection::NotChecked(why)) => {
                 let cancelled = why == NotChecked::Cancelled;
                 unchecked.push(format!("{label}: {}", describe(&why)));
@@ -57,14 +73,26 @@ fn scan(import: &StepModel, meshes: &[(String, MachiningMesh)], limits: DetectLi
             Err(e) => unchecked.push(format!("{label}: the detector refused the mesh ({e})")),
         }
     }
-    let state = if unchecked.is_empty() { ScanState::Complete } else { ScanState::NotChecked(unchecked.join("; ")) };
-    ThreadScan { state, assumed_mm: import.assumed_mm, finds }
+    let state = if unchecked.is_empty() {
+        ScanState::Complete
+    } else {
+        ScanState::NotChecked(unchecked.join("; "))
+    };
+    ThreadScan {
+        state,
+        assumed_mm: import.assumed_mm,
+        finds,
+    }
 }
 
 fn describe(why: &NotChecked) -> String {
     match why {
-        NotChecked::OpenMesh { open_sides } => format!("the mesh is open ({open_sides} sides are not shared by two facets)"),
-        NotChecked::OverBudget { faces, budget } => format!("{faces} faces would enter the helix fit, over the budget of {budget}"),
+        NotChecked::OpenMesh { open_sides } => {
+            format!("the mesh is open ({open_sides} sides are not shared by two facets)")
+        }
+        NotChecked::OverBudget { faces, budget } => {
+            format!("{faces} faces would enter the helix fit, over the budget of {budget}")
+        }
         NotChecked::Cancelled => "the scan was cancelled".to_owned(),
     }
 }
@@ -72,8 +100,13 @@ fn describe(why: &NotChecked) -> String {
 fn found(solid: usize, start: usize, f: &ThreadFind, mesh: &MachiningMesh) -> FoundThread {
     let (not_replaceable, unverified) = classify(f);
     let facets = |faces: &[u32]| {
-        let hit: Vec<usize> =
-            mesh.tri_face.iter().enumerate().filter(|(_, face)| faces.binary_search(face).is_ok()).map(|(t, _)| start.saturating_add(t)).collect();
+        let hit: Vec<usize> = mesh
+            .tri_face
+            .iter()
+            .enumerate()
+            .filter(|(_, face)| faces.binary_search(face).is_ok())
+            .map(|(t, _)| start.saturating_add(t))
+            .collect();
         ranges_of(&hit)
     };
     FoundThread {
@@ -85,10 +118,19 @@ fn found(solid: usize, start: usize, f: &ThreadFind, mesh: &MachiningMesh) -> Fo
         bottom: f.bottom,
         top: f.top,
         through: f.through,
-        ends: [end_name(f.ends[0]).to_owned(), end_name(f.ends[1]).to_owned()],
+        ends: [
+            end_name(f.ends[0]).to_owned(),
+            end_name(f.ends[1]).to_owned(),
+        ],
         pitch_mm: f.helix.as_ref().map(|h| h.pitch_mm),
         starts: f.helix.as_ref().map_or(0, |h| h.starts),
-        hand: f.helix.as_ref().map(|h| if h.hand == Hand::Left { ScanHand::Left } else { ScanHand::Right }),
+        hand: f.helix.as_ref().map(|h| {
+            if h.hand == Hand::Left {
+                ScanHand::Left
+            } else {
+                ScanHand::Right
+            }
+        }),
         flank_deg: f.helix.as_ref().map(|h| h.flank_deg),
         turns: f.helix.as_ref().map(|h| h.turns),
         root_width_mm: f.helix.as_ref().map(|h| h.root_width_mm),
@@ -155,7 +197,9 @@ fn classify(f: &ThreadFind) -> (Option<String>, Vec<String>) {
         match end {
             EndKind::Open => {}
             EndKind::Chamfer => refuse("cone entry, not built yet"),
-            EndKind::Bore | EndKind::StepToBore | EndKind::DrillPoint | EndKind::Floor => refuse("blind thread, not built yet"),
+            EndKind::Bore | EndKind::StepToBore | EndKind::DrillPoint | EndKind::Floor => {
+                refuse("blind thread, not built yet")
+            }
             EndKind::General | EndKind::Missing => refuse("thread end cannot be built"),
         }
     }
@@ -205,7 +249,9 @@ mod tests {
 
     /// What the plug says of a find, as a class and a text.
     fn plug_says(f: &ThreadFind) -> Option<PlugCause> {
-        from_find(0, f, 3.4, vec![0], vec![1]).err().map(|e| e.cause)
+        from_find(0, f, 3.4, vec![0], vec![1])
+            .err()
+            .map(|e| e.cause)
     }
 
     #[test]
@@ -217,12 +263,23 @@ mod tests {
     #[test]
     fn each_cause_reads_as_the_plug_reads_it() {
         use ThreadCause::*;
-        for c in [NotFullCircle, EndNotBuildable, ProfileUnread, Tapered, FlankAngle, MultiStart, Partial, PitchNotConstant] {
+        for c in [
+            NotFullCircle,
+            EndNotBuildable,
+            ProfileUnread,
+            Tapered,
+            FlankAngle,
+            MultiStart,
+            Partial,
+            PitchNotConstant,
+        ] {
             let mut f = clean();
             f.causes = vec![c];
             let (b2, b1) = classify(&f);
             match plug_says(&f).expect("the plug refuses each cause") {
-                PlugCause::NotVerified(why) => assert_eq!((b2, b1), (None, vec![why.to_owned()]), "{c:?}"),
+                PlugCause::NotVerified(why) => {
+                    assert_eq!((b2, b1), (None, vec![why.to_owned()]), "{c:?}")
+                }
                 other => assert_eq!((b2, b1), (Some(other.to_string()), Vec::new()), "{c:?}"),
             }
         }
@@ -231,7 +288,9 @@ mod tests {
     #[test]
     fn each_end_kind_and_a_blind_thread_read_as_the_plug_reads_them() {
         use EndKind::*;
-        for e in [Open, Chamfer, Bore, StepToBore, DrillPoint, Floor, General, Missing] {
+        for e in [
+            Open, Chamfer, Bore, StepToBore, DrillPoint, Floor, General, Missing,
+        ] {
             for at in 0..2 {
                 let mut f = clean();
                 f.ends[at] = e;
@@ -242,7 +301,10 @@ mod tests {
         let mut blind = clean();
         blind.through = false;
         assert_eq!(classify(&blind).0, plug_says(&blind).map(|c| c.to_string()));
-        assert_eq!(classify(&blind).0.as_deref(), Some("blind thread, not built yet"));
+        assert_eq!(
+            classify(&blind).0.as_deref(),
+            Some("blind thread, not built yet")
+        );
     }
 
     #[test]
@@ -250,7 +312,10 @@ mod tests {
         let mut f = clean();
         f.helix = None;
         assert_eq!(classify(&f).0, plug_says(&f).map(|c| c.to_string()));
-        assert_eq!(classify(&f).0.as_deref(), Some("thread profile not measured"));
+        assert_eq!(
+            classify(&f).0.as_deref(),
+            Some("thread profile not measured")
+        );
     }
 
     #[test]

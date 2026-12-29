@@ -16,10 +16,11 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_sim::machine_model::{
-    generate, spec_of_tree, JointKind, MachineModel, SpindleSpec, ToolStationSpec, TreeKind, TreeRow, TreeSide, TreeSpec,
+    JointKind, MachineModel, SpindleSpec, ToolStationSpec, TreeKind, TreeRow, TreeSide, TreeSpec,
+    generate, spec_of_tree,
 };
 
-use super::{kind, parse_mch_tree, Kind, Machine, MovingSide, PartKind, TreePart};
+use super::{Kind, Machine, MovingSide, PartKind, TreePart, kind, parse_mch_tree};
 use crate::posting;
 
 pub use camcraft_sim::machine_model::{Body, BodyKind};
@@ -60,7 +61,11 @@ impl MillModel {
     /// from the table. No value is judged against a travel.
     pub fn pose(&self, at: [f64; 3]) -> Result<Vec<Body>, String> {
         let [x, y, z] = &self.axis_parts;
-        self.model.pose(&[(x.as_str(), at[0]), (y.as_str(), at[1]), (z.as_str(), at[2])])
+        self.model.pose(&[
+            (x.as_str(), at[0]),
+            (y.as_str(), at[1]),
+            (z.as_str(), at[2]),
+        ])
     }
 }
 
@@ -73,46 +78,80 @@ pub fn of(world: &World) -> Result<MillModel, Problem> {
 /// The model of `machine` as mounted from `path` (what `machine::of`
 /// answers): the value a display cache keys on.
 pub fn of_mount(path: &str, machine: Option<&Machine>) -> Result<MillModel, Problem> {
-    let Some(m) = machine else { return Err(Problem::NoMachine) };
-    let name = if m.model.is_empty() { "the machine" } else { m.model.as_str() };
+    let Some(m) = machine else {
+        return Err(Problem::NoMachine);
+    };
+    let name = if m.model.is_empty() {
+        "the machine"
+    } else {
+        m.model.as_str()
+    };
     let k = kind(Some(m));
     if k != Kind::Mill {
-        return Err(Problem::NotThreeAxisMill(format!("{name} is a {} machine", k.label())));
+        return Err(Problem::NotThreeAxisMill(format!(
+            "{name} is a {} machine",
+            k.label()
+        )));
     }
     let text = text_of_mount(path).map_err(Problem::Refused)?;
     let tree = parse_mch_tree(&text).map_err(Problem::Refused)?;
     if tree.parts.is_empty() {
-        return Err(Problem::Refused(format!("{name} states no part tree (kinematics.default.parts): no model is generated")));
+        return Err(Problem::Refused(format!(
+            "{name} states no part tree (kinematics.default.parts): no model is generated"
+        )));
     }
     if let Some(r) = tree.parts.iter().find(|p| p.kind == PartKind::Rotary) {
-        return Err(Problem::NotThreeAxisMill(format!("{name} has the rotary part {}", r.id)));
+        return Err(Problem::NotThreeAxisMill(format!(
+            "{name} has the rotary part {}",
+            r.id
+        )));
     }
     let rows: Vec<TreeRow<'_>> = tree.parts.iter().map(row).collect();
-    let TreeSpec { spec, drives, head_side } = spec_of_tree(&rows).map_err(Problem::Refused)?;
+    let TreeSpec {
+        spec,
+        drives,
+        head_side,
+    } = spec_of_tree(&rows).map_err(Problem::Refused)?;
     let mut axis_parts: [Option<usize>; 3] = [None; 3];
     for (i, drive) in drives.iter().enumerate() {
         let Some((k, _)) = *drive else { continue };
         let letter = ["X", "Y", "Z"].get(k).copied().unwrap_or("?");
-        let (Some(slot), Some(part)) = (axis_parts.get_mut(k), tree.parts.get(i)) else { continue };
+        let (Some(slot), Some(part)) = (axis_parts.get_mut(k), tree.parts.get(i)) else {
+            continue;
+        };
         if slot.replace(i).is_some() {
-            return Err(Problem::NotThreeAxisMill(format!("{name} has two linear parts on {letter}")));
+            return Err(Problem::NotThreeAxisMill(format!(
+                "{name} has two linear parts on {letter}"
+            )));
         }
         let mut along = [0.0; 3];
         if let Some(a) = along.get_mut(k) {
             *a = 1.0;
         }
         if part.axis.is_some_and(|a| a != along) {
-            return Err(Problem::NotThreeAxisMill(format!("the linear part {} of {name} does not run along +{letter}", part.id)));
+            return Err(Problem::NotThreeAxisMill(format!(
+                "the linear part {} of {name} does not run along +{letter}",
+                part.id
+            )));
         }
     }
     let [Some(x), Some(y), Some(z)] = axis_parts else {
-        return Err(Problem::NotThreeAxisMill(format!("{name} has no linear part for each of X, Y and Z")));
+        return Err(Problem::NotThreeAxisMill(format!(
+            "{name} has no linear part for each of X, Y and Z"
+        )));
     };
     let model = generate(&spec).map_err(Problem::Refused)?;
     // Each steel body of the picture has a stated size, or there is none.
-    let made = |part: usize, kind: BodyKind| model.bodies.iter().any(|b| b.part == part && b.kind == kind);
+    let made = |part: usize, kind: BodyKind| {
+        model
+            .bodies
+            .iter()
+            .any(|b| b.part == part && b.kind == kind)
+    };
     let table = spec.parts.iter().enumerate().any(|(i, p)| {
-        p.joint == JointKind::Fixed && !head_side.get(i).copied().unwrap_or(false) && made(i, BodyKind::Block)
+        p.joint == JointKind::Fixed
+            && !head_side.get(i).copied().unwrap_or(false)
+            && made(i, BodyKind::Block)
     });
     let spindle = model.bodies.iter().any(|b| b.kind == BodyKind::Spindle);
     if !(table && spindle && [x, y, z].iter().all(|&i| made(i, BodyKind::Block))) {
@@ -124,8 +163,17 @@ pub fn of_mount(path: &str, machine: Option<&Machine>) -> Result<MillModel, Prob
         return Err(Problem::Refused(why));
     }
     let id = |i: usize| spec.parts.get(i).map(|p| p.id.clone()).unwrap_or_default();
-    let z_span = spec.parts.get(z).and_then(|p| p.travel).map_or(0.0, |(lo, hi)| hi - lo);
-    Ok(MillModel { model, axis_parts: [id(x), id(y), id(z)], head_side, z_span })
+    let z_span = spec
+        .parts
+        .get(z)
+        .and_then(|p| p.travel)
+        .map_or(0.0, |(lo, hi)| hi - lo);
+    Ok(MillModel {
+        model,
+        axis_parts: [id(x), id(y), id(z)],
+        head_side,
+        z_span,
+    })
 }
 
 /// The text of the machine file that the mount path names: a shipped
@@ -133,8 +181,9 @@ pub fn of_mount(path: &str, machine: Option<&Machine>) -> Result<MillModel, Prob
 fn text_of_mount(path: &str) -> Result<String, String> {
     match path.strip_prefix(&posting::builtin_path("")) {
         Some(name) => posting::builtin_machine_text(name).map(str::to_owned),
-        None => crate::session_files::read_machine(std::path::Path::new(path))
-            .map_err(|e| format!("the machine file {path} cannot be read ({e}): its part tree is not known")),
+        None => crate::session_files::read_machine(std::path::Path::new(path)).map_err(|e| {
+            format!("the machine file {path} cannot be read ({e}): its part tree is not known")
+        }),
     }
 }
 
@@ -162,7 +211,13 @@ fn row(p: &TreePart) -> TreeRow<'_> {
         // check` reads back. The picture is posed by program values and
         // does not read it.
         sign: 1.0,
-        spindle: p.spindle_body.map(|b| SpindleSpec { diameter: b.diameter, length: b.length }),
-        tool_station: p.tool_station.map(|t| ToolStationSpec { max_tool_length: t.max_tool_length, max_tool_diameter: t.max_tool_diameter }),
+        spindle: p.spindle_body.map(|b| SpindleSpec {
+            diameter: b.diameter,
+            length: b.length,
+        }),
+        tool_station: p.tool_station.map(|t| ToolStationSpec {
+            max_tool_length: t.max_tool_length,
+            max_tool_diameter: t.max_tool_diameter,
+        }),
     }
 }

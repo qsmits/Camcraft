@@ -8,7 +8,11 @@ use super::*;
 /// so no change of the choice leaves a path of the other planner current.
 #[test]
 fn a_pocket_of_one_planner_reads_stale_under_the_other() {
-    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    assert_eq!(
+        planner_env_override(),
+        None,
+        "CAMCRAFT_PLANNER is set: unset it to run this pin"
+    );
     let status = |w: &World| operation::status_of(w, &model::find_by_name(w, OP).expect("op"));
     for start_v2 in [false, true] {
         let (world, mut h) = job(0.0, TOP, |_| {});
@@ -19,7 +23,11 @@ fn a_pocket_of_one_planner_reads_stale_under_the_other() {
         }
         assert_eq!(status(&world), operation::OpStatus::Ok, "v2 = {start_v2}");
         set_planner_choice(&world, !start_v2);
-        assert_eq!(status(&world), operation::OpStatus::Stale, "a path of the other planner is not current (v2 = {start_v2})");
+        assert_eq!(
+            status(&world),
+            operation::OpStatus::Stale,
+            "a path of the other planner is not current (v2 = {start_v2})"
+        );
     }
 }
 
@@ -28,7 +36,11 @@ fn a_pocket_of_one_planner_reads_stale_under_the_other() {
 /// current under V2, or no job with the two could be simulated.
 #[test]
 fn a_v1_roughing_that_v2_refuses_stays_current_under_v2() {
-    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    assert_eq!(
+        planner_env_override(),
+        None,
+        "CAMCRAFT_PLANNER is set: unset it to run this pin"
+    );
     let (world, mut h) = job(0.0, TOP, |p| {
         if let OpParams::Pocket { climb, .. } = p {
             *climb = false;

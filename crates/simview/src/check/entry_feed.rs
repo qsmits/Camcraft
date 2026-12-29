@@ -15,8 +15,8 @@ use camcraft_sim::stock_sim::Stock;
 use camcraft_sim::verify::PlungeChain;
 
 use super::args::ToolSpec;
-use super::cutter::{cut, Cutter};
-use super::entry::{Entry, Plunge, CHECK, CLEAR, TOL};
+use super::cutter::{Cutter, cut};
+use super::entry::{CHECK, CLEAR, Entry, Plunge, TOL};
 use super::posed::ring_least;
 use super::report::Report;
 
@@ -53,14 +53,17 @@ pub struct Steep {
 
 impl Steep {
     /// What a pass of the entry check does not cover.
-    pub const SCOPE: &'static str =
-        "a feed down that is not straight is read only where it is steeper than 30 degrees from level and its tool is not stated as centre-cutting, one move at a time (a stair of level and straight feeds under 0.01 mm stays silent)";
+    pub const SCOPE: &'static str = "a feed down that is not straight is read only where it is steeper than 30 degrees from level and its tool is not stated as centre-cutting, one move at a time (a stair of level and straight feeds under 0.01 mm stays silent)";
 
     /// Name each steep feed. `true`: there is none.
     pub fn close(&self, report: &mut Report) -> bool {
         let deg = PlungeChain::RAMP_LIMIT_DEG;
         for &(line, t, limit) in self.lines.iter().take(MAX_LINES) {
-            let meets = if limit { "its read passes the work limit of the stock probe" } else { "it goes into material, or too near to it for the stock probe" };
+            let meets = if limit {
+                "its read passes the work limit of the stock probe"
+            } else {
+                "it goes into material, or too near to it for the stock probe"
+            };
             report.not_judged(
                 CHECK,
                 &format!("line {line}: T{t} is not stated as centre-cutting and feeds down steeper than {deg} degrees from level, and {meets}: that is no ramp and no straight plunge, so the feed is not judged"),
@@ -103,7 +106,13 @@ impl Entry {
     ///
     /// # Errors
     /// The stock engine refuses a pending move.
-    pub fn visit(&mut self, f: &Feed<'_>, stock: &mut Stock, pending: &mut Vec<Move>, report: &mut Report) -> Result<(), String> {
+    pub fn visit(
+        &mut self,
+        f: &Feed<'_>,
+        stock: &mut Stock,
+        pending: &mut Vec<Move>,
+        report: &mut Report,
+    ) -> Result<(), String> {
         let r = 0.5 * f.tool.diameter;
         // The plunge law reads the stock from above, so a posed cut before it stops it.
         if f.blind {
@@ -111,7 +120,12 @@ impl Entry {
         } else if f.posed {
             self.posed(f.mv, f.line);
         } else if self.step(f.mv) {
-            let plunge = Plunge { mv: f.mv, line: f.line, r, z: f.z };
+            let plunge = Plunge {
+                mv: f.mv,
+                line: f.line,
+                r,
+                z: f.z,
+            };
             if self.needs_surface() {
                 let mut takes = self.surface(stock, &plunge);
                 if takes.is_ok_and(|s| s.meets()) && !pending.is_empty() {
@@ -121,7 +135,10 @@ impl Entry {
                 self.start_hole(&plunge, takes, report);
             }
             self.judge(&plunge, f.cell, report);
-        } else if f.tool.center_cut != Some(true) && !f.tool.probe && PlungeChain::steep_feed(f.mv, TOL) {
+        } else if f.tool.center_cut != Some(true)
+            && !f.tool.probe
+            && PlungeChain::steep_feed(f.mv, TOL)
+        {
             // A stair of level and straight feeds is not one move, so this read stays silent (#8729).
             let mut meets = near(stock, f, r);
             if meets != Ok(false) && !pending.is_empty() {

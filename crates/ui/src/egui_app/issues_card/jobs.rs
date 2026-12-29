@@ -93,13 +93,36 @@ pub(crate) enum JobAsk {
 /// Issues tab lists as failed (#5503 `operation_row`).
 fn standing_of(st: OperationState) -> Option<Standing> {
     let (end, why) = match st.word {
-        Word::Failed => (JobEnd::Failed, st.failure.unwrap_or_else(|| "its generation was refused".to_owned())),
-        Word::PostRefused => (JobEnd::Refused, format!("the post refuses its toolpath: {}", st.refusal_line().unwrap_or_default())),
-        Word::Blocked => (JobEnd::Refused, st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned())),
+        Word::Failed => (
+            JobEnd::Failed,
+            st.failure
+                .unwrap_or_else(|| "its generation was refused".to_owned()),
+        ),
+        Word::PostRefused => (
+            JobEnd::Refused,
+            format!(
+                "the post refuses its toolpath: {}",
+                st.refusal_line().unwrap_or_default()
+            ),
+        ),
+        Word::Blocked => (
+            JobEnd::Refused,
+            st.blocked
+                .unwrap_or_else(|| "the tool law refuses it".to_owned()),
+        ),
         // #5942: an incomplete path is current and posts; it is no failed job.
-        Word::Never | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate | Word::Suppressed => return None,
+        Word::Never
+        | Word::Stale
+        | Word::Incomplete
+        | Word::Review
+        | Word::UpToDate
+        | Word::Suppressed => return None,
     };
-    Some(Standing { end, why, in_issues: true })
+    Some(Standing {
+        end,
+        why,
+        in_issues: true,
+    })
 }
 
 /// The rows: the running job, the queue in order, the standing failed and
@@ -109,15 +132,27 @@ pub(crate) fn collect(state: &State) -> Vec<JobRow> {
     let w = &state.world;
     let mut out = Vec::new();
     if let Some(p) = state.post_progress() {
-        out.push(JobRow { name: p.name.clone(), kind: JobKind::Post(p) });
+        out.push(JobRow {
+            name: p.name.clone(),
+            kind: JobKind::Post(p),
+        });
     } else if let Some((end, ago)) = state.post_jobs.ended() {
-        out.push(JobRow { name: "Post".into(), kind: JobKind::PostEnded(end, ago) });
+        out.push(JobRow {
+            name: "Post".into(),
+            kind: JobKind::PostEnded(end, ago),
+        });
     }
     if let Some(p) = state.gen_progress() {
-        out.push(JobRow { name: p.name.clone(), kind: JobKind::Running(p) });
+        out.push(JobRow {
+            name: p.name.clone(),
+            kind: JobKind::Running(p),
+        });
     }
     for (i, name) in state.gen_jobs.queued().into_iter().enumerate() {
-        out.push(JobRow { name, kind: JobKind::Queued(i + 1) });
+        out.push(JobRow {
+            name,
+            kind: JobKind::Queued(i + 1),
+        });
     }
     let mut standing = Vec::new();
     for (name, e) in program_entry::sequence(w) {
@@ -125,7 +160,10 @@ pub(crate) fn collect(state: &State) -> Vec<JobRow> {
             && !program_entry::is_entry(w, &e)
             && let Some(s) = standing_of(OperationState::read(state, &e))
         {
-            out.push(JobRow { name: name.clone(), kind: JobKind::Standing(s) });
+            out.push(JobRow {
+                name: name.clone(),
+                kind: JobKind::Standing(s),
+            });
             standing.push(name);
         }
     }
@@ -134,11 +172,21 @@ pub(crate) fn collect(state: &State) -> Vec<JobRow> {
         if standing.contains(&lost.name) || model::find_by_name(w, &lost.name).is_none() {
             continue;
         }
-        let s = Standing { end: JobEnd::Failed, why: lost.why.clone(), in_issues: false };
-        out.push(JobRow { name: lost.name.clone(), kind: JobKind::Standing(s) });
+        let s = Standing {
+            end: JobEnd::Failed,
+            why: lost.why.clone(),
+            in_issues: false,
+        };
+        out.push(JobRow {
+            name: lost.name.clone(),
+            kind: JobKind::Standing(s),
+        });
     }
     for e in state.gen_jobs.ended() {
-        out.push(JobRow { name: e.name, kind: JobKind::Ended(e.end, e.at.elapsed().as_secs_f64()) });
+        out.push(JobRow {
+            name: e.name,
+            kind: JobKind::Ended(e.end, e.at.elapsed().as_secs_f64()),
+        });
     }
     out
 }
@@ -181,7 +229,11 @@ impl JobCounts {
 
 /// "0:42", "12:05": the time a job has run.
 pub(crate) fn clock(secs: f64) -> String {
-    let s = if secs.is_finite() { secs.max(0.0) as u64 } else { 0 };
+    let s = if secs.is_finite() {
+        secs.max(0.0) as u64
+    } else {
+        0
+    };
     format!("{}:{:02}", s / 60, s % 60)
 }
 
@@ -193,13 +245,19 @@ fn bar(ui: &mut Ui, p: &GenProgress, pal: &Tokens) {
     let r = track.height() * 0.5;
     ui.painter().rect_filled(track, r, pal.overlay_track);
     let fill = match p.percent {
-        Some(pc) => egui::Rect::from_min_size(track.min, Vec2::new(track.width() * f32::from(pc.min(100)) / 100.0, size.y)),
+        Some(pc) => egui::Rect::from_min_size(
+            track.min,
+            Vec2::new(track.width() * f32::from(pc.min(100)) / 100.0, size.y),
+        ),
         None => {
             let seg = track.width() * SWEEP_SHARE;
             let phase = (p.secs / SWEEP_SECS).fract() as f32;
             let x0 = track.min.x + phase * (track.width() + seg) - seg;
             ui.ctx().request_repaint();
-            egui::Rect::from_min_max(egui::pos2(x0.max(track.min.x), track.min.y), egui::pos2((x0 + seg).min(track.max.x), track.max.y))
+            egui::Rect::from_min_max(
+                egui::pos2(x0.max(track.min.x), track.min.y),
+                egui::pos2((x0 + seg).min(track.max.x), track.max.y),
+            )
         }
     };
     if fill.width() > 0.0 {
@@ -291,16 +349,33 @@ pub(crate) fn standing_text(name: &str, s: &Standing) -> String {
         JobEnd::Failed => format!("no new toolpath: {}", s.why),
         _ => s.why.clone(),
     };
-    if s.in_issues { format!("{name} \u{b7} {what} - see Issues") } else { format!("{name} \u{b7} {what}") }
+    if s.in_issues {
+        format!("{name} \u{b7} {what} - see Issues")
+    } else {
+        format!("{name} \u{b7} {what}")
+    }
 }
 
 /// An ended row: glyph and word in their ink, then the words. A failed or
 /// refused row wraps its whole cause and is never cut (as the Issues
 /// rows); a short log item keeps one line.
-fn draw_ended(ui: &mut Ui, glyph: &str, word: &str, ink: egui::Color32, rest: &str, whole: bool, pal: &Tokens) {
+fn draw_ended(
+    ui: &mut Ui,
+    glyph: &str,
+    word: &str,
+    ink: egui::Color32,
+    rest: &str,
+    whole: bool,
+    pal: &Tokens,
+) {
     ui.label(RichText::new(format!("{glyph} {word}")).color(ink).strong());
     let words = egui::Label::new(RichText::new(rest).color(pal.text));
-    ui.add(if whole { words.wrap() } else { words.truncate() }).on_hover_text(rest);
+    ui.add(if whole {
+        words.wrap()
+    } else {
+        words.truncate()
+    })
+    .on_hover_text(rest);
 }
 
 /// Run what the tab asked for.
@@ -318,7 +393,8 @@ pub(crate) fn apply(state: &mut State, ask: JobAsk) {
         }
         JobAsk::Unqueue(name) => {
             if state.gen_jobs.unqueue(&name) {
-                *state.status = format!("generation of {name} taken out of the queue - its old toolpath stays");
+                *state.status =
+                    format!("generation of {name} taken out of the queue - its old toolpath stays");
             }
         }
     }
@@ -328,5 +404,9 @@ pub(crate) fn apply(state: &mut State, ask: JobAsk) {
 pub(crate) fn pill_text(state: &State) -> Option<String> {
     let p = state.gen_progress()?;
     let amount = p.amount_text();
-    Some(if amount.is_empty() { format!("Generating {}", p.label) } else { format!("Generating {} {amount}", p.label) })
+    Some(if amount.is_empty() {
+        format!("Generating {}", p.label)
+    } else {
+        format!("Generating {} {amount}", p.label)
+    })
 }

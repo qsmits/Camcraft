@@ -95,8 +95,12 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
     let mut named: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else { continue };
-        let Some(user) = setup::effective(world, op.setup.as_deref()) else { continue };
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
+            continue;
+        };
+        let Some(user) = setup::effective(world, op.setup.as_deref()) else {
+            continue;
+        };
         // The simulation starts at the first operation that it counts as a cut.
         if walk.is_none() && cut_of(world, &op) != Cut::Counted {
             continue;
@@ -123,10 +127,23 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
 }
 
 fn line(origin: &str, lost: &Lost, stands: &str, user: &str, why: &str) -> String {
-    let Lost { setup, carried, low, what } = lost;
-    let states = if *carried { "takes the stock 'from previous' and states a block too" } else { "states its own stock" };
+    let Lost {
+        setup,
+        carried,
+        low,
+        what,
+    } = lost;
+    let states = if *carried {
+        "takes the stock 'from previous' and states a block too"
+    } else {
+        "states its own stock"
+    };
     let there = low.as_deref().unwrap_or(origin);
-    let taken = if stands == user { String::new() } else { format!(", which setup '{user}' takes,") };
+    let taken = if stands == user {
+        String::new()
+    } else {
+        format!(", which setup '{user}' takes,")
+    };
     format!(
         "setup '{setup}' {states}, and that block {what} - the simulation does not have that material, and \
          the own stock of setup '{stands}'{taken} {why}, so a rapid in '{user}' can go into material that no check \
@@ -142,8 +159,14 @@ fn go(world: &World, walk: Option<Walk>, user: &str) -> Walk {
     let mut way = way.into_iter().flatten();
     let mut walk = walk.unwrap_or_else(|| {
         let at = way.next().unwrap_or_else(|| user.to_owned());
-        let origin = setup_stock::effective_stock_setup(world, Some(&at)).unwrap_or_else(|| at.clone());
-        let mut walk = Walk { at: at.clone(), origin: origin.clone(), clips: Vec::new(), lost: Vec::new() };
+        let origin =
+            setup_stock::effective_stock_setup(world, Some(&at)).unwrap_or_else(|| at.clone());
+        let mut walk = Walk {
+            at: at.clone(),
+            origin: origin.clone(),
+            clips: Vec::new(),
+            lost: Vec::new(),
+        };
         for name in carried_and_stated(world, &origin, &at) {
             walk.compare(world, &name, true);
         }
@@ -177,16 +200,27 @@ impl Walk {
     /// Record where the stated block of `name` is not in the simulation.
     fn compare(&mut self, world: &World, name: &str, carried: bool) {
         let past = stands_past(world, &self.origin, name).map(|what| (None, what));
-        let over = self.clips.iter().filter_map(|low| stands_over(world, low, name).map(|what| (Some(low.clone()), what)));
+        let over = self
+            .clips
+            .iter()
+            .filter_map(|low| stands_over(world, low, name).map(|what| (Some(low.clone()), what)));
         let found: Vec<_> = past.into_iter().chain(over).collect();
-        self.lost.extend(found.into_iter().map(|(low, what)| Lost { setup: name.to_owned(), carried, low, what }));
+        self.lost.extend(found.into_iter().map(|(low, what)| Lost {
+            setup: name.to_owned(),
+            carried,
+            low,
+            what,
+        }));
     }
 }
 
 /// The setups after `from`, up to and with `to`, that take their stock "from
 /// previous" and state a block.
 fn carried_and_stated(world: &World, from: &str, to: &str) -> Vec<String> {
-    let after = setup::names(world).into_iter().skip_while(|n| n != from).skip(1);
+    let after = setup::names(world)
+        .into_iter()
+        .skip_while(|n| n != from)
+        .skip(1);
     let mut out = Vec::new();
     if from == to {
         return out;
@@ -207,7 +241,10 @@ fn carried_and_stated(world: &World, from: &str, to: &str) -> Vec<String> {
 
 /// Whether the setup `a` is `b`, or is after it.
 fn not_before(world: &World, a: &str, b: &str) -> bool {
-    setup::names(world).iter().skip_while(|n| *n != b).any(|n| n == a)
+    setup::names(world)
+        .iter()
+        .skip_while(|n| *n != b)
+        .any(|n| n == a)
 }
 
 /// The own stock of a setup, in the frame of the setup `seen`.
@@ -228,18 +265,31 @@ impl Block {
         let at = model::transform_of(world, &e).unwrap_or_default();
         let t = transform_between(world, name, seen)?;
         let p = |q: Point3| transform_point(q, t.pos, t.rot);
-        let facets: Vec<Triangle> =
-            model::world_facets(world, &e).ok_or_else(none)?.iter().map(|f| Triangle::new(p(f.a), p(f.b), p(f.c))).collect();
+        let facets: Vec<Triangle> = model::world_facets(world, &e)
+            .ok_or_else(none)?
+            .iter()
+            .map(|f| Triangle::new(p(f.a), p(f.b), p(f.c)))
+            .collect();
         if !points(&facets).all(|p| p.is_finite()) {
-            return Err(format!("a point of the stock of '{name}' is not a finite number"));
+            return Err(format!(
+                "a point of the stock of '{name}' is not a finite number"
+            ));
         }
         let bounds = setup_align::bounds(points(&facets)).ok_or_else(none)?;
         let end = |z: f64| p(transform_point(Point3::new(0.0, 0.0, z), at.pos, at.rot));
         let bar = match shape {
-            StockShape::Cylinder { diameter, height } => LaidBar::between(end(0.0), end(height), diameter * 0.5),
+            StockShape::Cylinder { diameter, height } => {
+                LaidBar::between(end(0.0), end(height), diameter * 0.5)
+            }
             _ => None,
         };
-        Ok(Self { shape, at, facets, bounds, bar })
+        Ok(Self {
+            shape,
+            at,
+            facets,
+            bounds,
+            bar,
+        })
     }
 
     /// Is the solid the full block of its bounds? Each facet must lie in a side
@@ -249,15 +299,28 @@ impl Block {
     /// touch reads `false`: the safe side.
     fn fills_its_bounds(&self) -> bool {
         let (lo, hi) = (self.bounds.min, self.bounds.max);
-        let sides = [(0, lo.x), (0, hi.x), (1, lo.y), (1, hi.y), (2, lo.z), (2, hi.z)];
+        let sides = [
+            (0, lo.x),
+            (0, hi.x),
+            (1, lo.y),
+            (1, hi.y),
+            (2, lo.z),
+            (2, hi.z),
+        ];
         let mut covered = [0.0_f64; 6];
         for f in &self.facets {
             let [a, b, c] = [f.a, f.b, f.c].map(|p| [p.x, p.y, p.z]);
             let on = |&(k, at): &(usize, f64)| [a, b, c].iter().all(|p| (p[k] - at).abs() <= TOL);
-            let Some(side) = sides.iter().position(on) else { return false };
+            let Some(side) = sides.iter().position(on) else {
+                return false;
+            };
             let (u, v) = ((side / 2 + 1) % 3, (side / 2 + 2) % 3);
             let twice = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
-            covered[side] += if side.is_multiple_of(2) { -twice * 0.5 } else { twice * 0.5 };
+            covered[side] += if side.is_multiple_of(2) {
+                -twice * 0.5
+            } else {
+                twice * 0.5
+            };
         }
         let size = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z];
         let full = |sign: f64| {
@@ -286,7 +349,9 @@ impl Block {
         self.facets.len() == other.facets.len()
             && points(&self.facets)
                 .zip(points(&other.facets))
-                .all(|(p, q)| (p.x - q.x).abs() <= TOL && (p.y - q.y).abs() <= TOL && (p.z - q.z).abs() <= TOL)
+                .all(|(p, q)| {
+                    (p.x - q.x).abs() <= TOL && (p.y - q.y).abs() <= TOL && (p.z - q.z).abs() <= TOL
+                })
     }
 
     /// How far `p` stands outside the outline of this own stock, seen from +Z.
@@ -315,14 +380,26 @@ fn stands_past(world: &World, origin: &str, stated: &str) -> Option<String> {
         let there = Block::of(world, origin, origin)?;
         let block = Block::of(world, stated, origin)?;
         let all: Vec<Point3> = points(&block.facets).collect();
-        let sides = missing(&all, &there.shape, there.at, Some((there.bounds.min, there.bounds.max)))?;
+        let sides = missing(
+            &all,
+            &there.shape,
+            there.at,
+            Some((there.bounds.min, there.bounds.max)),
+        )?;
         if !sides.is_empty() {
-            return Ok(Some(format!("stands past the stock of setup '{origin}' by {}, seen in '{origin}'", sides.join(", "))));
+            return Ok(Some(format!(
+                "stands past the stock of setup '{origin}' by {}, seen in '{origin}'",
+                sides.join(", ")
+            )));
         }
         let open = matches!(there.shape, StockShape::FromModel { .. }) && !there.fills_its_bounds();
         Ok(open.then(|| format!("can stand past the stock of setup '{origin}', a model that is not a plain full block")))
     };
-    read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{origin}' ({why})")))
+    read().unwrap_or_else(|why| {
+        Some(format!(
+            "cannot be compared with the stock of setup '{origin}' ({why})"
+        ))
+    })
 }
 
 /// Where the block of `stated` stands over the block of `low`, in words. The
@@ -351,9 +428,16 @@ fn stands_over(world: &World, low: &str, stated: &str) -> Option<String> {
         {
             return Ok(None);
         }
-        Ok(Some(format!("stands {} over the stock of setup '{low}', where the stock ends since then", length(up))))
+        Ok(Some(format!(
+            "stands {} over the stock of setup '{low}', where the stock ends since then",
+            length(up)
+        )))
     };
-    read().unwrap_or_else(|why| Some(format!("cannot be compared with the stock of setup '{low}' ({why})")))
+    read().unwrap_or_else(|why| {
+        Some(format!(
+            "cannot be compared with the stock of setup '{low}' ({why})"
+        ))
+    })
 }
 
 /// Why the own stock of `stands` does not cover the lost material, if it does
@@ -369,7 +453,10 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
     let read = || -> Result<Option<String>, String> {
         let own = Block::of(world, stands, stands)?;
         let block = Block::of(world, &lost.setup, stands)?;
-        let low = lost.low.as_ref().filter(|low| setup_stock::same_hold(world, low, stands));
+        let low = lost
+            .low
+            .as_ref()
+            .filter(|low| setup_stock::same_hold(world, low, stands));
         let low = low.map(|low| Block::of(world, low, stands)).transpose()?;
         let out = |b: &Block| points(&b.facets).any(|p| own.out_of_outline(p) > TOL);
         if out(&block) && low.as_ref().is_none_or(out) {
@@ -378,7 +465,10 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         // The round top of a bar can only make the lost part start lower.
         let over = |low: &Block| {
             let flat = low.bounds.max.z.max(block.bounds.min.z);
-            low.bar.as_ref().map_or(flat, |bar| bar.lost_from(&block.facets).map_or(block.bounds.min.z, |z| z.min(flat)))
+            low.bar.as_ref().map_or(flat, |bar| {
+                bar.lost_from(&block.facets)
+                    .map_or(block.bounds.min.z, |z| z.min(flat))
+            })
         };
         let from = low.as_ref().map_or(block.bounds.min.z, over);
         let starts_over = || Some("starts over a part of that material".to_owned());
@@ -387,14 +477,21 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         }
         // Before the round underside and the model: the line of an old copy says
         // what to do (#9275).
-        let past = old_copy::ends_inside(world, stands, &own, &block, low.is_some().then_some(from))?;
+        let past =
+            old_copy::ends_inside(world, stands, &own, &block, low.is_some().then_some(from))?;
         if past.is_some() {
             return Ok(past);
         }
-        if own.bar.as_ref().is_some_and(|bar| bar.out_under(&block.facets, from) > TOL) {
+        if own
+            .bar
+            .as_ref()
+            .is_some_and(|bar| bar.out_under(&block.facets, from) > TOL)
+        {
             return Ok(starts_over());
         }
-        let open = matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() && !own.is_same(&block);
+        let open = matches!(own.shape, StockShape::FromModel { .. })
+            && !own.fills_its_bounds()
+            && !own.is_same(&block);
         Ok(open.then(|| "is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()))
     };
     if not_before(world, &lost.setup, stands) {

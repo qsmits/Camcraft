@@ -12,7 +12,7 @@
 //! Gate map (#1979): covers assets/posts/haas.cps (onProbeResult).
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const HAAS: &str = include_str!("../../../../assets/posts/haas.cps");
 /// The recorded probe stream (bore probe, FOUND SET 1 = write G55).
@@ -24,7 +24,10 @@ const CONFIRM: &str = "FOUND CONFIRM ";
 /// The probe stream measured in 1-based work offset `n`; `set` keeps its
 /// Set (write G55), else it reports and stops.
 fn at(n: u32, set: bool) -> String {
-    assert!(PROBE.contains(AT_G54) && PROBE.contains(SET), "the recorded stream measures in G54 and sets G55");
+    assert!(
+        PROBE.contains(AT_G54) && PROBE.contains(SET),
+        "the recorded stream measures in G54 and sets G55"
+    );
     let s = PROBE.replace(AT_G54, &format!("PARAM WorkOffset {n}\n"));
     if set { s } else { s.replace(SET, CONFIRM) }
 }
@@ -34,7 +37,9 @@ fn post(n: u32, set: bool, options: &Value) -> Result<engine::PostOutput, String
 }
 
 fn has_line(program: &str, word: &str) -> bool {
-    program.lines().any(|l| l == word || l.split_whitespace().any(|w| w == word))
+    program
+        .lines()
+        .any(|l| l == word || l.split_whitespace().any(|w| w == word))
 }
 
 /// A Set measured in G154 P1, P19 and P99 is refused, naming the operation,
@@ -44,7 +49,15 @@ fn a_set_measured_in_a_g154_offset_is_refused_by_name() {
     for n in [7, 25, 105] {
         let p = n - 6;
         let e = post(n, true, &Value::Null).expect_err("a Set in G154 is refused");
-        for part in ["probe operation Probe1", &format!("measures in G154 P{p}") as &str, "move G55", &format!("leave G154 P{p} uncorrected"), "G10 L20", "report and stop", "G54-G59"] {
+        for part in [
+            "probe operation Probe1",
+            &format!("measures in G154 P{p}") as &str,
+            "move G55",
+            &format!("leave G154 P{p} uncorrected"),
+            "G10 L20",
+            "report and stop",
+            "G54-G59",
+        ] {
             assert!(e.contains(part), "offset {n}: {part:?} in {e}");
         }
     }
@@ -55,15 +68,36 @@ fn a_set_measured_in_a_g154_offset_is_refused_by_name() {
 /// written. Inch posts the same way.
 #[test]
 fn report_and_stop_posts_in_a_g154_offset() {
-    for (n, word) in [(7, "G154 P1"), (26, "G154 P20"), (27, "G154 P21"), (105, "G154 P99")] {
+    for (n, word) in [
+        (7, "G154 P1"),
+        (26, "G154 P20"),
+        (27, "G154 P21"),
+        (105, "G154 P99"),
+    ] {
         for units in ["mm", "inch"] {
-            let out = post(n, false, &json!({ "Units": units })).unwrap_or_else(|e| panic!("offset {n} {units}: {e}"));
-            assert!(out.warnings.is_empty(), "offset {n} {units}: {:?}", out.warnings);
+            let out = post(n, false, &json!({ "Units": units }))
+                .unwrap_or_else(|e| panic!("offset {n} {units}: {e}"));
+            assert!(
+                out.warnings.is_empty(),
+                "offset {n} {units}: {:?}",
+                out.warnings
+            );
             let nc = &out.program;
-            assert!(nc.lines().any(|l| l == word), "{word} on its own line:\n{nc}");
+            assert!(
+                nc.lines().any(|l| l == word),
+                "{word} on its own line:\n{nc}"
+            );
             assert!(!nc.contains("G10 "), "no offset write:\n{nc}");
-            assert!(nc.contains("#3006=1(CHECK"), "the report stops for the operator:\n{nc}");
-            assert!(!["G54", "G55", "G56", "G57", "G58", "G59"].iter().any(|w| has_line(nc, w)), "never G54-G59:\n{nc}");
+            assert!(
+                nc.contains("#3006=1(CHECK"),
+                "the report stops for the operator:\n{nc}"
+            );
+            assert!(
+                !["G54", "G55", "G56", "G57", "G58", "G59"]
+                    .iter()
+                    .any(|w| has_line(nc, w)),
+                "never G54-G59:\n{nc}"
+            );
         }
     }
 }
@@ -74,8 +108,15 @@ fn report_and_stop_posts_in_a_g154_offset() {
 fn report_and_stop_in_g154_differs_from_g54_only_in_the_offset() {
     let g54 = post(1, false, &Value::Null).expect("G54").program;
     let p19 = post(25, false, &Value::Null).expect("G154 P19").program;
-    let a: Vec<String> = g54.lines().map(|l| l.replace(" - G54)", " - OFFSET)").replace(" G54", "")).collect();
-    let b: Vec<String> = p19.lines().filter(|l| *l != "G154 P19").map(|l| l.replace(" - G154 P19)", " - OFFSET)")).collect();
+    let a: Vec<String> = g54
+        .lines()
+        .map(|l| l.replace(" - G54)", " - OFFSET)").replace(" G54", ""))
+        .collect();
+    let b: Vec<String> = p19
+        .lines()
+        .filter(|l| *l != "G154 P19")
+        .map(|l| l.replace(" - G154 P19)", " - OFFSET)"))
+        .collect();
     assert_eq!(a, b, "G54:\n{g54}\nG154 P19:\n{p19}");
 }
 
@@ -86,7 +127,11 @@ fn a_set_in_g54_to_g59_still_writes() {
     for (n, x) in [(1, 5221), (6, 5321)] {
         let out = post(n, true, &Value::Null).expect("posts");
         let want = format!("G10 L2 P2 X[#{x}+#190] Y[#{}+#191]", x + 1);
-        assert!(out.program.lines().any(|l| l == want), "offset {n}: {want}\n{}", out.program);
+        assert!(
+            out.program.lines().any(|l| l == want),
+            "offset {n}: {want}\n{}",
+            out.program
+        );
     }
 }
 
@@ -96,7 +141,9 @@ fn a_set_in_g54_to_g59_still_writes() {
 fn one_past_g154_p99_is_refused() {
     let out = engine::run(HAAS, &Value::Null, &at(106, false)).expect("the engine runs");
     assert!(
-        out.warnings.iter().any(|w| w.contains("uses work offset 106") && w.contains("1-105")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("uses work offset 106") && w.contains("1-105")),
         "{:?}",
         out.warnings
     );

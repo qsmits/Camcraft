@@ -14,7 +14,9 @@ use camcraft_geometry::geometry::slice::{self, SliceError, slice_of};
 use camcraft_geometry::geometry::{Mesh, Point3, Triangle, cube};
 
 fn boxed(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
-    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
+    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1))
+        .facets
+        .to_vec()
 }
 
 fn close(a: f64, b: f64) -> bool {
@@ -38,13 +40,20 @@ fn welded() -> (Vec<Triangle>, usize) {
 #[test]
 fn known_solids_on_a_shared_edge_slice_as_their_union() {
     let (f, n) = welded();
-    assert!(non_manifold(&slice::slice(&f, 2.5)), "the soup alone stays refused");
-    let mesh = Mesh::from_solids(f.clone(), vec![0..n, n..f.len()]).expect("ranges tile the facets");
+    assert!(
+        non_manifold(&slice::slice(&f, 2.5)),
+        "the soup alone stays refused"
+    );
+    let mesh =
+        Mesh::from_solids(f.clone(), vec![0..n, n..f.len()]).expect("ranges tile the facets");
     assert_eq!(mesh.solid_ranges(), &[0..n, n..f.len()]);
     let r = slice_of(&mesh.facets, mesh.solid_ranges(), 2.5).unwrap_or_else(|e| panic!("{e}"));
     assert!(close(r.area(), 200.0), "{}", r.area());
     assert!(r.contains(Point2::new(5.0, 5.0)) && r.contains(Point2::new(15.0, 15.0)));
-    assert!(!r.contains(Point2::new(15.0, 5.0)), "the open quadrant stays open");
+    assert!(
+        !r.contains(Point2::new(15.0, 5.0)),
+        "the open quadrant stays open"
+    );
 }
 
 #[test]
@@ -54,7 +63,10 @@ fn known_solids_on_a_shared_wall_slice_as_one_outline() {
     f.extend(boxed(10.0, 0.0, 0.0, 20.0, 10.0, 5.0));
     let r = slice_of(&f, &[0..n, n..f.len()], 2.5).unwrap_or_else(|e| panic!("{e}"));
     assert!(close(r.area(), 200.0), "{}", r.area());
-    assert!(r.contains(Point2::new(10.0, 5.0)), "the shared wall is interior");
+    assert!(
+        r.contains(Point2::new(10.0, 5.0)),
+        "the shared wall is interior"
+    );
 }
 
 #[test]
@@ -94,5 +106,9 @@ fn ranges_that_do_not_tile_the_facets_are_refused() {
         assert!(e.is_err(), "{bad:?} must be refused");
     }
     let r = slice_of(&f, &[0..n, n..len + 5], 2.5);
-    assert!(matches!(r, Err(SliceError::Invalid(_))), "{:?}", r.map(|r| r.area()));
+    assert!(
+        matches!(r, Err(SliceError::Invalid(_))),
+        "{:?}",
+        r.map(|r| r.area())
+    );
 }

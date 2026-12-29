@@ -74,22 +74,21 @@
 //! region (die slug or punch). Our own code; no vendor post, control
 //! manual or CAM product behaviour was consulted.
 
-mod arcs;
-mod cut_sections;
-mod dist;
-mod finding;
-mod kerf;
-mod passes;
-mod slug;
-mod undercut;
 #[cfg(test)]
 mod arc_tests;
+mod arcs;
+mod cut_sections;
 #[cfg(test)]
 mod depth_tests;
+mod dist;
+mod finding;
 #[cfg(test)]
 mod hold_split_tests;
 #[cfg(test)]
 mod hold_tests;
+mod kerf;
+mod passes;
+mod slug;
 #[cfg(test)]
 mod taller_tests;
 #[cfg(test)]
@@ -98,16 +97,17 @@ mod taper_tests;
 mod tests;
 #[cfg(test)]
 mod tol_tests;
+mod undercut;
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
 pub use arcs::ARC_SAG;
-pub use cut_sections::{cut_sections, cut_stock, PriorCut};
-pub use finding::{slugs_said, WireFinding, WireUnder};
+pub use cut_sections::{PriorCut, cut_sections, cut_stock};
+pub use finding::{WireFinding, WireUnder, slugs_said};
 pub use slug::Slug;
 
-use kerf::{polyline, Wire};
+use kerf::{Wire, polyline};
 use passes::Pass;
 
 /// How far (mm) the kerf may come under its offset to the product
@@ -234,14 +234,19 @@ pub struct WireVerdict {
 pub(crate) enum Product<'a> {
     Part(&'a Region),
     /// Everything outside `opening`, within `stock` when there is one.
-    Around { opening: &'a Region, stock: Option<&'a Region> },
+    Around {
+        opening: &'a Region,
+        stock: Option<&'a Region>,
+    },
 }
 
 impl Product<'_> {
     fn contains(&self, p: Point2) -> bool {
         match self {
             Product::Part(r) => r.contains(p),
-            Product::Around { opening, stock } => !opening.contains(p) && stock.is_none_or(|s| s.contains(p)),
+            Product::Around { opening, stock } => {
+                !opening.contains(p) && stock.is_none_or(|s| s.contains(p))
+            }
         }
     }
 
@@ -259,7 +264,9 @@ pub fn judge(job: &WireJob<'_>) -> WireVerdict {
     let mut v = WireVerdict::default();
     let k = job.kerf_offset;
     if !(k.is_finite() && k > 0.0) {
-        v.findings.push(WireFinding::Unreadable(format!("the kerf offset {k} is not a positive number")));
+        v.findings.push(WireFinding::Unreadable(format!(
+            "the kerf offset {k} is not a positive number"
+        )));
         return v;
     }
     let tol = job.verify_tol;
@@ -295,11 +302,15 @@ pub fn judge(job: &WireJob<'_>) -> WireVerdict {
     // A tabbed cut's skims (#538 x #539) are not cut: the hold law
     // reads one pass's main cut and its cut-off.
     if job.cutoff_from.is_some() && wire.has_arcs() {
-        v.findings.push(WireFinding::Unreadable("a tabbed cut holds arc moves - tabs are read on straight moves only".into()));
+        v.findings.push(WireFinding::Unreadable(
+            "a tabbed cut holds arc moves - tabs are read on straight moves only".into(),
+        ));
         return v;
     }
     if job.cutoff_from.is_some() && !job.skim_offsets.is_empty() {
-        v.findings.push(WireFinding::Unreadable("a tabbed cut states skim passes - skims are cut on an untabbed profile only".into()));
+        v.findings.push(WireFinding::Unreadable(
+            "a tabbed cut states skim passes - skims are cut on an untabbed profile only".into(),
+        ));
         return v;
     }
     let passes = match passes::split(&wire.pts, k, &job.skim_offsets) {
@@ -316,11 +327,15 @@ pub fn judge(job: &WireJob<'_>) -> WireVerdict {
         return v;
     };
     let Some(&first) = wire.pts.first() else {
-        v.findings.push(WireFinding::Unreadable("the path has no moves".into()));
+        v.findings
+            .push(WireFinding::Unreadable("the path has no moves".into()));
         return v;
     };
     if dist::pp(first, start) > 1e-6 {
-        v.findings.push(WireFinding::StartMoved { stated: start, path: first });
+        v.findings.push(WireFinding::StartMoved {
+            stated: start,
+            path: first,
+        });
     }
     // The die's reading of the model (module head), decided once for
     // the whole height: the start hole stands in the model at some plane.
@@ -340,7 +355,12 @@ pub fn judge(job: &WireJob<'_>) -> WireVerdict {
         v.under = WireUnder::deeper(v.under, under);
     }
     if let Some((clear, z)) = worst.filter(|(c, _)| *c < k - KERF_TOL) {
-        v.findings.push(WireFinding::Threading { z, at: start, clear, need: k });
+        v.findings.push(WireFinding::Threading {
+            z,
+            at: start,
+            clear,
+            need: k,
+        });
     }
     if job.taper_chord {
         gouge = gouge.map(WireFinding::under_chord);
@@ -348,7 +368,13 @@ pub fn judge(job: &WireJob<'_>) -> WireVerdict {
     // A burnout is cut vertical and never states a taper; nor does a
     // vertical cut of arcs read from the facets (#3215).
     if job.taper_chord && job.taper {
-        v.findings.extend(undercut::judge(&job.sections, |s| product(s, opening), &wire, &passes, tol));
+        v.findings.extend(undercut::judge(
+            &job.sections,
+            |s| product(s, opening),
+            &wire,
+            &passes,
+            tol,
+        ));
     }
     v.findings.extend(gouge);
     slug::judge(job, &wire, &passes, opening, &mut v);
@@ -368,16 +394,22 @@ fn open(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], v: &mut WireVerdict) {
     let mut gouge: Option<WireFinding> = None;
     for s in &job.sections {
         if !centre {
-            let (found, under) = passes::gouge_at(&Product::Part(&s.part), wire, passes, s.z, job.verify_tol);
+            let (found, under) =
+                passes::gouge_at(&Product::Part(&s.part), wire, passes, s.z, job.verify_tol);
             gouge = WireFinding::first_gouge(gouge, found);
             v.under = WireUnder::deeper(v.under, under);
         }
-        let Some(stock) = s.stock.as_ref() else { continue };
+        let Some(stock) = s.stock.as_ref() else {
+            continue;
+        };
         // The ends where the wire stands at this height (a leaning
         // wire's ends move with the plane), each pass its own.
         let at = wire.at(s.z);
         for pass in passes {
-            for e in [at.get(pass.first), at.get(pass.last)].into_iter().flatten() {
+            for e in [at.get(pass.first), at.get(pass.last)]
+                .into_iter()
+                .flatten()
+            {
                 let (clear, _) = dist::clearance(&Product::Part(stock), *e, *e);
                 if worst.is_none_or(|(c, _, _, _)| clear < c) {
                     worst = Some((clear, s.z, *e, pass.k));
@@ -386,14 +418,22 @@ fn open(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], v: &mut WireVerdict) {
         }
     }
     if let Some((clear, z, at, need)) = worst.filter(|(c, _, _, k)| *c < *k - KERF_TOL) {
-        v.findings.push(WireFinding::OpenEndInStock { z, at, clear, need });
+        v.findings
+            .push(WireFinding::OpenEndInStock { z, at, clear, need });
     }
-    v.findings.extend(if job.taper_chord { gouge.map(WireFinding::under_chord) } else { gouge });
+    v.findings.extend(if job.taper_chord {
+        gouge.map(WireFinding::under_chord)
+    } else {
+        gouge
+    });
 }
 
 fn product(s: &WireSection, opening: bool) -> Product<'_> {
     if opening {
-        Product::Around { opening: &s.part, stock: s.stock.as_ref() }
+        Product::Around {
+            opening: &s.part,
+            stock: s.stock.as_ref(),
+        }
     } else {
         Product::Part(&s.part)
     }

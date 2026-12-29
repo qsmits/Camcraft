@@ -5,18 +5,21 @@
 //! app::pick::model_plane, app::commands::align_model (#4565), app::modeled_threads, app::detect_threads_cmd, app::thread_callouts, app::thread_callouts_cmd, app::thread_callout_ops (#6374),
 //! app::pick::tilt_face (#6918).
 
-#[path = "commands_undo/model_groups.rs"] mod model_groups;
+#[path = "commands_undo/model_groups.rs"]
+mod model_groups;
 #[path = "commands_undo/model_groups_transform.rs"]
 mod model_groups_transform;
 // #5985: shared geometries (named pick lists).
-#[path = "commands_undo/shared_geometry.rs"]
-mod shared_geometry;
 #[path = "commands_undo/model_duplicate.rs"]
 mod model_duplicate;
-#[path = "commands_undo/model_threads.rs"] mod model_threads; // #6374: the modeled threads of a STEP model
+#[path = "commands_undo/model_threads.rs"]
+mod model_threads;
+#[path = "commands_undo/shared_geometry.rs"]
+mod shared_geometry; // #6374: the modeled threads of a STEP model
 
 // #4565: one model's picked face onto the setup Z plane - the solve.
-#[path = "commands_undo/model_z_solve.rs"] mod model_z_solve;
+#[path = "commands_undo/model_z_solve.rs"]
+mod model_z_solve;
 // #4565: the same, as the one undoable `AlignModelToZPlane`.
 #[path = "commands_undo/model_z_align.rs"]
 mod model_z_align;
@@ -30,18 +33,19 @@ mod tilt_face_solve;
 use std::path::{Path, PathBuf};
 
 use camcraft_app::commands::{
-    CommandError, DeleteEntity, History, ImportModel, SetStock, SetUnits, SetWcsOrigin,
-    UpdateModel,
+    CommandError, DeleteEntity, History, ImportModel, SetStock, SetUnits, SetWcsOrigin, UpdateModel,
 };
-use camcraft_app::units::{self, Unit};
-use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::schema::{Location, STOCK_NAME};
 use camcraft_app::stock::{CYLINDER_SEGMENTS, StockShape};
+use camcraft_app::units::{self, Unit};
 use camcraft_app::world::new_world;
 
 fn testdata(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(name)
 }
 
 fn cube_mesh() -> Mesh {
@@ -90,7 +94,10 @@ fn step_import_undo_redo_roundtrip() {
 fn iges_fails_at_construction_with_honest_error() {
     // Construction must refuse by type, not by a failed filesystem read.
     let err = ImportModel::new(Path::new("model.iges")).err();
-    assert!(matches!(err, Some(CommandError::UnsupportedType(_))), "{err:?}");
+    assert!(
+        matches!(err, Some(CommandError::UnsupportedType(_))),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -154,7 +161,11 @@ fn corrupt_import_fails_at_construction() {
 /// Everything undo must bring back for stock: parameters, placement, facets.
 fn stock_state(
     world: &flecs_ecs::prelude::World,
-) -> Option<(StockShape, Location, std::sync::Arc<[camcraft_app::geometry::Triangle]>)> {
+) -> Option<(
+    StockShape,
+    Location,
+    std::sync::Arc<[camcraft_app::geometry::Triangle]>,
+)> {
     let entity = model::find_by_name(world, STOCK_NAME)?;
     let shape = model::stock_def_of(world, &entity)?;
     Some((
@@ -177,7 +188,10 @@ fn stock_create_undo_redo_is_exact() {
         &world,
         SetStock::new(&world, cyl.clone(), Location::default()).expect("sane cylinder"),
     );
-    assert_eq!(facet_count(&world, STOCK_NAME), Some(4 * CYLINDER_SEGMENTS as usize));
+    assert_eq!(
+        facet_count(&world, STOCK_NAME),
+        Some(4 * CYLINDER_SEGMENTS as usize)
+    );
     let after = stock_state(&world).expect("stock exists");
     assert_eq!(after.0, cyl);
 
@@ -208,9 +222,15 @@ fn stock_replace_undo_restores_previous_params() {
         rot: camcraft_app::geometry::IDENTITY_Q,
     };
 
-    history.execute(&world, SetStock::new(&world, box_a.clone(), at(0.0)).unwrap());
+    history.execute(
+        &world,
+        SetStock::new(&world, box_a.clone(), at(0.0)).unwrap(),
+    );
     let before = stock_state(&world).expect("stock a");
-    history.execute(&world, SetStock::new(&world, box_b.clone(), at(-2.0)).unwrap());
+    history.execute(
+        &world,
+        SetStock::new(&world, box_b.clone(), at(-2.0)).unwrap(),
+    );
     assert_eq!(stock_state(&world).unwrap().0, box_b);
 
     assert!(history.undo(&world));
@@ -278,13 +298,20 @@ fn stock_from_model_copies_geometry_and_placement() {
         &world,
         SetStock::new(
             &world,
-            StockShape::FromModel { source: "src".into() },
+            StockShape::FromModel {
+                source: "src".into(),
+            },
             Location::default(),
         )
         .expect("copyable source"),
     );
     let (shape, _, facets) = stock_state(&world).expect("stock exists");
-    assert_eq!(shape, StockShape::FromModel { source: "src".into() });
+    assert_eq!(
+        shape,
+        StockShape::FromModel {
+            source: "src".into()
+        }
+    );
     assert_eq!(facets, src_tris, "stock geometry mirrors the source");
     // An identity request adopts the source's placement, keeping it put.
     assert_eq!(
@@ -302,7 +329,11 @@ fn stock_from_model_copies_geometry_and_placement() {
         ),
         Err(CommandError::NotFound(_))
     ));
-    assert_eq!(facet_count(&world, STOCK_NAME), Some(12), "failed command changed nothing");
+    assert_eq!(
+        facet_count(&world, STOCK_NAME),
+        Some(12),
+        "failed command changed nothing"
+    );
 }
 
 #[test]
@@ -318,12 +349,19 @@ fn wcs_lazy_create_undo_removes() {
     let e = model::find_by_name(&world, "G54").expect("the WCS entity");
     assert!(model::is_wcs(&world, &e));
     assert_eq!(model::transform_of(&world, &e), Some(at));
-    assert_eq!(model::facets_of(&world, &e), None, "offsets never have geometry");
+    assert_eq!(
+        model::facets_of(&world, &e),
+        None,
+        "offsets never have geometry"
+    );
 
     assert!(history.undo(&world));
     assert_eq!(model::find_by_name(&world, "G54"), None);
     assert!(history.redo(&world));
-    assert!(model::is_wcs(&world, &model::find_by_name(&world, "G54").unwrap()));
+    assert!(model::is_wcs(
+        &world,
+        &model::find_by_name(&world, "G54").unwrap()
+    ));
 }
 
 #[test]
@@ -333,7 +371,13 @@ fn wcs_validates_placement_and_name() {
     // #342: no slot to name any more - one WCS per setup; a degenerate
     // rotation is still refused at construction.
     assert!(matches!(
-        SetWcsOrigin::new(&world, Location { rot: [0.0; 4], ..Location::default() }),
+        SetWcsOrigin::new(
+            &world,
+            Location {
+                rot: [0.0; 4],
+                ..Location::default()
+            }
+        ),
         Err(CommandError::Invalid(_))
     ));
     // A model squatting on the WCS name is a conflict, not an overwrite.
@@ -353,7 +397,10 @@ fn delete_stock_undo_restores_kind() {
         dy: 20.0,
         dz: 30.0,
     };
-    history.execute(&world, SetStock::new(&world, box_a.clone(), Location::default()).unwrap());
+    history.execute(
+        &world,
+        SetStock::new(&world, box_a.clone(), Location::default()).unwrap(),
+    );
     let before = stock_state(&world).expect("stock a");
 
     history.execute(&world, DeleteEntity::new(&world, STOCK_NAME).unwrap());
@@ -384,7 +431,12 @@ fn cat_tool(name: &str) -> camcraft_app::tools::Tool {
 }
 
 fn face_params() -> OpParams {
-    OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(4.5),
@@ -420,14 +472,13 @@ fn op_src(world: &flecs_ecs::prelude::World, name: &str) -> SrcRef {
 
 /// Stock → op with a tool, ready to receive geometry picks. Returns the
 /// top-face pick of the imported box part.
-fn selection_fixture() -> (
-    flecs_ecs::prelude::World,
-    History,
-    FeatureSel,
-) {
+fn selection_fixture() -> (flecs_ecs::prelude::World, History, FeatureSel) {
     let world = new_world();
     let mut history = History::default();
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", cat_tool("EM-0600-4FL")).expect("tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", cat_tool("EM-0600-4FL")).expect("tool"),
+    );
     history.execute(
         &world,
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
@@ -436,19 +487,17 @@ fn selection_fixture() -> (
         &world,
         SetStock::new(
             &world,
-            StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
             Location::default(),
         )
         .expect("stock"),
     );
-    let cmd = CreateOperation::new(
-        &world,
-        "G1",
-        "EM-0600-4FL",
-        SrcRef::Stock,
-        face_params(),
-    )
-    .expect("create");
+    let cmd = CreateOperation::new(&world, "G1", "EM-0600-4FL", SrcRef::Stock, face_params())
+        .expect("create");
     history.execute(&world, cmd);
     let top = top_face(&world, "part");
     (world, history, top)
@@ -457,32 +506,50 @@ fn selection_fixture() -> (
 #[test]
 fn geometry_pick_undo_redo_is_byte_exact() {
     let (world, mut history, top) = selection_fixture();
-    let pick = GeoSel { entity: "part".into(), feature: top };
+    let pick = GeoSel {
+        entity: "part".into(),
+        feature: top,
+    };
 
     // Undo from any base restores the exact previous component bytes,
     // stamp included - staleness is derived, never stored.
     assert_eq!(op_src(&world, "G1"), SrcRef::Stock);
-    history
-        .execute(&world, SetOperationGeometry::new(&world, "G1", vec![pick.clone()]).expect("pick"));
+    history.execute(
+        &world,
+        SetOperationGeometry::new(&world, "G1", vec![pick.clone()]).expect("pick"),
+    );
     assert_eq!(op_src(&world, "G1"), SrcRef::Selection(vec![pick.clone()]));
 
     assert!(history.undo(&world));
-    assert_eq!(op_src(&world, "G1"), SrcRef::Stock, "undo restores the stock base");
+    assert_eq!(
+        op_src(&world, "G1"),
+        SrcRef::Stock,
+        "undo restores the stock base"
+    );
     assert!(history.redo(&world));
     assert_eq!(op_src(&world, "G1"), SrcRef::Selection(vec![pick]));
 
     // Entity base: the selection replaces a named model, undo returns
     // to that model - not to Stock - byte-exact.
-    let other = GeoSel { entity: STOCK_NAME.into(), feature: top_face(&world, STOCK_NAME) };
+    let other = GeoSel {
+        entity: STOCK_NAME.into(),
+        feature: top_face(&world, STOCK_NAME),
+    };
     history.execute(
         &world,
         EditOperationLinks::new(&world, "G1", None, Some(SrcRef::Entity("part".into())))
             .expect("retarget"),
     );
-    history
-        .execute(&world, SetOperationGeometry::new(&world, "G1", vec![other.clone()]).expect("stock-top pick"));
+    history.execute(
+        &world,
+        SetOperationGeometry::new(&world, "G1", vec![other.clone()]).expect("stock-top pick"),
+    );
     assert!(history.undo(&world));
-    assert_eq!(op_src(&world, "G1"), SrcRef::Entity("part".into()), "undo lands on the Entity base");
+    assert_eq!(
+        op_src(&world, "G1"),
+        SrcRef::Entity("part".into()),
+        "undo lands on the Entity base"
+    );
     assert!(history.redo(&world));
     assert_eq!(op_src(&world, "G1"), SrcRef::Selection(vec![other]));
 }
@@ -493,7 +560,8 @@ fn an_operation_source_is_stock_or_a_part_only() {
     // door refuses every named entity that is not one of the user's
     // parts - tool, operation, the stock entity by name, a work offset.
     let (world, _history, _top) = selection_fixture();
-    let to = |name: &str| EditOperationLinks::new(&world, "G1", None, Some(SrcRef::Entity(name.into())));
+    let to =
+        |name: &str| EditOperationLinks::new(&world, "G1", None, Some(SrcRef::Entity(name.into())));
     assert!(to("part").is_ok(), "a part is a source");
     for bad in ["EM-0600-4FL", "G1", STOCK_NAME] {
         assert!(
@@ -506,19 +574,32 @@ fn an_operation_source_is_stock_or_a_part_only() {
         .find(|(_, e)| model::is_wcs(&world, e))
         .map(|(n, _)| n)
     {
-        assert!(matches!(to(&wcs), Err(CommandError::Invalid(_))), "work offset '{wcs}' is no source");
+        assert!(
+            matches!(to(&wcs), Err(CommandError::Invalid(_))),
+            "work offset '{wcs}' is no source"
+        );
     }
 }
 
 #[test]
 fn duplicate_picks_collapse_at_construction() {
     let (world, mut history, top) = selection_fixture();
-    let a = GeoSel { entity: "part".into(), feature: top };
-    let b = GeoSel { entity: STOCK_NAME.into(), feature: top_face(&world, STOCK_NAME) };
+    let a = GeoSel {
+        entity: "part".into(),
+        feature: top,
+    };
+    let b = GeoSel {
+        entity: STOCK_NAME.into(),
+        feature: top_face(&world, STOCK_NAME),
+    };
     let cmd = SetOperationGeometry::new(&world, "G1", vec![a.clone(), a.clone(), b.clone()])
         .expect("valid picks");
     history.execute(&world, cmd);
-    assert_eq!(op_src(&world, "G1"), SrcRef::Selection(vec![a, b]), "order kept, repeats dropped");
+    assert_eq!(
+        op_src(&world, "G1"),
+        SrcRef::Selection(vec![a, b]),
+        "order kept, repeats dropped"
+    );
 }
 
 #[test]
@@ -527,12 +608,18 @@ fn reselecting_the_same_geometry_stays_fresh() {
     // already-generated op has is status-OK by derivation - a
     // different pick would flip it to Stale on its own.
     let (world, mut history, top) = selection_fixture();
-    let pick = GeoSel { entity: "part".into(), feature: top };
+    let pick = GeoSel {
+        entity: "part".into(),
+        feature: top,
+    };
     history.execute(
         &world,
         SetOperationGeometry::new(&world, "G1", vec![pick.clone()]).expect("pick"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "G1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "G1").expect("generate"),
+    );
     let op_before = {
         let e = model::find_by_name(&world, "G1").expect("G1");
         model::operation_of(&world, &e).expect("op")
@@ -550,11 +637,17 @@ fn reselecting_the_same_geometry_stays_fresh() {
 #[test]
 fn set_geometry_refusals_never_write_the_world() {
     let (world, mut history, top) = selection_fixture();
-    history.execute(&world, SetWcsOrigin::new(&world, Location::default()).expect("wcs"));
+    history.execute(
+        &world,
+        SetWcsOrigin::new(&world, Location::default()).expect("wcs"),
+    );
     let before = op_src(&world, "G1");
 
     // Op that does not exist: NotFound.
-    let ghost = GeoSel { entity: "part".into(), feature: top.clone() };
+    let ghost = GeoSel {
+        entity: "part".into(),
+        feature: top.clone(),
+    };
     assert!(matches!(
         SetOperationGeometry::new(&world, "no-op", vec![ghost.clone()]),
         Err(CommandError::NotFound(_))
@@ -569,7 +662,10 @@ fn set_geometry_refusals_never_write_the_world() {
         SetOperationGeometry::new(
             &world,
             "G1",
-            vec![GeoSel { entity: "gone".into(), feature: top.clone() }]
+            vec![GeoSel {
+                entity: "gone".into(),
+                feature: top.clone()
+            }]
         ),
         Err(CommandError::NotFound(_))
     ));
@@ -578,7 +674,10 @@ fn set_geometry_refusals_never_write_the_world() {
         SetOperationGeometry::new(
             &world,
             "G1",
-            vec![GeoSel { entity: "G54".into(), feature: top }]
+            vec![GeoSel {
+                entity: "G54".into(),
+                feature: top
+            }]
         ),
         Err(CommandError::Invalid(_))
     ));
@@ -587,12 +686,19 @@ fn set_geometry_refusals_never_write_the_world() {
         SetOperationGeometry::new(
             &world,
             "G1",
-            vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(7) }]
+            vec![GeoSel {
+                entity: "part".into(),
+                feature: FeatureSel::Face(7)
+            }]
         ),
         Err(CommandError::Invalid(_))
     ));
 
-    assert_eq!(op_src(&world, "G1"), before, "every refusal left the world alone");
+    assert_eq!(
+        op_src(&world, "G1"),
+        before,
+        "every refusal left the world alone"
+    );
     let _ = &history; // history untouched: nothing constructed entered it
 }
 
@@ -602,11 +708,18 @@ fn units_set_undo_redo_is_exact_and_no_op_refused() {
     let mut history = History::default();
     assert_eq!(units::of(&world), Unit::Millimeters, "fresh world is mm");
 
-    history.execute(&world, SetUnits::new(&world, Unit::Inches).expect("a real change"));
+    history.execute(
+        &world,
+        SetUnits::new(&world, Unit::Inches).expect("a real change"),
+    );
     assert_eq!(units::of(&world), Unit::Inches);
 
     assert!(history.undo(&world));
-    assert_eq!(units::of(&world), Unit::Millimeters, "undo restores the lens");
+    assert_eq!(
+        units::of(&world),
+        Unit::Millimeters,
+        "undo restores the lens"
+    );
     assert!(history.redo(&world));
     assert_eq!(units::of(&world), Unit::Inches);
 
@@ -635,22 +748,20 @@ fn prism_mesh() -> Mesh {
         Point3::new(0.5, 1.0, 1.0),
         Point3::new(0.0, 0.5, 1.0),
     );
-    Mesh::from_facets(
-        vec![
-            Triangle::new(a, b, c),
-            Triangle::new(a, c, d), // bottom
-            Triangle::new(a1, c1, b1),
-            Triangle::new(a1, d1, c1), // top
-            Triangle::new(a, b, b1),
-            Triangle::new(a, b1, a1), // walls
-            Triangle::new(b, c, c1),
-            Triangle::new(b, c1, b1),
-            Triangle::new(c, d, d1),
-            Triangle::new(c, d1, c1),
-            Triangle::new(d, a, a1),
-            Triangle::new(d, a1, d1),
-        ],
-    )
+    Mesh::from_facets(vec![
+        Triangle::new(a, b, c),
+        Triangle::new(a, c, d), // bottom
+        Triangle::new(a1, c1, b1),
+        Triangle::new(a1, d1, c1), // top
+        Triangle::new(a, b, b1),
+        Triangle::new(a, b1, a1), // walls
+        Triangle::new(b, c, c1),
+        Triangle::new(b, c1, b1),
+        Triangle::new(c, d, d1),
+        Triangle::new(c, d1, c1),
+        Triangle::new(d, a, a1),
+        Triangle::new(d, a1, d1),
+    ])
 }
 
 fn facets(world: &flecs_ecs::prelude::World, name: &str) -> Option<std::sync::Arc<[Triangle]>> {
@@ -680,10 +791,18 @@ fn update_undo_redo_restores_geometry_and_count_exactly() {
         "geometry landing two counts"
     );
     assert_ne!(facets(&world, "m").unwrap(), v1, "the walls moved");
-    assert_eq!(facet_count(&world, "m"), Some(12), "same count, different solid");
+    assert_eq!(
+        facet_count(&world, "m"),
+        Some(12),
+        "same count, different solid"
+    );
 
     assert!(history.undo(&world));
-    assert_eq!(facets(&world, "m").unwrap(), v1, "undo restores revision 1 verbatim");
+    assert_eq!(
+        facets(&world, "m").unwrap(),
+        v1,
+        "undo restores revision 1 verbatim"
+    );
     assert_eq!(
         model::find_by_name(&world, "m").map(|e| model::rev_of(&world, &e)),
         Some(1),
@@ -712,10 +831,18 @@ fn update_redoes_gracefully_across_a_deleted_entity() {
     );
     assert!(history.undo(&world));
     assert!(history.undo(&world));
-    assert_eq!(model::find_by_name(&world, "m"), None, "import inverted: gone");
+    assert_eq!(
+        model::find_by_name(&world, "m"),
+        None,
+        "import inverted: gone"
+    );
     assert!(history.redo(&world));
     assert!(history.redo(&world));
-    assert_eq!(facets(&world, "m").unwrap(), prism_mesh().facets, "full state, not half");
+    assert_eq!(
+        facets(&world, "m").unwrap(),
+        prism_mesh().facets,
+        "full state, not half"
+    );
     assert_eq!(
         model::find_by_name(&world, "m").map(|e| model::rev_of(&world, &e)),
         Some(2),
@@ -734,7 +861,11 @@ fn update_validates_at_construction() {
     // Setup furniture is never an update target, whatever it is named.
     let stock = SetStock::new(
         &world,
-        StockShape::Box { dx: 10.0, dy: 10.0, dz: 5.0 },
+        StockShape::Box {
+            dx: 10.0,
+            dy: 10.0,
+            dz: 5.0,
+        },
         Location::default(),
     );
     History::default().execute(&world, stock.expect("box stock"));
@@ -772,7 +903,10 @@ fn update_reports_what_moved() {
     assert!(!diff.is_empty());
     assert!(!diff.faces.added.is_empty() && !diff.faces.missing.is_empty());
     let text = diff.describe();
-    assert!(text.ends_with(" changed") && !text.contains("0 "), "honest counts: {text}");
+    assert!(
+        text.ends_with(" changed") && !text.contains("0 "),
+        "honest counts: {text}"
+    );
 }
 
 // ===================== M5.2 G: MoveModel - part placement, full rotation =====================
@@ -810,7 +944,11 @@ fn move_model_rotation_roundtrips_exact_and_the_stamp_follows() {
     assert_eq!(back.pos, Point3::ZERO, "undo restores the placement");
     assert!(history.redo(&world));
     let again = model::transform_of(&world, &e).expect("location");
-    assert_eq!([again.pos.x, again.rot[0]], [20.0, at.rot[0]], "redo replays bytes");
+    assert_eq!(
+        [again.pos.x, again.rot[0]],
+        [20.0, at.rot[0]],
+        "redo replays bytes"
+    );
 }
 
 #[test]
@@ -824,22 +962,47 @@ fn moving_one_part_carries_existing_stock_and_undo_restores_both() {
     };
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 4.0, dy: 4.0, dz: 2.0 }, stock_before)
-            .expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 4.0,
+                dy: 4.0,
+                dz: 2.0,
+            },
+            stock_before,
+        )
+        .expect("stock"),
     );
     let part_after = Location {
         pos: Point3::new(10.0, 0.0, 0.0),
         rot: quat_from_euler(0.0, 0.0, FRAC_PI_2),
     };
-    history.execute(&world, MoveModel::new(&world, "part", part_after).expect("move"));
+    history.execute(
+        &world,
+        MoveModel::new(&world, "part", part_after).expect("move"),
+    );
     // #571: the square box stock follows the turned part but stays square
     // to the machine, re-fitted with the allowance it had on each side
     // (-X 0, +X 3, -Y 2, +Y 2, under 0, top 1): part x 9..10, y 0..1.
     let stock = model::find_by_name(&world, STOCK_NAME).expect("stock remains");
     let moved = model::transform_of(&world, &stock).expect("placement");
-    assert!((moved.pos.x - 11.0).abs() < 1e-9 && moved.pos.y.abs() < 1e-9 && moved.pos.z.abs() < 1e-9, "{:?}", moved.pos);
-    assert_eq!(moved.rot, stock_before.rot, "the block keeps its orientation");
-    assert_eq!(model::stock_def_of(&world, &stock), Some(StockShape::Box { dx: 4.0, dy: 4.0, dz: 2.0 }));
+    assert!(
+        (moved.pos.x - 11.0).abs() < 1e-9 && moved.pos.y.abs() < 1e-9 && moved.pos.z.abs() < 1e-9,
+        "{:?}",
+        moved.pos
+    );
+    assert_eq!(
+        moved.rot, stock_before.rot,
+        "the block keeps its orientation"
+    );
+    assert_eq!(
+        model::stock_def_of(&world, &stock),
+        Some(StockShape::Box {
+            dx: 4.0,
+            dy: 4.0,
+            dz: 2.0
+        })
+    );
 
     assert!(history.undo(&world));
     assert_eq!(model::transform_of(&world, &stock), Some(stock_before));
@@ -855,19 +1018,35 @@ fn moving_one_of_two_parts_only_carries_stock_copied_from_it() {
     history.execute(&world, ImportModel::from_mesh("other", cube_mesh()));
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 4.0, dy: 4.0, dz: 2.0 }, Location::default())
-            .expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 4.0,
+                dy: 4.0,
+                dz: 2.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    let moved = Location { pos: Point3::new(3.0, 0.0, 0.0), ..Location::default() };
+    let moved = Location {
+        pos: Point3::new(3.0, 0.0, 0.0),
+        ..Location::default()
+    };
     history.execute(&world, MoveModel::new(&world, "part", moved).expect("move"));
     let stock = model::find_by_name(&world, STOCK_NAME).expect("stock");
-    assert_eq!(model::transform_of(&world, &stock), Some(Location::default()));
+    assert_eq!(
+        model::transform_of(&world, &stock),
+        Some(Location::default())
+    );
 
     history.execute(
         &world,
         SetStock::new(
             &world,
-            StockShape::FromModel { source: "part".into() },
+            StockShape::FromModel {
+                source: "part".into(),
+            },
             Location::default(),
         )
         .expect("stock copied from part"),
@@ -876,7 +1055,10 @@ fn moving_one_of_two_parts_only_carries_stock_copied_from_it() {
         &world,
         MoveModel::new(&world, "part", Location::default()).expect("move back"),
     );
-    assert_eq!(model::transform_of(&world, &stock), Some(Location::default()));
+    assert_eq!(
+        model::transform_of(&world, &stock),
+        Some(Location::default())
+    );
 }
 
 #[test]
@@ -897,8 +1079,15 @@ fn a_moved_part_marks_generated_ops_stale_and_undo_clears_it() {
         pos: Point3::new(4.0, 0.0, 0.0),
         rot: [0.0, 0.0, 0.0, 1.0],
     };
-    history.execute(&world, MoveModel::new(&world, "part", slide).expect("slide"));
-    assert_eq!(op_status(&world, "G1"), OpStatus::Stale, "translation is in the stamp");
+    history.execute(
+        &world,
+        MoveModel::new(&world, "part", slide).expect("slide"),
+    );
+    assert_eq!(
+        op_status(&world, "G1"),
+        OpStatus::Stale,
+        "translation is in the stamp"
+    );
     assert!(history.undo(&world));
     assert_eq!(op_status(&world, "G1"), OpStatus::Ok, "undo clears it");
 
@@ -914,7 +1103,11 @@ fn a_moved_part_marks_generated_ops_stale_and_undo_clears_it() {
         )
         .expect("yaw in place"),
     );
-    assert_eq!(op_status(&world, "G1"), OpStatus::Stale, "rotation is in the stamp too");
+    assert_eq!(
+        op_status(&world, "G1"),
+        OpStatus::Stale,
+        "rotation is in the stamp too"
+    );
 }
 
 #[test]
@@ -941,7 +1134,10 @@ fn move_model_refuses_other_furniture_and_garbage() {
         pos: Point3::new(f64::NAN, 0.0, 0.0),
         rot: [0.0, 0.0, 0.0, 1.0],
     };
-    assert!(matches!(MoveModel::new(&world, "block", nan), Err(CommandError::Invalid(_))));
+    assert!(matches!(
+        MoveModel::new(&world, "block", nan),
+        Err(CommandError::Invalid(_))
+    ));
     let zero_q = Location {
         pos: Point3::ZERO,
         rot: [0.0, 0.0, 0.0, 0.0],
@@ -950,17 +1146,24 @@ fn move_model_refuses_other_furniture_and_garbage() {
         MoveModel::new(&world, "block", zero_q),
         Err(CommandError::Invalid(m)) if m.contains("quaternion")
     ));
-    history.execute(&world, TagFixture::new(&world, "block", None).expect("tagged"));
-    let why = MoveModel::new(&world, "block", Location::default()).map(drop).err();
+    history.execute(
+        &world,
+        TagFixture::new(&world, "block", None).expect("tagged"),
+    );
+    let why = MoveModel::new(&world, "block", Location::default())
+        .map(drop)
+        .err();
     match why {
         Some(CommandError::Invalid(m)) => assert!(m.contains("fixture"), "names its reason: {m}"),
         other => panic!("expected an invalid refusal, got {other:?}"),
     }
     // The offset exists once a command has placed it; it is not a part.
-    history.execute(&world, SetWcsOrigin::new(&world, Location::default()).expect("wcs"));
+    history.execute(
+        &world,
+        SetWcsOrigin::new(&world, Location::default()).expect("wcs"),
+    );
     assert!(matches!(
         MoveModel::new(&world, "G54", Location::default()),
         Err(CommandError::Invalid(m)) if m.contains("work offset")
     ));
-
 }

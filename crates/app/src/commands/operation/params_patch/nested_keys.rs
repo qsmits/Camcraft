@@ -9,7 +9,7 @@
 //! Provenance: our own argument checks; serde ignores an unknown field of
 //! a struct unless the type denies it (serde.rs, "Container attributes").
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// The first nested key of `value` that its schema does not list, as a
 /// refusal. A nested object schema that lists `properties` is closed,
@@ -23,7 +23,11 @@ pub(crate) fn unlisted(schema: &Value, value: &Value, path: &str) -> Option<Stri
             let props = schema.get("properties").and_then(Value::as_object)?;
             let closed = !path.is_empty() && schema.get("additionalProperties").is_none();
             for (k, v) in o {
-                let at = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                let at = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
                 match props.get(k) {
                     Some(sub) => {
                         if let Some(found) = unlisted(sub, v, &at) {
@@ -32,7 +36,10 @@ pub(crate) fn unlisted(schema: &Value, value: &Value, path: &str) -> Option<Stri
                     }
                     None if closed => {
                         let known: Vec<&str> = props.keys().map(String::as_str).collect();
-                        return Some(format!("unknown argument \"{at}\" - \"{path}\" takes: {}", known.join(", ")));
+                        return Some(format!(
+                            "unknown argument \"{at}\" - \"{path}\" takes: {}",
+                            known.join(", ")
+                        ));
                     }
                     None => {}
                 }
@@ -41,7 +48,10 @@ pub(crate) fn unlisted(schema: &Value, value: &Value, path: &str) -> Option<Stri
         }
         Value::Array(items) => {
             let sub = schema.get("items")?;
-            items.iter().enumerate().find_map(|(i, v)| unlisted(sub, v, &format!("{path}[{i}]")))
+            items
+                .iter()
+                .enumerate()
+                .find_map(|(i, v)| unlisted(sub, v, &format!("{path}[{i}]")))
         }
         _ => None,
     }
@@ -52,12 +62,20 @@ pub(crate) fn unlisted(schema: &Value, value: &Value, path: &str) -> Option<Stri
 /// removal (RFC 7386) and has nothing to keep; an object is checked key
 /// by key against what came back; any other value is a leaf that must
 /// simply be present.
-pub(crate) fn lost(patch: &Map<String, Value>, back: &Map<String, Value>, prefix: &str) -> Option<String> {
+pub(crate) fn lost(
+    patch: &Map<String, Value>,
+    back: &Map<String, Value>,
+    prefix: &str,
+) -> Option<String> {
     for (k, v) in patch {
         if v.is_null() {
             continue;
         }
-        let path = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
+        let path = if prefix.is_empty() {
+            k.clone()
+        } else {
+            format!("{prefix}.{k}")
+        };
         match (v, back.get(k)) {
             (_, None) => return Some(path),
             (Value::Object(p), Some(Value::Object(b))) => {
@@ -109,8 +127,20 @@ fn slot<'a>(root: &'a mut Value, path: &[Seg]) -> Option<&'a mut Value> {
 /// A known field has one type, so one of the probes of five JSON types is
 /// refused. This also tells an unknown key from a known key that is not
 /// written back at its default.
-fn takes_any(patch: &Map<String, Value>, path: &[Seg], reads: &dyn Fn(&Map<String, Value>) -> bool) -> bool {
-    [json!("\u{1}"), json!(-0.5), json!(true), json!([]), json!({})].into_iter().all(|probe| {
+fn takes_any(
+    patch: &Map<String, Value>,
+    path: &[Seg],
+    reads: &dyn Fn(&Map<String, Value>) -> bool,
+) -> bool {
+    [
+        json!("\u{1}"),
+        json!(-0.5),
+        json!(true),
+        json!([]),
+        json!({}),
+    ]
+    .into_iter()
+    .all(|probe| {
         let mut tried = Value::Object(patch.clone());
         match slot(&mut tried, path) {
             Some(at) => *at = probe,
@@ -127,7 +157,11 @@ fn takes_any(patch: &Map<String, Value>, path: &[Seg], reads: &dyn Fn(&Map<Strin
 /// when the typed reader knows it: one probe of [`takes_any`] is refused
 /// there. An unknown key takes each probe, stays missing, and [`lost`]
 /// names it. The `picks` object keeps its own rule (#3339) in `merged`.
-pub(super) fn kept_empty(patch: &Map<String, Value>, back: &mut Map<String, Value>, reads: &dyn Fn(&Map<String, Value>) -> bool) {
+pub(super) fn kept_empty(
+    patch: &Map<String, Value>,
+    back: &mut Map<String, Value>,
+    reads: &dyn Fn(&Map<String, Value>) -> bool,
+) {
     kept_empty_at(patch, patch, back, &mut Vec::new(), reads);
 }
 
@@ -194,7 +228,9 @@ impl Walk<'_> {
             Value::Array(items) => {
                 // A list of another length was rewritten: no item of it
                 // is known to belong to an item of the patch.
-                let same = back.and_then(Value::as_array).filter(|b| b.len() == items.len());
+                let same = back
+                    .and_then(Value::as_array)
+                    .filter(|b| b.len() == items.len());
                 for (i, item) in items.iter().enumerate() {
                     self.path.push(Seg::Index(i));
                     if let Some(found) = self.value(item, same.and_then(|b| b.get(i)), true) {
@@ -214,8 +250,16 @@ impl Walk<'_> {
 /// typed round-trip of the patched value. `reads` says if the reader
 /// takes the base value with a changed patch merged in. The keys outside
 /// a list are `lost`'s.
-pub(crate) fn in_lists(patch: &Map<String, Value>, back: &Map<String, Value>, reads: &dyn Fn(&Map<String, Value>) -> bool) -> Option<String> {
-    let mut walk = Walk { patch, reads, path: Vec::new() };
+pub(crate) fn in_lists(
+    patch: &Map<String, Value>,
+    back: &Map<String, Value>,
+    reads: &dyn Fn(&Map<String, Value>) -> bool,
+) -> Option<String> {
+    let mut walk = Walk {
+        patch,
+        reads,
+        path: Vec::new(),
+    };
     for (k, v) in patch {
         walk.path.clear();
         walk.path.push(Seg::Key(k.clone()));
@@ -235,7 +279,8 @@ mod tests {
     fn reads(p: &Map<String, Value>) -> bool {
         p.get("rows").and_then(Value::as_array).is_none_or(|rows| {
             rows.iter().all(|r| {
-                r.get("a").is_none_or(Value::is_number) && r.get("flag").is_none_or(Value::is_boolean)
+                r.get("a").is_none_or(Value::is_number)
+                    && r.get("flag").is_none_or(Value::is_boolean)
             })
         })
     }
@@ -248,13 +293,19 @@ mod tests {
     fn an_unknown_key_in_a_list_is_named_and_an_unwritten_default_is_not() {
         let back = map(json!({ "rows": [{ "a": 1.0 }, { "a": 2.0 }] }));
         let patch = map(json!({ "rows": [{ "a": 1.0, "flag": false }, { "a": 2.0, "b": 3.0 }] }));
-        assert_eq!(in_lists(&patch, &back, &reads).as_deref(), Some("rows[1].b"));
+        assert_eq!(
+            in_lists(&patch, &back, &reads).as_deref(),
+            Some("rows[1].b")
+        );
         let patch = map(json!({ "rows": [{ "a": 1.0, "flag": false }, { "a": 2.0 }] }));
         assert_eq!(in_lists(&patch, &back, &reads), None);
         // A rewritten list (another length) is still checked, by probe.
         let back = map(json!({ "rows": [{ "a": 1.0 }] }));
         let patch = map(json!({ "rows": [{ "a": 1.0 }, { "a": 1.0, "c": {} }] }));
-        assert_eq!(in_lists(&patch, &back, &reads).as_deref(), Some("rows[1].c"));
+        assert_eq!(
+            in_lists(&patch, &back, &reads).as_deref(),
+            Some("rows[1].c")
+        );
     }
 
     #[test]
@@ -265,11 +316,28 @@ mod tests {
             "open": { "type": "object", "properties": { "a": {} }, "additionalProperties": true },
             "params": { "type": "object" }
         } });
-        let why = unlisted(&schema, &json!({ "turn": { "yaw": 1.0, "yaw_deg": 2.0 } }), "");
-        assert_eq!(why.as_deref(), Some("unknown argument \"turn.yaw_deg\" - \"turn\" takes: roll, yaw"));
+        let why = unlisted(
+            &schema,
+            &json!({ "turn": { "yaw": 1.0, "yaw_deg": 2.0 } }),
+            "",
+        );
+        assert_eq!(
+            why.as_deref(),
+            Some("unknown argument \"turn.yaw_deg\" - \"turn\" takes: roll, yaw")
+        );
         let why = unlisted(&schema, &json!({ "rows": [{ "a": 1 }, { "b": 1 }] }), "");
-        assert_eq!(why.as_deref(), Some("unknown argument \"rows[1].b\" - \"rows[1]\" takes: a"));
+        assert_eq!(
+            why.as_deref(),
+            Some("unknown argument \"rows[1].b\" - \"rows[1]\" takes: a")
+        );
         // An open object, a free patch and the top level are not this check's.
-        assert_eq!(unlisted(&schema, &json!({ "open": { "z": 1 }, "params": { "z": 1 }, "top": 1 }), ""), None);
+        assert_eq!(
+            unlisted(
+                &schema,
+                &json!({ "open": { "z": 1 }, "params": { "z": 1 }, "top": 1 }),
+                ""
+            ),
+            None
+        );
     }
 }

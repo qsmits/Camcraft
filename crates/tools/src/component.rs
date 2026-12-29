@@ -29,7 +29,10 @@ pub enum CuttingItem {
     /// An indexable insert. It has no machine side: it sits in a seat.
     Insert(InsertSpec),
     /// A solid tool (an end mill, a drill) and its shank connection.
-    Solid { tool: Box<Tool>, mcs: ConnectionCode },
+    Solid {
+        tool: Box<Tool>,
+        mcs: ConnectionCode,
+    },
 }
 
 /// One insert seat of a tool item, under its port name ("CSW1",
@@ -46,27 +49,61 @@ pub enum ComponentKind {
     CuttingItem(CuttingItem),
     /// A turning holder, a boring bar body or an indexable cutter
     /// body: one machine side and one or more insert seats.
-    ToolItem { mcs: ConnectionCode, seats: Vec<InsertSeat> },
+    ToolItem {
+        mcs: ConnectionCode,
+        seats: Vec<InsertSeat>,
+    },
     /// A spindle holder, collet chuck, collet, adapter, extension or
     /// clamping unit: one machine side and one workpiece side.
-    AdaptiveItem { mcs: ConnectionCode, csw: ConnectionCode },
+    AdaptiveItem {
+        mcs: ConnectionCode,
+        csw: ConnectionCode,
+    },
 }
 
 /// Why a component is refused when it is made.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ComponentError {
     EmptyId,
-    EmptyName { id: String },
-    NoSeat { name: String },
-    BadPort { name: String, port: String },
-    DuplicatePort { name: String, port: String },
-    Connection { name: String, side: &'static str, err: ConnectionError },
-    Tool { name: String, why: String },
-    ShankMismatch { name: String, shank_d: f64, mcs: String },
+    EmptyName {
+        id: String,
+    },
+    NoSeat {
+        name: String,
+    },
+    BadPort {
+        name: String,
+        port: String,
+    },
+    DuplicatePort {
+        name: String,
+        port: String,
+    },
+    Connection {
+        name: String,
+        side: &'static str,
+        err: ConnectionError,
+    },
+    Tool {
+        name: String,
+        why: String,
+    },
+    ShankMismatch {
+        name: String,
+        shank_d: f64,
+        mcs: String,
+    },
     /// An insert spec that its ISO 1832 code would refuse.
-    Insert { name: String, err: Box<DesignationError> },
+    Insert {
+        name: String,
+        err: Box<DesignationError>,
+    },
     /// A seat spec that its ISO 5608 code would refuse.
-    Seat { name: String, port: String, err: Box<DesignationError> },
+    Seat {
+        name: String,
+        port: String,
+        err: Box<DesignationError>,
+    },
 }
 
 impl core::fmt::Display for ComponentError {
@@ -74,20 +111,29 @@ impl core::fmt::Display for ComponentError {
         match self {
             Self::EmptyId => write!(f, "a tool component needs an id"),
             Self::EmptyName { id } => write!(f, "the tool component '{id}' needs a name"),
-            Self::NoSeat { name } => write!(f, "the tool item '{name}' has no insert seat - it needs one at least"),
+            Self::NoSeat { name } => write!(
+                f,
+                "the tool item '{name}' has no insert seat - it needs one at least"
+            ),
             Self::BadPort { name, port } => write!(
                 f,
                 "the tool item '{name}' has a seat port '{port}' - a seat port is CSW and a number (CSW1, CSW1_2)"
             ),
-            Self::DuplicatePort { name, port } => write!(f, "the tool item '{name}' has two seats named '{port}'"),
-            Self::Connection { name, side, err } => write!(f, "the component '{name}' {side}: {err}"),
+            Self::DuplicatePort { name, port } => {
+                write!(f, "the tool item '{name}' has two seats named '{port}'")
+            }
+            Self::Connection { name, side, err } => {
+                write!(f, "the component '{name}' {side}: {err}")
+            }
             Self::Tool { name, why } => write!(f, "the solid tool '{name}' is refused: {why}"),
             Self::ShankMismatch { name, shank_d, mcs } => write!(
                 f,
                 "the solid tool '{name}' has a Ø{shank_d} mm shank, but its machine side says {mcs}"
             ),
             Self::Insert { name, err } => write!(f, "the insert '{name}' is refused: {err}"),
-            Self::Seat { name, port, err } => write!(f, "the tool item '{name}' seat '{port}' is refused: {err}"),
+            Self::Seat { name, port, err } => {
+                write!(f, "the tool item '{name}' seat '{port}' is refused: {err}")
+            }
         }
     }
 }
@@ -119,12 +165,19 @@ impl ToolComponent {
         }
         let named = name.to_owned();
         let conn = |side: &'static str, code: &mut ConnectionCode| -> Result<(), ComponentError> {
-            *code = code.canonical().map_err(|err| ComponentError::Connection { name: named.clone(), side, err })?;
+            *code = code.canonical().map_err(|err| ComponentError::Connection {
+                name: named.clone(),
+                side,
+                err,
+            })?;
             Ok(())
         };
         match &mut kind {
             ComponentKind::CuttingItem(CuttingItem::Insert(spec)) => {
-                spec.check().map_err(|err| ComponentError::Insert { name: named.clone(), err: Box::new(err) })?;
+                spec.check().map_err(|err| ComponentError::Insert {
+                    name: named.clone(),
+                    err: Box::new(err),
+                })?;
             }
             ComponentKind::CuttingItem(CuttingItem::Solid { tool, mcs }) => {
                 conn("machine side", mcs)?;
@@ -148,13 +201,23 @@ impl ToolComponent {
                 }
                 for (i, seat) in seats.iter().enumerate() {
                     if !is_seat_port(&seat.port) {
-                        return Err(ComponentError::BadPort { name: named, port: seat.port.clone() });
+                        return Err(ComponentError::BadPort {
+                            name: named,
+                            port: seat.port.clone(),
+                        });
                     }
                     if seats[..i].iter().any(|s| s.port == seat.port) {
-                        return Err(ComponentError::DuplicatePort { name: named, port: seat.port.clone() });
+                        return Err(ComponentError::DuplicatePort {
+                            name: named,
+                            port: seat.port.clone(),
+                        });
                     }
                     let port = || seat.port.clone();
-                    seat.spec.check().map_err(|err| ComponentError::Seat { name: named.clone(), port: port(), err: Box::new(err) })?;
+                    seat.spec.check().map_err(|err| ComponentError::Seat {
+                        name: named.clone(),
+                        port: port(),
+                        err: Box::new(err),
+                    })?;
                 }
             }
             ComponentKind::AdaptiveItem { mcs, csw } => {
@@ -162,7 +225,11 @@ impl ToolComponent {
                 conn("workpiece side", csw)?;
             }
         }
-        Ok(Self { id: id.to_owned(), name: name.to_owned(), kind })
+        Ok(Self {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind,
+        })
     }
 
     #[must_use]
@@ -205,7 +272,9 @@ impl ToolComponent {
     #[must_use]
     pub fn seat(&self, port: &str) -> Option<&InsertSeatSpec> {
         match &self.kind {
-            ComponentKind::ToolItem { seats, .. } => seats.iter().find(|s| s.port == port).map(|s| &s.spec),
+            ComponentKind::ToolItem { seats, .. } => {
+                seats.iter().find(|s| s.port == port).map(|s| &s.spec)
+            }
             _ => None,
         }
     }
@@ -216,7 +285,9 @@ impl ToolComponent {
     pub fn ports(&self) -> Vec<&str> {
         match &self.kind {
             ComponentKind::CuttingItem(_) => Vec::new(),
-            ComponentKind::ToolItem { seats, .. } => seats.iter().map(|s| s.port.as_str()).collect(),
+            ComponentKind::ToolItem { seats, .. } => {
+                seats.iter().map(|s| s.port.as_str()).collect()
+            }
             ComponentKind::AdaptiveItem { .. } => vec![ADAPTIVE_PORT],
         }
     }
@@ -224,7 +295,9 @@ impl ToolComponent {
 
 /// "CSW", then a number, then optionally "_" and a number.
 fn is_seat_port(port: &str) -> bool {
-    let Some(rest) = port.strip_prefix(ADAPTIVE_PORT) else { return false };
+    let Some(rest) = port.strip_prefix(ADAPTIVE_PORT) else {
+        return false;
+    };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     match rest.split_once('_') {
         Some((a, b)) => digits(a) && digits(b),

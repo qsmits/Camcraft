@@ -33,7 +33,11 @@ impl ClearToolpath {
         let prev_cache = model::toolpath_of(world, &entity).ok_or_else(|| {
             CommandError::Invalid(format!("'{name}' has no generated toolpath to clear"))
         })?;
-        Ok(ClearToolpath { name: name.to_string(), prev_operation, prev_cache })
+        Ok(ClearToolpath {
+            name: name.to_string(),
+            prev_operation,
+            prev_cache,
+        })
     }
 }
 
@@ -42,9 +46,10 @@ impl Command for ClearToolpath {
         let Some(entity) = model::find_by_name(world, &self.name) else {
             return; // gone underneath us; nothing to clear
         };
-        entity
-            .entity_view(world)
-            .set(Operation { stamp: None, ..self.prev_operation.clone() });
+        entity.entity_view(world).set(Operation {
+            stamp: None,
+            ..self.prev_operation.clone()
+        });
         // Data components are removed by id (the value form is for tags).
         entity.entity_view(world).remove(Toolpath::entity_id(world));
     }

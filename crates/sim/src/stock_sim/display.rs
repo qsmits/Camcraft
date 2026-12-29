@@ -19,8 +19,8 @@
 //! `field_batch` - so the spanning flank no longer costs its length;
 //! the shorter flank stays as this module's exactness argument.)
 
-use super::backend::{op_sdf_tool, Stock};
-use super::cut::{check_ops, SimOp};
+use super::backend::{Stock, op_sdf_tool};
+use super::cut::{SimOp, check_ops};
 use super::kernel::StockError;
 
 impl Stock {
@@ -39,11 +39,17 @@ impl Stock {
     }
 
     fn simulate_display_with(&mut self, ops: &[SimOp], drill: bool) -> Result<(), StockError> {
-        let posed = ops.iter().any(|op| op.moves.iter().any(|m| m.axis.is_some()));
+        let posed = ops
+            .iter()
+            .any(|op| op.moves.iter().any(|m| m.axis.is_some()));
         let f = match self {
             Stock::Field(f) if !posed => f,
             _ => {
-                return if drill { self.simulate_drill(ops) } else { self.simulate(ops) };
+                return if drill {
+                    self.simulate_drill(ops)
+                } else {
+                    self.simulate(ops)
+                };
             }
         };
         check_ops(ops)?;
@@ -64,10 +70,11 @@ impl Stock {
         for (i, op) in ops.iter().enumerate() {
             let tool = op_sdf_tool(op, flank, false, drill);
             for chunk in op.moves.chunks(super::field_batch::BATCH_MOVES) {
-                f.subtract_batch_fitted(chunk, &tool, chord_tol).map_err(|e| match e {
-                    StockError::Invalid(s) => StockError::Invalid(format!("op {i}: {s}")),
-                    other => other,
-                })?;
+                f.subtract_batch_fitted(chunk, &tool, chord_tol)
+                    .map_err(|e| match e {
+                        StockError::Invalid(s) => StockError::Invalid(format!("op {i}: {s}")),
+                        other => other,
+                    })?;
             }
         }
         Ok(())
@@ -78,11 +85,19 @@ impl Stock {
 mod tests {
     use super::*;
     use crate::cl::{Move, MoveKind};
-    use crate::geometry::{cube, Point3};
+    use crate::geometry::{Point3, cube};
     use crate::stock_sim::backend::{Backend, FIELD_BAND};
 
     fn feed(from: Point3, to: Point3) -> Move {
-        Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
+        Move {
+            rotary: None,
+            kind: MoveKind::Feed,
+            from,
+            to,
+            feed: Some(500.0),
+            arc: None,
+            axis: None,
+        }
     }
 
     #[test]
@@ -93,13 +108,20 @@ mod tests {
         // (|d| < cap) - deep air may read the shorter cylinder's far
         // cap, which no surface and no sign can see.
         let c = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 12.0, 6.0));
-        let mk = || Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 1.0).unwrap();
+        let mk =
+            || Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 1.0).unwrap();
         let (mut verdict, mut picture) = (mk(), mk());
         let mv = vec![
             feed(Point3::new(4.0, 6.0, 8.0), Point3::new(4.0, 6.0, 3.0)),
             feed(Point3::new(4.0, 6.0, 3.0), Point3::new(16.0, 6.0, 2.0)),
         ];
-        let ops = [SimOp { moves: &mv, radius: 2.0, ball: false, cone: None, corner: None }];
+        let ops = [SimOp {
+            moves: &mv,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        }];
         verdict.simulate(&ops).unwrap();
         picture.simulate_display(&ops).unwrap();
         let cap = verdict.field().unwrap().cap();
@@ -107,7 +129,11 @@ mod tests {
         for i in 0..40 {
             for j in 0..24 {
                 for k in 0..12 {
-                    let p = Point3::new(i as f64 * 0.5 + 0.13, j as f64 * 0.5 + 0.07, k as f64 * 0.5 + 0.11);
+                    let p = Point3::new(
+                        i as f64 * 0.5 + 0.13,
+                        j as f64 * 0.5 + 0.07,
+                        k as f64 * 0.5 + 0.11,
+                    );
                     let (a, b) = (verdict.distance(p), picture.distance(p));
                     assert_eq!(a < 0.0, b < 0.0, "sign differs at {p:?}: {a} vs {b}");
                     if a.abs() < cap {
@@ -123,12 +149,23 @@ mod tests {
     #[test]
     fn drill_engines_cut_cone_with_cylindrical_flute_and_agree() {
         let c = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0));
-        let mut field = Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 0.5).unwrap();
-        let mut pic = Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 0.5).unwrap();
+        let mut field =
+            Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 0.5).unwrap();
+        let mut pic =
+            Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 0.5).unwrap();
         let mut col = Stock::from_facets(Backend::Column, &c.facets, 0.5).unwrap();
         let cot = 1.0 / 59.0_f64.to_radians().tan();
-        let mv = vec![feed(Point3::new(10.25, 10.25, 12.0), Point3::new(10.25, 10.25, 2.0))];
-        let ops = [SimOp { moves: &mv, radius: 3.0, ball: false, cone: Some(cot), corner: None }];
+        let mv = vec![feed(
+            Point3::new(10.25, 10.25, 12.0),
+            Point3::new(10.25, 10.25, 2.0),
+        )];
+        let ops = [SimOp {
+            moves: &mv,
+            radius: 3.0,
+            ball: false,
+            cone: Some(cot),
+            corner: None,
+        }];
         field.simulate_drill(&ops).unwrap();
         pic.simulate_drill_display(&ops).unwrap();
         col.simulate_drill(&ops).unwrap();
@@ -136,10 +173,16 @@ mod tests {
         let want_z = 2.0 + 2.0 * cot;
         for (tag, s) in [("field", &field), ("display", &pic), ("column", &col)] {
             let z = s.top(12.25, 10.25);
-            assert!((z - want_z).abs() < 1e-4, "{tag}: cone top at r=2 was {z}, want {want_z}");
+            assert!(
+                (z - want_z).abs() < 1e-4,
+                "{tag}: cone top at r=2 was {z}, want {want_z}"
+            );
         }
         // Check parity between field and column inside the full hole & outside flute.
         assert!((field.top(12.25, 10.25) - col.top(12.25, 10.25)).abs() < 1e-4);
-        assert!((field.top(13.75, 10.25) - 10.0).abs() < 1e-4, "outside r=3 stays uncut");
+        assert!(
+            (field.top(13.75, 10.25) - 10.0).abs() < 1e-4,
+            "outside r=3 stays uncut"
+        );
     }
 }

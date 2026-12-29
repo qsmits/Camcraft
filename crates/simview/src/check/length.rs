@@ -43,14 +43,20 @@ impl LengthComp {
         match name.trim() {
             "program" => Ok(Self::Program),
             "machine" => Ok(Self::Machine),
-            other => Err(format!("--length-comp needs program or machine, not {other:?}")),
+            other => Err(format!(
+                "--length-comp needs program or machine, not {other:?}"
+            )),
         }
     }
 
     /// The reading of a dialect with no `--length-comp`.
     #[must_use]
     pub fn of_dialect(dialect: &str) -> Self {
-        if MACHINE_DIALECTS.contains(&dialect) { Self::Machine } else { Self::Program }
+        if MACHINE_DIALECTS.contains(&dialect) {
+            Self::Machine
+        } else {
+            Self::Program
+        }
     }
 }
 
@@ -82,11 +88,16 @@ fn comp_of(s: &Section) -> Option<(u32, Comp)> {
 /// The reader splits such an arc at the top and at the bottom of its circle
 /// (`PathBuilder::push_arc_in`), and each piece has the line of the block.
 fn z_lines(s: &Section) -> impl Iterator<Item = usize> + '_ {
-    s.moves.iter().zip(&s.gauge).zip(&s.z_word).zip(&s.lines).filter_map(|(((mv, gauge), word), line)| {
-        // At an A index the moves are in the part frame, where Z is not the Z of the slide.
-        let at = unturned(mv);
-        (!gauge[1] && (*word || at.from.z != at.to.z)).then_some(*line)
-    })
+    s.moves
+        .iter()
+        .zip(&s.gauge)
+        .zip(&s.z_word)
+        .zip(&s.lines)
+        .filter_map(|(((mv, gauge), word), line)| {
+            // At an A index the moves are in the part frame, where Z is not the Z of the slide.
+            let at = unturned(mv);
+            (!gauge[1] && (*word || at.from.z != at.to.z)).then_some(*line)
+        })
 }
 
 /// One tool with one compensation that is not its own, and the lines that send it to a Z.
@@ -99,7 +110,11 @@ struct Run {
 
 /// `line 8` or `lines 8-12`: the form that the report reads the lines of a finding from.
 fn span(first: usize, last: usize) -> String {
-    if first == last { format!("line {first}") } else { format!("lines {first}-{last}") }
+    if first == last {
+        format!("line {first}")
+    } else {
+        format!("lines {first}-{last}")
+    }
 }
 
 impl Run {
@@ -129,13 +144,20 @@ fn runs(program: &Program) -> Vec<Run> {
         if now != before {
             (before, open) = (now, false);
         }
-        let Some((tool, comp)) = now.filter(|(_, c)| *c != Comp::Own) else { continue };
+        let Some((tool, comp)) = now.filter(|(_, c)| *c != Comp::Own) else {
+            continue;
+        };
         for line in z_lines(s) {
             match out.last_mut().filter(|_| open) {
                 // A subprogram can put a later move on an earlier line.
                 Some(run) => (run.first, run.last) = (run.first.min(line), run.last.max(line)),
                 None => {
-                    out.push(Run { tool, comp, first: line, last: line });
+                    out.push(Run {
+                        tool,
+                        comp,
+                        first: line,
+                        last: line,
+                    });
                     open = true;
                 }
             }
@@ -152,7 +174,9 @@ pub fn check(program: &Program, stated: Option<LengthComp>, dialect: &str, repor
         if let Some(run) = runs.iter().find(|run| run.comp == Comp::Off) {
             let source = match stated {
                 Some(_) => "--length-comp machine".to_owned(),
-                None => format!("the default of the {dialect} dialect; --length-comp program states a tool table"),
+                None => format!(
+                    "the default of the {dialect} dialect; --length-comp program states a tool table"
+                ),
             };
             report.note(&format!(
                 "tool length: the machine sets the length of each tool ({source}): a Z with no G43 H active is read as the place of the tip, from line {} on",
@@ -165,7 +189,10 @@ pub fn check(program: &Program, stated: Option<LengthComp>, dialect: &str, repor
         report.not_judged(CHECK, &run.finding());
     }
     let more = runs.iter().skip(SHOWN);
-    if let (Some(first), Some(last)) = (more.clone().map(|run| run.first).min(), more.clone().map(|run| run.last).max()) {
+    if let (Some(first), Some(last)) = (
+        more.clone().map(|run| run.first).min(),
+        more.clone().map(|run| run.last).max(),
+    ) {
         let n = more.count();
         let runs_of = if n == 1 { "run" } else { "runs" };
         report.not_judged(CHECK, &format!("{}: {n} more {runs_of} of lines of this kind (the compensation off, or the H of another number)", span(first, last)));

@@ -19,7 +19,11 @@ pub(crate) const NOT_PLACED: &str = "model origin (not placed)";
 /// gate reads this.
 pub(crate) fn offset_words(world: &World, ctx: Option<&str>) -> String {
     let name = setup::wcs_name(world, ctx);
-    if setup::wcs_entity(world, ctx).is_some() { name } else { format!("{name} \u{b7} {NOT_PLACED}") }
+    if setup::wcs_entity(world, ctx).is_some() {
+        name
+    } else {
+        format!("{name} \u{b7} {NOT_PLACED}")
+    }
 }
 
 /// The neutral label of a WCS entity that no setup claims.

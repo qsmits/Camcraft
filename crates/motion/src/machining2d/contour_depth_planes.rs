@@ -21,7 +21,12 @@ pub(super) const READ_ONLY_DIVISOR: usize = 8;
 
 /// The charge for one plane read from `count` facets: a tip read (`full`) or a flank read.
 fn plane_cost(count: usize, full: bool) -> usize {
-    (if full { count } else { count / READ_ONLY_DIVISOR }).max(1)
+    (if full {
+        count
+    } else {
+        count / READ_ONLY_DIVISOR
+    })
+    .max(1)
 }
 
 #[cfg(test)]
@@ -64,11 +69,16 @@ struct Store {
 impl Store {
     /// True only for the very same mesh and body split: the hash is a fast first test, the data decides.
     fn is_part(&self, hash: u64, facets: &[Triangle], bodies: &[Range<usize>]) -> bool {
-        let bits = |t: &Triangle| [t.a, t.b, t.c].map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
+        let bits =
+            |t: &Triangle| [t.a, t.b, t.c].map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
         self.part == hash
             && self.bodies == bodies
             && self.facets.len() == facets.len()
-            && self.facets.iter().zip(facets).all(|(x, y)| bits(x) == bits(y))
+            && self
+                .facets
+                .iter()
+                .zip(facets)
+                .all(|(x, y)| bits(x) == bits(y))
     }
 }
 
@@ -140,11 +150,14 @@ thread_local! {
 
 #[cfg(test)]
 fn cancel_on_read(z: f64) {
-    if CANCEL_ON_READ.with(std::cell::Cell::get).is_some_and(|(lo, hi)| z > lo && z < hi)
+    if CANCEL_ON_READ
+        .with(std::cell::Cell::get)
+        .is_some_and(|(lo, hi)| z > lo && z < hi)
         && let Some(flag) = crate::cancel::current_flag()
     {
         flag.store(true, std::sync::atomic::Ordering::Relaxed);
-        let reached = crate::cancel::points_reached().wrapping_add(crate::cancel::inner_points_reached());
+        let reached =
+            crate::cancel::points_reached().wrapping_add(crate::cancel::inner_points_reached());
         CANCEL_SET_AT.with(|c| c.set(c.get().or(Some(reached))));
     }
 }
@@ -206,18 +219,44 @@ impl<'a> Sections<'a> {
         Self::with_budget(facets, bodies, MAX_PLANE_WORK)
     }
 
-    pub(super) fn with_budget(facets: &'a [Triangle], bodies: &'a [Range<usize>], budget: usize) -> Self {
+    pub(super) fn with_budget(
+        facets: &'a [Triangle],
+        bodies: &'a [Range<usize>],
+        budget: usize,
+    ) -> Self {
         if SHARED_WORK.with(|c| c.get()).is_some() {
             let part = fingerprint(facets, bodies);
             let kept = SHARED_PLANES.with(|s| {
                 let mut slot = s.borrow_mut();
-                if slot.as_ref().is_some_and(|store| store.is_part(part, facets, bodies)) { slot.take() } else { None }
+                if slot
+                    .as_ref()
+                    .is_some_and(|store| store.is_part(part, facets, bodies))
+                {
+                    slot.take()
+                } else {
+                    None
+                }
             });
             let (shadow, spans, cache) = kept.map_or_else(
-                || (ShadowIndex::new(facets), SpanIndex::new(facets, bodies), HashMap::new()),
+                || {
+                    (
+                        ShadowIndex::new(facets),
+                        SpanIndex::new(facets, bodies),
+                        HashMap::new(),
+                    )
+                },
                 |k| (k.shadow, k.spans, k.cache),
             );
-            return Sections { facets, bodies, shadow, spans, cache, work: 0, budget, part: Some(part) };
+            return Sections {
+                facets,
+                bodies,
+                shadow,
+                spans,
+                cache,
+                work: 0,
+                budget,
+                part: Some(part),
+            };
         }
         Sections {
             facets,
@@ -282,14 +321,22 @@ impl<'a> Sections<'a> {
                     return Err("injected shadow failure".into());
                 }
                 self.shadow.validate_plane(z)?;
-                Ok(Plane { section: IndexedSection::new(section), full, cost_count: count })
+                Ok(Plane {
+                    section: IndexedSection::new(section),
+                    full,
+                    cost_count: count,
+                })
             })()),
             Entry::Occupied(entry) => {
                 let cached = entry.into_mut();
                 if let Ok(plane) = cached
-                    && full && !plane.full
+                    && full
+                    && !plane.full
                 {
-                    let (tip, flank) = (plane_cost(plane.cost_count, true), plane_cost(plane.cost_count, false));
+                    let (tip, flank) = (
+                        plane_cost(plane.cost_count, true),
+                        plane_cost(plane.cost_count, false),
+                    );
                     // Upgrade the allowance for this cached read without slicing twice.
                     match spend(tip.saturating_sub(flank), total) {
                         Ok(()) => plane.full = true,
@@ -316,7 +363,13 @@ impl<'a> Sections<'a> {
 /// The flank planes of one level: vertex heights strictly above the tip plane and under
 /// `above`. A ring not proven clear reads the lowest `max` of them; a proven ring reads an
 /// even sample of [`PROVEN_FLANK_READS`] across the whole window (ends included).
-pub(super) fn flank_planes(heights: &[f64], lo: f64, above: f64, proven: bool, max: usize) -> Vec<f64> {
+pub(super) fn flank_planes(
+    heights: &[f64],
+    lo: f64,
+    above: f64,
+    proven: bool,
+    max: usize,
+) -> Vec<f64> {
     let window = heights.iter().copied().filter(|&v| v > lo && v < above);
     if !proven {
         return window.take(max).collect();

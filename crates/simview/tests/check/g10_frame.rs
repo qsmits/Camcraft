@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use camcraft_gcode::Dialect;
 use camcraft_simview::check::{frames, program};
 
-use super::{check, program as nc_program, text, tmp, STOCK, TOOLS};
+use super::{STOCK, TOOLS, check, program as nc_program, text, tmp};
 
 /// The probe: line 5 plunges, line 7 moves the G54 origin +100 in X,
 /// line 8 is an incremental zero move, line 9 plunges again. The tool
@@ -47,18 +47,39 @@ fn near(a: Option<[f64; 3]>, b: [f64; 3]) -> bool {
 #[test]
 fn a_g10_after_a_move_frames_the_next_moves_at_the_machine_point() {
     let wcs = BTreeMap::from([(1u8, [0.0, 0.0, 0.0])]);
-    let p = program::read(PROBE, Dialect::fanuc(), &wcs, None).expect("the probe parses with --wcs G54=0,0,0");
-    let origins: Vec<Option<[f64; 3]>> = p.sections.iter().filter(|s| !s.moves.is_empty()).map(|s| s.origin).collect();
-    assert_eq!(origins, vec![Some([0.0; 3]), Some([100.0, 0.0, 0.0])], "each section has the origin that the machine used");
-    assert!(near(judged_end(&p, 5), [0.0, 0.0, -5.0]), "line 5: {:?}", judged_end(&p, 5));
-    assert!(near(judged_end(&p, 9), [0.0, 0.0, -5.0]), "line 9 is at the machine point of line 5: {:?}", judged_end(&p, 9));
+    let p = program::read(PROBE, Dialect::fanuc(), &wcs, None)
+        .expect("the probe parses with --wcs G54=0,0,0");
+    let origins: Vec<Option<[f64; 3]>> = p
+        .sections
+        .iter()
+        .filter(|s| !s.moves.is_empty())
+        .map(|s| s.origin)
+        .collect();
+    assert_eq!(
+        origins,
+        vec![Some([0.0; 3]), Some([100.0, 0.0, 0.0])],
+        "each section has the origin that the machine used"
+    );
+    assert!(
+        near(judged_end(&p, 5), [0.0, 0.0, -5.0]),
+        "line 5: {:?}",
+        judged_end(&p, 5)
+    );
+    assert!(
+        near(judged_end(&p, 9), [0.0, 0.0, -5.0]),
+        "line 9 is at the machine point of line 5: {:?}",
+        judged_end(&p, 9)
+    );
 }
 
 #[test]
 fn a_g10_after_a_move_with_no_wcs_is_refused_on_its_line() {
     match program::read(PROBE, Dialect::fanuc(), &BTreeMap::new(), None) {
         Err(e) => assert!(e.contains("line 7") && e.contains("G10 L2 P1"), "{e}"),
-        Ok(p) => panic!("the G54 origin before line 7 is not known, but line 9 is judged at {:?}", judged_end(&p, 9)),
+        Ok(p) => panic!(
+            "the G54 origin before line 7 is not known, but line 9 is judged at {:?}",
+            judged_end(&p, 9)
+        ),
     }
 }
 
@@ -69,17 +90,43 @@ const AFTER_SLOT: &str = "G0 Z10.\nG10 L2 P1 X100. Y0 Z50.\nG91 G0 X0\nG90 G0 Z-
 #[test]
 fn check_judges_a_rapid_after_a_g10_at_its_machine_point() {
     let nc = tmp("g10-known.nc", &nc_program(AFTER_SLOT));
-    let o = check(&[&nc, "--dialect", "fanuc", "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50", "--start", "-30,0,100"]);
+    let o = check(&[
+        &nc,
+        "--dialect",
+        "fanuc",
+        "--stock",
+        STOCK,
+        "--tools",
+        TOOLS,
+        "--wcs",
+        "G54=0,0,50",
+        "--start",
+        "-30,0,100",
+    ]);
     let out = text(&o);
     assert_eq!(o.status.code(), Some(2), "{out}");
-    assert!(out.contains("FAIL        stock: line 15: the rapid runs T1 through material at X30.000"), "{out}");
+    assert!(
+        out.contains("FAIL        stock: line 15: the rapid runs T1 through material at X30.000"),
+        "{out}"
+    );
 }
 
 #[test]
 fn check_refuses_a_g10_after_a_move_when_the_old_origin_is_not_known() {
     let nc = tmp("g10-unknown.nc", &nc_program(AFTER_SLOT));
-    let o = check(&[&nc, "--dialect", "fanuc", "--stock", STOCK, "--tools", TOOLS]);
+    let o = check(&[
+        &nc,
+        "--dialect",
+        "fanuc",
+        "--stock",
+        STOCK,
+        "--tools",
+        TOOLS,
+    ]);
     let out = text(&o);
     assert_eq!(o.status.code(), Some(1), "{out}");
-    assert!(out.contains("line 13: G10 L2 P1 after motion in G54"), "{out}");
+    assert!(
+        out.contains("line 13: G10 L2 P1 after motion in G54"),
+        "{out}"
+    );
 }

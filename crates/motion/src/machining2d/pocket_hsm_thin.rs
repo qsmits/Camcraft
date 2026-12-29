@@ -7,7 +7,8 @@
 use crate::geo2d::{Loop, Point2, Region};
 
 use super::adaptive::{
-    AdaptivePlan, AdaptiveSpec, ThinOutcome, ThinWallPolicy, boundary_dist, first_crossing, plan_from_air, plan_thin_aware,
+    AdaptivePlan, AdaptiveSpec, ThinOutcome, ThinWallPolicy, boundary_dist, first_crossing,
+    plan_from_air, plan_thin_aware,
 };
 use super::face::GenError;
 use super::pocket::PocketParams;
@@ -34,7 +35,11 @@ const AIR_ENTRY_GAP: f64 = 0.005;
 /// [`AIR_ENTRY_GAP`] to spare? A plunge there from the clearance plane
 /// meets no stock at any height. `false` for a non-finite point.
 pub(crate) fn in_air(stock: &Region, e: Point2, r: f64) -> bool {
-    e.x.is_finite() && e.y.is_finite() && !stock.is_empty() && !stock.contains(e) && boundary_dist(stock, e) >= r + AIR_ENTRY_GAP
+    e.x.is_finite()
+        && e.y.is_finite()
+        && !stock.is_empty()
+        && !stock.contains(e)
+        && boundary_dist(stock, e) >= r + AIR_ENTRY_GAP
 }
 
 /// Issue #1950: the piece `comp` planned from the air outside `stock` -
@@ -43,10 +48,19 @@ pub(crate) fn in_air(stock: &Region, e: Point2, r: f64) -> bool {
 /// side (the growth spiral plans it).
 pub(super) type AirPlanned = Option<Result<(AdaptivePlan, f64), String>>;
 
-pub(super) fn air_plan(reach: &Region, comp: &Region, spec: &AdaptiveSpec, stock: Option<&Region>) -> Result<AirPlanned, GenError> {
-    let Some(st) = stock.filter(|s| !s.is_empty()) else { return Ok(None) };
+pub(super) fn air_plan(
+    reach: &Region,
+    comp: &Region,
+    spec: &AdaptiveSpec,
+    stock: Option<&Region>,
+) -> Result<AirPlanned, GenError> {
+    let Some(st) = stock.filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
     let mat = reach.intersect(st)?;
-    let Some(air) = plan_from_air(&mat, st, comp, spec)? else { return Ok(None) };
+    let Some(air) = plan_from_air(&mat, st, comp, spec)? else {
+        return Ok(None);
+    };
     Ok(Some(match air.over {
         Some(why) => Err(format!("cut from the air {why}")),
         None => {
@@ -82,7 +96,8 @@ pub(super) fn try_thin_aware(
     notes: &mut Vec<String>,
 ) -> Result<Option<HsmPlanned>, GenError> {
     let r = p.tool_diameter * 0.5;
-    let height_mm = wall_height_mm.unwrap_or_else(|| (p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
+    let height_mm =
+        wall_height_mm.unwrap_or_else(|| (p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
     let thin_res = match plan_thin_aware(center, st, first, height_mm, ThinWallPolicy::default()) {
         Ok(outcome) => outcome,
         Err(GenError::Cancelled) => return Err(GenError::Cancelled),
@@ -91,14 +106,26 @@ pub(super) fn try_thin_aware(
     match thin_res {
         ThinOutcome::NotApplicable => Ok(None),
         ThinOutcome::Declined(why) => {
-            notes.push(format!("adaptive: thin-wall plan declined ({why}) - standard adaptive used"));
+            notes.push(format!(
+                "adaptive: thin-wall plan declined ({why}) - standard adaptive used"
+            ));
             Ok(None)
         }
         ThinOutcome::Planned(tp) => {
             let reach = center.offset(r)?;
             let cut_area = reach.intersect(st)?.area();
-            let rest_share = if cut_area > 0.0 { tp.plan.rest / cut_area } else { 0.0 };
-            let levels = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.len();
+            let rest_share = if cut_area > 0.0 {
+                tp.plan.rest / cut_area
+            } else {
+                0.0
+            };
+            let levels = super::equal_steps::cut_levels_for(
+                p.top_z,
+                &p.links.approach,
+                p.bottom_z,
+                p.stepdown,
+            )?
+            .len();
             let outside_ok = !air_only
                 || tp
                     .plan
@@ -110,15 +137,30 @@ pub(super) fn try_thin_aware(
                 .plan
                 .refused
                 .clone()
-                .or_else(|| (!outside_ok).then(|| "Pass starts at Outside requires starting in open air past stock edge".into()))
                 .or_else(|| {
-                    (rest_share > HSM_REST_MAX)
-                        .then(|| format!("rest {:.1}% exceeds {:.1}% limit", rest_share * 100.0, HSM_REST_MAX * 100.0))
+                    (!outside_ok).then(|| {
+                        "Pass starts at Outside requires starting in open air past stock edge"
+                            .into()
+                    })
                 })
-                .or_else(|| first_crossing(&tp.plan.passes).map(|x| format!("path crosses itself at ({:.2}, {:.2})", x.x, x.y)))
+                .or_else(|| {
+                    (rest_share > HSM_REST_MAX).then(|| {
+                        format!(
+                            "rest {:.1}% exceeds {:.1}% limit",
+                            rest_share * 100.0,
+                            HSM_REST_MAX * 100.0
+                        )
+                    })
+                })
+                .or_else(|| {
+                    first_crossing(&tp.plan.passes)
+                        .map(|x| format!("path crosses itself at ({:.2}, {:.2})", x.x, x.y))
+                })
                 .or_else(|| over_budget(&tp.plan.travel, levels));
             if let Some(why) = decline {
-                notes.push(format!("adaptive: thin-wall plan declined ({why}) - standard adaptive used"));
+                notes.push(format!(
+                    "adaptive: thin-wall plan declined ({why}) - standard adaptive used"
+                ));
                 return Ok(None);
             }
             let mut all_notes = std::mem::take(notes);

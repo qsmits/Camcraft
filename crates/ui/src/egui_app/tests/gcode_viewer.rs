@@ -103,8 +103,14 @@ fn gcode_words_are_coloured_by_kind_and_the_text_is_untouched() {
         v.dedup();
         v
     };
-    assert!(colours(1).len() >= 4, "motion line: G, axis, number, feed...");
-    assert!(colours(3)[0] != colours(1)[0] || colours(3).len() == 1, "comment has its ink");
+    assert!(
+        colours(1).len() >= 4,
+        "motion line: G, axis, number, feed..."
+    );
+    assert!(
+        colours(3)[0] != colours(1)[0] || colours(3).len() == 1,
+        "comment has its ink"
+    );
 }
 
 /// A long program with a distinct text per line, the viewer open.
@@ -115,8 +121,10 @@ fn long_viewer(lines: usize) -> Harness<'static, ShellUi> {
         program: (0..lines)
             .map(|i| format!("G01 X{i}.5 Y0. F200."))
             .collect::<Vec<_>>()
-            .join("
-"),
+            .join(
+                "
+",
+            ),
         line_pos: (0..lines).map(|i| Some([i as f64, 0.0, 0.0])).collect(),
         open: true,
         line: 0,
@@ -129,7 +137,11 @@ fn long_viewer(lines: usize) -> Harness<'static, ShellUi> {
 }
 
 fn cursor(h: &Harness<'static, ShellUi>) -> usize {
-    h.state().state.post_view.as_ref().map_or(usize::MAX, |v| v.line)
+    h.state()
+        .state
+        .post_view
+        .as_ref()
+        .map_or(usize::MAX, |v| v.line)
 }
 
 #[test]
@@ -137,10 +149,24 @@ fn ticking_trace_toggles_the_trace_view() {
     let mut harness = viewer();
     harness.get_by_label("trace").click();
     harness.run_steps(5);
-    assert!(harness.state().state.post_view.as_ref().is_some_and(|v| v.trace));
+    assert!(
+        harness
+            .state()
+            .state
+            .post_view
+            .as_ref()
+            .is_some_and(|v| v.trace)
+    );
     harness.get_by_label("trace").click();
     harness.run_steps(5);
-    assert!(harness.state().state.post_view.as_ref().is_some_and(|v| !v.trace));
+    assert!(
+        harness
+            .state()
+            .state
+            .post_view
+            .as_ref()
+            .is_some_and(|v| !v.trace)
+    );
 }
 
 #[test]
@@ -199,7 +225,9 @@ fn dragging_across_lines_and_copying_takes_the_code_not_the_numbers() {
         modifiers: egui::Modifiers::NONE,
     });
     harness.step();
-    harness.event(egui::Event::PointerMoved(b.right_center() + egui::vec2(-1.0, 0.0)));
+    harness.event(egui::Event::PointerMoved(
+        b.right_center() + egui::vec2(-1.0, 0.0),
+    ));
     harness.step();
     harness.event(egui::Event::PointerButton {
         pos: b.right_center() + egui::vec2(-1.0, 0.0),
@@ -220,18 +248,30 @@ fn dragging_across_lines_and_copying_takes_the_code_not_the_numbers() {
             _ => None,
         })
         .collect();
-    let text = copied.join("
-");
-    assert!(text.contains("G00 G90 G54 X12.5"), "the line is copyable: {copied:?}");
+    let text = copied.join(
+        "
+",
+    );
+    assert!(
+        text.contains("G00 G90 G54 X12.5"),
+        "the line is copyable: {copied:?}"
+    );
     assert!(text.contains("M30"), "and so is the next: {copied:?}");
-    assert!(!text.contains("   2  "), "without the gutter number: {copied:?}");
+    assert!(
+        !text.contains("   2  "),
+        "without the gutter number: {copied:?}"
+    );
 }
 
 /// How many rows in the G-code viewer window are marked selected.
 fn selected_count(h: &Harness<'static, ShellUi>) -> usize {
     let Some(win) = h
         .query_all_by_role(egui::accesskit::Role::Window)
-        .find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("G-code - ")))
+        .find(|n| {
+            n.accesskit_node()
+                .label()
+                .is_some_and(|l| l.starts_with("G-code - "))
+        })
     else {
         return 0;
     };
@@ -240,8 +280,13 @@ fn selected_count(h: &Harness<'static, ShellUi>) -> usize {
 
 fn set_program(h: &mut Harness<'static, ShellUi>, lines: usize) {
     if let Some(v) = h.state_mut().state.post_view.as_mut() {
-        v.program = (0..lines).map(|i| format!("G01 X{i}.5 Y1. F100.")).collect::<Vec<_>>().join("
-");
+        v.program = (0..lines)
+            .map(|i| format!("G01 X{i}.5 Y1. F100."))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            );
         v.line_pos = (0..lines).map(|i| Some([i as f64, 0.0, 0.0])).collect();
     }
 }
@@ -252,25 +297,41 @@ fn a_click_pin_does_not_outlive_its_listing() {
     // stale pin must not index past the new end or hide the band.
     let mut harness = long_viewer(300);
     for target in [299usize, 5] {
-        harness.get_by_label(&format!("G01 X{target}.5 Y0. F200.")).scroll_to_me();
+        harness
+            .get_by_label(&format!("G01 X{target}.5 Y0. F200."))
+            .scroll_to_me();
         harness.run_steps(10);
-        harness.get_by_label(&format!("G01 X{target}.5 Y0. F200.")).click();
+        harness
+            .get_by_label(&format!("G01 X{target}.5 Y0. F200."))
+            .click();
         harness.run_steps(30);
         assert_eq!(cursor(&harness), target);
         for lines in [20usize, 1, 0] {
             set_program(&mut harness, lines);
             harness.run_steps(10);
             let c = cursor(&harness);
-            assert!(c < lines.max(1), "cursor {c} is a row of the {lines}-line listing");
+            assert!(
+                c < lines.max(1),
+                "cursor {c} is a row of the {lines}-line listing"
+            );
             if lines > 0 {
-                assert_eq!(selected_count(&harness), 1, "a row is highlighted in the {lines}-line listing");
+                assert_eq!(
+                    selected_count(&harness),
+                    1,
+                    "a row is highlighted in the {lines}-line listing"
+                );
             }
         }
         // Back to the long program for the second round.
         set_program(&mut harness, 300);
         if let Some(v) = harness.state_mut().state.post_view.as_mut() {
-            v.program = (0..300).map(|i| format!("G01 X{i}.5 Y0. F200.")).collect::<Vec<_>>().join("
-");
+            v.program = (0..300)
+                .map(|i| format!("G01 X{i}.5 Y0. F200."))
+                .collect::<Vec<_>>()
+                .join(
+                    "
+",
+                );
         }
         harness.run_steps(10);
     }
@@ -282,10 +343,15 @@ fn a_wheel_scroll_after_a_click_releases_the_pin() {
     harness.get_by_label("G01 X150.5 Y0. F200.").scroll_to_me();
     harness.run_steps(10);
     let target = cursor(&harness) + 3;
-    harness.get_by_label(&format!("G01 X{target}.5 Y0. F200.")).click();
+    harness
+        .get_by_label(&format!("G01 X{target}.5 Y0. F200."))
+        .click();
     harness.run_steps(30);
     assert_eq!(cursor(&harness), target);
-    let at = harness.get_by_label(&format!("G01 X{target}.5 Y0. F200.")).rect().center();
+    let at = harness
+        .get_by_label(&format!("G01 X{target}.5 Y0. F200."))
+        .rect()
+        .center();
     harness.hover_at(at);
     harness.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Line,
@@ -295,7 +361,11 @@ fn a_wheel_scroll_after_a_click_releases_the_pin() {
         modifiers: egui::Modifiers::NONE,
     });
     harness.run_steps(30);
-    assert!(cursor(&harness) > target + 3, "the cursor followed the wheel: {}", cursor(&harness));
+    assert!(
+        cursor(&harness) > target + 3,
+        "the cursor followed the wheel: {}",
+        cursor(&harness)
+    );
 }
 
 #[test]
@@ -313,7 +383,10 @@ fn a_same_length_new_listing_does_not_inherit_the_pin() {
     set_program(&mut harness, 300);
     harness.run_steps(10);
     let c = cursor(&harness);
-    assert!(c < 299, "the new listing reads its own middle row, not the stale pin: {c}");
+    assert!(
+        c < 299,
+        "the new listing reads its own middle row, not the stale pin: {c}"
+    );
     assert_eq!(selected_count(&harness), 1, "and highlights it");
 }
 
@@ -325,18 +398,43 @@ fn enter_on_a_focused_row_below_the_fold_moves_the_cursor_there() {
     let mut harness = long_viewer(300);
     let target = 120usize;
     let number = (target + 1).to_string();
-    let row = |h: &Harness<'static, ShellUi>| h.get_by_role_and_label(egui::accesskit::Role::Button, &number).rect();
+    let row = |h: &Harness<'static, ShellUi>| {
+        h.get_by_role_and_label(egui::accesskit::Role::Button, &number)
+            .rect()
+    };
     let view = harness.get_by_label("G01 X0.5 Y0. F200.").rect();
-    assert!(row(&harness).top() > view.bottom() + 200.0, "row {target} starts below the fold");
-    harness.get_by_role_and_label(egui::accesskit::Role::Button, &number).focus();
+    assert!(
+        row(&harness).top() > view.bottom() + 200.0,
+        "row {target} starts below the fold"
+    );
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, &number)
+        .focus();
     harness.run_steps(10);
-    let Some(win) = harness.ctx.memory(|m| m.area_rect(egui::Id::unique("gcode-viewer"))) else {
+    let Some(win) = harness
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("gcode-viewer")))
+    else {
         panic!("the G-code window is open");
     };
-    assert!(win.contains(row(&harness).center()), "the focused row scrolled into view: {:?} in {win:?}", row(&harness));
-    harness.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    assert!(
+        win.contains(row(&harness).center()),
+        "the focused row scrolled into view: {:?} in {win:?}",
+        row(&harness)
+    );
+    harness.event(egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
     harness.run_steps(30);
-    assert_eq!(cursor(&harness), target, "Enter on the focused row became the cursor");
+    assert_eq!(
+        cursor(&harness),
+        target,
+        "Enter on the focused row became the cursor"
+    );
 }
 
 /// #5960: the cursor counts rows from the first kit row's measured top.
@@ -349,7 +447,10 @@ fn a_new_viewer_publishes_no_cursor_row_before_it_measures_its_rows() {
     let mut harness = shell_harness();
     harness.state_mut().state.post_view = Some(PostView {
         path: std::path::PathBuf::from("p.nc"),
-        program: (0..300).map(|i| format!("G01 X{i}.5 Y0. F200.")).collect::<Vec<_>>().join("\n"),
+        program: (0..300)
+            .map(|i| format!("G01 X{i}.5 Y0. F200."))
+            .collect::<Vec<_>>()
+            .join("\n"),
         line_pos: vec![None; 300],
         open: true,
         line: 250,
@@ -358,15 +459,29 @@ fn a_new_viewer_publishes_no_cursor_row_before_it_measures_its_rows() {
         not_judged: None,
     });
     harness.step();
-    assert_eq!(cursor(&harness), 250, "the unmeasured first frame keeps the cursor");
-    assert!(harness.ctx.data(|d| d.get_temp::<f32>(lead())).is_some(), "the first frame measured the rows");
+    assert_eq!(
+        cursor(&harness),
+        250,
+        "the unmeasured first frame keeps the cursor"
+    );
+    assert!(
+        harness.ctx.data(|d| d.get_temp::<f32>(lead())).is_some(),
+        "the first frame measured the rows"
+    );
     harness.run_steps(5);
-    assert!(cursor(&harness) < 30, "then the middle row of the top page is the cursor: {}", cursor(&harness));
+    assert!(
+        cursor(&harness) < 30,
+        "then the middle row of the top page is the cursor: {}",
+        cursor(&harness)
+    );
     if let Some(v) = harness.state_mut().state.post_view.as_mut() {
         v.open = false;
     }
     harness.run_steps(2);
-    assert!(harness.ctx.data(|d| d.get_temp::<f32>(lead())).is_none(), "closing drops the measurement");
+    assert!(
+        harness.ctx.data(|d| d.get_temp::<f32>(lead())).is_none(),
+        "closing drops the measurement"
+    );
 }
 
 /// #6300 slice D: the viewer header says the word; the not-judged reason is
@@ -383,8 +498,20 @@ fn the_viewer_warning_is_a_word_and_the_reason_is_a_row_of_the_card() {
         }
     }
     harness.run_steps(3);
-    assert!(harness.query_by_label("WARNING - see Issues").is_some(), "the header says the word");
-    assert!(harness.query_by_label_contains(LINE).is_none(), "the reason is on no page");
+    assert!(
+        harness.query_by_label("WARNING - see Issues").is_some(),
+        "the header says the word"
+    );
+    assert!(
+        harness.query_by_label_contains(LINE).is_none(),
+        "the reason is on no page"
+    );
     let st = &harness.state().state;
-    assert!(st.issues_view.reasons.get("Post warning").is_some_and(|r| r.contains(LINE)), "the reason is in the Issues store");
+    assert!(
+        st.issues_view
+            .reasons
+            .get("Post warning")
+            .is_some_and(|r| r.contains(LINE)),
+        "the reason is in the Issues store"
+    );
 }

@@ -69,7 +69,12 @@ impl State {
         });
     }
 
-    pub(crate) fn run_attach_tool_body_piece(&mut self, name: &str, path: &Path, place: PiecePlace) {
+    pub(crate) fn run_attach_tool_body_piece(
+        &mut self,
+        name: &str,
+        path: &Path,
+        place: PiecePlace,
+    ) {
         match SetToolBody::attach_piece(&self.world, name, path, place) {
             Ok(command) => {
                 self.history.execute(&self.world, command);

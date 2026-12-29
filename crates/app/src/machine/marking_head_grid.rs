@@ -3,9 +3,9 @@
 
 use serde_json::Value;
 
+use super::Kind;
 use super::fields::{Field, FieldGroup, FieldKind};
 use super::validate::Refusal;
-use super::Kind;
 
 fn field(label: &str, key: &str, pointer: &str, refusal_keys: &[&str]) -> Field {
     Field {
@@ -30,30 +30,63 @@ fn text_of(v: Option<&Value>) -> String {
 
 /// The `"Marking head"` group for sheet machines (`Plasma`, `Waterjet`, `Laser`) only.
 pub(super) fn field_group(raw: &Value) -> Option<FieldGroup> {
-    let declared = raw.pointer("/general/kind").and_then(Value::as_str).and_then(Kind::from_word);
-    let kind = declared.or_else(|| super::parse_mch(&raw.to_string()).ok().map(|m| super::kind(Some(&m))));
+    let declared = raw
+        .pointer("/general/kind")
+        .and_then(Value::as_str)
+        .and_then(Kind::from_word);
+    let kind = declared.or_else(|| {
+        super::parse_mch(&raw.to_string())
+            .ok()
+            .map(|m| super::kind(Some(&m)))
+    });
     if !kind.is_some_and(camcraft_post::machine::marking_head::sheet_kind) {
         return None;
     }
     let mut fields = vec![
-        field("Marking head X offset", "tooling.marking_head.dx", "/tooling/marking_head/dx", &["tooling.marking_head", "tooling.marking_head.dx"]),
-        field("Marking head Y offset", "tooling.marking_head.dy", "/tooling/marking_head/dy", &["tooling.marking_head", "tooling.marking_head.dy"]),
-        field("Marking head on M-code", "tooling.marking_head.on_code", "/tooling/marking_head/on_code", &["tooling.marking_head", "tooling.marking_head.on_code"]),
-        field("Marking head off M-code", "tooling.marking_head.off_code", "/tooling/marking_head/off_code", &["tooling.marking_head", "tooling.marking_head.off_code"]),
+        field(
+            "Marking head X offset",
+            "tooling.marking_head.dx",
+            "/tooling/marking_head/dx",
+            &["tooling.marking_head", "tooling.marking_head.dx"],
+        ),
+        field(
+            "Marking head Y offset",
+            "tooling.marking_head.dy",
+            "/tooling/marking_head/dy",
+            &["tooling.marking_head", "tooling.marking_head.dy"],
+        ),
+        field(
+            "Marking head on M-code",
+            "tooling.marking_head.on_code",
+            "/tooling/marking_head/on_code",
+            &["tooling.marking_head", "tooling.marking_head.on_code"],
+        ),
+        field(
+            "Marking head off M-code",
+            "tooling.marking_head.off_code",
+            "/tooling/marking_head/off_code",
+            &["tooling.marking_head", "tooling.marking_head.off_code"],
+        ),
     ];
     for f in &mut fields {
         f.value = text_of(raw.pointer(&f.pointer));
     }
-    Some(FieldGroup { title: "Marking head".to_owned(), fields })
+    Some(FieldGroup {
+        title: "Marking head".to_owned(),
+        fields,
+    })
 }
 
 /// Validate `/tooling/marking_head` and emit each refusal by field key.
 pub(super) fn validate(v: &Value, out: &mut Vec<Refusal>) {
-    use camcraft_post::machine::marking_head::{sheet_kind, MarkingHead, KEY};
+    use camcraft_post::machine::marking_head::{KEY, MarkingHead, sheet_kind};
     let Some(block) = v.pointer("/tooling/marking_head").filter(|b| !b.is_null()) else {
         return;
     };
-    let declared = v.pointer("/general/kind").and_then(Value::as_str).and_then(Kind::from_word);
+    let declared = v
+        .pointer("/general/kind")
+        .and_then(Value::as_str)
+        .and_then(Kind::from_word);
     if declared.is_some_and(|k| !sheet_kind(k)) {
         out.push(Refusal {
             key: KEY.to_owned(),
@@ -65,10 +98,16 @@ pub(super) fn validate(v: &Value, out: &mut Vec<Refusal>) {
         Ok(head) => {
             if let Some(msg) = head.refusal() {
                 let (key, rule) = msg.split_once(": ").unwrap_or((KEY, &msg));
-                out.push(Refusal { key: key.to_owned(), rule: rule.to_owned() });
+                out.push(Refusal {
+                    key: key.to_owned(),
+                    rule: rule.to_owned(),
+                });
             }
         }
-        Err(why) => out.push(Refusal { key: KEY.to_owned(), rule: why.to_string() }),
+        Err(why) => out.push(Refusal {
+            key: KEY.to_owned(),
+            rule: why.to_string(),
+        }),
     }
 }
 

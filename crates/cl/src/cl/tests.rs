@@ -36,13 +36,25 @@ fn builder_drops_zero_sweep_arcs() {
     // why fit_arcs splits full circles - the ring must not reach
     // here as one zero-sweep arc and evaporate.
     let mut b = PathBuilder::new(p(1.0, 0.0, 0.0));
-    b.push_arc(MoveKind::Feed, p(1.0, 0.0, 0.0), Some(500.0), pt(0.0, 0.0), true);
+    b.push_arc(
+        MoveKind::Feed,
+        p(1.0, 0.0, 0.0),
+        Some(500.0),
+        pt(0.0, 0.0),
+        true,
+    );
     assert!(b.finish().is_empty());
     // Same XY, different Z: that is a vertical move, and the arc
     // (helical - not a thing until M2.1) falls back to the honest
     // straight plunge. The motion survives.
     let mut b = PathBuilder::new(p(1.0, 0.0, 0.0));
-    b.push_arc(MoveKind::Plunge, p(1.0, 0.0, -2.0), Some(100.0), pt(0.0, 0.0), true);
+    b.push_arc(
+        MoveKind::Plunge,
+        p(1.0, 0.0, -2.0),
+        Some(100.0),
+        pt(0.0, 0.0),
+        true,
+    );
     let t = b.finish();
     assert_eq!(t.len(), 1);
     assert_eq!(t.moves[0].kind, MoveKind::Plunge);
@@ -57,7 +69,13 @@ fn status_summary_counts_levels_and_arcs() {
     let mut b = PathBuilder::new(p(0.0, 0.0, 5.0));
     b.push(MoveKind::Rapid, p(10.0, 0.0, 5.0), None);
     b.push(MoveKind::Plunge, p(10.0, 0.0, 0.0), Some(100.0));
-    b.push_arc(MoveKind::Feed, p(0.0, 10.0, 0.0), Some(500.0), pt(0.0, 0.0), true);
+    b.push_arc(
+        MoveKind::Feed,
+        p(0.0, 10.0, 0.0),
+        Some(500.0),
+        pt(0.0, 0.0),
+        true,
+    );
     b.push(MoveKind::Feed, p(-10.0, 0.0, 0.0), Some(500.0));
     b.push(MoveKind::Rapid, p(-10.0, 0.0, 3.0), None);
     b.push(MoveKind::Rapid, p(-10.0, 0.0, 5.0), None);
@@ -94,7 +112,9 @@ fn notes_ride_the_path_and_the_status_line() {
     assert_eq!(t.notes.len(), 1, "the note rode the builder into the path");
     let line = t.status_summary("P1", 0, Unit::Millimeters);
     assert!(
-        line.ends_with("warning(s) - entry: the ramp's chord is blocked - axial dive on the floor instead"),
+        line.ends_with(
+            "warning(s) - entry: the ramp's chord is blocked - axial dive on the floor instead"
+        ),
         "the line says it: {line}"
     );
 }
@@ -102,7 +122,13 @@ fn notes_ride_the_path_and_the_status_line() {
 #[test]
 fn arc_moves_are_planar_and_chain() {
     let mut b = PathBuilder::new(p(10.0, 0.0, -2.0));
-    b.push_arc(MoveKind::Feed, p(0.0, 10.0, -2.0), Some(500.0), pt(0.0, 0.0), true);
+    b.push_arc(
+        MoveKind::Feed,
+        p(0.0, 10.0, -2.0),
+        Some(500.0),
+        pt(0.0, 0.0),
+        true,
+    );
     let t = b.finish();
     assert_eq!(t.len(), 1);
     assert_eq!(t.arc_count(), 1);
@@ -170,16 +196,35 @@ fn vertical_poses_stay_exact() {
     // The branch the sim's bands and the stream dump take to keep
     // every prismatic byte identical: an exact vertical states
     // nothing new, and normalization does not move it.
-    let m = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), Some(500.0))
-        .with_axis([0.0, 0.0, 1.0]);
+    let m = Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        Some(500.0),
+    )
+    .with_axis([0.0, 0.0, 1.0]);
     assert_eq!(m.axis, Some([0.0, 0.0, 1.0]), "exact in, exact out");
     assert!(is_vertical(&m.axis.unwrap()));
-    let stretched = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), Some(500.0))
-        .with_axis([0.0, 0.0, 2.0]);
-    assert_eq!(stretched.axis, Some([0.0, 0.0, 1.0]), "a longer up is still up");
+    let stretched = Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        Some(500.0),
+    )
+    .with_axis([0.0, 0.0, 2.0]);
+    assert_eq!(
+        stretched.axis,
+        Some([0.0, 0.0, 1.0]),
+        "a longer up is still up"
+    );
     // End-over-end is NOT prismatic: it states a 180° B rotation.
-    let flipped = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), Some(500.0))
-        .with_axis([0.0, 0.0, -1.0]);
+    let flipped = Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        Some(500.0),
+    )
+    .with_axis([0.0, 0.0, -1.0]);
     assert!(!is_vertical(&flipped.axis.unwrap()));
     assert_eq!(axis_to_angles(flipped.axis.unwrap()), [0.0, 180.0, 0.0]);
 }
@@ -188,9 +233,18 @@ fn vertical_poses_stay_exact() {
 fn a_pose_that_states_no_direction_is_refused_loudly() {
     // Prime Directive: the move keeps the honest prismatic shape and
     // the refusal says so on the way - never a silent garbage axis.
-    for bad in [[0.0, 0.0, 0.0], [f64::NAN, 0.0, 1.0], [f64::INFINITY, 0.0, 0.0]] {
-        let m = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), Some(500.0))
-            .with_axis(bad);
+    for bad in [
+        [0.0, 0.0, 0.0],
+        [f64::NAN, 0.0, 1.0],
+        [f64::INFINITY, 0.0, 0.0],
+    ] {
+        let m = Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            Some(500.0),
+        )
+        .with_axis(bad);
         assert_eq!(m.axis, None, "{bad:?} states no direction");
         let mut b = PathBuilder::new(p(0.0, 0.0, 0.0));
         b.set_axis(Some(bad));
@@ -211,14 +265,22 @@ fn a_pose_change_at_a_standing_tip_is_real_motion() {
     b.set_axis(Some(tilt));
     b.push(MoveKind::Feed, p(5.0, 5.0, 0.0), Some(100.0)); // the head tilts
     let t = b.finish();
-    assert_eq!(t.len(), 1, "a rotation in place is motion; the nothing-move dropped itself");
+    assert_eq!(
+        t.len(),
+        1,
+        "a rotation in place is motion; the nothing-move dropped itself"
+    );
     assert_eq!(t.moves[0].from, t.moves[0].to);
     assert_eq!(t.moves[0].axis, Some(tilt));
     let mut b = PathBuilder::new(p(5.0, 5.0, 0.0));
     b.set_axis(Some(tilt));
     b.push(MoveKind::Feed, p(5.0, 5.0, 0.0), Some(100.0)); // tilts: motion
     b.push(MoveKind::Feed, p(5.0, 5.0, 0.0), Some(100.0)); // same pose re-stated
-    assert_eq!(b.finish().len(), 1, "saying it twice posts the tilt once, never twice");
+    assert_eq!(
+        b.finish().len(),
+        1,
+        "saying it twice posts the tilt once, never twice"
+    );
 }
 
 #[test]
@@ -242,12 +304,22 @@ fn arcs_carry_the_pose_they_were_walked_with() {
     let tilt = angles_to_axis([25.0, -60.0, 0.0]).unwrap();
     let mut b = PathBuilder::new(p(10.0, 0.0, -2.0));
     b.set_axis(Some(tilt));
-    b.push_arc(MoveKind::Feed, p(0.0, 10.0, -2.0), Some(500.0), pt(0.0, 0.0), true);
+    b.push_arc(
+        MoveKind::Feed,
+        p(0.0, 10.0, -2.0),
+        Some(500.0),
+        pt(0.0, 0.0),
+        true,
+    );
     b.push(MoveKind::Feed, p(0.0, 20.0, -2.0), Some(500.0));
     let t = b.finish();
     assert!(t.is_chained());
     assert_eq!(t.moves[0].axis, Some(tilt));
-    assert_eq!(t.moves[1].axis, Some(tilt), "the pose is modal until said otherwise");
+    assert_eq!(
+        t.moves[1].axis,
+        Some(tilt),
+        "the pose is modal until said otherwise"
+    );
     assert!(!t.is_prismatic());
 }
 
@@ -256,8 +328,20 @@ fn arcs_carry_the_pose_they_were_walked_with() {
 /// fractions so the dump's millidegrees show.
 fn c_live() -> Toolpath {
     Toolpath::new(vec![
-        Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(10.0, 0.0, -1.0), Some(300.0)).with_rotary(-90.5),
-        Move::new(MoveKind::Feed, p(10.0, 0.0, -1.0), p(10.0, 0.0, -2.0), Some(300.0)).with_rotary(-450.25),
+        Move::new(
+            MoveKind::Feed,
+            p(10.0, 0.0, 0.0),
+            p(10.0, 0.0, -1.0),
+            Some(300.0),
+        )
+        .with_rotary(-90.5),
+        Move::new(
+            MoveKind::Feed,
+            p(10.0, 0.0, -1.0),
+            p(10.0, 0.0, -2.0),
+            Some(300.0),
+        )
+        .with_rotary(-450.25),
     ])
 }
 
@@ -275,7 +359,12 @@ fn a_stated_spindle_c_is_not_a_prismatic_path() {
     // #295: a C-live cut turns the part, so it is no 3-axis program
     // even though its moves state no lean.
     assert!(!c_live().is_prismatic());
-    let plain = Toolpath::new(vec![Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(10.0, 0.0, -1.0), Some(300.0))]);
+    let plain = Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        p(10.0, 0.0, 0.0),
+        p(10.0, 0.0, -1.0),
+        Some(300.0),
+    )]);
     assert!(plain.is_prismatic(), "no C, no lean: prismatic as before");
 }
 
@@ -283,15 +372,33 @@ fn a_stated_spindle_c_is_not_a_prismatic_path() {
 fn the_text_dump_round_trips_a_stated_spindle_c() {
     let t = c_live();
     let s = text::to_text(&t).expect("a finite path dumps");
-    assert!(s.starts_with("; HSMW-CL v4"), "a C-live path is not prismatic, so v4: {s}");
-    assert!(s.contains(" SC-90500\n") && s.contains(" SC-450250\n"), "every move carries its C word: {s}");
+    assert!(
+        s.starts_with("; HSMW-CL v4"),
+        "a C-live path is not prismatic, so v4: {s}"
+    );
+    assert!(
+        s.contains(" SC-90500\n") && s.contains(" SC-450250\n"),
+        "every move carries its C word: {s}"
+    );
     let back = text::from_text(&s).expect("the dump reads back");
     assert_spindle_c(&back, &[-90.5, -450.25]);
     for (a, b) in t.moves.iter().zip(&back.moves) {
-        assert_eq!((a.kind, a.to, a.feed), (b.kind, b.to, b.feed), "the C word moved nothing else");
+        assert_eq!(
+            (a.kind, a.to, a.feed),
+            (b.kind, b.to, b.feed),
+            "the C word moved nothing else"
+        );
     }
-    let plain = Toolpath::new(vec![Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(10.0, 0.0, -1.0), Some(300.0))]);
-    assert!(!text::to_text(&plain).expect("dumps").contains("SC"), "a path with no C dumps as before");
+    let plain = Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        p(10.0, 0.0, 0.0),
+        p(10.0, 0.0, -1.0),
+        Some(300.0),
+    )]);
+    assert!(
+        !text::to_text(&plain).expect("dumps").contains("SC"),
+        "a path with no C dumps as before"
+    );
 }
 
 #[test]

@@ -20,12 +20,14 @@ use crate::state::State;
 /// nothing to say (no calculation, or a finished one).
 #[must_use]
 pub fn precalc_readout(p: &Precalc) -> Option<String> {
-    let pct = |done: usize, total: usize| done.saturating_mul(100).checked_div(total).unwrap_or(100);
+    let pct =
+        |done: usize, total: usize| done.saturating_mul(100).checked_div(total).unwrap_or(100);
     match p {
         Precalc::Off | Precalc::Ready { .. } => None,
-        Precalc::Running { done, total } => {
-            Some(format!("Calculating the stock removal: {}% - playback starts when it is done", pct(*done, *total)))
-        }
+        Precalc::Running { done, total } => Some(format!(
+            "Calculating the stock removal: {}% - playback starts when it is done",
+            pct(*done, *total)
+        )),
         Precalc::Incomplete { done, total, why } => Some(format!(
             "Stock removal incomplete ({why} at {}%) - the stock after that point is calculated during playback",
             pct(*done, *total)
@@ -55,7 +57,10 @@ pub fn playback_stop(state: &State) -> Option<String> {
 /// moved on would show cuts that the picture does not have.
 #[must_use]
 pub fn holds_playhead(state: &State) -> bool {
-    state.field_play.as_ref().is_some_and(|p| matches!(p.precalc(), Precalc::Running { .. }))
+    state
+        .field_play
+        .as_ref()
+        .is_some_and(|p| matches!(p.precalc(), Precalc::Running { .. }))
 }
 
 /// One frame of the transport clock: `Sim::advance`, held while the
@@ -71,8 +76,7 @@ pub(crate) fn advance_playhead(state: &mut State, dt: f64, total: f64) {
 
 /// The line when the active setup's stock is hidden (#3315): the
 /// simulation draws no stock body then, so the user is told why.
-pub const STOCK_HIDDEN_NOTE: &str =
-    "The stock is hidden, so the material removal is not shown. Use Show stock in the menu of the setup in the Browser to see it.";
+pub const STOCK_HIDDEN_NOTE: &str = "The stock is hidden, so the material removal is not shown. Use Show stock in the menu of the setup in the Browser to see it.";
 
 /// `STOCK_HIDDEN_NOTE` while the active stock is hidden, else `None`.
 #[must_use]
@@ -88,14 +92,18 @@ pub const UNCUT_STOCK_WORDS: &str = "Uncut stock shown (display only)";
 /// stock is drawn in its place.
 #[must_use]
 pub fn stock_drawn_uncut(state: &State) -> bool {
-    crate::play_setup::verdict(state).is_none() && !matches!(state.field_view, Some(Ok(_))) && !state.active_stock_hidden()
+    crate::play_setup::verdict(state).is_none()
+        && !matches!(state.field_view, Some(Ok(_)))
+        && !state.active_stock_hidden()
 }
 
 /// The refusal of a program that crosses setups, while the simulation
 /// shows the uncut block for it (#8226), else `None`.
 fn uncut_across_setups(state: &State) -> Option<&str> {
     match &state.field_view {
-        Some(Err(why)) if why.starts_with(MULTI_SETUP_REFUSAL) && stock_drawn_uncut(state) => Some(why),
+        Some(Err(why)) if why.starts_with(MULTI_SETUP_REFUSAL) && stock_drawn_uncut(state) => {
+            Some(why)
+        }
         _ => None,
     }
 }
@@ -104,7 +112,8 @@ fn uncut_across_setups(state: &State) -> Option<&str> {
 /// operations use (#8226), else `None`.
 #[must_use]
 pub fn uncut_stock_note(state: &State) -> Option<String> {
-    uncut_across_setups(state).map(|why| format!("The simulation shows the uncut stock, for display only: {why}."))
+    uncut_across_setups(state)
+        .map(|why| format!("The simulation shows the uncut stock, for display only: {why}."))
 }
 
 /// `UNCUT_STOCK_WORDS` whenever `uncut_stock_note` has a line.
@@ -168,7 +177,10 @@ pub(crate) fn precalc_row(ui: &mut egui::Ui, p: &Precalc) -> bool {
     ui.horizontal(|ui| {
         ui.label(text);
         matches!(p, Precalc::Running { .. })
-            && ui.button(CANCEL).on_hover_text("Stop the calculation and calculate the stock during playback").clicked()
+            && ui
+                .button(CANCEL)
+                .on_hover_text("Stop the calculation and calculate the stock during playback")
+                .clicked()
     })
     .inner
 }
@@ -193,28 +205,43 @@ pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
         } else if sc.truncated && camcraft_app::model::toolpath_of(w, &e).is_some() {
             "past the size limit of the timeline".to_owned()
         } else {
-            crate::operation_state::OperationState::read(state, &e).word.text().to_lowercase()
+            crate::operation_state::OperationState::read(state, &e)
+                .word
+                .text()
+                .to_lowercase()
         };
         out.push(format!("{name} ({why})"));
     }
     if out.is_empty() {
         return None;
     }
-    let playing = if sc.ops.is_empty() { "nothing".to_owned() } else { sc.ops.join(", ") };
-    Some(format!("Simulating {playing}; not in the run: {}.", out.join(", ")))
+    let playing = if sc.ops.is_empty() {
+        "nothing".to_owned()
+    } else {
+        sc.ops.join(", ")
+    };
+    Some(format!(
+        "Simulating {playing}; not in the run: {}.",
+        out.join(", ")
+    ))
 }
 
 /// Draw `skipped_note` as its own line. The text is kept per script and
 /// document version, so a still frame builds nothing.
 fn skipped_row(ui: &mut egui::Ui, state: &State, sc: &Script) {
     let id = egui::Id::unique("sim_skipped_note");
-    let key = (std::ptr::from_ref(sc) as usize, state.doc_version, sc.ops.len());
+    let key = (
+        std::ptr::from_ref(sc) as usize,
+        state.doc_version,
+        sc.ops.len(),
+    );
     let kept: Option<((usize, u64, usize), Option<String>)> = ui.ctx().data(|d| d.get_temp(id));
     let note = match kept {
         Some((k, note)) if k == key => note,
         _ => {
             let note = skipped_note(state, sc);
-            ui.ctx().data_mut(|d| d.insert_temp(id, (key, note.clone())));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(id, (key, note.clone())));
             note
         }
     };

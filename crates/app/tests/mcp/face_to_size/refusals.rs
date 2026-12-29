@@ -3,10 +3,10 @@
 //! Provenance: our own malformed-input fixtures; no vendor material.
 //! Gate map: in the `mcp` suite, through `face_to_size`.
 
-use super::{job, Client, CUTTER};
+use super::{CUTTER, Client, job};
 use camcraft_app::commands::{AddTool, Command, FaceToSize, FaceToSizeSpec};
 use camcraft_app::{model, tools, world::new_world};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn spec() -> FaceToSizeSpec {
     FaceToSizeSpec::new(
@@ -26,12 +26,33 @@ fn spec() -> FaceToSizeSpec {
 #[test]
 fn face_to_size_command_refuses_nonfinite_numbers_by_name_without_changing_the_world() {
     let world = new_world();
-    let tool = tools::catalog().into_iter().find(|(name, _)| *name == CUTTER).expect("catalog cutter").1;
-    AddTool::new(&world, CUTTER, tool).expect("tool").apply(&world);
-    assert!(FaceToSize::new(&world, &spec()).is_ok(), "the finite fixture is valid");
-    let names = || model::named_entities(&world).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+    let tool = tools::catalog()
+        .into_iter()
+        .find(|(name, _)| *name == CUTTER)
+        .expect("catalog cutter")
+        .1;
+    AddTool::new(&world, CUTTER, tool)
+        .expect("tool")
+        .apply(&world);
+    assert!(
+        FaceToSize::new(&world, &spec()).is_ok(),
+        "the finite fixture is valid"
+    );
+    let names = || {
+        model::named_entities(&world)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+    };
     let before = names();
-    for field in ["top Z", "final Z", "depth per pass", "stepover", "feed", "plunge feed"] {
+    for field in [
+        "top Z",
+        "final Z",
+        "depth per pass",
+        "stepover",
+        "feed",
+        "plunge feed",
+    ] {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut s = spec();
             match field {
@@ -43,8 +64,13 @@ fn face_to_size_command_refuses_nonfinite_numbers_by_name_without_changing_the_w
                 "plunge feed" => s.set_plunge_feed(value),
                 _ => unreachable!("listed scalar"),
             }
-            let why = FaceToSize::new(&world, &s).expect_err("non-finite input must be refused").to_string();
-            assert!(why.contains(&format!("the {field} {value} is not a number")), "{field}={value}: {why}");
+            let why = FaceToSize::new(&world, &s)
+                .expect_err("non-finite input must be refused")
+                .to_string();
+            assert!(
+                why.contains(&format!("the {field} {value} is not a number")),
+                "{field}={value}: {why}"
+            );
             assert_eq!(names(), before, "{field}={value}: no entity changes");
             assert!(model::stock_world_aabb(&world).is_none(), "no stock enters");
         }
@@ -55,8 +81,13 @@ fn face_to_size_command_refuses_nonfinite_numbers_by_name_without_changing_the_w
             let mut size = s.stock().expect("stock size");
             size[axis] = value;
             s.set_stock(Some(size));
-            let why = FaceToSize::new(&world, &s).expect_err("non-finite stock must be refused").to_string();
-            assert!(why.contains("stock size") && why.contains("must be three numbers more than 0"), "axis {axis}={value}: {why}");
+            let why = FaceToSize::new(&world, &s)
+                .expect_err("non-finite stock must be refused")
+                .to_string();
+            assert!(
+                why.contains("stock size") && why.contains("must be three numbers more than 0"),
+                "axis {axis}={value}: {why}"
+            );
             assert_eq!(names(), before, "axis {axis}={value}: no entity changes");
             assert!(model::stock_world_aabb(&world).is_none(), "no stock enters");
         }
@@ -67,7 +98,11 @@ fn assert_refused_unchanged(c: &mut Client, args: Value, words: &str) {
     let before = c.ok("get_job", json!({}));
     let why = c.refused("face_to_size", args.clone());
     assert!(why.contains(words), "{args}: '{why}' should name '{words}'");
-    assert_eq!(c.ok("get_job", json!({})), before, "{args}: refusal changes nothing");
+    assert_eq!(
+        c.ok("get_job", json!({})),
+        before,
+        "{args}: refusal changes nothing"
+    );
 }
 
 #[test]
@@ -87,7 +122,14 @@ fn face_to_size_refuses_nonpositive_feeds_without_changing_the_document() {
 fn face_to_size_refuses_malformed_mcp_fields_without_changing_the_document() {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "catalog": CUTTER }));
-    for field in ["top_z", "final_z", "stepdown", "stepover", "feed", "plunge_feed"] {
+    for field in [
+        "top_z",
+        "final_z",
+        "stepdown",
+        "stepover",
+        "feed",
+        "plunge_feed",
+    ] {
         for value in [json!("1"), json!(true), json!([]), json!({})] {
             let mut args = job();
             args[field] = value;
@@ -98,14 +140,21 @@ fn face_to_size_refuses_malformed_mcp_fields_without_changing_the_document() {
         for missing in [false, true] {
             let mut args = job();
             if missing {
-                args.as_object_mut().expect("arguments object").remove(field);
+                args.as_object_mut()
+                    .expect("arguments object")
+                    .remove(field);
             } else {
                 args[field] = Value::Null;
             }
             assert_refused_unchanged(&mut c, args, &format!("\"{field}\" is required"));
         }
     }
-    for value in [json!("80,60,20"), json!(true), json!([80, 60, 20]), json!(20)] {
+    for value in [
+        json!("80,60,20"),
+        json!(true),
+        json!([80, 60, 20]),
+        json!(20),
+    ] {
         let mut args = job();
         args["stock"] = value;
         assert_refused_unchanged(&mut c, args, "\"stock\" must be");
@@ -115,7 +164,10 @@ fn face_to_size_refuses_malformed_mcp_fields_without_changing_the_document() {
         args["stock"][axis] = json!("20");
         assert_refused_unchanged(&mut c, args, &format!("\"{axis}\" must be a number"));
         let mut args = job();
-        args["stock"].as_object_mut().expect("stock object").remove(axis);
+        args["stock"]
+            .as_object_mut()
+            .expect("stock object")
+            .remove(axis);
         assert_refused_unchanged(&mut c, args, &format!("\"{axis}\" is required"));
     }
     for field in ["name", "tool"] {

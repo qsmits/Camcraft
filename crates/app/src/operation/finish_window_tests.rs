@@ -98,14 +98,56 @@ fn areas() -> Vec<(&'static str, Region, bool)> {
     vec![
         ("corner", r(vec![rect(-5.0, -5.0, 15.0, 12.0)]), true),
         ("middle", r(vec![rect(14.0, 10.0, 26.0, 20.0)]), true),
-        ("strip across the lines", r(vec![rect(19.0, -5.0, 20.5, 35.0)]), false),
-        ("strip along the lines", r(vec![rect(-5.0, 14.2, 45.0, 14.6)]), true),
-        ("L", r(vec![poly(&[(-2.0, -2.0), (42.0, -2.0), (42.0, 8.0), (10.0, 8.0), (10.0, 32.0), (-2.0, 32.0)])]), false),
-        ("frame with a hole", r(vec![rect(5.0, 5.0, 35.0, 25.0), rect(15.0, 10.0, 25.0, 20.0)]), true),
-        ("one line off the far edge", r(vec![rect(-10.0, 29.4, 50.0, 45.0)]), true),
-        ("one line off the near edge", r(vec![rect(-10.0, -10.0, 50.0, 0.4)]), true),
-        ("off the far side", r(vec![rect(39.6, -10.0, 50.0, 40.0)]), false),
-        ("beside the trench", r(vec![rect(-5.0, 26.2, 45.0, 27.6)]), true),
+        (
+            "strip across the lines",
+            r(vec![rect(19.0, -5.0, 20.5, 35.0)]),
+            false,
+        ),
+        (
+            "strip along the lines",
+            r(vec![rect(-5.0, 14.2, 45.0, 14.6)]),
+            true,
+        ),
+        (
+            "L",
+            r(vec![poly(&[
+                (-2.0, -2.0),
+                (42.0, -2.0),
+                (42.0, 8.0),
+                (10.0, 8.0),
+                (10.0, 32.0),
+                (-2.0, 32.0),
+            ])]),
+            false,
+        ),
+        (
+            "frame with a hole",
+            r(vec![
+                rect(5.0, 5.0, 35.0, 25.0),
+                rect(15.0, 10.0, 25.0, 20.0),
+            ]),
+            true,
+        ),
+        (
+            "one line off the far edge",
+            r(vec![rect(-10.0, 29.4, 50.0, 45.0)]),
+            true,
+        ),
+        (
+            "one line off the near edge",
+            r(vec![rect(-10.0, -10.0, 50.0, 0.4)]),
+            true,
+        ),
+        (
+            "off the far side",
+            r(vec![rect(39.6, -10.0, 50.0, 40.0)]),
+            false,
+        ),
+        (
+            "beside the trench",
+            r(vec![rect(-5.0, 26.2, 45.0, 27.6)]),
+            true,
+        ),
     ]
 }
 
@@ -113,20 +155,42 @@ fn areas() -> Vec<(&'static str, Region, bool)> {
 fn first_difference(a: &[Move], b: &[Move]) -> Option<String> {
     let n = a.len().max(b.len());
     (0..n).find_map(|i| {
-        let (x, y) = (a.get(i).map(|m| format!("{m:?}")), b.get(i).map(|m| format!("{m:?}")));
-        (x != y).then(|| format!("move {i} of {} / {}: whole {x:?}, windowed {y:?}", a.len(), b.len()))
+        let (x, y) = (
+            a.get(i).map(|m| format!("{m:?}")),
+            b.get(i).map(|m| format!("{m:?}")),
+        );
+        (x != y).then(|| {
+            format!(
+                "move {i} of {} / {}: whole {x:?}, windowed {y:?}",
+                a.len(),
+                b.len()
+            )
+        })
     })
 }
 
 /// `clip(whole)` against `clip(windowed)` for each area at `angle`; returns the cases it ran.
-fn compare(facets: &[Triangle], fp: &Finish3DParams, angle: f64, ramp_top: f64, label: &str) -> usize {
+fn compare(
+    facets: &[Triangle],
+    fp: &Finish3DParams,
+    angle: f64,
+    ramp_top: f64,
+    label: &str,
+) -> usize {
     let whole = finishing3d::parallel_with_angle(facets, fp, angle).expect("whole raster");
     let mut ran = 0;
     for (name, area, smaller) in areas() {
-        let win = finishing3d::parallel_within(facets, fp, angle, Some(&area)).expect("windowed raster");
-        assert!(win.moves.len() <= whole.moves.len(), "{label} {name}: the window made more moves");
+        let win =
+            finishing3d::parallel_within(facets, fp, angle, Some(&area)).expect("windowed raster");
+        assert!(
+            win.moves.len() <= whole.moves.len(),
+            "{label} {name}: the window made more moves"
+        );
         if smaller && angle == 0.0 {
-            assert!(win.moves.len() < whole.moves.len(), "{label} {name}: the window marched every line");
+            assert!(
+                win.moves.len() < whole.moves.len(),
+                "{label} {name}: the window marched every line"
+            );
         }
         let a = clip_path(whole.clone(), &area, fp, ramp_top);
         let b = clip_path(win, &area, fp, ramp_top);
@@ -137,7 +201,11 @@ fn compare(facets: &[Triangle], fp: &Finish3DParams, angle: f64, ramp_top: f64, 
                 }
             }
             (Err(a), Err(b)) => assert_eq!(a.to_string(), b.to_string(), "{label} {name}"),
-            (a, b) => panic!("{label} at {angle} deg, {name}: whole {:?} against windowed {:?}", a.err(), b.err()),
+            (a, b) => panic!(
+                "{label} at {angle} deg, {name}: whole {:?} against windowed {:?}",
+                a.err(),
+                b.err()
+            ),
         }
         ran += 1;
     }
@@ -154,7 +222,8 @@ fn the_windowed_raster_keeps_the_moves_of_the_whole_raster_inside_each_area() {
     }
     // The scallop law's own spacing, the straight gap link with sloped links, and the rings after the raster.
     let mut q = plain;
-    (q.stepover, q.gap_link, q.ramp, q.retract_z) = (None, finishing3d::GapLink::Straight, true, Some(12.0));
+    (q.stepover, q.gap_link, q.ramp, q.retract_z) =
+        (None, finishing3d::GapLink::Straight, true, Some(12.0));
     ran += compare(&facets, &q, 30.0, f64::INFINITY, "straight links");
     // The hop at a retract plane under the clearance: the link into a run lands where its plunge starts.
     q = plain;
@@ -164,8 +233,18 @@ fn the_windowed_raster_keeps_the_moves_of_the_whole_raster_inside_each_area() {
     q.waterlines = true;
     ran += compare(&facets, &q, 0.0, f64::INFINITY, "with waterlines");
     // The crossing passes (the second starts where the first ended) and the steep-shallow split.
-    for pattern in [finishing3d::FinishPattern::ParallelMulti, finishing3d::FinishPattern::Scallop, finishing3d::FinishPattern::SteepShallow] {
-        ran += compare(&facets, &params(pattern), 0.0, f64::INFINITY, "crossing / split");
+    for pattern in [
+        finishing3d::FinishPattern::ParallelMulti,
+        finishing3d::FinishPattern::Scallop,
+        finishing3d::FinishPattern::SteepShallow,
+    ] {
+        ran += compare(
+            &facets,
+            &params(pattern),
+            0.0,
+            f64::INFINITY,
+            "crossing / split",
+        );
     }
     // Ramp as the operation runs it: sloped links, and the clip's re-entries ramp along the kept chain.
     q = plain;
@@ -183,7 +262,11 @@ fn an_include_only_area_marches_and_cuts_as_today() {
         let fp = params(finishing3d::FinishPattern::Parallel);
         let whole = finishing3d::parallel_with_angle(&facets, &fp, angle).expect("whole");
         let win = finishing3d::parallel_within(&facets, &fp, angle, Some(&area)).expect("windowed");
-        assert_eq!(first_difference(&whole.moves, &win.moves), None, "unclipped, {angle} deg");
+        assert_eq!(
+            first_difference(&whole.moves, &win.moves),
+            None,
+            "unclipped, {angle} deg"
+        );
         assert_eq!(whole.notes, win.notes, "{angle} deg");
     }
 }

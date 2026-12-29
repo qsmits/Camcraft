@@ -63,18 +63,41 @@ fn rings_limit_control_1_rings_are_the_level_sets_cut_deepest_first() {
     let g = v.out().unwrap();
     // Levels k = 0..=12 have radius 20.8 - 1.6 k; the one at 1.6 (k = 12) lies inside the opening (radius 3) and is not cut.
     let levels: Vec<u32> = g.rings().iter().map(|r| r.level()).collect();
-    assert_eq!(levels, (0..=11).rev().collect::<Vec<u32>>(), "deepest first, the ring inside the opening dropped");
+    assert_eq!(
+        levels,
+        (0..=11).rev().collect::<Vec<u32>>(),
+        "deepest first, the ring inside the opening dropped"
+    );
     for ring in g.rings() {
         let want = 20.8 - STEP * f64::from(ring.level());
-        let worst = ring.pts().iter().map(|q| (rad(*q) - want).abs()).fold(0.0, f64::max);
-        assert!(worst <= FLAT, "level {}: radius off the level set by {worst}", ring.level());
-        assert!(ring.pts().len() >= 3 && ring.pts().first() != ring.pts().last(), "an open vertex list: the closure is implicit");
+        let worst = ring
+            .pts()
+            .iter()
+            .map(|q| (rad(*q) - want).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            worst <= FLAT,
+            "level {}: radius off the level set by {worst}",
+            ring.level()
+        );
+        assert!(
+            ring.pts().len() >= 3 && ring.pts().first() != ring.pts().last(),
+            "an open vertex list: the closure is implicit"
+        );
     }
     let notes = match &v {
-        Verdict::Done { notes, .. } => notes.iter().map(|n| n.text().to_string()).collect::<Vec<_>>(),
+        Verdict::Done { notes, .. } => notes
+            .iter()
+            .map(|n| n.text().to_string())
+            .collect::<Vec<_>>(),
         _ => vec![],
     };
-    assert!(notes.iter().any(|t| t.contains("1 ring(s) lie inside the opening")), "named in a note: {notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|t| t.contains("1 ring(s) lie inside the opening")),
+        "named in a note: {notes:?}"
+    );
 }
 
 #[test]
@@ -87,14 +110,29 @@ fn rings_limit_each_point_is_within_the_step_of_what_is_cut_before_it() {
     let mut largest: f64 = 0.0;
     for (i, ring) in g.rings().iter().enumerate() {
         for q in ring.pts() {
-            let d = if i == 0 { (rad(*q) - 3.0).max(0.0) } else { to_ring(*q, g.rings()[i - 1].pts()) };
+            let d = if i == 0 {
+                (rad(*q) - 3.0).max(0.0)
+            } else {
+                to_ring(*q, g.rings()[i - 1].pts())
+            };
             largest = largest.max(d);
         }
-        assert_eq!(cuts[i].first(), cuts[i].last(), "a cut is a closed polyline");
+        assert_eq!(
+            cuts[i].first(),
+            cuts[i].last(),
+            "a cut is a closed polyline"
+        );
     }
-    assert!(largest <= STEP + FLAT, "the largest distance {largest} is within the step {STEP}");
+    assert!(
+        largest <= STEP + FLAT,
+        "the largest distance {largest} is within the step {STEP}"
+    );
     assert!(largest >= STEP - FLAT, "and it is the step: {largest}");
-    assert!((g.worst() - largest).abs() <= g.resolution() + FLAT, "the stage reads {} for {largest}", g.worst());
+    assert!(
+        (g.worst() - largest).abs() <= g.resolution() + FLAT,
+        "the stage reads {} for {largest}",
+        g.worst()
+    );
 }
 
 #[test]
@@ -103,13 +141,27 @@ fn rings_limit_the_load_stage_passes_the_rings_with_no_full_width_cut() {
     // helix and the flat circle (a bore of radius 3 + R): no LOAD_OVER and no
     // FULL_WIDTH_SLOT, and the reading is the step.
     let r = control1();
-    let g = guide(&r, &opening(p(0.0, 0.0), 3.0), STEP).out().unwrap().clone();
+    let g = guide(&r, &opening(p(0.0, 0.0), 3.0), STEP)
+        .out()
+        .unwrap()
+        .clone();
     let stock = Stock(|q: Point2| rad(q) > 3.0 + R);
     let v = load_limit(&r, &stock, &LimitInput::new(STEP, TOL).unwrap(), &g.cuts()).unwrap();
     let read = v.out().unwrap();
-    assert!(read.worst <= STEP * (1.0 + PLAN_TOL), "reading {} within the limit", read.worst);
-    assert!(read.worst >= STEP - 0.1, "and the reading is about the step: {}", read.worst);
-    assert!(read.exempt.is_empty(), "no load place is needed: a round wall has no sharp corner");
+    assert!(
+        read.worst <= STEP * (1.0 + PLAN_TOL),
+        "reading {} within the limit",
+        read.worst
+    );
+    assert!(
+        read.worst >= STEP - 0.1,
+        "and the reading is about the step: {}",
+        read.worst
+    );
+    assert!(
+        read.exempt.is_empty(),
+        "no load place is needed: a round wall has no sharp corner"
+    );
 }
 
 #[test]
@@ -121,7 +173,10 @@ fn rings_limit_a_wide_opening_leaves_out_every_ring_it_clears() {
     let v = guide(&r, &opening(p(0.0, 0.0), 10.0), STEP);
     assert!(v.postable());
     let g = v.out().unwrap();
-    assert_eq!(g.rings().iter().map(|x| x.level()).collect::<Vec<_>>(), (0..=6).rev().collect::<Vec<u32>>());
+    assert_eq!(
+        g.rings().iter().map(|x| x.level()).collect::<Vec<_>>(),
+        (0..=6).rev().collect::<Vec<u32>>()
+    );
     let stock = Stock(|q: Point2| rad(q) > 10.0 + R);
     let read = load_limit(&r, &stock, &LimitInput::new(STEP, TOL).unwrap(), &g.cuts()).unwrap();
     assert!(read.out().unwrap().worst <= STEP * (1.0 + PLAN_TOL));
@@ -136,7 +191,10 @@ fn rings_limit_the_first_ring_is_the_deepest_one_outside_the_opening() {
         let v = guide(&control1(), &opening(p(0.0, 0.0), r0), STEP);
         let first = &v.out().unwrap().rings()[0];
         assert_eq!(first.level(), level, "r0 {r0}");
-        assert!(first.pts().iter().all(|q| (rad(*q) - radius).abs() <= FLAT), "r0 {r0}");
+        assert!(
+            first.pts().iter().all(|q| (rad(*q) - radius).abs() <= FLAT),
+            "r0 {r0}"
+        );
     }
 }
 
@@ -153,11 +211,28 @@ fn rings_limit_a_square_pocket_is_refused_at_a_sharp_ring_corner() {
     // limit. Refused by name at the first such corner (k = 20: 3.8 from the
     // centre), never passed: the rings of a sharp corner need a corner rule
     // that the design does not give (decision file, open question).
-    let r = pocket(poly(&[(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)]), vec![]);
-    let e = rings_limit(&r, &opening(p(0.0, 0.0), 3.0), &RingsInput::new(STEP, TOL).unwrap()).unwrap_err();
-    assert_eq!((e.stage(), e.reason()), (camcraft_pathkernel::Stage::Guide, camcraft_pathkernel::load::LOAD_OVER));
+    let r = pocket(
+        poly(&[(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)]),
+        vec![],
+    );
+    let e = rings_limit(
+        &r,
+        &opening(p(0.0, 0.0), 3.0),
+        &RingsInput::new(STEP, TOL).unwrap(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        (e.stage(), e.reason()),
+        (
+            camcraft_pathkernel::Stage::Guide,
+            camcraft_pathkernel::load::LOAD_OVER
+        )
+    );
     let at = e.place().expect("the place");
-    assert!((at.x.abs() - 3.8).abs() <= 0.05 && (at.y.abs() - 3.8).abs() <= 0.05, "at the corner of level 20: {at:?}");
+    assert!(
+        (at.x.abs() - 3.8).abs() <= 0.05 && (at.y.abs() - 3.8).abs() <= 0.05,
+        "at the corner of level 20: {at:?}"
+    );
 }
 
 /// #7689 review: a tolerance is never read as cleared stock. A tolerance
@@ -169,8 +244,15 @@ fn rings_limit_a_tolerance_never_counts_as_cleared_stock() {
     let r = control1();
     let o = opening(p(0.0, 0.0), 0.0);
     let big = RingsInput::new(STEP, 100.0).unwrap_err();
-    assert!(big.to_string().contains("at most the plan tolerance"), "{big}");
+    assert!(
+        big.to_string().contains("at most the plan tolerance"),
+        "{big}"
+    );
     let v = rings_limit(&r, &o, &RingsInput::new(STEP, PLAN_TOL).unwrap()).unwrap();
     assert!(v.postable());
-    assert_eq!(v.out().unwrap().rings().len(), 13, "each ring is cut: none is dropped for the tolerance");
+    assert_eq!(
+        v.out().unwrap().rings().len(),
+        13,
+        "each ring is cut: none is dropped for the tolerance"
+    );
 }

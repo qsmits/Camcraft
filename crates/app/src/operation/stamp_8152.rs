@@ -35,16 +35,30 @@ mod tests {
             if let OpParams::Face { stepdown, .. } = &mut p {
                 *stepdown = step;
             }
-            assert_ne!(digest(&p), empty, "an old Face cache (stepdown {step:?}) reads stale");
+            assert_ne!(
+                digest(&p),
+                empty,
+                "an old Face cache (stepdown {step:?}) reads stale"
+            );
         }
         for kind in [OpType::Pocket, OpType::Contour, OpType::Pocket3D] {
-            assert_eq!(digest(&seed_params(kind.ordinal())), empty, "another kind keeps its stamp");
+            assert_eq!(
+                digest(&seed_params(kind.ordinal())),
+                empty,
+                "another kind keeps its stamp"
+            );
         }
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("face_sweep::write(params, &mut h)"), "stamp_full must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("face_sweep::write(params, &mut h)"),
+            "stamp_full must call the scoped salt"
+        );
     }
 }

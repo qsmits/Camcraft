@@ -20,7 +20,13 @@ use super::bore_carried_ramp::{bore, max_bite_from};
 const STEPDOWN: f64 = 2.0;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("rectangle")
+    Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ])
+    .expect("rectangle")
 }
 
 /// A 60 x 60 pocket with its floor at Z -10, a ledge 6 wide at Z -4 along
@@ -50,8 +56,16 @@ fn ledge_and_island() -> (Vec<Triangle>, Vec<std::ops::Range<usize>>) {
 
 fn path(transition: Option<Entry3D>, level: Link, carried: f64) -> Toolpath {
     let (part, bodies) = ledge_and_island();
-    let region = Region::new(vec![rect(-30.0, -30.0, 30.0, 30.0), rect(-13.0, -3.0, 3.0, 13.0)]).expect("pocket");
-    let mut links = Links { level, transition, ..Links::PLANAR };
+    let region = Region::new(vec![
+        rect(-30.0, -30.0, 30.0, 30.0),
+        rect(-13.0, -3.0, 3.0, 13.0),
+    ])
+    .expect("pocket");
+    let mut links = Links {
+        level,
+        transition,
+        ..Links::PLANAR
+    };
     if carried > 0.0 {
         links.approach.material_top = Some(carried);
         links.approach.stock_top = Some(carried);
@@ -75,7 +89,11 @@ fn plunge_entry_never_feeds_to_the_island_ring_across_uncut_core() {
                 let t = path(transition, level, carried);
                 assert!(t.is_chained() && t.all_finite(), "{case}: chained");
                 let low = t.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-                assert!((low + 10.0).abs() < 1e-6, "{case}: lowest level {low}; notes {:?}", t.notes);
+                assert!(
+                    (low + 10.0).abs() < 1e-6,
+                    "{case}: lowest level {low}; notes {:?}",
+                    t.notes
+                );
                 let first_z = if carried > 0.0 { 0.0 } else { -STEPDOWN };
                 let lower = t
                     .moves
@@ -84,7 +102,9 @@ fn plunge_entry_never_feeds_to_the_island_ring_across_uncut_core() {
                     .expect("a lower level");
                 let (bite, idx, z, kind) = max_bite_from(&t, carried, lower, 3.0);
                 if bite > STEPDOWN + 1e-3 {
-                    bad.push(format!("{case}: move {idx} ({kind:?} to Z {z:.3}) bit {bite:.3} mm"));
+                    bad.push(format!(
+                        "{case}: move {idx} ({kind:?} to Z {z:.3}) bit {bite:.3} mm"
+                    ));
                 }
             }
         }

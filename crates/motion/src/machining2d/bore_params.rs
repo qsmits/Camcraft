@@ -113,7 +113,9 @@ impl BoreParams {
             ));
         }
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 || self.tolerance <= 0.0 {
-            return Err(GenError::Invalid("feeds and tolerance must be positive".into()));
+            return Err(GenError::Invalid(
+                "feeds and tolerance must be positive".into(),
+            ));
         }
         if self.clearance_z
             < self
@@ -122,7 +124,10 @@ impl BoreParams {
                 .map(|h| h.top_z)
                 .fold(f64::NEG_INFINITY, f64::max)
         {
-            return Err(GenError::invalid_field("clearance plane below a hole entry", GenError::CLEARANCE_FIELD));
+            return Err(GenError::invalid_field(
+                "clearance plane below a hole entry",
+                GenError::CLEARANCE_FIELD,
+            ));
         }
         // The hop must clear the tops the ride crosses between holes.
         let top = self
@@ -131,9 +136,14 @@ impl BoreParams {
             .map(|h| h.top_z)
             .fold(f64::NEG_INFINITY, f64::max);
         if self.retract_z.is_some_and(|rz| rz < top) {
-            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
+            return Err(GenError::invalid_field(
+                "retract plane sits inside the material",
+                GenError::RETRACT_FIELD,
+            ));
         }
-        self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        self.links
+            .validate()
+            .map_err(|e| GenError::Invalid(e.into()))?;
         // #4704: the one helix law, for the entry too (it read only the
         // transition, so a Helix entry of radius 0 plunged). The fit is
         // the ladder's, per hole, against the room.
@@ -187,15 +197,31 @@ impl BoreParams {
                 continue;
             }
             let through = h.through.then_some(self.through_allowance);
-            if bore_ring_count(h.radius, self.tool_diameter, self.corner_radius, self.stock_to_leave, through).is_none() {
+            if bore_ring_count(
+                h.radius,
+                self.tool_diameter,
+                self.corner_radius,
+                self.stock_to_leave,
+                through,
+            )
+            .is_none()
+            {
                 return Err(GenError::invalid_at(
                     format!(
                         "the {:.3} mm hole at ({:.3}, {:.3}) cannot bore with a {:.3} mm cutter and {:.3} mm corner radius: \
                          the floor reach must be positive and resolvable, and the radial plan must fit within {MAX_BORE_RINGS} rings \
                          (maximum hole diameter {:.3} mm). Use a flat end mill, a larger tool, or a pocket operation",
-                        h.radius * 2.0, tidy(h.xy.x), tidy(h.xy.y), self.tool_diameter,
+                        h.radius * 2.0,
+                        tidy(h.xy.x),
+                        tidy(h.xy.y),
+                        self.tool_diameter,
                         self.corner_radius,
-                        max_bore_diameter(self.tool_diameter, self.corner_radius, self.stock_to_leave, through),
+                        max_bore_diameter(
+                            self.tool_diameter,
+                            self.corner_radius,
+                            self.stock_to_leave,
+                            through
+                        ),
                     ),
                     mouth,
                 ));

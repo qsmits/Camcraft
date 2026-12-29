@@ -23,26 +23,38 @@ impl VouchDto {
     #[must_use]
     pub fn of(world: &World, entity: &Entity) -> Option<Self> {
         let by = crate::model_vouch::by_of(world, entity)?;
-        Some(VouchDto { by, rev: crate::model::rev_of(world, entity) })
+        Some(VouchDto {
+            by,
+            rev: crate::model::rev_of(world, entity),
+        })
     }
 
     #[must_use]
     pub fn to_record(&self) -> FidelityVouched {
-        FidelityVouched { by: self.by.clone(), rev: self.rev }
+        FidelityVouched {
+            by: self.by.clone(),
+            rev: self.rev,
+        }
     }
 
     /// A vouch row is a model's, names who vouched, and never rides beside
     /// a fidelity flag: a mesh cannot be both vouched for and flagged.
     pub fn check(&self, owner: &str, is_model: bool, flagged: bool) -> Result<(), String> {
         if !is_model {
-            return Err(format!("'{owner}' records a fidelity vouch but is not a model"));
+            return Err(format!(
+                "'{owner}' records a fidelity vouch but is not a model"
+            ));
         }
         if flagged {
-            return Err(format!("'{owner}' records a fidelity vouch and a fidelity flag at once"));
+            return Err(format!(
+                "'{owner}' records a fidelity vouch and a fidelity flag at once"
+            ));
         }
         match crate::model_vouch::checked_by(&self.by) {
             Ok(by) if by == self.by => Ok(()),
-            _ => Err(format!("'{owner}' records a fidelity vouch with no usable name")),
+            _ => Err(format!(
+                "'{owner}' records a fidelity vouch with no usable name"
+            )),
         }
     }
 }

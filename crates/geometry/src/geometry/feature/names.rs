@@ -78,7 +78,11 @@ impl FeatureNames {
 pub fn build_feature_names(inputs: &NameInputs<'_>) -> FeatureNames {
     let f = inputs.features;
     let mut entries = HashMap::new();
-    let patch_faces: HashSet<FaceId> = inputs.patches.iter().flat_map(|p| p.faces.iter().copied()).collect();
+    let patch_faces: HashSet<FaceId> = inputs
+        .patches
+        .iter()
+        .flat_map(|p| p.faces.iter().copied())
+        .collect();
 
     // Standalone planar faces get Face 1..M before strip faces of smooth patches.
     let mut faces: Vec<(u8, (i64, i64, i64), FaceId)> = f
@@ -92,7 +96,9 @@ pub fn build_feature_names(inputs: &NameInputs<'_>) -> FeatureNames {
         .collect();
     faces.sort_unstable();
     for (idx, (_, _, fid)) in faces.into_iter().enumerate() {
-        entries.entry((NameKind::Face, fid)).or_insert_with(|| format!("Face {}", idx + 1));
+        entries
+            .entry((NameKind::Face, fid))
+            .or_insert_with(|| format!("Face {}", idx + 1));
     }
 
     // Welded smooth patches: classify bore vs cylinder vs curved face, numbered per kind.
@@ -103,7 +109,10 @@ pub fn build_feature_names(inputs: &NameInputs<'_>) -> FeatureNames {
         .map(|p| {
             let tris = patch_triangles(&face_by_id, inputs.tris, p);
             let shape = classify_patch(&tris);
-            let center = avg_center_key(tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|q| [q.x, q.y, q.z])));
+            let center = avg_center_key(
+                tris.iter()
+                    .flat_map(|t| [t.a, t.b, t.c].map(|q| [q.x, q.y, q.z])),
+            );
             (center, p.id, shape)
         })
         .collect();
@@ -130,7 +139,9 @@ pub fn build_feature_names(inputs: &NameInputs<'_>) -> FeatureNames {
     // Pickable edges: full tangent chains, sub-runs, and remaining single feature segments.
     let pick_edge_set: HashSet<u32> = inputs.pick_edges.iter().copied().collect();
     let mut edge_n = 0usize;
-    let assign_chains = |list: &[Chain], entries: &mut HashMap<(NameKind, u64), String>, edge_n: &mut usize| {
+    let assign_chains = |list: &[Chain],
+                         entries: &mut HashMap<(NameKind, u64), String>,
+                         edge_n: &mut usize| {
         let mut items: Vec<((i64, i64, i64), u64)> = list
             .iter()
             .filter(|c| !c.edges.is_empty() && c.edges.iter().all(|e| pick_edge_set.contains(e)))
@@ -148,13 +159,18 @@ pub fn build_feature_names(inputs: &NameInputs<'_>) -> FeatureNames {
     assign_chains(inputs.runs, &mut entries, &mut edge_n);
 
     let sentinel = (i64::MIN, i64::MIN, i64::MIN);
-    let lattice: Vec<Pos> = f.verts.iter().map(|p| weld_pos(p).unwrap_or(sentinel)).collect();
+    let lattice: Vec<Pos> = f
+        .verts
+        .iter()
+        .map(|p| weld_pos(p).unwrap_or(sentinel))
+        .collect();
     let mut segs: Vec<((i64, i64, i64), u32, u64)> = inputs
         .pick_edges
         .iter()
         .filter_map(|&ei| {
             let cid = singleton_chain_id_with_lattice(f, &lattice, ei)?;
-            (!entries.contains_key(&(NameKind::Chain, cid))).then(|| (chain_center_key(f, &[ei]), ei, cid))
+            (!entries.contains_key(&(NameKind::Chain, cid)))
+                .then(|| (chain_center_key(f, &[ei]), ei, cid))
         })
         .collect();
     segs.sort_unstable();
@@ -174,13 +190,19 @@ pub fn build_feature_names(inputs: &NameInputs<'_>) -> FeatureNames {
     verts.sort_unstable();
     verts.dedup_by_key(|(_, vid)| *vid);
     for (idx, (_, vid)) in verts.into_iter().enumerate() {
-        entries.entry((NameKind::Vertex, vid)).or_insert_with(|| format!("Vertex {}", idx + 1));
+        entries
+            .entry((NameKind::Vertex, vid))
+            .or_insert_with(|| format!("Vertex {}", idx + 1));
     }
 
     FeatureNames { entries }
 }
 
-fn patch_triangles<'a>(face_by_id: &HashMap<FaceId, &Face>, tris: &'a [Triangle], p: &Patch) -> Vec<&'a Triangle> {
+fn patch_triangles<'a>(
+    face_by_id: &HashMap<FaceId, &Face>,
+    tris: &'a [Triangle],
+    p: &Patch,
+) -> Vec<&'a Triangle> {
     let mut out = Vec::new();
     for fid in &p.faces {
         if let Some(fa) = face_by_id.get(fid) {
@@ -243,7 +265,13 @@ fn avg_center_key(pts: impl Iterator<Item = [f64; 3]>) -> (i64, i64, i64) {
 
 fn quant(p: [f64; 3]) -> (i64, i64, i64) {
     // Round in micrometres ordered (z, y, x) so sorting is insensitive to sub-nm noise.
-    let um = |v: f64| if v.is_finite() { (v * 1e3).round().clamp(-1e15, 1e15) as i64 } else { i64::MAX };
+    let um = |v: f64| {
+        if v.is_finite() {
+            (v * 1e3).round().clamp(-1e15, 1e15) as i64
+        } else {
+            i64::MAX
+        }
+    };
     (um(p[2]), um(p[1]), um(p[0]))
 }
 
@@ -258,8 +286,10 @@ mod tests {
         let chains = chains(&f);
         let runs = edge_runs(&f);
         let pick_edges: Vec<u32> = (0..f.edges.len() as u32).collect();
-        let pick_verts: Vec<(u32, VertexId)> =
-            corner_verts(&f).into_iter().filter_map(|vi| Some((vi, vertex_id(&f, vi)?))).collect();
+        let pick_verts: Vec<(u32, VertexId)> = corner_verts(&f)
+            .into_iter()
+            .filter_map(|vi| Some((vi, vertex_id(&f, vi)?)))
+            .collect();
         build_feature_names(&NameInputs {
             features: &f,
             tris: &mesh.facets,
@@ -279,7 +309,10 @@ mod tests {
         let rev = crate::geometry::Mesh::from_facets(rev_facets);
         let n1 = test_names(&m);
         let n2 = test_names(&rev);
-        assert_eq!(n1, n2, "names stay identical regardless of triangle soup order");
+        assert_eq!(
+            n1, n2,
+            "names stay identical regardless of triangle soup order"
+        );
         let f = features_of_facets(&m.facets);
         for fa in &f.faces {
             let name = n1.get(NameKind::Face, fa.id).expect("face name");
@@ -292,7 +325,10 @@ mod tests {
         for vi in corner_verts(&f) {
             let vid = vertex_id(&f, vi).expect("vid");
             let name = n1.get(NameKind::Vertex, vid).expect("vertex name");
-            assert!(name.starts_with("Vertex ") && !name.contains("0x"), "{name}");
+            assert!(
+                name.starts_with("Vertex ") && !name.contains("0x"),
+                "{name}"
+            );
         }
     }
 

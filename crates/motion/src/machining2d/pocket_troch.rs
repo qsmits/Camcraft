@@ -12,7 +12,10 @@ use crate::geo2d::{Point2, Region};
 use super::adaptive::{AdaptiveSpec, boundary_dist, first_crossing, plan_trochoid, trochoid_seed};
 use super::face::GenError;
 use super::pocket::PocketParams;
-use super::pocket_hsm::{EntryRoom, HSM_REST_MAX, Joins, PLAN_TOL, SMOOTH_PER_R, Walks, components, over_budget, triangle_about};
+use super::pocket_hsm::{
+    EntryRoom, HSM_REST_MAX, Joins, PLAN_TOL, SMOOTH_PER_R, Walks, components, over_budget,
+    triangle_about,
+};
 
 /// The trochoid's passes, notes, entry and joins - or why it is not.
 pub(super) type Troch = Result<(Walks, Vec<String>, EntryRoom, Joins), String>;
@@ -21,7 +24,10 @@ pub(super) type Troch = Result<(Walks, Vec<String>, EntryRoom, Joins), String>;
 pub(super) fn trochoid_passes(center: &Region, p: &PocketParams) -> Result<Troch, GenError> {
     let comps = components(center)?;
     if comps.len() != 1 {
-        return Ok(Err(format!("needs one connected area ({} pieces)", comps.len())));
+        return Ok(Err(format!(
+            "needs one connected area ({} pieces)",
+            comps.len()
+        )));
     }
     let helix = p.entry == Entry3D::Helix;
     if !(helix || p.entry == Entry3D::Plunge) {
@@ -63,17 +69,30 @@ pub(super) fn trochoid_passes(center: &Region, p: &PocketParams) -> Result<Troch
         return Ok(Err(why));
     }
     if let Some(x) = first_crossing(&pl.passes) {
-        return Ok(Err(format!("would cross itself at ({:.2}, {:.2})", x.x, x.y)));
+        return Ok(Err(format!(
+            "would cross itself at ({:.2}, {:.2})",
+            x.x, x.y
+        )));
     }
-    let levels = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach,p.bottom_z, p.stepdown)?.len();
+    let levels =
+        super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?
+            .len();
     if let Some(why) = over_budget(&pl.travel, levels) {
         return Ok(Err(why));
     }
     let rest = pl.rest / reach.area().max(1e-9);
     if rest > HSM_REST_MAX {
-        return Ok(Err(format!("would leave {:.1}% of the area standing", rest * 100.0)));
+        return Ok(Err(format!(
+            "would leave {:.1}% of the area standing",
+            rest * 100.0
+        )));
     }
     notes.extend(pl.notes);
-    let room = EntryRoom { seed, clear: boundary_dist(center, seed) - 1e-6, helix_r: hr, tess };
+    let room = EntryRoom {
+        seed,
+        clear: boundary_dist(center, seed) - 1e-6,
+        helix_r: hr,
+        tess,
+    };
     Ok(Ok((pl.passes, notes, room, pl.joins)))
 }

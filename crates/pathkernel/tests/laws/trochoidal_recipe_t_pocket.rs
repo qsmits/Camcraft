@@ -22,9 +22,17 @@ use camcraft_pathkernel::hairpin::HAIRPIN_NO_ROOM;
 fn trochoidal_recipe_control_3_t_pocket_is_refused_by_the_hairpin_stage_by_name() {
     let s = setup(t_pocket(), vec![], p(0.0, 28.0));
     let e = refused(&recipe(&s, 2.0));
-    assert_eq!((e.stage(), e.reason()), (Stage::Hairpin, HAIRPIN_NO_ROOM), "{}", e.text());
+    assert_eq!(
+        (e.stage(), e.reason()),
+        (Stage::Hairpin, HAIRPIN_NO_ROOM),
+        "{}",
+        e.text()
+    );
     let at = e.refusal().place().expect("the refusal names its place");
-    assert!(at.x > 40.0 && (at.y - 45.8).abs() <= 1e-6, "the far corner of the bar: {at:?}");
+    assert!(
+        at.x > 40.0 && (at.y - 45.8).abs() <= 1e-6,
+        "the far corner of the bar: {at:?}"
+    );
     // The refusal is the stage's own: the opening, the entry, the fronts and the order ran before it.
     assert!(e.refusal().fix_text().is_some());
 }

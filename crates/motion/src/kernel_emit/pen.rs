@@ -9,8 +9,9 @@ mod finish_lap;
 use super::arcs::arc_runs;
 use super::entry_arcs::{self, ArcSpec};
 use super::{
-    APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR, EXIT_UNDER_CLEARANCE, EmitFeeds, EmitHeights,
-    EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY, STEP_NOT_DOWN, STEP_OFF_TOOL,
+    APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR,
+    EXIT_UNDER_CLEARANCE, EmitFeeds, EmitHeights, EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY,
+    STEP_NOT_DOWN, STEP_OFF_TOOL,
 };
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Point2;
@@ -50,13 +51,27 @@ struct Frame {
 
 impl Frame {
     fn of(plane: WorkPlane) -> Result<Self, EmitRefusal> {
-        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() <= EMIT_TOL);
+        let near =
+            |a: [f64; 3], b: [f64; 3]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() <= EMIT_TOL);
         match plane {
             WorkPlane::Planar(f) => {
                 let (o, n, x) = (f.origin(), f.normal(), f.x_dir());
-                if near(n, [0.0, 0.0, 1.0]) && near(x, [1.0, 0.0, 0.0]) && near([o[0], o[1], 0.0], [0.0; 3]) {
-                    let y_dir = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
-                    Ok(Self { z0: o[2], origin: o, normal: n, x_dir: x, y_dir })
+                if near(n, [0.0, 0.0, 1.0])
+                    && near(x, [1.0, 0.0, 0.0])
+                    && near([o[0], o[1], 0.0], [0.0; 3])
+                {
+                    let y_dir = [
+                        n[1] * x[2] - n[2] * x[1],
+                        n[2] * x[0] - n[0] * x[2],
+                        n[0] * x[1] - n[1] * x[0],
+                    ];
+                    Ok(Self {
+                        z0: o[2],
+                        origin: o,
+                        normal: n,
+                        x_dir: x,
+                        y_dir,
+                    })
                 } else {
                     Err(EmitRefusal::new(NOT_SETUP_XY))
                 }
@@ -76,14 +91,24 @@ impl Frame {
     /// tolerance is refused by name; no point is moved by a hidden rotation.
     fn place(self, at: Point2, depth: f64) -> Result<Point3, EmitRefusal> {
         let q = Point3::new(at.x, at.y, self.z0 + depth);
-        let true_at = |k: usize| self.origin[k] + at.x * self.x_dir[k] + at.y * self.y_dir[k] + depth * self.normal[k];
+        let true_at = |k: usize| {
+            self.origin[k] + at.x * self.x_dir[k] + at.y * self.y_dir[k] + depth * self.normal[k]
+        };
         let t = [true_at(0), true_at(1), true_at(2)];
-        if !(q.x.is_finite() && q.y.is_finite() && q.z.is_finite() && t.iter().all(|v| v.is_finite())) {
+        if !(q.x.is_finite()
+            && q.y.is_finite()
+            && q.z.is_finite()
+            && t.iter().all(|v| v.is_finite()))
+        {
             return Err(EmitRefusal::new(NOT_FINITE));
         }
         // The distance in space, as the kernel's own `near` measures it.
         let off = (q.x - t[0]).hypot(q.y - t[1]).hypot(q.z - t[2]);
-        if off > KERNEL_TOL { Err(EmitRefusal::new(NOT_SETUP_XY)) } else { Ok(q) }
+        if off > KERNEL_TOL {
+            Err(EmitRefusal::new(NOT_SETUP_XY))
+        } else {
+            Ok(q)
+        }
     }
 }
 
@@ -103,7 +128,15 @@ fn near3(a: Point3, b: Point3) -> bool {
 
 impl Pen {
     pub(super) fn new(h: EmitHeights, f: EmitFeeds) -> Self {
-        Self { h, f, frame: None, b: None, state: State::Clear, tally: LinkTally::default(), out: Emitted::default() }
+        Self {
+            h,
+            f,
+            frame: None,
+            b: None,
+            state: State::Clear,
+            tally: LinkTally::default(),
+            out: Emitted::default(),
+        }
     }
 
     pub(super) fn set_plane(&mut self, plane: WorkPlane) -> Result<(), EmitRefusal> {
@@ -122,7 +155,8 @@ impl Pen {
     /// The builder, made at the clearance height over `over` at the first move.
     fn builder(&mut self, over: Point3) -> &mut PathBuilder {
         let z = self.h.clearance_z();
-        self.b.get_or_insert_with(|| PathBuilder::new(Point3::new(over.x, over.y, z)))
+        self.b
+            .get_or_insert_with(|| PathBuilder::new(Point3::new(over.x, over.y, z)))
     }
 
     /// Where the tool stands (none before the first move).
@@ -157,7 +191,11 @@ impl Pen {
     }
 
     fn feed(&mut self, kind: MoveKind, to: Point3) {
-        let rate = if kind == MoveKind::Plunge { self.f.plunge() } else { self.f.cut() };
+        let rate = if kind == MoveKind::Plunge {
+            self.f.plunge()
+        } else {
+            self.f.cut()
+        };
         self.builder(to).push(kind, to, Some(rate));
     }
 
@@ -178,7 +216,11 @@ impl Pen {
             let (end, depth) = a.point(1.0);
             frame.place(end, depth)?;
             let spec = ArcSpec::of(a, frame.z0);
-            let rate = if spec.helical() { self.f.ramp() } else { self.f.cut() };
+            let rate = if spec.helical() {
+                self.f.ramp()
+            } else {
+                self.f.cut()
+            };
             let b = self.b.as_mut().ok_or(EmitRefusal::new(STEP_OFF_TOOL))?;
             entry_arcs::push(b, &spec, rate).map_err(EmitRefusal::new)?;
         }
@@ -213,18 +255,32 @@ impl Pen {
         if self.state != State::Clear {
             return Err(EmitRefusal::new(ENTRY_NOT_CLEAR));
         }
-        let approach = e.approach().iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>()?;
+        let approach = e
+            .approach()
+            .iter()
+            .map(|p| self.xyz(p))
+            .collect::<Result<Vec<_>, _>>()?;
         if approach.iter().any(|p| p.z < self.h.top_z() - EMIT_TOL) {
             return Err(EmitRefusal::new(APPROACH_IN_MATERIAL));
         }
-        let descent = e.descent().iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>()?;
-        let lead = e.lead().map_or(Ok(Vec::new()), |l| l.pts().iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>())?;
+        let descent = e
+            .descent()
+            .iter()
+            .map(|p| self.xyz(p))
+            .collect::<Result<Vec<_>, _>>()?;
+        let lead = e.lead().map_or(Ok(Vec::new()), |l| {
+            l.pts()
+                .iter()
+                .map(|p| self.xyz(p))
+                .collect::<Result<Vec<_>, _>>()
+        })?;
         let Some(&first) = approach.first().or(descent.first()) else {
             return Err(EmitRefusal::new(STEP_OFF_TOOL));
         };
         let clear = self.h.clearance_z();
         let at_z = self.at().map_or(clear, |a| a.z).max(clear);
-        self.builder(first).push(MoveKind::Rapid, Point3::new(first.x, first.y, at_z), None);
+        self.builder(first)
+            .push(MoveKind::Rapid, Point3::new(first.x, first.y, at_z), None);
         for p in &approach {
             self.air_move(*p);
         }
@@ -232,8 +288,14 @@ impl Pen {
             // The chords that the arcs replace: from the start of the first
             // arc, the descent, then the lead past its first point.
             let lead_pts = e.lead().map_or(&[][..], |l| l.pts());
-            let chords: Vec<(Point2, f64)> =
-                std::iter::once(a.point(0.0)).chain(e.descent().iter().chain(lead_pts.iter().skip(1)).map(|p| (p.at(), p.depth()))).collect();
+            let chords: Vec<(Point2, f64)> = std::iter::once(a.point(0.0))
+                .chain(
+                    e.descent()
+                        .iter()
+                        .chain(lead_pts.iter().skip(1))
+                        .map(|p| (p.at(), p.depth())),
+                )
+                .collect();
             self.entry_arcs(e, &chords)?;
         } else {
             let ramp = matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp);
@@ -254,11 +316,17 @@ impl Pen {
     /// A cut: from where the tool stands, along the curve (closed curves
     /// back to their start), as arcs where the curve holds an exact circle.
     pub(super) fn cut(&mut self, c: &Cut) -> Result<(), EmitRefusal> {
-        if c.axis().is_some_and(|a| !near3(Point3::new(a[0], a[1], a[2]), Point3::new(0.0, 0.0, 1.0))) {
+        if c.axis()
+            .is_some_and(|a| !near3(Point3::new(a[0], a[1], a[2]), Point3::new(0.0, 0.0, 1.0)))
+        {
             return Err(EmitRefusal::new(AXIS_NOT_NORMAL));
         }
         let curve = c.curve();
-        let mut pts = curve.pts().iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>()?;
+        let mut pts = curve
+            .pts()
+            .iter()
+            .map(|p| self.xyz(p))
+            .collect::<Result<Vec<_>, _>>()?;
         let Some(&start) = pts.first() else {
             return Err(EmitRefusal::new(CUT_DROPPED));
         };
@@ -270,7 +338,8 @@ impl Pen {
         let rate = self.f.cut();
         match curve.arc() {
             Some(circle) => {
-                self.frame()?.place(circle.center(), start.z - self.frame()?.z0)?;
+                self.frame()?
+                    .place(circle.center(), start.z - self.frame()?.z0)?;
                 let runs = arc_runs(&pts, circle).map_err(EmitRefusal::new)?;
                 let b = self.builder(start);
                 for (to, ccw) in runs {
@@ -300,7 +369,10 @@ impl Pen {
                 let pts = path.points();
                 let at = self.at().ok_or(EmitRefusal::new(STEP_NOT_DOWN))?;
                 let frame = self.frame()?;
-                let pts = pts.iter().map(|q| frame.place(*q, at.z - frame.z0)).collect::<Result<Vec<_>, _>>()?;
+                let pts = pts
+                    .iter()
+                    .map(|q| frame.place(*q, at.z - frame.z0))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let Some(&first) = pts.first() else {
                     return Err(EmitRefusal::new(STEP_OFF_TOOL));
                 };
@@ -315,7 +387,8 @@ impl Pen {
                 if self.state != State::Down {
                     return Err(EmitRefusal::new(STEP_NOT_DOWN));
                 }
-                self.tally.lift_to(reason.get(), CLEARANCE_PLANE, Point2::new(at.x, at.y), at.z);
+                self.tally
+                    .lift_to(reason.get(), CLEARANCE_PLANE, Point2::new(at.x, at.y), at.z);
                 self.retract(self.h.clearance_z())?;
                 self.out.lifts = self.out.lifts.saturating_add(1);
             }
@@ -329,7 +402,10 @@ impl Pen {
     pub(super) fn exit(&mut self, x: &Exit) -> Result<(), EmitRefusal> {
         let at = self.at().ok_or(EmitRefusal::new(STEP_NOT_DOWN))?;
         if let Some(lead) = x.lead_out() {
-            let pts = lead.iter().map(|p| self.xyz(p)).collect::<Result<Vec<_>, _>>()?;
+            let pts = lead
+                .iter()
+                .map(|p| self.xyz(p))
+                .collect::<Result<Vec<_>, _>>()?;
             self.expect_down(pts.first().copied().unwrap_or(at))?;
             for p in pts.iter().skip(1) {
                 self.feed(MoveKind::Feed, *p);
@@ -340,17 +416,29 @@ impl Pen {
         // The retract is a height along the plane normal: its point is
         // checked at its true place, as each other point (#4559).
         let end = self.at().unwrap_or(at);
-        let z = self.frame()?.place(Point2::new(end.x, end.y), x.retract())?.z;
+        let z = self
+            .frame()?
+            .place(Point2::new(end.x, end.y), x.retract())?
+            .z;
         self.retract(z)?;
         if let (Some(fb), Some(b)) = (x.fallback(), self.b.as_mut()) {
-            b.note(format!("exit: {} instead of the {} - {}", fb.used(), fb.asked(), fb.reason()));
+            b.note(format!(
+                "exit: {} instead of the {} - {}",
+                fb.used(),
+                fb.asked(),
+                fb.reason()
+            ));
         }
         self.out.exits = self.out.exits.saturating_add(1);
         Ok(())
     }
 
     pub(super) fn end_level(&mut self) -> Result<(), EmitRefusal> {
-        if self.state == State::Clear { Ok(()) } else { Err(EmitRefusal::new(ENDS_DOWN)) }
+        if self.state == State::Clear {
+            Ok(())
+        } else {
+            Err(EmitRefusal::new(ENDS_DOWN))
+        }
     }
 
     /// The toolpath, with one note for each lift reason.

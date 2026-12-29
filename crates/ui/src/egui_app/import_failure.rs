@@ -29,7 +29,11 @@ pub struct ImportFailure {
 
 impl ImportFailure {
     pub(crate) fn new(file: String, reason: String) -> Self {
-        Self { file, reason, notice_open: true }
+        Self {
+            file,
+            reason,
+            notice_open: true,
+        }
     }
 
     /// The Issues card's cause sentence. A STEP solid refused for a gap leads
@@ -37,17 +41,35 @@ impl ImportFailure {
     /// each other failure gives its reason whole.
     pub(crate) fn cause(&self) -> String {
         if let Some(lead) = lead::lead(&self.reason) {
-            return format!("Import of {} failed: {} The document is unchanged.", self.file, lead.sentence());
+            return format!(
+                "Import of {} failed: {} The document is unchanged.",
+                self.file,
+                lead.sentence()
+            );
         }
-        let reason = self.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
-        format!("Import of {} failed: {}. The document is unchanged.", self.file, reason.trim_end_matches('.'))
+        let reason = self
+            .reason
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        format!(
+            "Import of {} failed: {}. The document is unchanged.",
+            self.file,
+            reason.trim_end_matches('.')
+        )
     }
 }
 
 /// The notice: the kit's `Confirm` (warning tone) with the file, the
 /// reason and OK.
 pub(crate) fn notice(ctx: &egui::Context, state: &mut State) {
-    let Some(failure) = state.import_failure_mut().as_mut().filter(|f| f.notice_open) else {
+    let Some(failure) = state
+        .import_failure_mut()
+        .as_mut()
+        .filter(|f| f.notice_open)
+    else {
         return;
     };
     super::icons::ensure_kit_icons();
@@ -55,7 +77,13 @@ pub(crate) fn notice(ctx: &egui::Context, state: &mut State) {
         .tone(Tone::Warning)
         .actions("OK", "", None)
         .show(ctx, true, |ui| {
-            super::kit_prompt::message(ui, format!("{} could not be imported. The document is unchanged.", failure.file));
+            super::kit_prompt::message(
+                ui,
+                format!(
+                    "{} could not be imported. The document is unchanged.",
+                    failure.file
+                ),
+            );
             match lead::lead(&failure.reason) {
                 // #7019: the readings and the advice first; the kernel's
                 // diagnostic, whole, one click away.
@@ -64,7 +92,9 @@ pub(crate) fn notice(ctx: &egui::Context, state: &mut State) {
                     super::kit_prompt::message(ui, lead::ADVICE);
                     egui::CollapsingHeader::new("Kernel diagnostic")
                         .id_salt("import-failure-diagnostic")
-                        .show(ui, |ui| super::kit_prompt::message(ui, failure.reason.clone()));
+                        .show(ui, |ui| {
+                            super::kit_prompt::message(ui, failure.reason.clone())
+                        });
                 }
                 None => super::kit_prompt::message(ui, failure.reason.clone()),
             }

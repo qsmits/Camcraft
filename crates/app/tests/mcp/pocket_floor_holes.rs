@@ -15,7 +15,7 @@
 use crate::pocket_support::{height_field, write_stl};
 use camcraft_app::mcp::Server;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 #[path = "pocket_top_below_island.rs"]
@@ -34,9 +34,16 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -49,7 +56,10 @@ impl Client {
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-pocket-floor-holes-{tag}-{}", std::process::id()));
+    p.push(format!(
+        "camcraft-pocket-floor-holes-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -61,9 +71,15 @@ fn job(tag: &str, mesh: &camcraft_app::geometry::Mesh, top: f64, tool: &str) -> 
     let dir = tmp_dir(tag);
     let stl = dir.join("part.stl");
     write_stl(mesh, &stl);
-    let mut c = Client { server: Server::new(), next: 1 };
+    let mut c = Client {
+        server: Server::new(),
+        next: 1,
+    };
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("fit_stock", json!({ "sides": [0.0, 0.0, 0.0, 0.0, 0.0, top] }));
+    c.ok(
+        "fit_stock",
+        json!({ "sides": [0.0, 0.0, 0.0, 0.0, 0.0, top] }),
+    );
     c.ok("add_tool", json!({ "catalog": tool }));
     (c, dir)
 }
@@ -72,7 +88,11 @@ fn job(tag: &str, mesh: &camcraft_app::geometry::Mesh, top: f64, tool: &str) -> 
 fn floor_at(c: &mut Client, z: f64) -> (usize, Value) {
     let got = c.ok("detect_pockets", json!({ "model": "part" }));
     let features = got["features"].as_array().cloned().unwrap_or_default();
-    features.into_iter().enumerate().find(|(_, f)| f["floor_z"] == json!(z)).unwrap_or_else(|| panic!("no floor at z {z}: {got}"))
+    features
+        .into_iter()
+        .enumerate()
+        .find(|(_, f)| f["floor_z"] == json!(z))
+        .unwrap_or_else(|| panic!("no floor at z {z}: {got}"))
 }
 
 /// A 30 x 30 x 10 plate with a 10.4 mm square counterbore 4 mm deep
@@ -90,12 +110,23 @@ fn counterbored_plate() -> camcraft_app::geometry::Mesh {
 fn a_counterbore_over_a_through_hole_is_pocketed_with_a_tool_that_fits_it() {
     let (mut c, dir) = job("cbore", &counterbored_plate(), 0.5, "EM-0600-4FL");
     let (i, f) = floor_at(&mut c, 6.0);
-    assert_eq!(f["islands"], json!(0), "the through hole holds no material: {f}");
+    assert_eq!(
+        f["islands"],
+        json!(0),
+        "the through hole holds no material: {f}"
+    );
     assert_eq!(f["holes"], json!(1), "{f}");
-    let made = c.ok("detect_pockets", json!({ "model": "part", "create": i, "tool": "EM-0600-4FL", "name": "P1" }));
+    let made = c.ok(
+        "detect_pockets",
+        json!({ "model": "part", "create": i, "tool": "EM-0600-4FL", "name": "P1" }),
+    );
     assert_eq!(made["created"]["kind"], json!("2D Pocket"), "{made}");
     let generated = c.ok("generate", json!({ "name": "P1" }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["ok"], json!(true), "{ver}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -119,10 +150,20 @@ fn a_slot_pocket_clears_its_floor_over_the_holes_through_it() {
     let (i, f) = floor_at(&mut c, 13.0);
     assert_eq!(f["islands"], json!(0), "{f}");
     assert_eq!(f["holes"], json!(2), "{f}");
-    c.ok("detect_pockets", json!({ "model": "part", "create": i, "tool": "EM-1200-2FL", "name": "P1" }));
-    c.ok("edit_operation", json!({ "name": "P1", "params": { "stepdown": 13.0, "stock_to_leave": 0.0 } }));
+    c.ok(
+        "detect_pockets",
+        json!({ "model": "part", "create": i, "tool": "EM-1200-2FL", "name": "P1" }),
+    );
+    c.ok(
+        "edit_operation",
+        json!({ "name": "P1", "params": { "stepdown": 13.0, "stock_to_leave": 0.0 } }),
+    );
     let generated = c.ok("generate", json!({ "name": "P1" }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     // Only the four square corners of the slot (r 6, 13 deep, about
     // 400 mm3) are left, not ribs across the slot at the holes.
     let r = c.ok("render_stock", json!({}));
@@ -143,11 +184,26 @@ fn a_boss_standing_in_the_floor_is_still_an_island() {
     });
     let (mut c, dir) = job("boss", &mesh, 0.5, "EM-0600-4FL");
     let (i, f) = floor_at(&mut c, 8.0);
-    assert_eq!((f["islands"].clone(), f["holes"].clone()), (json!(1), json!(0)), "{f}");
-    c.ok("detect_pockets", json!({ "model": "part", "create": i, "tool": "EM-0600-4FL", "name": "P1" }));
+    assert_eq!(
+        (f["islands"].clone(), f["holes"].clone()),
+        (json!(1), json!(0)),
+        "{f}"
+    );
+    c.ok(
+        "detect_pockets",
+        json!({ "model": "part", "create": i, "tool": "EM-0600-4FL", "name": "P1" }),
+    );
     let generated = c.ok("generate", json!({ "name": "P1" }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     let ver = c.ok("verify", json!({}));
-    assert_eq!(ver["ok"], json!(true), "the boss is cut around, never into: {ver}");
+    assert_eq!(
+        ver["ok"],
+        json!(true),
+        "the boss is cut around, never into: {ver}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

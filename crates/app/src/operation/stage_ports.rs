@@ -83,7 +83,11 @@ impl Port {
     #[must_use]
     pub fn line(&self) -> String {
         let v = self.value.trim();
-        format!("{}: {}", self.name, if v.is_empty() { NOT_AVAILABLE } else { v })
+        format!(
+            "{}: {}",
+            self.name,
+            if v.is_empty() { NOT_AVAILABLE } else { v }
+        )
     }
 
     /// The hover text: where the value comes from or goes to, then the
@@ -91,27 +95,62 @@ impl Port {
     #[must_use]
     pub fn tip(&self) -> String {
         let from = match (self.dir, self.peer) {
-            (PortDir::In, OPERATION) if self.param.is_some() => "Set on this operation. Edit it here or in Properties.".to_owned(),
+            (PortDir::In, OPERATION) if self.param.is_some() => {
+                "Set on this operation. Edit it here or in Properties.".to_owned()
+            }
             (PortDir::In, OPERATION) => "Set on this operation, in Properties.".to_owned(),
             (PortDir::In, peer) => format!("Comes from {peer}."),
             (PortDir::Out, TOOLPATH) => "Goes to the toolpath.".to_owned(),
             (PortDir::Out, peer) => format!("Goes to {peer}."),
         };
-        if self.detail.is_empty() { from } else { format!("{from}\n{}", self.detail) }
+        if self.detail.is_empty() {
+            from
+        } else {
+            format!("{from}\n{}", self.detail)
+        }
     }
 }
 
 /// A parameter row: editable when `param` is `Some`.
-fn param(name: &'static str, value: String, detail: impl Into<String>, edit: Option<Param>) -> Port {
-    Port { dir: PortDir::In, peer: OPERATION, name, wired: false, value, detail: detail.into(), param: edit }
+fn param(
+    name: &'static str,
+    value: String,
+    detail: impl Into<String>,
+    edit: Option<Param>,
+) -> Port {
+    Port {
+        dir: PortDir::In,
+        peer: OPERATION,
+        name,
+        wired: false,
+        value,
+        detail: detail.into(),
+        param: edit,
+    }
 }
 
 fn wire_in(peer: &'static str, name: &'static str, value: String, detail: &str) -> Port {
-    Port { dir: PortDir::In, peer, name, wired: true, value, detail: detail.to_owned(), param: None }
+    Port {
+        dir: PortDir::In,
+        peer,
+        name,
+        wired: true,
+        value,
+        detail: detail.to_owned(),
+        param: None,
+    }
 }
 
 fn wire_out(peer: &'static str, name: &'static str, value: String, detail: &str) -> Port {
-    Port { dir: PortDir::Out, peer, name, wired: peer != TOOLPATH, value, detail: detail.to_owned(), param: None }
+    Port {
+        dir: PortDir::Out,
+        peer,
+        name,
+        wired: peer != TOOLPATH,
+        value,
+        detail: detail.to_owned(),
+        param: None,
+    }
 }
 
 /// The text of a reading, or "not available" when it is empty.
@@ -146,7 +185,12 @@ fn when(on: bool, p: Param) -> Option<Param> {
 /// `readings` answers for a stage by its node name (`None` = no reading).
 /// An operation that is no 2D Pocket, or an unknown node, has no ports.
 #[must_use]
-pub fn pocket_ports(world: &World, op: &Operation, node: &str, readings: &dyn Fn(&str) -> Option<StageReading>) -> Vec<Port> {
+pub fn pocket_ports(
+    world: &World,
+    op: &Operation,
+    node: &str,
+    readings: &dyn Fn(&str) -> Option<StageReading>,
+) -> Vec<Port> {
     let super::OpParams::Pocket {
         floor_stock,
         stepover,
@@ -179,55 +223,151 @@ pub fn pocket_ports(world: &World, op: &Operation, node: &str, readings: &dyn Fn
     let retract = retract_z.as_ref().map_or_else(|| "off".to_owned(), z);
     let safe = format!("clearance {}, retract {retract}", z(clearance_z));
     let by_load = strategy.steps_by_load();
-    let tool_row = || param("Tool", tool(world, op, unit), "The cutter of this operation.", None);
+    let tool_row = || {
+        param(
+            "Tool",
+            tool(world, op, unit),
+            "The cutter of this operation.",
+            None,
+        )
+    };
     match node {
         BOUNDARY => vec![
-            wire_out(PASSES, "Boundary", boundary(&op.src), "The area that the pocket clears."),
+            wire_out(
+                PASSES,
+                "Boundary",
+                boundary(&op.src),
+                "The area that the pocket clears.",
+            ),
             // The loops (count, closed, length) are the region stage's
             // output: owed to #7536, never guessed here.
-            wire_out(PASSES, "Outlines", NOT_AVAILABLE.to_owned(), "The closed loops of the boundary (count and length)."),
+            wire_out(
+                PASSES,
+                "Outlines",
+                NOT_AVAILABLE.to_owned(),
+                "The closed loops of the boundary (count and length).",
+            ),
         ],
         HEIGHTS => vec![
-            param("Top Z", z(top_z), "Where the first cut level starts.", Some(Param::TopZ)),
-            param("Bottom Z", z(bottom_z), "The floor: the last cut level.", Some(Param::BottomZ)),
-            param("Clearance Z", z(clearance_z), "The safe height for moves between areas.", Some(Param::ClearanceZ)),
+            param(
+                "Top Z",
+                z(top_z),
+                "Where the first cut level starts.",
+                Some(Param::TopZ),
+            ),
+            param(
+                "Bottom Z",
+                z(bottom_z),
+                "The floor: the last cut level.",
+                Some(Param::BottomZ),
+            ),
+            param(
+                "Clearance Z",
+                z(clearance_z),
+                "The safe height for moves between areas.",
+                Some(Param::ClearanceZ),
+            ),
             param(
                 "Retract Z",
                 retract.clone(),
                 "The lower hop height between passes. Turn it on or off in Properties (Heights tab).",
                 when(retract_z.is_some(), Param::RetractZ),
             ),
-            wire_out(DEPTH_CUTS, "Depth range", range.clone(), "From Top Z down to Bottom Z."),
-            wire_out(ENTRY_EXIT, "Safe heights", safe.clone(), "Clearance Z and Retract Z."),
+            wire_out(
+                DEPTH_CUTS,
+                "Depth range",
+                range.clone(),
+                "From Top Z down to Bottom Z.",
+            ),
+            wire_out(
+                ENTRY_EXIT,
+                "Safe heights",
+                safe.clone(),
+                "Clearance Z and Retract Z.",
+            ),
         ],
         PASSES => vec![
-            wire_in(BOUNDARY, "Boundary", boundary(&op.src), "The area that the pocket clears."),
-            wire_in(BOUNDARY, "Outlines", NOT_AVAILABLE.to_owned(), "The closed loops of the boundary (count and length)."),
+            wire_in(
+                BOUNDARY,
+                "Boundary",
+                boundary(&op.src),
+                "The area that the pocket clears.",
+            ),
+            wire_in(
+                BOUNDARY,
+                "Outlines",
+                NOT_AVAILABLE.to_owned(),
+                "The closed loops of the boundary (count and length).",
+            ),
             tool_row(),
-            param("Strategy", strategy_name(*strategy).to_owned(), "The pass pattern. Change it in Properties (Passes tab).", None),
+            param(
+                "Strategy",
+                strategy_name(*strategy).to_owned(),
+                "The pass pattern. Change it in Properties (Passes tab).",
+                None,
+            ),
             param(
                 "Stepover",
                 mm(*stepover),
-                if by_load { "Not used: with this strategy, Optimal load sets the step." } else { "The distance between two passes side by side." },
+                if by_load {
+                    "Not used: with this strategy, Optimal load sets the step."
+                } else {
+                    "The distance between two passes side by side."
+                },
                 when(!by_load, Param::Stepover),
             ),
-            param("Stock to leave", mm(*stock_to_leave), "Material left on the walls.", Some(Param::StockToLeave)),
-            param("Floor stock", mm(*floor_stock), "Material left on the floor.", Some(Param::FloorStock)),
-            param("Pass starts at", pass_start.label().to_owned(), "Where the rings start: Auto, Inside or Outside.", Some(Param::PassStart)),
-            wire_out(CUT_ORDER, "Passes", out_of(readings, PASSES), "The passes of one level, before ordering."),
+            param(
+                "Stock to leave",
+                mm(*stock_to_leave),
+                "Material left on the walls.",
+                Some(Param::StockToLeave),
+            ),
+            param(
+                "Floor stock",
+                mm(*floor_stock),
+                "Material left on the floor.",
+                Some(Param::FloorStock),
+            ),
+            param(
+                "Pass starts at",
+                pass_start.label().to_owned(),
+                "Where the rings start: Auto, Inside or Outside.",
+                Some(Param::PassStart),
+            ),
+            wire_out(
+                CUT_ORDER,
+                "Passes",
+                out_of(readings, PASSES),
+                "The passes of one level, before ordering.",
+            ),
         ],
         CUT_ORDER => vec![
-            wire_in(PASSES, "Passes", in_of(readings, PASSES, CUT_ORDER), "The passes of one level, before ordering."),
+            wire_in(
+                PASSES,
+                "Passes",
+                in_of(readings, PASSES, CUT_ORDER),
+                "The passes of one level, before ordering.",
+            ),
             param(
                 "Climb milling",
                 if *climb { "on" } else { "off" }.to_owned(),
                 "On: climb milling. Off: conventional milling.",
                 Some(Param::Climb),
             ),
-            wire_out(TOOL_LOAD, "Ordered passes", out_of(readings, CUT_ORDER), "The passes in cut order, with their start points."),
+            wire_out(
+                TOOL_LOAD,
+                "Ordered passes",
+                out_of(readings, CUT_ORDER),
+                "The passes in cut order, with their start points.",
+            ),
         ],
         TOOL_LOAD => vec![
-            wire_in(CUT_ORDER, "Ordered passes", in_of(readings, CUT_ORDER, TOOL_LOAD), "The passes in cut order, with their start points."),
+            wire_in(
+                CUT_ORDER,
+                "Ordered passes",
+                in_of(readings, CUT_ORDER, TOOL_LOAD),
+                "The passes in cut order, with their start points.",
+            ),
             param(
                 "Optimal load",
                 format!("{} %", num_to(*optimal_load * 100.0, 2)),
@@ -235,60 +375,153 @@ pub fn pocket_ports(world: &World, op: &Operation, node: &str, readings: &dyn Fn
                     "The width of cut as a percent of the tool diameter (ae/D {}), about {}° of cutter contact.{}",
                     num_to(*optimal_load, 3),
                     num_to(crate::load::degrees_of_load(*optimal_load), 1),
-                    if by_load { "" } else { " Not used: with this strategy, Stepover sets the step." }
+                    if by_load {
+                        ""
+                    } else {
+                        " Not used: with this strategy, Stepover sets the step."
+                    }
                 ),
                 when(by_load, Param::OptimalLoad),
             ),
             tool_row(),
-            wire_out(DEPTH_CUTS, "Checked passes", out_of(readings, TOOL_LOAD), "The passes after the tool load check."),
+            wire_out(
+                DEPTH_CUTS,
+                "Checked passes",
+                out_of(readings, TOOL_LOAD),
+                "The passes after the tool load check.",
+            ),
         ],
         DEPTH_CUTS => vec![
-            wire_in(TOOL_LOAD, "Checked passes", in_of(readings, TOOL_LOAD, DEPTH_CUTS), "The passes after the tool load check."),
-            wire_in(HEIGHTS, "Depth range", range, "From Top Z down to Bottom Z."),
-            param("Stepdown", mm(*stepdown), "The depth of one cut level.", Some(Param::Stepdown)),
-            param("Feed", format!("{} {f}", len(*feed, unit)), "The cutting feed rate.", Some(Param::Feed)),
-            param("Plunge feed", format!("{} {f}", len(*plunge_feed, unit)), "The feed rate down into the material.", Some(Param::PlungeFeed)),
-            wire_out(LINKING, "Cuts", out_of(readings, DEPTH_CUTS), "The passes at each cut level."),
+            wire_in(
+                TOOL_LOAD,
+                "Checked passes",
+                in_of(readings, TOOL_LOAD, DEPTH_CUTS),
+                "The passes after the tool load check.",
+            ),
+            wire_in(
+                HEIGHTS,
+                "Depth range",
+                range,
+                "From Top Z down to Bottom Z.",
+            ),
+            param(
+                "Stepdown",
+                mm(*stepdown),
+                "The depth of one cut level.",
+                Some(Param::Stepdown),
+            ),
+            param(
+                "Feed",
+                format!("{} {f}", len(*feed, unit)),
+                "The cutting feed rate.",
+                Some(Param::Feed),
+            ),
+            param(
+                "Plunge feed",
+                format!("{} {f}", len(*plunge_feed, unit)),
+                "The feed rate down into the material.",
+                Some(Param::PlungeFeed),
+            ),
+            wire_out(
+                LINKING,
+                "Cuts",
+                out_of(readings, DEPTH_CUTS),
+                "The passes at each cut level.",
+            ),
         ],
         LINKING => vec![
-            wire_in(DEPTH_CUTS, "Cuts", in_of(readings, DEPTH_CUTS, LINKING), "The passes at each cut level."),
-            param("Between levels", link_name(links.level).to_owned(), "How the tool moves to the next level. Change it in Properties.", None),
-            param("Between passes", link_name(links.pass).to_owned(), "How the tool moves to the next pass. Change it in Properties.", None),
+            wire_in(
+                DEPTH_CUTS,
+                "Cuts",
+                in_of(readings, DEPTH_CUTS, LINKING),
+                "The passes at each cut level.",
+            ),
+            param(
+                "Between levels",
+                link_name(links.level).to_owned(),
+                "How the tool moves to the next level. Change it in Properties.",
+                None,
+            ),
+            param(
+                "Between passes",
+                link_name(links.pass).to_owned(),
+                "How the tool moves to the next pass. Change it in Properties.",
+                None,
+            ),
             param(
                 "Max stay-down",
-                if links.max_stay_down > 0.0 { mm(links.max_stay_down) } else { "no limit".to_owned() },
+                if links.max_stay_down > 0.0 {
+                    mm(links.max_stay_down)
+                } else {
+                    "no limit".to_owned()
+                },
                 "The longest move that stays down in the material. Change it in Properties.",
                 None,
             ),
-            wire_out(ENTRY_EXIT, "Linked cuts", out_of(readings, LINKING), "The cuts with the moves between them."),
+            wire_out(
+                ENTRY_EXIT,
+                "Linked cuts",
+                out_of(readings, LINKING),
+                "The cuts with the moves between them.",
+            ),
         ],
         ENTRY_EXIT => {
             let a = &links.approach;
             let arc_on = *entry != crate::machining3d::Entry3D::Arc && a.arc_xy;
             let arc_note = "Turn on the horizontal arc entry in Properties (Lead in / Lead out tab). 0 is Auto.";
             vec![
-                wire_in(LINKING, "Linked cuts", in_of(readings, LINKING, ENTRY_EXIT), "The cuts with the moves between them."),
+                wire_in(
+                    LINKING,
+                    "Linked cuts",
+                    in_of(readings, LINKING, ENTRY_EXIT),
+                    "The cuts with the moves between them.",
+                ),
                 wire_in(HEIGHTS, "Safe heights", safe, "Clearance Z and Retract Z."),
-                param("Entry type", format!("{entry:?}"), "How the tool first reaches the cut depth.", Some(Param::Entry)),
+                param(
+                    "Entry type",
+                    format!("{entry:?}"),
+                    "How the tool first reaches the cut depth.",
+                    Some(Param::Entry),
+                ),
                 param(
                     "Helix radius",
                     mm(*helix_radius),
                     "The radius of a helix entry. Used only with the Helix entry type.",
-                    when(*entry == crate::machining3d::Entry3D::Helix, Param::HelixRadius),
+                    when(
+                        *entry == crate::machining3d::Entry3D::Helix,
+                        Param::HelixRadius,
+                    ),
                 ),
                 param(
                     "Arc radius",
-                    if !arc_on { "off".to_owned() } else if a.arc_radius == 0.0 { "Auto (tool diameter)".to_owned() } else { mm(a.arc_radius) },
+                    if !arc_on {
+                        "off".to_owned()
+                    } else if a.arc_radius == 0.0 {
+                        "Auto (tool diameter)".to_owned()
+                    } else {
+                        mm(a.arc_radius)
+                    },
                     arc_note,
                     when(arc_on, Param::ArcRadius),
                 ),
                 param(
                     "Arc sweep",
-                    if !arc_on { "off".to_owned() } else if a.arc_sweep == 0.0 { "Auto (90°)".to_owned() } else { format!("{}°", num_to(a.arc_sweep, 3)) },
+                    if !arc_on {
+                        "off".to_owned()
+                    } else if a.arc_sweep == 0.0 {
+                        "Auto (90°)".to_owned()
+                    } else {
+                        format!("{}°", num_to(a.arc_sweep, 3))
+                    },
                     arc_note,
                     when(arc_on, Param::ArcSweep),
                 ),
-                wire_out(TOOLPATH, "Toolpath", out_of(readings, ENTRY_EXIT), "The finished toolpath of the operation."),
+                wire_out(
+                    TOOLPATH,
+                    "Toolpath",
+                    out_of(readings, ENTRY_EXIT),
+                    "The finished toolpath of the operation.",
+                ),
             ]
         }
         _ => Vec::new(),

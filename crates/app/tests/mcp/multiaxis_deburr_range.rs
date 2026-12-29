@@ -6,14 +6,20 @@
 //! Deburr command door (`multiaxis_deburr_op::lean_refusal`).
 
 use super::Client;
-use camcraft_app::geometry::{cube, Point3};
+use camcraft_app::geometry::{Point3, cube};
 use serde_json::json;
 
 /// A 40 x 40 x 10 brick, stock from the model, a chamfer mill and one
 /// Multi-Axis Deburr `M1` on its seed (30-degree tilt cap).
 fn job(dir: &std::path::Path) -> Client {
     let mut s = String::from("solid part\n");
-    for t in cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0)).facets.iter() {
+    for t in cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 10.0),
+    )
+    .facets
+    .iter()
+    {
         s.push_str(" facet normal 0 0 0\n  outer loop\n");
         for p in [t.a, t.b, t.c] {
             s.push_str(&format!("   vertex {} {} {}\n", p.x, p.y, p.z));
@@ -41,28 +47,67 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 fn a_tilt_cap_above_85_is_refused_by_field_range_and_value() {
     let dir = temp_dir("edit");
     let mut c = job(&dir);
-    let edit = c.ok("edit_operation", json!({ "name": "M1", "params": { "max_tilt_deg": 85.0 } }));
-    assert!(edit["params"].to_string().contains("\"max_tilt_deg\":85.0"), "85 is taken: {edit}");
+    let edit = c.ok(
+        "edit_operation",
+        json!({ "name": "M1", "params": { "max_tilt_deg": 85.0 } }),
+    );
+    assert!(
+        edit["params"].to_string().contains("\"max_tilt_deg\":85.0"),
+        "85 is taken: {edit}"
+    );
 
     let before = c.ok("get_job", json!({}))["operations"][0]["params"].clone();
-    let why = c.refused("edit_operation", json!({ "name": "M1", "params": { "max_tilt_deg": 86.0 } }));
-    assert!(why.contains("max_tilt_deg must be from 0 to 85 degrees (got 86)"), "{why}");
-    let why = c.refused("edit_operation", json!({ "name": "M1", "params": { "lag_deg": -1.0 } }));
-    assert!(why.contains("lag_deg must be from 0 to 85 degrees (got -1)"), "{why}");
+    let why = c.refused(
+        "edit_operation",
+        json!({ "name": "M1", "params": { "max_tilt_deg": 86.0 } }),
+    );
+    assert!(
+        why.contains("max_tilt_deg must be from 0 to 85 degrees (got 86)"),
+        "{why}"
+    );
+    let why = c.refused(
+        "edit_operation",
+        json!({ "name": "M1", "params": { "lag_deg": -1.0 } }),
+    );
+    assert!(
+        why.contains("lag_deg must be from 0 to 85 degrees (got -1)"),
+        "{why}"
+    );
     // Each angle in range, the lean beyond the cap: the relation by name.
-    let why = c.refused("edit_operation", json!({ "name": "M1", "params": { "lead_deg": 60.0, "max_tilt_deg": 40.0 } }));
-    assert!(why.contains("|lead_deg - lag_deg| must be at most max_tilt_deg"), "{why}");
-    assert!(why.contains("lead_deg 60") && why.contains("max_tilt_deg 40"), "{why}");
+    let why = c.refused(
+        "edit_operation",
+        json!({ "name": "M1", "params": { "lead_deg": 60.0, "max_tilt_deg": 40.0 } }),
+    );
+    assert!(
+        why.contains("|lead_deg - lag_deg| must be at most max_tilt_deg"),
+        "{why}"
+    );
+    assert!(
+        why.contains("lead_deg 60") && why.contains("max_tilt_deg 40"),
+        "{why}"
+    );
 
     // A refused edit changes nothing.
-    assert_eq!(c.ok("get_job", json!({}))["operations"][0]["params"], before, "a refused edit changes nothing");
+    assert_eq!(
+        c.ok("get_job", json!({}))["operations"][0]["params"],
+        before,
+        "a refused edit changes nothing"
+    );
 
-    let why = c.refused("add_operation", json!({
-        "kind": "multi_axis_deburr", "tool": "CM-0600-90", "name": "M90", "source": "part",
-        "params": { "max_tilt_deg": 90.0 },
-    }));
-    assert!(why.contains("max_tilt_deg must be from 0 to 85 degrees (got 90)"), "{why}");
-    let ops = c.ok("get_job", json!({}))["operations"].as_array().map(Vec::len);
+    let why = c.refused(
+        "add_operation",
+        json!({
+            "kind": "multi_axis_deburr", "tool": "CM-0600-90", "name": "M90", "source": "part",
+            "params": { "max_tilt_deg": 90.0 },
+        }),
+    );
+    assert!(
+        why.contains("max_tilt_deg must be from 0 to 85 degrees (got 90)"),
+        "{why}"
+    );
+    let ops = c.ok("get_job", json!({}))["operations"]
+        .as_array()
+        .map(Vec::len);
     assert_eq!(ops, Some(1), "a refused add creates nothing");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -82,9 +127,18 @@ fn list_operation_types_states_the_deburr_angle_ranges() {
             .and_then(|f| f.iter().find(|f| f["name"] == name))
             .cloned()
             .unwrap_or_else(|| panic!("{name} listed: {}", kind["fields"]));
-        assert_eq!(field["range"], json!({ "min": 0.0, "max": 85.0, "unit": "deg" }), "{name}: {field}");
+        assert_eq!(
+            field["range"],
+            json!({ "min": 0.0, "max": 85.0, "unit": "deg" }),
+            "{name}: {field}"
+        );
     }
-    assert_eq!(kind["fields"].as_array().map(|f| f.iter().filter(|f| f.get("range").is_some()).count()), Some(3));
+    assert_eq!(
+        kind["fields"]
+            .as_array()
+            .map(|f| f.iter().filter(|f| f.get("range").is_some()).count()),
+        Some(3)
+    );
 }
 
 // #5637: declared here so the 972-line mcp list does not grow.

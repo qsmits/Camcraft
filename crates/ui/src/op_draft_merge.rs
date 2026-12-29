@@ -38,10 +38,26 @@ const PLUNGE: &str = "plunge_feed";
 /// document has it too: somebody can give that feed while the page is open.
 fn merged_open(base: &Fields, draft: &Fields, now: &Fields) -> OpenFeeds {
     let (a, b) = (pair(&base.params), pair(&draft.params));
-    let of = |differs: bool, base: bool, draft: bool, now: bool| if differs || base != draft { draft && now } else { now };
+    let of = |differs: bool, base: bool, draft: bool, now: bool| {
+        if differs || base != draft {
+            draft && now
+        } else {
+            now
+        }
+    };
     OpenFeeds {
-        feed: of(a.map(|p| p.0) != b.map(|p| p.0), base.open.feed, draft.open.feed, now.open.feed),
-        plunge_feed: of(a.map(|p| p.1) != b.map(|p| p.1), base.open.plunge_feed, draft.open.plunge_feed, now.open.plunge_feed),
+        feed: of(
+            a.map(|p| p.0) != b.map(|p| p.0),
+            base.open.feed,
+            draft.open.feed,
+            now.open.feed,
+        ),
+        plunge_feed: of(
+            a.map(|p| p.1) != b.map(|p| p.1),
+            base.open.plunge_feed,
+            draft.open.plunge_feed,
+            now.open.plunge_feed,
+        ),
     }
 }
 
@@ -78,7 +94,13 @@ pub(super) fn onto(base: &Fields, draft: &Fields, now: &Fields) -> Option<Fields
 /// can rewrite an edit on its way in (#2599 the tilt basis, #3843 the entry of
 /// a start side): the page then shows what the door wrote, and no way out
 /// sends the old value again.
-pub(super) fn landed(base: Option<&Fields>, before: &Fields, edit: &PageEdit, draft: &Fields, now: &Fields) -> Fields {
+pub(super) fn landed(
+    base: Option<&Fields>,
+    before: &Fields,
+    edit: &PageEdit,
+    draft: &Fields,
+    now: &Fields,
+) -> Fields {
     let sent = Fields {
         tool: edit.tool.clone().unwrap_or_else(|| before.tool.clone()),
         src: edit.src.clone().unwrap_or_else(|| before.src.clone()),
@@ -116,7 +138,10 @@ pub(super) fn without(now: &Fields, draft: &Fields, paths: &[String]) -> Option<
         area: pick(own(AREA)).area.clone(),
         coolant: pick(own(COOLANT)).coolant,
         spindle_rpm: pick(own(SPINDLE)).spindle_rpm,
-        open: OpenFeeds { feed: pick(own(FEED)).open.feed, plunge_feed: pick(own(PLUNGE)).open.plunge_feed },
+        open: OpenFeeds {
+            feed: pick(own(FEED)).open.feed,
+            plunge_feed: pick(own(PLUNGE)).open.plunge_feed,
+        },
         lost: pick(own(LOST)).lost,
         params: back(&draft.params, mine)?,
     })
@@ -132,14 +157,21 @@ pub(super) fn changed_paths(from: &Fields, to: &Fields) -> Vec<String> {
         (SPINDLE, from.spindle_rpm != to.spindle_rpm),
         (LOST, from.lost != to.lost),
     ];
-    let mut out: Vec<String> = own.into_iter().filter(|(_, changed)| *changed).map(|(name, _)| name.to_owned()).collect();
+    let mut out: Vec<String> = own
+        .into_iter()
+        .filter(|(_, changed)| *changed)
+        .map(|(name, _)| name.to_owned())
+        .collect();
     if from.params != to.params
         && let (Some(a), Some(b)) = (fields_of(&from.params), fields_of(&to.params))
     {
         diff("", &a, &b, &mut out);
     }
     // A feed that the user typed as the number that is stored.
-    for (path, was, is) in [(FEED, from.open.feed, to.open.feed), (PLUNGE, from.open.plunge_feed, to.open.plunge_feed)] {
+    for (path, was, is) in [
+        (FEED, from.open.feed, to.open.feed),
+        (PLUNGE, from.open.plunge_feed, to.open.plunge_feed),
+    ] {
         if was != is && !out.iter().any(|p| p == path) {
             out.push(path.to_owned());
         }
@@ -168,19 +200,28 @@ fn params(base: &OpParams, draft: &OpParams, now: &OpParams) -> Option<OpParams>
 /// The fields of the tagged object that the project file writes.
 fn fields_of(p: &OpParams) -> Option<Map<String, Value>> {
     match params_to_json(p) {
-        Value::Object(tagged) => tagged.into_iter().next().and_then(|(_, fields)| match fields {
-            Value::Object(fields) => Some(fields),
-            _ => None,
-        }),
+        Value::Object(tagged) => tagged
+            .into_iter()
+            .next()
+            .and_then(|(_, fields)| match fields {
+                Value::Object(fields) => Some(fields),
+                _ => None,
+            }),
         _ => None,
     }
 }
 
 /// The parameters of `fields`, of the kind of `like`.
 fn back(like: &OpParams, fields: Map<String, Value>) -> Option<OpParams> {
-    let Value::Object(tagged) = params_to_json(like) else { return None };
+    let Value::Object(tagged) = params_to_json(like) else {
+        return None;
+    };
     let (tag, _) = tagged.into_iter().next()?;
-    params_from_stored_json(&Value::Object(Map::from_iter([(tag, Value::Object(fields))]))).ok()
+    params_from_stored_json(&Value::Object(Map::from_iter([(
+        tag,
+        Value::Object(fields),
+    )])))
+    .ok()
 }
 
 fn diff(prefix: &str, a: &Map<String, Value>, b: &Map<String, Value>, out: &mut Vec<String>) {
@@ -198,7 +239,9 @@ fn diff(prefix: &str, a: &Map<String, Value>, b: &Map<String, Value>, out: &mut 
             Some(_) => None,
         };
         match (part(x), part(y)) {
-            (Some(m), Some(n)) if OPEN.contains(&key.as_str()) => diff(&format!("{path}."), &m, &n, out),
+            (Some(m), Some(n)) if OPEN.contains(&key.as_str()) => {
+                diff(&format!("{path}."), &m, &n, out)
+            }
             _ => out.push(path),
         }
     }
@@ -222,7 +265,9 @@ fn put(fields: &mut Map<String, Value>, path: &str, value: Option<Value>) {
             }
         },
         Some((head, rest)) => {
-            let part = fields.entry(head.to_owned()).or_insert_with(|| Value::Object(Map::new()));
+            let part = fields
+                .entry(head.to_owned())
+                .or_insert_with(|| Value::Object(Map::new()));
             if part.is_null() {
                 *part = Value::Object(Map::new());
             }

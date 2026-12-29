@@ -13,9 +13,9 @@ pub const COMPUTE_ENV: &str = "CAMCRAFT_GPU_COMPUTE";
 /// for `off`, `0`, `false` or `no` in any case; `Ok` when unset or any
 /// other value.
 pub fn compute_switch(value: Option<&str>) -> Result<(), String> {
-    let off = value.map(|v| v.trim().to_ascii_lowercase()).is_some_and(|v| {
-        matches!(v.as_str(), "off" | "0" | "false" | "no")
-    });
+    let off = value
+        .map(|v| v.trim().to_ascii_lowercase())
+        .is_some_and(|v| matches!(v.as_str(), "off" | "0" | "false" | "no"));
     if off {
         Err(format!("GPU compute is off ({COMPUTE_ENV}=off)"))
     } else {

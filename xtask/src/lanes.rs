@@ -25,14 +25,14 @@ pub const ISOLATED: &[&str] = &[
     "app:import_step_guard_default_cap",
     "app:import_step_open_shell",
     // app: `elapsed() < limit` asserts and deadline loops.
-    "app:large_models",           // streaming import < 60 s (heavy)
-    "app:mcp_live",               // TCP client/listener deadlines of 0.3-20 s
-    "app:shoulder_adaptive",      // band plans in < 60 s
-    "app:step_nesting",           // refusal in < 1 s
-    "app:stock_field_cost",       // per-program cost budget (heavy)
-    "app:stock_play",             // worker publishes within 60 s
-    "app:stock_play_partial",     // worker publishes within 60 s
-    "app:stock_play_precalc",     // precalc finishes within 120 s
+    "app:large_models",       // streaming import < 60 s (heavy)
+    "app:mcp_live",           // TCP client/listener deadlines of 0.3-20 s
+    "app:shoulder_adaptive",  // band plans in < 60 s
+    "app:step_nesting",       // refusal in < 1 s
+    "app:stock_field_cost",   // per-program cost budget (heavy)
+    "app:stock_play",         // worker publishes within 60 s
+    "app:stock_play_partial", // worker publishes within 60 s
+    "app:stock_play_precalc", // precalc finishes within 120 s
     // kernel: lib (solidcore_step's guarded import) and the suites on step_util / smb_util watchdogs.
     "kernel:lib",
     "kernel:heal_import",
@@ -62,7 +62,9 @@ pub fn target_key(s: &Step) -> Option<String> {
     } else if a.iter().any(|x| x == "--doc") {
         "doc".to_string()
     } else {
-        a.windows(2).find(|w| w[0] == "--test").map(|w| w[1].clone())?
+        a.windows(2)
+            .find(|w| w[0] == "--test")
+            .map(|w| w[1].clone())?
     };
     Some(format!("{dir}:{target}"))
 }
@@ -74,10 +76,17 @@ pub fn is_build(s: &Step) -> bool {
 /// Runs with the whole budget and no neighbour: builds, clippy, every UI step (windows), an app or kernel
 /// step that is not one named target (a whole-crate run), and the `ISOLATED` targets.
 pub fn alone(s: &Step) -> bool {
-    if s.in_ui || s.args.iter().any(|a| matches!(a.as_str(), "--no-run" | "clippy" | "camcraft-ui")) {
+    if s.in_ui
+        || s.args
+            .iter()
+            .any(|a| matches!(a.as_str(), "--no-run" | "clippy" | "camcraft-ui"))
+    {
         return true;
     }
-    let guarded = s.args.iter().any(|a| a == "camcraft-app" || a == "camcraft-kernel");
+    let guarded = s
+        .args
+        .iter()
+        .any(|a| a == "camcraft-app" || a == "camcraft-kernel");
     match target_key(s) {
         Some(k) => ISOLATED.contains(&k.as_str()),
         None => guarded,
@@ -114,7 +123,12 @@ pub fn schedule(steps: &[Step], history: &HashMap<String, u64>) -> Schedule {
 /// Orders `queue` (indices into `steps`) longest-first by `history`, as `schedule` says. The executor
 /// calls it again when it has split long steps into shards (`shard_run`, #3431).
 pub fn order(queue: &mut [usize], steps: &[Step], history: &HashMap<String, u64>) {
-    let top = queue.iter().filter_map(|&i| history.get(&steps[i].name)).copied().max().unwrap_or(0);
+    let top = queue
+        .iter()
+        .filter_map(|&i| history.get(&steps[i].name))
+        .copied()
+        .max()
+        .unwrap_or(0);
     let cost = |i: usize| history.get(&steps[i].name).copied().unwrap_or(top);
     queue.sort_by_key(|&i| std::cmp::Reverse(cost(i))); // stable: ties keep plan order
 }
@@ -139,17 +153,24 @@ pub fn history_for(root: &Path, label: &str) -> (HashMap<String, u64>, Option<Pa
 }
 
 fn history_with(root: &Path, prefixes: &[&str]) -> (HashMap<String, u64>, Option<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(root.join("gate-logs")) else { return (HashMap::new(), None) };
+    let Ok(rd) = std::fs::read_dir(root.join("gate-logs")) else {
+        return (HashMap::new(), None);
+    };
     let mut dirs: Vec<(String, PathBuf)> = rd
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter_map(|p| {
             let name = p.file_name()?.to_str()?;
-            let stamp = prefixes.iter().find_map(|pre| name.strip_prefix(pre))?.to_string();
+            let stamp = prefixes
+                .iter()
+                .find_map(|pre| name.strip_prefix(pre))?
+                .to_string();
             p.join(TIMINGS).is_file().then_some((stamp, p))
         })
         .collect();
     dirs.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    let Some((_, dir)) = dirs.pop() else { return (HashMap::new(), None) };
+    let Some((_, dir)) = dirs.pop() else {
+        return (HashMap::new(), None);
+    };
     let file = dir.join(TIMINGS);
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     (parse_timings(&text), Some(file))
@@ -166,5 +187,7 @@ pub fn parse_timings(text: &str) -> HashMap<String, u64> {
 }
 
 pub fn format_timings<'a>(rows: impl IntoIterator<Item = (&'a str, u64)>) -> String {
-    rows.into_iter().map(|(name, secs)| format!("{secs}\t{name}\n")).collect()
+    rows.into_iter()
+        .map(|(name, secs)| format!("{secs}\t{name}\n"))
+        .collect()
 }

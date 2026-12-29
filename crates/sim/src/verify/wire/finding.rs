@@ -4,7 +4,7 @@
 //!
 //! Provenance: our own words over our own laws; no vendor material.
 
-use super::{CutSide, Slug, WireVerdict, SLUG_AREA_TOL};
+use super::{CutSide, SLUG_AREA_TOL, Slug, WireVerdict};
 use crate::geo2d::Point2;
 
 /// The deepest kerf reading a stated verify tolerance let pass (#1170):
@@ -35,46 +35,100 @@ pub enum WireFinding {
     Unreadable(String),
     NoStart,
     /// The path does not start at the stated start hole.
-    StartMoved { stated: Point2, path: Point2 },
+    StartMoved {
+        stated: Point2,
+        path: Point2,
+    },
     /// The product stands nearer the threading point than the kerf.
-    Threading { z: f64, at: Point2, clear: f64, need: f64 },
+    Threading {
+        z: f64,
+        at: Point2,
+        clear: f64,
+        need: f64,
+    },
     /// An open run's end (where the wire is threaded or cut) stands in
     /// the stock or nearer it than the kerf.
-    OpenEndInStock { z: f64, at: Point2, clear: f64, need: f64 },
+    OpenEndInStock {
+        z: f64,
+        at: Point2,
+        clear: f64,
+        need: f64,
+    },
     /// The kerf of move `move_no` (1-based) enters the product.
     /// The first move of the first plane that gouges. `tol` is the
     /// stated verify tolerance the reading is past (0 when none is
     /// stated) and `deepest` the deepest reading of any move at any
     /// plane - what a verify tolerance would have to cover (#1170).
     /// `chord`: `tol` is the model's chord tolerance, not stated (#3210).
-    Gouge { move_no: usize, z: f64, at: Point2, depth: f64, moves: usize, tol: f64, deepest: f64, chord: bool },
+    Gouge {
+        move_no: usize,
+        z: f64,
+        at: Point2,
+        depth: f64,
+        moves: usize,
+        tol: f64,
+        deepest: f64,
+        chord: bool,
+    },
     /// A constant taper's kerf of move `move_no` (1-based) stands `off`
     /// mm off a drafted wall at `z`, past the model's chord tolerance
     /// `tol`, where it cuts that wall at another height (#3210): the
     /// first such move, and the count of moves that do.
-    Undercut { move_no: usize, z: f64, at: Point2, off: f64, moves: usize, tol: f64 },
+    Undercut {
+        move_no: usize,
+        z: f64,
+        at: Point2,
+        off: f64,
+        moves: usize,
+        tol: f64,
+    },
     /// The closed cut frees no material.
-    NothingFreed { z: f64 },
+    NothingFreed {
+        z: f64,
+    },
     /// The piece freed is not the one the stated side drops.
-    WrongSlug { z: f64, side: CutSide, at: Point2, product_area: f64 },
+    WrongSlug {
+        z: f64,
+        side: CutSide,
+        at: Point2,
+        product_area: f64,
+    },
     /// The cut frees a piece and nothing holds it: no tabs, no capture
     /// stated (#290 D6, #539).
-    Unsupported { z: f64, side: CutSide, at: Point2 },
+    Unsupported {
+        z: f64,
+        side: CutSide,
+        at: Point2,
+    },
     /// The main cut of a tabbed path already frees a piece: the tabs do
     /// not hold it (#539).
     /// `scrap`: a punch's cut where no freed piece holds the product, so
     /// the punch is held and the main cut frees only loose scrap (#8347).
-    TabsDoNotHold { z: f64, at: Point2, scrap: bool },
+    TabsDoNotHold {
+        z: f64,
+        at: Point2,
+        scrap: bool,
+    },
     /// The main cut splits the clamped plate, and the piece that carries
     /// the product does not hang on clearly more than half of it: nothing
     /// states which part is clamped, so the post is refused (#8347).
-    HeldByCutOffSteel { z: f64, at: Point2 },
+    HeldByCutOffSteel {
+        z: f64,
+        at: Point2,
+    },
     /// The piece that carries the product hangs only on steel that is
     /// nowhere one kerf width deep between the kerf and the stock's edge
     /// (#8347).
-    HeldByThinSteel { z: f64, at: Point2 },
+    HeldByThinSteel {
+        z: f64,
+        at: Point2,
+    },
     /// A burnout (#540) frees a piece: a core is left to drop.
-    Core { z: f64, at: Point2, area: f64 },
+    Core {
+        z: f64,
+        at: Point2,
+        area: f64,
+    },
 }
 
 impl WireFinding {
@@ -84,7 +138,8 @@ impl WireFinding {
         match self {
             WireFinding::Unreadable(why) => format!("the wire laws cannot read the path - {why}"),
             WireFinding::NoStart => {
-                "no start hole is stated - the wire cannot be threaded, nothing is judged clear".into()
+                "no start hole is stated - the wire cannot be threaded, nothing is judged clear"
+                    .into()
             }
             WireFinding::StartMoved { stated, path } => format!(
                 "the path starts at X{:.3} Y{:.3}, not at the stated start hole X{:.3} Y{:.3} - regenerate it",
@@ -94,22 +149,54 @@ impl WireFinding {
                 "the start hole at X{:.3} Y{:.3} is not clear for threading at Z{z:.3}: the part stands {} - the wire and its gap need {need:.4} mm all round",
                 at.x,
                 at.y,
-                if *clear <= 0.0 { "at the threading point itself".to_owned() } else { format!("{clear:.4} mm from it") }
+                if *clear <= 0.0 {
+                    "at the threading point itself".to_owned()
+                } else {
+                    format!("{clear:.4} mm from it")
+                }
             ),
             WireFinding::OpenEndInStock { z, at, clear, need } => format!(
                 "the open run's end at X{:.3} Y{:.3} is not clear of the stock at Z{z:.3}: the stock stands {} - the wire is threaded and cut in the air, {need:.4} mm clear all round (regenerate the run against the stock as it stands)",
                 at.x,
                 at.y,
-                if *clear <= 0.0 { "at the point itself".to_owned() } else { format!("{clear:.4} mm from it") }
+                if *clear <= 0.0 {
+                    "at the point itself".to_owned()
+                } else {
+                    format!("{clear:.4} mm from it")
+                }
             ),
-            WireFinding::Gouge { move_no, z, at, depth, moves, tol, deepest, chord } => format!(
+            WireFinding::Gouge {
+                move_no,
+                z,
+                at,
+                depth,
+                moves,
+                tol,
+                deepest,
+                chord,
+            } => format!(
                 "gouge: the kerf of move {move_no} enters the part by {depth:.4} mm near X{:.3} Y{:.3} at Z{z:.3}{} ({moves} move(s) gouge{})",
                 at.x,
                 at.y,
-                if *tol > 0.0 { format!(", past {} {tol:.4} mm", tol_name(*chord)) } else { String::new() },
-                if *deepest > *depth + 5e-5 { format!("; the deepest reading at any height is {deepest:.4} mm") } else { String::new() }
+                if *tol > 0.0 {
+                    format!(", past {} {tol:.4} mm", tol_name(*chord))
+                } else {
+                    String::new()
+                },
+                if *deepest > *depth + 5e-5 {
+                    format!("; the deepest reading at any height is {deepest:.4} mm")
+                } else {
+                    String::new()
+                }
             ),
-            WireFinding::Undercut { move_no, z, at, off, moves, tol } => format!(
+            WireFinding::Undercut {
+                move_no,
+                z,
+                at,
+                off,
+                moves,
+                tol,
+            } => format!(
                 "undercut: the kerf of move {move_no} stands {off:.4} mm off the part near X{:.3} Y{:.3} at Z{z:.3}, past {} {tol:.4} mm - the taper does not follow the wall's draft and the cut leaves material there; set the taper to the wall's angle ({moves} move(s) undercut)",
                 at.x,
                 at.y,
@@ -118,7 +205,12 @@ impl WireFinding {
             WireFinding::NothingFreed { z } => format!(
                 "the cut frees no material at Z{z:.3} - nothing drops when it closes (no closed cut, or no stock around the opening to judge the slug)"
             ),
-            WireFinding::WrongSlug { z, side: CutSide::Die, at, product_area } => format!(
+            WireFinding::WrongSlug {
+                z,
+                side: CutSide::Die,
+                at,
+                product_area,
+            } => format!(
                 "slug: the piece freed near X{:.3} Y{:.3} at Z{z:.3} holds {product_area:.3} mm² of the part - a die keeps the material outside the cut, but here the part drops",
                 at.x, at.y
             ),
@@ -126,7 +218,12 @@ impl WireFinding {
                 "core: the burnout frees a piece of {area:.3} mm² near X{:.3} Y{:.3} at Z{z:.3} - a burnout must leave no core to drop",
                 at.x, at.y
             ),
-            WireFinding::WrongSlug { z, side: CutSide::Punch, at, .. } => format!(
+            WireFinding::WrongSlug {
+                z,
+                side: CutSide::Punch,
+                at,
+                ..
+            } => format!(
                 "slug: the piece freed near X{:.3} Y{:.3} at Z{z:.3} holds none of the part - a punch's cut frees the punch, but here only waste drops and the part stays in the skeleton",
                 at.x, at.y
             ),
@@ -144,7 +241,11 @@ impl WireFinding {
                 "slug: the main cut frees a loose scrap piece near X{:.3} Y{:.3} at Z{z:.3} - steel the kerf and the plate edge cut off from the clamped plate; the tabs hold the part but this piece drops loose, so the post is refused",
                 at.x, at.y
             ),
-            WireFinding::TabsDoNotHold { z, at, scrap: false } => format!(
+            WireFinding::TabsDoNotHold {
+                z,
+                at,
+                scrap: false,
+            } => format!(
                 "slug: the main cut already frees the piece near X{:.3} Y{:.3} at Z{z:.3} - the tabs do not hold it; place them on the cut that encloses it",
                 at.x, at.y
             ),
@@ -156,7 +257,12 @@ impl WireFinding {
                 "slug: the piece near X{:.3} Y{:.3} at Z{z:.3} hangs only on thin steel - the stock around the cut is nowhere more than one kerf width from both the kerf and the stock's edge; use a larger stock, so the steel around the cut is deeper than one kerf width",
                 at.x, at.y
             ),
-            WireFinding::WrongSlug { z, side: CutSide::Open | CutSide::Centre, at, .. } => format!(
+            WireFinding::WrongSlug {
+                z,
+                side: CutSide::Open | CutSide::Centre,
+                at,
+                ..
+            } => format!(
                 "slug: an open run frees a piece near X{:.3} Y{:.3} at Z{z:.3} - an open run closes no slug",
                 at.x, at.y
             ),
@@ -164,14 +270,32 @@ impl WireFinding {
     }
 }
 
-
 impl WireFinding {
     /// The first plane's gouge, its `deepest` raised to a later plane's.
     pub(super) fn first_gouge(first: Option<Self>, next: Option<Self>) -> Option<Self> {
         match (first, next) {
-            (Some(WireFinding::Gouge { move_no, z, at, depth, moves, tol, deepest, chord }), Some(WireFinding::Gouge { deepest: more, .. })) => {
-                Some(WireFinding::Gouge { move_no, z, at, depth, moves, tol, deepest: deepest.max(more), chord })
-            }
+            (
+                Some(WireFinding::Gouge {
+                    move_no,
+                    z,
+                    at,
+                    depth,
+                    moves,
+                    tol,
+                    deepest,
+                    chord,
+                }),
+                Some(WireFinding::Gouge { deepest: more, .. }),
+            ) => Some(WireFinding::Gouge {
+                move_no,
+                z,
+                at,
+                depth,
+                moves,
+                tol,
+                deepest: deepest.max(more),
+                chord,
+            }),
             (first, next) => first.or(next),
         }
     }
@@ -191,9 +315,25 @@ impl WireFinding {
     /// The gouge said under the model's chord tolerance (#3210).
     pub(super) fn under_chord(self) -> Self {
         match self {
-            WireFinding::Gouge { move_no, z, at, depth, moves, tol, deepest, .. } => {
-                WireFinding::Gouge { move_no, z, at, depth, moves, tol, deepest, chord: true }
-            }
+            WireFinding::Gouge {
+                move_no,
+                z,
+                at,
+                depth,
+                moves,
+                tol,
+                deepest,
+                ..
+            } => WireFinding::Gouge {
+                move_no,
+                z,
+                at,
+                depth,
+                moves,
+                tol,
+                deepest,
+                chord: true,
+            },
             f => f,
         }
     }
@@ -202,7 +342,11 @@ impl WireFinding {
 /// The name of the tolerance the kerf law judged under: stated by the
 /// cut (#1170), or the model's chord tolerance (#3210).
 fn tol_name(chord: bool) -> &'static str {
-    if chord { "the model's chord tolerance" } else { "the stated verify tolerance" }
+    if chord {
+        "the model's chord tolerance"
+    } else {
+        "the stated verify tolerance"
+    }
 }
 
 impl WireVerdict {
@@ -219,7 +363,10 @@ impl WireVerdict {
                 "kerf judged under {name} {:.4} mm: the kerf enters the model's facets by at most {:.4} mm, near X{:.3} Y{:.3} at Z{:.3}",
                 self.verify_tol, u.depth, u.at.x, u.at.y, u.z
             ),
-            None => format!("kerf judged under {name} {:.4} mm: no reading needed it", self.verify_tol),
+            None => format!(
+                "kerf judged under {name} {:.4} mm: no reading needed it",
+                self.verify_tol
+            ),
         })
     }
 }
@@ -237,7 +384,11 @@ pub fn slugs_said(s: &[Slug]) -> String {
                 g.area,
                 g.at.x,
                 g.at.y,
-                if g.product_area > SLUG_AREA_TOL { "the part" } else { "waste" }
+                if g.product_area > SLUG_AREA_TOL {
+                    "the part"
+                } else {
+                    "waste"
+                }
             )
         })
         .collect::<Vec<_>>()

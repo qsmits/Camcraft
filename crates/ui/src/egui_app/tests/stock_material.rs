@@ -16,7 +16,11 @@ fn the_stock_page_states_the_stock_material_through_one_undo_step() {
         if camcraft_app::setup::stock_entity(&st.world, None).is_none() {
             let cmd = camcraft_app::commands::SetStock::new(
                 &st.world,
-                StockShape::Box { dx: 80.0, dy: 80.0, dz: 40.0 },
+                StockShape::Box {
+                    dx: 80.0,
+                    dy: 80.0,
+                    dz: 40.0,
+                },
                 Default::default(),
             )
             .expect("stock");
@@ -26,23 +30,47 @@ fn the_stock_page_states_the_stock_material_through_one_undo_step() {
     }
     harness.run();
     let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
-    let (size, material, more) = (top(&harness, "Size"), top(&harness, "Workpiece material"), top(&harness, "Position and rotation"));
-    assert!(size < material && material < more, "the material sits under the size: {size} {material} {more}");
+    let (size, material, more) = (
+        top(&harness, "Size"),
+        top(&harness, "Workpiece material"),
+        top(&harness, "Position and rotation"),
+    );
+    assert!(
+        size < material && material < more,
+        "the material sits under the size: {size} {material} {more}"
+    );
     let st = &mut harness.state_mut().state;
     let active = camcraft_app::setup::active(&st.world);
-    st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));
+    st.pending
+        .push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));
     st.drain_actions();
-    assert_eq!(camcraft_app::stock_material::of_setup(&st.world, active.as_deref()), Some(WorkMaterial::Brass));
+    assert_eq!(
+        camcraft_app::stock_material::of_setup(&st.world, active.as_deref()),
+        Some(WorkMaterial::Brass)
+    );
     assert!(st.history.undo(&st.world));
-    assert_eq!(camcraft_app::stock_material::of_setup(&st.world, active.as_deref()), None);
+    assert_eq!(
+        camcraft_app::stock_material::of_setup(&st.world, active.as_deref()),
+        None
+    );
 
     // #3262: Copper is in ALL at its discriminant index and selectable on stock.
-    assert_eq!(WorkMaterial::ALL.get(WorkMaterial::Copper as usize), Some(&WorkMaterial::Copper));
-    st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Copper)));
+    assert_eq!(
+        WorkMaterial::ALL.get(WorkMaterial::Copper as usize),
+        Some(&WorkMaterial::Copper)
+    );
+    st.pending
+        .push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Copper)));
     st.drain_actions();
-    assert_eq!(camcraft_app::stock_material::of_setup(&st.world, active.as_deref()), Some(WorkMaterial::Copper));
+    assert_eq!(
+        camcraft_app::stock_material::of_setup(&st.world, active.as_deref()),
+        Some(WorkMaterial::Copper)
+    );
     assert!(st.history.undo(&st.world));
-    assert_eq!(camcraft_app::stock_material::of_setup(&st.world, active.as_deref()), None);
+    assert_eq!(
+        camcraft_app::stock_material::of_setup(&st.world, active.as_deref()),
+        None
+    );
 }
 
 #[path = "chip_load_rows.rs"]

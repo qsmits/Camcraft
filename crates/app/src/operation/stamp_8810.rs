@@ -35,12 +35,19 @@ use crate::links::Link;
 fn salt(params: &OpParams) -> Option<&'static [u8]> {
     match params {
         OpParams::Contour { links, .. } => {
-            let in_scope = |l| matches!(l, Link::Retract | Link::Clearance | Link::KeepDown | Link::Auto);
-            (in_scope(links.level) || in_scope(links.pass)).then_some(b"contour-carried-hop-and-on-path-ramp-8810".as_slice())
+            let in_scope = |l| {
+                matches!(
+                    l,
+                    Link::Retract | Link::Clearance | Link::KeepDown | Link::Auto
+                )
+            };
+            (in_scope(links.level) || in_scope(links.pass))
+                .then_some(b"contour-carried-hop-and-on-path-ramp-8810".as_slice())
         }
-        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } | OpParams::Circular { .. } => {
-            Some(b"level-dive-carried-hop-8810".as_slice())
-        }
+        OpParams::Pocket { .. }
+        | OpParams::Adaptive2D { .. }
+        | OpParams::Offset2D { .. }
+        | OpParams::Circular { .. } => Some(b"level-dive-carried-hop-8810".as_slice()),
         _ => None,
     }
 }
@@ -73,28 +80,46 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{AddTool, CreateOperation, DxfOptions, GenerateOperation, History, ImportDxf, SetStock};
+    use crate::commands::{
+        AddTool, CreateOperation, DxfOptions, GenerateOperation, History, ImportDxf, SetStock,
+    };
     use crate::links::Links;
     use crate::machining2d::{Lead, PocketStrategy, Side};
     use crate::machining3d::Entry3D;
-    use crate::operation::{ChainOverride, ChainSide, FeatureSel, GeoSel, Height, HeightReference, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
+    use crate::operation::{
+        ChainOverride, ChainSide, FeatureSel, GeoSel, Height, HeightReference, OpStatus, OpType,
+        SrcRef, current_stamp, seed_params, status_of,
+    };
     use crate::stock::StockShape;
     use crate::tools::catalog;
 
     const TOOL: &str = "EM-1000-4FL";
 
-    const BORE_DXF: &[u8] = b"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+    const BORE_DXF: &[u8] =
+        b"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
          0\nCIRCLE\n8\nbore\n10\n0\n20\n0\n40\n20\n\
          0\nENDSEC\n0\nEOF\n";
 
     fn world() -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        let stock = StockShape::Box { dx: 80.0, dy: 80.0, dz: 20.0 };
-        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        let stock = StockShape::Box {
+            dx: 80.0,
+            dy: 80.0,
+            dz: 20.0,
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, stock, Default::default()).expect("stock"),
+        );
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-        let dxf = ImportDxf::from_bytes(&world, None, "bore.dxf", BORE_DXF, &DxfOptions::default()).expect("dxf");
+        let dxf = ImportDxf::from_bytes(&world, None, "bore.dxf", BORE_DXF, &DxfOptions::default())
+            .expect("dxf");
         h.execute(&world, dxf);
         (world, h)
     }
@@ -136,9 +161,19 @@ mod tests {
     }
 
     fn with_row(mut p: OpParams, side: Option<ChainSide>) -> OpParams {
-        let OpParams::Contour { chain_overrides, .. } = &mut p else { unreachable!("a 2D Contour") };
+        let OpParams::Contour {
+            chain_overrides, ..
+        } = &mut p
+        else {
+            unreachable!("a 2D Contour")
+        };
         let chain = crate::geometry::sketch_chains::ChainId(1);
-        chain_overrides.push(ChainOverride { entity: "sketch".into(), chain, side, reverse: false });
+        chain_overrides.push(ChainOverride {
+            entity: "sketch".into(),
+            chain,
+            side,
+            reverse: false,
+        });
         p
     }
 
@@ -156,13 +191,24 @@ mod tests {
             for link in [Link::Retract, Link::Clearance, Link::KeepDown, Link::Auto] {
                 let p = contour(side, link, link);
                 assert!(salt(&p).is_some(), "{side:?}/{link:?} is in scope");
-                assert_ne!(stamp(&p, true), stamp(&p, false), "{side:?}/{link:?} must read stale");
+                assert_ne!(
+                    stamp(&p, true),
+                    stamp(&p, false),
+                    "{side:?}/{link:?} must read stale"
+                );
             }
         }
         for row_side in [None, Some(ChainSide::Inside), Some(ChainSide::Outside)] {
-            let p = with_row(contour(Side::Outside, Link::Retract, Link::Retract), row_side);
+            let p = with_row(
+                contour(Side::Outside, Link::Retract, Link::Retract),
+                row_side,
+            );
             assert!(salt(&p).is_some(), "chain row {row_side:?} is in scope");
-            assert_ne!(stamp(&p, true), stamp(&p, false), "chain row {row_side:?} must read stale");
+            assert_ne!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "chain row {row_side:?} must read stale"
+            );
         }
     }
 
@@ -173,7 +219,9 @@ mod tests {
         let (bore, p) = (SrcRef::Entity("bore".into()), seed_params(kind.ordinal()));
         let at = |before: bool| {
             SKIP_CONTOUR_CARRIED_HOP_SALT.with(|c| c.set(before));
-            let s = current_stamp(&world, TOOL, &bore, &p, "C", None).expect("digest").0;
+            let s = current_stamp(&world, TOOL, &bore, &p, "C", None)
+                .expect("digest")
+                .0;
             SKIP_CONTOUR_CARRIED_HOP_SALT.with(|c| c.set(false));
             s
         };
@@ -206,8 +254,18 @@ mod tests {
 
     #[test]
     fn the_kinds_whose_path_does_not_change_keep_their_stamp() {
-        for kind in [OpType::Face, OpType::Slot, OpType::Trace, OpType::Bore, OpType::Pocket3D, OpType::Drill] {
-            assert!(salt(&seed_params(kind.ordinal())).is_none(), "{kind:?} is not in scope");
+        for kind in [
+            OpType::Face,
+            OpType::Slot,
+            OpType::Trace,
+            OpType::Bore,
+            OpType::Pocket3D,
+            OpType::Drill,
+        ] {
+            assert!(
+                salt(&seed_params(kind.ordinal())).is_none(),
+                "{kind:?} is not in scope"
+            );
             let (old, now) = seed_stamps(kind);
             assert_eq!(old, now, "{kind:?} keeps its stamp");
         }
@@ -215,32 +273,63 @@ mod tests {
 
     /// Save `name` with the stamp of a cache made before #8810: it loads
     /// Stale, refuses to post by name, and reads Ok after a regenerate.
-    fn assert_pre_salt_cache_is_stale(world: &flecs_ecs::prelude::World, name: &str) -> flecs_ecs::prelude::World {
+    fn assert_pre_salt_cache_is_stale(
+        world: &flecs_ecs::prelude::World,
+        name: &str,
+    ) -> flecs_ecs::prelude::World {
         let e = crate::model::find_by_name(world, name).expect("op entity");
         let op = crate::model::operation_of(world, &e).expect("op");
         let current = op.stamp.expect("generated stamp").0;
         SKIP_CONTOUR_CARRIED_HOP_SALT.with(|c| c.set(true));
-        let old = current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()).expect("old digest").0;
+        let old = current_stamp(
+            world,
+            &op.tool,
+            &op.src,
+            &op.params,
+            name,
+            op.setup.as_deref(),
+        )
+        .expect("old digest")
+        .0;
         SKIP_CONTOUR_CARRIED_HOP_SALT.with(|c| c.set(false));
-        assert_ne!(current, old, "the #8810 salt must change the stamp of {name}");
+        assert_ne!(
+            current, old,
+            "the #8810 salt must change the stamp of {name}"
+        );
 
-        let path = std::env::temp_dir().join(format!("camcraft-8810-pre-salt-{name}-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-8810-pre-salt-{name}-{}.camproj",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&path);
         crate::project::save(world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read saved project");
         let from = format!("\"stamp\": {current}");
         assert_eq!(text.matches(&from).count(), 1, "one stamp on {name}");
-        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite stamp");
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}")))
+            .expect("rewrite stamp");
 
         let back = crate::world::new_world();
         crate::project::load(&back, &path).expect("load pre-#8810 project");
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, name).expect("reloaded op");
-        assert_eq!(status_of(&back, &e), OpStatus::Stale, "saved pre-#8810 cache must read Stale");
-        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache must refuse to post");
-        assert!(err.contains(&format!("{name}: inputs moved since generation")), "{err}");
+        assert_eq!(
+            status_of(&back, &e),
+            OpStatus::Stale,
+            "saved pre-#8810 cache must read Stale"
+        );
+        let err = crate::posting::post_setup_unwritten(&back)
+            .map(|_| ())
+            .expect_err("a stale cache must refuse to post");
+        assert!(
+            err.contains(&format!("{name}: inputs moved since generation")),
+            "{err}"
+        );
 
-        History::default().execute(&back, GenerateOperation::new(&back, name).expect("regenerate"));
+        History::default().execute(
+            &back,
+            GenerateOperation::new(&back, name).expect("regenerate"),
+        );
         assert_eq!(status_of(&back, &e), OpStatus::Ok);
         back
     }
@@ -249,8 +338,15 @@ mod tests {
     fn a_contour_cache_saved_before_8810_loads_stale_and_refuses_to_post() {
         let (world, mut h) = world();
         let params = contour(Side::Inside, Link::Retract, Link::Retract);
-        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("bore".into()), params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("bore".into()), params)
+                .expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "C1").expect("generate"),
+        );
         let back = assert_pre_salt_cache_is_stale(&world, "C1");
         crate::posting::post_setup_unwritten(&back).expect("the regenerated Contour posts");
     }
@@ -268,13 +364,41 @@ mod tests {
         const SMALL: &str = "EM-0400-2FL";
         let world = crate::world::new_world();
         let mut h = History::default();
-        let stock = StockShape::Box { dx: 60.0, dy: 50.0, dz: 32.0 };
-        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-        let tool = catalog().into_iter().find(|(n, _)| *n == SMALL).map(|(_, t)| t).expect("catalog");
+        let stock = StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 32.0,
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, stock, Default::default()).expect("stock"),
+        );
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == SMALL)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, SMALL, tool).expect("tool"));
-        h.execute(&world, ImportDxf::from_bytes(&world, None, "u.dxf", U_DXF, &DxfOptions::default()).expect("dxf"));
+        h.execute(
+            &world,
+            ImportDxf::from_bytes(&world, None, "u.dxf", U_DXF, &DxfOptions::default())
+                .expect("dxf"),
+        );
         let mut p = seed_params(OpType::Pocket.ordinal());
-        let OpParams::Pocket { stepover, clearance_z, retract_z, top_z, bottom_z, stepdown, strategy, entry, helix_radius, links, .. } = &mut p else {
+        let OpParams::Pocket {
+            stepover,
+            clearance_z,
+            retract_z,
+            top_z,
+            bottom_z,
+            stepdown,
+            strategy,
+            entry,
+            helix_radius,
+            links,
+            ..
+        } = &mut p
+        else {
             unreachable!("the seed of a 2D Pocket");
         };
         (*stepover, *stepdown, *helix_radius) = (2.0, 5.0, 1.0);
@@ -283,19 +407,48 @@ mod tests {
         (*strategy, *entry) = (PocketStrategy::Zigzag, Entry3D::Helix);
         (links.level, links.pass) = (Link::Clearance, Link::Clearance);
         links.approach.plunge_height = 0.5;
-        let layer = SrcRef::Selection(vec![GeoSel { entity: "u".into(), feature: FeatureSel::SketchLayer("u".into()) }]);
-        h.execute(&world, CreateOperation::new(&world, "P1", SMALL, layer, p).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
+        let layer = SrcRef::Selection(vec![GeoSel {
+            entity: "u".into(),
+            feature: FeatureSel::SketchLayer("u".into()),
+        }]);
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "P1", SMALL, layer, p).expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "P1").expect("generate"),
+        );
         let e = crate::model::find_by_name(&world, "P1").expect("op entity");
-        let notes = crate::model::toolpath_of(&world, &e).expect("cached path").path.notes.clone();
-        assert!(notes.iter().any(|n| n.starts_with(crate::operation::CARRIED_STOCK_NOTE)), "{notes:?}");
-        assert!(notes.iter().any(|n| n.contains("a second dive at the pass start")), "{notes:?}");
+        let notes = crate::model::toolpath_of(&world, &e)
+            .expect("cached path")
+            .path
+            .notes
+            .clone();
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with(crate::operation::CARRIED_STOCK_NOTE)),
+            "{notes:?}"
+        );
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("a second dive at the pass start")),
+            "{notes:?}"
+        );
         assert_pre_salt_cache_is_stale(&world, "P1");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_8810::write(params, &mut h)"), "stamp_full must call the #8810 salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_8810::write(params, &mut h)"),
+            "stamp_full must call the #8810 salt"
+        );
     }
 }

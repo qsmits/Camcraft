@@ -3,12 +3,16 @@
 
 use crate::recorded;
 use camcraft_post::machine::parse_mch;
-use camcraft_post::post::{engine, machine, PostOutput};
+use camcraft_post::post::{PostOutput, engine, machine};
 use std::path::Path;
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path))
-        .expect("fixture")
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(path),
+    )
+    .expect("fixture")
 }
 
 /// One face section on `mch`, with `coolant` as its `PARAM Coolant`
@@ -25,7 +29,12 @@ fn section(op: &str, coolant: &str) -> String {
 
 fn post_stream(mch: &str, stream: &str) -> PostOutput {
     let mch = parse_mch(&read(mch)).expect("machine");
-    engine::run(&read("assets/posts/tormach.cps"), &machine::mirror(&mch), stream).expect("post")
+    engine::run(
+        &read("assets/posts/tormach.cps"),
+        &machine::mirror(&mch),
+        stream,
+    )
+    .expect("post")
 }
 
 /// #3446: an Off ask holds for its own section only; the next section,
@@ -54,7 +63,11 @@ fn tormach_24r_posts_coolant_off_with_no_coolant_word() {
     assert!(coolant_words(&off.program).is_empty(), "{}", off.program);
     let flood = post("assets/machines/tormach-24r.mch", "");
     assert!(flood.warnings.is_empty(), "{:?}", flood.warnings);
-    assert!(coolant_words(&flood.program).is_empty(), "{}", flood.program);
+    assert!(
+        coolant_words(&flood.program).is_empty(),
+        "{}",
+        flood.program
+    );
 }
 
 /// #3446: on a machine that states Flood M8 and Mist M7, Off writes no
@@ -67,23 +80,42 @@ fn tormach_770mx_posts_each_coolant_ask_from_the_machine_list() {
     assert!(coolant_words(&off.program).is_empty(), "{}", off.program);
     let mist = post(m, "PARAM Coolant mist\n");
     assert!(mist.warnings.is_empty(), "{:?}", mist.warnings);
-    assert_eq!(coolant_words(&mist.program), ["M7", "M9"], "{}", mist.program);
+    assert_eq!(
+        coolant_words(&mist.program),
+        ["M7", "M9"],
+        "{}",
+        mist.program
+    );
     let flood = post(m, "");
     assert!(flood.warnings.is_empty(), "{:?}", flood.warnings);
-    assert_eq!(coolant_words(&flood.program), ["M8", "M9"], "{}", flood.program);
+    assert_eq!(
+        coolant_words(&flood.program),
+        ["M8", "M9"],
+        "{}",
+        flood.program
+    );
 }
 
 /// #3446: an ask that the machine cannot serve is refused by name,
 /// never posted as flood.
 #[test]
 fn tormach_refuses_a_coolant_the_machine_does_not_state() {
-    let out = post("assets/machines/tormach-770mx.mch", "PARAM Coolant through-tool\n");
+    let out = post(
+        "assets/machines/tormach-770mx.mch",
+        "PARAM Coolant through-tool\n",
+    );
     assert!(
-        out.warnings.iter().any(|w| w.contains("through-tool") && w.contains("operation F")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("through-tool") && w.contains("operation F")),
         "{:?}",
         out.warnings
     );
-    assert!(!coolant_words(&out.program).contains(&"M8"), "{}", out.program);
+    assert!(
+        !coolant_words(&out.program).contains(&"M8"),
+        "{}",
+        out.program
+    );
 }
 
 /// Each coolant word of a PathPilot program, the 1500MX through-spindle
@@ -100,9 +132,17 @@ fn all_coolant_words(program: &str) -> Vec<&str> {
 /// Tormach page says that `M9` stops it. The golden pins the program.
 #[test]
 fn tormach_1500mx_stops_through_spindle_coolant_with_its_own_word() {
-    let out = post("assets/machines/tormach-1500mx.mch", "PARAM Coolant through-tool\n");
+    let out = post(
+        "assets/machines/tormach-1500mx.mch",
+        "PARAM Coolant through-tool\n",
+    );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(all_coolant_words(&out.program), ["M207", "M210", "M9"], "{}", out.program);
+    assert_eq!(
+        all_coolant_words(&out.program),
+        ["M207", "M210", "M9"],
+        "{}",
+        out.program
+    );
     recorded::app_golden("nc/tormach/tsc_1500mx_face.nc", &out.program);
 }
 
@@ -112,11 +152,25 @@ fn tormach_explain_says_the_through_spindle_coolant_words() {
     let mch = parse_mch(&read("assets/machines/tormach-1500mx.mch")).expect("machine");
     let stream = section("F", "PARAM Coolant through-tool\n");
     let opts = serde_json::json!({ "Explain": true });
-    let out = engine::run_with(&read("assets/posts/tormach.cps"), &machine::mirror(&mch), &stream, &opts).expect("post");
+    let out = engine::run_with(
+        &read("assets/posts/tormach.cps"),
+        &machine::mirror(&mch),
+        &stream,
+        &opts,
+    )
+    .expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    assert!(lines.contains(&"M207 (THROUGH-SPINDLE COOLANT ON)"), "{}", out.program);
-    assert!(lines.contains(&"M210 (THROUGH-SPINDLE COOLANT OFF)"), "{}", out.program);
+    assert!(
+        lines.contains(&"M207 (THROUGH-SPINDLE COOLANT ON)"),
+        "{}",
+        out.program
+    );
+    assert!(
+        lines.contains(&"M210 (THROUGH-SPINDLE COOLANT OFF)"),
+        "{}",
+        out.program
+    );
 }
 
 /// #4519: `M210` belongs to `M207` only. Flood and mist on the 1500MX
@@ -147,8 +201,17 @@ fn tormach_keeps_m9_for_a_shop_stated_through_spindle_word() {
     assert!(file.contains(mist), "the 770MX machine file states Mist M7");
     let mch = parse_mch(&file.replace(mist, &format!("{mist}, {tsc}"))).expect("machine");
     let stream = section("F", "PARAM Coolant through-tool\n");
-    let out = engine::run(&read("assets/posts/tormach.cps"), &machine::mirror(&mch), &stream).expect("post");
+    let out = engine::run(
+        &read("assets/posts/tormach.cps"),
+        &machine::mirror(&mch),
+        &stream,
+    )
+    .expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(all_coolant_words(&out.program), ["M9"], "{}", out.program);
-    assert!(out.program.split_whitespace().any(|w| w == "M64"), "{}", out.program);
+    assert!(
+        out.program.split_whitespace().any(|w| w == "M64"),
+        "{}",
+        out.program
+    );
 }

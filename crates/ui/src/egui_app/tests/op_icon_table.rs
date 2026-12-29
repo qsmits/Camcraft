@@ -18,10 +18,21 @@ fn every_op_kind_has_its_own_svg_mastered_icon() {
     let mut seen = HashSet::new();
     for k in camcraft_app::operation::KindInfo::ALL {
         let icon = crate::egui_app::op_icons::op_icon(k.ty);
-        assert!(seen.insert(icon), "{:?} shares {icon:?} with another kind", k.ty);
+        assert!(
+            seen.insert(icon),
+            "{:?} shares {icon:?} with another kind",
+            k.ty
+        );
         let file = icon.file();
-        assert!(file.starts_with("op-"), "{:?} wears the stand-in {file}.png", k.ty);
-        assert!(svg.join(format!("{file}.svg")).is_file(), "{file}.png has no SVG master");
+        assert!(
+            file.starts_with("op-"),
+            "{:?} wears the stand-in {file}.png",
+            k.ty
+        );
+        assert!(
+            svg.join(format!("{file}.svg")).is_file(),
+            "{file}.png has no SVG master"
+        );
     }
     // No two slots of the table load the same PNG either.
     let files: HashSet<&str> = Icon::ALL.iter().map(|i| i.file()).collect();
@@ -52,17 +63,29 @@ fn every_tool_kind_has_its_own_svg_mastered_icon() {
     use std::collections::HashSet;
     let svg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/ui/svg");
     let kinds = every_tool_kind();
-    assert!(kinds.len() >= 13, "the editor numbers {} tool kinds", kinds.len());
+    assert!(
+        kinds.len() >= 13,
+        "the editor numbers {} tool kinds",
+        kinds.len()
+    );
     let mut seen = HashSet::new();
     for k in kinds {
         let icon = crate::egui_app::tool_icons::tool_icon(k);
         assert!(seen.insert(icon), "{k:?} shares {icon:?} with another kind");
         let file = icon.file();
-        assert!(file.starts_with("tool-"), "{k:?} wears the stand-in {file}.png");
-        assert!(svg.join(format!("{file}.svg")).is_file(), "{file}.png has no SVG master");
+        assert!(
+            file.starts_with("tool-"),
+            "{k:?} wears the stand-in {file}.png"
+        );
+        assert!(
+            svg.join(format!("{file}.svg")).is_file(),
+            "{file}.png has no SVG master"
+        );
         // Never an operation's glyph: Drill the tool is not Drill the op.
         assert!(
-            camcraft_app::operation::KindInfo::ALL.iter().all(|o| crate::egui_app::op_icons::op_icon(o.ty) != icon),
+            camcraft_app::operation::KindInfo::ALL
+                .iter()
+                .all(|o| crate::egui_app::op_icons::op_icon(o.ty) != icon),
             "{k:?} wears an operation's glyph"
         );
     }
@@ -74,17 +97,39 @@ fn every_tool_kind_has_its_own_svg_mastered_icon() {
 fn tree_rows_badges_and_actions_are_svg_mastered() {
     let svg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/ui/svg");
     let ours = [
-        (Icon::Setup, "tree-"), (Icon::Model, "tree-"), (Icon::Stock, "tree-"), (Icon::WorkOffset, "tree-"),
-        (Icon::Fixture, "tree-"), (Icon::Machine, "tree-"), (Icon::OpGroup, "tree-"),
-        (Icon::BadgeNever, "badge-"), (Icon::BadgeOk, "badge-"), (Icon::BadgeStale, "badge-"), (Icon::BadgeWarning, "badge-"),
-        (Icon::BadgeRefused, "badge-"), (Icon::BadgeFailed, "badge-"), (Icon::BadgeSuppressed, "badge-"),
-        (Icon::Generate, "act-"), (Icon::Post, "act-"), (Icon::Simulate, "act-"), (Icon::Toolpaths, "act-"),
-        (Icon::EyeOff, "act-"), (Icon::FrameAll, "act-"), (Icon::DebugInfo, "act-"), (Icon::Report, "act-"),
+        (Icon::Setup, "tree-"),
+        (Icon::Model, "tree-"),
+        (Icon::Stock, "tree-"),
+        (Icon::WorkOffset, "tree-"),
+        (Icon::Fixture, "tree-"),
+        (Icon::Machine, "tree-"),
+        (Icon::OpGroup, "tree-"),
+        (Icon::BadgeNever, "badge-"),
+        (Icon::BadgeOk, "badge-"),
+        (Icon::BadgeStale, "badge-"),
+        (Icon::BadgeWarning, "badge-"),
+        (Icon::BadgeRefused, "badge-"),
+        (Icon::BadgeFailed, "badge-"),
+        (Icon::BadgeSuppressed, "badge-"),
+        (Icon::Generate, "act-"),
+        (Icon::Post, "act-"),
+        (Icon::Simulate, "act-"),
+        (Icon::Toolpaths, "act-"),
+        (Icon::EyeOff, "act-"),
+        (Icon::FrameAll, "act-"),
+        (Icon::DebugInfo, "act-"),
+        (Icon::Report, "act-"),
     ];
     for (icon, prefix) in ours {
         let file = icon.file();
-        assert!(file.starts_with(prefix), "{icon:?} loads {file}.png, not a {prefix}* glyph");
-        assert!(svg.join(format!("{file}.svg")).is_file(), "{file}.png has no SVG master");
+        assert!(
+            file.starts_with(prefix),
+            "{icon:?} loads {file}.png, not a {prefix}* glyph"
+        );
+        assert!(
+            svg.join(format!("{file}.svg")).is_file(),
+            "{file}.png has no SVG master"
+        );
     }
 }
 

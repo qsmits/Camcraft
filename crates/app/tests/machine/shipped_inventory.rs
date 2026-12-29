@@ -95,8 +95,18 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         // #7522: a horizontal A swivel carrying a B table - both turn the work: a mill.
         ("Horizontal 5-axis A/B (G550-style, MMS2)", Kind::Mill),
     ];
-    assert_eq!(camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), expectations.len(), "the pane offers what the tests pin");
-    for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().zip(expectations) {
+    assert_eq!(
+        camcraft_app::posting::shipped_machines()
+            .expect("the shipped machines read")
+            .len(),
+        expectations.len(),
+        "the pane offers what the tests pin"
+    );
+    for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
+        .iter()
+        .zip(expectations)
+    {
         assert_eq!(*name, want_name);
         let m = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(m.is_sane(), "{name} must be a machine this app can check");
@@ -106,9 +116,19 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         // #669: plasma is declared, never inferred - its X/Y/Z reads mill.
         // #1135: so is a sinker EDM (#530: no axis inventory infers an EDM); #1501: so is a wire EDM.
         // #4081: so is a laser cutter.
-        let axes_say =
-            if matches!(want_kind, Kind::Plasma | Kind::SinkerEdm | Kind::WireEdm | Kind::Laser) { Kind::Mill } else { want_kind };
-        assert_eq!(kind(Some(&inferred)), axes_say, "{name}'s axes agree with its word");
+        let axes_say = if matches!(
+            want_kind,
+            Kind::Plasma | Kind::SinkerEdm | Kind::WireEdm | Kind::Laser
+        ) {
+            Kind::Mill
+        } else {
+            want_kind
+        };
+        assert_eq!(
+            kind(Some(&inferred)),
+            axes_say,
+            "{name}'s axes agree with its word"
+        );
     }
 }
 

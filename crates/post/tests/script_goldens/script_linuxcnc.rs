@@ -21,6 +21,11 @@ post_suite!("linuxcnc.cps");
 fn drill_full_diameter_on_a_machine_posts_the_full_diameter_depth() {
     let mch = recorded::repo().join("assets/machines/vmc.mch");
     let nc = recorded::check_on_machine("linuxcnc.cps", "drill_full_diameter", &mch);
-    let cycle = nc.lines().find(|l| l.contains("G73") || l.contains("G83") || l.contains("G81"));
-    assert!(cycle.is_some_and(|l| l.contains("Z-12.803")), "the cycle depth is Z-12.803:\n{nc}");
+    let cycle = nc
+        .lines()
+        .find(|l| l.contains("G73") || l.contains("G83") || l.contains("G81"));
+    assert!(
+        cycle.is_some_and(|l| l.contains("Z-12.803")),
+        "the cycle depth is Z-12.803:\n{nc}"
+    );
 }

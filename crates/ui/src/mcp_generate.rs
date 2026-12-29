@@ -88,7 +88,9 @@ pub(crate) fn take(state: &mut State, request: Request, options: &LiveOptions) -
                 // one it waits to hand over behind the window's own run.
                 let what = match (running.current.as_deref(), running.call.peek()) {
                     (Some(name), _) => name.to_owned(),
-                    (None, Some(name)) => format!("{name}, waiting for the window's own generation"),
+                    (None, Some(name)) => {
+                        format!("{name}, waiting for the window's own generation")
+                    }
                     (None, None) => "waiting for the window's own generation".to_owned(),
                 };
                 request.answer(Some(call.busy_answer(&what)));
@@ -96,7 +98,11 @@ pub(crate) fn take(state: &mut State, request: Request, options: &LiveOptions) -
             None => {
                 state.gen_jobs.live.landed = None;
                 state.gen_jobs.live.replaced = false;
-                state.gen_jobs.live.job = Some(LiveJob { request, call, current: None });
+                state.gen_jobs.live.job = Some(LiveJob {
+                    request,
+                    call,
+                    current: None,
+                });
                 *state.status = "agent: generate (on the background worker)".to_owned();
                 advance(state);
             }
@@ -111,10 +117,18 @@ pub(crate) fn take(state: &mut State, request: Request, options: &LiveOptions) -
 /// operation lands.
 pub(crate) fn advance(state: &mut State) {
     loop {
-        let Some(current) = state.gen_jobs.live.job.as_ref().map(|j| j.current.clone()) else { return };
+        let Some(current) = state.gen_jobs.live.job.as_ref().map(|j| j.current.clone()) else {
+            return;
+        };
         // #2257: an operation of the old document never runs in the new.
         if state.gen_jobs.live.replaced {
-            let reply = state.gen_jobs.live.job.as_ref().map(|j| j.call.replaced()).unwrap_or_default();
+            let reply = state
+                .gen_jobs
+                .live
+                .job
+                .as_ref()
+                .map(|j| j.call.replaced())
+                .unwrap_or_default();
             end(state, reply);
             return;
         }
@@ -124,10 +138,15 @@ pub(crate) fn advance(state: &mut State) {
             if landed.is_none() && state.gen_jobs.holds(&name) {
                 return;
             }
-            let Some(job) = state.gen_jobs.live.job.as_mut() else { return };
+            let Some(job) = state.gen_jobs.live.job.as_mut() else {
+                return;
+            };
             job.current = None;
             let reply = match landed {
-                Some(Landed::Generated) => job.call.landed(&state.world, &mut state.history, &name).err(),
+                Some(Landed::Generated) => job
+                    .call
+                    .landed(&state.world, &mut state.history, &name)
+                    .err(),
                 Some(Landed::Refused(text)) => {
                     job.call.refused(text);
                     None
@@ -147,7 +166,9 @@ pub(crate) fn advance(state: &mut State) {
         if state.gen_jobs.busy() {
             return;
         }
-        let Some(job) = state.gen_jobs.live.job.as_mut() else { return };
+        let Some(job) = state.gen_jobs.live.job.as_mut() else {
+            return;
+        };
         match job.call.next(&state.world) {
             Some(name) => {
                 // Current before the hand-over: a refusal at staging lands

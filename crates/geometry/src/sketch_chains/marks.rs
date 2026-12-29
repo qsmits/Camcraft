@@ -57,8 +57,8 @@ impl Ring {
 
     fn contains(&self, p: Point2) -> bool {
         self.sides().fold(false, |inside, (a, b)| {
-            let over = (a.y > p.y) != (b.y > p.y)
-                && a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) > p.x;
+            let over =
+                (a.y > p.y) != (b.y > p.y) && a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) > p.x;
             inside ^ over
         })
     }
@@ -84,10 +84,7 @@ impl Ring {
         let mut parts = self.cuts(a, b);
         parts.extend([0.0, 1.0]);
         parts.sort_by(f64::total_cmp);
-        let deep = |p: Point2| {
-            self.sides()
-                .all(|(c, d)| off(p, c, d) > DEEP * self.size())
-        };
+        let deep = |p: Point2| self.sides().all(|(c, d)| off(p, c, d) > DEEP * self.size());
         parts.windows(2).any(|w| {
             let middle = along(a, b, 0.5 * (w[0] + w[1]));
             self.contains(middle) && deep(middle)
@@ -224,8 +221,9 @@ impl Pieces {
             let on = |q: Point2| cross(u, sub(q, own.a)).abs() <= 0.01 * dot(u, u);
             p.shape == Shape::Line && on(p.a) && on(p.b)
         };
-        self.all.iter().enumerate().any(|(j, p)| {
-            j != i && dist(p.a, at).min(dist(p.b, at)) <= near && !goes_on(p)
-        })
+        self.all
+            .iter()
+            .enumerate()
+            .any(|(j, p)| j != i && dist(p.a, at).min(dist(p.b, at)) <= near && !goes_on(p))
     }
 }

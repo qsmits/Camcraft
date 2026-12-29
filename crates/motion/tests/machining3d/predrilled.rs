@@ -18,7 +18,8 @@ use camcraft_motion::links::{Approach, Links};
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{PassStart, PocketStrategy, PreHole};
 use camcraft_motion::machining3d::{
-    PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, Pocket3DParams, pocket3d_open_prev, pocket3d_predrilled,
+    PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, Pocket3DParams,
+    pocket3d_open_prev, pocket3d_predrilled,
 };
 use camcraft_motion::stock_sim::{Columns, Dexel};
 
@@ -40,12 +41,30 @@ fn square(x0: f64, y0: f64, s: f64) -> Region {
 
 /// The closed box `lo..hi`, outward normals.
 fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
-        .into_iter()
-        .flatten()
-        .collect()
+    let v = |i: usize| {
+        Point3::new(
+            [lo[0], hi[0]][i & 1],
+            [lo[1], hi[1]][(i >> 1) & 1],
+            [lo[2], hi[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// A floor plate under the pocket.
@@ -55,7 +74,14 @@ fn model() -> Vec<Triangle> {
 
 fn params(strategy: PocketStrategy, predrilled: bool, center_cutting: bool) -> Pocket3DParams {
     Pocket3DParams {
-        links: Links { approach: Approach { predrilled, center_cutting, ..Links::ROUGH3D.approach }, ..Links::ROUGH3D },
+        links: Links {
+            approach: Approach {
+                predrilled,
+                center_cutting,
+                ..Links::ROUGH3D.approach
+            },
+            ..Links::ROUGH3D
+        },
         tool_diameter: 2.0 * R,
         stepover: 2.4,
         stock_to_leave: 0.0,
@@ -76,7 +102,10 @@ fn params(strategy: PocketStrategy, predrilled: bool, center_cutting: bool) -> P
 }
 
 fn hole(floor: f64) -> PreHole {
-    PreHole { at: Point2::new(HX, HY), floor }
+    PreHole {
+        at: Point2::new(HX, HY),
+        floor,
+    }
 }
 
 fn run(p: &Pocket3DParams, holes: &[PreHole]) -> Toolpath {
@@ -85,7 +114,10 @@ fn run(p: &Pocket3DParams, holes: &[PreHole]) -> Toolpath {
 
 /// The moves that take the tool down while it cuts or feeds.
 fn descents(t: &Toolpath) -> Vec<&Move> {
-    t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9)
+        .collect()
 }
 
 fn vertical(m: &Move) -> bool {
@@ -150,18 +182,44 @@ fn a_proved_hole_is_plunged_at_every_level_and_no_helix_is_left() {
     for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
         let p = params(strategy, true, true);
         let plain = run(&p, &[]);
-        assert!(descents(&plain).iter().any(|m| !vertical(m)), "{strategy:?}: the pocket without a hole bores its own entry");
-        assert_eq!(levels(&plain).len(), 3, "three levels: {:?}", levels(&plain));
+        assert!(
+            descents(&plain).iter().any(|m| !vertical(m)),
+            "{strategy:?}: the pocket without a hole bores its own entry"
+        );
+        assert_eq!(
+            levels(&plain).len(),
+            3,
+            "three levels: {:?}",
+            levels(&plain)
+        );
 
         let t = run(&p, &[hole(0.0)]);
         let down = descents(&t);
-        assert!(!down.is_empty() && down.iter().all(|m| vertical(m) && near_hole(m)), "{strategy:?}: each descent is a plunge at the hole: {down:?}");
+        assert!(
+            !down.is_empty() && down.iter().all(|m| vertical(m) && near_hole(m)),
+            "{strategy:?}: each descent is a plunge at the hole: {down:?}"
+        );
         assert_eq!(levels(&t), levels(&plain));
         for z in levels(&t) {
-            assert!(down_the_hole(first_onto(&t, z)), "{strategy:?}: the level at Z {z} is entered down the hole");
+            assert!(
+                down_the_hole(first_onto(&t, z)),
+                "{strategy:?}: the level at Z {z} is entered down the hole"
+            );
         }
-        assert!(cut_length(&t) >= cut_length(&plain) * 0.98, "no cut is lost: {} against {}", cut_length(&t), cut_length(&plain));
-        assert!(noted(&t, "entry: down the pre-drilled hole at (10.000, 12.000), open to Z 0.000 - a straight plunge"), "{:?}", t.notes);
+        assert!(
+            cut_length(&t) >= cut_length(&plain) * 0.98,
+            "no cut is lost: {} against {}",
+            cut_length(&t),
+            cut_length(&plain)
+        );
+        assert!(
+            noted(
+                &t,
+                "entry: down the pre-drilled hole at (10.000, 12.000), open to Z 0.000 - a straight plunge"
+            ),
+            "{:?}",
+            t.notes
+        );
         assert!(!noted(&t, "not used"), "{:?}", t.notes);
     }
 }
@@ -175,10 +233,16 @@ fn off_or_with_no_hole_the_path_is_the_plain_ladder() {
         let off = params(strategy, false, true);
         let base = pocket3d_open_prev(&model(), &fp, None, &off, None).expect("plain");
         let with_hole = run(&off, &[hole(0.0)]);
-        assert!(same_moves(&base, &with_hole), "{strategy:?}: the flag off reads no hole");
+        assert!(
+            same_moves(&base, &with_hole),
+            "{strategy:?}: the flag off reads no hole"
+        );
         let on = params(strategy, true, true);
         let no_hole = run(&on, &[]);
-        assert!(same_moves(&base, &no_hole), "{strategy:?}: no hole changes no move");
+        assert!(
+            same_moves(&base, &no_hole),
+            "{strategy:?}: no hole changes no move"
+        );
         assert!(!noted(&with_hole, "pre-drilled") && !noted(&no_hole, "pre-drilled"));
     }
 }
@@ -189,9 +253,15 @@ fn off_or_with_no_hole_the_path_is_the_plain_ladder() {
 fn a_shallow_hole_serves_only_the_levels_it_is_open_to() {
     let t = run(&params(PocketStrategy::Waterline, true, true), &[hole(4.0)]);
     assert!(down_the_hole(first_onto(&t, 8.0)) && down_the_hole(first_onto(&t, 4.0)));
-    assert!(!down_the_hole(first_onto(&t, 0.0)), "the level under the hole's floor is not plunged");
     assert!(
-        noted(&t, "pre-drilled entry not used here - the deepest proved hole is open only to Z 4.000, above this level at Z 0.000; the asked entry stands"),
+        !down_the_hole(first_onto(&t, 0.0)),
+        "the level under the hole's floor is not plunged"
+    );
+    assert!(
+        noted(
+            &t,
+            "pre-drilled entry not used here - the deepest proved hole is open only to Z 4.000, above this level at Z 0.000; the asked entry stands"
+        ),
         "{:?}",
         t.notes
     );
@@ -203,12 +273,28 @@ fn a_shallow_hole_serves_only_the_levels_it_is_open_to() {
 #[test]
 fn a_hole_where_the_tool_does_not_fit_is_not_used() {
     let p = params(PocketStrategy::Waterline, true, true);
-    let near_wall = PreHole { at: Point2::new(1.0, 20.0), floor: 0.0 };
+    let near_wall = PreHole {
+        at: Point2::new(1.0, 20.0),
+        floor: 0.0,
+    };
     let t = run(&p, &[near_wall]);
     assert!(same_moves(&t, &run(&p, &[])), "the plan is not changed");
-    assert!(noted(&t, "no hole open to Z 8.000 lies where the tool stands clear of the part"), "{:?}", t.notes);
-    let bad = PreHole { at: Point2::new(f64::NAN, 20.0), floor: 0.0 };
-    assert!(same_moves(&run(&p, &[bad]), &run(&p, &[])), "a hole that is not finite is no hole");
+    assert!(
+        noted(
+            &t,
+            "no hole open to Z 8.000 lies where the tool stands clear of the part"
+        ),
+        "{:?}",
+        t.notes
+    );
+    let bad = PreHole {
+        at: Point2::new(f64::NAN, 20.0),
+        floor: 0.0,
+    };
+    assert!(
+        same_moves(&run(&p, &[bad]), &run(&p, &[])),
+        "a hole that is not finite is no hole"
+    );
 }
 
 /// The cases this slice does not read keep the asked entry, move for
@@ -217,16 +303,34 @@ fn a_hole_where_the_tool_does_not_fit_is_not_used() {
 fn the_cases_not_read_keep_the_asked_entry_by_name() {
     let not_cc = params(PocketStrategy::Waterline, true, false);
     let t = run(&not_cc, &[hole(0.0)]);
-    assert!(same_moves(&t, &run(&not_cc, &[])) && noted(&t, PREDRILLED_NOT_CENTER_CUTTING), "{:?}", t.notes);
+    assert!(
+        same_moves(&t, &run(&not_cc, &[])) && noted(&t, PREDRILLED_NOT_CENTER_CUTTING),
+        "{:?}",
+        t.notes
+    );
 
-    let outside = Pocket3DParams { pass_start: PassStart::Outside, ..params(PocketStrategy::Waterline, true, true) };
+    let outside = Pocket3DParams {
+        pass_start: PassStart::Outside,
+        ..params(PocketStrategy::Waterline, true, true)
+    };
     let t = run(&outside, &[hole(0.0)]);
-    assert!(same_moves(&t, &run(&outside, &[])) && noted(&t, PREDRILLED_PASS_START), "{:?}", t.notes);
+    assert!(
+        same_moves(&t, &run(&outside, &[])) && noted(&t, PREDRILLED_PASS_START),
+        "{:?}",
+        t.notes
+    );
 
     // One level: the HSM plan is slow in a debug build.
-    let hsm = Pocket3DParams { stepdown: 50.0, ..params(PocketStrategy::Adaptive, true, true) };
+    let hsm = Pocket3DParams {
+        stepdown: 50.0,
+        ..params(PocketStrategy::Adaptive, true, true)
+    };
     let t = run(&hsm, &[hole(0.0)]);
-    assert!(same_moves(&t, &run(&hsm, &[])) && noted(&t, PREDRILLED_HSM), "{:?}", t.notes);
+    assert!(
+        same_moves(&t, &run(&hsm, &[])) && noted(&t, PREDRILLED_HSM),
+        "{:?}",
+        t.notes
+    );
 }
 
 /// Zigzag rows are not closed rings: the plan takes the 2-D pocket's
@@ -235,9 +339,17 @@ fn the_cases_not_read_keep_the_asked_entry_by_name() {
 fn zigzag_levels_are_entered_down_the_hole() {
     let t = run(&params(PocketStrategy::Zigzag, true, true), &[hole(0.0)]);
     for z in levels(&t) {
-        assert!(down_the_hole(first_onto(&t, z)), "the level at Z {z} is entered down the hole: {:?}", t.notes);
+        assert!(
+            down_the_hole(first_onto(&t, z)),
+            "the level at Z {z} is entered down the hole: {:?}",
+            t.notes
+        );
     }
-    assert!(noted(&t, "entry: down the pre-drilled hole"), "{:?}", t.notes);
+    assert!(
+        noted(&t, "entry: down the pre-drilled hole"),
+        "{:?}",
+        t.notes
+    );
 }
 
 /// With the re-machining mask of the program ahead (the stock with the
@@ -259,10 +371,19 @@ fn the_mask_of_the_drilled_stock_does_not_hide_the_hole() {
     let p = params(PocketStrategy::Waterline, true, true);
     let fp = square(0.0, 0.0, 40.0);
     let mask = Columns::of_grid(&d);
-    let t = pocket3d_predrilled(&model(), &fp, None, &p, Some(&mask), &[hole(0.0)]).expect("masked 3D pocket");
+    let t = pocket3d_predrilled(&model(), &fp, None, &p, Some(&mask), &[hole(0.0)])
+        .expect("masked 3D pocket");
     assert_eq!(levels(&t).len(), 3, "{:?}", levels(&t));
     for z in levels(&t) {
-        assert!(down_the_hole(first_onto(&t, z)), "the level at Z {z} is entered down the hole: {:?}", t.notes);
+        assert!(
+            down_the_hole(first_onto(&t, z)),
+            "the level at Z {z} is entered down the hole: {:?}",
+            t.notes
+        );
     }
-    assert!(!noted(&t, "a second dive"), "the cut leaves the hole on the plane: {:?}", t.notes);
+    assert!(
+        !noted(&t, "a second dive"),
+        "the cut leaves the hole on the plane: {:?}",
+        t.notes
+    );
 }

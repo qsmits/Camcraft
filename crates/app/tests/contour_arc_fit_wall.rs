@@ -21,8 +21,14 @@ fn skin(climb: bool) -> camcraft_app::schema::Toolpath {
     let mut history = History::default();
     let stock = SetStock::new(
         &world,
-        StockShape::Cylinder { diameter: 30.0, height: 10.0 },
-        Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q },
+        StockShape::Cylinder {
+            diameter: 30.0,
+            height: 10.0,
+        },
+        Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: IDENTITY_Q,
+        },
     );
     history.execute(&world, stock.expect("cylinder stock"));
     let em = catalog()
@@ -30,7 +36,10 @@ fn skin(climb: bool) -> camcraft_app::schema::Toolpath {
         .find(|(n, _)| *n == "EM-0400-2FL")
         .map(|(_, t)| t)
         .expect("catalog entry");
-    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", em).expect("tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", em).expect("tool"),
+    );
     let params = OpParams::Contour {
         floor_stock: 0.0,
         tilt: None,
@@ -51,7 +60,8 @@ fn skin(climb: bool) -> camcraft_app::schema::Toolpath {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -60,7 +70,10 @@ fn skin(climb: bool) -> camcraft_app::schema::Toolpath {
     };
     let op = CreateOperation::new(&world, "Skin1", "EM-0400-2FL", SrcRef::Stock, params);
     history.execute(&world, op.expect("operation"));
-    history.execute(&world, GenerateOperation::new(&world, "Skin1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Skin1").expect("generate"),
+    );
     model::find_by_name(&world, "Skin1")
         .and_then(|e| model::toolpath_of(&world, &e))
         .expect("cache")
@@ -86,7 +99,11 @@ fn coarse_arc_fit_on_a_round_wall_verifies_clean_both_ways() {
             if let Some(a) = &m.arc {
                 let rf = (m.from.x - a.center.x).hypot(m.from.y - a.center.y);
                 let rt = (m.to.x - a.center.x).hypot(m.to.y - a.center.y);
-                assert!((rf - rt).abs() <= 1e-3 + 1e-6, "climb={climb}: an arc ends {} mm off its circle", (rf - rt).abs());
+                assert!(
+                    (rf - rt).abs() <= 1e-3 + 1e-6,
+                    "climb={climb}: an arc ends {} mm off its circle",
+                    (rf - rt).abs()
+                );
             }
         }
     }

@@ -6,7 +6,9 @@
 //!
 //! Gate map (M4.4): covers app::fixture, sim::fixture, app::operation, app::posting, sim::verify.
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock, TagFixture};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, SetStock, TagFixture,
+};
 use camcraft_app::fixture;
 use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::model;
@@ -29,10 +31,26 @@ fn face_world() -> (flecs_ecs::prelude::World, History) {
     let mut history = History::default();
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
+    );
     history.execute(
         &world,
         CreateOperation::new(
@@ -44,7 +62,8 @@ fn face_world() -> (flecs_ecs::prelude::World, History) {
                 floor_stock: 0.0,
                 holes: Default::default(),
                 tilt: None,
-                blend_turns: false, blend_radius: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(19.5),
@@ -58,19 +77,38 @@ fn face_world() -> (flecs_ecs::prelude::World, History) {
         )
         .expect("face op"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("generate"),
+    );
     (world, history)
 }
 
 /// A closed, outward box: 12 facets on 8 exact corners.
 fn cube(lo: Point3, hi: Point3) -> Vec<Triangle> {
     let c = |i: usize| {
-        p(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })
+        p(
+            if i & 1 == 0 { lo.x } else { hi.x },
+            if i & 2 == 0 { lo.y } else { hi.y },
+            if i & 4 == 0 { lo.z } else { hi.z },
+        )
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
     quads
         .iter()
-        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
+        .flat_map(|q| {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
+                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
+            ]
+        })
         .collect()
 }
 
@@ -91,13 +129,21 @@ fn vise(world: &flecs_ecs::prelude::World, gap: f64) -> Vec<Triangle> {
     let (x0, y0, x1, y1) = path_xy(world);
     let edge = 2.0 + gap; // the 4 mm cutter's radius, plus the gap
     let (xa, xb) = (x0 - 10.0, x1 + 10.0);
-    let mut t = cube(p(xa, y0 - edge - 20.0, -15.0), p(xb, y1 + edge + 20.0, -5.0));
+    let mut t = cube(
+        p(xa, y0 - edge - 20.0, -15.0),
+        p(xb, y1 + edge + 20.0, -5.0),
+    );
     t.extend(cube(p(xa, y0 - edge - 20.0, -5.0), p(xb, y0 - edge, 21.0)));
     t.extend(cube(p(xa, y1 + edge, -5.0), p(xb, y1 + edge + 20.0, 21.0)));
     t
 }
 
-fn plant(world: &flecs_ecs::prelude::World, history: &mut History, name: &str, tris: Vec<Triangle>) {
+fn plant(
+    world: &flecs_ecs::prelude::World,
+    history: &mut History,
+    name: &str,
+    tris: Vec<Triangle>,
+) {
     let e = model::spawn(world, name);
     model::set_facets(world, &e, tris.into());
     model::set_rev(world, &e, 1);
@@ -105,13 +151,18 @@ fn plant(world: &flecs_ecs::prelude::World, history: &mut History, name: &str, t
 }
 
 fn struck(problems: &[String]) -> bool {
-    problems.iter().any(|pr| pr.starts_with("Face1:") && pr.contains("strikes a fixture"))
+    problems
+        .iter()
+        .any(|pr| pr.starts_with("Face1:") && pr.contains("strikes a fixture"))
 }
 
 #[test]
 fn a_face_pass_between_closed_vise_jaws_posts() {
     let (world, mut history) = face_world();
-    assert!(posting::verification_gate(&world).is_empty(), "a clean world posts");
+    assert!(
+        posting::verification_gate(&world).is_empty(),
+        "a clean world posts"
+    );
     plant(&world, &mut history, "Vise1", vise(&world, 3.0));
     let boxes = fixture::boxes_for(&world, None);
     assert_eq!(boxes.len(), 1, "one vise, one box");
@@ -121,14 +172,22 @@ fn a_face_pass_between_closed_vise_jaws_posts() {
         "the vise's box covers the whole pass"
     );
     let problems = posting::verification_gate(&world);
-    assert!(problems.is_empty(), "the jaws' real steel stands 3 mm off the cutter: {problems:?}");
+    assert!(
+        problems.is_empty(),
+        "the jaws' real steel stands 3 mm off the cutter: {problems:?}"
+    );
     // Generation speaks the gate's verdict (M13.8 owed): regenerated
     // with the vise planted, the pass carries no fixture warning.
-    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("regenerate"),
+    );
     let op = model::find_by_name(&world, "Face1").expect("Face1");
     let warns = model::toolpath_of(&world, &op).expect("generated").warnings;
     assert!(
-        !warns.iter().any(|w| matches!(w, Warning::FixtureHit { .. })),
+        !warns
+            .iter()
+            .any(|w| matches!(w, Warning::FixtureHit { .. })),
         "generation must not convict the gap pass either: {warns:?}"
     );
 }
@@ -139,7 +198,10 @@ fn the_same_vise_as_an_open_sheet_keeps_the_box_verdict() {
     let mut open = vise(&world, 3.0);
     open.truncate(open.len() - 2); // a jaw face missing: no inside to speak of
     plant(&world, &mut history, "Vise1", open);
-    assert!(struck(&posting::verification_gate(&world)), "an open mesh is judged by its box");
+    assert!(
+        struck(&posting::verification_gate(&world)),
+        "an open mesh is judged by its box"
+    );
 }
 
 #[test]
@@ -149,9 +211,20 @@ fn a_jaw_moved_into_the_pass_still_blocks_the_post() {
     // side's outermost pass.
     plant(&world, &mut history, "Vise1", vise(&world, -1.0));
     let problems = posting::verification_gate(&world);
-    assert!(struck(&problems), "the gate must name op and hit: {problems:?}");
-    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    assert!(
+        struck(&problems),
+        "the gate must name op and hit: {problems:?}"
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("regenerate"),
+    );
     let op = model::find_by_name(&world, "Face1").expect("Face1");
     let warns = model::toolpath_of(&world, &op).expect("generated").warnings;
-    assert!(warns.iter().any(|w| matches!(w, Warning::FixtureHit { .. })), "and generation warns: {warns:?}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::FixtureHit { .. })),
+        "and generation warns: {warns:?}"
+    );
 }

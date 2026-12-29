@@ -14,13 +14,15 @@
 
 use camcraft_post::cl::{ArcPlane, CompSide, CycleKind, MoveKind};
 use camcraft_post::post::cnc::{self, CycleRec, MoveRec, Record};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 pub const ORIGIN: [f64; 3] = [10.0, 20.0, 0.0];
 
 pub fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 pub fn read(rel: &str) -> String {
@@ -34,7 +36,8 @@ pub fn cps(stem: &str) -> String {
 /// The shipped 3-axis machine, stating `letters` inverted the way the
 /// mirror does (`invertedAxes`).
 pub fn machine(letters: &[&str]) -> Value {
-    let mut m: Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
+    let mut m: Value =
+        serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     if !letters.is_empty()
         && let Some(o) = m.as_object_mut()
     {
@@ -44,7 +47,17 @@ pub fn machine(letters: &[&str]) -> Value {
 }
 
 pub fn mv(kind: MoveKind, p: [f64; 3], feed: Option<f64>) -> Record {
-    Record::Move(MoveRec { kind, x: p[0], y: p[1], z: p[2], feed, center: None, ccw: false, plane: ArcPlane::Xy, abc: None })
+    Record::Move(MoveRec {
+        kind,
+        x: p[0],
+        y: p[1],
+        z: p[2],
+        feed,
+        center: None,
+        ccw: false,
+        plane: ArcPlane::Xy,
+        abc: None,
+    })
 }
 
 pub fn arc(p: [f64; 3], center: (f64, f64), ccw: bool, plane: ArcPlane) -> Record {
@@ -65,19 +78,55 @@ pub fn arc(p: [f64; 3], center: (f64, f64), ccw: bool, plane: ArcPlane) -> Recor
 pub fn probe_records() -> Vec<Record> {
     use MoveKind::{Feed, Plunge, Rapid};
     let mut r = vec![
-        Record::Param { name: "OperationName".into(), value: json!("Mirror probe") },
-        Record::Param { name: "SpindleSpeed".into(), value: json!(8000) },
-        Record::Param { name: "WorkOffset".into(), value: json!("G54") },
-        Record::Param { name: "OriginX".into(), value: json!(ORIGIN[0]) },
-        Record::Param { name: "OriginY".into(), value: json!(ORIGIN[1]) },
-        Record::Param { name: "OriginZ".into(), value: json!(ORIGIN[2]) },
-        Record::Param { name: "StockXYLeft".into(), value: json!(0.0) },
-        Record::Param { name: "StockXYRight".into(), value: json!(80.0) },
-        Record::Param { name: "StockXYFront".into(), value: json!(0.0) },
-        Record::Param { name: "StockXYBack".into(), value: json!(60.0) },
+        Record::Param {
+            name: "OperationName".into(),
+            value: json!("Mirror probe"),
+        },
+        Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(8000),
+        },
+        Record::Param {
+            name: "WorkOffset".into(),
+            value: json!("G54"),
+        },
+        Record::Param {
+            name: "OriginX".into(),
+            value: json!(ORIGIN[0]),
+        },
+        Record::Param {
+            name: "OriginY".into(),
+            value: json!(ORIGIN[1]),
+        },
+        Record::Param {
+            name: "OriginZ".into(),
+            value: json!(ORIGIN[2]),
+        },
+        Record::Param {
+            name: "StockXYLeft".into(),
+            value: json!(0.0),
+        },
+        Record::Param {
+            name: "StockXYRight".into(),
+            value: json!(80.0),
+        },
+        Record::Param {
+            name: "StockXYFront".into(),
+            value: json!(0.0),
+        },
+        Record::Param {
+            name: "StockXYBack".into(),
+            value: json!(60.0),
+        },
         // #1633: the section states its clearance, as `post::dump` does.
-        Record::Param { name: "ClearancePlane".into(), value: json!(5.0) },
-        Record::Tool { number: 1, name: "6MM END MILL".into() },
+        Record::Param {
+            name: "ClearancePlane".into(),
+            value: json!(5.0),
+        },
+        Record::Tool {
+            number: 1,
+            name: "6MM END MILL".into(),
+        },
         Record::Section { begin: true },
         mv(Rapid, [30.0, 30.0, 5.0], None),
         mv(Plunge, [30.0, 30.0, -1.0], Some(200.0)),
@@ -93,11 +142,19 @@ pub fn probe_records() -> Vec<Record> {
         arc([35.0, 35.0, -1.0], (35.0, 40.0), true, ArcPlane::Xy),
         // Control compensation: engage on a straight lead, a compensated
         // arc, cancel on a straight lead-out.
-        Record::Comp { side: Some(CompSide::Left), radius_mm: 3.0, wear: false },
+        Record::Comp {
+            side: Some(CompSide::Left),
+            radius_mm: 3.0,
+            wear: false,
+        },
         mv(Feed, [35.0, 30.0, -1.0], Some(600.0)),
         mv(Feed, [20.0, 30.0, -1.0], Some(600.0)),
         arc([20.0, 10.0, -1.0], (20.0, 20.0), true, ArcPlane::Xy),
-        Record::Comp { side: None, radius_mm: 3.0, wear: false },
+        Record::Comp {
+            side: None,
+            radius_mm: 3.0,
+            wear: false,
+        },
         mv(Feed, [35.0, 10.0, -1.0], Some(600.0)),
         mv(Rapid, [35.0, 10.0, 5.0], None),
     ];
@@ -150,7 +207,11 @@ fn normal(plane: u8) -> [f64; 3] {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -235,7 +296,13 @@ pub fn cam_events(records: &[Record]) -> Vec<Event> {
 /// reader does not model, so an unexpected dialect turn cannot pass.
 pub fn controller_events(program: &str, flip: [bool; 3]) -> Vec<Event> {
     let sign = |i: usize| if flip[i] { -1.0 } else { 1.0 };
-    let phys = |c: [f64; 3]| [sign(0) * c[0] + ORIGIN[0], sign(1) * c[1] + ORIGIN[1], sign(2) * c[2] + ORIGIN[2]];
+    let phys = |c: [f64; 3]| {
+        [
+            sign(0) * c[0] + ORIGIN[0],
+            sign(1) * c[1] + ORIGIN[1],
+            sign(2) * c[2] + ORIGIN[2],
+        ]
+    };
     let mut ev = Vec::new();
     let (mut pos, mut motion, mut plane, mut in_cycle) = ([0.0f64; 3], 0u32, 17u8, false);
     let mut comp_pending: Option<u32> = None;
@@ -248,7 +315,11 @@ pub fn controller_events(program: &str, flip: [bool; 3]) -> Vec<Event> {
     let mut lifted = false;
     for line in program.lines() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('(') || line.starts_with('%') || line.starts_with('O') {
+        if line.is_empty()
+            || line.starts_with('(')
+            || line.starts_with('%')
+            || line.starts_with('O')
+        {
             continue;
         }
         let words: Vec<(char, f64)> = line
@@ -259,11 +330,18 @@ pub fn controller_events(program: &str, flip: [bool; 3]) -> Vec<Event> {
                 ch.as_str().parse::<f64>().ok().map(|v| (l, v))
             })
             .collect();
-        let gs: Vec<u32> = words.iter().filter(|(l, _)| *l == 'G').map(|(_, v)| (v * 10.0).round() as u32).collect();
+        let gs: Vec<u32> = words
+            .iter()
+            .filter(|(l, _)| *l == 'G')
+            .map(|(_, v)| (v * 10.0).round() as u32)
+            .collect();
         if gs.contains(&280) {
             continue; // the reference return home is no part of the path
         }
-        assert!(!gs.contains(&910), "incremental mode is not modelled: {line}");
+        assert!(
+            !gs.contains(&910),
+            "incremental mode is not modelled: {line}"
+        );
         if gs.contains(&530) {
             lifted = true;
             continue;
@@ -306,7 +384,11 @@ pub fn controller_events(program: &str, flip: [bool; 3]) -> Vec<Event> {
             continue;
         }
         xy_known = true;
-        let end = [x.unwrap_or(pos[0]), y.unwrap_or(pos[1]), z.unwrap_or(pos[2])];
+        let end = [
+            x.unwrap_or(pos[0]),
+            y.unwrap_or(pos[1]),
+            z.unwrap_or(pos[2]),
+        ];
         if let Some(g) = comp_pending.take() {
             assert_eq!(motion, 10, "comp engages on a G1: {line}");
             // The controller offsets left (G41) / right (G42) of its own
@@ -314,15 +396,27 @@ pub fn controller_events(program: &str, flip: [bool; 3]) -> Vec<Event> {
             // which side that is there.
             let d = [end[0] - pos[0], end[1] - pos[1], 0.0];
             let left = [-d[1], d[0], 0.0];
-            let off = if g == 410 { left } else { [-left[0], -left[1], 0.0] };
+            let off = if g == 410 {
+                left
+            } else {
+                [-left[0], -left[1], 0.0]
+            };
             let dp = [sign(0) * d[0], sign(1) * d[1], 0.0];
             let op = [sign(0) * off[0], sign(1) * off[1], 0.0];
-            let side = if cross(dp, op)[2] > 0.0 { CompSide::Left } else { CompSide::Right };
+            let side = if cross(dp, op)[2] > 0.0 {
+                CompSide::Left
+            } else {
+                CompSide::Right
+            };
             ev.push(Event::Engage(side));
         }
         let pts = match motion {
             20 | 30 => {
-                let (i, j, k) = (get('I').unwrap_or(0.0), get('J').unwrap_or(0.0), get('K').unwrap_or(0.0));
+                let (i, j, k) = (
+                    get('I').unwrap_or(0.0),
+                    get('J').unwrap_or(0.0),
+                    get('K').unwrap_or(0.0),
+                );
                 let c = [pos[0] + i, pos[1] + j, pos[2] + k];
                 arc_points(pos, end, c, normal(plane), motion == 30)
             }
@@ -336,18 +430,29 @@ pub fn controller_events(program: &str, flip: [bool; 3]) -> Vec<Event> {
 
 /// The two event lists agree within `tol` mm, event by event.
 pub fn assert_same_path(want: &[Event], got: &[Event], tol: f64, what: &str) {
-    assert_eq!(want.len(), got.len(), "{what}: event count\nwant {want:?}\ngot  {got:?}");
+    assert_eq!(
+        want.len(),
+        got.len(),
+        "{what}: event count\nwant {want:?}\ngot  {got:?}"
+    );
     for (n, (a, b)) in want.iter().zip(got).enumerate() {
         match (a, b) {
             (Event::Motion(pa), Event::Motion(pb)) => {
                 assert_eq!(pa.len(), pb.len(), "{what}: event {n} sample count");
                 for (p, q) in pa.iter().zip(pb) {
-                    let d = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
-                    assert!(d <= tol, "{what}: event {n} strays {d:.4} mm: CAM {p:?} vs machine {q:?}");
+                    let d = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2))
+                        .sqrt();
+                    assert!(
+                        d <= tol,
+                        "{what}: event {n} strays {d:.4} mm: CAM {p:?} vs machine {q:?}"
+                    );
                 }
             }
             (Event::Hole(p), Event::Hole(q)) => {
-                assert!((p[0] - q[0]).abs() <= tol && (p[1] - q[1]).abs() <= tol, "{what}: hole {n}: {p:?} vs {q:?}");
+                assert!(
+                    (p[0] - q[0]).abs() <= tol && (p[1] - q[1]).abs() <= tol,
+                    "{what}: hole {n}: {p:?} vs {q:?}"
+                );
             }
             _ => assert_eq!(a, b, "{what}: event {n}"),
         }

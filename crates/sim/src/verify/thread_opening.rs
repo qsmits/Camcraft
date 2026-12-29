@@ -56,7 +56,9 @@ fn classify(bore: &ThreadBore, bottom: f64, t: &Triangle, face: Face) -> Patch {
         return Patch::Other;
     }
     if face.normal.z.abs() <= 0.1
-        && [t.a, t.b, t.c].iter().all(|&v| (bore.rho(v) - bore.minor).abs() <= CHORD_CREDIT)
+        && [t.a, t.b, t.c]
+            .iter()
+            .all(|&v| (bore.rho(v) - bore.minor).abs() <= CHORD_CREDIT)
     {
         return Patch::Rim;
     }
@@ -64,12 +66,16 @@ fn classify(bore: &ThreadBore, bottom: f64, t: &Triangle, face: Face) -> Patch {
         return Patch::Other;
     }
     if face.normal.z.abs() <= PLANE_TOL {
-        let offset = (face.normal.x * (t.a.x - bore.xy.x) + face.normal.y * (t.a.y - bore.xy.y)).abs();
+        let offset =
+            (face.normal.x * (t.a.x - bore.xy.x) + face.normal.y * (t.a.y - bore.xy.y)).abs();
         if offset < bore.minor - CHORD_CREDIT {
             return Patch::Side;
         }
     }
-    if face.normal.z >= 1.0 - PLANE_TOL && face.hi - face.lo <= PLANE_TOL && face.hi < bore.top - PLANE_TOL {
+    if face.normal.z >= 1.0 - PLANE_TOL
+        && face.hi - face.lo <= PLANE_TOL
+        && face.hi < bore.top - PLANE_TOL
+    {
         return Patch::Floor;
     }
     Patch::Other
@@ -77,14 +83,17 @@ fn classify(bore: &ThreadBore, bottom: f64, t: &Triangle, face: Face) -> Patch {
 
 fn key(p: Point3) -> Option<Vertex> {
     let xyz = [p.x, p.y, p.z].map(|v| (v * SCALE).round());
-    xyz.iter().all(|&v| v.is_finite() && v.abs() < i64::MAX as f64)
+    xyz.iter()
+        .all(|&v| v.is_finite() && v.abs() < i64::MAX as f64)
         .then(|| xyz.map(|v| v as i64))
 }
 
 fn neighbours(facets: &[Triangle]) -> Vec<Vec<usize>> {
     let mut edges: HashMap<Edge, Vec<(usize, bool)>> = HashMap::new();
     for (i, t) in facets.iter().enumerate() {
-        let [Some(a), Some(b), Some(c)] = [t.a, t.b, t.c].map(key) else { continue };
+        let [Some(a), Some(b), Some(c)] = [t.a, t.b, t.c].map(key) else {
+            continue;
+        };
         if a == b || b == c || c == a {
             continue;
         }
@@ -96,7 +105,8 @@ fn neighbours(facets: &[Triangle]) -> Vec<Vec<usize>> {
     let mut links = vec![Vec::new(); facets.len()];
     for uses in edges.values() {
         if let [(a, forward), (b, reverse)] = uses.as_slice()
-            && a != b && forward != reverse
+            && a != b
+            && forward != reverse
         {
             links[*a].push(*b);
             links[*b].push(*a);
@@ -131,7 +141,10 @@ fn flood(
 }
 
 /// Sparse mapping from finish facets to the threaded bores they open into.
-pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap<usize, Vec<usize>> {
+pub(super) fn opening_facets(
+    facets: &[Triangle],
+    bores: &[ThreadBore],
+) -> HashMap<usize, Vec<usize>> {
     let mut result: HashMap<usize, Vec<usize>> = HashMap::new();
     if bores.iter().all(|b| b.opening_floor.is_none()) {
         return result;
@@ -139,11 +152,18 @@ pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashM
     let faces: Vec<_> = facets.iter().map(Face::new).collect();
     let mut neighbours_cache = None;
     for (hole, bore) in bores.iter().enumerate() {
-        let Some(bottom) = bore.opening_floor.filter(|z| z.is_finite() && *z < bore.top) else { continue };
+        let Some(bottom) = bore
+            .opening_floor
+            .filter(|z| z.is_finite() && *z < bore.top)
+        else {
+            continue;
+        };
         if !bore.valid() || bore.exit.is_some() {
             continue;
         }
-        let patches: Vec<_> = facets.iter().zip(&faces)
+        let patches: Vec<_> = facets
+            .iter()
+            .zip(&faces)
             .map(|(t, face)| face.map_or(Patch::Other, |f| classify(bore, bottom, t, f)))
             .collect();
         if !patches.contains(&Patch::Side) || !patches.contains(&Patch::Floor) {
@@ -153,24 +173,35 @@ pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashM
         let mut seen_side = vec![false; facets.len()];
         let mut seen_floor = vec![false; facets.len()];
         for seed in 0..facets.len() {
-            if seen_side[seed] || patches[seed] != Patch::Side || !links[seed].iter().any(|&i| patches[i] == Patch::Rim) {
+            if seen_side[seed]
+                || patches[seed] != Patch::Side
+                || !links[seed].iter().any(|&i| patches[i] == Patch::Rim)
+            {
                 continue;
             }
             let sides = flood([seed], links, &mut seen_side, |i, k| {
-                patches[k] == Patch::Side && faces[i].zip(faces[k]).is_some_and(|(a, b)| a.same_direction(b))
+                patches[k] == Patch::Side
+                    && faces[i]
+                        .zip(faces[k])
+                        .is_some_and(|(a, b)| a.same_direction(b))
             });
             let mut feet = Vec::new();
             for &i in &sides {
                 feet.extend(links[i].iter().copied().filter(|&k| {
                     patches[k] == Patch::Floor
-                        && faces[i].zip(faces[k]).is_some_and(|(side, floor)| (side.lo - floor.hi).abs() <= PLANE_TOL)
+                        && faces[i]
+                            .zip(faces[k])
+                            .is_some_and(|(side, floor)| (side.lo - floor.hi).abs() <= PLANE_TOL)
                 }));
             }
             if feet.is_empty() {
                 continue;
             }
             let floors = flood(feet, links, &mut seen_floor, |i, k| {
-                patches[k] == Patch::Floor && faces[i].zip(faces[k]).is_some_and(|(a, b)| (a.hi - b.hi).abs() <= PLANE_TOL)
+                patches[k] == Patch::Floor
+                    && faces[i]
+                        .zip(faces[k])
+                        .is_some_and(|(a, b)| (a.hi - b.hi).abs() <= PLANE_TOL)
             });
             for i in sides.into_iter().chain(floors) {
                 result.entry(i).or_default().push(hole);
@@ -189,7 +220,10 @@ pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashM
 /// major circle in plan. A face at the same height that is not joined to
 /// that rim, or that faces the other way, is never in it. The grant
 /// itself is [`ThreadBore::holds_mouth`], for the cutting edge only.
-pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap<usize, Vec<usize>> {
+pub(super) fn mouth_facets(
+    facets: &[Triangle],
+    bores: &[ThreadBore],
+) -> HashMap<usize, Vec<usize>> {
     let mut result: HashMap<usize, Vec<usize>> = HashMap::new();
     if !bores.iter().any(ThreadBore::valid) {
         return result;
@@ -205,16 +239,28 @@ pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap
         // a through bore's exit plane, facing down, the wall reaching it
         // from above.
         for (z, facing) in [(Some(bore.top), 1.0), (bore.exit, -1.0)] {
-            let Some(z) = z.filter(|z| z.is_finite()) else { continue };
-            let flat = |i: usize| faces[i].is_some_and(|f| {
-                facing * f.normal.z >= 1.0 - PLANE_TOL && (f.lo - z).abs() <= PLANE_TOL && (f.hi - z).abs() <= PLANE_TOL
-            });
+            let Some(z) = z.filter(|z| z.is_finite()) else {
+                continue;
+            };
+            let flat = |i: usize| {
+                faces[i].is_some_and(|f| {
+                    facing * f.normal.z >= 1.0 - PLANE_TOL
+                        && (f.lo - z).abs() <= PLANE_TOL
+                        && (f.hi - z).abs() <= PLANE_TOL
+                })
+            };
             let rim = |i: usize| {
                 let t = &facets[i];
-                faces[i].is_some_and(|f| f.normal.z.abs() <= 0.1 && (if facing > 0.0 { f.hi } else { f.lo } - z).abs() <= PLANE_TOL)
-                    && [t.a, t.b, t.c].iter().all(|&v| (bore.rho(v) - wall).abs() <= CHORD_CREDIT)
+                faces[i].is_some_and(|f| {
+                    f.normal.z.abs() <= 0.1
+                        && (if facing > 0.0 { f.hi } else { f.lo } - z).abs() <= PLANE_TOL
+                }) && [t.a, t.b, t.c]
+                    .iter()
+                    .all(|&v| (bore.rho(v) - wall).abs() <= CHORD_CREDIT)
             };
-            let seeds: Vec<_> = (0..facets.len()).filter(|&i| flat(i) && links[i].iter().any(|&k| rim(k))).collect();
+            let seeds: Vec<_> = (0..facets.len())
+                .filter(|&i| flat(i) && links[i].iter().any(|&k| rim(k)))
+                .collect();
             if seeds.is_empty() {
                 continue;
             }

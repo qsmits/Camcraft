@@ -25,16 +25,23 @@ use crate::machining2d::GenError;
 use crate::tools::Tool;
 use crate::verify::{self, LiveHit, LiveSolids, LiveStart};
 
+use super::OpParams;
 use super::cross_traverse::LiveWork;
 use super::material::Z_TOL;
-use super::OpParams;
 
 /// Whether the live-tool law judges this rotary kind's first traverse:
 /// the path states the spindle C (`stamped`) and the machine does not
 /// post the kind in the mill order (`first_traverse::mill_order`: a
 /// mill-turn or a lathe). A mill keeps #2965's swept law.
-pub(super) fn answers(kind: crate::machine::Kind, lathe_tool: bool, params: &OpParams, stamped: bool) -> bool {
-    stamped && params.kind().info().mode == verify::Mode::Rotary && !super::first_traverse::mill_order(kind, lathe_tool, params)
+pub(super) fn answers(
+    kind: crate::machine::Kind,
+    lathe_tool: bool,
+    params: &OpParams,
+    stamped: bool,
+) -> bool {
+    stamped
+        && params.kind().info().mode == verify::Mode::Rotary
+        && !super::first_traverse::mill_order(kind, lathe_tool, params)
 }
 
 /// #3096: whether an UNSTAMPED rotary kind on a mill-turn answers to the
@@ -42,7 +49,12 @@ pub(super) fn answers(kind: crate::machine::Kind, lathe_tool: bool, params: &OpP
 /// line for its rotaries) the path carries no `PARAM LiveTool`, so the
 /// mill post writes it in the mill order (Z, then X/Y, then the rotary
 /// words), the premise of #2965's swept law.
-pub(super) fn mill_post_rotary(kind: crate::machine::Kind, lathe_tool: bool, params: &OpParams, path: &Toolpath) -> bool {
+pub(super) fn mill_post_rotary(
+    kind: crate::machine::Kind,
+    lathe_tool: bool,
+    params: &OpParams,
+    path: &Toolpath,
+) -> bool {
     kind == crate::machine::Kind::MillTurn
         && !lathe_tool
         && params.kind().info().mode == verify::Mode::Rotary
@@ -53,7 +65,10 @@ pub(super) fn mill_post_rotary(kind: crate::machine::Kind, lathe_tool: bool, par
 /// a first-traverse law. Their op stamp takes one more word there, so a
 /// cache judged without the law reads Stale once; no mill's stamp moves.
 pub(super) fn newly_judged_on(kind: crate::machine::Kind, params: &OpParams) -> bool {
-    matches!(kind, crate::machine::Kind::MillTurn | crate::machine::Kind::Lathe) && params.kind().info().mode == verify::Mode::Rotary
+    matches!(
+        kind,
+        crate::machine::Kind::MillTurn | crate::machine::Kind::Lathe
+    ) && params.kind().info().mode == verify::Mode::Rotary
 }
 
 /// The work a rotary arm hands over: the source solid (`part`, the part
@@ -74,13 +89,33 @@ pub(super) struct Work<'a> {
 
 /// [`judge`] about the spindle line `ax` that the path was stamped about
 /// (`rotary_gate::c_center`), over the arm's `work`.
-pub(super) fn judge_about(path: &Toolpath, kind: &str, ax: &crate::multiaxis::axis::Axis, tool: &Tool, work: &Work<'_>) -> Result<(), GenError> {
+pub(super) fn judge_about(
+    path: &Toolpath,
+    kind: &str,
+    ax: &crate::multiaxis::axis::Axis,
+    tool: &Tool,
+    work: &Work<'_>,
+) -> Result<(), GenError> {
     let spindle = super::rotary_gate::c_center(ax, kind)?;
-    let own = if work.part_solid { "the part" } else { "the stock" };
+    let own = if work.part_solid {
+        "the part"
+    } else {
+        "the stock"
+    };
     let stock = work.stock.filter(|s| !s.is_empty());
-    let mut named: Vec<(&str, &[Triangle])> = vec![(own, work.part), ("a kept part", work.kept), ("a neighbour part", work.neighbours)];
+    let mut named: Vec<(&str, &[Triangle])> = vec![
+        (own, work.part),
+        ("a kept part", work.kept),
+        ("a neighbour part", work.neighbours),
+    ];
     named.extend(stock.map(|s| ("the stock", s)));
-    let live = LiveWork { solids: &named, stock_box: work.stock_aabb.filter(|_| stock.is_none()), turning: work.turning, fixed: work.fixed, excess: work.excess };
+    let live = LiveWork {
+        solids: &named,
+        stock_box: work.stock_aabb.filter(|_| stock.is_none()),
+        turning: work.turning,
+        fixed: work.fixed,
+        excess: work.excess,
+    };
     judge(path, kind, spindle, tool, &live)
 }
 
@@ -93,32 +128,82 @@ fn unjudged(kind: &str, why: &str) -> GenError {
 /// Refuse by name a rotary kind (`kind`, its label) whose first rapid,
 /// from the turret's index position onto the station about the spindle
 /// line through `spindle` (X, Y), can pass the stock, a part or the steel.
-pub(super) fn judge(path: &Toolpath, kind: &str, spindle: [f64; 2], tool: &Tool, work: &LiveWork<'_>) -> Result<(), GenError> {
+pub(super) fn judge(
+    path: &Toolpath,
+    kind: &str,
+    spindle: [f64; 2],
+    tool: &Tool,
+    work: &LiveWork<'_>,
+) -> Result<(), GenError> {
     let Some(first) = path.moves.first() else {
         return Err(unjudged(kind, "the path has no first move"));
     };
     let facets: Vec<&[Triangle]> = work.solids.iter().map(|(_, f)| *f).collect();
-    let boxes: Vec<FixtureBox> = work.stock_box.map(|(min, max)| FixtureBox { min, max }).into_iter().collect();
-    let part = LiveSolids { work: &facets, work_boxes: &boxes, turning: work.turning, fixed: &[] };
+    let boxes: Vec<FixtureBox> = work
+        .stock_box
+        .map(|(min, max)| FixtureBox { min, max })
+        .into_iter()
+        .collect();
+    let part = LiveSolids {
+        work: &facets,
+        work_boxes: &boxes,
+        turning: work.turning,
+        fixed: &[],
+    };
     // The fixed steel read exactly in the machine frame: as steel that
     // stands still about a start on the +X station.
-    let machine = LiveSolids { work: &[], work_boxes: &[], turning: work.fixed, fixed: &[] };
-    let bad = |_| unjudged(kind, "its first point, the spindle line, the tool stack or the model excess is not finite");
+    let machine = LiveSolids {
+        work: &[],
+        work_boxes: &[],
+        turning: work.fixed,
+        fixed: &[],
+    };
+    let bad = |_| {
+        unjudged(
+            kind,
+            "its first point, the spindle line, the tool stack or the model excess is not finite",
+        )
+    };
     // The post moves to the first move's end; its start is judged too,
     // for a post that moves to the stated start (as #3077's cross drill).
     for at in [first.to, first.from] {
         let r = (at.x - spindle[0]).hypot(at.y - spindle[1]);
-        let s = LiveStart { start: at, spindle, tool: tool.geom() };
-        let station = LiveStart { start: Point3::new(spindle[0] + r, spindle[1], at.z), ..s };
+        let s = LiveStart {
+            start: at,
+            spindle,
+            tool: tool.geom(),
+        };
+        let station = LiveStart {
+            start: Point3::new(spindle[0] + r, spindle[1], at.z),
+            ..s
+        };
         let hit = match verify::live_first_traverse(&s, &part, Z_TOL, work.excess).map_err(bad)? {
             Some(h) => Some((h, false)),
-            None => verify::live_first_traverse(&station, &machine, Z_TOL, 0.0).map_err(bad)?.map(|h| (h, true)),
+            None => verify::live_first_traverse(&station, &machine, Z_TOL, 0.0)
+                .map_err(bad)?
+                .map(|h| (h, true)),
         };
         let Some((hit, fixed)) = hit else { continue };
         let (what, along, z) = match hit {
-            LiveHit::Work { index, along_mm, z_mm } => (work.solids.get(index).map_or("the stock", |(n, _)| *n), along_mm, z_mm),
-            LiveHit::Steel { along_mm, z_mm, .. } if fixed => ("a fixed fixture (a tailstock, a steady or the machine table)", along_mm, z_mm),
-            LiveHit::Steel { along_mm, z_mm, .. } => ("a fixture that turns with the part (a chuck)", along_mm, z_mm),
+            LiveHit::Work {
+                index,
+                along_mm,
+                z_mm,
+            } => (
+                work.solids.get(index).map_or("the stock", |(n, _)| *n),
+                along_mm,
+                z_mm,
+            ),
+            LiveHit::Steel { along_mm, z_mm, .. } if fixed => (
+                "a fixed fixture (a tailstock, a steady or the machine table)",
+                along_mm,
+                z_mm,
+            ),
+            LiveHit::Steel { along_mm, z_mm, .. } => (
+                "a fixture that turns with the part (a chuck)",
+                along_mm,
+                z_mm,
+            ),
         };
         let reach = if along.is_finite() && z.is_finite() {
             format!("reaches out to {along:.3} from the spindle at Z{z:.3} there")
@@ -181,12 +266,28 @@ mod tests {
     fn the_stated_c_picks_the_lathe_order_and_no_c_the_mill_order() {
         let p = contour();
         let at = |x: f64| Point3::new(x, 0.0, 6.0);
-        let (stamped, bare) = (rapid(at(30.0), at(8.0), Some(0.0)), rapid(at(30.0), at(8.0), None));
+        let (stamped, bare) = (
+            rapid(at(30.0), at(8.0), Some(0.0)),
+            rapid(at(30.0), at(8.0), None),
+        );
         assert!(answers(Kind::MillTurn, false, &p, true) && answers(Kind::Lathe, false, &p, true));
-        assert!(!answers(Kind::Mill, false, &p, true), "a mill keeps the swept law");
+        assert!(
+            !answers(Kind::Mill, false, &p, true),
+            "a mill keeps the swept law"
+        );
         assert!(!answers(Kind::MillTurn, false, &p, false));
-        assert!(mill_post_rotary(Kind::MillTurn, false, &p, &bare) && !mill_post_rotary(Kind::MillTurn, false, &p, &stamped));
-        assert!(!mill_post_rotary(Kind::Mill, false, &p, &bare), "a mill answers by mill_order already");
-        assert!(newly_judged_on(Kind::MillTurn, &p) && newly_judged_on(Kind::Lathe, &p) && !newly_judged_on(Kind::Mill, &p));
+        assert!(
+            mill_post_rotary(Kind::MillTurn, false, &p, &bare)
+                && !mill_post_rotary(Kind::MillTurn, false, &p, &stamped)
+        );
+        assert!(
+            !mill_post_rotary(Kind::Mill, false, &p, &bare),
+            "a mill answers by mill_order already"
+        );
+        assert!(
+            newly_judged_on(Kind::MillTurn, &p)
+                && newly_judged_on(Kind::Lathe, &p)
+                && !newly_judged_on(Kind::Mill, &p)
+        );
     }
 }

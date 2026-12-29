@@ -37,12 +37,18 @@ pub fn void_message(start: &Reading, now: &Reading, at: &str) -> Option<String> 
             short(&start.head),
             short(&now.head)
         ),
-        (true, None) => format!("the checkout moved from {} to {}", short(&start.head), short(&now.head)),
+        (true, None) => format!(
+            "the checkout moved from {} to {}",
+            short(&start.head),
+            short(&now.head)
+        ),
         (false, Some(t)) => format!("the working tree of {} changed ({t})", short(&now.head)),
         // Equal HEAD and equal status text cannot differ; reached only if git output changed shape.
         (false, None) => format!("the checkout at {} reads differently", short(&now.head)),
     };
-    Some(format!("VOID: {what} during the gate ({at}) - this run is void, not a verdict on any commit"))
+    Some(format!(
+        "VOID: {what} during the gate ({at}) - this run is void, not a verdict on any commit"
+    ))
 }
 
 /// The entries of the porcelain status that differ between two readings, up to five named, or `None`.
@@ -58,10 +64,22 @@ fn tree_change(before: &str, after: &str) -> Option<String> {
     }
     let shown: Vec<&str> = diff.iter().take(5).copied().collect();
     let more = diff.len().saturating_sub(shown.len());
-    let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
+    let tail = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
     let one = diff.len() == 1;
-    let (noun, verb) = if one { ("entry", "differs") } else { ("entries", "differ") };
-    Some(format!("{} {noun} {verb}: {}{tail}", diff.len(), shown.join("; ")))
+    let (noun, verb) = if one {
+        ("entry", "differs")
+    } else {
+        ("entries", "differ")
+    };
+    Some(format!(
+        "{} {noun} {verb}: {}{tail}",
+        diff.len(),
+        shown.join("; ")
+    ))
 }
 
 fn short(sha: &str) -> String {

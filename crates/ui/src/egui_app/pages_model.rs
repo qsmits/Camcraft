@@ -1,7 +1,7 @@
 //! #2501: the Model page and its placement draft (apply, quarter-turn), moved verbatim out of `pages` at the 400-line law; our own port, specced from imgui setup.rs (our code), no HSMWorks material involved.
 
-use super::*;
 use super::super::layout::{group_open, prop_row};
+use super::*;
 
 /// Queue the Model page's placement draft as a `MoveModel` (M5.2 G) -
 /// the `apply_wcs_drafts` shape, one command kind over.
@@ -53,10 +53,17 @@ pub(crate) const MESH_REPAIR: &str = "Mesh repair";
 /// button queues `RepairModel`; the report lands in the status line and stays on the
 /// page while this model is there.
 fn mesh_repair(ui: &mut Ui, state: &mut State, name: &str, u: units::Unit) {
-    prop_row(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
+    prop_row(ui, "Weld tolerance", |ui| {
+        num(ui, u, &mut state.repair_ui.weld_tol)
+    });
     prop_row(ui, "Largest hole to fill (edges)", |ui| {
         // #5038: the seam's commit policy - focus without typing writes nothing.
-        let r = super::super::fields::numeric::add(ui, &mut state.repair_ui.max_hole_edges, 3..=100_000, super::super::fields::numeric::Field::new(1.0));
+        let r = super::super::fields::numeric::add(
+            ui,
+            &mut state.repair_ui.max_hole_edges,
+            3..=100_000,
+            super::super::fields::numeric::Field::new(1.0),
+        );
         super::super::layout::name_by_row(ui, r)
     });
     hint(
@@ -84,12 +91,16 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     // #864: a model imported coarser than the importer promises says so,
     // with the error it carries and what that does to the checks.
     if let Some(chord) = camcraft_app::model_fidelity::chord_of(&state.world, &entity) {
-        ui.label(camcraft_app::mesh_open::summary(&state.world, &entity, chord));
+        ui.label(camcraft_app::mesh_open::summary(
+            &state.world,
+            &entity,
+            chord,
+        ));
         // #1610: an incomplete model's line already says what to do.
         if camcraft_app::mesh_open::hole_of(&state.world, &entity).is_none() {
             hint(
-            ui,
-            "This model is approximated more coarsely than usual: it was too large to import at \
+                ui,
+                "This model is approximated more coarsely than usual: it was too large to import at \
              full detail, or the file's own edges lie off their surfaces. Gouge checks against it \
              are stricter to make up for that; when it is too coarse to check at all, its \
              operations are refused at the post. Raise the STEP facet budget (Import detail) and import the \
@@ -133,15 +144,27 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     prop_row(ui, "X", |ui| num(ui, u, &mut state.model_ui.x));
     prop_row(ui, "Y", |ui| num(ui, u, &mut state.model_ui.y));
     prop_row(ui, "Z", |ui| num(ui, u, &mut state.model_ui.z));
-    prop_row(ui, "Tilt about X (roll)", |ui| num_plain(ui, &mut state.model_ui.roll_deg));
-    prop_row(ui, "Tilt about Y (pitch)", |ui| num_plain(ui, &mut state.model_ui.pitch_deg));
-    prop_row(ui, "Turn about Z (yaw)", |ui| num_plain(ui, &mut state.model_ui.yaw_deg));
+    prop_row(ui, "Tilt about X (roll)", |ui| {
+        num_plain(ui, &mut state.model_ui.roll_deg)
+    });
+    prop_row(ui, "Tilt about Y (pitch)", |ui| {
+        num_plain(ui, &mut state.model_ui.pitch_deg)
+    });
+    prop_row(ui, "Turn about Z (yaw)", |ui| {
+        num_plain(ui, &mut state.model_ui.yaw_deg)
+    });
     // One row for each axis: a quarter turn about the world axis each way, at once.
     for (axis, word) in ["X", "Y", "Z"].iter().enumerate() {
         let sign = prop_row(ui, &format!("Quarter turn {word}"), |ui| {
             ui.horizontal(|ui| {
-                let mut turn = |label: &str, name: String| super::super::fields::named(super::super::layout::button(ui, label), &name).clicked();
-                let (minus, plus) = (turn("-90\u{b0}", format!("Turn {word}-")), turn("+90\u{b0}", format!("Turn {word}+")));
+                let mut turn = |label: &str, name: String| {
+                    super::super::fields::named(super::super::layout::button(ui, label), &name)
+                        .clicked()
+                };
+                let (minus, plus) = (
+                    turn("-90\u{b0}", format!("Turn {word}-")),
+                    turn("+90\u{b0}", format!("Turn {word}+")),
+                );
                 f64::from(i8::from(plus) - i8::from(minus))
             })
             .inner
@@ -166,7 +189,9 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
         ui.label(format!("{tris} triangle(s)"));
         super::super::step_budget_row::row(ui, state, &entity);
     });
-    group_open(ui, MESH_REPAIR, None, false, |ui| mesh_repair(ui, state, &name, u));
+    group_open(ui, MESH_REPAIR, None, false, |ui| {
+        mesh_repair(ui, state, &name, u)
+    });
     if let Some((who, line)) = &state.repair_ui.last
         && *who == name
     {

@@ -53,7 +53,10 @@ pub fn radius_centre(s: [f64; 3], e: [f64; 3], r: f64, plane: u8, ccw: bool) -> 
     let (u, v, _) = axes(plane);
     let (du, dv) = (e[u] - s[u], e[v] - s[v]);
     let chord = (du * du + dv * dv).sqrt();
-    assert!(chord > 1e-9 && chord <= 2.0 * r.abs() + 2e-3, "an R arc that cannot reach its end: chord {chord}, R {r}");
+    assert!(
+        chord > 1e-9 && chord <= 2.0 * r.abs() + 2e-3,
+        "an R arc that cannot reach its end: chord {chord}, R {r}"
+    );
     let h = (r * r - chord * chord / 4.0).max(0.0).sqrt();
     // The centre is left of the chord for a CCW minor arc.
     let side = if ccw == (r > 0.0) { 1.0 } else { -1.0 };
@@ -70,7 +73,11 @@ pub fn radius_centre(s: [f64; 3], e: [f64; 3], r: f64, plane: u8, ccw: bool) -> 
 /// manual requires the sign of `h` to be the direction's (p. 272): a
 /// program that breaks it panics (test-only).
 pub fn polar_helix(s: [f64; 3], pole: (f64, f64), h: f64, dz: f64, ccw: bool) -> Vec<[f64; 3]> {
-    assert!(h != 0.0 && (h > 0.0) == ccw, "G91 H{h} must have the sign of G{}", if ccw { 13 } else { 12 });
+    assert!(
+        h != 0.0 && (h > 0.0) == ccw,
+        "G91 H{h} must have the sign of G{}",
+        if ccw { 13 } else { 12 }
+    );
     let r = ((s[0] - pole.0).powi(2) + (s[1] - pole.1).powi(2)).sqrt();
     let a0 = (s[1] - pole.1).atan2(s[0] - pole.0);
     let sweep = h.to_radians();

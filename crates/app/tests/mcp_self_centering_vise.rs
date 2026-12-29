@@ -17,7 +17,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -32,9 +35,16 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -61,24 +71,53 @@ fn a_self_centering_vise_is_fitted_edited_and_undone_over_mcp() {
         .cloned()
         .expect("add_builtin_vise is listed");
     let sizes = add["inputSchema"]["properties"]["size"]["enum"].to_string();
-    for want in ["52 mm self-centering", "75 mm self-centering", "80 mm self-centering", "125 mm self-centering", "6 in"] {
+    for want in [
+        "52 mm self-centering",
+        "75 mm self-centering",
+        "80 mm self-centering",
+        "125 mm self-centering",
+        "6 in",
+    ] {
         assert!(sizes.contains(want), "{want} in {sizes}");
     }
 
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 50.0, "dz": 20.0 } }));
-    let why = c.refused("add_builtin_vise", json!({ "size": "52 mm self-centering", "fit_to_stock": true }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 50.0, "dz": 20.0 } }),
+    );
+    let why = c.refused(
+        "add_builtin_vise",
+        json!({ "size": "52 mm self-centering", "fit_to_stock": true }),
+    );
     assert!(why.contains("wider than its clamping range"), "{why}");
-    let placed = c.ok("add_builtin_vise", json!({ "size": "80 mm self-centering", "fit_to_stock": true }));
-    assert_eq!(placed["fixture"], json!("Vise 80 mm self-centering"), "{placed}");
-    assert_eq!(placed["origin"], json!([0.0, 0.0, 0.0]), "centred on the stock: {placed}");
+    let placed = c.ok(
+        "add_builtin_vise",
+        json!({ "size": "80 mm self-centering", "fit_to_stock": true }),
+    );
+    assert_eq!(
+        placed["fixture"],
+        json!("Vise 80 mm self-centering"),
+        "{placed}"
+    );
+    assert_eq!(
+        placed["origin"],
+        json!([0.0, 0.0, 0.0]),
+        "centred on the stock: {placed}"
+    );
     assert_eq!(placed["vise"]["style"], json!("self-centering"), "{placed}");
     assert_eq!(placed["vise"]["opening"], json!(50.0), "{placed}");
     assert_eq!(placed["vise"]["min_opening"], json!(0.0), "{placed}");
     let name = "Vise 80 mm self-centering";
 
-    let why = c.refused("set_vise", json!({ "name": name, "dimensions": { "lip_height": 3.0 } }));
+    let why = c.refused(
+        "set_vise",
+        json!({ "name": name, "dimensions": { "lip_height": 3.0 } }),
+    );
     assert!(why.contains("both a height and a depth"), "{why}");
-    let why = c.refused("set_vise", json!({ "name": name, "dimensions": { "housing_length": 20.0 } }));
+    let why = c.refused(
+        "set_vise",
+        json!({ "name": name, "dimensions": { "housing_length": 20.0 } }),
+    );
     assert!(why.contains("no screw housing"), "{why}");
     let why = c.refused("set_vise", json!({ "name": name, "opening": 200.0 }));
     assert!(why.contains("clamping range"), "{why}");
@@ -88,24 +127,47 @@ fn a_self_centering_vise_is_fitted_edited_and_undone_over_mcp() {
     let set = c.ok("set_vise", json!({ "name": name, "opening": 60.0 }));
     assert_eq!(set["vise"]["opening"], json!(60.0), "{set}");
     let set = c.ok("set_vise", json!({ "name": name, "from_stock": true }));
-    assert_eq!(set["vise"]["opening"], json!(50.0), "closed on the stock again: {set}");
+    assert_eq!(
+        set["vise"]["opening"],
+        json!(50.0),
+        "closed on the stock again: {set}"
+    );
     // #1274: the grip step, not beside the dovetail lip; refused by name.
-    let why = c.refused("set_vise", json!({ "name": name, "dimensions": { "grip_depth": 3.0, "grip_width": 1.5 } }));
+    let why = c.refused(
+        "set_vise",
+        json!({ "name": name, "dimensions": { "grip_depth": 3.0, "grip_width": 1.5 } }),
+    );
     assert!(why.contains("a dovetail or a grip jaw"), "{why}");
     let dims = json!({ "lip_height": 0.0, "lip_depth": 0.0, "grip_depth": 3.0, "grip_width": 1.5 });
     let set = c.ok("set_vise", json!({ "name": name, "dimensions": dims }));
-    assert_eq!([&set["vise"]["grip_depth"], &set["vise"]["grip_width"]], [&json!(3.0), &json!(1.5)], "{set}");
-    let why = c.refused("set_vise", json!({ "name": name, "dimensions": { "grip_depth": 15.0 } }));
+    assert_eq!(
+        [&set["vise"]["grip_depth"], &set["vise"]["grip_width"]],
+        [&json!(3.0), &json!(1.5)],
+        "{set}"
+    );
+    let why = c.refused(
+        "set_vise",
+        json!({ "name": name, "dimensions": { "grip_depth": 15.0 } }),
+    );
     assert!(why.contains("grip step depth"), "{why}");
 
     // A standard vise has no clamping-range floor or lip.
-    c.ok("add_builtin_vise", json!({ "size": "6 in", "position": [0.0, 200.0, 0.0] }));
-    let why = c.refused("set_vise", json!({ "name": "Vise 6 in", "dimensions": { "min_opening": 1.0 } }));
+    c.ok(
+        "add_builtin_vise",
+        json!({ "size": "6 in", "position": [0.0, 200.0, 0.0] }),
+    );
+    let why = c.refused(
+        "set_vise",
+        json!({ "name": "Vise 6 in", "dimensions": { "min_opening": 1.0 } }),
+    );
     assert!(why.contains("self-centering vise's"), "{why}");
 
     for _ in 0..6 {
         c.ok("undo", json!({}));
     }
     let f = c.ok("get_fixture_findings", json!({})).to_string();
-    assert!(!f.contains("Vise 80 mm self-centering"), "six undos take the 6 in, four edits and the vise: {f}");
+    assert!(
+        !f.contains("Vise 80 mm self-centering"),
+        "six undos take the 6 in, four edits and the vise: {f}"
+    );
 }

@@ -28,25 +28,47 @@ pub(in crate::egui_app) struct Drop {
 /// per command. Under the group's label it lists all of them; `at_more`,
 /// under the "More" button, only those without a button in the row. It
 /// always hangs below the ribbon row.
-pub(in crate::egui_app) fn drop_of(group: &GroupDrawn, strip: Rect, pal: &Tokens, at_more: bool) -> Option<Drop> {
+pub(in crate::egui_app) fn drop_of(
+    group: &GroupDrawn,
+    strip: Rect,
+    pal: &Tokens,
+    at_more: bool,
+) -> Option<Drop> {
     let label = group.label?;
     let more = group.more.filter(|_| at_more);
-    let button = more.map_or(label, |m| Rect::from_min_max(m.min, egui::pos2(m.right(), label.bottom())));
+    let button = more.map_or(label, |m| {
+        Rect::from_min_max(m.min, egui::pos2(m.right(), label.bottom()))
+    });
     let g = pal.dropdown();
     let width = g.fit_width(g.menu_width, strip.width());
     // Under the name, which stands in the middle of a wide group.
-    let start = if more.is_some() { button.left() } else { button.left().max(button.center().x - width / 2.0) };
+    let start = if more.is_some() {
+        button.left()
+    } else {
+        button.left().max(button.center().x - width / 2.0)
+    };
     let left = g.fit_left(start, strip, width);
-    let cmds = if more.is_some() { &group.rest } else { &group.cmds };
+    let cmds = if more.is_some() {
+        &group.rest
+    } else {
+        &group.cmds
+    };
     let rows = cmds
         .iter()
         .enumerate()
         .map(|(k, c)| {
             let top = button.bottom() + g.gap + k as f32 * pal.row_height;
-            (*c, Rect::from_min_size(egui::Pos2::new(left, top), Vec2::new(width, pal.row_height)))
+            (
+                *c,
+                Rect::from_min_size(egui::Pos2::new(left, top), Vec2::new(width, pal.row_height)),
+            )
         })
         .collect();
-    Some(Drop { key: group.key, button, rows })
+    Some(Drop {
+        key: group.key,
+        button,
+        rows,
+    })
 }
 
 /// The text of a menu row: the full name of a kind, the name of a setup, or
@@ -62,7 +84,14 @@ pub(in crate::egui_app) fn row_text(c: Cmd, state: &State) -> String {
 /// The open group menu's dropdown, drawn by `ribbon` after the row.
 /// `was_open`: it was open at the start of the frame (a press that opened
 /// it is not an outside press). Returns true when the menu closes.
-pub(super) fn section_drop(ui: &mut Ui, state: &mut State, pal: &Tokens, base: egui::Id, drop: &Drop, was_open: bool) -> bool {
+pub(super) fn section_drop(
+    ui: &mut Ui,
+    state: &mut State,
+    pal: &Tokens,
+    base: egui::Id,
+    drop: &Drop,
+    was_open: bool,
+) -> bool {
     let mut close = false;
     // One Area at foreground order (egui's popup layer), anchored under
     // the group's label. Every rect is global (`drop_of`), and egui paints
@@ -70,10 +99,14 @@ pub(super) fn section_drop(ui: &mut Ui, state: &mut State, pal: &Tokens, base: e
     // layer, so a press on a row belongs to the row, never to the button
     // it happens to cover.
     let g = pal.dropdown();
-    let top = drop.rows.first().map_or(drop.button.left_bottom(), |(_, r)| r.min);
+    let top = drop
+        .rows
+        .first()
+        .map_or(drop.button.left_bottom(), |(_, r)| r.min);
     let width = drop.rows.first().map_or(0.0, |(_, r)| r.width());
     let panel = Rect::from_min_size(
-        top, Vec2::new(width, drop.rows.len() as f32 * pal.row_height),
+        top,
+        Vec2::new(width, drop.rows.len() as f32 * pal.row_height),
     );
     let mut hit: Option<Cmd> = None;
     let mut gated_row: Option<Cmd> = None;
@@ -148,9 +181,7 @@ pub(super) fn section_drop(ui: &mut Ui, state: &mut State, pal: &Tokens, base: e
                 let clicked = resp.clicked();
                 let secondary = resp.secondary_clicked();
                 resp.on_hover_text(tip_of(*cmd, state));
-                if secondary
-                    && let Cmd::Create(i) = *cmd
-                {
+                if secondary && let Cmd::Create(i) = *cmd {
                     pinned_row = Some(i);
                 }
                 if clicked {

@@ -11,8 +11,8 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::geometry::sketch_data::SketchData;
 use crate::schema::Location;
 
-use super::contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
 use super::SrcRef;
+use super::contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
 
 const CAP: usize = 8;
 
@@ -181,7 +181,9 @@ pub(crate) fn sketch_z_range(world: &World, src: &SrcRef) -> Option<ZSpan> {
                 let found = crate::sketch::find(world, &name);
                 let entity = found.as_ref().map(|(e, _)| *e);
                 let sketch = found.map(|(_, s)| SketchRef(Arc::downgrade(&s.data)));
-                let pose = entity.as_ref().and_then(|e| crate::sketch::world_pose(world, e));
+                let pose = entity
+                    .as_ref()
+                    .and_then(|e| crate::sketch::world_pose(world, e));
                 ProfilePose {
                     name,
                     entity,
@@ -241,10 +243,20 @@ mod tests {
     fn sketch_chain_infos_and_z_range_memoize_per_input_and_track_changes() {
         let world = new_world();
         let mut hist = History::default();
-        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, Location::default())
-            .expect("stock")
-            .apply(&world);
-        let cmd = ImportDxf::from_bytes(&world, None, "plate.dxf", dxf_one(), &DxfOptions::default()).expect("dxf");
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 100.0,
+                dy: 100.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock")
+        .apply(&world);
+        let cmd =
+            ImportDxf::from_bytes(&world, None, "plate.dxf", dxf_one(), &DxfOptions::default())
+                .expect("dxf");
         hist.execute(&world, cmd);
 
         let whole = SrcRef::Entity("plate".into());
@@ -258,7 +270,11 @@ mod tests {
         let infos_b = sketch_chain_infos(&world, &whole);
         assert_eq!(infos_a, sketch_chain_infos_fresh(&world, &whole));
         assert_eq!(infos_a, infos_b);
-        assert_eq!(sketch_chain_info_builds() - i0, 1, "still read hits info memo");
+        assert_eq!(
+            sketch_chain_info_builds() - i0,
+            1,
+            "still read hits info memo"
+        );
 
         let z0 = sketch_z_builds();
         let za = sketch_z_range(&world, &whole);
@@ -277,7 +293,16 @@ mod tests {
         let z1 = sketch_z_builds();
         hist.execute(
             &world,
-            SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 25.0 }, Location::default()).expect("stock"),
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 100.0,
+                    dy: 100.0,
+                    dz: 25.0,
+                },
+                Location::default(),
+            )
+            .expect("stock"),
         );
         let z_tall = sketch_z_range(&world, &whole);
         assert_eq!(z_tall, sketch_z_range_fresh(&world, &whole));
@@ -289,28 +314,48 @@ mod tests {
         assert_eq!(sketch_chain_infos(&world, &whole), infos_a);
         assert_eq!(sketch_chain_info_builds(), i2);
 
-        hist.execute(&world, MoveSketch::new(&world, "plate", 10.0, 5.0, 45.0).expect("move sketch"));
+        hist.execute(
+            &world,
+            MoveSketch::new(&world, "plate", 10.0, 5.0, 45.0).expect("move sketch"),
+        );
         let z2 = sketch_z_builds();
         let z_moved = sketch_z_range(&world, &whole);
         assert_eq!(z_moved, sketch_z_range_fresh(&world, &whole));
         assert_eq!(sketch_z_builds() - z2, 1);
 
         // Replacing sketch data under the same name invalidates both caches.
-        hist.execute(&world, crate::commands::DeleteEntity::new(&world, "plate").expect("delete"));
-        let cmd2 = ImportDxf::from_bytes(&world, None, "plate.dxf", dxf_two(), &DxfOptions::default()).expect("dxf2");
+        hist.execute(
+            &world,
+            crate::commands::DeleteEntity::new(&world, "plate").expect("delete"),
+        );
+        let cmd2 =
+            ImportDxf::from_bytes(&world, None, "plate.dxf", dxf_two(), &DxfOptions::default())
+                .expect("dxf2");
         hist.execute(&world, cmd2);
         let i3 = sketch_chain_info_builds();
         let z3 = sketch_z_builds();
-        assert_eq!(sketch_chain_infos(&world, &whole), sketch_chain_infos_fresh(&world, &whole));
-        assert_eq!(sketch_z_range(&world, &whole), sketch_z_range_fresh(&world, &whole));
+        assert_eq!(
+            sketch_chain_infos(&world, &whole),
+            sketch_chain_infos_fresh(&world, &whole)
+        );
+        assert_eq!(
+            sketch_z_range(&world, &whole),
+            sketch_z_range_fresh(&world, &whole)
+        );
         assert_eq!(sketch_chain_info_builds() - i3, 1);
         assert_eq!(sketch_z_builds() - z3, 1);
 
         // Undo stock move and replacement restores answers matching fresh.
         hist.undo(&world);
         hist.undo(&world);
-        assert_eq!(sketch_chain_infos(&world, &whole), sketch_chain_infos_fresh(&world, &whole));
-        assert_eq!(sketch_z_range(&world, &whole), sketch_z_range_fresh(&world, &whole));
+        assert_eq!(
+            sketch_chain_infos(&world, &whole),
+            sketch_chain_infos_fresh(&world, &whole)
+        );
+        assert_eq!(
+            sketch_z_range(&world, &whole),
+            sketch_z_range_fresh(&world, &whole)
+        );
     }
 
     /// #2716 review: a selection height on a DXF sketch resolves fresh on
@@ -321,22 +366,43 @@ mod tests {
         use crate::operation::{Height, HeightReference};
         let world = new_world();
         let mut hist = History::default();
-        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, Location::default())
-            .expect("stock")
-            .apply(&world);
-        let cmd = ImportDxf::from_bytes(&world, None, "plate.dxf", dxf_one(), &DxfOptions::default()).expect("dxf");
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 100.0,
+                dy: 100.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock")
+        .apply(&world);
+        let cmd =
+            ImportDxf::from_bytes(&world, None, "plate.dxf", dxf_one(), &DxfOptions::default())
+                .expect("dxf");
         hist.execute(&world, cmd);
         let whole = SrcRef::Entity("plate".into());
         let top = Height::of(HeightReference::TopOfSelection, 0.0);
-        let expect = sketch_z_range_fresh(&world, &whole).expect("sketch").expect("span").1;
+        let expect = sketch_z_range_fresh(&world, &whole)
+            .expect("sketch")
+            .expect("span")
+            .1;
 
         let (z0, f0) = (sketch_z_builds(), sketch_z_fresh_reads());
         for _ in 0..3 {
             let z = crate::operation::resolve_height(&world, None, Some(&whole), top);
             assert_eq!(z, Some(expect));
         }
-        assert_eq!(sketch_z_builds() - z0, 0, "the authoritative path reads no frame memo");
-        assert_eq!(sketch_z_fresh_reads() - f0, 3, "each authoritative read samples fresh");
+        assert_eq!(
+            sketch_z_builds() - z0,
+            0,
+            "the authoritative path reads no frame memo"
+        );
+        assert_eq!(
+            sketch_z_fresh_reads() - f0,
+            3,
+            "each authoritative read samples fresh"
+        );
 
         let (z1, f1) = (sketch_z_builds(), sketch_z_fresh_reads());
         display_heights(|| {
@@ -345,8 +411,15 @@ mod tests {
                 assert_eq!(z, Some(expect));
             }
         });
-        assert!(sketch_z_builds() - z1 <= 1, "the display scope reads the frame memo");
-        assert_eq!(sketch_z_fresh_reads() - f1, 0, "the display scope samples nothing fresh");
+        assert!(
+            sketch_z_builds() - z1 <= 1,
+            "the display scope reads the frame memo"
+        );
+        assert_eq!(
+            sketch_z_fresh_reads() - f1,
+            0,
+            "the display scope samples nothing fresh"
+        );
 
         // The scope ends with the closure: the next read is fresh again.
         let f2 = sketch_z_fresh_reads();

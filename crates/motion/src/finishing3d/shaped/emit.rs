@@ -38,7 +38,10 @@ pub(crate) fn work_top(facets: &[Triangle], stock_top: f64) -> f64 {
     if !stock_top.is_finite() {
         return f64::NAN;
     }
-    facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(stock_top, f64::max)
+    facets
+        .iter()
+        .flat_map(|f| [f.a.z, f.b.z, f.c.z])
+        .fold(stock_top, f64::max)
 }
 
 impl ShapedMotion {
@@ -87,9 +90,15 @@ pub(crate) fn emit(levels: &[Level], m: &ShapedMotion) -> Result<Toolpath, GenEr
     let mut last: Option<f64> = None;
     for level in levels {
         for c in &level.contours {
-            let Some((&entry, rest)) = c.points.split_first() else { continue };
+            let Some((&entry, rest)) = c.points.split_first() else {
+                continue;
+            };
             link(&mut b, m, last, entry);
-            b.push(MoveKind::Plunge, Point3::new(entry.x, entry.y, level.tip), Some(m.plunge_feed));
+            b.push(
+                MoveKind::Plunge,
+                Point3::new(entry.x, entry.y, level.tip),
+                Some(m.plunge_feed),
+            );
             let mut walk: Vec<Point2> = rest.to_vec();
             if m.climb {
                 walk.reverse();
@@ -100,7 +109,9 @@ pub(crate) fn emit(levels: &[Level], m: &ShapedMotion) -> Result<Toolpath, GenEr
         }
     }
     if last.is_none() {
-        return Err(GenError::Empty("no scheduled level cuts into the model's contact region".into()));
+        return Err(GenError::Empty(
+            "no scheduled level cuts into the model's contact region".into(),
+        ));
     }
     lift(&mut b, m);
     let path = b.finish();
@@ -117,14 +128,30 @@ fn link(b: &mut PathBuilder, m: &ShapedMotion, last: Option<f64>, entry: Point2)
     if last.is_some() {
         lift(b, m);
     }
-    b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, m.clearance_z), None);
-    b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, m.rapid_floor_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(entry.x, entry.y, m.clearance_z),
+        None,
+    );
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(entry.x, entry.y, m.rapid_floor_z),
+        None,
+    );
 }
 
 /// Go straight up to clearance. The contour is closed, so this is the
 /// column of its own plunge.
 fn lift(b: &mut PathBuilder, m: &ShapedMotion) {
     let at = b.at();
-    b.push(MoveKind::Feed, Point3::new(at.x, at.y, m.rapid_floor_z), Some(m.feed));
-    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, m.clearance_z), None);
+    b.push(
+        MoveKind::Feed,
+        Point3::new(at.x, at.y, m.rapid_floor_z),
+        Some(m.feed),
+    );
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(at.x, at.y, m.clearance_z),
+        None,
+    );
 }

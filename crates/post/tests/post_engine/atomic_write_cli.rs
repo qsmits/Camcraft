@@ -54,10 +54,25 @@ fn a_failed_program_write_keeps_the_previous_program() {
         .output()
         .expect("run post under a size limit");
     assert!(!out.status.success(), "{out:?}");
-    assert!(stderr(&out).contains("cannot write") && stderr(&out).contains("out.nc"), "{}", stderr(&out));
-    assert_eq!(std::fs::read_to_string(rig.p("out.nc")).expect("old file"), "PREVIOUS PROGRAM\n");
-    let names: Vec<_> = std::fs::read_dir(rig.dir.path()).expect("ls").filter_map(|e| e.ok()).collect();
-    assert!(names.iter().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")), "{names:?}");
+    assert!(
+        stderr(&out).contains("cannot write") && stderr(&out).contains("out.nc"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(
+        std::fs::read_to_string(rig.p("out.nc")).expect("old file"),
+        "PREVIOUS PROGRAM\n"
+    );
+    let names: Vec<_> = std::fs::read_dir(rig.dir.path())
+        .expect("ls")
+        .filter_map(|e| e.ok())
+        .collect();
+    assert!(
+        names
+            .iter()
+            .all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")),
+        "{names:?}"
+    );
 }
 
 #[test]
@@ -66,20 +81,33 @@ fn a_successful_run_replaces_the_program() {
     std::fs::write(rig.p("out.nc"), "PREVIOUS PROGRAM\n").expect("old");
     let out = rig.post(&[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(std::fs::read_to_string(rig.p("out.nc")).expect("new").starts_with('%'));
+    assert!(
+        std::fs::read_to_string(rig.p("out.nc"))
+            .expect("new")
+            .starts_with('%')
+    );
 }
 
 #[test]
 fn a_read_only_program_destination_is_refused_by_name() {
     let rig = Rig::new(SMALL_SCRIPT, "");
     std::fs::write(rig.p("out.nc"), "PREVIOUS PROGRAM\n").expect("old");
-    let mut perms = std::fs::metadata(rig.p("out.nc")).expect("meta").permissions();
+    let mut perms = std::fs::metadata(rig.p("out.nc"))
+        .expect("meta")
+        .permissions();
     perms.set_readonly(true);
     std::fs::set_permissions(rig.p("out.nc"), perms).expect("ro");
     let out = rig.post(&[]);
     assert!(!out.status.success());
-    assert!(stderr(&out).contains("out.nc") && stderr(&out).contains("read-only"), "{}", stderr(&out));
-    assert_eq!(std::fs::read_to_string(rig.p("out.nc")).expect("old"), "PREVIOUS PROGRAM\n");
+    assert!(
+        stderr(&out).contains("out.nc") && stderr(&out).contains("read-only"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(
+        std::fs::read_to_string(rig.p("out.nc")).expect("old"),
+        "PREVIOUS PROGRAM\n"
+    );
 }
 
 fn warn_stream() -> String {
@@ -93,7 +121,11 @@ fn the_log_is_written_atomically_and_replaces_the_old_log() {
     let log = rig.p("w.log");
     let out = rig.post(&[Path::new("--log"), &log]);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(std::fs::read_to_string(&log).expect("log").contains("forced warning"));
+    assert!(
+        std::fs::read_to_string(&log)
+            .expect("log")
+            .contains("forced warning")
+    );
 }
 
 #[cfg(unix)]
@@ -104,8 +136,15 @@ fn a_dangling_log_symlink_is_refused_by_name() {
     let log = rig.p("w.log");
     let out = rig.post(&[Path::new("--log"), &log]);
     assert!(!out.status.success(), "{out:?}");
-    assert!(stderr(&out).contains("w.log") && stderr(&out).contains("symlink"), "{}", stderr(&out));
-    assert!(!rig.p("gone.log").exists(), "the dangling target must not be created");
+    assert!(
+        stderr(&out).contains("w.log") && stderr(&out).contains("symlink"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        !rig.p("gone.log").exists(),
+        "the dangling target must not be created"
+    );
 }
 
 #[cfg(unix)]
@@ -116,20 +155,35 @@ fn a_symlinked_program_destination_gets_its_target_replaced() {
     std::os::unix::fs::symlink(rig.p("share.nc"), rig.p("out.nc")).expect("link");
     let out = rig.post(&[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(std::fs::symlink_metadata(rig.p("out.nc")).expect("meta").file_type().is_symlink());
-    assert!(std::fs::read_to_string(rig.p("share.nc")).expect("target").starts_with('%'));
+    assert!(
+        std::fs::symlink_metadata(rig.p("out.nc"))
+            .expect("meta")
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        std::fs::read_to_string(rig.p("share.nc"))
+            .expect("target")
+            .starts_with('%')
+    );
 }
 
 #[test]
 fn a_read_only_trace_destination_is_refused_by_name_and_kept() {
     let rig = Rig::new(SMALL_SCRIPT, "");
     std::fs::write(rig.p("t.trace"), "OLD TRACE\n").expect("old");
-    let mut perms = std::fs::metadata(rig.p("t.trace")).expect("meta").permissions();
+    let mut perms = std::fs::metadata(rig.p("t.trace"))
+        .expect("meta")
+        .permissions();
     perms.set_readonly(true);
     std::fs::set_permissions(rig.p("t.trace"), perms).expect("ro");
     let trace = rig.p("t.trace");
     let out = rig.post(&[Path::new("--trace"), &trace]);
     assert!(!out.status.success(), "{out:?}");
-    assert!(stderr(&out).contains("t.trace") && stderr(&out).contains("read-only"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("t.trace") && stderr(&out).contains("read-only"),
+        "{}",
+        stderr(&out)
+    );
     assert_eq!(std::fs::read_to_string(&trace).expect("old"), "OLD TRACE\n");
 }

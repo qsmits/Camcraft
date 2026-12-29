@@ -36,12 +36,20 @@ fn sub(a: Point3, b: Point3) -> Point3 {
 }
 
 fn cross3(a: Point3, b: Point3) -> Point3 {
-    Point3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+    Point3::new(
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    )
 }
 
 /// A facet turned so its normal leans along `want`.
 fn facing(a: Point3, b: Point3, c: Point3, want: Point3) -> Triangle {
-    if cross3(sub(b, a), sub(c, a)).dot(want) < 0.0 { Triangle::new(a, c, b) } else { Triangle::new(a, b, c) }
+    if cross3(sub(b, a), sub(c, a)).dot(want) < 0.0 {
+        Triangle::new(a, c, b)
+    } else {
+        Triangle::new(a, b, c)
+    }
 }
 
 fn on_face(r: f64, th: f64, z: f64) -> Point3 {
@@ -71,7 +79,11 @@ fn line_at(h: &CrossHole, phi: f64) -> (Point3, Point3) {
 fn mouth_point(h: &CrossHole, phi: f64, r: f64) -> Point3 {
     let (p, a) = line_at(h, phi);
     // |p_xy + t a_xy| = r, the outer root.
-    let (aa, bb, cc) = (a.x * a.x + a.y * a.y, 2.0 * (p.x * a.x + p.y * a.y), p.x * p.x + p.y * p.y - r * r);
+    let (aa, bb, cc) = (
+        a.x * a.x + a.y * a.y,
+        2.0 * (p.x * a.x + p.y * a.y),
+        p.x * p.x + p.y * p.y - r * r,
+    );
     let t = (-bb + (bb * bb - 4.0 * aa * cc).max(0.0).sqrt()) / (2.0 * aa);
     Point3::new(p.x + a.x * t, p.y + a.y * t, p.z)
 }
@@ -83,7 +95,9 @@ fn mouth_point(h: &CrossHole, phi: f64, r: f64) -> Point3 {
 fn merged(holes: &[CrossHole]) -> Vec<CrossHole> {
     let mut all: Vec<CrossHole> = Vec::new();
     for h in holes.iter().copied() {
-        let same = |g: &CrossHole| sub(g.origin, h.origin).dot(sub(g.origin, h.origin)) < 1e-12 && g.dir.dot(h.dir) > 0.999;
+        let same = |g: &CrossHole| {
+            sub(g.origin, h.origin).dot(sub(g.origin, h.origin)) < 1e-12 && g.dir.dot(h.dir) > 0.999
+        };
         match all.iter_mut().find(|g| same(g)) {
             Some(g) => g.floor_d = g.floor_d.min(h.floor_d),
             None => all.push(h),
@@ -123,7 +137,9 @@ pub fn punched_bar(r: f64, z0: f64, z1: f64, holes: &[CrossHole]) -> Mesh {
     let blocks: Vec<(usize, usize, usize, usize)> = holes
         .iter()
         .map(|h| {
-            let pts: Vec<Point3> = (0..MOUTH).map(|i| mouth_point(h, TAU * i as f64 / MOUTH as f64, r)).collect();
+            let pts: Vec<Point3> = (0..MOUTH)
+                .map(|i| mouth_point(h, TAU * i as f64 / MOUTH as f64, r))
+                .collect();
             let c = mouth_point(h, 0.0, r);
             let thc = c.y.atan2(c.x).rem_euclid(TAU);
             let dth = pts.iter().map(|p| {
@@ -154,15 +170,28 @@ pub fn punched_bar(r: f64, z0: f64, z1: f64, holes: &[CrossHole]) -> Mesh {
                 continue;
             }
             let (a, b) = (on_face(r, thj(j), zk(k)), on_face(r, thj(j + 1), zk(k)));
-            let (c, d) = (on_face(r, thj(j + 1), zk(k + 1)), on_face(r, thj(j), zk(k + 1)));
+            let (c, d) = (
+                on_face(r, thj(j + 1), zk(k + 1)),
+                on_face(r, thj(j), zk(k + 1)),
+            );
             let w = out(on_face(1.0, thj(j) + 0.5 * cell_th, 0.0));
             f.push(facing(a, b, c, w));
             f.push(facing(a, c, d, w));
         }
         let (a, b) = (on_face(r, thj(j), z0), on_face(r, thj(j + 1), z0));
-        f.push(facing(Point3::new(0.0, 0.0, z0), a, b, Point3::new(0.0, 0.0, -1.0)));
+        f.push(facing(
+            Point3::new(0.0, 0.0, z0),
+            a,
+            b,
+            Point3::new(0.0, 0.0, -1.0),
+        ));
         let (a, b) = (on_face(r, thj(j), z1), on_face(r, thj(j + 1), z1));
-        f.push(facing(Point3::new(0.0, 0.0, z1), a, b, Point3::new(0.0, 0.0, 1.0)));
+        f.push(facing(
+            Point3::new(0.0, 0.0, z1),
+            a,
+            b,
+            Point3::new(0.0, 0.0, 1.0),
+        ));
     }
     for (h, &(j0, j1, k0, k1)) in holes.iter().zip(&blocks) {
         ring(&mut f, h, r, (j0, j1, k0, k1), &thj, &zk);
@@ -206,9 +235,13 @@ fn ring(
     for k in (k0 + 1..=k1).rev() {
         outer.push(on_face(r, thj(j0), zk(k)));
     }
-    let mut inner: Vec<Point3> = (0..MOUTH).map(|i| mouth_point(h, TAU * i as f64 / MOUTH as f64, r)).collect();
+    let mut inner: Vec<Point3> = (0..MOUTH)
+        .map(|i| mouth_point(h, TAU * i as f64 / MOUTH as f64, r))
+        .collect();
     let sort = |v: &mut Vec<Point3>| {
-        let start = (0..v.len()).min_by(|&a, &b| ang(v[a]).total_cmp(&ang(v[b]))).unwrap_or(0);
+        let start = (0..v.len())
+            .min_by(|&a, &b| ang(v[a]).total_cmp(&ang(v[b])))
+            .unwrap_or(0);
         v.rotate_left(start);
         if v.len() > 2 && ang(v[1]) < ang(v[0]) {
             v[1..].reverse();
@@ -217,8 +250,24 @@ fn ring(
     sort(&mut outer);
     sort(&mut inner);
     let (n, m) = (outer.len(), inner.len());
-    let ao: Vec<f64> = (0..=n).map(|i| if i < n { ang(outer[i]) } else { ang(outer[0]) + TAU }).collect();
-    let aq: Vec<f64> = (0..=m).map(|j| if j < m { ang(inner[j]) } else { ang(inner[0]) + TAU }).collect();
+    let ao: Vec<f64> = (0..=n)
+        .map(|i| {
+            if i < n {
+                ang(outer[i])
+            } else {
+                ang(outer[0]) + TAU
+            }
+        })
+        .collect();
+    let aq: Vec<f64> = (0..=m)
+        .map(|j| {
+            if j < m {
+                ang(inner[j])
+            } else {
+                ang(inner[0]) + TAU
+            }
+        })
+        .collect();
     let w = |p: Point3| Point3::new(p.x, p.y, 0.0);
     let (mut i, mut j) = (0, 0);
     while i < n || j < m {
@@ -241,9 +290,16 @@ fn bore(f: &mut Vec<Triangle>, h: &CrossHole, r: f64) {
         let (p, _) = line_at(h, phi);
         Point3::new(p.x + a.x * h.floor_d, p.y + a.y * h.floor_d, p.z)
     };
-    let ctr = Point3::new(h.origin.x + a.x * h.floor_d, h.origin.y + a.y * h.floor_d, h.origin.z);
+    let ctr = Point3::new(
+        h.origin.x + a.x * h.floor_d,
+        h.origin.y + a.y * h.floor_d,
+        h.origin.z,
+    );
     for i in 0..MOUTH {
-        let (p0, p1) = (TAU * i as f64 / MOUTH as f64, TAU * (i + 1) as f64 / MOUTH as f64);
+        let (p0, p1) = (
+            TAU * i as f64 / MOUTH as f64,
+            TAU * (i + 1) as f64 / MOUTH as f64,
+        );
         let (m0, m1) = (mouth_point(h, p0, r), mouth_point(h, p1, r));
         let (b0, b1) = (floor(p0), floor(p1));
         let inward = sub(ctr, b0);
@@ -261,7 +317,14 @@ fn bore(f: &mut Vec<Triangle>, h: &CrossHole, r: f64) {
 /// square ring zipped to the mouth circle; the face round it is six
 /// quads sharing the block's corners (no T-junctions).
 #[allow(clippy::too_many_arguments)] // one slot per face bound and hole term
-pub fn punched_x_face(xf: f64, (ya, yb): (f64, f64), (za, zb): (f64, f64), (yc, zc): (f64, f64), r: f64, depth: f64) -> Vec<Triangle> {
+pub fn punched_x_face(
+    xf: f64,
+    (ya, yb): (f64, f64),
+    (za, zb): (f64, f64),
+    (yc, zc): (f64, f64),
+    r: f64,
+    depth: f64,
+) -> Vec<Triangle> {
     let p = |y: f64, z: f64| Point3::new(xf, y, z);
     let out = Point3::new(1.0, 0.0, 0.0);
     let s = r + 1.0;
@@ -297,13 +360,33 @@ pub fn punched_x_face(xf: f64, (ya, yb): (f64, f64), (za, zb): (f64, f64), (yc, 
         outer.push(p(y0, z1 - (z1 - z0) * t));
     }
     let ang = |q: Point3| (q.z - zc).atan2(q.y - yc);
-    let start = (0..outer.len()).min_by(|&a, &b| ang(outer[a]).total_cmp(&ang(outer[b]))).unwrap_or(0);
+    let start = (0..outer.len())
+        .min_by(|&a, &b| ang(outer[a]).total_cmp(&ang(outer[b])))
+        .unwrap_or(0);
     outer.rotate_left(start);
     let mouth = |phi: f64| p(yc + r * phi.cos(), zc + r * phi.sin());
-    let inner: Vec<Point3> = (0..MOUTH).map(|i| mouth(-std::f64::consts::PI + TAU * i as f64 / MOUTH as f64)).collect();
+    let inner: Vec<Point3> = (0..MOUTH)
+        .map(|i| mouth(-std::f64::consts::PI + TAU * i as f64 / MOUTH as f64))
+        .collect();
     let (no, ni) = (outer.len(), inner.len());
-    let ao: Vec<f64> = (0..=no).map(|i| if i < no { ang(outer[i]) } else { ang(outer[0]) + TAU }).collect();
-    let aq: Vec<f64> = (0..=ni).map(|j| if j < ni { ang(inner[j]) } else { ang(inner[0]) + TAU }).collect();
+    let ao: Vec<f64> = (0..=no)
+        .map(|i| {
+            if i < no {
+                ang(outer[i])
+            } else {
+                ang(outer[0]) + TAU
+            }
+        })
+        .collect();
+    let aq: Vec<f64> = (0..=ni)
+        .map(|j| {
+            if j < ni {
+                ang(inner[j])
+            } else {
+                ang(inner[0]) + TAU
+            }
+        })
+        .collect();
     let (mut i, mut j) = (0, 0);
     while i < no || j < ni {
         let (o0, q0) = (outer[i % no], inner[j % ni]);
@@ -319,7 +402,10 @@ pub fn punched_x_face(xf: f64, (ya, yb): (f64, f64), (za, zb): (f64, f64), (yc, 
     let ctr = Point3::new(xf - depth, yc, zc);
     for k in 0..ni {
         let (m0, m1) = (inner[k], inner[(k + 1) % ni]);
-        let (b0, b1) = (Point3::new(m0.x - depth, m0.y, m0.z), Point3::new(m1.x - depth, m1.y, m1.z));
+        let (b0, b1) = (
+            Point3::new(m0.x - depth, m0.y, m0.z),
+            Point3::new(m1.x - depth, m1.y, m1.z),
+        );
         let inward = sub(ctr, b0);
         f.push(facing(m0, m1, b1, inward));
         f.push(facing(m0, b1, b0, inward));

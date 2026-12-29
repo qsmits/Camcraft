@@ -18,10 +18,15 @@ use egui_kittest::kittest::NodeT;
 #[ignore = "evidence generator: opt-in with CAMCRAFT_5447_SHOTS_OUT"]
 fn render_tool_editor_evidence_5447() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_5447_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_5447_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let _ = std::fs::create_dir_all(&out);
     let size = egui::vec2(1280.0, 900.0);
-    let mut h = Harness::builder().with_size(size).build_ui_state(super::frame, ShellUi::seeded());
+    let mut h = Harness::builder()
+        .with_size(size)
+        .build_ui_state(super::frame, ShellUi::seeded());
     h.run_steps(3);
     let Some(name) = h.state().state.tool_names().first().cloned() else {
         eprintln!("tool_editor_5447: the seeded document has no tool - skipped");
@@ -40,5 +45,8 @@ fn render_tool_editor_evidence_5447() {
         .unwrap_or_else(|| panic!("the Tool library window is not open"));
     win.get_by_role_and_label(Role::Button, "Details").click();
     h.run_steps(4);
-    h.render().expect("render").save(out.join("tool_editor_5447.png")).expect("save image");
+    h.render()
+        .expect("render")
+        .save(out.join("tool_editor_5447.png"))
+        .expect("save image");
 }

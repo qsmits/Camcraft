@@ -21,7 +21,10 @@ pub use crate::cl::tilt_chain::{CUT_TURN_MAX, Chain, Rotary, Step, TiltNest, til
 #[must_use]
 pub fn of_machine(m: &Machine) -> Chain {
     let props = crate::post::machine::script_props(&crate::post::machine::mirror(m));
-    props.get("rotaries").map(Chain::from_rotaries).unwrap_or_default()
+    props
+        .get("rotaries")
+        .map(Chain::from_rotaries)
+        .unwrap_or_default()
 }
 
 /// #8085: `m` posts a turn of the part about X the short way round
@@ -30,7 +33,9 @@ pub fn of_machine(m: &Machine) -> Chain {
 #[must_use]
 pub fn posts_a_turn_short(m: &Machine) -> bool {
     let props = crate::post::machine::script_props(&crate::post::machine::mirror(m));
-    props.get("rotaries").is_some_and(crate::cl::tilt_chain::posts_a_turn_short)
+    props
+        .get("rotaries")
+        .is_some_and(crate::cl::tilt_chain::posts_a_turn_short)
 }
 
 /// The joint angles [A, B, C] that the machine's rotaries hold for the
@@ -56,7 +61,10 @@ pub struct JointTrack {
 impl JointTrack {
     #[must_use]
     pub fn new(m: &Machine) -> Self {
-        Self { chain: of_machine(m), held: None }
+        Self {
+            chain: of_machine(m),
+            held: None,
+        }
     }
 
     #[must_use]
@@ -73,7 +81,9 @@ impl JointTrack {
         }
         let axis = mv.axis.filter(|a| !crate::cl::is_vertical(a))?;
         let letters = crate::cl::axis_to_angles(axis);
-        let step = self.chain.solve(letters, self.held, mv.kind != MoveKind::Rapid);
+        let step = self
+            .chain
+            .solve(letters, self.held, mv.kind != MoveKind::Rapid);
         if let Ok(s) = &step {
             self.held = s.held;
         }
@@ -88,7 +98,9 @@ impl JointTrack {
         if mv.rotary.is_some() || !mv.axis.is_some_and(|a| crate::cl::is_vertical(&a)) {
             return None;
         }
-        let step = self.chain.solve([0.0; 3], self.held, mv.kind != MoveKind::Rapid);
+        let step = self
+            .chain
+            .solve([0.0; 3], self.held, mv.kind != MoveKind::Rapid);
         if let Ok(s) = &step {
             self.held = s.held;
         }

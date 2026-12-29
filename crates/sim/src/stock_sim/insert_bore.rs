@@ -59,7 +59,16 @@ impl InsertBore {
     /// under the entry.
     #[must_use]
     pub fn is_sane(&self) -> bool {
-        [self.x, self.y, self.nominal, self.major, self.top, self.floor].iter().all(|v| v.is_finite())
+        [
+            self.x,
+            self.y,
+            self.nominal,
+            self.major,
+            self.top,
+            self.floor,
+        ]
+        .iter()
+        .all(|v| v.is_finite())
             && self.nominal > 0.0
             && self.major > self.nominal
             && self.floor < self.top
@@ -70,7 +79,12 @@ impl InsertBore {
 /// annulus (module doc) against that bore's floor; returns how many
 /// columns changed. `dex` is the verdict's own lattice and `facets` the
 /// part it judged; a lattice that does not match `dev` credits nothing.
-pub fn credit_insert_bores(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], bores: &[InsertBore]) -> usize {
+pub fn credit_insert_bores(
+    dev: &mut Deviation,
+    dex: &Dexel,
+    facets: &[Triangle],
+    bores: &[InsertBore],
+) -> usize {
     let bores: Vec<&InsertBore> = bores.iter().filter(|b| b.is_sane()).collect();
     if bores.is_empty() {
         return 0;
@@ -126,17 +140,31 @@ mod tests {
         let rho = reach - core;
         let n = 180;
         for k in 0..n {
-            let (a, b) = (std::f64::consts::TAU * k as f64 / n as f64, std::f64::consts::TAU * (k + 1) as f64 / n as f64);
+            let (a, b) = (
+                std::f64::consts::TAU * k as f64 / n as f64,
+                std::f64::consts::TAU * (k + 1) as f64 / n as f64,
+            );
             // The chord's middle dips inside the circle; push it out so
             // the swept disc still reaches `reach` everywhere.
             let r = rho / (std::f64::consts::PI / n as f64).cos();
-            d.cut_chord(Point3::new(r * a.cos(), r * a.sin(), low), Point3::new(r * b.cos(), r * b.sin(), low), core);
+            d.cut_chord(
+                Point3::new(r * a.cos(), r * a.sin(), low),
+                Point3::new(r * b.cos(), r * b.sin(), low),
+                core,
+            );
         }
         d
     }
 
     fn bore() -> InsertBore {
-        InsertBore { x: 0.0, y: 0.0, nominal: NOMINAL, major: MAJOR, top: TOP, floor: FLOOR }
+        InsertBore {
+            x: 0.0,
+            y: 0.0,
+            nominal: NOMINAL,
+            major: MAJOR,
+            top: TOP,
+            floor: FLOOR,
+        }
     }
 
     fn judged(dex: &Dexel, bores: &[InsertBore]) -> (usize, Deviation) {
@@ -150,7 +178,10 @@ mod tests {
     #[test]
     fn the_sti_cut_round_a_nominal_wall_is_the_declared_hole() {
         let (before, dev) = judged(&cut(MINOR, FLOOR), &[bore()]);
-        assert!(before > 0, "the fixture convicts the cut without the declaration");
+        assert!(
+            before > 0,
+            "the fixture convicts the cut without the declaration"
+        );
         assert_eq!(dev.gouge_cells, 0, "{dev:?}");
         assert!(dev.max_gouge_at.is_none() && dev.gouge_volume.abs() < 1e-12);
     }
@@ -170,7 +201,10 @@ mod tests {
         assert!(at.x.hypot(at.y) > MAJOR, "{at:?}");
         // Under the floor: charged at its depth under the floor.
         let (_, dev) = judged(&cut(MINOR, FLOOR - 1.0), &[bore()]);
-        assert!(dev.gouge_cells > 0 && (dev.max_gouge - 1.0).abs() < 1e-6, "{dev:?}");
+        assert!(
+            dev.gouge_cells > 0 && (dev.max_gouge - 1.0).abs() < 1e-6,
+            "{dev:?}"
+        );
     }
 
     #[test]
@@ -178,7 +212,20 @@ mod tests {
         let dex = cut(MINOR, FLOOR);
         let (before, dev) = judged(&dex, &[InsertBore { x: 1.0, ..bore() }]);
         assert!(dev.gouge_cells > 0 && dev.gouge_cells <= before);
-        for b in [InsertBore { major: NOMINAL, ..bore() }, InsertBore { floor: TOP, ..bore() }, InsertBore { x: f64::NAN, ..bore() }] {
+        for b in [
+            InsertBore {
+                major: NOMINAL,
+                ..bore()
+            },
+            InsertBore {
+                floor: TOP,
+                ..bore()
+            },
+            InsertBore {
+                x: f64::NAN,
+                ..bore()
+            },
+        ] {
             let (before, dev) = judged(&dex, &[b]);
             assert_eq!(dev.gouge_cells, before, "{b:?}");
         }
@@ -186,7 +233,13 @@ mod tests {
 
     #[test]
     fn a_part_top_above_the_entry_keeps_its_verdict() {
-        let (before, dev) = judged(&cut(MINOR, FLOOR), &[InsertBore { top: TOP - 1.0, ..bore() }]);
+        let (before, dev) = judged(
+            &cut(MINOR, FLOOR),
+            &[InsertBore {
+                top: TOP - 1.0,
+                ..bore()
+            }],
+        );
         assert_eq!(dev.gouge_cells, before);
     }
 }

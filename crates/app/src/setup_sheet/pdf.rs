@@ -22,7 +22,11 @@ pub fn render_pdf(world: &World, detailed_steps: bool) -> Vec<u8> {
             if !detailed_steps {
                 return sheet;
             }
-            let ctx = if names.is_empty() { None } else { Some(title.as_str()) };
+            let ctx = if names.is_empty() {
+                None
+            } else {
+                Some(title.as_str())
+            };
             format!("{sheet}{}", render_steps(world, ctx))
         })
         .collect();

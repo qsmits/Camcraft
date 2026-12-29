@@ -173,8 +173,7 @@ fn marks_of_parts(
     let mut out = vec![false; all.pieces.all.len()];
     for chain in &chains.closed {
         if chain.nesting.as_ref().is_ok_and(|n| n.depth == 0) {
-            all.pieces
-                .add_marks_of(&Ring::of(chain), &mut out, work)?;
+            all.pieces.add_marks_of(&Ring::of(chain), &mut out, work)?;
         }
     }
     Ok(out)

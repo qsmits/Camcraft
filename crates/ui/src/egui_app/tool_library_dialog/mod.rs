@@ -54,27 +54,25 @@ pub(crate) mod components;
 pub(crate) mod convert;
 mod delete_prompt;
 mod details_tab;
-pub(crate) mod frame;
-pub(crate) mod holder_drawing;
-pub(crate) mod holder_form;
 /// #3908: display only - private to this window, so no law can read it.
 mod flutes;
+pub(crate) mod frame;
+pub(crate) mod help;
+pub(crate) mod holder_drawing;
+pub(crate) mod holder_form;
 pub(crate) mod holder_shelf;
 pub(crate) mod holder_view;
-pub(crate) mod help;
 pub(crate) mod holders;
 pub(crate) mod indexable_mill;
-pub(crate) mod list;
 pub(crate) mod item_actions;
 pub(crate) mod leave;
+pub(crate) mod library_diff;
+pub(crate) mod list;
 mod list_rows;
-pub(crate) mod shelf_rows;
-pub(crate) mod tool_card;
 pub(crate) mod model;
 mod model_mesh;
-pub(crate) mod library_diff;
-pub(crate) mod pick;
 pub(crate) mod my_tools;
+pub(crate) mod pick;
 pub(crate) mod preview;
 pub(crate) mod recipes_actions;
 pub(crate) mod recipes_derived;
@@ -84,19 +82,21 @@ pub(crate) mod recipes_speeds;
 pub(crate) mod recipes_tab;
 pub(crate) mod remove_unused;
 pub(crate) mod search;
+pub(crate) mod shelf_rows;
 pub(crate) mod side_view;
 pub(crate) mod stack;
 /// #4451: display only - in `crates/ui`, so no law can read it. #4452:
 /// the Properties side preview (`tool_preview`) draws the teeth too.
 pub(crate) mod thread_form;
+pub(crate) mod tool_card;
 pub(crate) mod tool_editor;
 pub(crate) mod tool_tab;
 pub(crate) mod whole;
 /// #5958: the frame on the kit `Window`.
 mod window;
-pub(crate) use window::tool_library_window;
 #[cfg(test)]
 pub(crate) use window::PAGES;
+pub(crate) use window::tool_library_window;
 
 use egui::Ui;
 
@@ -113,7 +113,11 @@ fn page(ui: &mut Ui, state: &mut State) {
     let Some(page) = state.tool_library.as_ref().map(|v| v.page) else {
         return;
     };
-    if let Some(d) = state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()) {
+    if let Some(d) = state
+        .tool_library
+        .as_ref()
+        .and_then(|v| v.component_edit.as_ref())
+    {
         // The holder form has a page of its own (`holder_form::page`).
         if d.shape.is_none() {
             component_edit::draw(ui, state);
@@ -135,14 +139,34 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
     use frame::{Ask, Face};
     match (ask, face) {
         // A draft of a holder is neither lost nor written on the way out.
-        (Ask::Back | Ask::Close | Ask::Page(_) | Ask::Source(_), Face::UserHolder | Face::Component(_)) if component_edit::changed(state) => {
-            let (what, how) = if *face == Face::UserHolder { ("holder", "Revert") } else { ("component", "Cancel") };
-            state.refuse(crate::state::ErrorScope::Tool, format!("the {what} has changes that are not applied: Apply or {how} first"));
+        (
+            Ask::Back | Ask::Close | Ask::Page(_) | Ask::Source(_),
+            Face::UserHolder | Face::Component(_),
+        ) if component_edit::changed(state) => {
+            let (what, how) = if *face == Face::UserHolder {
+                ("holder", "Revert")
+            } else {
+                ("component", "Cancel")
+            };
+            state.refuse(
+                crate::state::ErrorScope::Tool,
+                format!("the {what} has changes that are not applied: Apply or {how} first"),
+            );
         }
         // The page was opened from the tool editor: its draft stands.
-        (Ask::Source(source), Face::List(LibraryPage::Holders, _) | Face::Whole(_) | Face::UserHolder | Face::Component(_)) if open_tool(state) => {
+        (
+            Ask::Source(source),
+            Face::List(LibraryPage::Holders, _)
+            | Face::Whole(_)
+            | Face::UserHolder
+            | Face::Component(_),
+        ) if open_tool(state) => {
             component_edit::close(state);
-            if source == ToolSource::Document { state.show_library_page(LibraryPage::Tools) } else { leave::ask(state, ToolLeave::Source(source)) }
+            if source == ToolSource::Document {
+                state.show_library_page(LibraryPage::Tools)
+            } else {
+                leave::ask(state, ToolLeave::Source(source))
+            }
         }
         (Ask::Page(p), Face::Tool { .. }) => leave::ask(state, ToolLeave::Page(p)),
         (Ask::Source(source), Face::Tool { .. }) => leave::ask(state, ToolLeave::Source(source)),
@@ -161,14 +185,18 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         }
         (Ask::Revert, Face::UserHolder) => holder_form::revert(state),
         (Ask::Close, _) => leave::ask(state, ToolLeave::Window),
-        (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder) => component_edit::close(state),
+        (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder) => {
+            component_edit::close(state)
+        }
         (Ask::Back | Ask::Cancel, Face::Whole(_)) => {
             if let Some(v) = state.tool_library.as_mut() {
                 v.shelf.whole = None;
             }
         }
         // Cancel on a new tool drops its draft: that is what it says.
-        (Ask::Back | Ask::Cancel, Face::Tool { .. }) if state.library_draft_is_new() => state.close_tool_in_library(),
+        (Ask::Back | Ask::Cancel, Face::Tool { .. }) if state.library_draft_is_new() => {
+            state.close_tool_in_library()
+        }
         (Ask::Back | Ask::Cancel, Face::Tool { .. }) => leave::ask(state, ToolLeave::Editor),
         // The component list: back to the tools that can be added.
         (Ask::Back, Face::List(..)) => {
@@ -187,7 +215,10 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
 }
 
 fn open_tool(state: &State) -> bool {
-    state.tool_library.as_ref().is_some_and(|v| v.open_tool().is_some())
+    state
+        .tool_library
+        .as_ref()
+        .is_some_and(|v| v.open_tool().is_some())
 }
 
 /// #7697: ask before deleting the tool the editor shows. The question names
@@ -215,7 +246,11 @@ pub(super) fn owns_tool(state: &State, name: &str) -> bool {
 /// The component list or the convert preview: the pages of the tools that
 /// are no list page of the scaffold.
 fn tools_page(ui: &mut Ui, state: &mut State) {
-    if state.tool_library.as_ref().is_some_and(|v| v.convert.is_some()) {
+    if state
+        .tool_library
+        .as_ref()
+        .is_some_and(|v| v.convert.is_some())
+    {
         convert::draw(ui, state);
     } else {
         components::draw(ui, state);

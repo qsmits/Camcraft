@@ -95,7 +95,9 @@ impl<'a> ScopeGrid<'a> {
             let i0 = (((ex0 - x0) / cell).floor().max(0.0) as usize).min(nx.saturating_sub(1));
             let i1 = (((ex1 - x0) / cell).floor().clamp(0.0, (nx - 1) as f64)) as usize;
             let j0 = (((ey0 - y0) / cell).floor().max(ja as f64) as usize).min(jb - 1);
-            let j1 = (((ey1 - y0) / cell).floor().clamp(ja as f64, (jb - 1) as f64)) as usize;
+            let j1 = (((ey1 - y0) / cell)
+                .floor()
+                .clamp(ja as f64, (jb - 1) as f64)) as usize;
             for iy in j0..=j1 {
                 let ya = y0 + iy as f64 * cell;
                 let yb = ya + cell;
@@ -116,7 +118,12 @@ impl<'a> ScopeGrid<'a> {
 pub(super) enum CellScope {
     Outside,
     Inside,
-    Boundary { center_in: bool, sub: Region, bounds: (f64, f64, f64, f64), witnesses: Vec<(f64, f64)> },
+    Boundary {
+        center_in: bool,
+        sub: Region,
+        bounds: (f64, f64, f64, f64),
+        witnesses: Vec<(f64, f64)>,
+    },
 }
 
 struct SubScope {
@@ -141,10 +148,23 @@ impl<'a> ScopeGrid<'a> {
         }
         let center_in = self.scope.contains(Point2::new(cx, cy));
         if !is_boundary {
-            return if center_in { CellScope::Inside } else { CellScope::Outside };
+            return if center_in {
+                CellScope::Inside
+            } else {
+                CellScope::Outside
+            };
         }
         match cell_sub_scope(self.scope, xa, ya, xb, yb) {
-            Some(SubScope { sub, bounds, witnesses }) => CellScope::Boundary { center_in, sub, bounds, witnesses },
+            Some(SubScope {
+                sub,
+                bounds,
+                witnesses,
+            }) => CellScope::Boundary {
+                center_in,
+                sub,
+                bounds,
+                witnesses,
+            },
             None => CellScope::Outside,
         }
     }
@@ -171,7 +191,11 @@ fn cell_sub_scope(scope: &Region, xa: f64, ya: f64, xb: f64, yb: f64) -> Option<
     if witnesses.is_empty() {
         return None;
     }
-    Some(SubScope { sub, bounds: (lo.x, lo.y, hi.x, hi.y), witnesses })
+    Some(SubScope {
+        sub,
+        bounds: (lo.x, lo.y, hi.x, hi.y),
+        witnesses,
+    })
 }
 
 /// Interior witness `(wx, wy)` strictly inside `triangle_xy(t) ∩ sub`, or `None`
@@ -194,9 +218,17 @@ pub(super) fn tri_scope_witness(
         return None;
     }
     let pts = if det > 0.0 {
-        vec![Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y)]
+        vec![
+            Point2::new(t.a.x, t.a.y),
+            Point2::new(t.b.x, t.b.y),
+            Point2::new(t.c.x, t.c.y),
+        ]
     } else {
-        vec![Point2::new(t.a.x, t.a.y), Point2::new(t.c.x, t.c.y), Point2::new(t.b.x, t.b.y)]
+        vec![
+            Point2::new(t.a.x, t.a.y),
+            Point2::new(t.c.x, t.c.y),
+            Point2::new(t.b.x, t.b.y),
+        ]
     };
     let tri_reg = Region::new(vec![Loop::new(pts).ok()?]).ok()?;
     let inter = tri_reg.intersect(sub).ok()?;
@@ -254,7 +286,12 @@ pub(super) fn interior_points(reg: &Region) -> Vec<(f64, f64)> {
 fn seg_hits_box(p: Point2, q: Point2, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
     let (dx, dy) = (q.x - p.x, q.y - p.y);
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (dir, dist) in [(-dx, p.x - x0), (dx, x1 - p.x), (-dy, p.y - y0), (dy, y1 - p.y)] {
+    for (dir, dist) in [
+        (-dx, p.x - x0),
+        (dx, x1 - p.x),
+        (-dy, p.y - y0),
+        (dy, y1 - p.y),
+    ] {
         if dir.abs() <= 1e-15 {
             if dist < 0.0 {
                 return false;
@@ -262,10 +299,14 @@ fn seg_hits_box(p: Point2, q: Point2, x0: f64, y0: f64, x1: f64, y1: f64) -> boo
         } else {
             let r = dist / dir;
             if dir < 0.0 {
-                if r > t1 { return false; }
+                if r > t1 {
+                    return false;
+                }
                 t0 = t0.max(r);
             } else {
-                if r < t0 { return false; }
+                if r < t0 {
+                    return false;
+                }
                 t1 = t1.min(r);
             }
         }

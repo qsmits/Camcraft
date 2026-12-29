@@ -13,7 +13,9 @@ use egui_kittest::kittest::NodeT;
 use serde_json::{Value, json};
 
 use super::super::super::tool_library_assembly::{holder, pick, reference, window};
-use super::super::super::tool_library_editor::{H, click_window_button, draft, library_window, tool};
+use super::super::super::tool_library_editor::{
+    H, click_window_button, draft, library_window, tool,
+};
 use super::super::super::*;
 use super::super::{TOOL, open_tool};
 use crate::egui_app::tool_library_dialog::frame::BACK;
@@ -36,7 +38,13 @@ enum Edit {
     Form,
 }
 
-const EDITS: [Edit; 5] = [Edit::NewTool, Edit::Numbers, Edit::Refused, Edit::Holder, Edit::Form];
+const EDITS: [Edit; 5] = [
+    Edit::NewTool,
+    Edit::Numbers,
+    Edit::Refused,
+    Edit::Holder,
+    Edit::Form,
+];
 
 /// Two documents, both saved and clean. The first is active and has `edit`.
 fn two_documents(edit: Edit) -> (H, DocumentId, DocumentId) {
@@ -49,7 +57,10 @@ fn two_documents(edit: Edit) -> (H, DocumentId, DocumentId) {
     h.state_mut().state.history.mark_clean();
     crate::actions::activate_document(&mut h.state_mut().state, first);
     h.run_steps(3);
-    assert!(second != first && h.state().state.document_id() == first, "two documents");
+    assert!(
+        second != first && h.state().state.document_id() == first,
+        "two documents"
+    );
     make(&mut h, edit);
     (h, first, second)
 }
@@ -69,7 +80,13 @@ fn make(h: &mut H, edit: Edit) {
             h.state_mut().state.open_holder_in_library(None);
             h.run_steps(3);
             click_window_button(h, holder_shelf::NEW_HOLDER);
-            let form = h.state_mut().state.tool_library.as_mut().and_then(|v| v.component_edit.as_mut()).expect("the form of the holder");
+            let form = h
+                .state_mut()
+                .state
+                .tool_library
+                .as_mut()
+                .and_then(|v| v.component_edit.as_mut())
+                .expect("the form of the holder");
             form.name = FORM.to_owned();
         }
     }
@@ -86,7 +103,13 @@ fn stands(h: &mut H, edit: Edit) -> bool {
         Edit::Numbers => open.as_deref() == Some(TOOL) && draft(h).diameter == TYPED,
         Edit::Refused => open.as_deref() == Some(TOOL) && draft(h).diameter == 0.0,
         Edit::Holder => open.as_deref() == Some(TOOL) && holder(h).library.as_deref() == Some(PICK),
-        Edit::Form => h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).is_some_and(|d| d.name == FORM),
+        Edit::Form => h
+            .state()
+            .state
+            .tool_library
+            .as_ref()
+            .and_then(|v| v.component_edit.as_ref())
+            .is_some_and(|d| d.name == FORM),
     }
 }
 
@@ -106,14 +129,25 @@ fn call(h: &mut H, name: &str, id: DocumentId) -> Value {
     let (request, reply) = Request::pair(line.to_string());
     tx.send(request).expect("the inbox is open");
     h.run_steps(4);
-    serde_json::from_str(&reply.try_recv().expect("the window answered").expect("a reply line")).expect("json")
+    serde_json::from_str(
+        &reply
+            .try_recv()
+            .expect("the window answered")
+            .expect("a reply line"),
+    )
+    .expect("json")
 }
 
 fn click(h: &mut H, at: egui::Pos2, button: egui::PointerButton) {
     h.input_mut().events.push(Event::PointerMoved(at));
     h.run_steps(1);
     for pressed in [true, false] {
-        h.input_mut().events.push(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
+        h.input_mut().events.push(Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
         h.run_steps(1);
     }
     h.run_steps(4);
@@ -121,7 +155,14 @@ fn click(h: &mut H, at: egui::Pos2, button: egui::PointerButton) {
 
 /// The tab of the first document, whether it is marked as changed or not.
 fn tab(h: &H) -> egui::Rect {
-    h.query_all_by_role(Role::Tab).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(FILE))).expect("the tab of the first document").rect()
+    h.query_all_by_role(Role::Tab)
+        .find(|n| {
+            n.accesskit_node()
+                .label()
+                .is_some_and(|l| l.starts_with(FILE))
+        })
+        .expect("the tab of the first document")
+        .rect()
 }
 
 type Door = (&'static str, fn(&mut H, DocumentId));
@@ -130,13 +171,19 @@ type Door = (&'static str, fn(&mut H, DocumentId));
 const DOORS: [Door; 4] = [
     ("the cross of the tab", |h, _| {
         let at = tab(h);
-        click(h, egui::pos2(at.right() - 15.0, at.center().y), egui::PointerButton::Primary);
+        click(
+            h,
+            egui::pos2(at.right() - 15.0, at.center().y),
+            egui::PointerButton::Primary,
+        );
     }),
     ("the middle button on the tab", |h, _| {
         let at = tab(h);
         click(h, at.center(), egui::PointerButton::Middle);
     }),
-    ("a close from outside", |h, id| drop(call(h, "close_document", id))),
+    ("a close from outside", |h, id| {
+        drop(call(h, "close_document", id))
+    }),
     ("Quit", |h, _| {
         crate::actions::quit(&mut h.state_mut().state);
         h.run_steps(4);
@@ -177,12 +224,19 @@ fn walk(other: bool) {
             let status = h.state().state.status.to_string();
             let quiet = h.state().state.unsaved_prompt.is_none() && status.is_empty();
             let end = after(&mut h, first, edit);
-            lines.push(format!("{edit:?} | {name} | {} | {end}{} | {status}", if at { "active" } else { "other" }, if quiet { " NO WORD" } else { "" }));
+            lines.push(format!(
+                "{edit:?} | {name} | {} | {end}{} | {status}",
+                if at { "active" } else { "other" },
+                if quiet { " NO WORD" } else { "" }
+            ));
         }
     }
     let table = lines.join("\n");
     println!("{table}");
-    assert!(!table.contains("GONE") && !table.contains("NO WORD"), "\n{table}");
+    assert!(
+        !table.contains("GONE") && !table.contains("NO WORD"),
+        "\n{table}"
+    );
 }
 
 #[test]
@@ -207,14 +261,35 @@ fn a_typed_new_tool_keeps_the_document_of_another_tab_open() {
         assert_eq!(h.state().state.document_id(), second, "{name}");
         door(&mut h, first);
         let st = &h.state().state;
-        assert_eq!(st.document_count(), 2, "{name}: both documents are open: {}", *st.status);
-        assert_eq!(st.document_id(), first, "{name}: the document that waits is shown");
-        assert!(st.status.contains("Add tool or Cancel first"), "{name}: {}", *st.status);
+        assert_eq!(
+            st.document_count(),
+            2,
+            "{name}: both documents are open: {}",
+            *st.status
+        );
+        assert_eq!(
+            st.document_id(),
+            first,
+            "{name}: the document that waits is shown"
+        );
+        assert!(
+            st.status.contains("Add tool or Cancel first"),
+            "{name}: {}",
+            *st.status
+        );
         assert_eq!(draft(&mut h).diameter, TYPED, "{name}");
         // Cancel drops the draft, and then the same door closes the document.
         click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::CANCEL);
         door(&mut h, first);
-        assert_eq!((h.state().state.document_count(), h.state().state.document_id()), (1, second), "{name}: {}", *h.state().state.status);
+        assert_eq!(
+            (
+                h.state().state.document_count(),
+                h.state().state.document_id()
+            ),
+            (1, second),
+            "{name}: {}",
+            *h.state().state.status
+        );
     }
 }
 
@@ -229,7 +304,15 @@ fn an_untouched_new_tool_in_another_tab_stops_no_door() {
         crate::actions::activate_document(&mut h.state_mut().state, second);
         h.run_steps(3);
         door(&mut h, first);
-        assert_eq!((h.state().state.document_count(), h.state().state.document_id()), (1, second), "{name}: {}", *h.state().state.status);
+        assert_eq!(
+            (
+                h.state().state.document_count(),
+                h.state().state.document_id()
+            ),
+            (1, second),
+            "{name}: {}",
+            *h.state().state.status
+        );
     }
 }
 
@@ -238,16 +321,27 @@ fn an_untouched_new_tool_in_another_tab_stops_no_door() {
 /// without one, where the window of the tool library is the one that waits.
 #[test]
 fn a_call_from_outside_waits_for_a_number_that_is_still_typed() {
-    for (name, page) in [("activate_document", true), ("close_document", true), ("activate_document", false), ("close_document", false)] {
+    for (name, page) in [
+        ("activate_document", true),
+        ("close_document", true),
+        ("activate_document", false),
+        ("close_document", false),
+    ] {
         let (mut h, first, second) = two_documents(Edit::Numbers);
         if !page {
-            crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), crate::state::SetupPage::Settings));
+            crate::actions::target(
+                &mut h.state_mut().state,
+                UiTarget::SetupNode(String::new(), crate::state::SetupPage::Settings),
+            );
             h.run_steps(3);
         }
         let field = {
             let win = library_window(&h);
             let row = win.get_by_role_and_label(Role::Label, "Diameter").rect();
-            win.query_all_by_role(Role::SpinButton).map(|n| n.rect()).find(|r| (r.center().y - row.center().y).abs() < 6.0).expect("the field")
+            win.query_all_by_role(Role::SpinButton)
+                .map(|n| n.rect())
+                .find(|r| (r.center().y - row.center().y).abs() < 6.0)
+                .expect("the field")
         };
         h.drag_at(field.center());
         h.drop_at(field.center());
@@ -256,18 +350,43 @@ fn a_call_from_outside_waits_for_a_number_that_is_still_typed() {
         h.run_steps(1);
         h.event(egui::Event::Text("6.5".into()));
         h.run_steps(2);
-        assert_ne!(draft(&mut h).diameter, 6.5, "{name}: the number is in the field only");
+        assert_ne!(
+            draft(&mut h).diameter,
+            6.5,
+            "{name}: the number is in the field only"
+        );
         assert_eq!(h.state().state.op_page.typing, page, "{name}: who waits");
-        let reply = call(&mut h, name, if name == "activate_document" { second } else { first });
+        let reply = call(
+            &mut h,
+            name,
+            if name == "activate_document" {
+                second
+            } else {
+                first
+            },
+        );
         assert_eq!(reply["result"]["isError"], json!(false), "{name}: {reply}");
         if name == "activate_document" {
-            assert_eq!(h.state().state.document_id(), second, "the call ran after the wait");
+            assert_eq!(
+                h.state().state.document_id(),
+                second,
+                "the call ran after the wait"
+            );
             crate::actions::activate_document(&mut h.state_mut().state, first);
             h.run_steps(3);
         } else {
-            assert_eq!(reply["result"]["structuredContent"]["needs_user"], json!(true), "{name}: {reply}");
+            assert_eq!(
+                reply["result"]["structuredContent"]["needs_user"],
+                json!(true),
+                "{name}: {reply}"
+            );
         }
-        assert_eq!(tool(&h, TOOL).diameter, 6.5, "{name}, page {page}: {}", *h.state().state.status);
+        assert_eq!(
+            tool(&h, TOOL).diameter,
+            6.5,
+            "{name}, page {page}: {}",
+            *h.state().state.status
+        );
     }
 }
 
@@ -275,12 +394,23 @@ fn a_call_from_outside_waits_for_a_number_that_is_still_typed() {
 /// The window of the tool library stays, and a new tool that was typed in it.
 #[test]
 fn new_and_open_over_a_blank_document_keep_a_typed_new_tool() {
-    let path = std::env::temp_dir().join(format!("camcraft-tool-door-blank-{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft-tool-door-blank-{}.camproj",
+        std::process::id()
+    ));
     let mut saved = window();
-    saved.state_mut().state.run(CommandKind::SaveProjectFile(path.clone()));
-    for door in [CommandKind::NewDocument, CommandKind::OpenProjectFile(path.clone())] {
+    saved
+        .state_mut()
+        .state
+        .run(CommandKind::SaveProjectFile(path.clone()));
+    for door in [
+        CommandKind::NewDocument,
+        CommandKind::OpenProjectFile(path.clone()),
+    ] {
         let name = format!("{door:?}").chars().take(12).collect::<String>();
-        let mut h = Harness::builder().with_size(Vec2::new(1280.0, 900.0)).build_ui_state(frame, ShellUi::blank());
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1280.0, 900.0))
+            .build_ui_state(frame, ShellUi::blank());
         h.run_steps(3);
         let first = h.state().state.document_id();
         crate::actions::begin_new_tool(&mut h.state_mut().state);
@@ -289,8 +419,19 @@ fn new_and_open_over_a_blank_document_keep_a_typed_new_tool() {
         h.run_steps(2);
         h.state_mut().state.pending.push_back(door);
         h.run_steps(4);
-        assert_eq!((h.state().state.document_count(), h.state().state.document_id()), (1, first), "{name}: it took the place");
-        assert!(stands(&mut h, Edit::NewTool), "{name}: {}", *h.state().state.status);
+        assert_eq!(
+            (
+                h.state().state.document_count(),
+                h.state().state.document_id()
+            ),
+            (1, first),
+            "{name}: it took the place"
+        );
+        assert!(
+            stands(&mut h, Edit::NewTool),
+            "{name}: {}",
+            *h.state().state.status
+        );
     }
     let _ = std::fs::remove_file(path);
 }
@@ -307,21 +448,43 @@ fn a_quit_that_waited_does_not_end_over_a_later_edit() {
         }
         h.state_mut().state.approve_current_document_quit();
         h.run_steps(3);
-        assert!(!h.state().state.request_quit, "other {other}: the program ends");
-        assert!(h.state().state.status.contains("Cancel"), "other {other}: {}", *h.state().state.status);
+        assert!(
+            !h.state().state.request_quit,
+            "other {other}: the program ends"
+        );
+        assert!(
+            h.state().state.status.contains("Cancel"),
+            "other {other}: {}",
+            *h.state().state.status
+        );
         if other {
             // No question of a Quit is open, so the other tab closes.
             crate::actions::close_document(&mut h.state_mut().state, second);
             h.run_steps(3);
-            assert_eq!((h.state().state.document_count(), h.state().state.document_id()), (1, first), "{}", *h.state().state.status);
+            assert_eq!(
+                (
+                    h.state().state.document_count(),
+                    h.state().state.document_id()
+                ),
+                (1, first),
+                "{}",
+                *h.state().state.status
+            );
         }
         click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::CANCEL);
-        assert!(!h.state().state.request_quit, "other {other}: the Quit is over");
+        assert!(
+            !h.state().state.request_quit,
+            "other {other}: the Quit is over"
+        );
     }
     let (mut h, first, _) = two_documents(Edit::Refused);
     h.state_mut().state.approve_current_document_quit();
     h.run_steps(3);
-    assert!(!h.state().state.request_quit && stands(&mut h, Edit::Refused), "{}", *h.state().state.status);
+    assert!(
+        !h.state().state.request_quit && stands(&mut h, Edit::Refused),
+        "{}",
+        *h.state().state.status
+    );
     assert_eq!(h.state().state.document_id(), first);
 }
 
@@ -338,6 +501,18 @@ fn a_door_that_stops_for_a_new_tool_shows_it() {
     h.run_steps(3);
     crate::actions::close_document(&mut h.state_mut().state, first);
     h.run_steps(3);
-    assert_eq!((h.state().state.document_id(), page(&h)), (first, Some(crate::state::LibraryPage::Tools)), "{}", *h.state().state.status);
-    assert!(library_window(&h).query_by_role_and_label(Role::Button, crate::egui_app::tool_library_dialog::frame::ADD_TOOL).is_some());
+    assert_eq!(
+        (h.state().state.document_id(), page(&h)),
+        (first, Some(crate::state::LibraryPage::Tools)),
+        "{}",
+        *h.state().state.status
+    );
+    assert!(
+        library_window(&h)
+            .query_by_role_and_label(
+                Role::Button,
+                crate::egui_app::tool_library_dialog::frame::ADD_TOOL
+            )
+            .is_some()
+    );
 }

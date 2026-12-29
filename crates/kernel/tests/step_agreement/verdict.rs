@@ -73,7 +73,9 @@ pub fn import_verdict(row_unit: f64, sc: &Result<StepRead, KernelError>, tr: &Tr
     };
     match (sc_whole, tr) {
         (Err(a), Truck::Refused(_)) => format!("both refuse (solidcore: {})", first_words(&a)),
-        (Err(a), Truck::Read { .. } | Truck::NotRecorded) => format!("solidcore refuses: {}", first_words(&a)),
+        (Err(a), Truck::Read { .. } | Truck::NotRecorded) => {
+            format!("solidcore refuses: {}", first_words(&a))
+        }
         (Ok(_), Truck::Refused(b)) => format!("truck refuses: {}", first_words(b)),
         (Ok((r, _)), Truck::NotRecorded) => {
             let unit = match r.length_units_mm.as_slice() {

@@ -11,7 +11,9 @@ use camcraft_app::operation::Height;
 use egui::accesskit::Role;
 
 fn helix_pocket() -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
         rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
@@ -82,12 +84,19 @@ fn typing_over_an_auto_off_input_keeps_it_manual() {
     assert_eq!(pitch(&h), 1.0, "the draft waits for numeric commit");
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
-    assert!((pitch(&h) - 0.5).abs() < 1e-9, "the committed draft holds 0.5 ({})", pitch(&h));
+    assert!(
+        (pitch(&h) - 0.5).abs() < 1e-9,
+        "the committed draft holds 0.5 ({})",
+        pitch(&h)
+    );
     // Apply commits it through the command history; one undo restores Auto (0).
     h.get_by_label("Apply").click();
     h.run();
     h.state_mut().drain_actions();
-    assert!((live_pitch(h.state()) - 0.5).abs() < 1e-9, "Apply wrote the manual value");
+    assert!(
+        (live_pitch(h.state()) - 0.5).abs() < 1e-9,
+        "Apply wrote the manual value"
+    );
     let st = h.state_mut();
     st.history.undo(&st.world);
     assert_eq!(live_pitch(h.state()), 0.0, "one undo step restores Auto");

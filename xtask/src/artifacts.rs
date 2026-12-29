@@ -44,7 +44,13 @@ pub type Built = HashMap<String, Package>;
 const LIB_KINDS: &[&str] = &["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
 
 fn kinds(target: &Json) -> Vec<&str> {
-    target.get("kind").map(Json::items).unwrap_or(&[]).iter().filter_map(Json::str).collect()
+    target
+        .get("kind")
+        .map(Json::items)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(Json::str)
+        .collect()
 }
 
 /// `1.2.3-rc.1+build` as the `CARGO_PKG_VERSION_*` parts (major, minor, patch, pre).
@@ -67,15 +73,29 @@ pub fn package(name: &str, metadata: &str, messages: &str) -> Result<Package, St
         .iter()
         .find(|p| p.text("name") == Some(name))
         .ok_or_else(|| format!("cargo metadata has no package {name}"))?;
-    let manifest = pkg.text("manifest_path").ok_or("cargo metadata gives no manifest_path")?;
+    let manifest = pkg
+        .text("manifest_path")
+        .ok_or("cargo metadata gives no manifest_path")?;
     let id = pkg.text("id").unwrap_or("");
-    let dir = Path::new(manifest).parent().ok_or("the manifest has no directory")?.to_path_buf();
+    let dir = Path::new(manifest)
+        .parent()
+        .ok_or("the manifest has no directory")?
+        .to_path_buf();
     let version = pkg.text("version").unwrap_or("");
     let [major, minor, patch, pre] = version_parts(version);
-    let authors: Vec<&str> = pkg.get("authors").map(Json::items).unwrap_or(&[]).iter().filter_map(Json::str).collect();
+    let authors: Vec<&str> = pkg
+        .get("authors")
+        .map(Json::items)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(Json::str)
+        .collect();
     let field = |k: &str| pkg.text(k).unwrap_or("").to_string();
     let mut env: Vec<(String, String)> = vec![
-        ("CARGO_MANIFEST_DIR".into(), dir.to_string_lossy().into_owned()),
+        (
+            "CARGO_MANIFEST_DIR".into(),
+            dir.to_string_lossy().into_owned(),
+        ),
         ("CARGO_MANIFEST_PATH".into(), manifest.to_string()),
         ("CARGO_PKG_NAME".into(), name.to_string()),
         ("CARGO_PKG_VERSION".into(), version.to_string()),
@@ -93,15 +113,24 @@ pub fn package(name: &str, metadata: &str, messages: &str) -> Result<Package, St
         ("CARGO_PKG_README".into(), field("readme")),
     ];
     let target_dir = meta.text("target_directory").map(PathBuf::from);
-    let mut out = Package { dir: dir.clone(), ..Package::default() };
+    let mut out = Package {
+        dir: dir.clone(),
+        ..Package::default()
+    };
     let mut finished = false;
     for line in messages.lines().filter(|l| l.starts_with('{')) {
         let Some(m) = json::parse(line) else { continue };
         match m.text("reason") {
             Some("compiler-artifact") if m.text("manifest_path") == Some(manifest) => {
-                let (Some(target), Some(exe)) = (m.get("target"), m.text("executable")) else { continue };
+                let (Some(target), Some(exe)) = (m.get("target"), m.text("executable")) else {
+                    continue;
+                };
                 let (kind, tname) = (kinds(target), target.text("name").unwrap_or(""));
-                if !m.get("profile").and_then(|p| p.get("test")).is_some_and(Json::is_true) {
+                if !m
+                    .get("profile")
+                    .and_then(|p| p.get("test"))
+                    .is_some_and(Json::is_true)
+                {
                     // The plain binary of the package: cargo names it to the test process.
                     if kind.contains(&"bin") {
                         env.push((format!("CARGO_BIN_EXE_{tname}"), exe.to_string()));
@@ -109,10 +138,18 @@ pub fn package(name: &str, metadata: &str, messages: &str) -> Result<Package, St
                     continue;
                 }
                 let src = Path::new(target.text("src_path").unwrap_or(""));
-                let rel = src.strip_prefix(&dir).unwrap_or(src).to_string_lossy().replace('\\', "/");
-                let unit = TestExe { exe: PathBuf::from(exe), label: format!("unittests {rel}") };
+                let rel = src
+                    .strip_prefix(&dir)
+                    .unwrap_or(src)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let unit = TestExe {
+                    exe: PathBuf::from(exe),
+                    label: format!("unittests {rel}"),
+                };
                 if kind.contains(&"test") {
-                    out.tests.push((tname.to_string(), TestExe { label: rel, ..unit }));
+                    out.tests
+                        .push((tname.to_string(), TestExe { label: rel, ..unit }));
                 } else if kind.contains(&"bin") {
                     out.bins.push(unit);
                 } else if kind.iter().any(|k| LIB_KINDS.contains(k)) {
@@ -120,10 +157,18 @@ pub fn package(name: &str, metadata: &str, messages: &str) -> Result<Package, St
                 }
             }
             Some("build-script-executed") => {
-                for p in m.get("linked_paths").map(Json::items).unwrap_or(&[]).iter().filter_map(Json::str) {
+                for p in m
+                    .get("linked_paths")
+                    .map(Json::items)
+                    .unwrap_or(&[])
+                    .iter()
+                    .filter_map(Json::str)
+                {
                     // `native=/path`, `dependency=/path`, ... or a bare path; cargo keeps those in the target dir.
                     let path = PathBuf::from(p.split_once('=').map_or(p, |(_, v)| v));
-                    if target_dir.as_ref().is_some_and(|t| path.starts_with(t)) && !out.lib_paths.contains(&path) {
+                    if target_dir.as_ref().is_some_and(|t| path.starts_with(t))
+                        && !out.lib_paths.contains(&path)
+                    {
                         out.lib_paths.push(path);
                     }
                 }

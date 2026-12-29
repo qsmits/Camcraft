@@ -14,10 +14,10 @@
 //! stamp_between), through `swarf_twisted`.
 //! Lane shape (M4.4): helpers only.
 
-use camcraft_motion::cl::{is_vertical, MoveKind, Toolpath};
+use camcraft_motion::cl::{MoveKind, Toolpath, is_vertical};
 use camcraft_motion::geometry::{Point3, Triangle};
 
-use super::swarf_twisted::{deg_between, p3, R};
+use super::swarf_twisted::{R, deg_between, p3};
 
 /// The closest point of a triangle to `p`.
 fn closest(p: Point3, t: &Triangle) -> Point3 {
@@ -50,11 +50,19 @@ fn closest(p: Point3, t: &Triangle) -> Point3 {
     let va = d3 * d6 - d5 * d4;
     if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
         let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return p3(b.x + (c.x - b.x) * w, b.y + (c.y - b.y) * w, b.z + (c.z - b.z) * w);
+        return p3(
+            b.x + (c.x - b.x) * w,
+            b.y + (c.y - b.y) * w,
+            b.z + (c.z - b.z) * w,
+        );
     }
     let den = 1.0 / (va + vb + vc);
     let (v, w) = (vb * den, vc * den);
-    p3(a.x + ab.x * v + ac.x * w, a.y + ab.y * v + ac.y * w, a.z + ab.z * v + ac.z * w)
+    p3(
+        a.x + ab.x * v + ac.x * w,
+        a.y + ab.y * v + ac.y * w,
+        a.z + ab.z * v + ac.z * w,
+    )
 }
 
 /// The nearest facet to `p`: (distance, facet index).
@@ -84,8 +92,15 @@ fn soup(facets: &[Triangle]) -> Soup<'_> {
     let balls = facets
         .iter()
         .map(|f| {
-            let c = p3((f.a.x + f.b.x + f.c.x) / 3.0, (f.a.y + f.b.y + f.c.y) / 3.0, (f.a.z + f.b.z + f.c.z) / 3.0);
-            let rad = [f.a, f.b, f.c].iter().map(|v| (*v - c).dot(*v - c).sqrt()).fold(0.0, f64::max);
+            let c = p3(
+                (f.a.x + f.b.x + f.c.x) / 3.0,
+                (f.a.y + f.b.y + f.c.y) / 3.0,
+                (f.a.z + f.b.z + f.c.z) / 3.0,
+            );
+            let rad = [f.a, f.b, f.c]
+                .iter()
+                .map(|v| (*v - c).dot(*v - c).sqrt())
+                .fold(0.0, f64::max);
             (c, rad)
         })
         .collect();
@@ -110,9 +125,21 @@ pub(super) struct Swept {
 /// the column above it is walked every quarter millimetre over `reach`
 /// against the facets themselves. A column that stands more than
 /// `tol` inside the part fails the test with the move's number.
-pub(super) fn sweep(facets: &[Triangle], exact: &[Option<Point3>], path: &Toolpath, tol: f64, stride: usize, reach: f64) -> Swept {
+pub(super) fn sweep(
+    facets: &[Triangle],
+    exact: &[Option<Point3>],
+    path: &Toolpath,
+    tol: f64,
+    stride: usize,
+    reach: f64,
+) -> Swept {
     let soup = soup(facets);
-    let mut out = Swept { posed: 0, swept: 0, on_ruling: 0, deepest: 0.0 };
+    let mut out = Swept {
+        posed: 0,
+        swept: 0,
+        on_ruling: 0,
+        deepest: 0.0,
+    };
     let mut held = [0.0, 0.0, 1.0];
     for (k, m) in path.moves.iter().enumerate() {
         if let Some(a) = m.axis {
@@ -122,7 +149,10 @@ pub(super) fn sweep(facets: &[Triangle], exact: &[Option<Point3>], path: &Toolpa
             continue;
         }
         out.posed += 1;
-        assert!(held[2] >= -1e-9, "move {k}: a pose under the horizon, {held:?}");
+        assert!(
+            held[2] >= -1e-9,
+            "move {k}: a pose under the horizon, {held:?}"
+        );
         if k % stride != 0 {
             continue;
         }
@@ -130,7 +160,10 @@ pub(super) fn sweep(facets: &[Triangle], exact: &[Option<Point3>], path: &Toolpa
         let a = p3(held[0], held[1], held[2]);
         let centre = p3(m.to.x + R * a.x, m.to.y + R * a.y, m.to.z + R * a.z);
         let (d0, fi) = nearest(centre, &soup);
-        assert!(d0 > R - tol - 1e-6, "move {k}: the ball stands {d0:.4} from the part");
+        assert!(
+            d0 > R - tol - 1e-6,
+            "move {k}: the ball stands {d0:.4} from the part"
+        );
         let n = (reach / 0.25).ceil() as usize;
         for j in 1..=n {
             let s = 0.25 * j as f64;
@@ -171,9 +204,19 @@ pub(super) struct Between {
 /// millimetre over `reach`. A column more than `tol` inside the part
 /// (and the guard's own slack of a tenth of a micron, doubled) fails
 /// the test with the move's number and the time.
-pub(super) fn sweep_between(facets: &[Triangle], path: &Toolpath, tol: f64, stride: usize, reach: f64) -> Between {
+pub(super) fn sweep_between(
+    facets: &[Triangle],
+    path: &Toolpath,
+    tol: f64,
+    stride: usize,
+    reach: f64,
+) -> Between {
     let soup = soup(facets);
-    let mut out = Between { swept: 0, widest: 0.0, deepest: 0.0 };
+    let mut out = Between {
+        swept: 0,
+        widest: 0.0,
+        deepest: 0.0,
+    };
     let mut held = [0.0, 0.0, 1.0];
     for (k, m) in path.moves.iter().enumerate() {
         let (a0, a1) = (held, m.axis.unwrap_or(held));
@@ -190,9 +233,21 @@ pub(super) fn sweep_between(facets: &[Triangle], path: &Toolpath, tol: f64, stri
         out.widest = out.widest.max(th.to_degrees());
         for i in 1..nt {
             let t = i as f64 / nt as f64;
-            let (w0, w1) = if th < 1e-9 { (1.0 - t, t) } else { (((1.0 - t) * th).sin() / th.sin(), (t * th).sin() / th.sin()) };
-            let a = p3(w0 * p0.x + w1 * p1.x, w0 * p0.y + w1 * p1.y, w0 * p0.z + w1 * p1.z);
-            let tip = p3(m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t, m.from.z + (m.to.z - m.from.z) * t);
+            let (w0, w1) = if th < 1e-9 {
+                (1.0 - t, t)
+            } else {
+                (((1.0 - t) * th).sin() / th.sin(), (t * th).sin() / th.sin())
+            };
+            let a = p3(
+                w0 * p0.x + w1 * p1.x,
+                w0 * p0.y + w1 * p1.y,
+                w0 * p0.z + w1 * p1.z,
+            );
+            let tip = p3(
+                m.from.x + (m.to.x - m.from.x) * t,
+                m.from.y + (m.to.y - m.from.y) * t,
+                m.from.z + (m.to.z - m.from.z) * t,
+            );
             let n = (reach / 0.25).ceil() as usize;
             for j in 0..=n {
                 let s = R + 0.25 * j as f64;

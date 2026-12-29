@@ -83,8 +83,15 @@ pub(crate) fn refusal_text(e: &GenError) -> String {
 
 /// Plan one level on the cutter-centre area `center`. `p` carries the
 /// level's plane as both its top and its bottom.
-pub(crate) fn plan_troch_level(center: &Region, p: &PocketParams, t: &AdaptiveTrochParams) -> Result<TrochLevel, GenError> {
-    let p = &PocketParams { strategy: PocketStrategy::Adaptive, ..*p };
+pub(crate) fn plan_troch_level(
+    center: &Region,
+    p: &PocketParams,
+    t: &AdaptiveTrochParams,
+) -> Result<TrochLevel, GenError> {
+    let p = &PocketParams {
+        strategy: PocketStrategy::Adaptive,
+        ..*p
+    };
     p.validate()?;
     if let Some(msg) = t.refusal() {
         return Err(GenError::Invalid(format!("{WHO_3D}: {msg}")));
@@ -101,10 +108,22 @@ pub(crate) fn plan_troch_level(center: &Region, p: &PocketParams, t: &AdaptiveTr
     // What the cutter can reach from this area, and the wall it stands
     // off: the area grown back by the radius (and the stock to leave).
     let reach = center.offset(r)?;
-    let region = if p.stock_to_leave > 0.0 { center.offset(r + p.stock_to_leave)? } else { reach.clone() };
+    let region = if p.stock_to_leave > 0.0 {
+        center.offset(r + p.stock_to_leave)?
+    } else {
+        reach.clone()
+    };
     let planned = plan_all_lanes(&region, center, p, t)?;
-    let clean =
-        plan_cleanup_checked(&region, center, &reach, &planned.layouts, &planned.used_center, &planned.cleared, p, t)?;
+    let clean = plan_cleanup_checked(
+        &region,
+        center,
+        &reach,
+        &planned.layouts,
+        &planned.used_center,
+        &planned.cleared,
+        p,
+        t,
+    )?;
     let rest = rest_share(&reach, &clean.cleared);
     let mut clean_notes = Vec::new();
     if clean.step_reduced {
@@ -138,7 +157,9 @@ impl TrochLevel {
 
     /// Loops on the level, and the worst engagement its lanes measured.
     pub(crate) fn loops(&self) -> (usize, f64) {
-        self.layouts.iter().fold((0, 0.0_f64), |(n, deg), l| (n + l.lay.loops, deg.max(l.deg)))
+        self.layouts.iter().fold((0, 0.0_f64), |(n, deg), l| {
+            (n + l.lay.loops, deg.max(l.deg))
+        })
     }
 
     /// The stock the level leaves standing in its reach, when it is
@@ -180,15 +201,27 @@ impl TrochLevel {
                 None => near(stock_top.max(z)),
             };
             b.push(MoveKind::Rapid, p3(lay.entry, from), None);
-            emit_level(b, &lay.lay, &lay.tp, z, from, true, lay.open).map_err(|e| GenError::Invalid(refusal_text(&e)))?;
+            emit_level(b, &lay.lay, &lay.tp, z, from, true, lay.open)
+                .map_err(|e| GenError::Invalid(refusal_text(&e)))?;
         }
         for ch in &self.clean {
             let Some(&q) = ch.pts.first() else { continue };
-            cleanup_peck_count(cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z), z, p.stepdown)?;
+            cleanup_peck_count(
+                cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z),
+                z,
+                p.stepdown,
+            )?;
         }
         for ch in &self.clean {
             let Some(&q) = ch.pts.first() else { continue };
-            emit_cleanup(b, std::slice::from_ref(ch), p, z, cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z), hop)?;
+            emit_cleanup(
+                b,
+                std::slice::from_ref(ch),
+                p,
+                z,
+                cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z),
+                hop,
+            )?;
         }
         Ok(())
     }
@@ -200,20 +233,38 @@ impl TrochLevel {
     pub(crate) fn check(moves: &[Move], n0: usize, center: &Region) -> Result<(), GenError> {
         let level = Toolpath::new(moves.get(n0..).unwrap_or(&[]).to_vec());
         if !level.all_finite() {
-            return Err(GenError::Invalid(format!("{WHO_3D}: path left the finite horizon")));
+            return Err(GenError::Invalid(format!(
+                "{WHO_3D}: path left the finite horizon"
+            )));
         }
         if let Some(at) = confined(&level, center)? {
             return Err(GenError::invalid_at(
-                format!("{WHO_3D}: a move at ({:.3}, {:.3}) would leave the level area", at.x, at.y),
+                format!(
+                    "{WHO_3D}: a move at ({:.3}, {:.3}) would leave the level area",
+                    at.x, at.y
+                ),
                 at,
             ));
         }
         let path = Toolpath::new(moves.to_vec());
-        if let Some([i, j]) = crate::verify::crossed_pairs(&path, super::ARC_FIT_TOL).into_iter().find(|[_, j]| *j >= n0) {
-            let at = path.moves.get(j).map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
-            let what = if i >= n0 { "themselves" } else { "a cut posted before them" };
+        if let Some([i, j]) = crate::verify::crossed_pairs(&path, super::ARC_FIT_TOL)
+            .into_iter()
+            .find(|[_, j]| *j >= n0)
+        {
+            let at = path
+                .moves
+                .get(j)
+                .map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
+            let what = if i >= n0 {
+                "themselves"
+            } else {
+                "a cut posted before them"
+            };
             return Err(GenError::invalid_at(
-                format!("{WHO_3D}: the loops would cross {what} (moves {i} and {j}, near ({:.3}, {:.3}))", at.x, at.y),
+                format!(
+                    "{WHO_3D}: the loops would cross {what} (moves {i} and {j}, near ({:.3}, {:.3}))",
+                    at.x, at.y
+                ),
                 at,
             ));
         }

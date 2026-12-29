@@ -52,7 +52,10 @@ pub fn mate_datum(world: &World, g: &GeoSel, pose: Location) -> Result<MateDatum
     match &g.feature {
         FeatureSel::Vertex(id) => {
             let vi = feature::resolve_vertex(&features, *id).ok_or_else(|| gone(world, g))?;
-            let v = features.verts.get(vi as usize).ok_or_else(|| gone(world, g))?;
+            let v = features
+                .verts
+                .get(vi as usize)
+                .ok_or_else(|| gone(world, g))?;
             let p = place(*v);
             if !p.iter().all(|c| c.is_finite()) {
                 return Err(format!("{} is not a finite point - re-pick it", label()));
@@ -60,13 +63,23 @@ pub fn mate_datum(world: &World, g: &GeoSel, pose: Location) -> Result<MateDatum
             Ok(MateDatum::Point(p))
         }
         FeatureSel::Face(fid) => {
-            let f = features.faces.iter().find(|f| f.id == *fid).ok_or_else(|| gone(world, g))?;
+            let f = features
+                .faces
+                .iter()
+                .find(|f| f.id == *fid)
+                .ok_or_else(|| gone(world, g))?;
             if f.kind == feature::FaceKind::Degenerate {
-                return Err(format!("{} is degenerate (no usable plane) - pick another face", label()));
+                return Err(format!(
+                    "{} is degenerate (no usable plane) - pick another face",
+                    label()
+                ));
             }
             let tris = model::facets_of(world, &e).ok_or_else(|| gone(world, g))?;
             if face_area(&tris, &f.facets) <= MIN_FACE_AREA_MM2 {
-                return Err(format!("{} has no area - pick a face with a surface", label()));
+                return Err(format!(
+                    "{} has no area - pick a face with a surface",
+                    label()
+                ));
             }
             let n = outward_normal(world, g, local)?
                 .ok_or_else(|| format!("{} is not flat - pick a flat face or a vertex", label()))?;
@@ -80,15 +93,18 @@ pub fn mate_datum(world: &World, g: &GeoSel, pose: Location) -> Result<MateDatum
             }
             Ok(MateDatum::Plane { at, normal })
         }
-        FeatureSel::Patch(_) => {
-            Err(format!("{} is curved - pick a flat face or a vertex", label()))
-        }
-        FeatureSel::Chain(_) => {
-            Err(format!("{} is an edge - pick a flat face or a vertex", label()))
-        }
-        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-            Err(format!("{} is a DXF sketch pick - pick a flat face or a vertex", label()))
-        }
+        FeatureSel::Patch(_) => Err(format!(
+            "{} is curved - pick a flat face or a vertex",
+            label()
+        )),
+        FeatureSel::Chain(_) => Err(format!(
+            "{} is an edge - pick a flat face or a vertex",
+            label()
+        )),
+        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => Err(format!(
+            "{} is a DXF sketch pick - pick a flat face or a vertex",
+            label()
+        )),
     }
 }
 

@@ -46,7 +46,11 @@ fn revolved_bar_about(
 ) -> Result<Bar, GenError> {
     let u = ax.dir;
     let (mut radius, mut lo, mut hi) = (0.0f64, f64::INFINITY, f64::NEG_INFINITY);
-    for q in facets.iter().chain(stock.unwrap_or(&[])).flat_map(|t| [t.a, t.b, t.c]) {
+    for q in facets
+        .iter()
+        .chain(stock.unwrap_or(&[]))
+        .flat_map(|t| [t.a, t.b, t.c])
+    {
         let d = q - ax.origin;
         let v = d.dot(u);
         let w = Point3::new(d.x - u.x * v, d.y - u.y * v, d.z - u.z * v);
@@ -58,9 +62,17 @@ fn revolved_bar_about(
         }
     }
     if !(radius > 0.0 && lo.is_finite() && hi.is_finite() && lo < hi) {
-        return Err(GenError::Invalid("the bar has no radius or length to read as stock".into()));
+        return Err(GenError::Invalid(
+            "the bar has no radius or length to read as stock".into(),
+        ));
     }
-    Ok(Bar { origin: ax.origin, dir: u, radius, lo, hi })
+    Ok(Bar {
+        origin: ax.origin,
+        dir: u,
+        radius,
+        lo,
+        hi,
+    })
 }
 
 #[cfg(test)]
@@ -79,8 +91,16 @@ mod tests {
             let k = (j + 1) % n;
             f.push(Triangle::new(pt(j, z0), pt(k, z0), pt(k, z1)));
             f.push(Triangle::new(pt(j, z0), pt(k, z1), pt(j, z1)));
-            f.push(Triangle::new(Point3::new(0.0, 0.0, z0), pt(k, z0), pt(j, z0)));
-            f.push(Triangle::new(Point3::new(0.0, 0.0, z1), pt(j, z1), pt(k, z1)));
+            f.push(Triangle::new(
+                Point3::new(0.0, 0.0, z0),
+                pt(k, z0),
+                pt(j, z0),
+            ));
+            f.push(Triangle::new(
+                Point3::new(0.0, 0.0, z1),
+                pt(j, z1),
+                pt(k, z1),
+            ));
         }
         f
     }
@@ -92,9 +112,18 @@ mod tests {
         let bar = revolved_bar(&part, Some(&stock)).expect("bar");
         assert!((bar.radius - 10.0).abs() < 1e-6, "{bar:?}");
         assert!(bar.holds(Point3::new(9.0, 0.0, 0.0)), "inside the radius");
-        assert!(!bar.holds(Point3::new(10.5, 0.0, 0.0)), "air outside the radius");
-        assert!(!bar.holds(Point3::new(7.5, 7.5, 0.0)), "the box corner is air");
-        assert!(!bar.holds(Point3::new(0.0, 0.0, 17.0)), "past the bar's end");
+        assert!(
+            !bar.holds(Point3::new(10.5, 0.0, 0.0)),
+            "air outside the radius"
+        );
+        assert!(
+            !bar.holds(Point3::new(7.5, 7.5, 0.0)),
+            "the box corner is air"
+        );
+        assert!(
+            !bar.holds(Point3::new(0.0, 0.0, 17.0)),
+            "past the bar's end"
+        );
         let none = revolved_bar(&part, None).expect("bar of the skin");
         assert!((none.radius - 6.0).abs() < 1e-6, "{none:?}");
     }

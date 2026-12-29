@@ -45,7 +45,10 @@ pub fn row_in(tool: &Tool, material: Option<WorkMaterial>) -> Option<CuttingRow>
 /// (#8143: the stock's, else the document's), where a new operation lands.
 #[must_use]
 pub fn row_of(world: &World, tool: &Tool) -> Option<CuttingRow> {
-    row_in(tool, crate::stock_material::in_force(world, crate::setup::active(world).as_deref()))
+    row_in(
+        tool,
+        crate::stock_material::in_force(world, crate::setup::active(world).as_deref()),
+    )
 }
 
 /// #8143: the spindle speed an operation of `setup` runs `tool` at, from
@@ -99,7 +102,10 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
     // An editor shows the derived row and hands it back untouched: it
     // stays derived, so it follows the new numbers by itself.
     if rows::unknown_row(&prev.cutting).is_none()
-        && let Some(i) = next.cutting.iter().position(|r| rows::is_derived_unknown(r, prev.rpm, prev.feed))
+        && let Some(i) = next
+            .cutting
+            .iter()
+            .position(|r| rows::is_derived_unknown(r, prev.rpm, prev.feed))
     {
         next.cutting.remove(i);
     }
@@ -121,9 +127,18 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
 /// row (stored on the way, and the tool's own speed with it) - the row
 /// [`rpm_in`] reads, so what is written is what posts.
 #[must_use]
-pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, feed: Option<f64>) -> Tool {
+pub fn with_row_speed(
+    tool: &Tool,
+    material: Option<WorkMaterial>,
+    rpm: f64,
+    feed: Option<f64>,
+) -> Tool {
     let mut next = tool.clone();
-    let named = material.and_then(|m| next.cutting.iter_mut().find(|r| r.material == Some(m) && !r.is_recipe()));
+    let named = material.and_then(|m| {
+        next.cutting
+            .iter_mut()
+            .find(|r| r.material == Some(m) && !r.is_recipe())
+    });
     if let Some(r) = named {
         r.rpm = rpm;
         r.feed = feed.unwrap_or(r.feed);
@@ -158,13 +173,27 @@ pub fn speed_source(tool: &Tool, material: Option<WorkMaterial>) -> String {
 /// only when staged) and the 2-D contour's stepdown.
 pub fn steps_mut(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
     match p {
-        OpParams::Pocket { stepdown, stepover, .. }
-        | OpParams::Adaptive2D { stepdown, stepover, .. }
-        | OpParams::Offset2D { stepdown, stepover, .. }
-        | OpParams::Slot { stepdown, stepover, .. }
-        | OpParams::Pocket3D { stepdown, stepover, .. }
-        | OpParams::MultiAxisRough { stepdown, stepover, .. } => (Some(stepdown), Some(stepover)),
-        OpParams::Face { stepdown, stepover, .. } => (stepdown.as_mut(), Some(stepover)),
+        OpParams::Pocket {
+            stepdown, stepover, ..
+        }
+        | OpParams::Adaptive2D {
+            stepdown, stepover, ..
+        }
+        | OpParams::Offset2D {
+            stepdown, stepover, ..
+        }
+        | OpParams::Slot {
+            stepdown, stepover, ..
+        }
+        | OpParams::Pocket3D {
+            stepdown, stepover, ..
+        }
+        | OpParams::MultiAxisRough {
+            stepdown, stepover, ..
+        } => (Some(stepdown), Some(stepover)),
+        OpParams::Face {
+            stepdown, stepover, ..
+        } => (stepdown.as_mut(), Some(stepover)),
         OpParams::Contour { stepdown, .. } => (Some(stepdown), None),
         _ => (None, None),
     }
@@ -261,7 +290,9 @@ pub fn reseeded_params(
     material: Option<WorkMaterial>,
     document: Option<WorkMaterial>,
 ) -> Option<OpParams> {
-    let kind = crate::operation::KindInfo::ALL.iter().position(|k| k.ty == params.kind());
+    let kind = crate::operation::KindInfo::ALL
+        .iter()
+        .position(|k| k.ty == params.kind());
     let mut base = kind.map(crate::operation::seed_params);
     let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut next = params.clone();
@@ -269,7 +300,10 @@ pub fn reseeded_params(
     if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(&mut next)) {
         let was = *feed;
         let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
-            || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
+            || base
+                .as_mut()
+                .and_then(|b| cutting::feed_mut(b).map(|f| *f))
+                .is_some_and(|d| same(d, was));
         if seeded && !same(was, r.feed) {
             *feed = r.feed;
             moved = true;
@@ -278,17 +312,40 @@ pub fn reseeded_params(
     // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, each
     // field on its own: a feed or a plunge feed the user typed stays.
     let rated = crate::operation::feed_rating::rated_feed(tool, material, document);
-    let seeded_field = |was: f64, default: Option<f64>| row_in(tool, prev).is_some_and(|p| same(p.feed, was)) || default.is_some_and(|d| same(d, was));
+    let seeded_field = |was: f64, default: Option<f64>| {
+        row_in(tool, prev).is_some_and(|p| same(p.feed, was))
+            || default.is_some_and(|d| same(d, was))
+    };
     let default = match &base {
-        Some(OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) => Some((*feed, *plunge_feed)),
+        Some(
+            OpParams::Drill {
+                feed, plunge_feed, ..
+            }
+            | OpParams::Thread {
+                feed, plunge_feed, ..
+            },
+        ) => Some((*feed, *plunge_feed)),
         _ => None,
     };
-    if let (Some(rated), OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) = (rated, &mut next) {
+    if let (
+        Some(rated),
+        OpParams::Drill {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Thread {
+            feed, plunge_feed, ..
+        },
+    ) = (rated, &mut next)
+    {
         if seeded_field(*feed, default.map(|d| d.0)) && !same(*feed, rated) {
             *feed = rated;
             moved = true;
         }
-        let plunge_to = if plunge_feed.is_finite() { plunge_feed.min(rated) } else { rated };
+        let plunge_to = if plunge_feed.is_finite() {
+            plunge_feed.min(rated)
+        } else {
+            rated
+        };
         let is_drill = matches!(params, OpParams::Drill { .. });
         let to = if is_drill { rated } else { plunge_to };
         if seeded_field(*plunge_feed, default.map(|d| d.1)) && !same(*plunge_feed, to) {
@@ -296,10 +353,16 @@ pub fn reseeded_params(
             moved = true;
         }
     }
-    let (want, before) = (rows::steps_in_tool(tool, material), rows::steps_in_tool(tool, prev));
+    let (want, before) = (
+        rows::steps_in_tool(tool, material),
+        rows::steps_in_tool(tool, prev),
+    );
     let (own, own_base) = (steps_mut(&mut next), base.as_mut().map(steps_mut));
     let start = own_base.map_or((None, None), |(d, o)| (d.map(|v| *v), o.map(|v| *v)));
-    for (want, before, start, field) in [(want.0, before.0, start.0, own.0), (want.1, before.1, start.1, own.1)] {
+    for (want, before, start, field) in [
+        (want.0, before.0, start.0, own.0),
+        (want.1, before.1, start.1, own.1),
+    ] {
         if let (Some(v), Some(f)) = (want, field)
             && !same(*f, v)
             && (before.is_some_and(|b| same(b, *f)) || start.is_some_and(|b| same(b, *f)))

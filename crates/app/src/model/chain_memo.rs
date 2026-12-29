@@ -16,7 +16,11 @@ const CAP: usize = 32;
 
 /// One feature set and its source sides, if any (weak: they never keep a
 /// model alive), and the full chain index built in one walk (#8522).
-type Entry = (Weak<Features>, Option<Weak<[SourceSides]>>, Arc<HashMap<ChainId, Chain>>);
+type Entry = (
+    Weak<Features>,
+    Option<Weak<[SourceSides]>>,
+    Arc<HashMap<ChainId, Chain>>,
+);
 
 thread_local! {
     static MEMO: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
@@ -54,8 +58,12 @@ pub fn chain_index_in(
     };
     let hit = MEMO.with(|m| {
         let mut m = m.borrow_mut();
-        m.retain(|(w, s, _)| w.strong_count() > 0 && s.as_ref().is_none_or(|s| s.strong_count() > 0));
-        m.iter().find(|(w, s, _)| same(w, s)).map(|(_, _, map)| Arc::clone(map))
+        m.retain(|(w, s, _)| {
+            w.strong_count() > 0 && s.as_ref().is_none_or(|s| s.strong_count() > 0)
+        });
+        m.iter()
+            .find(|(w, s, _)| same(w, s))
+            .map(|(_, _, map)| Arc::clone(map))
     });
     if let Some(index) = hit {
         return index;
@@ -80,7 +88,11 @@ pub fn chain_index_in(
 /// on (#6930, `feature::resolve_chain_in`), memoized by both allocations.
 /// Callers with a world use `pick::resolve_chain_of`, which finds them.
 #[must_use]
-pub fn resolve_chain_in(features: &Arc<Features>, sides: Option<&Arc<[SourceSides]>>, id: ChainId) -> Option<Chain> {
+pub fn resolve_chain_in(
+    features: &Arc<Features>,
+    sides: Option<&Arc<[SourceSides]>>,
+    id: ChainId,
+) -> Option<Chain> {
     chain_index_in(features, sides).get(&id).cloned()
 }
 
@@ -111,12 +123,23 @@ mod tests {
             assert_eq!(resolve_chain(&f, id).map(|c| c.edges), fresh);
         }
         assert!(resolve_chain(&f, 12345).is_none());
-        assert!(resolve_chain(&f, 12345).is_none(), "a miss is answered from the same index");
-        assert_eq!(chain_walks() - before, 1, "one walk indexes every chain and miss of the model");
+        assert!(
+            resolve_chain(&f, 12345).is_none(),
+            "a miss is answered from the same index"
+        );
+        assert_eq!(
+            chain_walks() - before,
+            1,
+            "one walk indexes every chain and miss of the model"
+        );
         // A new feature set (a landing) is a new key: it walks again.
         let g = Arc::new(features_of_facets(&tris));
         let before = chain_walks();
         let _ = resolve_chain(&g, ids[0]);
-        assert_eq!(chain_walks() - before, 1, "another allocation never reads this one's answers");
+        assert_eq!(
+            chain_walks() - before,
+            1,
+            "another allocation never reads this one's answers"
+        );
     }
 }

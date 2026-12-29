@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::cl::{lattice, MoveKind, PathBuilder};
+use crate::cl::{MoveKind, PathBuilder, lattice};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::params::{Finish3DParams, GapLink};
 use super::grid::SupSet;
-use super::support::{support_at};
+use super::params::{Finish3DParams, GapLink};
+use super::support::support_at;
 /// Append a sample to the piece being marched. Runs are walked once;
 /// only the zero-length duplicate a finished bisection can leave
 /// behind is refused. The stored point rides the micron lattice
@@ -56,7 +56,9 @@ pub(super) fn march_curve(
     eps_chord: f64,
     floor_mm: f64,
 ) -> Vec<Vec<(Point2, f64)>> {
-    march_curve_seek(t0, t1, pos, dist, unit, sup, delta0, tol, eps_chord, floor_mm, tol)
+    march_curve_seek(
+        t0, t1, pos, dist, unit, sup, delta0, tol, eps_chord, floor_mm, tol,
+    )
 }
 
 /// [`march_curve`] with the skip phase's first stride at the cruise
@@ -80,7 +82,19 @@ pub(super) fn march_curve_blind(
     eps_chord: f64,
     floor_mm: f64,
 ) -> Vec<Vec<(Point2, f64)>> {
-    march_curve_seek(t0, t1, pos, dist, unit, sup, delta0, tol, eps_chord, floor_mm, 4.0 * delta0)
+    march_curve_seek(
+        t0,
+        t1,
+        pos,
+        dist,
+        unit,
+        sup,
+        delta0,
+        tol,
+        eps_chord,
+        floor_mm,
+        4.0 * delta0,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -208,7 +222,11 @@ fn march_curve_seek(
                         let (mut lo, mut hic) = (t, tn);
                         for _ in 0..MAX_BISECT {
                             let mid = (lo + hic) * 0.5;
-                            if ask(pos(mid)).is_some() { lo = mid } else { hic = mid }
+                            if ask(pos(mid)).is_some() {
+                                lo = mid
+                            } else {
+                                hic = mid
+                            }
                         }
                         end = Some(lo);
                     }
@@ -234,7 +252,8 @@ fn march_curve_seek(
                     Some(c) if delta > delta_min => {
                         let cur = cz.unwrap_or(c);
                         let (mid, zm) = ((t + tn) * 0.5, (cur + c) * 0.5);
-                        let dev = super::march_chord::off(pos(t), pos(mid), pos(tn), zm, eps_chord, &ask);
+                        let dev =
+                            super::march_chord::off(pos(t), pos(mid), pos(tn), zm, eps_chord, &ask);
                         if dev > eps_chord {
                             // The staircase halts AT the floor, not
                             // below it: a floor of 0.3 means no cut
@@ -299,7 +318,13 @@ pub(super) const RAMP_PROBE_MAX: i64 = 4096;
 /// the exact segment-triangle distance so a ridge narrower than the
 /// probe spacing can never let the link cut below the model (#8416).
 /// Too long to certify within the probe cap: refused, hop.
-pub(super) fn diagonal_ok(from: Point3, to: Point3, r: f64, p: &Finish3DParams, sups: &SupSet) -> bool {
+pub(super) fn diagonal_ok(
+    from: Point3,
+    to: Point3,
+    r: f64,
+    p: &Finish3DParams,
+    sups: &SupSet,
+) -> bool {
     let d = (to.x - from.x).hypot(to.y - from.y);
     if !(d.is_finite() && to.x.is_finite() && to.y.is_finite() && to.z.is_finite()) {
         return false;
@@ -348,7 +373,8 @@ pub(super) fn emit_runs(
 ) {
     let hop = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
     let mut model_top: Option<f64> = None;
-    let mut straight_refusals: BTreeMap<usize, (usize, super::gaplink::StraightRefusal)> = BTreeMap::new();
+    let mut straight_refusals: BTreeMap<usize, (usize, super::gaplink::StraightRefusal)> =
+        BTreeMap::new();
     for (i, run) in runs.iter().enumerate() {
         let (x0, y0) = (run[0].0.x, run[0].0.y);
         let z0 = run[0].1 - r;
@@ -407,10 +433,18 @@ pub(super) fn emit_runs(
             let (a, c) = (Point3::new(cur.x, cur.y, trav), Point3::new(x0, y0, trav));
             let clear = trav >= top || super::gaplink::straight_ok(a, c, r, sups);
             let trav = if clear { trav } else { p.clearance_z.max(trav) };
-            b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, trav), Some(p.feed));
+            b.push(
+                MoveKind::Feed,
+                Point3::new(cur.x, cur.y, trav),
+                Some(p.feed),
+            );
             b.push(MoveKind::Rapid, Point3::new(x0, y0, trav), None);
         }
-        b.push(MoveKind::Plunge, Point3::new(x0, y0, z0), Some(p.plunge_feed));
+        b.push(
+            MoveKind::Plunge,
+            Point3::new(x0, y0, z0),
+            Some(p.plunge_feed),
+        );
         for (q, czz) in run {
             b.push(MoveKind::Feed, Point3::new(q.x, q.y, czz - r), Some(p.feed));
         }
@@ -428,7 +462,10 @@ pub(super) fn emit_runs(
             .join(", ");
         b.note(format!(
             "finish3d: Straight gap link refused {} time(s), {blockers}, plain hop retained",
-            straight_refusals.values().map(|(count, _)| count).sum::<usize>()
+            straight_refusals
+                .values()
+                .map(|(count, _)| count)
+                .sum::<usize>()
         ));
     }
 }

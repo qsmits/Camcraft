@@ -23,8 +23,17 @@ pub(in crate::operation) fn arc_descent(params: &OpParams) -> bool {
 }
 
 /// Write the #9115 salt into `h` where an older build could post the plunge.
-pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    let may_not_plunge = || model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e)).is_some_and(|t| !t.center_cutting);
+pub(in crate::operation) fn write(
+    world: &World,
+    tool_name: &str,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) {
+    let may_not_plunge = || {
+        model::find_by_name(world, tool_name)
+            .and_then(|e| model::tool_of(world, &e))
+            .is_some_and(|t| !t.center_cutting)
+    };
     if arc_descent(params) && may_not_plunge() {
         h.write(b"contour-arc-drop-carried-stock-9115");
     }
@@ -39,8 +48,23 @@ mod tests {
 
     fn salted(center_cutting: bool, p: &OpParams) -> bool {
         let world = crate::world::new_world();
-        let em = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
-        History::default().execute(&world, AddTool::new(&world, "T", Tool { center_cutting, ..em }).expect("tool"));
+        let em = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-1000-4FL")
+            .map(|(_, t)| t)
+            .expect("catalog");
+        History::default().execute(
+            &world,
+            AddTool::new(
+                &world,
+                "T",
+                Tool {
+                    center_cutting,
+                    ..em
+                },
+            )
+            .expect("tool"),
+        );
         let mut h = std::hash::DefaultHasher::new();
         write(&world, "T", p, &mut h);
         h.finish() != std::hash::DefaultHasher::new().finish()
@@ -56,19 +80,35 @@ mod tests {
 
     #[test]
     fn only_an_arc_contour_of_a_tool_that_may_not_plunge_takes_the_9115_salt() {
-        for p in [contour(Entry3D::Arc, None), contour(Entry3D::Arc, Some(Entry3D::Ramp)), contour(Entry3D::Plunge, Some(Entry3D::Arc))] {
+        for p in [
+            contour(Entry3D::Arc, None),
+            contour(Entry3D::Arc, Some(Entry3D::Ramp)),
+            contour(Entry3D::Plunge, Some(Entry3D::Arc)),
+        ] {
             assert!(salted(false, &p), "an old path with the plunge reads stale");
             assert!(!salted(true, &p), "a centre-cutting tool keeps its stamp");
         }
         for arm in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
-            assert!(!salted(false, &contour(arm, None)), "{arm:?}: no arc keeps its stamp");
+            assert!(
+                !salted(false, &contour(arm, None)),
+                "{arm:?}: no arc keeps its stamp"
+            );
         }
-        assert!(!salted(false, &seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
+        assert!(
+            !salted(false, &seed_params(OpType::Pocket.ordinal())),
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
     fn the_stamp_writes_the_9115_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_9115::write(world, tool_name, params, &mut h)"), "stamp_full must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_9115::write(world, tool_name, params, &mut h)"),
+            "stamp_full must call the scoped salt"
+        );
     }
 }

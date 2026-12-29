@@ -29,17 +29,13 @@ impl LinkedModelUpdate {
         let Some(source) = import.source() else {
             return Ok(None);
         };
-        let links = crate::model_source::linked_models_at(
-            world,
-            Path::new(&source.path),
-            project,
-        )
-        .map_err(|error| {
-            CommandError::Invalid(format!(
-                "cannot resolve linked model path {}: {error}",
-                source.path
-            ))
-        })?;
+        let links = crate::model_source::linked_models_at(world, Path::new(&source.path), project)
+            .map_err(|error| {
+                CommandError::Invalid(format!(
+                    "cannot resolve linked model path {}: {error}",
+                    source.path
+                ))
+            })?;
         if links.is_empty() {
             return Ok(None);
         }

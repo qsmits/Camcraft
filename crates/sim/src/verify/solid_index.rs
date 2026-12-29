@@ -7,11 +7,11 @@
 
 use std::collections::HashMap;
 
-use super::probe::{Atom, Frame};
 use super::corner_relief::{CornerReliefZone, mid_in_zone, tri_in_zone};
 use super::hole_wall::{WallGrant, wall_excuse};
+use super::probe::{Atom, Frame};
 use super::swept::{Body, pen};
-use super::thread_bore::{excused, ThreadBore};
+use super::thread_bore::{ThreadBore, excused};
 use crate::geometry::{Point3, Triangle};
 
 /// Facets whose XY box spans more cells than this ride the always-asked
@@ -45,7 +45,14 @@ impl<'a> SolidIndex<'a> {
         let mut hi = [f64::NEG_INFINITY; 3];
         let mut bx = Vec::with_capacity(facets.len());
         for t in facets {
-            let mut b = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+            let mut b = [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ];
             for p in [t.a, t.b, t.c] {
                 if !p.is_finite() {
                     return None;
@@ -61,10 +68,22 @@ impl<'a> SolidIndex<'a> {
         }
         let n = facets.len();
         let side = ((n as f64).sqrt() * 0.5).clamp(1.0, 256.0) as usize;
-        let ext = if n == 0 { 1.0 } else { (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-6) };
+        let ext = if n == 0 {
+            1.0
+        } else {
+            (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-6)
+        };
         let cell = ext / side as f64;
-        let nx = if n == 0 { 1 } else { (((hi[0] - lo[0]) / cell).floor() as usize + 1).min(side + 1) };
-        let ny = if n == 0 { 1 } else { (((hi[1] - lo[1]) / cell).floor() as usize + 1).min(side + 1) };
+        let nx = if n == 0 {
+            1
+        } else {
+            (((hi[0] - lo[0]) / cell).floor() as usize + 1).min(side + 1)
+        };
+        let ny = if n == 0 {
+            1
+        } else {
+            (((hi[1] - lo[1]) / cell).floor() as usize + 1).min(side + 1)
+        };
         let mut ix = Self {
             facets,
             lo,
@@ -105,15 +124,30 @@ impl<'a> SolidIndex<'a> {
     fn span(&self, x0: f64, x1: f64, y0: f64, y1: f64) -> (usize, usize, usize, usize) {
         let c = |v: f64, o: f64, n: usize| -> usize {
             let f = ((v - o) / self.cell).floor();
-            if f.is_nan() || f < 0.0 { 0 } else { (f as usize).min(n - 1) }
+            if f.is_nan() || f < 0.0 {
+                0
+            } else {
+                (f as usize).min(n - 1)
+            }
         };
-        (c(x0, self.lo[0], self.nx), c(x1, self.lo[0], self.nx), c(y0, self.lo[1], self.ny), c(y1, self.lo[1], self.ny))
+        (
+            c(x0, self.lo[0], self.nx),
+            c(x1, self.lo[0], self.nx),
+            c(y0, self.lo[1], self.ny),
+            c(y1, self.lo[1], self.ny),
+        )
     }
 
     /// Facets whose boxes may meet the world box (a superset).
     fn gather(&mut self, b0: [f64; 3], b1: [f64; 3]) {
         self.cand.clear();
-        if b1[0] < self.lo[0] || b0[0] > self.hi[0] || b1[1] < self.lo[1] || b0[1] > self.hi[1] || b1[2] < self.lo[2] || b0[2] > self.hi[2] {
+        if b1[0] < self.lo[0]
+            || b0[0] > self.hi[0]
+            || b1[1] < self.lo[1]
+            || b0[1] > self.hi[1]
+            || b1[2] < self.lo[2]
+            || b0[2] > self.hi[2]
+        {
             return;
         }
         self.stamp = self.stamp.wrapping_add(1);
@@ -149,10 +183,29 @@ impl<'a> SolidIndex<'a> {
     /// `bores` grants a thread mill its threads ([`super::thread_bore`], #1071).
     #[allow(clippy::too_many_arguments)] // the sweep, its atoms and the grants
     pub(super) fn hits(
-        &mut self, fr: &Frame, d: [f64; 3], atoms: &[Atom], allow: f64, grow: f64,
-        walls: &[WallGrant], bores: &[ThreadBore], cut_opening: bool, reliefs: &[CornerReliefZone],
+        &mut self,
+        fr: &Frame,
+        d: [f64; 3],
+        atoms: &[Atom],
+        allow: f64,
+        grow: f64,
+        walls: &[WallGrant],
+        bores: &[ThreadBore],
+        cut_opening: bool,
+        reliefs: &[CornerReliefZone],
     ) -> bool {
-        self.hits_lo(fr, d, atoms, allow, allow, grow, walls, bores, cut_opening, reliefs)
+        self.hits_lo(
+            fr,
+            d,
+            atoms,
+            allow,
+            allow,
+            grow,
+            walls,
+            bores,
+            cut_opening,
+            reliefs,
+        )
     }
 
     /// [`Self::hits`] with the tip's allowance `tip` (how far the atoms'
@@ -175,9 +228,22 @@ impl<'a> SolidIndex<'a> {
         let len = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
         let (p0, p1) = (fr.up(0.0), fr.up(len));
         let e = fr.end(d);
-        let (q0, q1) = (Point3::new(p0.x + e.x, p0.y + e.y, p0.z + e.z), Point3::new(p1.x + e.x, p1.y + e.y, p1.z + e.z));
-        let lo3 = |k: usize| [p0, p1, q0, q1].iter().map(|p| [p.x, p.y, p.z][k]).fold(f64::INFINITY, f64::min);
-        let hi3 = |k: usize| [p0, p1, q0, q1].iter().map(|p| [p.x, p.y, p.z][k]).fold(f64::NEG_INFINITY, f64::max);
+        let (q0, q1) = (
+            Point3::new(p0.x + e.x, p0.y + e.y, p0.z + e.z),
+            Point3::new(p1.x + e.x, p1.y + e.y, p1.z + e.z),
+        );
+        let lo3 = |k: usize| {
+            [p0, p1, q0, q1]
+                .iter()
+                .map(|p| [p.x, p.y, p.z][k])
+                .fold(f64::INFINITY, f64::min)
+        };
+        let hi3 = |k: usize| {
+            [p0, p1, q0, q1]
+                .iter()
+                .map(|p| [p.x, p.y, p.z][k])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
         let (axis_lo, axis_hi) = ([lo3(0), lo3(1), lo3(2)], [hi3(0), hi3(1), hi3(2)]);
         let mut pts = Vec::with_capacity(32);
         let upright = fr.is_upright();
@@ -186,17 +252,30 @@ impl<'a> SolidIndex<'a> {
         let mut granted = false;
         // One broad phase per atom when upright (its own radius and Z
         // window); one for the whole stack when the axis leans.
-        let groups: Vec<(usize, usize)> = if upright { (0..atoms.len()).map(|i| (i, i + 1)).collect() } else { vec![(0, atoms.len())] };
+        let groups: Vec<(usize, usize)> = if upright {
+            (0..atoms.len()).map(|i| (i, i + 1)).collect()
+        } else {
+            vec![(0, atoms.len())]
+        };
         for (g0, g1) in groups {
             let set = &atoms[g0..g1];
             let r = set.iter().map(Atom::rho_max).fold(0.0, f64::max) + grow;
             let (b0, b1) = if upright {
-                let zl = set.iter().map(|a| a.z0.max(tip)).fold(f64::INFINITY, f64::min);
+                let zl = set
+                    .iter()
+                    .map(|a| a.z0.max(tip))
+                    .fold(f64::INFINITY, f64::min);
                 let zh = set.iter().map(|a| a.z1).fold(f64::NEG_INFINITY, f64::max);
                 let (za, zb) = (p0.z.min(q0.z), p0.z.max(q0.z));
-                ([axis_lo[0] - r, axis_lo[1] - r, za + zl], [axis_hi[0] + r, axis_hi[1] + r, zb + zh])
+                (
+                    [axis_lo[0] - r, axis_lo[1] - r, za + zl],
+                    [axis_hi[0] + r, axis_hi[1] + r, zb + zh],
+                )
             } else {
-                ([axis_lo[0] - r, axis_lo[1] - r, axis_lo[2] - r], [axis_hi[0] + r, axis_hi[1] + r, axis_hi[2] + r])
+                (
+                    [axis_lo[0] - r, axis_lo[1] - r, axis_lo[2] - r],
+                    [axis_hi[0] + r, axis_hi[1] + r, axis_hi[2] + r],
+                )
             };
             self.gather(b0, b1);
             for &f in &self.cand {
@@ -213,16 +292,44 @@ impl<'a> SolidIndex<'a> {
                         // (#7461) grants are the cutting edge's on a cutting
                         // arc only (`cut_opening`): a shank, holder, rapid or
                         // straight feed on those facets convicts.
-                        let opening = cut_opening && self.thread_openings.get(&(f as usize)).is_some_and(|holes| {
-                            holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_opening(p0, q0, radius, allow)))
-                        });
-                        let mouth = cut_opening && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
-                            holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_mouth(&self.facets[f as usize], p0, q0, radius, allow)))
-                        });
-                        let wall = cut_opening && excused(bores, &self.facets[f as usize], p0, q0, radius, allow);
+                        let opening = cut_opening
+                            && self
+                                .thread_openings
+                                .get(&(f as usize))
+                                .is_some_and(|holes| {
+                                    holes.iter().any(|&i| {
+                                        bores
+                                            .get(i)
+                                            .is_some_and(|b| b.holds_opening(p0, q0, radius, allow))
+                                    })
+                                });
+                        let mouth = cut_opening
+                            && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
+                                holes.iter().any(|&i| {
+                                    bores.get(i).is_some_and(|b| {
+                                        b.holds_mouth(
+                                            &self.facets[f as usize],
+                                            p0,
+                                            q0,
+                                            radius,
+                                            allow,
+                                        )
+                                    })
+                                })
+                            });
+                        let wall = cut_opening
+                            && excused(bores, &self.facets[f as usize], p0, q0, radius, allow);
                         let threaded = upright && (opening || mouth || wall);
-                        let relieved = upright && tri_in_zone(&self.facets[f as usize], p0, q0, a.rho_max() + grow,
-                            [p0.z.min(q0.z) + a.z0, p0.z.max(q0.z) + a.z1], allow, reliefs);
+                        let relieved = upright
+                            && tri_in_zone(
+                                &self.facets[f as usize],
+                                p0,
+                                q0,
+                                a.rho_max() + grow,
+                                [p0.z.min(q0.z) + a.z0, p0.z.max(q0.z) + a.z1],
+                                allow,
+                                reliefs,
+                            );
                         if pen > ex + allow && !threaded && !relieved {
                             return true;
                         }
@@ -247,8 +354,13 @@ impl<'a> SolidIndex<'a> {
                 v >= self.lo[k] && v <= self.hi[k]
             })
         };
-        let band = [p0.z.min(q0.z) + atoms.iter().map(|a| a.z0).fold(f64::INFINITY, f64::min), p0.z.max(q0.z) + len];
-        within && !(upright && mid_in_zone(mid_p, p0, q0, band, allow, reliefs)) && self.inside(mid_p)
+        let band = [
+            p0.z.min(q0.z) + atoms.iter().map(|a| a.z0).fold(f64::INFINITY, f64::min),
+            p0.z.max(q0.z) + len,
+        ];
+        within
+            && !(upright && mid_in_zone(mid_p, p0, q0, band, allow, reliefs))
+            && self.inside(mid_p)
     }
 
     /// The facets whose boxes meet the world box `lo..hi` (#8197).
@@ -272,7 +384,8 @@ impl<'a> SolidIndex<'a> {
             let mut clean = true;
             for &f in &self.cand {
                 let t = &self.facets[f as usize];
-                let o = |a: Point3, b: Point3| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+                let o =
+                    |a: Point3, b: Point3| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
                 let (d1, d2, d3) = (o(t.a, t.b), o(t.b, t.c), o(t.c, t.a));
                 let area = (t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.b.y - t.a.y) * (t.c.x - t.a.x);
                 if area == 0.0 {
@@ -326,7 +439,14 @@ impl<'a> SolidIndex<'a> {
             if e1 < 0.0 || e2 < 0.0 || e3 < 0.0 {
                 continue;
             }
-            if e1 == 0.0 || e2 == 0.0 || e3 == 0.0 || area.is_nan() || e1.is_nan() || e2.is_nan() || e3.is_nan() {
+            if e1 == 0.0
+                || e2 == 0.0
+                || e3 == 0.0
+                || area.is_nan()
+                || e1.is_nan()
+                || e2.is_nan()
+                || e3.is_nan()
+            {
                 return None;
             }
             let z = (e2 * t.a.z + e3 * t.b.z + e1 * t.c.z) / area.abs();

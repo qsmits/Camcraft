@@ -16,7 +16,10 @@
 use flecs_ecs::prelude::*;
 
 use super::OpType;
-use super::stage_ports::{BOUNDARY, CUT_ORDER, DEPTH_CUTS, ENTRY_EXIT, HEIGHTS, LINKING, PASSES, Port, TOOL_LOAD, pocket_ports};
+use super::stage_ports::{
+    BOUNDARY, CUT_ORDER, DEPTH_CUTS, ENTRY_EXIT, HEIGHTS, LINKING, PASSES, Port, TOOL_LOAD,
+    pocket_ports,
+};
 use crate::model;
 
 /// What the pane can say about one node.
@@ -111,7 +114,16 @@ pub const POCKET_NODES: [(&str, StageRole); 8] = [
 ];
 
 /// The wires of the 2D Pocket graph, as indices into [`POCKET_NODES`].
-const POCKET_WIRES: [(usize, usize); 8] = [(0, 2), (2, 3), (3, 4), (4, 5), (1, 5), (5, 6), (6, 7), (1, 7)];
+const POCKET_WIRES: [(usize, usize); 8] = [
+    (0, 2),
+    (2, 3),
+    (3, 4),
+    (4, 5),
+    (1, 5),
+    (5, 6),
+    (6, 7),
+    (1, 7),
+];
 
 /// The graph of the named operation, or `None` when the name is no
 /// operation or its kind has no graph yet (the first version has the 2D
@@ -129,7 +141,14 @@ pub fn stage_trace(world: &World, name: &str, provider: &dyn StageProvider) -> O
         .map(|&(node, role)| {
             let ports = pocket_ports(world, &op, node, &readings);
             match readings(node) {
-                Some(r) => StageNode { name: node, role, input: r.input, output: r.output, result: r.result, ports },
+                Some(r) => StageNode {
+                    name: node,
+                    role,
+                    input: r.input,
+                    output: r.output,
+                    result: r.result,
+                    ports,
+                },
                 None => StageNode {
                     name: node,
                     role,
@@ -141,5 +160,9 @@ pub fn stage_trace(world: &World, name: &str, provider: &dyn StageProvider) -> O
             }
         })
         .collect();
-    Some(StageTrace { operation: name.to_owned(), nodes, wires: POCKET_WIRES.to_vec() })
+    Some(StageTrace {
+        operation: name.to_owned(),
+        nodes,
+        wires: POCKET_WIRES.to_vec(),
+    })
 }

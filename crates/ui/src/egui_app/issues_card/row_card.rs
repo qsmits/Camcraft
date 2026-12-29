@@ -56,11 +56,19 @@ pub(super) fn draw(
         ui.push_id(key, |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    asked.report = solidcraft_ui_kit::icon_label_button(ui, "Report", "bug_report", true, false)
-                        .on_hover_text("Report this as a CamCraft bug")
-                        .clicked();
+                    asked.report = solidcraft_ui_kit::icon_label_button(
+                        ui,
+                        "Report",
+                        "bug_report",
+                        true,
+                        false,
+                    )
+                    .on_hover_text("Report this as a CamCraft bug")
+                    .clicked();
                     actions(ui);
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| summary(ui, s, expanded));
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        summary(ui, s, expanded)
+                    });
                 });
             });
             if *expanded {
@@ -78,24 +86,57 @@ fn summary(ui: &mut Ui, s: &Summary<'_>, expanded: &mut bool) {
     let room = ui.available_width().max(0.0);
     let lead = t.space_16 + t.space_8 + t.control_height + t.space_8;
     let wrap = (room - lead).max(t.control_height);
-    let title = ui.painter().layout(s.title.to_owned(), solidcraft_ui_kit::type_face::semibold(t.font_label), t.form_ink, wrap);
-    let sub = ui.painter().layout(s.subtitle.to_owned(), egui::FontId::proportional(t.font_small), t.form_dim, wrap);
+    let title = ui.painter().layout(
+        s.title.to_owned(),
+        solidcraft_ui_kit::type_face::semibold(t.font_label),
+        t.form_ink,
+        wrap,
+    );
+    let sub = ui.painter().layout(
+        s.subtitle.to_owned(),
+        egui::FontId::proportional(t.font_small),
+        t.form_dim,
+        wrap,
+    );
     let text_h = title.size().y + t.space_2 + sub.size().y;
-    let (rect, response) = ui.allocate_exact_size(vec2(room, text_h.max(t.control_height) + t.space_4), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(room, text_h.max(t.control_height) + t.space_4),
+        Sense::click(),
+    );
     if response.clicked() {
         *expanded = !*expanded;
         response.request_focus();
     }
     let painter = ui.painter_at(rect);
     if *expanded || response.hovered() {
-        painter.rect_filled(rect, t.control_radius, if *expanded { t.form_primary.gamma_multiply(0.10) } else { t.hover });
+        painter.rect_filled(
+            rect,
+            t.control_radius,
+            if *expanded {
+                t.form_primary.gamma_multiply(0.10)
+            } else {
+                t.hover
+            },
+        );
     }
-    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + t.space_8, rect.center().y), *expanded, t.form_dim);
+    solidcraft_ui_kit::disclosure(
+        &painter,
+        egui::pos2(rect.left() + t.space_8, rect.center().y),
+        *expanded,
+        t.form_dim,
+    );
     let tile = egui::Rect::from_center_size(
-        egui::pos2(rect.left() + t.space_16 + t.space_8 + t.control_height / 2.0, rect.center().y),
+        egui::pos2(
+            rect.left() + t.space_16 + t.space_8 + t.control_height / 2.0,
+            rect.center().y,
+        ),
         vec2(t.control_height, t.control_height),
     );
-    painter.rect_filled(tile, t.control_radius, t.card_fill.lerp_to_gamma(s.ink, 0.14));
+    painter.rect_filled(
+        tile,
+        t.control_radius,
+        t.card_fill.lerp_to_gamma(s.ink, 0.14),
+    );
     if s.icon == "warning" {
         solidcraft_ui_kit::icons::paint_danger(&painter, tile.shrink(t.space_6), s.icon, 1.0);
     } else {
@@ -106,7 +147,14 @@ fn summary(ui: &mut Ui, s: &Summary<'_>, expanded: &mut bool) {
     let title_h = title.size().y;
     painter.galley(egui::pos2(left, top), title, t.form_ink);
     painter.galley(egui::pos2(left, top + title_h + t.space_2), sub, t.form_dim);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::DisclosureTriangle, ui.is_enabled(), *expanded, s.title));
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::DisclosureTriangle,
+            ui.is_enabled(),
+            *expanded,
+            s.title,
+        )
+    });
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_expanded(*expanded);
         node.set_description(s.subtitle);
@@ -118,13 +166,24 @@ fn summary(ui: &mut Ui, s: &Summary<'_>, expanded: &mut bool) {
 fn details(ui: &mut Ui, s: &Summary<'_>, name: Option<&str>, asked: &mut Asked) {
     let t = solidcraft_theme::Tokens::get();
     solidcraft_ui_kit::divider(ui, "details");
-    ui.add(egui::Label::new(egui::RichText::new(s.cause).size(t.font_small).color(t.form_ink)).selectable(true).wrap());
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(s.cause)
+                .size(t.font_small)
+                .color(t.form_ink),
+        )
+        .selectable(true)
+        .wrap(),
+    );
     ui.horizontal(|ui| {
-        if solidcraft_ui_kit::icon_label_button(ui, copy_details_label(), "copy", true, false).clicked() {
+        if solidcraft_ui_kit::icon_label_button(ui, copy_details_label(), "copy", true, false)
+            .clicked()
+        {
             ui.ctx().copy_text(s.cause.to_owned());
         }
         if let Some(label) = name {
-            asked.copy_name = solidcraft_ui_kit::icon_label_button(ui, label, "copy", true, false).clicked();
+            asked.copy_name =
+                solidcraft_ui_kit::icon_label_button(ui, label, "copy", true, false).clicked();
         }
     });
 }

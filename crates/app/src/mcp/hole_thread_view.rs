@@ -34,7 +34,14 @@ fn tag(t: &ThreadAt) -> Value {
 /// answer's `threads`, `threads_checked` and, when it applies, the reason.
 pub(super) fn add(out: &mut Value, rows: &mut [Value], groups: &[HoleGroup], named: &Named) {
     let (checked, reason, list) = match named {
-        Named::NotApplicable => ("not_applicable", Some("the model has no STEP text: only a STEP import is scanned for modeled threads".to_owned()), None),
+        Named::NotApplicable => (
+            "not_applicable",
+            Some(
+                "the model has no STEP text: only a STEP import is scanned for modeled threads"
+                    .to_owned(),
+            ),
+            None,
+        ),
         Named::NotChecked(why) => ("not_checked", Some(why.clone()), None),
         Named::Checked { threads } => ("complete", None, Some(threads)),
     };
@@ -50,10 +57,18 @@ pub(super) fn add(out: &mut Value, rows: &mut [Value], groups: &[HoleGroup], nam
     for (gi, g) in groups.iter().enumerate() {
         for (hi, h) in g.holes.iter().enumerate() {
             let ids = held_by(threads, h);
-            let Some(cell) = rows.get_mut(gi).and_then(|r| r.get_mut("holes")).and_then(|hs| hs.get_mut(hi)) else {
+            let Some(cell) = rows
+                .get_mut(gi)
+                .and_then(|r| r.get_mut("holes"))
+                .and_then(|hs| hs.get_mut(hi))
+            else {
                 continue;
             };
-            let tags: Vec<Value> = threads.iter().filter(|t| ids.contains(&t.id)).map(tag).collect();
+            let tags: Vec<Value> = threads
+                .iter()
+                .filter(|t| ids.contains(&t.id))
+                .map(tag)
+                .collect();
             for (i, t) in threads.iter().enumerate() {
                 if ids.contains(&t.id) {
                     held[i].push(json!({ "group": gi, "hole": hi }));

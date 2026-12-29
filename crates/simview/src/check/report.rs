@@ -120,7 +120,13 @@ pub struct Finding {
 impl Finding {
     fn new(kind: Kind, check: Option<&str>, message: &str, at: Option<Position>) -> Self {
         let lines = check.and(NcLines::of_message(message));
-        Self { kind, check: check.map(str::to_owned), lines, at, message: message.to_owned() }
+        Self {
+            kind,
+            check: check.map(str::to_owned),
+            lines,
+            at,
+            message: message.to_owned(),
+        }
     }
 
     /// The line of the text report.
@@ -145,7 +151,8 @@ pub struct Report {
 impl Report {
     /// A check ran and found nothing.
     pub fn pass(&mut self, check: &str, what: &str) {
-        self.findings.push(Finding::new(Kind::Pass, Some(check), what, None));
+        self.findings
+            .push(Finding::new(Kind::Pass, Some(check), what, None));
     }
 
     /// A check found a problem: `what` names the NC line.
@@ -161,9 +168,14 @@ impl Report {
 
     fn push_fail(&mut self, check: &str, what: &str, at: Option<Position>) {
         self.failed = true;
-        let shown = self.findings.iter().filter(|f| f.kind == Kind::Fail && f.check.as_deref() == Some(check)).count();
+        let shown = self
+            .findings
+            .iter()
+            .filter(|f| f.kind == Kind::Fail && f.check.as_deref() == Some(check))
+            .count();
         if shown < CAP {
-            self.findings.push(Finding::new(Kind::Fail, Some(check), what, at));
+            self.findings
+                .push(Finding::new(Kind::Fail, Some(check), what, at));
         } else if let Some(w) = self.withheld.iter_mut().find(|(c, _)| c == check) {
             w.1 += 1;
         } else {
@@ -174,12 +186,14 @@ impl Report {
     /// A check (or a part of it) did not run, and why.
     pub fn not_judged(&mut self, check: &str, why: &str) {
         self.unjudged = true;
-        self.findings.push(Finding::new(Kind::NotJudged, Some(check), why, None));
+        self.findings
+            .push(Finding::new(Kind::NotJudged, Some(check), why, None));
     }
 
     /// A fact for the reader that judges nothing.
     pub fn note(&mut self, what: &str) {
-        self.findings.push(Finding::new(Kind::Note, None, what, None));
+        self.findings
+            .push(Finding::new(Kind::Note, None, what, None));
     }
 
     /// Each finding, in the order of the text report.
@@ -217,12 +231,16 @@ impl Report {
     pub fn text(&self) -> String {
         let mut out: Vec<String> = self.findings.iter().map(Finding::text).collect();
         for (check, n) in &self.withheld {
-            out.push(format!("FAIL        {check}: {n} more findings are not printed"));
+            out.push(format!(
+                "FAIL        {check}: {n} more findings are not printed"
+            ));
         }
         out.push(
             match self.exit_code() {
                 EXIT_FAILED => "result: FAILED",
-                EXIT_NOT_JUDGED => "result: NOT JUDGED (each check that did not run is named above)",
+                EXIT_NOT_JUDGED => {
+                    "result: NOT JUDGED (each check that did not run is named above)"
+                }
                 _ => "result: ok (each check ran and passed)",
             }
             .to_owned(),

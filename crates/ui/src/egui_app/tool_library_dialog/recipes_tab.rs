@@ -29,11 +29,10 @@ use super::super::fields::combo;
 use super::super::layout::{prop_row, prop_row_hint};
 use super::super::tool_cutting_rows::{Extra, cutting_rows, cutting_rows_with};
 use super::recipes_derived::derived_line;
+use super::recipes_fill::{is_marked, names_material, rotating};
 use super::recipes_held::{self as held, flutes_after, held_edit};
 use crate::state::DerivedKey;
-use super::recipes_fill::{is_marked, names_material, rotating};
 use crate::state::{State, ToolUi};
-
 
 /// The section's heading (flow v2 slice 36), and its AccessKit label.
 pub(crate) const TAB: &str = "Cutting data";
@@ -74,7 +73,9 @@ fn max_chip_load_row(ui: &mut Ui, t: &mut ToolUi, u: Unit) {
     };
     let shown = fz_display(t.max_chip_load.unwrap_or(0.0), u);
     let hint = "the tool maker's maximum chip load per tooth; 0 is not stated and checks nothing";
-    if let Some(v) = prop_row(ui, MAX_FZ, |ui| field(ui, shown, fz_suffix(u), prec, speed, None, MAX_FZ, hint)) {
+    if let Some(v) = prop_row(ui, MAX_FZ, |ui| {
+        field(ui, shown, fz_suffix(u), prec, speed, None, MAX_FZ, hint)
+    }) {
         t.max_chip_load = max_chip_load_of(fz_metric(v, u));
     }
 }
@@ -89,7 +90,10 @@ pub(super) fn max_chip_load_of(mm: f64) -> Option<f64> {
 fn rows(ui: &mut Ui, state: &mut State, lim: Limits) {
     let kind = state.tool_ui.tool_kind();
     if kind == ToolKind::Wire {
-        note(ui, "An EDM wire has no cutting rows: its cut is the machine's EDM condition.");
+        note(
+            ui,
+            "An EDM wire has no cutting rows: its cut is the machine's EDM condition.",
+        );
         return;
     }
     let u = state.units();
@@ -137,7 +141,11 @@ fn rows(ui: &mut Ui, state: &mut State, lim: Limits) {
     };
     // #4456: the Unknown row stays out of the table while the stock
     // material has its own row; each row has its Vc and fz line under it.
-    let extra = Extra { lead: &lead, under: &under, hide_unknown: named };
+    let extra = Extra {
+        lead: &lead,
+        under: &under,
+        hide_unknown: named,
+    };
     cutting_rows_with(ui, &mut state.tool_ui, u, false, Some(&extra));
     super::recipes_actions::buttons(ui, state, stock);
     note(ui, &units_note(u));
@@ -167,11 +175,19 @@ pub(crate) fn explanation(stock: Option<WorkMaterial>, named: bool) -> String {
 /// while the input stays.
 fn derived(state: &mut State, unit: Unit) -> Vec<String> {
     let t = &state.tool_ui;
-    let lead = (!t.cutting.iter().any(CuttingRow::is_unknown)).then(|| CuttingRow::plain(None, t.rpm, t.feed));
+    let lead = (!t.cutting.iter().any(CuttingRow::is_unknown))
+        .then(|| CuttingRow::plain(None, t.rpm, t.feed));
     let keys: Vec<DerivedKey> = lead
         .iter()
         .chain(t.cutting.iter().filter(|r| !r.is_recipe()))
-        .map(|r| DerivedKey { material: r.material, diameter: t.diameter, rpm: r.rpm, feed: r.feed, flutes: t.flutes, unit })
+        .map(|r| DerivedKey {
+            material: r.material,
+            diameter: t.diameter,
+            rpm: r.rpm,
+            feed: r.feed,
+            flutes: t.flutes,
+            unit,
+        })
         .collect();
     let Some(view) = state.tool_library.as_mut() else {
         return keys.iter().map(derived_line).collect();
@@ -211,12 +227,21 @@ fn note(ui: &mut Ui, text: &str) {
 
 /// The edge material combo. The section Geometry draws it (#4336).
 pub(super) fn tool_material_row(ui: &mut Ui, t: &mut ToolUi) {
-    let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
+    let tm_names = [
+        "Not stated",
+        ToolMaterial::Hss.label(),
+        ToolMaterial::Carbide.label(),
+    ];
     let mut tm = t.tool_material.map_or(0, |m| m as usize + 1);
-    prop_row_hint(ui, "Tool material", "the cutting edge's material; the table's speeds depend on it", |ui| {
-        combo(ui, "tool_recipes_tool_material", &mut tm, &tm_names)
-    });
-    t.tool_material = tm.checked_sub(1).and_then(|i| ToolMaterial::ALL.get(i).copied());
+    prop_row_hint(
+        ui,
+        "Tool material",
+        "the cutting edge's material; the table's speeds depend on it",
+        |ui| combo(ui, "tool_recipes_tool_material", &mut tm, &tm_names),
+    );
+    t.tool_material = tm
+        .checked_sub(1)
+        .and_then(|i| ToolMaterial::ALL.get(i).copied());
 }
 
 /// The flute count combo. The section Geometry draws it (#4336).
@@ -232,7 +257,9 @@ pub(super) fn flutes_row(ui: &mut Ui, t: &mut ToolUi, u: Unit, lim: Limits) {
         (None, Some(n)) => FLUTES.iter().position(|f| *f == n).map_or(0, |i| i + 1),
         (None, None) => 0,
     };
-    prop_row(ui, "Flutes", |ui| combo(ui, "tool_recipes_flutes", &mut z, &refs));
+    prop_row(ui, "Flutes", |ui| {
+        combo(ui, "tool_recipes_flutes", &mut z, &refs)
+    });
     let z0 = t.flutes;
     t.flutes = names.get(z).and_then(|n| n.parse::<u32>().ok());
     flutes_after(ui, t, z0, u, lim);

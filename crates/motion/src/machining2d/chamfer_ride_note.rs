@@ -4,7 +4,7 @@
 
 use crate::geo2d::{Loop, Point2, Region};
 
-use super::{near, seg, MATCH_SLACK};
+use super::{MATCH_SLACK, near, seg};
 
 pub(super) fn loop_point(l: &Loop) -> Option<Point2> {
     let pts = l.points();
@@ -85,7 +85,9 @@ pub fn partial_loop_note(top: &Region, loops: &[Loop], runs: &[Vec<Point2>]) -> 
             }
             let m = Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
             let covered = loops.iter().any(|lp| near(m, lp.points()) <= MATCH_SLACK)
-                || runs.iter().any(|r| r.windows(2).any(|w| seg(m, w[0], w[1]) <= MATCH_SLACK));
+                || runs
+                    .iter()
+                    .any(|r| r.windows(2).any(|w| seg(m, w[0], w[1]) <= MATCH_SLACK));
             if covered {
                 loop_ridden.push(m);
             } else {

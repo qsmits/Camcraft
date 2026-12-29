@@ -4,12 +4,12 @@
 
 use super::*;
 
+#[path = "setup_commit_order.rs"]
+mod setup_commit_order;
 #[path = "stock_confirm.rs"]
 mod stock_confirm;
 #[path = "stock_hidden_values.rs"]
 mod stock_hidden_values;
-#[path = "setup_commit_order.rs"]
-mod setup_commit_order;
 use camcraft_app::stock::StockShape;
 
 #[test]
@@ -35,7 +35,11 @@ fn typed_values_survive_until_a_stock_is_set_and_reset_when_it_goes() {
     st.sync_setup_ui();
     assert_eq!(st.stock_ui.dx, 73.0);
     st.run(CommandKind::SetStock {
-        shape: StockShape::Box { dx: 120.0, dy: 90.0, dz: 30.0 },
+        shape: StockShape::Box {
+            dx: 120.0,
+            dy: 90.0,
+            dz: 30.0,
+        },
         pos: [0.0; 3],
         yaw_deg: 0.0,
     });

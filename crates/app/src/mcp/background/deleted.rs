@@ -12,7 +12,7 @@
 
 use serde_json::Value;
 
-use super::{answer, tool_err, Server};
+use super::{Server, answer, tool_err};
 use crate::model;
 use crate::script::api;
 
@@ -34,19 +34,32 @@ impl Server {
     /// it names the operation, each refusal before it, the queued
     /// operations that the call leaves, and what it generated.
     fn stop_orphan(&mut self) -> Option<Value> {
-        let run = self.bg.as_mut()?.running.as_mut().filter(|r| !r.cancelled)?;
+        let run = self
+            .bg
+            .as_mut()?
+            .running
+            .as_mut()
+            .filter(|r| !r.cancelled)?;
         if model::find_by_name(self.env.session.world(), &run.current).is_some() {
             return None;
         }
         run.cancelled = true;
         run.job.cancel();
         tracing::info!(op = %run.current, "mcp: the operation of the running generate is gone; its worker stops");
-        run.refused.push(format!("{} - stopped: the operation was deleted or renamed while it generated", run.current));
+        run.refused.push(format!(
+            "{} - stopped: the operation was deleted or renamed while it generated",
+            run.current
+        ));
         if !run.queue.is_empty() {
             let left: Vec<String> = run.queue.drain(..).collect();
-            run.refused.push(format!("not generated: {}", left.join(", ")));
+            run.refused
+                .push(format!("not generated: {}", left.join(", ")));
         }
-        let names: Vec<String> = run.done.iter().filter_map(|op| op["key"].as_str().map(str::to_owned)).collect();
+        let names: Vec<String> = run
+            .done
+            .iter()
+            .filter_map(|op| op["key"].as_str().map(str::to_owned))
+            .collect();
         let text = api::outcome_text(&run.refused, &names).unwrap_or_default();
         Some(answer(&run.id, tool_err(&format!("generate: {text}"))))
     }
@@ -64,7 +77,10 @@ mod tests {
     use crate::commands::GenRead;
     use crate::jobs::GenRun;
 
-    fn running(server: &mut Server, current: &str) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+    fn running(
+        server: &mut Server,
+        current: &str,
+    ) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
         let (events, _rx) = mpsc::sync_channel(1);
         let job = GenRun::new(current, GenRead::Now);
         let stop = job.cancel_flag();
@@ -79,7 +95,12 @@ mod tests {
             refused: Vec::new(),
             cancelled: false,
         };
-        server.bg = Some(Background { events, running: Some(run), program: None, next_ticket: 1 });
+        server.bg = Some(Background {
+            events,
+            running: Some(run),
+            program: None,
+            next_ticket: 1,
+        });
         stop
     }
 
@@ -90,17 +111,32 @@ mod tests {
         let mut server = Server::new();
         let stop = running(&mut server, "Gone");
         let reply = server.with_stopped(Some("{}".into())).expect("two lines");
-        assert!(stop.load(std::sync::atomic::Ordering::Relaxed), "the worker is told to stop");
-        let (first, second) = reply.split_once('\n').expect("the call's answer, then the stopped call's");
+        assert!(
+            stop.load(std::sync::atomic::Ordering::Relaxed),
+            "the worker is told to stop"
+        );
+        let (first, second) = reply
+            .split_once('\n')
+            .expect("the call's answer, then the stopped call's");
         assert_eq!(first, "{}");
         let second: Value = serde_json::from_str(second).expect("JSON");
         assert_eq!(second["id"], json!(10));
         assert_eq!(second["result"]["isError"], json!(true));
         assert_eq!(
             second["result"]["content"][0]["text"],
-            json!("generate: Gone - stopped: the operation was deleted or renamed while it generated\nnot generated: Second")
+            json!(
+                "generate: Gone - stopped: the operation was deleted or renamed while it generated\nnot generated: Second"
+            )
         );
-        assert_eq!(server.with_stopped(None), None, "one answer for the stopped call");
-        assert_eq!(server.running_name().as_deref(), Some("Gone"), "the worker keeps its slot until it ends");
+        assert_eq!(
+            server.with_stopped(None),
+            None,
+            "one answer for the stopped call"
+        );
+        assert_eq!(
+            server.running_name().as_deref(),
+            Some("Gone"),
+            "the worker keeps its slot until it ends"
+        );
     }
 }

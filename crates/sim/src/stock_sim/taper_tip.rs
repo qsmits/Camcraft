@@ -44,8 +44,7 @@ use super::cut::SimOp;
 use super::kernel::StockError;
 
 /// The field engine's refusal of a tapered tip, said once.
-pub const FIELD_TIP_REFUSAL: &str =
-    "the field engine does not cut a flat- or ball-tip tapered mill yet (#3371); the column engine does";
+pub const FIELD_TIP_REFUSAL: &str = "the field engine does not cut a flat- or ball-tip tapered mill yet (#3371); the column engine does";
 
 /// One tapered tip: a flat face, a corner arc and a flank cone, mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,8 +70,16 @@ impl TaperTip {
     #[must_use]
     pub fn from_parts(ball: bool, cone: Option<f64>, corner: Option<f64>) -> Option<Self> {
         match (cone, corner) {
-            (Some(cot), Some(c)) if ball => Some(Self { flat: 0.0, corner: c, cot }),
-            (Some(cot), Some(w)) => Some(Self { flat: w, corner: 0.0, cot }),
+            (Some(cot), Some(c)) if ball => Some(Self {
+                flat: 0.0,
+                corner: c,
+                cot,
+            }),
+            (Some(cot), Some(w)) => Some(Self {
+                flat: w,
+                corner: 0.0,
+                cot,
+            }),
             _ => None,
         }
     }
@@ -135,7 +142,9 @@ impl TaperTip {
     pub fn why_not(&self, r: f64) -> Option<String> {
         let (w, c, cot) = (self.flat, self.corner, self.cot);
         if !(w.is_finite() && c.is_finite() && cot.is_finite() && r.is_finite()) {
-            return Some(format!("tapered tip numbers are not finite (flat {w}, corner {c}, cone slope {cot}, radius {r})"));
+            return Some(format!(
+                "tapered tip numbers are not finite (flat {w}, corner {c}, cone slope {cot}, radius {r})"
+            ));
         }
         if !(cot > 0.0 && w >= 0.0 && c >= 0.0 && (w > 0.0 || c > 0.0)) {
             return Some(format!(
@@ -143,7 +152,13 @@ impl TaperTip {
             ));
         }
         let rt = self.r_t();
-        (rt > r).then(|| format!("tapered tip meets its cone {} mm across, wider than the {} mm tool", 2.0 * rt, 2.0 * r))
+        (rt > r).then(|| {
+            format!(
+                "tapered tip meets its cone {} mm across, wider than the {} mm tool",
+                2.0 * rt,
+                2.0 * r
+            )
+        })
     }
 }
 
@@ -171,15 +186,42 @@ mod tests {
 
     #[test]
     fn the_pair_law_round_trips_and_leaves_the_old_atoms() {
-        let ball = TaperTip { flat: 0.0, corner: 0.5, cot: 2.0 };
-        let flat = TaperTip { flat: 0.4, corner: 0.0, cot: 2.0 };
+        let ball = TaperTip {
+            flat: 0.0,
+            corner: 0.5,
+            cot: 2.0,
+        };
+        let flat = TaperTip {
+            flat: 0.4,
+            corner: 0.0,
+            cot: 2.0,
+        };
         for t in [ball, flat] {
             let (b, cone, corner) = t.parts().expect("stated by the pair");
             assert_eq!(TaperTip::from_parts(b, cone, corner), Some(t));
         }
-        assert_eq!(TaperTip { flat: 0.4, corner: 0.1, cot: 2.0 }.parts(), None, "a rounded flat is not stated yet");
-        for (b, cone, corner) in [(false, None, None), (true, None, None), (false, Some(1.0), None), (false, None, Some(0.5)), (true, None, Some(0.5))] {
-            assert_eq!(TaperTip::from_parts(b, cone, corner), None, "{b} {cone:?} {corner:?}");
+        assert_eq!(
+            TaperTip {
+                flat: 0.4,
+                corner: 0.1,
+                cot: 2.0
+            }
+            .parts(),
+            None,
+            "a rounded flat is not stated yet"
+        );
+        for (b, cone, corner) in [
+            (false, None, None),
+            (true, None, None),
+            (false, Some(1.0), None),
+            (false, None, Some(0.5)),
+            (true, None, Some(0.5)),
+        ] {
+            assert_eq!(
+                TaperTip::from_parts(b, cone, corner),
+                None,
+                "{b} {cone:?} {corner:?}"
+            );
         }
     }
 
@@ -187,15 +229,32 @@ mod tests {
     fn the_profile_is_the_tangent_circle_and_line() {
         // 10 degrees a side, a 1 mm ball: the circle meets the flank at
         // cos 10 = 0.98481 out and 1 - sin 10 = 0.82635 up.
-        let t = TaperTip { flat: 0.0, corner: 1.0, cot: 1.0 / 10f64.to_radians().tan() };
+        let t = TaperTip {
+            flat: 0.0,
+            corner: 1.0,
+            cot: 1.0 / 10f64.to_radians().tan(),
+        };
         assert!((t.r_t() - 0.984_807_753).abs() < 1e-9 && (t.z_t() - 0.826_351_822).abs() < 1e-9);
         assert!((t.lift(0.6) - (1.0 - 0.8)).abs() < 1e-12, "on the ball");
-        assert!((t.lift(2.0) - (t.z_t() + (2.0 - t.r_t()) * t.cot)).abs() < 1e-12, "on the flank");
+        assert!(
+            (t.lift(2.0) - (t.z_t() + (2.0 - t.r_t()) * t.cot)).abs() < 1e-12,
+            "on the flank"
+        );
         let (below, above) = (t.lift(t.r_t() - 1e-9), t.lift(t.r_t() + 1e-9));
-        assert!((above - below).abs() < 1e-6, "continuous at the tangent circle");
-        let f = TaperTip { flat: 0.5, corner: 0.0, cot: 3.0 };
+        assert!(
+            (above - below).abs() < 1e-6,
+            "continuous at the tangent circle"
+        );
+        let f = TaperTip {
+            flat: 0.5,
+            corner: 0.0,
+            cot: 3.0,
+        };
         assert_eq!((f.lift(0.5), f.r_t(), f.z_t()), (0.0, 0.5, 0.0));
         assert!((f.lift(0.75) - 0.75).abs() < 1e-12);
-        assert!(f.why_not(0.5).is_none() && f.why_not(0.49).is_some(), "the face fits its tool");
+        assert!(
+            f.why_not(0.5).is_none() && f.why_not(0.49).is_some(),
+            "the face fits its tool"
+        );
     }
 }

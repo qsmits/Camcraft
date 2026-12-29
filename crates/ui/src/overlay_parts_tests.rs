@@ -39,18 +39,26 @@ fn flat_digest(scene: &Scene, overlay: &[[f32; 6]]) -> u64 {
     for p in &scene.parts {
         eat(u64::from(p.selected) | (u64::from(p.stock) << 1) | (u64::from(p.fill) << 2));
         eat(p.verts.len() as u64);
-        p.verts.iter().flatten().for_each(|f| eat(u64::from(f.to_bits())));
+        p.verts
+            .iter()
+            .flatten()
+            .for_each(|f| eat(u64::from(f.to_bits())));
         eat(p.classes.len() as u64);
         p.classes.iter().for_each(|f| eat(u64::from(f.to_bits())));
     }
     scene.shade.digest(&mut eat);
     eat(!0);
     eat(overlay.len() as u64);
-    overlay.iter().flatten().for_each(|f| eat(u64::from(f.to_bits())));
+    overlay
+        .iter()
+        .flatten()
+        .for_each(|f| eat(u64::from(f.to_bits())));
     // #2261: the arrows and the marks upload with the overlay.
     for list in [scene.arrows.flat(), scene.marks.flat()] {
         eat(list.len() as u64);
-        list.iter().flatten().for_each(|f| eat(u64::from(f.to_bits())));
+        list.iter()
+            .flatten()
+            .for_each(|f| eat(u64::from(f.to_bits())));
     }
     h
 }
@@ -76,8 +84,16 @@ fn the_parts_digest_is_the_flat_digest() {
     scenes(|what, state, paths| {
         let scene = world::collect(state);
         let flat = flat_overlay(state, paths);
-        assert_eq!(scene.digest(), flat_digest(&scene, &flat), "{what}: the upload gate reads one value");
-        assert_eq!(world::collect(state).digest(), scene.digest(), "{what}: a still frame uploads nothing");
+        assert_eq!(
+            scene.digest(),
+            flat_digest(&scene, &flat),
+            "{what}: the upload gate reads one value"
+        );
+        assert_eq!(
+            world::collect(state).digest(),
+            scene.digest(),
+            "{what}: a still frame uploads nothing"
+        );
         seen.push(scene.digest());
     });
     seen.sort_unstable();
@@ -91,7 +107,10 @@ fn the_parts_draw_in_the_flat_order() {
         let scene = world::collect(state);
         let flat = flat_overlay(state, paths);
         assert_eq!(scene.overlay.len(), flat.len(), "{what}");
-        assert!(scene.overlay.flat() == flat, "{what}: the same vertices in the same order");
+        assert!(
+            scene.overlay.flat() == flat,
+            "{what}: the same vertices in the same order"
+        );
     });
 }
 
@@ -120,26 +139,49 @@ fn the_cap_cuts_the_parts_where_it_cut_the_flat_list() {
     let out = lines.capped();
     assert_eq!(out.len(), flat.len());
     assert!(out.flat() == flat, "the head of the flat list");
-    assert_eq!((shared.len(), slice.len()), (MAX_OVERLAY_VERTICES - 10, 100), "the caches' lines are not cut");
+    assert_eq!(
+        (shared.len(), slice.len()),
+        (MAX_OVERLAY_VERTICES - 10, 100),
+        "the caches' lines are not cut"
+    );
 }
 
 #[test]
 fn the_refusal_marks_count_the_lines_drawn_before_them() {
     use camcraft_app::cl::{Move, MoveKind, Toolpath};
     use camcraft_app::geometry::Point3;
-    let feed = |x: f64| Move::new(MoveKind::Feed, Point3::new(x, 0.0, 0.0), Point3::new(x + 3.0, 0.0, 0.0), Some(500.0));
+    let feed = |x: f64| {
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(x, 0.0, 0.0),
+            Point3::new(x + 3.0, 0.0, 0.0),
+            Some(500.0),
+        )
+    };
     let moves = (0..4).map(|k| feed(f64::from(k) * 5.0)).collect();
-    let ghost = camcraft_app::machining2d::Ghost::of(&Toolpath { moves, ..Toolpath::default() }).expect("a finite ghost");
+    let ghost = camcraft_app::machining2d::Ghost::of(&Toolpath {
+        moves,
+        ..Toolpath::default()
+    })
+    .expect("a finite ghost");
     let pal = &crate::egui_app::colorvision::Semantic::OFF;
     for room in [0, 4, 6, 12, 1000] {
         let used = MAX_OVERLAY_VERTICES - room;
         let (mut flat, mut marks) = (vec![[0.0f32; 6]; used], Vec::new());
         let whole = crate::refusal_ghost::ghost_lines(&mut flat, 0, &ghost, pal, 0.6);
-        assert_eq!(crate::refusal_ghost::ghost_lines(&mut marks, used, &ghost, pal, 0.6), whole, "room {room}");
+        assert_eq!(
+            crate::refusal_ghost::ghost_lines(&mut marks, used, &ghost, pal, 0.6),
+            whole,
+            "room {room}"
+        );
         assert!(flat[used..] == marks[..], "room {room}: the same dashes");
         let (mut flat, mut marks) = (vec![[0.0f32; 6]; used], Vec::new());
         let drawn = crate::path_lines::refusal_mark(&mut flat, 0, [1.0, 2.0, 3.0], pal, 0.6);
-        assert_eq!(crate::path_lines::refusal_mark(&mut marks, used, [1.0, 2.0, 3.0], pal, 0.6), drawn, "room {room}");
+        assert_eq!(
+            crate::path_lines::refusal_mark(&mut marks, used, [1.0, 2.0, 3.0], pal, 0.6),
+            drawn,
+            "room {room}"
+        );
         assert!(flat[used..] == marks[..], "room {room}: the same cross");
     }
 }

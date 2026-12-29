@@ -13,8 +13,8 @@ use crate::exec::{git, stamp};
 use crate::json::{self, Json};
 use crate::known_fail::REPO;
 use crate::release_notes_fmt::{
-    build_changelog_rows, render_release_notes_section, update_changelog, update_release_notes, KnownIssue,
-    NotesInput, PrMeta,
+    KnownIssue, NotesInput, PrMeta, build_changelog_rows, render_release_notes_section,
+    update_changelog, update_release_notes,
 };
 use crate::release_notes_range::{default_from_tag, merged_commits};
 
@@ -175,7 +175,8 @@ pub fn generate(
         ));
     }
 
-    std::fs::write(&notes_path, updated_notes).map_err(|e| format!("write {}: {e}", notes_path.display()))?;
+    std::fs::write(&notes_path, updated_notes)
+        .map_err(|e| format!("write {}: {e}", notes_path.display()))?;
     std::fs::write(&changelog_path, updated_changelog)
         .map_err(|e| format!("write {}: {e}", changelog_path.display()))?;
     Ok(format!(
@@ -208,10 +209,13 @@ fn utc_now_strings() -> (String, String) {
 }
 
 fn process_version_at(root: &Path, git_ref: &str) -> Option<String> {
-    git(root, &["show", &format!("{git_ref}:.claude/PROCESS_VERSION")])
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+    git(
+        root,
+        &["show", &format!("{git_ref}:.claude/PROCESS_VERSION")],
+    )
+    .ok()
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty())
 }
 
 pub fn run_gh(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -221,7 +225,8 @@ pub fn run_gh(root: &Path, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| match e.kind() {
             ErrorKind::NotFound => {
-                "gh CLI is missing from PATH; install GitHub CLI (`gh`) to generate release notes".to_string()
+                "gh CLI is missing from PATH; install GitHub CLI (`gh`) to generate release notes"
+                    .to_string()
             }
             _ => format!("gh {}: {e}", args.join(" ")),
         })?;
@@ -234,7 +239,9 @@ pub fn run_gh(root: &Path, args: &[&str]) -> Result<String, String> {
 
 fn json_u32(v: &Json) -> Option<u32> {
     match v {
-        Json::Num(n) if n.is_finite() && *n >= 0.0 && *n <= f64::from(u32::MAX) && n.fract() == 0.0 => {
+        Json::Num(n)
+            if n.is_finite() && *n >= 0.0 && *n <= f64::from(u32::MAX) && n.fract() == 0.0 =>
+        {
             Some(*n as u32)
         }
         _ => None,
@@ -248,7 +255,11 @@ fn parse_pr_obj(obj: &Json) -> Result<PrMeta, String> {
         .ok_or_else(|| "PR JSON missing numeric 'number'".to_string())?;
     let title = obj.text("title").unwrap_or_default().to_string();
     let body = obj.text("body").unwrap_or_default().to_string();
-    Ok(PrMeta { number, title, body })
+    Ok(PrMeta {
+        number,
+        title,
+        body,
+    })
 }
 
 pub fn fetch_merged_prs(
@@ -282,16 +293,9 @@ pub fn fetch_merged_prs(
             continue;
         }
         let n_str = pr.to_string();
-        let one = gh(&[
-            "pr",
-            "view",
-            &n_str,
-            "-R",
-            repo,
-            "--json",
-            PR_JSON_FIELDS,
-        ])?;
-        let obj = json::parse(&one).ok_or_else(|| format!("invalid JSON from `gh pr view {pr}`"))?;
+        let one = gh(&["pr", "view", &n_str, "-R", repo, "--json", PR_JSON_FIELDS])?;
+        let obj =
+            json::parse(&one).ok_or_else(|| format!("invalid JSON from `gh pr view {pr}`"))?;
         let meta = parse_pr_obj(&obj)?;
         map.insert(meta.number, meta);
     }
@@ -317,7 +321,8 @@ pub fn fetch_known_issues(
         "--json",
         "number,title,labels",
     ])?;
-    let parsed = json::parse(&raw).ok_or_else(|| "invalid JSON from `gh issue list`".to_string())?;
+    let parsed =
+        json::parse(&raw).ok_or_else(|| "invalid JSON from `gh issue list`".to_string())?;
     let mut out = Vec::new();
     for item in parsed.items() {
         let number = item

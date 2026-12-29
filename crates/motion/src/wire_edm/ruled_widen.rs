@@ -36,9 +36,11 @@
 use super::laws::UncutRest;
 use super::pairing::Ring;
 use super::ring::{self, dist, pt_seg};
-use super::ruled::{emit, invalid, lead_in, too_far, CutReport, WireRuled, SETTLED};
-use super::ruled_laws::{clearance, crossing, fold_of, folds, foot, lean_law, lerp, tangle, Ruling, MAX_RULINGS};
-use super::{laws, preimage, start_side, WireParams, MIN_LEAD};
+use super::ruled::{CutReport, SETTLED, WireRuled, emit, invalid, lead_in, too_far};
+use super::ruled_laws::{
+    MAX_RULINGS, Ruling, clearance, crossing, fold_of, folds, foot, lean_law, lerp, tangle,
+};
+use super::{MIN_LEAD, WireParams, laws, preimage, start_side};
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -87,17 +89,27 @@ fn away(q: Point2, given: &[Point2]) -> (f64, f64) {
     if !(near.is_finite() && near > 0.0) {
         return (0.0, 0.0);
     }
-    let normals: Vec<(f64, f64)> =
-        feet.iter().filter(|(d, _)| *d <= near + FEET_TIE).map(|(d, f)| ((q.x - f.x) / d, (q.y - f.y) / d)).collect();
-    let (mx, my) = normals.iter().fold((0.0, 0.0), |m, v| (m.0 + v.0, m.1 + v.1));
+    let normals: Vec<(f64, f64)> = feet
+        .iter()
+        .filter(|(d, _)| *d <= near + FEET_TIE)
+        .map(|(d, f)| ((q.x - f.x) / d, (q.y - f.y) / d))
+        .collect();
+    let (mx, my) = normals
+        .iter()
+        .fold((0.0, 0.0), |m, v| (m.0 + v.0, m.1 + v.1));
     let len = mx.hypot(my);
     let (mx, my) = (mx / len, my / len);
-    let low = normals.iter().map(|v| v.0 * mx + v.1 * my).fold(f64::INFINITY, f64::min);
+    let low = normals
+        .iter()
+        .map(|v| v.0 * mx + v.1 * my)
+        .fold(f64::INFINITY, f64::min);
     if low.is_finite() && low > 0.2 {
         return (mx * near / low, my * near / low);
     }
     // Normals too far apart to average: the first nearest foot's.
-    feet.iter().find(|f| f.0 <= near).map_or((0.0, 0.0), |(_, f)| (q.x - f.x, q.y - f.y))
+    feet.iter()
+        .find(|f| f.0 <= near)
+        .map_or((0.0, 0.0), |(_, f)| (q.x - f.x, q.y - f.y))
 }
 
 /// One plane's ends of the rulings: where each stands on the parallel
@@ -111,22 +123,42 @@ struct Ends {
 }
 
 impl Ends {
-    fn new(base: Vec<Point2>, given: &[Point2], healed: Option<(&[Point2], f64, super::WireSide)>) -> Self {
+    fn new(
+        base: Vec<Point2>,
+        given: &[Point2],
+        healed: Option<(&[Point2], f64, super::WireSide)>,
+    ) -> Self {
         let mut group = Vec::with_capacity(base.len());
         let mut off: Vec<(f64, f64)> = Vec::new();
         for (i, q) in base.iter().enumerate() {
             if i == 0 || off.is_empty() || dist(base[i - 1], *q) > SAME {
-                off.push(healed.map_or_else(|| away(*q, given), |(path, k, side)| preimage::surviving_away(*q, path, k, side)));
+                off.push(healed.map_or_else(
+                    || away(*q, given),
+                    |(path, k, side)| preimage::surviving_away(*q, path, k, side),
+                ));
             }
             group.push(off.len().saturating_sub(1));
         }
         // The ring closes: a fan may straddle the seam.
         let last = off.len().saturating_sub(1);
-        if last > 0 && base.first().zip(base.last()).is_some_and(|(a, b)| dist(*a, *b) <= SAME) {
-            group.iter_mut().filter(|g| **g == last).for_each(|g| *g = 0);
+        if last > 0
+            && base
+                .first()
+                .zip(base.last())
+                .is_some_and(|(a, b)| dist(*a, *b) <= SAME)
+        {
+            group
+                .iter_mut()
+                .filter(|g| **g == last)
+                .for_each(|g| *g = 0);
             off.pop();
         }
-        Ends { base, group, scale: vec![1.0; off.len()], off }
+        Ends {
+            base,
+            group,
+            scale: vec![1.0; off.len()],
+            off,
+        }
     }
 
     /// Ruling `i`'s end as widened.
@@ -187,7 +219,8 @@ fn kept(laid: &[(Ruling, Option<f64>)], wire: &[Ruling]) -> Vec<bool> {
             j += 1;
         }
         let (a, b) = (wire[i], wire[j % n]);
-        let idle = |m: usize| pt_seg(wire[m].0, a.0, b.0) <= IDLE && pt_seg(wire[m].1, a.1, b.1) <= IDLE;
+        let idle =
+            |m: usize| pt_seg(wire[m].0, a.0, b.0) <= IDLE && pt_seg(wire[m].1, a.1, b.1) <= IDLE;
         if (i + 1..j).all(idle) {
             keep[i + 1..j].fill(false);
         }
@@ -220,7 +253,12 @@ fn simple(pts: impl Iterator<Item = Point2>) -> Vec<Point2> {
             out.push(q);
         }
     }
-    while out.len() > 1 && out.first().zip(out.last()).is_some_and(|(a, b)| dist(*a, *b) <= SAME) {
+    while out.len() > 1
+        && out
+            .first()
+            .zip(out.last())
+            .is_some_and(|(a, b)| dist(*a, *b) <= SAME)
+    {
         out.pop();
     }
     out
@@ -231,30 +269,50 @@ fn simple(pts: impl Iterator<Item = Point2>) -> Vec<Point2> {
 ///
 /// # Errors
 /// Every refusal the module head and `ruled` list, by name.
-pub(super) fn per_ruling(c: &Stated<'_>, planes: [(&[Point2], &Region); 2]) -> Result<Toolpath, GenError> {
+pub(super) fn per_ruling(
+    c: &Stated<'_>,
+    planes: [(&[Point2], &Region); 2],
+) -> Result<Toolpath, GenError> {
     let (p, r, start) = (c.p, c.r, c.start);
     let (z0, h, k) = (p.plane_z, r.top_z - p.plane_z, p.kerf_offset());
     let (rule, hint) = (r.pairing.word(), r.pairing.hint());
     let [(given_l, region_l), (given_u, region_u)] = planes;
-    let scaled = |z: f64, s: f64| WireParams { wire_diameter: p.wire_diameter * s, gap: p.gap * s, plane_z: z, ..p.clone() };
+    let scaled = |z: f64, s: f64| WireParams {
+        wire_diameter: p.wire_diameter * s,
+        gap: p.gap * s,
+        plane_z: z,
+        ..p.clone()
+    };
     let ring_u = ring::wire_ring(region_u, p.side, k)?;
     let ring_l = ring::wire_ring(region_l, p.side, k)?;
     let rest_u = laws::cover_healed(given_u, &ring_u, &scaled(r.top_z, 1.0), r.heal_tolerance)?;
     let rest_l = laws::cover_healed(given_l, &ring_l, &scaled(z0, 1.0), r.heal_tolerance)?;
     let mut uncut = UncutRest::worse(rest_l, rest_u);
     let (Some(wu), Some(wl)) = (Ring::new(&ring_u), Ring::new(&ring_l)) else {
-        return Err(invalid("the wire path has collapsed - the profile is too small for the wire".into()));
+        return Err(invalid(
+            "the wire path has collapsed - the profile is too small for the wire".into(),
+        ));
     };
     let sewn = preimage::sew(&wu, &wl, [given_l, given_u], c.anchors, start)?;
     let laid = transitions(&sewn.wire);
     let n = laid.len();
     if n > MAX_RULINGS {
-        return Err(invalid(format!("the pairing lays {n} rulings, more than {MAX_RULINGS} - simplify the profiles")));
+        return Err(invalid(format!(
+            "the pairing lays {n} rulings, more than {MAX_RULINGS} - simplify the profiles"
+        )));
     }
     let base: Vec<Ruling> = laid.iter().map(|l| l.0).collect();
     folds(&base, z0, h, &rule, hint)?;
-    let mut lower = Ends::new(base.iter().map(|b| b.0).collect(), given_l, sewn.healed[0].then_some((&ring_l, k, p.side)));
-    let mut upper = Ends::new(base.iter().map(|b| b.1).collect(), given_u, sewn.healed[1].then_some((&ring_u, k, p.side)));
+    let mut lower = Ends::new(
+        base.iter().map(|b| b.0).collect(),
+        given_l,
+        sewn.healed[0].then_some((&ring_l, k, p.side)),
+    );
+    let mut upper = Ends::new(
+        base.iter().map(|b| b.1).collect(),
+        given_u,
+        sewn.healed[1].then_some((&ring_u, k, p.side)),
+    );
     for _ in 0..PASSES {
         let wire: Vec<Ruling> = (0..n).map(|i| (lower.at(i), upper.at(i))).collect();
         // Unequal widenings must not turn a step back: level the two.
@@ -280,7 +338,10 @@ pub(super) fn per_ruling(c: &Stated<'_>, planes: [(&[Point2], &Region); 2]) -> R
         lean_law(&wire, z0, h, c.max, &rule, &r.machine)?;
         let read = clearance(c.product, &wire, start, k, z0, h);
         let (mut grown, mut worst) = (false, None::<(f64, Point3)>);
-        for (e, (ends, z)) in [(&mut lower, z0), (&mut upper, r.top_z)].into_iter().enumerate() {
+        for (e, (ends, z)) in [(&mut lower, z0), (&mut upper, r.top_z)]
+            .into_iter()
+            .enumerate()
+        {
             let mut need = vec![1.0f64; ends.scale.len()];
             for (i, per) in read.per.iter().enumerate() {
                 let g = ends.group[i];
@@ -309,7 +370,12 @@ pub(super) fn per_ruling(c: &Stated<'_>, planes: [(&[Point2], &Region); 2]) -> R
         // Settled. Drop the transitions a constant widening left idle,
         // if the law still holds on what remains.
         let mut keep = kept(&laid, &wire);
-        let slim: Vec<Ruling> = wire.iter().zip(&keep).filter(|(_, k)| **k).map(|(w, _)| *w).collect();
+        let slim: Vec<Ruling> = wire
+            .iter()
+            .zip(&keep)
+            .filter(|(_, k)| **k)
+            .map(|(w, _)| *w)
+            .collect();
         let (mut wire, mut read) = (wire, read);
         if slim.len() < n {
             let again = clearance(c.product, &slim, start, k, z0, h);
@@ -324,8 +390,14 @@ pub(super) fn per_ruling(c: &Stated<'_>, planes: [(&[Point2], &Region); 2]) -> R
         let Some(first) = wire.first().copied() else {
             return Err(invalid("the wire path lays down no cut".into()));
         };
-        let rings = [simple(wire.iter().map(|w| w.0)), simple(wire.iter().map(|w| w.1))];
-        let on = [(given_l, region_l, z0, lower.widest()), (given_u, region_u, r.top_z, upper.widest())];
+        let rings = [
+            simple(wire.iter().map(|w| w.0)),
+            simple(wire.iter().map(|w| w.1)),
+        ];
+        let on = [
+            (given_l, region_l, z0, lower.widest()),
+            (given_u, region_u, r.top_z, upper.widest()),
+        ];
         for (pts, (given, _, z, wide)) in rings.iter().zip(on) {
             if let Some(q) = tangle(pts) {
                 return Err(tangled(q, z));
@@ -366,7 +438,22 @@ pub(super) fn per_ruling(c: &Stated<'_>, planes: [(&[Point2], &Region); 2]) -> R
             r.tolerance,
             wire.len()
         );
-        return emit(&wire, p, r, CutReport { start, lead, steepest, held, given_l, given_u, uncut });
+        return emit(
+            &wire,
+            p,
+            r,
+            CutReport {
+                start,
+                lead,
+                steepest,
+                held,
+                given_l,
+                given_u,
+                uncut,
+            },
+        );
     }
-    Err(invalid(format!("the wire's offset from the paired surface ({rule}) did not settle - refused")))
+    Err(invalid(format!(
+        "the wire's offset from the paired surface ({rule}) did not settle - refused"
+    )))
 }

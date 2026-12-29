@@ -81,7 +81,8 @@ fn view(env: &Env, key: &str) -> Result<Value, String> {
 fn create_shared_geometry(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let items = picks(env, args)?;
     let label = opt_str(args, "label")?;
-    let command = CreateGeometry::new(env.session.world(), label, &items).map_err(|e| e.to_string())?;
+    let command =
+        CreateGeometry::new(env.session.world(), label, &items).map_err(|e| e.to_string())?;
     let key = command.name().to_owned();
     env.session.execute(command);
     view(env, &key)

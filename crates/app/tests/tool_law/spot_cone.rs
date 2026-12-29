@@ -38,7 +38,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), id: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            id: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -53,7 +56,14 @@ impl Client {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
         let err = result["isError"] == json!(true);
-        (err, if err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() })
+        (
+            err,
+            if err {
+                result["content"][0]["text"].clone()
+            } else {
+                result["structuredContent"].clone()
+            },
+        )
     }
 
     fn ok(&mut self, name: &str, args: Value) -> Value {
@@ -80,21 +90,48 @@ fn block_stl() -> String {
         let t = (X / c.abs()).min(Y / s.abs());
         [c * t, s * t, TOP]
     };
-    let corners = [[X, Y], [-X, Y], [-X, -Y], [X, -Y]].map(|[x, y]| (y.atan2(x).rem_euclid(TAU), [x, y, TOP]));
+    let corners = [[X, Y], [-X, Y], [-X, -Y], [X, -Y]]
+        .map(|[x, y]| (y.atan2(x).rem_euclid(TAU), [x, y, TOP]));
     for i in 0..N {
-        let (a0, a1) = (TAU * i as f64 / N as f64 + 0.01, TAU * (i + 1) as f64 / N as f64 + 0.01);
+        let (a0, a1) = (
+            TAU * i as f64 / N as f64 + 0.01,
+            TAU * (i + 1) as f64 / N as f64 + 0.01,
+        );
         let (c0, c1) = (at(R + CH, a0, TOP), at(R + CH, a1, TOP));
         let mut ring = vec![rim(a0)];
-        ring.extend(corners.iter().filter(|(a, _)| *a > a0.rem_euclid(TAU) && *a < a1.rem_euclid(TAU)).map(|(_, p)| *p));
+        ring.extend(
+            corners
+                .iter()
+                .filter(|(a, _)| *a > a0.rem_euclid(TAU) && *a < a1.rem_euclid(TAU))
+                .map(|(_, p)| *p),
+        );
         ring.push(rim(a1));
         tris.extend(ring.windows(2).map(|w| [c0, w[0], w[1]]));
         tris.push([c0, rim(a1), c1]);
         let (m0, m1) = (at(R, a0, TOP - CH), at(R, a1, TOP - CH));
         let (b0, b1) = (at(R, a0, FLOOR), at(R, a1, FLOOR));
-        tris.extend([[c0, c1, m1], [c0, m1, m0], [m0, m1, b1], [m0, b1, b0], [[0.0, 0.0, FLOOR], b0, b1]]);
+        tris.extend([
+            [c0, c1, m1],
+            [c0, m1, m0],
+            [m0, m1, b1],
+            [m0, b1, b0],
+            [[0.0, 0.0, FLOOR], b0, b1],
+        ]);
     }
-    let v = |i: usize| [if i & 1 == 1 { X } else { -X }, if i & 2 == 2 { Y } else { -Y }, if i & 4 == 4 { TOP } else { 0.0 }];
-    for q in [[0, 2, 3, 1], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] {
+    let v = |i: usize| {
+        [
+            if i & 1 == 1 { X } else { -X },
+            if i & 2 == 2 { Y } else { -Y },
+            if i & 4 == 4 { TOP } else { 0.0 },
+        ]
+    };
+    for q in [
+        [0, 2, 3, 1],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ] {
         tris.extend([[v(q[0]), v(q[1]), v(q[2])], [v(q[0]), v(q[2]), v(q[3])]]);
     }
     let mut s = String::from("solid block\n");
@@ -142,16 +179,37 @@ fn case(dir: &Path) -> Client {
     std::fs::write(dir.join("block.stl"), block_stl()).expect("write the block");
     std::fs::write(dir.join("ring.dxf"), RING).expect("write the ring");
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": dir.join("block.stl").display().to_string(), "name": "BLOCK" }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("block.stl").display().to_string(), "name": "BLOCK" }),
+    );
     c.ok("add_setup", json!({ "name": "S0" }));
-    c.ok("fit_stock", json!({ "shape": "box", "sides": [1, 1, 1, 1, 0, 1] }));
+    c.ok(
+        "fit_stock",
+        json!({ "shape": "box", "sides": [1, 1, 1, 1, 0, 1] }),
+    );
     c.ok("set_wcs", json!({ "origin": [0, 0, 0] }));
-    c.ok("add_tool", json!({ "name": "SPOT 90 D10", "holder": "none", "definition": def("taper", json!({})) }));
-    c.ok("set_tool_number", json!({ "tool": "SPOT 90 D10", "number": 6 }));
-    let drill = def("drill", json!({ "diameter": 6, "tip_angle": 118, "flute_len": 30, "shank_d": 6 }));
-    c.ok("add_tool", json!({ "name": "DRILL D6", "holder": "none", "definition": drill }));
+    c.ok(
+        "add_tool",
+        json!({ "name": "SPOT 90 D10", "holder": "none", "definition": def("taper", json!({})) }),
+    );
+    c.ok(
+        "set_tool_number",
+        json!({ "tool": "SPOT 90 D10", "number": 6 }),
+    );
+    let drill = def(
+        "drill",
+        json!({ "diameter": 6, "tip_angle": 118, "flute_len": 30, "shank_d": 6 }),
+    );
+    c.ok(
+        "add_tool",
+        json!({ "name": "DRILL D6", "holder": "none", "definition": drill }),
+    );
     let flat = def("taper", json!({ "tip_form": "flat", "tip_diameter": 2 }));
-    c.ok("add_tool", json!({ "name": "FLAT 90 D10", "holder": "none", "definition": flat }));
+    c.ok(
+        "add_tool",
+        json!({ "name": "FLAT 90 D10", "holder": "none", "definition": flat }),
+    );
     c
 }
 
@@ -159,7 +217,12 @@ fn case(dir: &Path) -> Client {
 fn blocks(nc: &str) -> Vec<(String, String)> {
     nc.split("(OPERATION: ")
         .skip(1)
-        .map(|b| (b.split(" - ").next().unwrap_or_default().to_owned(), b.to_owned()))
+        .map(|b| {
+            (
+                b.split(" - ").next().unwrap_or_default().to_owned(),
+                b.to_owned(),
+            )
+        })
         .collect()
 }
 
@@ -167,10 +230,19 @@ fn blocks(nc: &str) -> Vec<(String, String)> {
 fn one_head_spots_and_chamfers_under_one_tool_number() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let mut c = case(dir.path());
-    c.ok("add_operation", drill_op("SPOT", "SPOT 90 D10", "spot", Some(28.0)));
+    c.ok(
+        "add_operation",
+        drill_op("SPOT", "SPOT 90 D10", "spot", Some(28.0)),
+    );
     // Auto with the chamfer mill spots, to the dimple and not the floor.
-    c.ok("add_operation", drill_op("SPOT AUTO", "SPOT 90 D10", "auto", None));
-    c.ok("add_operation", drill_op("DRILL", "DRILL D6", "peck", Some(FLOOR)));
+    c.ok(
+        "add_operation",
+        drill_op("SPOT AUTO", "SPOT 90 D10", "auto", None),
+    );
+    c.ok(
+        "add_operation",
+        drill_op("DRILL", "DRILL D6", "peck", Some(FLOOR)),
+    );
     c.ok("import_dxf", json!({ "path": dir.path().join("ring.dxf").display().to_string(), "name": "RING", "units": "mm" }));
     let chamfer = json!({ "width": 0.5, "angle_deg": 45, "side": "inside", "top_z": fixed(TOP), "feed": 400, "plunge_feed": 300, "clearance_z": fixed(60.0) });
     c.ok("add_operation", json!({ "kind": "2D Chamfer", "name": "CHAMFER", "tool": "SPOT 90 D10", "source": "RING", "params": chamfer }));
@@ -181,7 +253,10 @@ fn one_head_spots_and_chamfers_under_one_tool_number() {
     assert_eq!(verify["ok"], json!(true), "{verify}");
     assert_eq!(verify["findings"], json!([]), "{verify}");
     let nc = dir.path().join("out.nc");
-    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    c.ok(
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
     let text = std::fs::read_to_string(&nc).expect("the program");
     let ops = blocks(&text);
     let names: Vec<&str> = ops.iter().map(|(n, _)| n.as_str()).collect();
@@ -192,21 +267,43 @@ fn one_head_spots_and_chamfers_under_one_tool_number() {
     }
     for name in ["SPOT", "SPOT AUTO"] {
         let block = &ops.iter().find(|(n, _)| n == name).expect("the spot").1;
-        assert!(block.contains("G81 X0. Y0. Z28. R33."), "{name} spots 2 mm deep:\n{block}");
+        assert!(
+            block.contains("G81 X0. Y0. Z28. R33."),
+            "{name} spots 2 mm deep:\n{block}"
+        );
     }
-    let words: std::collections::BTreeSet<&str> = text.split_whitespace().filter(|w| w.starts_with('T') && w.len() == 3).collect();
-    assert_eq!(words.into_iter().collect::<Vec<_>>(), ["T01", "T06"], "one number for the head:\n{text}");
+    let words: std::collections::BTreeSet<&str> = text
+        .split_whitespace()
+        .filter(|w| w.starts_with('T') && w.len() == 3)
+        .collect();
+    assert_eq!(
+        words.into_iter().collect::<Vec<_>>(),
+        ["T01", "T06"],
+        "one number for the head:\n{text}"
+    );
 }
 
 #[test]
 fn a_flat_tip_and_a_drill_cycle_are_refused_by_name() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let mut c = case(dir.path());
-    let why = c.refused("add_operation", drill_op("FLAT SPOT", "FLAT 90 D10", "spot", Some(28.0)));
-    assert!(why.contains("'FLAT 90 D10' has a flat tip") && why.contains("Drill"), "{why}");
-    c.ok("add_operation", drill_op("BAD DRILL", "SPOT 90 D10", "drill", Some(28.0)));
+    let why = c.refused(
+        "add_operation",
+        drill_op("FLAT SPOT", "FLAT 90 D10", "spot", Some(28.0)),
+    );
+    assert!(
+        why.contains("'FLAT 90 D10' has a flat tip") && why.contains("Drill"),
+        "{why}"
+    );
+    c.ok(
+        "add_operation",
+        drill_op("BAD DRILL", "SPOT 90 D10", "drill", Some(28.0)),
+    );
     let why = c.refused("generate", json!({ "name": "BAD DRILL" }));
-    assert!(why.contains("a chamfer mill only spots: a Drill cycle at (0, 0)"), "{why}");
+    assert!(
+        why.contains("a chamfer mill only spots: a Drill cycle at (0, 0)"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -216,11 +313,21 @@ fn a_new_drill_is_offered_a_hole_tool_before_a_chamfer_mill() {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     for (name, cat) in [("A DRILL", "DR-0400"), ("Z CHAMFER", "CM-0600-90")] {
-        let Some((_, t)) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == cat) else {
+        let Some((_, t)) = camcraft_app::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == cat)
+        else {
             panic!("the catalog has {cat}");
         };
-        h.execute(&world, AddTool::new(&world, name, t).unwrap_or_else(|e| panic!("{name}: {e}")));
+        h.execute(
+            &world,
+            AddTool::new(&world, name, t).unwrap_or_else(|e| panic!("{name}: {e}")),
+        );
     }
     let fit = tool_gate::fitting_tools(&world, OpType::Drill.info());
-    assert_eq!(fit, ["Z CHAMFER", "A DRILL"], "the quick-add mounts the last: a hole tool");
+    assert_eq!(
+        fit,
+        ["Z CHAMFER", "A DRILL"],
+        "the quick-add mounts the last: a hole tool"
+    );
 }

@@ -10,7 +10,6 @@
 //! would silently take the last frame's color - one uniform means one
 //! upload per frame and one draw call.
 
-
 use egui_wgpu::wgpu;
 
 mod camera;
@@ -27,8 +26,8 @@ mod arrow;
 pub use camera::{Camera, ProjectionMode};
 
 pub use wide::{
-    GUARANTEED_SAMPLES, LIFT_WIDTHS, MAX_LINE_PX, MIN_LINE_PX, SEGMENT_BYTES, effective_samples, line_px,
-    offered_samples, segment_bytes, dashed, ink_of, is_dashed,
+    GUARANTEED_SAMPLES, LIFT_WIDTHS, MAX_LINE_PX, MIN_LINE_PX, SEGMENT_BYTES, dashed,
+    effective_samples, ink_of, is_dashed, line_px, offered_samples, segment_bytes,
 };
 
 /// vec3 position + f32 selection flag + f32 deviation class. Like `sel`,
@@ -166,7 +165,11 @@ pub(crate) const ORTHO_EYE_DIST: f64 = 100.0;
 /// that order where the overlay stock starts.
 pub(crate) fn draw_order(parts: &[GpuPart]) -> (Vec<&GpuPart>, usize) {
     let mut order: Vec<&GpuPart> = parts.iter().filter(|p| !p.stock && !p.fill).collect();
-    order.extend(parts.iter().filter(|p| p.stock && !p.fill && !is_overlay(p)));
+    order.extend(
+        parts
+            .iter()
+            .filter(|p| p.stock && !p.fill && !is_overlay(p)),
+    );
     let overlay_from = order.len();
     order.extend(parts.iter().filter(|p| p.stock && !p.fill && is_overlay(p)));
     order.extend(parts.iter().filter(|p| p.fill));
@@ -176,5 +179,7 @@ pub(crate) fn draw_order(parts: &[GpuPart]) -> (Vec<&GpuPart>, usize) {
 /// An overlay stock part: drawn in the stock pass but never replaced by
 /// the traced stock (today only the incoming stock, #406).
 pub(crate) fn is_overlay(p: &GpuPart) -> bool {
-    p.classes.first().is_some_and(|c| (*c - crate::incoming_view::INCOMING_CLASS).abs() < 0.5)
+    p.classes
+        .first()
+        .is_some_and(|c| (*c - crate::incoming_view::INCOMING_CLASS).abs() < 0.5)
 }

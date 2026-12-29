@@ -69,7 +69,6 @@ impl Body {
         bot.max_gouge_at = back(bot.max_gouge_at);
         Ok(merge(top, bot))
     }
-
 }
 
 fn merge(top: Deviation, bot: Deviation) -> Deviation {
@@ -86,8 +85,11 @@ fn merge(top: Deviation, bot: Deviation) -> Deviation {
             (false, false) => a.max(b),
         })
         .collect();
-    let (max_rest, max_rest_at) =
-        if bot.max_rest > top.max_rest { (bot.max_rest, bot.max_rest_at) } else { (top.max_rest, top.max_rest_at) };
+    let (max_rest, max_rest_at) = if bot.max_rest > top.max_rest {
+        (bot.max_rest, bot.max_rest_at)
+    } else {
+        (top.max_rest, top.max_rest_at)
+    };
     let (max_gouge, max_gouge_at) = if bot.max_gouge > top.max_gouge {
         (bot.max_gouge, bot.max_gouge_at)
     } else {

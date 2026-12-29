@@ -92,7 +92,10 @@ pub fn implicit(world: &World, from: &str, to: &str) -> StockSource {
 /// Do two setups hold the part the same way?
 #[must_use]
 pub fn same_hold(world: &World, from: &str, to: &str) -> bool {
-    setup_relative::same(setup_align::stored(world, from), setup_align::stored(world, to))
+    setup_relative::same(
+        setup_align::stored(world, from),
+        setup_align::stored(world, to),
+    )
 }
 
 /// The source the program uses entering `to` from `from`: the stored
@@ -106,9 +109,14 @@ pub fn between(world: &World, from: &str, to: &str) -> StockSource {
 /// pick, its alignment and the setup it is placed relative to - without
 /// cloning its machine. The Issues card keys a cache by it each frame.
 #[must_use]
-pub fn carry_inputs(world: &World, name: &str) -> Option<(Option<StockSource>, Option<Location>, Option<String>)> {
-    model::find_by_name(world, name)
-        .and_then(|e| e.entity_view(world).try_get::<&SetupDef>(|d| (d.stock_source, d.part_alignment, d.relative_to.clone())))
+pub fn carry_inputs(
+    world: &World,
+    name: &str,
+) -> Option<(Option<StockSource>, Option<Location>, Option<String>)> {
+    model::find_by_name(world, name).and_then(|e| {
+        e.entity_view(world)
+            .try_get::<&SetupDef>(|d| (d.stock_source, d.part_alignment, d.relative_to.clone()))
+    })
 }
 
 /// The source `name` uses against the setup before it; `None` for the
@@ -237,8 +245,7 @@ pub fn carried_origin_stock(
 /// before it (`StockSource::FromPrevious`) rather than its own stock block.
 #[must_use]
 pub fn uses_carried_stock(world: &World, setup: Option<&str>) -> bool {
-    setup::effective(world, setup)
-        .and_then(|target| effective(world, &target))
+    setup::effective(world, setup).and_then(|target| effective(world, &target))
         == Some(StockSource::FromPrevious)
 }
 
@@ -285,7 +292,10 @@ pub fn effective_stock_setup(world: &World, setup: Option<&str>) -> Option<Strin
 /// `setup` uses `StockSource::FromPrevious` (failing closed on a refused carry),
 /// or `setup`'s own stock when it uses its own.
 #[must_use]
-pub fn effective_stock_entity(world: &World, setup: Option<&str>) -> Option<flecs_ecs::prelude::Entity> {
+pub fn effective_stock_entity(
+    world: &World,
+    setup: Option<&str>,
+) -> Option<flecs_ecs::prelude::Entity> {
     if uses_carried_stock(world, setup) {
         let (origin, _, _) = carried_origin_stock(world, setup)?;
         return setup::stock_entity(world, Some(&origin));
@@ -308,7 +318,10 @@ pub fn effective_stock_entity_name(world: &World, setup: Option<&str>) -> Option
 /// `StockSource::FromPrevious` (failing closed on a refused carry), or
 /// `setup`'s own stock facets when it uses its own.
 #[must_use]
-pub fn effective_stock_facets(world: &World, setup: Option<&str>) -> Option<Vec<crate::geometry::Triangle>> {
+pub fn effective_stock_facets(
+    world: &World,
+    setup: Option<&str>,
+) -> Option<Vec<crate::geometry::Triangle>> {
     if uses_carried_stock(world, setup) {
         let (origin, _, t) = carried_origin_stock(world, setup)?;
         let e = setup::stock_entity(world, Some(&origin))?;
@@ -348,8 +361,14 @@ pub struct Incoming {
 /// ([`not_entered`]).
 pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
     let body = crate::stock_sim::incoming_body(world, name)?;
-    let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
-    Ok(Incoming { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z], volume: body.volume() })
+    let (lo, hi) = body
+        .holding_bounds()
+        .ok_or_else(|| format!("no material reaches setup '{name}'"))?;
+    Ok(Incoming {
+        min: [lo.x, lo.y, lo.z],
+        max: [hi.x, hi.y, hi.z],
+        volume: body.volume(),
+    })
 }
 
 /// #7379: a setup the program does not enter yet (placed, no operation)
@@ -362,7 +381,10 @@ pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
 pub(crate) fn not_entered(world: &World, steps: &mut Vec<Option<String>>, name: &str) -> usize {
     let order = crate::setup::names(world);
     let at = crate::setup::rank(&order, Some(name));
-    let n = steps.iter().take_while(|s| crate::setup::rank(&order, s.as_deref()) < at).count();
+    let n = steps
+        .iter()
+        .take_while(|s| crate::setup::rank(&order, s.as_deref()) < at)
+        .count();
     steps.truncate(n);
     if steps.is_empty() {
         steps.push(crate::setup::first(world));
@@ -374,7 +396,10 @@ pub(crate) fn not_entered(world: &World, steps: &mut Vec<Option<String>>, name: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{ActivateSetup, CreateSetup, History, ImportModel, SetSetupMachine, SetSetupStockSource, SetStock};
+    use crate::commands::{
+        ActivateSetup, CreateSetup, History, ImportModel, SetSetupMachine, SetSetupStockSource,
+        SetStock,
+    };
     use crate::geometry::{Point3, cube};
     use crate::stock::StockShape;
     use crate::world::new_world;
@@ -383,16 +408,48 @@ mod tests {
     fn carried_origin_has_stock_ignores_carry_refusal_but_requires_origin_stock() {
         let world = new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
-        h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-        h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+            ),
+        );
+        h.execute(
+            &world,
+            CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+        );
+        h.execute(
+            &world,
+            CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+        );
+        h.execute(
+            &world,
+            SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious)
+                .expect("from prev"),
+        );
         assert!(!carried_origin_has_stock(&world, Some("Setup2")));
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
-        let stock = SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, Default::default()).expect("stock");
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"),
+        );
+        let stock = SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 20.0,
+                dy: 20.0,
+                dz: 10.0,
+            },
+            Default::default(),
+        )
+        .expect("stock");
         h.execute(&world, stock);
         assert!(carried_origin_has_stock(&world, Some("Setup2")));
-        h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("a machine change: refused (#404)"));
+        h.execute(
+            &world,
+            SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M")
+                .expect("a machine change: refused (#404)"),
+        );
         assert!(carried_origin_stock(&world, Some("Setup2")).is_none());
         assert!(carried_origin_has_stock(&world, Some("Setup2")));
     }

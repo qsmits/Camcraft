@@ -29,7 +29,8 @@ impl SetSetupWorkholdingRpm {
         if let Some(why) = next.and_then(crate::setup_workholding::invalid) {
             return Err(CommandError::Invalid(why));
         }
-        let entity = model::find_by_name(world, setup).ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
+        let entity = model::find_by_name(world, setup)
+            .ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
         let prev = entity
             .entity_view(world)
             .try_get::<&SetupDef>(|d| d.workholding_max_rpm)
@@ -37,10 +38,16 @@ impl SetSetupWorkholdingRpm {
         if prev == next {
             return Err(CommandError::Invalid(match next {
                 None => format!("setup '{setup}' states no workholding maximum rpm"),
-                Some(r) => format!("setup '{setup}' already states a workholding maximum of {r} rpm"),
+                Some(r) => {
+                    format!("setup '{setup}' already states a workholding maximum of {r} rpm")
+                }
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev, next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev,
+            next,
+        })
     }
 
     #[must_use]

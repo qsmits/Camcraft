@@ -37,7 +37,11 @@ fn absolute(path: &Path) -> PathBuf {
 /// The folder of the file `path` (the working folder for a bare name).
 fn folder_of(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
-    Some(absolute(if dir.as_os_str().is_empty() { Path::new(".") } else { dir }))
+    Some(absolute(if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    }))
 }
 
 /// True when `a` and `b` are one folder on disk (the same text when either
@@ -61,15 +65,24 @@ pub fn link_from(dir: &Path, target: &Path) -> String {
     let (Ok(dir), Ok(target)) = (std::fs::canonicalize(dir), std::fs::canonicalize(target)) else {
         return as_is();
     };
-    let (d, t): (Vec<Component>, Vec<Component>) = (dir.components().collect(), target.components().collect());
-    let roots = |c: &[Component]| c.iter().take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir)).count();
+    let (d, t): (Vec<Component>, Vec<Component>) =
+        (dir.components().collect(), target.components().collect());
+    let roots = |c: &[Component]| {
+        c.iter()
+            .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+            .count()
+    };
     let (rd, rt) = (roots(&d), roots(&t));
     if rd != rt || d.get(..rd) != t.get(..rt) {
         return as_is();
     }
     let common = d.iter().zip(&t).take_while(|(a, b)| a == b).count();
     let mut parts: Vec<String> = vec!["..".to_owned(); d.len().saturating_sub(common)];
-    parts.extend(t.iter().skip(common).map(|c| c.as_os_str().to_string_lossy().into_owned()));
+    parts.extend(
+        t.iter()
+            .skip(common)
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
     parts.join("/")
 }
 
@@ -98,8 +111,15 @@ impl RebaseModelLinks {
                     return None;
                 }
                 let path = link_from(&new_dir, &base.join(&prev.path));
-                let before = ModelSource { base: Some(base), ..prev.clone() };
-                let next = ModelSource { path, sha256: prev.sha256, base: Some(new_base.clone()) };
+                let before = ModelSource {
+                    base: Some(base),
+                    ..prev.clone()
+                };
+                let next = ModelSource {
+                    path,
+                    sha256: prev.sha256,
+                    base: Some(new_base.clone()),
+                };
                 Some((name, before, next))
             })
             .collect();

@@ -22,7 +22,12 @@ fn shaft(half: i64) -> Vec<Triangle> {
             if k == 1 && j >= -half && j < half {
                 continue;
             }
-            let (a1, a2, b1, b2) = (ring(j, w[0]), ring(j + 1, w[0]), ring(j, w[1]), ring(j + 1, w[1]));
+            let (a1, a2, b1, b2) = (
+                ring(j, w[0]),
+                ring(j + 1, w[0]),
+                ring(j, w[1]),
+                ring(j + 1, w[1]),
+            );
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
         }
@@ -33,12 +38,36 @@ fn shaft(half: i64) -> Vec<Triangle> {
     if half > 0 {
         let (xt, ys, xf) = (ring(half, 0.0).x, ring(half, 0.0).y, 8.0);
         let q = Point3::new;
-        f.push(Triangle::new(q(xf, -ys, 0.0), q(xf, ys, 0.0), q(xf, ys, 10.0)));
-        f.push(Triangle::new(q(xf, -ys, 0.0), q(xf, ys, 10.0), q(xf, -ys, 10.0)));
-        f.push(Triangle::new(q(xf, ys, 0.0), q(xt, ys, 0.0), q(xt, ys, 10.0)));
-        f.push(Triangle::new(q(xf, ys, 0.0), q(xt, ys, 10.0), q(xf, ys, 10.0)));
-        f.push(Triangle::new(q(xt, -ys, 0.0), q(xf, -ys, 0.0), q(xf, -ys, 10.0)));
-        f.push(Triangle::new(q(xt, -ys, 0.0), q(xf, -ys, 10.0), q(xt, -ys, 10.0)));
+        f.push(Triangle::new(
+            q(xf, -ys, 0.0),
+            q(xf, ys, 0.0),
+            q(xf, ys, 10.0),
+        ));
+        f.push(Triangle::new(
+            q(xf, -ys, 0.0),
+            q(xf, ys, 10.0),
+            q(xf, -ys, 10.0),
+        ));
+        f.push(Triangle::new(
+            q(xf, ys, 0.0),
+            q(xt, ys, 0.0),
+            q(xt, ys, 10.0),
+        ));
+        f.push(Triangle::new(
+            q(xf, ys, 0.0),
+            q(xt, ys, 10.0),
+            q(xf, ys, 10.0),
+        ));
+        f.push(Triangle::new(
+            q(xt, -ys, 0.0),
+            q(xf, -ys, 0.0),
+            q(xf, -ys, 10.0),
+        ));
+        f.push(Triangle::new(
+            q(xt, -ys, 0.0),
+            q(xf, -ys, 10.0),
+            q(xt, -ys, 10.0),
+        ));
     }
     f
 }
@@ -58,10 +87,24 @@ fn a_keyway_no_longer_drags_the_axis_and_keeps_the_plain_direction() {
     for half in [3, 6] {
         let r = fit_report(&shaft(half)).expect("a keyed shaft fits");
         let off = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
-        println!("half {half}: plain off {:.4e} mm, robust off {:.4e} mm, set aside {:.3}", off(r.plain.origin), off(r.axis.origin), r.outlier_share);
-        assert!(off(r.plain.origin) > 0.01, "the plain fit is dragged (the case under test): {r:?}");
-        assert!(off(r.axis.origin) < 1e-9, "half {half}: the robust fit sits on the true axis: {r:?}");
-        assert!(r.trusted && r.outlier_share > 0.0 && r.outlier_share < 0.1, "{r:?}");
+        println!(
+            "half {half}: plain off {:.4e} mm, robust off {:.4e} mm, set aside {:.3}",
+            off(r.plain.origin),
+            off(r.axis.origin),
+            r.outlier_share
+        );
+        assert!(
+            off(r.plain.origin) > 0.01,
+            "the plain fit is dragged (the case under test): {r:?}"
+        );
+        assert!(
+            off(r.axis.origin) < 1e-9,
+            "half {half}: the robust fit sits on the true axis: {r:?}"
+        );
+        assert!(
+            r.trusted && r.outlier_share > 0.0 && r.outlier_share < 0.1,
+            "{r:?}"
+        );
         // The refine guard on a non-revolved remnant: the keyway
         // cannot tilt a straight shaft, so the direction is the
         // plain fit's, bit for bit.
@@ -80,7 +123,11 @@ fn shaft_with_near_meridian_strip() -> Vec<Triangle> {
     let q = Point3::new;
     let (x, y1) = (9.9, 0.25);
     f.push(Triangle::new(q(x, 0.0, 0.0), q(x, y1, 0.0), q(x, y1, 20.0)));
-    f.push(Triangle::new(q(x, 0.0, 0.0), q(x, y1, 20.0), q(x, 0.0, 20.0)));
+    f.push(Triangle::new(
+        q(x, 0.0, 0.0),
+        q(x, y1, 20.0),
+        q(x, 0.0, 20.0),
+    ));
     f
 }
 
@@ -88,24 +135,54 @@ fn shaft_with_near_meridian_strip() -> Vec<Triangle> {
 fn a_near_meridian_strip_is_set_aside_by_the_tightened_band() {
     let r = fit_report(&shaft_with_near_meridian_strip()).expect("the shaft fits");
     let off = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
-    println!("strip: plain off {:.4e} mm, robust off {:.4e} mm, set aside {:.4}", off(r.plain.origin), off(r.axis.origin), r.outlier_share);
+    println!(
+        "strip: plain off {:.4e} mm, robust off {:.4e} mm, set aside {:.4}",
+        off(r.plain.origin),
+        off(r.axis.origin),
+        r.outlier_share
+    );
     assert!(r.trusted, "{r:?}");
-    assert!(off(r.axis.origin) < 1e-9, "the robust fit sits on the true axis: {r:?}");
-    assert!(r.axis.dir.x.abs() < 1e-12 && r.axis.dir.y.abs() < 1e-12, "no lean: {r:?}");
+    assert!(
+        off(r.axis.origin) < 1e-9,
+        "the robust fit sits on the true axis: {r:?}"
+    );
+    assert!(
+        r.axis.dir.x.abs() < 1e-12 && r.axis.dir.y.abs() < 1e-12,
+        "no lean: {r:?}"
+    );
 }
 
 #[test]
 fn a_rectangular_prism_is_still_refused_as_not_revolved() {
     let q = Point3::new;
     let (a, b, h) = (5.0, 10.0, 30.0);
-    let v = [q(-a, -b, -h), q(a, -b, -h), q(a, b, -h), q(-a, b, -h), q(-a, -b, h), q(a, -b, h), q(a, b, h), q(-a, b, h)];
-    let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    let v = [
+        q(-a, -b, -h),
+        q(a, -b, -h),
+        q(a, b, -h),
+        q(-a, b, -h),
+        q(-a, -b, h),
+        q(a, -b, h),
+        q(a, b, h),
+        q(-a, b, h),
+    ];
+    let quads = [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+    ];
     let mut f = Vec::new();
     for [i, j, k, l] in quads {
         f.push(Triangle::new(v[i], v[j], v[k]));
         f.push(Triangle::new(v[i], v[k], v[l]));
     }
-    assert!(fit_report(&f).is_err(), "a prism is not a surface of revolution");
+    assert!(
+        fit_report(&f).is_err(),
+        "a prism is not a surface of revolution"
+    );
 }
 
 /// `f` with every vertex off the axis moved radially by a
@@ -125,7 +202,9 @@ fn jittered(f: &[Triangle], amp: f64) -> Vec<Triangle> {
         let s = 1.0 + amp * t / r;
         Point3::new(p.x * s, p.y * s, p.z)
     };
-    f.iter().map(|t| Triangle::new(j(t.a), j(t.b), j(t.c))).collect()
+    f.iter()
+        .map(|t| Triangle::new(j(t.a), j(t.b), j(t.c)))
+        .collect()
 }
 
 /// The axis' worst displacement from world Z over the shaft's 30 mm
@@ -138,8 +217,16 @@ fn worst(ax: crate::multiaxis::axis::Axis) -> f64 {
 fn strip(f: &mut Vec<Triangle>, width: f64) {
     let q = Point3::new;
     let x = 9.9;
-    f.push(Triangle::new(q(x, 0.0, 0.0), q(x, width, 0.0), q(x, width, 20.0)));
-    f.push(Triangle::new(q(x, 0.0, 0.0), q(x, width, 20.0), q(x, 0.0, 20.0)));
+    f.push(Triangle::new(
+        q(x, 0.0, 0.0),
+        q(x, width, 0.0),
+        q(x, width, 20.0),
+    ));
+    f.push(Triangle::new(
+        q(x, 0.0, 0.0),
+        q(x, width, 20.0),
+        q(x, 0.0, 20.0),
+    ));
 }
 
 /// Review of PR #168: on a noisy mesh the tightened fit must never
@@ -154,13 +241,20 @@ fn a_noisy_shaft_with_a_strip_never_fits_worse_than_plain() {
             let r = fit_report(&f).expect("the noisy shaft fits");
             let (w, p) = (worst(r.axis), worst(r.plain));
             assert!(r.trusted, "amp {amp} width {width}: {r:?}");
-            assert!(w <= p + 1e-12, "amp {amp} width {width}: robust {w:.3e} worse than plain {p:.3e}");
+            assert!(
+                w <= p + 1e-12,
+                "amp {amp} width {width}: robust {w:.3e} worse than plain {p:.3e}"
+            );
         }
     }
     let mut f = jittered(&shaft(0), 1e-3);
     strip(&mut f, 0.25);
     let r = fit_report(&f).expect("the noisy shaft fits");
-    println!("1 um noise + strip: robust {:.3e}, plain {:.3e}", worst(r.axis), worst(r.plain));
+    println!(
+        "1 um noise + strip: robust {:.3e}, plain {:.3e}",
+        worst(r.axis),
+        worst(r.plain)
+    );
 }
 
 /// Review of PR #168: noise is not a feature - a noisy plain bar
@@ -173,8 +267,17 @@ fn a_noisy_plain_shaft_sets_nothing_aside() {
     }
     // An f32-stored import far off the origin (a mill-turn's bar at
     // X1234.5): its storage rounding is the noise.
-    let f32ed = |p: Point3| Point3::new((p.x + 1234.5) as f32 as f64, p.y as f32 as f64, p.z as f32 as f64);
-    let far: Vec<Triangle> = shaft(0).iter().map(|t| Triangle::new(f32ed(t.a), f32ed(t.b), f32ed(t.c))).collect();
+    let f32ed = |p: Point3| {
+        Point3::new(
+            (p.x + 1234.5) as f32 as f64,
+            p.y as f32 as f64,
+            p.z as f32 as f64,
+        )
+    };
+    let far: Vec<Triangle> = shaft(0)
+        .iter()
+        .map(|t| Triangle::new(f32ed(t.a), f32ed(t.b), f32ed(t.c)))
+        .collect();
     let r = fit_report(&far).expect("the f32 shaft fits");
     assert!(r.trusted && r.outlier_share == 0.0, "f32 at X1234.5: {r:?}");
 }

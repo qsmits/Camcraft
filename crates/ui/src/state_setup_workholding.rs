@@ -20,7 +20,10 @@ impl State {
                     None => format!("{setup} states no workholding maximum rpm"),
                 };
             }
-            Err(err) => self.refuse(ErrorScope::Setup, format!("workholding limit not changed: {err}")),
+            Err(err) => self.refuse(
+                ErrorScope::Setup,
+                format!("workholding limit not changed: {err}"),
+            ),
         }
     }
 }

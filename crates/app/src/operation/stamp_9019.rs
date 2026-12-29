@@ -12,7 +12,13 @@ use crate::machining2d::BoreStrategy;
 
 /// Whether #9019 can change the path of this op.
 fn applies(params: &OpParams) -> bool {
-    matches!(params, OpParams::Bore { strategy: BoreStrategy::Rings, .. })
+    matches!(
+        params,
+        OpParams::Bore {
+            strategy: BoreStrategy::Rings,
+            ..
+        }
+    )
 }
 
 /// Write the #9019 salt into `h` where [`applies`] holds.
@@ -43,18 +49,41 @@ mod tests {
             h.finish()
         };
         let empty = std::hash::DefaultHasher::new().finish();
-        assert_ne!(digest(&bore(BoreStrategy::Rings)), empty, "an old path with the low rapid reads stale");
+        assert_ne!(
+            digest(&bore(BoreStrategy::Rings)),
+            empty,
+            "an old path with the low rapid reads stale"
+        );
         for spring_pass in [false, true] {
-            assert_eq!(digest(&bore(BoreStrategy::Helical { spring_pass })), empty, "a helix keeps its stamp");
+            assert_eq!(
+                digest(&bore(BoreStrategy::Helical { spring_pass })),
+                empty,
+                "a helix keeps its stamp"
+            );
         }
-        for kind in [OpType::Drill, OpType::Pocket, OpType::Circular, OpType::Contour] {
-            assert_eq!(digest(&seed_params(kind.ordinal())), empty, "{kind:?} keeps its stamp");
+        for kind in [
+            OpType::Drill,
+            OpType::Pocket,
+            OpType::Circular,
+            OpType::Contour,
+        ] {
+            assert_eq!(
+                digest(&seed_params(kind.ordinal())),
+                empty,
+                "{kind:?} keeps its stamp"
+            );
         }
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_9019::write(params, &mut h)"), "stamp_full must call the #9019 salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_9019::write(params, &mut h)"),
+            "stamp_full must call the #9019 salt"
+        );
     }
 }

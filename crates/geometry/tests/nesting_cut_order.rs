@@ -51,37 +51,76 @@ fn sheet() -> Vec<CutFeature> {
 fn sheet_tree_cuts_parts_in_holes_before_release_and_small_siblings_first() {
     let features = sheet();
     let plan = plan_sheet(&features, 0.2).expect("safe sheet");
-    let resolved = |id| plan.features.iter().find(|f| f.id == id).expect("resolved id");
+    let resolved = |id| {
+        plan.features
+            .iter()
+            .find(|f| f.id == id)
+            .expect("resolved id")
+    };
     assert_eq!((resolved(1).parent, resolved(1).depth), (None, 0));
     assert_eq!((resolved(2).parent, resolved(2).depth), (Some(1), 1));
     assert_eq!((resolved(3).parent, resolved(3).depth), (Some(2), 2));
     assert_eq!(resolved(4).parent, Some(3));
     assert_eq!(resolved(5).parent, Some(1));
     assert_eq!(resolved(6).parent, None);
-    assert_eq!((resolved(1).role, resolved(1).side), (CutRole::PartOutline, CutSide::Outside));
-    assert_eq!((resolved(2).role, resolved(2).side), (CutRole::Hole, CutSide::Inside));
-    assert_eq!((resolved(3).role, resolved(3).side), (CutRole::PartOutline, CutSide::Outside));
-    assert_eq!((resolved(4).role, resolved(4).side), (CutRole::OpenFeature, CutSide::OnLine));
-    let profiles: Vec<_> =
-        plan.cuts.iter().filter(|c| c.phase == CutPhase::Breakthrough).map(|c| c.feature_id).collect();
+    assert_eq!(
+        (resolved(1).role, resolved(1).side),
+        (CutRole::PartOutline, CutSide::Outside)
+    );
+    assert_eq!(
+        (resolved(2).role, resolved(2).side),
+        (CutRole::Hole, CutSide::Inside)
+    );
+    assert_eq!(
+        (resolved(3).role, resolved(3).side),
+        (CutRole::PartOutline, CutSide::Outside)
+    );
+    assert_eq!(
+        (resolved(4).role, resolved(4).side),
+        (CutRole::OpenFeature, CutSide::OnLine)
+    );
+    let profiles: Vec<_> = plan
+        .cuts
+        .iter()
+        .filter(|c| c.phase == CutPhase::Breakthrough)
+        .map(|c| c.feature_id)
+        .collect();
     assert_eq!(profiles, vec![7, 8, 3, 2, 1]);
     validate_cut_order(&features, &plan.cuts).expect("generated order is safe");
     let mut reversed = features.clone();
     reversed.reverse();
-    assert_eq!(plan.cuts, plan_sheet(&reversed, 0.2).expect("permuted sheet").cuts);
+    assert_eq!(
+        plan.cuts,
+        plan_sheet(&reversed, 0.2).expect("permuted sheet").cuts
+    );
 }
 
 #[test]
 fn sheet_pass_phases_keep_marking_first_and_breakthrough_last() {
     let mut features = sheet();
-    features[0].passes = vec![CutPhase::Breakthrough, CutPhase::Marking, CutPhase::RoughProfile];
-    features[2].passes = vec![CutPhase::RoughProfile, CutPhase::Breakthrough, CutPhase::Marking];
+    features[0].passes = vec![
+        CutPhase::Breakthrough,
+        CutPhase::Marking,
+        CutPhase::RoughProfile,
+    ];
+    features[2].passes = vec![
+        CutPhase::RoughProfile,
+        CutPhase::Breakthrough,
+        CutPhase::Marking,
+    ];
     let plan = plan_sheet(&features, 0.2).expect("ordered phases");
     assert!(plan.cuts.windows(2).all(|w| w[0].phase <= w[1].phase));
     assert_eq!(plan.cuts.first().expect("marking").phase, CutPhase::Marking);
-    assert_eq!(plan.cuts.last().expect("release").phase, CutPhase::Breakthrough);
-    let rough_ids: Vec<_> =
-        plan.cuts.iter().filter(|c| c.phase == CutPhase::RoughProfile).map(|c| c.feature_id).collect();
+    assert_eq!(
+        plan.cuts.last().expect("release").phase,
+        CutPhase::Breakthrough
+    );
+    let rough_ids: Vec<_> = plan
+        .cuts
+        .iter()
+        .filter(|c| c.phase == CutPhase::RoughProfile)
+        .map(|c| c.feature_id)
+        .collect();
     assert_eq!(rough_ids, vec![3, 1]);
 }
 
@@ -90,7 +129,9 @@ fn sheet_refuses_a_phase_that_frees_a_hole_before_its_nested_part() {
     let mut features = sheet();
     features[1].passes = vec![CutPhase::Internal];
     features[1].release_phase = Some(CutPhase::Internal);
-    let error = plan_sheet(&features, 0.2).expect_err("hole releases too early").to_string();
+    let error = plan_sheet(&features, 0.2)
+        .expect_err("hole releases too early")
+        .to_string();
     assert!(error.contains('2') && error.contains('3'), "{error}");
 }
 
@@ -99,17 +140,28 @@ fn sheet_order_validator_refuses_released_ancestors_missing_and_extra_passes() {
     let features = sheet();
     let plan = plan_sheet(&features, 0.2).expect("safe sheet");
     let mut swapped = plan.cuts.clone();
-    let hole = swapped.iter().position(|c| c.feature_id == 2).expect("hole");
-    let island = swapped.iter().position(|c| c.feature_id == 3).expect("island");
+    let hole = swapped
+        .iter()
+        .position(|c| c.feature_id == 2)
+        .expect("hole");
+    let island = swapped
+        .iter()
+        .position(|c| c.feature_id == 3)
+        .expect("island");
     swapped.swap(hole, island);
-    let error = validate_cut_order(&features, &swapped).expect_err("part after hole").to_string();
+    let error = validate_cut_order(&features, &swapped)
+        .expect_err("part after hole")
+        .to_string();
     assert!(error.contains('2') && error.contains('3'), "{error}");
     assert!(validate_cut_order(&features, &plan.cuts[1..]).is_err());
     let mut duplicate = plan.cuts.clone();
     duplicate.push(plan.cuts[0].clone());
     assert!(validate_cut_order(&features, &duplicate).is_err());
     duplicate.pop();
-    duplicate.push(PlannedCut { feature_id: 999, phase: CutPhase::Breakthrough });
+    duplicate.push(PlannedCut {
+        feature_id: 999,
+        phase: CutPhase::Breakthrough,
+    });
     assert!(validate_cut_order(&features, &duplicate).is_err());
     let mut wrong_phase = plan.cuts.clone();
     wrong_phase[0].phase = CutPhase::Marking;
@@ -124,10 +176,22 @@ fn sheet_order_validator_checks_global_phases_but_accepts_safe_sibling_orders() 
     second.passes = vec![CutPhase::Marking, CutPhase::Breakthrough];
     let features = vec![first, second];
     let safe = vec![
-        PlannedCut { feature_id: 2, phase: CutPhase::Marking },
-        PlannedCut { feature_id: 1, phase: CutPhase::Marking },
-        PlannedCut { feature_id: 2, phase: CutPhase::Breakthrough },
-        PlannedCut { feature_id: 1, phase: CutPhase::Breakthrough },
+        PlannedCut {
+            feature_id: 2,
+            phase: CutPhase::Marking,
+        },
+        PlannedCut {
+            feature_id: 1,
+            phase: CutPhase::Marking,
+        },
+        PlannedCut {
+            feature_id: 2,
+            phase: CutPhase::Breakthrough,
+        },
+        PlannedCut {
+            feature_id: 1,
+            phase: CutPhase::Breakthrough,
+        },
     ];
     validate_cut_order(&features, &safe).expect("safe alternative sibling order");
     let mut wrong = safe;
@@ -139,18 +203,39 @@ fn sheet_order_validator_checks_global_phases_but_accepts_safe_sibling_orders() 
 fn sheet_order_validator_names_unrequested_and_duplicate_open_passes() {
     let feature = open(70, &[(0.0, 0.0), (2.0, 0.0)]);
     let unrequested = vec![
-        PlannedCut { feature_id: 70, phase: CutPhase::Marking },
-        PlannedCut { feature_id: 70, phase: CutPhase::Internal },
+        PlannedCut {
+            feature_id: 70,
+            phase: CutPhase::Marking,
+        },
+        PlannedCut {
+            feature_id: 70,
+            phase: CutPhase::Internal,
+        },
     ];
     let error = validate_cut_order(std::slice::from_ref(&feature), &unrequested)
-        .expect_err("all requested passes are present, but an extra pass is not permitted").to_string();
-    assert!(error.contains("unrequested") && error.contains("70"), "{error}");
+        .expect_err("all requested passes are present, but an extra pass is not permitted")
+        .to_string();
+    assert!(
+        error.contains("unrequested") && error.contains("70"),
+        "{error}"
+    );
     let duplicate = vec![
-        PlannedCut { feature_id: 70, phase: CutPhase::Internal },
-        PlannedCut { feature_id: 70, phase: CutPhase::Internal },
+        PlannedCut {
+            feature_id: 70,
+            phase: CutPhase::Internal,
+        },
+        PlannedCut {
+            feature_id: 70,
+            phase: CutPhase::Internal,
+        },
     ];
-    let error = validate_cut_order(&[feature], &duplicate).expect_err("duplicate open pass").to_string();
-    assert!(error.contains("duplicate") && error.contains("70"), "{error}");
+    let error = validate_cut_order(&[feature], &duplicate)
+        .expect_err("duplicate open pass")
+        .to_string();
+    assert!(
+        error.contains("duplicate") && error.contains("70"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -158,24 +243,40 @@ fn sheet_refuses_a_later_pass_after_the_same_contour_releases() {
     let mut feature = closed(19, rect(0.0, 0.0, 2.0, 2.0));
     feature.passes = vec![CutPhase::Internal, CutPhase::Breakthrough];
     feature.release_phase = Some(CutPhase::Internal);
-    let error = plan_sheet(&[feature], 0.2).expect_err("contour already released").to_string();
+    let error = plan_sheet(&[feature], 0.2)
+        .expect_err("contour already released")
+        .to_string();
     assert!(error.contains("19"), "{error}");
 }
 
 #[test]
 fn sheet_blind_pocket_pass_keeps_material_until_final_breakthrough() {
     let mut feature = closed(19, rect(0.0, 0.0, 2.0, 2.0));
-    feature.passes = vec![CutPhase::Internal, CutPhase::RoughProfile, CutPhase::Breakthrough];
+    feature.passes = vec![
+        CutPhase::Internal,
+        CutPhase::RoughProfile,
+        CutPhase::Breakthrough,
+    ];
     feature.release_phase = Some(CutPhase::Breakthrough);
     let plan = plan_sheet(&[feature], 0.2).expect("blind pocket retains material");
     assert_eq!(
         plan.cuts.iter().map(|c| c.phase).collect::<Vec<_>>(),
-        vec![CutPhase::Internal, CutPhase::RoughProfile, CutPhase::Breakthrough]
+        vec![
+            CutPhase::Internal,
+            CutPhase::RoughProfile,
+            CutPhase::Breakthrough
+        ]
     );
     let mut marking = closed(20, rect(0.0, 0.0, 2.0, 2.0));
     marking.passes = vec![CutPhase::Marking];
     marking.release_phase = None;
-    assert_eq!(plan_sheet(&[marking], 0.2).expect("marking does not release").cuts.len(), 1);
+    assert_eq!(
+        plan_sheet(&[marking], 0.2)
+            .expect("marking does not release")
+            .cuts
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -200,22 +301,45 @@ fn sheet_refuses_invalid_release_phase_requests() {
 
 #[test]
 fn sheet_open_chain_sides_resolve_and_invalid_sides_name_the_chain() {
-    for side in [CutSide::Auto, CutSide::OnLine, CutSide::Left, CutSide::Right] {
+    for side in [
+        CutSide::Auto,
+        CutSide::OnLine,
+        CutSide::Left,
+        CutSide::Right,
+    ] {
         let mut chain = open(17, &[(0.0, 0.0), (1.0, 0.0)]);
         chain.side = side;
         let plan = plan_sheet(&[chain], 0.2).expect("legal open side");
-        assert_eq!(plan.features[0].side, if side == CutSide::Auto { CutSide::OnLine } else { side });
+        assert_eq!(
+            plan.features[0].side,
+            if side == CutSide::Auto {
+                CutSide::OnLine
+            } else {
+                side
+            }
+        );
     }
     for side in [CutSide::Inside, CutSide::Outside] {
         let mut chain = open(17, &[(0.0, 0.0), (1.0, 0.0)]);
         chain.side = side;
-        let error = plan_sheet(&[chain], 0.2).expect_err("invalid open side").to_string();
-        assert!(error.contains("17") && error.contains(&format!("{side:?}")), "{error}");
+        let error = plan_sheet(&[chain], 0.2)
+            .expect_err("invalid open side")
+            .to_string();
+        assert!(
+            error.contains("17") && error.contains(&format!("{side:?}")),
+            "{error}"
+        );
     }
     for side in [CutSide::Inside, CutSide::Outside, CutSide::OnLine] {
         let mut contour = closed(1, rect(0.0, 0.0, 2.0, 2.0));
         contour.side = side;
-        assert_eq!(plan_sheet(&[contour], 0.2).expect("legal closed side").features[0].side, side);
+        assert_eq!(
+            plan_sheet(&[contour], 0.2)
+                .expect("legal closed side")
+                .features[0]
+                .side,
+            side
+        );
     }
     for side in [CutSide::Left, CutSide::Right] {
         let mut contour = closed(1, rect(0.0, 0.0, 2.0, 2.0));
@@ -228,11 +352,15 @@ fn sheet_open_chain_sides_resolve_and_invalid_sides_name_the_chain() {
 fn sheet_refuses_invalid_width_ids_and_pass_requests() {
     let feature = closed(1, rect(0.0, 0.0, 2.0, 2.0));
     for width in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        let error = plan_sheet(std::slice::from_ref(&feature), width).expect_err("invalid width").to_string();
+        let error = plan_sheet(std::slice::from_ref(&feature), width)
+            .expect_err("invalid width")
+            .to_string();
         assert!(error.contains("cut_width"), "{error}");
     }
     let same_id = closed(1, rect(4.0, 0.0, 2.0, 2.0));
-    let error = plan_sheet(&[feature.clone(), same_id], 0.2).expect_err("duplicate id").to_string();
+    let error = plan_sheet(&[feature.clone(), same_id], 0.2)
+        .expect_err("duplicate id")
+        .to_string();
     assert!(error.contains("duplicate sheet feature id 1"), "{error}");
     let mut invalid = feature.clone();
     invalid.passes.clear();
@@ -249,10 +377,20 @@ fn sheet_refuses_degenerate_self_crossing_and_retraced_geometry() {
         Loop::default(),
         poly(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)]),
         poly(&[(0.0, 0.0), (2.0, 2.0), (0.0, 2.0), (2.0, 0.0)]),
-        poly(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0, 2.0), (1.0, 3.0), (1.0, 2.0), (0.0, 2.0)]),
+        poly(&[
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 2.0),
+            (1.0, 2.0),
+            (1.0, 3.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ]),
     ];
     for ring in bad_loops {
-        let error = plan_sheet(&[closed(27, ring)], 0.2).expect_err("invalid contour").to_string();
+        let error = plan_sheet(&[closed(27, ring)], 0.2)
+            .expect_err("invalid contour")
+            .to_string();
         assert!(error.contains("27"), "{error}");
     }
     for points in [
@@ -263,17 +401,24 @@ fn sheet_refuses_degenerate_self_crossing_and_retraced_geometry() {
         vec![(0.0, 0.0), (2.0, 2.0), (0.0, 2.0), (2.0, 0.0)],
         vec![(0.0, 0.0), (2.0, 0.0), (1.0, 0.0)],
     ] {
-        let error = plan_sheet(&[open(28, &points)], 0.2).expect_err("invalid chain").to_string();
+        let error = plan_sheet(&[open(28, &points)], 0.2)
+            .expect_err("invalid chain")
+            .to_string();
         assert!(error.contains("28"), "{error}");
     }
     for (points, reason) in [
         (vec![(0.0, 0.0), (f64::NAN, 1.0)], "non-finite"),
         (vec![(0.0, 0.0), (1e13, 1.0)], "range"),
         (vec![(0.0, 0.0), (1e-8, 0.0)], "zero-length"),
-        (vec![(0.0, 0.0), (2.0, 0.0), (0.0, 2.0), (0.0, 0.0)], "marked open"),
+        (
+            vec![(0.0, 0.0), (2.0, 0.0), (0.0, 2.0), (0.0, 0.0)],
+            "marked open",
+        ),
         (vec![(0.0, 0.0), (2.0, 0.0), (1.0, 0.0)], "retraces"),
     ] {
-        let error = plan_sheet(&[open(28, &points)], 0.2).expect_err("invalid coordinates").to_string();
+        let error = plan_sheet(&[open(28, &points)], 0.2)
+            .expect_err("invalid coordinates")
+            .to_string();
         assert!(error.contains("28") && error.contains(reason), "{error}");
     }
 }
@@ -291,25 +436,47 @@ fn sheet_refuses_area_accumulation_overflow_by_name() {
         let mut points: Vec<_> = (0..=320).map(|i| point(i, 0.0)).collect();
         points.extend((0..=320).rev().map(|i| point(i, 1e6)));
         let ring = Loop::new(points).expect("simple spiral within coordinate range");
-        let error = plan_sheet(&[closed(88, ring)], 0.2).expect_err("area sum exceeds i128").to_string();
-        assert!(error.contains("88") && error.contains("area") && error.contains("range"), "{error}");
+        let error = plan_sheet(&[closed(88, ring)], 0.2)
+            .expect_err("area sum exceeds i128")
+            .to_string();
+        assert!(
+            error.contains("88") && error.contains("area") && error.contains("range"),
+            "{error}"
+        );
     }
 }
 
 #[test]
 fn sheet_refuses_crossing_or_touching_contours_and_boundary_crossing_chains() {
     let outer = closed(1, rect(0.0, 0.0, 10.0, 10.0));
-    for ring in [rect(9.0, 2.0, 2.0, 2.0), rect(10.0, 2.0, 2.0, 2.0), rect(0.0, 0.0, 10.0, 10.0)] {
-        let error =
-            plan_sheet(&[outer.clone(), closed(2, ring)], 0.2).expect_err("ambiguous contour relation").to_string();
+    for ring in [
+        rect(9.0, 2.0, 2.0, 2.0),
+        rect(10.0, 2.0, 2.0, 2.0),
+        rect(0.0, 0.0, 10.0, 10.0),
+    ] {
+        let error = plan_sheet(&[outer.clone(), closed(2, ring)], 0.2)
+            .expect_err("ambiguous contour relation")
+            .to_string();
         assert!(error.contains('1') && error.contains('2'), "{error}");
     }
-    for chain in [open(3, &[(5.0, 5.0), (15.0, 5.0)]), open(3, &[(0.0, 5.0), (5.0, 5.0)])] {
+    for chain in [
+        open(3, &[(5.0, 5.0), (15.0, 5.0)]),
+        open(3, &[(0.0, 5.0), (5.0, 5.0)]),
+    ] {
         assert!(plan_sheet(&[outer.clone(), chain], 0.2).is_err());
     }
     let concave = closed(
         10,
-        poly(&[(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (4.0, 6.0), (4.0, 2.0), (2.0, 2.0), (2.0, 6.0), (0.0, 6.0)]),
+        poly(&[
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 6.0),
+            (4.0, 6.0),
+            (4.0, 2.0),
+            (2.0, 2.0),
+            (2.0, 6.0),
+            (0.0, 6.0),
+        ]),
     );
     // Both endpoints are inside, but the segment crosses the notch twice.
     let chain = open(11, &[(1.0, 5.0), (5.0, 5.0)]);
@@ -325,16 +492,33 @@ fn sheet_crossing_open_features_keep_the_same_containing_parent() {
     ];
     let plan = plan_sheet(&features, 0.2).expect("independent open cuts may cross");
     for id in [2, 3] {
-        let feature = plan.features.iter().find(|f| f.id == id).expect("open feature");
-        assert_eq!((feature.parent, feature.role), (Some(1), CutRole::OpenFeature));
+        let feature = plan
+            .features
+            .iter()
+            .find(|f| f.id == id)
+            .expect("open feature");
+        assert_eq!(
+            (feature.parent, feature.role),
+            (Some(1), CutRole::OpenFeature)
+        );
     }
     validate_cut_order(&features, &plan.cuts).expect("open features precede outline release");
 }
 
 #[test]
 fn sheet_corner_limits_use_tool_radius_and_ignore_input_winding() {
-    let points = [(0.0, 0.0), (6.0, 0.0), (6.0, 2.0), (2.0, 2.0), (2.0, 6.0), (0.0, 6.0)];
-    for vertices in [points.to_vec(), points.into_iter().rev().collect::<Vec<_>>()] {
+    let points = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 6.0),
+        (0.0, 6.0),
+    ];
+    for vertices in [
+        points.to_vec(),
+        points.into_iter().rev().collect::<Vec<_>>(),
+    ] {
         let plan = plan_sheet(&[closed(9, poly(&vertices))], 2.0).expect("concave part");
         assert_eq!(plan.corner_limits.len(), 1);
         let limit = &plan.corner_limits[0];
@@ -346,16 +530,29 @@ fn sheet_corner_limits_use_tool_radius_and_ignore_input_winding() {
     }
     let mut inside = closed(12, rect(0.0, 0.0, 10.0, 10.0));
     inside.side = CutSide::Inside;
-    assert_eq!(plan_sheet(&[inside.clone()], 2.0).expect("inside corners").corner_limits.len(), 4);
+    assert_eq!(
+        plan_sheet(&[inside.clone()], 2.0)
+            .expect("inside corners")
+            .corner_limits
+            .len(),
+        4
+    );
     inside.side = CutSide::OnLine;
-    assert!(plan_sheet(&[inside], 2.0).expect("on-line profile").corner_limits.is_empty());
+    assert!(
+        plan_sheet(&[inside], 2.0)
+            .expect("on-line profile")
+            .corner_limits
+            .is_empty()
+    );
 }
 
 #[test]
 fn sheet_open_side_corner_limits_follow_the_directed_cut_side() {
     let points = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0)];
-    let cases: [(Vec<(f64, f64)>, CutSide); 2] =
-        [(points.to_vec(), CutSide::Left), (points.into_iter().rev().collect::<Vec<_>>(), CutSide::Right)];
+    let cases: [(Vec<(f64, f64)>, CutSide); 2] = [
+        (points.to_vec(), CutSide::Left),
+        (points.into_iter().rev().collect::<Vec<_>>(), CutSide::Right),
+    ];
     for (vertices, side) in cases {
         let mut chain = open(22, &vertices);
         chain.side = side;
@@ -370,6 +567,11 @@ fn sheet_open_side_corner_limits_follow_the_directed_cut_side() {
     for side in [CutSide::Right, CutSide::OnLine, CutSide::Auto] {
         let mut chain = open(22, &points);
         chain.side = side;
-        assert!(plan_sheet(&[chain], 2.0).expect("no inside corner").corner_limits.is_empty());
+        assert!(
+            plan_sheet(&[chain], 2.0)
+                .expect("no inside corner")
+                .corner_limits
+                .is_empty()
+        );
     }
 }

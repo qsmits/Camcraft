@@ -30,7 +30,12 @@ pub(crate) struct Pieces(Mutex<Option<Found>>);
 /// The pieces of the document with a row, those without a hold too.
 pub(crate) fn pieces(state: &State) -> Arc<Vec<Piece>> {
     let key = (state.history.identity(), state.doc_version);
-    let mut slot = state.checks_cache.pieces.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut slot = state
+        .checks_cache
+        .pieces
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some((id, docs, found)) = slot.as_ref()
         && (*id, *docs) == key
     {
@@ -75,54 +80,109 @@ impl Ask {
     /// The answers, in the order that they are read.
     pub(crate) fn answers(&self) -> Vec<Answer> {
         let piece = &self.piece;
-        let materials = piece.materials().into_iter().filter(|m| piece.why_not(*m).is_none()).map(Answer::Material);
+        let materials = piece
+            .materials()
+            .into_iter()
+            .filter(|m| piece.why_not(*m).is_none())
+            .map(Answer::Material);
         let own = piece.with_own_stock().map(|_| Answer::OwnStock);
-        materials.chain(own).chain(piece.without_stock().map(|_| Answer::CheckStock)).collect()
+        materials
+            .chain(own)
+            .chain(piece.without_stock().map(|_| Answer::CheckStock))
+            .collect()
     }
 
     fn words(&self, answer: Answer) -> String {
         match answer {
             Answer::Material(m) if self.piece.is_held() => {
                 let all = self.piece.0.iter().filter(|s| s.material.is_some()).count();
-                format!("{} for {}", m.label(), if all == 2 { "both" } else { "all" })
+                format!(
+                    "{} for {}",
+                    m.label(),
+                    if all == 2 { "both" } else { "all" }
+                )
             }
-            Answer::Material(m) => format!("{} for {}", m.label(), stock_one_piece::list(&self.piece.to_change(m))),
-            Answer::OwnStock => format!("{} has its own stock", self.piece.with_own_stock().unwrap_or_default()),
+            Answer::Material(m) => format!(
+                "{} for {}",
+                m.label(),
+                stock_one_piece::list(&self.piece.to_change(m))
+            ),
+            Answer::OwnStock => format!(
+                "{} has its own stock",
+                self.piece.with_own_stock().unwrap_or_default()
+            ),
             Answer::CheckStock => "Check stock".to_owned(),
         }
     }
 
     fn hover(&self, answer: Answer) -> String {
         match answer {
-            Answer::Material(m) => format!("{} (one undo step)", self.piece.way(m).replacen("state", "State", 1)),
-            Answer::OwnStock => format!("It is another piece: {} starts from its own stock (one undo step)", self.piece.with_own_stock().unwrap_or_default()),
-            Answer::CheckStock => format!("Open the stock of {}: it has none to state a material on", self.piece.without_stock().unwrap_or_default()),
+            Answer::Material(m) => format!(
+                "{} (one undo step)",
+                self.piece.way(m).replacen("state", "State", 1)
+            ),
+            Answer::OwnStock => format!(
+                "It is another piece: {} starts from its own stock (one undo step)",
+                self.piece.with_own_stock().unwrap_or_default()
+            ),
+            Answer::CheckStock => format!(
+                "Open the stock of {}: it has none to state a material on",
+                self.piece.without_stock().unwrap_or_default()
+            ),
         }
     }
 }
 
 #[cfg(test)]
 pub(crate) fn answered(ask: &Ask, answer: Answer) -> Ask {
-    Ask { answer: Some(answer), ..ask.clone() }
+    Ask {
+        answer: Some(answer),
+        ..ask.clone()
+    }
 }
 
 #[cfg(test)]
 pub(crate) fn in_document(ask: &Ask, document: &str) -> Ask {
-    Ask { document: document.to_owned(), ..ask.clone() }
+    Ask {
+        document: document.to_owned(),
+        ..ask.clone()
+    }
 }
 
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let row = |piece: &Piece| {
-        let ask = Ask { document: state.document_key(), piece: piece.clone(), answer: None };
-        let (level, say) = if piece.is_held() { (Level::Failed, Say::stops()) } else { (Level::Review, Say::default()) };
+        let ask = Ask {
+            document: state.document_key(),
+            piece: piece.clone(),
+            answer: None,
+        };
+        let (level, say) = if piece.is_held() {
+            (Level::Failed, Say::stops())
+        } else {
+            (Level::Review, Say::default())
+        };
         // A material without a button: a setup beside the piece has the same stock.
-        let shared = piece.materials().into_iter().filter(|_| piece.without_stock().is_none()).find_map(|m| piece.why_not(m));
+        let shared = piece
+            .materials()
+            .into_iter()
+            .filter(|_| piece.without_stock().is_none())
+            .find_map(|m| piece.why_not(m));
         IssueRow {
             level,
-            cause: format!("{}.", piece.problem().replacen("one", "One", usize::from(piece.is_held()))),
+            cause: format!(
+                "{}.",
+                piece
+                    .problem()
+                    .replacen("one", "One", usize::from(piece.is_held()))
+            ),
             fix: Fix::OnePiece(Box::new(ask)),
             op: None,
-            say: Say { title: Some(format!("{}.", piece.title())), facts: shared.map_or_else(|| piece.facts(), |why| format!("{}; {why}", piece.facts())), ..say },
+            say: Say {
+                title: Some(format!("{}.", piece.title())),
+                facts: shared
+                    .map_or_else(|| piece.facts(), |why| format!("{}; {why}", piece.facts())),
+                ..say
+            },
         }
     };
     pieces(state).iter().map(row).collect()
@@ -137,7 +197,10 @@ pub(super) fn buttons(ui: &mut Ui, ask: &Ask) -> Option<Fix> {
             ui.label(ask.hover(answer));
         });
         let drawn = button.id.with("one-piece-drawn");
-        let now = Ask { answer: Some(answer), ..ask.clone() };
+        let now = Ask {
+            answer: Some(answer),
+            ..ask.clone()
+        };
         if button.clicked() {
             clicked = Some(ui.data(|d| d.get_temp::<Ask>(drawn)).unwrap_or(now));
         } else if !button.is_pointer_button_down_on() {
@@ -155,7 +218,10 @@ pub(super) fn run(state: &mut State, ask: Ask) {
     }
     let Some(answer) = ask.answer else { return };
     if answer == Answer::CheckStock {
-        return state.show_in(ask.piece.without_stock().unwrap_or_default(), UiTarget::Stock);
+        return state.show_in(
+            ask.piece.without_stock().unwrap_or_default(),
+            UiTarget::Stock,
+        );
     }
     // The entities of another document can have the same names and numbers.
     let made = if ask.document != state.document_key() {
@@ -163,14 +229,24 @@ pub(super) fn run(state: &mut State, ask: Ask) {
     } else {
         match answer {
             Answer::Material(m) => give_material(&state.world, &mut state.history, &ask.piece, m),
-            Answer::OwnStock => keep_own_stock(&state.world, &mut state.history, &ask.piece, ask.piece.with_own_stock().unwrap_or_default()).map(|()| 0),
+            Answer::OwnStock => keep_own_stock(
+                &state.world,
+                &mut state.history,
+                &ask.piece,
+                ask.piece.with_own_stock().unwrap_or_default(),
+            )
+            .map(|()| 0),
             Answer::CheckStock => return,
         }
     };
     match made {
         Ok(seeded) => {
             state.doc_version += 1;
-            let seeds = if seeded > 0 { format!(" - cutting data seeded on {seeded} operation(s)") } else { String::new() };
+            let seeds = if seeded > 0 {
+                format!(" - cutting data seeded on {seeded} operation(s)")
+            } else {
+                String::new()
+            };
             *state.status = format!("{}{seeds}", ask.words(answer));
         }
         Err(err) => state.refuse(ErrorScope::Setup, err.to_string()),

@@ -55,11 +55,18 @@ const DIRS: usize = 16;
 /// absolved one to `-tol` or above).
 #[must_use]
 pub fn overcut(dev: &Deviation, x0: f64, y0: f64, facets: &[Triangle]) -> Overcut {
-    let mut out = Overcut { depth: 0.0, at: None };
+    let mut out = Overcut {
+        depth: 0.0,
+        at: None,
+    };
     if dev.gouge_cells == 0 || !(dev.cell.is_finite() && dev.cell > 0.0) || dev.cells_x == 0 {
         return out;
     }
-    let tol = if dev.tol.is_finite() { dev.tol.max(0.0) } else { 0.0 };
+    let tol = if dev.tol.is_finite() {
+        dev.tol.max(0.0)
+    } else {
+        0.0
+    };
     let mut cols: Vec<(f64, usize)> = dev
         .dev
         .iter()
@@ -102,7 +109,10 @@ pub fn overcut(dev: &Deviation, x0: f64, y0: f64, facets: &[Triangle]) -> Overcu
             r *= STEP;
         };
         if reach > out.depth {
-            out = Overcut { depth: reach, at: Some(Point3::new(cx, cy, sim)) };
+            out = Overcut {
+                depth: reach,
+                at: Some(Point3::new(cx, cy, sim)),
+            };
         }
     }
     out
@@ -126,7 +136,12 @@ impl<'a> TopIndex<'a> {
             let (a, b, c) = (t.a, t.b, t.c);
             a.is_finite() && b.is_finite() && c.is_finite() && det(t).abs() > f64::EPSILON
         };
-        let (mut lo_x, mut lo_y, mut hi_x, mut hi_y) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut lo_x, mut lo_y, mut hi_x, mut hi_y) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         let mut count = 0usize;
         for t in facets.iter().filter(|t| usable(t)) {
             count += 1;
@@ -139,22 +154,42 @@ impl<'a> TopIndex<'a> {
         }
         let span = (hi_x - lo_x).max(hi_y - lo_y);
         if count == 0 || !span.is_finite() {
-            return Self { facets, x0: 0.0, y0: 0.0, size: 1.0, n: 0, buckets: Vec::new() };
+            return Self {
+                facets,
+                x0: 0.0,
+                y0: 0.0,
+                size: 1.0,
+                n: 0,
+                buckets: Vec::new(),
+            };
         }
         let n = ((count as f64).sqrt().ceil() as usize).clamp(1, 128);
         let size = (span / n as f64).max(1e-9);
         let mut buckets = vec![Vec::new(); n * n];
         let cell = |v: f64, o: f64| (((v - o) / size).floor().max(0.0) as usize).min(n - 1);
         for (i, t) in facets.iter().enumerate().filter(|(_, t)| usable(t)) {
-            let (i0, i1) = (cell(t.a.x.min(t.b.x).min(t.c.x), lo_x), cell(t.a.x.max(t.b.x).max(t.c.x), lo_x));
-            let (j0, j1) = (cell(t.a.y.min(t.b.y).min(t.c.y), lo_y), cell(t.a.y.max(t.b.y).max(t.c.y), lo_y));
+            let (i0, i1) = (
+                cell(t.a.x.min(t.b.x).min(t.c.x), lo_x),
+                cell(t.a.x.max(t.b.x).max(t.c.x), lo_x),
+            );
+            let (j0, j1) = (
+                cell(t.a.y.min(t.b.y).min(t.c.y), lo_y),
+                cell(t.a.y.max(t.b.y).max(t.c.y), lo_y),
+            );
             for j in j0..=j1 {
                 for b in &mut buckets[j * n + i0..=j * n + i1] {
                     b.push(i);
                 }
             }
         }
-        Self { facets, x0: lo_x, y0: lo_y, size, n, buckets }
+        Self {
+            facets,
+            x0: lo_x,
+            y0: lo_y,
+            size,
+            n,
+            buckets,
+        }
     }
 
     /// The highest facet over `(x, y)` - the barycentric test of

@@ -60,18 +60,17 @@
 //!   came along the tool axis.
 
 use super::carried::CarriedStock;
-use super::carry_exact::READ_BUDGET;
+use super::carry::{Body, CARRY_TURN_REFUSAL, LatticeTurn, unit};
 use super::carry_exact::Frame;
+use super::carry_exact::READ_BUDGET;
 use super::carry_history::RAY_SPENT;
-use super::carry::{unit, Body, LatticeTurn, CARRY_TURN_REFUSAL};
-use super::carry_tilt::{TiltTurn, FIELD_TILT_CARRY_REFUSAL};
+use super::carry_tilt::{FIELD_TILT_CARRY_REFUSAL, TiltTurn};
 use super::dexel::Dexel;
-use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
+use super::kernel::{MAX_CELLS_PER_AXIS, cells_across};
 use crate::geometry::Point3;
 
 /// The field arm's refusal of a side-on turn (the module law).
-pub const FIELD_SIDE_CARRY_REFUSAL: &str =
-    "the field engine does not carry machined stock through a side-on turn yet - the column engine carries it";
+pub const FIELD_SIDE_CARRY_REFUSAL: &str = "the field engine does not carry machined stock through a side-on turn yet - the column engine carries it";
 
 /// A rigid transform whose rotation is a signed permutation that puts
 /// the old X or Y on the new tool axis: `p' = q * p + t`.
@@ -104,10 +103,14 @@ impl SideTurn {
             return Err(CARRY_TURN_REFUSAL.into());
         }
         let m = |a: usize, b: usize| i32::from(q[a][b]);
-        let det = m(0, 0) * (m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1)) - m(0, 1) * (m(1, 0) * m(2, 2) - m(1, 2) * m(2, 0))
+        let det = m(0, 0) * (m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1))
+            - m(0, 1) * (m(1, 0) * m(2, 2) - m(1, 2) * m(2, 0))
             + m(0, 2) * (m(1, 0) * m(2, 1) - m(1, 1) * m(2, 0));
         if det != 1 {
-            return Err("the transform between the setups mirrors the part - no rigid re-clamp does that".into());
+            return Err(
+                "the transform between the setups mirrors the part - no rigid re-clamp does that"
+                    .into(),
+            );
         }
         if q[2][2] != 0 {
             return Err("the turn keeps the tool axis vertical - it is not a side-on turn".into());
@@ -134,7 +137,11 @@ impl SideTurn {
     pub fn apply(&self, p: Point3) -> Point3 {
         let (src, sgn) = self.axes();
         let c = [p.x, p.y, p.z];
-        Point3::new(sgn[0] * c[src[0]] + self.t[0], sgn[1] * c[src[1]] + self.t[1], sgn[2] * c[src[2]] + self.t[2])
+        Point3::new(
+            sgn[0] * c[src[0]] + self.t[0],
+            sgn[1] * c[src[1]] + self.t[1],
+            sgn[2] * c[src[2]] + self.t[2],
+        )
     }
 }
 
@@ -171,7 +178,9 @@ impl CarryTurn {
         match LatticeTurn::from_matrix(r, t) {
             Ok(turn) => Ok(CarryTurn::Lattice(turn)),
             Err(e) if e == CARRY_TURN_REFUSAL => match SideTurn::from_matrix(r, t) {
-                Err(e) if e == CARRY_TURN_REFUSAL => TiltTurn::from_matrix(r, t).map(CarryTurn::Tilted),
+                Err(e) if e == CARRY_TURN_REFUSAL => {
+                    TiltTurn::from_matrix(r, t).map(CarryTurn::Tilted)
+                }
                 side => side.map(CarryTurn::Side),
             },
             Err(e) => Err(e),
@@ -224,13 +233,13 @@ impl CarriedStock {
     pub fn carry_through(self, turn: &CarryTurn) -> Result<CarriedStock, String> {
         match (turn, self) {
             (CarryTurn::Lattice(t), stock) => stock.carry(t),
-            (CarryTurn::Side(t), CarriedStock::Column(b)) => {
-                b.carry_side(t).map(|o| CarriedStock::Column(o.remember(b.memory_through(Frame::side(t), true))))
-            }
+            (CarryTurn::Side(t), CarriedStock::Column(b)) => b
+                .carry_side(t)
+                .map(|o| CarriedStock::Column(o.remember(b.memory_through(Frame::side(t), true)))),
             (CarryTurn::Side(_), CarriedStock::Field(_)) => Err(FIELD_SIDE_CARRY_REFUSAL.into()),
-            (CarryTurn::Tilted(t), CarriedStock::Column(b)) => {
-                b.carry_tilted(t).map(|o| CarriedStock::Column(o.remember(b.memory_through(Frame::tilted(t), true))))
-            }
+            (CarryTurn::Tilted(t), CarriedStock::Column(b)) => b.carry_tilted(t).map(|o| {
+                CarriedStock::Column(o.remember(b.memory_through(Frame::tilted(t), true)))
+            }),
             (CarryTurn::Tilted(_), CarriedStock::Field(_)) => Err(FIELD_TILT_CARRY_REFUSAL.into()),
         }
     }
@@ -282,7 +291,13 @@ impl Body {
         let k = 1 - h;
         let (count, origin) = ([d.nx, d.ny], [d.x0, d.y0]);
         let (nu, nv) = (count[u], count[v]);
-        let old = |iu: usize, iv: usize| if v == 1 { iu + iv * d.nx } else { iv + iu * d.nx };
+        let old = |iu: usize, iv: usize| {
+            if v == 1 {
+                iu + iv * d.nx
+            } else {
+                iv + iu * d.nx
+            }
+        };
         let (mut z0, mut z1) = (f64::INFINITY, f64::NEG_INFINITY);
         for i in (0..nu * nv).filter(|&i| !self.empty_at(i)) {
             z0 = z0.min(self.floor_at(i));
@@ -313,25 +328,46 @@ impl Body {
                     continue;
                 }
                 let (m0, m1) = slabs(self.floor_at(i), d.top_at(i), z0, c, nh);
-                for e in ends.iter_mut().skip(iu * nh + m0).take(m1.saturating_sub(m0) + 1) {
+                for e in ends
+                    .iter_mut()
+                    .skip(iu * nh + m0)
+                    .take(m1.saturating_sub(m0) + 1)
+                {
                     *e = Some(e.map_or((iv, iv), |(a, b)| (a.min(iv), b.max(iv))));
                 }
             }
         }
         // The new lattice: axis `k` re-indexes `u`, axis `h` holds the slabs.
-        let low = |a: usize, from: f64, n: usize| (sgn[a] * from).min(sgn[a] * (from + n as f64 * c)) + turn.t[a];
+        let low = |a: usize, from: f64, n: usize| {
+            (sgn[a] * from).min(sgn[a] * (from + n as f64 * c)) + turn.t[a]
+        };
         let (lo_k, lo_h) = (low(k, origin[u], nu), low(h, z0, nh));
-        let (nx, ny, x0, y0) = if k == 0 { (nu, nh, lo_k, lo_h) } else { (nh, nu, lo_h, lo_k) };
+        let (nx, ny, x0, y0) = if k == 0 {
+            (nu, nh, lo_k, lo_h)
+        } else {
+            (nh, nu, lo_h, lo_k)
+        };
         let mut top = vec![f64::NEG_INFINITY; nx * ny];
         let mut floor = vec![f64::INFINITY; nx * ny];
         for iu in 0..nu {
             for m in 0..nh {
-                let Some((a, b)) = ends[iu * nh + m] else { continue };
+                let Some((a, b)) = ends[iu * nh + m] else {
+                    continue;
+                };
                 // Out to the next old centre that holds nothing here, or
                 // to the lattice edge.
                 let v_lo = origin[v] + if a == 0 { 0.0 } else { (a as f64 - 0.5) * c };
-                let v_hi = origin[v] + if b + 1 >= nv { nv as f64 * c } else { (b as f64 + 1.5) * c };
-                let (t, f) = if sgn[2] > 0.0 { (v_hi, v_lo) } else { (-v_lo, -v_hi) };
+                let v_hi = origin[v]
+                    + if b + 1 >= nv {
+                        nv as f64 * c
+                    } else {
+                        (b as f64 + 1.5) * c
+                    };
+                let (t, f) = if sgn[2] > 0.0 {
+                    (v_hi, v_lo)
+                } else {
+                    (-v_lo, -v_hi)
+                };
                 let jk = if sgn[k] > 0.0 { iu } else { nu - 1 - iu };
                 let jh = if sgn[h] > 0.0 { m } else { nh - 1 - m };
                 let j = if k == 0 { jk + jh * nx } else { jh + jk * nx };
@@ -339,15 +375,23 @@ impl Body {
                 floor[j] = f + turn.t[2];
             }
         }
-        let stock_z = top.iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+        let stock_z = top
+            .iter()
+            .copied()
+            .filter(|z| z.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
-        Body::from_parts(Dexel::from_grid(x0, y0, c, nx, ny, stock_z, top), floor, false)
+        Body::from_parts(
+            Dexel::from_grid(x0, y0, c, nx, ny, stock_z, top),
+            floor,
+            false,
+        )
     }
 }
 
 #[cfg(test)]
-#[path = "carry_side_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "carry_side_memory_tests.rs"]
 mod memory_tests;
+#[cfg(test)]
+#[path = "carry_side_tests.rs"]
+mod tests;

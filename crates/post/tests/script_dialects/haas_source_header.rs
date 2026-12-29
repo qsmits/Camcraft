@@ -8,7 +8,7 @@
 //! Lane shape: all tests here run in milliseconds.
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const HAAS: &str = include_str!("../../../../assets/posts/haas.cps");
 const SHA: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -30,7 +30,9 @@ fn run(extra: Value) -> Result<String, String> {
     for (k, v) in extra.as_object().expect("an object") {
         o[k] = v.clone();
     }
-    engine::run_with(HAAS, &mill(), &stream(), &o).map(|out| out.program).map_err(|e| e.to_string())
+    engine::run_with(HAAS, &mill(), &stream(), &o)
+        .map(|out| out.program)
+        .map_err(|e| e.to_string())
 }
 
 fn source_lines(p: &str) -> Vec<&str> {
@@ -46,7 +48,11 @@ fn unset_the_program_is_as_before() {
 #[test]
 fn a_sha_or_a_post_without_a_project_is_refused_by_name() {
     // Review of PR #5842: they were dropped without a word before.
-    for extra in [json!({ "sourceSha256": SHA }), json!({ "sourcePost": "Haas" }), json!({ "sourceSha256": "abc", "sourcePost": "Haas" })] {
+    for extra in [
+        json!({ "sourceSha256": SHA }),
+        json!({ "sourcePost": "Haas" }),
+        json!({ "sourceSha256": "abc", "sourcePost": "Haas" }),
+    ] {
         let e = run(extra.clone()).expect_err("refused");
         assert!(e.contains("need sourceProject"), "{extra}: {e}");
     }
@@ -63,11 +69,20 @@ fn a_long_post_is_written_whole_in_lines_of_at_most_52_characters() {
     // 39 characters: one over the 38 that fit on one SOURCE POST line.
     let post = "posts/a-made-up-folder/haas-variant.cps";
     assert_eq!(post.len(), 39);
-    let p = run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": SHA, "sourcePost": post })).expect("posts");
+    let p =
+        run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": SHA, "sourcePost": post }))
+            .expect("posts");
     let lines = source_lines(&p);
     assert!(lines.iter().all(|l| l.len() <= 52), "{lines:?}");
-    let posts: Vec<&str> = lines.iter().filter_map(|l| l.strip_prefix("(SOURCE POST ")?.strip_suffix(')')).collect();
-    assert_eq!(posts, ["posts/a-made-up-folder/haas-variant.cp", "s"], "{p}");
+    let posts: Vec<&str> = lines
+        .iter()
+        .filter_map(|l| l.strip_prefix("(SOURCE POST ")?.strip_suffix(')'))
+        .collect();
+    assert_eq!(
+        posts,
+        ["posts/a-made-up-folder/haas-variant.cp", "s"],
+        "{p}"
+    );
     assert_eq!(posts.concat(), post, "written whole, never changed");
 }
 
@@ -88,23 +103,48 @@ fn the_header_names_the_project_its_sha256_and_the_post() {
     );
     assert!(source_lines(&p).iter().all(|l| l.len() <= 52), "{p}");
     let lines: Vec<&str> = p.lines().collect();
-    let o = lines.iter().position(|l| l.starts_with('O')).expect("an O line");
-    assert_eq!(lines[o + 1], "(SOURCE PROJECT jobs/a-made-up-project/with-a-long-)", "right after the O line");
+    let o = lines
+        .iter()
+        .position(|l| l.starts_with('O'))
+        .expect("an O line");
+    assert_eq!(
+        lines[o + 1],
+        "(SOURCE PROJECT jobs/a-made-up-project/with-a-long-)",
+        "right after the O line"
+    );
     // Everything else is the plain program's, line for line.
-    let rest: Vec<&str> = lines.into_iter().filter(|l| !l.starts_with("(SOURCE ")).collect();
-    assert_eq!(rest, run(json!({ "control": "classic" })).expect("posts").lines().collect::<Vec<_>>());
+    let rest: Vec<&str> = lines
+        .into_iter()
+        .filter(|l| !l.starts_with("(SOURCE "))
+        .collect();
+    assert_eq!(
+        rest,
+        run(json!({ "control": "classic" }))
+            .expect("posts")
+            .lines()
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
 fn a_value_the_header_would_alter_is_refused() {
-    let e = run(json!({ "sourceProject": "a (copy).camproj", "sourceSha256": SHA })).expect_err("refused");
+    let e = run(json!({ "sourceProject": "a (copy).camproj", "sourceSha256": SHA }))
+        .expect_err("refused");
     assert!(e.contains("plain text"), "{e}");
-    let e = run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": SHA, "sourcePost": "Haas;2" })).expect_err("refused");
+    let e = run(
+        json!({ "sourceProject": "made_up.camproj", "sourceSha256": SHA, "sourcePost": "Haas;2" }),
+    )
+    .expect_err("refused");
     assert!(e.contains("plain text"), "{e}");
-    let e = run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": "abc123" })).expect_err("refused");
+    let e = run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": "abc123" }))
+        .expect_err("refused");
     assert!(e.contains("64 hex digits"), "{e}");
-    let e = run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": "" })).expect_err("refused");
-    assert!(e.contains("64 hex digits"), "an empty sha with a project: {e}");
+    let e = run(json!({ "sourceProject": "made_up.camproj", "sourceSha256": "" }))
+        .expect_err("refused");
+    assert!(
+        e.contains("64 hex digits"),
+        "an empty sha with a project: {e}"
+    );
     for bad in ["made\tup.camproj", "made_up_\u{e9}.camproj"] {
         let e = run(json!({ "sourceProject": bad, "sourceSha256": SHA })).expect_err("refused");
         assert!(e.contains("plain text"), "{bad:?}: {e}");

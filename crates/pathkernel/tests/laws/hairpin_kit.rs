@@ -31,7 +31,10 @@ pub(super) fn closed_4(q: Point2) -> f64 {
     if dphi <= a1 + a2 {
         return len;
     }
-    let (tan_s, tan_q) = ((d * d - R_PIN * R_PIN).sqrt(), (e * e - R_PIN * R_PIN).sqrt());
+    let (tan_s, tan_q) = (
+        (d * d - R_PIN * R_PIN).sqrt(),
+        (e * e - R_PIN * R_PIN).sqrt(),
+    );
     tan_s + R_PIN * (dphi - a1 - a2) + tan_q
 }
 
@@ -73,16 +76,33 @@ pub(super) struct Fixture {
 
 /// The length (mm) of the front of the stroke `s` that its cut does not reach, and the length of that front.
 pub(super) fn uncut(field: &DistanceField, s: &Stroke) -> (f64, f64) {
-    let total: f64 = field.fronts()[s.front()].branches()[s.branch()].pieces().iter().map(|p| p.radius() * p.sweep().abs()).sum();
-    let cut: f64 = s.moves().iter().filter(|m| m.kind() == MoveKind::Cut).map(|m| m.arc().len()).sum();
+    let total: f64 = field.fronts()[s.front()].branches()[s.branch()]
+        .pieces()
+        .iter()
+        .map(|p| p.radius() * p.sweep().abs())
+        .sum();
+    let cut: f64 = s
+        .moves()
+        .iter()
+        .filter(|m| m.kind() == MoveKind::Cut)
+        .map(|m| m.arc().len())
+        .sum();
     (total - cut, total)
 }
 
 pub(super) fn plan_of(region: KernelRegion, field: DistanceField) -> Fixture {
     let order = order_of(&field);
     let v = hairpin(&region, &field, &order, &input()).unwrap();
-    let Verdict::Done { out, notes, .. } = v else { panic!("the hairpin plan is a done verdict") };
-    Fixture { region, field, order, plan: out, notes }
+    let Verdict::Done { out, notes, .. } = v else {
+        panic!("the hairpin plan is a done verdict")
+    };
+    Fixture {
+        region,
+        field,
+        order,
+        plan: out,
+        notes,
+    }
 }
 
 /// Control 4, planned one time for the tests of the hairpin laws.

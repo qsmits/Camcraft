@@ -15,7 +15,10 @@ const TOL: f64 = 1e-9;
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-mcp-modelalign-{tag}-{}", std::process::id()));
+    p.push(format!(
+        "camcraft-mcp-modelalign-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -24,9 +27,20 @@ fn tmp_dir(tag: &str) -> PathBuf {
 /// A `2x` by `2y` by `z` box as ASCII STL, centered in XY, z from 0.
 fn write_box_stl(path: &Path, (x, y, z): (f64, f64, f64)) {
     let v = |i: usize| -> [f64; 3] {
-        [if i & 1 == 0 { -x } else { x }, if i & 2 == 0 { -y } else { y }, if i & 4 == 0 { 0.0 } else { z }]
+        [
+            if i & 1 == 0 { -x } else { x },
+            if i & 2 == 0 { -y } else { y },
+            if i & 4 == 0 { 0.0 } else { z },
+        ]
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
     let mut s = String::from("solid box\n");
     for q in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
@@ -49,7 +63,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -64,9 +81,16 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -87,7 +111,9 @@ impl Client {
         let job = self.ok("get_job", json!({}));
         let models = job["models"].as_array().cloned().unwrap_or_default();
         let model = models.iter().find(|m| m["name"] == json!(name));
-        model.map(|m| m["bounds"].clone()).unwrap_or_else(|| panic!("no model {name}: {job}"))
+        model
+            .map(|m| m["bounds"].clone())
+            .unwrap_or_else(|| panic!("no model {name}: {job}"))
     }
 }
 
@@ -99,7 +125,11 @@ fn num(v: &Value) -> f64 {
 fn face_at(f: &Value, axis: usize, v: f64) -> String {
     f["faces"]
         .as_array()
-        .and_then(|fs| fs.iter().find(|fa| fa["bounds"]["min"][axis] == json!(v) && fa["bounds"]["max"][axis] == json!(v)))
+        .and_then(|fs| {
+            fs.iter().find(|fa| {
+                fa["bounds"]["min"][axis] == json!(v) && fa["bounds"]["max"][axis] == json!(v)
+            })
+        })
         .and_then(|fa| fa["id"].as_str())
         .map(str::to_owned)
         .unwrap_or_else(|| panic!("no face at axis {axis} = {v}: {f}"))
@@ -108,7 +138,11 @@ fn face_at(f: &Value, axis: usize, v: f64) -> String {
 #[test]
 fn align_model_to_z_plane_lands_one_model_undoes_and_refuses_by_name() {
     let dir = tmp_dir("box");
-    let (block, other, vise) = (dir.join("block.stl"), dir.join("other.stl"), dir.join("vise.stl"));
+    let (block, other, vise) = (
+        dir.join("block.stl"),
+        dir.join("other.stl"),
+        dir.join("vise.stl"),
+    );
     write_box_stl(&block, (20.0, 20.0, 15.0));
     write_box_stl(&other, (5.0, 5.0, 5.0));
     write_box_stl(&vise, (4.0, 4.0, 4.0));
@@ -116,39 +150,73 @@ fn align_model_to_z_plane_lands_one_model_undoes_and_refuses_by_name() {
     for p in [&block, &other, &vise] {
         c.ok("import_model", json!({ "path": p.display().to_string() }));
     }
-    c.ok("move_model", json!({ "name": "other", "position": [200.0, 0.0, 30.0] }));
-    c.ok("move_model", json!({ "name": "vise", "position": [-200.0, 0.0, 0.0] }));
+    c.ok(
+        "move_model",
+        json!({ "name": "other", "position": [200.0, 0.0, 30.0] }),
+    );
+    c.ok(
+        "move_model",
+        json!({ "name": "vise", "position": [-200.0, 0.0, 0.0] }),
+    );
     c.ok("add_fixture", json!({ "model": "vise" }));
     c.ok("add_setup", json!({}));
     let tools = c.request("tools/list", json!({}))["result"]["tools"].clone();
-    let listed = tools.as_array().is_some_and(|t| t.iter().any(|t| t["name"] == json!("align_model_to_z_plane")));
+    let listed = tools.as_array().is_some_and(|t| {
+        t.iter()
+            .any(|t| t["name"] == json!("align_model_to_z_plane"))
+    });
     assert!(listed, "align_model_to_z_plane is listed");
 
-    let f = c.ok("list_features", json!({ "model": "block", "kinds": ["faces", "chains", "vertices"] }));
+    let f = c.ok(
+        "list_features",
+        json!({ "model": "block", "kinds": ["faces", "chains", "vertices"] }),
+    );
     let wall = json!({ "model": "block", "id": face_at(&f, 1, -20.0) });
     let (block0, other0) = (c.bounds("block"), c.bounds("other"));
 
     // The front wall (y = -20, outside -Y) goes down onto Z 0: a quarter
     // turn about X through the block's bounds centre, then up by 12.5.
-    let got = c.ok("align_model_to_z_plane", json!({ "name": "block", "face": wall }));
+    let got = c.ok(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": wall }),
+    );
     assert_eq!(got["model"], json!("block"), "{got}");
     assert_eq!(got["setup"], json!("Setup1"), "{got}");
     assert_eq!(got["target_normal"], json!([0.0, 0.0, -1.0]), "{got}");
-    assert_eq!(got["stock"], json!([]), "no stock is declared, so none follows: {got}");
+    assert_eq!(
+        got["stock"],
+        json!([]),
+        "no stock is declared, so none follows: {got}"
+    );
     let q = got["pose"]["rotation"].as_array().expect("rotation");
     let half = std::f64::consts::FRAC_1_SQRT_2;
-    assert!((num(&q[0]).abs() - half).abs() < TOL && (num(&q[3]).abs() - half).abs() < TOL, "{got}");
-    assert!(num(&q[0]) * num(&q[3]) > 0.0, "the turn is +90 about X: {got}");
+    assert!(
+        (num(&q[0]).abs() - half).abs() < TOL && (num(&q[3]).abs() - half).abs() < TOL,
+        "{got}"
+    );
+    assert!(
+        num(&q[0]) * num(&q[3]) > 0.0,
+        "the turn is +90 about X: {got}"
+    );
     // Centre (0, 0, 7.5) stays in X and Y; the wall lands on Z 0, so the
     // 40 mm depth now stands up from the plane.
     let b = c.bounds("block");
-    for (got, want) in [(&b["min"][2], 0.0), (&b["max"][2], 40.0), (&b["min"][1], -7.5), (&b["max"][1], 7.5), (&b["min"][0], -20.0)] {
+    for (got, want) in [
+        (&b["min"][2], 0.0),
+        (&b["max"][2], 40.0),
+        (&b["min"][1], -7.5),
+        (&b["max"][1], 7.5),
+        (&b["min"][0], -20.0),
+    ] {
         assert!((num(got) - want).abs() < TOL, "bounds {b}");
     }
     assert_eq!(c.bounds("other"), other0, "the other model did not move");
 
     // The same call again is refused by name and adds no step.
-    let again = c.refused("align_model_to_z_plane", json!({ "name": "block", "face": wall }));
+    let again = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": wall }),
+    );
     assert!(again.contains("already"), "{again}");
     // One undo takes the whole alignment back; redo lands it again.
     c.ok("undo", json!({}));
@@ -162,30 +230,60 @@ fn align_model_to_z_plane_lands_one_model_undoes_and_refuses_by_name() {
     let up = c.ok("align_model_to_z_plane", json!({ "name": "block", "face": wall, "direction": "up", "place_at_zero": false, "setup": "Setup1" }));
     assert_eq!(up["target_normal"], json!([0.0, 0.0, 1.0]), "{up}");
     let b = c.bounds("block");
-    assert!((num(&b["min"][2]) + 12.5).abs() < TOL && (num(&b["max"][2]) - 27.5).abs() < TOL, "{b}");
+    assert!(
+        (num(&b["min"][2]) + 12.5).abs() < TOL && (num(&b["max"][2]) - 27.5).abs() < TOL,
+        "{b}"
+    );
     c.ok("undo", json!({}));
     assert_eq!(c.bounds("block"), block0);
 
     // Refusals, by name; none enters history.
     let edge = f["chains"][0]["id"].as_str().expect("an edge chain");
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "block", "face": { "model": "block", "id": edge } }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": { "model": "block", "id": edge } }),
+    );
     assert!(msg.contains("is an edge"), "{msg}");
     let vertex = f["vertices"][0]["id"].as_str().expect("a vertex");
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "block", "face": { "model": "block", "id": vertex } }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": { "model": "block", "id": vertex } }),
+    );
     assert!(msg.contains("is a vertex"), "{msg}");
-    let of = c.ok("list_features", json!({ "model": "other", "kinds": ["faces"] }));
+    let of = c.ok(
+        "list_features",
+        json!({ "model": "other", "kinds": ["faces"] }),
+    );
     let foreign = json!({ "model": "other", "id": face_at(&of, 2, 35.0) });
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "block", "face": foreign }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": foreign }),
+    );
     assert!(msg.contains("is on 'other'"), "{msg}");
-    let vf = c.ok("list_features", json!({ "model": "vise", "kinds": ["faces"] }));
+    let vf = c.ok(
+        "list_features",
+        json!({ "model": "vise", "kinds": ["faces"] }),
+    );
     let steel = json!({ "model": "vise", "id": face_at(&vf, 2, 4.0) });
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "vise", "face": steel }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "vise", "face": steel }),
+    );
     assert!(msg.contains("'vise' is a fixture"), "{msg}");
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "block", "face": wall, "direction": "sideways" }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": wall, "direction": "sideways" }),
+    );
     assert!(msg.contains("\"direction\""), "{msg}");
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "block", "face": wall, "setup": "Nope" }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "block", "face": wall, "setup": "Nope" }),
+    );
     assert!(msg.contains("no setup named 'Nope'"), "{msg}");
-    let msg = c.refused("align_model_to_z_plane", json!({ "name": "nothing", "face": wall }));
+    let msg = c.refused(
+        "align_model_to_z_plane",
+        json!({ "name": "nothing", "face": wall }),
+    );
     assert!(msg.contains("nothing"), "{msg}");
     let msg = c.refused("align_model_to_z_plane", json!({ "name": "block" }));
     assert!(msg.contains("\"face\" is required"), "{msg}");

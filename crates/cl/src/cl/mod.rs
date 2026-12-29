@@ -31,6 +31,7 @@ mod edge_volume;
 mod edge_volume_joint;
 mod frame;
 mod jet;
+mod mark;
 mod moves;
 mod path;
 mod plane;
@@ -40,41 +41,48 @@ mod rotary_unwind;
 pub mod sheet_report;
 pub mod sheet_report_write;
 pub mod text;
-pub mod transform;
 mod thread;
-mod mark;
 mod torch;
 mod torch_dwell;
 mod torch_signal;
 mod touch;
+pub mod transform;
 
-pub use arc_floor::{arc_under_floor, move_under_floor, short_arc_on_lattice, ARC_FLOOR_CHORD};
+pub use arc_floor::{ARC_FLOOR_CHORD, arc_under_floor, move_under_floor, short_arc_on_lattice};
 pub use comp::{CompSide, CompSpan};
 pub use cycle::{Cycle, CycleKind};
 pub use deep_peck::DeepPeck;
 pub use edge_break::EdgeBreak;
 pub use edge_volume::{BreakFrame, BreakProfile, EdgeBreakVolume};
 pub use frame::TiltedFrame;
-pub use jet::{parse_header as parse_waterjet_header, parse_off as parse_jet_off, parse_on as parse_jet_on, JetSpan, WaterjetCut};
-pub use mark::{dwell_ok as mark_dwell_ok, MarkSet, MARK_LINE, MAX_MARK_DWELL};
-pub use moves::{arc_chords, lattice, ArcMove, Move, MoveKind, MAX_ARC_CHORDS};
-pub use path::{notes::NoteKind, PathBuilder, Toolpath};
+pub use jet::{
+    JetSpan, WaterjetCut, parse_header as parse_waterjet_header, parse_off as parse_jet_off,
+    parse_on as parse_jet_on,
+};
+pub use mark::{MARK_LINE, MAX_MARK_DWELL, MarkSet, dwell_ok as mark_dwell_ok};
+pub use moves::{ArcMove, MAX_ARC_CHORDS, Move, MoveKind, arc_chords, lattice};
+pub use path::{PathBuilder, Toolpath, notes::NoteKind};
 pub use plane::ArcPlane;
-pub use thread::{ThreadCycle, ThreadHand};
-pub use torch_dwell::{dwells_sane, parse as parse_torch_dwell, word as torch_dwell_word, TorchDwell};
-pub use torch_signal::{canonical as canonical_signals, Signal, SignalSpan, SIGNAL_NAME_MAX};
-pub use torch::{parse_header as parse_plasma_header, parse_off as parse_torch_off, parse_on as parse_torch_on, ContourRole, PlasmaCut, TorchSpan};
-pub use touch::ProbeTouch;
 pub use rotary::{stamp_c, unwrap_near};
 pub use rotary_unwind::unwind_c;
+pub use thread::{ThreadCycle, ThreadHand};
+pub use torch::{
+    ContourRole, PlasmaCut, TorchSpan, parse_header as parse_plasma_header,
+    parse_off as parse_torch_off, parse_on as parse_torch_on,
+};
+pub use torch_dwell::{
+    TorchDwell, dwells_sane, parse as parse_torch_dwell, word as torch_dwell_word,
+};
+pub use torch_signal::{SIGNAL_NAME_MAX, Signal, SignalSpan, canonical as canonical_signals};
+pub use touch::ProbeTouch;
 pub mod tilt_chain;
 pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis, tilt_letters};
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod plane_tests;
+mod arc_chord_tests;
 #[cfg(test)]
 mod arc_floor_tests;
 #[cfg(test)]
-mod arc_chord_tests;
+mod plane_tests;
+#[cfg(test)]
+mod tests;

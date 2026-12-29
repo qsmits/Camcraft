@@ -8,10 +8,14 @@
 //! command history; no HSMWorks material involved.
 
 use super::super::tool_library_assembly::{holder, pick, reference, window};
-use super::super::tool_library_editor::{H, click_window_button, draft, library_window, tool, two_tools};
+use super::super::tool_library_editor::{
+    H, click_window_button, draft, library_window, tool, two_tools,
+};
 use super::super::*;
 use super::TOOL;
-use crate::egui_app::tool_library_dialog::frame::{APPLY, BACK, CLOSE, CLOSE_WINDOW, DUPLICATE, REVERT};
+use crate::egui_app::tool_library_dialog::frame::{
+    APPLY, BACK, CLOSE, CLOSE_WINDOW, DUPLICATE, REVERT,
+};
 use crate::egui_app::tool_library_dialog::item_actions;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, PAGES, holder_shelf};
 use crate::state::{CommandKind, ComponentDraft};
@@ -40,17 +44,29 @@ fn footer_close(h: &mut H) {
 fn close(h: &mut H, label: &str, before: fn(f32, f32) -> bool) {
     let window = library_window(h);
     let found = window.query_all_by_role_and_label(egui::accesskit::Role::Button, label);
-    let node = found.reduce(|a, b| if before(b.rect().top(), a.rect().top()) { b } else { a });
+    let node = found.reduce(|a, b| {
+        if before(b.rect().top(), a.rect().top()) {
+            b
+        } else {
+            a
+        }
+    });
     node.unwrap_or_else(|| panic!("a button {label}")).click();
     h.run_steps(3);
 }
 
 fn other_tool(h: &H) -> String {
-    h.state().state.tool_names().into_iter().find(|n| n != TOOL).unwrap_or_else(|| panic!("a second tool"))
+    h.state()
+        .state
+        .tool_names()
+        .into_iter()
+        .find(|n| n != TOOL)
+        .unwrap_or_else(|| panic!("a second tool"))
 }
 
 fn ribbon(h: &mut H) {
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click_accesskit();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools")
+        .click_accesskit();
     h.run_steps(3);
 }
 
@@ -69,10 +85,14 @@ fn redo(h: &mut H) {
 fn tool_comes_in(h: &mut H) {
     let st = &h.state().state;
     let next = camcraft_app::tools::catalog().into_iter().find(|(n, t)| {
-        model::find_by_name(&st.world, n).is_none() && crate::machine_modes::tool_kind_offered(&st.world, t.kind)
+        model::find_by_name(&st.world, n).is_none()
+            && crate::machine_modes::tool_kind_offered(&st.world, t.kind)
     });
     let (name, tool) = next.unwrap_or_else(|| panic!("the catalog has a third tool"));
-    h.state_mut().state.pending.push_back(CommandKind::AddTool { name: name.to_owned(), tool });
+    h.state_mut().state.pending.push_back(CommandKind::AddTool {
+        name: name.to_owned(),
+        tool,
+    });
     h.run_steps(3);
 }
 
@@ -81,7 +101,11 @@ fn new_document_and_back(h: &mut H) {
     let here = h.state().state.document_id();
     crate::actions::new_document(&mut h.state_mut().state);
     h.run_steps(3);
-    assert_ne!(h.state().state.document_id(), here, "a new document opens beside this one");
+    assert_ne!(
+        h.state().state.document_id(),
+        here,
+        "a new document opens beside this one"
+    );
     crate::actions::activate_document(&mut h.state_mut().state, here);
     h.run_steps(3);
 }
@@ -105,7 +129,10 @@ const EACH_PAGE: [Way; 9] = [
     ("a new document", new_document_and_back),
 ];
 
-const HISTORY: [Way; 2] = [("undo of another command", undo), ("redo of another command", redo)];
+const HISTORY: [Way; 2] = [
+    ("undo of another command", undo),
+    ("redo of another command", redo),
+];
 
 const EDITOR: [Way; 3] = [
     ("List", |h| click_window_button(h, BACK)),
@@ -116,21 +143,31 @@ const EDITOR: [Way; 3] = [
 const HOLDERS: [Way; 6] = [
     ("Close", footer_close),
     ("another holder", |h| {
-        h.state_mut().state.open_holder_in_library(Some("BT40 ER32"));
+        h.state_mut()
+            .state
+            .open_holder_in_library(Some("BT40 ER32"));
         h.run_steps(3);
     }),
-    ("New holder", |h| click_window_button(h, holder_shelf::NEW_HOLDER)),
+    ("New holder", |h| {
+        click_window_button(h, holder_shelf::NEW_HOLDER)
+    }),
     ("Duplicate a holder", |h| {
-        h.state_mut().state.open_holder_in_library(Some("BT40 ER32"));
+        h.state_mut()
+            .state
+            .open_holder_in_library(Some("BT40 ER32"));
         h.run_steps(3);
         click_window_button(h, item_actions::DUPLICATE);
     }),
     ("Remove a holder", |h| {
         click_window_button(h, holder_shelf::NEW_HOLDER);
         click_window_button(h, BACK);
-        let id = camcraft_app::tool_assembly::components(&h.state().state.world).last().map(|r| r.component.id().to_owned());
+        let id = camcraft_app::tool_assembly::components(&h.state().state.world)
+            .last()
+            .map(|r| r.component.id().to_owned());
         let id = id.unwrap_or_else(|| panic!("the new holder"));
-        h.state_mut().state.queue_component(crate::state::ComponentAction::DeleteFromDocument { id });
+        h.state_mut()
+            .state
+            .queue_component(crate::state::ComponentAction::DeleteFromDocument { id });
         h.run_steps(3);
     }),
     ("undo of a new holder", |h| {
@@ -172,17 +209,28 @@ fn at(from: From, edit: Edit) -> H {
         click_window_button(&mut h, holder_shelf::NEW_HOLDER);
         assert!(form(&h).is_some(), "the form of the new holder is open");
     }
-    assert!(stands(&mut h, edit), "{from:?}: the {edit:?} edit stands before the way out");
+    assert!(
+        stands(&mut h, edit),
+        "{from:?}: the {edit:?} edit stands before the way out"
+    );
     h
 }
 
 fn form(h: &H) -> Option<&ComponentDraft> {
-    h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref())
+    h.state()
+        .state
+        .tool_library
+        .as_ref()
+        .and_then(|v| v.component_edit.as_ref())
 }
 
 /// The question of Remove waits for its answer.
 fn asks(h: &H) -> bool {
-    h.state().state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_some())
+    h.state()
+        .state
+        .tool_library
+        .as_ref()
+        .is_some_and(|v| v.tool_delete_ask.is_some())
 }
 
 /// The way out wrote the edit to the document, and one undo takes it back.
@@ -199,7 +247,13 @@ fn landed(h: &mut H, edit: Edit) -> bool {
 
 /// The edit is in the editor of its tool, not applied.
 fn stands(h: &mut H, edit: Edit) -> bool {
-    let open = h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()) == Some(TOOL);
+    let open = h
+        .state()
+        .state
+        .tool_library
+        .as_ref()
+        .and_then(|v| v.open_tool())
+        == Some(TOOL);
     open && match edit {
         Edit::Numbers => draft(h).diameter == TYPED,
         Edit::Holder => holder(h).library.as_deref() == Some(PICK) && reference(h, TOOL).is_none(),
@@ -221,23 +275,38 @@ fn walk(from: From, ways: impl Iterator<Item = &'static Way>) {
             }
         }
     }
-    assert!(gone.is_empty(), "from {from:?} the edit is gone after: {gone:#?}");
+    assert!(
+        gone.is_empty(),
+        "from {from:?} the edit is gone after: {gone:#?}"
+    );
 }
 
 #[test]
 fn no_way_out_of_the_editor_drops_an_edit_without_a_word() {
-    walk(From::Editor, EACH_PAGE.iter().chain(&HISTORY).chain(&EDITOR));
+    walk(
+        From::Editor,
+        EACH_PAGE.iter().chain(&HISTORY).chain(&EDITOR),
+    );
 }
 
 #[test]
 fn no_way_out_of_the_holders_page_drops_an_edit_without_a_word() {
-    walk(From::Holders, EACH_PAGE.iter().chain(&HISTORY).chain(&HOLDERS));
+    walk(
+        From::Holders,
+        EACH_PAGE.iter().chain(&HISTORY).chain(&HOLDERS),
+    );
 }
 
 #[test]
 fn no_way_out_of_a_holder_form_drops_an_edit_without_a_word() {
     // The form shows no page tabs.
-    walk(From::Form, EACH_PAGE.iter().filter(|(name, _)| !name.starts_with("page ")).chain(&FORM));
+    walk(
+        From::Form,
+        EACH_PAGE
+            .iter()
+            .filter(|(name, _)| !name.starts_with("page "))
+            .chain(&FORM),
+    );
 }
 
 /// The form of a holder stays with its own edits, and says why; Revert opens
@@ -245,22 +314,43 @@ fn no_way_out_of_a_holder_form_drops_an_edit_without_a_word() {
 #[test]
 fn the_form_of_a_holder_stays_with_its_own_edits() {
     const NEW: &str = "Typed holder";
-    let ways: [Way; 2] = [("List", |h| click_window_button(h, BACK)), ("the cross", cross)];
+    let ways: [Way; 2] = [
+        ("List", |h| click_window_button(h, BACK)),
+        ("the cross", cross),
+    ];
     for (name, way) in &ways {
         let mut h = shell_harness();
         h.run_steps(2);
         ribbon(&mut h);
         click_window_button(&mut h, HOLDERS_PAGE);
         click_window_button(&mut h, holder_shelf::NEW_HOLDER);
-        if let Some(d) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.component_edit.as_mut()) {
+        if let Some(d) = h
+            .state_mut()
+            .state
+            .tool_library
+            .as_mut()
+            .and_then(|v| v.component_edit.as_mut())
+        {
             d.name = NEW.to_owned();
         }
         h.run_steps(2);
         way(&mut h);
-        assert_eq!(form(&h).map(|d| d.name.as_str()), Some(NEW), "{name}: the form stays");
-        assert!(h.state().state.status.contains("Apply or Revert first"), "{name}: {}", *h.state().state.status);
+        assert_eq!(
+            form(&h).map(|d| d.name.as_str()),
+            Some(NEW),
+            "{name}: the form stays"
+        );
+        assert!(
+            h.state().state.status.contains("Apply or Revert first"),
+            "{name}: {}",
+            *h.state().state.status
+        );
         click_window_button(&mut h, REVERT);
-        assert_ne!(form(&h).map(|d| d.name.as_str()), Some(NEW), "{name}: Revert drops the edit");
+        assert_ne!(
+            form(&h).map(|d| d.name.as_str()),
+            Some(NEW),
+            "{name}: Revert drops the edit"
+        );
         way(&mut h);
         assert!(form(&h).is_none(), "{name}: then the form closes");
     }
@@ -272,11 +362,21 @@ fn the_form_of_a_holder_stays_with_its_own_edits() {
 fn a_command_on_the_open_tool_names_the_edit_that_it_takes() {
     let mut h = at(From::Editor, Edit::Numbers);
     click_window_button(&mut h, APPLY);
-    assert!(!h.state().state.status.contains("replaced its unapplied edits"), "Apply took the edit in: {}", *h.state().state.status);
+    assert!(
+        !h.state()
+            .state
+            .status
+            .contains("replaced its unapplied edits"),
+        "Apply took the edit in: {}",
+        *h.state().state.status
+    );
     draft(&mut h).diameter = TYPED + 1.0;
     h.run_steps(2);
     undo(&mut h);
     assert!(draft(&mut h).diameter < TYPED, "the form follows the undo");
     let status = h.state().state.status.to_string();
-    assert!(status.contains("EM-0600-4FL changed, which replaced its unapplied edits in the tool form"), "{status}");
+    assert!(
+        status.contains("EM-0600-4FL changed, which replaced its unapplied edits in the tool form"),
+        "{status}"
+    );
 }

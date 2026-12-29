@@ -51,11 +51,18 @@ impl Named {
         let tris = model::facets_of(w, e)?;
         let features = feature::features_of_facets(&tris);
         let patches = if with_patches {
-            feature::patches(&features).into_iter().map(|p| (p.id, p)).collect()
+            feature::patches(&features)
+                .into_iter()
+                .map(|p| (p.id, p))
+                .collect()
         } else {
             HashMap::new()
         };
-        Some(Self { record, features, patches })
+        Some(Self {
+            record,
+            features,
+            patches,
+        })
     }
 
     fn lookup(&self) -> Option<SourceNames<'_>> {
@@ -113,7 +120,10 @@ impl Listing {
             return rows;
         };
         for row in &mut rows {
-            let sel = row.get("id").and_then(Value::as_str).and_then(|s| parse_feature_id(s).ok());
+            let sel = row
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|s| parse_feature_id(s).ok());
             if let Some(set) = sel.and_then(|s| named.names_of(&names, &s)) {
                 put(row, &set);
             }
@@ -129,7 +139,8 @@ pub(super) fn annotate_picks(w: &World, items: &[GeoSel], mut rows: Vec<Value>) 
     // Each model once, with its patches only when a patch is picked on it.
     let mut wants: HashMap<&str, bool> = HashMap::new();
     for g in items.iter().filter(|g| named_kind(&g.feature)) {
-        *wants.entry(g.entity.as_str()).or_insert(false) |= matches!(g.feature, FeatureSel::Patch(_));
+        *wants.entry(g.entity.as_str()).or_insert(false) |=
+            matches!(g.feature, FeatureSel::Patch(_));
     }
     if wants.is_empty() {
         return rows;
@@ -141,8 +152,10 @@ pub(super) fn annotate_picks(w: &World, items: &[GeoSel], mut rows: Vec<Value>) 
             Some((name, Named::of(w, &e, with_patches)?))
         })
         .collect();
-    let lookups: HashMap<&str, (&Named, SourceNames<'_>)> =
-        models.iter().filter_map(|(name, m)| Some((*name, (m, m.lookup()?)))).collect();
+    let lookups: HashMap<&str, (&Named, SourceNames<'_>)> = models
+        .iter()
+        .filter_map(|(name, m)| Some((*name, (m, m.lookup()?))))
+        .collect();
     if lookups.is_empty() {
         return rows;
     }

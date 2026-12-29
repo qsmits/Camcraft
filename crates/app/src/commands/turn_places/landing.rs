@@ -20,7 +20,12 @@ use crate::schema::Operation;
 /// operation has, and do not lie on it: they are the stored ones again, and the
 /// answer names them. A Source that the page itself gives is judged by the hold
 /// for a new Source ([`super::ELSEWHERE`]): the user sees both on the page.
-pub(crate) fn landed(world: &World, made_on: Option<&SrcRef>, prev: &Operation, next: &mut Operation) -> Lost {
+pub(crate) fn landed(
+    world: &World,
+    made_on: Option<&SrcRef>,
+    prev: &Operation,
+    next: &mut Operation,
+) -> Lost {
     if made_on.is_none_or(|src| *src == next.src) || prev.src != next.src {
         return Lost::default();
     }
@@ -35,18 +40,36 @@ pub(crate) fn landed(world: &World, made_on: Option<&SrcRef>, prev: &Operation, 
 /// nothing says that it was meant for this source.
 pub(super) fn judged(world: &World, op: &Operation, before: &OpParams, base: &OpParams) -> Lost {
     let Lost([holes, rest @ ..]) = Lost::between(base, &op.params);
-    let mut lost = [holes && !on_its_source(world, op), false, false, false, false];
+    let mut lost = [
+        holes && !on_its_source(world, op),
+        false,
+        false,
+        false,
+        false,
+    ];
     if rest.contains(&true) {
-        let (ground, lays) = (Ground::of(world, op), Lays::of(world, op, &bodies::part_of(world, op, op.setup.as_deref())));
-        let ends = if moves_to_the_path(&op.params) { reach(world, op) } else { ON };
+        let (ground, lays) = (
+            Ground::of(world, op),
+            Lays::of(world, op, &bodies::part_of(world, op, op.setup.as_deref())),
+        );
+        let ends = if moves_to_the_path(&op.params) {
+            reach(world, op)
+        } else {
+            ON
+        };
         let Lost([_, new @ ..]) = Lost::between(before, &op.params);
         let known = marks(&op.params).zip(marks(before)).zip(marks(base));
         for k in 0..4 {
-            lost[k + 1] = rest[k] && match &known {
-                Some(((mine, before), base)) => mine[k].iter().any(|p| has(&before[k], *p) && !has(&base[k], *p) && !ground.takes(&lays, *p, if k < 2 { ends } else { ON })),
-                // No points: nothing says where they lie.
-                None => !new[k],
-            };
+            lost[k + 1] = rest[k]
+                && match &known {
+                    Some(((mine, before), base)) => mine[k].iter().any(|p| {
+                        has(&before[k], *p)
+                            && !has(&base[k], *p)
+                            && !ground.takes(&lays, *p, if k < 2 { ends } else { ON })
+                    }),
+                    // No points: nothing says where they lie.
+                    None => !new[k],
+                };
         }
     }
     Lost(lost)
@@ -57,8 +80,16 @@ pub(super) fn judged(world: &World, op: &Operation, before: &OpParams, base: &Op
 /// the point itself, and a place of a lathe is in another plane.
 fn moves_to_the_path(params: &OpParams) -> bool {
     match params.kind().info().pick() {
-        PickCapability::Ring | PickCapability::Chain | PickCapability::HoleOrder | PickCapability::Ends | PickCapability::Raster => true,
-        PickCapability::Region | PickCapability::RegionStart | PickCapability::Threading | PickCapability::Meridian | PickCapability::NotTaken(_) => false,
+        PickCapability::Ring
+        | PickCapability::Chain
+        | PickCapability::HoleOrder
+        | PickCapability::Ends
+        | PickCapability::Raster => true,
+        PickCapability::Region
+        | PickCapability::RegionStart
+        | PickCapability::Threading
+        | PickCapability::Meridian
+        | PickCapability::NotTaken(_) => false,
     }
 }
 
@@ -70,8 +101,14 @@ pub(super) fn stays_on_a_hole(params: &OpParams) -> bool {
 /// How far beside a wall Generate takes a start at most: its reach from the path
 /// of the cutter, which is beside the wall. It refuses by name what is farther.
 pub(super) fn reach(world: &World, op: &Operation) -> f64 {
-    let stock = if let OpParams::Contour { stock_to_leave, .. } = &op.params { *stock_to_leave } else { 0.0 };
-    let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)).map_or(0.0, |t| t.diameter);
+    let stock = if let OpParams::Contour { stock_to_leave, .. } = &op.params {
+        *stock_to_leave
+    } else {
+        0.0
+    };
+    let tool = model::find_by_name(world, &op.tool)
+        .and_then(|e| model::tool_of(world, &e))
+        .map_or(0.0, |t| t.diameter);
     pick_reach(tool, stock) + tool / 2.0 + stock
 }
 

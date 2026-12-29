@@ -46,7 +46,8 @@ fn op_harness(kind: OpType, mode: GeoPick) -> (Harness<'static, ShellUi>, String
     let name = "Op2".to_owned();
     {
         let st = &mut h.state_mut().state;
-        st.history.execute(&st.world, ImportModel::from_mesh("box_part", box_mesh()));
+        st.history
+            .execute(&st.world, ImportModel::from_mesh("box_part", box_mesh()));
         let seed = model::find_by_name(&st.world, "Contour1")
             .and_then(|e| model::operation_of(&st.world, &e))
             .expect("seed op");
@@ -63,7 +64,10 @@ fn op_harness(kind: OpType, mode: GeoPick) -> (Harness<'static, ShellUi>, String
     let st = &mut h.state_mut().state;
     st.geo_pick = mode;
     let cam = crate::viewport::Camera::frame([X0 + 20.0, 20.0, 5.0], 60.0).toward([0.0, 0.0, 1.0]);
-    st.cam = crate::viewport::Camera { projection: crate::viewport::ProjectionMode::Orthographic, ..cam };
+    st.cam = crate::viewport::Camera {
+        projection: crate::viewport::ProjectionMode::Orthographic,
+        ..cam
+    };
     h.run();
     (h, name)
 }
@@ -100,7 +104,10 @@ fn redo(h: &mut Harness<'static, ShellUi>) {
 }
 
 fn cmd() -> Mods {
-    Mods { command: true, ..Default::default() }
+    Mods {
+        command: true,
+        ..Default::default()
+    }
 }
 
 /// Faces: Select all selects every face in one undo step; Cmd/Ctrl-click
@@ -116,12 +123,21 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     h.get_by_label("Select all").click();
     h.run_steps(2);
     let all = picks(&h, &name);
-    assert!(all.len() >= 2, "Select all picks the horizontal faces: {all:?} / {}", h.state().state.status);
+    assert!(
+        all.len() >= 2,
+        "Select all picks the horizontal faces: {all:?} / {}",
+        h.state().state.status
+    );
 
     let top = [X0 + 20.0, 20.0, TOP];
     click_world(&mut h, top, cmd());
     let after_remove = picks(&h, &name);
-    assert_eq!(after_remove.len(), all.len() - 1, "Cmd/Ctrl-click removes one face: {}", h.state().state.status);
+    assert_eq!(
+        after_remove.len(),
+        all.len() - 1,
+        "Cmd/Ctrl-click removes one face: {}",
+        h.state().state.status
+    );
 
     undo(&mut h);
     assert_eq!(picks(&h, &name), all, "one Undo restores the removed face");
@@ -129,13 +145,20 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     assert_eq!(picks(&h, &name), after_remove, "one Redo removes it again");
 
     click_world(&mut h, top, cmd());
-    assert_eq!(picks(&h, &name).len(), all.len(), "Cmd/Ctrl-click adds the face back");
+    assert_eq!(
+        picks(&h, &name).len(),
+        all.len(),
+        "Cmd/Ctrl-click adds the face back"
+    );
 
     // Plain click picks one face, then Cmd/Ctrl-click removes the last item -> Stock.
     click_world(&mut h, top, Mods::default());
     assert_eq!(picks(&h, &name).len(), 1);
     click_world(&mut h, top, cmd());
-    assert!(picks(&h, &name).is_empty(), "removing the last face falls back to Stock");
+    assert!(
+        picks(&h, &name).is_empty(),
+        "removing the last face falls back to Stock"
+    );
     undo(&mut h);
     assert_eq!(picks(&h, &name).len(), 1, "one Undo restores the last face");
 }
@@ -158,7 +181,12 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
     let edge_mid = [X0 + 20.0, 0.0, TOP];
     click_world(&mut h, edge_mid, cmd());
     let after_remove = picks(&h, &name);
-    assert_eq!(after_remove.len(), all.len() - 1, "Cmd/Ctrl-click removes one edge: {}", h.state().state.status);
+    assert_eq!(
+        after_remove.len(),
+        all.len() - 1,
+        "Cmd/Ctrl-click removes one edge: {}",
+        h.state().state.status
+    );
 
     undo(&mut h);
     assert_eq!(picks(&h, &name), all, "one Undo restores the removed edge");
@@ -166,7 +194,11 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
     assert_eq!(picks(&h, &name), after_remove, "one Redo removes it again");
 
     click_world(&mut h, edge_mid, cmd());
-    assert_eq!(picks(&h, &name).len(), all.len(), "Cmd/Ctrl-click adds the edge back");
+    assert_eq!(
+        picks(&h, &name).len(),
+        all.len(),
+        "Cmd/Ctrl-click adds the edge back"
+    );
 }
 
 /// Keyboard / AccessKit equal path for faces and edges: focus + Enter on
@@ -174,23 +206,41 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
 /// item in one undo step.
 #[test]
 fn keyboard_accesskit_select_all_and_remove_one_face_and_edge() {
-    for (kind, mode) in [(OpType::Face, GeoPick::Face), (OpType::Contour, GeoPick::Edge)] {
+    for (kind, mode) in [
+        (OpType::Face, GeoPick::Face),
+        (OpType::Contour, GeoPick::Edge),
+    ] {
         let (mut h, name) = op_harness(kind, mode);
         h.get_by_label("Select all").focus();
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let all = picks(&h, &name);
-        assert!(all.len() >= 2, "{mode:?}: Enter on Select all picks items: {all:?} / {}", h.state().state.status);
+        assert!(
+            all.len() >= 2,
+            "{mode:?}: Enter on Select all picks items: {all:?} / {}",
+            h.state().state.status
+        );
 
-        let first_x = h.query_all_by_label("×").next().expect("chip remove button");
+        let first_x = h
+            .query_all_by_label("×")
+            .next()
+            .expect("chip remove button");
         first_x.focus();
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let after = picks(&h, &name);
-        assert_eq!(after.len(), all.len() - 1, "{mode:?}: Enter on chip × removes one item");
+        assert_eq!(
+            after.len(),
+            all.len() - 1,
+            "{mode:?}: Enter on chip × removes one item"
+        );
 
         undo(&mut h);
-        assert_eq!(picks(&h, &name), all, "{mode:?}: one Undo restores the item");
+        assert_eq!(
+            picks(&h, &name),
+            all,
+            "{mode:?}: one Undo restores the item"
+        );
     }
 }
 
@@ -198,25 +248,40 @@ fn hole_op_harness(label: &str) -> Harness<'static, ShellUi> {
     let mut sh = ShellUi::blank();
     {
         let st = &mut sh.state;
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/fig8.step");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/models/fig8.step");
         st.pending.push_back(CommandKind::ImportFile(path));
         st.settle();
         for (name, tool) in camcraft_app::tools::catalog() {
-            st.history.execute(&st.world, AddTool::new(&st.world, name, tool).expect("tool"));
+            st.history.execute(
+                &st.world,
+                AddTool::new(&st.world, name, tool).expect("tool"),
+            );
         }
-        let idx = KindInfo::ALL.iter().position(|k| k.label == label).expect("kind");
+        let idx = KindInfo::ALL
+            .iter()
+            .position(|k| k.label == label)
+            .expect("kind");
         let info = &KindInfo::ALL[idx];
         let tool = camcraft_app::operation::tool_gate::fitting_tools(&st.world, info)
             .last()
             .cloned()
             .expect("tool");
         let mut params = crate::operations::retype(&crate::egui_app::dialog_tests::face(), idx);
-        if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } =
-            &mut params
+        if let OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread { holes, .. } = &mut params
         {
             holes.clear();
         }
-        let op = CreateOperation::new(&st.world, "Op", &tool, SrcRef::Entity("fig8".into()), params).expect("op");
+        let op = CreateOperation::new(
+            &st.world,
+            "Op",
+            &tool,
+            SrcRef::Entity("fig8".into()),
+            params,
+        )
+        .expect("op");
         st.history.execute(&st.world, op);
         crate::actions::target(st, UiTarget::Operation("Op".into()));
         st.op_tab = SEC_GEO;
@@ -225,15 +290,21 @@ fn hole_op_harness(label: &str) -> Harness<'static, ShellUi> {
         st.panels_open.properties = true;
         st.geo_pick = GeoPick::Model;
     }
-    let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1000.0)).build_ui_state(frame, sh);
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1440.0, 1000.0))
+        .build_ui_state(frame, sh);
     h.run_steps(3);
     h
 }
 
 fn stored_holes(st: &State) -> Vec<Hole> {
-    let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
+    let op = model::find_by_name(&st.world, "Op")
+        .and_then(|e| model::operation_of(&st.world, &e))
+        .expect("Op");
     match op.params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread { holes, .. } => holes,
         _ => Vec::new(),
     }
 }
@@ -250,7 +321,10 @@ fn holes_detect_all_and_command_click_removes_one_with_undo() {
         h.get_by_label("Detect holes").click();
         h.run_steps(3);
         let all = stored_holes(&h.state().state);
-        assert!(all.len() > 1, "{label}: Detect holes finds all holes: {all:?}");
+        assert!(
+            all.len() > 1,
+            "{label}: Detect holes finds all holes: {all:?}"
+        );
 
         h.get_by_label(PICK_HOLES).scroll_to_me();
         h.run_steps(2);
@@ -258,8 +332,13 @@ fn holes_detect_all_and_command_click_removes_one_with_undo() {
         h.run_steps(2);
 
         let target = all[0];
-        let wall = [target.xy.x, target.xy.y + target.radius, 0.5 * (target.entry_z + target.floor_z)];
-        let cam = crate::viewport::Camera::frame(wall, 2.0 * target.radius + 10.0).toward([0.0, -0.5, 0.866]);
+        let wall = [
+            target.xy.x,
+            target.xy.y + target.radius,
+            0.5 * (target.entry_z + target.floor_z),
+        ];
+        let cam = crate::viewport::Camera::frame(wall, 2.0 * target.radius + 10.0)
+            .toward([0.0, -0.5, 0.866]);
         h.state_mut().state.cam = crate::viewport::Camera {
             projection: crate::viewport::ProjectionMode::Orthographic,
             ..cam
@@ -268,16 +347,37 @@ fn holes_detect_all_and_command_click_removes_one_with_undo() {
 
         click_world(&mut h, wall, cmd());
         let after = stored_holes(&h.state().state);
-        assert_eq!(after.len(), all.len() - 1, "{label}: Cmd/Ctrl-click removes one hole: {}", h.state().state.status);
-        assert!(h.state().state.status.contains("removed"), "{label}: {}", h.state().state.status);
+        assert_eq!(
+            after.len(),
+            all.len() - 1,
+            "{label}: Cmd/Ctrl-click removes one hole: {}",
+            h.state().state.status
+        );
+        assert!(
+            h.state().state.status.contains("removed"),
+            "{label}: {}",
+            h.state().state.status
+        );
 
         undo(&mut h);
-        assert_eq!(stored_holes(&h.state().state).len(), all.len(), "{label}: one Undo restores the hole");
+        assert_eq!(
+            stored_holes(&h.state().state).len(),
+            all.len(),
+            "{label}: one Undo restores the hole"
+        );
         redo(&mut h);
-        assert_eq!(stored_holes(&h.state().state).len(), after.len(), "{label}: one Redo removes it again");
+        assert_eq!(
+            stored_holes(&h.state().state).len(),
+            after.len(),
+            "{label}: one Redo removes it again"
+        );
 
         click_world(&mut h, wall, cmd());
-        assert_eq!(stored_holes(&h.state().state).len(), all.len(), "{label}: Cmd/Ctrl-click adds the hole back");
+        assert_eq!(
+            stored_holes(&h.state().state).len(),
+            all.len(),
+            "{label}: Cmd/Ctrl-click adds the hole back"
+        );
     }
 }
 
@@ -294,7 +394,10 @@ fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let all = stored_holes(&h.state().state);
-        assert!(all.len() > 1, "{label}: Enter on Detect holes lists all holes: {all:?}");
+        assert!(
+            all.len() > 1,
+            "{label}: Enter on Detect holes lists all holes: {all:?}"
+        );
 
         h.get_by_label("Remove 1").scroll_to_me();
         h.run_steps(2);
@@ -302,10 +405,18 @@ fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let after = stored_holes(&h.state().state);
-        assert_eq!(after.len(), all.len() - 1, "{label}: Enter on Remove 1 removes one hole");
+        assert_eq!(
+            after.len(),
+            all.len() - 1,
+            "{label}: Enter on Remove 1 removes one hole"
+        );
 
         undo(&mut h);
-        assert_eq!(stored_holes(&h.state().state).len(), all.len(), "{label}: one Undo restores the hole");
+        assert_eq!(
+            stored_holes(&h.state().state).len(),
+            all.len(),
+            "{label}: one Undo restores the hole"
+        );
     }
 }
 
@@ -314,7 +425,12 @@ fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
 #[test]
 fn each_click_selects_option_writes_its_own_pick_mode() {
     let (mut h, _name) = op_harness(OpType::Face, GeoPick::Face);
-    for (label, mode) in [("Edges", GeoPick::Edge), ("Vertices", GeoPick::Vertex), ("Models", GeoPick::Model), ("Faces", GeoPick::Face)] {
+    for (label, mode) in [
+        ("Edges", GeoPick::Edge),
+        ("Vertices", GeoPick::Vertex),
+        ("Models", GeoPick::Model),
+        ("Faces", GeoPick::Face),
+    ] {
         h.pick_choice("Click selects", label);
         assert_eq!(h.state().state.geo_pick, mode, "{label}");
     }

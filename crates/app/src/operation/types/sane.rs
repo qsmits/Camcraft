@@ -3,16 +3,14 @@
 use crate::machining2d::PocketStrategy;
 
 use crate::operation::types::params::OpParams;
-use crate::operation::types::sel::{lead_sane, FeatureSel};
+use crate::operation::types::sel::{FeatureSel, lead_sane};
 
 /// The refusal of pre-drilled entry on a kind that does not read it (#1449).
-pub const PREDRILLED_POCKET_ONLY: &str =
-    "pre-drilled entry is read by the 2D Pocket, the 2D Adaptive, the 3D Pocket and the Slot only so far - turn it off for this operation kind";
+pub const PREDRILLED_POCKET_ONLY: &str = "pre-drilled entry is read by the 2D Pocket, the 2D Adaptive, the 3D Pocket and the Slot only so far - turn it off for this operation kind";
 
 /// The refusal of the Adaptive strategy on 2D Pocket (#1517): Adaptive
 /// clearing lives in the 2D Adaptive operation only.
-pub const POCKET_ADAPTIVE_RETIRED: &str =
-    "Adaptive clearing lives in the 2D Adaptive operation now - use 2D Adaptive instead of Pocket with Adaptive";
+pub const POCKET_ADAPTIVE_RETIRED: &str = "Adaptive clearing lives in the 2D Adaptive operation now - use 2D Adaptive instead of Pocket with Adaptive";
 
 /// The refusal of a corner-arc radius no control can cut (#1733); the
 /// bound by the tool radius is the generator's (it owns the tool).
@@ -20,22 +18,48 @@ pub const ARC_RADIUS_DOOR: &str = "corner arc radius must be a number of at leas
 
 /// The refusal of arc turns under 2D Adaptive's Trochoidal method (#1733):
 /// its loops are arcs already, and the option is never silently dropped.
-pub const ARC_TURNS_TROCHOIDAL: &str =
-    "arc turns at corners are not available with the Trochoidal method - turn the option off or use Spiral";
+pub const ARC_TURNS_TROCHOIDAL: &str = "arc turns at corners are not available with the Trochoidal method - turn the option off or use Spiral";
 
 impl OpParams {
     /// The corner-arc option's door (#1733), for the kinds that carry it.
     fn arc_turn_refusal(&self) -> Option<&'static str> {
         let (on, radius, trochoidal) = match self {
             // #1759: Face, 2D Contour and Slot carry the option too.
-            OpParams::Pocket { blend_turns, blend_radius, .. }
-            | OpParams::Face { blend_turns, blend_radius, .. }
-            | OpParams::Contour { blend_turns, blend_radius, .. }
-            | OpParams::Slot { blend_turns, blend_radius, .. }
-            | OpParams::Offset2D { blend_turns, blend_radius, .. } => (*blend_turns, *blend_radius, false),
-            OpParams::Adaptive2D { blend_turns, blend_radius, method, .. } => {
-                (*blend_turns, *blend_radius, *method == crate::machining2d::AdaptiveMethod::Trochoidal)
+            OpParams::Pocket {
+                blend_turns,
+                blend_radius,
+                ..
             }
+            | OpParams::Face {
+                blend_turns,
+                blend_radius,
+                ..
+            }
+            | OpParams::Contour {
+                blend_turns,
+                blend_radius,
+                ..
+            }
+            | OpParams::Slot {
+                blend_turns,
+                blend_radius,
+                ..
+            }
+            | OpParams::Offset2D {
+                blend_turns,
+                blend_radius,
+                ..
+            } => (*blend_turns, *blend_radius, false),
+            OpParams::Adaptive2D {
+                blend_turns,
+                blend_radius,
+                method,
+                ..
+            } => (
+                *blend_turns,
+                *blend_radius,
+                *method == crate::machining2d::AdaptiveMethod::Trochoidal,
+            ),
             _ => return None,
         };
         if radius.is_some_and(|r| !(r.is_finite() && r >= crate::machining2d::MIN_BLEND_RADIUS)) {
@@ -49,9 +73,11 @@ impl OpParams {
     fn predrilled_elsewhere(&self) -> bool {
         !matches!(
             self,
-            OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. } | OpParams::Pocket3D { .. }
-        )
-            && self.links().is_some_and(|l| l.approach.predrilled)
+            OpParams::Pocket { .. }
+                | OpParams::Adaptive2D { .. }
+                | OpParams::Slot { .. }
+                | OpParams::Pocket3D { .. }
+        ) && self.links().is_some_and(|l| l.approach.predrilled)
     }
 
     /// A Bore's entry word: plunge, ramp or helix, by name otherwise.
@@ -72,10 +98,20 @@ impl OpParams {
     /// `None` keeps the commands' generic "not usable".
     #[must_use]
     pub fn stored_refusal(&self) -> Option<String> {
-        if matches!(self, OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. }) {
+        if matches!(
+            self,
+            OpParams::Pocket {
+                strategy: PocketStrategy::Adaptive,
+                ..
+            }
+        ) {
             return Some(POCKET_ADAPTIVE_RETIRED.into());
         }
-        if let Some(why) = self.tilt().and_then(|t| t.refusal()).or_else(|| self.floor_stock_refusal()) {
+        if let Some(why) = self
+            .tilt()
+            .and_then(|t| t.refusal())
+            .or_else(|| self.floor_stock_refusal())
+        {
             return Some(why);
         }
         if self.predrilled_elsewhere() {
@@ -109,7 +145,9 @@ impl OpParams {
         // feed-start heights, vertical retract feeds and Auto link parameters.
         if let Some(why) = self.link_param_refusal().or_else(|| {
             self.links()
-                .and_then(|l| camcraft_motion::fed_retract::retract_feed_refusal(l.approach.retract_feed))
+                .and_then(|l| {
+                    camcraft_motion::fed_retract::retract_feed_refusal(l.approach.retract_feed)
+                })
                 .map(str::to_owned)
         }) {
             return Some(why);
@@ -211,7 +249,8 @@ impl OpParams {
         // only; #4719: the retract feed by the 2-D Pocket only - set on another
         // kind either would be a silently dropped choice.
         // "Pre-drilled only" is read by the 2-D Pocket only.
-        let links_ok = links_ok && !self.predrilled_elsewhere() && self.predrilled_only_refusal().is_none();
+        let links_ok =
+            links_ok && !self.predrilled_elsewhere() && self.predrilled_only_refusal().is_none();
         let links_ok = links_ok && super::sane_one_kind::refusal(self).is_none(); // #7479
         // #1733: the corner-arc radius and the method that refuses it.
         let links_ok = links_ok && self.arc_turn_refusal().is_none();
@@ -221,7 +260,9 @@ impl OpParams {
         let links_ok = links_ok && self.typed_hole_refusal().is_none();
         // #1448 / #3339: every pick coordinate finite, in bounds, and within the cap.
         let links_ok = links_ok && self.path_picks().refusal().is_none();
-        tilt_ok && links_ok && self.floor_stock_refusal().is_none()
+        tilt_ok
+            && links_ok
+            && self.floor_stock_refusal().is_none()
             && match self {
             // The plasma door (#670): the parameter set's own sanity.
             OpParams::PlasmaProfile(p) => p.is_sane(),

@@ -27,9 +27,28 @@ fn notch_world(w: f64) -> (World, Pocket) {
 /// The same, with the notch reaching `reach` mm into the block.
 fn notch_world_at(w: f64, reach: f64) -> (World, Pocket) {
     let (world, mut h) = world_with(pocket_support::open_notch_block(w, reach, FLOOR, 10.0, 16));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 30.0, dy: 20.0, dz: 10.0 }, loc).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 30.0,
+                dy: 20.0,
+                dz: 10.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
     let p = only(&world);
     (world, p)
@@ -38,7 +57,11 @@ fn notch_world_at(w: f64, reach: f64) -> (World, Pocket) {
 /// The op `detect_pockets {create}` makes for `p`, as `kind`.
 fn notch_op(world: &World, p: &Pocket, kind: OpType) -> Operation {
     let plan = recognize::plan_operation(world, p, TOOL, None).expect("a plan");
-    let params = if kind == OpType::Pocket { plan.params } else { retype_params(&plan.params, kind as usize) };
+    let params = if kind == OpType::Pocket {
+        plan.params
+    } else {
+        retype_params(&plan.params, kind as usize)
+    };
     Operation {
         tool: TOOL.into(),
         src: plan.src,
@@ -58,7 +81,9 @@ fn notch_op(world: &World, p: &Pocket, kind: OpType) -> Operation {
 type Cut = (Vec<camcraft_app::cl::Move>, Vec<Warning>, Vec<String>);
 
 fn cut(world: &World, o: &Operation) -> Result<Cut, String> {
-    operation::generate(world, o, "").map(|(t, w)| (t.moves, w, t.notes)).map_err(|e| e.to_string())
+    operation::generate(world, o, "")
+        .map(|(t, w)| (t.moves, w, t.notes))
+        .map_err(|e| e.to_string())
 }
 
 #[test]
@@ -77,14 +102,26 @@ fn an_open_notch_wider_than_the_tool_is_cut_by_2d_and_3d_pocket() {
     let (world, p) = notch_world(3.5);
     for kind in [OpType::Pocket, OpType::Pocket3D] {
         let o = notch_op(&world, &p, kind);
-        let (moves, warnings, _notes) = cut(&world, &o).unwrap_or_else(|e| panic!("{kind:?}: the 3 mm tool fits the 3.5 mm notch: {e}"));
+        let (moves, warnings, _notes) = cut(&world, &o)
+            .unwrap_or_else(|e| panic!("{kind:?}: the 3 mm tool fits the 3.5 mm notch: {e}"));
         let bad: Vec<_> = warnings
             .iter()
-            .filter(|w| matches!(w, Warning::Gouge { .. } | Warning::ShankHit { part: true, .. } | Warning::SweepHit { part: true, .. } | Warning::RapidInPart { .. }))
+            .filter(|w| {
+                matches!(
+                    w,
+                    Warning::Gouge { .. }
+                        | Warning::ShankHit { part: true, .. }
+                        | Warning::SweepHit { part: true, .. }
+                        | Warning::RapidInPart { .. }
+                )
+            })
             .collect();
         assert!(bad.is_empty(), "{kind:?}: {bad:?}");
         let feeds: Vec<_> = moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
-        let floor: Vec<_> = feeds.iter().filter(|m| (m.to.z - FLOOR).abs() < 1e-6).collect();
+        let floor: Vec<_> = feeds
+            .iter()
+            .filter(|m| (m.to.z - FLOOR).abs() < 1e-6)
+            .collect();
         assert!(!floor.is_empty(), "{kind:?}: a pass on the floor");
         // The centre keeps 0.25 mm off each side wall inside the notch.
         // Past the mouth (Y 10) the nearest material is the end of a side
@@ -92,22 +129,38 @@ fn an_open_notch_wider_than_the_tool_is_cut_by_2d_and_3d_pocket() {
         // passes the mouth by half the radius at most (the #5185 open-edge
         // law of 2D Pocket).
         for m in feeds.iter().filter(|m| m.to.z < 10.0 - 1e-6) {
-            let ok = if m.to.y <= 10.0 { m.to.x.abs() <= 0.25 + 1e-3 } else { (1.75 - m.to.x.abs()).max(0.0).hypot(m.to.y - 10.0) >= 1.5 - 1e-3 && m.to.y <= 10.75 + 1e-2 };
+            let ok = if m.to.y <= 10.0 {
+                m.to.x.abs() <= 0.25 + 1e-3
+            } else {
+                (1.75 - m.to.x.abs()).max(0.0).hypot(m.to.y - 10.0) >= 1.5 - 1e-3
+                    && m.to.y <= 10.75 + 1e-2
+            };
             assert!(ok, "{kind:?}: off the side walls: {m:?}");
         }
         // ... and off the round end (centre Y 9.05, radius 1.75 - 1.5).
         let end = |m: &&&camcraft_app::cl::Move| m.to.x.hypot(m.to.y - 9.05);
-        assert!(floor.iter().all(|m| m.to.y >= 9.05 || end(m) <= 0.25 + 1e-3), "{kind:?}: off the round end");
+        assert!(
+            floor
+                .iter()
+                .all(|m| m.to.y >= 9.05 || end(m) <= 0.25 + 1e-3),
+            "{kind:?}: off the round end"
+        );
         // The floor is cleared from the round end out to the open edge.
         let lo = floor.iter().map(|m| m.to.y).fold(f64::INFINITY, f64::min);
-        let hi = floor.iter().map(|m| m.to.y).fold(f64::NEG_INFINITY, f64::max);
+        let hi = floor
+            .iter()
+            .map(|m| m.to.y)
+            .fold(f64::NEG_INFINITY, f64::max);
         // The centre's deepest point is Y 8.8 (9.05 - 0.25), a little
         // short of it on the arc's chords.
         assert!(lo <= 8.85, "{kind:?}: reaches the round end: {lo}");
         // 3D stops `OPEN_SLACK` (0.01 mm) inside an open edge (#1749).
         assert!(hi >= 10.0 - 0.011, "{kind:?}: reaches the open edge: {hi}");
         // 2D: the centre passes the open edge (#5185).
-        assert!(kind != OpType::Pocket || hi >= 10.0, "{kind:?}: passes the open edge: {hi}");
+        assert!(
+            kind != OpType::Pocket || hi >= 10.0,
+            "{kind:?}: passes the open edge: {hi}"
+        );
     }
 }
 
@@ -124,15 +177,31 @@ fn an_open_notch_narrower_than_the_tool_is_refused_by_name() {
     for kind in [OpType::Pocket, OpType::Pocket3D] {
         match cut(&world, &notch_op(&world, &p, kind)) {
             Ok((moves, warnings, notes)) => {
-                panic!("{kind:?}: a notch the tool cannot enter is refused, not cut from its mouth: {} moves, warnings {warnings:?}, notes {notes:?}", moves.len())
+                panic!(
+                    "{kind:?}: a notch the tool cannot enter is refused, not cut from its mouth: {} moves, warnings {warnings:?}, notes {notes:?}",
+                    moves.len()
+                )
             }
             Err(e) => {
-                assert!(e.contains("open notch"), "{kind:?}: the refusal names the notch: {e}");
-                assert!(e.contains("narrower than the 3.000 mm tool"), "{kind:?}: and the tool: {e}");
+                assert!(
+                    e.contains("open notch"),
+                    "{kind:?}: the refusal names the notch: {e}"
+                );
+                assert!(
+                    e.contains("narrower than the 3.000 mm tool"),
+                    "{kind:?}: and the tool: {e}"
+                );
                 // The notch's width, read back by bisection on the
                 // chorded offsets: 2.8 mm, said to 0.1 mm (2.7 here).
-                let w = e.split(" mm wide").next().and_then(|s| s.rsplit(' ').next()).and_then(|s| s.parse::<f64>().ok());
-                assert!(w.is_some_and(|w| (2.6..=2.8).contains(&w)), "{kind:?}: the notch width: {e}");
+                let w = e
+                    .split(" mm wide")
+                    .next()
+                    .and_then(|s| s.rsplit(' ').next())
+                    .and_then(|s| s.parse::<f64>().ok());
+                assert!(
+                    w.is_some_and(|w| (2.6..=2.8).contains(&w)),
+                    "{kind:?}: the notch width: {e}"
+                );
             }
         }
     }
@@ -152,15 +221,31 @@ fn a_short_open_notch_narrower_than_the_tool_is_refused_by_name() {
         for kind in [OpType::Pocket, OpType::Pocket3D] {
             match cut(&world, &notch_op(&world, &p, kind)) {
                 Ok((moves, warnings, notes)) => {
-                    panic!("{kind:?} {w} x {reach}: the rest of a notch the tool cannot enter is never left silently: {} moves, warnings {warnings:?}, notes {notes:?}", moves.len())
+                    panic!(
+                        "{kind:?} {w} x {reach}: the rest of a notch the tool cannot enter is never left silently: {} moves, warnings {warnings:?}, notes {notes:?}",
+                        moves.len()
+                    )
                 }
                 Err(e) => {
-                    assert!(e.contains("open notch"), "{kind:?} {w} x {reach}: the refusal names the notch: {e}");
-                    assert!(e.contains("narrower than the 3.000 mm tool"), "{kind:?} {w} x {reach}: and the tool: {e}");
+                    assert!(
+                        e.contains("open notch"),
+                        "{kind:?} {w} x {reach}: the refusal names the notch: {e}"
+                    );
+                    assert!(
+                        e.contains("narrower than the 3.000 mm tool"),
+                        "{kind:?} {w} x {reach}: and the tool: {e}"
+                    );
                     // The width said is the notch's own, to 0.1 mm or
                     // so (the review of PR #5293 on head 552a108e6).
-                    let said = e.split(" mm wide").next().and_then(|s| s.rsplit(' ').next()).and_then(|s| s.parse::<f64>().ok());
-                    assert!(said.is_some_and(|s| (w - 0.2..=w + 0.05).contains(&s)), "{kind:?} {w} x {reach}: the notch width: {e}");
+                    let said = e
+                        .split(" mm wide")
+                        .next()
+                        .and_then(|s| s.rsplit(' ').next())
+                        .and_then(|s| s.parse::<f64>().ok());
+                    assert!(
+                        said.is_some_and(|s| (w - 0.2..=w + 0.05).contains(&s)),
+                        "{kind:?} {w} x {reach}: the notch width: {e}"
+                    );
                 }
             }
         }
@@ -175,21 +260,40 @@ fn a_short_open_notch_narrower_than_the_tool_is_refused_by_name() {
 /// (3.3 x 2.0) is no error.
 #[test]
 fn a_short_open_notch_a_little_wider_than_the_tool_is_cut() {
-    for (w, reach) in [(3.1, 1.6), (3.1, 1.7), (3.5, 1.8), (3.5, 1.9), (3.3, 2.0), (3.3, 1.7), (3.3, 1.8), (3.5, 2.0), (3.5, 2.7)] {
+    for (w, reach) in [
+        (3.1, 1.6),
+        (3.1, 1.7),
+        (3.5, 1.8),
+        (3.5, 1.9),
+        (3.3, 2.0),
+        (3.3, 1.7),
+        (3.3, 1.8),
+        (3.5, 2.0),
+        (3.5, 2.7),
+    ] {
         let (world, p) = notch_world_at(w, reach);
         for kind in [OpType::Pocket, OpType::Pocket3D] {
-            let (moves, warnings, _notes) = cut(&world, &notch_op(&world, &p, kind)).unwrap_or_else(|e| panic!("{kind:?} {w} x {reach}: the 3 mm tool fits: {e}"));
+            let (moves, warnings, _notes) = cut(&world, &notch_op(&world, &p, kind))
+                .unwrap_or_else(|e| panic!("{kind:?} {w} x {reach}: the 3 mm tool fits: {e}"));
             if kind == OpType::Pocket {
                 // 2D Pocket plunges at the mouth, where about a third of
                 // the tool's width meets uncut notch stock (#6196, #5730,
                 // #6255). The advisory dive warning is correct: exactly
                 // one, move 2, one dive, and no other warning.
                 assert_eq!(warnings.len(), 1, "{kind:?} {w} x {reach}: {warnings:?}");
-                assert!(matches!(warnings[0], Warning::StandInDive { at: 2, dives: 1 }), "{kind:?} {w} x {reach}: {warnings:?}");
+                assert!(
+                    matches!(warnings[0], Warning::StandInDive { at: 2, dives: 1 }),
+                    "{kind:?} {w} x {reach}: {warnings:?}"
+                );
             } else {
                 assert!(warnings.is_empty(), "{kind:?} {w} x {reach}: {warnings:?}");
             }
-            assert!(moves.iter().any(|m| m.kind != MoveKind::Rapid && (m.to.z - FLOOR).abs() < 1e-6), "{kind:?} {w} x {reach}: a pass on the floor");
+            assert!(
+                moves
+                    .iter()
+                    .any(|m| m.kind != MoveKind::Rapid && (m.to.z - FLOOR).abs() < 1e-6),
+                "{kind:?} {w} x {reach}: a pass on the floor"
+            );
         }
     }
 }

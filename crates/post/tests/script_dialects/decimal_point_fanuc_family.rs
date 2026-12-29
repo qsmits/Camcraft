@@ -15,7 +15,7 @@
 use camcraft_post::cl::MoveKind;
 use camcraft_post::machine::{Coolant, Machine};
 use camcraft_post::post::{cnc, engine};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 const MILL_POSTS: &[&str] = &["fanuc", "haas", "mazak", "doosan-dnm"];
@@ -25,7 +25,9 @@ const MILL_POSTS: &[&str] = &["fanuc", "haas", "mazak", "doosan-dnm"];
 const LENGTH_WORDS: &[char] = &['X', 'Y', 'Z', 'I', 'J', 'K', 'R', 'A', 'B', 'C', 'U', 'W'];
 
 fn cps(stem: &str) -> String {
-    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts").join(format!("{stem}.cps"));
+    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/posts")
+        .join(format!("{stem}.cps"));
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
@@ -35,12 +37,22 @@ fn bare_lengths(program: &str) -> Vec<String> {
     let mut bad = Vec::new();
     for line in program.lines() {
         let t = line.trim();
-        if t.starts_with('(') || t.starts_with(';') || t.starts_with('%') || t.starts_with('#') || t.contains("IF[") {
+        if t.starts_with('(')
+            || t.starts_with(';')
+            || t.starts_with('%')
+            || t.starts_with('#')
+            || t.contains("IF[")
+        {
             continue;
         }
         let code = t.split('(').next().unwrap_or("");
         let words: Vec<&str> = code.split_whitespace().collect();
-        let motion = words.iter().any(|w| matches!(*w, "G00" | "G01" | "G02" | "G03" | "G0" | "G1" | "G2" | "G3"));
+        let motion = words.iter().any(|w| {
+            matches!(
+                *w,
+                "G00" | "G01" | "G02" | "G03" | "G0" | "G1" | "G2" | "G3"
+            )
+        });
         if !motion {
             continue;
         }
@@ -48,7 +60,11 @@ fn bare_lengths(program: &str) -> Vec<String> {
             let mut cs = w.chars();
             let Some(letter) = cs.next() else { continue };
             let rest: String = cs.collect();
-            let numeric = !rest.is_empty() && rest.trim_start_matches('-').chars().all(|c| c.is_ascii_digit());
+            let numeric = !rest.is_empty()
+                && rest
+                    .trim_start_matches('-')
+                    .chars()
+                    .all(|c| c.is_ascii_digit());
             if LENGTH_WORDS.contains(&letter) && numeric {
                 bad.push(format!("{w} in `{t}`"));
             }
@@ -77,13 +93,30 @@ ENDSECTION
 #[test]
 fn the_mill_posts_write_a_whole_number_length_with_its_point() {
     for stem in MILL_POSTS {
-        let out = engine::run(&cps(stem), &Value::Null, &mill_stream()).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        let out = engine::run(&cps(stem), &Value::Null, &mill_stream())
+            .unwrap_or_else(|e| panic!("{stem}: {e}"));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
-        assert!(out.program.contains("Z14."), "{stem}: the rapid to 14 mm keeps its point\n{}", out.program);
-        assert!(out.program.contains("Z-8."), "{stem}: a negative whole length keeps its point\n{}", out.program);
-        assert!(out.program.contains("X30."), "{stem}: an X word keeps its point\n{}", out.program);
+        assert!(
+            out.program.contains("Z14."),
+            "{stem}: the rapid to 14 mm keeps its point\n{}",
+            out.program
+        );
+        assert!(
+            out.program.contains("Z-8."),
+            "{stem}: a negative whole length keeps its point\n{}",
+            out.program
+        );
+        assert!(
+            out.program.contains("X30."),
+            "{stem}: an X word keeps its point\n{}",
+            out.program
+        );
         let bad = bare_lengths(&out.program);
-        assert!(bad.is_empty(), "{stem}: length words with no decimal point: {bad:?}\n{}", out.program);
+        assert!(
+            bad.is_empty(),
+            "{stem}: length words with no decimal point: {bad:?}\n{}",
+            out.program
+        );
     }
 }
 
@@ -103,10 +136,22 @@ ENDSECTION
         let out = engine::run_with(&cps(stem), &Value::Null, s, &json!({ "Units": "inch" }))
             .unwrap_or_else(|e| panic!("{stem}: {e}"));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
-        assert!(out.program.contains("G20"), "{stem}: an inch program\n{}", out.program);
-        assert!(out.program.contains("Z1.") && out.program.contains("Z-1."), "{stem}\n{}", out.program);
+        assert!(
+            out.program.contains("G20"),
+            "{stem}: an inch program\n{}",
+            out.program
+        );
+        assert!(
+            out.program.contains("Z1.") && out.program.contains("Z-1."),
+            "{stem}\n{}",
+            out.program
+        );
         let bad = bare_lengths(&out.program);
-        assert!(bad.is_empty(), "{stem}: length words with no decimal point: {bad:?}\n{}", out.program);
+        assert!(
+            bad.is_empty(),
+            "{stem}: length words with no decimal point: {bad:?}\n{}",
+            out.program
+        );
     }
 }
 
@@ -115,21 +160,43 @@ fn lathe_mch() -> Value {
         model: "TestBench lathe".into(),
         kind: Some("lathe".into()),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     })
 }
 
 fn mv(kind: MoveKind, x: f64, z: f64, feed: Option<f64>) -> cnc::Record {
-    cnc::Record::Move(cnc::MoveRec { kind, x, y: 0.0, z, feed, center: None, ccw: false, plane: Default::default(), abc: None })
+    cnc::Record::Move(cnc::MoveRec {
+        kind,
+        x,
+        y: 0.0,
+        z,
+        feed,
+        center: None,
+        ccw: false,
+        plane: Default::default(),
+        abc: None,
+    })
 }
 
 #[test]
 fn the_lathe_post_writes_a_whole_number_length_and_feed_per_rev_with_its_point() {
     let r = vec![
-        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
-        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
-        cnc::Record::Tool { number: 1, name: "TN-1600-0R8".into() },
+        cnc::Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(1000.0),
+        },
+        cnc::Record::Param {
+            name: "WorkOffset".into(),
+            value: json!("G54"),
+        },
+        cnc::Record::Tool {
+            number: 1,
+            name: "TN-1600-0R8".into(),
+        },
         cnc::Record::Section { begin: true },
         mv(MoveKind::Rapid, 15.0, 14.0, None),
         // 1000 mm/min at 1000 rpm is exactly 1 mm/rev: `F1.`, not `F1`.
@@ -138,11 +205,24 @@ fn the_lathe_post_writes_a_whole_number_length_and_feed_per_rev_with_its_point()
         mv(MoveKind::Rapid, 20.0, 14.0, None),
         cnc::Record::Section { begin: false },
     ];
-    let out = engine::run(&cps("fanuc-lathe"), &lathe_mch(), &cnc::serialize(&r)).unwrap_or_else(|e| panic!("{e}"));
+    let out = engine::run(&cps("fanuc-lathe"), &lathe_mch(), &cnc::serialize(&r))
+        .unwrap_or_else(|e| panic!("{e}"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.contains("X30. Z14."), "a diameter and a Z keep their points\n{}", out.program);
+    assert!(
+        out.program.contains("X30. Z14."),
+        "a diameter and a Z keep their points\n{}",
+        out.program
+    );
     assert!(out.program.contains("Z-8."), "{}", out.program);
-    assert!(out.program.contains("F1."), "a whole feed per rev keeps its point\n{}", out.program);
+    assert!(
+        out.program.contains("F1."),
+        "a whole feed per rev keeps its point\n{}",
+        out.program
+    );
     let bad = bare_lengths(&out.program);
-    assert!(bad.is_empty(), "length words with no decimal point: {bad:?}\n{}", out.program);
+    assert!(
+        bad.is_empty(),
+        "length words with no decimal point: {bad:?}\n{}",
+        out.program
+    );
 }

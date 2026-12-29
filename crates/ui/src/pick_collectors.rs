@@ -153,10 +153,24 @@ impl Collector {
     pub(crate) fn group(self) -> Option<crate::setup_groups::HomeGroup> {
         use crate::setup_groups::HomeGroup;
         match self {
-            Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::WcsAnchor | Collector::WcsCircle => Some(HomeGroup::WorkZero),
+            Collector::Axis
+            | Collector::Plane
+            | Collector::Wcs
+            | Collector::Points
+            | Collector::Cylinder
+            | Collector::Origin
+            | Collector::WcsAnchor
+            | Collector::WcsCircle => Some(HomeGroup::WorkZero),
             Collector::Text => Some(HomeGroup::Stock),
             Collector::Locate => Some(HomeGroup::Workholding),
-            Collector::ModelAlign | Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary | Collector::Measure => None,
+            Collector::ModelAlign
+            | Collector::TiltFace
+            | Collector::StartExit
+            | Collector::HolePick
+            | Collector::SheetTabs
+            | Collector::WireSync
+            | Collector::Boundary
+            | Collector::Measure => None,
         }
     }
 
@@ -285,7 +299,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::SheetTabs {
         crate::sheet_tab_pick::disarm(state);
     }
-    if next != Collector::Text && let Some(draft) = &mut state.sketch_ui.text {
+    if next != Collector::Text
+        && let Some(draft) = &mut state.sketch_ui.text
+    {
         draft.picking = false;
     }
     if next != Collector::WireSync {
@@ -338,7 +354,10 @@ mod tests {
     fn every_collector_takes_clicks_and_no_collector_takes_the_box_drag() {
         for c in ALL {
             assert!(c.accepts(Gesture::Click), "{c:?} takes clicks");
-            assert!(!c.accepts(Gesture::BoxDrag), "{c:?} leaves the box drag to the camera");
+            assert!(
+                !c.accepts(Gesture::BoxDrag),
+                "{c:?} leaves the box drag to the camera"
+            );
         }
         let state = State::new();
         assert_eq!(current(&state), None, "nothing collects in a fresh state");

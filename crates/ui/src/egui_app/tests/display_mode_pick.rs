@@ -12,7 +12,10 @@ type Toggled = egui::accesskit::Toggled;
 /// Open the Display mode flyout, if it is not open. The menu stands above
 /// the pill, so the topmost node of a label is the menu's row.
 pub(super) fn open_modes(h: &mut Harness<'static, ShellUi>) {
-    let shown = |h: &Harness<'static, ShellUi>| h.query_all_by_label(DisplayMode::Shaded.label()).any(|n| n.accesskit_node().toggled().is_some());
+    let shown = |h: &Harness<'static, ShellUi>| {
+        h.query_all_by_label(DisplayMode::Shaded.label())
+            .any(|n| n.accesskit_node().toggled().is_some())
+    };
     if !shown(h) {
         topmost(h, crate::egui_app::display_menu::GROUP_MODE).click();
         h.run_steps(3);
@@ -27,7 +30,10 @@ fn topmost<'a>(h: &'a Harness<'static, ShellUi>, label: &'a str) -> egui_kittest
 }
 
 /// The row of `mode` in the open flyout.
-pub(super) fn mode_row<'a>(h: &'a Harness<'static, ShellUi>, mode: DisplayMode) -> egui_kittest::Node<'a> {
+pub(super) fn mode_row<'a>(
+    h: &'a Harness<'static, ShellUi>,
+    mode: DisplayMode,
+) -> egui_kittest::Node<'a> {
     h.query_all_by_label(mode.label())
         .filter(|n| n.accesskit_node().toggled().is_some())
         .min_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y))
@@ -38,7 +44,10 @@ pub(super) fn mode_row<'a>(h: &'a Harness<'static, ShellUi>, mode: DisplayMode) 
 pub(super) fn checked_modes(h: &mut Harness<'static, ShellUi>) -> Vec<DisplayMode> {
     open_modes(h);
     let h = &*h;
-    DisplayMode::ALL.into_iter().filter(|m| mode_row(h, *m).accesskit_node().toggled() == Some(Toggled::True)).collect()
+    DisplayMode::ALL
+        .into_iter()
+        .filter(|m| mode_row(h, *m).accesskit_node().toggled() == Some(Toggled::True))
+        .collect()
 }
 
 /// Pick `mode` from the open menu, as a user does.

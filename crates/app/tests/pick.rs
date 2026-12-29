@@ -4,12 +4,15 @@
 //! Gate map (M4.4): covers app::commands, app::geometry, app::schema, geometry::geometry::stock.
 
 use camcraft_app::commands::{Command, ImportModel};
-use camcraft_app::geometry::{cube, Mesh, Point3, quat_from_yaw};
+use camcraft_app::geometry::{Mesh, Point3, cube, quat_from_yaw};
 use camcraft_app::schema::Location;
 use camcraft_app::{model, pick, world::new_world};
 
 fn cube_at(origin: Point3) -> Mesh {
-    cube(origin, Point3::new(origin.x + 1.0, origin.y + 1.0, origin.z + 1.0))
+    cube(
+        origin,
+        Point3::new(origin.x + 1.0, origin.y + 1.0, origin.z + 1.0),
+    )
 }
 
 #[test]
@@ -42,8 +45,14 @@ fn non_finite_ray_is_none_not_crash() {
     let world = new_world();
     ImportModel::from_mesh("a", cube_at(Point3::ZERO)).apply(&world);
     let nan = f64::NAN;
-    assert_eq!(pick::first_hit(&world, [nan, 0.0, 0.0], [0.0, 0.0, -1.0]), None);
-    assert_eq!(pick::first_hit(&world, [0.0, 0.0, 0.0], [f64::INFINITY, 0.0, 0.0]), None);
+    assert_eq!(
+        pick::first_hit(&world, [nan, 0.0, 0.0], [0.0, 0.0, -1.0]),
+        None
+    );
+    assert_eq!(
+        pick::first_hit(&world, [0.0, 0.0, 0.0], [f64::INFINITY, 0.0, 0.0]),
+        None
+    );
 }
 
 #[test]
@@ -89,14 +98,20 @@ fn first_hit_f_reports_facet_and_world_point() {
         panic!("the cube top is on the ray");
     };
     assert_eq!(name, "a");
-    assert!(facet < n_facets, "the index must be into this entity's facets");
+    assert!(
+        facet < n_facets,
+        "the index must be into this entity's facets"
+    );
     let near = |v: f64, w: f64| (v - w).abs() < 1e-9;
     assert!(
         near(xyz[0], 0.5) && near(xyz[1], 0.5) && near(xyz[2], 1.0),
         "world hit point on the top face, got {xyz:?}"
     );
     // The wrapper agrees about who was hit.
-    assert_eq!(pick::first_hit(&world, [0.5, 0.5, 10.0], [0.0, 0.0, -1.0]).as_deref(), Some("a"));
+    assert_eq!(
+        pick::first_hit(&world, [0.5, 0.5, 10.0], [0.0, 0.0, -1.0]).as_deref(),
+        Some("a")
+    );
 }
 
 #[test]
@@ -169,7 +184,11 @@ mod indexed {
 
     fn query(origin: [f64; 3], dir: [f64; 3]) -> PickQuery {
         PickQuery {
-            ray: PickRay { origin, dir, projection: Projection::Ortho },
+            ray: PickRay {
+                origin,
+                dir,
+                projection: Projection::Ortho,
+            },
             radius: 0.2,
             radius_per_depth: 0.0,
             kinds: PickKinds::FACES,
@@ -207,7 +226,9 @@ mod indexed {
                 assert_eq!(found.map(|(_, i, p)| (i, p)), linear, "{origin:?}, {dir:?}");
                 let feature = pick::pick_feature(&world, &query(origin, dir), |_| false);
                 let face = feature.map(|p| {
-                    let PickTarget::Face { facet, .. } = p.target else { panic!("expected face") };
+                    let PickTarget::Face { facet, .. } = p.target else {
+                        panic!("expected face")
+                    };
                     facet
                 });
                 assert_eq!(face, linear.map(|(i, _)| i), "{origin:?}, {dir:?}");
@@ -234,7 +255,14 @@ mod indexed {
         model::set_facets(&world, &part, blocks(24, 0.0).facets);
         let hit = |x| pick::first_hit(&world, [x, 7.0, 30.0], [0.0, 0.0, -1.0]).is_some();
         assert!(hit(8.0) && !hit(-8.0));
-        model::set_transform(&world, &part, Location { pos: Point3::ZERO, rot: quat_from_yaw(std::f64::consts::FRAC_PI_2) });
+        model::set_transform(
+            &world,
+            &part,
+            Location {
+                pos: Point3::ZERO,
+                rot: quat_from_yaw(std::f64::consts::FRAC_PI_2),
+            },
+        );
         assert!(!hit(8.0) && hit(-8.0));
     }
 
@@ -268,22 +296,32 @@ mod indexed {
             let mut shown = body.clone();
             let graph = Arc::make_mut(&mut shown.graph);
             let take = |x: f64| (x >= 480.0) == right;
-            graph.edges.retain(|&edge| take(body.graph.edge_ends(edge).expect("edge").0[0]));
+            graph
+                .edges
+                .retain(|&edge| take(body.graph.edge_ends(edge).expect("edge").0[0]));
             graph.points.retain(|p| take(p.at[0]));
             // Explicit centre snaps so this tier is exercised above its
             // linear cutoff even on this straight-edged mesh.
-            graph.arcs = graph.points.iter().map(|p| ArcCentre {
-                centre: p.at,
-                normal: [0.0, 0.0, 1.0],
-                radius: 1.0,
-                closed: true,
-                edges: vec![],
-            }).collect();
+            graph.arcs = graph
+                .points
+                .iter()
+                .map(|p| ArcCentre {
+                    centre: p.at,
+                    normal: [0.0, 0.0, 1.0],
+                    radius: 1.0,
+                    closed: true,
+                    edges: vec![],
+                })
+                .collect();
             assert!(graph.points.len() > 64 && graph.edges.len() > 64 && graph.arcs.len() > 64);
             shown
         };
         let (left, right) = (partition(false), partition(true));
-        for (kinds, x) in [(PickKinds::POINTS, 0.0), (PickKinds::CENTRES, 0.0), (PickKinds::EDGES, 10.0)] {
+        for (kinds, x) in [
+            (PickKinds::POINTS, 0.0),
+            (PickKinds::CENTRES, 0.0),
+            (PickKinds::EDGES, 10.0),
+        ] {
             let hit = |body: &PickBody, at| {
                 let mut q = query([at, 0.0, 30.0], [0.0, 0.0, -1.0]);
                 q.kinds = kinds;
@@ -300,11 +338,16 @@ mod indexed {
     #[test]
     fn prepared_picks_reuse_the_graph_until_the_mesh_or_source_faces_change() {
         use camcraft_app::geometry::{Triangle, cylinder};
-        use camcraft_app::pick::{EdgeUnit, PickBody, SourcePartition, pick_bodies, prepare_picks, selection_of};
+        use camcraft_app::pick::{
+            EdgeUnit, PickBody, SourcePartition, pick_bodies, prepare_picks, selection_of,
+        };
         use std::sync::Arc;
         use std::time::{Duration, Instant};
 
-        assert!(!prepare_picks(&blocks(1, 0.0).facets, None), "small meshes need no worker");
+        assert!(
+            !prepare_picks(&blocks(1, 0.0).facets, None),
+            "small meshes need no worker"
+        );
         let mesh = |x| {
             let mut tris = blocks(342, x).facets.to_vec();
             tris.extend_from_slice(&cylinder(20.0, 10.0, 48).facets);
@@ -312,17 +355,29 @@ mod indexed {
         };
         let ready = |tris: &Arc<[Triangle]>, source: Option<&SourcePartition>| {
             let start = Instant::now();
-            assert!(prepare_picks(tris, source), "new large mesh or new partition must start work");
+            assert!(
+                prepare_picks(tris, source),
+                "new large mesh or new partition must start work"
+            );
             while prepare_picks(tris, source) {
-                assert!(start.elapsed() < Duration::from_secs(60), "pick worker did not land");
+                assert!(
+                    start.elapsed() < Duration::from_secs(60),
+                    "pick worker did not land"
+                );
                 std::thread::sleep(Duration::from_millis(2));
             }
             let digests = model::feature_digests();
             let _ = model::features_of_shared(tris);
             assert_eq!(digests, model::feature_digests());
             let body = PickBody::sourced("part", Arc::clone(tris), Location::default(), source);
-            assert!(!prepare_picks(tris, source), "a still frame started a worker");
-            assert!(Arc::ptr_eq(&body.graph, &pick::feature_graph_shared_in(tris, source)));
+            assert!(
+                !prepare_picks(tris, source),
+                "a still frame started a worker"
+            );
+            assert!(Arc::ptr_eq(
+                &body.graph,
+                &pick::feature_graph_shared_in(tris, source)
+            ));
             body
         };
         let hit = |b: &PickBody, at, kinds| {
@@ -334,7 +389,10 @@ mod indexed {
         let a = ready(&original, None);
         let top = [50.0, 10.0, 20.0];
         let face = hit(&a, top, PickKinds::FACES).expect("top");
-        assert!(matches!(face.target, PickTarget::Face { facet: 2, .. }), "first facet wins a tie");
+        assert!(
+            matches!(face.target, PickTarget::Face { facet: 2, .. }),
+            "first facet wins a tie"
+        );
         let edge = hit(&a, [50.0, 0.0, 20.0], PickKinds::EDGES).expect("top edge");
         assert!(matches!(edge.target, PickTarget::Edge { .. }));
         assert!(selection_of(&a.graph, &edge, EdgeUnit::Run).is_some());
@@ -351,7 +409,10 @@ mod indexed {
         let mut seam = query([20.0, 0.0, 5.0], [-1.0, 0.0, 0.0]);
         seam.kinds = PickKinds::EDGES;
         assert!(pick_bodies(std::slice::from_ref(&b), &seam).is_none());
-        let faces: Vec<_> = shifted.iter().map(|t| u32::from(t.a.y + t.b.y + t.c.y < 0.0)).collect();
+        let faces: Vec<_> = shifted
+            .iter()
+            .map(|t| u32::from(t.a.y + t.b.y + t.c.y < 0.0))
+            .collect();
         let split = SourcePartition::of_tri_face(&faces);
         let c = ready(&shifted, Some(&split));
         assert!(!Arc::ptr_eq(&b.graph, &c.graph));

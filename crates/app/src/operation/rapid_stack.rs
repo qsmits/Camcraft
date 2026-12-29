@@ -54,16 +54,49 @@ const SAME: f64 = 1e-6;
 
 impl TrueStock {
     /// For the operation; `boxed`: its stock is judged as the box round it.
-    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, src: &super::SrcRef, boxed: bool) -> Self {
-        let cover = if boxed { None } else { super::round_cover::of(world, setup, src) };
+    pub(super) fn of(
+        world: &flecs_ecs::prelude::World,
+        op_name: &str,
+        setup: Option<&str>,
+        src: &super::SrcRef,
+        boxed: bool,
+    ) -> Self {
+        let cover = if boxed {
+            None
+        } else {
+            super::round_cover::of(world, setup, src)
+        };
         let carried = boxed.then(|| Carried::of(world, op_name, setup)).flatten();
         let places = crate::rest::places(world, op_name);
-        let (too_many, stretch) = (places.len() > MOST_COPIES, crate::rest::pitch_stretch(world));
+        let (too_many, stretch) = (
+            places.len() > MOST_COPIES,
+            crate::rest::pitch_stretch(world),
+        );
         if places == [[0.0; 3]] || too_many {
-            return Self { carried, cover, boxed, places: Vec::new(), too_many, cut_before: false, stretch, cuts: None, behind: ClippedBlocks::NONE };
+            return Self {
+                carried,
+                cover,
+                boxed,
+                places: Vec::new(),
+                too_many,
+                cut_before: false,
+                stretch,
+                cuts: None,
+                behind: ClippedBlocks::NONE,
+            };
         }
         let cut_before = boxed && crate::rest::cut_before(world, op_name, setup);
-        Self { carried, cover, boxed, places, too_many, cut_before, stretch, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok(), behind: ClippedBlocks::NONE }
+        Self {
+            carried,
+            cover,
+            boxed,
+            places,
+            too_many,
+            cut_before,
+            stretch,
+            cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok(),
+            behind: ClippedBlocks::NONE,
+        }
     }
 
     /// The raw solid is a box round what stands (#8770): that box is read.
@@ -78,7 +111,17 @@ impl TrueStock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), cover: self.cover.as_ref().map(|c| frame.local_facets(c)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cut_before: self.cut_before, stretch: self.stretch, cuts: None, behind: self.behind.in_plane(frame) }
+        Self {
+            carried: self.carried.as_ref().map(|c| c.in_plane(frame)),
+            cover: self.cover.as_ref().map(|c| frame.local_facets(c)),
+            boxed: self.boxed,
+            places: self.places.iter().map(turned).collect(),
+            too_many: self.too_many,
+            cut_before: self.cut_before,
+            stretch: self.stretch,
+            cuts: None,
+            behind: self.behind.in_plane(frame),
+        }
     }
 
     /// How the places see the blocks: the shift of each place from each block.
@@ -97,7 +140,10 @@ impl TrueStock {
                 blocks.push(*c);
             }
         }
-        let mut out: Vec<[f64; 3]> = blocks.iter().flat_map(|b| self.places.iter().map(|c| from(c, b))).collect();
+        let mut out: Vec<[f64; 3]> = blocks
+            .iter()
+            .flat_map(|b| self.places.iter().map(|c| from(c, b)))
+            .collect();
         out.push([0.0; 3]);
         out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         out.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(a, b)| (a - b).abs() < SAME));
@@ -109,11 +155,24 @@ impl TrueStock {
     /// the solids are the stock and not a box round it. `cover`: the one solid
     /// as it is read. The mesh itself decides which copies share a block: two
     /// covers can meet where the rounds in them do not.
-    fn at_copies(&self, solids: &[&[Triangle]], cover: Option<&[Triangle]>, true_shape: bool, reach: Span) -> Option<Vec<Vec<Triangle>>> {
+    fn at_copies(
+        &self,
+        solids: &[&[Triangle]],
+        cover: Option<&[Triangle]>,
+        true_shape: bool,
+        reach: Span,
+    ) -> Option<Vec<Vec<Triangle>>> {
         if self.too_many {
             return None;
         }
-        let shifts = self.shifts(|v| true_shape && !self.cut_before && self.behind.shared(v) && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v, self.stretch))));
+        let shifts = self.shifts(|v| {
+            true_shape
+                && !self.cut_before
+                && self.behind.shared(v)
+                && solids
+                    .iter()
+                    .any(|a| solids.iter().any(|b| share_a_point(a, b, v, self.stretch)))
+        });
         let mut out = Vec::new();
         for f in cover.map_or_else(|| solids.to_vec(), |c| vec![c]) {
             let own = Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]));
@@ -122,7 +181,11 @@ impl TrueStock {
                     continue;
                 }
                 let to = |p: Point3| Point3::new(p.x - c[0], p.y - c[1], p.z - c[2]);
-                out.push(f.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect());
+                out.push(
+                    f.iter()
+                        .map(|t| Triangle::new(to(t.a), to(t.b), to(t.c)))
+                        .collect(),
+                );
             }
         }
         (out.len() <= MOST_COPIES).then_some(out)
@@ -133,24 +196,40 @@ impl TrueStock {
 /// is no proof that there is none. Two that would be clear of each other with a
 /// shift that is `stretch` times as long stand beside each other (#9402).
 pub(super) fn share_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3], stretch: f64) -> bool {
-    [stretch, 1.0].iter().all(|by| meet_in_a_point(a, b, v.map(|x| x * by)))
+    [stretch, 1.0]
+        .iter()
+        .all(|by| meet_in_a_point(a, b, v.map(|x| x * by)))
 }
 
 fn meet_in_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3]) -> bool {
     let ends = |f: &[Triangle]| crate::setup_align::bounds(f.iter().flat_map(|t| [t.a, t.b, t.c]));
-    let (Some(p), Some(q)) = (ends(a), ends(b)) else { return false };
-    let lo = [p.min.x.max(q.min.x + v[0]), p.min.y.max(q.min.y + v[1]), p.min.z.max(q.min.z + v[2])];
-    let hi = [p.max.x.min(q.max.x + v[0]), p.max.y.min(q.max.y + v[1]), p.max.z.min(q.max.z + v[2])];
+    let (Some(p), Some(q)) = (ends(a), ends(b)) else {
+        return false;
+    };
+    let lo = [
+        p.min.x.max(q.min.x + v[0]),
+        p.min.y.max(q.min.y + v[1]),
+        p.min.z.max(q.min.z + v[2]),
+    ];
+    let hi = [
+        p.max.x.min(q.max.x + v[0]),
+        p.max.y.min(q.max.y + v[1]),
+        p.max.z.min(q.max.z + v[2]),
+    ];
     if (0..3).any(|k| lo[k] + SAME >= hi[k]) {
         return false;
     }
     // The middle first; no point is on a plane of symmetry.
     const PARTS: [f64; 5] = [0.503, 0.307, 0.709, 0.103, 0.911];
     let at = |k: usize, f: f64| lo[k] + f * (hi[k] - lo[k]);
-    PARTS.iter().any(|z| PARTS.iter().any(|y| PARTS.iter().any(|x| {
-        let p = Point3::new(at(0, *x), at(1, *y), at(2, *z));
-        inside(a, p) && inside(b, Point3::new(p.x - v[0], p.y - v[1], p.z - v[2]))
-    })))
+    PARTS.iter().any(|z| {
+        PARTS.iter().any(|y| {
+            PARTS.iter().any(|x| {
+                let p = Point3::new(at(0, *x), at(1, *y), at(2, *z));
+                inside(a, p) && inside(b, Point3::new(p.x - v[0], p.y - v[1], p.z - v[2]))
+            })
+        })
+    })
 }
 
 /// Is `p` in the closed shell `f`? The line along Z through it goes out through
@@ -170,7 +249,11 @@ fn inside(f: &[Triangle], p: Point3) -> bool {
         if u == 0.0 || v == 0.0 || w == 0.0 {
             return false;
         }
-        if (u * t.a.z + v * t.b.z + w * t.c.z) / all > p.z { up += 1 } else { down += 1 }
+        if (u * t.a.z + v * t.b.z + w * t.c.z) / all > p.z {
+            up += 1
+        } else {
+            down += 1
+        }
     }
     up % 2 == 1 && down % 2 == 1
 }
@@ -181,8 +264,15 @@ pub(super) struct Span(pub(super) [f64; 4]);
 
 impl Span {
     pub(super) fn of(points: impl Iterator<Item = Point3>) -> Self {
-        let none = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-        Self(points.fold(none, |s, p| [s[0].min(p.x), s[1].min(p.y), s[2].max(p.x), s[3].max(p.y)]))
+        let none = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        Self(points.fold(none, |s, p| {
+            [s[0].min(p.x), s[1].min(p.y), s[2].max(p.x), s[3].max(p.y)]
+        }))
     }
 
     pub(super) fn moved(self, v: [f64; 2]) -> Self {
@@ -197,7 +287,12 @@ impl Span {
 
     pub(super) fn meet(self, o: Self) -> Self {
         let (s, o) = (self.0, o.0);
-        Self([s[0].max(o[0]), s[1].max(o[1]), s[2].min(o[2]), s[3].min(o[3])])
+        Self([
+            s[0].max(o[0]),
+            s[1].max(o[1]),
+            s[2].min(o[2]),
+            s[3].min(o[3]),
+        ])
     }
 
     /// A box that is not known meets each other one.
@@ -213,8 +308,17 @@ impl Span {
 ///
 /// # Errors
 /// A solid or a lattice that cannot be read.
-fn past_the_first(path: &Toolpath, cx: &VerifyContext, at: &[usize], (solids, first): (&[Vec<Triangle>], &[Triangle]), cuts: Option<&crate::rest::SharedCuts>) -> Result<Option<Dexel>, String> {
-    let ends = at.iter().filter_map(|i| path.moves.get(*i)).flat_map(|m| [m.from, m.to]);
+fn past_the_first(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    at: &[usize],
+    (solids, first): (&[Vec<Triangle>], &[Triangle]),
+    cuts: Option<&crate::rest::SharedCuts>,
+) -> Result<Option<Dexel>, String> {
+    let ends = at
+        .iter()
+        .filter_map(|i| path.moves.get(*i))
+        .flat_map(|m| [m.from, m.to]);
     let stock = Span::of(solids.iter().flatten().flat_map(|t| [t.a, t.b, t.c]));
     let area = Span::of(ends).grown(widest(cx) + 1.0).meet(stock);
     let [x0, y0, x1, y1] = area.0;
@@ -222,7 +326,9 @@ fn past_the_first(path: &Toolpath, cx: &VerifyContext, at: &[usize], (solids, fi
         return Ok(None);
     }
     // The side that the holder law has where no grid is ahead.
-    let cell = (cx.tool.radius / 8.0).clamp(0.05, 1.0).max((x1 - x0).max(y1 - y0) / 1000.0);
+    let cell = (cx.tool.radius / 8.0)
+        .clamp(0.05, 1.0)
+        .max((x1 - x0).max(y1 - y0) / 1000.0);
     let lattice = Dexel::block(x0, y0, x1, y1, cx.stock_top_z, cell).map_err(|e| e.to_string())?;
     let mut all: Option<DeclaredGaps> = None;
     for solid in solids {
@@ -233,10 +339,13 @@ fn past_the_first(path: &Toolpath, cx: &VerifyContext, at: &[usize], (solids, fi
         };
     }
     let air = lattice.with_tops(&vec![f64::NEG_INFINITY; lattice.nx * lattice.ny]);
-    all.map(|gaps| gaps.fill(&air, |dex| match cuts {
-        Some(cuts) => cuts.cut(dex),
-        None => Ok(dex),
-    })).transpose()
+    all.map(|gaps| {
+        gaps.fill(&air, |dex| match cuts {
+            Some(cuts) => cuts.cut(dex),
+            None => Ok(dex),
+        })
+    })
+    .transpose()
 }
 
 /// The box round `facets`.
@@ -247,7 +356,10 @@ fn box_round(facets: &[Triangle]) -> Option<Vec<Triangle>> {
 
 /// The largest radius of a shank or a holder that the law reads.
 fn widest(cx: &VerifyContext) -> f64 {
-    verify::wide_bands(cx.tool, cx.cutter, cx.model_excess).iter().map(|(_, r)| *r).fold(0.0, f64::max)
+    verify::wide_bands(cx.tool, cx.cutter, cx.model_excess)
+        .iter()
+        .map(|(_, r)| *r)
+        .fold(0.0, f64::max)
 }
 
 /// The solids that a carried stock is inside of, and the largest distance that
@@ -261,18 +373,30 @@ impl Carried {
     /// For the setup of `op_name`; `None` when no stock is carried, or when the
     /// shape or the mesh error of one of its stocks is not known. Then the box
     /// round the stock stands.
-    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>) -> Option<Self> {
-        let stocks = crate::rest::carried_solids(world, op_name, setup).ok().flatten()?;
+    pub(super) fn of(
+        world: &flecs_ecs::prelude::World,
+        op_name: &str,
+        setup: Option<&str>,
+    ) -> Option<Self> {
+        let stocks = crate::rest::carried_solids(world, op_name, setup)
+            .ok()
+            .flatten()?;
         let mut error = 0.0_f64;
         for (setup, _) in &stocks {
             error = error.max(super::contour_stock::allowance(world, setup.as_deref())?);
         }
-        Some(Self { solids: stocks.into_iter().map(|(_, facets)| facets).collect(), error })
+        Some(Self {
+            solids: stocks.into_iter().map(|(_, facets)| facets).collect(),
+            error,
+        })
     }
 
     /// The same in the frame of a 3+2 plane.
     pub(super) fn in_plane(&self, frame: &crate::cl::TiltedFrame) -> Self {
-        Self { solids: self.solids.iter().map(|s| frame.local_facets(s)).collect(), error: self.error }
+        Self {
+            solids: self.solids.iter().map(|s| frame.local_facets(s)).collect(),
+            error: self.error,
+        }
     }
 }
 
@@ -311,47 +435,114 @@ pub(super) fn judge(
 ) {
     // #9258: a round is read to its true circle. Where it does not stand upright
     // the circle is over the top of the mesh too.
-    let cover = raw.carried.cover.as_deref().filter(|_| raw.known && raw.solid.is_some());
+    let cover = raw
+        .carried
+        .cover
+        .as_deref()
+        .filter(|_| raw.known && raw.solid.is_some());
     let stock = cover.or(raw.solid);
-    let stock_top_z = cover.into_iter().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(cx.stock_top_z, f64::max);
-    let cx = &VerifyContext { model_excess: raw.excess, stock_top_z, ..cx.clone() };
+    let stock_top_z = cover
+        .into_iter()
+        .flatten()
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+        .fold(cx.stock_top_z, f64::max);
+    let cx = &VerifyContext {
+        model_excess: raw.excess,
+        stock_top_z,
+        ..cx.clone()
+    };
     let solid = stock.filter(|_| raw.known);
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
     // #9056: the leaning rapids, on the same reading of the stock at the first place.
     let leaning = verify::leaning_stack_suspects(path, cx);
-    let TrueStock { carried, boxed, places, too_many, .. } = raw.carried;
+    let TrueStock {
+        carried,
+        boxed,
+        places,
+        too_many,
+        ..
+    } = raw.carried;
     if places.is_empty() && !too_many {
         if let Some(carried) = carried {
-            suspects = verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
+            suspects =
+                verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
         }
     } else if let Some((mesh, first)) = raw.solid.zip(stock) {
-        let (solids, error) = carried.as_ref().map_or_else(|| (vec![mesh], 0.0), |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error));
-        let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
+        let (solids, error) = carried.as_ref().map_or_else(
+            || (vec![mesh], 0.0),
+            |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error),
+        );
+        let cx = &VerifyContext {
+            model_excess: cx.model_excess.max(0.0) + error,
+            ..cx.clone()
+        };
         // A mesh of unknown fidelity gives its outline, as at the first place: the box round it.
         let known = raw.known || carried.is_some();
-        let round: Vec<Vec<Triangle>> = if known { Vec::new() } else { solids.iter().filter_map(|s| box_round(s)).collect() };
-        let solids = if known { solids } else { round.iter().map(Vec::as_slice).collect() };
+        let round: Vec<Vec<Triangle>> = if known {
+            Vec::new()
+        } else {
+            solids.iter().filter_map(|s| box_round(s)).collect()
+        };
+        let solids = if known {
+            solids
+        } else {
+            round.iter().map(Vec::as_slice).collect()
+        };
         let true_shape = carried.is_some() || known && !boxed;
-        let reach = Span::of(path.moves.iter().flat_map(|m| [m.from, m.to])).grown(widest(cx) + 1.0);
+        let reach =
+            Span::of(path.moves.iter().flat_map(|m| [m.from, m.to])).grown(widest(cx) + 1.0);
         let solids = raw.carried.at_copies(&solids, cover, true_shape, reach);
         // Along a tilted tool a copy can stand lower than the first place.
-        let tops = solids.iter().flatten().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
-        let cx = &VerifyContext { stock_top_z: tops.fold(cx.stock_top_z, f64::max), ..cx.clone() };
+        let tops = solids
+            .iter()
+            .flatten()
+            .flatten()
+            .flat_map(|t| [t.a.z, t.b.z, t.c.z]);
+        let cx = &VerifyContext {
+            stock_top_z: tops.fold(cx.stock_top_z, f64::max),
+            ..cx.clone()
+        };
         let lateral = verify::rapid_stack_suspects(path, cx, None);
         let read = solids.filter(|s| error.is_finite() && verify::closed_solids(s));
-        let unproved = |of: &[usize]| read.as_ref().map_or_else(|| of.to_vec(), |s| if s.is_empty() { Vec::new() } else { verify::rapid_stack_unproved(path, cx, s, 0.0, of) });
+        let unproved = |of: &[usize]| {
+            read.as_ref().map_or_else(
+                || of.to_vec(),
+                |s| {
+                    if s.is_empty() {
+                        Vec::new()
+                    } else {
+                        verify::rapid_stack_unproved(path, cx, s, 0.0, of)
+                    }
+                },
+            )
+        };
         let struck = unproved(&lateral);
-        match read.as_ref().map(|s| past_the_first(path, cx, &struck, (s, first), raw.carried.cuts.as_ref())) {
+        match read
+            .as_ref()
+            .map(|s| past_the_first(path, cx, &struck, (s, first), raw.carried.cuts.as_ref()))
+        {
             Some(Ok(None)) => {}
             Some(Ok(Some(grid))) => {
-                let standing = StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) };
+                let standing = StandingStock {
+                    solid: None,
+                    outline: None,
+                    facets: None,
+                    prior: Some(&Columns::of_grid(&grid)),
+                };
                 verify::rapid_stack_hits(path, cx, bodies, &struck, &standing, warns);
             }
             // What cannot be read clears no rapid.
             None | Some(Err(_)) => {
-                let named = |at: usize| warns.iter().any(|w| matches!(*w, Warning::ShankHit { at: i, .. } | Warning::RapidInStock { at: i } if i == at));
+                let named = |at: usize| {
+                    warns.iter().any(|w| matches!(*w, Warning::ShankHit { at: i, .. } | Warning::RapidInStock { at: i } if i == at))
+                };
                 let new: Vec<usize> = struck.iter().copied().filter(|at| !named(*at)).collect();
-                warns.extend(new.into_iter().map(|at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }));
+                warns.extend(new.into_iter().map(|at| Warning::ShankHit {
+                    at,
+                    part: false,
+                    point: None,
+                    short_mm: 0.0,
+                }));
             }
         }
         // A mesh of unknown fidelity clears nothing.
@@ -364,18 +555,35 @@ pub(super) fn judge(
     }
     // The setup's own grid starts at the top of the carried stock. A block that
     // the setup declares higher is not in it, so it proves no air there (#9049).
-    let raw_top = raw.solid.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
+    let raw_top = raw.solid.map_or(cx.stock_top_z, |s| {
+        s.iter()
+            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+            .fold(f64::NEG_INFINITY, f64::max)
+    });
     let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
-    let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
+    let dex = prior.and_then(|p| {
+        if p.sure().is_some() {
+            p.sure()
+        } else {
+            p.setup_sure().filter(holds_the_top)
+        }
+    });
     let columns = dex.map(Columns::of_grid);
     // The projected outline: a Stock source has none in its context, and
     // its region is the operation's own, not the block's. It is joined from
     // slices, so the facets are read beside it (#9350).
     let outline = match (&columns, stock) {
-        (None, Some(s)) => slice::project(s, FOOTPRINT_SAMPLES).ok().filter(|r| !r.is_empty()),
+        (None, Some(s)) => slice::project(s, FOOTPRINT_SAMPLES)
+            .ok()
+            .filter(|r| !r.is_empty()),
         _ => None,
     };
-    let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: columns.as_ref() };
+    let standing = StandingStock {
+        solid,
+        outline: outline.as_ref(),
+        facets: stock,
+        prior: columns.as_ref(),
+    };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
     verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
 }

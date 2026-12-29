@@ -65,7 +65,9 @@ impl ImportModel {
 
     /// SolidCraft's face names over the facets of a `.sc` design (#3915);
     /// `None` otherwise. The record is handed over by an `Arc` clone.
-    pub fn source_faces(&self) -> Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>> {
+    pub fn source_faces(
+        &self,
+    ) -> Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>> {
         self.source_faces.clone()
     }
 

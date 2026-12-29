@@ -9,7 +9,7 @@ use super::tools::Tool;
 use crate::commands::SetSetupProbeWorkOffset;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_setup_probe_work_offset",

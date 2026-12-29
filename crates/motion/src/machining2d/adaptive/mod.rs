@@ -79,32 +79,41 @@ mod wall;
 use crate::geo2d::{Point2, Region};
 use crate::load::{deg_at_rim, load_at_rim};
 
+pub(crate) use guard::first_crossing;
 pub(crate) use kernel::{central_point, preferred_seed, widest_point};
 pub(crate) use star::corner_radius;
 use star::orbit_radius;
-pub(crate) use guard::first_crossing;
 pub(crate) use troch_plan::{plan as plan_trochoid, seed as trochoid_seed};
 
-pub(crate) use lift::Travel;
 pub(crate) use air_rings::plan_from_air;
+pub(crate) use lift::Travel;
 pub(crate) use lift_link::Return;
 pub(crate) use loops::boundary_dist;
 pub(crate) use medial::{Spine, spine as medial_spine};
-pub(crate) use thin::{THIN_PLAN_NOTE_PREFIX, ThinOutcome, ThinWallPolicy, plan_thin_aware};
 /// The plan's chord sagitta (`morph`): the finest tessellation the
 /// pocket family posts, which `quality` walks arcs at.
 pub(crate) use morph::SAG as PLAN_SAG;
+pub(crate) use thin::{THIN_PLAN_NOTE_PREFIX, ThinOutcome, ThinWallPolicy, plan_thin_aware};
 
 use super::GenError;
 use raster::Raster;
-pub use rest::{REST_HELD_BACK_NOTE_PREFIX, REST_STOCK_FILM, RestStock, StockFloor, rest_adaptive, rest_held_back_move, rest_levels};
+pub use rest::{
+    REST_HELD_BACK_NOTE_PREFIX, REST_STOCK_FILM, RestStock, StockFloor, rest_adaptive,
+    rest_held_back_move, rest_levels,
+};
 
 /// The worst contact angle a trial walk read, and where.
 type Worst = (f64, Point2);
 /// An open round on trial: the cut, its link, the stock, the reading.
 type RoundTrial = (Vec<Point2>, Option<Vec<Point2>>, Raster, Worst);
 /// A wall lap on trial, with the corner rest its rounding leaves.
-type LapTrial = (Vec<Point2>, Option<Vec<Point2>>, Raster, Worst, Option<(Point2, f64)>);
+type LapTrial = (
+    Vec<Point2>,
+    Option<Vec<Point2>>,
+    Raster,
+    Worst,
+    Option<(Point2, f64)>,
+);
 
 /// Step ladder: fractions of the optimal width a round may try.
 const STEPS: [f64; 8] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22];
@@ -112,7 +121,9 @@ const STEPS: [f64; 8] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22];
 /// The spiral's deeper ladder: out of a small bore the convex-path law
 /// (Stori & Wright) wants steps far under the nominal width, and a
 /// closed revolution there is cheap to plan.
-const SPIRAL_STEPS: [f64; 11] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22, 0.15, 0.1, 0.07];
+const SPIRAL_STEPS: [f64; 11] = [
+    1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22, 0.15, 0.1, 0.07,
+];
 
 /// Where no step of the ladder holds the load, the least overload up
 /// to this multiple of it is cut (and named) rather than left standing.
@@ -211,14 +222,25 @@ struct Planner<'a> {
 
 /// Plan the area `reach` (the material the cutter can reach) from the
 /// legal center area `center`.
-pub(crate) fn plan(reach: &Region, center: &Region, s: &AdaptiveSpec) -> Result<AdaptivePlan, GenError> {
+pub(crate) fn plan(
+    reach: &Region,
+    center: &Region,
+    s: &AdaptiveSpec,
+) -> Result<AdaptivePlan, GenError> {
     plan_within(reach, center, s, budget::Work::default())
 }
 
 /// [`plan`], its growth held to the `work` budget's limits.
-fn plan_within(reach: &Region, center: &Region, s: &AdaptiveSpec, work: budget::Work) -> Result<AdaptivePlan, GenError> {
+fn plan_within(
+    reach: &Region,
+    center: &Region,
+    s: &AdaptiveSpec,
+    work: budget::Work,
+) -> Result<AdaptivePlan, GenError> {
     if !(s.r > 0.0 && s.load > 0.0 && s.bore >= 0.0 && s.smooth >= 0.0 && s.tol > -0.5) {
-        return Err(GenError::Invalid("adaptive plan needs positive radius and load".into()));
+        return Err(GenError::Invalid(
+            "adaptive plan needs positive radius and load".into(),
+        ));
     }
     let h = 2.0 * s.r / GRID_PER_D;
     let ras = Raster::from_region(reach, h, s.r)?;
@@ -268,7 +290,8 @@ fn plan_within(reach: &Region, center: &Region, s: &AdaptiveSpec, work: budget::
     } else {
         // Round 3: the area grown as one ring family (channels, islands);
         // where it cannot be, the engagement fronts plan it.
-        let (walk, notes, ras, worst) = (p.walk.clone(), p.plan.notes.len(), p.ras.clone(), p.worst);
+        let (walk, notes, ras, worst) =
+            (p.walk.clone(), p.plan.notes.len(), p.ras.clone(), p.worst);
         let mut grown = grow::Grown::Unfit;
         for (k, scale) in MARGIN_SCALES.iter().enumerate() {
             (p.walk, p.ras, p.worst) = (walk.clone(), ras.clone(), worst);
@@ -282,7 +305,11 @@ fn plan_within(reach: &Region, center: &Region, s: &AdaptiveSpec, work: budget::
         if let Some(why) = p.refused.take() {
             // Past the budget: no plan, the refusal named (`pocket_hsm`
             // hands the area to the Offset rings).
-            return Ok(AdaptivePlan { refused: Some(why), notes: std::mem::take(&mut p.plan.notes), ..AdaptivePlan::default() });
+            return Ok(AdaptivePlan {
+                refused: Some(why),
+                notes: std::mem::take(&mut p.plan.notes),
+                ..AdaptivePlan::default()
+            });
         }
         if grown != grow::Grown::Done {
             (p.walk, p.ras, p.worst) = (walk, ras, worst);
@@ -355,8 +382,8 @@ impl Planner<'_> {
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod lift_tests;
+#[cfg(test)]
+mod tests;
 #[cfg(test)]
 mod troch_tests;

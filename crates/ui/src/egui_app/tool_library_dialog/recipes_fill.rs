@@ -25,7 +25,11 @@ pub(crate) fn rotating(kind: ToolKind) -> bool {
     is_spun_kind(kind)
         && !matches!(
             kind,
-            ToolKind::Torch | ToolKind::Waterjet | ToolKind::Electrode | ToolKind::Wire | ToolKind::Probe
+            ToolKind::Torch
+                | ToolKind::Waterjet
+                | ToolKind::Electrode
+                | ToolKind::Wire
+                | ToolKind::Probe
         )
 }
 
@@ -33,7 +37,8 @@ pub(crate) fn rotating(kind: ToolKind) -> bool {
 /// diameter or the spindle speed is not above zero.
 #[must_use]
 pub(crate) fn surface_speed(d: f64, rpm: f64) -> Option<f64> {
-    (d > 0.0 && rpm > 0.0 && d.is_finite() && rpm.is_finite()).then(|| tool_cutting_inverse::surface_speed(d, rpm))
+    (d > 0.0 && rpm > 0.0 && d.is_finite() && rpm.is_finite())
+        .then(|| tool_cutting_inverse::surface_speed(d, rpm))
 }
 
 /// Feed per tooth, mm: fz = F / (n x z). `None` when the spindle speed
@@ -41,7 +46,8 @@ pub(crate) fn surface_speed(d: f64, rpm: f64) -> Option<f64> {
 #[must_use]
 pub(crate) fn feed_per_tooth(feed: f64, rpm: f64, flutes: Option<u32>) -> Option<f64> {
     let z = flutes.filter(|z| *z > 0)?;
-    (rpm > 0.0 && rpm.is_finite() && feed.is_finite()).then(|| tool_cutting_inverse::feed_per_tooth(feed, rpm, z))
+    (rpm > 0.0 && rpm.is_finite() && feed.is_finite())
+        .then(|| tool_cutting_inverse::feed_per_tooth(feed, rpm, z))
 }
 
 /// Whether `rows` has a plain row that names material `m`.
@@ -88,7 +94,11 @@ pub(crate) fn suggest_refusal(t: &ToolUi) -> Option<String> {
 /// row's stepdown and stepover stay. The machine's stated spindle range
 /// and feed ceiling clamp the numbers, as on the operation page. Writes
 /// only the draft; `Err` names why the table cannot speak.
-pub(crate) fn suggest(t: &mut ToolUi, m: WorkMaterial, machine: Option<&Machine>) -> Result<(), String> {
+pub(crate) fn suggest(
+    t: &mut ToolUi,
+    m: WorkMaterial,
+    machine: Option<&Machine>,
+) -> Result<(), String> {
     if let Some(why) = suggest_refusal(t) {
         return Err(why);
     }
@@ -99,7 +109,11 @@ pub(crate) fn suggest(t: &mut ToolUi, m: WorkMaterial, machine: Option<&Machine>
     if !(s.rpm > 0.0 && s.feed > 0.0) {
         return Err(format!("the table gives no speed for {}", m.label()));
     }
-    match t.cutting.iter_mut().find(|r| r.material == Some(m) && !r.is_recipe()) {
+    match t
+        .cutting
+        .iter_mut()
+        .find(|r| r.material == Some(m) && !r.is_recipe())
+    {
         Some(row) => {
             row.rpm = s.rpm;
             row.feed = s.feed;
@@ -112,7 +126,9 @@ pub(crate) fn suggest(t: &mut ToolUi, m: WorkMaterial, machine: Option<&Machine>
 /// #4337: the materials that "Add material…" offers - each one that no
 /// plain row of the draft names yet.
 pub(crate) fn addable(rows: &[CuttingRow]) -> impl Iterator<Item = WorkMaterial> + '_ {
-    WorkMaterial::ALL.into_iter().filter(|m| !names_material(rows, *m))
+    WorkMaterial::ALL
+        .into_iter()
+        .filter(|m| !names_material(rows, *m))
 }
 
 /// #4337: "Add material…": a row for `m`, starting from the draft's own
@@ -130,7 +146,8 @@ pub(crate) fn add_material(t: &mut ToolUi, m: WorkMaterial) -> bool {
 /// default row is its own running speed, and a torch or nozzle recipe
 /// belongs to its kind.
 pub(crate) fn copyable(rows: &[CuttingRow]) -> impl Iterator<Item = &CuttingRow> {
-    rows.iter().filter(|r| r.material.is_some() && !r.is_recipe())
+    rows.iter()
+        .filter(|r| r.material.is_some() && !r.is_recipe())
 }
 
 /// "Copy from tool": each plain material row of `from` replaces the
@@ -140,7 +157,11 @@ pub(crate) fn copyable(rows: &[CuttingRow]) -> impl Iterator<Item = &CuttingRow>
 pub(crate) fn copy_rows(t: &mut ToolUi, from: &[CuttingRow]) -> usize {
     let mut n = 0;
     for src in copyable(from) {
-        match t.cutting.iter_mut().find(|r| r.material == src.material && !r.is_recipe()) {
+        match t
+            .cutting
+            .iter_mut()
+            .find(|r| r.material == src.material && !r.is_recipe())
+        {
             Some(row) => *row = *src,
             None => t.cutting.push(*src),
         }
@@ -176,16 +197,30 @@ mod tests {
             rows.iter().map(|r| is_marked(r, doc, named)).collect()
         };
         assert_eq!(marks(Some(WorkMaterial::Brass)), [false, true]);
-        assert_eq!(marks(Some(WorkMaterial::MildSteel)), [true, false], "no row names it: the default row runs");
+        assert_eq!(
+            marks(Some(WorkMaterial::MildSteel)),
+            [true, false],
+            "no row names it: the default row runs"
+        );
         assert_eq!(marks(None), [false, false]);
     }
 
     #[test]
     fn add_material_adds_one_row_for_a_new_material() {
-        let mut t = ToolUi { rpm: 9000.0, feed: 900.0, ..ToolUi::default() };
+        let mut t = ToolUi {
+            rpm: 9000.0,
+            feed: 900.0,
+            ..ToolUi::default()
+        };
         assert!(add_material(&mut t, WorkMaterial::Brass));
-        assert_eq!(t.cutting, [CuttingRow::plain(Some(WorkMaterial::Brass), 9000.0, 900.0)]);
-        assert!(!add_material(&mut t, WorkMaterial::Brass), "a material has one row");
+        assert_eq!(
+            t.cutting,
+            [CuttingRow::plain(Some(WorkMaterial::Brass), 9000.0, 900.0)]
+        );
+        assert!(
+            !add_material(&mut t, WorkMaterial::Brass),
+            "a material has one row"
+        );
         assert_eq!(t.cutting.len(), 1);
         assert!(addable(&t.cutting).all(|m| m != WorkMaterial::Brass));
         assert_eq!(addable(&t.cutting).count(), WorkMaterial::ALL.len() - 1);

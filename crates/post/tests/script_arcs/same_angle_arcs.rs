@@ -22,7 +22,7 @@
 //! camcraft_post::post::arc_guard, camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 use crate::reader;
@@ -48,17 +48,22 @@ const MILLS: &[&str] = &[
 ];
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    std::fs::read_to_string(repo(rel))
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 fn machine(stem: &str) -> Value {
     if stem == "heidenhain-klartext" {
         let rel = "assets/machines/fehlmann-picomax55.mch";
-        let parsed = camcraft_post::machine::parse_mch(&read(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let parsed =
+            camcraft_post::machine::parse_mch(&read(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
         return camcraft_post::post::machine::mirror(&parsed);
     }
     json!({"name": "ARC MILL", "spindleMax": 12000, "safeRetractZ": 0})
@@ -74,8 +79,15 @@ fn post(stem: &str, stream: &str, unit: &str) -> String {
 
 fn units(stem: &str) -> Vec<&'static str> {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    let line = cps.lines().find(|l| l.starts_with("programUnits")).unwrap_or("");
-    if line.split('"').nth(1).unwrap_or("").contains("inch") { vec!["mm", "inch"] } else { vec!["mm"] }
+    let line = cps
+        .lines()
+        .find(|l| l.starts_with("programUnits"))
+        .unwrap_or("");
+    if line.split('"').nth(1).unwrap_or("").contains("inch") {
+        vec!["mm", "inch"]
+    } else {
+        vec!["mm"]
+    }
 }
 
 /// One witness: the start (micrometres), the record's end and its centre.
@@ -163,10 +175,26 @@ fn fanuc_and_linuxcnc_post_a_same_angle_arc_as_a_straight_move() {
         ("linuxcnc", &INCH, "X0.401"),
     ] {
         let got = post(stem, &stream(case, true), case.unit);
-        assert!(arc_blocks(&got, false).is_empty(), "{stem} {}: an arc block:\n{got}", case.unit);
-        assert!(got.ends_with("warnings: []\n"), "{stem} {}: {got}", case.unit);
-        assert!(got.lines().any(|l| l.contains("G01") || l.contains("G1 ")), "{stem} {}: no straight move:\n{got}", case.unit);
-        assert!(got.contains(end), "{stem} {}: the move ends at {end}:\n{got}", case.unit);
+        assert!(
+            arc_blocks(&got, false).is_empty(),
+            "{stem} {}: an arc block:\n{got}",
+            case.unit
+        );
+        assert!(
+            got.ends_with("warnings: []\n"),
+            "{stem} {}: {got}",
+            case.unit
+        );
+        assert!(
+            got.lines().any(|l| l.contains("G01") || l.contains("G1 ")),
+            "{stem} {}: no straight move:\n{got}",
+            case.unit
+        );
+        assert!(
+            got.contains(end),
+            "{stem} {}: the move ends at {end}:\n{got}",
+            case.unit
+        );
     }
 }
 
@@ -197,16 +225,28 @@ fn every_post_writes_a_same_angle_arc_as_its_straight_move() {
     for stem in ["fanuc-lathe", "tormach-lathe"] {
         let lathe = json!({"name": "ARC LATHE", "spindleMax": 4000});
         let cps = read(&format!("assets/posts/{stem}.cps"));
-        let run = |arc: bool| match engine::run_with(&cps, &lathe, &lathe_stream(arc), &json!({ "Units": "mm" })) {
+        let run = |arc: bool| match engine::run_with(
+            &cps,
+            &lathe,
+            &lathe_stream(arc),
+            &json!({ "Units": "mm" }),
+        ) {
             Ok(out) => format!("{}--- warnings: {:?}\n", out.program, out.warnings),
             Err(e) => format!("--- error: {e}\n"),
         };
         let (got, want) = (run(true), run(false));
-        if !want.lines().any(|l| l.starts_with("G01 X24.02 ") || l.starts_with("G1 X24.02 ")) {
-            failures.push(format!("{stem} mm: the reference has no feed move to X24.02\n{want}"));
+        if !want
+            .lines()
+            .any(|l| l.starts_with("G01 X24.02 ") || l.starts_with("G1 X24.02 "))
+        {
+            failures.push(format!(
+                "{stem} mm: the reference has no feed move to X24.02\n{want}"
+            ));
         }
         if !arc_blocks(&got, true).is_empty() || got != want {
-            failures.push(format!("{stem} mm: not the straight move\n--- got\n{got}--- want\n{want}"));
+            failures.push(format!(
+                "{stem} mm: not the straight move\n--- got\n{got}--- want\n{want}"
+            ));
         }
     }
     for &stem in MILLS {
@@ -216,7 +256,9 @@ fn every_post_writes_a_same_angle_arc_as_its_straight_move() {
             let want = post(stem, &stream(case, false), unit);
             if stem == "tinyg" && unit == "mm" {
                 if arc_blocks(&got, false).len() != 1 {
-                    failures.push(format!("{stem} {unit}: the visible arc is not one arc block\n{got}"));
+                    failures.push(format!(
+                        "{stem} {unit}: the visible arc is not one arc block\n{got}"
+                    ));
                 }
                 continue;
             }
@@ -251,7 +293,11 @@ fn a_same_angle_arc_about_the_written_incremental_centre_posts_as_its_straight_m
             if stem == "tinyg" && unit == "mm" {
                 continue;
             }
-            let case = if unit == "inch" { &INCH_OFFSET } else { &MM_OFFSET };
+            let case = if unit == "inch" {
+                &INCH_OFFSET
+            } else {
+                &MM_OFFSET
+            };
             let got = post(stem, &stream_dir(case, true, "CW"), unit);
             let want = post(stem, &stream_dir(case, false, "CW"), unit);
             checked += 1;
@@ -260,10 +306,19 @@ fn a_same_angle_arc_about_the_written_incremental_centre_posts_as_its_straight_m
             // Y0.2001), and the witness is not on one ray there. It is the
             // short CW arc that the record states.
             if stem == "tormach" || stem == "linuxcnc" {
-                let words = if unit == "inch" { "I-0.0011 J0.0001" } else { "I-0.011 J0.001" };
+                let words = if unit == "inch" {
+                    "I-0.0011 J0.0001"
+                } else {
+                    "I-0.011 J0.001"
+                };
                 let arcs = arc_blocks(&got, false);
-                if arcs.len() != 1 || !arcs[0].line.starts_with("G2 ") || !arcs[0].line.contains(words) {
-                    failures.push(format!("{stem} {unit}: not the one G2 block with {words}\n{got}"));
+                if arcs.len() != 1
+                    || !arcs[0].line.starts_with("G2 ")
+                    || !arcs[0].line.contains(words)
+                {
+                    failures.push(format!(
+                        "{stem} {unit}: not the one G2 block with {words}\n{got}"
+                    ));
                 }
                 continue;
             }
@@ -280,7 +335,12 @@ fn a_same_angle_arc_about_the_written_incremental_centre_posts_as_its_straight_m
     assert!(checked >= 20, "only {checked} post and unit pairs ran");
     // The review's own blocks: Fanuc mm wrote G02 X10.01 Y5. Z5.5 I-0.011 J0.
     let fanuc = post("fanuc", &stream_dir(&MM_OFFSET, true, "CW"), "mm");
-    assert!(fanuc.lines().any(|l| l.contains("G01") && l.contains("X10.01 Y5.")), "{fanuc}");
+    assert!(
+        fanuc
+            .lines()
+            .any(|l| l.contains("G01") && l.contains("X10.01 Y5.")),
+        "{fanuc}"
+    );
 }
 
 /// The rule itself: the written ends differ, but the written end is on the

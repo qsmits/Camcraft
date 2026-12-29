@@ -10,13 +10,18 @@
 //! Gate map (#1313): covers camcraft_sim::verify (sweep, turn_cells,
 //! reach).
 
-use camcraft_sim::cl::{angles_to_axis, Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{Move, MoveKind, Toolpath, angles_to_axis};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+    let pts = vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ];
     match Loop::new(pts).and_then(|l| Region::new(vec![l])) {
         Ok(r) => r,
         Err(e) => panic!("region: {e:?}"),
@@ -24,14 +29,33 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 }
 
 fn path(moves: Vec<Move>) -> Toolpath {
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
+    Toolpath {
+        moves,
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    }
 }
 
 /// A slim 6 mm cutter with 100 mm of flute and no shank band: the one
 /// band the reach laws judge is the holder (r 4, 4 long), standing
 /// 100 mm above the tip.
 fn long_reach() -> ToolGeom {
-    ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 100.0, shank_radius: 3.0, shank_len: 0.0, holder_radius: 4.0, holder_len: 4.0 }
+    ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 100.0,
+        shank_radius: 3.0,
+        shank_len: 0.0,
+        holder_radius: 4.0,
+        holder_len: 4.0,
+    }
 }
 
 /// The band stack's reports for a one-move path turning from home to
@@ -51,7 +75,12 @@ fn swing(to_deg: f64) -> Vec<Warning> {
         z_tol: 1e-6,
         ..Default::default()
     };
-    let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, -95.0), Point3::new(0.0, 0.0, -100.0), Some(300.0));
+    let mut m = Move::new(
+        MoveKind::Feed,
+        Point3::new(0.0, 0.0, -95.0),
+        Point3::new(0.0, 0.0, -100.0),
+        Some(300.0),
+    );
     m.axis = angles_to_axis([0.0, to_deg, 0.0]);
     assert!(m.axis.is_some());
     verify(&path(vec![m]), &cx)
@@ -107,11 +136,20 @@ fn a_prior_reread_keeps_the_conviction_of_a_return_home() {
     let stock = rect(-10.0, -10.0, 60.0, 10.0);
     let tool = long_reach();
     let feed = |from_z, to_z, deg| {
-        let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, from_z), Point3::new(0.0, 0.0, to_z), Some(300.0));
+        let mut m = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, from_z),
+            Point3::new(0.0, 0.0, to_z),
+            Some(300.0),
+        );
         m.axis = angles_to_axis([0.0, deg, 0.0]);
         m
     };
-    let p = path(vec![feed(300.0, 300.0, 80.0), feed(300.0, -110.0, 80.0), feed(-110.0, -111.0, 0.0)]);
+    let p = path(vec![
+        feed(300.0, 300.0, 80.0),
+        feed(300.0, -110.0, 80.0),
+        feed(-110.0, -111.0, 0.0),
+    ]);
     let cx = VerifyContext {
         region: &region,
         stock: Some(&stock),
@@ -136,13 +174,38 @@ fn a_prior_reread_keeps_the_conviction_of_a_return_home() {
         }
     }
     // Control: with all stock faced to Z-20 the swing home still meets it.
-    let faced = verify(&p, &VerifyContext { stock_top_z: -20.0, ..cx });
-    assert!(faced.iter().any(|w| matches!(w, Warning::SweepHit { at: 2, .. })), "{faced:?}");
-    let raw = verify(&p, &cx);
-    assert!(raw.iter().any(|w| matches!(w, Warning::ShankHit { at: 2, part: true, .. })), "{raw:?}");
-    let with_prior = verify_bodies_with_prior(&p, &cx, &[], || Some(Columns::of_grid(&prior)), 1e-3);
+    let faced = verify(
+        &p,
+        &VerifyContext {
+            stock_top_z: -20.0,
+            ..cx
+        },
+    );
     assert!(
-        with_prior.iter().any(|w| matches!(w, Warning::ShankHit { at: 2, .. } | Warning::SweepHit { at: 2, .. })),
+        faced
+            .iter()
+            .any(|w| matches!(w, Warning::SweepHit { at: 2, .. })),
+        "{faced:?}"
+    );
+    let raw = verify(&p, &cx);
+    assert!(
+        raw.iter().any(|w| matches!(
+            w,
+            Warning::ShankHit {
+                at: 2,
+                part: true,
+                ..
+            }
+        )),
+        "{raw:?}"
+    );
+    let with_prior =
+        verify_bodies_with_prior(&p, &cx, &[], || Some(Columns::of_grid(&prior)), 1e-3);
+    assert!(
+        with_prior.iter().any(|w| matches!(
+            w,
+            Warning::ShankHit { at: 2, .. } | Warning::SweepHit { at: 2, .. }
+        )),
         "the prior must not erase the return home's collision: {with_prior:?}"
     );
 }

@@ -8,7 +8,9 @@
 //! Provenance: stepped pocket fixture from `machining3d::interlevel_descent`
 //! and #9407; no vendor material.
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
@@ -21,10 +23,28 @@ use camcraft_app::{model, posting};
 use camcraft_motion::links::Link;
 
 fn box_tris(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let v = |i: usize| {
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut t = Vec::with_capacity(12);
-    for q in [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)] {
+    for q in [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ] {
         t.extend(q);
     }
     t
@@ -38,26 +58,55 @@ fn stepped_pocket_mesh() -> Mesh {
 }
 
 fn parse_word(line: &str, key: char) -> Option<f64> {
-    line.split_whitespace()
-        .find_map(|tok| tok.strip_prefix(key).and_then(|num| num.parse::<f64>().ok()))
+    line.split_whitespace().find_map(|tok| {
+        tok.strip_prefix(key)
+            .and_then(|num| num.parse::<f64>().ok())
+    })
 }
 
 #[test]
 fn pocket3d_keep_down_arc_transition_posts_and_stops_hop_rapids_at_plunge_height() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", stepped_pocket_mesh()));
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 14.4, dy: 10.4, dz: 12.0 }, Location::default()).expect("stock"),
+        ImportModel::from_mesh("part", stepped_pocket_mesh()),
     );
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 14.4,
+                dy: 10.4,
+                dz: 12.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     tool.diameter = 6.35;
     tool.corner_r = 0.0;
     tool.flute_len = 25.0;
     tool.shank_d = 6.35;
     let tool_name = "EM-635";
-    h.execute(&world, AddTool::new(&world, tool_name, Tool { center_cutting: true, ..tool }).expect("tool"));
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            tool_name,
+            Tool {
+                center_cutting: true,
+                ..tool
+            },
+        )
+        .expect("tool"),
+    );
 
     let mut params = seed_params(OpType::Pocket3D.ordinal());
     let OpParams::Pocket3D {
@@ -94,12 +143,27 @@ fn pocket3d_keep_down_arc_transition_posts_and_stops_hop_rapids_at_plunge_height
     links.approach.helix_pitch = 0.4;
     links.approach.plunge_height = 2.0;
 
-    h.execute(&world, CreateOperation::new(&world, "P3D", tool_name, SrcRef::Entity("part".into()), params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "P3D").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "P3D",
+            tool_name,
+            SrcRef::Entity("part".into()),
+            params,
+        )
+        .expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "P3D").expect("generate"),
+    );
     let e = model::find_by_name(&world, "P3D").expect("op");
     assert_eq!(status_of(&world, &e), OpStatus::Ok);
 
-    let gcode = posting::post_setup_unwritten(&world).expect("the 3D Pocket job must post clean").program;
+    let gcode = posting::post_setup_unwritten(&world)
+        .expect("the 3D Pocket job must post clean")
+        .program;
     let mut modal_rapid = true;
     let mut cur_z = 22.0_f64;
     let mut lowest_cut_z = 12.0_f64;
@@ -130,5 +194,8 @@ fn pocket3d_keep_down_arc_transition_posts_and_stops_hop_rapids_at_plunge_height
             cur_z = z;
         }
     }
-    assert!(saw_keep_down_hop_plunge, "expected posted G01 plunge from rapid margin after hop");
+    assert!(
+        saw_keep_down_hop_plunge,
+        "expected posted G01 plunge from rapid margin after hop"
+    );
 }

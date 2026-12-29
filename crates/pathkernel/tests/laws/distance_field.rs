@@ -60,7 +60,10 @@ fn closed_4(q: Point2) -> f64 {
     if dphi <= a1 + a2 {
         return len;
     }
-    let (tan_s, tan_q) = ((d * d - R_PIN * R_PIN).sqrt(), (e * e - R_PIN * R_PIN).sqrt());
+    let (tan_s, tan_q) = (
+        (d * d - R_PIN * R_PIN).sqrt(),
+        (e * e - R_PIN * R_PIN).sqrt(),
+    );
     tan_s + R_PIN * (dphi - a1 - a2) + tan_q
 }
 
@@ -68,7 +71,9 @@ fn closed_4(q: Point2) -> f64 {
 fn samples(f: &DistanceField) -> Vec<Point2> {
     let (mut seed, mut out) = (0x2545_f491_4f6c_dd1d_u64, Vec::new());
     let mut next = || {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 11) as f64 / (1u64 << 53) as f64
     };
     while out.len() < 10_000 {
@@ -101,8 +106,16 @@ fn distance_field_control_4_matches_the_closed_form_at_10000_points() {
             worst = (off, q);
         }
     }
-    assert!(worst.0 <= TOL, "g is off the closed form by {} at {:?}", worst.0, worst.1);
-    assert!(f.g(p(0.0, 5.0)).is_none() && f.g(p(50.0, 0.0)).is_none(), "no g inside the pin or outside the pocket");
+    assert!(
+        worst.0 <= TOL,
+        "g is off the closed form by {} at {:?}",
+        worst.0,
+        worst.1
+    );
+    assert!(
+        f.g(p(0.0, 5.0)).is_none() && f.g(p(50.0, 0.0)).is_none(),
+        "no g inside the pin or outside the pocket"
+    );
     assert!(f.g(f.at()).is_some_and(|v| v.abs() <= 1e-12), "g(S) = 0");
 }
 
@@ -111,7 +124,15 @@ fn distance_field_control_4_matches_the_closed_form_at_10000_points() {
 /// nodes that S sees. Also the count of nodes.
 fn grid_off(f: &DistanceField, h: f64, seen: bool) -> (f64, usize, Point2) {
     let step = (1.0 / h).round() as usize;
-    let grid = march(in_annulus, f.at(), -46.0, -46.0, h, (92.0 / h).round() as usize + 1, 1.0);
+    let grid = march(
+        in_annulus,
+        f.at(),
+        -46.0,
+        -46.0,
+        h,
+        (92.0 / h).round() as usize + 1,
+        1.0,
+    );
     let (mut worst, mut count, mut at) = (0.0_f64, 0, p(0.0, 0.0));
     for i in (0..grid.n).step_by(step) {
         for j in (0..grid.n).step_by(step) {
@@ -140,44 +161,94 @@ fn distance_field_control_4_agrees_with_a_fast_marching_grid() {
     for (h, seen, least) in [(0.1, true, 1500), (0.05, false, 3000)] {
         let (worst, count, at) = grid_off(f, h, seen);
         assert!(count > least, "grid {h}: {count} nodes compared");
-        assert!(worst <= 0.15, "grid {h}: the grid and the field differ by {worst} at {at:?}");
+        assert!(
+            worst <= 0.15,
+            "grid {h}: the grid and the field differ by {worst} at {at:?}"
+        );
     }
 }
 
 /// The distance from `q` to the exact arc of `c`.
 fn to_piece(q: Point2, c: &Piece) -> f64 {
     let a = (q.y - c.centre().y).atan2(q.x - c.centre().x);
-    let (lo, sweep) = if c.sweep() >= 0.0 { (c.start(), c.sweep()) } else { (c.start() + c.sweep(), -c.sweep()) };
-    if (a - lo).rem_euclid(TAU) <= sweep { (dist(q, c.centre()) - c.radius()).abs() } else { dist(q, c.point(0.0)).min(dist(q, c.point(1.0))) }
+    let (lo, sweep) = if c.sweep() >= 0.0 {
+        (c.start(), c.sweep())
+    } else {
+        (c.start() + c.sweep(), -c.sweep())
+    };
+    if (a - lo).rem_euclid(TAU) <= sweep {
+        (dist(q, c.centre()) - c.radius()).abs()
+    } else {
+        dist(q, c.point(0.0)).min(dist(q, c.point(1.0)))
+    }
 }
 
 #[test]
 fn distance_field_control_4_fronts_are_exact_and_one_step_apart() {
     let f = field4();
     let n = ((largest_4() - RHO0) / STEP).floor() as usize + 1;
-    assert_eq!(f.fronts().len(), n, "the fronts rho0 .. up to the largest g {}", largest_4());
+    assert_eq!(
+        f.fronts().len(),
+        n,
+        "the fronts rho0 .. up to the largest g {}",
+        largest_4()
+    );
     let clearing = control4();
     let clearing = clearing.planar().unwrap().center();
     let mut stepped = 0;
     for (k, front) in f.fronts().iter().enumerate() {
-        assert!((front.rho() - (RHO0 + k as f64 * STEP)).abs() <= 1e-9, "front {k}: rho {}", front.rho());
+        assert!(
+            (front.rho() - (RHO0 + k as f64 * STEP)).abs() <= 1e-9,
+            "front {k}: rho {}",
+            front.rho()
+        );
         let next = f.fronts().get(k + 1);
         for piece in front.branches().iter().flat_map(|b| b.pieces()) {
-            assert!(piece.radius() > 0.0 && piece.sweep() != 0.0, "front {k}: {piece:?}");
+            assert!(
+                piece.radius() > 0.0 && piece.sweep() != 0.0,
+                "front {k}: {piece:?}"
+            );
             for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
                 let q = piece.point(t);
-                assert!((closed_4(q) - front.rho()).abs() <= TOL, "front {k}: g {} at {q:?} for rho {}", closed_4(q), front.rho());
-                let on_wall = q.x.hypot(q.y) <= R_OUT + TOL && dist(q, p(PIN.0, PIN.1)) >= R_PIN - TOL;
-                assert!(clearing.contains(q) || on_wall, "front {k}: {q:?} outside the clearing region");
+                assert!(
+                    (closed_4(q) - front.rho()).abs() <= TOL,
+                    "front {k}: g {} at {q:?} for rho {}",
+                    closed_4(q),
+                    front.rho()
+                );
+                let on_wall =
+                    q.x.hypot(q.y) <= R_OUT + TOL && dist(q, p(PIN.0, PIN.1)) >= R_PIN - TOL;
+                assert!(
+                    clearing.contains(q) || on_wall,
+                    "front {k}: {q:?} outside the clearing region"
+                );
                 // One step along the gradient (away from the centre of the piece).
-                let u = p((q.x - piece.centre().x) / piece.radius(), (q.y - piece.centre().y) / piece.radius());
+                let u = p(
+                    (q.x - piece.centre().x) / piece.radius(),
+                    (q.y - piece.centre().y) / piece.radius(),
+                );
                 let ahead = p(q.x + STEP * u.x, q.y + STEP * u.y);
                 // A step that crosses the cut locus meets the other branch first.
                 let same_path = (closed_4(ahead) - front.rho() - STEP).abs() <= TOL;
-                let inside = (1..=16).all(|i| in_annulus(p(q.x + STEP * u.x * f64::from(i) / 16.0, q.y + STEP * u.y * f64::from(i) / 16.0)));
-                if let (Some(nf), true, 0.1..=0.9) = (next, same_path && inside && clearing.contains(ahead), t) {
-                    let gap = nf.branches().iter().flat_map(|b| b.pieces()).map(|c| to_piece(ahead, c)).fold(f64::INFINITY, f64::min);
-                    assert!(gap <= TOL, "front {k}: the next front is not 1.6 along the gradient from {q:?} (off by {gap})");
+                let inside = (1..=16).all(|i| {
+                    in_annulus(p(
+                        q.x + STEP * u.x * f64::from(i) / 16.0,
+                        q.y + STEP * u.y * f64::from(i) / 16.0,
+                    ))
+                });
+                if let (Some(nf), true, 0.1..=0.9) =
+                    (next, same_path && inside && clearing.contains(ahead), t)
+                {
+                    let gap = nf
+                        .branches()
+                        .iter()
+                        .flat_map(|b| b.pieces())
+                        .map(|c| to_piece(ahead, c))
+                        .fold(f64::INFINITY, f64::min);
+                    assert!(
+                        gap <= TOL,
+                        "front {k}: the next front is not 1.6 along the gradient from {q:?} (off by {gap})"
+                    );
                     stepped += 1;
                 }
             }
@@ -193,36 +264,58 @@ fn distance_field_control_4_splits_each_front_at_the_pin_into_two_tangent_branch
     let mut cut = 0;
     let mut kinds = [false; 2];
     for front in f.fronts() {
-        assert_eq!(front.branches().len(), 2, "rho {}: two branches, one on each side of the pin", front.rho());
+        assert_eq!(
+            front.branches().len(),
+            2,
+            "rho {}: two branches, one on each side of the pin",
+            front.rho()
+        );
         for b in front.branches() {
             let ends = b.ends().expect("an open branch");
             cut += ends.iter().filter(|e| **e == End::CutLocus).count();
             for w in b.pieces().windows(2) {
                 let (a, z) = (w[0].point(1.0), w[1].point(0.0));
-                assert!(dist(a, z) <= 1e-6, "rho {}: a gap between pieces", front.rho());
+                assert!(
+                    dist(a, z) <= 1e-6,
+                    "rho {}: a gap between pieces",
+                    front.rho()
+                );
                 let ta = (w[0].start() + w[0].sweep()).sin_cos();
                 let tz = w[1].start().sin_cos();
                 let cross = ta.1 * tz.0 - ta.0 * tz.1;
-                assert!(cross.abs() <= 1e-6, "rho {}: the pieces join with a break of {cross}", front.rho());
+                assert!(
+                    cross.abs() <= 1e-6,
+                    "rho {}: the pieces join with a break of {cross}",
+                    front.rho()
+                );
             }
             for piece in b.pieces() {
                 kinds[usize::from(piece.about() == About::Vertex)] = true;
             }
         }
     }
-    assert!(kinds[0] && kinds[1], "arcs about S and about the pin vertices (the involute)");
+    assert!(
+        kinds[0] && kinds[1],
+        "arcs about S and about the pin vertices (the involute)"
+    );
     assert!(cut >= 2, "the two branches meet at the cut locus");
     // The cut locus of control 4: the line from S through the pin centre, beyond the pin.
     let u = p((c.x - s.x) / dist(s, c), (c.y - s.y) / dist(s, c));
     for q in f.cut_points() {
         let off = ((q.x - c.x) * u.y - (q.y - c.y) * u.x).abs();
-        assert!(off <= TOL && (q.x - c.x) * u.x + (q.y - c.y) * u.y > R_PIN, "a cut point {q:?} off the line by {off}");
+        assert!(
+            off <= TOL && (q.x - c.x) * u.x + (q.y - c.y) * u.y > R_PIN,
+            "a cut point {q:?} off the line by {off}"
+        );
     }
 }
 
 #[test]
 fn distance_field_without_an_island_is_the_straight_distance() {
-    let r = pocket(poly(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]), vec![]);
+    let r = pocket(
+        poly(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]),
+        vec![],
+    );
     let at = p(3.0, -2.0);
     let f = run(&r, at, STEP, 4.0);
     for q in [p(10.0, 10.0), p(-15.0, 15.0), p(0.0, 0.0), p(15.0, -15.0)] {
@@ -231,13 +324,30 @@ fn distance_field_without_an_island_is_the_straight_distance() {
     assert!(!f.fronts().is_empty());
     for front in f.fronts() {
         for b in front.branches() {
-            assert!(b.pieces().iter().all(|c| c.about() == About::Seed && dist(c.centre(), at) <= 1e-12));
-            assert!(b.ends().is_none_or(|e| e == [End::Wall, End::Wall]), "rho {}: {:?}", front.rho(), b.ends());
+            assert!(
+                b.pieces()
+                    .iter()
+                    .all(|c| c.about() == About::Seed && dist(c.centre(), at) <= 1e-12)
+            );
+            assert!(
+                b.ends().is_none_or(|e| e == [End::Wall, End::Wall]),
+                "rho {}: {:?}",
+                front.rho(),
+                b.ends()
+            );
         }
     }
     // Rho 4 and 5.6 lie inside the square: one closed circle each.
-    assert!(f.fronts()[..2].iter().all(|fr| fr.branches().len() == 1 && fr.branches()[0].ends().is_none()));
-    let full: f64 = f.fronts()[0].branches()[0].pieces().iter().map(|c| c.sweep().abs()).sum();
+    assert!(
+        f.fronts()[..2]
+            .iter()
+            .all(|fr| fr.branches().len() == 1 && fr.branches()[0].ends().is_none())
+    );
+    let full: f64 = f.fronts()[0].branches()[0]
+        .pieces()
+        .iter()
+        .map(|c| c.sweep().abs())
+        .sum();
     assert!((full - TAU).abs() <= 1e-9, "a full circle, sweep {full}");
 }
 

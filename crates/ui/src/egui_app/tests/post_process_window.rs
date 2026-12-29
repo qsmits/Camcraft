@@ -20,8 +20,16 @@ fn with_setup() -> H {
 }
 
 fn with_setup_at(size: Vec2) -> H {
-    let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
-    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    let mut h = Harness::builder()
+        .with_size(size)
+        .build_ui_state(frame, ShellUi::seeded());
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     h.run_steps(2);
     h
 }
@@ -38,12 +46,25 @@ fn the_window_is_closed_on_a_fresh_state() {
 fn the_setup_post_node_opens_the_window_and_keeps_the_properties_subject() {
     let mut h = with_setup();
     let before = h.state().state.ui_target.clone();
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::SetupNode("Setup1".into(), SetupPage::Post),
+    );
     h.run_steps(3);
     assert_eq!(h.state().state.post_window.as_deref(), Some("Setup1"));
-    assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
-    assert!(h.query_by_label("A post for this setup only").is_some(), "the setup's post choice is in the window");
-    assert!(h.query_all_by_label("Change...").count() >= 1, "the post line's Change... is in the window");
+    assert_eq!(
+        h.state().state.ui_target,
+        before,
+        "Properties keeps its subject"
+    );
+    assert!(
+        h.query_by_label("A post for this setup only").is_some(),
+        "the setup's post choice is in the window"
+    );
+    assert!(
+        h.query_all_by_label("Change...").count() >= 1,
+        "the post line's Change... is in the window"
+    );
     assert!(h.query_by_label("Skip pauses and homes").is_some());
 }
 
@@ -52,9 +73,20 @@ fn properties_shows_no_post_control_for_the_post_page() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
     h.run_steps(3);
-    assert!(h.query_by_label("Change Post").is_some(), "the Machine group names the post and opens the window");
-    for control in ["Skip pauses and homes", "Load post (.cps)", "This setup has its own post", "Change..."] {
-        assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
+    assert!(
+        h.query_by_label("Change Post").is_some(),
+        "the Machine group names the post and opens the window"
+    );
+    for control in [
+        "Skip pauses and homes",
+        "Load post (.cps)",
+        "This setup has its own post",
+        "Change...",
+    ] {
+        assert!(
+            h.query_by_label(control).is_none(),
+            "{control:?} is not in Properties"
+        );
     }
 }
 
@@ -83,13 +115,19 @@ fn the_window_close_drops_it_and_queues_nothing() {
 #[test]
 fn a_pick_in_the_window_is_the_command_the_page_queued_before() {
     let mut h = with_setup();
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::SetupNode("Setup1".into(), SetupPage::Post),
+    );
     h.run_steps(3);
     h.get_by_label("Skip pauses and homes").scroll_to_me();
     h.run_steps(10);
     h.get_by_label("Skip pauses and homes").click();
     h.run_steps(3);
-    assert!(camcraft_app::posting::post_options(&h.state().state.world).skip_stops, "the switch reached the world");
+    assert!(
+        camcraft_app::posting::post_options(&h.state().state.world).skip_stops,
+        "the switch reached the world"
+    );
 }
 
 /// The window law's layout check (#6571, was `layout_page_setup_post`): the
@@ -99,15 +137,35 @@ fn a_pick_in_the_window_is_the_command_the_page_queued_before() {
 fn layout_window_post_setup() {
     let _g = snapshot_guard();
     let mut h = with_setup();
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::SetupNode("Setup1".into(), SetupPage::Post),
+    );
     h.run_steps(3);
     let room = h.ctx.content_rect();
-    for a in ["A post for this setup only", "Change...", "Skip pauses and homes", "This setup has its own post options"] {
-        assert!(h.query_all_by_label(a).next().is_some(), "Post process window: no widget labelled {a:?}");
+    for a in [
+        "A post for this setup only",
+        "Change...",
+        "Skip pauses and homes",
+        "This setup has its own post options",
+    ] {
+        assert!(
+            h.query_all_by_label(a).next().is_some(),
+            "Post process window: no widget labelled {a:?}"
+        );
     }
     // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
-    super::fit_rule::assert_reachable(&mut h, "Post process window", room, &["Change...", "Skip pauses and homes"]);
+    assert!(
+        h.query_by_label_contains("Agie nominal inspection")
+            .is_none(),
+        "no Agie section on a non-Agie setup"
+    );
+    super::fit_rule::assert_reachable(
+        &mut h,
+        "Post process window",
+        room,
+        &["Change...", "Skip pauses and homes"],
+    );
     assert_setup_columns();
 }
 
@@ -122,7 +180,10 @@ fn assert_setup_columns() {
     let label_x = at(&text, "Program units").x;
     let field_x = rect(Role::Button, "Change...").left();
     let same_edge = |name, left: f32, expected: f32| {
-        assert!((left - expected).abs() <= 1.0, "{name}: left edge {left} differs from {expected}");
+        assert!(
+            (left - expected).abs() <= 1.0,
+            "{name}: left edge {left} differs from {expected}"
+        );
     };
     assert!(field_x > label_x);
     let post = camcraft_app::posting::post_label(&h.state().state.world);
@@ -145,7 +206,10 @@ fn assert_setup_columns() {
         same_edge(name, rect(Role::CheckBox, name).left(), checkbox_x);
     }
     let hint = at(&text, "The program gets longer.");
-    assert!(hint.x >= checkbox_x - 1.0 && hint.x < field_x, "hint is under the Explain row");
+    assert!(
+        hint.x >= checkbox_x - 1.0 && hint.x < field_x,
+        "hint is under the Explain row"
+    );
     assert!(hint.y >= rect(Role::CheckBox, explain).bottom());
     assert!(hint.y < rect(Role::TextInput, "Program number").top());
 }

@@ -111,7 +111,10 @@ pub(crate) struct PathLineCache {
 }
 
 fn lock(cache: &PathLineCache) -> std::sync::MutexGuard<'_, Inner> {
-    cache.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    cache
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl PathLineCache {
@@ -141,7 +144,9 @@ impl PathLineCache {
             .into_iter()
             .filter_map(|(_, e)| {
                 let tris = model::facets_of(world, &e)?;
-                let pose = crate::frame_cache::pose_bits(&model::transform_of(world, &e).unwrap_or_default());
+                let pose = crate::frame_cache::pose_bits(
+                    &model::transform_of(world, &e).unwrap_or_default(),
+                );
                 Some((tris, pose))
             })
             .collect();
@@ -149,18 +154,28 @@ impl PathLineCache {
         if let Some(a) = &inner.arm
             && a.bodies.len() == bodies.len()
             && a.bodies.iter().zip(&bodies).all(|((w, n, p), (t, q))| {
-                w.strong_count() > 0 && std::ptr::eq(w.as_ptr(), Arc::as_ptr(t)) && *n == t.len() && p == q
+                w.strong_count() > 0
+                    && std::ptr::eq(w.as_ptr(), Arc::as_ptr(t))
+                    && *n == t.len()
+                    && p == q
             })
         {
             return a.arm;
         }
         let extent = model::solid_world_aabb(world)
-            .map(|b| (b.max.x - b.min.x).max(b.max.y - b.min.y).max(b.max.z - b.min.z))
+            .map(|b| {
+                (b.max.x - b.min.x)
+                    .max(b.max.y - b.min.y)
+                    .max(b.max.z - b.min.z)
+            })
             .unwrap_or(0.0);
         let arm = (extent * 0.01).max(0.6);
         inner.arm_builds = inner.arm_builds.saturating_add(1);
         inner.arm = Some(ArmEntry {
-            bodies: bodies.iter().map(|(t, p)| (Arc::downgrade(t), t.len(), *p)).collect(),
+            bodies: bodies
+                .iter()
+                .map(|(t, p)| (Arc::downgrade(t), t.len(), *p))
+                .collect(),
             arm,
         });
         arm
@@ -191,7 +206,13 @@ impl PathLineCache {
             let mut verts = d.lines;
             verts.append(&mut d.arrows);
             verts.append(&mut d.marks);
-            let built = Built { verts: Arc::new(verts), lines, arrows, arrow_at: d.arrow_at.into(), whole };
+            let built = Built {
+                verts: Arc::new(verts),
+                lines,
+                arrows,
+                arrow_at: d.arrow_at.into(),
+                whole,
+            };
             inner.line_builds = inner.line_builds.saturating_add(1);
             inner.lines.retain(|e| e.entity != entity);
             inner.lines.push(LineEntry {
@@ -236,15 +257,22 @@ pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
     for &entity in shown_paths(state).iter() {
         model::with_toolpath(&state.world, &entity, |tp: &Toolpath| {
             let inner = lock(&state.frame_cache.paths);
-            let kinds = inner.lines.iter()
-                .find(|e| e.entity == entity && e.sig == tp.path_sig() && e.moves == tp.path.moves.len())
+            let kinds = inner
+                .lines
+                .iter()
+                .find(|e| {
+                    e.entity == entity && e.sig == tp.path_sig() && e.moves == tp.path.moves.len()
+                })
                 .map_or_else(|| move_kinds(tp), |e| e.kinds);
             for (slot, has) in seen.iter_mut().zip(kinds) {
                 *slot |= has;
             }
         });
     }
-    KEY_ORDER.into_iter().filter(|k| seen[kind_slot(*k)]).collect()
+    KEY_ORDER
+        .into_iter()
+        .filter(|k| seen[kind_slot(*k)])
+        .collect()
 }
 
 /// The move kinds in the key's order: the cutting kinds first, then the
@@ -305,8 +333,15 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
     for &entity in shown_paths(state).iter() {
         let selected = state.selection().is_selected(&state.world, &entity);
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
-        let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
-        let Some(built) = cache.lines_of(&state.world, entity, look, state.history.revision().get()) else {
+        let look = Look {
+            pal: *pal,
+            ground,
+            dim: dim.to_bits(),
+            arm: arm.to_bits(),
+        };
+        let Some(built) =
+            cache.lines_of(&state.world, entity, look, state.history.revision().get())
+        else {
             continue;
         };
         // The lines, arrows and marks ride one work turn: one entry.
@@ -345,7 +380,11 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
 fn draw_path(out: &mut PathOverlay, built: &Built, verts: &Arc<Vec<[f32; 6]>>) -> bool {
     let room = MAX_OVERLAY_VERTICES.saturating_sub(out.lines.len() + out.marks.len()) & !1;
     let fits = built.lines + built.marks() <= room;
-    let used = if fits { built.lines } else { built.lines.min(room) };
+    let used = if fits {
+        built.lines
+    } else {
+        built.lines.min(room)
+    };
     out.lines.share_range(verts, 0, used);
     let mut arrows = built.arrow_at.partition_point(|&at| at as usize <= used);
     let free = MAX_ARROWS.saturating_sub(out.arrows.len() / 2);
@@ -356,9 +395,11 @@ fn draw_path(out: &mut PathOverlay, built: &Built, verts: &Arc<Vec<[f32; 6]>>) -
         );
         arrows = free;
     }
-    out.arrows.share_range(verts, built.lines, built.lines + 2 * arrows);
+    out.arrows
+        .share_range(verts, built.lines, built.lines + 2 * arrows);
     if fits {
-        out.marks.share_range(verts, built.lines + built.arrows, verts.len());
+        out.marks
+            .share_range(verts, built.lines + built.arrows, verts.len());
         return true;
     }
     diag_warn!(
@@ -376,7 +417,9 @@ fn turned(
     lines: &std::sync::Arc<Vec<[f32; 6]>>,
     view: Option<&crate::work_turn::TurnView>,
 ) -> std::sync::Arc<Vec<[f32; 6]>> {
-    let Some(v) = view else { return std::sync::Arc::clone(lines) };
+    let Some(v) = view else {
+        return std::sync::Arc::clone(lines);
+    };
     let probe = crate::frame_cache::probe6(
         lines.first().copied().unwrap_or_default(),
         lines.last().copied().unwrap_or_default(),

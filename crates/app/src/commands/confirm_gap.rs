@@ -22,14 +22,28 @@ impl ConfirmFixtureGap {
     /// Refused by name: no such fixture, or no gap under it that waits for a
     /// word.
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
-        let e = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        let prev = fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+        let e = model::find_by_name(world, name)
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let prev = fixture::def_of(world, &e)
+            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
         let gap = fixture_stack::gaps(world)
             .into_iter()
             .find(|g| g.fixture == name && !g.confirmed)
-            .ok_or_else(|| CommandError::Invalid(format!("'{name}' has no gap under it that waits for a confirmation")))?;
-        let next = FixtureDef { gap_word: Some(gap.word.clone()), ..prev.clone() };
-        Ok(Self { name: name.to_owned(), word: gap.word, prev, next })
+            .ok_or_else(|| {
+                CommandError::Invalid(format!(
+                    "'{name}' has no gap under it that waits for a confirmation"
+                ))
+            })?;
+        let next = FixtureDef {
+            gap_word: Some(gap.word.clone()),
+            ..prev.clone()
+        };
+        Ok(Self {
+            name: name.to_owned(),
+            word: gap.word,
+            prev,
+            next,
+        })
     }
 
     /// What the word stands for.

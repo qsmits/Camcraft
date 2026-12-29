@@ -30,7 +30,9 @@ pub fn plate_marks(state: &State, aspect: f64) -> PlateMarks {
     let mut out = PlateMarks::default();
     let mvp = state.cam.mvp(aspect);
     for (_, e) in model::named_entities(&state.world) {
-        let Some(def) = fixture::def_of(&state.world, &e).and_then(|d| d.plate.plate) else { continue };
+        let Some(def) = fixture::def_of(&state.world, &e).and_then(|d| d.plate.plate) else {
+            continue;
+        };
         let at = model::transform_of(&state.world, &e).unwrap_or_default();
         let place = |x: f64, y: f64| {
             let p = transform_point(Point3::new(x, y, def.top_z), at.pos, at.rot);
@@ -43,16 +45,26 @@ pub fn plate_marks(state: &State, aspect: f64) -> PlateMarks {
                 let arms: [((f64, f64), (f64, f64)); 2] = if dowel {
                     [((x - s, y), (x + s, y)), ((x, y - s), (x, y + s))]
                 } else {
-                    [((x - s, y - s), (x + s, y + s)), ((x - s, y + s), (x + s, y - s))]
+                    [
+                        ((x - s, y - s), (x + s, y + s)),
+                        ((x - s, y + s), (x + s, y - s)),
+                    ]
                 };
                 for ((ax, ay), (bx, by)) in arms {
-                    if let (Some(a), Some(b)) = (project_uv(&mvp, place(ax, ay)), project_uv(&mvp, place(bx, by))) {
+                    if let (Some(a), Some(b)) = (
+                        project_uv(&mvp, place(ax, ay)),
+                        project_uv(&mvp, place(bx, by)),
+                    ) {
                         out.segs.push((a, b, dowel));
                     }
                 }
                 let edge = name.starts_with('A') && name[1..].bytes().all(|b| b.is_ascii_digit())
-                    || name.ends_with('1') && !name[..name.len() - 1].bytes().any(|b| b.is_ascii_digit());
-                if !dowel && edge && let Some(uv) = project_uv(&mvp, place(x + s, y + s)) {
+                    || name.ends_with('1')
+                        && !name[..name.len() - 1].bytes().any(|b| b.is_ascii_digit());
+                if !dowel
+                    && edge
+                    && let Some(uv) = project_uv(&mvp, place(x + s, y + s))
+                {
                     out.labels.push((uv, name));
                 }
             }

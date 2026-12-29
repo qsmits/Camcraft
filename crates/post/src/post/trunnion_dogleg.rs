@@ -16,8 +16,8 @@
 //!   a rate for each axis it moves: a straight G93 move at those rates;
 //! - refused by name, never posted as a G0 that may leave the box.
 
-use super::g93::{solve_g93_solved_moves, AxisSpeedLimits, G93Decision, G93Options, G93Timing};
-use crate::kinematics::{forward_part, AcTrunnionConfig, MachinePose, SolvedMove};
+use super::g93::{AxisSpeedLimits, G93Decision, G93Options, G93Timing, solve_g93_solved_moves};
+use crate::kinematics::{AcTrunnionConfig, MachinePose, SolvedMove, forward_part};
 
 /// How far (mm) a corner may stand outside the part-frame box and count as in it.
 const BOX_TOL_MM: f64 = 1e-6;
@@ -76,12 +76,22 @@ fn held(cfg: &AcTrunnionConfig, seg: &SolvedMove, out: f64) -> String {
 /// part-frame box of its ends, A and C held at `seg.from`'s.
 fn excursion(cfg: &AcTrunnionConfig, seg: &SolvedMove) -> Result<f64, String> {
     let tip = |xyz: [f64; 3]| {
-        forward_part(cfg, MachinePose { xyz, a_deg: seg.from.a_deg, c_deg: seg.from.c_deg })
-            .map(|p| p.tip)
-            .map_err(|e| e.to_string())
+        forward_part(
+            cfg,
+            MachinePose {
+                xyz,
+                a_deg: seg.from.a_deg,
+                c_deg: seg.from.c_deg,
+            },
+        )
+        .map(|p| p.tip)
+        .map_err(|e| e.to_string())
     };
     let (a, b) = (tip(seg.from.xyz)?, tip(seg.to.xyz)?);
-    let (lo, hi) = ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| a[k].max(b[k])));
+    let (lo, hi) = (
+        [0, 1, 2].map(|k| a[k].min(b[k])),
+        [0, 1, 2].map(|k| a[k].max(b[k])),
+    );
     let (m0, m1) = (seg.from.xyz, seg.to.xyz);
     let mut out = 0.0_f64;
     for n in 0..8_usize {
@@ -96,18 +106,28 @@ fn excursion(cfg: &AcTrunnionConfig, seg: &SolvedMove) -> Result<f64, String> {
 
 /// `seg` timed as a straight move by the stated linear rates; the name of
 /// a moving axis with no stated rate otherwise.
-fn timed(seg: &SolvedMove, limits: &AxisSpeedLimits, opts: &G93Options) -> Result<G93Timing, &'static str> {
+fn timed(
+    seg: &SolvedMove,
+    limits: &AxisSpeedLimits,
+    opts: &G93Options,
+) -> Result<G93Timing, &'static str> {
     let mut dt = 0.0_f64;
     for (k, name) in ["X", "Y", "Z"].into_iter().enumerate() {
         let d = (seg.to.xyz[k] - seg.from.xyz[k]).abs();
         if d <= opts.pos_eps_mm {
             continue;
         }
-        let v = limits.linear_mm_per_min[k].filter(|v| v.is_finite() && *v > 0.0).ok_or(name)?;
+        let v = limits.linear_mm_per_min[k]
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .ok_or(name)?;
         dt = dt.max(d / v);
     }
     let ds = [0, 1, 2].map(|k| seg.tip_to[k] - seg.tip_from[k]);
-    let f = if dt > 0.0 { (1.0 / dt).clamp(opts.f_min, opts.f_max) } else { opts.f_max };
+    let f = if dt > 0.0 {
+        (1.0 / dt).clamp(opts.f_min, opts.f_max)
+    } else {
+        opts.f_max
+    };
     Ok(G93Timing {
         ds_tip_mm: (ds[0] * ds[0] + ds[1] * ds[1] + ds[2] * ds[2]).sqrt(),
         dt_cut_min: 0.0,

@@ -18,7 +18,10 @@ pub(super) use axis_readback::axis_readback;
 /// Parallel, Rotary Flow, Rotary Guided), one row for all three.
 pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
     prop_row(ui, "Stock to leave", |ui| num(ui, u, v));
-    hint(ui, "radial: the ball stays this far off the part along the surface normal, for a later finish pass; 0 cuts to size. A negative value is refused");
+    hint(
+        ui,
+        "radial: the ball stays this far off the part along the surface normal, for a later finish pass; 0 cuts to size. A negative value is refused",
+    );
 }
 
 /// The close of each kind's stepdown hint: what its ladder needs.
@@ -27,9 +30,29 @@ const PARALLEL_NEEDS: &str = "Needs the setup's stock, a centre-cutting ball and
 
 /// #7470 (Rotary Flow), #7471 (Rotary Guided), #7472 (Rotary Parallel): the radial stepdown and
 /// the cap on its levels; `needs` closes the hint with the kind's own terms.
-pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, kind: OpType, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
-    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", auto_seed(kind, AutoField::RotaryRadialStepdown, SeedInputs::new()), |ui, s| num(ui, u, s));
-    hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially at its stations. A level skips moves outside the stock and, with no lead or side tilt, the moves the level above already cut. {needs}"));
+pub(super) fn stepdown_rows(
+    ui: &mut Ui,
+    u: Unit,
+    kind: OpType,
+    stepdown: &mut Option<f64>,
+    max_passes: &mut Option<u32>,
+    needs: &str,
+) {
+    auto_opt(
+        ui,
+        "Stepdown (radial)",
+        "One pass",
+        stepdown,
+        "full depth",
+        auto_seed(kind, AutoField::RotaryRadialStepdown, SeedInputs::new()),
+        |ui, s| num(ui, u, s),
+    );
+    hint(
+        ui,
+        &format!(
+            "rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially at its stations. A level skips moves outside the stock and, with no lead or side tilt, the moves the level above already cut. {needs}"
+        ),
+    );
     if stepdown.is_none() {
         *max_passes = None; // a cap caps the stepdown's levels only
     } else {
@@ -42,7 +65,10 @@ pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, kind: OpType, stepdown: &mut O
                 int_range_row(ui, m, 1..=camcraft_app::multiaxis::MAX_LEVELS as u32);
             }
         });
-        hint(ui, "the most levels the stepdown may cut; a stock that needs more levels is refused, never cut in fewer");
+        hint(
+            ui,
+            "the most levels the stepdown may cut; a stock that needs more levels is refused, never cut in fewer",
+        );
     }
 }
 
@@ -50,7 +76,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
-    let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let (side_note, auto_note, cycle_note, engrave) =
+        (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
     let kind = params.kind();
     // The open draft's own stated rotation axis (#2772): the radial rows'
     // echo resolves about the same judged axis the generators turn about.
@@ -89,7 +116,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             picks: _,
         } => {
             if tab == SEC_HEIGHTS {
-                super::heights_page::rotary_z_rows(ui, world, op_ctx.as_deref(), clearance_r.is_some(), (clearance_z, retract_z, top_z, bottom_z));
+                super::heights_page::rotary_z_rows(
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    clearance_r.is_some(),
+                    (clearance_z, retract_z, top_z, bottom_z),
+                );
             }
             rotary_editor(
                 ui,
@@ -109,11 +142,36 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             );
             if tab == SEC_HEIGHTS {
                 radial_rows(
-                    ui, world, op_ctx.as_deref(), stated,
-                    [("Clearance", clearance_r, camcraft_app::operation::RadialSource::StockOd, 5.0),
-                     ("Retract", retract_r, camcraft_app::operation::RadialSource::StockOd, 5.0),
-                     ("Top", top_r, camcraft_app::operation::RadialSource::ModelMaxRadius, 0.0),
-                     ("Bottom", bottom_r, camcraft_app::operation::RadialSource::Absolute, 0.0)],
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    stated,
+                    [
+                        (
+                            "Clearance",
+                            clearance_r,
+                            camcraft_app::operation::RadialSource::StockOd,
+                            5.0,
+                        ),
+                        (
+                            "Retract",
+                            retract_r,
+                            camcraft_app::operation::RadialSource::StockOd,
+                            5.0,
+                        ),
+                        (
+                            "Top",
+                            top_r,
+                            camcraft_app::operation::RadialSource::ModelMaxRadius,
+                            0.0,
+                        ),
+                        (
+                            "Bottom",
+                            bottom_r,
+                            camcraft_app::operation::RadialSource::Absolute,
+                            0.0,
+                        ),
+                    ],
                 );
             }
         }
@@ -139,10 +197,17 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             stated_axis,
             picks: _,
             stock_to_leave,
-            stepdown, max_passes,
+            stepdown,
+            max_passes,
         } => {
             if tab == SEC_HEIGHTS {
-                super::heights_page::rotary_z_rows(ui, world, op_ctx.as_deref(), clearance_r.is_some(), (clearance_z, retract_z, top_z, bottom_z));
+                super::heights_page::rotary_z_rows(
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    clearance_r.is_some(),
+                    (clearance_z, retract_z, top_z, bottom_z),
+                );
             }
             rotary_editor(
                 ui,
@@ -166,11 +231,36 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_HEIGHTS {
                 radial_rows(
-                    ui, world, op_ctx.as_deref(), stated,
-                    [("Clearance", clearance_r, camcraft_app::operation::RadialSource::StockOd, 5.0),
-                     ("Retract", retract_r, camcraft_app::operation::RadialSource::StockOd, 5.0),
-                     ("Top", top_r, camcraft_app::operation::RadialSource::ModelMaxRadius, 0.0),
-                     ("Bottom", bottom_r, camcraft_app::operation::RadialSource::Absolute, 0.0)],
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    stated,
+                    [
+                        (
+                            "Clearance",
+                            clearance_r,
+                            camcraft_app::operation::RadialSource::StockOd,
+                            5.0,
+                        ),
+                        (
+                            "Retract",
+                            retract_r,
+                            camcraft_app::operation::RadialSource::StockOd,
+                            5.0,
+                        ),
+                        (
+                            "Top",
+                            top_r,
+                            camcraft_app::operation::RadialSource::ModelMaxRadius,
+                            0.0,
+                        ),
+                        (
+                            "Bottom",
+                            bottom_r,
+                            camcraft_app::operation::RadialSource::Absolute,
+                            0.0,
+                        ),
+                    ],
                 );
             }
         }
@@ -210,8 +300,22 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 rotary_stated_axis_editor(ui, stated_axis);
             }
             if tab == SEC_HEIGHTS {
-                if clearance_r.is_none() || !super::heights_page::height_resolves(ui, world, op_ctx.as_deref(), clearance_z) {
-                    height_editor(ui, "Clearance Z", world, op_ctx.as_deref(), clearance_z, "rotary_offset.clearance");
+                if clearance_r.is_none()
+                    || !super::heights_page::height_resolves(
+                        ui,
+                        world,
+                        op_ctx.as_deref(),
+                        clearance_z,
+                    )
+                {
+                    height_editor(
+                        ui,
+                        "Clearance Z",
+                        world,
+                        op_ctx.as_deref(),
+                        clearance_z,
+                        "rotary_offset.clearance",
+                    );
                 }
                 height_editor(
                     ui,
@@ -229,17 +333,49 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     bottom_z,
                     "rotary_offset.bottom",
                 );
-                hint(ui, "the world planes map onto stations along the fitted axis - the ladder roughs the bar only between them; on a bar lying flat only a Fixed height is a station (from the axis origin, limiting the tool edge) - a model or stock height leaves that side open");
-                radial_row(ui, world, op_ctx.as_deref(), stated, "Clearance", clearance_r, camcraft_app::operation::RadialSource::StockOd, 5.0);
-                radial_row(ui, world, op_ctx.as_deref(), stated, "Top", top_r, camcraft_app::operation::RadialSource::StockOd, 0.0);
-                hint(ui, "no retract radius anywhere: the kernel's rapids ride the skin by law");
-                group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown (radial)", |ui| num(ui, u, stepdown)));
-                hint(ui, "the radial infeed: what one wrap level peels off the skin");
+                hint(
+                    ui,
+                    "the world planes map onto stations along the fitted axis - the ladder roughs the bar only between them; on a bar lying flat only a Fixed height is a station (from the axis origin, limiting the tool edge) - a model or stock height leaves that side open",
+                );
+                radial_row(
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    stated,
+                    "Clearance",
+                    clearance_r,
+                    camcraft_app::operation::RadialSource::StockOd,
+                    5.0,
+                );
+                radial_row(
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    stated,
+                    "Top",
+                    top_r,
+                    camcraft_app::operation::RadialSource::StockOd,
+                    0.0,
+                );
+                hint(
+                    ui,
+                    "no retract radius anywhere: the kernel's rapids ride the skin by law",
+                );
+                group(ui, LEVELS, None, |ui| {
+                    prop_row(ui, "Stepdown (radial)", |ui| num(ui, u, stepdown))
+                });
+                hint(
+                    ui,
+                    "the radial infeed: what one wrap level peels off the skin",
+                );
             }
             if tab == SEC_PASSES {
                 if !strategy.steps_by_load() {
                     prop_row(ui, "Stepover", |ui| num(ui, u, stepover));
-                    hint(ui, "spacing around the bar, in developed arc length - the wrap's own ruler");
+                    hint(
+                        ui,
+                        "spacing around the bar, in developed arc length - the wrap's own ruler",
+                    );
                 }
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
                 hint(ui, "the shelf the finishing kind is asked to take off");
@@ -252,7 +388,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let names = strategy3d_names();
                 let before = st_idx;
-                prop_row(ui, "Strategy", |ui| combo(ui, "ro_strat", &mut st_idx, names));
+                prop_row(ui, "Strategy", |ui| {
+                    combo(ui, "ro_strat", &mut st_idx, names)
+                });
                 if st_idx != before {
                     *strategy = match st_idx {
                         1 => PocketStrategy::Waterline,
@@ -266,7 +404,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     super::load_field::optimal_load_field(ui, optimal_load);
                 }
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(ui, "the verify budget: the swept envelope is judged against the model within it");
+                hint(
+                    ui,
+                    "the verify budget: the swept envelope is judged against the model within it",
+                );
                 rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
             }
             if tab == SEC_FEEDS {
@@ -299,7 +440,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             lead_deg,
             lag_deg,
             max_tilt_deg,
-            shank_avoid, picks: _,
+            shank_avoid,
+            picks: _,
         } => {
             if tab == SEC_LEADS {
                 lead_page::leads_tab(ui, u, "ma", Some((entry, helix_radius)), links);
@@ -330,7 +472,15 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     "multiaxis_rough.bottom",
                 );
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "multiaxis_rough.retract");
+                    retract_hop(
+                        ui,
+                        world,
+                        op_ctx.as_deref(),
+                        retract_z,
+                        top_z,
+                        clearance_z,
+                        "multiaxis_rough.retract",
+                    );
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
                 });
             }
@@ -348,7 +498,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let names = strategy3d_names();
                 let before = st_idx;
-                prop_row(ui, "Strategy", |ui| combo(ui, "ma_strat", &mut st_idx, names));
+                prop_row(ui, "Strategy", |ui| {
+                    combo(ui, "ma_strat", &mut st_idx, names)
+                });
                 if st_idx != before {
                     *strategy = match st_idx {
                         1 => PocketStrategy::Waterline,
@@ -361,10 +513,19 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if strategy.steps_by_load() {
                     super::load_field::optimal_load_field(ui, optimal_load);
                 }
-                hint(ui, "levels come from the mesh: each shelf cuts around the material standing above it");
+                hint(
+                    ui,
+                    "levels come from the mesh: each shelf cuts around the material standing above it",
+                );
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(ui, "the verify budget: the swept envelope is judged against the model within it");
-                hint(ui, "the ladder is move for move the 3-D pocket's; the spindle adds a pose where a wall or corner needs one, and stands vertical where a floor does not ask");
+                hint(
+                    ui,
+                    "the verify budget: the swept envelope is judged against the model within it",
+                );
+                hint(
+                    ui,
+                    "the ladder is move for move the 3-D pocket's; the spindle adds a pose where a wall or corner needs one, and stands vertical where a floor does not ask",
+                );
                 axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 shank_avoid_editor(ui, shank_avoid);
             }

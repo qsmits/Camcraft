@@ -22,14 +22,21 @@ impl CycleChoice {
     /// The reason, in plain words.
     pub fn spot_to(mouth: f64) -> Result<Self, String> {
         if !(mouth.is_finite() && mouth > 0.0) {
-            return Err(format!("the spot diameter {mouth} mm must be a number over 0"));
+            return Err(format!(
+                "the spot diameter {mouth} mm must be a number over 0"
+            ));
         }
         let um = (mouth * 1000.0).round();
         if um < 1.0 || um > f64::from(SPOT_MAX_MOUTH_UM) {
-            return Err(format!("the spot diameter {mouth} mm must be from 0.001 to {} mm", SPOT_MAX_MOUTH_UM / 1000));
+            return Err(format!(
+                "the spot diameter {mouth} mm must be from 0.001 to {} mm",
+                SPOT_MAX_MOUTH_UM / 1000
+            ));
         }
         // In range by the checks above, so the cast is exact.
-        Ok(CycleChoice::SpotTo { mouth_um: um as u32 })
+        Ok(CycleChoice::SpotTo {
+            mouth_um: um as u32,
+        })
     }
 
     /// The mouth diameter of a spot-to choice, millimetres; `None` for
@@ -50,10 +57,14 @@ impl CycleChoice {
 pub(super) fn spot_to_bottom(tool: &Tool, choice: CycleChoice, h: &Hole) -> Result<f64, GenError> {
     let at = Point3::new(h.xy.x, h.xy.y, h.entry_z);
     let Some(mouth) = choice.spot_mouth().filter(|m| *m > 0.0) else {
-        return Err(GenError::invalid_at("spot to a diameter with no diameter stated".to_string(), at));
+        return Err(GenError::invalid_at(
+            "spot to a diameter with no diameter stated".to_string(),
+            at,
+        ));
     };
-    let depth = camcraft_tools::spot_kinds::spot_depth(tool, mouth)
-        .map_err(|why| GenError::invalid_at(format!("spot at ({}, {}): {why}", h.xy.x, h.xy.y), at))?;
+    let depth = camcraft_tools::spot_kinds::spot_depth(tool, mouth).map_err(|why| {
+        GenError::invalid_at(format!("spot at ({}, {}): {why}", h.xy.x, h.xy.y), at)
+    })?;
     let bottom = h.entry_z - depth;
     if bottom < h.floor_z - 1e-9 {
         return Err(GenError::invalid_at(

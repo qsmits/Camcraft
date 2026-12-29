@@ -141,9 +141,10 @@ impl AutoField {
     #[must_use]
     pub fn kinds(self) -> &'static [OpType] {
         use OpType::{
-            Adaptive2D, AdvancedSwarf, Bore, Contour5D, Drill, Finish3D, Flow5D, LaserProfile, Parallel5D, PlasmaProfile, Pocket,
-            RotaryContour, RotaryFlow, RotaryGuided, RotaryParallel, SinkerBurn, SinkerSideBurn, Swarf, Thread,
-            TrochoidalSlot, WaterjetProfile,
+            Adaptive2D, AdvancedSwarf, Bore, Contour5D, Drill, Finish3D, Flow5D, LaserProfile,
+            Parallel5D, PlasmaProfile, Pocket, RotaryContour, RotaryFlow, RotaryGuided,
+            RotaryParallel, SinkerBurn, SinkerSideBurn, Swarf, Thread, TrochoidalSlot,
+            WaterjetProfile,
         };
         match self {
             Self::Stepover => &[
@@ -156,9 +157,12 @@ impl AutoField {
                 RotaryFlow,
                 RotaryGuided,
             ],
-            Self::SteepStepover | Self::MinStep | Self::Stepdown | Self::ReferenceBall | Self::FillOpenings | Self::HolderTilt => {
-                &[Finish3D]
-            }
+            Self::SteepStepover
+            | Self::MinStep
+            | Self::Stepdown
+            | Self::ReferenceBall
+            | Self::FillOpenings
+            | Self::HolderTilt => &[Finish3D],
             // #7470, #7471, #7472: the radial stepdown of Rotary Flow, Rotary
             // Guided and Rotary Parallel, their own row and their own number - not the 3D Finish
             // waterline drop above.
@@ -177,11 +181,17 @@ impl AutoField {
             Self::BoundaryFeed => &[Finish3D],
             Self::SlotLoopWidth => &[TrochoidalSlot],
             Self::BreakThrough => &[Drill, Bore, Thread],
-            Self::Kerf | Self::LeadIn | Self::LeadOut => &[PlasmaProfile, LaserProfile, WaterjetProfile],
-            Self::CutFeed | Self::PierceHeight | Self::CutHeight | Self::PierceDelay => &[PlasmaProfile],
+            Self::Kerf | Self::LeadIn | Self::LeadOut => {
+                &[PlasmaProfile, LaserProfile, WaterjetProfile]
+            }
+            Self::CutFeed | Self::PierceHeight | Self::CutHeight | Self::PierceDelay => {
+                &[PlasmaProfile]
+            }
             Self::RetractFeed => &[Pocket],
             Self::PrepositionFeed => &[Drill],
-            Self::SinkerLayer | Self::SinkerWear | Self::SinkerWearOver => &[SinkerBurn, SinkerSideBurn],
+            Self::SinkerLayer | Self::SinkerWear | Self::SinkerWearOver => {
+                &[SinkerBurn, SinkerSideBurn]
+            }
         }
     }
 
@@ -225,4 +235,3 @@ impl AutoField {
         }
     }
 }
-

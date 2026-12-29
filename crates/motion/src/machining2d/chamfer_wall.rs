@@ -52,19 +52,32 @@ fn sections(section: &SectionAt<'_>, heights: [f64; 2]) -> Result<Vec<(f64, Regi
 
 /// Read the wall of `run`. `edge_z` is the picked edge's own Z, when the
 /// caller knows it.
-pub(super) fn read(run: &[Point2], p: &ChamferParams, section: &SectionAt<'_>, edge_z: Option<f64>) -> Result<Wall, GenError> {
+pub(super) fn read(
+    run: &[Point2],
+    p: &ChamferParams,
+    section: &SectionAt<'_>,
+    edge_z: Option<f64>,
+) -> Result<Wall, GenError> {
     let depth = p.break_depth();
     let probe = LIFT.min(depth * 0.25);
     let levels = sections(section, [p.corner_z() + probe, p.top_z - probe])?;
     if let Some(material_left) = material_side(run, &levels, &CHAMFER_WORDS)? {
-        return Ok(Wall { material_left, levels, under_edge: None });
+        return Ok(Wall {
+            material_left,
+            levels,
+            under_edge: None,
+        });
     }
     // #5621: Top of Part Z stands above the picked edge. The cone is then
     // above the part, and the wall is the one under the edge itself.
     if let Some(z) = edge_z.filter(|z| z.is_finite() && *z < p.top_z - SAME_Z) {
         let levels = sections(section, [z - depth + probe, z - probe])?;
         if let Some(material_left) = material_side(run, &levels, &CHAMFER_WORDS)? {
-            return Ok(Wall { material_left, levels, under_edge: Some(z) });
+            return Ok(Wall {
+                material_left,
+                levels,
+                under_edge: Some(z),
+            });
         }
     }
     Err(GenError::Invalid(

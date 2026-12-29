@@ -12,15 +12,24 @@ fn poly(points: &[(f64, f64)]) -> Loop {
 
 /// Counter-clockwise: edge 0 bottom, 1 right, 2 top, 3 left.
 fn rect(id: u64, x: f64, y: f64, w: f64, h: f64) -> PlacedOutline {
-    PlacedOutline { id, outline: poly(&[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]) }
+    PlacedOutline {
+        id,
+        outline: poly(&[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]),
+    }
 }
 
 fn pair(gap: f64) -> Vec<PlacedOutline> {
-    vec![rect(1, 0.0, 0.0, 10.0, 10.0), rect(2, 10.0 + gap, 0.0, 10.0, 10.0)]
+    vec![
+        rect(1, 0.0, 0.0, 10.0, 10.0),
+        rect(2, 10.0 + gap, 0.0, 10.0, 10.0),
+    ]
 }
 
 fn pass(part: usize, units: &[usize]) -> CutPass {
-    CutPass { part, units: units.to_vec() }
+    CutPass {
+        part,
+        units: units.to_vec(),
+    }
 }
 
 fn close(a: f64, b: f64) -> bool {
@@ -32,12 +41,17 @@ fn two_rectangles_one_kerf_apart_share_one_line_centred_on_the_gap() {
     let layout = find_common_lines(&pair(KERF), KERF).expect("one kerf apart");
     assert_eq!(layout.lines.len(), 1);
     let line = layout.lines[0];
-    assert_eq!((line.a, line.b), (UnitRef { part: 0, unit: 1 }, UnitRef { part: 1, unit: 3 }));
+    assert_eq!(
+        (line.a, line.b),
+        (UnitRef { part: 0, unit: 1 }, UnitRef { part: 1, unit: 3 })
+    );
     // Part 1 ends at x = 10 and part 2 starts at x = 10 + kerf: the centre
     // line is half a kerf from each, so the kerf leaves the two parts at size.
     let centre = 10.0 + KERF / 2.0;
     assert!(close(line.start.x, centre) && close(line.end.x, centre));
-    assert!(close(line.start.x - 10.0, KERF / 2.0) && close(10.0 + KERF - line.start.x, KERF / 2.0));
+    assert!(
+        close(line.start.x - 10.0, KERF / 2.0) && close(10.0 + KERF - line.start.x, KERF / 2.0)
+    );
     assert!(close(line.start.y, 0.0) && close(line.end.y, 10.0) && close(line.gap, KERF));
     assert_eq!(layout.parts[0].units.len(), 4);
     assert_eq!(layout.parts[0].units[1].line, Some(0));
@@ -50,11 +64,17 @@ fn the_plan_cuts_the_shared_edge_one_time_with_one_pierce_fewer() {
     let (passes, report) = plan_common_cut(&layout).expect("legal plan");
     assert_eq!(passes, vec![pass(0, &[0, 1, 2, 3]), pass(1, &[0, 1, 2])]);
     // Eight edges, one of them shared: seven units. Two parts, one pierce.
-    assert_eq!((report.steps, report.pierces, report.kerf_starts), (7, 1, 1));
+    assert_eq!(
+        (report.steps, report.pierces, report.kerf_starts),
+        (7, 1, 1)
+    );
     let apart = find_common_lines(&pair(2.0 * KERF), KERF).expect("separate cuts");
     assert!(apart.lines.is_empty());
     let (_, separate) = plan_common_cut(&apart).expect("legal plan");
-    assert_eq!((separate.steps, separate.pierces, separate.kerf_starts), (8, 2, 0));
+    assert_eq!(
+        (separate.steps, separate.pierces, separate.kerf_starts),
+        (8, 2, 0)
+    );
 }
 
 #[test]
@@ -97,7 +117,14 @@ fn a_gap_that_is_not_one_kerf_is_refused_by_name() {
     for gap in [0.5 * KERF, 1.5 * KERF, KERF + 0.01] {
         let err = find_common_lines(&pair(gap), KERF).expect_err("not one kerf");
         match &err {
-            CommonLineError::GapNotOneKerf { part_a: 1, edge_a: 1, part_b: 2, edge_b: 3, gap: g, kerf } => {
+            CommonLineError::GapNotOneKerf {
+                part_a: 1,
+                edge_a: 1,
+                part_b: 2,
+                edge_b: 3,
+                gap: g,
+                kerf,
+            } => {
                 assert!(close(*g, gap) && close(*kerf, KERF));
             }
             other => panic!("wrong refusal: {other}"),
@@ -116,12 +143,23 @@ fn close_edges_that_are_not_parallel_are_refused_by_name() {
     let turn = |x: f64, y: f64| (10.0 + KERF + x * cos - y * sin, x * sin + y * cos);
     let tilted = PlacedOutline {
         id: 2,
-        outline: poly(&[turn(0.0, 0.0), turn(10.0, 0.0), turn(10.0, 10.0), turn(0.0, 10.0)]),
+        outline: poly(&[
+            turn(0.0, 0.0),
+            turn(10.0, 0.0),
+            turn(10.0, 10.0),
+            turn(0.0, 10.0),
+        ]),
     };
     let err = find_common_lines(&[rect(1, 0.0, 0.0, 10.0, 10.0), tilted], KERF)
         .expect_err("not parallel");
     match &err {
-        CommonLineError::EdgesNotParallel { part_a: 1, edge_a: 1, part_b: 2, edge_b: 3, angle_deg } => {
+        CommonLineError::EdgesNotParallel {
+            part_a: 1,
+            edge_a: 1,
+            part_b: 2,
+            edge_b: 3,
+            angle_deg,
+        } => {
             assert!((angle_deg - 1.0).abs() < 1e-6, "{angle_deg}");
         }
         other => panic!("wrong refusal: {other}"),
@@ -133,18 +171,37 @@ fn close_edges_that_are_not_parallel_are_refused_by_name() {
 fn a_shorter_neighbour_splits_the_long_edge_and_winding_does_not_matter() {
     // Part 2 is clockwise, 4 mm high, at the middle of the right edge of part 1.
     let x = 10.0 + KERF;
-    let short =
-        PlacedOutline { id: 2, outline: poly(&[(x, 3.0), (x, 7.0), (x + 10.0, 7.0), (x + 10.0, 3.0)]) };
+    let short = PlacedOutline {
+        id: 2,
+        outline: poly(&[(x, 3.0), (x, 7.0), (x + 10.0, 7.0), (x + 10.0, 3.0)]),
+    };
     let layout = find_common_lines(&[rect(1, 0.0, 0.0, 10.0, 10.0), short], KERF).expect("layout");
     assert_eq!(layout.lines.len(), 1);
     let line = layout.lines[0];
-    assert_eq!((line.a, line.b), (UnitRef { part: 0, unit: 2 }, UnitRef { part: 1, unit: 0 }));
+    assert_eq!(
+        (line.a, line.b),
+        (UnitRef { part: 0, unit: 2 }, UnitRef { part: 1, unit: 0 })
+    );
     assert!(close(line.start.y, 3.0) && close(line.end.y, 7.0));
-    let spans: Vec<_> = layout.parts[0].units.iter().map(|u| (u.edge, u.from, u.to, u.line)).collect();
-    assert_eq!(spans[1..4], [(1, 0.0, 3.0, None), (1, 3.0, 7.0, Some(0)), (1, 7.0, 10.0, None)]);
+    let spans: Vec<_> = layout.parts[0]
+        .units
+        .iter()
+        .map(|u| (u.edge, u.from, u.to, u.line))
+        .collect();
+    assert_eq!(
+        spans[1..4],
+        [
+            (1, 0.0, 3.0, None),
+            (1, 3.0, 7.0, Some(0)),
+            (1, 7.0, 10.0, None)
+        ]
+    );
     assert_eq!((spans.len(), layout.parts[1].units.len()), (6, 4));
     let (_, report) = plan_common_cut(&layout).expect("legal plan");
-    assert_eq!((report.steps, report.pierces, report.kerf_starts), (9, 1, 1));
+    assert_eq!(
+        (report.steps, report.pierces, report.kerf_starts),
+        (9, 1, 1)
+    );
     assert_eq!(report.release_step, report.last_step);
 }
 
@@ -152,21 +209,48 @@ fn a_shorter_neighbour_splits_the_long_edge_and_winding_does_not_matter() {
 fn bad_input_is_refused_and_does_not_panic() {
     let parts = pair(KERF);
     for kerf in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        assert!(matches!(find_common_lines(&parts, kerf), Err(CommonLineError::InvalidInput(_))));
+        assert!(matches!(
+            find_common_lines(&parts, kerf),
+            Err(CommonLineError::InvalidInput(_))
+        ));
     }
-    let twice = vec![rect(7, 0.0, 0.0, 10.0, 10.0), rect(7, 30.0, 0.0, 10.0, 10.0)];
-    assert!(matches!(find_common_lines(&twice, KERF), Err(CommonLineError::InvalidInput(_))));
+    let twice = vec![
+        rect(7, 0.0, 0.0, 10.0, 10.0),
+        rect(7, 30.0, 0.0, 10.0, 10.0),
+    ];
+    assert!(matches!(
+        find_common_lines(&twice, KERF),
+        Err(CommonLineError::InvalidInput(_))
+    ));
 
     let layout = find_common_lines(&parts, KERF).expect("one kerf apart");
     let refused = |passes: &[CutPass]| validate_common_cut(&layout, passes).expect_err("refused");
-    assert!(matches!(refused(&[pass(9, &[0])]), CommonLineError::InvalidInput(_)));
-    assert!(matches!(refused(&[pass(0, &[4])]), CommonLineError::InvalidInput(_)));
-    assert!(matches!(refused(&[pass(0, &[])]), CommonLineError::InvalidInput(_)));
-    assert!(matches!(refused(&[pass(0, &[0, 2])]), CommonLineError::InvalidInput(_)));
-    assert_eq!(refused(&[]), CommonLineError::Incomplete { part: 1, unit: 0 });
+    assert!(matches!(
+        refused(&[pass(9, &[0])]),
+        CommonLineError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        refused(&[pass(0, &[4])]),
+        CommonLineError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        refused(&[pass(0, &[])]),
+        CommonLineError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        refused(&[pass(0, &[0, 2])]),
+        CommonLineError::InvalidInput(_)
+    ));
+    assert_eq!(
+        refused(&[]),
+        CommonLineError::Incomplete { part: 1, unit: 0 }
+    );
     // The shared unit is unit 1 of part 1 and unit 3 of part 2: one cut only.
     let both_sides = [pass(0, &[0, 1, 2, 3]), pass(1, &[3, 0, 1, 2])];
-    assert_eq!(refused(&both_sides), CommonLineError::CutTwice { part: 2, unit: 3 });
+    assert_eq!(
+        refused(&both_sides),
+        CommonLineError::CutTwice { part: 2, unit: 3 }
+    );
 
     let mut broken = layout.clone();
     broken.lines.clear();

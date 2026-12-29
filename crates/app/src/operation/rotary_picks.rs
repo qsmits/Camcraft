@@ -16,8 +16,8 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::feature;
 use crate::geometry::Triangle;
+use crate::geometry::feature;
 use crate::machining2d::GenError;
 use crate::model;
 use crate::schema::Operation;
@@ -31,7 +31,9 @@ pub(super) type Picked = Vec<(String, Vec<u32>)>;
 /// The picks of a rotary op whose source is a selection; None for
 /// every other kind and source (the whole-model read, untouched).
 pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<Picked, GenError>> {
-    let SrcRef::Selection(items) = &op.src else { return None };
+    let SrcRef::Selection(items) = &op.src else {
+        return None;
+    };
     match &op.params {
         OpParams::RotaryParallel { .. } => Some(resolve(world, items)),
         OpParams::RotaryContour { .. } => Some(Err(not_yet("Rotary Contour"))),
@@ -51,7 +53,9 @@ fn not_yet(kind: &str) -> GenError {
 fn resolve(world: &World, items: &[GeoSel]) -> Result<Picked, GenError> {
     const KIND: &str = "Rotary Parallel";
     let Some(first) = items.first() else {
-        return Err(GenError::Invalid(format!("{KIND}: the selection is empty - pick faces of the turned surface, or set the geometry to the whole model")));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the selection is empty - pick faces of the turned surface, or set the geometry to the whole model"
+        )));
     };
     if let Some(other) = items.iter().find(|g| g.entity != first.entity) {
         return Err(GenError::Invalid(format!(
@@ -59,26 +63,45 @@ fn resolve(world: &World, items: &[GeoSel]) -> Result<Picked, GenError> {
             first.entity, other.entity
         )));
     }
-    let gone = |label: &str| GenError::Invalid(format!("{KIND}: {label} is no longer in the model: re-pick it"));
+    let gone = |label: &str| {
+        GenError::Invalid(format!(
+            "{KIND}: {label} is no longer in the model: re-pick it"
+        ))
+    };
     let name = first.entity.as_str();
-    let entity = model::find_by_name(world, name)
-        .ok_or_else(|| GenError::Invalid(format!("{KIND}: the selection names '{name}', which is gone")))?;
+    let entity = model::find_by_name(world, name).ok_or_else(|| {
+        GenError::Invalid(format!(
+            "{KIND}: the selection names '{name}', which is gone"
+        ))
+    })?;
     let features = model::features_of(world, &entity).ok_or_else(|| gone(&format!("'{name}'")))?;
-    let facets_of = |fid: feature::FaceId| features.faces.iter().find(|f| f.id == fid).map(|f| f.facets.clone());
+    let facets_of = |fid: feature::FaceId| {
+        features
+            .faces
+            .iter()
+            .find(|f| f.id == fid)
+            .map(|f| f.facets.clone())
+    };
     let mut out: Picked = Vec::with_capacity(items.len());
     for g in items {
         let label = crate::pick::geo_label(world, g);
         let idx = match g.feature {
             FeatureSel::Face(fid) => facets_of(fid).ok_or_else(|| gone(&label))?,
             FeatureSel::Patch(pid) => {
-                let patch = feature::patches(&features).into_iter().find(|p| p.id == pid).ok_or_else(|| gone(&label))?;
+                let patch = feature::patches(&features)
+                    .into_iter()
+                    .find(|p| p.id == pid)
+                    .ok_or_else(|| gone(&label))?;
                 let mut all = Vec::new();
                 for fid in patch.faces {
                     all.extend(facets_of(fid).ok_or_else(|| gone(&label))?);
                 }
                 all
             }
-            FeatureSel::Chain(_) | FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            FeatureSel::Chain(_)
+            | FeatureSel::Vertex(_)
+            | FeatureSel::SketchChain(_)
+            | FeatureSel::SketchLayer(_) => {
                 return Err(GenError::Invalid(format!(
                     "{KIND}: {label} is not a face - the passes keep to picked faces of the turned surface; pick faces, or set the geometry to the whole model"
                 )));
@@ -106,9 +129,14 @@ pub(super) fn usable(
     let picks = picks?;
     let mut all: Vec<Triangle> = Vec::new();
     for (label, idx) in &picks {
-        let face: Option<Vec<Triangle>> = idx.iter().map(|&i| material.get(i as usize).copied()).collect();
+        let face: Option<Vec<Triangle>> = idx
+            .iter()
+            .map(|&i| material.get(i as usize).copied())
+            .collect();
         let Some(face) = face else {
-            return Err(GenError::Invalid(format!("{KIND}: {label} is no longer in the model: re-pick it")));
+            return Err(GenError::Invalid(format!(
+                "{KIND}: {label} is no longer in the model: re-pick it"
+            )));
         };
         if !crate::multiaxis::rotary_pick::faces_outward(ax, &face) {
             return Err(GenError::Invalid(format!(

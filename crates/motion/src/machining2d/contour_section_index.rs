@@ -68,12 +68,24 @@ impl IndexedSection {
                 let (y0, y1) = if a.y <= b.y { (a.y, b.y) } else { (b.y, a.y) };
                 (gx0, gy0) = (gx0.min(x0), gy0.min(y0));
                 (gx1, gy1) = (gx1.max(x1), gy1.max(y1));
-                segs.push(Seg { a, b, x0, y0, x1, y1 });
+                segs.push(Seg {
+                    a,
+                    b,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                });
             }
         }
 
-        let grid = (segs.len() > SMALL_EDGE_LIMIT).then(|| SegGrid::build(&segs, gx0, gy0, gx1, gy1));
-        Self { segs, bounds: [gx0, gy0, gx1, gy1], grid }
+        let grid =
+            (segs.len() > SMALL_EDGE_LIMIT).then(|| SegGrid::build(&segs, gx0, gy0, gx1, gy1));
+        Self {
+            segs,
+            bounds: [gx0, gy0, gx1, gy1],
+            grid,
+        }
     }
 
     #[cfg(test)]
@@ -128,7 +140,12 @@ impl IndexedSection {
                     if p.x < gx0 - r || p.x > gx1 + r || p.y < gy0 - r || p.y > gy1 + r {
                         continue;
                     }
-                    if p.x >= gx0 && p.x <= gx1 && p.y >= gy0 && p.y < gy1 && g.contains(&self.segs, p) {
+                    if p.x >= gx0
+                        && p.x <= gx1
+                        && p.y >= gy0
+                        && p.y < gy1
+                        && g.contains(&self.segs, p)
+                    {
                         return false;
                     }
                     if !g.dist_clear(&self.segs, p, r, need2) {
@@ -147,8 +164,14 @@ impl SegGrid {
         let span_y = (gy1 - gy0).max(1e-3);
         let target = ((segs.len() as f64) / 8.0).clamp(1.0, (MAX_GRID_DIM * MAX_GRID_DIM) as f64);
         let aspect = (span_x / span_y).clamp(1.0 / 64.0, 64.0);
-        let nx = (target * aspect).sqrt().round().clamp(1.0, MAX_GRID_DIM as f64) as usize;
-        let ny = (target / aspect).sqrt().round().clamp(1.0, MAX_GRID_DIM as f64) as usize;
+        let nx = (target * aspect)
+            .sqrt()
+            .round()
+            .clamp(1.0, MAX_GRID_DIM as f64) as usize;
+        let ny = (target / aspect)
+            .sqrt()
+            .round()
+            .clamp(1.0, MAX_GRID_DIM as f64) as usize;
         let (inv_dx, inv_dy) = (nx as f64 / span_x, ny as f64 / span_y);
         let cells = nx * ny;
         let cell_x = |x: f64| ((x - gx0) * inv_dx).floor().clamp(0.0, (nx - 1) as f64) as usize;
@@ -194,7 +217,11 @@ impl SegGrid {
 
         // 1D Y-slabs for O(1) exact ray-crossing containment.
         let slab_inv_dy = Y_SLABS as f64 / span_y;
-        let slab_y = |y: f64| ((y - gy0) * slab_inv_dy).floor().clamp(0.0, (Y_SLABS - 1) as f64) as usize;
+        let slab_y = |y: f64| {
+            ((y - gy0) * slab_inv_dy)
+                .floor()
+                .clamp(0.0, (Y_SLABS - 1) as f64) as usize
+        };
         let mut scounts = vec![0usize; Y_SLABS];
         for s in segs {
             if s.y0 < s.y1 {
@@ -238,7 +265,9 @@ impl SegGrid {
     }
 
     fn contains(&self, segs: &[Seg], p: Point2) -> bool {
-        let yb = ((p.y - self.gy0) * self.slab_inv_dy).floor().clamp(0.0, (Y_SLABS - 1) as f64) as usize;
+        let yb = ((p.y - self.gy0) * self.slab_inv_dy)
+            .floor()
+            .clamp(0.0, (Y_SLABS - 1) as f64) as usize;
         let mut inside = false;
         for &si in &self.slab_segs[self.slab_offsets[yb]..self.slab_offsets[yb + 1]] {
             let s = &segs[si];
@@ -264,10 +293,18 @@ impl SegGrid {
                 return false;
             }
         }
-        let cx0 = ((p.x - r - self.gx0) * self.inv_dx).floor().clamp(0.0, (self.nx - 1) as f64) as usize;
-        let cx1 = ((p.x + r - self.gx0) * self.inv_dx).floor().clamp(0.0, (self.nx - 1) as f64) as usize;
-        let cy0 = ((p.y - r - self.gy0) * self.inv_dy).floor().clamp(0.0, (self.ny - 1) as f64) as usize;
-        let cy1 = ((p.y + r - self.gy0) * self.inv_dy).floor().clamp(0.0, (self.ny - 1) as f64) as usize;
+        let cx0 = ((p.x - r - self.gx0) * self.inv_dx)
+            .floor()
+            .clamp(0.0, (self.nx - 1) as f64) as usize;
+        let cx1 = ((p.x + r - self.gx0) * self.inv_dx)
+            .floor()
+            .clamp(0.0, (self.nx - 1) as f64) as usize;
+        let cy0 = ((p.y - r - self.gy0) * self.inv_dy)
+            .floor()
+            .clamp(0.0, (self.ny - 1) as f64) as usize;
+        let cy1 = ((p.y + r - self.gy0) * self.inv_dy)
+            .floor()
+            .clamp(0.0, (self.ny - 1) as f64) as usize;
         for cy in cy0..=cy1 {
             let row = cy * self.nx;
             for cx in cx0..=cx1 {

@@ -25,7 +25,8 @@ const TAB_TOP: f64 = 27.5;
 pub(super) const R: f64 = 3.0;
 
 pub(super) fn region() -> Region {
-    let square = [(0.0, 0.0), (60.0, 0.0), (60.0, 60.0), (0.0, 60.0)].map(|(x, y)| Point2::new(x, y));
+    let square =
+        [(0.0, 0.0), (60.0, 0.0), (60.0, 60.0), (0.0, 60.0)].map(|(x, y)| Point2::new(x, y));
     Region::new(vec![Loop::new(square.to_vec()).unwrap()]).unwrap()
 }
 
@@ -51,7 +52,15 @@ pub(super) fn params() -> ContourParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links { level: Link::Clearance, transition: None, approach: Approach { tool_flute: 25.0, ..Approach::DEFAULT }, ..Links::PLANAR },
+        links: Links {
+            level: Link::Clearance,
+            transition: None,
+            approach: Approach {
+                tool_flute: 25.0,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
         picks: PathPicks::default(),
         stock_footprint: None,
         stock_solid: None,
@@ -61,9 +70,29 @@ pub(super) fn params() -> ContourParams {
 /// The item of the issue: one triangle beside the wall at Y60, up to `top`.
 pub(super) fn item(corners: [(f64, f64); 3], top: f64) -> AvoidSpec {
     let [a, b, c] = corners;
-    let tri = Triangle::new(Point3::new(a.0, a.1, 22.0), Point3::new(b.0, b.1, 22.0), Point3::new(c.0, c.1, top));
-    let cutter = Cutter::flat(&ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 30.0, holder_radius: 14.0, holder_len: 20.0 });
-    AvoidSpec { items: vec![AvoidItem { label: "clamp".into(), tris: vec![tri], edges: vec![] }], cutter, clearance: 1.0 }
+    let tri = Triangle::new(
+        Point3::new(a.0, a.1, 22.0),
+        Point3::new(b.0, b.1, 22.0),
+        Point3::new(c.0, c.1, top),
+    );
+    let cutter = Cutter::flat(&ToolGeom {
+        radius: R,
+        nose_radius: 0.0,
+        flute_len: 25.0,
+        shank_radius: R,
+        shank_len: 30.0,
+        holder_radius: 14.0,
+        holder_len: 20.0,
+    });
+    AvoidSpec {
+        items: vec![AvoidItem {
+            label: "clamp".into(),
+            tris: vec![tri],
+            edges: vec![],
+        }],
+        cutter,
+        clearance: 1.0,
+    }
 }
 
 pub(super) const BESIDE_TOP: [(f64, f64); 3] = [(20.0, 67.0), (40.0, 67.0), (30.0, 74.0)];
@@ -108,22 +137,58 @@ fn left(t: &Toolpath, at: &[Point2]) -> Vec<f64> {
 /// `spec` leaves less. The count of the tab points comes first.
 fn lost(p: &ContourParams, spec: &AvoidSpec, what: &str) -> (usize, Vec<String>) {
     let at = beside_the_wall();
-    let plain = left(&contour(&region(), p).unwrap_or_else(|e| panic!("{what}: {e:?}")), &at);
+    let plain = left(
+        &contour(&region(), p).unwrap_or_else(|e| panic!("{what}: {e:?}")),
+        &at,
+    );
     let t = contour_avoid(&region(), p, spec).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-    assert!(t.notes.iter().any(|n| n.contains("trimmed blocked contour")), "{what}: the item trims the ring: {:?}", t.notes);
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.contains("trimmed blocked contour")),
+        "{what}: the item trims the ring: {:?}",
+        t.notes
+    );
     let beside = left(&t, &at);
-    assert!(beside.iter().any(|&h| h <= BOTTOM + 1e-6), "{what}: the last level is cut");
+    assert!(
+        beside.iter().any(|&h| h <= BOTTOM + 1e-6),
+        "{what}: the last level is cut"
+    );
     let tabs = plain.iter().filter(|&&h| h > TAB_TOP - 1e-6).count();
-    let gone = at.iter().zip(plain.iter().zip(&beside)).filter(|(_, (h, b))| **h > TAB_TOP - 1e-6 && **b < TAB_TOP - 1e-6);
-    (tabs, gone.map(|(q, (_, b))| format!("{what}: the tab at ({:.2}, {:.2}) is cut down to Z{b:.3}", q.x, q.y)).collect())
+    let gone = at
+        .iter()
+        .zip(plain.iter().zip(&beside))
+        .filter(|(_, (h, b))| **h > TAB_TOP - 1e-6 && **b < TAB_TOP - 1e-6);
+    (
+        tabs,
+        gone.map(|(q, (_, b))| {
+            format!(
+                "{what}: the tab at ({:.2}, {:.2}) is cut down to Z{b:.3}",
+                q.x, q.y
+            )
+        })
+        .collect(),
+    )
 }
 
 #[test]
 fn the_tabs_of_a_ring_that_an_item_trims_still_stand() {
     for top in [34.0, 40.0] {
-        let (tabs, gone) = lost(&params(), &item(BESIDE_TOP, top), &format!("item to Z{top}"));
-        assert!(tabs >= 3 * 12, "3 tabs of 4 mm are read each 0.25 mm: {tabs}");
-        assert!(gone.is_empty(), "{} points\n{}", gone.len(), gone.join("\n"));
+        let (tabs, gone) = lost(
+            &params(),
+            &item(BESIDE_TOP, top),
+            &format!("item to Z{top}"),
+        );
+        assert!(
+            tabs >= 3 * 12,
+            "3 tabs of 4 mm are read each 0.25 mm: {tabs}"
+        );
+        assert!(
+            gone.is_empty(),
+            "{} points\n{}",
+            gone.len(),
+            gone.join("\n")
+        );
     }
 }
 
@@ -131,15 +196,31 @@ fn the_tabs_of_a_ring_that_an_item_trims_still_stand() {
 fn no_link_lead_or_item_place_cuts_a_tab_beside_an_item() {
     let mut bad = Vec::new();
     // Beside the wall, over a tab window, and over a corner.
-    let places = [BESIDE_TOP, [(67.0, 25.0), (67.0, 35.0), (74.0, 30.0)], [(56.0, 67.0), (67.0, 67.0), (67.0, 56.0)]];
-    let leads = [Lead::None, Lead::Linear { length: 5.0 }, Lead::Arc { radius: 6.0 }, Lead::Tangential { radius: 6.0 }, Lead::Perpendicular { length: 10.0 }];
+    let places = [
+        BESIDE_TOP,
+        [(67.0, 25.0), (67.0, 35.0), (74.0, 30.0)],
+        [(56.0, 67.0), (67.0, 67.0), (67.0, 56.0)],
+    ];
+    let leads = [
+        Lead::None,
+        Lead::Linear { length: 5.0 },
+        Lead::Arc { radius: 6.0 },
+        Lead::Tangential { radius: 6.0 },
+        Lead::Perpendicular { length: 10.0 },
+    ];
     for (k, place) in places.into_iter().enumerate() {
         for lead in leads {
             for level in [Link::Auto, Link::KeepDown, Link::Retract, Link::Clearance] {
                 for (climb, tab_count) in [(true, 3), (false, 3), (true, 4), (false, 1)] {
-                    let mut p = ContourParams { lead, climb, tab_count, ..params() };
+                    let mut p = ContourParams {
+                        lead,
+                        climb,
+                        tab_count,
+                        ..params()
+                    };
                     p.links.level = level;
-                    let what = format!("place {k} {lead:?} {level:?} climb={climb} tabs={tab_count}");
+                    let what =
+                        format!("place {k} {lead:?} {level:?} climb={climb} tabs={tab_count}");
                     bad.extend(lost(&p, &item(place, 34.0), &what).1.into_iter().next());
                 }
             }

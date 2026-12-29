@@ -31,20 +31,26 @@ use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::geometry::Mesh;
-use camcraft_app::machining2d::{SlotParams, TraceParams, TrochoidParams, TrochoidReturn, slot, trace, trochoidal_slot};
+use camcraft_app::machining2d::{
+    SlotParams, TraceParams, TrochoidParams, TrochoidReturn, slot, trace, trochoidal_slot,
+};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
-use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 use camcraft_app::verify::plasma::{PlasmaFinding, PlasmaProgram, judge};
+use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 use camcraft_app::world::new_world;
 
 fn golden(name: &str) -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
-    std::fs::read_to_string(&p).expect("golden").replace("\r\n", "\n")
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
+    std::fs::read_to_string(&p)
+        .expect("golden")
+        .replace("\r\n", "\n")
 }
 
 /// Any catalog end mill: the regions below never read the tool.
@@ -63,21 +69,48 @@ fn op_region(params: OpParams, mesh: Option<Mesh>) -> (Region, Mode) {
             SrcRef::Entity("part".into())
         }
         None => {
-            let stock = SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default());
+            let stock = SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 80.0,
+                    dy: 60.0,
+                    dz: 20.0,
+                },
+                Location::default(),
+            );
             h.execute(&world, stock.expect("stock"));
             SrcRef::Stock
         }
     };
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, src, params).expect("create"));
-    let op = model::operation_of(&world, &model::find_by_name(&world, "Op1").expect("op")).expect("operation");
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Op1", TOOL, src, params).expect("create"),
+    );
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Op1").expect("op"))
+        .expect("operation");
     let mode = op.params.kind().info().mode;
-    (operation::region_of(&world, &op).expect("the operation's region"), mode)
+    (
+        operation::region_of(&world, &op).expect("the operation's region"),
+        mode,
+    )
 }
 
 /// The region laws, as generation runs them for a kind with no depth law.
-fn region_law(t: &Toolpath, region: &Region, tool: &ToolGeom, mode: Mode, top: f64, clear: f64, leave: f64) -> Vec<Warning> {
+fn region_law(
+    t: &Toolpath,
+    region: &Region,
+    tool: &ToolGeom,
+    mode: Mode,
+    top: f64,
+    clear: f64,
+    leave: f64,
+) -> Vec<Warning> {
     verify(
         t,
         &VerifyContext {
@@ -139,7 +172,9 @@ fn slot_op(a: Point2, b: Point2, width: f64) -> OpParams {
         plunge_feed: 100.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -164,7 +199,9 @@ fn slot_params(d: f64, width: f64, bottom: f64, stepdown: f64, stepover: f64) ->
         plunge_feed: 100.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
     }
 }
 
@@ -172,18 +209,44 @@ fn slot_params(d: f64, width: f64, bottom: f64, stepdown: f64, stepover: f64) ->
 pub fn region_verdicts() -> Vec<(&'static str, Vec<Warning>)> {
     let mut out = Vec::new();
     let mut check = |name: &'static str, t: &Toolpath, w: Vec<Warning>| {
-        assert_eq!(gen_to_cltext(t), golden(name), "{name}: the regenerated program is the golden");
+        assert_eq!(
+            gen_to_cltext(t),
+            golden(name),
+            "{name}: the regenerated program is the golden"
+        );
         out.push((name, w));
     };
     // golden_cl's two slots: (0,0)-(60,0) width 10 with a D10, and
     // (-10,0)-(50,0) width 20 with a D6, judged against their stadiums.
     for (name, a, b, d, width, bottom, stepdown, stepover) in [
-        ("slot_fullwidth_centerline.cl", Point2::new(0.0, 0.0), Point2::new(60.0, 0.0), 10.0, 10.0, -6.0, 3.0, 5.0),
-        ("slot_wide_channel_rows.cl", Point2::new(-10.0, 0.0), Point2::new(50.0, 0.0), 6.0, 20.0, -4.0, 4.0, 4.0),
+        (
+            "slot_fullwidth_centerline.cl",
+            Point2::new(0.0, 0.0),
+            Point2::new(60.0, 0.0),
+            10.0,
+            10.0,
+            -6.0,
+            3.0,
+            5.0,
+        ),
+        (
+            "slot_wide_channel_rows.cl",
+            Point2::new(-10.0, 0.0),
+            Point2::new(50.0, 0.0),
+            6.0,
+            20.0,
+            -4.0,
+            4.0,
+            4.0,
+        ),
     ] {
         let t = slot(a, b, &slot_params(d, width, bottom, stepdown, stepover)).expect("slot");
         let (reg, mode) = op_region(slot_op(a, b, width), None);
-        check(name, &t, region_law(&t, &reg, &mill(d), mode, 0.0, 5.0, 0.0));
+        check(
+            name,
+            &t,
+            region_law(&t, &reg, &mill(d), mode, 0.0, 5.0, 0.0),
+        );
     }
     // The trochoidal slot: a D6 in a 10 mm channel (0,0)-(12,0) at Z -2.
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(12.0, 0.0));
@@ -230,11 +293,25 @@ pub fn region_verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         picks: Default::default(),
     };
     let (reg, mode) = op_region(op, None);
-    check("trochoid_slot_small.cl", &t, region_law(&t, &reg, &mill(6.0), mode, 0.0, 5.0, 0.0));
+    check(
+        "trochoid_slot_small.cl",
+        &t,
+        region_law(&t, &reg, &mill(6.0), mode, 0.0, 5.0, 0.0),
+    );
     // The trace: the 40 x 20 plate with its 8 x 8 through hole, its
     // section the region the trace rides; a D3 end mill engraving.
     let (outer, hole) = (rect(0.0, 0.0, 40.0, 20.0), rect(16.0, 6.0, 24.0, 14.0));
-    let p = TraceParams { clearance_z: 5.0, retract_z: None, top_z: 0.0, bottom_z: -2.0, stepdown: 1.0, feed: 500.0, plunge_feed: 100.0, climb: true, stock_top: None };
+    let p = TraceParams {
+        clearance_z: 5.0,
+        retract_z: None,
+        top_z: 0.0,
+        bottom_z: -2.0,
+        stepdown: 1.0,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        stock_top: None,
+    };
     let t = trace(&region(&[outer.clone(), hole.clone()]), &p).expect("trace");
     let mut part = Vec::new();
     plate(&outer, Some((&hole, -4.0)), -4.0, 0.0, &mut part);
@@ -252,7 +329,11 @@ pub fn region_verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         edge: None,
     };
     let (reg, mode) = op_region(op, Some(Mesh::from_facets(part)));
-    check("trace_plate_with_hole.cl", &t, region_law(&t, &reg, &mill(3.0), mode, 0.0, 5.0, 0.0));
+    check(
+        "trace_plate_with_hole.cl",
+        &t,
+        region_law(&t, &reg, &mill(3.0), mode, 0.0, 5.0, 0.0),
+    );
     out
 }
 
@@ -268,7 +349,8 @@ pub fn narrowed_slot_verdict() -> Vec<Warning> {
 /// The plasma plate's CL golden (the program both its posted goldens,
 /// inch and mm, come from), judged by the plasma laws.
 pub fn plasma_findings() -> Vec<PlasmaFinding> {
-    let t = camcraft_app::cl::text::from_text(&golden("plasma_plate_with_holes.cl")).expect("the plasma golden reads");
+    let t = camcraft_app::cl::text::from_text(&golden("plasma_plate_with_holes.cl"))
+        .expect("the plasma golden reads");
     judge(&PlasmaProgram::from_toolpath(&t).expect("the plasma laws read the golden"))
 }
 
@@ -286,17 +368,46 @@ pub fn sinker_gouge_cells() -> usize {
     let world = new_world();
     let mut h = History::default();
     let mut part = Vec::new();
-    let cavity = rect(12.5 - 5.0 - GAP, -7.5 - 3.0 - GAP, 12.5 + 5.0 + GAP, -7.5 + 3.0 + GAP);
-    plate(&rect(-30.0, -30.0, 30.0, 30.0), Some((&cavity, 14.0)), 0.0, 20.0, &mut part);
-    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(part)));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+    let cavity = rect(
+        12.5 - 5.0 - GAP,
+        -7.5 - 3.0 - GAP,
+        12.5 + 5.0 + GAP,
+        -7.5 + 3.0 + GAP,
+    );
+    plate(
+        &rect(-30.0, -30.0, 30.0, 30.0),
+        Some((&cavity, 14.0)),
+        0.0,
+        20.0,
+        &mut part,
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", Mesh::from_facets(part)),
+    );
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let mut mch: serde_json::Value = serde_json::from_str(include_str!("../edm/sinker-edm.mch")).expect("sinker template");
+    let mut mch: serde_json::Value =
+        serde_json::from_str(include_str!("../edm/sinker-edm.mch")).expect("sinker template");
     mch["edm"]["conditions"] = serde_json::json!([{ "id": "S1", "name": "synthetic rough", "gap": GAP, "undersize": 0.1, "role": "rough" }]);
     let m = camcraft_app::machine::parse_mch(&mch.to_string()).expect("sinker parses");
-    h.execute(&world, LoadMachine::new(&world, "sinker.mch".into(), Some(m)).expect("mount"));
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "sinker.mch".into(), Some(m)).expect("mount"),
+    );
     let electrode = camcraft_tools::electrode::electrode_tool(10.0, 6.0, 30.0, 15.0);
-    h.execute(&world, AddTool::new(&world, "E-10x6", electrode).expect("an electrode"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "E-10x6", electrode).expect("an electrode"),
+    );
     let op = OpParams::SinkerBurn(SinkerBurnOp {
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(20.0),
@@ -317,11 +428,22 @@ pub fn sinker_gouge_cells() -> usize {
         wear_over: None,
         picks: Default::default(),
     });
-    h.execute(&world, CreateOperation::new(&world, "Burn1", "E-10x6", SrcRef::Stock, op).expect("a sinker burn"));
-    h.execute(&world, GenerateOperation::new(&world, "Burn1").expect("generates"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Burn1", "E-10x6", SrcRef::Stock, op).expect("a sinker burn"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Burn1").expect("generates"),
+    );
     let e = model::find_by_name(&world, "Burn1").expect("op");
     let path = model::toolpath_of(&world, &e).expect("generated").path;
-    assert_eq!(gen_to_cltext(&path), golden("sinker_burn_cavity.cl"), "the Sinker Burn's program is the golden");
-    let sim = camcraft_app::stock_sim::simulate_document(&world).expect("the program verdict judges a sinker burn");
+    assert_eq!(
+        gen_to_cltext(&path),
+        golden("sinker_burn_cavity.cl"),
+        "the Sinker Burn's program is the golden"
+    );
+    let sim = camcraft_app::stock_sim::simulate_document(&world)
+        .expect("the program verdict judges a sinker burn");
     sim.dev.gouge_cells
 }

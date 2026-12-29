@@ -67,8 +67,18 @@ impl Refusal {
     /// silent about why.
     #[must_use]
     pub fn new(stage: Stage, reason: &'static str) -> Self {
-        let reason = if reason.trim().is_empty() { NO_REASON } else { reason };
-        Self { stage, reason, at: None, fix: None, tried: Vec::new() }
+        let reason = if reason.trim().is_empty() {
+            NO_REASON
+        } else {
+            reason
+        };
+        Self {
+            stage,
+            reason,
+            at: None,
+            fix: None,
+            tried: Vec::new(),
+        }
     }
 
     /// The refusal at one spot. A spot that is not finite is dropped: the
@@ -151,14 +161,24 @@ pub const FALLBACK_SAME: &str = "a fallback must use another behaviour than the 
 impl Fallback {
     /// A fallback from `asked` to `used`, for `reason`. Refused when the two
     /// are the same, or when a name is blank.
-    pub fn new(stage: Stage, asked: &'static str, used: &'static str, reason: &'static str) -> Result<Self, Refusal> {
+    pub fn new(
+        stage: Stage,
+        asked: &'static str,
+        used: &'static str,
+        reason: &'static str,
+    ) -> Result<Self, Refusal> {
         if [reason, asked, used].iter().any(|s| s.trim().is_empty()) {
             return Err(Refusal::new(stage, NO_REASON));
         }
         if asked.trim() == used.trim() {
             return Err(Refusal::new(stage, FALLBACK_SAME));
         }
-        Ok(Self { stage, asked, used, reason })
+        Ok(Self {
+            stage,
+            asked,
+            used,
+            reason,
+        })
     }
     #[must_use]
     pub fn stage(&self) -> Stage {
@@ -214,7 +234,11 @@ pub const INCOMPLETE_NO_GAP: &str = "an incomplete result must name at least one
 
 impl Gaps {
     pub fn new(stage: Stage, gaps: Vec<Gap>) -> Result<Self, Refusal> {
-        if gaps.is_empty() { Err(Refusal::new(stage, INCOMPLETE_NO_GAP)) } else { Ok(Self(gaps)) }
+        if gaps.is_empty() {
+            Err(Refusal::new(stage, INCOMPLETE_NO_GAP))
+        } else {
+            Ok(Self(gaps))
+        }
     }
     #[must_use]
     pub fn list(&self) -> &[Gap] {
@@ -232,7 +256,11 @@ pub struct Note {
 impl Note {
     pub fn new(stage: Stage, text: impl Into<String>) -> Result<Self, Refusal> {
         let text = text.into();
-        if text.trim().is_empty() { Err(Refusal::new(stage, NO_REASON)) } else { Ok(Self { stage, text }) }
+        if text.trim().is_empty() {
+            Err(Refusal::new(stage, NO_REASON))
+        } else {
+            Ok(Self { stage, text })
+        }
     }
     #[must_use]
     pub fn stage(&self) -> Stage {
@@ -249,21 +277,37 @@ impl Note {
 /// holds only validated records.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verdict<T> {
-    Done { out: T, fallbacks: Vec<Fallback>, notes: Vec<Note> },
-    Incomplete { out: T, gaps: Gaps, notes: Vec<Note> },
+    Done {
+        out: T,
+        fallbacks: Vec<Fallback>,
+        notes: Vec<Note>,
+    },
+    Incomplete {
+        out: T,
+        gaps: Gaps,
+        notes: Vec<Note>,
+    },
     Refused(Refusal),
 }
 
 impl<T> Verdict<T> {
     #[must_use]
     pub fn done(out: T) -> Self {
-        Self::Done { out, fallbacks: Vec::new(), notes: Vec::new() }
+        Self::Done {
+            out,
+            fallbacks: Vec::new(),
+            notes: Vec::new(),
+        }
     }
 
     /// An incomplete result. Refused when `gaps` is empty: "incomplete"
     /// without a named gap would hide what is missing.
     pub fn incomplete(stage: Stage, out: T, gaps: Vec<Gap>) -> Result<Self, Refusal> {
-        Ok(Self::Incomplete { out, gaps: Gaps::new(stage, gaps)?, notes: Vec::new() })
+        Ok(Self::Incomplete {
+            out,
+            gaps: Gaps::new(stage, gaps)?,
+            notes: Vec::new(),
+        })
     }
 
     /// Adds a fallback. An incomplete verdict keeps its state, and the
@@ -272,13 +316,28 @@ impl<T> Verdict<T> {
     #[must_use]
     pub fn with_fallback(self, fb: Fallback) -> Self {
         match self {
-            Self::Done { out, mut fallbacks, notes } => {
+            Self::Done {
+                out,
+                mut fallbacks,
+                notes,
+            } => {
                 fallbacks.push(fb);
-                Self::Done { out, fallbacks, notes }
+                Self::Done {
+                    out,
+                    fallbacks,
+                    notes,
+                }
             }
-            Self::Incomplete { out, gaps, mut notes } => {
+            Self::Incomplete {
+                out,
+                gaps,
+                mut notes,
+            } => {
                 let text = format!("{} instead of {}: {}", fb.used, fb.asked, fb.reason);
-                notes.push(Note { stage: fb.stage, text });
+                notes.push(Note {
+                    stage: fb.stage,
+                    text,
+                });
                 Self::Incomplete { out, gaps, notes }
             }
             r @ Self::Refused(_) => r,

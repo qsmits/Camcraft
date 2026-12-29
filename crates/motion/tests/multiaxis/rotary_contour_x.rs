@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{rotary_contour, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, rotary_contour};
 
 const RADIUS: f64 = 3.0;
 const BALL: f64 = 1.0;

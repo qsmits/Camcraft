@@ -22,7 +22,15 @@ const MODES: [&str; 7] = [
 const DIRS: [&str; 5] = ["+X", "-X", "+Y", "-Y", "-Z"];
 const XDIRS: [&str; 2] = ["+X", "-X"];
 const YDIRS: [&str; 2] = ["+Y", "-Y"];
-const RESULTS: [&str; 7] = ["Report and stop", "Set G54", "Set G55", "Set G56", "Set G57", "Set G58", "Set G59"];
+const RESULTS: [&str; 7] = [
+    "Report and stop",
+    "Set G54",
+    "Set G55",
+    "Set G56",
+    "Set G57",
+    "Set G58",
+    "Set G59",
+];
 
 const MODE_OF: [ProbeMode; 7] = [
     ProbeMode::Face,
@@ -33,7 +41,13 @@ const MODE_OF: [ProbeMode; 7] = [
     ProbeMode::RectBoss,
     ProbeMode::RectPocket,
 ];
-const DIR_OF: [ProbeDir; 5] = [ProbeDir::XPos, ProbeDir::XNeg, ProbeDir::YPos, ProbeDir::YNeg, ProbeDir::ZNeg];
+const DIR_OF: [ProbeDir; 5] = [
+    ProbeDir::XPos,
+    ProbeDir::XNeg,
+    ProbeDir::YPos,
+    ProbeDir::YNeg,
+    ProbeDir::ZNeg,
+];
 
 fn dir_combo(ui: &mut Ui, id: &str, d: &mut ProbeDir, names: &[&str], of: &[ProbeDir]) {
     let mut i = of.iter().position(|x| x == d).unwrap_or(0);
@@ -74,14 +88,28 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         }
         match *mode {
             ProbeMode::Face | ProbeMode::Edge => {
-                prop_row(ui, "Touch toward", |ui| dir_combo(ui, "probe.dir", dir, &DIRS, &DIR_OF));
+                prop_row(ui, "Touch toward", |ui| {
+                    dir_combo(ui, "probe.dir", dir, &DIRS, &DIR_OF)
+                });
             }
             ProbeMode::Corner => {
                 prop_row(ui, "X touch toward", |ui| {
-                    dir_combo(ui, "probe.dirx", dir, &XDIRS, &[ProbeDir::XPos, ProbeDir::XNeg]);
+                    dir_combo(
+                        ui,
+                        "probe.dirx",
+                        dir,
+                        &XDIRS,
+                        &[ProbeDir::XPos, ProbeDir::XNeg],
+                    );
                 });
                 prop_row(ui, "Y touch toward", |ui| {
-                    dir_combo(ui, "probe.diry", dir_y, &YDIRS, &[ProbeDir::YPos, ProbeDir::YNeg]);
+                    dir_combo(
+                        ui,
+                        "probe.diry",
+                        dir_y,
+                        &YDIRS,
+                        &[ProbeDir::YPos, ProbeDir::YNeg],
+                    );
                 });
             }
             ProbeMode::Bore | ProbeMode::Boss => {
@@ -90,17 +118,30 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             ProbeMode::RectBoss | ProbeMode::RectPocket => {
                 prop_row(ui, "Length in X", |ui| num(ui, u, &mut size[0]));
                 prop_row(ui, "Width in Y", |ui| num(ui, u, &mut size[1]));
-                hint(ui, "0 skips that axis: a web or a slot is probed in one axis only");
+                hint(
+                    ui,
+                    "0 skips that axis: a web or a slot is probed in one axis only",
+                );
             }
         }
         field(ui, "Expected contact");
         prop_row(ui, "X", |ui| num(ui, u, &mut target[0]));
         prop_row(ui, "Y", |ui| num(ui, u, &mut target[1]));
         prop_row(ui, "Z", |ui| num(ui, u, &mut target[2]));
-        hint(ui, "face: the point touched; edge / corner: the top edge point or vertex; bore / boss / rectangle: the centre at its top");
+        hint(
+            ui,
+            "face: the point touched; edge / corner: the top edge point or vertex; bore / boss / rectangle: the centre at its top",
+        );
     }
     if tab == SEC_HEIGHTS {
-        height_editor(ui, "Clearance (safe plane)", world, op_ctx.as_deref(), clearance_z, "probe.clearance");
+        height_editor(
+            ui,
+            "Clearance (safe plane)",
+            world,
+            op_ctx.as_deref(),
+            clearance_z,
+            "probe.clearance",
+        );
     }
     if tab == SEC_PASSES {
         prop_row(ui, "Approach clearance", |ui| num(ui, u, approach));
@@ -108,7 +149,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Back-off", |ui| num(ui, u, backoff));
         prop_row(ui, "Depth below edge", |ui| num(ui, u, depth));
         prop_row(ui, "Corner inset", |ui| num(ui, u, inset));
-        hint(ui, "the probe distance is a search LIMIT past the expected contact, not a destination: the probe stops where it touches, and alarms if nothing trips by then - keep it small (over 2 mm is flagged)");
+        hint(
+            ui,
+            "the probe distance is a search LIMIT past the expected contact, not a destination: the probe stops where it touches, and alarms if nothing trips by then - keep it small (over 2 mm is flagged)",
+        );
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Seek feed", |ui| num_feed(ui, u, fast_feed));
@@ -116,9 +160,17 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     }
     if tab == SEC_MACHINE {
         let mut ri = set_wcs.map_or(0, |s| usize::from(s) + 1);
-        prop_row(ui, "Result", |ui| combo(ui, "probe.result", &mut ri, &RESULTS));
-        *set_wcs = ri.checked_sub(1).and_then(|s| u8::try_from(s).ok()).filter(|s| *s <= 5);
+        prop_row(ui, "Result", |ui| {
+            combo(ui, "probe.result", &mut ri, &RESULTS)
+        });
+        *set_wcs = ri
+            .checked_sub(1)
+            .and_then(|s| u8::try_from(s).ok())
+            .filter(|s| *s <= 5);
         prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-        hint(ui, "a found position further than this from the model stops the program with a message");
+        hint(
+            ui,
+            "a found position further than this from the model stops the program with a message",
+        );
     }
 }

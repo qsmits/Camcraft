@@ -17,9 +17,9 @@ pub mod feature;
 mod mesh_solids;
 mod primitives;
 mod prism;
-pub mod shared_edge;
 pub mod repair;
 pub mod revision;
+pub mod shared_edge;
 pub mod slice;
 mod slice_bodies;
 mod slice_by_edge;
@@ -28,8 +28,8 @@ mod slice_weld;
 pub mod source_names;
 pub mod stock;
 pub mod stock_axis;
-pub mod units;
 pub mod stock_cover;
+pub mod units;
 pub use primitives::{cube, cylinder};
 pub use prism::{closed_vertical_prism, is_closed_convex_prism};
 
@@ -314,7 +314,10 @@ impl Mesh {
     /// Share an existing immutable buffer - the streaming importers hand
     /// over their finished slice without a copy.
     pub fn from_shared(facets: std::sync::Arc<[Triangle]>) -> Self {
-        Mesh { facets, solids: std::sync::Arc::from([]) }
+        Mesh {
+            facets,
+            solids: std::sync::Arc::from([]),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -407,7 +410,10 @@ mod tests {
         let p = quat_rotate_point(q, Point3::new(1.0, 0.0, 0.0));
         assert!(close(p, Point3::new(0.0, 1.0, 0.0)), "{p:?}");
         // z is invariant under a z-rotation
-        assert!(close(quat_rotate_point(q, Point3::new(0.0, 0.0, 7.0)), Point3::new(0.0, 0.0, 7.0)));
+        assert!(close(
+            quat_rotate_point(q, Point3::new(0.0, 0.0, 7.0)),
+            Point3::new(0.0, 0.0, 7.0)
+        ));
     }
 
     #[test]
@@ -454,14 +460,23 @@ mod tests {
         );
         let p = quat_rotate_point(q, Point3::new(0.0, 0.0, 1.0));
         let h = std::f64::consts::FRAC_1_SQRT_2;
-        assert!((p.x - h).abs() < 1e-12 && (p.y - h).abs() < 1e-12 && p.z.abs() < 1e-12, "{p:?}");
+        assert!(
+            (p.x - h).abs() < 1e-12 && (p.y - h).abs() < 1e-12 && p.z.abs() < 1e-12,
+            "{p:?}"
+        );
     }
 
     #[test]
     fn axis_quarters_are_exact_and_guards_hold() {
         // Rx(+90): +Z -> -Y (y to z, z to -y for a right-handed turn).
-        let p = quat_rotate_point(quat_from_axis_angle(0, 90f64.to_radians()), Point3::new(0.0, 0.0, 1.0));
-        assert!(p.x.abs() < 1e-12 && (p.y + 1.0).abs() < 1e-12 && p.z.abs() < 1e-12, "{p:?}");
+        let p = quat_rotate_point(
+            quat_from_axis_angle(0, 90f64.to_radians()),
+            Point3::new(0.0, 0.0, 1.0),
+        );
+        assert!(
+            p.x.abs() < 1e-12 && (p.y + 1.0).abs() < 1e-12 && p.z.abs() < 1e-12,
+            "{p:?}"
+        );
         assert_eq!(quat_from_axis_angle(2, f64::NAN), IDENTITY_Q);
         assert_eq!(quat_from_axis_angle(7, 1.0), IDENTITY_Q, "unknown axis");
         assert_eq!(quat_from_euler(0.0, 0.0, 0.7), quat_from_yaw(0.7));

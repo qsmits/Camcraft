@@ -68,7 +68,14 @@ impl<'a> RawMetal<'a> {
     #[must_use]
     pub fn of(cx: &VerifyContext<'a>, round: Option<&'a [Triangle]>) -> Self {
         let facets = cx.stock_facets.unwrap_or_default();
-        Self { facets, healed: &[], round: round.unwrap_or_default(), circle: RoundStock::of(cx), sliced: SlicedStock::of(cx), closed: bounds_metal(facets) }
+        Self {
+            facets,
+            healed: &[],
+            round: round.unwrap_or_default(),
+            circle: RoundStock::of(cx),
+            sliced: SlicedStock::of(cx),
+            closed: bounds_metal(facets),
+        }
     }
 
     /// Whether the facets bound the metal: if not, metal is everywhere.
@@ -84,8 +91,17 @@ impl<'a> RawMetal<'a> {
     /// facets of the stock are read beside it: a contact with one of them stays.
     #[must_use]
     pub fn bounded_by(self, healed: &'a [Triangle]) -> Self {
-        let closed = !healed.is_empty() && self.facets.iter().chain(healed).all(|t| [t.a, t.b, t.c].iter().all(|p| p.is_finite()));
-        Self { healed, closed, ..self }
+        let closed = !healed.is_empty()
+            && self
+                .facets
+                .iter()
+                .chain(healed)
+                .all(|t| [t.a, t.b, t.c].iter().all(|p| p.is_finite()));
+        Self {
+            healed,
+            closed,
+            ..self
+        }
     }
 
     /// The facets over the height `tip` that come near the disc (`c`, `r`), cut at that height.
@@ -94,13 +110,22 @@ impl<'a> RawMetal<'a> {
             let corners = clip(&[t.a, t.b, t.c], |p| p.z - tip);
             Some(Sheet { corners, round }).filter(|s| s.meets(c, r))
         };
-        self.facets.iter().chain(self.healed).filter_map(|t| sheet(t, false)).chain(self.round.iter().filter_map(|t| sheet(t, true))).collect()
+        self.facets
+            .iter()
+            .chain(self.healed)
+            .filter_map(|t| sheet(t, false))
+            .chain(self.round.iter().filter_map(|t| sheet(t, true)))
+            .collect()
     }
 
     /// Whether a cut, and not the raw stock, has the top of the cell about `c` at or under `tip`.
     fn was_cut(&self, c: Point2, tip: f64) -> bool {
         let e = ROUND_CENTRE;
-        self.sliced.as_ref().is_none_or(|s| [(e, e), (-e, e), (e, -e), (-e, -e)].iter().all(|(x, y)| s.metal(Point2::new(c.x + x, c.y + y), tip, f64::MAX)))
+        self.sliced.as_ref().is_none_or(|s| {
+            [(e, e), (-e, e), (e, -e), (-e, -e)]
+                .iter()
+                .all(|(x, y)| s.metal(Point2::new(c.x + x, c.y + y), tip, f64::MAX))
+        })
     }
 }
 
@@ -118,11 +143,21 @@ impl Sheet {
 
     /// Its part in that square. The metal over the tip is under these parts of all the facets.
     fn within(&self, c: Point2, h: f64) -> Vec<Point3> {
-        let sides: [&dyn Fn(&Point3) -> f64; 4] = [&|p| p.x - c.x + h, &|p| c.x + h - p.x, &|p| p.y - c.y + h, &|p| c.y + h - p.y];
-        if sides.iter().any(|side| self.corners.iter().all(|p| side(p) < 0.0)) {
+        let sides: [&dyn Fn(&Point3) -> f64; 4] = [
+            &|p| p.x - c.x + h,
+            &|p| c.x + h - p.x,
+            &|p| p.y - c.y + h,
+            &|p| c.y + h - p.y,
+        ];
+        if sides
+            .iter()
+            .any(|side| self.corners.iter().all(|p| side(p) < 0.0))
+        {
             return Vec::new();
         }
-        sides.iter().fold(self.corners.clone(), |poly, side| clip(&poly, side))
+        sides
+            .iter()
+            .fold(self.corners.clone(), |poly, side| clip(&poly, side))
     }
 }
 
@@ -134,7 +169,10 @@ fn bounds_metal(facets: &[Triangle]) -> bool {
     let key = |p: Point3| [p.x + 0.0, p.y + 0.0, p.z + 0.0].map(f64::to_bits);
     let mut edges: HashMap<_, i64> = HashMap::with_capacity(facets.len() * 2);
     for t in facets {
-        if ![t.a, t.b, t.c].iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+        if ![t.a, t.b, t.c]
+            .iter()
+            .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+        {
             return false;
         }
         for (a, b) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
@@ -184,19 +222,32 @@ pub fn own_cut<'a>(tool: &Tool, moves: &'a [Move]) -> Option<SimOp<'a>> {
         _ => return None,
     };
     let ball = corner >= radius;
-    (corner >= 0.0).then_some(SimOp { moves, radius, ball, cone: None, corner: (corner > 0.0 && !ball).then_some(corner) })
+    (corner >= 0.0).then_some(SimOp {
+        moves,
+        radius,
+        ball,
+        cone: None,
+        corner: (corner > 0.0 && !ball).then_some(corner),
+    })
 }
 
 /// `warns` without each rapid down whose footprint is proved to be clear at
 /// each place. Each other finding stays.
 pub fn acquit_dives_by_proof(path: &Toolpath, proof: &DiveProof<'_>, warns: &mut Vec<Warning>) {
     let alone = [Place::default()];
-    let places = if proof.places.is_empty() { &alone[..] } else { proof.places };
+    let places = if proof.places.is_empty() {
+        &alone[..]
+    } else {
+        proof.places
+    };
     let own = SureCuts::of(proof.own.as_slice());
     let read: Vec<_> = places.iter().map(|p| (p, SureCuts::of(&p.cuts))).collect();
     acquit_dives_under(path, proof.z_tol, warns, |at, q, z| {
         let tip = z + proof.z_tol;
-        read.iter().all(|(place, cuts)| place.top.is_some_and(|top| top <= tip) || proof.clear(place, [(cuts, usize::MAX), (&own, at)], q, tip))
+        read.iter().all(|(place, cuts)| {
+            place.top.is_some_and(|top| top <= tip)
+                || proof.clear(place, [(cuts, usize::MAX), (&own, at)], q, tip)
+        })
     });
 }
 
@@ -212,15 +263,30 @@ struct Square {
 
 impl DiveProof<'_> {
     /// Whether no metal is over `tip` in the footprint about `q`.
-    fn clear(&self, place: &Place<'_>, cuts: [(&SureCuts<'_>, usize); 2], q: Point2, tip: f64) -> bool {
+    fn clear(
+        &self,
+        place: &Place<'_>,
+        cuts: [(&SureCuts<'_>, usize); 2],
+        q: Point2,
+        tip: f64,
+    ) -> bool {
         let (radius, d) = self.radii;
         let (cell, o) = (self.prior.cell(), self.prior.origin());
-        let known = [q.x, q.y, tip, radius, o.x, o.y].iter().all(|v| v.is_finite());
+        let known = [q.x, q.y, tip, radius, o.x, o.y]
+            .iter()
+            .all(|v| v.is_finite());
         if !(known && d > 0.0 && d <= radius && cell > 0.0 && 2.0 * d / cell < MOST_CELLS) {
             return false;
         }
-        let ways: Vec<_> = cuts.iter().flat_map(|(cuts, count)| cuts.near(q, d, tip, *count)).collect();
-        let sheets = if self.raw.closed { self.raw.over(q, d, tip) } else { Vec::new() };
+        let ways: Vec<_> = cuts
+            .iter()
+            .flat_map(|(cuts, count)| cuts.near(q, d, tip, *count))
+            .collect();
+        let sheets = if self.raw.closed {
+            self.raw.over(q, d, tip)
+        } else {
+            Vec::new()
+        };
         let smallest = ((radius - d) * 0.25).clamp(SMALLEST.1, SMALLEST.0);
         // The casts saturate.
         let first = |v: f64, o: f64| ((v - d - o) / cell).floor() as i64;
@@ -228,34 +294,68 @@ impl DiveProof<'_> {
         let wide = ((2.0 * d / cell).ceil() as i64 + 1).max(1) as u64;
         let whole = |(ix, iy, n): (i64, i64, i64)| {
             let half = n as f64 * cell * 0.5;
-            (Point2::new(o.x + ix as f64 * cell + half, o.y + iy as f64 * cell + half), half)
+            (
+                Point2::new(o.x + ix as f64 * cell + half, o.y + iy as f64 * cell + half),
+                half,
+            )
         };
         let root = (ix, iy, wide.next_power_of_two() as i64);
         let (c, half) = whole(root);
-        let mut open = vec![Square { c, half, cells: Some(root), ways: (0..ways.len()).collect(), sheets: (0..sheets.len()).collect() }];
+        let mut open = vec![Square {
+            c,
+            half,
+            cells: Some(root),
+            ways: (0..ways.len()).collect(),
+            sheets: (0..sheets.len()).collect(),
+        }];
         let mut seen = 0_usize;
         while let Some(s) = open.pop() {
-            if seen == MOST_SQUARES || (seen.is_multiple_of(STOP_EVERY) && crate::stop::requested()) {
+            if seen == MOST_SQUARES || (seen.is_multiple_of(STOP_EVERY) && crate::stop::requested())
+            {
                 return false;
             }
             seen += 1;
             let Square { c, half, cells, .. } = s;
-            if near(c, half, q) >= d || !in_a_part(&place.parts, c, half) || cells.is_some_and(|(ix, iy, n)| n == 1 && self.cut_cell(ix, iy, tip)) {
+            if near(c, half, q) >= d
+                || !in_a_part(&place.parts, c, half)
+                || cells.is_some_and(|(ix, iy, n)| n == 1 && self.cut_cell(ix, iy, tip))
+            {
                 continue;
             }
-            let metal: Vec<usize> = s.sheets.into_iter().filter(|k| sheets.get(*k).is_some_and(|f| f.meets(c, half) && self.in_round(f, c, half))).collect();
+            let metal: Vec<usize> = s
+                .sheets
+                .into_iter()
+                .filter(|k| {
+                    sheets
+                        .get(*k)
+                        .is_some_and(|f| f.meets(c, half) && self.in_round(f, c, half))
+                })
+                .collect();
             if self.raw.closed && metal.is_empty() {
                 continue;
             }
             let corner = half * std::f64::consts::SQRT_2;
-            let reach: Vec<usize> = s.ways.into_iter().filter(|k| ways.get(*k).is_some_and(|w| w.meets(c, corner))).collect();
-            if reach.iter().any(|k| ways.get(*k).is_some_and(|w| w.covers(c, corner))) {
+            let reach: Vec<usize> = s
+                .ways
+                .into_iter()
+                .filter(|k| ways.get(*k).is_some_and(|w| w.meets(c, corner)))
+                .collect();
+            if reach
+                .iter()
+                .any(|k| ways.get(*k).is_some_and(|w| w.covers(c, corner)))
+            {
                 continue;
             }
             if self.raw.closed && !reach.is_empty() {
-                let parts = metal.iter().filter_map(|k| sheets.get(*k)).flat_map(|f| f.within(c, half));
+                let parts = metal
+                    .iter()
+                    .filter_map(|k| sheets.get(*k))
+                    .flat_map(|f| f.within(c, half));
                 let corners: Vec<Point2> = parts.map(|p| Point2::new(p.x, p.y)).collect();
-                if reach.iter().any(|k| ways.get(*k).is_some_and(|w| w.covers_hull(&corners))) {
+                if reach
+                    .iter()
+                    .any(|k| ways.get(*k).is_some_and(|w| w.covers_hull(&corners)))
+                {
                     continue;
                 }
             }
@@ -264,10 +364,19 @@ impl DiveProof<'_> {
             }
             let quarter = half * 0.5;
             for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                let part = cells.filter(|(_, _, n)| *n > 1).map(|(ix, iy, n)| (ix + x * n / 2, iy + y * n / 2, n / 2));
+                let part = cells
+                    .filter(|(_, _, n)| *n > 1)
+                    .map(|(ix, iy, n)| (ix + x * n / 2, iy + y * n / 2, n / 2));
                 let side = |k: i64| if k == 0 { -quarter } else { quarter };
-                let (c, half) = part.map_or((Point2::new(c.x + side(x), c.y + side(y)), quarter), whole);
-                open.push(Square { c, half, cells: part, ways: reach.clone(), sheets: metal.clone() });
+                let (c, half) =
+                    part.map_or((Point2::new(c.x + side(x), c.y + side(y)), quarter), whole);
+                open.push(Square {
+                    c,
+                    half,
+                    cells: part,
+                    ways: reach.clone(),
+                    sheets: metal.clone(),
+                });
             }
         }
         true
@@ -275,7 +384,9 @@ impl DiveProof<'_> {
 
     /// Whether a cut ahead lowered the whole cell to `tip`.
     fn cut_cell(&self, ix: i64, iy: i64, tip: f64) -> bool {
-        let (Ok(ix), Ok(iy)) = (usize::try_from(ix), usize::try_from(iy)) else { return false };
+        let (Ok(ix), Ok(iy)) = (usize::try_from(ix), usize::try_from(iy)) else {
+            return false;
+        };
         if ix >= self.prior.nx() || iy >= self.prior.ny() {
             return false;
         }
@@ -285,17 +396,26 @@ impl DiveProof<'_> {
 
     /// A facet of the solid round a true circle is metal only in that circle.
     fn in_round(&self, sheet: &Sheet, c: Point2, half: f64) -> bool {
-        !sheet.round || self.raw.circle.is_none_or(|r| r.reaches(|axis| near(c, half, axis)))
+        !sheet.round
+            || self
+                .raw
+                .circle
+                .is_none_or(|r| r.reaches(|axis| near(c, half, axis)))
     }
 }
 
 /// How far `q` is from the square of half side `half` about `c`.
 fn near(c: Point2, half: f64, q: Point2) -> f64 {
-    ((q.x - c.x).abs() - half).max(0.0).hypot(((q.y - c.y).abs() - half).max(0.0))
+    ((q.x - c.x).abs() - half)
+        .max(0.0)
+        .hypot(((q.y - c.y).abs() - half).max(0.0))
 }
 
 fn in_a_part(parts: &[[f64; 4]], c: Point2, half: f64) -> bool {
-    parts.is_empty() || parts.iter().any(|[x0, x1, y0, y1]| c.x + half > *x0 && c.x - half < *x1 && c.y + half > *y0 && c.y - half < *y1)
+    parts.is_empty()
+        || parts.iter().any(|[x0, x1, y0, y1]| {
+            c.x + half > *x0 && c.x - half < *x1 && c.y + half > *y0 && c.y - half < *y1
+        })
 }
 
 #[cfg(test)]

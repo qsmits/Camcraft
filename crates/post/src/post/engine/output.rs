@@ -3,7 +3,7 @@
 //! Provenance: our own post engine output.
 
 use super::super::js::Script;
-use super::super::{line_ending, PostError};
+use super::super::{PostError, line_ending};
 use super::warn_info::Found;
 use super::{LineInfo, PostWarning, TraceBlock};
 use std::ops::Range;
@@ -59,7 +59,9 @@ impl PostError {
 
 /// Read `extension` from an already-loaded [`Script`] (`nc` when undeclared).
 pub fn extension_from(s: &mut Script) -> Result<String, PostError> {
-    Ok(s.string_global("extension")?.filter(|e| !e.is_empty()).unwrap_or_else(|| "nc".to_owned()))
+    Ok(s.string_global("extension")?
+        .filter(|e| !e.is_empty())
+        .unwrap_or_else(|| "nc".to_owned()))
 }
 
 /// The finished program plus the evidence a reviewer needs.
@@ -115,7 +117,9 @@ impl PostOutput {
     /// All [`PostOutput::warnings`] formatted with script messages marked and sanitized.
     #[must_use]
     pub fn formatted_warnings(&self) -> Vec<String> {
-        (0..self.warnings.len()).map(|i| self.format_warning(i)).collect()
+        (0..self.warnings.len())
+            .map(|i| self.format_warning(i))
+            .collect()
     }
 }
 
@@ -135,7 +139,13 @@ pub(super) fn finish_output(
     fail_on_warning: bool,
     trace: FinishTrace,
 ) -> Result<PostOutput, PostError> {
-    let FinishTrace { line_map, blocks, notices, swallowed, found } = trace;
+    let FinishTrace {
+        line_map,
+        blocks,
+        notices,
+        swallowed,
+        found,
+    } = trace;
     let eol = line_ending::read(&mut s)?;
     let (out, msgs) = s.drain()?;
     let script_start = warnings.len();

@@ -39,7 +39,10 @@ impl Chain {
                 break;
             }
         }
-        Some(Self { links, refusal: setup_stock::carry_refusal(world, &target) })
+        Some(Self {
+            links,
+            refusal: setup_stock::carry_refusal(world, &target),
+        })
     }
 }
 

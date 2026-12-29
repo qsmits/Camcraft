@@ -14,9 +14,13 @@ fn the_machine_editor_window_names_every_input_of_each_shipped_machine() {
     let mut checked = 0;
     for entry in camcraft_app::machine::library::builtins() {
         let mut state = crate::state::State::new();
-        state.pending.push_back(CommandKind::LoadBuiltinMachine(entry.name.clone()));
+        state
+            .pending
+            .push_back(CommandKind::LoadBuiltinMachine(entry.name.clone()));
         state.drain_actions();
-        let Some(m) = camcraft_app::machine::of(&state.world).1 else { continue };
+        let Some(m) = camcraft_app::machine::of(&state.world).1 else {
+            continue;
+        };
         let h = super::machine_wire_edm::editor_harness(m, "sweep.mch");
         let (bad, seen) = super::super::fixture_plate_tests::unnamed_inputs(&h);
         assert!(seen >= 1, "{}: only {seen} inputs found", entry.name);
@@ -54,31 +58,47 @@ fn the_machine_editor_shows_the_picomax_strokes_and_builds_them_once() {
         .find(|e| e.name.contains("Picomax"))
         .expect("the Picomax is shipped");
     let mut state = crate::state::State::new();
-    state.pending.push_back(CommandKind::LoadBuiltinMachine(picomax.name.clone()));
+    state
+        .pending
+        .push_back(CommandKind::LoadBuiltinMachine(picomax.name.clone()));
     state.drain_actions();
     let m = camcraft_app::machine::of(&state.world).1.expect("mounted");
-    let before = crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
+    let before =
+        crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
     let mut h = super::machine_wire_edm::editor_harness(m, "stroke.mch");
     for text in ["stroke 500 mm", "stroke 255 mm", "stroke 147 mm"] {
         assert!(h.query_by_label(text).is_some(), "the editor shows {text}");
     }
-    let built = crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
+    let built =
+        crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
     assert_eq!(built - before, 3, "one build for each stroke axis");
     h.run_steps(5);
-    assert_eq!(crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get), built, "a still frame builds nothing");
+    assert_eq!(
+        crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get),
+        built,
+        "a still frame builds nothing"
+    );
 }
 
 /// #6595: a rotary or an axis that no check judges shows no stroke row.
 #[test]
 fn the_machine_editor_shows_no_stroke_for_a_rotary_or_a_w_axis() {
     let mut state = crate::state::State::new();
-    state.pending.push_back(CommandKind::LoadBuiltinMachine("Fehlmann Picomax 55 (iTNC 530)".into()));
+    state.pending.push_back(CommandKind::LoadBuiltinMachine(
+        "Fehlmann Picomax 55 (iTNC 530)".into(),
+    ));
     state.drain_actions();
     let mut m = camcraft_app::machine::of(&state.world).1.expect("mounted");
     m.axes[0].rotary = true;
     m.axes[2].name = "W".into();
     let h = super::machine_wire_edm::editor_harness(m, "stroke-none.mch");
-    assert!(h.query_by_label("stroke 500 mm").is_none(), "a rotary X shows no stroke");
-    assert!(h.query_by_label("stroke 147 mm").is_none(), "a W shows no stroke");
+    assert!(
+        h.query_by_label("stroke 500 mm").is_none(),
+        "a rotary X shows no stroke"
+    );
+    assert!(
+        h.query_by_label("stroke 147 mm").is_none(),
+        "a W shows no stroke"
+    );
     assert!(h.query_by_label("stroke 255 mm").is_some(), "Y still does");
 }

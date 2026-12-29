@@ -39,14 +39,54 @@ fn a_hole_kind_off_the_stock_into_the_part_gouges_and_never_posts() {
     // cut below enters the part's solid: where it models no hole, wider
     // than its hole, or deeper than its floor.
     let cases = [
-        ("drill-nowhere", Kind::Drill, Model::hole(3.0, 8.0), Cut::at(0.0, 9.0, 3.0, 10.0)),
-        ("drill-too-deep", Kind::Drill, Model::hole(3.0, 12.0), Cut::at(0.0, 0.0, 3.0, 9.0)),
-        ("tap-nowhere", Kind::Tap, Model::hole(2.5, 8.0), Cut::at(0.0, 9.0, 2.5, 10.0)),
-        ("tap-too-deep", Kind::Tap, Model::hole(2.5, 12.0), Cut::at(0.0, 0.0, 2.5, 9.0)),
-        ("bore-nowhere", Kind::Bore, Model::hole(5.0, 8.0), Cut::at(0.0, 9.0, 5.0, 10.0)),
-        ("bore-too-wide", Kind::Bore, Model::hole(5.0, 8.0), Cut::at(0.0, 0.0, 6.0, 10.0)),
-        ("thread-nowhere", Kind::Thread, Model::fine(4.4, 4.0), Cut::at(0.0, 9.5, 4.4, 10.0)),
-        ("thread-too-deep", Kind::Thread, Model::fine(4.4, 14.0), Cut::at(0.0, 0.0, 4.4, 10.0)),
+        (
+            "drill-nowhere",
+            Kind::Drill,
+            Model::hole(3.0, 8.0),
+            Cut::at(0.0, 9.0, 3.0, 10.0),
+        ),
+        (
+            "drill-too-deep",
+            Kind::Drill,
+            Model::hole(3.0, 12.0),
+            Cut::at(0.0, 0.0, 3.0, 9.0),
+        ),
+        (
+            "tap-nowhere",
+            Kind::Tap,
+            Model::hole(2.5, 8.0),
+            Cut::at(0.0, 9.0, 2.5, 10.0),
+        ),
+        (
+            "tap-too-deep",
+            Kind::Tap,
+            Model::hole(2.5, 12.0),
+            Cut::at(0.0, 0.0, 2.5, 9.0),
+        ),
+        (
+            "bore-nowhere",
+            Kind::Bore,
+            Model::hole(5.0, 8.0),
+            Cut::at(0.0, 9.0, 5.0, 10.0),
+        ),
+        (
+            "bore-too-wide",
+            Kind::Bore,
+            Model::hole(5.0, 8.0),
+            Cut::at(0.0, 0.0, 6.0, 10.0),
+        ),
+        (
+            "thread-nowhere",
+            Kind::Thread,
+            Model::fine(4.4, 4.0),
+            Cut::at(0.0, 9.5, 4.4, 10.0),
+        ),
+        (
+            "thread-too-deep",
+            Kind::Thread,
+            Model::fine(4.4, 14.0),
+            Cut::at(0.0, 0.0, 4.4, 10.0),
+        ),
     ];
     for (label, kind, model, cut) in &cases {
         for rotated in [false, true] {
@@ -56,12 +96,18 @@ fn a_hole_kind_off_the_stock_into_the_part_gouges_and_never_posts() {
                     Kind::Tap => tap_refused_on_a_turned_stock(&world, &mut h, *cut),
                     _ => thread_refused_on_a_turned_stock(&world, &mut h, *cut),
                 };
-                assert!(e.contains("is not drilled yet"), "{label}: refused by name: {e}");
+                assert!(
+                    e.contains("is not drilled yet"),
+                    "{label}: refused by name: {e}"
+                );
                 assert_not_posted(&world, &format!("{label}-{rotated}"), "S1: no toolpath yet");
                 continue;
             }
             let warns = hole_op(&world, &mut h, *kind, *cut);
-            assert!(gouges(&warns) > 0, "{label} rotated {rotated}: convicted on the op: {warns:?}");
+            assert!(
+                gouges(&warns) > 0,
+                "{label} rotated {rotated}: convicted on the op: {warns:?}"
+            );
             assert_post_refused(&world, &format!("{label}-{rotated}"), rotated);
         }
     }
@@ -72,13 +118,48 @@ fn a_hole_kind_in_the_parts_own_hole_or_in_stock_only_material_posts() {
     // At the modelled hole, to its size and above its floor; and at
     // (25, 0), where only the stock stands (the part ends at 15).
     let cases = [
-        ("drill-in-hole", Kind::Drill, Model::hole(3.0, 8.0), Cut::at(0.0, 0.0, 3.0, 10.0)),
-        ("drill-stock-only", Kind::Drill, Model::hole(3.0, 8.0), Cut::at(25.0, 0.0, 3.0, 10.0)),
-        ("tap-in-hole", Kind::Tap, Model::hole(2.5, 8.0), Cut::at(0.0, 0.0, 2.5, 10.0)),
-        ("bore-in-hole", Kind::Bore, Model::hole(5.0, 8.0), Cut::at(0.0, 0.0, 5.0, 10.0)),
-        ("bore-stock-only", Kind::Bore, Model::hole(5.0, 8.0), Cut::at(25.0, 0.0, 5.0, 10.0)),
-        ("thread-in-hole", Kind::Thread, Model::fine(4.4, 4.0), Cut::at(0.0, 0.0, 4.4, 10.0)),
-        ("thread-stock-only", Kind::Thread, Model::fine(4.4, 4.0), Cut::at(25.0, 0.0, 4.4, 10.0)),
+        (
+            "drill-in-hole",
+            Kind::Drill,
+            Model::hole(3.0, 8.0),
+            Cut::at(0.0, 0.0, 3.0, 10.0),
+        ),
+        (
+            "drill-stock-only",
+            Kind::Drill,
+            Model::hole(3.0, 8.0),
+            Cut::at(25.0, 0.0, 3.0, 10.0),
+        ),
+        (
+            "tap-in-hole",
+            Kind::Tap,
+            Model::hole(2.5, 8.0),
+            Cut::at(0.0, 0.0, 2.5, 10.0),
+        ),
+        (
+            "bore-in-hole",
+            Kind::Bore,
+            Model::hole(5.0, 8.0),
+            Cut::at(0.0, 0.0, 5.0, 10.0),
+        ),
+        (
+            "bore-stock-only",
+            Kind::Bore,
+            Model::hole(5.0, 8.0),
+            Cut::at(25.0, 0.0, 5.0, 10.0),
+        ),
+        (
+            "thread-in-hole",
+            Kind::Thread,
+            Model::fine(4.4, 4.0),
+            Cut::at(0.0, 0.0, 4.4, 10.0),
+        ),
+        (
+            "thread-stock-only",
+            Kind::Thread,
+            Model::fine(4.4, 4.0),
+            Cut::at(25.0, 0.0, 4.4, 10.0),
+        ),
     ];
     for (label, kind, model, cut) in &cases {
         for rotated in [false, true] {
@@ -91,7 +172,10 @@ fn a_hole_kind_in_the_parts_own_hole_or_in_stock_only_material_posts() {
             let (world, mut h) = job(*model, HALF, rotated);
             let warns = hole_op(&world, &mut h, *kind, *cut);
             let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-            assert!(blocking.is_empty(), "{label} rotated {rotated}: {blocking:?}");
+            assert!(
+                blocking.is_empty(),
+                "{label} rotated {rotated}: {blocking:?}"
+            );
             assert_posts(&world, &format!("{label}-{rotated}"));
         }
     }
@@ -106,7 +190,10 @@ fn a_chamfer_off_a_stock_flush_with_the_part_gouges_and_one_clear_of_it_posts() 
     for rotated in [false, true] {
         let (world, mut h) = job(Model::hole(3.0, 8.0), 15.0, rotated);
         let warns = generated(&world, &mut h, CHAMFER, chamfer(1.0));
-        assert!(gouges(&warns) > 0, "flush rotated {rotated}: convicted on the op: {warns:?}");
+        assert!(
+            gouges(&warns) > 0,
+            "flush rotated {rotated}: convicted on the op: {warns:?}"
+        );
         assert_post_refused(&world, &format!("chamfer-flush-{rotated}"), rotated);
 
         let (world, mut h) = job(Model::hole(3.0, 8.0), HALF, rotated);
@@ -130,7 +217,8 @@ fn a_tap_through_a_neighbouring_part_is_not_acquitted_at_its_core() {
     // on the turned stock its way-in law cannot read the program ahead
     // (the column sim cuts only a stock square to the machine axes), so
     // it is refused by name there.
-    let warns = tap_through_a_lid(false).unwrap_or_else(|e| panic!("the tap generates after its drill: {e}"));
+    let warns = tap_through_a_lid(false)
+        .unwrap_or_else(|e| panic!("the tap generates after its drill: {e}"));
     assert!(gouges(&warns) > 0, "the lid is convicted: {warns:?}");
     let e = tap_through_a_lid(true).expect_err("refused off a turned stock");
     assert!(e.contains("is not drilled yet"), "{e}");
@@ -140,12 +228,25 @@ fn a_tap_through_a_neighbouring_part_is_not_acquitted_at_its_core() {
 fn a_stock_source_hole_or_chamfer_with_no_part_in_the_setup_judges_nothing() {
     for (label, kind) in [("drill", Kind::Drill), ("bore", Kind::Bore)] {
         let (world, mut h) = job_without_part(HALF);
-        let warns = hole_op(&world, &mut h, kind, Cut::at(0.0, 9.0, if label == "drill" { 3.0 } else { 5.0 }, 10.0));
-        assert_eq!(gouges(&warns), 0, "{label}: no part, no part law: {warns:?}");
+        let warns = hole_op(
+            &world,
+            &mut h,
+            kind,
+            Cut::at(0.0, 9.0, if label == "drill" { 3.0 } else { 5.0 }, 10.0),
+        );
+        assert_eq!(
+            gouges(&warns),
+            0,
+            "{label}: no part, no part law: {warns:?}"
+        );
     }
     let (world, mut h) = job_without_part(15.0);
     let warns = generated(&world, &mut h, CHAMFER, chamfer(1.0));
-    assert_eq!(gouges(&warns), 0, "chamfer: no part, no part law: {warns:?}");
+    assert_eq!(
+        gouges(&warns),
+        0,
+        "chamfer: no part, no part law: {warns:?}"
+    );
 }
 
 #[test]
@@ -153,7 +254,10 @@ fn over_mcp_a_stock_source_hole_or_chamfer_answers_for_the_part_the_same() {
     // MCP's `add_operation` defaults the source to the stock.
     let drill = |x: f64, y: f64| json!({ "holes": [{ "xy": [x, y], "radius": 3.0, "entry_z": 20.0, "floor_z": 10.0, "through": false }] });
     let bad = mcp_verify("drill-nowhere", 35.0, "Drill", DRILL, drill(0.0, 9.0));
-    assert!(op_gouges(&bad) > 0, "a drill into the part is the op's own gouge: {bad}");
+    assert!(
+        op_gouges(&bad) > 0,
+        "a drill into the part is the op's own gouge: {bad}"
+    );
     assert_eq!(bad["ok"], json!(false), "{bad}");
     for (tag, x) in [("drill-in-hole", 0.0), ("drill-stock-only", 25.0)] {
         let good = mcp_verify(tag, 35.0, "Drill", DRILL, drill(x, 0.0));
@@ -161,8 +265,17 @@ fn over_mcp_a_stock_source_hole_or_chamfer_answers_for_the_part_the_same() {
         assert_eq!(good["ok"], json!(true), "{tag}: {good}");
     }
     let chamfer = json!({ "width": 1.0, "angle_deg": 45.0, "top_z": 20.0 });
-    let flush = mcp_verify("chamfer-flush", 15.0, "2D Chamfer", CHAMFER, chamfer.clone());
-    assert!(op_gouges(&flush) > 0, "a chamfer off a flush stock breaks the part: {flush}");
+    let flush = mcp_verify(
+        "chamfer-flush",
+        15.0,
+        "2D Chamfer",
+        CHAMFER,
+        chamfer.clone(),
+    );
+    assert!(
+        op_gouges(&flush) > 0,
+        "a chamfer off a flush stock breaks the part: {flush}"
+    );
     assert_eq!(flush["ok"], json!(false), "{flush}");
     let clear = mcp_verify("chamfer-clear", 35.0, "2D Chamfer", CHAMFER, chamfer);
     assert_eq!(op_gouges(&clear), 0, "{clear}");
@@ -180,14 +293,29 @@ fn a_part_added_under_a_stock_source_drill_is_judged_at_the_post_by_the_hole_law
     for (label, hole) in [("holed", true), ("solid", false)] {
         let (world, mut h) = job(Model::hole(3.0, 8.0), HALF, true);
         let warns = hole_op(&world, &mut h, Kind::Drill, Cut::at(25.0, 0.0, 3.0, 10.0));
-        assert!(warns.iter().all(|w| !w.blocks_post()), "{label}: a clean generation: {warns:?}");
-        assert!(pocket_support::oblique_refused(&world), "{label}: the device holds: the program sim does not judge this stock");
+        assert!(
+            warns.iter().all(|w| !w.blocks_post()),
+            "{label}: a clean generation: {warns:?}"
+        );
+        assert!(
+            pocket_support::oblique_refused(&world),
+            "{label}: the device holds: the program sim does not judge this stock"
+        );
         assert_posts(&world, &format!("added-{label}-before"));
         let mut f = Vec::new();
         let ring = common::solid_part::circle((25.0, 0.0), 3.0, 32);
         let rim = hole.then_some((ring.as_slice(), 8.0));
-        common::solid_part::plate(&common::solid_part::rect(20.0, -5.0, 30.0, 5.0), rim, 0.0, TOP, &mut f);
-        h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(f)));
+        common::solid_part::plate(
+            &common::solid_part::rect(20.0, -5.0, 30.0, 5.0),
+            rim,
+            0.0,
+            TOP,
+            &mut f,
+        );
+        h.execute(
+            &world,
+            ImportModel::from_mesh("other", Mesh::from_facets(f)),
+        );
         if hole {
             assert_posts(&world, "added-holed");
         } else {
@@ -204,14 +332,28 @@ fn stock_source_chamfer_refusal_names_cause_and_part_as_source_workaround() {
     for rotated in [false, true] {
         let (world, mut h) = job(Model::hole(3.0, 8.0), 15.0, rotated);
         let warns = generated(&world, &mut h, CHAMFER, chamfer(1.0));
-        let hints: Vec<String> = warns.iter().filter(|w| w.blocks_post()).map(ToString::to_string).collect();
+        let hints: Vec<String> = warns
+            .iter()
+            .filter(|w| w.blocks_post())
+            .map(ToString::to_string)
+            .collect();
         assert!(
-            hints.iter().any(|m| m.contains("stock-source chamfer breaks into a part") && m.contains("chamfer with the part as source")),
+            hints
+                .iter()
+                .any(|m| m.contains("stock-source chamfer breaks into a part")
+                    && m.contains("chamfer with the part as source")),
             "generate rotated {rotated}: expected cause + workaround in warnings: {hints:?}"
         );
         if rotated {
-            assert!(pocket_support::oblique_refused(&world), "the device holds: the program sim does not judge this stock");
-            assert_not_posted(&world, "chamfer-hint-rotated", "chamfer with the part as source");
+            assert!(
+                pocket_support::oblique_refused(&world),
+                "the device holds: the program sim does not judge this stock"
+            );
+            assert_not_posted(
+                &world,
+                "chamfer-hint-rotated",
+                "chamfer with the part as source",
+            );
         }
 
         // A part added under a previously clear rotated-stock chamfer is
@@ -219,28 +361,64 @@ fn stock_source_chamfer_refusal_names_cause_and_part_as_source_workaround() {
         if rotated {
             let (re_world, mut rh) = job(Model::hole(3.0, 8.0), HALF, true);
             let clear_warns = generated(&re_world, &mut rh, CHAMFER, chamfer(1.0));
-            assert!(clear_warns.iter().all(|w| !w.blocks_post()), "{clear_warns:?}");
+            assert!(
+                clear_warns.iter().all(|w| !w.blocks_post()),
+                "{clear_warns:?}"
+            );
             let mut f = Vec::new();
-            common::solid_part::plate(&common::solid_part::rect(30.0, -5.0, 35.0, 5.0), None, 0.0, TOP, &mut f);
-            rh.execute(&re_world, ImportModel::from_mesh("other", Mesh::from_facets(f)));
-            assert_not_posted(&re_world, "chamfer-rejudge-hint", "chamfer with the part as source");
+            common::solid_part::plate(
+                &common::solid_part::rect(30.0, -5.0, 35.0, 5.0),
+                None,
+                0.0,
+                TOP,
+                &mut f,
+            );
+            rh.execute(
+                &re_world,
+                ImportModel::from_mesh("other", Mesh::from_facets(f)),
+            );
+            assert_not_posted(
+                &re_world,
+                "chamfer-rejudge-hint",
+                "chamfer with the part as source",
+            );
         }
 
         // Choosing the part as source produces a clean path that posts.
         let (part_world, mut ph) = job(Model::hole(3.0, 8.0), 15.0, rotated);
         ph.execute(
             &part_world,
-            CreateOperation::new(&part_world, "S1", CHAMFER, SrcRef::Entity("part".into()), chamfer(1.0)).expect("create part-source chamfer"),
+            CreateOperation::new(
+                &part_world,
+                "S1",
+                CHAMFER,
+                SrcRef::Entity("part".into()),
+                chamfer(1.0),
+            )
+            .expect("create part-source chamfer"),
         );
-        ph.execute(&part_world, GenerateOperation::new(&part_world, "S1").expect("generate part-source chamfer"));
+        ph.execute(
+            &part_world,
+            GenerateOperation::new(&part_world, "S1").expect("generate part-source chamfer"),
+        );
         let e = model::find_by_name(&part_world, "S1").expect("op");
         let tp = model::toolpath_of(&part_world, &e).expect("cached path");
-        assert!(tp.warnings.iter().all(|w| !w.blocks_post()), "part-source rotated {rotated}: {:?}", tp.warnings);
+        assert!(
+            tp.warnings.iter().all(|w| !w.blocks_post()),
+            "part-source rotated {rotated}: {:?}",
+            tp.warnings
+        );
         assert_posts(&part_world, &format!("chamfer-part-source-{rotated}"));
     }
 
     let chamfer_json = json!({ "width": 1.0, "angle_deg": 45.0, "top_z": 20.0 });
-    let flush = mcp_verify("chamfer-hint-mcp", 15.0, "2D Chamfer", CHAMFER, chamfer_json);
+    let flush = mcp_verify(
+        "chamfer-hint-mcp",
+        15.0,
+        "2D Chamfer",
+        CHAMFER,
+        chamfer_json,
+    );
     assert_eq!(flush["ok"], json!(false), "{flush}");
     let findings = flush["findings"].as_array().expect("findings array");
     assert!(
@@ -248,9 +426,10 @@ fn stock_source_chamfer_refusal_names_cause_and_part_as_source_workaround() {
             f["op"] == json!("S1")
                 && f["kind"] == json!("gouge")
                 && f["blocks_post"] == json!(true)
-                && f["message"]
-                    .as_str()
-                    .is_some_and(|m| m.contains("stock-source chamfer breaks into a part") && m.contains("chamfer with the part as source"))
+                && f["message"].as_str().is_some_and(|m| {
+                    m.contains("stock-source chamfer breaks into a part")
+                        && m.contains("chamfer with the part as source")
+                })
         }),
         "MCP verify findings missing cause + workaround: {flush}"
     );
@@ -271,36 +450,101 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
     // #4696 and refuses it by name. The same cone with 25 mm of flute keeps
     // the shank (Z34 along the axis) over the block's high corner (25.77).
     const LONG: &str = "CM-0600-90-L25";
-    let cone = catalog().into_iter().find(|(n, _)| *n == CHAMFER).map(|(_, t)| t).expect("catalog chamfer");
-    h.execute(&world, AddTool::new(&world, LONG, Tool { flute_len: 25.0, ..cone }).expect("tool"));
+    let cone = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CHAMFER)
+        .map(|(_, t)| t)
+        .expect("catalog chamfer");
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            LONG,
+            Tool {
+                flute_len: 25.0,
+                ..cone
+            },
+        )
+        .expect("tool"),
+    );
     let mut params = chamfer(1.0);
-    if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+    if let OpParams::Chamfer2D {
+        tilt,
+        top_z,
+        clearance_z,
+        ..
+    } = &mut params
+    {
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 0.0,
+            b_deg: 10.0,
+            origin: [0.0; 3],
+        });
         *top_z = Height::fixed(MID);
         // #2901: along the tilted axis the block's high corner stands at
         // 25.77; the first traverse needs a clearance plane over it.
         *clearance_z = Height::fixed(30.0);
     }
     let warns = generated(&world, &mut h, LONG, params);
-    assert!(warns.iter().all(|w| !w.blocks_post()), "previously clear chamfer: {warns:?}");
+    assert!(
+        warns.iter().all(|w| !w.blocks_post()),
+        "previously clear chamfer: {warns:?}"
+    );
     let e = model::find_by_name(&world, "S1").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
     let path = model::toolpath_of(&world, &e).expect("cached path").path;
     assert!(op.params.tilt().is_some(), "exercise the operation frame");
-    assert!(camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "S1", &op, &path).is_none());
+    assert!(
+        camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "S1", &op, &path)
+            .is_none()
+    );
     let mut f = Vec::new();
     // Model the added part in the cutting plane: its top meets the
     // chamfer, while its body stays below the cutter's shank.
-    common::solid_part::plate(&common::solid_part::rect(-50.0, -50.0, 50.0, 50.0), None, 0.0, MID, &mut f);
+    common::solid_part::plate(
+        &common::solid_part::rect(-50.0, -50.0, 50.0, 50.0),
+        None,
+        0.0,
+        MID,
+        &mut f,
+    );
     let frame = op.params.tilt().expect("tilt").frame().expect("frame");
-    let f = f.iter().map(|t| camcraft_app::geometry::Triangle::new(frame.to_world(t.a), frame.to_world(t.b), frame.to_world(t.c))).collect();
-    h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(f)));
-    let refusal = camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "S1", &op, &path).expect("live refusal");
+    let f = f
+        .iter()
+        .map(|t| {
+            camcraft_app::geometry::Triangle::new(
+                frame.to_world(t.a),
+                frame.to_world(t.b),
+                frame.to_world(t.c),
+            )
+        })
+        .collect();
+    h.execute(
+        &world,
+        ImportModel::from_mesh("other", Mesh::from_facets(f)),
+    );
+    let refusal =
+        camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "S1", &op, &path)
+            .expect("live refusal");
     assert!(refusal.contains("S1 now cuts part 'other'"), "{refusal}");
-    assert!(refusal.contains("stock-source chamfer breaks into a part"), "{refusal}");
-    assert!(refusal.contains("chamfer with the part as source"), "{refusal}");
-    assert!(!refusal.contains("move "), "local move numbers are not posted move numbers: {refusal}");
-    assert_not_posted(&world, "framed-chamfer-live", "stock-source chamfer breaks into a part");
+    assert!(
+        refusal.contains("stock-source chamfer breaks into a part"),
+        "{refusal}"
+    );
+    assert!(
+        refusal.contains("chamfer with the part as source"),
+        "{refusal}"
+    );
+    assert!(
+        !refusal.contains("move "),
+        "local move numbers are not posted move numbers: {refusal}"
+    );
+    assert_not_posted(
+        &world,
+        "framed-chamfer-live",
+        "stock-source chamfer breaks into a part",
+    );
 }
 
 /// #4816, now part of #5645: catalog CM-0600-90 on the old tilted
@@ -316,8 +560,19 @@ fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
     const MID: f64 = 10.0;
     let (world, mut h) = job_without_part(HALF);
     let mut params = chamfer(1.0);
-    if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+    if let OpParams::Chamfer2D {
+        tilt,
+        top_z,
+        clearance_z,
+        ..
+    } = &mut params
+    {
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 0.0,
+            b_deg: 10.0,
+            origin: [0.0; 3],
+        });
         *top_z = Height::fixed(MID);
         *clearance_z = Height::fixed(30.0);
     }
@@ -325,7 +580,9 @@ fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
     let mut flagged: Vec<usize> = warns
         .iter()
         .filter_map(|w| match w {
-            Warning::ShankHit { at, .. } | Warning::SweepHit { at, .. } | Warning::HolderHit { at, .. } => Some(*at),
+            Warning::ShankHit { at, .. }
+            | Warning::SweepHit { at, .. }
+            | Warning::HolderHit { at, .. } => Some(*at),
             _ => None,
         })
         .collect();
@@ -337,9 +594,20 @@ fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
             _ => None,
         })
         .collect();
-    assert!(enclosed.is_empty(), "an enclosure must not replace a hit: {enclosed:?}");
-    assert_eq!(flagged, vec![1, 2, 3, 4, 5, 6, 9], "shank hits: {flagged:?}");
-    assert_eq!(feeds_with_the_shank_inside(&world, HALF, TOP), flagged, "the solid block says the same");
+    assert!(
+        enclosed.is_empty(),
+        "an enclosure must not replace a hit: {enclosed:?}"
+    );
+    assert_eq!(
+        flagged,
+        vec![1, 2, 3, 4, 5, 6, 9],
+        "shank hits: {flagged:?}"
+    );
+    assert_eq!(
+        feeds_with_the_shank_inside(&world, HALF, TOP),
+        flagged,
+        "the solid block says the same"
+    );
 }
 
 /// #5645 review: the part stands taller than the stock. A 70 x 70 x 30
@@ -356,27 +624,82 @@ fn a_tilted_shank_inside_a_part_taller_than_the_stock_stays_convicted() {
     for half in [50.0, 35.0] {
         let (world, mut h) = job_without_part(half);
         let mut f = Vec::new();
-        common::solid_part::plate(&common::solid_part::rect(-35.0, -35.0, 35.0, 35.0), None, 0.0, 30.0, &mut f);
+        common::solid_part::plate(
+            &common::solid_part::rect(-35.0, -35.0, 35.0, 35.0),
+            None,
+            0.0,
+            30.0,
+            &mut f,
+        );
         h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
-        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: pocket_support::stock_turn(false) };
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 2.0 * half, dy: 2.0 * half, dz: 10.0 }, at).expect("stock"));
+        let at = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: pocket_support::stock_turn(false),
+        };
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 2.0 * half,
+                    dy: 2.0 * half,
+                    dz: 10.0,
+                },
+                at,
+            )
+            .expect("stock"),
+        );
         let mut params = chamfer(1.0);
-        if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
-            *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+        if let OpParams::Chamfer2D {
+            tilt,
+            top_z,
+            clearance_z,
+            ..
+        } = &mut params
+        {
+            *tilt = Some(Tilt {
+                basis_version: 1,
+                a_deg: 0.0,
+                b_deg: 10.0,
+                origin: [0.0; 3],
+            });
             *top_z = Height::fixed(10.0);
             *clearance_z = Height::fixed(45.0);
         }
-        h.execute(&world, CreateOperation::new(&world, "S1", CHAMFER, SrcRef::Entity("part".into()), params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "S1", CHAMFER, SrcRef::Entity("part".into()), params)
+                .expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "S1").expect("generate"),
+        );
         let e = model::find_by_name(&world, "S1").expect("op");
-        let warns = model::toolpath_of(&world, &e).expect("cached path").warnings;
-        let mut hits: Vec<usize> = warns.iter().filter_map(|w| match w {
-            Warning::ShankHit { at, .. } => Some(*at),
-            _ => None,
-        }).collect();
+        let warns = model::toolpath_of(&world, &e)
+            .expect("cached path")
+            .warnings;
+        let mut hits: Vec<usize> = warns
+            .iter()
+            .filter_map(|w| match w {
+                Warning::ShankHit { at, .. } => Some(*at),
+                _ => None,
+            })
+            .collect();
         hits.sort_unstable();
-        assert_eq!(hits, (1..=9).collect::<Vec<_>>(), "stock half {half}: the shank is inside the part: {warns:?}");
-        assert_eq!(feeds_with_the_shank_inside(&world, 35.0, 30.0), hits, "stock half {half}: the solid part says the same");
-        assert!(feeds_with_the_shank_inside(&world, half, 10.0).is_empty(), "stock half {half}: the slab alone is clear");
+        assert_eq!(
+            hits,
+            (1..=9).collect::<Vec<_>>(),
+            "stock half {half}: the shank is inside the part: {warns:?}"
+        );
+        assert_eq!(
+            feeds_with_the_shank_inside(&world, 35.0, 30.0),
+            hits,
+            "stock half {half}: the solid part says the same"
+        );
+        assert!(
+            feeds_with_the_shank_inside(&world, half, 10.0).is_empty(),
+            "stock half {half}: the slab alone is clear"
+        );
     }
 }

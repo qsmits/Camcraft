@@ -31,7 +31,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use camcraft_ui_kit::window_chrome::caption::{self, CaptionHit, PxRect};
 
 use super::frame::window_id;
-use super::hit::{AutoHideEdges, framed_dimensions, resize_border_px, resize_hit, shrink_for_auto_hide};
+use super::hit::{
+    AutoHideEdges, framed_dimensions, resize_border_px, resize_hit, shrink_for_auto_hide,
+};
 
 pub(super) fn screen_point(lparam: LPARAM) -> (i32, i32) {
     (
@@ -104,7 +106,9 @@ pub(super) fn report_title_bar(hwnd: HWND, info: &mut TITLEBARINFOEX) {
     };
     let width = i64::from(maximize.max_x) - i64::from(maximize.min_x);
     let beside = |offset: i64| {
-        let pixel = |value: i32| (i64::from(value) + offset).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        let pixel = |value: i32| {
+            (i64::from(value) + offset).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+        };
         PxRect::new(
             pixel(maximize.min_x),
             maximize.min_y,
@@ -236,7 +240,10 @@ pub(super) fn snapped(hwnd: HWND) -> bool {
 
 fn differs_in_size(first: RECT, second: RECT) -> bool {
     let size = |rect: RECT| {
-        (rect.right.checked_sub(rect.left), rect.bottom.checked_sub(rect.top))
+        (
+            rect.right.checked_sub(rect.left),
+            rect.bottom.checked_sub(rect.top),
+        )
     };
     size(first) != size(second)
 }
@@ -252,7 +259,10 @@ pub(super) fn client_size(hwnd: HWND) -> Option<(i32, i32)> {
     if unsafe { GetClientRect(hwnd, &mut rect) } == 0 {
         return None;
     }
-    Some((rect.right.checked_sub(rect.left)?, rect.bottom.checked_sub(rect.top)?))
+    Some((
+        rect.right.checked_sub(rect.left)?,
+        rect.bottom.checked_sub(rect.top)?,
+    ))
 }
 
 fn border_px(hwnd: HWND) -> f32 {

@@ -28,7 +28,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::cl::Move;
-use crate::cutting::{engagement, feed_of, tabulated, Power};
+use crate::cutting::{Power, engagement, feed_of, tabulated};
 use crate::stock_sim::{self, Dexel, SimOp};
 use crate::tools::{Tool, ToolKind, WorkMaterial};
 use camcraft_tools::cutting;
@@ -68,7 +68,13 @@ impl Cut {
         }
         let vf = feed_of(p)?;
         let fz = vf / (rpm * f64::from(z));
-        Some(Cut { ap, ae, vf, fz, d: tool.diameter })
+        Some(Cut {
+            ap,
+            ae,
+            vf,
+            fz,
+            d: tool.diameter,
+        })
     }
 
     /// One share: `ae` wide, `ap` deep, at the mean chip of `ae`.
@@ -85,7 +91,13 @@ impl Cut {
 /// `ap_cap` mm (`f64::INFINITY` = the op's own numbers). `None` = not
 /// claimable (the module law of `crate::cutting`).
 #[must_use]
-pub fn power_capped(p: &crate::operation::OpParams, tool: &Tool, m: WorkMaterial, rpm: f64, ap_cap: f64) -> Option<Power> {
+pub fn power_capped(
+    p: &crate::operation::OpParams,
+    tool: &Tool,
+    m: WorkMaterial,
+    rpm: f64,
+    ap_cap: f64,
+) -> Option<Power> {
     let c = Cut::of(p, tool, rpm)?;
     if ap_cap.is_nan() {
         return None;
@@ -102,7 +114,13 @@ pub fn power_capped(p: &crate::operation::OpParams, tool: &Tool, m: WorkMaterial
 /// nominal estimate. `kc` is the area-weighted kc of the two shares.
 /// `None` = not claimable, or nothing bitten (keep the nominal).
 #[must_use]
-pub fn power_bitten(p: &crate::operation::OpParams, tool: &Tool, m: WorkMaterial, rpm: f64, bite: Bite) -> Option<Power> {
+pub fn power_bitten(
+    p: &crate::operation::OpParams,
+    tool: &Tool,
+    m: WorkMaterial,
+    rpm: f64,
+    bite: Bite,
+) -> Option<Power> {
     let c = Cut::of(p, tool, rpm)?;
     let nominal = c.share(m, c.ae, c.ap)?;
     if !(bite.floor.is_finite() && bite.skin.is_finite()) {
@@ -122,7 +140,11 @@ pub fn power_bitten(p: &crate::operation::OpParams, tool: &Tool, m: WorkMaterial
     if !(mrr.is_finite() && mrr > 0.0 && kw.is_finite()) {
         return None;
     }
-    let q = Power { kw, mrr, kc: force / mrr };
+    let q = Power {
+        kw,
+        mrr,
+        kc: force / mrr,
+    };
     Some(if q.kw < nominal.kw { q } else { nominal })
 }
 
@@ -130,7 +152,13 @@ pub fn power_bitten(p: &crate::operation::OpParams, tool: &Tool, m: WorkMaterial
 /// `name` leave (the module law), or `None` where it cannot be read
 /// (keep the nominal).
 #[must_use]
-pub fn bitten(world: &World, name: &str, op: &crate::schema::Operation, tool: &Tool, moves: &[Move]) -> Option<Bite> {
+pub fn bitten(
+    world: &World,
+    name: &str,
+    op: &crate::schema::Operation,
+    tool: &Tool,
+    moves: &[Move],
+) -> Option<Bite> {
     if !(tool.diameter.is_finite() && tool.diameter > 0.0) || moves.is_empty() {
         return None;
     }
@@ -141,7 +169,13 @@ pub fn bitten(world: &World, name: &str, op: &crate::schema::Operation, tool: &T
     let plan = crate::rest::prior_plan(world, name, op.setup.as_deref(), r).ok()??;
     let before = plan.simulate().ok()?;
     let corner = stock_sim::bull_corner(tool).ok()?;
-    let atom = SimOp { moves, radius: r, ball: tool.kind == ToolKind::BallNose, cone: None, corner };
+    let atom = SimOp {
+        moves,
+        radius: r,
+        ball: tool.kind == ToolKind::BallNose,
+        cone: None,
+        corner,
+    };
     let floor = deepest_lowering(&before, &atom)?;
     let own = crate::operation::stock_to_leave_of(&op.params);
     let own = if own.is_finite() { own.max(0.0) } else { 0.0 };

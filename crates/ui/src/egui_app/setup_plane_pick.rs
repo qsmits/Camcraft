@@ -43,7 +43,11 @@ impl Default for Draft {
     /// default changed: `PlaneLay::flip` keeps its meaning, and a saved
     /// setup stores the resulting transform, not the choice.
     fn default() -> Self {
-        Draft { plane: ArcPlane::Xy, flip: true, place: true }
+        Draft {
+            plane: ArcPlane::Xy,
+            flip: true,
+            place: true,
+        }
     }
 }
 
@@ -62,9 +66,14 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     ui.horizontal(|ui| {
         ui.label("    Lay on a plane - pick a face");
         let pick_text = if armed { "Stop picking" } else { "Pick a face" };
-        if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::Plane, armed, pick_text)
-            .on_hover_text("Click one flat face in the viewport; it is laid on the plane.")
-            .clicked()
+        if super::pick_button::collect_button(
+            ui,
+            crate::pick_collectors::Collector::Plane,
+            armed,
+            pick_text,
+        )
+        .on_hover_text("Click one flat face in the viewport; it is laid on the plane.")
+        .clicked()
         {
             if armed {
                 crate::plane_pick::disarm(state);
@@ -91,11 +100,20 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
             .on_hover_text("Set the picked face onto the plane (e.g. Z 0 for G17); off keeps the part where it is.");
     });
     if mine {
-        let picks = state.plane_pick.as_ref().map(|p| p.picks.clone()).unwrap_or_default();
-        let lay = PlaneLay { plane: d.plane, flip: d.flip, place: d.place };
+        let picks = state
+            .plane_pick
+            .as_ref()
+            .map(|p| p.picks.clone())
+            .unwrap_or_default();
+        let lay = PlaneLay {
+            plane: d.plane,
+            flip: d.flip,
+            place: d.place,
+        };
         // The command's own check: a refused pick, or one that gives the
         // alignment the setup already holds, greys Apply out with the why.
-        let check = AlignPartToSetup::check_lay(&state.world, setup, &picks, lay).map_err(|e| pick_words::plain(&e.to_string()));
+        let check = AlignPartToSetup::check_lay(&state.world, setup, &picks, lay)
+            .map_err(|e| pick_words::plain(&e.to_string()));
         let side = pick::plane_side(&state.world, &picks).ok();
         // #738: the count and the kind, never the face's internal id, on
         // a line of its own (#330: Apply stays in the narrow pane).

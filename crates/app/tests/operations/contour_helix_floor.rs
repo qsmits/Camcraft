@@ -17,7 +17,9 @@
 use super::common::solid_part::{cap, rect, walls};
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, feature};
 use camcraft_app::links::{Link, Links};
 use camcraft_app::machining2d::{Lead, Side};
@@ -71,31 +73,58 @@ fn path(job: &Job, carried: f64) -> Toolpath {
     let mut h = History::default();
     let (sn, cs) = job.turn.to_radians().sin_cos();
     let o = rect(-HALF, -HALF, HALF, HALF);
-    let i: Vec<_> = rect(-job.hole, -job.hole, job.hole, job.hole).into_iter().map(|(x, y)| (x * cs - y * sn, x * sn + y * cs)).collect();
+    let i: Vec<_> = rect(-job.hole, -job.hole, job.hole, job.hole)
+        .into_iter()
+        .map(|(x, y)| (x * cs - y * sn, x * sn + y * cs))
+        .collect();
     let mut f = Vec::new();
     walls(&o, 0.0, TOP, true, &mut f);
     walls(&i, 0.0, TOP, false, &mut f);
     cap(&o, Some(&i), 0.0, false, &mut f);
     cap(&o, Some(&i), TOP, true, &mut f);
     h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
-    let shape = StockShape::Box { dx: 2.0 * HALF, dy: 2.0 * HALF, dz: TOP + carried };
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    let shape = StockShape::Box {
+        dx: 2.0 * HALF,
+        dy: 2.0 * HALF,
+        dz: TOP + carried,
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let part = model::find_by_name(&world, "part").expect("part");
     let features = model::features_of(&world, &part).expect("features");
-    let on_rim = |q: &[f64; 3]| (q[2] - TOP).abs() < 1e-6 && q[0].hypot(q[1]) < job.hole * std::f64::consts::SQRT_2 + 1e-6;
+    let on_rim = |q: &[f64; 3]| {
+        (q[2] - TOP).abs() < 1e-6 && q[0].hypot(q[1]) < job.hole * std::f64::consts::SQRT_2 + 1e-6
+    };
     let rim: Vec<GeoSel> = feature::chains(&features)
         .into_iter()
         .filter(|c| {
             let pts = feature::chain_points(&features, c);
             !pts.is_empty() && pts.iter().all(on_rim)
         })
-        .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
+        .map(|c| GeoSel {
+            entity: "part".into(),
+            feature: FeatureSel::Chain(c.id),
+        })
         .collect();
     assert!(!rim.is_empty(), "the edges of the hole");
     let src = SrcRef::Selection(rim);
-    let mut links = Links { transition: job.transition, level: if job.retract.is_some() { Link::Retract } else { Link::Clearance }, ..Links::PLANAR };
+    let mut links = Links {
+        transition: job.transition,
+        level: if job.retract.is_some() {
+            Link::Retract
+        } else {
+            Link::Clearance
+        },
+        ..Links::PLANAR
+    };
     links.helix_pitch = job.pitch;
     links.approach.plunge_height = job.plunge_height;
     links.approach.helix_min_radius = 0.0;
@@ -127,11 +156,20 @@ fn path(job: &Job, carried: f64) -> Toolpath {
         picks: Default::default(),
         floor_stock: 0.0,
     };
-    h.execute(&world, CreateOperation::new(&world, "C1", TOOL, src, op).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C1", TOOL, src, op).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "C1").expect("generate"),
+    );
     posting::post_setup_unwritten(&world).expect("the job posts");
     let e = model::find_by_name(&world, "C1").expect("op");
-    model::toolpath_of(&world, &e).expect("cached path").path.clone()
+    model::toolpath_of(&world, &e)
+        .expect("cached path")
+        .path
+        .clone()
 }
 
 /// The deepest bite of a feed and of a rapid in the plain box stock, 0.05 mm
@@ -141,7 +179,10 @@ fn bites(t: &Toolpath, stock: f64) -> [f64; 2] {
     let n = (2.0 * HALF / cell) as usize;
     let mut top = vec![stock; n * n];
     let mut worst = [0.0_f64; 2];
-    let span = |c: f64| (((c - r + HALF) / cell).floor().max(0.0) as usize)..(((c + r + HALF) / cell).ceil().max(0.0) as usize).min(n);
+    let span = |c: f64| {
+        (((c - r + HALF) / cell).floor().max(0.0) as usize)
+            ..(((c + r + HALF) / cell).ceil().max(0.0) as usize).min(n)
+    };
     for m in &t.moves {
         let slot = usize::from(m.kind == MoveKind::Rapid);
         for (a, b) in m.segments3(0.001) {
@@ -149,13 +190,20 @@ fn bites(t: &Toolpath, stock: f64) -> [f64; 2] {
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
+                let (px, py, pz) = (
+                    a.x + u * (b.x - a.x),
+                    a.y + u * (b.y - a.y),
+                    a.z + u * (b.z - a.z),
+                );
                 if pz >= stock {
                     continue;
                 }
                 for j in span(py) {
                     for i in span(px) {
-                        let (cx, cy) = ((i as f64 + 0.5) * cell - HALF, (j as f64 + 0.5) * cell - HALF);
+                        let (cx, cy) = (
+                            (i as f64 + 0.5) * cell - HALF,
+                            (j as f64 + 0.5) * cell - HALF,
+                        );
                         let h = &mut top[j * n + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
                             worst[slot] = worst[slot].max(*h - pz);
@@ -177,8 +225,16 @@ fn assert_one_stepdown(job: &Job, carried: f64) {
         job.entry, job.radius, job.stepdown, job.pitch, job.turn
     );
     assert!(feed > 1.0, "{label}: the path cuts the stock");
-    assert!(feed <= job.stepdown + 1e-3, "{label}: {feed:.3} mm deep; notes {:?}", t.notes);
-    assert!(rapid <= 1e-3, "{label}: a rapid {rapid:.3} mm in stock; notes {:?}", t.notes);
+    assert!(
+        feed <= job.stepdown + 1e-3,
+        "{label}: {feed:.3} mm deep; notes {:?}",
+        t.notes
+    );
+    assert!(
+        rapid <= 1e-3,
+        "{label}: a rapid {rapid:.3} mm in stock; notes {:?}",
+        t.notes
+    );
 }
 
 /// Radius 4 is the deep one: 4.437 mm with 2 mm of stock and 4.468 mm with 3 mm
@@ -194,7 +250,16 @@ fn the_second_helix_cuts_one_stepdown_under_stock_over_top_z() {
 
 #[test]
 fn the_second_helix_with_its_own_pitch_cuts_one_stepdown() {
-    assert_one_stepdown(&Job { transition: Some(Entry3D::Helix), pitch: 4.0, radius: 3.5, stepdown: 2.0, ..HELIX }, 0.0);
+    assert_one_stepdown(
+        &Job {
+            transition: Some(Entry3D::Helix),
+            pitch: 4.0,
+            radius: 3.5,
+            stepdown: 2.0,
+            ..HELIX
+        },
+        0.0,
+    );
 }
 
 /// After another entry #8835 holds only the helix onto the second level. The
@@ -221,9 +286,29 @@ fn the_helix_onto_the_fourth_level_cuts_one_stepdown_after_each_other_entry() {
 /// stepdown, and 5.028 mm with a 4 mm one, before the fix.
 #[test]
 fn the_second_helix_in_a_turned_hole_cuts_one_stepdown() {
-    let turned = Job { hole: 15.0, turn: 33.7, ..HELIX };
-    assert_one_stepdown(&Job { transition: Some(Entry3D::Helix), pitch: 4.0, radius: 3.5, stepdown: 2.0, ..turned }, 0.0);
+    let turned = Job {
+        hole: 15.0,
+        turn: 33.7,
+        ..HELIX
+    };
+    assert_one_stepdown(
+        &Job {
+            transition: Some(Entry3D::Helix),
+            pitch: 4.0,
+            radius: 3.5,
+            stepdown: 2.0,
+            ..turned
+        },
+        0.0,
+    );
     for transition in [None, Some(Entry3D::Helix)] {
-        assert_one_stepdown(&Job { transition, radius: 4.0, ..turned }, 3.0);
+        assert_one_stepdown(
+            &Job {
+                transition,
+                radius: 4.0,
+                ..turned
+            },
+            3.0,
+        );
     }
 }

@@ -38,9 +38,18 @@ fn meridian_agrees_with_profile_on_the_cutting_band() {
         cutter(ToolKind::TSlot, 20.0, 5.0, 10.0, 10.0, 0.0),
         cutter(ToolKind::Keyseat, 25.0, 3.0, 10.0, 15.0, 0.0),
         cutter(ToolKind::Dovetail, 20.0, 5.0, 8.0, 10.0, 60.0),
-        Tool { corner_r: 0.254, ..cutter(ToolKind::Dovetail, 19.05, 9.525, 8.0, 30.0, 60.0) },
-        Tool { corner_r: 3.0, ..cutter(ToolKind::Dovetail, 19.05, 9.525, 8.0, 30.0, 60.0) },
-        Tool { corner_r: 2.0, ..cutter(ToolKind::Dovetail, 20.0, 3.0, 8.0, 10.0, 60.0) },
+        Tool {
+            corner_r: 0.254,
+            ..cutter(ToolKind::Dovetail, 19.05, 9.525, 8.0, 30.0, 60.0)
+        },
+        Tool {
+            corner_r: 3.0,
+            ..cutter(ToolKind::Dovetail, 19.05, 9.525, 8.0, 30.0, 60.0)
+        },
+        Tool {
+            corner_r: 2.0,
+            ..cutter(ToolKind::Dovetail, 20.0, 3.0, 8.0, 10.0, 60.0)
+        },
         cutter(ToolKind::Lollipop, 10.0, 6.0, 4.0, 20.0, 0.0),
     ];
     for t in tools {
@@ -207,9 +216,15 @@ fn tool_meridian_refuses_bad_tools_by_name() {
     let tap = mill(ToolKind::Tap, 6.0, 0.0, 0.0, 20.0);
     assert_eq!(tap.meridian(), Err(MeridianError::NotAMill(ToolKind::Tap)));
     let nan = mill(ToolKind::EndMill, f64::NAN, 0.0, 0.0, 20.0);
-    assert!(matches!(nan.meridian(), Err(MeridianError::FieldNotFinite(_))));
+    assert!(matches!(
+        nan.meridian(),
+        Err(MeridianError::FieldNotFinite(_))
+    ));
     let neg = mill(ToolKind::EndMill, -6.0, 0.0, 0.0, 20.0);
-    assert!(matches!(neg.meridian(), Err(MeridianError::FieldNegative(_))));
+    assert!(matches!(
+        neg.meridian(),
+        Err(MeridianError::FieldNegative(_))
+    ));
     let flat = mill(ToolKind::EndMill, 0.0, 0.0, 0.0, 20.0);
     assert!(matches!(flat.meridian(), Err(MeridianError::FieldZero(_))));
     let fat = mill(ToolKind::BullNose, 10.0, 6.0, 0.0, 20.0);
@@ -237,7 +252,10 @@ fn tool_meridian_checks_inputs_before_shape_fallbacks() {
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for kind in [ToolKind::BullNose, ToolKind::Dovetail] {
             let t = mill(kind, 10.0, bad, 60.0, 20.0);
-            assert!(matches!(t.meridian(), Err(MeridianError::FieldNotFinite(_))));
+            assert!(matches!(
+                t.meridian(),
+                Err(MeridianError::FieldNotFinite(_))
+            ));
         }
     }
     for kind in [ToolKind::BullNose, ToolKind::Dovetail] {
@@ -347,7 +365,11 @@ fn a_sharp_taper_keeps_its_profile_and_digest() {
         assert_eq!(t.meridian().map(|m| m.points().to_vec()), Ok(want), "{t:?}");
         // A tip form edit is a new shape; the sharp tool is its own.
         assert!(crate::cutter_fit::same_shape(&t, &t.clone()));
-        let flat = Tool { tip_form: crate::taper::TaperTip::Flat, tip_diameter: 1.0, ..t.clone() };
+        let flat = Tool {
+            tip_form: crate::taper::TaperTip::Flat,
+            tip_diameter: 1.0,
+            ..t.clone()
+        };
         assert!(!crate::cutter_fit::same_shape(&t, &flat));
     }
 }
@@ -368,18 +390,35 @@ fn a_short_flute_meridian_has_the_profile_shoulder() {
     ];
     for t in tools {
         let (r, fl) = (t.diameter * 0.5, t.flute_len);
-        let prof = t.profile().into_iter().filter(|q| q.0 == fl).fold(0.0, |m: f64, q| m.max(q.1));
+        let prof = t
+            .profile()
+            .into_iter()
+            .filter(|q| q.0 == fl)
+            .fold(0.0, |m: f64, q| m.max(q.1));
         assert_eq!(prof, r, "{t:?}: the profile's flute top");
         let m = t.meridian().unwrap_or_else(|e| panic!("{t:?}: {e}"));
         let last = m.points().last().map(|p| (p.z, p.r));
-        assert_eq!(last, Some((fl, prof)), "{t:?}: the meridian ends at {last:?}, the profile at r {prof}");
+        assert_eq!(
+            last,
+            Some((fl, prof)),
+            "{t:?}: the meridian ends at {last:?}, the profile at r {prof}"
+        );
         if matches!(t.kind, ToolKind::Drill | ToolKind::Taper) {
             let tan = (t.tip_angle.to_radians() * 0.5).tan();
             let cone = m.points().iter().rev().nth(1).map(|p| (p.z, p.r));
-            assert_eq!(cone, Some((fl, fl * tan)), "{t:?}: the cone still ends at the flute top");
+            assert_eq!(
+                cone,
+                Some((fl, fl * tan)),
+                "{t:?}: the cone still ends at the flute top"
+            );
         }
-        let atoms = m.atoms(Bound::Outer, 1e-3).unwrap_or_else(|e| panic!("{t:?}: {e}"));
-        assert!(atoms.iter().all(|a| a.z1 - a.z0 > 0.0), "{t:?}: a face is no atom");
+        let atoms = m
+            .atoms(Bound::Outer, 1e-3)
+            .unwrap_or_else(|e| panic!("{t:?}: {e}"));
+        assert!(
+            atoms.iter().all(|a| a.z1 - a.z0 > 0.0),
+            "{t:?}: a face is no atom"
+        );
     }
 }
 
@@ -389,22 +428,50 @@ fn a_short_flute_meridian_has_the_profile_shoulder() {
 fn a_flat_and_a_ball_taper_meridian_agrees_with_the_profile() {
     use crate::taper::TaperTip;
     let tools = [
-        Tool { tip_form: TaperTip::Flat, tip_diameter: 1.0, ..mill(ToolKind::Taper, 6.0, 0.0, 90.0, 6.0) },
-        Tool { tip_form: TaperTip::Flat, tip_diameter: 4.0, ..mill(ToolKind::Taper, 10.0, 0.5, 60.0, 15.0) },
-        Tool { tip_form: TaperTip::Ball, ..mill(ToolKind::Taper, 1.7, 0.5, 2.0, 20.0) },
-        Tool { tip_form: TaperTip::Ball, ..mill(ToolKind::Taper, 6.0, 1.0, 90.0, 8.0) },
+        Tool {
+            tip_form: TaperTip::Flat,
+            tip_diameter: 1.0,
+            ..mill(ToolKind::Taper, 6.0, 0.0, 90.0, 6.0)
+        },
+        Tool {
+            tip_form: TaperTip::Flat,
+            tip_diameter: 4.0,
+            ..mill(ToolKind::Taper, 10.0, 0.5, 60.0, 15.0)
+        },
+        Tool {
+            tip_form: TaperTip::Ball,
+            ..mill(ToolKind::Taper, 1.7, 0.5, 2.0, 20.0)
+        },
+        Tool {
+            tip_form: TaperTip::Ball,
+            ..mill(ToolKind::Taper, 6.0, 1.0, 90.0, 8.0)
+        },
         // Short flutes that end on the cone (#3929 review): the radial shoulder.
-        Tool { tip_form: TaperTip::Flat, tip_diameter: 1.0, ..mill(ToolKind::Taper, 6.0, 0.0, 90.0, 1.0) },
-        Tool { tip_form: TaperTip::Ball, ..mill(ToolKind::Taper, 6.0, 0.5, 90.0, 1.0) },
+        Tool {
+            tip_form: TaperTip::Flat,
+            tip_diameter: 1.0,
+            ..mill(ToolKind::Taper, 6.0, 0.0, 90.0, 1.0)
+        },
+        Tool {
+            tip_form: TaperTip::Ball,
+            ..mill(ToolKind::Taper, 6.0, 0.5, 90.0, 1.0)
+        },
     ];
     for t in tools {
         let m = t.meridian().unwrap_or_else(|e| panic!("{t:?}: {e}"));
-        let atoms = m.atoms(Bound::Outer, 1e-3).unwrap_or_else(|e| panic!("{t:?}: {e}"));
+        let atoms = m
+            .atoms(Bound::Outer, 1e-3)
+            .unwrap_or_else(|e| panic!("{t:?}: {e}"));
         let prof = t.profile();
         for &(z, _) in prof.iter().filter(|p| p.0 > 0.0 && p.0 <= t.flute_len) {
             let want = union_rho(&atoms, z);
-            let hit = prof.iter().any(|q| (q.0 - z).abs() <= 1e-12 && (q.1 - want).abs() <= 1e-9);
-            assert!(hit, "{t:?}: the meridian reads {want} at z {z}, the profile does not");
+            let hit = prof
+                .iter()
+                .any(|q| (q.0 - z).abs() <= 1e-12 && (q.1 - want).abs() <= 1e-9);
+            assert!(
+                hit,
+                "{t:?}: the meridian reads {want} at z {z}, the profile does not"
+            );
         }
     }
 }
@@ -417,18 +484,40 @@ fn flat_bottom_drill_180_meridian_and_profile_are_square() {
     let em = mill(ToolKind::EndMill, 8.0, 0.0, 0.0, 20.0);
     let md = drill.meridian().expect("180-degree drill meridian");
     let me = em.meridian().expect("end mill meridian");
-    assert_eq!(md.points(), me.points(), "flat-bottom drill meridian must equal square end mill");
+    assert_eq!(
+        md.points(),
+        me.points(),
+        "flat-bottom drill meridian must equal square end mill"
+    );
     let prof = drill.profile();
     assert_eq!(prof[0], (0.0, 0.0));
     assert_eq!(prof[1], (0.0, 4.0), "flat bottom rim at z=0, r=4: {prof:?}");
-    assert_eq!(prof[2], (20.0, 4.0), "straight flute wall up to fl: {prof:?}");
+    assert_eq!(
+        prof[2],
+        (20.0, 4.0),
+        "straight flute wall up to fl: {prof:?}"
+    );
 
     let taper = mill(ToolKind::Taper, 8.0, 0.0, 180.0, 20.0);
-    assert!(taper.meridian().is_err(), "180-degree taper must still refuse");
+    assert!(
+        taper.meridian().is_err(),
+        "180-degree taper must still refuse"
+    );
 
     let near_flat = mill(ToolKind::Drill, 8.0, 0.0, 180.0 - 1e-10, 20.0);
-    assert_eq!(near_flat.meridian().expect("180-1e-10 drill").points(), me.points());
-    assert!(mill(ToolKind::Drill, 8.0, 0.0, 180.0 + 1e-10, 20.0).meridian().is_err());
+    assert_eq!(
+        near_flat.meridian().expect("180-1e-10 drill").points(),
+        me.points()
+    );
+    assert!(
+        mill(ToolKind::Drill, 8.0, 0.0, 180.0 + 1e-10, 20.0)
+            .meridian()
+            .is_err()
+    );
     let conical = mill(ToolKind::Drill, 8.0, 0.0, 179.5, 20.0);
-    assert_ne!(conical.meridian().expect("179.5 drill").points(), me.points(), "179.5 stays conical");
+    assert_ne!(
+        conical.meridian().expect("179.5 drill").points(),
+        me.points(),
+        "179.5 stays conical"
+    );
 }

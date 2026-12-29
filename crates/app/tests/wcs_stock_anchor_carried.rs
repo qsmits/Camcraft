@@ -35,20 +35,32 @@ impl Client {
         let reply = self.0.handle(&msg).expect("a response");
         let result = &reply["result"];
         if result["isError"] == json!(true) {
-            return Err(result["content"][0]["text"].as_str().unwrap_or_default().to_owned());
+            return Err(result["content"][0]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned());
         }
         Ok(result["structuredContent"].clone())
     }
 
     fn ok(&mut self, name: &str, args: Value) -> Value {
-        self.call(name, args).unwrap_or_else(|why| panic!("{name} refused: {why}"))
+        self.call(name, args)
+            .unwrap_or_else(|why| panic!("{name} refused: {why}"))
     }
 
     /// The stored origin of setup `name`.
     fn origin(&mut self, name: &str) -> [f64; 3] {
         let job = self.ok("get_job", json!({}));
-        let row = job["setups"].as_array().and_then(|r| r.iter().find(|r| r["name"] == name)).cloned().unwrap_or_else(|| panic!("no {name}: {job}"));
-        let at = row["wcs"]["origin"].as_array().or_else(|| row["wcs"]["position"].as_array()).cloned().unwrap_or_else(|| panic!("origin? {row}"));
+        let row = job["setups"]
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["name"] == name))
+            .cloned()
+            .unwrap_or_else(|| panic!("no {name}: {job}"));
+        let at = row["wcs"]["origin"]
+            .as_array()
+            .or_else(|| row["wcs"]["position"].as_array())
+            .cloned()
+            .unwrap_or_else(|| panic!("origin? {row}"));
         let v: Vec<f64> = at.iter().filter_map(Value::as_f64).collect();
         [v[0], v[1], v[2]]
     }
@@ -56,10 +68,15 @@ impl Client {
     /// The lowest Z that the program writes after `G55`: setup B's cut.
     fn lowest_z_of_b(&mut self) -> Result<f64, String> {
         self.ok("generate", json!({}));
-        let post = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/fanuc.cps").display().to_string();
+        let post = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/posts/fanuc.cps")
+            .display()
+            .to_string();
         let out = self.call("preview_post", json!({ "path": post }))?;
         let program = out["program"].as_str().unwrap_or_default().to_owned();
-        let (_, b) = program.split_once("G55").unwrap_or_else(|| panic!("no G55:\n{program}"));
+        let (_, b) = program
+            .split_once("G55")
+            .unwrap_or_else(|| panic!("no G55:\n{program}"));
         Ok(b.lines()
             .filter(|l| !l.contains("G28") && !l.contains("G53"))
             .flat_map(str::split_whitespace)
@@ -78,9 +95,15 @@ fn a_and_b() -> Client {
     let mut c = Client::new();
     c.ok("set_stock", stock(80.0, 20.0));
     c.ok("add_setup", json!({ "name": "A" }));
-    c.ok("set_wcs", json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }));
+    c.ok(
+        "set_wcs",
+        json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0800-4FL" }));
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": 19.5 } }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": 19.5 } }),
+    );
     c.ok("add_setup", json!({ "name": "B", "datum_from": "A" }));
     c.ok("set_work_offset", json!({ "setup": "B", "word": "G55" }));
     c
@@ -89,8 +112,14 @@ fn a_and_b() -> Client {
 /// Steps 3 and 4: B takes what A leaves and faces it down to Z18.5.
 fn carried() -> Client {
     let mut c = a_and_b();
-    c.ok("set_setup_stock_source", json!({ "setup": "B", "source": "from_previous" }));
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": 18.5 } }));
+    c.ok(
+        "set_setup_stock_source",
+        json!({ "setup": "B", "source": "from_previous" }),
+    );
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": 18.5 } }),
+    );
     c
 }
 
@@ -99,12 +128,26 @@ fn an_unread_block_does_not_carry_the_origin_and_the_post_keeps_its_depth() {
     for (dx, dz) in [(80.0, 20.0), (80.0, 30.0), (80.0, 12.0), (120.0, 20.0)] {
         let mut c = carried();
         let out = c.ok("set_stock", stock(dx, dz));
-        assert_eq!(c.origin("B"), [-40.0, -30.0, 20.0], "{dx} x 60 x {dz}: B does not read this block");
-        assert_eq!(out.get("origins_moved"), None, "{dx} x 60 x {dz}: nothing to name: {out}");
+        assert_eq!(
+            c.origin("B"),
+            [-40.0, -30.0, 20.0],
+            "{dx} x 60 x {dz}: B does not read this block"
+        );
+        assert_eq!(
+            out.get("origins_moved"),
+            None,
+            "{dx} x 60 x {dz}: nothing to name: {out}"
+        );
         match c.lowest_z_of_b() {
-            Ok(z) => assert!(dz > 19.5 && (z + 1.5).abs() < 1e-6, "{dx} x 60 x {dz}: B cuts at Z18.5 under Z20, posted Z{z}"),
+            Ok(z) => assert!(
+                dz > 19.5 && (z + 1.5).abs() < 1e-6,
+                "{dx} x 60 x {dz}: B cuts at Z18.5 under Z20, posted Z{z}"
+            ),
             // A block lower than the material is refused by name, on main too.
-            Err(why) => assert!(dz < 19.5 && why.contains("above its top"), "{dx} x 60 x {dz}: {why}"),
+            Err(why) => assert!(
+                dz < 19.5 && why.contains("above its top"),
+                "{dx} x 60 x {dz}: {why}"
+            ),
         }
     }
 }
@@ -114,9 +157,16 @@ fn an_unread_block_does_not_carry_the_origin_and_the_post_keeps_its_depth() {
 #[test]
 fn back_on_its_own_stock_the_origin_follows_again() {
     let mut c = carried();
-    c.ok("set_setup_stock_source", json!({ "setup": "B", "source": "own" }));
+    c.ok(
+        "set_setup_stock_source",
+        json!({ "setup": "B", "source": "own" }),
+    );
     let out = c.ok("set_stock", stock(80.0, 30.0));
-    assert_eq!(c.origin("B"), [-40.0, -30.0, 30.0], "B reads its own block again");
+    assert_eq!(
+        c.origin("B"),
+        [-40.0, -30.0, 30.0],
+        "B reads its own block again"
+    );
     assert_eq!(out["origins_moved"], json!(["G55"]), "{out}");
     c.ok("undo", json!({}));
     assert_eq!(c.origin("B"), [-40.0, -30.0, 20.0], "one undo step");
@@ -131,15 +181,32 @@ fn taking_the_carried_stock_brings_the_origin_back_onto_it() {
     let mut c = a_and_b();
     c.ok("set_stock", stock(80.0, 30.0));
     assert_eq!(c.origin("B"), [-40.0, -30.0, 30.0], "its own block");
-    let out = c.ok("set_setup_stock_source", json!({ "setup": "B", "source": "from_previous" }));
-    assert_eq!(c.origin("B"), [-40.0, -30.0, 20.0], "the block under the carried stock");
-    assert_eq!(out["origins_moved"], json!(["G55"]), "the answer names it: {out}");
+    let out = c.ok(
+        "set_setup_stock_source",
+        json!({ "setup": "B", "source": "from_previous" }),
+    );
+    assert_eq!(
+        c.origin("B"),
+        [-40.0, -30.0, 20.0],
+        "the block under the carried stock"
+    );
+    assert_eq!(
+        out["origins_moved"],
+        json!(["G55"]),
+        "the answer names it: {out}"
+    );
     c.ok("undo", json!({}));
     assert_eq!(c.origin("B"), [-40.0, -30.0, 30.0], "one undo step");
     c.ok("redo", json!({}));
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": 18.5 } }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": 18.5 } }),
+    );
     let z = c.lowest_z_of_b().expect("a program");
-    assert!((z + 1.5).abs() < 1e-6, "B cuts at Z18.5 under Z20, posted Z{z}");
+    assert!(
+        (z + 1.5).abs() < 1e-6,
+        "B cuts at Z18.5 under Z20, posted Z{z}"
+    );
 }
 
 /// A block changed while B did not read it: the return to the own stock
@@ -149,8 +216,15 @@ fn taking_the_carried_stock_brings_the_origin_back_onto_it() {
 fn a_block_changed_while_unread_moves_nothing_on_the_return() {
     let mut c = carried();
     c.ok("set_stock", stock(80.0, 30.0));
-    c.ok("set_setup_stock_source", json!({ "setup": "B", "source": "own" }));
-    assert_eq!(c.origin("B"), [-40.0, -30.0, 20.0], "the source change moves no origin");
+    c.ok(
+        "set_setup_stock_source",
+        json!({ "setup": "B", "source": "own" }),
+    );
+    assert_eq!(
+        c.origin("B"),
+        [-40.0, -30.0, 20.0],
+        "the source change moves no origin"
+    );
     c.ok("set_stock", stock(80.0, 40.0));
     assert_eq!(c.origin("B"), [-40.0, -30.0, 20.0], "off its point");
 }
@@ -163,10 +237,21 @@ fn the_same_carried_point_again_is_refused_by_name() {
     let mut c = Client::new();
     c.ok("set_stock", stock(80.0, 20.0));
     c.ok("add_setup", json!({ "name": "A" }));
-    c.ok("place_setup_origin", json!({ "source": "stock_box", "point": "corner" }));
+    c.ok(
+        "place_setup_origin",
+        json!({ "source": "stock_box", "point": "corner" }),
+    );
     c.ok("add_setup", json!({ "name": "B", "datum_from": "A" }));
-    c.ok("set_setup_stock_source", json!({ "setup": "B", "source": "from_previous" }));
-    let why = c.call("place_setup_origin", json!({ "setup": "B", "source": "stock_box", "point": "corner" })).expect_err("the same origin");
+    c.ok(
+        "set_setup_stock_source",
+        json!({ "setup": "B", "source": "from_previous" }),
+    );
+    let why = c
+        .call(
+            "place_setup_origin",
+            json!({ "setup": "B", "source": "stock_box", "point": "corner" }),
+        )
+        .expect_err("the same origin");
     assert!(why.contains("already holds that origin"), "{why}");
 }
 

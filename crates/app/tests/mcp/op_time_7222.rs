@@ -12,11 +12,11 @@
 //! G98/G99) and applies the estimate's stated law: time = length / feed,
 //! rapids at the stated rate.
 
-use crate::{tmp_dir, write_bored_disc_stl, Client};
+use crate::{Client, tmp_dir, write_bored_disc_stl};
 use camcraft_app::program_time::NOT_COUNTED;
 use camcraft_app::setup_sheet::{minutes, mm};
 use camcraft_app::tool_list::{RAPID_MM_S, TOOL_CHANGE_S};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// One operation's hand count from the posted program.
 #[derive(Debug, Default)]
@@ -28,7 +28,8 @@ struct Count {
 }
 
 fn word(line: &str, letter: char) -> Option<f64> {
-    line.split_whitespace().find_map(|w| w.strip_prefix(letter).and_then(|v| v.parse().ok()))
+    line.split_whitespace()
+        .find_map(|w| w.strip_prefix(letter).and_then(|v| v.parse().ok()))
 }
 
 fn has(line: &str, w: &str) -> bool {
@@ -70,7 +71,9 @@ fn hand_count(text: &str) -> Vec<(String, Count)> {
             (x, y, z) = (None, None, None);
             continue;
         }
-        let Some((_, c)) = out.last_mut() else { continue };
+        let Some((_, c)) = out.last_mut() else {
+            continue;
+        };
         if line.contains("G28") || line.contains("G53") {
             (x, y, z) = (None, None, None);
             continue;
@@ -95,12 +98,20 @@ fn hand_count(text: &str) -> Vec<(String, Count)> {
             if has(line, g) {
                 let (r, bottom) = (word(line, 'R').expect("R"), word(line, 'Z').expect("Z"));
                 if g == "G73" {
-                    assert!(word(line, 'Q').is_some_and(|q| q >= r - bottom), "one peck only: {line}");
+                    assert!(
+                        word(line, 'Q').is_some_and(|q| q >= r - bottom),
+                        "one peck only: {line}"
+                    );
                 }
                 cycle = Some((r, bottom, word(line, 'P').map_or(0.0, |ms| ms / 1000.0)));
             }
         }
-        assert!(!["G74", "G76", "G83", "G84", "G85", "G86"].iter().any(|g| has(line, g)), "not hand-counted: {line}");
+        assert!(
+            !["G74", "G76", "G83", "G84", "G85", "G86"]
+                .iter()
+                .any(|g| has(line, g)),
+            "not hand-counted: {line}"
+        );
         let known = match (x, y, z) {
             (Some(a), Some(b), Some(d)) => Some([a, b, d]),
             _ => None,
@@ -112,7 +123,11 @@ fn hand_count(text: &str) -> Vec<(String, Count)> {
                 continue;
             }
             let from = known.expect("a hole from a known point");
-            let to = [word(line, 'X').unwrap_or(from[0]), word(line, 'Y').unwrap_or(from[1]), from[2]];
+            let to = [
+                word(line, 'X').unwrap_or(from[0]),
+                word(line, 'Y').unwrap_or(from[1]),
+                from[2],
+            ];
             c.rapid_mm += dist(from, to) + (from[2] - r).max(0.0);
             c.feed_mm += r - bottom;
             c.feed_s += 60.0 * (r - bottom) / feed + dwell;
@@ -122,11 +137,21 @@ fn hand_count(text: &str) -> Vec<(String, Count)> {
             (x, y, z) = (Some(to[0]), Some(to[1]), Some(back));
             continue;
         }
-        let (nx, ny, nz) = (word(line, 'X').or(x), word(line, 'Y').or(y), word(line, 'Z').or(z));
+        let (nx, ny, nz) = (
+            word(line, 'X').or(x),
+            word(line, 'Y').or(y),
+            word(line, 'Z').or(z),
+        );
         if let (Some(a), (Some(bx), Some(by), Some(bz))) = (known, (nx, ny, nz)) {
             let b = [bx, by, bz];
             let l = match modal {
-                2 | 3 => arc_len(a, b, word(line, 'I').unwrap_or(0.0), word(line, 'J').unwrap_or(0.0), modal == 2),
+                2 | 3 => arc_len(
+                    a,
+                    b,
+                    word(line, 'I').unwrap_or(0.0),
+                    word(line, 'J').unwrap_or(0.0),
+                    modal == 2,
+                ),
                 _ => dist(a, b),
             };
             if modal == 0 {
@@ -150,17 +175,35 @@ fn part(dir: &std::path::Path) -> (Client, String, Value) {
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 11.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 11.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c.ok("add_tool", json!({ "catalog": "DR-0400" }));
-    c.ok("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL", "source": "disc", "name": "Face1" }));
-    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0400", "source": "disc", "name": "D1" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "face", "tool": "EM-0400-2FL", "source": "disc", "name": "Face1" }),
+    );
+    c.ok(
+        "add_operation",
+        json!({ "kind": "drill", "tool": "DR-0400", "source": "disc", "name": "D1" }),
+    );
     c.ok("detect_holes", json!({ "name": "D1" }));
-    c.ok("edit_operation", json!({ "name": "D1", "params": { "cycle": "drill", "dwell": 0.5 } }));
-    c.ok("add_operation", json!({ "kind": "contour", "tool": "EM-0400-2FL", "source": "disc", "name": "C1" }));
+    c.ok(
+        "edit_operation",
+        json!({ "name": "D1", "params": { "cycle": "drill", "dwell": 0.5 } }),
+    );
+    c.ok(
+        "add_operation",
+        json!({ "kind": "contour", "tool": "EM-0400-2FL", "source": "disc", "name": "C1" }),
+    );
     c.ok("generate", json!({}));
     let nc = dir.join("part.nc");
-    let posted = c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    let posted = c.ok(
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
     let text = std::fs::read_to_string(&nc).expect("posted program");
     (c, text, posted)
 }
@@ -171,18 +214,28 @@ fn same(a: &Value, b: &Value, at: &str) {
         (Value::Number(x), Value::Number(y)) => assert_eq!(x.as_f64(), y.as_f64(), "{at}"),
         (Value::Array(x), Value::Array(y)) => {
             assert_eq!(x.len(), y.len(), "{at}");
-            x.iter().zip(y).enumerate().for_each(|(i, (x, y))| same(x, y, &format!("{at}[{i}]")));
+            x.iter()
+                .zip(y)
+                .enumerate()
+                .for_each(|(i, (x, y))| same(x, y, &format!("{at}[{i}]")));
         }
         (Value::Object(x), Value::Object(y)) => {
-            assert_eq!(x.keys().collect::<Vec<_>>(), y.keys().collect::<Vec<_>>(), "{at}");
-            x.iter().for_each(|(k, v)| same(v, &y[k], &format!("{at}.{k}")));
+            assert_eq!(
+                x.keys().collect::<Vec<_>>(),
+                y.keys().collect::<Vec<_>>(),
+                "{at}"
+            );
+            x.iter()
+                .for_each(|(k, v)| same(v, &y[k], &format!("{at}.{k}")));
         }
         _ => assert_eq!(a, b, "{at}"),
     }
 }
 
 fn num(v: &Value, key: &str) -> f64 {
-    v[key].as_f64().unwrap_or_else(|| panic!("{key} is a number: {v}"))
+    v[key]
+        .as_f64()
+        .unwrap_or_else(|| panic!("{key} is a number: {v}"))
 }
 
 /// The tolerance of a hand count: each posted coordinate (and arc
@@ -201,26 +254,59 @@ fn the_cutting_time_by_operation_matches_a_hand_count_of_the_posted_program() {
     let counts = hand_count(&text);
     let job = c.ok("get_job", json!({}));
     let pt = &job["program_time"];
-    let ops = pt["operations"].as_array().expect("program_time.operations");
+    let ops = pt["operations"]
+        .as_array()
+        .expect("program_time.operations");
     let names: Vec<&str> = ops.iter().filter_map(|o| o["key"].as_str()).collect();
     assert_eq!(names, ["Face1", "D1", "C1"], "program order: {pt}");
-    assert_eq!(counts.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), names, "{text}");
+    assert_eq!(
+        counts.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        names,
+        "{text}"
+    );
 
     for (op, (name, want)) in ops.iter().zip(&counts) {
         let why = format!("{name}: MCP {op}, hand count {want:?}");
-        assert!(near(num(op, "cut_s"), want.feed_s, 0.01), "cutting time - {why}");
-        assert!(near(num(op, "feed_mm"), want.feed_mm, 0.02), "feed length - {why}");
-        assert!(near(num(op, "rapid_mm"), want.rapid_mm, 0.02), "rapid length - {why}");
-        assert!(near(num(op, "rapid_s"), want.rapid_mm / RAPID_MM_S, 0.01), "rapid time - {why}");
-        assert!((num(op, "dwell_s") - want.dwell_s).abs() < 1e-9, "dwell - {why}");
+        assert!(
+            near(num(op, "cut_s"), want.feed_s, 0.01),
+            "cutting time - {why}"
+        );
+        assert!(
+            near(num(op, "feed_mm"), want.feed_mm, 0.02),
+            "feed length - {why}"
+        );
+        assert!(
+            near(num(op, "rapid_mm"), want.rapid_mm, 0.02),
+            "rapid length - {why}"
+        );
+        assert!(
+            near(num(op, "rapid_s"), want.rapid_mm / RAPID_MM_S, 0.01),
+            "rapid time - {why}"
+        );
+        assert!(
+            (num(op, "dwell_s") - want.dwell_s).abs() < 1e-9,
+            "dwell - {why}"
+        );
         // The operation row of get_job carries the same numbers.
-        let row = job["operations"].as_array().and_then(|r| r.iter().find(|r| r["key"] == op["key"])).expect("row");
-        for (a, b) in [("est_cut_s", "cut_s"), ("est_rapid_s", "rapid_s"), ("est_feed_mm", "feed_mm"), ("est_rapid_mm", "rapid_mm"), ("est_dwell_s", "dwell_s")] {
+        let row = job["operations"]
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["key"] == op["key"]))
+            .expect("row");
+        for (a, b) in [
+            ("est_cut_s", "cut_s"),
+            ("est_rapid_s", "rapid_s"),
+            ("est_feed_mm", "feed_mm"),
+            ("est_rapid_mm", "rapid_mm"),
+            ("est_dwell_s", "dwell_s"),
+        ] {
             assert_eq!(row[a], op[b], "{a} - {why}");
         }
     }
     let d1 = &ops[1];
-    assert!(num(d1, "dwell_s") == 0.5 && num(d1, "cut_s") > 0.5, "the drill's dwell is cutting time: {d1}");
+    assert!(
+        num(d1, "dwell_s") == 0.5 && num(d1, "cut_s") > 0.5,
+        "the drill's dwell is cutting time: {d1}"
+    );
 
     // The totals: the sums, the tool changes apart (one M6 a load).
     let loads = text.lines().filter(|l| has(l, "M6")).count();
@@ -229,12 +315,20 @@ fn the_cutting_time_by_operation_matches_a_hand_count_of_the_posted_program() {
     let sum = |k: &str| ops.iter().map(|o| num(o, k)).sum::<f64>();
     assert!((num(pt, "cut_s") - sum("cut_s")).abs() < 1e-9, "{pt}");
     assert!((num(pt, "rapid_s") - sum("rapid_s")).abs() < 1e-9, "{pt}");
-    assert!((sum("share") - 1.0).abs() < 1e-9, "the shares make the whole: {pt}");
+    assert!(
+        (sum("share") - 1.0).abs() < 1e-9,
+        "the shares make the whole: {pt}"
+    );
     assert_eq!(num(pt, "tool_change_s"), 3.0 * TOOL_CHANGE_S, "{pt}");
     let total = num(pt, "cut_s") + num(pt, "rapid_s") + num(pt, "tool_change_s");
     assert!((num(pt, "total_s") - total).abs() < 1e-9, "{pt}");
     assert_eq!(pt["not_counted"], json!(NOT_COUNTED), "{pt}");
-    assert!(pt["counted"].as_str().is_some_and(|s| s.contains("6000 mm/min")), "{pt}");
+    assert!(
+        pt["counted"]
+            .as_str()
+            .is_some_and(|s| s.contains("6000 mm/min")),
+        "{pt}"
+    );
 
     // The post answer returns the same numbers.
     assert_eq!(posted["program_time"], *pt, "post and get_job");
@@ -248,10 +342,16 @@ fn the_program_summary_and_the_setup_sheet_print_the_numbers_mcp_returns() {
     let job = c.ok("get_job", json!({}));
     let pt = job["program_time"].clone();
     let file = dir.join("part.camproj");
-    c.ok("save_project", json!({ "path": file.display().to_string() }));
+    c.ok(
+        "save_project",
+        json!({ "path": file.display().to_string() }),
+    );
 
     // The program summary (`cam.report`).
-    let out = camcraft_app::script::run(&format!("cam.load({}); cam.report()", json!(file.display().to_string())));
+    let out = camcraft_app::script::run(&format!(
+        "cam.load({}); cam.report()",
+        json!(file.display().to_string())
+    ));
     assert!(out.ok, "{:?}", out.errors);
     // The script lane writes a whole float as an integer: compare values.
     same(&out.result["program_time"], &pt, "program_time");
@@ -260,19 +360,42 @@ fn the_program_summary_and_the_setup_sheet_print_the_numbers_mcp_returns() {
     let world = camcraft_app::world::new_world();
     camcraft_app::project::load(&world, &file).expect("load");
     let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
-    let section = sheet.split("CUTTING TIME (estimate, by operation)\n").nth(1).expect("the section").split("\n\n").next().unwrap_or_default();
+    let section = sheet
+        .split("CUTTING TIME (estimate, by operation)\n")
+        .nth(1)
+        .expect("the section")
+        .split("\n\n")
+        .next()
+        .unwrap_or_default();
     for op in pt["operations"].as_array().expect("operations") {
         let key = op["key"].as_str().unwrap_or_default();
-        let row = section.lines().find(|l| l.split_whitespace().nth(1) == Some(key)).unwrap_or_else(|| panic!("{key}:\n{section}"));
+        let row = section
+            .lines()
+            .find(|l| l.split_whitespace().nth(1) == Some(key))
+            .unwrap_or_else(|| panic!("{key}:\n{section}"));
         let cells: Vec<&str> = row.split_whitespace().collect();
         assert_eq!(cells[3], mm(num(op, "feed_mm")), "{row}");
         assert_eq!(cells[4], minutes(num(op, "cut_s") / 60.0), "{row}");
         assert_eq!(cells[5], minutes(num(op, "rapid_s") / 60.0), "{row}");
-        assert_eq!(cells[6], format!("{:.1}", num(op, "share") * 100.0), "{row}");
+        assert_eq!(
+            cells[6],
+            format!("{:.1}", num(op, "share") * 100.0),
+            "{row}"
+        );
     }
-    let changes = format!("TOOL CHANGES 3 x {TOOL_CHANGE_S:.0} s = {} min  TOTAL {} min", minutes(3.0 * TOOL_CHANGE_S / 60.0), minutes(num(&pt, "total_s") / 60.0));
+    let changes = format!(
+        "TOOL CHANGES 3 x {TOOL_CHANGE_S:.0} s = {} min  TOTAL {} min",
+        minutes(3.0 * TOOL_CHANGE_S / 60.0),
+        minutes(num(&pt, "total_s") / 60.0)
+    );
     assert!(section.contains(&changes), "{changes}\n{section}");
-    assert!(section.contains(&format!("CUTTING {} min", minutes(num(&pt, "cut_s") / 60.0))), "{section}");
+    assert!(
+        section.contains(&format!(
+            "CUTTING {} min",
+            minutes(num(&pt, "cut_s") / 60.0)
+        )),
+        "{section}"
+    );
     assert!(section.contains(NOT_COUNTED), "{section}");
     let _ = std::fs::remove_dir_all(&dir);
 }

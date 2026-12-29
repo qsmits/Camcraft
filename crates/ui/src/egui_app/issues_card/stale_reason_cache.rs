@@ -87,9 +87,10 @@ impl StaleReasons {
     /// Whether a kept reason names the allocation `w` points at.
     #[cfg(test)]
     pub(crate) fn holds(&self, w: &Weak<[Triangle]>) -> bool {
-        self.memo
-            .lock()
-            .is_ok_and(|memo| memo.iter().any(|e| e.weak_facets.iter().any(|v| Weak::ptr_eq(v, w))))
+        self.memo.lock().is_ok_and(|memo| {
+            memo.iter()
+                .any(|e| e.weak_facets.iter().any(|v| Weak::ptr_eq(v, w)))
+        })
     }
 
     /// The reasons kept.
@@ -110,7 +111,11 @@ fn facet_sig(tris: &Arc<[Triangle]>, weak_facets: &mut Vec<Weak<[Triangle]>>) ->
     (Arc::as_ptr(tris) as *const () as usize, tris.len())
 }
 
-fn stock_sig(w: &World, setup: Option<&str>, weak_facets: &mut Vec<Weak<[Triangle]>>) -> Option<StockSig> {
+fn stock_sig(
+    w: &World,
+    setup: Option<&str>,
+    weak_facets: &mut Vec<Weak<[Triangle]>>,
+) -> Option<StockSig> {
     let name = camcraft_app::setup::stock_entity_name(w, setup);
     let entity = model::find_by_name(w, &name)?;
     if !model::is_stock(w, &entity) {
@@ -139,7 +144,8 @@ fn key_of(state: &State, e: &Entity, name: &str) -> (Key, Vec<Weak<[Triangle]>>)
         .map(|(ename, ent)| EntitySig {
             rev: model::rev_of(w, &ent),
             facets: model::facets_of(w, &ent).map(|tris| facet_sig(&tris, &mut weak_facets)),
-            sketch_ptr: camcraft_app::sketch::sketch_of(w, &ent).map(|s| Arc::as_ptr(&s.data) as *const () as usize),
+            sketch_ptr: camcraft_app::sketch::sketch_of(w, &ent)
+                .map(|s| Arc::as_ptr(&s.data) as *const () as usize),
             name: ename,
         })
         .collect();
@@ -177,7 +183,8 @@ pub(crate) fn words_of(state: &State, e: &Entity, name: &str) -> StaleWords {
     if let Ok(mut n) = cache.builds.lock() {
         *n = n.saturating_add(1);
     }
-    let why = operation::stale_reason(&state.world, e).unwrap_or_else(|| "its inputs changed".to_owned());
+    let why =
+        operation::stale_reason(&state.world, e).unwrap_or_else(|| "its inputs changed".to_owned());
     let words = StaleWords {
         why,
         state: operation::edit_state_of(&state.world, e),

@@ -181,7 +181,11 @@ fn run_text(stream: &str) -> engine::PostOutput {
 #[test]
 fn haas_reverse_mill_spindle_starts_m4_for_its_section_only() {
     let out = run_text(&reverse_stream(false));
-    assert!(out.warnings.is_empty(), "the post declares millSpindleReverse: {:?}", out.warnings);
+    assert!(
+        out.warnings.is_empty(),
+        "the post declares millSpindleReverse: {:?}",
+        out.warnings
+    );
     let starts: Vec<&str> = out.program.lines().filter(|l| l.starts_with('S')).collect();
     assert_eq!(starts, ["S600 M4", "S3000 M3"], "{}", out.program);
 }
@@ -190,9 +194,15 @@ fn haas_reverse_mill_spindle_starts_m4_for_its_section_only() {
 fn haas_refuses_a_right_hand_tap_under_a_reverse_spindle() {
     let out = run_text(&reverse_stream(true));
     assert!(
-        out.warnings.iter().any(|w| w.contains("G84") && w.contains("M4")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("G84") && w.contains("M4")),
         "named refusal: {:?}",
         out.warnings
     );
-    assert!(!out.program.contains("G84"), "no right-hand tap block: {}", out.program);
+    assert!(
+        !out.program.contains("G84"),
+        "no right-hand tap block: {}",
+        out.program
+    );
 }

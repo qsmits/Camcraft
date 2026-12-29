@@ -73,7 +73,7 @@ mod vec;
 pub use generate::generate;
 pub use limits::{LimitFinding, MechanicalLimit};
 pub use shape::SIDES;
-pub use tree_map::{spec_of_tree, TreeKind, TreeRow, TreeSide, TreeSpec};
+pub use tree_map::{TreeKind, TreeRow, TreeSide, TreeSpec, spec_of_tree};
 
 use check::Link;
 
@@ -266,7 +266,10 @@ impl MachineModel {
     /// The refusal of [`MachineModel::pose`], or a part that is not in the chain.
     pub fn part_origin(&self, part: usize, values: &[(&str, f64)]) -> Result<[f64; 3], String> {
         let stated = pose::joint_values(&self.links, &self.drives, values)?;
-        pose::frames(&self.links, stated)?.get(part).map(|f| f.apply([0.0; 3])).ok_or_else(|| format!("machine model: pose: part {part} is not in the chain"))
+        pose::frames(&self.links, stated)?
+            .get(part)
+            .map(|f| f.apply([0.0; 3]))
+            .ok_or_else(|| format!("machine model: pose: part {part} is not in the chain"))
     }
 
     /// The bodies in the machine frame for `values`. On a generated
@@ -280,19 +283,34 @@ impl MachineModel {
         let frames = pose::frames(&self.links, stated)?;
         let mut out = Vec::with_capacity(self.bodies.len());
         for body in &self.bodies {
-            let frame = frames
-                .get(body.part)
-                .ok_or_else(|| format!("machine model: pose: part {} is not in the chain", body.part_id))?;
+            let frame = frames.get(body.part).ok_or_else(|| {
+                format!(
+                    "machine model: pose: part {} is not in the chain",
+                    body.part_id
+                )
+            })?;
             let at = |p: Point3| {
                 let [x, y, z] = frame.apply([p.x, p.y, p.z]);
                 Point3::new(x, y, z)
             };
-            let triangles: Vec<Triangle> =
-                body.triangles.iter().map(|t| Triangle::new(at(t.a), at(t.b), at(t.c))).collect();
-            if triangles.iter().any(|t| !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite())) {
-                return Err(format!("machine model: pose: part {}: the posed body is not finite", body.part_id));
+            let triangles: Vec<Triangle> = body
+                .triangles
+                .iter()
+                .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c)))
+                .collect();
+            if triangles
+                .iter()
+                .any(|t| !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()))
+            {
+                return Err(format!(
+                    "machine model: pose: part {}: the posed body is not finite",
+                    body.part_id
+                ));
             }
-            out.push(Body { triangles, ..body.clone() });
+            out.push(Body {
+                triangles,
+                ..body.clone()
+            });
         }
         Ok(out)
     }

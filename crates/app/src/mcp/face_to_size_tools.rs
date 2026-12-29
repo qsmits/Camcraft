@@ -10,7 +10,7 @@ use super::tools::Tool;
 use crate::commands::{FaceToSize, FaceToSizeSpec};
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "face_to_size",
@@ -22,7 +22,10 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn num(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" {n} is not a number")),
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| format!("\"{key}\" {n} is not a number")),
         Some(other) => Err(format!("\"{key}\" must be a number, got {other}")),
     }
 }
@@ -35,7 +38,9 @@ fn stock(a: &Map<String, Value>) -> Result<Option<[f64; 3]>, String> {
     match a.get("stock") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(s)) => Ok(Some([need(s, "dx")?, need(s, "dy")?, need(s, "dz")?])),
-        Some(other) => Err(format!("\"stock\" must be {{\"dx\", \"dy\", \"dz\"}} in mm, got {other}")),
+        Some(other) => Err(format!(
+            "\"stock\" must be {{\"dx\", \"dy\", \"dz\"}} in mm, got {other}"
+        )),
     }
 }
 
@@ -66,7 +71,11 @@ fn face_to_size(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         num(a, "plunge_feed")?,
     );
     let cmd = FaceToSize::new(env.session.world(), &spec).map_err(cmd_err)?;
-    let (operation, stock_set, fixed) = (cmd.operation().to_owned(), cmd.stock_set(), cmd.origins_fixed().to_vec());
+    let (operation, stock_set, fixed) = (
+        cmd.operation().to_owned(),
+        cmd.stock_set(),
+        cmd.origins_fixed().to_vec(),
+    );
     env.session.execute(cmd);
     Ok(json!({ "operation": operation, "stock_set": stock_set, "origins_fixed": fixed }))
 }

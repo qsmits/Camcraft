@@ -77,7 +77,12 @@ pub(super) fn column_proved(
     let coarse = (min * 0.5).max(exit / (MAX_READS / 8) as f64).max(1e-3);
     // A read past `cap` proves a whole coarse span on its own.
     let cap = (min * min + coarse * coarse * 0.25).sqrt() * (1.0 + 1e-9);
-    let at = |s: f64| read(Point3::new(c.x + a[0] * s, c.y + a[1] * s, c.z + a[2] * s), cap);
+    let at = |s: f64| {
+        read(
+            Point3::new(c.x + a[0] * s, c.y + a[1] * s, c.z + a[2] * s),
+            cap,
+        )
+    };
     let k = ((exit / coarse).ceil() as usize).max(1);
     if k > MAX_READS / 2 {
         return false;
@@ -121,7 +126,11 @@ mod tests {
     /// A sliver whose tip stands `x` off the Z axis at height `z`,
     /// running away from the axis along +X.
     fn sliver(x: f64, z: f64) -> Triangle {
-        Triangle::new(Point3::new(x, 0.0, z), Point3::new(x + 2.0, 0.5, z), Point3::new(x + 2.0, -0.5, z))
+        Triangle::new(
+            Point3::new(x, 0.0, z),
+            Point3::new(x + 2.0, 0.5, z),
+            Point3::new(x + 2.0, -0.5, z),
+        )
     }
 
     fn proved(facets: &[Triangle]) -> bool {
@@ -129,11 +138,19 @@ mod tests {
             .iter()
             .map(|f| {
                 let (a, b, c) = (f.a, f.b, f.c);
-                [a.x.min(b.x).min(c.x), a.y.min(b.y).min(c.y), a.z.min(b.z).min(c.z),
-                 a.x.max(b.x).max(c.x), a.y.max(b.y).max(c.y), a.z.max(b.z).max(c.z)]
+                [
+                    a.x.min(b.x).min(c.x),
+                    a.y.min(b.y).min(c.y),
+                    a.z.min(b.z).min(c.z),
+                    a.x.max(b.x).max(c.x),
+                    a.y.max(b.y).max(c.y),
+                    a.z.max(b.z).max(c.z),
+                ]
             })
             .collect();
-        column_proved(Point3::ZERO, [0.0, 0.0, 1.0], 2.95, 10.0, |p, cap| nearest_capped(p, facets, &boxes, cap))
+        column_proved(Point3::ZERO, [0.0, 0.0, 1.0], 2.95, 10.0, |p, cap| {
+            nearest_capped(p, facets, &boxes, cap)
+        })
     }
 
     #[test]
@@ -158,17 +175,29 @@ mod tests {
         // NaN must be caught on its own side, not through the minimum.
         let up = [0.0, 0.0, 1.0];
         assert!(column_proved(Point3::ZERO, up, 1.0, 10.0, |_, _| 100.0));
-        assert!(!column_proved(Point3::ZERO, up, 1.0, 10.0, |p, _| if p.z > 4.0 { f64::NAN } else { 100.0 }));
-        assert!(!column_proved(Point3::ZERO, up, 1.0, 10.0, |p, _| if p.z < 1e-12 { f64::NAN } else { 100.0 }));
+        assert!(!column_proved(Point3::ZERO, up, 1.0, 10.0, |p, _| {
+            if p.z > 4.0 { f64::NAN } else { 100.0 }
+        }));
+        assert!(!column_proved(Point3::ZERO, up, 1.0, 10.0, |p, _| {
+            if p.z < 1e-12 { f64::NAN } else { 100.0 }
+        }));
     }
 
     #[test]
     fn a_non_unit_or_nan_axis_fails_closed() {
         let air = |_: Point3, _: f64| 100.0;
-        for a in [[0.0, 0.0, 2.0], [0.0, 0.0, 0.0], [f64::NAN, 0.0, 1.0], [0.0, f64::INFINITY, 0.0]] {
+        for a in [
+            [0.0, 0.0, 2.0],
+            [0.0, 0.0, 0.0],
+            [f64::NAN, 0.0, 1.0],
+            [0.0, f64::INFINITY, 0.0],
+        ] {
             assert!(!column_proved(Point3::ZERO, a, 1.0, 10.0, air), "{a:?}");
             let b = [-1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
-            assert!(!super::super::stamp_link::flank_clear(Point3::ZERO, a, 3.0, 0.05, &[], &[], &b), "{a:?}");
+            assert!(
+                !super::super::stamp_link::flank_clear(Point3::ZERO, a, 3.0, 0.05, &[], &[], &b),
+                "{a:?}"
+            );
         }
         assert!(unit_axis([0.6, 0.0, 0.8]) && !unit_axis([0.6, 0.0, 0.81]));
     }
@@ -186,14 +215,39 @@ mod tests {
         use crate::cl::{Move, MoveKind, Toolpath};
         use crate::machining2d::GenError;
         let p = Point3::new;
-        let c = AxisControl { lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
-        let mut world = vec![Triangle::new(p(-50.0, -50.0, 6.0), p(50.0, -50.0, 6.0), p(0.0, 50.0, 6.0))];
+        let c = AxisControl {
+            lead_deg: 15.0,
+            lag_deg: 0.0,
+            max_tilt_deg: Some(60.0),
+        };
+        let mut world = vec![Triangle::new(
+            p(-50.0, -50.0, 6.0),
+            p(50.0, -50.0, 6.0),
+            p(0.0, 50.0, 6.0),
+        )];
         for x in [4.5, -4.5] {
-            world.push(Triangle::new(p(x, -20.0, -10.0), p(x, 20.0, -10.0), p(x, 0.0, 20.0)));
+            world.push(Triangle::new(
+                p(x, -20.0, -10.0),
+                p(x, 20.0, -10.0),
+                p(x, 0.0, 20.0),
+            ));
         }
-        let path = Toolpath::new(vec![Move::new(MoveKind::Feed, p(-1.0, 0.0, 0.0), p(1.0, 0.0, 0.0), Some(500.0))]);
-        let err = stamp_axes_ruled(&path, &world, 3.0, &c, p(1.0, 0.0, 0.0), &[true, false, false], 0.05)
-            .expect_err("a ruling into a wall at both ends leaves no pose, claimed ruled or not");
+        let path = Toolpath::new(vec![Move::new(
+            MoveKind::Feed,
+            p(-1.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            Some(500.0),
+        )]);
+        let err = stamp_axes_ruled(
+            &path,
+            &world,
+            3.0,
+            &c,
+            p(1.0, 0.0, 0.0),
+            &[true, false, false],
+            0.05,
+        )
+        .expect_err("a ruling into a wall at both ends leaves no pose, claimed ruled or not");
         let msg = match err {
             GenError::Invalid(m) => m,
             other => panic!("the refusal is a named Invalid, got {other:?}"),

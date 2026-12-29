@@ -82,7 +82,10 @@ pub fn parse_fn16_log(text: &str) -> Result<Vec<ProbeSample>, String> {
 fn parse_line(n: usize, toks: &[&str]) -> Result<ProbeSample, String> {
     let upper: Vec<String> = toks.iter().map(|t| t.to_ascii_uppercase()).collect();
     if !upper.iter().any(|t| is_field(t)) {
-        return Err(format!("line {n}: not an FN 16 measurement line ({:?})", toks[0]));
+        return Err(format!(
+            "line {n}: not an FN 16 measurement line ({:?})",
+            toks[0]
+        ));
     }
     let mut op: Option<u32> = None;
     let mut k: Option<u32> = None;
@@ -162,7 +165,8 @@ mod tests {
     use super::*;
 
     fn one(line: &str) -> ProbeSample {
-        parse_fn16_log(line).unwrap_or_else(|e| panic!("one good line refused: {e}"))
+        parse_fn16_log(line)
+            .unwrap_or_else(|e| panic!("one good line refused: {e}"))
             .into_iter()
             .next()
             .expect("one sample")
@@ -173,7 +177,16 @@ mod tests {
         let text = "OP 1 K 0 X 123.456 Y -20.0 Z 5.5\nOP 1 K 1 X 123.5 Y -20.1 Z 5.6\n";
         let s = parse_fn16_log(text).unwrap();
         assert_eq!(s.len(), 2);
-        assert_eq!(s[0], ProbeSample { op: 1, k: 0, x: 123.456, y: -20.0, z: 5.5 });
+        assert_eq!(
+            s[0],
+            ProbeSample {
+                op: 1,
+                k: 0,
+                x: 123.456,
+                y: -20.0,
+                z: 5.5
+            }
+        );
         assert_eq!(s[1].k, 1);
     }
 
@@ -261,8 +274,16 @@ mod tests {
 
     #[test]
     fn a_log_without_measurements_is_refused() {
-        assert!(parse_fn16_log("").unwrap_err().contains("no measurement lines"));
-        assert!(parse_fn16_log("\n \n").unwrap_err().contains("no measurement lines"));
+        assert!(
+            parse_fn16_log("")
+                .unwrap_err()
+                .contains("no measurement lines")
+        );
+        assert!(
+            parse_fn16_log("\n \n")
+                .unwrap_err()
+                .contains("no measurement lines")
+        );
     }
 
     #[test]
@@ -270,8 +291,19 @@ mod tests {
         // Deterministic edge sweep: every input gives a Result, and no
         // input panics (the parser has no index or unwrap on input).
         let edges = [
-            "", " ", "\t", "K", "K x", "OP", "X", "Z 3", "OP 1 K 0 X 1 Y 2 Z 3 extra",
-            "OP -1 K 0 X 1 Y 2 Z 3", "OP 1 K 0 X 1e-8 Y 2 Z 3", "😀", "OP 1 K 0 X 1 Y 2 Z 3\n",
+            "",
+            " ",
+            "\t",
+            "K",
+            "K x",
+            "OP",
+            "X",
+            "Z 3",
+            "OP 1 K 0 X 1 Y 2 Z 3 extra",
+            "OP -1 K 0 X 1 Y 2 Z 3",
+            "OP 1 K 0 X 1e-8 Y 2 Z 3",
+            "😀",
+            "OP 1 K 0 X 1 Y 2 Z 3\n",
             &"OP 1 K 0 X 1 Y 2 Z 3\n".repeat(500),
         ];
         for e in edges {

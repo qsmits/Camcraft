@@ -3,15 +3,18 @@
 use std::collections::BTreeSet;
 
 use crate::reviewed_heads::{
-    count_pr, format_counts, is_safety_pr, issue_is_p1_for_pr, parse_pr_json, run, ReadyPr,
-    ReviewRecord,
+    ReadyPr, ReviewRecord, count_pr, format_counts, is_safety_pr, issue_is_p1_for_pr,
+    parse_pr_json, run,
 };
 
 const HEAD: &str = "abcdef1234567890abcdef1234567890abcdef12";
 const RULE_FROM: &str = "2026-12-01T12:00:00Z";
 
 fn collabs() -> BTreeSet<String> {
-    ["mkinney", "qsmits", "NeoTech"].into_iter().map(str::to_string).collect()
+    ["mkinney", "qsmits", "NeoTech"]
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 fn pr(body: &str, files: &[&str], records: Vec<ReviewRecord>) -> ReadyPr {
@@ -62,7 +65,11 @@ fn marker_without_agent_counts_only_before_rule_from() {
         timestamp: "2026-12-02T10:00:00Z".into(),
         body: format!("<!-- pr-reviewer: {HEAD} -->\nReady to merge"),
     };
-    let p = pr("Agent: worker-1 · paulsvc\nFixes #100", &["crates/app/src/lib.rs"], vec![legacy_before, legacy_after]);
+    let p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![legacy_before, legacy_after],
+    );
     let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
     assert_eq!(c.have, 1);
     assert_eq!(c.need, 1);
@@ -114,12 +121,20 @@ fn author_own_agent_id_and_mismatched_or_missing_account_are_ignored() {
 #[test]
 fn p1_pr_with_one_review_needs_two_including_post_open_and_commit_refs() {
     let rev = rec("mkinney", good_body("rev-1", "safety floor (P1)"));
-    let mut p = pr("Agent: worker-1 · paulsvc", &["crates/app/src/lib.rs"], vec![rev]);
+    let mut p = pr(
+        "Agent: worker-1 · paulsvc",
+        &["crates/app/src/lib.rs"],
+        vec![rev],
+    );
     p.commit_messages = vec!["fix: something\n\nRefs #100".into()];
     assert!(issue_is_p1_for_pr(
         &[
             ("labeled".into(), "P1".into(), "2026-12-04T00:00:00Z".into()),
-            ("unlabeled".into(), "P1".into(), "2026-12-06T00:00:00Z".into()),
+            (
+                "unlabeled".into(),
+                "P1".into(),
+                "2026-12-06T00:00:00Z".into()
+            ),
         ],
         &p.created_at
     ));
@@ -132,7 +147,10 @@ fn p1_pr_with_one_review_needs_two_including_post_open_and_commit_refs() {
     let c = count_pr(&p, &collabs(), RULE_FROM, &p1);
     assert_eq!(c.have, 1);
     assert_eq!(c.need, 2);
-    assert_eq!(format_counts(&[c]).trim(), format!("9001 paulsvc {HEAD} 1/2 rev-1"));
+    assert_eq!(
+        format_counts(&[c]).trim(),
+        format!("9001 paulsvc {HEAD} 1/2 rev-1")
+    );
 }
 
 #[test]
@@ -245,7 +263,11 @@ fn record_edited_by_different_or_deleted_account_is_ignored() {
         timestamp: "2026-12-05T01:00:00Z".into(),
         body: good_body("rev-2", "normal"),
     };
-    let p = pr("Agent: worker-1 · paulsvc\nFixes #100", &["crates/app/src/lib.rs"], vec![edited, deleted_editor]);
+    let p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![edited, deleted_editor],
+    );
     let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
     assert_eq!(c.have, 0);
 }
@@ -254,7 +276,9 @@ fn record_edited_by_different_or_deleted_account_is_ignored() {
 fn missing_evidence_rows_or_not_built_with_table_is_ignored_and_parenthetical_level_counts() {
     let no_table = rec(
         "mkinney",
-        format!("<!-- pr-reviewer: {HEAD} -->\nAgent: rev-1 · mkinney\nLevel: normal\nReady to merge"),
+        format!(
+            "<!-- pr-reviewer: {HEAD} -->\nAgent: rev-1 · mkinney\nLevel: normal\nReady to merge"
+        ),
     );
     let not_built_with_table = rec(
         "mkinney",
@@ -262,7 +286,10 @@ fn missing_evidence_rows_or_not_built_with_table_is_ignored_and_parenthetical_le
             "<!-- pr-reviewer: {HEAD} -->\nAgent: rev-2 · mkinney\nLevel: normal\nNot built - needs a maintainer look\n\n| Light | Result |\n|---|---|\n| gate | Not run |"
         ),
     );
-    let valid_note_level = rec("mkinney", good_body("rev-3", "normal (0 hits in safety diff)"));
+    let valid_note_level = rec(
+        "mkinney",
+        good_body("rev-3", "normal (0 hits in safety diff)"),
+    );
     let p = pr(
         "Agent: worker-1 · paulsvc\nFixes #100",
         &["crates/app/src/lib.rs"],
@@ -286,13 +313,21 @@ fn empty_pr_body_and_paged_graphql_parse_cleanly() {
         r#"{{"data":{{"repository":{{"pullRequest":{{"number":42,"isDraft":false,"state":"OPEN","createdAt":"2026-12-05T00:00:00Z","headRefOid":"{HEAD}","body":"","author":{{"login":"paulsvc"}},"closingIssuesReferences":{{"nodes":[{{"number":77}}]}},"commits":{{"nodes":[{{"commit":{{"message":"init","oid":"{HEAD}","committedDate":"2026-12-05T00:30:00Z"}}}}]}},"files":{{"pageInfo":{{"hasNextPage":true,"endCursor":"c1"}},"nodes":[{{"path":"crates/app/src/a.rs"}}]}},"reviews":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}},"comments":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}}}}}}}}}}"#
     );
     let second_page = r#"{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"path":"crates/geometry/src/b.rs"}]}}}}}"#;
-    let parsed = parse_pr_json(&first_page, "NeoTech", "Camcraft", 42, |_| Ok(second_page.into()))
-        .expect("parse")
-        .expect("open ready");
+    let parsed = parse_pr_json(&first_page, "NeoTech", "Camcraft", 42, |_| {
+        Ok(second_page.into())
+    })
+    .expect("parse")
+    .expect("open ready");
     assert_eq!(parsed.body, "");
-    assert_eq!(parsed.head_committed_date.as_deref(), Some("2026-12-05T00:30:00Z"));
+    assert_eq!(
+        parsed.head_committed_date.as_deref(),
+        Some("2026-12-05T00:30:00Z")
+    );
     assert_eq!(parsed.closing_issues, vec![77]);
-    assert_eq!(parsed.files, vec!["crates/app/src/a.rs", "crates/geometry/src/b.rs"]);
+    assert_eq!(
+        parsed.files,
+        vec!["crates/app/src/a.rs", "crates/geometry/src/b.rs"]
+    );
 }
 
 #[test]

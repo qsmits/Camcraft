@@ -27,7 +27,9 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let now = camcraft_app::stock_material::of_setup(&state.world, active.as_deref());
     let mut names: Vec<&str> = vec![DOCUMENT];
     names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
-    let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + 1);
+    let mut idx = now
+        .and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m))
+        .map_or(0, |i| i + 1);
     super::layout::prop_row_hint(
         ui,
         "Workpiece material",
@@ -35,9 +37,13 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
         |ui| combo(ui, "stock.material", &mut idx, &names),
     );
     two_materials(ui, state, active.as_deref());
-    let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
+    let picked = idx
+        .checked_sub(1)
+        .and_then(|i| WorkMaterial::ALL.get(i).copied());
     if picked != now {
-        state.pending.push_back(CommandKind::SetStockMaterial(picked));
+        state
+            .pending
+            .push_back(CommandKind::SetStockMaterial(picked));
     }
 }
 

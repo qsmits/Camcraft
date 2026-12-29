@@ -22,7 +22,11 @@ struct Axes {
 
 impl Axes {
     fn pt(self, u: f64, v: f64) -> Point2 {
-        if self.top { Point2::new(v, u) } else { Point2::new(u, v) }
+        if self.top {
+            Point2::new(v, u)
+        } else {
+            Point2::new(u, v)
+        }
     }
 
     fn u_of(self, p: Point2) -> f64 {
@@ -30,7 +34,11 @@ impl Axes {
     }
 
     fn rect(self, u0: f64, v0: f64, u1: f64, v1: f64) -> Result<Loop, NestError> {
-        if self.top { rect(v0, u0, v1, u1) } else { rect(u0, v0, u1, v1) }
+        if self.top {
+            rect(v0, u0, v1, u1)
+        } else {
+            rect(u0, v0, u1, v1)
+        }
     }
 }
 
@@ -38,15 +46,28 @@ impl Axes {
 /// clearance, the kerf radius and the guard. In each band the line
 /// stands at the farthest reach of the guard inside that band, so no
 /// point of the line is inside the guard.
-pub(super) fn plan(spec: &CropSpec, sheet: &SheetInput, guard: &Region, kerf: f64) -> Result<Crop, NestError> {
-    let ax = Axes { top: spec.side == RemnantSide::Top };
-    let (u_max, v_max) = if ax.top { (sheet.height, sheet.width) } else { (sheet.width, sheet.height) };
+pub(super) fn plan(
+    spec: &CropSpec,
+    sheet: &SheetInput,
+    guard: &Region,
+    kerf: f64,
+) -> Result<Crop, NestError> {
+    let ax = Axes {
+        top: spec.side == RemnantSide::Top,
+    };
+    let (u_max, v_max) = if ax.top {
+        (sheet.height, sheet.width)
+    } else {
+        (sheet.width, sheet.height)
+    };
     let steps = match spec.style {
         CropStyle::Straight => 1,
         CropStyle::Stepped { steps } => steps,
     };
     let Some((lo, hi)) = guard.bounds() else {
-        return Err(invalid("no placed part stands on the sheet - there is nothing to crop beside".into()));
+        return Err(invalid(
+            "no placed part stands on the sheet - there is nothing to crop beside".into(),
+        ));
     };
     // The band reaches past the guard on each side.
     let (u_lo, u_hi) = (ax.u_of(lo).min(0.0) - 1.0, ax.u_of(hi).max(u_max) + 1.0);
@@ -113,7 +134,12 @@ pub(super) fn plan(spec: &CropSpec, sheet: &SheetInput, guard: &Region, kerf: f6
                 // No part in this band: the line leaves by the sheet edge.
                 if !run.is_empty() {
                     run.push((0.0, v0));
-                    pieces.push(std::mem::take(&mut run).into_iter().map(|(u, v)| ax.pt(u, v)).collect());
+                    pieces.push(
+                        std::mem::take(&mut run)
+                            .into_iter()
+                            .map(|(u, v)| ax.pt(u, v))
+                            .collect(),
+                    );
                 }
             }
         }
@@ -122,7 +148,12 @@ pub(super) fn plan(spec: &CropSpec, sheet: &SheetInput, guard: &Region, kerf: f6
         pieces.push(run.into_iter().map(|(u, v)| ax.pt(u, v)).collect());
     }
     if pieces.is_empty() || shells.is_empty() {
-        return Err(invalid("no placed part stands on the sheet - there is nothing to crop beside".into()));
+        return Err(invalid(
+            "no placed part stands on the sheet - there is nothing to crop beside".into(),
+        ));
     }
-    Ok(Crop { pieces, scrap: Region::union_all(shells)? })
+    Ok(Crop {
+        pieces,
+        scrap: Region::union_all(shells)?,
+    })
 }

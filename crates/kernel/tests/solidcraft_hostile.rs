@@ -100,7 +100,11 @@ fn hostile_coordinates_are_refused_by_name() {
         panic!("re-encoded sample: {e}");
     }
     // Past the reader's limit but inside the decoder's own (1e12).
-    for (case, x) in [("far", 1.0e9), ("just past", MAX_COORD_MM * 1.01), ("far neg", -5.0e7)] {
+    for (case, x) in [
+        ("far", 1.0e9),
+        ("just past", MAX_COORD_MM * 1.01),
+        ("far neg", -5.0e7),
+    ] {
         let mut s = fresh();
         s.solid.vertices[0].point[1] = x;
         refused(
@@ -123,7 +127,11 @@ fn hostile_coordinates_are_refused_by_name() {
         .filter(|(_, w)| *w == needle.as_slice())
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(hits.len(), 1, "the sentinel is written once, as tag 5 + f64");
+    assert_eq!(
+        hits.len(),
+        1,
+        "the sentinel is written once, as tag 5 + f64"
+    );
     for (case, x, want) in [
         ("NaN", f64::NAN, "non-finite"),
         ("+inf", f64::INFINITY, "non-finite"),
@@ -371,5 +379,9 @@ fn a_deflate_entry_past_its_declared_size_is_cut_off() {
     z.extend_from_slice(&(dir.len() as u32).to_le_bytes());
     z.extend_from_slice(&cd.to_le_bytes());
     z.extend_from_slice(&0u16.to_le_bytes());
-    refused("bomb", &z, &["container.json", "65 bytes, the directory says 64"]);
+    refused(
+        "bomb",
+        &z,
+        &["container.json", "65 bytes, the directory says 64"],
+    );
 }

@@ -68,7 +68,13 @@ const JITTER: (f64, f64) = (1.3e-7, 2.9e-7);
 /// Law (d4), the module law: [`Warning::RapidInStock`] for a rapid and
 /// [`Warning::CenterCutPlunge`] for a feed plunge of a tool that is not
 /// centre-cutting, at most one per move.
-pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
+pub(super) fn thin_stock(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    rest: &Rest,
+    cutter: &Cutter,
+    warns: &mut Vec<Warning>,
+) {
     let Some(ts) = cx.thin_stock else { return };
     if cx.mode != Mode::Area {
         return;
@@ -94,7 +100,10 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         let (a, b) = (xy(&m.from), xy(&m.to));
         let axial = m.arc.is_none() && (b.x - a.x).hypot(b.y - a.y) <= cx.z_tol;
         // #9360: law (d) can have named the rapid already.
-        if !axial || m.to.z >= m.from.z - cx.z_tol || (rapid && warns.contains(&Warning::RapidInStock { at: i })) {
+        if !axial
+            || m.to.z >= m.from.z - cx.z_tol
+            || (rapid && warns.contains(&Warning::RapidInStock { at: i }))
+        {
             continue;
         }
         // The read is split by zone (#7469 review): the missed zone is
@@ -114,7 +123,11 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         };
         let hit = read(d, true) || (!rapid && read(d_feed, false));
         if hit {
-            warns.push(if rapid { Warning::RapidInStock { at: i } } else { Warning::CenterCutPlunge { at: i } });
+            warns.push(if rapid {
+                Warning::RapidInStock { at: i }
+            } else {
+                Warning::CenterCutPlunge { at: i }
+            });
         }
         if rest.law_failed() {
             return;
@@ -130,7 +143,12 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
 /// a mesh turned inside out (every facet reversed, count 0, -1, 0) reads
 /// its metal all the same. A line whose count does not close (an open
 /// mesh) reads metal over its whole crossed span - it fails closed.
-pub(super) fn metal_between<'a>(facets: impl Iterator<Item = &'a Triangle>, q: Point2, lo: f64, hi: f64) -> bool {
+pub(super) fn metal_between<'a>(
+    facets: impl Iterator<Item = &'a Triangle>,
+    q: Point2,
+    lo: f64,
+    hi: f64,
+) -> bool {
     if !(lo.is_finite() && hi.is_finite()) || hi - lo <= GRAZE {
         return false;
     }
@@ -148,7 +166,11 @@ pub(super) fn metal_between<'a>(facets: impl Iterator<Item = &'a Triangle>, q: P
         }
     }
     if count != 0 {
-        spans = zs.first().zip(zs.last()).map(|(s, e)| vec![(s.0, e.0)]).unwrap_or_default();
+        spans = zs
+            .first()
+            .zip(zs.last())
+            .map(|(s, e)| vec![(s.0, e.0)])
+            .unwrap_or_default();
     }
     spans.iter().any(|&(s, e)| e.min(hi) - s.max(lo) > GRAZE)
 }

@@ -61,8 +61,11 @@ fn the_tag_stage_tags_the_gated_tip_and_marks_the_split_point() {
     assert!(!tag.contains("git rev-parse HEAD") && !tag.contains("^2"));
     // The release PR must have the gated tip as its head.
     assert!(tag.contains("pull-requests: read"));
-    assert!(tag
-        .contains("gh pr list -R \"$REPO\" --state open --base main --head \"release/v$VERSION\""));
+    assert!(
+        tag.contains(
+            "gh pr list -R \"$REPO\" --state open --base main --head \"release/v$VERSION\""
+        )
+    );
     assert!(tag.contains("if [ \"$pr_head\" != \"$tip\" ]; then"));
     // ... and a counted clean review of that tip, read before the tag (#5727).
     let review = "bash .github/scripts/cut-review-check.sh \"$REPO\" \"$pr_number\" \"$tip\"";

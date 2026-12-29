@@ -12,10 +12,10 @@
 //! overtravel); our own fixtures.
 
 use camcraft_app::cl::MoveKind;
+use camcraft_app::geometry::Point3;
 use camcraft_app::operation::probe_op::{SEARCH_LIMIT_MM, default_overtravel, search_advisory};
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType};
 use camcraft_app::probing::{ProbeDir, ProbeMode, ProbeParams, probe_cycle};
-use camcraft_app::geometry::Point3;
 use camcraft_app::verify::Warning;
 
 fn params(mode: ProbeMode, overtravel: f64) -> ProbeParams {
@@ -65,10 +65,19 @@ fn a_new_probe_op_searches_a_short_way_past_the_face() {
         tolerance: 0.5,
     };
     let seeded = operation::retype_params(&old, OpType::Probe.ordinal());
-    let OpParams::Probe { overtravel, tolerance, .. } = seeded else {
+    let OpParams::Probe {
+        overtravel,
+        tolerance,
+        ..
+    } = seeded
+    else {
         panic!("a probe seed: {seeded:?}");
     };
-    assert_eq!(overtravel, default_overtravel(tolerance), "the seed follows its tolerance");
+    assert_eq!(
+        overtravel,
+        default_overtravel(tolerance),
+        "the seed follows its tolerance"
+    );
     assert!(overtravel <= SEARCH_LIMIT_MM, "a new op draws no advisory");
 }
 
@@ -76,16 +85,28 @@ fn a_new_probe_op_searches_a_short_way_past_the_face() {
 fn a_deep_search_is_named_and_never_holds_the_post() {
     let path = probe_cycle(&params(ProbeMode::Face, 5.0)).expect("cycle");
     let w = search_advisory(&path, 5.0).expect("5 mm past the face is named");
-    assert!(matches!(w, Warning::ProbeSearch { mm, limit_mm, .. } if mm == 5.0 && limit_mm == SEARCH_LIMIT_MM));
+    assert!(
+        matches!(w, Warning::ProbeSearch { mm, limit_mm, .. } if mm == 5.0 && limit_mm == SEARCH_LIMIT_MM)
+    );
     assert!(!w.blocks_post(), "advisory: an old document still posts");
     assert!(w.to_string().contains("probe distance 5.000 mm"), "{w}");
     let short = probe_cycle(&params(ProbeMode::Face, SEARCH_LIMIT_MM)).expect("cycle");
-    assert_eq!(search_advisory(&short, SEARCH_LIMIT_MM), None, "at the limit: silent");
+    assert_eq!(
+        search_advisory(&short, SEARCH_LIMIT_MM),
+        None,
+        "at the limit: silent"
+    );
 }
 
 #[test]
 fn below_the_safe_plane_a_probe_only_feeds() {
-    for mode in [ProbeMode::Face, ProbeMode::Edge, ProbeMode::Corner, ProbeMode::Bore, ProbeMode::Boss] {
+    for mode in [
+        ProbeMode::Face,
+        ProbeMode::Edge,
+        ProbeMode::Corner,
+        ProbeMode::Bore,
+        ProbeMode::Boss,
+    ] {
         let mut p = params(mode, 1.0);
         if mode != ProbeMode::Face {
             p.dir = ProbeDir::XPos; // an edge or corner is touched along X / Y
@@ -94,8 +115,16 @@ fn below_the_safe_plane_a_probe_only_feeds() {
         // The path states tips; the safe plane is a tip height.
         let safe = p.clearance_z - 1e-9;
         let first = path.moves.first().expect("a move");
-        assert_eq!(first.kind, MoveKind::Rapid, "{mode:?}: opens with the positioning rapid");
-        assert!(first.to.z >= safe, "{mode:?}: positioning ends at the safe plane, not {}", first.to.z);
+        assert_eq!(
+            first.kind,
+            MoveKind::Rapid,
+            "{mode:?}: opens with the positioning rapid"
+        );
+        assert!(
+            first.to.z >= safe,
+            "{mode:?}: positioning ends at the safe plane, not {}",
+            first.to.z
+        );
         for (i, m) in path.moves.iter().enumerate() {
             if m.kind == MoveKind::Rapid {
                 assert!(

@@ -1,8 +1,8 @@
 //! Split from `stock_sim.rs` by M5.0.1; structure only.
 
 use super::dexel_arc::Atom;
-use super::kernel::{cells_across, MAX_CELLS_PER_AXIS, StockError};
-use super::tiles::{Tile, TILE};
+use super::kernel::{MAX_CELLS_PER_AXIS, StockError, cells_across};
+use super::tiles::{TILE, Tile};
 
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::{Loop, Point2, Region};
@@ -36,13 +36,26 @@ pub struct Dexel {
 impl Dexel {
     /// A stock block `x0..x1 × y0..y1 × ..top_z` on the given cell size:
     /// every column's top starts at the stock surface.
-    pub fn block(x0: f64, y0: f64, x1: f64, y1: f64, top_z: f64, cell: f64) -> Result<Self, StockError> {
-        if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite() && top_z.is_finite())
+    pub fn block(
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        top_z: f64,
+        cell: f64,
+    ) -> Result<Self, StockError> {
+        if !(x0.is_finite()
+            && y0.is_finite()
+            && x1.is_finite()
+            && y1.is_finite()
+            && top_z.is_finite())
             || x1 <= x0
             || y1 <= y0
             || !(cell.is_finite() && cell > 0.0)
         {
-            return Err(StockError::Invalid("stock box and cell must be finite, box non-empty, cell positive".into()));
+            return Err(StockError::Invalid(
+                "stock box and cell must be finite, box non-empty, cell positive".into(),
+            ));
         }
         let (nx, ny) = (cells_across(x1 - x0, cell), cells_across(y1 - y0, cell));
         if nx == 0 || ny == 0 || nx > MAX_CELLS_PER_AXIS || ny > MAX_CELLS_PER_AXIS {
@@ -92,7 +105,7 @@ impl Dexel {
     pub fn cut_chord(&mut self, a: Point3, b: Point3, r: f64) {
         if !(a.is_finite() && b.is_finite()) || !(r.is_finite() && r >= 0.0) {
             return; // non-finite geometry cuts nothing; refusing lives
-                    // in the callers' validation laws, not mid-sweep
+            // in the callers' validation laws, not mid-sweep
         }
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         // Cells whose centers can be within r of the segment: the
@@ -301,31 +314,55 @@ impl Dexel {
     pub fn above(&self, z: f64) -> Result<Region, StockError> {
         // The strip law lives with the seam's reader (M7.3), so both
         // arms merge their masks by one body of code.
-        super::columns::above_strips(self.x0, self.y0, self.cell, self.nx, self.ny, |k| self.top_at(k), z)
+        super::columns::above_strips(
+            self.x0,
+            self.y0,
+            self.cell,
+            self.nx,
+            self.ny,
+            |k| self.top_at(k),
+            z,
+        )
     }
 
     /// Conservative XY rotation about `origin` (#760). Each target cell takes
     /// the maximum of every source cell in its inverse-mapped bounding box.
     /// The box encloses the entire rotated cell, so it can retain extra stock
     /// but cannot miss a narrow standing region between samples.
-    pub fn rotated_z_conservative(&self, origin: Point2, angle_rad: f64) -> Result<Self, StockError> {
+    pub fn rotated_z_conservative(
+        &self,
+        origin: Point2,
+        angle_rad: f64,
+    ) -> Result<Self, StockError> {
         if !(origin.x.is_finite() && origin.y.is_finite() && angle_rad.is_finite()) {
-            return Err(StockError::Invalid("dexel rotation requires finite origin and angle".into()));
+            return Err(StockError::Invalid(
+                "dexel rotation requires finite origin and angle".into(),
+            ));
         }
         if angle_rad == 0.0 || self.nx == 0 || self.ny == 0 {
             return Ok(self.clone());
         }
         let (s, c) = angle_rad.sin_cos();
         let rot = |x: f64, y: f64, s: f64| {
-            Point2::new(origin.x + (x - origin.x) * c - (y - origin.y) * s, origin.y + (x - origin.x) * s + (y - origin.y) * c)
+            Point2::new(
+                origin.x + (x - origin.x) * c - (y - origin.y) * s,
+                origin.y + (x - origin.x) * s + (y - origin.y) * c,
+            )
         };
-        let (x1, y1) = (self.x0 + self.nx as f64 * self.cell, self.y0 + self.ny as f64 * self.cell);
-        let pts = [(self.x0, self.y0), (x1, self.y0), (self.x0, y1), (x1, y1)].map(|(x, y)| rot(x, y, s));
+        let (x1, y1) = (
+            self.x0 + self.nx as f64 * self.cell,
+            self.y0 + self.ny as f64 * self.cell,
+        );
+        let pts =
+            [(self.x0, self.y0), (x1, self.y0), (self.x0, y1), (x1, y1)].map(|(x, y)| rot(x, y, s));
         let lo_x = pts.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
         let hi_x = pts.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
         let lo_y = pts.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
         let hi_y = pts.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
-        let (mut out, h) = (Dexel::block(lo_x, lo_y, hi_x, hi_y, self.stock_z, self.cell)?, 0.5 * self.cell);
+        let (mut out, h) = (
+            Dexel::block(lo_x, lo_y, hi_x, hi_y, self.stock_z, self.cell)?,
+            0.5 * self.cell,
+        );
         for iy in 0..out.ny {
             for ix in 0..out.nx {
                 let q = out.center(ix, iy);
@@ -337,13 +374,16 @@ impl Dexel {
                 let bounds = |base: f64, n: usize, coord: fn(&Point2) -> f64| {
                     let lo = corners.iter().map(coord).fold(f64::INFINITY, f64::min);
                     let hi = corners.iter().map(coord).fold(f64::NEG_INFINITY, f64::max);
-                    let start = (((lo - base) / self.cell).floor() - 1.0).clamp(0.0, n as f64) as usize;
-                    let end = (((hi - base) / self.cell).floor() + 2.0).clamp(0.0, n as f64) as usize;
+                    let start =
+                        (((lo - base) / self.cell).floor() - 1.0).clamp(0.0, n as f64) as usize;
+                    let end =
+                        (((hi - base) / self.cell).floor() + 2.0).clamp(0.0, n as f64) as usize;
                     start..end
                 };
                 let xs = bounds(self.x0, self.nx, |p| p.x);
                 let ys = bounds(self.y0, self.ny, |p| p.y);
-                let top = ys.flat_map(|y| xs.clone().map(move |x| x + y * self.nx))
+                let top = ys
+                    .flat_map(|y| xs.clone().map(move |x| x + y * self.nx))
                     .map(|k| self.top_at(k))
                     .filter(|z| !z.is_nan())
                     .reduce(f64::max)
@@ -383,27 +423,24 @@ pub fn reach(wx: f64, wy: f64, dx: f64, dy: f64, r: f64) -> Option<(f64, f64)> {
         let half = (r * r - d_perp2).sqrt() / l2.sqrt();
         let lo = (t_c - half).max(0.0);
         let hi = (t_c + half).min(1.0);
-        if lo > hi {
-            None
-        } else {
-            Some((lo, hi))
-        }
+        if lo > hi { None } else { Some((lo, hi)) }
     }
 }
 
 /// One merged strip: cells `ia..ib` of row `iy`, as a closed rectangular loop.
-pub(super) fn strip_loop(x0: f64, y0: f64, cell: f64, ia: usize, ib: usize, iy: usize) -> Result<Loop, StockError> {
+pub(super) fn strip_loop(
+    x0: f64,
+    y0: f64,
+    cell: f64,
+    ia: usize,
+    ib: usize,
+    iy: usize,
+) -> Result<Loop, StockError> {
     let (a, b) = (
         Point2::new(x0 + ia as f64 * cell, y0 + iy as f64 * cell),
         Point2::new(x0 + ib as f64 * cell, y0 + (iy as f64 + 1.0) * cell),
     );
-    Loop::new(vec![
-        a,
-        Point2::new(b.x, a.y),
-        b,
-        Point2::new(a.x, b.y),
-    ])
-    .map_err(StockError::Geo)
+    Loop::new(vec![a, Point2::new(b.x, a.y), b, Point2::new(a.x, b.y)]).map_err(StockError::Geo)
 }
 
 pub(super) fn fy0(v: f64, y0: f64, cell: f64) -> f64 {

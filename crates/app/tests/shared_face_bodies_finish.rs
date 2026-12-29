@@ -41,7 +41,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Client { server: Server::new(), next: 1 }
+        Client {
+            server: Server::new(),
+            next: 1,
+        }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -74,10 +77,16 @@ fn model(name: &str) -> String {
 /// ungenerated R1 so verify judges the program instead of skipping the gate).
 fn sample_job() -> Client {
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": model("sample_ap214.step") }));
+    c.ok(
+        "import_model",
+        json!({ "path": model("sample_ap214.step") }),
+    );
     c.ok("set_stock", json!({ "from_model": "sample_ap214" }));
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
-    c.ok("add_operation", json!({ "kind": "finish3d", "tool": "BN-0600", "name": "S1", "source": "sample_ap214" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "finish3d", "tool": "BN-0600", "name": "S1", "source": "sample_ap214" }),
+    );
     c
 }
 
@@ -96,7 +105,11 @@ fn statuses(generated: &Value) -> Vec<(String, String, String)> {
 fn gate_problems(v: &Value) -> Vec<String> {
     v["gate"]["problems"]
         .as_array()
-        .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| p.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -106,8 +119,10 @@ fn gate_problems(v: &Value) -> Vec<String> {
 /// last cut is lost to rounding. Adjacent bands share their boundary
 /// level: the bands overlap there, they never leave a gap.
 fn band_heights(k: u32) -> Value {
-    let m = camcraft_app::geometry::import::load_model(std::path::Path::new(&model("sample_ap214.step")))
-        .expect("the sample imports");
+    let m = camcraft_app::geometry::import::load_model(std::path::Path::new(&model(
+        "sample_ap214.step",
+    )))
+    .expect("the sample imports");
     let b = m.bounds().expect("bounds");
     let step = (b.max.z - b.min.z) / f64::from(PARTS);
     let edge = |i: u32| *EDGES.get(i as usize).expect("a band edge");
@@ -128,23 +143,40 @@ fn band_heights(k: u32) -> Value {
 /// finding (catalog BN-0600's 15 mm flute / 55 mm reach on 118 mm stock).
 fn the_3d_finish_band_generates_with_no_gouge(k: u32) {
     let mut c = sample_job();
-    c.ok("edit_operation", json!({ "name": "S1", "params": band_heights(k) }));
+    c.ok(
+        "edit_operation",
+        json!({ "name": "S1", "params": band_heights(k) }),
+    );
     let generated = c.ok("generate", json!({ "name": "S1" }));
     let st = statuses(&generated);
     assert_eq!(st.len(), 1, "band {k}: {generated}");
     for (name, status, row) in st {
         assert_eq!(status, "unsafe", "band {k}: {name}: {row}");
         let row: Value = serde_json::from_str(&row).expect("the row is JSON");
-        assert!(row["blocking"].as_u64().is_some_and(|n| n > 0), "band {k}: {name}: {row}");
+        assert!(
+            row["blocking"].as_u64().is_some_and(|n| n > 0),
+            "band {k}: {name}: {row}"
+        );
     }
     let v = c.ok("verify", json!({}));
-    assert!(v["gate"]["skipped"].is_null(), "band {k}: verify gate skipped: {v}");
-    assert!(v["gate"]["not_judged"].is_null(), "band {k}: stock sim did not judge: {v}");
-    assert!(gate_problems(&v).iter().all(|p| !p.starts_with("gouge")), "band {k}: {v}");
+    assert!(
+        v["gate"]["skipped"].is_null(),
+        "band {k}: verify gate skipped: {v}"
+    );
+    assert!(
+        v["gate"]["not_judged"].is_null(),
+        "band {k}: stock sim did not judge: {v}"
+    );
+    assert!(
+        gate_problems(&v).iter().all(|p| !p.starts_with("gouge")),
+        "band {k}: {v}"
+    );
     assert_eq!(v["gate"]["ok"], json!(true), "band {k}: {v}");
     let findings = v["findings"].as_array().expect("findings array");
     assert!(
-        findings.iter().any(|f| f["kind"] == "shank_hit" && f["blocks_post"] == json!(true)),
+        findings
+            .iter()
+            .any(|f| f["kind"] == "shank_hit" && f["blocks_post"] == json!(true)),
         "band {k}: expected true shank_hit collision for BN-0600 on 118 mm stock: {v}"
     );
     assert_eq!(v["ok"], json!(false), "band {k}: shank_hit holds post: {v}");
@@ -164,18 +196,54 @@ macro_rules! band {
 // One test for each band: a change to `EDGES` must change this list too.
 const _: () = assert!(BANDS == 12, "one band! line for each band of EDGES");
 
-band!(the_sample_as_imported_3d_finish_band_1_of_12_has_no_gouge, 0);
-band!(the_sample_as_imported_3d_finish_band_2_of_12_has_no_gouge, 1);
-band!(the_sample_as_imported_3d_finish_band_3_of_12_has_no_gouge, 2);
-band!(the_sample_as_imported_3d_finish_band_4_of_12_has_no_gouge, 3);
-band!(the_sample_as_imported_3d_finish_band_5_of_12_has_no_gouge, 4);
-band!(the_sample_as_imported_3d_finish_band_6_of_12_has_no_gouge, 5);
-band!(the_sample_as_imported_3d_finish_band_7_of_12_has_no_gouge, 6);
-band!(the_sample_as_imported_3d_finish_band_8_of_12_has_no_gouge, 7);
-band!(the_sample_as_imported_3d_finish_band_9_of_12_has_no_gouge, 8);
-band!(the_sample_as_imported_3d_finish_band_10_of_12_has_no_gouge, 9);
-band!(the_sample_as_imported_3d_finish_band_11_of_12_has_no_gouge, 10);
-band!(the_sample_as_imported_3d_finish_band_12_of_12_has_no_gouge, 11);
+band!(
+    the_sample_as_imported_3d_finish_band_1_of_12_has_no_gouge,
+    0
+);
+band!(
+    the_sample_as_imported_3d_finish_band_2_of_12_has_no_gouge,
+    1
+);
+band!(
+    the_sample_as_imported_3d_finish_band_3_of_12_has_no_gouge,
+    2
+);
+band!(
+    the_sample_as_imported_3d_finish_band_4_of_12_has_no_gouge,
+    3
+);
+band!(
+    the_sample_as_imported_3d_finish_band_5_of_12_has_no_gouge,
+    4
+);
+band!(
+    the_sample_as_imported_3d_finish_band_6_of_12_has_no_gouge,
+    5
+);
+band!(
+    the_sample_as_imported_3d_finish_band_7_of_12_has_no_gouge,
+    6
+);
+band!(
+    the_sample_as_imported_3d_finish_band_8_of_12_has_no_gouge,
+    7
+);
+band!(
+    the_sample_as_imported_3d_finish_band_9_of_12_has_no_gouge,
+    8
+);
+band!(
+    the_sample_as_imported_3d_finish_band_10_of_12_has_no_gouge,
+    9
+);
+band!(
+    the_sample_as_imported_3d_finish_band_11_of_12_has_no_gouge,
+    10
+);
+band!(
+    the_sample_as_imported_3d_finish_band_12_of_12_has_no_gouge,
+    11
+);
 
 /// The bands tile the model's span: band 1 starts at the model's top,
 /// the last ends at its bottom, and each band starts where the one above
@@ -183,11 +251,24 @@ band!(the_sample_as_imported_3d_finish_band_12_of_12_has_no_gouge, 11);
 #[test]
 fn the_3d_finish_bands_tile_the_whole_span() {
     let first = band_heights(0);
-    assert_eq!(first["top_z"], json!({ "reference": "top_of_model", "offset": -0.0 }), "{first}");
+    assert_eq!(
+        first["top_z"],
+        json!({ "reference": "top_of_model", "offset": -0.0 }),
+        "{first}"
+    );
     let last = band_heights(BANDS - 1);
-    assert_eq!(last["bottom_z"], json!({ "reference": "bottom_of_model", "offset": 0.0 }), "{last}");
+    assert_eq!(
+        last["bottom_z"],
+        json!({ "reference": "bottom_of_model", "offset": 0.0 }),
+        "{last}"
+    );
     for k in 1..BANDS {
-        assert_eq!(band_heights(k - 1)["bottom_z"], band_heights(k)["top_z"], "band {k} starts where band {} ends", k - 1);
+        assert_eq!(
+            band_heights(k - 1)["bottom_z"],
+            band_heights(k)["top_z"],
+            "band {k} starts where band {} ends",
+            k - 1
+        );
     }
 }
 
@@ -198,8 +279,10 @@ fn the_3d_finish_bands_tile_the_whole_span() {
 /// the model's Z span, and each band in the upper half starts at the top.
 #[test]
 fn the_3d_finish_bands_are_narrow_where_the_levels_are_slow() {
-    let m = camcraft_app::geometry::import::load_model(std::path::Path::new(&model("sample_ap214.step")))
-        .expect("the sample imports");
+    let m = camcraft_app::geometry::import::load_model(std::path::Path::new(&model(
+        "sample_ap214.step",
+    )))
+    .expect("the sample imports");
     let b = m.bounds().expect("bounds");
     let span = b.max.z - b.min.z;
     let depth = |h: &Value| match h["reference"].as_str() {
@@ -213,9 +296,15 @@ fn the_3d_finish_bands_are_narrow_where_the_levels_are_slow() {
         let (top, bottom) = (depth(&h["top_z"]), depth(&h["bottom_z"]));
         assert!(bottom - top > eps, "band {k} is not empty: {h}");
         if top + eps >= span / 2.0 {
-            assert!(bottom - top <= span * 3.0 / 48.0 + eps, "band {k} in the slow lower half is too wide: {h}");
+            assert!(
+                bottom - top <= span * 3.0 / 48.0 + eps,
+                "band {k} in the slow lower half is too wide: {h}"
+            );
         } else {
-            assert!(top <= eps, "band {k} in the fast upper half starts at the model's top: {h}");
+            assert!(
+                top <= eps,
+                "band {k} in the fast upper half starts at the model's top: {h}"
+            );
         }
     }
 }
@@ -227,8 +316,15 @@ fn the_3d_finish_bands_are_narrow_where_the_levels_are_slow() {
 fn milling_test_finish_band(
     top: f64,
     bottom: f64,
-) -> (camcraft_app::schema::Toolpath, f64, camcraft_app::posting::GateReport, usize) {
-    use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+) -> (
+    camcraft_app::schema::Toolpath,
+    f64,
+    camcraft_app::posting::GateReport,
+    usize,
+) {
+    use camcraft_app::commands::{
+        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+    };
     use camcraft_app::geometry::Point3;
     use camcraft_app::operation::{self, Height, HeightReference, KindInfo, OpParams, SrcRef};
     use camcraft_app::schema::Location;
@@ -237,14 +333,37 @@ fn milling_test_finish_band(
 
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let imp = ImportModel::new(std::path::Path::new(&model("Milling-test.step"))).expect("Milling-test.step imports");
+    let imp = ImportModel::new(std::path::Path::new(&model("Milling-test.step")))
+        .expect("Milling-test.step imports");
     let part_name = imp.name().to_string();
     h.execute(&world, imp);
-    let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("BN-0600");
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, -7.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 70.0,
+                dy: 70.0,
+                dz: 27.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("BN-0600");
     let tool_radius = tool.diameter / 2.0;
-    h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("add tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "BN-0600", tool).expect("add tool"),
+    );
 
     let kind = (0..KindInfo::ALL.len())
         .find(|&i| KindInfo::ALL.get(i).is_some_and(|k| k.label == "3D Finish"))
@@ -261,12 +380,18 @@ fn milling_test_finish_band(
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     };
     let mut params = operation::retype_params(&seed, kind);
     let tol = match &mut params {
-        OpParams::Finish3D { top_z, bottom_z, tolerance, .. } => {
+        OpParams::Finish3D {
+            top_z,
+            bottom_z,
+            tolerance,
+            ..
+        } => {
             *top_z = Height::fixed(top);
             *bottom_z = Height::fixed(bottom);
             *tolerance
@@ -275,8 +400,21 @@ fn milling_test_finish_band(
     };
     let stepdown = camcraft_app::finishing3d::scallop_stepdown(tool_radius, tol);
 
-    h.execute(&world, CreateOperation::new(&world, "Finish1", "BN-0600", SrcRef::Entity(part_name), params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Finish1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Finish1",
+            "BN-0600",
+            SrcRef::Entity(part_name),
+            params,
+        )
+        .expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Finish1").expect("generate"),
+    );
     let op_e = camcraft_app::model::find_by_name(&world, "Finish1").expect("Finish1 entity");
     let tp = camcraft_app::model::toolpath_of(&world, &op_e).expect("toolpath");
     let gate = camcraft_app::posting::verification_report(&world);
@@ -316,25 +454,52 @@ fn the_3d_finish_band_split_levels_move_within_stepdown_and_links_cross_edge() {
         ("lower", &lower_gate, lower_gouges),
         ("whole", &whole_gate, whole_gouges),
     ] {
-        assert!(gate.problems.is_empty(), "{label} gate problems: {:?}", gate.problems);
-        assert!(gate.not_judged.is_none(), "{label} not_judged: {:?}", gate.not_judged);
+        assert!(
+            gate.problems.is_empty(),
+            "{label} gate problems: {:?}",
+            gate.problems
+        );
+        assert!(
+            gate.not_judged.is_none(),
+            "{label} not_judged: {:?}",
+            gate.not_judged
+        );
         assert_eq!(gouges, 0, "{label} gouge cells: {gouges}");
     }
-    assert!(whole.warnings.is_empty(), "whole warnings: {:?}", whole.warnings);
+    assert!(
+        whole.warnings.is_empty(),
+        "whole warnings: {:?}",
+        whole.warnings
+    );
 
     // Split bands end/begin their ring ladders on `edge_z` and emit no cross-edge ring link.
     let uz = flat_feed_zs(&upper.path);
-    let lz: Vec<f64> = flat_feed_zs(&lower.path).into_iter().filter(|&z| z <= edge_z + 1e-6).collect();
+    let lz: Vec<f64> = flat_feed_zs(&lower.path)
+        .into_iter()
+        .filter(|&z| z <= edge_z + 1e-6)
+        .collect();
     let wz = flat_feed_zs(&whole.path);
 
-    assert!((*uz.last().expect("upper levels") - edge_z).abs() < 1e-6, "upper levels: {uz:?}");
-    assert!((*lz.first().expect("lower ring levels") - edge_z).abs() < 1e-6, "lower levels: {lz:?}");
     assert!(
-        upper.path.moves.iter().all(|m| m.from.z >= edge_z - 1e-6 && m.to.z >= edge_z - 1e-6),
+        (*uz.last().expect("upper levels") - edge_z).abs() < 1e-6,
+        "upper levels: {uz:?}"
+    );
+    assert!(
+        (*lz.first().expect("lower ring levels") - edge_z).abs() < 1e-6,
+        "lower levels: {lz:?}"
+    );
+    assert!(
+        upper
+            .path
+            .moves
+            .iter()
+            .all(|m| m.from.z >= edge_z - 1e-6 && m.to.z >= edge_z - 1e-6),
         "upper band must not move below band edge {edge_z}"
     );
     assert!(
-        flat_feed_zs(&lower.path).into_iter().all(|z| z <= edge_z + 1e-6 || (z - top_z).abs() < 1e-6),
+        flat_feed_zs(&lower.path)
+            .into_iter()
+            .all(|z| z <= edge_z + 1e-6 || (z - top_z).abs() < 1e-6),
         "lower band rings must not start above band edge {edge_z}"
     );
 
@@ -348,18 +513,33 @@ fn the_3d_finish_band_split_levels_move_within_stepdown_and_links_cross_edge() {
         .position(|w| w[0] > edge_z + 1e-6 && w[1] < edge_z - 1e-6)
         .expect("whole span must straddle band edge");
     let (z_above, z_below) = (wz[cross_idx], wz[cross_idx + 1]);
-    assert!(z_above - edge_z > 1e-6 && z_above - edge_z < stepdown, "z_above={z_above} stepdown={stepdown}");
-    assert!(edge_z - z_below > 1e-6 && edge_z - z_below < stepdown, "z_below={z_below} stepdown={stepdown}");
-    assert!(z_above - z_below <= stepdown + 1e-6, "cross-edge step {z_above} -> {z_below} exceeds {stepdown}");
+    assert!(
+        z_above - edge_z > 1e-6 && z_above - edge_z < stepdown,
+        "z_above={z_above} stepdown={stepdown}"
+    );
+    assert!(
+        edge_z - z_below > 1e-6 && edge_z - z_below < stepdown,
+        "z_below={z_below} stepdown={stepdown}"
+    );
+    assert!(
+        z_above - z_below <= stepdown + 1e-6,
+        "cross-edge step {z_above} -> {z_below} exceeds {stepdown}"
+    );
 
-    for &split_z in lz.iter().filter(|&&z| z > bottom_z + 1e-6 && z < edge_z - 1e-6) {
+    for &split_z in lz
+        .iter()
+        .filter(|&&z| z > bottom_z + 1e-6 && z < edge_z - 1e-6)
+    {
         let nearest = wz
             .iter()
             .copied()
             .min_by(|a, b| (a - split_z).abs().total_cmp(&(b - split_z).abs()))
             .expect("whole level");
         let shift = (split_z - nearest).abs();
-        assert!(shift > 1e-6 && shift < stepdown, "split level {split_z} shifted by {shift} vs stepdown {stepdown}");
+        assert!(
+            shift > 1e-6 && shift < stepdown,
+            "split level {split_z} shifted by {shift} vs stepdown {stepdown}"
+        );
     }
 
     // Whole span generates the Rapid retract -> [Rapid XY] -> Plunge link across `edge_z`.
@@ -376,10 +556,16 @@ fn the_3d_finish_band_split_levels_move_within_stepdown_and_links_cross_edge() {
     let link = &moves[from_idx + 1..to_idx];
     assert!(
         matches!(link.len(), 2 | 3)
-            && link.first().is_some_and(|m| m.kind == MoveKind::Rapid && m.to.z > top_z)
-            && link[..link.len() - 1].iter().all(|m| m.kind == MoveKind::Rapid)
+            && link
+                .first()
+                .is_some_and(|m| m.kind == MoveKind::Rapid && m.to.z > top_z)
+            && link[..link.len() - 1]
+                .iter()
+                .all(|m| m.kind == MoveKind::Rapid)
             && (link[link.len() - 1].from.z - link[0].to.z).abs() < 1e-6
-            && link.last().is_some_and(|m| m.kind == MoveKind::Plunge && (m.to.z - z_below).abs() < 1e-6),
+            && link
+                .last()
+                .is_some_and(|m| m.kind == MoveKind::Plunge && (m.to.z - z_below).abs() < 1e-6),
         "expected clearance Rapid + Plunge link from {z_above} to {z_below}, got {link:?}"
     );
     for pair in moves[from_idx..=to_idx].windows(2) {

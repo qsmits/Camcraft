@@ -18,7 +18,7 @@
 use crate::recorded;
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
 const DOOSAN: &str = include_str!("../../../../assets/posts/doosan-dnm.cps");
@@ -105,7 +105,10 @@ fn assert_probe_vars_written_after_touch_and_before_read(
         // Assignment outside IF[...]THEN: `<var>=<rhs>`
         let stripped = code
             .strip_prefix('N')
-            .map(|s| s.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start())
+            .map(|s| {
+                s.trim_start_matches(|c: char| c.is_ascii_digit())
+                    .trim_start()
+            })
             .unwrap_or(code);
 
         if let Some((lhs, rhs)) = stripped.split_once('=') {
@@ -147,7 +150,10 @@ fn assert_probe_vars_written_after_touch_and_before_read(
         }
     }
 
-    assert!(reads_checked > 0, "{label}: expected at least one result variable read\n{program}");
+    assert!(
+        reads_checked > 0,
+        "{label}: expected at least one result variable read\n{program}"
+    );
     let first_read = first_result_read_line.expect("checked > 0");
     assert!(
         first_read > last_touch_line,
@@ -158,13 +164,28 @@ fn assert_probe_vars_written_after_touch_and_before_read(
 #[test]
 fn every_macro_probing_post_writes_each_result_variable_after_touch_and_before_read() {
     let fanuc_posts = [
-        ("doosan-dnm standard", DOOSAN, json!({ "probingStyle": "standard" }), "G31"),
-        ("doosan-dnm g31", DOOSAN, json!({ "probingStyle": "g31" }), "G31"),
+        (
+            "doosan-dnm standard",
+            DOOSAN,
+            json!({ "probingStyle": "standard" }),
+            "G31",
+        ),
+        (
+            "doosan-dnm g31",
+            DOOSAN,
+            json!({ "probingStyle": "g31" }),
+            "G31",
+        ),
         ("fanuc", FANUC, Value::Null, "G31"),
         ("haas", HAAS, Value::Null, "G31"),
         ("mazak", MAZAK, Value::Null, "G31"),
         ("mach4", MACH4, Value::Null, "G31"),
-        ("linuxcnc", LINUXCNC, json!({ "retractMode": "g28" }), "G38.2"),
+        (
+            "linuxcnc",
+            LINUXCNC,
+            json!({ "retractMode": "g28" }),
+            "G38.2",
+        ),
         ("tormach", TORMACH, Value::Null, "G38.2"),
     ];
 
@@ -172,7 +193,11 @@ fn every_macro_probing_post_writes_each_result_variable_after_touch_and_before_r
         for input in PROBE_INPUTS {
             let out = engine::run_with(cps, &Value::Null, &recorded::input(input), opts)
                 .unwrap_or_else(|e| panic!("{name} {input}: {e}"));
-            assert!(out.warnings.is_empty(), "{name} {input}: {:?}", out.warnings);
+            assert!(
+                out.warnings.is_empty(),
+                "{name} {input}: {:?}",
+                out.warnings
+            );
             assert_probe_vars_written_after_touch_and_before_read(
                 &format!("{name} {input}"),
                 &out.program,
@@ -186,9 +211,18 @@ fn every_macro_probing_post_writes_each_result_variable_after_touch_and_before_r
     }
 
     for input in PROBE_INPUTS {
-        let out = engine::run_with(SINUMERIK, &Value::Null, &recorded::input(input), &Value::Null)
-            .unwrap_or_else(|e| panic!("sinumerik {input}: {e}"));
-        assert!(out.warnings.is_empty(), "sinumerik {input}: {:?}", out.warnings);
+        let out = engine::run_with(
+            SINUMERIK,
+            &Value::Null,
+            &recorded::input(input),
+            &Value::Null,
+        )
+        .unwrap_or_else(|e| panic!("sinumerik {input}: {e}"));
+        assert!(
+            out.warnings.is_empty(),
+            "sinumerik {input}: {:?}",
+            out.warnings
+        );
         assert_probe_vars_written_after_touch_and_before_read(
             &format!("sinumerik {input}"),
             &out.program,
@@ -208,12 +242,16 @@ fn doosan_inspection_plus_refuses_measured_probing_and_writes_no_unwritten_reads
         let out = engine::run_with(DOOSAN, &Value::Null, &recorded::input(input), &opts)
             .unwrap_or_else(|e| panic!("doosan inspection-plus {input}: {e}"));
         assert!(
-            out.warnings.iter().any(|w| w.contains("inspection-plus") && w.contains("standard (G31)")),
+            out.warnings
+                .iter()
+                .any(|w| w.contains("inspection-plus") && w.contains("standard (G31)")),
             "{input}: expected named inspection-plus refusal, got {:?}",
             out.warnings
         );
         assert!(
-            !out.program.contains("#190=") && !out.program.contains("G10 L2") && !out.program.contains("#3006"),
+            !out.program.contains("#190=")
+                && !out.program.contains("G10 L2")
+                && !out.program.contains("#3006"),
             "{input}: refused inspection-plus must write no result/offset/stop blocks:\n{}",
             out.program
         );
@@ -241,9 +279,15 @@ ENDSECTION
 ";
     let out = engine::run_with(DOOSAN, &Value::Null, found_only, &opts).expect("runs engine");
     assert!(
-        out.warnings.iter().any(|w| w.contains("inspection-plus") && w.contains("probe result")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("inspection-plus") && w.contains("probe result")),
         "FOUND under inspection-plus must be refused by name: {:?}",
         out.warnings
     );
-    assert!(!out.program.contains("#190=") && !out.program.contains("G10 L2") && !out.program.contains("#3006"));
+    assert!(
+        !out.program.contains("#190=")
+            && !out.program.contains("G10 L2")
+            && !out.program.contains("#3006")
+    );
 }

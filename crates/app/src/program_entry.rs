@@ -28,20 +28,27 @@ use crate::setup;
 /// The entry on `entity`, if it is one.
 #[must_use]
 pub fn entry_of(world: &World, entity: &Entity) -> Option<ProgramEntry> {
-    entity.entity_view(world).try_get::<&ProgramEntry>(Clone::clone)
+    entity
+        .entity_view(world)
+        .try_get::<&ProgramEntry>(Clone::clone)
 }
 
 /// Is this named entity a program entry?
 #[must_use]
 pub fn is_entry(world: &World, entity: &Entity) -> bool {
-    entity.entity_view(world).try_get::<&ProgramEntry>(|_| ()).is_some()
+    entity
+        .entity_view(world)
+        .try_get::<&ProgramEntry>(|_| ())
+        .is_some()
 }
 
 /// An operation, an entry or a pattern folder (#3012): a row of the
 /// operation list.
 #[must_use]
 pub fn is_sequenced(world: &World, entity: &Entity) -> bool {
-    model::is_operation(world, entity) || is_entry(world, entity) || crate::pattern_folder::is_pattern(world, entity)
+    model::is_operation(world, entity)
+        || is_entry(world, entity)
+        || crate::pattern_folder::is_pattern(world, entity)
 }
 
 /// The setup a row declares (`None` - the first).
@@ -71,7 +78,9 @@ pub fn sequence(world: &World) -> Vec<(String, Entity)> {
         .filter(|(_, e)| is_sequenced(world, e))
         .map(|(n, e)| {
             let declared = declared_setup(world, &e);
-            let position = model::operation_meta_of(world, &e).order.unwrap_or(u32::MAX);
+            let position = model::operation_meta_of(world, &e)
+                .order
+                .unwrap_or(u32::MAX);
             (setup::rank(&order, declared.as_deref()), position, n, e)
         })
         .collect();
@@ -157,7 +166,12 @@ pub fn posted_afters(
         // resolved - a reference to a gone setup refuses by name, whatever
         // the gap's switch or the mute would make of it.
         if let Some(declared) = entry.setup.as_deref()
-            && let Some(why) = crate::posting::declared_setup_problem(world, &name, crate::posting::DeclaringRow::Entry, declared)
+            && let Some(why) = crate::posting::declared_setup_problem(
+                world,
+                &name,
+                crate::posting::DeclaringRow::Entry,
+                declared,
+            )
         {
             return Err(why);
         }

@@ -90,7 +90,10 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
             return Err(format!("missing {key}"));
         }
     }
-    let expect = fields.get("expect").and_then(|v| v.first()).map(String::as_str);
+    let expect = fields
+        .get("expect")
+        .and_then(|v| v.first())
+        .map(String::as_str);
     if !matches!(expect, Some("post" | "refusal")) {
         return Err(format!(
             "expect: must be \"post\" or \"refusal\", got '{}'",
@@ -113,7 +116,11 @@ pub fn expect_of(dir: &Path) -> Result<Expect, String> {
     let path = dir.join("case.toml");
     let text = fs::read_to_string(&path).map_err(|e| format!("read case.toml: {e}"))?;
     let fields = parse(&text).map_err(|e| format!("case.toml: {e}"))?;
-    match fields.get("expect").and_then(|v| v.first()).map(String::as_str) {
+    match fields
+        .get("expect")
+        .and_then(|v| v.first())
+        .map(String::as_str)
+    {
         Some("refusal") => Ok(Expect::Refusal),
         _ => Ok(Expect::Post),
     }

@@ -14,7 +14,10 @@ use camcraft_motion::cl::MoveKind;
 use camcraft_motion::finishing3d::{self, Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::axis::fit;
-use camcraft_motion::multiaxis::{rotary_contour, rotary_contour_radial, rotary_parallel, rotary_parallel_radial, AxisControl, RadialHeights};
+use camcraft_motion::multiaxis::{
+    AxisControl, RadialHeights, rotary_contour, rotary_contour_radial, rotary_parallel,
+    rotary_parallel_radial,
+};
 
 const TAU: f64 = std::f64::consts::TAU;
 
@@ -69,7 +72,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -146,15 +154,31 @@ fn unit_angle(a: Point3, b: Point3) -> f64 {
 #[test]
 fn a_standing_lathe_bar_yields_its_axis() {
     let ax = fit(&lathe_bar(16)).expect("a turned bar is turned");
-    assert!((ax.dir.x.abs() < 1e-9 && ax.dir.y.abs() < 1e-9 && (ax.dir.z - 1.0).abs() < 1e-9), "{:?}", ax.dir);
-    assert!(ax.origin.x.abs() < 1e-6 && ax.origin.y.abs() < 1e-6, "{:?}", ax.origin);
+    assert!(
+        (ax.dir.x.abs() < 1e-9 && ax.dir.y.abs() < 1e-9 && (ax.dir.z - 1.0).abs() < 1e-9),
+        "{:?}",
+        ax.dir
+    );
+    assert!(
+        ax.origin.x.abs() < 1e-6 && ax.origin.y.abs() < 1e-6,
+        "{:?}",
+        ax.origin
+    );
 }
 
 #[test]
 fn a_laid_bar_yields_the_same_axis_laid() {
     let ax = fit(&laid_bar(16)).expect("the same bar, on its side");
-    assert!((ax.dir.y.abs() < 1e-9 && ax.dir.z.abs() < 1e-9 && (ax.dir.x - 1.0).abs() < 1e-9), "{:?}", ax.dir);
-    assert!(ax.origin.x.abs() < 1e-6 && ax.origin.z.abs() < 1e-6, "{:?}", ax.origin);
+    assert!(
+        (ax.dir.y.abs() < 1e-9 && ax.dir.z.abs() < 1e-9 && (ax.dir.x - 1.0).abs() < 1e-9),
+        "{:?}",
+        ax.dir
+    );
+    assert!(
+        ax.origin.x.abs() < 1e-6 && ax.origin.z.abs() < 1e-6,
+        "{:?}",
+        ax.origin
+    );
 }
 
 #[test]
@@ -163,7 +187,11 @@ fn a_steep_cone_still_yields_its_axis() {
     // eigendirection - the two-candidate law exists for this cone.
     let cone = revolve(24, &[(0.0, 0.0), (3.0, 0.0), (0.3, 3.0), (0.0, 3.0)]);
     let ax = fit(&cone).expect("a steep revolve is a revolve");
-    assert!((ax.dir.x * ax.dir.x + ax.dir.y * ax.dir.y).sqrt() < 1e-6, "{:?}", ax.dir);
+    assert!(
+        (ax.dir.x * ax.dir.x + ax.dir.y * ax.dir.y).sqrt() < 1e-6,
+        "{:?}",
+        ax.dir
+    );
 }
 
 #[test]
@@ -172,8 +200,15 @@ fn a_sphere_refuses_as_a_dome_by_name() {
     // center, so every axis fits equally.
     let (r, nlat, nlon) = (5.0, 12, 24);
     let pt = |i: usize, j: usize| {
-        let (ph, th) = (std::f64::consts::PI * (i as f64 / nlat as f64 - 0.5), TAU * j as f64 / nlon as f64);
-        p3(r * ph.cos() * th.cos(), r * ph.cos() * th.sin(), r * ph.sin())
+        let (ph, th) = (
+            std::f64::consts::PI * (i as f64 / nlat as f64 - 0.5),
+            TAU * j as f64 / nlon as f64,
+        );
+        p3(
+            r * ph.cos() * th.cos(),
+            r * ph.cos() * th.sin(),
+            r * ph.sin(),
+        )
     };
     let mut s = Vec::new();
     for i in 0..nlat {
@@ -191,7 +226,10 @@ fn freeform_and_flat_ground_share_no_axis() {
     // A wadding of two waves: no meridian anywhere.
     let (n, span) = (9usize, 12.0f64);
     let g = |i: usize, j: usize| {
-        let (x, y) = (-span + 2.0 * span * i as f64 / n as f64, -span + 2.0 * span * j as f64 / n as f64);
+        let (x, y) = (
+            -span + 2.0 * span * i as f64 / n as f64,
+            -span + 2.0 * span * j as f64 / n as f64,
+        );
         p3(x, y, 2.0 * (x * 0.4).sin() + 0.1 * y * y)
     };
     let mut blob = Vec::new();
@@ -239,7 +277,10 @@ fn off_ladder(want: &camcraft_motion::cl::Toolpath, c: Point3, r: f64) -> f64 {
             } else {
                 0.0
             };
-            let d = ((c.x - a.x - t * ex).powi(2) + (c.y - a.y - t * ey).powi(2) + (c.z - a.z - t * ez).powi(2)).sqrt();
+            let d = ((c.x - a.x - t * ex).powi(2)
+                + (c.y - a.y - t * ey).powi(2)
+                + (c.z - a.z - t * ez).powi(2))
+            .sqrt();
             best = best.min(d);
         }
     }
@@ -257,20 +298,34 @@ fn the_rotary_contour_is_the_waterline_posed_radially() {
     let p = finish(28.0, 0.0);
     let r = p.tool_diameter * 0.5;
     let want = finishing3d::waterline(&facets, &p).expect("the plain rings run");
-    let got = rotary_contour(&facets, &p, &control(0.0, 0.0, None)).expect("the same rings, turned");
-    assert!(got.moves.len() >= want.moves.len(), "the exit dropped moves");
+    let got =
+        rotary_contour(&facets, &p, &control(0.0, 0.0, None)).expect("the same rings, turned");
+    assert!(
+        got.moves.len() >= want.moves.len(),
+        "the exit dropped moves"
+    );
     let mut cuts = 0usize;
     for a in &got.moves {
         let c = center(a, r);
         // Chord ends sit ON the plain ladder's arcs; the yardstick chords
         // them at 1e-4 of sagitta.
-        assert!(off_ladder(&want, c, r) < 2e-4, "the ball left the planned ladder at {:?}", a.to);
+        assert!(
+            off_ladder(&want, c, r) < 2e-4,
+            "the ball left the planned ladder at {:?}",
+            a.to
+        );
         let rho = (c.x * c.x + c.y * c.y).sqrt();
         match a.axis {
             Some(ax) if rho > 1e-6 => {
                 let av = p3(ax[0], ax[1], ax[2]);
-                assert!((av.z).abs() < 1e-9, "the pose left the radial plane: {av:?}");
-                assert!(unit_angle(av, p3(c.x, c.y, 0.0)) < 1e-9, "the pose is not the center's radial");
+                assert!(
+                    (av.z).abs() < 1e-9,
+                    "the pose left the radial plane: {av:?}"
+                );
+                assert!(
+                    unit_angle(av, p3(c.x, c.y, 0.0)) < 1e-9,
+                    "the pose is not the center's radial"
+                );
                 if a.kind != MoveKind::Rapid {
                     cuts += 1;
                 }
@@ -302,10 +357,17 @@ fn the_contour_lean_tilts_off_the_radial_by_the_stated_angle() {
         let a = m.axis.expect("a cut move poses");
         let av = p3(a[0], a[1], a[2]);
         let n = p3(c.x / l, c.y / l, 0.0);
-        assert!((unit_angle(av, n) - 15f64.to_radians()).abs() < 1e-9, "the lead law broke at {:?}", m.to);
+        assert!(
+            (unit_angle(av, n) - 15f64.to_radians()).abs() < 1e-9,
+            "the lead law broke at {:?}",
+            m.to
+        );
         body += 1;
     }
-    assert!(body > 20, "a whole shaft's rings carry plenty of posed moves, got {body}");
+    assert!(
+        body > 20,
+        "a whole shaft's rings carry plenty of posed moves, got {body}"
+    );
 }
 
 // ---- the parallel law ---------------------------------------------
@@ -317,7 +379,8 @@ fn the_rotary_parallel_runs_the_laid_bar_axially() {
         clearance_z: 10.0,
         ..finish(3.0, -3.0)
     };
-    let got = rotary_parallel(&facets, &p, &control(0.0, 0.0, None)).expect("a laid bar takes passes");
+    let got =
+        rotary_parallel(&facets, &p, &control(0.0, 0.0, None)).expect("a laid bar takes passes");
     let mut body = 0usize;
     for m in &got.moves {
         if m.kind == MoveKind::Rapid {
@@ -339,7 +402,8 @@ fn the_rotary_parallel_runs_the_laid_bar_axially() {
 fn a_standing_bar_refuses_parallel_by_name() {
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
-    let e = rotary_parallel(&lathe_bar(16), &p, &c).expect_err("a standing bar has no axial passes here");
+    let e = rotary_parallel(&lathe_bar(16), &p, &c)
+        .expect_err("a standing bar has no axial passes here");
     assert!(e.to_string().contains("Rotary Contour"), "{e}");
 }
 
@@ -374,29 +438,61 @@ fn the_parallel_leaves_the_end_face_where_the_stock_goes_on() {
     // 28) and down the end faces.
     let plain = rotary_parallel(&facets, &p, &c).expect("the plain raster");
     let (lo, hi) = cut_span(&plain);
-    assert!(lo < -0.9 && hi > 28.9, "the plain raster passes each end: {lo}..{hi}");
-    assert!(plain.notes.iter().all(|n| !n.contains("end face")), "{:?}", plain.notes);
+    assert!(
+        lo < -0.9 && hi > 28.9,
+        "the plain raster passes each end: {lo}..{hi}"
+    );
+    assert!(
+        plain.notes.iter().all(|n| !n.contains("end face")),
+        "{:?}",
+        plain.notes
+    );
     // The bar goes on 20 mm past station 0, into the chuck: the ball
     // center stays on the model's side of that plane; the free end is as before.
-    let held = rotary_parallel_in(&facets, Some(&laid_stock(-20.0, 28.0)), &p, &c).expect("a held bar");
+    let held =
+        rotary_parallel_in(&facets, Some(&laid_stock(-20.0, 28.0)), &p, &c).expect("a held bar");
     let (lo, hi) = cut_span(&held);
-    assert!(lo >= -1e-6, "the ball center passed the held end's plane: station {lo}");
+    assert!(
+        lo >= -1e-6,
+        "the ball center passed the held end's plane: station {lo}"
+    );
     assert!(lo < 1e-6, "the turned surface is finished to its end: {lo}");
     assert!(hi > 28.9, "the free end face is still cut: {hi}");
     let note = "Rotary Parallel: the stock goes on 20.000 mm past the end of the model at (0.000, 0.000, 0.000) - that end face is left";
-    assert!(held.notes.iter().any(|n| n.starts_with(note)), "{:?}", held.notes);
+    assert!(
+        held.notes.iter().any(|n| n.starts_with(note)),
+        "{:?}",
+        held.notes
+    );
     // No link feeds across the stretch that was left: each feed that
     // ends below the retract radius stays in the window too.
     for m in held.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        assert!(center(m, 1.0).x >= -1e-6, "a feed or plunge stands past the plane: {m:?}");
+        assert!(
+            center(m, 1.0).x >= -1e-6,
+            "a feed or plunge stands past the plane: {m:?}"
+        );
     }
     // Under the sloped-entry law no ramp starts past the held end's
     // plane: an infeed there stays a radial plunge.
-    let sloped = Finish3DParams { entry_ramp: true, ..p };
-    let ramped = rotary_parallel_in(&facets, Some(&laid_stock(-20.0, 28.0)), &sloped, &c).expect("sloped entries");
-    assert!(ramped.notes.iter().any(|n| n.contains("ramp in along the pass")), "{:?}", ramped.notes);
+    let sloped = Finish3DParams {
+        entry_ramp: true,
+        ..p
+    };
+    let ramped = rotary_parallel_in(&facets, Some(&laid_stock(-20.0, 28.0)), &sloped, &c)
+        .expect("sloped entries");
+    assert!(
+        ramped
+            .notes
+            .iter()
+            .any(|n| n.contains("ramp in along the pass")),
+        "{:?}",
+        ramped.notes
+    );
     for m in ramped.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        assert!(m.from.x >= -1e-6 && m.to.x >= -1e-6, "a ramp runs in from past the plane: {m:?}");
+        assert!(
+            m.from.x >= -1e-6 && m.to.x >= -1e-6,
+            "a ramp runs in from past the plane: {m:?}"
+        );
     }
     // Stock that ends with the model, or goes on by no more than the
     // tool's diameter (a facing allowance), changes nothing.
@@ -419,7 +515,12 @@ fn the_parallel_band_cuts_between_two_cylinders() {
     let facets = laid_bar(16);
     let p = finish(3.0, -3.0);
     let c = control(0.0, 0.0, None);
-    let radial = RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: Some(1.5), bottom: Some(1.0) };
+    let radial = RadialHeights {
+        clearance: Some(9.0),
+        retract: Some(7.0),
+        top: Some(1.5),
+        bottom: Some(1.0),
+    };
     let got = rotary_parallel_radial(&facets, None, &p, &c, radial).expect("the annulus band");
     let rho = |q: Point3| (q.y * q.y + q.z * q.z).sqrt();
     let (lo, hi, hop) = (1.0, 1.5, 7.0);
@@ -429,40 +530,85 @@ fn the_parallel_band_cuts_between_two_cylinders() {
     for m in &got.moves {
         match m.kind {
             MoveKind::Rapid => {
-                assert!(rho(m.to) >= hop - 0.01, "a link drops inside the hop cylinder: {}", rho(m.to));
+                assert!(
+                    rho(m.to) >= hop - 0.01,
+                    "a link drops inside the hop cylinder: {}",
+                    rho(m.to)
+                );
             }
             MoveKind::Plunge => {
                 let r = rho(m.to);
-                assert!(r >= lo - 0.05 && r <= hi + 0.05, "a plunge lands off the band: {r:.3}");
+                assert!(
+                    r >= lo - 0.05 && r <= hi + 0.05,
+                    "a plunge lands off the band: {r:.3}"
+                );
             }
             MoveKind::Feed => {
                 let (a, b) = (rho(m.from), rho(m.to));
                 if b < 4.0 {
                     // A cut move: both tips ride inside the band.
                     for &r in &[a, b] {
-                        assert!(r >= lo - 0.05 && r <= hi + 0.05, "a cut tip leaves the band: {r:.3}");
+                        assert!(
+                            r >= lo - 0.05 && r <= hi + 0.05,
+                            "a cut tip leaves the band: {r:.3}"
+                        );
                         tip_min = tip_min.min(r);
                         tip_max = tip_max.max(r);
                     }
                     cut_tips += 1;
                 } else {
                     // A link retract: it stands on the hop cylinder.
-                    assert!(b >= hop - 0.01, "a retract feed does not clear the band: {b:.3}");
+                    assert!(
+                        b >= hop - 0.01,
+                        "a retract feed does not clear the band: {b:.3}"
+                    );
                 }
             }
         }
     }
-    assert!(cut_tips >= 100, "the band barely cut the r1.2 wall, got {cut_tips} tips");
+    assert!(
+        cut_tips >= 100,
+        "the band barely cut the r1.2 wall, got {cut_tips} tips"
+    );
     // The band is cut to its full width: the cones run edge to edge.
-    assert!(tip_min <= lo + 0.05 && tip_max >= hi - 0.05, "the band cut {tip_min:.3}..{tip_max:.3}, not {lo}..{hi}");
+    assert!(
+        tip_min <= lo + 0.05 && tip_max >= hi - 0.05,
+        "the band cut {tip_min:.3}..{tip_max:.3}, not {lo}..{hi}"
+    );
     // The unband twin finishes the r2.5 wall the band leaves standing.
-    let zed = rotary_parallel_radial(&facets, None, &p, &c, RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: None, bottom: None })
-        .expect("the same bar, no band");
-    assert_ne!(zed.moves, got.moves, "a band that changed nothing is not a band");
-    let wall = zed.moves.iter().any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.5).abs() < 0.06);
-    assert!(wall, "the unband ladder finishes the r2.5 wall, the band one leaves it");
-    let banded_over = got.moves.iter().any(|m| m.kind == MoveKind::Feed && rho(m.to) > hi + 0.06 && rho(m.to) < hop - 0.06);
-    assert!(!banded_over, "the banded ladder cuts a wall outside its band");
+    let zed = rotary_parallel_radial(
+        &facets,
+        None,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(9.0),
+            retract: Some(7.0),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect("the same bar, no band");
+    assert_ne!(
+        zed.moves, got.moves,
+        "a band that changed nothing is not a band"
+    );
+    let wall = zed
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.5).abs() < 0.06);
+    assert!(
+        wall,
+        "the unband ladder finishes the r2.5 wall, the band one leaves it"
+    );
+    let banded_over = got
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Feed && rho(m.to) > hi + 0.06 && rho(m.to) < hop - 0.06);
+    assert!(
+        !banded_over,
+        "the banded ladder cuts a wall outside its band"
+    );
 }
 
 #[test]
@@ -474,10 +620,24 @@ fn a_parallel_band_that_crosses_no_skin_is_refused_by_name() {
     let facets = laid_bar(16);
     let p = finish(3.0, -3.0);
     let c = control(0.0, 0.0, None);
-    let e = rotary_parallel_radial(&facets, None, &p, &c, RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: Some(2.9), bottom: Some(2.7) })
-        .expect_err("r2.7..r2.9 stands off the bar's skin");
+    let e = rotary_parallel_radial(
+        &facets,
+        None,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(9.0),
+            retract: Some(7.0),
+            top: Some(2.9),
+            bottom: Some(2.7),
+        },
+    )
+    .expect_err("r2.7..r2.9 stands off the bar's skin");
     let msg = e.to_string();
-    assert!(msg.contains("2.7") && msg.contains("2.9") && msg.contains("crosses no part skin"), "{msg}");
+    assert!(
+        msg.contains("2.7") && msg.contains("2.9") && msg.contains("crosses no part skin"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -490,16 +650,31 @@ fn a_band_that_wraps_the_whole_skin_adds_no_links() {
     // every segment and span join, and the radial relink turned each
     // into a retract, index and plunge: "tons of radial moves through
     // the full length of the part".
-    let facets: Vec<Triangle> = laid_bar_of(
-        &[(0.0, 0.0), (2.5, 0.0), (2.5, 28.0), (0.0, 28.0)],
-        16,
-    );
+    let facets: Vec<Triangle> =
+        laid_bar_of(&[(0.0, 0.0), (2.5, 0.0), (2.5, 28.0), (0.0, 28.0)], 16);
     let p = finish(3.0, -3.0);
     let c = control(0.0, 0.0, None);
-    let wrap = RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: Some(8.5), bottom: Some(0.0) };
-    let got = rotary_parallel_radial(&facets, None, &p, &c, wrap).expect("a band wrapping the r2.5 skin");
-    let zed = rotary_parallel_radial(&facets, None, &p, &c, RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: None, bottom: None })
-        .expect("the same bar, no band");
+    let wrap = RadialHeights {
+        clearance: Some(9.0),
+        retract: Some(7.0),
+        top: Some(8.5),
+        bottom: Some(0.0),
+    };
+    let got =
+        rotary_parallel_radial(&facets, None, &p, &c, wrap).expect("a band wrapping the r2.5 skin");
+    let zed = rotary_parallel_radial(
+        &facets,
+        None,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(9.0),
+            retract: Some(7.0),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect("the same bar, no band");
     let rho = |q: Point3| (q.y * q.y + q.z * q.z).sqrt();
     // Links inside the skin: a Rapid whose two ends both ride on the
     // part. The band must add none.
@@ -509,15 +684,25 @@ fn a_band_that_wraps_the_whole_skin_adds_no_links() {
             .count()
     };
     let (gi, zi) = (inner(&got.moves), inner(&zed.moves));
-    assert_eq!(gi, zi, "a band that trims nothing links inside the skin {gi} times, not {zi}");
+    assert_eq!(
+        gi, zi,
+        "a band that trims nothing links inside the skin {gi} times, not {zi}"
+    );
     // Link count to the hop cylinder: the same stations link, so the
     // same number of entries stands on the retract cylinder.
     let hop_ex = |ms: &[camcraft_motion::cl::Move]| -> usize {
         ms.iter().filter(|m| rho(m.to) >= 6.9).count()
     };
-    assert_eq!(hop_ex(&got.moves), hop_ex(&zed.moves), "a band that trims nothing changed the link count to the hop cylinder");
+    assert_eq!(
+        hop_ex(&got.moves),
+        hop_ex(&zed.moves),
+        "a band that trims nothing changed the link count to the hop cylinder"
+    );
     // Cut coverage: the banded ladder still finishes the whole r2.5 skin.
-    let wall = got.moves.iter().any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.5).abs() < 0.06);
+    let wall = got
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.5).abs() < 0.06);
     assert!(wall, "the wrapping band must still cut the skin");
 }
 
@@ -533,7 +718,12 @@ fn the_contour_band_windows_its_rings_by_radius() {
     let c = control(0.0, 0.0, None);
     let (lo, hi) = (1.4, 2.35);
     let (clr, hop) = (6.0, 4.5);
-    let radial = RadialHeights { clearance: Some(clr), retract: Some(hop), top: Some(hi), bottom: Some(lo) };
+    let radial = RadialHeights {
+        clearance: Some(clr),
+        retract: Some(hop),
+        top: Some(hi),
+        bottom: Some(lo),
+    };
     let got = rotary_contour_radial(&facets, &p, &c, radial).expect("the ring band");
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     // The stated radii are the TIP radii (the radii the operator named):
@@ -546,46 +736,91 @@ fn the_contour_band_windows_its_rings_by_radius() {
     for m in &got.moves {
         match m.kind {
             MoveKind::Rapid => {
-                assert!(rho(m.to) >= hop_t - 0.01, "a link drops inside the hop cylinder: {}", rho(m.to));
+                assert!(
+                    rho(m.to) >= hop_t - 0.01,
+                    "a link drops inside the hop cylinder: {}",
+                    rho(m.to)
+                );
             }
             MoveKind::Plunge => {
                 let r = rho(m.to);
-                assert!(r >= lo - 0.06 && r <= hi + 0.06, "a plunge lands off the band: {r:.3}");
+                assert!(
+                    r >= lo - 0.06 && r <= hi + 0.06,
+                    "a plunge lands off the band: {r:.3}"
+                );
             }
             MoveKind::Feed => {
                 let (a, b) = (rho(m.from), rho(m.to));
                 if b < 3.0 {
                     for &r in &[a, b] {
-                        assert!(r >= lo - 0.06 && r <= hi + 0.06, "a ring tip leaves the band: {r:.3}");
+                        assert!(
+                            r >= lo - 0.06 && r <= hi + 0.06,
+                            "a ring tip leaves the band: {r:.3}"
+                        );
                         tip_min = tip_min.min(r);
                         tip_max = tip_max.max(r);
                     }
                     cut_tips += 1;
                 } else {
-                    assert!(b >= hop_t - 0.01, "a retract feed does not clear the band: {b:.3}");
+                    assert!(
+                        b >= hop_t - 0.01,
+                        "a retract feed does not clear the band: {b:.3}"
+                    );
                 }
             }
         }
     }
-    assert!(cut_tips >= 20, "the band barely cut the cone rings, got {cut_tips} tips");
+    assert!(
+        cut_tips >= 20,
+        "the band barely cut the cone rings, got {cut_tips} tips"
+    );
     // The band is cut across at its full width: every ring inside it is
     // kept. A waterline ring stands at the radius its Z step lands on, so
     // the finest ring inside this band sits 0.15 mm out of the lo edge -
     // the select drops whole rings, it never chops one at the edge.
-    assert!(tip_min <= lo + 0.15 && tip_max >= hi - 0.06, "the band cut {tip_min:.3}..{tip_max:.3}, not {lo}..{hi}");
+    assert!(
+        tip_min <= lo + 0.15 && tip_max >= hi - 0.06,
+        "the band cut {tip_min:.3}..{tip_max:.3}, not {lo}..{hi}"
+    );
     // The unband twin still rings the rim at r2.44..2.49 that the band
     // leaves standing.
-    let zed = rotary_contour_radial(&facets, &p, &c, RadialHeights { clearance: Some(clr), retract: Some(hop), top: None, bottom: None })
-        .expect("the same rings, no band");
-    assert_ne!(zed.moves, got.moves, "a band that changed nothing is not a band");
-    let rim = zed.moves.iter().any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.47).abs() < 0.05);
-    assert!(rim, "the unband ladder rings the rim, the banded one leaves it");
-    let over = got.moves.iter().any(|m| m.kind == MoveKind::Feed && rho(m.to) > hi + 0.06 && rho(m.to) < hop_t - 0.06);
+    let zed = rotary_contour_radial(
+        &facets,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(clr),
+            retract: Some(hop),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect("the same rings, no band");
+    assert_ne!(
+        zed.moves, got.moves,
+        "a band that changed nothing is not a band"
+    );
+    let rim = zed
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.47).abs() < 0.05);
+    assert!(
+        rim,
+        "the unband ladder rings the rim, the banded one leaves it"
+    );
+    let over = got
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Feed && rho(m.to) > hi + 0.06 && rho(m.to) < hop_t - 0.06);
     assert!(!over, "the banded ladder cuts outside its band");
     // The exit stands at the clearance cylinder, like the link law test.
     let last = got.moves.last().expect("the exit rapid");
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!((rho(last.to) - clr_t).abs() < 1e-6, "the exit stands at the clearance radius, got {}", rho(last.to));
+    assert!(
+        (rho(last.to) - clr_t).abs() < 1e-6,
+        "the exit stands at the clearance radius, got {}",
+        rho(last.to)
+    );
 }
 
 #[test]
@@ -593,12 +828,24 @@ fn a_contour_band_that_crosses_no_skin_is_refused_by_name() {
     let facets = lathe_bar(16);
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
-    let e = rotary_contour_radial(&facets, &p, &c, RadialHeights { clearance: Some(6.0), retract: Some(4.5), top: Some(2.9), bottom: Some(2.7) })
-        .expect_err("r2.7..r2.9 stands off the bar's skin");
+    let e = rotary_contour_radial(
+        &facets,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(6.0),
+            retract: Some(4.5),
+            top: Some(2.9),
+            bottom: Some(2.7),
+        },
+    )
+    .expect_err("r2.7..r2.9 stands off the bar's skin");
     let msg = e.to_string();
-    assert!(msg.contains("2.7") && msg.contains("2.9") && msg.contains("crosses no part skin"), "{msg}");
+    assert!(
+        msg.contains("2.7") && msg.contains("2.9") && msg.contains("crosses no part skin"),
+        "{msg}"
+    );
 }
-
 
 #[test]
 fn the_radial_heights_hold_the_links_off_the_axis() {
@@ -612,7 +859,12 @@ fn the_radial_heights_hold_the_links_off_the_axis() {
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
     let rho_hop = 4.5; // the bar's own largest radius is 2.5
-    let radial = RadialHeights { clearance: Some(6.0), retract: Some(rho_hop), top: None, bottom: None };
+    let radial = RadialHeights {
+        clearance: Some(6.0),
+        retract: Some(rho_hop),
+        top: None,
+        bottom: None,
+    };
     let got = rotary_contour_radial(&facets, &p, &c, radial).expect("the rings, linked radially");
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     // The posed law (M13 pivot): the stated radii are the TIP radii, and
@@ -626,7 +878,11 @@ fn the_radial_heights_hold_the_links_off_the_axis() {
     for m in &got.moves {
         match m.kind {
             MoveKind::Rapid => {
-                assert!(rho(m.to) >= hop_t - 1e-9, "an index drops under the hop cylinder: {}", rho(m.to));
+                assert!(
+                    rho(m.to) >= hop_t - 1e-9,
+                    "an index drops under the hop cylinder: {}",
+                    rho(m.to)
+                );
                 if (rho(m.from) - rho(m.to)).abs() < 1e-9 && (m.from.z - m.to.z).abs() > 1e-9 {
                     hops += 1; // riding the cylinder: constant radius, station changes
                 }
@@ -639,28 +895,50 @@ fn the_radial_heights_hold_the_links_off_the_axis() {
             // its azimuth follows the ball - the M13 pivot law - so the
             // link law here is the stated cylinder, not a straight
             // radius.)
-            MoveKind::Feed if m.arc.is_none() && on(rho(m.to), hop_t) && rho(m.from) < hop_t - 1e-3 => {
+            MoveKind::Feed
+                if m.arc.is_none() && on(rho(m.to), hop_t) && rho(m.from) < hop_t - 1e-3 =>
+            {
                 radial_links += 1;
             }
             // A link plunge: in from a cylinder - the hop one between
             // passes, the clearance one for the program's first contact.
-            MoveKind::Plunge if m.arc.is_none() && (on(rho(m.from), hop_t) || on(rho(m.from), clr_t)) && rho(m.to) < hop_t - 1e-3 => {
+            MoveKind::Plunge
+                if m.arc.is_none()
+                    && (on(rho(m.from), hop_t) || on(rho(m.from), clr_t))
+                    && rho(m.to) < hop_t - 1e-3 =>
+            {
                 radial_links += 1;
             }
             _ => {}
         }
     }
-    assert!(radial_links >= 4, "passes retract and plunge along radii, got {radial_links}");
+    assert!(
+        radial_links >= 4,
+        "passes retract and plunge along radii, got {radial_links}"
+    );
     assert!(hops >= 2, "the indexes ride the hop cylinder, got {hops}");
     // The exit stands at the CLEARANCE radius, the hops one lower.
     let last = got.moves.last().expect("the exit rapid");
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!((rho(last.to) - clr_t).abs() < 1e-6, "the exit stands at the clearance radius, got {}", rho(last.to));
+    assert!(
+        (rho(last.to) - clr_t).abs() < 1e-6,
+        "the exit stands at the clearance radius, got {}",
+        rho(last.to)
+    );
     // The Z-plane law answers differently: same ladder, axial links.
     let zed = rotary_contour(&facets, &p, &c).expect("the same rings, Z-plane links");
-    assert_ne!(zed.moves, got.moves, "a radial switch that changed nothing is not a switch");
-    let crossed = zed.moves.iter().any(|m| m.kind == MoveKind::Rapid && rho(m.to) < hop_t - 0.5);
-    assert!(crossed, "the Z-plane ladder links across the hop cylinder's circle as before");
+    assert_ne!(
+        zed.moves, got.moves,
+        "a radial switch that changed nothing is not a switch"
+    );
+    let crossed = zed
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Rapid && rho(m.to) < hop_t - 0.5);
+    assert!(
+        crossed,
+        "the Z-plane ladder links across the hop cylinder's circle as before"
+    );
 }
 
 #[test]
@@ -677,7 +955,12 @@ fn the_stated_radii_are_the_tips_radii_on_every_link() {
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
     let (clr, hop) = (6.0, 4.5);
-    let radial = RadialHeights { clearance: Some(clr), retract: Some(hop), top: None, bottom: None };
+    let radial = RadialHeights {
+        clearance: Some(clr),
+        retract: Some(hop),
+        top: None,
+        bottom: None,
+    };
     let got = rotary_contour_radial(&facets, &p, &c, radial).expect("the rings, linked radially");
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     let on = |r: f64, at: f64| (r - at).abs() < 1e-6;
@@ -687,12 +970,18 @@ fn the_stated_radii_are_the_tips_radii_on_every_link() {
             // a link that drops under it would sweep the ball through
             // the stated cylinder's skin.
             MoveKind::Rapid => {
-                assert!(rho(m.to) >= hop - 1e-6, "rapid {i} ends at {}, under the stated hop {hop}", rho(m.to));
+                assert!(
+                    rho(m.to) >= hop - 1e-6,
+                    "rapid {i} ends at {}, under the stated hop {hop}",
+                    rho(m.to)
+                );
             }
             // A retract feed ends exactly ON the stated hop cylinder;
             // a plunge starts exactly on it (or on the clearance one).
-            MoveKind::Feed if m.arc.is_none() && on(rho(m.to), hop) && rho(m.from) < hop - 1e-3 => {}
-            MoveKind::Plunge if m.arc.is_none() && (on(rho(m.from), hop) || on(rho(m.from), clr)) => {}
+            MoveKind::Feed if m.arc.is_none() && on(rho(m.to), hop) && rho(m.from) < hop - 1e-3 => {
+            }
+            MoveKind::Plunge
+                if m.arc.is_none() && (on(rho(m.from), hop) || on(rho(m.from), clr)) => {}
             _ => {}
         }
     }
@@ -700,11 +989,19 @@ fn the_stated_radii_are_the_tips_radii_on_every_link() {
     // it - the review's probe said R5 for a stated R6 with a 2 mm ball.
     let last = got.moves.last().expect("the exit rapid");
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!(on(rho(last.to), clr), "the exit stands at the stated clearance radius, got {}", rho(last.to));
+    assert!(
+        on(rho(last.to), clr),
+        "the exit stands at the stated clearance radius, got {}",
+        rho(last.to)
+    );
     // The program opens at the stated clearance radius too (the opening
     // pose of M13.8 rides the same conversion).
     let first = got.moves.first().expect("the opening record");
-    assert!(on(rho(first.from), clr), "the program opens at the stated clearance radius, got {}", rho(first.from));
+    assert!(
+        on(rho(first.from), clr),
+        "the program opens at the stated clearance radius, got {}",
+        rho(first.from)
+    );
 }
 
 #[test]
@@ -716,25 +1013,58 @@ fn a_bottom_only_band_windows_the_parallel_passes() {
     let facets = laid_bar(16);
     let p = finish(3.0, -3.0);
     let c = control(0.0, 0.0, None);
-    let floor_only = RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: None, bottom: Some(1.0) };
-    let got = rotary_parallel_radial(&facets, None, &p, &c, floor_only).expect("the bottom-only band");
+    let floor_only = RadialHeights {
+        clearance: Some(9.0),
+        retract: Some(7.0),
+        top: None,
+        bottom: Some(1.0),
+    };
+    let got =
+        rotary_parallel_radial(&facets, None, &p, &c, floor_only).expect("the bottom-only band");
     let rho = |q: Point3| (q.y * q.y + q.z * q.z).sqrt();
     // No cut tip stands under the stated floor.
     let mut cut_tips = 0usize;
     for m in &got.moves {
         if m.kind == MoveKind::Feed && rho(m.to) < 4.0 {
-            assert!(rho(m.from) >= 1.0 - 0.05 && rho(m.to) >= 1.0 - 0.05, "a cut tip dips under the stated floor: {:?}", (m.from, m.to));
+            assert!(
+                rho(m.from) >= 1.0 - 0.05 && rho(m.to) >= 1.0 - 0.05,
+                "a cut tip dips under the stated floor: {:?}",
+                (m.from, m.to)
+            );
             cut_tips += 1;
         }
     }
-    assert!(cut_tips >= 100, "the floor barely cut the r1.2 wall, got {cut_tips} tips");
+    assert!(
+        cut_tips >= 100,
+        "the floor barely cut the r1.2 wall, got {cut_tips} tips"
+    );
     // The stated floor is honored: the same operation without the band
     // answers differently (the r2.0 and r2.5 walls it also finishes).
-    let zed = rotary_parallel_radial(&facets, None, &p, &c, RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: None, bottom: None })
-        .expect("the same bar, no band");
-    assert_ne!(zed.moves, got.moves, "a stated floor that changed nothing is not a floor");
-    let wall = zed.moves.iter().any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.5).abs() < 0.06);
-    assert!(wall, "the unband ladder finishes the r2.5 wall, the floored one leaves it");
+    let zed = rotary_parallel_radial(
+        &facets,
+        None,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(9.0),
+            retract: Some(7.0),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect("the same bar, no band");
+    assert_ne!(
+        zed.moves, got.moves,
+        "a stated floor that changed nothing is not a floor"
+    );
+    let wall = zed
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Feed && (rho(m.to) - 2.5).abs() < 0.06);
+    assert!(
+        wall,
+        "the unband ladder finishes the r2.5 wall, the floored one leaves it"
+    );
 }
 
 #[test]
@@ -744,20 +1074,47 @@ fn a_top_only_band_windows_the_parallel_passes() {
     let facets = laid_bar(16);
     let p = finish(3.0, -3.0);
     let c = control(0.0, 0.0, None);
-    let ceiling_only = RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: Some(1.5), bottom: None };
-    let got = rotary_parallel_radial(&facets, None, &p, &c, ceiling_only).expect("the top-only band");
+    let ceiling_only = RadialHeights {
+        clearance: Some(9.0),
+        retract: Some(7.0),
+        top: Some(1.5),
+        bottom: None,
+    };
+    let got =
+        rotary_parallel_radial(&facets, None, &p, &c, ceiling_only).expect("the top-only band");
     let rho = |q: Point3| (q.y * q.y + q.z * q.z).sqrt();
     let mut cut_tips = 0usize;
     for m in &got.moves {
         if m.kind == MoveKind::Feed && rho(m.to) < 4.0 {
-            assert!(rho(m.from) <= 1.5 + 0.05 && rho(m.to) <= 1.5 + 0.05, "a cut tip climbs over the stated ceiling: {:?}", (m.from, m.to));
+            assert!(
+                rho(m.from) <= 1.5 + 0.05 && rho(m.to) <= 1.5 + 0.05,
+                "a cut tip climbs over the stated ceiling: {:?}",
+                (m.from, m.to)
+            );
             cut_tips += 1;
         }
     }
-    assert!(cut_tips >= 100, "the ceiling barely cut the r1.2 wall, got {cut_tips} tips");
-    let zed = rotary_parallel_radial(&facets, None, &p, &c, RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: None, bottom: None })
-        .expect("the same bar, no band");
-    assert_ne!(zed.moves, got.moves, "a stated ceiling that changed nothing is not a ceiling");
+    assert!(
+        cut_tips >= 100,
+        "the ceiling barely cut the r1.2 wall, got {cut_tips} tips"
+    );
+    let zed = rotary_parallel_radial(
+        &facets,
+        None,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(9.0),
+            retract: Some(7.0),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect("the same bar, no band");
+    assert_ne!(
+        zed.moves, got.moves,
+        "a stated ceiling that changed nothing is not a ceiling"
+    );
 }
 
 #[test]
@@ -769,17 +1126,40 @@ fn a_bottom_only_contour_band_windows_its_rings() {
     let facets = lathe_bar(16);
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
-    let floor_only = RadialHeights { clearance: Some(6.0), retract: Some(4.5), top: None, bottom: Some(2.0) };
-    let got = rotary_contour_radial(&facets, &p, &c, floor_only).expect("the bottom-only ring band");
+    let floor_only = RadialHeights {
+        clearance: Some(6.0),
+        retract: Some(4.5),
+        top: None,
+        bottom: Some(2.0),
+    };
+    let got =
+        rotary_contour_radial(&facets, &p, &c, floor_only).expect("the bottom-only ring band");
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     for m in &got.moves {
         if m.kind == MoveKind::Feed && rho(m.to) < 3.0 {
-            assert!(rho(m.from) >= 2.0 - 0.15 && rho(m.to) >= 2.0 - 0.15, "a ring tip dips under the stated floor: {:?}", (m.from, m.to));
+            assert!(
+                rho(m.from) >= 2.0 - 0.15 && rho(m.to) >= 2.0 - 0.15,
+                "a ring tip dips under the stated floor: {:?}",
+                (m.from, m.to)
+            );
         }
     }
-    let zed = rotary_contour_radial(&facets, &p, &c, RadialHeights { clearance: Some(6.0), retract: Some(4.5), top: None, bottom: None })
-        .expect("the same rings, no band");
-    assert_ne!(zed.moves, got.moves, "a stated floor that changed nothing is not a floor");
+    let zed = rotary_contour_radial(
+        &facets,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(6.0),
+            retract: Some(4.5),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect("the same rings, no band");
+    assert_ne!(
+        zed.moves, got.moves,
+        "a stated floor that changed nothing is not a floor"
+    );
 }
 
 #[test]
@@ -789,11 +1169,31 @@ fn a_radial_radius_inside_the_work_is_refused_by_name() {
     let facets = lathe_bar(16);
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
-    let e = rotary_contour_radial(&facets, &p, &c, RadialHeights { clearance: Some(6.0), retract: Some(2.0), top: None, bottom: None })
-        .expect_err("r2.0 stands inside the bar's r2.5");
+    let e = rotary_contour_radial(
+        &facets,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(6.0),
+            retract: Some(2.0),
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect_err("r2.0 stands inside the bar's r2.5");
     assert!(e.to_string().contains("does not clear the work"), "{e}");
-    let e = rotary_contour_radial(&facets, &p, &c, RadialHeights { clearance: Some(2.0), retract: None, top: None, bottom: None })
-        .expect_err("a clearance r2.0 inside the bar refuses too");
+    let e = rotary_contour_radial(
+        &facets,
+        &p,
+        &c,
+        RadialHeights {
+            clearance: Some(2.0),
+            retract: None,
+            top: None,
+            bottom: None,
+        },
+    )
+    .expect_err("a clearance r2.0 inside the bar refuses too");
     assert!(e.to_string().contains("clearance"), "{e}");
 }
 
@@ -809,18 +1209,35 @@ fn the_parallel_links_its_passes_radially_under_the_radius_law() {
         ..finish(3.0, -3.0)
     };
     let c = control(0.0, 0.0, None);
-    let radial = RadialHeights { clearance: Some(9.0), retract: Some(7.0), top: None, bottom: None };
-    let got = rotary_parallel_radial(&facets, None, &p, &c, radial).expect("a laid bar, radial heights");
+    let radial = RadialHeights {
+        clearance: Some(9.0),
+        retract: Some(7.0),
+        top: None,
+        bottom: None,
+    };
+    let got =
+        rotary_parallel_radial(&facets, None, &p, &c, radial).expect("a laid bar, radial heights");
     let rho = |q: Point3| (q.y * q.y + q.z * q.z).sqrt(); // the laid axis is +x
     for m in &got.moves {
         if m.kind == MoveKind::Rapid {
-            assert!(rho(m.to) >= 7.0 - 1e-9, "a laid link drops under the hop cylinder: {}", rho(m.to));
+            assert!(
+                rho(m.to) >= 7.0 - 1e-9,
+                "a laid link drops under the hop cylinder: {}",
+                rho(m.to)
+            );
         }
     }
     let first = got.moves.first().expect("the opening move");
-    assert!(rho(first.from) >= 9.0 - 1e-6, "the program opens under the clearance cylinder: {}", rho(first.from));
+    assert!(
+        rho(first.from) >= 9.0 - 1e-6,
+        "the program opens under the clearance cylinder: {}",
+        rho(first.from)
+    );
     let plain = rotary_parallel(&facets, &p, &c).expect("the Z-plane twin");
-    assert_ne!(plain.moves, got.moves, "the radial switch must move the links");
+    assert_ne!(
+        plain.moves, got.moves,
+        "the radial switch must move the links"
+    );
 }
 
 /// A plain round bar laid with its axis along world X (#3490 pins).
@@ -852,7 +1269,10 @@ fn a_laid_contour_band_that_misses_the_skin_is_refused() {
     let e = rotary_contour_radial(&facets, &p, &c, radial)
         .expect_err("a band 3.2..3.4 misses the r3 skin");
     let msg = e.to_string();
-    assert!(msg.contains("crosses no part skin") || msg.contains("band"), "{msg}");
+    assert!(
+        msg.contains("crosses no part skin") || msg.contains("band"),
+        "{msg}"
+    );
     let plain = rotary_contour_radial(&facets, &p, &c, RadialHeights::NONE)
         .expect("the same laid bar with no band");
     assert!(plain.moves.iter().any(|m| m.kind == MoveKind::Feed));
@@ -872,14 +1292,16 @@ fn a_laid_contour_band_windows_its_rings_by_radius() {
         top: Some(3.5),
         bottom: Some(2.5),
     };
-    let got = rotary_contour_radial(&facets, &p, &c, radial)
-        .expect("a band over the r3 skin");
+    let got = rotary_contour_radial(&facets, &p, &c, radial).expect("a band over the r3 skin");
     let rho = |q: Point3| (q.y * q.y + q.z * q.z).sqrt();
     let mut cuts = 0usize;
     for m in &got.moves {
         if m.kind == MoveKind::Feed && rho(m.to) < 12.0 {
             let r = rho(m.to);
-            assert!((2.5 - 1e-3..=3.5 + 1e-3).contains(&r), "a laid cut tip stands at {r:.3}");
+            assert!(
+                (2.5 - 1e-3..=3.5 + 1e-3).contains(&r),
+                "a laid cut tip stands at {r:.3}"
+            );
             cuts += 1;
         }
     }
@@ -918,7 +1340,10 @@ fn a_thin_laid_bar_keeps_every_cut_tip_inside_a_top_only_band() {
                 if r >= 10.0 - 1e-6 {
                     continue;
                 }
-                assert!(r <= 1.0 + 1e-3, "a cut tip stands at {r:.3}, over the R1 ceiling");
+                assert!(
+                    r <= 1.0 + 1e-3,
+                    "a cut tip stands at {r:.3}, over the R1 ceiling"
+                );
             }
             cuts += 1;
         }
@@ -935,11 +1360,19 @@ fn a_standing_band_without_a_radial_clearance_is_refused_by_name() {
     let facets = lathe_bar(16);
     let p = finish(28.0, 0.0); // finish gives clearance_z = 33.000
     let c = control(0.0, 0.0, None);
-    let radial = RadialHeights { clearance: None, retract: None, top: Some(2.35), bottom: None };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: Some(2.35),
+        bottom: None,
+    };
     let e = rotary_contour_radial(&facets, &p, &c, radial)
         .expect_err("a radial band must not borrow the axial clearance station");
     let msg = e.to_string();
-    assert!(msg.contains("radial Clearance radius") && msg.contains("band"), "{msg}");
+    assert!(
+        msg.contains("radial Clearance radius") && msg.contains("band"),
+        "{msg}"
+    );
 }
 
 /// #3490 review F2, second round: a radial Retract alone fell back to
@@ -952,11 +1385,19 @@ fn a_standing_retract_without_a_radial_clearance_is_refused_by_name() {
     let facets = lathe_bar(16);
     let p = finish(28.0, 0.0); // finish gives clearance_z = 33.000
     let c = control(0.0, 0.0, None);
-    let radial = RadialHeights { clearance: None, retract: Some(50.0), top: None, bottom: None };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: Some(50.0),
+        top: None,
+        bottom: None,
+    };
     let e = rotary_contour_radial(&facets, &p, &c, radial)
         .expect_err("a radial retract must not borrow the axial clearance station");
     let msg = e.to_string();
-    assert!(msg.contains("radial Clearance radius") && msg.contains("Retract"), "{msg}");
+    assert!(
+        msg.contains("radial Clearance radius") && msg.contains("Retract"),
+        "{msg}"
+    );
 }
 
 /// #3490 review F2, second round: the parallel twin refuses the same
@@ -966,9 +1407,17 @@ fn a_laid_retract_without_a_radial_clearance_is_refused_by_name() {
     let facets = laid_bar(16);
     let p = finish(28.0, 0.0);
     let c = control(0.0, 0.0, None);
-    let radial = RadialHeights { clearance: None, retract: Some(50.0), top: None, bottom: None };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: Some(50.0),
+        top: None,
+        bottom: None,
+    };
     let e = rotary_parallel_radial(&facets, None, &p, &c, radial)
         .expect_err("a radial retract must not borrow the axial clearance station");
     let msg = e.to_string();
-    assert!(msg.contains("radial Clearance radius") && msg.contains("Retract"), "{msg}");
+    assert!(
+        msg.contains("radial Clearance radius") && msg.contains("Retract"),
+        "{msg}"
+    );
 }

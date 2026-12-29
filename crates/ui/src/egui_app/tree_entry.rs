@@ -12,7 +12,7 @@ use camcraft_app::schema::ProgramEntry;
 
 use crate::state::{CommandKind, EntryVerb, State};
 
-use super::browser_tree::{push_row, Leaf};
+use super::browser_tree::{Leaf, push_row};
 use super::icons::Icon;
 use super::tree_rows;
 
@@ -25,7 +25,11 @@ const SUPPRESS: usize = usize::MAX - 20;
 const STEP_ACTION: usize = usize::MAX - 21;
 
 /// The actions an entry can ask, in menu order.
-const ACTIONS: [AfterOperation; 3] = [AfterOperation::ProgramStop, AfterOperation::GoHome, AfterOperation::OptionalStop];
+const ACTIONS: [AfterOperation; 3] = [
+    AfterOperation::ProgramStop,
+    AfterOperation::GoHome,
+    AfterOperation::OptionalStop,
+];
 
 /// One entry row: its key, what it does, and Suppressed when left out.
 pub(super) fn entry_row(
@@ -37,12 +41,25 @@ pub(super) fn entry_row(
     leaves: &mut Vec<Leaf>,
 ) {
     let entry = program_entry::entry_of(&state.world, entity);
-    let mut suffix = entry.as_ref().map_or_else(String::new, |e| action_label(e.action).to_owned());
+    let mut suffix = entry
+        .as_ref()
+        .map_or_else(String::new, |e| action_label(e.action).to_owned());
     if entry.as_ref().is_some_and(|e| e.suppressed) {
         suffix.push_str("  Suppressed");
     }
     let selected = state.selection().is_selected(&state.world, entity);
-    push_row(rows, leaves, name.to_owned(), suffix, tree_rows::Kind::Section, Some(Icon::Post), selected, false, depth, Leaf::Entry(name.to_owned()));
+    push_row(
+        rows,
+        leaves,
+        name.to_owned(),
+        suffix,
+        tree_rows::Kind::Section,
+        Some(Icon::Post),
+        selected,
+        false,
+        depth,
+        Leaf::Entry(name.to_owned()),
+    );
 }
 
 /// The add rows every operation-list menu carries.
@@ -63,7 +80,12 @@ pub(super) fn add(state: &mut State, item: usize, after: Option<&str>) -> bool {
         ADD_OPTIONAL => AfterOperation::OptionalStop,
         _ => return false,
     };
-    state.pending.push_back(CommandKind::ProgramEntry(EntryVerb::Add { action, after: after.map(str::to_owned) }));
+    state
+        .pending
+        .push_back(CommandKind::ProgramEntry(EntryVerb::Add {
+            action,
+            after: after.map(str::to_owned),
+        }));
     true
 }
 
@@ -71,7 +93,15 @@ pub(super) fn add(state: &mut State, item: usize, after: Option<&str>) -> bool {
 pub(super) fn entry_lines(entry: &ProgramEntry) -> Vec<(&'static str, bool, Option<usize>)> {
     let mut lines = vec![("Entry", false, None)];
     lines.push((step_label(entry.action), true, Some(STEP_ACTION)));
-    lines.push((if entry.suppressed { "Unsuppress entry" } else { "Suppress entry" }, true, Some(SUPPRESS)));
+    lines.push((
+        if entry.suppressed {
+            "Unsuppress entry"
+        } else {
+            "Suppress entry"
+        },
+        true,
+        Some(SUPPRESS),
+    ));
     lines.push(("Delete entry (undoable)", true, Some(DELETE)));
     lines.extend(add_lines());
     lines
@@ -95,11 +125,20 @@ pub(super) fn act(state: &mut State, item: usize, name: &str, entry: &ProgramEnt
             state.queue(CommandKind::DeleteByName(name.to_owned()));
             return;
         }
-        SUPPRESS => EntryVerb::Suppress { name: name.to_owned(), suppressed: !entry.suppressed },
+        SUPPRESS => EntryVerb::Suppress {
+            name: name.to_owned(),
+            suppressed: !entry.suppressed,
+        },
         STEP_ACTION => {
             let k = ACTIONS.iter().position(|a| *a == entry.action).unwrap_or(0);
-            let action = ACTIONS.get((k + 1) % ACTIONS.len()).copied().unwrap_or(AfterOperation::ProgramStop);
-            EntryVerb::SetAction { name: name.to_owned(), action }
+            let action = ACTIONS
+                .get((k + 1) % ACTIONS.len())
+                .copied()
+                .unwrap_or(AfterOperation::ProgramStop);
+            EntryVerb::SetAction {
+                name: name.to_owned(),
+                action,
+            }
         }
         _ => return,
     };

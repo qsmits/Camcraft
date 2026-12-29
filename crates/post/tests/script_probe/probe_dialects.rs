@@ -51,7 +51,9 @@ fn post_ok(cps: &str, stream: &str) -> String {
     let out = engine::run(cps, &serde_json::Value::Null, stream).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(
-        !out.program.lines().any(|l| l.split_whitespace().any(|w| w == "M3" || w == "M8")),
+        !out.program
+            .lines()
+            .any(|l| l.split_whitespace().any(|w| w == "M3" || w == "M8")),
         "a touch probe starts no spindle and no coolant:\n{}",
         out.program
     );
@@ -63,11 +65,24 @@ fn haas_bore_centre_posts_g31_skips() {
     let stream = bore_stream(Some(1));
     let prog = post_ok(HAAS, &stream);
     let n = 8 + guard_count(&stream);
-    assert_eq!(prog.lines().filter(|l| l.starts_with("G31 ")).count(), n, "four touches (seek + measure) + guards");
-    assert!(prog.contains("IF[ABS[#5061-43]LT0.001]THEN#3000=2(PROBE NO CONTACT)"), "{prog}");
+    assert_eq!(
+        prog.lines().filter(|l| l.starts_with("G31 ")).count(),
+        n,
+        "four touches (seek + measure) + guards"
+    );
+    assert!(
+        prog.contains("IF[ABS[#5061-43]LT0.001]THEN#3000=2(PROBE NO CONTACT)"),
+        "{prog}"
+    );
     assert!(prog.contains("#100=#5061"), "the measured trip is kept");
-    assert!(prog.contains("G91 G1 X-1. Y0. Z0. F300"), "the back-off is incremental");
-    assert!(prog.contains("G10 L2 P2 X[#5221+#190] Y[#5222+#191]"), "the result sets G55 from G54: {prog}");
+    assert!(
+        prog.contains("G91 G1 X-1. Y0. Z0. F300"),
+        "the back-off is incremental"
+    );
+    assert!(
+        prog.contains("G10 L2 P2 X[#5221+#190] Y[#5222+#191]"),
+        "the result sets G55 from G54: {prog}"
+    );
     recorded::app_golden("nc/haas/probe_bore_centre.nc", &prog);
 }
 
@@ -76,7 +91,10 @@ fn haas_without_an_offset_to_set_stops_for_the_operator() {
     let prog = post_ok(HAAS, &bore_stream(None));
     assert!(!prog.contains("G10"), "nothing is set");
     // #6669: the bore's stop names its diameter errors too.
-    assert!(prog.contains("#3006=1(CHECK #190.. DIA #192 #193)"), "{prog}");
+    assert!(
+        prog.contains("#3006=1(CHECK #190.. DIA #192 #193)"),
+        "{prog}"
+    );
 }
 
 #[test]
@@ -84,14 +102,30 @@ fn mazak_bore_centre_posts_g31_skips_with_goto_tests() {
     let stream = bore_stream(Some(1));
     let prog = post_ok(MAZAK, &stream);
     let n = 8 + guard_count(&stream);
-    assert_eq!(prog.lines().filter(|l| l.starts_with("G31 ")).count(), n, "four touches (seek + measure) + guards");
-    assert!(!prog.contains("THEN"), "the branch is IF..GOTO, not IF..THEN");
+    assert_eq!(
+        prog.lines().filter(|l| l.starts_with("G31 ")).count(),
+        n,
+        "four touches (seek + measure) + guards"
+    );
+    assert!(
+        !prog.contains("THEN"),
+        "the branch is IF..GOTO, not IF..THEN"
+    );
     // The label numbers count the guards ahead: #570's protected descent
     // below the safe plane is one more (#695), so the first no-contact
     // test's label is 9003.
-    assert!(prog.contains("IF[ABS[#5061-43]GE0.001]GOTO9003\n#3000=22(PROBE NO CONTACT)\nN9003\n"), "{prog}");
-    assert!(prog.contains("G91 G01 X-1. Y0. Z0. F300"), "the back-off is incremental");
-    assert!(prog.contains("G10 L2 P2 X[#5221+#190] Y[#5222+#191]"), "the result sets G55 from G54: {prog}");
+    assert!(
+        prog.contains("IF[ABS[#5061-43]GE0.001]GOTO9003\n#3000=22(PROBE NO CONTACT)\nN9003\n"),
+        "{prog}"
+    );
+    assert!(
+        prog.contains("G91 G01 X-1. Y0. Z0. F300"),
+        "the back-off is incremental"
+    );
+    assert!(
+        prog.contains("G10 L2 P2 X[#5221+#190] Y[#5222+#191]"),
+        "the result sets G55 from G54: {prog}"
+    );
     // Every GOTO label is unique, so no jump can land on another test's.
     let labels: Vec<&str> = prog.lines().filter(|l| l.starts_with("N9")).collect();
     let mut uniq = labels.clone();
@@ -106,7 +140,10 @@ fn mazak_without_an_offset_to_set_stops_for_the_operator() {
     let prog = post_ok(MAZAK, &bore_stream(None));
     assert!(!prog.contains("G10"), "nothing is set");
     // #6669: the bore's stop names its diameter errors too.
-    assert!(prog.contains("(CHECK PROBE RESULT #190.. DIA ERROR #192 #193)\nM00\n"), "{prog}");
+    assert!(
+        prog.contains("(CHECK PROBE RESULT #190.. DIA ERROR #192 #193)\nM00\n"),
+        "{prog}"
+    );
 }
 
 #[test]
@@ -114,13 +151,35 @@ fn sinumerik_bore_centre_posts_meas_blocks() {
     let stream = bore_stream(Some(1));
     let prog = post_ok(SINUMERIK, &stream);
     let n = 8 + guard_count(&stream);
-    assert_eq!(prog.lines().filter(|l| l.contains(" MEAS=1 G1 ")).count(), n, "four touches (seek + measure) + guards");
-    assert!(!prog.contains("G31"), "a Siemens control measures with MEAS, not G31");
-    assert!(prog.contains(" IF $AC_MEA[1]==0\n"), "a touch that never trips alarms: {prog}");
-    assert!(prog.contains(" R50=$AA_MW[X]\n"), "the trip is read in workpiece coordinates");
-    assert!(prog.contains(" G91 G1 X-1 Y0 Z0 F300\n"), "the back-off is incremental");
-    assert!(prog.contains(" $P_UIFR[2,X,TR]=$P_UIFR[1,X,TR]+R90\n"), "the result sets G55 from G54: {prog}");
-    assert!(prog.contains(" $P_UIFR[2,X,FI]=$P_UIFR[1,X,FI]\n"), "the fine part follows the active frame");
+    assert_eq!(
+        prog.lines().filter(|l| l.contains(" MEAS=1 G1 ")).count(),
+        n,
+        "four touches (seek + measure) + guards"
+    );
+    assert!(
+        !prog.contains("G31"),
+        "a Siemens control measures with MEAS, not G31"
+    );
+    assert!(
+        prog.contains(" IF $AC_MEA[1]==0\n"),
+        "a touch that never trips alarms: {prog}"
+    );
+    assert!(
+        prog.contains(" R50=$AA_MW[X]\n"),
+        "the trip is read in workpiece coordinates"
+    );
+    assert!(
+        prog.contains(" G91 G1 X-1 Y0 Z0 F300\n"),
+        "the back-off is incremental"
+    );
+    assert!(
+        prog.contains(" $P_UIFR[2,X,TR]=$P_UIFR[1,X,TR]+R90\n"),
+        "the result sets G55 from G54: {prog}"
+    );
+    assert!(
+        prog.contains(" $P_UIFR[2,X,FI]=$P_UIFR[1,X,FI]\n"),
+        "the fine part follows the active frame"
+    );
     recorded::app_golden("nc/sinumerik/probe_bore_centre.nc", &prog);
 }
 
@@ -130,8 +189,16 @@ fn sinumerik_bore_centre_posts_meas_blocks() {
 #[test]
 fn sinumerik_sets_the_sixth_offset_as_frame_g506() {
     let prog = post_ok(SINUMERIK, &bore_stream(Some(5)));
-    assert!(prog.contains(" $P_UIFR[6,X,TR]=$P_UIFR[1,X,TR]+R90\n"), "sets frame 6 (G506) from G54: {prog}");
-    assert!(!prog.lines().any(|l| l.split_whitespace().any(|w| w == "G58" || w == "G59")), "{prog}");
+    assert!(
+        prog.contains(" $P_UIFR[6,X,TR]=$P_UIFR[1,X,TR]+R90\n"),
+        "sets frame 6 (G506) from G54: {prog}"
+    );
+    assert!(
+        !prog
+            .lines()
+            .any(|l| l.split_whitespace().any(|w| w == "G58" || w == "G59")),
+        "{prog}"
+    );
 }
 
 /// Heidenhain's ISO manual states no skip move and no trip-position
@@ -140,16 +207,24 @@ fn sinumerik_sets_the_sixth_offset_as_frame_g506() {
 /// counted warning, which blocks the post (posting::post_script).
 #[test]
 fn heidenhain_refuses_a_probe_by_name() {
-    let out = engine::run(HEIDENHAIN, &serde_json::Value::Null, &bore_stream(Some(1))).expect("engine runs");
+    let out = engine::run(HEIDENHAIN, &serde_json::Value::Null, &bore_stream(Some(1)))
+        .expect("engine runs");
     for hook in ["onProbeMove", "onProbeRetreat", "onProbeResult"] {
-        assert!(out.warnings.iter().any(|w| w.contains(hook)), "refused by {hook}: {:?}", out.warnings);
+        assert!(
+            out.warnings.iter().any(|w| w.contains(hook)),
+            "refused by {hook}: {:?}",
+            out.warnings
+        );
     }
 }
 
 /// A negative expected value (edge probe) folds its sign into the
 /// operator: no doubled sign like `#190=#100--2` is ever written.
 fn no_doubled_sign(prog: &str) {
-    assert!(!prog.contains("--") && !prog.contains("+-") && !prog.contains("-+"), "doubled sign:\n{prog}");
+    assert!(
+        !prog.contains("--") && !prog.contains("+-") && !prog.contains("-+"),
+        "doubled sign:\n{prog}"
+    );
 }
 
 #[test]
@@ -188,12 +263,27 @@ fn haas_guards_positioning_moves_with_a_hit_alarm() {
     assert!(guards > 0, "the bore has protected moves:\n{stream}");
     let prog = post_ok(HAAS, &stream);
     let lines: Vec<&str> = prog.lines().collect();
-    assert!(!lines.iter().any(|l| l.starts_with("G1 ") || l.starts_with("G01 ")), "no plain feed:\n{prog}");
-    let hits = lines.iter().filter(|l| l.ends_with("]GT0.001]THEN#3000=3(PROBE HIT ON POSITIONING)")).count();
+    assert!(
+        !lines
+            .iter()
+            .any(|l| l.starts_with("G1 ") || l.starts_with("G01 ")),
+        "no plain feed:\n{prog}"
+    );
+    let hits = lines
+        .iter()
+        .filter(|l| l.ends_with("]GT0.001]THEN#3000=3(PROBE HIT ON POSITIONING)"))
+        .count();
     assert!(hits >= guards, "a test per guard's moving axis:\n{prog}");
     // The descent to the touch depth (Z 15) is guarded on Z, the axis it moves.
-    assert!(prog.contains("IF[ABS[#5063-15]GT0.001]THEN#3000=3(PROBE HIT ON POSITIONING)"), "{prog}");
-    assert_eq!(lines.iter().filter(|l| l.starts_with("G31 ")).count(), 8 + guards, "touches + guards");
+    assert!(
+        prog.contains("IF[ABS[#5063-15]GT0.001]THEN#3000=3(PROBE HIT ON POSITIONING)"),
+        "{prog}"
+    );
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("G31 ")).count(),
+        8 + guards,
+        "touches + guards"
+    );
 }
 
 /// Mazak: the same test in the IF[..]GOTOn form, jumping past a
@@ -205,16 +295,35 @@ fn mazak_guards_positioning_moves_with_a_hit_alarm() {
     let guards = guard_count(&stream);
     let prog = post_ok(MAZAK, &stream);
     assert!(!prog.contains("THEN"), "IF..GOTO, not IF..THEN");
-    assert!(!prog.lines().any(|l| l.starts_with("G1 ") || l.starts_with("G01 ")), "no plain feed:\n{prog}");
-    assert!(prog.matches("#3000=23(PROBE HIT ON POSITIONING)").count() >= guards, "{prog}");
-    let at = prog.find("IF[ABS[#5063-15]LE0.001]GOTO").expect("the descent's Z test");
-    let tail = &prog[at..];
-    let label = tail["IF[ABS[#5063-15]LE0.001]GOTO".len()..].lines().next().unwrap_or_default();
     assert!(
-        tail.contains(&format!("GOTO{label}\n#3000=23(PROBE HIT ON POSITIONING)\nN{label}\n")),
+        !prog
+            .lines()
+            .any(|l| l.starts_with("G1 ") || l.starts_with("G01 ")),
+        "no plain feed:\n{prog}"
+    );
+    assert!(
+        prog.matches("#3000=23(PROBE HIT ON POSITIONING)").count() >= guards,
+        "{prog}"
+    );
+    let at = prog
+        .find("IF[ABS[#5063-15]LE0.001]GOTO")
+        .expect("the descent's Z test");
+    let tail = &prog[at..];
+    let label = tail["IF[ABS[#5063-15]LE0.001]GOTO".len()..]
+        .lines()
+        .next()
+        .unwrap_or_default();
+    assert!(
+        tail.contains(&format!(
+            "GOTO{label}\n#3000=23(PROBE HIT ON POSITIONING)\nN{label}\n"
+        )),
         "the alarm sits between the test and its label:\n{prog}"
     );
-    assert_eq!(prog.lines().filter(|l| l.starts_with("G31 ")).count(), 8 + guards, "touches + guards");
+    assert_eq!(
+        prog.lines().filter(|l| l.starts_with("G31 ")).count(),
+        8 + guards,
+        "touches + guards"
+    );
 }
 
 /// Sinumerik: each guard is a MEAS=1 G1 block followed by a $AC_MEA[1]
@@ -224,12 +333,33 @@ fn sinumerik_guards_positioning_moves_with_a_hit_alarm() {
     let stream = bore_stream(Some(1));
     let guards = guard_count(&stream);
     let prog = post_ok(SINUMERIK, &stream);
-    assert_eq!(prog.lines().filter(|l| l.contains(" MEAS=1 G1 ")).count(), 8 + guards, "touches + guards");
-    assert_eq!(prog.matches(" IF $AC_MEA[1]==1\n").count(), guards, "{prog}");
+    assert_eq!(
+        prog.lines().filter(|l| l.contains(" MEAS=1 G1 ")).count(),
+        8 + guards,
+        "touches + guards"
+    );
+    assert_eq!(
+        prog.matches(" IF $AC_MEA[1]==1\n").count(),
+        guards,
+        "{prog}"
+    );
     assert_eq!(prog.matches(" SETAL(65002)\n").count(), guards, "{prog}");
     let at = prog.find(" IF $AC_MEA[1]==1\n").expect("a guard test");
     let block: Vec<&str> = prog[at..].lines().take(5).collect();
-    assert!(block[1].ends_with(" MSG(\"PROBE HIT ON POSITIONING\")"), "{block:?}");
-    assert!(block[2].ends_with(" SETAL(65002)") && block[3].ends_with(" M0") && block[4].ends_with(" ENDIF"), "{block:?}");
-    assert!(!prog.lines().any(|l| l.contains(" G1 ") && !l.contains("MEAS=1") && !l.contains("G91")), "no plain feed:\n{prog}");
+    assert!(
+        block[1].ends_with(" MSG(\"PROBE HIT ON POSITIONING\")"),
+        "{block:?}"
+    );
+    assert!(
+        block[2].ends_with(" SETAL(65002)")
+            && block[3].ends_with(" M0")
+            && block[4].ends_with(" ENDIF"),
+        "{block:?}"
+    );
+    assert!(
+        !prog
+            .lines()
+            .any(|l| l.contains(" G1 ") && !l.contains("MEAS=1") && !l.contains("G91")),
+        "no plain feed:\n{prog}"
+    );
 }

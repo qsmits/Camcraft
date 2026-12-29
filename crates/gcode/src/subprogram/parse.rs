@@ -84,7 +84,11 @@ fn address_block(mut c: Cursor<'_>) -> Result<Statement, GcodeError> {
         }
         c.rest = c.rest[1..].trim_start();
         words.push(letter);
-        if c.rest.trim_start_matches(['-', '+']).trim_start().starts_with(['#', '[']) {
+        if c.rest
+            .trim_start_matches(['-', '+'])
+            .trim_start()
+            .starts_with(['#', '['])
+        {
             if matches!(letter, 'G' | 'M') {
                 return Err(syntax(line, "computed G/M codes are unsupported"));
             }
@@ -104,8 +108,15 @@ fn address_block(mut c: Cursor<'_>) -> Result<Statement, GcodeError> {
 
 pub(super) fn statement(line: usize, raw: &str) -> Result<(Option<u32>, Statement), GcodeError> {
     let text = visible(line, raw)?;
-    let mut c = Cursor { line, rest: text.trim() };
-    let label = if c.take("N") { Some(c.integer("N")?) } else { None };
+    let mut c = Cursor {
+        line,
+        rest: text.trim(),
+    };
+    let label = if c.take("N") {
+        Some(c.integer("N")?)
+    } else {
+        None
+    };
     if c.rest.starts_with('N') {
         return Err(syntax(line, "multiple N labels on one block"));
     }
@@ -119,7 +130,11 @@ pub(super) fn statement(line: usize, raw: &str) -> Result<(Option<u32>, Statemen
     } else if c.take("END") {
         Statement::End(c.integer("END")?)
     } else {
-        let test = if c.take("IF") { Some(c.condition()?) } else { None };
+        let test = if c.take("IF") {
+            Some(c.condition()?)
+        } else {
+            None
+        };
         if c.take("GOTO") {
             Statement::Jump(test, c.integer("GOTO")?)
         } else {
@@ -170,7 +185,8 @@ impl Control {
         match op {
             Statement::Set(test, dst, src) => Ok(Action::Set(test, dst, src)),
             Statement::Jump(test, n) => {
-                self.jumps.push((pc, n, self.loops.iter().map(|&(_, start)| start).collect()));
+                self.jumps
+                    .push((pc, n, self.loops.iter().map(|&(_, start)| start).collect()));
                 Ok(Action::Jump(test, 0))
             }
             Statement::While(test, id) => {
@@ -192,13 +208,18 @@ impl Control {
                 }
                 Ok(Action::Jump(None, start))
             }
-            Statement::Plain(_) | Statement::Dynamic(_) => Err(syntax(line, "expected control statement")),
+            Statement::Plain(_) | Statement::Dynamic(_) => {
+                Err(syntax(line, "expected control statement"))
+            }
         }
     }
 
     pub fn close(&mut self, code: &mut [(usize, Action)]) -> Result<(), GcodeError> {
         if let Some(&(id, start)) = self.loops.last() {
-            return Err(syntax(code[start].0, format!("WHILE DO{id} missing END{id}")));
+            return Err(syntax(
+                code[start].0,
+                format!("WHILE DO{id} missing END{id}"),
+            ));
         }
         for (pc, n, active) in self.jumps.drain(..) {
             let (line, op) = &mut code[pc];

@@ -11,7 +11,8 @@
 //! app::project (params), app::mcp (edit, job).
 
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History,
+    ImportModel, SetStock,
 };
 use camcraft_app::finishing3d::UnreachableEdges;
 use camcraft_app::geometry::{Point3, cube};
@@ -54,11 +55,44 @@ fn deburr(unreachable: UnreachableEdges) -> OpParams {
 fn brick_world(unreachable: UnreachableEdges) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("brick", cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0))));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "brick".into() }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "brick",
+            cube(
+                Point3::new(-20.0, -10.0, 0.0),
+                Point3::new(20.0, 10.0, 10.0),
+            ),
+        ),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "brick".into(),
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CONE)
+        .map(|(_, t)| t)
+        .expect("catalog cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "DB", CONE, SrcRef::Entity("brick".into()), deburr(unreachable)).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "DB",
+            CONE,
+            SrcRef::Entity("brick".into()),
+            deburr(unreachable),
+        )
+        .expect("create"),
+    );
     (world, h)
 }
 
@@ -77,10 +111,21 @@ fn policy(world: &World) -> UnreachableEdges {
 #[test]
 fn skip_with_note_generates_and_names_the_skipped_edges() {
     let (world, mut h) = brick_world(UnreachableEdges::SkipWithNote);
-    h.execute(&world, GenerateOperation::new(&world, "DB").expect("the top rim is in reach"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "DB").expect("the top rim is in reach"),
+    );
     assert_eq!(status(&world), OpStatus::Ok);
-    let t = model::toolpath_of(&world, &model::find_by_name(&world, "DB").expect("op")).expect("cached");
-    assert!(t.path.notes.iter().any(|n| n.contains("4 edges climb steeper") && n.contains("skipped")), "{:?}", t.path.notes);
+    let t = model::toolpath_of(&world, &model::find_by_name(&world, "DB").expect("op"))
+        .expect("cached");
+    assert!(
+        t.path
+            .notes
+            .iter()
+            .any(|n| n.contains("4 edges climb steeper") && n.contains("skipped")),
+        "{:?}",
+        t.path.notes
+    );
 }
 
 #[test]
@@ -91,19 +136,37 @@ fn refuse_refuses_the_operation_by_name_and_leaves_no_path() {
     };
     assert!(msg.contains("4 edges climb steeper"), "{msg}");
     assert!(msg.contains("Unreachable edges is set to Refuse"), "{msg}");
-    assert_eq!(status(&world), OpStatus::Never, "the refusal leaves no path behind");
+    assert_eq!(
+        status(&world),
+        OpStatus::Never,
+        "the refusal leaves no path behind"
+    );
 }
 
 #[test]
 fn a_policy_edit_makes_the_generated_path_stale_and_undo_restores_it() {
     let (world, mut h) = brick_world(UnreachableEdges::SkipWithNote);
-    h.execute(&world, GenerateOperation::new(&world, "DB").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "DB").expect("generate"),
+    );
     assert_eq!(status(&world), OpStatus::Ok);
-    h.execute(&world, EditOperationParams::new(&world, "DB", deburr(UnreachableEdges::Refuse)).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "DB", deburr(UnreachableEdges::Refuse)).expect("edit"),
+    );
     assert_eq!(policy(&world), UnreachableEdges::Refuse);
-    assert_eq!(status(&world), OpStatus::Stale, "the policy is part of the stamp: a skip-policy path must not pass for a refuse-policy one");
+    assert_eq!(
+        status(&world),
+        OpStatus::Stale,
+        "the policy is part of the stamp: a skip-policy path must not pass for a refuse-policy one"
+    );
     h.undo(&world);
-    assert_eq!(policy(&world), UnreachableEdges::SkipWithNote, "undo restores the previous policy");
+    assert_eq!(
+        policy(&world),
+        UnreachableEdges::SkipWithNote,
+        "undo restores the previous policy"
+    );
     assert_eq!(status(&world), OpStatus::Ok);
 }
 
@@ -112,17 +175,31 @@ fn a_policy_changed_outside_the_edit_command_makes_the_cached_path_stale() {
     // The policy is part of the stamp: a file whose policy word changed
     // after its path was cached must not show that path as current.
     let (world, mut h) = brick_world(UnreachableEdges::SkipWithNote);
-    h.execute(&world, GenerateOperation::new(&world, "DB").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "DB").expect("generate"),
+    );
     let saved = project::save_text(&world).expect("save");
     let same = new_world();
     project::open(&same, &saved).expect("reload");
-    assert_eq!(status(&same), OpStatus::Ok, "the unchanged file keeps its path current");
-    let flipped = saved.replace("\"unreachable\": \"skip_with_note\"", "\"unreachable\": \"refuse\"");
+    assert_eq!(
+        status(&same),
+        OpStatus::Ok,
+        "the unchanged file keeps its path current"
+    );
+    let flipped = saved.replace(
+        "\"unreachable\": \"skip_with_note\"",
+        "\"unreachable\": \"refuse\"",
+    );
     assert_ne!(flipped, saved);
     let back = new_world();
     project::open(&back, &flipped).expect("reload");
     assert_eq!(policy(&back), UnreachableEdges::Refuse);
-    assert_eq!(status(&back), OpStatus::Stale, "a skip-policy path must not pass for a refuse-policy operation");
+    assert_eq!(
+        status(&back),
+        OpStatus::Stale,
+        "a skip-policy path must not pass for a refuse-policy operation"
+    );
 }
 
 #[test]
@@ -132,27 +209,51 @@ fn the_policy_round_trips_in_the_project_file() {
     let (world, mut h) = brick_world(UnreachableEdges::SkipWithNote);
     let plain = project::save_text(&world).expect("save");
     let word = "\"unreachable\": \"skip_with_note\"";
-    assert!(plain.contains("\"deburr\"") && plain.contains(word), "{plain}");
+    assert!(
+        plain.contains("\"deburr\"") && plain.contains(word),
+        "{plain}"
+    );
     // #1890: the break keys follow `unreachable`, so its line goes with
     // its comma and the object stays well formed.
-    let old: String = plain.lines().filter(|l| !l.contains("\"unreachable\"")).collect::<Vec<_>>().join("\n");
+    let old: String = plain
+        .lines()
+        .filter(|l| !l.contains("\"unreachable\""))
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(!old.contains("unreachable"), "{old}");
     let back = new_world();
     project::open(&back, &old).expect("a file without the key reads");
     assert_eq!(policy(&back), UnreachableEdges::SkipWithNote);
-    assert_eq!(project::save_text(&back).expect("resave"), plain, "the default word round-trips byte-identically");
+    assert_eq!(
+        project::save_text(&back).expect("resave"),
+        plain,
+        "the default word round-trips byte-identically"
+    );
 
-    h.execute(&world, EditOperationParams::new(&world, "DB", deburr(UnreachableEdges::Refuse)).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "DB", deburr(UnreachableEdges::Refuse)).expect("edit"),
+    );
     let first = project::save_text(&world).expect("save");
     assert!(first.contains("\"unreachable\": \"refuse\""), "{first}");
     let back = new_world();
     project::open(&back, &first).expect("reload");
     assert_eq!(policy(&back), UnreachableEdges::Refuse);
-    assert_eq!(project::save_text(&back).expect("resave"), first, "the refuse word round-trips byte-identically");
+    assert_eq!(
+        project::save_text(&back).expect("resave"),
+        first,
+        "the refuse word round-trips byte-identically"
+    );
 
     // A word that is not a policy is refused, not read as the default.
     let bad = first.replace("\"unreachable\": \"refuse\"", "\"unreachable\": \"ignore\"");
-    assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))), "an unknown policy word is refused");
+    assert!(
+        matches!(
+            project::open(&new_world(), &bad),
+            Err(ProjectError::Corrupt(_))
+        ),
+        "an unknown policy word is refused"
+    );
 }
 
 fn call(server: &mut Server, id: i64, name: &str, args: Value) -> Value {
@@ -170,23 +271,70 @@ fn ok(server: &mut Server, id: i64, name: &str, args: Value) -> Value {
 #[test]
 fn mcp_selects_the_two_modes_and_lists_the_field() {
     let mut s = Server::new();
-    ok(&mut s, 1, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 10.0 } }));
+    ok(
+        &mut s,
+        1,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 10.0 } }),
+    );
     ok(&mut s, 2, "add_tool", json!({ "catalog": CONE }));
-    ok(&mut s, 3, "add_operation", json!({ "kind": "Deburr", "name": "DB", "tool": CONE, "params": { "unreachable": "refuse" } }));
+    ok(
+        &mut s,
+        3,
+        "add_operation",
+        json!({ "kind": "Deburr", "name": "DB", "tool": CONE, "params": { "unreachable": "refuse" } }),
+    );
     let job = ok(&mut s, 4, "get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["deburr"]["unreachable"], json!("refuse"), "{job}");
+    assert_eq!(
+        job["operations"][0]["params"]["deburr"]["unreachable"],
+        json!("refuse"),
+        "{job}"
+    );
 
-    let edited = ok(&mut s, 5, "edit_operation", json!({ "name": "DB", "params": { "unreachable": "skip_with_note" } }));
-    assert_eq!(edited["params"]["deburr"]["unreachable"], json!("skip_with_note"), "{edited}");
-    let edited = ok(&mut s, 6, "edit_operation", json!({ "name": "DB", "params": { "unreachable": "refuse" } }));
-    assert_eq!(edited["params"]["deburr"]["unreachable"], json!("refuse"), "{edited}");
+    let edited = ok(
+        &mut s,
+        5,
+        "edit_operation",
+        json!({ "name": "DB", "params": { "unreachable": "skip_with_note" } }),
+    );
+    assert_eq!(
+        edited["params"]["deburr"]["unreachable"],
+        json!("skip_with_note"),
+        "{edited}"
+    );
+    let edited = ok(
+        &mut s,
+        6,
+        "edit_operation",
+        json!({ "name": "DB", "params": { "unreachable": "refuse" } }),
+    );
+    assert_eq!(
+        edited["params"]["deburr"]["unreachable"],
+        json!("refuse"),
+        "{edited}"
+    );
 
-    let bad = call(&mut s, 7, "edit_operation", json!({ "name": "DB", "params": { "unreachable": "ignore" } }));
-    assert_eq!(bad["isError"], json!(true), "an unknown policy word is refused: {bad}");
+    let bad = call(
+        &mut s,
+        7,
+        "edit_operation",
+        json!({ "name": "DB", "params": { "unreachable": "ignore" } }),
+    );
+    assert_eq!(
+        bad["isError"],
+        json!(true),
+        "an unknown policy word is refused: {bad}"
+    );
 
     let kinds = ok(&mut s, 8, "list_operation_types", json!({}));
     let text = kinds.to_string();
-    let deburr = kinds["kinds"].as_array().and_then(|l| l.iter().find(|k| k["key"] == "deburr")).unwrap_or_else(|| panic!("the deburr kind is listed: {text}"));
-    let field = deburr["fields"].as_array().and_then(|f| f.iter().find(|f| f["name"] == "unreachable")).unwrap_or_else(|| panic!("the field is listed: {deburr}"));
+    let deburr = kinds["kinds"]
+        .as_array()
+        .and_then(|l| l.iter().find(|k| k["key"] == "deburr"))
+        .unwrap_or_else(|| panic!("the deburr kind is listed: {text}"));
+    let field = deburr["fields"]
+        .as_array()
+        .and_then(|f| f.iter().find(|f| f["name"] == "unreachable"))
+        .unwrap_or_else(|| panic!("the field is listed: {deburr}"));
     assert_eq!(field["default"], json!("skip_with_note"));
 }

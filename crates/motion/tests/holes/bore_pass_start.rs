@@ -13,7 +13,9 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{BoreHole, BoreParams, PASS_START_NOTE, PassStart, bore, bore_started};
+use camcraft_motion::machining2d::{
+    BoreHole, BoreParams, PASS_START_NOTE, PassStart, bore, bore_started,
+};
 
 /// One blind Ø20 hole at (5, 5), top 0, floor -4, a Ø6 square end mill,
 /// 2 mm stepdown, plunge entry: the wall ring rides at 10 - 3 = 7 mm.
@@ -72,9 +74,18 @@ fn bore_auto_keeps_the_centre_out_ladder_byte_for_byte() {
     let auto = bore_started(&p, PassStart::Auto).expect("a legal bore");
     assert_eq!(old.moves, auto.moves);
     let radii = first_level_radii(&auto);
-    assert!(radii.len() >= 2, "a Ø20 bore with a Ø6 cutter has several rings: {radii:?}");
-    assert!(radii.windows(2).all(|w| w[0] < w[1]), "Auto walks centre-out: {radii:?}");
-    assert!((radii[radii.len() - 1] - WALL).abs() < 0.02, "Auto ends on the wall: {radii:?}");
+    assert!(
+        radii.len() >= 2,
+        "a Ø20 bore with a Ø6 cutter has several rings: {radii:?}"
+    );
+    assert!(
+        radii.windows(2).all(|w| w[0] < w[1]),
+        "Auto walks centre-out: {radii:?}"
+    );
+    assert!(
+        (radii[radii.len() - 1] - WALL).abs() < 0.02,
+        "Auto ends on the wall: {radii:?}"
+    );
 }
 
 #[test]
@@ -83,16 +94,29 @@ fn bore_outside_starts_each_level_on_the_wall_and_walks_in() {
     let auto = first_level_radii(&bore_started(&p, PassStart::Auto).expect("a legal bore"));
     let t = bore_started(&p, PassStart::Outside).expect("a legal bore");
     let radii = first_level_radii(&t);
-    assert!((radii[0] - WALL).abs() < 0.02, "Outside cuts the wall ring first: {radii:?}");
-    assert!(radii.windows(2).all(|w| w[0] > w[1]), "Outside walks in to the centre: {radii:?}");
+    assert!(
+        (radii[0] - WALL).abs() < 0.02,
+        "Outside cuts the wall ring first: {radii:?}"
+    );
+    assert!(
+        radii.windows(2).all(|w| w[0] > w[1]),
+        "Outside walks in to the centre: {radii:?}"
+    );
     // The same rings, only in the other order: the hole is still cleared.
     let mut back = radii.clone();
     back.reverse();
     assert_eq!(back, auto);
     // Each level ends on the innermost ring, not on the wall.
-    let last_feed = t.moves.iter().rev().find(|m| m.kind != MoveKind::Rapid && (m.to.z + 4.0).abs() < 1e-6);
+    let last_feed = t
+        .moves
+        .iter()
+        .rev()
+        .find(|m| m.kind != MoveKind::Rapid && (m.to.z + 4.0).abs() < 1e-6);
     let r_last = last_feed.map(|m| (m.to.x - 5.0).hypot(m.to.y - 5.0));
-    assert!(r_last.is_some_and(|r| r < WALL - 0.5), "the last level ends inside: {r_last:?}");
+    assert!(
+        r_last.is_some_and(|r| r < WALL - 0.5),
+        "the last level ends inside: {r_last:?}"
+    );
 }
 
 #[test]
@@ -111,8 +135,17 @@ fn bore_inside_is_the_centre_out_order() {
 fn bore_outside_names_the_full_width_wall_cut() {
     let p = params();
     let outside = bore_started(&p, PassStart::Outside).expect("a legal bore");
-    let named: Vec<&String> = outside.notes.iter().filter(|n| n.starts_with(PASS_START_NOTE)).collect();
-    assert_eq!(named.len(), 1, "Outside names the full-width wall cut: {:?}", outside.notes);
+    let named: Vec<&String> = outside
+        .notes
+        .iter()
+        .filter(|n| n.starts_with(PASS_START_NOTE))
+        .collect();
+    assert_eq!(
+        named.len(),
+        1,
+        "Outside names the full-width wall cut: {:?}",
+        outside.notes
+    );
     assert!(
         named[0].contains("full tool width") && named[0].contains("wall"),
         "the note names the wall cut: {:?}",

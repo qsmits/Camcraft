@@ -32,7 +32,12 @@ pub const REDIVIDE_RATIO: usize = 16;
 /// boundary nodes where that division measures inside `tol_mm`; each one
 /// named in the returned notes. A face it cannot divide, or whose division
 /// measures over the tolerance, keeps the planner's triangles.
-pub(crate) fn redivide(plan: &mut TessPlan, record: &Brep, tol_mm: f64, stop: &CancelToken) -> Vec<String> {
+pub(crate) fn redivide(
+    plan: &mut TessPlan,
+    record: &Brep,
+    tol_mm: f64,
+    stop: &CancelToken,
+) -> Vec<String> {
     let mut notes = Vec::new();
     for i in 0..plan.faces.len() {
         if stop.is_cancelled() {
@@ -43,9 +48,18 @@ pub(crate) fn redivide(plan: &mut TessPlan, record: &Brep, tol_mm: f64, stop: &C
         if planned < REDIVIDE_MIN_TRIANGLES || planned / REDIVIDE_RATIO < f.fixed.len() {
             continue;
         }
-        let Some((index, s)) = f.surface.and_then(|k| Some((k, plan.surfaces.get(k as usize)?))) else { continue };
-        let Some(triangles) = boundary_division(f, s) else { continue };
-        let Some(uv) = f.uv.get(..f.fixed.len()) else { continue };
+        let Some((index, s)) = f
+            .surface
+            .and_then(|k| Some((k, plan.surfaces.get(k as usize)?)))
+        else {
+            continue;
+        };
+        let Some(triangles) = boundary_division(f, s) else {
+            continue;
+        };
+        let Some(uv) = f.uv.get(..f.fixed.len()) else {
+            continue;
+        };
         let candidate = FacePlan {
             face: f.face,
             surface: Some(0),
@@ -56,13 +70,21 @@ pub(crate) fn redivide(plan: &mut TessPlan, record: &Brep, tol_mm: f64, stop: &C
             triangles,
             poles: Vec::new(),
         };
-        let mut alone = TessPlan { surfaces: vec![s.clone()], faces: vec![candidate], ..TessPlan::default() };
-        let Ok(deviation) = mesh_deviation::measure_within(&alone, record, tol_mm, stop) else { continue };
+        let mut alone = TessPlan {
+            surfaces: vec![s.clone()],
+            faces: vec![candidate],
+            ..TessPlan::default()
+        };
+        let Ok(deviation) = mesh_deviation::measure_within(&alone, record, tol_mm, stop) else {
+            continue;
+        };
         let judged = deviation.largest() + SNAP_MOVE_MM;
         if judged.is_nan() || judged > tol_mm {
             continue;
         }
-        let (Some(mut kept), Some(slot)) = (alone.faces.pop(), plan.faces.get_mut(i)) else { continue };
+        let (Some(mut kept), Some(slot)) = (alone.faces.pop(), plan.faces.get_mut(i)) else {
+            continue;
+        };
         kept.surface = Some(index);
         notes.push(format!(
             "face {}: divided over its {} boundary nodes ({} triangles for the planner's {planned})",
@@ -86,7 +108,12 @@ fn boundary_sides(triangles: &[[u32; 3]]) -> Option<HashSet<(u32, u32)>> {
             }
         }
     }
-    Some(all.iter().copied().filter(|(a, b)| !all.contains(&(*b, *a))).collect())
+    Some(
+        all.iter()
+            .copied()
+            .filter(|(a, b)| !all.contains(&(*b, *a)))
+            .collect(),
+    )
 }
 
 /// The triangles of `f` over its boundary nodes alone, wound as the
@@ -103,7 +130,11 @@ fn boundary_division(f: &FacePlan, s: &EvalSurface) -> Option<Vec<[u32; 3]>> {
     // One sense for every planned triangle in (u, v): the face is flat there.
     let (mut ccw, mut cw) = (false, false);
     for t in &f.triangles {
-        let [a, b, c] = [f.uv.get(t[0] as usize)?, f.uv.get(t[1] as usize)?, f.uv.get(t[2] as usize)?];
+        let [a, b, c] = [
+            f.uv.get(t[0] as usize)?,
+            f.uv.get(t[1] as usize)?,
+            f.uv.get(t[2] as usize)?,
+        ];
         let area = area2(*a, *b, *c);
         ccw |= area > 0.0;
         cw |= area < 0.0;
@@ -122,7 +153,11 @@ fn boundary_division(f: &FacePlan, s: &EvalSurface) -> Option<Vec<[u32; 3]>> {
         *slot = Some(*b);
     }
     // A shared node inside the face (not on its boundary) cannot be kept.
-    if f.triangles.iter().flatten().any(|i| next.get(*i as usize).is_some_and(Option::is_none)) {
+    if f.triangles
+        .iter()
+        .flatten()
+        .any(|i| next.get(*i as usize).is_some_and(Option::is_none))
+    {
         return None;
     }
     // The fill's plane: (u, v) scaled to the surface's mean lengths, so
@@ -155,11 +190,19 @@ fn boundary_division(f: &FacePlan, s: &EvalSurface) -> Option<Vec<[u32; 3]>> {
     if ring.len() != boundary.len() {
         return None;
     }
-    let points: Vec<[f64; 2]> =
-        ring.iter().map(|i| f.uv.get(*i as usize).map(|uv| [uv[0] * su, uv[1] * sv])).collect::<Option<_>>()?;
+    let points: Vec<[f64; 2]> = ring
+        .iter()
+        .map(|i| f.uv.get(*i as usize).map(|uv| [uv[0] * su, uv[1] * sv]))
+        .collect::<Option<_>>()?;
     let out: Vec<[u32; 3]> = fill(&points)?
         .iter()
-        .map(|t| Some([*ring.get(t[0] as usize)?, *ring.get(t[1] as usize)?, *ring.get(t[2] as usize)?]))
+        .map(|t| {
+            Some([
+                *ring.get(t[0] as usize)?,
+                *ring.get(t[1] as usize)?,
+                *ring.get(t[2] as usize)?,
+            ])
+        })
         .collect::<Option<_>>()?;
     // Counter-clockwise in the fill's plane (so wound as the planner's,
     // in the mirrored plane too) with the planner's boundary: they cover
@@ -186,7 +229,11 @@ mod tests {
         let cell = |i: usize, j: usize| [i as f64 * 25.0, j as f64 * 0.25];
         let on_rim = |i: usize, j: usize| i == 0 || j == 0 || i == 4 || j == 4;
         let all: Vec<(usize, usize)> = (0..5).flat_map(|j| (0..5).map(move |i| (i, j))).collect();
-        let mut nodes: Vec<(usize, usize)> = all.iter().copied().filter(|(i, j)| on_rim(*i, *j)).collect();
+        let mut nodes: Vec<(usize, usize)> = all
+            .iter()
+            .copied()
+            .filter(|(i, j)| on_rim(*i, *j))
+            .collect();
         nodes.extend(all.iter().copied().filter(|(i, j)| !on_rim(*i, *j)));
         let id = |i: usize, j: usize| nodes.iter().position(|n| *n == (i, j)).unwrap() as u32;
         let mut triangles = Vec::new();
@@ -200,8 +247,20 @@ mod tests {
             triangles.iter_mut().for_each(|t| t.swap(1, 2));
         }
         let uv: Vec<[f64; 2]> = nodes.iter().map(|(i, j)| cell(*i, *j)).collect();
-        let fixed = uv.iter().take(16).map(|p| Vec3::new(p[0], p[1], 0.0)).collect();
-        FacePlan { face: 0, surface: Some(0), uv, fixed, flip: clockwise, triangles, ..FacePlan::default() }
+        let fixed = uv
+            .iter()
+            .take(16)
+            .map(|p| Vec3::new(p[0], p[1], 0.0))
+            .collect();
+        FacePlan {
+            face: 0,
+            surface: Some(0),
+            uv,
+            fixed,
+            flip: clockwise,
+            triangles,
+            ..FacePlan::default()
+        }
     }
 
     #[test]
@@ -210,10 +269,26 @@ mod tests {
             let f = grid(clockwise);
             let out = boundary_division(&f, &plane()).expect("a plain region divides");
             assert_eq!(out.len(), 14, "16 boundary nodes make 14 triangles");
-            assert!(out.iter().flatten().all(|i| *i < 16), "no inside node is used");
+            assert!(
+                out.iter().flatten().all(|i| *i < 16),
+                "no inside node is used"
+            );
             assert_eq!(boundary_sides(&out), boundary_sides(&f.triangles));
-            let area: f64 = out.iter().map(|t| area2(f.uv[t[0] as usize], f.uv[t[1] as usize], f.uv[t[2] as usize])).sum();
-            assert_eq!(area, if clockwise { -200.0 } else { 200.0 }, "the whole face, wound as planned");
+            let area: f64 = out
+                .iter()
+                .map(|t| {
+                    area2(
+                        f.uv[t[0] as usize],
+                        f.uv[t[1] as usize],
+                        f.uv[t[2] as usize],
+                    )
+                })
+                .sum();
+            assert_eq!(
+                area,
+                if clockwise { -200.0 } else { 200.0 },
+                "the whole face, wound as planned"
+            );
         }
     }
 
@@ -233,7 +308,13 @@ mod tests {
         assert_eq!(boundary_division(&f, &plane()), None);
         // A pole node.
         let mut f = grid(false);
-        f.poles.push(solidcore_tess::PoleNode { node: 0, rule: solidcore_tess::PoleRule::Limit { along: 0, reach: 0.0 } });
+        f.poles.push(solidcore_tess::PoleNode {
+            node: 0,
+            rule: solidcore_tess::PoleRule::Limit {
+                along: 0,
+                reach: 0.0,
+            },
+        });
         assert_eq!(boundary_division(&f, &plane()), None);
     }
 }

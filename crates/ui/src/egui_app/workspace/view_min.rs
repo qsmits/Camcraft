@@ -24,7 +24,11 @@ pub(crate) const VIEW_MIN_HEIGHT: f32 = 200.0;
 /// under `least`. Non-finite inputs give the widths back unchanged.
 pub(crate) fn shrink(widths: &[f32], deficit: f32, least: f32) -> Vec<f32> {
     let mut out = widths.to_vec();
-    if !deficit.is_finite() || deficit <= 0.0 || !least.is_finite() || out.iter().any(|w| !w.is_finite()) {
+    if !deficit.is_finite()
+        || deficit <= 0.0
+        || !least.is_finite()
+        || out.iter().any(|w| !w.is_finite())
+    {
         return out;
     }
     let mut left = deficit;
@@ -34,12 +38,26 @@ pub(crate) fn shrink(widths: &[f32], deficit: f32, least: f32) -> Vec<f32> {
         if left <= 0.0 {
             break;
         }
-        let Some(top) = out.iter().copied().fold(None, |m: Option<f32>, w| Some(m.map_or(w, |m| m.max(w)))) else { break };
+        let Some(top) = out
+            .iter()
+            .copied()
+            .fold(None, |m: Option<f32>, w| Some(m.map_or(w, |m| m.max(w))))
+        else {
+            break;
+        };
         if top <= least {
             break;
         }
-        let next = out.iter().copied().filter(|w| *w < top - 1e-3).fold(least, f32::max);
-        let widest = out.iter().filter(|w| (**w - top).abs() <= 1e-3).count().max(1) as f32;
+        let next = out
+            .iter()
+            .copied()
+            .filter(|w| *w < top - 1e-3)
+            .fold(least, f32::max);
+        let widest = out
+            .iter()
+            .filter(|w| (**w - top).abs() <= 1e-3)
+            .count()
+            .max(1) as f32;
         let each = ((top - next).min(left / widest)).max(0.0);
         for w in out.iter_mut().filter(|w| (**w - top).abs() <= 1e-3) {
             *w = (*w - each).max(least);
@@ -57,7 +75,15 @@ pub(super) fn print(layout: &Layout) -> u64 {
         (&c.id.0, c.width.to_bits()).hash(&mut h);
     }
     for s in &layout.sections {
-        (&s.id.0, s.location.zone() as u8, s.size.width.to_bits(), s.size.height.to_bits(), s.collapsed, s.tabs.len()).hash(&mut h);
+        (
+            &s.id.0,
+            s.location.zone() as u8,
+            s.size.width.to_bits(),
+            s.size.height.to_bits(),
+            s.collapsed,
+            s.tabs.len(),
+        )
+            .hash(&mut h);
         if let SectionLocation::Floating { origin } = &s.location {
             (origin.x.to_bits(), origin.y.to_bits()).hash(&mut h);
         }
@@ -78,23 +104,39 @@ pub(super) fn hold(engine: &mut Engine, room: Rect) -> Result<bool, String> {
         let shown: Vec<_> = layout
             .columns
             .iter()
-            .filter(|c| c.zone.side() && layout.sections.iter().any(|s| s.column.as_ref() == Some(&c.id) && !s.collapsed))
+            .filter(|c| {
+                c.zone.side()
+                    && layout
+                        .sections
+                        .iter()
+                        .any(|s| s.column.as_ref() == Some(&c.id) && !s.collapsed)
+            })
             .collect();
         let widths: Vec<f32> = shown.iter().map(|c| c.width).collect();
         for (column, width) in shown.iter().zip(shrink(&widths, wide, MIN_WIDTH)) {
             if (width - column.width).abs() > 0.5 {
-                steps.push(Mutation::SetColumnWidth { column: column.id.clone(), width });
+                steps.push(Mutation::SetColumnWidth {
+                    column: column.id.clone(),
+                    width,
+                });
             }
         }
     }
     let high = VIEW_MIN_HEIGHT - room.height();
     if high > 0.5 {
-        let bottom: Vec<_> = layout.sections.iter().filter(|s| s.location.zone() == Zone::Bottom && !s.collapsed).collect();
+        let bottom: Vec<_> = layout
+            .sections
+            .iter()
+            .filter(|s| s.location.zone() == Zone::Bottom && !s.collapsed)
+            .collect();
         let now = bottom.iter().map(|s| s.size.height).fold(0.0_f32, f32::max);
         let height = (now - high).max(MIN_HEIGHT);
         if now - height > 0.5 {
             for s in bottom {
-                steps.push(Mutation::SetBottomHeight { section: s.id.clone(), height });
+                steps.push(Mutation::SetBottomHeight {
+                    section: s.id.clone(),
+                    height,
+                });
             }
         }
     }

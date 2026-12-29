@@ -16,8 +16,9 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, AlignPartToSetup, ConfirmHang, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    InsertAccessory, InsertPlate, InsertVise, PlatePlacement, SetStock, TagFixture, VisePlacement,
+    AccessoryPlacement, AddTool, AlignPartToSetup, ConfirmHang, CreateOperation, CreateSetup,
+    GenerateOperation, History, ImportModel, InsertAccessory, InsertPlate, InsertVise,
+    PlatePlacement, SetStock, TagFixture, VisePlacement,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -38,7 +39,10 @@ const PART_BOTTOM: f64 = 4.0;
 const PART_TOP: f64 = 10.0;
 
 fn at(x: f64, y: f64, z: f64) -> Location {
-    Location { pos: Point3::new(x, y, z), rot: IDENTITY_Q }
+    Location {
+        pos: Point3::new(x, y, z),
+        rot: IDENTITY_Q,
+    }
 }
 
 fn contour(bottom_z: Height) -> OpParams {
@@ -61,7 +65,8 @@ fn contour(bottom_z: Height) -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -76,12 +81,43 @@ fn contour(bottom_z: Height) -> OpParams {
 fn document(bottom_z: Height) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(2.5, 2.5, PART_BOTTOM), Point3::new(52.5, 52.5, PART_TOP))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "block",
+            cube(
+                Point3::new(2.5, 2.5, PART_BOTTOM),
+                Point3::new(52.5, 52.5, PART_TOP),
+            ),
+        ),
+    );
     // A box stock is centred on its place: round the block, X and Y 0..55.
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 55.0, dy: 55.0, dz: 11.0 }, at(27.5, 27.5, 0.0)).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 55.0,
+                dy: 55.0,
+                dz: 11.0,
+            },
+            at(27.5, 27.5, 0.0),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let op = CreateOperation::new(&world, "Op", TOOL, SrcRef::Entity("block".into()), contour(bottom_z));
+    let op = CreateOperation::new(
+        &world,
+        "Op",
+        TOOL,
+        SrcRef::Entity("block".into()),
+        contour(bottom_z),
+    );
     h.execute(&world, op.expect("op"));
     (world, h)
 }
@@ -93,15 +129,26 @@ fn default_document() -> (World, History) {
 /// (Top of Model, Bottom of Model) as `setup` resolves them.
 fn model_refs(world: &World, setup: Option<&str>) -> (Option<f64>, Option<f64>) {
     let z = |r| operation::resolve_height(world, setup, None, Height::of(r, 0.0));
-    (z(HeightReference::TopOfModel), z(HeightReference::BottomOfModel))
+    (
+        z(HeightReference::TopOfModel),
+        z(HeightReference::BottomOfModel),
+    )
 }
 
 /// Generate "Op" and read its path's signature and lowest Z.
 fn generated(world: &World, h: &mut History) -> (u64, f64) {
-    h.execute(world, GenerateOperation::new(world, "Op").expect("generates"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, "Op").expect("generates"),
+    );
     let e = model::find_by_name(world, "Op").expect("op");
     let tp = model::toolpath_of(world, &e).expect("a path");
-    let low = tp.path.moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min);
+    let low = tp
+        .path
+        .moves
+        .iter()
+        .flat_map(|m| [m.from.z, m.to.z])
+        .fold(f64::INFINITY, f64::min);
     (tp.path_sig(), low)
 }
 
@@ -109,7 +156,13 @@ fn generated(world: &World, h: &mut History) -> (u64, f64) {
 /// under the part, its fixed jaw on the stock's +y face.
 fn vise_below(world: &World, h: &mut History, setup: Option<&str>) -> String {
     let p = vise::size("5 in").expect("5 in").params(55.0);
-    let cmd = InsertVise::new(world, &p, setup, VisePlacement::At(at(27.5, 55.0, 2.0 - p.jaw_height))).expect("vise");
+    let cmd = InsertVise::new(
+        world,
+        &p,
+        setup,
+        VisePlacement::At(at(27.5, 55.0, 2.0 - p.jaw_height)),
+    )
+    .expect("vise");
     let name = cmd.name().to_owned();
     h.execute(world, cmd);
     name
@@ -120,12 +173,23 @@ fn a_vise_under_the_part_leaves_bottom_of_model_at_the_part_and_the_path_unchang
     let (bare, mut hb) = default_document();
     assert_eq!(model_refs(&bare, None), (Some(PART_TOP), Some(PART_BOTTOM)));
     let (sig, low) = generated(&bare, &mut hb);
-    assert!((low - PART_BOTTOM).abs() < 1e-6, "the bare contour bottoms at the part: {low}");
+    assert!(
+        (low - PART_BOTTOM).abs() < 1e-6,
+        "the bare contour bottoms at the part: {low}"
+    );
 
     let (world, mut h) = default_document();
     vise_below(&world, &mut h, None);
-    assert_eq!(model_refs(&world, None), (Some(PART_TOP), Some(PART_BOTTOM)), "the vise base is not the model bottom");
-    assert_eq!(generated(&world, &mut h), (sig, low), "the vise changes nothing in the path");
+    assert_eq!(
+        model_refs(&world, None),
+        (Some(PART_TOP), Some(PART_BOTTOM)),
+        "the vise base is not the model bottom"
+    );
+    assert_eq!(
+        generated(&world, &mut h),
+        (sig, low),
+        "the vise changes nothing in the path"
+    );
 }
 
 #[test]
@@ -135,9 +199,19 @@ fn a_vise_fitted_to_the_stock_leaves_top_of_model_at_the_part_not_the_jaw_tops()
     let cmd = InsertVise::new(&world, &p, None, VisePlacement::FitStock).expect("fits");
     let name = cmd.name().to_owned();
     h.execute(&world, cmd);
-    let jaws = model::find_by_name(&world, &name).and_then(|e| model::entity_world_aabb(&world, &e)).expect("vise box");
-    assert!(jaws.max.z > PART_TOP + 1.0, "the jaws stand over the part: {}", jaws.max.z);
-    assert_eq!(model_refs(&world, None), (Some(PART_TOP), Some(PART_BOTTOM)), "the jaw tops are not the model top");
+    let jaws = model::find_by_name(&world, &name)
+        .and_then(|e| model::entity_world_aabb(&world, &e))
+        .expect("vise box");
+    assert!(
+        jaws.max.z > PART_TOP + 1.0,
+        "the jaws stand over the part: {}",
+        jaws.max.z
+    );
+    assert_eq!(
+        model_refs(&world, None),
+        (Some(PART_TOP), Some(PART_BOTTOM)),
+        "the jaw tops are not the model top"
+    );
     let (_, low) = generated(&world, &mut h);
     assert!((low - PART_BOTTOM).abs() < 1e-6, "{low}");
 }
@@ -148,13 +222,27 @@ fn a_vise_declared_in_setup_two_does_not_move_setup_ones_heights() {
     let want = generated(&bare, &mut hb);
 
     let (world, mut h) = default_document();
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
     vise_below(&world, &mut h, Some("Setup2"));
     for s in [None, Some("Setup1"), Some("Setup2")] {
-        assert_eq!(model_refs(&world, s), (Some(PART_TOP), Some(PART_BOTTOM)), "setup {s:?}");
+        assert_eq!(
+            model_refs(&world, s),
+            (Some(PART_TOP), Some(PART_BOTTOM)),
+            "setup {s:?}"
+        );
     }
-    assert_eq!(generated(&world, &mut h), want, "Setup1's contour is the bare one");
+    assert_eq!(
+        generated(&world, &mut h),
+        want,
+        "Setup1's contour is the bare one"
+    );
 }
 
 #[test]
@@ -162,16 +250,53 @@ fn a_soft_jaw_a_plate_and_a_tagged_mesh_fixture_are_not_the_model() {
     let (world, mut h) = default_document();
     // A soft jaw standing 2 in tall from Z 0, over the part's top.
     let jaw = Accessory::default_of("soft_jaw").expect("soft jaw");
-    h.execute(&world, InsertAccessory::new(&world, &jaw, None, AccessoryPlacement::At(at(27.5, 55.0, 0.0))).expect("soft jaw"));
+    h.execute(
+        &world,
+        InsertAccessory::new(
+            &world,
+            &jaw,
+            None,
+            AccessoryPlacement::At(at(27.5, 55.0, 0.0)),
+        )
+        .expect("soft jaw"),
+    );
     // A dowel plate under the stock (its frame's origin on its top face).
     let plate = plate::preset("300 x 300 mm").expect("preset").params();
-    h.execute(&world, InsertPlate::new(&world, &plate, None, PlatePlacement::At(at(-122.5, -122.5, 0.0))).expect("plate"));
+    h.execute(
+        &world,
+        InsertPlate::new(
+            &world,
+            &plate,
+            None,
+            PlatePlacement::At(at(-122.5, -122.5, 0.0)),
+        )
+        .expect("plate"),
+    );
     // An imported clamp body, tagged a fixture: below and above the part.
-    h.execute(&world, ImportModel::from_mesh("Riser", cube(Point3::new(-20.0, -20.0, -60.0), Point3::new(75.0, 75.0, -30.0))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "Riser",
+            cube(
+                Point3::new(-20.0, -20.0, -60.0),
+                Point3::new(75.0, 75.0, -30.0),
+            ),
+        ),
+    );
     h.execute(&world, TagFixture::new(&world, "Riser", None).expect("tag"));
-    h.execute(&world, ImportModel::from_mesh("Clamp", cube(Point3::new(60.0, 0.0, 0.0), Point3::new(70.0, 10.0, 80.0))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "Clamp",
+            cube(Point3::new(60.0, 0.0, 0.0), Point3::new(70.0, 10.0, 80.0)),
+        ),
+    );
     h.execute(&world, TagFixture::new(&world, "Clamp", None).expect("tag"));
-    assert_eq!(model_refs(&world, None), (Some(PART_TOP), Some(PART_BOTTOM)), "no fixture is the model");
+    assert_eq!(
+        model_refs(&world, None),
+        (Some(PART_TOP), Some(PART_BOTTOM)),
+        "no fixture is the model"
+    );
     let (_, low) = generated(&world, &mut h);
     assert!((low - PART_BOTTOM).abs() < 1e-6, "{low}");
 }
@@ -190,7 +315,12 @@ fn the_collision_check_still_sees_the_vise() {
     let (_, low) = generated(&world, &mut h);
     assert!((low - (PART_BOTTOM - 3.0)).abs() < 1e-6, "{low}");
     let problems = posting::verification_gate(&world);
-    assert!(problems.iter().any(|p| p.starts_with("Op:") && p.contains("strikes a fixture")), "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("Op:") && p.contains("strikes a fixture")),
+        "{problems:?}"
+    );
 }
 
 #[test]
@@ -201,14 +331,28 @@ fn the_collision_check_passes_the_bare_contour_with_the_vise_under_the_part() {
     // The stock stands between the jaws (X and Y 0..55), held by its lowest
     // 2 mm with nothing under it: the user says so, or the seat holds (#8378).
     let (world, mut h) = default_document();
-    let between = SetStock::new(&world, StockShape::Box { dx: 55.0, dy: 55.0, dz: 11.0 }, at(27.5, 27.5, 0.0));
+    let between = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 55.0,
+            dy: 55.0,
+            dz: 11.0,
+        },
+        at(27.5, 27.5, 0.0),
+    );
     h.execute(&world, between.expect("stock"));
     let vise = vise_below(&world, &mut h, None);
     let (_, low) = generated(&world, &mut h);
     assert!((low - PART_BOTTOM).abs() < 1e-6, "{low}");
     let problems = posting::verification_gate(&world);
-    assert!(problems.len() == 1 && problems[0].contains("over its floor"), "only the seat: {problems:?}");
-    h.execute(&world, ConfirmHang::new(&world, &vise).expect("the jaws touch it"));
+    assert!(
+        problems.len() == 1 && problems[0].contains("over its floor"),
+        "only the seat: {problems:?}"
+    );
+    h.execute(
+        &world,
+        ConfirmHang::new(&world, &vise).expect("the jaws touch it"),
+    );
     let problems = posting::verification_gate(&world);
     assert!(problems.is_empty(), "{problems:?}");
 }
@@ -219,14 +363,32 @@ fn a_tilted_setup_reads_the_part_in_its_own_frame_with_a_vise_present() {
     // 50 mm side is now the Z span (-18..32), not the world's 4..10. The
     // vise changes nothing in that frame.
     let (world, mut h) = default_document();
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]).expect("align"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]).expect("align"),
+    );
     let tilted = model_refs(&world, Some("Setup1"));
-    let (Some(top), Some(bottom)) = tilted else { panic!("both references resolve: {tilted:?}") };
-    assert!((top - bottom - 50.0).abs() < 1e-6, "the 50 mm side stands up: {bottom}..{top}");
-    assert!((top - 32.0).abs() < 1e-6 && (bottom + 18.0).abs() < 1e-6, "Z -18..32: {bottom}..{top}");
+    let (Some(top), Some(bottom)) = tilted else {
+        panic!("both references resolve: {tilted:?}")
+    };
+    assert!(
+        (top - bottom - 50.0).abs() < 1e-6,
+        "the 50 mm side stands up: {bottom}..{top}"
+    );
+    assert!(
+        (top - 32.0).abs() < 1e-6 && (bottom + 18.0).abs() < 1e-6,
+        "Z -18..32: {bottom}..{top}"
+    );
     vise_below(&world, &mut h, Some("Setup1"));
-    assert_eq!(model_refs(&world, Some("Setup1")), tilted, "the vise is not the tilted part");
+    assert_eq!(
+        model_refs(&world, Some("Setup1")),
+        tilted,
+        "the vise is not the tilted part"
+    );
 }
 
 #[test]
@@ -238,7 +400,11 @@ fn with_only_fixtures_left_the_model_heights_refuse_no_model_loaded() {
     h.execute(&world, TagFixture::new(&world, "block", None).expect("tag"));
     assert_eq!(model_refs(&world, None), (None, None));
     for r in [HeightReference::TopOfModel, HeightReference::BottomOfModel] {
-        assert_eq!(operation::missing_source(&world, None, None, r), Some("no model loaded"), "{r:?}");
+        assert_eq!(
+            operation::missing_source(&world, None, None, r),
+            Some("no model loaded"),
+            "{r:?}"
+        );
     }
     let err = match GenerateOperation::new(&world, "Op") {
         Ok(_) => panic!("generate must refuse with no part"),

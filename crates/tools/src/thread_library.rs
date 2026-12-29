@@ -58,7 +58,10 @@ impl ThreadSeries {
     /// True for inch-based Unified series whose pitch is stated in TPI.
     #[must_use]
     pub const fn is_unified(self) -> bool {
-        matches!(self, ThreadSeries::Unc | ThreadSeries::Unf | ThreadSeries::Unef)
+        matches!(
+            self,
+            ThreadSeries::Unc | ThreadSeries::Unf | ThreadSeries::Unef
+        )
     }
 }
 

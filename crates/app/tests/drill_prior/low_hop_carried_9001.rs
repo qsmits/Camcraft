@@ -82,24 +82,60 @@ fn hop(d: &mut Doc, holes: [Hole; 2]) -> (Vec<Warning>, usize, Result<(), String
 }
 
 /// The same with the hop at Z`low`, and the first and the last rapid at Z`clearance`. The holder starts 12 mm over the hop.
-fn hop_from(d: &mut Doc, holes: [Hole; 2], low: f64, clearance: f64) -> (Vec<Warning>, usize, Result<(), String>) {
+fn hop_from(
+    d: &mut Doc,
+    holes: [Hole; 2],
+    low: f64,
+    clearance: f64,
+) -> (Vec<Warning>, usize, Result<(), String>) {
     let w = &d.world;
-    let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 20.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
-    d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
+    let tool = Tool {
+        diameter: 6.0,
+        flute_len: 8.0,
+        shank_d: 6.0,
+        shank_len: 4.0,
+        holder_d: 20.0,
+        holder_len: 25.0,
+        ..catalog_tool("DR-0600")
+    };
+    d.history
+        .execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
     let mut params = drill(0.0, low, 3.0);
-    if let OpParams::Drill { holes: at, clearance_z, .. } = &mut params {
+    if let OpParams::Drill {
+        holes: at,
+        clearance_z,
+        ..
+    } = &mut params
+    {
         *clearance_z = Height::fixed(clearance);
         for (hole, (x, y)) in at.iter_mut().zip(holes) {
             hole.xy = Point2::new(x, y);
         }
     }
     d.add("Drill1", "Drill", SrcRef::Entity("part".into()), params);
-    let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
+    let tp = model::toolpath_of(
+        &d.world,
+        &model::find_by_name(&d.world, "Drill1").expect("op"),
+    )
+    .expect("path");
     let long = |m: &camcraft_app::cl::Move| {
-        m.kind == MoveKind::Rapid && m.from.z.min(m.to.z) == low && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 20.0
+        m.kind == MoveKind::Rapid
+            && m.from.z.min(m.to.z) == low
+            && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 20.0
     };
-    let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid at Retract");
-    (tp.warnings.clone(), link, posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
+    let link = tp
+        .path
+        .moves
+        .iter()
+        .position(long)
+        .expect("a hole-to-hole rapid at Retract");
+    (
+        tp.warnings.clone(),
+        link,
+        posting::post_setup_unwritten(&d.world)
+            .map(|_| ())
+            .map_err(|e| format!("{e:?}")),
+    )
 }
 
 /// The hop alone is named, and the post refuses it.
@@ -108,8 +144,20 @@ fn refused(what: &str, mut d: Doc, holes: [Hole; 2]) {
 }
 
 fn is_refused(what: &str, (warns, link, posted): (Vec<Warning>, usize, Result<(), String>)) {
-    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }], "{what}");
-    assert!(posted.is_err_and(|e| e.contains(&format!("shank/holder at move {link}"))), "{what}");
+    assert_eq!(
+        warns,
+        vec![Warning::ShankHit {
+            at: link,
+            part: false,
+            point: None,
+            short_mm: 0.0
+        }],
+        "{what}"
+    );
+    assert!(
+        posted.is_err_and(|e| e.contains(&format!("shank/holder at move {link}"))),
+        "{what}"
+    );
 }
 
 fn posts(what: &str, mut d: Doc, holes: [Hole; 2]) {
@@ -128,21 +176,41 @@ fn declaring(mut d: Doc, shape: StockShape) -> Doc {
 #[test]
 fn a_holder_through_the_carried_round_holds_the_post() {
     refused("no declared block", round(), front(0.5));
-    refused("a declared block that is narrower", declaring(round(), full(100.0, 60.0, 30.0)), front(0.5));
-    refused("the same round declared", declaring(round(), ROUND), front(0.5));
+    refused(
+        "a declared block that is narrower",
+        declaring(round(), full(100.0, 60.0, 30.0)),
+        front(0.5),
+    );
+    refused(
+        "the same round declared",
+        declaring(round(), ROUND),
+        front(0.5),
+    );
 }
 
 #[test]
 fn a_holder_through_the_empty_corner_of_the_box_posts() {
     posts("no declared block", round(), corner(1.0));
-    posts("a declared block that is narrower", declaring(round(), full(100.0, 60.0, 30.0)), corner(1.0));
-    posts("the same round declared", declaring(round(), ROUND), corner(1.0));
+    posts(
+        "a declared block that is narrower",
+        declaring(round(), full(100.0, 60.0, 30.0)),
+        corner(1.0),
+    );
+    posts(
+        "the same round declared",
+        declaring(round(), ROUND),
+        corner(1.0),
+    );
 }
 
 /// A block that Setup2 declares in that corner is material.
 #[test]
 fn a_holder_through_a_block_declared_in_the_empty_corner_holds_the_post() {
-    refused("a declared block over the corner", declaring(round(), full(100.0, 100.0, 30.0)), corner(1.0));
+    refused(
+        "a declared block over the corner",
+        declaring(round(), full(100.0, 100.0, 30.0)),
+        corner(1.0),
+    );
 }
 
 /// Setup3 takes the round through Setup2, and only Setup2 declares the block in
@@ -173,7 +241,12 @@ fn a_corner_that_only_a_middle_setup_declares_is_held_by_the_carry() {
 fn an_operation_ahead_in_the_setup_changes_neither() {
     let cut = || {
         let mut d = round();
-        d.add("Ahead", "Mill", SrcRef::Stock, super::declared_over_9073::channel());
+        d.add(
+            "Ahead",
+            "Mill",
+            SrcRef::Stock,
+            super::declared_over_9073::channel(),
+        );
         d
     };
     posts("clear", cut(), corner(1.0));
@@ -187,7 +260,10 @@ fn a_turned_box_is_read_as_it_stands() {
     let doc = || {
         let mut d = Doc::new(30.0, None);
         let w = &d.world;
-        d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 45.0]).expect("turn"));
+        d.history.execute(
+            w,
+            AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 45.0]).expect("turn"),
+        );
         d
     };
     for side in [1.0, -1.0] {
@@ -206,12 +282,29 @@ fn a_stock_of_unknown_shape_keeps_the_finding_of_its_box() {
     posts("over the low half", from_step(), past(1.0));
     // The model is a part of the setup too, so its own law also names this hop.
     let (warns, link, _) = hop(&mut from_step(), past(-1.0));
-    assert!(warns.contains(&Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }), "through the high half: {warns:?}");
+    assert!(
+        warns.contains(&Warning::ShankHit {
+            at: link,
+            part: false,
+            point: None,
+            short_mm: 0.0
+        }),
+        "through the high half: {warns:?}"
+    );
     let mut d = from_step();
     let w = &d.world;
-    d.history.execute(w, DeleteEntity::new(w, "blank").expect("delete"));
+    d.history
+        .execute(w, DeleteEntity::new(w, "blank").expect("delete"));
     let (warns, link, posted) = hop(&mut d, past(1.0));
-    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }]);
+    assert_eq!(
+        warns,
+        vec![Warning::ShankHit {
+            at: link,
+            part: false,
+            point: None,
+            short_mm: 0.0
+        }]
+    );
     assert!(posted.is_err());
 }
 
@@ -228,8 +321,18 @@ fn a_new_shape_in_the_same_bounds_reads_stale() {
     d.activate("Setup2");
     assert!(!d.fresh("Drill1"), "the corner is material now");
     d.generate("Drill1");
-    let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
-    assert!(tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "{:?}", tp.warnings);
+    let tp = model::toolpath_of(
+        &d.world,
+        &model::find_by_name(&d.world, "Drill1").expect("op"),
+    )
+    .expect("path");
+    assert!(
+        tp.warnings
+            .iter()
+            .any(|w| matches!(w, Warning::ShankHit { .. })),
+        "{:?}",
+        tp.warnings
+    );
 }
 
 /// A 3+2 plane reads the round in its own frame. Seen from the side, the round
@@ -238,21 +341,43 @@ fn a_new_shape_in_the_same_bounds_reads_stale() {
 /// At X60 it goes through the box only: the round there is less than 27 mm deep.
 #[test]
 fn a_low_hop_in_a_tilted_plane_is_read_against_the_round() {
-    let lean = Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] };
-    let mid = lean.frame().expect("frame").to_local(Point3::new(0.0, 0.0, 15.0));
+    let lean = Tilt {
+        basis_version: 1,
+        a_deg: 90.0,
+        b_deg: 0.0,
+        origin: [0.0; 3],
+    };
+    let mid = lean
+        .frame()
+        .expect("frame")
+        .to_local(Point3::new(0.0, 0.0, 15.0));
     // A finding counts the moves of the plane's own path, where an arc is one
     // move: there the three hops from level to level are 10 moves apart. The
     // feeds are named for the box, with or without this law.
     let hops_named = |x: f64| {
         let mut d = declaring(round(), full(100.0, 40.0, 30.0));
         let mut params = disc_at(x, mid.y);
-        if let OpParams::Circular { tilt, retract_z, .. } = &mut params {
+        if let OpParams::Circular {
+            tilt, retract_z, ..
+        } = &mut params
+        {
             (*tilt, *retract_z) = (Some(lean), Some(Height::fixed(16.0)));
         }
         d.add("Disc", "Short", SrcRef::Stock, params);
         let warns = d.verdict().1;
-        [10, 20, 30].map(|at| warns.contains(&Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }))
+        [10, 20, 30].map(|at| {
+            warns.contains(&Warning::ShankHit {
+                at,
+                part: false,
+                point: None,
+                short_mm: 0.0,
+            })
+        })
     };
-    assert_eq!(hops_named(50.0), [true; 3], "the holder goes through the round");
+    assert_eq!(
+        hops_named(50.0),
+        [true; 3],
+        "the holder goes through the round"
+    );
     assert_eq!(hops_named(60.0), [false; 3], "the holder is over the round");
 }

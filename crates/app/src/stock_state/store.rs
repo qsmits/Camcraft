@@ -55,7 +55,9 @@ impl Pending {
         };
         // Charge payload, Arc header, and the slot and tail table records.
         // The extra record allowances cover bucket slack and control bytes.
-        let bytes = payload.saturating_add(2 * size_of::<usize>() + 2 * size_of::<(Slot, Entry)>() + 4 * size_of::<Slot>());
+        let bytes = payload.saturating_add(
+            2 * size_of::<usize>() + 2 * size_of::<(Slot, Entry)>() + 4 * size_of::<Slot>(),
+        );
         if bytes > self.budget {
             return;
         }
@@ -71,14 +73,30 @@ impl Pending {
 
 impl ChainStore {
     pub(super) fn new(budget: usize) -> Self {
-        Self { cache: Mutex::default(), paths: Mutex::default(), budget, op_sweeps: AtomicUsize::new(0), chain_misses: AtomicUsize::new(0) }
+        Self {
+            cache: Mutex::default(),
+            paths: Mutex::default(),
+            budget,
+            op_sweeps: AtomicUsize::new(0),
+            chain_misses: AtomicUsize::new(0),
+        }
     }
 
     pub(super) fn pending(&self) -> Pending {
-        Pending { entries: VecDeque::new(), budget: self.budget, bytes: 0 }
+        Pending {
+            entries: VecDeque::new(),
+            budget: self.budget,
+            bytes: 0,
+        }
     }
 
-    pub(super) fn deepest(&self, kind: Kind, root: u64, keys: &[u64], batch: bool) -> Option<(usize, State)> {
+    pub(super) fn deepest(
+        &self,
+        kind: Kind,
+        root: u64,
+        keys: &[u64],
+        batch: bool,
+    ) -> Option<(usize, State)> {
         let mut cache = self.cache.lock().ok()?;
         let tick = cache.next_tick();
         let last = keys.len().checked_sub(1)?;
@@ -101,13 +119,23 @@ impl ChainStore {
         None
     }
 
-    pub(super) fn publish(&self, kind: Kind, root: u64, tail: u64, pending: Pending) -> Result<(), Cancel> {
+    pub(super) fn publish(
+        &self,
+        kind: Kind,
+        root: u64,
+        tail: u64,
+        pending: Pending,
+    ) -> Result<(), Cancel> {
         let mut evicted = Vec::new();
         if let Ok(mut cache) = self.cache.lock() {
             camcraft_motion::cancel::check_inner()?;
             let group = (kind, root);
             let tail = (kind, tail);
-            if pending.entries.back().is_some_and(|(slot, _, _)| *slot == tail) {
+            if pending
+                .entries
+                .back()
+                .is_some_and(|(slot, _, _)| *slot == tail)
+            {
                 cache.tails.insert(group, tail);
             }
             for (slot, state, bytes) in pending.entries {
@@ -123,7 +151,15 @@ impl ChainStore {
                 }
                 let touched = cache.next_tick();
                 cache.bytes += bytes;
-                cache.entries.insert(slot, Entry { state, bytes, touched, group });
+                cache.entries.insert(
+                    slot,
+                    Entry {
+                        state,
+                        bytes,
+                        touched,
+                        group,
+                    },
+                );
             }
             // Eviction can remove a group while its new tail is pending.
             if cache.entries.contains_key(&tail) {
@@ -137,8 +173,16 @@ impl ChainStore {
     }
 
     /// The path under `key` that another plan holds, or the one of `copy`.
-    pub(super) fn path(&self, key: u64, copy: impl FnOnce() -> Option<Vec<Move>>) -> Option<Arc<[Move]>> {
-        let held = self.paths.lock().ok().and_then(|paths| paths.get(&key).and_then(Weak::upgrade));
+    pub(super) fn path(
+        &self,
+        key: u64,
+        copy: impl FnOnce() -> Option<Vec<Move>>,
+    ) -> Option<Arc<[Move]>> {
+        let held = self
+            .paths
+            .lock()
+            .ok()
+            .and_then(|paths| paths.get(&key).and_then(Weak::upgrade));
         if held.is_some() {
             return held;
         }
@@ -192,7 +236,9 @@ impl Cache {
     fn oldest(&self) -> Option<Slot> {
         // Keep the latest consumed tail of each lattice and grid kind
         // while it fits. The budget wins if live tails alone exceed it.
-        self.entries.iter().min_by_key(|(slot, e)| (self.tails.get(&e.group) == Some(*slot), e.touched))
+        self.entries
+            .iter()
+            .min_by_key(|(slot, e)| (self.tails.get(&e.group) == Some(*slot), e.touched))
             .map(|(slot, _)| *slot)
     }
 
@@ -212,14 +258,20 @@ impl Cache {
 static WORLDS: Mutex<BTreeMap<usize, Option<Arc<ChainStore>>>> = Mutex::new(BTreeMap::new());
 
 fn release(world: WorldRef<'_>) {
-    let store = WORLDS.lock().ok().and_then(|mut worlds| worlds.remove(&(world.world_ptr() as usize)));
+    let store = WORLDS
+        .lock()
+        .ok()
+        .and_then(|mut worlds| worlds.remove(&(world.world_ptr() as usize)));
     drop(store);
 }
 
 pub(crate) fn reset(world: &World) {
     let world = world.real_world();
-    let store = WORLDS.lock().ok()
-        .and_then(|mut worlds| worlds.get_mut(&(world.world_ptr() as usize)).and_then(Option::take));
+    let store = WORLDS.lock().ok().and_then(|mut worlds| {
+        worlds
+            .get_mut(&(world.world_ptr() as usize))
+            .and_then(Option::take)
+    });
     drop(store);
 }
 

@@ -48,8 +48,20 @@ pub(crate) fn navigation_bar(
             hint: None,
             why_not: Some("This is the first step."),
         },
-        super::Action { label: forward, kind: super::ActionKind::Primary, enabled: blocked.is_none(), hint: None, why_not: blocked },
-        super::Action { label: "Cancel", kind: super::ActionKind::Secondary, enabled: true, hint: None, why_not: None },
+        super::Action {
+            label: forward,
+            kind: super::ActionKind::Primary,
+            enabled: blocked.is_none(),
+            hint: None,
+            why_not: blocked,
+        },
+        super::Action {
+            label: "Cancel",
+            kind: super::ActionKind::Secondary,
+            enabled: true,
+            hint: None,
+            why_not: None,
+        },
     ];
     match super::action_bar(ui, &actions)? {
         0 => Some(Direction::Back),

@@ -24,9 +24,10 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::{
-    blade_program_warnings, blade_program_warnings_excess, blade_warnings, blade_warnings_excess, form,
-    form_warnings, form_warnings_excess, gouge_tol_on, groove_finish, thread, thread_warnings,
-    thread_warnings_excess, BladeLeg, FormParams, GrooveFinishParams, ThreadParams,
+    BladeLeg, FormParams, GrooveFinishParams, ThreadParams, blade_program_warnings,
+    blade_program_warnings_excess, blade_warnings, blade_warnings_excess, form, form_warnings,
+    form_warnings_excess, gouge_tol_on, groove_finish, thread, thread_warnings,
+    thread_warnings_excess,
 };
 use camcraft_motion::verify::Warning;
 
@@ -48,7 +49,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -65,7 +71,16 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
 /// The blade suite's grooved wall: r 6, a groove 2.4 wide with its
 /// floor at r 4 over stations -6.0 .. -3.6.
 fn grooved() -> Vec<Triangle> {
-    revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, -6.0), (4.0, -6.0), (4.0, -3.6), (6.0, -3.6), (6.0, 40.0), (0.0, 40.0)])
+    revolve(&[
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, -6.0),
+        (4.0, -6.0),
+        (4.0, -3.6),
+        (6.0, -3.6),
+        (6.0, 40.0),
+        (0.0, 40.0),
+    ])
 }
 
 /// The thread suite's bar: a 60-degree V `depth` deep every 2.0 from
@@ -142,7 +157,11 @@ fn groove_path() -> Toolpath {
 
 #[test]
 fn the_tightened_tolerance_is_the_excess_floor() {
-    assert_eq!(gouge_tol_on(TOL, 0.0), TOL, "full fidelity: the tolerance itself");
+    assert_eq!(
+        gouge_tol_on(TOL, 0.0),
+        TOL,
+        "full fidelity: the tolerance itself"
+    );
     assert!((gouge_tol_on(TOL, EXCESS) - (TOL - EXCESS)).abs() < 1e-12);
     // Nothing positive left: the clause reads untightened (the gate refuses).
     for past in [TOL, 0.2, f64::INFINITY] {
@@ -159,23 +178,38 @@ fn a_blade_floor_between_the_two_tolerances_is_convicted_only_on_the_coarse_mode
     // Full fidelity: 0.046 mm under a 0.05 mm tolerance is silent, and
     // an excess of 0 is that verdict exactly.
     assert!(blade_warnings(&bar, &deep, WIDTH, TOL, 0.0).is_empty());
-    assert_eq!(blade_warnings_excess(&bar, &deep, WIDTH, TOL, 0.0, 0.0), blade_warnings(&bar, &deep, WIDTH, TOL, 0.0));
+    assert_eq!(
+        blade_warnings_excess(&bar, &deep, WIDTH, TOL, 0.0, 0.0),
+        blade_warnings(&bar, &deep, WIDTH, TOL, 0.0)
+    );
     // The coarse model: the same floor is past the 0.043 mm left.
     let g = gouge_of(&blade_warnings_excess(&bar, &deep, WIDTH, TOL, 0.0, EXCESS));
-    assert!((g - BETWEEN).abs() < 1e-6, "the gouge is measured, not invented: {g}");
+    assert!(
+        (g - BETWEEN).abs() < 1e-6,
+        "the gouge is measured, not invented: {g}"
+    );
     // A flush groove is never convicted by the tightening - at any
     // excess, including one that uses the whole tolerance.
     for excess in [0.0, EXCESS, 0.049, TOL, 0.5] {
-        assert!(blade_warnings_excess(&bar, &flush, WIDTH, TOL, 0.0, excess).is_empty(), "excess {excess}");
+        assert!(
+            blade_warnings_excess(&bar, &flush, WIDTH, TOL, 0.0, excess).is_empty(),
+            "excess {excess}"
+        );
     }
     // Past the bound the clause reads untightened; a real gouge is
     // convicted at every excess.
     for excess in [TOL, 0.5] {
-        assert!(blade_warnings_excess(&bar, &deep, WIDTH, TOL, 0.0, excess).is_empty(), "excess {excess}");
+        assert!(
+            blade_warnings_excess(&bar, &deep, WIDTH, TOL, 0.0, excess).is_empty(),
+            "excess {excess}"
+        );
     }
     let real = sunk(&flush, 0.3);
     for excess in [0.0, EXCESS, TOL, 0.5] {
-        assert!(gouge_of(&blade_warnings_excess(&bar, &real, WIDTH, TOL, 0.0, excess)) > 0.29, "excess {excess}");
+        assert!(
+            gouge_of(&blade_warnings_excess(&bar, &real, WIDTH, TOL, 0.0, excess)) > 0.29,
+            "excess {excess}"
+        );
     }
 }
 
@@ -188,7 +222,10 @@ fn the_rest_clause_keeps_the_operations_tolerance() {
     assert!(blade_warnings_excess(&bar, &shy, WIDTH, TOL, 0.0, EXCESS).is_empty());
     // ...while 0.06 mm standing rests on either model, by the same number.
     let left = sunk(&flush, -0.06);
-    assert_eq!(blade_warnings_excess(&bar, &left, WIDTH, TOL, 0.0, EXCESS), blade_warnings(&bar, &left, WIDTH, TOL, 0.0));
+    assert_eq!(
+        blade_warnings_excess(&bar, &left, WIDTH, TOL, 0.0, EXCESS),
+        blade_warnings(&bar, &left, WIDTH, TOL, 0.0)
+    );
     assert!(!blade_warnings(&bar, &left, WIDTH, TOL, 0.0).is_empty());
 }
 
@@ -196,12 +233,30 @@ fn the_rest_clause_keeps_the_operations_tolerance() {
 fn the_composed_program_scan_tightens_the_same_way() {
     let (bar, flush) = (grooved(), groove_path());
     let deep = sunk(&flush, BETWEEN);
-    let legs = |p| [BladeLeg { path: p, width: WIDTH }];
+    let legs = |p| {
+        [BladeLeg {
+            path: p,
+            width: WIDTH,
+        }]
+    };
     assert!(blade_program_warnings(&bar, &legs(&deep), TOL).is_empty());
-    assert_eq!(blade_program_warnings_excess(&bar, &legs(&deep), TOL, 0.0), blade_program_warnings(&bar, &legs(&deep), TOL));
-    assert!(gouge_of(&blade_program_warnings_excess(&bar, &legs(&deep), TOL, EXCESS)) > 0.045);
+    assert_eq!(
+        blade_program_warnings_excess(&bar, &legs(&deep), TOL, 0.0),
+        blade_program_warnings(&bar, &legs(&deep), TOL)
+    );
+    assert!(
+        gouge_of(&blade_program_warnings_excess(
+            &bar,
+            &legs(&deep),
+            TOL,
+            EXCESS
+        )) > 0.045
+    );
     assert!(blade_program_warnings_excess(&bar, &legs(&flush), TOL, EXCESS).is_empty());
-    assert!(blade_program_warnings_excess(&bar, &legs(&deep), TOL, TOL).is_empty(), "past the bound: untightened");
+    assert!(
+        blade_program_warnings_excess(&bar, &legs(&deep), TOL, TOL).is_empty(),
+        "past the bound: untightened"
+    );
 }
 
 #[test]
@@ -228,20 +283,38 @@ fn a_thread_cut_between_the_two_tolerances_is_convicted_only_on_the_coarse_model
         (thread(&model, &p).expect("the thread cuts"), p.insert_width)
     };
     let (deep, w) = run(1.2 + BETWEEN);
-    assert!(thread_warnings(&model, &deep, w, 60.0, TOL).is_empty(), "inside the plain tolerance");
-    assert_eq!(thread_warnings_excess(&model, &deep, w, 60.0, TOL, 0.0), thread_warnings(&model, &deep, w, 60.0, TOL));
+    assert!(
+        thread_warnings(&model, &deep, w, 60.0, TOL).is_empty(),
+        "inside the plain tolerance"
+    );
+    assert_eq!(
+        thread_warnings_excess(&model, &deep, w, 60.0, TOL, 0.0),
+        thread_warnings(&model, &deep, w, 60.0, TOL)
+    );
     let g = gouge_of(&thread_warnings_excess(&model, &deep, w, 60.0, TOL, EXCESS));
-    assert!(g > TOL - EXCESS && g <= TOL, "convicted by the tightened clause: {g}");
-    assert!(thread_warnings_excess(&model, &deep, w, 60.0, TOL, TOL).is_empty(), "past the bound: untightened");
+    assert!(
+        g > TOL - EXCESS && g <= TOL,
+        "convicted by the tightened clause: {g}"
+    );
+    assert!(
+        thread_warnings_excess(&model, &deep, w, 60.0, TOL, TOL).is_empty(),
+        "past the bound: untightened"
+    );
     // The matched thread is silent on the coarse model too.
     let (flush, w) = run(1.2);
     for excess in [0.0, EXCESS, 0.049, TOL] {
-        assert!(thread_warnings_excess(&model, &flush, w, 60.0, TOL, excess).is_empty(), "excess {excess}");
+        assert!(
+            thread_warnings_excess(&model, &flush, w, 60.0, TOL, excess).is_empty(),
+            "excess {excess}"
+        );
     }
     // A 0.3 overcut gouges at every excess.
     let (real, w) = run(1.5);
     for excess in [0.0, EXCESS, TOL] {
-        assert!(gouge_of(&thread_warnings_excess(&model, &real, w, 60.0, TOL, excess)) >= 0.25, "excess {excess}");
+        assert!(
+            gouge_of(&thread_warnings_excess(&model, &real, w, 60.0, TOL, excess)) >= 0.25,
+            "excess {excess}"
+        );
     }
 }
 
@@ -260,16 +333,34 @@ fn a_crown_sunk_between_the_two_tolerances_is_convicted_only_on_the_coarse_model
     };
     let flush = form(&model, &p).expect("a modeled valley is form work");
     let deep = sunk(&flush, BETWEEN);
-    assert!(form_warnings(&model, &deep, 4.0, 6.0, TOL).is_empty(), "inside the plain tolerance");
-    assert_eq!(form_warnings_excess(&model, &deep, 4.0, 6.0, TOL, 0.0), form_warnings(&model, &deep, 4.0, 6.0, TOL));
+    assert!(
+        form_warnings(&model, &deep, 4.0, 6.0, TOL).is_empty(),
+        "inside the plain tolerance"
+    );
+    assert_eq!(
+        form_warnings_excess(&model, &deep, 4.0, 6.0, TOL, 0.0),
+        form_warnings(&model, &deep, 4.0, 6.0, TOL)
+    );
     let g = gouge_of(&form_warnings_excess(&model, &deep, 4.0, 6.0, TOL, EXCESS));
-    assert!(g > TOL - EXCESS && g <= TOL, "convicted by the tightened clause: {g}");
+    assert!(
+        g > TOL - EXCESS && g <= TOL,
+        "convicted by the tightened clause: {g}"
+    );
     for excess in [0.0, EXCESS, 0.049, TOL] {
-        assert!(form_warnings_excess(&model, &flush, 4.0, 6.0, TOL, excess).is_empty(), "excess {excess}");
+        assert!(
+            form_warnings_excess(&model, &flush, 4.0, 6.0, TOL, excess).is_empty(),
+            "excess {excess}"
+        );
     }
-    assert!(form_warnings_excess(&model, &deep, 4.0, 6.0, TOL, TOL).is_empty(), "past the bound: untightened");
+    assert!(
+        form_warnings_excess(&model, &deep, 4.0, 6.0, TOL, TOL).is_empty(),
+        "past the bound: untightened"
+    );
     let real = sunk(&flush, 0.3);
     for excess in [0.0, EXCESS, TOL] {
-        assert!(gouge_of(&form_warnings_excess(&model, &real, 4.0, 6.0, TOL, excess)) > 0.29, "excess {excess}");
+        assert!(
+            gouge_of(&form_warnings_excess(&model, &real, 4.0, 6.0, TOL, excess)) > 0.29,
+            "excess {excess}"
+        );
     }
 }

@@ -1,4 +1,4 @@
-﻿//! The rotation-axis finder of the rotary kinds (M5.1 stage E). A
+//! The rotation-axis finder of the rotary kinds (M5.1 stage E). A
 //! turned part is a SURFACE OF REVOLUTION, and the classical law for
 //! one is written by its normals: every surface normal line meets the
 //! axis (on a cylinder it meets it squarely, on a cone or a bowl
@@ -134,12 +134,22 @@ pub(super) fn report_of(data: &[Datum], a_total: f64) -> Result<Fit, GenError> {
     }
     let poles = super::axis_poles::candidates(data, a_total);
     // The directions the consensus pass retries when none passes (#113).
-    let dirs: Vec<Point3> = if iso { Vec::new() } else { cands.iter().chain(&poles).copied().collect() };
-    let tries = cands.into_iter().map(|c| try_axis(data, c, a_total).map(|s| (s, false)));
-    let tries = tries.chain(poles.into_iter().map(|c| super::axis_poles::try_pole(data, c, a_total, iso).map(|s| (s, true))));
+    let dirs: Vec<Point3> = if iso {
+        Vec::new()
+    } else {
+        cands.iter().chain(&poles).copied().collect()
+    };
+    let tries = cands
+        .into_iter()
+        .map(|c| try_axis(data, c, a_total).map(|s| (s, false)));
+    let tries = tries.chain(
+        poles
+            .into_iter()
+            .map(|c| super::axis_poles::try_pole(data, c, a_total, iso).map(|s| (s, true))),
+    );
     let mut best: Option<((f64, Axis), bool)> = None;
     for sol in tries.flatten() {
-        if best.as_ref().is_none_or(|((r, _), _)| sol.0 .0 < *r) {
+        if best.as_ref().is_none_or(|((r, _), _)| sol.0.0 < *r) {
             best = Some(sol);
         }
     }
@@ -248,11 +258,13 @@ pub(super) fn try_axis(data: &[Datum], u0: Point3, a_total: f64) -> Option<(f64,
 /// so a stated line and the line the fit would read agree bit for bit.
 pub(super) fn signed(u0: Point3) -> Option<Point3> {
     let u = unit(u0)?;
-    Some(if u.z < 0.0 || (u.z == 0.0 && (u.x < 0.0 || (u.x == 0.0 && u.y < 0.0))) {
-        Point3::new(-u.x, -u.y, -u.z)
-    } else {
-        u
-    })
+    Some(
+        if u.z < 0.0 || (u.z == 0.0 && (u.x < 0.0 || (u.x == 0.0 && u.y < 0.0))) {
+            Point3::new(-u.x, -u.y, -u.z)
+        } else {
+            u
+        },
+    )
 }
 
 /// The least-squares axis LINE about direction `u0` (signed
@@ -335,7 +347,13 @@ pub(super) fn judge(data: &[Datum], ax: Axis, rho: f64, a_total: f64) -> Option<
 
 /// [`judge`] with the concurrency share `ok_share` asked in place of
 /// [`OK_SHARE`] (the consensus gate of `axis_consensus.rs`).
-pub(super) fn judge_at(data: &[Datum], ax: Axis, rho: f64, a_total: f64, ok_share: f64) -> Option<f64> {
+pub(super) fn judge_at(
+    data: &[Datum],
+    ax: Axis,
+    rho: f64,
+    a_total: f64,
+    ok_share: f64,
+) -> Option<f64> {
     judge_admitting(data, ax, rho, a_total, ok_share, &[])
 }
 
@@ -389,7 +407,8 @@ pub(super) fn judge_admitting(
     // the axis whose line misses by less than half its own size. An
     // off-axis boss's facets miss by far more than their size.
     let meets = data.iter().filter(|d| {
-        super::axis_robust::dist(d, ax).is_some_and(|e| e <= tol) || super::axis_point::faces_axis(d, ax)
+        super::axis_robust::dist(d, ax).is_some_and(|e| e <= tol)
+            || super::axis_point::faces_axis(d, ax)
     });
     if widest_skip(meets.map(|d| d.n), u)? > skip_budget() {
         return None;

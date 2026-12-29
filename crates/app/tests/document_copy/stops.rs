@@ -8,7 +8,10 @@ use std::time::{Duration, Instant};
 
 use camcraft_app::commands::{History, SetSetupPost};
 use camcraft_app::document_copy::Staged;
-use camcraft_app::posting::job::{check_hold, check_with_inputs, publish, Checked, HoldChecked, Inputs, PostRequest, Stage, Watch, CANCELLED};
+use camcraft_app::posting::job::{
+    CANCELLED, Checked, HoldChecked, Inputs, PostRequest, Stage, Watch, check_hold,
+    check_with_inputs, publish,
+};
 use camcraft_app::posting::{op_streams, sim_clause};
 use camcraft_app::schema::PostRef;
 use camcraft_post::watch::Scope;
@@ -23,19 +26,37 @@ fn program(dir: &Path) -> PostRequest {
 }
 
 fn each_op(dir: &Path) -> PostRequest {
-    PostRequest::PerOp { dir: dir.to_path_buf(), program: "job".into() }
+    PostRequest::PerOp {
+        dir: dir.to_path_buf(),
+        program: "job".into(),
+    }
 }
 
 /// `request` checked on a worker, under `watch`.
 fn checked(live: &World, request: PostRequest, watch: &Arc<Watch>) -> Checked {
-    let (staged, inputs, watch) = (Staged::of(live).expect("copyable"), Inputs::capture(live, &request), Arc::clone(watch));
-    std::thread::spawn(move || check_with_inputs(staged, request, None, inputs, watch)).join().expect("the worker ends")
+    let (staged, inputs, watch) = (
+        Staged::of(live).expect("copyable"),
+        Inputs::capture(live, &request),
+        Arc::clone(watch),
+    );
+    std::thread::spawn(move || check_with_inputs(staged, request, None, inputs, watch))
+        .join()
+        .expect("the worker ends")
 }
 
 fn stages(per_op: bool) -> Vec<Stage> {
-    let mut out = vec![Stage::Copying, Stage::Streams, Stage::Stock { at: 1, of: 2 }, Stage::Stock { at: 2, of: 2 }];
+    let mut out = vec![
+        Stage::Copying,
+        Stage::Streams,
+        Stage::Stock { at: 1, of: 2 },
+        Stage::Stock { at: 2, of: 2 },
+    ];
     for at in [1, 2] {
-        out.push(if per_op { Stage::File { at, of: 2 } } else { Stage::Mount { at, of: 2 } });
+        out.push(if per_op {
+            Stage::File { at, of: 2 }
+        } else {
+            Stage::Mount { at, of: 2 }
+        });
     }
     out.push(Stage::Checked);
     out
@@ -46,17 +67,34 @@ fn stages(per_op: bool) -> Vec<Stage> {
 #[test]
 fn a_stop_between_operations_is_a_refusal_never_a_pass() {
     let live = two_mounts();
-    for (per_op, request) in [(false, program as fn(&Path) -> PostRequest), (true, each_op)] {
+    for (per_op, request) in [
+        (false, program as fn(&Path) -> PostRequest),
+        (true, each_op),
+    ] {
         for stage in stages(per_op) {
             let dir = Folder::new(&format!("stop-{per_op}"));
             std::fs::write(dir.0.join("job.nc"), "OLD").expect("old file");
             let watch = Arc::new(Watch::default());
             watch.stop_at(stage);
             let end = checked(&live, request(&dir.0), &watch);
-            assert!(matches!(&end, Checked::Refused(why) if why.reason == CANCELLED), "{stage:?}: {end:?}");
-            assert_eq!(watch.reading().stage, stage, "the post went on after its stop");
-            assert_eq!(std::fs::read_dir(&dir.0).expect("folder").count(), 1, "{stage:?}: no file more");
-            assert_eq!(std::fs::read_to_string(dir.0.join("job.nc")).expect("read"), "OLD");
+            assert!(
+                matches!(&end, Checked::Refused(why) if why.reason == CANCELLED),
+                "{stage:?}: {end:?}"
+            );
+            assert_eq!(
+                watch.reading().stage,
+                stage,
+                "the post went on after its stop"
+            );
+            assert_eq!(
+                std::fs::read_dir(&dir.0).expect("folder").count(),
+                1,
+                "{stage:?}: no file more"
+            );
+            assert_eq!(
+                std::fs::read_to_string(dir.0.join("job.nc")).expect("read"),
+                "OLD"
+            );
         }
     }
 }
@@ -65,12 +103,23 @@ fn a_stop_between_operations_is_a_refusal_never_a_pass() {
 #[test]
 fn a_stopped_hold_is_a_refusal() {
     let live = two_mounts();
-    for stage in stages(false).into_iter().filter(|s| *s != Stage::Checked && *s != Stage::Streams) {
-        let (staged, watch) = (Staged::of(&live).expect("copyable"), Arc::new(Watch::default()));
+    for stage in stages(false)
+        .into_iter()
+        .filter(|s| *s != Stage::Checked && *s != Stage::Streams)
+    {
+        let (staged, watch) = (
+            Staged::of(&live).expect("copyable"),
+            Arc::new(Watch::default()),
+        );
         watch.stop_at(stage);
         let on = Arc::clone(&watch);
-        let end = std::thread::spawn(move || check_hold(staged, false, None, on)).join().expect("the worker ends");
-        assert!(matches!(&end, HoldChecked::Held(Err(why)) if why == CANCELLED), "{stage:?}: {end:?}");
+        let end = std::thread::spawn(move || check_hold(staged, false, None, on))
+            .join()
+            .expect("the worker ends");
+        assert!(
+            matches!(&end, HoldChecked::Held(Err(why)) if why == CANCELLED),
+            "{stage:?}: {end:?}"
+        );
         assert_eq!(watch.reading().stage, stage);
     }
 }
@@ -106,7 +155,10 @@ fn with_script(dir: &Folder, script: &str) -> World {
     let file = dir.0.join("own.cps");
     std::fs::write(&file, script).expect("script");
     let post = PostRef::File(file.to_string_lossy().into_owned());
-    History::default().execute(&live, SetSetupPost::new(&live, "Setup2", Some(post)).expect("own post"));
+    History::default().execute(
+        &live,
+        SetSetupPost::new(&live, "Setup2", Some(post)).expect("own post"),
+    );
     live
 }
 
@@ -123,15 +175,28 @@ fn progress_never_reaches_complete_on_a_refusal() {
     ] {
         let watch = Arc::new(Watch::default());
         let end = checked(&live, program(&dir.0), &watch);
-        assert!(matches!(&end, Checked::Refused(why) if why.reason != CANCELLED), "{tag}: {end:?}");
+        assert!(
+            matches!(&end, Checked::Refused(why) if why.reason != CANCELLED),
+            "{tag}: {end:?}"
+        );
         assert_eq!(watch.reading().stage, last, "{tag}");
-        assert!(watch.reading().fraction() < 0.97, "{tag}: {:?}", watch.reading());
+        assert!(
+            watch.reading().fraction() < 0.97,
+            "{tag}: {:?}",
+            watch.reading()
+        );
     }
     for request in [program(&dir.0), each_op(&dir.0)] {
         for stop in [true, false] {
             let watch = Arc::new(Watch::default());
-            let Checked::Passed(post) = checked(&two_mounts(), request.clone(), &watch) else { panic!("it passes") };
-            assert_eq!(watch.reading().stage, Stage::Checked, "nothing is written yet");
+            let Checked::Passed(post) = checked(&two_mounts(), request.clone(), &watch) else {
+                panic!("it passes")
+            };
+            assert_eq!(
+                watch.reading().stage,
+                Stage::Checked,
+                "nothing is written yet"
+            );
             let before = std::fs::read_dir(&dir.0).expect("folder").count();
             if stop {
                 watch.stop();
@@ -140,7 +205,10 @@ fn progress_never_reaches_complete_on_a_refusal() {
             } else {
                 assert!(publish(post).is_ok());
                 assert_eq!(watch.reading().stage, Stage::Writing);
-                assert_eq!(std::fs::read_dir(&dir.0).expect("folder").count(), before + 2);
+                assert_eq!(
+                    std::fs::read_dir(&dir.0).expect("folder").count(),
+                    before + 2
+                );
             }
         }
     }
@@ -158,7 +226,9 @@ fn a_stop_ends_a_post_inside_the_script_run() {
     let on = Arc::clone(&watch);
     let stopper = std::thread::spawn(move || {
         let from = Instant::now();
-        while on.reading().stage != (Stage::Mount { at: 2, of: 2 }) && from.elapsed() < Duration::from_secs(120) {
+        while on.reading().stage != (Stage::Mount { at: 2, of: 2 })
+            && from.elapsed() < Duration::from_secs(120)
+        {
             std::thread::sleep(Duration::from_millis(5));
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -167,7 +237,10 @@ fn a_stop_ends_a_post_inside_the_script_run() {
     });
     let end = checked(&live, program(&dir.0), &watch);
     let took = stopper.join().expect("the stopper").elapsed();
-    assert!(matches!(&end, Checked::Refused(why) if why.reason == CANCELLED), "{end:?}");
+    assert!(
+        matches!(&end, Checked::Refused(why) if why.reason == CANCELLED),
+        "{end:?}"
+    );
     assert_eq!(watch.reading().stage, Stage::Mount { at: 2, of: 2 });
     assert!(took < Duration::from_secs(20), "the stop took {took:?}");
 }

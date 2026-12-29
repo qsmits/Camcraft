@@ -45,12 +45,17 @@ fn cap_pitch(p: &PocketParams) -> Option<f64> {
 }
 
 /// Hold each pitch of an Adaptive helix under the lap cap (see the module).
-pub(super) fn capped(p: &PocketParams, strategy: PocketStrategy) -> Result<Option<Capped>, GenError> {
+pub(super) fn capped(
+    p: &PocketParams,
+    strategy: PocketStrategy,
+) -> Result<Option<Capped>, GenError> {
     let uses_helix = p.entry == Entry3D::Helix || p.links.transition == Some(Entry3D::Helix);
     if strategy != PocketStrategy::Adaptive || !uses_helix {
         return Ok(None);
     }
-    let Some(cap) = cap_pitch(p) else { return Ok(None) };
+    let Some(cap) = cap_pitch(p) else {
+        return Ok(None);
+    };
     let a = &p.links.approach;
     // The pitch that the entry uses now: a stated angle, else a stated
     // pitch, else the entry's law (one turn for each helix diameter of drop).
@@ -60,7 +65,11 @@ pub(super) fn capped(p: &PocketParams, strategy: PocketStrategy) -> Result<Optio
         _ => 2.0 * p.helix_radius,
     };
     // A level transition uses its own stated pitch, else the same law.
-    let transition = if p.links.helix_pitch > 0.0 { p.links.helix_pitch } else { 2.0 * p.helix_radius };
+    let transition = if p.links.helix_pitch > 0.0 {
+        p.links.helix_pitch
+    } else {
+        2.0 * p.helix_radius
+    };
     if entry <= cap && transition <= cap {
         return Ok(None);
     }
@@ -134,7 +143,10 @@ mod tests {
         assert_eq!(out.links.approach.helix_pitch, 1.5);
         assert_eq!(out.links.approach.helix_angle, 3.0);
         assert_eq!(out.links.helix_pitch, 4.0);
-        assert!(note.contains("level-change helix pitch held at 4.000 mm"), "{note}");
+        assert!(
+            note.contains("level-change helix pitch held at 4.000 mm"),
+            "{note}"
+        );
 
         let mut q = base_params();
         q.links.approach.helix_pitch = 6.0;
@@ -146,6 +158,9 @@ mod tests {
         assert_eq!(out2.links.approach.helix_pitch, 4.0);
         assert_eq!(out2.links.approach.helix_angle, 0.0);
         assert_eq!(out2.links.helix_pitch, 1.5);
-        assert!(note2.contains("entry helix pitch held at 4.000 mm"), "{note2}");
+        assert!(
+            note2.contains("entry helix pitch held at 4.000 mm"),
+            "{note2}"
+        );
     }
 }

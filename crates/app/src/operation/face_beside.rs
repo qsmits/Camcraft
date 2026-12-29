@@ -82,17 +82,26 @@ impl Beside<'_> {
         for (_, zone) in self.band {
             zones.push((turn_region(zone, turn)?, 0.0));
         }
-        let parts = self.parts.map(|part| self.frame.map_or_else(|| part.to_vec(), |f| f.local_facets(part)));
+        let parts = self.parts.map(|part| {
+            self.frame
+                .map_or_else(|| part.to_vec(), |f| f.local_facets(part))
+        });
         let fixtures = (self.fixtures)();
         let solids: Vec<&[Triangle]> = std::iter::once(self.source)
             .chain(parts.iter().map(Vec::as_slice))
             .chain(fixtures.iter().map(|(_, facets)| facets.as_slice()))
             .collect();
         // The cutter from Cut Z up, then each band that is wider than it.
-        let wider = self.stack.iter().filter(|b| b.r > r && b.hi > b.lo).map(|b| (b.lo, b.r - r));
+        let wider = self
+            .stack
+            .iter()
+            .filter(|b| b.r > r && b.hi > b.lo)
+            .map(|b| (b.lo, b.r - r));
         for (above, reach) in std::iter::once((0.0, 0.0)).chain(wider) {
             for solid in &solids {
-                let Some(standing) = outline_above(solid, cut_z + above) else { return Ok(None) };
+                let Some(standing) = outline_above(solid, cut_z + above) else {
+                    return Ok(None);
+                };
                 zones.push((turn_region(&standing, turn)?, reach));
             }
         }
@@ -125,11 +134,17 @@ pub(super) fn edge_over(
         return Ok([0.0; 2]);
     }
     let past = (d - width) * 0.5;
-    let Some(zones) = beside.zones(p.cut_z, d * 0.5, turn)? else { return Ok([0.0; 2]) };
+    let Some(zones) = beside.zones(p.cut_z, d * 0.5, turn)? else {
+        return Ok([0.0; 2]);
+    };
     let free = |low: bool| -> Result<bool, GenError> {
         for (zone, reach) in &zones {
             let (mx, my) = (d + p.stepover.max(0.0) * 0.5 + reach, past + reach + CLEAR);
-            let (y0, y1) = if low { (lo.y - my, lo.y) } else { (hi.y, hi.y + my) };
+            let (y0, y1) = if low {
+                (lo.y - my, lo.y)
+            } else {
+                (hi.y, hi.y + my)
+            };
             let strip = Region::new(vec![Loop::new(vec![
                 Point2::new(lo.x - mx, y0),
                 Point2::new(hi.x + mx, y0),
@@ -155,10 +170,18 @@ const REST_EPS: f64 = 1e-3;
 /// beside a bridged hole. A mill with a lead angle leaves a band, a corner
 /// radius a ridge of the stated height. The notes are lost coverage: such a
 /// Face reads incomplete, never `ok`.
-pub(super) fn with_flat_rest(mut path: Toolpath, rest: &machining2d::FlatRest, tool: &crate::tools::Tool) -> Toolpath {
+pub(super) fn with_flat_rest(
+    mut path: Toolpath,
+    rest: &machining2d::FlatRest,
+    tool: &crate::tools::Tool,
+) -> Toolpath {
     let (d, width, corner) = (tool.diameter, tool.face_width(), tool.tip_corner_r());
     let leans = (d - width) * 0.5 > corner + 1e-9;
-    let (why, instead) = if leans { ("its lead angle", "a 90 degree mill") } else { ("its corner radius", "a flat end mill") };
+    let (why, instead) = if leans {
+        ("its lead angle", "a 90 degree mill")
+    } else {
+        ("its corner radius", "a flat end mill")
+    };
     let band = rest.edges[0].max(rest.edges[1]);
     // The corner circle stands this high over the face, `band` past the flat.
     let ridge = corner - (corner * corner - band * band).max(0.0).sqrt();

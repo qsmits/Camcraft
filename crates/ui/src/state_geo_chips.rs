@@ -124,7 +124,9 @@ impl State {
             model: model::model_revision(),
             doc: self.doc_version,
         };
-        self.frame_cache.geo_chips.read(key, || self.geo_chips_fresh())
+        self.frame_cache
+            .geo_chips
+            .read(key, || self.geo_chips_fresh())
     }
 
     /// The chip rows read from the world as it stands: the cache's build
@@ -149,8 +151,13 @@ impl State {
         // chip's side name is the side the program cuts with.
         // #6463: the Rotary Guided's picks read as the guides they join.
         let sides = match self.op_ui.params {
-            OpParams::RotaryFlow { .. } => Some(operation::rotary_flow_sides(&self.world, &self.op_ui.geo)),
-            OpParams::RotaryGuided { .. } => Some(operation::rotary_guided_guides(&self.world, &self.op_ui.geo)),
+            OpParams::RotaryFlow { .. } => {
+                Some(operation::rotary_flow_sides(&self.world, &self.op_ui.geo))
+            }
+            OpParams::RotaryGuided { .. } => Some(operation::rotary_guided_guides(
+                &self.world,
+                &self.op_ui.geo,
+            )),
             _ => None,
         };
         // One lens for the whole row set: chip numbers follow the
@@ -200,7 +207,8 @@ impl State {
                         let found = model::find_by_name(&self.world, &g.entity)
                             .and_then(|e| Some((model::features_of(&self.world, &e)?, e)))
                             .map(|(f, e)| {
-                                let c = camcraft_app::pick::resolve_chain_of(&self.world, &e, &f, *id)?;
+                                let c =
+                                    camcraft_app::pick::resolve_chain_of(&self.world, &e, &f, *id)?;
                                 let pts = feature::chain_points(&f, &c);
                                 Some((c, pts))
                             })
@@ -263,7 +271,8 @@ impl State {
                             .and_then(|e| model::features_of(&self.world, &e))
                             .and_then(|f| {
                                 // #2247: both memoized per feature set.
-                                let strips = model::patches(&f).iter().find(|p| p.id == *id)?.faces.len();
+                                let strips =
+                                    model::patches(&f).iter().find(|p| p.id == *id)?.faces.len();
                                 let mut seen: Vec<Vec<(i64, i64)>> = Vec::new();
                                 let mut closed: Vec<Vec<[f64; 3]>> = Vec::new();
                                 let mut open = false;
@@ -348,7 +357,12 @@ impl State {
                     // #2238 frame cost: the sketch chip text is cached by
                     // drawing, entity, pick and display unit.
                     FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-                        match crate::sketch_chip_memo::sketch_chip(&self.world, &g.entity, &g.feature, unit) {
+                        match crate::sketch_chip_memo::sketch_chip(
+                            &self.world,
+                            &g.entity,
+                            &g.feature,
+                            unit,
+                        ) {
                             Some((tail, missing)) => (format!("{pick_name} · {tail}"), missing),
                             None => (format!("{pick_name} · missing"), true),
                         }
@@ -360,7 +374,12 @@ impl State {
                 // #6076: the side the grouping gave the pick, in front
                 // of the pick's own description - the two guide slots
                 // read Side A / Side B in the grouping order.
-                if !missing && let Some(side) = sides.as_ref().and_then(|s| s.get(gi)).and_then(|s| s.as_ref()) {
+                if !missing
+                    && let Some(side) = sides
+                        .as_ref()
+                        .and_then(|s| s.get(gi))
+                        .and_then(|s| s.as_ref())
+                {
                     label = format!("{side} · {label}");
                 }
                 GeoChip {

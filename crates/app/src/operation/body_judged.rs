@@ -44,7 +44,13 @@ pub fn name_enclosure(e: GenError, tool: &Tool, body: Option<&HolderProfile>) ->
     if body.is_none() {
         return e;
     }
-    let say = |m: String| if m.contains("holder") { format!("{m} ({})", enclosure_words(tool)) } else { m };
+    let say = |m: String| {
+        if m.contains("holder") {
+            format!("{m} ({})", enclosure_words(tool))
+        } else {
+            m
+        }
+    };
     // #871: `map_msg` rewrites a located or ghost-carrying refusal's
     // sentence alike, its spot and ghost riding along.
     e.map_msg(say)

@@ -34,7 +34,11 @@ pub use camcraft_kernel::solidcraft::Sha256;
 /// with what the import did (one note each) and, from a format-10 cache,
 /// SolidCraft's names over its facets (#3915). At most `budget` facets.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<String>, Option<SourceFaces>), SolidcraftError> {
+pub fn parse(
+    data: &[u8],
+    budget: usize,
+    chord_cap: f64,
+) -> Result<(Mesh, Vec<String>, Option<SourceFaces>), SolidcraftError> {
     use camcraft_kernel::machining_mesh::machining_mesh;
     use camcraft_kernel::solidcore_impl::SolidcoreKernel;
     use camcraft_kernel::solidcraft::import_solidcraft;
@@ -50,7 +54,12 @@ pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<St
     }
     let mut facets = Vec::new();
     crate::kernel_import::push_facets(&mesh, &mut facets).map_err(SolidcraftError::Refused)?;
-    let mut notes: Vec<String> = mesh.report.notes.iter().map(|n| format!("Solidcraft: {n}")).collect();
+    let mut notes: Vec<String> = mesh
+        .report
+        .notes
+        .iter()
+        .map(|n| format!("Solidcraft: {n}"))
+        .collect();
     if !design.design.is_empty() {
         notes.insert(0, format!("Solidcraft design '{}': the cached final body only (no parameters or feature history)", design.design));
     }
@@ -60,7 +69,9 @@ pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<St
     if let Some(note) = &design.names_note {
         notes.push(format!("Solidcraft: {note}"));
     }
-    let faces = design.names.and_then(|names| source_faces(names, &mesh.tri_face, facets.len(), &mut notes));
+    let faces = design
+        .names
+        .and_then(|names| source_faces(names, &mesh.tri_face, facets.len(), &mut notes));
     Ok((Mesh::from_facets(facets), notes, faces))
 }
 
@@ -69,14 +80,26 @@ pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<St
 /// that does not tile the facets is dropped with a note; names never
 /// refuse the import.
 #[cfg(not(target_arch = "wasm32"))]
-fn source_faces(names: Vec<camcraft_kernel::solidcraft::SourceName>, tri_face: &[u32], facets: usize, notes: &mut Vec<String>) -> Option<SourceFaces> {
+fn source_faces(
+    names: Vec<camcraft_kernel::solidcraft::SourceName>,
+    tri_face: &[u32],
+    facets: usize,
+    notes: &mut Vec<String>,
+) -> Option<SourceFaces> {
     let names = names
         .into_iter()
-        .map(|n| crate::source_faces::FaceName { name: n.name, verified: n.verified, former: n.former })
+        .map(|n| crate::source_faces::FaceName {
+            name: n.name,
+            verified: n.verified,
+            former: n.former,
+        })
         .collect();
-    let record = SourceFaces::from_tri_face(tri_face, names).filter(|r| tri_face.len() == facets && r.tiles(facets));
+    let record = SourceFaces::from_tri_face(tri_face, names)
+        .filter(|r| tri_face.len() == facets && r.tiles(facets));
     if record.is_none() {
-        notes.push("Solidcraft: the face names do not fit the mesh's facets; they were not kept".into());
+        notes.push(
+            "Solidcraft: the face names do not fit the mesh's facets; they were not kept".into(),
+        );
     }
     record
 }
@@ -84,6 +107,12 @@ fn source_faces(names: Vec<camcraft_kernel::solidcraft::SourceName>, tri_face: &
 /// The browser build keeps solidcore out of its wasm: a `.sc` is refused
 /// by name there.
 #[cfg(target_arch = "wasm32")]
-pub fn parse(_data: &[u8], _budget: usize, _chord_cap: f64) -> Result<(Mesh, Vec<String>, Option<SourceFaces>), SolidcraftError> {
-    Err(SolidcraftError::Refused("Solidcraft designs open in the desktop app only, not in the browser build".into()))
+pub fn parse(
+    _data: &[u8],
+    _budget: usize,
+    _chord_cap: f64,
+) -> Result<(Mesh, Vec<String>, Option<SourceFaces>), SolidcraftError> {
+    Err(SolidcraftError::Refused(
+        "Solidcraft designs open in the desktop app only, not in the browser build".into(),
+    ))
 }

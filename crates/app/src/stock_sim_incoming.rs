@@ -32,13 +32,22 @@ pub(super) fn report(
     if unplanned_probe_setups(world)?.iter().any(|s| *s != judged) {
         return None;
     }
-    let radius = planned.iter().map(|op| op.radius).fold(f64::INFINITY, f64::min);
+    let radius = planned
+        .iter()
+        .map(|op| op.radius)
+        .fold(f64::INFINITY, f64::min);
     note(world, setup, radius, after, dev)
 }
 
 /// The located note for the acknowledged deficits of `setup`'s stock that
 /// `after` leaves unchanged, taking them out of `dev`.
-fn note(world: &World, setup: Option<&str>, radius: f64, after: &Dexel, dev: &mut Deviation) -> Option<String> {
+fn note(
+    world: &World,
+    setup: Option<&str>,
+    radius: f64,
+    after: &Dexel,
+    dev: &mut Deviation,
+) -> Option<String> {
     let source = crate::stock_source::incoming_stock_source(world, setup)?;
     let before = stock_grid(world, setup, radius).ok()?;
     let inherited = separate_unchanged(&before, after, dev)?;
@@ -70,7 +79,9 @@ fn unplanned_probe_setups(world: &World) -> Option<std::collections::BTreeSet<Op
     let mut setups = std::collections::BTreeSet::new();
     for (_, e) in crate::posting::program_ops(world).ok()? {
         let op = crate::model::operation_of(world, &e)?;
-        let kind = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?.kind;
+        let kind = crate::model::find_by_name(world, &op.tool)
+            .and_then(|t| crate::model::tool_of(world, &t))?
+            .kind;
         match kind {
             ToolKind::Torch | ToolKind::Wire => return None,
             ToolKind::Probe => {
@@ -157,7 +168,10 @@ mod tests {
         assert_eq!(dev.gouge_cells, 3);
         let inherited = separate_unchanged(&incoming, &finished, &mut dev).unwrap();
         assert_eq!((inherited.cells, inherited.worst), (1, 5.0));
-        assert_eq!((dev.gouge_cells, dev.gouge_volume, dev.max_gouge), (2, 4.0, 3.0));
+        assert_eq!(
+            (dev.gouge_cells, dev.gouge_volume, dev.max_gouge),
+            (2, 4.0, 3.0)
+        );
         assert_eq!(dev.max_gouge_at, Some(Point3::new(1.5, 0.5, 7.0)));
     }
 

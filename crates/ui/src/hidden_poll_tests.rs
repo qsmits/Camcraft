@@ -11,7 +11,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, ImportModel, SetStock, UpdateModel};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, ImportModel, SetStock, UpdateModel,
+};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
@@ -59,7 +61,8 @@ fn run_hidden(state: &mut State, mut seen: impl FnMut(&State)) -> usize {
 fn temp_dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("camcraft-ui-7432-{tag}-{}-{n}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("camcraft-ui-7432-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
@@ -70,17 +73,38 @@ fn temp_dir(tag: &str) -> PathBuf {
 fn box_stl(dx: f64, dy: f64, dz: f64) -> String {
     let p = |x: f64, y: f64, z: f64| [x * dx, y * dy, z * dz];
     let quads = [
-        ([0.0, 0.0, -1.0], [p(0., 0., 0.), p(0., 1., 0.), p(1., 1., 0.), p(1., 0., 0.)]),
-        ([0.0, 0.0, 1.0], [p(0., 0., 1.), p(1., 0., 1.), p(1., 1., 1.), p(0., 1., 1.)]),
-        ([0.0, -1.0, 0.0], [p(0., 0., 0.), p(1., 0., 0.), p(1., 0., 1.), p(0., 0., 1.)]),
-        ([0.0, 1.0, 0.0], [p(0., 1., 0.), p(0., 1., 1.), p(1., 1., 1.), p(1., 1., 0.)]),
-        ([-1.0, 0.0, 0.0], [p(0., 0., 0.), p(0., 0., 1.), p(0., 1., 1.), p(0., 1., 0.)]),
-        ([1.0, 0.0, 0.0], [p(1., 0., 0.), p(1., 1., 0.), p(1., 1., 1.), p(1., 0., 1.)]),
+        (
+            [0.0, 0.0, -1.0],
+            [p(0., 0., 0.), p(0., 1., 0.), p(1., 1., 0.), p(1., 0., 0.)],
+        ),
+        (
+            [0.0, 0.0, 1.0],
+            [p(0., 0., 1.), p(1., 0., 1.), p(1., 1., 1.), p(0., 1., 1.)],
+        ),
+        (
+            [0.0, -1.0, 0.0],
+            [p(0., 0., 0.), p(1., 0., 0.), p(1., 0., 1.), p(0., 0., 1.)],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [p(0., 1., 0.), p(0., 1., 1.), p(1., 1., 1.), p(1., 1., 0.)],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [p(0., 0., 0.), p(0., 0., 1.), p(0., 1., 1.), p(0., 1., 0.)],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [p(1., 0., 0.), p(1., 1., 0.), p(1., 1., 1.), p(1., 0., 1.)],
+        ),
     ];
     let mut out = String::from("solid box\n");
     for (n, q) in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
-            out.push_str(&format!(" facet normal {} {} {}\n  outer loop\n", n[0], n[1], n[2]));
+            out.push_str(&format!(
+                " facet normal {} {} {}\n  outer loop\n",
+                n[0], n[1], n[2]
+            ));
             for v in tri {
                 out.push_str(&format!("   vertex {} {} {}\n", v[0], v[1], v[2]));
             }
@@ -95,7 +119,11 @@ fn box_stl(dx: f64, dy: f64, dz: f64) -> String {
 fn no_timer_runs_when_no_worker_is_busy() {
     let mut state = State::new();
     assert!(!busy(&state));
-    assert_eq!(wake(&mut state, Instant::now()), None, "an idle hidden window waits for an event");
+    assert_eq!(
+        wake(&mut state, Instant::now()),
+        None,
+        "an idle hidden window waits for an event"
+    );
     assert_eq!(state.doc_version, 0, "and the wake changed nothing");
 }
 
@@ -113,14 +141,25 @@ fn a_hidden_import_ends_without_a_frame() {
     // behind the first keeps a worker busy for the first wake either way,
     // and pins that a hidden wake starts the queue as well.
     state.run(CommandKind::ImportFile(bracket));
-    assert!(state.import_in_progress(), "the imports run on their worker");
+    assert!(
+        state.import_in_progress(),
+        "the imports run on their worker"
+    );
     let timed = run_hidden(&mut state, |_| {});
     assert!(timed >= 1, "the timer ran while an import was busy");
     for name in ["part", "bracket"] {
-        assert!(model::find_by_name(&state.world, name).is_some(), "{name} imported: {}", state.status);
+        assert!(
+            model::find_by_name(&state.world, name).is_some(),
+            "{name} imported: {}",
+            state.status
+        );
     }
     assert!(!busy(&state));
-    assert_eq!(wake(&mut state, Instant::now()), None, "the timer stopped with the work");
+    assert_eq!(
+        wake(&mut state, Instant::now()),
+        None,
+        "the timer stopped with the work"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -175,39 +214,83 @@ fn face() -> OpParams {
 }
 
 fn status(state: &State, name: &str) -> OpStatus {
-    operation::status_of(&state.world, &model::find_by_name(&state.world, name).expect(name))
+    operation::status_of(
+        &state.world,
+        &model::find_by_name(&state.world, name).expect(name),
+    )
 }
 
 #[test]
 fn a_hidden_regenerate_all_lands_every_round_without_a_frame() {
     let mut state = State::new();
     let w = &state.world;
-    state.history.execute(w, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let stock = SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock");
+    state.history.execute(
+        w,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let stock = SetStock::new(
+        w,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    )
+    .expect("stock");
     state.history.execute(w, stock);
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
-    state.history.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
+    state
+        .history
+        .execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
     for (name, params) in [("Face1", face()), ("Contour1", contour())] {
-        let op = CreateOperation::new(w, name, TOOL, SrcRef::Entity("part".into()), params).expect(name);
+        let op =
+            CreateOperation::new(w, name, TOOL, SrcRef::Entity("part".into()), params).expect(name);
         state.history.execute(w, op);
-        state.history.execute(w, GenerateOperation::new(w, name).expect("generate"));
+        state
+            .history
+            .execute(w, GenerateOperation::new(w, name).expect("generate"));
     }
-    let update = UpdateModel::new(w, "part", cube(Point3::ZERO, Point3::new(12.0, 10.0, 5.0))).expect("update");
+    let update = UpdateModel::new(w, "part", cube(Point3::ZERO, Point3::new(12.0, 10.0, 5.0)))
+        .expect("update");
     state.history.execute(w, update);
-    assert_eq!((status(&state, "Face1"), status(&state, "Contour1")), (OpStatus::Stale, OpStatus::Stale));
+    assert_eq!(
+        (status(&state, "Face1"), status(&state, "Contour1")),
+        (OpStatus::Stale, OpStatus::Stale)
+    );
     let version = state.doc_version;
     state.gen_jobs.background = true;
     state.regenerate_all();
-    assert!(state.gen_jobs.busy(), "the batch runs on the worker: {}", state.status);
+    assert!(
+        state.gen_jobs.busy(),
+        "the batch runs on the worker: {}",
+        state.status
+    );
     let mut rounds = std::collections::BTreeSet::new();
     run_hidden(&mut state, |s| {
         if let Some(run) = &s.gen_jobs.batch {
             rounds.insert(run.watch.round);
         }
     });
-    assert!(rounds.len() >= 2, "the next round started without a frame: rounds {rounds:?}");
-    assert_eq!((status(&state, "Face1"), status(&state, "Contour1")), (OpStatus::Ok, OpStatus::Ok), "{}", state.status);
+    assert!(
+        rounds.len() >= 2,
+        "the next round started without a frame: rounds {rounds:?}"
+    );
+    assert_eq!(
+        (status(&state, "Face1"), status(&state, "Contour1")),
+        (OpStatus::Ok, OpStatus::Ok),
+        "{}",
+        state.status
+    );
     assert_eq!(state.status.as_str(), "regenerated 2 operation(s)");
     assert_eq!(state.doc_version, version + 1, "one landing");
-    assert_eq!(wake(&mut state, Instant::now()), None, "the timer stopped with the batch");
+    assert_eq!(
+        wake(&mut state, Instant::now()),
+        None,
+        "the timer stopped with the batch"
+    );
 }

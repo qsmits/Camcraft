@@ -36,7 +36,8 @@ pub(super) const RATE_FLOOR: f64 = 1e-9;
 /// What to pick instead, in both guide-shape refusals (#7308): a guide
 /// runs along the part; an end loop or rim goes round it and is Rotary
 /// Flow's pick (a side of its band), not a guide.
-pub(super) const PICK_ALONG: &str = "an edge that runs along the part in the pass direction, not an end loop or rim";
+pub(super) const PICK_ALONG: &str =
+    "an edge that runs along the part in the pass direction, not an end loop or rim";
 
 /// One guide read against the axial station: its azimuth `th` over
 /// strictly ascending stations `v`. `no` is its 1-based pick number.
@@ -67,13 +68,21 @@ impl Guide {
         }
         let i = self.v.partition_point(|&x| x < v).min(n - 1);
         let (v0, v1) = (self.v[i - 1], self.v[i]);
-        let f = if v1 > v0 { ((v - v0) / (v1 - v0)).clamp(0.0, 1.0) } else { 1.0 };
+        let f = if v1 > v0 {
+            ((v - v0) / (v1 - v0)).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         self.th[i - 1] + (self.th[i] - self.th[i - 1]) * f
     }
 
     /// The mean twist rate over `[a, b]`.
     pub(super) fn rate(&self, a: f64, b: f64) -> f64 {
-        if b > a { (self.at(b) - self.at(a)) / (b - a) } else { 0.0 }
+        if b > a {
+            (self.at(b) - self.at(a)) / (b - a)
+        } else {
+            0.0
+        }
     }
 
     /// The windows of length `w` (step `w / 2`) that tile the span,
@@ -107,7 +116,10 @@ pub(super) fn read_guide(
     d: f64,
 ) -> Result<Guide, GenError> {
     let n = t.v.len().min(t.th.len());
-    let (first, last) = (t.v.first().copied().unwrap_or(0.0), t.v.last().copied().unwrap_or(0.0));
+    let (first, last) = (
+        t.v.first().copied().unwrap_or(0.0),
+        t.v.last().copied().unwrap_or(0.0),
+    );
     let sense = if last >= first { 1.0 } else { -1.0 };
     let (mut v, mut th): (Vec<f64>, Vec<f64>) = (Vec::with_capacity(n), Vec::with_capacity(n));
     for i in 0..n {
@@ -156,11 +168,28 @@ pub(super) fn read_guide(
 /// One piece of the twist function.
 enum Seg {
     /// The mean twist of the guides in `set`, anchored at `v0`.
-    Follow { v0: f64, v1: f64, set: Vec<usize>, phi0: f64 },
+    Follow {
+        v0: f64,
+        v1: f64,
+        set: Vec<usize>,
+        phi0: f64,
+    },
     /// A linear rate blend from `r0` at `v0` to `r1` at `v1`.
-    Blend { v0: f64, v1: f64, r0: f64, r1: f64, phi0: f64 },
+    Blend {
+        v0: f64,
+        v1: f64,
+        r0: f64,
+        r1: f64,
+        phi0: f64,
+    },
     /// A constant rate past the outermost guides, anchored at `va`.
-    Ramp { v0: f64, v1: f64, rate: f64, va: f64, phia: f64 },
+    Ramp {
+        v0: f64,
+        v1: f64,
+        rate: f64,
+        va: f64,
+        phia: f64,
+    },
 }
 
 /// The twist function `phi(v)`, radians, continuous over every station.
@@ -188,12 +217,19 @@ impl Twist {
     /// The law over `guides` (at least one). `w` is the rate window (one
     /// ball diameter), `rho` the largest ball-centre radius the angles
     /// are read at, `agree` the overlap limit in radians of helix angle.
-    pub(super) fn build(guides: Vec<Guide>, w: f64, rho: f64, agree: f64) -> Result<Twist, GenError> {
+    pub(super) fn build(
+        guides: Vec<Guide>,
+        w: f64,
+        rho: f64,
+        agree: f64,
+    ) -> Result<Twist, GenError> {
         let mut cuts: Vec<f64> = guides.iter().flat_map(|g| [g.lo(), g.hi()]).collect();
         cuts.sort_by(f64::total_cmp);
         cuts.dedup_by(|a, b| (*a - *b).abs() <= 1e-12);
         let (Some(&b0), Some(&bn)) = (cuts.first(), cuts.last()) else {
-            return Err(GenError::Invalid(format!("{KIND} needs at least one picked guide chain")));
+            return Err(GenError::Invalid(format!(
+                "{KIND} needs at least one picked guide chain"
+            )));
         };
         let same = |x: f64, y: f64| (x - y).abs() <= 1e-12;
         let mean = |f: &dyn Fn(&Guide) -> Option<f64>| {
@@ -203,33 +239,68 @@ impl Twist {
         let start = |g: &Guide| g.rate(g.lo(), (g.lo() + w).min(g.hi()));
         let end = |g: &Guide| g.rate((g.hi() - w).max(g.lo()), g.hi());
         let lead_in = mean(&|g| same(g.lo(), b0).then(|| start(g)));
-        let anchor = guides.iter().find(|g| same(g.lo(), b0)).map_or(0.0, |g| g.at(b0));
-        let mut segs = vec![Seg::Ramp { v0: f64::NEG_INFINITY, v1: b0, rate: lead_in, va: b0, phia: anchor }];
+        let anchor = guides
+            .iter()
+            .find(|g| same(g.lo(), b0))
+            .map_or(0.0, |g| g.at(b0));
+        let mut segs = vec![Seg::Ramp {
+            v0: f64::NEG_INFINITY,
+            v1: b0,
+            rate: lead_in,
+            va: b0,
+            phia: anchor,
+        }];
         let mut phi = anchor;
         for pair in cuts.windows(2) {
             let (v0, v1) = (pair[0], pair[1]);
-            let set: Vec<usize> =
-                (0..guides.len()).filter(|&i| guides[i].lo() <= v0 + 1e-12 && guides[i].hi() >= v1 - 1e-12).collect();
+            let set: Vec<usize> = (0..guides.len())
+                .filter(|&i| guides[i].lo() <= v0 + 1e-12 && guides[i].hi() >= v1 - 1e-12)
+                .collect();
             let seg = if set.is_empty() {
                 let r0 = mean(&|g| same(g.hi(), v0).then(|| end(g)));
                 let r1 = mean(&|g| same(g.lo(), v1).then(|| start(g)));
-                Seg::Blend { v0, v1, r0, r1, phi0: phi }
+                Seg::Blend {
+                    v0,
+                    v1,
+                    r0,
+                    r1,
+                    phi0: phi,
+                }
             } else {
                 Self::agree(&guides, &set, v0, v1, w, rho, agree)?;
-                Seg::Follow { v0, v1, set, phi0: phi }
+                Seg::Follow {
+                    v0,
+                    v1,
+                    set,
+                    phi0: phi,
+                }
             };
             phi = Self::eval(&guides, &seg, v1);
             segs.push(seg);
         }
         let lead_out = mean(&|g| same(g.hi(), bn).then(|| end(g)));
-        segs.push(Seg::Ramp { v0: bn, v1: f64::INFINITY, rate: lead_out, va: bn, phia: phi });
+        segs.push(Seg::Ramp {
+            v0: bn,
+            v1: f64::INFINITY,
+            rate: lead_out,
+            va: bn,
+            phia: phi,
+        });
         Ok(Twist { guides, segs })
     }
 
     /// Refuses, by name and at the station, two guides of `set` whose
     /// helix angles at `rho` differ by more than `agree` over any window
     /// of the overlap `[v0, v1]`.
-    fn agree(guides: &[Guide], set: &[usize], v0: f64, v1: f64, w: f64, rho: f64, agree: f64) -> Result<(), GenError> {
+    fn agree(
+        guides: &[Guide],
+        set: &[usize],
+        v0: f64,
+        v1: f64,
+        w: f64,
+        rho: f64,
+        agree: f64,
+    ) -> Result<(), GenError> {
         for (a, b) in Guide::windows(v0, v1, w) {
             for (n, &i) in set.iter().enumerate() {
                 for &j in &set[n + 1..] {
@@ -282,13 +353,29 @@ impl Twist {
 
     fn eval(guides: &[Guide], seg: &Seg, v: f64) -> f64 {
         match *seg {
-            Seg::Follow { v0, ref set, phi0, .. } => {
+            Seg::Follow {
+                v0, ref set, phi0, ..
+            } => {
                 let n = set.len().max(1) as f64;
-                phi0 + set.iter().map(|&i| guides[i].at(v) - guides[i].at(v0)).sum::<f64>() / n
+                phi0 + set
+                    .iter()
+                    .map(|&i| guides[i].at(v) - guides[i].at(v0))
+                    .sum::<f64>()
+                    / n
             }
-            Seg::Blend { v0, v1, r0, r1, phi0 } => {
+            Seg::Blend {
+                v0,
+                v1,
+                r0,
+                r1,
+                phi0,
+            } => {
                 let (x, span) = (v - v0, v1 - v0);
-                let q = if span > 0.0 { (r1 - r0) * x * x / (2.0 * span) } else { 0.0 };
+                let q = if span > 0.0 {
+                    (r1 - r0) * x * x / (2.0 * span)
+                } else {
+                    0.0
+                };
                 phi0 + r0 * x + q
             }
             Seg::Ramp { rate, va, phia, .. } => phia + rate * (v - va),
@@ -299,18 +386,25 @@ impl Twist {
     pub(super) fn phi(&self, v: f64) -> f64 {
         let seg = self.segs.iter().find(|s| {
             let (v0, v1) = match **s {
-                Seg::Follow { v0, v1, .. } | Seg::Blend { v0, v1, .. } | Seg::Ramp { v0, v1, .. } => (v0, v1),
+                Seg::Follow { v0, v1, .. }
+                | Seg::Blend { v0, v1, .. }
+                | Seg::Ramp { v0, v1, .. } => (v0, v1),
             };
             v >= v0 && v <= v1
         });
-        seg.or(self.segs.last()).map_or(0.0, |s| Self::eval(&self.guides, s, v))
+        seg.or(self.segs.last())
+            .map_or(0.0, |s| Self::eval(&self.guides, s, v))
     }
 
     /// The mean twist rate over the window of width `w` about `v`,
     /// clipped to `[lo, hi]`.
     pub(super) fn rate_near(&self, v: f64, w: f64, lo: f64, hi: f64) -> f64 {
         let (a, b) = ((v - 0.5 * w).max(lo), (v + 0.5 * w).min(hi));
-        if b > a { (self.phi(b) - self.phi(a)) / (b - a) } else { 0.0 }
+        if b > a {
+            (self.phi(b) - self.phi(a)) / (b - a)
+        } else {
+            0.0
+        }
     }
 
     /// The survey the notes state over the area `[lo, hi]` read at the

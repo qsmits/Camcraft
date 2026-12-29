@@ -17,7 +17,9 @@ fn soon(s: &Session) -> Option<Value> {
 }
 
 fn text_of(reply: &Value) -> &str {
-    reply["result"]["content"][0]["text"].as_str().expect("text")
+    reply["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text")
 }
 
 /// The issue's case. The held worker is a generation that runs on. The
@@ -28,13 +30,21 @@ fn a_generate_whose_operation_is_deleted_ends_at_once_by_name() {
     let s = one_face();
     s.call(10, "generate", json!({ "name": "First" }));
     s.ok(11, "delete_operation", json!({ "name": "First" }));
-    let stopped = soon(&s).expect("the call of the deleted operation ends while its worker still runs");
+    let stopped =
+        soon(&s).expect("the call of the deleted operation ends while its worker still runs");
     assert_eq!(stopped["id"], json!(10), "{stopped}");
     assert_eq!(stopped["result"]["isError"], json!(true), "{stopped}");
-    assert_eq!(text_of(&stopped), "generate: First - stopped: the operation was deleted or renamed while it generated");
+    assert_eq!(
+        text_of(&stopped),
+        "generate: First - stopped: the operation was deleted or renamed while it generated"
+    );
     // The worker is told to stop: at its release it reads the flag and
     // lands nothing, and the lane takes the next generate.
-    s.ok(12, "add_operation", json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }));
+    s.ok(
+        12,
+        "add_operation",
+        json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }),
+    );
     s.release();
     s.release();
     let deadline = std::time::Instant::now() + Duration::from_secs(120);
@@ -45,13 +55,22 @@ fn a_generate_whose_operation_is_deleted_ends_at_once_by_name() {
         if reply["result"]["isError"] == json!(false) {
             break reply["result"]["structuredContent"].clone();
         }
-        assert!(text_of(&reply).contains("another generate is running (First)"), "{reply}");
-        assert!(std::time::Instant::now() < deadline, "the stopped worker did not release its slot");
+        assert!(
+            text_of(&reply).contains("another generate is running (First)"),
+            "{reply}"
+        );
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the stopped worker did not release its slot"
+        );
         std::thread::yield_now();
     };
     assert_eq!(again["generated"][0]["key"], json!("Second"));
     let rest = s.finish();
-    assert!(rest.iter().all(|r| r["id"] != json!(10)), "one answer for the stopped call: {rest:?}");
+    assert!(
+        rest.iter().all(|r| r["id"] != json!(10)),
+        "one answer for the stopped call: {rest:?}"
+    );
 }
 
 /// The queued operations of the stopped call are named: they did not
@@ -59,7 +78,11 @@ fn a_generate_whose_operation_is_deleted_ends_at_once_by_name() {
 #[test]
 fn the_answer_of_a_stopped_call_names_the_operations_that_it_left() {
     let s = one_face();
-    s.ok(4, "add_operation", json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }));
+    s.ok(
+        4,
+        "add_operation",
+        json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }),
+    );
     s.call(10, "generate", json!({}));
     s.ok(11, "delete_operation", json!({ "name": "First" }));
     let stopped = soon(&s).expect("the call ends while its worker still runs");
@@ -77,7 +100,11 @@ fn the_answer_of_a_stopped_call_names_the_operations_that_it_left() {
 #[test]
 fn a_delete_of_another_operation_keeps_the_running_generate() {
     let s = one_face();
-    s.ok(4, "add_operation", json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }));
+    s.ok(
+        4,
+        "add_operation",
+        json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }),
+    );
     s.call(10, "generate", json!({ "name": "First" }));
     s.ok(11, "delete_operation", json!({ "name": "Second" }));
     s.release();

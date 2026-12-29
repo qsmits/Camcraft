@@ -12,10 +12,10 @@
 use super::nav_presets::{self, NavButton, NavPreset};
 use crate::state::{DragMode, State};
 
-/// #7558: the mouse wheel and zoom law of the 3D view.
-pub(crate) mod wheel;
 /// #7558: the arrow and page keys of the 3D view.
 pub(crate) mod keys;
+/// #7558: the mouse wheel and zoom law of the 3D view.
+pub(crate) mod wheel;
 
 /// The mapping in force.
 pub(crate) fn preset_of(state: &State) -> &'static NavPreset {
@@ -42,7 +42,15 @@ pub(crate) fn press(ctx: &egui::Context, state: &mut State, mid_press: bool, rig
     let preset = preset_of(state);
     if mid_press {
         let base = preset.mode(NavButton::Middle, mods);
-        ctx.data_mut(|d| d.insert_temp(middle_id(), MiddleDrag { base, latched: false }));
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                middle_id(),
+                MiddleDrag {
+                    base,
+                    latched: false,
+                },
+            )
+        });
         state.drag = base;
     }
     if right_press && let Some(mode) = preset.mode(NavButton::Right, mods) {
@@ -75,7 +83,11 @@ pub(crate) enum LeftDrag {
 /// left drag orbits, as before. In each other mapping shared with SolidCraft
 /// a plain left drag draws the box where a box can add geometry and moves no
 /// camera elsewhere, as in SolidCraft.
-pub(crate) fn left_drag(ctx: &egui::Context, state: &State, mods: crate::interact::Mods) -> LeftDrag {
+pub(crate) fn left_drag(
+    ctx: &egui::Context,
+    state: &State,
+    mods: crate::interact::Mods,
+) -> LeftDrag {
     if let Some(mode) = left_binding(ctx, state) {
         return LeftDrag::Camera(mode);
     }
@@ -108,12 +120,16 @@ pub(crate) fn chord(ctx: &egui::Context, state: &mut State, touch: bool) {
         let p = &i.pointer;
         (
             p.button_down(egui::PointerButton::Middle),
-            p.button_down(egui::PointerButton::Primary) || p.button_pressed(egui::PointerButton::Primary),
-            p.button_down(egui::PointerButton::Secondary) || p.button_pressed(egui::PointerButton::Secondary),
+            p.button_down(egui::PointerButton::Primary)
+                || p.button_pressed(egui::PointerButton::Primary),
+            p.button_down(egui::PointerButton::Secondary)
+                || p.button_pressed(egui::PointerButton::Secondary),
         )
     });
     let preset = preset_of(state);
-    let Some(mut drag) = ctx.data(|d| d.get_temp::<MiddleDrag>(middle_id())) else { return };
+    let Some(mut drag) = ctx.data(|d| d.get_temp::<MiddleDrag>(middle_id())) else {
+        return;
+    };
     if !middle || touch || state.nav_tool.is_some() || !preset.has_chords() {
         if !middle {
             ctx.data_mut(|d| d.remove::<MiddleDrag>(middle_id()));
@@ -144,7 +160,8 @@ pub(crate) fn drag(state: &mut State, mode: DragMode, motion: egui::Vec2) {
         DragMode::Zoom => {
             // #7558: the wheel's reverse setting flips the drag too, so with
             // Creo's own flip the two cancel.
-            let reverse = (state.nav_tool.is_none() && preset_of(state).reverse_drag_zoom) != state.wheel.zoom_reverse;
+            let reverse = (state.nav_tool.is_none() && preset_of(state).reverse_drag_zoom)
+                != state.wheel.zoom_reverse;
             let sign = if reverse { 1.0 } else { -1.0 };
             state.cam.zoom(sign * motion.y * 0.05);
         }

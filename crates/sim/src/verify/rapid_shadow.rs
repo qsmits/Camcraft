@@ -16,7 +16,12 @@ pub(super) struct Shadow {
 impl Shadow {
     /// On `nx` x `ny` cells of side `cell` from (`x0`, `y0`). The caller bounds
     /// the count. A facet with a number that is not finite is over each cell.
-    pub(super) fn of(facets: &[Triangle], (x0, y0): (f64, f64), cell: f64, (nx, ny): (usize, usize)) -> Self {
+    pub(super) fn of(
+        facets: &[Triangle],
+        (x0, y0): (f64, f64),
+        cell: f64,
+        (nx, ny): (usize, usize),
+    ) -> Self {
         let mut cells = vec![false; nx.saturating_mul(ny)];
         for t in facets {
             // In cells from the origin.
@@ -55,7 +60,9 @@ fn past(hi: f64) -> usize {
 }
 
 fn ends(v: impl Iterator<Item = f64>) -> (f64, f64) {
-    v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+    v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+        (lo.min(v), hi.max(v))
+    })
 }
 
 /// The ends in X of the part of the triangle `p` that is in the row from `y` to
@@ -79,8 +86,16 @@ mod tests {
 
     fn marked(p: [(f64, f64); 3], n: usize) -> Vec<(usize, usize)> {
         let at = |(x, y): (f64, f64)| Point3::new(x, y, x + y);
-        let s = Shadow::of(&[Triangle::new(at(p[0]), at(p[1]), at(p[2]))], (0.0, 0.0), 1.0, (n, n));
-        (0..n * n).map(|k| (k % n, k / n)).filter(|&(x, y)| s.covers(x, y)).collect()
+        let s = Shadow::of(
+            &[Triangle::new(at(p[0]), at(p[1]), at(p[2]))],
+            (0.0, 0.0),
+            1.0,
+            (n, n),
+        );
+        (0..n * n)
+            .map(|k| (k % n, k / n))
+            .filter(|&(x, y)| s.covers(x, y))
+            .collect()
     }
 
     /// Against a dense sample of many triangles: no cell with a point of the
@@ -96,11 +111,17 @@ mod tests {
             for i in 0..=150 {
                 for j in 0..=150 - i {
                     let (u, w) = (f64::from(i) / 150.0, f64::from(j) / 150.0);
-                    let q = |f: fn((f64, f64)) -> f64| f(p[0]) * (1.0 - u - w) + f(p[1]) * u + f(p[2]) * w;
+                    let q = |f: fn((f64, f64)) -> f64| {
+                        f(p[0]) * (1.0 - u - w) + f(p[1]) * u + f(p[2]) * w
+                    };
                     let (x, y) = (q(|c| c.0), q(|c| c.1));
-                    let inside = |v: f64| v > 1e-9 && v < n as f64 - 1e-9 && (v - v.round()).abs() > 1e-9;
+                    let inside =
+                        |v: f64| v > 1e-9 && v < n as f64 - 1e-9 && (v - v.round()).abs() > 1e-9;
                     if inside(x) && inside(y) {
-                        assert!(got.contains(&(x as usize, y as usize)), "triangle {k}: ({x}, {y})");
+                        assert!(
+                            got.contains(&(x as usize, y as usize)),
+                            "triangle {k}: ({x}, {y})"
+                        );
                     }
                     for (dx, dy) in [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)] {
                         let (x, y) = (x + dx, y + dy);
@@ -111,7 +132,10 @@ mod tests {
                 }
             }
             for (x, y) in got {
-                assert!(near[y * n + x], "triangle {k}: the cell ({x}, {y}) is far from it");
+                assert!(
+                    near[y * n + x],
+                    "triangle {k}: the cell ({x}, {y}) is far from it"
+                );
             }
         }
     }
@@ -120,7 +144,14 @@ mod tests {
     fn a_facet_off_the_lattice_marks_nothing_and_one_with_no_number_marks_all() {
         assert_eq!(marked([(-5.0, 1.0), (-1.0, 1.0), (-1.0, 2.0)], 3), vec![]);
         assert_eq!(marked([(4.0, 1.0), (9.0, 1.0), (9.0, 2.0)], 3), vec![]);
-        assert_eq!(marked([(1.0, 1.0), (2.0, 1.0), (2.0, 2.0)], 3), vec![(1, 1)], "an edge on the line of a cell");
-        assert_eq!(marked([(f64::NAN, 1.0), (2.0, 1.0), (2.0, 2.0)], 2).len(), 4);
+        assert_eq!(
+            marked([(1.0, 1.0), (2.0, 1.0), (2.0, 2.0)], 3),
+            vec![(1, 1)],
+            "an edge on the line of a cell"
+        );
+        assert_eq!(
+            marked([(f64::NAN, 1.0), (2.0, 1.0), (2.0, 2.0)], 2).len(),
+            4
+        );
     }
 }

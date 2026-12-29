@@ -80,7 +80,8 @@ fn on_ring(pre: &[Point2], center: Point2, rho: f64, sense: f64, end: Point2) ->
     let Some(next) = pre.get(1) else {
         return false;
     };
-    let cross = (first.x - center.x) * (next.y - center.y) - (first.y - center.y) * (next.x - center.x);
+    let cross =
+        (first.x - center.x) * (next.y - center.y) - (first.y - center.y) * (next.x - center.x);
     let turn = cross * sense;
     if turn.is_nan() || turn <= 0.0 {
         return false;
@@ -110,14 +111,23 @@ pub(crate) fn push_zig_ring(
     z_to: f64,
     feed: f64,
 ) {
-    let lap: f64 = pre.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let lap: f64 = pre
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum();
     let total = 2.0 * lap * n as f64;
     let Some(&e) = pre.first() else {
         return;
     };
     let rho = (e.x - center.x).hypot(e.y - center.y);
     let phi = lap / rho;
-    if !(total.is_finite() && total > 0.0 && rho.is_finite() && rho > 1e-9 && phi.is_finite() && phi < 2.0 * PI) {
+    if !(total.is_finite()
+        && total > 0.0
+        && rho.is_finite()
+        && rho > 1e-9
+        && phi.is_finite()
+        && phi < 2.0 * PI)
+    {
         push_zig(b, pre, n, z_from, z_to, feed);
         return;
     }
@@ -127,7 +137,8 @@ pub(crate) fn push_zig_ring(
     let sense = if ccw { 1.0 } else { -1.0 };
     let at_angle = |ang: f64| Point2::new(center.x + rho * ang.cos(), center.y + rho * ang.sin());
     let end = at_angle(a0 + sense * phi);
-    if !on_ring(pre, center, rho, sense, end) || arc_chord(rho, phi / pieces as f64) < MIN_ARC_CHORD {
+    if !on_ring(pre, center, rho, sense, end) || arc_chord(rho, phi / pieces as f64) < MIN_ARC_CHORD
+    {
         push_zig(b, pre, n, z_from, z_to, feed);
         return;
     }
@@ -144,8 +155,18 @@ pub(crate) fn push_zig_ring(
                     let p = at_angle(a0 + sense * phi * at as f64 / pieces as f64);
                     Point2::new(lattice(p.x), lattice(p.y))
                 };
-                let z = if last { z_to } else { z_from - (z_from - z_to) * (s / total) };
-                b.push_arc(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(feed), center, if out { ccw } else { !ccw });
+                let z = if last {
+                    z_to
+                } else {
+                    z_from - (z_from - z_to) * (s / total)
+                };
+                b.push_arc(
+                    MoveKind::Feed,
+                    Point3::new(q.x, q.y, z),
+                    Some(feed),
+                    center,
+                    if out { ccw } else { !ccw },
+                );
             }
         }
     }

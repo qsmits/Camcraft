@@ -7,7 +7,7 @@
 
 use crate::operation::KindInfo;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
 /// Rows per feature kind of a compact `list_features` without a `limit`:
@@ -69,8 +69,11 @@ fn changed_fields(params: &Value, defaults: &HashMap<String, Map<String, Value>>
             out.insert(key.clone(), fields.clone());
             continue;
         };
-        let kept: Map<String, Value> =
-            fields.iter().filter(|(n, v)| base.get(*n) != Some(*v)).map(|(n, v)| (n.clone(), v.clone())).collect();
+        let kept: Map<String, Value> = fields
+            .iter()
+            .filter(|(n, v)| base.get(*n) != Some(*v))
+            .map(|(n, v)| (n.clone(), v.clone()))
+            .collect();
         out.insert(key.clone(), Value::Object(kept));
     }
     Value::Object(out)
@@ -115,20 +118,33 @@ pub(super) fn summarize_job(job: &mut Value) {
     }
     // #7222: the totals only; each operation row keeps its est_* keys.
     if let Some(pt) = job.get_mut("program_time").and_then(Value::as_object_mut) {
-        pt.retain(|k, _| !matches!(k.as_str(), "operations" | "counted" | "not_counted" | "tool_change_each_s"));
+        pt.retain(|k, _| {
+            !matches!(
+                k.as_str(),
+                "operations" | "counted" | "not_counted" | "tool_change_each_s"
+            )
+        });
     }
     job["summary"] = json!(true);
-    job["note"] = json!("Summary: operation params list only the fields changed from the kind's defaults (see list_operation_types); program_time has the totals only. Call get_job without summary for the whole document.");
+    job["note"] = json!(
+        "Summary: operation params list only the fields changed from the kind's defaults (see list_operation_types); program_time has the totals only. Call get_job without summary for the whole document."
+    );
 }
 
 /// Keep the kinds that `kind` and `section` name; refuse a name that matches none.
-pub(super) fn filter_kinds(kinds: Vec<Value>, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
+pub(super) fn filter_kinds(
+    kinds: Vec<Value>,
+    a: &Map<String, Value>,
+) -> Result<Vec<Value>, String> {
     let kind = super::tools::opt_str(a, "kind")?;
     let section = super::tools::opt_str(a, "section")?;
     if let Some(s) = section {
         let known = sections();
         if !known.iter().any(|n| n.eq_ignore_ascii_case(s)) {
-            return Err(format!("unknown section \"{s}\" - sections: {}", known.join(", ")));
+            return Err(format!(
+                "unknown section \"{s}\" - sections: {}",
+                known.join(", ")
+            ));
         }
     }
     let same = |v: &Value, want: &str| v.as_str().is_some_and(|t| t.eq_ignore_ascii_case(want));
@@ -138,7 +154,12 @@ pub(super) fn filter_kinds(kinds: Vec<Value>, a: &Map<String, Value>) -> Result<
         .filter(|k| section.is_none_or(|want| same(&k["section"], want)))
         .collect();
     if let (Some(want), true) = (kind, kept.is_empty()) {
-        return Err(format!("no operation kind \"{want}\"{} - call list_operation_types without \"kind\" for the list", section.map(|s| format!(" in section {s}")).unwrap_or_default()));
+        return Err(format!(
+            "no operation kind \"{want}\"{} - call list_operation_types without \"kind\" for the list",
+            section
+                .map(|s| format!(" in section {s}"))
+                .unwrap_or_default()
+        ));
     }
     Ok(kept)
 }

@@ -17,7 +17,11 @@ const LAW: &str = "rotation angles must be finite";
 
 /// The pane's draft, as the buttons read and write it.
 fn draft(state: &State) -> [f64; 3] {
-    [state.wcs_ui.roll_deg, state.wcs_ui.pitch_deg, state.wcs_ui.yaw_deg]
+    [
+        state.wcs_ui.roll_deg,
+        state.wcs_ui.pitch_deg,
+        state.wcs_ui.yaw_deg,
+    ]
 }
 
 /// The refusal, as `turn_wcs` says it.
@@ -35,7 +39,11 @@ fn a_non_finite_draft_turns_nothing_and_queues_nothing() {
         let queued = state.pending.len();
         turn_wcs(&mut state, 2, 1.0);
         assert!(refused(&state), "{bad}: {}", state.status);
-        assert_eq!(draft(&state).map(f64::to_bits), before, "{bad}: the draft keeps what was typed");
+        assert_eq!(
+            draft(&state).map(f64::to_bits),
+            before,
+            "{bad}: the draft keeps what was typed"
+        );
         assert_eq!(state.pending.len(), queued, "{bad}: no command was queued");
     }
 }
@@ -49,6 +57,14 @@ fn a_finite_draft_still_turns_and_queues() {
     let queued = state.pending.len();
     turn_wcs(&mut state, 2, 1.0);
     assert!(!refused(&state), "{}", state.status);
-    assert_eq!(state.pending.len(), queued + 1, "the turn queued its SetWcs");
-    assert!((state.wcs_ui.yaw_deg - 120.0).abs() < 1e-9, "90 on top of the 30 typed: {}", state.wcs_ui.yaw_deg);
+    assert_eq!(
+        state.pending.len(),
+        queued + 1,
+        "the turn queued its SetWcs"
+    );
+    assert!(
+        (state.wcs_ui.yaw_deg - 120.0).abs() < 1e-9,
+        "90 on top of the 30 typed: {}",
+        state.wcs_ui.yaw_deg
+    );
 }

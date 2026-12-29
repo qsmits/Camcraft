@@ -17,14 +17,22 @@ pub fn from_cpu_value(v: Option<&str>, cpus: Option<usize>) -> (usize, Option<St
         None | Some("") => (default, Some(format!("gate budget source: {source}"))),
         Some(s) => match s.parse::<usize>() {
             Ok(n) if n >= 1 => (n, Some(format!("gate budget source: {ENV}={n}"))),
-            _ => (default, Some(format!("note: {ENV}={s} is not a whole number of 1 or more; using {default} job(s) ({source})"))),
+            _ => (
+                default,
+                Some(format!(
+                    "note: {ENV}={s} is not a whole number of 1 or more; using {default} job(s) ({source})"
+                )),
+            ),
         },
     }
 }
 
 /// The budget from the environment value and the available CPU count.
 pub fn from_value(v: Option<&str>) -> (usize, Option<String>) {
-    from_cpu_value(v, std::thread::available_parallelism().ok().map(|n| n.get()))
+    from_cpu_value(
+        v,
+        std::thread::available_parallelism().ok().map(|n| n.get()),
+    )
 }
 
 /// The budget of this process.
@@ -75,6 +83,11 @@ pub fn header(budget: usize, lanes: bool) -> String {
         return format!("gate budget: {budget} job(s); steps run one at a time with -j {budget}");
     }
     let limit = lane_limit(budget);
-    let split: Vec<String> = (1..=limit).map(|n| format!("{n} lane(s) x -j {}", per_lane(budget, n))).collect();
-    format!("gate budget: {budget} job(s) ({ENV} overrides); at most {limit} queue lane(s); alone steps take all {budget}; {}", split.join(", "))
+    let split: Vec<String> = (1..=limit)
+        .map(|n| format!("{n} lane(s) x -j {}", per_lane(budget, n)))
+        .collect();
+    format!(
+        "gate budget: {budget} job(s) ({ENV} overrides); at most {limit} queue lane(s); alone steps take all {budget}; {}",
+        split.join(", ")
+    )
 }

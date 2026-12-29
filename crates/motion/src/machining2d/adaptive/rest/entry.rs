@@ -48,8 +48,19 @@ impl<'a> Entries<'a> {
     ) -> Result<Self, GenError> {
         let blocked = material.offset(grow + r + 0.5 * margin)?;
         let free = center.difference(&material.offset(grow + r + margin)?)?;
-        let spots = free.loops().iter().flat_map(|l| densify(l.points(), seg.max(1e-6), true)).collect();
-        Ok(Entries { center, blocked, stock, footprint: r + 0.25 * margin, spots, on })
+        let spots = free
+            .loops()
+            .iter()
+            .flat_map(|l| densify(l.points(), seg.max(1e-6), true))
+            .collect();
+        Ok(Entries {
+            center,
+            blocked,
+            stock,
+            footprint: r + 0.25 * margin,
+            spots,
+            on,
+        })
     }
 
     /// Is a plunge at `p` proved clear: a legal center, outside the
@@ -77,6 +88,10 @@ impl<'a> Entries<'a> {
         let mut all: Vec<(f64, Point2)> = self.spots.iter().map(|&q| (d(q), q)).collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         all.dedup_by(|a, b| dist(a.1, b.1) < 1e-9);
-        all.into_iter().map(|(_, q)| q).filter(|&q| self.proved(q)).take(count).collect()
+        all.into_iter()
+            .map(|(_, q)| q)
+            .filter(|&q| self.proved(q))
+            .take(count)
+            .collect()
     }
 }

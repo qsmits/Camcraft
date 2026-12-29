@@ -12,16 +12,29 @@ use crate::plan::ps_cmp;
 /// `X.Y.Z`, digits only.
 pub fn valid_version(v: &str) -> bool {
     let parts: Vec<&str> = v.split('.').collect();
-    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The decision files in collection order: by the issue number that leads the name, then by name.
 pub fn files(dir: &Path) -> Vec<PathBuf> {
     let num = |p: &PathBuf| -> u64 {
-        let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        stem.split('-').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+        let stem = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        stem.split('-')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
     };
-    let name = |p: &PathBuf| p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = |p: &PathBuf| {
+        p.file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
     let mut v: Vec<PathBuf> = match std::fs::read_dir(dir) {
         Ok(rd) => rd
             .filter_map(Result::ok)
@@ -64,11 +77,15 @@ pub fn collect(root: &Path, version: &str) -> Result<String, String> {
         .append(true)
         .open(&out)
         .map_err(|e| format!("open {}: {e}", out.display()))?;
-    f.write_all(text.as_bytes()).map_err(|e| format!("write {}: {e}", out.display()))?;
+    f.write_all(text.as_bytes())
+        .map_err(|e| format!("write {}: {e}", out.display()))?;
     for p in &list {
         std::fs::remove_file(p).map_err(|e| format!("remove {}: {e}", p.display()))?;
     }
-    Ok(format!("collected {} decision file(s) into RECOMMENDED.md", list.len()))
+    Ok(format!(
+        "collected {} decision file(s) into RECOMMENDED.md",
+        list.len()
+    ))
 }
 
 /// `cargo xtask decisions --version X.Y.Z` (or a bare `X.Y.Z`): collects and prints the line.

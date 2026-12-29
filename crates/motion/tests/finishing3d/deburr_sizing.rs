@@ -7,7 +7,9 @@
 //! deburr_size). Lane shape: every law here runs in seconds.
 
 use camcraft_motion::cl::{EdgeBreak, MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{deburr, BreakMode, BreakProfile, DeburrBreak, DeburrParams, UnreachableEdges};
+use camcraft_motion::finishing3d::{
+    BreakMode, BreakProfile, DeburrBreak, DeburrParams, UnreachableEdges, deburr,
+};
 use camcraft_motion::geometry::{Point3, Triangle};
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
@@ -48,7 +50,11 @@ fn prism(poly: &[(f64, f64)], x_len: f64) -> Vec<Triangle> {
     for side in [0.0, x_len] {
         for i in 1..poly.len() - 1 {
             let (a, b, c) = (v(side, poly[0]), v(side, poly[i]), v(side, poly[i + 1]));
-            t.push(if side > 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
+            t.push(if side > 0.0 {
+                Triangle::new(a, b, c)
+            } else {
+                Triangle::new(a, c, b)
+            });
         }
     }
     t
@@ -59,7 +65,10 @@ fn prism(poly: &[(f64, f64)], x_len: f64) -> Vec<Triangle> {
 /// y = 20 is a 90-degree wedge.
 fn wedge_block() -> Vec<Triangle> {
     let run = 10.0 / 60f64.to_radians().tan();
-    prism(&[(5.0 - run, -10.0), (20.0, -10.0), (20.0, 0.0), (5.0, 0.0)], 30.0)
+    prism(
+        &[(5.0 - run, -10.0), (20.0, -10.0), (20.0, 0.0), (5.0, 0.0)],
+        30.0,
+    )
 }
 
 /// The declared break that runs along the long line y = `y`, z = 0.
@@ -67,7 +76,11 @@ fn break_on(t: &Toolpath, y: f64) -> &EdgeBreak {
     let on = |q: &Point3| (q.y - y).abs() < 1e-9 && q.z.abs() < 1e-9;
     t.breaks
         .iter()
-        .find(|b| b.edge.windows(2).any(|s| on(&s[0]) && on(&s[1]) && (s[0].x - s[1].x).abs() > 29.0))
+        .find(|b| {
+            b.edge
+                .windows(2)
+                .any(|s| on(&s[0]) && on(&s[1]) && (s[0].x - s[1].x).abs() > 29.0)
+        })
         .unwrap_or_else(|| panic!("no break on y = {y}: {:?}", t.breaks))
 }
 
@@ -147,10 +160,25 @@ fn multiple_passes_refuse_a_window_that_only_contains_the_final_tip() {
 #[test]
 fn passes_step_from_the_outer_break_to_the_final_one_inside_the_declared_break() {
     let one = deburr(&wedge_block(), &params(DeburrBreak::default())).expect("one pass");
-    let three = deburr(&wedge_block(), &params(DeburrBreak { passes: 3, ..DeburrBreak::default() })).expect("three passes");
-    let count = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    let three = deburr(
+        &wedge_block(),
+        &params(DeburrBreak {
+            passes: 3,
+            ..DeburrBreak::default()
+        }),
+    )
+    .expect("three passes");
+    let count = |t: &Toolpath| {
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .count()
+    };
     assert_eq!(count(&three), 3 * count(&one), "each run rides three times");
-    assert_eq!(three.breaks, one.breaks, "the passes declare the final break only");
+    assert_eq!(
+        three.breaks, one.breaks,
+        "the passes declare the final break only"
+    );
     // The 120-deg run: plunges at drop/3, 2drop/3, drop, outer to final.
     let s = break_on(&three, 5.0).depth;
     // (Its plunges are the ones whose next feed stays on y = 5; the
@@ -158,7 +186,11 @@ fn passes_step_from_the_outer_break_to_the_final_one_inside_the_declared_break()
     let on_line: Vec<f64> = three
         .moves
         .windows(2)
-        .filter(|w| w[0].kind == MoveKind::Plunge && (w[0].to.y - 5.0).abs() < 1e-9 && (w[1].to.y - 5.0).abs() < 1e-9)
+        .filter(|w| {
+            w[0].kind == MoveKind::Plunge
+                && (w[0].to.y - 5.0).abs() < 1e-9
+                && (w[1].to.y - 5.0).abs() < 1e-9
+        })
         .map(|w| -w[0].to.z)
         .collect();
     assert_eq!(on_line.len(), 3, "{on_line:?}");
@@ -168,32 +200,68 @@ fn passes_step_from_the_outer_break_to_the_final_one_inside_the_declared_break()
     }
     // Every cutting tip stands on or above the declared bevel.
     for m in three.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        let floor = three.breaks.iter().filter_map(|b| b.floor_at(m.to.x, m.to.y)).map(|(f, _)| f).fold(f64::INFINITY, f64::min);
-        assert!(m.to.z >= floor - 1e-9, "tip {:?} under the declared floor {floor}", m.to);
+        let floor = three
+            .breaks
+            .iter()
+            .filter_map(|b| b.floor_at(m.to.x, m.to.y))
+            .map(|(f, _)| f)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            m.to.z >= floor - 1e-9,
+            "tip {:?} under the declared floor {floor}",
+            m.to
+        );
     }
 }
 
 #[test]
 fn a_round_profile_on_a_sharp_cone_refuses_by_name() {
-    let sizing = DeburrBreak { profile: BreakProfile::Round, ..DeburrBreak::default() };
+    let sizing = DeburrBreak {
+        profile: BreakProfile::Round,
+        ..DeburrBreak::default()
+    };
     let e = deburr(&wedge_block(), &params(sizing)).expect_err("a sharp cone cuts no round");
     let msg = e.to_string();
-    assert!(msg.contains("Round break profile needs a ball-tipped cutter"), "{msg}");
-    let e = deburr(&wedge_block(), &params(DeburrBreak { passes: 0, ..DeburrBreak::default() })).expect_err("no pass");
+    assert!(
+        msg.contains("Round break profile needs a ball-tipped cutter"),
+        "{msg}"
+    );
+    let e = deburr(
+        &wedge_block(),
+        &params(DeburrBreak {
+            passes: 0,
+            ..DeburrBreak::default()
+        }),
+    )
+    .expect_err("no pass");
     assert!(e.to_string().contains("passes 1 to"), "{e}");
 }
 
 #[test]
 fn the_size_law_names_the_wedges_it_reaches_and_its_bound() {
     let w = DeburrBreak::default();
-    let d = DeburrBreak { mode: BreakMode::ConstantDepth, depth: 0.5, ..DeburrBreak::default() };
-    assert!(w.setback(1.0, 20.0).is_none(), "a wedge sharper than 30 deg is out of Constant Width's range");
-    assert!(d.setback(1.0, 160.0).is_none(), "a wedge flatter than 150 deg is out of Constant Depth's range");
+    let d = DeburrBreak {
+        mode: BreakMode::ConstantDepth,
+        depth: 0.5,
+        ..DeburrBreak::default()
+    };
+    assert!(
+        w.setback(1.0, 20.0).is_none(),
+        "a wedge sharper than 30 deg is out of Constant Width's range"
+    );
+    assert!(
+        d.setback(1.0, 160.0).is_none(),
+        "a wedge flatter than 150 deg is out of Constant Depth's range"
+    );
     // The bound is the largest setback each mode can give.
     assert!((w.max_setback(1.0) - 1.0 / (2.0 * 15f64.to_radians().sin())).abs() < 1e-12);
     assert!((d.max_setback(1.0) - 0.5 / 75f64.to_radians().cos()).abs() < 1e-12);
     for theta in [30.0, 60.0, 90.0, 120.0, 179.0] {
-        assert!(w.setback(1.0, theta).is_some_and(|s| s <= w.max_setback(1.0) + 1e-12), "{theta}");
+        assert!(
+            w.setback(1.0, theta)
+                .is_some_and(|s| s <= w.max_setback(1.0) + 1e-12),
+            "{theta}"
+        );
     }
 }
 
@@ -203,7 +271,10 @@ fn a_real_bottom_face_without_cone_contact_refuses_by_name() {
     p.top_z = -10.0;
     p.bottom_z = -12.0;
     let error = deburr(&wedge_block(), &p).expect_err("the cutter cannot contact the underside");
-    assert!(error.to_string().contains("unsupported face orientation"), "{error}");
+    assert!(
+        error.to_string().contains("unsupported face orientation"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -213,8 +284,16 @@ fn clearance_normalizes_the_numeric_skin_before_any_traverse() {
     p.bottom_z = p.top_z;
     p.clearance_z = p.top_z;
     let t = deburr(&wedge_block(), &p).expect("the single final tip fits the exact window");
-    assert_eq!(t.moves.last().expect("moves").to.z, p.clearance_z, "finish exactly at clearance");
-    for m in t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.from.x != m.to.x || m.from.y != m.to.y)) {
+    assert_eq!(
+        t.moves.last().expect("moves").to.z,
+        p.clearance_z,
+        "finish exactly at clearance"
+    );
+    for m in t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && (m.from.x != m.to.x || m.from.y != m.to.y))
+    {
         assert_eq!(m.from.z, p.clearance_z, "a traverse starts at clearance");
         assert_eq!(m.to.z, p.clearance_z, "a traverse stays at clearance");
     }
@@ -223,7 +302,11 @@ fn clearance_normalizes_the_numeric_skin_before_any_traverse() {
 #[test]
 fn an_edge_at_the_window_floor_is_excluded_before_contact_sizing() {
     let curtain = vec![
-        Triangle::new(p3(0.0, 0.0, -10.0), p3(10.0, 0.0, -10.0), p3(10.0, 0.0, 0.0)),
+        Triangle::new(
+            p3(0.0, 0.0, -10.0),
+            p3(10.0, 0.0, -10.0),
+            p3(10.0, 0.0, 0.0),
+        ),
         Triangle::new(p3(0.0, 0.0, -10.0), p3(10.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
     ];
     let mut p = params(DeburrBreak::default());
@@ -231,6 +314,10 @@ fn an_edge_at_the_window_floor_is_excluded_before_contact_sizing() {
     for mesh in [wedge_block(), curtain] {
         let t = deburr(&mesh, &p).expect("every positive drop puts a floor edge below the window");
         assert!(!t.breaks.is_empty(), "the supported top edges still ride");
-        assert!(t.breaks.iter().all(|b| b.edge.iter().all(|q| q.z == 0.0)), "only the top edges ride: {:?}", t.breaks);
+        assert!(
+            t.breaks.iter().all(|b| b.edge.iter().all(|q| q.z == 0.0)),
+            "only the top edges ride: {:?}",
+            t.breaks
+        );
     }
 }

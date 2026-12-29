@@ -5,7 +5,7 @@
 
 use std::f64::consts::TAU;
 
-use super::{pose_of, COARSE, LEAN_RATE, RATE, RES, SPOKES, UP};
+use super::{COARSE, LEAN_RATE, RATE, RES, SPOKES, UP, pose_of};
 
 /// Why a run has no poses: the station of the run that refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,7 +20,11 @@ pub(super) enum Refusal {
 /// The least lean over the spokes, tried from the bearing `from` round:
 /// each later spoke searches only below the best so far. `ok` judges one
 /// pose of the station.
-pub(super) fn least_over_spokes(ok: &impl Fn([f64; 3]) -> bool, cap: f64, from: f64) -> Option<(f64, f64)> {
+pub(super) fn least_over_spokes(
+    ok: &impl Fn([f64; 3]) -> bool,
+    cap: f64,
+    from: f64,
+) -> Option<(f64, f64)> {
     let mut best: Option<(f64, f64)> = None;
     for m in 0..SPOKES {
         let b = from + m as f64 * TAU / SPOKES as f64;
@@ -72,10 +76,19 @@ pub(super) fn ease(s: &[f64], theta: &mut [f64]) {
 /// together) turns from its predecessor's by more than [`RATE`] degrees
 /// per mm of `s`. A turn that cannot be measured counts as too fast.
 pub(super) fn too_fast(s: &[f64], theta: &[f64], bearing: &[f64]) -> Option<usize> {
-    let axis = |k: usize| if theta[k] > 0.0 { pose_of(theta[k], bearing[k]) } else { UP };
+    let axis = |k: usize| {
+        if theta[k] > 0.0 {
+            pose_of(theta[k], bearing[k])
+        } else {
+            UP
+        }
+    };
     (1..theta.len()).find(|&k| {
         let (a, b) = (axis(k - 1), axis(k));
-        let turn = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0).acos().to_degrees();
+        let turn = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
         let allowed = RATE * (s[k] - s[k - 1]) + 1e-6;
         turn.is_nan() || turn > allowed
     })

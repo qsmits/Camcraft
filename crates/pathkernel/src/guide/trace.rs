@@ -23,7 +23,8 @@ use crate::{KERNEL_TOL, Loop, Point2, Region};
 /// Refusal reason: the trace planner was given another guide choice.
 pub const NOT_TRACE: &str = "the trace planner plans only a trace choice";
 /// Refusal reason: the trace planner was given an area.
-pub const NOT_A_CHAIN: &str = "the trace planner plans the chains of a trace: build the region with chain_region";
+pub const NOT_A_CHAIN: &str =
+    "the trace planner plans the chains of a trace: build the region with chain_region";
 /// Refusal reason: no chain has an offset curve.
 pub const TRACE_COLLAPSES: &str = "the offset of each chain collapses: there is no trace curve";
 /// Refusal reason: the whole trace is in the keep-out area.
@@ -36,7 +37,12 @@ pub const TRACE_KEPT_OUT: &str = "the whole trace is in the keep-out area";
 pub struct TracePlanner;
 
 impl GuidePlanner for TracePlanner {
-    fn guide(&self, r: &KernelRegion, g: &GuideChoice, tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
+    fn guide(
+        &self,
+        r: &KernelRegion,
+        g: &GuideChoice,
+        tol: f64,
+    ) -> Result<Verdict<GuideSet>, Refusal> {
         let GuideChoice::Trace(t) = g else {
             return Err(Refusal::new(Stage::Guide, NOT_TRACE));
         };
@@ -61,11 +67,23 @@ fn closed(pts: &[Point2], d: f64, tol: f64) -> Result<Vec<Raw>, Refusal> {
         ccw.reverse();
     }
     if d.abs() <= KERNEL_TOL {
-        return Ok(vec![Raw { pts: ccw, closed: true, k: 0 }]);
+        return Ok(vec![Raw {
+            pts: ccw,
+            closed: true,
+            k: 0,
+        }]);
     }
     let area = geo(Region::new(vec![geo(Loop::new(ccw))?]))?;
     let off = geo(area.offset_fine(-d, tol))?;
-    Ok(off.loops().iter().map(|l| Raw { pts: l.points().to_vec(), closed: true, k: 0 }).collect())
+    Ok(off
+        .loops()
+        .iter()
+        .map(|l| Raw {
+            pts: l.points().to_vec(),
+            closed: true,
+            k: 0,
+        })
+        .collect())
 }
 
 fn plan(c: &ChainRegion, d: f64, tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
@@ -76,17 +94,39 @@ fn plan(c: &ChainRegion, d: f64, tol: f64) -> Result<Verdict<GuideSet>, Refusal>
         let made = if chain.is_closed() {
             closed(pts, d, tol)?
         } else if d.abs() <= KERNEL_TOL {
-            vec![Raw { pts: pts.to_vec(), closed: false, k: 0 }]
+            vec![Raw {
+                pts: pts.to_vec(),
+                closed: false,
+                k: 0,
+            }]
         } else {
             let pieces = geo(offset_side(pts, d))?;
             if pieces.len() > 1 {
-                let text = format!("the offset of the open chain at ({:.3}, {:.3}) is {} pieces: the chain comes nearer to itself than the offset", at.x, at.y, pieces.len());
+                let text = format!(
+                    "the offset of the open chain at ({:.3}, {:.3}) is {} pieces: the chain comes nearer to itself than the offset",
+                    at.x,
+                    at.y,
+                    pieces.len()
+                );
                 note(&mut notes, text)?;
             }
-            pieces.into_iter().map(|p| Raw { pts: p.points, closed: p.closed, k: 0 }).collect()
+            pieces
+                .into_iter()
+                .map(|p| Raw {
+                    pts: p.points,
+                    closed: p.closed,
+                    k: 0,
+                })
+                .collect()
         };
         if made.is_empty() {
-            note(&mut notes, format!("the offset of {d:.3} mm of the chain at ({:.3}, {:.3}) collapses: it has no trace curve", at.x, at.y))?;
+            note(
+                &mut notes,
+                format!(
+                    "the offset of {d:.3} mm of the chain at ({:.3}, {:.3}) collapses: it has no trace curve",
+                    at.x, at.y
+                ),
+            )?;
         }
         raws.extend(made);
     }
@@ -95,11 +135,16 @@ fn plan(c: &ChainRegion, d: f64, tol: f64) -> Result<Verdict<GuideSet>, Refusal>
     }
     let raws = keep_out(c, raws, &mut notes)?;
     if raws.is_empty() {
-        return Err(Refusal::new(Stage::Guide, TRACE_KEPT_OUT).fix("move the keep-out area or pick another chain"));
+        return Err(Refusal::new(Stage::Guide, TRACE_KEPT_OUT)
+            .fix("move the keep-out area or pick another chain"));
     }
     let (curves, marks, more) = finish(&raws, Vec::new(), |_| Family::Trace)?;
     notes.extend(more);
-    Ok(Verdict::Done { out: GuideSet::with_marks(curves, marks)?, fallbacks: Vec::new(), notes })
+    Ok(Verdict::Done {
+        out: GuideSet::with_marks(curves, marks)?,
+        fallbacks: Vec::new(),
+        notes,
+    })
 }
 
 /// The curves less their stretches where the tool disc meets the keep-out
@@ -116,17 +161,36 @@ fn keep_out(c: &ChainRegion, raws: Vec<Raw>, notes: &mut Vec<Note>) -> Result<Ve
         let kept: Vec<Raw> = if r.closed {
             match geo(zone.clip_ring(&r.pts, false))? {
                 RingClip::Whole => vec![r],
-                RingClip::Pieces(ps) => ps.into_iter().map(|s| Raw { pts: s, closed: false, k: 0 }).collect(),
+                RingClip::Pieces(ps) => ps
+                    .into_iter()
+                    .map(|s| Raw {
+                        pts: s,
+                        closed: false,
+                        k: 0,
+                    })
+                    .collect(),
             }
         } else {
-            geo(zone.clip_polyline(&r.pts, false))?.into_iter().map(|s| Raw { pts: s, closed: false, k: 0 }).collect()
+            geo(zone.clip_polyline(&r.pts, false))?
+                .into_iter()
+                .map(|s| Raw {
+                    pts: s,
+                    closed: false,
+                    k: 0,
+                })
+                .collect()
         };
         let after: f64 = kept.iter().map(|k| length(&k.walk())).sum();
         lost += (before - after).max(0.0);
         out.extend(kept.into_iter().filter(|k| k.pts.len() >= 2));
     }
     if lost > KERNEL_TOL {
-        note(notes, format!("the trace leaves out {lost:.3} mm of its curves where the tool meets the keep-out area"))?;
+        note(
+            notes,
+            format!(
+                "the trace leaves out {lost:.3} mm of its curves where the tool meets the keep-out area"
+            ),
+        )?;
     }
     Ok(out)
 }

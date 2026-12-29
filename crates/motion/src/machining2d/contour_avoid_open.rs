@@ -11,7 +11,9 @@ use crate::links::Link;
 
 use super::arcs::{Seg, fit_arcs_sided, lead_in, lead_out, push_segs, walk_tangent};
 use super::contour::{ContourParams, Side, air_side};
-use super::contour_avoid_clip::{Clip, clip_polyline, finalize_avoid, segs_clear_of, segs_cross_prior};
+use super::contour_avoid_clip::{
+    Clip, clip_polyline, finalize_avoid, segs_clear_of, segs_cross_prior,
+};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_chain::{contour_along_sided_chain, plunge_open_chain};
 use super::contour_comp;
@@ -91,7 +93,10 @@ fn open_piece_leads(
             break;
         }
         if k == LEAD_SHRINKS && p.lead != super::contour_params::Lead::None {
-            say(notes, "lead: open-contour lead-in enters protected 'Do not touch' zone - dropped".into());
+            say(
+                notes,
+                "lead: open-contour lead-in enters protected 'Do not touch' zone - dropped".into(),
+            );
         }
     }
 
@@ -131,7 +136,10 @@ fn open_piece_leads(
             break;
         }
         if k == LEAD_SHRINKS && out_shape != super::contour_params::Lead::None {
-            say(notes, "lead: open-contour lead-out enters protected 'Do not touch' zone - dropped".into());
+            say(
+                notes,
+                "lead: open-contour lead-out enters protected 'Do not touch' zone - dropped".into(),
+            );
         }
     }
 
@@ -171,16 +179,26 @@ fn walk_open_chain_avoid(
     p.validate()?;
     super::contour_tab_at::not_here(p, "on an open run (it holds nothing between passes)")?; // #7882
     if pts.len() < 2 {
-        return Err(GenError::Empty("a centerline run needs at least two points".into()));
+        return Err(GenError::Empty(
+            "a centerline run needs at least two points".into(),
+        ));
     }
-    if let Some(q) = p.picks.first(crate::path_picks::PickRole::Start).map(|k| k.xy) {
+    if let Some(q) = p
+        .picks
+        .first(crate::path_picks::PickRole::Start)
+        .map(|k| k.xy)
+    {
         return Err(GenError::Invalid(format!(
             "start point ({:.3}, {:.3}): an open chain starts at its end - a picked start is \
              taken only on closed contours yet; clear the start point",
             q.x, q.y
         )));
     }
-    if let Some(q) = p.picks.first(crate::path_picks::PickRole::Exit).map(|k| k.xy) {
+    if let Some(q) = p
+        .picks
+        .first(crate::path_picks::PickRole::Exit)
+        .map(|k| k.xy)
+    {
         return Err(GenError::Invalid(format!(
             "exit point ({:.3}, {:.3}): an open chain leaves at its end - a picked exit is \
              taken only on closed contours yet; clear the exit point",
@@ -240,7 +258,9 @@ fn walk_open_chain_avoid(
     for &z in &zs {
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let drop_z = if first { p.clearance_z } else { lift_z };
-        let ko_entry = avoid.keepout_region(z, drop_z.max(z), pad).map_err(GenError::Invalid)?;
+        let ko_entry = avoid
+            .keepout_region(z, drop_z.max(z), pad)
+            .map_err(GenError::Invalid)?;
         let comp = contour_comp::wanted(p);
         let pieces = match clip_polyline(&poly, &ko_cut, false) {
             Clip::AllBlocked => {
@@ -292,7 +312,8 @@ fn walk_open_chain_avoid(
                 } else {
                     vec![Seg::Line(sub[1..].to_vec())]
                 };
-                let (entry, lead, lead_off) = open_piece_leads(&walk, &sub, p, &ko_cut, &ko_entry, &prior_at_z, &mut notes);
+                let (entry, lead, lead_off) =
+                    open_piece_leads(&walk, &sub, p, &ko_cut, &ko_entry, &prior_at_z, &mut notes);
                 if ko_entry.contains(entry) || ko_cut.contains(entry) {
                     if comp {
                         return Err(contour_comp::refused_as(
@@ -304,12 +325,26 @@ fn walk_open_chain_avoid(
                     continue;
                 }
                 let end = sub[sub.len() - 1];
-                let [p_in, p_walk, p_out] = [flatten(entry, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
+                let [p_in, p_walk, p_out] = [
+                    flatten(entry, &lead),
+                    flatten(sub[0], &walk),
+                    flatten(end, &lead_off),
+                ];
                 opened.read(b.moves());
-                let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
+                let (top, tool_r) = (
+                    super::contour_arc_lane::stock_ceiling(p),
+                    p.tool_diameter * 0.5,
+                );
                 // #8499: a trimmed open piece or its leads at a lower level can land over stock
                 // that earlier levels left uncut; step down one stepdown at a time there.
-                let planes = stock_planes(&opened, top, p.stepdown, tool_r, &[&p_in, &p_walk, &p_out], z);
+                let planes = stock_planes(
+                    &opened,
+                    top,
+                    p.stepdown,
+                    tool_r,
+                    &[&p_in, &p_walk, &p_out],
+                    z,
+                );
                 for pz in planes {
                     if !first {
                         let cur = b.at();
@@ -328,8 +363,10 @@ fn walk_open_chain_avoid(
                     push_segs(&mut b, &lead_off, pz, p.feed);
                     let out_end = b.moves_len();
                     if comp {
-                        contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end)
-                            .map_err(|e| e.with_ghost_moves(b.moves()))?;
+                        contour_comp_open::push_span(
+                            &mut b, p, wall, lead_at, walk_at, out_at, out_end,
+                        )
+                        .map_err(|e| e.with_ghost_moves(b.moves()))?;
                     }
                     first = false;
                 }
@@ -340,7 +377,11 @@ fn walk_open_chain_avoid(
         }
     }
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
     if blocked_levels > 0 || clipped_any {
         b.note(format!(
             "Do not touch ({}): skipped or trimmed blocked open-contour portion(s)",

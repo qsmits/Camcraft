@@ -8,15 +8,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::catalog::{copy_dir_all, CatalogCase};
-use crate::catalog_media::{collect_pngs, find_on_path, resolve_approx, MediaArgs};
+use crate::catalog::{CatalogCase, copy_dir_all};
+use crate::catalog_media::{MediaArgs, collect_pngs, find_on_path, resolve_approx};
 
-const CHROME_CANDIDATES: &[&str] = &[
-    "google-chrome",
-    "chromium",
-    "chromium-browser",
-    "chrome",
-];
+const CHROME_CANDIDATES: &[&str] = &["google-chrome", "chromium", "chromium-browser", "chrome"];
 
 pub fn run_pdf(
     root: &Path,
@@ -66,8 +61,7 @@ pub fn run_pdf(
             let md_path = work.join("catalog-case.md");
             let html_path = work.join("catalog-case.html");
             let pdf_path = case_out.join(format!("{}.pdf", c.name));
-            fs::write(&md_path, md)
-                .map_err(|e| format!("{}: write temp markdown: {e}", c.id()))?;
+            fs::write(&md_path, md).map_err(|e| format!("{}: write temp markdown: {e}", c.id()))?;
 
             let p_args = pdf_pandoc_args(&md_path, &html_path, &c.name);
             let p_status = Command::new(&pandoc)

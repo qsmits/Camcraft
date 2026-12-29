@@ -17,9 +17,18 @@ pub(in crate::verify) struct Frame {
 impl Frame {
     pub(in crate::verify) fn new(o: Point3, axis: Option<[f64; 3]>) -> Self {
         let Some(a) = axis else {
-            return Self { o, u: [1.0, 0.0, 0.0], v: [0.0, 1.0, 0.0], a: [0.0, 0.0, 1.0] };
+            return Self {
+                o,
+                u: [1.0, 0.0, 0.0],
+                v: [0.0, 1.0, 0.0],
+                a: [0.0, 0.0, 1.0],
+            };
         };
-        let e = if a[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let e = if a[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
         let u = norm(cross(a, e));
         let v = cross(a, u);
         Self { o, u, v, a }
@@ -40,7 +49,11 @@ impl Frame {
 
     /// The world point `h` up the axis from the tip.
     pub(in crate::verify) fn up(&self, h: f64) -> Point3 {
-        Point3::new(self.o.x + self.a[0] * h, self.o.y + self.a[1] * h, self.o.z + self.a[2] * h)
+        Point3::new(
+            self.o.x + self.a[0] * h,
+            self.o.y + self.a[1] * h,
+            self.o.z + self.a[2] * h,
+        )
     }
 
     /// The world displacement of local displacement `d`.
@@ -68,7 +81,11 @@ impl Frame {
 }
 
 fn cross(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
-    [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
+    [
+        p[1] * q[2] - p[2] * q[1],
+        p[2] * q[0] - p[0] * q[2],
+        p[0] * q[1] - p[1] * q[0],
+    ]
 }
 
 fn dot(p: [f64; 3], q: [f64; 3]) -> f64 {
@@ -77,5 +94,9 @@ fn dot(p: [f64; 3], q: [f64; 3]) -> f64 {
 
 fn norm(p: [f64; 3]) -> [f64; 3] {
     let l = dot(p, p).sqrt();
-    if l > 0.0 { [p[0] / l, p[1] / l, p[2] / l] } else { [1.0, 0.0, 0.0] }
+    if l > 0.0 {
+        [p[0] / l, p[1] / l, p[2] / l]
+    } else {
+        [1.0, 0.0, 0.0]
+    }
 }

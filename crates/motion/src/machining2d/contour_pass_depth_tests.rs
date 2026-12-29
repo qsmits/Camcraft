@@ -27,12 +27,20 @@ struct Grid {
 impl Grid {
     fn new(lo: f64, hi: f64, top: f64) -> Self {
         let n = ((hi - lo) / PITCH).ceil() as usize + 1;
-        Self { lo, n, h: vec![top; n * n] }
+        Self {
+            lo,
+            n,
+            h: vec![top; n * n],
+        }
     }
 
     /// The cells under a disc of radius `r` at `c`.
     fn disc(&self, c: Point2, r: f64) -> Vec<usize> {
-        let idx = |v: f64| ((v - self.lo) / PITCH).round().clamp(0.0, (self.n - 1) as f64) as usize;
+        let idx = |v: f64| {
+            ((v - self.lo) / PITCH)
+                .round()
+                .clamp(0.0, (self.n - 1) as f64) as usize
+        };
         let (i0, i1, j0, j1) = (idx(c.x - r), idx(c.x + r), idx(c.y - r), idx(c.y + r));
         let mut out = Vec::new();
         for j in j0..=j1 {
@@ -113,7 +121,12 @@ fn params(transition: Option<Entry3D>, stepdown: f64, bottom_z: f64) -> ContourP
 
 /// [`params`] with the tool diameter `d`.
 fn tool_params(transition: Option<Entry3D>, stepdown: f64, bottom_z: f64, d: f64) -> ContourParams {
-    let mut links = Links { level: Link::Clearance, pass: Link::KeepDown, transition, ..Links::PLANAR };
+    let mut links = Links {
+        level: Link::Clearance,
+        pass: Link::KeepDown,
+        transition,
+        ..Links::PLANAR
+    };
     links.approach.center_cutting = true;
     ContourParams {
         tool_diameter: d,
@@ -154,7 +167,12 @@ fn worst(transition: Option<Entry3D>, stepdown: f64, bottom_z: f64) -> (usize, f
 }
 
 /// [`params`] with `carried` mm of stock over Top Z (the material top).
-fn carried(transition: Option<Entry3D>, stepdown: f64, bottom_z: f64, carried: f64) -> ContourParams {
+fn carried(
+    transition: Option<Entry3D>,
+    stepdown: f64,
+    bottom_z: f64,
+    carried: f64,
+) -> ContourParams {
     let mut p = params(transition, stepdown, bottom_z);
     p.links.approach.material_top = Some(p.top_z + carried);
     p.clearance_z += carried;
@@ -180,21 +198,30 @@ fn keep_down_ring_link_under_an_arc_transition_never_feeds_deeper_than_one_stepd
     // On main the ring-to-ring feed of the second level ran 8 mm deep: the
     // first level lifted on that way, the second stayed down on it.
     let (at, d) = worst(Some(Entry3D::Arc), 4.0, 21.5);
-    assert!(d <= 4.0 + 0.05, "feed {at} cuts {d:.3} mm deep, more than the 4 mm stepdown");
+    assert!(
+        d <= 4.0 + 0.05,
+        "feed {at} cuts {d:.3} mm deep, more than the 4 mm stepdown"
+    );
 }
 
 #[test]
 fn keep_down_ring_link_with_a_five_mm_stepdown_never_feeds_deeper_than_one_stepdown() {
     // The issue's second reading: 10 mm deep with stepdown 5 and Bottom Z 16.
     let (at, d) = worst(Some(Entry3D::Arc), 5.0, 16.0);
-    assert!(d <= 5.0 + 0.05, "feed {at} cuts {d:.3} mm deep, more than the 5 mm stepdown");
+    assert!(
+        d <= 5.0 + 0.05,
+        "feed {at} cuts {d:.3} mm deep, more than the 5 mm stepdown"
+    );
 }
 
 #[test]
 fn keep_down_ring_link_without_a_transition_stays_within_one_stepdown() {
     // The control of the issue's table: no transition read 4.0 mm already.
     let (at, d) = worst(None, 4.0, 21.5);
-    assert!(d <= 4.0 + 0.05, "feed {at} cuts {d:.3} mm deep, more than the 4 mm stepdown");
+    assert!(
+        d <= 4.0 + 0.05,
+        "feed {at} cuts {d:.3} mm deep, more than the 4 mm stepdown"
+    );
 }
 
 #[test]
@@ -206,9 +233,15 @@ fn the_lift_names_the_uncut_stock_and_a_cut_way_still_stays_down() {
     };
     // Arc: the first level lifted on the ring-to-ring way, so every level
     // below lifts too, and the path says why.
-    assert!(said(Some(Entry3D::Arc)), "the lift for uncut stock is not named");
+    assert!(
+        said(Some(Entry3D::Arc)),
+        "the lift for uncut stock is not named"
+    );
     // No transition: each level fed the same way, one stepdown apart.
-    assert!(!said(None), "a way the level above cut must still stay down");
+    assert!(
+        !said(None),
+        "a way the level above cut must still stay down"
+    );
 }
 
 #[test]
@@ -217,7 +250,14 @@ fn cut_above_reads_the_first_level_and_a_way_fed_one_stepdown_up() {
     use crate::cl::Move;
     let p = params(None, 4.0, 21.5);
     let (a, e) = (Point2::new(3.0, 35.0), Point2::new(10.0, 12.0));
-    let fed = |z: f64| Move::new(MoveKind::Feed, Point3::new(a.x, a.y, z), Point3::new(e.x, e.y, z), Some(1000.0));
+    let fed = |z: f64| {
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a.x, a.y, z),
+            Point3::new(e.x, e.y, z),
+            Some(1000.0),
+        )
+    };
     // The first level: 4 mm under the top.
     assert!(cut_above(&p, &[], a, e, 32.5));
     // Nothing above, 8 mm under the top.
@@ -227,31 +267,75 @@ fn cut_above_reads_the_first_level_and_a_way_fed_one_stepdown_up() {
     // Fed two stepdowns up, or at the same plane, or the other way round.
     assert!(!cut_above(&p, &[fed(36.5)], a, e, 28.5));
     assert!(!cut_above(&p, &[fed(28.5)], a, e, 28.5));
-    let back = Move::new(MoveKind::Feed, Point3::new(e.x, e.y, 32.5), Point3::new(a.x, a.y, 32.5), Some(1000.0));
+    let back = Move::new(
+        MoveKind::Feed,
+        Point3::new(e.x, e.y, 32.5),
+        Point3::new(a.x, a.y, 32.5),
+        Some(1000.0),
+    );
     assert!(!cut_above(&p, &[back], a, e, 28.5));
     // A feed with only one end on the way is another way.
     let other = Point2::new(20.0, 12.0);
-    let from_a = Move::new(MoveKind::Feed, Point3::new(a.x, a.y, 32.5), Point3::new(other.x, other.y, 32.5), Some(1000.0));
-    let to_e = Move::new(MoveKind::Feed, Point3::new(other.x, other.y, 32.5), Point3::new(e.x, e.y, 32.5), Some(1000.0));
+    let from_a = Move::new(
+        MoveKind::Feed,
+        Point3::new(a.x, a.y, 32.5),
+        Point3::new(other.x, other.y, 32.5),
+        Some(1000.0),
+    );
+    let to_e = Move::new(
+        MoveKind::Feed,
+        Point3::new(other.x, other.y, 32.5),
+        Point3::new(e.x, e.y, 32.5),
+        Some(1000.0),
+    );
     assert!(!cut_above(&p, &[from_a, to_e], a, e, 28.5));
     // A sloped feed over the way left a wedge of stock, not a floor.
-    let sloped = Move::new(MoveKind::Feed, Point3::new(a.x, a.y, 32.5), Point3::new(e.x, e.y, 36.5), Some(1000.0));
+    let sloped = Move::new(
+        MoveKind::Feed,
+        Point3::new(a.x, a.y, 32.5),
+        Point3::new(e.x, e.y, 36.5),
+        Some(1000.0),
+    );
     assert!(!cut_above(&p, &[sloped], a, e, 28.5));
     // A rapid over the way cuts nothing.
-    let rapid = Move::new(MoveKind::Rapid, Point3::new(a.x, a.y, 32.5), Point3::new(e.x, e.y, 32.5), None);
+    let rapid = Move::new(
+        MoveKind::Rapid,
+        Point3::new(a.x, a.y, 32.5),
+        Point3::new(e.x, e.y, 32.5),
+        None,
+    );
     assert!(!cut_above(&p, &[rapid], a, e, 28.5));
     // A near miss: a feed 0.01 mm or 0.4 mm off either end is another way.
     for off in [0.01, 0.4] {
-        let near_a = Move::new(MoveKind::Feed, Point3::new(a.x + off, a.y, 32.5), Point3::new(e.x, e.y, 32.5), Some(1000.0));
-        let near_e = Move::new(MoveKind::Feed, Point3::new(a.x, a.y, 32.5), Point3::new(e.x, e.y - off, 32.5), Some(1000.0));
-        assert!(!cut_above(&p, &[near_a], a, e, 28.5), "{off} mm off the start");
-        assert!(!cut_above(&p, &[near_e], a, e, 28.5), "{off} mm off the end");
+        let near_a = Move::new(
+            MoveKind::Feed,
+            Point3::new(a.x + off, a.y, 32.5),
+            Point3::new(e.x, e.y, 32.5),
+            Some(1000.0),
+        );
+        let near_e = Move::new(
+            MoveKind::Feed,
+            Point3::new(a.x, a.y, 32.5),
+            Point3::new(e.x, e.y - off, 32.5),
+            Some(1000.0),
+        );
+        assert!(
+            !cut_above(&p, &[near_a], a, e, 28.5),
+            "{off} mm off the start"
+        );
+        assert!(
+            !cut_above(&p, &[near_e], a, e, 28.5),
+            "{off} mm off the end"
+        );
     }
     // An arc feed between the same ends swept another way.
     let mid = Point2::new((a.x + e.x) * 0.5, (a.y + e.y) * 0.5);
     for ccw in [true, false] {
         let arc = fed(32.5).with_arc(mid, ccw);
-        assert!(!cut_above(&p, &[arc], a, e, 28.5), "an arc feed (ccw {ccw}) is not the way");
+        assert!(
+            !cut_above(&p, &[arc], a, e, 28.5),
+            "an arc feed (ccw {ccw}) is not the way"
+        );
     }
 }
 
@@ -262,9 +346,15 @@ fn cut_above_reads_the_first_level_under_carried_stock() {
     // the material top, and its ring passes cut that deep too.
     let p = carried(None, 4.0, 21.5, 4.0);
     let (a, e) = (Point2::new(3.0, 35.0), Point2::new(10.0, 12.0));
-    assert!(cut_above(&p, &[], a, e, 32.5), "the first level under carried stock");
+    assert!(
+        cut_above(&p, &[], a, e, 32.5),
+        "the first level under carried stock"
+    );
     // The second level (28.5) is not the first.
-    assert!(!cut_above(&p, &[], a, e, 28.5), "the second level with nothing fed above");
+    assert!(
+        !cut_above(&p, &[], a, e, 28.5),
+        "the second level with nothing fed above"
+    );
 }
 
 #[test]
@@ -276,7 +366,10 @@ fn keep_down_under_carried_stock_stays_down_where_the_level_above_fed() {
     for c in [1.5, 4.0, 9.0] {
         let p = carried(None, 4.0, 21.5, c);
         let tp = contour(&region(), &p).expect("contour");
-        assert!(!tp.notes.iter().any(|n| n.contains(super::UNCUT_ABOVE)), "carried {c}: a way the level above cut lifted");
+        assert!(
+            !tp.notes.iter().any(|n| n.contains(super::UNCUT_ABOVE)),
+            "carried {c}: a way the level above cut lifted"
+        );
         assert_every_move_within_one_stepdown(&p);
     }
 }
@@ -286,7 +379,11 @@ fn every_move_of_a_lifted_ring_link_cuts_at_most_one_stepdown() {
     // Every non-rapid move, plunges and dives included, against the stock
     // the path has left. The D4 input (Bottom Z 31.3) took the arc on a
     // lifted ring through 5.2 mm of uncut web.
-    for (t, step, bottom) in [(Some(Entry3D::Arc), 4.0, 21.5), (None, 4.0, 21.5), (Some(Entry3D::Helix), 4.0, 21.5)] {
+    for (t, step, bottom) in [
+        (Some(Entry3D::Arc), 4.0, 21.5),
+        (None, 4.0, 21.5),
+        (Some(Entry3D::Helix), 4.0, 21.5),
+    ] {
         assert_every_move_within_one_stepdown(&params(t, step, bottom));
     }
     assert_every_move_within_one_stepdown(&tool_params(Some(Entry3D::Arc), 4.0, 31.3, 4.0));
@@ -303,13 +400,31 @@ fn a_lifted_ring_link_dives_only_into_a_column_the_level_above_opened() {
     let p = params(Some(Entry3D::Arc), 4.0, 21.5);
     let e2 = Point2::new(10.0, 12.0);
     let refused = |fed_z: Option<f64>| {
-        let mut b = PathBuilder::new(Point3::new(e2.x - 10.0, e2.y, fed_z.unwrap_or(p.clearance_z)));
+        let mut b = PathBuilder::new(Point3::new(
+            e2.x - 10.0,
+            e2.y,
+            fed_z.unwrap_or(p.clearance_z),
+        ));
         if let Some(z) = fed_z {
             b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, z), Some(p.feed));
         }
-        assert!(lifted_dive(&mut b, &p, e2, 28.5, p.retract_z, Some(Entry3D::Arc), None));
-        assert_eq!((b.at().x, b.at().y, b.at().z), (e2.x, e2.y, 28.5), "the dive stands on e2");
-        b.notes().iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
+        assert!(lifted_dive(
+            &mut b,
+            &p,
+            e2,
+            28.5,
+            p.retract_z,
+            Some(Entry3D::Arc),
+            None
+        ));
+        assert_eq!(
+            (b.at().x, b.at().y, b.at().z),
+            (e2.x, e2.y, 28.5),
+            "the dive stands on e2"
+        );
+        b.notes()
+            .iter()
+            .any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
     };
     // The level above (32.5) fed through e2: the column is open, one stepdown of stock.
     assert!(!refused(Some(32.5)), "a column the level above opened");
@@ -331,9 +446,23 @@ fn a_lifted_ring_link_with_stock_solid_refuses_uncut_stock_above_one_stepdown() 
         p.stock_solid = StockSolid::new(cube(min, max).facets.to_vec(), 0.0);
         assert!(p.stock_solid.is_some(), "valid stock solid");
         let mut b = PathBuilder::new(Point3::new(e2.x - 10.0, e2.y, p.clearance_z));
-        assert!(lifted_dive(&mut b, &p, e2, 28.5, p.retract_z, Some(Entry3D::Arc), None));
-        assert_eq!((b.at().x, b.at().y, b.at().z), (e2.x, e2.y, 28.5), "the dive stands on e2");
-        b.notes().iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
+        assert!(lifted_dive(
+            &mut b,
+            &p,
+            e2,
+            28.5,
+            p.retract_z,
+            Some(Entry3D::Arc),
+            None
+        ));
+        assert_eq!(
+            (b.at().x, b.at().y, b.at().z),
+            (e2.x, e2.y, 28.5),
+            "the dive stands on e2"
+        );
+        b.notes()
+            .iter()
+            .any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
     };
     let block = |top: f64| refused_with(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, top));
     // Dive onto Z 28.5 with stepdown 4: stock up to 32.5 is at most one stepdown.
@@ -341,8 +470,14 @@ fn a_lifted_ring_link_with_stock_solid_refuses_uncut_stock_above_one_stepdown() 
     assert!(block(32.6), "block top 32.6 is refused");
     assert!(block(36.5), "block top 36.5 is refused");
     // Tool radius 3: edge 0.05 mm inside the rim at e2.x + 3.
-    let rim_edge = refused_with(Point3::new(e2.x + 2.95, 0.0, 0.0), Point3::new(20.0, 20.0, 36.5));
-    assert!(rim_edge, "block to Z 36.5 with edge 0.05 mm inside the rim is refused");
+    let rim_edge = refused_with(
+        Point3::new(e2.x + 2.95, 0.0, 0.0),
+        Point3::new(20.0, 20.0, 36.5),
+    );
+    assert!(
+        rim_edge,
+        "block to Z 36.5 with edge 0.05 mm inside the rim is refused"
+    );
 }
 
 #[test]
@@ -357,20 +492,45 @@ fn a_lifted_ring_link_refuses_stock_between_dive_open_grid_points() {
     let e2 = Point2::new(10.0, 12.0);
     let refused = |lo: (f64, f64), hi: (f64, f64)| {
         let mut p = params(Some(Entry3D::Arc), 4.0, 21.5);
-        let lug = cube(Point3::new(e2.x + lo.0, e2.y + lo.1, 0.0), Point3::new(e2.x + hi.0, e2.y + hi.1, 36.5));
+        let lug = cube(
+            Point3::new(e2.x + lo.0, e2.y + lo.1, 0.0),
+            Point3::new(e2.x + hi.0, e2.y + hi.1, 36.5),
+        );
         p.stock_solid = StockSolid::new(lug.facets.to_vec(), 0.0);
-        assert!(p.stock_solid.is_some(), "valid stock solid: else the column check refuses");
+        assert!(
+            p.stock_solid.is_some(),
+            "valid stock solid: else the column check refuses"
+        );
         let mut b = PathBuilder::new(Point3::new(e2.x - 10.0, e2.y, p.clearance_z));
-        assert!(lifted_dive(&mut b, &p, e2, 28.5, p.retract_z, Some(Entry3D::Arc), None));
-        b.notes().iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
+        assert!(lifted_dive(
+            &mut b,
+            &p,
+            e2,
+            28.5,
+            p.retract_z,
+            Some(Entry3D::Arc),
+            None
+        ));
+        b.notes()
+            .iter()
+            .any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL))
     };
     // Mid-cell (#8789): padded to [0.13, 0.17]^2, 0.184 mm from its four
     // nearest grid points; a margin under 0.184 mm misses it.
-    assert!(refused((0.14, 0.14), (0.16, 0.16)), "stock in the middle of a grid cell is refused");
+    assert!(
+        refused((0.14, 0.14), (0.16, 0.16)),
+        "stock in the middle of a grid cell is refused"
+    );
     // Near e2: padded 0.127 mm from the grid point at e2.
-    assert!(refused((0.10, 0.10), (0.20, 0.20)), "stock between grid points near e2 is refused");
+    assert!(
+        refused((0.10, 0.10), (0.20, 0.20)),
+        "stock between grid points near e2 is refused"
+    );
     // Control: 0.29 mm past the rim (x 3.29 padded), over a margin's reach.
-    assert!(!refused((3.30, -0.05), (3.40, 0.05)), "a lug outside the tool disc is posted");
+    assert!(
+        !refused((3.30, -0.05), (3.40, 0.05)),
+        "a lug outside the tool disc is posted"
+    );
 }
 
 #[test]

@@ -4,17 +4,25 @@
 //! Provenance: our own view over `camcraft_app::machine::library`; no
 //! HSMWorks material involved.
 
-use camcraft_app::machine::library::{MachineEntry, MachineSource};
 use camcraft_app::machine::Kind;
+use camcraft_app::machine::library::{MachineEntry, MachineSource};
 use camcraft_app::prefs::LibraryPrefs;
 use solidcraft_ui_kit::natural_cmp;
 
-use super::rows::{AXES, FAVOURITES, GROUPS, Group, IN_PROJECT, MY_MACHINES, NAME, POST, Row, SHIPPED, View, slot_of};
+use super::rows::{
+    AXES, FAVOURITES, GROUPS, Group, IN_PROJECT, MY_MACHINES, NAME, POST, Row, SHIPPED, View,
+    slot_of,
+};
 use crate::egui_app::library_view::{Browse, matches, sort};
 use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
 
 /// `used`: the mounted machine and the project's machine paths.
-pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String]), browse: &Browse, marks: &LibraryPrefs) -> View {
+pub(super) fn build(
+    list: &[MachineEntry],
+    (mounted, project): (&str, &[String]),
+    browse: &Browse,
+    marks: &LibraryPrefs,
+) -> View {
     let query = browse.query.to_lowercase();
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
@@ -35,15 +43,31 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
         }
         let slot = slot_of(e.kind);
         let row = row(index, e, in_use, marks);
-        let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
+        let text = [
+            row.cells[NAME].as_str(),
+            GROUPS[slot].1,
+            &row.cells[AXES],
+            &row.cells[POST],
+            &row.about,
+        ]
+        .join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot, row));
         }
     }
     // The listed order: the name, in natural order.
-    rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
-    sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
-    let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
+    rows.sort_by(|(_, a), (_, b)| {
+        natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key))
+    });
+    sort::apply(&mut rows, browse.order, |(_, r), column| {
+        r.cells.get(column).map_or("", String::as_str)
+    });
+    let mut groups: Vec<Group> = (0..GROUPS.len())
+        .map(|slot| Group {
+            slot,
+            rows: Vec::new(),
+        })
+        .collect();
     let (shown, refused) = (rows.len(), rows.iter().filter(|(_, r)| r.refused).count());
     for (slot, row) in rows {
         if let Some(g) = groups.get_mut(slot) {
@@ -51,17 +75,28 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
         }
     }
     groups.retain(|g| !g.rows.is_empty());
-    let all = if browse.filters() { format!("{shown} of {} machines", list.len()) } else { format!("{shown} machines") };
+    let all = if browse.filters() {
+        format!("{shown} of {} machines", list.len())
+    } else {
+        format!("{shown} machines")
+    };
     let in_use = list.iter().find(|e| e.source.mount_path() == mounted);
     // A default that names no machine of the catalogue: say so.
-    let gone = marks.default_machine.as_ref().is_some_and(|d| !list.iter().any(|e| e.source.mount_path() == *d));
+    let gone = marks
+        .default_machine
+        .as_ref()
+        .is_some_and(|d| !list.iter().any(|e| e.source.mount_path() == *d));
     View {
         groups,
-        count: [Some(all), (refused > 0).then(|| format!("{refused} refused")), gone.then(|| "default missing".to_owned())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" - "),
+        count: [
+            Some(all),
+            (refused > 0).then(|| format!("{refused} refused")),
+            gone.then(|| "default missing".to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" - "),
         first: in_use.map_or(0, |e| slot_of(e.kind)),
     }
 }
@@ -69,7 +104,10 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
 /// A fact of the sheet's first group that the file states.
 fn stated<'a>(e: &'a MachineEntry, label: &str) -> Option<&'a str> {
     let rows = &e.groups.first()?.rows;
-    rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty() && *v != "not stated")
+    rows.iter()
+        .find(|(l, _)| l == label)
+        .map(|(_, v)| v.as_str())
+        .filter(|v| !v.is_empty() && *v != "not stated")
 }
 
 pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryPrefs) -> Row {
@@ -89,11 +127,26 @@ pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryP
         "this session"
     };
     let kind = e.kind.map(|k| GROUPS[slot_of(Some(k))].1);
-    let about: Vec<&str> = [stated(e, "Vendor"), kind, Some(e.units), stated(e, "Control")].into_iter().flatten().collect();
+    let about: Vec<&str> = [
+        stated(e, "Vendor"),
+        kind,
+        Some(e.units),
+        stated(e, "Control"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     Row {
         index,
         key: row_label(e),
-        cells: [e.name.clone(), axes, e.units.to_owned(), e.named_post.clone().unwrap_or_default(), state.to_owned(), if favorite { "*" } else { "" }.to_owned()],
+        cells: [
+            e.name.clone(),
+            axes,
+            e.units.to_owned(),
+            e.named_post.clone().unwrap_or_default(),
+            state.to_owned(),
+            if favorite { "*" } else { "" }.to_owned(),
+        ],
         id,
         favorite,
         refused: !e.is_valid(),

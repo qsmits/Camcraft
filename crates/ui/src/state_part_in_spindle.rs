@@ -14,16 +14,28 @@ impl State {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
                 self.status = match holding {
-                    Some(h) => format!("{name}: part-in-spindle set (H{}, collet Ø{:.1} mm)", h.h_register, h.collet_od).into(),
+                    Some(h) => format!(
+                        "{name}: part-in-spindle set (H{}, collet Ø{:.1} mm)",
+                        h.h_register, h.collet_od
+                    )
+                    .into(),
                     None => format!("{name}: part-in-spindle cleared").into(),
                 };
             }
-            Err(err) => self.refuse(ErrorScope::Setup, format!("part-in-spindle not changed: {err}")),
+            Err(err) => self.refuse(
+                ErrorScope::Setup,
+                format!("part-in-spindle not changed: {err}"),
+            ),
         }
     }
 
     /// Put (`Some`) or remove (`None`) a table station on `name`.
-    pub(super) fn set_table_station(&mut self, name: &str, tool: &str, station: Option<TableStation>) {
+    pub(super) fn set_table_station(
+        &mut self,
+        name: &str,
+        tool: &str,
+        station: Option<TableStation>,
+    ) {
         let status_msg = match &station {
             Some(st) => format!("{name}: table station set for {}", st.tool),
             None => format!("{name}: table station removed for {tool}"),
@@ -38,7 +50,10 @@ impl State {
                 self.doc_version += 1;
                 self.status = status_msg.into();
             }
-            Err(err) => self.refuse(ErrorScope::Setup, format!("table station not changed: {err}")),
+            Err(err) => self.refuse(
+                ErrorScope::Setup,
+                format!("table station not changed: {err}"),
+            ),
         }
     }
 }

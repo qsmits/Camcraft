@@ -14,7 +14,11 @@ pub(super) fn is_convex_region(reg: &Region) -> bool {
     if reg.loops().len() != 1 {
         return false;
     }
-    let pts: Vec<Point2> = reg.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
+    let pts: Vec<Point2> = reg
+        .loops()
+        .iter()
+        .flat_map(|l| l.points().iter().copied())
+        .collect();
     Loop::convex_hull(&pts)
         .ok()
         .flatten()
@@ -32,7 +36,12 @@ pub(super) fn conformal_ring(l: &Loop, seg: f64, climb: bool) -> Vec<Point2> {
 }
 
 /// Grow `bites` mask by `hops` samples on each side, stopping outside `domain`.
-pub(super) fn grow_inside(bites: &[bool], ring: &[Point2], domain: &Region, hops: usize) -> Vec<bool> {
+pub(super) fn grow_inside(
+    bites: &[bool],
+    ring: &[Point2],
+    domain: &Region,
+    hops: usize,
+) -> Vec<bool> {
     let n = bites.len();
     if n == 0 {
         return Vec::new();
@@ -136,7 +145,9 @@ pub(super) fn flush_closed_spiral(
         walk_close.extend_from_slice(&close);
         let mut check = spiral.clone();
         check.extend_from_slice(&close);
-        if !st.kept.crosses_any(&walk_close) && super::super::first_crossing(std::slice::from_ref(&check)).is_none() {
+        if !st.kept.crosses_any(&walk_close)
+            && super::super::first_crossing(std::slice::from_ref(&check)).is_none()
+        {
             let mut trial = st.ras.clone();
             let wk = trial.walk_until(&walk_close, st.read, st.bound + 1e-9);
             if wk.0 <= st.bound + 1e-9 {

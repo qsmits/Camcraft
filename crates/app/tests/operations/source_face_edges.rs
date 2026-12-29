@@ -16,7 +16,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, UpdateModel};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, UpdateModel,
+};
 use camcraft_app::geometry::source_faces::{FaceName, SourceFaces};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cylinder};
 use camcraft_app::machining2d::{Lead, Side};
@@ -24,8 +26,8 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::pick::{
-    self, EdgeUnit, FeatureGraph, PickKinds, PickQuery, PickRay, PickTarget, Projection, SourcePartition,
-    check_pickable,
+    self, EdgeUnit, FeatureGraph, PickKinds, PickQuery, PickRay, PickTarget, Projection,
+    SourcePartition, check_pickable,
 };
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -36,7 +38,9 @@ use flecs_ecs::prelude::World;
 pub(super) const TOOL: &str = "EM-0600-4FL";
 
 fn testdata(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(name)
 }
 
 /// A world holding `import` as "part".
@@ -104,15 +108,26 @@ fn click_edge(world: &World, edge: u32) -> (pick::FeaturePick, Option<FeatureSel
     let g = graph(world);
     let tris = facets(world);
     let e = &g.features.edges[edge as usize];
-    let (na, nb) = (unit_normal(&tris[e.facets[0] as usize]), unit_normal(&tris[e.facets[1] as usize]));
+    let (na, nb) = (
+        unit_normal(&tris[e.facets[0] as usize]),
+        unit_normal(&tris[e.facets[1] as usize]),
+    );
     let n = [na[0] + nb[0], na[1] + nb[1], na[2] + nb[2]];
     let m = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     let n = [n[0] / m, n[1] / m, n[2] / m];
     let (a, b) = g.edge_ends(edge).expect("ends");
-    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0];
+    let mid = [
+        (a[0] + b[0]) / 2.0,
+        (a[1] + b[1]) / 2.0,
+        (a[2] + b[2]) / 2.0,
+    ];
     let q = PickQuery {
         ray: PickRay {
-            origin: [mid[0] + 100.0 * n[0], mid[1] + 100.0 * n[1], mid[2] + 100.0 * n[2]],
+            origin: [
+                mid[0] + 100.0 * n[0],
+                mid[1] + 100.0 * n[1],
+                mid[2] + 100.0 * n[2],
+            ],
             dir: [-n[0], -n[1], -n[2]],
             projection: Projection::Ortho,
         },
@@ -128,7 +143,10 @@ fn click_edge(world: &World, edge: u32) -> (pick::FeaturePick, Option<FeatureSel
 pub(super) fn seams_of(world: &World) -> Vec<u32> {
     let faces = source_of(world).expect("the import landed its face record");
     let seams = tangent_seams(&graph(world), &facets(world), &faces);
-    assert!(!seams.is_empty(), "the fillet meets its walls tangent: some source boundary bends under 40 degrees");
+    assert!(
+        !seams.is_empty(),
+        "the fillet meets its walls tangent: some source boundary bends under 40 degrees"
+    );
     seams
 }
 
@@ -149,8 +167,16 @@ fn clean_seam(world: &World, wall: bool) -> u32 {
             if wall { nz < 1e-6 } else { nz > 1.0 - 1e-9 }
         })
     };
-    let clean = |e: u32| g.chains().iter().find(|c| c.edges.contains(&e)).is_some_and(|c| pick::is_feature_chain(&g, c));
-    seams.into_iter().find(|&e| on_side(e) && clean(e)).expect("a tangent seam on a clean feature chain")
+    let clean = |e: u32| {
+        g.chains()
+            .iter()
+            .find(|c| c.edges.contains(&e))
+            .is_some_and(|c| pick::is_feature_chain(&g, c))
+    };
+    seams
+        .into_iter()
+        .find(|&e| on_side(e) && clean(e))
+        .expect("a tangent seam on a clean feature chain")
 }
 
 /// The record's tangent seams are feature edges, and a click on one picks a
@@ -158,8 +184,16 @@ fn clean_seam(world: &World, wall: bool) -> u32 {
 fn assert_tangent_chain_pickable(world: &World) {
     let seams = seams_of(world);
     let g = graph(world);
-    let missing: Vec<_> = seams.iter().filter(|e| g.edges.binary_search(e).is_err()).collect();
-    assert!(missing.is_empty(), "{} of {} tangent source boundaries are no feature edge", missing.len(), seams.len());
+    let missing: Vec<_> = seams
+        .iter()
+        .filter(|e| g.edges.binary_search(e).is_err())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "{} of {} tangent source boundaries are no feature edge",
+        missing.len(),
+        seams.len()
+    );
     for wall in [false, true] {
         assert_click_picks_tangent_chain(world, &seams, clean_seam(world, wall));
     }
@@ -170,20 +204,42 @@ fn assert_click_picks_tangent_chain(world: &World, seams: &[u32], seam: u32) {
     let g = graph(world);
     let (p, sel) = click_edge(world, seam);
     assert_eq!(p.entity, "part");
-    let PickTarget::Edge { edge } = p.target else { panic!("an edge pick, got {:?}", p.target) };
-    assert!(seams.contains(&edge), "the click lands on a tangent source boundary, got edge {edge}");
-    let Some(FeatureSel::Chain(id)) = sel else { panic!("the edge pick stores a chain, got {sel:?}") };
-    let pick = GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) };
-    assert_eq!(check_pickable(world, &pick), Ok(()), "the picked chain is pickable by id too");
-    let chain = model::resolve_chain_in(&g.features, g.sides.as_ref(), id).expect("the chain resolves");
-    assert!(chain.edges.iter().all(|e| seams.contains(e)), "the chain runs along the tangent boundary only");
+    let PickTarget::Edge { edge } = p.target else {
+        panic!("an edge pick, got {:?}", p.target)
+    };
+    assert!(
+        seams.contains(&edge),
+        "the click lands on a tangent source boundary, got edge {edge}"
+    );
+    let Some(FeatureSel::Chain(id)) = sel else {
+        panic!("the edge pick stores a chain, got {sel:?}")
+    };
+    let pick = GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(id),
+    };
+    assert_eq!(
+        check_pickable(world, &pick),
+        Ok(()),
+        "the picked chain is pickable by id too"
+    );
+    let chain =
+        model::resolve_chain_in(&g.features, g.sides.as_ref(), id).expect("the chain resolves");
+    assert!(
+        chain.edges.iter().all(|e| seams.contains(e)),
+        "the chain runs along the tangent boundary only"
+    );
 }
 
 /// Pin 1: STEP.
 #[test]
 fn a_step_fillet_meets_its_wall_on_a_pickable_tangent_chain() {
     let (world, _h) = world_with(import("filleted_block.step"));
-    assert!(model::find_by_name(&world, "part").and_then(|e| camcraft_app::brep_faces::of(&world, &e)).is_some());
+    assert!(
+        model::find_by_name(&world, "part")
+            .and_then(|e| camcraft_app::brep_faces::of(&world, &e))
+            .is_some()
+    );
     assert_tangent_chain_pickable(&world);
 }
 
@@ -191,7 +247,11 @@ fn a_step_fillet_meets_its_wall_on_a_pickable_tangent_chain() {
 #[test]
 fn an_sc_fillet_meets_its_wall_on_a_pickable_tangent_chain() {
     let (world, _h) = world_with(import("filleted_block.sc"));
-    assert!(model::find_by_name(&world, "part").and_then(|e| camcraft_app::source_faces::of(&world, &e)).is_some());
+    assert!(
+        model::find_by_name(&world, "part")
+            .and_then(|e| camcraft_app::source_faces::of(&world, &e))
+            .is_some()
+    );
     assert_tangent_chain_pickable(&world);
 }
 
@@ -206,7 +266,10 @@ fn the_same_facets_with_no_record_have_no_tangent_edge() {
     let (bare, _h2) = world_with(ImportModel::from_mesh("part", mesh));
     assert!(source_of(&bare).is_none(), "a mesh handed in has no record");
     let g = graph(&bare);
-    assert!(seams.iter().all(|e| g.edges.binary_search(e).is_err()), "no tangent boundary is an edge without a record");
+    assert!(
+        seams.iter().all(|e| g.edges.binary_search(e).is_err()),
+        "no tangent boundary is an edge without a record"
+    );
     assert!(g.edges.len() < graph(&with).edges.len());
 }
 
@@ -219,15 +282,29 @@ pub(super) fn cylinder_with(split_wall: bool, split_cap: bool) -> ImportModel {
     let face = |t: &Triangle| -> u32 {
         let n = unit_normal(t);
         if n[2] > 0.5 {
-            return if split_cap && t.a.y + t.b.y + t.c.y < 0.0 { 4 } else { 1 };
+            return if split_cap && t.a.y + t.b.y + t.c.y < 0.0 {
+                4
+            } else {
+                1
+            };
         }
         if n[2] < -0.5 {
             return 2;
         }
-        if split_wall && t.a.y + t.b.y + t.c.y < 0.0 { 3 } else { 0 }
+        if split_wall && t.a.y + t.b.y + t.c.y < 0.0 {
+            3
+        } else {
+            0
+        }
     };
     let tri_face: Vec<u32> = mesh.facets.iter().map(face).collect();
-    let names = (0..5).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
+    let names = (0..5)
+        .map(|f| FaceName {
+            name: format!("F{f}"),
+            verified: true,
+            former: None,
+        })
+        .collect();
     let record = SourceFaces::from_tri_face(&tri_face, names).expect("every face is named");
     ImportModel::from_mesh("part", mesh).with_source_faces(Some(Arc::new(record)))
 }
@@ -238,11 +315,18 @@ pub(super) fn cylinder_with(split_wall: bool, split_cap: bool) -> ImportModel {
 fn a_cylinder_wall_of_one_source_face_shows_only_its_rims() {
     let (world, _h) = world_with(cylinder_with(false, false));
     assert!(source_of(&world).is_some(), "the record landed");
-    assert_eq!(graph(&world).edges.len(), 96, "two 48-chord rims, no wall seam");
+    assert_eq!(
+        graph(&world).edges.len(),
+        96,
+        "two 48-chord rims, no wall seam"
+    );
     let (split, _h2) = world_with(cylinder_with(true, false));
     let g = graph(&split);
     let added = g.edges.len() - 96;
-    assert!(added >= 2, "the two source seams of a split wall are edges, got {added} more");
+    assert!(
+        added >= 2,
+        "the two source seams of a split wall are edges, got {added} more"
+    );
 }
 
 /// Pin 5: a 2D Contour takes the picked tangent chain and generates.
@@ -252,7 +336,12 @@ fn a_contour_takes_the_picked_tangent_chain() {
     let e = model::find_by_name(&world, "C").expect("op");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
     let path = model::toolpath_of(&world, &e).expect("path").path;
-    assert!(path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed), "the chain is cut");
+    assert!(
+        path.moves
+            .iter()
+            .any(|m| m.kind == camcraft_app::cl::MoveKind::Feed),
+        "the chain is cut"
+    );
 }
 
 /// The `.sc` part re-imported 5 mm higher (its chain ids move): the Contour's
@@ -260,14 +349,28 @@ fn a_contour_takes_the_picked_tangent_chain() {
 #[test]
 fn a_tangent_chain_pick_follows_its_face_names_at_a_reimport() {
     let (world, mut h) = contoured();
-    let rec = model::find_by_name(&world, "part").and_then(|e| camcraft_app::source_faces::of(&world, &e)).expect("rec");
+    let rec = model::find_by_name(&world, "part")
+        .and_then(|e| camcraft_app::source_faces::of(&world, &e))
+        .expect("rec");
     let up = |p: Point3| Point3::new(p.x, p.y, p.z + 5.0);
-    let moved = Mesh::from_facets(facets(&world).iter().map(|t| Triangle::new(up(t.a), up(t.b), up(t.c))).collect());
-    let upd = UpdateModel::new(&world, "part", moved).expect("an update").with_source_faces(Some(rec));
+    let moved = Mesh::from_facets(
+        facets(&world)
+            .iter()
+            .map(|t| Triangle::new(up(t.a), up(t.b), up(t.c)))
+            .collect(),
+    );
+    let upd = UpdateModel::new(&world, "part", moved)
+        .expect("an update")
+        .with_source_faces(Some(rec));
     let report = upd.follow_report().clone();
     h.execute(&world, upd);
     assert!(report.lost.is_empty(), "{:?}", report.lost);
-    assert_eq!(report.followed.len(), 1, "the edge pick follows: {:?}", report.followed);
+    assert_eq!(
+        report.followed.len(),
+        1,
+        "the edge pick follows: {:?}",
+        report.followed
+    );
     assert_eq!(report.followed[0].kind, "edge");
 }
 
@@ -276,24 +379,49 @@ fn a_tangent_chain_pick_follows_its_face_names_at_a_reimport() {
 fn contoured() -> (World, History) {
     let (world, mut h) = world_with(import("filleted_block.sc"));
     let (_, sel) = click_edge(&world, clean_seam(&world, true));
-    let pick = GeoSel { entity: "part".into(), feature: sel.expect("a chain") };
+    let pick = GeoSel {
+        entity: "part".into(),
+        feature: sel.expect("a chain"),
+    };
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 80.0, dz: 40.0 }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 80.0,
+                dz: 40.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let (lo, hi) = z_span(&world);
     let params = contour_params(lo, hi);
-    h.execute(&world, CreateOperation::new(&world, "C", TOOL, SrcRef::Selection(vec![pick]), params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "C").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C", TOOL, SrcRef::Selection(vec![pick]), params)
+            .expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "C").expect("generate"),
+    );
     (world, h)
 }
 
 pub(super) fn z_span(world: &World) -> (f64, f64) {
     let tris = facets(world);
     let zs = tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
-    zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+    zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| {
+        (lo.min(z), hi.max(z))
+    })
 }
 
 /// A plain open-chain Contour from `hi` down to `lo`, cut on the chain's auto side.
@@ -340,16 +468,45 @@ fn the_same_facets_with_and_without_a_record_never_share_a_graph() {
     let with = pick::feature_graph_shared_in(&tris, Some(&part));
     let bare = pick::feature_graph_shared_in(&tris, None);
     assert_eq!(bare.edges.len(), 96, "no record: the two rims");
-    assert!(with.edges.len() > 96, "the record adds the wall's two source seams");
-    assert!(Arc::ptr_eq(&bare, &pick::feature_graph_shared(&tris)), "the plain call is the no-record graph");
-    assert!(Arc::ptr_eq(&with, &pick::feature_graph_shared_in(&tris, Some(&part))), "a hit keeps the record's");
+    assert!(
+        with.edges.len() > 96,
+        "the record adds the wall's two source seams"
+    );
+    assert!(
+        Arc::ptr_eq(&bare, &pick::feature_graph_shared(&tris)),
+        "the plain call is the no-record graph"
+    );
+    assert!(
+        Arc::ptr_eq(&with, &pick::feature_graph_shared_in(&tris, Some(&part))),
+        "a hit keeps the record's"
+    );
     let copy: Vec<Triangle> = tris.to_vec();
     assert_eq!(pick::feature_graph_cached_in(&copy, None).edges.len(), 96);
-    assert_eq!(pick::feature_graph_cached_in(&copy, Some(&part)).edges.len(), with.edges.len());
+    assert_eq!(
+        pick::feature_graph_cached_in(&copy, Some(&part))
+            .edges
+            .len(),
+        with.edges.len()
+    );
     let short = SourcePartition::of_tri_face(&[0, 1]);
-    assert_eq!(pick::feature_graph_cached_in(&copy, Some(&short)).edges.len(), 96, "a record of other facets");
+    assert_eq!(
+        pick::feature_graph_cached_in(&copy, Some(&short))
+            .edges
+            .len(),
+        96,
+        "a record of other facets"
+    );
     // Two different records on one facet allocation never share a graph.
     let one_face = SourcePartition::of_tri_face(&vec![0; tris.len()]);
-    assert_eq!(pick::feature_graph_shared_in(&tris, Some(&one_face)).edges.len(), 96, "one source face: no seam");
-    assert!(Arc::ptr_eq(&with, &pick::feature_graph_shared_in(&tris, Some(&part))), "the first record's graph stays");
+    assert_eq!(
+        pick::feature_graph_shared_in(&tris, Some(&one_face))
+            .edges
+            .len(),
+        96,
+        "one source face: no seam"
+    );
+    assert!(
+        Arc::ptr_eq(&with, &pick::feature_graph_shared_in(&tris, Some(&part))),
+        "the first record's graph stays"
+    );
 }

@@ -1,18 +1,26 @@
 //! Waterjet nozzle and plate recipe data (#1881).
 //! Provenance: our own data model from #1881 and #1521; no cutting values are inferred.
 
-use serde::{Deserialize, Serialize};
 use crate::tools::{Tool, ToolKind};
+use serde::{Deserialize, Serialize};
 
 /// A nozzle with a stated stream kerf. Invalid kerfs remain invalid at the tool door.
 #[must_use]
 pub fn waterjet_tool(kerf: f64) -> Tool {
-    Tool { kind: ToolKind::Waterjet, material_group: String::new(), ..crate::tools::torch_tool(kerf) }
+    Tool {
+        kind: ToolKind::Waterjet,
+        material_group: String::new(),
+        ..crate::tools::torch_tool(kerf)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum PierceMethod { Stationary, Dynamic, Wiggle }
+pub enum PierceMethod {
+    Stationary,
+    Dynamic,
+    Wiggle,
+}
 
 /// Millimetres and seconds. Material and cut feed belong to the enclosing row.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,7 +42,11 @@ impl WaterjetCutData {
                 return Some(format!("waterjet {name} must be finite and above zero"));
             }
         }
-        for (name, value) in [("pierce_time", self.pierce_time), ("abrasive_delay", self.abrasive_delay), ("re_pierce_time", self.re_pierce_time)] {
+        for (name, value) in [
+            ("pierce_time", self.pierce_time),
+            ("abrasive_delay", self.abrasive_delay),
+            ("re_pierce_time", self.re_pierce_time),
+        ] {
             if !value.is_finite() || value < 0.0 {
                 return Some(format!("waterjet {name} must be finite and non-negative"));
             }
@@ -46,7 +58,9 @@ impl WaterjetCutData {
 /// Named tool refusal used at command and file doors.
 #[must_use]
 pub fn refusal(tool: &Tool) -> Option<String> {
-    if tool.kind != ToolKind::Waterjet { return None; }
+    if tool.kind != ToolKind::Waterjet {
+        return None;
+    }
     if tool.rpm != 0.0 {
         return Some("waterjet rpm must be 0; the nozzle has no spindle".into());
     }

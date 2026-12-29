@@ -31,8 +31,13 @@ fn labels(entry: &Json) -> Option<Vec<String>> {
 /// # Errors
 /// The text is not JSON, the list is empty or longer than `max`, or an entry is not one of `ALLOWED`.
 pub fn lanes(text: &str, max: usize) -> Result<Vec<String>, String> {
-    let text = if text.trim().is_empty() { DEFAULT } else { text };
-    let parsed = json::parse(text).ok_or_else(|| format!("CUT_GATE_RUNNERS is not JSON: {text}"))?;
+    let text = if text.trim().is_empty() {
+        DEFAULT
+    } else {
+        text
+    };
+    let parsed =
+        json::parse(text).ok_or_else(|| format!("CUT_GATE_RUNNERS is not JSON: {text}"))?;
     let entries = parsed.items();
     if entries.is_empty() {
         return Err("CUT_GATE_RUNNERS is not a non-empty list: name at least one runner".into());
@@ -46,7 +51,10 @@ pub fn lanes(text: &str, max: usize) -> Result<Vec<String>, String> {
     let mut out = Vec::with_capacity(entries.len());
     for (i, entry) in entries.iter().enumerate() {
         let got = labels(entry).ok_or_else(|| {
-            format!("CUT_GATE_RUNNERS lane {} is not a non-empty list of labels", i + 1)
+            format!(
+                "CUT_GATE_RUNNERS lane {} is not a non-empty list of labels",
+                i + 1
+            )
         })?;
         let allowed = ALLOWED
             .iter()

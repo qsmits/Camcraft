@@ -57,7 +57,11 @@ pub(crate) fn chord_crosses_path(a: Point2, b: Point2, pts: &[Point2], closed: b
 /// joined honestly run as separate passes, and the caller hops them
 /// with rapids and a plunge - the same fallback `chord_clears` alone
 /// already forced.
-pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> Result<Vec<Vec<Point2>>, GenError> {
+pub(super) fn waterline_passes(
+    center: &Region,
+    stepover: f64,
+    climb: bool,
+) -> Result<Vec<Vec<Point2>>, GenError> {
     let (lo, hi) = match center.bounds() {
         Some(b) => b,
         None => return Err(GenError::Empty("empty pocket region".into())),
@@ -69,7 +73,11 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     // Phase 1: every loop of every ring, then interior-out.
     let mut pieces: Vec<Piece> = ring_family(center, stepover, climb)?
         .into_iter()
-        .map(|(k, pts)| Piece { k, pts, closed: true })
+        .map(|(k, pts)| Piece {
+            k,
+            pts,
+            closed: true,
+        })
         .collect();
     interior_out(&mut pieces);
     // #7121: a shattered letter center is hundreds of separate pieces.
@@ -83,7 +91,10 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     let homes = loop_homes(center, &pieces)?;
     // Phase 2: chain.
     let chains = chain_pieces(&pieces, center, &homes);
-    Ok(chains.iter().map(|chain| chain_pass(&pieces, chain)).collect())
+    Ok(chains
+        .iter()
+        .map(|chain| chain_pass(&pieces, chain))
+        .collect())
 }
 
 /// The connected piece of `center` that holds each planned loop, or
@@ -126,7 +137,12 @@ fn loop_homes(center: &Region, loops: &[Piece]) -> Result<Vec<Option<u32>>, GenE
 /// (half its smaller side) and its area fits the region's (`pi r^2 <=
 /// area`); the smaller bound keeps a long thin diagonal slot, whose box
 /// is large, from being refused for rings it never tiles.
-pub(super) fn ring_budget(center: &Region, lo: Point2, hi: Point2, stepover: f64) -> Result<(), GenError> {
+pub(super) fn ring_budget(
+    center: &Region,
+    lo: Point2,
+    hi: Point2,
+    stepover: f64,
+) -> Result<(), GenError> {
     let boxed = 0.5 * (hi.x - lo.x).min(hi.y - lo.y);
     let disc = (center.area().abs() / std::f64::consts::PI).sqrt();
     super::face::pass_budget("stepover", boxed.min(disc), stepover)
@@ -190,9 +206,14 @@ mod tests {
     #[test]
     fn the_ring_budget_holds_just_under_and_refuses_just_over() {
         let sq = |s: f64| rect([(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)]);
-        assert!(budget(&sq(199.998), 0.001).is_ok(), "99 999 rings is inside the budget");
+        assert!(
+            budget(&sq(199.998), 0.001).is_ok(),
+            "99 999 rings is inside the budget"
+        );
         match budget(&sq(200.002), 0.001) {
-            Err(GenError::Invalid(m)) => assert!(m.contains("stepover") && m.contains("passes"), "{m}"),
+            Err(GenError::Invalid(m)) => {
+                assert!(m.contains("stepover") && m.contains("passes"), "{m}")
+            }
             other => panic!("100 001 rings was not refused by name: {other:?}"),
         }
     }
@@ -203,7 +224,12 @@ mod tests {
     fn a_thin_diagonal_slot_is_not_refused_for_its_bounding_box() {
         let (c, s) = (std::f64::consts::FRAC_1_SQRT_2, 300.0);
         let w = 0.5;
-        let slot = rect([(0.0, 0.0), (s * c, s * c), (s * c - w * c, s * c + w * c), (-w * c, w * c)]);
+        let slot = rect([
+            (0.0, 0.0),
+            (s * c, s * c),
+            (s * c - w * c, s * c + w * c),
+            (-w * c, w * c),
+        ]);
         assert!(budget(&slot, 0.001).is_ok(), "{:?}", budget(&slot, 0.001));
     }
 }

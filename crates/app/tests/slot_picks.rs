@@ -15,7 +15,10 @@
 mod pocket_support;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, History, ImportModel, SetOperationGeometry, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, History, ImportModel, SetOperationGeometry,
+    SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, feature};
 use camcraft_app::links::Links;
@@ -44,9 +47,28 @@ fn job() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", pocket_mesh()));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 50.0, dy: 50.0, dz: 20.0 }, loc).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 50.0,
+                dy: 50.0,
+                dz: 20.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     (world, h)
 }
@@ -68,7 +90,9 @@ fn slot(a: (f64, f64), b: (f64, f64), width: f64, bottom: f64) -> OpParams {
         plunge_feed: 300.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -88,10 +112,16 @@ fn long_edges(world: &World) -> Vec<GeoSel> {
                 .into_iter()
                 .find(|c| {
                     let p = feature::chain_points(&f, c);
-                    !c.closed && p.len() >= 2 && p.iter().all(|q| (q[2] - 10.0).abs() < EPS && (q[1] - y).abs() < EPS)
+                    !c.closed
+                        && p.len() >= 2
+                        && p.iter()
+                            .all(|q| (q[2] - 10.0).abs() < EPS && (q[1] - y).abs() < EPS)
                 })
                 .unwrap_or_else(|| panic!("the floor edge at y {y} is its own open chain"));
-            GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) }
+            GeoSel {
+                entity: "part".into(),
+                feature: FeatureSel::Chain(c.id),
+            }
         })
         .collect()
 }
@@ -105,14 +135,24 @@ fn floor_face(world: &World) -> Vec<GeoSel> {
         .iter()
         .find(|fa| {
             fa.normal[2] > 0.99
-                && fa.loops.iter().any(|l| l.verts.iter().filter_map(|&v| f.verts.get(v as usize)).all(|p| (p[2] - 10.0).abs() < EPS))
+                && fa.loops.iter().any(|l| {
+                    l.verts
+                        .iter()
+                        .filter_map(|&v| f.verts.get(v as usize))
+                        .all(|p| (p[2] - 10.0).abs() < EPS)
+                })
         })
         .expect("a floor face");
-    vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }]
+    vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(face.id),
+    }]
 }
 
 fn op(world: &World, name: &str) -> camcraft_app::schema::Operation {
-    model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e)).expect("op")
+    model::find_by_name(world, name)
+        .and_then(|e| model::operation_of(world, &e))
+        .expect("op")
 }
 
 fn generate(world: &World, name: &str) -> Result<(Toolpath, Vec<Warning>), String> {
@@ -129,29 +169,56 @@ fn ends(p: &OpParams) -> (Point2, Point2, f64) {
 /// A Slot named S1 created on the part with typed numbers, then picked.
 fn picked(world: &World, h: &mut History, picks: Vec<GeoSel>) {
     let typed = slot((-20.0, 0.0), (20.0, 0.0), 12.0, 10.0);
-    h.execute(world, CreateOperation::new(world, "S1", TOOL, SrcRef::Entity("part".into()), typed).expect("create"));
-    h.execute(world, SetOperationGeometry::new(world, "S1", picks).expect("pick"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "S1", TOOL, SrcRef::Entity("part".into()), typed)
+            .expect("create"),
+    );
+    h.execute(
+        world,
+        SetOperationGeometry::new(world, "S1", picks).expect("pick"),
+    );
 }
 
 fn edit(world: &World, h: &mut History, p: OpParams) {
-    h.execute(world, EditOperationParams::new(world, "S1", p).expect("edit"));
+    h.execute(
+        world,
+        EditOperationParams::new(world, "S1", p).expect("edit"),
+    );
 }
 
 fn assert_fitted(p: &OpParams) {
     let (a, b, w) = ends(p);
     let (lo, hi) = if a.x < b.x { (a, b) } else { (b, a) };
-    assert!((w - 16.0).abs() < EPS, "the width is the edges' distance: {p:?}");
-    assert!((lo.x + 7.0).abs() < EPS && (hi.x - 7.0).abs() < EPS, "round ends tangent to the pocket's ends: {p:?}");
-    assert!(lo.y.abs() < EPS && hi.y.abs() < EPS, "on the centre line: {p:?}");
+    assert!(
+        (w - 16.0).abs() < EPS,
+        "the width is the edges' distance: {p:?}"
+    );
+    assert!(
+        (lo.x + 7.0).abs() < EPS && (hi.x - 7.0).abs() < EPS,
+        "round ends tangent to the pocket's ends: {p:?}"
+    );
+    assert!(
+        lo.y.abs() < EPS && hi.y.abs() < EPS,
+        "on the centre line: {p:?}"
+    );
 }
 
 /// Every feed stays inside the pocket: a 10 mm cutter's centre within
 /// x +-10, y +-3, never below the floor.
 fn assert_inside_pocket(t: &Toolpath) {
-    let feeds: Vec<Point3> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).flat_map(|m| [m.from, m.to]).collect();
+    let feeds: Vec<Point3> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .flat_map(|m| [m.from, m.to])
+        .collect();
     assert!(!feeds.is_empty());
     for p in feeds {
-        assert!(p.x.abs() <= 10.0 + EPS && p.y.abs() <= 3.0 + EPS && p.z >= 10.0 - EPS, "feed leaves the pocket at {p:?}");
+        assert!(
+            p.x.abs() <= 10.0 + EPS && p.y.abs() <= 3.0 + EPS && p.z >= 10.0 - EPS,
+            "feed leaves the pocket at {p:?}"
+        );
     }
 }
 
@@ -161,25 +228,42 @@ fn two_pocket_edges_give_a_slot_inside_the_pocket_and_undo_takes_it_back() {
     picked(&world, &mut h, long_edges(&world));
     assert_fitted(&op(&world, "S1").params);
     let (t, warns) = generate(&world, "S1").expect("the fitted slot generates");
-    assert!(warns.iter().all(|w| !w.blocks_post()), "the fitted slot verifies clean: {warns:?}");
+    assert!(
+        warns.iter().all(|w| !w.blocks_post()),
+        "the fitted slot verifies clean: {warns:?}"
+    );
     assert_inside_pocket(&t);
-    assert!(operation::region_of(&world, &op(&world, "S1")).is_some(), "the preview draws the fitted slot");
+    assert!(
+        operation::region_of(&world, &op(&world, "S1")).is_some(),
+        "the preview draws the fitted slot"
+    );
     // One undo takes back the pick and the seed together.
     assert!(h.undo(&world));
     let back = op(&world, "S1");
     assert_eq!(back.src, SrcRef::Entity("part".into()));
-    assert_eq!(ends(&back.params), (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0), 12.0));
+    assert_eq!(
+        ends(&back.params),
+        (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0), 12.0)
+    );
 }
 
 #[test]
 fn a_geometry_pick_narrower_than_the_slot_tool_is_refused() {
     let (world, mut h) = job();
-    let mut wide_tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let mut wide_tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     wide_tool.diameter = 20.0;
-    h.execute(&world, AddTool::new(&world, "EM-WIDE", wide_tool).expect("20 mm tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-WIDE", wide_tool).expect("20 mm tool"),
+    );
     let source = SrcRef::Entity("part".into());
     let typed = slot((-20.0, 0.0), (20.0, 0.0), 22.0, 10.0);
-    let create = CreateOperation::new(&world, "S1", "EM-WIDE", source.clone(), typed).expect("the tool fits the typed slot");
+    let create = CreateOperation::new(&world, "S1", "EM-WIDE", source.clone(), typed)
+        .expect("the tool fits the typed slot");
     h.execute(&world, create);
 
     let Err(err) = SetOperationGeometry::new(&world, "S1", long_edges(&world)) else {
@@ -210,8 +294,16 @@ fn a_slot_longer_than_the_picked_edges_is_refused_by_name_and_not_previewed() {
     picked(&world, &mut h, long_edges(&world));
     edit(&world, &mut h, slot((-20.0, 0.0), (20.0, 0.0), 16.0, 10.0));
     let e = generate(&world, "S1").expect_err("refused");
-    assert!(e.contains("does not fit the selection") && e.contains("56.000 mm long end to end") && e.contains("share only 30.000 mm"), "{e}");
-    assert!(operation::region_of(&world, &op(&world, "S1")).is_none(), "never previewed across the wall");
+    assert!(
+        e.contains("does not fit the selection")
+            && e.contains("56.000 mm long end to end")
+            && e.contains("share only 30.000 mm"),
+        "{e}"
+    );
+    assert!(
+        operation::region_of(&world, &op(&world, "S1")).is_none(),
+        "never previewed across the wall"
+    );
 }
 
 #[test]
@@ -220,7 +312,10 @@ fn a_slot_wider_than_the_picked_edges_is_refused_by_name() {
     picked(&world, &mut h, long_edges(&world));
     edit(&world, &mut h, slot((-5.0, 0.0), (5.0, 0.0), 20.0, 10.0));
     let e = generate(&world, "S1").expect_err("refused");
-    assert!(e.contains("20.000 mm wide") && e.contains("only 16.000 mm apart"), "{e}");
+    assert!(
+        e.contains("20.000 mm wide") && e.contains("only 16.000 mm apart"),
+        "{e}"
+    );
     assert!(operation::region_of(&world, &op(&world, "S1")).is_none());
 }
 
@@ -236,7 +331,12 @@ fn a_slot_through_the_pocket_wall_is_refused_and_one_below_the_floor_holds_the_p
     // depth-aware gouge law convicts it, and the warning holds the post.
     edit(&world, &mut h, slot((-7.0, 0.0), (7.0, 0.0), 16.0, 5.0));
     let (_, warns) = generate(&world, "S1").expect("generates, convicted");
-    assert!(warns.iter().any(|w| matches!(w, Warning::Gouge { .. }) && w.blocks_post()), "below the floor is a gouge: {warns:?}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::Gouge { .. }) && w.blocks_post()),
+        "below the floor is a gouge: {warns:?}"
+    );
 }
 
 #[test]
@@ -248,12 +348,31 @@ fn with_nothing_picked_the_typed_endpoints_rule_as_before() {
     // typed slot is cut as typed - but the part standing in the stock is
     // kept (#1607): through its pocket walls is a gouge.
     let typed = slot((-20.0, 0.0), (20.0, 0.0), 12.0, 10.0);
-    h.execute(&world, CreateOperation::new(&world, "K1", TOOL, SrcRef::Stock, typed.clone()).expect("create"));
-    assert_eq!(ends(&op(&world, "K1").params), (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0), 12.0));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "K1", TOOL, SrcRef::Stock, typed.clone()).expect("create"),
+    );
+    assert_eq!(
+        ends(&op(&world, "K1").params),
+        (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0), 12.0)
+    );
     let (t, warns) = generate(&world, "K1").unwrap_or_else(|e| panic!("K1: {e}"));
-    assert!(warns.iter().any(|w| matches!(w, Warning::Gouge { .. }) && w.blocks_post()), "K1: {warns:?}");
-    let reach = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.x.abs()).fold(0.0, f64::max);
-    assert!(reach >= 20.0 - EPS, "K1: the typed slot is cut as typed, through the pocket wall at x 15: {reach}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::Gouge { .. }) && w.blocks_post()),
+        "K1: {warns:?}"
+    );
+    let reach = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to.x.abs())
+        .fold(0.0, f64::max);
+    assert!(
+        reach >= 20.0 - EPS,
+        "K1: the typed slot is cut as typed, through the pocket wall at x 15: {reach}"
+    );
     assert!(operation::region_of(&world, &op(&world, "K1")).is_some());
 }
 
@@ -264,15 +383,34 @@ fn a_whole_part_slot_through_the_wall_is_convicted_and_holds_the_post() {
     // blocking gouge, not a silent cut.
     let (world, mut h) = job();
     let typed = slot((-20.0, 0.0), (20.0, 0.0), 12.0, 10.0);
-    h.execute(&world, CreateOperation::new(&world, "E1", TOOL, SrcRef::Entity("part".into()), typed).expect("create"));
-    assert_eq!(ends(&op(&world, "E1").params), (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0), 12.0));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "E1", TOOL, SrcRef::Entity("part".into()), typed)
+            .expect("create"),
+    );
+    assert_eq!(
+        ends(&op(&world, "E1").params),
+        (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0), 12.0)
+    );
     let (_, warns) = generate(&world, "E1").expect("generates, convicted");
-    assert!(warns.iter().any(|w| matches!(w, Warning::Gouge { .. }) && w.blocks_post()), "through the wall is a gouge: {warns:?}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::Gouge { .. }) && w.blocks_post()),
+        "through the wall is a gouge: {warns:?}"
+    );
     // The same law passes a whole-part slot that stays inside the pocket.
     let inside = slot((-5.0, 0.0), (5.0, 0.0), 12.0, 10.0);
-    h.execute(&world, CreateOperation::new(&world, "E2", TOOL, SrcRef::Entity("part".into()), inside).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "E2", TOOL, SrcRef::Entity("part".into()), inside)
+            .expect("create"),
+    );
     let (_, warns) = generate(&world, "E2").expect("generates");
-    assert!(warns.iter().all(|w| !w.blocks_post()), "inside the pocket verifies clean: {warns:?}");
+    assert!(
+        warns.iter().all(|w| !w.blocks_post()),
+        "inside the pocket verifies clean: {warns:?}"
+    );
 }
 
 struct Client {
@@ -288,7 +426,14 @@ impl Client {
         let reply = self.server.handle(&msg).expect("a response");
         let result = &reply["result"];
         let is_err = result["isError"] == json!(true);
-        (is_err, if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() })
+        (
+            is_err,
+            if is_err {
+                result["content"][0]["text"].clone()
+            } else {
+                result["structuredContent"].clone()
+            },
+        )
     }
 
     fn ok(&mut self, name: &str, args: Value) -> Value {
@@ -305,35 +450,63 @@ fn mcp_picks_seed_and_confine_the_slot_through_the_same_command() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = dir.join("part.stl");
     write_stl(&pocket_mesh(), &stl);
-    let mut c = Client { server: Server::new(), next: 1 };
+    let mut c = Client {
+        server: Server::new(),
+        next: 1,
+    };
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": TOOL }));
-    c.ok("add_operation", json!({ "kind": "slot", "tool": TOOL, "name": "S1", "source": "part", "params": {
-        "width": 12.0, "top_z": 20.0, "bottom_z": 10.0, "stepdown": 5.0 } }));
-    let f = c.ok("list_features", json!({ "model": "part", "kinds": ["chains"] }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "slot", "tool": TOOL, "name": "S1", "source": "part", "params": {
+        "width": 12.0, "top_z": 20.0, "bottom_z": 10.0, "stepdown": 5.0 } }),
+    );
+    let f = c.ok(
+        "list_features",
+        json!({ "model": "part", "kinds": ["chains"] }),
+    );
     let long: Vec<Value> = f["chains"]
         .as_array()
         .expect("chains")
         .iter()
         .filter(|ch| {
             ch["closed"] == json!(false)
-                && ch["length"].as_f64().is_some_and(|l| (l - 30.0).abs() < 1e-6)
-                && ch["bounds"]["max"][2].as_f64().is_some_and(|z| (z - 10.0).abs() < 1e-6)
+                && ch["length"]
+                    .as_f64()
+                    .is_some_and(|l| (l - 30.0).abs() < 1e-6)
+                && ch["bounds"]["max"][2]
+                    .as_f64()
+                    .is_some_and(|z| (z - 10.0).abs() < 1e-6)
         })
         .map(|ch| json!({ "model": "part", "id": ch["id"] }))
         .collect();
     assert_eq!(long.len(), 2, "the floor's two long edges: {f}");
-    c.ok("set_operation_geometry", json!({ "operation": "S1", "picks": long }));
+    c.ok(
+        "set_operation_geometry",
+        json!({ "operation": "S1", "picks": long }),
+    );
     let g = c.ok("generate", json!({ "name": "S1" }));
     assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["ok"], json!(true), "{ver}");
-    let e = c.ok("edit_operation", json!({ "name": "S1", "params": { "width": 20.0 } }));
+    let e = c.ok(
+        "edit_operation",
+        json!({ "name": "S1", "params": { "width": 20.0 } }),
+    );
     assert!(e["params"].is_object(), "{e}");
     let (err, body) = c.call("generate", json!({ "name": "S1" }));
     let text = body.to_string();
-    assert!(err || g != body, "a too-wide slot does not generate: {body}");
-    assert!(text.contains("20.000 mm wide") && text.contains("16.000 mm apart"), "refused by name: {text}");
+    assert!(
+        err || g != body,
+        "a too-wide slot does not generate: {body}"
+    );
+    assert!(
+        text.contains("20.000 mm wide") && text.contains("16.000 mm apart"),
+        "refused by name: {text}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

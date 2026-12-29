@@ -33,18 +33,32 @@ fn rects_id() -> Id {
 /// Does a notice of the last frame cover `pos`? The viewport's pointer
 /// law reads it before it arms a pick or a drag.
 pub(super) fn covers(ctx: &egui::Context, pos: Pos2) -> bool {
-    ctx.data(|d| d.get_temp::<Vec<Rect>>(rects_id())).is_some_and(|rects| rects.iter().any(|r| r.contains(pos)))
+    ctx.data(|d| d.get_temp::<Vec<Rect>>(rects_id()))
+        .is_some_and(|rects| rects.iter().any(|r| r.contains(pos)))
 }
 
 /// Paint the notices over `view`; the toasts stay above the view's bottom
 /// bar (the HUD's rect, else the default bar of `tools` toolbar buttons).
-pub(super) fn paint(ui: &mut Ui, view: Rect, hud_bar: Option<Rect>, tools: usize, state: &mut State) {
-    let free_bottom = hud_bar.unwrap_or_else(|| super::viewport_bar::bar_rect_for(view, tools)).top();
+pub(super) fn paint(
+    ui: &mut Ui,
+    view: Rect,
+    hud_bar: Option<Rect>,
+    tools: usize,
+    state: &mut State,
+) {
+    let free_bottom = hud_bar
+        .unwrap_or_else(|| super::viewport_bar::bar_rect_for(view, tools))
+        .top();
     let _span = crate::frame_cost::span("ui/view_notices");
     let mut rects = Vec::new();
     rects.extend(progress_card::paint(ui, view, state));
-    let bottom = if free_bottom.is_finite() { free_bottom.clamp(view.top(), view.bottom()) } else { view.bottom() };
-    let mut free = Rect::from_min_max(view.min, egui::pos2(view.right(), bottom - GAP)).shrink2(egui::vec2(GAP, 0.0));
+    let bottom = if free_bottom.is_finite() {
+        free_bottom.clamp(view.top(), view.bottom())
+    } else {
+        view.bottom()
+    };
+    let mut free = Rect::from_min_max(view.min, egui::pos2(view.right(), bottom - GAP))
+        .shrink2(egui::vec2(GAP, 0.0));
     // The post's card is along the bottom; the toasts go above it.
     if let Some(card) = post_card::paint(ui, free, state) {
         free.max.y = card.top() - GAP;

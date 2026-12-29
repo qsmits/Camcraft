@@ -10,8 +10,8 @@ use camcraft_app::{model, sketch};
 use egui::{Context, Id, ScrollArea, Ui};
 
 use crate::egui_app::{error_text, kit_window, layout};
-use solidcraft_ui_kit::Action;
 use crate::state::{CommandKind, GeoPick, State, UiTarget};
+use solidcraft_ui_kit::Action;
 
 #[derive(Clone)]
 enum Dialog {
@@ -155,13 +155,29 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
     let (closed, answer) = match &mut draft {
         Dialog::Save(save) => {
             let valid = !save.name.trim().is_empty() || save.replace.is_some();
-            let (closed, answer) = kit_window::dialog(ctx, id, ("settings", SAVE_TITLE), WIDTH, ("Save", "Cancel", None), valid, |ui| draw_save(ui, save));
+            let (closed, answer) = kit_window::dialog(
+                ctx,
+                id,
+                ("settings", SAVE_TITLE),
+                WIDTH,
+                ("Save", "Cancel", None),
+                valid,
+                |ui| draw_save(ui, save),
+            );
             (closed, answer)
         }
         Dialog::Apply(apply) => {
             let footer = apply.footer();
             let valid = apply.footer_valid();
-            let (closed, answer) = kit_window::dialog(ctx, id, ("settings", APPLY_TITLE), WIDTH, footer, valid, |ui| draw_apply(ui, apply));
+            let (closed, answer) = kit_window::dialog(
+                ctx,
+                id,
+                ("settings", APPLY_TITLE),
+                WIDTH,
+                footer,
+                valid,
+                |ui| draw_apply(ui, apply),
+            );
             (closed, answer)
         }
     };
@@ -277,12 +293,17 @@ impl ApplyDraft {
 
     /// Reload the library after a rename or delete; a failed load shows its text.
     fn reload(&mut self, ctx: &Context) {
-        self.recipes = library_path(ctx).and_then(|path| cut_recipe::load(&path).map_err(|e| e.to_string()));
+        self.recipes =
+            library_path(ctx).and_then(|path| cut_recipe::load(&path).map_err(|e| e.to_string()));
         self.selected = None;
     }
 
     /// Run `edit` on the library file; its error text shows in the window.
-    fn edit_library(&mut self, ctx: &Context, edit: impl FnOnce(&std::path::Path) -> Result<(), LibraryError>) -> bool {
+    fn edit_library(
+        &mut self,
+        ctx: &Context,
+        edit: impl FnOnce(&std::path::Path) -> Result<(), LibraryError>,
+    ) -> bool {
         match library_path(ctx).and_then(|path| edit(&path).map_err(|e| e.to_string())) {
             Ok(()) => {
                 self.error = None;
@@ -326,7 +347,10 @@ impl ApplyDraft {
         if let Ok(recipes) = &self.recipes
             && let Some(recipe) = self.selected.and_then(|index| recipes.get(index))
         {
-            state.pending.push_back(CommandKind::ApplyCutRecipe { recipe: Box::new(recipe.clone()), src });
+            state.pending.push_back(CommandKind::ApplyCutRecipe {
+                recipe: Box::new(recipe.clone()),
+                src,
+            });
         }
         true
     }
@@ -368,7 +392,10 @@ fn draw_list(ui: &mut Ui, draft: &mut ApplyDraft) {
         Ok(recipes) => {
             ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                 for (index, recipe) in recipes.iter().enumerate() {
-                    if ui.selectable_label(draft.selected == Some(index), &recipe.name).clicked() {
+                    if ui
+                        .selectable_label(draft.selected == Some(index), &recipe.name)
+                        .clicked()
+                    {
                         draft.selected = Some(index);
                     }
                 }
@@ -380,12 +407,17 @@ fn draw_list(ui: &mut Ui, draft: &mut ApplyDraft) {
     }
     let name = draft.selected_name();
     ui.horizontal(|ui| {
-        if ui.add_enabled(name.is_some(), egui::Button::new("Rename…")).clicked()
+        if ui
+            .add_enabled(name.is_some(), egui::Button::new("Rename…"))
+            .clicked()
             && let Some(name) = &name
         {
             draft.rename = Some((name.clone(), name.clone()));
         }
-        if ui.add_enabled(name.is_some(), egui::Button::new("Delete…")).clicked() {
+        if ui
+            .add_enabled(name.is_some(), egui::Button::new("Delete…"))
+            .clicked()
+        {
             draft.delete = name;
         }
     });

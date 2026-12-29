@@ -96,7 +96,12 @@ impl RoundBar {
             (t.abs() <= tol || (t - length).abs() <= tol) && (r - radius).abs() <= tol
         };
         let round = radius.is_finite() && radius > tol && points().all(|p| is_hub(&p) || ring(p));
-        round.then_some(Self { start, axis, length, radius })
+        round.then_some(Self {
+            start,
+            axis,
+            length,
+            radius,
+        })
     }
 
     /// The bar in another frame: `to` moves a point there and keeps each length.
@@ -104,8 +109,16 @@ impl RoundBar {
     pub fn moved(&self, to: impl Fn(Point3) -> Point3) -> Self {
         let start = to(self.start);
         let run = to(along(self.start, self.axis, self.length)) - start;
-        let axis = Point3::new(run.x / self.length, run.y / self.length, run.z / self.length);
-        Self { start, axis, ..*self }
+        let axis = Point3::new(
+            run.x / self.length,
+            run.y / self.length,
+            run.z / self.length,
+        );
+        Self {
+            start,
+            axis,
+            ..*self
+        }
     }
 
     /// The size of the axis seen from +Z: 1 for a bar that lies, 0 for one that stands.
@@ -132,9 +145,21 @@ impl RoundBar {
         let b = along(a, u, self.length);
         // A disc square to the axis goes out along X by the part of the axis across X.
         let half = Point3::new(u.y.hypot(u.z), u.x.hypot(u.z), u.x.hypot(u.y));
-        let far = |low: f64, high: f64, half: f64| (low.min(high) - self.radius * half, low.max(high) + self.radius * half);
-        let (x, y, z) = (far(a.x, b.x, half.x), far(a.y, b.y, half.y), far(a.z, b.z, half.z));
-        Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
+        let far = |low: f64, high: f64, half: f64| {
+            (
+                low.min(high) - self.radius * half,
+                low.max(high) + self.radius * half,
+            )
+        };
+        let (x, y, z) = (
+            far(a.x, b.x, half.x),
+            far(a.y, b.y, half.y),
+            far(a.z, b.z, half.z),
+        );
+        Aabb {
+            min: Point3::new(x.0, y.0, z.0),
+            max: Point3::new(x.1, y.1, z.1),
+        }
     }
 
     /// The top of the bar over `q`; `None` where no metal is.
@@ -142,7 +167,11 @@ impl RoundBar {
         let (dx, dy) = (q.x - self.start.x, q.y - self.start.y);
         let k = dx * self.axis.x + dy * self.axis.y;
         // The round: a z^2 + 2 b z + c < 0, with z from the start of the axis.
-        let (a, b, c) = (1.0 - self.axis.z * self.axis.z, -k * self.axis.z, dx * dx + dy * dy - k * k - self.radius * self.radius);
+        let (a, b, c) = (
+            1.0 - self.axis.z * self.axis.z,
+            -k * self.axis.z,
+            dx * dx + dy * dy - k * k - self.radius * self.radius,
+        );
         let (mut lo, mut hi) = if a <= LEVEL * LEVEL {
             (c < 0.0).then_some((f64::NEG_INFINITY, f64::INFINITY))?
         } else {
@@ -176,22 +205,30 @@ impl RoundBar {
     /// and the last one on the axis where the tool covers it.
     pub(super) fn toward(self, c: Point2, d: f64) -> impl Iterator<Item = (Point2, f64)> {
         let ring = move |k: usize| d * k as f64 / RINGS as f64;
-        self.aside(c).into_iter().flat_map(move |((ux, uy), aside)| {
-            let (far, side) = (aside.abs(), aside.signum());
-            (1..=RINGS).filter(move |k| ring(*k) > 0.0 && ring(k - 1) < far).map(move |k| {
-                let s = side * ring(k).min(far);
-                (Point2::new(c.x + uy * s, c.y - ux * s), ring(k - 1))
+        self.aside(c)
+            .into_iter()
+            .flat_map(move |((ux, uy), aside)| {
+                let (far, side) = (aside.abs(), aside.signum());
+                (1..=RINGS)
+                    .filter(move |k| ring(*k) > 0.0 && ring(k - 1) < far)
+                    .map(move |k| {
+                        let s = side * ring(k).min(far);
+                        (Point2::new(c.x + uy * s, c.y - ux * s), ring(k - 1))
+                    })
             })
-        })
     }
 
     /// The points of the line from `a` to `b` where it goes past an end of the bar.
     pub(super) fn ends_on(self, a: Point2, b: Point2) -> impl Iterator<Item = Point2> {
-        let at = move |p: Point2| (p.x - self.start.x) * self.axis.x + (p.y - self.start.y) * self.axis.y;
+        let at = move |p: Point2| {
+            (p.x - self.start.x) * self.axis.x + (p.y - self.start.y) * self.axis.y
+        };
         let (from, to) = (at(a), at(b));
         [END, self.length - END].into_iter().filter_map(move |end| {
             let t = (end - from) / (to - from);
-            (0.0..=1.0).contains(&t).then(|| Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+            (0.0..=1.0)
+                .contains(&t)
+                .then(|| Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
         })
     }
 
@@ -205,8 +242,18 @@ impl RoundBar {
         let at = |hub: Point3, k: usize| rim_point(hub, (u, v), far, k, SOLID_SIDES);
         (0..SOLID_SIDES)
             .flat_map(|k| {
-                let (a, b, c, d) = (at(self.start, k), at(self.start, k + 1), at(end, k + 1), at(end, k));
-                [Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(self.start, b, a), Triangle::new(end, d, c)]
+                let (a, b, c, d) = (
+                    at(self.start, k),
+                    at(self.start, k + 1),
+                    at(end, k + 1),
+                    at(end, k),
+                );
+                [
+                    Triangle::new(a, b, c),
+                    Triangle::new(a, c, d),
+                    Triangle::new(self.start, b, a),
+                    Triangle::new(end, d, c),
+                ]
             })
             .collect()
     }
@@ -217,7 +264,12 @@ impl RoundBar {
     pub fn rims(&self) -> Vec<Point3> {
         let across = self.across();
         let end = along(self.start, self.axis, self.length);
-        [self.start, end].into_iter().flat_map(|hub| (0..RIM_POINTS).map(move |k| rim_point(hub, across, self.radius, k, RIM_POINTS))).collect()
+        [self.start, end]
+            .into_iter()
+            .flat_map(|hub| {
+                (0..RIM_POINTS).map(move |k| rim_point(hub, across, self.radius, k, RIM_POINTS))
+            })
+            .collect()
     }
 
     /// Two directions of size 1 across the axis, square to each other.

@@ -37,12 +37,22 @@ pub fn facts(world: &World, chord_mm: f64) -> serde_json::Value {
 /// MCP facts with the same cause used by the verdict.
 #[must_use]
 pub fn facts_with_cause(world: &World, chord_mm: f64, file_tolerance: bool) -> serde_json::Value {
-    facts_with_reason(world, chord_mm, file_tolerance, crate::schema::CoarseCause::General)
+    facts_with_reason(
+        world,
+        chord_mm,
+        file_tolerance,
+        crate::schema::CoarseCause::General,
+    )
 }
 
 /// MCP facts with [`CoarseCause`] (#4670).
 #[must_use]
-pub fn facts_with_reason(world: &World, chord_mm: f64, file_tolerance: bool, cause: crate::schema::CoarseCause) -> serde_json::Value {
+pub fn facts_with_reason(
+    world: &World,
+    chord_mm: f64,
+    file_tolerance: bool,
+    cause: crate::schema::CoarseCause,
+) -> serde_json::Value {
     if is_unknown(chord_mm) {
         return serde_json::json!({
             "fidelity_unknown": true,

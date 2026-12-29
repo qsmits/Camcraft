@@ -70,7 +70,11 @@ impl Section {
     fn dist(&self, rho: f64, h: f64, len: f64) -> f64 {
         let core = self.r - self.rc;
         if h > len {
-            return if rho <= self.r { h - len } else { (rho - self.r).hypot(h - len) };
+            return if rho <= self.r {
+                h - len
+            } else {
+                (rho - self.r).hypot(h - len)
+            };
         }
         if h >= self.rc {
             return (rho - self.r).max(0.0);
@@ -85,7 +89,11 @@ impl Section {
 fn xy_seg(q: Point3, a: Point3, b: Point3) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }
 
@@ -124,33 +132,60 @@ fn build(moves: &[(usize, &Move)], order: &mut [u32], base: u32, nodes: &mut Vec
         }
     }
     let id = nodes.len() as u32;
-    nodes.push(Node { lo, hi, a: base, b: base + order.len() as u32, leaf: true });
+    nodes.push(Node {
+        lo,
+        hi,
+        a: base,
+        b: base + order.len() as u32,
+        leaf: true,
+    });
     if order.len() > LEAF {
         let ax = usize::from(hi[1] - lo[1] > hi[0] - lo[0]);
         let key = |k: &u32| {
             let m = moves[*k as usize].1;
-            if ax == 0 { m.from.x + m.to.x } else { m.from.y + m.to.y }
+            if ax == 0 {
+                m.from.x + m.to.x
+            } else {
+                m.from.y + m.to.y
+            }
         };
         let mid = order.len() / 2;
         order.select_nth_unstable_by(mid, |a, b| key(a).total_cmp(&key(b)));
         let (l, r) = order.split_at_mut(mid);
         let a = build(moves, l, base, nodes);
         let b = build(moves, r, base + mid as u32, nodes);
-        nodes[id as usize] = Node { lo, hi, a, b, leaf: false };
+        nodes[id as usize] = Node {
+            lo,
+            hi,
+            a,
+            b,
+            leaf: false,
+        };
     }
     id
 }
 
 impl<'p> Cuts<'p> {
     fn new(path: &'p Toolpath, sec: Section, step: f64) -> Self {
-        let moves: Vec<(usize, &Move)> =
-            path.moves.iter().enumerate().filter(|(_, m)| m.kind != MoveKind::Rapid).collect();
+        let moves: Vec<(usize, &Move)> = path
+            .moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind != MoveKind::Rapid)
+            .collect();
         let mut order: Vec<u32> = (0..moves.len() as u32).collect();
         let mut nodes = Vec::new();
         if !moves.is_empty() {
             build(&moves, &mut order, 0, &mut nodes);
         }
-        Cuts { moves, sec, step, nodes, order, stack: Vec::new() }
+        Cuts {
+            moves,
+            sec,
+            step,
+            nodes,
+            order,
+            stack: Vec::new(),
+        }
     }
 
     /// A lower bound on the distance from `q` to the sweep of every move
@@ -159,7 +194,10 @@ impl<'p> Cuts<'p> {
     fn bound(&self, nd: &Node, q: Point3) -> f64 {
         let dx = (nd.lo[0] - q.x).max(q.x - nd.hi[0]).max(0.0);
         let dy = (nd.lo[1] - q.y).max(q.y - nd.hi[1]).max(0.0);
-        (dx.hypot(dy) - self.sec.r).max(nd.lo[2] - q.z).max(q.z - nd.hi[2] - self.sec.len).max(0.0)
+        (dx.hypot(dy) - self.sec.r)
+            .max(nd.lo[2] - q.z)
+            .max(q.z - nd.hi[2] - self.sec.len)
+            .max(0.0)
     }
 
     /// Distance from `q` to the sweep of move `m`.
@@ -167,7 +205,11 @@ impl<'p> Cuts<'p> {
         let (a, b) = (m.from, m.to);
         if (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9 {
             let z0 = a.z.min(b.z);
-            return self.sec.dist((q.x - a.x).hypot(q.y - a.y), q.z - z0, self.sec.len + (a.z - b.z).abs());
+            return self.sec.dist(
+                (q.x - a.x).hypot(q.y - a.y),
+                q.z - z0,
+                self.sec.len + (a.z - b.z).abs(),
+            );
         }
         if (a.z - b.z).abs() < 1e-9 {
             return self.sec.dist(xy_seg(q, a, b), q.z - a.z, self.sec.len);
@@ -177,8 +219,13 @@ impl<'p> Cuts<'p> {
         (0..=n)
             .map(|i| {
                 let t = i as f64 / n as f64;
-                let (x, y, z) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
-                self.sec.dist((q.x - x).hypot(q.y - y), q.z - z, self.sec.len)
+                let (x, y, z) = (
+                    a.x + (b.x - a.x) * t,
+                    a.y + (b.y - a.y) * t,
+                    a.z + (b.z - a.z) * t,
+                );
+                self.sec
+                    .dist((q.x - x).hypot(q.y - y), q.z - z, self.sec.len)
             })
             .fold(f64::INFINITY, f64::min)
     }
@@ -208,7 +255,10 @@ impl<'p> Cuts<'p> {
                 }
             } else {
                 let (a, b) = (nd.a, nd.b);
-                let (ba, bb) = (self.bound(&self.nodes[a as usize], q), self.bound(&self.nodes[b as usize], q));
+                let (ba, bb) = (
+                    self.bound(&self.nodes[a as usize], q),
+                    self.bound(&self.nodes[b as usize], q),
+                );
                 // The nearer child is searched first: it is pushed last.
                 if ba <= bb {
                     stack.extend([b, a]);
@@ -229,7 +279,11 @@ impl<'p> Cuts<'p> {
     /// `eps`, so the ray ends.
     fn ray(&mut self, p: Point3, n: Point3, cap: f64, eps: f64, ceil: f64) -> Option<(f64, usize)> {
         let reach = 0.5 * self.sec.r.max(4.0 * eps);
-        let to_ceil = if n.z > 1e-12 { ((ceil - p.z) / n.z).max(0.0) } else { f64::INFINITY };
+        let to_ceil = if n.z > 1e-12 {
+            ((ceil - p.z) / n.z).max(0.0)
+        } else {
+            f64::INFINITY
+        };
         let (mut t, mut passed) = (0.0, None);
         while t <= cap {
             if t >= to_ceil {
@@ -256,12 +310,28 @@ impl<'p> Cuts<'p> {
 /// met anywhere on the flat bottom, so twelve directions and three radii
 /// are tried at the touch before the cutter is backed off over its centre.
 #[allow(clippy::too_many_arguments)] // the pose, its cutter and the solid
-fn form_limit(index: &mut SolidIndex, atoms: &[Atom], sec: Section, allow: f64, p: Point3, n: Point3, cap: f64) -> f64 {
+fn form_limit(
+    index: &mut SolidIndex,
+    atoms: &[Atom],
+    sec: Section,
+    allow: f64,
+    p: Point3,
+    n: Point3,
+    cap: f64,
+) -> f64 {
     let core = sec.r - sec.rc;
     let nxy = n.x.hypot(n.y);
     let mut gouges = |delta: f64, off: [f64; 2]| {
-        let c = Point3::new(p.x + n.x * (sec.rc + delta), p.y + n.y * (sec.rc + delta), p.z + n.z * (sec.rc + delta));
-        let (ux, uy) = if nxy > 1e-9 { (n.x / nxy * core, n.y / nxy * core) } else { (off[0], off[1]) };
+        let c = Point3::new(
+            p.x + n.x * (sec.rc + delta),
+            p.y + n.y * (sec.rc + delta),
+            p.z + n.z * (sec.rc + delta),
+        );
+        let (ux, uy) = if nxy > 1e-9 {
+            (n.x / nxy * core, n.y / nxy * core)
+        } else {
+            (off[0], off[1])
+        };
         let frame = Frame::new(Point3::new(c.x + ux, c.y + uy, c.z - sec.rc), None);
         index.hits(&frame, [0.0; 3], atoms, allow, 0.0, &[], &[], false, &[])
     };
@@ -283,7 +353,11 @@ fn form_limit(index: &mut SolidIndex, atoms: &[Atom], sec: Section, allow: f64, 
     let (mut lo, mut hi) = (0.0, cap);
     for _ in 0..16 {
         let mid = 0.5 * (lo + hi);
-        if gouges(mid, [0.0; 2]) { lo = mid } else { hi = mid }
+        if gouges(mid, [0.0; 2]) {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     hi
 }
@@ -291,7 +365,9 @@ fn form_limit(index: &mut SolidIndex, atoms: &[Atom], sec: Section, allow: f64, 
 /// Samples of `t` no farther apart than `h`, with its vertices and edges.
 /// Lazy: a large facet never holds its whole grid before the cap is read.
 fn samples(t: &Triangle, h: f64) -> impl Iterator<Item = Point3> + '_ {
-    let e = |a: Point3, b: Point3| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt();
+    let e = |a: Point3, b: Point3| {
+        ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt()
+    };
     let k = ((e(t.a, t.b).max(e(t.b, t.c)).max(e(t.c, t.a)) / h).ceil() as usize).clamp(1, 4096);
     (0..=k).flat_map(move |i| {
         (0..=(k - i)).map(move |j| {
@@ -317,24 +393,56 @@ fn keep(w: &mut Worst, r: f64, at: usize) {
 
 /// The rest verdicts of an upright flat or bull-nose Waterline cut at
 /// `stepdown`, whose cutting moves are straight and gouge-free.
-pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f64, stepdown: f64, first_cut: usize) -> Vec<Warning> {
-    let unjudged = vec![Warning::RestUnjudged { at: first_cut, cells: 0, claims: 0 }];
-    let Some(facets) = cx.model.filter(|f| !f.is_empty()) else { return unjudged };
+pub(super) fn judge(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    cutter: Cutter,
+    tol: f64,
+    stepdown: f64,
+    first_cut: usize,
+) -> Vec<Warning> {
+    let unjudged = vec![Warning::RestUnjudged {
+        at: first_cut,
+        cells: 0,
+        claims: 0,
+    }];
+    let Some(facets) = cx.model.filter(|f| !f.is_empty()) else {
+        return unjudged;
+    };
     let judged = Cutter::judged(cx.tool, Some(cutter));
     let mut atoms = judged.atoms();
     atoms.retain(|a| a.z0 < judged.flute_len);
-    let Some(mut index) = SolidIndex::build(facets) else { return unjudged };
+    let Some(mut index) = SolidIndex::build(facets) else {
+        return unjudged;
+    };
     if atoms.is_empty() || !(stepdown.is_finite() && stepdown > 0.0) {
         return unjudged;
     }
-    let sec = Section { r: judged.radius, rc: judged.corner_r, len: judged.flute_len };
-    let levels = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).flat_map(|m| [m.from.z, m.to.z]);
-    let (z_lo, z_hi) = levels.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(z), b.max(z)));
+    let sec = Section {
+        r: judged.radius,
+        rc: judged.corner_r,
+        len: judged.flute_len,
+    };
+    let levels = path
+        .moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .flat_map(|m| [m.from.z, m.to.z]);
+    let (z_lo, z_hi) = levels.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| {
+        (a.min(z), b.max(z))
+    });
     if !(z_lo.is_finite() && z_hi.is_finite()) {
         return unjudged;
     }
-    let band = (z_lo - 1e-9, path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z == m.to.z)
-        .map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max) + stepdown);
+    let band = (
+        z_lo - 1e-9,
+        path.moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.from.z == m.to.z)
+            .map(|m| m.to.z)
+            .fold(f64::NEG_INFINITY, f64::max)
+            + stepdown,
+    );
     let h = (0.5 * stepdown).clamp(0.05, 0.25 * sec.r);
     let (cap, eps, allow) = (sec.r + stepdown, 0.05 * tol, cx.tightened(tol));
     let mut cuts = Cuts::new(path, sec, 0.25 * tol);
@@ -342,7 +450,11 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f6
     let mut count = 0usize;
     for t in facets {
         let n = t.normal();
-        if n == Point3::ZERO || [t.a.z, t.b.z, t.c.z].iter().all(|z| *z < band.0 || *z > band.1) {
+        if n == Point3::ZERO
+            || [t.a.z, t.b.z, t.c.z]
+                .iter()
+                .all(|z| *z < band.0 || *z > band.1)
+        {
             continue;
         }
         for p in samples(t, h).filter(|p| p.z >= band.0 && p.z <= band.1) {
@@ -354,7 +466,9 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f6
             if p.z + sec.rc * (n.z - 1.0) < z_lo - 1e-6 {
                 continue;
             }
-            let Some((r, at)) = cuts.ray(p, n, cap, eps, band.1) else { continue };
+            let Some((r, at)) = cuts.ray(p, n, cap, eps, band.1) else {
+                continue;
+            };
             if r <= tol {
                 continue;
             }
@@ -370,8 +484,17 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f6
     }
     let mut out = Vec::new();
     out.extend(unformed.map(|(mm, at)| Warning::RestUnformed { at, mm }));
-    out.extend(missed.map(|(r, at)| Warning::Envelope { at, gouge_mm: 0.0, rest_mm: r, over: None }));
-    out.extend(marks.map(|(mm, at)| Warning::Scallop { at, mm, gate_mm: tol }));
+    out.extend(missed.map(|(r, at)| Warning::Envelope {
+        at,
+        gouge_mm: 0.0,
+        rest_mm: r,
+        over: None,
+    }));
+    out.extend(marks.map(|(mm, at)| Warning::Scallop {
+        at,
+        mm,
+        gate_mm: tol,
+    }));
     out
 }
 
@@ -383,15 +506,35 @@ mod tests {
     /// flat end mill, 10 mm of flute: beside, under, at the corner, over.
     #[test]
     fn the_section_distance_is_the_cutter_shape() {
-        let bull = Section { r: 3.0, rc: 1.0, len: 10.0 };
+        let bull = Section {
+            r: 3.0,
+            rc: 1.0,
+            len: 10.0,
+        };
         let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
         assert!(near(bull.dist(4.0, 5.0, 10.0), 1.0), "beside the flutes");
         assert!(near(bull.dist(1.0, -0.5, 10.0), 0.5), "under the flat core");
-        assert!(near(bull.dist(2.0 + 2.0f64.sqrt(), 1.0 - 2.0f64.sqrt(), 10.0), 1.0), "off the corner, 45 degrees");
+        assert!(
+            near(
+                bull.dist(2.0 + 2.0f64.sqrt(), 1.0 - 2.0f64.sqrt(), 10.0),
+                1.0
+            ),
+            "off the corner, 45 degrees"
+        );
         assert!(near(bull.dist(2.5, 0.5, 10.0), 0.0), "inside the corner");
         assert!(near(bull.dist(1.0, 12.0, 10.0), 2.0), "over the flutes");
-        let flat = Section { r: 3.0, rc: 0.0, len: 10.0 };
-        assert!(near(flat.dist(3.0, -1.0, 10.0), 1.0), "under the sharp corner");
-        assert!(near(flat.dist(6.0, -4.0, 10.0), 5.0), "off the sharp corner");
+        let flat = Section {
+            r: 3.0,
+            rc: 0.0,
+            len: 10.0,
+        };
+        assert!(
+            near(flat.dist(3.0, -1.0, 10.0), 1.0),
+            "under the sharp corner"
+        );
+        assert!(
+            near(flat.dist(6.0, -4.0, 10.0), 5.0),
+            "off the sharp corner"
+        );
     }
 }

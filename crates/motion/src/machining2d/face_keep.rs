@@ -37,8 +37,13 @@ impl Level<'_> {
     /// The level above certifies the lower rapid stop only when neither
     /// level is obstructed: a keep-out on the level above spared a column
     /// of stock that this level may stand beside.
-    pub fn cleared_above(&self, previous: Option<&(f64, Level<'_>)>) -> Result<Option<f64>, GenError> {
-        let Some((z, above)) = previous else { return Ok(None) };
+    pub fn cleared_above(
+        &self,
+        previous: Option<&(f64, Level<'_>)>,
+    ) -> Result<Option<f64>, GenError> {
+        let Some((z, above)) = previous else {
+            return Ok(None);
+        };
         if !above.keepout.is_empty() {
             return Ok(None);
         }
@@ -127,13 +132,17 @@ impl Tally {
 /// joined with the level above's, so it never shrinks; a loss wider than
 /// the jitter of [`KEEP_JITTER`] is a broken keep-out and refuses.
 fn nested(own: Region, above: Option<&Region>) -> Result<Region, GenError> {
-    let Some(above) = above.filter(|a| !a.is_empty()) else { return Ok(own) };
+    let Some(above) = above.filter(|a| !a.is_empty()) else {
+        return Ok(own);
+    };
     let lost = above.difference(&own)?;
     if lost.is_empty() {
         return Ok(own);
     }
     if !lost.offset(-KEEP_JITTER)?.is_empty() {
-        return Err(GenError::Invalid("Face keep-out reopens material skipped by the previous level".into()));
+        return Err(GenError::Invalid(
+            "Face keep-out reopens material skipped by the previous level".into(),
+        ));
     }
     Ok(own.union(above)?)
 }
@@ -160,16 +169,25 @@ pub(super) fn level<'p>(
     tally.floor = Some(tally.floor.map_or(z, |f| f.min(z)));
     if keepout.is_empty() {
         tally.cut(z);
-        return Ok(Some(Level { pieces: Cow::Borrowed(pieces), start: entry, keepout }));
+        return Ok(Some(Level {
+            pieces: Cow::Borrowed(pieces),
+            start: entry,
+            keepout,
+        }));
     }
     let cut: Vec<Vec<(f64, f64)>> = rows
         .iter()
         .zip(pieces)
         .map(|(&(y, _, _), ps)| {
-            ps.iter().flat_map(|&(x0, x1)| face_holes::pieces(&keepout, y, x0, x1)).collect()
+            ps.iter()
+                .flat_map(|&(x0, x1)| face_holes::pieces(&keepout, y, x0, x1))
+                .collect()
         })
         .collect();
-    let start = rows.iter().zip(&cut).find_map(|(&(y, _, _), ps)| ps.first().map(|&(x, _)| (x, y)));
+    let start = rows
+        .iter()
+        .zip(&cut)
+        .find_map(|(&(y, _, _), ps)| ps.first().map(|&(x, _)| (x, y)));
     let Some(start) = start else {
         tally.blocked += 1;
         return Ok(None);
@@ -178,5 +196,9 @@ pub(super) fn level<'p>(
         tally.clipped = true;
     }
     tally.cut(z);
-    Ok(Some(Level { pieces: Cow::Owned(cut), start, keepout }))
+    Ok(Some(Level {
+        pieces: Cow::Owned(cut),
+        start,
+        keepout,
+    }))
 }

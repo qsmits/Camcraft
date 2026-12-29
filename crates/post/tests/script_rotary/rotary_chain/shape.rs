@@ -14,14 +14,26 @@ fn one_or_three_rotaries_are_refused() {
     s.rotaries.truncate(1);
     assert!(matches!(refused(&s), KinematicsError::ChainShape { .. }));
     let mut s = bc_table();
-    s.rotaries.push(rot("A", Side::Table, [1.0, 0.0, 0.0], [0.0; 3], Some((-90.0, 90.0))));
+    s.rotaries.push(rot(
+        "A",
+        Side::Table,
+        [1.0, 0.0, 0.0],
+        [0.0; 3],
+        Some((-90.0, 90.0)),
+    ));
     assert!(matches!(refused(&s), KinematicsError::ChainShape { .. }));
 }
 
 #[test]
 fn parallel_axes_are_refused() {
     let s = spec(vec![
-        rot("B", Side::Table, [0.0, 1.0, 0.0], [0.0; 3], Some((-90.0, 90.0))),
+        rot(
+            "B",
+            Side::Table,
+            [0.0, 1.0, 0.0],
+            [0.0; 3],
+            Some((-90.0, 90.0)),
+        ),
         rot("V", Side::Table, [0.0, -1.0, 0.0], [5.0, 0.0, 0.0], None),
     ]);
     assert!(matches!(refused(&s), KinematicsError::Degenerate { .. }));
@@ -32,12 +44,24 @@ fn parallel_axes_are_refused() {
 fn a_head_axis_parallel_to_its_spindle_is_refused() {
     let s = spec(vec![
         rot("C", Side::Head, [0.0, 0.0, 1.0], [0.0; 3], None),
-        rot("B", Side::Table, [0.0, 1.0, 0.0], [0.0; 3], Some((-90.0, 90.0))),
+        rot(
+            "B",
+            Side::Table,
+            [0.0, 1.0, 0.0],
+            [0.0; 3],
+            Some((-90.0, 90.0)),
+        ),
     ]);
     assert!(matches!(refused(&s), KinematicsError::Degenerate { .. }));
     // Head/head: the INNER head carries the spindle.
     let s = spec(vec![
-        rot("A", Side::Head, [1.0, 0.0, 0.0], [0.0; 3], Some((-90.0, 90.0))),
+        rot(
+            "A",
+            Side::Head,
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+            Some((-90.0, 90.0)),
+        ),
         rot("C", Side::Head, [0.0, 0.0, 1.0], [0.0; 3], None),
     ]);
     assert!(matches!(refused(&s), KinematicsError::Degenerate { .. }));
@@ -49,7 +73,13 @@ fn a_head_axis_parallel_to_its_spindle_is_refused() {
 fn an_outer_head_axis_parallel_to_the_spindle_is_legal() {
     let s = spec(vec![
         rot("C", Side::Head, [0.0, 0.0, 1.0], [0.0; 3], None),
-        rot("A", Side::Head, [1.0, 0.0, 0.0], [0.0; 3], Some((-100.0, 100.0))),
+        rot(
+            "A",
+            Side::Head,
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+            Some((-100.0, 100.0)),
+        ),
     ]);
     RotaryChain::new(&s).expect("C/A head is a legal chain");
 }
@@ -58,7 +88,13 @@ fn an_outer_head_axis_parallel_to_the_spindle_is_legal() {
 fn an_outer_table_axis_parallel_to_the_spindle_is_refused() {
     let s = spec(vec![
         rot("C", Side::Table, [0.0, 0.0, 1.0], [0.0; 3], None),
-        rot("A", Side::Table, [1.0, 0.0, 0.0], [0.0; 3], Some((-90.0, 90.0))),
+        rot(
+            "A",
+            Side::Table,
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+            Some((-90.0, 90.0)),
+        ),
     ]);
     assert!(matches!(refused(&s), KinematicsError::Degenerate { .. }));
 }
@@ -82,15 +118,28 @@ fn a_tilt_axis_without_travel_is_refused() {
 
 #[test]
 fn hostile_vectors_are_refused() {
-    for bad in [[f64::NAN, 0.0, 1.0], [0.0, 0.0, 0.0], [f64::INFINITY, 1.0, 0.0]] {
+    for bad in [
+        [f64::NAN, 0.0, 1.0],
+        [0.0, 0.0, 0.0],
+        [f64::INFINITY, 1.0, 0.0],
+    ] {
         let mut s = bc_table();
         s.rotaries[0].axis = bad;
-        assert!(matches!(refused(&s), KinematicsError::Degenerate { .. }), "{bad:?}");
+        assert!(
+            matches!(refused(&s), KinematicsError::Degenerate { .. }),
+            "{bad:?}"
+        );
         let mut s = bc_table();
         s.spindle_axis = bad;
-        assert!(matches!(refused(&s), KinematicsError::Degenerate { .. }), "{bad:?}");
+        assert!(
+            matches!(refused(&s), KinematicsError::Degenerate { .. }),
+            "{bad:?}"
+        );
     }
     let mut s = bc_table();
     s.rotaries[1].point = [0.0, f64::NAN, 0.0];
-    assert!(matches!(refused(&s), KinematicsError::NonFiniteInput { .. }));
+    assert!(matches!(
+        refused(&s),
+        KinematicsError::NonFiniteInput { .. }
+    ));
 }

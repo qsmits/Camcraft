@@ -46,7 +46,10 @@ static KIT: OnceLock<Installed> = OnceLock::new();
 /// Install the kit's built-in themes and its file reader, once per
 /// process; a later call finds them installed and does nothing.
 pub fn install_kit(themes: impl FnOnce() -> Vec<KitTheme>, read_file: KitFileReader) {
-    KIT.get_or_init(|| Installed { themes: themes(), read_file });
+    KIT.get_or_init(|| Installed {
+        themes: themes(),
+        read_file,
+    });
 }
 
 /// The kit's built-in themes in the kit's order; none before
@@ -84,9 +87,17 @@ pub fn kit_palette_of(t: &Tokens) -> Option<Sc> {
 /// viewport (SolidCraft 95's teal) a rapid move read 1.3:1.
 pub fn from_kit(sc: &Sc, origin: &str) -> Result<Tokens, String> {
     let dark = !contrast::light_ground(sc.panel);
-    let base = if dark { Tokens::CLASSIC_DARK } else { Tokens::CLASSIC_LIGHT };
+    let base = if dark {
+        Tokens::CLASSIC_DARK
+    } else {
+        Tokens::CLASSIC_LIGHT
+    };
     let mut tokens = from_solidcraft(sc, base, dark);
-    tokens.viewport = if dark { Tokens::DARK.viewport } else { Tokens::LIGHT.viewport };
+    tokens.viewport = if dark {
+        Tokens::DARK.viewport
+    } else {
+        Tokens::LIGHT.viewport
+    };
     match contrast::readable(&tokens) {
         Some(why) => Err(format!("{origin}: {why}")),
         None => Ok(tokens),

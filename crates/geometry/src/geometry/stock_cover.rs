@@ -76,9 +76,14 @@ fn finite(facets: &[Triangle]) -> bool {
 /// Provenance: the apothem of a regular polygon, r*cos(pi/n).
 #[must_use]
 pub fn round_cover(shape: &StockShape) -> Option<Vec<Triangle>> {
-    let StockShape::Cylinder { diameter, height } = shape else { return None };
+    let StockShape::Cylinder { diameter, height } = shape else {
+        return None;
+    };
     let apothem = (std::f64::consts::PI / f64::from(CYLINDER_SEGMENTS)).cos();
-    super::stock::stock_mesh(&StockShape::Cylinder { diameter: diameter / apothem, height: *height })
+    super::stock::stock_mesh(&StockShape::Cylinder {
+        diameter: diameter / apothem,
+        height: *height,
+    })
 }
 
 /// Maximum distance from analytic stock to its generated mesh, in mm.

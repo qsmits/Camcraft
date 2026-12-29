@@ -9,8 +9,10 @@ use camcraft_motion::machining3d::Entry3D;
 
 #[test]
 fn outside_sign_plate_reaches_bottom_with_four_tabs() {
-    let raw: Vec<[[f64; 3]; 3]> =
-        serde_json::from_str(include_str!("contour_outside_floor/fixtures/sign_plate_3443.json")).expect("mesh");
+    let raw: Vec<[[f64; 3]; 3]> = serde_json::from_str(include_str!(
+        "contour_outside_floor/fixtures/sign_plate_3443.json"
+    ))
+    .expect("mesh");
     let f: Vec<Triangle> = raw
         .into_iter()
         .map(|t| {

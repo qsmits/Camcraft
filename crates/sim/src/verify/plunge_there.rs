@@ -55,8 +55,17 @@ fn goes_down(m: &Move, z_tol: f64) -> bool {
 #[must_use]
 pub fn feeds_straight_down(path: &Toolpath, cx: &VerifyContext) -> Vec<usize> {
     // A height that is no number is under the top.
-    let under = |m: &Move| m.to.z.partial_cmp(&(cx.stock_top_z - GRAZE)).is_none_or(|o| o.is_lt());
-    path.moves.iter().enumerate().filter(|(_, m)| goes_down(m, cx.z_tol) && under(m)).map(|(i, _)| i).collect()
+    let under = |m: &Move| {
+        m.to.z
+            .partial_cmp(&(cx.stock_top_z - GRAZE))
+            .is_none_or(|o| o.is_lt())
+    };
+    path.moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| goes_down(m, cx.z_tol) && under(m))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The path, and what it cuts itself.
@@ -70,24 +79,48 @@ pub struct PlungesThere<'c, 'a> {
 impl<'c, 'a> PlungesThere<'c, 'a> {
     /// `cx.stock_top_z` is at or over the top of all the stock that is read. `bodies` as [`super::verify_bodies`] reads them.
     #[must_use]
-    pub fn new(path: &'c Toolpath, cx: &'c VerifyContext<'a>, bodies: &'c [std::ops::Range<usize>]) -> Self {
-        Self { path, cx, rest: Rest::new(path, cx, cx.gouge_tol, bodies), cutter: Cutter::judged(cx.tool, cx.cutter) }
+    pub fn new(
+        path: &'c Toolpath,
+        cx: &'c VerifyContext<'a>,
+        bodies: &'c [std::ops::Range<usize>],
+    ) -> Self {
+        Self {
+            path,
+            cx,
+            rest: Rest::new(path, cx, cx.gouge_tol, bodies),
+            cutter: Cutter::judged(cx.tool, cx.cutter),
+        }
     }
 
     /// Does move `at` go down into stock that stands there? What cannot be read is stock.
     #[must_use]
     pub fn into_stock(&self, at: usize, stock: &StockThere<'_>) -> bool {
-        let Some(m) = self.path.moves.get(at) else { return true };
+        let Some(m) = self.path.moves.get(at) else {
+            return true;
+        };
         if !(m.from.is_finite() && m.to.is_finite() && stock.error.is_finite()) {
             return true;
         }
         let (centre, error) = (xy(&m.to), stock.error.max(0.0));
         // A feed that leans cuts with its side, so only the part with no edge is read. Straight down it is the whole disc, as in law (d4).
-        let whole = if across(m) <= self.cx.z_tol { self.cx.tool.radius } else { CORE * self.cx.tool.radius };
+        let whole = if across(m) <= self.cx.z_tol {
+            self.cx.tool.radius
+        } else {
+            CORE * self.cx.tool.radius
+        };
         let disc = whole - self.cx.tightened(self.cx.gouge_tol).max(FEED_RIM_MARGIN);
         // Only a facet over or under the disc is on a line through it.
         let reach = self.cx.tool.radius + error + 0.01;
-        let near: Vec<Vec<Triangle>> = stock.solids.iter().map(|s| s.iter().copied().filter(|t| meets(t, centre, reach)).collect()).collect();
+        let near: Vec<Vec<Triangle>> = stock
+            .solids
+            .iter()
+            .map(|s| {
+                s.iter()
+                    .copied()
+                    .filter(|t| meets(t, centre, reach))
+                    .collect()
+            })
+            .collect();
         if near.iter().all(Vec::is_empty) {
             return false;
         }
@@ -95,7 +128,11 @@ impl<'c, 'a> PlungesThere<'c, 'a> {
             let tip = m.to.z + self.cutter.lift_at(rho);
             let top = self.left(q, at, stock).min(m.from.z);
             // The mesh error grows the raw stock, and not what a cut left.
-            top - tip > GRAZE && around(q, error).any(|p| near.iter().any(|s| metal_between(s.iter(), p, tip - error, top + error)))
+            top - tip > GRAZE
+                && around(q, error).any(|p| {
+                    near.iter()
+                        .any(|s| metal_between(s.iter(), p, tip - error, top + error))
+                })
         });
         hit || self.rest.law_failed()
     }
@@ -103,7 +140,11 @@ impl<'c, 'a> PlungesThere<'c, 'a> {
     /// The height that the cuts left at `q`, at the most.
     fn left(&self, q: Point2, at: usize, stock: &StockThere<'_>) -> f64 {
         let own = self.rest.surface_before(q, at);
-        let earlier = stock.before.iter().map(|v| self.rest.surface_before(Point2::new(q.x + v[0], q.y + v[1]), usize::MAX) - v[2]);
+        let earlier = stock.before.iter().map(|v| {
+            self.rest
+                .surface_before(Point2::new(q.x + v[0], q.y + v[1]), usize::MAX)
+                - v[2]
+        });
         let ahead = stock.ahead.and_then(|d| d.col(q).map(|k| d.top_at(k)));
         // `f64::min` drops a height that is no number: it proves no cut.
         earlier.chain(ahead).fold(own, f64::min)

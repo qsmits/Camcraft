@@ -15,8 +15,9 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditPatternFolder, GenerateOperation, History,
-    ImportModel, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
+    ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditPatternFolder,
+    GenerateOperation, History, ImportModel, PatternEdit, SetPatternInstanceEnabled,
+    SetSetupStockSource, SetStock, TagFixture,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_carried::carried_fixture_problems;
@@ -32,7 +33,11 @@ use camcraft_app::{held_stock, model, posting, rest, setup_sheet, setup_stock};
 use flecs_ecs::prelude::World;
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog")
 }
 
 /// A channel along Y at `x`, from Y 0 out over the edge at Y 20, down to Z 10.
@@ -86,7 +91,14 @@ fn face() -> OpParams {
 
 /// A hole in each well; the rapid between them rides at Z `r`.
 fn drill(r: f64) -> OpParams {
-    let hole = |x: f64| Hole { xy: Point2::new(x, 12.0), radius: 3.0, entry_z: 10.0, floor_z: 8.0, through: false, stepped: false };
+    let hole = |x: f64| Hole {
+        xy: Point2::new(x, 12.0),
+        radius: 3.0,
+        entry_z: 10.0,
+        floor_z: 8.0,
+        through: false,
+        stepped: false,
+    };
     OpParams::Drill {
         clearance_z: Height::fixed(55.0),
         retract_z: Some(Height::fixed(r)),
@@ -116,21 +128,56 @@ impl Job {
     fn new() -> Self {
         let world = camcraft_app::world::new_world();
         let mut history = History::default();
-        history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-        let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
-        history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-        let narrow = Tool { flute_len: 25.0, shank_d: 6.0, shank_len: 30.0, holder_d: 6.0, ..catalog_tool("DR-0600") };
-        for (name, tool) in [("Mill", Tool { flute_len: 25.0, ..catalog_tool("EM-0600-4FL") }), ("Drill", narrow)] {
+        history.execute(
+            &world,
+            CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+        );
+        let stock = StockShape::Box {
+            dx: 100.0,
+            dy: 40.0,
+            dz: 30.0,
+        };
+        history.execute(
+            &world,
+            SetStock::new(&world, stock, Default::default()).expect("stock"),
+        );
+        let narrow = Tool {
+            flute_len: 25.0,
+            shank_d: 6.0,
+            shank_len: 30.0,
+            holder_d: 6.0,
+            ..catalog_tool("DR-0600")
+        };
+        for (name, tool) in [
+            (
+                "Mill",
+                Tool {
+                    flute_len: 25.0,
+                    ..catalog_tool("EM-0600-4FL")
+                },
+            ),
+            ("Drill", narrow),
+        ] {
             history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
         }
-        history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
+        history.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0)),
+            ),
+        );
         Self { world, history }
     }
 
     /// The two wells, and with `wall` the slot that cuts the wall between them.
     fn wells(wall: bool) -> Self {
         let mut job = Self::new();
-        for (name, x, width) in [("Slot1", -30.0, 26.0), ("Slot2", 30.0, 26.0), ("Slot3", 0.0, 40.0)] {
+        for (name, x, width) in [
+            ("Slot1", -30.0, 26.0),
+            ("Slot2", 30.0, 26.0),
+            ("Slot3", 0.0, 40.0),
+        ] {
             if wall || name != "Slot3" {
                 job.add(name, "Mill", SrcRef::Stock, slot(x, width));
             }
@@ -139,12 +186,19 @@ impl Job {
     }
 
     fn add(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {
-        self.history.execute(&self.world, CreateOperation::new(&self.world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        self.history.execute(
+            &self.world,
+            CreateOperation::new(&self.world, name, tool, src, params)
+                .unwrap_or_else(|e| panic!("{name}: {e:?}")),
+        );
         self.generate(name);
     }
 
     fn generate(&mut self, name: &str) {
-        self.history.execute(&self.world, GenerateOperation::new(&self.world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        self.history.execute(
+            &self.world,
+            GenerateOperation::new(&self.world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")),
+        );
     }
 
     fn drill(&mut self) {
@@ -159,32 +213,50 @@ impl Job {
     /// (#9299) and are made again.
     fn folder(&mut self, kind: &PatternKind, members: &[&str]) -> String {
         let members: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
-        let folder = CreatePatternFolder::new(&self.world, kind, PatternOrder::ByTool, &members).expect("folder");
+        let folder = CreatePatternFolder::new(&self.world, kind, PatternOrder::ByTool, &members)
+            .expect("folder");
         let key = folder.name().to_owned();
         self.history.execute(&self.world, folder);
-        let ahead = camcraft_app::setup::operation_order(&self.world).into_iter().map(|(n, _)| n).take_while(|n| !members.contains(n));
-        let stale: Vec<String> = ahead.filter(|n| self.status(n).0 == OpStatus::Stale).collect();
+        let ahead = camcraft_app::setup::operation_order(&self.world)
+            .into_iter()
+            .map(|(n, _)| n)
+            .take_while(|n| !members.contains(n));
+        let stale: Vec<String> = ahead
+            .filter(|n| self.status(n).0 == OpStatus::Stale)
+            .collect();
         stale.iter().for_each(|n| self.generate(n));
         key
     }
 
     fn copy_one(&mut self, folder: &str, on: bool) {
-        self.history.execute(&self.world, SetPatternInstanceEnabled::new(&self.world, folder, 1, on).expect("copy 1"));
+        self.history.execute(
+            &self.world,
+            SetPatternInstanceEnabled::new(&self.world, folder, 1, on).expect("copy 1"),
+        );
     }
 
     /// The findings of the drill, and what the post says.
     fn read(&self) -> (Vec<Warning>, Result<(), String>) {
-        let tp = model::toolpath_of(&self.world, &model::find_by_name(&self.world, "Drill1").expect("op")).expect("path");
+        let tp = model::toolpath_of(
+            &self.world,
+            &model::find_by_name(&self.world, "Drill1").expect("op"),
+        )
+        .expect("path");
         (tp.warnings.clone(), self.posted())
     }
 
     fn posted(&self) -> Result<(), String> {
-        posting::post_setup_unwritten(&self.world).map(|_| ()).map_err(|e| format!("{e:?}"))
+        posting::post_setup_unwritten(&self.world)
+            .map(|_| ())
+            .map_err(|e| format!("{e:?}"))
     }
 
     fn status(&self, name: &str) -> (OpStatus, Option<String>) {
         let e = model::find_by_name(&self.world, name).expect("op");
-        (operation::status_of(&self.world, &e), operation::stale_reason(&self.world, &e))
+        (
+            operation::status_of(&self.world, &e),
+            operation::stale_reason(&self.world, &e),
+        )
     }
 
     fn posts(&self, what: &str) {
@@ -195,15 +267,35 @@ impl Job {
 
     /// Setup2 takes the stock that Setup1 leaves, and is the active one.
     fn setup2(&mut self) {
-        self.history.execute(&self.world, CreateSetup::new(&self.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-        self.history.execute(&self.world, SetSetupStockSource::new(&self.world, "Setup2", StockSource::FromPrevious).expect("carry"));
-        self.history.execute(&self.world, ActivateSetup::new(&self.world, Some("Setup2")).expect("activate"));
+        self.history.execute(
+            &self.world,
+            CreateSetup::new(&self.world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+        );
+        self.history.execute(
+            &self.world,
+            SetSetupStockSource::new(&self.world, "Setup2", StockSource::FromPrevious)
+                .expect("carry"),
+        );
+        self.history.execute(
+            &self.world,
+            ActivateSetup::new(&self.world, Some("Setup2")).expect("activate"),
+        );
     }
 }
 
-const ROW: PatternKind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
-const GRID: PatternKind =
-    PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 2, spacing1: 200.0, dir2: [0.0, 1.0, 0.0], count2: 2, spacing2: 100.0 };
+const ROW: PatternKind = PatternKind::Linear {
+    dir: [1.0, 0.0, 0.0],
+    count: 2,
+    spacing: 200.0,
+};
+const GRID: PatternKind = PatternKind::Grid {
+    dir1: [1.0, 0.0, 0.0],
+    count1: 2,
+    spacing1: 200.0,
+    dir2: [0.0, 1.0, 0.0],
+    count2: 2,
+    spacing2: 100.0,
+};
 
 /// The four rows of the issue: the job where the wall is cut only at the other
 /// copies is refused with the finding of the job where nothing cuts it.
@@ -212,7 +304,10 @@ fn a_rapid_through_a_wall_that_only_the_other_copies_cut_holds_the_post() {
     let mut standing = Job::wells(false);
     standing.drill();
     let (named, posted) = standing.read();
-    assert!(matches!(named[..], [Warning::RapidInStock { .. }]), "{named:?}");
+    assert!(
+        matches!(named[..], [Warning::RapidInStock { .. }]),
+        "{named:?}"
+    );
     posted.expect_err("the wall stands");
 
     let mut cut = Job::wells(true);
@@ -249,7 +344,10 @@ fn a_path_made_before_copy_1_was_switched_off_is_stale() {
     let (status, why) = job.status("Drill1");
     assert_eq!(status, OpStatus::Stale);
     let why = why.expect("a reason");
-    assert!(why.contains("'Slot3'") && why.contains("copy 1 off"), "{why}");
+    assert!(
+        why.contains("'Slot3'") && why.contains("copy 1 off"),
+        "{why}"
+    );
     job.posted().expect_err("a Stale operation");
     assert!(job.history.undo(&job.world), "undo");
     assert_eq!(job.status("Drill1").0, OpStatus::Ok);
@@ -262,8 +360,14 @@ fn a_member_of_a_suppressed_folder_cuts_at_its_own_place() {
     let mut job = Job::wells(true);
     let folder = job.folder(&ROW, &["Slot3"]);
     job.copy_one(&folder, false);
-    let edit = PatternEdit { suppressed: Some(true), ..Default::default() };
-    job.history.execute(&job.world, EditPatternFolder::new(&job.world, &folder, &edit).expect("suppress"));
+    let edit = PatternEdit {
+        suppressed: Some(true),
+        ..Default::default()
+    };
+    job.history.execute(
+        &job.world,
+        EditPatternFolder::new(&job.world, &folder, &edit).expect("suppress"),
+    );
     // #9299: the block of copy 2 is gone for the operations ahead too.
     for name in ["Slot1", "Slot2"] {
         job.generate(name);
@@ -311,15 +415,41 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     let folder = job.folder(&ROW, &["Face1"]);
     job.generate("Face1"); // #9281: a member is judged at each copy that is on.
     job.setup2();
-    job.history.execute(&job.world, ImportModel::from_mesh("Jaw", cube(Point3::new(-5.0, -5.0, 26.0), Point3::new(5.0, 5.0, 29.0))));
-    job.history.execute(&job.world, TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"));
+    job.history.execute(
+        &job.world,
+        ImportModel::from_mesh(
+            "Jaw",
+            cube(Point3::new(-5.0, -5.0, 26.0), Point3::new(5.0, 5.0, 29.0)),
+        ),
+    );
+    job.history.execute(
+        &job.world,
+        TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"),
+    );
     job.drill_from(40.0);
-    let top = |job: &Job| held_stock::box_to_hold(&job.world, Some("Setup2"), "the vise to").expect("held").max.z;
-    let incoming = |job: &Job| setup_stock::incoming(&job.world, "Setup2").expect("incoming").max[2];
+    let top = |job: &Job| {
+        held_stock::box_to_hold(&job.world, Some("Setup2"), "the vise to")
+            .expect("held")
+            .max
+            .z
+    };
+    let incoming = |job: &Job| {
+        setup_stock::incoming(&job.world, "Setup2")
+            .expect("incoming")
+            .max[2]
+    };
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
-    assert_eq!(carried_fixture_problems(&job.world), Vec::<String>::new(), "the top is off");
+    assert_eq!(
+        carried_fixture_problems(&job.world),
+        Vec::<String>::new(),
+        "the top is off"
+    );
     assert!((incoming(&job) - 26.0).abs() < 1e-6, "{}", incoming(&job));
-    assert!(sheet(&job).contains("Y 40.000  Z 26.000"), "{}", sheet(&job));
+    assert!(
+        sheet(&job).contains("Y 40.000  Z 26.000"),
+        "{}",
+        sheet(&job)
+    );
     assert!((top(&job) - 26.0).abs() < 1e-6, "{}", top(&job));
 
     job.copy_one(&folder, false);
@@ -328,9 +458,17 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     assert!((top(&job) - 30.0).abs() < 1e-6, "{}", top(&job));
     job.generate("Drill1");
     assert!((incoming(&job) - 30.0).abs() < 1e-6, "{}", incoming(&job));
-    assert!(sheet(&job).contains("Y 40.000  Z 30.000"), "{}", sheet(&job));
+    assert!(
+        sheet(&job).contains("Y 40.000  Z 30.000"),
+        "{}",
+        sheet(&job)
+    );
     let said = "not in these numbers: what 'Face1' cuts at the other copies of a pattern folder";
-    assert!(sheet(&job).contains(said) && !sheet(&job).contains("  incoming "), "{}", sheet(&job));
+    assert!(
+        sheet(&job).contains(said) && !sheet(&job).contains("  incoming "),
+        "{}",
+        sheet(&job)
+    );
     let problems = carried_fixture_problems(&job.world);
     assert!(problems.iter().any(|p| p.contains("Jaw")), "{problems:?}");
     let refusal = job.posted().expect_err("a jaw in the stock");
@@ -344,21 +482,41 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
 fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
     let mut job = Job::new();
     job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
-    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
+    let row = PatternKind::Linear {
+        dir: [1.0, 0.0, 0.0],
+        count: 2,
+        spacing: 60.0,
+    };
     let folder = job.folder(&row, &["Slot1"]);
     job.generate("Slot1");
     job.setup2();
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
     let said = "not in these numbers: what 'Slot1' cuts at the other copies of a pattern folder";
-    assert!(!sheet(&job).contains("not in these numbers"), "each copy on: {}", sheet(&job));
+    assert!(
+        !sheet(&job).contains("not in these numbers"),
+        "each copy on: {}",
+        sheet(&job)
+    );
     job.copy_one(&folder, false);
     job.generate("Slot1");
-    assert!(sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"), "copy 1 off: {}", sheet(&job));
+    assert!(
+        sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"),
+        "copy 1 off: {}",
+        sheet(&job)
+    );
 
-    job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup1")).expect("activate"));
+    job.history.execute(
+        &job.world,
+        ActivateSetup::new(&job.world, Some("Setup1")).expect("activate"),
+    );
     job.add("Face1", "Mill", SrcRef::Stock, face());
     let text = sheet(&job);
-    assert!(text.contains(said) && text.contains("  incoming min") && text.contains("Y 40.000  Z 26.000"), "with a Face: {text}");
+    assert!(
+        text.contains(said)
+            && text.contains("  incoming min")
+            && text.contains("Y 40.000  Z 26.000"),
+        "with a Face: {text}"
+    );
 }
 
 /// Setup2 has a higher block that the user set, so the sheet of Setup3 has no size at
@@ -368,21 +526,54 @@ fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
 fn a_sheet_with_no_size_names_the_cut_of_the_other_copies() {
     let mut job = Job::new();
     job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
-    let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
+    let row = PatternKind::Linear {
+        dir: [1.0, 0.0, 0.0],
+        count: 2,
+        spacing: 60.0,
+    };
     let folder = job.folder(&row, &["Slot1"]);
     job.generate("Slot1");
-    job.history.execute(&job.world, CreateSetup::new(&job.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup2")).expect("activate"));
-    let high = StockShape::Box { dx: 100.0, dy: 40.0, dz: 35.0 };
-    job.history.execute(&job.world, SetStock::new(&job.world, high, Default::default()).expect("stock"));
-    job.history.execute(&job.world, CreateSetup::new(&job.world, Some("Setup3"), Some("Setup2")).expect("Setup3"));
-    job.history.execute(&job.world, SetSetupStockSource::new(&job.world, "Setup3", StockSource::FromPrevious).expect("carry"));
+    job.history.execute(
+        &job.world,
+        CreateSetup::new(&job.world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
+    job.history.execute(
+        &job.world,
+        ActivateSetup::new(&job.world, Some("Setup2")).expect("activate"),
+    );
+    let high = StockShape::Box {
+        dx: 100.0,
+        dy: 40.0,
+        dz: 35.0,
+    };
+    job.history.execute(
+        &job.world,
+        SetStock::new(&job.world, high, Default::default()).expect("stock"),
+    );
+    job.history.execute(
+        &job.world,
+        CreateSetup::new(&job.world, Some("Setup3"), Some("Setup2")).expect("Setup3"),
+    );
+    job.history.execute(
+        &job.world,
+        SetSetupStockSource::new(&job.world, "Setup3", StockSource::FromPrevious).expect("carry"),
+    );
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup3")).expect("sheet");
-    assert!(!sheet(&job).contains("other copies"), "each copy on: {}", sheet(&job));
+    assert!(
+        !sheet(&job).contains("other copies"),
+        "each copy on: {}",
+        sheet(&job)
+    );
     job.copy_one(&folder, false);
     job.generate("Slot1");
     let text = sheet(&job);
     assert!(text.contains("incoming not known: no cut is counted, and the simulation starts on the block of 'Setup1'"), "{text}");
-    assert!(text.contains("  not counted: what 'Slot1' cuts at the other copies of a pattern folder"), "{text}");
-    assert!(!text.contains("nothing is cut") && !text.contains("these numbers"), "{text}");
+    assert!(
+        text.contains("  not counted: what 'Slot1' cuts at the other copies of a pattern folder"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("nothing is cut") && !text.contains("these numbers"),
+        "{text}"
+    );
 }

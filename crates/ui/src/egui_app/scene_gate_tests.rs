@@ -41,8 +41,16 @@ impl Frames {
         let scene = world::collect(state);
         let (doc, ovl) = (scene.digest_document(), scene.digest_overlay());
         let changed = self.gate.changed(&scene);
-        assert_eq!(changed.document, self.document != Some(doc), "the document's gate agrees with its digest");
-        assert_eq!(changed.overlay, self.overlay != Some(ovl), "the overlay's gate agrees with its digest");
+        assert_eq!(
+            changed.document,
+            self.document != Some(doc),
+            "the document's gate agrees with its digest"
+        );
+        assert_eq!(
+            changed.overlay,
+            self.overlay != Some(ovl),
+            "the overlay's gate agrees with its digest"
+        );
         self.document = Some(doc);
         self.overlay = Some(ovl);
         changed
@@ -61,13 +69,18 @@ fn seeded() -> State {
     world::seed(&mut state);
     state.show_all_paths = true;
     let e = model::find_by_name(&state.world, OP).expect("seed op");
-    assert!(model::toolpath_of(&state.world, &e).is_some_and(|tp| !tp.path.moves.is_empty()), "the seed path generates");
+    assert!(
+        model::toolpath_of(&state.world, &e).is_some_and(|tp| !tp.path.moves.is_empty()),
+        "the seed path generates"
+    );
     assert!(!world::collect(&state).overlay.is_empty(), "the path draws");
     state
 }
 
 fn select(state: &mut State, name: Option<&str>) {
-    state.pending.push_back(CommandKind::Select(name.map(str::to_owned)));
+    state
+        .pending
+        .push_back(CommandKind::Select(name.map(str::to_owned)));
     state.drain_actions();
 }
 
@@ -90,7 +103,11 @@ fn orbit_frames_walk_no_vertex_and_upload_nothing() {
         assert!(!f.frame(&state).any(), "an orbit frame uploads nothing");
     }
     assert!(!f.frame(&state).any(), "a still frame uploads nothing");
-    assert_eq!(f.gate.walks(), walks, "no orbit or still frame walks the scene's vertices");
+    assert_eq!(
+        f.gate.walks(),
+        walks,
+        "no orbit or still frame walks the scene's vertices"
+    );
 }
 
 /// One camera move the pan/zoom pin applies between frames: the name the
@@ -111,8 +128,10 @@ fn a_pan_or_a_zoom_uploads_the_overlay_alone() {
     // quantized, and `dist` is clamped at 100 000 - is why
     // `tests/orbit_frame_cost.rs::pan_and_zoom_frames_upload_no_document`
     // pins the overlay between one upload and N, and the document at zero.
-    let moves: [CamMove; 2] =
-        [("pan", |st| st.cam.pan(4.0, 1.5)), ("zoom", |st| st.cam.zoom(-10.0))];
+    let moves: [CamMove; 2] = [
+        ("pan", |st| st.cam.pan(4.0, 1.5)),
+        ("zoom", |st| st.cam.zoom(-10.0)),
+    ];
     for (what, move_cam) in moves {
         let mut state = seeded();
         let mut f = Frames::default();
@@ -121,11 +140,25 @@ fn a_pan_or_a_zoom_uploads_the_overlay_alone() {
         for _ in 0..4 {
             move_cam(&mut state);
             let changed = f.frame(&state);
-            assert!(!changed.document, "{what}: a camera move uploads no document buffer");
-            assert!(changed.overlay, "{what}: the grid moved, so the overlay is uploaded");
+            assert!(
+                !changed.document,
+                "{what}: a camera move uploads no document buffer"
+            );
+            assert!(
+                changed.overlay,
+                "{what}: the grid moved, so the overlay is uploaded"
+            );
         }
-        assert_eq!(f.gate.document_walks(), doc, "{what}: no document walk - no facet is ever walked");
-        assert_eq!(f.gate.overlay_walks(), ovl + 4, "{what}: one overlay walk per frame, and no more");
+        assert_eq!(
+            f.gate.document_walks(),
+            doc,
+            "{what}: no document walk - no facet is ever walked"
+        );
+        assert_eq!(
+            f.gate.overlay_walks(),
+            ovl + 4,
+            "{what}: one overlay walk per frame, and no more"
+        );
     }
 }
 
@@ -136,13 +169,22 @@ fn a_pan_or_a_zoom_uploads_the_overlay_alone() {
 fn a_still_frame_keeps_the_grid_and_a_part_change_still_uploads() {
     let mut state = seeded();
     let mut f = Frames::default();
-    assert!(f.frame(&state).document, "the first frame uploads the document");
+    assert!(
+        f.frame(&state).document,
+        "the first frame uploads the document"
+    );
     assert!(!f.frame(&state).any(), "a still frame uploads nothing");
     let grid = crate::interact::ground_grid_lines(&state);
     assert!(!grid.is_empty(), "the grid is shown");
-    assert!(world::collect(&state).overlay.flat().starts_with(&grid), "and it is still the scene's first overlay part");
+    assert!(
+        world::collect(&state).overlay.flat().starts_with(&grid),
+        "and it is still the scene's first overlay part"
+    );
     // A new model is a new document part, so the document uploads again.
-    state.history.execute(&state.world, ImportModel::from_mesh("Pin", cube(Point3::ZERO, Point3::new(5.0, 5.0, 5.0))));
+    state.history.execute(
+        &state.world,
+        ImportModel::from_mesh("Pin", cube(Point3::ZERO, Point3::new(5.0, 5.0, 5.0))),
+    );
     let changed = f.frame(&state);
     assert!(changed.document, "a changed document part still uploads");
     assert!(!f.frame(&state).any(), "and the next frame is still");
@@ -172,41 +214,110 @@ fn each_changed_input_uploads_once() {
                 "{what}: what the changed frame uploads"
             );
         }
-        assert_eq!(f.walks(), (doc + walks.0, ovl + walks.1), "{what}: the halves whose identity moved");
+        assert_eq!(
+            f.walks(),
+            (doc + walks.0, ovl + walks.1),
+            "{what}: the halves whose identity moved"
+        );
         state.cam.orbit(3.0, 1.0);
         assert!(!f.frame(state).any(), "{what}: the next frame is still");
-        assert_eq!(f.walks(), (doc + walks.0, ovl + walks.1), "{what}: no walk after it");
+        assert_eq!(
+            f.walks(),
+            (doc + walks.0, ovl + walks.1),
+            "{what}: no walk after it"
+        );
         (doc, ovl) = (doc + walks.0, ovl + walks.1);
     };
-    step(&mut state, "a new path", &|st: &mut State| {
-        let e = model::find_by_name(&st.world, OP).expect("op");
-        let tp = model::toolpath_of(&st.world, &e).expect("path");
-        let mut path = tp.path.clone();
-        path.moves.truncate(path.moves.len() / 2);
-        e.entity_view(&st.world).set(Toolpath::new(path, tp.warnings.clone()));
-    }, Some((false, true)), (0, 1));
+    step(
+        &mut state,
+        "a new path",
+        &|st: &mut State| {
+            let e = model::find_by_name(&st.world, OP).expect("op");
+            let tp = model::toolpath_of(&st.world, &e).expect("path");
+            let mut path = tp.path.clone();
+            path.moves.truncate(path.moves.len() / 2);
+            e.entity_view(&st.world)
+                .set(Toolpath::new(path, tp.warnings.clone()));
+        },
+        Some((false, true)),
+        (0, 1),
+    );
     // #7688: hiding, showing or (de)selecting the seed's Contour also shows
     // or hides its cut-region fill, and that fill is a DOCUMENT part
     // (`region_plane::shown_regions` lists the shown, selected operations).
     // Under one identity that was one walk; now the path is the overlay's
     // and the fill is the document's, so both halves move and upload.
-    step(&mut state, "hidden", &|st: &mut State| st.hidden_paths.push(OP.to_owned()), Some((true, true)), (1, 1));
-    step(&mut state, "shown again", &|st: &mut State| st.hidden_paths.clear(), Some((true, true)), (1, 1));
+    step(
+        &mut state,
+        "hidden",
+        &|st: &mut State| st.hidden_paths.push(OP.to_owned()),
+        Some((true, true)),
+        (1, 1),
+    );
+    step(
+        &mut state,
+        "shown again",
+        &|st: &mut State| st.hidden_paths.clear(),
+        Some((true, true)),
+        (1, 1),
+    );
     // The seed opens with its Contour selected.
-    step(&mut state, "selection cleared", &|st: &mut State| select(st, None), Some((true, true)), (1, 1));
-    step(&mut state, "selected", &|st: &mut State| select(st, Some(OP)), Some((true, true)), (1, 1));
-    step(&mut state, "selection cleared again", &|st: &mut State| select(st, None), Some((true, true)), (1, 1));
+    step(
+        &mut state,
+        "selection cleared",
+        &|st: &mut State| select(st, None),
+        Some((true, true)),
+        (1, 1),
+    );
+    step(
+        &mut state,
+        "selected",
+        &|st: &mut State| select(st, Some(OP)),
+        Some((true, true)),
+        (1, 1),
+    );
+    step(
+        &mut state,
+        "selection cleared again",
+        &|st: &mut State| select(st, None),
+        Some((true, true)),
+        (1, 1),
+    );
     // These three are the overlay's alone: the selection and the hidden set
     // do not move, so the fill comes and goes with neither of them.
-    step(&mut state, "show all off", &|st: &mut State| st.show_all_paths = false, Some((false, true)), (0, 1));
-    step(&mut state, "show all on", &|st: &mut State| st.show_all_paths = true, Some((false, true)), (0, 1));
-    step(&mut state, "palette", &|st: &mut State| {
-        color_vision_set(&mut st.session_prefs, ColorVision::Tritan);
-    }, Some((false, true)), (0, 1));
+    step(
+        &mut state,
+        "show all off",
+        &|st: &mut State| st.show_all_paths = false,
+        Some((false, true)),
+        (0, 1),
+    );
+    step(
+        &mut state,
+        "show all on",
+        &|st: &mut State| st.show_all_paths = true,
+        Some((false, true)),
+        (0, 1),
+    );
+    step(
+        &mut state,
+        "palette",
+        &|st: &mut State| {
+            color_vision_set(&mut st.session_prefs, ColorVision::Tritan);
+        },
+        Some((false, true)),
+        (0, 1),
+    );
     // The theme's ground is a key of the path lines: they are built
     // again, and the gate checks them by their content. The document's
     // floats take no theme, so only the overlay's identity moves.
-    step(&mut state, "theme", &|_: &mut State| set_current(&Tokens::LIGHT), None, (0, 1));
+    step(
+        &mut state,
+        "theme",
+        &|_: &mut State| set_current(&Tokens::LIGHT),
+        None,
+        (0, 1),
+    );
     set_current(&Tokens::DARK);
 }
 
@@ -218,11 +329,29 @@ fn a_fresh_copy_of_the_same_scene_uploads_nothing() {
     let (doc, ovl) = (gate.document_walks(), gate.overlay_walks());
     let mut copy = world::collect(&state);
     copy.sources.clear();
-    assert!(!gate.changed(&copy).any(), "the same content, held by no cache, uploads nothing");
-    assert_eq!(gate.document_walks(), doc + 1, "a new identity is walked once");
-    assert_eq!(gate.overlay_walks(), ovl, "the overlay's lists are the caches' own, so it is not walked");
-    assert!(!gate.changed(&world::collect(&state)).any(), "and back to the cached lists");
-    assert_eq!(gate.document_walks(), doc + 2, "another identity, another walk");
+    assert!(
+        !gate.changed(&copy).any(),
+        "the same content, held by no cache, uploads nothing"
+    );
+    assert_eq!(
+        gate.document_walks(),
+        doc + 1,
+        "a new identity is walked once"
+    );
+    assert_eq!(
+        gate.overlay_walks(),
+        ovl,
+        "the overlay's lists are the caches' own, so it is not walked"
+    );
+    assert!(
+        !gate.changed(&world::collect(&state)).any(),
+        "and back to the cached lists"
+    );
+    assert_eq!(
+        gate.document_walks(),
+        doc + 2,
+        "another identity, another walk"
+    );
 }
 
 /// The gate holds what it saw: the scene's shared lists stay alive, so
@@ -232,12 +361,19 @@ fn the_gate_holds_the_lists_it_saw() {
     let state = seeded();
     let mut gate = SceneGate::default();
     let scene = world::collect(&state);
-    let (at, src) = scene.sources.first().cloned().expect("the seed's block has a cached vertex list");
+    let (at, src) = scene
+        .sources
+        .first()
+        .cloned()
+        .expect("the seed's block has a cached vertex list");
     assert_eq!(scene.parts.get(at).map(|p| p.verts.len()), Some(src.len()));
     let before = std::sync::Arc::strong_count(&src);
     assert!(gate.changed(&scene).any());
     drop(scene);
-    assert!(std::sync::Arc::strong_count(&src) >= before, "the gate keeps the list alive");
+    assert!(
+        std::sync::Arc::strong_count(&src) >= before,
+        "the gate keeps the list alive"
+    );
 }
 
 /// The gate holds a part by its source when the first, the last and the
@@ -249,10 +385,17 @@ fn each_held_part_equals_its_source_in_full() {
     for name in [None, Some(OP)] {
         select(&mut state, name);
         let scene = world::collect(&state);
-        assert!(!scene.sources.is_empty(), "the seed has cached vertex lists");
+        assert!(
+            !scene.sources.is_empty(),
+            "the seed has cached vertex lists"
+        );
         for (at, src) in &scene.sources {
             let part = scene.parts.get(*at).expect("a source names a part");
-            assert_eq!(part.verts.as_slice(), src.as_slice(), "part {at} is a full copy of its source");
+            assert_eq!(
+                part.verts.as_slice(),
+                src.as_slice(),
+                "part {at} is a full copy of its source"
+            );
         }
     }
 }
@@ -270,7 +413,10 @@ fn a_mid_vertex_edit_of_an_unheld_part_uploads() {
         .parts
         .iter_mut()
         .find(|p| p.verts.len() >= 3)
-        .map(|p| { let m = p.verts.len() / 2; (p, m) })
+        .map(|p| {
+            let m = p.verts.len() / 2;
+            (p, m)
+        })
         .expect("a part with a middle vertex");
     part.verts[mid][0] += 1.0;
     assert!(gate.changed(&scene).any(), "the middle vertex is seen");
@@ -282,7 +428,8 @@ fn a_mid_vertex_edit_of_an_unheld_part_uploads() {
 /// source faces is another scene.
 #[test]
 fn a_part_s_source_faces_are_held_and_counted() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/filleted_block.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/filleted_block.step");
     let mut state = State::new();
     let cmd = camcraft_app::commands::ImportModel::new(&path).expect("imports");
     state.history.execute(&state.world, cmd);
@@ -290,15 +437,27 @@ fn a_part_s_source_faces_are_held_and_counted() {
     let b = super::identity(&world::collect(&state));
     assert!(a.same(&b), "they differ in: {}", a.diff(&b));
     let mut bare = world::collect(&state);
-    assert!(bare.parts.iter().any(|p| p.source.is_some()), "the model part carries its source faces");
+    assert!(
+        bare.parts.iter().any(|p| p.source.is_some()),
+        "the model part carries its source faces"
+    );
     let with = bare.digest();
     let mut copied = world::collect(&state);
     for p in &mut copied.parts {
-        p.source = p.source.as_ref().map(|s| camcraft_app::pick::SourcePartition::of_ranges(s.ranges()));
+        p.source = p
+            .source
+            .as_ref()
+            .map(|s| camcraft_app::pick::SourcePartition::of_ranges(s.ranges()));
     }
-    assert!(!a.same(&super::identity(&copied)), "another record allocation is another identity");
+    assert!(
+        !a.same(&super::identity(&copied)),
+        "another record allocation is another identity"
+    );
     assert_eq!(copied.digest(), with, "with the same content");
     bare.parts.iter_mut().for_each(|p| p.source = None);
-    assert!(!a.same(&super::identity(&bare)), "a part without its source faces is another scene");
+    assert!(
+        !a.same(&super::identity(&bare)),
+        "a part without its source faces is another scene"
+    );
     assert_ne!(bare.digest(), with, "and another content");
 }

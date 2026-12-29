@@ -24,7 +24,12 @@ pub(super) fn outlines(walls: &Region, leave: f64) -> Result<Vec<Region>, GenErr
     if of == 0 {
         return Err(GenError::Empty("the pocket has no outline".into()));
     }
-    walls.loops().iter().enumerate().map(|(k, l)| moved_in(geometry(Region::new(vec![l.clone()]))?, leave, k, of)).collect()
+    walls
+        .loops()
+        .iter()
+        .enumerate()
+        .map(|(k, l)| moved_in(geometry(Region::new(vec![l.clone()]))?, leave, k, of))
+        .collect()
 }
 
 /// Outline `k` of `of` moved in by `leave`. A move that drops the outline or
@@ -35,11 +40,19 @@ fn moved_in(outline: Region, leave: f64, k: usize, of: usize) -> Result<Region, 
         return Ok(outline);
     }
     let left = geometry(outline.offset(-leave))?;
-    let place = if of > 1 { format!(" (outline {} of {of})", k + 1) } else { String::new() };
+    let place = if of > 1 {
+        format!(" (outline {} of {of})", k + 1)
+    } else {
+        String::new()
+    };
     match left.loops().len() {
-        0 => Err(refuse(&format!("leaves no room to cut: the stock to leave fills the pocket{place}"))),
+        0 => Err(refuse(&format!(
+            "leaves no room to cut: the stock to leave fills the pocket{place}"
+        ))),
         1 => Ok(left),
-        _ => Err(refuse(&format!("does not plan a pocket that the stock to leave splits{place}: lower the stock to leave"))),
+        _ => Err(refuse(&format!(
+            "does not plan a pocket that the stock to leave splits{place}: lower the stock to leave"
+        ))),
     }
 }
 
@@ -56,5 +69,9 @@ pub(super) fn told(e: &RecipeRefusal, leave: f64) -> String {
 /// The place of a refusal in a job of `of` outlines: empty for one outline,
 /// so that its text does not change.
 pub(super) fn outline_of(k: usize, of: usize) -> String {
-    if of > 1 { format!(", in outline {} of {of}", k + 1) } else { String::new() }
+    if of > 1 {
+        format!(", in outline {} of {of}", k + 1)
+    } else {
+        String::new()
+    }
 }

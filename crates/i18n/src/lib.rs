@@ -270,7 +270,11 @@ pub fn report(lang: Lang) -> Result<usize, Vec<String>> {
         Ok(c) => {
             let mut refused = c.refused().to_vec();
             refused.truncate(20);
-            if refused.is_empty() { Ok(c.len()) } else { Err(refused) }
+            if refused.is_empty() {
+                Ok(c.len())
+            } else {
+                Err(refused)
+            }
         }
         Err(why) => Err(why.to_vec()),
     }
@@ -298,7 +302,11 @@ pub fn lang() -> Lang {
 /// whose catalogue did not load stays English, so the app is never left with
 /// keys or blanks where its words should be.
 pub fn set_lang(lang: Lang) -> Lang {
-    let chosen = if lang.is_source() || catalog(lang).is_ok() { lang } else { Lang::En };
+    let chosen = if lang.is_source() || catalog(lang).is_ok() {
+        lang
+    } else {
+        Lang::En
+    };
     CURRENT.with(|c| c.set(chosen));
     chosen
 }
@@ -446,7 +454,9 @@ pub fn tf(template: &str, args: &[String]) -> String {
         }
         // `i` advances by whole UTF-8 characters only, so this always has one;
         // a malformed template must never take the window down (Prime Directive).
-        let Some(ch) = rendered[i..].chars().next() else { break; };
+        let Some(ch) = rendered[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -459,7 +469,11 @@ pub fn tf(template: &str, args: &[String]) -> String {
 pub fn count(n: usize, unit: &str) -> String {
     let word = tr(unit);
     if lang().is_source() {
-        if n == 1 { format!("1 {word}") } else { format!("{n} {word}s") }
+        if n == 1 {
+            format!("1 {word}")
+        } else {
+            format!("{n} {word}s")
+        }
     } else {
         format!("{n} {word}")
     }

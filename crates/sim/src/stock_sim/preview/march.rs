@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use crate::geometry::Point3;
-use crate::stock_sim::field::{center_of, signed, SdfField};
+use crate::stock_sim::field::{SdfField, center_of, signed};
 
 /// March budget, the same number as `trace.wgsl`'s `MAX_STEPS`. Over a
 /// flat face each step is `RELAX` times the height, so a grazing ray
@@ -46,7 +46,10 @@ pub const LIGHT: Point3 = Point3 {
 
 /// What one ray saw.
 pub(super) enum Seen {
-    Hit { t: f64, p: Point3 },
+    Hit {
+        t: f64,
+        p: Point3,
+    },
     /// Traced the whole world box with material never found.
     Empty,
     /// The march could not finish inside its budget: no verdict.
@@ -87,14 +90,31 @@ impl Eye<'_> {
         let (wx, wy, wz) = (fx - ix as f64, fy - iy as f64, fz - iz as f64);
         let mut corner = |dx: i32, dy: i32, dz: i32| -> (f64, f64) {
             let key = [ix + dx, iy + dy, iz + dz];
-            let mag = signed(self.f.mag_at(key), self.parity(key, center_of(iz + dz, cell)));
+            let mag = signed(
+                self.f.mag_at(key),
+                self.parity(key, center_of(iz + dz, cell)),
+            );
             let cut = self.f.cut_at(key);
-            (mag, if cut == f64::NEG_INFINITY { -4.0 * self.f.cap() } else { cut })
+            (
+                mag,
+                if cut == f64::NEG_INFINITY {
+                    -4.0 * self.f.cap()
+                } else {
+                    cut
+                },
+            )
         };
         let mut c = [(0.0, 0.0); 8];
-        for (n, (dx, dy, dz)) in c.iter_mut().zip(
-            [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)],
-        ) {
+        for (n, (dx, dy, dz)) in c.iter_mut().zip([
+            (0, 0, 0),
+            (1, 0, 0),
+            (0, 1, 0),
+            (1, 1, 0),
+            (0, 0, 1),
+            (1, 0, 1),
+            (0, 1, 1),
+            (1, 1, 1),
+        ]) {
             *n = corner(dx, dy, dz);
         }
         let lerp = |a: f64, b: f64, w: f64| a + (b - a) * w;
@@ -113,7 +133,9 @@ impl Eye<'_> {
     fn parity(&mut self, key: [i32; 3], z: f64) -> bool {
         let ck = [key[0], key[1]];
         if !self.cols.contains_key(&ck) {
-            let cx = self.f.shell_crossings(center_of(ck[0], self.cell), center_of(ck[1], self.cell));
+            let cx = self
+                .f
+                .shell_crossings(center_of(ck[0], self.cell), center_of(ck[1], self.cell));
             self.cols.insert(ck, cx);
         }
         // `get`, not `cloned`: the crossings vector rides the hot
@@ -222,7 +244,10 @@ fn exhausted(e: &mut Eye, o: Point3, d: Point3, t: f64) -> Seen {
             lo = mid;
         }
     }
-    Seen::Hit { t: hi, p: add(o, scale(d, hi)) }
+    Seen::Hit {
+        t: hi,
+        p: add(o, scale(d, hi)),
+    }
 }
 
 /// Lambert times a one-march ambient: the gradient is the normal (a

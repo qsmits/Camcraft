@@ -5,12 +5,15 @@
 //! Provenance: RS-274 modal rotary words; our own intermediate probe records
 //! (`post::probe_rec`) and shipped post scripts in `assets/posts/*.cps`.
 
-use super::{ac_trunnion_support, assert_returns, dump_of, p, read, run_undeclared, tilted_path, tilthead, upright_path};
+use super::{
+    ac_trunnion_support, assert_returns, dump_of, p, read, run_undeclared, tilted_path, tilthead,
+    upright_path,
+};
 use camcraft_post::cl::{CycleKind, Move, MoveKind, ProbeTouch, Toolpath};
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::probe_rec::{GuardRec, ProbeResult, RetreatRec, TouchRec};
-use camcraft_post::post::{self, cnc, engine, Dump};
-use serde_json::{json, Value};
+use camcraft_post::post::{self, Dump, cnc, engine};
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn parse_machine(rel: &str) -> Value {
@@ -20,11 +23,18 @@ fn parse_machine(rel: &str) -> Value {
 fn tilted_a_path() -> Toolpath {
     let (s, c) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
     let lean = [0.0, -s, c];
-    Toolpath::new(upright_path().moves.iter().map(|m| m.with_axis(lean)).collect())
+    Toolpath::new(
+        upright_path()
+            .moves
+            .iter()
+            .map(|m| m.with_axis(lean))
+            .collect(),
+    )
 }
 
 fn accepts_tilted(cps: &str, mch: &Value, stream: &str, opts: &Value) -> bool {
-    engine::run_with(cps, mch, stream, opts).is_ok_and(|out| out.warnings.is_empty() && !out.program.is_empty())
+    engine::run_with(cps, mch, stream, opts)
+        .is_ok_and(|out| out.warnings.is_empty() && !out.program.is_empty())
 }
 
 pub(super) fn assert_each_shipped_rotary_post_declares_upright_after_tilt() {
@@ -34,7 +44,11 @@ pub(super) fn assert_each_shipped_rotary_post_declares_upright_after_tilt() {
         .filter_map(|entry| {
             let path = entry.ok()?.path();
             (path.extension().and_then(|e| e.to_str()) == Some("cps"))
-                .then(|| path.file_name().and_then(|n| n.to_str()).map(str::to_string))
+                .then(|| {
+                    path.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(str::to_string)
+                })
                 .flatten()
         })
         .collect();
@@ -49,29 +63,77 @@ pub(super) fn assert_each_shipped_rotary_post_declares_upright_after_tilt() {
     let cases: Vec<(&str, Value, &str, &Value)> = vec![
         ("tilthead + brake", tilthead(), &b_stream, &brake),
         ("tilthead", tilthead(), &b_stream, &empty),
-        ("ac-trunnion", ac_trunnion_support::review_trunnion(), &a_stream, &empty),
-        ("tormach-4axis", parse_machine("assets/machines/tormach-770mx-microarc4.mch"), &a_stream, &empty),
-        ("haas-4axis", parse_machine("assets/machines/haas-vf2-hrt210.mch"), &a_stream, &empty),
-        ("grblhal-4axis", parse_machine("assets/machines/grblhal-4axis.mch"), &a_stream, &empty),
-        ("grbl-4axis", parse_machine("assets/machines/grbl-4axis.mch"), &a_stream, &empty),
-        ("fluidnc-4axis", parse_machine("assets/machines/fluidnc-4axis.mch"), &a_stream, &empty),
-        ("doosan-4axis", parse_machine("assets/machines/doosan-dnm.mch"), &a_stream, &brake),
+        (
+            "ac-trunnion",
+            ac_trunnion_support::review_trunnion(),
+            &a_stream,
+            &empty,
+        ),
+        (
+            "tormach-4axis",
+            parse_machine("assets/machines/tormach-770mx-microarc4.mch"),
+            &a_stream,
+            &empty,
+        ),
+        (
+            "haas-4axis",
+            parse_machine("assets/machines/haas-vf2-hrt210.mch"),
+            &a_stream,
+            &empty,
+        ),
+        (
+            "grblhal-4axis",
+            parse_machine("assets/machines/grblhal-4axis.mch"),
+            &a_stream,
+            &empty,
+        ),
+        (
+            "grbl-4axis",
+            parse_machine("assets/machines/grbl-4axis.mch"),
+            &a_stream,
+            &empty,
+        ),
+        (
+            "fluidnc-4axis",
+            parse_machine("assets/machines/fluidnc-4axis.mch"),
+            &a_stream,
+            &empty,
+        ),
+        (
+            "doosan-4axis",
+            parse_machine("assets/machines/doosan-dnm.mch"),
+            &a_stream,
+            &brake,
+        ),
     ];
 
     let mut rotary_count = 0usize;
     for file in &files {
         let cps = read(&format!("assets/posts/{file}"));
-        let declares = cps.lines().any(|l| l.trim_start().starts_with("uprightReturn = true;"));
-        let accepted = cases.iter().any(|(_, m, s, o)| accepts_tilted(&cps, m, s, o));
+        let declares = cps
+            .lines()
+            .any(|l| l.trim_start().starts_with("uprightReturn = true;"));
+        let accepted = cases
+            .iter()
+            .any(|(_, m, s, o)| accepts_tilted(&cps, m, s, o));
         if accepted {
             rotary_count += 1;
-            assert!(declares, "{file}: accepts a tilted record, so it must declare uprightReturn = true");
+            assert!(
+                declares,
+                "{file}: accepts a tilted record, so it must declare uprightReturn = true"
+            );
         }
         if declares {
-            assert!(accepted, "{file}: declares uprightReturn = true, so at least one rotary fixture must post cleanly");
+            assert!(
+                accepted,
+                "{file}: declares uprightReturn = true, so at least one rotary fixture must post cleanly"
+            );
         }
     }
-    assert!(rotary_count >= 8, "expected at least 8 shipped rotary posts, found {rotary_count}");
+    assert!(
+        rotary_count >= 8,
+        "expected at least 8 shipped rotary posts, found {rotary_count}"
+    );
 }
 
 #[test]
@@ -81,7 +143,8 @@ fn grblhal_states_upright_after_an_indexed_section() {
     let mut flat = dump_of(&upright_path(), "Flat2", 1);
     post::set_section_mode(&mut flat, post::SectionMode::ThreeAxis);
     r.extend(flat);
-    let out = engine::run(&read("assets/posts/grblhal.cps"), &m, &cnc::serialize(&r)).expect("grblhal posts");
+    let out = engine::run(&read("assets/posts/grblhal.cps"), &m, &cnc::serialize(&r))
+        .expect("grblhal posts");
     assert_returns("grblhal", &out, 'A', "tool 1");
 }
 
@@ -94,7 +157,8 @@ fn linuxcnc_states_upright_after_an_indexed_section() {
     let mut flat = dump_of(&upright_path(), "Flat2", 1);
     post::set_section_mode(&mut flat, post::SectionMode::ThreeAxis);
     r.extend(flat);
-    let out = engine::run(&read("assets/posts/linuxcnc.cps"), &m, &cnc::serialize(&r)).expect("linuxcnc posts");
+    let out = engine::run(&read("assets/posts/linuxcnc.cps"), &m, &cnc::serialize(&r))
+        .expect("linuxcnc posts");
     assert_returns("linuxcnc", &out, 'A', "tool 1");
 }
 
@@ -116,7 +180,12 @@ fn states_upright(stem: &str) {
     let mut flat = dump_of(&upright_path(), "Flat2", 1);
     post::set_section_mode(&mut flat, post::SectionMode::ThreeAxis);
     r.extend(flat);
-    let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &m, &cnc::serialize(&r)).expect("it posts");
+    let out = engine::run(
+        &read(&format!("assets/posts/{stem}.cps")),
+        &m,
+        &cnc::serialize(&r),
+    )
+    .expect("it posts");
     assert_returns(stem, &out, 'A', "tool 1");
 }
 
@@ -170,13 +239,21 @@ fn a_cycle_that_opens_an_upright_section_after_a_tilt_is_refused_by_name() {
         plane: Default::default(),
         abc: Some([0.0; 3]),
     });
-    for (case, rest) in [("cycle only", vec![]), ("cycle, then a stated zero", vec![zero])] {
+    for (case, rest) in [
+        ("cycle only", vec![]),
+        ("cycle, then a stated zero", vec![zero]),
+    ] {
         let lean = dump_of(&tilted_path(), "Lean1", 1);
-        let at = lean.iter().filter(|r| matches!(r, cnc::Record::Move(_))).count();
+        let at = lean
+            .iter()
+            .filter(|r| matches!(r, cnc::Record::Move(_)))
+            .count();
         let r = [lean, cycle_section("FlatDrill", at, rest)].concat();
         let out = run_undeclared("fanuc", &r);
         assert!(
-            out.warnings.iter().any(|w| w.contains("uprightReturn") && w.contains("\"FlatDrill\"") && w.contains("\"Lean1\"")),
+            out.warnings.iter().any(|w| w.contains("uprightReturn")
+                && w.contains("\"FlatDrill\"")
+                && w.contains("\"Lean1\"")),
             "{case}: the engine refuses the cycle section by name: {:?}",
             out.warnings
         );
@@ -185,11 +262,26 @@ fn a_cycle_that_opens_an_upright_section_after_a_tilt_is_refused_by_name() {
 
 fn probe_section(op: &str, recs: Vec<cnc::Record>) -> Vec<cnc::Record> {
     let mut out = vec![
-        cnc::Record::Param { name: "OperationName".into(), value: json!(op) },
-        cnc::Record::Param { name: "ToolKind".into(), value: json!("touch probe") },
-        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(0.0) },
-        cnc::Record::Param { name: "WorkOffset".into(), value: json!(1.0) },
-        cnc::Record::Tool { number: 7, name: "PROBE-4".into() },
+        cnc::Record::Param {
+            name: "OperationName".into(),
+            value: json!(op),
+        },
+        cnc::Record::Param {
+            name: "ToolKind".into(),
+            value: json!("touch probe"),
+        },
+        cnc::Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(0.0),
+        },
+        cnc::Record::Param {
+            name: "WorkOffset".into(),
+            value: json!(1.0),
+        },
+        cnc::Record::Tool {
+            number: 7,
+            name: "PROBE-4".into(),
+        },
         cnc::Record::Section { begin: true },
     ];
     out.extend(recs);
@@ -203,11 +295,30 @@ fn probe_section(op: &str, recs: Vec<cnc::Record>) -> Vec<cnc::Record> {
 #[test]
 fn a_probe_toolpath_opening_with_guard_after_a_tilt_is_refused_by_name() {
     let mut path = Toolpath::new(vec![
-        Move::new(MoveKind::Feed, p(0.0, 0.0, 20.0), p(0.0, 0.0, 10.0), Some(300.0)),
-        Move::new(MoveKind::Feed, p(0.0, 0.0, 10.0), p(0.0, 0.0, 0.0), Some(300.0)),
-        Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(0.0, 0.0, 5.0), Some(300.0)),
+        Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 20.0),
+            p(0.0, 0.0, 10.0),
+            Some(300.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 10.0),
+            p(0.0, 0.0, 0.0),
+            Some(300.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 0.0),
+            p(0.0, 0.0, 5.0),
+            Some(300.0),
+        ),
     ]);
-    path.probes.push(ProbeTouch { index: 1, measure: Some(0), target: p(0.0, 0.0, -2.0) });
+    path.probes.push(ProbeTouch {
+        index: 1,
+        measure: Some(0),
+        target: p(0.0, 0.0, -2.0),
+    });
 
     let d = Dump {
         op_name: "ProbeOpen",
@@ -219,19 +330,30 @@ fn a_probe_toolpath_opening_with_guard_after_a_tilt_is_refused_by_name() {
         clearance_z: 20.0,
         retract_z: 20.0,
         wcs: 1,
-        probe_result: Some(ProbeResult { set_wcs: Some(0), tol_mm: 0.5 }),
+        probe_result: Some(ProbeResult {
+            set_wcs: Some(0),
+            tol_mm: 0.5,
+        }),
         ..Default::default()
     };
     let probe_recs = post::dump(&path, &d);
     assert!(matches!(
-        probe_recs.iter().find(|r| matches!(r, cnc::Record::Move(_) | cnc::Record::Guard(_) | cnc::Record::Touch(_) | cnc::Record::Retreat(_))),
+        probe_recs.iter().find(|r| matches!(
+            r,
+            cnc::Record::Move(_)
+                | cnc::Record::Guard(_)
+                | cnc::Record::Touch(_)
+                | cnc::Record::Retreat(_)
+        )),
         Some(cnc::Record::Guard(_))
     ));
 
     let r = [dump_of(&tilted_path(), "Lean1", 1), probe_recs].concat();
     let out = run_undeclared("fanuc", &r);
     assert!(
-        out.warnings.iter().any(|w| w.contains("uprightReturn") && w.contains("\"ProbeOpen\"") && w.contains("\"Lean1\"")),
+        out.warnings.iter().any(|w| w.contains("uprightReturn")
+            && w.contains("\"ProbeOpen\"")
+            && w.contains("\"Lean1\"")),
         "the engine refuses the Guard-opening probe section by name: {:?}",
         out.warnings
     );
@@ -250,16 +372,37 @@ fn probe_records_opening_an_upright_section_after_a_tilt_are_refused_by_name() {
         plane: Default::default(),
         abc: Some([0.0; 3]),
     });
-    let guard = cnc::Record::Guard(GuardRec { to: [0.0, 0.0, 10.0], feed: 300.0 });
-    let touch = cnc::Record::Touch(TouchRec { target: [0.0, 0.0, -2.0], expect: [0.0, 0.0, 0.0], feed: 300.0, measure: Some(0) });
-    let retreat = cnc::Record::Retreat(RetreatRec { delta: [0.0, 0.0, 5.0], expect: [0.0, 0.0, 5.0], feed: 300.0 });
+    let guard = cnc::Record::Guard(GuardRec {
+        to: [0.0, 0.0, 10.0],
+        feed: 300.0,
+    });
+    let touch = cnc::Record::Touch(TouchRec {
+        target: [0.0, 0.0, -2.0],
+        expect: [0.0, 0.0, 0.0],
+        feed: 300.0,
+        measure: Some(0),
+    });
+    let retreat = cnc::Record::Retreat(RetreatRec {
+        delta: [0.0, 0.0, 5.0],
+        expect: [0.0, 0.0, 5.0],
+        feed: 300.0,
+    });
 
     for (label, rec) in [("guard", guard), ("touch", touch), ("retreat", retreat)] {
-        for (sub, tail) in [("only", vec![rec.clone()]), ("then zero", vec![rec, zero.clone()])] {
-            let r = [dump_of(&tilted_path(), "Lean1", 1), probe_section("FlatProbe", tail)].concat();
+        for (sub, tail) in [
+            ("only", vec![rec.clone()]),
+            ("then zero", vec![rec, zero.clone()]),
+        ] {
+            let r = [
+                dump_of(&tilted_path(), "Lean1", 1),
+                probe_section("FlatProbe", tail),
+            ]
+            .concat();
             let out = run_undeclared("fanuc", &r);
             assert!(
-                out.warnings.iter().any(|w| w.contains("uprightReturn") && w.contains("\"FlatProbe\"") && w.contains("\"Lean1\"")),
+                out.warnings.iter().any(|w| w.contains("uprightReturn")
+                    && w.contains("\"FlatProbe\"")
+                    && w.contains("\"Lean1\"")),
                 "{label} ({sub}): refused by name: {:?}",
                 out.warnings
             );

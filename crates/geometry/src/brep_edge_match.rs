@@ -51,14 +51,23 @@ impl<'a> EdgeMatcher<'a> {
     /// A matcher for `table` with `budget` tests for all its chains.
     #[must_use]
     pub fn new(table: &'a BrepFaces, budget: usize) -> Self {
-        Self { table, curves: table.edges.iter().map(Curve::of).collect(), budget, left: budget }
+        Self {
+            table,
+            curves: table.edges.iter().map(Curve::of).collect(),
+            budget,
+            left: budget,
+        }
     }
 
     /// [`chain_edges`] of one chain, paid from the shared budget. A chain
     /// that costs more than the budget left keeps the mesh, with
     /// [`TOO_LARGE`] or [`BUDGET_SPENT`], and costs nothing.
     pub fn chain(&mut self, points: &[[f64; 3]], closed: bool) -> ChainEdges {
-        let segs = if closed { points.len() } else { points.len().saturating_sub(1) };
+        let segs = if closed {
+            points.len()
+        } else {
+            points.len().saturating_sub(1)
+        };
         let cost = segs.saturating_mul(self.curves.len());
         if cost > self.budget {
             return mesh(TOO_LARGE);
@@ -75,7 +84,12 @@ fn mesh(why: &'static str) -> ChainEdges {
     ChainEdges::Mesh { why }
 }
 
-fn chain_in(table: &BrepFaces, curves: &[Option<Curve>], points: &[[f64; 3]], closed: bool) -> ChainEdges {
+fn chain_in(
+    table: &BrepFaces,
+    curves: &[Option<Curve>],
+    points: &[[f64; 3]],
+    closed: bool,
+) -> ChainEdges {
     if points.len() < 2 {
         return mesh("the chain has fewer than two points");
     }
@@ -86,15 +100,24 @@ fn chain_in(table: &BrepFaces, curves: &[Option<Curve>], points: &[[f64; 3]], cl
     if !(chord.is_finite() && chord >= 0.0) {
         return mesh("the face table's chord tolerance is not a length");
     }
-    let segs = if closed { points.len() } else { points.len() - 1 };
+    let segs = if closed {
+        points.len()
+    } else {
+        points.len() - 1
+    };
     let mut run: Vec<u32> = Vec::new();
     for i in 0..segs {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
-        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0];
+        let mid = [
+            (a[0] + b[0]) / 2.0,
+            (a[1] + b[1]) / 2.0,
+            (a[2] + b[2]) / 2.0,
+        ];
         let mut hit = None;
         for (id, c) in curves.iter().enumerate() {
             let Some(c) = c else { continue };
-            let on = c.dist(a) <= c.budget && c.dist(b) <= c.budget && c.dist(mid) <= c.budget + chord;
+            let on =
+                c.dist(a) <= c.budget && c.dist(b) <= c.budget && c.dist(mid) <= c.budget + chord;
             if on {
                 if hit.is_some() {
                     return mesh("a segment of the chain lies on two exact edges");
@@ -131,7 +154,11 @@ fn chain_in(table: &BrepFaces, curves: &[Option<Curve>], points: &[[f64; 3]], cl
     let mut pass = Vec::new();
     for i in 0..segs {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
-        let id = run.iter().copied().find(|&id| curves[id as usize].as_ref().is_some_and(|c| c.dist(a) <= c.budget && c.dist(b) <= c.budget));
+        let id = run.iter().copied().find(|&id| {
+            curves[id as usize]
+                .as_ref()
+                .is_some_and(|c| c.dist(a) <= c.budget && c.dist(b) <= c.budget)
+        });
         if let (Some(p), Some(id)) = (prev, id)
             && p != id
         {
@@ -146,12 +173,16 @@ fn chain_in(table: &BrepFaces, curves: &[Option<Curve>], points: &[[f64; 3]], cl
     {
         pass.push((last, first, points[0]));
     }
-    if !pass.iter().all(|&(p, q, at)| near_end(p, at) && near_end(q, at)) {
+    if !pass
+        .iter()
+        .all(|&(p, q, at)| near_end(p, at) && near_end(q, at))
+    {
         return mesh("the chain passes between exact edges away from their ends");
     }
     if !closed {
         let (first, last) = (points[0], points[points.len() - 1]);
-        let ok = run.first().is_some_and(|&id| near_end(id, first)) && run.last().is_some_and(|&id| near_end(id, last));
+        let ok = run.first().is_some_and(|&id| near_end(id, first))
+            && run.last().is_some_and(|&id| near_end(id, last));
         if !ok {
             return mesh("the chain ends inside an exact edge");
         }
@@ -178,14 +209,29 @@ fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 /// An edge curve made ready for distance tests, with its budget (mm).
 enum Shape {
-    Line { a: [f64; 3], b: [f64; 3] },
+    Line {
+        a: [f64; 3],
+        b: [f64; 3],
+    },
     /// `lo` and `span` are the arc's start and sweep, with `span >= 0`.
-    Arc { center: [f64; 3], axis: [f64; 3], x: [f64; 3], y: [f64; 3], radius: f64, lo: f64, span: f64 },
+    Arc {
+        center: [f64; 3],
+        axis: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+        radius: f64,
+        lo: f64,
+        span: f64,
+    },
 }
 
 struct Curve {
@@ -207,7 +253,14 @@ impl Curve {
                 let ok = a.iter().chain(&b).all(|v| v.is_finite()) && dist(a, b) > VERTEX_SLACK_MM;
                 ok.then_some(Shape::Line { a, b })?
             }
-            EdgeCurve::Circle { center, axis, x, radius, start, sweep } => {
+            EdgeCurve::Circle {
+                center,
+                axis,
+                x,
+                radius,
+                start,
+                sweep,
+            } => {
                 let axis = unit(axis)?;
                 let x = unit(sub(x, scale(axis, dot(x, axis))))?;
                 let y = cross(axis, x);
@@ -222,8 +275,20 @@ impl Curve {
                 if !ok {
                     return None;
                 }
-                let (lo, span) = if sweep < 0.0 { (start + sweep, -sweep) } else { (start, sweep) };
-                Shape::Arc { center, axis, x, y, radius, lo, span }
+                let (lo, span) = if sweep < 0.0 {
+                    (start + sweep, -sweep)
+                } else {
+                    (start, sweep)
+                };
+                Shape::Arc {
+                    center,
+                    axis,
+                    x,
+                    y,
+                    radius,
+                    lo,
+                    span,
+                }
             }
             EdgeCurve::Other | EdgeCurve::Unread => return None,
         };
@@ -237,7 +302,15 @@ impl Curve {
                 let t = (dot(sub(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
                 dist(p, [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]])
             }
-            Shape::Arc { center, axis, x, y, radius, lo, span } => {
+            Shape::Arc {
+                center,
+                axis,
+                x,
+                y,
+                radius,
+                lo,
+                span,
+            } => {
                 let d = sub(p, center);
                 let h = dot(d, axis);
                 let (u, v) = (dot(d, x), dot(d, y));
@@ -250,7 +323,11 @@ impl Curve {
                 } else {
                     let at = |w: f64| {
                         let (c, s) = (w.cos(), w.sin());
-                        [center[0] + radius * (c * x[0] + s * y[0]), center[1] + radius * (c * x[1] + s * y[1]), center[2] + radius * (c * x[2] + s * y[2])]
+                        [
+                            center[0] + radius * (c * x[0] + s * y[0]),
+                            center[1] + radius * (c * x[1] + s * y[1]),
+                            center[2] + radius * (c * x[2] + s * y[2]),
+                        ]
                     };
                     dist(p, at(lo)).min(dist(p, at(lo + span)))
                 }

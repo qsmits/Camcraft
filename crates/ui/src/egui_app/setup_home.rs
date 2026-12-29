@@ -32,13 +32,13 @@ use super::op_page::groups::{self, Check, Marks};
 use super::theme::Tokens;
 
 mod bodies;
-pub(super) mod part_turn;
 pub(super) mod checklist;
 pub(super) mod menu;
+pub(super) mod part_turn;
 pub(super) mod says;
-use says::Place;
 #[cfg(test)]
 pub(super) use menu::MENU_NAME;
+use says::Place;
 
 /// The body of a group for the setup `ctx` (`None`: the unnamed one).
 type Body = fn(&mut Ui, &mut State, Option<&str>);
@@ -63,18 +63,60 @@ pub(super) struct Group {
 /// The groups of a machine that cuts chips. The other kinds use them until
 /// they have their own (flow v2, 3.3).
 static CUTTING: [Group; 5] = [
-    Group { id: HomeGroup::Machine, title: "Machine", fact: checklist::machine, says: says::machine, body: bodies::machine, more: Some(bodies::machine_more) },
-    Group { id: HomeGroup::Stock, title: "Stock", fact: checklist::stock, says: says::stock, body: bodies::stock, more: Some(bodies::stock_more) },
-    Group { id: HomeGroup::WorkZero, title: "Work zero", fact: checklist::work_zero, says: says::work_zero, body: bodies::work_zero, more: Some(bodies::work_zero_more) },
-    Group { id: HomeGroup::Tools, title: "Tools", fact: checklist::tools, says: says::tools, body: bodies::tools, more: Some(bodies::tools_more) },
-    Group { id: HomeGroup::Workholding, title: "Workholding", fact: checklist::workholding, says: says::workholding, body: bodies::workholding, more: None },
+    Group {
+        id: HomeGroup::Machine,
+        title: "Machine",
+        fact: checklist::machine,
+        says: says::machine,
+        body: bodies::machine,
+        more: Some(bodies::machine_more),
+    },
+    Group {
+        id: HomeGroup::Stock,
+        title: "Stock",
+        fact: checklist::stock,
+        says: says::stock,
+        body: bodies::stock,
+        more: Some(bodies::stock_more),
+    },
+    Group {
+        id: HomeGroup::WorkZero,
+        title: "Work zero",
+        fact: checklist::work_zero,
+        says: says::work_zero,
+        body: bodies::work_zero,
+        more: Some(bodies::work_zero_more),
+    },
+    Group {
+        id: HomeGroup::Tools,
+        title: "Tools",
+        fact: checklist::tools,
+        says: says::tools,
+        body: bodies::tools,
+        more: Some(bodies::tools_more),
+    },
+    Group {
+        id: HomeGroup::Workholding,
+        title: "Workholding",
+        fact: checklist::workholding,
+        says: says::workholding,
+        body: bodies::workholding,
+        more: None,
+    },
 ];
 
 /// The five groups for a machine kind. A match without a rest arm: a new kind
 /// says which groups it has.
 pub(super) fn groups_for(kind: Kind) -> &'static [Group; 5] {
     match kind {
-        Kind::Mill | Kind::Lathe | Kind::MillTurn | Kind::Plasma | Kind::Waterjet | Kind::Laser | Kind::WireEdm | Kind::SinkerEdm => &CUTTING,
+        Kind::Mill
+        | Kind::Lathe
+        | Kind::MillTurn
+        | Kind::Plasma
+        | Kind::Waterjet
+        | Kind::Laser
+        | Kind::WireEdm
+        | Kind::SinkerEdm => &CUTTING,
     }
 }
 
@@ -100,7 +142,9 @@ fn setup_of(state: &State, target: &UiTarget) -> Option<String> {
 fn ask(state: &mut State, target: &UiTarget, ctx: Option<&str>) {
     let name = ctx.unwrap_or_default();
     let names = setup::names(&state.world);
-    state.setup_groups.retain_setups(|n| n.is_empty() || names.iter().any(|s| s == n));
+    state
+        .setup_groups
+        .retain_setups(|n| n.is_empty() || names.iter().any(|s| s == n));
     let holds = camcraft_app::fixture::tagged(&state.world, ctx).len();
     state.setup_groups.saw_holding(name, holds);
     if !SetupGroups::is_whole(target) {
@@ -123,50 +167,76 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
     state.sync_setup_ui();
     let name = setup_of(state, target);
     let ctx = name.as_deref();
-    state.setup_groups.armed = crate::pick_collectors::current(state).and_then(crate::pick_collectors::Collector::group);
+    state.setup_groups.armed =
+        crate::pick_collectors::current(state).and_then(crate::pick_collectors::Collector::group);
     let to = state.setup_groups.follow(target, ctx.unwrap_or_default());
     ask(state, target, ctx);
     menu::header(ui, state, ctx, pal);
-    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        // #3390: keep the gap that the scroll bar needs on the right.
-        layout::keep_scroll_gutter(ui, 120.0);
-        if !super::setup_pages::editable(ui, state, ctx) {
-            return;
-        }
-        if let Some(msg) = state.error_for(crate::state::ErrorScope::Setup).map(str::to_owned) {
-            super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
-        }
-        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
-        // Where each open group stands this frame (the fold rule below).
-        let mut spans: Vec<(crate::setup_groups::HomeGroup, std::ops::Range<f32>)> = Vec::new();
-        for group in groups_for(part_in_spindle::work_kind(&state.world, ctx)) {
-            let top = ui.cursor().top();
-            let open = state.setup_groups.is_open(group.id);
-            let (check, summary) = (group.fact)(state, ctx);
-            let lines = (group.says)(ui, state, ctx);
-            let check = if lines.is_empty() || check == Check::Issue { check } else { Check::Look };
-            let r = groups::header(ui, pal, warn, group.title, &summary, &Marks { warn: None, field: false, check: Some(check) }, open);
-            // The ribbon and the Browser have a "Stock" and a "Tools" too.
-            let name = group_name(group.title);
-            r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
-            if to == Some(group.id) {
-                r.scroll_to_me(None);
-            } else if state.setup_groups.reveal == Some(group.id) {
-                state.setup_groups.reveal = None;
-                r.scroll_to_me(Some(egui::Align::Min));
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            // #3390: keep the gap that the scroll bar needs on the right.
+            layout::keep_scroll_gutter(ui, 120.0);
+            if !super::setup_pages::editable(ui, state, ctx) {
+                return;
             }
-            if r.clicked() {
-                state.setup_groups.set_open(group.id, !open);
+            if let Some(msg) = state
+                .error_for(crate::state::ErrorScope::Setup)
+                .map(str::to_owned)
+            {
+                super::error_text::error_text(
+                    ui,
+                    super::colorvision::text_inks(ui, &state.session_prefs).error,
+                    &msg,
+                );
             }
-            let open = state.setup_groups.is_open(group.id);
-            if open {
-                ui.push_id(group.title, |ui| body(ui, state, ctx, group, lines));
-                ui.add_space(6.0);
-                spans.push((group.id, top..ui.cursor().top()));
+            let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+            // Where each open group stands this frame (the fold rule below).
+            let mut spans: Vec<(crate::setup_groups::HomeGroup, std::ops::Range<f32>)> = Vec::new();
+            for group in groups_for(part_in_spindle::work_kind(&state.world, ctx)) {
+                let top = ui.cursor().top();
+                let open = state.setup_groups.is_open(group.id);
+                let (check, summary) = (group.fact)(state, ctx);
+                let lines = (group.says)(ui, state, ctx);
+                let check = if lines.is_empty() || check == Check::Issue {
+                    check
+                } else {
+                    Check::Look
+                };
+                let r = groups::header(
+                    ui,
+                    pal,
+                    warn,
+                    group.title,
+                    &summary,
+                    &Marks {
+                        warn: None,
+                        field: false,
+                        check: Some(check),
+                    },
+                    open,
+                );
+                // The ribbon and the Browser have a "Stock" and a "Tools" too.
+                let name = group_name(group.title);
+                r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
+                if to == Some(group.id) {
+                    r.scroll_to_me(None);
+                } else if state.setup_groups.reveal == Some(group.id) {
+                    state.setup_groups.reveal = None;
+                    r.scroll_to_me(Some(egui::Align::Min));
+                }
+                if r.clicked() {
+                    state.setup_groups.set_open(group.id, !open);
+                }
+                let open = state.setup_groups.is_open(group.id);
+                if open {
+                    ui.push_id(group.title, |ui| body(ui, state, ctx, group, lines));
+                    ui.add_space(6.0);
+                    spans.push((group.id, top..ui.cursor().top()));
+                }
             }
-        }
-        super::setup_home_fit::fold_to_fit(ui, state, &spans);
-    });
+            super::setup_home_fit::fold_to_fit(ui, state, &spans);
+        });
     // A number in a window over the page is the window's: it ends it itself.
     let typing = super::op_page::keys::typing(ui, pane);
     state.op_page.typing = super::op_page::keys::register(ui, state, pane, typing);
@@ -184,7 +254,16 @@ pub(super) fn said(ui: &mut Ui, state: &mut State, id: HomeGroup) {
 }
 
 fn inner(lines: Vec<says::Line>) -> Vec<(&'static str, String)> {
-    lines.into_iter().filter_map(|l| if let Place::Inner(fold) = l.place { Some((fold, l.text)) } else { None }).collect()
+    lines
+        .into_iter()
+        .filter_map(|l| {
+            if let Place::Inner(fold) = l.place {
+                Some((fold, l.text))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 fn body(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group, lines: Vec<says::Line>) {
@@ -205,7 +284,13 @@ fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group, lines:
         b.set_label(name);
         b.set_expanded(open);
     });
-    if r.on_hover_text(if open { "Fold what a job needs now and then" } else { "Open what a job needs now and then" }).clicked() {
+    if r.on_hover_text(if open {
+        "Fold what a job needs now and then"
+    } else {
+        "Open what a job needs now and then"
+    })
+    .clicked()
+    {
         state.setup_groups.toggle_more(group.id);
     }
     if open {

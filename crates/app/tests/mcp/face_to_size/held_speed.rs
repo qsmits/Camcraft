@@ -8,7 +8,7 @@
 //! Gate map: in the `mcp` suite, under face_to_size (crates/app/tests/mcp.rs);
 //! covers app::commands (ChangeTool), app::open_feeds.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::Client;
 
@@ -38,16 +38,27 @@ fn job(rpm: f64, rows: Value) -> Client {
     let mut c = Client::new();
     c.ok("load_machine", json!({ "builtin": "Tormach 770MX (ML)" }));
     c.ok("add_setup", json!({ "name": "ONE" }));
-    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } }));
-    c.ok("set_stock_material", json!({ "material": "aluminium_6061" }));
-    c.ok("add_tool", json!({ "name": "T", "definition": mill(rpm, rows) }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } }),
+    );
+    c.ok(
+        "set_stock_material",
+        json!({ "material": "aluminium_6061" }),
+    );
+    c.ok(
+        "add_tool",
+        json!({ "name": "T", "definition": mill(rpm, rows) }),
+    );
     face(&mut c, "F", json!({}));
     c
 }
 
 fn face(c: &mut Client, name: &str, given: Value) {
     let mut job = json!({ "name": name, "tool": "T", "top_z": 20.0, "final_z": 19.0, "stepdown": 0.5, "stepover": 2.0, "plunge_feed": 10.0 });
-    job.as_object_mut().expect("job").extend(given.as_object().expect("feeds").clone());
+    job.as_object_mut()
+        .expect("job")
+        .extend(given.as_object().expect("feeds").clone());
     c.ok("face_to_size", job);
 }
 
@@ -56,7 +67,10 @@ fn posted(c: &mut Client) -> String {
     c.ok("generate", json!({}));
     let dir = super::tmp_dir("held");
     let out = dir.join("held.nc");
-    let (refused, why) = c.call("post", json!({ "output": out.display().to_string(), "post": "Fanuc" }));
+    let (refused, why) = c.call(
+        "post",
+        json!({ "output": out.display().to_string(), "post": "Fanuc" }),
+    );
     let nc = std::fs::read_to_string(&out).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
     if refused {
@@ -64,7 +78,9 @@ fn posted(c: &mut Client) -> String {
     }
     let mut words: Vec<&str> = Vec::new();
     for w in nc.split_whitespace() {
-        let word = w.strip_prefix(['S', 'F']).is_some_and(|n| n.trim_end_matches('.').parse::<f64>().is_ok());
+        let word = w
+            .strip_prefix(['S', 'F'])
+            .is_some_and(|n| n.trim_end_matches('.').parse::<f64>().is_ok());
         if word && !words.contains(&w) {
             words.push(w);
         }
@@ -75,7 +91,11 @@ fn posted(c: &mut Client) -> String {
 /// The refusal of the edit, or what it posts.
 fn edit(c: &mut Client, patch: Value) -> String {
     let (refused, why) = c.call("edit_tool", json!({ "name": "T", "patch": patch }));
-    if refused { why.to_string() } else { format!("taken, and it posts {}", posted(c)) }
+    if refused {
+        why.to_string()
+    } else {
+        format!("taken, and it posts {}", posted(c))
+    }
 }
 
 /// The rows of a tool, and the patch of an edit to S12000 F560.
@@ -84,12 +104,37 @@ fn edits() -> [(&'static str, f64, Value, Value); 5] {
     let numbers = json!({ "rpm": 12_000.0, "feed": 560.0 });
     let echoed = |rpm: f64| json!({ "rpm": 12_000.0, "feed": 560.0, "cutting_data": [row("unknown", rpm, 400.0), steel] });
     [
-        ("a stored row, the speed as it was", 12_000.0, json!([stored(12_000.0), steel]), numbers.clone()),
-        ("a stored row, a higher speed", 8000.0, json!([stored(8000.0), steel]), numbers),
-        ("the row that the editor shows, the speed as it was", 12_000.0, json!([steel]), echoed(12_000.0)),
-        ("the row that the editor shows, a higher speed", 8000.0, json!([steel]), echoed(8000.0)),
+        (
+            "a stored row, the speed as it was",
+            12_000.0,
+            json!([stored(12_000.0), steel]),
+            numbers.clone(),
+        ),
+        (
+            "a stored row, a higher speed",
+            8000.0,
+            json!([stored(8000.0), steel]),
+            numbers,
+        ),
+        (
+            "the row that the editor shows, the speed as it was",
+            12_000.0,
+            json!([steel]),
+            echoed(12_000.0),
+        ),
+        (
+            "the row that the editor shows, a higher speed",
+            8000.0,
+            json!([steel]),
+            echoed(8000.0),
+        ),
         // #890: an edit of the table alone. The row of the material is in force.
-        ("a new row for the material", 8000.0, json!([steel]), json!({ "cutting_data": [steel, row("aluminium_6061", 12_000.0, 560.0)] })),
+        (
+            "a new row for the material",
+            8000.0,
+            json!([steel]),
+            json!({ "cutting_data": [steel, row("aluminium_6061", 12_000.0, 560.0)] }),
+        ),
     ]
 }
 
@@ -121,17 +166,29 @@ fn a_held_speed_is_judged_with_the_row_that_lands() {
 #[test]
 fn a_table_with_only_a_stored_row_is_judged_with_that_row_as_it_lands() {
     let mut wrong = Vec::new();
-    for (given, feed, over) in [(json!({}), 900.0, Some("0.0450")), (json!({}), 560.0, Some("0.0280")), (json!({}), 450.0, None), (json!({ "feed": 900.0 }), 900.0, Some("0.0450"))] {
+    for (given, feed, over) in [
+        (json!({}), 900.0, Some("0.0450")),
+        (json!({}), 560.0, Some("0.0280")),
+        (json!({}), 450.0, None),
+        (json!({ "feed": 900.0 }), 900.0, Some("0.0450")),
+    ] {
         let mut row = stored(8000.0);
         row["feed"] = json!(300.0);
         let mut c = job(8000.0, json!([row]));
-        c.ok("edit_tool", json!({ "name": "T", "patch": { "feed": 300.0 } }));
+        c.ok(
+            "edit_tool",
+            json!({ "name": "T", "patch": { "feed": 300.0 } }),
+        );
         if !given["feed"].is_null() {
             c.ok("edit_operation", json!({ "name": "F", "params": given }));
         }
         let said = edit(&mut c, json!({ "rpm": 12_000.0, "feed": feed }));
         let right = match over {
-            Some(chip) => said.contains(&format!("F runs {feed} at the held 10000 rpm")) && said.contains(chip) && said.contains("0.0250"),
+            Some(chip) => {
+                said.contains(&format!("F runs {feed} at the held 10000 rpm"))
+                    && said.contains(chip)
+                    && said.contains("0.0250")
+            }
             None => said == "taken, and it posts S10000 F10. F450.",
         };
         if !right {
@@ -148,11 +205,17 @@ fn an_edit_that_main_judged_is_judged() {
     let steel = row("mild_steel", 12_000.0, 60.0);
     let mut c = job(12_000.0, json!([stored(12_000.0), steel]));
     c.ok("add_setup", json!({ "name": "STEEL" }));
-    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } }),
+    );
     c.ok("set_stock_material", json!({ "material": "mild_steel" }));
     face(&mut c, "G", json!({ "feed": 50.0 }));
     let said = edit(&mut c, json!({ "rpm": 9000.0, "feed": 560.0 }));
-    assert!(said.contains("F runs ") && said.contains(" at the held 9000 rpm"), "{said}");
+    assert!(
+        said.contains("F runs ") && said.contains(" at the held 9000 rpm"),
+        "{said}"
+    );
 }
 
 /// The doors that hold no speed judge the numbers that they land, as they are stated: a row that
@@ -163,7 +226,10 @@ fn a_door_that_holds_no_speed_has_no_program() {
     let rows = json!([stored(8000.0), steel, row("brass", 12_000.0, 560.0)]);
     let no_program = |c: &mut Client, what: &str| {
         let said = posted(c);
-        assert!(said.contains("no program") && said.contains("12000") && said.contains("10000"), "{what}: {said}");
+        assert!(
+            said.contains("no program") && said.contains("12000") && said.contains("10000"),
+            "{what}: {said}"
+        );
     };
     let mut c = job(8000.0, rows.clone());
     c.ok("set_stock_material", json!({ "material": "brass" }));
@@ -190,9 +256,24 @@ fn a_door_that_holds_no_speed_has_no_program() {
 /// A suggestion is worked out at the speed of the machine, and lands in the row that is in force.
 #[test]
 fn a_suggestion_is_inside_the_limit_at_the_held_speed() {
-    let mut c = job(8000.0, json!([stored(8000.0), row("mild_steel", 2000.0, 150.0)]));
+    let mut c = job(
+        8000.0,
+        json!([stored(8000.0), row("mild_steel", 2000.0, 150.0)]),
+    );
     c.ok("apply_cutting_data", json!({ "operation": "F" }));
     let said = posted(&mut c);
-    let word = |of: char| said.split(' ').filter_map(|w| w.strip_prefix(of)?.trim_end_matches('.').parse::<f64>().ok()).fold(0.0, f64::max);
-    assert!(word('S') <= 10_000.0 && word('F') > 10.0 && word('F') / (2.0 * word('S')) <= 0.025 + 1e-9, "{said}");
+    let word = |of: char| {
+        said.split(' ')
+            .filter_map(|w| {
+                w.strip_prefix(of)?
+                    .trim_end_matches('.')
+                    .parse::<f64>()
+                    .ok()
+            })
+            .fold(0.0, f64::max)
+    };
+    assert!(
+        word('S') <= 10_000.0 && word('F') > 10.0 && word('F') / (2.0 * word('S')) <= 0.025 + 1e-9,
+        "{said}"
+    );
 }

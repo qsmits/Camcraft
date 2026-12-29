@@ -21,8 +21,13 @@ fn run(strategy: PocketStrategy, entry: Entry3D, exit_arc: bool) -> Toolpath {
     p.strategy = strategy;
     p.entry = entry;
     p.links.approach.level_exit_arc = exit_arc;
-    rotary_offset_in(&lathe_bar(16), Some(&stock_bar(4.0)), &p, &control(0.0, 0.0, None))
-        .expect("the stepped shaft roughs under its bar")
+    rotary_offset_in(
+        &lathe_bar(16),
+        Some(&stock_bar(4.0)),
+        &p,
+        &control(0.0, 0.0, None),
+    )
+    .expect("the stepped shaft roughs under its bar")
 }
 
 /// The steepest world descent of the posed program's non-radial cut
@@ -80,15 +85,27 @@ fn dives_to_new_depth(path: &Toolpath) -> usize {
 fn the_plunge_dives_radially_at_every_level_start() {
     // The detector's own pin, and today's program: one dive per level.
     let got = run(PocketStrategy::Zigzag, Entry3D::Plunge, false);
-    assert!(dives_to_new_depth(&got) >= 2, "today's plunge is a radial dive into stock");
+    assert!(
+        dives_to_new_depth(&got) >= 2,
+        "today's plunge is a radial dive into stock"
+    );
 }
 
 #[test]
 fn no_level_start_plunges_into_stock_where_the_entry_fits() {
-    for strategy in [PocketStrategy::Zigzag, PocketStrategy::OffsetRings, PocketStrategy::Waterline] {
+    for strategy in [
+        PocketStrategy::Zigzag,
+        PocketStrategy::OffsetRings,
+        PocketStrategy::Waterline,
+    ] {
         for entry in [Entry3D::Ramp, Entry3D::Helix] {
             let got = run(strategy, entry, false);
-            assert_eq!(dives_to_new_depth(&got), 0, "{strategy:?}/{entry:?} plunged: {:?}", got.notes);
+            assert_eq!(
+                dives_to_new_depth(&got),
+                0,
+                "{strategy:?}/{entry:?} plunged: {:?}",
+                got.notes
+            );
             assert!(
                 !got.notes.iter().any(|n| n.contains("every level plunges")),
                 "{strategy:?}/{entry:?}: the world proof refused the entries: {:?}",
@@ -103,8 +120,16 @@ fn an_entry_that_does_not_fit_is_left_out_with_a_note_naming_its_level() {
     // The arc's lead room is blocked on this bar's Zigzag levels: the
     // dive stands in, and each such level says so under its own radius.
     let got = run(PocketStrategy::Zigzag, Entry3D::Arc, false);
-    let named: Vec<_> = got.notes.iter().filter(|n| n.starts_with("level R ") && n.contains(": entry: ")).collect();
-    assert!(!named.is_empty(), "no level-named fallback: {:?}", got.notes);
+    let named: Vec<_> = got
+        .notes
+        .iter()
+        .filter(|n| n.starts_with("level R ") && n.contains(": entry: "))
+        .collect();
+    assert!(
+        !named.is_empty(),
+        "no level-named fallback: {:?}",
+        got.notes
+    );
     assert!(dives_to_new_depth(&got) >= 1, "the stand-in is the plunge");
 }
 
@@ -126,13 +151,38 @@ fn a_level_leaves_by_an_arc_where_it_fits_and_by_the_lift_named_where_not() {
             rises += 1;
         }
     }
-    let skipped = got.notes.iter().filter(|n| n.contains(": lead-out: ")).count();
-    assert!(rises > 0 || skipped > 0, "no lead-out and no note: {:?}", got.notes);
-    assert!(rises > 0, "the lead-out never fit on the shaft: {:?}", got.notes);
-    assert!(got.notes.iter().filter(|n| n.contains(": lead-out: ")).all(|n| n.starts_with("level R ") && n.ends_with("a straight lift instead")));
+    let skipped = got
+        .notes
+        .iter()
+        .filter(|n| n.contains(": lead-out: "))
+        .count();
+    assert!(
+        rises > 0 || skipped > 0,
+        "no lead-out and no note: {:?}",
+        got.notes
+    );
+    assert!(
+        rises > 0,
+        "the lead-out never fit on the shaft: {:?}",
+        got.notes
+    );
+    assert!(
+        got.notes
+            .iter()
+            .filter(|n| n.contains(": lead-out: "))
+            .all(|n| n.starts_with("level R ") && n.ends_with("a straight lift instead"))
+    );
     // At or under the clearance radius, every move.
-    assert!(got.moves.iter().all(|m| centre(m.to, m.axis).0 <= clear + 1e-6));
-    assert!(!got.notes.iter().any(|n| n.contains("every level plunges")), "{:?}", got.notes);
+    assert!(
+        got.moves
+            .iter()
+            .all(|m| centre(m.to, m.axis).0 <= clear + 1e-6)
+    );
+    assert!(
+        !got.notes.iter().any(|n| n.contains("every level plunges")),
+        "{:?}",
+        got.notes
+    );
 }
 
 #[test]
@@ -143,7 +193,13 @@ fn off_reads_no_entry_angle() {
     let mut p = params(28.0, 0.0);
     p.links.approach.ramp_angle = 7.0;
     p.links.approach.helix_angle = 9.0;
-    let other = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(4.0)), &p, &control(0.0, 0.0, None)).expect("off");
+    let other = rotary_offset_in(
+        &lathe_bar(16),
+        Some(&stock_bar(4.0)),
+        &p,
+        &control(0.0, 0.0, None),
+    )
+    .expect("off");
     assert_eq!(base, other);
     assert!(!base.notes.iter().any(|n| n.starts_with("level R ")));
 }
@@ -169,7 +225,11 @@ fn the_helix_and_lead_out_program_never_jumps_around_the_bar() {
         let (_, t0, _) = centre(m.from, a);
         let (_, t1, _) = centre(m.to, a);
         let d = (t1 - t0 + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI;
-        assert!(d.abs() < 0.35, "a cut move turns {:.3} rad around the bar", d);
+        assert!(
+            d.abs() < 0.35,
+            "a cut move turns {:.3} rad around the bar",
+            d
+        );
     }
 }
 
@@ -186,11 +246,23 @@ fn the_stated_angle_holds_in_the_world_at_the_tip_on_every_level() {
                 p.links.ramp_angle = a;
                 p.links.approach.ramp_angle = a;
                 p.links.approach.helix_angle = a;
-                let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(stock)), &p, &control(0.0, 0.0, None))
-                    .expect("the shaft roughs");
+                let got = rotary_offset_in(
+                    &lathe_bar(16),
+                    Some(&stock_bar(stock)),
+                    &p,
+                    &control(0.0, 0.0, None),
+                )
+                .expect("the shaft roughs");
                 let (worst, radii) = steepest_tip_descent(&got);
-                assert!(!radii.is_empty(), "stock {stock} {entry:?} {a}: no descent read");
-                assert!(worst <= a.to_radians().tan() * (1.0 + 1e-3), "stock {stock} {entry:?} {a}: {:.4} deg at the tip", worst.atan().to_degrees());
+                assert!(
+                    !radii.is_empty(),
+                    "stock {stock} {entry:?} {a}: no descent read"
+                );
+                assert!(
+                    worst <= a.to_radians().tan() * (1.0 + 1e-3),
+                    "stock {stock} {entry:?} {a}: {:.4} deg at the tip",
+                    worst.atan().to_degrees()
+                );
             }
         }
     }
@@ -205,25 +277,59 @@ fn a_lead_or_a_lag_keeps_the_entries_and_the_lead_out() {
     // BN-0600 (6 mm ball, 8 mm shank, 44 mm holder) is read about the Z
     // axis the shaft stands on; the ball-wide column through the plain
     // entry. On a 4 mm and a 10 mm bar.
-    use camcraft_motion::multiaxis::{axis, rotary_offset_stated_tool, RadialHeights, ToolColumn};
-    let mut tool = camcraft_motion::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("BN-0600").1;
+    use camcraft_motion::multiaxis::{RadialHeights, ToolColumn, axis, rotary_offset_stated_tool};
+    let mut tool = camcraft_motion::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .expect("BN-0600")
+        .1;
     tool.diameter = 2.0 * R;
     tool.corner_r = R;
-    let z = axis::Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(0.0, 0.0, 1.0) };
-    for (stock, lead, lag) in [(4.0, 2.0, 0.0), (4.0, 0.0, 20.0), (10.0, 20.0, 0.0), (10.0, 0.0, 2.0)] {
+    let z = axis::Axis {
+        origin: p3(0.0, 0.0, 0.0),
+        dir: p3(0.0, 0.0, 1.0),
+    };
+    for (stock, lead, lag) in [
+        (4.0, 2.0, 0.0),
+        (4.0, 0.0, 20.0),
+        (10.0, 20.0, 0.0),
+        (10.0, 0.0, 2.0),
+    ] {
         {
-            for (entry, arc) in [(Entry3D::Ramp, false), (Entry3D::Helix, false), (Entry3D::Plunge, true)] {
+            for (entry, arc) in [
+                (Entry3D::Ramp, false),
+                (Entry3D::Helix, false),
+                (Entry3D::Plunge, true),
+            ] {
                 let mut p = params(28.0, 0.0);
                 p.entry = entry;
                 p.links.approach.level_exit_arc = arc;
                 let c = control(lead, lag, Some(30.0));
                 let what = format!("bar {stock}, lead {lead}, lag {lag}, {entry:?}, arc {arc}");
                 for (name, got) in [
-                    ("ball", rotary_offset_in(&lathe_bar(16), Some(&stock_bar(stock)), &p, &c)),
-                    ("BN-0600", rotary_offset_stated_tool(&lathe_bar(16), Some(&stock_bar(stock)), z, &p, &c, RadialHeights::NONE, &ToolColumn::of(&tool))),
+                    (
+                        "ball",
+                        rotary_offset_in(&lathe_bar(16), Some(&stock_bar(stock)), &p, &c),
+                    ),
+                    (
+                        "BN-0600",
+                        rotary_offset_stated_tool(
+                            &lathe_bar(16),
+                            Some(&stock_bar(stock)),
+                            z,
+                            &p,
+                            &c,
+                            RadialHeights::NONE,
+                            &ToolColumn::of(&tool),
+                        ),
+                    ),
                 ] {
                     let got = got.unwrap_or_else(|e| panic!("{what} ({name}): refused: {e}"));
-                    assert!(!got.notes.iter().any(|n| n.contains("every level plunges")), "{what} ({name}): swapped: {:?}", got.notes);
+                    assert!(
+                        !got.notes.iter().any(|n| n.contains("every level plunges")),
+                        "{what} ({name}): swapped: {:?}",
+                        got.notes
+                    );
                 }
             }
         }
@@ -253,7 +359,10 @@ fn assert_inward_rapid_margin(label: &str, got: &Toolpath, plunge_height: f64) {
             cut_min_r = cut_min_r.min(r1);
         }
     }
-    assert!(inward >= 1, "{label}: expected at least one inward rapid after a cut");
+    assert!(
+        inward >= 1,
+        "{label}: expected at least one inward rapid after a cut"
+    );
 }
 
 #[test]
@@ -269,16 +378,34 @@ fn keep_down_arc_keeps_rapid_margin_over_cut_radius() {
         p.entry = Entry3D::Helix;
         p.links.level = Link::KeepDown;
         p.links.transition = Some(Entry3D::Arc);
-        let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(3.2)), &p, &control(0.0, 0.0, None))
-            .unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
-        assert_inward_rapid_margin(&format!("{strategy:?} lathe_bar"), &got, p.links.approach.plunge_height);
+        let got = rotary_offset_in(
+            &lathe_bar(16),
+            Some(&stock_bar(3.2)),
+            &p,
+            &control(0.0, 0.0, None),
+        )
+        .unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
+        assert_inward_rapid_margin(
+            &format!("{strategy:?} lathe_bar"),
+            &got,
+            p.links.approach.plunge_height,
+        );
     }
 
     // #9407 SHOULD-FIX: job that makes a keep-down hop in wrap space and
     // goes red without #9454's `traverse`/`rapid_to_descent` rapid margin.
     let part = revolve(
         16,
-        &[(0.0, 0.0), (6.0, 0.0), (6.0, 2.8), (3.6, 4.2), (3.6, 9.1), (7.5, 10.5), (7.5, 14.0), (0.0, 14.0)],
+        &[
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 2.8),
+            (3.6, 4.2),
+            (3.6, 9.1),
+            (7.5, 10.5),
+            (7.5, 14.0),
+            (0.0, 14.0),
+        ],
     );
     let stock = revolve(32, &[(0.0, -0.5), (8.0, -0.5), (8.0, 14.5), (0.0, 14.5)]);
     let mut p = params(14.0, 0.0);
@@ -293,5 +420,9 @@ fn keep_down_arc_keeps_rapid_margin_over_cut_radius() {
     p.links.approach.plunge_height = 2.0;
     let got = rotary_offset_in(&part, Some(&stock), &p, &control(0.0, 0.0, None))
         .unwrap_or_else(|e| panic!("waterline helix+arc transition: {e}"));
-    assert_inward_rapid_margin("waterline helix+arc transition", &got, p.links.approach.plunge_height);
+    assert_inward_rapid_margin(
+        "waterline helix+arc transition",
+        &got,
+        p.links.approach.plunge_height,
+    );
 }

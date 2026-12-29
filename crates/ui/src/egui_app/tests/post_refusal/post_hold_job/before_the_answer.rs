@@ -22,24 +22,38 @@ fn a_press_of_post_during_the_check_writes_nothing_before_its_own_check_passed()
         open(&mut h);
         until_running(&mut h);
         assert_eq!(line(&h), "Verification: checking");
-        let path = std::env::temp_dir().join(format!("camcraft-7054-early-{posts}-{}.nc", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-7054-early-{posts}-{}.nc",
+            std::process::id()
+        ));
         std::fs::write(&path, "OLD").expect("the older file");
         let read = || std::fs::read_to_string(&path).expect("the file");
         let (post, rx) = mpsc::channel::<()>();
         let st = &mut h.state_mut().state;
-        st.post_jobs.before = Some(Box::new(move || { let _ = rx.recv(); }));
-        st.pending.push_back(CommandKind::PostProgramFile(path.clone()));
+        st.post_jobs.before = Some(Box::new(move || {
+            let _ = rx.recv();
+        }));
+        st.pending
+            .push_back(CommandKind::PostProgramFile(path.clone()));
         st.drain_actions();
         drop(hold);
         h.run_steps(5);
-        assert!(h.state().state.post_jobs.busy(), "the post checks: {}", *h.state().state.status);
+        assert!(
+            h.state().state.post_jobs.busy(),
+            "the post checks: {}",
+            *h.state().state.status
+        );
         assert_eq!(read(), "OLD", "nothing is written while the check runs");
         drop(post);
         h.state_mut().state.settle();
         let (text, refused) = (read(), h.state().state.post_refusal.is_some());
         let _ = std::fs::remove_file(&path);
         assert_eq!(refused, !posts, "{}", *h.state().state.status);
-        assert_eq!(text == "OLD", !posts, "only a program that passed replaces the file");
+        assert_eq!(
+            text == "OLD",
+            !posts,
+            "only a program that passed replaces the file"
+        );
     }
 }
 
@@ -55,12 +69,22 @@ fn an_edit_during_the_check_voids_it_and_the_check_runs_again() {
     background(&mut h, LONG);
     depth(&mut h, 28.0);
     let hold = &h.state().state.post_jobs.hold;
-    assert!(!hold.running() && hold.waiting() && hold.reading().is_none(), "the running check is void, a new one waits");
+    assert!(
+        !hold.running() && hold.waiting() && hold.reading().is_none(),
+        "the running check is void, a new one waits"
+    );
     drop(release);
     h.run_steps(5);
-    assert_eq!((starts(&h), line(&h).as_str()), (1, "Verification: checking"));
+    assert_eq!(
+        (starts(&h), line(&h).as_str()),
+        (1, "Verification: checking")
+    );
     h.state_mut().state.post_jobs.hold.debounce = Duration::ZERO;
     settle_hold(&mut h);
     assert_eq!(starts(&h), 2, "the check ran again");
-    assert!(line(&h) != "Verification: checking" && line(&h) != "Verification: passed", "{}", line(&h));
+    assert!(
+        line(&h) != "Verification: checking" && line(&h) != "Verification: passed",
+        "{}",
+        line(&h)
+    );
 }

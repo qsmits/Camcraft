@@ -32,7 +32,7 @@ use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
-use camcraft_app::geometry::{feature, IDENTITY_Q, Mesh, Point3, Triangle};
+use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, feature};
 use camcraft_app::machine::{AxisLimits, Coolant, LiveToolCodes, Machine};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
@@ -50,7 +50,15 @@ const MILLTURN: &str = "Mill-turn";
 
 /// The turned bar's meridian (rho, s): wall r6 with an interior
 /// cylindrical band (the rings at -8 and 2), shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 7] = [(0.0, -16.0), (6.0, -16.0), (6.0, -8.0), (6.0, 2.0), (5.0, 8.0), (5.0, 16.0), (0.0, 16.0)];
+const MERIDIAN: [(f64, f64); 7] = [
+    (0.0, -16.0),
+    (6.0, -16.0),
+    (6.0, -8.0),
+    (6.0, 2.0),
+    (5.0, 8.0),
+    (5.0, 16.0),
+    (0.0, 16.0),
+];
 
 /// The bar revolved about `axis` (0 = world X, laid; 2 = world Z,
 /// standing), 72 facets around, centred on the origin.
@@ -84,7 +92,7 @@ fn bar(axis: usize) -> Vec<Triangle> {
 // The Rotary Flow params fixture lives in its own file (the 400-line law).
 #[path = "rotary_flow_band/flow_params.rs"]
 mod flow_params;
-use flow_params::{flow};
+use flow_params::flow;
 
 /// The band's guide chains: the model's RING chains - the long
 /// closed chains whose points all stand at ONE station each. A
@@ -98,14 +106,31 @@ fn band_picks(world: &World, axis: usize, stations: &[f64]) -> SrcRef {
         .into_iter()
         .filter_map(|c| {
             let pts = feature::chain_points(&f, &c);
-            let on_band = stations.iter().any(|&st| pts.iter().all(|p| (p[axis] - st).abs() < 1e-4))
+            let on_band = stations
+                .iter()
+                .any(|&st| pts.iter().all(|p| (p[axis] - st).abs() < 1e-4))
                 && pts.len() >= 10;
             let n = pts.len() as f64;
-            let key = pts.iter().fold([0.0f64; 3], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]);
-            on_band.then(|| (key, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+            let key = pts.iter().fold([0.0f64; 3], |a, p| {
+                [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]
+            });
+            on_band.then(|| {
+                (
+                    key,
+                    GeoSel {
+                        entity: "bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
-    items.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]).then(a.0[1].total_cmp(&b.0[1])).then(a.0[2].total_cmp(&b.0[2])));
+    items.sort_by(|a, b| {
+        a.0[0]
+            .total_cmp(&b.0[0])
+            .then(a.0[1].total_cmp(&b.0[1]))
+            .then(a.0[2].total_cmp(&b.0[2]))
+    });
     assert!(!items.is_empty(), "the band's ring chains must exist");
     SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect())
 }
@@ -121,7 +146,13 @@ fn build_at(axis: usize, params: OpParams, machine: Option<&str>, stations: &[f6
 
 /// [`build_at`] with the stock's own diameter (a part whose lobes
 /// stand proud of a d12 cylinder).
-fn build_stocked(axis: usize, params: OpParams, machine: Option<&str>, stations: &[f64], dia: f64) -> World {
+fn build_stocked(
+    axis: usize,
+    params: OpParams,
+    machine: Option<&str>,
+    stations: &[f64],
+    dia: f64,
+) -> World {
     build_with(
         axis,
         bar(axis),
@@ -139,9 +170,19 @@ fn build_stocked(axis: usize, params: OpParams, machine: Option<&str>, stations:
 /// [`build_at`] on a hand-built bench machine instead of a registry
 /// name: the standing bar on the bench's spindle C line.
 fn build_on(params: OpParams, machine: Machine) -> World {
-    build_with(2, bar(2), params, |world, h| {
-        h.execute(world, LoadMachine::new(world, "millturn.mch".into(), Some(machine)).expect("bench"));
-    }, &[2.0, 8.0], 12.0)
+    build_with(
+        2,
+        bar(2),
+        params,
+        |world, h| {
+            h.execute(
+                world,
+                LoadMachine::new(world, "millturn.mch".into(), Some(machine)).expect("bench"),
+            );
+        },
+        &[2.0, 8.0],
+        12.0,
+    )
 }
 
 fn build_with(
@@ -154,22 +195,50 @@ fn build_with(
 ) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     load(&world, &mut h);
     let loc = if axis == 0 {
-        Location { pos: Point3::new(-16.0, 0.0, 0.0), rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) }
+        Location {
+            pos: Point3::new(-16.0, 0.0, 0.0),
+            rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+        }
     } else {
-        Location { pos: Point3::new(0.0, 0.0, -16.0), rot: IDENTITY_Q }
+        Location {
+            pos: Point3::new(0.0, 0.0, -16.0),
+            rot: IDENTITY_Q,
+        }
     };
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Cylinder { diameter: stock_dia, height: 32.0 }, loc).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Cylinder {
+                diameter: stock_dia,
+                height: 32.0,
+            },
+            loc,
+        )
+        .expect("stock"),
     );
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
     h.execute(
         &world,
-        CreateOperation::new(&world, "OP", "BN-0600", band_picks(&world, axis, stations), params).expect("create"),
+        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "OP",
+            "BN-0600",
+            band_picks(&world, axis, stations),
+            params,
+        )
+        .expect("create"),
     );
     world
 }
@@ -193,14 +262,19 @@ fn h_generate(world: &World) {
 
 fn moves(world: &World) -> Vec<camcraft_app::cl::Move> {
     let e = model::find_by_name(world, "OP").expect("op");
-    model::toolpath_of(world, &e).expect("a cached path").path.moves
+    model::toolpath_of(world, &e)
+        .expect("a cached path")
+        .path
+        .moves
 }
 
 /// The path's stated C range (deg), for the travel assertions.
 fn c_range(ms: &[camcraft_app::cl::Move]) -> (f64, f64) {
     ms.iter()
         .filter_map(|m| m.rotary)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c), h.max(c)))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| {
+            (l.min(c), h.max(c))
+        })
 }
 
 /// A bench shaped like millturn.mch's spindle: a C about Z with
@@ -210,11 +284,26 @@ fn bench(travel: (f64, f64), c_rate: Option<f64>) -> Machine {
         model: "Bench mill-turn".into(),
         kind: Some("mill-turn".into()),
         spindle_max: Some(6000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         axes: vec![
-            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Z".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
             AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -290,19 +379,35 @@ fn the_band_generates_on_the_stated_a_and_cuts_radially() {
 #[test]
 fn the_millturns_spindle_c_unwinds_a_full_ring_band_at_its_radial_links() {
     let world = world_for(2, flow(None, 25.0), Some(MILLTURN));
-    assert!(is_ok(&world), "the band generates and unwinds on the spindle C");
+    assert!(
+        is_ok(&world),
+        "the band generates and unwinds on the spindle C"
+    );
     let ms = moves(&world);
     let (lo, hi) = c_range(&ms);
-    assert!(lo >= -360.0 - 1e-9 && hi <= 360.0 + 1e-9, "every C inside the travel: {lo}..{hi}");
+    assert!(
+        lo >= -360.0 - 1e-9 && hi <= 360.0 + 1e-9,
+        "every C inside the travel: {lo}..{hi}"
+    );
     for w in ms.windows(2) {
         assert_eq!(w[0].to, w[1].from, "the chain holds through the rewinds");
     }
-    let worst = ms.windows(2).filter_map(|w| Some((w[1].rotary? - w[0].rotary?).abs())).fold(0.0, f64::max);
-    assert!(worst < 90.0, "C stays continuous through the rewinds, worst {worst}");
+    let worst = ms
+        .windows(2)
+        .filter_map(|w| Some((w[1].rotary? - w[0].rotary?).abs()))
+        .fold(0.0, f64::max);
+    assert!(
+        worst < 90.0,
+        "C stays continuous through the rewinds, worst {worst}"
+    );
     // The passes still wind whole turns (a multi-pass band), and the
     // rewinds ride as orbit rapids on the retract cylinder - tip
     // radius 25 less the 3 mm ball - spanning whole turns of C.
-    let fed: f64 = ms.iter().filter(|m| m.kind == MoveKind::Feed).filter_map(|m| m.rotary).fold(0.0, |a, c| a.max(c.abs()));
+    let fed: f64 = ms
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .filter_map(|m| m.rotary)
+        .fold(0.0, |a, c| a.max(c.abs()));
     assert!(fed >= 300.0, "the band's passes wind C, widest {fed}");
     let on_cyl = |m: &Move| {
         m.kind == MoveKind::Rapid
@@ -314,7 +419,10 @@ fn the_millturns_spindle_c_unwinds_a_full_ring_band_at_its_radial_links() {
     let mut best_run = 0.0f64;
     let mut run: Vec<&Move> = Vec::new();
     let flush = |run: &mut Vec<&Move>, best: &mut f64| {
-        if let (Some(first), Some(last)) = (run.first().and_then(|m| m.rotary), run.last().and_then(|m| m.rotary)) {
+        if let (Some(first), Some(last)) = (
+            run.first().and_then(|m| m.rotary),
+            run.last().and_then(|m| m.rotary),
+        ) {
             *best = best.max((last - first).abs());
         }
         run.clear();
@@ -327,7 +435,10 @@ fn the_millturns_spindle_c_unwinds_a_full_ring_band_at_its_radial_links() {
         }
     }
     flush(&mut run, &mut best_run);
-    assert!(best_run >= 300.0, "a rewind orbits a whole turn on the link cylinder, widest run {best_run}");
+    assert!(
+        best_run >= 300.0,
+        "a rewind orbits a whole turn on the link cylinder, widest run {best_run}"
+    );
     // The verify's own read still answers the machine's stated line
     // for the sheet and the axis pick.
     let e = model::find_by_name(&world, "OP").expect("op");
@@ -342,9 +453,15 @@ fn the_millturns_spindle_c_unwinds_a_full_ring_band_at_its_radial_links() {
 fn a_flow_rewind_without_a_stated_c_rate_is_refused_by_name() {
     let world = build_on(flow(None, 25.0), bench((-360.0, 360.0), None));
     let err = generate_err_text(&world, "OP");
-    assert!(err.contains("Rotary Flow") && err.contains("states a C travel but no C rate"), "{err}");
+    assert!(
+        err.contains("Rotary Flow") && err.contains("states a C travel but no C rate"),
+        "{err}"
+    );
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "a refused band leaves no path");
+    assert!(
+        model::toolpath_of(&world, &e).is_none(),
+        "a refused band leaves no path"
+    );
 }
 
 /// The single-cut stretch the radial rewind cannot answer: one flow
@@ -355,9 +472,15 @@ fn a_flow_rewind_without_a_stated_c_rate_is_refused_by_name() {
 fn a_flow_pass_wider_than_the_stated_travel_refuses_by_name() {
     let world = build_on(flow(None, 25.0), bench((-90.0, 90.0), Some(6000.0)));
     let err = generate_err_text(&world, "OP");
-    assert!(err.contains("Rotary Flow") && err.contains("no clear link stands inside it"), "{err}");
+    assert!(
+        err.contains("Rotary Flow") && err.contains("no clear link stands inside it"),
+        "{err}"
+    );
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "a refused band leaves no path");
+    assert!(
+        model::toolpath_of(&world, &e).is_none(),
+        "a refused band leaves no path"
+    );
 }
 
 #[test]
@@ -380,7 +503,10 @@ fn the_band_generates_and_a_buried_radius_is_refused_by_name() {
         "{err}"
     );
     let e = model::find_by_name(&buried, "OP").expect("op");
-    assert!(model::toolpath_of(&buried, &e).is_none(), "a refused band leaves no path");
+    assert!(
+        model::toolpath_of(&buried, &e).is_none(),
+        "a refused band leaves no path"
+    );
 }
 
 #[test]
@@ -400,7 +526,10 @@ fn three_ring_chains_cut_two_bands_and_the_boundary_once() {
     h_generate(&world);
     assert!(is_ok(&world), "three ordered rings machine two bands");
     let e = model::find_by_name(&world, "OP").expect("op");
-    let notes = model::toolpath_of(&world, &e).expect("a cached path").path.notes;
+    let notes = model::toolpath_of(&world, &e)
+        .expect("a cached path")
+        .path
+        .notes;
     let ms = moves(&world);
     let ls: Vec<Point3> = ms
         .iter()
@@ -423,10 +552,25 @@ fn three_ring_chains_cut_two_bands_and_the_boundary_once() {
     let counts: Vec<usize> = notes
         .iter()
         .filter(|n| n.contains("flow passes"))
-        .filter_map(|n| n.split(';').nth(1)?.split(" flow passes").next()?.trim().parse().ok())
+        .filter_map(|n| {
+            n.split(';')
+                .nth(1)?
+                .split(" flow passes")
+                .next()?
+                .trim()
+                .parse()
+                .ok()
+        })
         .collect();
-    assert_eq!(counts.len(), 2, "the notes do not state two bands: {notes:?}");
-    assert!(counts[0] >= 4 && counts[1] >= 4, "the bands divided thin: {notes:?}");
+    assert_eq!(
+        counts.len(),
+        2,
+        "the notes do not state two bands: {notes:?}"
+    );
+    assert!(
+        counts[0] >= 4 && counts[1] >= 4,
+        "the bands divided thin: {notes:?}"
+    );
     assert_eq!(
         ls.len(),
         counts[0] + counts[1],
@@ -446,7 +590,9 @@ fn three_ring_chains_cut_two_bands_and_the_boundary_once() {
         "the notes do not state the sense normalization: {notes:?}"
     );
     assert!(
-        notes.iter().any(|n| n.contains("boundary chain shared with band 1")),
+        notes
+            .iter()
+            .any(|n| n.contains("boundary chain shared with band 1")),
         "the notes do not state the shared boundary: {notes:?}"
     );
 }
@@ -457,7 +603,13 @@ fn three_ring_chains_cut_two_bands_and_the_boundary_once() {
 /// end agree with the stated X; the angled face is the minority the
 /// scoped judge sets aside.
 fn miter_bar() -> Vec<Triangle> {
-    let meridian: [(f64, f64); 5] = [(0.0, -16.0), (6.0, -16.0), (6.0, 0.0), (6.0, 8.0), (0.0, 22.0)];
+    let meridian: [(f64, f64); 5] = [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, 0.0),
+        (6.0, 8.0),
+        (0.0, 22.0),
+    ];
     let pt = |rho: f64, s: f64, j: usize| {
         let th = TAU * j as f64 / 48.0;
         Point3::new(s, rho * th.cos(), rho * th.sin())
@@ -499,7 +651,10 @@ fn screw_rotor() -> Vec<Triangle> {
     for thi in 0..nth {
         let tk = (thi + 1) % nth;
         for st in 0..nx {
-            let (x0, x1) = (-16.0 + 32.0 * st as f64 / nx as f64, -16.0 + 32.0 * (st + 1) as f64 / nx as f64);
+            let (x0, x1) = (
+                -16.0 + 32.0 * st as f64 / nx as f64,
+                -16.0 + 32.0 * (st + 1) as f64 / nx as f64,
+            );
             let (a1, a2, b1, b2) = (pt(thi, x0), pt(tk, x0), pt(thi, x1), pt(tk, x1));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
@@ -510,7 +665,11 @@ fn screw_rotor() -> Vec<Triangle> {
         for thi in 0..nth {
             let tk = (thi + 1) % nth;
             let (a, b) = (pt(thi, x), pt(tk, x));
-            f.push(if outward { Triangle::new(c, a, b) } else { Triangle::new(c, b, a) });
+            f.push(if outward {
+                Triangle::new(c, a, b)
+            } else {
+                Triangle::new(c, b, a)
+            });
         }
     };
     cap(&mut f, -16.0, false);
@@ -531,9 +690,19 @@ fn miter_picks(world: &World) -> SrcRef {
             let pts = feature::chain_points(&f, &c);
             let ring = c.closed
                 && pts.len() >= 40
-                && pts.iter().all(|p| ((p[1] * p[1] + p[2] * p[2]).sqrt() - 6.0).abs() < 1e-6)
+                && pts
+                    .iter()
+                    .all(|p| ((p[1] * p[1] + p[2] * p[2]).sqrt() - 6.0).abs() < 1e-6)
                 && pts.iter().all(|p| (p[0] - pts[0][0]).abs() < 1e-6);
-            ring.then(|| (pts[0][0], GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+            ring.then(|| {
+                (
+                    pts[0][0],
+                    GeoSel {
+                        entity: "bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
     items.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -565,7 +734,15 @@ fn screw_picks(world: &World) -> SrcRef {
                 && pts.iter().any(|p| p[0] > 15.0)
                 && r1 - r0 < 1e-3;
             let a0 = pts[0][1].atan2(pts[0][2]);
-            helix.then(|| (a0, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+            helix.then(|| {
+                (
+                    a0,
+                    GeoSel {
+                        entity: "bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
     assert!(helixes.len() >= 2, "the screw's lobe helices must exist");
@@ -591,7 +768,11 @@ fn build_flow(
 ) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     if let Some(m) = machine {
         h.execute(&world, LoadMachine::builtin(&world, m).expect("machine"));
@@ -600,7 +781,10 @@ fn build_flow(
         &world,
         SetStock::new(
             &world,
-            StockShape::Cylinder { diameter: 14.0, height: 32.0 },
+            StockShape::Cylinder {
+                diameter: 14.0,
+                height: 32.0,
+            },
             Location {
                 pos: Point3::new(-16.0, 0.0, 0.0),
                 rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
@@ -608,9 +792,15 @@ fn build_flow(
         )
         .expect("stock"),
     );
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
+    );
     let src = picks(&world);
-    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", src, params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "OP", "BN-0600", src, params).expect("create"),
+    );
     world
 }
 
@@ -621,9 +811,17 @@ fn the_miter_cylinders_band_generates_on_the_stated_axis() {
     // end face aside the way the lathe fit learned - the wall's own
     // axis is the stated X - and the band generates on the op's own
     // statement.
-    let world = build_flow(miter_bar(), miter_picks, flow(Some([1.0, 0.0, 0.0]), 25.0), None);
+    let world = build_flow(
+        miter_bar(),
+        miter_picks,
+        flow(Some([1.0, 0.0, 0.0]), 25.0),
+        None,
+    );
     h_generate(&world);
-    assert!(is_ok(&world), "the miter cylinder's band generates on the stated axis");
+    assert!(
+        is_ok(&world),
+        "the miter cylinder's band generates on the stated axis"
+    );
     assert!(!moves(&world).is_empty(), "a path is cached");
 }
 
@@ -634,7 +832,10 @@ fn the_miter_cylinders_band_generates_on_the_machines_stated_line() {
     // the minority - the band generates.
     let world = build_flow(miter_bar(), miter_picks, flow(None, 25.0), Some(MICROARC));
     h_generate(&world);
-    assert!(is_ok(&world), "the miter cylinder's band generates on the machine's stated A");
+    assert!(
+        is_ok(&world),
+        "the miter cylinder's band generates on the machine's stated A"
+    );
 }
 
 #[test]
@@ -644,16 +845,28 @@ fn a_freeform_rotors_band_generates_on_the_stated_axis() {
     // 4-axis wording; the scoped judge reads it as the freeform it is
     // and the kernel machines the band - the radial drop reads the
     // lobes, and the swept-ball guard proves every move.
-    let world = build_flow(screw_rotor(), screw_picks, flow(Some([1.0, 0.0, 0.0]), 30.0), Some(MICROARC));
+    let world = build_flow(
+        screw_rotor(),
+        screw_picks,
+        flow(Some([1.0, 0.0, 0.0]), 30.0),
+        Some(MICROARC),
+    );
     h_generate(&world);
-    assert!(is_ok(&world), "the screw rotor's band generates on the stated axis");
+    assert!(
+        is_ok(&world),
+        "the screw rotor's band generates on the stated axis"
+    );
     assert!(!moves(&world).is_empty(), "a path is cached");
     // The verify frame reads the same stated line (the scoped
     // resolver), never none.
     let e = model::find_by_name(&world, "OP").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
     let read = fixture::rotary_axis_of(&world, &op).expect("the stated axis answers the verify");
-    assert_eq!(read.dir, [1.0, 0.0, 0.0], "the scoped verify frame reads the stated A");
+    assert_eq!(
+        read.dir,
+        [1.0, 0.0, 0.0],
+        "the scoped verify frame reads the stated A"
+    );
 }
 
 #[test]
@@ -664,9 +877,15 @@ fn a_stated_line_the_revolve_does_not_turn_about_refuses_the_flow_band() {
     // never a silent override.
     let world = build_at(0, flow(Some([0.0, 0.0, 1.0]), 25.0), None, &[2.0, 8.0]);
     let err = generate_err_text(&world, "OP");
-    assert!(err.contains("disagree with the stated rotary line"), "{err}");
+    assert!(
+        err.contains("disagree with the stated rotary line"),
+        "{err}"
+    );
     assert!(err.contains("they turn about their own axis"), "{err}");
     assert!(err.contains("Align the part on the stated line"), "{err}");
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "a refused band leaves no path");
+    assert!(
+        model::toolpath_of(&world, &e).is_none(),
+        "a refused band leaves no path"
+    );
 }

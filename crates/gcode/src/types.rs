@@ -4,7 +4,9 @@
 use camcraft_cl::cl::Toolpath;
 use camcraft_geometry::geometry::Point3;
 
-pub use crate::dialect::{Dialect, DwellUnit, IndexedA, ModalState, ParseOptions, ReferencePositions};
+pub use crate::dialect::{
+    Dialect, DwellUnit, IndexedA, ModalState, ParseOptions, ReferencePositions,
+};
 pub use crate::error::GcodeError;
 
 /// How `I`/`J`/`K` arc center words are interpreted.

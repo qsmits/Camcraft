@@ -30,7 +30,7 @@
 
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 /// The ladder's opening traverse in its home plane: the index of the
 /// first move to replay and the plan point the program starts at. A
@@ -156,17 +156,25 @@ pub(super) fn radial_relink(
         }
     }
     let (Some(first), Some(last)) = (runs.first(), runs.last()) else {
-        return Err(GenError::Empty("the rotary raster left no pass to link".into()));
+        return Err(GenError::Empty(
+            "the rotary raster left no pass to link".into(),
+        ));
     };
     let (Some(b0), Some(end)) = (first.first().map(|m| m.from), last.last().map(|m| m.to)) else {
-        return Err(GenError::Empty("the rotary raster left no pass to link".into()));
+        return Err(GenError::Empty(
+            "the rotary raster left no pass to link".into(),
+        ));
     };
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let (mut ramped, mut kept) = (0usize, 0usize);
     let mut infeed = |run: &[Move], b: Point3| -> Result<Option<Point3>, GenError> {
         let Some(rp) = ramp else { return Ok(None) };
         let s = ramp_start(run, b, r, hop, rp)?;
-        if s.is_some() { ramped += 1 } else { kept += 1 }
+        if s.is_some() {
+            ramped += 1
+        } else {
+            kept += 1
+        }
         Ok(s)
     };
     let start = lift(b0, r, clear)?;
@@ -185,7 +193,8 @@ pub(super) fn radial_relink(
             // #1015: a link refused part-way hands back the passes
             // linked so far (planning frame; the caller carries it out).
             let s = infeed(run, b).map_err(|e| e.with_ghost_moves(&out))?;
-            link_into(&mut out, a, b, r, hop, feed, plunge_feed, s).map_err(|e| e.with_ghost_moves(&out))?;
+            link_into(&mut out, a, b, r, hop, feed, plunge_feed, s)
+                .map_err(|e| e.with_ghost_moves(&out))?;
         }
         out.extend(run.iter().cloned());
     }
@@ -208,14 +217,26 @@ pub(super) fn radial_relink(
 /// the pass. Some only when the ball centre's whole ramp is proved
 /// clear of the part ([`super::entry_ramp::segment_clear`]); None keeps
 /// the radial plunge (no axial travel, nothing to drop, or no proof).
-fn ramp_start(run: &[Move], b: Point3, r: f64, hop: f64, rp: Ramp<'_>) -> Result<Option<Point3>, GenError> {
+fn ramp_start(
+    run: &[Move],
+    b: Point3,
+    r: f64,
+    hop: f64,
+    rp: Ramp<'_>,
+) -> Result<Option<Point3>, GenError> {
     use super::entry_ramp::{boxes, ramp_run, segment_clear};
-    let Some(dx) = run.iter().map(|m| m.to.x - m.from.x).find(|d| d.abs() > 1e-9) else {
+    let Some(dx) = run
+        .iter()
+        .map(|m| m.to.x - m.from.x)
+        .find(|d| d.abs() > 1e-9)
+    else {
         return Ok(None);
     };
     let ub = lift(b, r, hop)?;
     let rho_b = b.y.hypot(b.z + r);
-    let Some(l) = ramp_run(hop + r - rho_b, rp.deg) else { return Ok(None) };
+    let Some(l) = ramp_run(hop + r - rho_b, rp.deg) else {
+        return Ok(None);
+    };
     let s = Point3::new(ub.x - dx.signum() * l, ub.y, ub.z);
     if !(s.x >= rp.span.0 && s.x <= rp.span.1) {
         return Ok(None);
@@ -245,9 +266,14 @@ fn link_into(
     out.push(Move::new(MoveKind::Feed, a, ua, Some(feed)));
     let rc = hop + r;
     let (pa, pb) = (polar(ua, r), polar(ub, r));
-    let dphi = (pb.1 - pa.1 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+    let dphi = (pb.1 - pa.1 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+        - std::f64::consts::PI;
     let cap = 2.0 * (1.0 - (ARC_FIT_TOL / rc).min(2.0)).clamp(-1.0, 1.0).acos();
-    let n = if cap > 1e-12 { (dphi.abs() / cap).ceil() as usize } else { 1 };
+    let n = if cap > 1e-12 {
+        (dphi.abs() / cap).ceil() as usize
+    } else {
+        1
+    };
     let n = n.clamp(1, 8192);
     let mut at = ua;
     for j in 1..=n {
@@ -263,7 +289,11 @@ fn link_into(
             at = to;
         }
     }
-    let kind = if ramp.is_some() { MoveKind::Feed } else { MoveKind::Plunge };
+    let kind = if ramp.is_some() {
+        MoveKind::Feed
+    } else {
+        MoveKind::Plunge
+    };
     out.push(Move::new(kind, ub, b, Some(plunge_feed)));
     Ok(())
 }

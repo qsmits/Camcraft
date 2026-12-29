@@ -34,7 +34,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::index_swing::{Nose, MARGIN_MM};
+use super::index_swing::{MARGIN_MM, Nose};
 use crate::fixture::FixtureBox;
 use crate::fixture_chain::ChainMachine;
 use crate::machine::AxisLimits;
@@ -47,7 +47,11 @@ fn distance(p: [f64; 3], origin: [f64; 3], line: Option<[f64; 3]>) -> f64 {
     match line {
         None => v[0].hypot(v[1]).hypot(v[2]),
         Some(u) => {
-            let c = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]];
+            let c = [
+                v[1] * u[2] - v[2] * u[1],
+                v[2] * u[0] - v[0] * u[2],
+                v[0] * u[1] - v[1] * u[0],
+            ];
             c[0].hypot(c[1]).hypot(c[2])
         }
     }
@@ -75,7 +79,11 @@ pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
             for p in [t.a, t.b, t.c] {
                 let h = p.z - origin[2];
-                top = if h.is_finite() { top.max(h) } else { f64::INFINITY };
+                top = if h.is_finite() {
+                    top.max(h)
+                } else {
+                    f64::INFINITY
+                };
             }
         }
     }
@@ -84,7 +92,12 @@ pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -
 
 /// The farthest point of the setup's turning bodies from `line` (or,
 /// None, from `origin`), and their span along it.
-pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>) -> Swept {
+pub(super) fn swept(
+    world: &World,
+    declared: Option<&str>,
+    origin: [f64; 3],
+    line: Option<[f64; 3]>,
+) -> Swept {
     let bodies = turning_bodies(world, declared);
     let mut out = Swept { r: 0.0, span: None };
     for e in bodies {
@@ -92,12 +105,21 @@ pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], lin
             for p in [t.a, t.b, t.c] {
                 // A vertex nobody can place sweeps without bound: refused.
                 let d = distance([p.x, p.y, p.z], origin, line);
-                out.r = if d.is_finite() { out.r.max(d) } else { f64::INFINITY };
+                out.r = if d.is_finite() {
+                    out.r.max(d)
+                } else {
+                    f64::INFINITY
+                };
                 if let Some(u) = line {
-                    let a = (p.x - origin[0]) * u[0] + (p.y - origin[1]) * u[1] + (p.z - origin[2]) * u[2];
+                    let a = (p.x - origin[0]) * u[0]
+                        + (p.y - origin[1]) * u[1]
+                        + (p.z - origin[2]) * u[2];
                     // A non-finite one already made `r` infinite: every check strikes.
                     if a.is_finite() {
-                        out.span = Some(out.span.map_or((a, a), |(lo, hi): (f64, f64)| (lo.min(a), hi.max(a))));
+                        out.span = Some(
+                            out.span
+                                .map_or((a, a), |(lo, hi): (f64, f64)| (lo.min(a), hi.max(a))),
+                        );
                     }
                 }
             }
@@ -121,7 +143,11 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 fn norm(a: [f64; 3]) -> f64 {
@@ -133,7 +159,12 @@ fn norm(a: [f64; 3]) -> f64 {
 pub(super) fn turning_bodies(world: &World, declared: Option<&str>) -> Vec<Entity> {
     let mut bodies: Vec<Entity> = Vec::new();
     bodies.extend(setup::stock_entity(world, declared));
-    bodies.extend(model::model_entities(world).into_iter().filter(|(_, e)| setup_align::is_part(world, e)).map(|(_, e)| e));
+    bodies.extend(
+        model::model_entities(world)
+            .into_iter()
+            .filter(|(_, e)| setup_align::is_part(world, e))
+            .map(|(_, e)| e),
+    );
     bodies.extend(
         fixture::tagged(world, declared)
             .into_iter()
@@ -168,7 +199,12 @@ fn reach(cm: &ChainMachine, a: [f64; 3], o_c: [f64; 3], p: [f64; 3]) -> (f64, (f
 
 /// The setup's turning bodies swept on the chain about the A line of a
 /// setup whose WCS origin is `wcs`.
-pub(super) fn swept_chain(world: &World, declared: Option<&str>, wcs: [f64; 3], cm: &ChainMachine) -> ChainSweep {
+pub(super) fn swept_chain(
+    world: &World,
+    declared: Option<&str>,
+    wcs: [f64; 3],
+    cm: &ChainMachine,
+) -> ChainSweep {
     let [root, _] = cm.lines(wcs);
     let a = [root.origin.x, root.origin.y, root.origin.z];
     let mut out = Swept { r: 0.0, span: None };
@@ -177,14 +213,24 @@ pub(super) fn swept_chain(world: &World, declared: Option<&str>, wcs: [f64; 3], 
             for v in [t.a, t.b, t.c] {
                 let (r, (lo, hi)) = reach(cm, a, wcs, [v.x, v.y, v.z]);
                 // A vertex nobody can place sweeps without bound: refused.
-                out.r = if r.is_finite() { out.r.max(r) } else { f64::INFINITY };
+                out.r = if r.is_finite() {
+                    out.r.max(r)
+                } else {
+                    f64::INFINITY
+                };
                 if lo.is_finite() && hi.is_finite() {
-                    out.span = Some(out.span.map_or((lo, hi), |(l, h): (f64, f64)| (l.min(lo), h.max(hi))));
+                    out.span = Some(
+                        out.span
+                            .map_or((lo, hi), |(l, h): (f64, f64)| (l.min(lo), h.max(hi))),
+                    );
                 }
             }
         }
     }
-    ChainSweep { swept: out, origin: a }
+    ChainSweep {
+        swept: out,
+        origin: a,
+    }
 }
 
 /// The root rotary's `nose_to_axis` (#804), as the one-line clause reads it.
@@ -204,10 +250,16 @@ fn nose_of(a: &AxisLimits) -> Result<f64, Nose> {
 /// figure). Err (why): the mount does not resolve, or the setup states a
 /// pivot where the file states none, so the line the figure is read from
 /// is unknown.
-pub(super) fn mounted_nose(world: &World, declared: Option<&str>, a: &AxisLimits) -> Result<Result<f64, Nose>, String> {
+pub(super) fn mounted_nose(
+    world: &World,
+    declared: Option<&str>,
+    a: &AxisLimits,
+) -> Result<Result<f64, Nose>, String> {
     let nose = nose_of(a);
     crate::setup_trunnion::effective(world, declared)?;
-    let (Some(pivot), _) = crate::setup_trunnion::stated(world, declared) else { return Ok(nose) };
+    let (Some(pivot), _) = crate::setup_trunnion::stated(world, declared) else {
+        return Ok(nose);
+    };
     let Some(file) = a.pivot else {
         return Err(format!(
             "the setup states the trunnion {0} pivot, but the machine file states no {0}.pivot, so the line its nose_to_axis is read from is unknown",
@@ -237,11 +289,19 @@ pub(super) fn across_strike(
     let work: Vec<FixtureBox> = turning_bodies(world, declared)
         .iter()
         .filter_map(|e| model::entity_world_aabb(world, e))
-        .map(|b| FixtureBox { min: b.min, max: b.max })
+        .map(|b| FixtureBox {
+            min: b.min,
+            max: b.max,
+        })
         .collect();
     let b = model::entity_world_aabb(world, steel)?;
-    let fixed = [FixtureBox { min: b.min, max: b.max }];
-    let hit = crate::verify::chain_work_hits(&work, &fixed, &chain, MARGIN_MM).into_iter().next()?;
+    let fixed = [FixtureBox {
+        min: b.min,
+        max: b.max,
+    }];
+    let hit = crate::verify::chain_work_hits(&work, &fixed, &chain, MARGIN_MM)
+        .into_iter()
+        .next()?;
     let deg = |i: usize| hit.joints.get(i).map_or(f64::NAN, |t| t.to_degrees());
     Some(format!(
         "{name}: at move {} the turn to {} {:.3} {} {:.3} deg (physical) swings the work within {MARGIN_MM:.1} mm of \

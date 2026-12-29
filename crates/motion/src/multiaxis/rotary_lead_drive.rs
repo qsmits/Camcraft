@@ -43,8 +43,22 @@ impl<'m> Leads<'m> {
         tol: f64,
         kind: &'static str,
     ) -> Self {
-        let read = lead.radius().map(|radius| LeadRead { radius, hop, model, tol, column: None });
-        Leads { read, kind, band: None, pass: 0, tail: None, written: (0, 0), notes: Vec::new() }
+        let read = lead.radius().map(|radius| LeadRead {
+            radius,
+            hop,
+            model,
+            tol,
+            column: None,
+        });
+        Leads {
+            read,
+            kind,
+            band: None,
+            pass: 0,
+            tail: None,
+            written: (0, 0),
+            notes: Vec::new(),
+        }
     }
 
     /// Band `k` (1-based) begins: the notes count its passes from 1.
@@ -77,7 +91,11 @@ impl<'m> Leads<'m> {
     }
 
     /// The program's opening onto the pass `centres`.
-    pub(super) fn open(&mut self, emit: &mut Emitter<'_>, centres: &[Point3]) -> Result<(), GenError> {
+    pub(super) fn open(
+        &mut self,
+        emit: &mut Emitter<'_>,
+        centres: &[Point3],
+    ) -> Result<(), GenError> {
         let first = first_of(centres, self.kind)?;
         emit.aim(centres)?; // #7342: the plunge arrives under the first cut pose
         let Some(read) = self.read else {
@@ -98,7 +116,13 @@ impl<'m> Leads<'m> {
 
     /// The Lift link from `last` onto the pass `centres` over the `cyl`
     /// cylinder.
-    pub(super) fn link(&mut self, emit: &mut Emitter<'_>, last: Point3, centres: &[Point3], cyl: f64) -> Result<(), GenError> {
+    pub(super) fn link(
+        &mut self,
+        emit: &mut Emitter<'_>,
+        last: Point3,
+        centres: &[Point3],
+        cyl: f64,
+    ) -> Result<(), GenError> {
         let first = first_of(centres, self.kind)?;
         emit.aim(centres)?; // #7342: the plunge arrives under the first cut pose
         let Some(read) = self.read else {
@@ -118,7 +142,12 @@ impl<'m> Leads<'m> {
     }
 
     /// The retract off the pass just cut (ending at `last`) onto `cyl`.
-    pub(super) fn retract(&mut self, emit: &mut Emitter<'_>, last: Point3, cyl: f64) -> Result<(), GenError> {
+    pub(super) fn retract(
+        &mut self,
+        emit: &mut Emitter<'_>,
+        last: Point3,
+        cyl: f64,
+    ) -> Result<(), GenError> {
         self.leave(emit, Rise::Hop(cyl))?;
         emit.retract(last, cyl)
     }
@@ -146,14 +175,23 @@ impl<'m> Leads<'m> {
     }
 
     /// One pass's cut moves, as the emitter's `pass`.
-    pub(super) fn pass(&mut self, emit: &mut Emitter<'_>, centres: &[Point3]) -> Result<(), GenError> {
+    pub(super) fn pass(
+        &mut self,
+        emit: &mut Emitter<'_>,
+        centres: &[Point3],
+    ) -> Result<(), GenError> {
         emit.pass(centres)?;
         self.track(centres);
         Ok(())
     }
 
     /// The continuous spiral's cut moves, as the emitter's `pass_helix`.
-    pub(super) fn helix(&mut self, emit: &mut Emitter<'_>, centres: &[Point3], tol: f64) -> Result<(), GenError> {
+    pub(super) fn helix(
+        &mut self,
+        emit: &mut Emitter<'_>,
+        centres: &[Point3],
+        tol: f64,
+    ) -> Result<(), GenError> {
         emit.pass_helix(centres, tol)?;
         self.track(centres);
         Ok(())

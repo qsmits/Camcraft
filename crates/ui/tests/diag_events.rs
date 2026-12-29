@@ -22,7 +22,10 @@ struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Captured {
     fn text(&self) -> String {
-        self.0.lock().map(|v| String::from_utf8_lossy(&v).into_owned()).unwrap_or_default()
+        self.0
+            .lock()
+            .map(|v| String::from_utf8_lossy(&v).into_owned())
+            .unwrap_or_default()
     }
 }
 
@@ -57,17 +60,37 @@ fn subscriber(filter: &str, out: &Captured) -> impl tracing::Subscriber + Send +
 fn diag_lines_are_tracing_events_at_their_level() {
     let out = Captured::default();
     tracing::subscriber::with_default(subscriber("info", &out), || {
-        diag::warn(&format!("gpu: test adapter failed: {} - trying the next adapter", "no surface"));
+        diag::warn(&format!(
+            "gpu: test adapter failed: {} - trying the next adapter",
+            "no surface"
+        ));
         diag::info("headless: test adapter");
     });
     let text = out.text();
-    let warn = text.lines().find(|l| l.contains("gpu: test adapter failed: no surface")).unwrap_or("");
-    assert!(warn.contains("WARN") && warn.contains("camcraft_ui"), "the warning is a WARN event: {text}");
-    let info = text.lines().find(|l| l.contains("headless: test adapter")).unwrap_or("");
-    assert!(info.contains("INFO") && info.contains("camcraft_ui"), "the note is an INFO event: {text}");
+    let warn = text
+        .lines()
+        .find(|l| l.contains("gpu: test adapter failed: no surface"))
+        .unwrap_or("");
+    assert!(
+        warn.contains("WARN") && warn.contains("camcraft_ui"),
+        "the warning is a WARN event: {text}"
+    );
+    let info = text
+        .lines()
+        .find(|l| l.contains("headless: test adapter"))
+        .unwrap_or("");
+    assert!(
+        info.contains("INFO") && info.contains("camcraft_ui"),
+        "the note is an INFO event: {text}"
+    );
 
     let quiet = Captured::default();
-    tracing::subscriber::with_default(subscriber("camcraft_ui=warn", &quiet), || diag::info("headless: filtered out"));
+    tracing::subscriber::with_default(subscriber("camcraft_ui=warn", &quiet), || {
+        diag::info("headless: filtered out")
+    });
     let text = quiet.text();
-    assert!(!text.contains("filtered out"), "a note below the filter stays quiet: {text}");
+    assert!(
+        !text.contains("filtered out"),
+        "a note below the filter stays quiet: {text}"
+    );
 }

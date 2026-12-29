@@ -17,8 +17,12 @@ use camcraft_post::post::engine;
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
-    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
+    std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 fn post(stream: &str) -> engine::PostOutput {
@@ -58,7 +62,11 @@ ENDSECTION
 
 /// A cutting section of its own: an approach, one feed, a retract.
 fn mill_section(op: &str, tool: u32, reverse: bool) -> String {
-    let rev = if reverse { "PARAM MillSpindle reverse\n" } else { "" };
+    let rev = if reverse {
+        "PARAM MillSpindle reverse\n"
+    } else {
+        ""
+    };
     format!(
         "PARAM OperationName {op}
 PARAM SpindleSpeed 3000.000000
@@ -100,14 +108,22 @@ fn is_word(w: &str) -> bool {
     let mut c = w.chars();
     let letter = c.next().is_some_and(|l| l.is_ascii_uppercase());
     let rest = c.as_str();
-    letter && !rest.is_empty() && rest.trim_start_matches(['-', '+']).chars().all(|d| d.is_ascii_digit() || d == '.')
+    letter
+        && !rest.is_empty()
+        && rest
+            .trim_start_matches(['-', '+'])
+            .chars()
+            .all(|d| d.is_ascii_digit() || d == '.')
         && rest.parse::<f64>().is_ok()
 }
 
 fn assert_iso_words(program: &str) {
     for ws in blocks(program) {
         for w in &ws {
-            assert!(w == "%" || is_word(w), "`{w}` is no letter+number word:\n{program}");
+            assert!(
+                w == "%" || is_word(w),
+                "`{w}` is no letter+number word:\n{program}"
+            );
         }
     }
 }
@@ -122,30 +138,62 @@ fn a_rigid_tap_meets_a_spindle_started_clockwise_and_the_section_ends_m5() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = &out.program;
     let bs = blocks(p);
-    let start = index_of(&bs, |ws| ws.iter().any(|w| w == "S600") && ws.iter().any(|w| w == "M3"))
-        .unwrap_or_else(|| panic!("no `S600 M3` block:\n{p}"));
-    let tap = index_of(&bs, |ws| ws.first().is_some_and(|w| w == "G84")).unwrap_or_else(|| panic!("no G84:\n{p}"));
+    let start = index_of(&bs, |ws| {
+        ws.iter().any(|w| w == "S600") && ws.iter().any(|w| w == "M3")
+    })
+    .unwrap_or_else(|| panic!("no `S600 M3` block:\n{p}"));
+    let tap = index_of(&bs, |ws| ws.first().is_some_and(|w| w == "G84"))
+        .unwrap_or_else(|| panic!("no G84:\n{p}"));
     assert!(start < tap, "the spindle start comes after the tap:\n{p}");
-    let g43 = index_of(&bs, |ws| ws.first().is_some_and(|w| w == "G43")).unwrap_or_else(|| panic!("no G43:\n{p}"));
-    assert!(g43 < start, "the spindle starts before the length offset:\n{p}");
-    let stop = bs.iter().rposition(|ws| ws == &["M5"]).unwrap_or_else(|| panic!("no M5 block:\n{p}"));
+    let g43 = index_of(&bs, |ws| ws.first().is_some_and(|w| w == "G43"))
+        .unwrap_or_else(|| panic!("no G43:\n{p}"));
+    assert!(
+        g43 < start,
+        "the spindle starts before the length offset:\n{p}"
+    );
+    let stop = bs
+        .iter()
+        .rposition(|ws| ws == &["M5"])
+        .unwrap_or_else(|| panic!("no M5 block:\n{p}"));
     assert!(stop > tap, "no M5 after the tap:\n{p}");
-    assert!(!bs.iter().flatten().any(|w| w == "M4"), "a right-hand tap never runs M4:\n{p}");
+    assert!(
+        !bs.iter().flatten().any(|w| w == "M4"),
+        "a right-hand tap never runs M4:\n{p}"
+    );
     assert_iso_words(p);
 }
 
 #[test]
 fn a_left_hand_cut_mill_starts_m4_and_the_next_section_m3_again() {
-    let stream = format!("{HEAD}{}{}", mill_section("Left", 4, true), mill_section("Right", 5, false));
+    let stream = format!(
+        "{HEAD}{}{}",
+        mill_section("Left", 4, true),
+        mill_section("Right", 5, false)
+    );
     let out = post(&stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = &out.program;
     let bs = blocks(p);
-    let starts: Vec<&Vec<String>> = bs.iter().filter(|ws| ws.iter().any(|w| w == "S3000")).collect();
+    let starts: Vec<&Vec<String>> = bs
+        .iter()
+        .filter(|ws| ws.iter().any(|w| w == "S3000"))
+        .collect();
     assert_eq!(starts.len(), 2, "{p}");
-    assert_eq!(starts[0], &vec!["S3000".to_string(), "M4".to_string()], "{p}");
-    assert_eq!(starts[1], &vec!["S3000".to_string(), "M3".to_string()], "{p}");
-    assert_eq!(bs.iter().filter(|ws| *ws == &["M5"]).count(), 2, "one M5 per section:\n{p}");
+    assert_eq!(
+        starts[0],
+        &vec!["S3000".to_string(), "M4".to_string()],
+        "{p}"
+    );
+    assert_eq!(
+        starts[1],
+        &vec!["S3000".to_string(), "M3".to_string()],
+        "{p}"
+    );
+    assert_eq!(
+        bs.iter().filter(|ws| *ws == &["M5"]).count(),
+        2,
+        "one M5 per section:\n{p}"
+    );
     assert_iso_words(p);
 }
 
@@ -166,10 +214,19 @@ fn no_mazak_program_carries_the_multi_letter_spindle_words() {
         if path.extension().and_then(|x| x.to_str()) != Some("nc") {
             continue;
         }
-        let text = std::fs::read_to_string(&path).expect("golden").replace("\r\n", "\n");
-        let plain: String =
-            text.lines().filter(|l| !l.contains('#') && !l.contains('[')).collect::<Vec<_>>().join("\n");
-        assert!(!text.contains("MOTON") && !text.contains("MOTOFF"), "{}", path.display());
+        let text = std::fs::read_to_string(&path)
+            .expect("golden")
+            .replace("\r\n", "\n");
+        let plain: String = text
+            .lines()
+            .filter(|l| !l.contains('#') && !l.contains('['))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !text.contains("MOTON") && !text.contains("MOTOFF"),
+            "{}",
+            path.display()
+        );
         assert_iso_words(&plain);
         seen += 1;
     }

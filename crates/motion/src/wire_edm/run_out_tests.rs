@@ -8,7 +8,13 @@ use super::*;
 /// 100 x 50 plate, and optionally a rib along X at `y0..y1` over `x0..x1`.
 fn stock(rib: Option<(f64, f64, f64, f64)>) -> Region {
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
-        Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap()
     };
     let mut loops = vec![rect(0.0, 0.0, 100.0, 50.0)];
     loops.extend(rib.map(|(x0, y0, x1, y1)| rect(x0, y0, x1, y1)));
@@ -43,8 +49,13 @@ fn cut_off() -> Vec<Vec<Point2>> {
 fn a_run_out_through_a_rib_thinner_than_the_kerf_is_refused_by_name() {
     let rib = stock(Some((0.0, 50.6, 100.0, 50.8)));
     for side in [WireSide::Right, WireSide::Left, WireSide::Centre] {
-        let why = wire_contour(&[], &cut_off(), &params(side, rib.clone(), 1.0)).expect_err("a run-out through stock never generates").to_string();
-        assert!(why.contains("wire's run-out near") && why.contains("crosses the stock"), "{side:?}: {why}");
+        let why = wire_contour(&[], &cut_off(), &params(side, rib.clone(), 1.0))
+            .expect_err("a run-out through stock never generates")
+            .to_string();
+        assert!(
+            why.contains("wire's run-out near") && why.contains("crosses the stock"),
+            "{side:?}: {why}"
+        );
     }
 }
 
@@ -56,7 +67,9 @@ fn a_rib_thinner_than_one_sample_step_on_the_run_out_line_is_refused() {
     for i in 0..12 {
         let y0 = 100.0 + 0.05 * f64::from(i);
         let rib = stock(Some((0.0, y0, 100.0, y0 + 0.5)));
-        let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, rib, 100.0)).expect_err("refused").to_string();
+        let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, rib, 100.0))
+            .expect_err("refused")
+            .to_string();
         assert!(why.contains("crosses the stock"), "rib at Y{y0}: {why}");
     }
 }
@@ -65,7 +78,9 @@ fn a_rib_thinner_than_one_sample_step_on_the_run_out_line_is_refused() {
 #[test]
 fn a_rib_on_the_threading_line_is_refused() {
     let rib = stock(Some((0.0, -0.8, 100.0, -0.6)));
-    let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, rib, 1.0)).expect_err("refused").to_string();
+    let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, rib, 1.0))
+        .expect_err("refused")
+        .to_string();
     assert!(why.contains("crosses the stock"), "{why}");
 }
 
@@ -76,11 +91,15 @@ fn a_rib_on_the_threading_line_is_refused() {
 fn a_rib_closer_than_the_kerf_offset_to_the_run_end_is_refused() {
     let past_end = stock(Some((0.0, 50.1, 100.0, 50.3)));
     for side in [WireSide::Right, WireSide::Left, WireSide::Centre] {
-        let why = wire_contour(&[], &cut_off(), &params(side, past_end.clone(), 1.0)).expect_err("refused").to_string();
+        let why = wire_contour(&[], &cut_off(), &params(side, past_end.clone(), 1.0))
+            .expect_err("refused")
+            .to_string();
         assert!(why.contains("crosses the stock"), "{side:?}: {why}");
     }
     let before_start = stock(Some((0.0, -0.3, 100.0, -0.1)));
-    let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, before_start, 1.0)).expect_err("refused").to_string();
+    let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, before_start, 1.0))
+        .expect_err("refused")
+        .to_string();
     assert!(why.contains("crosses the stock"), "{why}");
 }
 
@@ -89,21 +108,42 @@ fn a_rib_closer_than_the_kerf_offset_to_the_run_end_is_refused() {
 #[test]
 fn a_rib_beside_the_run_out_line_still_passes() {
     let plain = wire_contour(&[], &cut_off(), &params(WireSide::Right, stock(None), 1.0)).unwrap();
-    let beside = wire_contour(&[], &cut_off(), &params(WireSide::Right, stock(Some((70.0, 50.6, 100.0, 50.8))), 1.0)).unwrap();
+    let beside = wire_contour(
+        &[],
+        &cut_off(),
+        &params(WireSide::Right, stock(Some((70.0, 50.6, 100.0, 50.8))), 1.0),
+    )
+    .unwrap();
     // The run-out's bisection reads a different distance field, so the
     // end points agree to rounding, not to the bit.
     assert_eq!(plain.moves.len(), beside.moves.len());
     for (a, b) in plain.moves.iter().zip(&beside.moves) {
-        assert!((a.from.x - b.from.x).abs() < 1e-9 && (a.from.y - b.from.y).abs() < 1e-9, "{a:?} {b:?}");
-        assert!((a.to.x - b.to.x).abs() < 1e-9 && (a.to.y - b.to.y).abs() < 1e-9, "{a:?} {b:?}");
+        assert!(
+            (a.from.x - b.from.x).abs() < 1e-9 && (a.from.y - b.from.y).abs() < 1e-9,
+            "{a:?} {b:?}"
+        );
+        assert!(
+            (a.to.x - b.to.x).abs() < 1e-9 && (a.to.y - b.to.y).abs() < 1e-9,
+            "{a:?} {b:?}"
+        );
     }
     // A slanted plate edge: the wire stands inside the kerf at the run's
     // end (the lead piece) and still runs out.
-    let slant = Region::new(vec![Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(100.0, 0.0), Point2::new(100.0, 60.0), Point2::new(0.0, 40.0)]).unwrap()]).unwrap();
+    let slant = Region::new(vec![
+        Loop::new(vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(100.0, 0.0),
+            Point2::new(100.0, 60.0),
+            Point2::new(0.0, 40.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap();
     let edge_y = 40.0 + 0.2 * 60.0;
     let run = vec![vec![Point2::new(60.0, 0.0), Point2::new(60.0, edge_y)]];
     for side in [WireSide::Right, WireSide::Left] {
-        wire_contour(&[], &run, &params(side, slant.clone(), 1.0)).unwrap_or_else(|e| panic!("{side:?}: {e}"));
+        wire_contour(&[], &run, &params(side, slant.clone(), 1.0))
+            .unwrap_or_else(|e| panic!("{side:?}: {e}"));
     }
 }
 
@@ -122,7 +162,11 @@ fn wire_x(side: WireSide) -> f64 {
 /// the plate's edge to Y55. The wire centre never enters it.
 fn beside(side: WireSide, gap: f64, plus: bool) -> Region {
     let x = wire_x(side);
-    let (x0, x1) = if plus { (x + gap, x + gap + 5.0) } else { (x - gap - 5.0, x - gap) };
+    let (x0, x1) = if plus {
+        (x + gap, x + gap + 5.0)
+    } else {
+        (x - gap - 5.0, x - gap)
+    };
     stock(Some((x0, 50.6, x1, 55.0)))
 }
 
@@ -137,7 +181,8 @@ fn a_body_beside_the_run_out_within_the_kerf_offset_is_refused_by_name() {
                 .expect_err("a kerf that burns a second body never generates")
                 .to_string();
             assert!(
-                why.contains("wire's kerf beside the run-out near") && why.contains("closer to the run-out line than the kerf offset"),
+                why.contains("wire's kerf beside the run-out near")
+                    && why.contains("closer to the run-out line than the kerf offset"),
                 "{side:?} plus={plus}: {why}"
             );
         }
@@ -149,10 +194,19 @@ fn a_body_beside_the_run_out_within_the_kerf_offset_is_refused_by_name() {
 fn a_body_beside_the_threading_line_within_the_kerf_offset_is_refused() {
     for plus in [true, false] {
         let x = wire_x(WireSide::Right);
-        let (x0, x1) = if plus { (x + 0.1, x + 5.1) } else { (x - 5.1, x - 0.1) };
+        let (x0, x1) = if plus {
+            (x + 0.1, x + 5.1)
+        } else {
+            (x - 5.1, x - 0.1)
+        };
         let body = stock(Some((x0, -5.0, x1, -0.6)));
-        let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, body, 1.0)).expect_err("refused").to_string();
-        assert!(why.contains("wire's kerf beside the run-out near"), "plus={plus}: {why}");
+        let why = wire_contour(&[], &cut_off(), &params(WireSide::Right, body, 1.0))
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            why.contains("wire's kerf beside the run-out near"),
+            "plus={plus}: {why}"
+        );
     }
 }
 
@@ -163,7 +217,9 @@ fn a_body_beside_the_threading_line_within_the_kerf_offset_is_refused() {
 fn a_sliver_wholly_inside_the_kerf_band_is_refused() {
     let x = wire_x(WireSide::Centre);
     let sliver = stock(Some((x + 0.05, 50.6, x + 0.10, 50.9)));
-    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, sliver, 1.0)).expect_err("refused").to_string();
+    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, sliver, 1.0))
+        .expect_err("refused")
+        .to_string();
     assert!(why.contains("wire's kerf beside the run-out near"), "{why}");
 }
 
@@ -174,11 +230,28 @@ fn a_sliver_wholly_inside_the_kerf_band_is_refused() {
 fn more_outline_points_in_the_kerf_band_than_the_check_judges_is_refused() {
     let x = wire_x(WireSide::Centre);
     let mut saw = vec![Point2::new(x + 5.0, 55.0), Point2::new(x + 5.0, 50.6)];
-    saw.extend((0..600).map(|i| Point2::new(x + if i % 2 == 0 { 0.05 } else { 0.06 }, 50.6 + 4.4 * f64::from(i) / 599.0)));
-    let rect = Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(100.0, 0.0), Point2::new(100.0, 50.0), Point2::new(0.0, 50.0)]).unwrap();
+    saw.extend((0..600).map(|i| {
+        Point2::new(
+            x + if i % 2 == 0 { 0.05 } else { 0.06 },
+            50.6 + 4.4 * f64::from(i) / 599.0,
+        )
+    }));
+    let rect = Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(100.0, 0.0),
+        Point2::new(100.0, 50.0),
+        Point2::new(0.0, 50.0),
+    ])
+    .unwrap();
     let body = Region::new(vec![rect, Loop::new(saw).unwrap()]).unwrap();
-    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, body, 1.0)).expect_err("refused").to_string();
-    assert!(why.contains("600 stock outline points inside its kerf band") && why.contains("too many to judge"), "{why}");
+    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, body, 1.0))
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("600 stock outline points inside its kerf band")
+            && why.contains("too many to judge"),
+        "{why}"
+    );
 }
 
 /// #4974: a body whose face stands exactly one kerf offset from the wire
@@ -188,7 +261,12 @@ fn more_outline_points_in_the_kerf_band_than_the_check_judges_is_refused() {
 fn a_body_exactly_one_kerf_offset_beside_the_run_out_still_passes() {
     for side in [WireSide::Right, WireSide::Left, WireSide::Centre] {
         for plus in [true, false] {
-            wire_contour(&[], &cut_off(), &params(side, beside(side, 0.165, plus), 1.0)).unwrap_or_else(|e| panic!("{side:?} plus={plus}: {e}"));
+            wire_contour(
+                &[],
+                &cut_off(),
+                &params(side, beside(side, 0.165, plus), 1.0),
+            )
+            .unwrap_or_else(|e| panic!("{side:?} plus={plus}: {e}"));
         }
     }
 }
@@ -200,11 +278,37 @@ fn a_body_exactly_one_kerf_offset_beside_the_run_out_still_passes() {
 #[test]
 fn a_second_body_past_a_slanted_edge_inside_the_kerf_band_is_refused() {
     let edge = |x: f64| 40.0 + 0.2 * x;
-    let plate = Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(100.0, 0.0), Point2::new(100.0, 60.0), Point2::new(0.0, 40.0)]).unwrap();
-    let body = Loop::new(vec![Point2::new(55.0, edge(55.0) + 0.01), Point2::new(59.9, edge(59.9) + 0.01), Point2::new(59.9, 55.0), Point2::new(55.0, 55.0)]).unwrap();
+    let plate = Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(100.0, 0.0),
+        Point2::new(100.0, 60.0),
+        Point2::new(0.0, 40.0),
+    ])
+    .unwrap();
+    let body = Loop::new(vec![
+        Point2::new(55.0, edge(55.0) + 0.01),
+        Point2::new(59.9, edge(59.9) + 0.01),
+        Point2::new(59.9, 55.0),
+        Point2::new(55.0, 55.0),
+    ])
+    .unwrap();
     let run = vec![vec![Point2::new(60.0, 0.0), Point2::new(60.0, edge(60.0))]];
-    let why = wire_contour(&[], &run, &params(WireSide::Centre, Region::new(vec![plate, body]).unwrap(), 1.0)).expect_err("refused").to_string();
-    assert!(why.contains("wire's kerf beside the run-out near") && why.contains("closer to the run-out line than the kerf offset"), "{why}");
+    let why = wire_contour(
+        &[],
+        &run,
+        &params(
+            WireSide::Centre,
+            Region::new(vec![plate, body]).unwrap(),
+            1.0,
+        ),
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        why.contains("wire's kerf beside the run-out near")
+            && why.contains("closer to the run-out line than the kerf offset"),
+        "{why}"
+    );
 }
 
 /// #4974 review: a wall of the plate itself that starts at the run's end
@@ -222,8 +326,18 @@ fn a_wall_of_the_same_stock_beside_the_run_out_inside_the_kerf_band_is_refused()
         Point2::new(0.0, 50.0),
     ])
     .unwrap();
-    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, Region::new(vec![plate]).unwrap(), 1.0)).expect_err("refused").to_string();
-    assert!(why.contains("wire's kerf beside the run-out near") && why.contains("closer to the run-out line than the kerf offset"), "{why}");
+    let why = wire_contour(
+        &[],
+        &cut_off(),
+        &params(WireSide::Centre, Region::new(vec![plate]).unwrap(), 1.0),
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        why.contains("wire's kerf beside the run-out near")
+            && why.contains("closer to the run-out line than the kerf offset"),
+        "{why}"
+    );
 }
 
 /// The plate with a wall over Y50..Y55 whose face stands at `face` and
@@ -231,9 +345,23 @@ fn a_wall_of_the_same_stock_beside_the_run_out_inside_the_kerf_band_is_refused()
 fn wall(face: f64, plus: bool) -> Region {
     let p = |x: f64, y: f64| Point2::new(x, y);
     let pts = if plus {
-        vec![p(0.0, 0.0), p(100.0, 0.0), p(100.0, 55.0), p(face, 55.0), p(face, 50.0), p(0.0, 50.0)]
+        vec![
+            p(0.0, 0.0),
+            p(100.0, 0.0),
+            p(100.0, 55.0),
+            p(face, 55.0),
+            p(face, 50.0),
+            p(0.0, 50.0),
+        ]
     } else {
-        vec![p(0.0, 0.0), p(100.0, 0.0), p(100.0, 50.0), p(face, 50.0), p(face, 55.0), p(0.0, 55.0)]
+        vec![
+            p(0.0, 0.0),
+            p(100.0, 0.0),
+            p(100.0, 50.0),
+            p(face, 50.0),
+            p(face, 55.0),
+            p(0.0, 55.0),
+        ]
     };
     Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
 }
@@ -245,12 +373,22 @@ fn wall(face: f64, plus: bool) -> Region {
 /// over 5 mm. Refused by name, with the wall on either side.
 #[test]
 fn a_wall_face_on_the_wire_centre_line_is_refused_by_name() {
-    for (face, plus) in [(60.0, true), (60.0005, true), (60.0, false), (59.9995, false)] {
-        let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, wall(face, plus), 1.0))
-            .expect_err("a kerf that burns the wall face never generates")
-            .to_string();
+    for (face, plus) in [
+        (60.0, true),
+        (60.0005, true),
+        (60.0, false),
+        (59.9995, false),
+    ] {
+        let why = wire_contour(
+            &[],
+            &cut_off(),
+            &params(WireSide::Centre, wall(face, plus), 1.0),
+        )
+        .expect_err("a kerf that burns the wall face never generates")
+        .to_string();
         assert!(
-            why.contains("wire's kerf beside the run-out near") && why.contains("closer to the run-out line than the kerf offset"),
+            why.contains("wire's kerf beside the run-out near")
+                && why.contains("closer to the run-out line than the kerf offset"),
             "face X{face}: {why}"
         );
     }
@@ -259,12 +397,12 @@ fn a_wall_face_on_the_wire_centre_line_is_refused_by_name() {
 /// The signed depth inside `stock` (positive inside), as the run-out
 /// judges it.
 fn signed_depth(stock: &Region, q: Point2) -> f64 {
-    let d = stock.loops().iter().map(|l| super::ring::pt_ring(q, l.points())).fold(f64::INFINITY, f64::min);
-    if stock.contains(q) {
-        d
-    } else {
-        -d
-    }
+    let d = stock
+        .loops()
+        .iter()
+        .map(|l| super::ring::pt_ring(q, l.points()))
+        .fold(f64::INFINITY, f64::min);
+    if stock.contains(q) { d } else { -d }
 }
 
 /// Judge the run-out `from`-`to` with the 0.165 mm kerf offset directly.
@@ -277,8 +415,15 @@ fn judge(stock: &Region, from: Point2, to: Point2) -> Option<super::run_out::Run
 /// piece is judged, and the wall on the centre line is refused.
 #[test]
 fn a_band_line_with_no_exit_crossing_is_judged() {
-    let cut = judge(&wall(60.0, true), Point2::new(60.0, 50.0), Point2::new(60.0, 50.0005));
-    assert!(matches!(cut, Some(super::run_out::RunOutCut::Beside(_, d)) if d > 0.1), "a wall in the kerf band passed");
+    let cut = judge(
+        &wall(60.0, true),
+        Point2::new(60.0, 50.0),
+        Point2::new(60.0, 50.0005),
+    );
+    assert!(
+        matches!(cut, Some(super::run_out::RunOutCut::Beside(_, d)) if d > 0.1),
+        "a wall in the kerf band passed"
+    );
 }
 
 /// #4996 review: a wall face that slants 0.15 mm in X for each 1 mm in Y
@@ -289,9 +434,23 @@ fn a_band_line_with_no_exit_crossing_is_judged() {
 #[test]
 fn a_band_line_that_never_leaves_the_stock_is_judged() {
     let p = |x: f64, y: f64| Point2::new(x, y);
-    let slant = Region::new(vec![Loop::new(vec![p(0.0, 0.0), p(100.0, 0.0), p(100.0, 55.0), p(60.75, 55.0), p(60.0, 50.0), p(0.0, 50.0)]).unwrap()]).unwrap();
+    let slant = Region::new(vec![
+        Loop::new(vec![
+            p(0.0, 0.0),
+            p(100.0, 0.0),
+            p(100.0, 55.0),
+            p(60.75, 55.0),
+            p(60.0, 50.0),
+            p(0.0, 50.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap();
     let cut = judge(&slant, p(60.0, 50.0), p(60.0, 51.0));
-    assert!(matches!(cut, Some(super::run_out::RunOutCut::Beside(_, d)) if d > 0.1), "a wall in the kerf band passed");
+    assert!(
+        matches!(cut, Some(super::run_out::RunOutCut::Beside(_, d)) if d > 0.1),
+        "a wall in the kerf band passed"
+    );
 }
 
 /// #4996: a sliver 0.02 mm wide, 0.01 to 0.03 mm from the Centre wire, that
@@ -301,6 +460,8 @@ fn a_band_line_that_never_leaves_the_stock_is_judged() {
 #[test]
 fn a_sliver_between_the_fixed_band_lines_is_refused() {
     let sliver = stock(Some((60.01, 50.6, 60.03, 50.9)));
-    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, sliver, 1.0)).expect_err("refused").to_string();
+    let why = wire_contour(&[], &cut_off(), &params(WireSide::Centre, sliver, 1.0))
+        .expect_err("refused")
+        .to_string();
     assert!(why.contains("wire's kerf beside the run-out near"), "{why}");
 }

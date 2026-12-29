@@ -15,7 +15,9 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{PocketParams, PocketStrategy, pocket};
 use camcraft_motion::quality::{PathQuality, QualitySpec, measure, rest_area, stock_for};
-use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, crossed_pairs, crossed_pairs_all, verify};
+use camcraft_motion::verify::{
+    Mode, ToolGeom, VerifyContext, Warning, crossed_pairs, crossed_pairs_all, verify,
+};
 
 const D: f64 = 10.0;
 const BOTTOM: f64 = -5.0;
@@ -28,7 +30,9 @@ fn poly(pts: &[(f64, f64)]) -> Loop {
 }
 
 fn region(loops: Vec<Loop>) -> Region {
-    let Ok(r) = Region::new(loops) else { panic!("fixture region") };
+    let Ok(r) = Region::new(loops) else {
+        panic!("fixture region")
+    };
     r
 }
 
@@ -54,10 +58,26 @@ fn fixtures() -> Vec<(&'static str, Region)> {
         ("rectangle 60x40", region(vec![rect(0.0, 0.0, 60.0, 40.0)])),
         (
             "L-pocket 60x60-30x30",
-            region(vec![poly(&[(0.0, 0.0), (60.0, 0.0), (60.0, 30.0), (30.0, 30.0), (30.0, 60.0), (0.0, 60.0)])]),
+            region(vec![poly(&[
+                (0.0, 0.0),
+                (60.0, 0.0),
+                (60.0, 30.0),
+                (30.0, 30.0),
+                (30.0, 60.0),
+                (0.0, 60.0),
+            ])]),
         ),
-        ("island 60x40, 12x12", region(vec![rect(0.0, 0.0, 60.0, 40.0), rect(24.0, 14.0, 36.0, 26.0)])),
-        ("narrow slot 14x60", region(vec![rect(0.0, 0.0, 60.0, 14.0)])),
+        (
+            "island 60x40, 12x12",
+            region(vec![
+                rect(0.0, 0.0, 60.0, 40.0),
+                rect(24.0, 14.0, 36.0, 26.0),
+            ]),
+        ),
+        (
+            "narrow slot 14x60",
+            region(vec![rect(0.0, 0.0, 60.0, 14.0)]),
+        ),
         // Round 4: a 2.2 D channel, round enough for the old star ratio
         // (it overloaded there at 17.7%) but under the 1.4 D width law.
         ("channel 22x60", region(vec![rect(0.0, 0.0, 60.0, 22.0)])),
@@ -96,15 +116,26 @@ fn params(strategy: PocketStrategy) -> PocketParams {
 /// pocket), the cavity's walls on every region loop (facing into the
 /// cavity - the loop's left) and its floor.
 fn part(reg: &Region) -> Vec<Triangle> {
-    let Some((lo, hi)) = reg.bounds() else { panic!("fixture bounds") };
+    let Some((lo, hi)) = reg.bounds() else {
+        panic!("fixture bounds")
+    };
     let (z0, z1) = (BOTTOM - 5.0, 0.0);
-    let block = region(vec![rect(lo.x - 10.0, lo.y - 10.0, hi.x + 10.0, hi.y + 10.0)]);
-    let Ok(top) = block.difference(reg) else { panic!("top cap") };
+    let block = region(vec![rect(
+        lo.x - 10.0,
+        lo.y - 10.0,
+        hi.x + 10.0,
+        hi.y + 10.0,
+    )]);
+    let Ok(top) = block.difference(reg) else {
+        panic!("top cap")
+    };
     let p3 = |q: Point2, z: f64| Point3::new(q.x, q.y, z);
     let mut f = Vec::new();
     // A cap at `z`, every triangle wound to face up (or down).
     let cap = |r: &Region, z: f64, up: bool, f: &mut Vec<Triangle>| {
-        let Ok(tris) = r.triangles() else { panic!("cap triangles") };
+        let Ok(tris) = r.triangles() else {
+            panic!("cap triangles")
+        };
         for [a, b, c] in tris {
             let ccw = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0.0;
             let (b, c) = if ccw == up { (b, c) } else { (c, b) };
@@ -176,7 +207,11 @@ fn verified(path: &Toolpath, reg: &Region, tool_d: f64) -> Vec<Warning> {
 fn warn_kinds(w: &[Warning]) -> String {
     let mut kinds: Vec<(String, usize)> = Vec::new();
     for x in w {
-        let k = format!("{x:?}").split([' ', '{']).next().unwrap_or("?").to_owned();
+        let k = format!("{x:?}")
+            .split([' ', '{'])
+            .next()
+            .unwrap_or("?")
+            .to_owned();
         match kinds.iter_mut().find(|e| e.0 == k) {
             Some(e) => e.1 += 1,
             None => kinds.push((k, 1)),
@@ -192,7 +227,10 @@ fn run(reg: &Region, strategy: PocketStrategy, cell: f64) -> (Toolpath, PathQual
         Err(e) => panic!("{strategy:?}: {e}"),
     };
     if std::env::var("HSM_DUMP").is_ok() {
-        eprintln!("{strategy:?} generated in {:.2} s", t0.elapsed().as_secs_f64());
+        eprintln!(
+            "{strategy:?} generated in {:.2} s",
+            t0.elapsed().as_secs_f64()
+        );
     }
     let mut spec = QualitySpec::new(D);
     spec.cell = cell;
@@ -200,13 +238,17 @@ fn run(reg: &Region, strategy: PocketStrategy, cell: f64) -> (Toolpath, PathQual
     spec.break_deg = 5.0;
     // The stock top is Top Z: the ladder's one level (one stepdown under
     // Top, #2004) is a real cut of the full stepdown.
-    let Ok(mut dex) = stock_for(reg, 0.0, BOTTOM, 1.0, &spec) else { panic!("stock") };
+    let Ok(mut dex) = stock_for(reg, 0.0, BOTTOM, 1.0, &spec) else {
+        panic!("stock")
+    };
     let q = measure(&path, &mut dex, &spec).unwrap();
     if let Ok(dir) = std::env::var("HSM_DUMP") {
         dump(&dir, reg, &path, &q, strategy);
     }
     // Rest inside what a D10 can reach, a grid cell and a half in.
-    let reach = reg.offset(-(D * 0.5)).and_then(|c| c.offset(D * 0.5 - 2.0 * cell));
+    let reach = reg
+        .offset(-(D * 0.5))
+        .and_then(|c| c.offset(D * 0.5 - 2.0 * cell));
     let Ok(reach) = reach else { panic!("reach") };
     (path, q, rest_area(&dex, &reach, BOTTOM).unwrap())
 }
@@ -231,7 +273,11 @@ fn dump(dir: &str, reg: &Region, path: &Toolpath, q: &PathQuality, strategy: Poc
         };
         let deg = q.move_max.get(i).copied().unwrap_or(0.0);
         let air = q.move_air.get(i).copied().unwrap_or(0.0);
-        let len: f64 = m.chords(0.01).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+        let len: f64 = m
+            .chords(0.01)
+            .iter()
+            .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+            .sum();
         // A move mostly in air is drawn as air.
         let deg = if air > 0.5 * len { 0.0 } else { deg };
         for (a, b) in m.chords(0.01) {
@@ -272,14 +318,26 @@ fn judge(name: &str, reg: &Region, (cell, tol): (f64, f64), print: bool) -> Vec<
     let (base_path, base, base_rest) = run(reg, PocketStrategy::OffsetRings, cell);
     let (path, new, new_rest) = run(reg, PocketStrategy::Adaptive, cell);
     let warns = verified(&path, reg, D);
-    let fell = path.notes.iter().any(|n| n.contains("Offset rings cut this pocket instead"));
+    let fell = path
+        .notes
+        .iter()
+        .any(|n| n.contains("Offset rings cut this pocket instead"));
     let air_ok = new.air_len <= 3.0 * base.air_len;
     let noncut = new.air_len + new.lift_len;
     if print {
         println!("{}", base.report_line(&format!("{name} / rings")));
-        println!("    rest {base_rest:.2} mm2, verify {}, moves {}", warn_kinds(&verified(&base_path, reg, D)), base_path.moves.len());
+        println!(
+            "    rest {base_rest:.2} mm2, verify {}, moves {}",
+            warn_kinds(&verified(&base_path, reg, D)),
+            base_path.moves.len()
+        );
         println!("{}", new.report_line(&format!("{name} / HSM")));
-        println!("    rest {new_rest:.2} mm2, verify {} {}, moves {}", warns.len(), warn_kinds(&warns), path.moves.len());
+        println!(
+            "    rest {new_rest:.2} mm2, verify {} {}, moves {}",
+            warns.len(),
+            warn_kinds(&warns),
+            path.moves.len()
+        );
         println!(
             "    ROW {name}: air {:.0} lift {:.0} out-of-cut {:.0} cut {:.0} mm (x{:.2}) | rings air {:.0} (air x{:.1} of rings) | moves {} | breaks>5 {} | load {:.1}%",
             new.air_len,
@@ -295,7 +353,10 @@ fn judge(name: &str, reg: &Region, (cell, tol): (f64, f64), print: bool) -> Vec<
         );
         println!("    notes: {:?}", path.notes);
         if !air_ok {
-            println!("    GAP {name}: floor air {:.0} mm past 3x the rings' {:.0} mm", new.air_len, base.air_len);
+            println!(
+                "    GAP {name}: floor air {:.0} mm past 3x the rings' {:.0} mm",
+                new.air_len, base.air_len
+            );
         }
     }
     let mut bad = Vec::new();
@@ -306,7 +367,9 @@ fn judge(name: &str, reg: &Region, (cell, tol): (f64, f64), print: bool) -> Vec<
     // move pairs exactly, on both plans.
     for (who, p) in [("rings", &base_path), ("HSM", &path)] {
         if crossed_pairs(p, 0.01) != crossed_pairs_all(p, 0.01) {
-            bad.push(format!("{name} / {who}: the bucketed crossing law differs from all pairs"));
+            bad.push(format!(
+                "{name} / {who}: the bucketed crossing law differs from all pairs"
+            ));
         }
     }
     // Round 4's practicality law on the lifted plans: out of cut (floor
@@ -314,10 +377,16 @@ fn judge(name: &str, reg: &Region, (cell, tol): (f64, f64), print: bool) -> Vec<
     // a bounded program.
     if LIFTED.iter().any(|h| name.starts_with(h)) && !fell {
         if noncut > NONCUT_PER_CUT * new.cut_len {
-            bad.push(format!("{name}: {noncut:.0} mm out of cut past {NONCUT_PER_CUT}x the {:.0} mm cut", new.cut_len));
+            bad.push(format!(
+                "{name}: {noncut:.0} mm out of cut past {NONCUT_PER_CUT}x the {:.0} mm cut",
+                new.cut_len
+            ));
         }
         if path.moves.len() > MOVES_MAX {
-            bad.push(format!("{name}: {} moves past {MOVES_MAX}", path.moves.len()));
+            bad.push(format!(
+                "{name}: {} moves past {MOVES_MAX}",
+                path.moves.len()
+            ));
         }
     }
     if fell {
@@ -331,13 +400,21 @@ fn judge(name: &str, reg: &Region, (cell, tol): (f64, f64), print: bool) -> Vec<
     }
     // #2004: one level (Z -5); the old air level at Top Z 0 is gone.
     if new.descents != 1 {
-        bad.push(format!("{name}: {} descents into stock for 1 level", new.descents));
+        bad.push(format!(
+            "{name}: {} descents into stock for 1 level",
+            new.descents
+        ));
     }
     if new.slot_len > 0.0 {
         bad.push(format!("{name}: {:.1} mm of slotting", new.slot_len));
     }
     if new.max_load() > DEFAULT_OPTIMAL_LOAD * (1.0 + tol) {
-        bad.push(format!("{name}: load {:.1}% D past {:.1}% + {:.0}%", new.max_load() * 100.0, DEFAULT_OPTIMAL_LOAD * 100.0, tol * 100.0));
+        bad.push(format!(
+            "{name}: load {:.1}% D past {:.1}% + {:.0}%",
+            new.max_load() * 100.0,
+            DEFAULT_OPTIMAL_LOAD * 100.0,
+            tol * 100.0
+        ));
     }
     // The 5 deg law is measured honestly since round 4 (main's report had
     // read 10 deg under a "5 deg" label). The slot's two seam kinks (the
@@ -360,7 +437,9 @@ fn judge(name: &str, reg: &Region, (cell, tol): (f64, f64), print: bool) -> Vec<
     // Rest: grid crumbs, or the corner scallop the plan named.
     let scallop = path.notes.iter().any(|n| n.contains("corner scallop"));
     if new_rest > 0.001 * reg.area() && !(scallop && new_rest <= 0.01 * reg.area()) {
-        bad.push(format!("{name}: {new_rest:.1} mm2 rest (scallop named: {scallop})"));
+        bad.push(format!(
+            "{name}: {new_rest:.1} mm2 rest (scallop named: {scallop})"
+        ));
     }
     if !(path.is_chained() && path.all_finite()) {
         bad.push(format!("{name}: path not chained / finite"));
@@ -402,15 +481,31 @@ fn hsm_on_the_user_bore_enters_once_and_holds_every_law() {
 fn the_island_is_refused_by_the_geometry_budget_in_seconds() {
     let (_, reg) = fixtures().swap_remove(3);
     let t0 = std::time::Instant::now();
-    let Ok(t) = pocket(&reg, &params(PocketStrategy::Adaptive)) else { panic!("pocket") };
+    let Ok(t) = pocket(&reg, &params(PocketStrategy::Adaptive)) else {
+        panic!("pocket")
+    };
     let secs = t0.elapsed().as_secs_f64();
     eprintln!("island: {secs:.1} s, {:?}", t.notes);
-    let Some(n) = t.notes.iter().find(|n| n.contains("too detailed") && n.contains("Offset rings cut this pocket instead")) else {
+    let Some(n) = t
+        .notes
+        .iter()
+        .find(|n| n.contains("too detailed") && n.contains("Offset rings cut this pocket instead"))
+    else {
         panic!("refused by the geometry budget, by name: {:?}", t.notes)
     };
-    let k = n.split("both limits passed, ~").nth(1).and_then(|s| s.split(" k").next()).and_then(|s| s.parse::<f64>().ok());
-    assert!(k.is_some_and(|k| (600.0..=620.0).contains(&k)), "the count past the budget by at most a revolution: {n}");
-    assert!(!t.moves.is_empty() && t.is_chained() && t.all_finite(), "the Offset rings cut it");
+    let k = n
+        .split("both limits passed, ~")
+        .nth(1)
+        .and_then(|s| s.split(" k").next())
+        .and_then(|s| s.parse::<f64>().ok());
+    assert!(
+        k.is_some_and(|k| (600.0..=620.0).contains(&k)),
+        "the count past the budget by at most a revolution: {n}"
+    );
+    assert!(
+        !t.moves.is_empty() && t.is_chained() && t.all_finite(),
+        "the Offset rings cut it"
+    );
     let w = verified(&t, &reg, D);
     assert!(w.is_empty(), "{} {:?}", warn_kinds(&w), t.notes);
     let limit = if cfg!(debug_assertions) { 600.0 } else { 60.0 };
@@ -426,9 +521,13 @@ fn the_island_is_refused_by_the_geometry_budget_in_seconds() {
 #[ignore = "heavy lane: the channel spiral, trochoid and rings planned in turn (80 s debug; release)"]
 fn the_channel_names_the_trochoid_fallback_before_the_rings() {
     let (_, reg) = fixtures().swap_remove(5);
-    let Ok(t) = pocket(&reg, &params(PocketStrategy::Adaptive)) else { panic!("pocket") };
+    let Ok(t) = pocket(&reg, &params(PocketStrategy::Adaptive)) else {
+        panic!("pocket")
+    };
     assert!(
-        t.notes.iter().any(|n| n.contains("a trochoid") && n.contains("lands on a loop start") && n.contains("Offset rings cut this pocket instead")),
+        t.notes.iter().any(|n| n.contains("a trochoid")
+            && n.contains("lands on a loop start")
+            && n.contains("Offset rings cut this pocket instead")),
         "{:?}",
         t.notes
     );
@@ -453,8 +552,14 @@ fn a_small_helix_rectangle_never_crosses_itself() {
     p.bottom_z = -4.0;
     p.stepdown = 2.0;
     p.retract_z = Some(2.0);
-    let Ok(t) = pocket(&reg, &p) else { panic!("pocket") };
-    assert!(!t.notes.iter().any(|n| n.contains("Offset rings")), "{:?}", t.notes);
+    let Ok(t) = pocket(&reg, &p) else {
+        panic!("pocket")
+    };
+    assert!(
+        !t.notes.iter().any(|n| n.contains("Offset rings")),
+        "{:?}",
+        t.notes
+    );
     let w = verified(&t, &reg, D);
     assert!(w.is_empty(), "{} {:?}", warn_kinds(&w), t.notes);
     let mut helices = 0;
@@ -465,7 +570,10 @@ fn a_small_helix_rectangle_never_crosses_itself() {
         let down_arc = m.arc.is_some() && m.to.z < m.from.z;
         if down_arc {
             let c = m.arc.map(|a| a.center).unwrap_or_default();
-            assert!(((m.from.x - c.x).hypot(m.from.y - c.y) - 1.0).abs() < 1e-3, "the asked radius");
+            assert!(
+                ((m.from.x - c.x).hypot(m.from.y - c.y) - 1.0).abs() < 1e-3,
+                "the asked radius"
+            );
             last_z = m.to.z;
         } else if inside {
             landed.push(last_z);
@@ -481,7 +589,10 @@ fn a_small_helix_rectangle_never_crosses_itself() {
     assert_eq!(helices, 2, "one helix per level: {:?}", t.notes);
     assert_eq!(landed.len(), 2, "each helix ends: {landed:?}");
     for (z, want) in landed.iter().zip([-2.0, -4.0]) {
-        assert!((z - want).abs() < 1e-6, "the helices land on -2 and -4: {landed:?}");
+        assert!(
+            (z - want).abs() < 1e-6,
+            "the helices land on -2 and -4: {landed:?}"
+        );
     }
 }
 
@@ -490,13 +601,26 @@ fn a_small_helix_rectangle_never_crosses_itself() {
 #[ignore = "debug aid: one fixture by HSM_ONE, release"]
 fn hsm_one() {
     let want = std::env::var("HSM_ONE").unwrap_or_default();
-    for (name, reg) in fixtures().into_iter().filter(|(n, _)| n.starts_with(want.as_str())) {
+    for (name, reg) in fixtures()
+        .into_iter()
+        .filter(|(n, _)| n.starts_with(want.as_str()))
+    {
         let (path, q, rest) = run(&reg, PocketStrategy::Adaptive, D / 120.0);
         let w = verified(&path, &reg, D);
         println!("{}", q.report_line(name));
         let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
-        println!("    rest {rest:.2} mm2, moves {} (arcs {arcs}), verify {}, notes: {:?}", path.moves.len(), warn_kinds(&w), path.notes);
-        let mut br: Vec<String> = q.break_list.iter().take(40).map(|(p, t)| format!("({:.2},{:.2},{:.1}) {t:.1}", p.x, p.y, p.z)).collect();
+        println!(
+            "    rest {rest:.2} mm2, moves {} (arcs {arcs}), verify {}, notes: {:?}",
+            path.moves.len(),
+            warn_kinds(&w),
+            path.notes
+        );
+        let mut br: Vec<String> = q
+            .break_list
+            .iter()
+            .take(40)
+            .map(|(p, t)| format!("({:.2},{:.2},{:.1}) {t:.1}", p.x, p.y, p.z))
+            .collect();
         br.truncate(40);
         println!("    breaks: {br:?}");
     }
@@ -510,7 +634,9 @@ fn adaptive_pocket_shape_mask_holds_shape_and_engagement() {
     use camcraft_motion::geo2d::{Loop as Lp, Point2 as P2, Region as Reg};
     use camcraft_motion::links::Links as Lks;
     use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD as OPT_LOAD;
-    use camcraft_motion::machining2d::{PocketParams as PP, PocketStrategy as PS, pocket as gen_pocket};
+    use camcraft_motion::machining2d::{
+        PocketParams as PP, PocketStrategy as PS, pocket as gen_pocket,
+    };
     use common::shape_mask::{CutDepth, MaskSpec, ShapeMask};
 
     let mk_rect = |x0: f64, y0: f64, x1: f64, y1: f64| -> Reg {
@@ -522,7 +648,9 @@ fn adaptive_pocket_shape_mask_holds_shape_and_engagement() {
         ]) else {
             panic!("rect loop");
         };
-        let Ok(r) = Reg::new(vec![lp]) else { panic!("rect region") };
+        let Ok(r) = Reg::new(vec![lp]) else {
+            panic!("rect region")
+        };
         r
     };
     // Rounded-corner pocket (radius 8 mm >= 1.5*r) so 2D Adaptive plans pure HSM passes on a single cut level.
@@ -549,7 +677,9 @@ fn adaptive_pocket_shape_mask_holds_shape_and_engagement() {
         blend_radius: None,
         links: Lks::PLANAR,
     };
-    let Ok(path) = gen_pocket(&expected, &p) else { panic!("adaptive pocket") };
+    let Ok(path) = gen_pocket(&expected, &p) else {
+        panic!("adaptive pocket")
+    };
     let spec = MaskSpec {
         name: "adaptive_pocket_mask",
         expected: &expected,

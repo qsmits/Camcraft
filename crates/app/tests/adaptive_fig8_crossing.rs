@@ -8,7 +8,8 @@
 use std::path::Path;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
+    ImportModel, SetStock,
 };
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::Links;
@@ -17,7 +18,8 @@ use camcraft_app::machining2d::{AdaptiveMethod, AdaptiveTrochParams};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{
-    AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel, Height, OpParams, SrcRef,
+    AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel, Height, OpParams,
+    SrcRef,
 };
 use camcraft_app::pick::feature_graph::feature_graph;
 use camcraft_app::posting;
@@ -67,14 +69,33 @@ fn setup_fig8(stock_dx: f64, stock_dy: f64) -> (World, History, String) {
     h.execute(&world, imp);
     let part = model::find_by_name(&world, &part_name).expect("part entity");
     let b = model::entity_world_aabb(&world, &part).expect("part aabb");
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("EM-0800-4FL");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("EM-0800-4FL");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
     let at = Location {
         pos: Point3::new(0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), 0.0),
         ..Default::default()
     };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: stock_dx, dy: stock_dy, dz: 22.0 }, at).expect("stock"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: stock_dx,
+                dy: stock_dy,
+                dz: 22.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     (world, h, part_name)
 }
 
@@ -117,10 +138,25 @@ fn assert_clean_post(world: &World, h: &mut History, op_name: &str, crossed_befo
 fn adaptive2d_on_fig8_model_in_tight_stock_has_no_crossings_and_posts() {
     let (world, mut h, part_name) = setup_fig8(90.0, 200.0);
     let params = fig8_params();
-    h.execute(&world, CreateOperation::new(&world, "2D Adaptive1", TOOL, SrcRef::Entity(part_name), params).expect("create op"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "2D Adaptive1",
+            TOOL,
+            SrcRef::Entity(part_name),
+            params,
+        )
+        .expect("create op"),
+    );
     // Before the fix: 4 crossing warnings at shared depth on pairs [69, 71],
     // [197, 199], [1003, 1005], and [1131, 1133], blocking the post.
-    assert_clean_post(&world, &mut h, "2D Adaptive1", "[69, 71], [197, 199], [1003, 1005], [1131, 1133]");
+    assert_clean_post(
+        &world,
+        &mut h,
+        "2D Adaptive1",
+        "[69, 71], [197, 199], [1003, 1005], [1131, 1133]",
+    );
 }
 
 #[test]
@@ -130,17 +166,40 @@ fn adaptive2d_on_fig8_stock_excluding_top_face_has_no_crossings_and_posts() {
     let part = model::find_by_name(&world, &part_name).expect("part");
     let facets = model::world_facets(&world, &part).expect("facets");
     let fg = feature_graph(&facets);
-    let top_face = fg.features.faces.iter().find(|f| f.normal[2] > 0.9).expect("top face");
-    let top_sel = GeoSel { entity: part_name, feature: FeatureSel::Face(top_face.id) };
+    let top_face = fg
+        .features
+        .faces
+        .iter()
+        .find(|f| f.normal[2] > 0.9)
+        .expect("top face");
+    let top_sel = GeoSel {
+        entity: part_name,
+        feature: FeatureSel::Face(top_face.id),
+    };
 
     let params = fig8_params();
     let area = AreaControls {
-        extra: vec![ExtraBoundary { mode: BoundaryMode::Exclude, shape: BoundaryShape::Picks(vec![top_sel]) }],
+        extra: vec![ExtraBoundary {
+            mode: BoundaryMode::Exclude,
+            shape: BoundaryShape::Picks(vec![top_sel]),
+        }],
         ..Default::default()
     };
-    h.execute(&world, CreateOperation::new(&world, "2D Adaptive1", TOOL, SrcRef::Stock, params.clone()).expect("create op"));
-    h.execute(&world, EditOperationParams::with_area(&world, "2D Adaptive1", params, area).expect("area"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "2D Adaptive1", TOOL, SrcRef::Stock, params.clone())
+            .expect("create op"),
+    );
+    h.execute(
+        &world,
+        EditOperationParams::with_area(&world, "2D Adaptive1", params, area).expect("area"),
+    );
     // Before the fix: 4 crossing warnings at shared depth on pairs [69, 71],
     // [197, 199], [1338, 1340], and [1466, 1468], blocking the post.
-    assert_clean_post(&world, &mut h, "2D Adaptive1", "[69, 71], [197, 199], [1338, 1340], [1466, 1468]");
+    assert_clean_post(
+        &world,
+        &mut h,
+        "2D Adaptive1",
+        "[69, 71], [197, 199], [1338, 1340], [1466, 1468]",
+    );
 }

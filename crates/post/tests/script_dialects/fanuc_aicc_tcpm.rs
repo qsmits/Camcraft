@@ -11,17 +11,22 @@
 
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{self, cnc, engine, Dump};
-use serde_json::{json, Value};
+use camcraft_post::post::{self, Dump, cnc, engine};
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
 fn tilthead() -> Value {
-    post::machine::mirror(&camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead"))
+    post::machine::mirror(
+        &camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch"))
+            .expect("tilthead"),
+    )
 }
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -36,8 +41,20 @@ fn leaned_stream() -> String {
     let path = Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(0.0, 0.0, 50.0), p(0.0, 0.0, 20.0), None).with_axis(up),
         Move::new(MoveKind::Rapid, p(0.0, 0.0, 20.0), p(0.0, 0.0, 5.0), None).with_axis(up),
-        Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(0.0, 0.0, 0.0), Some(300.0)).with_axis(up),
-        Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), Some(500.0)).with_axis(lean),
+        Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 5.0),
+            p(0.0, 0.0, 0.0),
+            Some(300.0),
+        )
+        .with_axis(up),
+        Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 0.0),
+            p(10.0, 0.0, 0.0),
+            Some(500.0),
+        )
+        .with_axis(lean),
         Move::new(MoveKind::Rapid, p(10.0, 0.0, 0.0), p(10.0, 0.0, 20.0), None).with_axis(lean),
     ]);
     let d = Dump {
@@ -76,24 +93,47 @@ fn armed_at(lines: &[&str]) -> Vec<bool> {
 
 #[test]
 fn fanuc_aicc_is_off_at_the_g43_4_arm_and_back_on_for_the_cut() {
-    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &tilthead(), &leaned_stream(), &json!({ "aiContourControl": true }))
-        .expect("posts");
+    let out = engine::run_with(
+        &read("assets/posts/fanuc.cps"),
+        &tilthead(),
+        &leaned_stream(),
+        &json!({ "aiContourControl": true }),
+    )
+    .expect("posts");
     let prog = &out.program;
     assert!(out.warnings.is_empty(), "{:?}\n{prog}", out.warnings);
     let lines: Vec<&str> = prog.lines().collect();
-    let arm = lines.iter().position(|l| l.contains("G43.4")).unwrap_or_else(|| panic!("the lean arms TCPM:\n{prog}"));
+    let arm = lines
+        .iter()
+        .position(|l| l.contains("G43.4"))
+        .unwrap_or_else(|| panic!("the lean arms TCPM:\n{prog}"));
     let armed = armed_at(&lines);
     assert!(arm > 0 && !armed[arm - 1], "G05.1 Q0 before G43.4:\n{prog}");
-    assert!(lines[arm - 1].contains("G05.1 Q0"), "the off is the block before the arm:\n{prog}");
-    assert!(lines.get(arm + 1).is_some_and(|l| l.contains("G05.1 Q1 R5")), "AICC on again after the arm:\n{prog}");
+    assert!(
+        lines[arm - 1].contains("G05.1 Q0"),
+        "the off is the block before the arm:\n{prog}"
+    );
+    assert!(
+        lines
+            .get(arm + 1)
+            .is_some_and(|l| l.contains("G05.1 Q1 R5")),
+        "AICC on again after the arm:\n{prog}"
+    );
     // The leaned feed runs under AICC; no G43.4 or G49 is written while it is armed.
     let lean = (arm..lines.len())
-        .find(|&i| lines[i].split_whitespace().any(|w| w.starts_with('B') && w != "B0."))
+        .find(|&i| {
+            lines[i]
+                .split_whitespace()
+                .any(|w| w.starts_with('B') && w != "B0.")
+        })
         .unwrap_or_else(|| panic!("a leaned move:\n{prog}"));
     assert!(armed[lean], "the leaned move runs under AICC:\n{prog}");
     for (i, l) in lines.iter().enumerate() {
         let before = i > 0 && armed[i - 1];
-        assert!(!(before && (l.contains("G43.4") || l.contains("G49"))), "line {i} under AICC: {l}\n{prog}");
+        assert!(
+            !(before && (l.contains("G43.4") || l.contains("G49"))),
+            "line {i} under AICC: {l}\n{prog}"
+        );
     }
     let ons = lines.iter().filter(|l| l.contains("G05.1 Q1")).count();
     let offs = lines.iter().filter(|l| l.contains("G05.1 Q0")).count();
@@ -121,15 +161,33 @@ ENDSECTION
 
 #[test]
 fn fanuc_aicc_is_off_at_each_g31_skip() {
-    let vmc: Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("vmc machine json");
-    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &vmc, SPUN_PROBE, &json!({ "aiContourControl": true })).expect("posts");
+    let vmc: Value =
+        serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("vmc machine json");
+    let out = engine::run_with(
+        &read("assets/posts/fanuc.cps"),
+        &vmc,
+        SPUN_PROBE,
+        &json!({ "aiContourControl": true }),
+    )
+    .expect("posts");
     let prog = &out.program;
-    assert!(prog.contains("G05.1 Q1"), "the spun section arms AICC:\n{prog}");
+    assert!(
+        prog.contains("G05.1 Q1"),
+        "the spun section arms AICC:\n{prog}"
+    );
     let lines: Vec<&str> = prog.lines().collect();
     let armed = armed_at(&lines);
-    let skips: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("G31")).map(|(i, _)| i).collect();
+    let skips: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.contains("G31"))
+        .map(|(i, _)| i)
+        .collect();
     assert_eq!(skips.len(), 2, "the guard and the touch:\n{prog}");
     for i in skips {
-        assert!(i > 0 && !armed[i - 1], "G31 at line {i} under AICC:\n{prog}");
+        assert!(
+            i > 0 && !armed[i - 1],
+            "G31 at line {i} under AICC:\n{prog}"
+        );
     }
 }

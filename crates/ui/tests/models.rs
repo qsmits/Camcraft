@@ -11,14 +11,19 @@ use camcraft_app::schema::Location;
 use camcraft_ui::state::{CommandKind, State};
 
 fn cube_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/cube.stl")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/cube.stl")
 }
 
 fn import_cube(state: &mut State) {
-    state.pending.push_back(CommandKind::ImportFile(cube_path()));
+    state
+        .pending
+        .push_back(CommandKind::ImportFile(cube_path()));
     state.settle();
-    assert!(state.status.starts_with("imported cube"), "{:?}", state.status);
+    assert!(
+        state.status.starts_with("imported cube"),
+        "{:?}",
+        state.status
+    );
 }
 
 fn loc(state: &State, name: &str) -> Location {
@@ -46,7 +51,10 @@ fn move_model_queue_roundtrip_and_draft() {
     assert_eq!([got.pos.x, got.pos.y, got.pos.z], [20.0, 0.0, 0.0]);
     let half = std::f64::consts::FRAC_1_SQRT_2;
     assert!(
-        got.rot.iter().zip([half, 0.0, 0.0, half]).all(|(a, b)| (a - b).abs() < 1e-12),
+        got.rot
+            .iter()
+            .zip([half, 0.0, 0.0, half])
+            .all(|(a, b)| (a - b).abs() < 1e-12),
         "roll 90 about X is stored as the quaternion: {:?}",
         got.rot
     );
@@ -57,7 +65,11 @@ fn move_model_queue_roundtrip_and_draft() {
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
     let back = loc(&state, "cube");
-    assert_eq!(back.pos, camcraft_app::geometry::Point3::ZERO, "undo reposes");
+    assert_eq!(
+        back.pos,
+        camcraft_app::geometry::Point3::ZERO,
+        "undo reposes"
+    );
     assert_eq!(back.rot, [0.0, 0.0, 0.0, 1.0], "and derotates");
 
     state.pending.push_back(CommandKind::Redo);
@@ -99,8 +111,16 @@ fn move_model_refusals_carry_the_pages_voice() {
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    assert!(state.status.contains("part not moved"), "{:?}", state.status);
-    assert!(state.status.contains("fixture"), "the reason names itself: {:?}", state.status);
+    assert!(
+        state.status.contains("part not moved"),
+        "{:?}",
+        state.status
+    );
+    assert!(
+        state.status.contains("fixture"),
+        "the reason names itself: {:?}",
+        state.status
+    );
     // Refusal wrote nothing.
     assert_eq!(loc(&state, "cube").pos.x, 0.0);
 
@@ -113,7 +133,11 @@ fn move_model_refusals_carry_the_pages_voice() {
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    assert!(state.status.contains("rotation angles must be finite"), "{:?}", state.status);
+    assert!(
+        state.status.contains("rotation angles must be finite"),
+        "{:?}",
+        state.status
+    );
 }
 
 #[test]
@@ -130,9 +154,16 @@ fn pure_rotation_is_undoable_like_any_move() {
     state.drain_actions();
     assert_eq!(state.status, "moved cube");
     let spun = loc(&state, "cube");
-    assert_eq!(spun.pos, camcraft_app::geometry::Point3::ZERO, "no translation");
+    assert_eq!(
+        spun.pos,
+        camcraft_app::geometry::Point3::ZERO,
+        "no translation"
+    );
     assert!(
-        spun.rot.iter().zip([0.0f64, 0.0, 1.0, 0.0]).all(|(a, b)| (a - b).abs() < 1e-12),
+        spun.rot
+            .iter()
+            .zip([0.0f64, 0.0, 1.0, 0.0])
+            .all(|(a, b)| (a - b).abs() < 1e-12),
         "yaw 180 = (0,0,1,0): {:?}",
         spun.rot
     );
@@ -147,7 +178,7 @@ fn pure_rotation_is_undoable_like_any_move() {
 #[test]
 fn repair_model_queue_reports_refuses_and_undoes() {
     use camcraft_app::commands::ImportModel;
-    use camcraft_app::geometry::{cube, Mesh, Point3};
+    use camcraft_app::geometry::{Mesh, Point3, cube};
 
     let mut state = State::new();
     import_cube(&mut state);
@@ -164,10 +195,15 @@ fn repair_model_queue_reports_refuses_and_undoes() {
     );
     assert!(state.repair_ui.last.is_none(), "a refusal leaves no report");
 
-    let holed = Mesh::from_facets(cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0)).facets[2..].to_vec());
-    state.history.execute(&state.world, ImportModel::from_mesh("holed", holed));
+    let holed =
+        Mesh::from_facets(cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0)).facets[2..].to_vec());
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("holed", holed));
     let count = |state: &State| {
-        model::find_by_name(&state.world, "holed").and_then(|e| model::facets_of(&state.world, &e)).map(|f| f.len())
+        model::find_by_name(&state.world, "holed")
+            .and_then(|e| model::facets_of(&state.world, &e))
+            .map(|f| f.len())
     };
     assert_eq!(count(&state), Some(10));
     state.pending.push_back(CommandKind::RepairModel {

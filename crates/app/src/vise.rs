@@ -139,7 +139,10 @@ impl ViseParams {
     /// The same vise with the jaws `opening` apart.
     #[must_use]
     pub fn with_opening(&self, opening: f64) -> Self {
-        Self { opening, ..self.clone() }
+        Self {
+            opening,
+            ..self.clone()
+        }
     }
 
     /// The checked vise's closed shell in its own frame.
@@ -158,7 +161,9 @@ impl ViseParams {
     pub fn opening_to_stock(&self, pose: &Location, stock: &Aabb) -> Result<f64, String> {
         match &self.style {
             ViseStyle::Standard => opening_from_stock(pose, stock),
-            ViseStyle::SelfCentering(sc) => self_centering::opening_from_stock(self, sc, pose, stock),
+            ViseStyle::SelfCentering(sc) => {
+                self_centering::opening_from_stock(self, sc, pose, stock)
+            }
         }
     }
 
@@ -178,7 +183,11 @@ impl ViseParams {
     #[must_use]
     pub fn base_name(&self) -> String {
         let s = self.size.trim();
-        if s.is_empty() { "Vise".to_owned() } else { format!("Vise {s}") }
+        if s.is_empty() {
+            "Vise".to_owned()
+        } else {
+            format!("Vise {s}")
+        }
     }
 }
 
@@ -187,7 +196,9 @@ impl ViseParams {
 /// and non-quarter angles by name.
 pub fn quarter_turn(turn_deg: f64) -> Result<u8, String> {
     if !turn_deg.is_finite() {
-        return Err(format!("vise fit turn must be 0, 90, 180 or 270 degrees (got {turn_deg})"));
+        return Err(format!(
+            "vise fit turn must be 0, 90, 180 or 270 degrees (got {turn_deg})"
+        ));
     }
     let norm = turn_deg.rem_euclid(360.0);
     let q = (norm / 90.0).round();
@@ -245,15 +256,31 @@ fn fit_to_stock_unturned(p: &ViseParams, stock: &Aabb) -> Result<(ViseParams, Lo
     let fitted = p.with_opening(across);
     fitted.check()?;
     let pos = Point3::new(0.5 * (stock.min.x + stock.max.x), stock.max.y, stock.min.z);
-    Ok((fitted, Location { pos, rot: crate::geometry::IDENTITY_Q }))
+    Ok((
+        fitted,
+        Location {
+            pos,
+            rot: crate::geometry::IDENTITY_Q,
+        },
+    ))
 }
 
-fn fit_to_stock_at_quarter(p: &ViseParams, stock: &Aabb, q: u8) -> Result<(ViseParams, Location), String> {
+fn fit_to_stock_at_quarter(
+    p: &ViseParams,
+    stock: &Aabb,
+    q: u8,
+) -> Result<(ViseParams, Location), String> {
     let inv_q = (4 - (q % 4)) % 4;
     let local_stock = rotate_aabb_quarter(stock, inv_q);
     let (fitted, local_loc) = fit_to_stock_unturned(p, &local_stock)?;
     let pos = rotate_xy_quarter(local_loc.pos, q);
-    Ok((fitted, Location { pos, rot: quarter_quat(q) }))
+    Ok((
+        fitted,
+        Location {
+            pos,
+            rot: quarter_quat(q),
+        },
+    ))
 }
 
 /// Fit a vise turned by `turn_deg` (a quarter turn: 0, 90, 180 or 270
@@ -261,7 +288,11 @@ fn fit_to_stock_at_quarter(p: &ViseParams, stock: &Aabb, q: u8) -> Result<(ViseP
 /// frame, fits it, and turns the pose back. Refused by name for non-quarter
 /// angles or when the stock does not fit the jaws; if turning by 90 degrees
 /// would fit, the refusal names that turn.
-pub fn fit_to_stock_turned(p: &ViseParams, stock: &Aabb, turn_deg: f64) -> Result<(ViseParams, Location), String> {
+pub fn fit_to_stock_turned(
+    p: &ViseParams,
+    stock: &Aabb,
+    turn_deg: f64,
+) -> Result<(ViseParams, Location), String> {
     let q = quarter_turn(turn_deg)?;
     match fit_to_stock_at_quarter(p, stock, q) {
         Ok(ok) => Ok(ok),
@@ -301,7 +332,10 @@ pub fn opening_from_stock(pose: &Location, stock: &Aabb) -> Result<f64, String> 
             if k & 2 == 0 { stock.min.y } else { stock.max.y },
             if k & 4 == 0 { stock.min.z } else { stock.max.z },
         );
-        let local = quat_rotate_point(inv, Point3::new(c.x - pose.pos.x, c.y - pose.pos.y, c.z - pose.pos.z));
+        let local = quat_rotate_point(
+            inv,
+            Point3::new(c.x - pose.pos.x, c.y - pose.pos.y, c.z - pose.pos.z),
+        );
         lo = lo.min(local.y);
         hi = hi.max(local.y);
     }

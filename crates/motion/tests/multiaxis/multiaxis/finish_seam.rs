@@ -8,7 +8,9 @@
 
 use super::*;
 use camcraft_motion::cl::Toolpath;
-use camcraft_motion::finishing3d::{finish_seamed, parallel_with_angle, raster_ends_kept, RasterEnds, RasterSeam};
+use camcraft_motion::finishing3d::{
+    RasterEnds, RasterSeam, finish_seamed, parallel_with_angle, raster_ends_kept,
+};
 use camcraft_motion::path_picks::PathPick;
 use camcraft_motion::stock_sim::dist_seg_tri;
 
@@ -22,11 +24,19 @@ fn tri(a: (f64, f64, f64), b: (f64, f64, f64), c: (f64, f64, f64)) -> Triangle {
 /// A 40 x 30 floor at z = 0 with a 10 x 10 x 4 block on it: shallow
 /// ground for the raster, steep walls for the rings.
 fn floor_and_block() -> Vec<Triangle> {
-    let mut f = vec![tri((0.0, 0.0, 0.0), (40.0, 0.0, 0.0), (40.0, 30.0, 0.0)), tri((0.0, 0.0, 0.0), (40.0, 30.0, 0.0), (0.0, 30.0, 0.0))];
+    let mut f = vec![
+        tri((0.0, 0.0, 0.0), (40.0, 0.0, 0.0), (40.0, 30.0, 0.0)),
+        tri((0.0, 0.0, 0.0), (40.0, 30.0, 0.0), (0.0, 30.0, 0.0)),
+    ];
     let (x0, x1, y0, y1, h) = (15.0, 25.0, 10.0, 20.0, 4.0);
     f.push(tri((x0, y0, h), (x1, y0, h), (x1, y1, h)));
     f.push(tri((x0, y0, h), (x1, y1, h), (x0, y1, h)));
-    for ((ax, ay), (bx, by)) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
+    for ((ax, ay), (bx, by)) in [
+        ((x0, y0), (x1, y0)),
+        ((x1, y0), (x1, y1)),
+        ((x1, y1), (x0, y1)),
+        ((x0, y1), (x0, y0)),
+    ] {
         f.push(tri((ax, ay, 0.0), (bx, by, 0.0), (bx, by, h)));
         f.push(tri((ax, ay, 0.0), (bx, by, h), (ax, ay, h)));
     }
@@ -54,31 +64,51 @@ fn same(a: Point3, b: Point3) -> bool {
 }
 
 fn first_cut(t: &Toolpath) -> Point3 {
-    t.moves.iter().find(|m| m.kind != MoveKind::Rapid).map(|m| m.to).expect("a cut")
+    t.moves
+        .iter()
+        .find(|m| m.kind != MoveKind::Rapid)
+        .map(|m| m.to)
+        .expect("a cut")
 }
 
 fn last_feed(t: &Toolpath) -> usize {
-    t.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("a feed")
+    t.moves
+        .iter()
+        .rposition(|m| m.kind == MoveKind::Feed)
+        .expect("a feed")
 }
 
 /// The feeds that travel in XY: the raster's cuts and links at depth.
 fn cuts(t: &Toolpath) -> Vec<(Point3, Point3)> {
-    t.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-9).map(|m| (m.from, m.to)).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-9)
+        .map(|m| (m.from, m.to))
+        .collect()
 }
 
 /// Every cut of `got` lies on a cut of `auto` along its whole length,
 /// sampled every [`STEP`] mm, and the other way round.
 fn same_cuts(auto: &Toolpath, got: &Toolpath) {
     let off = |c: Point3, segs: &[(Point3, Point3)]| {
-        segs.iter().map(|&(a, b)| {
-            let d = b - a;
-            let l2 = d.dot(d);
-            let t = if l2 > 0.0 { ((c - a).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
-            let e = c - p3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t);
-            e.dot(e).sqrt()
-        }).fold(f64::INFINITY, f64::min)
+        segs.iter()
+            .map(|&(a, b)| {
+                let d = b - a;
+                let l2 = d.dot(d);
+                let t = if l2 > 0.0 {
+                    ((c - a).dot(d) / l2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let e = c - p3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t);
+                e.dot(e).sqrt()
+            })
+            .fold(f64::INFINITY, f64::min)
     };
-    for (from, to, what) in [(got, auto, "a picked cut leaves the automatic raster"), (auto, got, "an automatic cut is missing")] {
+    for (from, to, what) in [
+        (got, auto, "a picked cut leaves the automatic raster"),
+        (auto, got, "an automatic cut is missing"),
+    ] {
         let segs = cuts(to);
         for (a, b) in cuts(from) {
             let d = b - a;
@@ -97,9 +127,19 @@ fn same_cuts(auto: &Toolpath, got: &Toolpath) {
 /// the segment to each facet, no sampling.
 fn no_move_gouges(t: &Toolpath, facets: &[Triangle]) {
     for (i, m) in t.moves.iter().enumerate() {
-        let (a, b) = (p3(m.from.x, m.from.y, m.from.z + R), p3(m.to.x, m.to.y, m.to.z + R));
-        let d = facets.iter().map(|f| dist_seg_tri(a, b, f)).fold(f64::INFINITY, f64::min);
-        assert!(d > R - TOL, "move {i} ({:?}) comes {d:.4} mm from the part: {m:?}", m.kind);
+        let (a, b) = (
+            p3(m.from.x, m.from.y, m.from.z + R),
+            p3(m.to.x, m.to.y, m.to.z + R),
+        );
+        let d = facets
+            .iter()
+            .map(|f| dist_seg_tri(a, b, f))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            d > R - TOL,
+            "move {i} ({:?}) comes {d:.4} mm from the part: {m:?}",
+            m.kind
+        );
     }
 }
 
@@ -111,7 +151,10 @@ fn column_clear(q: Point3, clearance: f64, facets: &[Triangle]) -> bool {
 }
 
 fn refusal(facets: &[Triangle], p: &Finish3DParams, angle: f64, s: RasterSeam) -> String {
-    finish_seamed(facets, p, angle, &s).err().map(|e| format!("{e:?}")).unwrap_or_default()
+    finish_seamed(facets, p, angle, &s)
+        .err()
+        .map(|e| format!("{e:?}"))
+        .unwrap_or_default()
 }
 
 #[test]
@@ -120,8 +163,13 @@ fn finish_without_a_pick_is_the_angled_raster_byte_for_byte() {
     for w in [false, true] {
         for angle in [0.0, 90.0, 30.0] {
             let p = params(w);
-            let (got, ends) = finish_seamed(&facets, &p, angle, &RasterSeam::default()).expect("the seamed raster");
-            assert_eq!(got, parallel_with_angle(&facets, &p, angle).expect("the raster"), "angle {angle}, waterlines {w}");
+            let (got, ends) = finish_seamed(&facets, &p, angle, &RasterSeam::default())
+                .expect("the seamed raster");
+            assert_eq!(
+                got,
+                parallel_with_angle(&facets, &p, angle).expect("the raster"),
+                "angle {angle}, waterlines {w}"
+            );
             assert!(ends.is_none());
         }
     }
@@ -134,35 +182,65 @@ fn finish_picks_choose_the_start_and_the_exit_corner_at_any_angle() {
     for angle in [90.0, 30.0] {
         let auto = parallel_with_angle(&facets, &p, angle).expect("auto");
         let (a, b) = (first_cut(&auto), auto.moves[last_feed(&auto)].to);
-        assert!((a.x - b.x).hypot(a.y - b.y) > 20.0, "angle {angle}: the raster's ends stand apart: {a:?} {b:?}");
+        assert!(
+            (a.x - b.x).hypot(a.y - b.y) > 20.0,
+            "angle {angle}: the raster's ends stand apart: {a:?} {b:?}"
+        );
         let reversed = |got: &Toolpath, ends: Option<RasterEnds>, what: &str| {
             let ends = ends.expect("a raster");
-            assert!(same(ends.start, b) && same(ends.exit, a), "angle {angle}, {what}: the whole raster runs back: {ends:?}");
+            assert!(
+                same(ends.start, b) && same(ends.exit, a),
+                "angle {angle}, {what}: the whole raster runs back: {ends:?}"
+            );
             // The path plunges at the picked start and its last cut ends
             // at the picked exit; the tool rises straight up from there.
-            assert!(same(first_cut(got), b), "angle {angle}, {what}: the cut starts at {:?}", first_cut(got));
+            assert!(
+                same(first_cut(got), b),
+                "angle {angle}, {what}: the cut starts at {:?}",
+                first_cut(got)
+            );
             let k = last_feed(got);
-            assert!(same(got.moves[k].to, a), "angle {angle}, {what}: the cut ends at {:?}", got.moves[k].to);
+            assert!(
+                same(got.moves[k].to, a),
+                "angle {angle}, {what}: the cut ends at {:?}",
+                got.moves[k].to
+            );
             let rise = &got.moves[k + 1];
-            assert!(rise.from.x == rise.to.x && rise.from.y == rise.to.y && rise.to.z > rise.from.z, "angle {angle}: straight up: {rise:?}");
+            assert!(
+                rise.from.x == rise.to.x && rise.from.y == rise.to.y && rise.to.z > rise.from.z,
+                "angle {angle}: straight up: {rise:?}"
+            );
             // Both moved ends: the plunge column at the new start and the
             // retract column at the new exit.
-            assert!(column_clear(ends.start, p.clearance_z, &facets) && column_clear(ends.exit, p.clearance_z, &facets), "angle {angle}: {ends:?}");
+            assert!(
+                column_clear(ends.start, p.clearance_z, &facets)
+                    && column_clear(ends.exit, p.clearance_z, &facets),
+                "angle {angle}: {ends:?}"
+            );
             same_cuts(&auto, got);
             no_move_gouges(got, &facets);
         };
         // A start at the automatic end.
-        let (got, ends) = finish_seamed(&facets, &p, angle, &seam(pick(b.x + 0.5, b.y - 0.5), None)).expect("started");
+        let (got, ends) =
+            finish_seamed(&facets, &p, angle, &seam(pick(b.x + 0.5, b.y - 0.5), None))
+                .expect("started");
         reversed(&got, ends, "start");
         // An exit at the automatic start.
-        let (got, ends) = finish_seamed(&facets, &p, angle, &seam(None, pick(a.x - 0.5, a.y + 0.5))).expect("exited");
+        let (got, ends) =
+            finish_seamed(&facets, &p, angle, &seam(None, pick(a.x - 0.5, a.y + 0.5)))
+                .expect("exited");
         reversed(&got, ends, "exit");
         // Both picks, the two ends of one order.
-        let (got, ends) = finish_seamed(&facets, &p, angle, &seam(pick(b.x, b.y), pick(a.x, a.y))).expect("both");
+        let (got, ends) =
+            finish_seamed(&facets, &p, angle, &seam(pick(b.x, b.y), pick(a.x, a.y))).expect("both");
         reversed(&got, ends, "both");
         // Picks that keep the automatic order keep the path, move for move.
-        let (got, ends) = finish_seamed(&facets, &p, angle, &seam(pick(a.x, a.y), pick(b.x, b.y))).expect("kept");
-        assert_eq!(got, auto, "angle {angle}: the automatic corners are the automatic path");
+        let (got, ends) =
+            finish_seamed(&facets, &p, angle, &seam(pick(a.x, a.y), pick(b.x, b.y))).expect("kept");
+        assert_eq!(
+            got, auto,
+            "angle {angle}: the automatic corners are the automatic path"
+        );
         assert_eq!(ends, Some(RasterEnds { start: a, exit: b }));
     }
 }
@@ -172,14 +250,25 @@ fn finish_with_waterlines_keeps_a_start_and_refuses_an_exit_by_name() {
     let facets = floor_and_block();
     let p = params(true);
     // The rings cut after the raster: a start pick holds, the first cut.
-    let (got, ends) = finish_seamed(&facets, &p, 0.0, &seam(pick(40.0, 30.0), None)).expect("a start with rings");
+    let (got, ends) =
+        finish_seamed(&facets, &p, 0.0, &seam(pick(40.0, 30.0), None)).expect("a start with rings");
     let ends = ends.expect("a raster");
-    assert!(same(first_cut(&got), ends.start), "the cut starts at the corner: {:?}", first_cut(&got));
+    assert!(
+        same(first_cut(&got), ends.start),
+        "the cut starts at the corner: {:?}",
+        first_cut(&got)
+    );
     // An exit pick cannot end the cut: the rings end it. Refused, never
     // moved; with the rings off the same pick ends the cut.
     let m = refusal(&facets, &p, 0.0, seam(None, pick(40.0, 30.0)));
-    assert!(m.contains("exit point (40.000, 30.000)") && m.contains("the waterline rings cut after the raster") && m.contains("turn off the waterline rings"), "{m}");
-    finish_seamed(&facets, &params(false), 0.0, &seam(None, pick(40.0, 30.0))).expect("the same exit without rings");
+    assert!(
+        m.contains("exit point (40.000, 30.000)")
+            && m.contains("the waterline rings cut after the raster")
+            && m.contains("turn off the waterline rings"),
+        "{m}"
+    );
+    finish_seamed(&facets, &params(false), 0.0, &seam(None, pick(40.0, 30.0)))
+        .expect("the same exit without rings");
 }
 
 #[test]
@@ -187,26 +276,50 @@ fn finish_refuses_an_impossible_pick_by_name() {
     let facets = floor_and_block();
     let p = params(false);
     // Each pattern but Parallel refuses the pick by name.
-    for pattern in [FinishPattern::Waterline, FinishPattern::ParallelMulti, FinishPattern::Scallop, FinishPattern::Radial, FinishPattern::Ramp] {
+    for pattern in [
+        FinishPattern::Waterline,
+        FinishPattern::ParallelMulti,
+        FinishPattern::Scallop,
+        FinishPattern::Radial,
+        FinishPattern::Ramp,
+    ] {
         let q = Finish3DParams { pattern, ..p };
         let m = refusal(&facets, &q, 0.0, seam(pick(0.0, 0.0), None));
-        assert!(m.contains("start point (0.000, 0.000)") && m.contains("Parallel pattern only"), "{pattern:?}: {m}");
+        assert!(
+            m.contains("start point (0.000, 0.000)") && m.contains("Parallel pattern only"),
+            "{pattern:?}: {m}"
+        );
         let m = refusal(&facets, &q, 0.0, seam(None, pick(0.0, 0.0)));
-        assert!(m.contains("exit point (0.000, 0.000)") && m.contains("Parallel pattern only"), "{pattern:?}: {m}");
+        assert!(
+            m.contains("exit point (0.000, 0.000)") && m.contains("Parallel pattern only"),
+            "{pattern:?}: {m}"
+        );
     }
     // A pick in the middle of the raster: no corner is near it.
     let m = refusal(&facets, &p, 90.0, seam(pick(20.0, 26.0), None));
-    assert!(m.contains("start point (20.000, 26.000)") && m.contains("only at a corner"), "{m}");
+    assert!(
+        m.contains("start point (20.000, 26.000)") && m.contains("only at a corner"),
+        "{m}"
+    );
     // Start and exit at one corner: the zigzag cannot end where it began.
     let m = refusal(&facets, &p, 90.0, seam(pick(0.0, 0.0), pick(0.0, 0.0)));
-    assert!(m.contains("exit point") && m.contains("a raster that starts at the start point ends at"), "{m}");
+    assert!(
+        m.contains("exit point") && m.contains("a raster that starts at the start point ends at"),
+        "{m}"
+    );
     // An angle outside one turn is the raster's own refusal.
     let m = refusal(&facets, &p, 400.0, seam(pick(0.0, 0.0), None));
     assert!(m.contains("direction angle"), "{m}");
     // An all-steep model has no raster to read a pick on.
-    let wall = vec![tri((0.0, 0.0, 0.0), (20.0, 0.0, 0.0), (20.0, 0.0, 4.0)), tri((0.0, 0.0, 0.0), (20.0, 0.0, 4.0), (0.0, 0.0, 4.0))];
+    let wall = vec![
+        tri((0.0, 0.0, 0.0), (20.0, 0.0, 0.0), (20.0, 0.0, 4.0)),
+        tri((0.0, 0.0, 0.0), (20.0, 0.0, 4.0), (0.0, 0.0, 4.0)),
+    ];
     let m = refusal(&wall, &params(true), 0.0, seam(pick(0.0, 0.0), None));
-    assert!(m.contains("start point (0.000, 0.000)") && m.contains("no pass to read it on"), "{m}");
+    assert!(
+        m.contains("start point (0.000, 0.000)") && m.contains("no pass to read it on"),
+        "{m}"
+    );
 }
 
 #[test]
@@ -221,14 +334,32 @@ fn a_moved_corner_in_the_finished_path_is_refused_by_name() {
     let (got, ends) = finish_seamed(&facets, &p, 0.0, &s).expect("both picks");
     let ends: RasterEnds = ends.expect("a raster");
     raster_ends_kept(&got, ends, &s, "a clip", "clear it").expect("the path keeps its corners");
-    let cut = got.moves.iter().position(|m| m.kind != MoveKind::Rapid).expect("a cut");
+    let cut = got
+        .moves
+        .iter()
+        .position(|m| m.kind != MoveKind::Rapid)
+        .expect("a cut");
     let mut head = got.clone();
     head.moves.drain(cut..cut + 2);
-    let m = raster_ends_kept(&head, ends, &s, "a clip", "clear it").err().map(|e| format!("{e:?}")).unwrap_or_default();
-    assert!(m.contains("start point (") && m.contains("): a clip, so the cut starts at") && m.contains("clear it"), "{m}");
+    let m = raster_ends_kept(&head, ends, &s, "a clip", "clear it")
+        .err()
+        .map(|e| format!("{e:?}"))
+        .unwrap_or_default();
+    assert!(
+        m.contains("start point (")
+            && m.contains("): a clip, so the cut starts at")
+            && m.contains("clear it"),
+        "{m}"
+    );
     let mut tail = got.clone();
     let k = last_feed(&tail);
     tail.moves.truncate(k);
-    let m = raster_ends_kept(&tail, ends, &s, "a clip", "clear it").err().map(|e| format!("{e:?}")).unwrap_or_default();
-    assert!(m.contains("exit point (") && m.contains("): a clip, so the cut ends at"), "{m}");
+    let m = raster_ends_kept(&tail, ends, &s, "a clip", "clear it")
+        .err()
+        .map(|e| format!("{e:?}"))
+        .unwrap_or_default();
+    assert!(
+        m.contains("exit point (") && m.contains("): a clip, so the cut ends at"),
+        "{m}"
+    );
 }

@@ -29,7 +29,7 @@
 //!   minimum, so the column is lowered to at most the true bottom:
 //!   conservative, the law `cut_ball` keeps.
 
-use super::dexel::{reach, Dexel};
+use super::dexel::{Dexel, reach};
 use super::dexel_arc::Atom;
 
 use crate::cl::{Move, MoveKind};
@@ -56,7 +56,10 @@ impl Dexel {
     /// Non-finite or nonsense numbers cut nothing
     /// (the `cut_chord` gate: validation lives upstream).
     pub fn cut_bull(&mut self, a: Point3, b: Point3, r: f64, c: f64) {
-        if !(a.is_finite() && b.is_finite()) || !(r.is_finite() && r > 0.0) || !(c.is_finite() && c > 0.0) {
+        if !(a.is_finite() && b.is_finite())
+            || !(r.is_finite() && r > 0.0)
+            || !(c.is_finite() && c > 0.0)
+        {
             return;
         }
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -83,12 +86,18 @@ impl Dexel {
                     let rho = (wx - dx * t).hypot(wy - dy * t);
                     corner_floor(a.z + k * t, rho, r, c)
                 };
-                let t_c = if dd > f64::EPSILON { (wx * dx + wy * dy) / dd } else { 0.0 };
+                let t_c = if dd > f64::EPSILON {
+                    (wx * dx + wy * dy) / dd
+                } else {
+                    0.0
+                };
                 let mut cut = f(t0).min(f(t1)).min(f(t_c.clamp(t0, t1)));
                 // A plunge's bottom is linear (ends suffice); a level
                 // move's is minimized where rho is (t_c, above).
                 if dd > f64::EPSILON && k != 0.0 {
-                    if flat > 0.0 && let Some((f0, f1)) = reach(wx, wy, dx, dy, flat) {
+                    if flat > 0.0
+                        && let Some((f0, f1)) = reach(wx, wy, dx, dy, flat)
+                    {
                         cut = cut.min(f(f0.clamp(t0, t1))).min(f(f1.clamp(t0, t1)));
                     }
                     cut = cut.min(golden(&f, t0, t1));
@@ -101,7 +110,10 @@ impl Dexel {
     /// Rounded-cutter version of `subtract`. Moves carry the profile's programmed bottom.
     /// XY arcs sweep the true arc (`dexel_arc`).
     pub fn subtract_bull(&mut self, m: &Move, r: f64, c: f64, chord_tol: f64) {
-        if m.kind == MoveKind::Rapid || !m.is_finite() || !(r.is_finite() && r > 0.0 && c.is_finite() && c > 0.0) {
+        if m.kind == MoveKind::Rapid
+            || !m.is_finite()
+            || !(r.is_finite() && r > 0.0 && c.is_finite() && c > 0.0)
+        {
             return;
         }
         match m.arc {
@@ -170,9 +182,16 @@ mod tests {
                 for ix in 0..dex.nx {
                     let q = dex.center(ix, iy);
                     let d = q.x.hypot(q.y);
-                    let want = if d <= r { 19.0 + bottom(d, r, c) } else { 100.0 };
+                    let want = if d <= r {
+                        19.0 + bottom(d, r, c)
+                    } else {
+                        100.0
+                    };
                     let got = dex.top_at(ix + iy * dex.nx);
-                    assert!((got - want).abs() <= 1e-12, "corner {c}, {q:?}: {got} vs {want}");
+                    assert!(
+                        (got - want).abs() <= 1e-12,
+                        "corner {c}, {q:?}: {got} vs {want}"
+                    );
                 }
             }
         }
@@ -193,7 +212,11 @@ mod tests {
                 let g = |t: f64| {
                     let (px, py) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
                     let rho = (q.x - px).hypot(q.y - py);
-                    if rho <= r { a.z + (b.z - a.z) * t + bottom(rho, r, c) } else { f64::INFINITY }
+                    if rho <= r {
+                        a.z + (b.z - a.z) * t + bottom(rho, r, c)
+                    } else {
+                        f64::INFINITY
+                    }
                 };
                 // coarse scan, then a fine one around the coarse best
                 // (the bottom is convex: the minimum is beside it)
@@ -213,7 +236,10 @@ mod tests {
                     // the atom is exact, the scan an upper bound: at or
                     // below it, by no more than the scan's step can hide
                     // at a window end's vertical tangent
-                    assert!(got <= want + 1e-9 && got >= want - 1e-2, "{q:?}: {got} vs scan {want}");
+                    assert!(
+                        got <= want + 1e-9 && got >= want - 1e-2,
+                        "{q:?}: {got} vs scan {want}"
+                    );
                     n += 1;
                     if (got - want).abs() < 1e-6 {
                         tight += 1;
@@ -225,7 +251,10 @@ mod tests {
                 }
             }
         }
-        assert!(tight * 10 >= n * 8, "{tight} of {n} columns within 1e-6 of the scan");
+        assert!(
+            tight * 10 >= n * 8,
+            "{tight} of {n} columns within 1e-6 of the scan"
+        );
         assert!(n > 300, "{n} columns compared");
     }
 

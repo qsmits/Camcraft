@@ -99,7 +99,8 @@ impl Seg {
     }
 
     fn dist(&self, p: Point2) -> f64 {
-        let t = (((p.x - self.a.x) * self.e.0 + (p.y - self.a.y) * self.e.1) / self.len2).clamp(0.0, 1.0);
+        let t = (((p.x - self.a.x) * self.e.0 + (p.y - self.a.y) * self.e.1) / self.len2)
+            .clamp(0.0, 1.0);
         (p.x - self.a.x - t * self.e.0).hypot(p.y - self.a.y - t * self.e.1)
     }
 
@@ -161,7 +162,9 @@ impl Outline {
             let pts: Vec<Point2> = l.points().to_vec();
             let m = pts.len();
             if m < 3 {
-                return Err(GenError::Invalid("V-carve needs a closed region: a loop has fewer than three points".into()));
+                return Err(GenError::Invalid(
+                    "V-carve needs a closed region: a loop has fewer than three points".into(),
+                ));
             }
             let base = segs.len();
             for i in 0..m {
@@ -169,7 +172,9 @@ impl Outline {
                 let e = (b.x - a.x, b.y - a.y);
                 let len2 = e.0 * e.0 + e.1 * e.1;
                 if !(len2.is_finite() && len2 > 0.0) {
-                    return Err(GenError::Invalid("V-carve region has an edge of no length".into()));
+                    return Err(GenError::Invalid(
+                        "V-carve region has an edge of no length".into(),
+                    ));
                 }
                 let len = len2.sqrt();
                 segs.push(Seg {
@@ -198,7 +203,11 @@ impl Outline {
             }
             walks.push(walk);
         }
-        Ok(Self { segs, loops: walks, work: std::cell::Cell::new(0) })
+        Ok(Self {
+            segs,
+            loops: walks,
+            work: std::cell::Cell::new(0),
+        })
     }
 
     /// The length of a place, for the first split: millimetres for an
@@ -220,14 +229,24 @@ impl Outline {
                 // At a convex corner the circle is the corner itself.
                 if t <= 0.0 {
                     if s.turn > FLAT {
-                        return Sample { p: s.a, n: s.n, r: 0.0, sep: s.turn };
+                        return Sample {
+                            p: s.a,
+                            n: s.n,
+                            r: 0.0,
+                            sep: s.turn,
+                        };
                     }
                     skip[1] = s.prev;
                 }
                 if t >= 1.0 {
                     let turn = self.segs[s.next].turn;
                     if turn > FLAT {
-                        return Sample { p: s.b, n: s.n, r: 0.0, sep: turn };
+                        return Sample {
+                            p: s.b,
+                            n: s.n,
+                            r: 0.0,
+                            sep: turn,
+                        };
                     }
                     skip[2] = s.next;
                 }
@@ -255,7 +274,8 @@ impl Outline {
             }
             work += 1;
             let bound = best * (1.0 + TIE) + 1e-9;
-            if best.is_finite() && s.misses(Point2::new(p.x + best * n.0, p.y + best * n.1), bound) {
+            if best.is_finite() && s.misses(Point2::new(p.x + best * n.0, p.y + best * n.1), bound)
+            {
                 continue;
             }
             let (f, q) = s.limit(p, n);
@@ -266,7 +286,12 @@ impl Outline {
         }
         self.work.set(self.work.get().saturating_add(work));
         if !best.is_finite() {
-            return Sample { p, n, r: f64::INFINITY, sep: 0.0 };
+            return Sample {
+                p,
+                n,
+                r: f64::INFINITY,
+                sep: 0.0,
+            };
         }
         let c = Point2::new(p.x + best * n.0, p.y + best * n.1);
         let bound = best * (1.0 + TIE) + 1e-9;
@@ -294,7 +319,8 @@ impl Outline {
             }
             best = best.min(s.dist(c));
         }
-        self.work.set(self.work.get().saturating_add(self.segs.len() as u64));
+        self.work
+            .set(self.work.get().saturating_add(self.segs.len() as u64));
         best
     }
 }

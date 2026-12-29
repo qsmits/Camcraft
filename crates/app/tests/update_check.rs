@@ -19,8 +19,14 @@ use camcraft_app::update_check::{
 #[test]
 fn semver_parsing_and_comparison_cover_stable_prerelease_and_invalid_tags() {
     let parsed = parse_semver("v0.26.1").expect("valid v-prefixed version");
-    assert_eq!((parsed.major, parsed.minor, parsed.patch, parsed.pre), (0, 26, 1, None));
-    assert_eq!(parse_semver("0.25.0-rc.1+build.9").and_then(|v| v.pre), Some("rc.1".into()));
+    assert_eq!(
+        (parsed.major, parsed.minor, parsed.patch, parsed.pre),
+        (0, 26, 1, None)
+    );
+    assert_eq!(
+        parse_semver("0.25.0-rc.1+build.9").and_then(|v| v.pre),
+        Some("rc.1".into())
+    );
 
     assert!(is_newer_version("0.25.0", "v0.26.0"));
     assert!(is_newer_version("0.25.0", "0.25.1"));
@@ -33,7 +39,9 @@ fn semver_parsing_and_comparison_cover_stable_prerelease_and_invalid_tags() {
     assert!(!is_newer_version("0.25.0", "v0.24.9"));
     assert!(!is_newer_version("0.25.0", "v0.26.0-alpha.1"));
 
-    for bad in ["", "v0.25", "0.25.0.1", "v0.25.x", "0.01.0", "-0.25.0", "v0.25.0+"] {
+    for bad in [
+        "", "v0.25", "0.25.0.1", "v0.25.x", "0.01.0", "-0.25.0", "v0.25.0+",
+    ] {
         assert_eq!(parse_semver(bad), None, "expected {bad:?} to be rejected");
         assert!(!is_newer_version("0.25.0", bad));
     }
@@ -43,12 +51,28 @@ fn semver_parsing_and_comparison_cover_stable_prerelease_and_invalid_tags() {
 fn once_per_day_throttle_enforces_24_hour_window_and_disabled_setting() {
     let base = 1_795_000_000_u64;
     assert!(!should_check_now(false, None, base));
-    assert!(!should_check_now(false, Some(base - CHECK_INTERVAL_SECS), base));
+    assert!(!should_check_now(
+        false,
+        Some(base - CHECK_INTERVAL_SECS),
+        base
+    ));
     assert!(should_check_now(true, None, base));
-    assert!(!should_check_now(true, Some(base), base + CHECK_INTERVAL_SECS - 1));
-    assert!(should_check_now(true, Some(base), base + CHECK_INTERVAL_SECS));
+    assert!(!should_check_now(
+        true,
+        Some(base),
+        base + CHECK_INTERVAL_SECS - 1
+    ));
+    assert!(should_check_now(
+        true,
+        Some(base),
+        base + CHECK_INTERVAL_SECS
+    ));
     assert!(!should_check_now(true, Some(base), base - 60));
-    assert!(should_check_now(true, Some(base + CHECK_INTERVAL_SECS + 1), base));
+    assert!(should_check_now(
+        true,
+        Some(base + CHECK_INTERVAL_SECS + 1),
+        base
+    ));
 }
 
 #[test]
@@ -68,13 +92,22 @@ fn parse_latest_release_sanitizes_urls_and_ignores_non_upgrades() {
     );
 
     let same = r#"{"tag_name": "v0.25.0", "html_url": "https://github.com/NeoTech/Camcraft/releases/tag/v0.25.0"}"#;
-    assert_eq!(parse_latest_release("0.25.0", same).expect("same version"), None);
+    assert_eq!(
+        parse_latest_release("0.25.0", same).expect("same version"),
+        None
+    );
 
     let draft = r#"{"tag_name": "v0.26.0", "draft": true}"#;
-    assert_eq!(parse_latest_release("0.25.0", draft).expect("draft ignored"), None);
+    assert_eq!(
+        parse_latest_release("0.25.0", draft).expect("draft ignored"),
+        None
+    );
 
     let pre = r#"{"tag_name": "v0.26.0", "prerelease": true}"#;
-    assert_eq!(parse_latest_release("0.25.0", pre).expect("prerelease ignored"), None);
+    assert_eq!(
+        parse_latest_release("0.25.0", pre).expect("prerelease ignored"),
+        None
+    );
 
     for unsafe_url in [
         "http://github.com/NeoTech/Camcraft/releases/tag/v0.26.0",
@@ -95,7 +128,9 @@ fn parse_latest_release_sanitizes_urls_and_ignores_non_upgrades() {
 }
 
 fn read_http_request(stream: &mut TcpStream) -> String {
-    stream.set_read_timeout(Some(Duration::from_secs(3))).expect("timeout");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .expect("timeout");
     let mut buf = Vec::new();
     let mut chunk = [0_u8; 1024];
     while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -123,7 +158,10 @@ fn serve_once(status_line: &str, body: &str) -> (String, std::thread::JoinHandle
         stream.write_all(response.as_bytes()).expect("write reply");
         req
     });
-    (format!("http://{addr}/repos/NeoTech/Camcraft/releases/latest"), handle)
+    (
+        format!("http://{addr}/repos/NeoTech/Camcraft/releases/latest"),
+        handle,
+    )
 }
 
 #[test]
@@ -134,15 +172,27 @@ fn loopback_http_returns_newer_release_without_auth_and_handles_errors_cleanly()
         .expect("200 OK parses")
         .expect("99.1.0 is newer than 0.25.0");
     assert_eq!(info.version, "99.1.0");
-    assert_eq!(info.release_notes_url, "https://github.com/NeoTech/Camcraft/releases/tag/v99.1.0");
+    assert_eq!(
+        info.release_notes_url,
+        "https://github.com/NeoTech/Camcraft/releases/tag/v99.1.0"
+    );
     let req = server.join().expect("server");
     let req_lower = req.to_ascii_lowercase();
-    assert!(req_lower.contains("user-agent: camcraft/"), "User-Agent required by GitHub API: {req}");
-    assert!(!req_lower.contains("authorization:"), "no credentials or tokens sent: {req}");
+    assert!(
+        req_lower.contains("user-agent: camcraft/"),
+        "User-Agent required by GitHub API: {req}"
+    );
+    assert!(
+        !req_lower.contains("authorization:"),
+        "no credentials or tokens sent: {req}"
+    );
 
     let same_body = r#"{"tag_name":"v0.25.0"}"#;
     let (url, server) = serve_once("200 OK", same_body);
-    assert_eq!(fetch_latest_release_from(&url, "0.25.0").expect("200 same"), None);
+    assert_eq!(
+        fetch_latest_release_from(&url, "0.25.0").expect("200 same"),
+        None
+    );
     let _ = server.join();
 
     let (url, server) = serve_once("403 Forbidden", r#"{"message":"API rate limit exceeded"}"#);

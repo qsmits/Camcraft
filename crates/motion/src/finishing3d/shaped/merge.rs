@@ -48,7 +48,10 @@ pub(super) fn check_count(count: usize) -> Result<(), GenError> {
 /// Each outline as its own region. An outline that crosses itself is
 /// refused.
 pub(super) fn own_regions(outlines: Vec<Loop>) -> Result<Vec<Region>, GenError> {
-    outlines.into_iter().map(|l| Ok(Region::union_all(vec![l])?)).collect()
+    outlines
+        .into_iter()
+        .map(|l| Ok(Region::union_all(vec![l])?))
+        .collect()
 }
 
 /// The union of `regions`, merged in pairs until one is left.

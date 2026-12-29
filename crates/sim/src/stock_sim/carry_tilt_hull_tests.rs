@@ -29,7 +29,10 @@ fn times(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 
 /// 25 degrees about X, then 10 about Y, and a shift.
 fn compound() -> ([[f64; 3]; 3], [f64; 3]) {
-    (times(about_y(10f64.to_radians()), about_x(25f64.to_radians())), [3.0, -2.0, 1.5])
+    (
+        times(about_y(10f64.to_radians()), about_x(25f64.to_radians())),
+        [3.0, -2.0, 1.5],
+    )
 }
 
 /// The box `lo..hi` turned: the bounds of its eight corners.
@@ -49,21 +52,38 @@ fn turned_box(turn: &TiltTurn, lo: [f64; 3], hi: [f64; 3]) -> ([f64; 3], [f64; 3
 /// A 20 x 12 x 10 block of `cell` columns, each pass cut by a flat 4 mm
 /// end mill, its cuts retained.
 fn cut_block(cell: f64, passes: &[&[Move]]) -> Body {
-    let mut stock = CarriedStock::Column(Body::on_floor(Dexel::block(0.0, 0.0, 20.0, 12.0, 10.0, cell).expect("block"), 0.0));
+    let mut stock = CarriedStock::Column(Body::on_floor(
+        Dexel::block(0.0, 0.0, 20.0, 12.0, 10.0, cell).expect("block"),
+        0.0,
+    ));
     for moves in passes {
-        stock.simulate(&[SimOp { moves, radius: 2.0, ball: false, cone: None, corner: None }]).expect("cut");
+        stock
+            .simulate(&[SimOp {
+                moves,
+                radius: 2.0,
+                ball: false,
+                cone: None,
+                corner: None,
+            }])
+            .expect("cut");
     }
     stock.into_body().expect("column body")
 }
 
 /// An L pocket 4 deep, its ends round.
 fn pocket() -> [Move; 2] {
-    [feed((5.0, 4.0, 6.0), (5.0, 8.0, 6.0)), feed((5.0, 8.0, 6.0), (14.0, 8.0, 6.0))]
+    [
+        feed((5.0, 4.0, 6.0), (5.0, 8.0, 6.0)),
+        feed((5.0, 8.0, 6.0), (14.0, 8.0, 6.0)),
+    ]
 }
 
 /// The block with the L pocket and a step 3 down along its front.
 fn pocketed() -> Body {
-    cut_block(0.5, &[&pocket(), &[feed((-5.0, 0.0, 7.0), (25.0, 0.0, 7.0))]])
+    cut_block(
+        0.5,
+        &[&pocket(), &[feed((-5.0, 0.0, 7.0), (25.0, 0.0, 7.0))]],
+    )
 }
 
 fn bare(mut body: Body) -> Body {
@@ -118,7 +138,10 @@ fn hull_never_smaller() {
 /// column's centre line meets them inside the block.
 #[test]
 fn level_face_lands_exact() {
-    let body = bare(Body::on_floor(Dexel::block(0.0, 0.0, 30.0, 24.0, 12.0, 1.0).expect("block"), 0.0));
+    let body = bare(Body::on_floor(
+        Dexel::block(0.0, 0.0, 30.0, 24.0, 12.0, 1.0).expect("block"),
+        0.0,
+    ));
     let (a20, t) = (20f64.to_radians(), [4.0, -6.0, 2.5]);
     let r = about_x(a20);
     let out = body.carry_tilted(&tilt(r, t)).expect("column hull");
@@ -133,7 +156,10 @@ fn level_face_lands_exact() {
                 if (1.0..=29.0).contains(&x) && (1.0..=23.0).contains(&y) {
                     // The plane z = h turned about X: z' = tz + h / cos + tan (y' - ty).
                     let want = t[2] + h / a20.cos() + a20.tan() * (c.y - t[1]);
-                    assert!((got - want).abs() <= 1e-9, "column ({ix}, {iy}) reads {got} on the face at {want}");
+                    assert!(
+                        (got - want).abs() <= 1e-9,
+                        "column ({ix}, {iy}) reads {got} on the face at {want}"
+                    );
                     if h == 0.0 {
                         floors += 1;
                     } else {
@@ -143,7 +169,10 @@ fn level_face_lands_exact() {
             }
         }
     }
-    assert!(floors > 300 && tops > 300, "{floors} floors and {tops} tops on the faces");
+    assert!(
+        floors > 300 && tops > 300,
+        "{floors} floors and {tops} tops on the faces"
+    );
 }
 
 #[test]
@@ -182,11 +211,16 @@ fn turned_body_stays_in_its_box() {
 /// by name on both paths, never allocated.
 #[test]
 fn too_tall_refused_by_name() {
-    let body = Body::on_floor(Dexel::block(0.0, 0.0, 4.0, 4.0, 10_000.0, 1.0).expect("block"), 0.0);
+    let body = Body::on_floor(
+        Dexel::block(0.0, 0.0, 4.0, 4.0, 10_000.0, 1.0).expect("block"),
+        0.0,
+    );
     let turn = tilt(about_x(D30), [0.0; 3]);
     let exact = body.carry_tilted(&turn).expect_err("too tall to read");
     assert!(exact.contains("4096 cells"), "{exact}");
-    let hull = bare(body).carry_tilted(&turn).expect_err("too tall for the hull");
+    let hull = bare(body)
+        .carry_tilted(&turn)
+        .expect_err("too tall for the hull");
     assert!(hull.contains("4096 cells"), "{hull}");
 }
 
@@ -204,16 +238,46 @@ fn spent_budget_takes_the_hull() {
     while h.cuts.len() <= 20_000 {
         h.cuts.extend(cuts.iter().cloned());
     }
-    assert_eq!(over.exact_turned(Frame::tilted(&turn)).expect("retained cuts").err().as_deref(), Some(READ_BUDGET));
-    let mesh = Arc::new(FixtureMesh::build(&box_facets([0.0; 3], [20.0, 12.0, 10.0])).expect("a closed box"));
+    assert_eq!(
+        over.exact_turned(Frame::tilted(&turn))
+            .expect("retained cuts")
+            .err()
+            .as_deref(),
+        Some(READ_BUDGET)
+    );
+    let mesh = Arc::new(
+        FixtureMesh::build(&box_facets([0.0; 3], [20.0, 12.0, 10.0])).expect("a closed box"),
+    );
     let mut meshed = bare(body);
-    meshed.dex.history =
-        Some(Arc::new(History::with_mesh(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 12.0, 10.0), 0.5, mesh)));
-    assert_eq!(meshed.exact_turned(Frame::tilted(&turn)).expect("a stock mesh").err().as_deref(), Some(SLANTED_MESH));
+    meshed.dex.history = Some(Arc::new(History::with_mesh(
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(20.0, 12.0, 10.0),
+        0.5,
+        mesh,
+    )));
+    assert_eq!(
+        meshed
+            .exact_turned(Frame::tilted(&turn))
+            .expect("a stock mesh")
+            .err()
+            .as_deref(),
+        Some(SLANTED_MESH)
+    );
     for (name, body) in [("spent budget", over), ("stock mesh", meshed)] {
-        let carried = body.carry_tilted(&turn).unwrap_or_else(|e| panic!("{name}: the column hull, not {e}"));
-        assert_eq!((carried.dex.nx, carried.dex.ny), (hull.dex.nx, hull.dex.ny), "{name}");
-        assert!((carried.volume() - hull.volume()).abs() < 1e-9, "{name}: {} against {}", carried.volume(), hull.volume());
+        let carried = body
+            .carry_tilted(&turn)
+            .unwrap_or_else(|e| panic!("{name}: the column hull, not {e}"));
+        assert_eq!(
+            (carried.dex.nx, carried.dex.ny),
+            (hull.dex.nx, hull.dex.ny),
+            "{name}"
+        );
+        assert!(
+            (carried.volume() - hull.volume()).abs() < 1e-9,
+            "{name}: {} against {}",
+            carried.volume(),
+            hull.volume()
+        );
     }
 }
 
@@ -221,7 +285,11 @@ fn spent_budget_takes_the_hull() {
 /// wall stands 0.4 past a cell edge, between a full column's centre and a
 /// cut one's (#5435 review): along Y the wall is at x 10.4, along X at y 6.4.
 fn walled(along_x: bool) -> Body {
-    let slot = if along_x { feed((-5.0, 8.4, 5.0), (25.0, 8.4, 5.0)) } else { feed((12.4, -5.0, 5.0), (12.4, 17.0, 5.0)) };
+    let slot = if along_x {
+        feed((-5.0, 8.4, 5.0), (25.0, 8.4, 5.0))
+    } else {
+        feed((12.4, -5.0, 5.0), (12.4, 17.0, 5.0))
+    };
     cut_block(1.0, &[&[slot]])
 }
 
@@ -241,9 +309,21 @@ fn hull_holds_the_exact_read() {
     };
     let tol = 0.0001 + 1e-9;
     for (name, body, (r, t)) in [
-        ("the wall along Y turned 30 about Z", walled(false), (about_z(D30), [2.0, -1.0, 0.0])),
-        ("the wall along X tilted 30 about X", walled(true), (about_x(D30), [0.0, 0.0, 3.0])),
-        ("the L pocket under the compound turn", cut_block(0.5, &[&pocket()]), compound()),
+        (
+            "the wall along Y turned 30 about Z",
+            walled(false),
+            (about_z(D30), [2.0, -1.0, 0.0]),
+        ),
+        (
+            "the wall along X tilted 30 about X",
+            walled(true),
+            (about_x(D30), [0.0, 0.0, 3.0]),
+        ),
+        (
+            "the L pocket under the compound turn",
+            cut_block(0.5, &[&pocket()]),
+            compound(),
+        ),
     ] {
         let turn = tilt(r, t);
         let exact = body.carry_tilted(&turn).expect("exact read");
@@ -275,8 +355,13 @@ fn hull_holds_the_exact_read() {
 /// the part tilts back, and the block beside it stands whole.
 #[test]
 fn a_hole_drilled_before_a_tilt_is_open_when_the_part_tilts_back() {
-    let body = bare(cut_block(0.5, &[&[feed((10.0, 6.0, 12.0), (10.0, 6.0, 4.0))]]));
-    let there = CarriedStock::Column(body).carry_through(&CarryTurn::Tilted(tilt(about_x(D30), [0.0; 3]))).expect("tilted");
+    let body = bare(cut_block(
+        0.5,
+        &[&[feed((10.0, 6.0, 12.0), (10.0, 6.0, 4.0))]],
+    ));
+    let there = CarriedStock::Column(body)
+        .carry_through(&CarryTurn::Tilted(tilt(about_x(D30), [0.0; 3])))
+        .expect("tilted");
     let home = there
         .carry_through(&CarryTurn::Tilted(tilt(about_x(-D30), [0.0; 3])))
         .expect("tilted back")
@@ -284,13 +369,27 @@ fn a_hole_drilled_before_a_tilt_is_open_when_the_part_tilts_back() {
         .expect("column body");
     let d = &home.dex;
     let top = |x: f64, y: f64| {
-        let k = d.col(crate::geo2d::Point2::new(x, y)).expect("on the lattice");
-        if home.empty_at(k) { f64::NEG_INFINITY } else { d.top_at(k) }
+        let k = d
+            .col(crate::geo2d::Point2::new(x, y))
+            .expect("on the lattice");
+        if home.empty_at(k) {
+            f64::NEG_INFINITY
+        } else {
+            d.top_at(k)
+        }
     };
     for (x, y) in [(10.25, 6.25), (9.25, 5.25), (10.75, 6.75)] {
-        assert!(top(x, y) <= 4.0 + 1e-9, "the hole is filled at ({x}, {y}): top {}", top(x, y));
+        assert!(
+            top(x, y) <= 4.0 + 1e-9,
+            "the hole is filled at ({x}, {y}): top {}",
+            top(x, y)
+        );
     }
     for (x, y) in [(3.25, 3.25), (16.75, 9.25), (5.25, 6.25)] {
-        assert!(top(x, y) >= 10.0 - 1e-9, "the block lost material at ({x}, {y}): top {}", top(x, y));
+        assert!(
+            top(x, y) >= 10.0 - 1e-9,
+            "the block lost material at ({x}, {y}): top {}",
+            top(x, y)
+        );
     }
 }

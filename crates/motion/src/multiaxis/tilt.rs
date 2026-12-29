@@ -111,7 +111,11 @@ pub fn command_axis(n: Point3, t: Point3, c: &AxisControl) -> Option<Point3> {
     // not a guess, and the vertical-drill degenerate this frame can
     // meet on a wall-straddling contact.
     let a = if bn > 1e-9 {
-        rot(n, Point3::new(b.x / bn, b.y / bn, b.z / bn), c.lead_deg.to_radians())
+        rot(
+            n,
+            Point3::new(b.x / bn, b.y / bn, b.z / bn),
+            c.lead_deg.to_radians(),
+        )
     } else {
         n
     };
@@ -139,11 +143,7 @@ pub fn command_axis(n: Point3, t: Point3, c: &AxisControl) -> Option<Point3> {
     if hn <= 1e-12 {
         return Some(a);
     }
-    Some(rot(
-        n,
-        Point3::new(h.x / hn, h.y / hn, h.z / hn),
-        lim,
-    ))
+    Some(rot(n, Point3::new(h.x / hn, h.y / hn, h.z / hn), lim))
 }
 
 /// The commanded axis on a machine whose one rotary turns about the
@@ -156,12 +156,27 @@ pub fn command_axis(n: Point3, t: Point3, c: &AxisControl) -> Option<Point3> {
 /// framed: a lag (no turn about `k` reaches it), or angles that are not
 /// usable - the caller refuses by name.
 #[must_use]
-pub fn command_axis_about(n: Point3, t: Point3, k: Point3, c: &AxisControl, turn: f64) -> Option<Point3> {
-    if c.lag_deg != 0.0 || !c.lead_deg.is_finite() || !(n.is_finite() && t.is_finite() && k.is_finite()) {
+pub fn command_axis_about(
+    n: Point3,
+    t: Point3,
+    k: Point3,
+    c: &AxisControl,
+    turn: f64,
+) -> Option<Point3> {
+    if c.lag_deg != 0.0
+        || !c.lead_deg.is_finite()
+        || !(n.is_finite() && t.is_finite() && k.is_finite())
+    {
         return None;
     }
-    let b = Point3::new(n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x);
-    if (b.x * b.x + b.y * b.y + b.z * b.z).sqrt() <= 1e-9 * (t.x * t.x + t.y * t.y + t.z * t.z).sqrt() {
+    let b = Point3::new(
+        n.y * t.z - n.z * t.y,
+        n.z * t.x - n.x * t.z,
+        n.x * t.y - n.y * t.x,
+    );
+    if (b.x * b.x + b.y * b.y + b.z * b.z).sqrt()
+        <= 1e-9 * (t.x * t.x + t.y * t.y + t.z * t.z).sqrt()
+    {
         return Some(n); // along the radial (a plunge): no feed to lean with, as `command_axis`
     }
     let lead = match c.max_tilt_deg {
@@ -198,7 +213,11 @@ mod tests {
         // #7342: radial +Y, axis +X, travel round the part (+Z at +Y is a
         // positive turn about X): the lead leans the axis toward the feed.
         let (n, k) = (p(0.0, 1.0, 0.0), p(1.0, 0.0, 0.0));
-        let c = AxisControl { lead_deg: 30.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+        let c = AxisControl {
+            lead_deg: 30.0,
+            lag_deg: 0.0,
+            max_tilt_deg: Some(60.0),
+        };
         let want = p(0.0, 30f64.to_radians().cos(), 30f64.to_radians().sin());
         // A helical travel keeps the same turn: its X part leaks nothing.
         for t in [p(0.0, 0.0, 1.0), unit(p(0.4, 0.0, 1.0))] {
@@ -212,19 +231,36 @@ mod tests {
         let free = command_axis(n, p(0.0, 0.0, 1.0), &c).expect("free");
         assert!(near(free, want), "{free:?}");
         // The max tilt clamps it.
-        let c = AxisControl { max_tilt_deg: Some(10.0), ..c };
+        let c = AxisControl {
+            max_tilt_deg: Some(10.0),
+            ..c
+        };
         let a = command_axis_about(n, p(0.0, 0.0, 1.0), k, &c, 1.0).expect("a pose");
-        assert!((angle_between(n, a).to_degrees() - 10.0).abs() < 1e-9, "{a:?}");
+        assert!(
+            (angle_between(n, a).to_degrees() - 10.0).abs() < 1e-9,
+            "{a:?}"
+        );
     }
 
     #[test]
     fn the_one_rotary_lean_cannot_frame_a_lag_and_takes_the_pass_turn() {
         let (n, k) = (p(0.0, 1.0, 0.0), p(1.0, 0.0, 0.0));
-        let lag = AxisControl { lead_deg: 0.0, lag_deg: 5.0, max_tilt_deg: None };
-        assert!(command_axis_about(n, p(0.0, 0.0, 1.0), k, &lag, 1.0).is_none(), "a lag needs a second rotary");
+        let lag = AxisControl {
+            lead_deg: 0.0,
+            lag_deg: 5.0,
+            max_tilt_deg: None,
+        };
+        assert!(
+            command_axis_about(n, p(0.0, 0.0, 1.0), k, &lag, 1.0).is_none(),
+            "a lag needs a second rotary"
+        );
         // A chord along the axis inside a pass that turns +: the pass's
         // sense, not the chord's float noise, picks the side.
-        let lead = AxisControl { lead_deg: 5.0, lag_deg: 0.0, max_tilt_deg: None };
+        let lead = AxisControl {
+            lead_deg: 5.0,
+            lag_deg: 0.0,
+            max_tilt_deg: None,
+        };
         for noise in [1e-13, -1e-13, 0.0] {
             let a = command_axis_about(n, p(1.0, 0.0, noise), k, &lead, 1.0).expect("a pose");
             assert!(a.z > 0.0 && a.x.abs() < 1e-12, "{noise}: {a:?}");
@@ -239,10 +275,7 @@ mod tests {
             lag_deg: 0.0,
             max_tilt_deg: None,
         };
-        assert!(near(
-            command_axis(n, p(1.0, 0.0, 0.0), &c).unwrap(),
-            n
-        ));
+        assert!(near(command_axis(n, p(1.0, 0.0, 0.0), &c).unwrap(), n));
     }
 
     #[test]
@@ -290,7 +323,11 @@ mod tests {
             },
         )
         .unwrap();
-        let step = rot(rot(n, unit(n.cross(t)), 20f64.to_radians()), t, 15f64.to_radians());
+        let step = rot(
+            rot(n, unit(n.cross(t)), 20f64.to_radians()),
+            t,
+            15f64.to_radians(),
+        );
         assert!(near(both, step));
     }
 
@@ -349,5 +386,4 @@ mod tests {
         let want = rot(p(0.0, 0.0, 1.0), p(0.0, 0.0, 1.0), 10f64.to_radians());
         assert!(near(a, want));
     }
-
 }

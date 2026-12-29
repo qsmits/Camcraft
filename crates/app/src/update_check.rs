@@ -78,10 +78,7 @@ fn parse_core_part(raw: &str) -> Option<u64> {
 fn valid_semver_meta(raw: &str) -> bool {
     !raw.is_empty()
         && raw.split('.').all(|seg| {
-            !seg.is_empty()
-                && seg
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
 }
 
@@ -118,7 +115,12 @@ pub fn parse_semver(raw: &str) -> Option<SemVer> {
     if parts.next().is_some() {
         return None;
     }
-    Some(SemVer { major, minor, patch, pre })
+    Some(SemVer {
+        major,
+        minor,
+        patch,
+        pre,
+    })
 }
 
 /// Return `true` when `candidate` is a stable release strictly newer than `current`.
@@ -138,7 +140,11 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
 /// Return `true` when automatic checking is enabled and at least 24 hours
 /// have elapsed since `last_check_utc` (or no previous check was recorded).
 #[must_use]
-pub fn should_check_now(check_for_updates: bool, last_check_utc: Option<u64>, now_utc: u64) -> bool {
+pub fn should_check_now(
+    check_for_updates: bool,
+    last_check_utc: Option<u64>,
+    now_utc: u64,
+) -> bool {
     if !check_for_updates {
         return false;
     }
@@ -198,21 +204,30 @@ fn sanitize_release_url(html_url: Option<&str>, version: &str) -> String {
 
 /// Parse GitHub's `/releases/latest` JSON body and return `Some(ReleaseInfo)`
 /// only when it names a stable release newer than `current_version`.
-pub fn parse_latest_release(current_version: &str, body: &str) -> Result<Option<ReleaseInfo>, String> {
-    let payload: LatestReleasePayload =
-        serde_json::from_str(body).map_err(|e| format!("release response is not valid JSON: {e}"))?;
+pub fn parse_latest_release(
+    current_version: &str,
+    body: &str,
+) -> Result<Option<ReleaseInfo>, String> {
+    let payload: LatestReleasePayload = serde_json::from_str(body)
+        .map_err(|e| format!("release response is not valid JSON: {e}"))?;
     if payload.draft == Some(true) || payload.prerelease == Some(true) {
         return Ok(None);
     }
     let Some(parsed) = parse_semver(&payload.tag_name) else {
-        return Err(format!("release tag '{}' is not a semantic version", payload.tag_name));
+        return Err(format!(
+            "release tag '{}' is not a semantic version",
+            payload.tag_name
+        ));
     };
     if !is_newer_version(current_version, &payload.tag_name) {
         return Ok(None);
     }
     let version = parsed.canonical_core();
     let release_notes_url = sanitize_release_url(payload.html_url.as_deref(), &version);
-    Ok(Some(ReleaseInfo { version, release_notes_url }))
+    Ok(Some(ReleaseInfo {
+        version,
+        release_notes_url,
+    }))
 }
 
 /// Query GitHub Releases for a version newer than `current_version` (native only).
@@ -241,7 +256,10 @@ async fn fetch_latest_release_async(
 ) -> Result<Option<ReleaseInfo>, String> {
     let is_loopback = Url::parse(api_url)
         .ok()
-        .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1"))
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1")
+        })
         .unwrap_or(false);
     let mut builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -278,7 +296,7 @@ async fn fetch_latest_release_async(
     if bytes.len() > MAX_RESPONSE_BYTES {
         return Err(String::from("release response exceeded size limit"));
     }
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| String::from("release response was not UTF-8"))?;
+    let text =
+        std::str::from_utf8(&bytes).map_err(|_| String::from("release response was not UTF-8"))?;
     parse_latest_release(current_version, text)
 }

@@ -55,7 +55,11 @@ fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     }
     // #261 part 3: the moves built before the refusal ride it, display-only.
     if let Some(ghost) = e.ghost() {
-        return CommandError::MachiningGhost { msg, at: e.location(), ghost: ghost.clone() };
+        return CommandError::MachiningGhost {
+            msg,
+            at: e.location(),
+            ghost: ghost.clone(),
+        };
     }
     match e.location() {
         Some(at) => CommandError::MachiningAt { msg, at },
@@ -111,7 +115,11 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     }
     let prev_cache = model::toolpath_of(world, &entity);
     // The path and its stamp are those of the feeds that run (`open_feeds`).
-    let runs = crate::open_feeds::running(world, prev_operation.clone(), crate::open_feeds::of(world, &entity));
+    let runs = crate::open_feeds::running(
+        world,
+        prev_operation.clone(),
+        crate::open_feeds::of(world, &entity),
+    );
     let job = operation::collect_generating(world, &runs, name).map_err(|e| machining(name, &e))?;
     let stamp = operation::op_stamp(world, &runs, name);
     Ok(Staged {
@@ -147,7 +155,10 @@ impl Staged {
     /// the verifier reads the same flag in its plane scan. A scan that the
     /// flag cut short is not a verdict, so its job is refused as cancelled
     /// here, whatever it built.
-    fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
+    fn finish_cancellable(
+        self,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<GenerateOperation, CommandError> {
         let _flag = camcraft_motion::cancel::Scope::install(std::sync::Arc::clone(&cancel));
         let _stop = camcraft_sim::stop::Scope::install(cancel);
         let name = self.name.clone();
@@ -155,7 +166,8 @@ impl Staged {
     }
 
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
-        let (path, warnings) = operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
+        let (path, warnings) =
+            operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
         let stamp = self.stamp.ok_or_else(|| {
             CommandError::Machining(format!(
                 "{}: its tool or geometry source vanished mid-generation",
@@ -243,7 +255,10 @@ impl StagedGeneration {
     /// inputs stamp and the entity that staged.
     #[must_use]
     pub fn read(&self) -> super::GenRead {
-        super::GenRead::Staged { stamp: self.0.stamp, entity: self.0.entity }
+        super::GenRead::Staged {
+            stamp: self.0.stamp,
+            entity: self.0.entity,
+        }
     }
 
     /// Run the generator, verification and stamp on the staged job.
@@ -254,7 +269,10 @@ impl StagedGeneration {
     /// #3035: [`finish`](Self::finish) with `cancel` as this thread's
     /// cancel flag. When the flag is set, the job stops at its next cancel
     /// point and refuses with no path.
-    pub fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
+    pub fn finish_cancellable(
+        self,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<GenerateOperation, CommandError> {
         self.0.finish_cancellable(cancel)
     }
 
@@ -282,10 +300,10 @@ impl Command for GenerateOperation {
             return; // the tree deleted it underneath us; nothing to write
         };
         entity.entity_view(world).set(self.next_operation.clone());
+        entity.entity_view(world).set(self.output.clone());
         entity
             .entity_view(world)
-            .set(self.output.clone());
-        entity.entity_view(world).remove(operation::GenFailure::entity_id(world));
+            .remove(operation::GenFailure::entity_id(world));
     }
 
     fn invert(&self, world: &World) {
@@ -298,7 +316,9 @@ impl Command for GenerateOperation {
                 entity.entity_view(world).set(f.clone());
             }
             None => {
-                entity.entity_view(world).remove(operation::GenFailure::entity_id(world));
+                entity
+                    .entity_view(world)
+                    .remove(operation::GenFailure::entity_id(world));
             }
         }
         match &self.prev_cache {
@@ -309,9 +329,7 @@ impl Command for GenerateOperation {
                 // No cache existed before: remove the component by its id
                 // (flecs removals are id-based for data components; the
                 // value form only works for tags).
-                entity
-                    .entity_view(world)
-                    .remove(Toolpath::entity_id(world));
+                entity.entity_view(world).remove(Toolpath::entity_id(world));
             }
         }
     }
@@ -326,9 +344,15 @@ mod field_tests {
     /// error, and still reads as every other generation refusal.
     #[test]
     fn a_field_refusal_keeps_its_field_in_the_command_error() {
-        let e = machining("Chamfer1", &GenError::invalid_field("the side is undecided", "Side"));
+        let e = machining(
+            "Chamfer1",
+            &GenError::invalid_field("the side is undecided", "Side"),
+        );
         assert_eq!(e.field(), Some("Side"));
-        assert_eq!(e.to_string(), "could not generate the toolpath: Chamfer1: invalid machining parameters: the side is undecided");
+        assert_eq!(
+            e.to_string(),
+            "could not generate the toolpath: Chamfer1: invalid machining parameters: the side is undecided"
+        );
         let plain = machining("Chamfer1", &GenError::Invalid("x".into()));
         assert_eq!(plain.field(), None);
     }
@@ -345,10 +369,18 @@ mod tests {
     fn a_job_whose_scan_was_cut_short_is_refused_as_cancelled() {
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
         let _stop = camcraft_sim::stop::Scope::install(flag);
-        assert!(refuse_cut_short("Op", Ok(7)).is_ok_and(|v| v == 7), "no scan read the flag");
-        assert!(camcraft_sim::stop::requested(), "a scan reads the flag and ends early");
+        assert!(
+            refuse_cut_short("Op", Ok(7)).is_ok_and(|v| v == 7),
+            "no scan read the flag"
+        );
+        assert!(
+            camcraft_sim::stop::requested(),
+            "a scan reads the flag and ends early"
+        );
         match refuse_cut_short("Op", Ok(7)) {
-            Err(CommandError::Machining(msg)) => assert_eq!(msg, "Op: generation cancelled before it finished"),
+            Err(CommandError::Machining(msg)) => {
+                assert_eq!(msg, "Op: generation cancelled before it finished")
+            }
             other => panic!("a result of a scan that was cut short: {other:?}"),
         }
     }

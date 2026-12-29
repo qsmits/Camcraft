@@ -33,22 +33,31 @@ impl LevelStock<'_> {
         self.reread_as(self.along && !inside, prior, notes, raw, first, plan, |p| p)
     }
 
-    fn band_covers_sweep(&self, path: &Toolpath, band: &Region, prior: &mut PriorCell, top: f64) -> bool {
-        !path.moves.is_empty() && path.moves.iter().all(|mv| {
-            // A vertical-plane arc or an arc with no radius has no sweep to prove.
-            let Some(sweeps) = chord_sweeps(mv, self.tool_r, std::f64::consts::TAU) else {
-                return false;
-            };
-            sweeps.into_iter().all(|c| {
-                let Ok(sweep) = capsule_region(c.a, c.b, c.r) else {
+    fn band_covers_sweep(
+        &self,
+        path: &Toolpath,
+        band: &Region,
+        prior: &mut PriorCell,
+        top: f64,
+    ) -> bool {
+        !path.moves.is_empty()
+            && path.moves.iter().all(|mv| {
+                // A vertical-plane arc or an arc with no radius has no sweep to prove.
+                let Some(sweeps) = chord_sweeps(mv, self.tool_r, std::f64::consts::TAU) else {
                     return false;
                 };
-                match sweep.difference(band) {
-                    Ok(outside) if outside.is_empty() => true,
-                    Ok(_) => prior.lowered_top(f64::MAX, &sweep).is_some_and(|z| z <= top),
-                    Err(_) => false,
-                }
+                sweeps.into_iter().all(|c| {
+                    let Ok(sweep) = capsule_region(c.a, c.b, c.r) else {
+                        return false;
+                    };
+                    match sweep.difference(band) {
+                        Ok(outside) if outside.is_empty() => true,
+                        Ok(_) => prior
+                            .lowered_top(f64::MAX, &sweep)
+                            .is_some_and(|z| z <= top),
+                        Err(_) => false,
+                    }
+                })
             })
-        })
     }
 }

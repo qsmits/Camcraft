@@ -80,7 +80,14 @@ fn capture_take() -> String {
 fn planned_chords(text: &str) -> Vec<f64> {
     text.lines()
         .filter(|l| l.contains("plan made"))
-        .filter_map(|l| l.split_once("chord ")?.1.split_once(" mm")?.0.parse::<f64>().ok())
+        .filter_map(|l| {
+            l.split_once("chord ")?
+                .1
+                .split_once(" mm")?
+                .0
+                .parse::<f64>()
+                .ok()
+        })
         .collect()
 }
 
@@ -89,7 +96,14 @@ fn planned_chords(text: &str) -> Vec<f64> {
 fn measured_samples(text: &str) -> Vec<usize> {
     text.lines()
         .filter(|l| l.contains("measured, samples="))
-        .filter_map(|l| l.split_once("samples=")?.1.split_once(' ')?.0.parse::<usize>().ok())
+        .filter_map(|l| {
+            l.split_once("samples=")?
+                .1
+                .split_once(' ')?
+                .0
+                .parse::<usize>()
+                .ok()
+        })
         .collect()
 }
 
@@ -99,10 +113,9 @@ fn measured_samples(text: &str) -> Vec<usize> {
 #[ignore = "kernel release lane: #4200 fixture pin (cargo test --release -p camcraft-kernel --test twisted_rotor -- --ignored)"]
 fn twisted_rotor_read_and_mesh_hold_their_shape() {
     capture_init();
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/twisted_rotor.step");
-    let bytes = std::fs::read(&path)
-        .unwrap_or_else(|e| panic!("fixture {}: {e}", path.display()));
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/twisted_rotor.step");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("fixture {}: {e}", path.display()));
 
     // The read, bounded the way the app's import bounds it.
     capture_clear();

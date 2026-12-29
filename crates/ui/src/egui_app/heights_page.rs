@@ -21,7 +21,10 @@ use super::heights_row::{field_shift, height_number, radius_echo};
 use crate::operations::{height_echo, offset_label};
 
 use super::fields::{combo, num_rect};
-use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
+use super::layout::{
+    check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout,
+    row_result,
+};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -34,8 +37,10 @@ pub(super) fn op_src(ui: &Ui) -> Option<SrcRef> {
 }
 
 pub(super) fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
-    ui.data(|d| d.get_temp::<Option<camcraft_app::operation::Tilt>>(egui::Id::unique(HEIGHT_TILT_ID)))
-        .flatten()
+    ui.data(|d| {
+        d.get_temp::<Option<camcraft_app::operation::Tilt>>(egui::Id::unique(HEIGHT_TILT_ID))
+    })
+    .flatten()
 }
 
 /// One height as a titled group. `tag` scopes the widgets' egui ids: the
@@ -103,14 +108,26 @@ fn height_editor_as(
 ) {
     ui.push_id(tag, |ui| {
         reveal(ui, title, tag);
-        let rows: (Echo, Shift) = if radius { (radius_echo, |_, _, _, _| 0.0) } else { (height_echo, field_shift) };
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, rows));
+        let rows: (Echo, Shift) = if radius {
+            (radius_echo, |_, _, _, _| 0.0)
+        } else {
+            (height_echo, field_shift)
+        };
+        group(ui, title, None, |ui| {
+            height_rows(ui, world, setup, h, tag, rows)
+        });
     });
 }
 
 /// What a height row prints for its resolved value ([`height_echo`] or
 /// [`radius_echo`]).
-type Echo = fn(&World, Option<&str>, Option<&SrcRef>, Option<camcraft_app::operation::Tilt>, &Height) -> String;
+type Echo = fn(
+    &World,
+    Option<&str>,
+    Option<&SrcRef>,
+    Option<camcraft_app::operation::Tilt>,
+    &Height,
+) -> String;
 
 /// What the field of a height row subtracts from the stored number
 /// ([`field_shift`]; a radius has no work zero).
@@ -127,14 +144,25 @@ pub(super) fn retract_note(
     clearance: &Height,
 ) {
     let src = op_src(ui);
-    if let Some(note) = crate::operations::retract_note(world, setup, src.as_ref(), op_tilt(ui), retract, clearance) {
+    if let Some(note) =
+        crate::operations::retract_note(world, setup, src.as_ref(), op_tilt(ui), retract, clearance)
+    {
         consequence(ui, &note);
     }
 }
 
-pub(super) fn corner_note(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, top: &Height, drop: f64) {
+pub(super) fn corner_note(
+    ui: &mut Ui,
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    top: &Height,
+    drop: f64,
+) {
     let src = op_src(ui);
-    consequence(ui, &crate::operations::corner_note(world, setup, src.as_ref(), op_tilt(ui), top, drop));
+    consequence(
+        ui,
+        &crate::operations::corner_note(world, setup, src.as_ref(), op_tilt(ui), top, drop),
+    );
 }
 
 /// The Heights tab's group for the cut's levels - the retract plane's
@@ -174,12 +202,22 @@ pub(super) fn retract_hop_with(
 ) {
     let mut hop = retract_z.is_some();
     if check_row(ui, "Hop below clearance", &mut hop).changed() {
-        *retract_z = if hop { Some(Height::of(top_z.reference, top_z.offset + 1.0)) } else { None };
+        *retract_z = if hop {
+            Some(Height::of(top_z.reference, top_z.offset + 1.0))
+        } else {
+            None
+        };
     }
     if clearance_radius {
-        hint(ui, "the retract plane: on, links hop at Retract Z. A Clearance radius is on: the links ride its cylinder (see the radius rows below)");
+        hint(
+            ui,
+            "the retract plane: on, links hop at Retract Z. A Clearance radius is on: the links ride its cylinder (see the radius rows below)",
+        );
     } else {
-        hint(ui, "the retract plane: on, links hop at Retract Z; off, every link climbs to Clearance Z");
+        hint(
+            ui,
+            "the retract plane: on, links hop at Retract Z; off, every link climbs to Clearance Z",
+        );
     }
     if let Some(r) = retract_z {
         height_editor(ui, "Retract Z", world, setup, r, tag);
@@ -211,7 +249,10 @@ pub(super) fn retract_radius_hop(
             None
         };
     }
-    hint(ui, "the retract cylinder: on, the links hop at the Retract radius about the rotation axis; off, every link opens to the clearance radius");
+    hint(
+        ui,
+        "the retract cylinder: on, the links hop at the Retract radius about the rotation axis; off, every link opens to the clearance radius",
+    );
     if let Some(r) = retract_z {
         radius_editor(ui, "Retract radius", world, setup, r, tag);
     }
@@ -221,7 +262,9 @@ pub(super) fn retract_radius_hop(
 /// plane, the facing or parting plane - so "Selection" there measures from
 /// the selection's LOWEST Z; every other height from its highest.
 pub(super) fn height_tag_is_bottom(tag: &str) -> bool {
-    [".bottom", ".cut", ".face", ".plane"].iter().any(|s| tag.ends_with(s))
+    [".bottom", ".cut", ".face", ".plane"]
+        .iter()
+        .any(|s| tag.ends_with(s))
 }
 
 /// Set `h`'s reference from the From combo's index `idx` (both height row
@@ -245,8 +288,7 @@ pub(super) fn set_reference(h: &mut Height, idx: usize, bottom: bool) {
 }
 
 /// Where the read-only work-offset row points the user (#329).
-pub(crate) const SETUP_OFFSET_HINT: &str =
-    "program zero is the setup's WCS: its work offset (named by the setup's post) is set in the Work zero group of the setup's page";
+pub(crate) const SETUP_OFFSET_HINT: &str = "program zero is the setup's WCS: its work offset (named by the setup's post) is set in the Work zero group of the setup's page";
 
 /// The read-only work-offset row's text: the setup's resolved word, and
 /// where it is set.
@@ -258,20 +300,31 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift)) {
+fn height_rows(
+    ui: &mut Ui,
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    h: &mut Height,
+    tag: &str,
+    (echo_of, shift_of): (Echo, Shift),
+) {
     let u = units::of(world);
     let src = op_src(ui);
-    let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
+    let mut idx = h
+        .reference
+        .kind_index()
+        .min(HeightReference::KIND_LABELS.len() - 1);
     let before = idx;
-    prop_row(ui, "From", |ui| combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS));
+    prop_row(ui, "From", |ui| {
+        combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS)
+    });
     if idx != before {
         set_reference(h, idx, height_tag_is_bottom(tag));
     }
     if matches!(h.reference, HeightReference::WorkOffset) {
         // #329: no slot choice here - the setup's offset, read-only.
         prop_row(ui, "Work offset", |ui| {
-            readout(ui, setup_offset_text(world, setup))
-                .on_hover_text(SETUP_OFFSET_HINT);
+            readout(ui, setup_offset_text(world, setup)).on_hover_text(SETUP_OFFSET_HINT);
         });
     }
     // Both strings are operations.rs's law (the retired imgui height row
@@ -304,17 +357,44 @@ pub(super) fn rotary_z_rows(
     world: &World,
     setup: Option<&str>,
     clearance_radius: bool,
-    (clearance_z, retract_z, top_z, bottom_z): (&mut Height, &mut Option<Height>, &mut Height, &mut Height),
+    (clearance_z, retract_z, top_z, bottom_z): (
+        &mut Height,
+        &mut Option<Height>,
+        &mut Height,
+        &mut Height,
+    ),
 ) {
-    height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
+    height_editor(
+        ui,
+        "Clearance Z",
+        world,
+        setup,
+        clearance_z,
+        "rotary.clearance",
+    );
     if clearance_radius {
-        consequence(ui, "a Clearance radius is on and sets the rapids and links. Keep this height above the work: a value below it can change the program");
+        consequence(
+            ui,
+            "a Clearance radius is on and sets the rapids and links. Keep this height above the work: a value below it can change the program",
+        );
     }
     height_editor(ui, "Top Z", world, setup, top_z, "rotary.top");
     height_editor(ui, "Bottom Z", world, setup, bottom_z, "rotary.bottom");
-    hint(ui, "the world planes map onto stations along the fitted axis - Top where the run starts, Bottom where it ends");
+    hint(
+        ui,
+        "the world planes map onto stations along the fitted axis - Top where the run starts, Bottom where it ends",
+    );
     group(ui, LEVELS, None, |ui| {
-        retract_hop_with(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract", clearance_radius);
+        retract_hop_with(
+            ui,
+            world,
+            setup,
+            retract_z,
+            top_z,
+            clearance_z,
+            "rotary.retract",
+            clearance_radius,
+        );
     });
 }
 
@@ -340,8 +420,14 @@ mod offset_hint_tests {
     /// words - no RS-274 "word" or "G-word" jargon.
     #[test]
     fn offset_hint_names_the_real_pages_in_plain_words() {
-        assert!(SETUP_OFFSET_HINT.contains("Work zero group"), "{SETUP_OFFSET_HINT}");
-        assert!(SETUP_OFFSET_HINT.contains("work offset (named by the setup's post)"), "{SETUP_OFFSET_HINT}");
+        assert!(
+            SETUP_OFFSET_HINT.contains("Work zero group"),
+            "{SETUP_OFFSET_HINT}"
+        );
+        assert!(
+            SETUP_OFFSET_HINT.contains("work offset (named by the setup's post)"),
+            "{SETUP_OFFSET_HINT}"
+        );
         // #931: the post names the offsets - no fixed G54-G59 range.
         assert!(!SETUP_OFFSET_HINT.contains("G54"), "{SETUP_OFFSET_HINT}");
         assert!(!SETUP_OFFSET_HINT.contains("word"), "{SETUP_OFFSET_HINT}");

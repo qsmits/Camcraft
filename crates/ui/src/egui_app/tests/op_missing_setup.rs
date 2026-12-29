@@ -30,7 +30,10 @@ fn missing_setup_is_shown_and_clicking_only_setup_moves_operation() {
     std::fs::write(&path, serde_json::to_string(&doc).expect("json")).expect("write");
 
     let mut h = shell_harness();
-    h.state_mut().state.pending.push_back(CommandKind::OpenProjectFile(path));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::OpenProjectFile(path));
     h.run_steps(3);
     let _ = std::fs::remove_dir_all(&dir);
 
@@ -39,17 +42,17 @@ fn missing_setup_is_shown_and_clicking_only_setup_moves_operation() {
 
     // The Setup combo must show the missing name instead of the first setup.
     let combo = h.get_by_role_and_label(Role::ComboBox, "Setup");
-    let shown = combo
-        .accesskit_node()
-        .value()
-        .unwrap_or_else(|| {
-            combo
-                .children_recursive()
-                .filter_map(|n| n.accesskit_node().value())
-                .collect::<Vec<_>>()
-                .join(" ")
-        });
-    assert!(shown.contains("Gone"), "expected missing setup name 'Gone', got '{shown}'");
+    let shown = combo.accesskit_node().value().unwrap_or_else(|| {
+        combo
+            .children_recursive()
+            .filter_map(|n| n.accesskit_node().value())
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    assert!(
+        shown.contains("Gone"),
+        "expected missing setup name 'Gone', got '{shown}'"
+    );
 
     // Clicking the combo and choosing the sole setup moves the operation.
     combo.click();
@@ -62,5 +65,9 @@ fn missing_setup_is_shown_and_clicking_only_setup_moves_operation() {
         let op = model::find_by_name(w, "F1").expect("F1");
         model::operation_of(w, &op).and_then(|o| o.setup)
     };
-    assert_eq!(after.as_deref(), Some("Setup1"), "operation must move to Setup1");
+    assert_eq!(
+        after.as_deref(),
+        Some("Setup1"),
+        "operation must move to Setup1"
+    );
 }

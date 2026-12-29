@@ -22,44 +22,44 @@
 #[cfg(test)]
 extern crate self as camcraft_motion;
 
-pub mod stock_top_frame;
 pub mod approach;
 /// Host-independent trigonometry (#4604, #6919).
 pub(crate) mod det_trig;
+pub mod stock_top_frame;
 // #4719: fed vertical retract out of a cut level for 2D Pocket.
+pub mod break_through;
+pub mod drilling;
 pub mod fed_retract;
 pub mod path_picks;
-pub mod drilling;
-pub mod break_through;
 // #3035: the per-thread cancel point of a generation.
 pub mod cancel;
 // #4444: the per-thread progress of a generation.
 pub mod progress;
 // #4444 part 2: the independent parts of one generation on the shared pool.
-pub mod parallel;
 pub mod entry;
 pub mod entry_arc;
+pub mod parallel;
 // #4720: where a vertical descent changes from rapid to feed.
 pub mod feed_start;
-pub mod links;
 pub mod kernel_emit;
+pub mod links;
 // #1558: a zig-zag ramp flown as the ring's own helical arcs.
+pub mod finishing3d;
+pub mod load;
+pub mod machining2d;
+pub mod machining3d;
+pub mod plasma;
+pub mod plunge_law;
 pub mod ring_zig;
 #[cfg(test)]
 mod ring_zig_tests;
-pub mod load;
-pub mod finishing3d;
-pub mod machining2d;
-pub mod machining3d;
-pub mod plunge_law;
-pub mod plasma;
 // #1883: the 2D sheet kernel shared by plasma, wire EDM and waterjet.
 pub mod sheet;
 pub mod waterjet;
 // #4081: the laser profile, on the waterjet generator under its own voice.
 pub mod laser;
-pub mod wire_edm;
 pub mod probing;
+pub mod wire_edm;
 // #541: sinker EDM burn to depth.
 pub mod sinker;
 // #543: sinker rough and finish with undersize.
@@ -72,9 +72,9 @@ mod sinker_electrode_body;
 #[cfg(test)]
 mod sinker_electrode_body_tests;
 #[cfg(test)]
-mod sinker_electrode_tests;
-#[cfg(test)]
 mod sinker_electrode_fuzz;
+#[cfg(test)]
+mod sinker_electrode_tests;
 // #546: sinker electrode wear compensation in Z.
 pub mod sinker_wear;
 // #544: sinker EDM orbit patterns as explicit moves.
@@ -82,16 +82,16 @@ pub mod sinker_orbit;
 // #545: sinker EDM side burning by a lateral electrode move.
 pub mod sinker_side;
 // #3333: the start and exit picks of the sinker kinds.
-pub mod sinker_picks;
-pub mod quality;
 pub mod multiaxis;
+pub mod quality;
+pub mod sinker_picks;
 pub mod turning;
 
 pub use camcraft_cl::cl;
-pub use camcraft_geometry::{geo2d, geometry};
 pub use camcraft_geometry::geometry::{stock, units};
-pub use camcraft_sim::{fixture, stock_sim, verify};
-pub use camcraft_tools::tools;
+pub use camcraft_geometry::{geo2d, geometry};
 /// #4055: the path kernel (record RECOMMENDED.md `## #4024`);
 /// the app reaches it through this re-export, with no direct edge.
 pub use camcraft_pathkernel as pathkernel;
+pub use camcraft_sim::{fixture, stock_sim, verify};
+pub use camcraft_tools::tools;

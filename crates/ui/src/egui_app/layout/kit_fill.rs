@@ -68,10 +68,18 @@ fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
 
 /// Draw `add` as the controls of the kit row `key`, left to right in the
 /// control column, with the seam's fields filling the room left.
-pub(super) fn controls<R>(ui: &mut Ui, key: Id, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+pub(super) fn controls<R>(
+    ui: &mut Ui,
+    key: Id,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<R> {
     let column = ui.available_width();
     let fill = !with_book(ui, |b, _| b.rows.contains_key(&key));
-    let outer = OPEN.replace(Some(Open { fill, fields: 0, field_end: 0.0 }));
+    let outer = OPEN.replace(Some(Open {
+        fill,
+        fields: 0,
+        field_end: 0.0,
+    }));
     let r = ui.with_layout(Layout::left_to_right(Align::Center), add);
     let done = OPEN.replace(outer);
     let Some(done) = done.filter(|d| d.fields > 0) else {
@@ -111,7 +119,11 @@ pub fn field_width(ui: &Ui, fallback: f32) -> f32 {
         return fallback;
     };
     let room = ui.available_width();
-    let w = if o.fill { room.max(FIELD_MIN_W) } else { fallback.min(room).max(FIELD_MIN_W) };
+    let w = if o.fill {
+        room.max(FIELD_MIN_W)
+    } else {
+        fallback.min(room).max(FIELD_MIN_W)
+    };
     o.fields = o.fields.saturating_add(1);
     o.field_end = ui.cursor().left() + w;
     OPEN.set(Some(o));

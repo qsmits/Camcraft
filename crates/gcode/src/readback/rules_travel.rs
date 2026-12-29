@@ -4,10 +4,10 @@
 use camcraft_cl::cl::MoveKind;
 
 use super::check::Cancelled;
-use super::flatten::{arc_extremes, to_arr, Unit};
+use super::flatten::{Unit, arc_extremes, to_arr};
+use super::known::Known;
 use super::report::{Finding, RuleId};
 use super::space::Ctx;
-use super::known::Known;
 
 /// Half an output step of a `G21` program (step 0.001 mm), mm.
 pub const HALF_STEP_MM_METRIC: f64 = 0.0005;
@@ -61,7 +61,9 @@ pub(crate) fn rules_travel(
         if r.machine_frame {
             continue;
         }
-        let Some(m) = ctx.trace.mv(ctx.prog, r) else { continue };
+        let Some(m) = ctx.trace.mv(ctx.prog, r) else {
+            continue;
+        };
         for (j, k) in judged.iter_mut().zip(st.after) {
             *j |= k;
         }
@@ -69,13 +71,19 @@ pub(crate) fn rules_travel(
         if m.arc.is_some() && m.kind != MoveKind::Rapid && st.before.iter().all(|k| *k) {
             points.extend(arc_extremes(m).into_iter().map(|p| (p, [true; 3])));
         }
-        if let Some(what) = points.iter().find_map(|(p, k)| outside(*p, *k, travel, slack)) {
+        if let Some(what) = points
+            .iter()
+            .find_map(|(p, k)| outside(*p, *k, travel, slack))
+        {
             out.push(ctx.finding(RuleId::TravelLimits, r.line, &what));
         }
     }
     let unjudged = (0..3).find_map(|a| {
         let name = AXES.get(a).copied().unwrap_or('?');
-        match (travel.get(a).copied().flatten(), judged.get(a).copied().unwrap_or(false)) {
+        match (
+            travel.get(a).copied().flatten(),
+            judged.get(a).copied().unwrap_or(false),
+        ) {
             (None, _) => Some(format!("the machine states no travel for {name}")),
             (Some(_), false) => Some(format!("no move of the program has a known {name}")),
             (Some(_), true) => None,
@@ -85,7 +93,12 @@ pub(crate) fn rules_travel(
 }
 
 /// The message of the first known axis of `p` that lies past its stroke widened by `slack`.
-fn outside(p: [f64; 3], known: [bool; 3], travel: &[Option<(f64, f64)>; 3], slack: f64) -> Option<String> {
+fn outside(
+    p: [f64; 3],
+    known: [bool; 3],
+    travel: &[Option<(f64, f64)>; 3],
+    slack: f64,
+) -> Option<String> {
     (0..3).find_map(|a| {
         let (lo, hi) = (*travel.get(a)?)?;
         let v = *p.get(a)?;

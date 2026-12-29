@@ -38,8 +38,14 @@ fn the_hand_typed_ends_sit_in_a_manual_section() {
     for f in ["A X", "A Y", "B X", "B Y"] {
         assert!(top(f) > manual, "{f} stands under the Manual header");
     }
-    assert!(top("Click selects:") < manual, "Manual is its own section after the picks");
-    assert!(top("Slot width") > top("B Y"), "the width stays outside the point rows");
+    assert!(
+        top("Click selects:") < manual,
+        "Manual is its own section after the picks"
+    );
+    assert!(
+        top("Slot width") > top("B Y"),
+        "the width stays outside the point rows"
+    );
 }
 
 #[test]
@@ -126,14 +132,20 @@ fn no_marks_with_a_selection_or_off_the_geometry_tab() {
     // Flow slice 18a: the Slot is on the operation page; its groups fold.
     let kind = state.op_ui.params.kind();
     state.op_groups.show_only(kind, super::op_tabs::SEC_HEIGHTS);
-    assert!(slot_marks(&state, 1.5).is_empty(), "only the Geometry group shows them");
+    assert!(
+        slot_marks(&state, 1.5).is_empty(),
+        "only the Geometry group shows them"
+    );
     state.op_groups.show_only(kind, super::op_tabs::SEC_GEO);
     assert!(!slot_marks(&state, 1.5).is_empty());
     state.op_ui.geo.push(camcraft_app::operation::GeoSel {
         entity: "part".into(),
         feature: camcraft_app::operation::FeatureSel::Chain(0),
     });
-    assert!(slot_marks(&state, 1.5).is_empty(), "a picked selection owns A and B");
+    assert!(
+        slot_marks(&state, 1.5).is_empty(),
+        "a picked selection owns A and B"
+    );
 }
 
 #[test]
@@ -151,7 +163,10 @@ fn no_marks_after_switching_to_a_tool_or_setup_page() {
         assert!(!slot_marks(&state, 1.5).is_empty());
         state.ui_target = target;
         state.sync_ops_ui();
-        assert_eq!(state.op_ui.name, "Op", "the old operation draft remains cached");
+        assert_eq!(
+            state.op_ui.name, "Op",
+            "the old operation draft remains cached"
+        );
         assert!(
             draft_points(&state).is_none(),
             "another Properties page cannot show the cached Slot draft"
@@ -171,7 +186,10 @@ fn no_marks_when_properties_is_closed_or_hidden() {
     let mut state = opened();
     assert!(!slot_marks(&state, 1.5).is_empty());
     state.panels_open.properties = false;
-    assert!(slot_marks(&state, 1.5).is_empty(), "closing Properties hides the marks");
+    assert!(
+        slot_marks(&state, 1.5).is_empty(),
+        "closing Properties hides the marks"
+    );
     state.panels_open.properties = true;
     assert!(
         !slot_marks(&state, 1.5).is_empty(),

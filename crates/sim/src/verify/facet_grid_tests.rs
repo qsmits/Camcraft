@@ -42,9 +42,19 @@ fn pocket(size: f64, step: f64) -> Vec<Triangle> {
     let mut f = Vec::new();
     for i in 0..n {
         for j in 0..n {
-            let (a, b, c, d) = (p(i, j, None), p(i + 1, j, None), p(i + 1, j + 1, None), p(i, j + 1, None));
+            let (a, b, c, d) = (
+                p(i, j, None),
+                p(i + 1, j, None),
+                p(i + 1, j + 1, None),
+                p(i, j + 1, None),
+            );
             f.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
-            let (a, b, c, d) = (p(i, j, Some(0.0)), p(i + 1, j, Some(0.0)), p(i + 1, j + 1, Some(0.0)), p(i, j + 1, Some(0.0)));
+            let (a, b, c, d) = (
+                p(i, j, Some(0.0)),
+                p(i + 1, j, Some(0.0)),
+                p(i + 1, j + 1, Some(0.0)),
+                p(i, j + 1, Some(0.0)),
+            );
             f.extend([Triangle::new(a, c, b), Triangle::new(a, d, c)]);
         }
     }
@@ -66,9 +76,23 @@ fn pocket(size: f64, step: f64) -> Vec<Triangle> {
 fn soup(rng: &mut Rng, n: usize) -> Vec<Triangle> {
     let mut f = Vec::new();
     for k in 0..n {
-        let c = Point3::new(rng.range(-5.0, 35.0), rng.range(-5.0, 35.0), rng.range(-5.0, 45.0));
-        let s = if k % 50 == 0 { 30.0 } else { rng.range(0.0, 3.0) };
-        let mut v = || Point3::new(c.x + rng.range(-s, s), c.y + rng.range(-s, s), c.z + rng.range(-s, s));
+        let c = Point3::new(
+            rng.range(-5.0, 35.0),
+            rng.range(-5.0, 35.0),
+            rng.range(-5.0, 45.0),
+        );
+        let s = if k % 50 == 0 {
+            30.0
+        } else {
+            rng.range(0.0, 3.0)
+        };
+        let mut v = || {
+            Point3::new(
+                c.x + rng.range(-s, s),
+                c.y + rng.range(-s, s),
+                c.z + rng.range(-s, s),
+            )
+        };
         let (a, b, mut d) = (v(), v(), v());
         if k % 7 == 0 {
             d = Point3::new(a.x, a.y, d.z); // an upright facet: no plan area
@@ -82,7 +106,13 @@ fn soup(rng: &mut Rng, n: usize) -> Vec<Triangle> {
 fn same(g: &FacetGrid, solids: &[&[Triangle]], q: Point2, r: f64) {
     let bits = |t: Option<f64>| t.map(f64::to_bits);
     let (fast, slow) = (g.top_under(q, r), top_under(solids, q, q, r));
-    assert_eq!(bits(fast), bits(slow), "q ({}, {}) r {r}: grid {fast:?}, every facet {slow:?}", q.x, q.y);
+    assert_eq!(
+        bits(fast),
+        bits(slow),
+        "q ({}, {}) r {r}: grid {fast:?}, every facet {slow:?}",
+        q.x,
+        q.y
+    );
 }
 
 const RADII: [f64; 8] = [0.0, 1e-6, 0.05, 0.5, 1.0, 3.0, 16.0, 16.05];
@@ -90,7 +120,13 @@ const RADII: [f64; 8] = [0.0, 1e-6, 0.05, 0.5, 1.0, 3.0, 16.0, 16.05];
 #[test]
 fn the_grid_reads_the_same_top_as_every_facet_bit_for_bit() {
     let mut rng = Rng(0x7492_5448_1091_2121);
-    let (part, stock, odd) = (pocket(16.0, 0.5), cube(Point3::new(-3.0, -3.0, 0.0), Point3::new(19.0, 19.0, 41.0)).facets.to_vec(), soup(&mut rng, 200));
+    let (part, stock, odd) = (
+        pocket(16.0, 0.5),
+        cube(Point3::new(-3.0, -3.0, 0.0), Point3::new(19.0, 19.0, 41.0))
+            .facets
+            .to_vec(),
+        soup(&mut rng, 200),
+    );
     let solids: [&[Triangle]; 3] = [&stock, &part, &odd];
     let g = FacetGrid::new(&solids);
     assert!(g.nx > 1 && g.ny > 1, "a grid was built");
@@ -100,7 +136,10 @@ fn the_grid_reads_the_same_top_as_every_facet_bit_for_bit() {
         let v = g.lo[0] + k as f64 * g.cell;
         for d in [0.0, -1e-9, 1e-9, -MARGIN, MARGIN] {
             asks.push(Point2::new(v + d, rng.range(-5.0, 35.0)));
-            asks.push(Point2::new(rng.range(-5.0, 35.0), g.lo[1] + k as f64 * g.cell + d));
+            asks.push(Point2::new(
+                rng.range(-5.0, 35.0),
+                g.lo[1] + k as f64 * g.cell + d,
+            ));
             asks.push(Point2::new(v + d, g.lo[1] + k as f64 * g.cell + d));
         }
     }
@@ -131,8 +170,16 @@ fn odd_facets_and_odd_asks_read_as_every_facet_does() {
     odd.extend([
         Triangle::new(p(f64::NAN, 1.0, 50.0), p(2.0, 2.0, 50.0), p(1.0, 3.0, 50.0)),
         Triangle::new(p(1.0, 1.0, f64::NAN), p(2.0, 2.0, 1.0), p(1.0, 3.0, 1.0)),
-        Triangle::new(p(1.0, 1.0, 60.0), p(f64::INFINITY, 2.0, 60.0), p(1.0, 3.0, 60.0)),
-        Triangle::new(p(1.0, 1.0, f64::INFINITY), p(2.0, 2.0, 1.0), p(1.0, 3.0, 1.0)),
+        Triangle::new(
+            p(1.0, 1.0, 60.0),
+            p(f64::INFINITY, 2.0, 60.0),
+            p(1.0, 3.0, 60.0),
+        ),
+        Triangle::new(
+            p(1.0, 1.0, f64::INFINITY),
+            p(2.0, 2.0, 1.0),
+            p(1.0, 3.0, 1.0),
+        ),
         Triangle::new(p(5.0, 5.0, 70.0), p(2e6, 5.0, 70.0), p(5.0, 6.0, 70.0)), // past FAR
         Triangle::new(p(-1e5, -1e5, -1.0), p(1e5, -1e5, -1.0), p(0.0, 1e5, -1.0)), // a huge one
     ]);
@@ -153,7 +200,10 @@ fn odd_facets_and_odd_asks_read_as_every_facet_does() {
         asks.push(Point2::new(rng.range(-10.0, 40.0), rng.range(-10.0, 40.0)));
     }
     for q in &asks {
-        for r in RADII.into_iter().chain([-1.0, f64::NAN, f64::INFINITY, 2e6]) {
+        for r in RADII
+            .into_iter()
+            .chain([-1.0, f64::NAN, f64::INFINITY, 2e6])
+        {
             same(&g, &solids, *q, r);
         }
     }
@@ -169,7 +219,12 @@ fn odd_facets_and_odd_asks_read_as_every_facet_does() {
 #[test]
 fn a_column_ask_reads_only_the_facets_near_it() {
     let mut rng = Rng(0x5ca1_7492);
-    let (part, stock) = (pocket(40.0, 0.5), cube(Point3::new(-3.0, -3.0, 0.0), Point3::new(43.0, 43.0, 41.0)).facets.to_vec());
+    let (part, stock) = (
+        pocket(40.0, 0.5),
+        cube(Point3::new(-3.0, -3.0, 0.0), Point3::new(43.0, 43.0, 41.0))
+            .facets
+            .to_vec(),
+    );
     let solids: [&[Triangle]; 2] = [&stock, &part];
     let total = stock.len() + part.len();
     let g = FacetGrid::new(&solids);
@@ -183,11 +238,24 @@ fn a_column_ask_reads_only_the_facets_near_it() {
     assert!(total > 25_000, "{total} facets");
     // About 8 here: the stock's top and bottom, which every ask reads, and the part's two faces.
     assert!(most <= 16, "a column ask read {most} of {total} facets");
-    assert!(sum / 2000 <= 12, "a column ask read {} facets on average", sum / 2000);
+    assert!(
+        sum / 2000 <= 12,
+        "a column ask read {} facets on average",
+        sum / 2000
+    );
     // A holder's band (r 16) reads the facets under its square, not all.
-    let read = g.candidates(Point2::new(20.0, 20.0), 16.0).map_or(total, |c| c.len());
-    assert!(read < total * 3 / 4, "a band ask read {read} of {total} facets");
+    let read = g
+        .candidates(Point2::new(20.0, 20.0), 16.0)
+        .map_or(total, |c| c.len());
+    assert!(
+        read < total * 3 / 4,
+        "a band ask read {read} of {total} facets"
+    );
     // The grid's own memory stays near the mesh's size or under it.
     let mesh = total * std::mem::size_of::<Triangle>();
-    assert!(g.bytes() <= mesh, "grid {} bytes for a {mesh}-byte mesh", g.bytes());
+    assert!(
+        g.bytes() <= mesh,
+        "grid {} bytes for a {mesh}-byte mesh",
+        g.bytes()
+    );
 }

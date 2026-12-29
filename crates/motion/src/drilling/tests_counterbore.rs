@@ -24,7 +24,10 @@ fn a_ring_at_the_mouth_is_read_with_its_diameter_and_depth() {
     let rings = recognize_counterbores(&m);
     assert_eq!(rings.len(), 1, "{rings:?}");
     let c = rings[0];
-    assert!((c.radius - 4.5).abs() < 1e-6 && (c.hole_radius - 2.5).abs() < 1e-6, "{c:?}");
+    assert!(
+        (c.radius - 4.5).abs() < 1e-6 && (c.hole_radius - 2.5).abs() < 1e-6,
+        "{c:?}"
+    );
     assert_eq!((c.floor_z, c.entry_z), (6.0, 10.0), "{c:?}");
     assert!(c.at_mouth, "{c:?}");
     // The hole list is unchanged: one stepped hole, the narrow wall.
@@ -38,7 +41,11 @@ fn a_ring_at_the_far_end_is_not_at_the_mouth() {
     let m = plate_with(&[(2.5, 4.0, 10.0), (4.5, 0.0, 4.0)]);
     let rings = recognize_counterbores(&m);
     assert_eq!(rings.len(), 1, "{rings:?}");
-    assert_eq!((rings[0].floor_z, rings[0].entry_z), (0.0, 4.0), "{rings:?}");
+    assert_eq!(
+        (rings[0].floor_z, rings[0].entry_z),
+        (0.0, 4.0),
+        "{rings:?}"
+    );
     assert!(!rings[0].at_mouth, "{rings:?}");
 }
 

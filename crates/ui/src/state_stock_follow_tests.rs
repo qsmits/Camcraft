@@ -44,12 +44,20 @@ fn span(state: &State) -> (f64, f64) {
 fn use_this_stock(state: &mut State) {
     state.sync_setup_ui();
     let s = &state.stock_ui;
-    let (shape, pos, rot) = (s.draft_shape(), [s.x, s.y, s.z], s.draft_rot().expect("a turn"));
+    let (shape, pos, rot) = (
+        s.draft_shape(),
+        [s.x, s.y, s.z],
+        s.draft_rot().expect("a turn"),
+    );
     run(state, CommandKind::SetStockPose { shape, pos, rot });
 }
 
 fn misfit(state: &State) -> bool {
-    collect(state).iter().any(|r| r.level == Level::Review && r.fix == Fix::CheckStock("Setup1".into()) && r.cause.contains("not inside its stock"))
+    collect(state).iter().any(|r| {
+        r.level == Level::Review
+            && r.fix == Fix::CheckStock("Setup1".into())
+            && r.cause.contains("not inside its stock")
+    })
 }
 
 #[test]
@@ -61,11 +69,19 @@ fn a_proposal_follows_an_import_a_move_a_delete_and_their_undo() {
     import(&mut state, "b", 300.0);
     assert_eq!(span(&state), (-room, 340.0 + room), "around both models");
     run(&mut state, CommandKind::DeleteByName("a".into()));
-    assert_eq!(span(&state), (300.0 - room, 340.0 + room), "around the one that is left");
+    assert_eq!(
+        span(&state),
+        (300.0 - room, 340.0 + room),
+        "around the one that is left"
+    );
     run(&mut state, CommandKind::Undo);
     assert_eq!(span(&state), (-room, 340.0 + room));
     run(&mut state, CommandKind::Undo);
-    assert_eq!(span(&state), one, "the import is undone, and the stock is as it was");
+    assert_eq!(
+        span(&state),
+        one,
+        "the import is undone, and the stock is as it was"
+    );
     assert!(proposed(&state) && !misfit(&state));
     let steps = state.history.done_len();
     state.doc_version += 1;
@@ -85,9 +101,14 @@ fn a_proposal_waits_for_the_next_model() {
     // Before the proposal has followed a new model, it is not a misfit: the
     // proposal row speaks, and the review row is for a stated stock only.
     let mesh = cube(Point3::new(900.0, 0.0, 0.0), Point3::new(940.0, 40.0, 20.0));
-    state.history.execute(&state.world, ImportModel::from_mesh("far", mesh));
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("far", mesh));
     state.doc_version += 1;
-    assert!(proposed(&state) && !misfit(&state), "a proposal has no misfit row");
+    assert!(
+        proposed(&state) && !misfit(&state),
+        "a proposal has no misfit row"
+    );
 }
 
 /// A stock that is only proposed is a choice that waits, not a failure: its row
@@ -97,13 +118,29 @@ fn a_proposed_stock_waits_for_the_user_and_stops_the_post() {
     use crate::egui_app::issues_card::rows::{Counts, WAITS};
     let mut state = first_model();
     let rows = collect(&state);
-    let row = rows.iter().find(|r| r.fix == Fix::CheckStock("Setup1".into())).expect("the row of the proposal");
-    assert_eq!((row.subtitle().as_str(), row.say.stops), (WAITS, true), "{row:?}");
+    let row = rows
+        .iter()
+        .find(|r| r.fix == Fix::CheckStock("Setup1".into()))
+        .expect("the row of the proposal");
+    assert_eq!(
+        (row.subtitle().as_str(), row.say.stops),
+        (WAITS, true),
+        "{row:?}"
+    );
     let before = Counts::from_rows(&rows);
-    assert!(before.text().contains("the post") && !before.text().contains("failed"), "{}", before.text());
+    assert!(
+        before.text().contains("the post") && !before.text().contains("failed"),
+        "{}",
+        before.text()
+    );
     use_this_stock(&mut state);
     let after = Counts::from_rows(&collect(&state));
-    assert_eq!(after.stops + 1, before.stops, "stated: nothing waits any more: {}", after.text());
+    assert_eq!(
+        after.stops + 1,
+        before.stops,
+        "stated: nothing waits any more: {}",
+        after.text()
+    );
 }
 
 #[test]
@@ -114,7 +151,10 @@ fn use_this_stock_states_the_block_around_all_the_models() {
     use_this_stock(&mut state);
     assert!(!proposed(&state), "{}", *state.status);
     assert_eq!(span(&state), shown);
-    assert_eq!(stock_fit::holds_parts(&state.world, Some("Setup1")), Some(true));
+    assert_eq!(
+        stock_fit::holds_parts(&state.world, Some("Setup1")),
+        Some(true)
+    );
 }
 
 /// A stated stock is the user's: it does not move, and one row says that the
@@ -128,7 +168,12 @@ fn a_stated_stock_stays_and_the_misfit_is_a_review_row() {
     import(&mut state, "b", 300.0);
     assert_eq!(span(&state), stated);
     assert!(misfit(&state));
-    assert!(collect(&state).iter().filter(|r| r.cause.contains("not inside its stock")).all(|r| r.level != crate::egui_app::issues_card::rows::Level::Failed));
+    assert!(
+        collect(&state)
+            .iter()
+            .filter(|r| r.cause.contains("not inside its stock"))
+            .all(|r| r.level != crate::egui_app::issues_card::rows::Level::Failed)
+    );
     run(&mut state, CommandKind::Undo);
     assert!(!misfit(&state), "undo takes the row away");
     assert_eq!(setup::names(&state.world), ["Setup1"]);
@@ -151,10 +196,18 @@ fn a_lathe_makes_the_proposal_a_round_bar_and_undo_a_block_again() {
     assert!(matches!(block, StockShape::Box { .. }));
     run(&mut state, CommandKind::LoadBuiltinMachine("Lathe".into()));
     state.follow_with_proposed_stock();
-    let StockShape::Cylinder { diameter, height } = shape(&state) else { panic!("a bar: {:?}", shape(&state)) };
-    assert!((diameter - 2.0 * (20.0_f64.hypot(20.0) + room)).abs() < 1e-3, "about the block's corners: {diameter}");
+    let StockShape::Cylinder { diameter, height } = shape(&state) else {
+        panic!("a bar: {:?}", shape(&state))
+    };
+    assert!(
+        (diameter - 2.0 * (20.0_f64.hypot(20.0) + room)).abs() < 1e-3,
+        "about the block's corners: {diameter}"
+    );
     let clamp = camcraft_app::stock_proposal::CLAMP;
-    assert!((height - (20.0 + 2.0 * room + clamp)).abs() < 1e-6, "the allowance at both ends, and the length to clamp: {height}");
+    assert!(
+        (height - (20.0 + 2.0 * room + clamp)).abs() < 1e-6,
+        "the allowance at both ends, and the length to clamp: {height}"
+    );
     assert!(proposed(&state), "nobody confirmed it yet");
     run(&mut state, CommandKind::Undo);
     state.follow_with_proposed_stock();
@@ -177,11 +230,18 @@ fn a_lathe_leaves_a_stated_stock_as_it_is() {
 fn a_part_after_a_fixture_still_gets_the_proposal() {
     let mut state = State::new();
     state.run(CommandKind::NewDocument);
-    let vise = ImportModel::from_mesh("vise", cube(Point3::new(100.0, 0.0, 0.0), Point3::new(140.0, 40.0, 20.0)));
-    let fixture = camcraft_app::commands::ImportFixture::new(&state.world, vise, Some("Setup1")).expect("a fixture");
+    let vise = ImportModel::from_mesh(
+        "vise",
+        cube(Point3::new(100.0, 0.0, 0.0), Point3::new(140.0, 40.0, 20.0)),
+    );
+    let fixture = camcraft_app::commands::ImportFixture::new(&state.world, vise, Some("Setup1"))
+        .expect("a fixture");
     state.history.execute(&state.world, fixture);
     state.doc_version += 1;
-    let part = ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 20.0)));
+    let part = ImportModel::from_mesh(
+        "part",
+        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 20.0)),
+    );
     state.land_import_for_test("part.stl".into(), part);
     assert!(proposed(&state), "{}", *state.status);
 }

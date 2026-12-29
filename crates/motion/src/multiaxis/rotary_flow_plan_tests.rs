@@ -8,10 +8,10 @@
 
 use std::cell::Cell;
 
-use super::*;
-use super::super::rotary_flow::{flow_core, RotaryFlowParams, RotaryLinkStyle};
+use super::super::rotary_flow::{RotaryFlowParams, RotaryLinkStyle, flow_core};
 use super::super::rotary_ladder::AirSpec;
 use super::super::tilt::AxisControl;
+use super::*;
 use crate::cl::Toolpath;
 use crate::tools::{Tool, ToolKind};
 
@@ -26,7 +26,12 @@ fn prism(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
     let at = |k: usize| TAU * k as f64 / n as f64;
     (0..n)
         .flat_map(|k| {
-            let (a0, a1, b0, b1) = (gp(r, at(k), z0), gp(r, at(k), z1), gp(r, at(k + 1), z0), gp(r, at(k + 1), z1));
+            let (a0, a1, b0, b1) = (
+                gp(r, at(k), z0),
+                gp(r, at(k), z1),
+                gp(r, at(k + 1), z0),
+                gp(r, at(k + 1), z1),
+            );
             [Triangle::new(a0, b0, b1), Triangle::new(a0, b1, a1)]
         })
         .collect()
@@ -34,7 +39,9 @@ fn prism(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 
 /// A closed ring on the prism's corners at `z`.
 fn ring(n: usize, r: f64, z: f64) -> Vec<Point3> {
-    (0..=n).map(|k| gp(r, TAU * (k % n) as f64 / n as f64, z)).collect()
+    (0..=n)
+        .map(|k| gp(r, TAU * (k % n) as f64 / n as f64, z))
+        .collect()
 }
 
 fn ball(d: f64) -> Tool {
@@ -101,25 +108,59 @@ struct Fixed {
     ball_d: f64,
 }
 
-const FIXED: Fixed = Fixed { tolerance: 0.05, ball_d: 4.0 };
+const FIXED: Fixed = Fixed {
+    tolerance: 0.05,
+    ball_d: 4.0,
+};
 
 /// One kernel call on the bar's band between the rings at `rings`:
 /// held outside `floor` (with the stock test against the blank),
 /// `shift` to the side, through `memo`.
-fn band_level(rings: &[f64], floor: Option<f64>, shift: f64, memo: Option<&PatternMemo>) -> Toolpath {
+fn band_level(
+    rings: &[f64],
+    floor: Option<f64>,
+    shift: f64,
+    memo: Option<&PatternMemo>,
+) -> Toolpath {
     call(rings, floor, shift, FIXED, memo)
 }
 
-fn call(rings: &[f64], floor: Option<f64>, shift: f64, f: Fixed, memo: Option<&PatternMemo>) -> Toolpath {
-    let (part, blank, t) = (prism(48, 10.0, -6.0, 6.0), prism(48, 11.0, -7.0, 7.0), ball(f.ball_d));
+fn call(
+    rings: &[f64],
+    floor: Option<f64>,
+    shift: f64,
+    f: Fixed,
+    memo: Option<&PatternMemo>,
+) -> Toolpath {
+    let (part, blank, t) = (
+        prism(48, 10.0, -6.0, 6.0),
+        prism(48, 11.0, -7.0, 7.0),
+        ball(f.ball_d),
+    );
     let chains: Vec<Vec<Point3>> = rings.iter().map(|&z| ring(48, 10.0, z)).collect();
-    let ax = Axis { origin: Point3::ZERO, dir: Point3::new(0.0, 0.0, 1.0) };
-    let quiet = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+    let ax = Axis {
+        origin: Point3::ZERO,
+        dir: Point3::new(0.0, 0.0, 1.0),
+    };
+    let quiet = AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: Some(60.0),
+    };
     let skipped = Cell::new(0usize);
     let air = AirSpec::cylinder(11.0, f.ball_d * 0.5, floor, None, &skipped);
-    flow_core(&chains, &part, Some(&blank), &ax, &params(&t, shift, f.tolerance), &quiet, Some(air), (memo, 0.0))
-        .expect("the bar plans")
-        .expect("the level meets stock")
+    flow_core(
+        &chains,
+        &part,
+        Some(&blank),
+        &ax,
+        &params(&t, shift, f.tolerance),
+        &quiet,
+        Some(air),
+        (memo, 0.0),
+    )
+    .expect("the bar plans")
+    .expect("the level meets stock")
 }
 
 fn level(floor: Option<f64>, shift: f64, memo: Option<&PatternMemo>) -> Toolpath {
@@ -135,7 +176,10 @@ fn levels_that_differ_only_in_their_air_share_one_pattern() {
     let memo = PatternMemo::default();
     for floor in [Some(10.5), Some(10.2), None] {
         let held = level(floor, 0.0, Some(&memo));
-        assert!(same(&held, &level(floor, 0.0, None)), "the level held outside {floor:?} is its own plan, move for move");
+        assert!(
+            same(&held, &level(floor, 0.0, None)),
+            "the level held outside {floor:?} is its own plan, move for move"
+        );
     }
     assert_eq!(memo.plans(), 1, "three levels of one band plan one pattern");
 }
@@ -146,7 +190,10 @@ fn a_frame_the_memo_has_not_seen_plans_its_own_pattern() {
     let _ = level(Some(10.5), 0.0, Some(&memo));
     let shifted = level(Some(10.5), 0.4, Some(&memo));
     assert_eq!(memo.plans(), 2, "a shifted frame is a second pattern");
-    assert!(same(&shifted, &level(Some(10.5), 0.4, None)), "the shifted level is its own plan, never the unshifted one");
+    assert!(
+        same(&shifted, &level(Some(10.5), 0.4, None)),
+        "the shifted level is its own plan, never the unshifted one"
+    );
 }
 
 #[test]
@@ -157,7 +204,10 @@ fn each_band_keeps_its_own_pattern() {
     let rings = [-3.0, -1.0, 1.0, 3.0];
     for floor in [Some(10.5), None] {
         let held = band_level(&rings, floor, 0.0, Some(&memo));
-        assert!(same(&held, &band_level(&rings, floor, 0.0, None)), "three bands held outside {floor:?}: each its own plan");
+        assert!(
+            same(&held, &band_level(&rings, floor, 0.0, None)),
+            "three bands held outside {floor:?}: each its own plan"
+        );
     }
     assert_eq!(memo.plans(), 3, "three bands, one pattern each");
 }
@@ -168,20 +218,33 @@ fn second_fixed_plans_its_own(second: Fixed) {
     let memo = PatternMemo::default();
     let _ = call(&[-2.0, 2.0], Some(10.5), 0.0, FIXED, Some(&memo));
     let other = call(&[-2.0, 2.0], Some(10.5), 0.0, second, Some(&memo));
-    assert_eq!(memo.plans(), 2, "a key that differs only in a fixed number is a second pattern");
-    assert!(same(&other, &call(&[-2.0, 2.0], Some(10.5), 0.0, second, None)), "the second call is its own plan");
+    assert_eq!(
+        memo.plans(),
+        2,
+        "a key that differs only in a fixed number is a second pattern"
+    );
+    assert!(
+        same(&other, &call(&[-2.0, 2.0], Some(10.5), 0.0, second, None)),
+        "the second call is its own plan"
+    );
 }
 
 #[test]
 fn a_chord_budget_the_memo_has_not_seen_plans_its_own_pattern() {
     // A ladder never changes its tolerance between levels; the key
     // still tells two chord budgets apart (0.01 against 0.005).
-    second_fixed_plans_its_own(Fixed { tolerance: 0.005, ..FIXED });
+    second_fixed_plans_its_own(Fixed {
+        tolerance: 0.005,
+        ..FIXED
+    });
 }
 
 #[test]
 fn a_ball_the_memo_has_not_seen_plans_its_own_pattern() {
     // A ladder never changes its ball between levels; the key still
     // tells a d4 ball from a d3 one.
-    second_fixed_plans_its_own(Fixed { ball_d: 3.0, ..FIXED });
+    second_fixed_plans_its_own(Fixed {
+        ball_d: 3.0,
+        ..FIXED
+    });
 }

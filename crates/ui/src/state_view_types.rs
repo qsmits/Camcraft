@@ -237,8 +237,14 @@ pub enum TreeMenuTarget {
     /// child) - "Use as fixture" / "Stop using as fixture". `row` is the
     /// clicked row's index, so the menu anchors on the row clicked even
     /// when the name stands in the tree twice.
-    Model { name: String, row: usize },
-    ModelGroup { name: String, row: usize },
+    Model {
+        name: String,
+        row: usize,
+    },
+    ModelGroup {
+        name: String,
+        row: usize,
+    },
     /// A setup's workholding (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
@@ -310,7 +316,8 @@ impl UiTarget {
             UiTarget::Model(name) => model::model_entities(world)
                 .into_iter()
                 .any(|(n, _)| *name == n),
-            UiTarget::ModelGroup(name) => model::find_by_name(world, name).is_some_and(|entity| camcraft_app::model_group::is_group(world, &entity)),
+            UiTarget::ModelGroup(name) => model::find_by_name(world, name)
+                .is_some_and(|entity| camcraft_app::model_group::is_group(world, &entity)),
             UiTarget::Tool(name) => {
                 name.is_empty()
                     || model::find_by_name(world, name).is_some_and(|e| model::is_tool(world, &e))

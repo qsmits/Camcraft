@@ -38,7 +38,12 @@ thread_local! {
 /// a carried setup boundary also hashes the origin stock, the turns and
 /// the carry refusal (rest/across.rs), so it cannot say "only the earlier
 /// operations changed". Such an operation reads `Regenerate`.
-pub(in crate::operation) fn term(world: &World, op_name: &str, setup: Option<&str>, live: impl FnOnce() -> Option<u64>) -> Option<u64> {
+pub(in crate::operation) fn term(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    live: impl FnOnce() -> Option<u64>,
+) -> Option<u64> {
     if let Some(forced) = OVERRIDE.with(Cell::get) {
         return forced;
     }

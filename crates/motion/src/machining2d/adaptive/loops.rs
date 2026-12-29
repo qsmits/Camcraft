@@ -19,7 +19,6 @@ use crate::machining2d::GenError;
 use super::front::{densify, dist, len, thin, unit};
 use super::raster::Raster;
 
-
 /// A closed cleared-area loop, ready to cut.
 #[derive(Clone, Debug)]
 pub(super) struct ClearLoop {
@@ -49,7 +48,11 @@ pub(super) fn nearest_on_boundary(reg: &Region, p: Point2) -> Point2 {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let dd = dx * dx + dy * dy;
-            let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if dd > 0.0 {
+                (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let q = Point2::new(a.x + dx * t, a.y + dy * t);
             let d = dist(p, q);
             if d < best.0 {
@@ -109,7 +112,13 @@ pub(super) fn cleared_loops(
             }
         }
         let total = len(&ring);
-        out.push(ClearLoop { pts: ring, flags, front, strong, total });
+        out.push(ClearLoop {
+            pts: ring,
+            flags,
+            front,
+            strong,
+            total,
+        });
     }
     Ok(out)
 }
@@ -155,7 +164,10 @@ impl ClearLoop {
             runs.push((a, s[gap0] + total));
         }
         // Grow, then merge neighbours closer than `ride` (cyclically).
-        let mut grown: Vec<(f64, f64)> = runs.iter().map(|&(a, b)| (a - margin, b + margin)).collect();
+        let mut grown: Vec<(f64, f64)> = runs
+            .iter()
+            .map(|&(a, b)| (a - margin, b + margin))
+            .collect();
         let mut merged: Vec<(f64, f64)> = Vec::new();
         for g in grown.drain(..) {
             match merged.last_mut() {
@@ -173,7 +185,10 @@ impl ClearLoop {
         if merged.len() == 1 && merged[0].1 - merged[0].0 >= total {
             return vec![self.pts.clone()];
         }
-        merged.into_iter().map(|(a, b)| self.slice(&s, a, b)).collect()
+        merged
+            .into_iter()
+            .map(|(a, b)| self.slice(&s, a, b))
+            .collect()
     }
 
     /// The loop between arc lengths `a < b` (either may run past the
@@ -227,8 +242,10 @@ pub(super) fn round_ring(ring: &[Point2], rho: f64, left: bool, seg: f64) -> Vec
         let ang = (u.x * w.x + u.y * w.y).clamp(-1.0, 1.0).acos();
         if (cross > 0.0) == left { ang } else { 0.0 }
     };
-    let corners: Vec<(usize, f64)> =
-        (0..n).map(|i| (i, turn(i))).filter(|&(_, a)| a > 8f64.to_radians() && a < 3.1).collect();
+    let corners: Vec<(usize, f64)> = (0..n)
+        .map(|i| (i, turn(i)))
+        .filter(|&(_, a)| a > 8f64.to_radians() && a < 3.1)
+        .collect();
     if corners.is_empty() {
         return ring.to_vec();
     }
@@ -238,14 +255,25 @@ pub(super) fn round_ring(ring: &[Point2], rho: f64, left: bool, seg: f64) -> Vec
         let (a, b) = (ring[k - 1], ring[k]);
         let l = (s[k] - s[k - 1]).max(1e-12);
         let t = ((x - s[k - 1]) / l).clamp(0.0, 1.0);
-        (Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), unit(a, b))
+        (
+            Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
+            unit(a, b),
+        )
     };
     // Each corner's blend window [s - t, s + t], clipped by neighbours.
     let m = corners.len();
     let mut windows: Vec<(f64, f64)> = Vec::with_capacity(m);
     for (j, &(i, ang)) in corners.iter().enumerate() {
-        let prev = if m == 1 { total } else { (s[i] - s[corners[(j + m - 1) % m].0]).rem_euclid(total) };
-        let next = if m == 1 { total } else { (s[corners[(j + 1) % m].0] - s[i]).rem_euclid(total) };
+        let prev = if m == 1 {
+            total
+        } else {
+            (s[i] - s[corners[(j + m - 1) % m].0]).rem_euclid(total)
+        };
+        let next = if m == 1 {
+            total
+        } else {
+            (s[corners[(j + 1) % m].0] - s[i]).rem_euclid(total)
+        };
         let t = (rho * (ang * 0.5).tan()).min(0.4 * prev).min(0.4 * next);
         windows.push((s[i] - t, s[i] + t));
     }
@@ -284,8 +312,14 @@ pub(super) fn round_ring(ring: &[Point2], rho: f64, left: bool, seg: f64) -> Vec
             let u = q as f64 / steps as f64;
             let v = 1.0 - u;
             out.push(Point2::new(
-                v * v * v * p0.x + 3.0 * v * v * u * c1.x + 3.0 * v * u * u * c2.x + u * u * u * p3.x,
-                v * v * v * p0.y + 3.0 * v * v * u * c1.y + 3.0 * v * u * u * c2.y + u * u * u * p3.y,
+                v * v * v * p0.x
+                    + 3.0 * v * v * u * c1.x
+                    + 3.0 * v * u * u * c2.x
+                    + u * u * u * p3.x,
+                v * v * v * p0.y
+                    + 3.0 * v * v * u * c1.y
+                    + 3.0 * v * u * u * c2.y
+                    + u * u * u * p3.y,
             ));
         }
     }

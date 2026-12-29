@@ -10,7 +10,7 @@ use camcraft_app::cl::{Cycle, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_app::geo2d::{Loop, Point2, Region};
 use camcraft_app::geometry::Point3;
 use camcraft_app::machining2d::{
-    contour, pocket, trace, ContourParams, PocketParams, PocketStrategy, Side, TraceParams,
+    ContourParams, PocketParams, PocketStrategy, Side, TraceParams, contour, pocket, trace,
 };
 use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
@@ -23,13 +23,9 @@ fn p2(x: f64, y: f64) -> Point2 {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        p2(x0, y0),
-        p2(x1, y0),
-        p2(x1, y1),
-        p2(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![p2(x0, y0), p2(x1, y0), p2(x1, y1), p2(x0, y1)]).unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -37,7 +33,13 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 fn plate_with_island() -> Region {
     let mut loops = vec![rect(0.0, 0.0, 30.0, 30.0).loops()[0].clone()];
     loops.push(
-        Loop::new(vec![p2(10.0, 10.0), p2(20.0, 10.0), p2(20.0, 20.0), p2(10.0, 20.0)]).unwrap(),
+        Loop::new(vec![
+            p2(10.0, 10.0),
+            p2(20.0, 10.0),
+            p2(20.0, 20.0),
+            p2(10.0, 20.0),
+        ])
+        .unwrap(),
     );
     Region::new(loops).unwrap()
 }
@@ -61,7 +63,12 @@ fn short_tool() -> ToolGeom {
     }
 }
 
-fn ctx<'a>(region: &'a Region, stock: Option<&'a Region>, tool: &'a ToolGeom, mode: Mode) -> VerifyContext<'a> {
+fn ctx<'a>(
+    region: &'a Region,
+    stock: Option<&'a Region>,
+    tool: &'a ToolGeom,
+    mode: Mode,
+) -> VerifyContext<'a> {
     VerifyContext {
         region,
         stock,
@@ -119,7 +126,10 @@ fn clean_pocket_verifies_silent() {
     )
     .unwrap();
     let tool = deep_tool();
-    assert_eq!(verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Area)), Vec::new());
+    assert_eq!(
+        verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Area)),
+        Vec::new()
+    );
 }
 
 #[test]
@@ -156,12 +166,17 @@ fn a_ramp_pocket_verifies_silent() {
     .unwrap();
     assert!(
         t.moves.iter().any(|m| {
-            m.kind == MoveKind::Feed && m.from.z != m.to.z && (m.from.x != m.to.x || m.from.y != m.to.y)
+            m.kind == MoveKind::Feed
+                && m.from.z != m.to.z
+                && (m.from.x != m.to.x || m.from.y != m.to.y)
         }),
         "the fixture must actually ramp, or the test proves nothing"
     );
     let tool = deep_tool();
-    assert_eq!(verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Area)), Vec::new());
+    assert_eq!(
+        verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Area)),
+        Vec::new()
+    );
 }
 
 #[test]
@@ -200,7 +215,10 @@ fn a_helix_pocket_verifies_silent() {
         "the fixture must actually sink on arcs, or the test proves nothing"
     );
     let tool = deep_tool();
-    assert_eq!(verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Area)), Vec::new());
+    assert_eq!(
+        verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Area)),
+        Vec::new()
+    );
 }
 
 #[test]
@@ -229,7 +247,8 @@ fn clean_contour_verifies_silent() {
             tab_height: 0.0,
             entry: camcraft_app::machining3d::Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             picks: Default::default(),
             stock_footprint: None,
@@ -238,7 +257,10 @@ fn clean_contour_verifies_silent() {
     )
     .unwrap();
     let tool = deep_tool();
-    assert_eq!(verify(&t, &ctx(&r, None, &tool, Mode::Boundary)), Vec::new());
+    assert_eq!(
+        verify(&t, &ctx(&r, None, &tool, Mode::Boundary)),
+        Vec::new()
+    );
 }
 
 #[test]
@@ -247,14 +269,27 @@ fn crossing_feeds_are_flagged() {
     // law can fire: one Crossing, nothing else.
     let t = Toolpath {
         moves: vec![
-            Move::new(MoveKind::Feed, p(4.0, 4.0, -1.0), p(16.0, 16.0, -1.0), Some(500.0)),
-            Move::new(MoveKind::Feed, p(4.0, 16.0, -1.0), p(16.0, 4.0, -1.0), Some(500.0)),
+            Move::new(
+                MoveKind::Feed,
+                p(4.0, 4.0, -1.0),
+                p(16.0, 16.0, -1.0),
+                Some(500.0),
+            ),
+            Move::new(
+                MoveKind::Feed,
+                p(4.0, 16.0, -1.0),
+                p(16.0, 4.0, -1.0),
+                Some(500.0),
+            ),
         ],
         ..Toolpath::default()
     };
     let r = rect(0.0, 0.0, 20.0, 20.0);
     let tool = deep_tool();
-    assert_eq!(verify(&t, &ctx(&r, None, &tool, Mode::Area)), vec![Warning::Crossing { moves: [0, 1] }]);
+    assert_eq!(
+        verify(&t, &ctx(&r, None, &tool, Mode::Area)),
+        vec![Warning::Crossing { moves: [0, 1] }]
+    );
 }
 
 #[test]
@@ -262,8 +297,18 @@ fn feeds_on_different_levels_may_cross() {
     // Same X, but 2 mm apart in Z: air over the lower level, no warning.
     let t = Toolpath {
         moves: vec![
-            Move::new(MoveKind::Feed, p(4.0, 4.0, -1.0), p(16.0, 16.0, -1.0), Some(500.0)),
-            Move::new(MoveKind::Feed, p(4.0, 16.0, -3.0), p(16.0, 4.0, -3.0), Some(500.0)),
+            Move::new(
+                MoveKind::Feed,
+                p(4.0, 4.0, -1.0),
+                p(16.0, 16.0, -1.0),
+                Some(500.0),
+            ),
+            Move::new(
+                MoveKind::Feed,
+                p(4.0, 16.0, -3.0),
+                p(16.0, 4.0, -3.0),
+                Some(500.0),
+            ),
         ],
         ..Toolpath::default()
     };
@@ -276,9 +321,24 @@ fn feeds_on_different_levels_may_cross() {
 /// r = 4 tool's tangency circle: every point of it bites past the
 /// finish surface.
 fn gouge_ring() -> Toolpath {
-    let mut moves = vec![Move::new(MoveKind::Plunge, p(3.5, 3.5, 5.0), p(3.5, 3.5, -1.0), Some(100.0))];
-    for (from, to) in [((3.5, 3.5), (16.5, 3.5)), ((16.5, 3.5), (16.5, 16.5)), ((16.5, 16.5), (3.5, 16.5)), ((3.5, 16.5), (3.5, 3.5))] {
-        moves.push(Move::new(MoveKind::Feed, p(from.0, from.1, -1.0), p(to.0, to.1, -1.0), Some(500.0)));
+    let mut moves = vec![Move::new(
+        MoveKind::Plunge,
+        p(3.5, 3.5, 5.0),
+        p(3.5, 3.5, -1.0),
+        Some(100.0),
+    )];
+    for (from, to) in [
+        ((3.5, 3.5), (16.5, 3.5)),
+        ((16.5, 3.5), (16.5, 16.5)),
+        ((16.5, 16.5), (3.5, 16.5)),
+        ((3.5, 16.5), (3.5, 3.5)),
+    ] {
+        moves.push(Move::new(
+            MoveKind::Feed,
+            p(from.0, from.1, -1.0),
+            p(to.0, to.1, -1.0),
+            Some(500.0),
+        ));
     }
     Toolpath {
         moves,
@@ -294,10 +354,16 @@ fn a_positive_leave_never_licenses_cutting_the_wall() {
     let t = gouge_ring();
     let r = rect(0.0, 0.0, 20.0, 20.0);
     let tool = deep_tool();
-    let cx = VerifyContext { stock_to_leave: 0.5, ..ctx(&r, None, &tool, Mode::Boundary) };
+    let cx = VerifyContext {
+        stock_to_leave: 0.5,
+        ..ctx(&r, None, &tool, Mode::Boundary)
+    };
     let warns = verify(&t, &cx);
     assert_eq!(warns.len(), 5, "{warns:?}");
-    assert!(warns.iter().all(|w| matches!(w, Warning::Gouge { .. })), "{warns:?}");
+    assert!(
+        warns.iter().all(|w| matches!(w, Warning::Gouge { .. })),
+        "{warns:?}"
+    );
 }
 
 #[test]
@@ -307,10 +373,20 @@ fn a_negative_leave_is_the_overcut_asked_for() {
     let t = gouge_ring();
     let r = rect(0.0, 0.0, 20.0, 20.0);
     let tool = deep_tool();
-    let asked = VerifyContext { stock_to_leave: -0.6, ..ctx(&r, None, &tool, Mode::Boundary) };
+    let asked = VerifyContext {
+        stock_to_leave: -0.6,
+        ..ctx(&r, None, &tool, Mode::Boundary)
+    };
     assert_eq!(verify(&t, &asked), Vec::new());
-    let short = VerifyContext { stock_to_leave: -0.4, ..ctx(&r, None, &tool, Mode::Boundary) };
-    assert!(verify(&t, &short).iter().any(|w| matches!(w, Warning::Gouge { .. })));
+    let short = VerifyContext {
+        stock_to_leave: -0.4,
+        ..ctx(&r, None, &tool, Mode::Boundary)
+    };
+    assert!(
+        verify(&t, &short)
+            .iter()
+            .any(|w| matches!(w, Warning::Gouge { .. }))
+    );
 }
 
 #[test]
@@ -320,7 +396,10 @@ fn gouge_ring_is_flagged() {
     let tool = deep_tool();
     let warns = verify(&t, &ctx(&r, None, &tool, Mode::Boundary));
     assert_eq!(warns.len(), 5);
-    assert!(warns.iter().all(|w| matches!(w, Warning::Gouge { .. })), "{warns:?}");
+    assert!(
+        warns.iter().all(|w| matches!(w, Warning::Gouge { .. })),
+        "{warns:?}"
+    );
     assert_eq!(warns[0], Warning::Gouge { at: 0 });
 }
 
@@ -331,33 +410,62 @@ fn arcs_keep_warning_indices() {
     // r = 4 tool's tangency line: the law must sample inside the arc,
     // yet the warning still speaks a move index - one warning, at the
     // arc's own slot, whatever its chord count.
-    let arc = Move::new(MoveKind::Feed, p(4.0, 10.0, -1.0), p(16.0, 10.0, -1.0), Some(500.0))
-        .with_arc(p2(10.0, 11.75), false);
+    let arc = Move::new(
+        MoveKind::Feed,
+        p(4.0, 10.0, -1.0),
+        p(16.0, 10.0, -1.0),
+        Some(500.0),
+    )
+    .with_arc(p2(10.0, 11.75), false);
     let r = rect(0.0, 0.0, 20.0, 20.0);
     let tool = deep_tool();
     let t = Toolpath {
         moves: vec![arc],
         ..Toolpath::default()
     };
-    assert_eq!(verify(&t, &ctx(&r, None, &tool, Mode::Boundary)), vec![Warning::Gouge { at: 0 }]);
+    assert_eq!(
+        verify(&t, &ctx(&r, None, &tool, Mode::Boundary)),
+        vec![Warning::Gouge { at: 0 }]
+    );
     // The straight chord between the same endpoints never dips: silent.
     let straight = Toolpath {
-        moves: vec![Move::new(MoveKind::Feed, p(4.0, 10.0, -1.0), p(16.0, 10.0, -1.0), Some(500.0))],
+        moves: vec![Move::new(
+            MoveKind::Feed,
+            p(4.0, 10.0, -1.0),
+            p(16.0, 10.0, -1.0),
+            Some(500.0),
+        )],
         ..Toolpath::default()
     };
-    assert_eq!(verify(&straight, &ctx(&r, None, &tool, Mode::Boundary)), Vec::new());
+    assert_eq!(
+        verify(&straight, &ctx(&r, None, &tool, Mode::Boundary)),
+        Vec::new()
+    );
     // Flattening a path to chords never shifts an index: crossing X,
     // one arm drawn as a full turn of chords-equivalent arc.
     let crossed = Toolpath {
         moves: vec![
-            Move::new(MoveKind::Feed, p(4.0, 4.0, -1.0), p(16.0, 16.0, -1.0), Some(500.0)),
-            Move::new(MoveKind::Feed, p(4.0, 16.0, -1.0), p(16.0, 4.0, -1.0), Some(500.0))
-                .with_arc(p2(10.0, 10.0), true),
+            Move::new(
+                MoveKind::Feed,
+                p(4.0, 4.0, -1.0),
+                p(16.0, 16.0, -1.0),
+                Some(500.0),
+            ),
+            Move::new(
+                MoveKind::Feed,
+                p(4.0, 16.0, -1.0),
+                p(16.0, 4.0, -1.0),
+                Some(500.0),
+            )
+            .with_arc(p2(10.0, 10.0), true),
         ],
         ..Toolpath::default()
     };
     let warns = verify(&crossed, &ctx(&r, None, &tool, Mode::Area));
-    assert!(warns.contains(&Warning::Crossing { moves: [0, 1] }), "{warns:?}");
+    assert!(
+        warns.contains(&Warning::Crossing { moves: [0, 1] }),
+        "{warns:?}"
+    );
 }
 
 #[test]
@@ -400,8 +508,14 @@ fn holder_hits_a_part_island_when_the_flute_is_short() {
             _ => None,
         })
         .collect();
-    assert!(!hits.is_empty(), "expected part-island ShankHit, got {warns:?}");
-    assert!(warns.iter().all(|w| matches!(w, Warning::ShankHit { .. })), "{warns:?}");
+    assert!(
+        !hits.is_empty(),
+        "expected part-island ShankHit, got {warns:?}"
+    );
+    assert!(
+        warns.iter().all(|w| matches!(w, Warning::ShankHit { .. })),
+        "{warns:?}"
+    );
 }
 
 #[test]
@@ -426,7 +540,13 @@ fn a_swinging_head_sweeps_the_island_wall_mid_turn() {
     let r = {
         let mut loops = vec![rect(0.0, 0.0, 30.0, 30.0).loops()[0].clone()];
         loops.push(
-            Loop::new(vec![p2(10.0, 5.0), p2(20.0, 5.0), p2(20.0, 25.0), p2(10.0, 25.0)]).unwrap(),
+            Loop::new(vec![
+                p2(10.0, 5.0),
+                p2(20.0, 5.0),
+                p2(20.0, 25.0),
+                p2(10.0, 25.0),
+            ])
+            .unwrap(),
         );
         Region::new(loops).unwrap()
     };
@@ -442,17 +562,37 @@ fn a_swinging_head_sweeps_the_island_wall_mid_turn() {
     };
     let tilt = |deg: f64| [deg.to_radians().sin(), 0.0, deg.to_radians().cos()];
     let t = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, p(-20.0, -20.0, 5.0), p(4.0, 15.0, 5.0), None),
-        Move::new(MoveKind::Plunge, p(4.0, 15.0, 5.0), p(4.0, 15.0, -20.0), Some(80.0))
-            .with_axis(tilt(-30.0)),
-        Move::new(MoveKind::Feed, p(4.0, 15.0, -20.0), p(6.0, 15.0, -26.0), Some(200.0))
-            .with_axis(tilt(18.0)),
+        Move::new(
+            MoveKind::Rapid,
+            p(-20.0, -20.0, 5.0),
+            p(4.0, 15.0, 5.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            p(4.0, 15.0, 5.0),
+            p(4.0, 15.0, -20.0),
+            Some(80.0),
+        )
+        .with_axis(tilt(-30.0)),
+        Move::new(
+            MoveKind::Feed,
+            p(4.0, 15.0, -20.0),
+            p(6.0, 15.0, -26.0),
+            Some(200.0),
+        )
+        .with_axis(tilt(18.0)),
     ]);
     let warns = verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Boundary));
     assert_eq!(
         warns,
         vec![
-            Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 },
+            Warning::ShankHit {
+                at: 2,
+                part: true,
+                point: None,
+                short_mm: 0.0
+            },
             Warning::SweepHit { at: 1, part: true },
         ],
         "{warns:?}"
@@ -469,7 +609,13 @@ fn the_same_path_without_a_turn_convicts_under_c_not_c3() {
     let r = {
         let mut loops = vec![rect(0.0, 0.0, 30.0, 30.0).loops()[0].clone()];
         loops.push(
-            Loop::new(vec![p2(10.0, 5.0), p2(20.0, 5.0), p2(20.0, 25.0), p2(10.0, 25.0)]).unwrap(),
+            Loop::new(vec![
+                p2(10.0, 5.0),
+                p2(20.0, 5.0),
+                p2(20.0, 25.0),
+                p2(10.0, 25.0),
+            ])
+            .unwrap(),
         );
         Region::new(loops).unwrap()
     };
@@ -484,16 +630,41 @@ fn the_same_path_without_a_turn_convicts_under_c_not_c3() {
         holder_len: 0.0,
     };
     let t = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, p(-20.0, -20.0, 5.0), p(4.0, 15.0, 5.0), None),
-        Move::new(MoveKind::Plunge, p(4.0, 15.0, 5.0), p(4.0, 15.0, -20.0), Some(80.0)),
-        Move::new(MoveKind::Feed, p(4.0, 15.0, -20.0), p(6.0, 15.0, -26.0), Some(200.0)),
+        Move::new(
+            MoveKind::Rapid,
+            p(-20.0, -20.0, 5.0),
+            p(4.0, 15.0, 5.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            p(4.0, 15.0, 5.0),
+            p(4.0, 15.0, -20.0),
+            Some(80.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            p(4.0, 15.0, -20.0),
+            p(6.0, 15.0, -26.0),
+            Some(200.0),
+        ),
     ]);
     let warns = verify(&t, &ctx(&r, Some(&stock), &tool, Mode::Boundary));
     assert_eq!(
         warns,
         vec![
-            Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 },
-            Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 },
+            Warning::ShankHit {
+                at: 1,
+                part: true,
+                point: None,
+                short_mm: 0.0
+            },
+            Warning::ShankHit {
+                at: 2,
+                part: true,
+                point: None,
+                short_mm: 0.0
+            },
         ],
         "{warns:?}"
     );
@@ -504,8 +675,18 @@ fn low_rapid_through_stock_is_flagged() {
     // A lateral rapid 1 mm under the stock top crossing the plate.
     let t = Toolpath {
         moves: vec![
-            Move::new(MoveKind::Rapid, p(-5.0, 15.0, 5.0), p(-5.0, 15.0, -1.0), None),
-            Move::new(MoveKind::Rapid, p(-5.0, 15.0, -1.0), p(25.0, 15.0, -1.0), None),
+            Move::new(
+                MoveKind::Rapid,
+                p(-5.0, 15.0, 5.0),
+                p(-5.0, 15.0, -1.0),
+                None,
+            ),
+            Move::new(
+                MoveKind::Rapid,
+                p(-5.0, 15.0, -1.0),
+                p(25.0, 15.0, -1.0),
+                None,
+            ),
         ],
         ..Toolpath::default()
     };
@@ -541,7 +722,12 @@ fn engrave_paths_skip_the_gouge_law() {
 #[test]
 fn non_finite_moves_are_caught_defensively() {
     let t = Toolpath {
-        moves: vec![Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(f64::NAN, 1.0, 0.0), Some(500.0))],
+        moves: vec![Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 0.0),
+            p(f64::NAN, 1.0, 0.0),
+            Some(500.0),
+        )],
         ..Toolpath::default()
     };
     let r = rect(0.0, 0.0, 10.0, 10.0);
@@ -554,7 +740,13 @@ fn non_finite_moves_are_caught_defensively() {
 fn warnings_carry_readable_messages() {
     let s = Warning::Crossing { moves: [3, 9] }.to_string();
     assert!(s.contains("3") && s.contains("9"), "{s}");
-    let s = Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }.to_string();
+    let s = Warning::ShankHit {
+        at: 1,
+        part: true,
+        point: None,
+        short_mm: 0.0,
+    }
+    .to_string();
     assert!(s.contains("part"), "{s}");
 }
 
@@ -567,7 +759,8 @@ fn cycle(xy_hole: Point2, entry_z: f64, bottom_z: f64, first_move: usize) -> Cyc
         entry_z,
         peck: 0.0,
         dwell: 0.0,
-        first_move, deep: None,
+        first_move,
+        deep: None,
     }
 }
 
@@ -595,7 +788,12 @@ fn a_deeper_than_the_tool_hole_warns_from_its_cycle() {
     let t = hole_in_the_middle(-131.0);
     assert_eq!(
         verify(&t, &ctx(&r, None, &tool, Mode::Boundary)),
-        vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]
+        vec![Warning::ShankHit {
+            at: 1,
+            part: true,
+            point: None,
+            short_mm: 0.0
+        }]
     );
 }
 
@@ -605,7 +803,10 @@ fn a_hole_within_reach_verifies_silent() {
     let r = rect(0.0, 0.0, 100.0, 100.0);
     let tool = deep_tool();
     let t = hole_in_the_middle(-24.0);
-    assert_eq!(verify(&t, &ctx(&r, None, &tool, Mode::Boundary)), Vec::new());
+    assert_eq!(
+        verify(&t, &ctx(&r, None, &tool, Mode::Boundary)),
+        Vec::new()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -710,7 +911,10 @@ fn envelope_clean_path_verifies_silent() {
     let t = cone_waterline();
     let r = rect(-20.0, -20.0, 20.0, 20.0);
     let tool = ball();
-    assert_eq!(verify(&t, &env_ctx(&r, Some(&f), &tool, Some(0.1))), Vec::new());
+    assert_eq!(
+        verify(&t, &env_ctx(&r, Some(&f), &tool, Some(0.1))),
+        Vec::new()
+    );
 }
 
 /// The same path, every point dropped by dz - a whole op set to the
@@ -763,7 +967,9 @@ fn envelope_verdict_follows_the_stated_tol() {
     let t = cone_waterline();
     let tight = verify(&t, &env_ctx(&r, Some(&f), &tool, Some(0.01)));
     let [Warning::Scallop { mm, gate_mm, .. }] = tight.as_slice() else {
-        panic!("a tighter yardstick must prove no defect it cannot resolve - and invent none: {tight:?}");
+        panic!(
+            "a tighter yardstick must prove no defect it cannot resolve - and invent none: {tight:?}"
+        );
     };
     assert!(
         *mm > *gate_mm && *mm <= 0.1 + (3.0f64 / 8.0).powi(2) / 6.0,
@@ -771,13 +977,22 @@ fn envelope_verdict_follows_the_stated_tol() {
     );
     let sunk = sink(t, 0.09);
     let ws = verify(&sunk, &env_ctx(&r, Some(&f), &tool, Some(0.1)));
-    assert!(ws.is_empty(), "0.064 of intrusion under a 0.1 promise is a promise kept: {ws:?}");
+    assert!(
+        ws.is_empty(),
+        "0.064 of intrusion under a 0.1 promise is a promise kept: {ws:?}"
+    );
     let warns = verify(&sunk, &env_ctx(&r, Some(&f), &tool, Some(0.01)));
     let [Warning::Envelope { gouge_mm, at, .. }] = warns.as_slice() else {
         panic!("expected one envelope verdict, got {warns:?}");
     };
-    assert!(*gouge_mm > 0.04, "the sunk ride breaches the 0.01 budget: {warns:?}");
-    assert!(*gouge_mm < 0.12, "0.09 of center drop is ~0.064 of intrusion, not a trench: {warns:?}");
+    assert!(
+        *gouge_mm > 0.04,
+        "the sunk ride breaches the 0.01 budget: {warns:?}"
+    );
+    assert!(
+        *gouge_mm < 0.12,
+        "0.09 of center drop is ~0.064 of intrusion, not a trench: {warns:?}"
+    );
     assert!(*at >= 2, "the nearest cut, not a rapid: {warns:?}");
 }
 
@@ -790,11 +1005,28 @@ fn envelope_gouge_names_the_nearest_move() {
     // test was written against called the whole 5 mm trench the ball's
     // doing; facet distance measures what the envelope itself covers,
     // and its deepest possible reading is r, never more.)
-    let f: Vec<Triangle> = camcraft_app::geometry::cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 10.0)).facets.to_vec();
+    let f: Vec<Triangle> = camcraft_app::geometry::cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 10.0))
+        .facets
+        .to_vec();
     let t = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, p(0.0, 0.0, 15.0), p(-15.0, 0.0, 15.0), None),
-        Move::new(MoveKind::Plunge, p(-15.0, 0.0, 15.0), p(-15.0, 0.0, 5.0), Some(100.0)),
-        Move::new(MoveKind::Feed, p(-15.0, 0.0, 5.0), p(15.0, 0.0, 5.0), Some(500.0)),
+        Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 15.0),
+            p(-15.0, 0.0, 15.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            p(-15.0, 0.0, 15.0),
+            p(-15.0, 0.0, 5.0),
+            Some(100.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            p(-15.0, 0.0, 5.0),
+            p(15.0, 0.0, 5.0),
+            Some(500.0),
+        ),
         Move::new(MoveKind::Rapid, p(15.0, 0.0, 5.0), p(15.0, 0.0, 15.0), None),
     ]);
     let r = rect(-10.0, -10.0, 10.0, 10.0);
@@ -804,7 +1036,10 @@ fn envelope_gouge_names_the_nearest_move() {
         panic!("expected one envelope verdict, got {warns:?}");
     };
     assert_eq!(*at, 2, "the through-feed owns the gouge");
-    assert!((gouge_mm - 3.0).abs() <= 0.05, "a buried centre reads exactly r: {gouge_mm}");
+    assert!(
+        (gouge_mm - 3.0).abs() <= 0.05,
+        "a buried centre reads exactly r: {gouge_mm}"
+    );
 }
 
 #[test]
@@ -813,20 +1048,38 @@ fn an_envelope_that_cannot_measure_proves_nothing() {
     // said by name at the first cut (#7036), never as silence and never
     // as a gouge it did not measure; it still holds the post.
     let t = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, p(20.0, 0.0, 15.0), p(25.0, 0.0, 15.0), None),
-        Move::new(MoveKind::Feed, p(25.0, 0.0, 15.0), p(30.0, 0.0, 15.0), Some(500.0)),
+        Move::new(
+            MoveKind::Rapid,
+            p(20.0, 0.0, 15.0),
+            p(25.0, 0.0, 15.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Feed,
+            p(25.0, 0.0, 15.0),
+            p(30.0, 0.0, 15.0),
+            Some(500.0),
+        ),
     ]);
     let r = rect(-10.0, -10.0, 10.0, 10.0);
     let tool = ball();
-    let f: Vec<Triangle> = camcraft_app::geometry::cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 10.0)).facets.to_vec();
+    let f: Vec<Triangle> = camcraft_app::geometry::cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 10.0))
+        .facets
+        .to_vec();
     assert_eq!(
         verify(&t, &env_ctx(&r, None, &tool, Some(0.1))),
-        vec![Warning::EnvelopeUnjudged { at: 1, why: camcraft_app::verify::EnvelopeUnjudgedWhy::NoModel }],
+        vec![Warning::EnvelopeUnjudged {
+            at: 1,
+            why: camcraft_app::verify::EnvelopeUnjudgedWhy::NoModel
+        }],
         "no mesh to measure"
     );
     assert_eq!(
         verify(&t, &env_ctx(&r, Some(&f), &tool, None)),
-        vec![Warning::EnvelopeUnjudged { at: 1, why: camcraft_app::verify::EnvelopeUnjudgedWhy::NoTolerance }],
+        vec![Warning::EnvelopeUnjudged {
+            at: 1,
+            why: camcraft_app::verify::EnvelopeUnjudgedWhy::NoTolerance
+        }],
         "no budget to measure against"
     );
 }

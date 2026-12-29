@@ -21,7 +21,7 @@
 //! - **Never an over-claim.** Every value is a real evaluation, so a
 //!   column is lowered to at most the true bottom (`cut_bull`'s law).
 
-use super::dexel::{reach, Dexel};
+use super::dexel::{Dexel, reach};
 use super::dexel_arc::Atom;
 use super::dexel_bull::golden;
 use super::taper_tip::TaperTip;
@@ -58,7 +58,11 @@ impl Dexel {
                     continue;
                 };
                 let f = |t: f64| a.z + k * t + tip.lift((wx - dx * t).hypot(wy - dy * t));
-                let t_c = if dd > f64::EPSILON { (wx * dx + wy * dy) / dd } else { 0.0 };
+                let t_c = if dd > f64::EPSILON {
+                    (wx * dx + wy * dy) / dd
+                } else {
+                    0.0
+                };
                 let mut cut = f(t0).min(f(t1)).min(f(t_c.clamp(t0, t1)));
                 // A plunge's bottom is linear (ends suffice); a level
                 // move's is least where rho is (t_c, above).

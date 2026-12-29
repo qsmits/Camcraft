@@ -20,8 +20,8 @@ use flecs_ecs::prelude::World;
 use camcraft_app::accessory::chuck::Grip;
 use camcraft_app::accessory::{Accessory, JawChuck};
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, ConfirmHang, CreateOperation, GenerateOperation, History, ImportModel, InsertAccessory, LoadMachine, SelectPost, SetFixtureFixed,
-    SetStock, TagFixture,
+    AccessoryPlacement, AddTool, ConfirmHang, CreateOperation, GenerateOperation, History,
+    ImportModel, InsertAccessory, LoadMachine, SelectPost, SetFixtureFixed, SetStock, TagFixture,
 };
 use camcraft_app::fixture;
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle};
@@ -48,13 +48,35 @@ fn doc() -> (World, History) {
 fn doc_with(tool: camcraft_app::tools::Tool) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(machine("lathe"))).expect("lathe"));
-    history.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
-    history.execute(&world, AddTool::new(&world, INSERT, tool).expect("the insert"));
-    let part = revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, -20.0), (15.0, -20.0), (15.0, 0.0), (0.0, 0.0)]);
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(machine("lathe"))).expect("lathe"),
+    );
+    history.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"),
+    );
+    history.execute(
+        &world,
+        AddTool::new(&world, INSERT, tool).expect("the insert"),
+    );
+    let part = revolve(&[
+        (0.0, -40.0),
+        (20.0, -40.0),
+        (20.0, -20.0),
+        (15.0, -20.0),
+        (15.0, 0.0),
+        (0.0, 0.0),
+    ]);
     history.execute(&world, ImportModel::from_mesh("step", part));
-    let shape = StockShape::Cylinder { diameter: 44.0, height: 44.0 };
-    let at = Location { pos: Point3::new(0.0, 0.0, -42.0), ..Location::default() };
+    let shape = StockShape::Cylinder {
+        diameter: 44.0,
+        height: 44.0,
+    };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -42.0),
+        ..Location::default()
+    };
     history.execute(&world, SetStock::new(&world, shape, at).expect("bar"));
     (world, history)
 }
@@ -74,21 +96,31 @@ fn rough(world: &World, history: &mut History) {
         plunge_feed: 80.0,
         picks: Default::default(),
     };
-    let op = CreateOperation::new(world, "R1", INSERT, SrcRef::Entity("step".into()), params).expect("create");
+    let op = CreateOperation::new(world, "R1", INSERT, SrcRef::Entity("step".into()), params)
+        .expect("create");
     history.execute(world, op);
-    history.execute(world, GenerateOperation::new(world, "R1").expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, "R1").expect("generate"),
+    );
 }
 
 fn fixture_hits(world: &World) -> Vec<usize> {
     let c = cache(world, "R1").expect("cached");
-    c.warnings.iter().filter_map(|w| match *w {
-        Warning::FixtureHit { at, .. } => Some(at),
-        _ => None,
-    }).collect()
+    c.warnings
+        .iter()
+        .filter_map(|w| match *w {
+            Warning::FixtureHit { at, .. } => Some(at),
+            _ => None,
+        })
+        .collect()
 }
 
 fn post(world: &World, tag: &str) -> Result<(), String> {
-    let out = std::env::temp_dir().join(format!("camcraft-nose-8352-{tag}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-nose-8352-{tag}-{}.nc",
+        std::process::id()
+    ));
     let r = posting::post_setup(world, &out).map(|_| ());
     let _ = std::fs::remove_file(&out);
     r
@@ -100,7 +132,10 @@ fn jaws_ending_at(end: f64) -> (Vec<usize>, Result<(), String>) {
     let (world, mut history) = doc();
     insert_jaws(&world, &mut history, end);
     rough(&world, &mut history);
-    (fixture_hits(&world), post(&world, &format!("jaws{}", (end * -10.0).round())))
+    (
+        fixture_hits(&world),
+        post(&world, &format!("jaws{}", (end * -10.0).round())),
+    )
 }
 
 fn insert_jaws(world: &World, history: &mut History, end: f64) {
@@ -116,13 +151,23 @@ fn insert_jaws(world: &World, history: &mut History, end: f64) {
         step_height: 0.0,
         step_depth: 0.0,
     });
-    let at = Location { pos: Point3::new(0.0, 0.0, end - 6.0), rot: IDENTITY_Q };
-    history.execute(world, InsertAccessory::new(world, &chuck, None, AccessoryPlacement::At(at)).expect("a sane chuck"));
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, end - 6.0),
+        rot: IDENTITY_Q,
+    };
+    history.execute(
+        world,
+        InsertAccessory::new(world, &chuck, None, AccessoryPlacement::At(at))
+            .expect("a sane chuck"),
+    );
     let e = model::find_by_name(world, "3-jaw chuck").expect("placed");
     let b = model::entity_world_aabb(world, &e).expect("box");
     assert!((b.max.z - end).abs() < 1e-9, "the jaws end at {end}: {b:?}");
     // The bar ends over the chuck's seat, held by the jaw ends only (#8378).
-    history.execute(world, ConfirmHang::new(world, "3-jaw chuck").expect("the bar hangs in the jaws"));
+    history.execute(
+        world,
+        ConfirmHang::new(world, "3-jaw chuck").expect("the bar hangs in the jaws"),
+    );
 }
 
 #[test]
@@ -131,8 +176,13 @@ fn jaws_that_end_inside_the_nose_band_block_the_post() {
     for end in [-39.9, -40.1, -40.3, -40.5, -40.7] {
         let (hits, posted) = jaws_ending_at(end);
         assert!(!hits.is_empty(), "jaws ending at z {end} went unnamed");
-        let Err(e) = posted else { panic!("the nose ran into jaws ending at z {end} and posted") };
-        assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+        let Err(e) = posted else {
+            panic!("the nose ran into jaws ending at z {end} and posted")
+        };
+        assert!(
+            e.contains("post blocked") && e.contains("strikes a fixture"),
+            "{e}"
+        );
     }
 }
 
@@ -146,8 +196,12 @@ fn jaws_placed_after_generation_are_judged_at_the_post() {
     assert!(fixture_hits(&world).is_empty());
     post(&world, "late-none").expect("no steel, the rough posts");
     insert_jaws(&world, &mut history, -40.5);
-    let e = post(&world, "late-jaws").expect_err("the nose ran into jaws set after generation and posted");
-    assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+    let e = post(&world, "late-jaws")
+        .expect_err("the nose ran into jaws set after generation and posted");
+    assert!(
+        e.contains("post blocked") && e.contains("strikes a fixture"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -158,9 +212,30 @@ fn jaws_that_end_below_the_nose_post() {
 }
 
 fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let c = |i: usize| Point3::new(if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] });
-    let quads = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
-    quads.iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
+    let c = |i: usize| {
+        Point3::new(
+            if i & 1 == 0 { lo[0] } else { hi[0] },
+            if i & 2 == 0 { lo[1] } else { hi[1] },
+            if i & 4 == 0 { lo[2] } else { hi[2] },
+        )
+    };
+    let quads = [
+        [0, 1, 3, 2],
+        [4, 6, 7, 5],
+        [0, 4, 5, 1],
+        [2, 3, 7, 6],
+        [0, 2, 6, 4],
+        [1, 5, 7, 3],
+    ];
+    quads
+        .iter()
+        .flat_map(|q| {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
+                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
+            ]
+        })
+        .collect()
 }
 
 /// A 1-2-3 block 25.5 mm from the spindle axis, from z -25 to 0.4, on
@@ -173,7 +248,12 @@ fn block_on(side: (f64, f64), fixed: bool) -> (Vec<usize>, Result<(), String>) {
 /// [`block_on`] with its inner face `near` mm from the spindle axis.
 fn block_at(near: f64, side: (f64, f64), fixed: bool) -> (Vec<usize>, Result<(), String>) {
     let (world, mut history) = doc();
-    place_block(&world, &mut history, block_box(near, side, (-25.0, 0.4)), fixed);
+    place_block(
+        &world,
+        &mut history,
+        block_box(near, side, (-25.0, 0.4)),
+        fixed,
+    );
     rough(&world, &mut history);
     let tag = format!("block{near}{}{}{}", side.0, side.1, fixed);
     (fixture_hits(&world), post(&world, &tag))
@@ -194,10 +274,19 @@ fn block_box(near: f64, side: (f64, f64), (z0, z1): (f64, f64)) -> ([f64; 3], [f
 /// The fixture "block" at `(lo, hi)`, turning with the part unless
 /// `fixed`.
 fn place_block(world: &World, history: &mut History, (lo, hi): ([f64; 3], [f64; 3]), fixed: bool) {
-    history.execute(world, ImportModel::from_mesh("block", Mesh::from_facets(cuboid(lo, hi))));
-    history.execute(world, TagFixture::new(world, "block", None).expect("mark the block"));
+    history.execute(
+        world,
+        ImportModel::from_mesh("block", Mesh::from_facets(cuboid(lo, hi))),
+    );
+    history.execute(
+        world,
+        TagFixture::new(world, "block", None).expect("mark the block"),
+    );
     if fixed {
-        history.execute(world, SetFixtureFixed::new(world, "block", true).expect("fix the block"));
+        history.execute(
+            world,
+            SetFixtureFixed::new(world, "block", true).expect("fix the block"),
+        );
     }
     let e = model::find_by_name(world, "block").expect("placed");
     assert_eq!(fixture::def_of(world, &e).expect("a fixture").fixed, fixed);
@@ -211,9 +300,17 @@ fn a_block_turning_with_the_part_is_struck_on_every_side() {
     // so the revolved block meets them wherever it stands.
     for side in SIDES {
         let (hits, posted) = block_on(side, false);
-        assert!(!hits.is_empty(), "the turning block on side {side:?} went unnamed");
-        let Err(e) = posted else { panic!("the turning block on side {side:?} posted") };
-        assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+        assert!(
+            !hits.is_empty(),
+            "the turning block on side {side:?} went unnamed"
+        );
+        let Err(e) = posted else {
+            panic!("the turning block on side {side:?} posted")
+        };
+        assert!(
+            e.contains("post blocked") && e.contains("strikes a fixture"),
+            "{e}"
+        );
     }
 }
 
@@ -222,11 +319,19 @@ fn a_fixed_block_is_struck_only_where_the_tool_meets_it() {
     for side in SIDES {
         let (hits, posted) = block_on(side, true);
         if side == (0.0, 1.0) {
-            assert!(!hits.is_empty(), "the fixed block on the tool's side went unnamed");
+            assert!(
+                !hits.is_empty(),
+                "the fixed block on the tool's side went unnamed"
+            );
             posted.expect_err("the fixed block on the tool's side posted");
         } else {
-            assert!(hits.is_empty(), "the fixed block on side {side:?}: {hits:?}");
-            posted.unwrap_or_else(|e| panic!("the fixed block on side {side:?} is clear of the tool: {e}"));
+            assert!(
+                hits.is_empty(),
+                "the fixed block on side {side:?}: {hits:?}"
+            );
+            posted.unwrap_or_else(|e| {
+                panic!("the fixed block on side {side:?} is clear of the tool: {e}")
+            });
         }
     }
 }
@@ -241,16 +346,34 @@ fn a_block_beyond_the_nose_is_struck_by_the_insert_and_shank_on_every_side() {
     for near in [29.0, 31.0] {
         for side in SIDES {
             let (hits, posted) = block_at(near, side, false);
-            assert!(!hits.is_empty(), "the turning block from r {near} on side {side:?} went unnamed");
-            let Err(e) = posted else { panic!("the turning block from r {near} on side {side:?} posted") };
-            assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+            assert!(
+                !hits.is_empty(),
+                "the turning block from r {near} on side {side:?} went unnamed"
+            );
+            let Err(e) = posted else {
+                panic!("the turning block from r {near} on side {side:?} posted")
+            };
+            assert!(
+                e.contains("post blocked") && e.contains("strikes a fixture"),
+                "{e}"
+            );
             let (hits, posted) = block_at(near, side, true);
             if side == (0.0, 1.0) {
-                assert!(!hits.is_empty(), "the fixed block from r {near} on the tool's side went unnamed");
+                assert!(
+                    !hits.is_empty(),
+                    "the fixed block from r {near} on the tool's side went unnamed"
+                );
                 posted.expect_err("the fixed block on the tool's side posted");
             } else {
-                assert!(hits.is_empty(), "the fixed block from r {near} on side {side:?}: {hits:?}");
-                posted.unwrap_or_else(|e| panic!("the fixed block from r {near} on side {side:?} is clear of the tool: {e}"));
+                assert!(
+                    hits.is_empty(),
+                    "the fixed block from r {near} on side {side:?}: {hits:?}"
+                );
+                posted.unwrap_or_else(|e| {
+                    panic!(
+                        "the fixed block from r {near} on side {side:?} is clear of the tool: {e}"
+                    )
+                });
             }
         }
     }
@@ -271,15 +394,25 @@ fn a_footprint_that_cannot_be_judged_is_refused_at_the_post_gate() {
     let mut t = cache(&world, "R1").expect("cached");
     let last = t.path.moves.last().expect("moves").to;
     let off = Point3::new(last.x + 3.0, last.y, last.z);
-    t.path.moves.push(camcraft_app::cl::Move::new(camcraft_app::cl::MoveKind::Rapid, last, off, None));
+    t.path.moves.push(camcraft_app::cl::Move::new(
+        camcraft_app::cl::MoveKind::Rapid,
+        last,
+        off,
+        None,
+    ));
     let path = t.path.clone();
-    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
+    e.entity_view(&world)
+        .set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
     post(&world, "unjudged").expect_err("a path off the turning plane posted");
     let op = model::operation_of(&world, &e).expect("an operation");
     let (turning, fixed) = fixture::workholding_for(&world, op.setup.as_deref());
     assert!(!turning.is_empty(), "the jaws are steel");
-    let why = camcraft_app::fixture_struck::op_hits(&world, &op, &path, &turning, &fixed, &[]).expect_err("an unjudged footprint read as clear");
-    assert!(why.contains(UNJUDGED) && why.contains("leaves the turning plane"), "{why}");
+    let why = camcraft_app::fixture_struck::op_hits(&world, &op, &path, &turning, &fixed, &[])
+        .expect_err("an unjudged footprint read as clear");
+    assert!(
+        why.contains(UNJUDGED) && why.contains("leaves the turning plane"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -289,8 +422,13 @@ fn a_turning_insert_with_no_nose_radius_is_refused_on_the_rack() {
     let (world, _) = doc();
     let mut flat = catalog_tool(INSERT);
     flat.nose_radius = 0.0;
-    let Err(e) = AddTool::new(&world, "flat", flat) else { panic!("a turning insert with no nose radius was racked") };
-    assert!(format!("{e:?}").contains("nose radius 0 mm must be over 0"), "{e:?}");
+    let Err(e) = AddTool::new(&world, "flat", flat) else {
+        panic!("a turning insert with no nose radius was racked")
+    };
+    assert!(
+        format!("{e:?}").contains("nose radius 0 mm must be over 0"),
+        "{e:?}"
+    );
 }
 
 #[test]
@@ -304,11 +442,20 @@ fn fixed_steel_set_after_generation_is_judged_at_the_post() {
         let (world, mut history) = doc();
         rough(&world, &mut history);
         assert!(fixture_hits(&world).is_empty());
-        place_block(&world, &mut history, ([-12.7, 22.0, -60.0], [12.7, 47.0, top]), true);
+        place_block(
+            &world,
+            &mut history,
+            ([-12.7, 22.0, -60.0], [12.7, 47.0, top]),
+            true,
+        );
         let posted = post(&world, &format!("late-fixed{}", (top * -10.0).round()));
         if struck {
-            let e = posted.expect_err("the nose ran into a fixed block set after generation and posted");
-            assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+            let e = posted
+                .expect_err("the nose ran into a fixed block set after generation and posted");
+            assert!(
+                e.contains("post blocked") && e.contains("strikes a fixture"),
+                "{e}"
+            );
         } else {
             posted.unwrap_or_else(|e| panic!("a fixed block 0.1 mm clear of the nose: {e}"));
         }
@@ -323,18 +470,38 @@ fn a_block_turning_with_the_part_is_struck_by_the_holder_on_every_side() {
     // the shank's reach (r 35.4), that turns with the part sweeps
     // through the holder on each turn, wherever it stands; from r 54 it
     // is clear of the holder too.
-    let held = camcraft_app::tools::Tool { holder_d: 40.0, holder_len: 30.0, ..catalog_tool(INSERT) };
+    let held = camcraft_app::tools::Tool {
+        holder_d: 40.0,
+        holder_len: 30.0,
+        ..catalog_tool(INSERT)
+    };
     let run = |near: f64, side: (f64, f64)| {
         let (world, mut history) = doc_with(held.clone());
-        place_block(&world, &mut history, block_box(near, side, (30.0, 50.0)), false);
+        place_block(
+            &world,
+            &mut history,
+            block_box(near, side, (30.0, 50.0)),
+            false,
+        );
         rough(&world, &mut history);
-        (fixture_hits(&world), post(&world, &format!("holder{near}{}{}", side.0, side.1)))
+        (
+            fixture_hits(&world),
+            post(&world, &format!("holder{near}{}{}", side.0, side.1)),
+        )
     };
     for side in SIDES {
         let (hits, posted) = run(37.0, side);
-        assert!(!hits.is_empty(), "the turning block from r 37 on side {side:?} went unnamed");
-        let Err(e) = posted else { panic!("the turning block from r 37 on side {side:?} posted") };
-        assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
+        assert!(
+            !hits.is_empty(),
+            "the turning block from r 37 on side {side:?} went unnamed"
+        );
+        let Err(e) = posted else {
+            panic!("the turning block from r 37 on side {side:?} posted")
+        };
+        assert!(
+            e.contains("post blocked") && e.contains("strikes a fixture"),
+            "{e}"
+        );
     }
     let (hits, posted) = run(54.0, (0.0, 1.0));
     assert!(hits.is_empty(), "{hits:?}");

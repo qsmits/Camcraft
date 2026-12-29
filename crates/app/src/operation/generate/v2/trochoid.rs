@@ -15,7 +15,9 @@ use crate::operation::trochoid_op::trochoid_params;
 use super::contour::{Job, common_refusal};
 
 fn refuse(what: &str) -> GenError {
-    GenError::Invalid(format!("{V2_TROCHOIDAL_SLOT} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
+    GenError::Invalid(format!(
+        "{V2_TROCHOIDAL_SLOT} {what} (turn DEBUGGING V2 PATHS off for the old planner)"
+    ))
 }
 
 fn picked(params: &OpParams) -> bool {
@@ -25,7 +27,9 @@ fn picked(params: &OpParams) -> bool {
 /// True when V2 refuses no setting of this Trochoidal Slot by itself, so a
 /// V2 path of it can exist: the stamp (#8181) reads it.
 pub(in crate::operation) fn settings_planned(params: &OpParams) -> bool {
-    !picked(params) && trochoid_params(params, 1.0, 0.0, None, 0.0, 0.0, None).is_ok_and(|p| machining2d::trochoid_v2_settings(&p))
+    !picked(params)
+        && trochoid_params(params, 1.0, 0.0, None, 0.0, 0.0, None)
+            .is_ok_and(|p| machining2d::trochoid_v2_settings(&p))
 }
 
 /// The machined area and the V2 path of one Trochoidal Slot job. `room` is
@@ -37,9 +41,18 @@ pub(in crate::operation::generate) fn plan_job(
     region: impl FnOnce() -> Result<Region, GenError>,
 ) -> Result<(Region, Toolpath), GenError> {
     let OpParams::TrochoidalSlot { a, b, width, .. } = params else {
-        return Err(GenError::Invalid("the V2 Trochoidal Slot planner was called for a different operation kind".to_string()));
+        return Err(GenError::Invalid(
+            "the V2 Trochoidal Slot planner was called for a different operation kind".to_string(),
+        ));
     };
-    if let Some(what) = common_refusal(0.0, job.framed, job.sketch, job.boundary, job.avoid, job.flat_end_mill) {
+    if let Some(what) = common_refusal(
+        0.0,
+        job.framed,
+        job.sketch,
+        job.boundary,
+        job.avoid,
+        job.flat_end_mill,
+    ) {
         return Err(refuse(what));
     }
     if picked(params) {
@@ -59,7 +72,9 @@ pub(in crate::operation::generate) fn plan_job(
         let room = room?;
         room.judge(*a, *b, *width)?;
         if room.center_path().is_some() {
-            return Err(refuse("plans a straight slot only, not a curved centerline"));
+            return Err(refuse(
+                "plans a straight slot only, not a curved centerline",
+            ));
         }
     }
     let area = region()?;

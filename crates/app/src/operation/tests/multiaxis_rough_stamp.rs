@@ -41,9 +41,21 @@ fn multiaxis_rough_stamp_moves_with_its_ladder_and_cone() {
         p.stamp_with(&world, None, None, &mut h);
         h.finish()
     };
-    assert_ne!(digest(&rough(0.0, 0.0, 90.0)), digest(&rough(10.0, 0.0, 90.0)), "lead poses every flank");
-    assert_ne!(digest(&rough(0.0, 0.0, 90.0)), digest(&rough(0.0, 7.0, 90.0)), "lag is the stamp's too");
-    assert_ne!(digest(&rough(0.0, 0.0, 90.0)), digest(&rough(0.0, 0.0, 45.0)), "the cone caps the lean");
+    assert_ne!(
+        digest(&rough(0.0, 0.0, 90.0)),
+        digest(&rough(10.0, 0.0, 90.0)),
+        "lead poses every flank"
+    );
+    assert_ne!(
+        digest(&rough(0.0, 0.0, 90.0)),
+        digest(&rough(0.0, 7.0, 90.0)),
+        "lag is the stamp's too"
+    );
+    assert_ne!(
+        digest(&rough(0.0, 0.0, 90.0)),
+        digest(&rough(0.0, 0.0, 45.0)),
+        "the cone caps the lean"
+    );
     let pocket = OpParams::Pocket3D {
         pass_start: Default::default(),
         links: crate::links::Links::ROUGH3D,
@@ -81,5 +93,8 @@ fn multiaxis_rough_stamp_moves_with_its_ladder_and_cone() {
         digest(&shelled),
         "the shell is another XY plan - the stamp must hear it"
     );
-    assert_eq!(digest(&rough(0.0, 0.0, 90.0)), digest(&rough(0.0, 0.0, 90.0)));
+    assert_eq!(
+        digest(&rough(0.0, 0.0, 90.0)),
+        digest(&rough(0.0, 0.0, 90.0))
+    );
 }

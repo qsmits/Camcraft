@@ -12,12 +12,21 @@ use camcraft_post::post::ProgramId;
 
 fn names(mch: &str, number: u32, numbered: bool) -> (String, String) {
     let machine = machine::mirror(&parse_mch(mch).unwrap());
-    let script = std::fs::read_to_string(recorded::repo().join("assets/posts").join(SCRIPT)).unwrap();
-    let id = ProgramId { number, numbered, ..Default::default() };
+    let script =
+        std::fs::read_to_string(recorded::repo().join("assets/posts").join(SCRIPT)).unwrap();
+    let id = ProgramId {
+        number,
+        numbered,
+        ..Default::default()
+    };
     let out = engine::run_program_with(&script, &machine, STREAM, &Value::Null, &id).unwrap();
     let name = |prefix: &str| {
         let line = out.program.lines().find(|l| l.contains(prefix)).unwrap();
-        line.split_whitespace().skip_while(|w| *w != "PGM").nth(1).unwrap().to_owned()
+        line.split_whitespace()
+            .skip_while(|w| *w != "PGM")
+            .nth(1)
+            .unwrap()
+            .to_owned()
     };
     (name("BEGIN PGM"), name("END PGM"))
 }
@@ -25,7 +34,8 @@ fn names(mch: &str, number: u32, numbered: bool) -> (String, String) {
 #[test]
 fn program_k_of_a_split_export_has_its_own_name_on_both_controls() {
     let mut tnc640: Value = serde_json::from_str(MCH).unwrap();
-    tnc640["controller"]["identity"] = serde_json::json!({ "model": "TNC 640", "nc_software": "340595-18" });
+    tnc640["controller"]["identity"] =
+        serde_json::json!({ "model": "TNC 640", "nc_software": "340595-18" });
     let tnc640 = tnc640.to_string();
     for mch in [MCH, tnc640.as_str()] {
         for (number, numbered, expected) in [
@@ -37,7 +47,11 @@ fn program_k_of_a_split_export_has_its_own_name_on_both_controls() {
             (1, true, "1"),
         ] {
             let (begin, end) = names(mch, number, numbered);
-            assert_eq!((begin.as_str(), end.as_str()), (expected, expected), "program {number} numbered {numbered}");
+            assert_eq!(
+                (begin.as_str(), end.as_str()),
+                (expected, expected),
+                "program {number} numbered {numbered}"
+            );
         }
     }
 }

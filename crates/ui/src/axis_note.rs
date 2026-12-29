@@ -22,7 +22,12 @@ pub(crate) fn triad_notes(state: &State) -> [Option<String>; 3] {
     let inverted: Vec<String> = machine
         .map(|m| m.inverted_axes().into_iter().map(str::to_owned).collect())
         .unwrap_or_default();
-    LETTERS.map(|l| inverted.iter().any(|i| i == l).then(|| camcraft_app::machine::inverted_axis_line(l)))
+    LETTERS.map(|l| {
+        inverted
+            .iter()
+            .any(|i| i == l)
+            .then(|| camcraft_app::machine::inverted_axis_line(l))
+    })
 }
 
 /// How far below its axis letter a note sits, in viewport uv (the

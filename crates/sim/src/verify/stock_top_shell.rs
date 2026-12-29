@@ -33,7 +33,13 @@ type Uses = (Option<usize>, Option<usize>, u32);
 
 fn key(p: Point3) -> Key {
     // +0.0 and -0.0 are one point.
-    let b = |v: f64| if v == 0.0 { 0.0f64.to_bits() } else { v.to_bits() };
+    let b = |v: f64| {
+        if v == 0.0 {
+            0.0f64.to_bits()
+        } else {
+            v.to_bits()
+        }
+    };
     [b(p.x), b(p.y), b(p.z)]
 }
 
@@ -47,7 +53,10 @@ pub(super) fn closed_shell(facets: &[Triangle]) -> bool {
     let mut volume = 0.0f64;
     for (i, t) in facets.iter().enumerate() {
         let v = [t.a, t.b, t.c];
-        if !v.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+        if !v
+            .iter()
+            .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+        {
             return false;
         }
         let k = [key(t.a), key(t.b), key(t.c)];
@@ -92,7 +101,9 @@ pub(super) fn closed_shell(facets: &[Triangle]) -> bool {
         x
     }
     for (f, b, uses) in edges.values() {
-        let (Some(f), Some(b)) = (f, b) else { return false };
+        let (Some(f), Some(b)) = (f, b) else {
+            return false;
+        };
         if *uses != 2 {
             return false;
         }

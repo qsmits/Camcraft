@@ -30,7 +30,11 @@ impl State {
     /// unrelated save never erases a stored tag" cover a tag this build
     /// does not speak; an explicit un-pin (`follow_system_language`) still
     /// erases it, because the un-pin clears the flag and writes the file.
-    pub(super) fn wear_language(&mut self, stored_language: Option<&str>, stored_pinned: bool) -> Option<Lang> {
+    pub(super) fn wear_language(
+        &mut self,
+        stored_language: Option<&str>,
+        stored_pinned: bool,
+    ) -> Option<Lang> {
         let env = camcraft_i18n::init_from_env();
         let language = if camcraft_i18n::env_override() {
             Some(env)

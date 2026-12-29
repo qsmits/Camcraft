@@ -60,7 +60,11 @@ impl PostEntry {
     /// say, and nothing here guesses. A shipped post is judged by the
     /// registry rule that the caller passes in (`posting::post_serves`).
     #[must_use]
-    pub fn serves_kind(&self, kind: Kind, builtin_serves: impl Fn(&str, Kind) -> bool) -> Option<bool> {
+    pub fn serves_kind(
+        &self,
+        kind: Kind,
+        builtin_serves: impl Fn(&str, Kind) -> bool,
+    ) -> Option<bool> {
         match (&self.source, &self.serves) {
             (PostSource::Builtin, _) => Some(builtin_serves(&self.id, kind)),
             (_, Some(kinds)) => Some(kinds.iter().any(|k| k == kind.word())),
@@ -71,25 +75,58 @@ impl PostEntry {
     /// The entry of a manifest row (`post_store::builtin_row` / `user_row` in app).
     #[must_use]
     pub fn from_row(row: &Value, id: String, name: String, source: PostSource) -> Self {
-        let text = |k: &str| row.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
-        let serves = row.get("serves").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+        let text = |k: &str| {
+            row.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let serves = row.get("serves").and_then(Value::as_array).map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        });
         let options = row
             .get("options")
             .and_then(Value::as_array)
             .map(|a| {
                 a.iter()
                     .map(|o| {
-                        let s = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
-                        PostOption { title: s("title"), key: s("key"), description: s("description") }
+                        let s = |k: &str| {
+                            o.get(k)
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_owned()
+                        };
+                        PostOption {
+                            title: s("title"),
+                            key: s("key"),
+                            description: s("description"),
+                        }
                     })
                     .collect()
             })
             .unwrap_or_default();
         let problem = match row.get("problem") {
             Some(Value::String(s)) => Some(s.clone()),
-            _ => row.get("serves").and_then(|s| s.get("problem")).and_then(Value::as_str).map(str::to_owned),
+            _ => row
+                .get("serves")
+                .and_then(|s| s.get("problem"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         };
-        Self { id, name, source, serves, extension: text("extension"), units: text("program_units"), description: text("description"), options, problem }
+        Self {
+            id,
+            name,
+            source,
+            serves,
+            extension: text("extension"),
+            units: text("program_units"),
+            description: text("description"),
+            options,
+            problem,
+        }
     }
 }
 
@@ -100,19 +137,51 @@ mod tests {
 
     #[test]
     fn a_row_that_does_not_load_is_an_entry_with_its_reason_and_no_facts() {
-        let e = PostEntry::from_row(&json!({ "problem": "no manifest", "file": "x.cps" }), "x".into(), "x".into(), PostSource::Session);
+        let e = PostEntry::from_row(
+            &json!({ "problem": "no manifest", "file": "x.cps" }),
+            "x".into(),
+            "x".into(),
+            PostSource::Session,
+        );
         assert_eq!(e.problem.as_deref(), Some("no manifest"));
-        assert!((e.extension.as_str(), e.units.as_str(), e.description.as_str()) == ("", "", "") && e.options.is_empty() && e.serves.is_none());
-        let bad = PostEntry::from_row(&json!({ "serves": { "problem": "dialect unreadable" } }), "y".into(), "y".into(), PostSource::Session);
-        assert_eq!(bad.problem.as_deref(), Some("dialect unreadable"), "a refused dialect is a refusal too");
+        assert!(
+            (
+                e.extension.as_str(),
+                e.units.as_str(),
+                e.description.as_str()
+            ) == ("", "", "")
+                && e.options.is_empty()
+                && e.serves.is_none()
+        );
+        let bad = PostEntry::from_row(
+            &json!({ "serves": { "problem": "dialect unreadable" } }),
+            "y".into(),
+            "y".into(),
+            PostSource::Session,
+        );
+        assert_eq!(
+            bad.problem.as_deref(),
+            Some("dialect unreadable"),
+            "a refused dialect is a refusal too"
+        );
     }
 
     #[test]
     fn a_user_script_that_states_no_kind_serves_none_and_says_nothing() {
-        let e = PostEntry::from_row(&json!({ "extension": ".nc" }), "a.cps".into(), "a.cps".into(), PostSource::File("a.cps".into()));
+        let e = PostEntry::from_row(
+            &json!({ "extension": ".nc" }),
+            "a.cps".into(),
+            "a.cps".into(),
+            PostSource::File("a.cps".into()),
+        );
         assert_eq!(e.serves_kind(Kind::Mill, |_, _| false), None);
         let mill = Kind::Mill;
-        let s = PostEntry::from_row(&json!({ "serves": [mill.word()] }), "a.cps".into(), "a.cps".into(), PostSource::File("a.cps".into()));
+        let s = PostEntry::from_row(
+            &json!({ "serves": [mill.word()] }),
+            "a.cps".into(),
+            "a.cps".into(),
+            PostSource::File("a.cps".into()),
+        );
         assert_eq!(s.serves_kind(mill, |_, _| false), Some(true));
         assert_eq!(s.serves_kind(Kind::Lathe, |_, _| false), Some(false));
     }

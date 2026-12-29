@@ -34,7 +34,11 @@ pub(super) const MAX_LOOPS: usize = 20_000;
 /// One element of a cut, from where the tool stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum El {
-    Arc { center: Point2, to: Point2, ccw: bool },
+    Arc {
+        center: Point2,
+        to: Point2,
+        ccw: bool,
+    },
 }
 
 /// One loop: the lead's target on the wall (where the next return comes
@@ -50,9 +54,17 @@ impl Piece {
     pub(super) fn retrace(&self) -> Vec<El> {
         let mut out = Vec::with_capacity(self.cut.len());
         for (i, el) in self.cut.iter().enumerate().rev() {
-            let to = if i == 0 { self.start } else { end_of(&self.cut[i - 1]) };
+            let to = if i == 0 {
+                self.start
+            } else {
+                end_of(&self.cut[i - 1])
+            };
             match *el {
-                El::Arc { center, ccw, .. } => out.push(El::Arc { center, to, ccw: !ccw }),
+                El::Arc { center, ccw, .. } => out.push(El::Arc {
+                    center,
+                    to,
+                    ccw: !ccw,
+                }),
             }
         }
         out
@@ -104,7 +116,12 @@ impl<'a> Chain<'a> {
 
     /// A closed loop wrapped continuously across `s = 0` / `s = len`.
     pub(super) fn new_closed(pts: &'a [Point2]) -> Option<Self> {
-        if pts.len() < 3 || pts.first().zip(pts.last()).is_none_or(|(a, b)| dist(*a, *b) > 1e-6) {
+        if pts.len() < 3
+            || pts
+                .first()
+                .zip(pts.last())
+                .is_none_or(|(a, b)| dist(*a, *b) > 1e-6)
+        {
             return None;
         }
         Self::build(pts, true)
@@ -135,11 +152,22 @@ impl<'a> Chain<'a> {
     /// The point at arc length `s` (wrapped when closed, clamped when open).
     pub(super) fn at(&self, s: f64) -> Point2 {
         let len = self.len();
-        let s = if self.closed && len > 0.0 { s.rem_euclid(len) } else { s.clamp(0.0, len) };
-        let i = self.acc.partition_point(|&a| a <= s).clamp(1, self.pts.len() - 1);
+        let s = if self.closed && len > 0.0 {
+            s.rem_euclid(len)
+        } else {
+            s.clamp(0.0, len)
+        };
+        let i = self
+            .acc
+            .partition_point(|&a| a <= s)
+            .clamp(1, self.pts.len() - 1);
         let (a, b) = (self.pts[i - 1], self.pts[i]);
         let l = self.acc[i] - self.acc[i - 1];
-        let t = if l > 0.0 { ((s - self.acc[i - 1]) / l).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if l > 0.0 {
+            ((s - self.acc[i - 1]) / l).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
     }
 
@@ -160,7 +188,10 @@ impl<'a> Chain<'a> {
 
     /// Distance from `p` to the chain.
     pub(super) fn distance(&self, p: Point2) -> f64 {
-        self.pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f64::INFINITY, f64::min)
+        self.pts
+            .windows(2)
+            .map(|w| seg_dist(p, w[0], w[1]))
+            .fold(f64::INFINITY, f64::min)
     }
 }
 
@@ -171,7 +202,11 @@ pub(super) fn dist(a: Point2, b: Point2) -> f64 {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     dist(p, Point2::new(a.x + dx * t, a.y + dy * t))
 }
 
@@ -187,11 +222,18 @@ struct Frame {
 impl Frame {
     fn new(c: Point2, t: Point2, ccw: bool) -> Self {
         let s = if ccw { 1.0 } else { -1.0 };
-        Frame { c, t, n: Point2::new(-t.y * s, t.x * s) }
+        Frame {
+            c,
+            t,
+            n: Point2::new(-t.y * s, t.x * s),
+        }
     }
 
     fn at(&self, u: f64, v: f64) -> Point2 {
-        Point2::new(self.c.x + u * self.t.x + v * self.n.x, self.c.y + u * self.t.y + v * self.n.y)
+        Point2::new(
+            self.c.x + u * self.t.x + v * self.n.x,
+            self.c.y + u * self.t.y + v * self.n.y,
+        )
     }
 }
 
@@ -204,7 +246,14 @@ fn front(f: &Frame, rho: f64, b: f64, fillet: f64, ccw: bool) -> Piece {
     let end = f.at(u, b);
     let rf = fillet.min(0.9 * b).max(0.0);
     if rf <= 1e-6 || rho - b <= 1e-9 {
-        return Piece { start: f.at(u, -b), cut: vec![El::Arc { center: f.c, to: end, ccw }] };
+        return Piece {
+            start: f.at(u, -b),
+            cut: vec![El::Arc {
+                center: f.c,
+                to: end,
+                ccw,
+            }],
+        };
     }
     // The fillet circle: tangent to the wall `v = -b` from inside and to
     // the loop circle from inside (`|F| = rho - rf`).
@@ -214,8 +263,16 @@ fn front(f: &Frame, rho: f64, b: f64, fillet: f64, ccw: bool) -> Piece {
     Piece {
         start: f.at(fx, -b),
         cut: vec![
-            El::Arc { center: f.at(cu, cv), to: f.at(cu * k, cv * k), ccw },
-            El::Arc { center: f.c, to: end, ccw },
+            El::Arc {
+                center: f.at(cu, cv),
+                to: f.at(cu * k, cv * k),
+                ccw,
+            },
+            El::Arc {
+                center: f.c,
+                to: end,
+                ccw,
+            },
         ],
     }
 }
@@ -233,7 +290,11 @@ pub(super) fn layout(chain: &Chain, b: f64, step: f64, fillet: f64, climb: bool)
     let back = rho * end.sin();
     let len = chain.len();
     let span = len - back;
-    let n = if span > 1e-9 { ((span / step).ceil() as usize).max(1) } else { 0 };
+    let n = if span > 1e-9 {
+        ((span / step).ceil() as usize).max(1)
+    } else {
+        0
+    };
     if n > MAX_LOOPS {
         return None;
     }
@@ -251,7 +312,11 @@ pub(super) fn layout(chain: &Chain, b: f64, step: f64, fillet: f64, climb: bool)
     // stepped forward from the last front (or the bore's) to the cap.
     let ce = chain.at(len);
     let fe = Frame::new(ce, chain.dir(len, spacing), ccw);
-    let tip0 = if n > 0 { b * (std::f64::consts::FRAC_PI_4 - end * 0.5).tan() } else { b - len };
+    let tip0 = if n > 0 {
+        b * (std::f64::consts::FRAC_PI_4 - end * 0.5).tan()
+    } else {
+        b - len
+    };
     let gap = b - tip0;
     if gap > 1e-9 {
         let m = ((gap / spacing.min(step)).ceil() as usize).clamp(1, MAX_LOOPS);
@@ -260,16 +325,39 @@ pub(super) fn layout(chain: &Chain, b: f64, step: f64, fillet: f64, climb: bool)
             let e = std::f64::consts::FRAC_PI_2 - 2.0 * (tip / b).atan();
             let rj = b / e.cos();
             let center = fe.at(-rj * e.sin(), 0.0);
-            pieces.push(Piece { start: fe.at(0.0, -b), cut: vec![El::Arc { center, to: fe.at(0.0, b), ccw }] });
+            pieces.push(Piece {
+                start: fe.at(0.0, -b),
+                cut: vec![El::Arc {
+                    center,
+                    to: fe.at(0.0, b),
+                    ccw,
+                }],
+            });
         }
     }
-    Some(Layout { c0, b, entry: f0.at(0.0, -b), opposite: f0.at(0.0, b), ccw, pieces, loops: n, rho, spacing })
+    Some(Layout {
+        c0,
+        b,
+        entry: f0.at(0.0, -b),
+        opposite: f0.at(0.0, b),
+        ccw,
+        pieces,
+        loops: n,
+        rho,
+        spacing,
+    })
 }
 
 /// Loops along a closed spine (`chain.closed`), stopping cleanly behind
 /// the starting bore circle (`|p - c0| > b + 0.02`) so closure overlaps
 /// without crossing.
-pub(super) fn layout_closed(chain: &Chain, b: f64, step: f64, fillet: f64, climb: bool) -> Option<Layout> {
+pub(super) fn layout_closed(
+    chain: &Chain,
+    b: f64,
+    step: f64,
+    fillet: f64,
+    climb: bool,
+) -> Option<Layout> {
     if !(b.is_finite() && b > 0.0 && step.is_finite() && step > 0.0 && fillet.is_finite()) {
         return None;
     }
@@ -278,7 +366,11 @@ pub(super) fn layout_closed(chain: &Chain, b: f64, step: f64, fillet: f64, climb
     let rho = b / end.cos();
     let len = chain.len();
     let span = (len - b - rho - 0.1).max(0.0);
-    let n = if span > 1e-9 { ((span / step).ceil() as usize).max(1) } else { 0 };
+    let n = if span > 1e-9 {
+        ((span / step).ceil() as usize).max(1)
+    } else {
+        0
+    };
     if n > MAX_LOOPS {
         return None;
     }
@@ -296,7 +388,17 @@ pub(super) fn layout_closed(chain: &Chain, b: f64, step: f64, fillet: f64, climb
         pieces.push(pc);
     }
     let loops = pieces.len();
-    Some(Layout { c0, b, entry: f0.at(0.0, -b), opposite: f0.at(0.0, b), ccw, pieces, loops, rho, spacing })
+    Some(Layout {
+        c0,
+        b,
+        entry: f0.at(0.0, -b),
+        opposite: f0.at(0.0, b),
+        ccw,
+        pieces,
+        loops,
+        rho,
+        spacing,
+    })
 }
 
 fn piece_near(pc: &Piece, c0: Point2, clear: f64) -> bool {
@@ -306,12 +408,23 @@ fn piece_near(pc: &Piece, c0: Point2, clear: f64) -> bool {
     let mut cur = pc.start;
     for el in &pc.cut {
         let El::Arc { center, to, ccw } = *el;
-        let (a0, a1) = ((cur.y - center.y).atan2(cur.x - center.x), (to.y - center.y).atan2(to.x - center.x));
-        let sweep = if ccw { (a1 - a0).rem_euclid(std::f64::consts::TAU) } else { -((a0 - a1).rem_euclid(std::f64::consts::TAU)) };
+        let (a0, a1) = (
+            (cur.y - center.y).atan2(cur.x - center.x),
+            (to.y - center.y).atan2(to.x - center.x),
+        );
+        let sweep = if ccw {
+            (a1 - a0).rem_euclid(std::f64::consts::TAU)
+        } else {
+            -((a0 - a1).rem_euclid(std::f64::consts::TAU))
+        };
         let r = dist(center, to);
         for t in [0.25, 0.5, 0.75] {
             let a = a0 + sweep * t;
-            if dist(Point2::new(center.x + r * a.cos(), center.y + r * a.sin()), c0) <= clear {
+            if dist(
+                Point2::new(center.x + r * a.cos(), center.y + r * a.sin()),
+                c0,
+            ) <= clear
+            {
                 return true;
             }
         }
@@ -339,7 +452,9 @@ pub(super) fn contained(ch: &Chain, lay: &Layout, room: f64) -> Result<(), GenEr
             at = to;
         }
         if ch.distance(pc.start) > room + 1e-6 || ch.distance(from) > room + 1e-6 {
-            return Err(GenError::Invalid("trochoidal slot: a wall lead would leave the channel".into()));
+            return Err(GenError::Invalid(
+                "trochoidal slot: a wall lead would leave the channel".into(),
+            ));
         }
         from = pc.start;
     }
@@ -350,7 +465,11 @@ pub(super) fn contained(ch: &Chain, lay: &Layout, room: f64) -> Result<(), GenEr
 fn arc_samples(a: Point2, b: Point2, c: Point2, ccw: bool) -> Vec<Point2> {
     let (a0, a1) = ((a.y - c.y).atan2(a.x - c.x), (b.y - c.y).atan2(b.x - c.x));
     let tau = std::f64::consts::TAU;
-    let sweep = if ccw { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
+    let sweep = if ccw {
+        (a1 - a0).rem_euclid(tau)
+    } else {
+        -(a0 - a1).rem_euclid(tau)
+    };
     let rad = (a.x - c.x).hypot(a.y - c.y);
     let n = ((sweep.abs().to_degrees()).ceil() as usize).clamp(1, 720);
     (0..=n)
@@ -372,33 +491,55 @@ mod tests {
     #[test]
     fn front_arcs_start_and_end_on_the_band_walls_and_step_evenly() {
         let pts = straight();
-        let Some(ch) = Chain::new(&pts) else { panic!("chain") };
-        let Some(l) = layout(&ch, 4.0, 1.0, 0.0, true) else { panic!("layout") };
-        assert!(l.loops >= 39 && l.spacing <= 1.0 + 1e-12, "{} loops at {}", l.loops, l.spacing);
+        let Some(ch) = Chain::new(&pts) else {
+            panic!("chain")
+        };
+        let Some(l) = layout(&ch, 4.0, 1.0, 0.0, true) else {
+            panic!("layout")
+        };
+        assert!(
+            l.loops >= 39 && l.spacing <= 1.0 + 1e-12,
+            "{} loops at {}",
+            l.loops,
+            l.spacing
+        );
         for p in &l.pieces {
             assert!((p.start.y + 4.0).abs() < 1e-9, "start {:?}", p.start);
             assert!((p.end().y - 4.0).abs() < 1e-9, "end {:?}", p.end());
         }
         // The last piece closes the cap: a half circle about the end.
-        let Some(last) = l.pieces.last() else { panic!("pieces") };
+        let Some(last) = l.pieces.last() else {
+            panic!("pieces")
+        };
         let El::Arc { center, .. } = last.cut[0];
-        assert!(dist(center, Point2::new(40.0, 0.0)) < 1e-9, "cap centre {center:?}");
+        assert!(
+            dist(center, Point2::new(40.0, 0.0)) < 1e-9,
+            "cap centre {center:?}"
+        );
     }
 
     #[test]
     fn a_fillet_enters_the_arc_tangentially_off_the_wall() {
         let pts = straight();
-        let Some(ch) = Chain::new(&pts) else { panic!("chain") };
-        let Some(l) = layout(&ch, 4.0, 1.0, 1.0, true) else { panic!("layout") };
+        let Some(ch) = Chain::new(&pts) else {
+            panic!("chain")
+        };
+        let Some(l) = layout(&ch, 4.0, 1.0, 1.0, true) else {
+            panic!("layout")
+        };
         let p = &l.pieces[3];
-        let El::Arc { center: fc, to: t2, .. } = p.cut[0];
+        let El::Arc {
+            center: fc, to: t2, ..
+        } = p.cut[0];
         // Tangent to the wall at the start, to the loop circle at t2.
         assert!((dist(fc, p.start) - 1.0).abs() < 1e-9 && (fc.x - p.start.x).abs() < 1e-9);
         let El::Arc { center: c, .. } = p.cut[1];
         assert!((dist(c, t2) - l.rho).abs() < 1e-9 && (dist(c, fc) - (l.rho - 1.0)).abs() < 1e-9);
         // The retrace walks back to the start.
         let back = p.retrace();
-        let Some(El::Arc { to, .. }) = back.last().copied() else { panic!("retrace") };
+        let Some(El::Arc { to, .. }) = back.last().copied() else {
+            panic!("retrace")
+        };
         assert_eq!(to, p.start);
     }
 }

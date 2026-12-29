@@ -50,27 +50,40 @@ impl InsertPlate {
     /// Refused when the plate breaks the plate law (named), the setup is
     /// gone, the pose is not a finite rigid frame, or - on the table -
     /// the setup's machine states no table.
-    pub fn new(world: &World, params: &PlateParams, setup: Option<&str>, placement: PlatePlacement) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        params: &PlateParams,
+        setup: Option<&str>,
+        placement: PlatePlacement,
+    ) -> Result<Self, CommandError> {
         let def = params.def().map_err(CommandError::Invalid)?;
         let facets = params.mesh().map_err(CommandError::Invalid)?;
         let pick = match placement {
             PlatePlacement::At(loc) => loc,
             PlatePlacement::OnTable => {
                 let t = fixture::table_box(world, setup).ok_or_else(|| {
-                    CommandError::Invalid("the setup's machine states no table to lay the plate on".into())
+                    CommandError::Invalid(
+                        "the setup's machine states no table to lay the plate on".into(),
+                    )
                 })?;
                 let pos = Point3::new(
                     0.5 * (t.min.x + t.max.x) - 0.5 * params.length,
                     0.5 * (t.min.y + t.max.y) - 0.5 * params.width,
                     t.max.z + params.thickness,
                 );
-                Location { pos, rot: IDENTITY_Q }
+                Location {
+                    pos,
+                    rot: IDENTITY_Q,
+                }
             }
         };
         let entry = FixtureEntry {
             name: params.base_name(),
             note: None,
-            datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
+            datum: Location {
+                pos: Point3::ZERO,
+                rot: IDENTITY_Q,
+            },
             facets,
             step_source: None,
             profile: None,
@@ -113,32 +126,51 @@ fn def_named(world: &World, name: &str) -> Result<(FixtureDef, Location), Comman
     if name == MACHINE_TABLE {
         return Err(CommandError::Invalid("the machine table is derived from the machine file - it is not a fixture you can place".into()));
     }
-    let e = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-    let def = fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+    let e =
+        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let def = fixture::def_of(world, &e)
+        .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
     Ok((def, model::transform_of(world, &e).unwrap_or_default()))
 }
 
 /// Plate `name`'s grid, or why it has none.
 pub fn plate_of(world: &World, name: &str) -> Result<PlateDef, CommandError> {
-    def_named(world, name)?
-        .0
-        .plate
-        .plate
-        .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture plate (add one, or detect an imported plate's grid)")))
+    def_named(world, name)?.0.plate.plate.ok_or_else(|| {
+        CommandError::Invalid(format!(
+            "'{name}' is not a fixture plate (add one, or detect an imported plate's grid)"
+        ))
+    })
 }
 
 /// Fixture `name`'s own mesh.
 fn facets(world: &World, name: &str) -> Vec<crate::geometry::Triangle> {
-    model::find_by_name(world, name).and_then(|e| model::facets_of(world, &e)).map(|f| f.to_vec()).unwrap_or_default()
+    model::find_by_name(world, name)
+        .and_then(|e| model::facets_of(world, &e))
+        .map(|f| f.to_vec())
+        .unwrap_or_default()
 }
 
 /// Fixture `rider` placed at `m` on plate `plate` (its grid `def`, its
 /// mesh `plate_mesh`, its pose `at`): the rider's pose, or why not.
-pub(crate) fn seat(def: &PlateDef, plate_mesh: &[crate::geometry::Triangle], at: Location, rider: &str, rider_mesh: &[crate::geometry::Triangle], m: &PlateMount) -> Result<Location, CommandError> {
-    let local = def.local_pose(&m.at, m.yaw_deg).map_err(|e| CommandError::Invalid(format!("plate '{}': {e}", m.plate)))?;
+pub(crate) fn seat(
+    def: &PlateDef,
+    plate_mesh: &[crate::geometry::Triangle],
+    at: Location,
+    rider: &str,
+    rider_mesh: &[crate::geometry::Triangle],
+    m: &PlateMount,
+) -> Result<Location, CommandError> {
+    let local = def
+        .local_pose(&m.at, m.yaw_deg)
+        .map_err(|e| CommandError::Invalid(format!("plate '{}': {e}", m.plate)))?;
     let local = mount::stand(local, rider_mesh);
-    mount::on_the_plate(plate_mesh, rider_mesh, local)
-        .map_err(|e| CommandError::Invalid(format!("'{rider}' at {} on '{}': {e}", m.at.label(), m.plate)))?;
+    mount::on_the_plate(plate_mesh, rider_mesh, local).map_err(|e| {
+        CommandError::Invalid(format!(
+            "'{rider}' at {} on '{}': {e}",
+            m.at.label(),
+            m.plate
+        ))
+    })?;
     check_location(compose(at, local), &format!("'{rider}'"))
 }
 
@@ -147,7 +179,13 @@ pub(crate) fn seat(def: &PlateDef, plate_mesh: &[crate::geometry::Triangle], at:
 /// pins no longer fit the dowel pair or the new footprint hangs off the
 /// plate (#821). Its pose is unchanged: every accessory frame has its
 /// underside at z = 0.
-pub(crate) fn still_seated(world: &World, rider: &str, m: &PlateMount, params: &crate::accessory::Accessory, rider_mesh: &[crate::geometry::Triangle]) -> Result<(), CommandError> {
+pub(crate) fn still_seated(
+    world: &World,
+    rider: &str,
+    m: &PlateMount,
+    params: &crate::accessory::Accessory,
+    rider_mesh: &[crate::geometry::Triangle],
+) -> Result<(), CommandError> {
     let def = plate_of(world, &m.plate)?;
     crate::rotary_stack::pins_fit(&def, m, rider, Some(params)).map_err(CommandError::Invalid)?;
     let (_, at) = def_named(world, &m.plate)?;
@@ -166,7 +204,11 @@ struct Swap {
 impl Swap {
     fn write(&self, world: &World, forward: bool) {
         if let Some(e) = model::find_by_name(world, &self.name) {
-            e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
+            e.entity_view(world).set(if forward {
+                self.next.clone()
+            } else {
+                self.prev.clone()
+            });
         }
         self.moves.write(world, forward);
     }
@@ -174,15 +216,31 @@ impl Swap {
 
 /// The fixtures standing on plate `plate` re-seated on its new grid
 /// `def` (and mesh): their moves, plus their own riders' moves.
-fn reseat(world: &World, plate: &str, def: &PlateDef, mesh: &[crate::geometry::Triangle], at: Location) -> Result<Vec<RiderMove>, CommandError> {
+fn reseat(
+    world: &World,
+    plate: &str,
+    def: &PlateDef,
+    mesh: &[crate::geometry::Triangle],
+    at: Location,
+) -> Result<Vec<RiderMove>, CommandError> {
     let mut moves = Vec::new();
     for rider in mount::riders(world, plate) {
         let (rdef, before) = def_named(world, &rider)?;
         let Some(m) = rdef.plate.mount else { continue };
-        crate::rotary_stack::pins_fit(def, &m, &rider, rdef.accessory.as_ref()).map_err(CommandError::Invalid)?;
+        crate::rotary_stack::pins_fit(def, &m, &rider, rdef.accessory.as_ref())
+            .map_err(CommandError::Invalid)?;
         let after = seat(def, mesh, at, &rider, &facets(world, &rider), &m)?;
-        moves.extend(mount::carry(world, &rider, mount::delta(before, after), &[plate]));
-        moves.push(RiderMove { name: rider, before, after });
+        moves.extend(mount::carry(
+            world,
+            &rider,
+            mount::delta(before, after),
+            &[plate],
+        ));
+        moves.push(RiderMove {
+            name: rider,
+            before,
+            after,
+        });
     }
     Ok(moves)
 }
@@ -200,8 +258,16 @@ impl SetPlate {
     /// or a mod vise jaw block on it would reach into the stock.
     pub fn new(world: &World, name: &str, params: PlateParams) -> Result<Self, CommandError> {
         let (prev, at) = def_named(world, name)?;
-        if prev.plate.plate.as_ref().and_then(|p| p.params.as_ref()).is_none() {
-            return Err(CommandError::Invalid(format!("'{name}' is not a built-in plate (an imported plate has a fixed shape)")));
+        if prev
+            .plate
+            .plate
+            .as_ref()
+            .and_then(|p| p.params.as_ref())
+            .is_none()
+        {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is not a built-in plate (an imported plate has a fixed shape)"
+            )));
         }
         let def = params.def().map_err(CommandError::Invalid)?;
         let mesh = params.mesh().map_err(CommandError::Invalid)?;
@@ -210,12 +276,27 @@ impl SetPlate {
         // mod vise jaw pushed into it is refused, and every rider (and the
         // new slab) is judged where it lands, as `MoveFixture` judges.
         let mut warnings = crate::commands::mod_vise::jaws_after_reseat(world, &moves)?;
-        warnings.extend(crate::fixture_clash::after_fixture_shape(world, name, &mesh, at));
-        warnings.extend(moves.iter().filter_map(|m| crate::fixture_clash::after_fixture_move(world, &m.name, m.after)));
+        warnings.extend(crate::fixture_clash::after_fixture_shape(
+            world, name, &mesh, at,
+        ));
+        warnings.extend(
+            moves
+                .iter()
+                .filter_map(|m| crate::fixture_clash::after_fixture_move(world, &m.name, m.after)),
+        );
         let update = UpdateModel::new(world, name, Mesh::from_facets(mesh))?.keeping_plate();
         let mut next = prev.clone();
         next.plate.plate = Some(def);
-        Ok(Self { update, swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? }, warning: crate::fixture_clash::join(warnings) })
+        Ok(Self {
+            update,
+            swap: Swap {
+                name: name.to_owned(),
+                prev,
+                next,
+                moves: super::turn_places::BodyMoves::new(world, moves)?,
+            },
+            warning: crate::fixture_clash::join(warnings),
+        })
     }
 
     /// The by-name warnings of the edit (a rider or the new slab sitting in
@@ -229,7 +310,12 @@ impl SetPlate {
     /// The parameters the edit lands.
     #[must_use]
     pub fn params(&self) -> Option<&PlateParams> {
-        self.swap.next.plate.plate.as_ref().and_then(|p| p.params.as_ref())
+        self.swap
+            .next
+            .plate
+            .plate
+            .as_ref()
+            .and_then(|p| p.params.as_ref())
     }
 
     /// The fixtures it re-places, by name.
@@ -260,35 +346,72 @@ impl PlaceOnPlate {
     /// Refused by name: an unknown fixture or plate, a fixture placed on
     /// itself (or on a plate that rides on it), an unknown location, a
     /// fixture that would hang off the plate, a non-finite turn.
-    pub fn new(world: &World, name: &str, plate: &str, at: MountAt, yaw_deg: f64) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        name: &str,
+        plate: &str,
+        at: MountAt,
+        yaw_deg: f64,
+    ) -> Result<Self, CommandError> {
         let (prev, before) = def_named(world, name)?;
         let def = plate_of(world, plate)?;
         if name == plate {
-            return Err(CommandError::Invalid(format!("'{name}' cannot stand on itself")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' cannot stand on itself"
+            )));
         }
         // The plate must not ride (transitively) on the fixture.
         let mut up = Some(plate.to_owned());
         let mut hops = 0usize;
         while let Some(p) = up {
             if p == name {
-                return Err(CommandError::Invalid(format!("'{plate}' stands on '{name}' - it cannot carry it")));
+                return Err(CommandError::Invalid(format!(
+                    "'{plate}' stands on '{name}' - it cannot carry it"
+                )));
             }
             hops += 1;
             if hops > 1024 {
                 break;
             }
-            up = def_named(world, &p).ok().and_then(|(d, _)| d.plate.mount).map(|m| m.plate);
+            up = def_named(world, &p)
+                .ok()
+                .and_then(|(d, _)| d.plate.mount)
+                .map(|m| m.plate);
         }
         let (_, plate_at) = def_named(world, plate)?;
-        let m = PlateMount { plate: plate.to_owned(), at, yaw_deg };
+        let m = PlateMount {
+            plate: plate.to_owned(),
+            at,
+            yaw_deg,
+        };
         // #821: a rotary subplate goes on the dowel pair its pins fit.
-        crate::rotary_stack::pins_fit(&def, &m, name, prev.accessory.as_ref()).map_err(CommandError::Invalid)?;
-        let after = seat(&def, &facets(world, plate), plate_at, name, &facets(world, name), &m)?;
+        crate::rotary_stack::pins_fit(&def, &m, name, prev.accessory.as_ref())
+            .map_err(CommandError::Invalid)?;
+        let after = seat(
+            &def,
+            &facets(world, plate),
+            plate_at,
+            name,
+            &facets(world, name),
+            &m,
+        )?;
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
-        moves.push(RiderMove { name: name.to_owned(), before, after });
+        moves.push(RiderMove {
+            name: name.to_owned(),
+            before,
+            after,
+        });
         let mut next = prev.clone();
         next.plate.mount = Some(m);
-        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? }, location: after })
+        Ok(Self {
+            swap: Swap {
+                name: name.to_owned(),
+                prev,
+                next,
+                moves: super::turn_places::BodyMoves::new(world, moves)?,
+            },
+            location: after,
+        })
     }
 
     /// Where the fixture lands (world).
@@ -318,28 +441,55 @@ impl SetPlateGrid {
     /// Refused when it is a built-in plate, or its holes form no grid.
     pub fn detect(world: &World, name: &str) -> Result<Self, CommandError> {
         let (prev, _) = def_named(world, name)?;
-        if prev.plate.plate.as_ref().is_some_and(|p| p.params.is_some()) {
-            return Err(CommandError::Invalid(format!("'{name}' is a built-in plate - its grid comes from its figures")));
+        if prev
+            .plate
+            .plate
+            .as_ref()
+            .is_some_and(|p| p.params.is_some())
+        {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is a built-in plate - its grid comes from its figures"
+            )));
         }
-        let def = detect::grid_from_facets(&facets(world, name)).map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
+        let def = detect::grid_from_facets(&facets(world, name))
+            .map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
         let mut next = prev.clone();
         next.plate.plate = Some(def);
-        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::none() } })
+        Ok(Self {
+            swap: Swap {
+                name: name.to_owned(),
+                prev,
+                next,
+                moves: super::turn_places::BodyMoves::none(),
+            },
+        })
     }
 
     /// Stop fixture `name` being a plate. Refused while fixtures stand on it.
     pub fn clear(world: &World, name: &str) -> Result<Self, CommandError> {
         let (prev, _) = def_named(world, name)?;
         if prev.plate.plate.is_none() {
-            return Err(CommandError::Invalid(format!("'{name}' is not a fixture plate")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is not a fixture plate"
+            )));
         }
         let on = mount::riders(world, name);
         if !on.is_empty() {
-            return Err(CommandError::Invalid(format!("'{name}' still carries {} - place them elsewhere first", on.join(", "))));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' still carries {} - place them elsewhere first",
+                on.join(", ")
+            )));
         }
         let mut next = prev.clone();
         next.plate.plate = None;
-        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::none() } })
+        Ok(Self {
+            swap: Swap {
+                name: name.to_owned(),
+                prev,
+                next,
+                moves: super::turn_places::BodyMoves::none(),
+            },
+        })
     }
 
     /// The grid it lands (none when clearing).

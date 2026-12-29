@@ -50,19 +50,48 @@ mod tests {
     #[test]
     fn a_face_the_mesher_capped_names_the_bound_and_what_to_change() {
         // The reading of #5792: face 0 at 0.27 mm of sag, 0.005 mm asked.
-        let said = not_meshed("solid #15 'part'", &MeshRefusal::FaceCapped { face: 0, sag: 0.2702, tol: 0.005 });
+        let said = not_meshed(
+            "solid #15 'part'",
+            &MeshRefusal::FaceCapped {
+                face: 0,
+                sag: 0.2702,
+                tol: 0.005,
+            },
+        );
         assert!(said.starts_with("solid #15 'part' could not be tessellated: machining mesh: face 0 capped at 2.702e-1 mm sag, tolerance 5e-3 mm - "), "{said}");
-        assert!(said.contains("a limit of the mesher, not a fault in the file"), "{said}");
-        assert!(said.contains("Export the surface of that face again in a simpler form"), "{said}");
+        assert!(
+            said.contains("a limit of the mesher, not a fault in the file"),
+            "{said}"
+        );
+        assert!(
+            said.contains("Export the surface of that face again in a simpler form"),
+            "{said}"
+        );
         assert!(said.ends_with("or import an STL"), "{said}");
-        assert!(!said.contains("corrupt") && !said.contains(ADVICE), "{said}");
+        assert!(
+            !said.contains("corrupt") && !said.contains(ADVICE),
+            "{said}"
+        );
     }
 
     #[test]
     fn an_edge_the_mesher_capped_names_its_curve() {
-        let said = not_meshed("sheet #7", &MeshRefusal::EdgeCapped { edge: 3, sag: 0.02, tol: 0.005 });
-        assert!(said.contains("edge 3 capped at 2.000e-2 mm sag, tolerance 5e-3 mm"), "{said}");
-        assert!(said.contains("Export the curve of that edge again in a simpler form"), "{said}");
+        let said = not_meshed(
+            "sheet #7",
+            &MeshRefusal::EdgeCapped {
+                edge: 3,
+                sag: 0.02,
+                tol: 0.005,
+            },
+        );
+        assert!(
+            said.contains("edge 3 capped at 2.000e-2 mm sag, tolerance 5e-3 mm"),
+            "{said}"
+        );
+        assert!(
+            said.contains("Export the curve of that edge again in a simpler form"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -77,7 +106,10 @@ mod tests {
             ),
             "{said}"
         );
-        assert!(said.contains("a limit of the mesher, not a fault in the file"), "{said}");
+        assert!(
+            said.contains("a limit of the mesher, not a fault in the file"),
+            "{said}"
+        );
         assert!(said.contains("Split the model into bodies"), "{said}");
         assert!(said.ends_with("or import an STL"), "{said}");
         assert!(!said.contains(ADVICE), "{said}");
@@ -85,7 +117,19 @@ mod tests {
 
     #[test]
     fn every_other_refusal_keeps_the_general_advice() {
-        let said = not_meshed("solid #1", &MeshRefusal::NotWatertight { open: 2, over: 0, turned: 0 });
-        assert_eq!(said, format!("solid #1 could not be tessellated: machining mesh: not watertight (2 open, 0 over-shared, 0 turned sides) - {ADVICE}"));
+        let said = not_meshed(
+            "solid #1",
+            &MeshRefusal::NotWatertight {
+                open: 2,
+                over: 0,
+                turned: 0,
+            },
+        );
+        assert_eq!(
+            said,
+            format!(
+                "solid #1 could not be tessellated: machining mesh: not watertight (2 open, 0 over-shared, 0 turned sides) - {ADVICE}"
+            )
+        );
     }
 }

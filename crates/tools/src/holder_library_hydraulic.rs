@@ -12,7 +12,7 @@
 //! D plus [`HYDRAULIC_MARGIN`] (radius) from the nose face up to the
 //! flange's flare, wider than the real nose at every height.
 
-use super::{Clamp, HolderEntry, HSK_A63};
+use super::{Clamp, HSK_A63, HolderEntry};
 
 /// The radius (mm) the body is drawn wider than the maker's D.
 pub const HYDRAULIC_MARGIN: f64 = 2.0;
@@ -41,7 +41,11 @@ pub(super) fn entries() -> Vec<HolderEntry> {
         .iter()
         .map(|&(label, bore, nose_d, body_d, gauge_len)| HolderEntry {
             taper: Some(HSK_A63),
-            clamp: Clamp::Hydraulic { bore, nose_d, body_d },
+            clamp: Clamp::Hydraulic {
+                bore,
+                nose_d,
+                body_d,
+            },
             gauge_len,
             label,
         })

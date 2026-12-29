@@ -110,7 +110,11 @@ pub(crate) fn place_with_bar(
             && r.max.y <= pane.max.y
             && cube.is_none_or(|c| !r.expand(GAP).intersects(c))
     };
-    let hint = if under.intersects(bar) { lift_above(under, bar) } else { under };
+    let hint = if under.intersects(bar) {
+        lift_above(under, bar)
+    } else {
+        under
+    };
     let legend_rect = Some(hint).filter(|r| fits(*r));
     let empty_rect = empty.and_then(|size| {
         let centre = egui::pos2(
@@ -181,7 +185,6 @@ pub(crate) fn furniture_with_bar(
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,7 +253,10 @@ mod tests {
                     // A pane narrower than the hint line wraps it, and it
                     // then lifts above the pill (no overlap is tested above).
                     if w >= 600.0 {
-                        assert!(r.min.y >= f.placed.bar.max.y, "the hint line {r:?} is under the pill");
+                        assert!(
+                            r.min.y >= f.placed.bar.max.y,
+                            "the hint line {r:?} is under the pill"
+                        );
                     }
                     assert!(
                         (r.center().x - f.placed.bar.center().x).abs() < 1e-3,
@@ -270,10 +276,16 @@ mod tests {
         let expanded = super::super::viewport_bar::panel_rect(pane, true);
         let f = furniture_with_bar(&ctx, pane, false, cube, &font, expanded, LEGEND);
         if let Some(r) = f.placed.legend {
-            assert!(!r.intersects(expanded), "legend {r:?} clears expanded bar {expanded:?}");
+            assert!(
+                !r.intersects(expanded),
+                "legend {r:?} clears expanded bar {expanded:?}"
+            );
         }
         if let Some(r) = f.placed.empty {
-            assert!(!r.intersects(expanded), "empty {r:?} clears expanded bar {expanded:?}");
+            assert!(
+                !r.intersects(expanded),
+                "empty {r:?} clears expanded bar {expanded:?}"
+            );
         }
     }
 }

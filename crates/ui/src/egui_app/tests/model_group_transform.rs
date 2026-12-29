@@ -74,12 +74,7 @@ fn start_move(harness: &mut Harness<'static, ShellUi>) -> egui::Pos2 {
     let ball = egui::pos2(ball[0], ball[1]);
     let center = egui::pos2(center[0], center[1]);
     set_pos(harness, ball);
-    button_at(
-        harness,
-        egui::PointerButton::Primary,
-        ball,
-        true,
-    );
+    button_at(harness, egui::PointerButton::Primary, ball, true);
     let to = ball + (ball - center) * 0.35;
     set_pos(harness, to);
     assert!(harness.state().state.body_drag.is_some());
@@ -102,7 +97,10 @@ fn typed_group_move_and_turn_work_when_all_members_are_hidden() {
     let (mut harness, key) = group_harness(1280.0);
     press_nav(&mut harness, viewport_hud::Nav::Move);
     harness.run();
-    harness.state_mut().state.toggle_model_group_visibility(&key);
+    harness
+        .state_mut()
+        .state
+        .toggle_model_group_visibility(&key);
     assert!(
         harness
             .state()
@@ -134,7 +132,11 @@ fn typed_group_move_and_turn_work_when_all_members_are_hidden() {
         (loc(&harness.state().state, "Other").pos.y - before_other.pos.y - 7.5).abs() < 1e-9,
         "every hidden member receives the typed group move"
     );
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Undo);
     harness.run_steps(2);
     assert_eq!(loc(&harness.state().state, "Block"), before_block);
 
@@ -148,7 +150,11 @@ fn typed_group_move_and_turn_work_when_all_members_are_hidden() {
     harness.run_steps(2);
     assert!(loc(&harness.state().state, "Block").rot[2].abs() > 0.3);
     assert!(loc(&harness.state().state, "Other").rot[2].abs() > 0.3);
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Undo);
     harness.run_steps(2);
     assert_eq!(loc(&harness.state().state, "Block"), before_block);
     assert_eq!(loc(&harness.state().state, "Other"), before_other);
@@ -164,12 +170,7 @@ fn group_drag_cancels_on_escape_focus_pointer_loss_and_member_retarget() {
 
     let to = start_move(&mut harness);
     press_key(&mut harness, Key::Escape);
-    button_at(
-        &mut harness,
-        egui::PointerButton::Primary,
-        to,
-        false,
-    );
+    button_at(&mut harness, egui::PointerButton::Primary, to, false);
     harness.run_steps(2);
     assert!(harness.state().state.body_drag.is_none());
     assert!(!harness.state().state.history.is_dirty());
@@ -178,32 +179,19 @@ fn group_drag_cancels_on_escape_focus_pointer_loss_and_member_retarget() {
     harness.input_mut().events.push(Event::WindowFocused(false));
     harness.run();
     harness.input_mut().events.push(Event::WindowFocused(true));
-    button_at(
-        &mut harness,
-        egui::PointerButton::Primary,
-        to,
-        false,
-    );
+    button_at(&mut harness, egui::PointerButton::Primary, to, false);
     harness.run_steps(2);
     assert!(harness.state().state.body_drag.is_none());
 
     let to = start_move(&mut harness);
     harness.input_mut().events.push(Event::PointerGone);
     harness.run();
-    button_at(
-        &mut harness,
-        egui::PointerButton::Primary,
-        to,
-        false,
-    );
+    button_at(&mut harness, egui::PointerButton::Primary, to, false);
     harness.run_steps(2);
     assert!(harness.state().state.body_drag.is_none());
 
     start_move(&mut harness);
-    super::super::browser_pane::click(
-        &mut harness.state_mut().state,
-        Leaf::Model("Block".into()),
-    );
+    super::super::browser_pane::click(&mut harness.state_mut().state, Leaf::Model("Block".into()));
     assert!(harness.state().state.body_drag.is_none());
     harness.state_mut().state.drain_actions();
     assert_eq!(
@@ -226,11 +214,7 @@ fn an_invalid_member_refuses_the_typed_group_action_by_name() {
         Point3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 1.0, 0.0),
     );
-    model::set_facets(
-        &harness.state().state.world,
-        &right,
-        Arc::from([bad]),
-    );
+    model::set_facets(&harness.state().state.world, &right, Arc::from([bad]));
     harness.state_mut().state.doc_version += 1;
     harness.run();
     harness.state_mut().state.history.mark_clean();
@@ -243,5 +227,8 @@ fn an_invalid_member_refuses_the_typed_group_action_by_name() {
         "{}",
         harness.state().state.status
     );
-    assert_eq!(harness.state().state.pane_target(), UiTarget::ModelGroup(key));
+    assert_eq!(
+        harness.state().state.pane_target(),
+        UiTarget::ModelGroup(key)
+    );
 }

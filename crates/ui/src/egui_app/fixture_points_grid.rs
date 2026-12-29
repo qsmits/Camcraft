@@ -136,13 +136,19 @@ struct Rows<'a, P: Vertex> {
 
 impl<P: Vertex> GridSource for Rows<'_, P> {
     fn columns(&self) -> Vec<GridColumn> {
-        let number = |key: &str, head: &str, unit: String| GridColumn::new(key, head, 2.0, CellKind::Number { unit }).flex().edit_on_click();
+        let number = |key: &str, head: &str, unit: String| {
+            GridColumn::new(key, head, 2.0, CellKind::Number { unit })
+                .flex()
+                .edit_on_click()
+        };
         vec![
             GridColumn::new("point", "#", 0.0, CellKind::ReadOnly).min_content_width(NUMBER_W),
             number("a", P::HEADS[0], self.u.suffix().to_owned()),
             number("b", P::HEADS[1], self.u.suffix().to_owned()),
             number("bulge", BULGE_HEAD, String::new()),
-            GridColumn::new("actions", "Remove", 0.0, CellKind::Custom).icon_only().min_content_width(self.ctl),
+            GridColumn::new("actions", "Remove", 0.0, CellKind::Custom)
+                .icon_only()
+                .min_content_width(self.ctl),
         ]
     }
 
@@ -176,7 +182,9 @@ impl<P: Vertex> GridSource for Rows<'_, P> {
             return None;
         }
         // A profile keeps its least number of vertices: the bin is greyed.
-        let r = ui.add_enabled_ui(self.can_remove, |ui| bin_button(ui, &remove_label(row + 1))).inner;
+        let r = ui
+            .add_enabled_ui(self.can_remove, |ui| bin_button(ui, &remove_label(row + 1)))
+            .inner;
         if self.can_remove && r.clicked() {
             self.remove = Some(row);
         }
@@ -204,13 +212,20 @@ fn apply<P: Vertex>(pts: &mut [P], edits: &[Edit], u: Unit) -> Result<(), String
         let RowRef::Existing(key) = e.row() else {
             return Err("a profile takes new points from \"Add point\" only".to_owned());
         };
-        let Some(i) = (1..=next.len()).find(|k| row_key(*k) == *key).map(|k| k - 1) else {
+        let Some(i) = (1..=next.len())
+            .find(|k| row_key(*k) == *key)
+            .map(|k| k - 1)
+        else {
             return Err(format!("{key} is gone"));
         };
         let v = read(i + 1, e.col(), e.text(), u, P::WHATS)?;
         let slot = e.col() - A;
         let cur = next[i].get(slot);
-        let shown_now = if e.col() == BULGE { shown_plain(cur) } else { shown(cur, u) };
+        let shown_now = if e.col() == BULGE {
+            shown_plain(cur)
+        } else {
+            shown(cur, u)
+        };
         if read(i + 1, e.col(), &shown_now, u, P::WHATS) != Ok(v) {
             next[i].put(slot, v);
         }
@@ -233,7 +248,13 @@ pub(crate) fn show<P: Vertex>(ui: &mut Ui, id: &str, pts: &mut Vec<P>, u: Unit) 
     crate::egui_app::icons::ensure_kit_icons();
     follow(&ctx, id, pts);
     let ctl = ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
-    let mut src = Rows { pts: &*pts, u, can_remove: pts.len() > P::MIN, ctl, remove: None };
+    let mut src = Rows {
+        pts: &*pts,
+        u,
+        can_remove: pts.len() > P::MIN,
+        ctl,
+        remove: None,
+    };
     let width = ui.available_width().min(WIDTH);
     let out = ui
         .allocate_ui(egui::vec2(width, 0.0), |ui| {
@@ -274,12 +295,25 @@ pub(crate) fn show<P: Vertex>(ui: &mut Ui, id: &str, pts: &mut Vec<P>, u: Unit) 
 /// Before Insert or Apply: land a value still being typed in grid `id`,
 /// as Enter would, or say why it is refused; a refusal not put right yet
 /// refuses too, by the cell's name.
-pub(crate) fn settle<P: Vertex>(ctx: &Context, id: &str, pts: &mut [P], u: Unit) -> Result<(), String> {
+pub(crate) fn settle<P: Vertex>(
+    ctx: &Context,
+    id: &str,
+    pts: &mut [P],
+    u: Unit,
+) -> Result<(), String> {
     // A draft replaced since the grid last drew it drops the old edit
     // and its refusal (`follow`): neither is this draft's.
     follow(ctx, id, pts);
     if let Some((row, col, text)) = Grid::editing(ctx, state(id)) {
-        apply(pts, &[Edit::Set { row: RowRef::Existing(row), col, text }], u)?;
+        apply(
+            pts,
+            &[Edit::Set {
+                row: RowRef::Existing(row),
+                col,
+                text,
+            }],
+            u,
+        )?;
         seen(ctx, id, pts);
         forget(ctx, id);
     }

@@ -101,5 +101,8 @@ impl GeoChipCache {
 }
 
 fn lock(cache: &GeoChipCache) -> std::sync::MutexGuard<'_, Inner> {
-    cache.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    cache
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

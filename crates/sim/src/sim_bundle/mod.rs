@@ -15,21 +15,21 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::fixture::FixtureBox;
 use crate::fixture_mesh::{FixtureMesh, MeshError};
 use crate::geometry::Triangle;
 
-pub use plan::{write_plan, PlanManifest, PlanManifestOp, PlanOpSource, PlannedOp, PLAN_DIR};
-pub use schema::{
-    AabbMm, AnalyticStock, AnalyticStockShape, BundleHolder, BundleTool, BundleToolKind, FixtureStatus,
-    HolderSegment, LengthUnit, StockSource, WcsFrame, BUNDLE_SCHEMA, MM_PER_INCH,
-};
 use convert::{build_provenance, convert_tools, convert_wcs_frames};
 use load::{
     load_mesh, load_stock, load_toolpath, load_workholding, parse_source_unit, read_json,
     require_mm, scan_unlisted_workholding,
+};
+pub use plan::{PLAN_DIR, PlanManifest, PlanManifestOp, PlanOpSource, PlannedOp, write_plan};
+pub use schema::{
+    AabbMm, AnalyticStock, AnalyticStockShape, BUNDLE_SCHEMA, BundleHolder, BundleTool,
+    BundleToolKind, FixtureStatus, HolderSegment, LengthUnit, MM_PER_INCH, StockSource, WcsFrame,
 };
 use schema::{RawSetupDoc, RawToolsDoc};
 
@@ -41,9 +41,15 @@ pub enum SimBundleError {
     #[error("sim bundle is missing required file: {0}")]
     MissingFile(String),
     #[error("sim bundle cannot read {file}: {source}")]
-    Io { file: String, source: std::io::Error },
+    Io {
+        file: String,
+        source: std::io::Error,
+    },
     #[error("sim bundle has invalid JSON in {file}: {source}")]
-    Json { file: String, source: serde_json::Error },
+    Json {
+        file: String,
+        source: serde_json::Error,
+    },
     #[error("sim bundle setup.json is missing the sim_bundle manifest")]
     MissingManifest,
     #[error("sim bundle schema {got:?} is unsupported (expected {BUNDLE_SCHEMA:?})")]
@@ -53,9 +59,18 @@ pub enum SimBundleError {
     #[error("sim bundle has unsafe relative path for {label}: {path:?}")]
     UnsafePath { label: String, path: String },
     #[error("sim bundle {label} byte count mismatch for {file}: expected {expected}, got {actual}")]
-    ByteCountMismatch { label: String, file: String, expected: u64, actual: u64 },
+    ByteCountMismatch {
+        label: String,
+        file: String,
+        expected: u64,
+        actual: u64,
+    },
     #[error("sim bundle {label} mesh {file} is invalid: {reason}")]
-    InvalidMesh { label: String, file: String, reason: String },
+    InvalidMesh {
+        label: String,
+        file: String,
+        reason: String,
+    },
     #[error("sim bundle is missing part.stl")]
     MissingPart,
     #[error("sim bundle is missing stock.stl and analytic_stock")]
@@ -66,7 +81,9 @@ pub enum SimBundleError {
     MissingToolpath,
     #[error("sim bundle has invalid {label}: {reason}")]
     InvalidField { label: String, reason: String },
-    #[error("sim bundle claims collision_free_claim=true while workholding is missing, incomplete, or non-closed: {0}")]
+    #[error(
+        "sim bundle claims collision_free_claim=true while workholding is missing, incomplete, or non-closed: {0}"
+    )]
     UnsafeCollisionClaim(String),
 }
 
@@ -96,7 +113,10 @@ pub enum FixtureGeometry {
     /// Watertight closed 2-manifold indexed for narrow-phase mesh checks.
     ClosedMesh(FixtureMesh),
     /// Explicit conservative AABB fallback when `FixtureMesh::build` refuses.
-    AabbFallback { error: MeshError, manifest_reason: Option<String> },
+    AabbFallback {
+        error: MeshError,
+        manifest_reason: Option<String>,
+    },
 }
 
 /// One loaded workholding fixture with its provenance and collision geometry.
@@ -194,9 +214,14 @@ impl SimBundle {
             .map(|f| {
                 let (mode, mesh_error, fallback_reason) = match &f.geometry {
                     FixtureGeometry::ClosedMesh(_) => ("triangle_mesh", None, None),
-                    FixtureGeometry::AabbFallback { error, manifest_reason } => {
-                        ("aabb_fallback", Some(error.to_string()), manifest_reason.clone())
-                    }
+                    FixtureGeometry::AabbFallback {
+                        error,
+                        manifest_reason,
+                    } => (
+                        "aabb_fallback",
+                        Some(error.to_string()),
+                        manifest_reason.clone(),
+                    ),
                 };
                 json!({
                     "file": f.file,
@@ -295,7 +320,10 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
     require_mm("tools.json", tools_doc.units.as_deref())?;
 
     let manifest = setup.sim_bundle.ok_or(SimBundleError::MissingManifest)?;
-    let schema_name = manifest.schema.clone().unwrap_or_else(|| BUNDLE_SCHEMA.to_owned());
+    let schema_name = manifest
+        .schema
+        .clone()
+        .unwrap_or_else(|| BUNDLE_SCHEMA.to_owned());
     if schema_name != BUNDLE_SCHEMA {
         return Err(SimBundleError::UnsupportedSchema { got: schema_name });
     }
@@ -304,7 +332,11 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
     }
     let source_units = parse_source_unit(
         "setup.json:source_units",
-        manifest.source_units.as_deref().or(setup.source_units.as_deref()).unwrap_or("inch"),
+        manifest
+            .source_units
+            .as_deref()
+            .or(setup.source_units.as_deref())
+            .unwrap_or("inch"),
     )?;
     let tools_source_units = match tools_doc.source_units.as_deref() {
         Some(raw) => Some(parse_source_unit("tools.json:source_units", raw)?),
@@ -316,7 +348,10 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
     let mut warnings = Vec::new();
 
     let part_entry = manifest.part.as_ref().ok_or(SimBundleError::MissingPart)?;
-    let part_rel = part_entry.file.as_deref().ok_or(SimBundleError::MissingPart)?;
+    let part_rel = part_entry
+        .file
+        .as_deref()
+        .ok_or(SimBundleError::MissingPart)?;
     let part = load_mesh(
         dir,
         "part",
@@ -326,10 +361,14 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
         part_entry.entity_ids.clone(),
     )?;
     if !part.closed {
-        warnings.push(format!("part ({}) is not a closed 2-manifold mesh", part.file));
+        warnings.push(format!(
+            "part ({}) is not a closed 2-manifold mesh",
+            part.file
+        ));
     }
 
-    let (stock_source, stock) = load_stock(dir, &manifest, setup.analytic_stock.as_ref(), &mut warnings)?;
+    let (stock_source, stock) =
+        load_stock(dir, &manifest, setup.analytic_stock.as_ref(), &mut warnings)?;
     let (workholding, listed_wh) = load_workholding(dir, &manifest.workholding, &mut warnings)?;
     let unlisted_wh = scan_unlisted_workholding(dir, &listed_wh, &mut warnings)?;
     let toolpath = load_toolpath(dir, &manifest)?;
@@ -337,7 +376,10 @@ pub fn load_bundle(dir: &Path) -> Result<SimBundle, SimBundleError> {
     if manifest.plan.is_some() && manifest.frame.as_deref() != Some("setup") {
         return Err(SimBundleError::InvalidField {
             label: "plan".to_owned(),
-            reason: format!("needs the manifest frame \"setup\" (got {:?})", manifest.frame.as_deref().unwrap_or("<missing>")),
+            reason: format!(
+                "needs the manifest frame \"setup\" (got {:?})",
+                manifest.frame.as_deref().unwrap_or("<missing>")
+            ),
         });
     }
     let plan = manifest

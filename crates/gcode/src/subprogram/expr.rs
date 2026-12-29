@@ -121,14 +121,20 @@ impl Cursor<'_> {
     }
 
     pub fn want(&mut self, token: &str) -> Result<(), GcodeError> {
-        if self.take(token) { Ok(()) } else { Err(syntax(self.line, format!("expected {token}"))) }
+        if self.take(token) {
+            Ok(())
+        } else {
+            Err(syntax(self.line, format!("expected {token}")))
+        }
     }
 
     pub fn integer(&mut self, name: &str) -> Result<u32, GcodeError> {
         let count = self.rest.bytes().take_while(u8::is_ascii_digit).count();
         let (digits, tail) = self.rest.split_at(count);
         self.rest = tail.trim_start();
-        digits.parse().map_err(|_| syntax(self.line, format!("expected integer after {name}")))
+        digits
+            .parse()
+            .map_err(|_| syntax(self.line, format!("expected integer after {name}")))
     }
 
     pub fn condition(&mut self) -> Result<Condition, GcodeError> {
@@ -213,8 +219,14 @@ impl Cursor<'_> {
                 ops.push(Op::Abs);
             }
         } else {
-            let n = self.rest.bytes().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
-            let value = self.rest[..n].parse().map_err(|_| syntax(self.line, "expected Macro B operand"))?;
+            let n = self
+                .rest
+                .bytes()
+                .take_while(|b| b.is_ascii_digit() || *b == b'.')
+                .count();
+            let value = self.rest[..n]
+                .parse()
+                .map_err(|_| syntax(self.line, "expected Macro B operand"))?;
             self.rest = self.rest[n..].trim_start();
             ops.push(Op::Number(value));
         }

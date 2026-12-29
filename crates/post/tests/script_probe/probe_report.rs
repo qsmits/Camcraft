@@ -52,29 +52,47 @@ const BORE: &str = "bore";
 
 fn tormach(p: &str, set_wcs: Option<u8>) -> String {
     let m = machine::mirror(&parse_mch(MX770).expect("770MX parses"));
-    engine::run_with(TORMACH, &m, &stream(p, set_wcs), &doc_units(&m)).expect("post").program
+    engine::run_with(TORMACH, &m, &stream(p, set_wcs), &doc_units(&m))
+        .expect("post")
+        .program
 }
 
 /// A machine with no machine file posts in mm (G21).
 fn tormach_mm(p: &str, set_wcs: Option<u8>) -> String {
-    engine::run(TORMACH, &serde_json::Value::Null, &stream(p, set_wcs)).expect("post").program
+    engine::run(TORMACH, &serde_json::Value::Null, &stream(p, set_wcs))
+        .expect("post")
+        .program
 }
 
 fn line_of(prog: &str, text: &str) -> usize {
-    prog.lines().position(|l| l == text).unwrap_or_else(|| panic!("no line {text:?}:\n{prog}"))
+    prog.lines()
+        .position(|l| l == text)
+        .unwrap_or_else(|| panic!("no line {text:?}:\n{prog}"))
 }
 
 fn line_starting(prog: &str, prefix: &str) -> usize {
-    prog.lines().position(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("no line {prefix:?}..:\n{prog}"))
+    prog.lines()
+        .position(|l| l.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no line {prefix:?}..:\n{prog}"))
 }
 
 #[test]
 fn tormach_face_reports_z_after_its_tolerance_test_and_before_g10() {
     let prog = tormach(FACE, Some(1));
-    assert!(prog.starts_with("(Tormach 770MX)\nG20 "), "the 770MX is an inch machine:\n{prog}");
+    assert!(
+        prog.starts_with("(Tormach 770MX)\nG20 "),
+        "the 770MX is an inch machine:\n{prog}"
+    );
     let report = line_of(&prog, "(DEBUG, PROBE Z ERROR #190 IN)");
-    assert_eq!(prog.matches("(DEBUG,").count(), 1, "one report per probed axis:\n{prog}");
-    assert!(report > line_of(&prog, "(MSG, PROBE Z OUT OF TOLERANCE)"), "after the tolerance test:\n{prog}");
+    assert_eq!(
+        prog.matches("(DEBUG,").count(),
+        1,
+        "one report per probed axis:\n{prog}"
+    );
+    assert!(
+        report > line_of(&prog, "(MSG, PROBE Z OUT OF TOLERANCE)"),
+        "after the tolerance test:\n{prog}"
+    );
     assert!(prog.contains("o901 endif\no902 if [#<_task> EQ 1]\n(DEBUG, PROBE Z ERROR #190 IN)\nG10 L20 P2 Z[#5422-#190]\no902 endif\n"), "{prog}");
 }
 
@@ -85,7 +103,10 @@ fn tormach_mm_program_reports_in_mm() {
     let prog = tormach_mm(FACE, Some(1));
     assert!(prog.contains("\nG21 "), "a metric program:\n{prog}");
     assert!(prog.contains("o901 endif\no902 if [#<_task> EQ 1]\n(DEBUG, PROBE Z ERROR #190 MM)\nG10 L20 P2 Z[#5422-#190]\no902 endif\n"), "{prog}");
-    assert!(!prog.contains(" IN)"), "no inch word in a G21 program:\n{prog}");
+    assert!(
+        !prog.contains(" IN)"),
+        "no inch word in a G21 program:\n{prog}"
+    );
     let both = tormach_mm(CORNER, Some(0));
     assert!(both.contains("(DEBUG, PROBE X ERROR #190 MM)\n"), "{both}");
     assert!(both.contains("(DEBUG, PROBE Y ERROR #191 MM)\n"), "{both}");
@@ -97,8 +118,14 @@ fn tormach_corner_reports_each_axis_before_g10() {
     let g10 = line_starting(&prog, "G10 L20 ");
     let x = line_of(&prog, "(DEBUG, PROBE X ERROR #190 IN)");
     let y = line_of(&prog, "(DEBUG, PROBE Y ERROR #191 IN)");
-    assert!(x > line_of(&prog, "(MSG, PROBE X OUT OF TOLERANCE)") && x < g10, "{prog}");
-    assert!(y > line_of(&prog, "(MSG, PROBE Y OUT OF TOLERANCE)") && y < g10, "{prog}");
+    assert!(
+        x > line_of(&prog, "(MSG, PROBE X OUT OF TOLERANCE)") && x < g10,
+        "{prog}"
+    );
+    assert!(
+        y > line_of(&prog, "(MSG, PROBE Y OUT OF TOLERANCE)") && y < g10,
+        "{prog}"
+    );
     assert_eq!(prog.matches("(DEBUG,").count(), 2, "{prog}");
 }
 
@@ -131,7 +158,11 @@ fn tormach_measure_only_reports_before_its_stop() {
 
 /// The per-axis report lines (`DEBUG, PROBE ...`), without the #7108 summary.
 fn axis_reports(lines: &[String]) -> Vec<&str> {
-    lines.iter().map(String::as_str).filter(|l| l.starts_with("DEBUG, PROBE ")).collect()
+    lines
+        .iter()
+        .map(String::as_str)
+        .filter(|l| l.starts_with("DEBUG, PROBE "))
+        .collect()
 }
 
 #[test]
@@ -142,45 +173,88 @@ fn tormach_measure_only_multi_axis_reports_each_axis_before_its_m2() {
         let msg_x = line_of(&prog, "(MSG, PROBE X OUT OF TOLERANCE - CHECK DEBUG)");
         let dbg_y = line_of(&prog, &format!("(DEBUG, PROBE Y ERROR #191 {unit})"));
         let msg_y = line_of(&prog, "(MSG, PROBE Y OUT OF TOLERANCE - CHECK DEBUG)");
-        assert!(dbg_x < msg_x, "X DEBUG must precede X out-of-tolerance M2:\n{prog}");
-        assert!(dbg_y < msg_y, "Y DEBUG must precede Y out-of-tolerance M2:\n{prog}");
+        assert!(
+            dbg_x < msg_x,
+            "X DEBUG must precede X out-of-tolerance M2:\n{prog}"
+        );
+        assert!(
+            dbg_y < msg_y,
+            "Y DEBUG must precede Y out-of-tolerance M2:\n{prog}"
+        );
     }
 }
 
 #[test]
 fn tormach_measure_only_out_of_tolerance_shows_debug_before_m2_at_runtime() {
     let prog = tormach(FACE, None);
-    let mut cfg = Config { task: true, ..Config::default() };
+    let mut cfg = Config {
+        task: true,
+        ..Config::default()
+    };
     cfg.tool_tlo.insert(99, 100.0);
 
     // Out-of-tolerance shift (+1.0 mm > 0.5 mm tolerance): M2 stops the run,
     // and the DEBUG line has already been emitted so the operator sees the value.
     let oot = linuxcnc_probe::run(&prog, cfg.clone(), &|p| p[2] <= 21.0).expect("eval oot");
-    assert_eq!(oot.stop, Stop::M2, "out-of-tolerance must still stop with M2");
-    assert_eq!(axis_reports(&oot.debug_lines), vec!["DEBUG, PROBE Z ERROR #190 IN"]);
-    assert_eq!(oot.debug_lines.len(), 3, "#7108: and the summary before the stop: {:?}", oot.debug_lines);
+    assert_eq!(
+        oot.stop,
+        Stop::M2,
+        "out-of-tolerance must still stop with M2"
+    );
+    assert_eq!(
+        axis_reports(&oot.debug_lines),
+        vec!["DEBUG, PROBE Z ERROR #190 IN"]
+    );
+    assert_eq!(
+        oot.debug_lines.len(),
+        3,
+        "#7108: and the summary before the stop: {:?}",
+        oot.debug_lines
+    );
 
     // In-tolerance shift (+0.1 mm <= 0.5 mm tolerance): #7106, runs on to the
     // end. G54 300 mm below machine Z0, so the closing G53 Z0 lifts clear.
     cfg.offsets[0] = [0.0, 0.0, -300.0];
     let ok = linuxcnc_probe::run(&prog, cfg, &|p| p[2] <= -300.0 + 20.1).expect("eval ok");
-    assert_eq!(ok.stop, Stop::M30, "in-tolerance runs to the program end, got {:?}", ok.stop);
-    assert_eq!(axis_reports(&ok.debug_lines), vec!["DEBUG, PROBE Z ERROR #190 IN"]);
+    assert_eq!(
+        ok.stop,
+        Stop::M30,
+        "in-tolerance runs to the program end, got {:?}",
+        ok.stop
+    );
+    assert_eq!(
+        axis_reports(&ok.debug_lines),
+        vec!["DEBUG, PROBE Z ERROR #190 IN"]
+    );
 }
 
 /// #6142: the preview interpreter (`#<_task>` 0) probes nothing, so no
 /// measure-only `DEBUG` line may run in it.
 #[test]
 fn tormach_measure_only_debug_lines_are_inside_the_task_test() {
-    for prog in [tormach(FACE, None), tormach(BORE, None), tormach_mm(BORE, None)] {
+    for prog in [
+        tormach(FACE, None),
+        tormach(BORE, None),
+        tormach_mm(BORE, None),
+    ] {
         let lines: Vec<&str> = prog.lines().collect();
         let mut reports = 0;
-        for (n, line) in lines.iter().enumerate().filter(|(_, l)| l.starts_with("(DEBUG,")) {
+        for (n, line) in lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.starts_with("(DEBUG,"))
+        {
             if !line.starts_with("(DEBUG, PROBE ") {
                 // #7108: a summary line sits in a block of several lines,
                 // under a test that holds #<_task> EQ 1.
-                let test = lines[..n].iter().rposition(|l| l.contains(" if [")).expect("a test");
-                assert!(lines[test].contains("[#<_task> EQ 1]"), "{line} has no task test:\n{prog}");
+                let test = lines[..n]
+                    .iter()
+                    .rposition(|l| l.contains(" if ["))
+                    .expect("a test");
+                assert!(
+                    lines[test].contains("[#<_task> EQ 1]"),
+                    "{line} has no task test:\n{prog}"
+                );
                 continue;
             }
             let o = lines[n - 1].strip_suffix(" if [#<_task> EQ 1]");
@@ -194,8 +268,13 @@ fn tormach_measure_only_debug_lines_are_inside_the_task_test() {
     let mut cfg = Config::default();
     cfg.tool_tlo.insert(99, 100.0);
     assert!(!cfg.task, "the default is the preview");
-    let preview = linuxcnc_probe::run(&tormach(FACE, None), cfg, &|p| p[2] <= 21.0).expect("eval preview");
-    assert!(preview.debug_lines.is_empty(), "a preview prints no value: {:?}", preview.debug_lines);
+    let preview =
+        linuxcnc_probe::run(&tormach(FACE, None), cfg, &|p| p[2] <= 21.0).expect("eval preview");
+    assert!(
+        preview.debug_lines.is_empty(),
+        "a preview prints no value: {:?}",
+        preview.debug_lines
+    );
 }
 
 /// #6141: PathPilot puts a parameter value into a `DEBUG` comment only. A
@@ -207,17 +286,37 @@ fn tormach_measure_only_debug_lines_are_inside_the_task_test() {
 fn tormach_measure_only_msg_lines_name_no_parameter() {
     // #6143: a Bore or Boss also reports its X and Y diameter error on its
     // own `DEBUG` lines.
-    for (prog, axes, sizes) in [(tormach(FACE, None), 1, 0), (tormach(BORE, None), 2, 2), (tormach_mm(BORE, None), 2, 2)] {
+    for (prog, axes, sizes) in [
+        (tormach(FACE, None), 1, 0),
+        (tormach(BORE, None), 2, 2),
+        (tormach_mm(BORE, None), 2, 2),
+    ] {
         let msg: Vec<&str> = prog.lines().filter(|l| l.starts_with("(MSG,")).collect();
-        let tol = msg.iter().filter(|l| l.contains("OUT OF TOLERANCE")).count();
+        let tol = msg
+            .iter()
+            .filter(|l| l.contains("OUT OF TOLERANCE"))
+            .count();
         assert_eq!(tol, axes, "one MSG for each tolerance test:\n{prog}");
         for line in &msg {
-            assert!(!line.contains('#'), "a MSG puts in no parameter value: {line}\n{prog}");
+            assert!(
+                !line.contains('#'),
+                "a MSG puts in no parameter value: {line}\n{prog}"
+            );
         }
-        let debug: Vec<&str> = prog.lines().filter(|l| l.starts_with("(DEBUG, PROBE ")).collect();
+        let debug: Vec<&str> = prog
+            .lines()
+            .filter(|l| l.starts_with("(DEBUG, PROBE "))
+            .collect();
         let dia = debug.iter().filter(|l| l.contains(" DIA ERROR #")).count();
-        assert_eq!(debug.len() - dia, axes, "the value stays on the DEBUG lines:\n{prog}");
-        assert_eq!(dia, sizes, "each diameter error is on a DEBUG line:\n{prog}");
+        assert_eq!(
+            debug.len() - dia,
+            axes,
+            "the value stays on the DEBUG lines:\n{prog}"
+        );
+        assert_eq!(
+            dia, sizes,
+            "each diameter error is on a DEBUG line:\n{prog}"
+        );
     }
 }
 
@@ -227,8 +326,15 @@ fn fanuc_has_no_non_stopping_message_so_writes_no_report() {
     let prog = out.program;
     let g10 = line_starting(&prog, "G10 L2 ");
     let y_test = line_starting(&prog, "IF[ABS[#191]GT");
-    assert_eq!(g10, y_test + 1, "the offset write follows the last tolerance test directly:\n{prog}");
-    assert!(!prog.contains("DEBUG") && !prog.contains("#3006"), "no report and no stop on a good probe:\n{prog}");
+    assert_eq!(
+        g10,
+        y_test + 1,
+        "the offset write follows the last tolerance test directly:\n{prog}"
+    );
+    assert!(
+        !prog.contains("DEBUG") && !prog.contains("#3006"),
+        "no report and no stop on a good probe:\n{prog}"
+    );
 }
 
 /// #902: the program's unit is the document's, never the machine file's.
@@ -238,7 +344,10 @@ fn doc_units(m: &serde_json::Value) -> serde_json::Value {
     let word = m
         .get("units")
         .and_then(serde_json::Value::as_str)
-        .or_else(|| m.pointer("/kinematics/default/units/length").and_then(serde_json::Value::as_str));
+        .or_else(|| {
+            m.pointer("/kinematics/default/units/length")
+                .and_then(serde_json::Value::as_str)
+        });
     let inch = matches!(word, Some("inch" | "inches"));
     serde_json::json!({ "Units": if inch { "inch" } else { "mm" } })
 }

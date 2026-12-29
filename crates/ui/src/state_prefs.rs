@@ -24,7 +24,9 @@ impl State {
     /// headless suites never touch the user's file).
     pub(crate) fn load_prefs(&mut self) {
         let Some(path) = prefs::store_path() else {
-            diag_warn!("preferences: no config folder - the theme and colour vision last for this session only");
+            diag_warn!(
+                "preferences: no config folder - the theme and colour vision last for this session only"
+            );
             return;
         };
         self.load_prefs_from(path);
@@ -68,7 +70,10 @@ impl State {
             .map_or_else(|_| theme::current(), |(t, _)| t);
         let mut notes: Vec<String> = note.into_iter().chain(mapping_note).collect();
         match colorvision::gate(stored.color_vision, &tokens) {
-            Some(why) => notes.push(format!("colour vision {} not restored: {why}", stored.color_vision.label())),
+            Some(why) => notes.push(format!(
+                "colour vision {} not restored: {why}",
+                stored.color_vision.label()
+            )),
             None => color_vision_set(&mut self.session_prefs, stored.color_vision),
         }
         if !notes.is_empty() {
@@ -115,7 +120,9 @@ impl State {
     /// Write the preferences file now; the refusal when it cannot be
     /// written (#5957: the Settings window's Apply and OK name it).
     pub(super) fn save_prefs(&self) -> Result<(), String> {
-        let Some(path) = &self.prefs_store else { return Ok(()) };
+        let Some(path) = &self.prefs_store else {
+            return Ok(());
+        };
         // #1873, #3812: the cadmpeg path is kept by its own setter
         // (`set_cadmpeg_path`, #1876) and no control sets the external MCP
         // servers yet, so a save keeps what the file states: the external
@@ -130,7 +137,11 @@ impl State {
             skip_tool_holders: !self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
-            component_library_dir: self.component_lib.custom.as_ref().map(|p| p.to_string_lossy().into_owned()),
+            component_library_dir: self
+                .component_lib
+                .custom
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
             check_for_updates: self.check_for_updates,
             show_start_tip: self.show_start_tip,
             reopen_last_project: self.reopen_last_project,
@@ -200,7 +211,10 @@ impl State {
     /// failing mode is a visible refusal at the pick.
     pub(super) fn select_color_vision(&mut self, next: ColorVision) {
         if let Some(why) = colorvision::gate(next, &theme::current()) {
-            self.refuse(ErrorScope::Setup, format!("colour vision not selected: {why}"));
+            self.refuse(
+                ErrorScope::Setup,
+                format!("colour vision not selected: {why}"),
+            );
             return;
         }
         let changed = color_vision_of(&self.session_prefs) != next;
@@ -225,7 +239,9 @@ impl State {
         if check_theme(theme).is_err() {
             return false;
         }
-        let Ok((tokens, _)) = theme_files::resolve(&mut self.theme_cache, theme) else { return false };
+        let Ok((tokens, _)) = theme_files::resolve(&mut self.theme_cache, theme) else {
+            return false;
+        };
         if colorvision::gate(mode, &tokens).is_some() {
             return false;
         }
@@ -305,7 +321,9 @@ impl State {
         if let Some(held) = self.prefs_hold.cadmpeg() {
             return held.clone();
         }
-        self.prefs_store.as_deref().and_then(|p| prefs::load(p).0.cadmpeg_path)
+        self.prefs_store
+            .as_deref()
+            .and_then(|p| prefs::load(p).0.cadmpeg_path)
     }
 
     /// Keep `text` as the cadmpeg path; empty text clears it (an import
@@ -313,7 +331,10 @@ impl State {
     /// refused by name and changes nothing. True when the path was kept.
     pub(crate) fn set_cadmpeg_path(&mut self, text: &str) -> bool {
         if self.prefs_store.is_none() {
-            self.refuse(ErrorScope::Setup, "cadmpeg path not kept: this session has no preferences file".into());
+            self.refuse(
+                ErrorScope::Setup,
+                "cadmpeg path not kept: this session has no preferences file".into(),
+            );
             return false;
         }
         let path = match checked_cadmpeg_path(text) {
@@ -324,11 +345,15 @@ impl State {
             }
         };
         // #5957: while the Settings window is open the path waits for Apply.
-        if !self.prefs_hold.hold_cadmpeg(path.clone()) && self.write_cadmpeg_path(path.clone()).is_err() {
+        if !self.prefs_hold.hold_cadmpeg(path.clone())
+            && self.write_cadmpeg_path(path.clone()).is_err()
+        {
             return false;
         }
         *self.status = match path {
-            Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply; an import uses it from then on)"),
+            Some(p) if self.prefs_hold.cadmpeg().is_some() => {
+                format!("cadmpeg path set: {p} (kept on Apply; an import uses it from then on)")
+            }
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),
         };
@@ -337,7 +362,9 @@ impl State {
 
     /// Write `path` as the file's cadmpeg path; a refused write is named.
     pub(super) fn write_cadmpeg_path(&mut self, path: Option<String>) -> Result<(), String> {
-        let Some(store) = self.prefs_store.clone() else { return Ok(()) };
+        let Some(store) = self.prefs_store.clone() else {
+            return Ok(());
+        };
         let (mut stated, _) = prefs::load(&store);
         stated.cadmpeg_path = path;
         prefs::save(&store, &stated).map_err(|why| {

@@ -84,7 +84,9 @@ impl Body {
             // A sketch's build reads `sketch::world_pose` (it rides the
             // stock top), not its local `view_pose`: key on what the build
             // reads, so a stock move or height change rebuilds (#1864 review).
-            pose: sketch_pose.or_else(|| entity.and_then(|e| camcraft_app::setup_align::view_pose(&state.world, &e))),
+            pose: sketch_pose.or_else(|| {
+                entity.and_then(|e| camcraft_app::setup_align::view_pose(&state.world, &e))
+            }),
             turns: crate::work_turn::pick_turns(state, name),
         }
     }
@@ -107,7 +109,11 @@ impl Key {
             }
         }
         let bodies = names.into_iter().map(|n| Body::of(state, n)).collect();
-        Self { picks, bodies, turn: crate::work_turn::NO_TURN }
+        Self {
+            picks,
+            bodies,
+            turn: crate::work_turn::NO_TURN,
+        }
     }
 }
 
@@ -175,7 +181,12 @@ pub(crate) fn sketch_polylines(
         return Vec::new();
     };
     let chains = match sel {
-        FeatureSel::SketchChain(cid) => sketch.data.chains().find(*cid).into_iter().collect::<Vec<_>>(),
+        FeatureSel::SketchChain(cid) => sketch
+            .data
+            .chains()
+            .find(*cid)
+            .into_iter()
+            .collect::<Vec<_>>(),
         FeatureSel::SketchLayer(layer) => sketch.data.chains().by_layer(layer),
         _ => return Vec::new(),
     };
@@ -189,7 +200,10 @@ pub(crate) fn sketch_polylines(
                 [w.x, w.y, w.z]
             })
             .collect();
-        out.push(WorldPolyline { pts, closed: ch.is_closed() });
+        out.push(WorldPolyline {
+            pts,
+            closed: ch.is_closed(),
+        });
     }
     out
 }
@@ -203,7 +217,10 @@ fn append_feature(
     if state.hidden_in_view(&item.entity) {
         return;
     }
-    if matches!(item.feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) {
+    if matches!(
+        item.feature,
+        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
+    ) {
         polylines.extend(sketch_polylines(&state.world, &item.entity, &item.feature));
         return;
     }
@@ -240,7 +257,9 @@ fn append_feature(
             }
         }
         FeatureSel::Chain(cid) => {
-            let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid) else {
+            let Some(chain) =
+                camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid)
+            else {
                 return;
             };
             let local = feature::chain_points(&features, &chain);
@@ -334,8 +353,17 @@ pub(crate) fn resolved_selected(state: &State) -> Arc<ResolvedHighlights> {
 /// [`resolved_selected`] for picks the caller already read from `shown_picks`.
 pub(crate) fn resolved_for(state: &State, picks: Vec<GeoSel>) -> Arc<ResolvedHighlights> {
     let view = crate::work_turn::play_view(state); // #6290
-    let key = Key { turn: view.map_or(crate::work_turn::NO_TURN, |v| v.bits), ..Key::of(state, picks) };
-    resolve_cached(state, key, view, |i| &mut i.selection, |i| &mut i.selection_builds)
+    let key = Key {
+        turn: view.map_or(crate::work_turn::NO_TURN, |v| v.bits),
+        ..Key::of(state, picks)
+    };
+    resolve_cached(
+        state,
+        key,
+        view,
+        |i| &mut i.selection,
+        |i| &mut i.selection_builds,
+    )
 }
 
 pub(crate) fn resolved_hover(state: &State) -> Arc<ResolvedHighlights> {
@@ -351,7 +379,13 @@ pub(crate) fn resolved_hover(state: &State) -> Arc<ResolvedHighlights> {
 
 pub(crate) fn resolved_row_hover(state: &State) -> Arc<ResolvedHighlights> {
     let key = Key::of(state, state.geo_hover_drawn.clone().into_iter().collect());
-    resolve_cached(state, key, None, |i| &mut i.row_hover, |i| &mut i.row_hover_builds)
+    resolve_cached(
+        state,
+        key,
+        None,
+        |i| &mut i.row_hover,
+        |i| &mut i.row_hover_builds,
+    )
 }
 
 /// Project cached world polylines (and optional vertex crosses) to viewport UV segments.

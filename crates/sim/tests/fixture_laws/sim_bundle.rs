@@ -9,12 +9,12 @@
 use camcraft_sim::fixture_mesh::MeshError;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::sim_bundle::{
-    load_bundle, AnalyticStockShape, FixtureGeometry, FixtureStatus, LengthUnit, LoadedStock,
-    SimBundleError, StockSource, BUNDLE_SCHEMA, MM_PER_INCH,
+    AnalyticStockShape, BUNDLE_SCHEMA, FixtureGeometry, FixtureStatus, LengthUnit, LoadedStock,
+    MM_PER_INCH, SimBundleError, StockSource, load_bundle,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::urdf_fixture::{binary_stl, box_tris, TempDir};
+use super::urdf_fixture::{TempDir, binary_stl, box_tris};
 
 pub(super) fn write_base_files(dir: &TempDir) -> (u64, u64, u64) {
     let part = binary_stl(&box_tris([0.0, 0.0, 0.0], [50.0, 40.0, 20.0]));
@@ -32,7 +32,12 @@ pub(super) fn write_tools(dir: &TempDir, units: &str, source_units: &str, tools:
         "source_units": source_units,
         "tools": tools,
     });
-    dir.write("tools.json", serde_json::to_string_pretty(&doc).expect("tools json").as_bytes());
+    dir.write(
+        "tools.json",
+        serde_json::to_string_pretty(&doc)
+            .expect("tools json")
+            .as_bytes(),
+    );
 }
 
 fn default_tools(dir: &TempDir) {
@@ -118,7 +123,12 @@ fn loads_closed_fixture_mesh_and_preserves_provenance() {
             "gaps": []
         }
     });
-    dir.write("setup.json", serde_json::to_string_pretty(&setup).expect("setup json").as_bytes());
+    dir.write(
+        "setup.json",
+        serde_json::to_string_pretty(&setup)
+            .expect("setup json")
+            .as_bytes(),
+    );
 
     let b = load_bundle(dir.path()).expect("bundle loads");
     assert_eq!(b.provenance.schema, BUNDLE_SCHEMA);
@@ -176,12 +186,22 @@ fn falls_back_to_conservative_aabb_on_open_fixture_mesh() {
             "collision_free_claim": false
         }
     });
-    dir.write("setup.json", serde_json::to_string_pretty(&setup).expect("setup json").as_bytes());
+    dir.write(
+        "setup.json",
+        serde_json::to_string_pretty(&setup)
+            .expect("setup json")
+            .as_bytes(),
+    );
 
     let b = load_bundle(dir.path()).expect("open fixture falls back instead of crashing");
     assert!(!b.provenance.fixtures_ready_for_mesh_collision);
     assert!(!b.provenance.collision_free_claim);
-    assert!(b.provenance.fixture_warning.as_deref().is_some_and(|w| w.contains("aabb_fallback_mm")));
+    assert!(
+        b.provenance
+            .fixture_warning
+            .as_deref()
+            .is_some_and(|w| w.contains("aabb_fallback_mm"))
+    );
     let f = &b.workholding[0];
     assert!(!f.is_closed_mesh());
     assert!(matches!(
@@ -217,16 +237,34 @@ fn reports_missing_fixtures_and_refuses_false_collision_free_claim() {
         })
     };
 
-    dir.write("setup.json", serde_json::to_string_pretty(&make_setup(false)).expect("setup json").as_bytes());
+    dir.write(
+        "setup.json",
+        serde_json::to_string_pretty(&make_setup(false))
+            .expect("setup json")
+            .as_bytes(),
+    );
     let b = load_bundle(dir.path()).expect("bundle without fixtures loads with warning");
     assert_eq!(b.provenance.fixture_status, FixtureStatus::NoneDefined);
     assert!(!b.provenance.fixtures_ready_for_mesh_collision);
     assert!(!b.provenance.collision_free_claim);
-    assert!(b.provenance.fixture_warning.as_deref().is_some_and(|w| w.contains("no fixture solids")));
+    assert!(
+        b.provenance
+            .fixture_warning
+            .as_deref()
+            .is_some_and(|w| w.contains("no fixture solids"))
+    );
 
-    dir.write("setup.json", serde_json::to_string_pretty(&make_setup(true)).expect("setup json").as_bytes());
+    dir.write(
+        "setup.json",
+        serde_json::to_string_pretty(&make_setup(true))
+            .expect("setup json")
+            .as_bytes(),
+    );
     let err = load_bundle(dir.path()).expect_err("false collision_free_claim must be refused");
-    assert!(matches!(err, SimBundleError::UnsafeCollisionClaim(_)), "got {err:?}");
+    assert!(
+        matches!(err, SimBundleError::UnsafeCollisionClaim(_)),
+        "got {err:?}"
+    );
 }
 
 #[test]
@@ -287,11 +325,18 @@ fn normalizes_inch_origin_tools_wcs_and_analytic_stock() {
             "fixture_status": "none_defined"
         }
     });
-    dir.write("setup.json", serde_json::to_string_pretty(&setup).expect("setup json").as_bytes());
+    dir.write(
+        "setup.json",
+        serde_json::to_string_pretty(&setup)
+            .expect("setup json")
+            .as_bytes(),
+    );
 
     let b = load_bundle(dir.path()).expect("analytic inch-origin bundle loads");
     assert_eq!(b.stock_source, StockSource::Analytic);
-    let LoadedStock::Analytic(st) = &b.stock else { panic!("expected analytic stock") };
+    let LoadedStock::Analytic(st) = &b.stock else {
+        panic!("expected analytic stock")
+    };
     assert_eq!(st.shape, AnalyticStockShape::Rectangular);
     assert!((st.size_mm[0] - 50.8).abs() < 1e-6);
     assert_eq!(b.wcs_frames["G55"].origin_mm, Some([50.8, 0.0, 25.4]));
@@ -307,14 +352,20 @@ fn normalizes_inch_origin_tools_wcs_and_analytic_stock() {
     bad["units"] = json!("inch");
     dir.write("setup.json", bad.to_string().as_bytes());
     let err = load_bundle(dir.path()).expect_err("inch setup units must be refused");
-    assert!(matches!(err, SimBundleError::UnsupportedUnits { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SimBundleError::UnsupportedUnits { .. }),
+        "got {err:?}"
+    );
 
     // Refuse non-mm wcs_frames units so inch origins cannot enter origin_mm unscaled.
     let mut bad_wcs = setup;
     bad_wcs["wcs_frames"]["G55"]["units"] = json!("inch");
     dir.write("setup.json", bad_wcs.to_string().as_bytes());
     let err = load_bundle(dir.path()).expect_err("inch wcs_frames units must be refused");
-    assert!(matches!(err, SimBundleError::UnsupportedUnits { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SimBundleError::UnsupportedUnits { .. }),
+        "got {err:?}"
+    );
 }
 
 #[test]
@@ -340,10 +391,18 @@ fn detects_unlisted_fixture_and_refuses_unsafe_paths_and_bad_bytes() {
             "fixture_status": "complete"
         }
     });
-    dir.write("setup.json", serde_json::to_string_pretty(&setup).expect("setup json").as_bytes());
+    dir.write(
+        "setup.json",
+        serde_json::to_string_pretty(&setup)
+            .expect("setup json")
+            .as_bytes(),
+    );
 
     let b = load_bundle(dir.path()).expect("loads with unlisted warning");
-    assert_eq!(b.provenance.unlisted_workholding_files, vec!["workholding/unlisted.stl"]);
+    assert_eq!(
+        b.provenance.unlisted_workholding_files,
+        vec!["workholding/unlisted.stl"]
+    );
     assert_eq!(b.provenance.fixture_status, FixtureStatus::Partial);
     assert!(!b.provenance.fixtures_ready_for_mesh_collision);
 
@@ -352,12 +411,18 @@ fn detects_unlisted_fixture_and_refuses_unsafe_paths_and_bad_bytes() {
     bad_path["sim_bundle"]["part"]["file"] = json!("../escape.stl");
     dir.write("setup.json", bad_path.to_string().as_bytes());
     let err = load_bundle(dir.path()).expect_err("path traversal must be refused");
-    assert!(matches!(err, SimBundleError::UnsafePath { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SimBundleError::UnsafePath { .. }),
+        "got {err:?}"
+    );
 
     // Byte count mismatch refused.
     let mut bad_bytes = setup;
     bad_bytes["sim_bundle"]["part"]["bytes"] = json!(part_b + 1);
     dir.write("setup.json", bad_bytes.to_string().as_bytes());
     let err = load_bundle(dir.path()).expect_err("byte mismatch must be refused");
-    assert!(matches!(err, SimBundleError::ByteCountMismatch { .. }), "got {err:?}");
+    assert!(
+        matches!(err, SimBundleError::ByteCountMismatch { .. }),
+        "got {err:?}"
+    );
 }

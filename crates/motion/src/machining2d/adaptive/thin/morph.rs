@@ -19,7 +19,12 @@ impl State<'_> {
     /// Smoothly morph from `hull.offset(r + hull_stop)` down to `part.offset(r + 0.008)`
     /// inside one continuous unbroken closed spiral by monotonically shrinking
     /// the rolling-ball closing radius `f` from `f_max` to `0.42 * r`.
-    pub(super) fn run_morph_hull_to_part_spiral(&mut self, hull: &Region, domain: &Region, hull_stop: f64) -> Result<usize, GenError> {
+    pub(super) fn run_morph_hull_to_part_spiral(
+        &mut self,
+        hull: &Region,
+        domain: &Region,
+        hull_stop: f64,
+    ) -> Result<usize, GenError> {
         let r = self.s.r;
         let d = 2.0 * r;
         let hull_inner = hull.offset(r + hull_stop - 0.02)?;
@@ -66,9 +71,15 @@ impl State<'_> {
                 if m < 4 {
                     continue;
                 }
-                let try_step = |st_ras: &Raster, sp: &[Point2]| -> Option<(Vec<Point2>, Raster, (f64, Point2))> {
+                let try_step = |st_ras: &Raster,
+                                sp: &[Point2]|
+                 -> Option<(Vec<Point2>, Raster, (f64, Point2))> {
                     let from_opt = sp.last().copied();
-                    let leads: &[usize] = if from_opt.is_some() { &[4, 2, 6, 1] } else { &[0] };
+                    let leads: &[usize] = if from_opt.is_some() {
+                        &[4, 2, 6, 1]
+                    } else {
+                        &[0]
+                    };
                     for &lead in leads {
                         let mut trial = st_ras.clone();
                         let ramp: Vec<Point2> = if let Some(fr) = from_opt {
@@ -83,7 +94,9 @@ impl State<'_> {
                             wr.push(pe);
                         }
                         wr.extend_from_slice(&ramp);
-                        if !(ramp.iter().all(|&p| domain.contains(p)) && !self.kept.crosses_any(&wr)) {
+                        if !(ramp.iter().all(|&p| domain.contains(p))
+                            && !self.kept.crosses_any(&wr))
+                        {
                             continue;
                         }
                         let wk = trial.walk_until(&wr, self.read, self.bound + 1e-9);
@@ -153,7 +166,11 @@ impl State<'_> {
     /// Clear exterior blank wings outside the largest `hull.offset(r + d)` that
     /// fits strictly inside `center` so the subsequent conformal spiral starts
     /// cleanly in open air without fragmented corner passes.
-    pub(super) fn clear_wings_outside_inscribed(&mut self, stock: &Region, hull: &Region) -> Result<Option<f64>, GenError> {
+    pub(super) fn clear_wings_outside_inscribed(
+        &mut self,
+        stock: &Region,
+        hull: &Region,
+    ) -> Result<Option<f64>, GenError> {
         let Some((lo_s, hi_s)) = stock.bounds() else {
             return Ok(None);
         };
@@ -189,7 +206,11 @@ impl State<'_> {
         let wings = self.rem_mat.difference(&hull.offset(wing_stop)?)?;
         let erode_r = (0.25 * d).max(1.2);
         let wings_eroded = wings.offset(-erode_r)?;
-        let wing_src = if wings_eroded.is_empty() { &wings } else { &wings_eroded };
+        let wing_src = if wings_eroded.is_empty() {
+            &wings
+        } else {
+            &wings_eroded
+        };
         let mut wing_pcs: Vec<Region> = components(wing_src)?
             .into_iter()
             .filter(|c| c.area() >= MIN_REM_CELLS * self.ras.h * self.ras.h)

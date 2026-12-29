@@ -25,14 +25,33 @@ impl Home {
     pub(crate) fn of(pick: Collector, state: &State) -> Self {
         let thing = match pick {
             // The page of a setup shows the active one, whatever group is open.
-            Collector::WcsAnchor | Collector::WcsCircle | Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::Text => {
-                Some((state.pane_target(), camcraft_app::setup::active(&state.world)))
-            }
+            Collector::WcsAnchor
+            | Collector::WcsCircle
+            | Collector::Axis
+            | Collector::Plane
+            | Collector::Wcs
+            | Collector::Points
+            | Collector::Cylinder
+            | Collector::Origin
+            | Collector::Text => Some((
+                state.pane_target(),
+                camcraft_app::setup::active(&state.world),
+            )),
             Collector::ModelAlign => Some((state.pane_target(), None)),
-            Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary => Some((state.pane_target(), None)),
+            Collector::TiltFace
+            | Collector::StartExit
+            | Collector::HolePick
+            | Collector::SheetTabs
+            | Collector::WireSync
+            | Collector::Boundary => Some((state.pane_target(), None)),
             Collector::Locate | Collector::Measure => None,
         };
-        Self { document: state.document_key(), thing, seen: None, said: state.status.serial() }
+        Self {
+            document: state.document_key(),
+            thing,
+            seen: None,
+            said: state.status.serial(),
+        }
     }
 
     fn is(&self, now: &Self) -> bool {
@@ -58,14 +77,20 @@ impl Home {
 pub(crate) fn other_setup(state: &State) -> Option<String> {
     let w = &state.world;
     let name = state.open_operation()?;
-    let own = camcraft_app::program_entry::effective_setup(w, &camcraft_app::model::find_by_name(w, name)?);
+    let own = camcraft_app::program_entry::effective_setup(
+        w,
+        &camcraft_app::model::find_by_name(w, name)?,
+    );
     let active = camcraft_app::setup::active(w);
     if own == active || crate::pick_collectors::current(state) == Some(Collector::Measure) {
         return None;
     }
     let word = |s: Option<String>| s.unwrap_or_else(|| "no setup".to_owned());
     let (own, label) = (word(own), state.op_label(name));
-    Some(format!("{label} is an operation of {own}, and {} is the active setup. Make {own} active, then pick.", word(active)))
+    Some(format!(
+        "{label} is an operation of {own}, and {} is the active setup. Make {own} active, then pick.",
+        word(active)
+    ))
 }
 
 /// The setup to make active, when [`other_setup`] refuses the picks of the open operation.
@@ -137,7 +162,9 @@ pub(crate) fn end_hidden(state: &mut State) {
 /// The first question of each click in the view: since the last frame the
 /// document or the thing can be another one.
 pub(crate) fn end_left(state: &mut State) {
-    let Some(pick) = armed_pick(state) else { return };
+    let Some(pick) = armed_pick(state) else {
+        return;
+    };
     let now = Home::of(pick, state);
     if !state.pick_home.get_or_insert_with(|| now.clone()).is(&now) {
         end(state, None);

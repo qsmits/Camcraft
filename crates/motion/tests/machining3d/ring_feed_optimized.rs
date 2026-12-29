@@ -18,9 +18,28 @@ const FEED: f64 = 3000.0;
 const LOAD: f64 = 0.05;
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat()
+    let v = |i: usize| {
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .concat()
 }
 
 /// A floor at Z 4 between two walls that stand to the top.
@@ -28,8 +47,12 @@ fn part() -> (Vec<Triangle>, Region) {
     let mut tris = box_facets([-25.0, -20.0, 0.0], [25.0, 20.0, 4.0]);
     tris.extend(box_facets([19.0, -20.0, 4.0], [25.0, 20.0, 10.0]));
     tris.extend(box_facets([-25.0, -20.0, 4.0], [-19.0, 20.0, 10.0]));
-    let corners = [(-25.0, -20.0), (25.0, -20.0), (25.0, 20.0), (-25.0, 20.0)].map(|(x, y)| Point2::new(x, y));
-    (tris, Region::new(vec![Loop::new(corners.to_vec()).expect("loop")]).expect("region"))
+    let corners = [(-25.0, -20.0), (25.0, -20.0), (25.0, 20.0), (-25.0, 20.0)]
+        .map(|(x, y)| Point2::new(x, y));
+    (
+        tris,
+        Region::new(vec![Loop::new(corners.to_vec()).expect("loop")]).expect("region"),
+    )
 }
 
 fn params(entry: Entry3D) -> Pocket3DParams {
@@ -62,7 +85,13 @@ fn ring_law() -> f64 {
 fn rings(entry: Entry3D) -> (Toolpath, Vec<Triangle>, Region, Pocket3DParams) {
     let ((facets, region), p) = (part(), params(entry));
     let path = pocket3d_offset_prev(&facets, &region, &p, None).expect("the shell levels cut");
-    assert!(path.notes.iter().any(|n| n.contains("the offset shells cut Offset rings")), "the fixture cuts rings: {:?}", path.notes);
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("the offset shells cut Offset rings")),
+        "the fixture cuts rings: {:?}",
+        path.notes
+    );
     (path, facets, region, p)
 }
 
@@ -74,9 +103,20 @@ fn every_feed_move_of_a_ring_level_runs_at_most_at_the_ring_law() {
             .moves
             .iter()
             .filter(|m| m.feed.is_some_and(|f| f > ring_law() + 1e-6))
-            .map(|m| ((m.to.x - m.from.x).hypot(m.to.y - m.from.y), m.feed.unwrap_or(0.0)))
+            .map(|m| {
+                (
+                    (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
+                    m.feed.unwrap_or(0.0),
+                )
+            })
             .collect();
-        assert!(fast.is_empty(), "{entry:?}: {} feed moves over the ring law F{:.0} (length, feed): {:?}", fast.len(), ring_law(), &fast[..fast.len().min(6)]);
+        assert!(
+            fast.is_empty(),
+            "{entry:?}: {} feed moves over the ring law F{:.0} (length, feed): {:?}",
+            fast.len(),
+            ring_law(),
+            &fast[..fast.len().min(6)]
+        );
     }
 }
 
@@ -89,17 +129,38 @@ fn feed_optimization_never_runs_a_move_faster_than_its_own_feed() {
         let mut raised = (0usize, 0.0f64);
         let mut slowed = 0usize;
         for (own, now) in path.moves.iter().zip(&out.moves) {
-            assert_eq!((own.kind, own.from, own.to), (now.kind, now.from, now.to), "the geometry stays");
+            assert_eq!(
+                (own.kind, own.from, own.to),
+                (now.kind, now.from, now.to),
+                "the geometry stays"
+            );
             match (own.feed, now.feed) {
-                (Some(a), Some(b)) if b > a + 1e-9 => raised = (raised.0 + 1, raised.1 + (own.to.x - own.from.x).hypot(own.to.y - own.from.y)),
+                (Some(a), Some(b)) if b > a + 1e-9 => {
+                    raised = (
+                        raised.0 + 1,
+                        raised.1 + (own.to.x - own.from.x).hypot(own.to.y - own.from.y),
+                    )
+                }
                 (Some(a), Some(b)) if b < a - 1e-9 => slowed += 1,
                 (a, b) => assert_eq!(a.is_some(), b.is_some()),
             }
             if own.kind == MoveKind::Feed {
-                assert!(now.feed.is_some_and(|f| f <= ring_law() + 1e-6), "{entry:?}: F{:?} over the ring law F{:.0}", now.feed, ring_law());
+                assert!(
+                    now.feed.is_some_and(|f| f <= ring_law() + 1e-6),
+                    "{entry:?}: F{:?} over the ring law F{:.0}",
+                    now.feed,
+                    ring_law()
+                );
             }
         }
-        assert_eq!(raised.0, 0, "{entry:?}: {:.0} mm raised over the move's own feed", raised.1);
-        assert!(slowed > 0, "{entry:?}: the option still slows the heavy bites");
+        assert_eq!(
+            raised.0, 0,
+            "{entry:?}: {:.0} mm raised over the move's own feed",
+            raised.1
+        );
+        assert!(
+            slowed > 0,
+            "{entry:?}: the option still slows the heavy bites"
+        );
     }
 }

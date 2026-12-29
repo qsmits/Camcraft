@@ -39,11 +39,21 @@ pub struct PostedFeed {
 }
 
 const fn pass(feed: f64, what: &'static str) -> PostedFeed {
-    PostedFeed { feed, what, cut: Cut::Pass, always: true }
+    PostedFeed {
+        feed,
+        what,
+        cut: Cut::Pass,
+        always: true,
+    }
 }
 
 const fn full(feed: f64, what: &'static str) -> PostedFeed {
-    PostedFeed { feed, what, cut: Cut::Full, always: false }
+    PostedFeed {
+        feed,
+        what,
+        cut: Cut::Full,
+        always: false,
+    }
 }
 
 /// The two feeds of a kind with no level links.
@@ -70,52 +80,151 @@ fn ladder(feed: f64, plunge: f64, links: &Links) -> Vec<PostedFeed> {
 #[must_use]
 pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
     match p {
-        OpParams::Drill { plunge_feed, cycle, .. } => match cycle {
+        OpParams::Drill {
+            plunge_feed, cycle, ..
+        } => match cycle {
             // A tapping cycle feeds at pitch x speed, by construction.
             CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap => Vec::new(),
-            _ => vec![PostedFeed { always: true, ..full(*plunge_feed, "plunge feed") }],
+            _ => vec![PostedFeed {
+                always: true,
+                ..full(*plunge_feed, "plunge feed")
+            }],
         },
-        OpParams::Contour { feed, plunge_feed, links, finish, finish_feed, .. } => {
+        OpParams::Contour {
+            feed,
+            plunge_feed,
+            links,
+            finish,
+            finish_feed,
+            ..
+        } => {
             let mut out = ladder(*feed, *plunge_feed, links);
             if let (Some(_), Some(f)) = (finish, finish_feed) {
                 out.push(pass(*f, "finish feed"));
             }
             out
         }
-        OpParams::Pocket { feed, plunge_feed, links, .. }
-        | OpParams::Adaptive2D { feed, plunge_feed, links, .. }
-        | OpParams::Offset2D { feed, plunge_feed, links, .. }
-        | OpParams::Circular { feed, plunge_feed, links, .. }
-        | OpParams::Slot { feed, plunge_feed, links, .. }
-        | OpParams::Bore { feed, plunge_feed, links, .. }
-        | OpParams::Pocket3D { feed, plunge_feed, links, .. }
-        | OpParams::RotaryOffset { feed, plunge_feed, links, .. }
-        | OpParams::MultiAxisRough { feed, plunge_feed, links, .. } => ladder(*feed, *plunge_feed, links),
-        OpParams::Finish3D { feed, plunge_feed, boundary_pass, boundary_feed, .. } => {
+        OpParams::Pocket {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::Adaptive2D {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::Offset2D {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::Circular {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::Slot {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::Bore {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::Pocket3D {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::RotaryOffset {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        }
+        | OpParams::MultiAxisRough {
+            feed,
+            plunge_feed,
+            links,
+            ..
+        } => ladder(*feed, *plunge_feed, links),
+        OpParams::Finish3D {
+            feed,
+            plunge_feed,
+            boundary_pass,
+            boundary_feed,
+            ..
+        } => {
             let mut out = pair(*feed, *plunge_feed);
             if let (true, Some(f)) = (*boundary_pass, boundary_feed) {
                 out.push(pass(*f, "boundary feed"));
             }
             out
         }
-        OpParams::Face { feed, plunge_feed, .. }
-        | OpParams::Engrave { feed, plunge_feed, .. }
-        | OpParams::VCarve { feed, plunge_feed, .. }
-        | OpParams::Chamfer2D { feed, plunge_feed, .. }
-        | OpParams::Trace { feed, plunge_feed, .. }
-        | OpParams::TrochoidalSlot { feed, plunge_feed, .. }
-        | OpParams::Deburr { feed, plunge_feed, .. }
-        | OpParams::MultiAxisDeburr { feed, plunge_feed, .. }
-        | OpParams::Contour5D { feed, plunge_feed, .. }
-        | OpParams::Parallel5D { feed, plunge_feed, .. }
-        | OpParams::Swarf { feed, plunge_feed, .. }
-        | OpParams::AdvancedSwarf { feed, plunge_feed, .. }
-        | OpParams::RotaryContour { feed, plunge_feed, .. }
-        | OpParams::RotaryParallel { feed, plunge_feed, .. }
-        | OpParams::RotaryFlow { feed, plunge_feed, .. }
-        | OpParams::RotaryGuided { feed, plunge_feed, .. }
-        | OpParams::Flow5D { feed, plunge_feed, .. }
-        | OpParams::MultiAxisContour { feed, plunge_feed, .. } => pair(*feed, *plunge_feed),
+        OpParams::Face {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Engrave {
+            feed, plunge_feed, ..
+        }
+        | OpParams::VCarve {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Chamfer2D {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Trace {
+            feed, plunge_feed, ..
+        }
+        | OpParams::TrochoidalSlot {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Deburr {
+            feed, plunge_feed, ..
+        }
+        | OpParams::MultiAxisDeburr {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Contour5D {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Parallel5D {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Swarf {
+            feed, plunge_feed, ..
+        }
+        | OpParams::AdvancedSwarf {
+            feed, plunge_feed, ..
+        }
+        | OpParams::RotaryContour {
+            feed, plunge_feed, ..
+        }
+        | OpParams::RotaryParallel {
+            feed, plunge_feed, ..
+        }
+        | OpParams::RotaryFlow {
+            feed, plunge_feed, ..
+        }
+        | OpParams::RotaryGuided {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Flow5D {
+            feed, plunge_feed, ..
+        }
+        | OpParams::MultiAxisContour {
+            feed, plunge_feed, ..
+        } => pair(*feed, *plunge_feed),
         // Thread mills and undercut cutters: no chip-load table speaks for them
         // (`feed_rating` judges a thread mill against its own row, #2598).
         OpParams::Thread { .. } | OpParams::SlotUndercut(_) => Vec::new(),
@@ -150,7 +259,13 @@ pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
 pub fn posted_on(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Vec<PostedFeed> {
     let mut out = posted(p);
     if let Some(path) = path.filter(|t| !t.moves.is_empty()) {
-        out.retain(|f| f.always || path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6)));
+        out.retain(|f| {
+            f.always
+                || path
+                    .moves
+                    .iter()
+                    .any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6))
+        });
     }
     out
 }
@@ -178,10 +293,16 @@ pub fn unlisted(p: &OpParams, path: &crate::cl::Toolpath) -> Vec<f64> {
         return Vec::new();
     }
     let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
-    let slowed = if p.links().is_some() { known[0].feed } else { 0.0 };
+    let slowed = if p.links().is_some() {
+        known[0].feed
+    } else {
+        0.0
+    };
     let mut out: Vec<f64> = Vec::new();
     for v in path.moves.iter().filter_map(|m| m.feed) {
-        let listed = known.iter().any(|f| same(f.feed, v)) || idle(p).into_iter().flatten().any(|f| same(f, v)) || v < slowed;
+        let listed = known.iter().any(|f| same(f.feed, v))
+            || idle(p).into_iter().flatten().any(|f| same(f, v))
+            || v < slowed;
         if !listed && !out.iter().any(|o| same(*o, v)) {
             out.push(v);
         }

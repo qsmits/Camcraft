@@ -58,7 +58,10 @@ fn cut(path: &Toolpath) -> Vec<Point3> {
 fn in_band(points: &[Point3], lo: f64, hi: f64) {
     for p in points {
         let r = rho(p.x, p.y, p.z);
-        assert!(r >= lo - 1e-9 && r <= hi + 1e-9, "{p:?} stands at r{r:.6}, out of the band {lo}..{hi}");
+        assert!(
+            r >= lo - 1e-9 && r <= hi + 1e-9,
+            "{p:?} stands at r{r:.6}, out of the band {lo}..{hi}"
+        );
     }
 }
 
@@ -70,9 +73,15 @@ fn in_band(points: &[Point3], lo: f64, hi: f64) {
 #[test]
 fn a_sign_changing_chord_peak_is_caught_by_the_whole_output_guard() {
     let production = |_x: f64, y: f64, z: f64| y.hypot(z + 5.0) - 5.0;
-    let band = band_window(&RadialHeights { top: Some(2.0), ..RadialHeights::NONE }, "Rotary Parallel")
-        .expect("a stated ceiling")
-        .expect("the one-sided band");
+    let band = band_window(
+        &RadialHeights {
+            top: Some(2.0),
+            ..RadialHeights::NONE
+        },
+        "Rotary Parallel",
+    )
+    .expect("a stated ceiling")
+    .expect("the one-sided band");
     assert_eq!(band, (0.0, 2.0));
     let base = path(vec![(pt(0.0, 0.0, 2.0), pt(0.0, 0.0, -12.0))]);
     match band_trim(&base, band, &production, "Rotary Parallel") {
@@ -90,13 +99,19 @@ fn a_sign_changing_chord_peak_is_caught_by_the_whole_output_guard() {
                         m.from.z + (m.to.z - m.from.z) * t,
                     );
                     let r = production(p.x, p.y, p.z).abs();
-                    assert!(r <= band.1 + 1e-3, "a kept tip stands at {r:.3} inside the R0..R2 band");
+                    assert!(
+                        r <= band.1 + 1e-3,
+                        "a kept tip stands at {r:.3} inside the R0..R2 band"
+                    );
                     cuts += 1;
                 }
             }
             assert!(cuts > 0, "the band left no cut");
         }
-        Err(e) => assert!(e.to_string().contains("band"), "the refusal names the band: {e}"),
+        Err(e) => assert!(
+            e.to_string().contains("band"),
+            "the refusal names the band: {e}"
+        ),
     }
 }
 
@@ -109,7 +124,11 @@ fn a_sign_changing_chord_peak_is_caught_by_the_whole_output_guard() {
 fn a_two_crossing_chord_is_trimmed_off_the_band_floor() {
     let production = |_x: f64, y: f64, z: f64| y.hypot(z + 5.0) - 5.0;
     let band = band_window(
-        &RadialHeights { bottom: Some(1.0), top: Some(2.0), ..RadialHeights::NONE },
+        &RadialHeights {
+            bottom: Some(1.0),
+            top: Some(2.0),
+            ..RadialHeights::NONE
+        },
         "Rotary Parallel",
     )
     .expect("a stated band")
@@ -118,7 +137,10 @@ fn a_two_crossing_chord_is_trimmed_off_the_band_floor() {
     let y = 30.0f64.sqrt();
     let base = path(vec![(pt(0.0, -y, -1.5), pt(0.0, y, -1.5))]);
     let got = band_trim(&base, band, &production, "Rotary Parallel").expect("the trimmed band");
-    assert_ne!(got.moves, base.moves, "the two-crossing chord is not kept whole");
+    assert_ne!(
+        got.moves, base.moves,
+        "the two-crossing chord is not kept whole"
+    );
     assert!(!cut(&got).is_empty(), "the band left a cut");
     // Sample the WHOLE kept polyline: the dip to zero lies between the
     // record ends, which the old end-sign rule read as in-band.
@@ -134,8 +156,14 @@ fn a_two_crossing_chord_is_trimmed_off_the_band_floor() {
                 m.from.z + (m.to.z - m.from.z) * t,
             );
             let r = production(p.x, p.y, p.z).abs();
-            assert!(r >= band.0 - 1e-3, "a kept tip stands at {r:.4} under the R1 floor");
-            assert!(r <= band.1 + 1e-3, "a kept tip stands at {r:.4} over the R2 ceiling");
+            assert!(
+                r >= band.0 - 1e-3,
+                "a kept tip stands at {r:.4} under the R1 floor"
+            );
+            assert!(
+                r <= band.1 + 1e-3,
+                "a kept tip stands at {r:.4} over the R2 ceiling"
+            );
         }
     }
 }
@@ -147,14 +175,27 @@ fn a_two_crossing_chord_is_trimmed_off_the_band_floor() {
 /// old strict comparisons dropped that whole span.
 #[test]
 fn a_constant_span_on_the_bottom_cylinder_is_kept_to_its_end() {
-    let base = path(vec![(pt(0.0, 3.0, 0.0), pt(0.0, 1.0, 0.0)), (pt(0.0, 1.0, 0.0), pt(2.0, 1.0, 0.0))]);
+    let base = path(vec![
+        (pt(0.0, 3.0, 0.0), pt(0.0, 1.0, 0.0)),
+        (pt(0.0, 1.0, 0.0), pt(2.0, 1.0, 0.0)),
+    ]);
     let got = band_trim(&base, (1.0, 2.0), &rho, "Rotary Parallel").expect("the banded trim");
     let got = cut(&got);
     assert!(got.len() >= 4, "both spans stand in the band: {got:?}");
     in_band(&got, 1.0, 2.0);
-    assert!(same(got[0], pt(0.0, 2.0, 0.0)), "the trim starts at the R2 edge: {:?}", got[0]);
-    assert!(got.iter().any(|p| same(*p, pt(0.0, 1.0, 0.0))), "the corner on the bottom cylinder stands: {got:?}");
-    assert!(same(got[got.len() - 1], pt(2.0, 1.0, 0.0)), "the last span's end is reached: {got:?}");
+    assert!(
+        same(got[0], pt(0.0, 2.0, 0.0)),
+        "the trim starts at the R2 edge: {:?}",
+        got[0]
+    );
+    assert!(
+        got.iter().any(|p| same(*p, pt(0.0, 1.0, 0.0))),
+        "the corner on the bottom cylinder stands: {got:?}"
+    );
+    assert!(
+        same(got[got.len() - 1], pt(2.0, 1.0, 0.0)),
+        "the last span's end is reached: {got:?}"
+    );
 }
 
 /// A span that starts exactly on the bottom cylinder and rises into the
@@ -166,8 +207,15 @@ fn a_span_starting_on_the_bottom_edge_keeps_its_start() {
     let got = band_trim(&base, (1.0, 2.0), &rho, "Rotary Parallel").expect("the banded trim");
     let got = cut(&got);
     in_band(&got, 1.0, 2.0);
-    assert!(same(got[0], pt(0.0, 1.0, 0.0)), "the start on the R1 cylinder stands: {:?}", got[0]);
-    assert!(same(got[got.len() - 1], pt(0.0, 2.0, 0.0)), "the R2 exit edge is solved: {got:?}");
+    assert!(
+        same(got[0], pt(0.0, 1.0, 0.0)),
+        "the start on the R1 cylinder stands: {:?}",
+        got[0]
+    );
+    assert!(
+        same(got[got.len() - 1], pt(0.0, 2.0, 0.0)),
+        "the R2 exit edge is solved: {got:?}"
+    );
 }
 
 /// A tangent span at the top cylinder - constant radius `hi` - is inside
@@ -177,7 +225,10 @@ fn a_span_starting_on_the_bottom_edge_keeps_its_start() {
 fn a_span_tangent_at_the_top_edge_is_kept_whole() {
     let base = path(vec![(pt(0.0, 2.0, 0.0), pt(4.0, 2.0, 0.0))]);
     let got = band_trim(&base, (1.0, 2.0), &rho, "Rotary Parallel").expect("the banded trim");
-    assert_eq!(got.moves, base.moves, "a tangent span is inside the closed band");
+    assert_eq!(
+        got.moves, base.moves,
+        "a tangent span is inside the closed band"
+    );
 }
 
 /// A chord that enters and leaves the band: the kept cut runs the whole
@@ -187,13 +238,26 @@ fn a_span_tangent_at_the_top_edge_is_kept_whole() {
 fn a_mixed_path_enters_and_leaves_the_band_at_exact_edges() {
     // rho falls from 3 to 1 and rises back to 3 (a V in the radial plane),
     // band R1..R2.
-    let base = path(vec![(pt(0.0, 3.0, 0.0), pt(2.0, 1.0, 0.0)), (pt(2.0, 1.0, 0.0), pt(4.0, 3.0, 0.0))]);
+    let base = path(vec![
+        (pt(0.0, 3.0, 0.0), pt(2.0, 1.0, 0.0)),
+        (pt(2.0, 1.0, 0.0), pt(4.0, 3.0, 0.0)),
+    ]);
     let got = band_trim(&base, (1.0, 2.0), &rho, "Rotary Parallel").expect("the banded trim");
     let got = cut(&got);
     in_band(&got, 1.0, 2.0);
-    assert!(same(got[0], pt(1.0, 2.0, 0.0)), "the entry edge: {:?}", got[0]);
-    assert!(got.iter().any(|p| same(*p, pt(2.0, 1.0, 0.0))), "the R1 low point stands: {got:?}");
-    assert!(same(got[got.len() - 1], pt(3.0, 2.0, 0.0)), "the exit edge: {got:?}");
+    assert!(
+        same(got[0], pt(1.0, 2.0, 0.0)),
+        "the entry edge: {:?}",
+        got[0]
+    );
+    assert!(
+        got.iter().any(|p| same(*p, pt(2.0, 1.0, 0.0))),
+        "the R1 low point stands: {got:?}"
+    );
+    assert!(
+        same(got[got.len() - 1], pt(3.0, 2.0, 0.0)),
+        "the exit edge: {got:?}"
+    );
 }
 
 /// The whole-band hand-off agrees with the per-span rule: a path that
@@ -202,34 +266,57 @@ fn a_mixed_path_enters_and_leaves_the_band_at_exact_edges() {
 /// and the touching-span join must keep it one cut.
 #[test]
 fn a_path_wholly_inside_the_band_is_handed_on_unchanged() {
-    let base = path(vec![(pt(0.0, 1.0, 0.0), pt(2.0, 1.0, 0.0)), (pt(2.0, 1.0, 0.0), pt(4.0, 1.5, 0.0))]);
+    let base = path(vec![
+        (pt(0.0, 1.0, 0.0), pt(2.0, 1.0, 0.0)),
+        (pt(2.0, 1.0, 0.0), pt(4.0, 1.5, 0.0)),
+    ]);
     let got = band_trim(&base, (1.0, 2.0), &rho, "Rotary Parallel").expect("the banded trim");
-    assert_eq!(got.moves, base.moves, "a band that trims nothing changes nothing");
+    assert_eq!(
+        got.moves, base.moves,
+        "a band that trims nothing changes nothing"
+    );
 }
 
 /// A Bottom radius alone windows the path from its floor cylinder out
 /// (#2774 review): everything under it goes, everything above stays.
 #[test]
 fn a_bottom_only_band_cuts_everything_under_its_floor() {
-    let base = path(vec![(pt(0.0, 0.5, 0.0), pt(2.0, 0.5, 0.0)), (pt(2.0, 0.5, 0.0), pt(4.0, 3.0, 0.0))]);
-    let got = band_trim(&base, (1.0, f64::INFINITY), &rho, "Rotary Parallel").expect("the bottom-only band");
+    let base = path(vec![
+        (pt(0.0, 0.5, 0.0), pt(2.0, 0.5, 0.0)),
+        (pt(2.0, 0.5, 0.0), pt(4.0, 3.0, 0.0)),
+    ]);
+    let got = band_trim(&base, (1.0, f64::INFINITY), &rho, "Rotary Parallel")
+        .expect("the bottom-only band");
     let got = cut(&got);
     in_band(&got, 1.0, f64::INFINITY);
     assert_eq!(got.len(), 2, "only the part at or above R1 stands: {got:?}");
-    assert!(same(got[0], pt(2.4, 1.0, 0.0)) && same(got[1], pt(4.0, 3.0, 0.0)), "{got:?}");
+    assert!(
+        same(got[0], pt(2.4, 1.0, 0.0)) && same(got[1], pt(4.0, 3.0, 0.0)),
+        "{got:?}"
+    );
 }
 
 /// A Top radius alone windows the path from the axis out to its ceiling
 /// cylinder (#2774 review): everything above it goes.
 #[test]
 fn a_top_only_band_cuts_everything_over_its_ceiling() {
-    let base = path(vec![(pt(0.0, 0.5, 0.0), pt(2.0, 2.5, 0.0)), (pt(2.0, 2.5, 0.0), pt(4.0, 2.5, 0.0))]);
+    let base = path(vec![
+        (pt(0.0, 0.5, 0.0), pt(2.0, 2.5, 0.0)),
+        (pt(2.0, 2.5, 0.0), pt(4.0, 2.5, 0.0)),
+    ]);
     let got = band_trim(&base, (0.0, 2.0), &rho, "Rotary Parallel").expect("the top-only band");
     let got = cut(&got);
     in_band(&got, 0.0, 2.0);
     assert!(got.len() >= 2, "the in-band stretch stands: {got:?}");
-    assert!(same(got[0], pt(0.0, 0.5, 0.0)), "the run starts at the axis end: {:?}", got[0]);
-    assert!(same(got[got.len() - 1], pt(1.5, 2.0, 0.0)), "the run ends at the R2 ceiling: {got:?}");
+    assert!(
+        same(got[0], pt(0.0, 0.5, 0.0)),
+        "the run starts at the axis end: {:?}",
+        got[0]
+    );
+    assert!(
+        same(got[got.len() - 1], pt(1.5, 2.0, 0.0)),
+        "the run ends at the R2 ceiling: {got:?}"
+    );
 }
 
 /// The ring select honors the one-sided bands too: a Bottom radius alone
@@ -240,15 +327,23 @@ fn the_ring_select_honors_one_sided_bands() {
     // Three constant-radius rings (the contour's shape): r1, r1.5, r3.
     let ring = |r: f64| (pt(0.0, r, 0.0), pt(8.0, r, 0.0));
     let base = path(vec![ring(1.0), ring(1.5), ring(3.0)]);
-    let bottom_only = band_select(&base, (1.2, f64::INFINITY), &rho, "Rotary Contour").expect("bottom-only");
+    let bottom_only =
+        band_select(&base, (1.2, f64::INFINITY), &rho, "Rotary Contour").expect("bottom-only");
     let kept = cut(&bottom_only);
     assert_eq!(kept.len(), 4, "the r1 ring is under the floor: {kept:?}");
-    assert!(same(kept[0], pt(0.0, 1.5, 0.0)) && same(kept[2], pt(0.0, 3.0, 0.0)), "{kept:?}");
+    assert!(
+        same(kept[0], pt(0.0, 1.5, 0.0)) && same(kept[2], pt(0.0, 3.0, 0.0)),
+        "{kept:?}"
+    );
     let top_only = band_select(&base, (0.0, 2.0), &rho, "Rotary Contour").expect("top-only");
     let kept = cut(&top_only);
     assert_eq!(kept.len(), 4, "the r3 ring is over the ceiling: {kept:?}");
-    assert!(same(kept[0], pt(0.0, 1.0, 0.0)) && same(kept[2], pt(0.0, 1.5, 0.0)), "{kept:?}");
-    let e = band_select(&base, (3.5, f64::INFINITY), &rho, "Rotary Contour").expect_err("no ring stands over R3.5");
+    assert!(
+        same(kept[0], pt(0.0, 1.0, 0.0)) && same(kept[2], pt(0.0, 1.5, 0.0)),
+        "{kept:?}"
+    );
+    let e = band_select(&base, (3.5, f64::INFINITY), &rho, "Rotary Contour")
+        .expect_err("no ring stands over R3.5");
     assert!(e.to_string().contains("crosses no part skin"), "{e}");
 }
 
@@ -278,7 +373,10 @@ fn a_station_wider_than_the_band_is_refused_by_the_whole_output_guard() {
     let e = band_select(&base, (4.0, 6.0), &rho, "Rotary Contour")
         .expect_err("a station from R3 to R12 cannot stand in an R4..R6 band");
     let msg = e.to_string();
-    assert!(msg.contains("cut move 0") && msg.contains("outside the band"), "{msg}");
+    assert!(
+        msg.contains("cut move 0") && msg.contains("outside the band"),
+        "{msg}"
+    );
     assert!(msg.contains("3.000") || msg.contains("12.000"), "{msg}");
 }
 
@@ -286,18 +384,49 @@ fn a_station_wider_than_the_band_is_refused_by_the_whole_output_guard() {
 /// the API backstop of the command gate's own range law.
 #[test]
 fn a_radius_that_is_not_a_distance_above_the_axis_refuses() {
-    let radial = RadialHeights { clearance: None, retract: None, top: None, bottom: Some(-1.0) };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: None,
+        bottom: Some(-1.0),
+    };
     let e = band_window(&radial, "Rotary Contour").expect_err("a negative bottom radius");
     assert!(e.to_string().contains("bottom radius"), "{e}");
-    let radial = RadialHeights { clearance: None, retract: None, top: Some(f64::NAN), bottom: Some(1.0) };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: Some(f64::NAN),
+        bottom: Some(1.0),
+    };
     let e = band_window(&radial, "Rotary Contour").expect_err("a NaN top radius");
     assert!(e.to_string().contains("top radius"), "{e}");
-    let radial = RadialHeights { clearance: None, retract: None, top: Some(1.0), bottom: Some(2.0) };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: Some(1.0),
+        bottom: Some(2.0),
+    };
     let e = band_window(&radial, "Rotary Contour").expect_err("an unordered band");
     assert!(e.to_string().contains("does not order"), "{e}");
     // The supported one-sided bands answer their window.
-    let radial = RadialHeights { clearance: None, retract: None, top: None, bottom: Some(1.0) };
-    assert_eq!(band_window(&radial, "Rotary Contour").expect("bottom-only"), Some((1.0, f64::INFINITY)));
-    let radial = RadialHeights { clearance: None, retract: None, top: Some(2.0), bottom: None };
-    assert_eq!(band_window(&radial, "Rotary Contour").expect("top-only"), Some((0.0, 2.0)));
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: None,
+        bottom: Some(1.0),
+    };
+    assert_eq!(
+        band_window(&radial, "Rotary Contour").expect("bottom-only"),
+        Some((1.0, f64::INFINITY))
+    );
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: Some(2.0),
+        bottom: None,
+    };
+    assert_eq!(
+        band_window(&radial, "Rotary Contour").expect("top-only"),
+        Some((0.0, 2.0))
+    );
 }

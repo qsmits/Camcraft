@@ -34,7 +34,9 @@ impl AssemblyPath {
     /// Whether a level of the path has `name` as its product name or as the
     /// name of its occurrence.
     pub fn names(&self, name: &str) -> bool {
-        self.levels.iter().any(|l| l.product == name || (l.occurrence.is_some() && l.instance == name))
+        self.levels
+            .iter()
+            .any(|l| l.product == name || (l.occurrence.is_some() && l.instance == name))
     }
 }
 
@@ -57,7 +59,9 @@ impl BodyAssembly {
     /// Whether an instance of the body stands under the product or the
     /// occurrence named `name`. A body with no path stands under nothing.
     pub fn under(&self, name: &str) -> bool {
-        self.paths.as_ref().is_ok_and(|paths| paths.iter().any(|p| p.names(name)))
+        self.paths
+            .as_ref()
+            .is_ok_and(|paths| paths.iter().any(|p| p.names(name)))
     }
 }
 
@@ -70,18 +74,30 @@ fn body(a: &camcraft_kernel::step_assembly::StepAssembly, item: u64, name: &str)
                 levels: p
                     .levels
                     .into_iter()
-                    .map(|l| AssemblyLevel { product: l.product, instance: l.instance, occurrence: l.occurrence })
+                    .map(|l| AssemblyLevel {
+                        product: l.product,
+                        instance: l.instance,
+                        occurrence: l.occurrence,
+                    })
                     .collect(),
             })
             .collect()
     });
-    BodyAssembly { item, name: name.to_string(), paths }
+    BodyAssembly {
+        item,
+        name: name.to_string(),
+        paths,
+    }
 }
 
 /// The paths of the solids of an imported model, in the model's order.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn of_solids(import: &camcraft_kernel::solidcore_step::StepModel) -> Vec<BodyAssembly> {
-    import.solids.iter().map(|s| body(&import.assembly, s.item, &s.name)).collect()
+    import
+        .solids
+        .iter()
+        .map(|s| body(&import.assembly, s.item, &s.name))
+        .collect()
 }
 
 /// The assembly paths of every body of a STEP file, in entity id order,
@@ -95,13 +111,18 @@ pub fn paths(data: &[u8]) -> Result<Vec<BodyAssembly>, StepError> {
     let _watch = crate::kernel_import::Watchdog::start(stop.clone(), "STEP assembly read");
     let assembly = camcraft_kernel::step_assembly::read_step_assembly(data, &stop)
         .map_err(|e| StepError::Refused(super::locate::locate(data, e.to_string())))?;
-    Ok(assembly.bodies().map(|(item, name)| body(&assembly, item, name)).collect())
+    Ok(assembly
+        .bodies()
+        .map(|(item, name)| body(&assembly, item, name))
+        .collect())
 }
 
 /// [`paths`] in the browser build: refused by name, as [`super::parse`] is.
 #[cfg(target_arch = "wasm32")]
 pub fn paths(_data: &[u8]) -> Result<Vec<BodyAssembly>, StepError> {
-    Err(StepError::Refused("STEP models open in the desktop app only, not in the browser build".into()))
+    Err(StepError::Refused(
+        "STEP models open in the desktop app only, not in the browser build".into(),
+    ))
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

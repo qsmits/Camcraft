@@ -55,12 +55,35 @@ fn region() -> Region {
 /// depth `Z`. The two Feed runs cross at the origin at that depth.
 fn plus_path() -> Toolpath {
     let moves = vec![
-        Move::new(MoveKind::Plunge, Point3::new(-40.0, 0.0, 10.0), Point3::new(-40.0, 0.0, Z), Some(300.0)),
-        Move::new(MoveKind::Feed, Point3::new(-40.0, 0.0, Z), Point3::new(40.0, 0.0, Z), Some(800.0)),
-        Move::new(MoveKind::Plunge, Point3::new(0.0, -30.0, 10.0), Point3::new(0.0, -30.0, Z), Some(300.0)),
-        Move::new(MoveKind::Feed, Point3::new(0.0, -30.0, Z), Point3::new(0.0, 30.0, Z), Some(800.0)),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(-40.0, 0.0, 10.0),
+            Point3::new(-40.0, 0.0, Z),
+            Some(300.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(-40.0, 0.0, Z),
+            Point3::new(40.0, 0.0, Z),
+            Some(800.0),
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(0.0, -30.0, 10.0),
+            Point3::new(0.0, -30.0, Z),
+            Some(300.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, -30.0, Z),
+            Point3::new(0.0, 30.0, Z),
+            Some(800.0),
+        ),
     ];
-    Toolpath { moves, ..Toolpath::default() }
+    Toolpath {
+        moves,
+        ..Toolpath::default()
+    }
 }
 
 fn judge_with(t: &Toolpath, open_centerline: bool) -> Vec<Warning> {
@@ -95,8 +118,14 @@ fn two_crossing_centreline_runs_are_not_a_hold() {
     // sets `open_centerline`; the crossing law stands down and the post is
     // not held.
     let warns = judge_with(&plus_path(), true);
-    let held: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::Crossing { .. })).collect();
-    assert!(held.is_empty(), "the crossing law must stand down for open centre-line runs (#5811), held by {warns:?}");
+    let held: Vec<_> = warns
+        .iter()
+        .filter(|w| matches!(w, Warning::Crossing { .. }))
+        .collect();
+    assert!(
+        held.is_empty(),
+        "the crossing law must stand down for open centre-line runs (#5811), held by {warns:?}"
+    );
 }
 
 #[test]
@@ -105,6 +134,12 @@ fn the_same_crossing_under_a_plain_boundary_still_reports() {
     // profile, or any op that does not set the field) law (a) stays in
     // force and the crossing still holds the post.
     let warns = judge_with(&plus_path(), false);
-    let held: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::Crossing { .. })).collect();
-    assert!(!held.is_empty(), "law (a) must still report a crossing when the source is not open centre-line (#5811), got {warns:?}");
+    let held: Vec<_> = warns
+        .iter()
+        .filter(|w| matches!(w, Warning::Crossing { .. }))
+        .collect();
+    assert!(
+        !held.is_empty(),
+        "law (a) must still report a crossing when the source is not open centre-line (#5811), got {warns:?}"
+    );
 }

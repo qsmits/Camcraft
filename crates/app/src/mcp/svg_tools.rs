@@ -7,10 +7,10 @@
 //! consulted.
 
 use super::setup_tools::obj;
-use super::tools::{opt_str, req_str, Tool};
-use crate::script::{dxf, Env};
+use super::tools::{Tool, opt_str, req_str};
+use crate::script::{Env, dxf};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "import_svg",
@@ -29,7 +29,10 @@ fn import_svg(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     if let Some(v) = a.get("join_tol").filter(|v| !v.is_null()) {
         options.insert("join_tol".to_owned(), v.clone());
     }
-    dxf::v_import_svg(env, vec![json!(req_str(a, "path")?), Value::Object(options)])
+    dxf::v_import_svg(
+        env,
+        vec![json!(req_str(a, "path")?), Value::Object(options)],
+    )
 }
 
 fn s_import_svg() -> Value {

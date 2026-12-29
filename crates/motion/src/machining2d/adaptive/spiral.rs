@@ -24,7 +24,11 @@ fn project(b: &[Point2], p: Point2) -> Point2 {
         let (a, c) = (w[0], w[1]);
         let (dx, dy) = (c.x - a.x, c.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if dd > 0.0 {
+            (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let q = Point2::new(a.x + dx * t, a.y + dy * t);
         let d = dist(p, q);
         if d < best.0 {

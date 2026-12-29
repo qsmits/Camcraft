@@ -33,13 +33,26 @@ fn schema() -> Value {
 fn set_tool_number(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let tool = req_str(a, "tool")?;
     let next = match a.get("number") {
-        None => return Err(format!("\"number\" is required: an integer in {}", tool_numbers::RANGE_TEXT)),
+        None => {
+            return Err(format!(
+                "\"number\" is required: an integer in {}",
+                tool_numbers::RANGE_TEXT
+            ));
+        }
         Some(Value::Null) => None,
         Some(v) => {
-            let n = v
-                .as_u64()
-                .ok_or_else(|| format!("\"number\" must be a positive integer in {}", tool_numbers::RANGE_TEXT))?;
-            Some(u32::try_from(n).map_err(|_| format!("tool number {n} is out of range - tool numbers run {}", tool_numbers::RANGE_TEXT))?)
+            let n = v.as_u64().ok_or_else(|| {
+                format!(
+                    "\"number\" must be a positive integer in {}",
+                    tool_numbers::RANGE_TEXT
+                )
+            })?;
+            Some(u32::try_from(n).map_err(|_| {
+                format!(
+                    "tool number {n} is out of range - tool numbers run {}",
+                    tool_numbers::RANGE_TEXT
+                )
+            })?)
         }
     };
     let cmd = SetToolNumber::new(env.session.world(), tool, next).map_err(cmd_err)?;
@@ -49,6 +62,7 @@ fn set_tool_number(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
 
 /// The tool's own number and the number it posts as.
 pub(super) fn number_view(env: &Env, tool: &str) -> Value {
-    let own = model::find_by_name(env.session.world(), tool).and_then(|e| model::tool_number_of(env.session.world(), &e));
+    let own = model::find_by_name(env.session.world(), tool)
+        .and_then(|e| model::tool_number_of(env.session.world(), &e));
     json!({ "tool": tool, "number": own, "posts_as": tool_numbers::number_of(env.session.world(), tool) })
 }

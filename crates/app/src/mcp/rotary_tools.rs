@@ -17,9 +17,24 @@ use crate::rotary_stack::{self, Rise};
 use crate::script::{Env, fnum};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool { name: "get_rotary_stack", description: "Read how a setup's rotary is raised (#821): the rotary subplates in the setup and every plate under each (top down, with thicknesses), the setup's stated nose_to_axis if any, and the machine's work-turning rotaries' nose_to_axis - the figures the index-swing check judges with (the stated figure wins; else the machine's less the tallest stack). `refused` names why the check cannot judge (an imported plate with no stated thickness under a subplate, a stated figure that is no length).", schema: s_get, run: get_rotary_stack },
-    Tool { name: "set_setup_nose_to_axis", description: "State a setup's own spindle-nose-to-rotary-centerline figure, mm, measured on the stack the rotary stands on (a subplate on a fixture plate) - it wins over the machine file's figure less the stack. null clears it. One undoable step; a figure that is not a length over zero (or over 5000 mm) is refused.", schema: s_set, run: set_setup_nose_to_axis },
-    Tool { name: "set_setup_wcs_from_pivot", description: "State where a setup's WCS origin is from the point its work-turning rotary pivots about (#5455): [x, y, z] in mm along the document axes, the WCS origin less a point of the rotary's line (for two rotaries that turn the work, the point where their lines meet). [0, 0, 0] states that the origin is on the pivot. The index-swing check then measures what the work sweeps, and the tool tip's height, about that pivot. A post with no tool tip control turns the program about the work offset, so it refuses a tilted operation of a setup whose figure is off the rotary's line (#9837). null clears it: the post then refuses a setup whose rotary the swing checks judge, naming it (rotary pivot not stated, #6522). One undoable step; a coordinate that is not finite (or past 100000 mm) and a call that changes nothing are refused. get_rotary_stack reads it back as stated_wcs_from_pivot.", schema: s_set_pivot, run: set_setup_wcs_from_pivot },
+    Tool {
+        name: "get_rotary_stack",
+        description: "Read how a setup's rotary is raised (#821): the rotary subplates in the setup and every plate under each (top down, with thicknesses), the setup's stated nose_to_axis if any, and the machine's work-turning rotaries' nose_to_axis - the figures the index-swing check judges with (the stated figure wins; else the machine's less the tallest stack). `refused` names why the check cannot judge (an imported plate with no stated thickness under a subplate, a stated figure that is no length).",
+        schema: s_get,
+        run: get_rotary_stack,
+    },
+    Tool {
+        name: "set_setup_nose_to_axis",
+        description: "State a setup's own spindle-nose-to-rotary-centerline figure, mm, measured on the stack the rotary stands on (a subplate on a fixture plate) - it wins over the machine file's figure less the stack. null clears it. One undoable step; a figure that is not a length over zero (or over 5000 mm) is refused.",
+        schema: s_set,
+        run: set_setup_nose_to_axis,
+    },
+    Tool {
+        name: "set_setup_wcs_from_pivot",
+        description: "State where a setup's WCS origin is from the point its work-turning rotary pivots about (#5455): [x, y, z] in mm along the document axes, the WCS origin less a point of the rotary's line (for two rotaries that turn the work, the point where their lines meet). [0, 0, 0] states that the origin is on the pivot. The index-swing check then measures what the work sweeps, and the tool tip's height, about that pivot. A post with no tool tip control turns the program about the work offset, so it refuses a tilted operation of a setup whose figure is off the rotary's line (#9837). null clears it: the post then refuses a setup whose rotary the swing checks judge, naming it (rotary pivot not stated, #6522). One undoable step; a coordinate that is not finite (or past 100000 mm) and a call that changes nothing are refused. get_rotary_stack reads it back as stated_wcs_from_pivot.",
+        schema: s_set_pivot,
+        run: set_setup_wcs_from_pivot,
+    },
 ];
 
 fn rise_view(env: &Env, setup: Option<&str>) -> Value {
@@ -61,9 +76,14 @@ fn get_rotary_stack(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
 fn set_setup_nose_to_axis(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup = req_str(a, "setup")?.to_owned();
     let next = match a.get("nose_to_axis") {
-        None => return Err("\"nose_to_axis\" is required: a number of mm, or null to clear".into()),
+        None => {
+            return Err("\"nose_to_axis\" is required: a number of mm, or null to clear".into());
+        }
         Some(Value::Null) => None,
-        Some(v) => Some(v.as_f64().ok_or("\"nose_to_axis\" must be a number of mm or null")?),
+        Some(v) => Some(
+            v.as_f64()
+                .ok_or("\"nose_to_axis\" must be a number of mm or null")?,
+        ),
     };
     let cmd = SetSetupNoseToAxis::new(env.session.world(), &setup, next).map_err(cmd_err)?;
     env.session.execute(cmd);
@@ -76,7 +96,9 @@ fn set_setup_wcs_from_pivot(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     let next = match a.get("wcs_from_pivot") {
         None => return Err(format!("\"wcs_from_pivot\" is required: {WHAT}")),
         Some(Value::Null) => None,
-        Some(v) => Some(serde_json::from_value::<[f64; 3]>(v.clone()).map_err(|_| WHAT.to_owned())?),
+        Some(v) => {
+            Some(serde_json::from_value::<[f64; 3]>(v.clone()).map_err(|_| WHAT.to_owned())?)
+        }
     };
     let cmd = SetSetupWcsFromPivot::new(env.session.world(), &setup, next).map_err(cmd_err)?;
     env.session.execute(cmd);
@@ -94,7 +116,10 @@ fn s_set_pivot() -> Value {
 }
 
 fn s_get() -> Value {
-    obj(json!({ "setup": { "type": "string", "description": "The setup; defaults to the active one." } }), &[])
+    obj(
+        json!({ "setup": { "type": "string", "description": "The setup; defaults to the active one." } }),
+        &[],
+    )
 }
 
 fn s_set() -> Value {

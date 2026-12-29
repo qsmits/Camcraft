@@ -26,14 +26,22 @@ use std::path::{Path, PathBuf};
 /// retract-plane-only stream would be refused for the lift, not the
 /// traverse.
 const POSTS: &[(&str, &str)] = &[
-    ("assets/posts/grblhal.cps", "assets/machines/sienci-altmill-2x4.mch"),
+    (
+        "assets/posts/grblhal.cps",
+        "assets/machines/sienci-altmill-2x4.mch",
+    ),
     ("assets/posts/tinyg.cps", "assets/machines/tinyg-3axis.mch"),
     ("assets/posts/grbl.cps", "assets/machines/grbl-3axis.mch"),
-    ("assets/posts/carvera.cps", "assets/machines/makera-carvera.mch"),
+    (
+        "assets/posts/carvera.cps",
+        "assets/machines/makera-carvera.mch",
+    ),
 ];
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -75,11 +83,14 @@ ENDSECTION
 /// tool to load on Grbl 1.1, which has no M6 (the first tool is loaded
 /// before the start, the next ones at an M0 stop).
 fn is_tool_change(l: &str) -> bool {
-    l.split_whitespace().any(|w| w == "M6") || l.starts_with("(LOAD T") || l.starts_with("(TOOL CHANGE - LOAD T")
+    l.split_whitespace().any(|w| w == "M6")
+        || l.starts_with("(LOAD T")
+        || l.starts_with("(TOOL CHANGE - LOAD T")
 }
 
 fn is_motion(l: &str) -> bool {
-    l.split_whitespace().any(|w| matches!(w, "G0" | "G1" | "G2" | "G3"))
+    l.split_whitespace()
+        .any(|w| matches!(w, "G0" | "G1" | "G2" | "G3"))
 }
 
 /// The motion lines after the (first) tool change: the lifts around it
@@ -105,7 +116,9 @@ fn assert_clearance_first(cps: &str, program: &str, want_z: &str) {
         .collect();
     assert_eq!(changes.len(), 2, "{cps}: two tool changes\n{program}");
     for i in changes {
-        let mut motions = lines[i..].iter().filter(|l| is_motion(l) && !l.starts_with("G53 "));
+        let mut motions = lines[i..]
+            .iter()
+            .filter(|l| is_motion(l) && !l.starts_with("G53 "));
         let got: Vec<&str> = motions.by_ref().take(2).copied().collect();
         assert_eq!(
             got,
@@ -118,7 +131,11 @@ fn assert_clearance_first(cps: &str, program: &str, want_z: &str) {
 #[test]
 fn the_first_traverse_after_a_tool_change_states_the_clearance_z() {
     for (cps, mch) in POSTS {
-        let out = post(cps, mch, &two_tools("PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n"));
+        let out = post(
+            cps,
+            mch,
+            &two_tools("PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n"),
+        );
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
         assert_clearance_first(cps, &out.program, "G0 Z25.4");
     }
@@ -155,9 +172,17 @@ fn a_first_traverse_with_no_stated_plane_is_refused_by_name() {
         let xy: Vec<&str> = out
             .program
             .lines()
-            .filter(|l| is_motion(l) && l.split_whitespace().any(|w| w.starts_with('X') || w.starts_with('Y')))
+            .filter(|l| {
+                is_motion(l)
+                    && l.split_whitespace()
+                        .any(|w| w.starts_with('X') || w.starts_with('Y'))
+            })
             .collect();
-        assert!(xy.is_empty(), "{cps}: no X/Y motion after the refusal: {xy:?}\n{}", out.program);
+        assert!(
+            xy.is_empty(),
+            "{cps}: no X/Y motion after the refusal: {xy:?}\n{}",
+            out.program
+        );
     }
 }
 
@@ -168,16 +193,29 @@ fn a_first_traverse_with_no_stated_plane_is_refused_by_name() {
 #[test]
 fn no_xy_motion_follows_the_refusal_whatever_the_first_move() {
     let firsts = [
-        ("feed", "Feed 20000 10000 -1000 F500000\nFeed 30000 10000 -1000 F500000\n"),
-        ("arc", "Arc CW X 8000 Y 0 Z -1000 F 500000 I 4000 J 0\nFeed 30000 10000 -1000 F500000\n"),
-        ("cycle", "CYCLE DRILL X20000 Y10000 Z-5000 R2000 F200000\nFeed 30000 10000 -1000 F500000\n"),
+        (
+            "feed",
+            "Feed 20000 10000 -1000 F500000\nFeed 30000 10000 -1000 F500000\n",
+        ),
+        (
+            "arc",
+            "Arc CW X 8000 Y 0 Z -1000 F 500000 I 4000 J 0\nFeed 30000 10000 -1000 F500000\n",
+        ),
+        (
+            "cycle",
+            "CYCLE DRILL X20000 Y10000 Z-5000 R2000 F200000\nFeed 30000 10000 -1000 F500000\n",
+        ),
     ];
     for (cps, mch) in POSTS {
         for (what, moves) in firsts {
-            let s = format!("PARAM SpindleSpeed 6000\nPARAM Coolant off\nTOOL 1 6MM END MILL\nSECTION\n{moves}ENDSECTION\n");
+            let s = format!(
+                "PARAM SpindleSpeed 6000\nPARAM Coolant off\nTOOL 1 6MM END MILL\nSECTION\n{moves}ENDSECTION\n"
+            );
             let out = post(cps, mch, &s);
             assert!(
-                out.warnings.iter().any(|w| w.contains("first X/Y traverse") && w.contains("no clearance height")),
+                out.warnings
+                    .iter()
+                    .any(|w| w.contains("first X/Y traverse") && w.contains("no clearance height")),
                 "{cps} ({what} first): {:?}\n{}",
                 out.warnings,
                 out.program
@@ -185,9 +223,16 @@ fn no_xy_motion_follows_the_refusal_whatever_the_first_move() {
             let xy: Vec<&str> = out
                 .program
                 .lines()
-                .filter(|l| l.split_whitespace().any(|w| w.starts_with('X') || w.starts_with('Y')))
+                .filter(|l| {
+                    l.split_whitespace()
+                        .any(|w| w.starts_with('X') || w.starts_with('Y'))
+                })
                 .collect();
-            assert!(xy.is_empty(), "{cps} ({what} first): no X/Y word after the refusal: {xy:?}\n{}", out.program);
+            assert!(
+                xy.is_empty(),
+                "{cps} ({what} first): no X/Y word after the refusal: {xy:?}\n{}",
+                out.program
+            );
         }
     }
 }
@@ -209,7 +254,12 @@ ENDSECTION
         let out = post(cps, mch, s);
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
         let motions = motions_after_tool_change(&out.program);
-        assert_eq!(motions.get(..2), Some(&["G0 Z50.8", "G0 X0 Y0"][..]), "{cps}\n{}", out.program);
+        assert_eq!(
+            motions.get(..2),
+            Some(&["G0 Z50.8", "G0 X0 Y0"][..]),
+            "{cps}\n{}",
+            out.program
+        );
     }
 }
 
@@ -249,7 +299,12 @@ ENDSECTION
         let out = post(cps, mch, &stream(5.0));
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
         let motions = motions_after_tool_change(&out.program);
-        assert_eq!(motions.get(..3), Some(&[pair[0], pair[1], "G0 Z5"][..]), "{cps}\n{}", out.program);
+        assert_eq!(
+            motions.get(..3),
+            Some(&[pair[0], pair[1], "G0 Z5"][..]),
+            "{cps}\n{}",
+            out.program
+        );
     }
 }
 
@@ -268,9 +323,24 @@ ENDSECTION
     for (cps, mch) in POSTS {
         let out = post(cps, mch, s);
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
-        assert!(!out.program.lines().any(|l| l.split_whitespace().any(|w| w == "M6")), "{cps}: no tool change\n{}", out.program);
-        let motions: Vec<&str> = out.program.lines().filter(|l| is_motion(l) && !l.starts_with("G53 ")).collect();
-        assert_eq!(motions.get(..2), Some(&["G0 Z25.4", "G0 X20 Y10"][..]), "{cps}\n{}", out.program);
+        assert!(
+            !out.program
+                .lines()
+                .any(|l| l.split_whitespace().any(|w| w == "M6")),
+            "{cps}: no tool change\n{}",
+            out.program
+        );
+        let motions: Vec<&str> = out
+            .program
+            .lines()
+            .filter(|l| is_motion(l) && !l.starts_with("G53 "))
+            .collect();
+        assert_eq!(
+            motions.get(..2),
+            Some(&["G0 Z25.4", "G0 X20 Y10"][..]),
+            "{cps}\n{}",
+            out.program
+        );
     }
 }
 
@@ -283,15 +353,37 @@ ENDSECTION
 #[test]
 fn the_carvera_script_cites_where_its_m6_leaves_the_spindle() {
     let cps = read("assets/posts/carvera.cps");
-    assert!(!cps.contains("changedAt"), "carvera.cps: an X/Y-first branch after M6 is back");
-    assert!(!cps.contains("OPEN HAZARD"), "carvera.cps: the #1614 note must be closed, not kept beside Z first");
-    let note = cps.find("Z first everywhere, right after M6 T too (#1616)").unwrap_or_else(|| panic!("carvera.cps: the M6 evidence note is missing"));
-    let body = cps.find("function xyFirst").unwrap_or_else(|| panic!("carvera.cps: xyFirst is missing"));
-    assert!(note < body, "carvera.cps: the note must stand with the traverse comment, before xyFirst");
+    assert!(
+        !cps.contains("changedAt"),
+        "carvera.cps: an X/Y-first branch after M6 is back"
+    );
+    assert!(
+        !cps.contains("OPEN HAZARD"),
+        "carvera.cps: the #1614 note must be closed, not kept beside Z first"
+    );
+    let note = cps
+        .find("Z first everywhere, right after M6 T too (#1616)")
+        .unwrap_or_else(|| panic!("carvera.cps: the M6 evidence note is missing"));
+    let body = cps
+        .find("function xyFirst")
+        .unwrap_or_else(|| panic!("carvera.cps: xyFirst is missing"));
+    assert!(
+        note < body,
+        "carvera.cps: the note must stand with the traverse comment, before xyFirst"
+    );
     let block = &cps[note..body];
-    for want in ["ATCHandler::on_main_loop", "G53 G0 Z<coordinate.clearance_z>", "not left over the tool", "soft Z limit", "1616-carvera-after-m6.md"] {
-        assert!(block.contains(want), "carvera.cps: the note must say {want:?}
-{block}");
+    for want in [
+        "ATCHandler::on_main_loop",
+        "G53 G0 Z<coordinate.clearance_z>",
+        "not left over the tool",
+        "soft Z limit",
+        "1616-carvera-after-m6.md",
+    ] {
+        assert!(
+            block.contains(want),
+            "carvera.cps: the note must say {want:?}
+{block}"
+        );
     }
 }
 
@@ -300,17 +392,36 @@ fn the_carvera_script_cites_where_its_m6_leaves_the_spindle() {
 /// word is written between that `M6` and it.
 #[test]
 fn the_carvera_states_the_clearance_before_any_xy_after_its_m6() {
-    let out = post("assets/posts/carvera.cps", "assets/machines/makera-carvera.mch", &two_tools("PARAM ClearancePlane 25.4
-"));
+    let out = post(
+        "assets/posts/carvera.cps",
+        "assets/machines/makera-carvera.mch",
+        &two_tools(
+            "PARAM ClearancePlane 25.4
+",
+        ),
+    );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let last_m6 = lines.iter().rposition(|l| l.split_whitespace().any(|w| w == "M6")).unwrap_or_else(|| panic!("no M6
-{}", out.program));
+    let last_m6 = lines
+        .iter()
+        .rposition(|l| l.split_whitespace().any(|w| w == "M6"))
+        .unwrap_or_else(|| {
+            panic!(
+                "no M6
+{}",
+                out.program
+            )
+        });
     let first_motion = lines[last_m6..].iter().find(|l| is_motion(l)).copied();
     assert_eq!(first_motion, Some("G0 Z25.4"), "{}", out.program);
-    let before: Vec<&&str> = lines[last_m6..].iter().take_while(|l| **l != "G0 Z25.4").collect();
+    let before: Vec<&&str> = lines[last_m6..]
+        .iter()
+        .take_while(|l| **l != "G0 Z25.4")
+        .collect();
     assert!(
-        !before.iter().any(|l| l.split_whitespace().any(|w| w.starts_with('X') || w.starts_with('Y'))),
+        !before.iter().any(|l| l
+            .split_whitespace()
+            .any(|w| w.starts_with('X') || w.starts_with('Y'))),
         "no X/Y word between the M6 and the clearance Z
 {}",
         out.program

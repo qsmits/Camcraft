@@ -6,19 +6,25 @@
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
+use crate::sheet::Voice;
 use crate::sheet::laws::pt_seg;
 use crate::sheet::nest::{self, Contour};
 use crate::sheet::ring::{dist, kerf_ring};
 use crate::sheet::tabs::{self, AutoTabs, Gap, SheetTabs};
-use crate::sheet::tabs_marks::{hit, marks, TabMark};
-use crate::sheet::Voice;
+use crate::sheet::tabs_marks::{TabMark, hit, marks};
 
 const V: Voice = Voice::PLASMA;
 const KERF: f64 = 1.0;
 const WIDTH: f64 = 4.0;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
+    Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ])
+    .unwrap()
 }
 
 /// A 100 x 60 plate with a 20 x 20 hole: four automatic tabs at the
@@ -31,7 +37,13 @@ fn plate() -> (Vec<Loop>, Region) {
 }
 
 fn tabs() -> SheetTabs {
-    SheetTabs { count: 1, width: WIDTH, at: vec![Point2::new(22.0, 0.0)], auto: Some(AutoTabs::Count(4)), ..SheetTabs::default() }
+    SheetTabs {
+        count: 1,
+        width: WIDTH,
+        at: vec![Point2::new(22.0, 0.0)],
+        auto: Some(AutoTabs::Count(4)),
+        ..SheetTabs::default()
+    }
 }
 
 /// The contours, the cut order and the gaps that `tabs::lay` lays.
@@ -39,7 +51,10 @@ fn laid(t: &SheetTabs) -> (Vec<Contour>, Vec<usize>, Vec<Vec<Gap>>) {
     let (loops, part) = plate();
     let cs = nest::contours(&loops, &[], &part, V).unwrap();
     let order = nest::cut_order(&cs);
-    let rings: Vec<_> = cs.iter().map(|c| Some(kerf_ring(c, KERF * 0.5, "c", V).unwrap())).collect();
+    let rings: Vec<_> = cs
+        .iter()
+        .map(|c| Some(kerf_ring(c, KERF * 0.5, "c", V).unwrap()))
+        .collect();
     let gaps = tabs::lay(t, &cs, &rings, KERF * 0.5, &|k| format!("contour C{k}"), V).unwrap();
     (cs, order, gaps)
 }
@@ -51,25 +66,72 @@ fn marks_are_the_laid_gaps_and_hit_finds_the_nearest_automatic_tab_within_reach(
     let m = marks(&t, &cs, &order, KERF, V).unwrap();
     let all: Vec<Gap> = gaps.iter().flatten().copied().collect();
     assert_eq!(m.len(), 5, "{m:?}");
-    assert_eq!(m.iter().filter(|k| k.auto).count(), 4, "four automatic tabs on the outline only");
+    assert_eq!(
+        m.iter().filter(|k| k.auto).count(),
+        4,
+        "four automatic tabs on the outline only"
+    );
     for k in &m {
-        assert!(all.iter().any(|g| g.auto == k.auto && g.no == k.no && dist(g.mid, k.at) < 1e-12), "{k:?} is a laid gap");
+        assert!(
+            all.iter()
+                .any(|g| g.auto == k.auto && g.no == k.no && dist(g.mid, k.at) < 1e-12),
+            "{k:?} is a laid gap"
+        );
     }
     // A suppression at a mark takes out exactly that tab.
     let gone = m.iter().copied().find(|k| k.auto).unwrap();
-    let less = marks(&SheetTabs { suppress: vec![gone.at], ..t.clone() }, &cs, &order, KERF, V).unwrap();
+    let less = marks(
+        &SheetTabs {
+            suppress: vec![gone.at],
+            ..t.clone()
+        },
+        &cs,
+        &order,
+        KERF,
+        V,
+    )
+    .unwrap();
     assert_eq!(less.len(), 4);
     assert!(less.iter().all(|k| dist(k.at, gone.at) > 1.0), "{less:?}");
     // The hit test: the nearest automatic mark in reach, none past it.
     let half = WIDTH * 0.5 + KERF * 0.5;
     let near = Point2::new(gone.at.x + 0.9 * half, gone.at.y);
-    let i = hit(&m, Point2::new(gone.at.x, gone.at.y + 0.9 * half), half, true).unwrap();
+    let i = hit(
+        &m,
+        Point2::new(gone.at.x, gone.at.y + 0.9 * half),
+        half,
+        true,
+    )
+    .unwrap();
     assert_eq!(m[i], gone);
     assert!(hit(&m, near, half, true).is_some_and(|i| m[i] == gone));
-    assert_eq!(hit(&m, Point2::new(gone.at.x + 1.1 * half, gone.at.y + 0.0), half, true).map(|i| m[i]).filter(|k| *k == gone), None);
-    assert_eq!(hit(&m, Point2::new(gone.at.x, gone.at.y + 1.1 * half), half, true), None, "past the reach is no hit");
+    assert_eq!(
+        hit(
+            &m,
+            Point2::new(gone.at.x + 1.1 * half, gone.at.y + 0.0),
+            half,
+            true
+        )
+        .map(|i| m[i])
+        .filter(|k| *k == gone),
+        None
+    );
+    assert_eq!(
+        hit(
+            &m,
+            Point2::new(gone.at.x, gone.at.y + 1.1 * half),
+            half,
+            true
+        ),
+        None,
+        "past the reach is no hit"
+    );
     let manual = m.iter().copied().find(|k| !k.auto).unwrap();
-    assert_eq!(hit(&m, manual.at, half, true), None, "a manual tab is no automatic hit");
+    assert_eq!(
+        hit(&m, manual.at, half, true),
+        None,
+        "a manual tab is no automatic hit"
+    );
     assert!(hit(&m, manual.at, half, false).is_some_and(|i| m[i] == manual));
     assert_eq!(hit(&m, Point2::new(f64::NAN, 0.0), half, false), None);
     assert_eq!(hit(&m, gone.at, f64::NAN, false), None);
@@ -77,9 +139,20 @@ fn marks_are_the_laid_gaps_and_hit_finds_the_nearest_automatic_tab_within_reach(
 
 /// The number before " tab(s)" in the note that `starts`.
 fn noted_tabs(path: &Toolpath, starts: &str) -> usize {
-    let note = path.notes.iter().find(|n| n.starts_with(starts) && n.contains(" tab(s)")).unwrap_or_else(|| panic!("{:?}", path.notes));
+    let note = path
+        .notes
+        .iter()
+        .find(|n| n.starts_with(starts) && n.contains(" tab(s)"))
+        .unwrap_or_else(|| panic!("{:?}", path.notes));
     let head = &note[..note.find(" tab(s)").unwrap()];
-    let digits: String = head.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect();
+    let digits: String = head
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     digits.parse().unwrap()
 }
 
@@ -91,9 +164,13 @@ fn noted_tabs(path: &Toolpath, starts: &str) -> usize {
 fn marks_sit_in_uncut_gaps(path: &Toolpath, m: &[TabMark], kerf: f64) {
     let (loops, part) = plate();
     let cs = nest::contours(&loops, &[], &part, V).unwrap();
-    let outer = cs.iter().find(|c| c.role == crate::cl::ContourRole::Outer).unwrap();
+    let outer = cs
+        .iter()
+        .find(|c| c.role == crate::cl::ContourRole::Outer)
+        .unwrap();
     let ring = kerf_ring(outer, kerf * 0.5, "c", V).unwrap();
-    let on_ring = |p: Point2| (0..ring.len()).any(|i| pt_seg(p, ring[i], ring[(i + 1) % ring.len()]) < 1e-6);
+    let on_ring =
+        |p: Point2| (0..ring.len()).any(|i| pt_seg(p, ring[i], ring[(i + 1) % ring.len()]) < 1e-6);
     let half = WIDTH * 0.5 + kerf * 0.5;
     let rides: Vec<_> = path
         .moves
@@ -104,8 +181,14 @@ fn marks_sit_in_uncut_gaps(path: &Toolpath, m: &[TabMark], kerf: f64) {
         .collect();
     assert!(rides.len() > 4, "the outline is cut along its kerf ring");
     for k in m.iter().filter(|k| k.contour == cs.len() - 1) {
-        let d = rides.iter().map(|(a, b)| pt_seg(k.at, *a, *b)).fold(f64::INFINITY, f64::min);
-        assert!(d >= 0.9 * half, "{k:?} is cut over ({d:.3} mm from a ring chord)");
+        let d = rides
+            .iter()
+            .map(|(a, b)| pt_seg(k.at, *a, *b))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            d >= 0.9 * half,
+            "{k:?} is cut over ({d:.3} mm from a ring chord)"
+        );
     }
 }
 
@@ -218,9 +301,17 @@ fn laser_marks_match_the_generated_cut() {
 /// the automatic order cuts the left hole first, the manual sequence
 /// `[3, 2, 1]` the right one.
 fn two_holes() -> (Vec<Loop>, Region, SheetTabs) {
-    let loops = vec![rect(0.0, 0.0, 100.0, 60.0), rect(10.0, 20.0, 30.0, 40.0), rect(70.0, 20.0, 90.0, 40.0)];
+    let loops = vec![
+        rect(0.0, 0.0, 100.0, 60.0),
+        rect(10.0, 20.0, 30.0, 40.0),
+        rect(70.0, 20.0, 90.0, 40.0),
+    ];
     let part = Region::new(loops.clone()).unwrap();
-    let t = SheetTabs { count: 2, at: vec![Point2::new(20.0, 20.0), Point2::new(80.0, 20.0)], ..tabs() };
+    let t = SheetTabs {
+        count: 2,
+        at: vec![Point2::new(20.0, 20.0), Point2::new(80.0, 20.0)],
+        ..tabs()
+    };
     (loops, part, t)
 }
 
@@ -228,23 +319,52 @@ fn two_holes() -> (Vec<Loop>, Region, SheetTabs) {
 /// `manual` (contour numbers from 1, other than the automatic order),
 /// and each mark's contour number is the place in that sequence of the
 /// contour whose kerf ring it stands on.
-fn marks_follow_the_cut(path: &Toolpath, m: &[TabMark], loops: &[Loop], part: &Region, manual: &[usize]) {
+fn marks_follow_the_cut(
+    path: &Toolpath,
+    m: &[TabMark],
+    loops: &[Loop],
+    part: &Region,
+    manual: &[usize],
+) {
     let cs = nest::contours(loops, &[], part, V).unwrap();
     let manual: Vec<usize> = manual.iter().map(|n| n - 1).collect();
-    assert_ne!(nest::cut_order(&cs), manual, "the manual sequence differs from the automatic order");
+    assert_ne!(
+        nest::cut_order(&cs),
+        manual,
+        "the manual sequence differs from the automatic order"
+    );
     // The contours in the order the cut visits them: each by the first
     // feed chord that rides its kerf ring.
-    let rings: Vec<_> = cs.iter().map(|c| kerf_ring(c, KERF * 0.5, "c", V).unwrap()).collect();
-    let on = |r: &[Point2], q: Point2| (0..r.len()).any(|i| pt_seg(q, r[i], r[(i + 1) % r.len()]) < 1e-6);
-    let chords: Vec<_> = path.moves.iter().filter(|mv| mv.kind == MoveKind::Feed).flat_map(|mv| mv.chords(1e-3)).collect();
-    let first = |k: usize| chords.iter().position(|(a, b)| on(&rings[k], *a) && on(&rings[k], *b)).unwrap();
+    let rings: Vec<_> = cs
+        .iter()
+        .map(|c| kerf_ring(c, KERF * 0.5, "c", V).unwrap())
+        .collect();
+    let on = |r: &[Point2], q: Point2| {
+        (0..r.len()).any(|i| pt_seg(q, r[i], r[(i + 1) % r.len()]) < 1e-6)
+    };
+    let chords: Vec<_> = path
+        .moves
+        .iter()
+        .filter(|mv| mv.kind == MoveKind::Feed)
+        .flat_map(|mv| mv.chords(1e-3))
+        .collect();
+    let first = |k: usize| {
+        chords
+            .iter()
+            .position(|(a, b)| on(&rings[k], *a) && on(&rings[k], *b))
+            .unwrap()
+    };
     let mut visited: Vec<usize> = (0..cs.len()).collect();
     visited.sort_by_key(|&k| first(k));
     assert_eq!(visited, manual, "the cut follows the manual sequence");
     assert_eq!(m.len(), 6, "{m:?}");
     for k in m {
         let ring = (0..cs.len()).find(|&c| on(&rings[c], k.at)).unwrap();
-        assert_eq!(visited[k.contour], ring, "{k:?}: its contour number is the cut's C{}", k.contour);
+        assert_eq!(
+            visited[k.contour], ring,
+            "{k:?}: its contour number is the cut's C{}",
+            k.contour
+        );
     }
 }
 
@@ -280,6 +400,9 @@ fn marks_refuse_a_kerf_that_is_not_a_positive_number_by_name() {
     let (cs, order, _) = laid(&t);
     for kerf in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         let e = marks(&t, &cs, &order, kerf, V).unwrap_err();
-        assert!(format!("{e}").contains("the kerf must be a positive number"), "kerf {kerf}: {e}");
+        assert!(
+            format!("{e}").contains("the kerf must be a positive number"),
+            "kerf {kerf}: {e}"
+        );
     }
 }

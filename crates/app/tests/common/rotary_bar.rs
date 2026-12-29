@@ -11,13 +11,15 @@ use std::time::Instant;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::Move;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
-use camcraft_app::geometry::{feature, quat_from_axis_angle, Mesh, Point3, Triangle, IDENTITY_Q};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+};
+use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, feature, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::{Backend, RotaryChordStats, SimOp, Stock, FIELD_BAND};
+use camcraft_app::stock_sim::{Backend, FIELD_BAND, RotaryChordStats, SimOp, Stock};
 use camcraft_app::stock_view::subdivide;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::RotaryAxis;
@@ -31,7 +33,14 @@ pub const HALF_L: f64 = 16.0;
 /// The field's cell.
 pub const CELL: f64 = 0.5;
 /// The bar's meridian, (rho, z): a d12 shank necked to d10 past z = 2.
-pub const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+pub const MERIDIAN: [(f64, f64); 6] = [
+    (0.0, -16.0),
+    (6.0, -16.0),
+    (6.0, -2.0),
+    (5.0, 2.0),
+    (5.0, 16.0),
+    (0.0, 16.0),
+];
 
 pub fn revolve(n: usize) -> Vec<Triangle> {
     let pt = |rho: f64, z: f64, j: usize| {
@@ -66,7 +75,10 @@ pub fn laid() -> Vec<Triangle> {
 /// knots swing the pose past the kernel guard's drift margin.
 pub fn laid_at(n: usize) -> Vec<Triangle> {
     let s = |p: Point3| Point3::new(p.z, p.x, p.y);
-    revolve(n).iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect()
+    revolve(n)
+        .iter()
+        .map(|t| Triangle::new(s(t.a), s(t.b), s(t.c)))
+        .collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -216,16 +228,24 @@ pub fn guide_picks(world: &World) -> SrcRef {
         .filter(|c| !c.closed)
         .map(|c| {
             let pts = feature::chain_points(&f, &c);
-            let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[0]), h.max(p[0])));
+            let (lo, hi) = pts
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
+                    (l.min(p[0]), h.max(p[0]))
+                });
             let off_axis = pts.iter().all(|p| p[1].hypot(p[2]) > 1.0);
             // One way along the axis: a guide may not turn back.
-            let one_way = pts.windows(2).all(|w| w[1][0] > w[0][0]) || pts.windows(2).all(|w| w[1][0] < w[0][0]);
+            let one_way = pts.windows(2).all(|w| w[1][0] > w[0][0])
+                || pts.windows(2).all(|w| w[1][0] < w[0][0]);
             (if off_axis && one_way { hi - lo } else { 0.0 }, c.id)
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .filter(|(len, _)| *len > 10.0)
         .expect("an axial seam chain on the laid bar");
-    SrcRef::Selection(vec![GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(best.1) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "bar".into(),
+        feature: FeatureSel::Chain(best.1),
+    }])
 }
 
 /// The flow band's guide chains (#2828's parity fixture): the model's
@@ -245,12 +265,31 @@ pub fn band_picks(world: &World) -> SrcRef {
             let at = |s: f64| pts.iter().all(|p| (p[0] - s).abs() < 1e-4);
             let on_band = at(2.0) || at(16.0);
             let n = pts.len() as f64;
-            let key = pts.iter().fold([0.0f64; 3], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]);
-            on_band.then(|| (key, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+            let key = pts.iter().fold([0.0f64; 3], |a, p| {
+                [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]
+            });
+            on_band.then(|| {
+                (
+                    key,
+                    GeoSel {
+                        entity: "bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
-    items.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]).then(a.0[1].total_cmp(&b.0[1])).then(a.0[2].total_cmp(&b.0[2])));
-    assert!(items.len() >= 2, "the neck band's ring chains must exist, got {}", items.len());
+    items.sort_by(|a, b| {
+        a.0[0]
+            .total_cmp(&b.0[0])
+            .then(a.0[1].total_cmp(&b.0[1]))
+            .then(a.0[2].total_cmp(&b.0[2]))
+    });
+    assert!(
+        items.len() >= 2,
+        "the neck band's ring chains must exist, got {}",
+        items.len()
+    );
     SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect())
 }
 
@@ -271,28 +310,52 @@ pub fn world_for_stated(kind: Kind) -> World {
 fn world_for_machine(kind: Kind, machine: Option<&str>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     if let Some(m) = machine {
         h.execute(&world, LoadMachine::builtin(&world, m).expect("machine"));
     }
     let lying = kind.lying();
     let loc = if lying {
-        Location { pos: Point3::new(-HALF_L, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) }
+        Location {
+            pos: Point3::new(-HALF_L, 0.0, 0.0),
+            rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+        }
     } else {
-        Location { pos: Point3::new(0.0, 0.0, -HALF_L), rot: IDENTITY_Q }
+        Location {
+            pos: Point3::new(0.0, 0.0, -HALF_L),
+            rot: IDENTITY_Q,
+        }
     };
-    let stock = SetStock::new(&world, StockShape::Cylinder { diameter: 2.0 * BAR_R, height: 2.0 * HALF_L }, loc);
+    let stock = SetStock::new(
+        &world,
+        StockShape::Cylinder {
+            diameter: 2.0 * BAR_R,
+            height: 2.0 * HALF_L,
+        },
+        loc,
+    );
     h.execute(&world, stock.expect("bar stock"));
     let mesh = if lying {
         // The flow kernel's swept-ball guard needs the finer revolve
         // the band suite proves on (72 facets): a 16-gon ring's 22.5
         // deg knots swing the pose past the guard's drift margin.
-        if matches!(kind, Kind::Flow | Kind::Guided) { laid_at(72) } else { laid() }
+        if matches!(kind, Kind::Flow | Kind::Guided) {
+            laid_at(72)
+        } else {
+            laid()
+        }
     } else {
         revolve(16)
     };
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
+    );
     // The flow band is picked, not windowed: its source is the two
     // guide chains the kernel blends between (#2828).
     let src = match kind {
@@ -302,7 +365,10 @@ fn world_for_machine(kind: Kind, machine: Option<&str>) -> World {
     };
     let op = CreateOperation::new(&world, "OP", "BN-0600", src, params(kind));
     h.execute(&world, op.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("generate"),
+    );
     world
 }
 
@@ -311,7 +377,10 @@ pub fn program(world: &World) -> (Vec<Move>, RotaryAxis) {
     let e = model::find_by_name(world, "OP").expect("op");
     let moves = model::toolpath_of(world, &e).expect("cached").path.moves;
     let op = model::operation_of(world, &e).expect("operation");
-    (moves, camcraft_app::fixture::rotary_axis_of(world, &op).expect("a fitted axis"))
+    (
+        moves,
+        camcraft_app::fixture::rotary_axis_of(world, &op).expect("a fitted axis"),
+    )
 }
 
 /// The setup's stock as the eye builds it (the entity's own mesh).
@@ -319,16 +388,33 @@ pub fn field_stock(world: &World, cell: f64) -> Stock {
     let name = camcraft_app::setup::stock_entity_name(world, None);
     let e = model::find_by_name(world, &name).expect("stock");
     let f = model::world_facets(world, &e).expect("stock mesh");
-    Stock::from_facets(Backend::Field { band: FIELD_BAND }, &subdivide(&f, cell), cell).expect("the bar as a field")
+    Stock::from_facets(
+        Backend::Field { band: FIELD_BAND },
+        &subdivide(&f, cell),
+        cell,
+    )
+    .expect("the bar as a field")
 }
 
 /// The program chorded through the field at `pose_tol`: the cut
 /// stock, the pre-pass's stats, the wall time.
-pub fn run(world: &World, cell: f64, pose_tol: f64) -> (Stock, RotaryChordStats, std::time::Duration) {
+pub fn run(
+    world: &World,
+    cell: f64,
+    pose_tol: f64,
+) -> (Stock, RotaryChordStats, std::time::Duration) {
     let (moves, ax) = program(world);
     let mut s = field_stock(world, cell);
-    let op = [SimOp { moves: &moves, radius: R, ball: true, cone: None, corner: None }];
+    let op = [SimOp {
+        moves: &moves,
+        radius: R,
+        ball: true,
+        cone: None,
+        corner: None,
+    }];
     let t0 = Instant::now();
-    let stats = s.simulate_rotary(&op, &ax, pose_tol).expect("the field chords the turn");
+    let stats = s
+        .simulate_rotary(&op, &ax, pose_tol)
+        .expect("the field chords the turn");
     (s, stats, t0.elapsed())
 }

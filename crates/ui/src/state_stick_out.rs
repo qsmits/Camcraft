@@ -53,7 +53,11 @@ pub(crate) enum StickOutWord {
     Lowered { from: f64, to: f64 },
     /// It is longer than the tool outside the holder; `typed` in this edit,
     /// or as the document has it.
-    TooLong { stick_out: f64, length: f64, typed: bool },
+    TooLong {
+        stick_out: f64,
+        length: f64,
+        typed: bool,
+    },
 }
 
 impl StickOutWord {
@@ -73,11 +77,27 @@ impl StickOutWord {
         let l = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
         match self {
             Self::Follows(to) => format!("The stick-out follows the length: {}.", l(to)),
-            Self::Lowered { from, to } => format!("The tool is shorter now: the stick-out goes down from {} to {}.", l(from), l(to)),
-            Self::TooLong { stick_out, length, typed: true } => {
-                format!("The stick-out {} is longer than the tool outside the holder, {} (flutes and shank together).", l(stick_out), l(length))
+            Self::Lowered { from, to } => format!(
+                "The tool is shorter now: the stick-out goes down from {} to {}.",
+                l(from),
+                l(to)
+            ),
+            Self::TooLong {
+                stick_out,
+                length,
+                typed: true,
+            } => {
+                format!(
+                    "The stick-out {} is longer than the tool outside the holder, {} (flutes and shank together).",
+                    l(stick_out),
+                    l(length)
+                )
             }
-            Self::TooLong { stick_out, length, typed: false } => format!(
+            Self::TooLong {
+                stick_out,
+                length,
+                typed: false,
+            } => format!(
                 "The stored stick-out {} is longer than the tool outside the holder, {}: the collision check takes the holder too high. Type the stick-out.",
                 l(stick_out),
                 l(length)
@@ -107,8 +127,15 @@ impl State {
         let t = model::tool_of(&self.world, &e)?;
         let body = tool_body::body_of(&self.world, &e)?;
         let stick_out = body.library.as_ref()?.projection;
-        let same_holder = d.library.as_deref().is_some_and(|pick| self.holder_pick_landed(name, pick, Some(&body)));
-        Some(Stored { stick_out, length: t.flute_len + t.shank_len, same_holder })
+        let same_holder = d
+            .library
+            .as_deref()
+            .is_some_and(|pick| self.holder_pick_landed(name, pick, Some(&body)));
+        Some(Stored {
+            stick_out,
+            length: t.flute_len + t.shank_len,
+            same_holder,
+        })
     }
 
     /// Work the stick-out of the draft in `tool_profile_ui` out again for the
@@ -118,10 +145,15 @@ impl State {
         if self.tool_profile_ui.library.is_none() {
             return;
         }
-        let Some(length) = outside(&self.tool_ui) else { return };
+        let Some(length) = outside(&self.tool_ui) else {
+            return;
+        };
         let stored = self.stored_stick_out(&self.tool_ui.name, &self.tool_profile_ui);
         let d = &mut self.tool_profile_ui;
-        if d.stick.shown.is_some_and(|s| (s - d.projection).abs() > 1e-9) {
+        if d.stick
+            .shown
+            .is_some_and(|s| (s - d.projection).abs() > 1e-9)
+        {
             d.stick.typed = Some((d.projection, length));
         }
         d.projection = worked_out(d.stick.typed, stored, length);
@@ -136,12 +168,20 @@ impl State {
         let stored = self.stored_stick_out(&t.name, d);
         let to = d.projection;
         if to > length + SAME {
-            return Some(StickOutWord::TooLong { stick_out: to, length, typed: d.stick.typed.is_some() });
+            return Some(StickOutWord::TooLong {
+                stick_out: to,
+                length,
+                typed: d.stick.typed.is_some(),
+            });
         }
-        let measured = d.stick.typed.map(|(m, _)| m).or(stored.map(|s| s.stick_out).filter(|p| stored.is_some_and(|s| (p - s.length).abs() > SAME)));
+        let measured = d.stick.typed.map(|(m, _)| m).or(stored
+            .map(|s| s.stick_out)
+            .filter(|p| stored.is_some_and(|s| (p - s.length).abs() > SAME)));
         match measured {
             Some(from) => (from > length + SAME).then_some(StickOutWord::Lowered { from, to }),
-            None => stored.filter(|s| (s.length - length).abs() > SAME).map(|_| StickOutWord::Follows(to)),
+            None => stored
+                .filter(|s| (s.length - length).abs() > SAME)
+                .map(|_| StickOutWord::Follows(to)),
         }
     }
 }
@@ -165,9 +205,22 @@ impl Standing {
     /// `step` puts the machine's holder at the length of the tool: it stays an
     /// assumed one, and the checks keep its minimum envelope (#828).
     pub(crate) fn keeps_assumed(&self, state: &State, step: &CommandKind) -> bool {
-        let CommandKind::SetToolHolder { name, entry, gauge: Some(gauge), projection: Some(at) } = step else { return false };
-        let length = model::find_by_name(&state.world, name).and_then(|e| model::tool_of(&state.world, &e)).map(|t| t.flute_len + t.shank_len);
-        self.assumed.as_ref().is_some_and(|r| r.entry == *entry && (r.gauge_len - gauge).abs() <= SAME) && length.is_some_and(|l| (l - at).abs() <= SAME)
+        let CommandKind::SetToolHolder {
+            name,
+            entry,
+            gauge: Some(gauge),
+            projection: Some(at),
+        } = step
+        else {
+            return false;
+        };
+        let length = model::find_by_name(&state.world, name)
+            .and_then(|e| model::tool_of(&state.world, &e))
+            .map(|t| t.flute_len + t.shank_len);
+        self.assumed
+            .as_ref()
+            .is_some_and(|r| r.entry == *entry && (r.gauge_len - gauge).abs() <= SAME)
+            && length.is_some_and(|l| (l - at).abs() <= SAME)
     }
 }
 
@@ -189,7 +242,12 @@ impl State {
     /// take it too high: above the end of the tool, or where the component
     /// stack no longer has it. An older document that has it already, and an
     /// edit that does not touch these lengths, pass.
-    pub(crate) fn holder_left_behind(&self, name: &str, was: &Standing, e: &Entity) -> Option<String> {
+    pub(crate) fn holder_left_behind(
+        &self,
+        name: &str,
+        was: &Standing,
+        e: &Entity,
+    ) -> Option<String> {
         let now = self.standing(e)?;
         let u = self.units();
         let l = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
@@ -197,16 +255,28 @@ impl State {
         if now.stack.is_some() && now.stack == was.stack && now.lengths != was.lengths {
             let t = model::tool_of(&self.world, e)?;
             let table = camcraft_app::tool_assembly::components(&self.world);
-            let of = camcraft_app::tool_assembly::derive(name, &t, now.stack.as_deref().unwrap_or_default(), &table).ok();
+            let of = camcraft_app::tool_assembly::derive(
+                name,
+                &t,
+                now.stack.as_deref().unwrap_or_default(),
+                &table,
+            )
+            .ok();
             if of.is_some_and(|d| (d.tool.flute_len, d.tool.shank_len) != now.lengths) {
-                return Some(format!("the flute length and the shank length of {name} come from its component stack: change them there, or detach the stack first"));
+                return Some(format!(
+                    "the flute length and the shank length of {name} come from its component stack: change them there, or detach the stack first"
+                ));
             }
         }
         let foot = now.foot.filter(|f| *f > now.length + SAME)?;
         let before = was.foot.is_some_and(|f| f > was.length + SAME);
         let raised = was.foot.is_none_or(|f| foot > f + SAME);
         // A body or a stack that is put in now states its own place.
-        let ours = if now.library { moved || raised } else { moved && !before && !raised };
+        let ours = if now.library {
+            moved || raised
+        } else {
+            moved && !before && !raised
+        };
         ours.then(|| format!("the holder of {name} would start {} above the tip, but the tool is only {} long outside the holder (flutes and shank together)", l(foot), l(now.length)))
     }
 }

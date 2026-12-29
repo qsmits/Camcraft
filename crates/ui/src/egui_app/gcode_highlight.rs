@@ -164,12 +164,7 @@ pub(crate) fn gutter_text(number: usize) -> String {
 
 /// The listing row's code: the coloured line, byte-for-byte as posted.
 /// `dim` rests everything weak (trace pane outside its block).
-pub(crate) fn row_job(
-    ui: &Ui,
-    line: &str,
-    spans: &[(Range<usize>, Kind)],
-    dim: bool,
-) -> LayoutJob {
+pub(crate) fn row_job(ui: &Ui, line: &str, spans: &[(Range<usize>, Kind)], dim: bool) -> LayoutJob {
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let dark = ui.visuals().dark_mode;
     let base = if dim {
@@ -189,7 +184,11 @@ pub(crate) fn row_job(
             continue;
         }
         at = r.end;
-        let c = if dim { base } else { ink(dark, *k).unwrap_or(base) };
+        let c = if dim {
+            base
+        } else {
+            ink(dark, *k).unwrap_or(base)
+        };
         job.append(text, 0.0, fmt(c));
     }
     if let Some(rest) = line.get(at..)
@@ -205,7 +204,10 @@ mod tests {
     use super::*;
 
     fn kinds(line: &str) -> Vec<(&str, Kind)> {
-        tokenize(line).into_iter().map(|(r, k)| (&line[r], k)).collect()
+        tokenize(line)
+            .into_iter()
+            .map(|(r, k)| (&line[r], k))
+            .collect()
     }
 
     #[test]

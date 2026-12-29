@@ -10,5 +10,8 @@ use crate::egui_app::colorvision::{STOCK_ALPHA, STOCK_ALPHA_SELECTED};
 #[test]
 fn the_shader_alphas_of_the_stock_are_the_constants_of_the_gate() {
     let want = format!("var alpha = mix({STOCK_ALPHA:.2}, {STOCK_ALPHA_SELECTED:.2}, in.sel);");
-    assert!(SHADER.contains(&want), "fs_stock mixes the plain and the selected alpha as the gate says: {want}");
+    assert!(
+        SHADER.contains(&want),
+        "fs_stock mixes the plain and the selected alpha as the gate says: {want}"
+    );
 }

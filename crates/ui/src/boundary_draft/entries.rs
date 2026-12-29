@@ -1,7 +1,9 @@
 //! Boundary draft rows and material-side diagnostics.
 //! Provenance: existing CamCraft Boundary page entries; explicit side-kind handling for #4717.
 
-use super::{BoundaryMode, BoundaryShape, ChainSide, ExtraBoundary, GeoSel, PickShape, State, shape_of};
+use super::{
+    BoundaryMode, BoundaryShape, ChainSide, ExtraBoundary, GeoSel, PickShape, State, shape_of,
+};
 
 /// A boundary entry's role, as the page's dropdown names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +20,13 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Role; 5] = [Role::Include, Role::Exclude, Role::Limit, Role::OpenA, Role::OpenB];
+    pub const ALL: [Role; 5] = [
+        Role::Include,
+        Role::Exclude,
+        Role::Limit,
+        Role::OpenA,
+        Role::OpenB,
+    ];
 
     #[must_use]
     pub fn label(self) -> &'static str {
@@ -91,7 +99,14 @@ pub fn entries(state: &State) -> Vec<Entry> {
             Some(PickShape::Invalid(why)) => Some(why.clone()),
             _ => None,
         };
-        out.push(Entry { at: EntryRef::Extra(i), role, picks, shape, summary, issue });
+        out.push(Entry {
+            at: EntryRef::Extra(i),
+            role,
+            picks,
+            shape,
+            summary,
+            issue,
+        });
     }
     if let Some(o) = &a.open {
         let s = shape_of(state, &o.picks);
@@ -103,11 +118,21 @@ pub fn entries(state: &State) -> Vec<Entry> {
             ChainSide::Inside => Role::OpenA,
             ChainSide::Outside => Role::OpenB,
             ChainSide::Left | ChainSide::Right => {
-                issue = Some(format!("{} is a sketch Contour side; choose Boundary side A or B", o.side.word()));
+                issue = Some(format!(
+                    "{} is a sketch Contour side; choose Boundary side A or B",
+                    o.side.word()
+                ));
                 Role::OpenA
             }
         };
-        out.push(Entry { at: EntryRef::Open, role, picks: o.picks.clone(), summary: s.summary(), shape: Some(s), issue });
+        out.push(Entry {
+            at: EntryRef::Open,
+            role,
+            picks: o.picks.clone(),
+            summary: s.summary(),
+            shape: Some(s),
+            issue,
+        });
     }
     out
 }

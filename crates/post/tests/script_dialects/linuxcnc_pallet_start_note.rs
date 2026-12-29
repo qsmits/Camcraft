@@ -34,7 +34,11 @@ fn pallet_program_notes_the_pallet_to_load_at_cycle_start() {
     let none = pallet_sections(&[None, None]);
     let none_out = engine::run_with(LINUXCNC, &m_yes, &none, &json!({ "retractMode": "g28" }))
         .expect("no pallet posts");
-    assert!(!none_out.program.contains("LOAD PALLET"), "{}", none_out.program);
+    assert!(
+        !none_out.program.contains("LOAD PALLET"),
+        "{}",
+        none_out.program
+    );
 }
 
 #[test]
@@ -97,7 +101,8 @@ fn pallet_start_note_cleans_the_name_and_keeps_the_full_name_for_the_end_check()
     .expect("a parenthesized pallet name posts with the M2 end");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(
-        out.program.contains("(LOAD PALLET A G0 Z-50 B AT CYCLE START)"),
+        out.program
+            .contains("(LOAD PALLET A G0 Z-50 B AT CYCLE START)"),
         "the note must carry the cleaned name:\n{}",
         out.program
     );

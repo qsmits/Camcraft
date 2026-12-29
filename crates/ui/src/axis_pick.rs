@@ -58,7 +58,11 @@ impl AxisDraft {
     fn new(setup: &str) -> Self {
         AxisDraft {
             setup: setup.to_owned(),
-            axes: InPlaneAxes { y: Some(AxisPick::default()), x: Some(AxisPick::default()), primary: InPlaneAxis::Y },
+            axes: InPlaneAxes {
+                y: Some(AxisPick::default()),
+                x: Some(AxisPick::default()),
+                primary: InPlaneAxis::Y,
+            },
             ..AxisDraft::default()
         }
     }
@@ -84,7 +88,11 @@ impl AxisDraft {
     #[must_use]
     pub fn wanted(&self) -> InPlaneAxes {
         let given = |p: &Option<AxisPick>| p.clone().filter(|p| !p.picks.is_empty());
-        InPlaneAxes { y: given(&self.axes.y), x: given(&self.axes.x), primary: self.axes.primary }
+        InPlaneAxes {
+            y: given(&self.axes.y),
+            x: given(&self.axes.x),
+            primary: self.axes.primary,
+        }
     }
 }
 
@@ -136,27 +144,50 @@ pub fn disarm_hidden(state: &mut State) {
     // #557's stray-click hint holds while the rows are on screen; the
     // plane row and the axes rows draw together, so either mark counts.
     state.axis_rows_shown = !shown.is_empty();
-    if let Some(d) = state.axis_pick.as_mut().filter(|d| !shown.contains(&d.setup))
+    if let Some(d) = state
+        .axis_pick
+        .as_mut()
+        .filter(|d| !shown.contains(&d.setup))
         && d.picking.take().is_some()
     {
         state.clear_pick_highlight();
     }
-    if state.plane_pick.as_ref().is_some_and(|d| !shown.contains(&d.setup)) {
+    if state
+        .plane_pick
+        .as_ref()
+        .is_some_and(|d| !shown.contains(&d.setup))
+    {
         crate::plane_pick::pause(state);
     }
     // #555's three-points draft keeps the same law (merge with #664).
-    if state.points_pick.as_ref().is_some_and(|d| !shown.contains(&d.setup)) {
+    if state
+        .points_pick
+        .as_ref()
+        .is_some_and(|d| !shown.contains(&d.setup))
+    {
         crate::points_pick::disarm(state);
     }
     // #771's cylinder and origin drafts keep the same law: a draft
     // whose rows are off screen must not eat a viewport click.
-    if state.cylinder_pick.as_ref().is_some_and(|d| !shown.contains(&d.setup)) {
+    if state
+        .cylinder_pick
+        .as_ref()
+        .is_some_and(|d| !shown.contains(&d.setup))
+    {
         crate::cylinder_pick::pause(state);
     }
-    if state.origin_pick.as_ref().is_some_and(|d| !shown.contains(&d.setup)) {
+    if state
+        .origin_pick
+        .as_ref()
+        .is_some_and(|d| !shown.contains(&d.setup))
+    {
         crate::origin_pick::pause(state);
     }
-    if state.wcs_pick.as_ref().is_some_and(|d| !shown.contains(&d.setup)) {
+    if state
+        .wcs_pick
+        .as_ref()
+        .is_some_and(|d| !shown.contains(&d.setup))
+    {
         crate::wcs_pick::pause(state); // #701: same law for the role draft
     }
 }
@@ -174,7 +205,10 @@ pub fn disarm_all(state: &mut State) {
 /// Is a Setups page row collecting axis picks?
 #[must_use]
 pub fn collecting(state: &State) -> bool {
-    state.axis_pick.as_ref().is_some_and(|d| d.picking.is_some())
+    state
+        .axis_pick
+        .as_ref()
+        .is_some_and(|d| d.picking.is_some())
 }
 
 /// Choose what `axis` is picked by, and arm its pick at once: choosing
@@ -202,7 +236,10 @@ pub fn hint_stray(state: &mut State) -> bool {
     if !state.axis_rows_shown || collecting(state) || crate::plane_pick::collecting(state) {
         return false;
     }
-    let (y, x) = state.axis_pick.as_ref().map_or((AxisBy::Edge, AxisBy::Edge), |d| (d.y_by, d.x_by));
+    let (y, x) = state
+        .axis_pick
+        .as_ref()
+        .map_or((AxisBy::Edge, AxisBy::Edge), |d| (d.y_by, d.x_by));
     let what = |b: AxisBy| match b {
         AxisBy::Edge => "edge",
         AxisBy::Points => "points",
@@ -225,12 +262,20 @@ pub fn take(state: &mut State, pick: GeoSel) {
         _ => None,
     };
     let words = camcraft_app::pick::geo_label(&state.world, &pick);
-    let Some(d) = state.axis_pick.as_mut() else { return };
+    let Some(d) = state.axis_pick.as_mut() else {
+        return;
+    };
     let Some(axis) = d.picking else { return };
     d.applied = false;
     let by = d.by(axis);
     let setup = d.setup.clone();
-    let refuse = |what: &str| format!("{setup}: {words} is {what} - {} takes {}", axis.label(), by.noun());
+    let refuse = |what: &str| {
+        format!(
+            "{setup}: {words} is {what} - {} takes {}",
+            axis.label(),
+            by.noun()
+        )
+    };
     let status = match (by, &pick.feature) {
         (AxisBy::Edge, FeatureSel::Chain(_)) => {
             d.slot(axis).picks = vec![pick];
@@ -239,7 +284,10 @@ pub fn take(state: &mut State, pick: GeoSel) {
         // #692: a round edge picked for its centre is a point; any other
         // edge is refused with the reason.
         (AxisBy::Points, FeatureSel::Chain(_)) if no_centre.is_some() => {
-            format!("{setup}: {words}: {}", no_centre.as_deref().unwrap_or_default())
+            format!(
+                "{setup}: {words}: {}",
+                no_centre.as_deref().unwrap_or_default()
+            )
         }
         (AxisBy::Points, FeatureSel::Vertex(_) | FeatureSel::Chain(_)) => {
             let picks = &mut d.slot(axis).picks;
@@ -253,7 +301,9 @@ pub fn take(state: &mut State, pick: GeoSel) {
                 axis.label()
             )
         }
-        (_, FeatureSel::Face(_) | FeatureSel::Patch(_)) => refuse("a face (a face sets no direction)"),
+        (_, FeatureSel::Face(_) | FeatureSel::Patch(_)) => {
+            refuse("a face (a face sets no direction)")
+        }
         (AxisBy::Edge, FeatureSel::Vertex(_)) => refuse("a point"),
         (_, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) => refuse("a DXF sketch pick"),
     };
@@ -280,19 +330,28 @@ pub fn point_words(world: &World, g: &GeoSel, unit: Unit) -> String {
 /// (dx, dy, dz)". Coordinates are the document frame (as modelled).
 #[must_use]
 pub fn picks_text(world: &World, picks: &[GeoSel], unit: Unit) -> String {
-    let Some(first) = picks.first() else { return "nothing picked".to_owned() };
+    let Some(first) = picks.first() else {
+        return "nothing picked".to_owned();
+    };
     let mut names: Vec<&str> = Vec::new();
     for g in picks {
         if !names.contains(&g.entity.as_str()) {
             names.push(&g.entity);
         }
     }
-    let on = names.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
+    let on = names
+        .iter()
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let at = |p: &[f64; 3]| {
         let c: Vec<String> = p.iter().map(|v| units::len(*v, unit, 3)).collect();
         format!("({})", c.join(", "))
     };
-    let coords: Vec<Vec<[f64; 3]>> = picks.iter().filter_map(|g| pick::pick_coords(world, g)).collect();
+    let coords: Vec<Vec<[f64; 3]>> = picks
+        .iter()
+        .filter_map(|g| pick::pick_coords(world, g))
+        .collect();
     let suffix = unit.suffix();
     let centre = coords.first().is_some_and(|c| c.len() == 1); // #692: a round edge's centre
     match first.feature {
@@ -301,11 +360,19 @@ pub fn picks_text(world: &World, picks: &[GeoSel], unit: Unit) -> String {
                 let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
                 let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 let dir = if l > 0.0 && l.is_finite() {
-                    format!(", along ({:.3}, {:.3}, {:.3})", d[0] / l, d[1] / l, d[2] / l)
+                    format!(
+                        ", along ({:.3}, {:.3}, {:.3})",
+                        d[0] / l,
+                        d[1] / l,
+                        d[2] / l
+                    )
                 } else {
                     String::new()
                 };
-                format!("edge on {on}, {} {suffix} long{dir}", units::len(l, unit, 3))
+                format!(
+                    "edge on {on}, {} {suffix} long{dir}",
+                    units::len(l, unit, 3)
+                )
             }
             _ => format!("edge on {on} (no longer straight or in the model - re-pick it)"),
         },
@@ -315,7 +382,11 @@ pub fn picks_text(world: &World, picks: &[GeoSel], unit: Unit) -> String {
                 1 => format!("1 of 2 points on {on}"),
                 n => format!("{n} points on {on}"),
             };
-            if pts.is_empty() { head } else { format!("{head} {} {suffix}", pts.join(" -> ")) }
+            if pts.is_empty() {
+                head
+            } else {
+                format!("{head} {} {suffix}", pts.join(" -> "))
+            }
         }
     }
 }

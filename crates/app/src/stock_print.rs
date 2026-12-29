@@ -60,20 +60,30 @@ pub fn print_of(world: &World, entity: &Entity) -> Option<GeomPrint> {
     let len = tris.len();
     let view = entity.entity_view(world);
     let memo = view
-        .try_get::<&GeomPrintMemo>(|m| (m.rev == rev && m.ptr == ptr && m.len == len).then_some(m.hash))
+        .try_get::<&GeomPrintMemo>(|m| {
+            (m.rev == rev && m.ptr == ptr && m.len == len).then_some(m.hash)
+        })
         .flatten();
     let hash = match memo {
         Some(h) => h,
         None => {
             let h = facet_hash(&tris);
-            view.set(GeomPrintMemo { rev, ptr, len, hash: h });
+            view.set(GeomPrintMemo {
+                rev,
+                ptr,
+                len,
+                hash: h,
+            });
             h
         }
     };
     let Location { pos, rot } = model::transform_of(world, entity).unwrap_or_default();
     let place = [pos.x, pos.y, pos.z, rot[0], rot[1], rot[2], rot[3]].map(f64::to_bits);
     let len64 = u64::try_from(len).unwrap_or(u64::MAX);
-    Some(GeomPrint { facets: len64, hash: fold(hash, place.into_iter().chain([len64])) })
+    Some(GeomPrint {
+        facets: len64,
+        hash: fold(hash, place.into_iter().chain([len64])),
+    })
 }
 
 /// The print as the project file writes it: `"<facets>:<hash0><hash1>"`
@@ -93,5 +103,8 @@ pub fn from_text(s: &str) -> Option<GeomPrint> {
     let facets = n.parse().ok()?;
     let a = u64::from_str_radix(h.get(..16)?, 16).ok()?;
     let b = u64::from_str_radix(h.get(16..)?, 16).ok()?;
-    Some(GeomPrint { facets, hash: [a, b] })
+    Some(GeomPrint {
+        facets,
+        hash: [a, b],
+    })
 }

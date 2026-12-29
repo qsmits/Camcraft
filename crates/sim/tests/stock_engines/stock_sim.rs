@@ -22,13 +22,15 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -131,8 +133,14 @@ fn xy_arcs_sweep_the_true_arc_whatever_the_chord_budget() {
         axis: None,
     };
     d.subtract(&m, 1.0, 2.0);
-    assert!(near(top_of(&d, 3, 3), -1.0), "the true arc cuts its midline");
-    assert!(near(top_of(&d, 4, 0), -1.0), "and the cell beside its start");
+    assert!(
+        near(top_of(&d, 3, 3), -1.0),
+        "the true arc cuts its midline"
+    );
+    assert!(
+        near(top_of(&d, 4, 0), -1.0),
+        "and the cell beside its start"
+    );
     assert!(
         near(top_of(&d, 0, 0), 2.0) && near(top_of(&d, 1, 1), 2.0),
         "the centre side beyond r stands: no sagitta band inward"
@@ -151,7 +159,10 @@ fn above_reports_the_standing_mask_as_a_region() {
     let mut d = Dexel::block(0.0, 0.0, 8.0, 8.0, 5.0, 2.0).unwrap();
     d.cut_chord(p(4.0, 4.0, 5.0), p(4.0, 4.0, 1.0), 2.5);
     let mask = d.above(2.0).unwrap();
-    assert!(mask.contains(Point2::new(1.0, 1.0)), "untouched corner stands");
+    assert!(
+        mask.contains(Point2::new(1.0, 1.0)),
+        "untouched corner stands"
+    );
     assert!(
         !mask.contains(Point2::new(4.0, 4.0)),
         "the cut disc is below the plane"
@@ -162,7 +173,10 @@ fn above_reports_the_standing_mask_as_a_region() {
         "below every top, the whole block stands"
     );
     let none = d.above(6.0).unwrap();
-    assert!(!none.contains(Point2::new(1.0, 1.0)), "above everything: empty");
+    assert!(
+        !none.contains(Point2::new(1.0, 1.0)),
+        "above everything: empty"
+    );
 }
 
 #[test]
@@ -193,7 +207,10 @@ fn measure_judges_the_footprint_and_counts_removal_from_the_stock_surface() {
     );
     // Outside the footprint the machine's world is not this verdict.
     let half = stock_sim::measure(&d, &part, &rect(0.0, 0.0, 5.0, 2.0), 1e-6);
-    assert_eq!(half.rest_cells, 8, "ten columns in range, the two cut ones rest not");
+    assert_eq!(
+        half.rest_cells, 8,
+        "ten columns in range, the two cut ones rest not"
+    );
     assert!(near(half.removed_volume, 4.5), "and both cuts lie in it");
 }
 
@@ -201,7 +218,11 @@ fn measure_judges_the_footprint_and_counts_removal_from_the_stock_surface() {
 fn part_surface_reads_the_mesh_and_names_the_air() {
     // A sloped facet interpolates; uncovered columns are -inf (air),
     // and vertical walls carry no surface at all - the caps do.
-    let facets = vec![Triangle::new(p(0.0, 0.0, 0.0), p(10.0, 0.0, 10.0), p(0.0, 10.0, 0.0))];
+    let facets = vec![Triangle::new(
+        p(0.0, 0.0, 0.0),
+        p(10.0, 0.0, 10.0),
+        p(0.0, 10.0, 0.0),
+    )];
     let part = stock_sim::part_surface(&facets, 0.0, 0.0, 2.0, 5, 5);
     assert!(near(top_of_dims(&part, 5, 1, 1), 3.0), "the plane is z = x");
     assert!(
@@ -213,7 +234,10 @@ fn part_surface_reads_the_mesh_and_names_the_air() {
     // Centers -5,-3,-1,1,3,5: inside footprint at z <= 3 only where the
     // top cap covers (|x|,|y| < 4 -> cells 1..=4); -5/5 are air.
     assert!(near(top_of_dims(&part, 6, 2, 2), 3.0), "the top cap covers");
-    assert!(part[0] == f64::NEG_INFINITY, "outside the box: air, not wall");
+    assert!(
+        part[0] == f64::NEG_INFINITY,
+        "outside the box: air, not wall"
+    );
     assert!(
         part.iter().all(|&z| z == f64::NEG_INFINITY || near(z, 3.0)),
         "a wall facet contributed no surface height anywhere"
@@ -278,12 +302,21 @@ fn degenerate_grids_and_cuts_refuse_or_ignore_cleanly() {
     // A zero-radius disc still cuts the centers it exactly covers.
     let mut d = Dexel::block(0.0, 0.0, 2.0, 2.0, 1.0, 1.0).unwrap();
     d.cut_chord(p(0.5, 0.5, 0.0), p(0.5, 0.5, 0.0), 0.0);
-    assert!(near(top_of(&d, 0, 0), 0.0), "r = 0 is a needle, not an error");
-    assert!(near(top_of(&d, 1, 0), 1.0), "and reaches no further than a point");
+    assert!(
+        near(top_of(&d, 0, 0), 0.0),
+        "r = 0 is a needle, not an error"
+    );
+    assert!(
+        near(top_of(&d, 1, 0), 1.0),
+        "and reaches no further than a point"
+    );
     // The measure's tol law: a hair of rest under tol is not rest.
     let part = vec![0.9999995; d.nx * d.ny];
     let rep = stock_sim::measure(&d, &part, &rect(0.0, 0.0, 2.0, 2.0), 1e-6);
-    assert_eq!(rep.rest_cells, 0, "sub-tol columns are cut, per the lattice law");
+    assert_eq!(
+        rep.rest_cells, 0,
+        "sub-tol columns are cut, per the lattice law"
+    );
 }
 
 // ---- M2.2d: hidden rest, the solid truth behind the height field ----
@@ -300,11 +333,36 @@ fn closed_slab(z0: f64, z1: f64) -> Vec<Triangle> {
     };
     let mut f = cap(z0);
     f.extend(cap(z1));
-    let wall = |q: [Point3; 4]| vec![Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
-    f.extend(wall([p(-6., -6., z0), p(6., -6., z0), p(6., -6., z1), p(-6., -6., z1)]));
-    f.extend(wall([p(6., -6., z0), p(6., 6., z0), p(6., 6., z1), p(6., -6., z1)]));
-    f.extend(wall([p(6., 6., z0), p(-6., 6., z0), p(-6., 6., z1), p(6., 6., z1)]));
-    f.extend(wall([p(-6., 6., z0), p(-6., -6., z0), p(-6., -6., z1), p(-6., 6., z1)]));
+    let wall = |q: [Point3; 4]| {
+        vec![
+            Triangle::new(q[0], q[1], q[2]),
+            Triangle::new(q[0], q[2], q[3]),
+        ]
+    };
+    f.extend(wall([
+        p(-6., -6., z0),
+        p(6., -6., z0),
+        p(6., -6., z1),
+        p(-6., -6., z1),
+    ]));
+    f.extend(wall([
+        p(6., -6., z0),
+        p(6., 6., z0),
+        p(6., 6., z1),
+        p(6., -6., z1),
+    ]));
+    f.extend(wall([
+        p(6., 6., z0),
+        p(-6., 6., z0),
+        p(-6., 6., z1),
+        p(6., 6., z1),
+    ]));
+    f.extend(wall([
+        p(-6., 6., z0),
+        p(-6., -6., z0),
+        p(-6., -6., z1),
+        p(-6., 6., z1),
+    ]));
     f
 }
 
@@ -312,7 +370,12 @@ fn closed_slab(z0: f64, z1: f64) -> Vec<Triangle> {
 /// fine enough that the height field itself promises near-zero rest.
 fn raster(z: f64) -> Vec<Move> {
     (0..9)
-        .map(|k| feed(p(-8.0, -5.3 + 1.4 * k as f64, z), p(8.0, -5.3 + 1.4 * k as f64, z)))
+        .map(|k| {
+            feed(
+                p(-8.0, -5.3 + 1.4 * k as f64, z),
+                p(8.0, -5.3 + 1.4 * k as f64, z),
+            )
+        })
         .collect()
 }
 
@@ -325,13 +388,20 @@ fn hidden_rest_surfaces_under_a_ceiling() {
     let mut f = closed_slab(0.0, 2.0);
     f.extend(closed_slab(9.0, 10.0));
     let rep = stock_sim::envelope_scan(&f, &raster(10.0), 3.0, 0.1).expect("scan");
-    assert!(rep.gouge_mm < 1e-9, "riding the ceiling cuts nothing deep: {}", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm < 1e-9,
+        "riding the ceiling cuts nothing deep: {}",
+        rep.gouge_mm
+    );
     assert!(
         rep.rest_mm > 7.0 && rep.rest_mm < 8.5,
         "hidden slab top reads ~8 out of reach: {}",
         rep.rest_mm
     );
-    assert!(rep.at.x.abs() <= 6.001 && rep.at.y.abs() <= 6.001, "at the shadow, not thin air");
+    assert!(
+        rep.at.x.abs() <= 6.001 && rep.at.y.abs() <= 6.001,
+        "at the shadow, not thin air"
+    );
 }
 
 #[test]
@@ -344,29 +414,72 @@ fn hidden_rest_over_budget_says_not_judged() {
     let mut f = closed_slab(0.0, 2.0);
     f.extend(closed_slab(9.0, 10.0));
     let full = stock_sim::envelope_scan(&f, &raster(10.0), 3.0, 0.1).expect("scan");
-    assert_eq!(full.hidden, stock_sim::HiddenRest::Judged, "the shipped budget judges this fixture");
+    assert_eq!(
+        full.hidden,
+        stock_sim::HiddenRest::Judged,
+        "the shipped budget judges this fixture"
+    );
     for (budget, what) in [
         // M13.1 (#24): past the holding budget the scan streams in row
         // bands, so these starve what ONE ROW needs (a row's ~128
         // claims, a row's ~50 bin headers) or the walk itself.
-        (stock_sim::ScanBudget { cells: usize::MAX, claims: 10, work: usize::MAX }, "claims"),
-        (stock_sim::ScanBudget { cells: 10, claims: usize::MAX, work: usize::MAX }, "cells"),
-        (stock_sim::ScanBudget { cells: usize::MAX, claims: usize::MAX, work: 100 }, "work"),
+        (
+            stock_sim::ScanBudget {
+                cells: usize::MAX,
+                claims: 10,
+                work: usize::MAX,
+            },
+            "claims",
+        ),
+        (
+            stock_sim::ScanBudget {
+                cells: 10,
+                claims: usize::MAX,
+                work: usize::MAX,
+            },
+            "cells",
+        ),
+        (
+            stock_sim::ScanBudget {
+                cells: usize::MAX,
+                claims: usize::MAX,
+                work: 100,
+            },
+            "work",
+        ),
     ] {
-        let rep = stock_sim::envelope_scan_within(&f, &raster(10.0), 3.0, 0.1, budget).expect("scan");
+        let rep =
+            stock_sim::envelope_scan_within(&f, &raster(10.0), 3.0, 0.1, budget).expect("scan");
         let stock_sim::HiddenRest::OverBudget { cells, claims } = rep.hidden else {
-            panic!("{what}: over budget must say unjudged, got {:?}", rep.hidden);
+            panic!(
+                "{what}: over budget must say unjudged, got {:?}",
+                rep.hidden
+            );
         };
         assert!(cells > 0, "{what}: the lattice is stated");
         if what == "claims" {
-            assert!(claims > 10, "{what}: the claim count where it stopped: {claims}");
+            assert!(
+                claims > 10,
+                "{what}: the claim count where it stopped: {claims}"
+            );
         }
-        assert!(rep.rest_mm < 7.0, "{what}: the hidden 8 mm is NOT folded in: {}", rep.rest_mm);
-        assert_eq!(rep.gouge_mm, full.gouge_mm, "{what}: the gouge half is untouched");
+        assert!(
+            rep.rest_mm < 7.0,
+            "{what}: the hidden 8 mm is NOT folded in: {}",
+            rep.rest_mm
+        );
+        assert_eq!(
+            rep.gouge_mm, full.gouge_mm,
+            "{what}: the gouge half is untouched"
+        );
         let w = camcraft_sim::verify::Warning::hidden_unjudged(&rep, 3).expect("the warning");
         assert!(w.to_string().contains("NOT JUDGED"), "{what}: {w}");
     }
-    assert_eq!(camcraft_sim::verify::Warning::hidden_unjudged(&full, 3), None, "judged says nothing");
+    assert_eq!(
+        camcraft_sim::verify::Warning::hidden_unjudged(&full, 3),
+        None,
+        "judged says nothing"
+    );
 }
 
 #[test]
@@ -377,7 +490,11 @@ fn a_flat_model_hides_nothing() {
     let f = closed_slab(0.0, 2.0);
     let rep = stock_sim::envelope_scan(&f, &raster(2.0), 3.0, 0.1).expect("scan");
     assert!(rep.gouge_mm < 1e-9, "flat ride is flush: {}", rep.gouge_mm);
-    assert!(rep.rest_mm <= 0.2, "nothing hides without a ceiling: {}", rep.rest_mm);
+    assert!(
+        rep.rest_mm <= 0.2,
+        "nothing hides without a ceiling: {}",
+        rep.rest_mm
+    );
 }
 
 #[test]
@@ -387,13 +504,21 @@ fn an_open_shell_reports_unknown_not_material() {
     // nothing, not guess a shadow.
     let f = closed_slab(0.0, 0.0001); // a plate so thin its caps coincide
     let rep = stock_sim::envelope_scan(&f, &raster(0.0), 3.0, 0.1).expect("scan");
-    assert!(rep.rest_mm <= 0.2, "thin closed plate is flat ground: {}", rep.rest_mm);
+    assert!(
+        rep.rest_mm <= 0.2,
+        "thin closed plate is flat ground: {}",
+        rep.rest_mm
+    );
     let sheet = vec![
         Triangle::new(p(-6., -6., 10.), p(6., -6., 10.), p(6., 6., 10.)),
         Triangle::new(p(-6., -6., 10.), p(6., 6., 10.), p(-6., 6., 10.)),
     ];
     let rep = stock_sim::envelope_scan(&sheet, &raster(10.0), 3.0, 0.1).expect("scan");
-    assert!(rep.rest_mm <= 0.2, "open shells hide nothing: {}", rep.rest_mm);
+    assert!(
+        rep.rest_mm <= 0.2,
+        "open shells hide nothing: {}",
+        rep.rest_mm
+    );
 }
 
 // ---- M2.3 stage A: the program-level sim ------------------------------
@@ -419,7 +544,11 @@ fn program_chains_ops_in_order() {
     // third op that finishes the margin erases the rest, and no op
     // ever erases a gouge. Rapids touch nothing anywhere.
     let cell = stock_sim::auto_cell(2.0, 10.0, 10.0);
-    let box_stock = camcraft_sim::stock::StockShape::Box { dx: 10.0, dy: 10.0, dz: 5.0 };
+    let box_stock = camcraft_sim::stock::StockShape::Box {
+        dx: 10.0,
+        dy: 10.0,
+        dz: 5.0,
+    };
     let mut d = Dexel::from_shape(&box_stock, cell).expect("box stock grid");
     let o1 = [feed(p(-3.0, 0.0, 2.0), p(2.0, 0.0, 2.0))];
     let o2 = [
@@ -435,14 +564,29 @@ fn program_chains_ops_in_order() {
         plunge(-2.5, -2.5, 1.0, 5.0),
     ];
     let ops = [
-        stock_sim::SimOp { moves: &o1, radius: 2.5, ball: false, cone: None, corner: None },
-        stock_sim::SimOp { moves: &o2, radius: 2.0, ball: false, cone: None, corner: None },
+        stock_sim::SimOp {
+            moves: &o1,
+            radius: 2.5,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
+        stock_sim::SimOp {
+            moves: &o2,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
     ];
     stock_sim::simulate(&mut d, &ops).expect("chain");
     let model = flat_top(2.0, 3.2);
     let dev = stock_sim::deviate(&d, &model, 0.01).expect("deviate");
     assert!(!dev.is_clean());
-    assert!(dev.rest_cells > 0 && dev.gouge_cells > 0, "both truths missing");
+    assert!(
+        dev.rest_cells > 0 && dev.gouge_cells > 0,
+        "both truths missing"
+    );
     // The locations ARE the point. Rest stands at a column of full
     // height - the sim's Z of 5.0 says "never reached" in numbers,
     // which is the whole content of a short traverse; the gouge
@@ -462,7 +606,10 @@ fn program_chains_ops_in_order() {
         (g_at.x + 2.5).hypot(g_at.y + 2.5) <= 2.0 + d.cell,
         "gouge located outside the plunge: {g_at:?}"
     );
-    assert!(near(r_at.z, 5.0) && near(g_at.z, 1.0), "located at the wrong depth");
+    assert!(
+        near(r_at.z, 5.0) && near(g_at.z, 1.0),
+        "located at the wrong depth"
+    );
     // And the rapid's column: the path crossed it all the way down,
     // and the grid still reads full height.
     let kc = d.col(Point2::new(4.5, 4.5)).expect("in grid");
@@ -471,15 +618,36 @@ fn program_chains_ops_in_order() {
     // the gouge still stands.
     let o3 = [feed(p(-3.2, 0.0, 2.0), p(3.2, 0.0, 2.0))];
     let ops3 = [
-        stock_sim::SimOp { moves: &o1, radius: 2.5, ball: false, cone: None, corner: None },
-        stock_sim::SimOp { moves: &o2, radius: 2.0, ball: false, cone: None, corner: None },
-        stock_sim::SimOp { moves: &o3, radius: 3.2, ball: false, cone: None, corner: None },
+        stock_sim::SimOp {
+            moves: &o1,
+            radius: 2.5,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
+        stock_sim::SimOp {
+            moves: &o2,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
+        stock_sim::SimOp {
+            moves: &o3,
+            radius: 3.2,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
     ];
     let mut d2 = Dexel::from_shape(&box_stock, cell).unwrap();
     stock_sim::simulate(&mut d2, &ops3).expect("chain 3");
     let dev2 = stock_sim::deviate(&d2, &model, 0.01).expect("deviate 2");
     assert_eq!(dev2.rest_cells, 0, "the fixer op left rest");
-    assert!(dev2.gouge_cells > 0 && !dev2.is_clean(), "a gouge never un-happens");
+    assert!(
+        dev2.gouge_cells > 0 && !dev2.is_clean(),
+        "a gouge never un-happens"
+    );
     // A program that meets the model everywhere the model EXISTS is
     // clean: a traverse wide enough to sweep the whole part face, and
     // columns of pure air outside the model carry no verdict - the
@@ -489,7 +657,13 @@ fn program_chains_ops_in_order() {
     let band = [feed(p(-3.0, 0.0, 2.0), p(3.0, 0.0, 2.0))];
     stock_sim::simulate(
         &mut d3,
-        &[stock_sim::SimOp { moves: &band, radius: 3.5, ball: false, cone: None, corner: None }],
+        &[stock_sim::SimOp {
+            moves: &band,
+            radius: 3.5,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
     )
     .expect("sweep");
     let dev3 = stock_sim::deviate(&d3, &flat_top(2.0, 3.2), 0.01).expect("deviate 3");
@@ -502,14 +676,23 @@ fn the_cylinders_world_is_air_beside_the_round() {
     // phantom material nowhere: outside columns never existed, and
     // deviation over them is NaN - no verdict, never a zero.
     let mut d = Dexel::from_shape(
-        &camcraft_sim::stock::StockShape::Cylinder { diameter: 10.0, height: 5.0 },
+        &camcraft_sim::stock::StockShape::Cylinder {
+            diameter: 10.0,
+            height: 5.0,
+        },
         0.5,
     )
     .unwrap();
     let moves = [feed(p(0.0, 0.0, 1.0), p(8.0, 0.0, 1.0))];
     stock_sim::simulate(
         &mut d,
-        &[stock_sim::SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None }],
+        &[stock_sim::SimOp {
+            moves: &moves,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
     )
     .expect("sweep");
     // The witness column the first drafts missed: it must stand in
@@ -517,7 +700,10 @@ fn the_cylinders_world_is_air_beside_the_round() {
     // the stock, real in the part, and the only honest answer there
     // is no answer.
     let far = d.col(Point2::new(4.2, 4.2)).expect("in bbox"); // center (4.25,4.25): 6.01 off-axis
-    assert!(d.top_at(far) == f64::NEG_INFINITY, "air beside the round was cut");
+    assert!(
+        d.top_at(far) == f64::NEG_INFINITY,
+        "air beside the round was cut"
+    );
     let on = d.col(Point2::new(3.0, 0.0)).expect("in grid");
     assert!(near(d.top_at(on), 1.0), "in reach and in material: cut");
     let dev = stock_sim::deviate(&d, &flat_top(2.0, 4.7), 0.01).expect("deviate");
@@ -539,47 +725,104 @@ fn model_stock_stocks_the_model_itself() {
     let moves = [plunge(0.0, 0.0, 1.0, 5.0)];
     stock_sim::simulate(
         &mut d,
-        &[stock_sim::SimOp { moves: &moves, radius: 1.0, ball: false, cone: None, corner: None }],
+        &[stock_sim::SimOp {
+            moves: &moves,
+            radius: 1.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
     )
     .expect("cut");
     assert!(near(d.top_at(inside), 1.0));
     // Refusals, before any subtraction: empty, flat in XY, non-finite.
     assert!(Dexel::from_facets(&[], 0.5).is_err());
-    let pin = vec![Triangle::new(p(1.0, 1.0, 0.0), p(1.0, 1.0, 5.0), p(1.0, 1.0, 2.0))];
+    let pin = vec![Triangle::new(
+        p(1.0, 1.0, 0.0),
+        p(1.0, 1.0, 5.0),
+        p(1.0, 1.0, 2.0),
+    )];
     assert!(Dexel::from_facets(&pin, 0.5).is_err());
-    let bad = vec![Triangle::new(p(0.0, 0.0, 0.0), p(f64::NAN, 1.0, 0.0), p(0.0, 1.0, 0.0))];
+    let bad = vec![Triangle::new(
+        p(0.0, 0.0, 0.0),
+        p(f64::NAN, 1.0, 0.0),
+        p(0.0, 1.0, 0.0),
+    )];
     assert!(Dexel::from_facets(&bad, 0.5).is_err());
     assert!(matches!(
-        Dexel::from_shape(&camcraft_sim::stock::StockShape::FromModel { source: "m".into() }, 0.5),
+        Dexel::from_shape(
+            &camcraft_sim::stock::StockShape::FromModel { source: "m".into() },
+            0.5
+        ),
         Err(StockError::Invalid(_))
     ));
     // And the shape's own degeneracies refuse like the block's do.
-    assert!(Dexel::from_shape(
-        &camcraft_sim::stock::StockShape::Box { dx: 0.0, dy: 4.0, dz: 4.0 },
-        0.5
-    )
-    .is_err());
+    assert!(
+        Dexel::from_shape(
+            &camcraft_sim::stock::StockShape::Box {
+                dx: 0.0,
+                dy: 4.0,
+                dz: 4.0
+            },
+            0.5
+        )
+        .is_err()
+    );
 }
 
 #[test]
 fn simulate_refuses_before_touching_anything() {
     // A half-run grid that looks like a sim is the silent wrong
     // answer wearing a lab coat: validation happens op by op, first.
-    let box_stock = camcraft_sim::stock::StockShape::Box { dx: 10.0, dy: 10.0, dz: 5.0 };
+    let box_stock = camcraft_sim::stock::StockShape::Box {
+        dx: 10.0,
+        dy: 10.0,
+        dz: 5.0,
+    };
     let mut d = Dexel::from_shape(&box_stock, 0.5).unwrap();
     let before = d.clone();
     let bad_moves = [plunge(0.0, 0.0, f64::NAN, 5.0)];
-    let ops = [stock_sim::SimOp { moves: &bad_moves, radius: 2.0, ball: false, cone: None, corner: None }];
+    let ops = [stock_sim::SimOp {
+        moves: &bad_moves,
+        radius: 2.0,
+        ball: false,
+        cone: None,
+        corner: None,
+    }];
     assert!(stock_sim::simulate(&mut d, &ops).is_err());
     assert_eq!(d, before, "the refusal cut anyway");
     let good = [plunge(0.0, 0.0, 1.0, 5.0)];
     let ops = [
-        stock_sim::SimOp { moves: &good, radius: 2.0, ball: false, cone: None, corner: None },
-        stock_sim::SimOp { moves: &bad_moves, radius: 2.0, ball: false, cone: None, corner: None },
+        stock_sim::SimOp {
+            moves: &good,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
+        stock_sim::SimOp {
+            moves: &bad_moves,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
     ];
-    assert!(stock_sim::simulate(&mut d, &ops).is_err(), "op 2's poison ran the program");
-    assert_eq!(d, before, "a refused program left its first op cut into the stock");
-    let ops = [stock_sim::SimOp { moves: &good, radius: 0.0, ball: false, cone: None, corner: None }];
+    assert!(
+        stock_sim::simulate(&mut d, &ops).is_err(),
+        "op 2's poison ran the program"
+    );
+    assert_eq!(
+        d, before,
+        "a refused program left its first op cut into the stock"
+    );
+    let ops = [stock_sim::SimOp {
+        moves: &good,
+        radius: 0.0,
+        ball: false,
+        cone: None,
+        corner: None,
+    }];
     assert!(stock_sim::simulate(&mut d, &ops).is_err());
 }
 
@@ -589,7 +832,10 @@ fn the_lattice_law_is_one_law() {
     // a 100 um floor, grown to keep any span under 1024 columns.
     assert!(near(stock_sim::auto_cell(2.0, 10.0, 10.0), 0.25));
     assert!(near(stock_sim::auto_cell(8192.0, 1.0, 1.0), 1024.0));
-    assert!(stock_sim::auto_cell(1e-9, 1e-6, 1e-6) >= 1e-4, "dust sank below the floor");
+    assert!(
+        stock_sim::auto_cell(1e-9, 1e-6, 1e-6) >= 1e-4,
+        "dust sank below the floor"
+    );
     assert!(
         stock_sim::auto_cell(2.0, 2046.0, 1.0) >= 2.0,
         "a stadium kept a tool-sized grid"
@@ -602,7 +848,10 @@ fn the_sim_is_deterministic_including_its_nans() {
     // program must agree to the bit, NaN patterns included.
     let run = || {
         let mut d = Dexel::from_shape(
-            &camcraft_sim::stock::StockShape::Cylinder { diameter: 10.0, height: 5.0 },
+            &camcraft_sim::stock::StockShape::Cylinder {
+                diameter: 10.0,
+                height: 5.0,
+            },
             0.4,
         )
         .unwrap();
@@ -611,8 +860,20 @@ fn the_sim_is_deterministic_including_its_nans() {
         stock_sim::simulate(
             &mut d,
             &[
-                stock_sim::SimOp { moves: &m1, radius: 1.5, ball: false, cone: None, corner: None },
-                stock_sim::SimOp { moves: &m2, radius: 1.0, ball: true, cone: None, corner: None },
+                stock_sim::SimOp {
+                    moves: &m1,
+                    radius: 1.5,
+                    ball: false,
+                    cone: None,
+                    corner: None,
+                },
+                stock_sim::SimOp {
+                    moves: &m2,
+                    radius: 1.0,
+                    ball: true,
+                    cone: None,
+                    corner: None,
+                },
             ],
         )
         .unwrap();
@@ -637,8 +898,15 @@ fn the_sim_is_deterministic_including_its_nans() {
 fn an_untouched_grid_costs_zero_tiles() {
     let d = Dexel::block(-100.0, -100.0, 100.0, 100.0, 5.0, 0.5).unwrap();
     assert_eq!(d.cells(), 400 * 400);
-    assert_eq!(d.tiles_allocated(), 0, "untouched lattice is a fact about stock_z, not 4 MiB");
-    assert!(d.tops().all(|z| near(z, 5.0)), "and every cell still answers it");
+    assert_eq!(
+        d.tiles_allocated(),
+        0,
+        "untouched lattice is a fact about stock_z, not 4 MiB"
+    );
+    assert!(
+        d.tops().all(|z| near(z, 5.0)),
+        "and every cell still answers it"
+    );
     // Reading past the end answers NaN - never the old index panic.
     assert!(d.top_at(d.cells() + 7).is_nan());
 }
@@ -651,7 +919,13 @@ fn a_cut_pays_only_the_tiles_it_reaches() {
     let m = [plunge(-4.0, -4.0, 1.0, 2.0)];
     stock_sim::simulate(
         &mut d,
-        &[stock_sim::SimOp { moves: &m, radius: 3.0, ball: false, cone: None, corner: None }],
+        &[stock_sim::SimOp {
+            moves: &m,
+            radius: 3.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
     )
     .expect("sweep");
     assert!(
@@ -665,7 +939,10 @@ fn a_cut_pays_only_the_tiles_it_reaches() {
     assert!(near(d.top_at(at), 1.0), "the plunge's own column");
     let far = d.col(Point2::new(99.75, 99.75)).unwrap();
     assert!(near(d.top_at(far), 5.0), "the corner of the world");
-    assert!(d.tops().all(|z| near(z, 1.0) || near(z, 5.0)), "no third answer");
+    assert!(
+        d.tops().all(|z| near(z, 1.0) || near(z, 5.0)),
+        "no third answer"
+    );
 }
 
 #[test]
@@ -677,28 +954,51 @@ fn equality_reads_values_not_bytes() {
     let m = [plunge(0.0, 0.0, 5.0, 6.0)];
     stock_sim::simulate(
         &mut d,
-        &[stock_sim::SimOp { moves: &m, radius: 3.0, ball: false, cone: None, corner: None }],
+        &[stock_sim::SimOp {
+            moves: &m,
+            radius: 3.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
     )
     .expect("sweep");
-    assert_eq!(d.tiles_allocated(), 0, "a cut to the standing height is not a cut");
+    assert_eq!(
+        d.tiles_allocated(),
+        0,
+        "a cut to the standing height is not a cut"
+    );
     assert_eq!(d, fresh, "equal grids answer equal numbers");
     // And the fill law un-cuts everything back into nothing:
     let m = [plunge(0.0, 0.0, 1.0, 2.0)];
     stock_sim::simulate(
         &mut d,
-        &[stock_sim::SimOp { moves: &m, radius: 3.0, ball: false, cone: None, corner: None }],
+        &[stock_sim::SimOp {
+            moves: &m,
+            radius: 3.0,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
     )
     .expect("cut");
     assert!(d.tiles_allocated() > 0, "a real cut paid a real tile");
     d.fill(5.0);
-    assert_eq!(d.tiles_allocated(), 0, "fill to the stock face is representable as nothing");
+    assert_eq!(
+        d.tiles_allocated(),
+        0,
+        "fill to the stock face is representable as nothing"
+    );
     assert_eq!(d, fresh);
 }
 
 #[test]
 fn the_cylinder_masks_air_by_tiles() {
     let d = Dexel::from_shape(
-        &camcraft_sim::stock::StockShape::Cylinder { diameter: 100.0, height: 5.0 },
+        &camcraft_sim::stock::StockShape::Cylinder {
+            diameter: 100.0,
+            height: 5.0,
+        },
         0.5,
     )
     .unwrap();
@@ -708,12 +1008,21 @@ fn the_cylinder_masks_air_by_tiles() {
     let core = d.col(Point2::new(0.0, 0.0)).unwrap();
     assert!(near(d.top_at(core), 5.0));
     let corner = d.col(Point2::new(49.9, 49.9)).unwrap(); // 70.6 off-axis
-    assert!(d.top_at(corner) == f64::NEG_INFINITY, "the bbox corner stands as material");
-    assert!(d.tiles_allocated() < 16, "the middle tile was never even written");
+    assert!(
+        d.top_at(corner) == f64::NEG_INFINITY,
+        "the bbox corner stands as material"
+    );
+    assert!(
+        d.tiles_allocated() < 16,
+        "the middle tile was never even written"
+    );
     // The ring keeps the old hypot law: first air out, last material
     // in, cell centers strictly past the radius are air.
     let just_in = d.col(Point2::new(49.75, 0.0)).unwrap(); // center 49.75
-    assert!(near(d.top_at(just_in), 5.0), "49.75 stands inside the 50.0 round");
+    assert!(
+        near(d.top_at(just_in), 5.0),
+        "49.75 stands inside the 50.0 round"
+    );
 }
 
 #[test]
@@ -726,7 +1035,10 @@ fn model_stock_collapses_uniform_runs() {
     assert!(near(d.top_at(core), 5.0), "the mesh's top stands");
     let air = d.col(Point2::new(-40.4, -40.4)).unwrap(); // margin cell
     assert!(d.top_at(air) == f64::NEG_INFINITY, "the margin is air");
-    assert!(d.tiles_allocated() < 9, "the mesh's own face costs no per-cell memory");
+    assert!(
+        d.tiles_allocated() < 9,
+        "the mesh's own face costs no per-cell memory"
+    );
 }
 
 #[test]
@@ -745,7 +1057,13 @@ fn the_cone_atom_leaves_the_face_the_chamfer_promised() {
     let wall_x = 9.0; // the corner depth the kernel posts for top 5,
     let corner_z = 3.0; // width 2 at 45 degrees: 5 - 2 * tan(45).
     let o = [feed(p(wall_x, 1.0, corner_z), p(wall_x, 9.0, corner_z))];
-    let ops = [stock_sim::SimOp { moves: &o, radius: 3.0, ball: false, cone: Some(1.0), corner: None }];
+    let ops = [stock_sim::SimOp {
+        moves: &o,
+        radius: 3.0,
+        ball: false,
+        cone: Some(1.0),
+        corner: None,
+    }];
     stock_sim::simulate(&mut d, &ops).expect("cone op");
     // Row whose centers stand on the traverse: iy = 5 reads y = 5.5.
     for ix in 0..d.nx {
@@ -756,7 +1074,10 @@ fn the_cone_atom_leaves_the_face_the_chamfer_promised() {
             "column {ix} (|d| = {dist}) reads {}, the face says {want}",
             top_of(&d, ix, 5)
         );
-        assert!(top_of(&d, ix, 5) >= corner_z - 1e-9, "a gouge below the corner at column {ix}");
+        assert!(
+            top_of(&d, ix, 5) >= corner_z - 1e-9,
+            "a gouge below the corner at column {ix}"
+        );
     }
     // The slope in numbers: inside the reach, every cell steps one
     // cell's height - tan(45) read across the grid.
@@ -764,7 +1085,11 @@ fn the_cone_atom_leaves_the_face_the_chamfer_promised() {
         let a = top_of(&d, ix, 5);
         let b = top_of(&d, ix + 1, 5);
         if a < 4.9 && b < 4.9 {
-            assert!((a - b).abs() <= 1.0 + 0.3, "the face steepened or flattened between {ix} and {}", ix + 1);
+            assert!(
+                (a - b).abs() <= 1.0 + 0.3,
+                "the face steepened or flattened between {ix} and {}",
+                ix + 1
+            );
         }
     }
 }

@@ -28,8 +28,15 @@ pub(super) struct Branch {
 
 /// The distance of `q` from the edge of `room`.
 pub(super) fn radius_at(room: &Region, q: Point2) -> f64 {
-    let edges = |pts: &[Point2]| (0..pts.len()).map(|i| point_segment_distance(q, pts[i], pts[(i + 1) % pts.len()])).fold(f64::INFINITY, f64::min);
-    room.loops().iter().map(|l| edges(l.points())).fold(f64::INFINITY, f64::min)
+    let edges = |pts: &[Point2]| {
+        (0..pts.len())
+            .map(|i| point_segment_distance(q, pts[i], pts[(i + 1) % pts.len()]))
+            .fold(f64::INFINITY, f64::min)
+    };
+    room.loops()
+        .iter()
+        .map(|l| edges(l.points()))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// The distance from `q` to the closed loop `pts`, the edge and the point.
@@ -39,7 +46,11 @@ pub(super) fn nearest(pts: &[Point2], q: Point2) -> Option<(f64, usize, Point2)>
             let (a, b) = (pts[k], pts[(k + 1) % pts.len()]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let l = dx * dx + dy * dy;
-            let t = if l > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if l > 0.0 {
+                (((q.x - a.x) * dx + (q.y - a.y) * dy) / l).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let foot = Point2::new(a.x + t * dx, a.y + t * dy);
             ((foot.x - q.x).hypot(foot.y - q.y), k, foot)
         })
@@ -54,10 +65,15 @@ fn same(a: Point2, b: Point2) -> bool {
 fn dense(pts: &[Point2]) -> Vec<Point2> {
     let mut out: Vec<Point2> = pts.first().copied().into_iter().collect();
     for w in pts.windows(2) {
-        let n = ((w[1].x - w[0].x).hypot(w[1].y - w[0].y) / PITCH).ceil().clamp(1.0, 1e6) as usize;
+        let n = ((w[1].x - w[0].x).hypot(w[1].y - w[0].y) / PITCH)
+            .ceil()
+            .clamp(1.0, 1e6) as usize;
         out.extend((1..n).map(|i| {
             let t = i as f64 / n as f64;
-            Point2::new(w[0].x + t * (w[1].x - w[0].x), w[0].y + t * (w[1].y - w[0].y))
+            Point2::new(
+                w[0].x + t * (w[1].x - w[0].x),
+                w[0].y + t * (w[1].y - w[0].y),
+            )
         }));
         out.push(w[1]);
     }
@@ -71,7 +87,12 @@ pub(super) fn branches(room: &Region) -> Result<(Point2, Vec<Branch>), GenError>
     let mut widest: Option<(f64, usize, usize)> = None;
     for c in &axis.curves {
         let mut pts = c.points.clone();
-        if c.closed && let Some(first) = pts.first().copied().filter(|f| pts.last().is_some_and(|l| !same(*f, *l))) {
+        if c.closed
+            && let Some(first) = pts
+                .first()
+                .copied()
+                .filter(|f| pts.last().is_some_and(|l| !same(*f, *l)))
+        {
             pts.push(first);
         }
         for (i, d) in c.radii.iter().enumerate() {
@@ -87,7 +108,10 @@ pub(super) fn branches(room: &Region) -> Result<(Point2, Vec<Branch>), GenError>
     let line = lines.swap_remove(k);
     let seed = line[i];
     // The curve with the seed is cut in two there; both halves start at it.
-    let closed = line.first().zip(line.last()).is_some_and(|(a, b)| same(*a, *b));
+    let closed = line
+        .first()
+        .zip(line.last())
+        .is_some_and(|(a, b)| same(*a, *b));
     if closed {
         let n = line.len() - 1;
         lines.push((0..=n).map(|j| line[(i + j) % n]).collect());
@@ -102,7 +126,9 @@ pub(super) fn branches(room: &Region) -> Result<(Point2, Vec<Branch>), GenError>
     let mut open = vec![seed];
     let mut at = seed;
     while let Some(node) = open.last().copied() {
-        let next = lines.iter().position(|l| l.first().is_some_and(|q| same(*q, node)) || l.last().is_some_and(|q| same(*q, node)));
+        let next = lines.iter().position(|l| {
+            l.first().is_some_and(|q| same(*q, node)) || l.last().is_some_and(|q| same(*q, node))
+        });
         let Some(n) = next else {
             open.pop();
             continue;
@@ -114,10 +140,15 @@ pub(super) fn branches(room: &Region) -> Result<(Point2, Vec<Branch>), GenError>
         let goes_on = same(at, node);
         at = line.last().copied().unwrap_or(node);
         open.push(at);
-        out.push(Branch { line: dense(&line), goes_on });
+        out.push(Branch {
+            line: dense(&line),
+            goes_on,
+        });
     }
     if !lines.is_empty() {
-        return Err(refuse("is refused: the centre line of the pocket is not one piece"));
+        return Err(refuse(
+            "is refused: the centre line of the pocket is not one piece",
+        ));
     }
     Ok((seed, out))
 }

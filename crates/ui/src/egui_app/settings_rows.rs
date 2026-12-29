@@ -13,7 +13,12 @@ use solidcraft_ui_kit::settings_search as search;
 
 /// Draw `add` as the row `label` (with its `help`): hidden while a search
 /// runs and the row does not match, a search result when it does.
-pub(crate) fn row<R>(ui: &mut Ui, label: &str, help: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(crate) fn row<R>(
+    ui: &mut Ui,
+    label: &str,
+    help: Option<&str>,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
     let Some(gate) = search::block_gate(ui, label, help) else {
         let (out, rect) = drawn(ui, add);
         // After a search opened this row, scroll to it and outline it.
@@ -45,7 +50,12 @@ const BLOCK_LABEL_W: f32 = 200.0;
 /// on the left, the control on the right, searched and followed by the kit.
 /// The kit's `checkbox` with an empty label takes this row's label as its
 /// name.
-pub(crate) fn block<R>(ui: &mut Ui, label: &str, help: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(crate) fn block<R>(
+    ui: &mut Ui,
+    label: &str,
+    help: Option<&str>,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
     solidcraft_ui_kit::settings_block_hint(ui, label, help, BLOCK_LABEL_W, add)
 }
 

@@ -67,18 +67,33 @@ pub(super) struct Thin {
 impl Thin {
     /// Read one level: `s` is the standing area in the discs' reach,
     /// `standing` what the residue law kept of it.
-    pub(super) fn read(&mut self, s: &Region, standing: &Region, mask: &Columns<'_>, z: f64) -> Result<(), GenError> {
+    pub(super) fn read(
+        &mut self,
+        s: &Region,
+        standing: &Region,
+        mask: &Columns<'_>,
+        z: f64,
+    ) -> Result<(), GenError> {
         let cell = mask.cell();
         let f = NOISE * cell;
         if !(f.is_finite() && f > 0.0) || s.is_empty() {
             return Ok(());
         }
         let seen = s.offset_sharp(-f)?.offset_sharp(f)?;
-        let dropped = if standing.is_empty() { seen } else { seen.difference(standing)? };
+        let dropped = if standing.is_empty() {
+            seen
+        } else {
+            seen.difference(standing)?
+        };
         // The difference leaves rims thinner than the noise: open again.
         let thin = dropped.offset_sharp(-f)?.offset_sharp(f)?;
         // Only a piece of some length is a sliver: see [`MIN_CELLS`].
-        let long: Vec<_> = thin.loops().iter().filter(|l| l.area() >= MIN_CELLS * cell * cell).cloned().collect();
+        let long: Vec<_> = thin
+            .loops()
+            .iter()
+            .filter(|l| l.area() >= MIN_CELLS * cell * cell)
+            .cloned()
+            .collect();
         if long.is_empty() {
             return Ok(());
         }
@@ -98,12 +113,23 @@ impl Thin {
         if self.zs.is_empty() {
             return None;
         }
-        let mut list: Vec<String> = self.zs.iter().take(MAX_NAMED).map(|&z| format!("Z{}", mm(z))).collect();
+        let mut list: Vec<String> = self
+            .zs
+            .iter()
+            .take(MAX_NAMED)
+            .map(|&z| format!("Z{}", mm(z)))
+            .collect();
         if self.zs.len() > MAX_NAMED {
             list.push(format!("and {} more", self.zs.len() - MAX_NAMED));
         }
         let tall = self.worst.as_ref().map_or_else(String::new, |t| {
-            format!(" The tallest read stands {} mm over Z{} near X{} Y{}.", mm(t.h), mm(t.z), mm(t.at.x), mm(t.at.y))
+            format!(
+                " The tallest read stands {} mm over Z{} near X{} Y{}.",
+                mm(t.h),
+                mm(t.z),
+                mm(t.at.x),
+                mm(t.at.y)
+            )
         });
         Some(format!(
             "{THIN_REST}: stock under {} mm wide (two {} mm cells of the stock lattice) reads like the lattice's \
@@ -130,7 +156,11 @@ fn tallest(thin: &Region, mask: &Columns<'_>, z: f64) -> Option<Tall> {
     // A clamped column index: a non-finite or negative read is column 0.
     let idx = |v: f64, n: usize| -> usize {
         let i = (v / cell).floor();
-        if i.is_finite() && i > 0.0 { (i as usize).min(n.saturating_sub(1)) } else { 0 }
+        if i.is_finite() && i > 0.0 {
+            (i as usize).min(n.saturating_sub(1))
+        } else {
+            0
+        }
     };
     let (x0, x1) = (idx(lo.x - o.x, mask.nx()), idx(hi.x - o.x, mask.nx()));
     let (y0, y1) = (idx(lo.y - o.y, mask.ny()), idx(hi.y - o.y, mask.ny()));

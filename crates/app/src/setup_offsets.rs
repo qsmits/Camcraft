@@ -54,7 +54,8 @@ pub fn table(world: &World, setup: Option<&str>) -> Result<WorkOffsets, String> 
 /// so a frame that names the offset does no file I/O.
 pub fn table_of(post: &PostRef) -> Result<WorkOffsets, String> {
     if let PostRef::File(path) = post
-        && crate::session_files::post_text(path).is_none() && !crate::posting::job::using_script_snapshot()
+        && crate::session_files::post_text(path).is_none()
+        && !crate::posting::job::using_script_snapshot()
     {
         return file_table(path, post);
     }
@@ -90,7 +91,9 @@ fn stamp_of(path: &str) -> Stamp {
 /// name as before, until the stamp changes.
 fn file_table(path: &str, post: &PostRef) -> Result<WorkOffsets, String> {
     let files = FILES.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut map = files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut map = files
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(e) = map.get(path)
         && e.checked.is_some_and(|t| t.elapsed() < RESTAT)
     {
@@ -108,7 +111,15 @@ fn file_table(path: &str, post: &PostRef) -> Result<WorkOffsets, String> {
     if map.len() >= CACHE_CAP {
         map.clear();
     }
-    map.insert(path.to_owned(), FileEntry { stamp, checked: Some(Instant::now()), reads, table: table.clone() });
+    map.insert(
+        path.to_owned(),
+        FileEntry {
+            stamp,
+            checked: Some(Instant::now()),
+            reads,
+            table: table.clone(),
+        },
+    );
     table
 }
 
@@ -118,7 +129,11 @@ fn file_table(path: &str, post: &PostRef) -> Result<WorkOffsets, String> {
 #[must_use]
 pub fn file_reads(path: &str) -> usize {
     let Some(files) = FILES.get() else { return 0 };
-    files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(path).map_or(0, |e| e.reads)
+    files
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(path)
+        .map_or(0, |e| e.reads)
 }
 
 /// Make every memoised file post look at its stamp at the next ask, as
@@ -126,7 +141,11 @@ pub fn file_reads(path: &str) -> usize {
 #[doc(hidden)]
 pub fn expire_file_stamps() {
     if let Some(files) = FILES.get() {
-        for e in files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values_mut() {
+        for e in files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values_mut()
+        {
             e.checked = None;
         }
     }
@@ -139,11 +158,17 @@ pub fn table_for(label: &str, text: &str) -> Result<WorkOffsets, String> {
     text.hash(&mut h);
     let key = h.finish();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(hit) = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key) {
+    if let Some(hit) = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&key)
+    {
         return hit.clone();
     }
     let read = work_offset::work_offsets(text).map_err(|e| format!("post {label}: {e}"));
-    let mut map = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut map = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     // A bounded memo: a session edits few post files, but each edit is
     // a new key - never let the map grow without end.
     if map.len() >= CACHE_CAP {
@@ -163,7 +188,10 @@ fn legacy() -> WorkOffsets {
     WorkOffsets {
         indexed: false,
         max: work_offset::DEFAULT_MAX,
-        names: work_offset::LEGACY_WORDS.iter().map(|w| (*w).to_owned()).collect(),
+        names: work_offset::LEGACY_WORDS
+            .iter()
+            .map(|w| (*w).to_owned())
+            .collect(),
     }
 }
 
@@ -218,7 +246,9 @@ pub fn entry_label(t: &WorkOffsets, n: u32) -> String {
 pub fn parse_index(v: &serde_json::Value) -> Result<u32, String> {
     let top = u32::try_from(MAX_SLOT).map_or(u32::MAX, |m| m.saturating_add(1));
     let bad = || {
-        format!("work offset must be a whole number 1 to {top}, or one of the words G54-G59 (offsets 1-6), got {v}")
+        format!(
+            "work offset must be a whole number 1 to {top}, or one of the words G54-G59 (offsets 1-6), got {v}"
+        )
     };
     match v {
         serde_json::Value::Number(n) => n
@@ -244,7 +274,9 @@ pub fn wcs_name(world: &World, setup: Option<&str>) -> String {
 /// that still speak words (MCP, slice 3 widens it).
 #[must_use]
 pub fn legacy_slot(word: &str) -> Option<usize> {
-    work_offset::LEGACY_WORDS.iter().position(|w| w.eq_ignore_ascii_case(word.trim()))
+    work_offset::LEGACY_WORDS
+        .iter()
+        .position(|w| w.eq_ignore_ascii_case(word.trim()))
 }
 
 /// Can the setup's own post express offset `n`? `Err` is the refusal,

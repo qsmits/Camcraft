@@ -72,7 +72,12 @@ pub(crate) use callbacks::CALLBACK_GUARDS_JS;
 /// (`Function.prototype.call`, `Map.prototype.forEach`, a `toString`): there
 /// only the loop limit of each call applies. The list of these is in
 /// `docs/decisions/8430-post-js-callback-budget.md`.
-pub(crate) fn eval_top_level(ctx: &mut Context, cps: &str, limit: u64, spent: &mut u64) -> Result<(), PostError> {
+pub(crate) fn eval_top_level(
+    ctx: &mut Context,
+    cps: &str,
+    limit: u64,
+    spent: &mut u64,
+) -> Result<(), PostError> {
     let failed = |e: boa_engine::JsError| PostError::Script(format!("{e}"));
     let source = Source::from_bytes(cps.as_bytes()).with_path(Path::new("user.cps"));
     let script = boa_engine::Script::parse(source, None, ctx).map_err(failed)?;
@@ -86,7 +91,9 @@ pub(crate) fn eval_top_level(ctx: &mut Context, cps: &str, limit: u64, spent: &m
                 used = used.saturating_add(u64::from(SLICE));
                 *spent = spent.saturating_add(u64::from(SLICE));
                 if used >= limit {
-                    return Err(PostError::Script(format!("post script exceeded the evaluation limit of {limit} steps")));
+                    return Err(PostError::Script(format!(
+                        "post script exceeded the evaluation limit of {limit} steps"
+                    )));
                 }
             }
         }
@@ -112,16 +119,27 @@ impl HostHooks for NoDynamicCode {
     }
 }
 
-pub(crate) fn check_bytes(kind: &str, items: &[String], per_item: usize, total_cap: usize, op: Option<&str>) -> Result<(), PostError> {
+pub(crate) fn check_bytes(
+    kind: &str,
+    items: &[String],
+    per_item: usize,
+    total_cap: usize,
+    op: Option<&str>,
+) -> Result<(), PostError> {
     let suffix = op.map_or_else(String::new, |o| format!(", operation {o}"));
     let mut total = 0usize;
     for item in items {
         if item.len() > per_item {
-            return Err(PostError::Script(format!("{kind} byte limit exceeded: item limit {per_item}, reached {}{suffix}", item.len())));
+            return Err(PostError::Script(format!(
+                "{kind} byte limit exceeded: item limit {per_item}, reached {}{suffix}",
+                item.len()
+            )));
         }
         total = total.saturating_add(item.len());
         if total > total_cap {
-            return Err(PostError::Script(format!("{kind} byte limit exceeded: limit {total_cap}, reached {total}{suffix}")));
+            return Err(PostError::Script(format!(
+                "{kind} byte limit exceeded: limit {total_cap}, reached {total}{suffix}"
+            )));
         }
     }
     Ok(())

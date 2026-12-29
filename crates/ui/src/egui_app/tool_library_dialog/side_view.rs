@@ -95,16 +95,31 @@ pub(super) fn draw(ui: &mut Ui, m: &ToolModel, u: Unit, size: Vec2, show: Show) 
         return;
     };
     DRAWN.with(|d| d.set((d.get().0.saturating_add(1), inner.size())));
-    painter.text(rect.right_top() + Vec2::new(-6.0, 6.0), Align2::RIGHT_TOP, format!("{TO_SCALE} · {}", u.suffix()), font(), note_ink());
+    painter.text(
+        rect.right_top() + Vec2::new(-6.0, 6.0),
+        Align2::RIGHT_TOP,
+        format!("{TO_SCALE} · {}", u.suffix()),
+        font(),
+        note_ink(),
+    );
     if show.flutes {
         flutes(&painter, &s, m);
     }
-    let mut labels = Labels { bounds: rect, placed: Vec::new() };
+    let mut labels = Labels {
+        bounds: rect,
+        placed: Vec::new(),
+    };
     if nose {
         spindle_nose(&painter, &mut labels, &s, m, rect.top() + 4.0);
     }
     if show.dims {
-        painter.text(rect.min + Vec2::new(6.0, 6.0), Align2::LEFT_TOP, format!("dimensions in {}", u.suffix()), font(), note_ink());
+        painter.text(
+            rect.min + Vec2::new(6.0, 6.0),
+            Align2::LEFT_TOP,
+            format!("dimensions in {}", u.suffix()),
+            font(),
+            note_ink(),
+        );
         dims(&painter, &mut labels, &s, m, u, show.holder);
     }
 }
@@ -114,7 +129,11 @@ pub(super) fn draw(ui: &mut Ui, m: &ToolModel, u: Unit, size: Vec2, show: Show) 
 fn flutes(p: &Painter, s: &Scale, m: &ToolModel) {
     let stroke = Stroke::new(1.0, tool_ground());
     for line in &m.flute_lines {
-        let pts: Vec<Pos2> = line.iter().map(|&(z, x)| s.at(z, x)).filter(|q| q.x.is_finite() && q.y.is_finite()).collect();
+        let pts: Vec<Pos2> = line
+            .iter()
+            .map(|&(z, x)| s.at(z, x))
+            .filter(|q| q.x.is_finite() && q.y.is_finite())
+            .collect();
         if pts.len() > 1 {
             p.add(Shape::line(pts, stroke));
         }
@@ -136,22 +155,57 @@ fn spindle_nose(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, top:
     if ![face, l, r, top].iter().all(|v| v.is_finite()) || r - l < 4.0 {
         return;
     }
-    let corners = [Pos2::new(l, face), Pos2::new(l, top), Pos2::new(r, top), Pos2::new(r, face), Pos2::new(l, face)];
-    p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, note_ink()), 4.0, 3.0));
+    let corners = [
+        Pos2::new(l, face),
+        Pos2::new(l, top),
+        Pos2::new(r, top),
+        Pos2::new(r, face),
+        Pos2::new(l, face),
+    ];
+    p.extend(Shape::dashed_line(
+        &corners,
+        Stroke::new(1.0, note_ink()),
+        4.0,
+        3.0,
+    ));
     // Beside the outline; inside it where the drawing has no room beside it,
     // so the word never crosses the dashed line.
-    let word = p.layout_no_wrap(NOSE.to_owned(), font(), note_ink()).size().x;
-    let (x, align) = if r + 12.0 + word <= labels.bounds.right() { (r + 10.0, Align2::LEFT_CENTER) } else { (r - 6.0, Align2::RIGHT_CENTER) };
+    let word = p
+        .layout_no_wrap(NOSE.to_owned(), font(), note_ink())
+        .size()
+        .x;
+    let (x, align) = if r + 12.0 + word <= labels.bounds.right() {
+        (r + 10.0, Align2::LEFT_CENTER)
+    } else {
+        (r - 6.0, Align2::RIGHT_CENTER)
+    };
     labels.put(p, Pos2::new(x, (top + face) * 0.5), align, NOSE.to_owned());
     // A long name can sit above the outline if it clears the unit labels.
-    let room = |name: &str| l - 6.0 - p.layout_no_wrap(name.to_owned(), font(), note_ink()).size().x >= labels.bounds.left();
+    let room = |name: &str| {
+        l - 6.0
+            - p.layout_no_wrap(name.to_owned(), font(), note_ink())
+                .size()
+                .x
+            >= labels.bounds.left()
+    };
     if let Some(name) = m.holder_name.as_ref().filter(|n| room(n)) {
-        labels.put(p, Pos2::new(l - 4.0, (top + face) * 0.5), Align2::RIGHT_CENTER, name.clone());
+        labels.put(
+            p,
+            Pos2::new(l - 4.0, (top + face) * 0.5),
+            Align2::RIGHT_CENTER,
+            name.clone(),
+        );
     } else if let Some(name) = &m.holder_name
         && top - labels.bounds.top() >= 38.0
-        && p.layout_no_wrap(name.clone(), font(), note_ink()).size().x <= labels.bounds.width() - 8.0
+        && p.layout_no_wrap(name.clone(), font(), note_ink()).size().x
+            <= labels.bounds.width() - 8.0
     {
-        labels.put(p, Pos2::new(labels.bounds.center().x, top - 4.0), Align2::CENTER_BOTTOM, name.clone());
+        labels.put(
+            p,
+            Pos2::new(labels.bounds.center().x, top - 4.0),
+            Align2::CENTER_BOTTOM,
+            name.clone(),
+        );
     }
 }
 
@@ -166,7 +220,10 @@ pub(crate) fn margins(size: Vec2, dims: bool) -> (Vec2, Vec2) {
     }
     let k = |room: f32, want: f32| ((room - MIN_DRAW.max(room * 0.4)) / want).clamp(0.0, 1.0);
     let (kx, ky) = (k(size.x, LEFT + RIGHT), k(size.y, TOP + BOTTOM));
-    (Vec2::new(LEFT * kx, TOP * ky), Vec2::new(RIGHT * kx, BOTTOM * ky))
+    (
+        Vec2::new(LEFT * kx, TOP * ky),
+        Vec2::new(RIGHT * kx, BOTTOM * ky),
+    )
 }
 
 fn font() -> FontId {
@@ -213,17 +270,34 @@ fn dims(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, u: Unit, hol
     let d = &m.dims;
     let len = |v: f64| units::len(v, u, 2);
     let bands: &[(f64, f64, f64)] = if holder { &m.bands } else { &[] };
-    let r_max = m.steel.iter().map(|q| q.1).chain(bands.iter().map(|b| b.2)).filter(|r| r.is_finite()).fold(0.0, f64::max);
+    let r_max = m
+        .steel
+        .iter()
+        .map(|q| q.1)
+        .chain(bands.iter().map(|b| b.2))
+        .filter(|r| r.is_finite())
+        .fold(0.0, f64::max);
     // The diameter under the tip.
     let r = d.diameter.max(0.0) * 0.5;
     let y = s.base_y + GAP;
-    horizontal(p, labels, s.at(0.0, -r), s.at(0.0, r), y, format!("Ø {}", len(d.diameter)));
+    horizontal(
+        p,
+        labels,
+        s.at(0.0, -r),
+        s.at(0.0, r),
+        y,
+        format!("Ø {}", len(d.diameter)),
+    );
     // Right: the flute length, then the shank above it; values right.
     let xr = s.at(0.0, r_max).x + GAP;
     let zs = d.flute_len + d.shank_len;
     for (z0, z1, text) in [
         (0.0, d.flute_len, format!("flute {}", len(d.flute_len))),
-        (d.flute_len, zs, format!("shank Ø {} × {}", len(d.shank_d), len(d.shank_len))),
+        (
+            d.flute_len,
+            zs,
+            format!("shank Ø {} × {}", len(d.shank_d), len(d.shank_len)),
+        ),
     ] {
         if let Some(mid) = vertical(p, s, xr, z0, z1, true) {
             labels.put(p, Pos2::new(xr + 4.0, mid), Align2::LEFT_CENTER, text);
@@ -234,20 +308,35 @@ fn dims(p: &Painter, labels: &mut Labels, s: &Scale, m: &ToolModel, u: Unit, hol
     let xl = s.at(0.0, -r_max).x - GAP;
     let xt = xl - GAP - 4.0;
     if let Some(mid) = vertical(p, s, xl, 0.0, d.stick_out, false) {
-        labels.put(p, Pos2::new(xt, mid), Align2::RIGHT_CENTER, format!("stick-out {}", len(d.stick_out)));
+        labels.put(
+            p,
+            Pos2::new(xt, mid),
+            Align2::RIGHT_CENTER,
+            format!("stick-out {}", len(d.stick_out)),
+        );
     }
     if let Some((hd, hl)) = d.holder.filter(|_| holder) {
         if vertical(p, s, xl - GAP, 0.0, d.gauge, false).is_some() {
             // Under the gauge line, beside the holder: over it stands the
             // spindle nose with the holder's name.
             let y = s.at(d.gauge, 0.0).y + 8.0;
-            labels.put(p, Pos2::new(xt, y), Align2::RIGHT_CENTER, format!("gauge length {}", super::assembly_group::short(d.gauge, u)));
+            labels.put(
+                p,
+                Pos2::new(xt, y),
+                Align2::RIGHT_CENTER,
+                format!("gauge length {}", super::assembly_group::short(d.gauge, u)),
+            );
         }
         // The holder's size stands right of it, as the shank's: over the gauge
         // line it crossed the outline of the spindle nose.
         let short = |v: f64| super::assembly_group::short(v, u);
         let mid = s.at(d.gauge - hl * 0.5, 0.0).y;
-        labels.put(p, Pos2::new(xr + 4.0, mid), Align2::LEFT_CENTER, format!("holder Ø {} × {}", short(hd), short(hl)));
+        labels.put(
+            p,
+            Pos2::new(xr + 4.0, mid),
+            Align2::LEFT_CENTER,
+            format!("holder Ø {} × {}", short(hd), short(hl)),
+        );
     }
 }
 
@@ -261,7 +350,12 @@ fn horizontal(p: &Painter, labels: &mut Labels, a: Pos2, b: Pos2, y: f32, text: 
     p.line_segment([a, Pos2::new(a.x, y)], thin);
     p.line_segment([b, Pos2::new(b.x, y)], thin);
     line_with_ticks(p, Pos2::new(a.x, y), Pos2::new(b.x, y));
-    labels.put(p, Pos2::new((a.x + b.x) * 0.5, y + 2.0), Align2::CENTER_TOP, text);
+    labels.put(
+        p,
+        Pos2::new((a.x + b.x) * 0.5, y + 2.0),
+        Align2::CENTER_TOP,
+        text,
+    );
 }
 
 /// A vertical dimension line from height `z0` to `z1` at screen `x`, with
@@ -273,7 +367,11 @@ fn vertical(p: &Painter, s: &Scale, x: f32, z0: f64, z1: f64, right: bool) -> Op
     }
     let (y0, y1) = (s.at(z0, 0.0).y, s.at(z1, 0.0).y);
     let thin = Stroke::new(0.5, dim_ink());
-    let toward = if right { x - GAP * 0.75 } else { x + GAP * 0.75 };
+    let toward = if right {
+        x - GAP * 0.75
+    } else {
+        x + GAP * 0.75
+    };
     p.line_segment([Pos2::new(toward, y0), Pos2::new(x, y0)], thin);
     p.line_segment([Pos2::new(toward, y1), Pos2::new(x, y1)], thin);
     line_with_ticks(p, Pos2::new(x, y0), Pos2::new(x, y1));

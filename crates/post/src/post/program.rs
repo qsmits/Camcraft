@@ -13,12 +13,18 @@ use crate::cl::{Move, Toolpath};
 /// onto its moves is not trusted: its centre moves post as a centre
 /// path - a correct program - and a `WARN` pushed onto `out` says the
 /// compensation stood down, so the gate holds the program.
-pub(super) fn program_order<'a>(t: &'a Toolpath, out: &mut Vec<Record>) -> Vec<(usize, &'a Move, Option<Record>)> {
-    let mut spans: Vec<&crate::cl::CompSpan> = t.comps.iter().filter(|c| c.is_sane(&t.moves)).collect();
+pub(super) fn program_order<'a>(
+    t: &'a Toolpath,
+    out: &mut Vec<Record>,
+) -> Vec<(usize, &'a Move, Option<Record>)> {
+    let mut spans: Vec<&crate::cl::CompSpan> =
+        t.comps.iter().filter(|c| c.is_sane(&t.moves)).collect();
     spans.sort_by_key(|c| c.first);
     for c in &t.comps {
         if !c.is_sane(&t.moves) {
-            out.push(Record::warn("control compensation: a compensated span did not chain onto its moves - refused"));
+            out.push(Record::warn(
+                "control compensation: a compensated span did not chain onto its moves - refused",
+            ));
         }
     }
     let mut si = 0usize;
@@ -29,9 +35,17 @@ pub(super) fn program_order<'a>(t: &'a Toolpath, out: &mut Vec<Record>) -> Vec<(
             let n = c.programmed.len();
             for (k, pm) in c.programmed.iter().enumerate() {
                 let pre = if k == 0 {
-                    Some(Record::Comp { side: Some(c.side), radius_mm: c.radius, wear: c.wear })
+                    Some(Record::Comp {
+                        side: Some(c.side),
+                        radius_mm: c.radius,
+                        wear: c.wear,
+                    })
                 } else if k + 1 == n {
-                    Some(Record::Comp { side: None, radius_mm: 0.0, wear: false })
+                    Some(Record::Comp {
+                        side: None,
+                        radius_mm: 0.0,
+                        wear: false,
+                    })
                 } else {
                     None
                 };

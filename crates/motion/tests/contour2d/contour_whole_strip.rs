@@ -17,7 +17,10 @@ use camcraft_motion::machining3d::Entry3D;
 
 /// A regular `N`-gon of circumradius `r` (counter-clockwise).
 fn ngon(r: f64) -> Vec<(f64, f64)> {
-    (0..N).map(|k| (std::f64::consts::TAU * k as f64 / N as f64).sin_cos()).map(|(s, c)| (r * c, r * s)).collect()
+    (0..N)
+        .map(|k| (std::f64::consts::TAU * k as f64 / N as f64).sin_cos())
+        .map(|(s, c)| (r * c, r * s))
+        .collect()
 }
 
 const N: usize = 64;
@@ -60,7 +63,8 @@ fn params(top: f64, stepdown: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -108,13 +112,21 @@ fn a_slow_chamfer_cuts_strips_under_0_05_mm_at_full_height() {
     // The strip a ring cuts at its first pass: as wide as its outline grows
     // past the ring cut before it, as tall as from Top Z down to the pass
     // (the contour takes the material outside every sweep to stand to Top Z).
-    let strips: Vec<(f64, f64)> =
-        zs.windows(2).map(|w| (radius_at(&f, w[1]) - radius_at(&f, w[0]), top - w[1])).collect();
+    let strips: Vec<(f64, f64)> = zs
+        .windows(2)
+        .map(|w| (radius_at(&f, w[1]) - radius_at(&f, w[0]), top - w[1]))
+        .collect();
     let widest = strips.iter().map(|s| s.0).fold(0.0, f64::max);
     let tallest = strips.iter().map(|s| s.1).fold(0.0, f64::max);
     // Measured: 0.040 mm wide, 20 mm tall (the last ring, from Top Z 20 to
     // Z 0). `docs/user-guide/contour-whole-model.md` names it for the user;
     // `docs/decisions/4659-whole-model-contour-owed.md` records why it stands.
-    assert!(widest > 0.035 && widest < 0.05, "widest strip {widest}: {strips:?}");
-    assert!((tallest - top).abs() < 1e-9, "tallest strip {tallest}: {strips:?}");
+    assert!(
+        widest > 0.035 && widest < 0.05,
+        "widest strip {widest}: {strips:?}"
+    );
+    assert!(
+        (tallest - top).abs() < 1e-9,
+        "tallest strip {tallest}: {strips:?}"
+    );
 }

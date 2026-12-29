@@ -53,7 +53,13 @@ impl PocketStrategy {
     /// ring's edge reaches when the step exceeds one radius; zigzag
     /// clears the same floor honestly). Any other strategy answers as
     /// itself.
-    pub fn resolve(self, outer_ring: &[Point2], stepover: f64, tool_diameter: f64, tol: f64) -> Self {
+    pub fn resolve(
+        self,
+        outer_ring: &[Point2],
+        stepover: f64,
+        tool_diameter: f64,
+        tol: f64,
+    ) -> Self {
         match self {
             PocketStrategy::Auto
                 if ring_is_circular(outer_ring, tol, stepover)

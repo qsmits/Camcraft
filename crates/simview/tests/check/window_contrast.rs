@@ -15,7 +15,11 @@ use egui::{Color32, Id, Pos2, Rect, Shape, Theme};
 fn luminance(c: Color32) -> f64 {
     let linear = |v: u8| {
         let v = f64::from(v) / 255.0;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
     0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
 }
@@ -29,7 +33,11 @@ pub fn ratio(a: Color32, b: Color32) -> f64 {
 pub fn over(top: Color32, under: Color32) -> Color32 {
     let rest = 1.0 - f32::from(top.a()) / 255.0;
     let mix = |t: u8, u: u8| (f32::from(t) + f32::from(u) * rest).round() as u8;
-    Color32::from_rgb(mix(top.r(), under.r()), mix(top.g(), under.g()), mix(top.b(), under.b()))
+    Color32::from_rgb(
+        mix(top.r(), under.r()),
+        mix(top.g(), under.g()),
+        mix(top.b(), under.b()),
+    )
 }
 
 /// A painted text, its colour, its ground and the middle of its place.
@@ -41,18 +49,41 @@ struct Painted {
 }
 
 /// The texts of `shapes` in paint order, each on the last filled rect under it.
-fn painted(shape: &Shape, panel: Color32, grounds: &mut Vec<(Rect, Color32)>, out: &mut Vec<Painted>) {
+fn painted(
+    shape: &Shape,
+    panel: Color32,
+    grounds: &mut Vec<(Rect, Color32)>,
+    out: &mut Vec<Painted>,
+) {
     match shape {
         Shape::Vec(v) => v.iter().for_each(|s| painted(s, panel, grounds, out)),
         Shape::Rect(r) if r.fill != Color32::TRANSPARENT => grounds.push((r.rect, r.fill)),
         Shape::Text(t) => {
             let at = t.pos + t.galley.rect.center().to_vec2();
-            let ground = grounds.iter().filter(|(r, _)| r.contains(at)).fold(panel, |under, (_, fill)| over(*fill, under));
+            let ground = grounds
+                .iter()
+                .filter(|(r, _)| r.contains(at))
+                .fold(panel, |under, (_, fill)| over(*fill, under));
             for section in &t.galley.job.sections {
-                let text = t.galley.job.text[section.byte_range.start.0..section.byte_range.end.0].to_owned();
-                let own = if section.format.color == Color32::PLACEHOLDER { t.fallback_color } else { section.format.color };
-                let ink = over(t.override_text_color.unwrap_or(own).gamma_multiply(t.opacity_factor), ground);
-                out.push(Painted { text, ink, ground, at });
+                let text = t.galley.job.text[section.byte_range.start.0..section.byte_range.end.0]
+                    .to_owned();
+                let own = if section.format.color == Color32::PLACEHOLDER {
+                    t.fallback_color
+                } else {
+                    section.format.color
+                };
+                let ink = over(
+                    t.override_text_color
+                        .unwrap_or(own)
+                        .gamma_multiply(t.opacity_factor),
+                    ground,
+                );
+                out.push(Painted {
+                    text,
+                    ink,
+                    ground,
+                    at,
+                });
             }
         }
         _ => {}
@@ -84,7 +115,9 @@ fn shown(theme: Theme, job: Job, select: Option<usize>) -> (Vec<Painted>, egui::
             continue;
         }
         frames += 1;
-        if frames == 2 && let Some(finding) = select {
+        if frames == 2
+            && let Some(finding) = select
+        {
             window.select(finding);
         }
         if frames == 4 {
@@ -92,7 +125,9 @@ fn shown(theme: Theme, job: Job, select: Option<usize>) -> (Vec<Painted>, egui::
             assert_eq!(style.visuals.dark_mode, theme == Theme::Dark);
             let mut out = Vec::new();
             let mut grounds = Vec::new();
-            full.shapes.iter().for_each(|s| painted(&s.shape, style.visuals.panel_fill, &mut grounds, &mut out));
+            full.shapes
+                .iter()
+                .for_each(|s| painted(&s.shape, style.visuals.panel_fill, &mut grounds, &mut out));
             return (out, ctx);
         }
     }
@@ -110,7 +145,10 @@ fn each_kind() -> Report {
     r.pass("post", "the units agree");
     r.not_judged("machine limits", "line 2: no machine file is given");
     for line in 3..=50 {
-        r.fail("stock", &format!("line {line}: the rapid runs through material"));
+        r.fail(
+            "stock",
+            &format!("line {line}: the rapid runs through material"),
+        );
     }
     r
 }
@@ -126,7 +164,11 @@ fn each_in(all: &[Painted], head: &str, ink: Color32) -> bool {
 #[test]
 fn each_kind_and_each_selected_row_is_in_its_ink_of_the_look() {
     for theme in [Theme::Light, Theme::Dark] {
-        let t = if theme == Theme::Dark { solidcraft_theme::Tokens::dark() } else { solidcraft_theme::Tokens::light() };
+        let t = if theme == Theme::Dark {
+            solidcraft_theme::Tokens::dark()
+        } else {
+            solidcraft_theme::Tokens::light()
+        };
         let plain = texts(theme, checked(each_kind()), None);
         for (head, ink, name) in [
             ("result: FAILED", t.form_error, "form_error"),
@@ -135,24 +177,56 @@ fn each_kind_and_each_selected_row_is_in_its_ink_of_the_look() {
             ("note", t.text_dim, "text_dim"),
             ("PASS", t.text, "text"),
         ] {
-            let seen: Vec<_> = plain.iter().filter(|p| p.text.starts_with(head)).map(|p| (&p.text, p.ink)).collect();
-            assert!(each_in(&plain, head, ink), "{theme:?}: {head:?} is not in {name} ({ink:?}): {seen:?}");
+            let seen: Vec<_> = plain
+                .iter()
+                .filter(|p| p.text.starts_with(head))
+                .map(|p| (&p.text, p.ink))
+                .collect();
+            assert!(
+                each_in(&plain, head, ink),
+                "{theme:?}: {head:?} is not in {name} ({ink:?}): {seen:?}"
+            );
         }
         let mut unjudged = Report::default();
         unjudged.not_judged("stock", "line 1: no stock");
-        assert!(each_in(&texts(theme, checked(unjudged), None), "result: NOT JUDGED", t.surface_ink), "{theme:?}: the result");
+        assert!(
+            each_in(
+                &texts(theme, checked(unjudged), None),
+                "result: NOT JUDGED",
+                t.surface_ink
+            ),
+            "{theme:?}: the result"
+        );
         // Finding 3 is the first FAIL: its row and its NC line are selected.
         let (selected, ctx) = shown(theme, checked(each_kind()), Some(3));
-        let place = |id: Id| ctx.read_response(id).unwrap_or_else(|| panic!("{theme:?}: a selected row is not drawn")).rect;
-        let rows = [place(Id::unique(("sim-finding", 3_usize))), place(Id::unique(("sim-line", 3_usize)))];
+        let place = |id: Id| {
+            ctx.read_response(id)
+                .unwrap_or_else(|| panic!("{theme:?}: a selected row is not drawn"))
+                .rect
+        };
+        let rows = [
+            place(Id::unique(("sim-finding", 3_usize))),
+            place(Id::unique(("sim-line", 3_usize))),
+        ];
         // A text is on a selected row by its place, not by its ground: with a
         // ground of another colour the ink is still measured.
-        let on_row: Vec<_> = selected.iter().filter(|p| rows.iter().any(|row| row.contains(p.at))).collect();
+        let on_row: Vec<_> = selected
+            .iter()
+            .filter(|p| rows.iter().any(|row| row.contains(p.at)))
+            .collect();
         for head in ["FAIL  stock  (line 3)", "line 3: the rapid", "G1 X3"] {
-            assert!(on_row.iter().any(|p| p.text.starts_with(head)), "{theme:?}: {head:?} is not on a selected row");
+            assert!(
+                on_row.iter().any(|p| p.text.starts_with(head)),
+                "{theme:?}: {head:?} is not on a selected row"
+            );
         }
         for p in on_row {
-            assert_eq!((p.ink, p.ground), (t.selected_ink, t.accent_soft), "{theme:?}: the ink and the ground of {:?} on a selected row", p.text);
+            assert_eq!(
+                (p.ink, p.ground),
+                (t.selected_ink, t.accent_soft),
+                "{theme:?}: the ink and the ground of {:?} on a selected row",
+                p.text
+            );
         }
     }
 }
@@ -171,14 +245,26 @@ fn each_text_of_the_window_reads_in_both_themes() {
         }
         all.extend(texts(theme, checked(unjudged), Some(0)));
         all.extend(texts(theme, checked(passed), None));
-        all.extend(texts(theme, Job::spawn(|| Err("part.nc: no such file".to_owned())), None));
+        all.extend(texts(
+            theme,
+            Job::spawn(|| Err("part.nc: no such file".to_owned())),
+            None,
+        ));
         // The 3D pane: a playback, a finding with no played move, a refusal.
         let played = |name, extra| {
             let model = super::playback::loaded(name, extra);
             Job::spawn(move || Ok(model))
         };
-        all.extend(texts(theme, played("ink-play.nc", "G0 Z10.\nG0 X350.\n"), Some(0)));
-        all.extend(texts(theme, played("ink-refused.nc", "G55\nG0 X0. Y0. Z10.\n"), None));
+        all.extend(texts(
+            theme,
+            played("ink-play.nc", "G0 Z10.\nG0 X350.\n"),
+            Some(0),
+        ));
+        all.extend(texts(
+            theme,
+            played("ink-refused.nc", "G55\nG0 X0. Y0. Z10.\n"),
+            None,
+        ));
         let thin = super::window_playback::thick("ink-thin.nc", 0.5);
         all.extend(texts(theme, Job::spawn(move || Ok(thin)), None));
         for want in [
@@ -199,15 +285,34 @@ fn each_text_of_the_window_reads_in_both_themes() {
             "the playhead did not move",
             "No 3D playback of this program",
         ] {
-            assert!(all.iter().any(|p| p.text.contains(want)), "{theme:?}: {want:?} is not painted");
+            assert!(
+                all.iter().any(|p| p.text.contains(want)),
+                "{theme:?}: {want:?} is not painted"
+            );
         }
-        let t = if theme == Theme::Dark { solidcraft_theme::Tokens::dark() } else { solidcraft_theme::Tokens::light() };
+        let t = if theme == Theme::Dark {
+            solidcraft_theme::Tokens::dark()
+        } else {
+            solidcraft_theme::Tokens::light()
+        };
         let selection = t.accent_soft;
-        assert!(all.iter().any(|p| p.ground == t.panel), "{theme:?}: no text on the panel of the look is measured");
-        assert!(all.iter().any(|p| p.ground == selection), "{theme:?}: no text on a selected row is measured");
+        assert!(
+            all.iter().any(|p| p.ground == t.panel),
+            "{theme:?}: no text on the panel of the look is measured"
+        );
+        assert!(
+            all.iter().any(|p| p.ground == selection),
+            "{theme:?}: no text on a selected row is measured"
+        );
         for p in &all {
             let read = ratio(p.ink, p.ground);
-            assert!(read >= 4.5, "{theme:?}: {:?} reads {read:.2}:1 ({:?} on {:?})", p.text, p.ink, p.ground);
+            assert!(
+                read >= 4.5,
+                "{theme:?}: {:?} reads {read:.2}:1 ({:?} on {:?})",
+                p.text,
+                p.ink,
+                p.ground
+            );
         }
     }
 }

@@ -32,8 +32,8 @@ use std::collections::HashSet;
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{
-    rotary_guided_held_level, rotary_guided_ladder, rotary_guided_levels, AxisControl, Ladder, Levels, RotaryGuidedLinks,
-    RotaryGuidedParams,
+    AxisControl, Ladder, Levels, RotaryGuidedLinks, RotaryGuidedParams, rotary_guided_held_level,
+    rotary_guided_ladder, rotary_guided_levels,
 };
 use camcraft_motion::tools::Tool;
 
@@ -74,7 +74,10 @@ pub const STEP: f64 = 1.0;
 pub const SAG: f64 = 0.01 + 1e-6;
 
 pub fn ladder() -> Ladder {
-    Ladder { stepdown: STEP, max_passes: None }
+    Ladder {
+        stepdown: STEP,
+        max_passes: None,
+    }
 }
 
 pub fn tool() -> Tool {
@@ -90,13 +93,29 @@ pub fn over<'a>(t: &'a Tool, bar: &'a [Triangle], shift: f64) -> RotaryGuidedPar
 }
 
 pub fn levels(p: &RotaryGuidedParams<'_>) -> Levels {
-    rotary_guided_levels(&[guide()], &oval(), &stated_axis(), p, &AxisControl::default(), LEAVE, &ladder())
-        .expect("the oval ladder plans")
+    rotary_guided_levels(
+        &[guide()],
+        &oval(),
+        &stated_axis(),
+        p,
+        &AxisControl::default(),
+        LEAVE,
+        &ladder(),
+    )
+    .expect("the oval ladder plans")
 }
 
 pub fn joined(p: &RotaryGuidedParams<'_>) -> Toolpath {
-    rotary_guided_ladder(&[guide()], &oval(), &stated_axis(), p, &AxisControl::default(), LEAVE, &ladder())
-        .expect("the oval ladder plans")
+    rotary_guided_ladder(
+        &[guide()],
+        &oval(),
+        &stated_axis(),
+        p,
+        &AxisControl::default(),
+        LEAVE,
+        &ladder(),
+    )
+    .expect("the oval ladder plans")
 }
 
 /// The ball centre of every move, swept from the one before.
@@ -124,12 +143,18 @@ fn chord(a: Point3, b: Point3) -> Chord {
 
 /// The feed chords a level cut, centre to centre, links left out.
 fn feed_chords(path: &Toolpath) -> HashSet<Chord> {
-    cuts(path).into_iter().filter(|(k, a, b)| *k == MoveKind::Feed && !radial(*a, *b)).map(|(_, a, b)| chord(a, b)).collect()
+    cuts(path)
+        .into_iter()
+        .filter(|(k, a, b)| *k == MoveKind::Feed && !radial(*a, *b))
+        .map(|(_, a, b)| chord(a, b))
+        .collect()
 }
 
 /// A move straight out along the radial: the feed retract and exit.
 pub fn radial(a: Point3, b: Point3) -> bool {
-    (b.z - a.z).abs() < 1e-9 && (a.x * b.y - a.y * b.x).abs() < 1e-6 * rho(a).max(1.0) && rho(b) > rho(a)
+    (b.z - a.z).abs() < 1e-9
+        && (a.x * b.y - a.y * b.x).abs() < 1e-6 * rho(a).max(1.0)
+        && rho(b) > rho(a)
 }
 
 pub fn rho(q: Point3) -> f64 {
@@ -148,7 +173,11 @@ pub fn chord_low(a: Point3, b: Point3) -> f64 {
     (0..=32)
         .map(|i| {
             let t = i as f64 / 32.0;
-            rho(p3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))
+            rho(p3(
+                a.x + (b.x - a.x) * t,
+                a.y + (b.y - a.y) * t,
+                a.z + (b.z - a.z) * t,
+            ))
         })
         .fold(f64::INFINITY, f64::min)
 }
@@ -165,33 +194,75 @@ fn every_level_holds_one_stepdown_inside_the_one_above() {
     let facets = oval();
     for (w, (g, p)) in want.iter().zip(&lv.cut) {
         assert_eq!(w.is_some(), g.is_some(), "{got:?}");
-        assert!(w.zip(*g).is_none_or(|(w, g)| (w - g).abs() < 1e-9), "{got:?}");
-        let feeds: Vec<(Point3, Point3)> =
-            cuts(p).into_iter().filter(|(k, _, _)| *k == MoveKind::Feed).map(|(_, x, y)| (x, y)).collect();
+        assert!(
+            w.zip(*g).is_none_or(|(w, g)| (w - g).abs() < 1e-9),
+            "{got:?}"
+        );
+        let feeds: Vec<(Point3, Point3)> = cuts(p)
+            .into_iter()
+            .filter(|(k, _, _)| *k == MoveKind::Feed)
+            .map(|(_, x, y)| (x, y))
+            .collect();
         // The stock to leave stays on the part, swept between moves.
-        let low = feeds.iter().map(|(x, y)| seg_dist(*x, *y, &facets)).fold(f64::INFINITY, f64::min);
-        assert!(low >= BALL_R + LEAVE - 1e-6, "level {g:?}: the swept ball comes {:.6} off the part", low - BALL_R);
+        let low = feeds
+            .iter()
+            .map(|(x, y)| seg_dist(*x, *y, &facets))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            low >= BALL_R + LEAVE - 1e-6,
+            "level {g:?}: the swept ball comes {:.6} off the part",
+            low - BALL_R
+        );
         if let Some(f) = g {
             // The ball's lowest point never inside the level's floor, at
             // each centre and along each chord within the sag budget.
-            let bottom = feeds.iter().map(|(_, y)| rho(*y) - BALL_R).fold(f64::INFINITY, f64::min);
-            assert!(bottom >= f - 1e-9, "level {f}: the ball reaches {bottom:.6}");
-            let along = feeds.iter().map(|(x, y)| chord_low(*x, *y) - BALL_R).fold(f64::INFINITY, f64::min);
-            assert!(along >= f - SAG, "level {f}: a chord takes the ball to {along:.6}");
+            let bottom = feeds
+                .iter()
+                .map(|(_, y)| rho(*y) - BALL_R)
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                bottom >= f - 1e-9,
+                "level {f}: the ball reaches {bottom:.6}"
+            );
+            let along = feeds
+                .iter()
+                .map(|(x, y)| chord_low(*x, *y) - BALL_R)
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                along >= f - SAG,
+                "level {f}: a chord takes the ball to {along:.6}"
+            );
             // The level cuts: some feeds ride the floor.
-            let on = feeds.iter().filter(|(_, y)| rho(*y) - BALL_R <= f + 1e-6).count();
+            let on = feeds
+                .iter()
+                .filter(|(_, y)| rho(*y) - BALL_R <= f + 1e-6)
+                .count();
             assert!(on > 10, "level {f}: {on} feeds ride the floor");
         }
     }
-    assert!(lv.notes[0].contains("radial stepdown 1.000 mm") && lv.notes[0].contains("5 levels"), "{:?}", lv.notes);
+    assert!(
+        lv.notes[0].contains("radial stepdown 1.000 mm") && lv.notes[0].contains("5 levels"),
+        "{:?}",
+        lv.notes
+    );
     let last = &lv.cut.last().expect("the finishing level").1;
-    assert!(last.notes.iter().any(|n| n.contains("0.300 mm stock to leave")), "{:?}", last.notes);
+    assert!(
+        last.notes
+            .iter()
+            .any(|n| n.contains("0.300 mm stock to leave")),
+        "{:?}",
+        last.notes
+    );
 }
 
 /// The cases every soundness pin runs: one way, a lateral shift, both
 /// ways (Guided poses the tool on the radial only: no lead, no lag).
 fn cases() -> Vec<(&'static str, f64, RotaryGuidedLinks)> {
-    vec![("one way", 0.0, RotaryGuidedLinks::OneWay), ("shift 0.4", 0.4, RotaryGuidedLinks::OneWay), ("both ways", 0.0, RotaryGuidedLinks::BothWays)]
+    vec![
+        ("one way", 0.0, RotaryGuidedLinks::OneWay),
+        ("shift 0.4", 0.4, RotaryGuidedLinks::OneWay),
+        ("both ways", 0.0, RotaryGuidedLinks::BothWays),
+    ]
 }
 
 #[test]
@@ -209,21 +280,43 @@ fn no_cut_move_lies_wholly_in_air_and_no_rapid_meets_the_bar() {
         let mut feeds = 0;
         for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
             if kind == MoveKind::Rapid {
-                assert!(!meets_bar(a, b, &bar, -1e-6), "{tag}: move {i}: a rapid crosses the bar: {a:?} -> {b:?}");
+                assert!(
+                    !meets_bar(a, b, &bar, -1e-6),
+                    "{tag}: move {i}: a rapid crosses the bar: {a:?} -> {b:?}"
+                );
                 continue;
             }
             if kind == MoveKind::Plunge || radial(a, b) {
                 continue; // a span's link: the plunge on, the retract or exit off
             }
             feeds += 1;
-            assert!(meets_bar(a, b, &bar, 0.01), "{tag}: move {i} ({kind:?}) lies wholly in air: {a:?} -> {b:?}");
+            assert!(
+                meets_bar(a, b, &bar, 0.01),
+                "{tag}: move {i} ({kind:?}) lies wholly in air: {a:?} -> {b:?}"
+            );
         }
         assert!(feeds > 100, "{tag}: {feeds} feed moves");
-        assert!(path.notes.iter().any(|n| n.contains("the stepdown links ride the 12.520 mm cylinder")), "{tag}: {:?}", path.notes);
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains("the stepdown links ride the 12.520 mm cylinder")),
+            "{tag}: {:?}",
+            path.notes
+        );
         // The levels broke into spans: air was skipped on level 2.
-        assert!(path.notes.iter().any(|n| n.contains("level 2 of 5") && !n.contains("skipped 0 air")), "{tag}: {:?}", path.notes);
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains("level 2 of 5") && !n.contains("skipped 0 air")),
+            "{tag}: {:?}",
+            path.notes
+        );
         // Every level plans the same passes: the kernel's summary is said once.
-        let said = path.notes.iter().filter(|n| n.contains("steer") && n.contains("passes end to end")).count();
+        let said = path
+            .notes
+            .iter()
+            .filter(|n| n.contains("steer") && n.contains("passes end to end"))
+            .count();
         assert_eq!(said, 1, "{tag}: {:?}", path.notes);
     }
 }
@@ -236,7 +329,10 @@ fn no_level_feeds_again_along_a_chord_an_earlier_level_cut() {
     for (floor, p) in &lv.cut {
         let mine = feed_chords(p);
         let again = mine.intersection(&swept).count();
-        assert_eq!(again, 0, "level {floor:?} feeds again along {again} chords an earlier level cut");
+        assert_eq!(
+            again, 0,
+            "level {floor:?} feeds again along {again} chords an earlier level cut"
+        );
         swept.extend(mine);
     }
 }
@@ -245,7 +341,10 @@ fn no_level_feeds_again_along_a_chord_an_earlier_level_cut() {
 fn no_air_skip_drops_a_move_with_stock_on_it() {
     let (t, bar) = (tool(), blank());
     // Both ways changes only the passes' sense, not the hold or the skip.
-    for (tag, shift, links) in cases().into_iter().filter(|c| c.2 == RotaryGuidedLinks::OneWay) {
+    for (tag, shift, links) in cases()
+        .into_iter()
+        .filter(|c| c.2 == RotaryGuidedLinks::OneWay)
+    {
         let mut p = over(&t, &bar, shift);
         p.links = links;
         let lv = levels(&p);
@@ -253,10 +352,22 @@ fn no_air_skip_drops_a_move_with_stock_on_it() {
         for (floor, kept) in &lv.cut {
             // The same level, every stretch whole: the kernel the ladder
             // runs, held at the same floor, on the same link cylinders.
-            let whole = rotary_guided_held_level(&[guide()], &oval(), &stated_axis(), &p, &AxisControl::default(), LEAVE, lv.hop, *floor)
-                .expect("the whole level plans");
+            let whole = rotary_guided_held_level(
+                &[guide()],
+                &oval(),
+                &stated_axis(),
+                &p,
+                &AxisControl::default(),
+                LEAVE,
+                lv.hop,
+                *floor,
+            )
+            .expect("the whole level plans");
             let kept_set = feed_chords(kept);
-            for (_, x, y) in cuts(&whole).into_iter().filter(|(k, x, y)| *k == MoveKind::Feed && !radial(*x, *y)) {
+            for (_, x, y) in cuts(&whole)
+                .into_iter()
+                .filter(|(k, x, y)| *k == MoveKind::Feed && !radial(*x, *y))
+            {
                 if kept_set.contains(&chord(x, y)) {
                     continue;
                 }
@@ -270,6 +381,9 @@ fn no_air_skip_drops_a_move_with_stock_on_it() {
             }
             swept.extend(kept_set);
         }
-        assert!(dropped > 20, "{tag}: the ladder skipped {dropped} cut moves - the fixture must exercise the skip");
+        assert!(
+            dropped > 20,
+            "{tag}: the ladder skipped {dropped} cut moves - the fixture must exercise the skip"
+        );
     }
 }

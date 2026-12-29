@@ -18,14 +18,20 @@ pub(super) fn refusal(params: &OpParams, picks: &PathPicks) -> Option<String> {
     if picks.tabs.is_empty() {
         return None;
     }
-    let OpParams::Contour { tilt, tab_count, .. } = params else {
+    let OpParams::Contour {
+        tilt, tab_count, ..
+    } = params
+    else {
         return Some(format!(
             "{}: a tab position is taken by the 2D Contour only - clear the tab positions on this operation",
             params.kind().info().label
         ));
     };
     if tilt.is_some() {
-        return Some("a tab position is not taken on a tilted (3+2) contour yet - clear it or the tilt".into());
+        return Some(
+            "a tab position is not taken on a tilted (3+2) contour yet - clear it or the tilt"
+                .into(),
+        );
     }
     crate::machining2d::tab_positions_refusal(*tab_count, picks)
 }

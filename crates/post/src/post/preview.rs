@@ -1,6 +1,9 @@
 //! Provenance: original blank hooks, RS-274 conventions, and this repository's committed milling goldens.
 
-use super::{cnc::{self, Record}, PostError};
+use super::{
+    PostError,
+    cnc::{self, Record},
+};
 use crate::cl::MoveKind;
 use serde_json::json;
 
@@ -68,34 +71,75 @@ pub struct PreviewSample {
 
 /// Representative milling streams: straight facing, arcs, pocketing, and canned drilling.
 pub const SAMPLES: &[PreviewSample] = &[
-    PreviewSample { name: "Facing", kind: "Facing", tool_name: "10MM 3FL END MILL", tool_kind: "Flat end mill", diameter_mm: 10.0, rpm: 4500.0,
-        golden: include_str!("../../../app/tests/golden/face_square_40x40.cl") },
-    PreviewSample { name: "Contour", kind: "2D Contour", tool_name: "6MM 3FL END MILL", tool_kind: "Flat end mill", diameter_mm: 6.0, rpm: 6000.0,
-        golden: include_str!("../../../app/tests/golden/contour_plate_with_hole.cl") },
-    PreviewSample { name: "Pocket", kind: "Pocket", tool_name: "8MM 3FL END MILL", tool_kind: "Flat end mill", diameter_mm: 8.0, rpm: 5000.0,
-        golden: include_str!("../../../app/tests/golden/pocket_zigzag_plate_with_island.cl") },
-    PreviewSample { name: "Drilling", kind: "Drill", tool_name: "6MM HSS DRILL", tool_kind: "Drill", diameter_mm: 6.0, rpm: 1500.0,
-        golden: include_str!("../../../app/tests/golden/drill_plate.cl") },
+    PreviewSample {
+        name: "Facing",
+        kind: "Facing",
+        tool_name: "10MM 3FL END MILL",
+        tool_kind: "Flat end mill",
+        diameter_mm: 10.0,
+        rpm: 4500.0,
+        golden: include_str!("../../../app/tests/golden/face_square_40x40.cl"),
+    },
+    PreviewSample {
+        name: "Contour",
+        kind: "2D Contour",
+        tool_name: "6MM 3FL END MILL",
+        tool_kind: "Flat end mill",
+        diameter_mm: 6.0,
+        rpm: 6000.0,
+        golden: include_str!("../../../app/tests/golden/contour_plate_with_hole.cl"),
+    },
+    PreviewSample {
+        name: "Pocket",
+        kind: "Pocket",
+        tool_name: "8MM 3FL END MILL",
+        tool_kind: "Flat end mill",
+        diameter_mm: 8.0,
+        rpm: 5000.0,
+        golden: include_str!("../../../app/tests/golden/pocket_zigzag_plate_with_island.cl"),
+    },
+    PreviewSample {
+        name: "Drilling",
+        kind: "Drill",
+        tool_name: "6MM HSS DRILL",
+        tool_kind: "Drill",
+        diameter_mm: 6.0,
+        rpm: 1500.0,
+        golden: include_str!("../../../app/tests/golden/drill_plate.cl"),
+    },
 ];
 
 impl PreviewSample {
     /// Build a deterministic `.cnc` preview, dressing legacy paths as real programs.
     pub fn stream(&self) -> Result<String, PostError> {
         let mut path = cnc::parse(self.golden)?;
-        let moves: Vec<_> = path.iter().filter_map(|r| match r {
-            Record::Move(m) => Some(m),
-            _ => None,
-        }).collect();
-        let feeds: Vec<_> = path.iter().filter_map(|r| match r {
-            Record::Cycle(c) => Some(moves.iter().skip(c.first_move)
-                .find(|m| m.kind != MoveKind::Rapid).and_then(|m| m.feed)),
-            _ => None,
-        }).collect();
+        let moves: Vec<_> = path
+            .iter()
+            .filter_map(|r| match r {
+                Record::Move(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        let feeds: Vec<_> = path
+            .iter()
+            .filter_map(|r| match r {
+                Record::Cycle(c) => Some(
+                    moves
+                        .iter()
+                        .skip(c.first_move)
+                        .find(|m| m.kind != MoveKind::Rapid)
+                        .and_then(|m| m.feed),
+                ),
+                _ => None,
+            })
+            .collect();
         let mut feeds = feeds.into_iter();
         for record in &mut path {
             if let Record::Cycle(c) = record {
                 let feed = feeds.next().flatten();
-                if c.feed.is_none() { c.feed = feed; }
+                if c.feed.is_none() {
+                    c.feed = feed;
+                }
             }
         }
         let mut records = Vec::new();
@@ -107,11 +151,22 @@ impl PreviewSample {
             ("ToolDiameter", json!(self.diameter_mm)),
             ("ClearancePlane", json!(5.0)),
         ] {
-            records.push(Record::Param { name: name.into(), value });
+            records.push(Record::Param {
+                name: name.into(),
+                value,
+            });
         }
-        records.push(Record::Tool { number: 1, name: self.tool_name.into() });
-        records.push(Record::Param { name: "SpindleSpeed".into(), value: json!(self.rpm) });
+        records.push(Record::Tool {
+            number: 1,
+            name: self.tool_name.into(),
+        });
+        records.push(Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(self.rpm),
+        });
         records.extend(path);
-        Ok(super::cnc_line::text(&super::normalize_program_order(records))?)
+        Ok(super::cnc_line::text(&super::normalize_program_order(
+            records,
+        ))?)
     }
 }

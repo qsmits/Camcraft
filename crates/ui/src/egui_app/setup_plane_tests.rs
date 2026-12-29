@@ -6,10 +6,10 @@
 //! by name. The work offset is not touched.
 //! Provenance: our own page law; no vendor material consulted.
 
+use crate::egui_app::test_harness::Harness;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube, feature, quat_rotate_point};
@@ -26,9 +26,18 @@ fn run(state: &mut State, k: CommandKind) {
 
 fn with_part() -> State {
     let mut state = State::new();
-    let part = ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)));
+    let part = ImportModel::from_mesh(
+        "part",
+        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+    );
     state.history.execute(&state.world, part);
-    run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+    run(
+        &mut state,
+        CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        },
+    );
     state
 }
 
@@ -45,7 +54,10 @@ fn front_wall(state: &State) -> GeoSel {
         .find(|f| f.normal[1].abs() > 0.99 && f.offset.abs() < 1e-9)
         .map(|f| f.id)
         .expect("the front wall");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(id),
+    }
 }
 
 fn top_edge(state: &State, y: f64) -> GeoSel {
@@ -58,7 +70,10 @@ fn top_edge(state: &State, y: f64) -> GeoSel {
         })
         .map(|c| c.id)
         .expect("a top edge");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(id),
+    }
 }
 
 fn frame(ui: &mut egui::Ui, st: &mut State) {
@@ -68,7 +83,9 @@ fn frame(ui: &mut egui::Ui, st: &mut State) {
 }
 
 fn key(h: &mut Harness<'static, State>, k: Key) {
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
+    h.input_mut()
+        .events
+        .push(Event::ModifiersChanged(Modifiers::COMMAND));
     h.input_mut().events.push(Event::Key {
         key: k,
         physical_key: None,
@@ -91,24 +108,50 @@ fn the_row_picks_a_face_and_lays_it_on_g17_through_the_command() {
         .with_size(Vec2::new(700.0, 300.0))
         .build_ui_state(frame, with_part());
     h.run();
-    assert!(h.state().pending.is_empty(), "drawing the row queues nothing");
+    assert!(
+        h.state().pending.is_empty(),
+        "drawing the row queues nothing"
+    );
     h.get_by_label("Pick a face").click();
     h.run();
     assert!(h.state().plane_pick.is_some(), "the draft is armed");
-    assert_eq!(h.state().geo_pick, GeoPick::Face, "#554: faces only, no edge snapping");
+    assert_eq!(
+        h.state().geo_pick,
+        GeoPick::Face,
+        "#554: faces only, no edge snapping"
+    );
     let wall = front_wall(h.state());
     crate::plane_pick::take(h.state_mut(), wall);
     h.run();
-    assert!(h.state().op_ui.geo.is_empty(), "a draft pick is not an operation pick");
-    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face")).click();
+    assert!(
+        h.state().op_ui.geo.is_empty(),
+        "a draft pick is not an operation pick"
+    );
+    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"))
+        .click();
     h.run();
     let n = wall_normal(h.state()).expect("Setup1 holds the part laid");
-    assert!(n[2] < -1.0 + 1e-9, "#606: the wall is laid face down on the table: {n:?}");
+    assert!(
+        n[2] < -1.0 + 1e-9,
+        "#606: the wall is laid face down on the table: {n:?}"
+    );
     assert!(h.state().plane_pick.is_none(), "a landed lay ends the pick");
-    assert!(h.state().status.contains("laid on G17 (XY)"), "{}", h.state().status);
-    assert_eq!(camcraft_app::setup::work_offset(&h.state().world, "Setup1"), None, "the work offset is untouched");
+    assert!(
+        h.state().status.contains("laid on G17 (XY)"),
+        "{}",
+        h.state().status
+    );
+    assert_eq!(
+        camcraft_app::setup::work_offset(&h.state().world, "Setup1"),
+        None,
+        "the work offset is untouched"
+    );
     key(&mut h, Key::Z);
-    assert_eq!(setup_align::stored(&h.state().world, "Setup1"), None, "undo restores as modelled");
+    assert_eq!(
+        setup_align::stored(&h.state().world, "Setup1"),
+        None,
+        "undo restores as modelled"
+    );
     key(&mut h, Key::Y);
     assert!(wall_normal(h.state()).is_some(), "redo lays it again");
 }
@@ -124,14 +167,44 @@ fn an_edge_is_refused_by_name_and_the_face_stays() {
     let wall = front_wall(&state);
     crate::plane_pick::take(&mut state, wall.clone());
     crate::plane_pick::take(&mut state, front.clone());
-    assert!(state.status.contains("an edge cannot set a plane"), "{}", state.status);
-    let picks = state.plane_pick.as_ref().map(|p| p.picks.clone()).unwrap_or_default();
+    assert!(
+        state.status.contains("an edge cannot set a plane"),
+        "{}",
+        state.status
+    );
+    let picks = state
+        .plane_pick
+        .as_ref()
+        .map(|p| p.picks.clone())
+        .unwrap_or_default();
     assert_eq!(picks, vec![wall], "the edge is not drafted; the face stays");
-    let lay = camcraft_app::pick::PlaneLay { plane: camcraft_app::cl::ArcPlane::Xy, flip: false, place: false };
-    run(&mut state, CommandKind::LayPartOnPlane { setup: "Setup1".into(), picks: vec![front, back], lay });
-    assert!(state.status.contains("an edge cannot set a plane"), "{}", state.status);
-    assert_eq!(setup_align::stored(&state.world, "Setup1"), None, "a refusal writes nothing");
-    assert!(state.plane_pick.is_some(), "a refusal keeps the draft to re-pick");
+    let lay = camcraft_app::pick::PlaneLay {
+        plane: camcraft_app::cl::ArcPlane::Xy,
+        flip: false,
+        place: false,
+    };
+    run(
+        &mut state,
+        CommandKind::LayPartOnPlane {
+            setup: "Setup1".into(),
+            picks: vec![front, back],
+            lay,
+        },
+    );
+    assert!(
+        state.status.contains("an edge cannot set a plane"),
+        "{}",
+        state.status
+    );
+    assert_eq!(
+        setup_align::stored(&state.world, "Setup1"),
+        None,
+        "a refusal writes nothing"
+    );
+    assert!(
+        state.plane_pick.is_some(),
+        "a refusal keeps the draft to re-pick"
+    );
 }
 
 /// The row names the side taken as the pick's outside before Apply, and
@@ -149,21 +222,33 @@ fn the_side_is_shown_and_a_pick_that_changes_nothing_greys_apply_out() {
     crate::plane_pick::take(h.state_mut(), wall.clone());
     h.run();
     let side = |h: &Harness<'static, State>| {
-        h.query_by_label_contains("outside: -Y in the model").is_some()
+        h.query_by_label_contains("outside: -Y in the model")
+            .is_some()
     };
     assert!(side(&h), "the wall's outside (-Y) is shown before Apply");
-    let apply = h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"));
-    assert!(!apply.accesskit_node().is_disabled(), "the wall lays the part differently");
+    let apply =
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"));
+    assert!(
+        !apply.accesskit_node().is_disabled(),
+        "the wall lays the part differently"
+    );
     apply.click();
     h.run();
-    assert!(wall_normal(h.state()).is_some(), "Setup1 holds the part laid");
+    assert!(
+        wall_normal(h.state()).is_some(),
+        "Setup1 holds the part laid"
+    );
     // The same pick again: nothing would change.
     h.get_by_label("Pick a face").click();
     h.run();
     crate::plane_pick::take(h.state_mut(), wall);
     h.run();
-    let apply = h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"));
-    assert!(apply.accesskit_node().is_disabled(), "the setup already holds the part that way");
+    let apply =
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"));
+    assert!(
+        apply.accesskit_node().is_disabled(),
+        "the setup already holds the part that way"
+    );
     assert!(side(&h), "the side is still shown");
 }
 
@@ -177,7 +262,8 @@ fn face_down_is_the_default_and_off_lays_the_face_up() {
         .build_ui_state(frame, with_part());
     h.run();
     let toggled = |h: &Harness<'static, State>| {
-        h.get_by_label("Face down").accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+        h.get_by_label("Face down").accesskit_node().toggled()
+            == Some(egui::accesskit::Toggled::True)
     };
     assert!(toggled(&h), "Face down is on for a new pick");
     h.get_by_label("Face down").click();
@@ -188,12 +274,17 @@ fn face_down_is_the_default_and_off_lays_the_face_up() {
     let wall = front_wall(h.state());
     crate::plane_pick::take(h.state_mut(), wall);
     h.run();
-    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face")).click();
+    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"))
+        .click();
     h.run();
     let n = wall_normal(h.state()).expect("Setup1 holds the part laid");
     assert!(n[2] > 1.0 - 1e-9, "off, the wall faces up: {n:?}");
     key(&mut h, Key::Z);
-    assert_eq!(setup_align::stored(&h.state().world, "Setup1"), None, "undo restores as modelled");
+    assert_eq!(
+        setup_align::stored(&h.state().world, "Setup1"),
+        None,
+        "undo restores as modelled"
+    );
 }
 
 /// #738: the row's pick status is a count and a kind - "nothing
@@ -202,21 +293,40 @@ fn face_down_is_the_default_and_off_lays_the_face_up() {
 /// ("face 0xccc7c...").
 #[test]
 fn the_pick_status_counts_the_face_and_never_shows_an_id() {
-    let mut h = Harness::builder().with_size(Vec2::new(1200.0, 300.0)).build_ui_state(frame, with_part());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1200.0, 300.0))
+        .build_ui_state(frame, with_part());
     h.run();
     h.get_by_label("Pick a face").click();
     h.run();
-    assert!(h.query_by_label_contains("nothing picked yet").is_some(), "an empty draft says so");
+    assert!(
+        h.query_by_label_contains("nothing picked yet").is_some(),
+        "an empty draft says so"
+    );
     let wall = front_wall(h.state());
     crate::plane_pick::take(h.state_mut(), wall);
     h.run();
-    assert!(h.query_by_label_contains("1 face selected").is_some(), "one face, counted");
+    assert!(
+        h.query_by_label_contains("1 face selected").is_some(),
+        "one face, counted"
+    );
     let edge = top_edge(h.state(), 0.0);
     crate::plane_pick::take(h.state_mut(), edge);
     h.run();
-    assert!(h.state().status.contains("is an edge"), "the refusal names the kind: {}", h.state().status);
-    assert!(!h.state().status.contains("0x"), "no id on the status line: {}", h.state().status);
-    assert!(h.query_all_by_label_contains("0x").next().is_none(), "no id on the row");
+    assert!(
+        h.state().status.contains("is an edge"),
+        "the refusal names the kind: {}",
+        h.state().status
+    );
+    assert!(
+        !h.state().status.contains("0x"),
+        "no id on the status line: {}",
+        h.state().status
+    );
+    assert!(
+        h.query_all_by_label_contains("0x").next().is_none(),
+        "no id on the row"
+    );
 }
 
 /// #6302: the Face plane dropdown writes the plane the face is laid on.
@@ -224,21 +334,33 @@ fn the_pick_status_counts_the_face_and_never_shows_an_id() {
 /// facing down onto -X; a row mapped to a different plane goes red.
 #[test]
 fn the_face_plane_dropdown_lays_the_face_on_the_plane_it_names() {
-    let mut h = Harness::builder().with_size(Vec2::new(700.0, 300.0)).build_ui_state(frame, with_part());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(700.0, 300.0))
+        .build_ui_state(frame, with_part());
     h.run();
     h.get_by_label("Pick a face").click();
     h.run();
     let wall = front_wall(h.state());
     crate::plane_pick::take(h.state_mut(), wall);
     h.run();
-    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("G17 (XY)")).click();
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("G17 (XY)"))
+        .click();
     h.run();
-    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("G19 (YZ)")).click();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("G19 (YZ)"))
+        .click();
     h.run();
     h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("G19 (YZ)"));
-    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face")).click();
+    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face"))
+        .click();
     h.run();
     let n = wall_normal(h.state()).expect("Setup1 holds the part laid");
-    assert!((n[0] + 1.0).abs() < 1e-9, "the wall faces down onto -X for G19: {n:?}");
-    assert!(h.state().status.contains("laid on G19 (YZ)"), "{}", h.state().status);
+    assert!(
+        (n[0] + 1.0).abs() < 1e-9,
+        "the wall faces down onto -X for G19: {n:?}"
+    );
+    assert!(
+        h.state().status.contains("laid on G19 (YZ)"),
+        "{}",
+        h.state().status
+    );
 }

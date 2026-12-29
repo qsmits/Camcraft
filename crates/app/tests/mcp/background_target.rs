@@ -17,7 +17,10 @@ fn a_refusal_for_an_undone_delete_is_not_recorded() {
     s.call(10, "generate", json!({ "name": "Wide" }));
     s.ok(11, "delete_operation", json!({ "name": "Wide" }));
     let stopped = error_text(&s.next());
-    assert!(stopped.starts_with("generate: Wide - stopped: "), "{stopped}");
+    assert!(
+        stopped.starts_with("generate: Wide - stopped: "),
+        "{stopped}"
+    );
     s.ok(12, "undo", json!({}));
     s.release();
     let job = s.ok(13, "get_job", json!({}));
@@ -32,7 +35,11 @@ fn a_refusal_for_inputs_edited_meanwhile_is_not_recorded() {
     let s = Session::start();
     wide_pocket(&s);
     s.call(10, "generate", json!({ "name": "Wide" }));
-    s.ok(11, "edit_operation", json!({ "name": "Wide", "params": { "stepover": 2.0 } }));
+    s.ok(
+        11,
+        "edit_operation",
+        json!({ "name": "Wide", "params": { "stepover": 2.0 } }),
+    );
     s.release();
     error_text(&s.next());
     let job = s.ok(12, "get_job", json!({}));

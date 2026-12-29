@@ -22,8 +22,8 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::PocketStrategy;
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, pocket3d};
 use camcraft_motion::multiaxis::{
-    AxisControl, CurveParams, contour5d, contour_curve, flow3d, flow5d, multiaxis_rough, parallel5d,
-    ruling, swarf5d, swarf5d_advanced,
+    AxisControl, CurveParams, contour_curve, contour5d, flow3d, flow5d, multiaxis_rough,
+    parallel5d, ruling, swarf5d, swarf5d_advanced,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -85,7 +85,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -128,7 +133,11 @@ fn dome() -> Vec<Triangle> {
         let cur = ring(k);
         for j in 0..n_lon {
             facets.push(Triangle::new(prev[j], cur[j], cur[(j + 1) % n_lon]));
-            facets.push(Triangle::new(prev[j], cur[(j + 1) % n_lon], prev[(j + 1) % n_lon]));
+            facets.push(Triangle::new(
+                prev[j],
+                cur[(j + 1) % n_lon],
+                prev[(j + 1) % n_lon],
+            ));
         }
         prev = cur;
     }
@@ -140,7 +149,11 @@ fn tube() -> Vec<Triangle> {
     let (n_circ, n_x, radius, x_len) = (32usize, 8usize, 12.0, 30.0);
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())
+        p3(
+            -x_len + 2.0 * x_len * i as f64 / n_x as f64,
+            radius * th.cos(),
+            radius * th.sin(),
+        )
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -155,10 +168,17 @@ fn tube() -> Vec<Triangle> {
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
     let v = |i: usize| {
-        p3([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1])
+        p3(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
     };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -213,14 +233,20 @@ fn len(a: Point3) -> f64 {
 fn dist_pt_seg(p: Point3, a: Point3, b: Point3) -> f64 {
     let d = sub(b, a);
     let l2 = dot(d, d);
-    let t = if l2 > 0.0 { (dot(sub(p, a), d) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (dot(sub(p, a), d) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     len(sub(p, p3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t)))
 }
 
 /// Point-to-triangle distance: the face where the projection lands
 /// inside, the three edges everywhere else (textbook, Ericson 5.1).
 fn dist_pt_tri(p: Point3, t: &Triangle) -> f64 {
-    let mut d = dist_pt_seg(p, t.a, t.b).min(dist_pt_seg(p, t.b, t.c)).min(dist_pt_seg(p, t.c, t.a));
+    let mut d = dist_pt_seg(p, t.a, t.b)
+        .min(dist_pt_seg(p, t.b, t.c))
+        .min(dist_pt_seg(p, t.c, t.a));
     let (e0, e1) = (sub(t.b, t.a), sub(t.c, t.a));
     let n = e0.cross(e1);
     let nn = dot(n, n);
@@ -238,7 +264,10 @@ fn dist_pt_tri(p: Point3, t: &Triangle) -> f64 {
 /// Distance from `p` to the mesh (brute force: these fixtures are
 /// small and this is a measurement, not a law).
 fn dist_mesh(p: Point3, facets: &[Triangle]) -> f64 {
-    facets.iter().map(|t| dist_pt_tri(p, t)).fold(f64::INFINITY, f64::min)
+    facets
+        .iter()
+        .map(|t| dist_pt_tri(p, t))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// The ball centres a posted program cuts with: every cut move's
@@ -313,7 +342,12 @@ fn measure_kinds(
     keep: fn(MoveKind) -> bool,
 ) -> Row {
     let cs = posted_centres(posted, r, keep);
-    let mut row = Row { placement: 0.0, air: 0.0, pen: 0.0, n: cs.len() };
+    let mut row = Row {
+        placement: 0.0,
+        air: 0.0,
+        pen: 0.0,
+        n: cs.len(),
+    };
     for c in &cs {
         let (mut best, mut near) = (f64::INFINITY, *c);
         for (a, b) in plan_segs {
@@ -322,7 +356,11 @@ fn measure_kinds(
                 best = d;
                 let ab = sub(*b, *a);
                 let l2 = dot(ab, ab);
-                let t = if l2 > 0.0 { (dot(sub(*c, *a), ab) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let t = if l2 > 0.0 {
+                    (dot(sub(*c, *a), ab) / l2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 near = p3(a.x + ab.x * t, a.y + ab.y * t, a.z + ab.z * t);
             }
         }
@@ -358,8 +396,16 @@ fn assert_pivot(name: &str, row: Row) {
         return;
     }
     assert!(row.n > 0, "{name}: no cut stations measured");
-    assert!(row.placement <= 2e-3, "{name}: a posted ball stands {:.4} mm off its plan", row.placement);
-    assert!(row.air <= TOL + 2e-3, "{name}: a planned contact posts {:.4} mm of air", row.air);
+    assert!(
+        row.placement <= 2e-3,
+        "{name}: a posted ball stands {:.4} mm off its plan",
+        row.placement
+    );
+    assert!(
+        row.air <= TOL + 2e-3,
+        "{name}: a planned contact posts {:.4} mm of air",
+        row.air
+    );
 }
 
 #[test]
@@ -375,7 +421,12 @@ fn contour5d_balls_are_the_waterline_balls() {
             // grants the facet chords their tolerance, nothing more.
             let base = measure(&planned_segments(&plan, R), &plan, &facets, R);
             report(&format!("  (plan itself) {fx}"), base);
-            assert!(measure_only() || row.pen <= base.pen + 2e-3, "contour5d {fx}: posed buries {:.4} vs plan {:.4}", row.pen, base.pen);
+            assert!(
+                measure_only() || row.pen <= base.pen + 2e-3,
+                "contour5d {fx}: posed buries {:.4} vs plan {:.4}",
+                row.pen,
+                base.pen
+            );
         }
     }
 }
@@ -390,7 +441,12 @@ fn parallel5d_balls_are_the_raster_balls() {
         assert_pivot(&format!("parallel5d {fx}"), row);
         let base = measure(&planned_segments(&plan, R), &plan, &facets, R);
         report(&format!("  (plan itself) {fx}"), base);
-        assert!(measure_only() || row.pen <= base.pen + 2e-3, "parallel5d {fx}: posed buries {:.4} vs plan {:.4}", row.pen, base.pen);
+        assert!(
+            measure_only() || row.pen <= base.pen + 2e-3,
+            "parallel5d {fx}: posed buries {:.4} vs plan {:.4}",
+            row.pen,
+            base.pen
+        );
     }
 }
 
@@ -400,7 +456,10 @@ fn flow5d_balls_are_the_flowline_balls() {
     let p = finish(FinishPattern::Parallel, 15.0, 9.8);
     let plan = flow3d(&facets, &p).unwrap();
     let got = flow5d(&facets, &p, &control(), None).unwrap();
-    assert_pivot("flow5d dome", measure(&planned_segments(&plan, R), &got, &facets, R));
+    assert_pivot(
+        "flow5d dome",
+        measure(&planned_segments(&plan, R), &got, &facets, R),
+    );
 }
 
 // The pivot law on the open tube under both swarf kinds (#6232).
@@ -415,7 +474,11 @@ fn multiaxis_rough_balls_are_the_ladder_balls() {
     let got = multiaxis_rough(&f, &region, &rough_params(), &control(), None).unwrap();
     let row = measure(&planned_segments(&plan, R), &got, &f, R);
     report("multiaxis rough boss", row);
-    assert!(measure_only() || row.placement <= 2e-3, "rough: a posted ball stands {:.4} mm off its plan", row.placement);
+    assert!(
+        measure_only() || row.placement <= 2e-3,
+        "rough: a posted ball stands {:.4} mm off its plan",
+        row.placement
+    );
 }
 
 /// The capped blade of the app's swarf suite (16 x 6, caps fanned).
@@ -423,7 +486,11 @@ fn capped_blade() -> Vec<Triangle> {
     let (radius, x_len, n_circ, n_x) = (12.0, 24.0, 16usize, 6usize);
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())
+        p3(
+            -x_len + 2.0 * x_len * i as f64 / n_x as f64,
+            radius * th.cos(),
+            radius * th.sin(),
+        )
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -453,7 +520,12 @@ fn the_envelope_reads_every_posed_kind_as_its_plan() {
     let f = ruling::analyze(&blade).unwrap();
     type Case = (&'static str, Vec<Triangle>, Toolpath, Toolpath);
     let cases: Vec<Case> = vec![
-        ("swarf blade", blade.clone(), finishing3d::swarf(&blade, &p, f.ux, f.uy).unwrap(), swarf5d(&blade, &p, &control(), &swarf_tube::STACK).unwrap()),
+        (
+            "swarf blade",
+            blade.clone(),
+            finishing3d::swarf(&blade, &p, f.ux, f.uy).unwrap(),
+            swarf5d(&blade, &p, &control(), &swarf_tube::STACK).unwrap(),
+        ),
         (
             "adv swarf blade",
             blade.clone(),
@@ -464,13 +536,25 @@ fn the_envelope_reads_every_posed_kind_as_its_plan() {
             "contour5d bar",
             bar(),
             finishing3d::waterline(&bar(), &finish(FinishPattern::Waterline, 19.0, 2.0)).unwrap(),
-            contour5d(&bar(), &finish(FinishPattern::Waterline, 19.0, 2.0), &control(), None).unwrap(),
+            contour5d(
+                &bar(),
+                &finish(FinishPattern::Waterline, 19.0, 2.0),
+                &control(),
+                None,
+            )
+            .unwrap(),
         ),
         (
             "parallel5d dome",
             dome(),
             finishing3d::parallel(&dome(), &finish(FinishPattern::Parallel, 15.0, 9.8)).unwrap(),
-            parallel5d(&dome(), &finish(FinishPattern::Parallel, 15.0, 9.8), &control(), None).unwrap(),
+            parallel5d(
+                &dome(),
+                &finish(FinishPattern::Parallel, 15.0, 9.8),
+                &control(),
+                None,
+            )
+            .unwrap(),
         ),
     ];
     for (name, facets, plan, got) in cases {
@@ -480,8 +564,14 @@ fn the_envelope_reads_every_posed_kind_as_its_plan() {
             "PIVOT5D | scan {name:<20} | plan gouge {:.4} rest {:.4} | posed gouge {:.4} rest {:.4}",
             a.gouge_mm, a.rest_mm, b.gouge_mm, b.rest_mm
         );
-        assert!(b.gouge_mm <= a.gouge_mm + 0.011, "{name}: the pose bought a gouge");
-        assert!(b.rest_mm <= a.rest_mm + 0.011, "{name}: the pose bought rest");
+        assert!(
+            b.gouge_mm <= a.gouge_mm + 0.011,
+            "{name}: the pose bought a gouge"
+        );
+        assert!(
+            b.rest_mm <= a.rest_mm + 0.011,
+            "{name}: the pose bought rest"
+        );
     }
 }
 
@@ -501,18 +591,34 @@ fn contour_curve_rides_a_convex_rim_without_cutting_it() {
         plunge_feed: 100.0,
         climb: true,
     };
-    let ring = vec![p3(0.0, 0.0, 5.0), p3(10.0, 0.0, 5.0), p3(10.0, 10.0, 5.0), p3(0.0, 10.0, 5.0), p3(0.0, 0.0, 5.0)];
+    let ring = vec![
+        p3(0.0, 0.0, 5.0),
+        p3(10.0, 0.0, 5.0),
+        p3(10.0, 10.0, 5.0),
+        p3(0.0, 10.0, 5.0),
+        p3(0.0, 0.0, 5.0),
+    ];
     let got = contour_curve(&[ring], &facets, &cp, &control(), None).unwrap();
     let cs = posted_centres(&got, R, |k| k == MoveKind::Feed);
     let (mut air, mut pen) = (0.0f64, 0.0f64);
     for w in cs.windows(2) {
-        for c in [w[0], p3(0.5 * (w[0].x + w[1].x), 0.5 * (w[0].y + w[1].y), 0.5 * (w[0].z + w[1].z))] {
+        for c in [
+            w[0],
+            p3(
+                0.5 * (w[0].x + w[1].x),
+                0.5 * (w[0].y + w[1].y),
+                0.5 * (w[0].z + w[1].z),
+            ),
+        ] {
             let g = dist_mesh(c, &facets) - R;
             air = air.max(g);
             pen = pen.max(-g);
         }
     }
-    eprintln!("PIVOT5D | curve convex rim ring       | n {:>5} | air {air:.4} mm | penetration (chords) {pen:.4} mm", cs.len());
+    eprintln!(
+        "PIVOT5D | curve convex rim ring       | n {:>5} | air {air:.4} mm | penetration (chords) {pen:.4} mm",
+        cs.len()
+    );
     assert!(air <= 1e-6 + 0.003, "a rim station floats {air} mm");
     assert!(pen <= 0.003, "a rim chord cuts {pen} mm into the part");
 }
@@ -552,7 +658,10 @@ fn contour_curve_balls_are_the_station_balls() {
         let got = contour_curve(&[chain], &facets, &cp, &control(), None).unwrap();
         // The curve's stations only: the plunge from the hop plane is
         // air by design, so measure the feeds.
-        assert_pivot(name, measure_kinds(&plan, &got, &facets, R, |k| k == MoveKind::Feed));
+        assert_pivot(
+            name,
+            measure_kinds(&plan, &got, &facets, R, |k| k == MoveKind::Feed),
+        );
     }
 }
 
@@ -602,22 +711,47 @@ fn the_approach_rotates_before_it_descends() {
     let swing = got
         .moves
         .iter()
-        .position(|m| m.kind == MoveKind::Rapid && m.from == m.to && m.axis.is_some_and(|a| !is_upright(a)))
+        .position(|m| {
+            m.kind == MoveKind::Rapid && m.from == m.to && m.axis.is_some_and(|a| !is_upright(a))
+        })
         .unwrap_or_else(|| panic!("no zero-travel rotary swing before the first descend"));
-    let first_cut = got.moves.iter().position(|m| m.kind != MoveKind::Rapid).unwrap();
-    assert!(swing < first_cut, "the swing posted after the first cut move");
+    let first_cut = got
+        .moves
+        .iter()
+        .position(|m| m.kind != MoveKind::Rapid)
+        .unwrap();
+    assert!(
+        swing < first_cut,
+        "the swing posted after the first cut move"
+    );
     // The plunge descends under the pose the swing stated.
     let plunge = &got.moves[first_cut];
-    assert_eq!(plunge.kind, MoveKind::Plunge, "the approach descend is a plunge");
-    assert_eq!(plunge.axis, got.moves[swing].axis, "the plunge does not hold the pose the swing stated");
+    assert_eq!(
+        plunge.kind,
+        MoveKind::Plunge,
+        "the approach descend is a plunge"
+    );
+    assert_eq!(
+        plunge.axis, got.moves[swing].axis,
+        "the plunge does not hold the pose the swing stated"
+    );
     // The same law over the STAMP-based kinds.
     let dome = dome();
     let fp = finish(FinishPattern::Parallel, 15.0, 9.8);
-    no_pose_change_rides_the_air_to_cut_move("parallel5d", &parallel5d(&dome, &fp, &control(), None).unwrap());
-    no_pose_change_rides_the_air_to_cut_move("flow5d", &flow5d(&dome, &fp, &control(), None).unwrap());
+    no_pose_change_rides_the_air_to_cut_move(
+        "parallel5d",
+        &parallel5d(&dome, &fp, &control(), None).unwrap(),
+    );
+    no_pose_change_rides_the_air_to_cut_move(
+        "flow5d",
+        &flow5d(&dome, &fp, &control(), None).unwrap(),
+    );
     let blade = capped_blade();
     let sp = finish(FinishPattern::Parallel, 11.0, -11.0);
-    no_pose_change_rides_the_air_to_cut_move("swarf5d", &swarf5d(&blade, &sp, &control(), &swarf_tube::STACK).unwrap());
+    no_pose_change_rides_the_air_to_cut_move(
+        "swarf5d",
+        &swarf5d(&blade, &sp, &control(), &swarf_tube::STACK).unwrap(),
+    );
     // The rough ladder over the slab with a boss: its walls lean and
     // its floors cut upright, so a floor approach that follows a
     // link rapid under a lean must swing back to upright at a
@@ -631,6 +765,12 @@ fn the_approach_rotates_before_it_descends() {
     // The waterline rings of the dome complete the stamped kinds.
     no_pose_change_rides_the_air_to_cut_move(
         "contour5d",
-        &contour5d(&dome, &finish(FinishPattern::Waterline, 14.0, 9.8), &control(), None).unwrap(),
+        &contour5d(
+            &dome,
+            &finish(FinishPattern::Waterline, 14.0, 9.8),
+            &control(),
+            None,
+        )
+        .unwrap(),
     );
 }

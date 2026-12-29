@@ -9,7 +9,7 @@ use crate::cl::Toolpath;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
-use super::{emit, plan, work_top, Schedule, ShapedMotion, ShapedTool};
+use super::{Schedule, ShapedMotion, ShapedTool, emit, plan, work_top};
 
 /// How far above the top of the model and stock the tool may rapid, mm.
 /// Below this plane it moves at a feed. A rapid exactly at the top could
@@ -49,7 +49,11 @@ pub struct ShapedWaterline {
 /// in a note: a loop the pad opened, closed or dropped leaves stock there,
 /// and never moves the tool into the model.
 pub fn shaped_waterline(facets: &[Triangle], job: &ShapedWaterline) -> Result<Toolpath, GenError> {
-    let tool = ShapedTool { diameter: job.diameter, corner: job.corner_radius, flute: job.flute_len };
+    let tool = ShapedTool {
+        diameter: job.diameter,
+        corner: job.corner_radius,
+        flute: job.flute_len,
+    };
     let schedule = Schedule::new(job.top_z, job.bottom_z, job.stepdown)?;
     let work_top_z = work_top(facets, job.stock_top_z);
     let floor = work_top_z + TRAVEL_MARGIN;
@@ -61,7 +65,9 @@ pub fn shaped_waterline(facets: &[Triangle], job: &ShapedWaterline) -> Result<To
     }
     let wanted = job.retract_z.unwrap_or(job.clearance_z);
     if !wanted.is_finite() {
-        return Err(GenError::Invalid("Waterline with a flat end mill or bull-nose needs a finite retract plane".into()));
+        return Err(GenError::Invalid(
+            "Waterline with a flat end mill or bull-nose needs a finite retract plane".into(),
+        ));
     }
     let rapid_floor_z = wanted.clamp(floor, job.clearance_z);
     let levels = plan(facets, &tool, &schedule)?;
@@ -74,7 +80,11 @@ pub fn shaped_waterline(facets: &[Triangle], job: &ShapedWaterline) -> Result<To
         climb: job.climb,
     };
     let mut path = emit(&levels, &motion)?;
-    let odd: Vec<String> = levels.iter().filter(|l| !l.agrees()).map(|l| format!("{:.4}", l.tip)).collect();
+    let odd: Vec<String> = levels
+        .iter()
+        .filter(|l| !l.agrees())
+        .map(|l| format!("{:.4}", l.tip))
+        .collect();
     if !odd.is_empty() {
         path.notes.push(format!(
             "Waterline: the loop counts disagree at tip Z {} - stock may be left there",

@@ -75,7 +75,11 @@ pub fn form(facets: &[Triangle], p: &FormParams) -> Result<Toolpath, GenError> {
 
 /// [`form`] inside a setup stock (#130): every rapid clears the
 /// bar's OD, not only the part's.
-pub fn form_in(facets: &[Triangle], p: &FormParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn form_in(
+    facets: &[Triangle],
+    p: &FormParams,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     if !p.crown_radius.is_finite() || p.crown_radius <= 0.0 {
         return Err(GenError::Invalid(format!(
             "a crown of radius {:.3} is no arc at all - a flat floor is a wide blade, \
@@ -101,9 +105,7 @@ pub fn form_in(facets: &[Triangle], p: &FormParams, stock: Option<StockEnv>) -> 
             "a {:.3} wide band is ground past the reach of its own {:.3} crown - the arc \
              runs out {:.3} off center, so the band's corners are no steel at all; grind \
              narrower or crown shallower",
-            p.band_width,
-            p.crown_radius,
-            p.crown_radius
+            p.band_width, p.crown_radius, p.crown_radius
         )));
     }
     let (s_lo, s_hi) = win;
@@ -198,7 +200,13 @@ pub fn form_in(facets: &[Triangle], p: &FormParams, stock: Option<StockEnv>) -> 
 /// nothing - the shell owns what the gauge never reaches). A model
 /// this cannot even frame reports as a gouge at the first cut - a
 /// judge that cannot measure never reports silence.
-pub fn form_warnings(facets: &[Triangle], path: &Toolpath, band_width: f64, crown_radius: f64, tol: f64) -> Vec<Warning> {
+pub fn form_warnings(
+    facets: &[Triangle],
+    path: &Toolpath,
+    band_width: f64,
+    crown_radius: f64,
+    tol: f64,
+) -> Vec<Warning> {
     form_warnings_excess(facets, path, band_width, crown_radius, tol, 0.0)
 }
 

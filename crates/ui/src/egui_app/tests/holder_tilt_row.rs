@@ -13,7 +13,10 @@ fn evidence(h: &mut Harness<'static, ShellUi>, name: &str) {
     if let Some(dir) = std::env::var_os("CAMCRAFT_5623_EVIDENCE_DIR") {
         let _gpu = crate::headless_gpu::gpu_guard();
         let path = std::path::PathBuf::from(dir).join(format!("{name}.png"));
-        h.render().expect("render 3D Finish page").save(path).expect("save 3D Finish evidence");
+        h.render()
+            .expect("render 3D Finish page")
+            .save(path)
+            .expect("save 3D Finish evidence");
     }
 }
 
@@ -28,7 +31,10 @@ fn stated(h: &Harness<'static, ShellUi>) -> Option<f64> {
 fn the_holder_tilt_row_is_off_until_a_lean_is_stated() {
     let mut h = shell_harness();
     rack(&mut h.state_mut().state, &["BN-0600"]);
-    crate::actions::add_operation(&mut h.state_mut().state, camcraft_app::operation::OpType::Finish3D as usize);
+    crate::actions::add_operation(
+        &mut h.state_mut().state,
+        camcraft_app::operation::OpType::Finish3D as usize,
+    );
     h.state_mut().state.op_tab = 2; // Passes - the row's own tab
     h.run_steps(2);
     assert_eq!(stated(&h), None, "a new 3D Finish keeps the tool upright");
@@ -51,11 +57,18 @@ fn the_holder_tilt_row_is_off_until_a_lean_is_stated() {
         .find(|n| (n.rect().center().y - fill.center().y).abs() < fill.height())
         .expect("Fill openings' Off toggle");
     let (x, column) = (off.rect().min.x, fill_off.rect().min.x);
-    assert!((x - column).abs() < 1.0, "the toggle stands at x {x}, its column at {column}");
+    assert!(
+        (x - column).abs() < 1.0,
+        "the toggle stands at x {x}, its column at {column}"
+    );
     off.click();
     h.run_steps(2);
     let lean = stated(&h).expect("clearing Off states a lean");
-    assert_eq!(camcraft_app::multiaxis::holder_tilt_refusal(Some(lean)), None, "the seeded lean of {lean} deg is one the law takes");
+    assert_eq!(
+        camcraft_app::multiaxis::holder_tilt_refusal(Some(lean)),
+        None,
+        "the seeded lean of {lean} deg is one the law takes"
+    );
     h.run_steps(4); // the row's new field settles in its column
     evidence(&mut h, "5623-holder-tilt-stated");
 }

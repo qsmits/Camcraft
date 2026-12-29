@@ -98,7 +98,10 @@ pub(super) fn entry(l: &Lvl, z: f64, m: &Motion) -> Option<Descent> {
 /// only) does not apply to it. Exact equality: [`entry`] plunges at the
 /// hole's own centre, and no other point is proved.
 pub(super) fn proved_open(at: Point2, z: f64, m: &Motion) -> bool {
-    active(m) && m.holes.iter().any(|h| h.usable() && h.at == at && h.floor <= z + Z_EPS)
+    active(m)
+        && m.holes
+            .iter()
+            .any(|h| h.usable() && h.at == at && h.floor <= z + Z_EPS)
 }
 
 /// The feed plunge of a [`Descent::Plunge`] at `at` onto plane `z`. A
@@ -119,11 +122,18 @@ pub(super) fn only(m: &Motion) -> bool {
 
 /// Why no proved hole serves a descent onto plane `z`.
 fn why_unserved(z: f64, m: &Motion) -> String {
-    let deepest = m.holes.iter().filter(|h| h.usable()).map(|h| h.floor).fold(f64::INFINITY, f64::min);
+    let deepest = m
+        .holes
+        .iter()
+        .filter(|h| h.usable())
+        .map(|h| h.floor)
+        .fold(f64::INFINITY, f64::min);
     if !deepest.is_finite() {
         "no proved hole was handed to this operation".to_string()
     } else if deepest > z + Z_EPS {
-        format!("the deepest proved hole is open only to Z {deepest:.3}, above this level at Z {z:.3}")
+        format!(
+            "the deepest proved hole is open only to Z {deepest:.3}, above this level at Z {z:.3}"
+        )
     } else {
         format!("no hole open to Z {z:.3} lies where the cut can leave it for the pass start")
     }
@@ -144,7 +154,10 @@ pub(super) fn unserved(d: Descent, z: f64, m: &Motion) -> Descent {
         return d;
     }
     let why = why_unserved(z, m);
-    Descent::Named(Box::new(d), format!("entry: pre-drilled entry not used here - {why}; the asked entry stands"))
+    Descent::Named(
+        Box::new(d),
+        format!("entry: pre-drilled entry not used here - {why}; the asked entry stands"),
+    )
 }
 
 /// The refusal of a pass link's plunge into material under "pre-drilled
@@ -161,9 +174,21 @@ pub(super) fn only_restart(e: Point2, z: f64) -> String {
 /// The plan re-seated on the deepest proved hole inside `center` (see
 /// the module law); the plan unchanged when pre-drilled entry is off,
 /// no hole is inside, or no pass has a segment.
-pub(crate) fn reseat(passes: Vec<Vec<Point2>>, holes: &[PreHole], center: &Region, on: bool) -> Vec<Vec<Point2>> {
-    let inside = |h: &&PreHole| h.usable() && (center.contains(h.at) || super::ring::on_boundary(center, h.at));
-    let Some(h) = holes.iter().filter(inside).filter(|_| on).min_by(|a, b| a.floor.total_cmp(&b.floor)) else {
+pub(crate) fn reseat(
+    passes: Vec<Vec<Point2>>,
+    holes: &[PreHole],
+    center: &Region,
+    on: bool,
+) -> Vec<Vec<Point2>> {
+    let inside = |h: &&PreHole| {
+        h.usable() && (center.contains(h.at) || super::ring::on_boundary(center, h.at))
+    };
+    let Some(h) = holes
+        .iter()
+        .filter(inside)
+        .filter(|_| on)
+        .min_by(|a, b| a.floor.total_cmp(&b.floor))
+    else {
         return passes;
     };
     let mut best: Option<(f64, usize, usize, Point2)> = None;
@@ -193,12 +218,20 @@ pub(crate) fn reseat(passes: Vec<Vec<Point2>>, holes: &[PreHole], center: &Regio
         out.push(p);
         front.push(out);
     } else {
-        let tail: Vec<Point2> = std::iter::once(p).chain(pass.iter().skip(i + 1).copied()).collect();
-        let head: Vec<Point2> = std::iter::once(p).chain(pass.iter().take(i + 1).rev().copied()).collect();
+        let tail: Vec<Point2> = std::iter::once(p)
+            .chain(pass.iter().skip(i + 1).copied())
+            .collect();
+        let head: Vec<Point2> = std::iter::once(p)
+            .chain(pass.iter().take(i + 1).rev().copied())
+            .collect();
         front.push(tail);
         front.push(head);
     }
-    let mut out: Vec<Vec<Point2>> = front.into_iter().map(dedup).filter(|q| q.len() >= 2).collect();
+    let mut out: Vec<Vec<Point2>> = front
+        .into_iter()
+        .map(dedup)
+        .filter(|q| q.len() >= 2)
+        .collect();
     out.extend(rest);
     out
 }
@@ -213,7 +246,11 @@ fn dedup(mut pts: Vec<Point2>) -> Vec<Point2> {
 fn nearest_on(p: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 && dd.is_finite() { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 && dd.is_finite() {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Point2::new(a.x + t * dx, a.y + t * dy)
 }
 

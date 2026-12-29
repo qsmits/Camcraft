@@ -36,7 +36,8 @@ pub fn patch_pocket(base: &OpParams, patch: Value) -> Result<OpParams, String> {
     let Value::Object(mut tagged) = project::params_to_json(base) else {
         return Err("expected params object".into());
     };
-    let Some((key, Value::Object(fields))) = tagged.iter_mut().next().map(|(k, v)| (k.clone(), v)) else {
+    let Some((key, Value::Object(fields))) = tagged.iter_mut().next().map(|(k, v)| (k.clone(), v))
+    else {
         return Err("expected tagged variant".into());
     };
     let Value::Object(patch_obj) = patch else {
@@ -45,17 +46,26 @@ pub fn patch_pocket(base: &OpParams, patch: Value) -> Result<OpParams, String> {
     for (k, v) in patch_obj {
         fields.insert(k, v);
     }
-    let next = project::params_from_json(&Value::Object(tagged)).map_err(|e| format!("params_from_json: {e}"))?;
+    let next = project::params_from_json(&Value::Object(tagged))
+        .map_err(|e| format!("params_from_json: {e}"))?;
     let back = project::params_to_json(&next);
     let key_fields = back.get(&key).and_then(Value::as_object);
     if !key_fields.is_some_and(|m| m.contains_key("corner_relief")) {
-        return Err(format!("params round-trip dropped corner_relief on {key}: {back}"));
+        return Err(format!(
+            "params round-trip dropped corner_relief on {key}: {back}"
+        ));
     }
     Ok(next)
 }
 
-pub fn base_pocket(strategy: PocketStrategy, top: Height, bottom: Height, stepdown: f64) -> OpParams {
-    let mut p = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Pocket.ordinal());
+pub fn base_pocket(
+    strategy: PocketStrategy,
+    top: Height,
+    bottom: Height,
+    stepdown: f64,
+) -> OpParams {
+    let mut p =
+        camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Pocket.ordinal());
     if let OpParams::Pocket {
         stepover,
         stock_to_leave,

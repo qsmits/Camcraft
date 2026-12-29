@@ -9,9 +9,18 @@ use camcraft_app::posting;
 fn every_shipped_post_is_the_file_on_disk() {
     for (name, _) in posting::BUILTINS {
         let path = posting::builtin_post_path(name).unwrap_or_else(|| panic!("{name}: no path"));
-        assert!(path.parent().is_some_and(|d| d.ends_with("assets/posts")), "{}", path.display());
-        let disk = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(posting::builtin_post_text(name), Ok(disk.as_str()), "{name}");
+        assert!(
+            path.parent().is_some_and(|d| d.ends_with("assets/posts")),
+            "{}",
+            path.display()
+        );
+        let disk =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(
+            posting::builtin_post_text(name),
+            Ok(disk.as_str()),
+            "{name}"
+        );
     }
 }
 

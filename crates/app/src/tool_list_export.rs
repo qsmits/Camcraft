@@ -53,9 +53,14 @@ pub fn rows(world: &World, ctx: Option<&str>) -> Vec<ExportRow> {
                 })
                 .collect();
             ExportRow {
-                number: tool_numbers::number_of(world, &row.tool).map_or_else(|| "?".to_owned(), |n| n.to_string()),
-                size: tool.as_ref().map_or_else(|| "missing".to_owned(), |t| mm(t.diameter)),
-                kind: tool.as_ref().map_or_else(String::new, |t| t.kind.to_string()),
+                number: tool_numbers::number_of(world, &row.tool)
+                    .map_or_else(|| "?".to_owned(), |n| n.to_string()),
+                size: tool
+                    .as_ref()
+                    .map_or_else(|| "missing".to_owned(), |t| mm(t.diameter)),
+                kind: tool
+                    .as_ref()
+                    .map_or_else(String::new, |t| t.kind.to_string()),
                 holder: match (&entity, &tool) {
                     (Some(e), Some(t)) => tool_holder_read::of(world, e, t).cell(),
                     _ => String::new(),
@@ -76,7 +81,10 @@ pub fn csv(world: &World, ctx: Option<&str>) -> String {
     line(&mut out, HEADER.iter().map(|h| (*h).to_owned()).collect());
     for r in rows(world, ctx) {
         let ops = r.ops.join("; ");
-        line(&mut out, vec![r.number, r.name, r.size, r.kind, r.holder, ops]);
+        line(
+            &mut out,
+            vec![r.number, r.name, r.size, r.kind, r.holder, ops],
+        );
     }
     out
 }
@@ -109,7 +117,10 @@ pub fn text(world: &World, ctx: Option<&str>) -> String {
     }
     // The Holder column is at least 20 wide and grows to its longest cell:
     // a library holder's full name is never cut.
-    let hw = rows.iter().map(|r| r.holder.chars().count()).fold(20, usize::max);
+    let hw = rows
+        .iter()
+        .map(|r| r.holder.chars().count())
+        .fold(20, usize::max);
     out.push_str(&format!(
         "{:<4} {:<16} {:>12} {:<16} {:<hw$} {}\n",
         HEADER[0], HEADER[1], HEADER[2], HEADER[3], HEADER[4], HEADER[5]
@@ -133,7 +144,10 @@ pub fn text(world: &World, ctx: Option<&str>) -> String {
 /// plain text otherwise.
 #[must_use]
 pub fn for_path(world: &World, ctx: Option<&str>, path: &std::path::Path) -> String {
-    let is_csv = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    let is_csv = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
     if is_csv {
         csv(world, ctx)
     } else {

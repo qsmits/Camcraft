@@ -10,9 +10,11 @@ use crate::state::State;
 pub(crate) fn operation_shown(state: &State) -> bool {
     let name = &state.op_ui.name;
     // #8304: a playback shows one setup, and the planes of another have no place in it.
-    !name.is_empty() && !crate::play_setup::elsewhere(state, name)
+    !name.is_empty()
+        && !crate::play_setup::elsewhere(state, name)
         && !state.hidden_paths.contains(name)
-        && model::find_by_name(&state.world, name).is_some_and(|e| model::operation_of(&state.world, &e).is_some())
+        && model::find_by_name(&state.world, name)
+            .is_some_and(|e| model::operation_of(&state.world, &e).is_some())
 }
 
 /// How far a height's shape reaches past the stock: the open tool's radius
@@ -25,7 +27,11 @@ pub(crate) fn tool_pad(state: &State) -> f64 {
         .map_or(0.0, |d| d * 0.5 + 2.0)
 }
 
-pub(crate) fn cut_depth(draft: &OpParams, resolve: &dyn Fn(Height) -> Option<f64>, h: Height) -> Option<f64> {
+pub(crate) fn cut_depth(
+    draft: &OpParams,
+    resolve: &dyn Fn(Height) -> Option<f64>,
+    h: Height,
+) -> Option<f64> {
     let z = resolve(h)?;
     match draft.floor_stock() {
         Some(stock) if stock != 0.0 => {

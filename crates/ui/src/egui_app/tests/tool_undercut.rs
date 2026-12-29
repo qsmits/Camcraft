@@ -49,7 +49,9 @@ fn new_tool_undercut_kinds_seed_sane_defaults_and_dovetail_corner_radius() {
             "{label} Corner radius visibility"
         );
         assert_eq!(
-            library_window(&h).query_by_label("Flank angle (deg)").is_some(),
+            library_window(&h)
+                .query_by_label("Flank angle (deg)")
+                .is_some(),
             kind == ToolKind::Dovetail,
             "{label} flank angle visibility"
         );
@@ -73,7 +75,11 @@ fn new_tool_undercut_kinds_seed_sane_defaults_and_dovetail_corner_radius() {
         assert_eq!(saved.kind, kind);
         assert_eq!(saved.why_not_sane(), None, "{label}: {saved:?}");
         assert!(undercut::Undercut::of(&saved).is_some(), "{label}");
-        let want_cr = if kind == ToolKind::Dovetail { 0.254 } else { 0.0 };
+        let want_cr = if kind == ToolKind::Dovetail {
+            0.254
+        } else {
+            0.0
+        };
         assert_eq!(saved.corner_r, want_cr, "{label} corner_r preserved");
     }
 }
@@ -94,20 +100,33 @@ fn dovetail_properties_and_editor_edit_flank_angle_and_corner_radius() {
     });
     h.run_steps(2);
 
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Tool("DT-1905-60".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Tool("DT-1905-60".into()),
+    );
     h.run_steps(3);
-    assert!(h.query_by_label("Corner radius").is_some(), "the Properties summary shows Corner radius for dovetail");
-    assert!(h.query_by_label("0.254 mm").is_some(), "the Properties summary shows the dovetail corner radius value");
+    assert!(
+        h.query_by_label("Corner radius").is_some(),
+        "the Properties summary shows Corner radius for dovetail"
+    );
+    assert!(
+        h.query_by_label("0.254 mm").is_some(),
+        "the Properties summary shows the dovetail corner radius value"
+    );
 
     // #3930: the settings are edited in the tool library window (Properties
     // shows a summary), so flank angle and corner radius are edited there.
     super::tool_library_editor::open_in_window(&mut h, "DT-1905-60");
     assert!(
-        super::tool_library_editor::library_window(&h).query_by_label("Flank angle (deg)").is_some(),
+        super::tool_library_editor::library_window(&h)
+            .query_by_label("Flank angle (deg)")
+            .is_some(),
         "the window shows Flank angle (deg)"
     );
     assert!(
-        super::tool_library_editor::library_window(&h).query_by_label("Corner radius").is_some(),
+        super::tool_library_editor::library_window(&h)
+            .query_by_label("Corner radius")
+            .is_some(),
         "the window shows Corner radius for dovetail"
     );
 
@@ -124,7 +143,10 @@ fn dovetail_properties_and_editor_edit_flank_angle_and_corner_radius() {
     h.drop_at(angle_drag + Vec2::new(-50.0, 0.0));
     h.run();
     let staged_angle = super::tool_library_editor::draft(&mut h).tip_angle;
-    assert!((staged_angle - 60.0).abs() > 0.5, "dragging flank angle stages tip_angle: {staged_angle}");
+    assert!(
+        (staged_angle - 60.0).abs() > 0.5,
+        "dragging flank angle stages tip_angle: {staged_angle}"
+    );
 
     let cr_row = super::tool_library_editor::library_window(&h)
         .query_all_by_label("Corner radius")
@@ -144,14 +166,23 @@ fn dovetail_properties_and_editor_edit_flank_angle_and_corner_radius() {
     h.drop_at(cr_drag + Vec2::new(40.0, 0.0));
     h.run();
     let staged_cr = super::tool_library_editor::draft(&mut h).corner_r;
-    assert!((staged_cr - 0.254).abs() > 0.05, "dragging corner radius stages corner_r: {staged_cr}");
+    assert!(
+        (staged_cr - 0.254).abs() > 0.05,
+        "dragging corner radius stages corner_r: {staged_cr}"
+    );
 
     super::tool_library_editor::click_window_button(&mut h, "Apply");
     let updated = model::find_by_name(&h.state().state.world, "DT-1905-60")
         .and_then(|e| model::tool_of(&h.state().state.world, &e))
         .expect("updated dovetail");
-    assert!((updated.tip_angle - staged_angle).abs() < 1e-6, "Apply updates tip_angle in world");
-    assert!((updated.corner_r - staged_cr).abs() < 1e-6, "Apply updates corner_r in world");
+    assert!(
+        (updated.tip_angle - staged_angle).abs() < 1e-6,
+        "Apply updates tip_angle in world"
+    );
+    assert!(
+        (updated.corner_r - staged_cr).abs() < 1e-6,
+        "Apply updates corner_r in world"
+    );
 
     // #2397: the body and profile have their own window; its cutter
     // parameters show the dovetail's flank angle and corner radius.
@@ -162,8 +193,14 @@ fn dovetail_properties_and_editor_edit_flank_angle_and_corner_radius() {
     h.run_steps(2);
     h.get_by_label("Draw cutter").click();
     h.run_steps(3);
-    assert!(h.query_by_label("flank angle °").is_some(), "shape window shows the flank angle");
-    assert!(h.query_by_label("corner R").is_some(), "shape window shows the corner radius");
+    assert!(
+        h.query_by_label("flank angle °").is_some(),
+        "shape window shows the flank angle"
+    );
+    assert!(
+        h.query_by_label("corner R").is_some(),
+        "shape window shows the corner radius"
+    );
 }
 
 #[test]
@@ -185,7 +222,16 @@ fn slot_undercut_page_shows_its_geometry_heights_passes_and_feeds_fields() {
 
     h.state_mut().state.op_tab = tab_pos("Geometry");
     h.run_steps(2);
-    for label in ["A X", "A Y", "B X", "B Y", "Bulge", "Undercut width", "Entry run-in", "Neck slot width"] {
+    for label in [
+        "A X",
+        "A Y",
+        "B X",
+        "B Y",
+        "Bulge",
+        "Undercut width",
+        "Entry run-in",
+        "Neck slot width",
+    ] {
         assert!(h.query_by_label(label).is_some(), "Geometry shows {label}");
     }
 
@@ -197,7 +243,10 @@ fn slot_undercut_page_shows_its_geometry_heights_passes_and_feeds_fields() {
 
     h.state_mut().state.op_tab = tab_pos("Passes");
     h.run_steps(2);
-    assert!(h.query_by_label("Stepover").is_some(), "Passes shows Stepover");
+    assert!(
+        h.query_by_label("Stepover").is_some(),
+        "Passes shows Stepover"
+    );
 
     h.state_mut().state.op_tab = tab_pos("Feeds");
     h.run_steps(2);

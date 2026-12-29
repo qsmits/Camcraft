@@ -24,7 +24,9 @@ fn len(node: &Node, name: &str) -> Result<f64, SvgError> {
 
 fn size(node: &Node, name: &str) -> Result<Option<f64>, SvgError> {
     let what = format!("<{}> {name}", node.name);
-    let Some(v) = node.attr(name).filter(|v| v.trim() != "auto") else { return Ok(None) };
+    let Some(v) = node.attr(name).filter(|v| v.trim() != "auto") else {
+        return Ok(None);
+    };
     let v = user_length(v, &what)?;
     if v < 0.0 {
         return Err(invalid(format!("{what} is negative ({v})")));
@@ -37,11 +39,17 @@ pub(super) fn draw(node: &Node, sink: &mut Sink, max_cmds: usize) -> Result<Draw
     let p = Point2::new;
     match node.name.as_str() {
         "line" => {
-            sink.line(p(len(node, "x1")?, len(node, "y1")?), p(len(node, "x2")?, len(node, "y2")?))?;
+            sink.line(
+                p(len(node, "x1")?, len(node, "y1")?),
+                p(len(node, "x2")?, len(node, "y2")?),
+            )?;
         }
         "rect" => {
             let (x, y) = (len(node, "x")?, len(node, "y")?);
-            let (w, h) = (size(node, "width")?.unwrap_or(0.0), size(node, "height")?.unwrap_or(0.0));
+            let (w, h) = (
+                size(node, "width")?.unwrap_or(0.0),
+                size(node, "height")?.unwrap_or(0.0),
+            );
             if w == 0.0 || h == 0.0 {
                 return Ok(Drawn::Empty);
             }
@@ -87,13 +95,20 @@ pub(super) fn draw(node: &Node, sink: &mut Sink, max_cmds: usize) -> Result<Draw
             let what = format!("<{}> points", node.name);
             let v = list(node.attr("points").unwrap_or(""), &what)?;
             if v.len() % 2 != 0 {
-                return Err(invalid(format!("{what} has an odd count of numbers ({})", v.len())));
+                return Err(invalid(format!(
+                    "{what} has an odd count of numbers ({})",
+                    v.len()
+                )));
             }
             let pts: Vec<Point2> = v.as_chunks::<2>().0.iter().map(|&[x, y]| p(x, y)).collect();
             for pair in pts.windows(2) {
                 sink.line(pair[0], pair[1])?;
             }
-            if let (true, Some(&last), Some(&first)) = (node.name == "polygon" && pts.len() > 2, pts.last(), pts.first()) {
+            if let (true, Some(&last), Some(&first)) = (
+                node.name == "polygon" && pts.len() > 2,
+                pts.last(),
+                pts.first(),
+            ) {
                 sink.line(last, first)?;
             }
             if pts.len() < 2 {
@@ -127,7 +142,14 @@ fn draw_path(d: &str, sink: &mut Sink, max_cmds: usize) -> Result<(), SvgError> 
                 sink.quad(cur, c, p)?;
                 cur = p;
             }
-            Cmd::Arc { rx, ry, phi, large, sweep, to } => {
+            Cmd::Arc {
+                rx,
+                ry,
+                phi,
+                large,
+                sweep,
+                to,
+            } => {
                 sink.arc(cur, rx, ry, phi, large, sweep, to)?;
                 cur = to;
             }

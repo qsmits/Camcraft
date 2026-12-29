@@ -5,21 +5,22 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::ladder::levels;
-use super::params::{
-    Finish3DParams, FinishPattern, dirs, march_chord_budget, refinement_floor, scallop_stepdown, validate,
-};
-use super::raster_guard::note_waterlines_off;
+use super::boundary_pass::{self, Frame, MarchCtx, held_runs};
+use super::finish_seam::parallel_direction;
 use super::grid::SupSet;
-use super::support::{build_sups, plunge_support};
+use super::ladder::levels;
 use super::march::{emit_runs, march_curve};
+use super::params::{
+    Finish3DParams, FinishPattern, dirs, march_chord_budget, refinement_floor, scallop_stepdown,
+    validate,
+};
 use super::raster_bridge::bridge_line;
+use super::raster_guard::note_waterlines_off;
+use super::raster_seam::{Pass, RasterEnds, RasterSeam, order};
 use super::raster_window::Line;
 use super::rim::rim_rows;
 use super::rings::emit_rings_with_trim;
-use super::raster_seam::{order, Pass, RasterEnds, RasterSeam};
-use super::finish_seam::parallel_direction;
-use super::boundary_pass::{self, held_runs, Frame, MarchCtx};
+use super::support::{build_sups, plunge_support};
 /// One Z-following raster pass: lines along the unit vector `(ux, uy)`
 /// across the shallow facets' padded bounds, stepped by the cos-law
 /// (or an explicit `stepover`), each walked by `march_curve`'s laws
@@ -55,7 +56,19 @@ pub(super) fn raster_pass_spaced(
     spacing_tol: f64,
 ) -> Result<bool, GenError> {
     let seam = RasterSeam::default();
-    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam, None, None).map(|e| e.is_some())
+    raster_pass_seamed(
+        b,
+        p,
+        r,
+        sups,
+        (ux, uy),
+        continuing,
+        spacing_tol,
+        &seam,
+        None,
+        None,
+    )
+    .map(|e| e.is_some())
 }
 
 /// [`raster_pass_spaced`] with the user's start and exit points (#3330,
@@ -133,7 +146,13 @@ pub(super) fn raster_pass_seamed(
     let window = area.and_then(|a| super::raster_window::band(a, (ux, uy)));
     let lines: Vec<Line> = match window {
         Some(band) => {
-            let grid = super::raster_window::Grid { vmin, vmax, step, n: n_lines, tol: spacing_tol };
+            let grid = super::raster_window::Grid {
+                vmin,
+                vmax,
+                step,
+                n: n_lines,
+                tol: spacing_tol,
+            };
             super::raster_window::lines_within(&grid, band, &line, &trimmed)?
         }
         None => {
@@ -149,7 +168,9 @@ pub(super) fn raster_pass_seamed(
             // The probes are questions, not cuts: their trimmed samples are
             // not this pass's notes (the chosen row re-marches and counts).
             let seen = trimmed.get();
-            let (low, high) = rim_rows(&vs, &filled, vmax, step, spacing_tol, &mut |v| !line(v).is_empty());
+            let (low, high) = rim_rows(&vs, &filled, vmax, step, spacing_tol, &mut |v| {
+                !line(v).is_empty()
+            });
             trimmed.set(seen);
             if let Some(v) = high {
                 let jl = filled.iter().rposition(|f| *f).unwrap_or(0);
@@ -186,7 +207,14 @@ pub(super) fn raster_pass_seamed(
     }
     let ends = order(seam, &mut passes, r, p.tool_diameter)?;
     // #5591: the boundary pass, held to the edge that these lines cut.
-    let ctx = MarchCtx { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step), r, sups, sup: &sup };
+    let ctx = MarchCtx {
+        delta0,
+        eps_chord,
+        floor_mm: refinement_floor(delta0, p.min_step),
+        r,
+        sups,
+        sup: &sup,
+    };
     let pass = match boundary {
         Some(ask) => held_runs(&frame, p, &ctx, &passes, step, ask)?,
         None => Vec::new(),
@@ -259,7 +287,10 @@ pub fn parallel_within(
     // terrain the diagonals are the only directions no single-axis
     // raster ever crosses head-on.
     let d = std::f64::consts::FRAC_1_SQRT_2;
-    let crossed = matches!(p.pattern, FinishPattern::ParallelMulti | FinishPattern::Scallop);
+    let crossed = matches!(
+        p.pattern,
+        FinishPattern::ParallelMulti | FinishPattern::Scallop
+    );
     let (ax, ay, bx, by) = match p.pattern {
         FinishPattern::Scallop => (d, d, d, -d),
         FinishPattern::ParallelMulti => (1.0, 0.0, 0.0, 1.0),
@@ -271,7 +302,19 @@ pub fn parallel_within(
     };
     let seam = RasterSeam::default();
     let pass = |b: &mut PathBuilder, dir: (f64, f64), continuing: bool| {
-        raster_pass_seamed(b, p, r, &sups, dir, continuing, p.tolerance, &seam, None, area).map(|e| e.is_some())
+        raster_pass_seamed(
+            b,
+            p,
+            r,
+            &sups,
+            dir,
+            continuing,
+            p.tolerance,
+            &seam,
+            None,
+            area,
+        )
+        .map(|e| e.is_some())
     };
     let mut emitted = pass(&mut b, (ax, ay), false)?;
     if crossed {
@@ -359,7 +402,11 @@ pub(super) fn rings_and_tail_with_trim(
         note_waterlines_off(&mut b, p, r, facets);
     }
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
     let path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

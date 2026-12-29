@@ -60,7 +60,9 @@ fn cos_range(a0: f64, a1: f64) -> (f64, f64) {
 /// more tilted end (module law). Past 90 the lerp can lean further than
 /// both ends, and the interval floor reads it.
 fn in_cap(from: &[f64; 3], to: &[f64; 3]) -> bool {
-    [from[0], from[1], to[0], to[1]].iter().all(|x| x.is_finite() && x.abs() <= 90.0)
+    [from[0], from[1], to[0], to[1]]
+        .iter()
+        .all(|x| x.is_finite() && x.abs() <= 90.0)
 }
 
 /// The lowest z over the tip that the band `above..above + len`
@@ -70,23 +72,50 @@ fn in_cap(from: &[f64; 3], to: &[f64; 3]) -> bool {
 /// law). Fails toward the deeper floor: an unreadable input is
 /// `-inf`, which no column stands under.
 #[must_use]
-pub(super) fn span_floor(from: &[f64; 3], to: &[f64; 3], above: f64, r: f64, len: f64) -> Option<f64> {
+pub(super) fn span_floor(
+    from: &[f64; 3],
+    to: &[f64; 3],
+    above: f64,
+    r: f64,
+    len: f64,
+) -> Option<f64> {
     if in_cap(from, to) && above >= 0.0 && len >= 0.0 {
         return None;
     }
     let (amin, amax) = cos_range(from[0], to[0]);
     let (bmin, bmax) = cos_range(from[1], to[1]);
     let corners = [amin * bmin, amin * bmax, amax * bmin, amax * bmax];
-    let clo = corners.iter().copied().fold(f64::INFINITY, f64::min).clamp(-1.0, 1.0);
-    let chi = corners.iter().copied().fold(f64::NEG_INFINITY, f64::max).clamp(-1.0, 1.0);
-    // sin θ = sqrt(1 - cos²θ) peaks where cos θ is nearest 0.
-    let sin_max = if clo <= 0.0 && chi >= 0.0 { 1.0 } else { (1.0 - (clo * clo).min(chi * chi)).max(0.0).sqrt() };
-    let axial = [above * clo, above * chi, (above + len) * clo, (above + len) * chi]
+    let clo = corners
         .iter()
         .copied()
-        .fold(f64::INFINITY, f64::min);
+        .fold(f64::INFINITY, f64::min)
+        .clamp(-1.0, 1.0);
+    let chi = corners
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max)
+        .clamp(-1.0, 1.0);
+    // sin θ = sqrt(1 - cos²θ) peaks where cos θ is nearest 0.
+    let sin_max = if clo <= 0.0 && chi >= 0.0 {
+        1.0
+    } else {
+        (1.0 - (clo * clo).min(chi * chi)).max(0.0).sqrt()
+    };
+    let axial = [
+        above * clo,
+        above * chi,
+        (above + len) * clo,
+        (above + len) * chi,
+    ]
+    .iter()
+    .copied()
+    .fold(f64::INFINITY, f64::min);
     let floor = axial - r * sin_max;
-    Some(if floor.is_finite() { floor } else { f64::NEG_INFINITY })
+    Some(if floor.is_finite() {
+        floor
+    } else {
+        f64::NEG_INFINITY
+    })
 }
 
 #[cfg(test)]
@@ -97,18 +126,26 @@ mod tests {
 
     /// The band's exact bottom over the tip at the letters `abc`.
     fn bottom(abc: [f64; 3], above: f64, r: f64, len: f64) -> f64 {
-        let Some(a) = angles_to_axis(abc) else { return f64::NAN };
+        let Some(a) = angles_to_axis(abc) else {
+            return f64::NAN;
+        };
         let col = lean(&a, above, r, len);
         col.lo - col.dip
     }
 
     fn lerp(p: [f64; 3], q: [f64; 3], t: f64) -> [f64; 3] {
-        [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]
+        [
+            p[0] + (q[0] - p[0]) * t,
+            p[1] + (q[1] - p[1]) * t,
+            p[2] + (q[2] - p[2]) * t,
+        ]
     }
 
     /// The lowest bottom over a fine lerp of the span.
     fn fine_low(p: [f64; 3], q: [f64; 3], above: f64, r: f64, len: f64) -> f64 {
-        (0..=2000).map(|k| bottom(lerp(p, q, f64::from(k) / 2000.0), above, r, len)).fold(f64::INFINITY, f64::min)
+        (0..=2000)
+            .map(|k| bottom(lerp(p, q, f64::from(k) / 2000.0), above, r, len))
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// Two sampled axes 100 degrees off +Z (A = 100 and A = 260) whose
@@ -123,9 +160,15 @@ mod tests {
         let (p, q) = ([100.0, 0.0, 0.0], [260.0, 0.0, 0.0]);
         let (bp, bq) = (bottom(p, above, r, len), bottom(q, above, r, len));
         let low = fine_low(p, q, above, r, len);
-        assert!(low < bp.min(bq) - 30.0, "the lerp dips {low} below the samples {bp} / {bq}");
+        assert!(
+            low < bp.min(bq) - 30.0,
+            "the lerp dips {low} below the samples {bp} / {bq}"
+        );
         let floor = span_floor(&p, &q, above, r, len);
-        assert!(floor.is_some_and(|f| f <= low + 1e-9), "{floor:?} must cover {low}");
+        assert!(
+            floor.is_some_and(|f| f <= low + 1e-9),
+            "{floor:?} must cover {low}"
+        );
         // Both sampled tilts under 90 degrees is NOT enough: A = B
         // lerping 60 -> 120 holds 75.5 degrees at both ends and 90 at
         // the middle, 2.8 mm deeper on this r 10 band 10 mm up.
@@ -142,7 +185,9 @@ mod tests {
     fn inside_the_cap_the_samples_bound_the_span_and_past_it_the_floor_does() {
         let mut s = 0x1306u64;
         let mut next = || {
-            s = s.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             ((s >> 11) as f64) / ((1u64 << 53) as f64)
         };
         for case in 0..400 {
@@ -150,14 +195,23 @@ mod tests {
             let wide = case % 2 == 1;
             let span = if wide { 400.0 } else { 179.8 };
             let mut letter = || (next() - 0.5) * span;
-            let (p, q) = ([letter(), letter(), letter()], [letter(), letter(), letter()]);
+            let (p, q) = (
+                [letter(), letter(), letter()],
+                [letter(), letter(), letter()],
+            );
             let low = fine_low(p, q, above, r, len);
             match span_floor(&p, &q, above, r, len) {
                 None => {
                     let sampled = bottom(p, above, r, len).min(bottom(q, above, r, len));
-                    assert!(low >= sampled - 1e-9, "case {case}: the lerp {low} under the samples {sampled}");
+                    assert!(
+                        low >= sampled - 1e-9,
+                        "case {case}: the lerp {low} under the samples {sampled}"
+                    );
                 }
-                Some(f) => assert!(f <= low + 1e-9, "case {case}: floor {f} over the lerp's {low}"),
+                Some(f) => assert!(
+                    f <= low + 1e-9,
+                    "case {case}: floor {f} over the lerp's {low}"
+                ),
             }
         }
         // Ends at exactly +-90 are in the closed cap (#1404); the brute
@@ -169,14 +223,30 @@ mod tests {
                 1 => -90.0,
                 _ => (next() - 0.5) * 180.0,
             };
-            let (p, q) = ([letter(), letter(), letter()], [letter(), letter(), letter()]);
-            assert_eq!(span_floor(&p, &q, above, r, len), None, "case {case}: {p:?} -> {q:?}");
+            let (p, q) = (
+                [letter(), letter(), letter()],
+                [letter(), letter(), letter()],
+            );
+            assert_eq!(
+                span_floor(&p, &q, above, r, len),
+                None,
+                "case {case}: {p:?} -> {q:?}"
+            );
             let sampled = bottom(p, above, r, len).min(bottom(q, above, r, len));
             let low = fine_low(p, q, above, r, len);
-            assert!(low >= sampled - 1e-9, "case {case}: the lerp {low} under the samples {sampled}");
+            assert!(
+                low >= sampled - 1e-9,
+                "case {case}: the lerp {low} under the samples {sampled}"
+            );
         }
         // Unreadable letters read the deepest floor there is.
-        assert_eq!(span_floor(&[f64::NAN, 0.0, 0.0], &[0.0; 3], 0.0, 1.0, 1.0), Some(-1.0 - 1.0));
-        assert_eq!(span_floor(&[0.0; 3], &[0.0; 3], f64::NAN, 1.0, 1.0), Some(f64::NEG_INFINITY));
+        assert_eq!(
+            span_floor(&[f64::NAN, 0.0, 0.0], &[0.0; 3], 0.0, 1.0, 1.0),
+            Some(-1.0 - 1.0)
+        );
+        assert_eq!(
+            span_floor(&[0.0; 3], &[0.0; 3], f64::NAN, 1.0, 1.0),
+            Some(f64::NEG_INFINITY)
+        );
     }
 }

@@ -7,16 +7,20 @@
 //! machine::tilt_solve, post::tilt_chain (the `__tiltJoints` host call),
 //! assets/posts/fanuc.cps, assets/posts/doosan-dnm.cps.
 
-use super::tilt_chain_joints::{posted_angles, pose_axis, read, POSTS};
+use super::tilt_chain_joints::{POSTS, pose_axis, posted_angles, read};
 use camcraft_post::cl::MoveKind::{self, Feed, Rapid};
 use camcraft_post::cl::{Move, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::machine::{parse_mch, tilt_chain, Machine, MachineCheck};
+use camcraft_post::machine::{Machine, MachineCheck, parse_mch, tilt_chain};
 use camcraft_post::post::{engine, machine::mirror};
 
 /// A toolpath of leaning moves along X, one per (kind, letters A, B).
 fn leaning_path(poses: &[(MoveKind, f64, f64)]) -> Toolpath {
-    let at = |k: usize| Point3 { x: 10.0 * k as f64, y: 0.0, z: 0.0 };
+    let at = |k: usize| Point3 {
+        x: 10.0 * k as f64,
+        y: 0.0,
+        z: 0.0,
+    };
     Toolpath::new(
         poses
             .iter()
@@ -31,7 +35,8 @@ fn leaning_path(poses: &[(MoveKind, f64, f64)]) -> Toolpath {
 
 /// The stream of the same moves, letters at the stream's 0.001 deg.
 fn leaning_stream(poses: &[(MoveKind, f64, f64)]) -> String {
-    let mut s = String::from("PARAM ClearancePlane 20\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\n");
+    let mut s =
+        String::from("PARAM ClearancePlane 20\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\n");
     for (k, &(kind, a, b)) in poses.iter().enumerate() {
         let (a, b) = ((a * 1000.0).round(), (b * 1000.0).round());
         let x = 10_000 * k;
@@ -69,14 +74,27 @@ fn b_at_ninety_keeps_the_held_a() {
     assert!((held_a - 49.107).abs() < 1e-3, "{judged:?}");
     assert_eq!(judged[2], [held_a, 90.0, 0.0], "the pole keeps the held A");
     // A lone pole pose keeps A0 (nothing held).
-    assert_eq!(tilt_chain::joint_angles(&mch, [0.0, 90.0, 0.0]).expect("ok"), [0.0, 90.0, 0.0]);
+    assert_eq!(
+        tilt_chain::joint_angles(&mch, [0.0, 90.0, 0.0]).expect("ok"),
+        [0.0, 90.0, 0.0]
+    );
     let options = serde_json::json!({ "rotaryBrake": true });
     for cps in POSTS {
-        let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(&poses), &options).expect("post");
+        let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(&poses), &options)
+            .expect("post");
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
         let posted = posted_angles(&out.program);
-        assert_eq!(posted.last(), Some(&(held_a, 90.0)), "{cps}: {}", out.program);
-        assert!(!out.program.contains("A0. B90."), "{cps}: no A turn at the pole: {}", out.program);
+        assert_eq!(
+            posted.last(),
+            Some(&(held_a, 90.0)),
+            "{cps}: {}",
+            out.program
+        );
+        assert!(
+            !out.program.contains("A0. B90."),
+            "{cps}: no A turn at the pole: {}",
+            out.program
+        );
     }
 }
 
@@ -88,7 +106,14 @@ fn a_cut_whose_only_connection_is_a_flip_is_refused_by_name() {
     let mch = parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead parses");
     let poses = [(Rapid, 10.0, 95.8), (Feed, 10.0, 95.8), (Feed, 10.0, 95.9)];
     let mut check = MachineCheck::default();
-    check.check_path(&mch, None, &leaning_path(&poses), [0.0; 3], [false; 3], false);
+    check.check_path(
+        &mch,
+        None,
+        &leaning_path(&poses),
+        [0.0; 3],
+        [false; 3],
+        false,
+    );
     let why = check
         .problems
         .iter()
@@ -101,7 +126,8 @@ fn a_cut_whose_only_connection_is_a_flip_is_refused_by_name() {
     );
     let options = serde_json::json!({ "rotaryBrake": true });
     for cps in POSTS {
-        let err = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(&poses), &options).expect_err("refused");
+        let err = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(&poses), &options)
+            .expect_err("refused");
         assert!(err.to_string().contains(&why), "{cps}: {err}");
     }
 }
@@ -113,18 +139,29 @@ fn check_and_posts_agree_on_the_branch_at_a_near_singular_pose() {
     // inside the travel again (A119.39), but it is 180 deg away. Both the
     // check and the posts keep the held branch.
     let mch = parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead parses");
-    let poses = [(Rapid, 10.0, 95.95), (Feed, 10.0, 95.95), (Feed, 10.0, 95.7)];
+    let poses = [
+        (Rapid, 10.0, 95.95),
+        (Feed, 10.0, 95.95),
+        (Feed, 10.0, 95.7),
+    ];
     let path = leaning_path(&poses);
     let mut check = MachineCheck::default();
     check.check_path(&mch, None, &path, [0.0; 3], [false; 3], false);
     assert!(check.is_ok(), "{:?}", check.problems);
     let judged = judged(&mch, &path);
-    assert!(judged.iter().all(|j| j[0] < 0.0 && j[1] > 90.0), "one branch: {judged:?}");
+    assert!(
+        judged.iter().all(|j| j[0] < 0.0 && j[1] > 90.0),
+        "one branch: {judged:?}"
+    );
     let lone = tilt_chain::joint_angles(&mch, [10.0, 95.7, 0.0]).expect("ok");
-    assert!(lone[0] > 90.0 && lone[1] < 90.0, "a lone pose takes the principal branch: {lone:?}");
+    assert!(
+        lone[0] > 90.0 && lone[1] < 90.0,
+        "a lone pose takes the principal branch: {lone:?}"
+    );
     let options = serde_json::json!({ "rotaryBrake": true });
     for cps in POSTS {
-        let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(&poses), &options).expect("post");
+        let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(&poses), &options)
+            .expect("post");
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
         // A feed at the held pose writes no angle word.
         let posted = posted_angles(&out.program);
@@ -132,7 +169,10 @@ fn check_and_posts_agree_on_the_branch_at_a_near_singular_pose() {
         distinct.dedup();
         assert_eq!(posted.len(), distinct.len(), "{cps}: {}", out.program);
         for ((a, b), j) in posted.iter().zip(&distinct) {
-            assert!((a - j[0]).abs() < 5e-4 && (b - j[1]).abs() < 5e-4, "{cps}: posted A{a} B{b}, judged {j:?}");
+            assert!(
+                (a - j[0]).abs() < 5e-4 && (b - j[1]).abs() < 5e-4,
+                "{cps}: posted A{a} B{b}, judged {j:?}"
+            );
         }
     }
 }
@@ -142,7 +182,8 @@ fn check_and_posts_agree_on_the_branch_at_a_near_singular_pose() {
 /// are the posted ones, move by move.
 #[test]
 fn an_upright_move_holds_the_whole_turn_that_the_posts_write() {
-    let mut m: serde_json::Value = serde_json::from_str(&read("assets/machines/tilthead.mch")).expect("mch");
+    let mut m: serde_json::Value =
+        serde_json::from_str(&read("assets/machines/tilthead.mch")).expect("mch");
     let parts = &mut m["kinematics"]["default"]["parts"][0]["parts"];
     let head = parts[1]["parts"][0]["parts"][0]["parts"][0].take();
     parts[1]["parts"][0]["parts"] = serde_json::json!([head]);
@@ -153,19 +194,48 @@ fn an_upright_move_holds_the_whole_turn_that_the_posts_write() {
     /// The letters A, B of each move, and the B that the table then holds.
     type Row<'a> = (&'a [(MoveKind, f64, f64)], &'a [f64]);
     let rows: [Row; 3] = [
-        (&[(Rapid, 30.0, 90.0), (Rapid, 0.0, 0.0), (Rapid, 90.0, 0.0)], &[90.0, 0.0, 0.0]),
-        (&[(Rapid, 30.0, 90.0), (Rapid, 0.0, 0.0), (Rapid, 30.0, -90.0)], &[90.0, 0.0, -90.0]),
-        (&[(Rapid, 30.0, 90.0), (Rapid, 30.0, 170.0), (Rapid, 30.0, -170.0), (Rapid, 0.0, 0.0)], &[90.0, 170.0, 190.0, 360.0]),
+        (
+            &[(Rapid, 30.0, 90.0), (Rapid, 0.0, 0.0), (Rapid, 90.0, 0.0)],
+            &[90.0, 0.0, 0.0],
+        ),
+        (
+            &[(Rapid, 30.0, 90.0), (Rapid, 0.0, 0.0), (Rapid, 30.0, -90.0)],
+            &[90.0, 0.0, -90.0],
+        ),
+        (
+            &[
+                (Rapid, 30.0, 90.0),
+                (Rapid, 30.0, 170.0),
+                (Rapid, 30.0, -170.0),
+                (Rapid, 0.0, 0.0),
+            ],
+            &[90.0, 170.0, 190.0, 360.0],
+        ),
     ];
     let options = serde_json::json!({ "rotaryBrake": true });
     for (poses, want) in rows {
         let mut track = tilt_chain::JointTrack::new(&mch);
         let path = leaning_path(poses);
-        let joints: Vec<[f64; 3]> =
-            path.moves.iter().map(|mv| track.step(mv).or_else(|| track.step_upright(mv)).expect("posed").expect("solved").joints).collect();
-        assert_eq!(joints.iter().map(|j| j[1]).collect::<Vec<_>>(), want, "{poses:?}");
+        let joints: Vec<[f64; 3]> = path
+            .moves
+            .iter()
+            .map(|mv| {
+                track
+                    .step(mv)
+                    .or_else(|| track.step_upright(mv))
+                    .expect("posed")
+                    .expect("solved")
+                    .joints
+            })
+            .collect();
+        assert_eq!(
+            joints.iter().map(|j| j[1]).collect::<Vec<_>>(),
+            want,
+            "{poses:?}"
+        );
         for cps in POSTS {
-            let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(poses), &options).expect("post");
+            let out = engine::run_with(&read(cps), &mirror(&mch), &leaning_stream(poses), &options)
+                .expect("post");
             assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
             let posted = posted_angles(&out.program);
             let judged: Vec<(f64, f64)> = joints.iter().map(|j| (j[0], j[1])).collect();

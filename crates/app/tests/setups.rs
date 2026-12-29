@@ -17,36 +17,53 @@ mod trunnion_mount;
 #[path = "setups/wcs_from_pivot.rs"]
 mod wcs_from_pivot;
 // #6645: setup "Probe work offset" choice adds/removes a leading Probe op.
-#[path = "setups/probe_work_offset.rs"] mod probe_work_offset;
-#[path = "setups/probe_work_offset_turn.rs"] mod probe_work_offset_turn; // #8684
 #[path = "setups/probe_stock_surface.rs"]
 mod probe_stock_surface;
+#[path = "setups/probe_work_offset.rs"]
+mod probe_work_offset;
+#[path = "setups/probe_work_offset_turn.rs"]
+mod probe_work_offset_turn; // #8684
 // #8618: the setup probe on carried stock - target, clearance, refusals.
+#[path = "setups/own_block_copies.rs"]
+mod own_block_copies; // #9210
+#[path = "setups/own_block_copy_off.rs"]
+mod own_block_copy_off; // #9249
+#[path = "setups/own_block_long_stock.rs"]
+mod own_block_long_stock; // #9432
+#[path = "setups/own_block_model_turn.rs"]
+mod own_block_model_turn;
+#[path = "setups/own_block_over_cap.rs"]
+mod own_block_over_cap; // #9266
+#[path = "setups/own_block_path.rs"]
+mod own_block_path; // #9175
+#[path = "setups/own_block_probe_cell.rs"]
+mod own_block_probe_cell; // #9266
+#[path = "setups/own_block_probed.rs"]
+mod own_block_probed; // #9220
+#[path = "setups/own_block_way.rs"]
+mod own_block_way; // #9175
 #[path = "setups/probe_carried_stock.rs"]
-mod probe_carried_stock;
-#[path = "setups/own_block_path.rs"] mod own_block_path; // #9175
-#[path = "setups/own_block_way.rs"] mod own_block_way; // #9175
-#[path = "setups/own_block_copies.rs"] mod own_block_copies; // #9210
-#[path = "setups/own_block_probed.rs"] mod own_block_probed; // #9220
-#[path = "setups/own_block_copy_off.rs"] mod own_block_copy_off; // #9249
-#[path = "setups/own_block_probe_cell.rs"] mod own_block_probe_cell; // #9266
-#[path = "setups/own_block_over_cap.rs"] mod own_block_over_cap; // #9266
-#[path = "setups/own_block_long_stock.rs"] mod own_block_long_stock; // #9432
-#[path = "setups/own_block_model_turn.rs"] mod own_block_model_turn; // #9266
+mod probe_carried_stock; // #9266
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;
 // #9164: the stock that stands round a setup's own block, and the first traverse.
 #[path = "setups/empty_setup_block.rs"]
 mod empty_setup_block;
+#[path = "setups/on_carried_top.rs"]
+mod on_carried_top; // #9330
+#[path = "setups/on_standing_top.rs"]
+mod on_standing_top; // #9272
 #[path = "setups/own_block_in_standing_stock.rs"]
 mod own_block_in_standing_stock;
-#[path = "setups/standing_stock_gaps.rs"] mod standing_stock_gaps; // #9164
-#[path = "setups/standing_stock_kinds.rs"] mod standing_stock_kinds; // #9164
-#[path = "setups/tilted_carry_top.rs"] mod tilted_carry_top; // #9351
-#[path = "setups/on_standing_top.rs"] mod on_standing_top; // #9272
-#[path = "setups/on_carried_top.rs"] mod on_carried_top; // #9330
-#[path = "setups/rotary_start_under_bar.rs"] mod rotary_start_under_bar; // #9329
+#[path = "setups/rotary_start_under_bar.rs"]
+mod rotary_start_under_bar;
+#[path = "setups/standing_stock_gaps.rs"]
+mod standing_stock_gaps; // #9164
+#[path = "setups/standing_stock_kinds.rs"]
+mod standing_stock_kinds; // #9164
+#[path = "setups/tilted_carry_top.rs"]
+mod tilted_carry_top; // #9351 // #9329
 
 use flecs_ecs::prelude::World;
 
@@ -61,7 +78,7 @@ use camcraft_app::rest;
 use camcraft_app::schema::{Location, STOCK_NAME};
 use camcraft_app::setup;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -82,7 +99,12 @@ fn at(x: f64, y: f64, z: f64) -> Location {
 /// Face parameters for the 60x60x20 box stock with a 4 mm cutter - the
 /// same fixture the operations tests face on.
 fn face_params() -> OpParams {
-    OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -152,8 +174,18 @@ fn two_setup_world() -> (World, History) {
     let mut history = History::default();
     box_stock(&world, &mut history, 60.0, 60.0, 20.0);
     add_tool(&world, &mut history, "EM-0400-2FL");
-    run(&world, &mut history, CreateSetup::new(&world, None, None), "materialize");
-    run(&world, &mut history, CreateSetup::new(&world, None, None), "second setup");
+    run(
+        &world,
+        &mut history,
+        CreateSetup::new(&world, None, None),
+        "materialize",
+    );
+    run(
+        &world,
+        &mut history,
+        CreateSetup::new(&world, None, None),
+        "second setup",
+    );
     box_stock(&world, &mut history, 60.0, 60.0, 20.0);
     (world, history)
 }
@@ -173,20 +205,39 @@ fn the_first_setup_materializes_and_changes_nothing() {
     let before = model::toolpath_of(&world, &face_e).expect("cached path");
     assert_eq!(status(&world, "Face1"), OpStatus::Ok);
 
-    run(&world, &mut history, CreateSetup::new(&world, None, None), "create");
+    run(
+        &world,
+        &mut history,
+        CreateSetup::new(&world, None, None),
+        "create",
+    );
     assert_eq!(setup::names(&world), vec!["Setup1".to_string()]);
     assert_eq!(setup::active(&world).as_deref(), Some("Setup1"));
     let def = setup::def_of(&world, "Setup1").expect("def");
-    assert_eq!(def.stock, STOCK_NAME, "materialization points, never renames");
+    assert_eq!(
+        def.stock, STOCK_NAME,
+        "materialization points, never renames"
+    );
     assert_eq!(def.wcs, "G54", "#342: one WCS - the legacy G54 entity");
     assert_eq!(def.datum_from, "");
-    assert!(model::find_by_name(&world, "Setup1/Stock").is_none(), "no private copies");
+    assert!(
+        model::find_by_name(&world, "Setup1/Stock").is_none(),
+        "no private copies"
+    );
     assert!(model::find_by_name(&world, "Setup1/WCS").is_none());
 
     let after = model::toolpath_of(&world, &face_e).expect("cached path");
     assert_eq!(before.path.moves.len(), after.path.moves.len());
-    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "the stamp still answers");
-    assert_eq!(op_setup(&world, "Face1"), None, "creation never retro-declares");
+    assert_eq!(
+        status(&world, "Face1"),
+        OpStatus::Ok,
+        "the stamp still answers"
+    );
+    assert_eq!(
+        op_setup(&world, "Face1"),
+        None,
+        "creation never retro-declares"
+    );
     assert_eq!(setup::stock_entity_name(&world, Some("Setup1")), STOCK_NAME);
     assert!(setup::stock_entity(&world, None).is_some_and(|e| e == face_stock(&world, None)));
 
@@ -206,7 +257,10 @@ fn face_stock(world: &World, setup: Option<&str>) -> flecs_ecs::prelude::Entity 
 #[test]
 fn new_setups_own_private_furniture_spawned_on_first_use() {
     let (world, mut history) = two_setup_world();
-    assert_eq!(setup::names(&world), vec!["Setup1".to_string(), "Setup2".to_string()]);
+    assert_eq!(
+        setup::names(&world),
+        vec!["Setup1".to_string(), "Setup2".to_string()]
+    );
     let def = setup::def_of(&world, "Setup2").expect("def");
     assert_eq!(def.stock, "Setup2/Stock");
     assert_eq!(def.wcs, "Setup2/WCS", "#342: one WCS per setup");
@@ -214,7 +268,10 @@ fn new_setups_own_private_furniture_spawned_on_first_use() {
     // WCS does not until placed.
     assert!(setup::stock_entity(&world, Some("Setup2")).is_some());
     assert!(setup::wcs_entity(&world, Some("Setup2")).is_none());
-    assert!(setup::wcs_entity(&world, None).is_none(), "legacy G54 never placed");
+    assert!(
+        setup::wcs_entity(&world, None).is_none(),
+        "legacy G54 never placed"
+    );
 
     run(
         &world,
@@ -226,22 +283,49 @@ fn new_setups_own_private_furniture_spawned_on_first_use() {
     assert!(placed.is_some());
     let entity = model::find_by_name(&world, "Setup2/WCS").expect("furniture");
     assert_eq!(placed, Some(entity));
-    assert_eq!(model::transform_of(&world, &entity).expect("loc").pos.x, 10.0);
+    assert_eq!(
+        model::transform_of(&world, &entity).expect("loc").pos.x,
+        10.0
+    );
     // The G-code WORD is the setup's label; only the lookup followed the setup.
     assert_eq!(setup::wcs_entity_name(&world, Some("Setup2")), "Setup2/WCS");
     assert_eq!(setup::wcs_label(&world, Some("Setup2")), "WCS (G54)");
     assert!(model::find_by_name(&world, "G54").is_none());
 
     // And the STOCK edit lands on the private entity, not the legacy one.
-    run(&world, &mut history, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 30.0 }, Location::default()), "grow Setup2 stock");
+    run(
+        &world,
+        &mut history,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 30.0,
+            },
+            Location::default(),
+        ),
+        "grow Setup2 stock",
+    );
     let legacy = model::find_by_name(&world, STOCK_NAME).expect("legacy stock");
     let legacy_shape = model::stock_def_of(&world, &legacy).expect("shape");
-    assert_eq!(legacy_shape, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 });
+    assert_eq!(
+        legacy_shape,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0
+        }
+    );
     let priv_e = setup::stock_entity(&world, Some("Setup2")).expect("private stock");
     assert_ne!(priv_e, legacy);
     assert_eq!(
         model::stock_def_of(&world, &priv_e).expect("shape"),
-        StockShape::Box { dx: 40.0, dy: 40.0, dz: 30.0 }
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 30.0
+        }
     );
 }
 
@@ -261,11 +345,20 @@ fn heights_resolve_through_the_operations_setup_not_the_cursor() {
     assert_eq!(h.z_for(&world, None), None, "Setup1's G54 was never placed");
     // Switching the cursor cannot switch the reading: the lookup takes
     // the declared setup, and activation is inert data.
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "activate Setup1");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup1")),
+        "activate Setup1",
+    );
     assert_eq!(h.z_for(&world, Some("Setup2")), Some(5.0));
     let top = Height::of(HeightReference::TopOfStock, 0.0);
     assert_eq!(top.z_for(&world, None), Some(20.0));
-    assert_eq!(top.z_for(&world, Some("Setup2")), Some(20.0), "same box, same top");
+    assert_eq!(
+        top.z_for(&world, Some("Setup2")),
+        Some(20.0),
+        "same box, same top"
+    );
 }
 
 #[test]
@@ -275,9 +368,17 @@ fn program_order_is_setup_rank_then_name() {
     // first setup - the implicit law ordering exactly as it resolves.
     let (world, mut history) = two_setup_world();
     create_face(&world, &mut history, "Z_Face", 19.5); // joins Setup2 (active)
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "back to Setup1");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup1")),
+        "back to Setup1",
+    );
     create_face(&world, &mut history, "Y_Face", 19.5); // joins Setup1
-    let order: Vec<String> = setup::operation_order(&world).into_iter().map(|(n, _)| n).collect();
+    let order: Vec<String> = setup::operation_order(&world)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     assert_eq!(order, vec!["Y_Face".to_string(), "Z_Face".to_string()]);
     assert!(setup::active(&world).as_deref() == Some("Setup1"));
     // The order law is the POST's order law - by call, one function.
@@ -292,7 +393,12 @@ fn program_order_is_setup_rank_then_name() {
 #[test]
 fn datum_transfer_clones_the_world_and_undoes_exactly() {
     let (world, mut history) = two_setup_world();
-    run(&world, &mut history, SetWcsOrigin::new(&world, at(12.0, 0.0, 3.0)), "place offset");
+    run(
+        &world,
+        &mut history,
+        SetWcsOrigin::new(&world, at(12.0, 0.0, 3.0)),
+        "place offset",
+    );
     run(
         &world,
         &mut history,
@@ -322,7 +428,10 @@ fn datum_transfer_clones_the_world_and_undoes_exactly() {
     assert_eq!(model::transform_of(&world, &w3).expect("loc").pos.z, 3.0);
 
     assert!(history.undo(&world));
-    assert_eq!(setup::names(&world), vec!["Setup1".to_string(), "Setup2".to_string()]);
+    assert_eq!(
+        setup::names(&world),
+        vec!["Setup1".to_string(), "Setup2".to_string()]
+    );
     assert!(model::find_by_name(&world, "Setup3/Stock").is_none());
     assert!(model::find_by_name(&world, "Setup3/WCS").is_none());
     // The SOURCE's furniture survived the inverse untouched - a clone
@@ -338,15 +447,28 @@ fn datum_transfer_clones_the_world_and_undoes_exactly() {
 #[test]
 fn a_setup_with_operations_does_not_delete() {
     let (world, mut history) = two_setup_world();
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "Setup1 active");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup1")),
+        "Setup1 active",
+    );
     create_face(&world, &mut history, "Face1", 19.5);
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup2")), "Setup2 active");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup2")),
+        "Setup2 active",
+    );
     create_face(&world, &mut history, "Face2", 19.5);
 
     let err = refused(DeleteSetup::new(&world, "Setup1"));
     match err {
         CommandError::Invalid(msg) => {
-            assert!(msg.contains("Face1") && msg.contains("Setup1"), "names both: {msg}");
+            assert!(
+                msg.contains("Face1") && msg.contains("Setup1"),
+                "names both: {msg}"
+            );
         }
         other => panic!("expected Invalid, got {other:?}"),
     }
@@ -354,10 +476,23 @@ fn a_setup_with_operations_does_not_delete() {
 
     // Move Face1 out and the first setup deletes - its furniture is the
     // SHARED legacy names, which must survive.
-    run(&world, &mut history, SetOperationSetup::new(&world, "Face1", Some("Setup2")), "move");
-    run(&world, &mut history, DeleteSetup::new(&world, "Setup1"), "delete");
+    run(
+        &world,
+        &mut history,
+        SetOperationSetup::new(&world, "Face1", Some("Setup2")),
+        "move",
+    );
+    run(
+        &world,
+        &mut history,
+        DeleteSetup::new(&world, "Setup1"),
+        "delete",
+    );
     assert_eq!(setup::names(&world), vec!["Setup2".to_string()]);
-    assert!(model::find_by_name(&world, STOCK_NAME).is_some(), "shared furniture stays");
+    assert!(
+        model::find_by_name(&world, STOCK_NAME).is_some(),
+        "shared furniture stays"
+    );
     assert_eq!(
         setup::active(&world).as_deref(),
         Some("Setup2"),
@@ -369,18 +504,40 @@ fn a_setup_with_operations_does_not_delete() {
     // None made it an IMPLICIT member (the first-setup law reads None
     // as the first setup by name, which is now Setup2), so emptying
     // means deleting the operations, not just un-declaring them.
-    run(&world, &mut history, DeleteOperation::new(&world, "Face1"), "drop the implicit");
-    run(&world, &mut history, DeleteOperation::new(&world, "Face2"), "empty it");
-    run(&world, &mut history, DeleteSetup::new(&world, "Setup2"), "delete Setup2");
+    run(
+        &world,
+        &mut history,
+        DeleteOperation::new(&world, "Face1"),
+        "drop the implicit",
+    );
+    run(
+        &world,
+        &mut history,
+        DeleteOperation::new(&world, "Face2"),
+        "empty it",
+    );
+    run(
+        &world,
+        &mut history,
+        DeleteSetup::new(&world, "Setup2"),
+        "delete Setup2",
+    );
     assert!(model::find_by_name(&world, "Setup2").is_none());
-    assert!(model::find_by_name(&world, "Setup2/Stock").is_none(), "owned furniture goes");
+    assert!(
+        model::find_by_name(&world, "Setup2/Stock").is_none(),
+        "owned furniture goes"
+    );
     assert!(model::find_by_name(&world, "Setup2/WCS").is_none());
     assert!(model::find_by_name(&world, STOCK_NAME).is_some());
     assert!(history.undo(&world));
     let priv_stock = model::find_by_name(&world, "Setup2/Stock").expect("restored");
     assert_eq!(
         model::stock_def_of(&world, &priv_stock).expect("shape"),
-        StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0
+        },
         "the snapshot restores the stock exactly"
     );
     assert_eq!(setup::names(&world), vec!["Setup2".to_string()]);
@@ -392,9 +549,18 @@ fn activation_is_inert_data() {
     create_face(&world, &mut history, "Face2", 19.5); // joins Setup2
     let face_e = model::find_by_name(&world, "Face2").expect("entity");
     let stamp_before = model::operation_of(&world, &face_e).expect("op").stamp;
-    let moves_before = model::toolpath_of(&world, &face_e).expect("path").path.moves.len();
+    let moves_before = model::toolpath_of(&world, &face_e)
+        .expect("path")
+        .path
+        .moves
+        .len();
 
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "activate");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup1")),
+        "activate",
+    );
     assert_eq!(setup::stored_active(&world).as_deref(), Some("Setup1"));
     let face_e = model::find_by_name(&world, "Face2").expect("entity");
     assert_eq!(
@@ -403,8 +569,19 @@ fn activation_is_inert_data() {
         "a cursor move digests into nothing"
     );
     assert_eq!(status(&world, "Face2"), OpStatus::Ok);
-    assert_eq!(model::toolpath_of(&world, &face_e).expect("path").path.moves.len(), moves_before);
-    assert_eq!(op_setup(&world, "Face2"), Some("Setup2".to_string()), "membership is untouched");
+    assert_eq!(
+        model::toolpath_of(&world, &face_e)
+            .expect("path")
+            .path
+            .moves
+            .len(),
+        moves_before
+    );
+    assert_eq!(
+        op_setup(&world, "Face2"),
+        Some("Setup2".to_string()),
+        "membership is untouched"
+    );
 
     // The one thing activation changes: where NEW things join.
     create_face(&world, &mut history, "Face3", 19.5);
@@ -419,41 +596,79 @@ fn activation_is_inert_data() {
 #[test]
 fn moving_an_operation_keeps_the_stamp_and_the_machinery_answers() {
     let (world, mut history) = two_setup_world();
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "Setup1 active");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup1")),
+        "Setup1 active",
+    );
     create_face(&world, &mut history, "Face1", 19.5);
     let face_e = model::find_by_name(&world, "Face1").expect("entity");
     let stamp_before = model::operation_of(&world, &face_e).expect("op").stamp;
 
     // Both setups place the same box in the same spot: the move changes
     // nothing the digest reads, so the path is still the current truth.
-    run(&world, &mut history, SetOperationSetup::new(&world, "Face1", Some("Setup2")), "move");
+    run(
+        &world,
+        &mut history,
+        SetOperationSetup::new(&world, "Face1", Some("Setup2")),
+        "move",
+    );
     let face_e = model::find_by_name(&world, "Face1").expect("entity");
     let op = model::operation_of(&world, &face_e).expect("op");
     assert_eq!(op.setup.as_deref(), Some("Setup2"));
-    assert_eq!(op.stamp, stamp_before, "the command keeps the stamp, never recomputes");
-    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "identical placements say Ok");
+    assert_eq!(
+        op.stamp, stamp_before,
+        "the command keeps the stamp, never recomputes"
+    );
+    assert_eq!(
+        status(&world, "Face1"),
+        OpStatus::Ok,
+        "identical placements say Ok"
+    );
 
     // Now Setup2's block moves: the SAME stamp answers Stale, by the
     // resolution machinery, not by anything the move command assumed.
     // SetStock writes the ACTIVE setup's block, so activate into Setup2
     // first - the cursor moves, the op's membership (and stamp) do not.
-    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup2")), "raise where Face1 lives");
-    run(&world, &mut history, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at(0.0, 0.0, 1.0)), "raise Setup2 stock");
+    run(
+        &world,
+        &mut history,
+        ActivateSetup::new(&world, Some("Setup2")),
+        "raise where Face1 lives",
+    );
+    run(
+        &world,
+        &mut history,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            at(0.0, 0.0, 1.0),
+        ),
+        "raise Setup2 stock",
+    );
     assert_eq!(status(&world, "Face1"), OpStatus::Stale);
     assert!(history.undo(&world));
     assert_eq!(status(&world, "Face1"), OpStatus::Ok);
 
     // Construction refuses before any of this: a nonexistent op, a
     // nonexistent target, and a move that is not a move.
-    assert!(
-        matches!(refused(SetOperationSetup::new(&world, "Nope", Some("Setup2"))), CommandError::NotFound(_))
-    );
-    assert!(
-        matches!(refused(SetOperationSetup::new(&world, "Face1", Some("Nope"))), CommandError::NotFound(_))
-    );
-    assert!(
-        matches!(refused(SetOperationSetup::new(&world, "Face1", Some("Setup2"))), CommandError::Invalid(_))
-    );
+    assert!(matches!(
+        refused(SetOperationSetup::new(&world, "Nope", Some("Setup2"))),
+        CommandError::NotFound(_)
+    ));
+    assert!(matches!(
+        refused(SetOperationSetup::new(&world, "Face1", Some("Nope"))),
+        CommandError::NotFound(_)
+    ));
+    assert!(matches!(
+        refused(SetOperationSetup::new(&world, "Face1", Some("Setup2"))),
+        CommandError::Invalid(_)
+    ));
 }
 
 #[test]
@@ -462,7 +677,10 @@ fn setup_names_are_validated_at_construction() {
     // Reserved furniture names and the separator belong to the scheme.
     for bad in ["Stock", "G54", "G59", "Setup1/G54", "", "  "] {
         assert!(
-            matches!(refused(CreateSetup::new(&world, Some(bad), None)), CommandError::Invalid(_)),
+            matches!(
+                refused(CreateSetup::new(&world, Some(bad), None)),
+                CommandError::Invalid(_)
+            ),
             "'{bad}' must be refused"
         );
     }
@@ -485,14 +703,24 @@ fn setup_names_are_validated_at_construction() {
         refused(CreateSetup::new(&world, None, Some("Setup0"))),
         CommandError::Invalid(_)
     ));
-    run(&world, &mut history, CreateSetup::new(&world, None, None), "materialize");
-    assert!(
-        matches!(refused(CreateSetup::new(&world, None, Some("Nope"))), CommandError::NotFound(_))
+    run(
+        &world,
+        &mut history,
+        CreateSetup::new(&world, None, None),
+        "materialize",
     );
-    assert!(
-        matches!(refused(ActivateSetup::new(&world, Some("Nope"))), CommandError::NotFound(_))
-    );
-    assert!(matches!(refused(DeleteSetup::new(&world, "Nope")), CommandError::NotFound(_)));
+    assert!(matches!(
+        refused(CreateSetup::new(&world, None, Some("Nope"))),
+        CommandError::NotFound(_)
+    ));
+    assert!(matches!(
+        refused(ActivateSetup::new(&world, Some("Nope"))),
+        CommandError::NotFound(_)
+    ));
+    assert!(matches!(
+        refused(DeleteSetup::new(&world, "Nope")),
+        CommandError::NotFound(_)
+    ));
     // `DeleteSetup` on a non-setup entity is Invalid, not a silent no-op.
     assert!(matches!(
         refused(DeleteSetup::new(&world, STOCK_NAME)),
@@ -509,9 +737,19 @@ fn rest_masks_are_same_setup_only() {
     let build = |with_face1: bool| {
         let (world, mut history) = two_setup_world();
         if with_face1 {
-            run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "active 1");
+            run(
+                &world,
+                &mut history,
+                ActivateSetup::new(&world, Some("Setup1")),
+                "active 1",
+            );
             create_face(&world, &mut history, "Face1", 19.5);
-            run(&world, &mut history, ActivateSetup::new(&world, Some("Setup2")), "active 2");
+            run(
+                &world,
+                &mut history,
+                ActivateSetup::new(&world, Some("Setup2")),
+                "active 2",
+            );
         }
         create_face(&world, &mut history, "A_Rough", 10.0);
         create_face(&world, &mut history, "Face2", 19.5);
@@ -529,10 +767,17 @@ fn rest_masks_are_same_setup_only() {
     // And the ORDER law agrees face-to-face: in w1 the post walks
     // Face1 before the Setup2 pair - ordering across setups exists,
     // masking across setups does not.
-    let order: Vec<String> = setup::operation_order(&w1).into_iter().map(|(n, _)| n).collect();
+    let order: Vec<String> = setup::operation_order(&w1)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     assert_eq!(
         order,
-        vec!["Face1".to_string(), "A_Rough".to_string(), "Face2".to_string()]
+        vec![
+            "Face1".to_string(),
+            "A_Rough".to_string(),
+            "Face2".to_string()
+        ]
     );
     let _ = w0;
 }
@@ -543,9 +788,22 @@ fn deleting_the_active_furniture_owner_falls_the_cursor() {
     // fallback is what keeps a document with setups always having one.
     let (world, mut history) = two_setup_world();
     assert_eq!(setup::active(&world).as_deref(), Some("Setup2"));
-    run(&world, &mut history, DeleteSetup::new(&world, "Setup2"), "delete active");
-    assert_eq!(setup::stored_active(&world).as_deref(), Some("Setup2"), "left dangling");
-    assert_eq!(setup::active(&world).as_deref(), Some("Setup1"), "resolves to the first");
+    run(
+        &world,
+        &mut history,
+        DeleteSetup::new(&world, "Setup2"),
+        "delete active",
+    );
+    assert_eq!(
+        setup::stored_active(&world).as_deref(),
+        Some("Setup2"),
+        "left dangling"
+    );
+    assert_eq!(
+        setup::active(&world).as_deref(),
+        Some("Setup1"),
+        "resolves to the first"
+    );
     assert!(history.undo(&world));
     assert_eq!(setup::active(&world).as_deref(), Some("Setup2"));
 }
@@ -560,7 +818,12 @@ fn setup_refusals_never_say_furniture() {
         refused(CreateSetup::new(&world, Some("Setup9/Stock"), None)).to_string(),
         refused(CreateSetup::new(&world, Some("Stock"), None)).to_string(),
         refused(CreateSetup::new(&world, Some("G54"), None)).to_string(),
-        refused(AddTool::new(&world, "Setup9/Stock", catalog_tool("EM-0400-2FL"))).to_string(),
+        refused(AddTool::new(
+            &world,
+            "Setup9/Stock",
+            catalog_tool("EM-0400-2FL"),
+        ))
+        .to_string(),
     ];
     for message in messages {
         assert!(!message.to_lowercase().contains("furniture"), "{message}");

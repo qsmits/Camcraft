@@ -13,8 +13,8 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, ChangeOperationKind, ClearToolpath, CommandError, CreateOperation, DeleteOperation,
-    EditOperationLinks, GenerateOperation, History, ImportModel, MoveModel, SetOperationGeometry, SetStock,
-    SetWcsOrigin,
+    EditOperationLinks, GenerateOperation, History, ImportModel, MoveModel, SetOperationGeometry,
+    SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::feature::{self, FaceKind};
 use camcraft_app::geometry::{Point3, cube, quat_from_euler};
@@ -43,8 +43,15 @@ fn world_with_part() -> (World, History) {
         &world,
         SetStock::new(
             &world,
-            StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 },
-            Location { pos: Point3::new(-15.0, -15.0, 0.0), ..Location::default() },
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
+            Location {
+                pos: Point3::new(-15.0, -15.0, 0.0),
+                ..Location::default()
+            },
         )
         .expect("stock"),
     );
@@ -64,11 +71,17 @@ fn face_id(world: &World, vertical: bool) -> u64 {
 }
 
 fn pick(id: u64) -> GeoSel {
-    GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(id),
+    }
 }
 
 fn pocket() -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -105,7 +118,8 @@ fn facing() -> OpParams {
         feed: 800.0,
         plunge_feed: 200.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     }
 }
@@ -125,15 +139,24 @@ fn refusal_names_the_fix(r: Result<impl Sized, CommandError>) {
     };
     let msg = err.to_string();
     assert!(msg.contains("projects to a line from above"), "{msg}");
-    assert!(msg.contains("select a horizontal face or a closed edge chain"), "{msg}");
+    assert!(
+        msg.contains("select a horizontal face or a closed edge chain"),
+        "{msg}"
+    );
 }
 
 /// A generated pocket on the part's top face.
 fn generated_pocket(world: &World, history: &mut History) {
     let top = pick(face_id(world, false));
     let src = SrcRef::Selection(vec![top]);
-    history.execute(world, CreateOperation::new(world, "P1", TOOL, src, pocket()).expect("create"));
-    history.execute(world, GenerateOperation::new(world, "P1").expect("generate"));
+    history.execute(
+        world,
+        CreateOperation::new(world, "P1", TOOL, src, pocket()).expect("create"),
+    );
+    history.execute(
+        world,
+        GenerateOperation::new(world, "P1").expect("generate"),
+    );
 }
 
 #[test]
@@ -146,19 +169,37 @@ fn clear_toolpath_keeps_the_operation_and_undo_restores_the_cache_exactly() {
 
     history.execute(&world, ClearToolpath::new(&world, "P1").expect("clear"));
     assert_eq!(cache(&world, "P1"), None, "the path is gone");
-    assert!(model::find_by_name(&world, "P1").is_some(), "the operation is kept");
+    assert!(
+        model::find_by_name(&world, "P1").is_some(),
+        "the operation is kept"
+    );
     assert_eq!(status(&world, "P1"), OpStatus::Never);
-    let kept = model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1"))
-        .expect("op");
+    let kept =
+        model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1")).expect("op");
     let prev = op_before.clone().expect("op");
-    assert_eq!((kept.params, kept.src, kept.tool), (prev.params, prev.src, prev.tool), "definition untouched");
+    assert_eq!(
+        (kept.params, kept.src, kept.tool),
+        (prev.params, prev.src, prev.tool),
+        "definition untouched"
+    );
 
     assert!(history.undo(&world));
     let back = cache(&world, "P1").expect("undo restores the cache");
-    assert_eq!(common::gen_to_cltext(&back.path), common::gen_to_cltext(&before.path), "byte-identical path");
+    assert_eq!(
+        common::gen_to_cltext(&back.path),
+        common::gen_to_cltext(&before.path),
+        "byte-identical path"
+    );
     assert_eq!(back, before);
-    assert_eq!(model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1")), op_before);
-    assert_eq!(status(&world, "P1"), OpStatus::Ok, "the stamp came back with it");
+    assert_eq!(
+        model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1")),
+        op_before
+    );
+    assert_eq!(
+        status(&world, "P1"),
+        OpStatus::Ok,
+        "the stamp came back with it"
+    );
 
     assert!(history.redo(&world));
     assert_eq!(cache(&world, "P1"), None, "redo clears again");
@@ -168,16 +209,32 @@ fn clear_toolpath_keeps_the_operation_and_undo_restores_the_cache_exactly() {
 fn clearing_nothing_is_refused_and_delete_still_deletes() {
     let (world, mut history) = world_with_part();
     let src = SrcRef::Selection(vec![pick(face_id(&world, false))]);
-    history.execute(&world, CreateOperation::new(&world, "P1", TOOL, src, pocket()).expect("create"));
-    assert!(ClearToolpath::new(&world, "P1").is_err(), "never generated: nothing to clear");
+    history.execute(
+        &world,
+        CreateOperation::new(&world, "P1", TOOL, src, pocket()).expect("create"),
+    );
+    assert!(
+        ClearToolpath::new(&world, "P1").is_err(),
+        "never generated: nothing to clear"
+    );
     assert!(ClearToolpath::new(&world, "nope").is_err());
 
-    history.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "P1").expect("generate"),
+    );
     let before = cache(&world, "P1").expect("cache");
     history.execute(&world, DeleteOperation::new(&world, "P1").expect("delete"));
-    assert!(model::find_by_name(&world, "P1").is_none(), "delete removes the operation");
+    assert!(
+        model::find_by_name(&world, "P1").is_none(),
+        "delete removes the operation"
+    );
     assert!(history.undo(&world));
-    assert_eq!(cache(&world, "P1"), Some(before), "undo of delete brings op and path back");
+    assert_eq!(
+        cache(&world, "P1"),
+        Some(before),
+        "undo of delete brings op and path back"
+    );
 }
 
 #[test]
@@ -185,13 +242,28 @@ fn a_wall_pick_for_a_pocket_is_refused_at_every_door() {
     let (world, mut history) = world_with_part();
     let wall = SrcRef::Selection(vec![pick(face_id(&world, true))]);
     // Creation.
-    refusal_names_the_fix(CreateOperation::new(&world, "W", TOOL, wall.clone(), pocket()));
+    refusal_names_the_fix(CreateOperation::new(
+        &world,
+        "W",
+        TOOL,
+        wall.clone(),
+        pocket(),
+    ));
     // The pick itself, onto a live pocket.
     generated_pocket(&world, &mut history);
     let path = cache(&world, "P1");
-    refusal_names_the_fix(SetOperationGeometry::new(&world, "P1", vec![pick(face_id(&world, true))]));
+    refusal_names_the_fix(SetOperationGeometry::new(
+        &world,
+        "P1",
+        vec![pick(face_id(&world, true))],
+    ));
     // The links door (the Source combo, chip removal).
-    refusal_names_the_fix(EditOperationLinks::new(&world, "P1", None, Some(wall.clone())));
+    refusal_names_the_fix(EditOperationLinks::new(
+        &world,
+        "P1",
+        None,
+        Some(wall.clone()),
+    ));
     // Nothing was written by any refusal.
     assert_eq!(cache(&world, "P1"), path);
     assert_eq!(status(&world, "P1"), OpStatus::Ok);
@@ -210,7 +282,10 @@ fn a_rotated_face_pick_for_facing_is_refused_before_generation() {
         MoveModel::new(
             &world,
             "part",
-            Location { rot: quat_from_euler(std::f64::consts::FRAC_PI_2, 0.0, 0.0), ..Location::default() },
+            Location {
+                rot: quat_from_euler(std::f64::consts::FRAC_PI_2, 0.0, 0.0),
+                ..Location::default()
+            },
         )
         .expect("turn part"),
     );
@@ -231,8 +306,14 @@ fn a_wall_level_only_in_a_tilted_wcs_names_the_wcs() {
         &world,
         CreateOperation::new(&world, "F1", TOOL, SrcRef::Stock, facing()).expect("facing op"),
     );
-    let tilted = Location { rot: quat_from_euler(std::f64::consts::FRAC_PI_2, 0.0, 0.0), ..Location::default() };
-    history.execute(&world, SetWcsOrigin::new(&world, tilted).expect("tilt the WCS"));
+    let tilted = Location {
+        rot: quat_from_euler(std::f64::consts::FRAC_PI_2, 0.0, 0.0),
+        ..Location::default()
+    };
+    history.execute(
+        &world,
+        SetWcsOrigin::new(&world, tilted).expect("tilt the WCS"),
+    );
     let err = SetOperationGeometry::new(&world, "F1", vec![pick(face_id(&world, true))])
         .err()
         .expect("a machine-vertical face is refused at the pick");
@@ -253,18 +334,29 @@ fn the_door_is_the_pocket_familys_and_the_horizontal_pick_passes() {
         operation::selection_refusal(&world, None, &wall, &pocket())
             .is_some_and(|m| m.contains("projects to a line")),
     );
-    assert_eq!(operation::selection_refusal(&world, None, &SrcRef::Stock, &pocket()), None);
+    assert_eq!(
+        operation::selection_refusal(&world, None, &SrcRef::Stock, &pocket()),
+        None
+    );
     let top = SrcRef::Selection(vec![pick(face_id(&world, false))]);
-    assert_eq!(operation::selection_refusal(&world, None, &top, &pocket()), None);
+    assert_eq!(
+        operation::selection_refusal(&world, None, &top, &pocket()),
+        None
+    );
     // Not a pocket-family kind: the door stays out of it (a contour's
     // wall refusal remains Generate's, pinned in tests/operations.rs).
     let contour = (0..operation::KindInfo::ALL.len())
         .map(|k| operation::retype_params(&pocket(), k))
         .find(|p| matches!(p, OpParams::Contour { .. }))
         .expect("a contour kind");
-    assert_eq!(operation::selection_refusal(&world, None, &wall, &contour), None);
+    assert_eq!(
+        operation::selection_refusal(&world, None, &wall, &contour),
+        None
+    );
     // The page's account carries the same sentence beside its notes.
-    let SrcRef::Selection(items) = &wall else { return };
+    let SrcRef::Selection(items) = &wall else {
+        return;
+    };
     let (_, refusal) = operation::selection_account(&world, None, items, &pocket());
     assert!(refusal.is_some_and(|m| m.contains("select a horizontal face")));
 }
@@ -303,7 +395,10 @@ fn edge_run(world: &World, on: impl Fn(&[f64; 3], [f64; 3], [f64; 3]) -> bool) -
         .into_iter()
         .find(|c| feature::chain_points(&f, c).iter().all(|p| on(p, lo, hi)))
         .expect("an edge run");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Chain(run.id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(run.id),
+    }
 }
 
 /// #1726: an edge picked one at a time is an open run mid-pick. Two runs
@@ -319,21 +414,40 @@ fn edge_picks_that_meet_only_from_above_pass_the_pick_door() {
     let top = edge_run(&world, |p, lo, hi| near(p[1], lo[1]) && near(p[2], hi[2]));
     let under = edge_run(&world, |p, lo, _| near(p[1], lo[1]) && near(p[2], lo[2]));
     let upright = edge_run(&world, |p, lo, _| near(p[0], lo[0]) && near(p[1], lo[1]));
-    for items in [vec![upright.clone()], vec![top.clone(), upright], vec![top.clone(), under.clone()]] {
+    for items in [
+        vec![upright.clone()],
+        vec![top.clone(), upright],
+        vec![top.clone(), under.clone()],
+    ] {
         let n = items.len();
         let cmd = match SetOperationGeometry::new(&world, "P1", items.clone()) {
             Ok(cmd) => cmd,
             Err(err) => panic!("{n} edge pick(s) refused at the pick door: {err}"),
         };
         history.execute(&world, cmd);
-        let op = model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1")).expect("op");
-        assert_eq!(op.src, SrcRef::Selection(items.clone()), "the picks are stored");
+        let op = model::operation_of(&world, &model::find_by_name(&world, "P1").expect("P1"))
+            .expect("op");
+        assert_eq!(
+            op.src,
+            SrcRef::Selection(items.clone()),
+            "the picks are stored"
+        );
         // The page still says what Generate will say, and Generate refuses.
         let (_, said) = operation::selection_account(&world, None, &items, &pocket());
         assert!(said.is_some_and(|m| m.contains("projects to a line from above")));
-        let refused = GenerateOperation::new(&world, "P1").err().map(|e| e.to_string()).unwrap_or_default();
-        assert!(refused.contains("projects to a line from above"), "Generate is the backstop: {refused:?}");
+        let refused = GenerateOperation::new(&world, "P1")
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            refused.contains("projects to a line from above"),
+            "Generate is the backstop: {refused:?}"
+        );
     }
     // A wall FACE, and a closed chain, still meet the door (pinned above).
-    refusal_names_the_fix(SetOperationGeometry::new(&world, "P1", vec![pick(face_id(&world, true))]));
+    refusal_names_the_fix(SetOperationGeometry::new(
+        &world,
+        "P1",
+        vec![pick(face_id(&world, true))],
+    ));
 }

@@ -59,10 +59,10 @@ use crate::geometry::{Point3, Triangle};
 use crate::schema::Operation;
 use crate::tools::Tool;
 use crate::units::{self, Unit};
-use crate::verify::{self, Warning, MARK_FLOOR};
+use crate::verify::{self, MARK_FLOOR, Warning};
 
-use super::material::GOUGE_TOL;
 use super::OpParams;
+use super::material::GOUGE_TOL;
 
 /// The solid law's sample spacing along a vertical-plane arc, mm (the
 /// containment kinds' number; a trace has none, every move is swept
@@ -100,7 +100,10 @@ pub fn cutter_depth_limit(params: &OpParams, tool: &Tool) -> f64 {
 pub fn is_mark_kind(params: &OpParams) -> bool {
     // #1443: a V-carve marks the part as an engrave does.
     // #6509: an edge-follow Trace is no mark; the keep law judges it.
-    matches!(params, OpParams::Engrave { .. } | OpParams::Trace { edge: None, .. } | OpParams::VCarve { .. })
+    matches!(
+        params,
+        OpParams::Engrave { .. } | OpParams::Trace { edge: None, .. } | OpParams::VCarve { .. }
+    )
 }
 
 /// The mark an operation declares for the program sim (#1595, #1627):
@@ -148,7 +151,9 @@ pub fn target_facets(world: &flecs_ecs::prelude::World, op: &Operation) -> Optio
         super::SrcRef::Stock => return None,
         super::SrcRef::Entity(n) if *n == stock_name => return None,
         super::SrcRef::Entity(n) => vec![n.as_str()],
-        super::SrcRef::Selection(items) if items.is_empty() || items.iter().any(|g| g.entity == stock_name) => {
+        super::SrcRef::Selection(items)
+            if items.is_empty() || items.iter().any(|g| g.entity == stock_name) =>
+        {
             return None;
         }
         super::SrcRef::Selection(items) => {
@@ -175,9 +180,16 @@ pub fn target_facets(world: &flecs_ecs::prelude::World, op: &Operation) -> Optio
 /// Both the budget and the target part(s) operation `op` declares for
 /// the program sim (#1595, #1627).
 #[must_use]
-pub fn sim_mark_of(world: &flecs_ecs::prelude::World, op: &Operation, cutter_r: f64) -> Option<SimMark> {
+pub fn sim_mark_of(
+    world: &flecs_ecs::prelude::World,
+    op: &Operation,
+    cutter_r: f64,
+) -> Option<SimMark> {
     let budget = budget_of(world, op, cutter_r)?;
-    Some(SimMark { budget, target: target_facets(world, op) })
+    Some(SimMark {
+        budget,
+        target: target_facets(world, op),
+    })
 }
 
 /// `facets` lowered by `by` along Z: the part as a mark of that depth
@@ -185,7 +197,10 @@ pub fn sim_mark_of(world: &flecs_ecs::prelude::World, op: &Operation, cutter_r: 
 /// keeps its place and only heights give way).
 fn lowered(facets: &[Triangle], by: f64) -> Vec<Triangle> {
     let down = |p: Point3| Point3::new(p.x, p.y, p.z - by);
-    facets.iter().map(|t| Triangle::new(down(t.a), down(t.b), down(t.c))).collect()
+    facets
+        .iter()
+        .map(|t| Triangle::new(down(t.a), down(t.b), down(t.c)))
+        .collect()
 }
 
 /// What the mark law added to a path's warnings, by reading.
@@ -220,7 +235,17 @@ pub(super) fn mark_into(
     excess: f64,
     file_tolerance: bool,
 ) -> Marked {
-    mark_surface_into(warns, path, facets, cutter, budget, excess, file_tolerance, true, &mut |_| {})
+    mark_surface_into(
+        warns,
+        path,
+        facets,
+        cutter,
+        budget,
+        excess,
+        file_tolerance,
+        true,
+        &mut |_| {},
+    )
 }
 
 /// Run the same physical checks on the marked part or stock. The stack warning
@@ -246,11 +271,18 @@ pub(super) fn mark_surface_into(
         allow: verify::excess_floor_for(GOUGE_TOL, excess, file_tolerance).unwrap_or(GOUGE_TOL),
         hole_walls: false,
     };
-    let budget = if budget.is_finite() { budget.max(0.0) } else { 0.0 };
+    let budget = if budget.is_finite() {
+        budget.max(0.0)
+    } else {
+        0.0
+    };
     let is_gouge = |w: &Warning| matches!(w, Warning::Gouge { .. });
     // The edge against the part lowered by the budget. The stack's
     // findings there are dropped: it is judged below, unlowered.
-    let mut deep: Vec<Warning> = verify::solid_hits(path, &lowered(facets, budget), cutter, &law).into_iter().filter(is_gouge).collect();
+    let mut deep: Vec<Warning> = verify::solid_hits(path, &lowered(facets, budget), cutter, &law)
+        .into_iter()
+        .filter(is_gouge)
+        .collect();
     if !deep.is_empty() {
         reread_deep(&mut deep);
     }
@@ -258,12 +290,22 @@ pub(super) fn mark_surface_into(
     // A mesh whose undersides cannot be read fails closed in the reading
     // above (the same vertices), so nothing is lost by an empty skin.
     let skin = verify::seat_skin(facets, MARK_FLOOR).unwrap_or_default();
-    let through: Vec<Warning> = verify::solid_hits(path, &skin, cutter, &law).into_iter().filter(is_gouge).collect();
+    let through: Vec<Warning> = verify::solid_hits(path, &skin, cutter, &law)
+        .into_iter()
+        .filter(is_gouge)
+        .collect();
     // Shank, holder and rapids against the part as it stands.
     let stack = verify::stack_hits(path, facets, cutter, &law);
-    let found = Marked { deep: deep.len(), through: through.len(), stack: stack.len() };
+    let found = Marked {
+        deep: deep.len(),
+        through: through.len(),
+        stack: stack.len(),
+    };
     for mut w in deep.into_iter().chain(through).chain(stack) {
-        if let Warning::ShankHit { part: struck_part, .. } = &mut w {
+        if let Warning::ShankHit {
+            part: struck_part, ..
+        } = &mut w
+        {
             *struck_part = part;
         }
         if !warns.contains(&w) {

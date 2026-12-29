@@ -25,12 +25,18 @@ pub(crate) fn collect(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group) -> O
     let mut lo: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     let mut hi: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     for &f in &g.flanks {
-        let Some(tris) = mesh.face_tris.get(f as usize) else { continue };
+        let Some(tris) = mesh.face_tris.get(f as usize) else {
+            continue;
+        };
         for &t in tris {
-            let Some(tri) = input.triangles.get(t as usize) else { continue };
+            let Some(tri) = input.triangles.get(t as usize) else {
+                continue;
+            };
             for k in 0..3 {
                 let (a, b) = (tri[k], tri[(k + 1) % 3]);
-                let Some(pair) = mesh.sides.get(&(a.min(b), a.max(b))) else { continue };
+                let Some(pair) = mesh.sides.get(&(a.min(b), a.max(b))) else {
+                    continue;
+                };
                 let other = MeshIndex::face_of(input, if pair[0] == t { pair[1] } else { pair[0] });
                 let bucket = if g.hi.contains(&other) {
                     &mut hi
@@ -62,7 +68,10 @@ fn walk(adj: &BTreeMap<u32, Vec<u32>>, hi: bool) -> Option<Vec<Chain>> {
         let mut verts = vec![start];
         seen.insert(start);
         let mut at = start;
-        while let Some(&n) = adj.get(&at).and_then(|ns| ns.iter().find(|v| !seen.contains(*v))) {
+        while let Some(&n) = adj
+            .get(&at)
+            .and_then(|ns| ns.iter().find(|v| !seen.contains(*v)))
+        {
             seen.insert(n);
             verts.push(n);
             at = n;
@@ -90,10 +99,18 @@ pub(crate) struct LineFit {
 
 /// The `(theta, s, r)` of each chain vertex about the axis, with `theta`
 /// unwrapped along the walk.
-pub(crate) fn samples(input: &ThreadInput<'_>, c: &Chain, g: &Group, e1: P3, e2: P3) -> Vec<(f64, f64, f64)> {
+pub(crate) fn samples(
+    input: &ThreadInput<'_>,
+    c: &Chain,
+    g: &Group,
+    e1: P3,
+    e2: P3,
+) -> Vec<(f64, f64, f64)> {
     let mut out: Vec<(f64, f64, f64)> = Vec::with_capacity(c.verts.len());
     for &v in &c.verts {
-        let Some(&p) = input.positions.get(v as usize) else { continue };
+        let Some(&p) = input.positions.get(v as usize) else {
+            continue;
+        };
         let (r, s) = radial(p, g.origin, g.dir);
         let w = sub(p, g.origin);
         let raw = dot(w, e2).atan2(dot(w, e1));
@@ -101,7 +118,11 @@ pub(crate) fn samples(input: &ThreadInput<'_>, c: &Chain, g: &Group, e1: P3, e2:
             Some(&(prev, _, _)) => {
                 let tau = std::f64::consts::TAU;
                 let step = (raw - prev).rem_euclid(tau);
-                prev + if step > std::f64::consts::PI { step - tau } else { step }
+                prev + if step > std::f64::consts::PI {
+                    step - tau
+                } else {
+                    step
+                }
             }
             None => raw,
         };
@@ -116,7 +137,11 @@ pub(crate) fn fit(samples: &[(f64, f64, f64)]) -> Option<LineFit> {
     if samples.len() < 3 {
         return None;
     }
-    let (lo, hi) = samples.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s.0), h.max(s.0)));
+    let (lo, hi) = samples
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| {
+            (l.min(s.0), h.max(s.0))
+        });
     let span = hi - lo;
     if span.is_nan() || span < MIN_CHAIN_SPAN_RAD {
         return None;
@@ -124,19 +149,27 @@ pub(crate) fn fit(samples: &[(f64, f64, f64)]) -> Option<LineFit> {
     let n = samples.len() as f64;
     let mt = samples.iter().map(|s| s.0).sum::<f64>() / n;
     let ms = samples.iter().map(|s| s.1).sum::<f64>() / n;
-    let (sxy, sxx) = samples
-        .iter()
-        .fold((0.0, 0.0), |(xy, xx), s| (xy + (s.0 - mt) * (s.1 - ms), xx + (s.0 - mt) * (s.0 - mt)));
+    let (sxy, sxx) = samples.iter().fold((0.0, 0.0), |(xy, xx), s| {
+        (xy + (s.0 - mt) * (s.1 - ms), xx + (s.0 - mt) * (s.0 - mt))
+    });
     if sxx.is_nan() || sxx <= 0.0 {
         return None;
     }
     let k = sxy / sxx;
     let s0 = ms - k * mt;
-    let max_residual = samples.iter().map(|s| (s.1 - s0 - k * s.0).abs()).fold(0.0, f64::max);
+    let max_residual = samples
+        .iter()
+        .map(|s| (s.1 - s0 - k * s.0).abs())
+        .fold(0.0, f64::max);
     if !(k.is_finite() && s0.is_finite() && max_residual.is_finite()) {
         return None;
     }
-    Some(LineFit { k, s0, max_residual, span })
+    Some(LineFit {
+        k,
+        s0,
+        max_residual,
+        span,
+    })
 }
 
 #[cfg(test)]
@@ -145,10 +178,12 @@ mod tests {
 
     #[test]
     fn fit_reads_an_exact_line() {
-        let pts: Vec<(f64, f64, f64)> = (0..40).map(|i| {
-            let t = i as f64 * 0.3 - 2.0;
-            (t, 1.5 + 0.2 * t, 4.0)
-        }).collect();
+        let pts: Vec<(f64, f64, f64)> = (0..40)
+            .map(|i| {
+                let t = i as f64 * 0.3 - 2.0;
+                (t, 1.5 + 0.2 * t, 4.0)
+            })
+            .collect();
         let f = fit(&pts).expect("an exact line fits");
         assert!((f.k - 0.2).abs() < 1e-12 && (f.s0 - 1.5).abs() < 1e-12);
         assert!(f.max_residual < 1e-12);
@@ -166,7 +201,11 @@ mod tests {
             })
             .collect();
         let f = fit(&pts).expect("a line fits");
-        assert!(f.max_residual > crate::thread_detect::FIT_RESIDUAL_MM, "{}", f.max_residual);
+        assert!(
+            f.max_residual > crate::thread_detect::FIT_RESIDUAL_MM,
+            "{}",
+            f.max_residual
+        );
     }
 
     fn adj(pairs: &[(u32, u32)]) -> BTreeMap<u32, Vec<u32>> {

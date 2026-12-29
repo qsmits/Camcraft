@@ -31,7 +31,11 @@ pub fn arcs(program: &str, lathe: bool) -> Vec<ArcRead> {
     for raw in program.lines() {
         let code: String = raw.split(['(', ';']).next().unwrap_or("").to_string();
         let words: Vec<(char, f64)> = code.split_whitespace().filter_map(word).collect();
-        let gs: Vec<u32> = words.iter().filter(|(l, _)| *l == 'G').map(|(_, v)| (*v * 10.0).round() as u32).collect();
+        let gs: Vec<u32> = words
+            .iter()
+            .filter(|(l, _)| *l == 'G')
+            .map(|(_, v)| (*v * 10.0).round() as u32)
+            .collect();
         if gs.iter().any(|g| matches!(g, 280 | 300 | 530 | 920)) {
             continue;
         }
@@ -74,5 +78,7 @@ pub fn arcs(program: &str, lathe: bool) -> Vec<ArcRead> {
 
 /// The largest difference of the two radii over `arcs`, and its block.
 pub fn worst_gap(arcs: &[ArcRead]) -> (f64, String) {
-    arcs.iter().map(|a| ((a.r_start - a.r_end).abs(), a.line.clone())).fold((0.0, String::new()), |w, g| if g.0 > w.0 { g } else { w })
+    arcs.iter()
+        .map(|a| ((a.r_start - a.r_end).abs(), a.line.clone()))
+        .fold((0.0, String::new()), |w, g| if g.0 > w.0 { g } else { w })
 }

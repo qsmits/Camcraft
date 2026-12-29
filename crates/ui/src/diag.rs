@@ -56,7 +56,9 @@ mod tests {
     const DIRECT_PRINTS: &[&str] = &["eprintln!(", "println!(", "eprint!(", "print!(", "dbg!("];
 
     fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -72,11 +74,20 @@ mod tests {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         rust_files(&src, &mut files);
-        assert!(files.len() > 50, "the source walk found too few files to mean anything");
+        assert!(
+            files.len() > 50,
+            "the source walk found too few files to mean anything"
+        );
         let mut offenders = Vec::new();
         for path in files {
-            let rel = path.strip_prefix(&src).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-            let is_test = rel.ends_with("tests.rs") || rel.contains("/tests/") || rel.ends_with("test_harness.rs");
+            let rel = path
+                .strip_prefix(&src)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let is_test = rel.ends_with("tests.rs")
+                || rel.contains("/tests/")
+                || rel.ends_with("test_harness.rs");
             if is_test || NATIVE_OR_TEST.contains(&rel.as_str()) {
                 continue;
             }

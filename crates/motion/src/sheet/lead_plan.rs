@@ -11,9 +11,9 @@
 use crate::cl::ContourRole;
 use crate::machining2d::GenError;
 
+use super::Voice;
 use super::lead::LeadStyle;
 use super::nest::Contour;
-use super::Voice;
 
 /// The lead override of one contour. `contour` is its number, from 1: the
 /// closed contours in the order given, then the open runs. A blank field
@@ -61,7 +61,11 @@ pub struct ContourLeads {
 #[must_use]
 pub fn contour_name(cs: &[Contour], k: usize) -> String {
     let closed = cs.iter().filter(|c| c.role != ContourRole::Open).count();
-    if k < closed { format!("picked contour {}", k + 1) } else { format!("open run {}", k + 1 - closed) }
+    if k < closed {
+        format!("picked contour {}", k + 1)
+    } else {
+        format!("open run {}", k + 1 - closed)
+    }
 }
 
 impl LeadPlan {
@@ -84,7 +88,10 @@ impl LeadPlan {
         for (i, c) in self.contours.iter().enumerate() {
             let n = c.contour;
             if n == 0 {
-                return bad(format!("lead override {}: contour numbers start at 1 (it names 0)", i + 1));
+                return bad(format!(
+                    "lead override {}: contour numbers start at 1 (it names 0)",
+                    i + 1
+                ));
             }
             if self.contours[..i].iter().any(|q| q.contour == n) {
                 return bad(format!("contour {n} has two lead overrides - keep one"));
@@ -97,7 +104,9 @@ impl LeadPlan {
             for (end, len) in [("lead-in", c.lead_in), ("lead-out", c.lead_out)] {
                 let Some(len) = len else { continue };
                 if !(len.is_finite() && len >= 0.0) {
-                    return bad(format!("the lead override of contour {n}: the {end} must be zero or more (it is {len})"));
+                    return bad(format!(
+                        "the lead override of contour {n}: the {end} must be zero or more (it is {len})"
+                    ));
                 }
                 if let Some(r) = straight_min.filter(|r| len + 1e-9 < *r) {
                     return bad(format!(
@@ -111,7 +120,9 @@ impl LeadPlan {
                 return bad("the cut sequence: contour numbers start at 1 (it names 0)".into());
             }
             if self.order[..i].contains(&n) {
-                return bad(format!("the cut sequence names contour {n} two times - each contour is cut one time"));
+                return bad(format!(
+                    "the cut sequence names contour {n} two times - each contour is cut one time"
+                ));
             }
         }
         Ok(())
@@ -148,7 +159,9 @@ impl LeadPlan {
             style_out: own.and_then(|c| c.style_out).unwrap_or(self.style_out),
             lead_in: own.and_then(|c| c.lead_in).unwrap_or(lead_in),
             lead_out: own.and_then(|c| c.lead_out).unwrap_or(lead_out),
-            corner_start: own.and_then(|c| c.corner_start).unwrap_or(self.corner_start),
+            corner_start: own
+                .and_then(|c| c.corner_start)
+                .unwrap_or(self.corner_start),
             own: own.is_some(),
         }
     }

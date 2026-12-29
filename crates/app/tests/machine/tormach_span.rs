@@ -10,7 +10,9 @@
 //! `assets/machines/tormach-1100mx.mch`.
 
 use camcraft_app::{
-    commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock},
+    commands::{
+        AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    },
     geometry::{IDENTITY_Q, Point3, cube},
     machine::{self, MachineCheck, check_document},
     operation::{Height, OpParams, SrcRef},
@@ -31,25 +33,63 @@ const INCH: f64 = 25.4;
 fn face_on_the_1100mx(width: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::builtin(&world, NAME).expect("the built-in 1100MX"));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
-    let stock = StockShape::Box { dx: width + 20.0, dy: 60.0, dz: 20.0 };
+    h.execute(
+        &world,
+        LoadMachine::builtin(&world, NAME).expect("the built-in 1100MX"),
+    );
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: IDENTITY_Q,
+    };
+    let stock = StockShape::Box {
+        dx: width + 20.0,
+        dy: 60.0,
+        dz: 20.0,
+    };
     h.execute(&world, SetStock::new(&world, stock, loc).expect("stock"));
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     // The 1100MX spindle turns 10000 rpm at most; the catalog tool asks more.
     tool.rpm = 8000.0;
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let half = width * 0.5;
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-half, -30.0, 0.0), Point3::new(half, 30.0, 18.0))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-half, -30.0, 0.0),
+                Point3::new(half, 30.0, 18.0),
+            ),
+        ),
+    );
     let op = OpParams::Face {
         floor_stock: 0.0,
-        holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
-        stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
-        top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
+        stepover: 3.0,
+        clearance_z: Height::fixed(25.0),
+        cut_z: Height::fixed(18.0),
+        top_z: None,
+        stepdown: None,
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
         picks: Default::default(),
     };
-    h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, op).expect("create face"));
-    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, op).expect("create face"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("generate face"),
+    );
     world
 }
 
@@ -61,7 +101,10 @@ fn checked(world: &World) -> MachineCheck {
 #[test]
 fn the_1100mx_states_the_length_of_each_slide() {
     let world = new_world();
-    History::default().execute(&world, LoadMachine::builtin(&world, NAME).expect("the built-in 1100MX"));
+    History::default().execute(
+        &world,
+        LoadMachine::builtin(&world, NAME).expect("the built-in 1100MX"),
+    );
     let (_, m) = machine::of(&world);
     let m = m.expect("mounted");
     let stroke = |n: &str| m.axes.iter().find(|a| a.name == n).and_then(|a| a.stroke);
@@ -80,14 +123,25 @@ fn a_face_from_x_minus_15_to_x_plus_15_in_is_refused_and_never_posts() {
     let world = face_on_the_1100mx(30.0 * INCH - 20.0);
     let c = checked(&world);
     assert!(
-        c.problems.iter().any(|p| p.contains("the program spans") && p.contains(" in X") && p.contains("the slide is 457.200 mm long")),
+        c.problems.iter().any(|p| p.contains("the program spans")
+            && p.contains(" in X")
+            && p.contains("the slide is 457.200 mm long")),
         "{:?}",
         c.problems
     );
-    assert!(!c.problems.iter().any(|p| p.contains("the stroke is")), "no position is outside the band: {:?}", c.problems);
+    assert!(
+        !c.problems.iter().any(|p| p.contains("the stroke is")),
+        "no position is outside the band: {:?}",
+        c.problems
+    );
     let report = posting::verification_report(&world);
-    assert!(report.problems.iter().any(|p| p.contains("the slide is")), "the span blocks the post: {:?}", report.problems);
-    let path = std::env::temp_dir().join(format!("camcraft_tormach_span_{}.nc", std::process::id()));
+    assert!(
+        report.problems.iter().any(|p| p.contains("the slide is")),
+        "the span blocks the post: {:?}",
+        report.problems
+    );
+    let path =
+        std::env::temp_dir().join(format!("camcraft_tormach_span_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_err(), "a span past the slide never posts");
@@ -99,5 +153,11 @@ fn the_same_face_that_spans_18_in_or_less_passes_and_names_the_preset_check() {
     let world = face_on_the_1100mx(16.0 * INCH);
     let c = checked(&world);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
-    assert!(c.notes.iter().any(|n| n.contains(" X spans ") && n.contains("457.200 mm slide") && n.contains("preset")), "{:?}", c.notes);
+    assert!(
+        c.notes.iter().any(|n| n.contains(" X spans ")
+            && n.contains("457.200 mm slide")
+            && n.contains("preset")),
+        "{:?}",
+        c.notes
+    );
 }

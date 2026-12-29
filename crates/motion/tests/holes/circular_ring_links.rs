@@ -65,7 +65,16 @@ fn disk(r: f64) -> Region {
 /// The 90 x 90 block about the hole.
 fn block() -> Region {
     let sq = |x: f64, y: f64| Point2::new(C.x + x, C.y + y);
-    Region::new(vec![Loop::new(vec![sq(-45.0, -45.0), sq(45.0, -45.0), sq(45.0, 45.0), sq(-45.0, 45.0)]).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(vec![
+            sq(-45.0, -45.0),
+            sq(45.0, -45.0),
+            sq(45.0, 45.0),
+            sq(-45.0, 45.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap()
 }
 
 fn lateral(m: &Move) -> bool {
@@ -77,7 +86,9 @@ fn low_traverses(t: &Toolpath) -> Vec<usize> {
     t.moves
         .iter()
         .enumerate()
-        .filter(|(_, m)| m.kind == MoveKind::Rapid && lateral(m) && m.from.z.min(m.to.z) < TOP - 1e-9)
+        .filter(|(_, m)| {
+            m.kind == MoveKind::Rapid && lateral(m) && m.from.z.min(m.to.z) < TOP - 1e-9
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -135,9 +146,16 @@ fn the_link_between_circular_rings_clears_the_stock() {
             for vault in [false, true] {
                 let t = circular(&disk(10.0), &params(entry, links, vault)).expect("a legal hole");
                 let low = low_traverses(&t);
-                assert!(low.is_empty(), "{entry:?}/{tag}/vault {vault}: rapids under the stock top at {low:?}: {:?}", low.first().map(|&i| &t.moves[i]));
+                assert!(
+                    low.is_empty(),
+                    "{entry:?}/{tag}/vault {vault}: rapids under the stock top at {low:?}: {:?}",
+                    low.first().map(|&i| &t.moves[i])
+                );
                 let convicted = rapids_in_stock(&judge(&t));
-                assert!(convicted.is_empty(), "{entry:?}/{tag}/vault {vault}: verify convicts rapids {convicted:?}");
+                assert!(
+                    convicted.is_empty(),
+                    "{entry:?}/{tag}/vault {vault}: verify convicts rapids {convicted:?}"
+                );
             }
         }
     }
@@ -150,13 +168,29 @@ fn the_link_between_circular_rings_clears_the_stock() {
 /// ring has its own ladder, and its link keeps the #2898 climb.
 #[test]
 fn the_issue_case_climbs_to_clearance_between_its_rings() {
-    let t = circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, true)).expect("a legal hole");
-    let traverses: Vec<&Move> = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && lateral(m)).collect();
-    let radii: Vec<f64> = traverses.iter().map(|m| ((m.to.x - C.x).hypot(m.to.y - C.y) * 1e6).round() / 1e6).collect();
+    let t =
+        circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, true)).expect("a legal hole");
+    let traverses: Vec<&Move> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && lateral(m))
+        .collect();
+    let radii: Vec<f64> = traverses
+        .iter()
+        .map(|m| ((m.to.x - C.x).hypot(m.to.y - C.y) * 1e6).round() / 1e6)
+        .collect();
     for rho in [3.0, 1.0] {
-        assert!(radii.contains(&rho), "a traverse onto ring {rho}: {radii:?}");
+        assert!(
+            radii.contains(&rho),
+            "a traverse onto ring {rho}: {radii:?}"
+        );
     }
-    assert!(traverses.iter().all(|m| m.from.z >= CLEAR - 1e-9 && m.to.z >= CLEAR - 1e-9), "{traverses:?}");
+    assert!(
+        traverses
+            .iter()
+            .all(|m| m.from.z >= CLEAR - 1e-9 && m.to.z >= CLEAR - 1e-9),
+        "{traverses:?}"
+    );
 }
 
 /// The verifier still holds a link of the old shape: one diagonal rapid
@@ -165,23 +199,40 @@ fn the_issue_case_climbs_to_clearance_between_its_rings() {
 fn a_spliced_diagonal_link_between_rings_is_still_convicted() {
     // #3755: the vault keeps the climb between rings (the flat rings link
     // at depth), so the splice is read on the vault.
-    let t = circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, true)).expect("a legal hole");
+    let t =
+        circular(&disk(10.0), &params(Entry3D::Plunge, Links::PLANAR, true)).expect("a legal hole");
     // The first climb off a ring's floor with a traverse after it (the
     // first ring to the next): the two become the one diagonal rapid the
     // old code posted.
     let lift = (0..t.moves.len().saturating_sub(1))
         .find(|&i| {
             let (m, n) = (&t.moves[i], &t.moves[i + 1]);
-            m.kind == MoveKind::Rapid && !lateral(m) && m.from.z < TOP - 1e-9 && m.to.z >= CLEAR - 1e-9 && n.kind == MoveKind::Rapid && lateral(n)
+            m.kind == MoveKind::Rapid
+                && !lateral(m)
+                && m.from.z < TOP - 1e-9
+                && m.to.z >= CLEAR - 1e-9
+                && n.kind == MoveKind::Rapid
+                && lateral(n)
         })
         .expect("a climb from the first ring's floor to the next ring");
     let (m, n) = (&t.moves[lift], &t.moves[lift + 1]);
-    let diag = Move { from: m.from, to: n.to, ..*m };
+    let diag = Move {
+        from: m.from,
+        to: n.to,
+        ..*m
+    };
     let mut bad = t.clone();
     bad.moves.splice(lift..lift + 2, [diag]);
-    assert_eq!(rapids_in_stock(&judge(&t)), Vec::<usize>::new(), "the real path is clean");
+    assert_eq!(
+        rapids_in_stock(&judge(&t)),
+        Vec::<usize>::new(),
+        "the real path is clean"
+    );
     let convicted = rapids_in_stock(&judge(&bad));
-    assert!(convicted.contains(&lift), "the diagonal link at move {lift} must be convicted: {convicted:?}");
+    assert!(
+        convicted.contains(&lift),
+        "the diagonal link at move {lift} must be convicted: {convicted:?}"
+    );
 }
 
 /// #2898 + #3109: a flat multi-ring helix has zero warnings (neither
@@ -190,18 +241,31 @@ fn a_spliced_diagonal_link_between_rings_is_still_convicted() {
 /// has no second helix to cross: it generates and verifies clean.
 #[test]
 fn a_multi_ring_helix_keeps_both_the_clearance_lift_and_descent_tracking() {
-    let t = circular(&disk(10.0), &params(Entry3D::Helix, Links::PLANAR, false)).expect("a legal helix hole");
-    assert!(low_traverses(&t).is_empty(), "every inter-ring traverse must ride at clearance");
+    let t = circular(&disk(10.0), &params(Entry3D::Helix, Links::PLANAR, false))
+        .expect("a legal helix hole");
+    assert!(
+        low_traverses(&t).is_empty(),
+        "every inter-ring traverse must ride at clearance"
+    );
     let warns = judge(&t);
-    assert!(warns.is_empty(), "multi-ring helix must verify clean (no RapidInStock or Crossing): {warns:?}");
+    assert!(
+        warns.is_empty(),
+        "multi-ring helix must verify clean (no RapidInStock or Crossing): {warns:?}"
+    );
 
     let mut tight = params(Entry3D::Helix, Links::PLANAR, false);
     tight.stepover = 3.0;
     tight.helix_radius = 3.0;
     let t = circular(&disk(10.0), &tight).expect("one helix for each level has no orbit to cross");
-    assert!(low_traverses(&t).is_empty(), "every traverse must ride at clearance");
+    assert!(
+        low_traverses(&t).is_empty(),
+        "every traverse must ride at clearance"
+    );
     let warns = judge(&t);
-    assert!(warns.is_empty(), "the wide helix must verify clean: {warns:?}");
+    assert!(
+        warns.is_empty(),
+        "the wide helix must verify clean: {warns:?}"
+    );
 }
 
 #[test]
@@ -214,18 +278,29 @@ fn a_forced_vault_helix_stays_inside_its_band_after_lattice_rounding() {
     p.helix_radius = 0.7;
     let path = circular(&disk(10.0), &p).expect("the tangent helix fits the inner ring");
     let mut unequal = false;
-    for m in path.moves.iter().take_while(|m| (m.from.z - m.to.z).abs() > 1e-9 || m.arc.is_none()) {
+    for m in path
+        .moves
+        .iter()
+        .take_while(|m| (m.from.z - m.to.z).abs() > 1e-9 || m.arc.is_none())
+    {
         let Some(arc) = m.arc else { continue };
-        let r = |q: camcraft_motion::geometry::Point3| (q.x - arc.center.x).hypot(q.y - arc.center.y);
+        let r =
+            |q: camcraft_motion::geometry::Point3| (q.x - arc.center.x).hypot(q.y - arc.center.y);
         let (a, b) = (r(m.from), r(m.to));
         unequal |= (a - b).abs() > 1e-7;
         let center_offset = (arc.center.x - p.center.x).hypot(arc.center.y - p.center.y);
         // The CL sweep interpolates the radius between the two endpoint
         // radii. The full swept circle stays inside this bound even if the
         // maximum lies between the ends.
-        assert!(center_offset + a.max(b) <= 1.0 + 1e-9, "the entire first helix stays in the R1 band: {m:?}");
+        assert!(
+            center_offset + a.max(b) <= 1.0 + 1e-9,
+            "the entire first helix stays in the R1 band: {m:?}"
+        );
     }
-    assert!(unequal, "the first descent uses a helix with unequal rounded endpoint radii");
+    assert!(
+        unequal,
+        "the first descent uses a helix with unequal rounded endpoint radii"
+    );
 }
 
 #[test]
@@ -246,12 +321,18 @@ fn a_forced_vault_never_emits_a_sub_resolution_helix_arc() {
             assert!(!path.moves.is_empty(), "the legal ring ladders still cut");
             for m in path.moves.iter().filter(|m| m.arc.is_some()) {
                 let chord = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-                assert!(chord >= MIN_ARC_CHORD, "this arc can round to one posted XY point: {m:?}");
+                assert!(
+                    chord >= MIN_ARC_CHORD,
+                    "this arc can round to one posted XY point: {m:?}"
+                );
             }
         }
         Err(err) => {
             let text = format!("{err:?}");
-            assert!(text.contains("helix") || text.contains("vault ring"), "the refusal names the geometry: {text}");
+            assert!(
+                text.contains("helix") || text.contains("vault ring"),
+                "the refusal names the geometry: {text}"
+            );
         }
     }
 }
@@ -286,23 +367,42 @@ fn circular_rings_link_at_depth() {
         for (tag, links) in [("planar", Links::PLANAR), ("default", Links::default())] {
             let t = circular(&disk(10.0), &params(entry, links, false)).expect("a legal hole");
             let levels = ring_arcs_by_level(&t);
-            assert_eq!(levels.len(), 10, "{entry:?}/{tag}: ten 2 mm levels from Z20 to Z0");
+            assert_eq!(
+                levels.len(),
+                10,
+                "{entry:?}/{tag}: ten 2 mm levels from Z20 to Z0"
+            );
             for (z, arcs) in &levels {
                 let (first, last) = (arcs[0].0, arcs[arcs.len() - 1].0);
                 let walk = &t.moves[first..=last];
-                let lifts = walk.iter().filter(|m| m.kind == MoveKind::Rapid || m.from.z.max(m.to.z) > z + 1e-9).count();
-                assert_eq!(lifts, 0, "{entry:?}/{tag}: the rings at Z{z} must link at depth: {walk:?}");
+                let lifts = walk
+                    .iter()
+                    .filter(|m| m.kind == MoveKind::Rapid || m.from.z.max(m.to.z) > z + 1e-9)
+                    .count();
+                assert_eq!(
+                    lifts, 0,
+                    "{entry:?}/{tag}: the rings at Z{z} must link at depth: {walk:?}"
+                );
                 let dives = walk.iter().filter(|m| m.to.z < m.from.z - 1e-9).count();
-                assert_eq!(dives, 0, "{entry:?}/{tag}: one entry at Z{z}, before its first ring");
+                assert_eq!(
+                    dives, 0,
+                    "{entry:?}/{tag}: one entry at Z{z}, before its first ring"
+                );
             }
             let warns = judge(&t);
-            assert!(warns.is_empty(), "{entry:?}/{tag}: the linked rings verify clean: {warns:?}");
+            assert!(
+                warns.is_empty(),
+                "{entry:?}/{tag}: the linked rings verify clean: {warns:?}"
+            );
             let others: Vec<&String> = t
                 .notes
                 .iter()
                 .filter(|n| n.contains("lift") && !n.contains("crossed the rings of the hole"))
                 .collect();
-            assert!(others.is_empty(), "{entry:?}/{tag}: the only lift may be a named ring-law lift: {others:?}");
+            assert!(
+                others.is_empty(),
+                "{entry:?}/{tag}: the only lift may be a named ring-law lift: {others:?}"
+            );
             if entry == Entry3D::Ramp {
                 // #1807 promotes the ramp entry's level link to keep-down;
                 // the ring law (#7576) refuses each return from the inner
@@ -310,12 +410,19 @@ fn circular_rings_link_at_depth() {
                 // crosses the rings between - and names the lift. Ten
                 // levels give nine returns.
                 assert!(
-                    t.notes.iter().any(|n| n.contains("crossed the rings of the hole") && n.contains("9 time(s)")),
+                    t.notes
+                        .iter()
+                        .any(|n| n.contains("crossed the rings of the hole")
+                            && n.contains("9 time(s)")),
                     "{entry:?}/{tag}: the nine level returns lift by name: {:?}",
                     t.notes
                 );
             } else {
-                assert!(!t.notes.iter().any(|n| n.contains("lift")), "{entry:?}/{tag}: no lift is named: {:?}", t.notes);
+                assert!(
+                    !t.notes.iter().any(|n| n.contains("lift")),
+                    "{entry:?}/{tag}: no lift is named: {:?}",
+                    t.notes
+                );
             }
         }
     }
@@ -332,7 +439,10 @@ fn circular_rings_unchanged() {
         for (z, arcs) in &levels {
             for rho in [7.0, 5.0, 3.0, 1.0] {
                 let n = arcs.iter().filter(|(_, r)| *r == rho).count();
-                assert_eq!(n, 2, "{entry:?}: ring R{rho} at Z{z} is two half-turn arcs: {arcs:?}");
+                assert_eq!(
+                    n, 2,
+                    "{entry:?}: ring R{rho} at Z{z} is two half-turn arcs: {arcs:?}"
+                );
             }
             assert_eq!(arcs.len(), 8, "{entry:?}: four rings at Z{z}: {arcs:?}");
         }
@@ -348,9 +458,15 @@ fn a_circular_ring_link_that_lifts_names_its_reason() {
     let mut p = params(Entry3D::Plunge, Links::PLANAR, false);
     p.stepover = R_TOOL;
     let t = circular(&disk(10.0), &p).expect("a legal hole");
-    let named = t.notes.iter().any(|n| n.contains("lifted") && n.contains("uncut stock with the full tool width"));
+    let named = t
+        .notes
+        .iter()
+        .any(|n| n.contains("lifted") && n.contains("uncut stock with the full tool width"));
     assert!(named, "the lift between the rings is named: {:?}", t.notes);
-    assert!(low_traverses(&t).is_empty(), "every traverse must ride over the stock");
+    assert!(
+        low_traverses(&t).is_empty(),
+        "every traverse must ride over the stock"
+    );
     let warns = judge(&t);
     assert!(warns.is_empty(), "the lifted links verify clean: {warns:?}");
 }
@@ -391,14 +507,30 @@ fn a_lifted_circular_ring_link_plunging_into_stock_warns() {
                     .into_iter()
                     .filter(|&i| {
                         let m = &path.moves[i];
-                        into_solid_at(&path.moves[..i], Point2::new(m.to.x, m.to.y), m.to.z, TOP, R_TOOL)
+                        into_solid_at(
+                            &path.moves[..i],
+                            Point2::new(m.to.x, m.to.y),
+                            m.to.z,
+                            TOP,
+                            R_TOOL,
+                        )
                     })
                     .count();
-                assert!(into_stock > 0, "{case}: the fixture must plunge into uncut stock");
-                let at = path.moves.iter().position(|m| m.kind != MoveKind::Rapid).unwrap_or(0);
+                assert!(
+                    into_stock > 0,
+                    "{case}: the fixture must plunge into uncut stock"
+                );
+                let at = path
+                    .moves
+                    .iter()
+                    .position(|m| m.kind != MoveKind::Rapid)
+                    .unwrap_or(0);
                 assert_eq!(
                     entry_warnings(&path, false),
-                    vec![Warning::EntryStandIn { at, entries: into_stock }],
+                    vec![Warning::EntryStandIn {
+                        at,
+                        entries: into_stock
+                    }],
                     "{case}: {:?}",
                     path.notes
                 );
@@ -420,12 +552,35 @@ fn a_non_centre_cutting_tool_never_plunges_at_a_lifted_ring_link() {
             p.stepover = fraction * R_TOOL;
             let case = format!("{entry:?}/{fraction}");
             let path = circular(&disk(10.0), &p).expect("a legal hole");
-            let helix = path.notes.iter().any(|n| n.contains("not centre-cutting") && n.ends_with("helix entry instead"));
-            assert!(helix, "{case}: the lifted links re-enter by a named helix: {:?}", path.notes);
-            assert_eq!(lifted_link_plunges(&path), Vec::<usize>::new(), "{case}: no plunge between rings");
-            let named = path.notes.iter().filter(|n| n.contains("plunged into material at the plunge feed")).count();
-            assert_eq!(named, 0, "{case}: no lifted ring link names a plunge: {:?}", path.notes);
-            assert_eq!(entry_warnings(&path, false), Vec::new(), "{case}: no stand-in entry is warned");
+            let helix = path
+                .notes
+                .iter()
+                .any(|n| n.contains("not centre-cutting") && n.ends_with("helix entry instead"));
+            assert!(
+                helix,
+                "{case}: the lifted links re-enter by a named helix: {:?}",
+                path.notes
+            );
+            assert_eq!(
+                lifted_link_plunges(&path),
+                Vec::<usize>::new(),
+                "{case}: no plunge between rings"
+            );
+            let named = path
+                .notes
+                .iter()
+                .filter(|n| n.contains("plunged into material at the plunge feed"))
+                .count();
+            assert_eq!(
+                named, 0,
+                "{case}: no lifted ring link names a plunge: {:?}",
+                path.notes
+            );
+            assert_eq!(
+                entry_warnings(&path, false),
+                Vec::new(),
+                "{case}: no stand-in entry is warned"
+            );
         }
     }
 }
@@ -446,21 +601,31 @@ fn lifted_circular_ring_links_name_each_substitute_entry() {
                     assert!(remainder.is_empty(), "each ring has two half-turns");
                     for pair in rings.windows(2) {
                         let between = &path.moves[pair[0][1].0 + 1..pair[1][0].0];
-                        for m in between.iter().filter(|m| {
-                            m.kind == MoveKind::Plunge && m.to.z < m.from.z
-                        }) {
+                        for m in between
+                            .iter()
+                            .filter(|m| m.kind == MoveKind::Plunge && m.to.z < m.from.z)
+                        {
                             plunges += 1;
                             let site = format!(
                                 "lifted Circular ring link at ({:.3}, {:.3}), Z {:.3}",
                                 m.to.x, m.to.y, m.to.z,
                             );
                             let note = format!("{site} - used Plunge in place of {entry:?}");
-                            assert!(path.notes.iter().any(|n| n.contains(&note)), "{pass_start:?}/{fraction}: {note}");
+                            assert!(
+                                path.notes.iter().any(|n| n.contains(&note)),
+                                "{pass_start:?}/{fraction}: {note}"
+                            );
                         }
                     }
                 }
-                assert!(plunges > 0, "{entry:?}/{pass_start:?}/{fraction}: the fixture must exercise the fallback");
-                assert!(judge(&path).is_empty(), "{entry:?}/{pass_start:?}/{fraction}: the path must verify clean");
+                assert!(
+                    plunges > 0,
+                    "{entry:?}/{pass_start:?}/{fraction}: the fixture must exercise the fallback"
+                );
+                assert!(
+                    judge(&path).is_empty(),
+                    "{entry:?}/{pass_start:?}/{fraction}: the path must verify clean"
+                );
             }
         }
     }
@@ -488,7 +653,12 @@ fn move_xy_tangent(m: &Move, at_start: bool) -> Option<Point2> {
 
 /// #5872 repro parameters: R15 pocket, D12 end mill (rc=9), 4 mm stepover
 /// (rings 9, 5, 1), 3 mm stepdown from Z20 to Z14, helix radius 2.
-fn issue_5872_params(center: Point2, pass_start: PassStart, climb: bool, entry: Entry3D) -> CircularParams {
+fn issue_5872_params(
+    center: Point2,
+    pass_start: PassStart,
+    climb: bool,
+    entry: Entry3D,
+) -> CircularParams {
     CircularParams {
         pass_start,
         links: Links::PLANAR,
@@ -520,7 +690,16 @@ fn verify_5872(path: &Toolpath, center: Point2) -> Vec<Warning> {
         .collect();
     let region = Region::new(vec![Loop::new(pts).unwrap()]).unwrap();
     let sq = |x: f64, y: f64| Point2::new(center.x + x, center.y + y);
-    let stock = Region::new(vec![Loop::new(vec![sq(-30.0, -30.0), sq(30.0, -30.0), sq(30.0, 30.0), sq(-30.0, 30.0)]).unwrap()]).unwrap();
+    let stock = Region::new(vec![
+        Loop::new(vec![
+            sq(-30.0, -30.0),
+            sq(30.0, -30.0),
+            sq(30.0, 30.0),
+            sq(-30.0, 30.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap();
     let tool = ToolGeom {
         radius: 6.0,
         nose_radius: 0.0,
@@ -565,7 +744,10 @@ fn circular_flat_links_are_tangent_arcs_with_no_corners_or_reversals() {
                 let p = issue_5872_params(center, pass_start, climb, entry);
                 let path = circular(&disk(15.0), &p).expect("a legal circular pocket");
                 let case = format!("{pass_start:?}/climb={climb}/{entry:?}");
-                assert!(verify_5872(&path, center).is_empty(), "{case}: verify warnings");
+                assert!(
+                    verify_5872(&path, center).is_empty(),
+                    "{case}: verify warnings"
+                );
                 assert!(
                     camcraft_motion::verify::crossed_pairs(&path, 0.01).is_empty(),
                     "{case}: crossings at 0.01"
@@ -587,7 +769,10 @@ fn circular_flat_links_are_tangent_arcs_with_no_corners_or_reversals() {
                         })
                         .map(|(i, _)| i)
                         .collect();
-                    assert!(!level_feeds.is_empty(), "{case} Z{z}: expected planar feeds");
+                    assert!(
+                        !level_feeds.is_empty(),
+                        "{case} Z{z}: expected planar feeds"
+                    );
                     // No straight radial feeds between rings at cut depth.
                     // (For Plunge off the wall, a dive link before the first ring is allowed;
                     // for Ramp with KeepDown level links, the final level link after the last ring
@@ -628,9 +813,15 @@ fn circular_flat_links_are_tangent_arcs_with_no_corners_or_reversals() {
                                     "{case} Z{z} move {i}: link arc left band [{r_lo:.4}, {r_hi:.4}] at r={rq:.4}"
                                 );
                                 if r_to > r_from {
-                                    assert!(rq >= prev_r - 1e-6, "{case} Z{z} move {i}: non-monotonic outward {prev_r} -> {rq}");
+                                    assert!(
+                                        rq >= prev_r - 1e-6,
+                                        "{case} Z{z} move {i}: non-monotonic outward {prev_r} -> {rq}"
+                                    );
                                 } else {
-                                    assert!(rq <= prev_r + 1e-6, "{case} Z{z} move {i}: non-monotonic inward {prev_r} -> {rq}");
+                                    assert!(
+                                        rq <= prev_r + 1e-6,
+                                        "{case} Z{z} move {i}: non-monotonic inward {prev_r} -> {rq}"
+                                    );
                                 }
                                 prev_r = rq;
                             }
@@ -640,7 +831,10 @@ fn circular_flat_links_are_tangent_arcs_with_no_corners_or_reversals() {
                     // must be tangent (dot >= 0.9999, no corners or 180-degree reversals).
                     let start_idx = if entry == Entry3D::Helix {
                         let first_planar = level_feeds[0];
-                        assert!(first_planar > 0, "{case} Z{z}: expected helix before planar moves");
+                        assert!(
+                            first_planar > 0,
+                            "{case} Z{z}: expected helix before planar moves"
+                        );
                         first_planar - 1
                     } else {
                         first_ring_idx

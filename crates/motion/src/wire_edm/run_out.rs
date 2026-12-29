@@ -72,7 +72,12 @@ const MAX_BAND_POINTS: usize = 512;
 /// Walk the pieces of `from`-`to` between its stock crossings and hand
 /// each piece's interior witnesses to `judge` with whether the piece
 /// holds the line's start (it starts within `EDGE_TOL` of `from`).
-fn pieces(stock: &Region, from: Point2, to: Point2, mut judge: impl FnMut(bool, Point2) -> Option<RunOutCut>) -> Option<RunOutCut> {
+fn pieces(
+    stock: &Region,
+    from: Point2,
+    to: Point2,
+    mut judge: impl FnMut(bool, Point2) -> Option<RunOutCut>,
+) -> Option<RunOutCut> {
     let len = dist(from, to);
     let at = |t: f64| Point2::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
     let ts = cuts(stock, from, to);
@@ -80,7 +85,10 @@ fn pieces(stock: &Region, from: Point2, to: Point2, mut judge: impl FnMut(bool, 
         let (a, b) = (w[0], w[1]);
         let lead = a * len <= EDGE_TOL;
         for j in 1..PIECE_SAMPLES {
-            if let Some(cut) = judge(lead, at(a + (b - a) * f64::from(j) / f64::from(PIECE_SAMPLES))) {
+            if let Some(cut) = judge(
+                lead,
+                at(a + (b - a) * f64::from(j) / f64::from(PIECE_SAMPLES)),
+            ) {
                 return Some(cut);
             }
         }
@@ -95,7 +103,13 @@ fn pieces(stock: &Region, from: Point2, to: Point2, mut judge: impl FnMut(bool, 
 /// other piece may not enter the stock at all (more than `EDGE_TOL`).
 /// Then the kerf band is judged: no stock may stand closer to the line
 /// than `k` on either side, other than the stock the run leaves (#4974).
-pub(super) fn run_out_cut(stock: &Region, from: Point2, to: Point2, k: f64, depth: impl Fn(Point2) -> f64) -> Option<RunOutCut> {
+pub(super) fn run_out_cut(
+    stock: &Region,
+    from: Point2,
+    to: Point2,
+    k: f64,
+    depth: impl Fn(Point2) -> f64,
+) -> Option<RunOutCut> {
     // Only the piece that holds the run's end (it starts at `from`, or
     // within the edge tolerance of it) is the wire's own kerf; a piece
     // that starts later is stock met again, however close (#4858).
@@ -127,7 +141,13 @@ pub(super) fn run_out_cut(stock: &Region, from: Point2, to: Point2, k: f64, dept
 /// run leaves by (`exit_chord`, #4996); every other piece may not enter
 /// the stock. Stock
 /// whose face stands exactly `k` off the centre is touched, not cut.
-fn band_cut(stock: &Region, from: Point2, to: Point2, k: f64, depth: &impl Fn(Point2) -> f64) -> Option<RunOutCut> {
+fn band_cut(
+    stock: &Region,
+    from: Point2,
+    to: Point2,
+    k: f64,
+    depth: &impl Fn(Point2) -> f64,
+) -> Option<RunOutCut> {
     let len = dist(from, to);
     if !(len.is_finite() && len > 0.0 && k.is_finite() && k > 0.0) {
         return None;
@@ -159,7 +179,9 @@ fn band_cut(stock: &Region, from: Point2, to: Point2, k: f64, depth: &impl Fn(Po
         // to the line's start crosses no stock edge. Else the line starts
         // in other stock (a second body or a wall past a slanted edge), and
         // its lead piece is judged like every other piece.
-        let leaves = cuts(stock, from, shift(from)).iter().all(|&t| t * s.abs() <= EDGE_TOL || t >= 1.0)
+        let leaves = cuts(stock, from, shift(from))
+            .iter()
+            .all(|&t| t * s.abs() <= EDGE_TOL || t >= 1.0)
             && exit_chord(stock, from, shift(from), shift(to), s, depth);
         let cut = pieces(stock, shift(from), shift(to), |lead, q| {
             let d = depth(q);
@@ -181,9 +203,17 @@ fn band_cut(stock: &Region, from: Point2, to: Point2, k: f64, depth: &impl Fn(Po
 /// exit edge. A wall face on or near the wire centre line puts the chord
 /// about `s / 2` deep inside the wall, so its lead piece is judged. A band
 /// line that never leaves the stock has no exit edge at all.
-fn exit_chord(stock: &Region, from: Point2, p: Point2, q: Point2, s: f64, depth: &impl Fn(Point2) -> f64) -> bool {
+fn exit_chord(
+    stock: &Region,
+    from: Point2,
+    p: Point2,
+    q: Point2,
+    s: f64,
+    depth: &impl Fn(Point2) -> f64,
+) -> bool {
     let len = dist(p, q);
-    let lerp = |a: Point2, b: Point2, t: f64| Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+    let lerp =
+        |a: Point2, b: Point2, t: f64| Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
     let Some(&b) = cuts(stock, p, q).iter().find(|&&t| t * len > EDGE_TOL) else {
         return false;
     };

@@ -12,8 +12,15 @@ fn one_cut(feed: f64, arc: bool) -> engine::PostOutput {
     if arc {
         rs.push(mv(MoveKind::Plunge, 10.0, 20.0, -1.0, Some(100.0)));
         rs.push(Record::Move(MoveRec {
-            kind: MoveKind::Feed, x: 20.0, y: 30.0, z: -1.0, feed: Some(feed),
-            center: Some((20.0, 20.0)), ccw: false, plane: Default::default(), abc: None,
+            kind: MoveKind::Feed,
+            x: 20.0,
+            y: 30.0,
+            z: -1.0,
+            feed: Some(feed),
+            center: Some((20.0, 20.0)),
+            ccw: false,
+            plane: Default::default(),
+            abc: None,
         }));
     } else {
         rs.push(mv(MoveKind::Plunge, 10.0, 20.0, -1.0, Some(feed)));
@@ -23,12 +30,17 @@ fn one_cut(feed: f64, arc: bool) -> engine::PostOutput {
 }
 
 fn has_word(program: &str, word: &str) -> bool {
-    bodies(program).iter().any(|b| b.split_whitespace().any(|w| w == word))
+    bodies(program)
+        .iter()
+        .any(|b| b.split_whitespace().any(|w| w == word))
 }
 
 #[test]
 fn a_feed_that_rounds_to_zero_is_refused_never_written_as_f0() {
-    for (arc, what, g) in [(false, "feed move G01", "G01"), (true, "arc move G02", "G02")] {
+    for (arc, what, g) in [
+        (false, "feed move G01", "G01"),
+        (true, "arc move G02", "G02"),
+    ] {
         let out = one_cut(0.4, arc);
         assert_eq!(out.warnings.len(), 1, "{what}: {:?}", out.warnings);
         assert!(
@@ -37,20 +49,38 @@ fn a_feed_that_rounds_to_zero_is_refused_never_written_as_f0() {
             out.warnings
         );
         assert!(!has_word(&out.program, "F0"), "{}", out.program);
-        assert!(!has_word(&out.program, g), "the refused move is not posted: {}", out.program);
+        assert!(
+            !has_word(&out.program, g),
+            "the refused move is not posted: {}",
+            out.program
+        );
 
         // The smallest feed that this post can write posts as F1.
         let ok = one_cut(0.5, arc);
         assert!(ok.warnings.is_empty(), "{what}: {:?}", ok.warnings);
-        assert!(has_word(&ok.program, g) && has_word(&ok.program, "F1"), "{}", ok.program);
+        assert!(
+            has_word(&ok.program, g) && has_word(&ok.program, "F1"),
+            "{}",
+            ok.program
+        );
     }
 }
 
 fn one_tap(kind: CycleKind, r: f64, dwell: f64) -> engine::PostOutput {
     let mut rs = setup(3000.0);
     let mut n = 0;
-    add_hole(&mut rs, &mut n, hole(kind, 10.0, r, -6.0, 0.0, dwell, Some(300.0)), None);
-    add_hole(&mut rs, &mut n, hole(kind, 30.0, r, -6.0, 0.0, dwell, Some(300.0)), None);
+    add_hole(
+        &mut rs,
+        &mut n,
+        hole(kind, 10.0, r, -6.0, 0.0, dwell, Some(300.0)),
+        None,
+    );
+    add_hole(
+        &mut rs,
+        &mut n,
+        hole(kind, 30.0, r, -6.0, 0.0, dwell, Some(300.0)),
+        None,
+    );
     finish(&mut rs);
     post(&stream(&rs))
 }
@@ -61,12 +91,23 @@ fn a_rigid_tap_with_no_set_up_clearance_warns_in_the_program_and_posts() {
     // The warning is a program comment: a counted message blocks the post.
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let bs = bodies(&out.program);
-    let def = bs.iter().position(|b| b.starts_with("G207 Q200=+0 ")).unwrap_or_else(|| panic!("{bs:?}"));
+    let def = bs
+        .iter()
+        .position(|b| b.starts_with("G207 Q200=+0 "))
+        .unwrap_or_else(|| panic!("{bs:?}"));
     assert!(bs[def - 1].starts_with("; WARNING G207 Q200=+0 "), "{bs:?}");
-    assert_eq!(bs.iter().filter(|b| b.starts_with("; WARNING")).count(), 1, "once for one definition: {bs:?}");
+    assert_eq!(
+        bs.iter().filter(|b| b.starts_with("; WARNING")).count(),
+        1,
+        "once for one definition: {bs:?}"
+    );
     assert_eq!(calls(&bs), 2, "{bs:?}");
 
-    for (kind, r, dwell) in [(CycleKind::Tap, 2.0, 0.0), (CycleKind::FloatingTap, 0.0, 0.25), (CycleKind::Drill, 0.0, 0.0)] {
+    for (kind, r, dwell) in [
+        (CycleKind::Tap, 2.0, 0.0),
+        (CycleKind::FloatingTap, 0.0, 0.25),
+        (CycleKind::Drill, 0.0, 0.0),
+    ] {
         let quiet = one_tap(kind, r, dwell);
         assert!(quiet.warnings.is_empty(), "{:?}", quiet.warnings);
         assert!(!quiet.program.contains("WARNING"), "{}", quiet.program);
@@ -80,7 +121,10 @@ fn no_setup_operation_or_tool_note_keeps_the_tilde() {
         param("OperationName", json!("Face~one")),
         param("SpindleSpeed", json!(3000.0)),
         param("ClearancePlane", json!(10.0)),
-        Record::Tool { number: 4, name: "EM~6".into() },
+        Record::Tool {
+            number: 4,
+            name: "EM~6".into(),
+        },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 10.0, 20.0, 10.0, None),
         mv(MoveKind::Plunge, 10.0, 20.0, -1.0, Some(100.0)),

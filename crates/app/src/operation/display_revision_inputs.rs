@@ -1,9 +1,9 @@
 //! Extra world inputs of display-only operation and post verdicts.
 //! Provenance: CamCraft's document and post verification laws.
 
+use super::observe_rev;
 use flecs_ecs::prelude::*;
 use std::sync::{Arc, atomic::AtomicU64};
-use super::observe_rev;
 
 pub(super) fn observe(world: &World, rev: &Arc<AtomicU64>) {
     // These records also affect the operation state and the full post verdict.

@@ -12,19 +12,18 @@ use crate::state::CommandKind;
 /// Opening this file needs a picker the browser build does not have yet:
 /// its async picker opens models, projects, machines and posts only (#31,
 /// #2950).
-pub const NEEDS_PICKER: &str =
-    "Not available in the browser yet: the browser file picker opens models, projects, machines and posts only (#31)";
+pub const NEEDS_PICKER: &str = "Not available in the browser yet: the browser file picker opens models, projects, machines and posts only (#31)";
 /// The browser keeps no list of files it opened.
 pub const NO_RECENT: &str = "Not available in the browser: it keeps no list of recent files";
 /// The fixture library lives in a folder on disk.
-pub const NO_LIBRARY: &str = "Not available in the browser: the fixture library is a folder on disk";
+pub const NO_LIBRARY: &str =
+    "Not available in the browser: the fixture library is a folder on disk";
 /// The exports that do not download yet: Agie inspection, tool and
 /// fixture profile DXF, and holder files. This list must match the users
 /// that `git grep NO_EXPORT` shows.
 pub const NO_EXPORT: &str = "Not available in the browser yet: this export does not download";
 /// A per-operation post writes into a folder, which a page cannot pick.
-pub const NO_FOLDER: &str =
-    "Not available in the browser: one file per operation writes into a folder; switch Output to one combined program";
+pub const NO_FOLDER: &str = "Not available in the browser: one file per operation writes into a folder; switch Output to one combined program";
 
 /// Why `action` cannot run in the browser build, or `None` when it can
 /// (`per_op`: the post writes one file per operation).
@@ -33,10 +32,15 @@ pub fn refusal(action: &CommandKind, per_op: bool) -> Option<&'static str> {
     match action {
         // Open model and Open project run the browser's async picker (#31);
         // Load machine, Load post and Load folder run it too (#2950).
-        CommandKind::ImportInspectionDrawing | CommandKind::ImportFixtureDialog | CommandKind::SelectThemeDialog => Some(NEEDS_PICKER),
+        CommandKind::ImportInspectionDrawing
+        | CommandKind::ImportFixtureDialog
+        | CommandKind::SelectThemeDialog => Some(NEEDS_PICKER),
         CommandKind::OpenRecent(..) => Some(NO_RECENT),
-        CommandKind::FixtureLibrarySaveDialog(_) | CommandKind::FixtureLibraryInsertDialog(_) => Some(NO_LIBRARY),
-        CommandKind::ExportAgieInspection(_) | CommandKind::SheetReportExport { path: None, .. } => Some(NO_EXPORT),
+        CommandKind::FixtureLibrarySaveDialog(_) | CommandKind::FixtureLibraryInsertDialog(_) => {
+            Some(NO_LIBRARY)
+        }
+        CommandKind::ExportAgieInspection(_)
+        | CommandKind::SheetReportExport { path: None, .. } => Some(NO_EXPORT),
         CommandKind::PostProgramDialog if per_op => Some(NO_FOLDER),
         _ => None,
     }
@@ -50,11 +54,28 @@ pub fn file_name(input: &str, ext: &str) -> String {
     let last = input.rsplit(['/', '\\']).next().unwrap_or_default().trim();
     let clean: String = last
         .chars()
-        .map(|c| if c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
-    let stem = if clean.trim_matches('.').is_empty() { "untitled".to_owned() } else { clean };
+    let stem = if clean.trim_matches('.').is_empty() {
+        "untitled".to_owned()
+    } else {
+        clean
+    };
     let dotted = format!(".{ext}");
-    if stem.to_ascii_lowercase().ends_with(&dotted.to_ascii_lowercase()) { stem } else { format!("{stem}{dotted}") }
+    if stem
+        .to_ascii_lowercase()
+        .ends_with(&dotted.to_ascii_lowercase())
+    {
+        stem
+    } else {
+        format!("{stem}{dotted}")
+    }
 }
 
 /// A file button: live when `why` is `None` (with its `hover` tip), else
@@ -73,7 +94,13 @@ pub fn button(ui: &mut egui::Ui, why: Option<&str>, label: &str, hover: &str) ->
 
 /// A file button in a page row's slot (the `even_row` layout, #1440):
 /// the same greying as [`button`], sized like the surrounding buttons.
-pub fn button_sized(ui: &mut egui::Ui, why: Option<&str>, label: &str, hover: &str, size: egui::Vec2) -> bool {
+pub fn button_sized(
+    ui: &mut egui::Ui,
+    why: Option<&str>,
+    label: &str,
+    hover: &str,
+    size: egui::Vec2,
+) -> bool {
     let r = ui.add_enabled(why.is_none(), egui::Button::new(label).min_size(size));
     match why {
         Some(why) => {
@@ -116,7 +143,10 @@ mod imp {
     // A native build has no page: the shell runs these only when a test
     // stands in for the browser (`State::browser_build`), so record them.
     pub(super) fn offer(name: &str, bytes: &[u8], mime: &str) -> Result<(), String> {
-        OFFERED.with(|o| o.borrow_mut().push((name.to_owned(), bytes.to_vec(), mime.to_owned())));
+        OFFERED.with(|o| {
+            o.borrow_mut()
+                .push((name.to_owned(), bytes.to_vec(), mime.to_owned()))
+        });
         Ok(())
     }
 
@@ -147,7 +177,10 @@ mod imp {
     }
 
     fn js(what: &str, e: JsValue) -> String {
-        format!("download failed: {what}: {}", e.as_string().unwrap_or_else(|| format!("{e:?}")))
+        format!(
+            "download failed: {what}: {}",
+            e.as_string().unwrap_or_else(|| format!("{e:?}"))
+        )
     }
 
     pub(super) fn offer(name: &str, bytes: &[u8], mime: &str) -> Result<(), String> {
@@ -160,11 +193,16 @@ mod imp {
         let document = web_sys::window()
             .and_then(|w| w.document())
             .ok_or_else(|| "download failed: the page has no document".to_owned())?;
-        let body = document.body().ok_or_else(|| "download failed: the page has no body".to_owned())?;
+        let body = document
+            .body()
+            .ok_or_else(|| "download failed: the page has no body".to_owned())?;
         let link = document.create_element("a").map_err(|e| js("link", e))?;
-        link.set_attribute("href", &url).map_err(|e| js("link", e))?;
-        link.set_attribute("download", name).map_err(|e| js("link", e))?;
-        link.set_attribute("style", "display:none").map_err(|e| js("link", e))?;
+        link.set_attribute("href", &url)
+            .map_err(|e| js("link", e))?;
+        link.set_attribute("download", name)
+            .map_err(|e| js("link", e))?;
+        link.set_attribute("style", "display:none")
+            .map_err(|e| js("link", e))?;
         body.append_child(&link).map_err(|e| js("link", e))?;
         let clicked = link
             .clone()
@@ -182,7 +220,9 @@ mod imp {
 
     pub(super) fn ask_name(default: &str) -> Option<String> {
         let window = web_sys::window()?;
-        match window.prompt_with_message_and_default("Save as (downloads to the browser's folder)", default) {
+        match window
+            .prompt_with_message_and_default("Save as (downloads to the browser's folder)", default)
+        {
             Ok(answer) => answer,
             Err(e) => {
                 diag_warn!("{}", js("name prompt", e));
@@ -202,15 +242,36 @@ mod tests {
         for (action, why) in [
             (CommandKind::ImportFixtureDialog, NEEDS_PICKER),
             (CommandKind::SelectThemeDialog, NEEDS_PICKER),
-            (CommandKind::OpenRecent(camcraft_app::recent::RecentKind::Project, PathBuf::from("a.camproj")), NO_RECENT),
-            (CommandKind::FixtureLibrarySaveDialog("S".into()), NO_LIBRARY),
-            (CommandKind::FixtureLibraryInsertDialog("S".into()), NO_LIBRARY),
+            (
+                CommandKind::OpenRecent(
+                    camcraft_app::recent::RecentKind::Project,
+                    PathBuf::from("a.camproj"),
+                ),
+                NO_RECENT,
+            ),
+            (
+                CommandKind::FixtureLibrarySaveDialog("S".into()),
+                NO_LIBRARY,
+            ),
+            (
+                CommandKind::FixtureLibraryInsertDialog("S".into()),
+                NO_LIBRARY,
+            ),
             (CommandKind::ExportAgieInspection("W".into()), NO_EXPORT),
-            (CommandKind::SheetReportExport { setup: None, path: None }, NO_EXPORT),
+            (
+                CommandKind::SheetReportExport {
+                    setup: None,
+                    path: None,
+                },
+                NO_EXPORT,
+            ),
         ] {
             assert_eq!(refusal(&action, false), Some(why), "{action:?}");
         }
-        assert_eq!(refusal(&CommandKind::PostProgramDialog, true), Some(NO_FOLDER));
+        assert_eq!(
+            refusal(&CommandKind::PostProgramDialog, true),
+            Some(NO_FOLDER)
+        );
         for action in [
             CommandKind::SaveProjectDialog,
             CommandKind::SaveProjectAsDialog,
@@ -219,7 +280,11 @@ mod tests {
             CommandKind::ExportStockDialog,
             CommandKind::ToolListExportDialog(None),
         ] {
-            assert_eq!(refusal(&action, false), None, "{action:?} downloads in the browser");
+            assert_eq!(
+                refusal(&action, false),
+                None,
+                "{action:?} downloads in the browser"
+            );
         }
         for action in [
             CommandKind::OpenModelDialog,
@@ -228,7 +293,11 @@ mod tests {
             CommandKind::SelectPostDialog,
             CommandKind::LoadSetupFolderDialog,
         ] {
-            assert_eq!(refusal(&action, false), None, "{action:?} runs the browser's picker (#31, #2950)");
+            assert_eq!(
+                refusal(&action, false),
+                None,
+                "{action:?} runs the browser's picker (#31, #2950)"
+            );
         }
     }
 
@@ -236,7 +305,10 @@ mod tests {
     fn a_download_name_is_one_clean_segment_with_its_extension() {
         assert_eq!(file_name("part", "camproj"), "part.camproj");
         assert_eq!(file_name("part.CAMPROJ", "camproj"), "part.CAMPROJ");
-        assert_eq!(file_name("C:\\work\\part.camproj", "camproj"), "part.camproj");
+        assert_eq!(
+            file_name("C:\\work\\part.camproj", "camproj"),
+            "part.camproj"
+        );
         assert_eq!(file_name("../a/b?.nc", "nc"), "b_.nc");
         assert_eq!(file_name("  ", "nc"), "untitled.nc");
         assert_eq!(file_name("..", "nc"), "untitled.nc");

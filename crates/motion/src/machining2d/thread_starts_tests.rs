@@ -9,8 +9,8 @@
 use crate::cl::{Move, MoveKind, ThreadHand, Toolpath};
 use crate::geo2d::Point2;
 
-use super::thread_mill::{thread_mill, ThreadHole, ThreadParams, THREAD_DEPTH_PER_PITCH};
-use super::thread_passes::{ThreadPasses, MAX_THREAD_STARTS};
+use super::thread_mill::{THREAD_DEPTH_PER_PITCH, ThreadHole, ThreadParams, thread_mill};
+use super::thread_passes::{MAX_THREAD_STARTS, ThreadPasses};
 
 const PITCH: f64 = 1.5;
 const LEAD: f64 = 3.0;
@@ -39,7 +39,10 @@ fn m20(rows: u32, external: bool, starts: u8) -> ThreadParams {
         external,
         hand: ThreadHand::Right,
         climb: true,
-        passes: ThreadPasses { starts, ..ThreadPasses::default() },
+        passes: ThreadPasses {
+            starts,
+            ..ThreadPasses::default()
+        },
         clearance_z: 30.0,
         r_z: None,
         retract_z: None,
@@ -53,7 +56,10 @@ fn m20(rows: u32, external: bool, starts: u8) -> ThreadParams {
 fn orbit(path: &Toolpath) -> Vec<Move> {
     path.moves
         .iter()
-        .filter(|m| m.arc.is_some_and(|a| (a.center.x - CX).abs() < 1e-9 && (a.center.y - CY).abs() < 1e-9))
+        .filter(|m| {
+            m.arc
+                .is_some_and(|a| (a.center.x - CX).abs() < 1e-9 && (a.center.y - CY).abs() < 1e-9)
+        })
         .filter(|m| (m.to.z - m.from.z).abs() > 1e-9)
         .copied()
         .collect()
@@ -64,10 +70,17 @@ fn orbit(path: &Toolpath) -> Vec<Move> {
 /// The start-0 helix passes angle zero at `z0`.
 fn start_of(x: f64, y: f64, z: f64, z0: f64, rising_ccw: bool, starts: u8) -> u8 {
     let theta = (y - CY).atan2(x - CX).rem_euclid(TAU);
-    let turn = if rising_ccw { theta / TAU } else { -theta / TAU };
+    let turn = if rising_ccw {
+        theta / TAU
+    } else {
+        -theta / TAU
+    };
     let pitches = (z - z0 - LEAD * turn) / PITCH;
     let k = pitches.round();
-    assert!((pitches - k).abs() < 1e-5, "the point ({x}, {y}, {z}) is {pitches} pitches off start 0 - on no start");
+    assert!(
+        (pitches - k).abs() < 1e-5,
+        "the point ({x}, {y}, {z}) is {pitches} pitches off start 0 - on no start"
+    );
     (k as i64).rem_euclid(i64::from(starts)) as u8
 }
 
@@ -80,7 +93,10 @@ fn a_two_start_m20_helix_rises_one_lead_per_turn() {
             assert!(helix.len() >= 4, "two starts post their half-turns");
             for m in &helix {
                 // Lead 3: half a lead per half-turn, not half a pitch.
-                assert!(((m.to.z - m.from.z).abs() - 1.5).abs() < 1e-9, "{rows} {external}: {m:?}");
+                assert!(
+                    ((m.to.z - m.from.z).abs() - 1.5).abs() < 1e-9,
+                    "{rows} {external}: {m:?}"
+                );
                 assert_eq!(ThreadHand::of_move(m), Some(ThreadHand::Right));
             }
         }
@@ -107,14 +123,21 @@ fn each_start_is_the_same_ladder_turned_half_a_turn() {
     let mut counts = [0usize; 2];
     for m in &helix {
         let k = start_of(m.to.x, m.to.y, m.to.z, -11.25, true, 2);
-        assert_eq!(k, start_of(m.from.x, m.from.y, m.from.z, -11.25, true, 2), "a half-turn stays on its start");
+        assert_eq!(
+            k,
+            start_of(m.from.x, m.from.y, m.from.z, -11.25, true, 2),
+            "a half-turn stays on its start"
+        );
         counts[usize::from(k)] += 1;
         assert!(m.from.z >= -11.25 - 1e-9 && m.to.z <= 0.75 + 1e-9, "{m:?}");
         if (m.from.z + 11.25).abs() < 1e-9 {
             // Where each pass enters its helix: +X for start 0, -X for start 1.
             let want = if k == 0 { 1.0 } else { -1.0 };
             let rho = (m.from.x - CX).hypot(m.from.y - CY);
-            assert!(((m.from.x - CX) - want * rho).abs() < 1e-6 && (m.from.y - CY).abs() < 1e-6, "start {k}: {m:?}");
+            assert!(
+                ((m.from.x - CX) - want * rho).abs() < 1e-6 && (m.from.y - CY).abs() < 1e-6,
+                "start {k}: {m:?}"
+            );
             entries[usize::from(k)].push(rho);
         }
     }
@@ -124,12 +147,21 @@ fn each_start_is_the_same_ladder_turned_half_a_turn() {
         assert_eq!(radii.len(), n, "start {k}: {radii:?}");
         for (i, got) in radii.iter().enumerate() {
             let want = MINOR_R - 6.0 + h * (i as f64 + 1.0) / n as f64;
-            assert!((got - want).abs() < 2e-6, "start {k} pass {i}: {got} vs {want}");
+            assert!(
+                (got - want).abs() < 2e-6,
+                "start {k} pass {i}: {got} vs {want}"
+            );
         }
     }
     // The ladder of start 0 is complete before start 1 begins.
-    let order: Vec<u8> = helix.iter().map(|m| start_of(m.to.x, m.to.y, m.to.z, -11.25, true, 2)).collect();
-    assert!(order.windows(2).filter(|w| w[0] != w[1]).count() == 1, "{order:?}");
+    let order: Vec<u8> = helix
+        .iter()
+        .map(|m| start_of(m.to.x, m.to.y, m.to.z, -11.25, true, 2))
+        .collect();
+    assert!(
+        order.windows(2).filter(|w| w[0] != w[1]).count() == 1,
+        "{order:?}"
+    );
 }
 
 #[test]
@@ -141,24 +173,50 @@ fn a_multi_form_mill_and_a_boss_cut_both_starts() {
         let z0 = helix.first().map_or(0.0, |m| m.from.z);
         let first = helix.first().copied().expect("a helix");
         // Start 0 is the first ride: its entry is at angle zero.
-        assert!(first.from.x > CX && (first.from.y - CY).abs() < 1e-6, "{first:?}");
+        assert!(
+            first.from.x > CX && (first.from.y - CY).abs() < 1e-6,
+            "{first:?}"
+        );
         let mut counts = [0usize; 2];
         for m in &helix {
-            counts[usize::from(start_of(m.to.x, m.to.y, m.to.z, z0, p.ccw() == p.rising(), 2))] += 1;
+            counts[usize::from(start_of(
+                m.to.x,
+                m.to.y,
+                m.to.z,
+                z0,
+                p.ccw() == p.rising(),
+                2,
+            ))] += 1;
         }
-        assert!(counts[0] > 0 && counts[0] == counts[1], "{rows} {external}: {counts:?}");
+        assert!(
+            counts[0] > 0 && counts[0] == counts[1],
+            "{rows} {external}: {counts:?}"
+        );
         // No move comes nearer the axis than the last pass's centre circle
         // beside a boss, and none leaves it inside a hole: the transfer
         // between the starts cuts nothing.
         let h = p.depth();
-        for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+        for m in path
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
+        {
             for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
-                let (x, y) = (m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t);
+                let (x, y) = (
+                    m.from.x + (m.to.x - m.from.x) * t,
+                    m.from.y + (m.to.y - m.from.y) * t,
+                );
                 let rho = (x - CX).hypot(y - CY);
                 if external {
-                    assert!(rho >= 10.0 + 6.0 - h - 1e-6, "{rows}: a feed line cuts the boss at {rho}: {m:?}");
+                    assert!(
+                        rho >= 10.0 + 6.0 - h - 1e-6,
+                        "{rows}: a feed line cuts the boss at {rho}: {m:?}"
+                    );
                 } else {
-                    assert!(rho <= MINOR_R - 6.0 + h + 1e-6, "{rows}: a feed line cuts the wall at {rho}: {m:?}");
+                    assert!(
+                        rho <= MINOR_R - 6.0 + h + 1e-6,
+                        "{rows}: a feed line cuts the wall at {rho}: {m:?}"
+                    );
                 }
             }
         }
@@ -170,7 +228,10 @@ fn one_start_is_the_ride_every_thread_had() {
     for (rows, external) in [(1, false), (4, false), (1, true), (4, true)] {
         let one = thread_mill(&m20(rows, external, 1)).expect("a thread");
         for m in orbit(&one) {
-            assert!(((m.to.z - m.from.z).abs() - 0.75).abs() < 1e-9, "half a pitch per half-turn: {m:?}");
+            assert!(
+                ((m.to.z - m.from.z).abs() - 0.75).abs() < 1e-9,
+                "half a pitch per half-turn: {m:?}"
+            );
         }
         assert_eq!(ThreadPasses::default().starts, 1);
     }
@@ -178,12 +239,31 @@ fn one_start_is_the_ride_every_thread_had() {
 
 #[test]
 fn the_start_count_is_refused_by_name() {
-    let none = format!("{:?}", thread_mill(&m20(1, false, 0)).expect_err("0 starts"));
-    assert!(none.contains("0 starts") && none.contains("at least 1"), "{none}");
-    let many = format!("{:?}", thread_mill(&m20(1, false, MAX_THREAD_STARTS + 1)).expect_err("too many"));
-    assert!(many.contains("starts") && many.contains(&MAX_THREAD_STARTS.to_string()), "{many}");
+    let none = format!(
+        "{:?}",
+        thread_mill(&m20(1, false, 0)).expect_err("0 starts")
+    );
+    assert!(
+        none.contains("0 starts") && none.contains("at least 1"),
+        "{none}"
+    );
+    let many = format!(
+        "{:?}",
+        thread_mill(&m20(1, false, MAX_THREAD_STARTS + 1)).expect_err("too many")
+    );
+    assert!(
+        many.contains("starts") && many.contains(&MAX_THREAD_STARTS.to_string()),
+        "{many}"
+    );
     // The door without a pitch says the same.
-    assert!(ThreadPasses { starts: 0, ..ThreadPasses::default() }.refusal(None, 0.3).is_some());
+    assert!(
+        ThreadPasses {
+            starts: 0,
+            ..ThreadPasses::default()
+        }
+        .refusal(None, 0.3)
+        .is_some()
+    );
     // A lead whose run-out stands above the retract plane is refused by name.
     let mut low = m20(1, false, 2);
     low.clearance_z = 0.5;

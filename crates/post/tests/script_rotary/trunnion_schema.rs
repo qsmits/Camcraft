@@ -12,7 +12,9 @@ use serde_json::json;
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -169,8 +171,8 @@ ENDSECTION
     );
 
     let brake = json!({ "rotaryBrake": true });
-    let out_doosan_brake =
-        engine::run_with(&doosan, &mirrored, tilted_a_only, &brake).expect("doosan runs with brake");
+    let out_doosan_brake = engine::run_with(&doosan, &mirrored, tilted_a_only, &brake)
+        .expect("doosan runs with brake");
     assert!(
         !out_doosan_brake.warnings.is_empty(),
         "doosan-dnm.cps must refuse non-RTCP multi-axis trunnion even with rotaryBrake:\n{}",
@@ -213,15 +215,24 @@ fn rotary_chain_order_preserved_when_controller_coordinates_differ() {
 
 #[test]
 fn trunnion_fields_parse_and_mirror_with_unit_scaling() {
-    let m = parse_mch(&ac_trunnion_mch("inch", Some(false), Some("table_rh"), 3, 4))
-        .expect("inch trunnion parses");
+    let m = parse_mch(&ac_trunnion_mch(
+        "inch",
+        Some(false),
+        Some("table_rh"),
+        3,
+        4,
+    ))
+    .expect("inch trunnion parses");
     let mirrored = machine::mirror(&m);
     let rots = mirrored["kinematics"]["static"]["rotaries"]
         .as_array()
         .expect("rotaries");
 
     // A: pivot [1, -2, 3] in -> [25.4, -50.8, 76.2] mm; zero_offset stays 15 deg.
-    assert_eq!(rots[0]["pivot"], json!([1.0 * 25.4, -2.0 * 25.4, 3.0 * 25.4]));
+    assert_eq!(
+        rots[0]["pivot"],
+        json!([1.0 * 25.4, -2.0 * 25.4, 3.0 * 25.4])
+    );
     assert_eq!(rots[0]["zeroOffset"], json!(15.0));
     assert_eq!(rots[0]["rollover"], json!(false));
     assert_eq!(rots[0]["signConvention"], json!("table_rh"));
@@ -234,10 +245,16 @@ fn trunnion_fields_parse_and_mirror_with_unit_scaling() {
 
     let props = machine::script_props(&mirrored);
     assert_eq!(props["signConvention"], json!("table_rh"));
-    assert_eq!(props["rotaries"][0]["pivot"], json!([1.0 * 25.4, -2.0 * 25.4, 3.0 * 25.4]));
+    assert_eq!(
+        props["rotaries"][0]["pivot"],
+        json!([1.0 * 25.4, -2.0 * 25.4, 3.0 * 25.4])
+    );
     assert_eq!(props["rotaries"][0]["zeroOffset"], json!(15.0));
     assert_eq!(props["rotaries"][0]["rollover"], json!(false));
-    assert_eq!(props["rotaries"][1]["offset"], json!([0.0, 0.5 * 25.4, 2.0 * 25.4]));
+    assert_eq!(
+        props["rotaries"][1]["offset"],
+        json!([0.0, 0.5 * 25.4, 2.0 * 25.4])
+    );
     assert_eq!(props["rotaries"][1]["zeroOffset"], json!(-90.0));
     assert_eq!(props["rotaries"][1]["rollover"], json!(true));
     assert_eq!(props["rotaries"][1]["signConvention"], json!("table_rh"));
@@ -254,7 +271,10 @@ fn trunnion_fields_parse_and_mirror_with_unit_scaling() {
     let tilt_props = machine::script_props(&tilt_mirror);
     assert_eq!(tilt_props["rtcp"], json!(true));
     assert_eq!(tilt_props["signConvention"], json!("tool_rh"));
-    assert_eq!(tilt_props["rotaries"][0]["signConvention"], json!("tool_rh"));
+    assert_eq!(
+        tilt_props["rotaries"][0]["signConvention"],
+        json!("tool_rh")
+    );
 
     // Explicit [0,0,0] pivot/offset and 0.0 zero_offset are valid statements (not dropped),
     // and per-rotary sign_convention overrides machine default.
@@ -271,9 +291,23 @@ fn trunnion_fields_parse_and_mirror_with_unit_scaling() {
         "controller": { "rtcp": true }
     });
     let zm = parse_mch(&zero_and_override.to_string()).expect("zero pivot parses");
-    assert_eq!(zm.rotary_axes().iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["A", "C"]);
-    assert_eq!(zm.effective_sign_convention(Some(zm.rotary_axes()[0])).word(), "table_rh");
-    assert_eq!(zm.effective_sign_convention(Some(zm.rotary_axes()[1])).word(), "tool_rh");
+    assert_eq!(
+        zm.rotary_axes()
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["A", "C"]
+    );
+    assert_eq!(
+        zm.effective_sign_convention(Some(zm.rotary_axes()[0]))
+            .word(),
+        "table_rh"
+    );
+    assert_eq!(
+        zm.effective_sign_convention(Some(zm.rotary_axes()[1]))
+            .word(),
+        "tool_rh"
+    );
     let zp = machine::script_props(&machine::mirror(&zm));
     assert_eq!(zp["rtcp"], json!(true));
     assert_eq!(zp["rotaries"][0]["pivot"], json!([0.0, 0.0, 0.0]));

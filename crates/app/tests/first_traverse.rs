@@ -19,11 +19,14 @@
 #[path = "common/moved_fixture.rs"]
 mod moved_fixture;
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MoveFixture, SetSetupRelative, SetStock, TagFixture};
-use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MoveFixture,
+    SetSetupRelative, SetStock, TagFixture,
+};
+use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::schema::Location;
-use camcraft_app::sim::{script, Traverse};
+use camcraft_app::sim::{Traverse, script};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
@@ -55,32 +58,80 @@ fn face(clear: f64, tilt: Option<Tilt>, cut: f64) -> OpParams {
 fn world() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
+    let at = Location {
+        pos: Point3::new(60.0, 40.0, 0.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", t).expect("tool"),
+    );
     (world, h)
 }
 
 fn generate(world: &World, h: &mut History, p: OpParams) -> (OpStatus, Toolpath, Vec<Warning>) {
-    h.execute(world, CreateOperation::new(world, "Face1", "EM-0400-2FL", SrcRef::Stock, p).expect("create"));
-    h.execute(world, GenerateOperation::new(world, "Face1").expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "Face1", "EM-0400-2FL", SrcRef::Stock, p).expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "Face1").expect("generate"),
+    );
     let e = model::find_by_name(world, "Face1").expect("op");
     let cached = model::toolpath_of(world, &e).expect("cached path");
-    (camcraft_app::operation::status_of(world, &e), cached.path.clone(), cached.warnings.clone())
+    (
+        camcraft_app::operation::status_of(world, &e),
+        cached.path.clone(),
+        cached.warnings.clone(),
+    )
 }
 
 /// A clamp of `top` mm far off the stock and off every move: the old
 /// seat's line, the path and the links never come near it.
 fn far_clamp(world: &World, h: &mut History, top: f64) {
     let clamp = model::spawn(world, "Clamp1");
-    model::set_facets(world, &clamp, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, top)).facets.to_vec().into());
+    model::set_facets(
+        world,
+        &clamp,
+        cube(
+            Point3::new(150.0, 150.0, 0.0),
+            Point3::new(160.0, 160.0, top),
+        )
+        .facets
+        .to_vec()
+        .into(),
+    );
     model::set_rev(world, &clamp, 1);
-    h.execute(world, TagFixture::new(world, "Clamp1", None).expect("tagged"));
+    h.execute(
+        world,
+        TagFixture::new(world, "Clamp1", None).expect("tagged"),
+    );
 }
 
 fn post(world: &World, tag: &str) -> Result<String, String> {
-    let out = std::env::temp_dir().join(format!("camcraft_first_traverse_{tag}_{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft_first_traverse_{tag}_{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&out);
     let r = posting::post_setup(world, &out).map(|p| p.program);
     let wrote = out.exists();
@@ -98,11 +149,29 @@ fn a_far_clamp_over_the_clearance_plane_holds_the_post_by_name() {
     let (status, path, warns) = generate(&world, &mut h, face(CLEAR, None, 9.0));
     assert_eq!(status, OpStatus::Ok);
     let m = path.moves[0];
-    assert!((m.from.x - 150.0).abs() > 20.0 && m.from.x < 100.0, "the path stays far from the clamp: {m:?}");
-    let want = Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm: 40.0, fixture: true, tilted: false };
-    assert_eq!(warns, vec![want], "only the first-traverse verdict: no struck move, no routed link");
+    assert!(
+        (m.from.x - 150.0).abs() > 20.0 && m.from.x < 100.0,
+        "the path stays far from the clamp: {m:?}"
+    );
+    let want = Warning::FirstTraverseLow {
+        at: 0,
+        height_mm: CLEAR,
+        top_mm: 40.0,
+        fixture: true,
+        tilted: false,
+    };
+    assert_eq!(
+        warns,
+        vec![want],
+        "only the first-traverse verdict: no struck move, no routed link"
+    );
     let err = posting::post_setup_unwritten(&world).expect_err("the program must not post");
-    for text in ["Face1", "clearance height Z30.000", "under the fixture top at Z40.000", "raise the clearance height above Z40.000"] {
+    for text in [
+        "Face1",
+        "clearance height Z30.000",
+        "under the fixture top at Z40.000",
+        "raise the clearance height above Z40.000",
+    ] {
         assert!(err.contains(text), "{text}: {err}");
     }
     assert!(post(&world, "far_clamp").is_err());
@@ -114,12 +183,16 @@ fn the_same_clamp_under_the_clearance_plane_posts() {
     let (_, bare_path, _) = generate(&world, &mut h, face(CLEAR, None, 9.0));
     let bare = post(&world, "bare").unwrap_or_else(|e| panic!("the bare program posts: {e}"));
     far_clamp(&world, &mut h, 25.0);
-    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("regenerate"),
+    );
     let e = model::find_by_name(&world, "Face1").expect("op");
     let cached = model::toolpath_of(&world, &e).expect("cached path");
     assert!(cached.warnings.is_empty(), "{:?}", cached.warnings);
     assert_eq!(cached.path.moves, bare_path.moves);
-    let clamped = post(&world, "low_clamp").unwrap_or_else(|e| panic!("the program posts under the low clamp: {e}"));
+    let clamped = post(&world, "low_clamp")
+        .unwrap_or_else(|e| panic!("the program posts under the low clamp: {e}"));
     assert_eq!(clamped, bare, "a low clamp changed the program");
 }
 
@@ -132,34 +205,105 @@ fn the_same_clamp_under_the_clearance_plane_posts() {
 /// value the user cannot find on the operation.
 #[test]
 fn a_3_2_plane_reads_the_stock_top_along_its_tool_axis() {
-    let tilt = Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0, 0.0, 20.0] };
+    let tilt = Tilt {
+        basis_version: 1,
+        a_deg: 0.0,
+        b_deg: 10.0,
+        origin: [0.0, 0.0, 20.0],
+    };
     let top = 30.0 * 10f64.to_radians().sin();
     for (clear, refused) in [(25.0, true), (30.0, false)] {
         let world = camcraft_app::world::new_world();
         let mut h = History::default();
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 60.0,
+                    dy: 60.0,
+                    dz: 20.0,
+                },
+                Location::default(),
+            )
+            .expect("stock"),
+        );
         let b = model::stock_world_aabb_for(&world, None).expect("stock box");
-        assert!((b.min.x + 30.0).abs() < 1e-9 && (b.max.x - 30.0).abs() < 1e-9 && (b.max.z - 20.0).abs() < 1e-9, "{b:?}");
-        let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-        h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
+        assert!(
+            (b.min.x + 30.0).abs() < 1e-9
+                && (b.max.x - 30.0).abs() < 1e-9
+                && (b.max.z - 20.0).abs() < 1e-9,
+            "{b:?}"
+        );
+        let t = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0400-2FL")
+            .map(|(_, t)| t)
+            .expect("catalog");
+        h.execute(
+            &world,
+            AddTool::new(&world, "EM-0400-2FL", t).expect("tool"),
+        );
         let (status, path, warns) = generate(&world, &mut h, face(clear, Some(tilt), 19.5));
         assert_eq!(status, OpStatus::Ok);
         let low = warns.iter().find_map(|w| match *w {
-            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted } => Some((at, height_mm, top_mm, fixture, tilted)),
+            Warning::FirstTraverseLow {
+                at,
+                height_mm,
+                top_mm,
+                fixture,
+                tilted,
+            } => Some((at, height_mm, top_mm, fixture, tilted)),
             _ => None,
         });
         if refused {
-            let (at, h_mm, top_mm, fixture, tilted) = low.unwrap_or_else(|| panic!("clearance Z{clear}: no verdict in {warns:?}; the path opens {:?}", path.moves.first()));
+            let (at, h_mm, top_mm, fixture, tilted) = low.unwrap_or_else(|| {
+                panic!(
+                    "clearance Z{clear}: no verdict in {warns:?}; the path opens {:?}",
+                    path.moves.first()
+                )
+            });
             assert_eq!((at, fixture, tilted), (0, false, true));
-            assert!((h_mm - clear).abs() < 1e-6, "the clearance the user set: {h_mm}");
-            assert!((top_mm - (top + 20.0)).abs() < 1e-6, "the tilted block's high corner in the same frame: {top_mm}, want {}", top + 20.0);
-            let text = warns.iter().find(|w| matches!(w, Warning::FirstTraverseLow { .. })).map(ToString::to_string).unwrap_or_default();
-            assert!(text.contains("at the clearance height 25.000 mm, under the stock top at 25.209 mm"), "{text}");
-            assert!(text.contains("measured along the tilted tool axis"), "{text}");
-            assert!(text.ends_with("raise the clearance height by at least 0.209 mm"), "{text}");
-            assert!(!text.contains('Z') && !text.contains("X/Y"), "no G-code words: {text}");
-            let refusal = posting::post_setup_unwritten(&world).expect_err("the low first traverse holds the post");
-            assert!(refusal.to_string().contains("raise the clearance height by at least 0.209 mm"), "{refusal}");
+            assert!(
+                (h_mm - clear).abs() < 1e-6,
+                "the clearance the user set: {h_mm}"
+            );
+            assert!(
+                (top_mm - (top + 20.0)).abs() < 1e-6,
+                "the tilted block's high corner in the same frame: {top_mm}, want {}",
+                top + 20.0
+            );
+            let text = warns
+                .iter()
+                .find(|w| matches!(w, Warning::FirstTraverseLow { .. }))
+                .map(ToString::to_string)
+                .unwrap_or_default();
+            assert!(
+                text.contains(
+                    "at the clearance height 25.000 mm, under the stock top at 25.209 mm"
+                ),
+                "{text}"
+            );
+            assert!(
+                text.contains("measured along the tilted tool axis"),
+                "{text}"
+            );
+            assert!(
+                text.ends_with("raise the clearance height by at least 0.209 mm"),
+                "{text}"
+            );
+            assert!(
+                !text.contains('Z') && !text.contains("X/Y"),
+                "no G-code words: {text}"
+            );
+            let refusal = posting::post_setup_unwritten(&world)
+                .expect_err("the low first traverse holds the post");
+            assert!(
+                refusal
+                    .to_string()
+                    .contains("raise the clearance height by at least 0.209 mm"),
+                "{refusal}"
+            );
         } else {
             assert_eq!(low, None, "clearance Z{clear}: {warns:?}");
         }
@@ -176,8 +320,16 @@ fn the_simulation_opens_over_the_entry_on_the_clearance_plane() {
     let entry = path.moves[0].to;
     let sc = script([("Face1", &path)], &Traverse::default());
     let at = sc.at(0.0).pos;
-    assert!((at.x - entry.x).abs() < 1e-9 && (at.y - entry.y).abs() < 1e-9 && (at.z - CLEAR).abs() < 1e-9, "the sim opens at {at:?}, entry {entry:?}");
-    assert!(at.x.abs() > 1.0 || at.y.abs() > 1.0, "the sim opens at the frame zero: {at:?}");
+    assert!(
+        (at.x - entry.x).abs() < 1e-9
+            && (at.y - entry.y).abs() < 1e-9
+            && (at.z - CLEAR).abs() < 1e-9,
+        "the sim opens at {at:?}, entry {entry:?}"
+    );
+    assert!(
+        at.x.abs() > 1.0 || at.y.abs() > 1.0,
+        "the sim opens at the frame zero: {at:?}"
+    );
 }
 
 /// #5769: adding or raising a tagged fixture after generation keeps the
@@ -196,22 +348,43 @@ fn a_far_clamp_raised_after_generation_blocks_post_without_regeneration() {
     // Raise Clamp1 to Z30 without regenerating: the op stays OpStatus::Ok
     // and the recorded toolpath never comes near X=150..160, Y=150..160,
     // yet the unknown-start XY traverse at Z25 crosses Z30.
-    let raised = Location { pos: Point3::new(0.0, 0.0, 10.0), rot: IDENTITY_Q };
-    h.execute(&world, MoveFixture::new(&world, "Clamp1", raised).expect("raise clamp"));
+    let raised = Location {
+        pos: Point3::new(0.0, 0.0, 10.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        MoveFixture::new(&world, "Clamp1", raised).expect("raise clamp"),
+    );
     moved_fixture::confirm(&world, &mut h, "Face1");
     let op_entity = model::find_by_name(&world, "Face1").expect("op");
-    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+    assert_eq!(
+        camcraft_app::operation::status_of(&world, &op_entity),
+        OpStatus::Ok
+    );
 
-    let err = posting::post_setup_unwritten(&world).expect_err("raised clamp must block post without regeneration");
-    for text in ["Face1", "clearance height Z25.000", "under the fixture top at Z30.000", "raise the clearance height above Z30.000"] {
+    let err = posting::post_setup_unwritten(&world)
+        .expect_err("raised clamp must block post without regeneration");
+    for text in [
+        "Face1",
+        "clearance height Z25.000",
+        "under the fixture top at Z30.000",
+        "raise the clearance height above Z30.000",
+    ] {
         assert!(err.contains(text), "{text}: {err}");
     }
     assert!(post(&world, "recheck_raised").is_err());
 
     // Move Clamp1 clear in Z without regenerating: posting succeeds again.
-    h.execute(&world, MoveFixture::new(&world, "Clamp1", Location::default()).expect("lower clamp"));
+    h.execute(
+        &world,
+        MoveFixture::new(&world, "Clamp1", Location::default()).expect("lower clamp"),
+    );
     moved_fixture::confirm(&world, &mut h, "Face1");
-    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+    assert_eq!(
+        camcraft_app::operation::status_of(&world, &op_entity),
+        OpStatus::Ok
+    );
     let cleared = post(&world, "recheck_lowered").expect("moving fixture clear in Z allows post");
     assert_eq!(cleared, bare);
 }
@@ -225,15 +398,30 @@ fn lowering_a_clamp_that_warned_at_generation_allows_post_without_regeneration()
     far_clamp(&world, &mut h, 30.0);
     let (status, _, warns) = generate(&world, &mut h, face(25.0, None, 9.0));
     assert_eq!(status, OpStatus::Ok);
-    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
+        "{warns:?}"
+    );
     assert!(posting::post_setup_unwritten(&world).is_err());
 
-    let lowered = Location { pos: Point3::new(0.0, 0.0, -10.0), rot: IDENTITY_Q };
-    h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    let lowered = Location {
+        pos: Point3::new(0.0, 0.0, -10.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"),
+    );
     moved_fixture::confirm(&world, &mut h, "Face1");
     let op_entity = model::find_by_name(&world, "Face1").expect("op");
-    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
-    post(&world, "recheck_from_warned").expect("lowering the clamp clear in Z allows post without regeneration");
+    assert_eq!(
+        camcraft_app::operation::status_of(&world, &op_entity),
+        OpStatus::Ok
+    );
+    post(&world, "recheck_from_warned")
+        .expect("lowering the clamp clear in Z allows post without regeneration");
 }
 
 /// #5769: if a fixture masked an even-still-violated stock top at
@@ -246,13 +434,28 @@ fn lowering_a_clamp_over_low_stock_clearance_still_blocks_on_stock() {
     far_clamp(&world, &mut h, 30.0);
     let (status, _, warns) = generate(&world, &mut h, face(8.0, None, 7.0));
     assert_eq!(status, OpStatus::Ok);
-    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
+        "{warns:?}"
+    );
 
-    let lowered = Location { pos: Point3::new(0.0, 0.0, -25.0), rot: IDENTITY_Q };
-    h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    let lowered = Location {
+        pos: Point3::new(0.0, 0.0, -25.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"),
+    );
     moved_fixture::confirm(&world, &mut h, "Face1");
-    let err = posting::post_setup_unwritten(&world).expect_err("stock top at Z10 still blocks clearance Z8");
-    assert!(err.contains("Face1") && err.contains("under the stock top at Z10.000"), "{err}");
+    let err = posting::post_setup_unwritten(&world)
+        .expect_err("stock top at Z10 still blocks clearance Z8");
+    assert!(
+        err.contains("Face1") && err.contains("under the stock top at Z10.000"),
+        "{err}"
+    );
 }
 
 /// #5769: a carried setup (#319) must judge live first-traverse clearance
@@ -262,44 +465,158 @@ fn lowering_a_clamp_over_low_stock_clearance_still_blocks_on_stock() {
 fn carried_stock_still_blocks_first_traverse_when_a_clamp_is_lowered_without_regeneration() {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let setup1_at = Location { pos: Point3::new(35.0, 35.0, 0.0), rot: IDENTITY_Q };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 10.0, dy: 10.0, dz: 40.0 }, setup1_at).expect("setup1 stock"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", t).expect("tool"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let setup1_at = Location {
+        pos: Point3::new(35.0, 35.0, 0.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 10.0,
+                dy: 10.0,
+                dz: 40.0,
+            },
+            setup1_at,
+        )
+        .expect("setup1 stock"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
     // Face1 skims Z40 so the carried body stands at Z40 into Setup2 beside Setup2's feeds.
-    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face(50.0, None, 40.0)).expect("create Face1"));
-    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate Face1"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Face1",
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            face(50.0, None, 40.0),
+        )
+        .expect("create Face1"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("generate Face1"),
+    );
 
-    let setup2_at = Location { pos: Point3::new(5.0, 5.0, 0.0), rot: IDENTITY_Q };
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("carry Setup1"));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, setup2_at).expect("setup2 declared stock"));
+    let setup2_at = Location {
+        pos: Point3::new(5.0, 5.0, 0.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("carry Setup1"),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 20.0,
+                dy: 20.0,
+                dz: 10.0,
+            },
+            setup2_at,
+        )
+        .expect("setup2 declared stock"),
+    );
 
     let clamp = model::spawn(&world, "Clamp1");
-    model::set_facets(&world, &clamp, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 50.0)).facets.to_vec().into());
+    model::set_facets(
+        &world,
+        &clamp,
+        cube(
+            Point3::new(150.0, 150.0, 0.0),
+            Point3::new(160.0, 160.0, 50.0),
+        )
+        .facets
+        .to_vec()
+        .into(),
+    );
     model::set_rev(&world, &clamp, 1);
-    h.execute(&world, TagFixture::new(&world, "Clamp1", Some("Setup2")).expect("tag Clamp1"));
+    h.execute(
+        &world,
+        TagFixture::new(&world, "Clamp1", Some("Setup2")).expect("tag Clamp1"),
+    );
 
     // Face2 machines the part inside Setup2's declared block (0..10), beside Setup1's carried Z40 tower (30..40).
-    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Entity("part".into()), face(25.0, None, 10.0)).expect("create Face2"));
-    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Face2",
+            "EM-0400-2FL",
+            SrcRef::Entity("part".into()),
+            face(25.0, None, 10.0),
+        )
+        .expect("create Face2"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face2").expect("generate Face2"),
+    );
     let face2 = model::find_by_name(&world, "Face2").expect("Face2");
     let cached = model::toolpath_of(&world, &face2).expect("cached Face2");
-    assert!(cached.warnings.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{:?}", cached.warnings);
+    assert!(
+        cached
+            .warnings
+            .iter()
+            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
+        "{:?}",
+        cached.warnings
+    );
 
     // Lower Clamp1 to Z20: above declared Z10, below clearance Z25 and carried Z40.
-    let z20 = Location { pos: Point3::new(0.0, 0.0, -30.0), rot: IDENTITY_Q };
-    h.execute(&world, MoveFixture::new(&world, "Clamp1", z20).expect("lower clamp to Z20"));
+    let z20 = Location {
+        pos: Point3::new(0.0, 0.0, -30.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        MoveFixture::new(&world, "Clamp1", z20).expect("lower clamp to Z20"),
+    );
     moved_fixture::confirm(&world, &mut h, "Face1");
-    assert_eq!(camcraft_app::operation::status_of(&world, &face2), OpStatus::Ok);
-    let err = posting::post_setup_unwritten(&world).expect_err("carried stock at Z40 must block clearance Z25");
-    assert!(err.contains("Face2") && err.contains("under the stock top at Z40.000"), "{err}");
+    assert_eq!(
+        camcraft_app::operation::status_of(&world, &face2),
+        OpStatus::Ok
+    );
+    let err = posting::post_setup_unwritten(&world)
+        .expect_err("carried stock at Z40 must block clearance Z25");
+    assert!(
+        err.contains("Face2") && err.contains("under the stock top at Z40.000"),
+        "{err}"
+    );
 
     // Raise Clamp1 to Z35 (above clearance Z25, still below carried Z40): carried stock top stays 40.0, not 35.0.
-    let z35 = Location { pos: Point3::new(0.0, 0.0, -15.0), rot: IDENTITY_Q };
-    h.execute(&world, MoveFixture::new(&world, "Clamp1", z35).expect("move clamp to Z35"));
+    let z35 = Location {
+        pos: Point3::new(0.0, 0.0, -15.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        MoveFixture::new(&world, "Clamp1", z35).expect("move clamp to Z35"),
+    );
     let live = camcraft_app::operation::first_traverse_entity_warnings(&world, &face2);
     assert!(
         live.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: false, top_mm, .. } if (*top_mm - 40.0).abs() < 1e-6)),
@@ -315,7 +632,12 @@ fn unresolvable_live_first_traverse_evaluation_preserves_cached_verdict() {
     far_clamp(&world, &mut h, 30.0);
     let (status, _, warns) = generate(&world, &mut h, face(25.0, None, 9.0));
     assert_eq!(status, OpStatus::Ok);
-    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
+    assert!(
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
+        "{warns:?}"
+    );
 
     let op_entity = model::find_by_name(&world, "Face1").expect("op");
     let mut op = model::operation_of(&world, &op_entity).expect("operation");
@@ -339,7 +661,15 @@ fn unresolvable_live_first_traverse_evaluation_preserves_cached_verdict() {
 fn the_probe_in_its_own_section_still_reads_the_first_traverse() {
     use camcraft_app::probing::{ProbeDir, ProbeMode};
     let (world, mut h) = world();
-    h.execute(&world, AddTool::new(&world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            "PROBE-4",
+            camcraft_app::tools::probe_tool(4.0, 30.0),
+        )
+        .expect("probe"),
+    );
     far_clamp(&world, &mut h, 40.0);
     let probe = OpParams::Probe {
         clearance_z: Height::fixed(CLEAR),
@@ -359,8 +689,14 @@ fn the_probe_in_its_own_section_still_reads_the_first_traverse() {
         set_wcs: None,
         tolerance: 0.5,
     };
-    h.execute(&world, CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, probe).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, probe).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Probe1").expect("generate"),
+    );
     let err = posting::post_setup_unwritten(&world).expect_err("the probe program must not post");
     for text in ["Probe1", "under the fixture top at Z40.000"] {
         assert!(err.contains(text), "{text}: {err}");

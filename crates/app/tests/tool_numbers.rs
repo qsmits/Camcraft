@@ -86,7 +86,8 @@ fn tool_job(order: [&str; 2]) -> (World, History) {
         let face = OpParams::Face {
             floor_stock: 0.0,
             holes: Default::default(),
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -274,9 +275,10 @@ fn two_tools_posting_one_number_refuse_by_name() {
         std::process::id()
     ));
     project::save(&world, &path).expect("save");
-    let dup = std::fs::read_to_string(&path)
-        .expect("read")
-        .replacen("\"number\": 1", "\"number\": 2", 1);
+    let dup =
+        std::fs::read_to_string(&path)
+            .expect("read")
+            .replacen("\"number\": 1", "\"number\": 2", 1);
     std::fs::write(&path, &dup).expect("write");
     let clash_world = new_world();
     project::load(&clash_world, &path).expect("load");
@@ -339,15 +341,30 @@ fn the_project_file_carries_the_number_from_add() {
 fn an_unnumbered_tool_with_no_free_number_is_refused_by_name() {
     // #2517: every number taken, one tool without its own - it has no
     // number to post as, so the law refuses it by name (it once took u32::MAX).
-    let mut tools: Vec<(String, Option<u32>)> =
-        (1..=tool_numbers::MAX).map(|n| (format!("T{n}"), Some(n))).collect();
+    let mut tools: Vec<(String, Option<u32>)> = (1..=tool_numbers::MAX)
+        .map(|n| (format!("T{n}"), Some(n)))
+        .collect();
     tools.push(("LAST".to_owned(), None));
     let err = tool_numbers::assign(tools).expect_err("no number is free");
-    assert!(err.contains("tool 'LAST'") && err.contains(tool_numbers::RANGE_TEXT), "{err}");
+    assert!(
+        err.contains("tool 'LAST'") && err.contains(tool_numbers::RANGE_TEXT),
+        "{err}"
+    );
     // With a number free, the unnumbered tool takes the lowest one, in order.
-    let tools = vec![("A".to_owned(), Some(1)), ("B".to_owned(), None), ("C".to_owned(), Some(2))];
+    let tools = vec![
+        ("A".to_owned(), Some(1)),
+        ("B".to_owned(), None),
+        ("C".to_owned(), Some(2)),
+    ];
     let got = tool_numbers::assign(tools).expect("a number is free");
-    assert_eq!(got, vec![("A".to_owned(), 1), ("B".to_owned(), 3), ("C".to_owned(), 2)]);
+    assert_eq!(
+        got,
+        vec![
+            ("A".to_owned(), 1),
+            ("B".to_owned(), 3),
+            ("C".to_owned(), 2)
+        ]
+    );
 }
 
 // ---- Numbers that never shift (#2442) and legacy loads ---------------

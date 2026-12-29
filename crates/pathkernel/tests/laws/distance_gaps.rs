@@ -54,16 +54,27 @@ fn to_edge(q: Point2, [a, b]: [Point2; 2]) -> f64 {
 /// True when `q` is inside the T by the parity of the crossings, and at least `INSET + margin` from each edge.
 fn in_clearing_t(q: Point2, margin: f64) -> bool {
     let t = t_pocket();
-    let inside =
-        t.iter().zip(t.iter().cycle().skip(1)).filter(|(a, b)| (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y)).count() % 2
-            == 1;
-    inside && edges_of_t().into_iter().all(|e| to_edge(q, e) >= INSET + margin)
+    let inside = t
+        .iter()
+        .zip(t.iter().cycle().skip(1))
+        .filter(|(a, b)| {
+            (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y)
+        })
+        .count()
+        % 2
+        == 1;
+    inside
+        && edges_of_t()
+            .into_iter()
+            .all(|e| to_edge(q, e) >= INSET + margin)
 }
 
 fn samples(n: usize) -> Vec<Point2> {
     let (mut seed, mut out) = (0x2545_f491_4f6c_dd1d_u64, Vec::new());
     let mut next = || {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 11) as f64 / (1u64 << 53) as f64
     };
     while out.len() < n {
@@ -82,22 +93,41 @@ fn distance_gaps_control_3_t_pocket_gives_fronts_that_reach_the_whole_clearing_r
     // The far corner of the clearing region of the T: the stem foot, 4.2 from the walls.
     let far = dist(s, p(10.8, -45.8));
     let n = ((far - RHO0) / STEP).floor() as usize + 1;
-    assert_eq!(f.fronts().len(), n, "the fronts RHO0 .. up to the largest g {far}");
+    assert_eq!(
+        f.fronts().len(),
+        n,
+        "the fronts RHO0 .. up to the largest g {far}"
+    );
     for (k, front) in f.fronts().iter().enumerate() {
-        assert!((front.rho() - (RHO0 + k as f64 * STEP)).abs() <= 1e-9, "front {k}: rho {}", front.rho());
+        assert!(
+            (front.rho() - (RHO0 + k as f64 * STEP)).abs() <= 1e-9,
+            "front {k}: rho {}",
+            front.rho()
+        );
         assert!(!front.branches().is_empty(), "front {k} has a branch");
     }
     let mut worst = (0.0_f64, s);
     for q in samples(10_000) {
-        let Some(g) = f.g(q) else { panic!("g has no value at {q:?}, inside the clearing region") };
+        let Some(g) = f.g(q) else {
+            panic!("g has no value at {q:?}, inside the clearing region")
+        };
         if (g - dist(s, q)).abs() > worst.0 {
             worst = ((g - dist(s, q)).abs(), q);
         }
     }
-    assert!(worst.0 <= TOL, "g is off the closed form by {} at {:?}", worst.0, worst.1);
+    assert!(
+        worst.0 <= TOL,
+        "g is off the closed form by {} at {:?}",
+        worst.0,
+        worst.1
+    );
     // The corner vertices of the flattened round at X10.8 Y20.0 are on the region: g is |p - S| there too.
     for q in [p(10.8, 20.0), p(-10.8, 20.0)] {
-        assert!(f.g(q).is_some_and(|g| (g - dist(s, q)).abs() <= TOL), "g at {q:?}: {:?}", f.g(q));
+        assert!(
+            f.g(q).is_some_and(|g| (g - dist(s, q)).abs() <= TOL),
+            "g at {q:?}: {:?}",
+            f.g(q)
+        );
     }
 }
 
@@ -111,9 +141,19 @@ fn distance_gaps_g_has_a_value_on_a_wall_edge() {
     for l in r.planar().unwrap().center().loops() {
         let pts = l.points();
         for (a, b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
-            for q in [*a, p(0.5 * (a.x + b.x), 0.5 * (a.y + b.y)), p(0.25 * a.x + 0.75 * b.x, 0.25 * a.y + 0.75 * b.y)] {
-                let g = f.g(q).unwrap_or_else(|| panic!("g has no value on the wall edge at {q:?}"));
-                assert!((g - dist(s, q)).abs() <= TOL, "g {g} on the wall at {q:?}, |p - S| {}", dist(s, q));
+            for q in [
+                *a,
+                p(0.5 * (a.x + b.x), 0.5 * (a.y + b.y)),
+                p(0.25 * a.x + 0.75 * b.x, 0.25 * a.y + 0.75 * b.y),
+            ] {
+                let g = f
+                    .g(q)
+                    .unwrap_or_else(|| panic!("g has no value on the wall edge at {q:?}"));
+                assert!(
+                    (g - dist(s, q)).abs() <= TOL,
+                    "g {g} on the wall at {q:?}, |p - S| {}",
+                    dist(s, q)
+                );
                 n += 1;
             }
         }
@@ -129,7 +169,9 @@ fn distance_gaps_g_equals_rho_on_each_front_piece_of_control_4_ends_and_shadow_r
         for piece in front.branches().iter().flat_map(|b| b.pieces()) {
             for i in 0..=10 {
                 let q = piece.point(f64::from(i) / 10.0);
-                let g = f.g(q).unwrap_or_else(|| panic!("front {k}: g has no value at {q:?}"));
+                let g = f
+                    .g(q)
+                    .unwrap_or_else(|| panic!("front {k}: g has no value at {q:?}"));
                 if (g - front.rho()).abs() > worst.0 {
                     worst = ((g - front.rho()).abs(), q);
                 }
@@ -138,7 +180,12 @@ fn distance_gaps_g_equals_rho_on_each_front_piece_of_control_4_ends_and_shadow_r
         }
     }
     assert!(n > 100_000, "{n} points");
-    assert!(worst.0 <= TOL, "g is off its front by {} at {:?}", worst.0, worst.1);
+    assert!(
+        worst.0 <= TOL,
+        "g is off its front by {} at {:?}",
+        worst.0,
+        worst.1
+    );
 }
 
 #[test]
@@ -148,5 +195,8 @@ fn distance_gaps_g_on_a_shadow_ray_is_the_true_length_not_a_longer_one() {
     let q = p(-8.287_384_428_318_452, -13.150_390_259_815_506);
     let g = f.g(q).unwrap();
     assert!((f.fronts()[10].rho() - 37.6).abs() <= 1e-9);
-    assert!((g - 37.6).abs() <= TOL, "g is {g} on the shadow ray, the front is 37.6 (it was 48.259)");
+    assert!(
+        (g - 37.6).abs() <= TOL,
+        "g is {g} on the shadow ray, the front is 37.6 (it was 48.259)"
+    );
 }

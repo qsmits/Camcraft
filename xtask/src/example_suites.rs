@@ -38,18 +38,30 @@ pub const SUITES: [&str; 9] = [
 
 /// Adds the shipped-example suites (each one that exists) as whole app suites when the diff touches one
 /// of [`INPUTS`]. A listed suite that does not exist gets a line in the plan. The catalog rule (#2393) runs first, so `examples/catalog/` keeps its own reason.
-pub fn map(root: &Path, changed: &[String], whole: &mut BTreeSet<String>, why: &mut BTreeMap<String, String>, notes: &mut Vec<String>) {
+pub fn map(
+    root: &Path,
+    changed: &[String],
+    whole: &mut BTreeSet<String>,
+    why: &mut BTreeMap<String, String>,
+    notes: &mut Vec<String>,
+) {
     crate::catalog::map_catalog(root, changed, whole, why);
-    let Some(hit) = changed.iter().find(|f| INPUTS.iter().any(|p| f.starts_with(p))) else {
+    let Some(hit) = changed
+        .iter()
+        .find(|f| INPUTS.iter().any(|p| f.starts_with(p)))
+    else {
         return;
     };
     for bin in SUITES {
         if !root.join(format!("crates/app/tests/{bin}.rs")).is_file() {
-            notes.push(format!("  app:{bin}: NO SUITE of this name - example_suites::SUITES lists it (#3521)"));
+            notes.push(format!(
+                "  app:{bin}: NO SUITE of this name - example_suites::SUITES lists it (#3521)"
+            ));
             continue;
         }
         let key = format!("app:{bin}");
-        why.entry(key.clone()).or_insert_with(|| format!("{hit} can change a shipped example (#3521)"));
+        why.entry(key.clone())
+            .or_insert_with(|| format!("{hit} can change a shipped example (#3521)"));
         whole.insert(key);
     }
 }

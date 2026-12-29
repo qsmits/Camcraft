@@ -50,11 +50,19 @@ fn a_native_cutoff_has_one_nominal_crossing_and_distinct_air_endpoints() {
         let sbl = fs::read_to_string(job.join(format!("{name}.SBL"))).unwrap();
         assert!(iso.contains("G00 X-44.00000"), "{iso}");
         // The zero-step setup: one ASDELETE, no ASAGIE, no start hole entry type.
-        let cuts: Vec<_> = sbl.lines().filter(|l| l.contains("JE_GenerateCuts(")).collect();
+        let cuts: Vec<_> = sbl
+            .lines()
+            .filter(|l| l.contains("JE_GenerateCuts("))
+            .collect();
         assert_eq!(cuts.len(), 1, "{sbl}");
-        assert!(cuts[0].contains("ASDELETE") && !sbl.contains("ASAGIE") && !sbl.contains("ID_ENTRY,"));
+        assert!(
+            cuts[0].contains("ASDELETE") && !sbl.contains("ASAGIE") && !sbl.contains("ID_ENTRY,")
+        );
         if name == "LOWER20" {
-            assert_eq!(sbl, include_str!("../../../post/tests/golden/agie-setup/LOWER20.SBL"));
+            assert_eq!(
+                sbl,
+                include_str!("../../../post/tests/golden/agie-setup/LOWER20.SBL")
+            );
         }
         assert!(sbl.contains(&format!("ID_PUNCH,{side},")), "{sbl}");
         for field in [

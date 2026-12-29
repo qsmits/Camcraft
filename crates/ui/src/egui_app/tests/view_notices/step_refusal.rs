@@ -51,7 +51,10 @@ fn after_import(tag: &str, step: String) -> Harness<'static, ShellUi> {
     std::fs::write(&path, step).expect("write the fixture");
     let mut h = shell_harness();
     h.run();
-    let before = (h.state().state.history.done_len(), h.state().state.doc_version);
+    let before = (
+        h.state().state.history.done_len(),
+        h.state().state.doc_version,
+    );
     h.state_mut().state.run(CommandKind::ImportFile(path));
     let mut frames = 0;
     while h.state().state.import_in_progress() {
@@ -62,18 +65,36 @@ fn after_import(tag: &str, step: String) -> Harness<'static, ShellUi> {
     }
     h.run_steps(3);
     std::fs::remove_dir_all(&dir).expect("cleanup");
-    assert_eq!((h.state().state.history.done_len(), h.state().state.doc_version), before, "the document is unchanged");
+    assert_eq!(
+        (
+            h.state().state.history.done_len(),
+            h.state().state.doc_version
+        ),
+        before,
+        "the document is unchanged"
+    );
     h
 }
 
 #[test]
 fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
     let mut h = after_import("gap", open_gap_box());
-    let before = (h.state().state.history.done_len(), h.state().state.doc_version);
-    let failure = h.state().state.import_failure().clone().expect("the import is refused");
+    let before = (
+        h.state().state.history.done_len(),
+        h.state().state.doc_version,
+    );
+    let failure = h
+        .state()
+        .state
+        .import_failure()
+        .clone()
+        .expect("the import is refused");
     let reason = failure.reason.clone();
     assert!(reason.contains("1 of 1 solid item(s) refused"), "{reason}");
-    assert!(reason.contains("SmTrimmingTools::Test"), "the kernel diagnostic stays whole: {reason}");
+    assert!(
+        reason.contains("SmTrimmingTools::Test"),
+        "the kernel diagnostic stays whole: {reason}"
+    );
     // Captured from this fixture at the base commit: "corrupt STEP: solidcore:
     // import_step produced an invalid result: 1 of 1 solid item(s) refused;
     // first #16 at check: before healing: 13 edges, maximum vertex-to-endpoint
@@ -82,7 +103,10 @@ fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
     // edge endPoints exceeds tolerance (offset=0.0008, tolerance=0.000175)
     // [owner SmLoop] - re-export the model, or import an STL".
     let lead = "1 of 1 solids refused: a gap of 0.0008 mm is over the 0.000175 mm tolerance.";
-    assert!(h.query_by_label(lead).is_some(), "the notice leads with the readings: {reason}");
+    assert!(
+        h.query_by_label(lead).is_some(),
+        "the notice leads with the readings: {reason}"
+    );
     assert!(
         h.query_by_label(
             "Export a fresh STEP file from the CAD system and import it again. \
@@ -93,40 +117,75 @@ fn a_refused_step_solid_leads_with_its_gap_tolerance_and_recovery() {
     );
     let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
     assert!(
-        rows.iter().any(|r| r.cause.starts_with("Import of part.step failed: 1 of 1 solids refused")),
+        rows.iter().any(|r| r
+            .cause
+            .starts_with("Import of part.step failed: 1 of 1 solids refused")),
         "the Issues card row leads the same way: {rows:?}"
     );
     h.get_by_label("Kernel diagnostic").click();
     h.run_steps(3);
-    assert!(h.query_by_label(&reason).is_some(), "the full diagnostic stays available");
-    assert_eq!((h.state().state.history.done_len(), h.state().state.doc_version), before, "the document is unchanged");
+    assert!(
+        h.query_by_label(&reason).is_some(),
+        "the full diagnostic stays available"
+    );
+    assert_eq!(
+        (
+            h.state().state.history.done_len(),
+            h.state().state.doc_version
+        ),
+        before,
+        "the document is unchanged"
+    );
 }
 
 /// The inch cube with its solid moved to a context that states no unit
 /// (`solid_in_unitless_context_is_refused` of
 /// crates/kernel/tests/step_short_units.rs).
 fn unitless_solid() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/short_units_inch.step");
-    let text = std::fs::read_to_string(path).expect("short_units_inch.step").replace(
-        "#10 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#16), #11);",
-        "#10 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#16), #902);\n\
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/short_units_inch.step");
+    let text = std::fs::read_to_string(path)
+        .expect("short_units_inch.step")
+        .replace(
+            "#10 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#16), #11);",
+            "#10 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#16), #902);\n\
          #902 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('', '') );",
+        );
+    assert!(
+        text.contains("#902 ="),
+        "the fixture must move the solid to a context with no unit"
     );
-    assert!(text.contains("#902 ="), "the fixture must move the solid to a context with no unit");
     text
 }
 
 #[test]
 fn a_step_solid_refused_for_no_gap_shows_its_cause_at_once() {
     let h = after_import("unit", unitless_solid());
-    let reason = h.state().state.import_failure().clone().expect("the import is refused").reason;
+    let reason = h
+        .state()
+        .state
+        .import_failure()
+        .clone()
+        .expect("the import is refused")
+        .reason;
     assert!(reason.contains("1 of 1 solid item(s) refused"), "{reason}");
-    assert!(reason.contains("context #902 states no length unit"), "{reason}");
-    assert!(h.query_by_label(&reason).is_some(), "the notice shows the whole reason without a click: {reason}");
-    assert!(h.query_by_label("Kernel diagnostic").is_none(), "nothing is folded away");
+    assert!(
+        reason.contains("context #902 states no length unit"),
+        "{reason}"
+    );
+    assert!(
+        h.query_by_label(&reason).is_some(),
+        "the notice shows the whole reason without a click: {reason}"
+    );
+    assert!(
+        h.query_by_label("Kernel diagnostic").is_none(),
+        "nothing is folded away"
+    );
     let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
     assert!(
-        rows.iter().any(|r| r.cause.starts_with("Import of part.step failed: ") && r.cause.contains("context #902 states no length unit")),
+        rows.iter()
+            .any(|r| r.cause.starts_with("Import of part.step failed: ")
+                && r.cause.contains("context #902 states no length unit")),
         "the Issues card row names the cause: {rows:?}"
     );
 }

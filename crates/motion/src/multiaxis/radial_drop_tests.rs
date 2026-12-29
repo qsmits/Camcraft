@@ -24,7 +24,10 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// World X through the origin: the A table's line.
 fn x_axis() -> Axis {
-    Axis { origin: p(0.0, 0.0, 0.0), dir: p(1.0, 0.0, 0.0) }
+    Axis {
+        origin: p(0.0, 0.0, 0.0),
+        dir: p(1.0, 0.0, 0.0),
+    }
 }
 
 /// The nearest distance from `c` to the mesh.
@@ -83,10 +86,19 @@ fn screw(n_th: usize, n_x: usize, len: f64, turns: f64) -> Vec<Triangle> {
 fn a_face_contact_rests_the_ball_r_off_the_plane() {
     // A wide flat facet at z = 10 across the ray: the ball centre
     // rests exactly r above it.
-    let mesh = vec![Triangle::new(p(-50.0, -50.0, 10.0), p(50.0, -50.0, 10.0), p(0.0, 50.0, 10.0))];
+    let mesh = vec![Triangle::new(
+        p(-50.0, -50.0, 10.0),
+        p(50.0, -50.0, 10.0),
+        p(0.0, 50.0, 10.0),
+    )];
     let k = RadialDrop::new(&mesh, &x_axis(), 3.0).expect("a valid kernel");
-    let rho = k.centre_radius(0.0, up_angle(&k)).expect("the facet is under the ray");
-    assert!((rho - 13.0).abs() < 1e-9, "face contact at 10 + r, got {rho}");
+    let rho = k
+        .centre_radius(0.0, up_angle(&k))
+        .expect("the facet is under the ray");
+    assert!(
+        (rho - 13.0).abs() < 1e-9,
+        "face contact at 10 + r, got {rho}"
+    );
 }
 
 #[test]
@@ -94,14 +106,35 @@ fn an_edge_contact_rests_the_ball_on_the_ridge() {
     // A roof whose ridge runs along X at z = 10: the ball touches
     // the ridge line, not a face (each face leans 45 degrees away).
     let mesh = vec![
-        Triangle::new(p(-20.0, -20.0, -10.0), p(20.0, -20.0, -10.0), p(20.0, 0.0, 10.0)),
-        Triangle::new(p(-20.0, -20.0, -10.0), p(20.0, 0.0, 10.0), p(-20.0, 0.0, 10.0)),
-        Triangle::new(p(-20.0, 0.0, 10.0), p(20.0, 0.0, 10.0), p(20.0, 20.0, -10.0)),
-        Triangle::new(p(-20.0, 0.0, 10.0), p(20.0, 20.0, -10.0), p(-20.0, 20.0, -10.0)),
+        Triangle::new(
+            p(-20.0, -20.0, -10.0),
+            p(20.0, -20.0, -10.0),
+            p(20.0, 0.0, 10.0),
+        ),
+        Triangle::new(
+            p(-20.0, -20.0, -10.0),
+            p(20.0, 0.0, 10.0),
+            p(-20.0, 0.0, 10.0),
+        ),
+        Triangle::new(
+            p(-20.0, 0.0, 10.0),
+            p(20.0, 0.0, 10.0),
+            p(20.0, 20.0, -10.0),
+        ),
+        Triangle::new(
+            p(-20.0, 0.0, 10.0),
+            p(20.0, 20.0, -10.0),
+            p(-20.0, 20.0, -10.0),
+        ),
     ];
     let k = RadialDrop::new(&mesh, &x_axis(), 2.0).expect("a valid kernel");
-    let rho = k.centre_radius(0.0, up_angle(&k)).expect("the ridge is under the ray");
-    assert!((rho - 12.0).abs() < 1e-9, "edge contact at 10 + r, got {rho}");
+    let rho = k
+        .centre_radius(0.0, up_angle(&k))
+        .expect("the ridge is under the ray");
+    assert!(
+        (rho - 12.0).abs() < 1e-9,
+        "edge contact at 10 + r, got {rho}"
+    );
 }
 
 #[test]
@@ -109,11 +142,23 @@ fn a_vertex_contact_rests_the_ball_on_the_tip() {
     // A pyramid tip at z = 10 on the ray, its faces steeper than the
     // ball can reach: the ball touches the apex vertex alone.
     let apex = p(0.0, 0.0, 10.0);
-    let base = [p(-1.0, -1.0, 0.0), p(1.0, -1.0, 0.0), p(1.0, 1.0, 0.0), p(-1.0, 1.0, 0.0)];
-    let mesh: Vec<Triangle> = (0..4).map(|i| Triangle::new(base[i], base[(i + 1) % 4], apex)).collect();
+    let base = [
+        p(-1.0, -1.0, 0.0),
+        p(1.0, -1.0, 0.0),
+        p(1.0, 1.0, 0.0),
+        p(-1.0, 1.0, 0.0),
+    ];
+    let mesh: Vec<Triangle> = (0..4)
+        .map(|i| Triangle::new(base[i], base[(i + 1) % 4], apex))
+        .collect();
     let k = RadialDrop::new(&mesh, &x_axis(), 4.0).expect("a valid kernel");
-    let rho = k.centre_radius(0.0, up_angle(&k)).expect("the tip is under the ray");
-    assert!((rho - 14.0).abs() < 1e-9, "vertex contact at 10 + r, got {rho}");
+    let rho = k
+        .centre_radius(0.0, up_angle(&k))
+        .expect("the tip is under the ray");
+    assert!(
+        (rho - 14.0).abs() < 1e-9,
+        "vertex contact at 10 + r, got {rho}"
+    );
 }
 
 #[test]
@@ -131,13 +176,21 @@ fn the_screw_rotor_drop_touches_and_never_gouges() {
         let s = -36.0 + 9.0 * f64::from(i);
         for j in 0..24 {
             let a = TAU * f64::from(j) / 24.0;
-            let rho = k.centre_radius(s, a).expect("the rotor is under every ray inside its length");
+            let rho = k
+                .centre_radius(s, a)
+                .expect("the rotor is under every ray inside its length");
             let touch = mesh_dist(centre(&k, s, a, rho), &mesh);
-            assert!((touch - r).abs() < 1e-7, "station ({s}, {a}): the ball does not touch ({touch})");
+            assert!(
+                (touch - r).abs() < 1e-7,
+                "station ({s}, {a}): the ball does not touch ({touch})"
+            );
             for step in 1..=200 {
                 let out = rho + 0.05 * f64::from(step);
                 let d = mesh_dist(centre(&k, s, a, out), &mesh);
-                assert!(d >= r - 1e-9, "station ({s}, {a}): a centre at {out} gouges ({d} < {r})");
+                assert!(
+                    d >= r - 1e-9,
+                    "station ({s}, {a}): a centre at {out} gouges ({d} < {r})"
+                );
             }
             checked += 1;
         }
@@ -153,7 +206,13 @@ fn the_kernel_agrees_with_a_brute_force_march() {
     let mesh = screw(32, 24, 60.0, 0.75);
     let r = 2.5;
     let k = RadialDrop::new(&mesh, &x_axis(), r).expect("a valid kernel");
-    for (s, a) in [(-20.0, 0.3), (-5.0, 1.9), (0.0, 3.0), (7.5, 4.4), (22.0, 5.9)] {
+    for (s, a) in [
+        (-20.0, 0.3),
+        (-5.0, 1.9),
+        (0.0, 3.0),
+        (7.5, 4.4),
+        (22.0, 5.9),
+    ] {
         let rho = k.centre_radius(s, a).expect("inside the length");
         let f = |t: f64| mesh_dist(centre(&k, s, a, t), &mesh) - r;
         let mut hi = 40.0;
@@ -167,7 +226,10 @@ fn the_kernel_agrees_with_a_brute_force_march() {
             let mid = 0.5 * (lo + hi);
             if f(mid) > 0.0 { hi = mid } else { lo = mid }
         }
-        assert!((rho - hi).abs() < 1e-6, "station ({s}, {a}): kernel {rho} vs march {hi}");
+        assert!(
+            (rho - hi).abs() < 1e-6,
+            "station ({s}, {a}): kernel {rho} vs march {hi}"
+        );
     }
 }
 
@@ -178,7 +240,10 @@ fn a_ray_past_the_part_meets_nothing() {
     let mesh = screw(24, 12, 60.0, 0.5);
     let k = RadialDrop::new(&mesh, &x_axis(), 2.0).expect("a valid kernel");
     assert_eq!(k.centre_radius(40.0, 1.0), None);
-    assert!(k.centre_radius(29.0, 1.0).is_some(), "the ball still reaches the end cap 1 mm inside");
+    assert!(
+        k.centre_radius(29.0, 1.0).is_some(),
+        "the ball still reaches the end cap 1 mm inside"
+    );
 }
 
 #[test]
@@ -191,23 +256,43 @@ fn a_facet_reaches_every_station_within_the_ball_radius() {
     let mesh = vec![
         Triangle::new(p(0.0, -5.0, 10.0), p(1.0, -5.0, 10.0), p(1.0, 5.0, 10.0)),
         Triangle::new(p(0.0, -5.0, 10.0), p(1.0, 5.0, 10.0), p(0.0, 5.0, 10.0)),
-        Triangle::new(p(100.0, -5.0, 10.0), p(101.0, -5.0, 10.0), p(101.0, 5.0, 10.0)),
+        Triangle::new(
+            p(100.0, -5.0, 10.0),
+            p(101.0, -5.0, 10.0),
+            p(101.0, 5.0, 10.0),
+        ),
     ];
     let k = RadialDrop::new(&mesh, &x_axis(), r).expect("a valid kernel");
     let up = up_angle(&k);
     for i in 0..68 {
         let s = -2.95 + 0.1 * f64::from(i);
-        let rho = k.centre_radius(s, up).unwrap_or_else(|| panic!("station {s} is within r of the strip"));
+        let rho = k
+            .centre_radius(s, up)
+            .unwrap_or_else(|| panic!("station {s} is within r of the strip"));
         let touch = mesh_dist(centre(&k, s, up, rho), &mesh);
-        assert!((touch - r).abs() < 1e-9, "station {s}: the ball does not touch ({touch})");
+        assert!(
+            (touch - r).abs() < 1e-9,
+            "station {s}: the ball does not touch ({touch})"
+        );
     }
-    assert_eq!(k.centre_radius(-3.05, up), None, "past r before the strip nothing is reached");
+    assert_eq!(
+        k.centre_radius(-3.05, up),
+        None,
+        "past r before the strip nothing is reached"
+    );
 }
 
 #[test]
 fn the_radial_is_a_unit_vector_square_to_the_axis() {
-    let ax = Axis { origin: p(1.0, 2.0, 3.0), dir: p(0.0, 0.6, 0.8) };
-    let mesh = vec![Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0))];
+    let ax = Axis {
+        origin: p(1.0, 2.0, 3.0),
+        dir: p(0.0, 0.6, 0.8),
+    };
+    let mesh = vec![Triangle::new(
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        p(0.0, 1.0, 0.0),
+    )];
     let k = RadialDrop::new(&mesh, &ax, 1.0).expect("a valid kernel");
     for j in 0..12 {
         let u = k.radial(TAU * f64::from(j) / 12.0);
@@ -217,20 +302,43 @@ fn the_radial_is_a_unit_vector_square_to_the_axis() {
 
 #[test]
 fn input_that_cannot_be_meant_is_refused_by_name() {
-    let mesh = vec![Triangle::new(p(0.0, 0.0, 5.0), p(1.0, 0.0, 5.0), p(0.0, 1.0, 5.0))];
+    let mesh = vec![Triangle::new(
+        p(0.0, 0.0, 5.0),
+        p(1.0, 0.0, 5.0),
+        p(0.0, 1.0, 5.0),
+    )];
     let ax = x_axis();
     for r in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        let e = RadialDrop::new(&mesh, &ax, r).err().expect("a bad radius refuses");
+        let e = RadialDrop::new(&mesh, &ax, r)
+            .err()
+            .expect("a bad radius refuses");
         assert!(e.to_string().contains("ball radius"), "{e}");
     }
-    let e = RadialDrop::new(&[], &ax, 1.0).err().expect("no facets refuses");
+    let e = RadialDrop::new(&[], &ax, 1.0)
+        .err()
+        .expect("no facets refuses");
     assert!(e.to_string().contains("no facets"), "{e}");
-    let bad = Axis { origin: p(0.0, 0.0, 0.0), dir: p(0.0, 0.0, 0.0) };
-    let e = RadialDrop::new(&mesh, &bad, 1.0).err().expect("a zero axis refuses");
+    let bad = Axis {
+        origin: p(0.0, 0.0, 0.0),
+        dir: p(0.0, 0.0, 0.0),
+    };
+    let e = RadialDrop::new(&mesh, &bad, 1.0)
+        .err()
+        .expect("a zero axis refuses");
     assert!(e.to_string().contains("axis"), "{e}");
-    let nan = vec![Triangle::new(p(f64::NAN, 0.0, 5.0), p(1.0, 0.0, 5.0), p(0.0, 1.0, 5.0))];
-    let e = RadialDrop::new(&nan, &ax, 1.0).err().expect("a non-finite facet refuses");
+    let nan = vec![Triangle::new(
+        p(f64::NAN, 0.0, 5.0),
+        p(1.0, 0.0, 5.0),
+        p(0.0, 1.0, 5.0),
+    )];
+    let e = RadialDrop::new(&nan, &ax, 1.0)
+        .err()
+        .expect("a non-finite facet refuses");
     assert!(e.to_string().contains("not finite"), "{e}");
     let k = RadialDrop::new(&mesh, &ax, 1.0).expect("a valid kernel");
-    assert_eq!(k.centre_radius(f64::NAN, 0.0), None, "a non-finite station has no contact");
+    assert_eq!(
+        k.centre_radius(f64::NAN, 0.0),
+        None,
+        "a non-finite station has no contact"
+    );
 }

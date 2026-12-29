@@ -27,7 +27,11 @@ pub fn num_to(v: f64, places: usize) -> String {
         return "invalid".to_owned();
     }
     let s = format!("{v:.places$}");
-    let s = if s.contains('.') { s.trim_end_matches('0').to_owned() } else { s };
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').to_owned()
+    } else {
+        s
+    };
     let s = if s.ends_with('.') { format!("{s}0") } else { s };
     if s == "-0.0" { "0.0".to_owned() } else { s }
 }
@@ -47,7 +51,11 @@ pub fn height(h: &Height, unit: Unit) -> String {
     if h.is_fixed() {
         return len(h.offset, unit);
     }
-    let sign = if h.offset.is_finite() && h.offset < 0.0 { "" } else { "+" };
+    let sign = if h.offset.is_finite() && h.offset < 0.0 {
+        ""
+    } else {
+        "+"
+    };
     format!("{} {sign}{}", h.reference, len(h.offset, unit))
 }
 
@@ -58,13 +66,23 @@ pub fn boundary(src: &SrcRef) -> String {
         SrcRef::Stock => "stock outline".to_owned(),
         SrcRef::Entity(name) => format!("entity {name}"),
         SrcRef::Selection(picks) => {
-            let chains = picks.iter().filter(|g| matches!(g.feature, FeatureSel::Chain(_))).count();
+            let chains = picks
+                .iter()
+                .filter(|g| matches!(g.feature, FeatureSel::Chain(_)))
+                .count();
             let faces = picks.len().saturating_sub(chains);
             let mut owners: Vec<&str> = picks.iter().map(|g| g.entity.as_str()).collect();
             owners.sort_unstable();
             owners.dedup();
-            let on = if owners.is_empty() { "nothing".to_owned() } else { owners.join(", ") };
-            format!("{} pick(s) on {on} ({faces} face(s), {chains} chain(s))", picks.len())
+            let on = if owners.is_empty() {
+                "nothing".to_owned()
+            } else {
+                owners.join(", ")
+            };
+            format!(
+                "{} pick(s) on {on} ({faces} face(s), {chains} chain(s))",
+                picks.len()
+            )
         }
     }
 }
@@ -76,12 +94,20 @@ pub fn tool(world: &World, op: &Operation, unit: Unit) -> String {
     if op.tool.trim().is_empty() {
         return "none".to_owned();
     }
-    let Some(t) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else {
+    let Some(t) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e))
+    else {
         return format!("{} (not in the document)", op.tool);
     };
     let u = unit.suffix();
-    let flutes = t.flutes.map(|f| format!(", {f} flutes")).unwrap_or_default();
-    let corner = if t.corner_r.is_finite() && t.corner_r > 0.0 { format!(", corner R{} {u}", len(t.corner_r, unit)) } else { String::new() };
+    let flutes = t
+        .flutes
+        .map(|f| format!(", {f} flutes"))
+        .unwrap_or_default();
+    let corner = if t.corner_r.is_finite() && t.corner_r > 0.0 {
+        format!(", corner R{} {u}", len(t.corner_r, unit))
+    } else {
+        String::new()
+    };
     format!("{} Ø{} {u}{corner}{flutes}", op.tool, len(t.diameter, unit))
 }
 
@@ -131,8 +157,14 @@ mod tests {
     fn a_fixed_height_reads_its_z_and_another_its_expression() {
         let mm = Unit::Millimeters;
         assert_eq!(height(&Height::fixed(20.0), mm), "20.0");
-        assert_eq!(height(&Height::of(HeightReference::TopOfModel, -1.5), mm), "model top -1.5");
-        assert_eq!(height(&Height::of(HeightReference::TopOfStock, 2.0), mm), "stock top +2.0");
+        assert_eq!(
+            height(&Height::of(HeightReference::TopOfModel, -1.5), mm),
+            "model top -1.5"
+        );
+        assert_eq!(
+            height(&Height::of(HeightReference::TopOfStock, 2.0), mm),
+            "stock top +2.0"
+        );
         assert_eq!(height(&Height::fixed(f64::NAN), mm), "invalid");
     }
 }

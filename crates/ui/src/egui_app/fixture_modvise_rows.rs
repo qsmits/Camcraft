@@ -79,39 +79,63 @@ pub(super) fn pair_rows(ui: &mut Ui, state: &mut State, name: &str, def: &PlateD
 /// figures", one `SetModJaw` - and on an adjustable block "Re-fit to
 /// stock", one `RefitModVise` against the fixed block on its plate.
 pub(super) fn block_line(ui: &mut Ui, state: &mut State, name: &str) {
-    let Some(j) = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)).and_then(|d| d.mod_jaw) else {
+    let Some(j) = model::find_by_name(&state.world, name)
+        .and_then(|e| fixture::def_of(&state.world, &e))
+        .and_then(|d| d.mod_jaw)
+    else {
         return;
     };
     let u = state.units();
-    let jaws = if j.insert == JawInsert::Soft { "soft jaws" } else { "hard jaws" };
+    let jaws = if j.insert == JawInsert::Soft {
+        "soft jaws"
+    } else {
+        "hard jaws"
+    };
     let mut line = format!("Mod vise {} jaw block ({}), {jaws}", j.side.word(), j.size);
     if j.side == JawSide::Adjustable {
-        line.push_str(&format!(", slid {} of {}", units::len(j.slide, u, 3), units::len(j.slot_travel, u, 3)));
+        line.push_str(&format!(
+            ", slid {} of {}",
+            units::len(j.slide, u, 3),
+            units::len(j.slot_travel, u, 3)
+        ));
     }
     ui.label(line);
     let mut queued = None;
-    egui::CollapsingHeader::new("Edit jaw block…").id_salt(("mod-jaw-edit", name)).show(ui, |ui| {
-        let draft = state.mod_jaw_draft(name, &j);
-        let mut rows: Vec<(&str, &mut f64)> = vec![
-            ("Body height", &mut draft.body_height),
-            ("Jaw height", &mut draft.jaw_height),
-            ("Jaw thickness", &mut draft.jaw_thickness),
-            ("Face offset", &mut draft.face_offset),
-        ];
-        if j.side == JawSide::Adjustable {
-            rows.push(("Slide", &mut draft.slide));
-        }
-        for (label, v) in rows {
-            prop_row(ui, label, |ui| num_row(ui, u, v));
-        }
-        let mut soft = draft.insert == JawInsert::Soft;
-        if ui.checkbox(&mut soft, "Soft jaw").changed() {
-            draft.insert = if soft { JawInsert::Soft } else { JawInsert::Hard };
-        }
-        if ui.small_button("Set figures").on_hover_text("Regenerate the block where it stands").clicked() {
-            queued = Some(CommandKind::SetModJaw { name: name.to_owned(), params: draft.clone() });
-        }
-    });
+    egui::CollapsingHeader::new("Edit jaw block…")
+        .id_salt(("mod-jaw-edit", name))
+        .show(ui, |ui| {
+            let draft = state.mod_jaw_draft(name, &j);
+            let mut rows: Vec<(&str, &mut f64)> = vec![
+                ("Body height", &mut draft.body_height),
+                ("Jaw height", &mut draft.jaw_height),
+                ("Jaw thickness", &mut draft.jaw_thickness),
+                ("Face offset", &mut draft.face_offset),
+            ];
+            if j.side == JawSide::Adjustable {
+                rows.push(("Slide", &mut draft.slide));
+            }
+            for (label, v) in rows {
+                prop_row(ui, label, |ui| num_row(ui, u, v));
+            }
+            let mut soft = draft.insert == JawInsert::Soft;
+            if ui.checkbox(&mut soft, "Soft jaw").changed() {
+                draft.insert = if soft {
+                    JawInsert::Soft
+                } else {
+                    JawInsert::Hard
+                };
+            }
+            if ui
+                .small_button("Set figures")
+                .on_hover_text("Regenerate the block where it stands")
+                .clicked()
+            {
+                queued = Some(CommandKind::SetModJaw {
+                    name: name.to_owned(),
+                    params: draft.clone(),
+                });
+            }
+        });
     if j.side == JawSide::Adjustable
         && ui
             .small_button("Re-fit to stock")

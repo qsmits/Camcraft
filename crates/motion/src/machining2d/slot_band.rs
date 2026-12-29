@@ -11,7 +11,11 @@ use super::face::GenError;
 /// full-width slot), `Ok(None)` when the tool is too wide, and an error
 /// for numbers that no slot can have (not finite, a width or diameter
 /// not over 0, a negative stock to leave).
-pub fn slot_centre_band(width: f64, tool_diameter: f64, stock_to_leave: f64) -> Result<Option<f64>, GenError> {
+pub fn slot_centre_band(
+    width: f64,
+    tool_diameter: f64,
+    stock_to_leave: f64,
+) -> Result<Option<f64>, GenError> {
     if !(width.is_finite() && tool_diameter.is_finite() && stock_to_leave.is_finite()) {
         return Err(GenError::Invalid("parameters must be finite".into()));
     }
@@ -22,7 +26,9 @@ pub fn slot_centre_band(width: f64, tool_diameter: f64, stock_to_leave: f64) -> 
         return Err(GenError::Invalid("tool diameter must be positive".into()));
     }
     if stock_to_leave < 0.0 {
-        return Err(GenError::Invalid("stock to leave must not be negative".into()));
+        return Err(GenError::Invalid(
+            "stock to leave must not be negative".into(),
+        ));
     }
     let h = width * 0.5 - tool_diameter * 0.5 - stock_to_leave;
     Ok((h >= 0.0).then_some(h))

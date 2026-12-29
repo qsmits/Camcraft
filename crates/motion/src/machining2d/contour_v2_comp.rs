@@ -8,8 +8,8 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use camcraft_pathkernel::finish::{FinishLap, LeadIn, LeadKind};
-use camcraft_pathkernel::verdict::Refusal;
 use camcraft_pathkernel::recipe_contour::ContourArcs;
+use camcraft_pathkernel::verdict::Refusal;
 
 use super::super::contour_comp::{SpanCtx, door, push_span, wanted};
 use super::super::contour_params::{ContourParams, Lead};
@@ -72,7 +72,9 @@ pub(super) fn line_lead(cp: &ContourParams) -> Result<Option<f64>, GenError> {
     door(cp)?;
     match cp.lead {
         Lead::Perpendicular { length } => Ok(Some(length)),
-        _ => Err(refuse("plans compensation with the Perpendicular lead only")),
+        _ => Err(refuse(
+            "plans compensation with the Perpendicular lead only",
+        )),
     }
 }
 
@@ -81,15 +83,29 @@ pub(super) fn line_lead(cp: &ContourParams) -> Result<Option<f64>, GenError> {
 /// to the seam and the lead out. `push_span` proves the span (straight
 /// leads of at least the tool radius, the seam square to a straight cut,
 /// the room law of the part contour) or refuses it by name.
-pub(super) fn span(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f64, cp: &ContourParams, prog: &Region) -> Result<(), GenError> {
+pub(super) fn span(
+    b: &mut PathBuilder,
+    lap: &FinishLap,
+    run: &ContourArcs,
+    z: f64,
+    cp: &ContourParams,
+    prog: &Region,
+) -> Result<(), GenError> {
     let pts = lap.lap();
     let n = pts.len();
-    let ends = (lap.lead_in().last(), pts.get(1), n.checked_sub(1).and_then(|k| pts.get(k)), lap.lead_out().last());
+    let ends = (
+        lap.lead_in().last(),
+        pts.get(1),
+        n.checked_sub(1).and_then(|k| pts.get(k)),
+        lap.lead_out().last(),
+    );
     let (Some(&seam), Some(&corner), Some(&back), Some(&(out, lift))) = ends else {
         return Err(refuse("found no straight lead or lap to compensate"));
     };
     let lf = cp.links.approach.lead_feed(cp.feed);
-    let line = |b: &mut PathBuilder, q: Point2, rise: f64, f: f64| b.push(MoveKind::Feed, Point3::new(q.x, q.y, z + rise), Some(f));
+    let line = |b: &mut PathBuilder, q: Point2, rise: f64, f: f64| {
+        b.push(MoveKind::Feed, Point3::new(q.x, q.y, z + rise), Some(f))
+    };
     let first = b.moves_len();
     line(b, seam, 0.0, lf);
     line(b, corner, 0.0, cp.feed);
@@ -97,17 +113,37 @@ pub(super) fn span(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f
     line(b, back, 0.0, cp.feed);
     line(b, out, lift, lf);
     let last = b.moves_len().saturating_sub(1);
-    push_span(b, &SpanCtx { prog, p: cp, picked: None }, first, last)
+    push_span(
+        b,
+        &SpanCtx {
+            prog,
+            p: cp,
+            picked: None,
+        },
+        first,
+        last,
+    )
 }
 
 /// The moves of one lap with straight leads or none, In computer (#8182):
 /// the lead in, the half edge to the first corner, the fitted lap, the half
 /// edge back to the seam and the lead out, each line that has a length;
 /// the leads at the lead feed `lf` (#8310).
-pub(super) fn lines(b: &mut PathBuilder, lap: &FinishLap, run: &ContourArcs, z: f64, (feed, lf): (f64, f64)) -> Result<(), GenError> {
+pub(super) fn lines(
+    b: &mut PathBuilder,
+    lap: &FinishLap,
+    run: &ContourArcs,
+    z: f64,
+    (feed, lf): (f64, f64),
+) -> Result<(), GenError> {
     let pts = lap.lap();
     let n = pts.len();
-    let ends = (lap.lead_in().last(), pts.get(1), n.checked_sub(1).and_then(|k| pts.get(k)), lap.lead_out().last());
+    let ends = (
+        lap.lead_in().last(),
+        pts.get(1),
+        n.checked_sub(1).and_then(|k| pts.get(k)),
+        lap.lead_out().last(),
+    );
     let (Some(&seam), Some(&corner), Some(&back), Some(&(out, lift))) = ends else {
         return Err(refuse("found no lead or lap to program"));
     };

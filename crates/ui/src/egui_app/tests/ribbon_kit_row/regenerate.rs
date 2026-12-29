@@ -2,9 +2,9 @@
 //! Gate map: covers ui::egui_app::panes::row_plan, ui::gen_batch and ui::gen_worker.
 
 use super::*;
+use crate::egui_app::issues_card::{jobs, rows};
 use camcraft_app::operation::{self, OpStatus};
 use camcraft_app::schema::Toolpath;
-use crate::egui_app::issues_card::{jobs, rows};
 
 const STALE: &str = "Regenerate stale";
 const ALL: &str = "Regenerate all";
@@ -12,7 +12,8 @@ const BAR: &str = "Regenerate all stale (1)";
 
 /// Open the Run group's menu.
 fn open_run(h: &mut Harness<'static, ShellUi>) {
-    h.get_by_role_and_label(Role::Button, &panes::group_name("Run")).click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name("Run"))
+        .click();
     h.run_steps(2);
 }
 
@@ -22,20 +23,35 @@ fn regenerate_stale_is_disabled_and_explains_why_with_nothing_stale() {
         let mut h = shell_on(width, height, Kind::Mill);
         open_run(&mut h);
         for (cmd, label) in [(Cmd::RegenerateStale, STALE), (Cmd::RegenerateAll, ALL)] {
-            assert!(drop_rows(&h).iter().any(|(c, _)| *c == cmd), "{label} belongs to Run");
+            assert!(
+                drop_rows(&h).iter().any(|(c, _)| *c == cmd),
+                "{label} belongs to Run"
+            );
             let row = h.get_by_role_and_label(Role::MenuItem, label);
-            assert_eq!(row.accesskit_node().is_disabled(), cmd == Cmd::RegenerateStale);
+            assert_eq!(
+                row.accesskit_node().is_disabled(),
+                cmd == Cmd::RegenerateStale
+            );
         }
         assert!(h.query_by_label(BAR).is_none());
-        assert_eq!(panes::tip_of(Cmd::RegenerateStale, &h.state().state), "No stale operations");
+        assert_eq!(
+            panes::tip_of(Cmd::RegenerateStale, &h.state().state),
+            "No stale operations"
+        );
         h.ctx.all_styles_mut(|s| {
             s.interaction.tooltip_delay = 0.0;
             s.interaction.show_tooltips_only_when_still = false;
         });
-        let target = h.get_by_role_and_label(Role::MenuItem, STALE).rect().center();
+        let target = h
+            .get_by_role_and_label(Role::MenuItem, STALE)
+            .rect()
+            .center();
         h.hover_at(target);
         h.run_steps(4);
-        assert!(h.query_by_label("No stale operations").is_some(), "hover explains the disabled action");
+        assert!(
+            h.query_by_label("No stale operations").is_some(),
+            "hover explains the disabled action"
+        );
     }
 }
 
@@ -43,8 +59,15 @@ fn regenerate_stale_is_disabled_and_explains_why_with_nothing_stale() {
 fn a_blank_document_disables_both_regenerate_rows() {
     let mut h = narrow_harness(ShellUi::blank());
     open_run(&mut h);
-    for (cmd, label, tip) in [(Cmd::RegenerateStale, STALE, "No stale operations"), (Cmd::RegenerateAll, ALL, "No operations to regenerate")] {
-        assert!(h.get_by_role_and_label(Role::MenuItem, label).accesskit_node().is_disabled());
+    for (cmd, label, tip) in [
+        (Cmd::RegenerateStale, STALE, "No stale operations"),
+        (Cmd::RegenerateAll, ALL, "No operations to regenerate"),
+    ] {
+        assert!(
+            h.get_by_role_and_label(Role::MenuItem, label)
+                .accesskit_node()
+                .is_disabled()
+        );
         assert_eq!(panes::tip_of(cmd, &h.state().state), tip);
     }
 }
@@ -106,30 +129,55 @@ fn ribbon_and_status_bar_queue_the_same_stale_only_command() {
         let st = &mut shell.state;
         add_second_contour(st);
         let e = model::find_by_name(&st.world, "Contour1").expect("seed operation");
-        let mut params = model::operation_of(&st.world, &e).expect("operation").params;
+        let mut params = model::operation_of(&st.world, &e)
+            .expect("operation")
+            .params;
         if let OpParams::Contour { plunge_feed, .. } = &mut params {
             *plunge_feed = 150.0;
         }
-        st.run(CommandKind::EditOperationParams { name: "Contour1".into(), params });
+        st.run(CommandKind::EditOperationParams {
+            name: "Contour1".into(),
+            params,
+        });
         assert_eq!(status(st, "Contour1"), OpStatus::Stale);
-        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame_undrained, shell);
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1366.0, 768.0))
+            .build_ui_state(frame_undrained, shell);
         h.run_steps(3);
         open_run(&mut h);
-        assert!(!h.get_by_role_and_label(Role::MenuItem, STALE).accesskit_node().is_disabled());
+        assert!(
+            !h.get_by_role_and_label(Role::MenuItem, STALE)
+                .accesskit_node()
+                .is_disabled()
+        );
         if role == Role::Button {
             open_run(&mut h); // the button of the status bar: the menu is closed first
         }
         h.get_by_role_and_label(role, label).click();
         h.run_steps(2);
         let st = &mut h.state_mut().state;
-        assert_eq!(st.pending.iter().filter(|c| matches!(c, CommandKind::RegenerateAll)).count(), 1);
+        assert_eq!(
+            st.pending
+                .iter()
+                .filter(|c| matches!(c, CommandKind::RegenerateAll))
+                .count(),
+            1
+        );
         st.settle();
         assert_eq!(status(st, "Contour1"), OpStatus::Ok);
-        assert_eq!(status(st, "Contour2"), OpStatus::Never, "only stale operations");
+        assert_eq!(
+            status(st, "Contour2"),
+            OpStatus::Never,
+            "only stale operations"
+        );
         h.run_steps(2);
         assert!(h.query_by_label(BAR).is_none());
         open_run(&mut h);
-        assert!(h.get_by_role_and_label(Role::MenuItem, STALE).accesskit_node().is_disabled());
+        assert!(
+            h.get_by_role_and_label(Role::MenuItem, STALE)
+                .accesskit_node()
+                .is_disabled()
+        );
     }
 }
 
@@ -192,11 +240,16 @@ fn a_late_regenerate_all_result_cannot_overwrite_an_edit() {
     st.regenerate_program();
     assert!(st.gen_jobs.batch.is_some());
     let e = model::find_by_name(&st.world, "Contour1").expect("seed operation");
-    let mut params = model::operation_of(&st.world, &e).expect("operation").params;
+    let mut params = model::operation_of(&st.world, &e)
+        .expect("operation")
+        .params;
     if let OpParams::Contour { stepdown, .. } = &mut params {
         *stepdown = 2.5;
     }
-    st.run(CommandKind::EditOperationParams { name: "Contour1".into(), params });
+    st.run(CommandKind::EditOperationParams {
+        name: "Contour1".into(),
+        params,
+    });
     let edited = st.history.done_len();
     st.settle();
     assert_eq!(st.history.done_len(), edited);
@@ -221,7 +274,10 @@ fn regenerate_all_reports_each_refused_operation_by_name() {
     let issues = rows::collect(st);
     for name in ["Contour1", "Contour2"] {
         assert!(msg.contains(name), "{name} missing from {msg}");
-        let issue = issues.iter().find(|r| r.operation() == Some(name)).expect("Issues row");
+        let issue = issues
+            .iter()
+            .find(|r| r.operation() == Some(name))
+            .expect("Issues row");
         assert!(issue.cause.contains("EM-0600-4FL"), "{}", issue.cause);
     }
     assert_eq!(cache(st), before);
@@ -237,7 +293,13 @@ fn regenerate_all_is_queued_not_run_mid_frame_and_retires_an_old_refusal() {
     let before = st.history.done_len();
     panes::run_cmd(Cmd::RegenerateAll, st);
     assert_eq!(st.history.done_len(), before, "nothing runs mid-frame");
-    assert_eq!(st.pending.iter().filter(|c| matches!(c, CommandKind::RegenerateProgram)).count(), 1);
+    assert_eq!(
+        st.pending
+            .iter()
+            .filter(|c| matches!(c, CommandKind::RegenerateProgram))
+            .count(),
+        1
+    );
     st.settle();
     assert_eq!(st.history.done_len(), before + 1);
     assert!(st.feedback.is_none(), "{:?}", st.feedback);

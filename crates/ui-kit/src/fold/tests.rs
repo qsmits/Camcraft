@@ -10,9 +10,15 @@ fn the_chip_fraction_holds_the_chip_width_on_either_side() {
 
 #[test]
 fn an_unlaid_or_narrow_split_keeps_its_fraction() {
-    assert_eq!(chip_fraction(FoldSide::Left, CHIP_WIDTH, f32::INFINITY), None);
+    assert_eq!(
+        chip_fraction(FoldSide::Left, CHIP_WIDTH, f32::INFINITY),
+        None
+    );
     assert_eq!(chip_fraction(FoldSide::Left, CHIP_WIDTH, f32::NAN), None);
-    assert_eq!(chip_fraction(FoldSide::Right, CHIP_WIDTH, 2.0 * CHIP_WIDTH), None);
+    assert_eq!(
+        chip_fraction(FoldSide::Right, CHIP_WIDTH, 2.0 * CHIP_WIDTH),
+        None
+    );
     assert_eq!(chip_fraction(FoldSide::Right, 0.0, 500.0), None);
 }
 
@@ -42,10 +48,24 @@ fn the_chip_is_a_button_named_for_its_pane_and_takes_a_click() {
     let rect = Rect::from_min_size(Pos2::new(10.0, 40.0), Vec2::new(CHIP_WIDTH, 300.0));
     let mut clicked = false;
     let mut run = |events: Vec<egui::Event>| {
-        let input = egui::RawInput { events, ..Default::default() };
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
         let mut out = ctx.run_ui(input, |ui| {
-            let st = ChipState { tone: ChipTone::Attention, text: "2 stale".into(), detail: String::new() };
-            let resp = fold_chip(ui, rect, egui::Id::unique("chip"), "Browser", Some(&st), &Tokens::DARK);
+            let st = ChipState {
+                tone: ChipTone::Attention,
+                text: "2 stale".into(),
+                detail: String::new(),
+            };
+            let resp = fold_chip(
+                ui,
+                rect,
+                egui::Id::unique("chip"),
+                "Browser",
+                Some(&st),
+                &Tokens::DARK,
+            );
             clicked |= resp.clicked();
         });
         // The font atlas delta must be taken, or epaint refuses the drop.
@@ -72,10 +92,19 @@ fn the_hover_step_is_visible_in_both_themes() {
         let (hover_w, hover) = chip_edge(&pal, true);
         assert!(hover_w > rest_w, "{name}: the hovered frame is wider");
         let step = crate::contrast::ratio(hover, pal.ink_alt);
-        assert!(step >= 2.0, "{name}: the hover frame reads on the chip ({step:.2}:1)");
-        assert!(crate::contrast::ratio(hover, rest) > 1.2, "{name}: hover and rest frames differ");
+        assert!(
+            step >= 2.0,
+            "{name}: the hover frame reads on the chip ({step:.2}:1)"
+        );
+        assert!(
+            crate::contrast::ratio(hover, rest) > 1.2,
+            "{name}: hover and rest frames differ"
+        );
         let title = crate::contrast::ratio(chip_title_ink(&pal, true), pal.ink_alt);
-        assert!(title >= 4.5, "{name}: the hovered title is readable ({title:.2}:1)");
+        assert!(
+            title >= 4.5,
+            "{name}: the hovered title is readable ({title:.2}:1)"
+        );
     }
 }
 
@@ -92,19 +121,50 @@ fn fit_at(ctx: &egui::Context, st: &ChipState, height: f32) -> StateFit {
 #[test]
 fn a_short_pane_paints_the_glyph_alone_not_nothing() {
     let ctx = egui::Context::default();
-    let st = ChipState { tone: ChipTone::Attention, text: "1 blocked \u{b7} 3 stale \u{b7} 2 not generated".into(), detail: String::new() };
-    assert_eq!(fit_at(&ctx, &st, 600.0), StateFit::Full, "a tall pane has room for the words");
-    assert_eq!(fit_at(&ctx, &st, 90.0), StateFit::GlyphOnly, "a short pane keeps the glyph");
-    assert_eq!(fit_at(&ctx, &st, 20.0), StateFit::Mark, "a tiny pane keeps a warn bar");
-    let ok = ChipState { tone: ChipTone::Ok, text: "Up to date".into(), detail: String::new() };
-    assert_eq!(fit_at(&ctx, &ok, 20.0), StateFit::Nothing, "a clean chip may stay bare");
+    let st = ChipState {
+        tone: ChipTone::Attention,
+        text: "1 blocked \u{b7} 3 stale \u{b7} 2 not generated".into(),
+        detail: String::new(),
+    };
+    assert_eq!(
+        fit_at(&ctx, &st, 600.0),
+        StateFit::Full,
+        "a tall pane has room for the words"
+    );
+    assert_eq!(
+        fit_at(&ctx, &st, 90.0),
+        StateFit::GlyphOnly,
+        "a short pane keeps the glyph"
+    );
+    assert_eq!(
+        fit_at(&ctx, &st, 20.0),
+        StateFit::Mark,
+        "a tiny pane keeps a warn bar"
+    );
+    let ok = ChipState {
+        tone: ChipTone::Ok,
+        text: "Up to date".into(),
+        detail: String::new(),
+    };
+    assert_eq!(
+        fit_at(&ctx, &ok, 20.0),
+        StateFit::Nothing,
+        "a clean chip may stay bare"
+    );
 }
 
 /// The shapes that `fold_chip` itself paints for `st` in a chip of `height`.
 fn chip_shapes(ctx: &egui::Context, st: &ChipState, height: f32) -> (Rect, Vec<egui::Shape>) {
     let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(CHIP_WIDTH, height));
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        fold_chip(ui, rect, egui::Id::unique("chip"), "Browser", Some(st), &Tokens::DARK);
+        fold_chip(
+            ui,
+            rect,
+            egui::Id::unique("chip"),
+            "Browser",
+            Some(st),
+            &Tokens::DARK,
+        );
     });
     out.textures_delta.clear();
     (rect, out.shapes.into_iter().map(|c| c.shape).collect())
@@ -127,7 +187,9 @@ fn bars(shapes: &[egui::Shape]) -> Vec<Rect> {
     shapes
         .iter()
         .filter_map(|s| match s {
-            egui::Shape::Rect(r) if r.fill == ink && (r.rect.height() - MARK_BAR).abs() < 1e-3 => Some(r.rect),
+            egui::Shape::Rect(r) if r.fill == ink && (r.rect.height() - MARK_BAR).abs() < 1e-3 => {
+                Some(r.rect)
+            }
             _ => None,
         })
         .collect()
@@ -137,52 +199,109 @@ fn bars(shapes: &[egui::Shape]) -> Vec<Rect> {
 fn an_attention_chip_paints_a_state_below_its_title_at_every_height() {
     let ctx = egui::Context::default();
     let states = [
-        ChipState { tone: ChipTone::Attention, text: "1 stale".into(), detail: String::new() },
-        ChipState { tone: ChipTone::Attention, text: "1 blocked \u{b7} 3 stale \u{b7} 2 not generated".into(), detail: String::new() },
+        ChipState {
+            tone: ChipTone::Attention,
+            text: "1 stale".into(),
+            detail: String::new(),
+        },
+        ChipState {
+            tone: ChipTone::Attention,
+            text: "1 blocked \u{b7} 3 stale \u{b7} 2 not generated".into(),
+            detail: String::new(),
+        },
     ];
     let (mut full, mut glyph, mut bar) = (0, 0, 0);
     for st in &states {
         for height in 20..700 {
             let (rect, shapes) = chip_shapes(&ctx, st, height as f32);
             let spans = turned_spans(&shapes);
-            let Some(&(_, title_bottom)) = spans.first() else { continue };
+            let Some(&(_, title_bottom)) = spans.first() else {
+                continue;
+            };
             let below = title_bottom + TITLE_PAD;
             if let Some(&(top, _)) = spans.get(1) {
-                assert!(top >= below, "{}: height {height}: the state starts under the title", st.text);
+                assert!(
+                    top >= below,
+                    "{}: height {height}: the state starts under the title",
+                    st.text
+                );
                 if spans.len() == 2 && bars(&shapes).is_empty() {
                     // Full text or glyph alone: told apart by its length.
-                    if spans[1].1 - spans[1].0 > 30.0 { full += 1 } else { glyph += 1 }
+                    if spans[1].1 - spans[1].0 > 30.0 {
+                        full += 1
+                    } else {
+                        glyph += 1
+                    }
                 }
             } else {
                 let found = bars(&shapes);
-                assert_eq!(found.len(), 1, "{}: height {height}: no state and no warn bar", st.text);
+                assert_eq!(
+                    found.len(),
+                    1,
+                    "{}: height {height}: no state and no warn bar",
+                    st.text
+                );
                 // The title ends at least TITLE_PAD above the foot, the bar is
                 // MARK_BAR high: a gap of TITLE_PAD - MARK_BAR stays at least.
-                assert!(found[0].min.y >= title_bottom + TITLE_PAD - MARK_BAR, "{}: height {height}: the bar clears the title", st.text);
-                assert_eq!(found[0].max.y, rect.bottom(), "{}: height {height}: the bar sits at the foot", st.text);
+                assert!(
+                    found[0].min.y >= title_bottom + TITLE_PAD - MARK_BAR,
+                    "{}: height {height}: the bar clears the title",
+                    st.text
+                );
+                assert_eq!(
+                    found[0].max.y,
+                    rect.bottom(),
+                    "{}: height {height}: the bar sits at the foot",
+                    st.text
+                );
                 bar += 1;
             }
         }
     }
-    assert!(full > 0 && glyph > 0 && bar > 0, "the sweep met every regime ({full} full, {glyph} glyph, {bar} bar)");
+    assert!(
+        full > 0 && glyph > 0 && bar > 0,
+        "the sweep met every regime ({full} full, {glyph} glyph, {bar} bar)"
+    );
 }
 
 #[test]
 fn a_clean_chip_paints_no_warn_bar() {
     let ctx = egui::Context::default();
-    let ok = ChipState { tone: ChipTone::Ok, text: "Up to date".into(), detail: String::new() };
+    let ok = ChipState {
+        tone: ChipTone::Ok,
+        text: "Up to date".into(),
+        detail: String::new(),
+    };
     for height in 20..700 {
         let (_, shapes) = chip_shapes(&ctx, &ok, height as f32);
-        assert!(bars(&shapes).is_empty(), "height {height}: a clean chip has no warn bar");
-        assert!(turned_spans(&shapes).len() <= 2, "height {height}: title and state at most");
+        assert!(
+            bars(&shapes).is_empty(),
+            "height {height}: a clean chip has no warn bar"
+        );
+        assert!(
+            turned_spans(&shapes).len() <= 2,
+            "height {height}: title and state at most"
+        );
     }
 }
 
 #[test]
 fn a_state_line_carries_a_glyph_and_words() {
-    let ok = ChipState { tone: ChipTone::Ok, text: "Up to date".into(), detail: String::new() };
-    let act = ChipState { tone: ChipTone::Attention, text: "Needs regenerate".into(), detail: String::new() };
+    let ok = ChipState {
+        tone: ChipTone::Ok,
+        text: "Up to date".into(),
+        detail: String::new(),
+    };
+    let act = ChipState {
+        tone: ChipTone::Attention,
+        text: "Needs regenerate".into(),
+        detail: String::new(),
+    };
     assert_eq!(ok.line(), "\u{2714} Up to date");
     assert_eq!(act.line(), "\u{26A0} Needs regenerate");
-    assert_ne!(ok.glyph(), act.glyph(), "the glyph alone tells the two apart");
+    assert_ne!(
+        ok.glyph(),
+        act.glyph(),
+        "the glyph alone tells the two apart"
+    );
 }

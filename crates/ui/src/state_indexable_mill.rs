@@ -7,7 +7,9 @@
 use camcraft_app::commands::CreateIndexableMill;
 use camcraft_app::component_fit::check_insert_fit;
 use camcraft_app::component_library::LibraryComponent;
-use camcraft_app::milling_cutter::{MillingCutter, MillingError, SeatAssignment, derive_seats, effective_seats};
+use camcraft_app::milling_cutter::{
+    MillingCutter, MillingError, SeatAssignment, derive_seats, effective_seats,
+};
 use camcraft_app::model;
 
 use crate::state::{ErrorScope, State, ToolSource};
@@ -133,10 +135,9 @@ impl State {
         let bodies: Vec<&LibraryComponent> =
             lib.all.iter().filter(|c| c.milling.is_some()).collect();
         let Some(first_body) = bodies.first().copied() else {
-            let reason = lib
-                .error
-                .clone()
-                .unwrap_or_else(|| "no indexable cutter bodies are available in the library".to_owned());
+            let reason = lib.error.clone().unwrap_or_else(|| {
+                "no indexable cutter bodies are available in the library".to_owned()
+            });
             self.refuse(ErrorScope::Tool, reason);
             return;
         };

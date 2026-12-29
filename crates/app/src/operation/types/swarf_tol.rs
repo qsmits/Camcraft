@@ -20,7 +20,8 @@ impl OpParams {
     /// swarf tolerance bound.
     #[must_use]
     pub fn named_refusal(&self) -> Option<String> {
-        self.stored_refusal().or_else(|| self.swarf_tolerance_refusal())
+        self.stored_refusal()
+            .or_else(|| self.swarf_tolerance_refusal())
     }
 
     /// The refusal of a swarf tolerance above [`SWARF_TOLERANCE_MAX`], by
@@ -29,7 +30,8 @@ impl OpParams {
     /// for an operation a project file brought past the doors.
     #[must_use]
     pub fn swarf_tolerance_refusal(&self) -> Option<String> {
-        let (OpParams::Swarf { tolerance, .. } | OpParams::AdvancedSwarf { tolerance, .. }) = self else {
+        let (OpParams::Swarf { tolerance, .. } | OpParams::AdvancedSwarf { tolerance, .. }) = self
+        else {
             return None;
         };
         (*tolerance > SWARF_TOLERANCE_MAX)

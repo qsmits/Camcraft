@@ -21,7 +21,10 @@ use crate::machining2d::{RestParams, RestSource};
 /// exactly these.
 pub const FIELDS: [(&str, &str); 5] = [
     ("source", "entered_tool"),
-    ("previous_tool_diameter", "twice this operation's tool diameter, at least 1 mm (12 mm when no tool is known)"),
+    (
+        "previous_tool_diameter",
+        "twice this operation's tool diameter, at least 1 mm (12 mm when no tool is known)",
+    ),
     ("previous_corner_radius", "0"),
     ("previous_stock_to_leave", "0"),
     ("allowance", "0"),
@@ -86,9 +89,15 @@ impl RestEdit {
         let n = now.unwrap_or(d);
         Some(RestParams {
             source: f.source.on(n.source, d.source),
-            previous_tool_diameter: f.previous_tool_diameter.on(n.previous_tool_diameter, d.previous_tool_diameter),
-            previous_corner_radius: f.previous_corner_radius.on(n.previous_corner_radius, d.previous_corner_radius),
-            previous_stock_to_leave: f.previous_stock_to_leave.on(n.previous_stock_to_leave, d.previous_stock_to_leave),
+            previous_tool_diameter: f
+                .previous_tool_diameter
+                .on(n.previous_tool_diameter, d.previous_tool_diameter),
+            previous_corner_radius: f
+                .previous_corner_radius
+                .on(n.previous_corner_radius, d.previous_corner_radius),
+            previous_stock_to_leave: f
+                .previous_stock_to_leave
+                .on(n.previous_stock_to_leave, d.previous_stock_to_leave),
             allowance: f.allowance.on(n.allowance, d.allowance),
         })
     }

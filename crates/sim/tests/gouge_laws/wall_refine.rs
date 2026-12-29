@@ -14,15 +14,25 @@
 //! wall_refine).
 
 use camcraft_sim::cl::{Move, MoveKind};
-use camcraft_sim::geometry::{cube, Point3, Triangle};
-use camcraft_sim::stock_sim::{deviate, refine_walls, simulate, Deviation, Dexel, SimOp, DEV_TOL, WALL_REFINE_REFUSAL};
+use camcraft_sim::geometry::{Point3, Triangle, cube};
+use camcraft_sim::stock_sim::{
+    DEV_TOL, Deviation, Dexel, SimOp, WALL_REFINE_REFUSAL, deviate, refine_walls, simulate,
+};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
 fn feed(from: Point3, to: Point3) -> Move {
-    Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
+    Move {
+        rotary: None,
+        kind: MoveKind::Feed,
+        from,
+        to,
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+    }
 }
 
 /// The stock: x/y -10..10 on 0.625 mm cells (the bore's lattice), centres
@@ -35,8 +45,15 @@ const R: f64 = 3.0;
 
 /// A riser from `wall_x` to x 10 standing to z 20 on a floor at z 5.
 fn part(wall_x: f64) -> Vec<Triangle> {
-    let mut f = cube(p(wall_x, -10.0, 0.0), p(10.0, 10.0, WALL_TOP)).facets.to_vec();
-    f.extend(cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, FLOOR)).facets.iter().copied());
+    let mut f = cube(p(wall_x, -10.0, 0.0), p(10.0, 10.0, WALL_TOP))
+        .facets
+        .to_vec();
+    f.extend(
+        cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, FLOOR))
+            .facets
+            .iter()
+            .copied(),
+    );
     f
 }
 
@@ -46,7 +63,13 @@ fn part(wall_x: f64) -> Vec<Triangle> {
 fn judged(edge_x: f64, facets: &[Triangle]) -> (Deviation, Deviation, usize) {
     let x = edge_x - R;
     let moves = [feed(p(x, -12.0, FLOOR), p(x, 12.0, FLOOR))];
-    let ops = [SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None }];
+    let ops = [SimOp {
+        moves: &moves,
+        radius: R,
+        ball: false,
+        cone: None,
+        corner: None,
+    }];
     let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 25.0, CELL).expect("test block");
     simulate(&mut dex, &ops).expect("program runs");
     let coarse = deviate(&dex, facets, DEV_TOL).expect("verdict");
@@ -62,11 +85,26 @@ fn an_overcut_narrower_than_a_cell_is_a_gouge_after_the_refinement() {
     let wall = COL_X - 0.008;
     let facets = part(wall);
     let (coarse, fine, n) = judged(wall + 0.05, &facets);
-    assert_eq!(coarse.gouge_cells, 0, "the coarse lattice sees no centre past the slack: {:?}", coarse.max_gouge);
-    assert!(n > 0 && fine.gouge_cells == n, "the refinement convicts the wall columns: {n}, {}", fine.gouge_cells);
-    assert!((fine.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-6, "charged the wall's depth: {}", fine.max_gouge);
+    assert_eq!(
+        coarse.gouge_cells, 0,
+        "the coarse lattice sees no centre past the slack: {:?}",
+        coarse.max_gouge
+    );
+    assert!(
+        n > 0 && fine.gouge_cells == n,
+        "the refinement convicts the wall columns: {n}, {}",
+        fine.gouge_cells
+    );
+    assert!(
+        (fine.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-6,
+        "charged the wall's depth: {}",
+        fine.max_gouge
+    );
     let at = fine.max_gouge_at.expect("located");
-    assert!(at.x > wall + DEV_TOL && at.x < wall + 0.05, "located in the overcut band: {at:?}");
+    assert!(
+        at.x > wall + DEV_TOL && at.x < wall + 0.05,
+        "located in the overcut band: {at:?}"
+    );
     assert!(fine.gouge_volume > 0.0, "{}", fine.gouge_volume);
 }
 
@@ -78,17 +116,30 @@ fn an_overcut_between_two_centres_is_a_gouge_after_the_refinement() {
     for wall in [COL_X + 0.1, COL_X - 0.1] {
         let facets = part(wall);
         let (coarse, fine, n) = judged(wall + 0.05, &facets);
-        assert_eq!(coarse.gouge_cells, 0, "wall {wall}: no centre in the band: {:?}", coarse.max_gouge_at);
-        assert!(n > 0 && fine.gouge_cells == n, "wall {wall}: the refinement convicts: {n}, {}", fine.gouge_cells);
+        assert_eq!(
+            coarse.gouge_cells, 0,
+            "wall {wall}: no centre in the band: {:?}",
+            coarse.max_gouge_at
+        );
+        assert!(
+            n > 0 && fine.gouge_cells == n,
+            "wall {wall}: the refinement convicts: {n}, {}",
+            fine.gouge_cells
+        );
         let at = fine.max_gouge_at.expect("located");
-        assert!(at.x > wall + DEV_TOL && at.x < wall + 0.05, "wall {wall}: located in the band: {at:?}");
+        assert!(
+            at.x > wall + DEV_TOL && at.x < wall + 0.05,
+            "wall {wall}: located in the band: {at:?}"
+        );
     }
 }
 
 /// A riser from `wall_x` to x 10, z 0..20, with no floor: the columns
 /// beside it stand in air (a through bore's ring).
 fn riser(wall_x: f64) -> Vec<Triangle> {
-    cube(p(wall_x, -10.0, 0.0), p(10.0, 10.0, WALL_TOP)).facets.to_vec()
+    cube(p(wall_x, -10.0, 0.0), p(10.0, 10.0, WALL_TOP))
+        .facets
+        .to_vec()
 }
 
 #[test]
@@ -99,13 +150,29 @@ fn an_overcut_in_a_cell_whose_centre_is_air_is_a_gouge_after_the_refinement() {
     let wall = COL_X + 0.2;
     let facets = riser(wall);
     let (coarse, fine, n) = judged(wall + 0.05, &facets);
-    assert_eq!(coarse.gouge_cells, 0, "no judged centre in the band: {:?}", coarse.max_gouge_at);
-    assert!(n > 0 && fine.gouge_cells == n, "the refinement convicts the air-centred cells: {n}, {}", fine.gouge_cells);
+    assert_eq!(
+        coarse.gouge_cells, 0,
+        "no judged centre in the band: {:?}",
+        coarse.max_gouge_at
+    );
+    assert!(
+        n > 0 && fine.gouge_cells == n,
+        "the refinement convicts the air-centred cells: {n}, {}",
+        fine.gouge_cells
+    );
     let at = fine.max_gouge_at.expect("located");
-    assert!(at.x > wall + DEV_TOL && at.x < wall + 0.05, "located in the band: {at:?}");
+    assert!(
+        at.x > wall + DEV_TOL && at.x < wall + 0.05,
+        "located in the band: {at:?}"
+    );
     // The same wall finished at nominal stays clean.
     let (_, nominal, m) = judged(wall, &facets);
-    assert_eq!((nominal.gouge_cells, m), (0, 0), "{:?}", nominal.max_gouge_at);
+    assert_eq!(
+        (nominal.gouge_cells, m),
+        (0, 0),
+        "{:?}",
+        nominal.max_gouge_at
+    );
 }
 
 #[test]
@@ -117,7 +184,12 @@ fn a_tool_that_finishes_the_wall_within_tolerance_stays_clean() {
     {
         let facets = part(wall);
         let (coarse, fine, n) = judged(edge, &facets);
-        assert_eq!((coarse.gouge_cells, fine.gouge_cells, n), (0, 0, 0), "edge {edge}: {:?}", fine.max_gouge_at);
+        assert_eq!(
+            (coarse.gouge_cells, fine.gouge_cells, n),
+            (0, 0, 0),
+            "edge {edge}: {:?}",
+            fine.max_gouge_at
+        );
         assert_eq!(coarse, fine, "nothing changed");
     }
 }
@@ -132,7 +204,12 @@ fn a_gouge_the_coarse_verdict_found_is_not_counted_twice() {
     // Only clean columns are read again: the wall's own column line,
     // never the convicted ones.
     assert!(fine.gouge_cells >= coarse.gouge_cells);
-    assert!(fine.gouge_cells <= coarse.gouge_cells + coarse.cells_y, "{} vs {}", fine.gouge_cells, coarse.gouge_cells);
+    assert!(
+        fine.gouge_cells <= coarse.gouge_cells + coarse.cells_y,
+        "{} vs {}",
+        fine.gouge_cells,
+        coarse.gouge_cells
+    );
 }
 
 #[test]
@@ -145,9 +222,25 @@ fn a_program_past_the_budget_is_refused_by_name() {
     let one = feed(p(x, -12.0, FLOOR), p(x, 12.0, FLOOR));
     let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 25.0, CELL).expect("test block");
     let first = [one];
-    simulate(&mut dex, &[SimOp { moves: &first, radius: R, ball: false, cone: None, corner: None }]).expect("runs");
+    simulate(
+        &mut dex,
+        &[SimOp {
+            moves: &first,
+            radius: R,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
+    )
+    .expect("runs");
     let moves = vec![one; 20_000];
-    let ops = [SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None }];
+    let ops = [SimOp {
+        moves: &moves,
+        radius: R,
+        ball: false,
+        cone: None,
+        corner: None,
+    }];
     let mut d = deviate(&dex, &facets, DEV_TOL).expect("verdict");
     let err = refine_walls(&mut d, &dex, &facets, &ops).expect_err("past the budget");
     assert!(err.to_string().contains(WALL_REFINE_REFUSAL), "{err}");
@@ -164,11 +257,30 @@ fn a_budget_refusal_keeps_the_coarse_gouges() {
     let one = feed(p(x, -12.0, FLOOR), p(x, 12.0, FLOOR));
     let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 25.0, CELL).expect("test block");
     let first = [one];
-    simulate(&mut dex, &[SimOp { moves: &first, radius: R, ball: false, cone: None, corner: None }]).expect("runs");
+    simulate(
+        &mut dex,
+        &[SimOp {
+            moves: &first,
+            radius: R,
+            ball: false,
+            cone: None,
+            corner: None,
+        }],
+    )
+    .expect("runs");
     let moves = vec![one; 20_000];
-    let ops = [SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None }];
+    let ops = [SimOp {
+        moves: &moves,
+        radius: R,
+        ball: false,
+        cone: None,
+        corner: None,
+    }];
     let mut d = deviate(&dex, &facets, DEV_TOL).expect("verdict");
-    assert!(d.gouge_cells > 0, "the coarse lattice convicts a 0.8 mm overcut");
+    assert!(
+        d.gouge_cells > 0,
+        "the coarse lattice convicts a 0.8 mm overcut"
+    );
     let before = d.clone();
     let err = refine_walls(&mut d, &dex, &facets, &ops).expect_err("past the budget");
     assert!(err.to_string().contains(WALL_REFINE_REFUSAL), "{err}");
@@ -181,6 +293,9 @@ fn an_empty_program_refines_nothing() {
     let dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 25.0, CELL).expect("test block");
     let mut d = deviate(&dex, &facets, DEV_TOL).expect("verdict");
     let before = d.clone();
-    assert_eq!(refine_walls(&mut d, &dex, &facets, &[]).expect("refinement"), 0);
+    assert_eq!(
+        refine_walls(&mut d, &dex, &facets, &[]).expect("refinement"),
+        0
+    );
     assert_eq!(d, before);
 }

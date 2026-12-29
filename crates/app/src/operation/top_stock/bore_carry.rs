@@ -7,14 +7,16 @@
 
 use std::ops::Range;
 
-use super::super::super::{GenError, Z_TOL};
 use super::super::super::drill_prior::PriorCell;
+use super::super::super::{GenError, Z_TOL};
 use super::super::{CARRIED_STOCK_NOTE, disc, raw_top};
 use super::LevelStock;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
-use crate::machining2d::{BoreHole, BoreParams, BoreStrategy, PassStart, bore_carried, bore_started_ranges};
+use crate::machining2d::{
+    BoreHole, BoreParams, BoreStrategy, PassStart, bore_carried, bore_started_ranges,
+};
 use crate::stock_sim::Columns;
 
 /// One cutting chord of the plain bore plan: XY endpoints, cleared Z, and the
@@ -34,7 +36,12 @@ impl LevelStock<'_> {
     /// hole cleared keeps its short feed. A helical bore starts over the
     /// top of the whole stock already. Where the raised plan is refused,
     /// the plain plan stays with a note, and the rapid law blocks it.
-    pub fn bore(&self, p: &BoreParams, start: PassStart, prior: &mut PriorCell) -> Result<(Toolpath, Option<f64>), GenError> {
+    pub fn bore(
+        &self,
+        p: &BoreParams,
+        start: PassStart,
+        prior: &mut PriorCell,
+    ) -> Result<(Toolpath, Option<f64>), GenError> {
         let (mut plain, ranges) = bore_started_ranges(p, start)?;
         if p.strategy != BoreStrategy::Rings || !(self.upright && self.boxed) {
             return Ok((plain, None));
@@ -264,28 +271,47 @@ mod tests {
     #[test]
     fn sloped_move_credits_shallower_z_on_span_and_deeper_z_at_deep_end() {
         // Sloped cut from (0, 0, 20) down to (10, 0, 10) with tool_r = 4.
-        let mv = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 20.0), Point3::new(10.0, 0.0, 10.0), Some(300.0));
+        let mv = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 20.0),
+            Point3::new(10.0, 0.0, 10.0),
+            Some(300.0),
+        );
         let path = Toolpath::new(vec![mv]);
         let cuts = extract_cuts(&path, 0.01);
         let (foot_r, tool_r) = (3.99, 4.0);
         // Midpoint (5, 0) lies on the sloped span, not inside the deep-end disc:
         // must credit the shallower Z (20.0), never the deeper Z (10.0).
         let mid = own_surface_before(&cuts, 1, Point2::new(5.0, 0.0), foot_r, tool_r);
-        assert!((mid - 20.0).abs() < 1e-9, "sloped span must credit shallower Z20, got {mid}");
+        assert!(
+            (mid - 20.0).abs() < 1e-9,
+            "sloped span must credit shallower Z20, got {mid}"
+        );
         // Deep endpoint (10, 0) has its full tool footprint cleared by the deep-end disc:
         // must credit the deeper Z (10.0).
         let deep = own_surface_before(&cuts, 1, Point2::new(10.0, 0.0), foot_r, tool_r);
-        assert!((deep - 10.0).abs() < 1e-9, "deep-end disc must credit deeper Z10, got {deep}");
+        assert!(
+            (deep - 10.0).abs() < 1e-9,
+            "deep-end disc must credit deeper Z10, got {deep}"
+        );
     }
 
     #[test]
     fn own_surface_before_checks_full_footprint_not_centre_alone() {
         // Cut at (3.5, 0) with tool_r = 4 clears centre (0, 0) to Z10,
         // but leaves the far rim at (-3.99, 0) uncleared (dist 7.49 > 4).
-        let mv = Move::new(MoveKind::Feed, Point3::new(3.5, 0.0, 10.0), Point3::new(3.5, 0.0, 10.0), Some(300.0));
+        let mv = Move::new(
+            MoveKind::Feed,
+            Point3::new(3.5, 0.0, 10.0),
+            Point3::new(3.5, 0.0, 10.0),
+            Some(300.0),
+        );
         let path = Toolpath::new(vec![mv]);
         let cuts = extract_cuts(&path, 0.01);
         let z = own_surface_before(&cuts, 1, Point2::new(0.0, 0.0), 3.99, 4.0);
-        assert!(z.is_infinite(), "partial footprint overlap must not clear rapid, got {z}");
+        assert!(
+            z.is_infinite(),
+            "partial footprint overlap must not clear rapid, got {z}"
+        );
     }
 }

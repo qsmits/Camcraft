@@ -17,8 +17,8 @@ use camcraft_app::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_app::geometry::Point3;
 use camcraft_app::machine::parse_mch;
 use camcraft_app::operation::CoolantMode;
-use camcraft_app::post::{self, cnc, dump, engine, Dump};
-use camcraft_app::probing::{probe_cycle, ProbeDir, ProbeMode, ProbeParams};
+use camcraft_app::post::{self, Dump, cnc, dump, engine};
+use camcraft_app::probing::{ProbeDir, ProbeMode, ProbeParams, probe_cycle};
 use std::path::Path;
 
 /// Every built-in mill post, the machine file it is posted against and
@@ -38,8 +38,12 @@ const MILL_POSTS: &[(&str, &str, &str)] = &[
 const COOLANT_WORDS: &[&str] = &["M7", "M07", "M8", "M08", "M88", "M89", "M9", "M09"];
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
-    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
+    std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 /// The shipped machine file as a post sees it: a script-shaped file
@@ -54,8 +58,13 @@ fn machine(stem: &str) -> serde_json::Value {
     } else {
         post::machine::mirror(&parse_mch(&text).expect("machine parses"))
     };
-    let cs = v.pointer("/kinematics/static/head/toolStation/coolants").and_then(|c| c.as_array());
-    assert!(cs.is_some_and(|c| !c.is_empty()), "{stem}: the posted machine states coolants: {v}");
+    let cs = v
+        .pointer("/kinematics/static/head/toolStation/coolants")
+        .and_then(|c| c.as_array());
+    assert!(
+        cs.is_some_and(|c| !c.is_empty()),
+        "{stem}: the posted machine states coolants: {v}"
+    );
     v
 }
 
@@ -94,7 +103,11 @@ fn post_with(stem: &str, mch: &serde_json::Value, stream: &str) -> engine::PostO
 fn coolant_words(prog: &str) -> Vec<String> {
     prog.lines()
         .filter(|l| !(l.trim_start().starts_with('(') || l.trim_start().starts_with(';')))
-        .flat_map(|l| l.split_whitespace().map(|w| w.trim_end_matches('*').to_string()).collect::<Vec<_>>())
+        .flat_map(|l| {
+            l.split_whitespace()
+                .map(|w| w.trim_end_matches('*').to_string())
+                .collect::<Vec<_>>()
+        })
         .filter(|w| COOLANT_WORDS.contains(&w.as_str()))
         .collect()
 }
@@ -104,16 +117,28 @@ fn a_probe_section_starts_no_coolant_on_a_machine_that_states_coolants() {
     for &(stem, mch, _) in MILL_POSTS {
         let out = post_with(stem, &machine(mch), &stream(0.0, CoolantMode::Flood));
         let words = coolant_words(&out.program);
-        assert!(words.is_empty(), "{stem} on {mch}: a probe section posts coolant {words:?}:\n{}", out.program);
+        assert!(
+            words.is_empty(),
+            "{stem} on {mch}: a probe section posts coolant {words:?}:\n{}",
+            out.program
+        );
     }
 }
 
 #[test]
 fn a_probe_section_starts_no_coolant_without_a_machine() {
     for &(stem, _, _) in MILL_POSTS {
-        let out = post_with(stem, &serde_json::Value::Null, &stream(0.0, CoolantMode::Flood));
+        let out = post_with(
+            stem,
+            &serde_json::Value::Null,
+            &stream(0.0, CoolantMode::Flood),
+        );
         let words = coolant_words(&out.program);
-        assert!(words.is_empty(), "{stem}: a machine-less probe section posts coolant {words:?}:\n{}", out.program);
+        assert!(
+            words.is_empty(),
+            "{stem}: a machine-less probe section posts coolant {words:?}:\n{}",
+            out.program
+        );
     }
 }
 
@@ -124,10 +149,18 @@ fn a_probe_section_starts_no_coolant_without_a_machine() {
 #[test]
 fn a_probe_section_ignores_an_explicit_coolant_ask() {
     for &(stem, mch, _) in MILL_POSTS.iter().filter(|p| p.0 != "tormach") {
-        for ask in [CoolantMode::Mist, CoolantMode::Air, CoolantMode::ThroughTool] {
+        for ask in [
+            CoolantMode::Mist,
+            CoolantMode::Air,
+            CoolantMode::ThroughTool,
+        ] {
             let out = post_with(stem, &machine(mch), &stream(0.0, ask));
             let words = coolant_words(&out.program);
-            assert!(words.is_empty(), "{stem}: a probe section asking {ask:?} posts coolant {words:?}:\n{}", out.program);
+            assert!(
+                words.is_empty(),
+                "{stem}: a probe section asking {ask:?} posts coolant {words:?}:\n{}",
+                out.program
+            );
             assert!(
                 !out.warnings.iter().any(|w| w.contains("coolant")),
                 "{stem}: a probe section's {ask:?} ask is refused: {:?}",
@@ -142,11 +175,24 @@ fn a_probe_section_ignores_an_explicit_coolant_ask() {
 #[test]
 fn a_cutting_section_still_starts_its_coolant() {
     for &(stem, mch, on) in MILL_POSTS {
-        let ask = if stem == "carvera" { CoolantMode::Air } else { CoolantMode::Flood };
+        let ask = if stem == "carvera" {
+            CoolantMode::Air
+        } else {
+            CoolantMode::Flood
+        };
         let out = post_with(stem, &machine(mch), &stream(8000.0, ask));
         let words = coolant_words(&out.program);
-        assert!(words.iter().any(|w| w == on), "{stem}: a cutting section posts no {on} ({:?}):\n{}", out.warnings, out.program);
-        assert!(words.iter().any(|w| w == "M9"), "{stem}: a cutting section posts no M9:\n{}", out.program);
+        assert!(
+            words.iter().any(|w| w == on),
+            "{stem}: a cutting section posts no {on} ({:?}):\n{}",
+            out.warnings,
+            out.program
+        );
+        assert!(
+            words.iter().any(|w| w == "M9"),
+            "{stem}: a cutting section posts no M9:\n{}",
+            out.program
+        );
     }
 }
 
@@ -182,14 +228,24 @@ fn a_bore_centre_probe_posts_no_coolant_on_doosan_dnm() {
         clearance_z: 50.0,
         retract_z: 50.0,
         wcs: 1,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5 }),
+        probe_result: Some(post::probe_rec::ProbeResult {
+            set_wcs: Some(1),
+            tol_mm: 0.5,
+        }),
         ..Dump::default()
     };
     let s = cnc::serialize(&dump(&t, &d));
-    assert!(s.contains("TOUCH"), "the stream carries touch records:\n{s}");
+    assert!(
+        s.contains("TOUCH"),
+        "the stream carries touch records:\n{s}"
+    );
     for mch in [serde_json::Value::Null, machine("doosan-dnm")] {
         let out = post_with("doosan-dnm", &mch, &s);
         let words = coolant_words(&out.program);
-        assert!(words.is_empty(), "doosan-dnm: the bore probe posts coolant {words:?}:\n{}", out.program);
+        assert!(
+            words.is_empty(),
+            "doosan-dnm: the bore probe posts coolant {words:?}:\n{}",
+            out.program
+        );
     }
 }

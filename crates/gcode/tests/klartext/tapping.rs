@@ -82,7 +82,10 @@ fn klartext_cycle_207_needs_a_spindle_speed_at_the_call() {
             "CYCL DEF 207 RIGID TAPPING NEW Q200=1 Q201=-8 Q239=1 Q203=0 Q204=1",
             "CYCL CALL",
         ]));
-        assert!(matches!(e, GcodeError::InvalidCycle { line: 5, .. }), "{tool}: {e}");
+        assert!(
+            matches!(e, GcodeError::InvalidCycle { line: 5, .. }),
+            "{tool}: {e}"
+        );
         assert!(e.to_string().contains("block 4:"), "{e}");
     }
 }
@@ -107,7 +110,10 @@ fn klartext_tapping_cycle_definitions_are_checked_by_name_and_block() {
     ];
     for line in cases {
         let e = refusal(&pgm(&[line]));
-        assert!(matches!(e, GcodeError::InvalidCycle { line: 2, .. }), "{line}: {e}");
+        assert!(
+            matches!(e, GcodeError::InvalidCycle { line: 2, .. }),
+            "{line}: {e}"
+        );
         assert!(e.to_string().contains("block 1:"), "{e}");
     }
     // Bad feed and dwell values are refused on the definition line.
@@ -157,8 +163,14 @@ fn klartext_cycle_32_is_checked_and_leaves_the_path_unchanged() {
         "CYCL DEF 32.0 TOLERANCE",
         "CYCL DEF 32.1",
     ]));
-    let a: Vec<_> = moves(&plain).into_iter().map(|m| (m.kind, m.to, m.feed)).collect();
-    let b: Vec<_> = moves(&smoothed).into_iter().map(|m| (m.kind, m.to, m.feed)).collect();
+    let a: Vec<_> = moves(&plain)
+        .into_iter()
+        .map(|m| (m.kind, m.to, m.feed))
+        .collect();
+    let b: Vec<_> = moves(&smoothed)
+        .into_iter()
+        .map(|m| (m.kind, m.to, m.feed))
+        .collect();
     assert_eq!(a, b);
     assert!(smoothed.dwells.is_empty() && smoothed.stops.is_empty());
 }
@@ -174,7 +186,11 @@ fn klartext_sub_block_cycles_must_be_complete_and_in_order() {
         &["CYCL DEF 9.0 DWELL TIME", "CYCL DEF 9.1"],
         &["CYCL DEF 9.0 DWELL 1"],
         &["CYCL DEF 32.0 TOLERANCE", "CYCL DEF 32.2 HSC-MODE:0"],
-        &["CYCL DEF 32.0 TOLERANCE", "CYCL DEF 32.1 T0.01", "CYCL DEF 32.2 HSC-MODE:2"],
+        &[
+            "CYCL DEF 32.0 TOLERANCE",
+            "CYCL DEF 32.1 T0.01",
+            "CYCL DEF 32.2 HSC-MODE:2",
+        ],
     ];
     for body in syntax {
         let e = refusal(&pgm(body));
@@ -185,8 +201,16 @@ fn klartext_sub_block_cycles_must_be_complete_and_in_order() {
         &["CYCL DEF 9.0 DWELL TIME", "CYCL DEF 9.1 DWELL -1"],
         &["CYCL DEF 32.0 TOLERANCE", "CYCL DEF 32.1 T-0.1"],
         &["CYCL DEF 32.0 TOLERANCE", "CYCL DEF 32.1 X5"],
-        &["CYCL DEF 32.0 TOLERANCE", "CYCL DEF 32.1 T0.01", "CYCL DEF 32.2 HSC-MODE:0 TA400"],
-        &["CYCL DEF 32.0 TOLERANCE", "CYCL DEF 32.1 T0.01", "CYCL DEF 32.2 HSC-MODE:0 Q5"],
+        &[
+            "CYCL DEF 32.0 TOLERANCE",
+            "CYCL DEF 32.1 T0.01",
+            "CYCL DEF 32.2 HSC-MODE:0 TA400",
+        ],
+        &[
+            "CYCL DEF 32.0 TOLERANCE",
+            "CYCL DEF 32.1 T0.01",
+            "CYCL DEF 32.2 HSC-MODE:0 Q5",
+        ],
     ];
     for body in other {
         let e = refusal(&pgm(body));

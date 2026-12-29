@@ -15,7 +15,7 @@
 
 use camcraft_sim::cl::{ArcMove, Move, MoveKind, arc_chords};
 use camcraft_sim::geo2d::Point2;
-use camcraft_sim::geometry::{cube, Point3};
+use camcraft_sim::geometry::{Point3, cube};
 use camcraft_sim::stock_sim::envelope_scan;
 
 const R: f64 = 3.0;
@@ -41,10 +41,16 @@ fn a_ball_rolled_round_an_outside_corner_reads_no_gouge() {
     // The box's vertical edge at (10, 10) IS the arc's centre: every
     // ball of the quarter turn stands exactly `R` from it. The chords'
     // midpoints stood a sagitta (up to TOL/4) nearer - a phantom gouge.
-    let model = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
+    let model = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0))
+        .facets
+        .to_vec();
     let m = arc(10.0, 10.0, R, 0.0, std::f64::consts::FRAC_PI_2, 5.0 - R);
     let rep = envelope_scan(&model, &[m], R, TOL).expect("scan");
-    assert!(rep.gouge_mm < 1e-9, "a tangent corner ride reads {} mm of gouge", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm < 1e-9,
+        "a tangent corner ride reads {} mm of gouge",
+        rep.gouge_mm
+    );
 }
 
 #[test]
@@ -58,12 +64,26 @@ fn a_wall_the_true_arc_dips_into_reads_the_dip() {
     let max_step = 2.0 * (1.0 - ct / rad).acos();
     let s = 0.95 * max_step;
     let m = arc(ox, oy, rad, -0.5 * s, s, 5.0 - R);
-    let one = arc_chords(Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y), m.arc.expect("arc"), ct);
+    let one = arc_chords(
+        Point2::new(m.from.x, m.from.y),
+        Point2::new(m.to.x, m.to.y),
+        m.arc.expect("arc"),
+        ct,
+    );
     assert_eq!(one.len(), 1, "the fixture spans one chord");
     let sag = rad * (1.0 - (0.5 * s).cos());
     let dip = 0.5 * sag;
     let wall = ox + rad + R - dip;
-    let model = cube(Point3::new(wall, -20.0, 0.0), Point3::new(wall + 10.0, 20.0, 10.0)).facets.to_vec();
+    let model = cube(
+        Point3::new(wall, -20.0, 0.0),
+        Point3::new(wall + 10.0, 20.0, 10.0),
+    )
+    .facets
+    .to_vec();
     let rep = envelope_scan(&model, &[m], R, TOL).expect("scan");
-    assert!((rep.gouge_mm - dip).abs() < 1e-7, "the dip reads {} mm, want {dip}", rep.gouge_mm);
+    assert!(
+        (rep.gouge_mm - dip).abs() < 1e-7,
+        "the dip reads {} mm, want {dip}",
+        rep.gouge_mm
+    );
 }

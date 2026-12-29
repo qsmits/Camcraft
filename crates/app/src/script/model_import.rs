@@ -33,8 +33,14 @@ pub(super) fn land(
             picks: None,
         });
     }
-    let links = crate::model_source::linked_models_at(env.session.world(), path, env.session.path())
-        .map_err(|error| format!("cannot resolve linked model path {}: {error}", path.display()))?;
+    let links =
+        crate::model_source::linked_models_at(env.session.world(), path, env.session.path())
+            .map_err(|error| {
+                format!(
+                    "cannot resolve linked model path {}: {error}",
+                    path.display()
+                )
+            })?;
     let requested_linked_name =
         given_name.is_some_and(|requested| links.iter().any(|(linked, _)| linked == requested));
     let linked = if given_name.is_none() || requested_linked_name {

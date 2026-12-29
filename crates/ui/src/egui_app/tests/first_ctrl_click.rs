@@ -33,10 +33,17 @@ fn click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2, m: Modifiers) {
     h.input_mut().events.push(Event::PointerMoved(p));
     h.run();
     for pressed in [true, false] {
-        h.input_mut().events.push(Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: m });
+        h.input_mut().events.push(Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: m,
+        });
         h.run();
     }
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
+    h.input_mut()
+        .events
+        .push(Event::ModifiersChanged(Modifiers::NONE));
     h.run_steps(2);
 }
 
@@ -56,8 +63,13 @@ fn harness() -> Harness<'static, ShellUi> {
     {
         let st = &mut h.state_mut().state;
         let far = Point3::new(X0 + SIZE, SIZE, TOP);
-        st.history.execute(&st.world, ImportModel::from_mesh("box", cube(Point3::new(X0, 0.0, 0.0), far)));
-        let seed = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("seed op");
+        st.history.execute(
+            &st.world,
+            ImportModel::from_mesh("box", cube(Point3::new(X0, 0.0, 0.0), far)),
+        );
+        let seed = model::find_by_name(&st.world, "Contour1")
+            .and_then(|e| model::operation_of(&st.world, &e))
+            .expect("seed op");
         st.pending.push_back(CommandKind::CreateOperation {
             name: "Op2".into(),
             tool: seed.tool.clone(),
@@ -70,7 +82,8 @@ fn harness() -> Harness<'static, ShellUi> {
     h.run();
     let st = &mut h.state_mut().state;
     st.geo_pick = GeoPick::Edge;
-    st.cam = crate::viewport::Camera::frame([X0 + SIZE * 0.5, SIZE * 0.5, TOP * 0.5], 30.0).toward([0.5, -0.6, 0.62]);
+    st.cam = crate::viewport::Camera::frame([X0 + SIZE * 0.5, SIZE * 0.5, TOP * 0.5], 30.0)
+        .toward([0.5, -0.6, 0.62]);
     h.run();
     h
 }
@@ -82,15 +95,33 @@ fn the_first_ctrl_click_adds_the_edge_under_the_first_one() {
     let top = px_of(h.state(), [mid, 0.0, TOP]);
     click(&mut h, top, Modifiers::NONE);
     let one = picks(&h);
-    assert_eq!(one.len(), 1, "a plain click takes one edge: {one:?} / {}", h.state().state.status);
+    assert_eq!(
+        one.len(),
+        1,
+        "a plain click takes one edge: {one:?} / {}",
+        h.state().state.status
+    );
     let under = px_of(h.state(), [mid, 0.0, 0.0]);
     click(&mut h, under, Modifiers::COMMAND);
     let two = picks(&h);
-    assert_eq!(two.len(), 2, "the first Ctrl+click adds the second edge: {two:?} / {}", h.state().state.status);
+    assert_eq!(
+        two.len(),
+        2,
+        "the first Ctrl+click adds the second edge: {two:?} / {}",
+        h.state().state.status
+    );
     assert_eq!(two[0], one[0], "the first pick stays");
     assert_ne!(two[1], one[0], "the second pick is the other edge");
-    assert_eq!(h.query_all_by_label("×").count(), 2, "one list row for each edge");
-    assert_eq!(h.state().state.geo_chips().len(), 2, "one chip for each edge");
+    assert_eq!(
+        h.query_all_by_label("×").count(),
+        2,
+        "one list row for each edge"
+    );
+    assert_eq!(
+        h.state().state.geo_chips().len(),
+        2,
+        "one chip for each edge"
+    );
     // The add was one undoable command: undo takes exactly it back.
     let st = &mut h.state_mut().state;
     assert!(st.history.undo(&st.world));
@@ -103,11 +134,25 @@ fn a_plain_click_takes_an_upright_edge_and_ctrl_click_adds_to_it() {
     let upright = px_of(h.state(), [X0 + SIZE, 0.0, TOP * 0.5]);
     click(&mut h, upright, Modifiers::NONE);
     let one = picks(&h);
-    assert_eq!(one.len(), 1, "an upright edge is a pick: {one:?} / {}", h.state().state.status);
+    assert_eq!(
+        one.len(),
+        1,
+        "an upright edge is a pick: {one:?} / {}",
+        h.state().state.status
+    );
     let top = px_of(h.state(), [X0 + SIZE * 0.5, 0.0, TOP]);
     click(&mut h, top, Modifiers::COMMAND);
     let two = picks(&h);
-    assert_eq!(two.len(), 2, "Ctrl+click adds, it does not swap: {two:?} / {}", h.state().state.status);
+    assert_eq!(
+        two.len(),
+        2,
+        "Ctrl+click adds, it does not swap: {two:?} / {}",
+        h.state().state.status
+    );
     assert_eq!(two[0], one[0], "the first pick stays");
-    assert_eq!(h.query_all_by_label("×").count(), 2, "one list row for each edge");
+    assert_eq!(
+        h.query_all_by_label("×").count(),
+        2,
+        "one list row for each edge"
+    );
 }

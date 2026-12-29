@@ -15,7 +15,7 @@ use crate::machining2d::GenError;
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
 use super::rotary_flow_emit::Emitter;
-use super::rotary_flow_ramp::{seam_link, SeamLink};
+use super::rotary_flow_ramp::{SeamLink, seam_link};
 use super::rotary_flow_unwrap::{Basis, Unwrapped};
 use super::rotary_ladder::Air;
 use super::rotary_lead_drive::Leads;
@@ -139,8 +139,19 @@ fn seam(
     let last = cur.last()?;
     let i_prev = f.start + e - 1;
     match seam_link(
-        f.ax, f.basis, f.facets, f.boxes, f.a, f.b, i_prev, f.count,
-        (forward[e - 1], forward[e]), f.cell, f.r, f.tol_chord, f.drop,
+        f.ax,
+        f.basis,
+        f.facets,
+        f.boxes,
+        f.a,
+        f.b,
+        i_prev,
+        f.count,
+        (forward[e - 1], forward[e]),
+        f.cell,
+        f.r,
+        f.tol_chord,
+        f.drop,
     ) {
         SeamLink::Ramp {
             centers: ramp,

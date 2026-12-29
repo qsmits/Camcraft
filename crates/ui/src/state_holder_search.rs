@@ -42,7 +42,12 @@ impl HolderHits {
 
 /// The input: the text, the taper pick and the two row lists (kept, so
 /// that an address is never reused while it is a key).
-type Key = (String, Option<String>, Rc<Vec<HolderItem>>, Rc<Vec<ComponentRow>>);
+type Key = (
+    String,
+    Option<String>,
+    Rc<Vec<HolderItem>>,
+    Rc<Vec<ComponentRow>>,
+);
 
 fn same(a: &Key, b: &Key) -> bool {
     a.0 == b.0 && a.1 == b.1 && Rc::ptr_eq(&a.2, &b.2) && Rc::ptr_eq(&a.3, &b.3)
@@ -66,7 +71,9 @@ fn matches(item: &HolderItem, terms: &[String]) -> bool {
         let plain = t.trim_end_matches("mm");
         item.words.contains(t.as_str())
             || plain != t.as_str() && item.words.contains(&format!("{plain} mm"))
-            || plain.parse::<f64>().is_ok_and(|v| v.is_finite() && v >= item.from - 1e-9 && v <= item.to + 1e-9)
+            || plain
+                .parse::<f64>()
+                .is_ok_and(|v| v.is_finite() && v >= item.from - 1e-9 && v <= item.to + 1e-9)
     })
 }
 
@@ -79,7 +86,12 @@ pub fn holder_hits(
     user: &Rc<Vec<ComponentRow>>,
     user_item: impl Fn(&ComponentRow) -> Option<HolderItem>,
 ) -> Rc<HolderHits> {
-    let key: Key = (query.to_owned(), taper.map(str::to_owned), Rc::clone(library), Rc::clone(user));
+    let key: Key = (
+        query.to_owned(),
+        taper.map(str::to_owned),
+        Rc::clone(library),
+        Rc::clone(user),
+    );
     KEPT.with(|k| {
         let mut k = k.borrow_mut();
         if let Some((kk, hits)) = k.as_ref()
@@ -90,13 +102,29 @@ pub fn holder_hits(
         SEARCHES.with(|s| s.set(s.get().saturating_add(1)));
         let terms: Vec<String> = crate::egui_app::tool_library_dialog::search::terms(query);
         let in_taper = |i: &HolderItem| taper.is_none_or(|t| i.taper == t);
-        let lib: Vec<usize> = library.iter().enumerate().filter(|(_, i)| in_taper(i)).map(|(n, _)| n).collect();
-        let users: Vec<(usize, HolderItem)> = user.iter().enumerate().filter_map(|(n, r)| user_item(r).map(|i| (n, i))).collect();
+        let lib: Vec<usize> = library
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| in_taper(i))
+            .map(|(n, _)| n)
+            .collect();
+        let users: Vec<(usize, HolderItem)> = user
+            .iter()
+            .enumerate()
+            .filter_map(|(n, r)| user_item(r).map(|i| (n, i)))
+            .collect();
         let hits = Rc::new(HolderHits {
             library_total: lib.len(),
             user_total: users.len(),
-            library: lib.into_iter().filter(|n| library.get(*n).is_some_and(|i| matches(i, &terms))).collect(),
-            user: users.iter().filter(|(_, i)| matches(i, &terms)).map(|(n, _)| *n).collect(),
+            library: lib
+                .into_iter()
+                .filter(|n| library.get(*n).is_some_and(|i| matches(i, &terms)))
+                .collect(),
+            user: users
+                .iter()
+                .filter(|(_, i)| matches(i, &terms))
+                .map(|(n, _)| *n)
+                .collect(),
         });
         *k = Some((key, Rc::clone(&hits)));
         hits

@@ -12,10 +12,12 @@ use flecs_ecs::prelude::World;
 
 use super::tool_gate;
 use super::tool_law::cutting_radius;
-use super::{free_name_avoiding, holes_of, seed_for_tool, seed_params, KindInfo, OpParams, OpType, SrcRef};
+use super::{
+    KindInfo, OpParams, OpType, SrcRef, free_name_avoiding, holes_of, seed_for_tool, seed_params,
+};
 use crate::commands::{BatchCommand, Command, CreateOperation};
 use crate::drilling::{
-    classify_hole, group_holes, CycleChoice, Hole, HoleGroup, HoleType, TAP_MATCH_TOL,
+    CycleChoice, Hole, HoleGroup, HoleType, TAP_MATCH_TOL, classify_hole, group_holes,
 };
 use crate::model;
 use crate::tools::{Tool, ToolKind};
@@ -66,9 +68,9 @@ impl HoleOpKind {
             return Self::Drill;
         }
         let tools = document_tools(world);
-        let has_matching_tap = tools
-            .iter()
-            .any(|(_, t)| t.kind == ToolKind::Tap && tap_match_distance(t, group.diameter) <= TAP_MATCH_TOL);
+        let has_matching_tap = tools.iter().any(|(_, t)| {
+            t.kind == ToolKind::Tap && tap_match_distance(t, group.diameter) <= TAP_MATCH_TOL
+        });
         let has_fitting_thread_mill = tools.iter().any(|(_, t)| {
             matches!(t.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle)
                 && t.diameter.is_finite()
@@ -102,8 +104,11 @@ impl HoleFilter {
     /// True when `diameter` falls within `[min_diameter, max_diameter]`.
     #[must_use]
     pub fn matches_diameter(&self, diameter: f64) -> bool {
-        self.min_diameter.is_none_or(|min_d| diameter + 1e-6 >= min_d)
-            && self.max_diameter.is_none_or(|max_d| diameter - 1e-6 <= max_d)
+        self.min_diameter
+            .is_none_or(|min_d| diameter + 1e-6 >= min_d)
+            && self
+                .max_diameter
+                .is_none_or(|max_d| diameter - 1e-6 <= max_d)
     }
 
     /// Keep only radial cross holes matching diameter and optional [`HoleType`].
@@ -111,7 +116,11 @@ impl HoleFilter {
     pub fn matches_cross(&self, hole: &crate::drilling::CrossHole) -> bool {
         self.matches_diameter(2.0 * hole.radius)
             && self.hole_type.is_none_or(|want| {
-                want == if hole.through { HoleType::Through } else { HoleType::Blind }
+                want == if hole.through {
+                    HoleType::Through
+                } else {
+                    HoleType::Blind
+                }
             })
     }
 
@@ -119,7 +128,9 @@ impl HoleFilter {
     #[must_use]
     pub fn matches(&self, hole: &Hole, tap_diameters: &[f64]) -> bool {
         self.matches_diameter(2.0 * hole.radius)
-            && self.hole_type.is_none_or(|want| classify_hole(hole, tap_diameters) == want)
+            && self
+                .hole_type
+                .is_none_or(|want| classify_hole(hole, tap_diameters) == want)
     }
 }
 
@@ -242,8 +253,13 @@ pub fn pick_tool_for_hole_group(
                         model::find_by_name(world, name)
                             .and_then(|e| model::tool_of(world, &e))
                             .is_some_and(|t| {
-                                !matches!(t.kind, ToolKind::Tap | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::CenterDrill)
-                                    && t.diameter.is_finite()
+                                !matches!(
+                                    t.kind,
+                                    ToolKind::Tap
+                                        | ToolKind::Taper
+                                        | ToolKind::SpotDrill
+                                        | ToolKind::CenterDrill
+                                ) && t.diameter.is_finite()
                                     && t.diameter > 0.0
                                     && t.diameter <= max_dia
                             })
@@ -289,7 +305,9 @@ pub fn plan_hole_group_operation(
     ov: &GroupOverride,
     reserved: &mut Vec<String>,
 ) -> Result<PlannedHoleOp, String> {
-    let op_kind = ov.op_kind.unwrap_or_else(|| HoleOpKind::default_for(world, group));
+    let op_kind = ov
+        .op_kind
+        .unwrap_or_else(|| HoleOpKind::default_for(world, group));
     let tool = match &ov.tool {
         Some(t) => t.clone(),
         None => pick_tool_for_hole_group(world, group, op_kind).ok_or_else(|| {
@@ -310,7 +328,8 @@ pub fn plan_hole_group_operation(
         }
         // #6882: the one free-name rule; the batch reserves each name it
         // plans, inside one undo step.
-        None => free_name_avoiding(world, op_kind.label(), reserved).ok_or_else(|| format!("no free name for {}", op_kind.label()))?,
+        None => free_name_avoiding(world, op_kind.label(), reserved)
+            .ok_or_else(|| format!("no free name for {}", op_kind.label()))?,
     };
     let mut params = seed_params(op_kind.op_type() as usize);
     if let Some(t) = model::find_by_name(world, &tool).and_then(|e| model::tool_of(world, &e)) {
@@ -328,10 +347,20 @@ pub fn plan_hole_group_operation(
         OpParams::Thread { holes, .. } => {
             *holes = group.holes.clone();
         }
-        _ => return Err(format!("unsupported hole operation kind '{}'", op_kind.label())),
+        _ => {
+            return Err(format!(
+                "unsupported hole operation kind '{}'",
+                op_kind.label()
+            ));
+        }
     }
     // #6374: a replaced thread keeps its nominal size (the groups are read in the active setup).
-    crate::thread_callout_ops::take_thread_radii(world, src, crate::setup::active(world).as_deref(), &mut params);
+    crate::thread_callout_ops::take_thread_radii(
+        world,
+        src,
+        crate::setup::active(world).as_deref(),
+        &mut params,
+    );
     reserved.push(name.clone());
     Ok(PlannedHoleOp {
         name,
@@ -377,7 +406,10 @@ pub fn create_hole_group_batch(
     for cmd in built.iter().rev() {
         cmd.invert(world);
     }
-    let cmds: Vec<Box<dyn Command>> = built.into_iter().map(|c| Box::new(c) as Box<dyn Command>).collect();
+    let cmds: Vec<Box<dyn Command>> = built
+        .into_iter()
+        .map(|c| Box::new(c) as Box<dyn Command>)
+        .collect();
     Ok(BatchCommand::new("Create hole operations", cmds))
 }
 

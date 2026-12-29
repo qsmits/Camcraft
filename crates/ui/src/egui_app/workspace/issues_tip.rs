@@ -18,7 +18,10 @@ pub(crate) const NAME: &str = "What the Issues pill counts";
 /// The tooltip text: the title of each row of the card, one to a line.
 /// Empty when the card has no row.
 pub(crate) fn text(rows: &[IssueRow]) -> String {
-    rows.iter().map(IssueRow::title).collect::<Vec<_>>().join("\n")
+    rows.iter()
+        .map(IssueRow::title)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The most lines that the hover tooltip shows (#6185): a project with many
@@ -59,13 +62,20 @@ pub(super) fn show(ctx: &egui::Context, pill: Rect, tip: &str) {
             });
             // The area is click-through (the pill keeps every click), so
             // the hover is read from the pointer, not from the widget.
-            let over = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| pill.contains(p));
+            let over = ctx
+                .input(|i| i.pointer.hover_pos())
+                .is_some_and(|p| pill.contains(p));
             if over || r.has_focus() {
-                egui::Tooltip::always_open(ctx.clone(), r.layer_id, r.id, egui::PopupAnchor::ParentRect(pill))
-                    .show(|ui| {
-                        ui.set_max_width(MAX_WIDTH);
-                        ui.add(egui::Label::new(capped(tip)).wrap());
-                    });
+                egui::Tooltip::always_open(
+                    ctx.clone(),
+                    r.layer_id,
+                    r.id,
+                    egui::PopupAnchor::ParentRect(pill),
+                )
+                .show(|ui| {
+                    ui.set_max_width(MAX_WIDTH);
+                    ui.add(egui::Label::new(capped(tip)).wrap());
+                });
             }
         });
     // A click on the pill raises the kit's area: stay above it.

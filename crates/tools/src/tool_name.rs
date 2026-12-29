@@ -19,7 +19,8 @@ pub enum Named {
 /// U+2029 PARAGRAPH SEPARATOR, which end a line too (#8065).
 #[must_use]
 pub fn has_refused_character(name: &str) -> bool {
-    name.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    name.chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
 }
 
 /// Why `name` cannot be the name of a `what`: it
@@ -32,8 +33,12 @@ pub fn refusal_of(what: Named, name: &str) -> Option<String> {
         Named::Setup => "setup",
         Named::Operation => "operation",
     };
-    has_refused_character(name)
-        .then(|| format!("{word} name '{}' has a control character", name.escape_debug()))
+    has_refused_character(name).then(|| {
+        format!(
+            "{word} name '{}' has a control character",
+            name.escape_debug()
+        )
+    })
 }
 
 /// Why a stored entity cannot have the name `name`: no name, or the
@@ -41,9 +46,18 @@ pub fn refusal_of(what: Named, name: &str) -> Option<String> {
 #[must_use]
 pub fn stored_refusal_of(what: Named, name: &str) -> Option<String> {
     let (unnamed, places) = match what {
-        Named::Tool => ("a tool entity must be named", "in the tool and in each operation that uses it"),
-        Named::Setup => ("a setup entity must be named", "in the setup and in each place that names it"),
-        Named::Operation => ("an operation entity must be named", "in the operation and in each place that names it"),
+        Named::Tool => (
+            "a tool entity must be named",
+            "in the tool and in each operation that uses it",
+        ),
+        Named::Setup => (
+            "a setup entity must be named",
+            "in the setup and in each place that names it",
+        ),
+        Named::Operation => (
+            "an operation entity must be named",
+            "in the operation and in each place that names it",
+        ),
     };
     if name.is_empty() {
         return Some(unnamed.into());

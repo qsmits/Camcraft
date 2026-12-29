@@ -95,7 +95,9 @@ pub(crate) fn rotary_plan(
     name: &str,
     op: &crate::schema::Operation,
 ) -> Result<Option<RotaryAxis>, String> {
-    let Some(lift) = rotary_kind_lift(&op.params) else { return Ok(None) };
+    let Some(lift) = rotary_kind_lift(&op.params) else {
+        return Ok(None);
+    };
     lift.map_err(|why| format!("{name}: {why}"))?;
     crate::fixture::rotary_axis_of(world, op)
         .map(Some)

@@ -22,7 +22,12 @@ const PLUNGE: f64 = 250.0;
 
 /// A square of half-width `h` at the origin.
 fn square(h: f64) -> Region {
-    let pts = vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)];
+    let pts = vec![
+        Point2::new(-h, -h),
+        Point2::new(h, -h),
+        Point2::new(h, h),
+        Point2::new(-h, h),
+    ];
     Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
 }
 
@@ -48,7 +53,8 @@ fn params(climb: bool) -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Ramp,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -62,10 +68,19 @@ fn xy_len(m: &Move) -> f64 {
     match m.arc {
         None => (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
         Some(a) => {
-            let ang = |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
-            let d = if a.ccw { ang(m.to) - ang(m.from) } else { ang(m.from) - ang(m.to) };
+            let ang =
+                |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
+            let d = if a.ccw {
+                ang(m.to) - ang(m.from)
+            } else {
+                ang(m.from) - ang(m.to)
+            };
             let d = d.rem_euclid(2.0 * std::f64::consts::PI);
-            let d = if d <= 0.0 { 2.0 * std::f64::consts::PI } else { d };
+            let d = if d <= 0.0 {
+                2.0 * std::f64::consts::PI
+            } else {
+                d
+            };
             (m.from.x - a.center.x).hypot(m.from.y - a.center.y) * d
         }
     }
@@ -93,8 +108,17 @@ fn check(t: &Toolpath, what: &str) -> (usize, usize) {
             );
             ramps += 1;
         } else {
-            assert_eq!(m.feed, Some(PLUNGE), "{what}: an axial descent at {:?} not at the plunge feed", m.to);
-            assert!(named, "{what}: an axial descent at {:?} with no note naming it: {:?}", m.to, t.notes);
+            assert_eq!(
+                m.feed,
+                Some(PLUNGE),
+                "{what}: an axial descent at {:?} not at the plunge feed",
+                m.to
+            );
+            assert!(
+                named,
+                "{what}: an axial descent at {:?} with no note naming it: {:?}",
+                m.to, t.notes
+            );
             dives += 1;
         }
     }
@@ -110,8 +134,15 @@ fn a_bore_side_ramp_entry_contour_never_descends_steeper_than_its_ramp_angle() {
         let t = contour(&square(20.0), &params(climb)).expect("a legal contour");
         let (ramps, dives) = check(&t, &format!("climb {climb}"));
         assert!(ramps > 0, "climb {climb}: the ramp entry ramps somewhere");
-        assert_eq!(dives, 0, "climb {climb}: the ring has room to ramp every level; notes {:?}", t.notes);
-        assert!(t.moves.iter().any(|m| m.to.z <= -6.0 + 1e-9), "climb {climb}: the path reaches the floor");
+        assert_eq!(
+            dives, 0,
+            "climb {climb}: the ring has room to ramp every level; notes {:?}",
+            t.notes
+        );
+        assert!(
+            t.moves.iter().any(|m| m.to.z <= -6.0 + 1e-9),
+            "climb {climb}: the path reaches the floor"
+        );
     }
 }
 
@@ -130,7 +161,12 @@ fn a_bore_side_ring_too_short_to_ramp_dives_by_name_at_the_plunge_feed() {
 fn three_bores() -> Region {
     let sq = |cx: f64| {
         let h = 8.0;
-        let pts = vec![Point2::new(cx - h, -h), Point2::new(cx + h, -h), Point2::new(cx + h, h), Point2::new(cx - h, h)];
+        let pts = vec![
+            Point2::new(cx - h, -h),
+            Point2::new(cx + h, -h),
+            Point2::new(cx + h, h),
+            Point2::new(cx - h, h),
+        ];
         Loop::new(pts).unwrap()
     };
     Region::new(vec![sq(-30.0), sq(0.0), sq(30.0)]).unwrap()
@@ -139,7 +175,11 @@ fn three_bores() -> Region {
 /// Descending feed moves of a path: (steepest in degrees, axial count).
 fn descents(t: &Toolpath) -> (f64, usize) {
     let (mut worst, mut axial): (f64, usize) = (0.0, 0);
-    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-9) {
+    for m in t
+        .moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-9)
+    {
         let len = xy_len(m);
         if len > 1e-9 {
             worst = worst.max(((m.from.z - m.to.z) / len).atan().to_degrees());
@@ -156,25 +196,63 @@ fn descents(t: &Toolpath) -> (f64, usize) {
 /// no axial dive, and the plunge entry still dives (the baseline).
 #[test]
 fn every_ring_of_a_multi_ring_bore_is_entered_by_the_stated_entry() {
-    let base = contour(&three_bores(), &ContourParams { entry: Entry3D::Plunge, ..params(true) }).expect("plunge bores");
+    let base = contour(
+        &three_bores(),
+        &ContourParams {
+            entry: Entry3D::Plunge,
+            ..params(true)
+        },
+    )
+    .expect("plunge bores");
     let (_, plunged) = descents(&base);
-    assert!(plunged >= 9, "the plunge entry dives at each of 3 rings x 3 levels: {plunged}");
+    assert!(
+        plunged >= 9,
+        "the plunge entry dives at each of 3 rings x 3 levels: {plunged}"
+    );
 
     let mut ramp = params(true);
     ramp.links.approach.ramp_angle = 5.0;
     let t = contour(&three_bores(), &ramp).expect("ramped bores");
     let (worst, axial) = descents(&t);
-    assert!(worst > 1.0 && worst <= 5.0 + 1e-3, "every ring ramps within 5 deg: {worst}");
+    assert!(
+        worst > 1.0 && worst <= 5.0 + 1e-3,
+        "every ring ramps within 5 deg: {worst}"
+    );
     assert_eq!(axial, 0, "no ring plunges: {:?}", t.notes);
-    assert!(!t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "no plunge move at all");
+    assert!(
+        !t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+        "no plunge move at all"
+    );
     assert!(t.is_chained() && t.all_finite());
 
-    let helix = contour(&three_bores(), &ContourParams { entry: Entry3D::Helix, helix_radius: 2.0, ..params(true) }).expect("helix bores");
+    let helix = contour(
+        &three_bores(),
+        &ContourParams {
+            entry: Entry3D::Helix,
+            helix_radius: 2.0,
+            ..params(true)
+        },
+    )
+    .expect("helix bores");
     let (_, axial) = descents(&helix);
-    assert_eq!(axial, 0, "no ring plunges under the helix: {:?}", helix.notes);
-    assert!(!helix.moves.iter().any(|m| m.kind == MoveKind::Plunge), "no plunge move at all");
-    let orbits = helix.moves.iter().filter(|m| m.arc.is_some() && m.from.z - m.to.z > 1e-9).count();
-    assert!(orbits >= 3 * 3, "each of 3 rings x 3 levels descends in helix arcs: {orbits}");
+    assert_eq!(
+        axial, 0,
+        "no ring plunges under the helix: {:?}",
+        helix.notes
+    );
+    assert!(
+        !helix.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+        "no plunge move at all"
+    );
+    let orbits = helix
+        .moves
+        .iter()
+        .filter(|m| m.arc.is_some() && m.from.z - m.to.z > 1e-9)
+        .count();
+    assert!(
+        orbits >= 3 * 3,
+        "each of 3 rings x 3 levels descends in helix arcs: {orbits}"
+    );
     assert!(helix.is_chained() && helix.all_finite());
 }
 
@@ -182,7 +260,16 @@ fn every_ring_of_a_multi_ring_bore_is_entered_by_the_stated_entry() {
 /// leaves the first ring alone).
 #[test]
 fn a_single_ring_bore_still_ramps_without_an_axial_dive() {
-    let one = Region::new(vec![Loop::new(vec![Point2::new(-8.0, -8.0), Point2::new(8.0, -8.0), Point2::new(8.0, 8.0), Point2::new(-8.0, 8.0)]).unwrap()]).unwrap();
+    let one = Region::new(vec![
+        Loop::new(vec![
+            Point2::new(-8.0, -8.0),
+            Point2::new(8.0, -8.0),
+            Point2::new(8.0, 8.0),
+            Point2::new(-8.0, 8.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap();
     let mut p = params(true);
     p.links.approach.ramp_angle = 5.0;
     let t = contour(&one, &p).expect("one bore");
@@ -199,7 +286,10 @@ fn crossing_planes(t: &Toolpath) -> Vec<f64> {
         .filter(|m| m.kind == MoveKind::Rapid && (20.0..40.0).contains(&xy_len(m)))
         .skip(1)
         .map(|m| {
-            assert!((m.from.z - m.to.z).abs() < 1e-9, "a crossing stays on one plane: {m:?}");
+            assert!(
+                (m.from.z - m.to.z).abs() < 1e-9,
+                "a crossing stays on one plane: {m:?}"
+            );
             m.to.z
         })
         .collect()
@@ -225,15 +315,23 @@ fn the_ring_to_ring_traverse_of_a_ramped_bore_rides_the_pass_link_plane() {
     };
     for level in [Link::Retract, Link::Clearance] {
         let clear = planes(level, Link::Clearance, None);
-        assert!(clear.len() == 6 && clear.iter().all(|z| (z - 5.0).abs() < 1e-9), "pass Clearance, level {level:?}: {clear:?}");
+        assert!(
+            clear.len() == 6 && clear.iter().all(|z| (z - 5.0).abs() < 1e-9),
+            "pass Clearance, level {level:?}: {clear:?}"
+        );
         let retract = planes(level, Link::Retract, None);
-        assert!(retract.len() == 6 && retract.iter().all(|z| (z - 2.0).abs() < 1e-9), "pass Retract, level {level:?}: {retract:?}");
+        assert!(
+            retract.len() == 6 && retract.iter().all(|z| (z - 2.0).abs() < 1e-9),
+            "pass Retract, level {level:?}: {retract:?}"
+        );
     }
     // Keep down whose straight link is too long to prove: the retract plane.
     let failed = planes(Link::Clearance, Link::KeepDown, Some(1.0));
-    assert!(failed.len() == 6 && failed.iter().all(|z| (z - 2.0).abs() < 1e-9), "keep down, proof failed: {failed:?}");
+    assert!(
+        failed.len() == 6 && failed.iter().all(|z| (z - 2.0).abs() < 1e-9),
+        "keep down, proof failed: {failed:?}"
+    );
 }
-
 
 /// A ring after another one is entered from its OWN lead-in: the traverse
 /// rapid brings the tool there first, so the ramp's chord is certified
@@ -245,8 +343,19 @@ fn the_ring_to_ring_traverse_of_a_ramped_bore_rides_the_pass_link_plane() {
 fn a_ring_after_another_is_ramped_from_its_own_lead_in_not_from_the_last_ring() {
     let t = contour(&three_bores(), &params(true)).expect("auto ramp bores");
     let (_, axial) = descents(&t);
-    assert_eq!(axial, 3, "only the first ring dives, one per level: {:?}", t.notes);
+    assert_eq!(
+        axial, 3,
+        "only the first ring dives, one per level: {:?}",
+        t.notes
+    );
     // #5730: the dives' one marker note (their warning) names no point.
-    let named = t.notes.iter().filter(|n| *n != camcraft_motion::machining2d::STAND_IN_DIVE_NOTE);
-    assert!(named.clone().all(|n| n.contains("(25.500")), "the blocked chords are the first ring's alone: {:?}", t.notes);
+    let named = t
+        .notes
+        .iter()
+        .filter(|n| *n != camcraft_motion::machining2d::STAND_IN_DIVE_NOTE);
+    assert!(
+        named.clone().all(|n| n.contains("(25.500")),
+        "the blocked chords are the first ring's alone: {:?}",
+        t.notes
+    );
 }

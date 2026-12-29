@@ -57,8 +57,16 @@ fn rib() -> Vec<Triangle> {
 /// the step-top height and `CLEAR` short of the step wall.
 fn pass() -> Toolpath {
     let x = WALL_X - CLEAR - R;
-    let m = Move::new(MoveKind::Feed, p(x, -2.0, -1.0), p(x, 2.0, -1.0), Some(500.0));
-    Toolpath { moves: vec![m], ..Toolpath::default() }
+    let m = Move::new(
+        MoveKind::Feed,
+        p(x, -2.0, -1.0),
+        p(x, 2.0, -1.0),
+        Some(500.0),
+    );
+    Toolpath {
+        moves: vec![m],
+        ..Toolpath::default()
+    }
 }
 
 fn tool() -> ToolGeom {
@@ -124,11 +132,18 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
 fn a_tangent_pass_past_a_rib_off_the_cell_centre_blocks() {
     let w = judge(&pass(), &part(), &rib());
     let rest = w.iter().find_map(|w| match w {
-        Warning::Envelope { gouge_mm, rest_mm, .. } => Some((*gouge_mm, *rest_mm)),
+        Warning::Envelope {
+            gouge_mm, rest_mm, ..
+        } => Some((*gouge_mm, *rest_mm)),
         _ => None,
     });
-    let Some((gouge, rest)) = rest else { panic!("no Envelope verdict: {w:?}") };
+    let Some((gouge, rest)) = rest else {
+        panic!("no Envelope verdict: {w:?}")
+    };
     assert!(gouge <= 0.01, "the pass is tangent, not a gouge: {gouge}");
-    assert!(rest > 0.1, "the cell-centre rest must stand: {rest} ({w:?})");
+    assert!(
+        rest > 0.1,
+        "the cell-centre rest must stand: {rest} ({w:?})"
+    );
     assert!(w.iter().any(Warning::blocks_post), "{w:?}");
 }

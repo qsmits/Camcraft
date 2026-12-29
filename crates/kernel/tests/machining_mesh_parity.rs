@@ -48,7 +48,11 @@ fn the_snap_takes_the_last_bit_noise_off_a_grid_value() {
         (-1e-17, 0.0),
         (12.5 + 1e-10, 12.5),
     ] {
-        assert_eq!(snap(noisy).to_bits(), exact.to_bits(), "{noisy:e} -> {exact}");
+        assert_eq!(
+            snap(noisy).to_bits(),
+            exact.to_bits(),
+            "{noisy:e} -> {exact}"
+        );
     }
     // A grid value stays itself, and the result is +0.0, never -0.0.
     for exact in [0.0_f64, 1.0, 0.001, 123.456, -98.765] {
@@ -81,7 +85,11 @@ fn the_bore_mesh_stands_on_its_exact_levels() {
     let zs: Vec<f64> = m.positions.iter().map(|p| p[2]).collect();
     let top = zs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let bottom = zs.iter().copied().fold(f64::INFINITY, f64::min);
-    assert_eq!((top, bottom), (20.0, -5.0), "no last-bit noise on the levels");
+    assert_eq!(
+        (top, bottom),
+        (20.0, -5.0),
+        "no last-bit noise on the levels"
+    );
     for z in [0.0, 20.0] {
         assert!(zs.contains(&z), "a vertex stands exactly on Z {z}");
     }
@@ -125,7 +133,11 @@ fn an_inward_solid_is_turned_outward_and_said() {
     // #917: the mesh says the turn as a flag; the STEP import gathers the
     // flags of all solids into one note (#1617 wording), so the kernel
     // adds no note of its own.
-    assert!(m.report.turned_outward, "the turn is said: {:?}", m.report.notes);
+    assert!(
+        m.report.turned_outward,
+        "the turn is said: {:?}",
+        m.report.notes
+    );
     assert!(
         !m.report.notes.iter().any(|n| n.contains("inward")),
         "said once, by the import, not twice: {:?}",
@@ -138,7 +150,11 @@ fn the_fillet_fixture_meshes_at_the_app_chord() {
     let s = solid_of("fillet_corner.step", &text("fillet_corner.step"));
     let m = machining_mesh(&s, TOL, &CancelToken::new())
         .unwrap_or_else(|e| panic!("fillet_corner.step at {TOL} mm: {e}"));
-    assert!(m.report.deviation.largest() <= TOL, "{:?}", m.report.deviation);
+    assert!(
+        m.report.deviation.largest() <= TOL,
+        "{:?}",
+        m.report.deviation
+    );
     assert_eq!(m.report.open_sides, 0);
     assert!(m.report.volume > 0.0);
 }
@@ -155,7 +171,9 @@ fn with_void(outer_inward: bool) -> String {
         while let Some(i) = rest.find('#') {
             out.push_str(&rest[..i]);
             let tail = &rest[i + 1..];
-            let n = tail.find(|c: char| !c.is_ascii_digit()).unwrap_or(tail.len());
+            let n = tail
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(tail.len());
             let id: u32 = tail[..n].parse().unwrap_or(0);
             out.push_str(&format!("#{}", id + 1000));
             rest = &tail[n..];
@@ -211,7 +229,11 @@ fn a_solid_with_a_void_and_its_outer_shell_inward_is_turned_outward_and_said() {
     let good = solid_of("box.step with a void", &with_void(false));
     let m = machining_mesh(&good, TOL, &CancelToken::new())
         .unwrap_or_else(|e| panic!("a box with a void meshes: {e}"));
-    assert!((m.report.volume - 0.875).abs() < 1e-9, "volume {}", m.report.volume);
+    assert!(
+        (m.report.volume - 0.875).abs() < 1e-9,
+        "volume {}",
+        m.report.volume
+    );
     assert!(!m.report.turned_outward, "nothing turned");
     let mut k = SolidcoreKernel::default();
     let import = import_step(&mut k, with_void(true).as_bytes(), &CancelToken::new())
@@ -226,7 +248,11 @@ fn a_solid_with_a_void_and_its_outer_shell_inward_is_turned_outward_and_said() {
     );
     let m = machining_mesh(&bad, TOL, &CancelToken::new())
         .unwrap_or_else(|e| panic!("the turned void solid meshes: {e}"));
-    assert!((m.report.volume - 0.875).abs() < 1e-9, "volume {}", m.report.volume);
+    assert!(
+        (m.report.volume - 0.875).abs() < 1e-9,
+        "volume {}",
+        m.report.volume
+    );
     assert!(m.report.turned_outward, "the mesh says the turn");
 }
 
@@ -238,8 +264,18 @@ fn only_one_shell_is_ever_turned_outward() {
     // wound outward.
     let cube = |o: u32| -> Vec<[u32; 3]> {
         [
-            [0, 2, 3], [0, 3, 1], [4, 5, 7], [4, 7, 6], [0, 1, 5], [0, 5, 4],
-            [2, 6, 7], [2, 7, 3], [0, 4, 6], [0, 6, 2], [1, 3, 7], [1, 7, 5],
+            [0, 2, 3],
+            [0, 3, 1],
+            [4, 5, 7],
+            [4, 7, 6],
+            [0, 1, 5],
+            [0, 5, 4],
+            [2, 6, 7],
+            [2, 7, 3],
+            [0, 4, 6],
+            [0, 6, 2],
+            [1, 3, 7],
+            [1, 7, 5],
         ]
         .iter()
         .map(|t| t.map(|i| i + o))
@@ -250,7 +286,11 @@ fn only_one_shell_is_ever_turned_outward() {
     two.extend(cube(8));
     assert_eq!(shells(&two), 2);
     let before = two.clone();
-    assert_eq!(turn_outward(&mut two, -1.125), None, "a void solid is never turned");
+    assert_eq!(
+        turn_outward(&mut two, -1.125),
+        None,
+        "a void solid is never turned"
+    );
     assert_eq!(two, before, "nothing changed");
     let mut one = cube(0);
     assert_eq!(turn_outward(&mut one, -1.0), Some(1.0));

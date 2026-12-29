@@ -24,7 +24,9 @@ impl Lane {
 
 /// `N/M` with `1 <= N <= M <= MAX_LANES`; anything else is refused by name.
 pub fn parse(text: &str) -> Result<Lane, String> {
-    let bad = || format!("--lane needs N/M with 1 <= N <= M <= {MAX_LANES} (for example 2/3), not '{text}'");
+    let bad = || {
+        format!("--lane needs N/M with 1 <= N <= M <= {MAX_LANES} (for example 2/3), not '{text}'")
+    };
     let (n, m) = text.split_once('/').ok_or_else(bad)?;
     let index: usize = n.trim().parse().map_err(|_| bad())?;
     let of: usize = m.trim().parse().map_err(|_| bad())?;
@@ -36,8 +38,16 @@ pub fn parse(text: &str) -> Result<Lane, String> {
 
 /// The `-p` packages of a step's cargo command (before `--`).
 fn packages(s: &Step) -> Vec<&str> {
-    let end = s.args.iter().position(|a| a == "--").unwrap_or(s.args.len());
-    s.args[..end].windows(2).filter(|w| w[0] == "-p").map(|w| w[1].as_str()).collect()
+    let end = s
+        .args
+        .iter()
+        .position(|a| a == "--")
+        .unwrap_or(s.args.len());
+    s.args[..end]
+        .windows(2)
+        .filter(|w| w[0] == "-p")
+        .map(|w| w[1].as_str())
+        .collect()
 }
 
 fn is_clippy(s: &Step) -> bool {
@@ -88,7 +98,8 @@ pub fn apply(mut plan: Plan, lane: Lane) -> Result<Plan, String> {
         })
         .collect();
     let mut flags = keep.iter();
-    plan.steps.retain(|_| flags.next().copied().unwrap_or(false));
+    plan.steps
+        .retain(|_| flags.next().copied().unwrap_or(false));
     let builds = plan.steps.iter().filter(|s| lanes::is_build(s)).count();
     let tests = plan.steps.len() - builds;
     if tests == 0 {

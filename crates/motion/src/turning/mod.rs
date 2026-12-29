@@ -35,6 +35,7 @@ pub mod blade;
 pub mod blade_law;
 pub mod bore;
 pub mod contour;
+mod crest;
 pub mod cut_way;
 pub mod face;
 pub mod form;
@@ -45,9 +46,8 @@ pub mod parting;
 pub mod parting_law;
 pub mod prof;
 pub mod profile;
-mod crest;
 mod radial_picks;
-pub use radial_picks::{with_radial_picks, RadialCut};
+pub use radial_picks::{RadialCut, with_radial_picks};
 pub mod revolve;
 mod revolve_blade;
 pub mod start_exit;
@@ -57,45 +57,48 @@ pub mod thread;
 mod thread_cycle;
 mod thread_dips;
 mod thread_form;
-pub mod thread_taper;
 pub mod thread_law;
+pub mod thread_taper;
 
 pub use blade::{
-    groove_finish, groove_finish_in, groove_rough, groove_rough_in, part, part_in,
-    GrooveFinishParams, GrooveRoughParams, PartParams,
+    GrooveFinishParams, GrooveRoughParams, PartParams, groove_finish, groove_finish_in,
+    groove_rough, groove_rough_in, part, part_in,
 };
-pub use bore::{bar_spans, bore, bore_way, centred_nose, BoreParams};
+pub use blade_law::{
+    BladeLeg, blade_program_warnings, blade_program_warnings_excess, blade_warnings,
+    blade_warnings_excess,
+};
+pub use bore::{BoreParams, bar_spans, bore, bore_way, centred_nose};
 pub use contour::{
-    chamfer, chamfer_in, chamfer_way, multi_pass, multi_pass_in, multi_pass_way, taper, taper_in, taper_way,
-    ChamferParams, MultiPassParams, TaperParams,
+    ChamferParams, MultiPassParams, TaperParams, chamfer, chamfer_in, chamfer_way, multi_pass,
+    multi_pass_in, multi_pass_way, taper, taper_in, taper_way,
 };
 pub use cut_way::CutWay;
-pub use face::{facing, FacingParams};
-pub use form::{form, form_in, form_warnings, form_warnings_excess, FormParams};
-pub use offset::profile_offset;
-pub use prof::{
-    profile_finish, profile_finish_in, profile_finish_way, profile_rough, profile_rough_in, profile_rough_way,
-    ProfileFinishParams, ProfileRoughParams,
-};
-pub use profile::{profile_of, silhouette, Profile};
-pub use blade_law::{blade_program_warnings, blade_program_warnings_excess, blade_warnings, blade_warnings_excess, BladeLeg};
-pub use parting_law::{
-    chuck_side, part_kerf_refusal, part_kerf_refusal_for, plane_inside_model, rule_decides, PartKept, PartKerf,
-    WasteSide, CHUCK_NOTE, KERF_TOL,
-};
-pub use revolve::{gouge_tol_on, BandMove, Floor};
-pub use start_exit::{with_picks, PickLaw};
-pub use start_exit_blade::{with_blade_picks, BladePickLaw};
-pub use stock::StockEnv;
+pub use face::{FacingParams, facing};
+pub use form::{FormParams, form, form_in, form_warnings, form_warnings_excess};
 pub use infeed::{DepthSchedule, InfeedMethod, ThreadInfeed};
-pub use thread_dips::{ThreadDips, MIN_DIP_HEIGHT};
+pub use offset::profile_offset;
+pub use parting_law::{
+    CHUCK_NOTE, KERF_TOL, PartKept, PartKerf, WasteSide, chuck_side, part_kerf_refusal,
+    part_kerf_refusal_for, plane_inside_model, rule_decides,
+};
+pub use prof::{
+    ProfileFinishParams, ProfileRoughParams, profile_finish, profile_finish_in, profile_finish_way,
+    profile_rough, profile_rough_in, profile_rough_way,
+};
+pub use profile::{Profile, profile_of, silhouette};
+pub use revolve::{BandMove, Floor, gouge_tol_on};
+pub use start_exit::{PickLaw, with_picks};
+pub use start_exit_blade::{BladePickLaw, with_blade_picks};
+pub use stock::StockEnv;
 pub use thread::{
-    helical_refusal, insert_fits_pitch, insert_pitch_refusal, thread, thread_in,
-    thread_planned_in, thread_planned_with_form_in, ThreadParams, ThreadToolForm,
+    ThreadParams, ThreadToolForm, helical_refusal, insert_fits_pitch, insert_pitch_refusal, thread,
+    thread_in, thread_planned_in, thread_planned_with_form_in,
 };
 pub use thread_cycle::{cycle_infeed_band, part_band_clear};
-pub use thread_taper::{PIPE_TAPER, MAX_TAPER};
+pub use thread_dips::{MIN_DIP_HEIGHT, ThreadDips};
 pub use thread_law::{
     thread_hand_warnings, thread_warnings, thread_warnings_excess, thread_warnings_with_form,
     thread_warnings_with_form_excess,
 };
+pub use thread_taper::{MAX_TAPER, PIPE_TAPER};

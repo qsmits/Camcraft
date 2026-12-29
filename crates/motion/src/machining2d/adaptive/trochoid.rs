@@ -48,7 +48,13 @@ fn closed_pts(spine: &Spine) -> Vec<Point2> {
 /// The front arcs (cutter-center polylines, each tessellated at sagitta
 /// `sag`) of the trochoid of loop radius `rho` and `step` along
 /// `spine`; CCW for climb. `None`: the step is too long for the radius.
-pub(crate) fn front_arcs(spine: &Spine, rho: f64, step: f64, climb: bool, sag: f64) -> Option<Vec<Vec<Point2>>> {
+pub(crate) fn front_arcs(
+    spine: &Spine,
+    rho: f64,
+    step: f64,
+    climb: bool,
+    sag: f64,
+) -> Option<Vec<Vec<Point2>>> {
     if !(rho > 0.0 && step > 0.0 && sag > 0.0) {
         return None;
     }
@@ -69,7 +75,9 @@ pub(crate) fn front_arcs(spine: &Spine, rho: f64, step: f64, climb: bool, sag: f
     let segs = ((2.0 * half / dth).ceil() as usize).clamp(4, 4096);
     // The loop centers, evenly spaced (at most `step` apart: a short
     // last advance would lay two near-equal arcs over one another).
-    let centers: Vec<Point2> = (0..count).map(|k| at_len(&pts, &len, (k as f64 * total / n as f64).min(total))).collect();
+    let centers: Vec<Point2> = (0..count)
+        .map(|k| at_len(&pts, &len, (k as f64 * total / n as f64).min(total)))
+        .collect();
     let mut out = Vec::with_capacity(count);
     for k in 0..count {
         let c = centers[k];
@@ -78,7 +86,10 @@ pub(crate) fn front_arcs(spine: &Spine, rho: f64, step: f64, climb: bool, sag: f
         // their own axis, and cross only on the bisector the trim
         // keeps them short of.
         let (a, b) = if open {
-            (centers[k.saturating_sub(1)], centers[(k + 1).min(count - 1)])
+            (
+                centers[k.saturating_sub(1)],
+                centers[(k + 1).min(count - 1)],
+            )
         } else {
             (centers[(k + count - 1) % count], centers[(k + 1) % count])
         };
@@ -93,7 +104,10 @@ pub(crate) fn front_arcs(spine: &Spine, rho: f64, step: f64, climb: bool, sag: f
             .map(|j| {
                 let th = dir * (-half + 2.0 * half * j as f64 / segs as f64);
                 let (cs, sn) = (th.cos(), th.sin());
-                Point2::new(c.x + rho * (cs * tg.x + sn * nm.x), c.y + rho * (cs * tg.y + sn * nm.y))
+                Point2::new(
+                    c.x + rho * (cs * tg.x + sn * nm.x),
+                    c.y + rho * (cs * tg.y + sn * nm.y),
+                )
             })
             .collect();
         out.push(arc);
@@ -104,7 +118,11 @@ pub(crate) fn front_arcs(spine: &Spine, rho: f64, step: f64, climb: bool, sag: f
 /// The arcs walked on `ras` (each from its own first point: the lifted
 /// return brought the tool there over cleared stock); the worst reading
 /// and where.
-pub(crate) fn walk_arcs(ras: &mut Raster, arcs: &[Vec<Point2>], (r, rim, step): (f64, f64, f64)) -> (f64, Point2) {
+pub(crate) fn walk_arcs(
+    ras: &mut Raster,
+    arcs: &[Vec<Point2>],
+    (r, rim, step): (f64, f64, f64),
+) -> (f64, Point2) {
     let mut worst = (0.0f64, Point2::default());
     for a in arcs {
         let w = ras.walk(a, r, rim, step);
@@ -125,7 +143,9 @@ pub(crate) fn choose_step(
     (r, rim, walk, bound): (f64, f64, f64, f64),
 ) -> Option<(f64, Vec<Vec<Point2>>)> {
     for &s in ladder {
-        let Some(arcs) = front_arcs(spine, rho, s, climb, sag) else { continue };
+        let Some(arcs) = front_arcs(spine, rho, s, climb, sag) else {
+            continue;
+        };
         let mut trial = ras.clone();
         let head = &arcs[..arcs.len().min(TRIAL_LOOPS)];
         if walk_arcs(&mut trial, head, (r, rim, walk)).0 <= bound {
@@ -142,15 +162,24 @@ mod tests {
     use crate::load::{DEFAULT_OPTIMAL_LOAD, deg_at_rim, load_at_rim};
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-        let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
-        let Ok(l) = Loop::new(pts) else { panic!("loop") };
+        let pts = vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ];
+        let Ok(l) = Loop::new(pts) else {
+            panic!("loop")
+        };
         l
     }
 
     /// The 22 x 60 channel (the spiral's GAP fixture).
     #[test]
     fn trochoid_front_arcs_hold_the_load_never_cross_and_stay_in_the_center_area() {
-        let Ok(center) = Region::new(vec![rect(5.0, 5.0, 55.0, 17.0)]) else { panic!("region") };
+        let Ok(center) = Region::new(vec![rect(5.0, 5.0, 55.0, 17.0)]) else {
+            panic!("region")
+        };
         let (s, _, n) = held(&center);
         assert!(n > 10 && s > 0.1, "step {s}, {n} loops");
     }
@@ -159,9 +188,15 @@ mod tests {
     /// by the spiral's budget): a closed medial line, the same laws.
     #[test]
     fn trochoid_on_the_users_band_holds_the_load_and_never_crosses() {
-        let Ok(part) = Region::new(vec![rect(0.0, 0.0, 60.0, 50.0)]) else { panic!("part") };
-        let (Ok(o), Ok(i)) = (part.offset(9.0), part.offset(5.0)) else { panic!("offsets") };
-        let Ok(band) = o.difference(&i) else { panic!("band") };
+        let Ok(part) = Region::new(vec![rect(0.0, 0.0, 60.0, 50.0)]) else {
+            panic!("part")
+        };
+        let (Ok(o), Ok(i)) = (part.offset(9.0), part.offset(5.0)) else {
+            panic!("offsets")
+        };
+        let Ok(band) = o.difference(&i) else {
+            panic!("band")
+        };
         let (s, _, n) = held(&band);
         assert!(n > 100 && s > 0.05, "step {s}, {n} loops");
     }
@@ -171,28 +206,65 @@ mod tests {
     /// leave the center area, and - the step chosen on the planner's
     /// stock - read the spiral's load bound. Returns (step, load, loops).
     fn held(center: &Region) -> (f64, f64, usize) {
-        let Ok(Ok((spine, c))) = super::super::medial::spine(center) else { panic!("spine") };
-        let rho = spine.points().iter().map(|&p| super::super::loops::boundary_dist(center, p)).fold(c, f64::min) - 0.05 * c;
+        let Ok(Ok((spine, c))) = super::super::medial::spine(center) else {
+            panic!("spine")
+        };
+        let rho = spine
+            .points()
+            .iter()
+            .map(|&p| super::super::loops::boundary_dist(center, p))
+            .fold(c, f64::min)
+            - 0.05 * c;
         assert!(rho > 0.6 * c, "rho {rho} of {c}");
         let (r, d) = (5.0, 10.0);
-        let Ok(reach) = center.offset(r) else { panic!("reach") };
+        let Ok(reach) = center.offset(r) else {
+            panic!("reach")
+        };
         let h = d / 60.0;
-        let Ok(mut ras) = Raster::from_region(&reach, h, r) else { panic!("ras") };
+        let Ok(mut ras) = Raster::from_region(&reach, h, r) else {
+            panic!("ras")
+        };
         let rim = crate::quality::rim_for(d, h);
         let bound = deg_at_rim(DEFAULT_OPTIMAL_LOAD * 1.05, d, rim);
         let c0 = spine.points()[0];
         ras.cut(c0, c0, r + rho);
-        let ladder: Vec<f64> = super::super::SPIRAL_STEPS.iter().map(|f| d * DEFAULT_OPTIMAL_LOAD * f).collect();
-        let Some((s, arcs)) = choose_step(&ras, &spine, (rho, true, 0.002), &ladder, (r, rim, r / 10.0, bound)) else {
+        let ladder: Vec<f64> = super::super::SPIRAL_STEPS
+            .iter()
+            .map(|f| d * DEFAULT_OPTIMAL_LOAD * f)
+            .collect();
+        let Some((s, arcs)) = choose_step(
+            &ras,
+            &spine,
+            (rho, true, 0.002),
+            &ladder,
+            (r, rim, r / 10.0, bound),
+        ) else {
             panic!("no step holds the load")
         };
         let x = super::super::guard::first_crossing(&arcs);
-        assert!(x.is_none(), "front arcs cross at {x:?} (step {s}, rho {rho}, {} arcs)", arcs.len());
-        assert!(arcs.iter().flatten().all(|&p| center.contains(p) || super::super::loops::boundary_dist(center, p) < 1e-6));
+        assert!(
+            x.is_none(),
+            "front arcs cross at {x:?} (step {s}, rho {rho}, {} arcs)",
+            arcs.len()
+        );
+        assert!(
+            arcs.iter().flatten().all(
+                |&p| center.contains(p) || super::super::loops::boundary_dist(center, p) < 1e-6
+            )
+        );
         let worst = walk_arcs(&mut ras, &arcs, (r, rim, r / 10.0));
         let load = load_at_rim(worst.0, d, rim);
-        assert!(load <= DEFAULT_OPTIMAL_LOAD * 1.10, "step {s}: load {:.1}% at {:?}", load * 100.0, worst.1);
-        eprintln!("trochoid: rho {rho:.2}, step {s:.3}, {} loops, load {:.1}% D", arcs.len(), load * 100.0);
+        assert!(
+            load <= DEFAULT_OPTIMAL_LOAD * 1.10,
+            "step {s}: load {:.1}% at {:?}",
+            load * 100.0,
+            worst.1
+        );
+        eprintln!(
+            "trochoid: rho {rho:.2}, step {s:.3}, {} loops, load {:.1}% D",
+            arcs.len(),
+            load * 100.0
+        );
         (s, load, arcs.len())
     }
 }

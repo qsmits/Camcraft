@@ -14,10 +14,10 @@ use camcraft_app::operation::{OpStatus, status_of};
 use camcraft_app::posting;
 use camcraft_app::schema::ToolBody;
 use camcraft_app::tool_body::body_of;
-use camcraft_app::tool_convert::{outline_difference, plan, Verdict};
+use camcraft_app::tool_convert::{Verdict, outline_difference, plan};
 use flecs_ecs::prelude::World;
 
-use super::convert::{shop, DEEP, LEGACY, LONG, OPS, SIX, SIX_B};
+use super::convert::{DEEP, LEGACY, LONG, OPS, SIX, SIX_B, shop};
 
 fn post(w: &World, tag: &str) -> String {
     let out = std::env::temp_dir().join(format!("camcraft-4339-{tag}-{}.nc", std::process::id()));
@@ -50,16 +50,29 @@ fn regenerate(w: &World, h: &mut History) {
 fn the_posted_program_of_each_converted_row_kind_does_not_change() {
     let (w, mut h) = shop();
     let before = post(&w, "posted-before");
-    assert_eq!(plan(&w, &[SIX.to_owned()]).expect("plan")[0].verdict, Verdict::Same);
+    assert_eq!(
+        plan(&w, &[SIX.to_owned()]).expect("plan")[0].verdict,
+        Verdict::Same
+    );
     for name in [LEGACY, DEEP] {
         let row = plan(&w, &[name.to_owned()]).expect("plan").remove(0);
-        assert!(matches!(row.verdict, Verdict::Different(_)), "{name}: {:?}", row.verdict);
+        assert!(
+            matches!(row.verdict, Verdict::Different(_)),
+            "{name}: {:?}",
+            row.verdict
+        );
     }
     let names = [SIX.to_owned(), LEGACY.to_owned(), DEEP.to_owned()];
-    h.execute(&w, ConvertToComponents::new(&w, &names).expect("convert by name"));
+    h.execute(
+        &w,
+        ConvertToComponents::new(&w, &names).expect("convert by name"),
+    );
     regenerate(&w, &mut h);
     let after = post(&w, "posted-after");
-    assert_eq!(after, before, "the same program after the conversion: same T, H and length words");
+    assert_eq!(
+        after, before,
+        "the same program after the conversion: same T, H and length words"
+    );
 }
 
 #[test]
@@ -69,18 +82,31 @@ fn the_converted_holder_outline_is_the_library_outline_or_a_listed_wider_differe
         let (old, now) = (body(&w, name), tool(&w, name));
         let row = plan(&w, &[name.to_owned()]).expect("plan").remove(0);
         if name == LONG {
-            assert!(matches!(row.verdict, Verdict::NoMatch(_)), "Long: the shorter built-in holder is narrower: {:?}", row.verdict);
+            assert!(
+                matches!(row.verdict, Verdict::NoMatch(_)),
+                "Long: the shorter built-in holder is narrower: {:?}",
+                row.verdict
+            );
         }
         let diffs = match &row.verdict {
             Verdict::Same => Vec::new(),
             Verdict::Different(d) => d.clone(),
             Verdict::NoMatch(why) => {
-                assert!(why.contains("narrower than the library holder"), "{name}: {why}");
-                assert!(ConvertToComponents::new(&w, &[name.to_owned()]).is_err(), "{name}: a narrower outline never converts");
+                assert!(
+                    why.contains("narrower than the library holder"),
+                    "{name}: {why}"
+                );
+                assert!(
+                    ConvertToComponents::new(&w, &[name.to_owned()]).is_err(),
+                    "{name}: a narrower outline never converts"
+                );
                 continue;
             }
         };
-        h.execute(&w, ConvertToComponents::new(&w, &[name.to_owned()]).expect("convert"));
+        h.execute(
+            &w,
+            ConvertToComponents::new(&w, &[name.to_owned()]).expect("convert"),
+        );
         let (new, next) = (body(&w, name), tool(&w, name));
         let same = old.spun == new.spun && old.profile() == new.profile();
         let listed = diffs.iter().any(|d| d.starts_with("holder outline"));
@@ -94,7 +120,12 @@ fn the_converted_holder_outline_is_the_library_outline_or_a_listed_wider_differe
         let judged = outline_difference(&old, &now, Some(&new), &next);
         assert!(judged.is_ok(), "{name}: never narrower: {judged:?}");
         if name == SIX || name == SIX_B {
-            assert!(same, "{name}: the 'same' row keeps the library outline\nold {:?}\nnew {:?}", old.profile(), new.profile());
+            assert!(
+                same,
+                "{name}: the 'same' row keeps the library outline\nold {:?}\nnew {:?}",
+                old.profile(),
+                new.profile()
+            );
         }
     }
 }

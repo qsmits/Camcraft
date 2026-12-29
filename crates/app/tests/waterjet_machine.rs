@@ -40,20 +40,34 @@ fn machine() -> Machine {
 
 fn recipe(thickness: f64) -> CuttingRow {
     CuttingRow {
-        material: Some(WorkMaterial::MildSteel), rpm: 0.0, feed: 600.0, stepdown: None, stepover: None, plasma: None,
+        material: Some(WorkMaterial::MildSteel),
+        rpm: 0.0,
+        feed: 600.0,
+        stepdown: None,
+        stepover: None,
+        plasma: None,
         waterjet: Some(WaterjetCutData {
-            thickness, kerf: 0.8, pierce_time: 2.0, abrasive_delay: 0.3,
-            re_pierce_time: 1.0, pierce_method: PierceMethod::Wiggle,
+            thickness,
+            kerf: 0.8,
+            pierce_time: 2.0,
+            abrasive_delay: 0.3,
+            re_pierce_time: 1.0,
+            pierce_method: PierceMethod::Wiggle,
         }),
     }
 }
 
 fn tool() -> Tool {
-    Tool { cutting: vec![recipe(5.0), recipe(10.0)], ..waterjet_tool(0.8) }
+    Tool {
+        cutting: vec![recipe(5.0), recipe(10.0)],
+        ..waterjet_tool(0.8)
+    }
 }
 
 fn read_tool(world: &World) -> Tool {
-    model::find_by_name(world, "Nozzle").and_then(|e| model::tool_of(world, &e)).expect("Nozzle")
+    model::find_by_name(world, "Nozzle")
+        .and_then(|e| model::tool_of(world, &e))
+        .expect("Nozzle")
 }
 
 #[test]
@@ -62,12 +76,17 @@ fn waterjet_validator_requires_xy_and_accepts_optional_z() {
     assert!(machine::validate::validate_text(&base.to_string()).is_empty());
     for (index, name) in [(0, "X axis"), (1, "Y axis")] {
         let mut bad = base.clone();
-        bad["kinematics"]["default"]["parts"].as_array_mut().unwrap().remove(index);
+        bad["kinematics"]["default"]["parts"]
+            .as_array_mut()
+            .unwrap()
+            .remove(index);
         let errors = machine::validate::validate_text(&bad.to_string());
         assert!(errors.iter().any(|e| e.key == name), "{errors:?}");
     }
     let mut xyz = base;
-    xyz["kinematics"]["default"]["parts"].as_array_mut().unwrap()
+    xyz["kinematics"]["default"]["parts"]
+        .as_array_mut()
+        .unwrap()
         .push(json!({"name":"Z", "type":"linear", "travel":{"min":-20,"max":40}}));
     assert!(machine::validate::validate_text(&xyz.to_string()).is_empty());
     let m = machine::parse_mch(&xyz.to_string()).unwrap();
@@ -88,11 +107,21 @@ fn waterjet_validator_names_spindle_live_tool_coolant_and_rotary() {
     }
     let mut bad = file();
     bad["tooling"] = json!({"coolants":["Mist"]});
-    assert!(machine::validate::validate_text(&bad.to_string()).iter().any(|e| e.key == "tooling.coolants"));
+    assert!(
+        machine::validate::validate_text(&bad.to_string())
+            .iter()
+            .any(|e| e.key == "tooling.coolants")
+    );
     let mut bad = file();
-    bad["kinematics"]["default"]["parts"].as_array_mut().unwrap()
+    bad["kinematics"]["default"]["parts"]
+        .as_array_mut()
+        .unwrap()
         .push(json!({"name":"A", "type":"rotary"}));
-    assert!(machine::validate::validate_text(&bad.to_string()).iter().any(|e| e.key == "A"));
+    assert!(
+        machine::validate::validate_text(&bad.to_string())
+            .iter()
+            .any(|e| e.key == "A")
+    );
 }
 
 #[test]
@@ -100,13 +129,49 @@ fn waterjet_add_tool_refuses_rpm_kerf_and_bad_recipe_by_name() {
     let w = new_world();
     assert!(AddTool::new(&w, "Nozzle", tool()).is_ok());
     for (bad, word) in [
-        (Tool { rpm: 1000.0, ..tool() }, "rpm"),
-        (Tool { diameter: 0.0, ..tool() }, "kerf"),
-        (Tool { diameter: f64::NAN, ..tool() }, "kerf"),
-        (Tool { corner_r: 0.1, ..tool() }, "corner_r"),
-        (Tool { cutting: vec![CuttingRow { feed: 0.0, ..recipe(5.0) }], ..tool() }, "feed"),
+        (
+            Tool {
+                rpm: 1000.0,
+                ..tool()
+            },
+            "rpm",
+        ),
+        (
+            Tool {
+                diameter: 0.0,
+                ..tool()
+            },
+            "kerf",
+        ),
+        (
+            Tool {
+                diameter: f64::NAN,
+                ..tool()
+            },
+            "kerf",
+        ),
+        (
+            Tool {
+                corner_r: 0.1,
+                ..tool()
+            },
+            "corner_r",
+        ),
+        (
+            Tool {
+                cutting: vec![CuttingRow {
+                    feed: 0.0,
+                    ..recipe(5.0)
+                }],
+                ..tool()
+            },
+            "feed",
+        ),
     ] {
-        let error = AddTool::new(&w, "Nozzle", bad).err().expect("refused").to_string();
+        let error = AddTool::new(&w, "Nozzle", bad)
+            .err()
+            .expect("refused")
+            .to_string();
         assert!(error.contains(word), "{word}: {error}");
     }
 }
@@ -121,7 +186,10 @@ fn waterjet_recipes_roundtrip_project_and_library_without_material_only_selectio
     assert_eq!(original.kind, ToolKind::Waterjet);
     assert!(camcraft_app::cutting_rows::row_in(&original, Some(WorkMaterial::MildSteel)).is_none());
     let data = project::tool_to_json(&original);
-    assert_eq!(data["cutting_data"][0]["waterjet"]["pierce_method"], "wiggle");
+    assert_eq!(
+        data["cutting_data"][0]["waterjet"]["pierce_method"],
+        "wiggle"
+    );
     assert_eq!(project::tool_from_json(&data).unwrap(), original);
     let saved = project::save_text(&w).unwrap();
     let again = new_world();
@@ -135,15 +203,34 @@ fn waterjet_recipes_roundtrip_project_and_library_without_material_only_selectio
     assert_eq!(read_tool(&imported), original);
     let mut bad = data;
     bad["cutting_data"][0]["waterjet"]["pierce_method"] = "unknown".into();
-    assert!(project::tool_from_json(&bad).unwrap_err().contains("unknown"));
+    assert!(
+        project::tool_from_json(&bad)
+            .unwrap_err()
+            .contains("unknown")
+    );
 }
 
 #[test]
 fn only_waterjet_family_is_admitted_on_waterjet_machine() {
-    for family in [Family::Mill, Family::Turn, Family::Plasma, Family::WireEdm, Family::Sinker, Family::Waterjet] {
+    for family in [
+        Family::Mill,
+        Family::Turn,
+        Family::Plasma,
+        Family::WireEdm,
+        Family::Sinker,
+        Family::Waterjet,
+    ] {
         assert_eq!(family.admits(Kind::Waterjet), family == Family::Waterjet);
     }
-    for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::WireEdm, Kind::SinkerEdm, Kind::Waterjet] {
+    for kind in [
+        Kind::Mill,
+        Kind::Lathe,
+        Kind::MillTurn,
+        Kind::Plasma,
+        Kind::WireEdm,
+        Kind::SinkerEdm,
+        Kind::Waterjet,
+    ] {
         assert_eq!(Family::Waterjet.admits(kind), kind == Kind::Waterjet);
     }
 }
@@ -160,7 +247,10 @@ fn waterjet_blank_draft_is_valid_and_no_builtin_post_claims_it() {
     assert_eq!(m.spindle_max, None);
     assert!(m.coolants.is_empty());
     for (name, _) in camcraft_app::posting::BUILTINS {
-        assert!(!camcraft_app::posting::post_serves(name, Kind::Waterjet), "{name}");
+        assert!(
+            !camcraft_app::posting::post_serves(name, Kind::Waterjet),
+            "{name}"
+        );
     }
 }
 
@@ -171,43 +261,95 @@ fn cached(moves: Vec<Move>, tool: Tool) -> (World, Entity) {
     let t = model::spawn(&w, "Nozzle");
     t.entity_view(&w).set(ToolDef { tool, number: None });
     let e = model::spawn(&w, "Cached");
-    e.entity_view(&w).set(Operation {
-        tool: "Nozzle".into(), src: SrcRef::Stock,
-        params: OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
-            stepover: 1.0, clearance_z: Height::fixed(10.0), cut_z: Height::fixed(0.0),
-            top_z: None, stepdown: None, feed: 600.0, plunge_feed: 100.0, climb: true,
-            picks: Default::default(),
-        },
-        stamp: None, setup: None, area: Default::default(), coolant: Default::default(),
-        after: Default::default(), suppressed: false, spindle_rpm: None,
-    }).set(Toolpath::new(ClPath { moves, ..Default::default() }, Vec::new()));
+    e.entity_view(&w)
+        .set(Operation {
+            tool: "Nozzle".into(),
+            src: SrcRef::Stock,
+            params: OpParams::Face {
+                floor_stock: 0.0,
+                holes: Default::default(),
+                tilt: None,
+                blend_turns: false,
+                blend_radius: None,
+                stepover: 1.0,
+                clearance_z: Height::fixed(10.0),
+                cut_z: Height::fixed(0.0),
+                top_z: None,
+                stepdown: None,
+                feed: 600.0,
+                plunge_feed: 100.0,
+                climb: true,
+                picks: Default::default(),
+            },
+            stamp: None,
+            setup: None,
+            area: Default::default(),
+            coolant: Default::default(),
+            after: Default::default(),
+            suppressed: false,
+            spindle_rpm: None,
+        })
+        .set(Toolpath::new(
+            ClPath {
+                moves,
+                ..Default::default()
+            },
+            Vec::new(),
+        ));
     (w, e)
 }
 
 fn feed(a: [f64; 3], b: [f64; 3], rate: f64) -> Move {
-    Move::new(MoveKind::Feed, Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Some(rate))
+    Move::new(
+        MoveKind::Feed,
+        Point3::new(a[0], a[1], a[2]),
+        Point3::new(b[0], b[1], b[2]),
+        Some(rate),
+    )
 }
 
 #[test]
 fn waterjet_machine_check_skips_missing_z_and_spindle_with_notes() {
-    let (w, e) = cached(vec![feed([10.0,-10.0,-1000.0], [20.0,-20.0,1000.0], 600.0)], tool());
+    let (w, e) = cached(
+        vec![feed([10.0, -10.0, -1000.0], [20.0, -20.0, 1000.0], 600.0)],
+        tool(),
+    );
     let result = machine::check_ops(&w, &machine(), &[("Cached".into(), e)]).unwrap();
     assert_eq!(result.problems.len(), 1, "{result:?}");
     assert!(result.problems[0].contains("only waterjet operations"));
-    assert!(result.notes.iter().any(|n| n.contains("no Z axis") && n.contains("not judged")));
-    assert!(result.notes.iter().any(|n| n.contains("no spindle") && n.contains("rpm")));
+    assert!(
+        result
+            .notes
+            .iter()
+            .any(|n| n.contains("no Z axis") && n.contains("not judged"))
+    );
+    assert!(
+        result
+            .notes
+            .iter()
+            .any(|n| n.contains("no spindle") && n.contains("rpm"))
+    );
 }
 
 #[test]
 fn waterjet_machine_check_judges_xy_travel_and_feed_and_optional_z() {
-    let (w, e) = cached(vec![feed([10.0,-10.0,0.0], [461.0,-306.0,50.0], 1100.0)], tool());
+    let (w, e) = cached(
+        vec![feed([10.0, -10.0, 0.0], [461.0, -306.0, 50.0], 1100.0)],
+        tool(),
+    );
     let mut m = machine();
-    m.axes.push(AxisLimits { name: "Z".into(), travel: Some((-20.0,40.0)), feed: Some(1.0), ..Default::default() });
+    m.axes.push(AxisLimits {
+        name: "Z".into(),
+        travel: Some((-20.0, 40.0)),
+        feed: Some(1.0),
+        ..Default::default()
+    });
     let result = machine::check_ops(&w, &m, &[("Cached".into(), e)]).unwrap();
     for word in ["in X,", "in Y,", "in Z,", "Y tops out at 700"] {
-        assert!(result.problems.iter().any(|p| p.contains(word)), "{word}: {result:?}");
+        assert!(
+            result.problems.iter().any(|p| p.contains(word)),
+            "{word}: {result:?}"
+        );
     }
     assert!(!result.notes.iter().any(|n| n.contains("no Z axis")));
     assert!(!result.problems.iter().any(|p| p.contains("Z tops out")));
@@ -215,61 +357,130 @@ fn waterjet_machine_check_judges_xy_travel_and_feed_and_optional_z() {
 
 #[test]
 fn waterjet_machine_check_catches_arc_bulges_and_only_limits_driven_axes() {
-    let arc = feed([450.0,-90.0,0.0], [450.0,-110.0,0.0], 600.0)
-        .with_arc(camcraft_app::geo2d::Point2::new(450.0,-100.0), false);
+    let arc = feed([450.0, -90.0, 0.0], [450.0, -110.0, 0.0], 600.0)
+        .with_arc(camcraft_app::geo2d::Point2::new(450.0, -100.0), false);
     let (w, e) = cached(vec![arc], tool());
     let mut m = machine();
     m.axes[0].travel = Some((0.0, 455.0));
     let result = machine::check_ops(&w, &m, &[("Cached".into(), e)]).unwrap();
-    assert!(result.problems.iter().any(|p| p.contains("460.000 in X")), "{result:?}");
-    let (w, e) = cached(vec![feed([10.0,-10.0,0.0], [20.0,-10.0,0.0], 900.0)], tool());
+    assert!(
+        result.problems.iter().any(|p| p.contains("460.000 in X")),
+        "{result:?}"
+    );
+    let (w, e) = cached(
+        vec![feed([10.0, -10.0, 0.0], [20.0, -10.0, 0.0], 900.0)],
+        tool(),
+    );
     let result = machine::check_ops(&w, &machine(), &[("Cached".into(), e)]).unwrap();
-    assert_eq!(result.problems.len(), 1, "stationary Y does not limit an X move: {result:?}");
-    let (w, e) = cached(vec![feed([10.0,-10.0,0.0], [20.0,-10.0,0.0], 1001.0)], tool());
+    assert_eq!(
+        result.problems.len(),
+        1,
+        "stationary Y does not limit an X move: {result:?}"
+    );
+    let (w, e) = cached(
+        vec![feed([10.0, -10.0, 0.0], [20.0, -10.0, 0.0], 1001.0)],
+        tool(),
+    );
     let result = machine::check_ops(&w, &machine(), &[("Cached".into(), e)]).unwrap();
-    assert!(result.problems.iter().any(|p| p.contains("X tops out at 1000")), "{result:?}");
+    assert!(
+        result
+            .problems
+            .iter()
+            .any(|p| p.contains("X tops out at 1000")),
+        "{result:?}"
+    );
 }
 
 #[test]
 fn waterjet_arc_feed_checks_both_axes_even_when_endpoints_coincide() {
-    let arc = feed([100.0,-80.0,0.0], [100.0,-80.0,0.0], 800.0)
-        .with_arc(camcraft_app::geo2d::Point2::new(100.0,-100.0), true);
+    let arc = feed([100.0, -80.0, 0.0], [100.0, -80.0, 0.0], 800.0)
+        .with_arc(camcraft_app::geo2d::Point2::new(100.0, -100.0), true);
     let (w, e) = cached(vec![arc], tool());
     let result = machine::check_ops(&w, &machine(), &[("Cached".into(), e)]).unwrap();
-    assert!(result.problems.iter().any(|p| p.contains("Y tops out at 700")), "{result:?}");
+    assert!(
+        result
+            .problems
+            .iter()
+            .any(|p| p.contains("Y tops out at 700")),
+        "{result:?}"
+    );
 }
 
 #[test]
 fn waterjet_machine_check_applies_wcs_and_axis_direction() {
-    let (w, e) = cached(vec![feed([500.0,20.0,0.0], [510.0,30.0,0.0], 600.0)], tool());
+    let (w, e) = cached(
+        vec![feed([500.0, 20.0, 0.0], [510.0, 30.0, 0.0], 600.0)],
+        tool(),
+    );
     let ops = [("Cached".into(), e)];
     let before = machine::check_ops(&w, &machine(), &ops).unwrap();
     assert!(before.problems.iter().any(|p| p.contains("in X,")));
     let mut h = History::default();
-    h.execute(&w, SetWcsOrigin::new(&w, Location { pos: Point3::new(500.0, 40.0, 0.0), ..Default::default() }).unwrap());
+    h.execute(
+        &w,
+        SetWcsOrigin::new(
+            &w,
+            Location {
+                pos: Point3::new(500.0, 40.0, 0.0),
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
     let after = machine::check_ops(&w, &machine(), &ops).unwrap();
     assert_eq!(after.problems.len(), 1, "{after:?}");
     let mut inverted = file();
     inverted["kinematics"]["default"]["parts"][0]["direction"] = (-1).into();
     let inverted = machine::parse_mch(&inverted.to_string()).unwrap();
     let result = machine::check_ops(&w, &inverted, &ops).unwrap();
-    assert!(result.problems.iter().any(|p| p.contains("in X,")), "{result:?}");
+    assert!(
+        result.problems.iter().any(|p| p.contains("in X,")),
+        "{result:?}"
+    );
 }
 
 #[test]
 fn waterjet_machine_check_refuses_rotary_tilt_wrong_tool_and_bad_rpm() {
-    let mut mv = feed([10.0,-10.0,0.0], [20.0,-20.0,0.0], 600.0);
+    let mut mv = feed([10.0, -10.0, 0.0], [20.0, -20.0, 0.0], 600.0);
     mv.rotary = Some(10.0);
-    let (w, e) = cached(vec![mv], Tool { rpm: 1000.0, ..tool() });
+    let (w, e) = cached(
+        vec![mv],
+        Tool {
+            rpm: 1000.0,
+            ..tool()
+        },
+    );
     let result = machine::check_ops(&w, &machine(), &[("Cached".into(), e)]).unwrap();
-    assert!(result.problems.iter().any(|p| p.contains("rotary axis")), "{result:?}");
-    assert!(result.problems.iter().any(|p| p.contains("rpm must be 0")), "{result:?}");
+    assert!(
+        result.problems.iter().any(|p| p.contains("rotary axis")),
+        "{result:?}"
+    );
+    assert!(
+        result.problems.iter().any(|p| p.contains("rpm must be 0")),
+        "{result:?}"
+    );
     mv.rotary = None;
-    mv.axis = Some([1.0,0.0,0.0]);
-    let (w, e) = cached(vec![mv], Tool { kind: ToolKind::Torch, cutting: Vec::new(), ..tool() });
+    mv.axis = Some([1.0, 0.0, 0.0]);
+    let (w, e) = cached(
+        vec![mv],
+        Tool {
+            kind: ToolKind::Torch,
+            cutting: Vec::new(),
+            ..tool()
+        },
+    );
     let result = machine::check_ops(&w, &machine(), &[("Cached".into(), e)]).unwrap();
-    assert!(result.problems.iter().any(|p| p.contains("rotary axis")), "{result:?}");
-    assert!(result.problems.iter().any(|p| p.contains("requires a waterjet tool")), "{result:?}");
+    assert!(
+        result.problems.iter().any(|p| p.contains("rotary axis")),
+        "{result:?}"
+    );
+    assert!(
+        result
+            .problems
+            .iter()
+            .any(|p| p.contains("requires a waterjet tool")),
+        "{result:?}"
+    );
 }
 
 #[test]

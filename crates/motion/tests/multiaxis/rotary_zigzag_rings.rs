@@ -18,7 +18,7 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{PocketStrategy, ARC_FIT_TOL, boundary_rings_probe};
+use camcraft_motion::machining2d::{ARC_FIT_TOL, PocketStrategy, boundary_rings_probe};
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, pocket3d_air_split};
 use camcraft_motion::multiaxis::{AxisControl, rotary_offset_in};
 
@@ -58,7 +58,11 @@ fn params(v_top: f64, v_bot: f64) -> Pocket3DParams {
 }
 
 fn control() -> AxisControl {
-    AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None }
+    AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: None,
+    }
 }
 
 fn same(a: Point3, b: Point3) -> bool {
@@ -104,7 +108,9 @@ fn prism(rings: &[Vec<Point3>]) -> Vec<Triangle> {
             tri(&mut f, a[j], b[k], b[j]);
         }
     }
-    let (Some(lo), Some(hi)) = (rings.first(), rings.last()) else { return f };
+    let (Some(lo), Some(hi)) = (rings.first(), rings.last()) else {
+        return f;
+    };
     let n = lo.len();
     let (c0, c1) = (p3(0.0, 0.0, lo[0].z), p3(0.0, 0.0, hi[0].z));
     for j in 0..n {
@@ -119,7 +125,14 @@ fn prism(rings: &[Vec<Point3>]) -> Vec<Triangle> {
 /// along `phi`, ground over the stations `lo..hi` only.
 fn dflat_bar(n: usize, z0: f64, z1: f64, phi: f64, d: f64, lo: f64, hi: f64) -> Vec<Triangle> {
     let fl = Some((phi, d));
-    prism(&[ring(n, z0, None), ring(n, lo, None), ring(n, lo, fl), ring(n, hi, fl), ring(n, hi, None), ring(n, z1, None)])
+    prism(&[
+        ring(n, z0, None),
+        ring(n, lo, None),
+        ring(n, lo, fl),
+        ring(n, hi, fl),
+        ring(n, hi, None),
+        ring(n, z1, None),
+    ])
 }
 
 /// A coaxial round bar stock of radius `rho` over `z0..z1` (the dflat
@@ -135,9 +148,18 @@ fn stock(rho: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| p3([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let v = |i: usize| {
+        p3(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -150,7 +172,12 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 }
 
 fn rect(x0: f64, x1: f64, y0: f64, y1: f64) -> Region {
-    match Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]) {
+    match Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ]) {
         Ok(l) => Region::new(vec![l]).unwrap_or_else(|_| Region::empty()),
         Err(_) => Region::empty(),
     }
@@ -159,13 +186,20 @@ fn rect(x0: f64, x1: f64, y0: f64, y1: f64) -> Region {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }
 
 fn assert_no_crossings(path: &Toolpath, what: &str) {
     let crossed = camcraft_motion::verify::crossed_pairs(path, ARC_FIT_TOL);
-    assert!(crossed.is_empty(), "{what}: crossing feed pairs {crossed:?}");
+    assert!(
+        crossed.is_empty(),
+        "{what}: crossing feed pairs {crossed:?}"
+    );
 }
 
 /// The feed chords at one wrap level, in azimuth - station coordinates:
@@ -177,7 +211,10 @@ fn level_chords_dev(path: &Toolpath, t: f64, rho_ref: f64) -> Vec<(Point2, Point
         if m.kind == MoveKind::Rapid {
             continue;
         }
-        let (rt, rb) = ((m.from.x * m.from.x + m.from.y * m.from.y).sqrt(), (m.to.x * m.to.x + m.to.y * m.to.y).sqrt());
+        let (rt, rb) = (
+            (m.from.x * m.from.x + m.from.y * m.from.y).sqrt(),
+            (m.to.x * m.to.x + m.to.y * m.to.y).sqrt(),
+        );
         if (rt - t).abs() > 1e-6 || (rb - t).abs() > 1e-6 {
             continue;
         }
@@ -234,7 +271,11 @@ fn the_wrapped_ring_cuts_no_azimuth_twice() {
         let chords: Vec<(Point2, Point2)> = path
             .moves
             .iter()
-            .filter(|m| m.kind != MoveKind::Rapid && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9)
+            .filter(|m| {
+                m.kind != MoveKind::Rapid
+                    && (m.from.z - z).abs() < 1e-9
+                    && (m.to.z - z).abs() < 1e-9
+            })
             .flat_map(|m| m.chords(0.001))
             .collect();
         assert!(!chords.is_empty(), "no feed chords at Z {z}");
@@ -245,11 +286,18 @@ fn the_wrapped_ring_cuts_no_azimuth_twice() {
             let mut x = 0.0;
             while x <= period {
                 let s = Point2::new(x, wall);
-                let d = chords.iter().map(|&(c, e)| seg_dist(s, c, e)).fold(f64::INFINITY, f64::min) - reach;
+                let d = chords
+                    .iter()
+                    .map(|&(c, e)| seg_dist(s, c, e))
+                    .fold(f64::INFINITY, f64::min)
+                    - reach;
                 worst = worst.max(d);
                 x += 0.5;
             }
-            assert!(worst <= REACH_TOL, "band wall v {wall} scallop {worst:.3} mm at Z {z}");
+            assert!(
+                worst <= REACH_TOL,
+                "band wall v {wall} scallop {worst:.3} mm at Z {z}"
+            );
         }
         // No azimuth is cut twice in the seam direction: at one azimuth
         // bin the radial feed chords run one way only. Both cover ends
@@ -338,7 +386,11 @@ fn the_dflat_edge_walls_are_ringed() {
             let mut v = -6.5;
             while v <= 6.5 {
                 let s = Point2::new(se, v);
-                let worst = chords.iter().map(|&(c, e)| seg_dist(s, c, e)).fold(f64::INFINITY, f64::min) - reach;
+                let worst = chords
+                    .iter()
+                    .map(|&(c, e)| seg_dist(s, c, e))
+                    .fold(f64::INFINITY, f64::min)
+                    - reach;
                 assert!(
                     worst <= REACH_TOL,
                     "flat edge wall at tangent {t}, sign {sign}: scallop {worst:.3} mm at v {v}"
@@ -382,15 +434,14 @@ fn the_near_end_loop_without_a_seam_vertex_keeps_its_closing_edge() {
             let ring = &passes[0];
             let (first, last) = (ring.first().copied(), ring.last().copied());
             assert_eq!(
-                first,
-                last,
+                first, last,
                 "loop {i}, climb {climb}: the ring stays open - its closing wall edge is dropped"
             );
-            assert_eq!(ring.len(), pts.len() + 1, "loop {i}, climb {climb}: the ring is the loop plus its close");
+            assert_eq!(
+                ring.len(),
+                pts.len() + 1,
+                "loop {i}, climb {climb}: the ring is the loop plus its close"
+            );
         }
     }
 }
-
-
-
-

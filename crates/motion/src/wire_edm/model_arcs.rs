@@ -40,9 +40,9 @@ use crate::geo2d::{Loop, Point2};
 use crate::machining2d::GenError;
 
 use super::arc_chain::ArcChain;
-use super::arc_span::{cross, dist, dot, norm, sub, Span};
+use super::arc_span::{Span, cross, dist, dot, norm, sub};
 use super::model_tangent::snap_tangents;
-use super::{wire_contour_arcs, wire_contour_tapered, WireParams, WireTaper};
+use super::{WireParams, WireTaper, wire_contour_arcs, wire_contour_tapered};
 
 /// How far (mm) a vertex may stand off its fitted circle: 1 um, less
 /// than half the cover law's tolerance.
@@ -120,12 +120,31 @@ pub fn fit_ring(ring: &[Point2], chord: f64) -> Option<ModelArcs> {
     let bound = chord;
     if let Some(f) = full_circle(&v, bound) {
         let a = v[0];
-        let chain = ArcChain::new(vec![Span::Arc { c: f.c, r: f.r, a, b: a, ccw: f.ccw, sweep: TAU }]).ok()?;
-        return Some(ModelArcs { chain, arcs: 1, chord, worst_sag: f.sag });
+        let chain = ArcChain::new(vec![Span::Arc {
+            c: f.c,
+            r: f.r,
+            a,
+            b: a,
+            ccw: f.ccw,
+            sweep: TAU,
+        }])
+        .ok()?;
+        return Some(ModelArcs {
+            chain,
+            arcs: 1,
+            chord,
+            worst_sag: f.sag,
+        });
     }
     // Start after the longest edge: a straight side ends there, so no arc
     // is split at the walk's seam unless the profile has no straight side.
-    let long = (0..n).fold(0, |best, i| if dist(v[i], v[(i + 1) % n]) > dist(v[best], v[(best + 1) % n]) { i } else { best });
+    let long = (0..n).fold(0, |best, i| {
+        if dist(v[i], v[(i + 1) % n]) > dist(v[best], v[(best + 1) % n]) {
+            i
+        } else {
+            best
+        }
+    });
     let walk: Vec<Point2> = (0..=n).map(|i| v[(long + 1 + i) % n]).collect();
     let (mut spans, mut runs, mut arcs, mut worst) = (Vec::new(), Vec::new(), 0usize, 0.0f64);
     let mut s = 0;
@@ -143,14 +162,24 @@ pub fn fit_ring(ring: &[Point2], chord: f64) -> Option<ModelArcs> {
         }
         match best {
             Some((e, f)) => {
-                spans.push(Span::Arc { c: f.c, r: f.r, a: walk[s], b: walk[e], ccw: f.ccw, sweep: f.sweep });
+                spans.push(Span::Arc {
+                    c: f.c,
+                    r: f.r,
+                    a: walk[s],
+                    b: walk[e],
+                    ccw: f.ccw,
+                    sweep: f.sweep,
+                });
                 runs.push(Some((s, e)));
                 arcs += 1;
                 worst = worst.max(f.sag);
                 s = e;
             }
             None => {
-                spans.push(Span::Line { a: walk[s], b: walk[s + 1] });
+                spans.push(Span::Line {
+                    a: walk[s],
+                    b: walk[s + 1],
+                });
                 runs.push(None);
                 s += 1;
             }
@@ -161,7 +190,12 @@ pub fn fit_ring(ring: &[Point2], chord: f64) -> Option<ModelArcs> {
     }
     snap_tangents(&mut spans, &runs, &walk, bound);
     let chain = ArcChain::new(spans).ok()?;
-    Some(ModelArcs { chain, arcs, chord, worst_sag: worst })
+    Some(ModelArcs {
+        chain,
+        arcs,
+        chord,
+        worst_sag: worst,
+    })
 }
 
 /// Cut the model profile `m` as true arcs (`wire_contour_arcs`), the
@@ -185,8 +219,16 @@ pub fn wire_contour_model_arcs(m: &ModelArcs, p: &WireParams) -> Result<Toolpath
 ///
 /// # Errors
 /// Every refusal of the cut taken, by name.
-pub fn wire_contour_facets(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, t: &WireTaper, chord: Option<f64>) -> Result<Toolpath, GenError> {
-    let read = chord.filter(|_| t.angle_deg == 0.0 && p.tabs.is_none()).and_then(|c| model_arcs(loops, chains, c));
+pub fn wire_contour_facets(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    p: &WireParams,
+    t: &WireTaper,
+    chord: Option<f64>,
+) -> Result<Toolpath, GenError> {
+    let read = chord
+        .filter(|_| t.angle_deg == 0.0 && p.tabs.is_none())
+        .and_then(|c| model_arcs(loops, chains, c));
     match read {
         Some(m) => wire_contour_model_arcs(&m, p),
         None => wire_contour_tapered(loops, chains, p, t),
@@ -205,7 +247,12 @@ fn simplify(ring: &[Point2]) -> Vec<Point2> {
             pts.push(p);
         }
     }
-    while pts.len() >= 2 && pts.first().zip(pts.last()).is_some_and(|(&a, &b)| dist(a, b) <= COLLINEAR) {
+    while pts.len() >= 2
+        && pts
+            .first()
+            .zip(pts.last())
+            .is_some_and(|(&a, &b)| dist(a, b) <= COLLINEAR)
+    {
         pts.pop();
     }
     let n = pts.len();
@@ -219,8 +266,16 @@ fn simplify(ring: &[Point2]) -> Vec<Point2> {
     let dev = |a: Point2, m: Point2, b: Point2| {
         let ab = sub(b, a);
         let l = norm(ab);
-        let t = if l > 0.0 { dot(sub(m, a), ab) / (l * l) } else { 0.0 };
-        if l > 0.0 && t > 0.0 && t < 1.0 { (cross(ab, sub(m, a)) / l).abs() } else { f64::INFINITY }
+        let t = if l > 0.0 {
+            dot(sub(m, a), ab) / (l * l)
+        } else {
+            0.0
+        };
+        if l > 0.0 && t > 0.0 && t < 1.0 {
+            (cross(ab, sub(m, a)) / l).abs()
+        } else {
+            f64::INFINITY
+        }
     };
     let mut heap: BinaryHeap<Reverse<(u64, usize, u32)>> = BinaryHeap::with_capacity(n);
     for i in 0..n {
@@ -250,7 +305,9 @@ fn simplify(ring: &[Point2]) -> Vec<Point2> {
             }
         }
     }
-    let Some(first) = alive.iter().position(|&k| k) else { return Vec::new() };
+    let Some(first) = alive.iter().position(|&k| k) else {
+        return Vec::new();
+    };
     let mut out = Vec::with_capacity(left);
     let mut i = first;
     loop {
@@ -271,7 +328,10 @@ fn circumcircle(a: Point2, m: Point2, b: Point2) -> Option<(Point2, bool)> {
         return None;
     }
     let (uu, vv) = (dot(u, u), dot(v, v));
-    let c = Point2::new(a.x + (v.y * uu - u.y * vv) / d, a.y + (u.x * vv - v.x * uu) / d);
+    let c = Point2::new(
+        a.x + (v.y * uu - u.y * vv) / d,
+        a.y + (u.x * vv - v.x * uu) / d,
+    );
     (c.x.is_finite() && c.y.is_finite()).then_some((c, d > 0.0))
 }
 
@@ -280,7 +340,14 @@ fn circumcircle(a: Point2, m: Point2, b: Point2) -> Option<(Point2, bool)> {
 /// radius `r` turning `ccw`: the total sweep and the widest sagitta, or
 /// `None` when a vertex is off the circle, a chord turns the wrong way
 /// or bows past `bound`.
-pub(super) fn judge(pts: &[Point2], c: Point2, r: f64, ccw: bool, bound: f64, closed: bool) -> Option<(f64, f64)> {
+pub(super) fn judge(
+    pts: &[Point2],
+    c: Point2,
+    r: f64,
+    ccw: bool,
+    bound: f64,
+    closed: bool,
+) -> Option<(f64, f64)> {
     if !(r.is_finite() && (MIN_RADIUS..=MAX_RADIUS).contains(&r)) {
         return None;
     }
@@ -319,13 +386,23 @@ fn fit(pts: &[Point2], bound: f64) -> Option<Fit> {
     // Near-straight: every vertex within the fit tolerance of the end chord.
     let ab = sub(b, a);
     let l = norm(ab);
-    if l > 0.0 && pts.iter().all(|&p| (cross(ab, sub(p, a)) / l).abs() <= FIT_TOL) {
+    if l > 0.0
+        && pts
+            .iter()
+            .all(|&p| (cross(ab, sub(p, a)) / l).abs() <= FIT_TOL)
+    {
         return None;
     }
     let (c, ccw) = circumcircle(a, m, b)?;
     let r = dist(a, c);
     let (sweep, sag) = judge(pts, c, r, ccw, bound, false)?;
-    (sweep < TAU - 1e-9).then_some(Fit { c, r, ccw, sweep, sag })
+    (sweep < TAU - 1e-9).then_some(Fit {
+        c,
+        r,
+        ccw,
+        sweep,
+        sag,
+    })
 }
 
 /// The whole ring as one circle, or `None`.
@@ -334,5 +411,11 @@ fn full_circle(v: &[Point2], bound: f64) -> Option<Fit> {
     let (c, ccw) = circumcircle(v[0], v[n / 3], v[2 * n / 3])?;
     let r = dist(v[0], c);
     let (sweep, sag) = judge(v, c, r, ccw, bound, true)?;
-    ((sweep - TAU).abs() < 1e-6).then_some(Fit { c, r, ccw, sweep: TAU, sag })
+    ((sweep - TAU).abs() < 1e-6).then_some(Fit {
+        c,
+        r,
+        ccw,
+        sweep: TAU,
+        sag,
+    })
 }

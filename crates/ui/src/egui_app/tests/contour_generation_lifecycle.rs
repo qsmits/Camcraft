@@ -12,12 +12,18 @@ fn start(h: &mut H) -> std::sync::mpsc::Sender<camcraft_app::jobs::Outcome> {
 }
 
 fn refuse(h: &mut H) {
-    start(h).send(Err(camcraft_app::commands::CommandError::Machining("refused".into()))).expect("the worker is listening");
+    start(h)
+        .send(Err(camcraft_app::commands::CommandError::Machining(
+            "refused".into(),
+        )))
+        .expect("the worker is listening");
     h.run_steps(3);
 }
 
 fn shows(h: &H, label: &str) -> bool {
-    h.get_by_role_and_label(Role::Pane, "Properties").query_by_label(label).is_some()
+    h.get_by_role_and_label(Role::Pane, "Properties")
+        .query_by_label(label)
+        .is_some()
 }
 
 fn apply(h: &mut H, command: CommandKind) {
@@ -29,19 +35,28 @@ fn apply(h: &mut H, command: CommandKind) {
 fn cancelling_a_retry_restores_the_plain_cached_status() {
     let mut h = contour();
     super::super::operation_state::generate_shallow(&mut h);
-    for (running, idle) in [("was up to date", "Up to date"), ("last run failed", "Failed")] {
+    for (running, idle) in [
+        ("was up to date", "Up to date"),
+        ("last run failed", "Failed"),
+    ] {
         if idle == "Failed" {
             refuse(&mut h);
         }
         let history = h.state().state.history.done_len();
         let tx = start(&mut h);
         assert!(shows(&h, running));
-        h.get_by_label(crate::egui_app::view_notices::CANCEL).click();
+        h.get_by_label(crate::egui_app::view_notices::CANCEL)
+            .click();
         h.run_steps(3);
         assert!(shows(&h, idle));
         assert!(!shows(&h, "Generating") && !shows(&h, running));
         assert_eq!(h.state().state.history.done_len(), history);
-        assert!(tx.send(Err(camcraft_app::commands::CommandError::Machining("late result".into()))).is_err());
+        assert!(
+            tx.send(Err(camcraft_app::commands::CommandError::Machining(
+                "late result".into()
+            )))
+            .is_err()
+        );
     }
 }
 
@@ -69,21 +84,46 @@ fn retry_status_stays_with_its_operation_on_switch_and_delete() {
         let e = model::find_by_name(w, "Contour1").expect("seed op");
         model::operation_of(w, &e).expect("definition")
     };
-    apply(&mut h, CommandKind::CreateOperation { name: "Contour2".into(), tool: op.tool, src: op.src, params: op.params });
+    apply(
+        &mut h,
+        CommandKind::CreateOperation {
+            name: "Contour2".into(),
+            tool: op.tool,
+            src: op.src,
+            params: op.params,
+        },
+    );
     refuse(&mut h);
     let job = start(&mut h);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour2".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour2".into()),
+    );
     h.run_steps(3);
     assert!(shows(&h, "Never generated"));
     assert!(!shows(&h, "Generating") && !shows(&h, "last run failed"));
     let reason = "Contour1 could not generate after the selection changed";
-    job.send(Err(camcraft_app::commands::CommandError::Machining(reason.into()))).expect("the retry is still listening");
+    job.send(Err(camcraft_app::commands::CommandError::Machining(
+        reason.into(),
+    )))
+    .expect("the retry is still listening");
     h.run_steps(3);
     assert!(shows(&h, "Never generated"));
-    assert!(h.state().state.error_for(ErrorScope::Operation).is_none(), "the other operation has no inline refusal");
-    assert!(h.state().state.status.contains("generation of Contour1 failed - see Issues"));
+    assert!(
+        h.state().state.error_for(ErrorScope::Operation).is_none(),
+        "the other operation has no inline refusal"
+    );
+    assert!(
+        h.state()
+            .state
+            .status
+            .contains("generation of Contour1 failed - see Issues")
+    );
 
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour1".into()),
+    );
     h.run_steps(3);
     assert!(shows(&h, "Failed"));
     let _job = start(&mut h);
@@ -95,12 +135,21 @@ fn retry_status_stays_with_its_operation_on_switch_and_delete() {
     assert!(!shows(&h, "Generating") && !shows(&h, "last run failed"));
 
     apply(&mut h, CommandKind::Undo);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour1".into()),
+    );
     h.run_steps(3);
     assert!(shows(&h, "Failed"));
     assert!(!shows(&h, "Generating") && !shows(&h, "last run failed"));
-    assert!(h.state().state.gen_progress().is_some(), "the old job is still visible in the overlay");
-    assert!(h.state().state.generation_rows().of("Contour1").is_none(), "the restored Browser row is idle");
+    assert!(
+        h.state().state.gen_progress().is_some(),
+        "the old job is still visible in the overlay"
+    );
+    assert!(
+        h.state().state.generation_rows().of("Contour1").is_none(),
+        "the restored Browser row is idle"
+    );
     apply(&mut h, CommandKind::Redo);
     assert!(!shows(&h, "Generating") && !shows(&h, "last run failed"));
 }

@@ -18,7 +18,9 @@ use camcraft_app::operation::{self, Height, HeightReference, SrcRef, Tilt};
 use camcraft_app::{model, part_in_spindle, posting, setup, setup_align, setup_wcs_flip, units};
 
 use super::fields::{combo, num_narrow};
-use super::heights_page::{SETUP_OFFSET_HINT, height_tag_is_bottom, op_src, op_tilt, set_reference, setup_offset_text};
+use super::heights_page::{
+    SETUP_OFFSET_HINT, height_tag_is_bottom, op_src, op_tilt, set_reference, setup_offset_text,
+};
 use super::layout::{prop_row_wide, row_result};
 
 /// Width of the reference dropdown and of the offset field together,
@@ -46,7 +48,8 @@ pub(super) struct HeightResult {
 }
 
 /// The text of a world-Z reading where no work offset may be claimed.
-pub(super) const NO_CLAIM: &str = "no work offset claim: the WCS is turned, flipped or part-in-spindle";
+pub(super) const NO_CLAIM: &str =
+    "no work offset claim: the WCS is turned, flipped or part-in-spindle";
 
 /// The program Z of the world Z `z_world` in the work offset of `setup`,
 /// or `None` where no work offset may be claimed: the setup's WCS is
@@ -73,7 +76,12 @@ pub(crate) fn program_z(world: &World, setup: Option<&str>, z_world: f64) -> Opt
 /// and so does the field). An offset from a reference is the same number in
 /// each frame.
 #[must_use]
-pub(crate) fn field_shift(world: &World, setup: Option<&str>, tilt: Option<Tilt>, h: &Height) -> f64 {
+pub(crate) fn field_shift(
+    world: &World,
+    setup: Option<&str>,
+    tilt: Option<Tilt>,
+    h: &Height,
+) -> f64 {
     if h.reference != HeightReference::Fixed {
         return 0.0;
     }
@@ -99,7 +107,11 @@ fn denoised(v: f64) -> f64 {
 /// shown number keeps the stored one to the last bit: the conversion is of
 /// the field, the document keeps its frame. A number that is not finite is
 /// not written.
-pub(super) fn shifted_field<R>(offset: &mut f64, shift: f64, draw: impl FnOnce(&mut f64) -> R) -> R {
+pub(super) fn shifted_field<R>(
+    offset: &mut f64,
+    shift: f64,
+    draw: impl FnOnce(&mut f64) -> R,
+) -> R {
     if shift == 0.0 {
         let before = *offset;
         let r = draw(offset);
@@ -121,15 +133,30 @@ pub(super) fn shifted_field<R>(offset: &mut f64, shift: f64, draw: impl FnOnce(&
 /// [`shifted_field`] on the page. The number that the field showed first gives
 /// the stored one again after other edits (an inch text has fewer digits than
 /// the stored number), and a typed text ends when the work zero moves under it.
-pub(super) fn height_number<R>(ui: &mut Ui, u: units::Unit, offset: &mut f64, shift: f64, draw: impl FnOnce(&mut Ui, &mut f64) -> R) -> R {
+pub(super) fn height_number<R>(
+    ui: &mut Ui,
+    u: units::Unit,
+    offset: &mut f64,
+    shift: f64,
+    draw: impl FnOnce(&mut Ui, &mut f64) -> R,
+) -> R {
     use super::fields::{numeric, origin};
     let shown = |v: f64| match u {
         units::Unit::Millimeters => denoised(v - shift).to_string(),
         units::Unit::Inches => format!("{:.4}", units::to_display(v - shift, u)),
     };
-    origin::kept(ui, offset, origin::Slot::Height, shift.to_bits(), shown, |ui, offset| {
-        numeric::in_frame(ui, shift.to_bits(), |ui| shifted_field(offset, shift, |v| draw(ui, v)))
-    })
+    origin::kept(
+        ui,
+        offset,
+        origin::Slot::Height,
+        shift.to_bits(),
+        shown,
+        |ui, offset| {
+            numeric::in_frame(ui, shift.to_bits(), |ui| {
+                shifted_field(offset, shift, |v| draw(ui, v))
+            })
+        },
+    )
 }
 
 /// The world Z `z_world` as the pages print it: "Z +25.000", the program Z
@@ -145,7 +172,11 @@ pub(crate) fn z_text(world: &World, setup: Option<&str>, z_world: f64) -> String
             return format!("{z:+.3e} mm");
         }
         let s = units::len_signed(z, u, 3);
-        if s.bytes().any(|b| (b'1'..=b'9').contains(&b)) { s } else { s.replace('-', "+") }
+        if s.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
+            s
+        } else {
+            s.replace('-', "+")
+        }
     };
     match program_z(world, setup, z_world) {
         Some(z) => format!("Z {}", text(z)),
@@ -157,7 +188,11 @@ pub(crate) fn z_text(world: &World, setup: Option<&str>, z_world: f64) -> String
 #[must_use]
 pub(crate) fn named_z(world: &World, setup: Option<&str>, z_world: f64) -> String {
     let text = z_text(world, setup, z_world);
-    if program_z(world, setup, z_world).is_none() { text } else { format!("{text} in {}", zero_name(world, setup)) }
+    if program_z(world, setup, z_world).is_none() {
+        text
+    } else {
+        format!("{text} in {}", zero_name(world, setup))
+    }
 }
 
 /// The work zero by the name of its offset, and by its setup too when another
@@ -166,20 +201,39 @@ pub(crate) fn named_z(world: &World, setup: Option<&str>, z_world: f64) -> Strin
 #[must_use]
 pub(crate) fn zero_name(world: &World, declared: Option<&str>) -> String {
     let offset = setup::wcs_name(world, declared);
-    let (Some(here), slot) = (setup::effective(world, declared), setup::wcs_slot(world, declared)) else { return offset };
-    let shared = setup::names(world).iter().any(|n| *n != here && setup::wcs_slot(world, Some(n)) == slot);
-    if shared { format!("{offset} of {here}") } else { offset }
+    let (Some(here), slot) = (
+        setup::effective(world, declared),
+        setup::wcs_slot(world, declared),
+    ) else {
+        return offset;
+    };
+    let shared = setup::names(world)
+        .iter()
+        .any(|n| *n != here && setup::wcs_slot(world, Some(n)) == slot);
+    if shared {
+        format!("{offset} of {here}")
+    } else {
+        offset
+    }
 }
 
 /// The resolved world Z `z` as a note prints it: the program Z
 /// ([`z_text`]), or the distance along the tool axis of a tilted
 /// operation, as its height rows say.
-pub(crate) fn note_z(world: &World, setup: Option<&str>, tilt: Option<Tilt>, z: f64) -> Result<String, &'static str> {
+pub(crate) fn note_z(
+    world: &World,
+    setup: Option<&str>,
+    tilt: Option<Tilt>,
+    z: f64,
+) -> Result<String, &'static str> {
     let frame = operation::OpFrame::new(setup.map(str::to_owned), tilt)
         .checked_frame()
         .map_err(|_| "the 3+2 index commands no direction - its angles are not finite")?;
     Ok(match frame.filter(|f| !f.is_upright()) {
-        Some(f) => format!("{} along tool axis", units::len(z - f.origin.z, units::of(world), 3)),
+        Some(f) => format!(
+            "{} along tool axis",
+            units::len(z - f.origin.z, units::of(world), 3)
+        ),
         None => z_text(world, setup, z),
     })
 }
@@ -187,7 +241,13 @@ pub(crate) fn note_z(world: &World, setup: Option<&str>, tilt: Option<Tilt>, z: 
 /// The echo of a height that is a RADIUS about the rotation axis (the
 /// clearance and retract cylinders of the rotary flow kinds): the number is
 /// no Z, so no work offset moves it.
-pub(crate) fn radius_echo(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, h: &Height) -> String {
+pub(crate) fn radius_echo(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    tilt: Option<Tilt>,
+    h: &Height,
+) -> String {
     match crate::height_memo::height(world, setup, src, tilt, *h) {
         Ok(r) => format!("(= R {})", units::len(r, units::of(world), 3)),
         Err(reason) => format!("(unresolved: {reason})"),
@@ -197,9 +257,18 @@ pub(crate) fn radius_echo(world: &World, setup: Option<&str>, src: Option<&SrcRe
 /// The result line of the height `h` (pure; the tests read it). The same
 /// resolve as the row echo (`operations::height_echo`).
 #[must_use]
-pub(super) fn result(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, h: &Height) -> HeightResult {
+pub(super) fn result(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    tilt: Option<Tilt>,
+    h: &Height,
+) -> HeightResult {
     let u = units::of(world);
-    let unresolved = |reason: String| HeightResult { text: format!("unresolved: {reason}"), reading: Reading::Unresolved };
+    let unresolved = |reason: String| HeightResult {
+        text: format!("unresolved: {reason}"),
+        reading: Reading::Unresolved,
+    };
     let frame = match operation::OpFrame::new(setup.map(str::to_owned), tilt).checked_frame() {
         Ok(frame) => frame,
         Err(camcraft_app::machining2d::GenError::Invalid(message)) => return unresolved(message),
@@ -207,12 +276,18 @@ pub(super) fn result(world: &World, setup: Option<&str>, src: Option<&SrcRef>, t
     };
     match crate::height_memo::height(world, setup, src, tilt, *h) {
         Ok(z) => match frame.filter(|f| !f.is_upright()) {
-            Some(f) => HeightResult { text: format!("= {} along tool axis", units::len(z - f.origin.z, u, 3)), reading: Reading::Axis },
+            Some(f) => HeightResult {
+                text: format!("= {} along tool axis", units::len(z - f.origin.z, u, 3)),
+                reading: Reading::Axis,
+            },
             None if program_z(world, setup, z).is_some() => HeightResult {
                 text: format!("= {}", named_z(world, setup, z)),
                 reading: Reading::Claim,
             },
-            None => HeightResult { text: format!("{} ({NO_CLAIM})", z_text(world, setup, z)), reading: Reading::World },
+            None => HeightResult {
+                text: format!("{} ({NO_CLAIM})", z_text(world, setup, z)),
+                reading: Reading::World,
+            },
         },
         Err(reason) => unresolved(reason.to_owned()),
     }
@@ -239,14 +314,21 @@ pub(super) fn height_row(
         if key.is_some_and(|key| super::layout::field_find::take(ui.ctx(), key)) {
             ui.scroll_to_cursor(Some(egui::Align::Center));
         }
-        let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len().saturating_sub(1));
+        let mut idx = h
+            .reference
+            .kind_index()
+            .min(HeightReference::KIND_LABELS.len().saturating_sub(1));
         let before = idx;
         prop_row_wide(ui, label, CTRL_W, |ui| {
             // Left to right (#5962): the reference, then its offset.
-            combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS)
-                .on_hover_text(format!("{} - {SETUP_OFFSET_HINT}", setup_offset_text(world, setup)));
+            combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS).on_hover_text(format!(
+                "{} - {SETUP_OFFSET_HINT}",
+                setup_offset_text(world, setup)
+            ));
             let shift = field_shift(world, setup, tilt, h);
-            let field = height_number(ui, u, &mut h.offset, shift, |ui, v| num_narrow(ui, u, v).rect);
+            let field = height_number(ui, u, &mut h.offset, shift, |ui, v| {
+                num_narrow(ui, u, v).rect
+            });
             if let Some(key) = key {
                 super::layout::field_mark::paint(ui, key, field);
             }
@@ -273,9 +355,19 @@ pub(super) fn height_row(
 /// tool axis for a tilted operation (`Axis`, as the open row), else world Z
 /// (`World`), `?` when unresolved (`Unresolved`).
 #[must_use]
-pub(super) fn summary_z(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, h: &Height) -> (String, Reading) {
+pub(super) fn summary_z(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    tilt: Option<Tilt>,
+    h: &Height,
+) -> (String, Reading) {
     let u = units::of(world);
-    let tilted = operation::OpFrame::new(setup.map(str::to_owned), tilt).checked_frame().ok().flatten().filter(|f| !f.is_upright());
+    let tilted = operation::OpFrame::new(setup.map(str::to_owned), tilt)
+        .checked_frame()
+        .ok()
+        .flatten()
+        .filter(|f| !f.is_upright());
     match crate::height_memo::height(world, setup, src, tilt, *h) {
         Ok(z) => match tilted {
             Some(f) => (units::len(z - f.origin.z, u, 3), Reading::Axis),
@@ -302,12 +394,27 @@ pub(super) struct Levels<'a> {
 /// (`summary_z`). A step that is not a positive finite number reads "not
 /// set": the generator refuses it by name on Apply, the line never hides it.
 #[must_use]
-pub(super) fn levels_line(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, levels: &Levels<'_>) -> String {
-    let Levels { top, floor, floor_stock, stepdown } = *levels;
+pub(super) fn levels_line(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    tilt: Option<Tilt>,
+    levels: &Levels<'_>,
+) -> String {
+    let Levels {
+        top,
+        floor,
+        floor_stock,
+        stepdown,
+    } = *levels;
     let u = units::of(world);
     let (t, rt) = summary_z(world, setup, src, tilt, top);
     let (f, rf) = summary_z(world, setup, src, tilt, floor);
-    let step = if stepdown.is_finite() && stepdown > 0.0 { units::len(stepdown, u, 3) } else { "not set".to_owned() };
+    let step = if stepdown.is_finite() && stepdown > 0.0 {
+        units::len(stepdown, u, 3)
+    } else {
+        "not set".to_owned()
+    };
     // The path cuts to the floor plus the floor allowance (`floor_stock`),
     // so the allowance is named beside the floor, never folded away.
     let allow = if floor_stock.is_finite() && floor_stock != 0.0 {

@@ -45,7 +45,14 @@ fn is_side(zone: Zone) -> bool {
 /// stacked over or under another keeps the kit's own collapse (its header
 /// strip in the column), as a stacked pane always folded to its tab bar.
 fn alone_in_column(layout: &Layout, s: &solidcraft_panel_layout::Section) -> bool {
-    s.column.as_ref().is_some_and(|c| layout.sections.iter().filter(|o| o.column.as_ref() == Some(c)).count() == 1)
+    s.column.as_ref().is_some_and(|c| {
+        layout
+            .sections
+            .iter()
+            .filter(|o| o.column.as_ref() == Some(c))
+            .count()
+            == 1
+    })
 }
 
 /// The tabs of a section, as panes.
@@ -60,7 +67,9 @@ pub(super) fn fold(engine: &mut Engine, folds: &[PaneFold], tab: &Tab) -> Result
     if folds.iter().any(|f| f.tabs.contains(tab)) {
         return Ok(true);
     }
-    let Some(s) = places::section_of(engine.layout(), tab) else { return Ok(false) };
+    let Some(s) = places::section_of(engine.layout(), tab) else {
+        return Ok(false);
+    };
     if !s.location.zone().docked() {
         return Ok(false);
     }
@@ -68,13 +77,17 @@ pub(super) fn fold(engine: &mut Engine, folds: &[PaneFold], tab: &Tab) -> Result
         return Ok(true);
     }
     let section = s.id.clone();
-    engine.apply(vec![Mutation::Collapse { section, collapsed: true }])?;
+    engine.apply(vec![Mutation::Collapse {
+        section,
+        collapsed: true,
+    }])?;
     Ok(true)
 }
 
 /// Whether the card that holds `tab` is folded.
 pub(super) fn is_folded(layout: &Layout, folds: &[PaneFold], tab: &Tab) -> bool {
-    folds.iter().any(|f| f.tabs.contains(tab)) || places::section_of(layout, tab).is_some_and(|s| s.collapsed)
+    folds.iter().any(|f| f.tabs.contains(tab))
+        || places::section_of(layout, tab).is_some_and(|s| s.collapsed)
 }
 
 /// Put the card back into the engine: each tab reopens at the place the
@@ -84,8 +97,14 @@ fn bring_back(engine: &mut Engine, fold: &PaneFold) -> Result<(), String> {
         if places::is_open(engine.layout(), tab) {
             continue;
         }
-        let (Some(kind), Some(instance)) = (engine::kind_of(tab), engine::instance_of(tab)) else { continue };
-        engine.apply(vec![Mutation::Open { kind, instance, destination: None }])?;
+        let (Some(kind), Some(instance)) = (engine::kind_of(tab), engine::instance_of(tab)) else {
+            continue;
+        };
+        engine.apply(vec![Mutation::Open {
+            kind,
+            instance,
+            destination: None,
+        }])?;
     }
     Ok(())
 }
@@ -95,8 +114,13 @@ fn bring_back(engine: &mut Engine, fold: &PaneFold) -> Result<(), String> {
 fn open_again(engine: &mut Engine, fold: &PaneFold) -> Result<(), String> {
     bring_back(engine, fold)?;
     let layout = engine.layout();
-    let Some(s) = places::section_of(layout, &fold.key) else { return Ok(()) };
-    let mut steps = vec![Mutation::Collapse { section: s.id.clone(), collapsed: false }];
+    let Some(s) = places::section_of(layout, &fold.key) else {
+        return Ok(());
+    };
+    let mut steps = vec![Mutation::Collapse {
+        section: s.id.clone(),
+        collapsed: false,
+    }];
     if let Some(instance) = engine::instance_of(&fold.key) {
         steps.push(Mutation::Activate { instance });
     }
@@ -105,28 +129,47 @@ fn open_again(engine: &mut Engine, fold: &PaneFold) -> Result<(), String> {
     // keeps the engine's own.
     if let Some(s) = places::section_of(engine.layout(), &fold.key)
         && let Some(column) = s.column.clone()
-        && engine.apply(vec![Mutation::SetColumnWidth { column, width: fold.width }]).is_err()
+        && engine
+            .apply(vec![Mutation::SetColumnWidth {
+                column,
+                width: fold.width,
+            }])
+            .is_err()
     {
-        diag_info!("pane fold: the open width {} does not fit; the engine keeps its own", fold.width);
+        diag_info!(
+            "pane fold: the open width {} does not fit; the engine keeps its own",
+            fold.width
+        );
     }
     Ok(())
 }
 
 /// Unfold the card that holds `tab` and give it its open width back.
-pub(super) fn unfold(engine: &mut Engine, folds: &mut Vec<PaneFold>, tab: &Tab) -> Result<(), String> {
+pub(super) fn unfold(
+    engine: &mut Engine,
+    folds: &mut Vec<PaneFold>,
+    tab: &Tab,
+) -> Result<(), String> {
     if let Some(at) = folds.iter().position(|f| f.tabs.contains(tab)) {
         let fold = folds.remove(at);
         return open_again(engine, &fold);
     }
-    let Some(s) = places::section_of(engine.layout(), tab).filter(|s| s.collapsed) else { return Ok(()) };
+    let Some(s) = places::section_of(engine.layout(), tab).filter(|s| s.collapsed) else {
+        return Ok(());
+    };
     let section = s.id.clone();
-    engine.apply(vec![Mutation::Collapse { section, collapsed: false }])
+    engine.apply(vec![Mutation::Collapse {
+        section,
+        collapsed: false,
+    }])
 }
 
 /// Drop `tab` from the folds (View > Panels closed it while folded).
 /// Returns whether a fold held it.
 pub(super) fn forget(folds: &mut Vec<PaneFold>, tab: &Tab) -> bool {
-    let Some(at) = folds.iter().position(|f| f.tabs.contains(tab)) else { return false };
+    let Some(at) = folds.iter().position(|f| f.tabs.contains(tab)) else {
+        return false;
+    };
     let fold = &mut folds[at];
     fold.tabs.retain(|t| t != tab);
     if fold.tabs.is_empty() {
@@ -154,7 +197,11 @@ pub(super) fn settle(engine: &mut Engine, folds: &mut Vec<PaneFold>) -> Result<b
         .filter_map(|s| {
             let key = engine::tab_of(&s.active.0)?;
             let width = places::column_width(engine.layout(), s).unwrap_or(s.size.width);
-            Some(PaneFold { key, tabs: tabs_of(&s.tabs), width })
+            Some(PaneFold {
+                key,
+                tabs: tabs_of(&s.tabs),
+                width,
+            })
         })
         .collect();
     for fold in collapsed {
@@ -195,9 +242,17 @@ pub(super) fn saved_copy(layout: &Layout, folds: &[PaneFold]) -> Result<Layout, 
         bring_back(&mut copy, fold)?;
         if let Some(s) = places::section_of(copy.layout(), &fold.key)
             && let Some(column) = s.column.clone()
-            && copy.apply(vec![Mutation::SetColumnWidth { column, width: fold.width }]).is_err()
+            && copy
+                .apply(vec![Mutation::SetColumnWidth {
+                    column,
+                    width: fold.width,
+                }])
+                .is_err()
         {
-            diag_info!("pane fold: the open width {} does not fit the saved column", fold.width);
+            diag_info!(
+                "pane fold: the open width {} does not fit the saved column",
+                fold.width
+            );
         }
     }
     Ok(copy.layout().clone())

@@ -38,20 +38,26 @@ pub(crate) const REVERT: &str = "Revert";
 pub(crate) const ADD_TOOL: &str = "Add tool";
 /// The footer hints.
 pub(crate) const HINT_LIBRARY: &str = "Click a document component to edit it.";
-pub(crate) const HINT_COMPONENT: &str = "Apply component changes each tool built from it in one undo step.";
-pub(crate) const HINT_USER_HOLDER: &str = "Apply updates each tool that uses the holder. It is one undo step.";
+pub(crate) const HINT_COMPONENT: &str =
+    "Apply component changes each tool built from it in one undo step.";
+pub(crate) const HINT_USER_HOLDER: &str =
+    "Apply updates each tool that uses the holder. It is one undo step.";
 /// The `frame_cost` names of the header and the footer (crates/ui/AGENTS.md "Frame cost").
 pub(crate) const HEADER_SPAN: &str = "ui/tool_library.header";
 pub(crate) const FOOTER_SPAN: &str = "ui/tool_library.footer";
 /// Why the tool editor's Duplicate is disabled: the draft has unapplied
 /// edits, which the copy would not carry (#4340).
-pub(crate) const DUPLICATE_DIRTY: &str = "the draft has unapplied changes: Apply or Revert them first";
+pub(crate) const DUPLICATE_DIRTY: &str =
+    "the draft has unapplied changes: Apply or Revert them first";
 /// #4506: the same, naming each draft that holds unapplied edits.
 pub(crate) fn duplicate_dirty(drafts: &[&str]) -> String {
     if drafts.is_empty() {
         return DUPLICATE_DIRTY.to_owned();
     }
-    format!("unapplied changes in {}: Apply or Revert them first", drafts.join(", "))
+    format!(
+        "unapplied changes in {}: Apply or Revert them first",
+        drafts.join(", ")
+    )
 }
 
 /// What the window shows; the header and the footer follow it.
@@ -95,18 +101,28 @@ pub(crate) enum Ask {
 pub(crate) fn face(state: &State) -> Option<Face> {
     let v = state.tool_library.as_ref()?;
     if let Some(d) = &v.component_edit {
-        return Some(if d.shape.is_some() { Face::UserHolder } else { Face::Component(d.name.clone()) });
+        return Some(if d.shape.is_some() {
+            Face::UserHolder
+        } else {
+            Face::Component(d.name.clone())
+        });
     }
     let picked = match v.page {
         LibraryPage::Holders => v.holders.open.is_some(),
-        LibraryPage::Tools => v.editor.is_none() && v.source == ToolSource::Catalog && v.shelf.library.selected.is_some(),
+        LibraryPage::Tools => {
+            v.editor.is_none()
+                && v.source == ToolSource::Catalog
+                && v.shelf.library.selected.is_some()
+        }
     };
     if picked && v.shelf.whole.is_some() {
         return Some(Face::Whole(v.page));
     }
     Some(match v.page {
         LibraryPage::Tools => match &v.editor {
-            Some(e) => Face::Tool { name: e.draft.name.clone() },
+            Some(e) => Face::Tool {
+                name: e.draft.name.clone(),
+            },
             None => Face::List(LibraryPage::Tools, v.source),
         },
         LibraryPage::Holders => Face::List(LibraryPage::Holders, v.source),
@@ -119,15 +135,27 @@ pub(crate) fn header(ui: &mut Ui, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
     let mut ask = None;
     ui.horizontal(|ui| {
-        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; a change that is not applied keeps this page open").clicked() {
+        if face.has_back()
+            && button(ui, BACK)
+                .on_hover_text(
+                    "back to the list; a change that is not applied keeps this page open",
+                )
+                .clicked()
+        {
             ask = Some(Ask::Back);
         }
         match face {
             Face::List(..) => {
-                if button(ui, BACK).on_hover_text("back to the tools").clicked() {
+                if button(ui, BACK)
+                    .on_hover_text("back to the tools")
+                    .clicked()
+                {
                     ask = Some(Ask::Back);
                 }
-                ui.label(title(ui, super::item_actions::COMPONENTS.trim_end_matches('…')));
+                ui.label(title(
+                    ui,
+                    super::item_actions::COMPONENTS.trim_end_matches('…'),
+                ));
             }
             // These have a heading of their own (`whole::head`).
             Face::Tool { .. } | Face::Whole(_) | Face::UserHolder => {}
@@ -189,7 +217,9 @@ pub(crate) fn hint(face: &Face) -> &'static str {
 /// The header's title: a little larger than the body text, in the body
 /// ink (the theme's strong ink is not readable on every window fill).
 fn title(ui: &Ui, text: &str) -> RichText {
-    RichText::new(text).size(15.0).color(ui.visuals().text_color())
+    RichText::new(text)
+        .size(15.0)
+        .color(ui.visuals().text_color())
 }
 
 /// The primary button: filled with the theme's accent while enabled.

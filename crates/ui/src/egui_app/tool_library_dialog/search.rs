@@ -77,11 +77,22 @@ pub(crate) fn haystack<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
 /// optional unit word after, a comma or a point as the decimal mark.
 fn number(term: &str) -> Option<f64> {
     let t = term.trim_start_matches(['ø', 'Ø']);
-    let t = t.strip_suffix("mm").or_else(|| t.strip_suffix("in")).or_else(|| t.strip_suffix('"')).unwrap_or(t);
-    if t.is_empty() || !t.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',') {
+    let t = t
+        .strip_suffix("mm")
+        .or_else(|| t.strip_suffix("in"))
+        .or_else(|| t.strip_suffix('"'))
+        .unwrap_or(t);
+    if t.is_empty()
+        || !t
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+    {
         return None;
     }
-    t.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+    t.replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v >= 0.0)
 }
 
 /// The words of a query, lowered; a unit word that follows a bare number is
@@ -91,7 +102,13 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for word in text.split_whitespace().map(str::to_lowercase) {
         match out.last_mut() {
-            Some(last) if matches!(word.as_str(), "mm" | "in" | "\"") && last.ends_with(|c: char| c.is_ascii_digit()) && number(last).is_some() => last.push_str(&word),
+            Some(last)
+                if matches!(word.as_str(), "mm" | "in" | "\"")
+                    && last.ends_with(|c: char| c.is_ascii_digit())
+                    && number(last).is_some() =>
+            {
+                last.push_str(&word)
+            }
             _ => out.push(word),
         }
     }
@@ -153,7 +170,11 @@ mod tests {
     use super::*;
 
     fn facts<'a>(text: &'a str, d: &'a [f64], n: Option<u32>) -> Facts<'a> {
-        Facts { text, diameters_mm: d, number: n }
+        Facts {
+            text,
+            diameters_mm: d,
+            number: n,
+        }
     }
 
     #[test]
@@ -162,8 +183,14 @@ mod tests {
         let mill = haystack(["EM-0600-4FL", "end mill", "Flat end mills"]);
         let q = Query::parse("6 BALL");
         assert!(q.matches(&facts(&ball, &[6.0, 6.0], Some(3)), Unit::Millimeters));
-        assert!(!q.matches(&facts(&mill, &[6.0, 6.0], Some(1)), Unit::Millimeters), "the end mill is not a ball");
-        assert!(!q.matches(&facts(&ball, &[8.0, 8.0], None), Unit::Millimeters), "an 8 mm ball is not 6");
+        assert!(
+            !q.matches(&facts(&mill, &[6.0, 6.0], Some(1)), Unit::Millimeters),
+            "the end mill is not a ball"
+        );
+        assert!(
+            !q.matches(&facts(&ball, &[8.0, 8.0], None), Unit::Millimeters),
+            "an 8 mm ball is not 6"
+        );
     }
 
     #[test]
@@ -171,24 +198,51 @@ mod tests {
         let mill = haystack(["EM-0800-4FL", "end mill", "Flat end mills"]);
         let row = facts(&mill, &[8.0, 10.0], None);
         for text in ["8 mm end mill", "Ø8 MM", "end mill 8 mm", "8mm end mill"] {
-            assert!(Query::parse(text).matches(&row, Unit::Millimeters), "{text}");
+            assert!(
+                Query::parse(text).matches(&row, Unit::Millimeters),
+                "{text}"
+            );
         }
         assert!(!Query::parse("6 mm end mill").matches(&row, Unit::Millimeters));
-        assert_eq!(terms("mm 8 ball in"), ["mm", "8", "ball", "in"], "a unit word alone stays a word");
-        assert_eq!(terms("8 in end mill"), ["8in", "end", "mill"], "inch is a unit word too");
-        assert_eq!(terms("BT40 mm"), ["bt40", "mm"], "a code that ends in a digit is not a number");
+        assert_eq!(
+            terms("mm 8 ball in"),
+            ["mm", "8", "ball", "in"],
+            "a unit word alone stays a word"
+        );
+        assert_eq!(
+            terms("8 in end mill"),
+            ["8in", "end", "mill"],
+            "inch is a unit word too"
+        );
+        assert_eq!(
+            terms("BT40 mm"),
+            ["bt40", "mm"],
+            "a code that ends in a digit is not a number"
+        );
     }
 
     #[test]
     fn a_number_matches_a_diameter_within_the_tolerance_in_the_document_unit() {
         let t = haystack(["x"]);
         let quarter = [6.35, 6.35];
-        assert!(!Query::parse("6").matches(&facts(&t, &quarter, None), Unit::Millimeters), "6 is not 1/4 in");
+        assert!(
+            !Query::parse("6").matches(&facts(&t, &quarter, None), Unit::Millimeters),
+            "6 is not 1/4 in"
+        );
         assert!(Query::parse("6.35").matches(&facts(&t, &quarter, None), Unit::Millimeters));
         assert!(Query::parse("Ø6,35mm").matches(&facts(&t, &quarter, None), Unit::Millimeters));
-        assert!(Query::parse("0.25").matches(&facts(&t, &quarter, None), Unit::Inches), "inches in an inch document");
-        assert!(Query::parse("10").matches(&facts(&t, &[8.0, 10.0], None), Unit::Millimeters), "the shank diameter");
-        assert!(!Query::parse("0").matches(&facts(&t, &[0.0, f64::NAN], None), Unit::Millimeters), "no diameter, no match");
+        assert!(
+            Query::parse("0.25").matches(&facts(&t, &quarter, None), Unit::Inches),
+            "inches in an inch document"
+        );
+        assert!(
+            Query::parse("10").matches(&facts(&t, &[8.0, 10.0], None), Unit::Millimeters),
+            "the shank diameter"
+        );
+        assert!(
+            !Query::parse("0").matches(&facts(&t, &[0.0, f64::NAN], None), Unit::Millimeters),
+            "no diameter, no match"
+        );
     }
 
     #[test]
@@ -196,15 +250,24 @@ mod tests {
         let t = haystack(["Drill", "drill", "4711-22"]);
         assert!(Query::parse("T5").matches(&facts(&t, &[3.0], Some(5)), Unit::Millimeters));
         assert!(Query::parse("5").matches(&facts(&t, &[3.0], Some(5)), Unit::Millimeters));
-        assert!(Query::parse("4711").matches(&facts(&t, &[3.0], None), Unit::Millimeters), "the part number");
-        assert!(!Query::parse("47").matches(&facts(&t, &[3.0], None), Unit::Millimeters), "a short number is not text");
+        assert!(
+            Query::parse("4711").matches(&facts(&t, &[3.0], None), Unit::Millimeters),
+            "the part number"
+        );
+        assert!(
+            !Query::parse("47").matches(&facts(&t, &[3.0], None), Unit::Millimeters),
+            "a short number is not text"
+        );
         assert!(!Query::parse("T6").matches(&facts(&t, &[3.0], Some(5)), Unit::Millimeters));
     }
 
     #[test]
     fn an_empty_query_matches_and_text_never_spans_two_parts() {
         let t = haystack(["ab", "cd"]);
-        assert!(Query::parse("  ").is_empty() && Query::parse("").matches(&facts(&t, &[], None), Unit::Millimeters));
+        assert!(
+            Query::parse("  ").is_empty()
+                && Query::parse("").matches(&facts(&t, &[], None), Unit::Millimeters)
+        );
         assert!(!Query::parse("bc").matches(&facts(&t, &[], None), Unit::Millimeters));
     }
 }

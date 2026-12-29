@@ -70,7 +70,9 @@ impl Crossings {
     #[must_use]
     pub fn intervals(&self) -> Option<Vec<(f64, f64)>> {
         match self {
-            Crossings::Paired(z) => Some(z.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).collect()),
+            Crossings::Paired(z) => {
+                Some(z.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).collect())
+            }
             Crossings::Open { .. } => None,
         }
     }
@@ -223,7 +225,11 @@ fn boundary_crossings(bare: &[Vec<[f32; 2]>]) -> usize {
     let n = cuts.len();
     for idx in 0..n {
         let a = cuts[idx];
-        let b = if idx + 1 < n { cuts[idx + 1] } else { cuts[0] + TAU };
+        let b = if idx + 1 < n {
+            cuts[idx + 1]
+        } else {
+            cuts[0] + TAU
+        };
         let w = b - a;
         if w < MIN_WEDGE {
             continue;
@@ -248,7 +254,9 @@ fn sector_between(v0: (f64, f64), v1: (f64, f64), ccw: bool) -> [f32; 2] {
     let (p, q) = if ccw { (v0, v1) } else { (v1, v0) };
     let a0 = norm_angle(p.1.atan2(p.0));
     let a1 = norm_angle(q.1.atan2(q.0));
-    let span = (a1 - a0).rem_euclid(std::f64::consts::TAU).min(std::f64::consts::PI);
+    let span = (a1 - a0)
+        .rem_euclid(std::f64::consts::TAU)
+        .min(std::f64::consts::PI);
     [a0 as f32, span as f32]
 }
 
@@ -260,7 +268,15 @@ fn half_plane(e: (f64, f64), ccw: bool) -> [f32; 2] {
 /// The CCW XY angular sector `[start, span]` covered by triangle `abc`
 /// around a boundary column with barycentric coordinates `(1-u-v, u, v)`
 /// and signed twice-area `d`. Independent of winding (law c).
-fn boundary_sector(a: &Point3, b: &Point3, c: &Point3, d: f64, u: f64, v: f64, eps: f64) -> [f32; 2] {
+fn boundary_sector(
+    a: &Point3,
+    b: &Point3,
+    c: &Point3,
+    d: f64,
+    u: f64,
+    v: f64,
+    eps: f64,
+) -> [f32; 2] {
     let w = 1.0 - u - v;
     let ccw = d > 0.0;
     let ab = (b.x - a.x, b.y - a.y);
@@ -282,13 +298,7 @@ fn boundary_sector(a: &Point3, b: &Point3, c: &Point3, d: f64, u: f64, v: f64, e
 /// degenerate (vertical wall seen edge-on, zero area) - walls are
 /// handled by the columns their faces bound, never by a ray down
 /// their plane. Claims carry the strictness that law (a) needs.
-pub(crate) fn plane_claim(
-    a: &Point3,
-    b: &Point3,
-    c: &Point3,
-    x: f64,
-    y: f64,
-) -> Option<Claim> {
+pub(crate) fn plane_claim(a: &Point3, b: &Point3, c: &Point3, x: f64, y: f64) -> Option<Claim> {
     let d = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     // Degeneracy skin scales with the projection's own footprint.
     let span = (b.x - a.x)
@@ -319,7 +329,11 @@ pub(crate) fn plane_claim(
     // read at the plane itself (`above(z)` at a stock top, the field's
     // crossing read - #780) must never see. A tilted facet keeps the
     // sum.
-    let z = if a.z == b.z && b.z == c.z { a.z } else { (1.0 - u - v) * a.z + u * b.z + v * c.z };
+    let z = if a.z == b.z && b.z == c.z {
+        a.z
+    } else {
+        (1.0 - u - v) * a.z + u * b.z + v * c.z
+    };
     let n = (*b - *a).cross(*c - *a);
     let l2 = n.dot(n);
     if !z.is_finite() || l2 <= 0.0 || !l2.is_finite() {

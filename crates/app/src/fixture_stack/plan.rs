@@ -24,11 +24,14 @@ pub(super) fn plan2(t: &Triangle) -> f64 {
 
 /// Six times the signed volume of a mesh: under 0 when it is wound inside out.
 pub(super) fn volume6(tris: &[Triangle]) -> f64 {
-    let o = tris.first().map_or((0.0, 0.0, 0.0), |t| (t.a.x, t.a.y, t.a.z));
+    let o = tris
+        .first()
+        .map_or((0.0, 0.0, 0.0), |t| (t.a.x, t.a.y, t.a.z));
     tris.iter()
         .map(|t| {
             let [a, b, c] = [t.a, t.b, t.c].map(|p| (p.x - o.0, p.y - o.1, p.z - o.2));
-            a.0 * (b.1 * c.2 - b.2 * c.1) - a.1 * (b.0 * c.2 - b.2 * c.0) + a.2 * (b.0 * c.1 - b.1 * c.0)
+            a.0 * (b.1 * c.2 - b.2 * c.1) - a.1 * (b.0 * c.2 - b.2 * c.0)
+                + a.2 * (b.0 * c.1 - b.1 * c.0)
         })
         .sum()
 }
@@ -40,7 +43,12 @@ pub(super) fn ccw(t: &Triangle) -> [P2; 3] {
 }
 
 pub(super) fn rect(b: &Aabb) -> Vec<[P2; 3]> {
-    let (p, q, r, s) = ((b.min.x, b.min.y), (b.max.x, b.min.y), (b.max.x, b.max.y), (b.min.x, b.max.y));
+    let (p, q, r, s) = (
+        (b.min.x, b.min.y),
+        (b.max.x, b.min.y),
+        (b.max.x, b.max.y),
+        (b.min.x, b.max.y),
+    );
     vec![[p, q, r], [p, r, s]]
 }
 
@@ -67,7 +75,11 @@ pub(super) fn clip(subject: &[P2], clip: &[P2; 3]) -> Vec<P2> {
 }
 
 pub(super) fn area(p: &[P2]) -> f64 {
-    let twice: f64 = p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
+    let twice: f64 = p
+        .iter()
+        .zip(p.iter().cycle().skip(1))
+        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+        .sum();
     0.5 * twice.abs()
 }
 
@@ -93,7 +105,10 @@ fn wide_enough(p: &[P2]) -> bool {
 fn boxes_apart(a: &[P2; 3], b: &[P2; 3]) -> bool {
     let lo = |t: &[P2; 3], f: fn(&P2) -> f64| t.iter().map(f).fold(f64::INFINITY, f64::min);
     let hi = |t: &[P2; 3], f: fn(&P2) -> f64| t.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
-    lo(a, |p| p.0) >= hi(b, |p| p.0) || lo(b, |p| p.0) >= hi(a, |p| p.0) || lo(a, |p| p.1) >= hi(b, |p| p.1) || lo(b, |p| p.1) >= hi(a, |p| p.1)
+    lo(a, |p| p.0) >= hi(b, |p| p.0)
+        || lo(b, |p| p.0) >= hi(a, |p| p.0)
+        || lo(a, |p| p.1) >= hi(b, |p| p.1)
+        || lo(b, |p| p.1) >= hi(a, |p| p.1)
 }
 
 /// Do two boxes lie over each other, seen from above?
@@ -124,8 +139,15 @@ impl<'a> Face<'a> {
             (tri.b.x - tri.a.x, tri.b.y - tri.a.y, tri.b.z - tri.a.z),
             (tri.c.x - tri.a.x, tri.c.y - tri.a.y, tri.c.z - tri.a.z),
         );
-        let slope = ((u.2 * v.1 - u.1 * v.2) / turn, (u.0 * v.2 - u.2 * v.0) / turn);
-        Self { tri, plan: ccw(tri), slope }
+        let slope = (
+            (u.2 * v.1 - u.1 * v.2) / turn,
+            (u.0 * v.2 - u.2 * v.0) / turn,
+        );
+        Self {
+            tri,
+            plan: ccw(tri),
+            slope,
+        }
     }
 
     /// The least and the largest height of this face over `low` in the area
@@ -138,8 +160,12 @@ impl<'a> Face<'a> {
         if area(&shared) <= MIN_AREA || !wide_enough(&shared) {
             return None;
         }
-        let gaps = shared.iter().map(|p| height(self.tri, p) - height(low.tri, p));
-        Some(gaps.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| (a.min(g), b.max(g))))
+        let gaps = shared
+            .iter()
+            .map(|p| height(self.tri, p) - height(low.tri, p));
+        Some(gaps.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| {
+            (a.min(g), b.max(g))
+        }))
     }
 
     /// How steep the plane is, mm for each mm.

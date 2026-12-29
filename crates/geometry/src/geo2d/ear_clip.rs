@@ -177,9 +177,8 @@ fn walk_contains(ring: &[Point2], p: Point2) -> bool {
 /// Is `p` strictly inside triangle `t`? (Boundary belongs to whichever
 /// triangle claims it, and the ear tests read the same way.)
 fn tri_contains(t: [Point2; 3], p: Point2) -> bool {
-    let side = |a: Point2, b: Point2| -> f64 {
-        (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
-    };
+    let side =
+        |a: Point2, b: Point2| -> f64 { (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) };
     let (a, b, c) = (t[0], t[1], t[2]);
     let (s1, s2, s3) = (side(a, b), side(b, c), side(c, a));
     (s1 > 0.0 && s2 > 0.0 && s3 > 0.0) || (s1 < 0.0 && s2 < 0.0 && s3 < 0.0)
@@ -207,9 +206,7 @@ fn merge_hole(walk: &mut Vec<Point2>, hole: &[Point2]) -> Result<(), GeoError> {
     // The hole cycle leaves r for its successor and closes back on r;
     // spliced between the two bridge traversals below.
     let cycle: Vec<Point2> = (1..=nl).map(|k| hole[(ri + k) % nl]).collect();
-    let hole_loop = Loop {
-        pts: hole.to_vec(),
-    };
+    let hole_loop = Loop { pts: hole.to_vec() };
 
     // Walk vertices come first (#2762): a bridge between two existing
     // vertices adds no new point. A computed ray hit lies on its edge only
@@ -225,7 +222,11 @@ fn merge_hole(walk: &mut Vec<Point2>, hole: &[Point2]) -> Result<(), GeoError> {
             .partial_cmp(&((q.x - r.x) * (q.x - r.x) + (q.y - r.y) * (q.y - r.y)))
             .unwrap_or(std::cmp::Ordering::Equal)
     };
-    let mut cands: Vec<Point2> = walk.iter().filter(|p| **p != r && p.x >= r.x).copied().collect();
+    let mut cands: Vec<Point2> = walk
+        .iter()
+        .filter(|p| **p != r && p.x >= r.x)
+        .copied()
+        .collect();
     cands.sort_by(by_distance);
     let mut hits: Vec<Point2> = Vec::new();
     for j in 0..nw {

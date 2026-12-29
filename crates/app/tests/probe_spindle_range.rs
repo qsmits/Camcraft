@@ -22,15 +22,30 @@ use flecs_ecs::prelude::World;
 const PROBE: &str = "PRB-0400";
 
 fn tormach_770mx() -> camcraft_app::machine::Machine {
-    let (_, text) = camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().find(|(n, _)| *n == "Tormach 770MX").expect("shipped 770MX");
+    let (_, text) = camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
+        .iter()
+        .find(|(n, _)| *n == "Tormach 770MX")
+        .expect("shipped 770MX");
     let m = parse_mch(text).expect("parses");
-    assert!(m.spindle_min.is_some_and(|lo| lo > 1.0), "the 770MX states a spindle minimum: {:?}", m.spindle_min);
+    assert!(
+        m.spindle_min.is_some_and(|lo| lo > 1.0),
+        "the 770MX states a spindle minimum: {:?}",
+        m.spindle_min
+    );
     m
 }
 
 fn add(world: &World, h: &mut History, name: &str) -> tools::Tool {
-    let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
-    h.execute(world, AddTool::new(world, name, t.clone()).expect("add tool"));
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
+    h.execute(
+        world,
+        AddTool::new(world, name, t.clone()).expect("add tool"),
+    );
     t
 }
 
@@ -38,10 +53,22 @@ fn add(world: &World, h: &mut History, name: &str) -> tools::Tool {
 fn probe_doc() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 50.0, dy: 50.0, dz: 25.0 }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 50.0,
+            dy: 50.0,
+            dz: 25.0,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
     let probe = add(&world, &mut h, PROBE);
-    assert!(probe.rpm < 175.0, "the catalog probe states a token rpm the post never commands: {}", probe.rpm);
+    assert!(
+        probe.rpm < 175.0,
+        "the catalog probe states a token rpm the post never commands: {}",
+        probe.rpm
+    );
     let p = OpParams::Probe {
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
         mode: ProbeMode::Face,
@@ -60,8 +87,14 @@ fn probe_doc() -> (World, History) {
         set_wcs: Some(0),
         tolerance: 0.5,
     };
-    h.execute(&world, CreateOperation::new(&world, "Probe1", PROBE, SrcRef::Stock, p).expect("probe op"));
-    h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Probe1", PROBE, SrcRef::Stock, p).expect("probe op"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Probe1").expect("generate"),
+    );
     (world, h)
 }
 
@@ -78,9 +111,17 @@ fn a_probe_program_passes_the_spindle_range_of_a_tormach() {
 
 #[test]
 fn a_probe_posts_no_speed_and_a_cutter_its_own() {
-    let probe = catalog().into_iter().find(|(n, _)| *n == PROBE).map(|(_, t)| t).expect("probe");
+    let probe = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == PROBE)
+        .map(|(_, t)| t)
+        .expect("probe");
     assert_eq!(posting::posted_rpm(&probe), 0.0);
-    let em = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("end mill");
+    let em = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("end mill");
     assert_eq!(posting::posted_rpm(&em), em.rpm);
 }
 
@@ -89,7 +130,10 @@ fn a_cutter_below_the_minimum_is_still_refused_beside_a_probe() {
     let (world, mut h) = probe_doc();
     let mut em = add(&world, &mut h, "EM-0400-2FL");
     em.rpm = 100.0; // under the 770MX's 175
-    h.execute(&world, camcraft_app::commands::ChangeTool::new(&world, "EM-0400-2FL", em).expect("slow cutter"));
+    h.execute(
+        &world,
+        camcraft_app::commands::ChangeTool::new(&world, "EM-0400-2FL", em).expect("slow cutter"),
+    );
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
@@ -102,13 +146,23 @@ fn a_cutter_below_the_minimum_is_still_refused_beside_a_probe() {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     };
-    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("face"));
-    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("face"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("generate"),
+    );
     let c = check_document(&world, &tormach_770mx()).expect("checks");
     let rpm: Vec<&String> = c.problems.iter().filter(|p| p.contains("rpm")).collect();
     assert_eq!(rpm.len(), 1, "only the cutter is judged: {:?}", c.problems);
-    assert!(rpm[0].starts_with("Face1:") && rpm[0].contains("below the machine's 175"), "{rpm:?}");
+    assert!(
+        rpm[0].starts_with("Face1:") && rpm[0].contains("below the machine's 175"),
+        "{rpm:?}"
+    );
 }

@@ -55,7 +55,11 @@ pub(super) fn take_browser_result(ctx: &egui::Context, state: &mut State) {
             let fallback = visible_update(state)
                 .map(|u| u.release_notes_url.as_str())
                 .unwrap_or("https://github.com/NeoTech/Camcraft/releases");
-            state.fail("Browser", "Update: could not open the browser", format!("{error}. Open {fallback}"));
+            state.fail(
+                "Browser",
+                "Update: could not open the browser",
+                format!("{error}. Open {fallback}"),
+            );
         }
     }
 }
@@ -63,6 +67,12 @@ pub(super) fn take_browser_result(ctx: &egui::Context, state: &mut State) {
 /// Open the release notes of `info`, when its link is a safe one.
 pub(super) fn open_notes(ui: &Ui, state: &State, info: &ReleaseInfo) {
     if is_safe_release_url(&info.release_notes_url) {
-        browser_open::open(ui, state.browser_build, "update-notes-browser", result_id(), &info.release_notes_url);
+        browser_open::open(
+            ui,
+            state.browser_build,
+            "update-notes-browser",
+            result_id(),
+            &info.release_notes_url,
+        );
     }
 }

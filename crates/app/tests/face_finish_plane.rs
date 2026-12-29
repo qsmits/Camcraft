@@ -10,7 +10,10 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, History, ImportModel, MoveModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, History, ImportModel, MoveModel,
+    SetStock,
+};
 use camcraft_app::geometry::feature::{self, FaceKind};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, cylinder, quat_from_axis_angle};
 use camcraft_app::model;
@@ -30,15 +33,32 @@ fn world_with(stock: bool) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     if stock {
-        let s = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
+        let s = SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        );
         history.execute(&world, s.expect("stock"));
     }
-    block(&world, &mut history, "block", [0.0, 0.0, 5.0], [2.0, 2.0, 9.0]);
+    block(
+        &world,
+        &mut history,
+        "block",
+        [0.0, 0.0, 5.0],
+        [2.0, 2.0, 9.0],
+    );
     (world, history)
 }
 
 fn block(world: &World, history: &mut History, name: &str, lo: [f64; 3], hi: [f64; 3]) {
-    let mesh = cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]));
+    let mesh = cube(
+        Point3::new(lo[0], lo[1], lo[2]),
+        Point3::new(hi[0], hi[1], hi[2]),
+    );
     history.execute(world, ImportModel::from_mesh(name, mesh));
 }
 
@@ -55,11 +75,19 @@ fn face_along(world: &World, name: &str, axis: usize, sign: f64) -> GeoSel {
             c(a).total_cmp(&c(b))
         })
         .expect("face");
-    GeoSel { entity: name.into(), feature: FeatureSel::Face(fa.id) }
+    GeoSel {
+        entity: name.into(),
+        feature: FeatureSel::Face(fa.id),
+    }
 }
 
 fn face_centre(f: &feature::Features, fa: &feature::Face) -> [f64; 3] {
-    let vs: Vec<[f64; 3]> = fa.loops.iter().flat_map(|l| l.verts.iter()).map(|&v| f.verts[v as usize]).collect();
+    let vs: Vec<[f64; 3]> = fa
+        .loops
+        .iter()
+        .flat_map(|l| l.verts.iter())
+        .map(|&v| f.verts[v as usize])
+        .collect();
     let n = vs.len() as f64;
     [0, 1, 2].map(|i| vs.iter().map(|v| v[i]).sum::<f64>() / n)
 }
@@ -70,7 +98,9 @@ fn top(world: &World, name: &str) -> GeoSel {
 
 fn face_params(tilt: Option<Tilt>) -> OpParams {
     let mut p = operation::seed_params(0);
-    let OpParams::Face { tilt: t, .. } = &mut p else { panic!("seed 0 is a Face") };
+    let OpParams::Face { tilt: t, .. } = &mut p else {
+        panic!("seed 0 is a Face")
+    };
     *t = tilt;
     p
 }
@@ -87,7 +117,14 @@ fn refused(r: Result<FinishPlane, String>) -> String {
 fn a_flat_top_face_proposes_its_height_with_the_stock_top_and_the_removal() {
     let (world, _h) = world_with(true);
     let got = ask(&world, vec![top(&world, "block")]).expect("a plane");
-    assert_eq!(got, FinishPlane { face_z: 9.0, stock_top: Some(20.0), removal: Some(11.0) });
+    assert_eq!(
+        got,
+        FinishPlane {
+            face_z: 9.0,
+            stock_top: Some(20.0),
+            removal: Some(11.0)
+        }
+    );
 }
 
 #[test]
@@ -102,7 +139,14 @@ fn two_faces_at_one_height_propose_that_height() {
 fn without_stock_the_plane_stands_with_no_stock_top_and_no_removal() {
     let (world, _h) = world_with(false);
     let got = ask(&world, vec![top(&world, "block")]).expect("a plane");
-    assert_eq!(got, FinishPlane { face_z: 9.0, stock_top: None, removal: None });
+    assert_eq!(
+        got,
+        FinishPlane {
+            face_z: 9.0,
+            stock_top: None,
+            removal: None
+        }
+    );
 }
 
 #[test]
@@ -111,21 +155,33 @@ fn a_sloping_face_is_refused_by_name() {
     let pick = top(&world, "block");
     // Asked once level, then again once tipped: the kept answer follows the pose.
     assert_eq!(ask(&world, vec![pick.clone()]).map(|p| p.face_z), Ok(9.0));
-    let tipped = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(0, 10f64.to_radians()) };
-    h.execute(&world, MoveModel::new(&world, "block", tipped).expect("move"));
+    let tipped = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: quat_from_axis_angle(0, 10f64.to_radians()),
+    };
+    h.execute(
+        &world,
+        MoveModel::new(&world, "block", tipped).expect("move"),
+    );
     assert_eq!(refused(ask(&world, vec![pick])), fp::SLOPING);
 }
 
 #[test]
 fn a_side_wall_is_not_square_to_the_tool_axis() {
     let (world, _h) = world_with(true);
-    assert_eq!(refused(ask(&world, vec![face_along(&world, "block", 0, 1.0)])), fp::SLOPING);
+    assert_eq!(
+        refused(ask(&world, vec![face_along(&world, "block", 0, 1.0)])),
+        fp::SLOPING
+    );
 }
 
 #[test]
 fn a_face_that_faces_down_is_refused_by_name() {
     let (world, _h) = world_with(true);
-    assert_eq!(refused(ask(&world, vec![face_along(&world, "block", 2, -1.0)])), fp::FACES_DOWN);
+    assert_eq!(
+        refused(ask(&world, vec![face_along(&world, "block", 2, -1.0)])),
+        fp::FACES_DOWN
+    );
 }
 
 #[test]
@@ -145,9 +201,15 @@ fn an_edge_pick_names_no_plane() {
     let e = model::find_by_name(&world, "block").expect("entity");
     let f = model::features_of(&world, &e).expect("features");
     let id = feature::chains(&f).first().map(|c| c.id).expect("an edge");
-    let edge = GeoSel { entity: "block".into(), feature: FeatureSel::Chain(id) };
+    let edge = GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Chain(id),
+    };
     assert_eq!(refused(ask(&world, vec![edge.clone()])), fp::EDGE_PICK);
-    assert_eq!(refused(ask(&world, vec![top(&world, "block"), edge])), fp::EDGE_PICK);
+    assert_eq!(
+        refused(ask(&world, vec![top(&world, "block"), edge])),
+        fp::EDGE_PICK
+    );
 }
 
 #[test]
@@ -155,21 +217,42 @@ fn a_vertex_pick_names_no_plane() {
     let (world, _h) = world_with(true);
     let e = model::find_by_name(&world, "block").expect("entity");
     let f = model::features_of(&world, &e).expect("features");
-    let id = feature::corner_verts(&f).into_iter().find_map(|vi| feature::vertex_id(&f, vi)).expect("a corner");
-    let corner = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) };
-    assert_eq!(refused(ask(&world, vec![top(&world, "block"), corner])), fp::VERTEX_PICK);
+    let id = feature::corner_verts(&f)
+        .into_iter()
+        .find_map(|vi| feature::vertex_id(&f, vi))
+        .expect("a corner");
+    let corner = GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Vertex(id),
+    };
+    assert_eq!(
+        refused(ask(&world, vec![top(&world, "block"), corner])),
+        fp::VERTEX_PICK
+    );
 }
 
 #[test]
 fn a_curved_face_and_a_sketch_pick_name_no_plane() {
     let (world, mut h) = world_with(true);
-    h.execute(&world, ImportModel::from_mesh("pin", cylinder(4.0, 9.0, 48)));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("pin", cylinder(4.0, 9.0, 48)),
+    );
     let e = model::find_by_name(&world, "pin").expect("entity");
     let f = model::features_of(&world, &e).expect("features");
-    let id = feature::patches(&f).first().map(|p| p.id).expect("the pin's wall");
-    let wall = GeoSel { entity: "pin".into(), feature: FeatureSel::Patch(id) };
+    let id = feature::patches(&f)
+        .first()
+        .map(|p| p.id)
+        .expect("the pin's wall");
+    let wall = GeoSel {
+        entity: "pin".into(),
+        feature: FeatureSel::Patch(id),
+    };
     assert_eq!(refused(ask(&world, vec![wall])), fp::CURVED_PICK);
-    let layer = GeoSel { entity: "dxf".into(), feature: FeatureSel::SketchLayer("0".into()) };
+    let layer = GeoSel {
+        entity: "dxf".into(),
+        feature: FeatureSel::SketchLayer("0".into()),
+    };
     assert_eq!(refused(ask(&world, vec![layer])), fp::SKETCH_PICK);
 }
 
@@ -177,16 +260,27 @@ fn a_curved_face_and_a_sketch_pick_name_no_plane() {
 /// names the body's fault, and its advice is about a Face pick.
 #[test]
 fn a_faulty_body_names_its_fault() {
-    let facets = || cube(Point3::new(10.0, 10.0, 5.0), Point3::new(12.0, 12.0, 9.0)).facets.to_vec();
+    let facets = || {
+        cube(Point3::new(10.0, 10.0, 5.0), Point3::new(12.0, 12.0, 9.0))
+            .facets
+            .to_vec()
+    };
     let turned = |t: &Triangle| Triangle::new(t.a, t.c, t.b);
-    let bottom = facets().iter().position(|t| [t.a, t.b, t.c].iter().all(|p| p.z == 5.0)).expect("a bottom facet");
+    let bottom = facets()
+        .iter()
+        .position(|t| [t.a, t.b, t.c].iter().all(|p| p.z == 5.0))
+        .expect("a bottom facet");
     let mut open = facets();
     open.remove(bottom);
     let inside_out = facets().iter().map(turned).collect();
     let mut mixed = facets();
     mixed[bottom] = turned(&mixed[bottom]);
     let mut finned = facets();
-    finned.push(Triangle::new(Point3::new(10.0, 10.0, 9.0), Point3::new(12.0, 10.0, 9.0), Point3::new(11.0, 8.0, 11.0)));
+    finned.push(Triangle::new(
+        Point3::new(10.0, 10.0, 9.0),
+        Point3::new(12.0, 10.0, 9.0),
+        Point3::new(11.0, 8.0, 11.0),
+    ));
     for (name, tris, why) in [
         ("open", open, fp::OPEN_BODY),
         ("inside-out", inside_out, fp::INSIDE_OUT_BODY),
@@ -194,7 +288,10 @@ fn a_faulty_body_names_its_fault() {
         ("finned", finned, fp::NON_MANIFOLD_BODY),
     ] {
         let (world, mut h) = world_with(true);
-        h.execute(&world, ImportModel::from_mesh(name, Mesh::from_facets(tris)));
+        h.execute(
+            &world,
+            ImportModel::from_mesh(name, Mesh::from_facets(tris)),
+        );
         assert_eq!(refused(ask(&world, vec![top(&world, name)])), why, "{name}");
     }
 }
@@ -211,37 +308,90 @@ fn a_pick_that_is_gone_is_refused_by_name() {
 #[test]
 fn a_face_above_the_stock_top_is_refused() {
     let (world, mut h) = world_with(true);
-    block(&world, &mut h, "tall", [10.0, 10.0, 18.0], [12.0, 12.0, 25.0]);
-    assert_eq!(refused(ask(&world, vec![top(&world, "tall")])), fp::ABOVE_STOCK);
+    block(
+        &world,
+        &mut h,
+        "tall",
+        [10.0, 10.0, 18.0],
+        [12.0, 12.0, 25.0],
+    );
+    assert_eq!(
+        refused(ask(&world, vec![top(&world, "tall")])),
+        fp::ABOVE_STOCK
+    );
 }
 
 #[test]
 fn a_face_outside_the_stock_plan_is_refused_on_either_side() {
     let (world, mut h) = world_with(true);
-    block(&world, &mut h, "far", [500.0, 500.0, 5.0], [502.0, 502.0, 9.0]);
-    block(&world, &mut h, "behind", [-502.0, -502.0, 5.0], [-500.0, -500.0, 9.0]);
-    assert_eq!(refused(ask(&world, vec![top(&world, "far")])), fp::OUTSIDE_STOCK);
-    assert_eq!(refused(ask(&world, vec![top(&world, "behind")])), fp::OUTSIDE_STOCK);
+    block(
+        &world,
+        &mut h,
+        "far",
+        [500.0, 500.0, 5.0],
+        [502.0, 502.0, 9.0],
+    );
+    block(
+        &world,
+        &mut h,
+        "behind",
+        [-502.0, -502.0, 5.0],
+        [-500.0, -500.0, 9.0],
+    );
+    assert_eq!(
+        refused(ask(&world, vec![top(&world, "far")])),
+        fp::OUTSIDE_STOCK
+    );
+    assert_eq!(
+        refused(ask(&world, vec![top(&world, "behind")])),
+        fp::OUTSIDE_STOCK
+    );
 }
 
 #[test]
 fn a_face_below_the_stock_bottom_is_refused() {
     let (world, mut h) = world_with(true);
-    block(&world, &mut h, "sunk", [10.0, 10.0, -10.0], [12.0, 12.0, -5.0]);
-    assert_eq!(refused(ask(&world, vec![top(&world, "sunk")])), fp::BELOW_STOCK);
+    block(
+        &world,
+        &mut h,
+        "sunk",
+        [10.0, 10.0, -10.0],
+        [12.0, 12.0, -5.0],
+    );
+    assert_eq!(
+        refused(ask(&world, vec![top(&world, "sunk")])),
+        fp::BELOW_STOCK
+    );
 }
 
 /// A collinear sliver beside a block is a degenerate face: no plane.
 #[test]
 fn a_degenerate_face_is_not_planar() {
     let (world, mut h) = world_with(true);
-    let mut tris = cube(Point3::new(10.0, 10.0, 5.0), Point3::new(12.0, 12.0, 9.0)).facets.to_vec();
-    tris.push(Triangle::new(Point3::new(20.0, 0.0, 5.0), Point3::new(21.0, 1.0, 6.0), Point3::new(22.0, 2.0, 7.0)));
-    h.execute(&world, ImportModel::from_mesh("sliver", Mesh::from_facets(tris)));
+    let mut tris = cube(Point3::new(10.0, 10.0, 5.0), Point3::new(12.0, 12.0, 9.0))
+        .facets
+        .to_vec();
+    tris.push(Triangle::new(
+        Point3::new(20.0, 0.0, 5.0),
+        Point3::new(21.0, 1.0, 6.0),
+        Point3::new(22.0, 2.0, 7.0),
+    ));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("sliver", Mesh::from_facets(tris)),
+    );
     let e = model::find_by_name(&world, "sliver").expect("entity");
     let f = model::features_of(&world, &e).expect("features");
-    let id = f.faces.iter().find(|fa| fa.kind == FaceKind::Degenerate).map(|fa| fa.id).expect("the sliver");
-    let pick = GeoSel { entity: "sliver".into(), feature: FeatureSel::Face(id) };
+    let id = f
+        .faces
+        .iter()
+        .find(|fa| fa.kind == FaceKind::Degenerate)
+        .map(|fa| fa.id)
+        .expect("the sliver");
+    let pick = GeoSel {
+        entity: "sliver".into(),
+        feature: FeatureSel::Face(id),
+    };
     assert_eq!(refused(ask(&world, vec![pick])), fp::NOT_PLANAR);
 }
 
@@ -250,7 +400,13 @@ fn a_degenerate_face_is_not_planar() {
 #[test]
 fn a_face_a_hair_over_the_stock_top_removes_nothing() {
     let (world, mut h) = world_with(true);
-    block(&world, &mut h, "flush", [10.0, 10.0, 5.0], [12.0, 12.0, 20.00005]);
+    block(
+        &world,
+        &mut h,
+        "flush",
+        [10.0, 10.0, 5.0],
+        [12.0, 12.0, 20.00005],
+    );
     let got = ask(&world, vec![top(&world, "flush")]).expect("a plane");
     assert_eq!(got.removal, Some(0.0));
 }
@@ -261,17 +417,41 @@ fn a_face_a_hair_over_the_stock_top_removes_nothing() {
 fn in_setup(place: Location, picks: impl Fn(&World) -> GeoSel) -> Result<FinishPlane, String> {
     let (world, mut h) = world_with(true);
     let pick = picks(&world);
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
-    h.execute(&world, AlignPartToSetup::new(&world, "Setup2", Some(place)).expect("align"));
-    finish_plane(&world, Some("Setup2"), &SrcRef::Selection(vec![pick]), &face_params(None))
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        AlignPartToSetup::new(&world, "Setup2", Some(place)).expect("align"),
+    );
+    finish_plane(
+        &world,
+        Some("Setup2"),
+        &SrcRef::Selection(vec![pick]),
+        &face_params(None),
+    )
 }
 
 #[test]
 fn a_part_raised_in_its_setup_reads_its_raised_top() {
-    let up = Location { pos: Point3::new(0.0, 0.0, 3.0), rot: quat_from_axis_angle(2, 0.0) };
+    let up = Location {
+        pos: Point3::new(0.0, 0.0, 3.0),
+        rot: quat_from_axis_angle(2, 0.0),
+    };
     let got = in_setup(up, |w| top(w, "block")).expect("a plane");
-    assert_eq!(got, FinishPlane { face_z: 12.0, stock_top: Some(23.0), removal: Some(11.0) });
+    assert_eq!(
+        got,
+        FinishPlane {
+            face_z: 12.0,
+            stock_top: Some(23.0),
+            removal: Some(11.0)
+        }
+    );
 }
 
 /// After this 30 degree turn about Z Setup2 starts from Setup1's stock
@@ -279,38 +459,76 @@ fn a_part_raised_in_its_setup_reads_its_raised_top() {
 /// removal is the same 11.
 #[test]
 fn a_part_turned_and_moved_in_its_setup_keeps_its_plane() {
-    let turned = Location { pos: Point3::new(5.0, 5.0, 2.0), rot: quat_from_axis_angle(2, 30f64.to_radians()) };
+    let turned = Location {
+        pos: Point3::new(5.0, 5.0, 2.0),
+        rot: quat_from_axis_angle(2, 30f64.to_radians()),
+    };
     let got = in_setup(turned, |w| top(w, "block")).expect("a plane");
     assert!((got.face_z - 11.0).abs() < 1e-9, "{got:?}");
-    assert_eq!((got.stock_top, got.removal), (Some(22.0), Some(11.0)), "{got:?}");
+    assert_eq!(
+        (got.stock_top, got.removal),
+        (Some(22.0), Some(11.0)),
+        "{got:?}"
+    );
 }
 
 #[test]
 fn a_part_flipped_in_its_setup_turns_its_old_bottom_up() {
-    let flipped = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(0, std::f64::consts::PI) };
-    assert_eq!(refused(in_setup(flipped, |w| top(w, "block"))), fp::FACES_DOWN);
+    let flipped = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: quat_from_axis_angle(0, std::f64::consts::PI),
+    };
+    assert_eq!(
+        refused(in_setup(flipped, |w| top(w, "block"))),
+        fp::FACES_DOWN
+    );
     let got = in_setup(flipped, |w| face_along(w, "block", 2, -1.0)).expect("a plane");
     assert!((got.face_z + 5.0).abs() < 1e-9, "{got:?}");
     assert!(got.stock_top.is_some_and(|t| t.abs() < 1e-9), "{got:?}");
-    assert!(got.removal.is_some_and(|r| (r - 5.0).abs() < 1e-9), "{got:?}");
+    assert!(
+        got.removal.is_some_and(|r| (r - 5.0).abs() < 1e-9),
+        "{got:?}"
+    );
 }
 
 #[test]
 fn a_tilted_face_op_is_refused() {
     let (world, _h) = world_with(true);
-    let tilt = Some(Tilt { basis_version: 1, a_deg: 15.0, b_deg: 0.0, origin: [0.0; 3] });
+    let tilt = Some(Tilt {
+        basis_version: 1,
+        a_deg: 15.0,
+        b_deg: 0.0,
+        origin: [0.0; 3],
+    });
     let src = SrcRef::Selection(vec![top(&world, "block")]);
-    assert_eq!(refused(finish_plane(&world, None, &src, &face_params(tilt))), fp::TILTED);
+    assert_eq!(
+        refused(finish_plane(&world, None, &src, &face_params(tilt))),
+        fp::TILTED
+    );
 }
 
 #[test]
 fn whole_source_empty_picks_and_other_kinds_name_their_reason() {
     let (world, _h) = world_with(true);
     let face = face_params(None);
-    assert_eq!(refused(finish_plane(&world, None, &SrcRef::Stock, &face)), fp::NOT_PICKED);
-    assert_eq!(refused(finish_plane(&world, None, &SrcRef::Selection(vec![]), &face)), operation::SELECTION_EMPTY);
+    assert_eq!(
+        refused(finish_plane(&world, None, &SrcRef::Stock, &face)),
+        fp::NOT_PICKED
+    );
+    assert_eq!(
+        refused(finish_plane(
+            &world,
+            None,
+            &SrcRef::Selection(vec![]),
+            &face
+        )),
+        operation::SELECTION_EMPTY
+    );
     let src = SrcRef::Selection(vec![top(&world, "block")]);
-    assert_eq!(refused(finish_plane(&world, None, &src, &operation::seed_params(1))), fp::NOT_A_FACE_OP);
+    assert_eq!(
+        refused(finish_plane(&world, None, &src, &operation::seed_params(1))),
+        fp::NOT_A_FACE_OP
+    );
 }
 
 /// Pin: the proposal is data only. A new Face on a picked face still
@@ -319,17 +537,30 @@ fn whole_source_empty_picks_and_other_kinds_name_their_reason() {
 #[test]
 fn a_new_face_keeps_its_seeded_cut_and_asking_changes_nothing() {
     let (world, mut h) = world_with(true);
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let src = SrcRef::Selection(vec![top(&world, "block")]);
-    let op = CreateOperation::new(&world, "Face1", TOOL, src.clone(), operation::seed_params(0)).expect("create");
+    let op = CreateOperation::new(
+        &world,
+        "Face1",
+        TOOL,
+        src.clone(),
+        operation::seed_params(0),
+    )
+    .expect("create");
     h.execute(&world, op);
     let read = || {
         let e = model::find_by_name(&world, "Face1").expect("op");
         model::operation_of(&world, &e).expect("operation").params
     };
     let before = read();
-    let OpParams::Face { cut_z, .. } = &before else { panic!("a Face") };
+    let OpParams::Face { cut_z, .. } = &before else {
+        panic!("a Face")
+    };
     assert_eq!(*cut_z, Height::of(R::TopOfModel, 0.0));
     let got = finish_plane(&world, None, &src, &before).expect("a plane");
     assert_eq!(got.face_z, 9.0);

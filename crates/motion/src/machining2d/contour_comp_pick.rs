@@ -126,7 +126,10 @@ mod tests {
             blend_turns: false,
             blend_radius: None,
             links: Links {
-                approach: Approach { compensation: Compensation::Control, ..Approach::DEFAULT },
+                approach: Approach {
+                    compensation: Compensation::Control,
+                    ..Approach::DEFAULT
+                },
                 ..Links::PLANAR
             },
             picks: crate::path_picks::PathPicks::default(),
@@ -142,7 +145,12 @@ mod tests {
     }
 
     fn cut(a: (f64, f64), b: (f64, f64)) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(a.0, a.1, -2.0), Point3::new(b.0, b.1, -2.0), Some(500.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a.0, a.1, -2.0),
+            Point3::new(b.0, b.1, -2.0),
+            Some(500.0),
+        )
     }
 
     #[test]
@@ -150,17 +158,35 @@ mod tests {
         // The seam on a chord of the outside corner arc: the centre cuts
         // run on one line, but the part contour has its vertex there.
         let s = 40.0 + 3.0 * std::f64::consts::FRAC_1_SQRT_2;
-        let (first, last) = (cut((s, s), (s - 0.3, s + 0.3)), cut((s + 0.3, s - 0.3), (s, s)));
-        let (p, sq, q, seam) = (params(), square(), Point2::new(43.0, 43.0), Point2::new(s, s));
-        let why = picked_seam(&p, q, &first, &last, seam, Some(&sq)).err().map(|e| e.to_string()).unwrap_or_default();
-        assert!(why.contains("start point (43.000, 43.000)") && why.contains("part contour turns a corner"), "{why}");
+        let (first, last) = (
+            cut((s, s), (s - 0.3, s + 0.3)),
+            cut((s + 0.3, s - 0.3), (s, s)),
+        );
+        let (p, sq, q, seam) = (
+            params(),
+            square(),
+            Point2::new(43.0, 43.0),
+            Point2::new(s, s),
+        );
+        let why = picked_seam(&p, q, &first, &last, seam, Some(&sq))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            why.contains("start point (43.000, 43.000)")
+                && why.contains("part contour turns a corner"),
+            "{why}"
+        );
         // Wear programs the centre moves: one straight chord holds its law.
         assert!(picked_seam(&p, q, &first, &last, seam, None).is_ok());
     }
 
     #[test]
     fn a_seam_mid_run_on_a_straight_wall_holds() {
-        let (first, last) = (cut((43.0, 20.0), (43.0, 30.0)), cut((43.0, 10.0), (43.0, 20.0)));
+        let (first, last) = (
+            cut((43.0, 20.0), (43.0, 30.0)),
+            cut((43.0, 10.0), (43.0, 20.0)),
+        );
         let (q, seam) = (Point2::new(44.0, 20.0), Point2::new(43.0, 20.0));
         assert!(picked_seam(&params(), q, &first, &last, seam, Some(&square())).is_ok());
     }

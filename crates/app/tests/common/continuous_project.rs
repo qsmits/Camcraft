@@ -54,7 +54,10 @@ fn project_comparison_accepts_one_cached_coordinate_rounding_step() {
     let fixture = include_str!("../../../../examples/first-continuous-4axis-part.camproj");
     let mut changed: Value = serde_json::from_str(fixture).unwrap();
     let entities = changed["entities"].as_array_mut().unwrap();
-    let operation = entities.iter_mut().find(|e| e.get("operation").is_some()).unwrap();
+    let operation = entities
+        .iter_mut()
+        .find(|e| e.get("operation").is_some())
+        .unwrap();
     let coordinate = &mut operation["operation"]["cache"]["moves"][0]["to"][0];
     *coordinate = Value::from(coordinate.as_f64().unwrap() + 0.000_001);
     assert!(compare(&changed.to_string(), fixture).is_ok());
@@ -65,23 +68,47 @@ fn project_comparison_rejects_stale_setup_and_larger_cache_changes() {
     let fixture = include_str!("../../../../examples/first-continuous-4axis-part.camproj");
     let original: Value = serde_json::from_str(fixture).unwrap();
     let entities = original["entities"].as_array().unwrap();
-    let op = entities.iter().position(|e| e.get("operation").is_some()).unwrap();
-    let tool = entities.iter().position(|e| e.get("tool").is_some()).unwrap();
+    let op = entities
+        .iter()
+        .position(|e| e.get("operation").is_some())
+        .unwrap();
+    let tool = entities
+        .iter()
+        .position(|e| e.get("tool").is_some())
+        .unwrap();
     for (path, replacement) in [
         ("/version".to_string(), Value::from(67)),
         (
             "/version".to_string(),
             Value::from(original["version"].as_u64().unwrap() - 1),
         ),
-        ("/machine/machine/axes/3/travel".to_string(), serde_json::json!([-360.0, 360.0])),
+        (
+            "/machine/machine/axes/3/travel".to_string(),
+            serde_json::json!([-360.0, 360.0]),
+        ),
         (format!("/entities/{tool}/tool/number"), Value::Null),
-        (format!("/entities/{op}/operation/cache/moves/0/to/0"), Value::from(-31.749_998)),
-        (format!("/entities/{op}/operation/cache/moves/0/kind"), Value::from("feed")),
-        (format!("/entities/{op}/operation/cache/moves/0/to"), serde_json::json!([-31.75, 0.0])),
-        (format!("/entities/{op}/operation/cache/moves/0/axis/0"), Value::from("0")),
+        (
+            format!("/entities/{op}/operation/cache/moves/0/to/0"),
+            Value::from(-31.749_998),
+        ),
+        (
+            format!("/entities/{op}/operation/cache/moves/0/kind"),
+            Value::from("feed"),
+        ),
+        (
+            format!("/entities/{op}/operation/cache/moves/0/to"),
+            serde_json::json!([-31.75, 0.0]),
+        ),
+        (
+            format!("/entities/{op}/operation/cache/moves/0/axis/0"),
+            Value::from("0"),
+        ),
     ] {
         let mut changed = original.clone();
         *changed.pointer_mut(&path).unwrap() = replacement;
-        assert!(compare(&changed.to_string(), fixture).is_err(), "accepted {path}");
+        assert!(
+            compare(&changed.to_string(), fixture).is_err(),
+            "accepted {path}"
+        );
     }
 }

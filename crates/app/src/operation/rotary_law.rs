@@ -41,7 +41,9 @@ pub(crate) fn ball_leave_of(params: &OpParams) -> f64 {
 /// verify ran with, so the note is there only when that law took the
 /// grown part (`verify::rotary_ball_leave`, `verify::finish_ball_leave`).
 pub(super) fn grown_part_note(ctx: &verify::VerifyContext) -> Option<String> {
-    verify::rotary_ball_leave(ctx).or_else(|| verify::finish_ball_leave(ctx)).map(|s| format!("verify: judged against the part grown by the {s:.3} mm stock to leave"))
+    verify::rotary_ball_leave(ctx)
+        .or_else(|| verify::finish_ball_leave(ctx))
+        .map(|s| format!("verify: judged against the part grown by the {s:.3} mm stock to leave"))
 }
 
 /// The rotary kinds' finish budget (their `tolerance`), None for every
@@ -81,9 +83,18 @@ pub(super) fn rotary_into(
     axis: Option<&crate::verify::RotaryAxis>,
 ) {
     let hits = match axis
-        .map(|a| verify::RotaryAxis { origin: a.origin, dir: a.dir })
-        .or_else(|| crate::multiaxis::axis::fit(part).ok().map(|ax| verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] }))
-    {
+        .map(|a| verify::RotaryAxis {
+            origin: a.origin,
+            dir: a.dir,
+        })
+        .or_else(|| {
+            crate::multiaxis::axis::fit(part)
+                .ok()
+                .map(|ax| verify::RotaryAxis {
+                    origin: ax.origin,
+                    dir: [ax.dir.x, ax.dir.y, ax.dir.z],
+                })
+        }) {
         Some(ax) => verify::rotary_hits(
             path,
             &ax,
@@ -98,7 +109,9 @@ pub(super) fn rotary_into(
             },
         ),
         None => {
-            tracing::warn!("rotary verdict: no axis can be read for the radial law; the path is not judged clean");
+            tracing::warn!(
+                "rotary verdict: no axis can be read for the radial law; the path is not judged clean"
+            );
             path.moves
                 .iter()
                 .position(|m| m.kind != crate::cl::MoveKind::Rapid)

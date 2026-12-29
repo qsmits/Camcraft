@@ -124,10 +124,18 @@ mod tests {
     fn environment_wins_over_the_keychain() {
         let env = |v: &str| (v == "OPENAI_API_KEY").then(|| "from-env".to_owned());
         let chain = |_| Ok(Some(ApiKey::new("from-chain").expect("ok")));
-        let (k, src) = lookup(KeyName::OpenAi, env, chain).expect("ok").expect("found");
+        let (k, src) = lookup(KeyName::OpenAi, env, chain)
+            .expect("ok")
+            .expect("found");
         assert_eq!((k.expose(), src), ("from-env", KeySource::Environment));
-        let (k, src) = lookup(KeyName::Gemini, env, chain).expect("ok").expect("found");
+        let (k, src) = lookup(KeyName::Gemini, env, chain)
+            .expect("ok")
+            .expect("found");
         assert_eq!((k.expose(), src), ("from-chain", KeySource::Keychain));
-        assert!(lookup(KeyName::Anthropic, |_| None, |_| Ok(None)).expect("ok").is_none());
+        assert!(
+            lookup(KeyName::Anthropic, |_| None, |_| Ok(None))
+                .expect("ok")
+                .is_none()
+        );
     }
 }

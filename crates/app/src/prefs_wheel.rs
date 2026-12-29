@@ -22,7 +22,12 @@ pub struct WheelPrefs {
 
 impl Default for WheelPrefs {
     fn default() -> Self {
-        Self { zoom_reverse: false, zoom_to_cursor: true, wheel_zoom_speed: 1.0, smooth_wheel_zoom: true }
+        Self {
+            zoom_reverse: false,
+            zoom_to_cursor: true,
+            wheel_zoom_speed: 1.0,
+            smooth_wheel_zoom: true,
+        }
     }
 }
 
@@ -33,11 +38,18 @@ impl WheelPrefs {
     }
     /// The same settings with the speed clamped to 0.25 to 4.0.
     pub fn clamped(self) -> Self {
-        Self { wheel_zoom_speed: clamp_wheel_speed(self.wheel_zoom_speed), ..self }
+        Self {
+            wheel_zoom_speed: clamp_wheel_speed(self.wheel_zoom_speed),
+            ..self
+        }
     }
 }
 
 /// Clamp a wheel speed to 0.25 to 4.0. NaN gives 1.0.
 pub fn clamp_wheel_speed(speed: f32) -> f32 {
-    if speed.is_nan() { 1.0 } else { speed.clamp(0.25, 4.0) }
+    if speed.is_nan() {
+        1.0
+    } else {
+        speed.clamp(0.25, 4.0)
+    }
 }

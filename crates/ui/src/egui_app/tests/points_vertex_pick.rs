@@ -27,30 +27,55 @@ fn three_clicked_top_corners_are_points_1_2_3_of_the_plane() {
     harness.run();
     {
         let st = &mut harness.state_mut().state;
-        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         st.drain_actions();
     }
     let setup = camcraft_app::setup::active(&harness.state().state.world).expect("Setup1");
     // The draft lives while its Setups page row is on screen (#664).
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::Wcs,
-    );
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
     harness.run();
     menu_acts::choose(&mut harness, "Axes", "Points");
     crate::points_pick::arm(&mut harness.state_mut().state, &setup);
-    assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex, "the points row arms vertices");
+    assert_eq!(
+        harness.state().state.geo_pick,
+        GeoPick::Vertex,
+        "the points row arms vertices"
+    );
     let geo_before = harness.state().state.op_ui.geo.clone();
     for p in [[0.0, 0.0, 30.0], [60.0, 0.0, 30.0], [60.0, 60.0, 30.0]] {
         let px = pixel(harness.state(), p);
         click_viewport(&mut harness, px);
     }
     let st = &harness.state().state;
-    let picks = st.points_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
-    assert_eq!(picks.len(), 3, "three points drafted: {picks:?} ({})", st.status);
-    assert!(picks.iter().all(|g| g.entity == "Block" && matches!(g.feature, FeatureSel::Vertex(_))), "{picks:?}");
+    let picks = st
+        .points_pick
+        .as_ref()
+        .map(|d| d.picks.clone())
+        .unwrap_or_default();
+    assert_eq!(
+        picks.len(),
+        3,
+        "three points drafted: {picks:?} ({})",
+        st.status
+    );
+    assert!(
+        picks
+            .iter()
+            .all(|g| g.entity == "Block" && matches!(g.feature, FeatureSel::Vertex(_))),
+        "{picks:?}"
+    );
     assert_eq!(st.op_ui.geo, geo_before, "nothing joins the open operation");
-    let pl = PointsLay { lay: PlaneLay { plane: ArcPlane::Xy, flip: true, place: true }, frame: false };
+    let pl = PointsLay {
+        lay: PlaneLay {
+            plane: ArcPlane::Xy,
+            flip: true,
+            place: true,
+        },
+        frame: false,
+    };
     let check = AlignPartToSetup::check_points(&st.world, &setup, &picks, pl);
     assert!(check.is_ok(), "the clicked corners make a plane: {check:?}");
 }

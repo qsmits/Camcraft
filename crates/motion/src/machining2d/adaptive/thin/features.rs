@@ -30,7 +30,10 @@ pub(crate) fn support_cap(
         return Ok(None);
     }
     let center = nearest_on_boundary(protected, threatened_centroid);
-    let (dx, dy) = (threatened_centroid.x - center.x, threatened_centroid.y - center.y);
+    let (dx, dy) = (
+        threatened_centroid.x - center.x,
+        threatened_centroid.y - center.y,
+    );
     if dx.hypot(dy) < tol.max(1e-6) {
         return Ok(None);
     }
@@ -69,7 +72,13 @@ pub(crate) fn support_cap(
     if attachment < 1.8 * radius {
         return Ok(None);
     }
-    Ok(Some(SupportCap { shape: retained, center, radius_mm: radius, attachment_mm: attachment, wrap_arc: pts }))
+    Ok(Some(SupportCap {
+        shape: retained,
+        center,
+        radius_mm: radius,
+        attachment_mm: attachment,
+        wrap_arc: pts,
+    }))
 }
 
 fn nearest_on_boundary(region: &Region, p: Point2) -> Point2 {
@@ -82,7 +91,11 @@ fn nearest_on_boundary(region: &Region, p: Point2) -> Point2 {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
             let (vx, vy) = (b.x - a.x, b.y - a.y);
             let len2 = vx * vx + vy * vy;
-            let t = if len2 > 1e-18 { (((p.x - a.x) * vx + (p.y - a.y) * vy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if len2 > 1e-18 {
+                (((p.x - a.x) * vx + (p.y - a.y) * vy) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let q = Point2::new(a.x + vx * t, a.y + vy * t);
             let d2 = (p.x - q.x).powi(2) + (p.y - q.y).powi(2);
             if d2 < best_d2 {
@@ -159,7 +172,9 @@ pub(crate) fn detect_thin_features(
             all
         };
         let n_samp = sample_cells.len().max(1) as f64;
-        let (sx, sy) = sample_cells.iter().fold((0.0, 0.0), |(ax, ay), &(lx, ly)| (ax + lx as f64, ay + ly as f64));
+        let (sx, sy) = sample_cells.iter().fold((0.0, 0.0), |(ax, ay), &(lx, ly)| {
+            (ax + lx as f64, ay + ly as f64)
+        });
         let (cx, cy) = (sx / n_samp, sy / n_samp);
         let (mut cxx, mut cxy, mut cyy) = (0.0f64, 0.0f64, 0.0f64);
         let (mut fx0, mut fy0, mut fx1, mut fy1) = (lw, lh, 0usize, 0usize);
@@ -183,8 +198,11 @@ pub(crate) fn detect_thin_features(
             p_max = p_max.max(proj);
         }
         let span_mm = ((p_max - p_min) + 1.0) * h;
-        let is_thin = thickness_mm < policy.feature_threshold(height_mm, diameter_mm, Some(span_mm));
-        let compliance = policy.modulus_gpa.map(|e| ThinWallPolicy::cantilever_compliance_um_per_n(height_mm, thickness_mm, span_mm, e));
+        let is_thin =
+            thickness_mm < policy.feature_threshold(height_mm, diameter_mm, Some(span_mm));
+        let compliance = policy.modulus_gpa.map(|e| {
+            ThinWallPolicy::cantilever_compliance_um_per_n(height_mm, thickness_mm, span_mm, e)
+        });
         let band = policy.recommended_band_height_mm(height_mm, thickness_mm, span_mm);
         if is_thin || band.is_some() {
             let half_t = (0.5 * thickness_mm).max(h);
@@ -192,12 +210,21 @@ pub(crate) fn detect_thin_features(
                 thickness_mm,
                 span_mm,
                 height_mm,
-                centroid: Point2::new(x0 + (bx0 as f64 + cx + 0.5) * h, y0 + (by0 as f64 + cy + 0.5) * h),
+                centroid: Point2::new(
+                    x0 + (bx0 as f64 + cx + 0.5) * h,
+                    y0 + (by0 as f64 + cy + 0.5) * h,
+                ),
                 axis,
                 normal,
                 bounds: (
-                    Point2::new(x0 + (bx0 + fx0) as f64 * h - half_t, y0 + (by0 + fy0) as f64 * h - half_t),
-                    Point2::new(x0 + (bx0 + fx1 + 1) as f64 * h + half_t, y0 + (by0 + fy1 + 1) as f64 * h + half_t),
+                    Point2::new(
+                        x0 + (bx0 + fx0) as f64 * h - half_t,
+                        y0 + (by0 + fy0) as f64 * h - half_t,
+                    ),
+                    Point2::new(
+                        x0 + (bx0 + fx1 + 1) as f64 * h + half_t,
+                        y0 + (by0 + fy1 + 1) as f64 * h + half_t,
+                    ),
                 ),
                 compliance_um_per_n: compliance,
                 recommended_band_mm: band,

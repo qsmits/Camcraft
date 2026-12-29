@@ -47,7 +47,8 @@ pub struct Mark {
 }
 
 /// Refusal reason: a stretch with fewer than two points or no length.
-pub const BAD_STRETCH: &str = "a marked stretch needs two or more points and a length above the kernel tolerance";
+pub const BAD_STRETCH: &str =
+    "a marked stretch needs two or more points and a length above the kernel tolerance";
 /// Refusal reason: a mark on a curve that the set does not have.
 pub const MARK_NO_CURVE: &str = "a mark names a curve that the guide set does not have";
 /// Refusal reason: a marked stretch with a point off its curve.
@@ -57,18 +58,29 @@ impl Mark {
     /// A mark on the whole of curve `curve`.
     #[must_use]
     pub fn whole(curve: usize, kind: MarkKind) -> Self {
-        Self { curve, kind, span: Span::Whole }
+        Self {
+            curve,
+            kind,
+            span: Span::Whole,
+        }
     }
 
     /// A mark on a stretch of curve `curve`. Refused for fewer than two
     /// points or a stretch with no length; [`super::GuideSet::with_marks`]
     /// checks that each point is on the curve.
     pub fn part(curve: usize, kind: MarkKind, pts: Vec<PlanePoint>) -> Result<Self, Refusal> {
-        let length: f64 = pts.windows(2).map(|w| (w[1].at().x - w[0].at().x).hypot(w[1].at().y - w[0].at().y)).sum();
+        let length: f64 = pts
+            .windows(2)
+            .map(|w| (w[1].at().x - w[0].at().x).hypot(w[1].at().y - w[0].at().y))
+            .sum();
         if pts.len() < 2 || !length.is_finite() || length <= KERNEL_TOL {
             return Err(Refusal::new(Stage::Guide, BAD_STRETCH));
         }
-        Ok(Self { curve, kind, span: Span::Part(pts) })
+        Ok(Self {
+            curve,
+            kind,
+            span: Span::Part(pts),
+        })
     }
     /// The index of the marked curve in [`super::GuideSet::curves`].
     #[must_use]
@@ -94,7 +106,8 @@ impl Mark {
         if let Span::Part(pts) = &self.span
             && !pts.iter().all(|p| on_curve(c, p))
         {
-            return Err(Refusal::new(Stage::Guide, MARK_OFF_CURVE).at(pts.first().map_or_else(Default::default, PlanePoint::at)));
+            return Err(Refusal::new(Stage::Guide, MARK_OFF_CURVE)
+                .at(pts.first().map_or_else(Default::default, PlanePoint::at)));
         }
         Ok(Self { curve: i, ..self })
     }
@@ -109,18 +122,25 @@ impl Mark {
             }
             s => s,
         };
-        Self { curve: i, kind: self.kind, span }
+        Self {
+            curve: i,
+            kind: self.kind,
+            span,
+        }
     }
 
     /// The total order of the marks of a set: curve, kind, the whole curve
     /// before a stretch, then the points.
     pub(crate) fn cmp_set(&self, o: &Self) -> Ordering {
-        self.curve.cmp(&o.curve).then(self.kind.cmp(&o.kind)).then_with(|| match (&self.span, &o.span) {
-            (Span::Whole, Span::Whole) => Ordering::Equal,
-            (Span::Whole, Span::Part(_)) => Ordering::Less,
-            (Span::Part(_), Span::Whole) => Ordering::Greater,
-            (Span::Part(a), Span::Part(b)) => cmp_seq(a, b),
-        })
+        self.curve
+            .cmp(&o.curve)
+            .then(self.kind.cmp(&o.kind))
+            .then_with(|| match (&self.span, &o.span) {
+                (Span::Whole, Span::Whole) => Ordering::Equal,
+                (Span::Whole, Span::Part(_)) => Ordering::Less,
+                (Span::Part(_), Span::Whole) => Ordering::Greater,
+                (Span::Part(a), Span::Part(b)) => cmp_seq(a, b),
+            })
     }
 }
 
@@ -129,7 +149,14 @@ impl Mark {
 fn on_curve(c: &Curve, p: &PlanePoint) -> bool {
     let pts = c.pts();
     let close = c.closed().then(|| (pts.last(), pts.first()));
-    let segs = pts.windows(2).map(|w| (&w[0], &w[1])).chain(close.into_iter().filter_map(|(a, b)| a.zip(b)));
-    let flat = pts.iter().all(|q| (q.depth() - p.depth()).abs() <= KERNEL_TOL);
-    flat && segs.into_iter().any(|(a, b)| seg_dist(p.at(), a.at(), b.at()) <= KERNEL_TOL)
+    let segs = pts
+        .windows(2)
+        .map(|w| (&w[0], &w[1]))
+        .chain(close.into_iter().filter_map(|(a, b)| a.zip(b)));
+    let flat = pts
+        .iter()
+        .all(|q| (q.depth() - p.depth()).abs() <= KERNEL_TOL);
+    flat && segs
+        .into_iter()
+        .any(|(a, b)| seg_dist(p.at(), a.at(), b.at()) <= KERNEL_TOL)
 }

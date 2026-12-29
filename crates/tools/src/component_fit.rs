@@ -9,7 +9,7 @@
 //! The law: each mismatch is refused by name - both components, the
 //! property, the expected value and the actual value.
 
-use crate::component::{ComponentKind, CuttingItem, ToolComponent, ADAPTIVE_PORT};
+use crate::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
 use crate::connection_code::ConnectionCode;
 use crate::holder_library::{self, BORE_SLACK};
 use crate::insert_codes::{FixingHole, Hand};
@@ -89,7 +89,13 @@ fn refuse(
     expected: String,
     actual: String,
 ) -> FitError {
-    FitError { parent: parent.name().to_owned(), child: child.name().to_owned(), property, expected, actual }
+    FitError {
+        parent: parent.name().to_owned(),
+        child: child.name().to_owned(),
+        property,
+        expected,
+        actual,
+    }
 }
 
 fn kind_name(c: &ToolComponent) -> &'static str {
@@ -111,34 +117,70 @@ fn hole_name(h: FixingHole) -> &'static str {
 }
 
 /// Does `insert` sit in the seat `port` of `holder`?
-pub fn check_insert_fit(holder: &ToolComponent, port: &str, insert: &ToolComponent) -> Result<(), FitError> {
+pub fn check_insert_fit(
+    holder: &ToolComponent,
+    port: &str,
+    insert: &ToolComponent,
+) -> Result<(), FitError> {
     let no = |p, e: String, a: String| Err(refuse(holder, insert, p, e, a));
     let Some(ins) = insert.insert() else {
-        return no(FitProperty::Kind, "an insert".into(), kind_name(insert).into());
+        return no(
+            FitProperty::Kind,
+            "an insert".into(),
+            kind_name(insert).into(),
+        );
     };
     let Some(seat) = holder.seat(port) else {
         return if matches!(holder.kind(), ComponentKind::ToolItem { .. }) {
-            no(FitProperty::Port, format!("a seat of {}", holder.ports().join(", ")), port.into())
+            no(
+                FitProperty::Port,
+                format!("a seat of {}", holder.ports().join(", ")),
+                port.into(),
+            )
         } else {
-            no(FitProperty::Kind, "a tool item with insert seats".into(), kind_name(holder).into())
+            no(
+                FitProperty::Kind,
+                "a tool item with insert seats".into(),
+                kind_name(holder).into(),
+            )
         };
     };
     // A component checks its specs when it is made; this guards the
     // rule here too.
     if let Err(e) = ins.check() {
-        return no(FitProperty::Code, "a valid ISO 1832 insert".into(), e.to_string());
+        return no(
+            FitProperty::Code,
+            "a valid ISO 1832 insert".into(),
+            e.to_string(),
+        );
     }
     if let Err(e) = seat.check() {
-        return no(FitProperty::Code, "a valid ISO 5608 seat".into(), e.to_string());
+        return no(
+            FitProperty::Code,
+            "a valid ISO 5608 seat".into(),
+            e.to_string(),
+        );
     }
     if seat.shape != ins.shape {
-        return no(FitProperty::Shape, seat.shape.letter().into(), ins.shape.letter().into());
+        return no(
+            FitProperty::Shape,
+            seat.shape.letter().into(),
+            ins.shape.letter().into(),
+        );
     }
     if seat.clearance != ins.clearance {
-        return no(FitProperty::Clearance, seat.clearance.letter().into(), ins.clearance.letter().into());
+        return no(
+            FitProperty::Clearance,
+            seat.clearance.letter().into(),
+            ins.clearance.letter().into(),
+        );
     }
     if seat.size != ins.size {
-        return no(FitProperty::Size, format!("{:02}", seat.size), format!("{:02}", ins.size));
+        return no(
+            FitProperty::Size,
+            format!("{:02}", seat.size),
+            format!("{:02}", ins.size),
+        );
     }
     if let Some(t) = seat.thickness
         && t != ins.thickness
@@ -157,7 +199,11 @@ pub fn check_insert_fit(holder: &ToolComponent, port: &str, insert: &ToolCompone
     if let Some(h @ (Hand::R | Hand::L)) = ins.hand
         && h != seat.hand
     {
-        return no(FitProperty::Hand, seat.hand.letter().into(), h.letter().into());
+        return no(
+            FitProperty::Hand,
+            seat.hand.letter().into(),
+            h.letter().into(),
+        );
     }
     Ok(())
 }
@@ -167,19 +213,35 @@ const COUPLING_PARENT: &str = "a component with a workpiece-side coupling";
 /// Does `child`'s machine side mate with the workpiece side `port` of
 /// `parent`? An insert seat is not a coupling: an insert fits by
 /// [`check_insert_fit`].
-pub fn check_coupling_fit(parent: &ToolComponent, port: &str, child: &ToolComponent) -> Result<(), FitError> {
+pub fn check_coupling_fit(
+    parent: &ToolComponent,
+    port: &str,
+    child: &ToolComponent,
+) -> Result<(), FitError> {
     let no = |p, e: String, a: String| Err(refuse(parent, child, p, e, a));
     let csw = match parent.kind() {
         ComponentKind::AdaptiveItem { csw, .. } if port == ADAPTIVE_PORT => csw,
-        ComponentKind::AdaptiveItem { .. } => return no(FitProperty::Port, ADAPTIVE_PORT.into(), port.into()),
+        ComponentKind::AdaptiveItem { .. } => {
+            return no(FitProperty::Port, ADAPTIVE_PORT.into(), port.into());
+        }
         ComponentKind::ToolItem { .. } => {
             let actual = "a tool item (its ports are insert seats)";
             return no(FitProperty::Kind, COUPLING_PARENT.into(), actual.into());
         }
-        ComponentKind::CuttingItem(_) => return no(FitProperty::Kind, COUPLING_PARENT.into(), kind_name(parent).into()),
+        ComponentKind::CuttingItem(_) => {
+            return no(
+                FitProperty::Kind,
+                COUPLING_PARENT.into(),
+                kind_name(parent).into(),
+            );
+        }
     };
     let Some(mcs) = child.mcs() else {
-        return no(FitProperty::Kind, "a component with a machine side".into(), kind_name(child).into());
+        return no(
+            FitProperty::Kind,
+            "a component with a machine side".into(),
+            kind_name(child).into(),
+        );
     };
     // A solid's connection can differ slightly from its physical shank.
     // Neither diameter may be outside the jaws' continuous range.
@@ -187,7 +249,11 @@ pub fn check_coupling_fit(parent: &ToolComponent, port: &str, child: &ToolCompon
         && let ComponentKind::CuttingItem(CuttingItem::Solid { tool, .. }) = child.kind()
         && !csw.takes(&ConnectionCode::Cylindrical { d: tool.shank_d })
     {
-        return no(FitProperty::Coupling, csw.to_string(), format!("shank Ø{}", tool.shank_d));
+        return no(
+            FitProperty::Coupling,
+            csw.to_string(),
+            format!("shank Ø{}", tool.shank_d),
+        );
     }
     let band = builtin_er_band(parent);
     if csw.takes(mcs) || band.is_some_and(|b| band_clamps(b, mcs)) {
@@ -207,16 +273,26 @@ fn builtin_er_band(parent: &ToolComponent) -> Option<(f64, f64)> {
     if !parent.id().starts_with("builtin:collet:") {
         return None;
     }
-    let Some(ConnectionCode::Er { size }) = parent.mcs() else { return None };
-    let ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { d: nominal }, .. } = parent.kind() else {
+    let Some(ConnectionCode::Er { size }) = parent.mcs() else {
         return None;
     };
-    let er = holder_library::ER_SIZES.iter().find(|e| er_number(e.name) == Some(*size))?;
+    let ComponentKind::AdaptiveItem {
+        csw: ConnectionCode::Cylindrical { d: nominal },
+        ..
+    } = parent.kind()
+    else {
+        return None;
+    };
+    let er = holder_library::ER_SIZES
+        .iter()
+        .find(|e| er_number(e.name) == Some(*size))?;
     Some(((*nominal - er.collapse).max(er.min_bore), *nominal))
 }
 
 fn band_clamps((low, nominal): (f64, f64), child: &ConnectionCode) -> bool {
-    let Ok(child) = child.canonical() else { return false };
+    let Ok(child) = child.canonical() else {
+        return false;
+    };
     let shank = match &child {
         ConnectionCode::Cylindrical { d } | ConnectionCode::Weldon { d } => *d,
         _ => return false,
@@ -229,8 +305,16 @@ fn er_number(name: &str) -> Option<u16> {
 }
 
 /// Either check, by what the child is.
-pub fn check_fit(parent: &ToolComponent, port: &str, child: &ToolComponent) -> Result<(), FitError> {
-    if child.insert().is_some() { check_insert_fit(parent, port, child) } else { check_coupling_fit(parent, port, child) }
+pub fn check_fit(
+    parent: &ToolComponent,
+    port: &str,
+    child: &ToolComponent,
+) -> Result<(), FitError> {
+    if child.insert().is_some() {
+        check_insert_fit(parent, port, child)
+    } else {
+        check_coupling_fit(parent, port, child)
+    }
 }
 
 /// The components of `library` that `child` fits in, with the port:
@@ -247,7 +331,10 @@ pub fn compatible_parents<'a>(
         }
         for port in parent.ports() {
             if check_fit(parent, port, child).is_ok() {
-                out.push(Fit { component: parent, port: port.to_owned() });
+                out.push(Fit {
+                    component: parent,
+                    port: port.to_owned(),
+                });
             }
         }
     }
@@ -261,12 +348,18 @@ pub fn compatible_children<'a>(
     parent: &ToolComponent,
     library: impl IntoIterator<Item = &'a ToolComponent>,
 ) -> Vec<Fit<'a>> {
-    let library: Vec<&ToolComponent> = library.into_iter().filter(|c| c.id() != parent.id()).collect();
+    let library: Vec<&ToolComponent> = library
+        .into_iter()
+        .filter(|c| c.id() != parent.id())
+        .collect();
     let mut out = Vec::new();
     for port in parent.ports() {
         for &child in &library {
             if check_fit(parent, port, child).is_ok() {
-                out.push(Fit { component: child, port: port.to_owned() });
+                out.push(Fit {
+                    component: child,
+                    port: port.to_owned(),
+                });
             }
         }
     }

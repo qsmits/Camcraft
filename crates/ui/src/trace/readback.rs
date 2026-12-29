@@ -10,7 +10,7 @@ use egui_wgpu::wgpu;
 
 use camcraft_app::stock_sim::preview::{Preview, PreviewCamera};
 
-use super::{TracePass, OUT_STRIDE};
+use super::{OUT_STRIDE, TracePass};
 
 impl TracePass {
     /// March a frame and read it back as the sim's `Preview` - the

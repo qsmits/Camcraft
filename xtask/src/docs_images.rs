@@ -32,18 +32,54 @@ pub const DEMO_PROJECTS: &[&str] = &[
 /// Every rendered guide PNG and the markdown page that embeds it (#1902).
 pub const MANIFEST: &[(&str, &str)] = &[
     ("site/content/guide/set-up/setups.md", "setup-overview.png"),
-    ("site/content/guide/set-up/workholding.md", "workholding-vise-toolpath.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-pocket-params.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-stepover-before.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-stepover-after.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-entry-before.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-entry-after.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-lead-before.png"),
-    ("site/content/guide/operations/operations-2d.md", "op-2d-lead-after.png"),
-    ("site/content/guide/operations/operations-3d.md", "op-3d-pocket-roughing.png"),
-    ("site/content/guide/operations/operations-3d.md", "op-3d-finish-parallel.png"),
-    ("site/content/guide/multi-axis/operations-multiaxis.md", "op-multiaxis-swarf.png"),
-    ("site/content/guide/multi-axis/indexed.md", "op-indexed-3plus2.png"),
+    (
+        "site/content/guide/set-up/workholding.md",
+        "workholding-vise-toolpath.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-pocket-params.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-stepover-before.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-stepover-after.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-entry-before.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-entry-after.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-lead-before.png",
+    ),
+    (
+        "site/content/guide/operations/operations-2d.md",
+        "op-2d-lead-after.png",
+    ),
+    (
+        "site/content/guide/operations/operations-3d.md",
+        "op-3d-pocket-roughing.png",
+    ),
+    (
+        "site/content/guide/operations/operations-3d.md",
+        "op-3d-finish-parallel.png",
+    ),
+    (
+        "site/content/guide/multi-axis/operations-multiaxis.md",
+        "op-multiaxis-swarf.png",
+    ),
+    (
+        "site/content/guide/multi-axis/indexed.md",
+        "op-indexed-3plus2.png",
+    ),
 ];
 
 pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
@@ -67,8 +103,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
 
 fn render_offscreen(root: &Path) -> Result<(), String> {
     let out_dir = root.join("site/static/images/guide");
-    std::fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("create {}: {e}", out_dir.display()))?;
+    std::fs::create_dir_all(&out_dir).map_err(|e| format!("create {}: {e}", out_dir.display()))?;
     let status = render_command(root)
         .status()
         .map_err(|e| format!("failed to run headless UI guide renderer: {e}"))?;
@@ -86,8 +121,7 @@ fn render_command(root: &Path) -> Command {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut cmd = Command::new(cargo);
     crate::unit_env::apply(&mut cmd);
-    cmd
-        .current_dir(root.join("crates/ui"))
+    cmd.current_dir(root.join("crates/ui"))
         .env("CAMCRAFT_GUIDE_IMAGES_OUT", &out_dir)
         .env("CAMCRAFT_GUIDE_PROJECTS_OUT", &examples_dir)
         .args([
@@ -108,13 +142,19 @@ pub fn check(root: &Path) -> Result<(), String> {
     for demo in DEMO_PROJECTS {
         let path = root.join("examples").join(demo);
         if !path.is_file() {
-            return Err(format!("missing committed demo project: {}", path.display()));
+            return Err(format!(
+                "missing committed demo project: {}",
+                path.display()
+            ));
         }
         let len = std::fs::metadata(&path)
             .map_err(|e| format!("stat {}: {e}", path.display()))?
             .len();
         if len < 200 {
-            return Err(format!("demo project {} is unexpectedly small ({len} B)", path.display()));
+            return Err(format!(
+                "demo project {} is unexpectedly small ({len} B)",
+                path.display()
+            ));
         }
     }
 
@@ -137,8 +177,9 @@ pub fn check(root: &Path) -> Result<(), String> {
         verify_markdown_ref(&text, page_rel, file)?;
     }
 
-    let ops_2d = std::fs::read_to_string(root.join("site/content/guide/operations/operations-2d.md"))
-        .map_err(|e| format!("read operations-2d.md: {e}"))?;
+    let ops_2d =
+        std::fs::read_to_string(root.join("site/content/guide/operations/operations-2d.md"))
+            .map_err(|e| format!("read operations-2d.md: {e}"))?;
     for kind in ["stepover", "entry", "lead"] {
         for phase in ["before", "after"] {
             let needle = format!("{kind}-{phase}.png");
@@ -204,10 +245,14 @@ fn verify_markdown_ref(markdown: &str, page: &str, file: &str) -> Result<(), Str
     };
     let prefix = &markdown[..end];
     let Some(open) = prefix.rfind("![") else {
-        return Err(format!("{page} reference to {file} is missing ![alt](...) syntax"));
+        return Err(format!(
+            "{page} reference to {file} is missing ![alt](...) syntax"
+        ));
     };
     let Some(close) = prefix[open + 2..].find("](") else {
-        return Err(format!("{page} reference to {file} has malformed markdown image"));
+        return Err(format!(
+            "{page} reference to {file} has malformed markdown image"
+        ));
     };
     let alt = &prefix[open + 2..open + 2 + close];
     if alt.split_whitespace().count() <= 4 {
@@ -231,16 +276,32 @@ mod tests {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
             let cmd = render_command(&root);
             let env: std::collections::BTreeMap<_, _> = cmd.get_envs().collect();
-            assert_eq!(env.get(std::ffi::OsStr::new("CARGO_INCREMENTAL")), Some(&Some(std::ffi::OsStr::new("0"))));
+            assert_eq!(
+                env.get(std::ffi::OsStr::new("CARGO_INCREMENTAL")),
+                Some(&Some(std::ffi::OsStr::new("0")))
+            );
             assert_eq!(env.get(std::ffi::OsStr::new(PROFILE)), Some(&None));
-            assert_eq!(cmd.get_current_dir(), Some(root.join("crates/ui").as_path()));
-            assert!(cmd.get_args().any(|a| a == "egui_app::tests::guide_images::render_all_guide_images"));
+            assert_eq!(
+                cmd.get_current_dir(),
+                Some(root.join("crates/ui").as_path())
+            );
+            assert!(
+                cmd.get_args()
+                    .any(|a| a == "egui_app::tests::guide_images::render_all_guide_images")
+            );
             return;
         }
         let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "docs_images::tests::renderer_command_pins_inherited_unit_env_without_rendering", "--nocapture"])
-            .env(CHILD, "1").env(PROFILE, "2").env("CARGO_INCREMENTAL", "1")
-            .output().unwrap();
+            .args([
+                "--exact",
+                "docs_images::tests::renderer_command_pins_inherited_unit_env_without_rendering",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(PROFILE, "2")
+            .env("CARGO_INCREMENTAL", "1")
+            .output()
+            .unwrap();
         assert!(output.status.success(), "{output:?}");
     }
 

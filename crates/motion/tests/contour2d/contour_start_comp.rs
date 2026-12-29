@@ -13,12 +13,15 @@ use camcraft_motion::cl::Toolpath;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Compensation, Links};
-use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 
 fn square() -> Region {
     let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)];
-    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
+    ])
+    .unwrap()
 }
 
 /// A bore: the cutter-centre ring of an inside contour keeps sharp corners.
@@ -52,10 +55,17 @@ fn params(pick: Point2, comp: Compensation) -> ContourParams {
         blend_turns: false,
         blend_radius: None,
         links: Links {
-            approach: Approach { compensation: comp, ..Approach::DEFAULT },
+            approach: Approach {
+                compensation: comp,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
-        picks: PathPicks { start: vec![PathPick::xy(pick)], exit: Vec::new(), tabs: Vec::new() },
+        picks: PathPicks {
+            start: vec![PathPick::xy(pick)],
+            exit: Vec::new(),
+            tabs: Vec::new(),
+        },
         stock_footprint: None,
         stock_solid: None,
     }
@@ -80,30 +90,51 @@ fn near(a: Point2, b: Point2) -> bool {
 
 fn refusal(r: &Region, p: &ContourParams) -> String {
     match contour(r, p) {
-        Ok(t) => panic!("expected a refusal, got {} moves with {} spans", t.moves.len(), t.comps.len()),
+        Ok(t) => panic!(
+            "expected a refusal, got {} moves with {} spans",
+            t.moves.len(),
+            t.comps.len()
+        ),
         Err(e) => e.to_string(),
     }
 }
 
 #[test]
 fn a_picked_start_under_control_compensation_engages_every_level_at_its_projection() {
-    let t = contour(&square(), &params(Point2::new(44.0, 12.0), Compensation::Control)).expect("a mid-run pick holds the comp law");
+    let t = contour(
+        &square(),
+        &params(Point2::new(44.0, 12.0), Compensation::Control),
+    )
+    .expect("a mid-run pick holds the comp law");
     let e = engages(&t);
     assert_eq!(e.len(), 2, "one span per level: {:?}", t.notes);
     for (centre, part) in e {
-        assert!(near(centre, Point2::new(43.0, 12.0)), "centre engages at {centre:?}");
-        assert!(near(part, Point2::new(40.0, 12.0)), "the part contour engages at {part:?}");
+        assert!(
+            near(centre, Point2::new(43.0, 12.0)),
+            "centre engages at {centre:?}"
+        );
+        assert!(
+            near(part, Point2::new(40.0, 12.0)),
+            "the part contour engages at {part:?}"
+        );
     }
 }
 
 #[test]
 fn a_picked_start_under_wear_compensation_engages_every_level_at_its_projection() {
-    let t = contour(&square(), &params(Point2::new(12.0, -5.0), Compensation::Wear)).expect("a mid-run pick holds the comp law");
+    let t = contour(
+        &square(),
+        &params(Point2::new(12.0, -5.0), Compensation::Wear),
+    )
+    .expect("a mid-run pick holds the comp law");
     let e = engages(&t);
     assert_eq!(e.len(), 2, "one span per level: {:?}", t.notes);
     assert!(t.comps.iter().all(|c| c.wear));
     for (centre, _) in e {
-        assert!(near(centre, Point2::new(12.0, -3.0)), "centre engages at {centre:?}");
+        assert!(
+            near(centre, Point2::new(12.0, -3.0)),
+            "centre engages at {centre:?}"
+        );
     }
 }
 
@@ -113,7 +144,10 @@ fn a_compensated_pick_on_a_corner_arc_is_refused_by_name_not_moved() {
         let why = refusal(&square(), &params(Point2::new(43.0, 43.0), comp));
         assert!(why.contains("start point (43.000, 43.000)"), "{why}");
         assert!(why.contains("straight run"), "{why}");
-        assert!(why.contains(&format!("{} compensation", comp.label())), "{why}");
+        assert!(
+            why.contains(&format!("{} compensation", comp.label())),
+            "{why}"
+        );
     }
 }
 
@@ -128,9 +162,19 @@ fn a_compensated_pick_on_a_sharp_corner_is_refused_by_name_not_moved() {
 
 #[test]
 fn a_compensated_pick_mid_run_in_a_bore_is_taken() {
-    let t = contour(&square(), &bore_params(Point2::new(20.0, 3.0), Compensation::Control)).expect("a mid-run pick holds the comp law");
+    let t = contour(
+        &square(),
+        &bore_params(Point2::new(20.0, 3.0), Compensation::Control),
+    )
+    .expect("a mid-run pick holds the comp law");
     for (centre, part) in engages(&t) {
-        assert!(near(centre, Point2::new(20.0, 3.0)), "centre engages at {centre:?}");
-        assert!(near(part, Point2::new(20.0, 0.0)), "the part contour engages at {part:?}");
+        assert!(
+            near(centre, Point2::new(20.0, 3.0)),
+            "centre engages at {centre:?}"
+        );
+        assert!(
+            near(part, Point2::new(20.0, 0.0)),
+            "the part contour engages at {part:?}"
+        );
     }
 }

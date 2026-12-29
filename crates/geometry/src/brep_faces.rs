@@ -44,10 +44,19 @@ pub enum FaceSurface {
     /// A point on the plane and its normal (any length, not zero).
     Plane { origin: [f64; 3], normal: [f64; 3] },
     /// A point on the axis, the axis direction, the radius.
-    Cylinder { origin: [f64; 3], axis: [f64; 3], radius: f64 },
+    Cylinder {
+        origin: [f64; 3],
+        axis: [f64; 3],
+        radius: f64,
+    },
     /// `radius(v) = radius_at_origin + v tan(half_angle)`, `v` from `origin`
     /// along `axis`.
-    Cone { origin: [f64; 3], axis: [f64; 3], radius_at_origin: f64, half_angle: f64 },
+    Cone {
+        origin: [f64; 3],
+        axis: [f64; 3],
+        radius_at_origin: f64,
+        half_angle: f64,
+    },
     /// A B-spline face.
     Spline,
     /// Any other surface (sphere, torus, a revolution).
@@ -75,7 +84,14 @@ pub enum EdgeCurve {
     Line { a: [f64; 3], b: [f64; 3] },
     /// `center + radius (cos t x + sin t y)`, `y = axis x x`, for t from
     /// `start` to `start + sweep` radians; a closed edge has `sweep = 2 pi`.
-    Circle { center: [f64; 3], axis: [f64; 3], x: [f64; 3], radius: f64, start: f64, sweep: f64 },
+    Circle {
+        center: [f64; 3],
+        axis: [f64; 3],
+        x: [f64; 3],
+        radius: f64,
+        start: f64,
+        sweep: f64,
+    },
     /// Any other curve.
     Other,
     /// A line or circle that could not be read with confidence: never used
@@ -124,8 +140,14 @@ impl BrepFaces {
         let (nf, ne, nb) = (self.faces.len(), self.edges.len(), self.bodies.len());
         let below = |id: &u32, n: usize| usize::try_from(*id).is_ok_and(|i| i < n);
         face_ranges::tiles(&self.ranges, facet_count, nf)
-            && self.faces.iter().all(|f| f.edges.iter().all(|e| below(e, ne)) && below(&f.body, nb))
-            && self.edges.iter().all(|e| e.faces.iter().all(|f| below(f, nf)))
+            && self
+                .faces
+                .iter()
+                .all(|f| f.edges.iter().all(|e| below(e, ne)) && below(&f.body, nb))
+            && self
+                .edges
+                .iter()
+                .all(|e| e.faces.iter().all(|f| below(f, nf)))
     }
 
     /// A digest of everything an exact ride reads from the table: the facet
@@ -143,8 +165,20 @@ impl BrepFaces {
                     a.iter().chain(b).for_each(|v| num(*v));
                     1.0
                 }
-                EdgeCurve::Circle { center, axis, x, radius, start, sweep } => {
-                    center.iter().chain(axis).chain(x).chain([radius, start, sweep]).for_each(|v| num(*v));
+                EdgeCurve::Circle {
+                    center,
+                    axis,
+                    x,
+                    radius,
+                    start,
+                    sweep,
+                } => {
+                    center
+                        .iter()
+                        .chain(axis)
+                        .chain(x)
+                        .chain([radius, start, sweep])
+                        .for_each(|v| num(*v));
                     2.0
                 }
                 EdgeCurve::Other => 3.0,

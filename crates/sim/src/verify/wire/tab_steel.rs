@@ -11,7 +11,7 @@
 //! Our own code.
 
 use super::super::kerf::Wire;
-use super::super::passes::{widest, Pass};
+use super::super::passes::{Pass, widest};
 use crate::geo2d::{Loop, Point2, Region};
 
 /// Minimum remaining interval length (mm) along a cut-off segment before
@@ -21,7 +21,11 @@ const MIN_SPAN: f64 = 1e-6;
 /// Subtract `[cut_lo, cut_hi]` from a list of disjoint sorted intervals
 /// inside `[0.0, 1.0]`.
 fn subtract_interval(intervals: &mut Vec<(f64, f64)>, cut_lo: f64, cut_hi: f64) {
-    if !(cut_lo.is_finite() && cut_hi.is_finite()) || cut_hi <= cut_lo || cut_hi <= 0.0 || cut_lo >= 1.0 {
+    if !(cut_lo.is_finite() && cut_hi.is_finite())
+        || cut_hi <= cut_lo
+        || cut_hi <= 0.0
+        || cut_lo >= 1.0
+    {
         return;
     }
     let mut next = Vec::with_capacity(intervals.len() + 1);
@@ -53,7 +57,14 @@ fn clip_linear(lo: f64, hi: f64, p0: f64, dp: f64, min_v: f64, max_v: f64) -> Op
 
 /// Subtract the parameter interval on `a -> b` covered by a disc of
 /// radius `k` centred at `q`.
-fn subtract_disc(intervals: &mut Vec<(f64, f64)>, a: Point2, d: (f64, f64), l2: f64, q: Point2, k: f64) {
+fn subtract_disc(
+    intervals: &mut Vec<(f64, f64)>,
+    a: Point2,
+    d: (f64, f64),
+    l2: f64,
+    q: Point2,
+    k: f64,
+) {
     let (fx, fy) = (a.x - q.x, a.y - q.y);
     let b_coeff = 2.0 * (fx * d.0 + fy * d.1);
     let c_coeff = fx * fx + fy * fy - k * k;
@@ -68,7 +79,15 @@ fn subtract_disc(intervals: &mut Vec<(f64, f64)>, a: Point2, d: (f64, f64), l2: 
 
 /// Subtract the parameter interval on `a -> b` covered by the capsule of
 /// radius `k` around main segment `c -> d`.
-fn subtract_capsule(intervals: &mut Vec<(f64, f64)>, a: Point2, dab: (f64, f64), l2: f64, c: Point2, d: Point2, k: f64) {
+fn subtract_capsule(
+    intervals: &mut Vec<(f64, f64)>,
+    a: Point2,
+    dab: (f64, f64),
+    l2: f64,
+    c: Point2,
+    d: Point2,
+    k: f64,
+) {
     subtract_disc(intervals, a, dab, l2, c, k);
     subtract_disc(intervals, a, dab, l2, d, k);
     let (ex, ey) = (d.x - c.x, d.y - c.y);
@@ -79,10 +98,24 @@ fn subtract_capsule(intervals: &mut Vec<(f64, f64)>, a: Point2, dab: (f64, f64),
     let (etx, ety) = (ex / elen, ey / elen);
     let (enx, eny) = (-ety, etx);
     let (rx, ry) = (a.x - c.x, a.y - c.y);
-    let Some((lo, hi)) = clip_linear(0.0, 1.0, rx * etx + ry * ety, dab.0 * etx + dab.1 * ety, 0.0, elen) else {
+    let Some((lo, hi)) = clip_linear(
+        0.0,
+        1.0,
+        rx * etx + ry * ety,
+        dab.0 * etx + dab.1 * ety,
+        0.0,
+        elen,
+    ) else {
         return;
     };
-    let Some((lo, hi)) = clip_linear(lo, hi, rx * enx + ry * eny, dab.0 * enx + dab.1 * eny, -k, k) else {
+    let Some((lo, hi)) = clip_linear(
+        lo,
+        hi,
+        rx * enx + ry * eny,
+        dab.0 * enx + dab.1 * eny,
+        -k,
+        k,
+    ) else {
         return;
     };
     subtract_interval(intervals, lo, hi);
@@ -92,7 +125,12 @@ fn subtract_capsule(intervals: &mut Vec<(f64, f64)>, a: Point2, dab: (f64, f64),
 /// of `whole` after `main`'s end, take each sub-interval outside `main`'s
 /// kerf of radius `k = widest(passes)` and build a rectangle of width
 /// `2 * k` spanning exact endpoints `[s0, s1]`.
-pub(super) fn tab_steel(main: &Wire, whole: &Wire, passes: &[Pass], z: f64) -> Result<Region, String> {
+pub(super) fn tab_steel(
+    main: &Wire,
+    whole: &Wire,
+    passes: &[Pass],
+    z: f64,
+) -> Result<Region, String> {
     let k = widest(passes);
     let main_pts = main.at(z);
     let whole_pts = whole.at(z);

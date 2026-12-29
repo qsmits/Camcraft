@@ -25,12 +25,18 @@ const FLAT: f64 = 0.005;
 
 /// The slot 17 wide (x) and 60 long (y): its rows at angle 0 are 8.6 long.
 pub(super) fn slot() -> KernelRegion {
-    pocket(poly(&[(-8.5, -30.0), (8.5, -30.0), (8.5, 30.0), (-8.5, 30.0)]), vec![])
+    pocket(
+        poly(&[(-8.5, -30.0), (8.5, -30.0), (8.5, 30.0), (-8.5, 30.0)]),
+        vec![],
+    )
 }
 
 /// The slot turned a quarter turn: 60 wide and 17 high.
 fn slot_turned() -> KernelRegion {
-    pocket(poly(&[(-30.0, -8.5), (30.0, -8.5), (30.0, 8.5), (-30.0, 8.5)]), vec![])
+    pocket(
+        poly(&[(-30.0, -8.5), (30.0, -8.5), (30.0, 8.5), (-30.0, 8.5)]),
+        vec![],
+    )
 }
 
 pub(super) fn guide(r: &KernelRegion, o: &Opening, step: f64, angle: f64) -> Verdict<LimitedRows> {
@@ -50,18 +56,34 @@ fn rows_limit_the_rows_are_the_step_spaced_lines_cut_from_the_row_through_s_outw
     assert!(v.postable(), "done: {v:?}");
     let g = v.out().unwrap();
     // Centre area y in [-25.8, 25.8]: 33 gaps of 1.5636 (at most the step), 34 rows.
-    assert!((g.spacing() - 51.6 / 33.0).abs() <= 1e-9 && g.spacing() <= STEP, "spacing {}", g.spacing());
+    assert!(
+        (g.spacing() - 51.6 / 33.0).abs() <= 1e-9 && g.spacing() <= STEP,
+        "spacing {}",
+        g.spacing()
+    );
     let order: Vec<u32> = g.rows().iter().map(|r| r.index()).collect();
     let want: Vec<u32> = (17..=33).chain((0..=16).rev()).collect();
-    assert_eq!(order, want, "the row through S (index 17, y 0.78) first, then up, then down");
+    assert_eq!(
+        order, want,
+        "the row through S (index 17, y 0.78) first, then up, then down"
+    );
     for row in g.rows() {
         let i = row.index();
         let y = -25.8 + f64::from(i) * g.spacing();
-        assert!((row.from().y - y).abs() <= 1e-9 && (row.to().y - y).abs() <= 1e-9, "row {i} lies at y {y}");
+        assert!(
+            (row.from().y - y).abs() <= 1e-9 && (row.to().y - y).abs() <= 1e-9,
+            "row {i} lies at y {y}"
+        );
         let (a, b) = (row.from().x, row.to().x);
         let rightward = (i32::try_from(i).unwrap() - 17).rem_euclid(2) == 0;
-        assert!(if rightward { a < b } else { a > b }, "row {i}: each row runs the other way than its neighbour ({a} to {b})");
-        assert!((a.abs() - 4.3).abs() <= TOL && (b.abs() - 4.3).abs() <= TOL, "row {i} ends on the wall of the centre area: {a} {b}");
+        assert!(
+            if rightward { a < b } else { a > b },
+            "row {i}: each row runs the other way than its neighbour ({a} to {b})"
+        );
+        assert!(
+            (a.abs() - 4.3).abs() <= TOL && (b.abs() - 4.3).abs() <= TOL,
+            "row {i} ends on the wall of the centre area: {a} {b}"
+        );
     }
     assert_eq!(g.cuts().len(), 34);
 }
@@ -77,15 +99,31 @@ fn rows_limit_each_point_is_within_the_step_of_what_is_cut_before_it() {
     for (i, c) in cuts.iter().enumerate() {
         for k in 0..=860 {
             let t = f64::from(k) / 860.0;
-            let q = p(c[0].x + (c[1].x - c[0].x) * t, c[0].y + (c[1].y - c[0].y) * t);
+            let q = p(
+                c[0].x + (c[1].x - c[0].x) * t,
+                c[0].y + (c[1].y - c[0].y) * t,
+            );
             let open = (q.x.hypot(q.y - 0.3) - 3.0).max(0.0);
-            let d = cuts[..i].iter().map(|e| seg(q, e[0], e[1])).fold(open, f64::min);
+            let d = cuts[..i]
+                .iter()
+                .map(|e| seg(q, e[0], e[1]))
+                .fold(open, f64::min);
             largest = largest.max(d);
         }
     }
-    assert!(largest <= STEP + FLAT, "the largest distance {largest} is within the step {STEP}");
-    assert!(largest >= g.spacing() - FLAT, "and it is the spacing of the rows: {largest}");
-    assert!(g.worst() <= largest + 1e-9 && largest <= g.worst() + g.resolution(), "the stage reads {} for {largest}", g.worst());
+    assert!(
+        largest <= STEP + FLAT,
+        "the largest distance {largest} is within the step {STEP}"
+    );
+    assert!(
+        largest >= g.spacing() - FLAT,
+        "and it is the spacing of the rows: {largest}"
+    );
+    assert!(
+        g.worst() <= largest + 1e-9 && largest <= g.worst() + g.resolution(),
+        "the stage reads {} for {largest}",
+        g.worst()
+    );
 }
 
 #[test]
@@ -100,7 +138,10 @@ fn rows_limit_the_angle_turns_the_rows_with_the_area() {
         assert_eq!(x.index(), y.index());
         let turned = |q: Point2| p(-q.y, q.x);
         for (m, n) in [(x.from(), y.from()), (x.to(), y.to())] {
-            assert!((turned(m).x - n.x).abs() <= 1e-9 && (turned(m).y - n.y).abs() <= 1e-9, "{m:?} turned is not {n:?}");
+            assert!(
+                (turned(m).x - n.x).abs() <= 1e-9 && (turned(m).y - n.y).abs() <= 1e-9,
+                "{m:?} turned is not {n:?}"
+            );
         }
     }
 }
@@ -112,18 +153,30 @@ fn rows_limit_the_load_stage_passes_each_row_on_the_stock_the_rows_before_it_lef
     // rows cut before it (the tool disc along each): no LOAD_OVER and no
     // FULL_WIDTH_SLOT, and the reading is about the spacing.
     let r = slot();
-    let g = guide(&r, &opening(p(0.0, 0.3), 3.0), STEP, 0.0).out().unwrap().clone();
+    let g = guide(&r, &opening(p(0.0, 0.3), 3.0), STEP, 0.0)
+        .out()
+        .unwrap()
+        .clone();
     let cuts = g.cuts();
     let input = LimitInput::new(STEP, TOL).unwrap();
     let mut largest: f64 = 0.0;
     for (i, c) in cuts.iter().enumerate() {
         let before = &cuts[..i];
-        let stock = Stock(|q: Point2| q.x.hypot(q.y - 0.3) > 3.0 + R && before.iter().all(|e| seg(q, e[0], e[1]) > R));
-        let v = load_limit(&r, &stock, &input, std::slice::from_ref(c)).unwrap_or_else(|e| panic!("row {i}: {e:?}"));
+        let stock = Stock(|q: Point2| {
+            q.x.hypot(q.y - 0.3) > 3.0 + R && before.iter().all(|e| seg(q, e[0], e[1]) > R)
+        });
+        let v = load_limit(&r, &stock, &input, std::slice::from_ref(c))
+            .unwrap_or_else(|e| panic!("row {i}: {e:?}"));
         largest = largest.max(v.out().unwrap().worst);
     }
-    assert!(largest <= STEP * (1.0 + PLAN_TOL), "reading {largest} within the limit");
-    assert!(largest >= g.spacing() - 0.1, "and the reading is about the spacing: {largest}");
+    assert!(
+        largest <= STEP * (1.0 + PLAN_TOL),
+        "reading {largest} within the limit"
+    );
+    assert!(
+        largest >= g.spacing() - 0.1,
+        "and the reading is about the spacing: {largest}"
+    );
 }
 
 #[test]
@@ -137,11 +190,20 @@ fn rows_limit_the_load_stage_reads_the_turn_between_two_rows_high_on_the_whole_s
     // so that this does not hold; the guide is within the limit (the test
     // above). If a5 or the link changes this, this test moves with it.
     let r = slot();
-    let g = guide(&r, &opening(p(0.0, 0.3), 3.0), STEP, 0.0).out().unwrap().clone();
+    let g = guide(&r, &opening(p(0.0, 0.3), 3.0), STEP, 0.0)
+        .out()
+        .unwrap()
+        .clone();
     let stock = Stock(|q: Point2| q.x.hypot(q.y - 0.3) > 3.0 + R);
     let e = load_limit(&r, &stock, &LimitInput::new(STEP, TOL).unwrap(), &g.cuts()).unwrap_err();
     assert_eq!(e.refusal().reason(), camcraft_pathkernel::load::LOAD_OVER);
-    assert!(e.refusal().place().is_some_and(|q| (q.x.abs() - 4.3).abs() <= 0.01), "at the end of a row: {:?}", e.refusal().place());
+    assert!(
+        e.refusal()
+            .place()
+            .is_some_and(|q| (q.x.abs() - 4.3).abs() <= 0.01),
+        "at the end of a row: {:?}",
+        e.refusal().place()
+    );
 }
 
 #[test]
@@ -149,15 +211,31 @@ fn rows_limit_rows_pass_the_sharp_corners_that_rings_refuse() {
     // A diamond (half width 8.5, half height 30): its tool-centre area has two
     // sharp corners. The rows shrink outward from the row through S, so each
     // point has its foot on the row before it, one spacing away.
-    let r = pocket(poly(&[(-8.5, 0.0), (0.0, -30.0), (8.5, 0.0), (0.0, 30.0)]), vec![]);
+    let r = pocket(
+        poly(&[(-8.5, 0.0), (0.0, -30.0), (8.5, 0.0), (0.0, 30.0)]),
+        vec![],
+    );
     let o = opening(p(0.0, 0.0), 3.0);
     let v = guide(&r, &o, STEP, 0.0);
     assert!(v.postable(), "done: {v:?}");
     let g = v.out().unwrap();
-    assert!(g.worst() <= STEP * (1.0 + PLAN_TOL) && g.worst() >= g.spacing() - FLAT, "worst {}", g.worst());
-    let lens: Vec<f64> = g.rows().iter().map(|w| (w.to().x - w.from().x).abs()).collect();
+    assert!(
+        g.worst() <= STEP * (1.0 + PLAN_TOL) && g.worst() >= g.spacing() - FLAT,
+        "worst {}",
+        g.worst()
+    );
+    let lens: Vec<f64> = g
+        .rows()
+        .iter()
+        .map(|w| (w.to().x - w.from().x).abs())
+        .collect();
     let (up, down) = lens.split_at(lens.len() / 2);
-    assert!(up.windows(2).chain(down.windows(2)).all(|w| w[1] <= w[0] + 1e-6), "shorter outward from the first row: {lens:?}");
+    assert!(
+        up.windows(2)
+            .chain(down.windows(2))
+            .all(|w| w[1] <= w[0] + 1e-6),
+        "shorter outward from the first row: {lens:?}"
+    );
     let e = rings_limit(&r, &o, &RingsInput::new(STEP, TOL).unwrap());
     assert!(e.is_err(), "the rings refuse the same diamond: {e:?}");
 }

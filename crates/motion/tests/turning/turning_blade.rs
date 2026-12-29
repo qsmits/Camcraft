@@ -21,8 +21,8 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    blade_program_warnings, blade_warnings, groove_finish, groove_rough, part, BladeLeg,
-    GrooveFinishParams, GrooveRoughParams, PartParams,
+    BladeLeg, GrooveFinishParams, GrooveRoughParams, PartParams, blade_program_warnings,
+    blade_warnings, groove_finish, groove_rough, part,
 };
 use camcraft_motion::verify::Warning;
 
@@ -44,7 +44,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -87,7 +92,17 @@ fn grooved() -> Vec<Triangle> {
 /// the blade tests sits on the NECK, so the whole-bar clearance
 /// law has a shoulder to prove itself against.
 fn flange() -> Vec<Triangle> {
-    revolve(16, &[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.0, 2.0), (3.0, 20.0), (0.0, 20.0)])
+    revolve(
+        16,
+        &[
+            (0.0, -16.0),
+            (6.0, -16.0),
+            (6.0, 2.0),
+            (3.0, 2.0),
+            (3.0, 20.0),
+            (0.0, 20.0),
+        ],
+    )
 }
 
 /// The (station, radius) a CL point rides, read in the model's own frame.
@@ -153,9 +168,19 @@ fn a_deeper_cut_than_the_model_keeps_is_a_gouge() {
     let t = groove_finish(&deep, &groove_fin(-3.6, -6.0)).expect("the deep groove finishes");
     let warns = blade_warnings(&shallow, &t, WIDTH, TOL, 0.0);
     match warns.as_slice() {
-        [Warning::Envelope { gouge_mm, rest_mm, .. }] => {
-            assert!(*gouge_mm > 0.49 && *gouge_mm < 0.51, "gouge size: {warns:?}");
-            assert!(*rest_mm <= 0.0, "a gouge must not also claim rest: {warns:?}");
+        [
+            Warning::Envelope {
+                gouge_mm, rest_mm, ..
+            },
+        ] => {
+            assert!(
+                *gouge_mm > 0.49 && *gouge_mm < 0.51,
+                "gouge size: {warns:?}"
+            );
+            assert!(
+                *rest_mm <= 0.0,
+                "a gouge must not also claim rest: {warns:?}"
+            );
         }
         other => panic!("expected one gouge verdict, got {other:?}"),
     }
@@ -186,8 +211,15 @@ fn the_roughs_own_leave_is_silent_then_a_rest() {
     assert!(warns.is_empty(), "the leave was in the budget: {warns:?}");
     let warns = blade_warnings(&grooved(), &t, WIDTH, TOL, 0.0);
     match warns.as_slice() {
-        [Warning::Envelope { gouge_mm, rest_mm, .. }] => {
-            assert!(*gouge_mm <= 0.0, "a rough that left stock did not gouge: {warns:?}");
+        [
+            Warning::Envelope {
+                gouge_mm, rest_mm, ..
+            },
+        ] => {
+            assert!(
+                *gouge_mm <= 0.0,
+                "a rough that left stock did not gouge: {warns:?}"
+            );
             assert!(*rest_mm > 0.24 && *rest_mm < 0.26, "rest size: {warns:?}");
         }
         other => panic!("expected one rest verdict, got {other:?}"),
@@ -238,18 +270,26 @@ fn the_program_scan_judges_the_part_not_the_passes() {
     )
     .expect("the bar parts");
     fn leg(t: &camcraft_motion::cl::Toolpath) -> BladeLeg<'_> {
-        BladeLeg { path: t, width: WIDTH }
+        BladeLeg {
+            path: t,
+            width: WIDTH,
+        }
     }
     match blade_program_warnings(&grooved(), &[leg(&rough), leg(&sever)], TOL).as_slice() {
-        [Warning::Envelope {
-            at,
-            gouge_mm,
-            rest_mm,
-            ..
-        }] => {
+        [
+            Warning::Envelope {
+                at,
+                gouge_mm,
+                rest_mm,
+                ..
+            },
+        ] => {
             assert!(*gouge_mm <= 0.0, "nothing here cuts below the model: {at}");
             assert!(*rest_mm > 0.24 && *rest_mm < 0.26, "rest size: {rest_mm}");
-            assert!(*at < rough.moves.len(), "blame stands in the guilty leg's own range: {at}");
+            assert!(
+                *at < rough.moves.len(),
+                "blame stands in the guilty leg's own range: {at}"
+            );
         }
         other => panic!("expected one composed rest verdict, got {other:?}"),
     }
@@ -263,7 +303,10 @@ fn the_program_scan_judges_the_part_not_the_passes() {
     );
     // A leg without a blade is not a measurement: the judge that
     // cannot measure never reports silence.
-    let bladeless = BladeLeg { path: &fin, width: 0.0 };
+    let bladeless = BladeLeg {
+        path: &fin,
+        width: 0.0,
+    };
     match blade_program_warnings(&grooved(), &[leg(&rough), bladeless], TOL).as_slice() {
         [Warning::Gouge { at: 0 }] => {}
         other => panic!("a zero-width leg must refuse, got {other:?}"),
@@ -311,8 +354,15 @@ fn a_missed_pass_is_charged_its_windows_tall_claim() {
     let t = b.finish();
     let warns = blade_warnings(&stepped, &t, WIDTH, TOL, 0.0);
     match warns.as_slice() {
-        [Warning::Envelope { gouge_mm, rest_mm, .. }] => {
-            assert!(*gouge_mm <= 0.0, "each plunge landed on its own floor: {warns:?}");
+        [
+            Warning::Envelope {
+                gouge_mm, rest_mm, ..
+            },
+        ] => {
+            assert!(
+                *gouge_mm <= 0.0,
+                "each plunge landed on its own floor: {warns:?}"
+            );
             assert!(
                 *rest_mm > 0.49 && *rest_mm < 0.51,
                 "the missed stretch should be charged the tall claim: {warns:?}"
@@ -364,20 +414,53 @@ fn the_finish_walks_the_band_to_its_floor() {
         let mut v: Vec<f64> = Vec::new();
         for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
             let (a, b) = (sr(&f, m.from), sr(&f, m.to));
-            assert!((a.0 - b.0).abs() < 1e-9, "a blade feed stays at its station: {a:?} {b:?}");
-            assert!(a.1 > 4.0 + 1e-9 && (b.1 - 4.0).abs() < 1e-9, "one plunge to the floor: {a:?} {b:?}");
-            assert_eq!(m.feed, Some(60.0), "the plunge is the only feed, at the plunge number");
+            assert!(
+                (a.0 - b.0).abs() < 1e-9,
+                "a blade feed stays at its station: {a:?} {b:?}"
+            );
+            assert!(
+                a.1 > 4.0 + 1e-9 && (b.1 - 4.0).abs() < 1e-9,
+                "one plunge to the floor: {a:?} {b:?}"
+            );
+            assert_eq!(
+                m.feed,
+                Some(60.0),
+                "the plunge is the only feed, at the plunge number"
+            );
             v.push(b.0);
         }
         v
     };
-    assert_eq!(centers.len(), 2, "a 2.4 band eats two 2.0-wide kerfs: {centers:?}");
-    assert!((centers[0] + 5.0).abs() < 1e-9, "the first center stands at s_lo + half: {centers:?}");
-    assert!((centers[1] + 4.6).abs() < 1e-9, "the last center lands on hi_c: {centers:?}");
-    let rapids: Vec<&_> = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).collect();
-    assert!(rapids.iter().all(|m| sr(&f, m.to).1 > 4.0 + 1e-9), "a rapid never stands in the cut");
-    let (open, close) = (sr(&f, rapids[0].to).1, sr(&f, t.moves.last().expect("ends clear").to).1);
-    assert!((open - close).abs() < 1e-9, "opens and closes on the same clear radius: {open} {close}");
+    assert_eq!(
+        centers.len(),
+        2,
+        "a 2.4 band eats two 2.0-wide kerfs: {centers:?}"
+    );
+    assert!(
+        (centers[0] + 5.0).abs() < 1e-9,
+        "the first center stands at s_lo + half: {centers:?}"
+    );
+    assert!(
+        (centers[1] + 4.6).abs() < 1e-9,
+        "the last center lands on hi_c: {centers:?}"
+    );
+    let rapids: Vec<&_> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .collect();
+    assert!(
+        rapids.iter().all(|m| sr(&f, m.to).1 > 4.0 + 1e-9),
+        "a rapid never stands in the cut"
+    );
+    let (open, close) = (
+        sr(&f, rapids[0].to).1,
+        sr(&f, t.moves.last().expect("ends clear").to).1,
+    );
+    assert!(
+        (open - close).abs() < 1e-9,
+        "opens and closes on the same clear radius: {open} {close}"
+    );
 }
 
 #[test]
@@ -433,7 +516,10 @@ fn the_rough_ladders_and_stops_at_the_leave_line() {
     let mut tips = 0;
     for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
         let (_, r) = sr(&f, m.to);
-        assert!((r - 4.25).abs() < 1e-9, "the ladder's floor is the leave line: {r}");
+        assert!(
+            (r - 4.25).abs() < 1e-9,
+            "the ladder's floor is the leave line: {r}"
+        );
         tips += 1;
     }
     assert_eq!(tips, 2, "one rung per center on a flat floor");
@@ -462,18 +548,35 @@ fn parting_ladders_to_the_axis_in_one_center() {
         },
     )
     .expect("parts");
-    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let feeds: Vec<_> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .collect();
     assert_eq!(feeds.len(), 4, "the 6 of column eats four 1.5 rungs");
     for m in &feeds {
         let (a, b) = (sr(&f, m.from), sr(&f, m.to));
         assert!((a.0 - b.0).abs() < 1e-9, "one center: {a:?} {b:?}");
-        assert!((a.0 - (f.station_of(0.0) - WIDTH * 0.5)).abs() < 1e-6, "the center stands half a blade below z 0: {}", a.0);
+        assert!(
+            (a.0 - (f.station_of(0.0) - WIDTH * 0.5)).abs() < 1e-6,
+            "the center stands half a blade below z 0: {}",
+            a.0
+        );
     }
-    assert!((sr(&f, feeds[0].to).1 - 4.5).abs() < 1e-9, "the first rung steps the stepdown");
-    assert!(sr(&f, feeds[3].to).1.abs() < 1e-9, "the last rung stands on the axis");
+    assert!(
+        (sr(&f, feeds[0].to).1 - 4.5).abs() < 1e-9,
+        "the first rung steps the stepdown"
+    );
+    assert!(
+        sr(&f, feeds[3].to).1.abs() < 1e-9,
+        "the last rung stands on the axis"
+    );
     let last = t.moves.last().expect("a path ends");
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!(sr(&f, last.to).1 > 6.0, "it closes with the blade clear of the kerf");
+    assert!(
+        sr(&f, last.to).1 > 6.0,
+        "it closes with the blade clear of the kerf"
+    );
 }
 
 // --------------------------------------------------------- refusals
@@ -484,27 +587,48 @@ fn every_refusal_names_itself() {
     // never a path, never a crash, never a hang.
 
     // Narrower than the blade, by its own numbers.
-    let err = groove_finish(&grooved(), &groove_fin(-5.0, -6.0)).expect_err("1.0 of window cannot hold a 2.0 blade");
-    assert!(format!("{err:?}").contains("narrower than the blade"), "{err:?}");
-    assert!(format!("{err:?}").contains("1.000"), "the window length speaks: {err:?}");
-    assert!(format!("{err:?}").contains("2.000"), "and the width: {err:?}");
+    let err = groove_finish(&grooved(), &groove_fin(-5.0, -6.0))
+        .expect_err("1.0 of window cannot hold a 2.0 blade");
+    assert!(
+        format!("{err:?}").contains("narrower than the blade"),
+        "{err:?}"
+    );
+    assert!(
+        format!("{err:?}").contains("1.000"),
+        "the window length speaks: {err:?}"
+    );
+    assert!(
+        format!("{err:?}").contains("2.000"),
+        "and the width: {err:?}"
+    );
 
     // A window holding no length of bar.
     let err = groove_finish(&grooved(), &groove_fin(45.0, 44.0)).expect_err("above the bar");
     assert!(matches!(err, GenError::Empty(_)), "{err:?}");
-    assert!(format!("{err:?}").contains("holds no length of the bar"), "{err:?}");
+    assert!(
+        format!("{err:?}").contains("holds no length of the bar"),
+        "{err:?}"
+    );
 
     // Zero and negative width; not-a-number.
     let mut p = groove_fin(-3.6, -6.0);
     p.blade_width = 0.0;
-    assert!(groove_finish(&grooved(), &p)
-        .err()
-        .is_some_and(|e| format!("{e:?}").contains("the kerf's width IS the tool")));
+    assert!(
+        groove_finish(&grooved(), &p)
+            .err()
+            .is_some_and(|e| format!("{e:?}").contains("the kerf's width IS the tool"))
+    );
     let mut p = groove_fin(-3.6, -6.0);
     p.top_z = f64::NAN;
     assert!(p.blade_width.is_finite());
-    assert!(groove_finish(&grooved(), &p).is_err(), "a nan height is refused");
-    assert!(groove_finish(&[], &groove_fin(-3.6, -6.0)).is_err(), "no facets to groove");
+    assert!(
+        groove_finish(&grooved(), &p).is_err(),
+        "a nan height is refused"
+    );
+    assert!(
+        groove_finish(&[], &groove_fin(-3.6, -6.0)).is_err(),
+        "no facets to groove"
+    );
 
     // A parting plane off the end of the bar.
     let err = part(
@@ -524,7 +648,10 @@ fn every_refusal_names_itself() {
     .expect_err("nothing stands at z 50");
     // #3452: the whole wall stands below z 50, on the chuck side - no
     // part stands past the plane.
-    assert!(format!("{err:?}").contains("stands wholly on the chuck side"), "{err:?}");
+    assert!(
+        format!("{err:?}").contains("stands wholly on the chuck side"),
+        "{err:?}"
+    );
 
     // The center sweep's own cap: a hair-wide blade in a long run.
     let err = groove_rough(
@@ -557,8 +684,16 @@ fn every_refusal_names_itself() {
         blade_width: WIDTH,
     };
     r.stepdown = 0.0;
-    assert!(groove_rough(&grooved(), &r).err().is_some_and(|e| format!("{e:?}").contains("stepdown")));
+    assert!(
+        groove_rough(&grooved(), &r)
+            .err()
+            .is_some_and(|e| format!("{e:?}").contains("stepdown"))
+    );
     r.stepdown = 0.5;
     r.stock_to_leave = -0.1;
-    assert!(groove_rough(&grooved(), &r).err().is_some_and(|e| format!("{e:?}").contains("floor")));
+    assert!(
+        groove_rough(&grooved(), &r)
+            .err()
+            .is_some_and(|e| format!("{e:?}").contains("floor"))
+    );
 }

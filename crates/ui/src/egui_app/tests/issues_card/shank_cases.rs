@@ -7,7 +7,11 @@
 use camcraft_app::commands::{DxfOptions, ImportDxf};
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType};
 use camcraft_app::tools::Tool;
-use camcraft_app::{machining2d::{Lead, Side}, sketch, stock::StockShape};
+use camcraft_app::{
+    machining2d::{Lead, Side},
+    sketch,
+    stock::StockShape,
+};
 
 use super::*;
 use crate::egui_app::issues_card::causes::STEPDOWN_FIELD;
@@ -25,27 +29,88 @@ fn dxf() -> String {
 /// The word, the row and the post of a 34 mm deep contour.
 fn case(stepdown: f64, shank_d: f64) -> (Word, Option<IssueRow>, bool) {
     let mut st = State::new();
-    st.run(CommandKind::SetStock { shape: StockShape::Box { dx: 80.0, dy: 60.0, dz: 40.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
-    let plate = ImportDxf::from_bytes(&st.world, None, "plate.dxf", dxf().as_bytes(), &DxfOptions::default()).expect("dxf");
+    st.run(CommandKind::SetStock {
+        shape: StockShape::Box {
+            dx: 80.0,
+            dy: 60.0,
+            dz: 40.0,
+        },
+        pos: [0.0; 3],
+        yaw_deg: 0.0,
+    });
+    let plate = ImportDxf::from_bytes(
+        &st.world,
+        None,
+        "plate.dxf",
+        dxf().as_bytes(),
+        &DxfOptions::default(),
+    )
+    .expect("dxf");
     st.history.execute(&st.world, plate);
-    let chain = sketch::find(&st.world, "plate").expect("sketch").1.data.chains().by_layer("cut")[0].id();
-    let base = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("tool").1;
-    let tool = Tool { diameter: 10.0, corner_r: 0.0, flute_len: 15.0, shank_d, shank_len: 35.0, holder_d: 40.0, holder_len: 40.0, ..base };
-    st.history.execute(&st.world, camcraft_app::commands::AddTool::new(&st.world, "T", tool).expect("tool"));
+    let chain = sketch::find(&st.world, "plate")
+        .expect("sketch")
+        .1
+        .data
+        .chains()
+        .by_layer("cut")[0]
+        .id();
+    let base = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-1000-4FL")
+        .expect("tool")
+        .1;
+    let tool = Tool {
+        diameter: 10.0,
+        corner_r: 0.0,
+        flute_len: 15.0,
+        shank_d,
+        shank_len: 35.0,
+        holder_d: 40.0,
+        holder_len: 40.0,
+        ..base
+    };
+    st.history.execute(
+        &st.world,
+        camcraft_app::commands::AddTool::new(&st.world, "T", tool).expect("tool"),
+    );
     let at = |v| Height::of(HeightReference::TopOfStock, v);
     let mut params = camcraft_app::operation::seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown: step, lead, side, .. } = &mut params {
+    if let OpParams::Contour {
+        clearance_z,
+        retract_z,
+        top_z,
+        bottom_z,
+        stepdown: step,
+        lead,
+        side,
+        ..
+    } = &mut params
+    {
         (*clearance_z, *retract_z, *top_z, *bottom_z) = (at(20.0), at(10.0), at(0.0), at(-34.0));
         (*step, *lead, *side) = (stepdown, Lead::None, Side::Outside);
     }
-    let src = SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(chain) }]);
-    st.run(CommandKind::CreateOperation { name: "O1".into(), tool: "T".into(), src, params });
+    let src = SrcRef::Selection(vec![GeoSel {
+        entity: "plate".into(),
+        feature: FeatureSel::SketchChain(chain),
+    }]);
+    st.run(CommandKind::CreateOperation {
+        name: "O1".into(),
+        tool: "T".into(),
+        src,
+        params,
+    });
     st.run(CommandKind::GenerateOperation("O1".into()));
     st.settle();
     let e = model::find_by_name(&st.world, "O1").expect("op");
     let word = crate::operation_state::OperationState::of(&st.world, &e).word;
-    let row = collect(&st).into_iter().find(|r| r.op.as_deref() == Some("O1"));
-    (word, row, camcraft_app::posting::post_setup_unwritten(&st.world).is_ok())
+    let row = collect(&st)
+        .into_iter()
+        .find(|r| r.op.as_deref() == Some("O1"));
+    (
+        word,
+        row,
+        camcraft_app::posting::post_setup_unwritten(&st.world).is_ok(),
+    )
 }
 
 /// A: steps within the flutes and a shank of the cutter's diameter. It posts,
@@ -55,7 +120,10 @@ fn a_deep_cut_in_small_steps_posts_without_a_row() {
     let (word, row, posts) = case(10.0, 10.0);
     assert!(posts);
     assert_eq!(word, Word::UpToDate);
-    assert!(row.is_none_or(|r| r.say.quiet && r.cause.contains("flute length")), "a quiet row at most");
+    assert!(
+        row.is_none_or(|r| r.say.quiet && r.cause.contains("flute length")),
+        "a quiet row at most"
+    );
 }
 
 /// C and E: a step deeper than the flutes is refused, also with a shank thinner
@@ -66,9 +134,21 @@ fn a_step_deeper_than_the_flutes_sends_to_the_stepdown() {
         let (word, row, posts) = case(stepdown, shank_d);
         let row = row.expect("a row");
         assert!(!posts && word == Word::PostRefused && row.say.stops);
-        assert_eq!(row.title(), "O1: the shank of T goes into uncut stock (flutes 15 mm, the cut is 34 mm deep).");
-        assert!(row.subtitle().contains("take steps of at most 15 mm, or use longer flutes"), "{}", row.subtitle());
-        assert!(!row.subtitle().contains("neck"), "a neck does not help here: {}", row.subtitle());
+        assert_eq!(
+            row.title(),
+            "O1: the shank of T goes into uncut stock (flutes 15 mm, the cut is 34 mm deep)."
+        );
+        assert!(
+            row.subtitle()
+                .contains("take steps of at most 15 mm, or use longer flutes"),
+            "{}",
+            row.subtitle()
+        );
+        assert!(
+            !row.subtitle().contains("neck"),
+            "a neck does not help here: {}",
+            row.subtitle()
+        );
         assert_eq!(row.fix, Fix::Field("O1".into(), STEPDOWN_FIELD));
     }
 }
@@ -80,7 +160,16 @@ fn a_wide_shank_sends_to_the_tool() {
     let (word, row, posts) = case(10.0, 12.0);
     let row = row.expect("a row");
     assert!(!posts && word == Word::PostRefused);
-    assert!(row.subtitle().contains("give the tool a neck, or clear the stock wider first"), "{}", row.subtitle());
-    assert!(!row.subtitle().contains("steps"), "smaller steps do not help here: {}", row.subtitle());
+    assert!(
+        row.subtitle()
+            .contains("give the tool a neck, or clear the stock wider first"),
+        "{}",
+        row.subtitle()
+    );
+    assert!(
+        !row.subtitle().contains("steps"),
+        "smaller steps do not help here: {}",
+        row.subtitle()
+    );
     assert_eq!(row.fix.label(), "Choose tool");
 }

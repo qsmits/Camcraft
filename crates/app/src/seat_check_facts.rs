@@ -85,7 +85,10 @@ pub enum On {
     /// The step of the jaws.
     Step,
     /// Parallels or a block of this height.
-    Steel { names: Vec<String>, height: f64 },
+    Steel {
+        names: Vec<String>,
+        height: f64,
+    },
     /// Nothing: the user said that the part hangs in the jaws at this height.
     Hangs,
 }
@@ -96,13 +99,21 @@ impl ViseFact {
     /// against it, nothing stands in the steel of the vise, and its jaws meet faces. Of each other hold nobody says that it is right.
     #[must_use]
     pub fn sound(&self) -> Option<&Seat> {
-        self.seat.as_ref().filter(|_| self.placed && self.stock == Stock::Box && self.found.is_empty() && self.sunk.is_empty() && !self.on_edges)
+        self.seat.as_ref().filter(|_| {
+            self.placed
+                && self.stock == Stock::Box
+                && self.found.is_empty()
+                && self.sunk.is_empty()
+                && !self.on_edges
+        })
     }
 
     /// What holds the post here, a question to the eye of the user apart.
     #[must_use]
     pub fn held(&self) -> Option<&Finding> {
-        self.found.iter().find(|f| f.level == Level::Hold && !f.by_eye())
+        self.found
+            .iter()
+            .find(|f| f.level == Level::Hold && !f.by_eye())
     }
 }
 
@@ -114,13 +125,26 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
         return Vec::new();
     }
     let setup = setup::effective(world, declared).unwrap_or_default();
-    let said: Vec<Finding> = findings(world).into_iter().filter(|f| f.setup == setup).collect();
-    let held = held_stock::standing(world, declared).ok().flatten().and_then(|h| h.whole().ok().map(|all| (h, all)));
-    let stock = held.as_ref().map_or(Stock::Unknown, |(h, _)| stock_of(world, declared, h));
-    let is_built = |n: &str| model::find_by_name(world, n).is_some_and(|e| vise_print::built_in(world, &e));
+    let said: Vec<Finding> = findings(world)
+        .into_iter()
+        .filter(|f| f.setup == setup)
+        .collect();
+    let held = held_stock::standing(world, declared)
+        .ok()
+        .flatten()
+        .and_then(|h| h.whole().ok().map(|all| (h, all)));
+    let stock = held
+        .as_ref()
+        .map_or(Stock::Unknown, |(h, _)| stock_of(world, declared, h));
+    let is_built =
+        |n: &str| model::find_by_name(world, n).is_some_and(|e| vise_print::built_in(world, &e));
     let bare = |s: &super::steel::Steel| {
         let built = is_built(&s.name);
-        let within = if built { vise_print::between(world, &s.name) } else { Vec::new() };
+        let within = if built {
+            vise_print::between(world, &s.name)
+        } else {
+            Vec::new()
+        };
         ViseFact {
             vise: s.name.clone(),
             built,
@@ -137,17 +161,38 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
             found: Vec::new(),
         }
     };
-    let mut out: Vec<ViseFact> = tagged.iter().filter(|s| s.def.vise.is_some()).map(bare).collect();
+    let mut out: Vec<ViseFact> = tagged
+        .iter()
+        .filter(|s| s.def.vise.is_some())
+        .map(bare)
+        .collect();
     if let Some((held, all)) = held {
-        let scene = Scene { world, held, all, tagged, setup, word: None };
-        out.iter_mut().filter(|f| f.built).for_each(|f| read(&scene, f));
+        let scene = Scene {
+            world,
+            held,
+            all,
+            tagged,
+            setup,
+            word: None,
+        };
+        out.iter_mut()
+            .filter(|f| f.built)
+            .for_each(|f| read(&scene, f));
         // The check reads parallels by their sizes, which an imported shape does not have.
-        let reshaped = |n: &String| model::find_by_name(world, n).is_some_and(|e| vise_print::reshaped(world, &e));
-        out.iter_mut().filter(|f| f.steel.iter().any(reshaped)).for_each(|f| f.seat = None);
+        let reshaped = |n: &String| {
+            model::find_by_name(world, n).is_some_and(|e| vise_print::reshaped(world, &e))
+        };
+        out.iter_mut()
+            .filter(|f| f.steel.iter().any(reshaped))
+            .for_each(|f| f.seat = None);
     }
     for f in &mut out {
         f.sunk = sunk_in(world, f);
-        f.found = said.iter().filter(|s| s.fixture == f.vise || f.steel.contains(&s.fixture)).cloned().collect();
+        f.found = said
+            .iter()
+            .filter(|s| s.fixture == f.vise || f.steel.contains(&s.fixture))
+            .cloned()
+            .collect();
     }
     out
 }
@@ -155,7 +200,9 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
 /// The steel between the jaws of `f` that shares a space with the vise itself.
 fn sunk_in(world: &World, f: &ViseFact) -> Vec<String> {
     let body = |n: &str| model::find_by_name(world, n).and_then(|e| model::world_facets(world, &e));
-    let Some(vise) = body(&f.vise).filter(|_| f.built && !f.steel.is_empty()) else { return Vec::new() };
+    let Some(vise) = body(&f.vise).filter(|_| f.built && !f.steel.is_empty()) else {
+        return Vec::new();
+    };
     let vise = Solid::new(&vise);
     let sunk = |n: &&String| body(n).is_some_and(|b| meet(&vise, &Solid::new(&b)));
     f.steel.iter().filter(sunk).cloned().collect()
@@ -163,27 +210,44 @@ fn sunk_in(world: &World, f: &ViseFact) -> Vec<String> {
 
 fn stock_of(world: &World, declared: Option<&str>, held: &held_stock::Held) -> Stock {
     if !held.is_own() {
-        return Stock::From { setup: held.from.clone(), cut: held.cut() };
+        return Stock::From {
+            setup: held.from.clone(),
+            cut: held.cut(),
+        };
     }
-    let Some(e) = setup::stock_entity(world, declared) else { return Stock::Unknown };
+    let Some(e) = setup::stock_entity(world, declared) else {
+        return Stock::Unknown;
+    };
     // A box off the axes of the machine is not read at all (`stock_follow::sim_frame`).
-    let a_box = matches!(model::stock_def_of(world, &e), Some(crate::stock::StockShape::Box { .. }));
+    let a_box = matches!(
+        model::stock_def_of(world, &e),
+        Some(crate::stock::StockShape::Box { .. })
+    );
     if a_box { Stock::Box } else { Stock::Other }
 }
 
 fn read(s: &Scene, f: &mut ViseFact) {
-    let Some(v) = s.tagged.iter().find(|t| t.name == f.vise) else { return };
+    let Some(v) = s.tagged.iter().find(|t| t.name == f.vise) else {
+        return;
+    };
     let Some(p) = v.def.vise.as_ref() else { return };
     let Some(plan) = Plan::of(&v.at) else {
         // A tilted one is not judged: beside the stock it holds nothing for sure.
         let apart = |a: (f64, f64), b: (f64, f64)| a.1.min(b.1) - a.0.max(b.0) <= -s.held.tol;
         f.spare = v.solid.is_some_and(|b| {
             let a = &s.all;
-            apart((a.min.x, a.max.x), (b.min.x, b.max.x)) || apart((a.min.y, a.max.y), (b.min.y, b.max.y)) || apart((a.min.z, a.max.z), (b.min.z, b.max.z))
+            apart((a.min.x, a.max.x), (b.min.x, b.max.x))
+                || apart((a.min.y, a.max.y), (b.min.y, b.max.y))
+                || apart((a.min.z, a.max.z), (b.min.z, b.max.z))
         });
         return;
     };
-    let (jaws, reach, floor, wide) = (vise_grip::jaws(p), vise_grip::jaw_reach(p), v.at.pos.z, around(0.0, p.jaw_width));
+    let (jaws, reach, floor, wide) = (
+        vise_grip::jaws(p),
+        vise_grip::jaw_reach(p),
+        v.at.pos.z,
+        around(0.0, p.jaw_width),
+    );
     match s.held.faces(&plan, (s.all.min.z, s.all.max.z), wide) {
         Ok(Some(on)) if on.1.min(jaws.1) - on.0.max(jaws.0) > TOL => {}
         Ok(_) => {
@@ -201,7 +265,14 @@ fn read(s: &Scene, f: &mut ViseFact) {
             f.steel.push(t.steel.name.clone());
         }
     }
-    let Some(on) = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten() else { return };
+    let Some(on) = s
+        .held
+        .faces(&plan, (floor, floor + reach), wide)
+        .ok()
+        .flatten()
+    else {
+        return;
+    };
     f.wide = Some(on.1 - on.0);
     // Parallels off the floor of the vise, or across its jaws, have a finding of the check.
     if !touches(gaps(jaws, on), s.held.tol) || !soft::in_the_jaws(s, v, p, &plan).is_empty() {
@@ -209,7 +280,13 @@ fn read(s: &Scene, f: &mut ViseFact) {
     }
     let on_top = shims::highest(&shims);
     let under = on_top.first().map_or(0.0, |t| t.height);
-    let low = if on_top.is_empty() { s.held.heights(&plan, (around(0.0, p.width), on)).map(|r| r.0) } else { shims::lowest(&s.held, &on_top, &plan, on) };
+    let low = if on_top.is_empty() {
+        s.held
+            .heights(&plan, (around(0.0, p.width), on))
+            .map(|r| r.0)
+    } else {
+        shims::lowest(&s.held, &on_top, &plan, on)
+    };
     let gap = low.unwrap_or(s.all.min.z) - under - floor;
     // The check asks about a gap, and is silent only by the word of the user.
     let on_what = if gap > s.held.tol {
@@ -217,13 +294,22 @@ fn read(s: &Scene, f: &mut ViseFact) {
     } else if gap < -s.held.tol {
         return;
     } else if !on_top.is_empty() {
-        On::Steel { names: on_top.iter().map(|t| t.steel.name.clone()).collect(), height: under }
+        On::Steel {
+            names: on_top.iter().map(|t| t.steel.name.clone()).collect(),
+            height: under,
+        }
     } else if p.seat_height() > 0.0 {
         On::Step
     } else {
         On::Floor
     };
-    let Some(tall) = s.held.heights(&plan, (wide, on)) else { return };
-    f.on_edges = !vise_grip::on_faces(&s.held, &plan, (floor, floor + reach), wide).unwrap_or(false);
-    f.seat = Some(Seat { grip: (tall.1.min(floor + reach) - tall.0.max(floor)).max(0.0), on: on_what });
+    let Some(tall) = s.held.heights(&plan, (wide, on)) else {
+        return;
+    };
+    f.on_edges =
+        !vise_grip::on_faces(&s.held, &plan, (floor, floor + reach), wide).unwrap_or(false);
+    f.seat = Some(Seat {
+        grip: (tall.1.min(floor + reach) - tall.0.max(floor)).max(0.0),
+        on: on_what,
+    });
 }

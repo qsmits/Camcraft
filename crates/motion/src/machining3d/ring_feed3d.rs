@@ -18,10 +18,21 @@ use super::params::Pocket3DParams;
 /// them, an Auto ramp or helix into it, the side entry and the lead-out), as
 /// the 2-D pocket hands the ring feed to its whole level (`Motion`): the ring
 /// feed when `p` is adaptive and the level is rings, not the HSM plan.
-pub(super) fn level_params(lp: &LevelPlan, p: &Pocket3DParams, b: &mut PathBuilder) -> Pocket3DParams {
+pub(super) fn level_params(
+    lp: &LevelPlan,
+    p: &Pocket3DParams,
+    b: &mut PathBuilder,
+) -> Pocket3DParams {
     let rings = p.strategy == PocketStrategy::Adaptive && !lp.hsm && !lp.passes.is_empty();
-    let feed = if rings { rings_feed(b, p.feed, p.optimal_load) } else { p.feed };
-    Pocket3DParams { feed, ..lp.params(p) }
+    let feed = if rings {
+        rings_feed(b, p.feed, p.optimal_load)
+    } else {
+        p.feed
+    };
+    Pocket3DParams {
+        feed,
+        ..lp.params(p)
+    }
 }
 
 #[cfg(test)]
@@ -54,7 +65,11 @@ mod tests {
     }
 
     fn rings() -> LevelPlan {
-        let ring = vec![Point2::new(0.0, 0.0), Point2::new(5.0, 0.0), Point2::new(5.0, 5.0)];
+        let ring = vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(5.0, 0.0),
+            Point2::new(5.0, 5.0),
+        ];
         LevelPlan::rings(vec![ring.clone(), ring], 1.0)
     }
 
@@ -65,19 +80,41 @@ mod tests {
         let p = params(PocketStrategy::Adaptive, 0.05);
         let f = camcraft_tools::cutting::thinning_factor(0.05);
         let level = level_params(&rings(), &p, &mut b);
-        assert!((level.feed - 3242.0 * f).abs() < 1e-9 && f < 1.0, "the level at the ring law: {}", level.feed);
-        assert!((level.links.approach.descent_feed(level.feed) - level.feed).abs() < 1e-9, "an Auto ramp follows it");
-        assert!((level.plunge_feed - p.plunge_feed).abs() < 1e-12, "the plunge feed stays");
-        assert!(b.finish().notes.iter().any(|n| n.contains("the Offset rings cut up to the full tool width")), "the path says so");
+        assert!(
+            (level.feed - 3242.0 * f).abs() < 1e-9 && f < 1.0,
+            "the level at the ring law: {}",
+            level.feed
+        );
+        assert!(
+            (level.links.approach.descent_feed(level.feed) - level.feed).abs() < 1e-9,
+            "an Auto ramp follows it"
+        );
+        assert!(
+            (level.plunge_feed - p.plunge_feed).abs() < 1e-12,
+            "the plunge feed stays"
+        );
+        assert!(
+            b.finish()
+                .notes
+                .iter()
+                .any(|n| n.contains("the Offset rings cut up to the full tool width")),
+            "the path says so"
+        );
     }
 
     #[test]
     fn rings_of_another_strategy_and_the_hsm_plan_keep_their_feed() {
         let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 5.0));
-        assert_eq!(level_params(&rings(), &params(PocketStrategy::OffsetRings, 0.05), &mut b).feed, 3242.0);
+        assert_eq!(
+            level_params(&rings(), &params(PocketStrategy::OffsetRings, 0.05), &mut b).feed,
+            3242.0
+        );
         let mut hsm = rings();
         hsm.hsm = true;
-        assert_eq!(level_params(&hsm, &params(PocketStrategy::Adaptive, 0.05), &mut b).feed, 3242.0);
+        assert_eq!(
+            level_params(&hsm, &params(PocketStrategy::Adaptive, 0.05), &mut b).feed,
+            3242.0
+        );
         assert!(b.finish().notes.is_empty());
     }
 }

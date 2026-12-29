@@ -10,14 +10,25 @@ impl Raster {
     /// angle at each step (radius `rim`) BEFORE that step cuts - the
     /// measuring stock's own law (`quality::measure`), so what the planner
     /// keeps is what is read; returns the worst angle and where.
-    pub(in crate::machining2d::adaptive) fn walk(&mut self, pts: &[Point2], r: f64, rim: f64, step: f64) -> (f64, Point2) {
+    pub(in crate::machining2d::adaptive) fn walk(
+        &mut self,
+        pts: &[Point2],
+        r: f64,
+        rim: f64,
+        step: f64,
+    ) -> (f64, Point2) {
         self.walk_until(pts, (r, rim, step), f64::INFINITY)
     }
 
     /// [`Raster::walk`], abandoned at the first reading past `limit`
     /// (a trial that already failed need not finish; the stock it
     /// leaves is then partial and only fit to be dropped).
-    pub(in crate::machining2d::adaptive) fn walk_until(&mut self, pts: &[Point2], (r, rim, step): (f64, f64, f64), limit: f64) -> (f64, Point2) {
+    pub(in crate::machining2d::adaptive) fn walk_until(
+        &mut self,
+        pts: &[Point2],
+        (r, rim, step): (f64, f64, f64),
+        limit: f64,
+    ) -> (f64, Point2) {
         let mut worst = (0.0f64, pts.first().copied().unwrap_or_default());
         // Where the tool stands it has already cleared its own disc (the
         // walk before it, or the entry, brought it there).
@@ -51,7 +62,11 @@ impl Raster {
 
     /// [`Raster::walk`], read per segment: the worst angle each segment
     /// `pts[i] -> pts[i + 1]` read (the microlift's air/cut marks).
-    pub(in crate::machining2d::adaptive) fn walk_marks(&mut self, pts: &[Point2], (r, rim, step): (f64, f64, f64)) -> Vec<f64> {
+    pub(in crate::machining2d::adaptive) fn walk_marks(
+        &mut self,
+        pts: &[Point2],
+        (r, rim, step): (f64, f64, f64),
+    ) -> Vec<f64> {
         let mut marks = Vec::with_capacity(pts.len().saturating_sub(1));
         if let Some(&s) = pts.first() {
             self.cut(s, s, r);

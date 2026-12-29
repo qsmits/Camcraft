@@ -2,8 +2,8 @@
 //! split): the wire EDM, sinker EDM and plasma kinds. Provenance: moved
 //! verbatim from `params.rs`; our own digest law.
 
-use super::*;
 use super::digest::{self, w};
+use super::*;
 
 impl OpParams {
     /// The digest bytes of the wire EDM, sinker EDM and plasma kinds;
@@ -60,7 +60,11 @@ impl OpParams {
                 if p.compensation.in_control() {
                     h.write(p.compensation.label().as_bytes());
                 }
-                match p.picks.first(crate::path_picks::PickRole::Start).map(|k| [k.xy.x, k.xy.y]) {
+                match p
+                    .picks
+                    .first(crate::path_picks::PickRole::Start)
+                    .map(|k| [k.xy.x, k.xy.y])
+                {
                     Some([x, y]) => {
                         h.write_u8(1);
                         w(h, x);
@@ -103,7 +107,8 @@ impl OpParams {
             // The sinker burn (#541): every stored number, the datum
             // and the condition id.
             // #545: the side burn writes the burn's bytes under its own tag.
-            OpParams::SinkerBurn(p) | OpParams::SinkerSideBurn(super::SinkerSideBurnOp { burn: p, .. }) => {
+            OpParams::SinkerBurn(p)
+            | OpParams::SinkerSideBurn(super::SinkerSideBurnOp { burn: p, .. }) => {
                 wh(h, p.clearance_z);
                 wh(h, p.top_z);
                 wh(h, p.floor_z);
@@ -166,7 +171,19 @@ impl OpParams {
                 digest::wh_opt(world, setup, src, h, p.retract_z);
                 wh(h, p.top_z);
                 wh(h, p.bottom_z);
-                for v in [p.a.x, p.a.y, p.b.x, p.b.y, p.bulge, p.width, p.run_in, p.neck_slot, p.stepover, p.feed, p.plunge_feed] {
+                for v in [
+                    p.a.x,
+                    p.a.y,
+                    p.b.x,
+                    p.b.y,
+                    p.bulge,
+                    p.width,
+                    p.run_in,
+                    p.neck_slot,
+                    p.stepover,
+                    p.feed,
+                    p.plunge_feed,
+                ] {
                     w(h, v);
                 }
                 h.write_u8(u8::from(p.climb));
@@ -179,10 +196,22 @@ impl OpParams {
                 wh(h, p.bottom_z);
                 h.write_u8(u8::from(p.comp == super::PlasmaComp::Control));
                 h.write_u8(u8::from(p.reversed));
-                for v in [p.lead_in, p.lead_out, p.small_hole_dia, p.small_hole_feed, p.overburn] {
+                for v in [
+                    p.lead_in,
+                    p.lead_out,
+                    p.small_hole_dia,
+                    p.small_hole_feed,
+                    p.overburn,
+                ] {
                     w(h, v);
                 }
-                for v in [p.kerf, p.feed, p.pierce_height, p.cut_height, p.pierce_delay] {
+                for v in [
+                    p.kerf,
+                    p.feed,
+                    p.pierce_height,
+                    p.cut_height,
+                    p.pierce_delay,
+                ] {
                     match v {
                         Some(x) => {
                             h.write_u8(1);
@@ -222,7 +251,13 @@ impl OpParams {
                 h.write_u8(u8::from(p.reversed));
                 h.write_u8(p.lead as u8);
                 h.write_u8(p.open_side as u8);
-                for v in [p.lead_in, p.lead_out, p.feed, p.pierce_time, p.abrasive_delay] {
+                for v in [
+                    p.lead_in,
+                    p.lead_out,
+                    p.feed,
+                    p.pierce_time,
+                    p.abrasive_delay,
+                ] {
                     w(h, v);
                 }
                 for v in [p.kerf, p.linearize] {

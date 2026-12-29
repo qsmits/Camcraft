@@ -5,13 +5,13 @@
 //! command rides.
 //! Provenance: our own page law; no vendor material consulted.
 
+use crate::egui_app::test_harness::Harness;
 use egui::{Event, Key, Modifiers, Vec2};
 use egui_kittest::kittest::Queryable;
-use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::{ImportModel, TagFixture};
 use camcraft_app::fixture;
-use camcraft_app::geometry::{cube, Point3};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
 
 use crate::state::{CommandKind, State};
@@ -23,9 +23,15 @@ fn with_chuck() -> State {
     let mut state = State::new();
     state.history.execute(
         &state.world,
-        ImportModel::from_mesh("chuck", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0))),
+        ImportModel::from_mesh(
+            "chuck",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0)),
+        ),
     );
-    state.history.execute(&state.world, TagFixture::new(&state.world, "chuck", None).expect("tag the steel"));
+    state.history.execute(
+        &state.world,
+        TagFixture::new(&state.world, "chuck", None).expect("tag the steel"),
+    );
     state
 }
 
@@ -44,15 +50,23 @@ fn frame(ui: &mut egui::Ui, st: &mut State) {
 }
 
 fn section(state: State) -> Harness<'static, State> {
-    Harness::builder().with_size(Vec2::new(600.0, 400.0)).build_ui_state(frame, state)
+    Harness::builder()
+        .with_size(Vec2::new(600.0, 400.0))
+        .build_ui_state(frame, state)
 }
 
 #[test]
 fn the_fixed_row_toggles_through_the_command_and_undo_walks_it_back() {
     let mut harness = section(with_chuck());
     harness.run();
-    assert!(!is_fixed(harness.state()), "a fresh fixture turns with the part");
-    assert!(harness.state().pending.is_empty(), "drawing the section queues nothing");
+    assert!(
+        !is_fixed(harness.state()),
+        "a fresh fixture turns with the part"
+    );
+    assert!(
+        harness.state().pending.is_empty(),
+        "drawing the section queues nothing"
+    );
 
     // The caption toggles the box, as a checkbox's own text would. The
     // status line is the dispatch arm's voice: only `SetFixtureFixed`
@@ -62,15 +76,28 @@ fn the_fixed_row_toggles_through_the_command_and_undo_walks_it_back() {
     harness.run_steps(3);
     harness.get_by_label(ROW).click();
     harness.run();
-    assert!(is_fixed(harness.state()), "the drain lands the flag through the command");
-    assert_eq!(harness.state().status, "chuck is fixed - it does not turn with the part");
     assert!(
-        !harness.state().pending.iter().any(|c| matches!(c, CommandKind::SetFixtureFixed { .. })),
+        is_fixed(harness.state()),
+        "the drain lands the flag through the command"
+    );
+    assert_eq!(
+        harness.state().status,
+        "chuck is fixed - it does not turn with the part"
+    );
+    assert!(
+        !harness
+            .state()
+            .pending
+            .iter()
+            .any(|c| matches!(c, CommandKind::SetFixtureFixed { .. })),
         "the queued command outlived the drain"
     );
 
     // Ctrl+Z, the same lane as every command.
-    harness.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
+    harness
+        .input_mut()
+        .events
+        .push(Event::ModifiersChanged(Modifiers::COMMAND));
     harness.input_mut().events.push(Event::Key {
         key: Key::Z,
         physical_key: None,
@@ -79,6 +106,12 @@ fn the_fixed_row_toggles_through_the_command_and_undo_walks_it_back() {
         modifiers: Modifiers::COMMAND,
     });
     harness.run_steps(2);
-    assert!(!is_fixed(harness.state()), "undo restores the turning default");
-    assert!(harness.state().history.can_redo(), "one undo unit on the history");
+    assert!(
+        !is_fixed(harness.state()),
+        "undo restores the turning default"
+    );
+    assert!(
+        harness.state().history.can_redo(),
+        "one undo unit on the history"
+    );
 }

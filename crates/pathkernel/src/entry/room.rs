@@ -7,9 +7,9 @@
 //! (the air band, "Yes, to the edge", a clamp is a keep-out); the
 //! cutter-centre offsets as in Held (1991).
 
+use super::EntryChoice;
 use super::proof::Area;
 use super::stage::{ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage, NOT_PLANAR};
-use super::EntryChoice;
 use crate::frame::{PlanePoint, ToolShape};
 use crate::plan::Cut;
 use crate::region::{KernelRegion, PlanarRegion};
@@ -26,7 +26,8 @@ pub(super) fn geo<T>(r: Result<T, camcraft_geometry::geo2d::GeoError>) -> Result
 }
 
 pub(super) fn planar(r: &KernelRegion) -> Result<&PlanarRegion, Refusal> {
-    r.planar().ok_or_else(|| Refusal::new(Stage::Entry, NOT_PLANAR))
+    r.planar()
+        .ok_or_else(|| Refusal::new(Stage::Entry, NOT_PLANAR))
 }
 
 /// The unit vector of `d`, if it has a length.
@@ -136,10 +137,18 @@ pub(super) struct Ctx<'a> {
 pub const NO_DIRECTION: &str = "the first cut has no direction at its start";
 
 impl<'a> Ctx<'a> {
-    pub fn new(stage: &'a EntryStage, cut: &'a Cut, r: &'a KernelRegion, cleared: &'a Region, choice: &'a EntryChoice) -> Result<Self, Refusal> {
+    pub fn new(
+        stage: &'a EntryStage,
+        cut: &'a Cut,
+        r: &'a KernelRegion,
+        cleared: &'a Region,
+        choice: &'a EntryChoice,
+    ) -> Result<Self, Refusal> {
         let region = planar(r)?;
         let pts = cut.curve().pts();
-        let start = *pts.first().ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION))?;
+        let start = *pts
+            .first()
+            .ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION))?;
         let dir = path_of(cut)
             .iter()
             .skip(1)
@@ -147,7 +156,20 @@ impl<'a> Ctx<'a> {
             .ok_or_else(|| Refusal::new(Stage::Entry, NO_DIRECTION).at(start.at()))?;
         let legal = legal_room(region)?;
         let legal_area = Area::new(legal.clone())?;
-        Ok(Self { stage, region, choice, cleared, cut, start, dir, legal, legal_area, notes: Vec::new(), avoid: Vec::new(), rejected: Vec::new() })
+        Ok(Self {
+            stage,
+            region,
+            choice,
+            cleared,
+            cut,
+            start,
+            dir,
+            legal,
+            legal_area,
+            notes: Vec::new(),
+            avoid: Vec::new(),
+            rejected: Vec::new(),
+        })
     }
     pub fn tool(&self) -> ToolShape {
         self.region.tool()
@@ -186,8 +208,15 @@ impl<'a> Ctx<'a> {
     /// the tool on the circle keeps its full radius from each keep-out face
     /// (the exact distance from `c`).
     pub fn circle_clears(&self, c: Point2, radius: f64, tol: f64) -> Result<bool, Refusal> {
-        let inner = geo(camcraft_geometry::geo2d::arc_points(c, Point2::new(c.x + radius, c.y), std::f64::consts::TAU, tol))?;
-        let Some(segs) = inner.len().checked_sub(1).filter(|n| *n > 0) else { return Ok(false) };
+        let inner = geo(camcraft_geometry::geo2d::arc_points(
+            c,
+            Point2::new(c.x + radius, c.y),
+            std::f64::consts::TAU,
+            tol,
+        ))?;
+        let Some(segs) = inner.len().checked_sub(1).filter(|n| *n > 0) else {
+            return Ok(false);
+        };
         let half = std::f64::consts::PI / segs as f64;
         let out = radius / half.cos();
         let outer: Vec<Point2> = (0..=segs)
@@ -231,7 +260,11 @@ impl<'a> Ctx<'a> {
         if crate::near(from, s) {
             return Ok(None);
         }
-        super::Lead::new(vec![self.at_depth(from)?, self.at_depth(s)?], &self.legal_area).map(Some)
+        super::Lead::new(
+            vec![self.at_depth(from)?, self.at_depth(s)?],
+            &self.legal_area,
+        )
+        .map(Some)
     }
     /// Holds each feed of `e` at the depth of the level (each descent
     /// stretch at depth and any entry lead) to the crossing law against
@@ -271,14 +304,38 @@ mod tests {
         // #4554: a 40 by 30 pocket, a fixture face on x = 30, r 1. The
         // centre ends on x = 29; the room growth must not take it nearer.
         let p = |x, y| Point2::new(x, y);
-        let sel = Selection::face(vec![p(0.0, 0.0), p(40.0, 0.0), p(40.0, 30.0), p(0.0, 30.0)], vec![]).unwrap();
-        let fixture = Region::new(vec![crate::Loop::new(vec![p(30.0, -10.0), p(50.0, -10.0), p(50.0, 40.0), p(30.0, 40.0)]).unwrap()]).unwrap();
+        let sel = Selection::face(
+            vec![p(0.0, 0.0), p(40.0, 0.0), p(40.0, 30.0), p(0.0, 30.0)],
+            vec![],
+        )
+        .unwrap();
+        let fixture = Region::new(vec![
+            crate::Loop::new(vec![
+                p(30.0, -10.0),
+                p(50.0, -10.0),
+                p(50.0, 40.0),
+                p(30.0, 40.0),
+            ])
+            .unwrap(),
+        ])
+        .unwrap();
         let b = Bounds::new(None, fixture, 0.0, -5.0).unwrap();
         let tool = ToolShape::disc(1.0, 0.0, true, 30.0).unwrap();
-        let r = region(&sel, MaterialSide::Inside, &b, WorkPlane::setup_xy(0.0).unwrap(), tool, 0.0).unwrap();
+        let r = region(
+            &sel,
+            MaterialSide::Inside,
+            &b,
+            WorkPlane::setup_xy(0.0).unwrap(),
+            tool,
+            0.0,
+        )
+        .unwrap();
         let legal = legal_room(r.planar().unwrap()).unwrap();
         assert!(legal.contains(p(28.99, 15.0)), "the room holds the centre");
-        assert!(!legal.contains(p(29.0 + 0.5 * ROOM_TOL, 15.0)), "the room reaches nearer than r to the fixture");
+        assert!(
+            !legal.contains(p(29.0 + 0.5 * ROOM_TOL, 15.0)),
+            "the room reaches nearer than r to the fixture"
+        );
         // The growth stays on the sides with no fixture.
         assert!(legal.contains(p(1.0 - 0.5 * ROOM_TOL, 15.0)));
     }

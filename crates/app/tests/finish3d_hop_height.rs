@@ -20,7 +20,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Client { server: Server::new(), next: 1 }
+        Client {
+            server: Server::new(),
+            next: 1,
+        }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -47,20 +50,80 @@ type P = [f64; 3];
 fn step_pocket_stl() -> String {
     let (t, f) = (10.0, 5.0);
     let quads: Vec<[P; 4]> = vec![
-        [[-12.0, -12.0, t], [12.0, -12.0, t], [12.0, -6.0, t], [-12.0, -6.0, t]],
-        [[-12.0, 6.0, t], [12.0, 6.0, t], [12.0, 12.0, t], [-12.0, 12.0, t]],
-        [[-12.0, -6.0, t], [-6.0, -6.0, t], [-6.0, 6.0, t], [-12.0, 6.0, t]],
-        [[6.0, -6.0, t], [12.0, -6.0, t], [12.0, 6.0, t], [6.0, 6.0, t]],
-        [[6.0, -6.0, f], [-6.0, -6.0, f], [-6.0, -6.0, t], [6.0, -6.0, t]],
+        [
+            [-12.0, -12.0, t],
+            [12.0, -12.0, t],
+            [12.0, -6.0, t],
+            [-12.0, -6.0, t],
+        ],
+        [
+            [-12.0, 6.0, t],
+            [12.0, 6.0, t],
+            [12.0, 12.0, t],
+            [-12.0, 12.0, t],
+        ],
+        [
+            [-12.0, -6.0, t],
+            [-6.0, -6.0, t],
+            [-6.0, 6.0, t],
+            [-12.0, 6.0, t],
+        ],
+        [
+            [6.0, -6.0, t],
+            [12.0, -6.0, t],
+            [12.0, 6.0, t],
+            [6.0, 6.0, t],
+        ],
+        [
+            [6.0, -6.0, f],
+            [-6.0, -6.0, f],
+            [-6.0, -6.0, t],
+            [6.0, -6.0, t],
+        ],
         [[6.0, 6.0, f], [6.0, -6.0, f], [6.0, -6.0, t], [6.0, 6.0, t]],
         [[-6.0, 6.0, f], [6.0, 6.0, f], [6.0, 6.0, t], [-6.0, 6.0, t]],
-        [[-6.0, -6.0, f], [-6.0, 6.0, f], [-6.0, 6.0, t], [-6.0, -6.0, t]],
-        [[-6.0, -6.0, f], [6.0, -6.0, f], [6.0, 6.0, f], [-6.0, 6.0, f]],
-        [[-12.0, -12.0, 0.0], [12.0, -12.0, 0.0], [12.0, -12.0, t], [-12.0, -12.0, t]],
-        [[12.0, -12.0, 0.0], [12.0, 12.0, 0.0], [12.0, 12.0, t], [12.0, -12.0, t]],
-        [[12.0, 12.0, 0.0], [-12.0, 12.0, 0.0], [-12.0, 12.0, t], [12.0, 12.0, t]],
-        [[-12.0, 12.0, 0.0], [-12.0, -12.0, 0.0], [-12.0, -12.0, t], [-12.0, 12.0, t]],
-        [[-12.0, -12.0, 0.0], [-12.0, 12.0, 0.0], [12.0, 12.0, 0.0], [12.0, -12.0, 0.0]],
+        [
+            [-6.0, -6.0, f],
+            [-6.0, 6.0, f],
+            [-6.0, 6.0, t],
+            [-6.0, -6.0, t],
+        ],
+        [
+            [-6.0, -6.0, f],
+            [6.0, -6.0, f],
+            [6.0, 6.0, f],
+            [-6.0, 6.0, f],
+        ],
+        [
+            [-12.0, -12.0, 0.0],
+            [12.0, -12.0, 0.0],
+            [12.0, -12.0, t],
+            [-12.0, -12.0, t],
+        ],
+        [
+            [12.0, -12.0, 0.0],
+            [12.0, 12.0, 0.0],
+            [12.0, 12.0, t],
+            [12.0, -12.0, t],
+        ],
+        [
+            [12.0, 12.0, 0.0],
+            [-12.0, 12.0, 0.0],
+            [-12.0, 12.0, t],
+            [12.0, 12.0, t],
+        ],
+        [
+            [-12.0, 12.0, 0.0],
+            [-12.0, -12.0, 0.0],
+            [-12.0, -12.0, t],
+            [-12.0, 12.0, t],
+        ],
+        [
+            [-12.0, -12.0, 0.0],
+            [-12.0, 12.0, 0.0],
+            [12.0, 12.0, 0.0],
+            [12.0, -12.0, 0.0],
+        ],
     ];
     let mut s = String::from("solid step_pocket\n");
     for q in quads {
@@ -90,7 +153,10 @@ fn generate(test: &str, retract: Option<f64>) -> (Client, Value) {
     c.ok("import_model", json!({ "path": path.to_string_lossy() }));
     c.ok("set_stock", json!({ "from_model": "step_pocket" }));
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
-    c.ok("add_operation", json!({ "kind": "finish3d", "tool": "BN-0600", "name": "F1", "source": "step_pocket" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "finish3d", "tool": "BN-0600", "name": "F1", "source": "step_pocket" }),
+    );
     let mut params = json!({
         "pattern": "contour",
         "top_z": { "reference": "top_of_model", "offset": 0.0 },
@@ -107,7 +173,11 @@ fn generate(test: &str, retract: Option<f64>) -> (Client, Value) {
 fn gate_problems(v: &Value) -> Vec<String> {
     v["gate"]["problems"]
         .as_array()
-        .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| p.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -117,11 +187,17 @@ fn gate_problems(v: &Value) -> Vec<String> {
 #[test]
 fn a_retract_below_the_top_of_the_part_is_accepted_and_verifies_clean() {
     let (mut c, generated) = generate("low_retract", Some(-3.0));
-    assert!(generated.to_string().contains("\"ok\""), "F1 generates: {generated}");
+    assert!(
+        generated.to_string().contains("\"ok\""),
+        "F1 generates: {generated}"
+    );
     let v = c.ok("verify", json!({}));
     eprintln!("verify: {v}");
     assert!(v["gate"]["skipped"].is_null(), "verify gate skipped: {v}");
-    assert!(gate_problems(&v).iter().all(|p| !p.starts_with("gouge")), "{v}");
+    assert!(
+        gate_problems(&v).iter().all(|p| !p.starts_with("gouge")),
+        "{v}"
+    );
     let blocking: Vec<&Value> = v["findings"]
         .as_array()
         .into_iter()
@@ -135,7 +211,10 @@ fn a_retract_below_the_top_of_the_part_is_accepted_and_verifies_clean() {
 #[test]
 fn the_default_hop_verifies_clean() {
     let (mut c, generated) = generate("default_hop", None);
-    assert!(generated.to_string().contains("\"ok\""), "F1 generates: {generated}");
+    assert!(
+        generated.to_string().contains("\"ok\""),
+        "F1 generates: {generated}"
+    );
     let v = c.ok("verify", json!({}));
     let blocking: Vec<&Value> = v["findings"]
         .as_array()

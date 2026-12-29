@@ -40,25 +40,59 @@ fn a_pick_survives_new_open_and_a_restart() {
     let store = d.join(FILE_NAME);
     let mut state = State::new();
     state.load_prefs_from(store.clone());
-    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Dark, "no file yet: the default");
+    assert_eq!(
+        theme_of(&state.session_prefs),
+        ThemeRef::Dark,
+        "no file yet: the default"
+    );
     run(&mut state, CommandKind::SelectTheme(light()));
-    run(&mut state, CommandKind::SelectColorVision(ColorVision::Deutan));
+    run(
+        &mut state,
+        CommandKind::SelectColorVision(ColorVision::Deutan),
+    );
     let (saved, _) = prefs::load(&store);
-    assert_eq!((saved.theme, saved.color_vision), (light(), ColorVision::Deutan), "written at the pick");
-    assert!(!state.history.is_dirty(), "a preference is not an unsaved change");
+    assert_eq!(
+        (saved.theme, saved.color_vision),
+        (light(), ColorVision::Deutan),
+        "written at the pick"
+    );
+    assert!(
+        !state.history.is_dirty(),
+        "a preference is not an unsaved change"
+    );
 
     run(&mut state, CommandKind::NewDocument);
-    assert_eq!(theme_of(&state.session_prefs), light(), "File > New keeps the theme");
+    assert_eq!(
+        theme_of(&state.session_prefs),
+        light(),
+        "File > New keeps the theme"
+    );
     let old = d.join("old.camproj");
-    std::fs::write(&old, r#"{"version": 41, "theme": {"named": "dark"}, "entities": []}"#).expect("old project");
+    std::fs::write(
+        &old,
+        r#"{"version": 41, "theme": {"named": "dark"}, "entities": []}"#,
+    )
+    .expect("old project");
     run(&mut state, CommandKind::OpenProjectFile(old));
-    assert_eq!(theme_of(&state.session_prefs), light(), "an older file's theme key does not win");
+    assert_eq!(
+        theme_of(&state.session_prefs),
+        light(),
+        "an older file's theme key does not win"
+    );
     assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
 
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
-    assert_eq!(theme_of(&restarted.session_prefs), light(), "the theme survives a restart");
-    assert_eq!(color_vision_of(&restarted.session_prefs), ColorVision::Deutan, "so does the colour-vision mode");
+    assert_eq!(
+        theme_of(&restarted.session_prefs),
+        light(),
+        "the theme survives a restart"
+    );
+    assert_eq!(
+        color_vision_of(&restarted.session_prefs),
+        ColorVision::Deutan,
+        "so does the colour-vision mode"
+    );
 }
 
 #[test]
@@ -69,7 +103,11 @@ fn a_corrupt_preferences_file_starts_dark_and_says_why() {
     state.load_prefs_from(store);
     assert_eq!(theme_of(&state.session_prefs), ThemeRef::Dark);
     assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Off);
-    assert!(state.status.contains("preferences ignored"), "{}", state.status);
+    assert!(
+        state.status.contains("preferences ignored"),
+        "{}",
+        state.status
+    );
 }
 
 /// #6303: a pick whose write fails is named on the status line; the pick
@@ -83,12 +121,27 @@ fn a_failed_preferences_write_is_named_and_the_next_pick_tries_again() {
     let mut state = State::new();
     state.load_prefs_from(blocker.join(FILE_NAME));
     run(&mut state, CommandKind::SelectTheme(light()));
-    assert_eq!(theme_of(&state.session_prefs), light(), "the pick stays in force this session");
-    assert!(state.status.contains("preferences not saved"), "named: {}", state.status);
+    assert_eq!(
+        theme_of(&state.session_prefs),
+        light(),
+        "the pick stays in force this session"
+    );
+    assert!(
+        state.status.contains("preferences not saved"),
+        "named: {}",
+        state.status
+    );
     let store = dir.join(FILE_NAME);
     state.prefs_store = Some(store.clone());
-    run(&mut state, CommandKind::SelectColorVision(ColorVision::Deutan));
-    assert_eq!(prefs::load(&store).0.color_vision, ColorVision::Deutan, "the next save tries again and lands");
+    run(
+        &mut state,
+        CommandKind::SelectColorVision(ColorVision::Deutan),
+    );
+    assert_eq!(
+        prefs::load(&store).0.color_vision,
+        ColorVision::Deutan,
+        "the next save tries again and lands"
+    );
 }
 
 /// #6303: the failed write stands as one failed row in the Issues card,
@@ -108,16 +161,34 @@ fn a_failed_preferences_write_is_a_row_until_a_write_lands() {
         .expect("the failed write is a row of the card");
     assert_eq!(row.level, Level::Failed);
     assert_eq!(row.subject(), Some("Preferences"));
-    assert!(row.cause.starts_with("Preferences not saved:"), "{}", row.cause);
-    assert!(row.cause.contains("The next save tries again."), "{}", row.cause);
+    assert!(
+        row.cause.starts_with("Preferences not saved:"),
+        "{}",
+        row.cause
+    );
+    assert!(
+        row.cause.contains("The next save tries again."),
+        "{}",
+        row.cause
+    );
     // A write that lands clears the row.
     let store = dir.join(FILE_NAME);
     state.prefs_store = Some(store.clone());
-    run(&mut state, CommandKind::SelectColorVision(ColorVision::Deutan));
-    assert_eq!(prefs::load(&store).0.color_vision, ColorVision::Deutan, "the write lands");
+    run(
+        &mut state,
+        CommandKind::SelectColorVision(ColorVision::Deutan),
+    );
+    assert_eq!(
+        prefs::load(&store).0.color_vision,
+        ColorVision::Deutan,
+        "the write lands"
+    );
     assert!(state.prefs_save_failure.is_none(), "the reason is gone");
     let rows = rows::collect(&state);
-    assert!(rows.iter().all(|r| r.fix != Fix::OpenSettings), "the row goes with the landed write");
+    assert!(
+        rows.iter().all(|r| r.fix != Fix::OpenSettings),
+        "the row goes with the landed write"
+    );
 }
 
 /// #6893: the theme and colour vision live in the session, not in the
@@ -134,26 +205,64 @@ fn a_pick_changes_the_session_and_never_the_document() {
     camcraft_app::project::save(&state.world, &before).expect("save before the pick");
     let version = state.doc_version;
     run(&mut state, CommandKind::SelectTheme(light()));
-    run(&mut state, CommandKind::SelectColorVision(ColorVision::Protan));
-    assert_eq!(state.session_prefs.theme, light(), "the pick is the session's");
+    run(
+        &mut state,
+        CommandKind::SelectColorVision(ColorVision::Protan),
+    );
+    assert_eq!(
+        state.session_prefs.theme,
+        light(),
+        "the pick is the session's"
+    );
     assert_eq!(state.session_prefs.color_vision, ColorVision::Protan);
     camcraft_app::project::save(&state.world, &after).expect("save after the pick");
     let read = |p: &PathBuf| std::fs::read_to_string(p).expect("read back");
-    assert_eq!(read(&before), read(&after), "a pick leaves the document as it was");
-    assert!(!state.history.can_undo() && !state.history.is_dirty(), "a pick is not on the history");
-    assert_eq!(state.doc_version, version, "a pick is not a document change");
+    assert_eq!(
+        read(&before),
+        read(&after),
+        "a pick leaves the document as it was"
+    );
+    assert!(
+        !state.history.can_undo() && !state.history.is_dirty(),
+        "a pick is not on the history"
+    );
+    assert_eq!(
+        state.doc_version, version,
+        "a pick is not a document change"
+    );
 
     for (tag, text) in [
-        ("theme", r#"{"version": 41, "theme": {"named": "dark"}, "entities": []}"#),
-        ("vision", r#"{"version": 41, "colorVision": "tritan", "color_vision": "off", "entities": []}"#),
-        ("both", r#"{"version": 40, "theme": {"file": "C:/gone.json"}, "colorVision": "deutan", "entities": []}"#),
+        (
+            "theme",
+            r#"{"version": 41, "theme": {"named": "dark"}, "entities": []}"#,
+        ),
+        (
+            "vision",
+            r#"{"version": 41, "colorVision": "tritan", "color_vision": "off", "entities": []}"#,
+        ),
+        (
+            "both",
+            r#"{"version": 40, "theme": {"file": "C:/gone.json"}, "colorVision": "deutan", "entities": []}"#,
+        ),
     ] {
         let old = d.join(format!("{tag}.camproj"));
         std::fs::write(&old, text).expect("old project");
         run(&mut state, CommandKind::OpenProjectFile(old));
-        assert_eq!(state.project_path.as_deref().and_then(|p| p.file_stem()), Some(std::ffi::OsStr::new(tag)), "{tag} opens");
-        assert_eq!(theme_of(&state.session_prefs), light(), "{tag}: the session's theme stays");
-        assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Protan, "{tag}: so does the mode");
+        assert_eq!(
+            state.project_path.as_deref().and_then(|p| p.file_stem()),
+            Some(std::ffi::OsStr::new(tag)),
+            "{tag} opens"
+        );
+        assert_eq!(
+            theme_of(&state.session_prefs),
+            light(),
+            "{tag}: the session's theme stays"
+        );
+        assert_eq!(
+            color_vision_of(&state.session_prefs),
+            ColorVision::Protan,
+            "{tag}: so does the mode"
+        );
     }
 }
 
@@ -162,7 +271,10 @@ fn a_headless_state_keeps_its_picks_in_memory() {
     let mut state = State::new();
     run(&mut state, CommandKind::SelectTheme(light()));
     assert_eq!(theme_of(&state.session_prefs), light());
-    assert!(state.prefs_path().is_none(), "no store: the user's file is never written by a test");
+    assert!(
+        state.prefs_path().is_none(),
+        "no store: the user's file is never written by a test"
+    );
 }
 
 /// #1873, #1876: the cadmpeg path has its own setter, so a pick that
@@ -170,7 +282,10 @@ fn a_headless_state_keeps_its_picks_in_memory() {
 #[test]
 fn a_pick_keeps_the_stated_cadmpeg_path() {
     let store = temp_dir("cadmpeg").join(FILE_NAME);
-    let stated = prefs::ViewPrefs { cadmpeg_path: Some("/opt/cad/cadmpeg".into()), ..prefs::ViewPrefs::default() };
+    let stated = prefs::ViewPrefs {
+        cadmpeg_path: Some("/opt/cad/cadmpeg".into()),
+        ..prefs::ViewPrefs::default()
+    };
     prefs::save(&store, &stated).expect("a file with the path");
     let mut state = State::new();
     state.load_prefs_from(store.clone());
@@ -178,7 +293,11 @@ fn a_pick_keeps_the_stated_cadmpeg_path() {
     let (saved, note) = prefs::load(&store);
     assert_eq!(note, None);
     assert_eq!(saved.theme, light(), "the pick is written");
-    assert_eq!(saved.cadmpeg_path.as_deref(), Some("/opt/cad/cadmpeg"), "the path is still there");
+    assert_eq!(
+        saved.cadmpeg_path.as_deref(),
+        Some("/opt/cad/cadmpeg"),
+        "the path is still there"
+    );
 }
 
 /// #3812: no control sets the external MCP servers yet, so a pick keeps
@@ -193,7 +312,9 @@ fn a_pick_keeps_the_external_mcp_servers() {
         {"command": "y", "id": "other"},
     ]);
     // The list as the writer prints it: two-space indent, one level deep.
-    let pretty = serde_json::to_string_pretty(&rows).expect("json").replace('\n', "\n  ");
+    let pretty = serde_json::to_string_pretty(&rows)
+        .expect("json")
+        .replace('\n', "\n  ");
     let block = format!("\"externalMcpServers\": {pretty}");
     let text = format!("{{\n  \"format\": \"{}\",\n  {block}\n}}", prefs::FORMAT);
     std::fs::write(&store, &text).expect("a file with servers");
@@ -202,10 +323,21 @@ fn a_pick_keeps_the_external_mcp_servers() {
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.theme, light(), "the pick is written");
-    let ids: Vec<_> = saved.external_mcp_servers.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids, ["solidcraft", "other"], "the refused entry is not used");
+    let ids: Vec<_> = saved
+        .external_mcp_servers
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        ["solidcraft", "other"],
+        "the refused entry is not used"
+    );
     let written = std::fs::read_to_string(&store).expect("read back");
-    assert!(written.contains(&block), "the stated list is kept byte for byte:\n{written}");
+    assert!(
+        written.contains(&block),
+        "the stated list is kept byte for byte:\n{written}"
+    );
 }
 
 /// #853 Part 2: a language pick is written to `prefs.json`, survives a
@@ -215,20 +347,38 @@ fn a_language_pick_is_written_and_survives_a_restart() {
     let store = temp_dir("language").join(FILE_NAME);
     let mut state = State::new();
     state.load_prefs_from(store.clone());
-    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    run(
+        &mut state,
+        CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn),
+    );
     assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn);
     let (saved, _) = prefs::load(&store);
-    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the pick is written");
+    assert_eq!(
+        saved.language.as_deref(),
+        Some("zh-CN"),
+        "the pick is written"
+    );
     assert!(saved.language_pinned);
-    assert!(!state.history.is_dirty(), "a preference is not an unsaved change");
+    assert!(
+        !state.history.is_dirty(),
+        "a preference is not an unsaved change"
+    );
 
     // Restore the source language before reading the file again: the test
     // must not pass on a stale thread-local, nor pollute later tests.
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
-    assert_eq!(restarted.language, Some(camcraft_i18n::Lang::ZhCn), "the tag survives a restart");
-    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn, "the stored tag is worn on load");
+    assert_eq!(
+        restarted.language,
+        Some(camcraft_i18n::Lang::ZhCn),
+        "the tag survives a restart"
+    );
+    assert_eq!(
+        camcraft_i18n::lang(),
+        camcraft_i18n::Lang::ZhCn,
+        "the stored tag is worn on load"
+    );
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
 }
 
@@ -236,14 +386,22 @@ fn a_language_pick_is_written_and_survives_a_restart() {
 #[test]
 fn an_unrelated_save_keeps_the_stored_language() {
     let store = temp_dir("language-keep").join(FILE_NAME);
-    let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    let stated = prefs::ViewPrefs {
+        language: Some("zh-CN".into()),
+        language_pinned: true,
+        ..prefs::ViewPrefs::default()
+    };
     prefs::save(&store, &stated).expect("a file with the tag");
     let mut state = State::new();
     state.load_prefs_from(store.clone());
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.theme, light(), "the pick is written");
-    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the tag is still there");
+    assert_eq!(
+        saved.language.as_deref(),
+        Some("zh-CN"),
+        "the tag is still there"
+    );
 }
 
 /// #853 Part 2: an environment override (`CAMCRAFT_LANG`) is never written
@@ -254,18 +412,34 @@ fn an_unrelated_save_keeps_the_stored_language() {
 #[test]
 fn an_environment_override_is_never_written_back() {
     let store = temp_dir("language-env").join(FILE_NAME);
-    let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    let stated = prefs::ViewPrefs {
+        language: Some("zh-CN".into()),
+        language_pinned: true,
+        ..prefs::ViewPrefs::default()
+    };
     prefs::save(&store, &stated).expect("a file with the tag");
     let mut state = State::new();
     state.load_prefs_from(store.clone());
-    assert_eq!(state.language, Some(camcraft_i18n::Lang::ZhCn), "the stored tag loads");
+    assert_eq!(
+        state.language,
+        Some(camcraft_i18n::Lang::ZhCn),
+        "the stored tag loads"
+    );
     // A real override wins for this run and must not be written back.
     camcraft_i18n::init_from(Some("en"));
     assert!(camcraft_i18n::env_override(), "the override is in force");
-    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the override wins");
+    assert_eq!(
+        camcraft_i18n::lang(),
+        camcraft_i18n::Lang::En,
+        "the override wins"
+    );
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
-    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the stored tag is untouched");
+    assert_eq!(
+        saved.language.as_deref(),
+        Some("zh-CN"),
+        "the stored tag is untouched"
+    );
     assert_eq!(saved.theme, light(), "the unrelated pick lands");
     camcraft_i18n::init_from(None); // clear the override flag for whatever follows
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En); // and leave the source language
@@ -280,13 +454,27 @@ fn follow_system_language_unpins_and_returns_to_the_locale() {
     let mut state = State::new();
     state.load_prefs_from(store.clone());
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
-    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
-    assert_eq!(state.language, Some(camcraft_i18n::Lang::ZhCn), "the pick pins");
+    run(
+        &mut state,
+        CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn),
+    );
+    assert_eq!(
+        state.language,
+        Some(camcraft_i18n::Lang::ZhCn),
+        "the pick pins"
+    );
     assert!(state.language_pinned);
     state.follow_system_language();
-    assert_eq!(state.language, None, "follow-system is an un-pin, not English");
+    assert_eq!(
+        state.language, None,
+        "follow-system is an un-pin, not English"
+    );
     assert!(!state.language_pinned);
-    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::system_lang(), "the locale is in force");
+    assert_eq!(
+        camcraft_i18n::lang(),
+        camcraft_i18n::system_lang(),
+        "the locale is in force"
+    );
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.language, None, "the un-pin is written (absent key)");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
@@ -302,20 +490,36 @@ fn follow_system_language_unpins_and_returns_to_the_locale() {
 #[test]
 fn an_unknown_language_in_the_file_falls_back_to_english() {
     let store = temp_dir("language-unknown").join(FILE_NAME);
-    let stated = prefs::ViewPrefs { language: Some("de".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    let stated = prefs::ViewPrefs {
+        language: Some("de".into()),
+        language_pinned: true,
+        ..prefs::ViewPrefs::default()
+    };
     prefs::save(&store, &stated).expect("a file with the tag");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
     let mut state = State::new();
     state.load_prefs_from(store.clone());
     assert_eq!(state.language, None, "an unshipped tag is not worn");
-    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the interface stays English");
+    assert_eq!(
+        camcraft_i18n::lang(),
+        camcraft_i18n::Lang::En,
+        "the interface stays English"
+    );
     let (saved, _) = prefs::load(&store);
-    assert_eq!(saved.language.as_deref(), Some("de"), "the file keeps its tag for display");
+    assert_eq!(
+        saved.language.as_deref(),
+        Some("de"),
+        "the file keeps its tag for display"
+    );
     // The save step: an unrelated pick writes the file again.
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
     assert_eq!(saved.theme, light(), "the unrelated pick is written");
-    assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
+    assert_eq!(
+        saved.language.as_deref(),
+        Some("de"),
+        "an unrelated save keeps the stated tag"
+    );
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
 }
 
@@ -325,14 +529,22 @@ fn an_unknown_language_in_the_file_falls_back_to_english() {
 #[test]
 fn an_unpinned_stored_tag_survives_an_unrelated_save() {
     let store = temp_dir("language-unpinned").join(FILE_NAME);
-    let stated = prefs::ViewPrefs { language: Some("de".into()), language_pinned: false, ..prefs::ViewPrefs::default() };
+    let stated = prefs::ViewPrefs {
+        language: Some("de".into()),
+        language_pinned: false,
+        ..prefs::ViewPrefs::default()
+    };
     prefs::save(&store, &stated).expect("a file with the tag");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
     let mut state = State::new();
     state.load_prefs_from(store.clone());
     run(&mut state, CommandKind::SelectTheme(light()));
     let (saved, _) = prefs::load(&store);
-    assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
+    assert_eq!(
+        saved.language.as_deref(),
+        Some("de"),
+        "an unrelated save keeps the stated tag"
+    );
     assert!(state.language_pinned, "a stated tag loads as pinned");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
 }
@@ -351,7 +563,10 @@ fn a_cancelled_language_pick_leaves_no_pin_and_no_tag() {
     // The window opens on the unpinned, tagless start.
     let snapshot = state.take_snapshot();
     // A deliberate pick writes the tag and pins.
-    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    run(
+        &mut state,
+        CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn),
+    );
     assert!(state.language_pinned, "the pick pins");
     // Cancel puts the start back - the pin with the language.
     state.restore(&snapshot).expect("the settings go back");

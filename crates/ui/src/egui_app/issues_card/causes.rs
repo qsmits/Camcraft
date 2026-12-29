@@ -23,10 +23,10 @@ use crate::state::State;
 
 #[path = "causes_words.rs"]
 mod words;
-use words::{BODY, FLUTES, Said, at_least, at_most, said, said_on_a_turn};
 pub(crate) use words::Named;
 #[cfg(test)]
 use words::length;
+use words::{BODY, FLUTES, Said, at_least, at_most, said, said_on_a_turn};
 
 /// The key of the clearance plane.
 pub(crate) const CLEARANCE_FIELD: &str = "Clearance Z";
@@ -82,8 +82,17 @@ impl Group {
 /// The kinds that a check writes once for the path, at the first move that
 /// it concerns: "on 1 move" would be false.
 const WHOLE_PATH: [&str; 11] = [
-    "flute short", "envelope", "envelope rest", "envelope unjudged", "rest unjudged", "fallback adaptive", "fallback start",
-    "entry advice", "entry stand-in", "entry dive", "plunge stock",
+    "flute short",
+    "envelope",
+    "envelope rest",
+    "envelope unjudged",
+    "rest unjudged",
+    "fallback adaptive",
+    "fallback start",
+    "entry advice",
+    "entry stand-in",
+    "entry dive",
+    "plunge stock",
 ];
 
 /// Whether a cause of this kind has a move of its own to show: a finding that
@@ -96,7 +105,22 @@ pub(crate) fn has_move(kind: &str) -> bool {
 /// misses the model the largest number of each side.
 fn worst(a: &Warning, b: &Warning, heavier: bool) -> Warning {
     let mut w = if heavier { *b } else { *a };
-    if let (Warning::Envelope { gouge_mm, rest_mm, .. }, Warning::Envelope { gouge_mm: ga, rest_mm: ra, .. }, Warning::Envelope { gouge_mm: gb, rest_mm: rb, .. }) = (&mut w, a, b) {
+    if let (
+        Warning::Envelope {
+            gouge_mm, rest_mm, ..
+        },
+        Warning::Envelope {
+            gouge_mm: ga,
+            rest_mm: ra,
+            ..
+        },
+        Warning::Envelope {
+            gouge_mm: gb,
+            rest_mm: rb,
+            ..
+        },
+    ) = (&mut w, a, b)
+    {
         *gouge_mm = ga.max(*gb);
         *rest_mm = ra.max(*rb);
     }
@@ -117,13 +141,36 @@ pub(crate) fn group(warnings: &[Warning], turns: &[usize], tool: &Named, unit: U
     }
     // How deep the path cuts, where the check noted that it is deeper than the
     // flutes.
-    let depth = warnings.iter().filter_map(|w| if let Warning::FluteShort { depth_mm, .. } = w { Some(*depth_mm) } else { None }).reduce(f64::max);
+    let depth = warnings
+        .iter()
+        .filter_map(|w| {
+            if let Warning::FluteShort { depth_mm, .. } = w {
+                Some(*depth_mm)
+            } else {
+                None
+            }
+        })
+        .reduce(f64::max);
     let mut out: Vec<Found> = Vec::new();
     for (i, w) in warnings.iter().enumerate() {
-        let told = if turns.binary_search(&i).is_ok() { said_on_a_turn(tool) } else { said(w, tool, depth, unit, false) };
-        let Said { kind, weight, apart, sentence, remedy, field } = told;
+        let told = if turns.binary_search(&i).is_ok() {
+            said_on_a_turn(tool)
+        } else {
+            said(w, tool, depth, unit, false)
+        };
+        let Said {
+            kind,
+            weight,
+            apart,
+            sentence,
+            remedy,
+            field,
+        } = told;
         let at = camcraft_app::verify::kind_and_move(w).1;
-        match out.iter_mut().find(|f| f.group.kind == kind && f.apart == apart) {
+        match out
+            .iter_mut()
+            .find(|f| f.group.kind == kind && f.apart == apart)
+        {
             Some(f) => {
                 f.group.count += 1;
                 f.group.stops |= w.blocks_post();
@@ -137,8 +184,21 @@ pub(crate) fn group(warnings: &[Warning], turns: &[usize], tool: &Named, unit: U
                 }
             }
             None => {
-                let group = Group { sentence, remedy, field, count: 1, first: at, stops: w.blocks_post(), kind };
-                out.push(Found { group, apart, weight, worst: *w });
+                let group = Group {
+                    sentence,
+                    remedy,
+                    field,
+                    count: 1,
+                    first: at,
+                    stops: w.blocks_post(),
+                    kind,
+                };
+                out.push(Found {
+                    group,
+                    apart,
+                    weight,
+                    worst: *w,
+                });
             }
         }
     }
@@ -146,12 +206,34 @@ pub(crate) fn group(warnings: &[Warning], turns: &[usize], tool: &Named, unit: U
     // The clearance has to stand over the top of the stock and under the
     // table's limit: where those two do not meet, raising or lowering alone
     // is no remedy.
-    let top = warnings.iter().filter_map(|w| if let Warning::FirstTraverseLow { top_mm, .. } = w { Some(*top_mm) } else { None }).reduce(f64::max);
-    let limit = warnings.iter().filter_map(|w| if let Warning::FirstTraverseUnderTable { limit_mm, .. } = w { Some(*limit_mm) } else { None }).reduce(f64::min);
+    let top = warnings
+        .iter()
+        .filter_map(|w| {
+            if let Warning::FirstTraverseLow { top_mm, .. } = w {
+                Some(*top_mm)
+            } else {
+                None
+            }
+        })
+        .reduce(f64::max);
+    let limit = warnings
+        .iter()
+        .filter_map(|w| {
+            if let Warning::FirstTraverseUnderTable { limit_mm, .. } = w {
+                Some(*limit_mm)
+            } else {
+                None
+            }
+        })
+        .reduce(f64::min);
     if let (Some(top), Some(limit)) = (top, limit)
         && top > limit
     {
-        let words = format!("no clearance height works: it must be over {} and under {}; lower the part or the stock", at_least(top, unit), at_most(limit, unit));
+        let words = format!(
+            "no clearance height works: it must be over {} and under {}; lower the part or the stock",
+            at_least(top, unit),
+            at_most(limit, unit)
+        );
         for g in out.iter_mut().filter(|g| g.kind.starts_with("first ")) {
             g.remedy = Cow::Owned(words.clone());
         }
@@ -166,17 +248,28 @@ pub(crate) fn group(warnings: &[Warning], turns: &[usize], tool: &Named, unit: U
 /// `None` when nothing but that fact was found: then there is no row.
 pub(crate) fn lead(groups: &[Group]) -> Option<(&Group, Cow<'_, str>)> {
     let first = groups.first().filter(|g| g.kind != FLUTES)?;
-    let flutes = groups.iter().find(|g| g.kind == FLUTES).filter(|_| BODY.iter().any(|k| first.kind.starts_with(k)));
-    Some((first, match flutes {
-        Some(f) => Cow::Owned(format!("{} ({})", first.sentence, f.sentence)),
-        None => Cow::Borrowed(first.sentence.as_str()),
-    }))
+    let flutes = groups
+        .iter()
+        .find(|g| g.kind == FLUTES)
+        .filter(|_| BODY.iter().any(|k| first.kind.starts_with(k)));
+    Some((
+        first,
+        match flutes {
+            Some(f) => Cow::Owned(format!("{} ({})", first.sentence, f.sentence)),
+            None => Cow::Borrowed(first.sentence.as_str()),
+        },
+    ))
 }
 
 /// The places in `warnings` of those on a rapid of the path of `e` that a machine can turn
 /// either way round (#9729), in order.
 fn turns_of(state: &State, e: &Entity, warnings: &[Warning]) -> Vec<usize> {
-    model::with_toolpath(&state.world, e, |tp| (0..warnings.len()).filter(|i| on_a_two_way_turn(&warnings[*i], &tp.path)).collect()).unwrap_or_default()
+    model::with_toolpath(&state.world, e, |tp| {
+        (0..warnings.len())
+            .filter(|i| on_a_two_way_turn(&warnings[*i], &tp.path))
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// What the groups of one operation were built from.
@@ -229,7 +322,8 @@ pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>
         && let Some(hit) = map.get_mut(name)
         && hit.unit == unit
         && hit.tool == tool
-        && (Arc::ptr_eq(&hit.warnings, &warnings) || hit.warnings == warnings && hit.turns == turns_of(state, e, &warnings))
+        && (Arc::ptr_eq(&hit.warnings, &warnings)
+            || hit.warnings == warnings && hit.turns == turns_of(state, e, &warnings))
     {
         // An equal list from a later revision: keep it, so the next frame
         // compares one pointer.
@@ -240,7 +334,16 @@ pub(crate) fn groups_of(state: &State, name: &str, e: &Entity) -> Arc<Vec<Group>
     let turns = turns_of(state, e, &warnings);
     let groups = Arc::new(group(&warnings, &turns, &tool, unit));
     if let Ok(mut map) = cache.by_op.lock() {
-        map.insert(name.to_owned(), Entry { warnings, turns, tool, unit, groups: Arc::clone(&groups) });
+        map.insert(
+            name.to_owned(),
+            Entry {
+                warnings,
+                turns,
+                tool,
+                unit,
+                groups: Arc::clone(&groups),
+            },
+        );
     }
     if let Ok(mut n) = cache.built.lock() {
         *n += 1;

@@ -84,7 +84,12 @@ impl State {
             .clone()
             .or_else(fixture_library::user_dir)
             .map(|d| fixture_library::library_path(&d))
-            .ok_or_else(|| format!("no user fixtures folder (set {} or a home folder)", fixture_library::ENV_VAR))
+            .ok_or_else(|| {
+                format!(
+                    "no user fixtures folder (set {} or a home folder)",
+                    fixture_library::ENV_VAR
+                )
+            })
     }
 
     /// Open the save dialog over `setup`'s fixtures; the selected ones
@@ -93,13 +98,23 @@ impl State {
         let w = &self.world;
         let tagged = fixture::tagged(w, declared(&setup));
         let lone = tagged.len() == 1;
-        let fixtures = tagged.iter().map(|(n, e)| (n.clone(), lone || self.selection.is_selected(w, e))).collect();
-        self.fixture_lib = Some(FixtureLibDialog::Save(SaveFixtureDraft { setup, fixtures, ..Default::default() }));
+        let fixtures = tagged
+            .iter()
+            .map(|(n, e)| (n.clone(), lone || self.selection.is_selected(w, e)))
+            .collect();
+        self.fixture_lib = Some(FixtureLibDialog::Save(SaveFixtureDraft {
+            setup,
+            fixtures,
+            ..Default::default()
+        }));
     }
 
     /// Open the insert dialog over `setup`, listing the library afresh.
     pub fn open_fixture_library_insert(&mut self, setup: String) {
-        let mut draft = InsertFixtureDraft { setup, ..Default::default() };
+        let mut draft = InsertFixtureDraft {
+            setup,
+            ..Default::default()
+        };
         let unread = self.reload_library_rows(&mut draft);
         self.fixture_lib = Some(FixtureLibDialog::Insert(draft));
         self.fixture_reason(unread, "library not read");
@@ -118,12 +133,18 @@ impl State {
     /// Reads the library into the rows. Returns the reason of a failed read.
     fn reload_library_rows(&self, draft: &mut InsertFixtureDraft) -> Option<String> {
         let mut unread = None;
-        let read = self.fixture_library_path().and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()));
+        let read = self
+            .fixture_library_path()
+            .and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()));
         match read {
             Ok(lib) => {
                 draft.rows = lib
                     .into_iter()
-                    .map(|e| LibraryRow { name: e.name, note: e.note, facets: e.facets.len() })
+                    .map(|e| LibraryRow {
+                        name: e.name,
+                        note: e.note,
+                        facets: e.facets.len(),
+                    })
                     .collect();
                 draft.error = None;
             }
@@ -133,7 +154,11 @@ impl State {
                 unread = Some(err);
             }
         }
-        if !draft.selected.as_ref().is_some_and(|s| draft.rows.iter().any(|r| &r.name == s)) {
+        if !draft
+            .selected
+            .as_ref()
+            .is_some_and(|s| draft.rows.iter().any(|r| &r.name == s))
+        {
             draft.selected = draft.rows.first().map(|r| r.name.clone());
         }
         unread
@@ -146,13 +171,25 @@ impl State {
         let Some(FixtureLibDialog::Save(draft)) = self.fixture_lib.as_ref() else {
             return;
         };
-        let names: Vec<String> = draft.fixtures.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
+        let names: Vec<String> = draft
+            .fixtures
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(n, _)| n.clone())
+            .collect();
         let entries = if names.is_empty() {
             Err("check a fixture to save".to_owned())
         } else {
             names
                 .iter()
-                .map(|n| fixture_library::entry_from_model(&self.world, n, draft.datum, Some(draft.note.as_str())))
+                .map(|n| {
+                    fixture_library::entry_from_model(
+                        &self.world,
+                        n,
+                        draft.datum,
+                        Some(draft.note.as_str()),
+                    )
+                })
                 .collect::<Result<Vec<_>, _>>()
         };
         let outcome = entries.and_then(|entries| {
@@ -229,14 +266,22 @@ impl State {
                 return;
             }
         };
-        let pick = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
+        let pick = Location {
+            pos: Point3::new(pos[0], pos[1], pos[2]),
+            rot,
+        };
         let planned = self
             .fixture_library_path()
             .and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()))
             .and_then(|lib| {
-                lib.into_iter().find(|e| e.name == entry).ok_or_else(|| format!("no fixture '{entry}' in the library"))
+                lib.into_iter()
+                    .find(|e| e.name == entry)
+                    .ok_or_else(|| format!("no fixture '{entry}' in the library"))
             })
-            .and_then(|e| InsertFixture::new(&self.world, &e, setup.as_deref(), pick).map_err(|e| e.to_string()));
+            .and_then(|e| {
+                InsertFixture::new(&self.world, &e, setup.as_deref(), pick)
+                    .map_err(|e| e.to_string())
+            });
         match planned {
             Ok(command) => {
                 let name = command.name().to_owned();
@@ -250,7 +295,11 @@ impl State {
                 if let Some(FixtureLibDialog::Insert(d)) = self.fixture_lib.as_mut() {
                     d.error = Some(word_line("fixture not inserted"));
                 }
-                self.fail(FIXTURE_AREA, "fixture not inserted", format!("fixture '{entry}': {err}"));
+                self.fail(
+                    FIXTURE_AREA,
+                    "fixture not inserted",
+                    format!("fixture '{entry}': {err}"),
+                );
             }
         }
     }

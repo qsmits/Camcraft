@@ -81,7 +81,9 @@ pub(crate) fn arc_extremes(m: &Move) -> Vec<[f64; 3]> {
             }
             let frac = if degenerate { 0.0 } else { t / sweep };
             let w = w0 + (w1 - w0) * frac;
-            let p = arc.plane.point(cu + r * theta.cos(), cv + r * theta.sin(), w);
+            let p = arc
+                .plane
+                .point(cu + r * theta.cos(), cv + r * theta.sin(), w);
             p.is_finite().then(|| to_arr(p))
         })
         .collect()
@@ -92,8 +94,16 @@ pub(crate) fn seg_dist(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let w = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
     let len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    let t = if len2 > 0.0 && len2.is_finite() { ((w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / len2).clamp(0.0, 1.0) } else { 0.0 };
-    let q = [a[0] + d[0] * t - p[0], a[1] + d[1] * t - p[1], a[2] + d[2] * t - p[2]];
+    let t = if len2 > 0.0 && len2.is_finite() {
+        ((w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let q = [
+        a[0] + d[0] * t - p[0],
+        a[1] + d[1] * t - p[1],
+        a[2] + d[2] * t - p[2],
+    ];
     let dist = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
     if dist.is_finite() {
         dist

@@ -16,11 +16,19 @@ const CTRL: Modifiers = Modifiers::CTRL;
 const ALT: Modifiers = Modifiers::ALT;
 
 fn shift_alt() -> Modifiers {
-    Modifiers { shift: true, alt: true, ..Modifiers::NONE }
+    Modifiers {
+        shift: true,
+        alt: true,
+        ..Modifiers::NONE
+    }
 }
 
 fn shift_ctrl() -> Modifiers {
-    Modifiers { shift: true, ctrl: true, ..Modifiers::NONE }
+    Modifiers {
+        shift: true,
+        ctrl: true,
+        ..Modifiers::NONE
+    }
 }
 
 /// A shell with the mapping `id` chosen.
@@ -32,9 +40,20 @@ fn harness_with(id: &str) -> Harness<'static, ShellUi> {
 }
 
 /// A press or release of `b` at `p` with `m` held, as the window sends it.
-fn button_mods(h: &mut Harness<'static, ShellUi>, b: egui::PointerButton, p: egui::Pos2, pressed: bool, m: Modifiers) {
+fn button_mods(
+    h: &mut Harness<'static, ShellUi>,
+    b: egui::PointerButton,
+    p: egui::Pos2,
+    pressed: bool,
+    m: Modifiers,
+) {
     h.input_mut().events.push(Event::ModifiersChanged(m));
-    h.input_mut().events.push(Event::PointerButton { pos: p, button: b, pressed, modifiers: m });
+    h.input_mut().events.push(Event::PointerButton {
+        pos: p,
+        button: b,
+        pressed,
+        modifiers: m,
+    });
     h.run();
 }
 
@@ -61,7 +80,12 @@ fn reading(h: &Harness<'static, ShellUi>) -> (f64, [f64; 3], f64) {
 
 /// Drag `b` with `m` held across the view; the drag mode and the camera's
 /// change must both be `want`, and nothing is picked or queued.
-fn drag_is(h: &mut Harness<'static, ShellUi>, b: egui::PointerButton, m: Modifiers, want: Option<DragMode>) {
+fn drag_is(
+    h: &mut Harness<'static, ShellUi>,
+    b: egui::PointerButton,
+    m: Modifiers,
+    want: Option<DragMode>,
+) {
     let c = vp_center(h.state());
     let status0 = h.state().state.status.clone();
     set_pos(h, c);
@@ -72,14 +96,21 @@ fn drag_is(h: &mut Harness<'static, ShellUi>, b: egui::PointerButton, m: Modifie
     h.run();
     let id = h.state().state.mouse_mapping.clone();
     assert_eq!(h.state().state.drag, want, "{id:?}: {b:?} with {m:?}");
-    assert_eq!(moved(h, &before), want, "{id:?}: the camera for {b:?} with {m:?}");
+    assert_eq!(
+        moved(h, &before),
+        want,
+        "{id:?}: the camera for {b:?} with {m:?}"
+    );
     button_mods(h, b, to, false, m);
     h.input_mut().events.push(Event::ModifiersChanged(NONE));
     h.run_steps(2);
     let st = &h.state().state;
     assert_eq!(st.drag, None, "{id:?}: the release ends the drag");
     assert_eq!(st.status, status0, "{id:?}: a camera drag is no pick");
-    assert!(st.pending.is_empty(), "{id:?}: camera drags are not commands");
+    assert!(
+        st.pending.is_empty(),
+        "{id:?}: camera drags are not commands"
+    );
 }
 
 /// Each row: the button, the keys held and what the drag must do.
@@ -97,30 +128,70 @@ use DragMode::{Orbit, Pan, Zoom};
 
 #[test]
 fn preset_camcraft() {
-    check("camcraft", &[(Middle, NONE, Some(Orbit)), (Middle, SHIFT, Some(Orbit)), (Secondary, NONE, Some(Pan)), (Primary, NONE, Some(Orbit))]);
+    check(
+        "camcraft",
+        &[
+            (Middle, NONE, Some(Orbit)),
+            (Middle, SHIFT, Some(Orbit)),
+            (Secondary, NONE, Some(Pan)),
+            (Primary, NONE, Some(Orbit)),
+        ],
+    );
 }
 
 #[test]
 fn preset_fusion() {
     // #7559: no operation is open here, so a plain left drag draws no box
     // and, in a mapping shared with SolidCraft, moves no camera.
-    check("fusion", &[(Middle, NONE, Some(Pan)), (Middle, SHIFT, Some(Orbit)), (Middle, shift_ctrl(), Some(Zoom)), (Secondary, NONE, Some(Orbit)), (Primary, NONE, None)]);
+    check(
+        "fusion",
+        &[
+            (Middle, NONE, Some(Pan)),
+            (Middle, SHIFT, Some(Orbit)),
+            (Middle, shift_ctrl(), Some(Zoom)),
+            (Secondary, NONE, Some(Orbit)),
+            (Primary, NONE, None),
+        ],
+    );
 }
 
 #[test]
 fn preset_right_drag_orbit() {
-    check("right-drag-orbit", &[(Secondary, NONE, Some(Orbit)), (Secondary, CTRL, Some(Pan)), (Middle, NONE, Some(Pan))]);
+    check(
+        "right-drag-orbit",
+        &[
+            (Secondary, NONE, Some(Orbit)),
+            (Secondary, CTRL, Some(Pan)),
+            (Middle, NONE, Some(Pan)),
+        ],
+    );
 }
 
 #[test]
 fn preset_solidworks() {
-    check("solidworks", &[(Middle, NONE, Some(Orbit)), (Middle, CTRL, Some(Pan)), (Middle, SHIFT, Some(Zoom)), (Secondary, NONE, Some(Orbit))]);
+    check(
+        "solidworks",
+        &[
+            (Middle, NONE, Some(Orbit)),
+            (Middle, CTRL, Some(Pan)),
+            (Middle, SHIFT, Some(Zoom)),
+            (Secondary, NONE, Some(Orbit)),
+        ],
+    );
 }
 
 /// Creo zooms in on a downward drag: the opposite of SolidWorks' Shift+middle.
 #[test]
 fn preset_creo() {
-    check("creo", &[(Middle, NONE, Some(Orbit)), (Middle, SHIFT, Some(Pan)), (Middle, CTRL, Some(Zoom)), (Secondary, NONE, None)]);
+    check(
+        "creo",
+        &[
+            (Middle, NONE, Some(Orbit)),
+            (Middle, SHIFT, Some(Pan)),
+            (Middle, CTRL, Some(Zoom)),
+            (Secondary, NONE, None),
+        ],
+    );
     let down = |id: &str, m: Modifiers| {
         let mut h = harness_with(id);
         let c = vp_center(h.state());
@@ -134,26 +205,53 @@ fn preset_creo() {
     };
     let (creo, solidworks) = (down("creo", CTRL), down("solidworks", SHIFT));
     assert!(creo != 0.0 && solidworks != 0.0, "both drags zoom");
-    assert!(creo.signum() != solidworks.signum(), "Creo's drag zoom runs the other way: {creo} vs {solidworks}");
+    assert!(
+        creo.signum() != solidworks.signum(),
+        "Creo's drag zoom runs the other way: {creo} vs {solidworks}"
+    );
 }
 
 #[test]
 fn preset_catia() {
-    check("catia", &[(Middle, NONE, Some(Pan)), (Middle, SHIFT, Some(Orbit)), (Middle, CTRL, Some(Zoom)), (Secondary, NONE, None)]);
+    check(
+        "catia",
+        &[
+            (Middle, NONE, Some(Pan)),
+            (Middle, SHIFT, Some(Orbit)),
+            (Middle, CTRL, Some(Zoom)),
+            (Secondary, NONE, None),
+        ],
+    );
     // Middle pans; holding left too orbits; letting left go with middle still down zooms.
     chord("catia", Primary, &[Some(Pan), Some(Orbit), Some(Zoom)]);
 }
 
 #[test]
 fn preset_nx() {
-    check("nx", &[(Middle, NONE, Some(Orbit)), (Middle, SHIFT, Some(Pan)), (Middle, CTRL, Some(Zoom)), (Secondary, NONE, None)]);
+    check(
+        "nx",
+        &[
+            (Middle, NONE, Some(Orbit)),
+            (Middle, SHIFT, Some(Pan)),
+            (Middle, CTRL, Some(Zoom)),
+            (Secondary, NONE, None),
+        ],
+    );
     chord("nx", Secondary, &[Some(Orbit), Some(Pan), Some(Orbit)]);
     chord("nx", Primary, &[Some(Orbit), Some(Zoom), Some(Orbit)]);
 }
 
 #[test]
 fn preset_inventor() {
-    check("inventor", &[(Middle, NONE, Some(Pan)), (Middle, SHIFT, Some(Orbit)), (Middle, CTRL, Some(Zoom)), (Secondary, NONE, Some(Orbit))]);
+    check(
+        "inventor",
+        &[
+            (Middle, NONE, Some(Pan)),
+            (Middle, SHIFT, Some(Orbit)),
+            (Middle, CTRL, Some(Zoom)),
+            (Secondary, NONE, Some(Orbit)),
+        ],
+    );
 }
 
 #[test]
@@ -173,27 +271,63 @@ fn preset_alias() {
 
 #[test]
 fn preset_maya() {
-    check("maya", &[(Primary, ALT, Some(Orbit)), (Middle, ALT, Some(Pan)), (Secondary, ALT, Some(Zoom)), (Middle, NONE, Some(Pan)), (Secondary, NONE, None)]);
+    check(
+        "maya",
+        &[
+            (Primary, ALT, Some(Orbit)),
+            (Middle, ALT, Some(Pan)),
+            (Secondary, ALT, Some(Zoom)),
+            (Middle, NONE, Some(Pan)),
+            (Secondary, NONE, None),
+        ],
+    );
 }
 
 #[test]
 fn preset_blender() {
-    check("blender", &[(Middle, NONE, Some(Orbit)), (Middle, SHIFT, Some(Pan)), (Middle, CTRL, Some(Zoom)), (Secondary, NONE, None)]);
+    check(
+        "blender",
+        &[
+            (Middle, NONE, Some(Orbit)),
+            (Middle, SHIFT, Some(Pan)),
+            (Middle, CTRL, Some(Zoom)),
+            (Secondary, NONE, None),
+        ],
+    );
 }
 
 #[test]
 fn preset_tinkercad() {
-    check("tinkercad", &[(Secondary, NONE, Some(Orbit)), (Secondary, SHIFT, Some(Pan)), (Middle, NONE, Some(Pan))]);
+    check(
+        "tinkercad",
+        &[
+            (Secondary, NONE, Some(Orbit)),
+            (Secondary, SHIFT, Some(Pan)),
+            (Middle, NONE, Some(Pan)),
+        ],
+    );
 }
 
 #[test]
 fn preset_openscad() {
-    check("openscad", &[(Primary, NONE, Some(Orbit)), (Secondary, NONE, Some(Pan)), (Middle, NONE, Some(Pan)), (Secondary, SHIFT, Some(Zoom)), (Middle, SHIFT, Some(Zoom))]);
+    check(
+        "openscad",
+        &[
+            (Primary, NONE, Some(Orbit)),
+            (Secondary, NONE, Some(Pan)),
+            (Middle, NONE, Some(Pan)),
+            (Secondary, SHIFT, Some(Zoom)),
+            (Middle, SHIFT, Some(Zoom)),
+        ],
+    );
 }
 
 #[test]
 fn preset_freecad() {
-    check("freecad", &[(Middle, NONE, Some(Pan)), (Secondary, NONE, None)]);
+    check(
+        "freecad",
+        &[(Middle, NONE, Some(Pan)), (Secondary, NONE, None)],
+    );
     chord("freecad", Secondary, &[Some(Pan), Some(Orbit), Some(Pan)]);
     chord("freecad", Primary, &[Some(Pan), Some(Orbit), Some(Pan)]);
 }
@@ -203,7 +337,14 @@ fn preset_hfss() {
     // #7559: a plain left drag moves no camera in a mapping shared with
     // SolidCraft ("A plain left drag still selects" in SolidCraft's own
     // HFSS test). Before #7559 it orbited by CamCraft's old fallback.
-    check("hfss", &[(Primary, ALT, Some(Pan)), (Primary, shift_alt(), Some(Zoom)), (Primary, NONE, None)]);
+    check(
+        "hfss",
+        &[
+            (Primary, ALT, Some(Pan)),
+            (Primary, shift_alt(), Some(Zoom)),
+            (Primary, NONE, None),
+        ],
+    );
 }
 
 /// A middle drag, then `other` held too, then `other` let go with the
@@ -221,10 +362,18 @@ fn chord(id: &str, other: egui::PointerButton, want: &[Option<DragMode>; 3]) {
     let before = reading(&h);
     set_pos(&mut h, c + egui::vec2(30.0, 12.0));
     assert_eq!(h.state().state.drag, want[1], "{id}: middle + {other:?}");
-    assert_eq!(moved(&h, &before), want[1], "{id}: the camera for middle + {other:?}");
+    assert_eq!(
+        moved(&h, &before),
+        want[1],
+        "{id}: the camera for middle + {other:?}"
+    );
     button_mods(&mut h, other, c + egui::vec2(30.0, 12.0), false, NONE);
     set_pos(&mut h, c + egui::vec2(40.0, 20.0));
-    assert_eq!(h.state().state.drag, want[2], "{id}: {other:?} let go, middle still down");
+    assert_eq!(
+        h.state().state.drag,
+        want[2],
+        "{id}: {other:?} let go, middle still down"
+    );
     button_mods(&mut h, Middle, c + egui::vec2(40.0, 20.0), false, NONE);
     h.run_steps(2);
     let st = &h.state().state;
@@ -241,15 +390,43 @@ fn every_preset_has_a_test_and_the_default_is_camcraft() {
     assert_eq!(
         ids,
         [
-            "camcraft", "fusion", "right-drag-orbit", "solidworks", "creo", "catia", "nx", "inventor", "alias", "maya",
-            "blender", "tinkercad", "openscad", "freecad", "hfss"
+            "camcraft",
+            "fusion",
+            "right-drag-orbit",
+            "solidworks",
+            "creo",
+            "catia",
+            "nx",
+            "inventor",
+            "alias",
+            "maya",
+            "blender",
+            "tinkercad",
+            "openscad",
+            "freecad",
+            "hfss"
         ]
     );
-    assert_eq!(DEFAULT_PRESET, "camcraft", "option a of #7549 until the maintainer answers");
+    assert_eq!(
+        DEFAULT_PRESET, "camcraft",
+        "option a of #7549 until the maintainer answers"
+    );
     assert_eq!(nav_presets::preset(None).id, DEFAULT_PRESET);
-    assert_eq!(nav_presets::preset(Some("no-such-mapping")).id, DEFAULT_PRESET);
-    assert_eq!(nav_presets::checked(Some("no-such-mapping".into())).0, None, "an unknown id is the default");
-    assert!(nav_presets::checked(Some("no-such-mapping".into())).1.is_some(), "and it is named");
+    assert_eq!(
+        nav_presets::preset(Some("no-such-mapping")).id,
+        DEFAULT_PRESET
+    );
+    assert_eq!(
+        nav_presets::checked(Some("no-such-mapping".into())).0,
+        None,
+        "an unknown id is the default"
+    );
+    assert!(
+        nav_presets::checked(Some("no-such-mapping".into()))
+            .1
+            .is_some(),
+        "and it is named"
+    );
 }
 
 /// The viewport's hint line names what the buttons do in the mapping in
@@ -262,15 +439,30 @@ fn the_hint_line_reads_the_mapping() {
         ("camcraft", LEGEND),
         // #7559: in a mapping shared with SolidCraft a plain left drag draws
         // the pick box, so the line says "box" there.
-        ("fusion", "Mouse: left pick/box · middle pan · right orbit · wheel zoom · F fit"),
-        ("blender", "Mouse: left pick/box · middle orbit · wheel zoom · F fit"),
+        (
+            "fusion",
+            "Mouse: left pick/box · middle pan · right orbit · wheel zoom · F fit",
+        ),
+        (
+            "blender",
+            "Mouse: left pick/box · middle orbit · wheel zoom · F fit",
+        ),
         ("hfss", "Mouse: left pick/box · wheel zoom · F fit"),
-        ("openscad", "Mouse: left pick/orbit · middle pan · right pan · wheel zoom · F fit"),
+        (
+            "openscad",
+            "Mouse: left pick/orbit · middle pan · right pan · wheel zoom · F fit",
+        ),
     ] {
         let h = harness_with(id);
         let texts = painted(&h);
-        assert!(texts.iter().any(|(t, _)| t == want), "{id}: the hint line paints {want:?}");
-        assert!(id == "camcraft" || !texts.iter().any(|(t, _)| t == LEGEND), "{id}: not the default's line");
+        assert!(
+            texts.iter().any(|(t, _)| t == want),
+            "{id}: the hint line paints {want:?}"
+        );
+        assert!(
+            id == "camcraft" || !texts.iter().any(|(t, _)| t == LEGEND),
+            "{id}: not the default's line"
+        );
     }
 }
 
@@ -290,8 +482,14 @@ fn a_latched_tool_still_owns_every_button() {
 fn the_mapping_round_trips_through_the_preferences_file() {
     use camcraft_app::prefs::ViewPrefs;
     let default = ViewPrefs::default().to_json();
-    assert!(!default.contains("mouseMapping"), "no key until the person chooses");
-    let chosen = ViewPrefs { mouse_mapping: Some("fusion".into()), ..ViewPrefs::default() };
+    assert!(
+        !default.contains("mouseMapping"),
+        "no key until the person chooses"
+    );
+    let chosen = ViewPrefs {
+        mouse_mapping: Some("fusion".into()),
+        ..ViewPrefs::default()
+    };
     let text = chosen.to_json();
     assert!(text.contains("\"mouseMapping\": \"fusion\""), "{text}");
     let (back, notes) = ViewPrefs::from_json(&text).expect("the file reads back");

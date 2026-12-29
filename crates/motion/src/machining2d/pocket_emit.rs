@@ -11,20 +11,23 @@ use crate::machining3d::LevelSeam;
 
 use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
-use super::blend_cross::{Bans, Blend, post_blended_crossing_free, round_walks};
 use super::arc_proof::{ProofTally, fit_proved};
 use super::arc_side::ring_fit;
 use super::arcs::{ARC_FIT_TOL, Seg};
+use super::blend_cross::{Bans, Blend, post_blended_crossing_free, round_walks};
 use super::corner_relief::ResolvedRelief;
 use super::corner_relief_spur::inject_relief_spurs;
+use super::equal_steps::cut_levels_for;
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::corner_arc_radius;
-use super::equal_steps::cut_levels_for;
-use super::{level_walks::level_walks, levels::{Cert, Motion}};
 use super::pocket::{PocketParams, PocketStrategy};
 use super::pocket_hsm::EntryRoom;
 use super::predrilled::PreHole;
+use super::{
+    level_walks::level_walks,
+    levels::{Cert, Motion},
+};
 
 /// Pre-planned XY cutter-center passes and entry/link certification areas.
 pub(super) struct PocketWalks<'a> {
@@ -94,7 +97,12 @@ pub(super) fn emit_pocket_passes(
     );
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     // #3325: the picks seat the rings last, so no re-seat above moves them.
-    super::offset_picks::seat(&seam, &mut passes, zs.first().copied().unwrap_or(p.bottom_z), p.tool_diameter)?;
+    super::offset_picks::seat(
+        &seam,
+        &mut passes,
+        zs.first().copied().unwrap_or(p.bottom_z),
+        p.tool_diameter,
+    )?;
     let fit = match strategy {
         PocketStrategy::Zigzag | PocketStrategy::Auto => None,
         PocketStrategy::Waterline | PocketStrategy::OffsetRings => Some(ARC_FIT_TOL),
@@ -111,40 +119,59 @@ pub(super) fn emit_pocket_passes(
         }
     };
     let helix_r = room.as_ref().map_or(p.helix_radius, |e| e.helix_r);
-    let motion = Motion::new(p.clearance_z, p.retract_z, super::ring_feed::ring_feed(&mut b, p, strategy), p.plunge_feed)
-        .with_entry(p.entry, helix_r)
-        .with_arc_radius(p.tool_diameter)
-        .with_pocket_links(p.links, helix_r)
-        .with_top(p.links.approach.entry_top(p.top_z))
-        .with_xy_arc(p.links.approach.arc_xy)
-        .with_microlift(joins)
-        .with_feed_scales(feed_scales)
-        .with_holes(holes)
-        .with_solid_restart()
-        .with_cleared_links(cleared_links)
-        .with_ring_links(ring_links)
-        .with_air(air)
-        .with_stock_footprint(stock_footprint);
+    let motion = Motion::new(
+        p.clearance_z,
+        p.retract_z,
+        super::ring_feed::ring_feed(&mut b, p, strategy),
+        p.plunge_feed,
+    )
+    .with_entry(p.entry, helix_r)
+    .with_arc_radius(p.tool_diameter)
+    .with_pocket_links(p.links, helix_r)
+    .with_top(p.links.approach.entry_top(p.top_z))
+    .with_xy_arc(p.links.approach.arc_xy)
+    .with_microlift(joins)
+    .with_feed_scales(feed_scales)
+    .with_holes(holes)
+    .with_solid_restart()
+    .with_cleared_links(cleared_links)
+    .with_ring_links(ring_links)
+    .with_air(air)
+    .with_stock_footprint(stock_footprint);
     // #2032: the cleared approach stays a line, so the ring's arc fit cannot bow across the ring.
-    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|pass| {
-        if entry_area.is_some() && pass.len() > 2 {
-            let mut segs = fit_pass(&pass[1..], tol);
-            segs.insert(0, Seg::Line(vec![pass[1]]));
-            segs
-        } else {
-            fit_pass(pass, tol)
-        }
-    }).collect());
+    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| {
+        passes
+            .iter()
+            .map(|pass| {
+                if entry_area.is_some() && pass.len() > 2 {
+                    let mut segs = fit_pass(&pass[1..], tol);
+                    segs.insert(0, Seg::Line(vec![pass[1]]));
+                    segs
+                } else {
+                    fit_pass(pass, tol)
+                }
+            })
+            .collect()
+    });
     // #1733: the corner arcs asked for. They round the walks as fitted (a pass with no fit: its own chords).
     let blend = if p.blend_turns {
-        let legal = Legal { region: center, inside: true, air_left: None };
+        let legal = Legal {
+            region: center,
+            inside: true,
+            air_left: None,
+        };
         let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).map_err(GenError::Invalid)?;
         Some(Blend { rho, legal })
     } else {
         None
     };
     let cert = match &room {
-        Some(e) => Cert::Stadium { a: e.seed, b: e.seed, h: e.clear, tess: &e.tess },
+        Some(e) => Cert::Stadium {
+            a: e.seed,
+            b: e.seed,
+            h: e.clear,
+            tess: &e.tess,
+        },
         None => Cert::Region(entry_area.unwrap_or(center)),
     };
     // #3249: a relief that gets no spur is named in a note, not dropped
@@ -156,15 +183,43 @@ pub(super) fn emit_pocket_passes(
     let post = |b: &mut PathBuilder, runs: Option<&[Vec<Seg>]>| {
         let links_cert = Cert::Region(links_center);
         let walked = if corner_reliefs.is_empty() {
-            level_walks(b, &passes, &zs, &motion, runs, Some(&cert), Some(&links_cert))
+            level_walks(
+                b,
+                &passes,
+                &zs,
+                &motion,
+                runs,
+                Some(&cert),
+                Some(&links_cert),
+            )
         } else {
             let mut passes_r = passes.clone();
             let mut runs_r = runs.map(<[Vec<Seg>]>::to_vec);
-            inject_relief_spurs(&mut passes_r, &mut runs_r, center, corner_reliefs, &mut relief_misses.borrow_mut());
-            level_walks(b, &passes_r, &zs, &motion, runs_r.as_deref(), Some(&cert), Some(&links_cert))
+            inject_relief_spurs(
+                &mut passes_r,
+                &mut runs_r,
+                center,
+                corner_reliefs,
+                &mut relief_misses.borrow_mut(),
+            );
+            level_walks(
+                b,
+                &passes_r,
+                &zs,
+                &motion,
+                runs_r.as_deref(),
+                Some(&cert),
+                Some(&links_cert),
+            )
         };
         match walked {
-            Ok(last_mat_top) => crate::fed_retract::lift_approach(b, p.clearance_z, last_mat_top, motion.hop_z, &p.links.approach),
+            Ok(last_mat_top) => crate::fed_retract::lift_approach(
+                b,
+                p.clearance_z,
+                last_mat_top,
+                motion.hop_z,
+                &p.links.approach,
+            ),
             Err(e) => cancelled.set(Some(e)),
         }
     };
@@ -190,8 +245,12 @@ pub(super) fn emit_pocket_passes(
     }
     let mut path = match (blend, fitted) {
         (Some(blend), fitted) => {
-            let base = fitted
-                .unwrap_or_else(|| passes.iter().map(|pass| vec![Seg::Line(pass.get(1..).unwrap_or(&[]).to_vec())]).collect());
+            let base = fitted.unwrap_or_else(|| {
+                passes
+                    .iter()
+                    .map(|pass| vec![Seg::Line(pass.get(1..).unwrap_or(&[]).to_vec())])
+                    .collect()
+            });
             if hold_fitted {
                 // #2317: the law on the rounded walks, one corner arc
                 // at a time - a crossing never costs a pass its arcs.
@@ -360,8 +419,12 @@ mod tests {
             }
         }
         pass.push(pass[0]);
-        let Ok(ring) = Loop::new(loop_pts) else { panic!("loop") };
-        let Ok(center) = Region::new(vec![ring]) else { panic!("region") };
+        let Ok(ring) = Loop::new(loop_pts) else {
+            panic!("loop")
+        };
+        let Ok(center) = Region::new(vec![ring]) else {
+            panic!("region")
+        };
         let pp = PocketParams {
             tool_diameter: 8.0,
             stepover: 3.0,
@@ -408,6 +471,9 @@ mod tests {
             panic!("emit_pocket_passes")
         };
         let crossed = crate::verify::crossed_pairs(&path, ARC_FIT_TOL);
-        assert!(crossed.is_empty(), "OffsetRings fitted arcs must never cross: {crossed:?}");
+        assert!(
+            crossed.is_empty(),
+            "OffsetRings fitted arcs must never cross: {crossed:?}"
+        );
     }
 }

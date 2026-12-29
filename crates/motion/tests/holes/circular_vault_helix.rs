@@ -22,7 +22,12 @@ const HALF: f64 = 25.0;
 /// (stepdown, Bottom Z) with Top Z 0.
 const DEPTHS: [(f64, f64); 4] = [(2.0, -12.0), (3.0, -12.0), (3.0, -18.0), (4.0, -18.0)];
 
-fn vault(center: Point2, order: PassStart, helix: f64, (step, bottom): (f64, f64)) -> CircularParams {
+fn vault(
+    center: Point2,
+    order: PassStart,
+    helix: f64,
+    (step, bottom): (f64, f64),
+) -> CircularParams {
     let mut links = Links::PLANAR;
     links.approach.plunge_height = 5.0;
     CircularParams {
@@ -49,7 +54,16 @@ fn vault(center: Point2, order: PassStart, helix: f64, (step, bottom): (f64, f64
 
 fn block(c: Point2) -> Region {
     let q = |x: f64, y: f64| Point2::new(c.x + x, c.y + y);
-    Region::new(vec![Loop::new(vec![q(-HALF, -HALF), q(HALF, -HALF), q(HALF, HALF), q(-HALF, HALF)]).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(vec![
+            q(-HALF, -HALF),
+            q(HALF, -HALF),
+            q(HALF, HALF),
+            q(-HALF, HALF),
+        ])
+        .unwrap(),
+    ])
+    .unwrap()
 }
 
 /// The deepest bite of a feed in the solid block, 0.05 mm inside the tool
@@ -59,17 +73,27 @@ fn deepest(t: &Toolpath, c: Point2) -> f64 {
     let n = (2.0 * HALF / cell) as usize;
     let mut top = vec![0.0_f64; n * n];
     let mut worst = 0.0_f64;
-    let span = |x: f64| (((x - r + HALF) / cell).floor().max(0.0) as usize)..(((x + r + HALF) / cell).ceil().max(0.0) as usize).min(n);
+    let span = |x: f64| {
+        (((x - r + HALF) / cell).floor().max(0.0) as usize)
+            ..(((x + r + HALF) / cell).ceil().max(0.0) as usize).min(n)
+    };
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         for (a, b) in m.segments3(0.001) {
             let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (a.x + u * (b.x - a.x) - c.x, a.y + u * (b.y - a.y) - c.y, a.z + u * (b.z - a.z));
+                let (px, py, pz) = (
+                    a.x + u * (b.x - a.x) - c.x,
+                    a.y + u * (b.y - a.y) - c.y,
+                    a.z + u * (b.z - a.z),
+                );
                 for j in span(py) {
                     for i in span(px) {
-                        let (cx, cy) = ((i as f64 + 0.5) * cell - HALF, (j as f64 + 0.5) * cell - HALF);
+                        let (cx, cy) = (
+                            (i as f64 + 0.5) * cell - HALF,
+                            (j as f64 + 0.5) * cell - HALF,
+                        );
                         let h = &mut top[j * n + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
                             worst = worst.max(*h - pz);
@@ -89,16 +113,24 @@ fn refused(c: Point2, order: PassStart) -> Vec<(f64, f64, f64)> {
     let mut out = Vec::new();
     for helix in [2.0, 2.5, 3.0, 4.0] {
         for (step, bottom) in DEPTHS {
-            let label = format!("center {c:?}, {order:?}, helix {helix}, stepdown {step}, bottom {bottom}");
+            let label =
+                format!("center {c:?}, {order:?}, helix {helix}, stepdown {step}, bottom {bottom}");
             match circular(&block(c), &vault(c, order, helix, (step, bottom))) {
                 Ok(t) => {
                     let d = deepest(&t, c);
                     assert!(d > 1.0, "{label}: the path cuts the block");
-                    assert!(d <= step + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.notes);
+                    assert!(
+                        d <= step + 1e-3,
+                        "{label}: {d:.3} mm deep; notes {:?}",
+                        t.notes
+                    );
                 }
                 Err(why) => {
                     let why = format!("{why:?}");
-                    assert!(why.contains("crosses the descent of an earlier ring"), "{label}: {why:.300}");
+                    assert!(
+                        why.contains("crosses the descent of an earlier ring"),
+                        "{label}: {why:.300}"
+                    );
                     out.push((helix, step, bottom));
                 }
             }
@@ -121,9 +153,18 @@ fn each_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     // rings meet: (3, 3, -18) of the first list and (4, 2, -12), (4, 3, -12) of
     // the second one are planned now. (3, 4, -18) and (4, 2, -12) of the first
     // list are refused now.
-    let got = [refused(y, PassStart::Outside), refused(y, PassStart::Inside), refused(both_off, PassStart::Outside)];
+    let got = [
+        refused(y, PassStart::Outside),
+        refused(y, PassStart::Inside),
+        refused(both_off, PassStart::Outside),
+    ];
     let want = [
-        vec![(3.0, 4.0, -18.0), (4.0, 2.0, -12.0), (4.0, 3.0, -12.0), (4.0, 3.0, -18.0)],
+        vec![
+            (3.0, 4.0, -18.0),
+            (4.0, 2.0, -12.0),
+            (4.0, 3.0, -12.0),
+            (4.0, 3.0, -18.0),
+        ],
         vec![(3.0, 3.0, -12.0), (3.0, 3.0, -18.0), (4.0, 4.0, -18.0)],
         vec![(2.5, 4.0, -18.0), (4.0, 2.0, -12.0)],
     ];

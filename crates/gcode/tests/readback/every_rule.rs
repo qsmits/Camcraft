@@ -3,13 +3,18 @@
 use camcraft_gcode::readback::RuleId;
 
 use super::two_ops::{hole, slot, two_ops};
-use super::{assert_all_pass, fanuc_contour_inch, fanuc_drill, fanuc_pocket, linuxcnc_contour, WIDE};
+use super::{
+    WIDE, assert_all_pass, fanuc_contour_inch, fanuc_drill, fanuc_pocket, linuxcnc_contour,
+};
 
 #[test]
 fn the_clean_fanuc_pocket_passes_every_rule() {
     let r = fanuc_pocket().with_travel(WIDE).run();
     assert_all_pass(&r);
-    assert!(r.status(RuleId::PathTolerance).is_none(), "the rule the input leaves out");
+    assert!(
+        r.status(RuleId::PathTolerance).is_none(),
+        "the rule the input leaves out"
+    );
 }
 
 #[test]
@@ -19,7 +24,10 @@ fn the_clean_fanuc_drilling_passes_every_rule() {
 
 #[test]
 fn the_clean_linuxcnc_contour_passes_every_rule() {
-    let r = linuxcnc_contour().with_travel(WIDE).with_tolerance(Some(0.05), true).run();
+    let r = linuxcnc_contour()
+        .with_travel(WIDE)
+        .with_tolerance(Some(0.05), true)
+        .run();
     assert_all_pass(&r);
     assert_eq!(r.checks.len(), RuleId::ALL.len(), "every rule is judged");
 }

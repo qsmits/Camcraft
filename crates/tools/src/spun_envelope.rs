@@ -179,8 +179,12 @@ mod tests {
                 r: 10.0 + k as f64 * 0.5,
             })
             .collect();
-        assert!(SpunProfile::from_bands(&bands).is_none(), "naive from_bands hits MAX_POINTS");
-        let spun = SpunProfile::conservative_from_bands(&bands).expect("conservative merge succeeds");
+        assert!(
+            SpunProfile::from_bands(&bands).is_none(),
+            "naive from_bands hits MAX_POINTS"
+        );
+        let spun =
+            SpunProfile::conservative_from_bands(&bands).expect("conservative merge succeeds");
         assert!(spun.points().len() <= MAX_POINTS);
         let out_bands = spun.bands();
         for b in &bands {

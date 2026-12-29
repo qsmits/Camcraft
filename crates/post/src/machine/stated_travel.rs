@@ -10,9 +10,16 @@ use serde_json::Value;
 /// `max > min` read `Some`. Two numbers with `max <= min` (`0..0` or an
 /// inverted range) are a refusal that names `who`, because a stated limit
 /// that the checks skip would pass a move beyond it.
-pub(super) fn stated_travel(who: &str, t: Option<&Value>, scale: f64) -> Result<Option<(f64, f64)>, String> {
+pub(super) fn stated_travel(
+    who: &str,
+    t: Option<&Value>,
+    scale: f64,
+) -> Result<Option<(f64, f64)>, String> {
     let Some(t) = t else { return Ok(None) };
-    let (Some(lo), Some(hi)) = (t.get("min").and_then(Value::as_f64), t.get("max").and_then(Value::as_f64)) else {
+    let (Some(lo), Some(hi)) = (
+        t.get("min").and_then(Value::as_f64),
+        t.get("max").and_then(Value::as_f64),
+    ) else {
         return Ok(None);
     };
     if !lo.is_finite() || !hi.is_finite() {
@@ -31,11 +38,19 @@ pub(super) fn stated_travel(who: &str, t: Option<&Value>, scale: f64) -> Result<
 /// (scaled to mm). Zero, a negative or a non-finite number is a refusal that
 /// names `who`: a stated limit that the checks skip would pass a program
 /// that the slide cannot reach.
-pub(super) fn stated_stroke(who: &str, s: Option<&Value>, scale: f64) -> Result<Option<f64>, String> {
-    let Some(v) = s.filter(|v| !v.is_null()) else { return Ok(None) };
+pub(super) fn stated_stroke(
+    who: &str,
+    s: Option<&Value>,
+    scale: f64,
+) -> Result<Option<f64>, String> {
+    let Some(v) = s.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
     match v.as_f64() {
         Some(x) if x.is_finite() && x > 0.0 => Ok(Some(x * scale)),
-        _ => Err(format!("machine file: axis {who} stroke {v} must be a number above zero")),
+        _ => Err(format!(
+            "machine file: axis {who} stroke {v} must be a number above zero"
+        )),
     }
 }
 
@@ -64,7 +79,10 @@ mod tests {
     fn a_zero_or_inverted_travel_is_refused_and_names_the_axis() {
         for (lo, hi) in [(0.0, 0.0), (400.0, 0.0), (5.0, 5.0)] {
             let e = parse_mch(&flat(lo, hi)).expect_err("a travel with max <= min must be refused");
-            assert!(e.contains("axis X") && e.contains("not a range"), "{lo}..{hi}: {e}");
+            assert!(
+                e.contains("axis X") && e.contains("not a range"),
+                "{lo}..{hi}: {e}"
+            );
         }
     }
 
@@ -73,13 +91,20 @@ mod tests {
         let m = parse_mch(&flat(0.0, 400.0)).expect("a proper travel parses");
         assert_eq!(m.axis(0).and_then(|a| a.travel), Some((0.0, 400.0)));
         assert_eq!(stated_travel("X", None, 1.0), Ok(None));
-        assert_eq!(stated_travel("X", Some(&json!({ "min": 1.0 })), 1.0), Ok(None));
-        assert_eq!(stated_travel("X", Some(&json!({ "min": 0.0, "max": 2.0 })), 25.4), Ok(Some((0.0, 50.8))));
+        assert_eq!(
+            stated_travel("X", Some(&json!({ "min": 1.0 })), 1.0),
+            Ok(None)
+        );
+        assert_eq!(
+            stated_travel("X", Some(&json!({ "min": 0.0, "max": 2.0 })), 25.4),
+            Ok(Some((0.0, 50.8)))
+        );
     }
 
     #[test]
     fn the_part_tree_reader_refuses_the_same_travel() {
-        let e = crate::machine::tree::parse_mch_tree(&flat(0.0, 0.0)).expect_err("tree reader must refuse");
+        let e = crate::machine::tree::parse_mch_tree(&flat(0.0, 0.0))
+            .expect_err("tree reader must refuse");
         assert!(e.contains("axis x") && e.contains("not a range"), "{e}");
     }
 
@@ -87,7 +112,10 @@ mod tests {
     fn a_stroke_reads_scaled_and_a_bad_one_is_refused_by_axis_name() {
         assert_eq!(stated_stroke("X", None, 1.0), Ok(None));
         assert_eq!(stated_stroke("X", Some(&json!(null)), 1.0), Ok(None));
-        assert_eq!(stated_stroke("X", Some(&json!(20.0)), 25.4), Ok(Some(508.0)));
+        assert_eq!(
+            stated_stroke("X", Some(&json!(20.0)), 25.4),
+            Ok(Some(508.0))
+        );
         for bad in [json!(0.0), json!(-5.0), json!("long")] {
             let e = stated_stroke("Y", Some(&bad), 1.0).expect_err("a bad stroke must be refused");
             assert!(e.contains("axis Y") && e.contains("stroke"), "{bad}: {e}");

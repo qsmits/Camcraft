@@ -25,7 +25,13 @@ pub(crate) struct RestSourcesCache {
 
 impl RestSourcesCache {
     /// The summary line for operation `name` in `setup`, at edit revision `doc`.
-    pub(crate) fn read(&mut self, world: &World, doc: u64, name: &str, setup: Option<&str>) -> Arc<str> {
+    pub(crate) fn read(
+        &mut self,
+        world: &World,
+        doc: u64,
+        name: &str,
+        setup: Option<&str>,
+    ) -> Arc<str> {
         let _span = crate::frame_cost::span("ui/properties.op.fields.rest_sources");
         if let Some((d, n, s, line)) = &self.entry
             && *d == doc
@@ -36,10 +42,17 @@ impl RestSourcesCache {
         }
         let line: Arc<str> = match rest::rest_sources(world, name, setup) {
             Err(_) => format!("{HEAD}: refused").into(),
-            Ok(names) if names.is_empty() => format!("{HEAD}: no earlier operation has cut a path").into(),
+            Ok(names) if names.is_empty() => {
+                format!("{HEAD}: no earlier operation has cut a path").into()
+            }
             Ok(names) => format!("{HEAD}: {}", names.join(", ")).into(),
         };
-        self.entry = Some((doc, name.to_owned(), setup.map(str::to_owned), Arc::clone(&line)));
+        self.entry = Some((
+            doc,
+            name.to_owned(),
+            setup.map(str::to_owned),
+            Arc::clone(&line),
+        ));
         #[cfg(test)]
         {
             self.builds += 1;
@@ -70,6 +83,10 @@ mod tests {
         assert_eq!(read(1, "a", None), 1, "the same key reads nothing");
         assert_eq!(read(1, "b", None), 2, "the name is part of the key");
         assert_eq!(read(1, "b", Some("S")), 3, "the setup is part of the key");
-        assert_eq!(read(2, "b", Some("S")), 4, "the revision is part of the key");
+        assert_eq!(
+            read(2, "b", Some("S")),
+            4,
+            "the revision is part of the key"
+        );
     }
 }

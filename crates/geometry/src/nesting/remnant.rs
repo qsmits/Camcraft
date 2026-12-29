@@ -129,14 +129,18 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Result<Loop, NestError> {
 fn door(sheet: &SheetInput, req: &RemnantRequest) -> Result<(), NestError> {
     let range = |name: &str, v: f64| {
         if v.is_finite() && v.abs() >= COORD_LIMIT / 4.0 {
-            return Err(NestError::OutOfRange(format!("remnant cuts: the {name} ({v}) is out of range")));
+            return Err(NestError::OutOfRange(format!(
+                "remnant cuts: the {name} ({v}) is out of range"
+            )));
         }
         Ok(())
     };
     for (name, v) in [("sheet width", sheet.width), ("sheet height", sheet.height)] {
         range(name, v)?;
         if !(v.is_finite() && v > 0.0) {
-            return Err(invalid(format!("the {name} must be a positive number (it is {v})")));
+            return Err(invalid(format!(
+                "the {name} must be a positive number (it is {v})"
+            )));
         }
     }
     range("kerf width", req.kerf)?;
@@ -154,7 +158,9 @@ fn door(sheet: &SheetInput, req: &RemnantRequest) -> Result<(), NestError> {
         )));
     }
     if req.crop.is_none() && req.skeleton.is_none() {
-        return Err(invalid("no crop cut and no skeleton grid is asked - there is nothing to plan".into()));
+        return Err(invalid(
+            "no crop cut and no skeleton grid is asked - there is nothing to plan".into(),
+        ));
     }
     if let Some(c) = &req.crop {
         range("minimum remnant width", c.min_width)?;
@@ -207,7 +213,13 @@ fn protected(placement: &SheetPlacement) -> Result<(Region, Region), NestError> 
     let mut shells: Vec<Loop> = Vec::new();
     for part in &placement.placements {
         raw = raw.union(&part.cut_footprint)?;
-        shells.extend(part.cut_footprint.loops().iter().filter(|l| l.area() > 0.0).cloned());
+        shells.extend(
+            part.cut_footprint
+                .loops()
+                .iter()
+                .filter(|l| l.area() > 0.0)
+                .cloned(),
+        );
         if let Some(outer) = &part.outer {
             let outline = Region::new(vec![outer.clone()])?;
             raw = raw.union(&outline)?;
@@ -258,7 +270,9 @@ pub fn plan_remnant(
         // A chop ends a quarter kerf short of the crop line: the two
         // kerfs still meet, and the chop's end never reaches the remnant.
         let base = match &cropped {
-            Some(c) => placement.waste_region.intersect(&c.scrap.offset_sharp(-req.kerf * 0.25)?)?,
+            Some(c) => placement
+                .waste_region
+                .intersect(&c.scrap.offset_sharp(-req.kerf * 0.25)?)?,
             None => placement.waste_region.clone(),
         };
         let allowed = base.difference(&guard)?;
@@ -274,7 +288,10 @@ pub fn plan_remnant(
                 req.clearance
             ));
         }
-        cuts.extend(chops.into_iter().map(|points| FinalCut { kind: FinalCutKind::SkeletonChop, points }));
+        cuts.extend(chops.into_iter().map(|points| FinalCut {
+            kind: FinalCutKind::SkeletonChop,
+            points,
+        }));
     }
     if let Some(c) = cropped {
         notes.push(format!(
@@ -283,17 +300,30 @@ pub fn plan_remnant(
             remnant.area(),
             req.clearance
         ));
-        cuts.extend(c.pieces.into_iter().map(|points| FinalCut { kind: FinalCutKind::Crop, points }));
+        cuts.extend(c.pieces.into_iter().map(|points| FinalCut {
+            kind: FinalCutKind::Crop,
+            points,
+        }));
     }
     if cuts.is_empty() {
-        return Err(invalid("the request lays down no cut - the scrap is too narrow for the stated grid".into()));
+        return Err(invalid(
+            "the request lays down no cut - the scrap is too narrow for the stated grid".into(),
+        ));
     }
 
     // The proof, independent of the construction above: the kerf of the
     // finished cuts against the parts, their clearance band and the remnant.
     let swept = kerf_region(&cuts, req.kerf)?;
-    let band = if req.clearance > 0.0 { filled.offset(req.clearance)? } else { filled };
-    for (what, region) in [("a placed part", &raw), ("the clearance band of a part", &band), ("the remnant", &remnant)] {
+    let band = if req.clearance > 0.0 {
+        filled.offset(req.clearance)?
+    } else {
+        filled
+    };
+    for (what, region) in [
+        ("a placed part", &raw),
+        ("the clearance band of a part", &band),
+        ("the remnant", &remnant),
+    ] {
         let hit = swept.intersect(region)?;
         if !hit.is_empty() {
             let at = hit.bounds().map_or(Point2::new(0.0, 0.0), |(lo, _)| lo);
@@ -303,5 +333,10 @@ pub fn plan_remnant(
             )));
         }
     }
-    Ok(RemnantPlan { cuts, remnant, skeleton, notes })
+    Ok(RemnantPlan {
+        cuts,
+        remnant,
+        skeleton,
+        notes,
+    })
 }

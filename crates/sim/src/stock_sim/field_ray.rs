@@ -72,7 +72,8 @@ impl SdfField {
         // copies it when a keyframe shares it (#2194).
         let cur = self.up_at(key);
         if cur.is_nan() || u < cur {
-            super::field::layer_brick_mut(&mut self.cut_ups, super::field::brick_of(key))[super::field::in_brick(key)] = u;
+            super::field::layer_brick_mut(&mut self.cut_ups, super::field::brick_of(key))
+                [super::field::in_brick(key)] = u;
         }
     }
 }
@@ -150,8 +151,16 @@ fn flat_floor_entry(ax: [f64; 3], sw: &Sweep, q: Point3, cell: f64) -> Option<f6
         // A level arc piece (#413): the same plane, its nearest anchor
         // in closed form.
         Sweep::Arc(p) => p.level_floor(q)?,
-        Sweep::Revolve { a, b, kind: RevKind::Flat { r, .. } } => (seg_rho(a, b, q)?, *r, a.z.min(b.z)),
-        Sweep::Revolve { a, b, kind: RevKind::Bull { r, corner, .. } } => (seg_rho(a, b, q)?, r - corner, a.z.min(b.z)),
+        Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Flat { r, .. },
+        } => (seg_rho(a, b, q)?, *r, a.z.min(b.z)),
+        Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Bull { r, corner, .. },
+        } => (seg_rho(a, b, q)?, r - corner, a.z.min(b.z)),
         _ => return None,
     };
     floor_entry(rho, r, tip, q, cell)
@@ -164,7 +173,11 @@ fn seg_rho(a: &Point3, b: &Point3, q: Point3) -> Option<f64> {
         // XY distance to the level segment.
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l2 = dx * dx + dy * dy;
-        let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if l2 > 0.0 {
+            (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
     } else if a.x == b.x && a.y == b.y {
         (q.x - a.x).hypot(q.y - a.y) // a plunge: one disc, every depth

@@ -49,7 +49,15 @@ impl CuttingRow {
     /// A plain speed-and-feed row with no step data.
     #[must_use]
     pub const fn plain(material: Option<WorkMaterial>, rpm: f64, feed: f64) -> Self {
-        Self { material, rpm, feed, stepdown: None, stepover: None, waterjet: None, plasma: None }
+        Self {
+            material,
+            rpm,
+            feed,
+            stepdown: None,
+            stepover: None,
+            waterjet: None,
+            plasma: None,
+        }
     }
 
     /// Is this the `Unknown` row?
@@ -75,7 +83,9 @@ pub fn material_label(m: Option<WorkMaterial>) -> &'static str {
 /// The row keys an editor offers, `Unknown` first.
 #[must_use]
 pub fn row_keys() -> Vec<Option<WorkMaterial>> {
-    std::iter::once(None).chain(WorkMaterial::ALL.into_iter().map(Some)).collect()
+    std::iter::once(None)
+        .chain(WorkMaterial::ALL.into_iter().map(Some))
+        .collect()
 }
 
 /// The `Unknown` row of a table, if it has one.
@@ -90,18 +100,28 @@ pub fn unknown_row(rows: &[CuttingRow]) -> Option<&CuttingRow> {
 #[must_use]
 pub fn row_for(rows: &[CuttingRow], material: Option<WorkMaterial>) -> Option<&CuttingRow> {
     material
-        .and_then(|m| rows.iter().find(|r| r.material == Some(m) && !r.is_recipe()))
+        .and_then(|m| {
+            rows.iter()
+                .find(|r| r.material == Some(m) && !r.is_recipe())
+        })
         .or_else(|| unknown_row(rows))
 }
 
 /// The stepdown and stepover in force for `material`: the row's own,
 /// each missing one from the `Unknown` row (#2015).
 #[must_use]
-pub fn steps_for(rows: &[CuttingRow], material: Option<WorkMaterial>) -> (Option<f64>, Option<f64>) {
+pub fn steps_for(
+    rows: &[CuttingRow],
+    material: Option<WorkMaterial>,
+) -> (Option<f64>, Option<f64>) {
     let row = row_for(rows, material);
     let unknown = unknown_row(rows);
-    let down = row.and_then(|r| r.stepdown).or_else(|| unknown.and_then(|r| r.stepdown));
-    let over = row.and_then(|r| r.stepover).or_else(|| unknown.and_then(|r| r.stepover));
+    let down = row
+        .and_then(|r| r.stepdown)
+        .or_else(|| unknown.and_then(|r| r.stepdown));
+    let over = row
+        .and_then(|r| r.stepover)
+        .or_else(|| unknown.and_then(|r| r.stepover));
     (down, over)
 }
 
@@ -111,27 +131,42 @@ pub fn steps_for(rows: &[CuttingRow], material: Option<WorkMaterial>) -> (Option
 #[must_use]
 pub fn derived_unknown(tool: &crate::tools::Tool) -> Option<CuttingRow> {
     let row = CuttingRow::plain(None, tool.rpm, tool.feed);
-    refusal_for_kind(std::slice::from_ref(&row), tool.kind).is_none().then_some(row)
+    refusal_for_kind(std::slice::from_ref(&row), tool.kind)
+        .is_none()
+        .then_some(row)
 }
 
 /// The tool's `Unknown` row: the stored one, else the derived one.
 #[must_use]
 pub fn unknown_of(tool: &crate::tools::Tool) -> Option<CuttingRow> {
-    unknown_row(&tool.cutting).copied().or_else(|| derived_unknown(tool))
+    unknown_row(&tool.cutting)
+        .copied()
+        .or_else(|| derived_unknown(tool))
 }
 
 /// The row in force for `material` on `tool`: the row naming it, else
 /// [`unknown_of`].
 #[must_use]
-pub fn row_in_tool(tool: &crate::tools::Tool, material: Option<WorkMaterial>) -> Option<CuttingRow> {
+pub fn row_in_tool(
+    tool: &crate::tools::Tool,
+    material: Option<WorkMaterial>,
+) -> Option<CuttingRow> {
     material
-        .and_then(|m| tool.cutting.iter().find(|r| r.material == Some(m) && !r.is_recipe()).copied())
+        .and_then(|m| {
+            tool.cutting
+                .iter()
+                .find(|r| r.material == Some(m) && !r.is_recipe())
+                .copied()
+        })
         .or_else(|| unknown_of(tool))
 }
 
 /// [`steps_for`] over the tool's table with its `Unknown` row.
 #[must_use]
-pub fn steps_in_tool(tool: &crate::tools::Tool, material: Option<WorkMaterial>) -> (Option<f64>, Option<f64>) {
+pub fn steps_in_tool(
+    tool: &crate::tools::Tool,
+    material: Option<WorkMaterial>,
+) -> (Option<f64>, Option<f64>) {
     steps_for(&rows_with_unknown(tool), material)
 }
 
@@ -155,7 +190,9 @@ pub fn ensure_unknown_row(tool: &mut crate::tools::Tool) -> bool {
     if unknown_row(&tool.cutting).is_some() {
         return false;
     }
-    let Some(row) = derived_unknown(tool) else { return false };
+    let Some(row) = derived_unknown(tool) else {
+        return false;
+    };
     tool.cutting.insert(0, row);
     true
 }
@@ -177,15 +214,27 @@ pub fn is_derived_unknown(row: &CuttingRow, rpm: f64, feed: f64) -> bool {
 
 /// A waterjet recipe requires both keys; no nearest-thickness substitution.
 #[must_use]
-pub fn waterjet_row_for(rows: &[CuttingRow], material: WorkMaterial, thickness: f64) -> Option<&CuttingRow> {
-    rows.iter().find(|r| r.material == Some(material) && r.waterjet.is_some_and(|w| w.thickness == thickness))
+pub fn waterjet_row_for(
+    rows: &[CuttingRow],
+    material: WorkMaterial,
+    thickness: f64,
+) -> Option<&CuttingRow> {
+    rows.iter().find(|r| {
+        r.material == Some(material) && r.waterjet.is_some_and(|w| w.thickness == thickness)
+    })
 }
 
 /// #1521: a torch's recipe requires both keys; no nearest-thickness
 /// substitution.
 #[must_use]
-pub fn plasma_row_for(rows: &[CuttingRow], material: WorkMaterial, thickness: f64) -> Option<&CuttingRow> {
-    rows.iter().find(|r| r.material == Some(material) && r.plasma.is_some_and(|p| p.thickness == thickness))
+pub fn plasma_row_for(
+    rows: &[CuttingRow],
+    material: WorkMaterial,
+    thickness: f64,
+) -> Option<&CuttingRow> {
+    rows.iter().find(|r| {
+        r.material == Some(material) && r.plasma.is_some_and(|p| p.thickness == thickness)
+    })
 }
 
 /// Validate a table against its tool kind before storing it.
@@ -197,7 +246,9 @@ pub fn refusal_for_kind(rows: &[CuttingRow], kind: crate::tools::ToolKind) -> Op
         return (!rows.is_empty()).then(|| "a laser head has no cutting data rows: the laser operation states the power and the feed".into());
     }
     if kind == ToolKind::Wire {
-        return (!rows.is_empty()).then(|| "an EDM wire uses machine EDM conditions, not per-material cutting data rows".into());
+        return (!rows.is_empty()).then(|| {
+            "an EDM wire uses machine EDM conditions, not per-material cutting data rows".into()
+        });
     }
     if kind != ToolKind::Torch && rows.iter().any(|r| r.plasma.is_some()) {
         return Some("plasma cutting data requires a plasma torch".into());
@@ -207,23 +258,38 @@ pub fn refusal_for_kind(rows: &[CuttingRow], kind: crate::tools::ToolKind) -> Op
             return Some("waterjet cutting data requires a waterjet tool".into());
         }
         // #1521: a torch's recipes have their own law; the plain rows keep theirs.
-        let plain: Vec<CuttingRow> = rows.iter().filter(|r| r.plasma.is_none()).copied().collect();
-        return refusal(&plain, kind == ToolKind::Torch).or_else(|| crate::plasma_cut::rows_refusal(rows));
+        let plain: Vec<CuttingRow> = rows
+            .iter()
+            .filter(|r| r.plasma.is_none())
+            .copied()
+            .collect();
+        return refusal(&plain, kind == ToolKind::Torch)
+            .or_else(|| crate::plasma_cut::rows_refusal(rows));
     }
     for (i, r) in rows.iter().enumerate() {
         let Some(w) = r.waterjet else {
             return Some("waterjet cutting data requires thickness, kerf and pierce data".into());
         };
-        if let Some(why) = w.refusal() { return Some(why); }
+        if let Some(why) = w.refusal() {
+            return Some(why);
+        }
         if r.material.is_none() {
             return Some("waterjet cutting data names its workpiece material".into());
         }
-        if r.rpm != 0.0 { return Some("waterjet cutting data rpm must be 0".into()); }
+        if r.rpm != 0.0 {
+            return Some("waterjet cutting data rpm must be 0".into());
+        }
         if !r.feed.is_finite() || r.feed <= 0.0 {
             return Some("waterjet cutting data feed must be finite and above zero".into());
         }
-        if rows[..i].iter().any(|p| p.material == r.material && p.waterjet.is_some_and(|p| p.thickness == w.thickness)) {
-            return Some(format!("waterjet cutting data names {} at thickness {} twice", material_label(r.material), w.thickness));
+        if rows[..i].iter().any(|p| {
+            p.material == r.material && p.waterjet.is_some_and(|p| p.thickness == w.thickness)
+        }) {
+            return Some(format!(
+                "waterjet cutting data names {} at thickness {} twice",
+                material_label(r.material),
+                w.thickness
+            ));
         }
     }
     None
@@ -242,18 +308,34 @@ pub fn refusal(rows: &[CuttingRow], torch: bool) -> Option<String> {
             return Some(format!("cutting data names {what} twice"));
         }
         if !(r.feed.is_finite() && r.feed > 0.0) {
-            return Some(format!("cutting data for {what}: feed must be a finite number above zero (it states {})", r.feed));
+            return Some(format!(
+                "cutting data for {what}: feed must be a finite number above zero (it states {})",
+                r.feed
+            ));
         }
-        let rpm_ok = if torch { r.rpm == 0.0 } else { r.rpm.is_finite() && r.rpm > 0.0 };
+        let rpm_ok = if torch {
+            r.rpm == 0.0
+        } else {
+            r.rpm.is_finite() && r.rpm > 0.0
+        };
         if !rpm_ok {
-            let want = if torch { "0 on a torch" } else { "a finite number above zero" };
-            return Some(format!("cutting data for {what}: spindle rpm must be {want} (it states {})", r.rpm));
+            let want = if torch {
+                "0 on a torch"
+            } else {
+                "a finite number above zero"
+            };
+            return Some(format!(
+                "cutting data for {what}: spindle rpm must be {want} (it states {})",
+                r.rpm
+            ));
         }
         for (name, v) in [("stepdown", r.stepdown), ("stepover", r.stepover)] {
             if let Some(v) = v
                 && !(v.is_finite() && v > 0.0)
             {
-                return Some(format!("cutting data for {what}: {name} must be a finite number above zero (it states {v})"));
+                return Some(format!(
+                    "cutting data for {what}: {name} must be a finite number above zero (it states {v})"
+                ));
             }
         }
     }
@@ -270,23 +352,37 @@ mod tests {
 
     #[test]
     fn the_row_for_a_material_is_found_and_none_matches_unstated() {
-        let rows = [row(WorkMaterial::MildSteel, 3000.0, 400.0), row(WorkMaterial::Brass, 8000.0, 900.0)];
-        assert_eq!(row_for(&rows, Some(WorkMaterial::Brass)).map(|r| r.rpm), Some(8000.0));
+        let rows = [
+            row(WorkMaterial::MildSteel, 3000.0, 400.0),
+            row(WorkMaterial::Brass, 8000.0, 900.0),
+        ];
+        assert_eq!(
+            row_for(&rows, Some(WorkMaterial::Brass)).map(|r| r.rpm),
+            Some(8000.0)
+        );
         assert!(row_for(&rows, Some(WorkMaterial::Plastics)).is_none());
         assert!(row_for(&rows, None).is_none());
     }
 
     #[test]
     fn bad_rows_are_refused_by_material() {
-        let dup = [row(WorkMaterial::Brass, 1.0, 1.0), row(WorkMaterial::Brass, 2.0, 2.0)];
+        let dup = [
+            row(WorkMaterial::Brass, 1.0, 1.0),
+            row(WorkMaterial::Brass, 2.0, 2.0),
+        ];
         assert!(refusal(&dup, false).is_some_and(|s| s.contains("Brass twice")));
         let nan = [row(WorkMaterial::MildSteel, f64::NAN, 100.0)];
-        assert!(refusal(&nan, false).is_some_and(|s| s.contains("Mild steel") && s.contains("rpm")));
+        assert!(
+            refusal(&nan, false).is_some_and(|s| s.contains("Mild steel") && s.contains("rpm"))
+        );
         let zero_feed = [row(WorkMaterial::MildSteel, 1000.0, 0.0)];
         assert!(refusal(&zero_feed, false).is_some_and(|s| s.contains("feed")));
         let inf_feed = [row(WorkMaterial::MildSteel, 1000.0, f64::INFINITY)];
         assert!(refusal(&inf_feed, false).is_some());
-        assert!(refusal(&[row(WorkMaterial::MildSteel, 0.0, 2000.0)], true).is_none(), "a torch row states rpm 0");
+        assert!(
+            refusal(&[row(WorkMaterial::MildSteel, 0.0, 2000.0)], true).is_none(),
+            "a torch row states rpm 0"
+        );
         assert!(refusal(&[row(WorkMaterial::MildSteel, 100.0, 2000.0)], true).is_some());
         assert!(refusal(&[], false).is_none());
     }

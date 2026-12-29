@@ -48,7 +48,9 @@ impl SetStockSourceOnly {
         let stock_name = crate::setup::stock_entity_name(world, active.as_deref());
         let entity = model::find_by_name(world, &stock_name)
             .filter(|e| model::is_stock(world, e))
-            .ok_or_else(|| CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")))?;
+            .ok_or_else(|| {
+                CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first"))
+            })?;
         let prev = entity
             .entity_view(world)
             .try_get::<&StockSourceOnly>(|f| f.clone());
@@ -65,12 +67,18 @@ impl SetStockSourceOnly {
                         )))?;
                     let incoming_stock_print = if report_inherited_deficits {
                         Some(crate::stock_print::print_of(world, &entity).ok_or_else(|| {
-                            CommandError::Invalid("the incoming stock has no geometry to acknowledge".into())
+                            CommandError::Invalid(
+                                "the incoming stock has no geometry to acknowledge".into(),
+                            )
                         })?)
                     } else {
                         None
                     };
-                    Some(StockSourceOnly { source, print, incoming_stock_print })
+                    Some(StockSourceOnly {
+                        source,
+                        print,
+                        incoming_stock_print,
+                    })
                 }
                 _ => {
                     return Err(CommandError::Invalid(format!(
@@ -81,7 +89,11 @@ impl SetStockSourceOnly {
         } else {
             None
         };
-        Ok(SetStockSourceOnly { stock_name, next, prev })
+        Ok(SetStockSourceOnly {
+            stock_name,
+            next,
+            prev,
+        })
     }
 }
 
@@ -139,8 +151,10 @@ impl MarkDrops {
 
     /// The mark ticked on the stock entity `stock` alone (for `SetStock`).
     pub(crate) fn of_stock(world: &World, stock: &str) -> Self {
-        let mark = model::find_by_name(world, stock)
-            .and_then(|e| e.entity_view(world).try_get::<&StockSourceOnly>(|f| f.clone()));
+        let mark = model::find_by_name(world, stock).and_then(|e| {
+            e.entity_view(world)
+                .try_get::<&StockSourceOnly>(|f| f.clone())
+        });
         MarkDrops(mark.map(|m| (stock.to_owned(), m)).into_iter().collect())
     }
 

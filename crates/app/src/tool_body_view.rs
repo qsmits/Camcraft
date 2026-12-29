@@ -38,7 +38,10 @@ pub const AXIS_CHOICES: [(&str, [f64; 3]); 6] = [
 #[must_use]
 pub fn axis_label(axis: [f64; 3]) -> Option<&'static str> {
     let a = unit(axis)?;
-    AXIS_CHOICES.iter().find(|(_, d)| dot(a, *d) > 1.0 - 1e-9).map(|(n, _)| *n)
+    AXIS_CHOICES
+        .iter()
+        .find(|(_, d)| dot(a, *d) > 1.0 - 1e-9)
+        .map(|(n, _)| *n)
 }
 
 /// What loading a body from disk found: the source name, its facets,
@@ -59,22 +62,41 @@ pub struct LoadedBody {
 pub fn load_aligned(path: &Path) -> Result<LoadedBody, String> {
     // #361: the one body-file door (a reduced-fidelity mesh is refused).
     let crate::tool_body_file::BodyFile { source, facets } = crate::tool_body_file::read(path)?;
-    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
     let (alignment, csys) = if ext == "step" || ext == "stp" {
         match std::fs::read(path) {
             Ok(data) => match crate::geometry::import::step_csys::read_tool_csys(&data) {
                 Ok(report) => {
-                    let csys = report.systems.iter().map(crate::tool_body_assembly::BodyCsys::from_named).collect();
+                    let csys = report
+                        .systems
+                        .iter()
+                        .map(crate::tool_body_assembly::BodyCsys::from_named)
+                        .collect();
                     (report.align_tool_body(), csys)
                 }
-                Err(e) => (Err(format!("coordinate systems unreadable: {e}")), Vec::new()),
+                Err(e) => (
+                    Err(format!("coordinate systems unreadable: {e}")),
+                    Vec::new(),
+                ),
             },
             Err(e) => (Err(format!("I/O error: {e}")), Vec::new()),
         }
     } else {
-        (Err("not a STEP file (no coordinate systems)".into()), Vec::new())
+        (
+            Err("not a STEP file (no coordinate systems)".into()),
+            Vec::new(),
+        )
     };
-    Ok(LoadedBody { source, facets, alignment, csys })
+    Ok(LoadedBody {
+        source,
+        facets,
+        alignment,
+        csys,
+    })
 }
 
 /// Read a STEP / STL / OBJ for a tool body: its file name and its
@@ -102,7 +124,11 @@ pub fn spun_preview(tool: &Tool, points: &[SpunPoint]) -> Result<SpunProfile, St
     let probe = ToolBody {
         source: tool_body::SPUN_SOURCE.to_owned(),
         facets: std::sync::Arc::from(Vec::new()),
-        frame: tool_body::BodyFrame::Spindle { axis: [0.0, 0.0, 1.0], offset: 0.0, profile: spun.holder_profile() },
+        frame: tool_body::BodyFrame::Spindle {
+            axis: [0.0, 0.0, 1.0],
+            offset: 0.0,
+            profile: spun.holder_profile(),
+        },
         spun: None,
         machine_default: false,
         library: None,
@@ -133,9 +159,19 @@ pub fn pick(model: &[Triangle], origin: [f64; 3], dir: [f64; 3]) -> Option<BodyP
         let e = sub(q, hit);
         dot(e, e)
     };
-    let vertex = corners.into_iter().min_by(|a, b| d2(*a).total_cmp(&d2(*b)))?;
-    let normal = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
-    Some(BodyPick { facet, hit, vertex, normal })
+    let vertex = corners
+        .into_iter()
+        .min_by(|a, b| d2(*a).total_cmp(&d2(*b)))?;
+    let normal = unit(cross(
+        sub(corners[1], corners[0]),
+        sub(corners[2], corners[0]),
+    ));
+    Some(BodyPick {
+        facet,
+        hit,
+        vertex,
+        normal,
+    })
 }
 
 /// The tip offset that puts `point` (model frame) at the tool tip along
@@ -167,13 +203,20 @@ pub fn posed(facets: &[Triangle], tip: [f64; 3], axis: [f64; 3]) -> Vec<Triangle
         let k = [k[0] / s, k[1] / s, k[2] / s];
         let kv = cross(k, v);
         let kd = dot(k, v) * (1.0 - c);
-        [v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd]
+        [
+            v[0] * c + kv[0] * s + k[0] * kd,
+            v[1] * c + kv[1] * s + k[1] * kd,
+            v[2] * c + kv[2] * s + k[2] * kd,
+        ]
     };
     let map = |p: Point3| {
         let r = rot([p.x, p.y, p.z]);
         Point3::new(r[0] + tip[0], r[1] + tip[1], r[2] + tip[2])
     };
-    facets.iter().map(|t| Triangle::new(map(t.a), map(t.b), map(t.c))).collect()
+    facets
+        .iter()
+        .map(|t| Triangle::new(map(t.a), map(t.b), map(t.c)))
+        .collect()
 }
 
 /// Facets around the axis per revolved display ring.
@@ -192,8 +235,11 @@ pub fn assembly(tool: &Tool, body: &ToolBody) -> Vec<Triangle> {
     // A lathe-frame body (#369) has no spindle envelope: the shank stops at its own top.
     let top = body.profile().map_or(zs, |p| zs.max(p.bottom()));
     let rs = tool.shank_d.max(0.0) * 0.5;
-    let mut prof: Vec<(f64, f64)> =
-        tool.profile().into_iter().filter(|&(z, r)| z.is_finite() && r.is_finite() && z < zs - 1e-9).collect();
+    let mut prof: Vec<(f64, f64)> = tool
+        .profile()
+        .into_iter()
+        .filter(|&(z, r)| z.is_finite() && r.is_finite() && z < zs - 1e-9)
+        .collect();
     prof.extend([(zs, rs), (top, rs), (top, 0.0)]);
     let mut out = revolve(&prof);
     out.extend(body.facets.iter().copied());
@@ -214,7 +260,12 @@ pub(crate) fn revolve(prof: &[(f64, f64)]) -> Vec<Triangle> {
             continue;
         }
         for k in 0..RING {
-            let (a, b, c, d) = (at(z0, r0, k), at(z0, r0, k + 1), at(z1, r1, k + 1), at(z1, r1, k));
+            let (a, b, c, d) = (
+                at(z0, r0, k),
+                at(z0, r0, k + 1),
+                at(z1, r1, k + 1),
+                at(z1, r1, k),
+            );
             if r0 > 1e-12 {
                 out.push(Triangle::new(a, b, c));
             }
@@ -244,7 +295,11 @@ fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 fn unit(a: [f64; 3]) -> Option<[f64; 3]> {

@@ -71,11 +71,22 @@ pub(super) fn kept_digest(path: &str, text: &str) -> [u8; 32] {
     let mut kept = lock();
     // One filter/map chain, not a nested if: clippy collapsible_if stays
     // quiet and the cache-hit path is one expression.
-    if let Some(digest) = kept.get(path).filter(|entry| entry.text == text).map(|entry| entry.digest) {
+    if let Some(digest) = kept
+        .get(path)
+        .filter(|entry| entry.text == text)
+        .map(|entry| entry.digest)
+    {
         return digest;
     }
     let digest = sha256(text.as_bytes());
-    put_capped(&mut kept, path, Kept { text: text.to_owned(), digest });
+    put_capped(
+        &mut kept,
+        path,
+        Kept {
+            text: text.to_owned(),
+            digest,
+        },
+    );
     drop(kept);
     *lock_computes().entry(path.to_owned()).or_insert(0) += 1;
     digest
@@ -91,7 +102,7 @@ pub fn script_digest_computes(path: &str) -> u64 {
 
 #[cfg(test)]
 mod cap_tests {
-    use super::{put_capped, Kept, SEEN_MAX};
+    use super::{Kept, SEEN_MAX, put_capped};
     use std::collections::HashMap;
 
     #[test]
@@ -101,13 +112,23 @@ mod cap_tests {
             put_capped(
                 &mut kept,
                 &format!("post-{i}"),
-                Kept { text: format!("text-{i}"), digest: [0u8; 32] },
+                Kept {
+                    text: format!("text-{i}"),
+                    digest: [0u8; 32],
+                },
             );
         }
         assert_eq!(kept.len(), SEEN_MAX);
         // The 9th path fills the map: the clear drops every old text and
         // only the new entry stays.
-        put_capped(&mut kept, "post-new", Kept { text: "text-new".into(), digest: [0u8; 32] });
+        put_capped(
+            &mut kept,
+            "post-new",
+            Kept {
+                text: "text-new".into(),
+                digest: [0u8; 32],
+            },
+        );
         assert_eq!(kept.len(), 1);
         assert!(kept.contains_key("post-new"));
         assert!(!kept.contains_key("post-0"));

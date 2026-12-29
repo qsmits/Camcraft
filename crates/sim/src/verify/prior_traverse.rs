@@ -104,7 +104,13 @@ pub fn wide_bands(tool: &ToolGeom, cutter: Option<Cutter>, excess: f64) -> Vec<W
     let judged = Cutter::judged(tool, cutter);
     let (r, e) = (tool.radius, excess.max(0.0));
     let wide = |&(_, br, len): &(f64, f64, f64)| !(len <= 0.0 || br <= r);
-    judged.shank_bands().into_iter().chain(judged.holder_bands()).filter(wide).map(|(above, br, _)| (above, br + e)).collect()
+    judged
+        .shank_bands()
+        .into_iter()
+        .chain(judged.holder_bands())
+        .filter(wide)
+        .map(|(above, br, _)| (above, br + e))
+        .collect()
 }
 
 /// `warns` without the convictions of upright lateral rapids at or above
@@ -126,10 +132,23 @@ pub fn acquit_traverses_by_prior(
     {
         return;
     }
-    let named: Vec<usize> = warns.iter().filter_map(|w| if let Warning::ShankHit { at, .. } = *w { Some(at) } else { None }).collect();
+    let named: Vec<usize> = warns
+        .iter()
+        .filter_map(|w| {
+            if let Warning::ShankHit { at, .. } = *w {
+                Some(at)
+            } else {
+                None
+            }
+        })
+        .collect();
     warns.retain_mut(|w| {
-        let Warning::RapidInStock { at } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::RapidInStock { at } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) {
             return true;
         }
@@ -144,16 +163,23 @@ pub fn acquit_traverses_by_prior(
             return true;
         }
         let e = cx.excess.max(0.0);
-        let over_part = top_within(&[cx.part], (a, b), cx.tool_r + e).is_some_and(|top| low - e < top - cx.z_tol);
+        let over_part = top_within(&[cx.part], (a, b), cx.tool_r + e)
+            .is_some_and(|top| low - e < top - cx.z_tol);
         if over_part || !prior_clear(prior, (a, b), cx.tool_r, low, cx.z_tol) {
             return true;
         }
         // #8959: the tip is in air; the wider bands over it answer for themselves.
         let part = !bands_clear_part(cx, (a, b), low - e);
-        if !part && prior_band_ceiling(prior, (a, b), cx.bands).is_some_and(|z| z <= low + cx.z_tol) {
+        if !part && prior_band_ceiling(prior, (a, b), cx.bands).is_some_and(|z| z <= low + cx.z_tol)
+        {
             return false;
         }
-        *w = Warning::ShankHit { at, part, point: None, short_mm: 0.0 };
+        *w = Warning::ShankHit {
+            at,
+            part,
+            point: None,
+            short_mm: 0.0,
+        };
         !named.contains(&at) // one word per move
     });
 }
@@ -164,8 +190,13 @@ pub fn acquit_traverses_by_prior(
 /// not read at its far end.
 fn bands_clear_part(cx: &Traverse<'_>, (a, b): (Point2, Point2), tip: f64) -> bool {
     cx.bands.iter().all(|&(above, r)| {
-        let near = cx.part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
-        (tip + above).is_finite() && r.is_finite() && top_over(near, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
+        let near = cx
+            .part
+            .iter()
+            .filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
+        (tip + above).is_finite()
+            && r.is_finite()
+            && top_over(near, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
     })
 }
 
@@ -176,11 +207,17 @@ fn bands_clear_part(cx: &Traverse<'_>, (a, b): (Point2, Point2), tip: f64) -> bo
 /// number that is not finite, or a capsule that cannot be read, is no
 /// proof: `None`. The 3D Finish links ride on this bound too (#8959), so a
 /// hop that they lower is one that verify acquits.
-pub fn prior_band_ceiling(dex: &Columns<'_>, ab: (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
-    bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
-        let top = prior_capsule_top(dex, ab, r)?;
-        above.is_finite().then(|| low.max(top - above))
-    })
+pub fn prior_band_ceiling(
+    dex: &Columns<'_>,
+    ab: (Point2, Point2),
+    bands: &[WideBand],
+) -> Option<f64> {
+    bands
+        .iter()
+        .try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
+            let top = prior_capsule_top(dex, ab, r)?;
+            above.is_finite().then(|| low.max(top - above))
+        })
 }
 
 /// The lowest tip height at which every wide band clears the part under the
@@ -191,11 +228,23 @@ pub fn prior_band_ceiling(dex: &Columns<'_>, ab: (Point2, Point2), bands: &[Wide
 /// nothing; `NEG_INFINITY` with no band. A number that is not finite is no
 /// proof: `None`. The 3D Finish links lift a lowered hop over this bound too
 /// (#9080), so a hop they lower is one that verify acquits.
-pub fn part_band_ceiling(part: &[Triangle], (a, b): (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
-    bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
-        let top = top_over(part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()), a, b, r);
-        (above.is_finite() && r.is_finite()).then(|| top.map_or(low, |z| low.max(z - above)))
-    })
+pub fn part_band_ceiling(
+    part: &[Triangle],
+    (a, b): (Point2, Point2),
+    bands: &[WideBand],
+) -> Option<f64> {
+    bands
+        .iter()
+        .try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
+            let top = top_over(
+                part.iter()
+                    .filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()),
+                a,
+                b,
+                r,
+            );
+            (above.is_finite() && r.is_finite()).then(|| top.map_or(low, |z| low.max(z - above)))
+        })
 }
 
 /// Whether every prior column under the capsule of radius `r` (padded by
@@ -219,7 +268,14 @@ fn prior_clear(dex: &Columns<'_>, ab: (Point2, Point2), r: f64, low: f64, z_tol:
 /// links (#5837) lower a hop only on this bound, the one verify judges.
 pub fn prior_capsule_top(dex: &Columns<'_>, (a, b): (Point2, Point2), r: f64) -> Option<f64> {
     let cell = dex.cell();
-    if !(cell > 0.0 && r.is_finite() && r >= 0.0 && a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite()) {
+    if !(cell > 0.0
+        && r.is_finite()
+        && r >= 0.0
+        && a.x.is_finite()
+        && a.y.is_finite()
+        && b.x.is_finite()
+        && b.y.is_finite())
+    {
         return None;
     }
     let o = dex.origin();

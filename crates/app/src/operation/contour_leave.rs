@@ -20,7 +20,12 @@ pub(super) struct RawStock<'a> {
 
 impl<'a> RawStock<'a> {
     /// `facets` with their outline. `analytic`: a declared box or cylinder. `excess`: that of the model (#904).
-    pub(super) fn of(facets: Option<&'a [Triangle]>, outline: Option<&'a Region>, analytic: bool, excess: f64) -> Self {
+    pub(super) fn of(
+        facets: Option<&'a [Triangle]>,
+        outline: Option<&'a Region>,
+        analytic: bool,
+        excess: f64,
+    ) -> Self {
         let cx = VerifyContext {
             stock: outline,
             analytic_stock: analytic,

@@ -210,10 +210,7 @@ fn pending_review_marker_does_not_supersede_published_review() {
 
 #[test]
 fn current_short_marker_and_absent_marker_do_not_warn() {
-    for comments in [
-        marker("reviewer", "17", "0f4837f4c"),
-        String::new(),
-    ] {
+    for comments in [marker("reviewer", "17", "0f4837f4c"), String::new()] {
         let fixture = Fixture::new(&comments, "");
         let output = fixture.run(false);
         assert!(

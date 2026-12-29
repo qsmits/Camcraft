@@ -33,12 +33,18 @@ pub(super) fn close_doors(state: &mut State) {
 /// The button and its list at the left of the ribbon card `card`. Returns
 /// where the groups start: the card's left edge when the preference is off.
 pub(super) fn mode(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> f32 {
-    let Some(r) = mode_button(ui, state, pal, card) else { return card.left() };
+    let Some(r) = mode_button(ui, state, pal, card) else {
+        return card.left();
+    };
     mode_list(ui, state, pal, r);
     let x = r.right() + kit::CARD_INSET + pal.ribbon_tab_gap;
     if !state.ribbon_view.folded {
-        let line = [Pos2::new(x, card.top() + 4.0), Pos2::new(x, card.bottom() - 3.0)];
-        ui.painter().line_segment(line, KitTokens::get().tertiary_border(pal.border));
+        let line = [
+            Pos2::new(x, card.top() + 4.0),
+            Pos2::new(x, card.bottom() - 3.0),
+        ];
+        ui.painter()
+            .line_segment(line, KitTokens::get().tertiary_border(pal.border));
     }
     x + kit::PANEL_GAP
 }
@@ -50,9 +56,11 @@ fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> Opti
     // #4487: the machine's identity, not the work kind - a part-in-spindle
     // mill stays captioned as its mill.
     let caption = super::mode_pref::caption(state)?;
-    let galley = ui
-        .painter()
-        .layout_no_wrap(caption.to_owned(), egui::FontId::proportional(pal.font_label), pal.text);
+    let galley = ui.painter().layout_no_wrap(
+        caption.to_owned(),
+        egui::FontId::proportional(pal.font_label),
+        pal.text,
+    );
     let text_w = galley.size().x;
     let text_h = galley.size().y;
     let mark = pal.font_label * 0.6;
@@ -72,7 +80,11 @@ fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> Opti
         p.rect_filled(r, pal.radius_widget, pal.field_hover);
     }
     let text_x = r.left() + pad;
-    p.galley(Pos2::new(text_x, r.center().y - text_h * 0.5), galley, pal.text);
+    p.galley(
+        Pos2::new(text_x, r.center().y - text_h * 0.5),
+        galley,
+        pal.text,
+    );
     let mx = text_x + text_w + pad + mark * 0.5;
     let my = r.center().y;
     p.add(egui::Shape::convex_polygon(
@@ -87,7 +99,9 @@ fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, card: Rect) -> Opti
     let name = format!("{MODE_NAME}: {caption}");
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     let clicked = resp.clicked();
-    resp.on_hover_text(format!("{caption} workspace - pick the machine mode (undoable)"));
+    resp.on_hover_text(format!(
+        "{caption} workspace - pick the machine mode (undoable)"
+    ));
     if clicked {
         close_doors(state);
         state.ribbon_view.mode_open = !open;
@@ -109,7 +123,10 @@ fn mode_list(ui: &mut Ui, state: &mut State, pal: &Tokens, button: Rect) {
     let current = camcraft_app::machine::kind_of(&state.world);
     let panel = Rect::from_min_size(
         Pos2::new(button.left(), button.bottom() + g.gap),
-        Vec2::new(g.menu_width, row_h * machine_modes::MACHINE_MODES.len() as f32),
+        Vec2::new(
+            g.menu_width,
+            row_h * machine_modes::MACHINE_MODES.len() as f32,
+        ),
     );
     let base = ui.scope_id().with("ribbon-mode-list");
     let button_id = ui.scope_id().with("ribbon-mode");
@@ -125,7 +142,10 @@ fn mode_list(ui: &mut Ui, state: &mut State, pal: &Tokens, button: Rect) {
     // until a row holds the focus.
     let started = ui.data_mut(|d| d.get_temp::<bool>(base)).unwrap_or(false);
     if !started {
-        let at = machine_modes::MACHINE_MODES.iter().position(|(k, _, _)| *k == current).unwrap_or(0);
+        let at = machine_modes::MACHINE_MODES
+            .iter()
+            .position(|(k, _, _)| *k == current)
+            .unwrap_or(0);
         ui.memory_mut(|m| m.request_focus(base.with(at)));
     }
     let rows = machine_modes::MACHINE_MODES.len();
@@ -137,7 +157,12 @@ fn mode_list(ui: &mut Ui, state: &mut State, pal: &Tokens, button: Rect) {
         .show(ui.ctx(), |ui| {
             let p = ui.painter();
             p.rect_filled(panel, pal.radius_menu, pal.ink);
-            p.rect_stroke(panel, pal.radius_menu, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Outside);
+            p.rect_stroke(
+                panel,
+                pal.radius_menu,
+                egui::Stroke::new(1.0, pal.border),
+                egui::StrokeKind::Outside,
+            );
             for (k, (kind, caption, machine)) in machine_modes::MACHINE_MODES.iter().enumerate() {
                 let r = Rect::from_min_size(
                     Pos2::new(panel.left(), panel.top() + k as f32 * row_h),
@@ -149,7 +174,13 @@ fn mode_list(ui: &mut Ui, state: &mut State, pal: &Tokens, button: Rect) {
                     ui.data_mut(|d| d.insert_temp(base, true));
                     // Up and Down move through the rows.
                     ui.memory_mut(|m| {
-                        m.set_focus_lock_filter(resp.id, egui::EventFilter { vertical_arrows: true, ..Default::default() });
+                        m.set_focus_lock_filter(
+                            resp.id,
+                            egui::EventFilter {
+                                vertical_arrows: true,
+                                ..Default::default()
+                            },
+                        );
                     });
                     let step = ui.input_mut(|inp| {
                         if inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
@@ -160,11 +191,22 @@ fn mode_list(ui: &mut Ui, state: &mut State, pal: &Tokens, button: Rect) {
                             0
                         }
                     });
-                    let to = if step > 0 { (k + 1).min(rows - 1) } else if step < 0 { k.saturating_sub(1) } else { k };
+                    let to = if step > 0 {
+                        (k + 1).min(rows - 1)
+                    } else if step < 0 {
+                        k.saturating_sub(1)
+                    } else {
+                        k
+                    };
                     if to != k {
                         ui.memory_mut(|m| m.request_focus(base.with(to)));
                     }
-                    p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, pal.text_dim), egui::StrokeKind::Inside);
+                    p.rect_stroke(
+                        r,
+                        0.0,
+                        egui::Stroke::new(1.0, pal.text_dim),
+                        egui::StrokeKind::Inside,
+                    );
                 }
                 if resp.hovered() {
                     p.rect_filled(r, 0.0, pal.field_hover);

@@ -61,8 +61,7 @@ pub struct LevelSeam {
 }
 
 /// The note of a pick whose Z the ladder does not read.
-pub const PICK_Z_UNREAD: &str =
-    "start / exit point: the 3D Pocket reads the X and Y of a pick - each level descends at the start point and leaves at the exit point, so the pick's Z is not read";
+pub const PICK_Z_UNREAD: &str = "start / exit point: the 3D Pocket reads the X and Y of a pick - each level descends at the start point and leaves at the exit point, so the pick's Z is not read";
 
 impl LevelSeam {
     /// The seam of an operation's picks: the first start and the first
@@ -118,7 +117,11 @@ fn same(a: Point2, b: Point2) -> bool {
 /// pass.
 pub(crate) fn first_ring_end(pass: &[Point2]) -> Option<usize> {
     let a = *pass.first()?;
-    pass.iter().enumerate().skip(3).find(|(_, q)| same(**q, a)).map(|(k, _)| k)
+    pass.iter()
+        .enumerate()
+        .skip(3)
+        .find(|(_, q)| same(**q, a))
+        .map(|(k, _)| k)
 }
 
 /// The index that opens the last ring of a pass: the last earlier point
@@ -137,7 +140,11 @@ fn nearest(pass: &[Point2], q: Point2) -> Option<(usize, f64, Point2)> {
         let (a, b) = (w[0], w[1]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if dd > 0.0 {
+            (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let f = Point2::new(lattice(a.x + dx * t), lattice(a.y + dy * t));
         let d = d2(f, q);
         if d.is_finite() && best.is_none_or(|b| d < b.3) {
@@ -186,7 +193,13 @@ fn run_on(ring: &[Point2], e: Point2) -> Option<Vec<Point2>> {
 /// pick moved: a new start, a new end, both ends of a reversed chain.
 /// The start's reach is the level's law (every level descends at it);
 /// the exit's is the operation's ([`LevelSeam::exit_at`]).
-pub(crate) fn seat_level(sm: &LevelSeam, passes: &mut [Vec<Point2>], zigzag: bool, z: f64, d: f64) -> Result<Vec<Point2>, GenError> {
+pub(crate) fn seat_level(
+    sm: &LevelSeam,
+    passes: &mut [Vec<Point2>],
+    zigzag: bool,
+    z: f64,
+    d: f64,
+) -> Result<Vec<Point2>, GenError> {
     let mut moved = Vec::new();
     let n = passes.len();
     if n == 0 {
@@ -235,7 +248,9 @@ pub(crate) fn seat_level(sm: &LevelSeam, passes: &mut [Vec<Point2>], zigzag: boo
         let first = &mut passes[0];
         if let Some(k) = first_ring_end(first) {
             if let Some(mut head) = seat_start(&first[..=k], s)
-                && head.first().is_some_and(|h| first.first().is_some_and(|f| !same(*h, *f)))
+                && head
+                    .first()
+                    .is_some_and(|h| first.first().is_some_and(|f| !same(*h, *f)))
             {
                 moved.extend(head.first().copied());
                 head.extend_from_slice(&first[k + 1..]);
@@ -285,9 +300,18 @@ pub(super) fn say_z(b: &mut PathBuilder, picks: Option<&LevelSeam>) {
 /// Seat the level plan `lp` at plane `z` ([`seat_level`]). A level the
 /// Adaptive (HSM) plan spirals is refused by name: its passes start in
 /// its own entry bore and ride proved arcs, which a re-seat would break.
-pub(super) fn seat_plan(sm: &LevelSeam, lp: &mut LevelPlan, p: &Pocket3DParams, z: f64) -> Result<Vec<Point2>, GenError> {
+pub(super) fn seat_plan(
+    sm: &LevelSeam,
+    lp: &mut LevelPlan,
+    p: &Pocket3DParams,
+    z: f64,
+) -> Result<Vec<Point2>, GenError> {
     if lp.hsm || lp.arcs.is_some() {
-        let role = if sm.start.is_some() { PickRole::Start } else { PickRole::Exit };
+        let role = if sm.start.is_some() {
+            PickRole::Start
+        } else {
+            PickRole::Exit
+        };
         return Err(GenError::Invalid(format!(
             "3D Pocket: a {} point is not taken on the Adaptive (HSM) level at Z {z:.3} - the plan spirals out of its own              entry bore; pick Zigzag, Waterline or Offset rings, or clear the point",
             role.word()
@@ -302,7 +326,9 @@ impl LevelSeam {
     /// (`None`: on the pass start itself). A dive farther than the reach
     /// from the start point is refused by name, never moved there.
     pub(super) fn descent(&self, dove: Option<Point2>, z: f64, d: f64) -> Result<(), GenError> {
-        let (Some(s), Some(at)) = (self.start, dove) else { return Ok(()) };
+        let (Some(s), Some(at)) = (self.start, dove) else {
+            return Ok(());
+        };
         let lim = reach(d);
         let dist = d2(at, s);
         if dist <= lim {
@@ -322,7 +348,9 @@ impl LevelSeam {
     /// cut (plane `z`) ends at `end`. Farther than the reach from the
     /// exit point is refused by name.
     pub(super) fn exit_at(&self, end: Point3, z: Option<f64>, d: f64) -> Result<(), GenError> {
-        let (Some(e), Some(z)) = (self.exit, z) else { return Ok(()) };
+        let (Some(e), Some(z)) = (self.exit, z) else {
+            return Ok(());
+        };
         let lim = reach(d);
         let dist = d2(Point2::new(end.x, end.y), e);
         if dist <= lim {

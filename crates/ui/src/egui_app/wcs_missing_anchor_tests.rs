@@ -27,26 +27,41 @@ fn run(state: &mut State, command: impl Command + 'static) {
 
 /// How many labels of the page show exactly `text`.
 fn labels(h: &Harness<'static, State>, text: &str) -> usize {
-    h.query_all_by(|n| n.role() == Role::Label && (n.label().as_deref() == Some(text) || n.value().as_deref() == Some(text)))
-        .count()
+    h.query_all_by(|n| {
+        n.role() == Role::Label
+            && (n.label().as_deref() == Some(text) || n.value().as_deref() == Some(text))
+    })
+    .count()
 }
 
 /// S2 takes over the stock of S1, and the facing in S1 has no toolpath yet:
 /// the stock that S1 leaves is not known.
 fn with_unknown_carried_stock() -> State {
     let mut state = State::new();
-    let shape = StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
-    let at = Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() };
+    let shape = StockShape::Box {
+        dx: 100.0,
+        dy: 60.0,
+        dz: 20.0,
+    };
+    let at = Location {
+        pos: Point3::new(50.0, 30.0, 0.0),
+        ..Location::default()
+    };
     let stock = SetStock::new(&state.world, shape, at).expect("stock");
     run(&mut state, stock);
     let s1 = CreateSetup::new(&state.world, Some("S1"), None).expect("S1");
     run(&mut state, s1);
     let s2 = CreateSetup::new(&state.world, Some("S2"), Some("S1")).expect("S2");
     run(&mut state, s2);
-    let carry = SetSetupStockSource::new(&state.world, "S2", StockSource::FromPrevious).expect("carry");
+    let carry =
+        SetSetupStockSource::new(&state.world, "S2", StockSource::FromPrevious).expect("carry");
     run(&mut state, carry);
 
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("tool");
+    let tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0800-4FL")
+        .map(|(_, t)| t)
+        .expect("tool");
     let tool = AddTool::new(&state.world, "EM-0800-4FL", tool).expect("add tool");
     run(&mut state, tool);
     let first = ActivateSetup::new(&state.world, Some("S1")).expect("S1 active");
@@ -67,7 +82,8 @@ fn with_unknown_carried_stock() -> State {
         blend_radius: None,
         picks: Default::default(),
     };
-    let face = CreateOperation::new(&state.world, "Face1", "EM-0800-4FL", SrcRef::Stock, face).expect("face");
+    let face = CreateOperation::new(&state.world, "Face1", "EM-0800-4FL", SrcRef::Stock, face)
+        .expect("face");
     run(&mut state, face);
     let second = ActivateSetup::new(&state.world, Some("S2")).expect("S2 active");
     run(&mut state, second);
@@ -80,10 +96,21 @@ fn the_page_shows_why_the_carried_stock_is_not_known() {
     let Read::Unknown(why) = crate::stock_corner_cache::read(&state, Some("S2")) else {
         panic!("the stock that S1 leaves must not be known here");
     };
-    assert!(why.contains("Face1"), "the reason names the operation without a toolpath: {why}");
+    assert!(
+        why.contains("Face1"),
+        "the reason names the operation without a toolpath: {why}"
+    );
     let h = page(state);
-    assert_eq!(labels(&h, &why), 1, "the page shows the reason one time: {why}");
-    assert_eq!(labels(&h, NO_STOCK), 0, "a stock is there, so the page does not ask for one");
+    assert_eq!(
+        labels(&h, &why),
+        1,
+        "the page shows the reason one time: {why}"
+    );
+    assert_eq!(
+        labels(&h, NO_STOCK),
+        0,
+        "a stock is there, so the page does not ask for one"
+    );
 }
 
 #[test]

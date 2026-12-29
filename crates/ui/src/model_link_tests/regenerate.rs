@@ -24,11 +24,16 @@ fn on(path: &Path) -> State {
 
 /// The cached path of `name`, as text to compare.
 fn toolpath(state: &State, name: &str) -> Option<String> {
-    model::find_by_name(&state.world, name).and_then(|e| model::toolpath_of(&state.world, &e)).map(|t| format!("{:?}", t.path))
+    model::find_by_name(&state.world, name)
+        .and_then(|e| model::toolpath_of(&state.world, &e))
+        .map(|t| format!("{:?}", t.path))
 }
 
 fn op_status(state: &State, name: &str) -> OpStatus {
-    operation::status_of(&state.world, &model::find_by_name(&state.world, name).expect(name))
+    operation::status_of(
+        &state.world,
+        &model::find_by_name(&state.world, name).expect(name),
+    )
 }
 
 /// The file of `Dir` with one side wall left out: an open mesh, which the
@@ -55,7 +60,12 @@ fn off_the_operations_only_go_stale_as_before() {
     let mut at = Instant::now() + INTERVAL;
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 2, "imported at the first check, as before: {}", state.status);
+    assert_eq!(
+        rev(&state),
+        2,
+        "imported at the first check, as before: {}",
+        state.status
+    );
     assert_eq!(status(&state), OpStatus::Stale, "and nothing regenerates");
     assert!(state.status.starts_with("updated part"), "{}", state.status);
     tick(&mut state, &mut at, 2);
@@ -81,7 +91,10 @@ fn on_the_change_regenerates_as_a_second_undo_step() {
         "part: its file changed - imported again, regenerating its Stale operations - regenerated 1 operation(s)"
     );
     assert_ne!(toolpath(&state, "Face1"), old, "a new path");
-    assert!(std::fs::read_dir(&dir.0).expect("dir").count() == 1, "nothing posted or saved beside the part");
+    assert!(
+        std::fs::read_dir(&dir.0).expect("dir").count() == 1,
+        "nothing posted or saved beside the part"
+    );
 
     assert!(state.history.undo(&state.world), "undo the regeneration");
     assert_eq!((rev(&state), status(&state)), (2, OpStatus::Stale));
@@ -98,21 +111,51 @@ fn an_op_stale_for_another_cause_is_left_for_the_user() {
     let dir = Dir::new("regen-other");
     let mut state = on(&dir.part());
     let w = &state.world;
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("tool");
-    state.history.execute(w, AddTool::new(w, "EM-0600-4FL", tool).expect("add tool"));
-    let op = CreateOperation::new(w, "Face2", "EM-0600-4FL", SrcRef::Entity("part".into()), face()).expect("Face2");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("tool");
+    state
+        .history
+        .execute(w, AddTool::new(w, "EM-0600-4FL", tool).expect("add tool"));
+    let op = CreateOperation::new(
+        w,
+        "Face2",
+        "EM-0600-4FL",
+        SrcRef::Entity("part".into()),
+        face(),
+    )
+    .expect("Face2");
     state.history.execute(w, op);
-    state.history.execute(w, GenerateOperation::new(w, "Face2").expect("generate"));
-    state.history.execute(w, DeleteEntity::new(w, "EM-0600-4FL").expect("delete its tool"));
-    assert_eq!(op_status(&state, "Face2"), OpStatus::Stale, "Stale before the change");
+    state
+        .history
+        .execute(w, GenerateOperation::new(w, "Face2").expect("generate"));
+    state.history.execute(
+        w,
+        DeleteEntity::new(w, "EM-0600-4FL").expect("delete its tool"),
+    );
+    assert_eq!(
+        op_status(&state, "Face2"),
+        OpStatus::Stale,
+        "Stale before the change"
+    );
     let mut at = Instant::now() + INTERVAL;
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
     tick(&mut state, &mut at, 2);
     assert_eq!(rev(&state), 2);
     assert_eq!(op_status(&state, "Face1"), OpStatus::Ok, "{}", state.status);
-    assert_eq!(op_status(&state, "Face2"), OpStatus::Stale, "left for the user");
-    assert!(state.status.ends_with("regenerated 1 operation(s)"), "not run, not named: {}", state.status);
+    assert_eq!(
+        op_status(&state, "Face2"),
+        OpStatus::Stale,
+        "left for the user"
+    );
+    assert!(
+        state.status.ends_with("regenerated 1 operation(s)"),
+        "not run, not named: {}",
+        state.status
+    );
 }
 
 #[test]
@@ -132,7 +175,10 @@ fn a_failing_op_keeps_its_path_and_stale_tag_and_is_named() {
         "{}",
         state.status
     );
-    assert!(state.history.undo(&state.world), "the update is the last undo step");
+    assert!(
+        state.history.undo(&state.world),
+        "the update is the last undo step"
+    );
     assert_eq!(rev(&state), 1);
 }
 
@@ -149,14 +195,32 @@ fn two_writes_within_a_check_give_one_import_and_one_regeneration() {
     tick(&mut state, &mut at, 2);
     tick(&mut state, &mut at, 2);
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 2, "one import of the settled file: {}", state.status);
+    assert_eq!(
+        rev(&state),
+        2,
+        "one import of the settled file: {}",
+        state.status
+    );
     assert_eq!(status(&state), OpStatus::Ok);
-    let source = model::find_by_name(&state.world, "part").and_then(|e| model_source::of(&state.world, &e));
-    assert_eq!(source, model_source::read(&dir.part()).ok(), "of the last write");
+    let source =
+        model::find_by_name(&state.world, "part").and_then(|e| model_source::of(&state.world, &e));
+    assert_eq!(
+        source,
+        model_source::read(&dir.part()).ok(),
+        "of the last write"
+    );
     assert!(state.history.undo(&state.world));
-    assert_eq!((rev(&state), status(&state)), (2, OpStatus::Stale), "one regeneration");
+    assert_eq!(
+        (rev(&state), status(&state)),
+        (2, OpStatus::Stale),
+        "one regeneration"
+    );
     assert!(state.history.undo(&state.world));
-    assert_eq!((rev(&state), status(&state)), (1, OpStatus::Ok), "one update");
+    assert_eq!(
+        (rev(&state), status(&state)),
+        (1, OpStatus::Ok),
+        "one update"
+    );
 }
 
 #[test]
@@ -175,20 +239,38 @@ fn a_change_during_a_running_batch_is_imported_and_regenerated_after_it() {
     for _ in 0..3 {
         at += Duration::from_secs(2);
         check(&mut state, at);
-        assert!(state.pending.is_empty() && !state.import_in_progress(), "no import while the batch runs");
+        assert!(
+            state.pending.is_empty() && !state.import_in_progress(),
+            "no import while the batch runs"
+        );
     }
     assert_eq!(rev(&state), 2);
     tx.send(round.finish()).expect("the batch listens");
     state.settle();
-    assert_eq!(status(&state), OpStatus::Ok, "the batch finished whole: {}", state.status);
+    assert_eq!(
+        status(&state),
+        OpStatus::Ok,
+        "the batch finished whole: {}",
+        state.status
+    );
     // Wait for the real condition (the import landed), not a fixed tick count:
     // on a loaded host the second check may run before the file reads stable.
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while rev(&state) != 3 && std::time::Instant::now() < deadline {
         tick(&mut state, &mut at, 2);
     }
-    assert_eq!(rev(&state), 3, "then the change is imported: {}", state.status);
-    assert_eq!(status(&state), OpStatus::Ok, "and regenerated: {}", state.status);
+    assert_eq!(
+        rev(&state),
+        3,
+        "then the change is imported: {}",
+        state.status
+    );
+    assert_eq!(
+        status(&state),
+        OpStatus::Ok,
+        "and regenerated: {}",
+        state.status
+    );
     assert_eq!(state.status, "regenerated 1 operation(s)");
 }
 
@@ -196,14 +278,23 @@ fn a_change_during_a_running_batch_is_imported_and_regenerated_after_it() {
 /// during the import): the regeneration waits for it. `keep` leaves the
 /// preference on; off, the waiting regeneration is dropped.
 fn update_under_a_generation(keep: bool) -> State {
-    let dir = Dir::new(if keep { "regen-wait-on" } else { "regen-wait-off" });
+    let dir = Dir::new(if keep {
+        "regen-wait-on"
+    } else {
+        "regen-wait-off"
+    });
     let mut state = on(&dir.part());
     let mut at = Instant::now() + INTERVAL;
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
     at += Duration::from_secs(2);
     check(&mut state, at);
-    assert_eq!(state.pending.len(), 1, "the import is queued: {}", state.status);
+    assert_eq!(
+        state.pending.len(),
+        1,
+        "the import is queued: {}",
+        state.status
+    );
     let (tx, rx) = std::sync::mpsc::channel();
     state.gen_jobs.run_with("Face1", rx);
     while rev(&state) < 2 {
@@ -223,7 +314,12 @@ fn update_under_a_generation(keep: bool) -> State {
 #[test]
 fn a_regeneration_waits_for_a_running_generation() {
     let state = update_under_a_generation(true);
-    assert_eq!(status(&state), OpStatus::Ok, "it ran after the generation: {}", state.status);
+    assert_eq!(
+        status(&state),
+        OpStatus::Ok,
+        "it ran after the generation: {}",
+        state.status
+    );
 }
 
 #[test]
@@ -248,14 +344,23 @@ fn an_undo_of_the_update_drops_a_waiting_regeneration() {
     if let OpParams::Face { stepover, .. } = &mut params {
         *stepover = 2.0;
     }
-    let edit = camcraft_app::commands::EditOperationParams::new(&state.world, "Face1", params).expect("edit");
+    let edit = camcraft_app::commands::EditOperationParams::new(&state.world, "Face1", params)
+        .expect("edit");
     state.history.execute(&state.world, edit);
     assert_eq!(status(&state), OpStatus::Stale);
     drop(tx);
     state.settle();
     state.settle();
-    assert_eq!((rev(&state), status(&state)), (1, OpStatus::Stale), "not regenerated: {}", state.status);
-    assert!(state.history.undo(&state.world), "the last step is the edit");
+    assert_eq!(
+        (rev(&state), status(&state)),
+        (1, OpStatus::Stale),
+        "not regenerated: {}",
+        state.status
+    );
+    assert!(
+        state.history.undo(&state.world),
+        "the last step is the edit"
+    );
     assert_eq!(status(&state), OpStatus::Ok);
 }
 
@@ -276,7 +381,12 @@ fn a_cancelled_link_import_leaves_a_later_manual_import_alone() {
     tick(&mut state, &mut at, 2);
     at += Duration::from_secs(2);
     check(&mut state, at);
-    assert_eq!(state.pending.len(), 1, "the link import is queued: {}", state.status);
+    assert_eq!(
+        state.pending.len(),
+        1,
+        "the link import is queued: {}",
+        state.status
+    );
     // The import starts (its result held by the test), then Cancel.
     state.pending.clear();
     let (_tx, rx) = std::sync::mpsc::channel();
@@ -286,7 +396,12 @@ fn a_cancelled_link_import_leaves_a_later_manual_import_alone() {
     state.run(CommandKind::ImportFile(dir.part()));
     state.settle();
     assert_eq!(rev(&state), 2, "the manual import lands: {}", state.status);
-    assert_eq!(status(&state), OpStatus::Stale, "and nothing regenerates: {}", state.status);
+    assert_eq!(
+        status(&state),
+        OpStatus::Stale,
+        "and nothing regenerates: {}",
+        state.status
+    );
 }
 
 /// A regeneration that waits under a running generation goes with its
@@ -312,35 +427,74 @@ fn a_waiting_regeneration_goes_with_its_document() {
     assert_eq!(status(&state), OpStatus::Stale, "the regeneration waits");
     state.discard_confirmed = true;
     state.run(CommandKind::NewDocument);
-    assert!(model::find_by_name(&state.world, "part").is_none(), "a new document: {}", state.status);
+    assert!(
+        model::find_by_name(&state.world, "part").is_none(),
+        "a new document: {}",
+        state.status
+    );
     // The new document, built without a frame between: "part" at revision
     // 2 (an import and an update) with a Stale Face1.
     let w = &state.world;
-    state.history.execute(w, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let stock = SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock");
+    state.history.execute(
+        w,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let stock = SetStock::new(
+        w,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    )
+    .expect("stock");
     state.history.execute(w, stock);
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
-    state.history.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
-    let op = CreateOperation::new(w, "Face1", TOOL, SrcRef::Entity("part".into()), face()).expect("Face1");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
+    state
+        .history
+        .execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
+    let op = CreateOperation::new(w, "Face1", TOOL, SrcRef::Entity("part".into()), face())
+        .expect("Face1");
     state.history.execute(w, op);
-    state.history.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
-    state.history.execute(w, UpdateModel::new(w, "part", cube(Point3::ZERO, Point3::new(16.0, 10.0, 5.0))).expect("update"));
+    state
+        .history
+        .execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    state.history.execute(
+        w,
+        UpdateModel::new(w, "part", cube(Point3::ZERO, Point3::new(16.0, 10.0, 5.0)))
+            .expect("update"),
+    );
     assert_eq!((rev(&state), status(&state)), (2, OpStatus::Stale));
     drop(tx);
     state.settle();
     state.settle();
-    assert_eq!(status(&state), OpStatus::Stale, "not regenerated in the new document: {}", state.status);
+    assert_eq!(
+        status(&state),
+        OpStatus::Stale,
+        "not regenerated in the new document: {}",
+        state.status
+    );
 }
 
 fn testdata(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(name)
 }
 
 /// A linked `.sc` and STEP part whose file is replaced by another design
 /// (another size) ends Current with no click.
 #[test]
 fn a_linked_sc_and_step_file_end_current() {
-    for (from, to) in [("design_units_cm.sc", "design_units_m.sc"), ("box.step", "filleted_block.step")] {
+    for (from, to) in [
+        ("design_units_cm.sc", "design_units_m.sc"),
+        ("box.step", "filleted_block.step"),
+    ] {
         let dir = Dir::new("regen-cad");
         let ext = from.rsplit('.').next().unwrap_or_default();
         let part = dir.0.join(format!("part.{ext}"));
@@ -351,6 +505,11 @@ fn a_linked_sc_and_step_file_end_current() {
         tick(&mut state, &mut at, 2);
         tick(&mut state, &mut at, 2);
         assert_eq!(rev(&state), 2, "{from} -> {to}: {}", state.status);
-        assert_eq!(status(&state), OpStatus::Ok, "{from} -> {to}: {}", state.status);
+        assert_eq!(
+            status(&state),
+            OpStatus::Ok,
+            "{from} -> {to}: {}",
+            state.status
+        );
     }
 }

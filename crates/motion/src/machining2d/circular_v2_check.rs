@@ -7,11 +7,11 @@
 
 use std::f64::consts::{PI, TAU};
 
+use super::path::{RISE, wall_margin};
 use crate::approach::DEFAULT_PLUNGE_HEIGHT;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::machining2d::Band;
-use super::path::{RISE, wall_margin};
 
 /// The rounding (mm) that the moves may have against the exact circle.
 const EXACT: f64 = 2e-6;
@@ -48,8 +48,16 @@ pub(super) struct Facts<'a> {
 /// The first band that would touch the wall of the hole when the tip goes down to `z` with its centre `off` from the
 /// centre of the hole: below the top of the stock that it can reach each band must stay inside the circle of radius
 /// `rc + r` that the levels above opened.
-pub(super) fn column_clear<'a>(bands: &[(&'a Band, f64)], off: f64, z: f64, wall: f64) -> Option<&'a Band> {
-    bands.iter().find(|(b, top)| z + b.lo < top - SAME_Z && off + b.r > wall + EXACT).map(|(b, _)| *b)
+pub(super) fn column_clear<'a>(
+    bands: &[(&'a Band, f64)],
+    off: f64,
+    z: f64,
+    wall: f64,
+) -> Option<&'a Band> {
+    bands
+        .iter()
+        .find(|(b, top)| z + b.lo < top - SAME_Z && off + b.r > wall + EXACT)
+        .map(|(b, _)| *b)
 }
 
 fn from_centre(f: &Facts<'_>, x: f64, y: f64) -> f64 {
@@ -101,12 +109,19 @@ fn crossings(m: &Move, f: &Facts<'_>, u: (f64, f64), out: &mut Vec<f64>) {
 /// feeds at the depth of the level count, and the disc of a straight descent that ends there.
 fn floor(level: &[&Move], f: &Facts<'_>, z: f64) -> Result<(), String> {
     let wall = f.rc + f.r;
-    let down = level.iter().filter(|m| m.arc.is_none() && (m.to.z - z).abs() < SAME_Z).map(|m| f.r - from_centre(f, m.to.x, m.to.y)).fold(0.0, f64::max);
+    let down = level
+        .iter()
+        .filter(|m| m.arc.is_none() && (m.to.z - z).abs() < SAME_Z)
+        .map(|m| f.r - from_centre(f, m.to.x, m.to.y))
+        .fold(0.0, f64::max);
     let (mut hits, mut bands) = (Vec::new(), Vec::new());
     for k in 0..RAYS {
         let (s, c) = (k as f64 / RAYS as f64 * TAU + 1e-3).sin_cos();
         hits.clear();
-        for m in level.iter().filter(|m| (m.from.z - z).abs() < SAME_Z && (m.to.z - z).abs() < SAME_Z) {
+        for m in level
+            .iter()
+            .filter(|m| (m.from.z - z).abs() < SAME_Z && (m.to.z - z).abs() < SAME_Z)
+        {
             crossings(m, f, (c, s), &mut hits);
         }
         bands.clear();
@@ -120,7 +135,9 @@ fn floor(level: &[&Move], f: &Facts<'_>, z: f64) -> Result<(), String> {
             reach = reach.max(*hi);
         }
         if reach < wall - EXACT {
-            return Err(format!("would leave material on the floor at Z{z:.3}, {reach:.3} mm from the centre"));
+            return Err(format!(
+                "would leave material on the floor at Z{z:.3}, {reach:.3} mm from the centre"
+            ));
         }
     }
     Ok(())
@@ -136,38 +153,66 @@ fn feed_move(m: &Move, f: &Facts<'_>, (z, top): (f64, f64)) -> Result<(), String
     if m.to.z < z - SAME_Z {
         return Err(format!("planned a move under the level Z{z:.3} at {place}"));
     }
-    let (run, drop) = ((m.to.x - m.from.x).hypot(m.to.y - m.from.y), m.from.z - m.to.z);
+    let (run, drop) = (
+        (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
+        m.from.z - m.to.z,
+    );
     if drop.abs() <= 1e-9 {
         if (m.from.z - z).abs() > SAME_Z || m.arc.is_none() {
-            return Err(format!("planned a cut that is no arc of the level Z{z:.3} at {place}"));
+            return Err(format!(
+                "planned a cut that is no arc of the level Z{z:.3} at {place}"
+            ));
         }
         if m.feed != Some(f.feed) {
             return Err(format!("planned a cut at the wrong feed at {place}"));
         }
         return Ok(());
     }
-    if drop < 0.0 && m.arc.is_some_and(|a| a.ccw == f.climb) && (m.from.z - z).abs() < SAME_Z && -drop <= RISE + SAME_Z && m.feed == Some(f.feed) {
+    if drop < 0.0
+        && m.arc.is_some_and(|a| a.ccw == f.climb)
+        && (m.from.z - z).abs() < SAME_Z
+        && -drop <= RISE + SAME_Z
+        && m.feed == Some(f.feed)
+    {
         // The way off the wall: it starts at the level and rises a little. No cut can follow it: that cut would not start
         // at the level.
         return Ok(());
     }
-    if drop < 0.0 || m.feed != Some(if m.arc.is_some() { f.helix_feed } else { f.plunge_feed }) {
-        return Err(format!("planned a way down at the wrong feed or upwards at {place}"));
+    if drop < 0.0
+        || m.feed
+            != Some(if m.arc.is_some() {
+                f.helix_feed
+            } else {
+                f.plunge_feed
+            })
+    {
+        return Err(format!(
+            "planned a way down at the wrong feed or upwards at {place}"
+        ));
     }
     if m.arc.is_none() {
         // Straight down: in the air, or into material only when that is the chosen entry; never on the wall.
         if run > 1e-9 || (m.to.z < top - SAME_Z && !f.plunge) {
-            return Err(format!("planned a descent into material that is no helix at {place}"));
+            return Err(format!(
+                "planned a descent into material that is no helix at {place}"
+            ));
         }
         if from_centre(f, m.to.x, m.to.y) > f.rc - wall_margin(f.rc) + EXACT {
             return Err(format!("planned a descent on the wall at {place}"));
         }
         return Ok(());
     }
-    let arc_len = m.arc.map(|a| a.radius_sweep(m.from, m.to)).map_or(0.0, |(rad, sweep)| rad * sweep);
-    let centred = m.arc.is_some_and(|a| from_centre(f, a.center.x, a.center.y) <= EXACT);
+    let arc_len = m
+        .arc
+        .map(|a| a.radius_sweep(m.from, m.to))
+        .map_or(0.0, |(rad, sweep)| rad * sweep);
+    let centred = m
+        .arc
+        .is_some_and(|a| from_centre(f, a.center.x, a.center.y) <= EXACT);
     if !centred || drop.atan2(arc_len).to_degrees() > f.angle + 0.01 {
-        return Err(format!("planned a helix that is off the centre or steeper than its angle at {place}"));
+        return Err(format!(
+            "planned a helix that is off the centre or steeper than its angle at {place}"
+        ));
     }
     Ok(())
 }
@@ -177,7 +222,9 @@ fn rapid_move(m: &Move, f: &Facts<'_>, top: f64) -> Result<(), String> {
     let across = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
     let low = m.from.z.min(m.to.z);
     if across && low < f.clearance - SAME_Z {
-        return Err(format!("planned a rapid across at Z{low:.3}, under the clearance plane"));
+        return Err(format!(
+            "planned a rapid across at Z{low:.3}, under the clearance plane"
+        ));
     }
     let off = from_centre(f, m.to.x, m.to.y);
     if low < f.raw_top.max(top) - SAME_Z && off > f.rc - wall_margin(f.rc) + EXACT {
@@ -185,10 +232,16 @@ fn rapid_move(m: &Move, f: &Facts<'_>, top: f64) -> Result<(), String> {
     }
     if m.to.z < m.from.z && low < f.clearance - SAME_Z {
         if low < top + DEFAULT_PLUNGE_HEIGHT - SAME_Z {
-            return Err(format!("planned a rapid down to Z{low:.3}, too near the material at Z{top:.3}"));
+            return Err(format!(
+                "planned a rapid down to Z{low:.3}, too near the material at Z{top:.3}"
+            ));
         }
         if let Some(b) = column_clear(f.bands, off, low, f.rc + f.r) {
-            return Err(format!("planned a rapid down to Z{low:.3} where the {} (Ø{:.1}) would touch the wall", b.name, 2.0 * b.r));
+            return Err(format!(
+                "planned a rapid down to Z{low:.3} where the {} (Ø{:.1}) would touch the wall",
+                b.name,
+                2.0 * b.r
+            ));
         }
     }
     Ok(())
@@ -203,7 +256,11 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
     if !ends(path.start().map(|p| p.z)) || !ends(path.end().map(|p| p.z)) {
         return Err("does not start and end at the clearance plane".to_string());
     }
-    if path.moves.iter().any(|m| m.from.z.max(m.to.z) > f.clearance + SAME_Z) {
+    if path
+        .moves
+        .iter()
+        .any(|m| m.from.z.max(m.to.z) > f.clearance + SAME_Z)
+    {
         return Err("planned a move over the clearance plane".to_string());
     }
     // The feeds between two times at the clearance plane are one level.
@@ -216,7 +273,11 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
             return Err("has more levels than it should".to_string());
         };
         // The first level: the stock over the hole can stand higher than the ladder starts.
-        let stands = if cuts.len() == 1 { top.max(f.hole_top) } else { top };
+        let stands = if cuts.len() == 1 {
+            top.max(f.hole_top)
+        } else {
+            top
+        };
         if m.kind == MoveKind::Rapid {
             rapid_move(m, f, stands)?;
             if m.to.z >= f.clearance - SAME_Z && cuts.last().is_some_and(|c| !c.is_empty()) {
@@ -234,7 +295,10 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
     }
     for (level, &(z, _)) in cuts.iter().zip(f.levels) {
         let mut turned = 0.0;
-        for m in level.iter().filter(|m| (m.from.z - z).abs() < SAME_Z && (m.to.z - z).abs() < SAME_Z) {
+        for m in level
+            .iter()
+            .filter(|m| (m.from.z - z).abs() < SAME_Z && (m.to.z - z).abs() < SAME_Z)
+        {
             let Some(a) = m.arc else { continue };
             let rad = (m.from.x - a.center.x).hypot(m.from.y - a.center.y);
             if a.ccw != f.climb {
@@ -245,7 +309,10 @@ pub(super) fn judge(path: &Toolpath, f: &Facts<'_>) -> Result<(), String> {
             }
         }
         if (turned - 2.0 * PI).abs() > 1e-6 {
-            return Err(format!("does not cut one full circle on the wall at Z{z:.3} ({:.1} deg)", f64::to_degrees(turned)));
+            return Err(format!(
+                "does not cut one full circle on the wall at Z{z:.3} ({:.1} deg)",
+                f64::to_degrees(turned)
+            ));
         }
         floor(level, f, z)?;
     }

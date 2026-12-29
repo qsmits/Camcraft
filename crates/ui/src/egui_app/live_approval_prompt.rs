@@ -25,8 +25,14 @@ pub(crate) fn can_ask(state: &State) -> bool {
 
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let now = Instant::now();
-    state.live_approval.expire(state.project_path.as_deref(), now);
-    let Some(serial) = state.live_approval.pending().map(camcraft_app::mcp::ApprovalRequest::serial) else {
+    state
+        .live_approval
+        .expire(state.project_path.as_deref(), now);
+    let Some(serial) = state
+        .live_approval
+        .pending()
+        .map(camcraft_app::mcp::ApprovalRequest::serial)
+    else {
         return;
     };
     let seen = state.live_approval.drawn(serial);
@@ -35,14 +41,31 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     };
     let title = camcraft_app::mcp::approval_dialog_title(request.tool());
-    let labels = super::Labels { ok: "Approve", left: None, cancel: "Refuse" };
-    let answer = super::ask(ctx, Id::unique("live-approval-prompt"), ("status_warning", &title, Tone::Warning), &labels, keys, |ui| {
-        super::message(ui, "A program outside this window asks to run one call. Check each line.");
-        for line in request.lines() {
-            super::message(ui, line.as_str());
-        }
-        super::message(ui, "Approve lets that one call run once. Refuse writes nothing.");
-    });
+    let labels = super::Labels {
+        ok: "Approve",
+        left: None,
+        cancel: "Refuse",
+    };
+    let answer = super::ask(
+        ctx,
+        Id::unique("live-approval-prompt"),
+        ("status_warning", &title, Tone::Warning),
+        &labels,
+        keys,
+        |ui| {
+            super::message(
+                ui,
+                "A program outside this window asks to run one call. Check each line.",
+            );
+            for line in request.lines() {
+                super::message(ui, line.as_str());
+            }
+            super::message(
+                ui,
+                "Approve lets that one call run once. Refuse writes nothing.",
+            );
+        },
+    );
     // A click on a request that appeared this frame was aimed at what the
     // operator saw before: it answers nothing.
     if !seen {
@@ -50,7 +73,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     }
     match answer {
         Some(Action::Ok) => {
-            state.live_approval.approve(serial, state.project_path.as_deref(), now);
+            state
+                .live_approval
+                .approve(serial, state.project_path.as_deref(), now);
         }
         Some(_) => state.live_approval.refuse(serial, now),
         None => {}

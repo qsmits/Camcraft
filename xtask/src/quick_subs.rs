@@ -16,9 +16,14 @@ use crate::suites::Source;
 
 /// The libtest module filter for a change outside the test fns of `source`, or `None` for the whole
 /// suite. `before` is the text at the merge base (`None`: unknown, so the whole suite).
-pub(super) fn filter(source: Option<&Source>, before: Option<&str>) -> Result<Option<String>, String> {
+pub(super) fn filter(
+    source: Option<&Source>,
+    before: Option<&str>,
+) -> Result<Option<String>, String> {
     let Some(s) = source else { return Ok(None) };
-    let Some(before) = before else { return Ok(None) };
+    let Some(before) = before else {
+        return Ok(None);
+    };
     if !s.precise || s.module.is_empty() {
         return Ok(None);
     }
@@ -55,7 +60,8 @@ pub(super) fn settle(p: &mut Picks) {
             continue;
         };
         let prefix = format!("{m}::");
-        p.fns.retain(|(fk, f)| !(fk == &k && f.starts_with(&prefix)));
+        p.fns
+            .retain(|(fk, f)| !(fk == &k && f.starts_with(&prefix)));
         p.subs.insert((k, m));
     }
 }
@@ -63,7 +69,9 @@ pub(super) fn settle(p: &mut Picks) {
 /// The plan lines of the submodule filters.
 pub(super) fn describe(p: &Picks, notes: &mut Vec<String>) {
     for (k, m) in &p.subs {
-        notes.push(format!("  {k}  {m}:: - submodule changed outside its test fns"));
+        notes.push(format!(
+            "  {k}  {m}:: - submodule changed outside its test fns"
+        ));
     }
 }
 
@@ -72,13 +80,29 @@ pub(super) fn steps(p: &Picks, d: &str, pk: &str) -> Vec<Step> {
     let keys = ps_sorted(p.subs.iter().map(|(k, m)| format!("{k}\t{m}")));
     let mut out = Vec::new();
     for km in keys {
-        let Some((k, m)) = km.split_once('\t') else { continue };
-        let Some((kd, b)) = k.split_once(':') else { continue };
+        let Some((k, m)) = km.split_once('\t') else {
+            continue;
+        };
+        let Some((kd, b)) = k.split_once(':') else {
+            continue;
+        };
         if kd != d {
             continue;
         }
         let filter = format!("{m}::");
-        let args = ["test", "-j", J, "-p", pk, "--no-fail-fast", "--test", b, "--", T, filter.as_str()];
+        let args = [
+            "test",
+            "-j",
+            J,
+            "-p",
+            pk,
+            "--no-fail-fast",
+            "--test",
+            b,
+            "--",
+            T,
+            filter.as_str(),
+        ];
         out.push(Step::new(format!("{d} {b} ({filter})"), &args, d));
     }
     out

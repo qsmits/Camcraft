@@ -62,7 +62,14 @@ pub(super) fn boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
 /// `r - tol` from every facet? Distance to a set is 1-Lipschitz, so
 /// samples spaced `s` that each stand `r - tol + s/2` off prove the
 /// whole segment. Non-finite input fails closed.
-pub(super) fn segment_clear(a: Point3, b: Point3, r: f64, tol: f64, facets: &[Triangle], bx: &[[f64; 6]]) -> bool {
+pub(super) fn segment_clear(
+    a: Point3,
+    b: Point3,
+    r: f64,
+    tol: f64,
+    facets: &[Triangle],
+    bx: &[[f64; 6]],
+) -> bool {
     let min = r - tol.max(0.0);
     if !(a.is_finite() && b.is_finite() && min.is_finite() && min > 0.0) {
         return false;
@@ -73,7 +80,12 @@ pub(super) fn segment_clear(a: Point3, b: Point3, r: f64, tol: f64, facets: &[Tr
     let need = min + 0.5 * len / k as f64;
     (0..=k).all(|j| {
         let t = j as f64 / k as f64;
-        nearest(Point3::new(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t), facets, bx, need) >= need
+        nearest(
+            Point3::new(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t),
+            facets,
+            bx,
+            need,
+        ) >= need
     })
 }
 
@@ -101,14 +113,26 @@ fn nearest(s: Point3, facets: &[Triangle], bx: &[[f64; 6]], min: f64) -> f64 {
 /// for the ball (`r`, centres `r` up Z: the plan's tip convention).
 /// Returns the path and whether it led in; an entry with no proof, no
 /// drop below `top`, or no lateral first cut is returned untouched.
-pub(super) fn lead_first_entry(base: &Toolpath, facets: &[Triangle], r: f64, top: f64, ramp_deg: f64, tol: f64, feed: f64) -> (Toolpath, bool) {
+pub(super) fn lead_first_entry(
+    base: &Toolpath,
+    facets: &[Triangle],
+    r: f64,
+    top: f64,
+    ramp_deg: f64,
+    tol: f64,
+    feed: f64,
+) -> (Toolpath, bool) {
     let ms = &base.moves;
     let Some(i) = ms.iter().position(|m| m.kind != MoveKind::Rapid) else {
         return (base.clone(), false);
     };
     let m = &ms[i];
-    let drop = m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9 && m.to.z < m.from.z;
-    let next = ms.get(i + 1).filter(|n| n.kind != MoveKind::Rapid && n.arc.is_none());
+    let drop = m.arc.is_none()
+        && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9
+        && m.to.z < m.from.z;
+    let next = ms
+        .get(i + 1)
+        .filter(|n| n.kind != MoveKind::Rapid && n.arc.is_none());
     let (Some(n), true) = (next, drop) else {
         return (base.clone(), false);
     };
@@ -152,8 +176,16 @@ mod tests {
     /// A flat square plate at z = 0, 20 mm on a side about the origin.
     fn plate() -> Vec<Triangle> {
         vec![
-            Triangle::new(p(-10.0, -10.0, 0.0), p(10.0, -10.0, 0.0), p(10.0, 10.0, 0.0)),
-            Triangle::new(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 0.0), p(-10.0, 10.0, 0.0)),
+            Triangle::new(
+                p(-10.0, -10.0, 0.0),
+                p(10.0, -10.0, 0.0),
+                p(10.0, 10.0, 0.0),
+            ),
+            Triangle::new(
+                p(-10.0, -10.0, 0.0),
+                p(10.0, 10.0, 0.0),
+                p(-10.0, 10.0, 0.0),
+            ),
         ]
     }
 
@@ -161,9 +193,30 @@ mod tests {
     fn the_lipschitz_proof_passes_air_and_fails_a_gouge() {
         let f = plate();
         let bx = boxes(&f);
-        assert!(segment_clear(p(-5.0, 0.0, 3.1), p(5.0, 0.0, 3.1), 3.0, 0.01, &f, &bx));
-        assert!(!segment_clear(p(-5.0, 0.0, 3.0), p(5.0, 0.0, 2.5), 3.0, 0.01, &f, &bx));
-        assert!(!segment_clear(p(f64::NAN, 0.0, 3.0), p(5.0, 0.0, 3.0), 3.0, 0.01, &f, &bx));
+        assert!(segment_clear(
+            p(-5.0, 0.0, 3.1),
+            p(5.0, 0.0, 3.1),
+            3.0,
+            0.01,
+            &f,
+            &bx
+        ));
+        assert!(!segment_clear(
+            p(-5.0, 0.0, 3.0),
+            p(5.0, 0.0, 2.5),
+            3.0,
+            0.01,
+            &f,
+            &bx
+        ));
+        assert!(!segment_clear(
+            p(f64::NAN, 0.0, 3.0),
+            p(5.0, 0.0, 3.0),
+            3.0,
+            0.01,
+            &f,
+            &bx
+        ));
     }
 
     #[test]
@@ -174,7 +227,12 @@ mod tests {
         let r = 3.0;
         let mv = |k, a, b| Move::new(k, a, b, Some(100.0));
         let base = Toolpath::new(vec![
-            Move::new(MoveKind::Rapid, p(0.0, 0.0, 25.0), p(-14.0, 0.0, 25.0), None),
+            Move::new(
+                MoveKind::Rapid,
+                p(0.0, 0.0, 25.0),
+                p(-14.0, 0.0, 25.0),
+                None,
+            ),
             mv(MoveKind::Plunge, p(-14.0, 0.0, 25.0), p(-14.0, 0.0, -2.0)),
             mv(MoveKind::Feed, p(-14.0, 0.0, -2.0), p(-13.0, 0.0, -2.0)),
         ]);
@@ -182,13 +240,25 @@ mod tests {
         assert!(ok, "air behind the start: the entry leads in");
         let ramp = &led.moves[3];
         assert_eq!((ramp.to, ramp.kind), (p(-14.0, 0.0, -2.0), MoveKind::Feed));
-        assert!((ramp.from.x + 16.0).abs() < 1e-9 && ramp.from.z == 0.0, "45-degree ramp from 2 mm back: {:?}", ramp.from);
+        assert!(
+            (ramp.from.x + 16.0).abs() < 1e-9 && ramp.from.z == 0.0,
+            "45-degree ramp from 2 mm back: {:?}",
+            ramp.from
+        );
         // A shelf at z = 4 behind a landing on the plate: a 10-degree ramp
         // from the Top of Part Z (5) would cut through it - no proof, the
         // plunge stays.
         let mut f = f;
-        f.push(Triangle::new(p(-10.0, -10.0, 4.0), p(-1.0, -10.0, 4.0), p(-1.0, 10.0, 4.0)));
-        f.push(Triangle::new(p(-10.0, -10.0, 4.0), p(-1.0, 10.0, 4.0), p(-10.0, 10.0, 4.0)));
+        f.push(Triangle::new(
+            p(-10.0, -10.0, 4.0),
+            p(-1.0, -10.0, 4.0),
+            p(-1.0, 10.0, 4.0),
+        ));
+        f.push(Triangle::new(
+            p(-10.0, -10.0, 4.0),
+            p(-1.0, 10.0, 4.0),
+            p(-10.0, 10.0, 4.0),
+        ));
         let onto = Toolpath::new(vec![
             Move::new(MoveKind::Rapid, p(0.0, 0.0, 25.0), p(5.0, 0.0, 25.0), None),
             mv(MoveKind::Plunge, p(5.0, 0.0, 25.0), p(5.0, 0.0, 0.0)),

@@ -23,10 +23,22 @@ const SECTOR_COS_CUTOFF: f64 = 0.906_307_787_036_649_9; // cos(25 deg)
 
 #[derive(Clone, Copy)]
 struct ActiveSlope(f64, f64); // (slope, z_hi)
-impl PartialEq for ActiveSlope { fn eq(&self, o: &Self) -> bool { self.0.to_bits() == o.0.to_bits() } }
+impl PartialEq for ActiveSlope {
+    fn eq(&self, o: &Self) -> bool {
+        self.0.to_bits() == o.0.to_bits()
+    }
+}
 impl Eq for ActiveSlope {}
-impl PartialOrd for ActiveSlope { fn partial_cmp(&self, o: &Self) -> Option<Ordering> { Some(self.cmp(o)) } }
-impl Ord for ActiveSlope { fn cmp(&self, o: &Self) -> Ordering { self.0.total_cmp(&o.0) } }
+impl PartialOrd for ActiveSlope {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for ActiveSlope {
+    fn cmp(&self, o: &Self) -> Ordering {
+        self.0.total_cmp(&o.0)
+    }
+}
 
 pub(super) fn mark_same_lean_overhangs(
     nodes: &[WallNode],
@@ -62,7 +74,11 @@ pub(super) fn mark_same_lean_overhangs(
             }
         }
 
-        let run = if any_unreadable { f64::INFINITY } else { same_lean_run(nodes, &comp) };
+        let run = if any_unreadable {
+            f64::INFINITY
+        } else {
+            same_lean_run(nodes, &comp)
+        };
         if !run.is_finite() || run >= SLIVER_MAX_RUN {
             for &k in &comp {
                 keep[k] = true;
@@ -95,7 +111,9 @@ fn same_lean_run(nodes: &[WallNode], comp: &[usize]) -> f64 {
     for pair in zs.windows(2) {
         let (z0, z1) = (pair[0], pair[1]);
         while let Some(&(z_lo, slope, z_hi)) = starts.get(cursor) {
-            if z_lo > z0 { break; }
+            if z_lo > z0 {
+                break;
+            }
             heap.push(ActiveSlope(slope, z_hi));
             cursor += 1;
         }
@@ -148,7 +166,11 @@ pub(super) fn mark_smooth_wall_overhangs(
             }
         }
 
-        let run = if fail_closed { f64::INFINITY } else { smooth_wall_local_run(nodes, &comp, &signs) };
+        let run = if fail_closed {
+            f64::INFINITY
+        } else {
+            smooth_wall_local_run(nodes, &comp, &signs)
+        };
         if !run.is_finite() || run >= SLIVER_MAX_RUN {
             for &k in &comp {
                 keep[k] = true;
@@ -163,7 +185,10 @@ fn smooth_wall_local_run(nodes: &[WallNode], comp: &[usize], signs: &[f64]) -> f
         let s = &nodes[only];
         return s.slope * (s.z_hi - s.z_lo);
     }
-    let h0 = [signs[comp[0]] * nodes[comp[0]].h[0], signs[comp[0]] * nodes[comp[0]].h[1]];
+    let h0 = [
+        signs[comp[0]] * nodes[comp[0]].h[0],
+        signs[comp[0]] * nodes[comp[0]].h[1],
+    ];
     let planar = comp.iter().all(|&k| {
         let hk = [signs[k] * nodes[k].h[0], signs[k] * nodes[k].h[1]];
         dot2(hk, h0) >= 0.98
@@ -175,7 +200,9 @@ fn smooth_wall_local_run(nodes: &[WallNode], comp: &[usize], signs: &[f64]) -> f
     for m in 0..SECTOR_COUNT {
         let th = std::f64::consts::TAU * m as f64 / SECTOR_COUNT as f64;
         let dir = [th.cos(), th.sin()];
-        let run = weighted_profile_run(nodes, comp, signs, |hk| (dot2(hk, dir) - SECTOR_COS_CUTOFF).max(0.0));
+        let run = weighted_profile_run(nodes, comp, signs, |hk| {
+            (dot2(hk, dir) - SECTOR_COS_CUTOFF).max(0.0)
+        });
         if !run.is_finite() || run >= SLIVER_MAX_RUN {
             return run;
         }
@@ -228,7 +255,9 @@ fn weighted_profile_run(
             r_max = r_max.max(r);
         }
         while let Some(&(ez, dw, dws)) = events.get(i) {
-            if ez != z { break; }
+            if ez != z {
+                break;
+            }
             cur_w += dw;
             cur_ws += dws;
             i += 1;

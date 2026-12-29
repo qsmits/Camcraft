@@ -37,8 +37,14 @@ pub(crate) fn add(ctx: &egui::Context) {
         CJK_FAMILY,
         FontData::from_static(CJK_FONT_BYTES),
         vec![
-            InsertFontFamily { family: FontFamily::Proportional, priority: FontPriority::Lowest },
-            InsertFontFamily { family: FontFamily::Monospace, priority: FontPriority::Lowest },
+            InsertFontFamily {
+                family: FontFamily::Proportional,
+                priority: FontPriority::Lowest,
+            },
+            InsertFontFamily {
+                family: FontFamily::Monospace,
+                priority: FontPriority::Lowest,
+            },
         ],
     ));
 }
@@ -60,13 +66,15 @@ mod tests {
     /// character in the shipped catalogue has a glyph. No font library in
     /// the build: a small, honest reader for the subset we ship.
     fn cmap_codepoints(ttf: &[u8]) -> Vec<u32> {
-        let u16_at = |off: usize| -> u16 {
-            u16::from_be_bytes([ttf[off], ttf[off + 1]])
-        };
+        let u16_at = |off: usize| -> u16 { u16::from_be_bytes([ttf[off], ttf[off + 1]]) };
         let u32_at = |off: usize| -> u32 {
             u32::from_be_bytes([ttf[off], ttf[off + 1], ttf[off + 2], ttf[off + 3]])
         };
-        assert_eq!(&ttf[..4], &[0x00, 0x01, 0x00, 0x00], "the bundled face must be TrueType (glyf), not CFF/OTTO");
+        assert_eq!(
+            &ttf[..4],
+            &[0x00, 0x01, 0x00, 0x00],
+            "the bundled face must be TrueType (glyf), not CFF/OTTO"
+        );
         let num_tables = u16_at(4) as usize;
         let mut cmap_off = None;
         for i in 0..num_tables {
@@ -107,7 +115,9 @@ mod tests {
                             let gid = if id_range == 0 {
                                 cp.wrapping_add(id_delta)
                             } else {
-                                let ro = range_off + s * 2 + id_range as usize
+                                let ro = range_off
+                                    + s * 2
+                                    + id_range as usize
                                     + (cp - start_code) as usize * 2;
                                 let g = u16_at(ro);
                                 if g == 0 { 0 } else { g.wrapping_add(id_delta) }
@@ -144,40 +154,70 @@ mod tests {
             .chars()
             .filter(|c| !c.is_ascii() && !cmap.contains(&(*c as u32)))
             .collect();
-        assert!(missing.is_empty(), "the bundled face is missing: {}", missing.iter().collect::<String>());
+        assert!(
+            missing.is_empty(),
+            "the bundled face is missing: {}",
+            missing.iter().collect::<String>()
+        );
     }
 
     #[test]
     fn the_face_is_added_at_the_lowest_priority_of_proportional_and_monospace() {
         let ctx = egui::Context::default();
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         solidcraft_look::fonts::install(&ctx);
         add(&ctx);
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         let defs = ctx.fonts(|f| f.definitions().clone());
         assert!(defs.font_data.contains_key(CJK_FAMILY));
         for family in [FontFamily::Proportional, FontFamily::Monospace] {
             let list = &defs.families[&family];
-            assert_eq!(list.last().map(String::as_str), Some(CJK_FAMILY), "{family:?}: CJK is the fallback");
-            assert_ne!(list.first().map(String::as_str), Some(CJK_FAMILY), "{family:?}: the kit's face stays first");
+            assert_eq!(
+                list.last().map(String::as_str),
+                Some(CJK_FAMILY),
+                "{family:?}: CJK is the fallback"
+            );
+            assert_ne!(
+                list.first().map(String::as_str),
+                Some(CJK_FAMILY),
+                "{family:?}: the kit's face stays first"
+            );
         }
     }
 
     #[test]
     fn the_add_is_idempotent_and_a_theme_swap_does_not_lose_the_face() {
         let ctx = egui::Context::default();
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         solidcraft_look::fonts::install(&ctx);
         add(&ctx);
         add(&ctx); // idempotent: no second face
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         // A theme swap re-installs the kit's base definitions; the frame-edge
         // sync puts the CJK fallback back.
         solidcraft_look::fonts::install(&ctx);
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
-        assert!(!ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)), "the theme swap reset the defs");
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
+        assert!(
+            !ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)),
+            "the theme swap reset the defs"
+        );
         sync(&ctx);
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
-        assert!(ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)), "sync restores the fallback");
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
+        assert!(
+            ctx.fonts(|f| f.definitions().font_data.contains_key(CJK_FAMILY)),
+            "sync restores the fallback"
+        );
     }
 }

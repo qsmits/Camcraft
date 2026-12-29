@@ -49,17 +49,39 @@ pub fn css_op(p: &OpParams) -> bool {
 /// The cutting and plunge feeds (mm/min) of a [`css_op`] kind.
 pub fn turn_feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     match p {
-        OpParams::Facing { feed, plunge_feed, .. }
-        | OpParams::ProfileRough { feed, plunge_feed, .. }
-        | OpParams::ProfileFinish { feed, plunge_feed, .. }
-        | OpParams::GrooveRough { feed, plunge_feed, .. }
-        | OpParams::GrooveFinish { feed, plunge_feed, .. }
-        | OpParams::Part { feed, plunge_feed, .. }
-        | OpParams::Chamfering { feed, plunge_feed, .. }
-        | OpParams::TaperTurning { feed, plunge_feed, .. }
-        | OpParams::MultiPassTurning { feed, plunge_feed, .. }
-        | OpParams::FormTurning { feed, plunge_feed, .. }
-        | OpParams::BoringTurning { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
+        OpParams::Facing {
+            feed, plunge_feed, ..
+        }
+        | OpParams::ProfileRough {
+            feed, plunge_feed, ..
+        }
+        | OpParams::ProfileFinish {
+            feed, plunge_feed, ..
+        }
+        | OpParams::GrooveRough {
+            feed, plunge_feed, ..
+        }
+        | OpParams::GrooveFinish {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Part {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Chamfering {
+            feed, plunge_feed, ..
+        }
+        | OpParams::TaperTurning {
+            feed, plunge_feed, ..
+        }
+        | OpParams::MultiPassTurning {
+            feed, plunge_feed, ..
+        }
+        | OpParams::FormTurning {
+            feed, plunge_feed, ..
+        }
+        | OpParams::BoringTurning {
+            feed, plunge_feed, ..
+        } => Some((feed, plunge_feed)),
         _ => None,
     }
 }
@@ -67,7 +89,10 @@ pub fn turn_feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
 /// The lathe steels the turning table speaks for.
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
-    matches!(kind, ToolKind::Turning | ToolKind::Groove | ToolKind::Form | ToolKind::Bore)
+    matches!(
+        kind,
+        ToolKind::Turning | ToolKind::Groove | ToolKind::Form | ToolKind::Bore
+    )
 }
 
 /// What a section posts for constant surface speed: `Some` for a
@@ -78,7 +103,12 @@ pub fn css_of(p: &OpParams, tool: &Tool) -> Option<Css> {
     if !css_op(p) {
         return None;
     }
-    tool.turning.filter(turning_data::TurningData::is_sane).map(|t| Css { vc: t.vc, max_rpm: t.max_rpm })
+    tool.turning
+        .filter(turning_data::TurningData::is_sane)
+        .map(|t| Css {
+            vc: t.vc,
+            max_rpm: t.max_rpm,
+        })
 }
 
 /// The stock's swing diameter about the spindle axis (the program Z
@@ -141,7 +171,9 @@ pub fn compute(
     if let Some(hi) = workholding
         && rpm > hi
     {
-        notes.push(format!("{rpm:.0} rpm held to the workholding's maximum {hi:.0}"));
+        notes.push(format!(
+            "{rpm:.0} rpm held to the workholding's maximum {hi:.0}"
+        ));
         rpm = hi.floor();
     }
     // #6889: the stated limits read through the one mapping the UI uses.
@@ -169,7 +201,9 @@ pub fn compute(
     if let Some(ceil) = lim.max_feed
         && feed > ceil
     {
-        return Err(format!("{feed:.0} mm/min is over the machine's feed ceiling {ceil:.0}"));
+        return Err(format!(
+            "{feed:.0} mm/min is over the machine's feed ceiling {ceil:.0}"
+        ));
     }
     Ok(Suggestion {
         tool: tool_name.to_owned(),
@@ -181,21 +215,42 @@ pub fn compute(
         rpm,
         feed,
         notes,
-        turning: Some(TurnPlan { diameter, plunge_feed, max_rpm }),
+        turning: Some(TurnPlan {
+            diameter,
+            plunge_feed,
+            max_rpm,
+        }),
         hole: None,
     })
 }
 
 /// The suggestion for a [`css_op`] whose tool is `tool`.
-pub fn suggest(world: &World, op: &crate::schema::Operation, tool: &Tool, material: WorkMaterial) -> Result<Suggestion, String> {
+pub fn suggest(
+    world: &World,
+    op: &crate::schema::Operation,
+    tool: &Tool,
+    material: WorkMaterial,
+) -> Result<Suggestion, String> {
     if !tabulated(tool.kind) {
-        return Err(format!("the turning table does not speak for a {}", tool.kind));
+        return Err(format!(
+            "the turning table does not speak for a {}",
+            tool.kind
+        ));
     }
     let tm = tool
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
     let setup = op.setup.as_deref();
-    let d = working_diameter(world, setup).ok_or("no stock to read a working diameter from - set the stock first")?;
+    let d = working_diameter(world, setup)
+        .ok_or("no stock to read a working diameter from - set the stock first")?;
     let hold = crate::setup_workholding::of(world, setup);
-    compute(&op.tool, tool, tm, material, d, crate::machine::of_setup(world, setup).1.as_ref(), hold)
+    compute(
+        &op.tool,
+        tool,
+        tm,
+        material,
+        d,
+        crate::machine::of_setup(world, setup).1.as_ref(),
+        hold,
+    )
 }

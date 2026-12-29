@@ -13,8 +13,11 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::axis::fit;
+use camcraft_motion::multiaxis::{
+    AxisControl, RadialHeights, RotaryLead, rotary_contour_radial, rotary_lead_posed,
+    rotary_parallel_radial,
+};
 use camcraft_sim::verify::Cutter;
-use camcraft_motion::multiaxis::{rotary_contour_radial, rotary_lead_posed, rotary_parallel_radial, AxisControl, RadialHeights, RotaryLead};
 
 const TAU: f64 = std::f64::consts::TAU;
 /// The ball radius (a 2 mm ball nose) and the lead radius.
@@ -25,7 +28,21 @@ const LEAD: f64 = 1.0;
 /// than the ball, as on the catalog's small balls) 30 mm long, and a
 /// 10 mm holder above it.
 fn cutter() -> Cutter {
-    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.0, shank_radius: 1.5, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None, outline: None }
+    Cutter {
+        radius: R,
+        corner_r: R,
+        tip_angle: 0.0,
+        flute_len: 2.0,
+        shank_radius: 1.5,
+        shank_len: 30.0,
+        holder_radius: 10.0,
+        holder_len: 40.0,
+        body: None,
+        neck: None,
+        undercut: None,
+        pilot: None,
+        outline: None,
+    }
 }
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
@@ -40,10 +57,26 @@ fn bar(n: usize, len: f64) -> Vec<Triangle> {
     };
     let mut t = Vec::new();
     for j in 0..n {
-        t.push(Triangle::new(v(j, 0.0, 0.0), v(j + 1, 3.0, 0.0), v(j, 3.0, 0.0)));
-        t.push(Triangle::new(v(j, 3.0, 0.0), v(j + 1, 3.0, 0.0), v(j + 1, 3.0, len)));
-        t.push(Triangle::new(v(j, 3.0, 0.0), v(j + 1, 3.0, len), v(j, 3.0, len)));
-        t.push(Triangle::new(v(j, 3.0, len), v(j + 1, 3.0, len), v(j, 0.0, len)));
+        t.push(Triangle::new(
+            v(j, 0.0, 0.0),
+            v(j + 1, 3.0, 0.0),
+            v(j, 3.0, 0.0),
+        ));
+        t.push(Triangle::new(
+            v(j, 3.0, 0.0),
+            v(j + 1, 3.0, 0.0),
+            v(j + 1, 3.0, len),
+        ));
+        t.push(Triangle::new(
+            v(j, 3.0, 0.0),
+            v(j + 1, 3.0, len),
+            v(j, 3.0, len),
+        ));
+        t.push(Triangle::new(
+            v(j, 3.0, len),
+            v(j + 1, 3.0, len),
+            v(j, 0.0, len),
+        ));
     }
     t
 }
@@ -51,7 +84,9 @@ fn bar(n: usize, len: f64) -> Vec<Triangle> {
 /// The same bar laid along +x.
 fn laid(f: Vec<Triangle>) -> Vec<Triangle> {
     let l = |q: Point3| p3(q.z, q.x, q.y);
-    f.into_iter().map(|t| Triangle::new(l(t.a), l(t.b), l(t.c))).collect()
+    f.into_iter()
+        .map(|t| Triangle::new(l(t.a), l(t.b), l(t.c)))
+        .collect()
 }
 
 fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
@@ -80,11 +115,19 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
 }
 
 fn radial() -> RadialHeights {
-    RadialHeights { clearance: Some(9.0), retract: Some(7.0), ..RadialHeights::NONE }
+    RadialHeights {
+        clearance: Some(9.0),
+        retract: Some(7.0),
+        ..RadialHeights::NONE
+    }
 }
 
 fn still() -> AxisControl {
-    AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None }
+    AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: None,
+    }
 }
 
 fn centre(m: &Move) -> Point3 {
@@ -109,12 +152,39 @@ fn written(on: &Toolpath, kind: &str) -> (usize, usize) {
 /// hold one pose up to that join; the counts agree with the notes.
 fn check(off: &Toolpath, on: &Toolpath, kind: &str) {
     let (ins, outs) = written(on, kind);
-    let plunges = off.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    let kept_in = on.notes.iter().filter(|n| n.contains("keeps its plunge")).count();
-    assert!(ins > 0 && outs > 0, "{kind}: no lead written on a plain bar: {:?}", on.notes);
-    assert_eq!(ins + kept_in, plunges, "{kind}: a plunge is neither led nor named: {:?}", on.notes);
-    let plunged: Vec<Point3> = off.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to).collect();
-    let fed: Vec<Point3> = off.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to).collect();
+    let plunges = off
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    let kept_in = on
+        .notes
+        .iter()
+        .filter(|n| n.contains("keeps its plunge"))
+        .count();
+    assert!(
+        ins > 0 && outs > 0,
+        "{kind}: no lead written on a plain bar: {:?}",
+        on.notes
+    );
+    assert_eq!(
+        ins + kept_in,
+        plunges,
+        "{kind}: a plunge is neither led nor named: {:?}",
+        on.notes
+    );
+    let plunged: Vec<Point3> = off
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| m.to)
+        .collect();
+    let fed: Vec<Point3> = off
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to)
+        .collect();
     let mut led = 0usize;
     for (i, m) in on.moves.iter().enumerate() {
         if m.kind != MoveKind::Plunge || plunged.contains(&m.to) {
@@ -123,17 +193,36 @@ fn check(off: &Toolpath, on: &Toolpath, kind: &str) {
         // The lead-in: chords under the plunge's pose until the first
         // cut move of the program without leads; that move starts on
         // the join.
-        let k = (i + 1..on.moves.len()).find(|&k| fed.contains(&on.moves[k].to)).expect("the lead joins a cut");
+        let k = (i + 1..on.moves.len())
+            .find(|&k| fed.contains(&on.moves[k].to))
+            .expect("the lead joins a cut");
         let pose = m.axis.expect("a lead holds a pose");
-        assert!(on.moves[i..k].iter().all(|q| q.axis == Some(pose)), "{kind}: the rotary turned during a lead-in");
+        assert!(
+            on.moves[i..k].iter().all(|q| q.axis == Some(pose)),
+            "{kind}: the rotary turned during a lead-in"
+        );
         let join = on.moves[k].from;
-        let join = p3(join.x + R * pose[0], join.y + R * pose[1], join.z + R * pose[2]);
+        let join = p3(
+            join.x + R * pose[0],
+            join.y + R * pose[1],
+            join.z + R * pose[2],
+        );
         let d = centre(m) - join;
-        assert!((d.dot(d).sqrt() - 2.0 * LEAD).abs() < 1e-6, "{kind}: the plunge stops {} off the pass, not 2r", d.dot(d).sqrt());
+        assert!(
+            (d.dot(d).sqrt() - 2.0 * LEAD).abs() < 1e-6,
+            "{kind}: the plunge stops {} off the pass, not 2r",
+            d.dot(d).sqrt()
+        );
         led += 1;
     }
-    assert_eq!(led, ins, "{kind}: the note counts {ins} lead-ins, the moves {led}");
-    assert!(on.moves.windows(2).all(|w| w[1].from == w[0].to), "{kind}: the program broke its chain");
+    assert_eq!(
+        led, ins,
+        "{kind}: the note counts {ins} lead-ins, the moves {led}"
+    );
+    assert!(
+        on.moves.windows(2).all(|w| w[1].from == w[0].to),
+        "{kind}: the program broke its chain"
+    );
 }
 
 fn lead() -> RotaryLead {
@@ -144,8 +233,18 @@ fn lead() -> RotaryLead {
 fn the_parallel_raster_takes_its_leads() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
-    let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), lead(), 0.01, "Rotary Parallel").expect("leads");
+    let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial())
+        .expect("passes");
+    let on = rotary_lead_posed(
+        off.clone(),
+        &facets,
+        &ax,
+        (R, 0.0, &cutter()),
+        lead(),
+        0.01,
+        "Rotary Parallel",
+    )
+    .expect("leads");
     check(&off, &on, "Rotary Parallel");
 }
 
@@ -153,8 +252,18 @@ fn the_parallel_raster_takes_its_leads() {
 fn the_laid_rings_take_their_leads() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
-    let off = rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
+    let off =
+        rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
+    let on = rotary_lead_posed(
+        off.clone(),
+        &facets,
+        &ax,
+        (R, 0.0, &cutter()),
+        lead(),
+        0.01,
+        "Rotary Contour",
+    )
+    .expect("leads");
     check(&off, &on, "Rotary Contour");
 }
 
@@ -162,8 +271,18 @@ fn the_laid_rings_take_their_leads() {
 fn the_standing_rings_take_their_leads() {
     let facets = bar(32, 20.0);
     let ax = fit(&facets).expect("a standing bar has an axis");
-    let off = rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), lead(), 0.01, "Rotary Contour").expect("leads");
+    let off =
+        rotary_contour_radial(&facets, &finish(17.0, 3.0), &still(), radial()).expect("rings");
+    let on = rotary_lead_posed(
+        off.clone(),
+        &facets,
+        &ax,
+        (R, 0.0, &cutter()),
+        lead(),
+        0.01,
+        "Rotary Contour",
+    )
+    .expect("leads");
     check(&off, &on, "Rotary Contour");
 }
 
@@ -173,27 +292,69 @@ fn a_lead_over_the_retract_radius_leaves_every_pass_as_it_was() {
     // retract cylinder and the radius-10 clearance one.
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
-    let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
+    let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial())
+        .expect("passes");
     let big = RotaryLead::Tangential { radius: 3.5 };
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), big, 0.01, "Rotary Parallel").expect("leads");
-    assert_eq!(on.moves, off.moves, "a lead that does not fit keeps every plunge and lift");
+    let on = rotary_lead_posed(
+        off.clone(),
+        &facets,
+        &ax,
+        (R, 0.0, &cutter()),
+        big,
+        0.01,
+        "Rotary Parallel",
+    )
+    .expect("leads");
+    assert_eq!(
+        on.moves, off.moves,
+        "a lead that does not fit keeps every plunge and lift"
+    );
     assert_eq!(written(&on, "Rotary Parallel"), (0, 0));
-    assert!(on.notes.iter().any(|n| n.contains("keeps its plunge") && n.contains("does not fit")), "{:?}", on.notes);
-    assert!(on.notes.iter().any(|n| n.contains("keeps its lift") && n.contains("does not fit")), "{:?}", on.notes);
+    assert!(
+        on.notes
+            .iter()
+            .any(|n| n.contains("keeps its plunge") && n.contains("does not fit")),
+        "{:?}",
+        on.notes
+    );
+    assert!(
+        on.notes
+            .iter()
+            .any(|n| n.contains("keeps its lift") && n.contains("does not fit")),
+        "{:?}",
+        on.notes
+    );
 }
 
 #[test]
 fn off_is_the_kernel_path_bit_for_bit() {
     let facets = laid(bar(32, 20.0));
     let ax = fit(&facets).expect("a laid bar has an axis");
-    let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial()).expect("passes");
-    let same = rotary_lead_posed(off.clone(), &facets, &ax, (R, 0.0, &cutter()), RotaryLead::None, 0.01, "Rotary Parallel").expect("off");
+    let off = rotary_parallel_radial(&facets, None, &finish(3.0, -3.0), &still(), radial())
+        .expect("passes");
+    let same = rotary_lead_posed(
+        off.clone(),
+        &facets,
+        &ax,
+        (R, 0.0, &cutter()),
+        RotaryLead::None,
+        0.01,
+        "Rotary Parallel",
+    )
+    .expect("off");
     assert_eq!(same, off);
 }
 
 /// A shaft laid along +x: radius 3 up to x = 12, then a square shoulder
 /// out to radius 6 up to x = 20. Its profile in (x, radius):
-const STEP: [(f64, f64); 6] = [(0.0, 0.0), (0.0, 3.0), (12.0, 3.0), (12.0, 6.0), (20.0, 6.0), (20.0, 0.0)];
+const STEP: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (0.0, 3.0),
+    (12.0, 3.0),
+    (12.0, 6.0),
+    (20.0, 6.0),
+    (20.0, 0.0),
+];
 
 fn stepped(n: usize) -> Vec<Triangle> {
     let v = |j: usize, (x, r): (f64, f64)| {
@@ -207,7 +368,12 @@ fn stepped(n: usize) -> Vec<Triangle> {
             t.push(Triangle::new(v(j, w[0]), v(j + 1, w[1]), v(j, w[1])));
         }
     }
-    t.retain(|f| (f.b - f.a).cross(f.c - f.a).dot((f.b - f.a).cross(f.c - f.a)) > 1e-18);
+    t.retain(|f| {
+        (f.b - f.a)
+            .cross(f.c - f.a)
+            .dot((f.b - f.a).cross(f.c - f.a))
+            > 1e-18
+    });
     t
 }
 
@@ -233,15 +399,65 @@ fn a_lead_beside_a_shoulder_keeps_the_stock_to_leave() {
     let (s, small) = (1.0, RotaryLead::Tangential { radius: 0.5 });
     let facets = stepped(64);
     let ax = fit(&facets).expect("a shaft has an axis");
-    let band = RadialHeights { top: Some(4.5), bottom: Some(2.0), ..radial() };
-    let off = camcraft_motion::multiaxis::rotary_parallel_leave(&facets, None, None, ax, &finish(6.0, -6.0), &still(), band, s).expect("passes");
-    let on = rotary_lead_posed(off.clone(), &facets, &ax, (R, s, &cutter()), small, 0.01, "Rotary Parallel").expect("leads");
+    let band = RadialHeights {
+        top: Some(4.5),
+        bottom: Some(2.0),
+        ..radial()
+    };
+    let off = camcraft_motion::multiaxis::rotary_parallel_leave(
+        &facets,
+        None,
+        None,
+        ax,
+        &finish(6.0, -6.0),
+        &still(),
+        band,
+        s,
+    )
+    .expect("passes");
+    let on = rotary_lead_posed(
+        off.clone(),
+        &facets,
+        &ax,
+        (R, s, &cutter()),
+        small,
+        0.01,
+        "Rotary Parallel",
+    )
+    .expect("leads");
     let kept: Vec<Point3> = off.moves.iter().map(|m| m.to).collect();
-    let near = on.moves.iter().filter(|m| !kept.contains(&m.to)).map(|m| off_step(centre(m))).fold(f64::INFINITY, f64::min);
-    let pass = off.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| off_step(centre(m))).fold(f64::INFINITY, f64::min);
-    assert!(pass >= R + s - 0.06, "the pass itself stands {pass:.4} mm off the part");
+    let near = on
+        .moves
+        .iter()
+        .filter(|m| !kept.contains(&m.to))
+        .map(|m| off_step(centre(m)))
+        .fold(f64::INFINITY, f64::min);
+    let pass = off
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| off_step(centre(m)))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        pass >= R + s - 0.06,
+        "the pass itself stands {pass:.4} mm off the part"
+    );
     let (ins, outs) = written(&on, "Rotary Parallel");
-    assert!(ins > 0 && outs > 0, "no lead is written where the allowance is clear: {:?}", on.notes);
-    assert!(near >= R + s - 0.06, "a lead's ball centre stands {near:.4} mm off the part, inside the {} mm of the ball and the stock to leave", R + s);
-    assert!(on.notes.iter().any(|n| n.contains("keeps its") && n.contains("grown by the 1.000 mm stock to leave")), "{:?}", on.notes);
+    assert!(
+        ins > 0 && outs > 0,
+        "no lead is written where the allowance is clear: {:?}",
+        on.notes
+    );
+    assert!(
+        near >= R + s - 0.06,
+        "a lead's ball centre stands {near:.4} mm off the part, inside the {} mm of the ball and the stock to leave",
+        R + s
+    );
+    assert!(
+        on.notes
+            .iter()
+            .any(|n| n.contains("keeps its") && n.contains("grown by the 1.000 mm stock to leave")),
+        "{:?}",
+        on.notes
+    );
 }

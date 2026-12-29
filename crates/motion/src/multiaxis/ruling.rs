@@ -123,7 +123,11 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
         let (u, v) = (f.b - f.a, f.c - f.a);
         let cr = u.cross(v);
         let area = 0.5 * cr.dot(cr).sqrt();
-        facet_area.push(if area.is_finite() && area > 0.0 { area } else { 0.0 });
+        facet_area.push(if area.is_finite() && area > 0.0 {
+            area
+        } else {
+            0.0
+        });
         a_all += facet_area[i];
         match op {
             // No claim, but still a slot: `ruled` is indexed by facet
@@ -156,7 +160,9 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
         }
     }
     if !a_all.is_finite() || a_all <= 0.0 {
-        return Err(GenError::Invalid("swarf has no surface to read a ruling from".into()));
+        return Err(GenError::Invalid(
+            "swarf has no surface to read a ruling from".into(),
+        ));
     }
     if a_ok < 0.25 * a_all {
         return Err(GenError::Invalid(
@@ -168,7 +174,13 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
             // Near-planar ground: there is no direction to honour and
             // nothing to refuse - every pass direction cuts the same
             // path, and the stamp poses by the lean law alone.
-            return Ok(Field { ux: 1.0, uy: 0.0, ruled, twist: Vec::new(), twist_rate: 0.0 });
+            return Ok(Field {
+                ux: 1.0,
+                uy: 0.0,
+                ruled,
+                twist: Vec::new(),
+                twist_rate: 0.0,
+            });
         }
         // #5793: no developable ruling, and the curved ground is saddle
         // ground - a twisted ruled surface. Each saddle facet holds its
@@ -176,13 +188,25 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
         // direction the saddles curve least along (their rings carry
         // the flank, so no single direction has to follow every line,
         // and none is refused for turning).
-        if a_twist >= RULED_SHARE * a_all && a_twist >= TWIST_SHARE * (a_ok - a_flat) && rate_sum.is_finite() {
-            let tw: Vec<Option<[f64; 3]>> = saddles.iter().map(|s| s.as_ref().map(twist::standing)).collect();
+        if a_twist >= RULED_SHARE * a_all
+            && a_twist >= TWIST_SHARE * (a_ok - a_flat)
+            && rate_sum.is_finite()
+        {
+            let tw: Vec<Option<[f64; 3]>> = saddles
+                .iter()
+                .map(|s| s.as_ref().map(twist::standing))
+                .collect();
             let on: Vec<bool> = tw.iter().map(Option::is_some).collect();
             let (mut best, mut best_k) = (f64::INFINITY, 0usize);
             for k in 0..N_THETA {
                 let th = std::f64::consts::PI * (k as f64) / (N_THETA as f64);
-                let s = score_dir(&ops, &facet_area, &on, Point3::new(th.cos(), th.sin(), 0.0), true);
+                let s = score_dir(
+                    &ops,
+                    &facet_area,
+                    &on,
+                    Point3::new(th.cos(), th.sin(), 0.0),
+                    true,
+                );
                 if s < best {
                     (best, best_k) = (s, k);
                 }
@@ -193,7 +217,13 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
             // the pass direction, which is no ruling of this region.
             // They fall to the lean law and its proved fallback.
             let ruled = vec![false; facets.len()];
-            return Ok(Field { ux: th.cos(), uy: th.sin(), ruled, twist: tw, twist_rate: rate_sum / a_twist });
+            return Ok(Field {
+                ux: th.cos(),
+                uy: th.sin(),
+                ruled,
+                twist: tw,
+                twist_rate: rate_sum / a_twist,
+            });
         }
         return Err(GenError::Invalid(
             "swarf found no ruling to follow - this surface curves about the same in every direction; doubly-curved ground is 5-Axis Parallel or Scallop work".into(),
@@ -205,7 +235,13 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
     let (mut best, mut best_k, mut sum) = (f64::INFINITY, 0usize, 0.0);
     for k in 0..N_THETA {
         let th = std::f64::consts::PI * (k as f64) / (N_THETA as f64);
-        let s = score_dir(&ops, &facet_area, &ruled, Point3::new(th.cos(), th.sin(), 0.0), false);
+        let s = score_dir(
+            &ops,
+            &facet_area,
+            &ruled,
+            Point3::new(th.cos(), th.sin(), 0.0),
+            false,
+        );
         sum += s;
         if s < best {
             (best, best_k) = (s, k);
@@ -224,7 +260,13 @@ pub fn analyze(facets: &[Triangle]) -> Result<Field, GenError> {
         ));
     }
     let th = std::f64::consts::PI * (best_k as f64) / (N_THETA as f64);
-    Ok(Field { ux: th.cos(), uy: th.sin(), ruled, twist: Vec::new(), twist_rate: 0.0 })
+    Ok(Field {
+        ux: th.cos(),
+        uy: th.sin(),
+        ruled,
+        twist: Vec::new(),
+        twist_rate: 0.0,
+    })
 }
 
 /// The area-weighted squared normal-change along a direction: each
@@ -255,4 +297,3 @@ fn score_dir(ops: &[Option<Op>], area: &[f64], ruled: &[bool], d: Point3, normal
     }
     s
 }
-

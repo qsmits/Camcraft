@@ -70,7 +70,13 @@ fn rollover_wraps_into_0_to_360_at_initial_and_safe_retract() {
             30.0_f64.to_radians().cos(),
         ];
         solver
-            .solve_pose(PartPose { tip: [0.0, 0.0, 0.0], axis }, SectionBoundary::Continuous)
+            .solve_pose(
+                PartPose {
+                    tip: [0.0, 0.0, 0.0],
+                    axis,
+                },
+                SectionBoundary::Continuous,
+            )
             .expect("wind");
     }
     let wrapped = solver
@@ -104,13 +110,20 @@ fn positive_only_a_limits_reorient_c_at_pole_within_chord_tolerance() {
         subdivide_rapids: false,
     };
     let segs = solve_path(&cfg, &[mv], &opts).expect("pole re-index succeeds");
-    assert!(segs.len() > 18, "expected subdivided C re-index across pole, got {}", segs.len());
+    assert!(
+        segs.len() > 18,
+        "expected subdivided C re-index across pole, got {}",
+        segs.len()
+    );
 
     for seg in &segs {
         assert!(seg.from.a_deg >= -1e-9 && seg.to.a_deg >= -1e-9);
         let da = (seg.to.a_deg - seg.from.a_deg).abs();
         let dc = (seg.to.c_deg - seg.from.c_deg).abs();
-        assert!(da <= 10.0 + 1e-6 && dc <= 10.0 + 1e-6, "step too large: dA={da} dC={dc}");
+        assert!(
+            da <= 10.0 + 1e-6 && dc <= 10.0 + 1e-6,
+            "step too large: dA={da} dC={dc}"
+        );
         let mid_mach = MachinePose {
             xyz: [
                 0.5 * (seg.from.xyz[0] + seg.to.xyz[0]),
@@ -130,7 +143,10 @@ fn positive_only_a_limits_reorient_c_at_pole_within_chord_tolerance() {
             + (rt.tip[1] - mid_tip[1]).powi(2)
             + (rt.tip[2] - mid_tip[2]).powi(2))
         .sqrt();
-        assert!(err <= 0.01 + 1e-6, "midpoint chord error {err} exceeded 0.01");
+        assert!(
+            err <= 0.01 + 1e-6,
+            "midpoint chord error {err} exceeded 0.01"
+        );
     }
 }
 
@@ -139,20 +155,44 @@ fn solve_toolpath_converts_cl_moves_and_detects_retract() {
     let mut tp = Toolpath::default();
     tp.moves.push(Move {
         kind: MoveKind::Feed,
-        from: Point3 { x: 10.0, y: 0.0, z: 0.0 },
-        to: Point3 { x: 20.0, y: 0.0, z: 0.0 },
+        from: Point3 {
+            x: 10.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        to: Point3 {
+            x: 20.0,
+            y: 0.0,
+            z: 0.0,
+        },
         feed: Some(400.0),
         arc: None,
-        axis: Some([0.0, 20.0_f64.to_radians().sin(), 20.0_f64.to_radians().cos()]),
+        axis: Some([
+            0.0,
+            20.0_f64.to_radians().sin(),
+            20.0_f64.to_radians().cos(),
+        ]),
         rotary: None,
     });
     tp.moves.push(Move {
         kind: MoveKind::Rapid,
-        from: Point3 { x: 20.0, y: 0.0, z: 0.0 },
-        to: Point3 { x: 20.0, y: 0.0, z: 50.0 },
+        from: Point3 {
+            x: 20.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        to: Point3 {
+            x: 20.0,
+            y: 0.0,
+            z: 50.0,
+        },
         feed: None,
         arc: None,
-        axis: Some([0.0, 20.0_f64.to_radians().sin(), 20.0_f64.to_radians().cos()]),
+        axis: Some([
+            0.0,
+            20.0_f64.to_radians().sin(),
+            20.0_f64.to_radians().cos(),
+        ]),
         rotary: None,
     });
 

@@ -69,27 +69,44 @@ fn glyph(ch: char) -> Option<&'static Glyph> {
 /// The strokes of `spec` as polylines in millimetres, in reading order. A closed stroke
 /// repeats its first point as its last point.
 pub fn strokes(spec: &TextSpec) -> Result<Vec<Vec<Point2>>, TextError> {
-    let TextSpec { text, height, letter_spacing } = *spec;
+    let TextSpec {
+        text,
+        height,
+        letter_spacing,
+    } = *spec;
     if text.trim().is_empty() {
         return Err(TextError::Empty);
     }
     let chars = text.chars().count();
     if chars > MAX_CHARS {
-        return Err(TextError::TooLong { chars, max: MAX_CHARS });
+        return Err(TextError::TooLong {
+            chars,
+            max: MAX_CHARS,
+        });
     }
     if !(height.is_finite() && (MIN_HEIGHT..=MAX_HEIGHT).contains(&height)) {
         return Err(TextError::Height { height });
     }
     if !(letter_spacing.is_finite() && (0.0..=MAX_HEIGHT).contains(&letter_spacing)) {
-        return Err(TextError::Spacing { spacing: letter_spacing });
+        return Err(TextError::Spacing {
+            spacing: letter_spacing,
+        });
     }
     let unit = height / CAP;
     let mut out = Vec::new();
     let mut pen = 0.0_f64;
     for (index, ch) in text.chars().enumerate() {
-        let glyph = glyph(ch).ok_or(TextError::NoGlyph { ch, position: index + 1 })?;
+        let glyph = glyph(ch).ok_or(TextError::NoGlyph {
+            ch,
+            position: index + 1,
+        })?;
         for stroke in glyph.strokes {
-            out.push(stroke.iter().map(|&(x, y)| Point2::new(pen + x * unit, y * unit)).collect());
+            out.push(
+                stroke
+                    .iter()
+                    .map(|&(x, y)| Point2::new(pen + x * unit, y * unit))
+                    .collect(),
+            );
         }
         pen += (glyph.width + GAP) * unit + letter_spacing;
     }
@@ -106,21 +123,36 @@ pub fn sketch(spec: &TextSpec) -> Result<SketchData, TextError> {
         vertices = vertices.saturating_add(stroke.len());
         for pair in stroke.windows(2) {
             if let [start, end] = *pair {
-                primitives.push(LayeredPrimitive { layer: LAYER.into(), primitive: Primitive::Line { start, end } });
+                primitives.push(LayeredPrimitive {
+                    layer: LAYER.into(),
+                    primitive: Primitive::Line { start, end },
+                });
             }
         }
     }
-    let units = SourceUnits { stated: Units::Known(Unit::Millimeters), applied: Unit::Millimeters };
-    let summary = ImportSummary { entities: primitives.len(), vertices, skipped: Default::default() };
-    let data = SketchData::from_parts(primitives, vec![LAYER.into()], units, None, summary).map_err(|e| match e {
-        SketchError::Empty { .. } => TextError::Empty,
-        other => TextError::Font(other.to_string()),
-    })?;
+    let units = SourceUnits {
+        stated: Units::Known(Unit::Millimeters),
+        applied: Unit::Millimeters,
+    };
+    let summary = ImportSummary {
+        entities: primitives.len(),
+        vertices,
+        skipped: Default::default(),
+    };
+    let data = SketchData::from_parts(primitives, vec![LAYER.into()], units, None, summary)
+        .map_err(|e| match e {
+            SketchError::Empty { .. } => TextError::Empty,
+            other => TextError::Font(other.to_string()),
+        })?;
     let chains = data.chains();
     if let Some(rejected) = chains.rejected.first() {
         return Err(TextError::Font(rejected.error.to_string()));
     }
-    if let Some(error) = chains.closed.iter().find_map(|chain| chain.nesting.as_ref().err()) {
+    if let Some(error) = chains
+        .closed
+        .iter()
+        .find_map(|chain| chain.nesting.as_ref().err())
+    {
         return Err(TextError::Font(error.to_string()));
     }
     Ok(data)
@@ -140,7 +172,11 @@ mod tests {
     fn each_glyph_stays_in_its_box() {
         for g in GLYPHS {
             for &(x, y) in g.strokes.iter().copied().flatten() {
-                assert!((0.0..=g.width).contains(&x) && (0.0..=CAP).contains(&y), "'{}': ({x}, {y})", g.ch);
+                assert!(
+                    (0.0..=g.width).contains(&x) && (0.0..=CAP).contains(&y),
+                    "'{}': ({x}, {y})",
+                    g.ch
+                );
             }
         }
     }

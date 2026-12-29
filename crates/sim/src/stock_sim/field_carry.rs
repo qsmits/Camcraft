@@ -73,14 +73,23 @@ pub fn box_signed(lo: Point3, hi: Point3, p: Point3) -> f64 {
         }
         inner = inner.max(d);
     }
-    if out2 > 0.0 { out2.sqrt() } else { inner.min(0.0) }
+    if out2 > 0.0 {
+        out2.sqrt()
+    } else {
+        inner.min(0.0)
+    }
 }
 
 impl CarriedField {
     /// Carry `field` through `turn` (no data moves: the turn is the view).
     #[must_use]
     pub fn new(field: SdfField, turn: LatticeTurn) -> Self {
-        CarriedField { field, turn, clip: None, flipped: turn.flips() }
+        CarriedField {
+            field,
+            turn,
+            clip: None,
+            flipped: turn.flips(),
+        }
     }
 
     /// Clip to the next setup's block (new frame). A second clip
@@ -103,7 +112,11 @@ impl CarriedField {
                     Point3::new(a.x.max(lo.x), a.y.max(lo.y), a.z.max(lo.z)),
                     Point3::new(b.x.min(hi.x), b.y.min(hi.y), b.z.min(hi.z)),
                 );
-                if l.x > h.x || l.y > h.y || l.z > h.z { Clip::Empty } else { Clip::Block(l, h) }
+                if l.x > h.x || l.y > h.y || l.z > h.z {
+                    Clip::Empty
+                } else {
+                    Clip::Block(l, h)
+                }
             }
         });
         Ok(self)
@@ -126,7 +139,12 @@ impl CarriedField {
                 )
             }
         });
-        CarriedField { field: self.field, turn: self.turn.then(next), clip, flipped: self.flipped || next.flips() }
+        CarriedField {
+            field: self.field,
+            turn: self.turn.then(next),
+            clip,
+            flipped: self.flipped || next.flips(),
+        }
     }
 
     /// Has any turn of the chain flipped the part (see the field)?
@@ -146,7 +164,11 @@ impl CarriedField {
             Some(Clip::Block(lo, hi)) => box_signed(lo, hi, p),
         };
         // NaN in either term stays NaN (`f64::max` would drop it).
-        if d.is_nan() || b.is_nan() { f64::NAN } else { d.max(b) }
+        if d.is_nan() || b.is_nan() {
+            f64::NAN
+        } else {
+            d.max(b)
+        }
     }
 
     /// The uncut stock's signed distance (the mesh term) in the new frame.

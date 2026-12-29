@@ -15,7 +15,8 @@ fn short(name: &str) -> String {
 
 /// The character of a code point that XML permits in a document (the `Char` production).
 fn xml_char(code: u32) -> Option<char> {
-    let legal = matches!(code, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x1_0000..=0x10_FFFF);
+    let legal =
+        matches!(code, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x1_0000..=0x10_FFFF);
     char::from_u32(code).filter(|_| legal)
 }
 
@@ -42,7 +43,17 @@ fn character(name: &str) -> Option<char> {
     if significant.len() > 8 {
         return None;
     }
-    xml_char(u32::from_str_radix(if significant.is_empty() { "0" } else { significant }, radix).ok()?)
+    xml_char(
+        u32::from_str_radix(
+            if significant.is_empty() {
+                "0"
+            } else {
+                significant
+            },
+            radix,
+        )
+        .ok()?,
+    )
 }
 
 /// `raw` with its references replaced by their characters. A run after an `&` that ends at a

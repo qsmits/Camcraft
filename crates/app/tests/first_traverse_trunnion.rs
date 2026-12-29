@@ -19,8 +19,8 @@
 use std::collections::BTreeMap;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost, SetPostScriptOptions,
-    SetSetupWcsFromPivot, SetStock, TagFixture,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost,
+    SetPostScriptOptions, SetSetupWcsFromPivot, SetStock, TagFixture,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machine::parse_mch;
@@ -110,33 +110,92 @@ fn face() -> OpParams {
 fn doc(mch: &str, post: PostRef, index: bool, min: Point3, max: Point3) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(ok(parse_mch(mch), "machine"))), "load"));
+    h.execute(
+        &world,
+        ok(
+            LoadMachine::new(&world, "test".into(), Some(ok(parse_mch(mch), "machine"))),
+            "load",
+        ),
+    );
     h.execute(&world, ok(SelectPost::new(&world, post), "post"));
     if index {
-        let ov = BTreeMap::from([("trunnionSetups".to_owned(), OptionValue::Str("index".into()))]);
-        let map = PostScriptOptions { by_post: BTreeMap::from([("builtin:Haas".to_owned(), ov)]) };
-        h.execute(&world, ok(SetPostScriptOptions::new(&world, map), "options"));
+        let ov = BTreeMap::from([(
+            "trunnionSetups".to_owned(),
+            OptionValue::Str("index".into()),
+        )]);
+        let map = PostScriptOptions {
+            by_post: BTreeMap::from([("builtin:Haas".to_owned(), ov)]),
+        };
+        h.execute(
+            &world,
+            ok(SetPostScriptOptions::new(&world, map), "options"),
+        );
     }
-    let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
-    h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at), "stock"));
+    let at = Location {
+        pos: Point3::new(60.0, 40.0, 0.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        ok(
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 40.0,
+                    dy: 40.0,
+                    dz: 10.0,
+                },
+                at,
+            ),
+            "stock",
+        ),
+    );
     // #5455: the made-up trunnion's A and B lines meet at the WCS origin
     // (the file states no line offset), so the setup states it on the pivot.
     h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        ok(
+            SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])),
+            "pivot",
+        ),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, ok(AddTool::new(&world, "EM-0400-2FL", t), "tool"));
     let clamp = model::spawn(&world, "Clamp1");
     model::set_facets(&world, &clamp, cube(min, max).facets.to_vec().into());
     model::set_rev(&world, &clamp, 1);
-    h.execute(&world, ok(TagFixture::new(&world, "Clamp1", None), "tagged"));
-    h.execute(&world, ok(CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face()), "create"));
-    h.execute(&world, ok(GenerateOperation::new(&world, "Face1"), "generate"));
+    h.execute(
+        &world,
+        ok(TagFixture::new(&world, "Clamp1", None), "tagged"),
+    );
+    h.execute(
+        &world,
+        ok(
+            CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face()),
+            "create",
+        ),
+    );
+    h.execute(
+        &world,
+        ok(GenerateOperation::new(&world, "Face1"), "generate"),
+    );
     world
 }
 
 /// A clamp far off the stock, off every move and off the start's column.
 fn far(mch: &str, post: PostRef, index: bool) -> World {
-    doc(mch, post, index, Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, CLAMP_TOP))
+    doc(
+        mch,
+        post,
+        index,
+        Point3::new(150.0, 150.0, 0.0),
+        Point3::new(160.0, 160.0, CLAMP_TOP),
+    )
 }
 
 fn haas() -> PostRef {
@@ -152,12 +211,30 @@ fn a_far_clamp_over_the_clearance_posts_where_the_haas_post_indexes_the_trunnion
             .unwrap_or_else(|e| panic!("index {index}: the post traverses at the safe Z, so the far clamp holds nothing: {e}"));
         // The order the law now reads: lift, index, X/Y at the safe Z, then Z.
         let lines: Vec<&str> = program.lines().map(str::trim).collect();
-        let lift = lines.iter().position(|l| l.starts_with("G53 G0 Z0")).unwrap_or_else(|| panic!("index {index}: no lift\n{program}"));
-        let turn = lines.iter().position(|l| l.starts_with("G0 A0. B0.")).unwrap_or_else(|| panic!("index {index}: no index\n{program}"));
-        let xy = lines.iter().position(|l| l.starts_with("G0 X") && !l.contains('Z')).unwrap_or_else(|| panic!("index {index}: no X/Y\n{program}"));
-        assert!(lift < turn && turn < xy, "index {index}: lift, index, then X/Y\n{program}");
-        let first_z = lines.iter().position(|l| !l.starts_with("G53") && l.split_whitespace().any(|w| w.starts_with('Z'))).unwrap_or(usize::MAX);
-        assert!(first_z > xy, "index {index}: no Z comes down before the X/Y at the safe Z\n{program}");
+        let lift = lines
+            .iter()
+            .position(|l| l.starts_with("G53 G0 Z0"))
+            .unwrap_or_else(|| panic!("index {index}: no lift\n{program}"));
+        let turn = lines
+            .iter()
+            .position(|l| l.starts_with("G0 A0. B0."))
+            .unwrap_or_else(|| panic!("index {index}: no index\n{program}"));
+        let xy = lines
+            .iter()
+            .position(|l| l.starts_with("G0 X") && !l.contains('Z'))
+            .unwrap_or_else(|| panic!("index {index}: no X/Y\n{program}"));
+        assert!(
+            lift < turn && turn < xy,
+            "index {index}: lift, index, then X/Y\n{program}"
+        );
+        let first_z = lines
+            .iter()
+            .position(|l| !l.starts_with("G53") && l.split_whitespace().any(|w| w.starts_with('Z')))
+            .unwrap_or(usize::MAX);
+        assert!(
+            first_z > xy,
+            "index {index}: no Z comes down before the X/Y at the safe Z\n{program}"
+        );
     }
 }
 
@@ -167,29 +244,70 @@ fn law_lines(world: &World) -> Vec<String> {
     let e = model::find_by_name(world, "Face1").expect("op");
     let op = model::operation_of(world, &e).expect("operation");
     let cache = model::toolpath_of(world, &e).expect("cached path");
-    camcraft_app::operation::first_traverse_post_warnings(world, "Face1", &op, &cache.path, &cache.warnings, None).into_iter().map(|w| w.text).collect()
+    camcraft_app::operation::first_traverse_post_warnings(
+        world,
+        "Face1",
+        &op,
+        &cache.path,
+        &cache.warnings,
+        None,
+    )
+    .into_iter()
+    .map(|w| w.text)
+    .collect()
 }
 
 #[test]
 fn a_clamp_in_the_start_column_still_holds_the_post_on_the_trunnion() {
     let world = far(TRUNNION, haas(), true);
-    assert!(law_lines(&world).is_empty(), "the far clamp stands outside the column: {:?}", law_lines(&world));
+    assert!(
+        law_lines(&world).is_empty(),
+        "the far clamp stands outside the column: {:?}",
+        law_lines(&world)
+    );
     let e = model::find_by_name(&world, "Face1").expect("op");
-    let start = model::toolpath_of(&world, &e).expect("cached path").path.moves[0].from;
-    let world = doc(TRUNNION, haas(), true, Point3::new(start.x - 2.0, start.y - 2.0, 0.0), Point3::new(start.x + 2.0, start.y + 2.0, CLAMP_TOP));
+    let start = model::toolpath_of(&world, &e)
+        .expect("cached path")
+        .path
+        .moves[0]
+        .from;
+    let world = doc(
+        TRUNNION,
+        haas(),
+        true,
+        Point3::new(start.x - 2.0, start.y - 2.0, 0.0),
+        Point3::new(start.x + 2.0, start.y + 2.0, CLAMP_TOP),
+    );
     let lines = law_lines(&world);
-    assert!(lines.iter().any(|l| l.contains(HELD)), "the descent onto the start comes down on the clamp: {lines:?}");
-    assert!(posting::post_setup_unwritten(&world).is_err(), "the post is refused");
+    assert!(
+        lines.iter().any(|l| l.contains(HELD)),
+        "the descent onto the start comes down on the clamp: {lines:?}"
+    );
+    assert!(
+        posting::post_setup_unwritten(&world).is_err(),
+        "the post is refused"
+    );
 }
 
 #[test]
 fn the_far_clamp_still_holds_a_user_copy_of_the_post_and_a_mill_without_the_trunnion() {
-    let err = posting::post_setup_unwritten(&far(THREE_AXIS, haas(), false)).expect_err("no trunnion: the traverse runs at the clearance");
+    let err = posting::post_setup_unwritten(&far(THREE_AXIS, haas(), false))
+        .expect_err("no trunnion: the traverse runs at the clearance");
     assert!(err.contains(HELD), "{err}");
     let cps = ok(posting::builtin_post_text("Haas"), "the Haas post");
-    let copy = std::env::temp_dir().join(format!("camcraft_first_traverse_trunnion_{}.cps", std::process::id()));
-    ok(std::fs::write(&copy, format!("{cps}\n// my copy\n")), "write the copy");
-    let world = far(TRUNNION, PostRef::File(copy.to_string_lossy().into_owned()), false);
+    let copy = std::env::temp_dir().join(format!(
+        "camcraft_first_traverse_trunnion_{}.cps",
+        std::process::id()
+    ));
+    ok(
+        std::fs::write(&copy, format!("{cps}\n// my copy\n")),
+        "write the copy",
+    );
+    let world = far(
+        TRUNNION,
+        PostRef::File(copy.to_string_lossy().into_owned()),
+        false,
+    );
     let r = posting::post_setup_unwritten(&world);
     let _ = std::fs::remove_file(&copy);
     let err = r.expect_err("a user's copy is not taken at the shipped order");

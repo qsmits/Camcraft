@@ -78,7 +78,11 @@ pub(crate) fn open(ctx: &Context, row: &DocumentComponent) {
     let pts = match row.geometry.body() {
         Some(b) => b.profile().points().to_vec(),
         None => {
-            let len = row.geometry.port(ADAPTIVE_PORT).map_or(50.0, |f| -f.origin()[2]).max(1.0);
+            let len = row
+                .geometry
+                .port(ADAPTIVE_PORT)
+                .map_or(50.0, |f| -f.origin()[2])
+                .max(1.0);
             let r = clamped_d(row.component.kind()).map_or(10.0, |d| d * 0.5 + 5.0);
             let p = SpunPoint::line;
             vec![p(0.0, 0.0), p(0.0, r), p(len, r), p(len, 0.0)]
@@ -122,8 +126,18 @@ fn check(row: &DocumentComponent, pts: &[SpunPoint]) -> Result<ComponentGeometry
             return out.clone();
         }
         CHECKS.with(|c| c.set(c.get().saturating_add(1)));
-        let out = row.geometry.with_holder_outline(row.component.kind(), ADAPTIVE_PORT, pts.to_vec()).map_err(|e| e.to_string());
-        *k = Some(((row.component.kind().clone(), row.geometry.clone(), pts.to_vec()), out.clone()));
+        let out = row
+            .geometry
+            .with_holder_outline(row.component.kind(), ADAPTIVE_PORT, pts.to_vec())
+            .map_err(|e| e.to_string());
+        *k = Some((
+            (
+                row.component.kind().clone(),
+                row.geometry.clone(),
+                pts.to_vec(),
+            ),
+            out.clone(),
+        ));
         out
     })
 }
@@ -151,14 +165,28 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) -> b
     // view however many points the outline has (#6191 fit rule).
     let (mut add, mut apply, mut cancel) = (false, false, false);
     ui.horizontal(|ui| {
-        add = ui.button(ADD).on_hover_text("a new point halfway along the last side").clicked();
-        apply = ui.button(APPLY).on_hover_text("land the outline; each tool built from the holder follows (one undo step)").clicked();
-        cancel = ui.button(CANCEL).on_hover_text("drop the outline changes").clicked();
+        add = ui
+            .button(ADD)
+            .on_hover_text("a new point halfway along the last side")
+            .clicked();
+        apply = ui
+            .button(APPLY)
+            .on_hover_text(
+                "land the outline; each tool built from the holder follows (one undo step)",
+            )
+            .clicked();
+        cancel = ui
+            .button(CANCEL)
+            .on_hover_text("drop the outline changes")
+            .clicked();
     });
     let ink = super::super::super::colorvision::text_inks(ui, &state.session_prefs).error;
     let shown = pts.clone();
     let mut checked = check(row, &pts);
-    for why in grid::refused(ui.ctx(), &id).iter().chain(checked.as_ref().err()) {
+    for why in grid::refused(ui.ctx(), &id)
+        .iter()
+        .chain(checked.as_ref().err())
+    {
         super::super::super::error_text::error_text(ui, ink, why);
     }
     let open = grid::show(ui, &id, &mut pts);
@@ -184,7 +212,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) -> b
     if pts != shown {
         checked = check(row, &pts);
     }
-    let unchanged = row.geometry.body().is_some_and(|b| b.profile().points() == pts.as_slice());
+    let unchanged = row
+        .geometry
+        .body()
+        .is_some_and(|b| b.profile().points() == pts.as_slice());
     if cancel || (apply && unchanged) {
         close(ui.ctx(), &id);
         return false;

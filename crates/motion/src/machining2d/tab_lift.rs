@@ -43,31 +43,63 @@ pub struct TabLift {
 impl TabLift {
     /// `None` without tabs, or where a height is not a number.
     #[must_use]
-    pub fn new((clearance, retract): (f64, f64), (top, bottom): (f64, f64), (tabs, tab_height): (u32, f64), plunge_feed: f64, ap: &Approach) -> Option<Self> {
+    pub fn new(
+        (clearance, retract): (f64, f64),
+        (top, bottom): (f64, f64),
+        (tabs, tab_height): (u32, f64),
+        plunge_feed: f64,
+        ap: &Approach,
+    ) -> Option<Self> {
         let entry = ap.entry_top(top);
-        let height = if ap.plunge_height.is_finite() { ap.plunge_height.max(0.0) } else { 0.0 };
-        let stated = ap.feed_start.rapid_stop(height, entry, clearance).ok().flatten().filter(|z| z.is_finite());
+        let height = if ap.plunge_height.is_finite() {
+            ap.plunge_height.max(0.0)
+        } else {
+            0.0
+        };
+        let stated = ap
+            .feed_start
+            .rapid_stop(height, entry, clearance)
+            .ok()
+            .flatten()
+            .filter(|z| z.is_finite());
         // Also the stock that is not stated as the material's top: it can stand
         // here. To cross higher, and to feed down to it, is never wrong. So the
         // read over the whole box counts too (#7370): a rapid across leaves the
         // sweep of the cuts, and stock can stand between them.
-        let stock = [ap.stock_top, ap.stay_down_top, ap.tab_lift_held.and_then(|(_, top)| top)].into_iter().flatten().filter(|s| s.is_finite()).fold(entry, f64::max);
+        let stock = [
+            ap.stock_top,
+            ap.stay_down_top,
+            ap.tab_lift_held.and_then(|(_, top)| top),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|s| s.is_finite())
+        .fold(entry, f64::max);
         let lift = Self {
             tab_top: bottom + tab_height,
             hop: retract.min(clearance),
-            plane: stated.map_or(stock + height, |z| z.max(stock + height)).min(clearance),
+            plane: stated
+                .map_or(stock + height, |z| z.max(stock + height))
+                .min(clearance),
             stock,
             plunge_feed: ap.plunge(plunge_feed).min(plunge_feed),
             ring_cuts: usize::MAX,
         };
-        (tabs > 0 && [lift.tab_top, lift.hop, lift.plane, lift.stock].iter().all(|z| z.is_finite())).then_some(lift)
+        (tabs > 0
+            && [lift.tab_top, lift.hop, lift.plane, lift.stock]
+                .iter()
+                .all(|z| z.is_finite()))
+        .then_some(lift)
     }
 
     /// The lift of a path with open runs after its first `cuts` moves that are no
     /// rapid.
     #[must_use]
     pub fn with_ring_cuts(self, cuts: usize) -> Self {
-        Self { ring_cuts: cuts, ..self }
+        Self {
+            ring_cuts: cuts,
+            ..self
+        }
     }
 
     /// The plane of the raised rapids.
@@ -79,7 +111,14 @@ impl TabLift {
     /// `None` also where the caller raises the rapids itself.
     pub(super) fn of(p: &ContourParams) -> Option<Self> {
         let a = &p.links.approach;
-        Self::new((p.clearance_z, p.retract_z), (p.top_z, p.bottom_z), (p.tab_count, p.tab_height), p.plunge_feed, a).filter(|_| a.tab_lift_held.is_none())
+        Self::new(
+            (p.clearance_z, p.retract_z),
+            (p.top_z, p.bottom_z),
+            (p.tab_count, p.tab_height),
+            p.plunge_feed,
+            a,
+        )
+        .filter(|_| a.tab_lift_held.is_none())
     }
 
     /// Raise each rapid across that comes from a tabbed level or goes to one.
@@ -89,7 +128,9 @@ impl TabLift {
         let mut swaps = Vec::new();
         let mut left = false;
         for i in self.beside(path) {
-            let Some((m, legs)) = path.moves.get(i).and_then(|m| Some((*m, self.legs(m)?))) else { continue };
+            let Some((m, legs)) = path.moves.get(i).and_then(|m| Some((*m, self.legs(m)?))) else {
+                continue;
+            };
             if bad(&[m]) || bad(&legs) {
                 left = true;
             } else {
@@ -107,22 +148,48 @@ impl TabLift {
     /// The rapids across with a cut of a closed loop under the top of the tabs
     /// between them and the rapid across before or after them.
     fn beside(&self, path: &Toolpath) -> Vec<usize> {
-        let cross: Vec<usize> = path.moves.iter().enumerate().filter(|(_, m)| across(m)).map(|(i, _)| i).collect();
-        let rings = path.moves.iter().enumerate().filter(|(_, m)| m.kind != MoveKind::Rapid).nth(self.ring_cuts).map_or(path.moves.len(), |(i, _)| i);
+        let cross: Vec<usize> = path
+            .moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| across(m))
+            .map(|(i, _)| i)
+            .collect();
+        let rings = path
+            .moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind != MoveKind::Rapid)
+            .nth(self.ring_cuts)
+            .map_or(path.moves.len(), |(i, _)| i);
         // Is there a cut under the tabs in these moves? `None`: no cut at all.
         // A link of more than one rapid across reads the cuts at its two ends.
         let tabbed = |from: usize, to: usize| {
-            let cuts = path.moves.get(from..to).unwrap_or_default().iter().zip(from..).filter(|(m, _)| m.kind != MoveKind::Rapid);
-            cuts.fold(None, |any, (m, i)| Some(any == Some(true) || i < rings && m.from.z.min(m.to.z) < self.tab_top))
+            let cuts = path
+                .moves
+                .get(from..to)
+                .unwrap_or_default()
+                .iter()
+                .zip(from..)
+                .filter(|(m, _)| m.kind != MoveKind::Rapid);
+            cuts.fold(None, |any, (m, i)| {
+                Some(any == Some(true) || i < rings && m.from.z.min(m.to.z) < self.tab_top)
+            })
         };
         let starts = std::iter::once(0).chain(cross.iter().map(|i| i + 1));
         let ends = cross.iter().copied().chain([path.moves.len()]);
         let gaps: Vec<Option<bool>> = starts.zip(ends).map(|(a, b)| tabbed(a, b)).collect();
         let beside = |k: usize| {
             let (before, after) = gaps.split_at((k + 1).min(gaps.len()));
-            before.iter().rev().find_map(|g| *g) == Some(true) || after.iter().find_map(|g| *g) == Some(true)
+            before.iter().rev().find_map(|g| *g) == Some(true)
+                || after.iter().find_map(|g| *g) == Some(true)
         };
-        cross.iter().enumerate().filter(|&(k, _)| beside(k)).map(|(_, &i)| i).collect()
+        cross
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| beside(k))
+            .map(|(_, &i)| i)
+            .collect()
     }
 
     /// Up, across and down in the place of `m`. `None` where `m` is not lower
@@ -134,15 +201,35 @@ impl TabLift {
         if z >= self.plane || z < self.hop {
             return None;
         }
-        let (up, over) = (Point3::new(m.from.x, m.from.y, self.plane), Point3::new(m.to.x, m.to.y, self.plane));
-        let mut legs = vec![Move { to: up, ..*m }, Move { from: up, to: over, ..*m }];
+        let (up, over) = (
+            Point3::new(m.from.x, m.from.y, self.plane),
+            Point3::new(m.to.x, m.to.y, self.plane),
+        );
+        let mut legs = vec![
+            Move { to: up, ..*m },
+            Move {
+                from: up,
+                to: over,
+                ..*m
+            },
+        ];
         // Never a rapid down into the stock: the rest is a feed.
         let stop = Point3::new(m.to.x, m.to.y, self.stock.clamp(z, self.plane));
         if stop.z < self.plane {
-            legs.push(Move { from: over, to: stop, ..*m });
+            legs.push(Move {
+                from: over,
+                to: stop,
+                ..*m
+            });
         }
         if stop.z > z {
-            legs.push(Move { from: stop, to: m.to, kind: MoveKind::Plunge, feed: Some(self.plunge_feed), ..*m });
+            legs.push(Move {
+                from: stop,
+                to: m.to,
+                kind: MoveKind::Plunge,
+                feed: Some(self.plunge_feed),
+                ..*m
+            });
         }
         Some(legs)
     }
@@ -150,13 +237,21 @@ impl TabLift {
 
 /// A straight, flat rapid that moves in XY.
 fn across(m: &Move) -> bool {
-    m.kind == MoveKind::Rapid && m.arc.is_none() && m.from.z == m.to.z && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
+    m.kind == MoveKind::Rapid
+        && m.arc.is_none()
+        && m.from.z == m.to.z
+        && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
 }
 
 /// Replace each of these moves by its new ones and move the indices of the spans
 /// that the control compensates. No span holds a rapid across.
 fn splice(path: &mut Toolpath, swaps: Vec<(usize, Vec<Move>)>) {
-    let moved = |i: usize| swaps.iter().filter(|(at, _)| *at < i).fold(i, |i, (_, new)| i + new.len() - 1);
+    let moved = |i: usize| {
+        swaps
+            .iter()
+            .filter(|(at, _)| *at < i)
+            .fold(i, |i, (_, new)| i + new.len() - 1)
+    };
     for c in &mut path.comps {
         (c.first, c.last) = (moved(c.first), moved(c.last));
     }

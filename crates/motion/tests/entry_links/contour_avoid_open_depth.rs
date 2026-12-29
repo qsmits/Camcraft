@@ -105,7 +105,11 @@ fn avoid_box() -> AvoidSpec {
 /// Triangle in plane X33, Y10..Y16 at Z20, apex at Y13 Z30.
 fn avoid_triangle() -> AvoidSpec {
     let at = |y, z| Point3::new(33.0, y, z);
-    avoid(vec![Triangle::new(at(10.0, 20.0), at(16.0, 20.0), at(13.0, 30.0))])
+    avoid(vec![Triangle::new(
+        at(10.0, 20.0),
+        at(16.0, 20.0),
+        at(13.0, 30.0),
+    )])
 }
 
 /// Wide-gap control: box far outside the cut and leads (X60..63, Y10..16, Z20..30).
@@ -238,7 +242,10 @@ fn open_chain_with_box_item_cuts_no_deeper_than_the_stepdown() {
     let p = params(Entry3D::Plunge, Lead::Perpendicular { length: 3.0 });
     let t = contour_along_sided_chain_avoid(&ride(), None, &p, &avoid_box())
         .expect("open chain with box item (#8499)");
-    assert!(t.is_chained() && t.all_finite(), "motion stays chained and finite");
+    assert!(
+        t.is_chained() && t.all_finite(),
+        "motion stays chained and finite"
+    );
     assert_within_step(&t, "open chain with box item");
 }
 
@@ -247,7 +254,10 @@ fn open_chain_with_triangle_item_cuts_no_deeper_than_the_stepdown() {
     let p = params(Entry3D::Plunge, Lead::Perpendicular { length: 3.0 });
     let t = contour_along_sided_chain_avoid(&ride(), None, &p, &avoid_triangle())
         .expect("open chain with triangle item (#8499)");
-    assert!(t.is_chained() && t.all_finite(), "motion stays chained and finite");
+    assert!(
+        t.is_chained() && t.all_finite(),
+        "motion stays chained and finite"
+    );
     assert_within_step(&t, "open chain with triangle item");
 }
 
@@ -258,7 +268,11 @@ fn open_chain_with_far_item_matches_unprotected_open_chain() {
     let t = contour_along_sided_chain_avoid(&ride(), None, &p, &avoid_far())
         .expect("open chain with far item");
     assert_within_step(&t, "open chain with far item");
-    assert_eq!(t.moves.len(), plain.moves.len(), "far item adds no extra pass");
+    assert_eq!(
+        t.moves.len(),
+        plain.moves.len(),
+        "far item adds no extra pass"
+    );
 }
 
 #[test]
@@ -274,7 +288,10 @@ fn centerline_and_open_run_with_items_stay_within_stepdown() {
         for (name, item) in [("box", avoid_box()), ("triangle", avoid_triangle())] {
             let t = contour_along_chain_avoid(&ride(), &p, &item)
                 .unwrap_or_else(|e| panic!("centerline {name} {lead:?}: {e}"));
-            assert!(t.is_chained() && t.all_finite(), "centerline {name} {lead:?}");
+            assert!(
+                t.is_chained() && t.all_finite(),
+                "centerline {name} {lead:?}"
+            );
             assert_within_step(&t, &format!("centerline {name} {lead:?}"));
         }
     }
@@ -308,11 +325,18 @@ fn upright_open_chain_item_adds_no_extra_pass() {
     let t = contour_along_sided_chain_avoid(&ride(), None, &p, &tall).expect("upright item");
     assert_within_step(&t, "upright item");
     let mut at_z = std::collections::BTreeMap::new();
-    for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
+    for m in t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z)
+    {
         *at_z.entry((m.to.z * 1000.0).round() as i64).or_insert(0.0) +=
             (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
     }
     let lens: Vec<f64> = at_z.values().copied().collect();
     assert!(lens.len() >= 4, "{at_z:?}");
-    assert!(lens.iter().all(|l| *l < 1.5 * lens[0]), "extra pass on upright item: {at_z:?}");
+    assert!(
+        lens.iter().all(|l| *l < 1.5 * lens[0]),
+        "extra pass on upright item: {at_z:?}"
+    );
 }

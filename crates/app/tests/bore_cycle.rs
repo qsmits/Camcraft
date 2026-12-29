@@ -12,16 +12,18 @@
 //! our own command laws for the rest. No vendor material.
 
 use flecs_ecs::prelude::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use camcraft_app::cl::{CycleKind, MoveKind};
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::cube;
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
-use camcraft_app::operation::{Height, OpParams, SrcRef, MAX_DWELL_S};
+use camcraft_app::operation::{Height, MAX_DWELL_S, OpParams, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -69,7 +71,8 @@ fn params(cycle: CycleChoice, dwell: f64) -> OpParams {
         cross: vec![],
         break_through: None,
         break_through_from: Default::default(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
@@ -85,26 +88,47 @@ fn dwell_of(world: &World) -> (CycleChoice, f64) {
 fn refused_expanded_bores_write_no_nc_file() {
     for stem in ["heidenhain", "tinyg", "grbl", "carvera"] {
         let script = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../assets/posts/{stem}.cps")),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../assets/posts/{stem}.cps")),
         )
         .expect("shipped post");
         for dwell in [0.0, 0.5] {
             let (world, mut history) = world_with_tool();
             history.execute(
                 &world,
-                CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("block".into()), params(CycleChoice::Bore, dwell))
-                    .expect("create bore"),
+                CreateOperation::new(
+                    &world,
+                    OP,
+                    TOOL,
+                    SrcRef::Entity("block".into()),
+                    params(CycleChoice::Bore, dwell),
+                )
+                .expect("create bore"),
             );
-            history.execute(&world, GenerateOperation::new(&world, OP).expect("generate bore"));
-            let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
-            let path = std::env::temp_dir().join(format!("camcraft-bore-{stem}-{}-{nonce}.nc", std::process::id()));
+            history.execute(
+                &world,
+                GenerateOperation::new(&world, OP).expect("generate bore"),
+            );
+            let nonce = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "camcraft-bore-{stem}-{}-{nonce}.nc",
+                std::process::id()
+            ));
             assert!(!path.exists(), "fresh output path");
-            let err = posting::post_script(&world, &path, &script).expect_err("unsafe expanded bore must not post");
+            let err = posting::post_script(&world, &path, &script)
+                .expect_err("unsafe expanded bore must not post");
             assert!(
-                err.contains("bore (G86) requires a spindle stop before rapid retract") && err.contains("refused, not posted"),
+                err.contains("bore (G86) requires a spindle stop before rapid retract")
+                    && err.contains("refused, not posted"),
                 "{stem}, dwell {dwell}: named safety refusal: {err}"
             );
-            assert!(!path.exists(), "{stem}, dwell {dwell}: refusal writes no cutting output");
+            assert!(
+                !path.exists(),
+                "{stem}, dwell {dwell}: refusal writes no cutting output"
+            );
         }
     }
 }
@@ -112,27 +136,51 @@ fn refused_expanded_bores_write_no_nc_file() {
 #[test]
 fn a_bore_with_a_dwell_is_undoable_and_generates_feed_in_rapid_out() {
     let (world, mut history) = world_with_tool();
-    let create = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("block".into()), params(CycleChoice::Drill, 0.0))
-        .expect("create drill operation");
+    let create = CreateOperation::new(
+        &world,
+        OP,
+        TOOL,
+        SrcRef::Entity("block".into()),
+        params(CycleChoice::Drill, 0.0),
+    )
+    .expect("create drill operation");
     history.execute(&world, create);
-    let edit = EditOperationParams::new(&world, OP, params(CycleChoice::Bore, 0.5)).expect("edit to bore");
+    let edit =
+        EditOperationParams::new(&world, OP, params(CycleChoice::Bore, 0.5)).expect("edit to bore");
     history.execute(&world, edit);
     assert_eq!(dwell_of(&world), (CycleChoice::Bore, 0.5));
-    history.execute(&world, GenerateOperation::new(&world, OP).expect("generate bore"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, OP).expect("generate bore"),
+    );
 
     let e = model::find_by_name(&world, OP).expect("operation entity");
-    let t = model::toolpath_of(&world, &e).expect("generated toolpath").path;
+    let t = model::toolpath_of(&world, &e)
+        .expect("generated toolpath")
+        .path;
     assert_eq!(t.cycles.len(), 1);
     let c = t.cycles[0];
-    assert_eq!((c.kind, c.dwell), (CycleKind::Bore, 0.5), "the record carries the dwell to the post");
+    assert_eq!(
+        (c.kind, c.dwell),
+        (CycleKind::Bore, 0.5),
+        "the record carries the dwell to the post"
+    );
     let g = &t.moves[c.first_move..];
-    assert_eq!((g[0].kind, g[0].feed), (MoveKind::Plunge, Some(90.0)), "feed in");
+    assert_eq!(
+        (g[0].kind, g[0].feed),
+        (MoveKind::Plunge, Some(90.0)),
+        "feed in"
+    );
     assert_eq!(g[1].kind, MoveKind::Rapid, "rapid out");
     assert!(g[1].to.z > g[0].to.z, "the rapid is the retract");
 
     assert!(history.undo(&world), "undo generation");
     assert!(history.undo(&world), "undo the bore edit");
-    assert_eq!(dwell_of(&world), (CycleChoice::Drill, 0.0), "undo restores the plain drill");
+    assert_eq!(
+        dwell_of(&world),
+        (CycleChoice::Drill, 0.0),
+        "undo restores the plain drill"
+    );
     assert!(history.redo(&world), "redo the bore edit");
     assert_eq!(dwell_of(&world), (CycleChoice::Bore, 0.5));
 }
@@ -141,21 +189,43 @@ fn a_bore_with_a_dwell_is_undoable_and_generates_feed_in_rapid_out() {
 fn an_insane_dwell_is_refused_by_name_at_command_creation() {
     let (world, mut history) = world_with_tool();
     for bad in [-1.0, MAX_DWELL_S + 1.0, f64::NAN, f64::INFINITY] {
-        let err = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("block".into()), params(CycleChoice::Bore, bad))
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(err.contains("drilling dwell") && err.contains("seconds"), "dwell {bad}: {err}");
+        let err = CreateOperation::new(
+            &world,
+            OP,
+            TOOL,
+            SrcRef::Entity("block".into()),
+            params(CycleChoice::Bore, bad),
+        )
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+        assert!(
+            err.contains("drilling dwell") && err.contains("seconds"),
+            "dwell {bad}: {err}"
+        );
     }
-    let create = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("block".into()), params(CycleChoice::Bore, MAX_DWELL_S))
-        .expect("the bound itself is a usable dwell");
+    let create = CreateOperation::new(
+        &world,
+        OP,
+        TOOL,
+        SrcRef::Entity("block".into()),
+        params(CycleChoice::Bore, MAX_DWELL_S),
+    )
+    .expect("the bound itself is a usable dwell");
     history.execute(&world, create);
     let err = EditOperationParams::new(&world, OP, params(CycleChoice::Bore, MAX_DWELL_S * 2.0))
         .err()
         .map(|e| e.to_string())
         .unwrap_or_default();
-    assert!(err.contains("drilling dwell"), "an edit is refused by name too: {err}");
-    assert_eq!(dwell_of(&world), (CycleChoice::Bore, MAX_DWELL_S), "the refused edit changed nothing");
+    assert!(
+        err.contains("drilling dwell"),
+        "an edit is refused by name too: {err}"
+    );
+    assert_eq!(
+        dwell_of(&world),
+        (CycleChoice::Bore, MAX_DWELL_S),
+        "the refused edit changed nothing"
+    );
 }
 
 /// #4756: a radial (cross) hole cannot post a dwell, so the command
@@ -169,16 +239,38 @@ fn a_dwell_on_cross_holes_is_refused_by_name_at_command_creation() {
         let mut p = params(CycleChoice::Drill, dwell);
         if let OpParams::Drill { holes, cross, .. } = &mut p {
             holes.clear();
-            cross.push(CrossHole { origin: Point3::new(20.0, 0.0, 5.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 3.0, entry_d: 0.0, floor_d: -6.0, through: false });
+            cross.push(CrossHole {
+                origin: Point3::new(20.0, 0.0, 5.0),
+                dir: Point3::new(-1.0, 0.0, 0.0),
+                radius: 3.0,
+                entry_d: 0.0,
+                floor_d: -6.0,
+                through: false,
+            });
         }
         p
     };
     let refusal = |dwell: f64| {
-        CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("block".into()), radial(dwell)).err().map(|e| e.to_string()).unwrap_or_default()
+        CreateOperation::new(
+            &world,
+            OP,
+            TOOL,
+            SrcRef::Entity("block".into()),
+            radial(dwell),
+        )
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default()
     };
     let err = refusal(0.5);
-    assert!(err.contains("radial (cross) hole cannot dwell") && err.contains("0.5"), "the refusal names the dwell: {err}");
-    assert!(!refusal(0.0).contains("dwell"), "no dwell, no dwell refusal");
+    assert!(
+        err.contains("radial (cross) hole cannot dwell") && err.contains("0.5"),
+        "the refusal names the dwell: {err}"
+    );
+    assert!(
+        !refusal(0.0).contains("dwell"),
+        "no dwell, no dwell refusal"
+    );
 }
 
 fn mcp_call(server: &mut Server, id: i64, name: &str, args: Value) -> (bool, Value) {
@@ -187,7 +279,11 @@ fn mcp_call(server: &mut Server, id: i64, name: &str, args: Value) -> (bool, Val
     let reply = server.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
     let is_err = result["isError"] == json!(true);
-    let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+    let body = if is_err {
+        result["content"][0]["text"].clone()
+    } else {
+        result["structuredContent"].clone()
+    };
     (is_err, body)
 }
 
@@ -201,18 +297,33 @@ fn mcp_edit_operation_sets_a_bore_dwell_and_refuses_an_insane_one() {
     let steps = [
         ("import_model", json!({ "path": model, "name": "part" })),
         ("add_tool", json!({ "catalog": TOOL })),
-        ("add_operation", json!({ "kind": "drill", "tool": TOOL, "source": "part", "name": "OP" })),
+        (
+            "add_operation",
+            json!({ "kind": "drill", "tool": TOOL, "source": "part", "name": "OP" }),
+        ),
     ];
     for (i, (name, args)) in steps.into_iter().enumerate() {
         let (err, body) = mcp_call(&mut s, i as i64 + 1, name, args);
         assert!(!err, "{name} refused: {body}");
     }
-    let (err, body) =
-        mcp_call(&mut s, 10, "edit_operation", json!({ "name": "OP", "params": { "cycle": "bore", "dwell": 0.5 } }));
+    let (err, body) = mcp_call(
+        &mut s,
+        10,
+        "edit_operation",
+        json!({ "name": "OP", "params": { "cycle": "bore", "dwell": 0.5 } }),
+    );
     assert!(!err, "edit_operation refused a bore: {body}");
     assert_eq!(body["params"]["drill"]["cycle"], json!("bore"), "{body}");
     assert_eq!(body["params"]["drill"]["dwell"], json!(0.5), "{body}");
-    let (err, body) = mcp_call(&mut s, 11, "edit_operation", json!({ "name": "OP", "params": { "dwell": 99999.0 } }));
+    let (err, body) = mcp_call(
+        &mut s,
+        11,
+        "edit_operation",
+        json!({ "name": "OP", "params": { "dwell": 99999.0 } }),
+    );
     assert!(err, "an insane dwell is refused: {body}");
-    assert!(body.as_str().is_some_and(|t| t.contains("drilling dwell")), "by name: {body}");
+    assert!(
+        body.as_str().is_some_and(|t| t.contains("drilling dwell")),
+        "by name: {body}"
+    );
 }

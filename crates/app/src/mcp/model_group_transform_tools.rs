@@ -3,14 +3,14 @@
 //! Provenance: CamCraft's own MCP table over the app's atomic group
 //! commands; no vendor tool or response format was copied.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::model_group_tools::find_group;
 use super::setup_tools::{cmd_err, loc_view, obj, setup_or_active};
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::commands::{MoveModelGroup, RotateModelGroup};
-use crate::script::fnum;
 use crate::script::Env;
+use crate::script::fnum;
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -53,10 +53,7 @@ fn axis_name(axis: usize) -> &'static str {
     }
 }
 
-fn transform_output(
-    command: &MoveModelGroup,
-    axis: usize,
-) -> Value {
+fn transform_output(command: &MoveModelGroup, axis: usize) -> Value {
     let plan = command.plan();
     let stock = command
         .following_stock_poses()
@@ -75,10 +72,7 @@ fn transform_output(
     })
 }
 
-fn rotate_output(
-    command: &RotateModelGroup,
-    axis: usize,
-) -> Value {
+fn rotate_output(command: &RotateModelGroup, axis: usize) -> Value {
     let plan = command.plan();
     let stock = command
         .following_stock_poses()
@@ -108,8 +102,8 @@ fn move_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, S
     let setup = setup_or_active(env, args)?;
     let axis = axis(args)?;
     let distance = number(args, "distance")?;
-    let command =
-        MoveModelGroup::new(env.session.world(), &key, setup.as_deref(), axis, distance).map_err(cmd_err)?;
+    let command = MoveModelGroup::new(env.session.world(), &key, setup.as_deref(), axis, distance)
+        .map_err(cmd_err)?;
     let output = transform_output(&command, axis);
     env.session.execute(command);
     Ok(output)
@@ -120,9 +114,14 @@ fn rotate_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value,
     let setup = setup_or_active(env, args)?;
     let axis = axis(args)?;
     let degrees = number(args, "degrees")?;
-    let command =
-        RotateModelGroup::new(env.session.world(), &key, setup.as_deref(), axis, degrees.to_radians())
-            .map_err(cmd_err)?;
+    let command = RotateModelGroup::new(
+        env.session.world(),
+        &key,
+        setup.as_deref(),
+        axis,
+        degrees.to_radians(),
+    )
+    .map_err(cmd_err)?;
     let output = rotate_output(&command, axis);
     env.session.execute(command);
     Ok(output)

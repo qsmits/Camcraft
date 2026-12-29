@@ -57,10 +57,16 @@ enum Track {
 impl Track {
     fn of(m: &Move) -> Self {
         let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
-        let Some(arc) = m.arc.filter(|a| a.plane.is_xy()) else { return Self::Line(a, b) };
+        let Some(arc) = m.arc.filter(|a| a.plane.is_xy()) else {
+            return Self::Line(a, b);
+        };
         let c = arc.center;
         let (from, to) = ((a.y - c.y).atan2(a.x - c.x), (b.y - c.y).atan2(b.x - c.x));
-        let mut sweep = if arc.ccw { (to - from).rem_euclid(TAU) } else { -(from - to).rem_euclid(TAU) };
+        let mut sweep = if arc.ccw {
+            (to - from).rem_euclid(TAU)
+        } else {
+            -(from - to).rem_euclid(TAU)
+        };
         if (a.x - b.x).hypot(a.y - b.y) < 1e-9 {
             sweep = if arc.ccw { TAU } else { -TAU };
         }
@@ -77,10 +83,16 @@ impl Track {
     /// The point at the share `t` and the heading (rad) there.
     fn at(&self, t: f64) -> (Point2, f64) {
         match *self {
-            Self::Line(a, b) => (Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)), (b.y - a.y).atan2(b.x - a.x)),
+            Self::Line(a, b) => (
+                Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)),
+                (b.y - a.y).atan2(b.x - a.x),
+            ),
             Self::Arc(c, r, from, s) => {
                 let a = from + t * s;
-                (Point2::new(c.x + r * a.cos(), c.y + r * a.sin()), a + s.signum() * FRAC_PI_2)
+                (
+                    Point2::new(c.x + r * a.cos(), c.y + r * a.sin()),
+                    a + s.signum() * FRAC_PI_2,
+                )
             }
         }
     }
@@ -98,7 +110,11 @@ impl Track {
             Self::Line(a, b) => point_segment_distance(q, a, b),
             Self::Arc(c, r, from, s) => {
                 let turn = (q.y - c.y).atan2(q.x - c.x) - from;
-                let turn = if s >= 0.0 { turn.rem_euclid(TAU) } else { (-turn).rem_euclid(TAU) };
+                let turn = if s >= 0.0 {
+                    turn.rem_euclid(TAU)
+                } else {
+                    (-turn).rem_euclid(TAU)
+                };
                 if turn <= s.abs() {
                     return ((q.x - c.x).hypot(q.y - c.y) - r).abs();
                 }
@@ -114,13 +130,22 @@ impl Track {
 /// `walls`, for a tool of radius `r`, and its place. Each helix, and the flat
 /// circle that closes it, are the entry into solid material and are not read.
 /// A path that is not finite reads as a NaN angle. A cancel ends the reading.
-pub(in crate::machining2d) fn largest(walls: &Region, path: &Toolpath, r: f64) -> Result<(f64, Point2), GenError> {
+pub(in crate::machining2d) fn largest(
+    walls: &Region,
+    path: &Toolpath,
+    r: f64,
+) -> Result<(f64, Point2), GenError> {
     largest_until(walls, path, r, f64::INFINITY)
 }
 
 /// [`largest`], but the reading ends at the first move that is at `enough`
 /// (deg) or over it: a search that has a lower angle needs no more of it.
-pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: f64, enough: f64) -> Result<(f64, Point2), GenError> {
+pub(in crate::machining2d) fn largest_until(
+    walls: &Region,
+    path: &Toolpath,
+    r: f64,
+    enough: f64,
+) -> Result<(f64, Point2), GenError> {
     if !path.all_finite() || !(r.is_finite() && r > 0.0) {
         return Ok((f64::NAN, Point2::new(0.0, 0.0)));
     }
@@ -132,12 +157,19 @@ pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: 
         let (z, track) = (m.to.z, Track::of(m));
         let planar = (m.to.z - m.from.z).abs() <= 1e-9;
         if let Some(a) = m.arc.filter(|a| a.plane.is_xy() && !planar) {
-            bore = Some((a.center, (m.from.x - a.center.x).hypot(m.from.y - a.center.y)));
+            bore = Some((
+                a.center,
+                (m.from.x - a.center.x).hypot(m.from.y - a.center.y),
+            ));
         } else if planar && !bore.is_some_and(|b| closes(m, b)) {
             bore = None;
             // Only a cut that comes near to some part of this move matters.
             let (mid, wide) = (track.at(0.5).0, 0.5 * track.len() + reach(r));
-            let near: Vec<Track> = cleared.iter().filter(|c| c.0 <= z + SAME_Z && c.1.distance(mid) < wide).map(|c| c.1).collect();
+            let near: Vec<Track> = cleared
+                .iter()
+                .filter(|c| c.0 <= z + SAME_Z && c.1.distance(mid) < wide)
+                .map(|c| c.1)
+                .collect();
             let (deg, at) = one(walls, &near, &track, r, worst.0);
             if deg > worst.0 {
                 worst = (deg, at);
@@ -147,8 +179,16 @@ pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: 
             }
         }
         // A move that goes down or up is on the floor at its lower end only.
-        let low = if m.from.z < m.to.z { track.at(0.0).0 } else { track.at(1.0).0 };
-        cleared.push(if planar { (z, track) } else { (z.min(m.from.z), Track::Line(low, low)) });
+        let low = if m.from.z < m.to.z {
+            track.at(0.0).0
+        } else {
+            track.at(1.0).0
+        };
+        cleared.push(if planar {
+            (z, track)
+        } else {
+            (z.min(m.from.z), Track::Line(low, low))
+        });
     }
     Ok(worst)
 }
@@ -157,7 +197,9 @@ pub(in crate::machining2d) fn largest_until(walls: &Region, path: &Toolpath, r: 
 /// chord too: a chord across the circle has its two ends on it.
 fn closes(m: &Move, (c, rad): (Point2, f64)) -> bool {
     let on = |x: f64, y: f64| ((x - c.x).hypot(y - c.y) - rad).abs() <= ON_CIRCLE;
-    m.segments3(0.001).iter().all(|(a, b): &(Point3, Point3)| on(a.x, a.y) && on(0.5 * (a.x + b.x), 0.5 * (a.y + b.y)) && on(b.x, b.y))
+    m.segments3(0.001).iter().all(|(a, b): &(Point3, Point3)| {
+        on(a.x, a.y) && on(0.5 * (a.x + b.x), 0.5 * (a.y + b.y)) && on(b.x, b.y)
+    })
 }
 
 /// The distance from the tool centre within which a cut can clear a point of
@@ -185,10 +227,21 @@ fn one(walls: &Region, before: &[Track], track: &Track, r: f64, least: f64) -> (
         return worst;
     }
     let scale = (r / FULL_R).min(1.0);
-    let turn = if let Track::Arc(_, _, _, sweep) = track { sweep.abs() } else { 0.0 };
-    let n = (len / (STEP * scale)).max(turn / TURN).ceil().clamp(1.0, MOST) as usize;
+    let turn = if let Track::Arc(_, _, _, sweep) = track {
+        sweep.abs()
+    } else {
+        0.0
+    };
+    let n = (len / (STEP * scale))
+        .max(turn / TURN)
+        .ceil()
+        .clamp(1.0, MOST) as usize;
     let even = (1..=n).map(|i| i as f64 / n as f64);
-    let ends = ENDS.iter().map(|e| e * scale).filter(|e| *e < len).flat_map(|e| [e / len, 1.0 - e / len]);
+    let ends = ENDS
+        .iter()
+        .map(|e| e * scale)
+        .filter(|e| *e < len)
+        .flat_map(|e| [e / len, 1.0 - e / len]);
     for t in even.chain(ends) {
         let (p, ahead) = track.at(t);
         // The newest cut first: it clears the most points.

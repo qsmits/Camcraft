@@ -32,7 +32,12 @@ const MINE: usize = 3;
 
 /// The group rows. The posts that do not match the mounted machine are the
 /// last group, from each source (#6077: they stand under the ones that match).
-pub(crate) const GROUPS: [&str; 4] = ["Shipped", "My posts", "This session", "Does not match machine"];
+pub(crate) const GROUPS: [&str; 4] = [
+    "Shipped",
+    "My posts",
+    "This session",
+    "Does not match machine",
+];
 /// The place in [`GROUPS`] of the posts that do not match the machine.
 pub(crate) const OTHERS: usize = 3;
 
@@ -86,7 +91,9 @@ pub struct View {
 impl View {
     /// The row of post `id` with its group, if it passes the filters.
     pub fn row(&self, id: &str) -> Option<(usize, &Row)> {
-        self.groups.iter().find_map(|g| g.rows.iter().find(|r| r.id == id).map(|r| (g.slot, r)))
+        self.groups
+            .iter()
+            .find_map(|g| g.rows.iter().find(|r| r.id == id).map(|r| (g.slot, r)))
     }
 }
 
@@ -103,7 +110,11 @@ pub(crate) fn id_of(post: &PostRef) -> Option<String> {
 pub(crate) fn used(state: &State) -> Vec<(String, String)> {
     let world = &state.world;
     let names = setup::names(world);
-    let each: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
+    let each: Vec<Option<&str>> = if names.is_empty() {
+        vec![None]
+    } else {
+        names.iter().map(|n| Some(n.as_str())).collect()
+    };
     each.into_iter()
         .filter_map(|n| {
             let id = id_of(&setup_mount::post_of(world, n))?;
@@ -134,8 +145,15 @@ fn fit(current: &PostRef, machine: Option<&machine::Machine>, show_all: bool) ->
     let scan = post_pick::scan();
     let choice = post_pick::choose(current, &scan, machine, show_all);
     let shipped = choice.entries.iter().map(|e| (e.name.to_owned(), e.why));
-    let extra = choice.extra.iter().map(|e| (e.path.display().to_string(), e.why));
-    shipped.chain(extra).enumerate().map(|(place, (id, why))| (id, (place, why))).collect()
+    let extra = choice
+        .extra
+        .iter()
+        .map(|e| (e.path.display().to_string(), e.why));
+    shipped
+        .chain(extra)
+        .enumerate()
+        .map(|(place, (id, why))| (id, (place, why)))
+        .collect()
 }
 
 #[derive(Debug, Default)]
@@ -176,9 +194,25 @@ pub(crate) fn view(state: &mut State) -> Arc<View> {
             && k.show_all == show_all
     });
     if !same {
-        p.rows.view = Arc::new(build(&list, &used, browse, marks, &fit(&current, mounted.as_ref(), show_all)));
+        p.rows.view = Arc::new(build(
+            &list,
+            &used,
+            browse,
+            marks,
+            &fit(&current, mounted.as_ref(), show_all),
+        ));
         p.rows.builds = p.rows.builds.saturating_add(1);
-        p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order, current, machine: filter, show_all });
+        p.rows.key = Some(Key {
+            list,
+            used,
+            marks: marks.clone(),
+            query: browse.query.clone(),
+            source: browse.source,
+            order: browse.order,
+            current,
+            machine: filter,
+            show_all,
+        });
     }
     Arc::clone(&p.rows.view)
 }
@@ -204,7 +238,13 @@ fn state_word(e: &PostEntry, missing: bool) -> &'static str {
     }
 }
 
-fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: &LibraryPrefs, fit: &Fit) -> View {
+fn build(
+    list: &[PostEntry],
+    used: &[(String, String)],
+    browse: &Browse,
+    marks: &LibraryPrefs,
+    fit: &Fit,
+) -> View {
     // A post that a setup names and the library lacks is a row too: its file is gone.
     let gone: Vec<PostEntry> = used
         .iter()
@@ -214,15 +254,35 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
         .into_iter()
         .map(|id| {
             let file = id.to_ascii_lowercase().ends_with(".cps");
-            let source = if file { PostSource::File(id.into()) } else { PostSource::Builtin };
-            let name = std::path::Path::new(id).file_name().map_or_else(|| id.clone(), |f| f.to_string_lossy().into_owned());
-            PostEntry { id: id.clone(), name, source, serves: None, extension: String::new(), units: String::new(), description: String::new(), options: Vec::new(), problem: Some("The file of this post is not in the post folder.".into()) }
+            let source = if file {
+                PostSource::File(id.into())
+            } else {
+                PostSource::Builtin
+            };
+            let name = std::path::Path::new(id)
+                .file_name()
+                .map_or_else(|| id.clone(), |f| f.to_string_lossy().into_owned());
+            PostEntry {
+                id: id.clone(),
+                name,
+                source,
+                serves: None,
+                extension: String::new(),
+                units: String::new(),
+                description: String::new(),
+                options: Vec::new(),
+                problem: Some("The file of this post is not in the post folder.".into()),
+            }
         })
         .collect();
     let query = browse.query.to_lowercase();
     let hidden = list.iter().filter(|e| !fit.contains_key(&e.id)).count();
     let mut rows: Vec<(usize, Row)> = Vec::new();
-    for (e, missing) in list.iter().map(|e| (e, false)).chain(gone.iter().map(|e| (e, true))) {
+    for (e, missing) in list
+        .iter()
+        .map(|e| (e, false))
+        .chain(gone.iter().map(|e| (e, true)))
+    {
         if !missing && !fit.contains_key(&e.id) {
             continue;
         }
@@ -239,16 +299,43 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
         let why = fit.get(&e.id).and_then(|(_, why)| *why);
         let row = row(e, missing, favorite, used, marks, why);
         let declared = e.serves.as_deref().unwrap_or_default().join(", ");
-        let text = [row.cells[NAME].as_str(), &row.cells[SERVES], &declared, &row.cells[EXT], &row.cells[STATE], &e.description].join("\n");
+        let text = [
+            row.cells[NAME].as_str(),
+            &row.cells[SERVES],
+            &declared,
+            &row.cells[EXT],
+            &row.cells[STATE],
+            &e.description,
+        ]
+        .join("\n");
         if matches(&text.to_lowercase(), &query) {
-            rows.push((if why.is_some() { OTHERS } else { slot_of(&e.source) }, row));
+            rows.push((
+                if why.is_some() {
+                    OTHERS
+                } else {
+                    slot_of(&e.source)
+                },
+                row,
+            ));
         }
     }
     // #6077: the machine's own post first, then the posts that match, then the others.
     let place = |r: &Row| fit.get(&r.id).map_or(usize::MAX, |(place, _)| *place);
-    rows.sort_by(|(_, a), (_, b)| place(a).cmp(&place(b)).then_with(|| natural_cmp(&a.cells[NAME], &b.cells[NAME])).then_with(|| a.id.cmp(&b.id)));
-    sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
-    let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
+    rows.sort_by(|(_, a), (_, b)| {
+        place(a)
+            .cmp(&place(b))
+            .then_with(|| natural_cmp(&a.cells[NAME], &b.cells[NAME]))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    sort::apply(&mut rows, browse.order, |(_, r), column| {
+        r.cells.get(column).map_or("", String::as_str)
+    });
+    let mut groups: Vec<Group> = (0..GROUPS.len())
+        .map(|slot| Group {
+            slot,
+            rows: Vec::new(),
+        })
+        .collect();
     let (shown, refused) = (rows.len(), rows.iter().filter(|(_, r)| r.refused).count());
     for (slot, row) in rows {
         if let Some(g) = groups.get_mut(slot) {
@@ -257,24 +344,50 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
     }
     groups.retain(|g| !g.rows.is_empty());
     let total = list.len() + gone.len();
-    let all = if browse.filters() || hidden > 0 { format!("{shown} of {total} posts") } else { format!("{shown} posts") };
-    let default_gone = marks.default_post.as_ref().is_some_and(|d| !list.iter().any(|e| e.id == *d));
+    let all = if browse.filters() || hidden > 0 {
+        format!("{shown} of {total} posts")
+    } else {
+        format!("{shown} posts")
+    };
+    let default_gone = marks
+        .default_post
+        .as_ref()
+        .is_some_and(|d| !list.iter().any(|e| e.id == *d));
     View {
         groups,
-        count: [Some(all), (refused > 0).then(|| format!("{refused} refused")), default_gone.then(|| "default missing".to_owned())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" - "),
+        count: [
+            Some(all),
+            (refused > 0).then(|| format!("{refused} refused")),
+            default_gone.then(|| "default missing".to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" - "),
         first: 0,
     }
 }
 
-fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], marks: &LibraryPrefs, why: Option<Mismatch>) -> Row {
-    let used_by: Vec<String> = used.iter().filter(|(id, _)| *id == e.id).map(|(_, s)| s.clone()).collect();
+fn row(
+    e: &PostEntry,
+    missing: bool,
+    favorite: bool,
+    used: &[(String, String)],
+    marks: &LibraryPrefs,
+    why: Option<Mismatch>,
+) -> Row {
+    let used_by: Vec<String> = used
+        .iter()
+        .filter(|(id, _)| *id == e.id)
+        .map(|(_, s)| s.clone())
+        .collect();
     let default = marks.default_post.as_deref() == Some(e.id.as_str());
     let word = state_word(e, missing);
-    let state = if default { format!("{word} (default)") } else { word.to_owned() };
+    let state = if default {
+        format!("{word} (default)")
+    } else {
+        word.to_owned()
+    };
     let serves = match &e.serves {
         Some(kinds) if !kinds.is_empty() => kinds
             .iter()
@@ -291,7 +404,11 @@ fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], 
             serves,
             e.extension.clone(),
             e.units.clone(),
-            if used_by.is_empty() { String::new() } else { used_by.len().to_string() },
+            if used_by.is_empty() {
+                String::new()
+            } else {
+                used_by.len().to_string()
+            },
             state,
             if favorite { "*" } else { "" }.to_owned(),
         ],
@@ -305,6 +422,19 @@ fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], 
 
 /// The kinds that the registry lets a shipped post serve, in words.
 fn builtin_serves(name: &str) -> String {
-    let all = [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm];
-    all.into_iter().filter(|k| posting::post_serves(name, *k)).map(Kind::label).collect::<Vec<_>>().join(", ")
+    let all = [
+        Kind::Mill,
+        Kind::Lathe,
+        Kind::MillTurn,
+        Kind::Plasma,
+        Kind::Waterjet,
+        Kind::Laser,
+        Kind::WireEdm,
+        Kind::SinkerEdm,
+    ];
+    all.into_iter()
+        .filter(|k| posting::post_serves(name, *k))
+        .map(Kind::label)
+        .collect::<Vec<_>>()
+        .join(", ")
 }

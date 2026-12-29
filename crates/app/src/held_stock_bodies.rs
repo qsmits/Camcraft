@@ -34,7 +34,9 @@ impl Held {
                     return Some(true);
                 }
                 // The whole stock in the steel: only a scan can say it of an open mesh.
-                (!around(facets, block.middle)).then_some(false).or_else(|| FixtureMesh::build(facets).is_ok().then_some(true))
+                (!around(facets, block.middle))
+                    .then_some(false)
+                    .or_else(|| FixtureMesh::build(facets).is_ok().then_some(true))
             }
             // This mesh is closed: a stock that is not has no exact faces, and is not kept
             // as its own surface (`uncut`). So one line tells in from out.
@@ -61,16 +63,24 @@ impl Held {
 fn bounds(facets: &[Triangle]) -> Option<Aabb> {
     let mut all = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
     let first = all.next()?;
-    Some(all.fold(Aabb { min: first, max: first }, |b, p| Aabb {
-        min: Point3::new(b.min.x.min(p.x), b.min.y.min(p.y), b.min.z.min(p.z)),
-        max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
-    }))
+    Some(all.fold(
+        Aabb {
+            min: first,
+            max: first,
+        },
+        |b, p| Aabb {
+            min: Point3::new(b.min.x.min(p.x), b.min.y.min(p.y), b.min.z.min(p.z)),
+            max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
+        },
+    ))
 }
 
 /// Do two boxes share no more than `allow` in one direction?
 fn apart(a: &Aabb, b: &Aabb, allow: f64) -> bool {
     let shared = |p: f64, q: f64, r: f64, v: f64| q.min(v) - p.max(r);
-    let least = shared(a.min.x, a.max.x, b.min.x, b.max.x).min(shared(a.min.y, a.max.y, b.min.y, b.max.y)).min(shared(a.min.z, a.max.z, b.min.z, b.max.z));
+    let least = shared(a.min.x, a.max.x, b.min.x, b.max.x)
+        .min(shared(a.min.y, a.max.y, b.min.y, b.max.y))
+        .min(shared(a.min.z, a.max.z, b.min.z, b.max.z));
     least <= allow
 }
 
@@ -79,12 +89,18 @@ impl Convex {
     fn of(shell: &[Triangle]) -> Option<Self> {
         let corners = || shell.iter().flat_map(|t| [t.a, t.b, t.c]);
         let count = 3.0 * shell.len() as f64;
-        let sum = corners().fold(Point3::ZERO, |o, p| Point3::new(o.x + p.x, o.y + p.y, o.z + p.z));
+        let sum = corners().fold(Point3::ZERO, |o, p| {
+            Point3::new(o.x + p.x, o.y + p.y, o.z + p.z)
+        });
         let middle = Point3::new(sum.x / count, sum.y / count, sum.z / count);
         let mut planes: Vec<(Point3, f64)> = Vec::new();
         for t in shell {
             let (u, v) = (minus(t.b, t.a), minus(t.c, t.a));
-            let n = Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+            let n = Point3::new(
+                u.y * v.z - u.z * v.y,
+                u.z * v.x - u.x * v.z,
+                u.x * v.y - u.y * v.x,
+            );
             let long = dot(n, n).sqrt();
             if long <= SAME * SAME {
                 continue; // no area, no side
@@ -95,7 +111,9 @@ impl Convex {
                 n = Point3::new(-n.x, -n.y, -n.z);
             }
             let at = dot(n, t.a);
-            if planes.iter().any(|(m, d)| (d - at).abs() <= SAME && dot(minus(*m, n), minus(*m, n)) <= SAME * SAME) {
+            if planes.iter().any(|(m, d)| {
+                (d - at).abs() <= SAME && dot(minus(*m, n), minus(*m, n)) <= SAME * SAME
+            }) {
                 continue;
             }
             if planes.len() == PLANES || corners().any(|p| dot(n, p) > at + SAME) {
@@ -138,7 +156,11 @@ fn under(poly: &[Point3], n: Point3, at: f64) -> Vec<Point3> {
         }
         if (dp < 0.0 && dq > 0.0) || (dp > 0.0 && dq < 0.0) {
             let f = dp / (dp - dq);
-            out.push(Point3::new(p.x + f * (q.x - p.x), p.y + f * (q.y - p.y), p.z + f * (q.z - p.z)));
+            out.push(Point3::new(
+                p.x + f * (q.x - p.x),
+                p.y + f * (q.y - p.y),
+                p.z + f * (q.z - p.z),
+            ));
         }
     }
     out
@@ -180,12 +202,22 @@ fn shells(facets: &[Triangle]) -> Vec<Vec<Triangle>> {
     let mut ids = BTreeMap::<[u64; 3], usize>::new();
     let mut up: Vec<usize> = Vec::new();
     let mut corner = |p: Point3, up: &mut Vec<usize>| {
-        *ids.entry([p.x, p.y, p.z].map(|v| (v + 0.0).to_bits())).or_insert_with(|| {
-            up.push(up.len());
-            up.len() - 1
-        })
+        *ids.entry([p.x, p.y, p.z].map(|v| (v + 0.0).to_bits()))
+            .or_insert_with(|| {
+                up.push(up.len());
+                up.len() - 1
+            })
     };
-    let of: Vec<[usize; 3]> = facets.iter().map(|t| [corner(t.a, &mut up), corner(t.b, &mut up), corner(t.c, &mut up)]).collect();
+    let of: Vec<[usize; 3]> = facets
+        .iter()
+        .map(|t| {
+            [
+                corner(t.a, &mut up),
+                corner(t.b, &mut up),
+                corner(t.c, &mut up),
+            ]
+        })
+        .collect();
     for [a, b, c] in &of {
         for (p, q) in [(a, b), (b, c)] {
             let (p, q) = (root(&up, *p), root(&up, *q));

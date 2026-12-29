@@ -25,11 +25,11 @@ use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{
-    axis, rotary_parallel_held_level, rotary_parallel_ladder, rotary_parallel_leave, rotary_parallel_levels, AxisControl, Ladder, Levels,
-    ParallelJob, RadialHeights,
+    AxisControl, Ladder, Levels, ParallelJob, RadialHeights, axis, rotary_parallel_held_level,
+    rotary_parallel_ladder, rotary_parallel_leave, rotary_parallel_levels,
 };
 use camcraft_sim::stock_sim::dist_seg_tri;
-use camcraft_sim::verify::{rotary_hits, Cutter, RotaryAxis, RotaryLaw, Warning};
+use camcraft_sim::verify::{Cutter, RotaryAxis, RotaryLaw, Warning, rotary_hits};
 
 /// A solid of revolution about +x from `(rho, x)` stations.
 fn revolved(meridian: &[(f64, f64)], n: usize) -> Vec<Triangle> {
@@ -41,7 +41,12 @@ fn revolved(meridian: &[(f64, f64)], n: usize) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, xa), (rb, xb)) = (seg[0], seg[1]);
         for j in 0..n {
-            let (a1, a2, b1, b2) = (v(j, ra, xa), v(j + 1, ra, xa), v(j, rb, xb), v(j + 1, rb, xb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, xa),
+                v(j + 1, ra, xa),
+                v(j, rb, xb),
+                v(j + 1, rb, xb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -57,7 +62,17 @@ fn revolved(meridian: &[(f64, f64)], n: usize) -> Vec<Triangle> {
 
 /// The bar: an r 6 foot, a cone down to an r 4 neck, free end faces.
 fn bar() -> Vec<Triangle> {
-    revolved(&[(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (4.0, 6.0), (4.0, 12.0), (0.0, 12.0)], 48)
+    revolved(
+        &[
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 4.0),
+            (4.0, 6.0),
+            (4.0, 12.0),
+            (0.0, 12.0),
+        ],
+        48,
+    )
 }
 
 /// A round blank of radius `r` from station `x0` to `x1`.
@@ -114,30 +129,61 @@ fn lowest(path: &Toolpath, r: f64) -> f64 {
             let l = |a: f64, b: f64| a + (b - a) * t;
             let (px, py, pz) = (l(a0[0], a1[0]), l(a0[1], a1[1]), l(a0[2], a1[2]));
             let n = (px * px + py * py + pz * pz).sqrt();
-            let c = Point3::new(l(m.from.x, m.to.x) + r * px / n, l(m.from.y, m.to.y) + r * py / n, l(m.from.z, m.to.z) + r * pz / n);
+            let c = Point3::new(
+                l(m.from.x, m.to.x) + r * px / n,
+                l(m.from.y, m.to.y) + r * py / n,
+                l(m.from.z, m.to.z) + r * pz / n,
+            );
             low = low.min(c.y.hypot(c.z) - r);
         }
     }
     low
 }
 
-
 /// The chord budget of a held level: the dense law's sagitta (the
 /// kernel's chord law, 0.01 mm) plus the pose drift of one dense chord.
 const BUDGET: f64 = 0.0125;
 const STOCK_R: f64 = 8.0;
-const STEP: Ladder = Ladder { stepdown: 1.0, max_passes: None };
+const STEP: Ladder = Ladder {
+    stepdown: 1.0,
+    max_passes: None,
+};
 
-fn run<T>(stock: &[Triangle], p: &Finish3DParams, c: &AxisControl, leave: f64, f: impl FnOnce(&ParallelJob<'_>) -> T) -> T {
+fn run<T>(
+    stock: &[Triangle],
+    p: &Finish3DParams,
+    c: &AxisControl,
+    leave: f64,
+    f: impl FnOnce(&ParallelJob<'_>) -> T,
+) -> T {
     let facets = bar();
     let ax = axis::fit(&facets).expect("the laid bar's axis");
-    f(&ParallelJob { facets: &facets, stock: Some(stock), picked: None, ax, p, c, radial: RadialHeights::default(), leave, avoid: None })
+    f(&ParallelJob {
+        facets: &facets,
+        stock: Some(stock),
+        picked: None,
+        ax,
+        p,
+        c,
+        radial: RadialHeights::default(),
+        leave,
+        avoid: None,
+    })
 }
 
 /// The quiet ladder's levels at a 1 mm stepdown in the r 8 blank.
 fn quiet() -> &'static Levels {
     static L: OnceLock<Levels> = OnceLock::new();
-    L.get_or_init(|| run(&blank(STOCK_R), &finish(), &AxisControl::default(), 0.0, |j| rotary_parallel_levels(j, &STEP)).expect("the bar roughs in levels"))
+    L.get_or_init(|| {
+        run(
+            &blank(STOCK_R),
+            &finish(),
+            &AxisControl::default(),
+            0.0,
+            |j| rotary_parallel_levels(j, &STEP),
+        )
+        .expect("the bar roughs in levels")
+    })
 }
 
 fn rho(c: Point3) -> f64 {
@@ -148,7 +194,11 @@ fn rho(c: Point3) -> f64 {
 fn near(a: Point3, b: Point3) -> f64 {
     let (dy, dz) = (b.y - a.y, b.z - a.z);
     let dd = dy * dy + dz * dz;
-    let t = if dd > 1e-30 { (-(a.y * dy + a.z * dz) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 1e-30 {
+        (-(a.y * dy + a.z * dz) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (a.y + dy * t).hypot(a.z + dz * t)
 }
 
@@ -170,8 +220,13 @@ fn centres(path: &Toolpath, r: f64) -> Vec<(MoveKind, Point3, Point3)> {
 /// the hop cylinder, into a rapid).
 fn cuts(path: &Toolpath, r: f64, hop: f64) -> Vec<(Point3, Point3)> {
     let c = centres(path, r);
-    let lift = |i: usize| (rho(c[i].2) - hop).abs() < 1e-6 && c.get(i + 1).is_some_and(|n| n.0 == MoveKind::Rapid);
-    (0..c.len()).filter(|&i| c[i].0 == MoveKind::Feed && !lift(i)).map(|i| (c[i].1, c[i].2)).collect()
+    let lift = |i: usize| {
+        (rho(c[i].2) - hop).abs() < 1e-6 && c.get(i + 1).is_some_and(|n| n.0 == MoveKind::Rapid)
+    };
+    (0..c.len())
+        .filter(|&i| c[i].0 == MoveKind::Feed && !lift(i))
+        .map(|i| (c[i].1, c[i].2))
+        .collect()
 }
 
 fn key(a: Point3, b: Point3) -> [i64; 6] {
@@ -183,29 +238,51 @@ fn key(a: Point3, b: Point3) -> [i64; 6] {
 fn every_level_keeps_its_floor_along_each_feed_move() {
     let lv = quiet();
     let floors: Vec<f64> = lv.cut.iter().filter_map(|(f, _)| *f).collect();
-    assert_eq!(floors, [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0, -1.0], "one stepdown per level inside the r 8 stock");
+    assert_eq!(
+        floors,
+        [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0, -1.0],
+        "one stepdown per level inside the r 8 stock"
+    );
     for (floor, path) in &lv.cut {
         let low = lowest(path, R);
         match floor {
             // The free end faces reach the axis, so every floor binds.
-            Some(f) => assert!(low >= f - BUDGET && low <= f + 1e-6, "floor {f}: the ball reaches {low:.4}"),
-            None => assert!(low < -1.0, "the last level is the plan itself, down the end faces: {low:.4}"),
+            Some(f) => assert!(
+                low >= f - BUDGET && low <= f + 1e-6,
+                "floor {f}: the ball reaches {low:.4}"
+            ),
+            None => assert!(
+                low < -1.0,
+                "the last level is the plan itself, down the end faces: {low:.4}"
+            ),
         }
     }
 }
 
 #[test]
 fn a_lagged_level_keeps_its_floor_within_its_pose_drift() {
-    let c = AxisControl { lag_deg: 3.0, ..AxisControl::default() };
-    let l = Ladder { stepdown: 2.5, max_passes: None };
-    let lv = run(&blank(STOCK_R), &finish(), &c, 0.0, |j| rotary_parallel_levels(j, &l)).expect("a lag plans");
+    let c = AxisControl {
+        lag_deg: 3.0,
+        ..AxisControl::default()
+    };
+    let l = Ladder {
+        stepdown: 2.5,
+        max_passes: None,
+    };
+    let lv = run(&blank(STOCK_R), &finish(), &c, 0.0, |j| {
+        rotary_parallel_levels(j, &l)
+    })
+    .expect("a lag plans");
     // The blend of two poses 3 degrees off their radials drifts the
     // ball by r (1 - cos 3.3 deg) at most.
     let drift = R * (1.0 - 3.3f64.to_radians().cos());
     for (floor, path) in &lv.cut {
         if let Some(f) = floor {
             let low = lowest(path, R);
-            assert!(low >= f - 0.01 - drift, "floor {f}: the ball reaches {low:.4}");
+            assert!(
+                low >= f - 0.01 - drift,
+                "floor {f}: the ball reaches {low:.4}"
+            );
         }
     }
     assert_eq!(lv.cut.len(), 4);
@@ -215,11 +292,34 @@ fn a_lagged_level_keeps_its_floor_within_its_pose_drift() {
 fn the_level_count_reads_the_lowest_place_the_plan_reaches() {
     let lv = quiet();
     let low = lowest(&lv.cut.last().expect("levels").1, R);
-    assert_eq!(lv.cut.len(), ((STOCK_R - low) / STEP.stepdown).ceil() as usize, "the plan reaches {low:.4}");
-    assert!(lv.notes[0].contains("radial stepdown 1.000 mm from the stock's 8.000 mm radius - 10 levels"), "{:?}", lv.notes);
-    let capped = Ladder { max_passes: Some(9), ..STEP };
-    let e = run(&blank(STOCK_R), &finish(), &AxisControl::default(), 0.0, |j| rotary_parallel_ladder(j, &capped)).expect_err("a cap under the count");
-    assert!(e.to_string().contains("needs 10 levels, but max passes is 9"), "{e}");
+    assert_eq!(
+        lv.cut.len(),
+        ((STOCK_R - low) / STEP.stepdown).ceil() as usize,
+        "the plan reaches {low:.4}"
+    );
+    assert!(
+        lv.notes[0]
+            .contains("radial stepdown 1.000 mm from the stock's 8.000 mm radius - 10 levels"),
+        "{:?}",
+        lv.notes
+    );
+    let capped = Ladder {
+        max_passes: Some(9),
+        ..STEP
+    };
+    let e = run(
+        &blank(STOCK_R),
+        &finish(),
+        &AxisControl::default(),
+        0.0,
+        |j| rotary_parallel_ladder(j, &capped),
+    )
+    .expect_err("a cap under the count");
+    assert!(
+        e.to_string()
+            .contains("needs 10 levels, but max passes is 9"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -231,37 +331,80 @@ fn no_cut_move_lies_in_air_and_no_level_cuts_a_chord_twice() {
         let cut = cuts(path, R, lv.hop);
         assert!(cut.len() > 20, "level {}: {} cut moves", k + 1, cut.len());
         for &(a, b) in &cut {
-            assert!(near(a, b) - R <= STOCK_R, "level {}: a cut move wholly outside the stock at {a:?}", k + 1);
-            assert!(!seen.contains(&key(a, b)), "level {}: the chord {a:?} -> {b:?} was cut by a level above", k + 1);
+            assert!(
+                near(a, b) - R <= STOCK_R,
+                "level {}: a cut move wholly outside the stock at {a:?}",
+                k + 1
+            );
+            assert!(
+                !seen.contains(&key(a, b)),
+                "level {}: the chord {a:?} -> {b:?} was cut by a level above",
+                k + 1
+            );
         }
         seen.extend(cut.iter().map(|&(a, b)| key(a, b)));
-        let note = lv.notes.iter().find(|n| n.contains(&format!("level {} of 10", k + 1))).expect("each level's air note");
-        skipped += note.split(" skipped ").nth(1).and_then(|t| t.split(' ').next()).and_then(|n| n.parse::<usize>().ok()).expect("a count");
+        let note = lv
+            .notes
+            .iter()
+            .find(|n| n.contains(&format!("level {} of 10", k + 1)))
+            .expect("each level's air note");
+        skipped += note
+            .split(" skipped ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next())
+            .and_then(|n| n.parse::<usize>().ok())
+            .expect("a count");
     }
-    assert!(skipped > 1000, "the deeper levels skip what the upper ones cut: {skipped}");
+    assert!(
+        skipped > 1000,
+        "the deeper levels skip what the upper ones cut: {skipped}"
+    );
     // A blank under the foot's radius: the passes over the foot stand
     // outside it on every level, and are never fed.
-    let small = run(&blank(5.5), &finish(), &AxisControl::default(), 0.0, |j| rotary_parallel_levels(j, &STEP)).expect("the neck is in stock");
+    let small = run(&blank(5.5), &finish(), &AxisControl::default(), 0.0, |j| {
+        rotary_parallel_levels(j, &STEP)
+    })
+    .expect("the neck is in stock");
     for (_, path) in &small.cut {
         for (a, b) in cuts(path, R, small.hop) {
-            assert!(near(a, b) - R <= 5.5, "a cut move over the foot, outside the r 5.5 blank: {a:?} -> {b:?}");
+            assert!(
+                near(a, b) - R <= 5.5,
+                "a cut move over the foot, outside the r 5.5 blank: {a:?} -> {b:?}"
+            );
         }
     }
-    let plain = run(&blank(5.5), &finish(), &AxisControl::default(), 0.0, |j| rotary_parallel_leave(j.facets, j.stock, None, j.ax, j.p, j.c, j.radial, 0.0)).expect("one pass");
-    assert!(cuts(&plain, R, f64::NAN).iter().any(|&(a, b)| near(a, b) - R > 5.5), "one pass does feed over the foot");
+    let plain = run(&blank(5.5), &finish(), &AxisControl::default(), 0.0, |j| {
+        rotary_parallel_leave(j.facets, j.stock, None, j.ax, j.p, j.c, j.radial, 0.0)
+    })
+    .expect("one pass");
+    assert!(
+        cuts(&plain, R, f64::NAN)
+            .iter()
+            .any(|&(a, b)| near(a, b) - R > 5.5),
+        "one pass does feed over the foot"
+    );
 }
 
 #[test]
 fn no_air_skip_drops_a_chord_with_stock_on_it() {
-    let l = Ladder { stepdown: 2.5, max_passes: None };
+    let l = Ladder {
+        stepdown: 2.5,
+        max_passes: None,
+    };
     let (p, c) = (finish(), AxisControl::default());
     let stock = blank(5.5);
     let lv = run(&stock, &p, &c, 0.0, |j| rotary_parallel_levels(j, &l)).expect("levels");
     let mut seen: HashSet<[i64; 6]> = HashSet::new();
     let mut dropped = 0usize;
     for (floor, path) in &lv.cut {
-        let whole = run(&stock, &p, &c, 0.0, |j| rotary_parallel_held_level(j, &l, *floor)).expect("the held level, whole");
-        let cut: HashSet<[i64; 6]> = cuts(path, R, lv.hop).into_iter().map(|(a, b)| key(a, b)).collect();
+        let whole = run(&stock, &p, &c, 0.0, |j| {
+            rotary_parallel_held_level(j, &l, *floor)
+        })
+        .expect("the held level, whole");
+        let cut: HashSet<[i64; 6]> = cuts(path, R, lv.hop)
+            .into_iter()
+            .map(|(a, b)| key(a, b))
+            .collect();
         for (a, b) in cuts(&whole, R, lv.hop) {
             if !cut.contains(&key(a, b)) {
                 dropped += 1;
@@ -269,67 +412,144 @@ fn no_air_skip_drops_a_chord_with_stock_on_it() {
                 // the ball and the drift of the blend of its two radials.
                 let turn = (a.y * b.z - a.z * b.y).abs().atan2(a.y * b.y + a.z * b.z);
                 let outside = near(a, b) - R - R * (1.0 - (0.5 * turn).cos()) > 5.5;
-                assert!(outside || seen.contains(&key(a, b)), "floor {floor:?}: dropped {a:?} -> {b:?}, in the blank and cut by no level above");
+                assert!(
+                    outside || seen.contains(&key(a, b)),
+                    "floor {floor:?}: dropped {a:?} -> {b:?}, in the blank and cut by no level above"
+                );
             }
         }
         seen.extend(cut);
     }
-    assert!(dropped > 100, "the skip is exercised: {dropped} chords dropped");
+    assert!(
+        dropped > 100,
+        "the skip is exercised: {dropped} chords dropped"
+    );
 }
 
 #[test]
 fn the_links_clear_the_stock_where_the_users_cylinders_do_not() {
     // A clearance of 7 mm (tip radius) clears the part's 6, not the
     // stock's 8: the links are raised to the stock plus the ball.
-    let p = Finish3DParams { clearance_z: 7.0, ..finish() };
-    let path = run(&blank(STOCK_R), &p, &AxisControl::default(), 0.0, |j| rotary_parallel_ladder(j, &STEP)).expect("the ladder");
-    assert!(path.notes.iter().any(|n| n.contains("the stepdown links ride the 10.020 mm cylinder (ball centre), clear of the stock")), "{:?}", path.notes);
+    let p = Finish3DParams {
+        clearance_z: 7.0,
+        ..finish()
+    };
+    let path = run(&blank(STOCK_R), &p, &AxisControl::default(), 0.0, |j| {
+        rotary_parallel_ladder(j, &STEP)
+    })
+    .expect("the ladder");
+    assert!(
+        path.notes.iter().any(|n| n.contains(
+            "the stepdown links ride the 10.020 mm cylinder (ball centre), clear of the stock"
+        )),
+        "{:?}",
+        path.notes
+    );
     // Every rapid but the program's last move (the kind's own radial
     // exit off the finished cut) keeps the ball outside the blank.
     let c = centres(&path, R);
     let (exit, links) = c.split_last().expect("moves");
-    assert!(exit.0 == MoveKind::Rapid && (rho(exit.2) - 10.02).abs() < 1e-6, "the exit ends on the raised cylinder");
+    assert!(
+        exit.0 == MoveKind::Rapid && (rho(exit.2) - 10.02).abs() < 1e-6,
+        "the exit ends on the raised cylinder"
+    );
     let rapids: Vec<_> = links.iter().filter(|m| m.0 == MoveKind::Rapid).collect();
     assert!(rapids.len() > 100, "{} rapids", rapids.len());
     for (_, a, b) in rapids {
-        assert!(near(*a, *b) - R >= STOCK_R, "a rapid's ball inside the blank: {a:?} -> {b:?}");
+        assert!(
+            near(*a, *b) - R >= STOCK_R,
+            "a rapid's ball inside the blank: {a:?} -> {b:?}"
+        );
     }
 }
 
 /// The nearest each cut chord's ball centre comes to the part.
 fn gap(a: Point3, b: Point3, facets: &[Triangle]) -> f64 {
-    facets.iter().map(|t| dist_seg_tri(a, b, t)).fold(f64::INFINITY, f64::min)
+    facets
+        .iter()
+        .map(|t| dist_seg_tri(a, b, t))
+        .fold(f64::INFINITY, f64::min)
 }
 
 #[test]
 fn every_level_stands_its_stock_to_leave_off_the_part() {
     let (facets, s) = (bar(), 0.3);
-    let l = Ladder { stepdown: 2.5, max_passes: None };
-    let lv = run(&blank(STOCK_R), &finish(), &AxisControl::default(), s, |j| rotary_parallel_levels(j, &l)).expect("levels at 0.3 mm");
+    let l = Ladder {
+        stepdown: 2.5,
+        max_passes: None,
+    };
+    let lv = run(
+        &blank(STOCK_R),
+        &finish(),
+        &AxisControl::default(),
+        s,
+        |j| rotary_parallel_levels(j, &l),
+    )
+    .expect("levels at 0.3 mm");
     assert_eq!(lv.cut.len(), 4, "8 - (0.3 - 1.94) over 2.5: {:?}", lv.notes);
     for (floor, path) in &lv.cut {
-        let low = cuts(path, R, lv.hop).iter().map(|&(a, b)| gap(a, b, &facets)).fold(f64::INFINITY, f64::min);
-        assert!(low >= R + s - finish().tolerance, "floor {floor:?}: the swept ball comes {:.4} mm off the bar", low - R);
+        let low = cuts(path, R, lv.hop)
+            .iter()
+            .map(|&(a, b)| gap(a, b, &facets))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            low >= R + s - finish().tolerance,
+            "floor {floor:?}: the swept ball comes {:.4} mm off the bar",
+            low - R
+        );
         if let Some(f) = floor {
             let reach = lowest(path, R);
-            assert!(reach >= f - BUDGET, "floor {f}: the real ball reaches {reach:.4}");
+            assert!(
+                reach >= f - BUDGET,
+                "floor {f}: the real ball reaches {reach:.4}"
+            );
         }
     }
     let last = &lv.cut.last().expect("the plan").1;
-    assert!(last.notes.iter().any(|n| n.contains("0.300 mm stock to leave")), "{:?}", last.notes);
+    assert!(
+        last.notes
+            .iter()
+            .any(|n| n.contains("0.300 mm stock to leave")),
+        "{:?}",
+        last.notes
+    );
 }
 
 /// A d4 ball with 2.5 mm of flute under a d4 shank: the shank's foot
 /// stands 2.5 mm above the tip, as wide as the cut.
 fn short_flute() -> Cutter {
-    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.5, shank_radius: R, shank_len: 30.0, holder_radius: R, holder_len: 5.0, body: None, neck: None, undercut: None, pilot: None, outline: None }
+    Cutter {
+        radius: R,
+        corner_r: R,
+        tip_angle: 0.0,
+        flute_len: 2.5,
+        shank_radius: R,
+        shank_len: 30.0,
+        holder_radius: R,
+        holder_len: 5.0,
+        body: None,
+        neck: None,
+        undercut: None,
+        pilot: None,
+        outline: None,
+    }
 }
 
 fn shank_strikes(path: &Toolpath, stock: &[Triangle]) -> usize {
-    let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
-    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.05, rapid_allow: 0.1 };
+    let ax = RotaryAxis {
+        origin: Point3::ZERO,
+        dir: [1.0, 0.0, 0.0],
+    };
+    let law = RotaryLaw {
+        cell: 0.25,
+        step: 0.25,
+        allow: 0.05,
+        rapid_allow: 0.1,
+    };
     let w = rotary_hits(path, &ax, Some(stock), &bar(), &short_flute(), &law);
-    w.iter().filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::HolderHit { .. })).count()
+    w.iter()
+        .filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::HolderHit { .. }))
+        .count()
 }
 
 #[test]
@@ -340,18 +560,40 @@ fn the_shank_is_judged_against_the_stock_each_level_left() {
     // shank; 1 mm levels, top first, never do.
     let stock = blank(STOCK_R);
     let (p, c) = (finish(), AxisControl::default());
-    let plain = run(&stock, &p, &c, 0.0, |j| rotary_parallel_leave(j.facets, j.stock, None, j.ax, j.p, j.c, j.radial, 0.0)).expect("one pass");
+    let plain = run(&stock, &p, &c, 0.0, |j| {
+        rotary_parallel_leave(j.facets, j.stock, None, j.ax, j.p, j.c, j.radial, 0.0)
+    })
+    .expect("one pass");
     let full = shank_strikes(&plain, &stock);
     assert!(full > 50, "a full-depth pass strikes the shank: {full}");
     let path = run(&stock, &p, &c, 0.0, |j| rotary_parallel_ladder(j, &STEP)).expect("the ladder");
-    assert_eq!(shank_strikes(&path, &stock), 0, "against {full} on one full-depth pass");
+    assert_eq!(
+        shank_strikes(&path, &stock),
+        0,
+        "against {full} on one full-depth pass"
+    );
 }
 
-fn refusal(stock: Option<&[Triangle]>, p: &Finish3DParams, radial: RadialHeights, l: &Ladder) -> String {
+fn refusal(
+    stock: Option<&[Triangle]>,
+    p: &Finish3DParams,
+    radial: RadialHeights,
+    l: &Ladder,
+) -> String {
     let facets = bar();
     let ax = axis::fit(&facets).expect("axis");
     let c = AxisControl::default();
-    let job = ParallelJob { facets: &facets, stock, picked: None, ax, p, c: &c, radial, leave: 0.0, avoid: None };
+    let job = ParallelJob {
+        facets: &facets,
+        stock,
+        picked: None,
+        ax,
+        p,
+        c: &c,
+        radial,
+        leave: 0.0,
+        avoid: None,
+    };
     match rotary_parallel_ladder(&job, l) {
         Err(GenError::Invalid(m)) => m,
         other => panic!("a refusal by name, not {:?}", other.map(|p| p.moves.len())),
@@ -362,26 +604,76 @@ fn refusal(stock: Option<&[Triangle]>, p: &Finish3DParams, radial: RadialHeights
 fn each_refusal_of_the_ladder_is_named() {
     let (p, none, stock) = (finish(), RadialHeights::default(), blank(STOCK_R));
     let no_stock = refusal(None, &p, none, &STEP);
-    assert!(no_stock.starts_with("Rotary Parallel: a stepdown needs the setup's stock"), "{no_stock}");
-    assert_eq!(refusal(Some(&[]), &p, none, &STEP), no_stock, "an empty stock is no stock");
+    assert!(
+        no_stock.starts_with("Rotary Parallel: a stepdown needs the setup's stock"),
+        "{no_stock}"
+    );
+    assert_eq!(
+        refusal(Some(&[]), &p, none, &STEP),
+        no_stock,
+        "an empty stock is no stock"
+    );
     let mut bad = stock.clone();
     bad[0].a.x = f64::NAN;
     let m = refusal(Some(&bad), &p, none, &STEP);
-    assert!(m.contains("the setup's stock has no finite radius about the axis"), "{m}");
-    for band in [RadialHeights { top: Some(7.0), clearance: Some(20.0), ..none }, RadialHeights { bottom: Some(1.0), clearance: Some(20.0), ..none }] {
+    assert!(
+        m.contains("the setup's stock has no finite radius about the axis"),
+        "{m}"
+    );
+    for band in [
+        RadialHeights {
+            top: Some(7.0),
+            clearance: Some(20.0),
+            ..none
+        },
+        RadialHeights {
+            bottom: Some(1.0),
+            clearance: Some(20.0),
+            ..none
+        },
+    ] {
         let m = refusal(Some(&stock), &p, band, &STEP);
-        assert!(m.contains("clear the radial Top and Bottom, or leave the stepdown empty"), "{m}");
+        assert!(
+            m.contains("clear the radial Top and Bottom, or leave the stepdown empty"),
+            "{m}"
+        );
     }
-    let m = refusal(Some(&stock), &Finish3DParams { entry_ramp: true, ..p }, none, &STEP);
+    let m = refusal(
+        Some(&stock),
+        &Finish3DParams {
+            entry_ramp: true,
+            ..p
+        },
+        none,
+        &STEP,
+    );
     assert!(m.contains("it needs a centre-cutting ball"), "{m}");
     // A thin stock that goes on past both ends: the end faces are left
     // (#2343), and every pass over the bar stands outside it.
     let m = refusal(Some(&blank_over(1.0, -10.0, 22.0)), &p, none, &STEP);
     assert!(m.contains("the stock never reaches the part - every pass at the 0.000 mm stock to leave lies outside the stock's 1.000 mm radius"), "{m}");
     for (l, why) in [
-        (Ladder { stepdown: 0.0, max_passes: None }, "the stepdown must be a radial depth above 0 mm"),
-        (Ladder { stepdown: f64::NAN, max_passes: None }, "the stepdown must be a radial depth above 0 mm"),
-        (Ladder { stepdown: 1.0, max_passes: Some(0) }, "max passes must be 1 or more"),
+        (
+            Ladder {
+                stepdown: 0.0,
+                max_passes: None,
+            },
+            "the stepdown must be a radial depth above 0 mm",
+        ),
+        (
+            Ladder {
+                stepdown: f64::NAN,
+                max_passes: None,
+            },
+            "the stepdown must be a radial depth above 0 mm",
+        ),
+        (
+            Ladder {
+                stepdown: 1.0,
+                max_passes: Some(0),
+            },
+            "max passes must be 1 or more",
+        ),
     ] {
         let m = refusal(Some(&stock), &p, none, &l);
         assert!(m.starts_with("Rotary Parallel: ") && m.contains(why), "{m}");

@@ -121,10 +121,7 @@ pub(crate) fn check(state: &mut State, now: Instant) {
                     }
                 };
                 for (linked_name, _) in linked {
-                    state
-                        .link_watch
-                        .acted
-                        .insert(linked_name, digest.clone());
+                    state.link_watch.acted.insert(linked_name, digest.clone());
                 }
                 *state.status = format!("{name}: its file changed - importing it again");
                 state.link_watch.queued = Some((path.clone(), name));
@@ -145,8 +142,14 @@ pub(crate) fn check(state: &mut State, now: Instant) {
 /// (#6721) a moved stamp is read only when this check finds the stamp of
 /// the last one: a CAD program that writes a save in several steps gives
 /// one import.
-fn now_digest(watch: &mut LinkWatch, name: &str, path: &Path, settle: bool) -> Result<Option<String>, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("{} cannot be read ({e})", path.display()))?;
+fn now_digest(
+    watch: &mut LinkWatch,
+    name: &str,
+    path: &Path,
+    settle: bool,
+) -> Result<Option<String>, String> {
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("{} cannot be read ({e})", path.display()))?;
     if !meta.is_file() {
         return Err(format!("{} is not a file", path.display()));
     }

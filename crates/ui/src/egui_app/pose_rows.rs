@@ -26,8 +26,7 @@ pub(crate) const MAX_TILT: &str = "Max tilt";
 pub(crate) const LEAD_SIGN: &str = "a negative lead leans the tool back, trailing the cut";
 /// The sign of a side tilt: `tilt::command_axis` turns the axis about
 /// the feed tangent, so + tips the spindle end to the right of the feed.
-pub(crate) const SIDE_TILT_SIGN: &str =
-    "+ leans the spindle end to the right of the feed direction, seen from the spindle; - leans it to the left";
+pub(crate) const SIDE_TILT_SIGN: &str = "+ leans the spindle end to the right of the feed direction, seen from the spindle; - leans it to the left";
 
 /// The axis trio both 5-axis kinds carry (M5.1 stage C). The law lives
 /// in `camcraft_motion::multiaxis::tilt`: lead leans along the feed, side
@@ -36,37 +35,82 @@ pub(crate) const SIDE_TILT_SIGN: &str =
 /// direction folds onto the cone's edge. All three are degrees, so
 /// they ride `num_unit` with a degree sign: the unit is a lens on
 /// lengths and feeds, never on angles.
-pub(crate) fn axis_editor(ui: &mut Ui, lead_deg: &mut f64, lag_deg: &mut f64, max_tilt_deg: &mut f64) {
+pub(crate) fn axis_editor(
+    ui: &mut Ui,
+    lead_deg: &mut f64,
+    lag_deg: &mut f64,
+    max_tilt_deg: &mut f64,
+) {
     prop_row(ui, LEAD, |ui| num_unit(ui, lead_deg, "°"));
-    hint(ui, &format!("lean with the feed, off the surface normal - tips the shank away from the wall ahead of the cut; {LEAD_SIGN}"));
+    hint(
+        ui,
+        &format!(
+            "lean with the feed, off the surface normal - tips the shank away from the wall ahead of the cut; {LEAD_SIGN}"
+        ),
+    );
     prop_row(ui, SIDE_TILT, |ui| num_unit(ui, lag_deg, "°"));
-    hint(ui, &format!("lean across the feed - clears the wall the tool has just cut. {SIDE_TILT_SIGN}"));
+    hint(
+        ui,
+        &format!("lean across the feed - clears the wall the tool has just cut. {SIDE_TILT_SIGN}"),
+    );
     prop_row(ui, MAX_TILT, |ui| num_unit(ui, max_tilt_deg, "°"));
-    hint(ui, "the cone the spindle may open from the normal; where the surface demands more, the lean folds onto the cone's edge");
+    hint(
+        ui,
+        "the cone the spindle may open from the normal; where the surface demands more, the lean folds onto the cone's edge",
+    );
 }
 
 /// The axis trio, worded for the rotary twins: the leans pose off the
 /// RADIAL, not the surface normal - the wall of a turn answers for the
 /// whole ring at once, and the law lives in
 /// `camcraft_motion::multiaxis::rotary` (M5.1 stage E).
-pub(crate) fn rotary_axis_editor(ui: &mut Ui, lead_deg: &mut f64, lag_deg: &mut f64, max_tilt_deg: &mut f64) {
+pub(crate) fn rotary_axis_editor(
+    ui: &mut Ui,
+    lead_deg: &mut f64,
+    lag_deg: &mut f64,
+    max_tilt_deg: &mut f64,
+) {
     prop_row(ui, LEAD, |ui| num_unit(ui, lead_deg, "°"));
-    hint(ui, &format!("lean with the feed, off the radial from the fitted axis - tips the shank away from the wall ahead of the cut; {LEAD_SIGN}"));
+    hint(
+        ui,
+        &format!(
+            "lean with the feed, off the radial from the fitted axis - tips the shank away from the wall ahead of the cut; {LEAD_SIGN}"
+        ),
+    );
     prop_row(ui, SIDE_TILT, |ui| num_unit(ui, lag_deg, "°"));
-    hint(ui, &format!("lean across the feed, off the radial - clears the wall the tool has just cut. {SIDE_TILT_SIGN}"));
+    hint(
+        ui,
+        &format!(
+            "lean across the feed, off the radial - clears the wall the tool has just cut. {SIDE_TILT_SIGN}"
+        ),
+    );
     prop_row(ui, MAX_TILT, |ui| num_unit(ui, max_tilt_deg, "°"));
-    hint(ui, "the cone the spindle may open from the radial; where the stance demands more, the lean folds onto the cone's edge");
+    hint(
+        ui,
+        "the cone the spindle may open from the radial; where the stance demands more, the lean folds onto the cone's edge",
+    );
 }
 
 /// Multi-Axis Deburr's trio (#1894): both leans are along the travel,
 /// each 0 or more, and the ride takes `lead - lag`
 /// (`camcraft_motion::multiaxis::deburr_axis`). Thus here the lag is a
 /// true lag, and the row keeps its name.
-pub(crate) fn deburr_axis_editor(ui: &mut Ui, lead_deg: &mut f64, lag_deg: &mut f64, max_tilt_deg: &mut f64) {
+pub(crate) fn deburr_axis_editor(
+    ui: &mut Ui,
+    lead_deg: &mut f64,
+    lag_deg: &mut f64,
+    max_tilt_deg: &mut f64,
+) {
     prop_row(ui, LEAD, |ui| num_unit(ui, lead_deg, "°"));
     hint(ui, "lean forward along the travel, 0 or more");
     prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag_deg, "°"));
-    hint(ui, "lean back along the travel, 0 or more: the ride leans by the lead minus the lag. Not a side tilt");
+    hint(
+        ui,
+        "lean back along the travel, 0 or more: the ride leans by the lead minus the lag. Not a side tilt",
+    );
     prop_row(ui, MAX_TILT, |ui| num_unit(ui, max_tilt_deg, "°"));
-    hint(ui, "the most the axis may turn off the edge's natural pose; the lead minus the lag must stay inside it");
+    hint(
+        ui,
+        "the most the axis may turn off the edge's natural pose; the lead minus the lag must stay inside it",
+    );
 }

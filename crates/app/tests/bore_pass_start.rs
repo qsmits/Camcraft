@@ -35,8 +35,24 @@ const C: (f64, f64) = (30.0, 30.0);
 fn world() -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == EM8).map(|(_, t)| t).expect("catalog entry");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == EM8)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     h.execute(&world, AddTool::new(&world, "CC", t).expect("tool"));
     world
 }
@@ -58,7 +74,14 @@ fn bore(start: PassStart) -> OpParams {
         plunge_feed: 150.0,
         climb: true,
         tolerance: 0.01,
-        holes: vec![Hole { xy: Point2::new(C.0, C.1), radius: 15.0, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false }],
+        holes: vec![Hole {
+            xy: Point2::new(C.0, C.1),
+            radius: 15.0,
+            entry_z: 20.0,
+            floor_z: 10.0,
+            through: false,
+            stepped: false,
+        }],
         picks: Default::default(),
     }
 }
@@ -73,9 +96,12 @@ fn generate(world: &World, params: OpParams) -> Toolpath {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     };
-    operation::generate(world, &op, "B").map(|(p, _)| p).expect("a legal bore")
+    operation::generate(world, &op, "B")
+        .map(|(p, _)| p)
+        .expect("a legal bore")
 }
 
 /// The ring radii of the first level (Z 15), in cut order, once each.
@@ -99,32 +125,61 @@ fn bore_outside_cuts_the_wall_ring_first_through_generate() {
     let auto = first_level_radii(&generate(&world, bore(PassStart::Auto)));
     let outside = first_level_radii(&generate(&world, bore(PassStart::Outside)));
     assert!(auto.len() >= 2, "{auto:?}");
-    assert!(auto.windows(2).all(|w| w[0] < w[1]), "Auto walks centre-out: {auto:?}");
-    assert!((outside[0] - WALL).abs() < 0.02, "Outside starts on the wall: {outside:?}");
-    assert!(outside.windows(2).all(|w| w[0] > w[1]), "Outside walks in: {outside:?}");
+    assert!(
+        auto.windows(2).all(|w| w[0] < w[1]),
+        "Auto walks centre-out: {auto:?}"
+    );
+    assert!(
+        (outside[0] - WALL).abs() < 0.02,
+        "Outside starts on the wall: {outside:?}"
+    );
+    assert!(
+        outside.windows(2).all(|w| w[0] > w[1]),
+        "Outside walks in: {outside:?}"
+    );
     // Inside: a hole has no inner wall, so the centre-out order.
-    assert_eq!(generate(&world, bore(PassStart::Inside)).moves, generate(&world, bore(PassStart::Auto)).moves);
+    assert_eq!(
+        generate(&world, bore(PassStart::Inside)).moves,
+        generate(&world, bore(PassStart::Auto)).moves
+    );
 }
 
 #[test]
 fn bore_pass_start_is_undoable_and_rides_the_project_file() {
     let world = world();
     let mut h = History::default();
-    h.execute(&world, CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore(PassStart::Auto)).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore(PassStart::Auto))
+            .expect("create"),
+    );
     let e = model::find_by_name(&world, "B").expect("op");
     let read = |world: &World| match model::operation_of(world, &e).map(|o| o.params) {
         Some(OpParams::Bore { pass_start, .. }) => pass_start,
         other => panic!("a Bore op: {other:?}"),
     };
-    h.execute(&world, EditOperationParams::new(&world, "B", bore(PassStart::Outside)).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "B", bore(PassStart::Outside)).expect("edit"),
+    );
     assert_eq!(read(&world), PassStart::Outside);
     h.undo(&world);
     assert_eq!(read(&world), PassStart::Auto, "undo restores Auto");
     // The file: Auto stays off the wire, Outside round-trips by its key.
-    assert!(!project::params_to_json(&bore(PassStart::Auto)).to_string().contains("pass_start"));
+    assert!(
+        !project::params_to_json(&bore(PassStart::Auto))
+            .to_string()
+            .contains("pass_start")
+    );
     let wire = project::params_to_json(&bore(PassStart::Outside));
-    assert!(wire.to_string().contains("\"pass_start\":\"outside\""), "{wire}");
-    assert_eq!(project::params_from_json(&wire).expect("reads back"), bore(PassStart::Outside));
+    assert!(
+        wire.to_string().contains("\"pass_start\":\"outside\""),
+        "{wire}"
+    );
+    assert_eq!(
+        project::params_from_json(&wire).expect("reads back"),
+        bore(PassStart::Outside)
+    );
 }
 
 fn call(s: &mut Server, id: i64, name: &str, args: Value) -> Value {
@@ -136,21 +191,62 @@ fn call(s: &mut Server, id: i64, name: &str, args: Value) -> Value {
 fn mcp_sets_bore_pass_start_refuses_an_unknown_word_and_undo_restores_it() {
     let mut s = Server::new();
     let ok = |r: &Value| r["isError"] != json!(true);
-    assert!(ok(&call(&mut s, 1, "set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }))));
+    assert!(ok(&call(
+        &mut s,
+        1,
+        "set_stock",
+        json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } })
+    )));
     assert!(ok(&call(&mut s, 2, "add_tool", json!({ "catalog": EM8 }))));
     let hole = json!({ "xy": [30.0, 30.0], "radius": 15.0, "entry_z": 20.0, "floor_z": 10.0, "through": false });
-    let add = call(&mut s, 3, "add_operation", json!({ "kind": "Bore", "tool": EM8, "name": "B1", "params": { "holes": [hole] } }));
+    let add = call(
+        &mut s,
+        3,
+        "add_operation",
+        json!({ "kind": "Bore", "tool": EM8, "name": "B1", "params": { "holes": [hole] } }),
+    );
     assert!(ok(&add), "{add}");
-    assert!(!add.to_string().contains("pass_start"), "Auto is absent: {add}");
-    let edit = call(&mut s, 4, "edit_operation", json!({ "name": "B1", "params": { "pass_start": "outside" } }));
+    assert!(
+        !add.to_string().contains("pass_start"),
+        "Auto is absent: {add}"
+    );
+    let edit = call(
+        &mut s,
+        4,
+        "edit_operation",
+        json!({ "name": "B1", "params": { "pass_start": "outside" } }),
+    );
     assert!(ok(&edit), "{edit}");
-    assert!(edit.to_string().contains("\"pass_start\":\"outside\""), "{edit}");
-    let bad = call(&mut s, 5, "edit_operation", json!({ "name": "B1", "params": { "pass_start": "sideways" } }));
-    assert_eq!(bad["isError"], json!(true), "an unknown word is refused: {bad}");
-    let auto = call(&mut s, 6, "edit_operation", json!({ "name": "B1", "params": { "pass_start": "auto" } }));
+    assert!(
+        edit.to_string().contains("\"pass_start\":\"outside\""),
+        "{edit}"
+    );
+    let bad = call(
+        &mut s,
+        5,
+        "edit_operation",
+        json!({ "name": "B1", "params": { "pass_start": "sideways" } }),
+    );
+    assert_eq!(
+        bad["isError"],
+        json!(true),
+        "an unknown word is refused: {bad}"
+    );
+    let auto = call(
+        &mut s,
+        6,
+        "edit_operation",
+        json!({ "name": "B1", "params": { "pass_start": "auto" } }),
+    );
     assert!(ok(&auto), "auto is a known word: {auto}");
-    assert!(!auto.to_string().contains("pass_start"), "Auto is not written: {auto}");
+    assert!(
+        !auto.to_string().contains("pass_start"),
+        "Auto is not written: {auto}"
+    );
     assert!(ok(&call(&mut s, 7, "undo", json!({}))));
     let job = call(&mut s, 8, "get_job", json!({})).to_string();
-    assert!(job.contains("\"pass_start\":\"outside\""), "undo restores Outside: {job}");
+    assert!(
+        job.contains("\"pass_start\":\"outside\""),
+        "undo restores Outside: {job}"
+    );
 }

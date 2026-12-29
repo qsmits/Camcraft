@@ -70,13 +70,17 @@ impl Peel<'_> {
     /// feed is legal, crosses nothing, holds the load and cuts is kept.
     pub(super) fn attempt(&mut self, run: &Run) -> Result<Trial, Fail> {
         let r = self.lv.r;
-        let Some(start) = run.v.first().map(|v| v.p) else { return Err(Fail::Idle) };
+        let Some(start) = run.v.first().map(|v| v.p) else {
+            return Err(Fail::Idle);
+        };
         let mut fail = Fail::Entry(start);
         for lead in self.leads(run) {
             let pts = &lead.pts;
             // Legal: every chord inside the center area (a chord of a
             // wall is, by construction).
-            let legal = |w: &[Point2]| self.canon.wall_chord(w[0], w[1]) || chord_clears(self.lv.center, w[0], w[1]);
+            let legal = |w: &[Point2]| {
+                self.canon.wall_chord(w[0], w[1]) || chord_clears(self.lv.center, w[0], w[1])
+            };
             if let Some(w) = pts.windows(2).find(|w| !legal(w)) {
                 fail = fail.worse(Fail::Entry(w[1]));
                 continue;
@@ -103,7 +107,13 @@ impl Peel<'_> {
             if self.goal.standing().saturating_sub(goal.standing()) < MIN_CELLS {
                 return Err(Fail::Idle);
             }
-            return Ok(Trial { lead, ras, goal, worst: deg, start });
+            return Ok(Trial {
+                lead,
+                ras,
+                goal,
+                worst: deg,
+                start,
+            });
         }
         Err(fail)
     }
@@ -114,15 +124,28 @@ impl Peel<'_> {
         let bb = bounds(pts);
         // (A feed that starts where an earlier one ended shares that end
         // point with it, which the law reads as a touch.)
-        let mut walks: Vec<Vec<Point2>> =
-            self.plan.chains.iter().filter(|c| overlap(bounds(c), bb)).cloned().collect();
+        let mut walks: Vec<Vec<Point2>> = self
+            .plan
+            .chains
+            .iter()
+            .filter(|c| overlap(bounds(c), bb))
+            .cloned()
+            .collect();
         walks.push(pts.to_vec());
         first_crossing(&walks)
     }
 
     pub(super) fn commit(&mut self, t: Trial) -> Result<(), GenError> {
         let h = self.ras.h;
-        let Lead { pts, hop, start, end, run_at, run_wall, .. } = t.lead;
+        let Lead {
+            pts,
+            hop,
+            start,
+            end,
+            run_at,
+            run_wall,
+            ..
+        } = t.lead;
         self.back = run_wall.map(|at| (pts[run_at.min(pts.len())..].to_vec(), at));
         let sw = Region::sweep(std::slice::from_ref(&pts), self.lv.r)?;
         self.mat = tidy::tidy(&self.mat.difference(&sw)?, 0.25 * h, 0.1 * h, 4.0 * h * h)?;
@@ -137,7 +160,10 @@ impl Peel<'_> {
         if let Some(at) = start
             && !self.anchors.iter().any(|a| a.start == at)
         {
-            self.anchors.push(Anchor { start: at, entry: hop.then(|| pts.first().copied()).flatten() });
+            self.anchors.push(Anchor {
+                start: at,
+                entry: hop.then(|| pts.first().copied()).flatten(),
+            });
         }
         if let Some(at) = end
             && !self.ends.contains(&at)
@@ -191,8 +217,16 @@ impl Peel<'_> {
 
 fn bounds(pts: &[Point2]) -> (Point2, Point2) {
     pts.iter().fold(
-        (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY)),
-        |(lo, hi), p| (Point2::new(lo.x.min(p.x), lo.y.min(p.y)), Point2::new(hi.x.max(p.x), hi.y.max(p.y))),
+        (
+            Point2::new(f64::INFINITY, f64::INFINITY),
+            Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+        ),
+        |(lo, hi), p| {
+            (
+                Point2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Point2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
     )
 }
 
@@ -203,6 +237,10 @@ fn overlap(a: (Point2, Point2), b: (Point2, Point2)) -> bool {
 fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }

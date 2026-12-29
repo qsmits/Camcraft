@@ -19,7 +19,9 @@ const HOLES: [XY; 2] = [(-15.0, -3.0), (15.0, 3.0)];
 /// The page of a Drill on plate A without the left hole. Plate B has the same
 /// holes 40 mm on in Y.
 fn without_the_left_hole(st: &mut State) {
-    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else { panic!("a drill") };
+    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else {
+        panic!("a drill")
+    };
     holes.retain(|h| h.xy.x > 0.0);
     st.drain_actions();
 }
@@ -43,7 +45,11 @@ fn a_drill_on_a_stock_with_two_plates_follows_or_waits() {
         st.apply_operation_params("Cut");
         frames(&mut st, 1);
         let nc = post(&mut st);
-        assert!(nc == "POST [(-15.0, -3.0)]" || (applied && nc.starts_with("STOP")), "{applied}: {nc} {:?}", note(&st));
+        assert!(
+            nc == "POST [(-15.0, -3.0)]" || (applied && nc.starts_with("STOP")),
+            "{applied}: {nc} {:?}",
+            note(&st)
+        );
     }
 }
 
@@ -61,7 +67,10 @@ fn a_list_of_the_source_before_does_not_land() {
             let mut st = job(OpType::Drill, plate(HOLES, (0.0, 40.0)));
             if job_two {
                 let to = |st: &mut State, name: &str| {
-                    st.execute_edit(EditOperationLinks::new(&st.world, "Cut", None, Some(entity(name))).unwrap());
+                    st.execute_edit(
+                        EditOperationLinks::new(&st.world, "Cut", None, Some(entity(name)))
+                            .unwrap(),
+                    );
                     frames(st, 1);
                     detect(st);
                     frames(st, 1);
@@ -73,13 +82,20 @@ fn a_list_of_the_source_before_does_not_land() {
                 queued(&mut st, CommandKind::Undo);
             } else {
                 without_the_left_hole(&mut st);
-                st.execute_edit(EditOperationLinks::new(&st.world, "Cut", None, Some(entity("B"))).unwrap());
+                st.execute_edit(
+                    EditOperationLinks::new(&st.world, "Cut", None, Some(entity("B"))).unwrap(),
+                );
                 frames(&mut st, 1);
                 detect(&mut st);
             }
             frames(&mut st, 1);
             let now = live(&st, "Cut");
-            assert_eq!((now.src, places(&now.params)), (entity("B"), b_holes()), "{job_two}: {}", *st.status);
+            assert_eq!(
+                (now.src, places(&now.params)),
+                (entity("B"), b_holes()),
+                "{job_two}: {}",
+                *st.status
+            );
             assert!(note(&st).is_empty(), "{:?}", note(&st));
             if picked {
                 // The user takes the list of plate B and its left hole off: it lands.
@@ -97,10 +113,18 @@ fn a_list_of_the_source_before_does_not_land() {
             frames(&mut st, 1);
             let nc = post(&mut st);
             if picked {
-                assert_eq!((nc.as_str(), note(&st)), ("POST [(15.0, 43.0)]", Vec::new()), "{job_two}");
+                assert_eq!(
+                    (nc.as_str(), note(&st)),
+                    ("POST [(15.0, 43.0)]", Vec::new()),
+                    "{job_two}"
+                );
             } else {
                 assert_eq!(places(&live(&st, "Cut").params), b_holes(), "{job_two}");
-                assert!(nc.starts_with("STOP") && note(&st) == [Lost::NOTES[0]], "{job_two}: {nc} {:?}", note(&st));
+                assert!(
+                    nc.starts_with("STOP") && note(&st) == [Lost::NOTES[0]],
+                    "{job_two}: {nc} {:?}",
+                    note(&st)
+                );
             }
         }
     }
@@ -115,10 +139,18 @@ fn a_start_of_the_source_before_does_not_land() {
     st.execute_edit(EditOperationLinks::new(&st.world, "Cut", None, Some(src)).unwrap());
     frames(&mut st, 1);
     let nc = posted(&mut st);
-    assert!(nc.is_err() && note(&st) == [Lost::NOTES[1]], "{nc:?} {:?}", note(&st));
+    assert!(
+        nc.is_err() && note(&st) == [Lost::NOTES[1]],
+        "{nc:?} {:?}",
+        note(&st)
+    );
     pick(&mut st, &[(30.0, 85.0)], &[]);
     let nc = posted(&mut st);
-    assert!(at(&nc, (33.0, 85.0)) && note(&st).is_empty(), "{nc:?} {:?}", note(&st));
+    assert!(
+        at(&nc, (33.0, 85.0)) && note(&st).is_empty(),
+        "{nc:?} {:?}",
+        note(&st)
+    );
 }
 
 /// The start is on the path of the cutter round "Plate", 3 mm beside it. Another
@@ -131,7 +163,11 @@ fn a_start_beside_the_edge_lies_on_a_smaller_source() {
     st.execute_edit(EditOperationLinks::new(&st.world, "Cut", None, Some(src)).unwrap());
     frames(&mut st, 1);
     let nc = posted(&mut st);
-    assert!(at(&nc, (33.0, 5.0)) && note(&st).is_empty(), "{nc:?} {:?}", note(&st));
+    assert!(
+        at(&nc, (33.0, 5.0)) && note(&st).is_empty(),
+        "{nc:?} {:?}",
+        note(&st)
+    );
 }
 
 /// Only a first hole is picked on the page. Another door gives plate B with its
@@ -146,16 +182,31 @@ fn a_list_that_nobody_touched_is_the_stored_one() {
         for name in ["B", "A"] {
             frames(&mut st, n);
             let mut params = live(&st, "Cut").params;
-            let OpParams::Drill { holes, .. } = &mut params else { panic!("a drill") };
+            let OpParams::Drill { holes, .. } = &mut params else {
+                panic!("a drill")
+            };
             *holes = operation::holes_of(&st.world, Some("Setup1"), &entity(name)).unwrap();
-            st.execute_edit(camcraft_app::commands::EditOperationParams::with_source(&st.world, "Cut", params, entity(name)).unwrap());
+            st.execute_edit(
+                camcraft_app::commands::EditOperationParams::with_source(
+                    &st.world,
+                    "Cut",
+                    params,
+                    entity(name),
+                )
+                .unwrap(),
+            );
             frames(&mut st, n);
         }
         st.apply_operation_params("Cut");
         frames(&mut st, 1);
         let mut list = places(&live(&st, "Cut").params);
         list.sort_by(|a, b| a.0.total_cmp(&b.0));
-        assert_eq!((list, live(&st, "Cut").src), (HOLES.to_vec(), entity("A")), "{n}: {}", *st.status);
+        assert_eq!(
+            (list, live(&st, "Cut").src),
+            (HOLES.to_vec(), entity("A")),
+            "{n}: {}",
+            *st.status
+        );
     }
 }
 
@@ -183,9 +234,19 @@ fn chains_of_stored_sources_under_a_page() {
                 0 => {
                     let name = if on_b { "A" } else { "B" };
                     let mut params = live(&st, "Cut").params;
-                    let OpParams::Drill { holes, .. } = &mut params else { panic!("a drill") };
+                    let OpParams::Drill { holes, .. } = &mut params else {
+                        panic!("a drill")
+                    };
                     *holes = operation::holes_of(&st.world, Some("Setup1"), &entity(name)).unwrap();
-                    st.execute_edit(camcraft_app::commands::EditOperationParams::with_source(&st.world, "Cut", params, entity(name)).unwrap());
+                    st.execute_edit(
+                        camcraft_app::commands::EditOperationParams::with_source(
+                            &st.world,
+                            "Cut",
+                            params,
+                            entity(name),
+                        )
+                        .unwrap(),
+                    );
                     steps += 1;
                     said.push(name);
                 }
@@ -195,7 +256,9 @@ fn chains_of_stored_sources_under_a_page() {
                     said.push("undo");
                 }
                 2 => {
-                    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else { panic!("a drill") };
+                    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else {
+                        panic!("a drill")
+                    };
                     if holes.len() > 1 {
                         holes.remove(roll(2) as usize);
                         said.push("a hole less");
@@ -218,8 +281,16 @@ fn chains_of_stored_sources_under_a_page() {
         frames(&mut st, 1);
         let on_b = live(&st, "Cut").src == entity("B");
         let list = places(&live(&st, "Cut").params);
-        assert!(list.iter().all(|p| (p.1 > 20.0) == on_b), "seed {seed} {said:?}: {list:?} {on_b} {}", *st.status);
-        if post(&mut st).starts_with("POST") { posts += 1 } else { stops += 1 }
+        assert!(
+            list.iter().all(|p| (p.1 > 20.0) == on_b),
+            "seed {seed} {said:?}: {list:?} {on_b} {}",
+            *st.status
+        );
+        if post(&mut st).starts_with("POST") {
+            posts += 1
+        } else {
+            stops += 1
+        }
     }
     assert!(posts > 5 && stops > 2, "{posts} {stops}");
 }
@@ -233,9 +304,19 @@ fn a_queued_pick_of_the_source_before_does_not_land() {
         let mut st = job(OpType::Drill, plate(HOLES, (0.0, 40.0)));
         for name in ["B", "A"] {
             let mut params = live(&st, "Cut").params;
-            let OpParams::Drill { holes, .. } = &mut params else { panic!("a drill") };
+            let OpParams::Drill { holes, .. } = &mut params else {
+                panic!("a drill")
+            };
             *holes = operation::holes_of(&st.world, Some("Setup1"), &entity(name)).unwrap();
-            st.execute_edit(camcraft_app::commands::EditOperationParams::with_source(&st.world, "Cut", params, entity(name)).unwrap());
+            st.execute_edit(
+                camcraft_app::commands::EditOperationParams::with_source(
+                    &st.world,
+                    "Cut",
+                    params,
+                    entity(name),
+                )
+                .unwrap(),
+            );
             frames(&mut st, 1);
         }
         st.pending.push_back(CommandKind::Undo);
@@ -246,7 +327,16 @@ fn a_queued_pick_of_the_source_before_does_not_land() {
         }
         frames(&mut st, 2);
         let now = live(&st, "Cut");
-        assert!(now.src == entity("B") && places(&now.params).iter().all(|p| p.1 > 20.0), "{detected}: {:?} {}", places(&now.params), *st.status);
-        assert!(detected || post(&mut st).starts_with("STOP"), "{:?}", note(&st));
+        assert!(
+            now.src == entity("B") && places(&now.params).iter().all(|p| p.1 > 20.0),
+            "{detected}: {:?} {}",
+            places(&now.params),
+            *st.status
+        );
+        assert!(
+            detected || post(&mut st).starts_with("STOP"),
+            "{:?}",
+            note(&st)
+        );
     }
 }

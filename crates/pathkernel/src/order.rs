@@ -12,7 +12,10 @@ mod chain;
 mod side;
 mod stage;
 
-pub use branch::{BranchOrder, CUT_END_UNPAIRED, CutEnd, EMPTY_BRANCH, FrontOrder, RankedBranch, TIE_TOL, branch_order};
+pub use branch::{
+    BranchOrder, CUT_END_UNPAIRED, CutEnd, EMPTY_BRANCH, FrontOrder, RankedBranch, TIE_TOL,
+    branch_order,
+};
 pub use stage::{HELIX_HAND_SETS_DIRECTION, NOT_REVERSIBLE, ORDER_NOT_PLANAR, OrderStage};
 
 use crate::guide::{Curve, GuideSet, Mark};
@@ -54,11 +57,13 @@ pub struct OrderedSet {
 }
 
 /// Refusal reason: the order stage changed a curve, dropped one or added one.
-pub const NOT_A_PERMUTATION: &str = "the order stage may only permute the guide curves, restart a closed curve and reverse a curve";
+pub const NOT_A_PERMUTATION: &str =
+    "the order stage may only permute the guide curves, restart a closed curve and reverse a curve";
 /// Refusal reason: Auto was not resolved to Inside or Outside.
 pub const UNRESOLVED: &str = "the order stage must resolve Auto to Inside or Outside";
 /// Refusal reason: a start point that is not the first point of the first curve.
-pub const START_OFF_CURVE: &str = "the start point must be the first point of the first ordered curve";
+pub const START_OFF_CURVE: &str =
+    "the start point must be the first point of the first ordered curve";
 /// Refusal reason: a start point that is not finite.
 pub const BAD_START: &str = "the start point is not a finite number";
 
@@ -69,7 +74,12 @@ impl OrderedSet {
     /// is the first point of the first curve (any finite point for no curve).
     /// Each mark of `input` moves with its curve: no planner can drop or
     /// move a mark (#4177).
-    pub fn new(input: &GuideSet, curves: Vec<Curve>, start: Point2, resolved: StartSide) -> Result<Self, Refusal> {
+    pub fn new(
+        input: &GuideSet,
+        curves: Vec<Curve>,
+        start: Point2,
+        resolved: StartSide,
+    ) -> Result<Self, Refusal> {
         if resolved == StartSide::Auto {
             return Err(Refusal::new(Stage::Order, UNRESOLVED));
         }
@@ -79,7 +89,11 @@ impl OrderedSet {
         let Some(map) = permutation(input.curves(), &curves) else {
             return Err(Refusal::new(Stage::Order, NOT_A_PERMUTATION));
         };
-        if curves.first().and_then(|c| c.pts().first()).is_some_and(|p| !crate::near(p.at(), start)) {
+        if curves
+            .first()
+            .and_then(|c| c.pts().first())
+            .is_some_and(|p| !crate::near(p.at(), start))
+        {
             return Err(Refusal::new(Stage::Order, START_OFF_CURVE).at(start));
         }
         let mut marks = Vec::with_capacity(input.marks().len());
@@ -91,7 +105,12 @@ impl OrderedSet {
             marks.push(m.clone().follow(j, reversed));
         }
         marks.sort_by(Mark::cmp_set);
-        Ok(Self { curves, start, resolved, marks })
+        Ok(Self {
+            curves,
+            start,
+            resolved,
+            marks,
+        })
     }
     #[must_use]
     pub fn curves(&self) -> &[Curve] {
@@ -124,7 +143,11 @@ fn permutation(input: &[Curve], out: &[Curve]) -> Option<Vec<(usize, bool)>> {
     let mut used = vec![false; input.len()];
     let mut map = Vec::with_capacity(out.len());
     for c in out {
-        let (i, rev) = input.iter().enumerate().filter(|(i, _)| !used[*i]).find_map(|(i, g)| g.turn_of(c).map(|r| (i, r)))?;
+        let (i, rev) = input
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !used[*i])
+            .find_map(|(i, g)| g.turn_of(c).map(|r| (i, r)))?;
         used[i] = true;
         map.push((i, rev));
     }
@@ -133,5 +156,11 @@ fn permutation(input: &[Curve], out: &[Curve]) -> Option<Vec<(usize, bool)>> {
 
 /// An order planner. It reads no material side (law 2).
 pub trait OrderPlanner {
-    fn order(&self, g: GuideSet, r: &KernelRegion, o: &OrderChoice, stock: Option<&Region>) -> Result<Verdict<OrderedSet>, Refusal>;
+    fn order(
+        &self,
+        g: GuideSet,
+        r: &KernelRegion,
+        o: &OrderChoice,
+        stock: Option<&Region>,
+    ) -> Result<Verdict<OrderedSet>, Refusal>;
 }

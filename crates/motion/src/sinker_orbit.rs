@@ -108,8 +108,16 @@ impl Orbit {
 /// directions are vertices), clamped.
 pub(crate) fn chords_per_turn(r: f64) -> u32 {
     let c = 1.0 - ORBIT_CHORD_TOL / r;
-    let n = if c <= -1.0 { MIN_CHORDS as f64 } else { (std::f64::consts::PI / c.acos()).ceil() };
-    let n = if n.is_finite() { n.clamp(MIN_CHORDS as f64, MAX_CHORDS as f64) as u32 } else { MAX_CHORDS };
+    let n = if c <= -1.0 {
+        MIN_CHORDS as f64
+    } else {
+        (std::f64::consts::PI / c.acos()).ceil()
+    };
+    let n = if n.is_finite() {
+        n.clamp(MIN_CHORDS as f64, MAX_CHORDS as f64) as u32
+    } else {
+        MAX_CHORDS
+    };
     n.div_ceil(4) * 4
 }
 
@@ -158,7 +166,11 @@ pub fn orbit_offsets(o: &Orbit) -> Result<Vec<(f64, f64)>, GenError> {
     let n = chords_per_turn(r);
     let circle = |out: &mut Vec<(f64, f64)>| {
         for k in 1..=n {
-            out.push(if k == n { (r, 0.0) } else { on_disc(r, tau * f64::from(k) / f64::from(n), r) });
+            out.push(if k == n {
+                (r, 0.0)
+            } else {
+                on_disc(r, tau * f64::from(k) / f64::from(n), r)
+            });
         }
     };
     let mut out = Vec::new();
@@ -179,7 +191,11 @@ pub fn orbit_offsets(o: &Orbit) -> Result<Vec<(f64, f64)>, GenError> {
             let steps = n.saturating_mul(o.turns);
             for k in 1..=steps {
                 let f = f64::from(k) / f64::from(steps);
-                out.push(if k == steps { (r, 0.0) } else { on_disc(r * f, tau * f64::from(k) / f64::from(n), r) });
+                out.push(if k == steps {
+                    (r, 0.0)
+                } else {
+                    on_disc(r * f, tau * f64::from(k) / f64::from(n), r)
+                });
             }
             circle(&mut out);
         }
@@ -193,7 +209,12 @@ mod tests {
     use super::*;
 
     fn orbit(kind: OrbitKind, radius: f64) -> Orbit {
-        Orbit { kind, radius, vectors: 4, turns: 3 }
+        Orbit {
+            kind,
+            radius,
+            vectors: 4,
+            turns: 3,
+        }
     }
 
     #[test]
@@ -201,9 +222,19 @@ mod tests {
         for kind in [OrbitKind::Circular, OrbitKind::Vector, OrbitKind::Planetary] {
             for r in [0.0005, 0.05, 0.3, 1.7, 12.0] {
                 let pts = orbit_offsets(&orbit(kind, r)).expect("an orbit");
-                assert!(pts.iter().all(|(x, y)| x.hypot(*y) <= r), "{kind:?} r {r} overshoots");
-                assert_eq!(pts.last(), Some(&(0.0, 0.0)), "{kind:?} returns to the centre");
-                assert!(pts.contains(&(r, 0.0)), "{kind:?} reaches the radius exactly");
+                assert!(
+                    pts.iter().all(|(x, y)| x.hypot(*y) <= r),
+                    "{kind:?} r {r} overshoots"
+                );
+                assert_eq!(
+                    pts.last(),
+                    Some(&(0.0, 0.0)),
+                    "{kind:?} returns to the centre"
+                );
+                assert!(
+                    pts.contains(&(r, 0.0)),
+                    "{kind:?} reaches the radius exactly"
+                );
             }
         }
     }
@@ -215,17 +246,31 @@ mod tests {
         assert_eq!(n % 4, 0);
         assert!(r * (1.0 - (std::f64::consts::PI / f64::from(n)).cos()) <= ORBIT_CHORD_TOL);
         let pts = orbit_offsets(&orbit(OrbitKind::Circular, r)).expect("circle");
-        let at = |x: f64, y: f64| pts.iter().any(|p| (p.0 - x).abs() < 1e-12 && (p.1 - y).abs() < 1e-12);
-        assert!(at(r, 0.0) && at(0.0, r) && at(-r, 0.0) && at(0.0, -r), "the axis directions are vertices");
+        let at = |x: f64, y: f64| {
+            pts.iter()
+                .any(|p| (p.0 - x).abs() < 1e-12 && (p.1 - y).abs() < 1e-12)
+        };
+        assert!(
+            at(r, 0.0) && at(0.0, r) && at(-r, 0.0) && at(0.0, -r),
+            "the axis directions are vertices"
+        );
     }
 
     #[test]
     fn sinker_orbit_refuses_garbled_numbers_by_name() {
         let e = orbit_offsets(&orbit(OrbitKind::Circular, 0.0)).expect_err("zero");
         assert!(e.to_string().contains("state a positive radius"), "{e}");
-        let e = orbit_offsets(&Orbit { vectors: 0, ..orbit(OrbitKind::Vector, 0.2) }).expect_err("no vectors");
+        let e = orbit_offsets(&Orbit {
+            vectors: 0,
+            ..orbit(OrbitKind::Vector, 0.2)
+        })
+        .expect_err("no vectors");
         assert!(e.to_string().contains("directions"), "{e}");
-        let e = orbit_offsets(&Orbit { turns: 99, ..orbit(OrbitKind::Planetary, 0.2) }).expect_err("too many turns");
+        let e = orbit_offsets(&Orbit {
+            turns: 99,
+            ..orbit(OrbitKind::Planetary, 0.2)
+        })
+        .expect_err("too many turns");
         assert!(e.to_string().contains("turns"), "{e}");
         assert!(orbit_offsets(&orbit(OrbitKind::Circular, f64::NAN)).is_err());
     }

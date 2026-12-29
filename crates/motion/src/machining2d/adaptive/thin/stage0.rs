@@ -95,7 +95,15 @@ impl State<'_> {
     }
 
     pub(super) fn record_balanced(&mut self, pts: &[Point2]) {
-        if !self.thin_feats.is_empty() && pass_near_thin(pts, &self.thin_feats, self.height_mm, 2.0 * self.s.r, &self.policy) {
+        if !self.thin_feats.is_empty()
+            && pass_near_thin(
+                pts,
+                &self.thin_feats,
+                self.height_mm,
+                2.0 * self.s.r,
+                &self.policy,
+            )
+        {
             self.balanced_rounds += 1;
         }
     }
@@ -115,7 +123,12 @@ impl State<'_> {
         let _ = self.tick_work(self.poly_weight * 2);
         let h = self.ras.h;
         let sw = Region::sweep(&[pts.to_vec()], self.s.r)?;
-        self.rem_mat = tidy::tidy(&self.rem_mat.difference(&sw)?, 0.25 * h, 0.1 * h, 4.0 * h * h)?;
+        self.rem_mat = tidy::tidy(
+            &self.rem_mat.difference(&sw)?,
+            0.25 * h,
+            0.1 * h,
+            4.0 * h * h,
+        )?;
         Ok(())
     }
 }
@@ -145,9 +158,17 @@ pub(super) fn run_stage0_air_spiral(st: &mut State<'_>, stock: &Region) -> Resul
                 break;
             }
             let from = spiral.last().copied().unwrap_or(ring[0]);
-            let gap = if step_idx == 0 { frac * st.w + AIR_GAP } else { frac * st.w };
+            let gap = if step_idx == 0 {
+                frac * st.w + AIR_GAP
+            } else {
+                frac * st.w
+            };
             let ramp = ramp_onto(&ring, from, gap, st.s.climb);
-            if step_idx == 0 && ramp.first().is_none_or(|&p0| !(st.center.contains(p0) && st.ras.disc_clear(p0, st.s.r))) {
+            if step_idx == 0
+                && ramp
+                    .first()
+                    .is_none_or(|&p0| !(st.center.contains(p0) && st.ras.disc_clear(p0, st.s.r)))
+            {
                 accepted = None;
                 break;
             }
@@ -164,7 +185,8 @@ pub(super) fn run_stage0_air_spiral(st: &mut State<'_>, stock: &Region) -> Resul
                     }
                     let mut close_trial = trial.clone();
                     let at = nearest_idx(&ring, ramp.last().copied().unwrap_or(ring[0]));
-                    let close_pts: Vec<Point2> = ring[at..].iter().chain(&ring[1..=at]).copied().collect();
+                    let close_pts: Vec<Point2> =
+                        ring[at..].iter().chain(&ring[1..=at]).copied().collect();
                     close_trial.walk(&close_pts, st.read.0, st.read.1, st.read.2);
                     let (_, pcs) = st.wall_map.describe_raster(&close_trial);
                     if pcs.iter().any(|p| p.thin && !p.backed) {
@@ -197,7 +219,9 @@ pub(super) fn run_stage0_air_spiral(st: &mut State<'_>, stock: &Region) -> Resul
         walk_close.extend_from_slice(&close);
         let mut check = spiral.clone();
         check.extend_from_slice(&close);
-        if !st.kept.crosses_any(&walk_close) && first_crossing(std::slice::from_ref(&check)).is_none() {
+        if !st.kept.crosses_any(&walk_close)
+            && first_crossing(std::slice::from_ref(&check)).is_none()
+        {
             let mut trial = st.ras.clone();
             let wk = trial.walk_until(&walk_close, st.read, st.bound + 1e-9);
             if wk.0 <= st.bound + 1e-9 {

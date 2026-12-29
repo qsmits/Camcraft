@@ -8,14 +8,15 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    RegenerateProgram, SetSetupMachine, SetSetupRelative, SetSetupStockSource, SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation,
+    History, ImportModel, RegenerateProgram, SetSetupMachine, SetSetupRelative,
+    SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{
-    Height, HeightReference, OpFrame, OpParams, RadialHeight, RadialSource, SrcRef, Tilt, clearance_in_stock_advice,
-    fold_height, radial_context_about,
+    Height, HeightReference, OpFrame, OpParams, RadialHeight, RadialSource, SrcRef, Tilt,
+    clearance_in_stock_advice, fold_height, radial_context_about,
 };
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
@@ -30,11 +31,19 @@ const TOOL: &str = "EM-0400-2FL";
 const SETUP2: Option<&str> = Some("Setup2");
 
 fn at_z(z: f64) -> Location {
-    Location { pos: Point3::new(0.0, 0.0, z), ..Default::default() }
+    Location {
+        pos: Point3::new(0.0, 0.0, z),
+        ..Default::default()
+    }
 }
 
 fn tilt() -> Tilt {
-    Tilt { basis_version: 1, a_deg: 45.0, b_deg: 0.0, origin: [0.0, 0.0, 5.0] }
+    Tilt {
+        basis_version: 1,
+        a_deg: 45.0,
+        b_deg: 0.0,
+        origin: [0.0, 0.0, 5.0],
+    }
 }
 
 fn face(clearance: Height, cut: Height, tilt: Option<Tilt>) -> OpParams {
@@ -62,25 +71,61 @@ fn two_setups(part: Mesh, shape: StockShape, z: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part));
-    h.execute(&world, SetStock::new(&world, shape, at_z(z)).expect("stock1"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, at_z(z)).expect("stock1"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"),
+    );
     (world, h)
 }
 
 fn block() -> (World, History) {
-    let part = cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0));
-    two_setups(part, StockShape::Box { dx: 60.0, dy: 60.0, dz: 26.0 }, -2.0)
+    let part = cube(
+        Point3::new(-30.0, -30.0, 0.0),
+        Point3::new(30.0, 30.0, 16.0),
+    );
+    two_setups(
+        part,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 26.0,
+        },
+        -2.0,
+    )
 }
 
 /// Replace the Setup1 stock, and leave Setup2 active.
 fn restock(world: &World, h: &mut History, shape: StockShape, z: f64) {
-    h.execute(world, ActivateSetup::new(world, Some("Setup1")).expect("activate Setup1"));
-    h.execute(world, SetStock::new(world, shape, at_z(z)).expect("restock"));
-    h.execute(world, ActivateSetup::new(world, SETUP2).expect("activate Setup2"));
+    h.execute(
+        world,
+        ActivateSetup::new(world, Some("Setup1")).expect("activate Setup1"),
+    );
+    h.execute(
+        world,
+        SetStock::new(world, shape, at_z(z)).expect("restock"),
+    );
+    h.execute(
+        world,
+        ActivateSetup::new(world, SETUP2).expect("activate Setup2"),
+    );
 }
 
 /// The local top and bottom of a block of half depth `y` over Z-2..24 about
@@ -98,15 +143,37 @@ fn tilted_heights_follow_the_carried_stock_when_it_grows_and_shrinks() {
     let top = Height::of(HeightReference::TopOfStock, 0.0);
     let bottom = Height::of(HeightReference::BottomOfStock, 0.0);
     for dy in [60.0, 100.0, 40.0] {
-        restock(&world, &mut h, StockShape::Box { dx: 60.0, dy, dz: 26.0 }, -2.0);
+        restock(
+            &world,
+            &mut h,
+            StockShape::Box {
+                dx: 60.0,
+                dy,
+                dz: 26.0,
+            },
+            -2.0,
+        );
         let copy = model::stock_world_aabb_for(&world, SETUP2).expect("the copied block");
-        assert!((copy.max.y - 30.0).abs() < 1e-6, "Setup2 keeps its old copy: {copy:?}");
+        assert!(
+            (copy.max.y - 30.0).abs() < 1e-6,
+            "Setup2 keeps its old copy: {copy:?}"
+        );
         let (hi, lo) = by_hand(dy * 0.5);
         for (height, want) in [(top, hi), (bottom, lo)] {
-            let local = op.height_z_local(&world, height).expect("the seam's height");
-            assert!((local - want).abs() < 1e-6, "seam, dy {dy}: {local} vs {want}");
-            let fold = fold_height(&world, SETUP2, None, Some(&frame), height).expect("the fold's height") - 5.0;
-            assert!((fold - want).abs() < 1e-6, "fold, dy {dy}: {fold} vs {want}");
+            let local = op
+                .height_z_local(&world, height)
+                .expect("the seam's height");
+            assert!(
+                (local - want).abs() < 1e-6,
+                "seam, dy {dy}: {local} vs {want}"
+            );
+            let fold = fold_height(&world, SETUP2, None, Some(&frame), height)
+                .expect("the fold's height")
+                - 5.0;
+            assert!(
+                (fold - want).abs() < 1e-6,
+                "fold, dy {dy}: {fold} vs {want}"
+            );
         }
     }
 }
@@ -114,25 +181,58 @@ fn tilted_heights_follow_the_carried_stock_when_it_grows_and_shrinks() {
 #[test]
 fn a_tilted_face_over_grown_carried_stock_clears_it() {
     let (world, mut h) = block();
-    h.execute(&world, ActivateSetup::new(&world, SETUP2).expect("activate Setup2"));
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, SETUP2).expect("activate Setup2"),
+    );
     let params = face(
         Height::of(HeightReference::TopOfStock, 5.0),
         Height::of(HeightReference::TopOfStock, -2.0),
         Some(tilt()),
     );
-    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Entity("part".into()), params).expect("Face2"));
-    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate"));
-    restock(&world, &mut h, StockShape::Box { dx: 100.0, dy: 100.0, dz: 26.0 }, -2.0);
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face2", TOOL, SrcRef::Entity("part".into()), params)
+            .expect("Face2"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face2").expect("generate"),
+    );
+    restock(
+        &world,
+        &mut h,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 26.0,
+        },
+        -2.0,
+    );
     h.execute(&world, RegenerateProgram::new(&world));
 
-    let frame = OpFrame::new(None, Some(tilt())).checked_frame().expect("letters").expect("a frame");
+    let frame = OpFrame::new(None, Some(tilt()))
+        .checked_frame()
+        .expect("letters")
+        .expect("a frame");
     let e = model::find_by_name(&world, "Face2").expect("Face2");
     let tp = model::toolpath_of(&world, &e).expect("a path");
-    let highest = tp.path.moves.iter().map(|m| frame.z_local(m.to)).fold(f64::NEG_INFINITY, f64::max);
+    let highest = tp
+        .path
+        .moves
+        .iter()
+        .map(|m| frame.z_local(m.to))
+        .fold(f64::NEG_INFINITY, f64::max);
     let want = by_hand(50.0).0 + 5.0;
-    assert!((highest - want).abs() < 1e-6, "clearance over the carried block: {highest} vs {want}");
     assert!(
-        !tp.warnings.iter().any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::FirstTraverseLow { .. })),
+        (highest - want).abs() < 1e-6,
+        "clearance over the carried block: {highest} vs {want}"
+    );
+    assert!(
+        !tp.warnings.iter().any(|w| matches!(
+            w,
+            Warning::RapidInStock { .. } | Warning::FirstTraverseLow { .. }
+        )),
         "{:?}",
         tp.warnings
     );
@@ -145,7 +245,12 @@ fn bar(r: f64) -> Mesh {
         Point3::new(rho * th.cos(), rho * th.sin(), z)
     };
     let facets = (0..16).flat_map(|j| {
-        let (a, b, c, d) = (at(j, r, 0.0), at(j + 1, r, 0.0), at(j + 1, r, 16.0), at(j, r, 16.0));
+        let (a, b, c, d) = (
+            at(j, r, 0.0),
+            at(j + 1, r, 0.0),
+            at(j + 1, r, 16.0),
+            at(j, r, 16.0),
+        );
         [
             Triangle::new(a, b, c),
             Triangle::new(a, c, d),
@@ -158,11 +263,29 @@ fn bar(r: f64) -> Mesh {
 
 #[test]
 fn the_rotary_stock_radius_is_the_carried_bars() {
-    let (world, mut h) = two_setups(bar(6.0), StockShape::Cylinder { diameter: 12.4, height: 16.0 }, 0.0);
+    let (world, mut h) = two_setups(
+        bar(6.0),
+        StockShape::Cylinder {
+            diameter: 12.4,
+            height: 16.0,
+        },
+        0.0,
+    );
     let src = SrcRef::Entity("part".into());
     for dia in [12.4, 20.0, 12.2] {
-        restock(&world, &mut h, StockShape::Cylinder { diameter: dia, height: 16.0 }, 0.0);
-        let rho = radial_context_about(&world, SETUP2, &src, None).expect("the bar's axis").stock_rho.expect("a radius");
+        restock(
+            &world,
+            &mut h,
+            StockShape::Cylinder {
+                diameter: dia,
+                height: 16.0,
+            },
+            0.0,
+        );
+        let rho = radial_context_about(&world, SETUP2, &src, None)
+            .expect("the bar's axis")
+            .stock_rho
+            .expect("a radius");
         assert!((rho - dia * 0.5).abs() < 1e-6, "d{dia}: {rho}");
     }
 }
@@ -170,8 +293,19 @@ fn the_rotary_stock_radius_is_the_carried_bars() {
 #[test]
 fn a_refused_carry_gives_no_tilted_height_and_names_itself_to_the_radii() {
     // Box stock: a round one refuses the skew turn at the link itself.
-    let (world, mut h) = two_setups(bar(6.0), StockShape::Box { dx: 14.0, dy: 14.0, dz: 16.0 }, 0.0);
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew turn"));
+    let (world, mut h) = two_setups(
+        bar(6.0),
+        StockShape::Box {
+            dx: 14.0,
+            dy: 14.0,
+            dz: 16.0,
+        },
+        0.0,
+    );
+    h.execute(
+        &world,
+        SetSetupRelative::link(&world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew turn"),
+    );
     let op = OpFrame::new(Some("Setup2".into()), Some(tilt()));
     let frame = op.checked_frame().expect("letters").expect("a frame");
     let top = Height::of(HeightReference::TopOfStock, 0.0);
@@ -187,24 +321,41 @@ fn a_refused_carry_gives_no_tilted_height_and_names_itself_to_the_radii() {
     //   = 0.70711 x 16.49038 = 11.66046.
     let s = 0.5_f64.sqrt();
     let want = s * (3.5 + 15.0 * 30f64.to_radians().cos());
-    assert!((want - 11.660_46).abs() < 1e-5, "the arithmetic above: {want}");
-    let local = op.height_z_local(&world, top).expect("the carried top through the skew turn");
+    assert!(
+        (want - 11.660_46).abs() < 1e-5,
+        "the arithmetic above: {want}"
+    );
+    let local = op
+        .height_z_local(&world, top)
+        .expect("the carried top through the skew turn");
     assert!((local - want).abs() < 1e-6, "seam: {local} vs {want}");
-    let fold = fold_height(&world, SETUP2, None, Some(&frame), top).expect("the fold's carried top") - 5.0;
+    let fold =
+        fold_height(&world, SETUP2, None, Some(&frame), top).expect("the fold's carried top") - 5.0;
     assert!((fold - want).abs() < 1e-6, "fold: {fold} vs {want}");
     // A refused carry (#404, a machine change) still gives no tilted height.
-    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
-    assert!(model::stock_world_aabb_for(&world, SETUP2).is_some(), "the copied block is still there");
+    h.execute(
+        &world,
+        SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"),
+    );
+    assert!(
+        model::stock_world_aabb_for(&world, SETUP2).is_some(),
+        "the copied block is still there"
+    );
     assert_eq!(op.height_z_local(&world, top), None);
     assert_eq!(fold_height(&world, SETUP2, None, Some(&frame), top), None);
-    let why = radial_context_about(&world, SETUP2, &SrcRef::Entity("part".into()), None).err().expect("refused");
+    let why = radial_context_about(&world, SETUP2, &SrcRef::Entity("part".into()), None)
+        .err()
+        .expect("refused");
     assert!(why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{why}");
 }
 
 #[test]
 fn the_clearance_advice_reads_the_carried_top() {
     let (world, mut h) = block();
-    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    h.execute(
+        &world,
+        AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"),
+    );
     let advice = |world: &World| {
         let params = face(Height::fixed(19.0), Height::fixed(15.0), None);
         clearance_in_stock_advice(world, SETUP2, &SrcRef::Entity("part".into()), &params, None)
@@ -212,7 +363,16 @@ fn the_clearance_advice_reads_the_carried_top() {
     // Flipped about the part: the copied block tops at Z18, under the plane.
     assert_eq!(advice(&world), None);
     // The Setup1 stock grows down to Z-5: the carried top is Z21.
-    restock(&world, &mut h, StockShape::Box { dx: 60.0, dy: 60.0, dz: 29.0 }, -5.0);
+    restock(
+        &world,
+        &mut h,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 29.0,
+        },
+        -5.0,
+    );
     let word = advice(&world).expect("a clearance inside the carried stock is named");
     assert!(word.contains("21.000"), "{word}");
 }
@@ -246,62 +406,169 @@ fn rotary_radial_gate_refuses_under_carried_stock_and_when_origin_has_no_stock()
     let part = bar(6.0);
     // Refused with own d24 stock, with carried d20 stock, under the carried
     // skew-turned box, and with a refused carry.
-    let (world, mut h) = two_setups(part.clone(), StockShape::Cylinder { diameter: 24.0, height: 16.0 }, 0.0);
-    h.execute(&world, ActivateSetup::new(&world, SETUP2).expect("activate Setup2"));
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own"));
-    let bn = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
-    h.execute(&world, AddTool::new(&world, "BN-0600", bn.clone()).expect("ball tool"));
-    let err = CreateOperation::new(&world, "RC_own", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
-        .err()
-        .expect("own d24 refuses clearance r7")
-        .to_string();
+    let (world, mut h) = two_setups(
+        part.clone(),
+        StockShape::Cylinder {
+            diameter: 24.0,
+            height: 16.0,
+        },
+        0.0,
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, SETUP2).expect("activate Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own"),
+    );
+    let bn = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("ball");
+    h.execute(
+        &world,
+        AddTool::new(&world, "BN-0600", bn.clone()).expect("ball tool"),
+    );
+    let err = CreateOperation::new(
+        &world,
+        "RC_own",
+        "BN-0600",
+        SrcRef::Entity("part".into()),
+        rotary_contour_with_part_clearance(),
+    )
+    .err()
+    .expect("own d24 refuses clearance r7")
+    .to_string();
     assert!(err.contains("stands inside"), "{err}");
 
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
-    restock(&world, &mut h, StockShape::Cylinder { diameter: 20.0, height: 16.0 }, 0.0);
-    let err = CreateOperation::new(&world, "RC_carried", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
-        .err()
-        .expect("carried d20 refuses clearance r7")
-        .to_string();
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"),
+    );
+    restock(
+        &world,
+        &mut h,
+        StockShape::Cylinder {
+            diameter: 20.0,
+            height: 16.0,
+        },
+        0.0,
+    );
+    let err = CreateOperation::new(
+        &world,
+        "RC_carried",
+        "BN-0600",
+        SrcRef::Entity("part".into()),
+        rotary_contour_with_part_clearance(),
+    )
+    .err()
+    .expect("carried d20 refuses clearance r7")
+    .to_string();
     assert!(err.contains("stands inside"), "{err}");
 
     // Box stock: a round one refuses the skew turn at the link itself.
-    let (skew_world, mut h_skew) = two_setups(part.clone(), StockShape::Box { dx: 14.0, dy: 14.0, dz: 16.0 }, 0.0);
-    h_skew.execute(&skew_world, AddTool::new(&skew_world, "BN-0600", bn.clone()).expect("ball tool"));
-    h_skew.execute(&skew_world, ActivateSetup::new(&skew_world, SETUP2).expect("activate Setup2"));
-    h_skew.execute(&skew_world, SetSetupRelative::link(&skew_world, "Setup2", "Setup1", [30.0, 0.0, 0.0]).expect("skew turn"));
+    let (skew_world, mut h_skew) = two_setups(
+        part.clone(),
+        StockShape::Box {
+            dx: 14.0,
+            dy: 14.0,
+            dz: 16.0,
+        },
+        0.0,
+    );
+    h_skew.execute(
+        &skew_world,
+        AddTool::new(&skew_world, "BN-0600", bn.clone()).expect("ball tool"),
+    );
+    h_skew.execute(
+        &skew_world,
+        ActivateSetup::new(&skew_world, SETUP2).expect("activate Setup2"),
+    );
+    h_skew.execute(
+        &skew_world,
+        SetSetupRelative::link(&skew_world, "Setup2", "Setup1", [30.0, 0.0, 0.0])
+            .expect("skew turn"),
+    );
     // #5435: the skew turn carries, and the box turns with the bar: about the
     // bar's own axis its 14 x 14 section reaches the corner, sqrt(7^2 + 7^2)
     // = 9.899, outside the clearance r 6 + 1 = 7.
-    let err = CreateOperation::new(&skew_world, "RC_skew", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
-        .err()
-        .expect("the carried, turned box refuses clearance r7")
-        .to_string();
-    assert!(err.contains("stands inside") && err.contains("9.899"), "{err}");
+    let err = CreateOperation::new(
+        &skew_world,
+        "RC_skew",
+        "BN-0600",
+        SrcRef::Entity("part".into()),
+        rotary_contour_with_part_clearance(),
+    )
+    .err()
+    .expect("the carried, turned box refuses clearance r7")
+    .to_string();
+    assert!(
+        err.contains("stands inside") && err.contains("9.899"),
+        "{err}"
+    );
     // A refused carry (#404, a machine change) refuses at creation by name.
-    h_skew.execute(&skew_world, SetSetupMachine::builtin(&skew_world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
-    let err = CreateOperation::new(&skew_world, "RC_skew", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
-        .err()
-        .expect("refused carry refuses at creation")
-        .to_string();
+    h_skew.execute(
+        &skew_world,
+        SetSetupMachine::builtin(&skew_world, "Setup2", "Tormach 770M")
+            .expect("Setup2's own machine"),
+    );
+    let err = CreateOperation::new(
+        &skew_world,
+        "RC_skew",
+        "BN-0600",
+        SrcRef::Entity("part".into()),
+        rotary_contour_with_part_clearance(),
+    )
+    .err()
+    .expect("refused carry refuses at creation")
+    .to_string();
     assert!(err.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
 
     // Refused at creation when Setup1 has no stock for a FromPrevious setup.
     let no_stock = new_world();
     let mut h2 = History::default();
     h2.execute(&no_stock, ImportModel::from_mesh("part", part));
-    h2.execute(&no_stock, AddTool::new(&no_stock, "BN-0600", bn).expect("ball tool"));
-    h2.execute(&no_stock, CreateSetup::new(&no_stock, Some("Setup1"), None).expect("Setup1"));
-    h2.execute(&no_stock, CreateSetup::new(&no_stock, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    h2.execute(&no_stock, SetSetupStockSource::new(&no_stock, "Setup2", StockSource::FromPrevious).expect("carry"));
-    h2.execute(&no_stock, ActivateSetup::new(&no_stock, SETUP2).expect("activate Setup2"));
-    let err = CreateOperation::new(&no_stock, "RC_none", "BN-0600", SrcRef::Entity("part".into()), rotary_contour_with_part_clearance())
-        .err()
-        .expect("missing Setup1 stock refuses at creation")
-        .to_string();
-    assert!(err.contains("Setup1") && err.contains("has no stock to carry"), "{err}");
+    h2.execute(
+        &no_stock,
+        AddTool::new(&no_stock, "BN-0600", bn).expect("ball tool"),
+    );
+    h2.execute(
+        &no_stock,
+        CreateSetup::new(&no_stock, Some("Setup1"), None).expect("Setup1"),
+    );
+    h2.execute(
+        &no_stock,
+        CreateSetup::new(&no_stock, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
+    h2.execute(
+        &no_stock,
+        SetSetupStockSource::new(&no_stock, "Setup2", StockSource::FromPrevious).expect("carry"),
+    );
+    h2.execute(
+        &no_stock,
+        ActivateSetup::new(&no_stock, SETUP2).expect("activate Setup2"),
+    );
+    let err = CreateOperation::new(
+        &no_stock,
+        "RC_none",
+        "BN-0600",
+        SrcRef::Entity("part".into()),
+        rotary_contour_with_part_clearance(),
+    )
+    .err()
+    .expect("missing Setup1 stock refuses at creation")
+    .to_string();
+    assert!(
+        err.contains("Setup1") && err.contains("has no stock to carry"),
+        "{err}"
+    );
     let why = radial_context_about(&no_stock, SETUP2, &SrcRef::Entity("part".into()), None)
         .err()
         .expect("radial_context_about refuses too");
-    assert!(why.contains("Setup1") && why.contains("has no stock to carry"), "{why}");
+    assert!(
+        why.contains("Setup1") && why.contains("has no stock to carry"),
+        "{why}"
+    );
 }

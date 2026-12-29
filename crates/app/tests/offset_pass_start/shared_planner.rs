@@ -5,8 +5,8 @@
 //! only for an intended output change, with `WRITE_GOLDEN=1 cargo test
 //! --release -p camcraft-app --test offset_pass_start -- --ignored shared_planner`.
 
-use super::{PassStart, fig8_world, offset_op_entered};
 use super::Entry3D;
+use super::{PassStart, fig8_world, offset_op_entered};
 use crate::common::{gen_to_cltext, write_golden};
 
 #[test]

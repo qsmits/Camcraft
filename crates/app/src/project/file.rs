@@ -405,19 +405,59 @@ const _: () = assert!(
 pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
-    let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
-    let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
-    let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
-    let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
-    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
-    let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
-    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
-    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION {
+        TIP_FORM_PROJECT_VERSION
+    } else {
+        PROJECT_VERSION
+    };
+    let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary {
+        PART_IN_SPINDLE_PROJECT_VERSION
+    } else {
+        ordinary
+    };
+    let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle {
+        TRUNNION_MOUNT_PROJECT_VERSION
+    } else {
+        spindle
+    };
+    let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion {
+        CONTOUR_FINISH_PROJECT_VERSION
+    } else {
+        trunnion
+    };
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish {
+        MODEL_GROUP_PROJECT_VERSION
+    } else {
+        finish
+    };
+    let retract = if RETRACT_FEED_PROJECT_VERSION > group {
+        RETRACT_FEED_PROJECT_VERSION
+    } else {
+        group
+    };
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract {
+        PREDRILLED_ONLY_PROJECT_VERSION
+    } else {
+        retract
+    };
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled {
+        COARSE_CAUSE_PROJECT_VERSION
+    } else {
+        predrilled
+    };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::proposed_stock_version::newest_with(super::ramp_limit_version::newest_with(super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
-        super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
-    ))))))) // #4095: v108, #6374: v109, #6645: v110, #5447: v112, the proposed stock last
+    super::proposed_stock_version::newest_with(super::ramp_limit_version::newest_with(
+        super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(
+            super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(
+                super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(
+                    super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(
+                        geometry,
+                    )),
+                )),
+            )),
+        )),
+    )) // #4095: v108, #6374: v109, #6645: v110, #5447: v112, the proposed stock last
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -429,7 +469,11 @@ const _: () = assert!(
 /// else [`PROJECT_VERSION`].
 #[must_use]
 pub fn written_project_version(holds_tip_form: bool) -> u32 {
-    if holds_tip_form { PROJECT_VERSION.max(TIP_FORM_PROJECT_VERSION) } else { PROJECT_VERSION }
+    if holds_tip_form {
+        PROJECT_VERSION.max(TIP_FORM_PROJECT_VERSION)
+    } else {
+        PROJECT_VERSION
+    }
 }
 
 /// #3368: a v79 tip-form file reads as the v78 file it is (plus the tip
@@ -661,7 +705,10 @@ pub struct ToolDto {
     /// ISO 60-degree form; absent is that form. A word with no depth law
     /// is refused at the read, by name. An older build reads a Whitworth
     /// mill as a 55-degree ISO record and refuses its Thread operation.
-    #[serde(default, skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60"
+    )]
     pub thread_form: camcraft_tools::thread_form::ThreadForm,
     #[serde(default)]
     pub pitch: f64,
@@ -674,11 +721,17 @@ pub struct ToolDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch_min: Option<f64>,
     /// Tap thread hand; older tools default to right-hand.
-    #[serde(default, skip_serializing_if = "camcraft_tools::thread_hand::ThreadHand::is_right")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::thread_hand::ThreadHand::is_right"
+    )]
     pub thread_hand: camcraft_tools::thread_hand::ThreadHand,
     /// #4031 (v83): the cutter's hand (right M3, left M4); older tools
     /// default to right-hand. Written only when left.
-    #[serde(default, skip_serializing_if = "camcraft_tools::cutter_hand::CutterHand::is_right")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::cutter_hand::CutterHand::is_right"
+    )]
     pub cutter_hand: camcraft_tools::cutter_hand::CutterHand,
     /// M5.2 addition (v33): absent from any older file, serde-defaults
     /// to the inert 0.0 every mill kind already meant - the `tip_angle`
@@ -783,7 +836,10 @@ pub struct ToolDto {
     /// sharp tip, what every older file meant; written only for a flat
     /// or ball tip. Such a file says [`TIP_FORM_PROJECT_VERSION`], so an
     /// older build refuses it and never reads the tip as sharp.
-    #[serde(default, skip_serializing_if = "camcraft_tools::taper::TaperTip::is_sharp")]
+    #[serde(
+        default,
+        skip_serializing_if = "camcraft_tools::taper::TaperTip::is_sharp"
+    )]
     pub tip_form: camcraft_tools::taper::TaperTip,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tip_diameter: f64,
@@ -900,7 +956,10 @@ pub enum ToolKindDto {
     FormMill,
     /// The hole kinds (#3573, #897): additive words, an older build refuses them by name. They
     /// read the shared keys: `tip_angle`, `tip_diameter` and `width`.
-    Reamer, Counterbore, SpotDrill, CenterDrill,
+    Reamer,
+    Counterbore,
+    SpotDrill,
+    CenterDrill,
 }
 
 impl ToolDto {
@@ -931,8 +990,10 @@ impl ToolDto {
                 ToolKind::Dovetail => ToolKindDto::Dovetail,
                 ToolKind::Lollipop => ToolKindDto::Lollipop,
                 ToolKind::FormMill => ToolKindDto::FormMill,
-                ToolKind::Reamer => ToolKindDto::Reamer, ToolKind::Counterbore => ToolKindDto::Counterbore,
-                ToolKind::SpotDrill => ToolKindDto::SpotDrill, ToolKind::CenterDrill => ToolKindDto::CenterDrill,
+                ToolKind::Reamer => ToolKindDto::Reamer,
+                ToolKind::Counterbore => ToolKindDto::Counterbore,
+                ToolKind::SpotDrill => ToolKindDto::SpotDrill,
+                ToolKind::CenterDrill => ToolKindDto::CenterDrill,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1027,8 +1088,10 @@ impl ToolDto {
                 ToolKindDto::Dovetail => ToolKind::Dovetail,
                 ToolKindDto::Lollipop => ToolKind::Lollipop,
                 ToolKindDto::FormMill => ToolKind::FormMill,
-                ToolKindDto::Reamer => ToolKind::Reamer, ToolKindDto::Counterbore => ToolKind::Counterbore,
-                ToolKindDto::SpotDrill => ToolKind::SpotDrill, ToolKindDto::CenterDrill => ToolKind::CenterDrill,
+                ToolKindDto::Reamer => ToolKind::Reamer,
+                ToolKindDto::Counterbore => ToolKind::Counterbore,
+                ToolKindDto::SpotDrill => ToolKind::SpotDrill,
+                ToolKindDto::CenterDrill => ToolKind::CenterDrill,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

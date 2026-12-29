@@ -11,7 +11,7 @@ use crate::machining2d::GenError;
 
 use super::avoid::Shank;
 use super::deburr_clear::{above, band_planes, planes};
-use super::deburr_pose::{add, scale, unit, Cross, Lean, Pose};
+use super::deburr_pose::{Cross, Lean, Pose, add, scale, unit};
 use super::facet_clip::intersection;
 
 /// One physical obstacle (a workholding fixture or machine table) in the
@@ -49,8 +49,13 @@ pub(super) fn prepare<'a>(
     extra_bands: &[DeburrBand],
 ) -> Result<Vec<Obstacle<'a>>, GenError> {
     for band in extra_bands {
-        if ![band.z, band.radius, band.length].iter().all(|v| v.is_finite() && *v >= 0.0) {
-            return Err(GenError::Invalid("multi-axis deburr obstacle band dimensions must be finite and non-negative".into()));
+        if ![band.z, band.radius, band.length]
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.0)
+        {
+            return Err(GenError::Invalid(
+                "multi-axis deburr obstacle band dimensions must be finite and non-negative".into(),
+            ));
         }
     }
     let mut obs_boxes = Vec::with_capacity(obstacles.len());
@@ -59,9 +64,16 @@ pub(super) fn prepare<'a>(
             continue;
         }
         let Some(bbox) = bbox_of(obs.facets) else {
-            return Err(GenError::Invalid(format!("multi-axis deburr obstacle '{}' has non-finite geometry", obs.name)));
+            return Err(GenError::Invalid(format!(
+                "multi-axis deburr obstacle '{}' has non-finite geometry",
+                obs.name
+            )));
         };
-        obs_boxes.push(Obstacle { name: obs.name, facets: obs.facets, bbox });
+        obs_boxes.push(Obstacle {
+            name: obs.name,
+            facets: obs.facets,
+            bbox,
+        });
     }
     Ok(obs_boxes)
 }
@@ -97,10 +109,17 @@ pub(super) fn blocking(
         return Vec::new();
     }
     let diameter = 2.0 * lean.flank * lean.half.sin();
-    let (Some(start), Some(end)) = (above(tips.0, pose.a, clearance, diameter), above(tips.1, pose.a, clearance, diameter)) else {
+    let (Some(start), Some(end)) = (
+        above(tips.0, pose.a, clearance, diameter),
+        above(tips.1, pose.a, clearance, diameter),
+    ) else {
         return (0..obstacles.len()).collect();
     };
-    let sweeps = [((tips.0, tips.1), pose.a), ((start, tips.0), pose.a), ((tips.1, end), pose.a)];
+    let sweeps = [
+        ((tips.0, tips.1), pose.a),
+        ((start, tips.0), pose.a),
+        ((tips.1, end), pose.a),
+    ];
     strikes(lean, cr.n, &sweeps, shank, extra_bands, obstacles)
 }
 
@@ -175,11 +194,22 @@ fn strikes(
             }
         }
     }
-    blocked.into_iter().enumerate().filter_map(|(i, h)| h.then_some(i)).collect()
+    blocked
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, h)| h.then_some(i))
+        .collect()
 }
 
 fn bbox_of(facets: &[Triangle]) -> Option<[f64; 6]> {
-    let mut b = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
     for f in facets {
         for p in [f.a, f.b, f.c] {
             if !p.is_finite() {
@@ -196,7 +226,11 @@ fn bbox_of(facets: &[Triangle]) -> Option<[f64; 6]> {
     b.iter().all(|v| v.is_finite()).then_some(b)
 }
 
-fn obstacle_bands(lean: &Lean, shank: Option<&Shank>, extra_bands: &[DeburrBand]) -> Vec<(f64, f64, f64)> {
+fn obstacle_bands(
+    lean: &Lean,
+    shank: Option<&Shank>,
+    extra_bands: &[DeburrBand],
+) -> Vec<(f64, f64, f64)> {
     let h = lean.flank * lean.half.cos();
     let r = lean.flank * lean.half.sin();
     let mut out = Vec::new();
@@ -217,7 +251,11 @@ fn obstacle_bands(lean: &Lean, shank: Option<&Shank>, extra_bands: &[DeburrBand]
 
 fn basis_for_axis(a: Point3, cr_n: Point3, sin_half: f64) -> Option<(Point3, Point3)> {
     let v = unit(add(scale(cr_n, -1.0), scale(a, sin_half))).or_else(|| {
-        let seed = if a.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
+        let seed = if a.x.abs() < 0.9 {
+            Point3::new(1.0, 0.0, 0.0)
+        } else {
+            Point3::new(0.0, 1.0, 0.0)
+        };
         unit(a.cross(seed))
     })?;
     Some((v, a.cross(v)))
@@ -239,7 +277,11 @@ fn aabbs_overlap(a: &[f64; 6], b: &[f64; 6]) -> bool {
     a[0] <= b[3] && a[3] >= b[0] && a[1] <= b[4] && a[4] >= b[1] && a[2] <= b[5] && a[5] >= b[2]
 }
 
-fn solids_hit_facets(solids: &[Vec<super::facet_clip::Plane>], facets: &[Triangle], s_box: &[f64; 6]) -> bool {
+fn solids_hit_facets(
+    solids: &[Vec<super::facet_clip::Plane>],
+    facets: &[Triangle],
+    s_box: &[f64; 6],
+) -> bool {
     facets.iter().any(|f| {
         let tb = [
             f.a.x.min(f.b.x.min(f.c.x)),
@@ -250,6 +292,8 @@ fn solids_hit_facets(solids: &[Vec<super::facet_clip::Plane>], facets: &[Triangl
             f.a.z.max(f.b.z.max(f.c.z)),
         ];
         aabbs_overlap(&tb, s_box)
-            && solids.iter().any(|solid| !intersection(f, solid).is_some_and(|poly| poly.is_empty()))
+            && solids
+                .iter()
+                .any(|solid| !intersection(f, solid).is_some_and(|poly| poly.is_empty()))
     })
 }

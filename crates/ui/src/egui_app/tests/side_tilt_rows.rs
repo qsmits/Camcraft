@@ -27,7 +27,10 @@ fn shell_of(kind: &str, tool: &str) -> Harness<'static, ShellUi> {
         .build_ui_state(frame, ShellUi::seeded());
     let st = &mut h.state_mut().state;
     rack(st, &[tool]);
-    let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == kind).expect("the kind lists");
+    let index = camcraft_app::operation::ALL_LABELS
+        .iter()
+        .position(|s| *s == kind)
+        .expect("the kind lists");
     st.pending.push_back(CommandKind::CreateOperation {
         name: OP.into(),
         tool: tool.into(),
@@ -57,7 +60,11 @@ fn pose_rows(h: &mut Harness<'static, ShellUi>, index: usize) -> (bool, bool, bo
         1 => true,
         n => panic!("{}: '{label}' shows {n} times", KindInfo::ALL[index].label),
     };
-    (one("Tool lead angle"), one("Side tilt angle"), one("Tool lag angle"))
+    (
+        one("Tool lead angle"),
+        one("Side tilt angle"),
+        one("Tool lag angle"),
+    )
 }
 
 #[test]
@@ -71,11 +78,19 @@ fn each_multi_axis_kind_names_the_lean_across_the_feed_side_tilt() {
         }
         let (lead, side_tilt, lag) = pose_rows(&mut h, index);
         if info.label == "Multi-Axis Deburr" {
-            assert!(lead && lag && !side_tilt, "{}: a true lag along the travel keeps its name", info.label);
+            assert!(
+                lead && lag && !side_tilt,
+                "{}: a true lag along the travel keeps its name",
+                info.label
+            );
             continue;
         }
         assert!(!lag, "{}: no row calls the side tilt a lag", info.label);
-        assert_eq!(lead, side_tilt, "{}: the side tilt row stands beside the lead row", info.label);
+        assert_eq!(
+            lead, side_tilt,
+            "{}: the side tilt row stands beside the lead row",
+            info.label
+        );
         if side_tilt {
             side.push(info.label);
         }
@@ -105,10 +120,18 @@ const EXPECTED: [&str; 11] = [
 /// `kind`. The hint rides the row's hover, like every hint.
 fn hint_of(kind: &str, label: &str) -> Vec<(String, egui::Pos2)> {
     let mut h = shell();
-    let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == kind).expect("the kind lists");
+    let index = camcraft_app::operation::ALL_LABELS
+        .iter()
+        .position(|s| *s == kind)
+        .expect("the kind lists");
     pose_rows(&mut h, index);
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    h.hover_at(h.get_by_role_and_label(egui::accesskit::Role::Label, label).rect().center());
+    h.ctx
+        .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    h.hover_at(
+        h.get_by_role_and_label(egui::accesskit::Role::Label, label)
+            .rect()
+            .center(),
+    );
     h.run_steps(2);
     structural::painted(&h)
 }
@@ -123,7 +146,8 @@ fn the_side_tilt_hint_says_which_side_a_positive_value_leans_to() {
     for kind in HINT_KINDS {
         let text = hint_of(kind, "Side tilt angle");
         assert!(
-            text.iter().any(|(t, _)| t.contains("lean across the feed") && t.contains("+ leans the spindle end to the right of the feed direction")),
+            text.iter().any(|(t, _)| t.contains("lean across the feed")
+                && t.contains("+ leans the spindle end to the right of the feed direction")),
             "{kind}: the side tilt hint: {text:?}"
         );
     }
@@ -135,7 +159,8 @@ fn the_lead_hint_says_a_negative_lead_leans_back() {
     for kind in HINT_KINDS {
         let text = hint_of(kind, "Tool lead angle");
         assert!(
-            text.iter().any(|(t, _)| t.contains("egative lead leans the tool back, trailing the cut")),
+            text.iter()
+                .any(|(t, _)| t.contains("egative lead leans the tool back, trailing the cut")),
             "{kind}: the lead hint: {text:?}"
         );
     }
@@ -146,7 +171,10 @@ fn the_deburr_lag_hint_says_it_is_a_lean_back_along_the_travel() {
     let _g = snapshot_guard();
     let text = hint_of("Multi-Axis Deburr", "Tool lag angle");
     assert!(
-        text.iter().any(|(t, _)| t.contains("lean back along the travel") && t.contains("the lead minus the lag") && t.contains("Not a side tilt")),
+        text.iter()
+            .any(|(t, _)| t.contains("lean back along the travel")
+                && t.contains("the lead minus the lag")
+                && t.contains("Not a side tilt")),
         "the deburr lag hint: {text:?}"
     );
 }
@@ -159,7 +187,10 @@ fn the_deburr_lag_hint_says_it_is_a_lean_back_along_the_travel() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_8075_SHOTS_OUT"]
 fn render_side_tilt_evidence_8075() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_8075_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_8075_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let tag = std::env::var("CAMCRAFT_8075_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
@@ -169,17 +200,30 @@ fn render_side_tilt_evidence_8075() {
             ("deburr", "Multi-Axis Deburr", "CM-0600-90"),
         ] {
             let mut h = shell_of(kind, tool);
-            theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
-            let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == kind).expect("the kind lists");
+            theme_set(
+                &mut h.state_mut().state.session_prefs,
+                &ThemeRef::Named(theme.to_owned()),
+            );
+            let index = camcraft_app::operation::ALL_LABELS
+                .iter()
+                .position(|s| *s == kind)
+                .expect("the kind lists");
             pose_rows(&mut h, index);
-            h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+            h.ctx
+                .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
             let row = ["Side tilt angle", "Tool lag angle"]
                 .into_iter()
-                .find_map(|l| h.query_by_role_and_label(egui::accesskit::Role::Label, l).map(|n| n.rect().center()))
+                .find_map(|l| {
+                    h.query_by_role_and_label(egui::accesskit::Role::Label, l)
+                        .map(|n| n.rect().center())
+                })
                 .expect("a second pose row");
             h.hover_at(row);
             h.run_steps(4);
-            h.render().expect("render").save(out.join(format!("{tag}_{theme}_{case}.png"))).expect("save image");
+            h.render()
+                .expect("render")
+                .save(out.join(format!("{tag}_{theme}_{case}.png")))
+                .expect("save image");
         }
     }
 }

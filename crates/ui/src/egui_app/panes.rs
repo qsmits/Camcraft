@@ -61,60 +61,60 @@ pub(super) mod table;
 mod view_menus;
 
 pub use app_bar::app_bar;
-pub use menu_bar::menu_bar_h;
-pub use ribbon_strip::{ribbon, ribbon_panel_h};
-pub use status_bar::status;
-#[cfg(test)]
-pub(crate) use status_chips::texts as status_chip_texts;
-pub(super) use cmd::Cmd;
-#[cfg(test)]
-pub(super) use op_field_search::FIELDS as OP_FIELDS;
-#[cfg(test)]
-pub(super) use ribbon_search::{hits as search_hits, run as search_run};
-#[cfg(test)]
-pub(super) use ribbon_fold::OPEN_NAME;
-#[cfg(test)]
-pub(super) use ribbon_search_ui::{SEARCH_NAME, take_key as take_search_key};
-#[cfg(test)]
-pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
 #[cfg(test)]
 pub(super) use app_bar::{FEEDBACK, FILE_MENU, HELP, HELP_URL, HIDE_DONATE, NAME};
 #[cfg(test)]
 pub(super) use app_bar_doc::{CLOSE_TAB, MORE_TABS, NEW_TAB, QUICK, document_name, tab_fill};
+pub(super) use cmd::Cmd;
+#[cfg(test)]
+pub(super) use cmd::{GENERATE_NAME, label_of, ribbon_plan, text_of, tip_of};
+pub use menu_bar::menu_bar_h;
 #[cfg(test)]
 pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
+#[cfg(test)]
+pub(super) use op_field_search::FIELDS as OP_FIELDS;
+#[cfg(test)]
+pub(super) use ribbon_fold::OPEN_NAME;
+#[cfg(test)]
+pub(super) use ribbon_search::{hits as search_hits, run as search_run};
+#[cfg(test)]
+pub(super) use ribbon_search_ui::{SEARCH_NAME, take_key as take_search_key};
+pub use ribbon_strip::{ribbon, ribbon_panel_h};
+pub use status_bar::status;
+#[cfg(test)]
+pub(crate) use status_chips::texts as status_chip_texts;
+pub(super) use table::TABLE;
 pub(super) use view_menus::RIBBON;
 #[cfg(test)]
 pub(super) use view_menus::dots;
-pub(super) use table::TABLE;
 
-pub(super) use run::run_cmd;
-pub(super) use gates::{disabled_reason, enabled};
-#[cfg(test)]
-pub(super) use table::{Menu, id_of, menu_rows};
 #[cfg(test)]
 pub(super) use gates::{GateRoute, browser_refusal, follow_gate, gate_route, icon_of, toggled};
-#[cfg(test)]
-pub(super) use menu_rows::ABOUT;
-#[cfg(test)]
-pub(super) use ribbon_menus::{DROP_KEY, MenuKey};
-#[cfg(test)]
-pub(super) use ribbon_row::{GENERATE_MENU_NAME, GroupDrawn, KIT_HANDLES, RowDrawn, group_name};
-#[cfg(test)]
-pub(super) use section_drop::{drop_of, row_text};
-#[cfg(test)]
-pub(super) use run::toggle_pin;
-#[cfg(test)]
-pub(super) use row_plan::{RowFacts, left_groups, run_group};
+pub(super) use gates::{disabled_reason, enabled};
 #[cfg(test)]
 pub(super) use key_owner::HOLDERS;
 pub(super) use key_owner::window_on_top;
+#[cfg(test)]
+pub(super) use menu_rows::ABOUT;
 #[cfg(test)]
 pub(super) use mode_button::MODE_NAME;
 #[cfg(test)]
 pub(super) use ribbon_layout::BUTTON_MIN_W;
 #[cfg(test)]
+pub(super) use ribbon_menus::{DROP_KEY, MenuKey};
+#[cfg(test)]
+pub(super) use ribbon_row::{GENERATE_MENU_NAME, GroupDrawn, KIT_HANDLES, RowDrawn, group_name};
+#[cfg(test)]
 pub(super) use ribbon_strip::{DRAWN_KEY, FITS_KEY, RIBBON_GAP_Y};
+#[cfg(test)]
+pub(super) use row_plan::{RowFacts, left_groups, run_group};
+pub(super) use run::run_cmd;
+#[cfg(test)]
+pub(super) use run::toggle_pin;
+#[cfg(test)]
+pub(super) use section_drop::{drop_of, row_text};
+#[cfg(test)]
+pub(super) use table::{Menu, id_of, menu_rows};
 
 /// The operation kinds in panel order - the app's kind registry labels
 /// (M5.0.2), one list for the whole surface. Shared with pages.rs: the
@@ -139,7 +139,10 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
     let fired: Vec<Cmd> = ui.input(|i| {
         table::TABLE
             .iter()
-            .filter(|r| r.key.is_some_and(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing()))))
+            .filter(|r| {
+                r.key
+                    .is_some_and(|k| k.fires(i, typing && !(in_page && r.cmd.ends_typing())))
+            })
             .filter(|r| !(held && key_owner::is_scene_key(r)))
             .map(|r| r.cmd)
             .collect()
@@ -154,6 +157,6 @@ pub fn shortcuts(ui: &mut Ui, state: &mut State) {
 // #343: the browser tree moved to its own modules (the 400-line law) -
 // rows in `browser_tree`, the pane and its click law in `browser_pane`,
 // the operation menu in `tree_menu`. Re-exported so callers keep the path.
+pub use super::browser_pane::browser;
 #[cfg(test)]
 pub(crate) use super::browser_tree::{Leaf, browser_rows, model_row_marks};
-pub use super::browser_pane::browser;

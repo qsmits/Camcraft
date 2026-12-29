@@ -42,7 +42,11 @@ fn corner(t: &Triangle, i: u8) -> Point3 {
 
 fn normal(t: &Triangle) -> Option<[f64; 3]> {
     let (u, v) = (t.b - t.a, t.c - t.a);
-    let n = [u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x];
+    let n = [
+        u.y * v.z - u.z * v.y,
+        u.z * v.x - u.x * v.z,
+        u.x * v.y - u.y * v.x,
+    ];
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     (len > 0.0 && len.is_finite()).then(|| n.map(|c| c / len))
 }
@@ -58,7 +62,9 @@ pub fn feature_edges(triangles: &[Triangle]) -> Vec<MeshEdge> {
         for (i, j) in [(0, 1), (1, 2), (2, 0)] {
             let (a, b) = (key(corner(t, i)), key(corner(t, j)));
             if a != b {
-                seen.entry(if a < b { (a, b) } else { (b, a) }).or_default().push((n, i, j));
+                seen.entry(if a < b { (a, b) } else { (b, a) })
+                    .or_default()
+                    .push((n, i, j));
             }
         }
     }
@@ -68,7 +74,12 @@ pub fn feature_edges(triangles: &[Triangle]) -> Vec<MeshEdge> {
             let first = *faces.first()?;
             let crease = match faces.as_slice() {
                 [x, y] => match (normal(&triangles[x.0]), normal(&triangles[y.0])) {
-                    (Some(p), Some(q)) => (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]).clamp(-1.0, 1.0).acos() > CREASE,
+                    (Some(p), Some(q)) => {
+                        (p[0] * q[0] + p[1] * q[1] + p[2] * q[2])
+                            .clamp(-1.0, 1.0)
+                            .acos()
+                            > CREASE
+                    }
                     _ => true,
                 },
                 _ => true,
@@ -124,11 +135,18 @@ fn depth(model: &MachineModel, part: usize, n: usize) -> usize {
 /// The centre of the lowest corners of `bodies`: the nose of a spindle
 /// that points down -Z, as on the 3-axis mills that `check` judges.
 fn lowest(bodies: &[&Body]) -> Option<Point3> {
-    let corners: Vec<Point3> = bodies.iter().flat_map(|b| b.triangles.iter().flat_map(|t| [t.a, t.b, t.c])).collect();
+    let corners: Vec<Point3> = bodies
+        .iter()
+        .flat_map(|b| b.triangles.iter().flat_map(|t| [t.a, t.b, t.c]))
+        .collect();
     let z = corners.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
     let low: Vec<&Point3> = corners.iter().filter(|p| p.z - z <= 1e-6).collect();
     let n = low.len() as f64;
-    (n > 0.0 && z.is_finite()).then(|| low.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, z)))
+    (n > 0.0 && z.is_finite()).then(|| {
+        low.iter().fold(Point3::ZERO, |s, p| {
+            Point3::new(s.x + p.x / n, s.y + p.y / n, z)
+        })
+    })
 }
 
 impl Rig {
@@ -141,35 +159,80 @@ impl Rig {
     /// refused at the stock's origin, or more edges than [`MAX_EDGES`].
     pub fn new(m: Option<&MachineFile>, origin: Option<[f64; 3]>) -> Result<Self, String> {
         let m = m.ok_or("no machine file is given (--machine)")?;
-        let origin = origin.ok_or("the machine position of the stock's work offset is not given (--wcs)")?;
+        let origin =
+            origin.ok_or("the machine position of the stock's work offset is not given (--wcs)")?;
         let model = posable(m)?.into_owned();
         let drawn = |b: &Body| b.kind != BodyKind::ToolEnvelope;
-        let edges: Vec<(usize, Vec<MeshEdge>)> =
-            model.model.bodies.iter().enumerate().filter(|(_, b)| drawn(b)).map(|(i, b)| (i, feature_edges(&b.triangles))).collect();
+        let edges: Vec<(usize, Vec<MeshEdge>)> = model
+            .model
+            .bodies
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| drawn(b))
+            .map(|(i, b)| (i, feature_edges(&b.triangles)))
+            .collect();
         let count: usize = edges.iter().map(|(_, e)| e.len()).sum();
         if count > MAX_EDGES {
-            return Err(format!("{}: the model has {count} edges, more than the {MAX_EDGES} that are drawn", m.name));
+            return Err(format!(
+                "{}: the model has {count} edges, more than the {MAX_EDGES} that are drawn",
+                m.name
+            ));
         }
         if count == 0 {
-            return Err(format!("{}: the model has no body to draw (see the notes of the check)", m.name));
+            return Err(format!(
+                "{}: the model has no body to draw (see the notes of the check)",
+                m.name
+            ));
         }
         if model.inverted() {
-            return Err(format!("{}: a program axis moves its part against the program (direction -1); the picture would draw the spindle away from the tool", m.name));
+            return Err(format!(
+                "{}: a program axis moves its part against the program (direction -1); the picture would draw the spindle away from the tool",
+                m.name
+            ));
         }
         let posed = model.pose(origin)?;
         let head = |b: &Body| model.head.get(b.part).copied().unwrap_or(false);
         // The spindle body of a generated model; the tool link of a URDF one.
         let tool = model.model.tool_part();
-        let spindle: Vec<&Body> = posed.iter().filter(|b| b.kind == BodyKind::Spindle || (tool == Some(b.part) && head(b) && drawn(b))).collect();
-        let nose = lowest(&spindle).ok_or_else(|| format!("{}: the model has no spindle body: the machine is not placed at the tool", m.name))?;
+        let spindle: Vec<&Body> = posed
+            .iter()
+            .filter(|b| {
+                b.kind == BodyKind::Spindle || (tool == Some(b.part) && head(b) && drawn(b))
+            })
+            .collect();
+        let nose = lowest(&spindle).ok_or_else(|| {
+            format!(
+                "{}: the model has no spindle body: the machine is not placed at the tool",
+                m.name
+            )
+        })?;
         // The table link of a URDF model, else the work-side part with the most
         // parents, among all the parts: one with no body still moves what it
         // carries, and to hold still another part would slide the table.
         let parts = model.model.part_ids().count();
-        let rank = |part: usize| (model.model.table_part() == Some(part), depth(&model.model, part, parts));
-        let carrier = (0..parts).filter(|part| !model.head.get(*part).copied().unwrap_or(true)).max_by_key(|part| (rank(*part), std::cmp::Reverse(*part)));
-        let at_rest: Vec<(String, f64)> = model.values(origin).into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
-        Ok(Self { name: m.name.clone(), model, origin, edges, carrier, nose, at_rest })
+        let rank = |part: usize| {
+            (
+                model.model.table_part() == Some(part),
+                depth(&model.model, part, parts),
+            )
+        };
+        let carrier = (0..parts)
+            .filter(|part| !model.head.get(*part).copied().unwrap_or(true))
+            .max_by_key(|part| (rank(*part), std::cmp::Reverse(*part)));
+        let at_rest: Vec<(String, f64)> = model
+            .values(origin)
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+        Ok(Self {
+            name: m.name.clone(),
+            model,
+            origin,
+            edges,
+            carrier,
+            nose,
+            at_rest,
+        })
     }
 
     /// The name of the machine file.
@@ -197,9 +260,21 @@ impl Rig {
         // the spindle nose at the stock's origin.
         let moved = match self.carrier {
             Some(part) => {
-                let now = self.model.model.part_origin(part, &self.model.values([at.x + o[0], at.y + o[1], at.z + o[2]])).map_err(|e| e.to_owned())?;
-                let rest: Vec<(&str, f64)> = self.at_rest.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-                let rest = self.model.model.part_origin(part, &rest).map_err(|e| e.to_owned())?;
+                let now = self
+                    .model
+                    .model
+                    .part_origin(
+                        part,
+                        &self.model.values([at.x + o[0], at.y + o[1], at.z + o[2]]),
+                    )
+                    .map_err(|e| e.to_owned())?;
+                let rest: Vec<(&str, f64)> =
+                    self.at_rest.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+                let rest = self
+                    .model
+                    .model
+                    .part_origin(part, &rest)
+                    .map_err(|e| e.to_owned())?;
                 Point3::new(now[0] - rest[0], now[1] - rest[1], now[2] - rest[2])
             }
             None => Point3::ZERO,
@@ -211,8 +286,15 @@ impl Rig {
             let Some(body) = bodies.get(*i) else { continue };
             let head = self.model.head.get(body.part).copied().unwrap_or(false);
             for (t, a, b) in edges {
-                let Some(t) = body.triangles.get(*t) else { continue };
-                out.push(Edge { from: back(corner(t, *a)), to: back(corner(t, *b)), head, body: *i });
+                let Some(t) = body.triangles.get(*t) else {
+                    continue;
+                };
+                out.push(Edge {
+                    from: back(corner(t, *a)),
+                    to: back(corner(t, *b)),
+                    head,
+                    body: *i,
+                });
             }
         }
         Ok(out)
@@ -229,9 +311,25 @@ mod tests {
 
     #[test]
     fn a_box_has_twelve_edges_and_no_diagonal() {
-        let c = |i: u8| Point3::new(f64::from(i & 1), f64::from((i >> 1) & 1), f64::from((i >> 2) & 1));
-        let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-        let box_: Vec<Triangle> = faces.iter().flat_map(|q| quad(c(q[0]), c(q[1]), c(q[2]), c(q[3]))).collect();
+        let c = |i: u8| {
+            Point3::new(
+                f64::from(i & 1),
+                f64::from((i >> 1) & 1),
+                f64::from((i >> 2) & 1),
+            )
+        };
+        let faces = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        let box_: Vec<Triangle> = faces
+            .iter()
+            .flat_map(|q| quad(c(q[0]), c(q[1]), c(q[2]), c(q[3])))
+            .collect();
         let edges = feature_edges(&box_);
         assert_eq!(edges.len(), 12);
         for (t, a, b) in edges {
@@ -243,9 +341,22 @@ mod tests {
 
     #[test]
     fn a_lone_face_keeps_its_rim_and_a_fold_keeps_its_crease() {
-        let (a, b, c, d) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0));
-        assert_eq!(feature_edges(&quad(a, b, c, d)).len(), 4, "the rim, not the diagonal");
+        let (a, b, c, d) = (
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+        );
+        assert_eq!(
+            feature_edges(&quad(a, b, c, d)).len(),
+            4,
+            "the rim, not the diagonal"
+        );
         let up = Point3::new(1.0, 1.0, 1.0);
-        assert_eq!(feature_edges(&[Triangle::new(a, b, c), Triangle::new(a, up, b)]).len(), 5, "the fold a-b is kept");
+        assert_eq!(
+            feature_edges(&[Triangle::new(a, b, c), Triangle::new(a, up, b)]).len(),
+            5,
+            "the fold a-b is kept"
+        );
     }
 }

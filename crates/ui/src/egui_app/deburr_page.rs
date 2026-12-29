@@ -14,23 +14,59 @@ use super::fields::*;
 /// or depth, the profile, and the passes.
 pub(super) fn sizing(ui: &mut Ui, u: Unit, width: &mut f64, sizing: &mut DeburrBreak) {
     let mut m = usize::from(sizing.mode == BreakMode::ConstantDepth);
-    prop_row(ui, "Break mode", |ui| combo(ui, "deburr.mode", &mut m, &["Constant width", "Constant depth"]));
-    sizing.mode = if m == 1 { BreakMode::ConstantDepth } else { BreakMode::ConstantWidth };
+    prop_row(ui, "Break mode", |ui| {
+        combo(
+            ui,
+            "deburr.mode",
+            &mut m,
+            &["Constant width", "Constant depth"],
+        )
+    });
+    sizing.mode = if m == 1 {
+        BreakMode::ConstantDepth
+    } else {
+        BreakMode::ConstantWidth
+    };
     if sizing.mode == BreakMode::ConstantDepth {
         prop_row(ui, "Break depth", |ui| num(ui, u, &mut sizing.depth));
-        hint(ui, "the depth from the edge to the chamfer face, the same on every edge; edges flatter than 150 degrees are skipped with a note");
+        hint(
+            ui,
+            "the depth from the edge to the chamfer face, the same on every edge; edges flatter than 150 degrees are skipped with a note",
+        );
     } else {
         prop_row(ui, "Break width", |ui| num(ui, u, width));
-        hint(ui, "the chamfer's width across the edge, the same on every edge; edges sharper than 30 degrees are skipped with a note");
+        hint(
+            ui,
+            "the chamfer's width across the edge, the same on every edge; edges sharper than 30 degrees are skipped with a note",
+        );
     }
     let mut p = usize::from(sizing.profile == BreakProfile::Round);
-    prop_row(ui, "Break profile", |ui| combo(ui, "deburr.profile", &mut p, &["Chamfer", "Round"]));
-    sizing.profile = if p == 1 { BreakProfile::Round } else { BreakProfile::Chamfer };
+    prop_row(ui, "Break profile", |ui| {
+        combo(ui, "deburr.profile", &mut p, &["Chamfer", "Round"])
+    });
+    sizing.profile = if p == 1 {
+        BreakProfile::Round
+    } else {
+        BreakProfile::Chamfer
+    };
     if sizing.profile == BreakProfile::Round {
-        hint(ui, "a round break needs a ball-tipped cutter; a chamfer mill refuses it");
+        hint(
+            ui,
+            "a round break needs a ball-tipped cutter; a chamfer mill refuses it",
+        );
     }
-    prop_row(ui, "Number of passes", |ui| drag_sized_row(ui, &mut sizing.passes, 1..=DeburrBreak::MAX_PASSES, super::fields::numeric::Field::new(1.0)));
-    hint(ui, "the break is cut in this many passes, from a small break to the full size");
+    prop_row(ui, "Number of passes", |ui| {
+        drag_sized_row(
+            ui,
+            &mut sizing.passes,
+            1..=DeburrBreak::MAX_PASSES,
+            super::fields::numeric::Field::new(1.0),
+        )
+    });
+    hint(
+        ui,
+        "the break is cut in this many passes, from a small break to the full size",
+    );
 }
 
 /// The Geometry tab rows under the break width.
@@ -46,21 +82,32 @@ pub(super) fn filters(
     hole_min_diameter: &mut f64,
     hole_max_diameter: &mut f64,
 ) {
-    prop_row(ui, "Minimum edge angle", |ui| num_plain(ui, min_edge_angle_deg));
-    hint(ui, "degrees between the two faces' normals: a convex edge that bends less is a seam of a smooth surface and is not broken; 0 breaks every convex edge");
+    prop_row(ui, "Minimum edge angle", |ui| {
+        num_plain(ui, min_edge_angle_deg)
+    });
+    hint(
+        ui,
+        "degrees between the two faces' normals: a convex edge that bends less is a seam of a smooth surface and is not broken; 0 breaks every convex edge",
+    );
     group(ui, "Holes", None, |ui| {
         check_row(ui, "Skip round holes", exclude_holes);
         if *exclude_holes {
             prop_row(ui, "Minimum diameter", |ui| num(ui, u, hole_min_diameter));
             prop_row(ui, "Maximum diameter", |ui| num(ui, u, hole_max_diameter));
-            hint(ui, "the rim of a round hole whose diameter is inside this range is not broken");
+            hint(
+                ui,
+                "the rim of a round hole whose diameter is inside this range is not broken",
+            );
         }
     });
     group(ui, "Excluded edges", None, |ui| {
         let mut remove = None;
         for (i, g) in exclude_edges.iter().enumerate() {
             ui.horizontal(|ui| {
-                if small_button(ui, "×").on_hover_text("break this edge again").clicked() {
+                if small_button(ui, "×")
+                    .on_hover_text("break this edge again")
+                    .clicked()
+                {
                     remove = Some(i);
                 }
                 list_row_truncated(ui, camcraft_app::pick::geo_label(world, g));
@@ -71,7 +118,10 @@ pub(super) fn filters(
         {
             exclude_edges.remove(i);
         }
-        let chains: Vec<&GeoSel> = picks.iter().filter(|g| matches!(g.feature, FeatureSel::Chain(_))).collect();
+        let chains: Vec<&GeoSel> = picks
+            .iter()
+            .filter(|g| matches!(g.feature, FeatureSel::Chain(_)))
+            .collect();
         let tip = "add the edges picked in Selection to this list";
         if small_button_enabled(ui, !chains.is_empty(), "Exclude the picked edges")
             .on_hover_text(tip)
@@ -84,6 +134,9 @@ pub(super) fn filters(
                 }
             }
         }
-        hint(ui, "picked edges are the only edges broken; with no edge picked, every exposed edge is broken except the edges listed here");
+        hint(
+            ui,
+            "picked edges are the only edges broken; with no edge picked, every exposed edge is broken except the edges listed here",
+        );
     });
 }

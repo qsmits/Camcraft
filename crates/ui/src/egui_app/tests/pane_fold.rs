@@ -13,7 +13,6 @@
 
 use camcraft_ui_kit::fold::CHIP_WIDTH;
 
-
 use super::layout::leaf_rect;
 use super::*;
 use crate::state::{LayoutRequest, PanelSetupAsk};
@@ -49,19 +48,30 @@ fn click(h: &mut H, at: egui::Pos2) {
 /// The card's own fold arrow (#5229: the kit's collapse button in its
 /// header).
 fn click_fold_arrow(h: &mut H, tab: &Tab) {
-    let r = h.state().dock.chrome(tab, workspace::Chrome::Collapse).expect("the card has its fold arrow");
+    let r = h
+        .state()
+        .dock
+        .chrome(tab, workspace::Chrome::Collapse)
+        .expect("the card has its fold arrow");
     click(h, r.center());
 }
 
 fn chip(h: &H, title: &str) -> Option<egui::Rect> {
-    if title == "Issues" { return super::issues_card::pill::issues_pill(h) }
+    if title == "Issues" {
+        return super::issues_card::pill::issues_pill(h);
+    }
     let label = camcraft_ui_kit::fold::chip_label(title);
-    h.query_by_role_and_label(egui::accesskit::Role::Button, &label).map(|n| n.rect())
+    h.query_by_role_and_label(egui::accesskit::Role::Button, &label)
+        .map(|n| n.rect())
 }
 
 fn assert_no_commands(h: &H) {
     let st = &h.state().state;
-    assert!(st.pending.is_empty(), "a fold queued a command: {:?}", st.pending);
+    assert!(
+        st.pending.is_empty(),
+        "a fold queued a command: {:?}",
+        st.pending
+    );
     assert!(st.history.is_empty(), "a fold landed in the history");
 }
 
@@ -75,13 +85,29 @@ fn the_browser_folds_to_its_strip_and_its_arrow_opens_it() {
     let open = width(&h, &Tab::Browser);
     assert!(open > 4.0 * CHIP_WIDTH, "the browser starts open: {open}");
     click_fold_arrow(&mut h, &Tab::Browser);
-    assert!(h.state().dock.is_folded(&Tab::Browser), "the arrow folds the browser");
-    assert!(is_strip(&h, &Tab::Browser), "folded to its header strip (#5888)");
+    assert!(
+        h.state().dock.is_folded(&Tab::Browser),
+        "the arrow folds the browser"
+    );
+    assert!(
+        is_strip(&h, &Tab::Browser),
+        "folded to its header strip (#5888)"
+    );
     assert!(chip(&h, "Browser").is_none(), "no pill (#5888)");
-    assert!(h.state().dock.is_open(&Tab::Browser), "the folded pane stays docked");
+    assert!(
+        h.state().dock.is_open(&Tab::Browser),
+        "the folded pane stays docked"
+    );
     click_fold_arrow(&mut h, &Tab::Browser);
-    assert!(!h.state().dock.is_folded(&Tab::Browser), "one click on the arrow opens it");
-    assert!(near(width(&h, &Tab::Browser), open), "back at its open width {open}: {}", width(&h, &Tab::Browser));
+    assert!(
+        !h.state().dock.is_folded(&Tab::Browser),
+        "one click on the arrow opens it"
+    );
+    assert!(
+        near(width(&h, &Tab::Browser), open),
+        "back at its open width {open}: {}",
+        width(&h, &Tab::Browser)
+    );
     assert!(!is_strip(&h, &Tab::Browser), "a whole card again");
     assert_no_commands(&h);
 }
@@ -94,13 +120,28 @@ fn the_properties_pane_folds_at_the_right_and_its_arrow_opens_it() {
     assert!(h.state_mut().dock.fold(&Tab::Properties));
     h.run_steps(3);
     assert!(is_strip(&h, &Tab::Properties), "folded to its strip");
-    assert!(width(&h, &Tab::Viewport) > vp_open + open - 2.0 * CHIP_WIDTH, "the viewport takes the room");
+    assert!(
+        width(&h, &Tab::Viewport) > vp_open + open - 2.0 * CHIP_WIDTH,
+        "the viewport takes the room"
+    );
     let vp = leaf_rect(&h.state().dock, &Tab::Viewport).expect("the viewport");
-    let Some(strip) = leaf_rect(&h.state().dock, &Tab::Properties) else { panic!("the strip") };
-    assert!(strip.left() > vp.center().x, "the folded pane stays at the right side: {strip:?} on {vp:?}");
+    let Some(strip) = leaf_rect(&h.state().dock, &Tab::Properties) else {
+        panic!("the strip")
+    };
+    assert!(
+        strip.left() > vp.center().x,
+        "the folded pane stays at the right side: {strip:?} on {vp:?}"
+    );
     click_fold_arrow(&mut h, &Tab::Properties);
-    assert!(!h.state().dock.is_folded(&Tab::Properties), "its arrow opens it");
-    assert!(near(width(&h, &Tab::Properties), open), "back at {open}: {}", width(&h, &Tab::Properties));
+    assert!(
+        !h.state().dock.is_folded(&Tab::Properties),
+        "its arrow opens it"
+    );
+    assert!(
+        near(width(&h, &Tab::Properties), open),
+        "back at {open}: {}",
+        width(&h, &Tab::Properties)
+    );
     let props = leaf_rect(&h.state().dock, &Tab::Properties).expect("docked again");
     assert!(props.left() > vp.center().x, "back at the right side");
     assert_no_commands(&h);
@@ -109,20 +150,37 @@ fn the_properties_pane_folds_at_the_right_and_its_arrow_opens_it() {
 #[test]
 fn a_stacked_pane_folds_natively_to_its_tab_bar() {
     let mut h = harness();
-    assert!(h.state().dock.is_open(&Tab::Properties), "the default dock has Properties");
-    h.state_mut().dock.split_pane(&Tab::Properties, workspace::Side::Below, 0.5, Tab::AiChat);
+    assert!(
+        h.state().dock.is_open(&Tab::Properties),
+        "the default dock has Properties"
+    );
+    h.state_mut()
+        .dock
+        .split_pane(&Tab::Properties, workspace::Side::Below, 0.5, Tab::AiChat);
     h.run_steps(3);
     let open = leaf_rect(&h.state().dock, &Tab::AiChat).expect("AI Chat is docked");
     assert!(h.state_mut().dock.fold(&Tab::AiChat));
     h.run_steps(3);
     let folded = leaf_rect(&h.state().dock, &Tab::AiChat).expect("still docked");
-    assert!(folded.height() < open.height() / 4.0, "folded to its tab bar: {folded:?} from {open:?}");
-    assert!(near(folded.width(), open.width()), "a stacked fold keeps the width");
-    assert!(chip(&h, "AI Chat").is_none(), "a stacked fold shows its own tab bar, no chip");
+    assert!(
+        folded.height() < open.height() / 4.0,
+        "folded to its tab bar: {folded:?} from {open:?}"
+    );
+    assert!(
+        near(folded.width(), open.width()),
+        "a stacked fold keeps the width"
+    );
+    assert!(
+        chip(&h, "AI Chat").is_none(),
+        "a stacked fold shows its own tab bar, no chip"
+    );
     h.state_mut().dock.unfold(&Tab::AiChat);
     h.run_steps(3);
     let back = leaf_rect(&h.state().dock, &Tab::AiChat).expect("still docked");
-    assert!(near(back.height(), open.height()), "unfolded: {back:?} vs {open:?}");
+    assert!(
+        near(back.height(), open.height()),
+        "unfolded: {back:?} vs {open:?}"
+    );
 }
 
 #[test]
@@ -139,7 +197,10 @@ fn a_separator_drag_does_not_unfold_a_folded_pane() {
     set_pos(&mut h, to);
     button_at(&mut h, egui::PointerButton::Primary, to, false);
     h.run_steps(3);
-    assert!(h.state().dock.is_folded(&Tab::Browser), "the drag left the fold on");
+    assert!(
+        h.state().dock.is_folded(&Tab::Browser),
+        "the drag left the fold on"
+    );
     assert!(is_strip(&h, &Tab::Browser), "still its strip");
 }
 
@@ -153,21 +214,39 @@ fn a_window_resize_keeps_the_fold() {
     h.run_steps(3);
     h.set_size(Vec2::new(1920.0, 1080.0));
     h.run_steps(4);
-    assert!(is_strip(&h, &Tab::Browser), "still its strip after the resize");
+    assert!(
+        is_strip(&h, &Tab::Browser),
+        "still its strip after the resize"
+    );
     click_fold_arrow(&mut h, &Tab::Browser);
     let back = width(&h, &Tab::Browser);
-    assert!(near(back, open), "the open width comes back: {back} vs {open}");
+    assert!(
+        near(back, open),
+        "the open width comes back: {back} vs {open}"
+    );
 }
 
 #[test]
 fn the_viewport_never_folds() {
     let mut h = harness();
-    assert!(!h.state_mut().dock.fold(&Tab::Viewport), "the fold refuses the viewport");
+    assert!(
+        !h.state_mut().dock.fold(&Tab::Viewport),
+        "the fold refuses the viewport"
+    );
     // #5229: the view is no card, so it has no fold arrow to click.
-    assert!(h.state().dock.chrome(&Tab::Viewport, workspace::Chrome::Collapse).is_none(), "the view has no fold arrow");
+    assert!(
+        h.state()
+            .dock
+            .chrome(&Tab::Viewport, workspace::Chrome::Collapse)
+            .is_none(),
+        "the view has no fold arrow"
+    );
     let open = width(&h, &Tab::Viewport);
     h.run_steps(3);
-    assert!(!h.state().dock.is_folded(&Tab::Viewport), "the viewport stays open");
+    assert!(
+        !h.state().dock.is_folded(&Tab::Viewport),
+        "the viewport stays open"
+    );
     assert!(near(width(&h, &Tab::Viewport), open), "and keeps its width");
 }
 
@@ -181,10 +260,20 @@ fn reset_layout_unfolds_every_pane() {
     h.state_mut().state.layout_request = Some(LayoutRequest::Reset);
     h.run_steps(3);
     for tab in [Tab::Browser, Tab::Properties] {
-        assert!(!h.state().dock.is_folded(&tab), "{tab:?} is open after the reset");
+        assert!(
+            !h.state().dock.is_folded(&tab),
+            "{tab:?} is open after the reset"
+        );
     }
-    assert!(h.state().dock.folds().is_empty(), "no stored width outlives the reset");
-    assert!(near(width(&h, &Tab::Browser), open), "the default width: {}", width(&h, &Tab::Browser));
+    assert!(
+        h.state().dock.folds().is_empty(),
+        "no stored width outlives the reset"
+    );
+    assert!(
+        near(width(&h, &Tab::Browser), open),
+        "the default width: {}",
+        width(&h, &Tab::Browser)
+    );
     assert_no_commands(&h);
 }
 
@@ -199,13 +288,23 @@ fn a_saved_setup_keeps_its_folds_and_their_open_width() {
     assert_eq!(h.state().state.status, "panel setup 'Folded' saved");
     h.state_mut().state.layout_request = Some(LayoutRequest::Reset);
     h.run_steps(3);
-    assert!(!h.state().dock.is_folded(&Tab::Browser), "the reset unfolded it");
+    assert!(
+        !h.state().dock.is_folded(&Tab::Browser),
+        "the reset unfolded it"
+    );
     h.state_mut().state.panel_setup_ask = Some(PanelSetupAsk::Load(String::from("Folded")));
     h.run_steps(4);
-    assert!(h.state().dock.is_folded(&Tab::Browser), "the load folds it again");
+    assert!(
+        h.state().dock.is_folded(&Tab::Browser),
+        "the load folds it again"
+    );
     assert!(is_strip(&h, &Tab::Browser), "folded to its strip");
     click_fold_arrow(&mut h, &Tab::Browser);
-    assert!(near(width(&h, &Tab::Browser), open), "the saved open width {open}: {}", width(&h, &Tab::Browser));
+    assert!(
+        near(width(&h, &Tab::Browser), open),
+        "the saved open width {open}: {}",
+        width(&h, &Tab::Browser)
+    );
     assert_no_commands(&h);
 }
 
@@ -221,9 +320,14 @@ fn an_older_setup_loads_with_every_pane_unfolded() {
     // #5229: real setups of older builds (the old dock's form). One with the
     // fold mark keeps its fold; one without it (before folds) had collapsed
     // flags that did nothing, so it loads open.
-    let marked = Workspace::load(&workspace::old_setup("properties_folded")).expect("a marked old setup loads");
-    assert!(marked.is_folded(&Tab::Properties), "the fold mark keeps the fold");
-    let loaded = Workspace::load(&workspace::old_setup("old_build_collapsed_flag")).expect("an older setup loads");
+    let marked = Workspace::load(&workspace::old_setup("properties_folded"))
+        .expect("a marked old setup loads");
+    assert!(
+        marked.is_folded(&Tab::Properties),
+        "the fold mark keeps the fold"
+    );
+    let loaded = Workspace::load(&workspace::old_setup("old_build_collapsed_flag"))
+        .expect("an older setup loads");
     for tab in [Tab::Browser, Tab::Viewport, Tab::Properties] {
         assert!(!loaded.is_folded(&tab), "{tab:?} loads open");
     }
@@ -240,10 +344,18 @@ fn a_resized_card_unfolds_to_its_own_width() {
     assert!((open - 380.0).abs() < 2.0, "resized: {open}");
     assert!(h.state_mut().dock.fold(&Tab::Properties));
     h.run_steps(3);
-    assert_eq!(h.state().dock.fold_width(&Tab::Properties), Some(open), "the seam keeps the open width");
+    assert_eq!(
+        h.state().dock.fold_width(&Tab::Properties),
+        Some(open),
+        "the seam keeps the open width"
+    );
     h.state_mut().dock.unfold(&Tab::Properties);
     h.run_steps(3);
-    assert!(near(width(&h, &Tab::Properties), open), "back at {open}: {}", width(&h, &Tab::Properties));
+    assert!(
+        near(width(&h, &Tab::Properties), open),
+        "back at {open}: {}",
+        width(&h, &Tab::Properties)
+    );
     assert_no_commands(&h);
 }
 
@@ -273,7 +385,10 @@ pub(super) fn make_stale(h: &mut H) {
     h.state_mut()
         .state
         .pending
-        .push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params: edited });
+        .push_back(CommandKind::EditOperationParams {
+            name: "Contour1".into(),
+            params: edited,
+        });
     h.run_steps(3);
 }
 
@@ -295,8 +410,14 @@ fn seed_warnings(h: &H) -> usize {
 /// The texts painted on the folded pane `tab`: on its pill (the Issues
 /// card, #5503), else on its header strip (a side card, #5888).
 pub(super) fn chip_texts(h: &H, tab: &Tab) -> Vec<String> {
-    let Some(pill) = chip(h, tab.title()) else { return super::fold_card::strip_texts(h, tab) };
-    super::structural::painted(h).into_iter().filter(|(_, p)| pill.expand(1.0).contains(*p)).map(|(t, _)| t).collect()
+    let Some(pill) = chip(h, tab.title()) else {
+        return super::fold_card::strip_texts(h, tab);
+    };
+    super::structural::painted(h)
+        .into_iter()
+        .filter(|(_, p)| pill.expand(1.0).contains(*p))
+        .map(|(t, _)| t)
+        .collect()
 }
 
 #[test]
@@ -311,23 +432,38 @@ fn a_stale_operation_shows_on_the_folded_browser_chip() {
     assert!(texts.contains(&want), "a current job: {texts:?}");
     make_stale(&mut h);
     let texts = chip_texts(&h, &Tab::Browser);
-    let want = format!("\u{26A0} 1 to regenerate \u{b7} {} warnings", seed_warnings(&h));
-    assert!(texts.contains(&want), "the stale count stays on screen: {texts:?}");
+    let want = format!(
+        "\u{26A0} 1 to regenerate \u{b7} {} warnings",
+        seed_warnings(&h)
+    );
+    assert!(
+        texts.contains(&want),
+        "the stale count stays on screen: {texts:?}"
+    );
 }
 
 #[test]
 fn the_folded_properties_chip_names_the_operation_state() {
     let mut h = seeded();
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour1".into()),
+    );
     h.run_steps(2);
     assert!(h.state_mut().dock.fold(&Tab::Properties));
     h.run_steps(3);
     let texts = chip_texts(&h, &Tab::Properties);
     // The seed's current toolpath is refused by the post (#5488).
-    assert!(texts.iter().any(|t| t.starts_with("\u{26A0} Refused")), "the open operation is refused: {texts:?}");
+    assert!(
+        texts.iter().any(|t| t.starts_with("\u{26A0} Refused")),
+        "the open operation is refused: {texts:?}"
+    );
     make_stale(&mut h);
     let texts = chip_texts(&h, &Tab::Properties);
-    assert!(texts.iter().any(|t| t == "\u{26A0} Needs regenerate"), "the open operation needs work: {texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "\u{26A0} Needs regenerate"),
+        "the open operation needs work: {texts:?}"
+    );
 }
 
 #[test]
@@ -344,7 +480,11 @@ fn a_fold_does_not_move_the_camera() {
     let after = h.state().state.cam;
     for cam in [folded, after] {
         assert_eq!(cam.target, before.target, "the orbit target stays");
-        assert_eq!((cam.yaw, cam.pitch, cam.dist), (before.yaw, before.pitch, before.dist), "the view stays");
+        assert_eq!(
+            (cam.yaw, cam.pitch, cam.dist),
+            (before.yaw, before.pitch, before.dist),
+            "the view stays"
+        );
     }
 }
 
@@ -355,13 +495,19 @@ fn add_op(h: &mut H, name: &str) {
 }
 
 fn add_op_with(h: &mut H, name: &str, tool: &str) {
-    let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == "Bore").expect("a Bore kind");
-    h.state_mut().state.pending.push_back(CommandKind::CreateOperation {
-        name: name.into(),
-        tool: tool.into(),
-        src: SrcRef::Stock,
-        params: crate::operations::quick_params(index),
-    });
+    let index = camcraft_app::operation::ALL_LABELS
+        .iter()
+        .position(|s| *s == "Bore")
+        .expect("a Bore kind");
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::CreateOperation {
+            name: name.into(),
+            tool: tool.into(),
+            src: SrcRef::Stock,
+            params: crate::operations::quick_params(index),
+        });
     h.run_steps(3);
 }
 
@@ -375,16 +521,25 @@ fn contour_tool(h: &H) -> String {
 fn a_never_generated_operation_shows_on_both_folded_chips() {
     let mut h = seeded();
     add_op(&mut h, "Bore9");
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Bore9".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Bore9".into()),
+    );
     for tab in [Tab::Browser, Tab::Properties] {
         assert!(h.state_mut().dock.fold(&tab));
     }
     h.run_steps(3);
     let browser = chip_texts(&h, &Tab::Browser);
-    let want = format!("\u{26A0} 1 refused \u{b7} 1 never generated \u{b7} {} warnings", seed_warnings(&h));
+    let want = format!(
+        "\u{26A0} 1 refused \u{b7} 1 never generated \u{b7} {} warnings",
+        seed_warnings(&h)
+    );
     assert!(browser.contains(&want), "Browser: {browser:?}");
     let props = chip_texts(&h, &Tab::Properties);
-    assert!(props.iter().any(|t| t == "\u{26A0} Never generated"), "Properties: {props:?}");
+    assert!(
+        props.iter().any(|t| t == "\u{26A0} Never generated"),
+        "Properties: {props:?}"
+    );
 }
 
 #[test]
@@ -392,16 +547,29 @@ fn a_blocked_operation_shows_on_both_folded_chips() {
     let mut h = seeded();
     // Deleting a tool entity by name leaves its operations without it.
     let tool = contour_tool(&h);
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName(tool));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::DeleteByName(tool));
     h.run_steps(3);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour1".into()),
+    );
     for tab in [Tab::Browser, Tab::Properties] {
         assert!(h.state_mut().dock.fold(&tab));
     }
     h.run_steps(3);
     let browser = chip_texts(&h, &Tab::Browser);
     let want = format!("\u{26A0} 1 refused \u{b7} {} warnings", seed_warnings(&h));
-    assert!(browser.contains(&want), "Browser: {browser:?} ({})", h.state().state.status);
+    assert!(
+        browser.contains(&want),
+        "Browser: {browser:?} ({})",
+        h.state().state.status
+    );
     let props = chip_texts(&h, &Tab::Properties);
-    assert!(props.iter().any(|t| t == "\u{26A0} Refused"), "Properties: {props:?}");
+    assert!(
+        props.iter().any(|t| t == "\u{26A0} Refused"),
+        "Properties: {props:?}"
+    );
 }

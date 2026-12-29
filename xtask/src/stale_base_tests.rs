@@ -17,11 +17,22 @@ fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["-c", "user.name=xtask test", "-c", "user.email=xtask@test.invalid", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=xtask test",
+            "-c",
+            "user.email=xtask@test.invalid",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .output()
         .expect("git runs");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -34,7 +45,10 @@ fn commit(r: &Repo, name: &str) -> String {
 
 /// `main` at `c1`; `origin/main` at `c3` (two commits ahead); `upstream/main` at `c1` (even).
 fn repo() -> Repo {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!("xtask-stale-base-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let r = Repo(dir);
@@ -54,7 +68,8 @@ fn gate_warns_when_local_main_is_behind_origin() {
     let w = stale_base::warnings(&r.0, "main");
     assert_eq!(w.len(), 1, "only origin/main is ahead: {w:?}");
     assert!(
-        w[0].contains("'main' is 2 commits behind 'origin/main'") && w[0].contains("--base origin/main"),
+        w[0].contains("'main' is 2 commits behind 'origin/main'")
+            && w[0].contains("--base origin/main"),
         "{w:?}"
     );
 

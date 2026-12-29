@@ -127,25 +127,34 @@ impl RestParams {
             self.allowance,
         ];
         if !all.into_iter().all(f64::is_finite) {
-            return Err(GenError::Invalid("rest machining parameters must be finite".into()));
+            return Err(GenError::Invalid(
+                "rest machining parameters must be finite".into(),
+            ));
         }
         // #2033: the previous tool is not read in `PreviousOperations` mode.
         let entered = self.source == RestSource::EnteredTool;
         if entered && self.previous_tool_diameter <= 0.0 {
-            return Err(GenError::Invalid("the previous tool diameter must be positive".into()));
+            return Err(GenError::Invalid(
+                "the previous tool diameter must be positive".into(),
+            ));
         }
         if entered
-            && (self.previous_corner_radius < 0.0 || self.previous_corner_radius > self.previous_tool_diameter * 0.5)
+            && (self.previous_corner_radius < 0.0
+                || self.previous_corner_radius > self.previous_tool_diameter * 0.5)
         {
             return Err(GenError::Invalid(
                 "the previous tool's corner radius must be between 0 and its radius".into(),
             ));
         }
         if entered && self.previous_stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("the previous stock to leave must not be negative".into()));
+            return Err(GenError::Invalid(
+                "the previous stock to leave must not be negative".into(),
+            ));
         }
         if self.allowance < 0.0 {
-            return Err(GenError::Invalid("the rest allowance must not be negative".into()));
+            return Err(GenError::Invalid(
+                "the rest allowance must not be negative".into(),
+            ));
         }
         Ok(())
     }
@@ -190,13 +199,27 @@ pub struct RestEntry {
 impl RestEntry {
     /// Nothing was cleared: the ordinary pocket entry is the one that runs.
     pub fn open() -> Self {
-        Self { scope: Region::empty(), occupied: Vec::new(), known: Vec::new(), missing: false, stale: false, unsupported: None }
+        Self {
+            scope: Region::empty(),
+            occupied: Vec::new(),
+            known: Vec::new(),
+            missing: false,
+            stale: false,
+            unsupported: None,
+        }
     }
 
     /// The entered previous tool's opening, trusted at every depth: `cleared` is empty of material inside `scope`.
     pub fn geometric(scope: &Region, cleared: &Region) -> Result<Self, GenError> {
         let material = scope.difference(cleared)?;
-        Ok(Self { scope: scope.clone(), occupied: vec![material.clone()], known: vec![material], missing: false, stale: false, unsupported: None })
+        Ok(Self {
+            scope: scope.clone(),
+            occupied: vec![material.clone()],
+            known: vec![material],
+            missing: false,
+            stale: false,
+            unsupported: None,
+        })
     }
 }
 
@@ -211,8 +234,13 @@ pub fn rest_plan(
     stock_to_leave: f64,
     rest: &RestParams,
 ) -> Result<RestPlan, GenError> {
-    if !(tool_diameter.is_finite() && stock_to_leave.is_finite()) || tool_diameter <= 0.0 || stock_to_leave < 0.0 {
-        return Err(GenError::Invalid("tool diameter must be positive and stock to leave not negative".into()));
+    if !(tool_diameter.is_finite() && stock_to_leave.is_finite())
+        || tool_diameter <= 0.0
+        || stock_to_leave < 0.0
+    {
+        return Err(GenError::Invalid(
+            "tool diameter must be positive and stock to leave not negative".into(),
+        ));
     }
     rest.validate(tool_diameter)?;
     if rest.source != RestSource::EnteredTool {
@@ -227,25 +255,45 @@ pub fn rest_plan(
         return Err(GenError::Invalid("pocket is narrower than the tool".into()));
     }
     // What this operation is to leave free of material.
-    let target = if stock_to_leave > 0.0 { region.offset(-stock_to_leave)? } else { region.clone() };
+    let target = if stock_to_leave > 0.0 {
+        region.offset(-stock_to_leave)?
+    } else {
+        region.clone()
+    };
     let big_r = rest.previous_tool_diameter * 0.5;
     let previous_center = region.offset(-(big_r + rest.previous_stock_to_leave))?;
     if previous_center.is_empty() {
         // Nothing was cleared: the whole pocket is rest material, and
         // the center area is the pocket's own, untouched.
-        return Ok(RestPlan { rest: target, center: own_center.clone(), own_center, previous_fits: false, entry: RestEntry::open() });
+        return Ok(RestPlan {
+            rest: target,
+            center: own_center.clone(),
+            own_center,
+            previous_fits: false,
+            entry: RestEntry::open(),
+        });
     }
     // The opening, read small: the flat of the previous tool, less the
     // margin, swept from its legal centers.
     let sweep = big_r - rest.previous_corner_radius - REST_MARGIN;
-    let cleared = if sweep > 0.0 { previous_center.offset(sweep)? } else { previous_center };
+    let cleared = if sweep > 0.0 {
+        previous_center.offset(sweep)?
+    } else {
+        previous_center
+    };
     let raw = target.difference(&cleared)?;
     // Drop the film (an opening by half its width), then grow by the
     // allowance; never past the target.
     let half = REST_FILM * 0.5;
     let core = raw.offset(-half)?;
     if core.is_empty() {
-        return Ok(RestPlan { rest: Region::empty(), center: Region::empty(), own_center: Region::empty(), previous_fits: true, entry: RestEntry::open() });
+        return Ok(RestPlan {
+            rest: Region::empty(),
+            center: Region::empty(),
+            own_center: Region::empty(),
+            previous_fits: true,
+            entry: RestEntry::open(),
+        });
     }
     let rest_area = core.offset(half + rest.allowance)?.intersect(&target)?;
     // Centers from which the tool touches the rest area, kept inside the
@@ -254,7 +302,13 @@ pub fn rest_plan(
     let center = rest_area.offset(r + REST_REACH)?.intersect(&own_center)?;
     // The opening is the stock the entry may plunge in, at every depth: the entered tool is trusted to have cut this pocket to the same floor (#2032).
     let entry = RestEntry::geometric(&target, &cleared)?;
-    Ok(RestPlan { rest: rest_area, center, own_center, previous_fits: true, entry })
+    Ok(RestPlan {
+        rest: rest_area,
+        center,
+        own_center,
+        previous_fits: true,
+        entry,
+    })
 }
 
 /// Pocket `region` with the tool of `p`, cutting only what the previous
@@ -269,7 +323,11 @@ pub fn rest_plan(
 /// `Adaptive` (its entry and engagement
 /// plan assume a full pocket; not built for rest areas yet); nothing
 /// left to cut; rest material this tool cannot reach either.
-pub fn rest_pocket(region: &Region, p: &PocketParams, rest: &RestParams) -> Result<Toolpath, GenError> {
+pub fn rest_pocket(
+    region: &Region,
+    p: &PocketParams,
+    rest: &RestParams,
+) -> Result<Toolpath, GenError> {
     rest_pocket_guarded(region, p, rest, super::rest_entry::Guards::ALL)
 }
 
@@ -291,7 +349,14 @@ pub fn rest_pocket_with_relief(
     rest: &RestParams,
     relief: &CornerRelief,
 ) -> Result<Toolpath, GenError> {
-    rest_pocket_inner(region, p, rest, None, relief, super::rest_entry::Guards::ALL)
+    rest_pocket_inner(
+        region,
+        p,
+        rest,
+        None,
+        relief,
+        super::rest_entry::Guards::ALL,
+    )
 }
 
 /// [`rest_pocket_with_relief`] keeping the full tool clear of `avoid` (#3345).
@@ -302,7 +367,14 @@ pub fn rest_pocket_avoid_with_relief(
     avoid: &AvoidSpec,
     relief: &CornerRelief,
 ) -> Result<Toolpath, GenError> {
-    rest_pocket_inner(region, p, rest, Some(avoid), relief, super::rest_entry::Guards::ALL)
+    rest_pocket_inner(
+        region,
+        p,
+        rest,
+        Some(avoid),
+        relief,
+        super::rest_entry::Guards::ALL,
+    )
 }
 
 fn rest_pocket_inner(
@@ -315,7 +387,10 @@ fn rest_pocket_inner(
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     relief.validate()?;
-    let p = &PocketParams { strategy: rest_strategy(p.strategy)?, ..*p };
+    let p = &PocketParams {
+        strategy: rest_strategy(p.strategy)?,
+        ..*p
+    };
     let plan = rest_plan(region, p.tool_diameter, p.stock_to_leave, rest)?;
     if plan.rest.is_empty() {
         return Err(GenError::Empty(format!(
@@ -342,7 +417,9 @@ fn rest_pocket_inner(
     if guards == super::rest_entry::Guards::ALL {
         emit_rest_avoid(region, p, &plan, notes, relief, avoid)
     } else {
-        super::pocket_avoid_level::emit_rest_avoid_guarded(region, p, &plan, notes, relief, avoid, guards)
+        super::pocket_avoid_level::emit_rest_avoid_guarded(
+            region, p, &plan, notes, relief, avoid, guards,
+        )
     }
 }
 

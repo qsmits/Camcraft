@@ -28,8 +28,10 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, History, ImportModel, LoadMachine, SetFixtureFixed, SetStock, TagFixture};
-use camcraft_app::geometry::{cube, IDENTITY_Q, Mesh, Point3, Triangle};
+use camcraft_app::commands::{
+    AddTool, History, ImportModel, LoadMachine, SetFixtureFixed, SetStock, TagFixture,
+};
+use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, cube};
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, SrcRef};
@@ -44,10 +46,29 @@ fn mill_turn() -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         axes: vec![
-            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "C".into(), rotary: true, axis: Some([0.0, 0.0, 1.0]), feed: Some(6000.0), rapid: Some(12000.0), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Z".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "C".into(),
+                rotary: true,
+                axis: Some([0.0, 0.0, 1.0]),
+                feed: Some(6000.0),
+                rapid: Some(12000.0),
+                ..Default::default()
+            },
         ],
         ..Default::default()
     }
@@ -56,7 +77,14 @@ fn mill_turn() -> Machine {
 /// The turned bar standing on the spindle (c_axis_live's): wall r6,
 /// shoulder, neck r5.
 fn bar() -> Vec<Triangle> {
-    const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+    const MERIDIAN: [(f64, f64); 6] = [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, -2.0),
+        (5.0, 2.0),
+        (5.0, 16.0),
+        (0.0, 16.0),
+    ];
     let pt = |rho: f64, s: f64, j: usize| {
         let th = TAU * j as f64 / 16.0;
         Point3::new(rho * th.cos(), rho * th.sin(), s)
@@ -84,13 +112,40 @@ fn bar() -> Vec<Triangle> {
 fn world() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let loc = Location { pos: Point3::new(0.0, 0.0, -16.0), rot: IDENTITY_Q };
-    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
-    h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn())).expect("machine"));
-    assert_eq!(camcraft_app::machine::kind_of_setup(&world, None), camcraft_app::machine::Kind::MillTurn);
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, -16.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Cylinder {
+                diameter: 12.4,
+                height: 32.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(bar())),
+    );
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn())).expect("machine"),
+    );
+    assert_eq!(
+        camcraft_app::machine::kind_of_setup(&world, None),
+        camcraft_app::machine::Kind::MillTurn
+    );
     (world, h)
 }
 
@@ -132,18 +187,28 @@ fn contour() -> Operation {
 /// A fixed steady, a 4 mm cube about `at` (the machine frame).
 fn steady(world: &World, h: &mut History, at: Point3) {
     let e = model::spawn(world, "Steady1");
-    let (lo, hi) = (Point3::new(at.x - 2.0, at.y - 2.0, at.z - 2.0), Point3::new(at.x + 2.0, at.y + 2.0, at.z + 2.0));
+    let (lo, hi) = (
+        Point3::new(at.x - 2.0, at.y - 2.0, at.z - 2.0),
+        Point3::new(at.x + 2.0, at.y + 2.0, at.z + 2.0),
+    );
     model::set_facets(world, &e, cube(lo, hi).facets.to_vec().into());
     model::set_rev(world, &e, 1);
-    h.execute(world, TagFixture::new(world, "Steady1", None).expect("tagged"));
-    h.execute(world, SetFixtureFixed::new(world, "Steady1", true).expect("declared fixed"));
+    h.execute(
+        world,
+        TagFixture::new(world, "Steady1", None).expect("tagged"),
+    );
+    h.execute(
+        world,
+        SetFixtureFixed::new(world, "Steady1", true).expect("declared fixed"),
+    );
 }
 
 /// The bare contour: it posts the first rapid clear, and the radius and
 /// the height of the point that rapid goes to.
 fn first_point() -> (Toolpath, f64, f64) {
     let (world, _) = world();
-    let (path, _) = operation::generate(&world, &contour(), "C wrap").unwrap_or_else(|e| panic!("the bare contour is clear: {e}"));
+    let (path, _) = operation::generate(&world, &contour(), "C wrap")
+        .unwrap_or_else(|e| panic!("the bare contour is clear: {e}"));
     let m = path.moves[0];
     assert!(m.rotary.is_some(), "the path states the spindle C: {m:?}");
     (path, m.to.x.hypot(m.to.y), m.to.z)
@@ -156,9 +221,15 @@ fn a_steady_on_the_station_line_refuses_the_rotary_contour_by_name() {
     // On the +X station, 150 mm out past the first point, at its height:
     // the rapid from the turret's index position passes through it.
     steady(&world, &mut h, Point3::new(r + 150.0, 0.0, z));
-    let err = operation::generate(&world, &contour(), "C wrap").map(|_| ()).expect_err("the steady holds the contour");
+    let err = operation::generate(&world, &contour(), "C wrap")
+        .map(|_| ())
+        .expect_err("the steady holds the contour");
     let err = err.to_string();
-    for text in ["Rotary Contour: the first rapid comes from the turret's index position", "a fixed fixture", "raise the clearance height"] {
+    for text in [
+        "Rotary Contour: the first rapid comes from the turret's index position",
+        "a fixed fixture",
+        "raise the clearance height",
+    ] {
         assert!(err.contains(text), "{text}: {err}");
     }
 }
@@ -170,7 +241,8 @@ fn the_same_steady_opposite_the_station_stays_clear() {
     // Fixed steel never turns: at -X it stands off the +X station at
     // every C (read revolved, it would refuse).
     steady(&world, &mut h, Point3::new(-(r + 150.0), 0.0, z));
-    let (path, _) = operation::generate(&world, &contour(), "C wrap").unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
+    let (path, _) = operation::generate(&world, &contour(), "C wrap")
+        .unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
     assert_eq!(path.moves, bare.moves, "the steady changes no move");
 }
 
@@ -180,10 +252,16 @@ fn the_same_steady_opposite_the_station_stays_clear() {
 /// declared fixed, so it turns with the part.
 fn chuck(world: &World, h: &mut History, at: Point3) {
     let e = model::spawn(world, "Chuck1");
-    let (lo, hi) = (Point3::new(at.x - 2.0, at.y - 2.0, at.z - 2.0), Point3::new(at.x + 2.0, at.y + 2.0, at.z + 2.0));
+    let (lo, hi) = (
+        Point3::new(at.x - 2.0, at.y - 2.0, at.z - 2.0),
+        Point3::new(at.x + 2.0, at.y + 2.0, at.z + 2.0),
+    );
     model::set_facets(world, &e, cube(lo, hi).facets.to_vec().into());
     model::set_rev(world, &e, 1);
-    h.execute(world, TagFixture::new(world, "Chuck1", None).expect("tagged"));
+    h.execute(
+        world,
+        TagFixture::new(world, "Chuck1", None).expect("tagged"),
+    );
 }
 
 /// The Rotary Offset twin of [`contour`]: same bar, ball mill and heights.
@@ -212,13 +290,17 @@ fn offset() -> Operation {
         stated_axis: None,
         picks: Default::default(),
     };
-    Operation { params, ..contour() }
+    Operation {
+        params,
+        ..contour()
+    }
 }
 
 /// The bare op's first rapid: its path, and the radius and height it goes to.
 fn first_point_of(op: &Operation) -> (Toolpath, f64, f64) {
     let (world, _) = world();
-    let (path, _) = operation::generate(&world, op, "C wrap").unwrap_or_else(|e| panic!("the bare op is clear: {e}"));
+    let (path, _) = operation::generate(&world, op, "C wrap")
+        .unwrap_or_else(|e| panic!("the bare op is clear: {e}"));
     let m = path.moves[0];
     assert!(m.rotary.is_some(), "the path states the spindle C: {m:?}");
     (path, m.to.x.hypot(m.to.y), m.to.z)
@@ -240,9 +322,19 @@ fn a_chuck_in_the_band_refuses_the_rotary_contour_by_name() {
     // the band the rapid sweeps from the index position. The chuck turns
     // with C, so it is read in the part frame, where the first point stands.
     let to = bare.moves[0].to;
-    chuck(&world, &mut h, Point3::new(to.x * (r + 150.0) / r, to.y * (r + 150.0) / r, z));
-    let err = operation::generate(&world, &contour(), "C wrap").map(|_| ()).expect_err("the chuck holds the contour");
-    assert_refused_by(&err.to_string(), "Rotary Contour", "a fixture that turns with the part (a chuck)");
+    chuck(
+        &world,
+        &mut h,
+        Point3::new(to.x * (r + 150.0) / r, to.y * (r + 150.0) / r, z),
+    );
+    let err = operation::generate(&world, &contour(), "C wrap")
+        .map(|_| ())
+        .expect_err("the chuck holds the contour");
+    assert_refused_by(
+        &err.to_string(),
+        "Rotary Contour",
+        "a fixture that turns with the part (a chuck)",
+    );
 }
 
 #[test]
@@ -252,8 +344,13 @@ fn the_same_chuck_below_the_band_stays_clear() {
     // The same radial spot, 60 mm under the first point: below the band,
     // which runs from the tool's lowest point up.
     let to = bare.moves[0].to;
-    chuck(&world, &mut h, Point3::new(to.x * (r + 150.0) / r, to.y * (r + 150.0) / r, z - 60.0));
-    let (path, _) = operation::generate(&world, &contour(), "C wrap").unwrap_or_else(|e| panic!("below the band the rapid is clear: {e}"));
+    chuck(
+        &world,
+        &mut h,
+        Point3::new(to.x * (r + 150.0) / r, to.y * (r + 150.0) / r, z - 60.0),
+    );
+    let (path, _) = operation::generate(&world, &contour(), "C wrap")
+        .unwrap_or_else(|e| panic!("below the band the rapid is clear: {e}"));
     assert_eq!(path.moves, bare.moves, "the chuck changes no move");
 }
 
@@ -262,7 +359,9 @@ fn a_steady_on_the_station_line_refuses_the_rotary_offset_by_name() {
     let (_, r, z) = first_point_of(&offset());
     let (world, mut h) = world();
     steady(&world, &mut h, Point3::new(r + 150.0, 0.0, z));
-    let err = operation::generate(&world, &offset(), "C wrap").map(|_| ()).expect_err("the steady holds the offset");
+    let err = operation::generate(&world, &offset(), "C wrap")
+        .map(|_| ())
+        .expect_err("the steady holds the offset");
     assert_refused_by(&err.to_string(), "Rotary Offset", "a fixed fixture");
 }
 
@@ -271,6 +370,7 @@ fn the_same_steady_opposite_the_station_leaves_the_rotary_offset_clear() {
     let (bare, r, z) = first_point_of(&offset());
     let (world, mut h) = world();
     steady(&world, &mut h, Point3::new(-(r + 150.0), 0.0, z));
-    let (path, _) = operation::generate(&world, &offset(), "C wrap").unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
+    let (path, _) = operation::generate(&world, &offset(), "C wrap")
+        .unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
     assert_eq!(path.moves, bare.moves, "the steady changes no move");
 }

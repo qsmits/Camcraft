@@ -34,21 +34,38 @@ pub enum OutlineError {
     EndsBelowGauge { gap: f64 },
     /// At `above_nose` mm above the nose face the outline has radius `r`,
     /// inside the Ø`bore_d` bore the holder clamps.
-    InsideBore { above_nose: f64, r: f64, bore_d: f64 },
+    InsideBore {
+        above_nose: f64,
+        r: f64,
+        bore_d: f64,
+    },
 }
 
 impl core::fmt::Display for OutlineError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NoPort(p) => write!(f, "the holder has no port '{p}' to measure its nose face from"),
+            Self::NoPort(p) => write!(
+                f,
+                "the holder has no port '{p}' to measure its nose face from"
+            ),
             Self::Body(e) => write!(f, "{e}"),
             Self::StartsAboveNose { gap } => {
-                write!(f, "the outline starts {gap:.3} mm above the nose face - it must cover the holder from its nose")
+                write!(
+                    f,
+                    "the outline starts {gap:.3} mm above the nose face - it must cover the holder from its nose"
+                )
             }
             Self::EndsBelowGauge { gap } => {
-                write!(f, "the outline ends {gap:.3} mm below the gauge line - it must cover the holder up to the gauge line")
+                write!(
+                    f,
+                    "the outline ends {gap:.3} mm below the gauge line - it must cover the holder up to the gauge line"
+                )
             }
-            Self::InsideBore { above_nose, r, bore_d } => write!(
+            Self::InsideBore {
+                above_nose,
+                r,
+                bore_d,
+            } => write!(
                 f,
                 "the outline at {above_nose:.3} mm above the nose face has a radius of {r:.3} mm, inside the Ø{bore_d} mm bore it clamps"
             ),
@@ -97,7 +114,9 @@ impl ComponentGeometry {
     /// segments either side of it carry the radius at that height. A
     /// segment at one constant radius is checked like any other.
     pub fn holder_steel(&self, kind: &ComponentKind, port: &str) -> Result<(), OutlineError> {
-        let (Some(bore_d), Some(frame), Some(body)) = (clamped_d(kind), self.port(port), self.body()) else {
+        let (Some(bore_d), Some(frame), Some(body)) =
+            (clamped_d(kind), self.port(port), self.body())
+        else {
             return Ok(());
         };
         let (nose, base) = (frame.origin()[2], body.base());
@@ -106,10 +125,14 @@ impl ComponentGeometry {
             return Ok(());
         };
         if first.0 + base > nose + TOL {
-            return Err(OutlineError::StartsAboveNose { gap: first.0 + base - nose });
+            return Err(OutlineError::StartsAboveNose {
+                gap: first.0 + base - nose,
+            });
         }
         if last.0 + base < -TOL {
-            return Err(OutlineError::EndsBelowGauge { gap: -(last.0 + base) });
+            return Err(OutlineError::EndsBelowGauge {
+                gap: -(last.0 + base),
+            });
         }
         let (lo, hi) = (nose - base, -base);
         let bore_r = bore_d * 0.5;
@@ -125,7 +148,11 @@ impl ComponentGeometry {
             for z in [z0, z1] {
                 let r = r_at(a, b, z);
                 if r <= bore_r {
-                    return Err(OutlineError::InsideBore { above_nose: z - lo, r, bore_d });
+                    return Err(OutlineError::InsideBore {
+                        above_nose: z - lo,
+                        r,
+                        bore_d,
+                    });
                 }
             }
         }
@@ -138,11 +165,22 @@ impl ComponentGeometry {
     /// point stay. Refused by name: a port `port` the holder does not
     /// have, points that are no outline, and the steel law
     /// ([`Self::holder_steel`]).
-    pub fn with_holder_outline(&self, kind: &ComponentKind, port: &str, points: Vec<SpunPoint>) -> Result<Self, OutlineError> {
-        let nose = self.port(port).ok_or_else(|| OutlineError::NoPort(port.to_owned()))?.origin()[2];
+    pub fn with_holder_outline(
+        &self,
+        kind: &ComponentKind,
+        port: &str,
+        points: Vec<SpunPoint>,
+    ) -> Result<Self, OutlineError> {
+        let nose = self
+            .port(port)
+            .ok_or_else(|| OutlineError::NoPort(port.to_owned()))?
+            .origin()[2];
         let base = self.body().map_or(nose, ComponentBody::base);
         let body = ComponentBody::new(points, base).map_err(OutlineError::Body)?;
-        let out = Self { body: Some(body), ..self.clone() };
+        let out = Self {
+            body: Some(body),
+            ..self.clone()
+        };
         out.holder_steel(kind, port)?;
         Ok(out)
     }

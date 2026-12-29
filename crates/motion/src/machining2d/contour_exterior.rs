@@ -113,8 +113,10 @@ mod tests {
     }
 
     fn unit_hull() -> Region {
-        Region::new(vec![Loop::new(rect_ring(0.0, 0.0, 10.0, 10.0)).expect("loop")])
-            .expect("hull")
+        Region::new(vec![
+            Loop::new(rect_ring(0.0, 0.0, 10.0, 10.0)).expect("loop"),
+        ])
+        .expect("hull")
     }
 
     #[test]
@@ -183,11 +185,21 @@ mod tests {
         )];
         let (profile, _) = derive_extruded_from_facets(&thin, ExtrudeAxis::Z)
             .expect("razor-thin triangle passes profile hull derivation");
-        let pts: Vec<Point2> = profile.points.iter().map(|p| Point2::new(p.u, p.v)).collect();
+        let pts: Vec<Point2> = profile
+            .points
+            .iter()
+            .map(|p| Point2::new(p.u, p.v))
+            .collect();
         let normalized = Region::new(vec![Loop::new(pts).expect("loop")]).expect("region");
-        assert!(normalized.is_empty(), "quantization collapses thin hull to empty");
+        assert!(
+            normalized.is_empty(),
+            "quantization collapses thin hull to empty"
+        );
 
-        assert!(bound(&thin).is_none(), "empty normalized hull must return None");
+        assert!(
+            bound(&thin).is_none(),
+            "empty normalized hull must return None"
+        );
     }
 
     #[test]
@@ -200,13 +212,16 @@ mod tests {
         let ring = rect_ring(-20.0, -20.0, 120.0, 20.0);
         let zs = [8.0, 5.0, 2.0];
         let mut notes = Vec::new();
-        let lad = ladder_picked(&[ring], &thin, &[], &zs, 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
+        let lad = ladder_picked(&[ring], &thin, &[], &zs, 10.0, 3.0, 0.0, &mut notes)
+            .expect("not cancelled");
         assert!(
             lad.unread.first().and_then(|u| u.as_ref()).is_some(),
             "section check must run and catch the open thin triangle: {lad:?}, {notes:?}"
         );
         assert!(
-            notes.iter().all(|n| !n.contains("solid below") && !n.contains("meets the part")),
+            notes
+                .iter()
+                .all(|n| !n.contains("solid below") && !n.contains("meets the part")),
             "unread section must not report solid material: {notes:?}"
         );
     }

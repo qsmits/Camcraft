@@ -21,7 +21,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::{move_extremes, say, slowest_axis, Machine, MachineCheck};
+use super::{Machine, MachineCheck, move_extremes, say, slowest_axis};
 use crate::model;
 use crate::operation::Family;
 
@@ -31,7 +31,12 @@ use crate::operation::Family;
 fn cuts_plasma(op: &crate::schema::Operation) -> bool {
     match op.params.kind().info().family() {
         Family::Plasma => true,
-        Family::Mill | Family::Turn | Family::WireEdm | Family::Sinker | Family::Waterjet | Family::Laser => false,
+        Family::Mill
+        | Family::Turn
+        | Family::WireEdm
+        | Family::Sinker
+        | Family::Waterjet
+        | Family::Laser => false,
     }
 }
 
@@ -66,12 +71,20 @@ pub(super) fn check_plasma_ops(
             }
         }
         if names.len() > slots {
-            say(&mut out, format!("program calls {} tools, {} carries {slots} torch", names.len(), machine.model));
+            say(
+                &mut out,
+                format!(
+                    "program calls {} tools, {} carries {slots} torch",
+                    names.len(),
+                    machine.model
+                ),
+            );
         }
     }
 
     for (name, e) in ops {
-        let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        let op =
+            model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         if !cuts_plasma(&op) {
             let kind = op.params.kind();
             say(
@@ -98,32 +111,50 @@ pub(super) fn check_plasma_ops(
                 ),
             );
         }
-        let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        let cache =
+            model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
         let (_, origin) = crate::posting::wcs_context(world, op.setup.as_deref());
         // #4587: a path that marks with the marking head sends the
         // torch to each point minus the head's offset - the post's own
         // subtraction, judged here against the strokes. A machine that
         // states no head is refused by name: no offset is invented.
-        let marker = cache.path.plasma.as_ref().and_then(|p| p.marks.as_ref()).is_some_and(|m| m.head);
+        let marker = cache
+            .path
+            .plasma
+            .as_ref()
+            .and_then(|p| p.marks.as_ref())
+            .is_some_and(|m| m.head);
         let shift = match (marker, machine.marking_head) {
             (true, Some(h)) => [h.dx, h.dy],
             (true, None) => {
-                say(&mut out, format!(
-                    "{name}: the operation marks with the marking head, but {} states no marking head (tooling.marking_head: dx, dy, on_code, off_code)",
-                    machine.model
-                ));
+                say(
+                    &mut out,
+                    format!(
+                        "{name}: the operation marks with the marking head, but {} states no marking head (tooling.marking_head: dx, dy, on_code, off_code)",
+                        machine.model
+                    ),
+                );
                 [0.0, 0.0]
             }
             (false, _) => [0.0, 0.0],
         };
         let shifted = if marker && machine.marking_head.is_some() {
-            format!(" with the marking head offset ({:.3}, {:.3}) applied", shift[0], shift[1])
+            format!(
+                " with the marking head offset ({:.3}, {:.3}) applied",
+                shift[0], shift[1]
+            )
         } else {
             String::new()
         };
         for (i, mv) in cache.path.moves.iter().enumerate() {
             if mv.rotary.is_some() || mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a)) {
-                say(&mut out, format!("{name}: move {i} tilts or turns the tool - {} states no rotary axis", machine.model));
+                say(
+                    &mut out,
+                    format!(
+                        "{name}: move {i} tilts or turns the tool - {} states no rotary axis",
+                        machine.model
+                    ),
+                );
             }
             // Feed: the X/Y share of the move only - a Z component is
             // the lifter's, which the control drives, not the program.
@@ -132,10 +163,13 @@ pub(super) fn check_plasma_ops(
                 if let Some(ceil) = machine.feed_ceiling(d)
                     && feed > ceil
                 {
-                    say(&mut out, format!(
-                        "{name}: move {i} feeds {feed:.0} mm/min, {} tops out at {ceil:.0}",
-                        slowest_axis(&machine.axes, ceil)
-                    ));
+                    say(
+                        &mut out,
+                        format!(
+                            "{name}: move {i} feeds {feed:.0} mm/min, {} tops out at {ceil:.0}",
+                            slowest_axis(&machine.axes, ceil)
+                        ),
+                    );
                 }
             }
             for p in move_extremes(mv) {
@@ -144,10 +178,13 @@ pub(super) fn check_plasma_ops(
                     let Some((lo, hi)) = ax.travel else { continue };
                     let v = (w - origin[k]) * ax.direction.sign() - shift[k];
                     if v < lo || v > hi {
-                        say(&mut out, format!(
-                            "{name}: move {i} reaches {v:.3} in {}{shifted}, the stroke is {lo:.3}..{hi:.3}",
-                            ax.name
-                        ));
+                        say(
+                            &mut out,
+                            format!(
+                                "{name}: move {i} reaches {v:.3} in {}{shifted}, the stroke is {lo:.3}..{hi:.3}",
+                                ax.name
+                            ),
+                        );
                     }
                 }
             }

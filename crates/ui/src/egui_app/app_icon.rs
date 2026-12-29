@@ -27,7 +27,9 @@ fn decode_png(png: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
 
 /// The winit window icon; `None` (and a log line) when it cannot be made: the window opens without one.
 pub fn window_icon() -> Option<Icon> {
-    let made = decode().and_then(|(rgba, w, h)| Icon::from_rgba(rgba, w, h).map_err(|e| format!("logotype icon: {e}")));
+    let made = decode().and_then(|(rgba, w, h)| {
+        Icon::from_rgba(rgba, w, h).map_err(|e| format!("logotype icon: {e}"))
+    });
     match made {
         Ok(i) => Some(i),
         Err(e) => {
@@ -40,7 +42,9 @@ pub fn window_icon() -> Option<Icon> {
 /// The 256 px taskbar icon; `None` (and a log line) when it cannot be made.
 #[cfg(windows)]
 pub fn taskbar_icon() -> Option<Icon> {
-    let made = decode_png(PNG_256).and_then(|(rgba, w, h)| Icon::from_rgba(rgba, w, h).map_err(|e| format!("logotype icon: {e}")));
+    let made = decode_png(PNG_256).and_then(|(rgba, w, h)| {
+        Icon::from_rgba(rgba, w, h).map_err(|e| format!("logotype icon: {e}"))
+    });
     match made {
         Ok(i) => Some(i),
         Err(e) => {
@@ -55,7 +59,10 @@ pub fn taskbar_icon() -> Option<Icon> {
 pub fn with_icons(attrs: WindowAttributes) -> WindowAttributes {
     let attrs = attrs.with_window_icon(window_icon());
     #[cfg(windows)]
-    let attrs = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(attrs, taskbar_icon());
+    let attrs = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(
+        attrs,
+        taskbar_icon(),
+    );
     attrs
 }
 
@@ -73,7 +80,8 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn the_taskbar_icon_decodes_at_256_and_both_icons_reach_the_window_attributes() -> Result<(), String> {
+    fn the_taskbar_icon_decodes_at_256_and_both_icons_reach_the_window_attributes()
+    -> Result<(), String> {
         let (rgba, w, h) = super::decode_png(super::PNG_256)?;
         assert_eq!((w, h), (256, 256));
         assert_eq!(rgba.len(), 256 * 256 * 4);

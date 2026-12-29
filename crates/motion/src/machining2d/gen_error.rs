@@ -39,7 +39,11 @@ pub enum GenError {
     /// spot it names if any, both in the generator's frame. Displays as
     /// `Invalid` does.
     #[error("invalid machining parameters: {msg}")]
-    Ghosted { msg: String, at: Option<Point3>, ghost: Ghost },
+    Ghosted {
+        msg: String,
+        at: Option<Point3>,
+        ghost: Ghost,
+    },
     /// An [`Invalid`](GenError::Invalid) refusal that names the one field
     /// of the operation that the user corrects (#6442): `field` is the
     /// row's label on the operation page. Displays as `Invalid` does.
@@ -86,7 +90,10 @@ impl GenError {
     /// An invalid-parameters refusal that names the field to correct.
     #[must_use]
     pub fn invalid_field(msg: impl Into<String>, field: &'static str) -> Self {
-        GenError::Field { msg: msg.into(), field }
+        GenError::Field {
+            msg: msg.into(),
+            field,
+        }
     }
 
     /// The field of the operation page that this refusal names, if any.
@@ -194,7 +201,11 @@ impl GenError {
         match self {
             GenError::Invalid(m) => GenError::Invalid(f(m)),
             GenError::At { msg, at } => GenError::invalid_at(f(msg), at),
-            GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: f(msg), at, ghost },
+            GenError::Ghosted { msg, at, ghost } => GenError::Ghosted {
+                msg: f(msg),
+                at,
+                ghost,
+            },
             GenError::Field { msg, field } => GenError::Field { msg: f(msg), field },
             other => other,
         }
@@ -216,7 +227,9 @@ impl GenError {
         match self {
             GenError::At { msg, at } => GenError::invalid_at(msg, f(at)),
             GenError::Ghosted { msg, at, ghost } => {
-                let at = at.map(f).filter(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
+                let at = at
+                    .map(f)
+                    .filter(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
                 GenError::Ghosted { msg, at, ghost }
             }
             other => other,
@@ -240,12 +253,22 @@ mod tests {
     #[test]
     fn a_field_refusal_reads_like_an_invalid_one_and_keeps_its_field() {
         let f = GenError::invalid_field("the side is undecided", "Side");
-        assert_eq!(f.to_string(), GenError::Invalid("the side is undecided".into()).to_string());
+        assert_eq!(
+            f.to_string(),
+            GenError::Invalid("the side is undecided".into()).to_string()
+        );
         assert_eq!(f.field(), Some("Side"));
         assert_eq!(GenError::Invalid("x".into()).field(), None);
         let m = f.map_msg(|m| format!("{m}!"));
-        assert_eq!(m.field(), Some("Side"), "a sentence rewrite keeps the field");
-        assert_eq!(m.to_string(), "invalid machining parameters: the side is undecided!");
+        assert_eq!(
+            m.field(),
+            Some("Side"),
+            "a sentence rewrite keeps the field"
+        );
+        assert_eq!(
+            m.to_string(),
+            "invalid machining parameters: the side is undecided!"
+        );
         assert_eq!(m.location(), None);
     }
 
@@ -253,13 +276,15 @@ mod tests {
     fn a_non_finite_spot_is_dropped_never_shown() {
         let e = GenError::invalid_at("x", Point3::new(f64::NAN, 0.0, 0.0));
         assert_eq!(e, GenError::Invalid("x".into()));
-        let mapped = GenError::invalid_at("y", Point3::new(1.0, 1.0, 1.0)).map_location(|_| Point3::new(0.0, f64::INFINITY, 0.0));
+        let mapped = GenError::invalid_at("y", Point3::new(1.0, 1.0, 1.0))
+            .map_location(|_| Point3::new(0.0, f64::INFINITY, 0.0));
         assert_eq!(mapped, GenError::Invalid("y".into()));
     }
 
     #[test]
     fn the_spot_rides_the_frame_map_and_unlocated_refusals_pass() {
-        let e = GenError::invalid_at("z", Point3::new(1.0, 2.0, 3.0)).map_location(|p| Point3::new(p.x + 10.0, p.y, p.z));
+        let e = GenError::invalid_at("z", Point3::new(1.0, 2.0, 3.0))
+            .map_location(|p| Point3::new(p.x + 10.0, p.y, p.z));
         assert_eq!(e.location(), Some(Point3::new(11.0, 2.0, 3.0)));
         let empty = GenError::Empty("nothing".into()).map_location(|_| Point3::new(9.0, 9.0, 9.0));
         assert_eq!(empty, GenError::Empty("nothing".into()));
@@ -267,8 +292,16 @@ mod tests {
 
     fn built() -> crate::cl::Toolpath {
         use crate::cl::{Move, MoveKind};
-        let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, -1.0), Point3::new(5.0, 0.0, -1.0), Some(500.0));
-        crate::cl::Toolpath { moves: vec![m], ..Default::default() }
+        let m = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, -1.0),
+            Point3::new(5.0, 0.0, -1.0),
+            Some(500.0),
+        );
+        crate::cl::Toolpath {
+            moves: vec![m],
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -278,24 +311,35 @@ mod tests {
         assert_eq!(g.to_string(), plain.to_string());
         assert_eq!(g.ghost().map(Ghost::len), Some(1));
         assert_eq!(g.location(), None);
-        assert!(format!("{g:?}").contains("Ghost(1 moves)"), "Debug names the size, never the path: {g:?}");
+        assert!(
+            format!("{g:?}").contains("Ghost(1 moves)"),
+            "Debug names the size, never the path: {g:?}"
+        );
         // A located refusal keeps its spot beside the ghost.
         let at = GenError::invalid_at("y", Point3::new(1.0, 2.0, 3.0)).with_ghost(&built());
         assert_eq!(at.location(), Some(Point3::new(1.0, 2.0, 3.0)));
         assert!(at.ghost().is_some());
         // Nothing to show: the refusal stays as it was.
-        assert_eq!(GenError::Invalid("z".into()).with_ghost(&crate::cl::Toolpath::default()), GenError::Invalid("z".into()));
-        assert_eq!(GenError::Empty("e".into()).with_ghost(&built()), GenError::Empty("e".into()));
+        assert_eq!(
+            GenError::Invalid("z".into()).with_ghost(&crate::cl::Toolpath::default()),
+            GenError::Invalid("z".into())
+        );
+        assert_eq!(
+            GenError::Empty("e".into()).with_ghost(&built()),
+            GenError::Empty("e".into())
+        );
     }
 
     #[test]
     fn the_ghost_rides_the_frame_and_the_sentence_rewrites_keep_it() {
         let g = GenError::invalid_at("w", Point3::new(1.0, 0.0, 0.0)).with_ghost(&built());
-        let g = g.map_location(|p| Point3::new(p.x + 10.0, p.y, p.z)).map_ghost(|t| {
-            let mut t = t.clone();
-            t.moves[0].to.x += 10.0;
-            t
-        });
+        let g = g
+            .map_location(|p| Point3::new(p.x + 10.0, p.y, p.z))
+            .map_ghost(|t| {
+                let mut t = t.clone();
+                t.moves[0].to.x += 10.0;
+                t
+            });
         assert_eq!(g.location(), Some(Point3::new(11.0, 0.0, 0.0)));
         assert_eq!(g.ghost().map(|h| h.moves()[0].to.x), Some(15.0));
         let g = g.map_msg(|m| format!("{m} (why)"));
@@ -303,7 +347,10 @@ mod tests {
         assert!(g.ghost().is_some(), "a rewrite keeps the ghost");
         // A frame that leaves nothing finite drops the ghost, keeps the spot.
         let dropped = g.map_ghost(|_| crate::cl::Toolpath::default());
-        assert_eq!(dropped, GenError::invalid_at("w (why)", Point3::new(11.0, 0.0, 0.0)));
+        assert_eq!(
+            dropped,
+            GenError::invalid_at("w (why)", Point3::new(11.0, 0.0, 0.0))
+        );
     }
 
     #[test]
@@ -311,18 +358,36 @@ mod tests {
         // #1015: the inner leg refused with its own ghost; the outer
         // generator's moves go in front, the words and spot stay.
         use crate::cl::{Move, MoveKind};
-        let outer = [Move::new(MoveKind::Rapid, Point3::new(-5.0, 0.0, 9.0), Point3::new(0.0, 0.0, -1.0), None)];
+        let outer = [Move::new(
+            MoveKind::Rapid,
+            Point3::new(-5.0, 0.0, 9.0),
+            Point3::new(0.0, 0.0, -1.0),
+            None,
+        )];
         let inner = GenError::invalid_at("inner", Point3::new(5.0, 0.0, -1.0)).with_ghost(&built());
         let g = inner.after_moves(&outer);
         assert_eq!(g.to_string(), "invalid machining parameters: inner");
         assert_eq!(g.location(), Some(Point3::new(5.0, 0.0, -1.0)));
-        let xs: Vec<f64> = g.ghost().map(|h| h.moves().iter().map(|m| m.to.x).collect()).unwrap_or_default();
+        let xs: Vec<f64> = g
+            .ghost()
+            .map(|h| h.moves().iter().map(|m| m.to.x).collect())
+            .unwrap_or_default();
         assert_eq!(xs, vec![0.0, 5.0], "outer first, then the inner ghost");
         // An inner refusal with no ghost takes the outer moves as one.
         let plain = GenError::Invalid("p".into()).after_moves(&outer);
         assert_eq!(plain.ghost().map(Ghost::len), Some(1));
         // Nothing outer: the inner ghost stands; other kinds pass.
-        assert_eq!(GenError::Invalid("q".into()).with_ghost(&built()).after_moves(&[]).ghost().map(Ghost::len), Some(1));
-        assert_eq!(GenError::Empty("e".into()).after_moves(&outer), GenError::Empty("e".into()));
+        assert_eq!(
+            GenError::Invalid("q".into())
+                .with_ghost(&built())
+                .after_moves(&[])
+                .ghost()
+                .map(Ghost::len),
+            Some(1)
+        );
+        assert_eq!(
+            GenError::Empty("e".into()).after_moves(&outer),
+            GenError::Empty("e".into())
+        );
     }
 }

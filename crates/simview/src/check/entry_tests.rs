@@ -6,12 +6,28 @@
 use super::*;
 
 fn down(x: f64, z0: f64, z1: f64) -> Move {
-    Move::new(MoveKind::Feed, Point3::new(x, 0.0, z0), Point3::new(x, 0.0, z1), Some(300.0))
+    Move::new(
+        MoveKind::Feed,
+        Point3::new(x, 0.0, z0),
+        Point3::new(x, 0.0, z1),
+        Some(300.0),
+    )
 }
 
 fn open_hole(e: &mut Entry) {
-    let stock = Standing { surface: Some(20.0), clear_from: 20.0 };
-    e.hole = Some(Hole { stock, from: 20.0, min_z: 10.0, resolved: false, under_res: None, open: None, harmless: false });
+    let stock = Standing {
+        surface: Some(20.0),
+        clear_from: 20.0,
+    };
+    e.hole = Some(Hole {
+        stock,
+        from: 20.0,
+        min_z: 10.0,
+        resolved: false,
+        under_res: None,
+        open: None,
+        harmless: false,
+    });
 }
 
 #[test]

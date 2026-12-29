@@ -18,10 +18,10 @@
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 
+use super::Voice;
 use super::arclen::ArcRing;
 use super::ring::{dist, longest_mid};
 use super::tabs::{AutoTabs, Gap, MAX_TABS, MIN_RUN};
-use super::Voice;
 
 /// A vertex of the part contour that turns the cut by this many degrees
 /// or more is a sharp corner: no automatic tab lies on it. A curve drawn
@@ -37,7 +37,10 @@ pub fn sharp_corners(pts: &[Point2]) -> Vec<Point2> {
     let mut out = Vec::new();
     for i in 0..n {
         let (p, v, q) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
-        let (a, b) = (Point2::new(v.x - p.x, v.y - p.y), Point2::new(q.x - v.x, q.y - v.y));
+        let (a, b) = (
+            Point2::new(v.x - p.x, v.y - p.y),
+            Point2::new(q.x - v.x, q.y - v.y),
+        );
         let (la, lb) = (a.x.hypot(a.y), b.x.hypot(b.y));
         if la <= 1e-9 || lb <= 1e-9 {
             continue;
@@ -66,7 +69,9 @@ pub(super) fn place(
     let a = ArcRing::new(ring);
     let len = a.len;
     if ring.len() < 3 || !(len.is_finite() && len > 0.0) {
-        return Err(v.invalid(format!("{label} has no length - automatic tabs have nothing to lie on")));
+        return Err(v.invalid(format!(
+            "{label} has no length - automatic tabs have nothing to lie on"
+        )));
     }
     let (n, bound) = match ask {
         AutoTabs::Count(n) => (n, None),
@@ -106,8 +111,11 @@ pub(super) fn place(
 /// edge. One gap leaves the whole ring less its width.
 #[must_use]
 pub(super) fn longest_stretch(auto: &[Gap], manual: &[Gap], len: f64) -> f64 {
-    let mut at: Vec<(f64, f64)> =
-        auto.iter().chain(manual).map(|g| (((g.lo + g.hi) * 0.5).rem_euclid(len), g.half)).collect();
+    let mut at: Vec<(f64, f64)> = auto
+        .iter()
+        .chain(manual)
+        .map(|g| (((g.lo + g.hi) * 0.5).rem_euclid(len), g.half))
+        .collect();
     at.sort_by(|x, y| x.0.total_cmp(&y.0));
     let mut longest: f64 = 0.0;
     for (i, &(c, half)) in at.iter().enumerate() {
@@ -150,7 +158,10 @@ fn spread(
     // stays half a gap and one kerf width from the corner itself, in a
     // straight line. A manual tab: by arc length, (middle, half width).
     let corners = sharp_corners(edge);
-    let keep: Vec<(f64, f64)> = manual.iter().map(|g| ((g.lo + g.hi) * 0.5, g.half + MIN_RUN)).collect();
+    let keep: Vec<(f64, f64)> = manual
+        .iter()
+        .map(|g| ((g.lo + g.hi) * 0.5, g.half + MIN_RUN))
+        .collect();
     let blocked = |c: f64| {
         let mid = a.at(c);
         corners.iter().any(|q| dist(mid, *q) < h + 2.0 * r)
@@ -184,7 +195,14 @@ fn spread(
             )));
         };
         let c = c.rem_euclid(len);
-        out.push(Gap { no: i as usize + 1, auto: true, lo: c - h, hi: c + h, mid: a.at(c), half: h });
+        out.push(Gap {
+            no: i as usize + 1,
+            auto: true,
+            lo: c - h,
+            hi: c + h,
+            mid: a.at(c),
+            half: h,
+        });
     }
     Ok(out)
 }

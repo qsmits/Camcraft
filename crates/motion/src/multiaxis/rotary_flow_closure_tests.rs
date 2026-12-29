@@ -18,8 +18,15 @@ fn side(i: usize) -> String {
 fn a_run_inside_the_step_is_left_byte_for_byte() {
     // The identity the shipped programs rest on: a chain whose
     // consecutive points already wind inside the step is untouched.
-    let ax = Axis { origin: p(0.0, 0.0, 0.0), dir: p(1.0, 0.0, 0.0) };
-    let mut chains = vec![vec![p(-16.0, 6.0, 0.0), p(-15.0, 5.5, 0.5), p(-14.0, 5.0, 0.9)]];
+    let ax = Axis {
+        origin: p(0.0, 0.0, 0.0),
+        dir: p(1.0, 0.0, 0.0),
+    };
+    let mut chains = vec![vec![
+        p(-16.0, 6.0, 0.0),
+        p(-15.0, 5.5, 0.5),
+        p(-14.0, 5.0, 0.9),
+    ]];
     let before = chains.clone();
     densify_sides(&mut chains, &ax, 3.0);
     assert_eq!(chains, before, "a run inside the step is untouched");
@@ -30,7 +37,10 @@ fn a_run_wider_than_the_step_is_filled_on_its_edge() {
     // The straight wall's two endpoints: one move would swing a
     // whole flank of azimuth, so the run is filled at the step -
     // the inserts ride the mesh edge the pick already runs on.
-    let ax = Axis { origin: p(0.0, 0.0, 0.0), dir: p(1.0, 0.0, 0.0) };
+    let ax = Axis {
+        origin: p(0.0, 0.0, 0.0),
+        dir: p(1.0, 0.0, 0.0),
+    };
     let step = azimuth_step(3.0);
     let mut chains = vec![vec![p(-16.0, 7.5, -6.0), p(-16.0, 7.5, 3.5)]];
     densify_sides(&mut chains, &ax, 3.0);
@@ -43,7 +53,10 @@ fn a_run_wider_than_the_step_is_filled_on_its_edge() {
         assert!(d.dot(d) > 0.0, "no zero-length repeats: {out:?}");
     }
     for q in out {
-        assert!((q.x - (-16.0)).abs() < 1e-12 && (q.y - 7.5).abs() < 1e-12, "on the run: {q:?}");
+        assert!(
+            (q.x - (-16.0)).abs() < 1e-12 && (q.y - 7.5).abs() < 1e-12,
+            "on the run: {q:?}"
+        );
     }
     // The ends are the pick's own points, first and last.
     assert_eq!(out.first(), Some(&p(-16.0, 7.5, -6.0)));
@@ -52,7 +65,11 @@ fn a_run_wider_than_the_step_is_filled_on_its_edge() {
     // the span asks for.
     let span = 3.5f64.atan2(7.5) - (-6.0f64).atan2(7.5);
     let want = (span / step).ceil() as usize + 1;
-    assert_eq!(out.len(), want, "filled at the step: {out:?} vs step {step}");
+    assert_eq!(
+        out.len(),
+        want,
+        "filled at the step: {out:?} vs step {step}"
+    );
 }
 
 /// The closure tolerance read RANGE-wide (the review's probe gap:
@@ -63,7 +80,10 @@ fn a_run_wider_than_the_step_is_filled_on_its_edge() {
 /// margin's own side of the law.
 #[test]
 fn the_closure_margin_holds_across_its_range() {
-    let ax = Axis { origin: p(0.0, 0.0, 0.0), dir: p(1.0, 0.0, 0.0) };
+    let ax = Axis {
+        origin: p(0.0, 0.0, 0.0),
+        dir: p(1.0, 0.0, 0.0),
+    };
     // A helical run about X: one turn samples 24 azimuth vertices,
     // so side_turns reads the winding exact.
     let winding = |turns: f64| -> Vec<String> {
@@ -78,7 +98,11 @@ fn the_closure_margin_holds_across_its_range() {
     };
     // Whole turns close, forward, backward and multi-lap.
     for t in [1.0, -1.0, 2.0, -3.0] {
-        assert!(winding(t).is_empty(), "{t} turns must close without a note: {:?}", winding(t));
+        assert!(
+            winding(t).is_empty(),
+            "{t} turns must close without a note: {:?}",
+            winding(t)
+        );
     }
     // Inside the margin (on either side of a whole turn) closes too.
     let inside = 1.0 - 0.6 * CLOSURE_TOL_TURNS;
@@ -95,7 +119,10 @@ fn the_closure_margin_holds_across_its_range() {
             n.contains(&format!("winds {:.2} turns", t.round_to_hundredths())),
             "the stated winding is {t}'s own: {n}"
         );
-        assert!(n.contains("falls back to the lap band"), "the fallback is named: {n}");
+        assert!(
+            n.contains("falls back to the lap band"),
+            "the fallback is named: {n}"
+        );
     }
     // A partial under half a turn is refused whatever a looser
     // margin could round: 0.04 turns is not a closure either.

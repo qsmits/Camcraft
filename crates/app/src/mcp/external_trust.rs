@@ -26,7 +26,13 @@ struct FileIdentity {
 impl FileIdentity {
     fn of(meta: &std::fs::Metadata) -> Self {
         use std::os::unix::fs::MetadataExt;
-        Self { dev: meta.dev(), ino: meta.ino(), len: meta.len(), ctime: meta.ctime(), ctime_nsec: meta.ctime_nsec() }
+        Self {
+            dev: meta.dev(),
+            ino: meta.ino(),
+            len: meta.len(),
+            ctime: meta.ctime(),
+            ctime_nsec: meta.ctime_nsec(),
+        }
     }
 }
 
@@ -42,7 +48,11 @@ struct FileIdentity {
 impl FileIdentity {
     fn of(meta: &std::fs::Metadata) -> Self {
         use std::os::windows::fs::MetadataExt;
-        Self { len: meta.file_size(), creation_time: meta.creation_time(), last_write_time: meta.last_write_time() }
+        Self {
+            len: meta.file_size(),
+            creation_time: meta.creation_time(),
+            last_write_time: meta.last_write_time(),
+        }
     }
 }
 
@@ -79,8 +89,12 @@ impl VerifiedProgram {
     /// Confirm that `self.path` still resolves to the same file identity that
     /// was hashed before spawning (#8343).
     pub(super) fn verify_unchanged(&self) -> Result<(), String> {
-        let now = std::fs::metadata(&self.path)
-            .map_err(|e| format!("the program of '{}' could not be re-checked: {e}", self.server_id))?;
+        let now = std::fs::metadata(&self.path).map_err(|e| {
+            format!(
+                "the program of '{}' could not be re-checked: {e}",
+                self.server_id
+            )
+        })?;
         if FileIdentity::of(&now) != self.identity {
             return Err(format!(
                 "the program of '{}' changed after its hash was checked; the server was stopped",
@@ -126,15 +140,25 @@ pub(super) fn admit_turn(allow_cloud_data: bool, reach: &Reach) -> Result<(), St
 pub(super) fn resolve_trusted(server: &ExternalMcpServer) -> Result<VerifiedProgram, String> {
     let id = &server.id;
     let Some(trusted) = server.trusted_hash.as_deref() else {
-        return Err(format!("the external MCP server '{id}' has no trusted hash: its program was never trusted"));
+        return Err(format!(
+            "the external MCP server '{id}' has no trusted hash: its program was never trusted"
+        ));
     };
-    let program = resolve(&server.command).map_err(|why| format!("the external MCP server '{id}': {why}"))?;
-    let (file, identity, hash) =
-        open_and_hash(&program).map_err(|why| format!("the program of '{id}' is not readable: {why}"))?;
+    let program =
+        resolve(&server.command).map_err(|why| format!("the external MCP server '{id}': {why}"))?;
+    let (file, identity, hash) = open_and_hash(&program)
+        .map_err(|why| format!("the program of '{id}' is not readable: {why}"))?;
     if hash != trusted {
-        return Err(format!("the program of '{id}' is not the one that was trusted: its SHA-256 differs"));
+        return Err(format!(
+            "the program of '{id}' is not the one that was trusted: its SHA-256 differs"
+        ));
     }
-    Ok(VerifiedProgram { server_id: id.clone(), path: program, _file: file, identity })
+    Ok(VerifiedProgram {
+        server_id: id.clone(),
+        path: program,
+        _file: file,
+        identity,
+    })
 }
 
 /// A full path as it is; a bare name on `PATH`. A relative path with a
@@ -145,7 +169,9 @@ fn resolve(command: &str) -> Result<PathBuf, String> {
         return Ok(path.to_path_buf());
     }
     if command.contains(['/', '\\']) || path.components().count() != 1 {
-        return Err("the command is a relative path; give a full path or a bare program name".into());
+        return Err(
+            "the command is a relative path; give a full path or a bare program name".into(),
+        );
     }
     let dirs = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&dirs)
@@ -161,7 +187,12 @@ fn names(command: &str) -> Vec<String> {
     let mut out = vec![command.to_owned()];
     if cfg!(windows) {
         let endings = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-        out.extend(endings.split(';').filter(|e| !e.is_empty()).map(|e| format!("{command}{e}")));
+        out.extend(
+            endings
+                .split(';')
+                .filter(|e| !e.is_empty())
+                .map(|e| format!("{command}{e}")),
+        );
     }
     out
 }
@@ -216,7 +247,11 @@ mod tests {
             ..Default::default()
         };
         let verified = resolve_trusted(&server).expect("trusted");
-        assert_eq!(verified.path(), exe.as_path(), "must run from original path so sibling files stay visible");
+        assert_eq!(
+            verified.path(),
+            exe.as_path(),
+            "must run from original path so sibling files stay visible"
+        );
         assert!(verified.verify_unchanged().is_ok());
 
         #[cfg(unix)]
@@ -224,15 +259,24 @@ mod tests {
             let replacement = dir.join("tool.new");
             std::fs::write(&replacement, b"tampered-payload").expect("write new");
             std::fs::rename(&replacement, &exe).expect("replace");
-            assert!(verified.verify_unchanged().is_err(), "replaced file must fail identity check");
+            assert!(
+                verified.verify_unchanged().is_err(),
+                "replaced file must fail identity check"
+            );
         }
 
         #[cfg(windows)]
         {
             let write_attempt = std::fs::OpenOptions::new().write(true).open(&exe);
-            assert!(write_attempt.is_err(), "write sharing must be denied while held on Windows");
+            assert!(
+                write_attempt.is_err(),
+                "write sharing must be denied while held on Windows"
+            );
             let remove_attempt = std::fs::remove_file(&exe);
-            assert!(remove_attempt.is_err(), "delete sharing must be denied while held on Windows");
+            assert!(
+                remove_attempt.is_err(),
+                "delete sharing must be denied while held on Windows"
+            );
         }
 
         drop(verified);

@@ -64,7 +64,11 @@ pub(super) fn stands_in(h: Hole, facets: &[Triangle]) -> bool {
 /// shadow, or a side of it within `r`. A vertical facet's shadow is its
 /// sides alone.
 fn shadow_within(t: &Triangle, c: Point2, r: f64) -> bool {
-    let p = [Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y)];
+    let p = [
+        Point2::new(t.a.x, t.a.y),
+        Point2::new(t.b.x, t.b.y),
+        Point2::new(t.c.x, t.c.y),
+    ];
     let side = |a: Point2, b: Point2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     let s = [side(p[0], p[1]), side(p[1], p[2]), side(p[2], p[0])];
     let covers = s.iter().all(|v| *v > 0.0) || s.iter().all(|v| *v < 0.0);
@@ -82,12 +86,23 @@ mod tests {
     use super::*;
 
     fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
-        Triangle { a: Point3::new(a[0], a[1], a[2]), b: Point3::new(b[0], b[1], b[2]), c: Point3::new(c[0], c[1], c[2]) }
+        Triangle {
+            a: Point3::new(a[0], a[1], a[2]),
+            b: Point3::new(b[0], b[1], b[2]),
+            c: Point3::new(c[0], c[1], c[2]),
+        }
     }
 
     /// A blind hole of radius 6 at the origin, mouth at z = 0, floor at -6.
     fn hole() -> Hole {
-        Hole { xy: Point2::new(0.0, 0.0), radius: 6.0, entry_z: 0.0, floor_z: -6.0, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 6.0,
+            entry_z: 0.0,
+            floor_z: -6.0,
+            through: false,
+            stepped: false,
+        }
     }
 
     /// The hole's own skin: a wall panel on the circle, a floor facet on
@@ -134,7 +149,12 @@ mod tests {
 
     #[test]
     fn a_loop_that_leaves_the_circle_is_never_dropped() {
-        let out = Loop::new(vec![Point2::new(2.5, 0.0), Point2::new(9.0, -3.0), Point2::new(9.0, 3.0)]).expect("a simple loop");
+        let out = Loop::new(vec![
+            Point2::new(2.5, 0.0),
+            Point2::new(9.0, -3.0),
+            Point2::new(9.0, 3.0),
+        ])
+        .expect("a simple loop");
         assert!(!opens_under(&out, hole(), &skin()));
     }
 
@@ -154,7 +174,11 @@ mod tests {
         flat.floor_z = flat.entry_z;
         assert!(!opens_under(&lens(), flat, &skin()));
         let mut f = skin();
-        f.push(tri([f64::NAN, 0.0, -3.0], [1.0, 0.0, -3.0], [0.0, 1.0, -3.0]));
+        f.push(tri(
+            [f64::NAN, 0.0, -3.0],
+            [1.0, 0.0, -3.0],
+            [0.0, 1.0, -3.0],
+        ));
         assert!(!opens_under(&lens(), hole(), &f));
     }
 }

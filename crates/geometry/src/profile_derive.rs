@@ -14,7 +14,9 @@ pub fn derive_extruded_from_facets(
     axis: ExtrudeAxis,
 ) -> Result<(ClosedProfile, f64), ProfileError> {
     if facets.is_empty() {
-        return Err(ProfileError("cannot derive extruded profile from empty facets".into()));
+        return Err(ProfileError(
+            "cannot derive extruded profile from empty facets".into(),
+        ));
     }
     let project = |p: Point3| -> ([f64; 2], f64) {
         match axis {
@@ -47,7 +49,9 @@ pub fn derive_extruded_from_facets(
 /// Derive a spun axial radial envelope half-profile from solid facets around Z.
 pub fn derive_spun_from_facets(facets: &[Triangle]) -> Result<HalfProfile, ProfileError> {
     if facets.is_empty() {
-        return Err(ProfileError("cannot derive spun profile from empty facets".into()));
+        return Err(ProfileError(
+            "cannot derive spun profile from empty facets".into(),
+        ));
     }
     let (mut z_lo, mut z_hi) = (f64::INFINITY, f64::NEG_INFINITY);
     let mut r_max = 0.0_f64;
@@ -59,11 +63,17 @@ pub fn derive_spun_from_facets(facets: &[Triangle]) -> Result<HalfProfile, Profi
         }
     }
     if !(z_hi > z_lo && r_max > SPAN_MIN) {
-        return Err(ProfileError("solid has degenerate axial or radial span".into()));
+        return Err(ProfileError(
+            "solid has degenerate axial or radial span".into(),
+        ));
     }
     let bins = 8usize;
     let dz = (z_hi - z_lo) / (bins as f64);
-    let mut points = vec![ProfileVertex { u: z_lo, v: 0.0, bulge: 0.0 }];
+    let mut points = vec![ProfileVertex {
+        u: z_lo,
+        v: 0.0,
+        bulge: 0.0,
+    }];
     for b in 0..bins {
         let b_lo = z_lo + (b as f64) * dz - 1e-6;
         let b_hi = z_lo + ((b + 1) as f64) * dz + 1e-6;
@@ -78,11 +88,23 @@ pub fn derive_spun_from_facets(facets: &[Triangle]) -> Result<HalfProfile, Profi
         let z0 = z_lo + (b as f64) * dz;
         let z1 = z_lo + ((b + 1) as f64) * dz;
         if r > SPAN_MIN {
-            points.push(ProfileVertex { u: z0, v: r, bulge: 0.0 });
-            points.push(ProfileVertex { u: z1, v: r, bulge: 0.0 });
+            points.push(ProfileVertex {
+                u: z0,
+                v: r,
+                bulge: 0.0,
+            });
+            points.push(ProfileVertex {
+                u: z1,
+                v: r,
+                bulge: 0.0,
+            });
         }
     }
-    points.push(ProfileVertex { u: z_hi, v: 0.0, bulge: 0.0 });
+    points.push(ProfileVertex {
+        u: z_hi,
+        v: 0.0,
+        bulge: 0.0,
+    });
     let half = HalfProfile { points };
     let _ = spun_loop(&half)?;
     Ok(half)
@@ -92,7 +114,9 @@ fn convex_hull_2d(mut pts: Vec<[f64; 2]>) -> Result<Vec<[f64; 2]>, ProfileError>
     pts.sort_by(|a, b| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1])));
     pts.dedup_by(|a, b| (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6);
     if pts.len() < 3 {
-        return Err(ProfileError("projected facets have fewer than three points".into()));
+        return Err(ProfileError(
+            "projected facets have fewer than three points".into(),
+        ));
     }
     let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
         (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])

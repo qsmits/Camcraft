@@ -69,13 +69,22 @@ fn a_radius_jump_between_grid_stations_is_refused_by_the_walk() {
     p.min_lead = Some(1.0);
     p.clearance = 20.0;
     let e = match plan(&[g], &cam, &p) {
-        Ok(path) => panic!("the program was planned, not refused: {} moves", path.moves.len()),
+        Ok(path) => panic!(
+            "the program was planned, not refused: {} moves",
+            path.moves.len()
+        ),
         Err(e) => e,
     };
     let msg = e.to_string();
     assert!(msg.contains("Rotary Guided: pass 1 jumps"), "{msg}");
-    assert!(msg.contains("mm in radius between neighbouring stations"), "{msg}");
+    assert!(
+        msg.contains("mm in radius between neighbouring stations"),
+        "{msg}"
+    );
     // It stands at a walked station, between the grid's whole millimetres.
     let at = e.location().expect("the refusal names its station");
-    assert!((at.z - at.z.round()).abs() > 0.05, "refused at the grid station {at:?}");
+    assert!(
+        (at.z - at.z.round()).abs() > 0.05,
+        "refused at the grid station {at:?}"
+    );
 }

@@ -9,7 +9,7 @@
 //! Provenance: our own UI glue over this repo's recognize module; no
 //! vendor material.
 
-use camcraft_app::operation::{tool_gate, KindInfo};
+use camcraft_app::operation::{KindInfo, tool_gate};
 use camcraft_app::recognize::{self, Pocket};
 
 use super::{CommandKind, ErrorScope, State};
@@ -34,7 +34,11 @@ impl State {
                     0 => format!("{model}: no pockets or slots found"),
                     n => format!("{model}: {n} pocket(s) / slot(s) found"),
                 };
-                self.pocket_scan = PocketScan { model: model.to_owned(), doc_version: self.doc_version, found };
+                self.pocket_scan = PocketScan {
+                    model: model.to_owned(),
+                    doc_version: self.doc_version,
+                    found,
+                };
             }
             Err(e) => {
                 self.pocket_scan = PocketScan::default();
@@ -69,11 +73,17 @@ impl State {
     /// index is gone, there is no tool, or the feature cannot be planned.
     pub(crate) fn create_from_pocket(&mut self, model: &str, i: usize) {
         let Some(p) = self.pocket_scan_for(model).and_then(|f| f.get(i)).cloned() else {
-            self.refuse(ErrorScope::Operation, format!("{model}: detect pockets again - the list is out of date"));
+            self.refuse(
+                ErrorScope::Operation,
+                format!("{model}: detect pockets again - the list is out of date"),
+            );
             return;
         };
         let Some(tool) = self.pocket_tool(&p) else {
-            self.refuse(ErrorScope::Operation, String::from("operation not created: no tool in the document"));
+            self.refuse(
+                ErrorScope::Operation,
+                String::from("operation not created: no tool in the document"),
+            );
             return;
         };
         match recognize::plan_operation(&self.world, &p, &tool, None) {
@@ -91,4 +101,3 @@ impl State {
         }
     }
 }
-

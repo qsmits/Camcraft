@@ -32,7 +32,10 @@ fn two_cubes() -> (Vec<Triangle>, Vec<Range<usize>>) {
 
 fn solid_mesh() -> (Mesh, Vec<Range<usize>>) {
     let (facets, ranges) = two_cubes();
-    (Mesh::from_solids(facets, ranges.clone()).expect("two solids tile the facets"), ranges)
+    (
+        Mesh::from_solids(facets, ranges.clone()).expect("two solids tile the facets"),
+        ranges,
+    )
 }
 
 fn solids(world: &World) -> Vec<Range<usize>> {
@@ -41,7 +44,10 @@ fn solids(world: &World) -> Vec<Range<usize>> {
 }
 
 fn tmp(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("camcraft_917_solids_{tag}_{}.camproj", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "camcraft_917_solids_{tag}_{}.camproj",
+        std::process::id()
+    ))
 }
 
 #[test]
@@ -52,19 +58,30 @@ fn import_lands_the_solids_and_undo_redo_restores_them() {
     h.execute(&world, ImportModel::from_mesh("p", mesh));
     assert_eq!(solids(&world), ranges, "the import lands the solids");
     assert!(h.undo(&world), "undo the import");
-    assert!(model::find_by_name(&world, "p").is_none(), "the import is undone");
+    assert!(
+        model::find_by_name(&world, "p").is_none(),
+        "the import is undone"
+    );
     assert!(h.redo(&world), "redo the import");
     assert_eq!(solids(&world), ranges, "redo lands the same solids");
 
     // An update to one soup clears them; undo brings the solids back with
     // the facets they were landed with.
     let (facets, _) = two_cubes();
-    let before = model::facets_of(&world, &model::find_by_name(&world, "p").expect("p")).expect("facets");
-    h.execute(&world, UpdateModel::new(&world, "p", Mesh::from_facets(facets)).expect("update"));
+    let before =
+        model::facets_of(&world, &model::find_by_name(&world, "p").expect("p")).expect("facets");
+    h.execute(
+        &world,
+        UpdateModel::new(&world, "p", Mesh::from_facets(facets)).expect("update"),
+    );
     assert!(solids(&world).is_empty(), "a soup has no solids");
     assert!(h.undo(&world), "undo the update");
     let e = model::find_by_name(&world, "p").expect("p");
-    assert_eq!(model::facets_of(&world, &e).expect("facets")[..], before[..], "the facets come back");
+    assert_eq!(
+        model::facets_of(&world, &e).expect("facets")[..],
+        before[..],
+        "the facets come back"
+    );
     assert_eq!(solids(&world), ranges, "the solids come back with them");
     assert!(h.redo(&world), "redo the update");
     assert!(solids(&world).is_empty(), "redo clears them again");
@@ -89,7 +106,10 @@ fn other_facets_landing_leave_no_stale_ranges() {
         })
         .collect();
     model::set_facets(&world, &e, moved.into());
-    assert!(mesh_solids::of(&world, &e).is_empty(), "no stale ranges after another landing");
+    assert!(
+        mesh_solids::of(&world, &e).is_empty(),
+        "no stale ranges after another landing"
+    );
 }
 
 #[test]
@@ -106,12 +126,19 @@ fn the_solids_ride_the_project_file_and_a_file_without_them_reads_as_before() {
     project::load(&loaded, &a).expect("load");
     assert_eq!(solids(&loaded), ranges, "the solids load");
     project::save(&loaded, &a).expect("save again");
-    assert_eq!(std::fs::read_to_string(&a).expect("reread"), first, "the round trip is byte-identical");
+    assert_eq!(
+        std::fs::read_to_string(&a).expect("reread"),
+        first,
+        "the round trip is byte-identical"
+    );
 
     // A file saved before #917 has no `solids` key: it reads, as one soup.
     let mut doc: Value = serde_json::from_str(&first).expect("json");
     let entities = doc["entities"].as_array_mut().expect("entities");
-    let p = entities.iter_mut().find(|e| e["name"] == json!("p")).expect("p in the file");
+    let p = entities
+        .iter_mut()
+        .find(|e| e["name"] == json!("p"))
+        .expect("p in the file");
     assert_eq!(p["solids"], json!([[0, 12], [12, 24]]), "the file form");
     p.as_object_mut().expect("object").remove("solids");
     let old = serde_json::to_string_pretty(&doc).expect("json");
@@ -120,11 +147,21 @@ fn the_solids_ride_the_project_file_and_a_file_without_them_reads_as_before() {
     project::load(&w, &a).expect("a file without solids loads");
     assert!(solids(&w).is_empty(), "no solids: read as one soup");
     let e = model::find_by_name(&w, "p").expect("p");
-    assert_eq!(model::facets_of(&w, &e).expect("facets").len(), 24, "the same facets");
+    assert_eq!(
+        model::facets_of(&w, &e).expect("facets").len(),
+        24,
+        "the same facets"
+    );
     // A model without solids writes no key: the file is as main writes it.
     project::save(&w, &a).expect("save");
-    let again: Value = serde_json::from_str(&std::fs::read_to_string(&a).expect("read")).expect("json");
-    let p = again["entities"].as_array().expect("entities").iter().find(|e| e["name"] == json!("p")).expect("p");
+    let again: Value =
+        serde_json::from_str(&std::fs::read_to_string(&a).expect("read")).expect("json");
+    let p = again["entities"]
+        .as_array()
+        .expect("entities")
+        .iter()
+        .find(|e| e["name"] == json!("p"))
+        .expect("p");
     assert!(p.get("solids").is_none(), "no solids key: {p}");
     let _ = std::fs::remove_file(&a);
 }
@@ -149,14 +186,23 @@ fn ranges_that_do_not_tile_the_facets_are_dropped_at_load() {
     ];
     for b in bad {
         let mut doc: Value = serde_json::from_str(&text).expect("json");
-        let p = doc["entities"].as_array_mut().expect("entities").iter_mut().find(|e| e["name"] == json!("p")).expect("p");
+        let p = doc["entities"]
+            .as_array_mut()
+            .expect("entities")
+            .iter_mut()
+            .find(|e| e["name"] == json!("p"))
+            .expect("p");
         p["solids"] = b.clone();
         std::fs::write(&a, serde_json::to_string_pretty(&doc).expect("json")).expect("write");
         let w = new_world();
         project::load(&w, &a).unwrap_or_else(|e| panic!("{b}: the file still loads: {e}"));
         assert!(solids(&w).is_empty(), "{b}: dropped, read as one soup");
         let e = model::find_by_name(&w, "p").expect("p");
-        assert_eq!(model::facets_of(&w, &e).expect("facets").len(), 24, "{b}: the facets load");
+        assert_eq!(
+            model::facets_of(&w, &e).expect("facets").len(),
+            24,
+            "{b}: the facets load"
+        );
     }
     let _ = std::fs::remove_file(&a);
 }

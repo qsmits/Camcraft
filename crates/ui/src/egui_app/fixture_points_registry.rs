@@ -119,12 +119,19 @@ pub(super) fn seen<P: Vertex>(ctx: &Context, id: &str, pts: &[P]) -> bool {
 /// The last refusal of grid `id`, shown over the grid until the next
 /// accepted edit, an Escape, or a press of a remove button.
 pub(crate) fn refused(ctx: &Context, id: &str) -> Option<String> {
-    ctx.data(|d| d.get_temp::<Registry>(registry_key()).and_then(|r| r.grids.get(id).and_then(|e| e.refused.clone())))
+    ctx.data(|d| {
+        d.get_temp::<Registry>(registry_key())
+            .and_then(|r| r.grids.get(id).and_then(|e| e.refused.clone()))
+    })
 }
 
 pub(super) fn set_refused(ctx: &Context, id: &str, why: Option<String>) {
     ctx.data_mut(|d| {
-        if let Some(e) = d.get_temp_mut_or_default::<Registry>(registry_key()).grids.get_mut(id) {
+        if let Some(e) = d
+            .get_temp_mut_or_default::<Registry>(registry_key())
+            .grids
+            .get_mut(id)
+        {
             e.refused = why;
         }
     });
@@ -134,6 +141,8 @@ pub(super) fn set_refused(ctx: &Context, id: &str, why: Option<String>) {
 /// on screen).
 #[cfg(test)]
 pub(crate) fn registry_len(ctx: &Context) -> usize {
-    ctx.data(|d| d.get_temp::<Registry>(registry_key()).map_or(0, |r| r.grids.len()))
+    ctx.data(|d| {
+        d.get_temp::<Registry>(registry_key())
+            .map_or(0, |r| r.grids.len())
+    })
 }
-

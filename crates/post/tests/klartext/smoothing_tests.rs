@@ -48,7 +48,10 @@ fn klartext_smoothing_posts_on_the_picomax_golden() {
 fn a_finish_ask_writes_t_only_and_the_section_end_resets_it() {
     let stream = format!("{}{STREAM}", asked("0.02", "finish"));
     let b = blocks(&post(MCH, &stream, &Value::Null).unwrap());
-    let on = b.iter().position(|l| l == "CYCL DEF 32.1 T0.02").expect("cycle 32 with T");
+    let on = b
+        .iter()
+        .position(|l| l == "CYCL DEF 32.1 T0.02")
+        .expect("cycle 32 with T");
     assert_eq!(b[on - 1], "CYCL DEF 32.0 TOLERANCE");
     // Option 2 is not listed: no HSC-MODE block.
     assert!(!b.iter().any(|l| l.contains("HSC-MODE")), "{b:#?}");
@@ -57,12 +60,29 @@ fn a_finish_ask_writes_t_only_and_the_section_end_resets_it() {
     assert!(b[on + 1].starts_with("L X+10 Y+0 R0 FMAX"), "{b:#?}");
     // The reset ends the first section. The second section has the same tool and
     // speed, so the spindle runs on (#6547): M9 and M5 come once, at the end.
-    let reset = b.iter().position(|l| l == "CYCL DEF 32.1").expect("the reset");
+    let reset = b
+        .iter()
+        .position(|l| l == "CYCL DEF 32.1")
+        .expect("the reset");
     assert_eq!(b[reset - 1], "CYCL DEF 32.0 TOLERANCE");
-    assert!(!b[reset + 1..].iter().take_while(|l| !l.starts_with("L X")).any(|l| l == "M9" || l == "M5"), "{b:#?}");
+    assert!(
+        !b[reset + 1..]
+            .iter()
+            .take_while(|l| !l.starts_with("L X"))
+            .any(|l| l == "M9" || l == "M5"),
+        "{b:#?}"
+    );
     // One cycle 32 and one reset: the second section has no ask.
-    assert_eq!(b.iter().filter(|l| *l == "CYCL DEF 32.0 TOLERANCE").count(), 2, "{b:#?}");
-    assert_eq!(b.iter().filter(|l| l.starts_with("TOOL CALL 2 ")).count(), 1, "{b:#?}");
+    assert_eq!(
+        b.iter().filter(|l| *l == "CYCL DEF 32.0 TOLERANCE").count(),
+        2,
+        "{b:#?}"
+    );
+    assert_eq!(
+        b.iter().filter(|l| l.starts_with("TOOL CALL 2 ")).count(),
+        1,
+        "{b:#?}"
+    );
 }
 
 #[test]
@@ -70,13 +90,30 @@ fn option_2_writes_hsc_mode_for_finish_and_rough() {
     let mch = with_options(&["2"]);
     for (mode, word) in [("finish", "HSC-MODE:0"), ("rough", "HSC-MODE:1")] {
         let b = blocks(&post(&mch, &asked("0.1", mode), &Value::Null).expect(mode));
-        let on = b.iter().position(|l| l == "CYCL DEF 32.1 T0.1").expect("cycle 32 with T");
-        assert_eq!(b[on + 1], format!("CYCL DEF 32.2 {word} TA0"), "{mode}: {b:#?}");
-        let reset = b.iter().position(|l| l == "CYCL DEF 32.1").expect("the reset");
+        let on = b
+            .iter()
+            .position(|l| l == "CYCL DEF 32.1 T0.1")
+            .expect("cycle 32 with T");
+        assert_eq!(
+            b[on + 1],
+            format!("CYCL DEF 32.2 {word} TA0"),
+            "{mode}: {b:#?}"
+        );
+        let reset = b
+            .iter()
+            .position(|l| l == "CYCL DEF 32.1")
+            .expect("the reset");
         assert!(reset > on + 1, "{b:#?}");
     }
     // Other options do not permit HSC-MODE.
-    let b = blocks(&post(&with_options(&["1", "19"]), &asked("0.1", "finish"), &Value::Null).unwrap());
+    let b = blocks(
+        &post(
+            &with_options(&["1", "19"]),
+            &asked("0.1", "finish"),
+            &Value::Null,
+        )
+        .unwrap(),
+    );
     assert!(!b.iter().any(|l| l.contains("HSC-MODE")), "{b:#?}");
 }
 
@@ -110,7 +147,11 @@ fn each_klartext_smoothing_refusal_names_its_cause() {
         ),
         (
             MCH.to_string(),
-            STREAM.replacen("TOOL 2 FLAT-6", "PARAM SmoothingMode finish\nTOOL 2 FLAT-6", 1),
+            STREAM.replacen(
+                "TOOL 2 FLAT-6",
+                "PARAM SmoothingMode finish\nTOOL 2 FLAT-6",
+                1,
+            ),
             "smoothing mode finish without a tolerance",
         ),
     ] {
@@ -123,7 +164,10 @@ fn each_klartext_smoothing_refusal_names_its_cause() {
 /// Picomax profile and posts; a value that rounds to 0.001 mm posts as T0.001.
 #[test]
 fn the_t_range_bounds_post_on_the_picomax() {
-    for (tol, word) in [("10", "CYCL DEF 32.1 T10"), ("0.0006", "CYCL DEF 32.1 T0.001")] {
+    for (tol, word) in [
+        ("10", "CYCL DEF 32.1 T10"),
+        ("0.0006", "CYCL DEF 32.1 T0.001"),
+    ] {
         let b = blocks(&post(MCH, &asked(tol, "finish"), &Value::Null).expect(tol));
         assert!(b.iter().any(|l| l == word), "{tol}: {b:#?}");
     }

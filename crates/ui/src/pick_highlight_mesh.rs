@@ -208,18 +208,17 @@ fn build_batched_mesh(
     let mut tess = egui::epaint::Tessellator::new(ppp, options, [1, 1], Vec::new());
     tess.set_clip_rect(painter.clip_rect());
     let mut mesh = egui::Mesh::default();
-    let stroke_pass = |tess: &mut egui::epaint::Tessellator,
-                       mesh: &mut egui::Mesh,
-                       stroke: egui::Stroke| {
-        for (pts, closed) in &paths {
-            let shape = if *closed {
-                egui::epaint::PathShape::closed_line(pts.clone(), stroke)
-            } else {
-                egui::epaint::PathShape::line(pts.clone(), stroke)
-            };
-            tess.tessellate_path(&shape, mesh);
-        }
-    };
+    let stroke_pass =
+        |tess: &mut egui::epaint::Tessellator, mesh: &mut egui::Mesh, stroke: egui::Stroke| {
+            for (pts, closed) in &paths {
+                let shape = if *closed {
+                    egui::epaint::PathShape::closed_line(pts.clone(), stroke)
+                } else {
+                    egui::epaint::PathShape::line(pts.clone(), stroke)
+                };
+                tess.tessellate_path(&shape, mesh);
+            }
+        };
     if halo_px > 0.0 {
         stroke_pass(&mut tess, &mut mesh, egui::Stroke::new(halo_px, halo));
     }

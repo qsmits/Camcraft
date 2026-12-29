@@ -14,9 +14,11 @@
 //! Provenance: our own harness over our own goldens; no vendor material.
 
 use camcraft_app::geo2d::{Loop, Point2};
-use camcraft_app::geometry::{slice, Point3, Triangle};
-use camcraft_app::verify::wire::{judge, CutSide, WireFinding, WireJob, WireSection, WireVerdict};
-use camcraft_app::wire_edm::{wire_contour_ruled, WirePairing, WireParams, WireProfile, WireRuled, WireSide};
+use camcraft_app::geometry::{Point3, Triangle, slice};
+use camcraft_app::verify::wire::{CutSide, WireFinding, WireJob, WireSection, WireVerdict, judge};
+use camcraft_app::wire_edm::{
+    WirePairing, WireParams, WireProfile, WireRuled, WireSide, wire_contour_ruled,
+};
 
 use super::golden;
 use crate::common::gen_to_cltext;
@@ -83,33 +85,92 @@ fn ring(pts: &[P2]) -> Loop {
 fn same_program(a: &str, b: &str) -> bool {
     let num = |w: &str| w.trim_start_matches(['A', 'B', 'C']).parse::<i64>().ok();
     let word = |(x, y): (&str, &str)| match (num(x), num(y)) {
-        (Some(p), Some(q)) => x.chars().next().filter(char::is_ascii_alphabetic) == y.chars().next().filter(char::is_ascii_alphabetic) && (p - q).abs() <= 3,
+        (Some(p), Some(q)) => {
+            x.chars().next().filter(char::is_ascii_alphabetic)
+                == y.chars().next().filter(char::is_ascii_alphabetic)
+                && (p - q).abs() <= 3
+        }
         _ => x == y,
     };
-    let line = |(x, y): (&str, &str)| x.split(' ').count() == y.split(' ').count() && x.split(' ').zip(y.split(' ')).all(word);
+    let line = |(x, y): (&str, &str)| {
+        x.split(' ').count() == y.split(' ').count() && x.split(' ').zip(y.split(' ')).all(word)
+    };
     a.lines().count() == b.lines().count() && a.lines().zip(b.lines()).all(line)
 }
 
 /// The wire laws' verdict on the 4-axis punch golden.
 pub fn wire_4axis_verdict() -> WireVerdict {
     let start = Point2::new(-30.0, 0.0);
-    let p = WireParams { wire_diameter: 0.25, gap: 0.04, condition: "C110".into(), side: WireSide::Punch, start: Some(start), plane_z: 0.0, tabs: None, stock: None, clearance: 1.0, sharp_corners: false, overlap: 0.0 };
+    let p = WireParams {
+        wire_diameter: 0.25,
+        gap: 0.04,
+        condition: "C110".into(),
+        side: WireSide::Punch,
+        start: Some(start),
+        plane_z: 0.0,
+        tabs: None,
+        stock: None,
+        clearance: 1.0,
+        sharp_corners: false,
+        overlap: 0.0,
+    };
     let (lower, upper) = (square(8.0), circle(9.6));
     let (lo, up) = ([ring(&lower)], [ring(&upper)]);
-    let r = WireRuled { top_z: H, pairing: WirePairing::ArcLength, tolerance: 0.05, heal_tolerance: 0.0, widening: Default::default(), max_deg: Some(15.0), machine: "Generic ISO Wire EDM fixture".into() };
-    let t = wire_contour_ruled(WireProfile { loops: &up, chains: &[] }, WireProfile { loops: &lo, chains: &[] }, &p, &r)
-        .expect("the 4-axis punch generates");
-    assert!(same_program(&gen_to_cltext(&t), &golden("wire_4axis_punch.cl")), "wire_4axis_punch.cl: the regenerated program is the golden");
+    let r = WireRuled {
+        top_z: H,
+        pairing: WirePairing::ArcLength,
+        tolerance: 0.05,
+        heal_tolerance: 0.0,
+        widening: Default::default(),
+        max_deg: Some(15.0),
+        machine: "Generic ISO Wire EDM fixture".into(),
+    };
+    let t = wire_contour_ruled(
+        WireProfile {
+            loops: &up,
+            chains: &[],
+        },
+        WireProfile {
+            loops: &lo,
+            chains: &[],
+        },
+        &p,
+        &r,
+    )
+    .expect("the 4-axis punch generates");
+    assert!(
+        same_program(&gen_to_cltext(&t), &golden("wire_4axis_punch.cl")),
+        "wire_4axis_punch.cl: the regenerated program is the golden"
+    );
     let facets = band(&lower, &upper);
     let stock = region(&[rect(-40.0, -40.0, 40.0, 40.0)]);
     let sections = (0..HEIGHTS)
         .map(|i| {
             let z = 0.01 + (H - 0.02) * i as f64 / (HEIGHTS - 1) as f64;
             let part = slice::slice(&facets, z).expect("the loft's section");
-            WireSection { z, part, stock: Some(stock.clone()), material: None, removed: None }
+            WireSection {
+                z,
+                part,
+                stock: Some(stock.clone()),
+                material: None,
+                removed: None,
+            }
         })
         .collect();
-    judge(&WireJob { path: &t, kerf_offset: 0.25 * 0.5 + 0.04, skim_offsets: Vec::new(), side: CutSide::Punch, start: Some(start), sections, taper: true, burnout: false, cutoff_from: None, capture: true, verify_tol: 0.0, taper_chord: false })
+    judge(&WireJob {
+        path: &t,
+        kerf_offset: 0.25 * 0.5 + 0.04,
+        skim_offsets: Vec::new(),
+        side: CutSide::Punch,
+        start: Some(start),
+        sections,
+        taper: true,
+        burnout: false,
+        cutoff_from: None,
+        capture: true,
+        verify_tol: 0.0,
+        taper_chord: false,
+    })
 }
 
 /// The 4-axis punch golden's findings at the wire laws.

@@ -67,7 +67,7 @@ pub fn parse_cl(text: &str) -> Result<Vec<Move>, String> {
                     return Err(format!(
                         "line {}: a posed move - this reader replays prismatic goldens only",
                         n + 1
-                    ))
+                    ));
                 }
                 _ => return Err(format!("line {}: unknown word {t}", n + 1)),
             }
@@ -88,7 +88,15 @@ pub fn parse_cl(text: &str) -> Result<Vec<Move>, String> {
             None
         };
         let from = at.unwrap_or(to);
-        out.push(Move { rotary: None, kind, from, to, feed, arc, axis: None });
+        out.push(Move {
+            rotary: None,
+            kind,
+            from,
+            to,
+            feed,
+            arc,
+            axis: None,
+        });
         at = Some(to);
     }
     Ok(out)

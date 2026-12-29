@@ -11,11 +11,13 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
 use super::{
-    Event, Harness, Key, Modifiers, Queryable, ShellUi, SrcRef, click_viewport,
-    model, shell_harness, vp_center,
+    Event, Harness, Key, Modifiers, Queryable, ShellUi, SrcRef, click_viewport, model,
+    shell_harness, vp_center,
 };
 use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::REPLACE_ID;
-use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE, set_test_library_path};
+use crate::egui_app::browser_pane::cut_recipe_dialog::{
+    APPLY_TITLE, SAVE_TITLE, set_test_library_path,
+};
 
 // #6301: the prompt tests of the recipe windows share these helpers.
 #[path = "cut_recipe_windows.rs"]
@@ -58,8 +60,12 @@ pub(super) fn from_setup_menu(h: &mut Harness<'static, ShellUi>, sub: &str, item
 }
 
 /// The kit window (#5958) titled `title`: AccessKit role Window, labelled by its title.
-pub(super) fn kit_window<'a>(h: &'a Harness<'static, ShellUi>, title: &str) -> Option<egui_kittest::Node<'a>> {
-    h.query_all_by_role(Role::Window).find(|n| n.accesskit_node().label().as_deref() == Some(title))
+pub(super) fn kit_window<'a>(
+    h: &'a Harness<'static, ShellUi>,
+    title: &str,
+) -> Option<egui_kittest::Node<'a>> {
+    h.query_all_by_role(Role::Window)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(title))
 }
 
 pub(super) fn click_save_dialog_button(h: &mut Harness<'static, ShellUi>, label: &str) {
@@ -76,8 +82,7 @@ pub(super) fn enter_recipe_name(h: &mut Harness<'static, ShellUi>, name: &str) {
 
 /// Replace the text of the field `label` with `name`.
 pub(super) fn enter_text(h: &mut Harness<'static, ShellUi>, label: &str, name: &str) {
-    h.get_by_role_and_label(Role::TextInput, label)
-        .click();
+    h.get_by_role_and_label(Role::TextInput, label).click();
     h.run();
     h.input_mut()
         .events
@@ -142,11 +147,22 @@ fn saved_cut_recipe_menu_saves_and_confirms_replacement() {
             cut_recipe::load(&library).expect("existing recipe"),
             std::slice::from_ref(&previous)
         );
-        cut_recipe_windows::click_prompt(&mut h, REPLACE_ID, &if decision == "Cancel" { decision.to_owned() } else { format!("Replace {name}") });
+        cut_recipe_windows::click_prompt(
+            &mut h,
+            REPLACE_ID,
+            &if decision == "Cancel" {
+                decision.to_owned()
+            } else {
+                format!("Replace {name}")
+            },
+        );
         if decision == "Cancel" {
             click_save_dialog_button(&mut h, "Cancel");
             h.run_steps(3);
-            assert!(kit_window(&h, SAVE_TITLE).is_none(), "Cancel of the window closes it");
+            assert!(
+                kit_window(&h, SAVE_TITLE).is_none(),
+                "Cancel of the window closes it"
+            );
             assert_eq!(
                 cut_recipe::load(&library).expect("canceled replacement"),
                 std::slice::from_ref(&previous)
@@ -169,7 +185,8 @@ fn saved_cut_recipe_menu_applies_to_stock_and_undoes_in_one_step() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None, open_feeds: Default::default(),
+        spindle_rpm: None,
+        open_feeds: Default::default(),
     };
     let mut other = recipe.clone();
     other.name = "Another contour".into();
@@ -238,7 +255,8 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None, open_feeds: Default::default(),
+        spindle_rpm: None,
+        open_feeds: Default::default(),
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
 
@@ -329,7 +347,10 @@ fn saved_cut_recipe_save_dialog_is_a_kit_window_and_its_close_drops_the_draft() 
         .expect("the kit title row's close button, named by the catalog")
         .click();
     h.run_steps(3);
-    assert!(kit_window(&h, SAVE_TITLE).is_none(), "the close button closes the window");
+    assert!(
+        kit_window(&h, SAVE_TITLE).is_none(),
+        "the close button closes the window"
+    );
     assert!(!library.exists(), "a closed draft saves no recipe");
     assert_eq!(h.state().state.history.done_len(), history_before);
 }
@@ -344,7 +365,8 @@ fn apply_cut_recipe_command_opens_the_kit_window() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None, open_feeds: Default::default(),
+        spindle_rpm: None,
+        open_feeds: Default::default(),
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
     assert!(kit_window(&h, APPLY_TITLE).is_none(), "closed at the start");
@@ -353,14 +375,21 @@ fn apply_cut_recipe_command_opens_the_kit_window() {
         &mut h.state_mut().state,
     );
     h.run_steps(3);
-    assert!(kit_window(&h, APPLY_TITLE).is_some(), "the command opens the kit window");
+    assert!(
+        kit_window(&h, APPLY_TITLE).is_some(),
+        "the command opens the kit window"
+    );
     h.get_by_label(&recipe.name).click();
     h.run();
-    h.get_by_role_and_label(Role::Button, "Apply to Stock").click();
+    h.get_by_role_and_label(Role::Button, "Apply to Stock")
+        .click();
     h.run_steps(2);
     let added = only_added_operation(&h);
     assert_eq!(added.src, SrcRef::Stock);
     assert_eq!(added.params, recipe.params);
-    assert!(kit_window(&h, APPLY_TITLE).is_none(), "an apply closes the window");
+    assert!(
+        kit_window(&h, APPLY_TITLE).is_none(),
+        "an apply closes the window"
+    );
     std::fs::remove_file(library).expect("remove the test library");
 }

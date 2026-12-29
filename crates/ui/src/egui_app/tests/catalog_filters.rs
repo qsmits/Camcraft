@@ -4,8 +4,8 @@
 //! Provenance: our own tests of the requested catalog controls.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::state.
 
-use egui::accesskit::Role;
 use super::*;
+use egui::accesskit::Role;
 
 mod my_tools;
 mod shelf;
@@ -28,21 +28,30 @@ fn catalog() -> Harness<'static, ShellUi> {
 
 /// Open or close the group row `name`.
 fn fold(h: &mut Harness<'static, ShellUi>, name: &str) {
-    h.get_by_role_and_label(Role::DisclosureTriangle, name).click();
+    h.get_by_role_and_label(Role::DisclosureTriangle, name)
+        .click();
     h.run_steps(3);
 }
 
 fn search(h: &mut Harness<'static, ShellUi>, name: &str) {
     h.get_by_role_and_label(Role::TextInput, SEARCH).click();
     h.run();
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
+    h.input_mut()
+        .events
+        .push(Event::ModifiersChanged(Modifiers::COMMAND));
     h.input_mut().events.push(Event::Key {
-        key: Key::A, physical_key: None, pressed: true, repeat: false,
+        key: Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
         modifiers: Modifiers::COMMAND,
     });
     h.run();
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
-    h.get_by_role_and_label(Role::TextInput, SEARCH).type_text(name);
+    h.input_mut()
+        .events
+        .push(Event::ModifiersChanged(Modifiers::NONE));
+    h.get_by_role_and_label(Role::TextInput, SEARCH)
+        .type_text(name);
     h.run_steps(3);
 }
 
@@ -55,13 +64,19 @@ fn has(h: &Harness<'static, ShellUi>, name: &str) -> bool {
 #[test]
 fn the_categories_are_group_rows() {
     let mut h = catalog();
-    assert!(has(&h, "EM-0600-4FL") && !has(&h, "BN-0600"), "the first group is open");
+    assert!(
+        has(&h, "EM-0600-4FL") && !has(&h, "BN-0600"),
+        "the first group is open"
+    );
     fold(&mut h, "Ball nose");
     assert!(has(&h, "BN-0600") && has(&h, "BN-1000"));
     fold(&mut h, "Flat end mills");
     assert!(!has(&h, "EM-0600-4FL") && has(&h, "BN-0600"));
     search(&mut h, "0600");
-    assert!(has(&h, "EM-0600-4FL") && has(&h, "BN-0600"), "a search opens each group with a hit");
+    assert!(
+        has(&h, "EM-0600-4FL") && has(&h, "BN-0600"),
+        "a search opens each group with a hit"
+    );
 }
 
 #[test]
@@ -81,7 +96,10 @@ fn catalog_filters_apply_together_without_changing_the_document_or_history() {
     fold(&mut h, "Flat end mills");
     assert!(has(&h, "BN-0600"));
     assert!(!has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"));
-    assert_eq!(camcraft_app::project::save_text(&h.state().state.world).unwrap(), before);
+    assert_eq!(
+        camcraft_app::project::save_text(&h.state().state.world).unwrap(),
+        before
+    );
     assert!(h.state().state.pending.is_empty());
     assert!(h.state().state.history.is_empty());
     assert!(!h.state().state.history.is_dirty());

@@ -3,8 +3,8 @@
 //! key, in the file form and in the saved-project form.
 //! Provenance: our own synthetic machine fixture and the issue's rules.
 
-use crate::machine::{kind, laser_refusals, parse_mch, Coolant, Kind, Machine};
-use serde_json::{json, Value};
+use crate::machine::{Coolant, Kind, Machine, kind, laser_refusals, parse_mch};
+use serde_json::{Value, json};
 
 fn fixture() -> Value {
     json!({
@@ -52,26 +52,43 @@ fn a_laser_without_z_parses_and_an_optional_focus_z_is_accepted() {
 #[test]
 fn a_laser_file_refuses_each_forbidden_key_by_name() {
     for (key, head) in [
-        ("spindle.max_speed", json!({"spindle": {"max_speed": 1000.0}})),
+        (
+            "spindle.max_speed",
+            json!({"spindle": {"max_speed": 1000.0}}),
+        ),
         ("live_tool", json!({"tool_station": {"live_tool": {}}})),
         ("coolants", json!({"tool_station": {"coolants": ["Flood"]}})),
     ] {
         let mut v = fixture();
-        let head_part = v["kinematics"]["default"]["parts"][2].as_object_mut().expect("the head part");
+        let head_part = v["kinematics"]["default"]["parts"][2]
+            .as_object_mut()
+            .expect("the head part");
         head_part.extend(head.as_object().expect("an object").clone());
         assert!(laser_refusals(&v).iter().any(|(k, _)| k == key), "{key}");
         let error = parse_mch(&v.to_string()).expect_err(key);
         assert!(error.contains(key) && error.contains("a laser"), "{error}");
     }
     let mut v = fixture();
-    v["kinematics"]["default"]["parts"].as_array_mut().expect("parts").push(json!({"name": "A", "type": "rotary"}));
+    v["kinematics"]["default"]["parts"]
+        .as_array_mut()
+        .expect("parts")
+        .push(json!({"name": "A", "type": "rotary"}));
     let error = parse_mch(&v.to_string()).expect_err("a rotary");
-    assert!(error.contains("A: a laser states no rotary axis"), "{error}");
+    assert!(
+        error.contains("A: a laser states no rotary axis"),
+        "{error}"
+    );
     for (index, name) in [(0, "X"), (1, "Y")] {
         let mut v = fixture();
-        v["kinematics"]["default"]["parts"].as_array_mut().expect("parts").remove(index);
+        v["kinematics"]["default"]["parts"]
+            .as_array_mut()
+            .expect("parts")
+            .remove(index);
         let error = parse_mch(&v.to_string()).expect_err("a missing axis");
-        assert!(error.contains(&format!("{name} axis: required for a laser machine")), "{error}");
+        assert!(
+            error.contains(&format!("{name} axis: required for a laser machine")),
+            "{error}"
+        );
     }
 }
 
@@ -82,8 +99,18 @@ fn a_saved_laser_refuses_a_spindle_a_coolant_or_a_rotary() {
     let mutations: &[Mutation] = &[
         ("spindle_max", |m| m.spindle_max = Some(1000.0)),
         ("spindle_power", |m| m.spindle_power = Some(1.0)),
-        ("coolants", |m| m.coolants.push(Coolant { name: "Flood".into(), m_code: "M8".into() })),
-        ("rotary", |m| { let mut a = m.axes[0].clone(); a.name = "A".into(); a.rotary = true; m.axes.push(a); }),
+        ("coolants", |m| {
+            m.coolants.push(Coolant {
+                name: "Flood".into(),
+                m_code: "M8".into(),
+            })
+        }),
+        ("rotary", |m| {
+            let mut a = m.axes[0].clone();
+            a.name = "A".into();
+            a.rotary = true;
+            m.axes.push(a);
+        }),
         ("missing Y", |m| m.axes.retain(|a| a.name != "Y")),
     ];
     for (name, mutate) in mutations {
@@ -91,7 +118,11 @@ fn a_saved_laser_refuses_a_spindle_a_coolant_or_a_rotary() {
         mutate(&mut m);
         assert!(!m.laser_sane() && !m.is_sane(), "{name}");
     }
-    let mill = Machine { kind: Some("mill".into()), spindle_max: Some(1000.0), ..base };
+    let mill = Machine {
+        kind: Some("mill".into()),
+        spindle_max: Some(1000.0),
+        ..base
+    };
     assert!(mill.laser_sane(), "the laser rules leave a mill alone");
 }
 

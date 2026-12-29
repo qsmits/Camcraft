@@ -80,7 +80,12 @@ impl ProofTally {
 /// then prove every arc against `legal`; the walk past the first point.
 /// An arc the kink law refuses is fitted again as tangent biarcs
 /// (`arc_biarc`, issue #11) under the same proofs before it is given up.
-pub(crate) fn fit_proved(pass: &[Point2], tol: f64, legal: &Region, tally: &mut ProofTally) -> Vec<Seg> {
+pub(crate) fn fit_proved(
+    pass: &[Point2],
+    tol: f64,
+    legal: &Region,
+    tally: &mut ProofTally,
+) -> Vec<Seg> {
     let fitted = fit_arcs(pass, tol);
     judge(pass, fitted, |(i, j), group| {
         let [Seg::Arc { center, ccw, .. }] = group else {
@@ -131,14 +136,23 @@ fn turn(u: Point2, v: Point2) -> f64 {
 fn adds_no_kink(pass: &[Point2], (i, j): (usize, usize), center: Point2, ccw: bool) -> bool {
     let tangent = |p: Point2| {
         let (dx, dy) = (p.x - center.x, p.y - center.y);
-        if ccw { Point2::new(-dy, dx) } else { Point2::new(dy, -dx) }
+        if ccw {
+            Point2::new(-dy, dx)
+        } else {
+            Point2::new(dy, -dx)
+        }
     };
     kink_free(pass, (i, j), tangent(pass[i]), tangent(pass[j]))
 }
 
 /// The kink law with the fit's own tangents given: `start` the travel
 /// at `pass[i]`, `end` the travel at `pass[j]`.
-pub(super) fn kink_free(pass: &[Point2], (i, j): (usize, usize), start: Point2, end: Point2) -> bool {
+pub(super) fn kink_free(
+    pass: &[Point2],
+    (i, j): (usize, usize),
+    start: Point2,
+    end: Point2,
+) -> bool {
     let chord = |a: usize, b: usize| Point2::new(pass[b].x - pass[a].x, pass[b].y - pass[a].y);
     const SLACK: f64 = 1e-9;
     if j >= pass.len() {
@@ -162,7 +176,11 @@ pub(super) fn kink_free(pass: &[Point2], (i, j): (usize, usize), start: Point2, 
 /// biarc whose joint lies between vertices. Every group ends on a vertex,
 /// so the walk's cursor is an index into the pass; `None` when it does
 /// not (never expected).
-pub(super) fn judge(pass: &[Point2], segs: Vec<Seg>, mut keep: impl FnMut((usize, usize), &[Seg]) -> Option<Vec<Seg>>) -> Option<Vec<Seg>> {
+pub(super) fn judge(
+    pass: &[Point2],
+    segs: Vec<Seg>,
+    mut keep: impl FnMut((usize, usize), &[Seg]) -> Option<Vec<Seg>>,
+) -> Option<Vec<Seg>> {
     let mut out: Vec<Seg> = Vec::with_capacity(segs.len());
     let mut group: Vec<Seg> = Vec::new();
     let mut i = 0usize;
@@ -178,7 +196,9 @@ pub(super) fn judge(pass: &[Point2], segs: Vec<Seg>, mut keep: impl FnMut((usize
             Seg::Arc { center, ccw, to } => {
                 pass.get(i)?;
                 group.push(Seg::Arc { center, ccw, to });
-                let Some(j) = (i + 1..pass.len()).find(|&k| pass[k] == to) else { continue };
+                let Some(j) = (i + 1..pass.len()).find(|&k| pass[k] == to) else {
+                    continue;
+                };
                 let span = std::mem::take(&mut group);
                 match keep((i, j), &span) {
                     Some(rep) => {
@@ -223,7 +243,12 @@ fn rot(v: Point2, t: f64) -> Point2 {
 /// fan (sagitta at most [`ARC_FIT_TOL`]) and the circumscribed tangent
 /// polyline, both from `from` to `to`. `None` where the arc has no
 /// finite, positive radius or sweep.
-pub(super) fn bracket(from: Point2, center: Point2, ccw: bool, to: Point2) -> Option<(Vec<Point2>, Vec<Point2>)> {
+pub(super) fn bracket(
+    from: Point2,
+    center: Point2,
+    ccw: bool,
+    to: Point2,
+) -> Option<(Vec<Point2>, Vec<Point2>)> {
     let s0 = Point2::new(from.x - center.x, from.y - center.y);
     let r = s0.x.hypot(s0.y);
     if !(r.is_finite() && r > 0.0) {
@@ -237,13 +262,21 @@ pub(super) fn bracket(from: Point2, center: Point2, ccw: bool, to: Point2) -> Op
     }
     // The fan's chord angle: the one whose sagitta r (1 - cos(d/2)) is
     // the tolerance.
-    let half = if ARC_FIT_TOL >= r { FRAC_PI_2 } else { (1.0 - ARC_FIT_TOL / r).acos() };
+    let half = if ARC_FIT_TOL >= r {
+        FRAC_PI_2
+    } else {
+        (1.0 - ARC_FIT_TOL / r).acos()
+    };
     let k = (sweep / (2.0 * half)).ceil().max(1.0);
     if !(k.is_finite() && k <= MAX_CHORDS as f64) {
         return None;
     }
     let k = k as usize;
-    let step = if ccw { sweep / k as f64 } else { -sweep / k as f64 };
+    let step = if ccw {
+        sweep / k as f64
+    } else {
+        -sweep / k as f64
+    };
     let at = |t: f64, scale: f64| {
         let v = rot(s0, t);
         Point2::new(center.x + v.x * scale, center.y + v.y * scale)
@@ -282,8 +315,12 @@ pub(super) mod tests {
                 Point2::new(cx + r * a.cos(), cy + r * a.sin())
             })
             .collect();
-        let Ok(l) = Loop::new(pts) else { panic!("loop") };
-        let Ok(r) = Region::new(vec![l]) else { panic!("region") };
+        let Ok(l) = Loop::new(pts) else {
+            panic!("loop")
+        };
+        let Ok(r) = Region::new(vec![l]) else {
+            panic!("region")
+        };
         r
     }
 
@@ -305,7 +342,10 @@ pub(super) mod tests {
         let mut t = ProofTally::default();
         let segs = fit_proved(&ring(6.0), ARC_FIT_TOL * 0.25, &legal, &mut t);
         assert!(t.arcs >= 2 && t.refused == 0, "{t:?}");
-        assert!(segs.iter().all(|s| matches!(s, Seg::Arc { .. })), "{segs:?}");
+        assert!(
+            segs.iter().all(|s| matches!(s, Seg::Arc { .. })),
+            "{segs:?}"
+        );
         // On the wall: the circumscribed hull stands outside the area.
         let wall = ring(10.0);
         let mut t = ProofTally::default();
@@ -318,7 +358,11 @@ pub(super) mod tests {
                 Seg::Arc { to, .. } => vec![*to],
             })
             .collect();
-        assert_eq!(walked, wall[1..].to_vec(), "the plan's own chords, point for point");
+        assert_eq!(
+            walked,
+            wall[1..].to_vec(),
+            "the plan's own chords, point for point"
+        );
     }
 
     /// The bracket: the fan's vertices sit on the circle, the hull's
@@ -328,7 +372,9 @@ pub(super) mod tests {
         let c = Point2::new(1.0, 2.0);
         let from = Point2::new(6.0, 2.0);
         let to = Point2::new(1.0, 7.0);
-        let Some((fan, hull)) = bracket(from, c, true, to) else { panic!("bracket") };
+        let Some((fan, hull)) = bracket(from, c, true, to) else {
+            panic!("bracket")
+        };
         assert!(fan.len() >= 3 && hull.len() >= 3);
         assert_eq!((fan[0], *fan.last().unwrap_or(&c)), (from, to));
         assert_eq!((hull[0], *hull.last().unwrap_or(&c)), (from, to));

@@ -7,12 +7,12 @@
 //! mill-turn; no vendor material.
 
 use camcraft_app::commands::{AlignPartToSetup, CreateSetup, LoadMachine};
-use camcraft_app::geometry::{quat_from_euler, Point3};
+use camcraft_app::geometry::{Point3, quat_from_euler};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 
-use super::exact_ride::{chamfered, Doc};
+use super::exact_ride::{Doc, chamfered};
 
 /// A made-up mill; `{TABLE}` is its table.
 const MILL: &str = r#"{
@@ -38,11 +38,28 @@ const TRUNNION: &str = r#"{ "id": "cradle", "name": "A", "type": "rotary", "axis
 /// round the spindle when `turned`.
 fn on(mch: &str, turned: bool) -> Doc {
     let mut d = chamfered(|_| ());
-    d.h.execute(&d.w, LoadMachine::new(&d.w, "test".into(), Some(parse_mch(mch).expect("the machine reads"))).expect("load"));
-    d.h.execute(&d.w, CreateSetup::new(&d.w, Some("S1"), None).expect("setup"));
+    d.h.execute(
+        &d.w,
+        LoadMachine::new(
+            &d.w,
+            "test".into(),
+            Some(parse_mch(mch).expect("the machine reads")),
+        )
+        .expect("load"),
+    );
+    d.h.execute(
+        &d.w,
+        CreateSetup::new(&d.w, Some("S1"), None).expect("setup"),
+    );
     if turned {
-        let at = Location { pos: Point3::ZERO, rot: quat_from_euler(0.0, 0.0, std::f64::consts::PI) };
-        d.h.execute(&d.w, AlignPartToSetup::new(&d.w, "S1", Some(at)).expect("turn"));
+        let at = Location {
+            pos: Point3::ZERO,
+            rot: quat_from_euler(0.0, 0.0, std::f64::consts::PI),
+        };
+        d.h.execute(
+            &d.w,
+            AlignPartToSetup::new(&d.w, "S1", Some(at)).expect("turn"),
+        );
     }
     d.generate();
     d
@@ -50,18 +67,31 @@ fn on(mch: &str, turned: bool) -> Doc {
 
 #[test]
 fn a_mill_turn_keeps_the_refusal() {
-    let d = on(posting::builtin_machine_text("Mill-turn").expect("shipped"), false);
+    let d = on(
+        posting::builtin_machine_text("Mill-turn").expect("shipped"),
+        false,
+    );
     assert_eq!(d.why(), Err("the machine is not a mill"));
     d.keeps("a mill-turn");
 }
 
 #[test]
 fn a_setup_that_turns_the_part_on_a_trunnion_keeps_the_refusal() {
-    let (plain, trunnion) = (MILL.replace("{TABLE}", ""), MILL.replace("{TABLE}", TRUNNION));
+    let (plain, trunnion) = (
+        MILL.replace("{TABLE}", ""),
+        MILL.replace("{TABLE}", TRUNNION),
+    );
     for (mch, turned) in [(&plain, false), (&plain, true), (&trunnion, false)] {
-        assert_eq!(on(mch, turned).why().map(|r| r.edges), Ok(4), "turned {turned} on\n{mch}");
+        assert_eq!(
+            on(mch, turned).why().map(|r| r.edges),
+            Ok(4),
+            "turned {turned} on\n{mch}"
+        );
     }
     let d = on(&trunnion, true);
-    assert_eq!(d.why(), Err("the setup turns the part on a machine with a rotary axis"));
+    assert_eq!(
+        d.why(),
+        Err("the setup turns the part on a machine with a rotary axis")
+    );
     d.keeps("a turned setup on a trunnion");
 }

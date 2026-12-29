@@ -26,13 +26,24 @@ const TOOL: &str = "EM-0800-4FL";
 fn refused() -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
+        shape: StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
-    state.history.execute(&state.world, AddTool::new(&state.world, TOOL, tool).expect("tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
+    state.history.execute(
+        &state.world,
+        AddTool::new(&state.world, TOOL, tool).expect("tool"),
+    );
     let params = OpParams::Bore {
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         pass_start: camcraft_app::machining2d::PassStart::Auto,
@@ -49,10 +60,20 @@ fn refused() -> State {
         plunge_feed: 150.0,
         climb: true,
         tolerance: 0.01,
-        holes: vec![Hole { xy: Point2::new(40.0, 15.0), radius: 3.5, entry_z: 20.0, floor_z: 5.0, through: false, stepped: false }],
+        holes: vec![Hole {
+            xy: Point2::new(40.0, 15.0),
+            radius: 3.5,
+            entry_z: 20.0,
+            floor_z: 5.0,
+            through: false,
+            stepped: false,
+        }],
         picks: Default::default(),
     };
-    state.history.execute(&state.world, CreateOperation::new(&state.world, "BOR", TOOL, SrcRef::Stock, params).expect("create"));
+    state.history.execute(
+        &state.world,
+        CreateOperation::new(&state.world, "BOR", TOOL, SrcRef::Stock, params).expect("create"),
+    );
     state.ui_target = UiTarget::Operation("BOR".into());
     state.sync_ops_ui();
     state.generate_operation("BOR");
@@ -67,18 +88,32 @@ fn gouge(state: &State) -> [f32; 3] {
 #[test]
 fn a_refused_generation_marks_its_spot_and_caches_nothing() {
     let state = refused();
-    let msg = state.error_for(ErrorScope::Operation).expect("the refusal is on the page").to_owned();
+    let msg = state
+        .error_for(ErrorScope::Operation)
+        .expect("the refusal is on the page")
+        .to_owned();
     assert!(msg.contains("no circle left inside"), "{msg}");
-    assert_eq!(state.refusal_focus(), Some([40.0, 15.0, 20.0]), "the hole's mouth");
+    assert_eq!(
+        state.refusal_focus(),
+        Some([40.0, 15.0, 20.0]),
+        "the hole's mouth"
+    );
     let e = model::find_by_name(&state.world, "BOR").expect("op");
-    assert!(model::toolpath_of(&state.world, &e).is_none(), "a refusal caches no path - nothing can post");
+    assert!(
+        model::toolpath_of(&state.world, &e).is_none(),
+        "a refusal caches no path - nothing can post"
+    );
     let lines = toolpath_lines(&state);
     let g = gouge(&state);
     assert_eq!(lines.len(), 6, "only the refusal's cross draws: {lines:?}");
     assert!(lines.iter().all(|v| v[3..6] == g), "in the gouge colour");
     // The cross is centred on the spot: each arm's two ends average to it.
     for arm in lines.chunks(2) {
-        let mid = [(arm[0][0] + arm[1][0]) / 2.0, (arm[0][1] + arm[1][1]) / 2.0, (arm[0][2] + arm[1][2]) / 2.0];
+        let mid = [
+            (arm[0][0] + arm[1][0]) / 2.0,
+            (arm[0][1] + arm[1][1]) / 2.0,
+            (arm[0][2] + arm[1][2]) / 2.0,
+        ];
         assert_eq!(mid, [40.0, 15.0, 20.0]);
     }
 }
@@ -102,8 +137,17 @@ fn the_mark_retires_with_the_refusal() {
 
     // A later refusal that names no spot never shows the old one.
     let mut state = refused();
-    state.pending.push_back(CommandKind::GenerateOperation("no-such-op".into()));
+    state
+        .pending
+        .push_back(CommandKind::GenerateOperation("no-such-op".into()));
     state.drain_actions();
-    assert!(state.error_for(ErrorScope::Operation).is_some(), "refused again");
-    assert_eq!(state.refusal_focus(), None, "an unlocated refusal marks nothing");
+    assert!(
+        state.error_for(ErrorScope::Operation).is_some(),
+        "refused again"
+    );
+    assert_eq!(
+        state.refusal_focus(),
+        None,
+        "an unlocated refusal marks nothing"
+    );
 }

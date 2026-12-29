@@ -30,7 +30,10 @@ impl State {
                 if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
                     // A backstop: `select_theme` gates every pick; this is
                     // reached only by a reference set another way (a test).
-                    self.refuse(ErrorScope::Setup, format!("theme refused: {why} (keeping the current look)"));
+                    self.refuse(
+                        ErrorScope::Setup,
+                        format!("theme refused: {why} (keeping the current look)"),
+                    );
                     return;
                 }
                 theme::set_current(&tokens);
@@ -39,7 +42,8 @@ impl State {
                     // Reported, never silently dropped (B's law, kept
                     // through C's swap path): the first note rides the
                     // status line beside the theme's name.
-                    *self.status = format!("theme: {} - {}", theme_label(&self.session_prefs), notes[0]);
+                    *self.status =
+                        format!("theme: {} - {}", theme_label(&self.session_prefs), notes[0]);
                 }
             }
             Err(why) => {
@@ -66,7 +70,10 @@ impl State {
         // #5964: the kit's built-in themes, in the kit's order.
         theme_files::install();
         for k in theme_files::kit_themes() {
-            rows.push((k.name.clone(), CommandKind::SelectTheme(ThemeRef::Named(k.id.clone()))));
+            rows.push((
+                k.name.clone(),
+                CommandKind::SelectTheme(ThemeRef::Named(k.id.clone())),
+            ));
         }
         for path in &self.theme_paths {
             let label = match self.theme_cache.peek_label(path) {

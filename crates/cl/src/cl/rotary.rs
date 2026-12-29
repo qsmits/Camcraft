@@ -53,7 +53,11 @@ pub(super) fn azimuth(p: Point3, center: [f64; 2]) -> Option<f64> {
 
 /// The point a fraction `t` along the chord `a..b`.
 fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
-    Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+    Point3::new(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.z + (b.z - a.z) * t,
+    )
 }
 
 /// `c` moved by whole turns to the value nearest `prev`.
@@ -158,7 +162,9 @@ pub fn stamp_c(path: &Toolpath, center: [f64; 2], tol: f64) -> Result<Toolpath, 
     let mut out = Vec::with_capacity(path.moves.len());
     for (i, (m, (is_arc, segs))) in path.moves.iter().zip(segs_per_move).enumerate() {
         let Some(axis) = m.axis else {
-            return Err(format!("C-axis move {i} states no tool pose - a live tool stands radial"));
+            return Err(format!(
+                "C-axis move {i} states no tool pose - a live tool stands radial"
+            ));
         };
         let mut stamped_segs = Vec::with_capacity(segs.len());
         let mut cur = prev;
@@ -199,7 +205,11 @@ fn pose_at(axis: [f64; 3], c_end: f64, c: f64) -> [f64; 3] {
         return axis;
     }
     let (s, co) = (c_end - c).to_radians().sin_cos();
-    [axis[0] * co - axis[1] * s, axis[0] * s + axis[1] * co, axis[2]]
+    [
+        axis[0] * co - axis[1] * s,
+        axis[0] * s + axis[1] * co,
+        axis[2],
+    ]
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -215,7 +225,14 @@ fn split(
 ) -> Result<(), ()> {
     if deviation(a, b, ca, cb, center) <= tol {
         let axis = m.axis.map(|ax| pose_at(ax, c_end, cb));
-        out.push(Move { from: a, to: b, arc: None, rotary: Some(cb), axis, ..*m });
+        out.push(Move {
+            from: a,
+            to: b,
+            arc: None,
+            rotary: Some(cb),
+            axis,
+            ..*m
+        });
         return Ok(());
     }
     if depth >= MAX_DEPTH {
@@ -246,7 +263,9 @@ mod tests {
         assert_eq!(unwrap_near(170.0, -170.0), -190.0);
         let p = Point3::new(0.0, 10.0, 0.0);
         let path = Toolpath::new(vec![mv(Point3::new(10.0, 0.0, 0.0), p)]);
-        let t = stamp_c(&path, [0.0, 0.0], 0.01).ok().unwrap_or_else(|| Toolpath::new(vec![]));
+        let t = stamp_c(&path, [0.0, 0.0], 0.01)
+            .ok()
+            .unwrap_or_else(|| Toolpath::new(vec![]));
         let last = t.moves.last().and_then(|m| m.rotary);
         assert!(last.is_some_and(|c| (c + 90.0).abs() < 1e-9), "{last:?}");
         assert!(t.moves.len() > 1, "a 90 deg chord at r 10 must split");
@@ -260,7 +279,9 @@ mod tests {
     fn every_piece_states_the_station_pose_at_its_own_c() {
         let b = Point3::new(0.0, 10.0, -3.0);
         let m = mv(Point3::new(10.0, 0.0, 0.0), b);
-        let t = stamp_c(&Toolpath::new(vec![m]), [0.0, 0.0], 0.01).ok().unwrap_or_else(|| Toolpath::new(vec![]));
+        let t = stamp_c(&Toolpath::new(vec![m]), [0.0, 0.0], 0.01)
+            .ok()
+            .unwrap_or_else(|| Toolpath::new(vec![]));
         assert!(t.moves.len() > 1);
         for p in &t.moves {
             let (c, a) = (p.rotary.unwrap_or(f64::NAN), p.axis.unwrap_or([0.0; 3]));
@@ -280,7 +301,9 @@ mod tests {
             moves.push(mv(a, b));
             a = b;
         }
-        let t = stamp_c(&Toolpath::new(moves), [0.0, 0.0], 0.01).ok().unwrap_or_else(|| Toolpath::new(vec![]));
+        let t = stamp_c(&Toolpath::new(moves), [0.0, 0.0], 0.01)
+            .ok()
+            .unwrap_or_else(|| Toolpath::new(vec![]));
         let last = t.moves.last().and_then(|m| m.rotary);
         assert!(last.is_some_and(|c| (c + 720.0).abs() < 1e-9), "{last:?}");
     }
@@ -340,10 +363,21 @@ mod tests {
         let helix_b = Move::new(MoveKind::Feed, q_opp, q2, Some(300.0))
             .with_arc(center, true)
             .with_axis([0.0, 1.0, 0.0]);
-        let t = stamp_c(&Toolpath::new(vec![quarter, helix_a, helix_b]), [0.0, 0.0], 0.01)
-            .expect("radial arcs ride a C turn");
-        assert!(t.moves.len() > 16, "arcs subdivide cleanly: {}", t.moves.len());
-        assert!(t.moves.iter().all(|m| m.arc.is_none()), "posted moves are straight C-turn chords");
+        let t = stamp_c(
+            &Toolpath::new(vec![quarter, helix_a, helix_b]),
+            [0.0, 0.0],
+            0.01,
+        )
+        .expect("radial arcs ride a C turn");
+        assert!(
+            t.moves.len() > 16,
+            "arcs subdivide cleanly: {}",
+            t.moves.len()
+        );
+        assert!(
+            t.moves.iter().all(|m| m.arc.is_none()),
+            "posted moves are straight C-turn chords"
+        );
         for (i, m) in t.moves.iter().enumerate() {
             let (c, a) = (m.rotary.expect("rotary C"), m.axis.expect("pose"));
             assert!(on_station(a, c), "move {i} C {c}: {a:?}");
@@ -352,18 +386,25 @@ mod tests {
             let r = m.to.x.hypot(m.to.y);
             assert!((r - 10.0).abs() < 1e-5, "move {i} radius {r}");
             let mid_r = (0.5 * (m.from.x + m.to.x)).hypot(0.5 * (m.from.y + m.to.y));
-            assert!((10.0 - mid_r).abs() <= 0.01, "move {i} chord sagitta exceeded tol: mid_r {mid_r}");
+            assert!(
+                (10.0 - mid_r).abs() <= 0.01,
+                "move {i} chord sagitta exceeded tol: mid_r {mid_r}"
+            );
         }
         assert!(t.is_chained(), "arc subdivision stays chained");
         let last_c = t.moves.last().and_then(|m| m.rotary).expect("end C");
-        assert!((last_c + 450.0).abs() < 1e-6, "quarter + full turn = -450 deg, got {last_c}");
+        assert!(
+            (last_c + 450.0).abs() < 1e-6,
+            "quarter + full turn = -450 deg, got {last_c}"
+        );
         // Off-center XY arc (center (8, 2), r 3) also stamps and stays within tol.
         let p0 = Point3::new(11.0, 2.0, 0.0);
         let p1 = Point3::new(5.0, 2.0, 0.0);
         let off = Move::new(MoveKind::Feed, p0, p1, Some(250.0))
             .with_arc(Point2::new(8.0, 2.0), true)
             .with_axis(radial(p1));
-        let off_t = stamp_c(&Toolpath::new(vec![off]), [0.0, 0.0], 0.01).expect("off-center arc stamps");
+        let off_t =
+            stamp_c(&Toolpath::new(vec![off]), [0.0, 0.0], 0.01).expect("off-center arc stamps");
         assert!(off_t.moves.iter().all(|m| m.arc.is_none() && on_station(m.axis.expect("pose"), m.rotary.expect("c"))));
     }
 }

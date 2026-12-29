@@ -54,7 +54,10 @@ pub struct TiltFaceDraft {
 /// The draft, while its operation is the one open on the page.
 #[must_use]
 pub fn live(state: &State) -> Option<&TiltFaceDraft> {
-    state.tilt_face.as_ref().filter(|d| d.op == state.op_ui.name)
+    state
+        .tilt_face
+        .as_ref()
+        .filter(|d| d.op == state.op_ui.name)
 }
 
 /// Is the Tilted plane group collecting a face?
@@ -70,10 +73,19 @@ pub fn arm(state: &mut State) {
     let op = state.op_ui.name.clone();
     match state.tilt_face.as_mut().filter(|d| d.op == op) {
         Some(d) => d.picking = true,
-        None => state.tilt_face = Some(TiltFaceDraft { op, picking: true, taken: None, refusal: None, half: MIN_HALF }),
+        None => {
+            state.tilt_face = Some(TiltFaceDraft {
+                op,
+                picking: true,
+                taken: None,
+                refusal: None,
+                half: MIN_HALF,
+            })
+        }
     }
     state.geo_pick = GeoPick::Face;
-    *state.status = "Tilted plane: click one flat face - the tool will stand square to it".to_owned();
+    *state.status =
+        "Tilted plane: click one flat face - the tool will stand square to it".to_owned();
 }
 
 /// Stop collecting; the taken face and its preview stay.
@@ -107,18 +119,27 @@ pub fn take(state: &mut State, pick: GeoSel) {
     let solved = if state.op_ui.params.tilt().is_none() {
         Err("the Tilted plane (3+2) is off - turn it on first".to_owned())
     } else {
-        camcraft_app::pick::tilt_from_face(&state.world, setup.as_deref(), std::slice::from_ref(&pick))
-            .map_err(|e| crate::pick_words::plain(&e))
+        camcraft_app::pick::tilt_from_face(
+            &state.world,
+            setup.as_deref(),
+            std::slice::from_ref(&pick),
+        )
+        .map_err(|e| crate::pick_words::plain(&e))
     };
     let half = half_size(state, &pick.entity, setup.as_deref());
-    let Some(draft) = state.tilt_face.as_mut() else { return };
+    let Some(draft) = state.tilt_face.as_mut() else {
+        return;
+    };
     match solved {
         Ok(t) => {
             if let Some(Some(slot)) = state.op_ui.params.tilt_slot() {
                 slot.a_deg = t.a_deg;
                 slot.b_deg = t.b_deg;
             }
-            draft.taken = Some(Taken { label: what.clone(), tilt: t });
+            draft.taken = Some(Taken {
+                label: what.clone(),
+                tilt: t,
+            });
             draft.refusal = None;
             draft.picking = false;
             draft.half = half;
@@ -136,19 +157,26 @@ pub fn take(state: &mut State, pick: GeoSel) {
 
 /// A third of the part's bounds diagonal, at least [`MIN_HALF`].
 fn half_size(state: &State, entity: &str, setup: Option<&str>) -> f64 {
-    let b = model::find_by_name(&state.world, entity).and_then(|e| setup_align::entity_aabb_in(&state.world, &e, setup));
+    let b = model::find_by_name(&state.world, entity)
+        .and_then(|e| setup_align::entity_aabb_in(&state.world, &e, setup));
     let d = b.map_or(0.0, |b| {
         let (x, y, z) = (b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
         (x * x + y * y + z * z).sqrt()
     });
-    if d.is_finite() { (d / 3.0).max(MIN_HALF) } else { MIN_HALF }
+    if d.is_finite() {
+        (d / 3.0).max(MIN_HALF)
+    } else {
+        MIN_HALF
+    }
 }
 
 /// The page's lines under the button: the face taken, its letters, the
 /// face's height from the Plane origin, and the last refusal.
 #[must_use]
 pub fn report(state: &State) -> Vec<String> {
-    let Some(d) = live(state) else { return Vec::new() };
+    let Some(d) = live(state) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     if let Some(t) = &d.taken {
         out.push(format!(
@@ -175,8 +203,12 @@ pub fn report(state: &State) -> Vec<String> {
 /// the preview follows a hand edit of the fields.
 pub(crate) fn segments(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 2])> {
     let mut out = Vec::new();
-    let Some((d, taken)) = live(state).and_then(|d| d.taken.as_ref().map(|t| (d, t))) else { return out };
-    let Some(f) = state.op_ui.params.tilt().and_then(|t| t.frame()) else { return out };
+    let Some((d, taken)) = live(state).and_then(|d| d.taken.as_ref().map(|t| (d, t))) else {
+        return out;
+    };
+    let Some(f) = state.op_ui.params.tilt().and_then(|t| t.frame()) else {
+        return out;
+    };
     let mvp = state.cam.mvp(aspect);
     let at = |o: [f64; 3], u: f64, v: f64, w: f64| {
         let p = Point3::new(

@@ -15,10 +15,11 @@
 //! disk and spike fixtures; no vendor material consulted.
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
-use camcraft_motion::geo2d::Point2;
 use camcraft_motion::finishing3d::{
-    parallel_with_angle, parallel_with_boundary, parallel_with_boundary_plan, Finish3DParams, FinishPattern, GapLink,
+    Finish3DParams, FinishPattern, GapLink, parallel_with_angle, parallel_with_boundary,
+    parallel_with_boundary_plan,
 };
+use camcraft_motion::geo2d::Point2;
 use camcraft_motion::geometry::{Point3, Triangle};
 
 const R: f64 = 3.0;
@@ -40,13 +41,31 @@ fn quad(out: &mut Vec<Triangle>, p: [Point3; 4]) {
 /// A closed prism: the polygon `ring` (counterclockwise) from z 0 to `TOP`.
 fn prism(ring: &[(f64, f64)]) -> Vec<Triangle> {
     let n = ring.len();
-    let (cx, cy) = ring.iter().fold((0.0, 0.0), |(a, b), q| (a + q.0 / n as f64, b + q.1 / n as f64));
+    let (cx, cy) = ring.iter().fold((0.0, 0.0), |(a, b), q| {
+        (a + q.0 / n as f64, b + q.1 / n as f64)
+    });
     let mut f = Vec::new();
     for i in 0..n {
         let ((ax, ay), (bx, by)) = (ring[i], ring[(i + 1) % n]);
-        f.push(Triangle::new(p3(cx, cy, TOP), p3(ax, ay, TOP), p3(bx, by, TOP)));
-        f.push(Triangle::new(p3(cx, cy, 0.0), p3(bx, by, 0.0), p3(ax, ay, 0.0)));
-        quad(&mut f, [p3(ax, ay, 0.0), p3(bx, by, 0.0), p3(bx, by, TOP), p3(ax, ay, TOP)]);
+        f.push(Triangle::new(
+            p3(cx, cy, TOP),
+            p3(ax, ay, TOP),
+            p3(bx, by, TOP),
+        ));
+        f.push(Triangle::new(
+            p3(cx, cy, 0.0),
+            p3(bx, by, 0.0),
+            p3(ax, ay, 0.0),
+        ));
+        quad(
+            &mut f,
+            [
+                p3(ax, ay, 0.0),
+                p3(bx, by, 0.0),
+                p3(bx, by, TOP),
+                p3(ax, ay, TOP),
+            ],
+        );
     }
     f
 }
@@ -71,7 +90,12 @@ fn disk() -> Vec<Triangle> {
 /// boxes that share a wall.
 fn ell() -> Vec<Triangle> {
     let mut f = prism(&[(0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (0.0, 10.0)]);
-    f.extend(prism(&[(0.0, 10.0), (10.0, 10.0), (10.0, 20.0), (0.0, 20.0)]));
+    f.extend(prism(&[
+        (0.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 20.0),
+        (0.0, 20.0),
+    ]));
     f
 }
 
@@ -106,7 +130,11 @@ fn cuts_at(m: &Move, f: f64) -> bool {
 
 /// The XY length of the moves that cut at the boundary feed.
 fn pass_length(t: &Toolpath) -> f64 {
-    t.moves.iter().filter(|m| cuts_at(m, PASS_FEED)).map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y)).sum()
+    t.moves
+        .iter()
+        .filter(|m| cuts_at(m, PASS_FEED))
+        .map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y))
+        .sum()
 }
 
 #[test]
@@ -115,12 +143,26 @@ fn a_square_cut_along_a_side_gets_the_pass_on_all_four_sides() {
         let path = parallel_with_boundary(&square(), &params(STEP, true), angle, PASS_FEED)
             .unwrap_or_else(|e| panic!("{angle} degrees: {e}"));
         let len = pass_length(&path);
-        assert!(len > 80.0 - 1e-6, "{angle} degrees: the pass cuts {len:.3} mm of the 80 mm edge");
-        let first = path.moves.iter().position(|m| cuts_at(m, PASS_FEED)).expect("a pass move");
-        assert!(!path.moves[..first].iter().any(|m| cuts_at(m, OP_FEED)), "{angle} degrees: a line before the pass");
-        assert!(path.moves[first..].iter().any(|m| cuts_at(m, OP_FEED)), "{angle} degrees: no line after the pass");
         assert!(
-            path.notes.iter().any(|n| n.contains("boundary pass") && n.contains("within one stepover of each line end")),
+            len > 80.0 - 1e-6,
+            "{angle} degrees: the pass cuts {len:.3} mm of the 80 mm edge"
+        );
+        let first = path
+            .moves
+            .iter()
+            .position(|m| cuts_at(m, PASS_FEED))
+            .expect("a pass move");
+        assert!(
+            !path.moves[..first].iter().any(|m| cuts_at(m, OP_FEED)),
+            "{angle} degrees: a line before the pass"
+        );
+        assert!(
+            path.moves[first..].iter().any(|m| cuts_at(m, OP_FEED)),
+            "{angle} degrees: no line after the pass"
+        );
+        assert!(
+            path.notes.iter().any(|n| n.contains("boundary pass")
+                && n.contains("within one stepover of each line end")),
             "{angle} degrees: {:?}",
             path.notes
         );
@@ -131,11 +173,17 @@ fn a_square_cut_along_a_side_gets_the_pass_on_all_four_sides() {
 fn a_turned_direction_is_refused_by_name() {
     // At 45 degrees the rectangle touches the square at its corners only:
     // the pass finds no ground, which is a refusal too and not a note.
-    for (angle, why) in [(30.0, UNCOVERED), (45.0, "boundary pass found no ground to cut")] {
+    for (angle, why) in [
+        (30.0, UNCOVERED),
+        (45.0, "boundary pass found no ground to cut"),
+    ] {
         let e = parallel_with_boundary(&square(), &params(STEP, true), angle, PASS_FEED)
             .expect_err("the rectangle around a turned raster is not the edge of the square");
         assert!(e.to_string().contains(why), "{angle} degrees: {e}");
-        assert!(e.to_string().contains("turn the boundary pass off"), "{angle} degrees: {e}");
+        assert!(
+            e.to_string().contains("turn the boundary pass off"),
+            "{angle} degrees: {e}"
+        );
     }
 }
 
@@ -145,7 +193,10 @@ fn a_round_and_an_l_shaped_region_are_refused_by_name() {
         for angle in [0.0, 90.0] {
             let e = parallel_with_boundary(&facets, &params(STEP, true), angle, PASS_FEED)
                 .expect_err("the rectangle around the lines is not the edge of this region");
-            assert!(e.to_string().contains(UNCOVERED), "{name} at {angle} degrees: {e}");
+            assert!(
+                e.to_string().contains(UNCOVERED),
+                "{name} at {angle} degrees: {e}"
+            );
         }
     }
 }
@@ -154,12 +205,26 @@ fn a_round_and_an_l_shaped_region_are_refused_by_name() {
 fn a_model_without_shallow_ground_is_refused_by_name() {
     // A pyramid with 80 degree faces: no shallow facet, so no raster line.
     let (h, a) = (10.0, 10.0 / 80f64.to_radians().tan());
-    let (apex, base) = (p3(0.0, 0.0, h), [p3(-a, -a, 0.0), p3(a, -a, 0.0), p3(a, a, 0.0), p3(-a, a, 0.0)]);
-    let facets: Vec<Triangle> = (0..4).map(|i| Triangle::new(base[i], base[(i + 1) % 4], apex)).collect();
+    let (apex, base) = (
+        p3(0.0, 0.0, h),
+        [
+            p3(-a, -a, 0.0),
+            p3(a, -a, 0.0),
+            p3(a, a, 0.0),
+            p3(-a, a, 0.0),
+        ],
+    );
+    let facets: Vec<Triangle> = (0..4)
+        .map(|i| Triangle::new(base[i], base[(i + 1) % 4], apex))
+        .collect();
     let mut p = params(STEP, true);
     p.waterlines = true;
     let e = parallel_with_boundary(&facets, &p, 0.0, PASS_FEED).expect_err("no raster, so no pass");
-    assert!(e.to_string().contains("boundary pass has no raster to run around"), "{e}");
+    assert!(
+        e.to_string()
+            .contains("boundary pass has no raster to run around"),
+        "{e}"
+    );
 }
 
 /// The block with a thin spike standing on its top near the corner at
@@ -167,8 +232,15 @@ fn a_model_without_shallow_ground_is_refused_by_name() {
 /// high, steep on every face.
 fn spiked() -> Vec<Triangle> {
     let mut f = square();
-    let (apex, base) =
-        (p3(19.0, 1.0, TOP + 6.0), [p3(18.5, 0.5, TOP), p3(19.5, 0.5, TOP), p3(19.5, 1.5, TOP), p3(18.5, 1.5, TOP)]);
+    let (apex, base) = (
+        p3(19.0, 1.0, TOP + 6.0),
+        [
+            p3(18.5, 0.5, TOP),
+            p3(19.5, 0.5, TOP),
+            p3(19.5, 1.5, TOP),
+            p3(18.5, 1.5, TOP),
+        ],
+    );
     f.extend((0..4).map(|i| Triangle::new(base[i], base[(i + 1) % 4], apex)));
     f
 }
@@ -185,10 +257,20 @@ fn the_link_to_the_first_line_retracts_where_a_spike_stands_in_the_way() {
         let path = parallel_with_boundary(&spiked(), &params(4.0, climb), 0.0, PASS_FEED)
             .unwrap_or_else(|e| panic!("climb {climb}: {e}"));
         // The first line starts where the plain raster's first cut starts.
-        let plain = parallel_with_angle(&spiked(), &params(4.0, climb), 0.0).expect("the plain raster");
+        let plain =
+            parallel_with_angle(&spiked(), &params(4.0, climb), 0.0).expect("the plain raster");
         let flat = |m: &Move| (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-        let start = plain.moves.iter().find(|m| cuts_at(m, OP_FEED) && flat(m) > 1e-6).expect("a plain line").from;
-        let last = path.moves.iter().rposition(|m| cuts_at(m, PASS_FEED)).expect("a pass move");
+        let start = plain
+            .moves
+            .iter()
+            .find(|m| cuts_at(m, OP_FEED) && flat(m) > 1e-6)
+            .expect("a plain line")
+            .from;
+        let last = path
+            .moves
+            .iter()
+            .rposition(|m| cuts_at(m, PASS_FEED))
+            .expect("a pass move");
         let line = (last + 1..path.moves.len())
             .find(|&i| {
                 let q = path.moves[i].to;
@@ -199,24 +281,39 @@ fn the_link_to_the_first_line_retracts_where_a_spike_stands_in_the_way() {
         // The foot of the spike to the straight route between the two.
         let (dx, dy) = (start.x - end.x, start.y - end.y);
         let l2 = dx * dx + dy * dy;
-        let t = if l2 > 0.0 { (((spike.x - end.x) * dx + (spike.y - end.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if l2 > 0.0 {
+            (((spike.x - end.x) * dx + (spike.y - end.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let gap = (spike.x - (end.x + dx * t)).hypot(spike.y - (end.y + dy * t));
         if l2.sqrt() < 1.0 || gap > R - 0.5 {
             continue; // this direction ends the pass at the first line: no route past the spike
         }
         seen += 1;
         assert!(
-            path.notes.iter().any(|n| n.contains("the link to the first line retracts")),
+            path.notes
+                .iter()
+                .any(|n| n.contains("the link to the first line retracts")),
             "climb {climb}: the note does not name the retract: {:?}",
             path.notes
         );
         let link = &path.moves[last + 1..line];
-        assert!(link.iter().any(|m| m.kind == MoveKind::Rapid), "climb {climb}: the link does not retract: {link:?}");
+        assert!(
+            link.iter().any(|m| m.kind == MoveKind::Rapid),
+            "climb {climb}: the link does not retract: {link:?}"
+        );
         for m in link.iter().filter(|m| m.kind == MoveKind::Feed) {
-            assert!(flat(m) < 1e-6, "climb {climb}: the link feeds across the top beside the spike: {m:?}");
+            assert!(
+                flat(m) < 1e-6,
+                "climb {climb}: the link feeds across the top beside the spike: {m:?}"
+            );
         }
     }
-    assert!(seen > 0, "no direction put the spike between the end of the pass and the first line");
+    assert!(
+        seen > 0,
+        "no direction put the spike between the end of the pass and the first line"
+    );
 }
 
 /// #6683 review (Probe P1): a U-shaped block with a bottom notch
@@ -226,7 +323,12 @@ fn the_link_to_the_first_line_retracts_where_a_spike_stands_in_the_way() {
 #[test]
 fn a_u_shaped_notched_block_is_refused_by_name() {
     let mut u = prism(&[(0.0, 0.0), (5.0, 0.0), (5.0, 20.0), (0.0, 20.0)]);
-    u.extend(prism(&[(15.0, 0.0), (20.0, 0.0), (20.0, 20.0), (15.0, 20.0)]));
+    u.extend(prism(&[
+        (15.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 20.0),
+        (15.0, 20.0),
+    ]));
     u.extend(prism(&[(5.0, 4.0), (15.0, 4.0), (15.0, 20.0), (5.0, 20.0)]));
     let e = parallel_with_boundary(&u, &params(STEP, true), 0.0, PASS_FEED)
         .expect_err("notched outer edge exposes an interior line");
@@ -237,7 +339,8 @@ fn a_u_shaped_notched_block_is_refused_by_name() {
 /// while removing all raster lines must refuse explicitly, never fail open.
 #[test]
 fn an_empty_raster_clip_sliver_is_refused_by_name() {
-    let (_, plan) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED).expect("square plan");
+    let (_, plan) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED)
+        .expect("square plan");
     let keep = |a: Point2, b: Point2| -> Vec<(Point2, Point2)> {
         // Vertical sliver along x = 0 between y = 0.3 and y = 1.7 (misses lines at y = 0, 2, ...).
         if a.x.abs() < 1e-6 && b.x.abs() < 1e-6 {
@@ -248,6 +351,11 @@ fn an_empty_raster_clip_sliver_is_refused_by_name() {
         }
         Vec::new()
     };
-    let why = plan.uncovered_within(&keep).expect("empty raster after clip must refuse");
-    assert!(why.contains("boundary pass") && why.contains("turn the boundary pass off"), "{why}");
+    let why = plan
+        .uncovered_within(&keep)
+        .expect("empty raster after clip must refuse");
+    assert!(
+        why.contains("boundary pass") && why.contains("turn the boundary pass off"),
+        "{why}"
+    );
 }

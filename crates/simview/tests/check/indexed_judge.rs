@@ -14,16 +14,32 @@
 //! Provenance: our own fixtures; RS-274 / ISO 841 for the A axis; `vmc-tree.mch` is our own
 //! machine file.
 
-use super::{check, program, text, tmp, tree_mch, STOCK, TOOLS};
+use super::{STOCK, TOOLS, check, program, text, tmp, tree_mch};
 
 /// The A90 slot: lines 14-18, with `approach` (line 15) and `plunge` (line 16) given.
 fn two_slot(approach: &str, plunge: &str) -> String {
-    program(&format!("G0 Z50.\nG0 A90.\nG0 X-30. Y-5. Z30.\n{approach}\n{plunge}\nG1 X30. F600.\nG0 Z50.\nG0 A0.\n"))
+    program(&format!(
+        "G0 Z50.\nG0 A90.\nG0 X-30. Y-5. Z30.\n{approach}\n{plunge}\nG1 X30. F600.\nG0 Z50.\nG0 A0.\n"
+    ))
 }
 
 fn run(name: &str, nc: &str, extra: &[&str]) -> (Option<i32>, String) {
     let nc = tmp(name, nc);
-    let mut args = vec![nc.as_str(), "--dialect", "fanuc", "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50", "--start", "-30,0,100", "--indexed-a", "+X"];
+    let mut args = vec![
+        nc.as_str(),
+        "--dialect",
+        "fanuc",
+        "--stock",
+        STOCK,
+        "--tools",
+        TOOLS,
+        "--wcs",
+        "G54=0,0,50",
+        "--start",
+        "-30,0,100",
+        "--indexed-a",
+        "+X",
+    ];
     args.extend_from_slice(extra);
     let o = check(&args);
     (o.status.code(), text(&o))
@@ -33,12 +49,22 @@ fn run(name: &str, nc: &str, extra: &[&str]) -> (Option<i32>, String) {
 /// indexed section with no such feed has nothing to name.
 #[test]
 fn check_entry_is_not_judged_at_an_index_only_where_the_tool_feeds_down() {
-    let (_, out) = run("judge-entry-feed.nc", &two_slot("G0 Z22.", "G1 Z18. F300."), &[]);
-    assert!(out.contains("NOT JUDGED  entry: lines 16-16: a plunge at an indexed A"), "{out}");
+    let (_, out) = run(
+        "judge-entry-feed.nc",
+        &two_slot("G0 Z22.", "G1 Z18. F300."),
+        &[],
+    );
+    assert!(
+        out.contains("NOT JUDGED  entry: lines 16-16: a plunge at an indexed A"),
+        "{out}"
+    );
     assert!(!out.contains("PASS        entry"), "{out}");
     let (_, out) = run("judge-entry-rapid.nc", &two_slot("G0 Z25.", "G0 Z24."), &[]);
     assert!(!out.contains("NOT JUDGED  entry"), "{out}");
-    assert!(out.contains("PASS        entry: each straight plunge into material (1)"), "{out}");
+    assert!(
+        out.contains("PASS        entry: each straight plunge into material (1)"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -50,9 +76,18 @@ fn check_passes_a_clean_indexed_program_on_the_turned_stock() {
     assert!(out.contains("PASS        holder law: "), "{out}");
     assert!(!out.contains("FAIL"), "{out}");
     // Only the fixtures and the machine model are named as not judged on the indexed lines.
-    let line = out.lines().find(|l| l.starts_with("NOT JUDGED  indexed A: lines 14-18: cut at A90")).unwrap_or_default();
-    assert!(line.contains("fixtures") && line.contains("machine model"), "{out}");
-    assert!(!line.contains("stock") && !line.contains("limits") && !line.contains("no check here"), "{out}");
+    let line = out
+        .lines()
+        .find(|l| l.starts_with("NOT JUDGED  indexed A: lines 14-18: cut at A90"))
+        .unwrap_or_default();
+    assert!(
+        line.contains("fixtures") && line.contains("machine model"),
+        "{out}"
+    );
+    assert!(
+        !line.contains("stock") && !line.contains("limits") && !line.contains("no check here"),
+        "{out}"
+    );
     assert_eq!(code, Some(3), "{out}");
 }
 
@@ -61,8 +96,14 @@ fn check_finds_a_rapid_through_the_turned_stock_by_line() {
     // Line 15 rapids to work Z5: over the stock in the machine frame, 15 mm into the turned
     // face (part Y-5) in the part frame.
     let (code, out) = run("judge-rapid.nc", &two_slot("G0 Z5.", "G1 Z18. F300."), &[]);
-    assert!(out.contains("FAIL        stock: line 15: the rapid runs T1 through material"), "{out}");
-    assert!(!out.contains("stock: line 14") && !out.contains("stock: line 18"), "only line 15 runs through material:\n{out}");
+    assert!(
+        out.contains("FAIL        stock: line 15: the rapid runs T1 through material"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("stock: line 14") && !out.contains("stock: line 18"),
+        "only line 15 runs through material:\n{out}"
+    );
     assert_eq!(code, Some(2), "{out}");
 }
 
@@ -71,9 +112,19 @@ fn check_finds_a_holder_that_meets_the_turned_stock_by_line() {
     // Line 16 feeds to work Z-5: 5 mm deep in the machine frame (the holder over the 20 mm
     // flute stays clear), 25 mm into the turned face in the part frame: the holder (40 mm)
     // meets the face.
-    let (code, out) = run("judge-holder.nc", &two_slot("G0 Z22.", "G1 Z-5. F300."), &[]);
-    assert!(out.contains("FAIL        holder law: line 16: the holder of T1 meets material"), "{out}");
-    assert!(!out.contains("FAIL        stock: "), "no rapid runs through material:\n{out}");
+    let (code, out) = run(
+        "judge-holder.nc",
+        &two_slot("G0 Z22.", "G1 Z-5. F300."),
+        &[],
+    );
+    assert!(
+        out.contains("FAIL        holder law: line 16: the holder of T1 meets material"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("FAIL        stock: "),
+        "no rapid runs through material:\n{out}"
+    );
     assert_eq!(code, Some(2), "{out}");
 }
 
@@ -88,7 +139,10 @@ fn check_judges_an_a0_rapid_on_the_cuts_made_at_a90() {
 G0 X-50. Y-14.\nG0 Z-8.\nG0 X0.\nG0 X-50.\nG0 Z50.\n",
     );
     let (code, out) = run("judge-a0-after.nc", &nc, &[]);
-    assert!(out.contains("FAIL        stock: line 22: the rapid runs T1 through material"), "{out}");
+    assert!(
+        out.contains("FAIL        stock: line 22: the rapid runs T1 through material"),
+        "{out}"
+    );
     assert!(!out.contains("stock: line 21:"), "{out}");
     assert_eq!(code, Some(2), "{out}");
 }
@@ -102,7 +156,10 @@ fn check_refuses_a_travel_past_the_stroke_inside_an_indexed_section_by_line() {
     let (code, out) = run("judge-travel.nc", &nc, &["--machine", &tree_mch()]);
     assert!(out.contains("FAIL        machine limits: line 14: the move reaches 350.000 in X, the stroke is -300.000..300.000"), "{out}");
     assert!(out.contains("FAIL        machine limits: line 16: the move reaches 450.000 in Z, the stroke is -100.000..400.000"), "{out}");
-    assert!(!out.contains(" in Y,"), "the part-frame Y is not a machine position:\n{out}");
+    assert!(
+        !out.contains(" in Y,"),
+        "the part-frame Y is not a machine position:\n{out}"
+    );
     assert_eq!(code, Some(2), "{out}");
 }
 
@@ -113,7 +170,10 @@ fn check_refuses_an_a_word_on_a_dwell_by_line() {
     let nc = program("G0 Z50.\nG4 P1 A90.\nG0 X-30. Y-5. Z30.\nG0 Z5.\nG0 Z50.\nG0 A0.\n");
     let (code, out) = run("judge-dwell-a.nc", &nc, &[]);
     assert_eq!(code, Some(1), "{out}");
-    assert!(out.contains("line 13") && out.contains("A word beside"), "{out}");
+    assert!(
+        out.contains("line 13") && out.contains("A word beside"),
+        "{out}"
+    );
     assert!(!out.contains("PASS        stock"), "{out}");
 }
 
@@ -125,7 +185,10 @@ fn check_refuses_an_a_word_on_a_dwell_by_line() {
 fn check_names_a_turn_that_sweeps_the_stock_past_the_parked_tool() {
     let nc = program("G0 Z15.\nG0 X0. Y-5.\nG0 A180.\nG0 Z50.\nG0 A0.\n");
     let (code, out) = run("judge-turn-sweep.nc", &nc, &[]);
-    assert!(out.contains("NOT JUDGED  indexed A: line 14: A0 to A180"), "{out}");
+    assert!(
+        out.contains("NOT JUDGED  indexed A: line 14: A0 to A180"),
+        "{out}"
+    );
     assert!(out.contains("the turn of the part is not judged"), "{out}");
     assert_ne!(code, Some(0), "{out}");
     assert!(!out.contains("result: ok"), "{out}");

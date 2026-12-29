@@ -8,9 +8,7 @@ use std::collections::HashSet;
 use flecs_ecs::prelude::World;
 
 use super::fixture::check_location;
-use super::model_group_transform_plan::{
-    checked_axis, checked_value, current_plan, GroupMember,
-};
+use super::model_group_transform_plan::{GroupMember, checked_axis, checked_value, current_plan};
 use super::move_model::MoveModel;
 use super::{BatchCommand, Command, CommandError};
 use crate::geometry::{Point3, quat_from_axis_angle, quat_rotate_point};
@@ -83,7 +81,10 @@ impl GroupTransform {
         }
         MoveModel::join(&mut commands)?;
         MoveModel::carry_origins(world, &mut commands)?;
-        let commands = commands.into_iter().map(|c| Box::new(c) as Box<dyn Command>).collect();
+        let commands = commands
+            .into_iter()
+            .map(|c| Box::new(c) as Box<dyn Command>)
+            .collect();
         let batch = BatchCommand::new(label, commands);
         Ok(Self {
             plan,
@@ -104,9 +105,7 @@ impl GroupTransform {
         })
     }
 
-    fn following_stock_poses(
-        &self,
-    ) -> impl Iterator<Item = (&str, Location, Location)> {
+    fn following_stock_poses(&self) -> impl Iterator<Item = (&str, Location, Location)> {
         self.following_stock
             .iter()
             .map(|stock| (stock.name.as_str(), stock.before, stock.after))
@@ -168,10 +167,9 @@ impl MoveModelGroup {
                 direction[2] * distance,
             );
             let document_delta = match plan.alignment {
-                Some(alignment) => quat_rotate_point(
-                    crate::geometry::quat_conjugate(alignment.rot),
-                    shown_delta,
-                ),
+                Some(alignment) => {
+                    quat_rotate_point(crate::geometry::quat_conjugate(alignment.rot), shown_delta)
+                }
                 None => shown_delta,
             };
             let next = Location {
@@ -182,7 +180,10 @@ impl MoveModelGroup {
                 ),
                 rot: member.document.rot,
             };
-            check_location(next, &format!("model group '{key}' member '{}'", member.name))
+            check_location(
+                next,
+                &format!("model group '{key}' member '{}'", member.name),
+            )
         })?;
         Ok(Self {
             inner,
@@ -217,9 +218,7 @@ impl MoveModelGroup {
             .map(|stock| stock.name.as_str())
     }
 
-    pub fn following_stock_poses(
-        &self,
-    ) -> impl Iterator<Item = (&str, Location, Location)> {
+    pub fn following_stock_poses(&self) -> impl Iterator<Item = (&str, Location, Location)> {
         self.inner.following_stock_poses()
     }
 
@@ -338,9 +337,7 @@ impl RotateModelGroup {
             .map(|stock| stock.name.as_str())
     }
 
-    pub fn following_stock_poses(
-        &self,
-    ) -> impl Iterator<Item = (&str, Location, Location)> {
+    pub fn following_stock_poses(&self) -> impl Iterator<Item = (&str, Location, Location)> {
         self.inner.following_stock_poses()
     }
 

@@ -17,16 +17,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
+use super::Kind;
 use super::chain::{self, Place, Step};
 use super::chain_view::{ChainView, Memo};
 use super::fields::{self, FieldGroup, FieldKind};
-use super::library::{text_of, MachineSource};
+use super::library::{MachineSource, text_of};
 use super::order::{self, KeyOrder};
 use super::store::{self, SaveError};
-use super::validate::{validate_text, Refusal};
-use super::Kind;
+use super::validate::{Refusal, validate_text};
 
 /// One machine file open in the editor.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,18 +49,28 @@ pub struct MachineDraft {
 }
 
 fn read(source: &MachineSource) -> Result<(Value, KeyOrder), Refusal> {
-    let text = text_of(source).map_err(|e| Refusal { key: "file".to_owned(), rule: e })?;
+    let text = text_of(source).map_err(|e| Refusal {
+        key: "file".to_owned(),
+        rule: e,
+    })?;
     match serde_json::from_str::<Value>(&text) {
         Ok(v) if v.is_object() => Ok((v, KeyOrder::of_text(&text))),
-        Ok(_) => Err(Refusal { key: "file".to_owned(), rule: "must be one machine object { ... }".to_owned() }),
-        Err(e) => Err(Refusal { key: "file".to_owned(), rule: format!("not readable JSON ({e})") }),
+        Ok(_) => Err(Refusal {
+            key: "file".to_owned(),
+            rule: "must be one machine object { ... }".to_owned(),
+        }),
+        Err(e) => Err(Refusal {
+            key: "file".to_owned(),
+            rule: format!("not readable JSON ({e})"),
+        }),
     }
 }
 
 /// A file inside a shipped `assets/machines` folder is read-only too:
 /// the editor never writes into the install tree.
 fn is_shipped_path(p: &Path) -> bool {
-    p.parent().is_some_and(|d| d.ends_with(Path::new("assets").join("machines")))
+    p.parent()
+        .is_some_and(|d| d.ends_with(Path::new("assets").join("machines")))
 }
 
 impl MachineDraft {
@@ -73,17 +83,40 @@ impl MachineDraft {
             MachineSource::Builtin(_) => (None, true),
             MachineSource::File(p) => (Some(p.clone()), is_shipped_path(p)),
         };
-        Ok(Self { value, path, read_only, dirty: false, order, view: Memo::default() })
+        Ok(Self {
+            value,
+            path,
+            read_only,
+            dirty: false,
+            order,
+            view: Memo::default(),
+        })
     }
 
     /// A new machine copied from a catalogue entry: every key of the
     /// template, its model marked as a copy, never saved yet.
     pub fn from_template(source: &MachineSource) -> Result<Self, Refusal> {
         let (mut value, order) = read(source)?;
-        let model = value.pointer("/general/model").and_then(Value::as_str).unwrap_or("Machine").to_owned();
+        let model = value
+            .pointer("/general/model")
+            .and_then(Value::as_str)
+            .unwrap_or("Machine")
+            .to_owned();
         // The template read as an object, so this cannot refuse.
-        let _ = fields::set(&mut value, "/general/model", FieldKind::Text, &format!("{model} copy"));
-        Ok(Self { value, path: None, read_only: false, dirty: true, order, view: Memo::default() })
+        let _ = fields::set(
+            &mut value,
+            "/general/model",
+            FieldKind::Text,
+            &format!("{model} copy"),
+        );
+        Ok(Self {
+            value,
+            path: None,
+            read_only: false,
+            dirty: true,
+            order,
+            view: Memo::default(),
+        })
     }
 
     /// A new machine with the keys its kind requires: the model, the
@@ -113,13 +146,19 @@ impl MachineDraft {
             Kind::WireEdm => vec![lin("X"), lin("Y"), lin("U"), lin("V")],
         };
         if kind == Kind::MillTurn {
-            parts.push(json!({ "id": "c", "name": "C", "type": "rotary", "axis": [0.0, 0.0, 1.0] }));
+            parts
+                .push(json!({ "id": "c", "name": "C", "type": "rotary", "axis": [0.0, 0.0, 1.0] }));
         }
         // #669: a plasma table's head is the torch - no spindle, no
         // coolant (the plasma rules refuse both by name).
         // #4081: a laser's head is the beam - no spindle, no coolant either.
-        parts.push(if matches!(kind, Kind::Plasma | Kind::Waterjet) { json!({ "id": "torch", "name": "torch", "type": "head" }) }
-            else if kind == Kind::Laser { json!({ "id": "beam", "name": "laser head", "type": "head" }) } else { head });
+        parts.push(if matches!(kind, Kind::Plasma | Kind::Waterjet) {
+            json!({ "id": "torch", "name": "torch", "type": "head" })
+        } else if kind == Kind::Laser {
+            json!({ "id": "beam", "name": "laser head", "type": "head" })
+        } else {
+            head
+        });
         let value = json!({
             "general": { "model": format!("New {}", kind.word()), "kind": kind.word() },
             "kinematics": { "default": {
@@ -127,7 +166,14 @@ impl MachineDraft {
                 "parts": [ { "id": "base", "name": "base", "type": "table", "parts": parts } ]
             } }
         });
-        Self { value, path: None, read_only: false, dirty: true, order: KeyOrder::default(), view: Memo::default() }
+        Self {
+            value,
+            path: None,
+            read_only: false,
+            dirty: true,
+            order: KeyOrder::default(),
+            view: Memo::default(),
+        }
     }
 
     /// The file's whole JSON as it stands.
@@ -153,7 +199,11 @@ impl MachineDraft {
     /// The model the file states (empty when none).
     #[must_use]
     pub fn model(&self) -> String {
-        self.value.pointer("/general/model").and_then(Value::as_str).unwrap_or("").to_owned()
+        self.value
+            .pointer("/general/model")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
     }
 
     /// A Save As file name from the model: letters and digits, the rest
@@ -163,13 +213,23 @@ impl MachineDraft {
         let mut s: String = self
             .model()
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
             .collect();
         while s.contains("--") {
             s = s.replace("--", "-");
         }
         let s = s.trim_matches('-');
-        if s.is_empty() { "machine".to_owned() } else { s.to_owned() }
+        if s.is_empty() {
+            "machine".to_owned()
+        } else {
+            s.to_owned()
+        }
     }
 
     /// The property grid for the file as it stands.
@@ -197,9 +257,14 @@ impl MachineDraft {
         }
         let code = code.trim();
         if code.is_empty() {
-            return Err(format!("coolant {name}: enter its M code (M7 air or mist, M8 flood) before adding it"));
+            return Err(format!(
+                "coolant {name}: enter its M code (M7 air or mist, M8 flood) before adding it"
+            ));
         }
-        let head = fields::heads(&self.value).into_iter().next().ok_or("this machine has no head to carry a coolant")?;
+        let head = fields::heads(&self.value)
+            .into_iter()
+            .next()
+            .ok_or("this machine has no head to carry a coolant")?;
         let list = format!("{head}/tool_station/coolants");
         if !self.value.pointer(&list).is_some_and(Value::is_array) {
             // Creates the station on the way; the placeholder is replaced at once.
@@ -221,7 +286,10 @@ impl MachineDraft {
     /// name when the pointer names no coolant entry.
     pub fn remove_coolant(&mut self, field_pointer: &str) -> Result<(), String> {
         let not_one = || format!("{field_pointer}: not a coolant entry");
-        let entry = field_pointer.rsplit_once('/').map(|(e, _)| e).ok_or_else(not_one)?;
+        let entry = field_pointer
+            .rsplit_once('/')
+            .map(|(e, _)| e)
+            .ok_or_else(not_one)?;
         let (list, index) = entry.rsplit_once('/').ok_or_else(not_one)?;
         let index: usize = index.parse().map_err(|_| not_one())?;
         if !list.ends_with("/coolants") {
@@ -250,7 +318,12 @@ impl MachineDraft {
     /// (#2756). Returns the new part's pointer. Refused by name, with
     /// the file unchanged, on a taken name, a non-rotary letter or a
     /// zero or non-finite direction.
-    pub fn add_rotary_axis(&mut self, place: Place, name: &str, axis: [f64; 3]) -> Result<String, String> {
+    pub fn add_rotary_axis(
+        &mut self,
+        place: Place,
+        name: &str,
+        axis: [f64; 3],
+    ) -> Result<String, String> {
         let at = chain::add_rotary(self.value_mut(), place, name.trim(), axis)?;
         self.dirty = true;
         Ok(at)
@@ -334,7 +407,12 @@ impl MachineDraft {
 
     /// Save as `name` in the user machines folder `dir`. An existing
     /// file is replaced only when `replace` says the user confirmed.
-    pub fn save_as(&mut self, dir: Option<&Path>, name: &str, replace: bool) -> Result<PathBuf, SaveError> {
+    pub fn save_as(
+        &mut self,
+        dir: Option<&Path>,
+        name: &str,
+        replace: bool,
+    ) -> Result<PathBuf, SaveError> {
         let dir = dir.ok_or(SaveError::NoFolder)?;
         let path = store::file_in(dir, name)?;
         let refusals = self.refusals();
@@ -356,13 +434,24 @@ impl MachineDraft {
 /// code (#869), refused by name: `coolant <name>` is the key the Coolant
 /// codes group shows the refusal under.
 fn codeless_coolants(v: &Value) -> Vec<Refusal> {
-    let mut lists: Vec<String> = fields::heads(v).iter().map(|h| format!("{h}/tool_station/coolants")).collect();
+    let mut lists: Vec<String> = fields::heads(v)
+        .iter()
+        .map(|h| format!("{h}/tool_station/coolants"))
+        .collect();
     lists.push("/tooling/coolants".to_owned());
     let mut out = Vec::new();
     for list in lists {
-        let Some(arr) = v.pointer(&list).and_then(Value::as_array) else { continue };
+        let Some(arr) = v.pointer(&list).and_then(Value::as_array) else {
+            continue;
+        };
         for e in arr {
-            let Some(name) = e.get("name").and_then(Value::as_str).filter(|n| !n.trim().is_empty()) else { continue };
+            let Some(name) = e
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|n| !n.trim().is_empty())
+            else {
+                continue;
+            };
             let code = e.get("mCode").or_else(|| e.get("mcode"));
             let stated = match code {
                 Some(Value::String(s)) => !s.trim().is_empty(),

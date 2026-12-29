@@ -3,11 +3,11 @@
 //! disagree today, the pin names the fact and the kernel's reading.
 
 use super::*;
+use crate::machining2d::Lead;
 use crate::machining2d::contour::prepare_band;
 use crate::machining2d::contour_params::ContourParams;
 use crate::machining2d::pass_start::PassStart;
 use crate::machining2d::pocket_plan::non_sliver_center;
-use crate::machining2d::Lead;
 use camcraft_pathkernel::PlanarRegion;
 use camcraft_pathkernel::region::OPEN_NEEDS_SIDE;
 
@@ -20,7 +20,13 @@ fn p(x: f64, y: f64) -> Point2 {
 }
 
 fn sq(x0: f64, y0: f64, s: f64) -> Loop {
-    Loop::new(vec![p(x0, y0), p(x0 + s, y0), p(x0 + s, y0 + s), p(x0, y0 + s)]).expect("square")
+    Loop::new(vec![
+        p(x0, y0),
+        p(x0 + s, y0),
+        p(x0 + s, y0 + s),
+        p(x0, y0 + s),
+    ])
+    .expect("square")
 }
 
 fn area(loops: Vec<Loop>) -> Region {
@@ -61,7 +67,10 @@ fn gap(a: &Region, b: &Region) -> f64 {
                     .iter()
                     .flat_map(|l| {
                         let pts = l.points();
-                        pts.iter().zip(pts.iter().cycle().skip(1)).map(|(s, e)| seg(*q, *s, *e)).collect::<Vec<_>>()
+                        pts.iter()
+                            .zip(pts.iter().cycle().skip(1))
+                            .map(|(s, e)| seg(*q, *s, *e))
+                            .collect::<Vec<_>>()
                     })
                     .fold(f64::INFINITY, f64::min)
             })
@@ -73,7 +82,11 @@ fn gap(a: &Region, b: &Region) -> f64 {
 fn seg(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (q.x - (a.x + t * dx)).hypot(q.y - (a.y + t * dy))
 }
 
@@ -114,7 +127,15 @@ fn contour(side: Side) -> ContourParams {
 /// The kernel region of `a` on `side` through the Contour carrier.
 fn kernel_contour(a: &Region, side: Side) -> KernelRegion {
     let material = contour_material(side).expect("a named side");
-    region(&selection_of_area(a).expect("selection"), material, &bounds(), xy(), tool(), 0.0).expect("region")
+    region(
+        &selection_of_area(a).expect("selection"),
+        material,
+        &bounds(),
+        xy(),
+        tool(),
+        0.0,
+    )
+    .expect("region")
 }
 
 #[test]
@@ -124,14 +145,26 @@ fn one_selection_gives_one_region_through_pocket_contour_and_each_start_side() {
     let kernel = kernel_contour(&a, Side::Inside);
     let k = planar(&kernel);
     let pocket = non_sliver_center(&a, R).expect("pocket centre");
-    let contour_in = prepare_band(&a, &contour(Side::Inside)).expect("contour band").center;
-    assert!(apart(k.center(), &pocket) < 1e-6, "Pocket and the kernel: one region");
-    assert!(apart(k.center(), &contour_in) < 1e-6, "Contour Inside and the kernel: one region");
+    let contour_in = prepare_band(&a, &contour(Side::Inside))
+        .expect("contour band")
+        .center;
+    assert!(
+        apart(k.center(), &pocket) < 1e-6,
+        "Pocket and the kernel: one region"
+    );
+    assert!(
+        apart(k.center(), &contour_in) < 1e-6,
+        "Contour Inside and the kernel: one region"
+    );
     assert_eq!((k.part_walls().len(), k.stock_edge().len()), (2, 0));
     // The pocket family's carrier gives the same region for each start
     // side: the start side never reaches the region.
     for start in [PassStart::Auto, PassStart::Inside, PassStart::Outside] {
-        let side = StartSide { start, stock: Some(stock()), around_part: false };
+        let side = StartSide {
+            start,
+            stock: Some(stock()),
+            around_part: false,
+        };
         let r = pocket_region(&a, &side, &bounds(), xy(), tool(), 0.0).expect("pocket region");
         assert_eq!(&r, &kernel, "{start:?}");
     }
@@ -142,7 +175,9 @@ fn contour_outside_rings_are_the_part_walls_of_the_outside_region() {
     let part = area(vec![sq(0.0, 0.0, 20.0)]);
     let kernel = kernel_contour(&part, Side::Outside);
     let k = planar(&kernel);
-    let ring = prepare_band(&part, &contour(Side::Outside)).expect("contour band").center;
+    let ring = prepare_band(&part, &contour(Side::Outside))
+        .expect("contour band")
+        .center;
     // The Contour ring is unbounded; inside the stock the kernel's centre is
     // the stock less that ring's area.
     let cut_off = stock().difference(k.center()).expect("diff");
@@ -158,7 +193,11 @@ fn the_offset_band_keeps_off_the_stock_edge_and_the_kernel_reaches_it() {
     // docs/decisions/4025-kernel-region.md). The part walls agree.
     let part = area(vec![sq(0.0, 0.0, 20.0)]);
     let band = stock().difference(&part).expect("band");
-    let side = StartSide { start: PassStart::Outside, stock: Some(stock()), around_part: true };
+    let side = StartSide {
+        start: PassStart::Outside,
+        stock: Some(stock()),
+        around_part: true,
+    };
     let (_, material) = pocket_selection(&band, &side).expect("selection");
     assert_eq!(material, MaterialSide::Outside);
     let kernel = pocket_region(&band, &side, &bounds(), xy(), tool(), 0.0).expect("kernel region");
@@ -169,11 +208,20 @@ fn the_offset_band_keeps_off_the_stock_edge_and_the_kernel_reaches_it() {
     // chord sets of one arc, each within the offset's arc tolerance.
     let capped = k.center().intersect(&inner).expect("cap");
     let dist = gap(&capped, &present);
-    assert!(dist <= 2.0 * ARC_TOL, "the part walls agree within the arc tolerance: {dist} mm");
+    assert!(
+        dist <= 2.0 * ARC_TOL,
+        "the part walls agree within the arc tolerance: {dist} mm"
+    );
     let strip = k.center().area() - present.area();
-    assert!((strip - (3600.0 - 54.0 * 54.0)).abs() < 0.1, "the stock-edge strip {strip}");
+    assert!(
+        (strip - (3600.0 - 54.0 * 54.0)).abs() < 0.1,
+        "the stock-edge strip {strip}"
+    );
     let via_contour = kernel_contour(&part, Side::Outside);
-    assert!(apart(k.center(), planar(&via_contour).center()) < 1e-6, "the Offset band and Contour Outside: one region");
+    assert!(
+        apart(k.center(), planar(&via_contour).center()) < 1e-6,
+        "the Offset band and Contour Outside: one region"
+    );
 }
 
 #[test]
@@ -186,8 +234,17 @@ fn the_pocket_drops_a_sliver_that_contour_and_the_kernel_keep() {
     let a = area(vec![sq(0.0, 0.0, 20.0), sq(25.0, 0.0, 2.0 * R + 0.01)]);
     let k = kernel_contour(&a, Side::Inside);
     let pocket = non_sliver_center(&a, R).expect("pocket centre");
-    let contour_in = prepare_band(&a, &contour(Side::Inside)).expect("contour band").center;
-    assert_eq!((pocket.loops().len(), contour_in.loops().len(), planar(&k).part_walls().len()), (1, 2, 2));
+    let contour_in = prepare_band(&a, &contour(Side::Inside))
+        .expect("contour band")
+        .center;
+    assert_eq!(
+        (
+            pocket.loops().len(),
+            contour_in.loops().len(),
+            planar(&k).part_walls().len()
+        ),
+        (1, 2, 2)
+    );
     assert!(apart(planar(&k).center(), &contour_in) < 1e-6);
 }
 
@@ -203,6 +260,10 @@ fn an_open_run_and_an_auto_side_reach_the_kernel_without_a_side() {
 }
 
 fn kernel_bounds_check() -> Bounds {
-    let side = StartSide { start: PassStart::Auto, stock: Some(stock()), around_part: false };
+    let side = StartSide {
+        start: PassStart::Auto,
+        stock: Some(stock()),
+        around_part: false,
+    };
     bounds_of(&side, Region::empty(), 0.0, -5.0).expect("bounds")
 }

@@ -13,7 +13,13 @@ use super::OpParams;
 
 /// Whether the V2 path of `params` has a blended contour lap.
 fn applies(params: &OpParams) -> bool {
-    matches!(params, OpParams::Contour { blend_turns: true, .. })
+    matches!(
+        params,
+        OpParams::Contour {
+            blend_turns: true,
+            ..
+        }
+    )
 }
 
 /// Write the #8831 salt into `h` where [`applies`] holds. The caller has
@@ -50,10 +56,20 @@ mod tests {
 
     #[test]
     fn a_v2_path_of_a_blended_contour_saved_before_8831_reads_stale_and_no_other_does() {
-        assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+        assert_eq!(
+            planner_env_override(),
+            None,
+            "CAMCRAFT_PLANNER is set: unset it to run this pin"
+        );
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
+            ),
+        );
         let (name, tool) = crate::tools::catalog().into_iter().next().expect("a tool");
         h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
@@ -68,17 +84,30 @@ mod tests {
         };
         let op = |kind: OpType, blend: bool| {
             let mut p = seed_params(kind.ordinal());
-            if let OpParams::Contour { blend_turns, .. } | OpParams::Pocket { blend_turns, .. } | OpParams::Face { blend_turns, .. } = &mut p {
+            if let OpParams::Contour { blend_turns, .. }
+            | OpParams::Pocket { blend_turns, .. }
+            | OpParams::Face { blend_turns, .. } = &mut p
+            {
                 *blend_turns = blend;
             }
             p
         };
         for v2 in [false, true] {
             set_planner_choice(&world, v2);
-            assert_eq!(moved(&op(OpType::Contour, true)), v2, "a blended contour, v2 = {v2}");
-            assert!(!moved(&op(OpType::Contour, false)), "no blends, no change (v2 = {v2})");
+            assert_eq!(
+                moved(&op(OpType::Contour, true)),
+                v2,
+                "a blended contour, v2 = {v2}"
+            );
+            assert!(
+                !moved(&op(OpType::Contour, false)),
+                "no blends, no change (v2 = {v2})"
+            );
             for kind in [OpType::Pocket, OpType::Face] {
-                assert!(!moved(&op(kind, true)), "{kind:?} keeps its stamp (v2 = {v2})");
+                assert!(
+                    !moved(&op(kind, true)),
+                    "{kind:?} keeps its stamp (v2 = {v2})"
+                );
             }
         }
     }

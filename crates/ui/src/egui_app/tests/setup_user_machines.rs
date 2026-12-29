@@ -35,7 +35,10 @@ fn mill(model: &str) -> String {
 
 /// A fresh user machines folder holding `files` (name, text).
 fn user_dir(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("camcraft_ui_setup_user_machines_{tag}_{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!(
+        "camcraft_ui_setup_user_machines_{tag}_{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).expect("make the test folder");
     for (name, text) in files {
@@ -50,10 +53,17 @@ fn machine_page_on(dir: &Path) -> H {
     let mut h = harness_with_user_dir(Some(dir.to_path_buf()));
     h.set_size(Vec2::new(1280.0, 800.0));
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
-    st.pending.push_back(CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
+    st.pending.push_back(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
+    st.pending
+        .push_back(CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
     h.run_steps(2);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::SetupNode("Setup1".into(), SetupPage::Machine),
+    );
     h.run_steps(3);
     h
 }
@@ -72,16 +82,34 @@ fn change_opens_the_library_and_a_user_machine_mounts_and_undoes() {
     let before = camcraft_app::machine::of(&h.state().state.world);
     h.get_by_label("Change...").click();
     h.run_steps(3);
-    assert_eq!(h.state().state.machines_pane.page, crate::egui_app::machines_window::Page::Library);
-    assert!(h.state().state.pending.is_empty(), "Change... queues no command");
+    assert_eq!(
+        h.state().state.machines_pane.page,
+        crate::egui_app::machines_window::Page::Library
+    );
+    assert!(
+        h.state().state.pending.is_empty(),
+        "Change... queues no command"
+    );
     let mine = entry(&dir, "my-mill.mch");
-    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(mine.source.clone()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::UseCatalogueMachine(mine.source.clone()));
     h.run_steps(3);
     let st = &h.state().state;
-    assert_eq!(camcraft_app::machine::of(&st.world).0, mine.source.mount_path(), "status: {}", st.status);
+    assert_eq!(
+        camcraft_app::machine::of(&st.world).0,
+        mine.source.mount_path(),
+        "status: {}",
+        st.status
+    );
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
-    assert_eq!(camcraft_app::machine::of(&h.state().state.world), before, "undo restores the machine");
+    assert_eq!(
+        camcraft_app::machine::of(&h.state().state.world),
+        before,
+        "undo restores the machine"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -89,9 +117,17 @@ fn change_opens_the_library_and_a_user_machine_mounts_and_undoes() {
 fn load_other_starts_in_the_user_machines_folder_when_it_exists() {
     use crate::egui_app::machines_pane::dialog_start;
     let dir = user_dir("dialog", &[]);
-    assert_eq!(dialog_start(Some(&dir)), Some(dir.as_path()), "an existing folder");
+    assert_eq!(
+        dialog_start(Some(&dir)),
+        Some(dir.as_path()),
+        "an existing folder"
+    );
     let gone = dir.join("not-there");
-    assert_eq!(dialog_start(Some(&gone)), None, "a missing folder: the dialog's own default");
+    assert_eq!(
+        dialog_start(Some(&gone)),
+        None,
+        "a missing folder: the dialog's own default"
+    );
     assert_eq!(dialog_start(None), None, "no user folder");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -107,16 +143,32 @@ fn properties_pane(h: &H) -> egui::Rect {
 /// no other pane draws ("Machine" is also a tree node).
 fn assert_rows_in_pane(h: &H, why: &str) {
     let pane = properties_pane(h);
-    for label in ["Library", "Change...", "Kind", "Spindle", "Axes", "Coolant", "Source"] {
+    for label in [
+        "Library",
+        "Change...",
+        "Kind",
+        "Spindle",
+        "Axes",
+        "Coolant",
+        "Source",
+    ] {
         let all: Vec<egui::Rect> = h
             .query_all_by_label(label)
             .map(|n| n.rect())
-            .filter(|r| super::machines_window::in_left_column(h, *r) && r.center().y <= pane.bottom())
+            .filter(|r| {
+                super::machines_window::in_left_column(h, *r) && r.center().y <= pane.bottom()
+            })
             .collect();
         assert_eq!(all.len(), 1, "{why}: {label:?} drawn once: {all:?}");
         let r = all[0];
-        assert!(r.left() >= pane.left() - 0.5, "{why}: {label:?} starts left of the pane: {r:?} vs {pane:?}");
-        assert!(r.right() <= pane.right() + 0.5, "{why}: {label:?} ends right of the pane: {r:?} vs {pane:?}");
+        assert!(
+            r.left() >= pane.left() - 0.5,
+            "{why}: {label:?} starts left of the pane: {r:?} vs {pane:?}"
+        );
+        assert!(
+            r.right() <= pane.right() + 0.5,
+            "{why}: {label:?} ends right of the pane: {r:?} vs {pane:?}"
+        );
     }
 }
 
@@ -127,9 +179,16 @@ fn a_long_library_label_keeps_the_machine_page_rows_inside_the_pane() {
     let mut h = machine_page_on(&dir);
     assert_rows_in_pane(&h, "built-in machine");
     let long = entry(&dir, file);
-    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(long.source.clone()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::UseCatalogueMachine(long.source.clone()));
     h.run_steps(4);
-    assert_eq!(camcraft_app::machine::of(&h.state().state.world).0, long.source.mount_path(), "the long machine is mounted");
+    assert_eq!(
+        camcraft_app::machine::of(&h.state().state.world).0,
+        long.source.mount_path(),
+        "the long machine is mounted"
+    );
     assert_rows_in_pane(&h, "long library label");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -144,7 +203,8 @@ fn session(dir: &Path) -> State {
 }
 
 fn load(st: &mut State, path: &Path) {
-    st.pending.push_back(CommandKind::LoadMachineFile(path.to_path_buf()));
+    st.pending
+        .push_back(CommandKind::LoadMachineFile(path.to_path_buf()));
     st.drain_actions();
 }
 
@@ -153,8 +213,15 @@ fn rows_for(st: &mut State, path: &Path) -> Vec<MachineEntry> {
     st.machines_pane.list = None;
     crate::egui_app::machines_pane::refresh(st);
     let id = path.display().to_string();
-    let list = st.machines_pane.list.as_ref().expect("the catalogue was read");
-    list.iter().filter(|e| e.source.mount_path() == id).cloned().collect()
+    let list = st
+        .machines_pane
+        .list
+        .as_ref()
+        .expect("the catalogue was read");
+    list.iter()
+        .filter(|e| e.source.mount_path() == id)
+        .cloned()
+        .collect()
 }
 
 #[test]
@@ -164,13 +231,26 @@ fn a_loaded_machine_file_is_listed_after_a_restart() {
     let mut st = session(&dir);
     load(&mut st, &path);
     assert!(st.status.starts_with("machine: "), "{}", st.status);
-    assert_eq!(rows_for(&mut st, &path).len(), 1, "mounted and remembered is one row");
+    assert_eq!(
+        rows_for(&mut st, &path).len(),
+        1,
+        "mounted and remembered is one row"
+    );
     let mut st = session(&dir);
-    assert_eq!(camcraft_app::machine::of(&st.world).0, "", "the new session mounts nothing");
+    assert_eq!(
+        camcraft_app::machine::of(&st.world).0,
+        "",
+        "the new session mounts nothing"
+    );
     let rows = rows_for(&mut st, &path);
     assert_eq!(rows.len(), 1, "listed once after a restart");
     assert!(rows[0].is_valid(), "{:?}", rows[0].refusals);
-    assert!(st.session_prefs.library.machine_is_favorite(&path.display().to_string()), "an added file is starred");
+    assert!(
+        st.session_prefs
+            .library
+            .machine_is_favorite(&path.display().to_string()),
+        "an added file is starred"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -183,15 +263,26 @@ fn a_loaded_machine_file_is_the_default_after_a_restart() {
     st.session_prefs.library.default_machine = Some(path.display().to_string());
     st.persist_prefs();
     let mut st = session(&dir);
-    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.pending.push_back(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
     st.drain_actions();
-    assert_eq!(camcraft_app::machine::of(&st.world).0, path.display().to_string(), "status: {}", st.status);
+    assert_eq!(
+        camcraft_app::machine::of(&st.world).0,
+        path.display().to_string(),
+        "status: {}",
+        st.status
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_refused_or_missing_machine_file_is_not_listed_after_a_restart() {
-    let dir = user_dir("remember_gone", &[("bad.mch", "[]"), ("gone.mch", &mill("GONE M"))]);
+    let dir = user_dir(
+        "remember_gone",
+        &[("bad.mch", "[]"), ("gone.mch", &mill("GONE M"))],
+    );
     let (bad, gone) = (dir.join("bad.mch"), dir.join("gone.mch"));
     let mut st = session(&dir);
     load(&mut st, &bad);
@@ -199,12 +290,24 @@ fn a_refused_or_missing_machine_file_is_not_listed_after_a_restart() {
     load(&mut st, &gone);
     std::fs::remove_file(&gone).expect("delete the machine file");
     let mut st = session(&dir);
-    assert!(rows_for(&mut st, &bad).is_empty(), "a refused load is not remembered");
-    assert!(rows_for(&mut st, &gone).is_empty(), "a deleted file has no row");
+    assert!(
+        rows_for(&mut st, &bad).is_empty(),
+        "a refused load is not remembered"
+    );
+    assert!(
+        rows_for(&mut st, &gone).is_empty(),
+        "a deleted file has no row"
+    );
     // Its path is kept: the file is listed again when its drive is back.
-    let kept: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.join(camcraft_app::prefs::FILE_NAME)).expect("the preferences")).expect("json");
-    assert_eq!(kept["machineFiles"], serde_json::json!([gone.display().to_string()]));
+    let kept: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join(camcraft_app::prefs::FILE_NAME))
+            .expect("the preferences"),
+    )
+    .expect("json");
+    assert_eq!(
+        kept["machineFiles"],
+        serde_json::json!([gone.display().to_string()])
+    );
     std::fs::write(&gone, mill("GONE M")).expect("the file is back");
     assert_eq!(rows_for(&mut st, &gone).len(), 1, "listed again");
     let _ = std::fs::remove_dir_all(&dir);
@@ -225,6 +328,9 @@ fn loading_a_known_machine_file_again_keeps_the_unstar() {
     let mut st = session(&dir);
     load(&mut st, &path);
     assert_eq!(rows_for(&mut st, &path).len(), 1);
-    assert!(!st.session_prefs.library.machine_is_favorite(&id), "the unstar stays");
+    assert!(
+        !st.session_prefs.library.machine_is_favorite(&id),
+        "the unstar stays"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

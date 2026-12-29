@@ -5,7 +5,7 @@
 
 use camcraft_app::mcp::Server;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct Client {
     server: Server,
@@ -14,7 +14,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.call_raw("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -30,7 +33,11 @@ impl Client {
         let reply = self.call_raw("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -48,7 +55,11 @@ impl Client {
 
     fn tool(&mut self, name: &str) -> Value {
         let job = self.ok("get_job", json!({}));
-        job["tools"].as_array().and_then(|t| t.iter().find(|t| t["name"] == json!(name))).cloned().unwrap_or(Value::Null)
+        job["tools"]
+            .as_array()
+            .and_then(|t| t.iter().find(|t| t["name"] == json!(name)))
+            .cloned()
+            .unwrap_or(Value::Null)
     }
 }
 
@@ -58,7 +69,10 @@ fn has_tool(c: &mut Client, name: &str) -> bool {
 
 fn setup() -> Client {
     let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c
 }
@@ -72,7 +86,11 @@ fn delete_tool_removes_it_and_undo_redo_walk_it() {
     assert_eq!(r["deleted"], json!("EM-0400-2FL"));
     assert!(!has_tool(&mut c, "EM-0400-2FL"), "gone from get_job");
     c.ok("undo", json!({}));
-    assert_eq!(c.tool("EM-0400-2FL"), before, "one undo restores the tool exactly");
+    assert_eq!(
+        c.tool("EM-0400-2FL"),
+        before,
+        "one undo restores the tool exactly"
+    );
     c.ok("redo", json!({}));
     assert!(!has_tool(&mut c, "EM-0400-2FL"), "redo deletes it again");
 }
@@ -80,10 +98,16 @@ fn delete_tool_removes_it_and_undo_redo_walk_it() {
 #[test]
 fn delete_tool_refuses_a_tool_an_operation_uses() {
     let mut c = setup();
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "F1" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "F1" }),
+    );
     let before = c.tool("EM-0400-2FL");
     let e = c.refused("delete_tool", json!({ "name": "EM-0400-2FL" }));
-    assert!(e.contains("EM-0400-2FL") && e.contains("F1"), "names tool and operation: {e}");
+    assert!(
+        e.contains("EM-0400-2FL") && e.contains("F1"),
+        "names tool and operation: {e}"
+    );
     assert_eq!(c.tool("EM-0400-2FL"), before, "nothing changed");
     // Nothing was pushed to history: undo reverts the add_operation, not a delete.
     c.ok("undo", json!({}));

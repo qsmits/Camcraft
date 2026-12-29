@@ -56,11 +56,21 @@ mod tests {
             f(&mut h);
             h.finish() != DefaultHasher::new().finish()
         };
-        let (finish, pocket) = (seed_params(OpType::Finish3D.ordinal()), seed_params(OpType::Pocket3D.ordinal()));
+        let (finish, pocket) = (
+            seed_params(OpType::Finish3D.ordinal()),
+            seed_params(OpType::Pocket3D.ordinal()),
+        );
         let (picks, model) = (SrcRef::Selection(Vec::new()), SrcRef::Entity("part".into()));
-        assert!(salted(&|h| write_area(&finish, h)) && salted(&|h| write_picks(&picks, &finish, h)));
-        assert!(!salted(&|h| write_picks(&model, &finish, h)), "a whole model is not clipped");
-        assert!(!salted(&|h| write_area(&pocket, h)) && !salted(&|h| write_picks(&picks, &pocket, h)));
+        assert!(
+            salted(&|h| write_area(&finish, h)) && salted(&|h| write_picks(&picks, &finish, h))
+        );
+        assert!(
+            !salted(&|h| write_picks(&model, &finish, h)),
+            "a whole model is not clipped"
+        );
+        assert!(
+            !salted(&|h| write_area(&pocket, h)) && !salted(&|h| write_picks(&picks, &pocket, h))
+        );
     }
 
     use crate::schema::Operation;
@@ -73,11 +83,24 @@ mod tests {
         const TOOL: &str = "BN-0600";
         let world = crate::world::new_world();
         let mut history = History::default();
-        history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0))));
-        let (_, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog entry");
+        history.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0)),
+            ),
+        );
+        let (_, tool) = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .expect("catalog entry");
         history.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let params = seed_params(OpType::Finish3D.ordinal());
-        history.execute(&world, CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+        history.execute(
+            &world,
+            CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), params)
+                .expect("create"),
+        );
         let e = crate::model::find_by_name(&world, "P").expect("the op");
         let op = crate::model::operation_of(&world, &e).expect("op");
         (world, op)
@@ -87,7 +110,9 @@ mod tests {
     /// #8105 carries.
     fn stamp(world: &World, op: &Operation, before: bool) -> u64 {
         SKIP_CLIP_ARCS_SALT.with(|c| c.set(before));
-        let s = crate::operation::op_stamp(world, op, "P").expect("digest").0;
+        let s = crate::operation::op_stamp(world, op, "P")
+            .expect("digest")
+            .0;
         SKIP_CLIP_ARCS_SALT.with(|c| c.set(false));
         s
     }
@@ -100,10 +125,26 @@ mod tests {
         let (world, mut op) = finish_of_a_block();
         let part = crate::model::find_by_name(&world, "part").expect("part");
         let features = crate::model::features_of(&world, &part).expect("features");
-        let top = features.faces.iter().find(|f| f.normal[2] > 0.99).map(|f| f.id).expect("the top face");
-        assert_eq!(stamp(&world, &op, false), stamp(&world, &op, true), "a whole model keeps its stamp");
-        op.src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(top) }]);
-        assert_ne!(stamp(&world, &op, false), stamp(&world, &op, true), "a picked cache from before #8105 reads Stale");
+        let top = features
+            .faces
+            .iter()
+            .find(|f| f.normal[2] > 0.99)
+            .map(|f| f.id)
+            .expect("the top face");
+        assert_eq!(
+            stamp(&world, &op, false),
+            stamp(&world, &op, true),
+            "a whole model keeps its stamp"
+        );
+        op.src = SrcRef::Selection(vec![GeoSel {
+            entity: "part".into(),
+            feature: FeatureSel::Face(top),
+        }]);
+        assert_ne!(
+            stamp(&world, &op, false),
+            stamp(&world, &op, true),
+            "a picked cache from before #8105 reads Stale"
+        );
     }
 
     /// The call of [`write_area`] in the area stamp: a clipped cache of a
@@ -114,6 +155,10 @@ mod tests {
         let (world, mut op) = finish_of_a_block();
         op.area.offset = 1.0;
         op.area.outer_offset = 1.0;
-        assert_ne!(stamp(&world, &op, false), stamp(&world, &op, true), "a clipped cache from before #8105 reads Stale");
+        assert_ne!(
+            stamp(&world, &op, false),
+            stamp(&world, &op, true),
+            "a clipped cache from before #8105 reads Stale"
+        );
     }
 }

@@ -57,7 +57,14 @@ mod tests {
 
     fn circular(dome: bool, start: PassStart, e: Entry3D, transition: Option<Entry3D>) -> OpParams {
         let mut p = seed_params(OpType::Circular.ordinal());
-        if let OpParams::Circular { vault, pass_start, entry, links, .. } = &mut p {
+        if let OpParams::Circular {
+            vault,
+            pass_start,
+            entry,
+            links,
+            ..
+        } = &mut p
+        {
             (*vault, *pass_start, *entry, links.transition) = (dome, start, e, transition);
         }
         p
@@ -68,14 +75,29 @@ mod tests {
     fn a_vault_reads_stale_once() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
-        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(
+                    Point3::new(-30.0, -30.0, 0.0),
+                    Point3::new(30.0, 30.0, 20.0),
+                ),
+            ),
+        );
+        let tool = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let stale = |p: &OpParams| {
             let digest = |before: bool| {
                 SKIP_9269.set(before);
-                let s = current_stamp(&world, TOOL, &part, p, "C", None).expect("digest").0;
+                let s = current_stamp(&world, TOOL, &part, p, "C", None)
+                    .expect("digest")
+                    .0;
                 SKIP_9269.set(false);
                 s
             };
@@ -85,11 +107,20 @@ mod tests {
         for start in [PassStart::Auto, PassStart::Outside, PassStart::Inside] {
             for e in [Entry3D::Helix, Entry3D::Arc, Entry3D::Plunge, Entry3D::Ramp] {
                 for t in [None, helix] {
-                    assert!(stale(&circular(true, start, e, t)), "{start:?}, {e:?} then {t:?}");
+                    assert!(
+                        stale(&circular(true, start, e, t)),
+                        "{start:?}, {e:?} then {t:?}"
+                    );
                 }
             }
-            assert!(!stale(&circular(false, start, Entry3D::Helix, helix)), "{start:?}: the flat disk");
+            assert!(
+                !stale(&circular(false, start, Entry3D::Helix, helix)),
+                "{start:?}: the flat disk"
+            );
         }
-        assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
+        assert!(
+            !stale(&seed_params(OpType::Pocket.ordinal())),
+            "another kind keeps its stamp"
+        );
     }
 }

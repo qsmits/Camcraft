@@ -59,10 +59,18 @@ fn rough_finish_mesh(n: usize) -> Vec<Triangle> {
         }
     }
     let mut ring = Vec::with_capacity(4 * n);
-    for i in 0..n { ring.push((i, 0)); }
-    for j in 0..n { ring.push((n, j)); }
-    for i in (1..=n).rev() { ring.push((i, n)); }
-    for j in (1..=n).rev() { ring.push((0, j)); }
+    for i in 0..n {
+        ring.push((i, 0));
+    }
+    for j in 0..n {
+        ring.push((n, j));
+    }
+    for i in (1..=n).rev() {
+        ring.push((i, n));
+    }
+    for j in (1..=n).rev() {
+        ring.push((0, j));
+    }
     let centre = p3(0.0, 0.0, 0.0);
     for idx in 0..ring.len() {
         let (a, b) = (ring[idx], ring[(idx + 1) % ring.len()]);
@@ -75,23 +83,62 @@ fn rough_finish_mesh(n: usize) -> Vec<Triangle> {
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| p3([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
-    let quad = |a, b, c, d| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
-        .into_iter()
-        .flatten()
-        .collect()
+    let v = |i: usize| {
+        p3(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a, b, c, d| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
+    ])
+    .unwrap()
 }
 
-fn stock_50_footprint(facets: &[Triangle], strategy: PocketStrategy, shell: bool, rest: bool) -> Region {
+fn stock_50_footprint(
+    facets: &[Triangle],
+    strategy: PocketStrategy,
+    shell: bool,
+    rest: bool,
+) -> Region {
     let sil = camcraft_motion::geometry::slice::project(facets, 64).expect("silhouette");
     let stock = rect(-HALF, -HALF, HALF, HALF);
     let air = strategy == PocketStrategy::Adaptive && !shell && !rest;
-    open_sides(&sil, TOOL_R, &Region::empty(), Some(&stock), stock_band(TOOL_R, air)).expect("footprint")
+    open_sides(
+        &sil,
+        TOOL_R,
+        &Region::empty(),
+        Some(&stock),
+        stock_band(TOOL_R, air),
+    )
+    .expect("footprint")
 }
 
 fn rough_params(strategy: PocketStrategy, entry: Entry3D) -> Pocket3DParams {
@@ -185,7 +232,11 @@ fn min_envelope_distance_mesh(path: &Toolpath, facets: &[Triangle], r: f64) -> f
             let steps = (len / 0.15).ceil().clamp(1.0, 2000.0) as usize;
             for k in 0..=steps {
                 let s = k as f64 / steps as f64;
-                let c = p3(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
+                let c = p3(
+                    a.x + (b.x - a.x) * s,
+                    a.y + (b.y - a.y) * s,
+                    a.z + (b.z - a.z) * s,
+                );
                 for tb in &boxes {
                     let bx = (c.x - tb.x1).max(tb.x0 - c.x).max(0.0);
                     let by = (c.y - tb.y1).max(tb.y0 - c.y).max(0.0);
@@ -220,7 +271,11 @@ fn analytic_plate_dome_dist(c: Point3, r: f64) -> f64 {
     let dy = (c.y.abs() - HALF).max(0.0);
     let plate_dr = (dx.hypot(dy) - r).max(0.0);
     let plate_dz = (c.z - PLATE).max(0.0);
-    let d_plate = if c.z <= PLATE && plate_dr == 0.0 { 0.0 } else { plate_dr.hypot(plate_dz) };
+    let d_plate = if c.z <= PLATE && plate_dr == 0.0 {
+        0.0
+    } else {
+        plate_dr.hypot(plate_dz)
+    };
 
     let rho_t = (c.x.hypot(c.y) - r).max(0.0);
     let dz_c = c.z - SPHERE_ZC;
@@ -240,7 +295,11 @@ fn min_envelope_distance_analytic(path: &Toolpath, r: f64) -> f64 {
             let steps = (len / 0.1).ceil().clamp(1.0, 2000.0) as usize;
             for k in 0..=steps {
                 let s = k as f64 / steps as f64;
-                let c = p3(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
+                let c = p3(
+                    a.x + (b.x - a.x) * s,
+                    a.y + (b.y - a.y) * s,
+                    a.z + (b.z - a.z) * s,
+                );
                 best = best.min(analytic_plate_dome_dist(c, r));
             }
         }
@@ -267,11 +326,15 @@ fn rough_finish_dome_and_plate_keep_axial_and_radial_allowance() {
     );
 
     // Z18 level must stay radially clear of the dome crown (must not pass near (0, 0) at Z18).
-    let z18_near_apex = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).any(|m| {
-        m.segments3(0.01).into_iter().any(|(a, b)| {
-            a.z.min(b.z) <= 18.0 + 1e-6 && a.x.hypot(a.y).min(b.x.hypot(b.y)) < TOOL_R + LEAVE
-        })
-    });
+    let z18_near_apex = path
+        .moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .any(|m| {
+            m.segments3(0.01).into_iter().any(|(a, b)| {
+                a.z.min(b.z) <= 18.0 + 1e-6 && a.x.hypot(a.y).min(b.x.hypot(b.y)) < TOOL_R + LEAVE
+            })
+        });
     assert!(!z18_near_apex, "Z18 cut passed over the dome apex");
 
     // Plate floor must be cut at Z8.5 (8.0 + 0.5) and never down to Z8.0.
@@ -279,8 +342,15 @@ fn rough_finish_dome_and_plate_keep_axial_and_radial_allowance() {
         m.kind == MoveKind::Feed && (m.from.z - 8.5).abs() < 1e-6 && (m.to.z - 8.5).abs() < 1e-6
     });
     assert!(has_floor_allowance, "expected plate floor cut at Z8.5");
-    let min_z = path.moves.iter().map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min);
-    assert!(min_z >= 8.5 - 1e-6, "tool descended to Z {min_z:.4} below floor allowance Z8.5");
+    let min_z = path
+        .moves
+        .iter()
+        .map(|m| m.from.z.min(m.to.z))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        min_z >= 8.5 - 1e-6,
+        "tool descended to Z {min_z:.4} below floor allowance Z8.5"
+    );
     assert_eq!(verify_clean(&facets, &region, &path, 22.0), Vec::new());
 }
 
@@ -311,7 +381,11 @@ fn dome_allowance_holds_across_strategies_shell_and_rest() {
             "{strategy:?} shell={shell} rest={rest}: min distance {min_mesh:.4} < {}",
             LEAVE - ALLOW_TOL
         );
-        assert_eq!(verify_clean(&facets, &region, &path, 22.0), Vec::new(), "{strategy:?}");
+        assert_eq!(
+            verify_clean(&facets, &region, &path, 22.0),
+            Vec::new(),
+            "{strategy:?}"
+        );
     }
 }
 
@@ -325,11 +399,16 @@ fn flat_top_boss_and_floor_both_keep_axial_allowance() {
     let path = pocket3d(&facets, &region, &p).expect("boss pocket");
 
     let min_mesh = min_envelope_distance_mesh(&path, &facets, TOOL_R);
-    assert!(min_mesh >= LEAVE - ALLOW_TOL, "boss min distance {min_mesh:.4} mm");
+    assert!(
+        min_mesh >= LEAVE - ALLOW_TOL,
+        "boss min distance {min_mesh:.4} mm"
+    );
     // Flat top at Z18 gets Z18.5; flat plate at Z8 gets Z8.5.
     for want_z in [18.5, 8.5] {
         assert!(
-            path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - want_z).abs() < 1e-6),
+            path.moves
+                .iter()
+                .any(|m| m.kind == MoveKind::Feed && (m.to.z - want_z).abs() < 1e-6),
             "missing allowance level Z {want_z}"
         );
     }
@@ -354,8 +433,18 @@ fn through_pocket_without_floor_cuts_to_bottom_z_and_keeps_wall_allowance() {
         ..rough_params(PocketStrategy::Zigzag, Entry3D::Plunge)
     };
     let path = pocket3d(&facets, &region, &p).expect("through pocket");
-    let min_z = path.moves.iter().map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min);
-    assert!((min_z - 0.0).abs() < 1e-6, "through pocket must reach bottom_z 0.0, got {min_z}");
+    let min_z = path
+        .moves
+        .iter()
+        .map(|m| m.from.z.min(m.to.z))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (min_z - 0.0).abs() < 1e-6,
+        "through pocket must reach bottom_z 0.0, got {min_z}"
+    );
     let min_mesh = min_envelope_distance_mesh(&path, &facets, TOOL_R);
-    assert!(min_mesh >= LEAVE - ALLOW_TOL, "wall allowance {min_mesh:.4} mm");
+    assert!(
+        min_mesh >= LEAVE - ALLOW_TOL,
+        "wall allowance {min_mesh:.4} mm"
+    );
 }

@@ -12,7 +12,10 @@ fn with_origins(origins: &[(WorkOffset, Point3)]) -> ParseOptions {
     for (w, p) in origins {
         references.wcs_origins[w.index()] = Some(*p);
     }
-    ParseOptions { references, ..Default::default() }
+    ParseOptions {
+        references,
+        ..Default::default()
+    }
 }
 
 fn near(a: Point3, b: Point3) -> bool {
@@ -60,9 +63,13 @@ fn nonzero_origins_move_the_cursor_on_every_axis() {
 fn offset_change_after_motion_without_origins_refuses() {
     let nc = "G21 G90 G54\nG0 X10.\nG55\nG0 X10.\n";
     let e = parse_in_time(nc, &ParseOptions::default()).expect_err("unknown frames");
-    assert!(matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }), "{e:?}");
+    assert!(
+        matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }),
+        "{e:?}"
+    );
     // Before the first move the start point is stated in the first motion's frame.
-    let p = parse_in_time("G21 G90 G55\nG0 X10.\n", &ParseOptions::default()).expect("no motion yet");
+    let p =
+        parse_in_time("G21 G90 G55\nG0 X10.\n", &ParseOptions::default()).expect("no motion yet");
     assert_eq!(p.sections[0].work_offset, WorkOffset::G55);
 }
 
@@ -77,11 +84,23 @@ fn g28_and_g30_use_the_machine_origin_of_the_active_offset() {
     let nc = "G21 G90 G54\nG0 X1. Y1. Z1.\nG28 Z5.\nG55\nG30\n";
     let p = parse_in_time(nc, &opts).expect("reference returns");
     let s0 = &p.sections[0].toolpath.moves;
-    assert!(near(s0[1].to, Point3::new(1.0, 1.0, 5.0)), "G28 via point: {:?}", s0[1]);
-    assert!(near(s0[2].to, Point3::new(1.0, 1.0, 130.0)), "G28 Z only: {:?}", s0[2]);
+    assert!(
+        near(s0[1].to, Point3::new(1.0, 1.0, 5.0)),
+        "G28 via point: {:?}",
+        s0[1]
+    );
+    assert!(
+        near(s0[2].to, Point3::new(1.0, 1.0, 130.0)),
+        "G28 Z only: {:?}",
+        s0[2]
+    );
     let s1 = &p.sections[1].toolpath.moves;
     assert_eq!(s1[0].kind, MoveKind::Rapid);
-    assert!(near(s1[0].to, Point3::new(210.0, 100.0, 45.0)), "G30 in G55: {:?}", s1[0]);
+    assert!(
+        near(s1[0].to, Point3::new(210.0, 100.0, 45.0)),
+        "G30 in G55: {:?}",
+        s1[0]
+    );
 }
 
 #[test]
@@ -89,5 +108,8 @@ fn g28_without_a_known_work_origin_refuses() {
     let mut opts = ParseOptions::default();
     opts.references.g28 = Some(Point3::new(0.0, 0.0, 100.0));
     let e = parse_in_time("G21 G90\nG0 X1.\nG28\n", &opts).expect_err("origin unknown");
-    assert!(matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }), "{e:?}");
+    assert!(
+        matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }),
+        "{e:?}"
+    );
 }

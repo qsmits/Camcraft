@@ -38,11 +38,31 @@ fn each_field_of_an_offset_has_a_control() {
         panic!("the seed of a 2D Offset is a 2D Offset");
     };
     let names = [
-        "stepover", "stock_to_leave", "clearance_z", "retract_z", "top_z", "bottom_z", "stepdown", "feed", "plunge_feed", "climb", "entry",
-        "helix_radius", "links", "blend_turns", "blend_radius", "corner_relief", "tilt", "pass_start", "picks",
+        "stepover",
+        "stock_to_leave",
+        "clearance_z",
+        "retract_z",
+        "top_z",
+        "bottom_z",
+        "stepdown",
+        "feed",
+        "plunge_feed",
+        "climb",
+        "entry",
+        "helix_radius",
+        "links",
+        "blend_turns",
+        "blend_radius",
+        "corner_relief",
+        "tilt",
+        "pass_start",
+        "picks",
     ];
     each_field_has_a_control(OpType::Offset2D, "offset2_d", &names);
-    assert_eq!(at(OpType::Offset2D, "picks.start"), Some((GroupId::Leads, "Start")));
+    assert_eq!(
+        at(OpType::Offset2D, "picks.start"),
+        Some((GroupId::Leads, "Start"))
+    );
 }
 
 /// Flow slice 18c: the fields of a Trochoidal slot, the file's return and
@@ -74,13 +94,37 @@ fn each_field_of_a_trochoidal_slot_has_a_control() {
         panic!("the seed of a Trochoidal slot is a Trochoidal slot");
     };
     let names = [
-        "a", "b", "width", "loop_width", "step", "max_engagement", "ret", "smoothing", "stock_to_leave", "clearance_z", "retract_z", "top_z",
-        "bottom_z", "stepdown", "feed", "return_feed", "plunge_feed", "climb", "picks",
+        "a",
+        "b",
+        "width",
+        "loop_width",
+        "step",
+        "max_engagement",
+        "ret",
+        "smoothing",
+        "stock_to_leave",
+        "clearance_z",
+        "retract_z",
+        "top_z",
+        "bottom_z",
+        "stepdown",
+        "feed",
+        "return_feed",
+        "plunge_feed",
+        "climb",
+        "picks",
     ];
     each_field_has_a_control(OpType::TrochoidalSlot, "trochoidal_slot", &names);
     let k = OpType::TrochoidalSlot;
-    assert_eq!(at(k, "return_feed"), Some((GroupId::Tool, "Return feed")), "the return feed is a feed");
-    assert_eq!(at(k, "picks.equal_steps"), Some((GroupId::Heights, "Equal depth steps")));
+    assert_eq!(
+        at(k, "return_feed"),
+        Some((GroupId::Tool, "Return feed")),
+        "the return feed is a feed"
+    );
+    assert_eq!(
+        at(k, "picks.equal_steps"),
+        Some((GroupId::Heights, "Equal depth steps"))
+    );
     assert_eq!(at(k, "picks.path.start"), Some((GroupId::Leads, "Start")));
 }
 
@@ -108,8 +152,21 @@ fn each_field_of_a_slot_undercut_has_a_control() {
         panic!("the seed of a Slot undercut is a Slot undercut");
     };
     let names = [
-        "a", "b", "bulge", "width", "run_in", "neck_slot", "clearance_z", "retract_z", "top_z", "bottom_z", "stepover", "feed", "plunge_feed",
-        "climb", "picks",
+        "a",
+        "b",
+        "bulge",
+        "width",
+        "run_in",
+        "neck_slot",
+        "clearance_z",
+        "retract_z",
+        "top_z",
+        "bottom_z",
+        "stepover",
+        "feed",
+        "plunge_feed",
+        "climb",
+        "picks",
     ];
     each_field_has_a_control(OpType::SlotUndercut, "slot_undercut", &names);
     assert!(page_of(OpType::SlotUndercut).is_some_and(|p| p.group(SEC_LEADS).is_none()));
@@ -121,8 +178,25 @@ fn each_field_of_a_slot_undercut_has_a_control() {
 fn the_milling_kinds_are_on_the_page() {
     use OpType as K;
     let milling = [
-        K::Face, K::Contour, K::Pocket, K::Slot, K::Trace, K::Adaptive2D, K::Offset2D, K::Engrave, K::Chamfer2D, K::Circular, K::Thread, K::Drill,
-        K::Bore, K::Pocket3D, K::Finish3D, K::Deburr, K::TrochoidalSlot, K::SlotUndercut, K::VCarve,
+        K::Face,
+        K::Contour,
+        K::Pocket,
+        K::Slot,
+        K::Trace,
+        K::Adaptive2D,
+        K::Offset2D,
+        K::Engrave,
+        K::Chamfer2D,
+        K::Circular,
+        K::Thread,
+        K::Drill,
+        K::Bore,
+        K::Pocket3D,
+        K::Finish3D,
+        K::Deburr,
+        K::TrochoidalSlot,
+        K::SlotUndercut,
+        K::VCarve,
     ];
     for kind in milling {
         assert!(page_of(kind).is_some(), "{kind:?} is on the page");
@@ -135,7 +209,9 @@ fn the_milling_kinds_are_on_the_page() {
 #[test]
 fn an_adaptive_pocket_reads_by_its_own_name() {
     let mut params = seed_params(OpType::Pocket.ordinal());
-    let OpParams::Pocket { strategy, .. } = &mut params else { panic!("the seed of a Pocket is a Pocket") };
+    let OpParams::Pocket { strategy, .. } = &mut params else {
+        panic!("the seed of a Pocket is a Pocket")
+    };
     *strategy = camcraft_app::machining2d::PocketStrategy::Adaptive;
     let mut state = crate::state::State::new();
     state.op_ui.params = params;

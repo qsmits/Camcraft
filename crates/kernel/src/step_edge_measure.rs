@@ -73,7 +73,10 @@ pub fn measured_edge_gaps_upto(record: &Brep, stop: &CancelToken, most: usize) -
             continue;
         }
         let view = edge_kind(record, e);
-        let own = order.edges.get(i).and_then(|&id| own_part(&k, &body.kernel(), id, record, e, &view));
+        let own = order
+            .edges
+            .get(i)
+            .and_then(|&id| own_part(&k, &body.kernel(), id, record, e, &view));
         let Some(own) = own else { continue };
         let ask = |within: f64| match body.edge_trim_gap_bound(&order, i, within) {
             Ok(Some(b)) if b.is_finite() && b >= 0.0 => Some(b),
@@ -81,7 +84,9 @@ pub fn measured_edge_gaps_upto(record: &Brep, stop: &CancelToken, most: usize) -
         };
         // Only a line or circle carries a ride.
         let proved = match view {
-            EdgeKind::Line { .. } | EdgeKind::Circle { .. } => tightest(ask, e.tolerance, || stop.is_cancelled()),
+            EdgeKind::Line { .. } | EdgeKind::Circle { .. } => {
+                tightest(ask, e.tolerance, || stop.is_cancelled())
+            }
             _ => ask(e.tolerance),
         };
         *slot = proved.map(|b| b + own).filter(|b| b.is_finite());
@@ -94,7 +99,11 @@ pub fn measured_edge_gaps_upto(record: &Brep, stop: &CancelToken, most: usize) -
 /// `ask(d)` is a proved bound of at most `d`, or `None` when `d` is not
 /// proved. A refusal never loosens what is already proved. At most
 /// `2 + HALVINGS` questions.
-fn tightest(ask: impl Fn(f64) -> Option<f64>, first: f64, stopped: impl Fn() -> bool) -> Option<f64> {
+fn tightest(
+    ask: impl Fn(f64) -> Option<f64>,
+    first: f64,
+    stopped: impl Fn() -> bool,
+) -> Option<f64> {
     let mut best = ask(first)?;
     if best <= FINE_MM {
         return Some(best);
@@ -120,7 +129,14 @@ fn tightest(ask: impl Fn(f64) -> Option<f64>, first: f64, stopped: impl Fn() -> 
 /// of the edge `id`, the one its proof is about. `None` when the kernel has
 /// no trim for a use of the edge (its proof then says nothing of that face),
 /// or when the two are not compared.
-fn own_part(k: &Kernel, b: &solidcore::Brep, id: EdgeId, record: &Brep, e: &Edge, view: &EdgeKind) -> Option<f64> {
+fn own_part(
+    k: &Kernel,
+    b: &solidcore::Brep,
+    id: EdgeId,
+    record: &Brep,
+    e: &Edge,
+    view: &EdgeKind,
+) -> Option<f64> {
     let edge = b.edge(id).ok()?;
     // Each use of the record is two in the kernel, one for each side of the
     // face, and one of the two holds the trim. Any other count is not judged.
@@ -146,7 +162,13 @@ fn own_part(k: &Kernel, b: &solidcore::Brep, id: EdgeId, record: &Brep, e: &Edge
 
 /// The largest distance of a point of `view` from `curve` over `[t0, t1]`.
 /// 0 for an edge that is no line or circle: nothing stands in for its curve.
-fn stand_in(k: &Kernel, curve: &KernelCurve, [t0, t1]: [f64; 2], label: &Curve, view: &EdgeKind) -> Option<f64> {
+fn stand_in(
+    k: &Kernel,
+    curve: &KernelCurve,
+    [t0, t1]: [f64; 2],
+    label: &Curve,
+    view: &EdgeKind,
+) -> Option<f64> {
     let at = |t: f64| curve.evaluate_point(k, t).ok().map(|p| [p.x, p.y, p.z]);
     let (off, size) = match (view, curve.kind(), label) {
         (EdgeKind::Other | EdgeKind::Unread, _, _) => return Some(0.0),
@@ -154,11 +176,25 @@ fn stand_in(k: &Kernel, curve: &KernelCurve, [t0, t1]: [f64; 2], label: &Curve, 
             // Both run evenly from end to end, so no point between the ends
             // is farther off than an end.
             let (p0, p1) = (at(t0)?, at(t1)?);
-            (norm(sub(p0, *start)).max(norm(sub(p1, *end))), size_of(&[p0, p1, *start, *end]))
+            (
+                norm(sub(p0, *start)).max(norm(sub(p1, *end))),
+                size_of(&[p0, p1, *start, *end]),
+            )
         }
         // The kernel keeps a circle only when it proved the edge's curve on
         // the label's circle; the view has that centre, plane and radius.
-        (EdgeKind::Circle { center, axis, x_axis, radius, start, sweep }, CurveKind::Ellipse(_), Curve::Circle { frame, .. }) => {
+        (
+            EdgeKind::Circle {
+                center,
+                axis,
+                x_axis,
+                radius,
+                start,
+                sweep,
+            },
+            CurveKind::Ellipse(_),
+            Curve::Circle { frame, .. },
+        ) => {
             let y = cross(*axis, *x_axis);
             let frames = radius * (norm(sub(frame.x_axis, *x_axis)) + norm(sub(frame.y_axis, y)));
             let angle = |p: P3| {
@@ -166,7 +202,10 @@ fn stand_in(k: &Kernel, curve: &KernelCurve, [t0, t1]: [f64; 2], label: &Curve, 
                 dot(q, y).atan2(dot(q, *x_axis))
             };
             let angles = [angle(at(t0)?), angle(at(0.5 * (t0 + t1))?), angle(at(t1)?)];
-            (frames + radius * past_ends(angles, *start, *sweep), size_of(&[*center]) + radius)
+            (
+                frames + radius * past_ends(angles, *start, *sweep),
+                size_of(&[*center]) + radius,
+            )
         }
         _ => return None,
     };

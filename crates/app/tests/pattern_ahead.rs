@@ -11,7 +11,10 @@
 //! Provenance: our own tests, specced from the table of the issue.
 
 use camcraft_app::cl::{ThreadHand, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History, ImportModel,
+    SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3};
@@ -40,12 +43,12 @@ mod good;
 mod narrow_9319;
 #[path = "pattern_ahead/next_part_9434.rs"]
 mod next_part_9434;
+#[path = "pocket_support/mod.rs"]
+mod pocket_support;
 #[path = "pattern_ahead/rest.rs"]
 mod rest;
 #[path = "pattern_ahead/stale.rs"]
 mod stale;
-#[path = "pocket_support/mod.rs"]
-mod pocket_support;
 #[path = "thread_support/mod.rs"]
 mod thread_support;
 
@@ -56,7 +59,11 @@ const TOP: f64 = 20.0;
 const OP: &str = "M1";
 const AHEAD: &str = "A1";
 const APART: f64 = 60.0;
-const ROW: PatternKind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: APART };
+const ROW: PatternKind = PatternKind::Linear {
+    dir: [1.0, 0.0, 0.0],
+    count: 2,
+    spacing: APART,
+};
 
 /// One operation of a job with its tool.
 #[derive(Clone)]
@@ -75,39 +82,79 @@ struct Block {
 }
 
 /// A block of 40 x 40 about the first place.
-const BLOCK: Block = Block { long: 40.0, at: 0.0, top: TOP };
+const BLOCK: Block = Block {
+    long: 40.0,
+    at: 0.0,
+    top: TOP,
+};
 /// One plate that holds two places.
-const PLATE: Block = Block { long: 100.0, at: 30.0, top: TOP };
+const PLATE: Block = Block {
+    long: 100.0,
+    at: 30.0,
+    top: TOP,
+};
 
 fn cat(name: &str) -> Tool {
     ts::catalog_tool(name)
 }
 
 fn op(tool: &str, p: OpParams) -> Op {
-    Op { tool: cat(tool), src: SrcRef::Entity("part".into()), p }
+    Op {
+        tool: cat(tool),
+        src: SrcRef::Entity("part".into()),
+        p,
+    }
 }
 
 fn world(b: Block, part: Mesh) -> (World, History) {
     let (world, mut h) = (new_world(), History::default());
     h.execute(&world, ImportModel::from_mesh("part", part));
-    let at = Location { pos: Point3::new(b.at, 0.0, 0.0), ..Location::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: b.long, dy: 40.0, dz: b.top }, at).expect("stock"));
+    let at = Location {
+        pos: Point3::new(b.at, 0.0, 0.0),
+        ..Location::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: b.long,
+                dy: 40.0,
+                dz: b.top,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     (world, h)
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Result<Toolpath, String> {
-    h.execute(world, GenerateOperation::new(world, name).map_err(|e| e.to_string())?);
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).map_err(|e| e.to_string())?,
+    );
     Ok(path_of(world, name))
 }
 
 fn path_of(world: &World, name: &str) -> Toolpath {
-    model::toolpath_of(world, &model::find_by_name(world, name).expect("op")).expect("a path").path.clone()
+    model::toolpath_of(world, &model::find_by_name(world, name).expect("op"))
+        .expect("a path")
+        .path
+        .clone()
 }
 
 fn add(world: &World, h: &mut History, name: &str, o: &Op) -> Result<Toolpath, String> {
     let tool = format!("T-{name}");
-    h.execute(world, AddTool::new(world, &tool, o.tool.clone()).expect("tool"));
-    h.execute(world, CreateOperation::new(world, name, &tool, o.src.clone(), o.p.clone()).map_err(|e| e.to_string())?);
+    h.execute(
+        world,
+        AddTool::new(world, &tool, o.tool.clone()).expect("tool"),
+    );
+    h.execute(
+        world,
+        CreateOperation::new(world, name, &tool, o.src.clone(), o.p.clone())
+            .map_err(|e| e.to_string())?,
+    );
     generate(world, h, name)
 }
 
@@ -116,7 +163,13 @@ fn job(b: Block, what: &str, ahead: &Op, o: &Op) -> (World, History, Toolpath, T
     job_of(part(), b, what, ahead, o)
 }
 
-fn job_of(part: Mesh, b: Block, what: &str, ahead: &Op, o: &Op) -> (World, History, Toolpath, Toolpath) {
+fn job_of(
+    part: Mesh,
+    b: Block,
+    what: &str,
+    ahead: &Op,
+    o: &Op,
+) -> (World, History, Toolpath, Toolpath) {
     let (w, mut h) = world(b, part);
     add(&w, &mut h, AHEAD, ahead).unwrap_or_else(|e| panic!("{what}, ahead: {e}"));
     let alone = add(&w, &mut h, OP, o).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -129,19 +182,36 @@ fn job_of(part: Mesh, b: Block, what: &str, ahead: &Op, o: &Op) -> (World, Histo
 /// The folder can show a block that the operations ahead of it did not know, so they are out of date one time (#9299). They are made
 /// again here, in order: each test reads its own operation, and no hold of the post is the one of a stale path ahead.
 fn folder(world: &World, h: &mut History, kind: &PatternKind, members: &[&str]) {
-    let ahead = camcraft_app::setup::operation_order(world).into_iter().map(|(n, _)| n).take_while(|n| !members.contains(&n.as_str()));
+    let ahead = camcraft_app::setup::operation_order(world)
+        .into_iter()
+        .map(|(n, _)| n)
+        .take_while(|n| !members.contains(&n.as_str()));
     let ahead: Vec<String> = ahead.filter(|n| status(world, n) == OpStatus::Ok).collect();
     let names: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
-    h.execute(world, CreatePatternFolder::new(world, kind, Default::default(), &names).unwrap_or_else(|e| panic!("folder: {e}")));
-    for name in ahead.iter().filter(|n| status(world, n) == OpStatus::Stale).collect::<Vec<_>>() {
-        h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
+    h.execute(
+        world,
+        CreatePatternFolder::new(world, kind, Default::default(), &names)
+            .unwrap_or_else(|e| panic!("folder: {e}")),
+    );
+    for name in ahead
+        .iter()
+        .filter(|n| status(world, n) == OpStatus::Stale)
+        .collect::<Vec<_>>()
+    {
+        h.execute(
+            world,
+            GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")),
+        );
     }
 }
 
 fn change(world: &World, member: &str, edit: impl Fn(&mut PatternDef)) {
     let (key, mut def) = folder_of_member(world, member).expect("a folder");
     edit(&mut def);
-    model::find_by_name(world, &key).expect("the folder").entity_view(world).set(def);
+    model::find_by_name(world, &key)
+        .expect("the folder")
+        .entity_view(world)
+        .set(def);
 }
 
 fn status(world: &World, name: &str) -> OpStatus {
@@ -151,53 +221,146 @@ fn status(world: &World, name: &str) -> OpStatus {
 fn post(world: &World) -> Result<String, String> {
     let dir = tempfile::tempdir().expect("a folder");
     let cps = posting::builtin_post_text("Fanuc").expect("a built-in post");
-    posting::post_script(world, &dir.path().join("out.nc"), cps).map(|p| p.program).map_err(|e| e.to_string())
+    posting::post_script(world, &dir.path().join("out.nc"), cps)
+        .map(|p| p.program)
+        .map_err(|e| e.to_string())
 }
 
 /// A drill of `d` at each `x`, its point down to `tip`, from the R plane `r` over a mouth at `mouth`.
 fn drill(d: f64, xs: &[f64], (r, mouth, tip): (f64, f64, f64)) -> Op {
     let mut p = ts::drill(0.5 * d, tip);
-    if let OpParams::Drill { top_z, clearance_z, holes, .. } = &mut p {
+    if let OpParams::Drill {
+        top_z,
+        clearance_z,
+        holes,
+        ..
+    } = &mut p
+    {
         (*top_z, *clearance_z) = (Height::fixed(r), Height::fixed(35.0));
-        *holes = xs.iter().map(|x| Hole { xy: Point2::new(*x, 0.0), entry_z: mouth, ..holes[0] }).collect();
+        *holes = xs
+            .iter()
+            .map(|x| Hole {
+                xy: Point2::new(*x, 0.0),
+                entry_z: mouth,
+                ..holes[0]
+            })
+            .collect();
     }
-    Op { tool: ts::tap_drill(d), src: SrcRef::Entity("part".into()), p }
+    Op {
+        tool: ts::tap_drill(d),
+        src: SrcRef::Entity("part".into()),
+        p,
+    }
 }
 
 fn tap() -> Op {
     let mut o = drill(5.0, &[0.0], (TOP, TOP, 9.0));
-    if let OpParams::Drill { cycle, feed, plunge_feed, .. } = &mut o.p {
+    if let OpParams::Drill {
+        cycle,
+        feed,
+        plunge_feed,
+        ..
+    } = &mut o.p
+    {
         (*cycle, *feed, *plunge_feed) = (CycleChoice::Tap, 500.0, 500.0);
     }
-    Op { tool: cat("TAP-M6"), ..o }
+    Op {
+        tool: cat("TAP-M6"),
+        ..o
+    }
 }
 
 fn thread() -> Op {
-    op(ts::MULTI, ts::thread(ts::R_M8, None, ThreadHand::Right, true))
+    op(
+        ts::MULTI,
+        ts::thread(ts::R_M8, None, ThreadHand::Right, true),
+    )
 }
 
 fn face(top: f64) -> Op {
     let mut p = seed_params(OpType::Face.ordinal());
-    if let OpParams::Face { clearance_z, cut_z, top_z, stepdown, stepover, .. } = &mut p {
-        (*clearance_z, *cut_z, *top_z, *stepdown, *stepover) = (Height::fixed(35.0), Height::fixed(TOP), Some(Height::fixed(top)), Some(3.0), 4.0);
+    if let OpParams::Face {
+        clearance_z,
+        cut_z,
+        top_z,
+        stepdown,
+        stepover,
+        ..
+    } = &mut p
+    {
+        (*clearance_z, *cut_z, *top_z, *stepdown, *stepover) = (
+            Height::fixed(35.0),
+            Height::fixed(TOP),
+            Some(Height::fixed(top)),
+            Some(3.0),
+            4.0,
+        );
     }
-    Op { src: SrcRef::Stock, ..op("EM-1000-4FL", p) }
+    Op {
+        src: SrcRef::Stock,
+        ..op("EM-1000-4FL", p)
+    }
 }
 
 /// A mill of 4 mm in a room of 18 mm from `top` to Z12, 4 mm a level.
 fn mill(kind: OpType, top: f64, bottom: f64, predrilled: bool) -> Op {
     let mut p = seed_params(kind.ordinal());
-    let way = Links { approach: Approach { predrilled, ..Approach::DEFAULT }, ..Links::PLANAR };
+    let way = Links {
+        approach: Approach {
+            predrilled,
+            ..Approach::DEFAULT
+        },
+        ..Links::PLANAR
+    };
     let hop = Some(Height::fixed(top + 2.0));
     match &mut p {
-        OpParams::Circular { center, radius, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, stepover, .. } => {
-            (*center, *radius, *stock_to_leave, *stepdown, *stepover) = (Point2::new(0.0, 0.0), 9.0, 0.0, 4.0, 1.6);
-            (*clearance_z, *retract_z, *top_z, *bottom_z) = (Height::fixed(35.0), hop, Height::fixed(top), Height::fixed(bottom));
+        OpParams::Circular {
+            center,
+            radius,
+            stock_to_leave,
+            clearance_z,
+            retract_z,
+            top_z,
+            bottom_z,
+            stepdown,
+            stepover,
+            ..
+        } => {
+            (*center, *radius, *stock_to_leave, *stepdown, *stepover) =
+                (Point2::new(0.0, 0.0), 9.0, 0.0, 4.0, 1.6);
+            (*clearance_z, *retract_z, *top_z, *bottom_z) = (
+                Height::fixed(35.0),
+                hop,
+                Height::fixed(top),
+                Height::fixed(bottom),
+            );
         }
-        OpParams::Slot { a, b, width, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, stepover, entry, helix_radius, links, .. } => {
-            (*a, *b, *width, *stock_to_leave) = (Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0), 10.0, 0.0);
-            (*stepdown, *stepover, *entry, *helix_radius, *links) = (4.0, 1.6, Entry3D::Helix, 1.0, way);
-            (*clearance_z, *retract_z, *top_z, *bottom_z) = (Height::fixed(35.0), hop, Height::fixed(top), Height::fixed(bottom));
+        OpParams::Slot {
+            a,
+            b,
+            width,
+            stock_to_leave,
+            clearance_z,
+            retract_z,
+            top_z,
+            bottom_z,
+            stepdown,
+            stepover,
+            entry,
+            helix_radius,
+            links,
+            ..
+        } => {
+            (*a, *b, *width, *stock_to_leave) =
+                (Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0), 10.0, 0.0);
+            (*stepdown, *stepover, *entry, *helix_radius, *links) =
+                (4.0, 1.6, Entry3D::Helix, 1.0, way);
+            (*clearance_z, *retract_z, *top_z, *bottom_z) = (
+                Height::fixed(35.0),
+                hop,
+                Height::fixed(top),
+                Height::fixed(bottom),
+            );
         }
         _ => panic!("no such mill"),
     }
@@ -209,15 +372,60 @@ fn rows() -> Vec<(&'static str, f64, Op, Op)> {
     let pocket = || mill(OpType::Circular, TOP, 16.0, false);
     let high = TOP + 6.0;
     vec![
-        ("a tap after its drill", TOP, drill(5.0, &[0.0], (TOP, TOP, 4.0)), tap()),
-        ("a thread mill after its drill", TOP, drill(6.6, &[0.0], (TOP, TOP, 4.0)), thread()),
-        ("a drill in the floor of a room", TOP, mill(OpType::Circular, TOP, 12.0, false), drill(4.0, &[0.0], (13.0, 12.0, 5.0))),
-        ("a drill after a Face", high, face(high), drill(5.0, &[0.0], (TOP + 2.0, TOP, 5.0))),
-        ("Circular after a Face", high, face(high), mill(OpType::Circular, TOP, 12.0, false)),
-        ("Slot after a Face", high, face(high), mill(OpType::Slot, TOP, 12.0, false)),
-        ("Circular in a room", TOP, pocket(), mill(OpType::Circular, 16.0, 12.0, false)),
-        ("Slot in a room", TOP, pocket(), mill(OpType::Slot, 16.0, 12.0, false)),
-        ("Slot down a drilled hole", TOP, drill(6.0, &[0.0], (TOP, TOP, 4.0)), mill(OpType::Slot, TOP, 12.0, true)),
+        (
+            "a tap after its drill",
+            TOP,
+            drill(5.0, &[0.0], (TOP, TOP, 4.0)),
+            tap(),
+        ),
+        (
+            "a thread mill after its drill",
+            TOP,
+            drill(6.6, &[0.0], (TOP, TOP, 4.0)),
+            thread(),
+        ),
+        (
+            "a drill in the floor of a room",
+            TOP,
+            mill(OpType::Circular, TOP, 12.0, false),
+            drill(4.0, &[0.0], (13.0, 12.0, 5.0)),
+        ),
+        (
+            "a drill after a Face",
+            high,
+            face(high),
+            drill(5.0, &[0.0], (TOP + 2.0, TOP, 5.0)),
+        ),
+        (
+            "Circular after a Face",
+            high,
+            face(high),
+            mill(OpType::Circular, TOP, 12.0, false),
+        ),
+        (
+            "Slot after a Face",
+            high,
+            face(high),
+            mill(OpType::Slot, TOP, 12.0, false),
+        ),
+        (
+            "Circular in a room",
+            TOP,
+            pocket(),
+            mill(OpType::Circular, 16.0, 12.0, false),
+        ),
+        (
+            "Slot in a room",
+            TOP,
+            pocket(),
+            mill(OpType::Slot, 16.0, 12.0, false),
+        ),
+        (
+            "Slot down a drilled hole",
+            TOP,
+            drill(6.0, &[0.0], (TOP, TOP, 4.0)),
+            mill(OpType::Slot, TOP, 12.0, true),
+        ),
     ]
 }
 
@@ -232,8 +440,14 @@ fn beside() -> Mesh {
 
 /// The post holds nothing of the operation: else its path in no folder is the answer in a folder too.
 fn clean(world: &World) {
-    let t = model::toolpath_of(world, &model::find_by_name(world, OP).expect("op")).expect("a path");
-    assert!(t.warnings.is_empty() && t.path.notes.iter().all(|n| !n.contains("declared stock")), "{:?} {:?}", t.warnings, t.path.notes);
+    let t =
+        model::toolpath_of(world, &model::find_by_name(world, OP).expect("op")).expect("a path");
+    assert!(
+        t.warnings.is_empty() && t.path.notes.iter().all(|n| !n.contains("declared stock")),
+        "{:?} {:?}",
+        t.warnings,
+        t.path.notes
+    );
 }
 
 /// The copy as the program leaves it: what is ahead cuts it first, or not.
@@ -251,18 +465,36 @@ fn a_copy_without_the_cut_ahead_never_goes_into_solid() {
     for (what, top, ahead, o) in rows() {
         let (w, mut h, _, alone) = job(Block { top, ..BLOCK }, what, &ahead, &o);
         folder(&w, &mut h, &ROW, &[OP]);
-        assert_eq!(status(&w, OP), OpStatus::Stale, "{what}: the folder makes the path stale");
+        assert_eq!(
+            status(&w, OP),
+            OpStatus::Stale,
+            "{what}: the folder makes the path stale"
+        );
         let held = post(&w).expect_err("the old path is held");
         assert!(held.contains(OP), "{what}: {held}");
         match generate(&w, &mut h, OP) {
-            Err(why) => assert!(why.contains("copy 2") && why.contains("Pattern1") && why.contains(AHEAD), "{what}: {why}"),
+            Err(why) => assert!(
+                why.contains("copy 2") && why.contains("Pattern1") && why.contains(AHEAD),
+                "{what}: {why}"
+            ),
             Ok(path) => {
                 let seen = read(top, None, &path, 0.5 * o.tool.diameter);
-                let safe = seen.rapid < 0.05 && seen.plunge <= 4.0 + 1e-6 && seen.side <= 4.0 + 1e-6;
+                let safe =
+                    seen.rapid < 0.05 && seen.plunge <= 4.0 + 1e-6 && seen.side <= 4.0 + 1e-6;
                 let posted = post(&w);
-                assert!(safe || posted.is_err(), "{what}: posted, and at copy 2 {seen:?}");
-                assert!(path.moves != alone.moves || posted.is_err(), "{what}: the path of the first place is posted");
-                assert!(path.notes.iter().any(|n| n.contains("copy 2")), "{what}: {:?}", path.notes);
+                assert!(
+                    safe || posted.is_err(),
+                    "{what}: posted, and at copy 2 {seen:?}"
+                );
+                assert!(
+                    path.moves != alone.moves || posted.is_err(),
+                    "{what}: the path of the first place is posted"
+                );
+                assert!(
+                    path.notes.iter().any(|n| n.contains("copy 2")),
+                    "{what}: {:?}",
+                    path.notes
+                );
             }
         }
     }
@@ -275,8 +507,16 @@ fn the_refusal_names_the_copy_and_what_is_missing() {
         let (w, mut h, _, _) = job(Block { top, ..BLOCK }, what, &ahead, &o);
         folder(&w, &mut h, &ROW, &[OP]);
         let why = generate(&w, &mut h, OP).expect_err(what);
-        assert!(why.contains("not drilled yet") || why.contains("would cross uncut stock"), "{what}: {why}");
-        let said = format!("invalid machining parameters: copy 2 of pattern folder 'Pattern1' does not have what '{AHEAD}' cuts at the first one, so that does not count: ");
-        assert!(why.contains(&said) && why.contains(&format!("put '{AHEAD}' in the folder too")), "{what}: {why}");
+        assert!(
+            why.contains("not drilled yet") || why.contains("would cross uncut stock"),
+            "{what}: {why}"
+        );
+        let said = format!(
+            "invalid machining parameters: copy 2 of pattern folder 'Pattern1' does not have what '{AHEAD}' cuts at the first one, so that does not count: "
+        );
+        assert!(
+            why.contains(&said) && why.contains(&format!("put '{AHEAD}' in the folder too")),
+            "{what}: {why}"
+        );
     }
 }

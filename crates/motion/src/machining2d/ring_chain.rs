@@ -124,7 +124,11 @@ pub(super) fn interior_out(pieces: &mut [Piece]) {
 /// chord: the two pieces it linked end up in separate passes and the
 /// caller hops between them with a rapid, which cuts nothing. Cutting
 /// cannot create a crossing (chord sets only shrink), so this converges.
-pub(super) fn chain_pieces(pieces: &[Piece], area: &Region, homes: &[Option<u32>]) -> Vec<Vec<usize>> {
+pub(super) fn chain_pieces(
+    pieces: &[Piece],
+    area: &Region,
+    homes: &[Option<u32>],
+) -> Vec<Vec<usize>> {
     let home = |i: usize| homes.get(i).copied().flatten();
     let mut used = vec![false; pieces.len()];
     let mut chains: Vec<Vec<usize>> = Vec::new();
@@ -149,8 +153,12 @@ pub(super) fn chain_pieces(pieces: &[Piece], area: &Region, homes: &[Option<u32>
                 }
                 let entry = pieces[j].start();
                 chord_clears(area, prev, entry)
-                    && !pieces.iter().any(|p| chord_crosses_path(prev, entry, &p.pts, p.closed))
-                    && !mine.iter().any(|&(a, b)| chord_crosses_path(prev, entry, &[a, b], false))
+                    && !pieces
+                        .iter()
+                        .any(|p| chord_crosses_path(prev, entry, &p.pts, p.closed))
+                    && !mine
+                        .iter()
+                        .any(|&(a, b)| chord_crosses_path(prev, entry, &[a, b], false))
             });
             let Some(j) = next else { break };
             used[j] = true;
@@ -177,7 +185,8 @@ fn cut_crossed_chords(pieces: &[Piece], chains: &mut Vec<Vec<usize>>) {
                 if chords[x].0 == chords[y].0 {
                     continue;
                 }
-                if chord_crosses_path(chords[x].2, chords[x].3, &[chords[y].2, chords[y].3], false) {
+                if chord_crosses_path(chords[x].2, chords[x].3, &[chords[y].2, chords[y].3], false)
+                {
                     // Cut the later-listed chord: x < y in chain-then-
                     // join order, and chords inside one chain cannot
                     // cross by the acceptance test above.

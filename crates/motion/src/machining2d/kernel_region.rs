@@ -11,7 +11,10 @@
 
 use crate::geo2d::{Loop, Point2, Region};
 use camcraft_pathkernel::region::REGION_GEOMETRY;
-use camcraft_pathkernel::{Bounds, Chain, KernelRegion, MaterialSide, Refusal, Selection, Stage, ToolShape, WorkPlane, region};
+use camcraft_pathkernel::{
+    Bounds, Chain, KernelRegion, MaterialSide, Refusal, Selection, Stage, ToolShape, WorkPlane,
+    region,
+};
 
 use super::contour_params::Side;
 use super::pass_start::StartSide;
@@ -19,7 +22,12 @@ use super::pass_start::StartSide;
 /// The selection of a picked area: each loop of `area` is one closed chain
 /// (its outer boundaries and its holes).
 pub fn selection_of_area(area: &Region) -> Result<Selection, Refusal> {
-    Selection::new(area.loops().iter().map(|l| Chain::closed(l.points().to_vec())).collect::<Result<_, _>>()?)
+    Selection::new(
+        area.loops()
+            .iter()
+            .map(|l| Chain::closed(l.points().to_vec()))
+            .collect::<Result<_, _>>()?,
+    )
 }
 
 /// The selection of picked closed loops and open runs, as the app's
@@ -45,10 +53,15 @@ pub fn contour_material(side: Side) -> Option<MaterialSide> {
 /// round a part (`around_part`, with the stock known) is the part, cut on
 /// its Outside; each other area is cut on its Inside. The start side is not
 /// read: it never changes the region.
-pub fn pocket_selection(area: &Region, side: &StartSide) -> Result<(Selection, MaterialSide), Refusal> {
+pub fn pocket_selection(
+    area: &Region,
+    side: &StartSide,
+) -> Result<(Selection, MaterialSide), Refusal> {
     match side.stock.as_ref().filter(|_| side.around_part) {
         Some(stock) => {
-            let part = stock.difference(area).map_err(|_| Refusal::new(Stage::Region, REGION_GEOMETRY))?;
+            let part = stock
+                .difference(area)
+                .map_err(|_| Refusal::new(Stage::Region, REGION_GEOMETRY))?;
             Ok((selection_of_area(&part)?, MaterialSide::Outside))
         }
         None => Ok((selection_of_area(area)?, MaterialSide::Inside)),
@@ -57,7 +70,12 @@ pub fn pocket_selection(area: &Region, side: &StartSide) -> Result<(Selection, M
 
 /// The bounds of a plan: the stock of `side` (if known), the keep-out area
 /// and the top and the bottom of the levels.
-pub fn bounds_of(side: &StartSide, keep_out: Region, top: f64, bottom: f64) -> Result<Bounds, Refusal> {
+pub fn bounds_of(
+    side: &StartSide,
+    keep_out: Region,
+    top: f64,
+    bottom: f64,
+) -> Result<Bounds, Refusal> {
     Bounds::new(side.stock.clone(), keep_out, top, bottom)
 }
 

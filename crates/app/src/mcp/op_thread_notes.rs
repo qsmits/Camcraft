@@ -23,9 +23,17 @@ use crate::{drilling::Hole, model};
 /// no radial model is pinned, so such a hole gets no note (the tool
 /// descriptions say so).
 fn holes_and_model<'a>(params: &'a OpParams, src: &'a SrcRef) -> Option<(&'a [Hole], &'a str)> {
-    let SrcRef::Entity(model_name) = src else { return None };
+    let SrcRef::Entity(model_name) = src else {
+        return None;
+    };
     match params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, external: false, .. } => Some((holes, model_name)),
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread {
+            holes,
+            external: false,
+            ..
+        } => Some((holes, model_name)),
         _ => None,
     }
 }
@@ -40,15 +48,21 @@ fn notes_of(env: &Env, key: &str, seen: &mut Seen) -> Option<Vec<Value>> {
     let op = model::operation_of(env.session.world(), &e)?;
     let (holes, model_name) = holes_and_model(&op.params, &op.src)?;
     let entity = model::find_by_name(env.session.world(), model_name)?;
-    let view = seen.entry((model_name.to_owned(), op.setup.clone())).or_insert_with(|| named(env.session.world(), &entity, op.setup.as_deref()));
+    let view = seen
+        .entry((model_name.to_owned(), op.setup.clone()))
+        .or_insert_with(|| named(env.session.world(), &entity, op.setup.as_deref()));
     match &*view {
         Named::NotApplicable => None,
-        Named::NotChecked(why) => Some(vec![json!({ "threads_checked": "not_checked", "note": why })]),
+        Named::NotChecked(why) => Some(vec![
+            json!({ "threads_checked": "not_checked", "note": why }),
+        ]),
         Named::Checked { threads } => {
             let mut out = Vec::new();
             for (i, hole) in holes.iter().enumerate() {
                 for id in held_by(threads, hole) {
-                    let Some(t) = threads.iter().find(|t| t.id == id) else { continue };
+                    let Some(t) = threads.iter().find(|t| t.id == id) else {
+                        continue;
+                    };
                     out.push(json!({
                         "hole": i + 1,
                         "thread": t.label,
@@ -68,7 +82,9 @@ fn notes_of(env: &Env, key: &str, seen: &mut Seen) -> Option<Vec<Value>> {
 }
 
 fn annotate_with(env: &Env, row: &mut Value, seen: &mut Seen) {
-    let Some(key) = row["key"].as_str().map(str::to_owned) else { return };
+    let Some(key) = row["key"].as_str().map(str::to_owned) else {
+        return;
+    };
     if let Some(notes) = notes_of(env, &key, seen) {
         row["modeled_thread_notes"] = Value::Array(notes);
     }

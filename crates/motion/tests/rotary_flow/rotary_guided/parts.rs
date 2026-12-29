@@ -8,14 +8,24 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::multiaxis::{AxisControl, RotaryGuidedLinks, RotaryGuidedParams, RotaryLead, rotary_guided};
+use camcraft_motion::multiaxis::{
+    AxisControl, RotaryGuidedLinks, RotaryGuidedParams, RotaryLead, rotary_guided,
+};
 use camcraft_motion::tools::Tool;
 
-pub use crate::fixture::{TAU, ball, center_of, gp, no_gouge, no_swept_gouge, p3, seg_dist, stated_axis};
+pub use crate::fixture::{
+    TAU, ball, center_of, gp, no_gouge, no_swept_gouge, p3, seg_dist, stated_axis,
+};
 
 /// A closed body about world Z: the radius `rho(v, th)` over stations
 /// `v0..v1`, `nv` by `nth` quads, each end capped by a fan to the axis.
-pub fn body(rho: impl Fn(f64, f64) -> f64, v0: f64, v1: f64, nv: usize, nth: usize) -> Vec<Triangle> {
+pub fn body(
+    rho: impl Fn(f64, f64) -> f64,
+    v0: f64,
+    v1: f64,
+    nv: usize,
+    nth: usize,
+) -> Vec<Triangle> {
     let at = |i: usize, j: usize| {
         let v = v0 + (v1 - v0) * i as f64 / nv as f64;
         let th = TAU * (j % nth) as f64 / nth as f64;
@@ -50,7 +60,10 @@ pub fn screw(knots: &[(f64, f64)], pitch: f64, turns: usize, nth: usize) -> Vec<
     let at = |th: f64, (s, r): (f64, f64)| gp(r, th, s + pitch * th / TAU);
     let mut t = Vec::new();
     for j in 0..nth * turns {
-        let (a, b) = (TAU * j as f64 / nth as f64, TAU * (j + 1) as f64 / nth as f64);
+        let (a, b) = (
+            TAU * j as f64 / nth as f64,
+            TAU * (j + 1) as f64 / nth as f64,
+        );
         for k in knots.windows(2) {
             let (p, q, r, s) = (at(a, k[0]), at(b, k[0]), at(b, k[1]), at(a, k[1]));
             t.push(Triangle::new(p, q, r));
@@ -100,14 +113,21 @@ pub fn params(tool: &Tool, stepover: Option<f64>) -> RotaryGuidedParams<'_> {
 }
 
 /// The program about world Z under the default axis control.
-pub fn plan(guides: &[Vec<Point3>], facets: &[Triangle], p: &RotaryGuidedParams<'_>) -> Result<Toolpath, GenError> {
+pub fn plan(
+    guides: &[Vec<Point3>],
+    facets: &[Triangle],
+    p: &RotaryGuidedParams<'_>,
+) -> Result<Toolpath, GenError> {
     rotary_guided(guides, facets, &stated_axis(), p, &AxisControl::default())
 }
 
 /// The refusal's words of a program that must be refused.
 pub fn refusal(guides: &[Vec<Point3>], facets: &[Triangle], p: &RotaryGuidedParams<'_>) -> String {
     match plan(guides, facets, p) {
-        Ok(path) => panic!("the program was planned, not refused: {} moves", path.moves.len()),
+        Ok(path) => panic!(
+            "the program was planned, not refused: {} moves",
+            path.moves.len()
+        ),
         Err(e) => e.to_string(),
     }
 }
@@ -158,7 +178,9 @@ pub fn theta_at(run: &[Point3], v: f64) -> Option<f64> {
     let mut th: Vec<f64> = Vec::with_capacity(run.len());
     for q in run {
         let raw = cyl(*q).0;
-        let t = th.last().map_or(raw, |&p| raw + TAU * ((p - raw) / TAU).round());
+        let t = th
+            .last()
+            .map_or(raw, |&p| raw + TAU * ((p - raw) / TAU).round());
         th.push(t);
     }
     for i in 1..run.len() {
@@ -178,7 +200,11 @@ pub fn nearest(p: Point3, poly: &[Point3]) -> f64 {
         let (a, b) = (w[0], w[1]);
         let ab = b - a;
         let l2 = ab.dot(ab);
-        let t = if l2 > 0.0 { ((p - a).dot(ab) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if l2 > 0.0 {
+            ((p - a).dot(ab) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let q = Point3::new(a.x + ab.x * t, a.y + ab.y * t, a.z + ab.z * t);
         let d = p - q;
         best = best.min(d.dot(d).sqrt());

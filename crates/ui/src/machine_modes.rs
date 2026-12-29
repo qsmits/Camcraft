@@ -60,7 +60,10 @@ pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
     let Some((_, caption, name)) = mode_row(kind) else {
         // #6885: no mode switches to this kind - say so, never a silent
         // tab that does nothing.
-        *state.status = format!("machine mode: no mode switches to a {} machine - no built-in machine ships for it", kind.label());
+        *state.status = format!(
+            "machine mode: no mode switches to a {} machine - no built-in machine ships for it",
+            kind.label()
+        );
         return;
     };
     let target = state.machine_target();
@@ -70,7 +73,11 @@ pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
         return;
     }
     *state.status = format!("machine mode: {caption}? - waiting for an answer");
-    state.mode_prompt = Some(ModeSwitch { caption, machine: name, facts });
+    state.mode_prompt = Some(ModeSwitch {
+        caption,
+        machine: name,
+        facts,
+    });
 }
 
 /// Answer the held mode switch: `true` mounts the machine, `false` keeps
@@ -82,12 +89,17 @@ pub(crate) fn resolve_machine_mode(state: &mut State, switch: bool) {
     if switch {
         mount(state, held.caption, held.machine);
     } else {
-        *state.status = format!("cancelled - the machine stays; {} not mounted", held.machine);
+        *state.status = format!(
+            "cancelled - the machine stays; {} not mounted",
+            held.machine
+        );
     }
 }
 
 fn mount(state: &mut State, caption: &str, name: &str) {
-    state.pending.push_back(CommandKind::LoadBuiltinMachine(name.to_owned()));
+    state
+        .pending
+        .push_back(CommandKind::LoadBuiltinMachine(name.to_owned()));
     *state.status = format!("machine mode: {caption}");
 }
 
@@ -100,7 +112,8 @@ pub(crate) fn tool_kind_offered_for(
 ) -> bool {
     KindInfo::ALL.iter().any(|info| {
         info.accepts(kind)
-            && (modes.iter().any(|(m, _, _)| info.admits(*m)) || mounted.iter().any(|m| info.admits(*m)))
+            && (modes.iter().any(|(m, _, _)| info.admits(*m))
+                || mounted.iter().any(|m| info.admits(*m)))
     })
 }
 

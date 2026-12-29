@@ -38,7 +38,10 @@ fn top_edge(world: &World, y: f64) -> GeoSel {
         .into_iter()
         .find(|c| !c.closed && feature::chain_points(&f, c).iter().all(on))
         .expect("the north top edge is its own open chain");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(c.id),
+    }
 }
 
 /// The D10 contour of the hole's ring and/or the north edge, four tabs 5 wide and 1 high, down to `bottom`. With
@@ -47,7 +50,9 @@ fn cut(ring: bool, edge: bool, bottom: f64, guard: bool) -> Toolpath {
     let (world, mut h) = world();
     let mut picks = Vec::new();
     if ring {
-        let SrcRef::Selection(floor) = hole(&world) else { unreachable!("the hole's floor face is a selection") };
+        let SrcRef::Selection(floor) = hole(&world) else {
+            unreachable!("the hole's floor face is a selection")
+        };
         picks.extend(floor);
     }
     if edge {
@@ -59,12 +64,26 @@ fn cut(ring: bool, edge: bool, bottom: f64, guard: bool) -> Toolpath {
     }
     let mut o = op(SrcRef::Selection(picks), params);
     if guard {
-        let guard = cube(Point3::new(-12.0, -12.0, -2.0), Point3::new(12.0, 12.0, 20.0));
+        let guard = cube(
+            Point3::new(-12.0, -12.0, -2.0),
+            Point3::new(12.0, 12.0, 20.0),
+        );
         h.execute(&world, ImportModel::from_mesh("guard", guard));
         let g = model::find_by_name(&world, "guard").expect("guard");
-        let face = |id| GeoSel { entity: "guard".into(), feature: FeatureSel::Face(id) };
-        let picks = model::features_of(&world, &g).expect("guard faces").faces.iter().map(|f| face(f.id)).collect();
-        o.area.do_not_touch = DoNotTouch { clearance: 0.5, picks };
+        let face = |id| GeoSel {
+            entity: "guard".into(),
+            feature: FeatureSel::Face(id),
+        };
+        let picks = model::features_of(&world, &g)
+            .expect("guard faces")
+            .faces
+            .iter()
+            .map(|f| face(f.id))
+            .collect();
+        o.area.do_not_touch = DoNotTouch {
+            clearance: 0.5,
+            picks,
+        };
     }
     let (t, warns) = operation::generate(&world, &o, "").expect("the contour generates");
     assert!(warns.is_empty(), "{warns:?}\n{:?}", t.notes);
@@ -72,7 +91,11 @@ fn cut(ring: bool, edge: bool, bottom: f64, guard: bool) -> Toolpath {
 }
 
 fn feeds(t: &Toolpath) -> Vec<(Point3, Point3)> {
-    t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| (m.from, m.to)).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| (m.from, m.to))
+        .collect()
 }
 
 fn says(t: &Toolpath, what: &str) -> bool {
@@ -84,10 +107,27 @@ fn says(t: &Toolpath, what: &str) -> bool {
 #[test]
 fn a_ring_skipped_as_blocked_cuts_no_tab_and_the_path_says_so() {
     let t = cut(true, true, -1.0, true);
-    assert!(says(&t, "skipped closed selection ring(s) blocked on every level"), "{:?}", t.notes);
-    assert_eq!(feeds(&t), feeds(&cut(false, true, -1.0, true)), "the open run's cut alone");
+    assert!(
+        says(
+            &t,
+            "skipped closed selection ring(s) blocked on every level"
+        ),
+        "{:?}",
+        t.notes
+    );
+    assert_eq!(
+        feeds(&t),
+        feeds(&cut(false, true, -1.0, true)),
+        "the open run's cut alone"
+    );
     assert!(!says(&t, TAB_TOP), "{:?}", t.notes);
-    assert!(t.notes.iter().any(|n| n.starts_with(NONE_CUT) && n.contains("Tab count 4")), "{:?}", t.notes);
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.starts_with(NONE_CUT) && n.contains("Tab count 4")),
+        "{:?}",
+        t.notes
+    );
 }
 
 /// A pick of an open run alone cuts no tab: no tab note, and the path says so.
@@ -104,8 +144,14 @@ fn a_pick_of_an_open_run_alone_cuts_no_tab() {
 #[test]
 fn a_picked_ring_that_stops_on_its_floor_above_the_tab_top_cuts_no_tab() {
     let t = cut(true, false, -1.0, false);
-    let low = feeds(&t).iter().map(|(a, b)| a.z.min(b.z)).fold(f64::INFINITY, f64::min);
-    assert!(low.is_finite() && low >= 10.0 - 1e-6, "the ring is cut down to its floor and no further: Z{low}");
+    let low = feeds(&t)
+        .iter()
+        .map(|(a, b)| a.z.min(b.z))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        low.is_finite() && low >= 10.0 - 1e-6,
+        "the ring is cut down to its floor and no further: Z{low}"
+    );
     assert!(!says(&t, TAB_TOP), "{:?}", t.notes);
     assert!(says(&t, NONE_CUT), "{:?}", t.notes);
 }
@@ -115,8 +161,17 @@ fn a_picked_ring_that_stops_on_its_floor_above_the_tab_top_cuts_no_tab() {
 #[test]
 fn a_ring_its_tabs_fill_is_held_whole_and_no_note_says_none_are_cut() {
     let t = cut(true, false, 12.0, false);
-    assert!(t.notes.iter().any(|n| n.starts_with("tabs:") && n.ends_with(TABS_HELD_NOTE)), "{:?}", t.notes);
-    assert!(feeds(&t).iter().all(|(a, b)| a.z.max(b.z) >= 13.0 - 1e-6), "nothing is cut under the tab top");
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.starts_with("tabs:") && n.ends_with(TABS_HELD_NOTE)),
+        "{:?}",
+        t.notes
+    );
+    assert!(
+        feeds(&t).iter().all(|(a, b)| a.z.max(b.z) >= 13.0 - 1e-6),
+        "nothing is cut under the tab top"
+    );
     assert!(!says(&t, NONE_CUT), "{:?}", t.notes);
 }
 
@@ -135,7 +190,10 @@ fn a_picked_outline_cut_under_the_tab_top_carries_its_tabs() {
         .iter()
         .find(|face| face.normal[2].abs() > 0.99 && face.offset.abs() < 1e-6)
         .expect("the block's bottom face");
-    let pick = GeoSel { entity: "part".into(), feature: FeatureSel::Face(bottom.id) };
+    let pick = GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(bottom.id),
+    };
     let mut params = contour(None, None, 4);
     if let OpParams::Contour { bottom_z, side, .. } = &mut params {
         *bottom_z = Height::fixed(12.0);
@@ -144,7 +202,10 @@ fn a_picked_outline_cut_under_the_tab_top_carries_its_tabs() {
     let o = op(SrcRef::Selection(vec![pick]), params);
     let (t, warns) = operation::generate(&world, &o, "").expect("the contour generates");
     assert!(warns.is_empty(), "{warns:?}\n{:?}", t.notes);
-    assert!(feeds(&t).iter().any(|(a, b)| a.z.max(b.z) < 13.0 - 1e-6), "a cut under the tab top");
+    assert!(
+        feeds(&t).iter().any(|(a, b)| a.z.max(b.z) < 13.0 - 1e-6),
+        "a cut under the tab top"
+    );
     let tabs: Vec<&String> = t.notes.iter().filter(|n| n.starts_with("tabs:")).collect();
     assert_eq!(tabs, [TAB_LEAD_OUT], "{:?}", t.notes);
 }
@@ -156,21 +217,63 @@ fn a_picked_outline_cut_under_the_tab_top_carries_its_tabs() {
 #[test]
 fn the_rapids_of_two_open_runs_beside_a_held_loop_with_no_cut_stay_low() {
     let (world, _h) = world();
-    let SrcRef::Selection(mut picks) = hole(&world) else { panic!("the hole's floor face is a selection") };
+    let SrcRef::Selection(mut picks) = hole(&world) else {
+        panic!("the hole's floor face is a selection")
+    };
     picks.extend([north_edge(&world), top_edge(&world, -20.0)]);
     let mut params = contour(None, None, 4);
-    let OpParams::Contour { top_z, bottom_z, retract_z, stepdown, links, .. } = &mut params else { panic!("a contour") };
+    let OpParams::Contour {
+        top_z,
+        bottom_z,
+        retract_z,
+        stepdown,
+        links,
+        ..
+    } = &mut params
+    else {
+        panic!("a contour")
+    };
     *stepdown = 0.5;
-    (*top_z, *bottom_z, *retract_z) = (Height::fixed(20.0), Height::fixed(19.0), Height::fixed(21.0));
+    (*top_z, *bottom_z, *retract_z) = (
+        Height::fixed(20.0),
+        Height::fixed(19.0),
+        Height::fixed(21.0),
+    );
     (links.level, links.pass, links.approach.plunge_height) = (Link::Retract, Link::Retract, 5.0);
     let o = op(SrcRef::Selection(picks), params);
     let (t, _warns) = operation::generate(&world, &o, "").expect("the contour generates");
-    assert!(t.notes.iter().any(|n| n.starts_with("tabs:") && n.ends_with(TABS_HELD_NOTE)), "the ring is held whole: {:?}", t.notes);
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.starts_with("tabs:") && n.ends_with(TABS_HELD_NOTE)),
+        "the ring is held whole: {:?}",
+        t.notes
+    );
     let cuts = feeds(&t);
-    assert!(!cuts.is_empty() && cuts.iter().all(|(a, b)| a.y.abs() > 19.0 && b.y.abs() > 19.0), "only the two runs are cut: {cuts:?}");
-    let flat: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6).map(|m| m.from.z.max(m.to.z)).collect();
+    assert!(
+        !cuts.is_empty()
+            && cuts
+                .iter()
+                .all(|(a, b)| a.y.abs() > 19.0 && b.y.abs() > 19.0),
+        "only the two runs are cut: {cuts:?}"
+    );
+    let flat: Vec<f64> = t
+        .moves
+        .iter()
+        .filter(|m| {
+            m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
+        })
+        .map(|m| m.from.z.max(m.to.z))
+        .collect();
     let low = flat.iter().filter(|z| (**z - 21.0).abs() < 1e-6).count();
     // The link between the two runs is at the clearance plane (Z 40) and never rises; the links between the two levels of a run are at Z 21.
-    assert!(low > 0 && flat.iter().all(|z| (z - 21.0).abs() < 1e-6 || (z - 40.0).abs() < 1e-6), "rapids across: {flat:?}\n{:?}", t.notes);
+    assert!(
+        low > 0
+            && flat
+                .iter()
+                .all(|z| (z - 21.0).abs() < 1e-6 || (z - 40.0).abs() < 1e-6),
+        "rapids across: {flat:?}\n{:?}",
+        t.notes
+    );
     assert!(!t.notes.iter().any(|n| n == TAB_LIFT_LEFT), "{:?}", t.notes);
 }

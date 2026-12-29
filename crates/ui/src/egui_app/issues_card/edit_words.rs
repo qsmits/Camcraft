@@ -16,15 +16,24 @@ pub(super) fn lead_and_fix(name: &str, words: &StaleWords) -> (String, Fix) {
     let kept = kept_sentence(&words.kept);
     match &words.state {
         EditState::UnresolvedSelection(_) => (
-            format!("{name}: the geometry that you chose is gone: {}. Choose it again, then generate the path again.{kept}", words.why),
+            format!(
+                "{name}: the geometry that you chose is gone: {}. Choose it again, then generate the path again.{kept}",
+                words.why
+            ),
             Fix::Reselect(name.to_owned()),
         ),
         EditState::RerunCheck => (
-            format!("{name}: only the earlier operations changed: {}. Its stock check is out of date. Generate it again to check the path against the new stock.{kept}", words.why),
+            format!(
+                "{name}: only the earlier operations changed: {}. Its stock check is out of date. Generate it again to check the path against the new stock.{kept}",
+                words.why
+            ),
             Fix::Regenerate(name.to_owned()),
         ),
         _ => (
-            format!("{name} needs regenerate: {}. Generate it again to make the path current.{kept}", words.why),
+            format!(
+                "{name} needs regenerate: {}. Generate it again to make the path current.{kept}",
+                words.why
+            ),
             Fix::Regenerate(name.to_owned()),
         ),
     }
@@ -34,7 +43,9 @@ pub(super) fn lead_and_fix(name: &str, words: &StaleWords) -> (String, Fix) {
 pub(super) fn title(name: &str, words: &StaleWords) -> String {
     let why = words.why.trim_end_matches('.');
     match &words.state {
-        EditState::UnresolvedSelection(_) => format!("{name}: the geometry that you chose is gone: {why}."),
+        EditState::UnresolvedSelection(_) => {
+            format!("{name}: the geometry that you chose is gone: {why}.")
+        }
         EditState::RerunCheck => format!("{name}: only the earlier operations changed: {why}."),
         _ => format!("{name}: {why}."),
     }
@@ -45,6 +56,9 @@ fn kept_sentence(kept: &[Height]) -> String {
     if kept.is_empty() {
         return String::new();
     }
-    let list: Vec<String> = kept.iter().map(|h| format!("Z {} mm", (h.offset * 1000.0).round() / 1000.0)).collect();
+    let list: Vec<String> = kept
+        .iter()
+        .map(|h| format!("Z {} mm", (h.offset * 1000.0).round() / 1000.0))
+        .collect();
     format!(" Typed heights stay as set: {}.", list.join(", "))
 }

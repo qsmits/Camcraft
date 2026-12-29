@@ -34,7 +34,8 @@ fn app_source(f: &str) -> bool {
 
 /// The post scripts, and the app files that hold the list of the built-in posts.
 fn posts(f: &str) -> bool {
-    (f.starts_with("assets/posts/") && f.ends_with(".cps")) || f.starts_with("crates/app/src/posting")
+    (f.starts_with("assets/posts/") && f.ends_with(".cps"))
+        || f.starts_with("crates/app/src/posting")
 }
 
 /// The areas. A test that reads one of them and is not here is found by batch only: add its module.
@@ -83,23 +84,65 @@ pub fn add(root: &Path, plan: &mut Plan, changed: &[String]) {
     let mut filters: Vec<String> = Vec::new();
     if root.join("crates/ui/src/lib.rs").is_file() && !has(plan, "ui suites: lib") {
         for a in &AREAS {
-            let Some(f) = changed.iter().find(|f| (a.holds)(f)) else { continue };
-            plan.notes.push(format!("{UI}: {f} changed, {} test module(s) read {} (#8427)", a.readers.len(), a.name));
+            let Some(f) = changed.iter().find(|f| (a.holds)(f)) else {
+                continue;
+            };
+            plan.notes.push(format!(
+                "{UI}: {f} changed, {} test module(s) read {} (#8427)",
+                a.readers.len(),
+                a.name
+            ));
             filters.extend(a.readers.iter().map(|m| format!("{m}::")));
         }
     }
     if !filters.is_empty() {
         let pk = pkg("ui");
-        steps.push(Step::new(UI, &["test", "-j", J, "-p", &pk, "--no-fail-fast", "--lib", "--", T], "ui").with(&filters));
+        steps.push(
+            Step::new(
+                UI,
+                &[
+                    "test",
+                    "-j",
+                    J,
+                    "-p",
+                    &pk,
+                    "--no-fail-fast",
+                    "--lib",
+                    "--",
+                    T,
+                ],
+                "ui",
+            )
+            .with(&filters),
+        );
     }
     if root.join("xtask/src/gate_maps_tests.rs").is_file()
         && let Some(f) = changed.iter().find(|f| f.starts_with("crates/app/tests/"))
         && !has(plan, "xtask unit tests")
     {
         plan.notes.push(format!("{GATE_MAPS}: {f} changed (#8427)"));
-        steps.push(Step::new(GATE_MAPS, &["test", "-j", J, "-p", "xtask", "--bin", "xtask", "--", T, "--exact", GATE_MAP_PIN], ""));
+        steps.push(Step::new(
+            GATE_MAPS,
+            &[
+                "test",
+                "-j",
+                J,
+                "-p",
+                "xtask",
+                "--bin",
+                "xtask",
+                "--",
+                T,
+                "--exact",
+                GATE_MAP_PIN,
+            ],
+            "",
+        ));
     }
-    let lint = plan.steps.iter().position(|s| s.args.first().is_some_and(|a| a == "clippy"));
+    let lint = plan
+        .steps
+        .iter()
+        .position(|s| s.args.first().is_some_and(|a| a == "clippy"));
     let at = lint.unwrap_or(plan.steps.len());
     plan.steps.splice(at..at, steps);
 }

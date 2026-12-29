@@ -31,7 +31,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::{model, model_source};
 
 use crate::egui_app::fixture_menu::menu_rows;
-use crate::model_link_watch::{check, wants_ticks, INTERVAL};
+use crate::model_link_watch::{INTERVAL, check, wants_ticks};
 use crate::state::{CommandKind, State, TreeMenuTarget};
 
 const TOOL: &str = "EM-0400-2FL";
@@ -41,17 +41,38 @@ const TOOL: &str = "EM-0400-2FL";
 fn box_stl(dx: f64, dy: f64, dz: f64) -> String {
     let p = |x: f64, y: f64, z: f64| [x * dx, y * dy, z * dz];
     let quads = [
-        ([0.0, 0.0, -1.0], [p(0., 0., 0.), p(0., 1., 0.), p(1., 1., 0.), p(1., 0., 0.)]),
-        ([0.0, 0.0, 1.0], [p(0., 0., 1.), p(1., 0., 1.), p(1., 1., 1.), p(0., 1., 1.)]),
-        ([0.0, -1.0, 0.0], [p(0., 0., 0.), p(1., 0., 0.), p(1., 0., 1.), p(0., 0., 1.)]),
-        ([0.0, 1.0, 0.0], [p(0., 1., 0.), p(0., 1., 1.), p(1., 1., 1.), p(1., 1., 0.)]),
-        ([-1.0, 0.0, 0.0], [p(0., 0., 0.), p(0., 0., 1.), p(0., 1., 1.), p(0., 1., 0.)]),
-        ([1.0, 0.0, 0.0], [p(1., 0., 0.), p(1., 1., 0.), p(1., 1., 1.), p(1., 0., 1.)]),
+        (
+            [0.0, 0.0, -1.0],
+            [p(0., 0., 0.), p(0., 1., 0.), p(1., 1., 0.), p(1., 0., 0.)],
+        ),
+        (
+            [0.0, 0.0, 1.0],
+            [p(0., 0., 1.), p(1., 0., 1.), p(1., 1., 1.), p(0., 1., 1.)],
+        ),
+        (
+            [0.0, -1.0, 0.0],
+            [p(0., 0., 0.), p(1., 0., 0.), p(1., 0., 1.), p(0., 0., 1.)],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [p(0., 1., 0.), p(0., 1., 1.), p(1., 1., 1.), p(1., 1., 0.)],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [p(0., 0., 0.), p(0., 0., 1.), p(0., 1., 1.), p(0., 1., 0.)],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [p(1., 0., 0.), p(1., 1., 0.), p(1., 1., 1.), p(1., 0., 1.)],
+        ),
     ];
     let mut out = String::from("solid box\n");
     for (n, q) in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
-            out.push_str(&format!(" facet normal {} {} {}\n  outer loop\n", n[0], n[1], n[2]));
+            out.push_str(&format!(
+                " facet normal {} {} {}\n  outer loop\n",
+                n[0], n[1], n[2]
+            ));
             for v in tri {
                 out.push_str(&format!("   vertex {} {} {}\n", v[0], v[1], v[2]));
             }
@@ -67,7 +88,8 @@ struct Dir(PathBuf, Cell<u64>);
 
 impl Dir {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("camcraft-ui-2463-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("camcraft-ui-2463-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let d = Dir(dir, Cell::new(0));
@@ -103,7 +125,8 @@ fn face() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -123,15 +146,37 @@ fn linked_job(path: &Path) -> State {
     let mut state = State::new();
     state.run(CommandKind::ImportFile(path.to_path_buf()));
     state.settle();
-    assert!(model::find_by_name(&state.world, "part").is_some(), "{}", state.status);
+    assert!(
+        model::find_by_name(&state.world, "part").is_some(),
+        "{}",
+        state.status
+    );
     let w = &state.world;
-    let stock = SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock");
+    let stock = SetStock::new(
+        w,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    )
+    .expect("stock");
     state.history.execute(w, stock);
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
-    state.history.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
-    let op = CreateOperation::new(w, "Face1", TOOL, SrcRef::Entity("part".into()), face()).expect("Face1");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
+    state
+        .history
+        .execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
+    let op = CreateOperation::new(w, "Face1", TOOL, SrcRef::Entity("part".into()), face())
+        .expect("Face1");
     state.history.execute(w, op);
-    state.history.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    state
+        .history
+        .execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
     assert_eq!(status(&state), OpStatus::Ok, "freshly generated");
     state
 }
@@ -164,25 +209,55 @@ fn a_changed_file_is_imported_again_as_one_undo_step_and_its_operations_only_go_
     tick(&mut state, &mut at, 2);
     assert_eq!(rev(&state), 2, "{}", state.status);
     assert!(state.status.starts_with("updated part"), "{}", state.status);
-    assert_eq!(status(&state), OpStatus::Stale, "the operation goes Stale and is not generated again");
+    assert_eq!(
+        status(&state),
+        OpStatus::Stale,
+        "the operation goes Stale and is not generated again"
+    );
     assert!(!state.gen_jobs.busy(), "no generation was started");
-    let source = model::find_by_name(&state.world, "part").and_then(|e| model_source::of(&state.world, &e));
-    assert_eq!(source, model_source::read(&dir.part()).ok(), "the link records the new digest");
+    let source =
+        model::find_by_name(&state.world, "part").and_then(|e| model_source::of(&state.world, &e));
+    assert_eq!(
+        source,
+        model_source::read(&dir.part()).ok(),
+        "the link records the new digest"
+    );
 
     assert!(state.history.undo(&state.world), "one undo step");
     assert_eq!(rev(&state), 1);
-    assert_eq!(status(&state), OpStatus::Ok, "undo brings the generated path back");
+    assert_eq!(
+        status(&state),
+        OpStatus::Ok,
+        "undo brings the generated path back"
+    );
     tick(&mut state, &mut at, 2);
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 1, "the undo stays: the same file is not imported again");
+    assert_eq!(
+        rev(&state),
+        1,
+        "the undo stays: the same file is not imported again"
+    );
 
     let previous = std::fs::metadata(dir.part()).expect("previous file stamp");
     dir.write(12.0, 10.0, 8.0);
     let changed = std::fs::metadata(dir.part()).expect("changed file stamp");
-    assert_eq!(previous.len(), changed.len(), "exercise a same-size file change");
-    assert_ne!(previous.modified().unwrap(), changed.modified().unwrap(), "the file clock advances independently of suite timing");
+    assert_eq!(
+        previous.len(),
+        changed.len(),
+        "exercise a same-size file change"
+    );
+    assert_ne!(
+        previous.modified().unwrap(),
+        changed.modified().unwrap(),
+        "the file clock advances independently of suite timing"
+    );
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 2, "a new change is imported again: {}", state.status);
+    assert_eq!(
+        rev(&state),
+        2,
+        "a new change is imported again: {}",
+        state.status
+    );
 }
 
 #[test]
@@ -192,7 +267,13 @@ fn a_missing_file_keeps_the_model_and_is_said_one_time() {
     let mut at = Instant::now() + INTERVAL;
     std::fs::remove_file(dir.part()).expect("remove");
     tick(&mut state, &mut at, 2);
-    assert!(state.status.starts_with("part kept as it is: its linked file"), "{}", state.status);
+    assert!(
+        state
+            .status
+            .starts_with("part kept as it is: its linked file"),
+        "{}",
+        state.status
+    );
     assert_eq!(rev(&state), 1);
     assert_eq!(status(&state), OpStatus::Ok);
     *state.status = String::from("other");
@@ -201,7 +282,12 @@ fn a_missing_file_keeps_the_model_and_is_said_one_time() {
 
     dir.write(10.0, 10.0, 9.0);
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 2, "the file came back changed: {}", state.status);
+    assert_eq!(
+        rev(&state),
+        2,
+        "the file came back changed: {}",
+        state.status
+    );
 }
 
 /// Rewrite the link of "part" to `text`, as a project file can hold it.
@@ -214,7 +300,9 @@ fn relink(state: &State, text: &str) {
 }
 
 fn link_text(state: &State) -> Option<String> {
-    model::find_by_name(&state.world, "part").and_then(|e| model_source::of(&state.world, &e)).map(|s| s.path)
+    model::find_by_name(&state.world, "part")
+        .and_then(|e| model_source::of(&state.world, &e))
+        .map(|s| s.path)
 }
 
 /// #3686: a relative link is read against the folder of the open project,
@@ -225,19 +313,29 @@ fn a_relative_link_resolves_against_the_project_folder() {
     let dir = Dir::new("relative");
     let mut state = linked_job(&dir.part());
     relink(&state, "part.stl");
-    assert!(!Path::new("part.stl").exists(), "the working directory must not hold the file");
+    assert!(
+        !Path::new("part.stl").exists(),
+        "the working directory must not hold the file"
+    );
     state.project_path = Some(dir.0.join("job.camproj"));
     *state.status = String::from("opened job");
     let mut at = Instant::now() + INTERVAL;
     tick(&mut state, &mut at, 2);
-    assert_eq!(state.status, "opened job", "no link error for a file next to the project");
+    assert_eq!(
+        state.status, "opened job",
+        "no link error for a file next to the project"
+    );
     assert_eq!(rev(&state), 1, "an unchanged file is not imported again");
 
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
     assert_eq!(rev(&state), 2, "{}", state.status);
     assert!(state.status.starts_with("updated part"), "{}", state.status);
-    assert_eq!(link_text(&state).as_deref(), Some("part.stl"), "the link stays relative");
+    assert_eq!(
+        link_text(&state).as_deref(),
+        Some("part.stl"),
+        "the link stays relative"
+    );
 }
 
 /// #3686: without a saved project, a relative link keeps the old reading
@@ -252,41 +350,89 @@ fn an_absolute_link_ignores_the_project_folder_and_an_unsaved_project_keeps_the_
     *state.status = String::from("opened job");
     let mut at = Instant::now() + INTERVAL;
     tick(&mut state, &mut at, 2);
-    assert_eq!(state.status, "opened job", "an absolute link is read as it is");
+    assert_eq!(
+        state.status, "opened job",
+        "an absolute link is read as it is"
+    );
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
     assert_eq!(rev(&state), 2, "{}", state.status);
-    assert_eq!(link_text(&state), Some(dir.part().to_string_lossy().into_owned()));
+    assert_eq!(
+        link_text(&state),
+        Some(dir.part().to_string_lossy().into_owned())
+    );
 
     relink(&state, "part.stl");
     state.project_path = None;
     tick(&mut state, &mut at, 2);
-    assert!(state.status.starts_with("part kept as it is: its linked file part.stl"), "{}", state.status);
+    assert!(
+        state
+            .status
+            .starts_with("part kept as it is: its linked file part.stl"),
+        "{}",
+        state.status
+    );
 }
 
 #[test]
 fn unlink_stops_the_check_and_undo_links_again() {
     let dir = Dir::new("unlink");
     let mut state = linked_job(&dir.part());
-    assert!(wants_ticks(&state), "a linked model keeps the frame timer coming back");
-    let rows = menu_rows(&state, &TreeMenuTarget::Model { name: "part".into(), row: 0 });
-    let unlink = rows.iter().find(|(label, _)| label == "Unlink from part.stl");
-    assert!(matches!(unlink, Some((_, Some(CommandKind::UnlinkModel(n)))) if n == "part"), "{rows:?}");
+    assert!(
+        wants_ticks(&state),
+        "a linked model keeps the frame timer coming back"
+    );
+    let rows = menu_rows(
+        &state,
+        &TreeMenuTarget::Model {
+            name: "part".into(),
+            row: 0,
+        },
+    );
+    let unlink = rows
+        .iter()
+        .find(|(label, _)| label == "Unlink from part.stl");
+    assert!(
+        matches!(unlink, Some((_, Some(CommandKind::UnlinkModel(n)))) if n == "part"),
+        "{rows:?}"
+    );
 
     state.run(CommandKind::UnlinkModel("part".into()));
-    assert_eq!(state.status, "unlinked part - its file is no longer checked");
+    assert_eq!(
+        state.status,
+        "unlinked part - its file is no longer checked"
+    );
     assert!(!wants_ticks(&state));
-    assert!(menu_rows(&state, &TreeMenuTarget::Model { name: "part".into(), row: 0 }).iter().all(|(l, _)| l != "Source"));
+    assert!(
+        menu_rows(
+            &state,
+            &TreeMenuTarget::Model {
+                name: "part".into(),
+                row: 0
+            }
+        )
+        .iter()
+        .all(|(l, _)| l != "Source")
+    );
     let mut at = Instant::now() + INTERVAL;
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
     assert_eq!(rev(&state), 1, "an unlinked model is never imported again");
 
     state.run(CommandKind::UnlinkModel("part".into()));
-    assert!(state.status.contains("'part' is not linked to a file"), "{}", state.status);
+    assert!(
+        state.status.contains("'part' is not linked to a file"),
+        "{}",
+        state.status
+    );
     assert!(state.history.undo(&state.world));
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 2, "linked again, the changed file is imported: {}", state.status);
+    assert_eq!(
+        rev(&state),
+        2,
+        "linked again, the changed file is imported: {}",
+        state.status
+    );
 }
 
 /// #3691: Save As into another folder writes the relative link again, as
@@ -302,15 +448,38 @@ fn save_as_into_another_folder_keeps_a_relative_link_on_its_file() {
     std::fs::create_dir_all(&copy).expect("copy folder");
     state.run(CommandKind::SaveProjectFile(copy.join("job.camproj")));
     state.settle();
-    assert_eq!(link_text(&state).as_deref(), Some("../part.stl"), "{}", state.status);
-    assert!(state.status.contains("1 relative model link(s) written again for the new folder"), "{}", state.status);
-    assert!(!state.history.is_dirty(), "the save marks the history clean");
+    assert_eq!(
+        link_text(&state).as_deref(),
+        Some("../part.stl"),
+        "{}",
+        state.status
+    );
+    assert!(
+        state
+            .status
+            .contains("1 relative model link(s) written again for the new folder"),
+        "{}",
+        state.status
+    );
+    assert!(
+        !state.history.is_dirty(),
+        "the save marks the history clean"
+    );
     *state.status = String::from("saved");
     let mut at = Instant::now() + INTERVAL;
     tick(&mut state, &mut at, 2);
     assert_eq!(state.status, "saved", "no link error from the new folder");
     dir.write(10.0, 10.0, 8.0);
     tick(&mut state, &mut at, 2);
-    assert_eq!(rev(&state), 2, "a change of the file is seen from the new folder: {}", state.status);
-    assert_eq!(link_text(&state).as_deref(), Some("../part.stl"), "the import again keeps the new text");
+    assert_eq!(
+        rev(&state),
+        2,
+        "a change of the file is seen from the new folder: {}",
+        state.status
+    );
+    assert_eq!(
+        link_text(&state).as_deref(),
+        Some("../part.stl"),
+        "the import again keeps the new text"
+    );
 }

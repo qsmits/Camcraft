@@ -28,16 +28,29 @@ pub(crate) struct Line {
 }
 
 fn whole(r: &Row) -> Line {
-    Line { rgb: Some(r.rgb), name: r.name.clone(), value: r.value.clone() }
+    Line {
+        rgb: Some(r.rgb),
+        name: r.name.clone(),
+        value: r.value.clone(),
+    }
 }
 
 /// The row with its detail on the next line; `short` rows lose the detail.
 fn folded(r: &Row, short: impl Fn(&Row) -> bool) -> Vec<Line> {
-    let Some((head, detail)) = r.value.split_once(" (") else { return vec![whole(r)] };
-    let mut lines = vec![Line { value: head.to_owned(), ..whole(r) }];
+    let Some((head, detail)) = r.value.split_once(" (") else {
+        return vec![whole(r)];
+    };
+    let mut lines = vec![Line {
+        value: head.to_owned(),
+        ..whole(r)
+    }];
     if !short(r) {
         let name = detail.strip_suffix(')').unwrap_or(detail).to_owned();
-        lines.push(Line { rgb: None, name, value: String::new() });
+        lines.push(Line {
+            rgb: None,
+            name,
+            value: String::new(),
+        });
     }
     lines
 }

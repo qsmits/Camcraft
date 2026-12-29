@@ -56,40 +56,35 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     // One size for every page (#5393): the same body and status height, so Back, Next and Finish stay put.
     let height = (ctx.viewport_rect().height() - 204.0).clamp(100.0, BODY_HEIGHT);
     let status = ctx.global_style().spacing.interact_size.y * STATUS_LINES;
-    let response = super::window_chrome::modal(ctx, Id::unique("guided-new-setup")).show(ctx, |ui| {
-        ui.set_width(width);
-        guide::modal_title(ui, TITLE);
-        guide::heading(
-            ui,
-            index + 1,
-            pages.len(),
-            step.title(),
-            draft.focus_step,
-        );
-        draft.focus_step = false;
-        ScrollArea::vertical()
-            .id_salt(step.title())
-            .min_scrolled_height(height)
-            .max_height(height)
-            .auto_shrink([false, false])
-            .show(ui, |ui| match step {
-                Step::Machine => machine(ui, &mut draft),
-                Step::Stock => stock(ui, unit, &mut draft),
-                Step::Origin => origin(ui, unit, &mut draft),
-                Step::Review => review(ui, unit, &mut draft),
+    let response =
+        super::window_chrome::modal(ctx, Id::unique("guided-new-setup")).show(ctx, |ui| {
+            ui.set_width(width);
+            guide::modal_title(ui, TITLE);
+            guide::heading(ui, index + 1, pages.len(), step.title(), draft.focus_step);
+            draft.focus_step = false;
+            ScrollArea::vertical()
+                .id_salt(step.title())
+                .min_scrolled_height(height)
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| match step {
+                    Step::Machine => machine(ui, &mut draft),
+                    Step::Stock => stock(ui, unit, &mut draft),
+                    Step::Origin => origin(ui, unit, &mut draft),
+                    Step::Review => review(ui, unit, &mut draft),
+                });
+            let blocked = draft.validation(state).err().map(str::to_owned);
+            ui.allocate_ui(egui::vec2(width, status), |ui| {
+                ui.set_min_size(egui::vec2(width, status));
+                if let Some(error) = &draft.finish_error {
+                    super::error_text::error_text(ui, ui.visuals().error_fg_color, error);
+                }
+                if let Some(why) = &blocked {
+                    guide::hint(ui, why);
+                }
             });
-        let blocked = draft.validation(state).err().map(str::to_owned);
-        ui.allocate_ui(egui::vec2(width, status), |ui| {
-            ui.set_min_size(egui::vec2(width, status));
-            if let Some(error) = &draft.finish_error {
-                super::error_text::error_text(ui, ui.visuals().error_fg_color, error);
-            }
-            if let Some(why) = &blocked {
-                guide::hint(ui, why);
-            }
+            guide::navigation_bar(ui, index == 0, step == Step::Review, blocked.as_deref())
         });
-        guide::navigation_bar(ui, index == 0, step == Step::Review, blocked.as_deref())
-    });
     if response.should_close() || matches!(response.inner, Some(guide::Direction::Cancel)) {
         return;
     }

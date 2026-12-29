@@ -26,31 +26,83 @@ impl State {
     pub(super) fn dispatch_align(&mut self, kind: CommandKind) {
         let w = &self.world;
         let (setup, built, done, refused, draft) = match kind {
-            CommandKind::AlignPart { setup, angles, pivot } => {
+            CommandKind::AlignPart {
+                setup,
+                angles,
+                pivot,
+            } => {
                 let c = AlignPartToSetup::turn(w, &setup, angles, pivot);
-                (setup, c, "part alignment".to_owned(), "part alignment not changed", Draft::None)
+                (
+                    setup,
+                    c,
+                    "part alignment".to_owned(),
+                    "part alignment not changed",
+                    Draft::None,
+                )
             }
-            CommandKind::TurnPart { setup, angles, pivot } => {
+            CommandKind::TurnPart {
+                setup,
+                angles,
+                pivot,
+            } => {
                 let c = AlignPartToSetup::turn_by(w, &setup, angles, pivot);
-                (setup, c, "part alignment".to_owned(), "part alignment not changed", Draft::None)
+                (
+                    setup,
+                    c,
+                    "part alignment".to_owned(),
+                    "part alignment not changed",
+                    Draft::None,
+                )
             }
             CommandKind::LayPartOnPlane { setup, picks, lay } => {
                 let c = AlignPartToSetup::lay_on_plane(w, &setup, &picks, lay);
-                let done = format!("part laid on {}", camcraft_app::pick::plane_label(lay.plane));
+                let done = format!(
+                    "part laid on {}",
+                    camcraft_app::pick::plane_label(lay.plane)
+                );
                 (setup, c, done, "part not laid on the plane", Draft::Plane)
             }
             CommandKind::LayPartOnPoints { setup, picks, lay } => {
                 let c = AlignPartToSetup::lay_on_points(w, &setup, &picks, lay);
-                let done = format!("part laid on {} through three points", camcraft_app::pick::plane_label(lay.lay.plane));
-                (setup, c, done, "part not laid on the three points", Draft::Points)
+                let done = format!(
+                    "part laid on {} through three points",
+                    camcraft_app::pick::plane_label(lay.lay.plane)
+                );
+                (
+                    setup,
+                    c,
+                    done,
+                    "part not laid on the three points",
+                    Draft::Points,
+                )
             }
             CommandKind::AlignPartFromAxes { setup, axes } => {
                 let c = AlignPartToSetup::align_from_axes(w, &setup, &axes);
-                (setup, c, "part aligned from its picks".to_owned(), "part not aligned from its picks", Draft::Axes)
+                (
+                    setup,
+                    c,
+                    "part aligned from its picks".to_owned(),
+                    "part not aligned from its picks",
+                    Draft::Axes,
+                )
             }
-            CommandKind::AlignPartCylinder { setup, pick, target, angle_deg, flip } => {
-                let c = AlignPartToSetup::align_from_cylinder(w, &setup, &pick, target, angle_deg, flip);
-                (setup, c, "part aligned from its cylinder".to_owned(), "part not aligned from its cylinder", Draft::Cylinder)
+            CommandKind::AlignPartCylinder {
+                setup,
+                pick,
+                target,
+                angle_deg,
+                flip,
+            } => {
+                let c = AlignPartToSetup::align_from_cylinder(
+                    w, &setup, &pick, target, angle_deg, flip,
+                );
+                (
+                    setup,
+                    c,
+                    "part aligned from its cylinder".to_owned(),
+                    "part not aligned from its cylinder",
+                    Draft::Cylinder,
+                )
             }
             _ => return, // only the alignment verbs are routed here
         };

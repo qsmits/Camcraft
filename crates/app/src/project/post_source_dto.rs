@@ -46,7 +46,8 @@ pub(super) fn write(post: Option<&PostRef>, source: PostSource) -> Option<String
 /// The source a file states. An absent or unknown word (a newer build's) reads as the
 /// inferred source and keeps the post: an optional field never refuses a file.
 pub(super) fn read(word: Option<&str>, post: &PostRef) -> PostSource {
-    word.and_then(PostSource::from_word).unwrap_or_else(|| PostSource::inferred(post))
+    word.and_then(PostSource::from_word)
+        .unwrap_or_else(|| PostSource::inferred(post))
 }
 
 #[cfg(test)]
@@ -66,7 +67,11 @@ mod tests {
             let word = write(Some(&post), source);
             assert_eq!(read(word.as_deref(), &post), source, "{post:?} {source:?}");
         }
-        assert_eq!(read(Some("auto"), &haas), PostSource::User, "an unknown word reads as the inferred source");
+        assert_eq!(
+            read(Some("auto"), &haas),
+            PostSource::User,
+            "an unknown word reads as the inferred source"
+        );
         assert_eq!(read(Some("auto"), &PostRef::Builtin), PostSource::Default);
     }
 }

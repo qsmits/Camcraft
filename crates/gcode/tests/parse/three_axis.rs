@@ -2,9 +2,9 @@
 
 use camcraft_cl::cl::{ArcPlane, CycleKind, MoveKind};
 use camcraft_gcode::{
-    parse, parse_with, ArcCenterMode, CycleReturnMode, Dialect, DistanceMode, GcodeError,
-    MotionMode, ParseOptions, PathControlMode, ProgramEnd, ReferencePositions, SpindleDir,
-    StopKind, WorkOffset,
+    ArcCenterMode, CycleReturnMode, Dialect, DistanceMode, GcodeError, MotionMode, ParseOptions,
+    PathControlMode, ProgramEnd, ReferencePositions, SpindleDir, StopKind, WorkOffset, parse,
+    parse_with,
 };
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::Point3;
@@ -61,7 +61,11 @@ M30
     let mut references = ReferencePositions::default();
     references.wcs_origins[1] = Some(Point3::new(100.0, 0.0, 0.0));
     references.wcs_origins[2] = Some(Point3::new(0.0, 50.0, -10.0));
-    let opts = ParseOptions { dialect: Dialect::tormach(), references, ..Default::default() };
+    let opts = ParseOptions {
+        dialect: Dialect::tormach(),
+        references,
+        ..Default::default()
+    };
     let parsed = parse_with(nc, &opts).expect("valid two-tool program");
 
     assert_eq!(parsed.program_number, Some(1));
@@ -95,7 +99,11 @@ M30
     assert!(s1.toolpath.is_chained());
     assert_eq!(s1.toolpath.moves.len(), 2);
     assert_eq!(s1.move_lines, vec![26, 28]);
-    assert_pt_near(s1.toolpath.moves[0].from, Point3::new(135.0, -35.0, 8.0), 1e-6);
+    assert_pt_near(
+        s1.toolpath.moves[0].from,
+        Point3::new(135.0, -35.0, 8.0),
+        1e-6,
+    );
     assert_pt_near(s1.toolpath.moves[0].to, Point3::new(0.0, 0.0, 10.0), 1e-6);
     assert_pt_near(s1.toolpath.moves[1].to, Point3::new(0.0, 0.0, -1.0), 1e-6);
 
@@ -203,8 +211,14 @@ fn r_major_vs_minor_arc_centers_differ_as_expected() {
     let nc_major = "G21 G17 G90 G94\nG0 X10. Y0. Z0.\nG3 X0. Y10. R-10. F500\nM30\n";
     let p_minor = parse(nc_minor).expect("minor arc");
     let p_major = parse(nc_major).expect("major arc");
-    let c_minor = p_minor.sections[0].toolpath.moves[1].arc.expect("minor").center;
-    let c_major = p_major.sections[0].toolpath.moves[1].arc.expect("major").center;
+    let c_minor = p_minor.sections[0].toolpath.moves[1]
+        .arc
+        .expect("minor")
+        .center;
+    let c_major = p_major.sections[0].toolpath.moves[1]
+        .arc
+        .expect("major")
+        .center;
     assert!(approx(c_minor.x, 0.0, 1e-6) && approx(c_minor.y, 0.0, 1e-6));
     assert!(approx(c_major.x, 10.0, 1e-6) && approx(c_major.y, 10.0, 1e-6));
 }
@@ -261,7 +275,10 @@ M30";
     let g73_retract = tp.moves[g73_start..g82_hole_pos]
         .iter()
         .find(|m| m.kind == MoveKind::Rapid && approx(m.to.z, 10.0, 1e-6));
-    assert!(g73_retract.is_some(), "G98 must retract G73 back to initial Z=10.0");
+    assert!(
+        g73_retract.is_some(),
+        "G98 must retract G73 back to initial Z=10.0"
+    );
 
     // G84 taps with Feed down AND Feed up
     let tap_idx = tp.cycles[5].first_move;

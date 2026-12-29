@@ -41,15 +41,28 @@ impl DeclaredOver {
     ///
     /// # Errors
     /// An origin setup with no stock to carry.
-    pub(super) fn of(world: &World, chain: &Chain, setup: Option<&str>, copies: &[V]) -> Result<Option<Self>, String> {
+    pub(super) fn of(
+        world: &World,
+        chain: &Chain,
+        setup: Option<&str>,
+        copies: &[V],
+    ) -> Result<Option<Self>, String> {
         if !chain.crosses() || !crate::setup_stock::has_declared_stock(world, setup) {
             return Ok(None);
         }
-        let Some(declared) = crate::model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max)) else {
+        let Some(declared) =
+            crate::model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max))
+        else {
             return Ok(None);
         };
         let block = across::carried_block(world, chain)?;
-        Ok(block.filter(|b| declared.1.z > b.1.z + TOL).map(|block| Self { declared, block, copies: copies.to_vec() }))
+        Ok(block
+            .filter(|b| declared.1.z > b.1.z + TOL)
+            .map(|block| Self {
+                declared,
+                block,
+                copies: copies.to_vec(),
+            }))
     }
 
     /// The top of the declared block.
@@ -63,7 +76,12 @@ impl DeclaredOver {
     ///
     /// # Errors
     /// A turn the lattice cannot hold, or a cut the column grid refuses.
-    pub(super) fn grid<'a>(&self, held: Held, turns: impl Iterator<Item = &'a CarryTurn>, own: &[Ahead]) -> Result<Dexel, String> {
+    pub(super) fn grid<'a>(
+        &self,
+        held: Held,
+        turns: impl Iterator<Item = &'a CarryTurn>,
+        own: &[Ahead],
+    ) -> Result<Dexel, String> {
         let mut dex = setup_sure::box_on_lattice(held, turns, self.top())?;
         let half = dex.cell * 0.5;
         for iy in 0..dex.ny {
@@ -71,11 +89,18 @@ impl DeclaredOver {
                 let c = dex.center(ix, iy);
                 let at = |(lo, hi): Bounds, s: V| {
                     let (x, y) = (c.x + s[0], c.y + s[1]);
-                    x + half > lo.x + TOL && x - half < hi.x - TOL && y + half > lo.y + TOL && y - half < hi.y - TOL
+                    x + half > lo.x + TOL
+                        && x - half < hi.x - TOL
+                        && y + half > lo.y + TOL
+                        && y - half < hi.y - TOL
                 };
                 let meets = |b: Bounds| at(b, [0.0; 3]) || self.copies.iter().any(|s| at(b, *s));
                 if !meets(self.declared) {
-                    let top = if meets(self.block) { self.block.1.z } else { f64::NEG_INFINITY };
+                    let top = if meets(self.block) {
+                        self.block.1.z
+                    } else {
+                        f64::NEG_INFINITY
+                    };
                     dex.set(ix + iy * dex.nx, top);
                 }
             }
@@ -92,7 +117,12 @@ impl DeclaredOver {
 pub(super) fn cut_by(dex: Dexel, own: &[Ahead]) -> Result<Dexel, String> {
     let mut held = Held::Plain(Stock::Column(dex));
     let tips = nose_tips(own);
-    let ops: Vec<_> = own.iter().zip(atoms(own, &tips)).filter(|(a, _)| a.cut).map(|(_, op)| op).collect();
+    let ops: Vec<_> = own
+        .iter()
+        .zip(atoms(own, &tips))
+        .filter(|(a, _)| a.cut)
+        .map(|(_, op)| op)
+        .collect();
     simulate_ahead(&mut held, &ops)?;
     held.into_tops()
 }
@@ -114,13 +144,16 @@ pub enum DeclaredReach {
 #[must_use]
 pub fn declared_reach(world: &World, name: &str, setup: Option<&str>) -> Option<DeclaredReach> {
     // The cheap reads first: the stamp asks on every status read.
-    if !(crate::setup_stock::uses_carried_stock(world, setup) && crate::setup_stock::has_declared_stock(world, setup)) {
+    if !(crate::setup_stock::uses_carried_stock(world, setup)
+        && crate::setup_stock::has_declared_stock(world, setup))
+    {
         return None;
     }
     let chain = across::chain_of(world, name, setup, false).ok()?;
     match DeclaredOver::of(world, &chain, setup, &[]) {
         Ok(Some(_)) => Some(DeclaredReach::Over),
-        Ok(None) => super::declared_past::can_leave_gaps(world, &chain, setup).then_some(DeclaredReach::Gaps),
+        Ok(None) => super::declared_past::can_leave_gaps(world, &chain, setup)
+            .then_some(DeclaredReach::Gaps),
         Err(_) => None,
     }
 }

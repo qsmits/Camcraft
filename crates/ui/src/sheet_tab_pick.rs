@@ -95,7 +95,11 @@ pub(crate) fn view(state: &State) -> Option<Result<SheetTabView, String>> {
     if !page_open(state) {
         return None;
     }
-    let key = (state.op_ui.name.clone(), state.op_ui.params.clone(), state.doc_version);
+    let key = (
+        state.op_ui.name.clone(),
+        state.op_ui.params.clone(),
+        state.doc_version,
+    );
     MEMO.with(|memo| {
         let mut memo = memo.borrow_mut();
         if let Some((old, view)) = memo.as_ref()
@@ -136,7 +140,12 @@ fn square(mvp: &[[f32; 4]; 4], world: [f64; 3], aspect: f64, out: &mut Vec<Seg>)
     };
     let r = 0.007_f32;
     let rx = r / (aspect.max(1e-3) as f32);
-    let pts = [[c[0] - rx, c[1] - r], [c[0] + rx, c[1] - r], [c[0] + rx, c[1] + r], [c[0] - rx, c[1] + r]];
+    let pts = [
+        [c[0] - rx, c[1] - r],
+        [c[0] + rx, c[1] - r],
+        [c[0] + rx, c[1] + r],
+        [c[0] - rx, c[1] + r],
+    ];
     for i in 0..4 {
         out.push((pts[i], pts[(i + 1) % 4]));
     }
@@ -173,7 +182,8 @@ pub fn click(state: &mut State, p: [f32; 2]) {
         state.refuse_drop(format!("{label}: that click does not meet the sheet - look at the sheet from above to pick its tabs"));
         return;
     };
-    let reach = on_plane(state, [p[0] + PICK_PX, p[1]], view.z).map_or(0.0, |q| (q[0] - at[0]).hypot(q[1] - at[1]));
+    let reach = on_plane(state, [p[0] + PICK_PX, p[1]], view.z)
+        .map_or(0.0, |q| (q[0] - at[0]).hypot(q[1] - at[1]));
     take(state, at, reach);
 }
 
@@ -185,7 +195,9 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         return;
     }
     let name = state.op_ui.name.clone();
-    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
+    let Some(op) = model::find_by_name(&state.world, &name)
+        .and_then(|e| model::operation_of(&state.world, &e))
+    else {
         state.refuse_drop(format!("no operation named '{name}'"));
         return;
     };
@@ -202,15 +214,33 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         }
     };
     let u = state.units();
-    let place = format!("X {} Y {} {}", units::len(done.xy[0], u, 3), units::len(done.xy[1], u, 3), u.as_str());
+    let place = format!(
+        "X {} Y {} {}",
+        units::len(done.xy[0], u, 3),
+        units::len(done.xy[1], u, 3),
+        u.as_str()
+    );
     let said = match (done.action, done.contour) {
-        (TabPickAction::Suppressed, Some(c)) => format!("{label}: automatic tab {} of contour C{c} suppressed ({place})", done.number),
-        (TabPickAction::Suppressed, None) => format!("{label}: automatic tab {} suppressed ({place})", done.number),
+        (TabPickAction::Suppressed, Some(c)) => format!(
+            "{label}: automatic tab {} of contour C{c} suppressed ({place})",
+            done.number
+        ),
+        (TabPickAction::Suppressed, None) => format!(
+            "{label}: automatic tab {} suppressed ({place})",
+            done.number
+        ),
         (TabPickAction::Placed, _) => format!("{label}: tab {} placed ({place})", done.number),
     };
     let page = state.picked_on(&name, &op, &done.params);
     state.op_ui.queued_params(done.params.clone());
-    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs", new_source: None, page }));
+    state.pending.push_back(CommandKind::PickedHole(Picked {
+        name,
+        params: done.params,
+        said,
+        what: "tabs",
+        new_source: None,
+        page,
+    }));
 }
 
 #[cfg(test)]

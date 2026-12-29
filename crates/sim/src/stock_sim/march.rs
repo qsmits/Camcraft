@@ -76,9 +76,9 @@
 //!   be built around it, the march reports the world's top height -
 //!   rest over-reported, the blessed direction.
 
-use super::field::{cell_of, center_of, SdfField};
-use super::field_floor::{shell_extent, ColumnSpan};
-use super::kernel::{edge_cells, StockError, MAX_CELLS_PER_AXIS};
+use super::field::{SdfField, cell_of, center_of};
+use super::field_floor::{ColumnSpan, shell_extent};
+use super::kernel::{MAX_CELLS_PER_AXIS, StockError, edge_cells};
 
 /// How one column's descent ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,7 +127,9 @@ pub(crate) fn lattice_of(f: &SdfField) -> Result<Lattice, StockError> {
     // The box's edges by `edge_cells` (#4012): an edge a few ulps past a
     // cell boundary adds no sliver column, so the field lattice over a box
     // has the column arm's columns.
-    let edge = |v: f64, upper: bool| edge_cells(v, cell, upper).clamp(i32::MIN as f64, i32::MAX as f64) as i32;
+    let edge = |v: f64, upper: bool| {
+        edge_cells(v, cell, upper).clamp(i32::MIN as f64, i32::MAX as f64) as i32
+    };
     let (i0, j0) = (edge(b.min.x, false), edge(b.min.y, false));
     let (mut i1, mut j1) = (edge(b.max.x, true) - 1, edge(b.max.y, true) - 1);
     (i1, j1) = (i1.max(i0), j1.max(j0));
@@ -153,8 +155,16 @@ pub(crate) fn lattice_of(f: &SdfField) -> Result<Lattice, StockError> {
 /// floor read - `None` where the parity never flips there. Exact to
 /// rounding for any plane, lattice-aligned or not (#637 E2b).
 pub(crate) fn shell_in(cx: &Option<Vec<f64>>, lo: f64, hi: f64, top: bool) -> Option<f64> {
-    let it = cx.as_ref()?.iter().copied().filter(|z| z.is_finite() && *z > lo && *z <= hi);
-    if top { it.reduce(f64::max) } else { it.reduce(f64::min) }
+    let it = cx
+        .as_ref()?
+        .iter()
+        .copied()
+        .filter(|z| z.is_finite() && *z > lo && *z <= hi);
+    if top {
+        it.reduce(f64::max)
+    } else {
+        it.reduce(f64::min)
+    }
 }
 
 /// The surface between a material center `cm` and the air center
@@ -187,7 +197,14 @@ fn cells_of(v: f64, cell: f64) -> i32 {
 
 /// The sign at centre `j` of column `(ix, iy)` (the module law), `None`
 /// where the field cannot say.
-fn sign_at(f: &SdfField, cx: &Option<Vec<f64>>, ix: i32, iy: i32, j: i32, cuts: bool) -> Option<Sign> {
+fn sign_at(
+    f: &SdfField,
+    cx: &Option<Vec<f64>>,
+    ix: i32,
+    iy: i32,
+    j: i32,
+    cuts: bool,
+) -> Option<Sign> {
     let cell = f.cell();
     let key = [ix, iy, j];
     let mag = f.mag_at(key);
@@ -195,7 +212,11 @@ fn sign_at(f: &SdfField, cx: &Option<Vec<f64>>, ix: i32, iy: i32, j: i32, cuts: 
         return None;
     }
     let inside = SdfField::parity_of(cx, center_of(j, cell));
-    let claim = if cuts { f.cut_at(key) } else { f64::NEG_INFINITY };
+    let claim = if cuts {
+        f.cut_at(key)
+    } else {
+        f64::NEG_INFINITY
+    };
     if claim.is_nan() {
         return None;
     }
@@ -207,7 +228,10 @@ fn sign_at(f: &SdfField, cx: &Option<Vec<f64>>, ix: i32, iy: i32, j: i32, cuts: 
     if claimed && claim.is_finite() {
         clear = clear.max(cells_of(claim, cell));
     }
-    Some(Sign { material: inside && !claimed, clear })
+    Some(Sign {
+        material: inside && !claimed,
+        clear,
+    })
 }
 
 /// The centre walk both marches share: from the centre holding
@@ -257,12 +281,24 @@ pub(crate) fn walk(
             // already: the crossing binds, as the column's `min(top, cut)`
             // does.
             let entry = if cuts {
-                let e = if down { f.up_at([ix, iy, j]) } else { f.down_at([ix, iy, j]) };
-                (e.is_finite() && e >= 0.0 && e < cell).then_some(if down { cm + e } else { cm - e })
+                let e = if down {
+                    f.up_at([ix, iy, j])
+                } else {
+                    f.down_at([ix, iy, j])
+                };
+                (e.is_finite() && e >= 0.0 && e < cell).then_some(if down {
+                    cm + e
+                } else {
+                    cm - e
+                })
             } else {
                 None
             };
-            let shell = if down { shell_in(cx, cm, ca, true) } else { shell_in(cx, ca, cm, false) };
+            let shell = if down {
+                shell_in(cx, cm, ca, true)
+            } else {
+                shell_in(cx, ca, cm, false)
+            };
             return face(entry, shell, down).map_or(Read::Unreadable, Read::Top);
         }
         if past_end(j.saturating_add(step)) {

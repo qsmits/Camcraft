@@ -19,8 +19,20 @@ fn assert_status_reads(world: &World, face: &Entity, expected: OpStatus) {
 fn stock_chain_status_and_raw_top_face_do_not_sweep() {
     stock_sim::with_carry_engine(Backend::Column, || {
         let world = blank();
-        let first = add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 1.0)]);
-        let face = add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 2.0)]);
+        let first = add_op(
+            &world,
+            0,
+            ToolKind::EndMill,
+            TOOL_RADIUS,
+            vec![pass(-1.0, 1.0)],
+        );
+        let face = add_op(
+            &world,
+            1,
+            ToolKind::EndMill,
+            TOOL_RADIUS,
+            vec![pass(0.0, 2.0)],
+        );
         let name = op_name(1);
         let mut op = Operation {
             params: OpParams::Face {
@@ -47,25 +59,44 @@ fn stock_chain_status_and_raw_top_face_do_not_sweep() {
         face.entity_view(&world).set(op.clone());
 
         assert_status_reads(&world, &face, OpStatus::Ok);
-        assert_eq!(super::super::read_costs(), before, "current status stages and copies nothing");
+        assert_eq!(
+            super::super::read_costs(),
+            before,
+            "current status stages and copies nothing"
+        );
         assert_eq!(store.stats(), (0, 0));
 
         set_path(&world, first, vec![pass(-1.0, 0.75)]);
         assert_status_reads(&world, &face, OpStatus::Stale);
-        assert_eq!(super::super::read_costs(), before, "stale status stages and copies nothing");
+        assert_eq!(
+            super::super::read_costs(),
+            before,
+            "stale status stages and copies nothing"
+        );
         assert_eq!(store.stats(), (0, 0));
 
         let (path, _) = operation::generate(&world, &op, &name).unwrap();
         assert!(!path.moves.is_empty());
-        assert_eq!(store.stats(), (0, 0), "facing from raw top needs no prior sweep");
+        assert_eq!(
+            store.stats(),
+            (0, 0),
+            "facing from raw top needs no prior sweep"
+        );
 
         let (stages, copies) = super::super::read_costs();
         let prior = verify_plan(&world, 1, TOOL_RADIUS);
         let (after_stages, after_copies) = super::super::read_costs();
         assert_eq!(after_stages, stages + 1);
-        assert!(after_copies > copies, "a cold prior does copy predecessor moves");
+        assert!(
+            after_copies > copies,
+            "a cold prior does copy predecessor moves"
+        );
         assert_eq!(store.stats(), (0, 0), "staging defers the sweep");
         prior.simulate().unwrap();
-        assert_eq!(store.stats(), (1, 1), "a consumer can request the actual sweep");
+        assert_eq!(
+            store.stats(),
+            (1, 1),
+            "a consumer can request the actual sweep"
+        );
     });
 }

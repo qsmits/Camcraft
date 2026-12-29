@@ -25,7 +25,10 @@ pub(super) fn seeded() -> H {
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour1".into()),
+    );
     h.run_steps(2);
     h
 }
@@ -39,8 +42,14 @@ pub(super) fn fold_both(h: &mut H) {
 
 /// The texts painted on the folded strip of `tab`.
 pub(super) fn strip_texts(h: &H, tab: &Tab) -> Vec<String> {
-    let Some(r) = leaf_rect(&h.state().dock, tab) else { panic!("{} keeps its strip", tab.title()) };
-    super::structural::painted(h).into_iter().filter(|(_, p)| r.expand(1.0).contains(*p)).map(|(t, _)| t).collect()
+    let Some(r) = leaf_rect(&h.state().dock, tab) else {
+        panic!("{} keeps its strip", tab.title())
+    };
+    super::structural::painted(h)
+        .into_iter()
+        .filter(|(_, p)| r.expand(1.0).contains(*p))
+        .map(|(t, _)| t)
+        .collect()
 }
 
 /// A real pointer click at `at`.
@@ -54,7 +63,9 @@ pub(super) fn click_at(h: &mut H, at: egui::Pos2) {
 
 /// The kit's expand arrow on the strip of `tab`.
 pub(super) fn arrow(h: &H, tab: &Tab) -> egui::Pos2 {
-    let Some(r) = h.state().dock.chrome(tab, workspace::Chrome::Collapse) else { panic!("{} has its arrow", tab.title()) };
+    let Some(r) = h.state().dock.chrome(tab, workspace::Chrome::Collapse) else {
+        panic!("{} has its arrow", tab.title())
+    };
     r.center()
 }
 
@@ -70,31 +81,71 @@ fn a_folded_card_keeps_its_name_on_its_strip() {
     let mut h = seeded();
     fold_both(&mut h);
     let browser = strip_texts(&h, &Tab::Browser);
-    assert!(browser.iter().any(|t| t == "Browser"), "the strip names its card: {browser:?}");
-    assert!(browser.iter().any(|t| t.starts_with('\u{26A0}')), "and its counts as text with a glyph: {browser:?}");
+    assert!(
+        browser.iter().any(|t| t == "Browser"),
+        "the strip names its card: {browser:?}"
+    );
+    assert!(
+        browser.iter().any(|t| t.starts_with('\u{26A0}')),
+        "and its counts as text with a glyph: {browser:?}"
+    );
     let props = strip_texts(&h, &Tab::Properties);
-    assert!(props.iter().any(|t| t == "Properties"), "the strip names its card: {props:?}");
-    assert!(props.iter().any(|t| t == "Contour1"), "and the open operation: {props:?}");
-    assert!(props.iter().any(|t| t.starts_with("\u{26A0} Refused")), "and its state (#5488): {props:?}");
+    assert!(
+        props.iter().any(|t| t == "Properties"),
+        "the strip names its card: {props:?}"
+    );
+    assert!(
+        props.iter().any(|t| t == "Contour1"),
+        "and the open operation: {props:?}"
+    );
+    assert!(
+        props.iter().any(|t| t.starts_with("\u{26A0} Refused")),
+        "and its state (#5488): {props:?}"
+    );
 }
 
 #[test]
 fn a_click_on_the_arrow_opens_the_card_without_a_command() {
     let mut h = seeded();
-    let open = leaf_rect(&h.state().dock, &Tab::Browser).expect("docked").width();
+    let open = leaf_rect(&h.state().dock, &Tab::Browser)
+        .expect("docked")
+        .width();
     let history = h.state().state.history.done_len();
     let facts = view_facts(&h);
     fold_both(&mut h);
     let at = arrow(&h, &Tab::Browser);
     click_at(&mut h, at);
-    assert!(!h.state().dock.is_folded(&Tab::Browser), "one click on the arrow opens the card");
-    let now = leaf_rect(&h.state().dock, &Tab::Browser).expect("docked").width();
-    assert!((now - open).abs() < 2.0, "back at its open width {open}: {now}");
-    assert!(h.state().dock.is_folded(&Tab::Properties), "the other card stays folded");
+    assert!(
+        !h.state().dock.is_folded(&Tab::Browser),
+        "one click on the arrow opens the card"
+    );
+    let now = leaf_rect(&h.state().dock, &Tab::Browser)
+        .expect("docked")
+        .width();
+    assert!(
+        (now - open).abs() < 2.0,
+        "back at its open width {open}: {now}"
+    );
+    assert!(
+        h.state().dock.is_folded(&Tab::Properties),
+        "the other card stays folded"
+    );
     let st = &h.state().state;
-    assert!(st.pending.is_empty(), "a fold is view state, not a command: {:?}", st.pending);
-    assert_eq!(st.history.done_len(), history, "the unfold adds no history entry");
-    assert_eq!(view_facts(&h), facts, "the press was the arrow's: the selection and the camera stay");
+    assert!(
+        st.pending.is_empty(),
+        "a fold is view state, not a command: {:?}",
+        st.pending
+    );
+    assert_eq!(
+        st.history.done_len(),
+        history,
+        "the unfold adds no history entry"
+    );
+    assert_eq!(
+        view_facts(&h),
+        facts,
+        "the press was the arrow's: the selection and the camera stay"
+    );
 }
 
 /// #5430 probe 1, kept: a click on a folded strip is not a pick in the view.
@@ -102,12 +153,22 @@ fn a_click_on_the_arrow_opens_the_card_without_a_command() {
 fn a_click_on_a_folded_strip_does_not_pick_in_the_view() {
     let mut h = seeded();
     fold_both(&mut h);
-    let Some(strip) = leaf_rect(&h.state().dock, &Tab::Browser) else { panic!("the strip") };
+    let Some(strip) = leaf_rect(&h.state().dock, &Tab::Browser) else {
+        panic!("the strip")
+    };
     let (picks, ..) = view_facts(&h);
     let status = h.state().state.status.clone();
     click_at(&mut h, strip.center());
-    assert_eq!(h.state().state.selection_version, picks, "the click picked in the view");
-    assert_eq!(h.state().state.status, status, "the view reported a pick result");
+    assert_eq!(
+        h.state().state.selection_version,
+        picks,
+        "the click picked in the view"
+    );
+    assert_eq!(
+        h.state().state.status,
+        status,
+        "the view reported a pick result"
+    );
 }
 
 /// #5430 probe 2, kept: a drag that starts on a folded strip does not
@@ -116,18 +177,32 @@ fn a_click_on_a_folded_strip_does_not_pick_in_the_view() {
 fn a_drag_from_a_folded_strip_does_not_orbit_the_view() {
     let mut h = seeded();
     fold_both(&mut h);
-    let Some(from) = leaf_rect(&h.state().dock, &Tab::Properties).map(|r| r.center()) else { panic!("the strip") };
+    let Some(from) = leaf_rect(&h.state().dock, &Tab::Properties).map(|r| r.center()) else {
+        panic!("the strip")
+    };
     let (_, yaw, pitch) = view_facts(&h);
     set_pos(&mut h, from);
     h.run_steps(2);
     button_at(&mut h, egui::PointerButton::Primary, from, true);
     for step in 1..=4 {
-        set_pos(&mut h, from - Vec2::new(40.0 * step as f32, -25.0 * step as f32));
+        set_pos(
+            &mut h,
+            from - Vec2::new(40.0 * step as f32, -25.0 * step as f32),
+        );
     }
-    button_at(&mut h, egui::PointerButton::Primary, from - Vec2::new(160.0, -100.0), false);
+    button_at(
+        &mut h,
+        egui::PointerButton::Primary,
+        from - Vec2::new(160.0, -100.0),
+        false,
+    );
     h.run_steps(3);
     let (_, now_yaw, now_pitch) = view_facts(&h);
-    assert_eq!((now_yaw, now_pitch), (yaw, pitch), "a drag from the strip orbited the view");
+    assert_eq!(
+        (now_yaw, now_pitch),
+        (yaw, pitch),
+        "a drag from the strip orbited the view"
+    );
 }
 
 /// #5888: the strip's state keeps an accessible name that names the card,
@@ -137,20 +212,35 @@ fn the_folded_strip_says_its_state_by_name_and_no_pill_stands() {
     let mut h = seeded();
     fold_both(&mut h);
     for title in ["Browser", "Properties"] {
-        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, &chip_label(title)).is_none(), "no {title} pill");
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::Button, &chip_label(title))
+                .is_none(),
+            "no {title} pill"
+        );
         // egui puts a label widget's text in its value or its label.
         let names: Vec<String> = h
             .get_all_by_role(egui::accesskit::Role::Label)
-            .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
+            .filter_map(|n| {
+                n.accesskit_node()
+                    .label()
+                    .or_else(|| n.accesskit_node().value())
+            })
             .filter(|l| l.contains("folded"))
             .collect();
-        let label = names.iter().find(|l| l.starts_with(&format!("{title} folded: ")));
-        assert!(label.as_ref().is_some_and(|l| l.contains('\u{26A0}')), "{title}: the state by name: {names:?}");
+        let label = names
+            .iter()
+            .find(|l| l.starts_with(&format!("{title} folded: ")));
+        assert!(
+            label.as_ref().is_some_and(|l| l.contains('\u{26A0}')),
+            "{title}: the state by name: {names:?}"
+        );
     }
 }
 
 fn viewport_bar_drawn(h: &H) -> bool {
-    super::structural::painted(h).iter().any(|(t, _)| t == "Viewport")
+    super::structural::painted(h)
+        .iter()
+        .any(|(t, _)| t == "Viewport")
 }
 
 /// #5229: the view is no card, so it has no "Viewport" tab bar - open,
@@ -158,9 +248,15 @@ fn viewport_bar_drawn(h: &H) -> bool {
 #[test]
 fn folded_cards_leave_no_viewport_tab_bar() {
     let mut h = seeded();
-    assert!(!viewport_bar_drawn(&h), "open cards: the view has no tab bar (revD)");
+    assert!(
+        !viewport_bar_drawn(&h),
+        "open cards: the view has no tab bar (revD)"
+    );
     fold_both(&mut h);
-    assert!(!viewport_bar_drawn(&h), "no \"Viewport\" tab bar while a side card is folded");
+    assert!(
+        !viewport_bar_drawn(&h),
+        "no \"Viewport\" tab bar while a side card is folded"
+    );
     h.state_mut().dock.unfold(&Tab::Browser);
     h.state_mut().dock.unfold(&Tab::Properties);
     h.run_steps(4);
@@ -176,9 +272,18 @@ fn the_properties_strip_names_the_card_and_the_operation() {
     let mut h = seeded();
     fold_both(&mut h);
     let painted = super::structural::painted(&h);
-    let Some(strip) = leaf_rect(&h.state().dock, &Tab::Properties) else { panic!("the strip") };
-    let x_of = |want: &str| painted.iter().find(|(t, p)| t == want && strip.expand(1.0).contains(*p)).map(|(_, p)| p.x);
-    let (Some(card), Some(op)) = (x_of("Properties"), x_of("Contour1")) else { panic!("both names: {painted:?}") };
+    let Some(strip) = leaf_rect(&h.state().dock, &Tab::Properties) else {
+        panic!("the strip")
+    };
+    let x_of = |want: &str| {
+        painted
+            .iter()
+            .find(|(t, p)| t == want && strip.expand(1.0).contains(*p))
+            .map(|(_, p)| p.x)
+    };
+    let (Some(card), Some(op)) = (x_of("Properties"), x_of("Contour1")) else {
+        panic!("both names: {painted:?}")
+    };
     assert!(card < op, "the card's name leads: {card} then {op}");
 }
 
@@ -188,18 +293,34 @@ fn the_properties_strip_names_the_card_and_the_operation() {
 fn the_dock_hide_tab_bar_item_is_never_offered() {
     let mut h = seeded();
     let open_properties_menu = |h: &mut H| {
-        let r = h.state().dock.chrome(&Tab::Properties, workspace::Chrome::Menu).expect("the card has its menu button");
+        let r = h
+            .state()
+            .dock
+            .chrome(&Tab::Properties, workspace::Chrome::Menu)
+            .expect("the card has its menu button");
         click_at(h, r.center());
     };
     open_properties_menu(&mut h);
-    assert!(h.state().dock.menu_open(), "control: with the cards open the card menu opens");
-    assert!(h.query_by_label("Hide tab bar").is_none(), "open cards: no Hide tab bar item");
+    assert!(
+        h.state().dock.menu_open(),
+        "control: with the cards open the card menu opens"
+    );
+    assert!(
+        h.query_by_label("Hide tab bar").is_none(),
+        "open cards: no Hide tab bar item"
+    );
     let mut h = seeded();
     assert!(h.state_mut().dock.fold(&Tab::Browser));
     h.run_steps(4);
     open_properties_menu(&mut h);
-    assert!(h.state().dock.menu_open(), "control: a folded card beside, the menu opens");
-    assert!(h.query_by_label("Hide tab bar").is_none(), "a folded card: no Hide tab bar item");
+    assert!(
+        h.state().dock.menu_open(),
+        "control: a folded card beside, the menu opens"
+    );
+    assert!(
+        h.query_by_label("Hide tab bar").is_none(),
+        "a folded card: no Hide tab bar item"
+    );
 }
 
 /// A narrow window keeps the folded card as its strip, and the View door
@@ -216,10 +337,18 @@ fn a_narrow_window_keeps_the_strip_and_the_view_door_opens_it() {
     let d = &h.state().dock;
     assert!(d.is_folded(&Tab::Browser), "still folded");
     let strip = leaf_rect(d, &Tab::Browser).expect("the folded card stays as its strip");
-    assert!(strip.height() < 40.0, "a header strip, not a card: {strip:?}");
-    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(crate::state::Panel::Browser));
+    assert!(
+        strip.height() < 40.0,
+        "a header strip, not a card: {strip:?}"
+    );
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(
+        crate::state::Panel::Browser,
+    ));
     h.run_steps(3);
-    assert!(!h.state().dock.is_folded(&Tab::Browser), "the View door unfolds it");
+    assert!(
+        !h.state().dock.is_folded(&Tab::Browser),
+        "the View door unfolds it"
+    );
 }
 
 /// The way back stays with another tab beside Properties (#5230 review):
@@ -228,16 +357,29 @@ fn a_narrow_window_keeps_the_strip_and_the_view_door_opens_it() {
 #[test]
 fn a_card_with_another_tab_beside_keeps_the_way_back() {
     let mut h = seeded();
-    h.state_mut().dock.add_tab_beside(&Tab::Viewport, Tab::AiChat);
+    h.state_mut()
+        .dock
+        .add_tab_beside(&Tab::Viewport, Tab::AiChat);
     h.run_steps(3);
-    assert!(!h.state().dock.same_pane(&Tab::Viewport, &Tab::AiChat), "no tab joins the view");
-    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(crate::state::Panel::AiChat));
+    assert!(
+        !h.state().dock.same_pane(&Tab::Viewport, &Tab::AiChat),
+        "no tab joins the view"
+    );
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(
+        crate::state::Panel::AiChat,
+    ));
     h.run_steps(3);
-    assert!(h.state().dock.same_pane(&Tab::Properties, &Tab::AiChat), "AI Chat docks beside Properties");
+    assert!(
+        h.state().dock.same_pane(&Tab::Properties, &Tab::AiChat),
+        "AI Chat docks beside Properties"
+    );
     assert!(h.state_mut().dock.fold(&Tab::Browser));
     h.run_steps(6);
     assert!(!viewport_bar_drawn(&h), "the view has no tab bar");
     let at = arrow(&h, &Tab::Browser);
     click_at(&mut h, at);
-    assert!(!h.state().dock.is_folded(&Tab::Browser), "the way back unfolds the Browser");
+    assert!(
+        !h.state().dock.is_folded(&Tab::Browser),
+        "the way back unfolds the Browser"
+    );
 }

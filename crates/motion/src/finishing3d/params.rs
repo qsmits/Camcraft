@@ -1,8 +1,11 @@
 //! Split from `finishing3d.rs` by M5.0.1; structure only.
 
-pub use super::validate::{chord_budget, line_spacing, march_chord_budget, MARCH_CHORD_CAP, scallop_stepdown, scallop_stepover, spacing_accepted, SpacingSource};
-pub(super) use super::validate::{dirs, refinement_floor, validate};
 pub(crate) use super::validate::scallop_ceiling;
+pub use super::validate::{
+    MARCH_CHORD_CAP, SpacingSource, chord_budget, line_spacing, march_chord_budget,
+    scallop_stepdown, scallop_stepover, spacing_accepted,
+};
+pub(super) use super::validate::{dirs, refinement_floor, validate};
 
 /// Note prefix pushed onto [`crate::cl::Toolpath::notes`] when the
 /// waterline ring pass is disabled and steep flanks stand uncut (#2811).

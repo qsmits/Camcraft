@@ -14,7 +14,10 @@ use camcraft_app::tools::{self, Tool};
 /// catalog's first tool with its kind swapped, so every field but the kind
 /// is a real, valid tool.
 fn tool_of_kind(kind: camcraft_app::tools::ToolKind) -> Tool {
-    let (_, mut t) = tools::catalog().into_iter().next().expect("the shipped catalog is not empty");
+    let (_, mut t) = tools::catalog()
+        .into_iter()
+        .next()
+        .expect("the shipped catalog is not empty");
     t.kind = kind;
     t
 }
@@ -25,8 +28,15 @@ fn tool_of_kind(kind: camcraft_app::tools::ToolKind) -> Tool {
 fn every_catalog_row_wears_its_kind_glyph() {
     let kinds = every_tool_kind();
     for (name, ct) in tools::catalog() {
-        assert!(kinds.contains(&ct.kind), "catalog row {name} has a kind the editor does not number");
-        assert_eq!(catalog_row_icon(&ct), tool_icon(ct.kind), "catalog row {name} wears the wrong glyph");
+        assert!(
+            kinds.contains(&ct.kind),
+            "catalog row {name} has a kind the editor does not number"
+        );
+        assert_eq!(
+            catalog_row_icon(&ct),
+            tool_icon(ct.kind),
+            "catalog row {name} wears the wrong glyph"
+        );
     }
     for k in kinds {
         let row = tool_of_kind(k);
@@ -41,9 +51,17 @@ fn every_catalog_row_wears_its_kind_glyph() {
 fn every_picker_item_wears_its_kind_glyph() {
     for k in every_tool_kind() {
         let tool = tool_of_kind(k);
-        assert_eq!(picker_item_icon(Some(&tool)), Some(tool_icon(k)), "a picker item of {k:?} wears the wrong glyph");
+        assert_eq!(
+            picker_item_icon(Some(&tool)),
+            Some(tool_icon(k)),
+            "a picker item of {k:?} wears the wrong glyph"
+        );
     }
-    assert_eq!(picker_item_icon(None), None, "a name with no tool must not wear a glyph");
+    assert_eq!(
+        picker_item_icon(None),
+        None,
+        "a name with no tool must not wear a glyph"
+    );
 }
 
 /// Every texture id painted in the last frame. A widget outside its
@@ -52,7 +70,9 @@ fn painted_textures(h: &Harness<'static, ShellUi>) -> Vec<egui::TextureId> {
     fn walk(s: &egui::Shape, out: &mut Vec<egui::TextureId>) {
         match s {
             egui::Shape::Mesh(m) => out.push(m.texture_id),
-            egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => out.push(r.fill_texture_id()),
+            egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                out.push(r.fill_texture_id())
+            }
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
             _ => {}
         }
@@ -65,7 +85,10 @@ fn painted_textures(h: &Harness<'static, ShellUi>) -> Vec<egui::TextureId> {
 }
 
 /// The texture id and accessible name of a kind's glyph in the icon set.
-fn kind_icon(h: &Harness<'static, ShellUi>, k: camcraft_app::tools::ToolKind) -> (egui::TextureId, String) {
+fn kind_icon(
+    h: &Harness<'static, ShellUi>,
+    k: camcraft_app::tools::ToolKind,
+) -> (egui::TextureId, String) {
     let set = IconSet::from_ctx(&h.ctx).expect("the icon set is up after the first frame");
     let tex = set.texture(tool_icon(k)).expect("the kind's glyph decoded");
     (tex.id(), tex.name())
@@ -82,7 +105,8 @@ fn glyph_in_row(
     let has_image = row.parent().is_some_and(|p| {
         p.children().any(|n| {
             let a = n.accesskit_node();
-            a.role() == egui::accesskit::Role::Image && a.label().as_deref() == Some(want_alt.as_str())
+            a.role() == egui::accesskit::Role::Image
+                && a.label().as_deref() == Some(want_alt.as_str())
         })
     });
     has_image && painted_textures(h).contains(&want_tex)
@@ -110,10 +134,19 @@ fn every_catalog_row_paints_its_kind_glyph() {
     // #4335: the catalog rows are a table; the name cell holds the glyph
     // and the name. Queries stay inside the window (a document tool can
     // share a catalog name in the browser).
-    let in_window = |h: &Harness<'static, ShellUi>, name: &str| super::tool_library_editor::library_window(h).query_all_by_label(name).next().is_some();
+    let in_window = |h: &Harness<'static, ShellUi>, name: &str| {
+        super::tool_library_editor::library_window(h)
+            .query_all_by_label(name)
+            .next()
+            .is_some()
+    };
     for (name, ct) in tools::catalog() {
         if !crate::machine_modes::tool_kind_offered(&h.state().state.world, ct.kind) {
-            assert!(!in_window(&h, name), "unoffered catalog entry {name} ({:?}) stays hidden", ct.kind);
+            assert!(
+                !in_window(&h, name),
+                "unoffered catalog entry {name} ({:?}) stays hidden",
+                ct.kind
+            );
             continue;
         }
         // #5960: the kit table's row is a button named by the tool too;
@@ -122,7 +155,11 @@ fn every_catalog_row_paints_its_kind_glyph() {
         h.run();
         h.run();
         let row = name_cell(&super::tool_library_editor::library_window(&h), name);
-        assert!(glyph_in_row(&h, &row, kind_icon(&h, ct.kind)), "catalog row {name} paints no {:?} glyph", ct.kind);
+        assert!(
+            glyph_in_row(&h, &row, kind_icon(&h, ct.kind)),
+            "catalog row {name} paints no {:?} glyph",
+            ct.kind
+        );
     }
 }
 
@@ -145,22 +182,42 @@ fn every_picker_item_paints_its_kind_glyph() {
     h.run();
     let names: Vec<&str> = tools::catalog().iter().map(|(n, _)| *n).collect();
     rack(&mut h.state_mut().state, &names);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::Operation("Contour1".into()),
+    );
     // #5502: the Tool row is in the Contour's Tool group.
-    h.state_mut().state.op_groups.set_open(camcraft_app::operation::OpType::Contour, super::super::op_tabs::SEC_FEEDS, true);
+    h.state_mut().state.op_groups.set_open(
+        camcraft_app::operation::OpType::Contour,
+        super::super::op_tabs::SEC_FEEDS,
+        true,
+    );
     h.run();
     h.run();
     let current = h.state().state.op_ui.tool.clone();
-    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(current.as_str())).click();
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox
+            && n.value().as_deref() == Some(current.as_str())
+    })
+    .click();
     h.run();
     h.run();
     for (name, ct) in tools::catalog() {
         let items: Vec<_> = h.query_all_by_label(name).collect();
-        let Some(item) = items.last() else { panic!("picker item {name} is not listed") };
+        let Some(item) = items.last() else {
+            panic!("picker item {name} is not listed")
+        };
         item.scroll_to_me();
         h.run();
         h.run();
-        let row = h.query_all_by_label(name).last().expect("item stays listed");
-        assert!(glyph_in_row(&h, &row, kind_icon(&h, ct.kind)), "picker item {name} paints no {:?} glyph", ct.kind);
+        let row = h
+            .query_all_by_label(name)
+            .last()
+            .expect("item stays listed");
+        assert!(
+            glyph_in_row(&h, &row, kind_icon(&h, ct.kind)),
+            "picker item {name} paints no {:?} glyph",
+            ct.kind
+        );
     }
 }

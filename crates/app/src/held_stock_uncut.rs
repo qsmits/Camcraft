@@ -28,7 +28,14 @@ fn facets(w: &Uncut, plan: &Plan, mut visit: impl FnMut([At; 3])) {
                     if i & 4 == 0 { b.min.z } else { b.max.z },
                 )
             };
-            for [a, b, c, d] in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]] {
+            for [a, b, c, d] in [
+                [0, 1, 3, 2],
+                [4, 5, 7, 6],
+                [0, 1, 5, 4],
+                [2, 3, 7, 6],
+                [0, 2, 6, 4],
+                [1, 3, 7, 5],
+            ] {
                 each(&Triangle::new(p(a), p(b), p(c)));
                 each(&Triangle::new(p(a), p(c), p(d)));
             }
@@ -38,7 +45,11 @@ fn facets(w: &Uncut, plan: &Plan, mut visit: impl FnMut([At; 3])) {
 
 /// `r`, without a touch at its ends.
 fn inside(r: Range) -> Range {
-    if r.1 - r.0 > 4.0 * TOL { (r.0 + TOL, r.1 - TOL) } else { r }
+    if r.1 - r.0 > 4.0 * TOL {
+        (r.0 + TOL, r.1 - TOL)
+    } else {
+        r
+    }
 }
 
 /// How far the surface reaches in number `of`, where the others are within

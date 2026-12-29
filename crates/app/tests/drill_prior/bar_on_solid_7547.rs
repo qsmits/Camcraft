@@ -18,7 +18,9 @@
 use crate::common::solid_part::{cap, circle, rect, walls};
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Triangle};
@@ -36,13 +38,21 @@ const BAR_R: f64 = 5.0;
 const DRILL_R: f64 = 2.0;
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog")
 }
 
 /// A 40 x 40 plate, z 0..[`TOP`]: a dia. 10 bore down to `face`, and,
 /// where `floor` is below it, a dia. 4 hole from there down to `floor`.
 fn plate(face: f64, floor: f64) -> Vec<Triangle> {
-    let (o, wide, narrow) = (rect(-20.0, -20.0, 20.0, 20.0), circle((0.0, 0.0), BAR_R, 96), circle((0.0, 0.0), DRILL_R, 48));
+    let (o, wide, narrow) = (
+        rect(-20.0, -20.0, 20.0, 20.0),
+        circle((0.0, 0.0), BAR_R, 96),
+        circle((0.0, 0.0), DRILL_R, 48),
+    );
     let mut f = Vec::new();
     walls(&o, 0.0, TOP, true, &mut f);
     cap(&o, Some(&wide), TOP, true, &mut f);
@@ -69,11 +79,28 @@ fn world(face: f64, floor: f64, nose: f64) -> (World, History) {
 fn world_in(side: f64, face: f64, floor: f64, nose: f64) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(plate(face, floor))));
-    let stock = SetStock::new(&world, StockShape::Box { dx: side, dy: side, dz: TOP }, Default::default());
+    h.execute(
+        &world,
+        ImportModel::from_mesh("plate", Mesh::from_facets(plate(face, floor))),
+    );
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: side,
+            dy: side,
+            dz: TOP,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    h.execute(&world, AddTool::new(&world, DRILL, catalog_tool(DRILL)).expect("drill"));
-    let bar = Tool { nose_radius: nose, ..catalog_tool(BAR) };
+    h.execute(
+        &world,
+        AddTool::new(&world, DRILL, catalog_tool(DRILL)).expect("drill"),
+    );
+    let bar = Tool {
+        nose_radius: nose,
+        ..catalog_tool(BAR)
+    };
     h.execute(&world, AddTool::new(&world, BAR, bar).expect("bar"));
     (world, h)
 }
@@ -81,7 +108,14 @@ fn world_in(side: f64, face: f64, floor: f64, nose: f64) -> (World, History) {
 /// A hole cycle on the plate's axis: `radius` wide, the tool's lowest
 /// point at `bottom`.
 fn op(radius: f64, bottom: f64, cycle: CycleChoice) -> OpParams {
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: bottom, through: false, stepped: false };
+    let hole = Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius,
+        entry_z: TOP,
+        floor_z: bottom,
+        through: false,
+        stepped: false,
+    };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -96,22 +130,43 @@ fn op(radius: f64, bottom: f64, cycle: CycleChoice) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
 /// Create and generate `name`: the lowest point of its path, or the
 /// refusal's text.
-fn generate(world: &World, h: &mut History, name: &str, tool: &str, p: OpParams) -> Result<f64, String> {
-    h.execute(world, CreateOperation::new(world, name, tool, SrcRef::Entity("plate".into()), p).map_err(|e| e.to_string())?);
-    h.execute(world, GenerateOperation::new(world, name).map_err(|e| e.to_string())?);
+fn generate(
+    world: &World,
+    h: &mut History,
+    name: &str,
+    tool: &str,
+    p: OpParams,
+) -> Result<f64, String> {
+    h.execute(
+        world,
+        CreateOperation::new(world, name, tool, SrcRef::Entity("plate".into()), p)
+            .map_err(|e| e.to_string())?,
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).map_err(|e| e.to_string())?,
+    );
     let e = model::find_by_name(world, name).expect("op");
     match camcraft_app::operation::status_of(world, &e) {
         OpStatus::Ok => {
             let path = model::toolpath_of(world, &e).expect("cached path").path;
-            Ok(path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min))
+            Ok(path
+                .moves
+                .iter()
+                .map(|m| m.to.z)
+                .fold(f64::INFINITY, f64::min))
         }
-        other => Err(format!("{other:?}: {:?}", camcraft_app::operation::failure_of(world, &e))),
+        other => Err(format!(
+            "{other:?}: {:?}",
+            camcraft_app::operation::failure_of(world, &e)
+        )),
     }
 }
 
@@ -119,9 +174,16 @@ fn generate(world: &World, h: &mut History, name: &str, tool: &str, p: OpParams)
 /// prior grid of a consumer that is created and never generated. `None`
 /// when nothing ahead of it has cut.
 fn left(world: &World, h: &mut History) -> Option<Dexel> {
-    let after = CreateOperation::new(world, "AFTER", DRILL, SrcRef::Entity("plate".into()), op(DRILL_R, 1.0, CycleChoice::Drill));
+    let after = CreateOperation::new(
+        world,
+        "AFTER",
+        DRILL,
+        SrcRef::Entity("plate".into()),
+        op(DRILL_R, 1.0, CycleChoice::Drill),
+    );
     h.execute(world, after.expect("the consumer"));
-    let plan = camcraft_app::rest::prior_plan(world, "AFTER", None, DRILL_R).expect("the program ahead reads")?;
+    let plan = camcraft_app::rest::prior_plan(world, "AFTER", None, DRILL_R)
+        .expect("the program ahead reads")?;
     Some(plan.simulate().expect("the prior grid"))
 }
 
@@ -141,9 +203,20 @@ fn columns(dex: &Dexel) -> Vec<(f64, f64)> {
 /// The lowest and highest top over the columns whose centres stand
 /// `lo..hi` from the axis.
 fn ring(dex: &Dexel, lo: f64, hi: f64) -> (f64, f64) {
-    let tops: Vec<f64> = columns(dex).into_iter().filter(|(r, _)| (lo..hi).contains(r)).map(|(_, z)| z).collect();
-    assert!(!tops.is_empty(), "no column {lo}..{hi} from the axis (cell {})", dex.cell);
-    (tops.iter().copied().fold(f64::INFINITY, f64::min), tops.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+    let tops: Vec<f64> = columns(dex)
+        .into_iter()
+        .filter(|(r, _)| (lo..hi).contains(r))
+        .map(|(_, z)| z)
+        .collect();
+    assert!(
+        !tops.is_empty(),
+        "no column {lo}..{hi} from the axis (cell {})",
+        dex.cell
+    );
+    (
+        tops.iter().copied().fold(f64::INFINITY, f64::min),
+        tops.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    )
 }
 
 /// The independent sweep: the height the two tools leave at `rho` from
@@ -167,7 +240,11 @@ fn swept(rho: f64, drill: Option<(f64, f64)>, bar: Option<(f64, f64)>) -> f64 {
 /// The first column whose top stands under the independent sweep: the
 /// sweep's lowest point over the column's cell (and the sweep's chord
 /// slack about it), less the height slack.
-fn under_the_sweep(dex: &Dexel, drill: Option<(f64, f64)>, bar: Option<(f64, f64)>) -> Option<String> {
+fn under_the_sweep(
+    dex: &Dexel,
+    drill: Option<(f64, f64)>,
+    bar: Option<(f64, f64)>,
+) -> Option<String> {
     let reach = dex.cell.abs() * std::f64::consts::FRAC_1_SQRT_2 + 0.05;
     for (rho, top) in columns(dex) {
         let lowest = (0..=16)
@@ -176,7 +253,9 @@ fn under_the_sweep(dex: &Dexel, drill: Option<(f64, f64)>, bar: Option<(f64, f64
             .fold(f64::INFINITY, f64::min);
         // A column with no reading (NaN) is no proof either.
         if top.is_nan() || top < lowest - 0.02 {
-            return Some(format!("the column {rho:.3} mm from the axis stands at z {top:.3}, under the z {lowest:.3} the tools cut to"));
+            return Some(format!(
+                "the column {rho:.3} mm from the axis stands at z {top:.3}, under the z {lowest:.3} the tools cut to"
+            ));
         }
     }
     None
@@ -191,17 +270,40 @@ fn a_bar_into_solid_stock_is_refused_by_name_and_credits_nothing() {
     // No drill ahead: the dia. 10 bore of the plate stands solid in the
     // box stock.
     let (world, mut h) = world(8.0, 8.0, 0.4);
-    let err = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 8.0, CycleChoice::Bore)).expect_err("a bar into solid stock");
-    assert!(err.contains("no hole ahead of the boring bar") && err.contains("add a drilling operation"), "{err}");
-    assert!(err.contains("(0.000, 0.000)") && err.contains("20.000"), "names the hole and the stock's top: {err}");
+    let err = generate(
+        &world,
+        &mut h,
+        "BAR",
+        BAR,
+        op(BAR_R, 8.0, CycleChoice::Bore),
+    )
+    .expect_err("a bar into solid stock");
+    assert!(
+        err.contains("no hole ahead of the boring bar") && err.contains("add a drilling operation"),
+        "{err}"
+    );
+    assert!(
+        err.contains("(0.000, 0.000)") && err.contains("20.000"),
+        "names the hole and the stock's top: {err}"
+    );
     // The operation after it reads the stock that is really there.
-    assert!(left(&world, &mut h).is_none(), "a refused bar cuts nothing for the operation after it");
+    assert!(
+        left(&world, &mut h).is_none(),
+        "a refused bar cuts nothing for the operation after it"
+    );
 }
 
 #[test]
 fn a_bar_on_the_auto_cycle_into_solid_stock_is_refused_too() {
     let (world, mut h) = world(8.0, 8.0, 0.0);
-    let err = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 8.0, CycleChoice::Auto)).expect_err("a bar into solid stock");
+    let err = generate(
+        &world,
+        &mut h,
+        "BAR",
+        BAR,
+        op(BAR_R, 8.0, CycleChoice::Auto),
+    )
+    .expect_err("a bar into solid stock");
     assert!(err.contains("no hole ahead of the boring bar"), "{err}");
 }
 
@@ -210,9 +312,27 @@ fn a_bar_under_the_tip_of_the_drill_ahead_is_refused_by_name() {
     // The drill stops at z 12; the bar is sent to z 8, through 4 mm of
     // stock that no tool cut on the axis.
     let (world, mut h) = world(8.0, 8.0, 0.4);
-    generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, 12.0, CycleChoice::Drill)).expect("the drill");
-    let err = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 8.0, CycleChoice::Bore)).expect_err("a bar under the drill's tip");
-    assert!(err.contains("no hole ahead of the boring bar") && err.contains("the stock the program ahead leaves stands"), "{err}");
+    generate(
+        &world,
+        &mut h,
+        "DRILL",
+        DRILL,
+        op(DRILL_R, 12.0, CycleChoice::Drill),
+    )
+    .expect("the drill");
+    let err = generate(
+        &world,
+        &mut h,
+        "BAR",
+        BAR,
+        op(BAR_R, 8.0, CycleChoice::Bore),
+    )
+    .expect_err("a bar under the drill's tip");
+    assert!(
+        err.contains("no hole ahead of the boring bar")
+            && err.contains("the stock the program ahead leaves stands"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -220,29 +340,63 @@ fn after_a_drill_the_credit_follows_the_drills_cone_and_the_bars_floor() {
     // The drill's tip at z 9; the bar's floor 0.6 mm over it, under the
     // drill's cone from 1 mm out. The bar's nose is 1 mm.
     let (world, mut h) = world(9.6, 9.0, 1.0);
-    let tip = generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, 9.0, CycleChoice::Drill)).expect("the drill");
-    let floor = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 9.6, CycleChoice::Bore)).expect("the bar in the drilled hole");
-    assert!((tip - 9.0).abs() < 1e-6 && (floor - 9.6).abs() < 1e-6, "tip {tip}, floor {floor}");
+    let tip = generate(
+        &world,
+        &mut h,
+        "DRILL",
+        DRILL,
+        op(DRILL_R, 9.0, CycleChoice::Drill),
+    )
+    .expect("the drill");
+    let floor = generate(
+        &world,
+        &mut h,
+        "BAR",
+        BAR,
+        op(BAR_R, 9.6, CycleChoice::Bore),
+    )
+    .expect("the bar in the drilled hole");
+    assert!(
+        (tip - 9.0).abs() < 1e-6 && (floor - 9.6).abs() < 1e-6,
+        "tip {tip}, floor {floor}"
+    );
     let dex = left(&world, &mut h).expect("two operations cut");
     let cell = dex.cell.abs();
     // On the axis: the cone of the drill, and no lower. No tool went
     // under the drill's tip.
     let (axis, _) = ring(&dex, 0.0, cell);
-    assert!(axis >= tip - 1e-6, "the axis stands at z {axis}, under the drill's tip at z {tip}");
-    assert!(axis < floor - 0.1, "the drill's cone is credited under the bar's floor: z {axis}");
+    assert!(
+        axis >= tip - 1e-6,
+        "the axis stands at z {axis}, under the drill's tip at z {tip}"
+    );
+    assert!(
+        axis < floor - 0.1,
+        "the drill's cone is credited under the bar's floor: z {axis}"
+    );
     // Between the drill's wall and the bar's nose: the bar's flat floor.
     let (lo, hi) = ring(&dex, DRILL_R + cell, BAR_R - 1.0 - cell);
-    assert!((lo - floor).abs() < 0.02 && (hi - floor).abs() < 0.02, "the bar's floor at z {floor}: {lo}..{hi}");
+    assert!(
+        (lo - floor).abs() < 0.02 && (hi - floor).abs() < 0.02,
+        "the bar's floor at z {floor}: {lo}..{hi}"
+    );
     // Outside the bar: the stock's top.
     let (out, _) = ring(&dex, BAR_R + 2.0 * cell, BAR_R + 4.0 * cell);
-    assert!((out - TOP).abs() < 1e-6, "outside the bar the stock stands: {out}");
+    assert!(
+        (out - TOP).abs() < 1e-6,
+        "outside the bar the stock stands: {out}"
+    );
     let cot = cot_of(&catalog_tool(DRILL));
-    assert_eq!(under_the_sweep(&dex, Some((tip, cot)), Some((floor, 1.0))), None);
+    assert_eq!(
+        under_the_sweep(&dex, Some((tip, cot)), Some((floor, 1.0))),
+        None
+    );
 }
 
 /// A step of a fixed pseudo-random sequence, in 0..1.
 fn next(seed: &mut u64) -> f64 {
-    *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+    *seed = seed
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
     ((*seed >> 33) as f64) / f64::from(1u32 << 31)
 }
 
@@ -260,11 +414,26 @@ fn the_credit_of_a_drill_and_a_bar_never_stands_under_an_independent_sweep() {
         let bottom = tip - 1.5 + 5.0 * next(&mut seed);
         let nose = [0.0, 0.4, 1.0][case % 3];
         let (world, mut h) = world(bottom, if drilled { tip.min(bottom) } else { bottom }, nose);
-        let ctx = format!("case {case}: drill {drilled} to z {tip:.3}, bar to z {bottom:.3}, nose {nose}");
+        let ctx = format!(
+            "case {case}: drill {drilled} to z {tip:.3}, bar to z {bottom:.3}, nose {nose}"
+        );
         if drilled {
-            generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, tip, CycleChoice::Drill)).unwrap_or_else(|e| panic!("{ctx}: {e}"));
+            generate(
+                &world,
+                &mut h,
+                "DRILL",
+                DRILL,
+                op(DRILL_R, tip, CycleChoice::Drill),
+            )
+            .unwrap_or_else(|e| panic!("{ctx}: {e}"));
         }
-        let bar = generate(&world, &mut h, "BAR", BAR, op(BAR_R, bottom, CycleChoice::Bore));
+        let bar = generate(
+            &world,
+            &mut h,
+            "BAR",
+            BAR,
+            op(BAR_R, bottom, CycleChoice::Bore),
+        );
         let drill = drilled.then_some((tip, cot));
         match &bar {
             Ok(_) => generated += 1,
@@ -276,10 +445,16 @@ fn the_credit_of_a_drill_and_a_bar_never_stands_under_an_independent_sweep() {
         let bar = bar.ok().map(|z| (z, nose));
         match left(&world, &mut h) {
             Some(dex) => assert_eq!(under_the_sweep(&dex, drill, bar), None, "{ctx}"),
-            None => assert!(drill.is_none() && bar.is_none(), "{ctx}: a tool cut, and no grid reads it"),
+            None => assert!(
+                drill.is_none() && bar.is_none(),
+                "{ctx}: a tool cut, and no grid reads it"
+            ),
         }
     }
-    assert!(generated >= 2 && refused >= 2, "both branches run: {generated} generated, {refused} refused");
+    assert!(
+        generated >= 2 && refused >= 2,
+        "both branches run: {generated} generated, {refused} refused"
+    );
 }
 
 #[test]
@@ -290,12 +465,45 @@ fn a_drill_as_deep_as_the_bar_opens_its_axis_in_each_stock_size() {
     // (#7454); 1 um short of it, it does not.
     for side in [40.0, 400.0] {
         let (world, mut h) = world_in(side, 12.0, 12.0, 0.4);
-        generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, 12.0, CycleChoice::Drill)).expect("the drill");
-        let bar = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 12.0, CycleChoice::Bore));
-        assert!(bar.as_ref().is_ok_and(|z| (z - 12.0).abs() < 1e-6), "stock {side} mm: {bar:?}");
+        generate(
+            &world,
+            &mut h,
+            "DRILL",
+            DRILL,
+            op(DRILL_R, 12.0, CycleChoice::Drill),
+        )
+        .expect("the drill");
+        let bar = generate(
+            &world,
+            &mut h,
+            "BAR",
+            BAR,
+            op(BAR_R, 12.0, CycleChoice::Bore),
+        );
+        assert!(
+            bar.as_ref().is_ok_and(|z| (z - 12.0).abs() < 1e-6),
+            "stock {side} mm: {bar:?}"
+        );
         let (world, mut h) = world_in(side, 12.0, 12.0, 0.4);
-        generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, 12.001, CycleChoice::Drill)).expect("the short drill");
-        let err = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 12.0, CycleChoice::Bore)).expect_err("a bar under the drill's tip");
-        assert!(err.contains("no hole ahead of the boring bar"), "stock {side} mm: {err}");
+        generate(
+            &world,
+            &mut h,
+            "DRILL",
+            DRILL,
+            op(DRILL_R, 12.001, CycleChoice::Drill),
+        )
+        .expect("the short drill");
+        let err = generate(
+            &world,
+            &mut h,
+            "BAR",
+            BAR,
+            op(BAR_R, 12.0, CycleChoice::Bore),
+        )
+        .expect_err("a bar under the drill's tip");
+        assert!(
+            err.contains("no hole ahead of the boring bar"),
+            "stock {side} mm: {err}"
+        );
     }
 }

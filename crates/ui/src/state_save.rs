@@ -14,8 +14,15 @@ use super::State;
 impl State {
     pub(crate) fn save_project_path(&mut self, path: PathBuf) {
         // #7030: a path that another open document holds is not saved over.
-        if self.document_for_path(&path).is_some_and(|id| id != self.document_id()) {
-            self.fail("Save", "save refused", format!("{} is open in another document", path.display()));
+        if self
+            .document_for_path(&path)
+            .is_some_and(|id| id != self.document_id())
+        {
+            self.fail(
+                "Save",
+                "save refused",
+                format!("{} is open in another document", path.display()),
+            );
             return;
         }
         // #6881: the app's one save holds the read-only refusal (#3609), the
@@ -30,16 +37,24 @@ impl State {
                 self.clear_reason("Save");
                 *self.status = match rebased {
                     0 => format!("saved {}", path.display()),
-                    n => format!("saved {} - {n} relative model link(s) written again for the new folder", path.display()),
+                    n => format!(
+                        "saved {} - {n} relative model link(s) written again for the new folder",
+                        path.display()
+                    ),
                 };
                 // A field that holds text that is no number is an edit that
                 // cannot land: the file is written, and the status says so.
                 if let Some(field) = self.op_page.refused_text.clone() {
-                    *self.status = format!("{} - {field}: not applied, the text is no number", self.status.as_str());
+                    *self.status = format!(
+                        "{} - {field}: not applied, the text is no number",
+                        self.status.as_str()
+                    );
                 }
                 self.note_recent(camcraft_app::recent::RecentKind::Project, &path);
             }
-            Err(project::SaveError::ReadOnly(why)) => self.fail("Save", "save refused", format!("{why} (File > Save As)")),
+            Err(project::SaveError::ReadOnly(why)) => {
+                self.fail("Save", "save refused", format!("{why} (File > Save As)"))
+            }
             Err(project::SaveError::ChangedOnDisk(_)) => self.hold_changed_save(path),
             Err(err) => self.fail("Save", "save failed", err.to_string()),
         }

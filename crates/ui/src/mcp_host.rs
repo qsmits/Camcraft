@@ -4,8 +4,8 @@
 //! shows an agent's step and Ctrl+Z undoes it like any user step.
 //! Provenance: our own code over our own app seam; no HSMWorks material.
 
-use crate::state::State;
 use crate::state::DocumentId;
+use crate::state::State;
 use serde_json::{Map, Value, json};
 
 /// Answer every waiting request. Safe to call every frame; never blocks
@@ -15,10 +15,9 @@ pub fn pump(state: &mut State) {
     for (request, track) in std::mem::take(&mut state.op_page.held_calls) {
         answer_request(state, request, track);
     }
-    let waiting: Vec<_> = state
-        .mcp
-        .as_ref()
-        .map_or_else(Vec::new, |inbox| std::iter::from_fn(|| inbox.next()).collect());
+    let waiting: Vec<_> = state.mcp.as_ref().map_or_else(Vec::new, |inbox| {
+        std::iter::from_fn(|| inbox.next()).collect()
+    });
     for request in waiting {
         answer_request(state, request, false);
     }
@@ -27,17 +26,15 @@ pub fn pump(state: &mut State) {
     if let Some(link) = state.ui_link.as_mut() {
         link.note_project(state.project_path.as_deref());
     }
-    let link_waiting: Vec<_> = state
-        .ui_link
-        .as_ref()
-        .map_or_else(Vec::new, |inbox| std::iter::from_fn(|| inbox.next()).collect());
+    let link_waiting: Vec<_> = state.ui_link.as_ref().map_or_else(Vec::new, |inbox| {
+        std::iter::from_fn(|| inbox.next()).collect()
+    });
     for request in link_waiting {
         answer_request(state, request, false);
     }
-    let ai_waiting: Vec<_> = state
-        .ai_mcp_inbox
-        .as_ref()
-        .map_or_else(Vec::new, |inbox| std::iter::from_fn(|| inbox.next()).collect());
+    let ai_waiting: Vec<_> = state.ai_mcp_inbox.as_ref().map_or_else(Vec::new, |inbox| {
+        std::iter::from_fn(|| inbox.next()).collect()
+    });
     for request in ai_waiting {
         if state.ai_chat.accepts_mcp_requests() {
             answer_request(state, request, true);
@@ -83,7 +80,10 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
             base: base.as_deref(),
             can_ask: crate::egui_app::kit_prompt::live_approval::can_ask(state),
         };
-        match state.live_approval.gate(request.line(), &window, camcraft_app::clock::Instant::now()) {
+        match state
+            .live_approval
+            .gate(request.line(), &window, camcraft_app::clock::Instant::now())
+        {
             camcraft_app::mcp::Verdict::Run(approved) => approved,
             camcraft_app::mcp::Verdict::Answer(reply) => {
                 if state.live_approval.pending().is_some() {
@@ -125,7 +125,9 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         &options,
     );
     if track_ai_turn {
-        state.ai_chat.note_mcp_execution(&before_entries, &state.history);
+        state
+            .ai_chat
+            .note_mcp_execution(&before_entries, &state.history);
     }
     // #6892: a tool may have changed the document, and a moved history
     // revision says that it did. Every view keyed on the document version
@@ -142,7 +144,10 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     }
     // #3608: after an agent's save over the window's file, the window keeps
     // the new stamp, so its own next Save does not ask about our own write.
-    if let Some(stamp) = answer.doc_stamp.filter(|s| state.project_path.as_deref() == Some(s.path())) {
+    if let Some(stamp) = answer
+        .doc_stamp
+        .filter(|s| state.project_path.as_deref() == Some(s.path()))
+    {
         state.save_guard.stamp = Some(stamp);
     }
     request.answer(answer.reply);
@@ -155,8 +160,14 @@ use reads::{LEAVES_THE_DOCUMENT, ONLY_READS, READS_THE_PAGE};
 /// The edits of the open operation page go into the document before a tool that
 /// writes it out. A number that is still being typed ends first: the call
 /// waits one frame. Edits that the document refuses refuse the call by name.
-fn page_first(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) -> Option<camcraft_app::mcp::Request> {
-    let Some((id, name)) = called_tool(request.line()) else { return Some(request) };
+fn page_first(
+    state: &mut State,
+    request: camcraft_app::mcp::Request,
+    track_ai_turn: bool,
+) -> Option<camcraft_app::mcp::Request> {
+    let Some((id, name)) = called_tool(request.line()) else {
+        return Some(request);
+    };
     let reads = READS_THE_PAGE.contains(&name.as_str());
     // A number that is typed on the page belongs to the document as it is now:
     // each tool that can change it waits, a new one too.
@@ -169,7 +180,10 @@ fn page_first(state: &mut State, request: camcraft_app::mcp::Request, track_ai_t
         return None;
     }
     // A number that is typed in the tool library: its window ends the field.
-    if LEAVES_THE_DOCUMENT.contains(&name.as_str()) && state.tool_library.is_some() && std::mem::take(&mut state.tool_list.typing) {
+    if LEAVES_THE_DOCUMENT.contains(&name.as_str())
+        && state.tool_library.is_some()
+        && std::mem::take(&mut state.tool_list.typing)
+    {
         state.op_page.held_calls.push((request, track_ai_turn));
         return None;
     }
@@ -201,11 +215,17 @@ fn document_save_refusal(state: &State, line: &str) -> Option<String> {
     }
     let path = params.get("arguments")?.get("path")?.as_str()?;
     let path = std::path::Path::new(path);
-    if !state.document_for_path(path).is_some_and(|id| id != state.document_id()) {
+    if !state
+        .document_for_path(path)
+        .is_some_and(|id| id != state.document_id())
+    {
         return None;
     }
     let id = message.get("id").cloned().unwrap_or(Value::Null);
-    let why = format!("save_project refused: {} is open in another document", path.display());
+    let why = format!(
+        "save_project refused: {} is open in another document",
+        path.display()
+    );
     Some(tool_reply(id, Err(why)))
 }
 
@@ -220,7 +240,10 @@ fn document_post_refusal(line: &str, path: &std::path::Path) -> Option<String> {
         return None;
     }
     let id = message.get("id").cloned().unwrap_or(Value::Null);
-    let why = format!("{name} refused: the window post to {} is still running or stopping", path.display());
+    let why = format!(
+        "{name} refused: the window post to {} is still running or stopping",
+        path.display()
+    );
     Some(tool_reply(id, Err(why)))
 }
 
@@ -272,7 +295,11 @@ fn argument_id(name: &str, args: &Map<String, Value>) -> Result<DocumentId, Stri
 }
 
 fn list_documents(state: &State) -> Value {
-    let documents: Vec<_> = state.document_summaries().iter().map(document_json).collect();
+    let documents: Vec<_> = state
+        .document_summaries()
+        .iter()
+        .map(document_json)
+        .collect();
     json!({
         "documents": documents,
         "active": state.document_id().value()
@@ -355,5 +382,9 @@ fn tool_reply(id: Value, answer: Result<Value, String>) -> String {
 /// see the window is open to an agent.
 #[must_use]
 pub fn badge(state: &State) -> Option<String> {
-    state.mcp.as_ref()?.addr().map(|addr| format!("MCP listening on {addr}"))
+    state
+        .mcp
+        .as_ref()?
+        .addr()
+        .map(|addr| format!("MCP listening on {addr}"))
 }

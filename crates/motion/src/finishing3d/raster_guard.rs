@@ -51,7 +51,12 @@ pub(super) fn note_waterlines_off(
 /// raster, spoken in polar words); and a family needing more
 /// ground lines than the cap is the user's stepover asking for
 /// hours of path - widen it, or the tolerance, and try again.
-pub(super) fn placement_guard(step: f64, lines: f64, family: &str, cap: f64) -> Result<(), GenError> {
+pub(super) fn placement_guard(
+    step: f64,
+    lines: f64,
+    family: &str,
+    cap: f64,
+) -> Result<(), GenError> {
     let step_positive = step > 0.0;
     if !step_positive || lines > cap {
         return Err(GenError::Invalid(format!(

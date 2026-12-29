@@ -7,7 +7,7 @@
 
 use camcraft_post::cl::{CycleKind, MoveKind, Toolpath};
 use camcraft_post::post::cnc::{self, CycleRec, MoveRec, Record};
-use camcraft_post::post::{engine, machine, normalize_program_order, Dump, PostError};
+use camcraft_post::post::{Dump, PostError, engine, machine, normalize_program_order};
 use serde_json::json;
 
 /// The `.cl` goldens are generator output (written by app's golden_cl),
@@ -24,10 +24,19 @@ fn golden(name: &str) -> String {
 /// A stream with one of everything, in program order.
 fn sample() -> Vec<Record> {
     vec![
-        Record::Param { name: "SpindleSpeed".into(), value: json!(8000.0) },
-        Record::Param { name: "OperationName".into(), value: json!("Face Mill 40") },
+        Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(8000.0),
+        },
+        Record::Param {
+            name: "OperationName".into(),
+            value: json!("Face Mill 40"),
+        },
         Record::warn("shank band grazes stock"),
-        Record::Tool { number: 3, name: "1/4 INCH 4FL".into() },
+        Record::Tool {
+            number: 3,
+            name: "1/4 INCH 4FL".into(),
+        },
         Record::Section { begin: true },
         Record::Move(MoveRec {
             kind: MoveKind::Rapid,
@@ -90,7 +99,10 @@ fn malformed_streams_refuse_cleanly() {
         "Feed 1 2 3 4 5 6\n",
     ] {
         let e = cnc::parse(bad).expect_err("degenerate input must error, never crash");
-        assert!(format!("{e}").contains("line"), "error must name its line: {e}");
+        assert!(
+            format!("{e}").contains("line"),
+            "error must name its line: {e}"
+        );
     }
 }
 
@@ -112,13 +124,19 @@ fn every_golden_is_a_legal_post_input() {
         "drill_peck.cl",
         "tap_plate.cl",
     ] {
-        let records = cnc::parse(&golden(name))
-            .unwrap_or_else(|e| panic!("golden {name} must parse: {e}"));
-        let moves = records.iter().filter(|r| matches!(r, Record::Move(_))).count();
+        let records =
+            cnc::parse(&golden(name)).unwrap_or_else(|e| panic!("golden {name} must parse: {e}"));
+        let moves = records
+            .iter()
+            .filter(|r| matches!(r, Record::Move(_)))
+            .count();
         // Drilling goldens are hole-group chains - a tap can be one
         // cycle on four motion records. Count intent, not just moves.
         let records_here = moves
-            + records.iter().filter(|r| matches!(r, Record::Cycle(_))).count();
+            + records
+                .iter()
+                .filter(|r| matches!(r, Record::Cycle(_)))
+                .count();
         // The full-width slot is two levels (-3, -6) of one row each
         // since #2004 dropped its air level at Top Z: 9 motion records.
         // Its floor is 8, and the depth assert below proves the cut.
@@ -129,7 +147,10 @@ fn every_golden_is_a_legal_post_input() {
         } else {
             10
         };
-        assert!(records_here > floor, "{name}: {records_here} records is not a toolpath");
+        assert!(
+            records_here > floor,
+            "{name}: {records_here} records is not a toolpath"
+        );
         if name == "slot_fullwidth_centerline.cl" {
             // Top 0, bottom -6, stepdown 3: both levels feed the full row.
             for z in [-3.0, -6.0] {
@@ -158,7 +179,10 @@ fn legacy_markers_normalize_to_program_order() {
     // driver re-seats each cycle before its AT-anchored move.
     let records = cnc::parse(&golden("drill_plate.cl")).expect("parses");
     let norm = normalize_program_order(records.clone());
-    assert_ne!(norm, records, "the golden appends its markers: order changes");
+    assert_ne!(
+        norm, records,
+        "the golden appends its markers: order changes"
+    );
     // In the normalized stream each cycle sits at (or before) its
     // anchor: the moves counted when the cycle emits equal AT.
     let mut mi = 0usize;
@@ -212,14 +236,26 @@ fn echo_script_drives_hooks_and_line_map() {
     // The stream warning rode through, counted not printed.
     assert_eq!(out.warnings, vec!["shank band grazes stock".to_string()]);
     // line_map: the RAPID line belongs to the first Move record.
-    let rapid_line = out.program.lines().position(|l| l.starts_with("RAPID")).unwrap();
-    let mapped = out.line_map.iter().find(|li| li.line == rapid_line).expect("mapped");
+    let rapid_line = out
+        .program
+        .lines()
+        .position(|l| l.starts_with("RAPID"))
+        .unwrap();
+    let mapped = out
+        .line_map
+        .iter()
+        .find(|li| li.line == rapid_line)
+        .expect("mapped");
     let rec = mapped.record.expect("a record line");
     // The mapped record's index is past the params/tool block.
     assert!(rec >= 4, "params and tool come first; got record {rec}");
     // Header/footer lines: onClose's DONE maps to None.
     let done_line = out.program.lines().count() - 1;
-    assert!(out.line_map.iter().any(|li| li.line == done_line && li.record.is_none()));
+    assert!(
+        out.line_map
+            .iter()
+            .any(|li| li.line == done_line && li.record.is_none())
+    );
 }
 
 #[test]
@@ -234,7 +270,11 @@ fn on_command_false_swallows_but_chains() {
     // #7820: the feed after a swallowed rapid starts at the last written point.
     let cps2 = "function onCommand(c) { if (c === \"Linear\") writeln(\"AT \" + formatUnit(currentPosition.X) + \" \" + formatUnit(currentPosition.Y)); return false; }";
     let out2 = engine::run(cps2, &json!(null), &text).expect("post");
-    assert!(out2.program.contains("AT 0 0\n") && !out2.program.contains("AT 1.5 -2"), "{}", out2.program);
+    assert!(
+        out2.program.contains("AT 0 0\n") && !out2.program.contains("AT 1.5 -2"),
+        "{}",
+        out2.program
+    );
 }
 
 #[test]
@@ -272,7 +312,11 @@ fn cycle_sequence_and_dwell_gate() {
     }));
     recs.push(Record::Section { begin: false });
     let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
-    assert!(out.program.contains("C P E C P D0.5 E\n"), "{}", out.program);
+    assert!(
+        out.program.contains("C P E C P D0.5 E\n"),
+        "{}",
+        out.program
+    );
     // The chain continues from the last cycle's R plane.
     assert_eq!(out.swallowed, 0);
 }
@@ -343,23 +387,41 @@ fn the_spindle_inventory_crosses_every_script_door() {
             { "type": "axis", "letter": "Z" } ] },
         { "type": "head", "spindle": 0 },
         { "type": "head", "name": "no spindle stated" } ] } } });
-    assert_eq!(machine::script_props(&raw)["spindles"], json!(2), "heads stating a spindle, tree-walked");
+    assert_eq!(
+        machine::script_props(&raw)["spindles"],
+        json!(2),
+        "heads stating a spindle, tree-walked"
+    );
     // Unstated stays absent - `machine.spindles > 1` reads false in
     // a script, and a millturn dialect refuses to handoff, not guesses.
     let quiet = json!({ "name": "PLAIN" });
     assert!(machine::script_props(&quiet)["spindles"].is_null());
     let cps = "function onClose() { writeln(machine.spindles === undefined || machine.spindles === null ? \"silent\" : \"n=\" + machine.spindles); }";
     let out = engine::run(cps, &quiet, "").expect("post");
-    assert_eq!(out.program, "silent\n", "the script sees the silence, not a 1");
+    assert_eq!(
+        out.program, "silent\n",
+        "the script sees the silence, not a 1"
+    );
 }
 
 #[test]
 fn the_mirror_states_spindles_only_when_the_file_did() {
-    let m = camcraft_post::machine::Machine { model: "MT".into(), spindles: Some(2), ..Default::default() };
+    let m = camcraft_post::machine::Machine {
+        model: "MT".into(),
+        spindles: Some(2),
+        ..Default::default()
+    };
     let v = machine::mirror(&m);
     assert_eq!(v["kinematics"]["static"]["head"]["spindleCount"], json!(2));
-    let m = camcraft_post::machine::Machine { model: "VMC".into(), ..Default::default() };
-    assert!(machine::mirror(&m)["kinematics"]["static"]["head"].get("spindleCount").is_none());
+    let m = camcraft_post::machine::Machine {
+        model: "VMC".into(),
+        ..Default::default()
+    };
+    assert!(
+        machine::mirror(&m)["kinematics"]["static"]["head"]
+            .get("spindleCount")
+            .is_none()
+    );
 }
 
 #[test]
@@ -368,13 +430,29 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
     use camcraft_post::geometry::Point3;
     let mut t = Toolpath::default();
     for i in 0..4 {
-        let (kind, z) = if i % 2 == 0 { (MoveKind::Rapid, 10.0) } else { (MoveKind::Plunge, -5.0) };
+        let (kind, z) = if i % 2 == 0 {
+            (MoveKind::Rapid, 10.0)
+        } else {
+            (MoveKind::Plunge, -5.0)
+        };
         t.moves.push(camcraft_post::cl::Move {
             rotary: None,
             kind,
-            from: Point3 { x: 0.0, y: 0.0, z: 10.0 },
-            to: Point3 { x: i as f64, y: 0.0, z },
-            feed: if kind == MoveKind::Rapid { None } else { Some(900.0) },
+            from: Point3 {
+                x: 0.0,
+                y: 0.0,
+                z: 10.0,
+            },
+            to: Point3 {
+                x: i as f64,
+                y: 0.0,
+                z,
+            },
+            feed: if kind == MoveKind::Rapid {
+                None
+            } else {
+                Some(900.0)
+            },
             arc: None,
             axis: None,
         });
@@ -388,7 +466,8 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 0, deep: None,
+            first_move: 0,
+            deep: None,
         },
         camcraft_post::cl::Cycle {
             kind: CycleKind::Tap,
@@ -398,7 +477,8 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 2, deep: None,
+            first_move: 2,
+            deep: None,
         },
     ];
     let d = Dump {
@@ -433,7 +513,11 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
         match r {
             Record::Move(_) => mi += 1,
             Record::Cycle(c) => {
-                assert!(c.first_move <= mi, "cycle after its anchor: {:?} vs {mi}", c.kind);
+                assert!(
+                    c.first_move <= mi,
+                    "cycle after its anchor: {:?} vs {mi}",
+                    c.kind
+                );
                 seen_cycle_at.push(c.first_move);
             }
             _ => {}
@@ -459,7 +543,11 @@ fn a_leaning_move_dumps_the_angles_a_stream_carries() {
     let feed = |x: f64| {
         camcraft_post::cl::Move::new(
             MoveKind::Feed,
-            Point3 { x: x - 1.0, y: 0.0, z: 1.0 },
+            Point3 {
+                x: x - 1.0,
+                y: 0.0,
+                z: 1.0,
+            },
             Point3 { x, y: 0.0, z: 1.0 },
             Some(200.0),
         )
@@ -508,7 +596,11 @@ fn a_leaning_move_dumps_the_angles_a_stream_carries() {
     // The letters are modal on the control: the stated Z column after
     // a lean must COMMAND the zero angles, or the machine would cut the
     // "upright" move under the old lean (the pivot law's post half).
-    assert_eq!(angles[2], Some([0.0, 0.0, 0.0]), "the return to vertical states its zeros");
+    assert_eq!(
+        angles[2],
+        Some([0.0, 0.0, 0.0]),
+        "the return to vertical states its zeros"
+    );
     // The text carries the letters on the millidegree lattice, and the
     // reader takes them back exactly as the stream law defines them.
     let text = cnc::serialize(&recs);
@@ -529,7 +621,8 @@ fn a_leaning_move_dumps_the_angles_a_stream_carries() {
     let upright = Toolpath::new(vec![feed(1.0).with_axis([0.0, 0.0, 1.0]), feed(2.0)]);
     let recs = camcraft_post::post::dump(&upright, &d);
     assert!(
-        recs.iter().all(|r| !matches!(r, Record::Move(m) if m.abc.is_some())),
+        recs.iter()
+            .all(|r| !matches!(r, Record::Move(m) if m.abc.is_some())),
         "an upright-only stream commands no angles"
     );
 }
@@ -632,12 +725,26 @@ function onClose() { writeln("M30"); }
 "#;
     let text = cnc::serialize(&[
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 0.0,
-            feed: None, center: None, ccw: false, plane: Default::default(), abc: None,
+            kind: MoveKind::Rapid,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            feed: None,
+            center: None,
+            ccw: false,
+            plane: Default::default(),
+            abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Feed, x: 1.0, y: 0.0, z: 0.0,
-            feed: Some(100.0), center: None, ccw: false, plane: Default::default(), abc: None,
+            kind: MoveKind::Feed,
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+            feed: Some(100.0),
+            center: None,
+            ccw: false,
+            plane: Default::default(),
+            abc: None,
         }),
     ]);
     let out = engine::run(cps, &json!(null), &text).expect("post");
@@ -648,12 +755,23 @@ function onClose() { writeln("M30"); }
     assert_eq!(h.label, "header");
     let r = &out.blocks[1];
     assert_eq!((r.record, r.first, r.last), (Some(0), 1, 2));
-    assert!(r.label.starts_with("rapid →"), "kind and place: {}", r.label);
+    assert!(
+        r.label.starts_with("rapid →"),
+        "kind and place: {}",
+        r.label
+    );
     let f = &out.blocks[2];
     assert_eq!((f.record, f.first, f.last), (Some(1), 2, 2));
-    assert!(f.label.contains("(no output)"), "swallowed is said: {}", f.label);
+    assert!(
+        f.label.contains("(no output)"),
+        "swallowed is said: {}",
+        f.label
+    );
     let e = &out.blocks[3];
-    assert_eq!((e.record.as_ref(), e.first, e.last, e.label.as_str()), (None, 2, 3, "end"));
+    assert_eq!(
+        (e.record.as_ref(), e.first, e.last, e.label.as_str()),
+        (None, 2, 3, "end")
+    );
 }
 
 // ---------------------------------------------------------------- M5.2 G.2
@@ -664,9 +782,18 @@ function onClose() { writeln("M30"); }
 #[test]
 fn part_events_roundtrip_and_strays_refuse() {
     for recs in [
-        vec![Record::Part { loading: true, advance: 25.0 }],
-        vec![Record::Part { loading: true, advance: 0.0 }],
-        vec![Record::Part { loading: false, advance: 0.0 }],
+        vec![Record::Part {
+            loading: true,
+            advance: 25.0,
+        }],
+        vec![Record::Part {
+            loading: true,
+            advance: 0.0,
+        }],
+        vec![Record::Part {
+            loading: false,
+            advance: 0.0,
+        }],
     ] {
         let text = cnc::serialize(&recs);
         assert_eq!(cnc::parse(&text).expect("own output must parse"), recs);
@@ -676,7 +803,10 @@ fn part_events_roundtrip_and_strays_refuse() {
         let text = format!("PART LOAD {w}\n");
         assert_eq!(
             cnc::parse(&text).expect("a legal ADVANCE spelling must read")[0],
-            Record::Part { loading: true, advance: 25.0 },
+            Record::Part {
+                loading: true,
+                advance: 25.0
+            },
             "{text}"
         );
     }
@@ -688,7 +818,10 @@ fn part_events_roundtrip_and_strays_refuse() {
         "PART UNLOAD ADVANCE 1\n",
     ] {
         let e = cnc::parse(bad).expect_err("a confused PART line must refuse, never half-read");
-        assert!(format!("{e}").contains("line"), "error must name its line: {e}");
+        assert!(
+            format!("{e}").contains("line"),
+            "error must name its line: {e}"
+        );
     }
 }
 
@@ -698,7 +831,10 @@ fn part_events_voice_the_lifecycle_defaults() {
     // the machine to do - the defaults speak in comments.
     let text = cnc::serialize(&[
         Record::Section { begin: true },
-        Record::Part { loading: true, advance: 25.0 },
+        Record::Part {
+            loading: true,
+            advance: 25.0,
+        },
         Record::Move(MoveRec {
             kind: MoveKind::Feed,
             x: 0.0,
@@ -710,11 +846,18 @@ fn part_events_voice_the_lifecycle_defaults() {
             plane: Default::default(),
             abc: None,
         }),
-        Record::Part { loading: false, advance: 0.0 },
+        Record::Part {
+            loading: false,
+            advance: 0.0,
+        },
         Record::Section { begin: false },
     ]);
     let out = engine::run("", &json!(null), &text).expect("the prelude alone posts");
-    assert!(out.program.contains("(PART LOAD ADVANCE 25)"), "{}", out.program);
+    assert!(
+        out.program.contains("(PART LOAD ADVANCE 25)"),
+        "{}",
+        out.program
+    );
     assert!(out.program.contains("(PART UNLOAD)"), "{}", out.program);
     // The act alone, no measured number, says just the act.
     let out = engine::run("", &json!(null), "PART LOAD\n").expect("posts");
@@ -736,13 +879,27 @@ function onPartUnloading() { SEEN.push("unload:" + (properties.Advance === undef
 function onClose() { SEEN.forEach(function (x) { writeln(x); }); }
 "#;
     let text = cnc::serialize(&[
-        Record::Part { loading: true, advance: 25.0 },
-        Record::Part { loading: false, advance: 0.0 },
+        Record::Part {
+            loading: true,
+            advance: 25.0,
+        },
+        Record::Part {
+            loading: false,
+            advance: 0.0,
+        },
     ]);
     let out = engine::run(cps, &json!(null), &text).expect("post");
-    assert!(out.program.contains("load:PartLoading:25"), "{}", out.program);
+    assert!(
+        out.program.contains("load:PartLoading:25"),
+        "{}",
+        out.program
+    );
     assert!(out.program.contains("unload:silent"), "{}", out.program);
-    assert!(!out.program.contains("cmd:"), "onCommand must never see it: {}", out.program);
+    assert!(
+        !out.program.contains("cmd:"),
+        "onCommand must never see it: {}",
+        out.program
+    );
 }
 
 #[test]
@@ -750,8 +907,16 @@ fn dump_brackets_the_section_with_the_feeder() {
     use camcraft_post::geometry::Point3;
     let t = Toolpath::new(vec![camcraft_post::cl::Move::new(
         MoveKind::Feed,
-        Point3 { x: 0.0, y: 0.0, z: 1.0 },
-        Point3 { x: 0.0, y: 0.0, z: -1.0 },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        },
         Some(100.0),
     )]);
     let d = Dump {
@@ -778,14 +943,43 @@ fn dump_brackets_the_section_with_the_feeder() {
         ..Default::default()
     };
     let recs = camcraft_post::post::dump(&t, &d);
-    let open = recs.iter().position(|r| matches!(r, Record::Section { begin: true })).expect("open");
-    let close = recs.iter().rposition(|r| matches!(r, Record::Section { begin: false })).expect("close");
-    assert_eq!(recs[open + 1], Record::Part { loading: true, advance: 12.0 }, "load leads the section");
-    assert_eq!(recs[close - 1], Record::Part { loading: false, advance: 0.0 }, "unload trails it");
+    let open = recs
+        .iter()
+        .position(|r| matches!(r, Record::Section { begin: true }))
+        .expect("open");
+    let close = recs
+        .iter()
+        .rposition(|r| matches!(r, Record::Section { begin: false }))
+        .expect("close");
+    assert_eq!(
+        recs[open + 1],
+        Record::Part {
+            loading: true,
+            advance: 12.0
+        },
+        "load leads the section"
+    );
+    assert_eq!(
+        recs[close - 1],
+        Record::Part {
+            loading: false,
+            advance: 0.0
+        },
+        "unload trails it"
+    );
     // Silent flags write no events at all - the default document
     // posts byte-identically to before the feeder existed.
-    let d2 = Dump { op_name: "Part1", part_load: None, part_unload: false, ..d };
-    assert!(!camcraft_post::post::dump(&t, &d2).iter().any(|r| matches!(r, Record::Part { .. })));
+    let d2 = Dump {
+        op_name: "Part1",
+        part_load: None,
+        part_unload: false,
+        ..d
+    };
+    assert!(
+        !camcraft_post::post::dump(&t, &d2)
+            .iter()
+            .any(|r| matches!(r, Record::Part { .. }))
+    );
 }
 
 // M5.3 stage C: the handoff joins the same family - `PART TRANSFER
@@ -820,7 +1014,10 @@ fn part_transfer_roundtrips_and_strays_refuse() {
     // The old unknown-word refusal still speaks, now that TRANSFER
     // is one of the words PART accepts.
     let e = cnc::parse("PART FIZZ\n").expect_err("still not a direction");
-    assert!(format!("{e}").contains("TRANSFER"), "the door lists its words: {e}");
+    assert!(
+        format!("{e}").contains("TRANSFER"),
+        "the door lists its words: {e}"
+    );
 }
 
 #[test]
@@ -828,7 +1025,11 @@ fn part_transfer_voices_the_default_and_the_override() {
     // Prelude alone: the comment names both stations, the "->" the
     // feeder family's comments already use.
     let out = engine::run("", &json!(null), "PART TRANSFER 1 2\n").expect("posts");
-    assert!(out.program.contains("(PART TRANSFER 1->2)"), "{}", out.program);
+    assert!(
+        out.program.contains("(PART TRANSFER 1->2)"),
+        "{}",
+        out.program
+    );
     // The hook is the whole contract - onCommand never sees a
     // lifecycle record, and the stations ride as From/To, never a
     // number the engine invented.
@@ -841,8 +1042,16 @@ function onPartTransfer() {
 function onClose() { SEEN.forEach(function (x) { writeln(x); }); }
 "#;
     let out = engine::run(cps, &json!(null), "PART TRANSFER 2 5\n").expect("post");
-    assert!(out.program.contains("hand:PartTransfer:25"), "{}", out.program);
-    assert!(!out.program.contains("cmd:"), "onCommand must never see it: {}", out.program);
+    assert!(
+        out.program.contains("hand:PartTransfer:25"),
+        "{}",
+        out.program
+    );
+    assert!(
+        !out.program.contains("cmd:"),
+        "onCommand must never see it: {}",
+        out.program
+    );
 }
 
 #[test]
@@ -850,8 +1059,16 @@ fn dump_places_the_handoff_after_the_cut_before_the_unload() {
     use camcraft_post::geometry::Point3;
     let t = Toolpath::new(vec![camcraft_post::cl::Move::new(
         MoveKind::Feed,
-        Point3 { x: 0.0, y: 0.0, z: 1.0 },
-        Point3 { x: 0.0, y: 0.0, z: -1.0 },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        },
         Some(100.0),
     )]);
     let d = Dump {
@@ -878,20 +1095,35 @@ fn dump_places_the_handoff_after_the_cut_before_the_unload() {
         ..Default::default()
     };
     let recs = camcraft_post::post::dump(&t, &d);
-    let at = |pat: &dyn Fn(&Record) -> bool| {
-        recs.iter().position(pat).expect("record present")
-    };
+    let at = |pat: &dyn Fn(&Record) -> bool| recs.iter().position(pat).expect("record present");
     let load = at(&|r| matches!(r, Record::Part { loading: true, .. }));
     let move_ = at(&|r| matches!(r, Record::Move(_)));
     let hand = at(&|r| matches!(r, Record::Transfer { .. }));
     let unload = at(&|r| matches!(r, Record::Part { loading: false, .. }));
-    let close = recs.iter().rposition(|r| matches!(r, Record::Section { begin: false })).expect("close");
-    assert!(load < move_ && move_ < hand && hand < unload && unload < close, "LOAD..cut..TRANSFER..UNLOAD: {recs:?}");
-    assert_eq!(recs[hand], Record::Transfer { from: 1, to: 2 }, "the app's one handoff convention");
+    let close = recs
+        .iter()
+        .rposition(|r| matches!(r, Record::Section { begin: false }))
+        .expect("close");
+    assert!(
+        load < move_ && move_ < hand && hand < unload && unload < close,
+        "LOAD..cut..TRANSFER..UNLOAD: {recs:?}"
+    );
+    assert_eq!(
+        recs[hand],
+        Record::Transfer { from: 1, to: 2 },
+        "the app's one handoff convention"
+    );
     // The flag off writes no handoff at all - the byte-identity the
     // goldens keep watching.
-    let d2 = Dump { part_transfer: false, ..d };
-    assert!(!camcraft_post::post::dump(&t, &d2).iter().any(|r| matches!(r, Record::Transfer { .. })));
+    let d2 = Dump {
+        part_transfer: false,
+        ..d
+    };
+    assert!(
+        !camcraft_post::post::dump(&t, &d2)
+            .iter()
+            .any(|r| matches!(r, Record::Transfer { .. }))
+    );
 }
 
 // M5.3 stage D: the measurement ask joins the lifecycle family -
@@ -920,7 +1152,10 @@ fn probe_roundtrips_and_strays_refuse() {
     // The unknown-word door lists its words as before - PROBE stands
     // beside them, not inside PART.
     let e = cnc::parse("PROBED 50\n").expect_err("not a word");
-    assert!(format!("{e}").contains("PROBED"), "the refusal echoes the stray: {e}");
+    assert!(
+        format!("{e}").contains("PROBED"),
+        "the refusal echoes the stray: {e}"
+    );
 }
 
 #[test]
@@ -942,7 +1177,11 @@ function onClose() { SEEN.forEach(function (x) { writeln(x); }); }
 "#;
     let out = engine::run(cps, &json!(null), "PROBE 250\n").expect("post");
     assert!(out.program.contains("ask:Probe:0.25"), "{}", out.program);
-    assert!(!out.program.contains("cmd:"), "onCommand must never see it: {}", out.program);
+    assert!(
+        !out.program.contains("cmd:"),
+        "onCommand must never see it: {}",
+        out.program
+    );
 }
 
 #[test]
@@ -950,8 +1189,16 @@ fn dump_places_the_probe_after_the_cut_before_the_handoff() {
     use camcraft_post::geometry::Point3;
     let t = Toolpath::new(vec![camcraft_post::cl::Move::new(
         MoveKind::Feed,
-        Point3 { x: 0.0, y: 0.0, z: 1.0 },
-        Point3 { x: 0.0, y: 0.0, z: -1.0 },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        },
         Some(100.0),
     )]);
     let d = Dump {
@@ -988,10 +1235,21 @@ fn dump_places_the_probe_after_the_cut_before_the_handoff() {
         load < move_ && move_ < ask && ask < hand && hand < unload,
         "LOAD..cut..PROBE..TRANSFER..UNLOAD: {recs:?}"
     );
-    assert_eq!(recs[ask], Record::Probe { tol_mm: 0.05 }, "the authored budget, verbatim");
+    assert_eq!(
+        recs[ask],
+        Record::Probe { tol_mm: 0.05 },
+        "the authored budget, verbatim"
+    );
     // No ask writes no event - the byte-identity the goldens watch.
-    let d2 = Dump { probe_tol: None, ..d };
-    assert!(!camcraft_post::post::dump(&t, &d2).iter().any(|r| matches!(r, Record::Probe { .. })));
+    let d2 = Dump {
+        probe_tol: None,
+        ..d
+    };
+    assert!(
+        !camcraft_post::post::dump(&t, &d2)
+            .iter()
+            .any(|r| matches!(r, Record::Probe { .. }))
+    );
 }
 
 #[test]
@@ -1003,12 +1261,24 @@ fn dump_states_coolant_only_off_the_flood_default() {
     use camcraft_post::post::CoolantMode;
     let t = Toolpath::new(vec![camcraft_post::cl::Move::new(
         MoveKind::Feed,
-        Point3 { x: 0.0, y: 0.0, z: 1.0 },
-        Point3 { x: 0.0, y: 0.0, z: -1.0 },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        },
         Some(100.0),
     )]);
     let coolant_params = |c: CoolantMode| -> Vec<serde_json::Value> {
-        let d = Dump { op_name: "Op1", coolant: c, ..Default::default() };
+        let d = Dump {
+            op_name: "Op1",
+            coolant: c,
+            ..Default::default()
+        };
         camcraft_post::post::dump(&t, &d)
             .into_iter()
             .filter_map(|r| match r {
@@ -1017,13 +1287,25 @@ fn dump_states_coolant_only_off_the_flood_default() {
             })
             .collect()
     };
-    assert!(coolant_params(CoolantMode::Flood).is_empty(), "flood writes no word");
+    assert!(
+        coolant_params(CoolantMode::Flood).is_empty(),
+        "flood writes no word"
+    );
     assert_eq!(coolant_params(CoolantMode::Off), vec![json!("off")]);
     assert_eq!(coolant_params(CoolantMode::Mist), vec![json!("mist")]);
-    assert_eq!(coolant_params(CoolantMode::ThroughTool), vec![json!("through-tool")]);
-    let d = Dump { op_name: "Op1", coolant: CoolantMode::Mist, ..Default::default() };
+    assert_eq!(
+        coolant_params(CoolantMode::ThroughTool),
+        vec![json!("through-tool")]
+    );
+    let d = Dump {
+        op_name: "Op1",
+        coolant: CoolantMode::Mist,
+        ..Default::default()
+    };
     let records = camcraft_post::post::dump(&t, &d);
-    let section = records.iter().position(|r| matches!(r, Record::Section { begin: true }));
+    let section = records
+        .iter()
+        .position(|r| matches!(r, Record::Section { begin: true }));
     let param = records
         .iter()
         .position(|r| matches!(r, Record::Param { name, .. } if name == "Coolant"));
@@ -1041,12 +1323,24 @@ fn dump_states_the_after_action_only_off_the_none_default() {
     use camcraft_post::post::AfterOperation;
     let t = Toolpath::new(vec![camcraft_post::cl::Move::new(
         MoveKind::Feed,
-        Point3 { x: 0.0, y: 0.0, z: 1.0 },
-        Point3 { x: 0.0, y: 0.0, z: -1.0 },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        },
+        Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        },
         Some(100.0),
     )]);
     let words = |a: AfterOperation| -> Vec<serde_json::Value> {
-        let d = Dump { op_name: "Op1", after: a, ..Default::default() };
+        let d = Dump {
+            op_name: "Op1",
+            after: a,
+            ..Default::default()
+        };
         camcraft_post::post::dump(&t, &d)
             .into_iter()
             .filter_map(|r| match r {
@@ -1055,13 +1349,25 @@ fn dump_states_the_after_action_only_off_the_none_default() {
             })
             .collect()
     };
-    assert!(words(AfterOperation::None).is_empty(), "carrying on writes no word");
-    assert_eq!(words(AfterOperation::OptionalStop), vec![json!("optional-stop")]);
+    assert!(
+        words(AfterOperation::None).is_empty(),
+        "carrying on writes no word"
+    );
+    assert_eq!(
+        words(AfterOperation::OptionalStop),
+        vec![json!("optional-stop")]
+    );
     assert_eq!(words(AfterOperation::ProgramStop), vec![json!("stop")]);
     assert_eq!(words(AfterOperation::GoHome), vec![json!("home")]);
-    let d = Dump { op_name: "Op1", after: AfterOperation::GoHome, ..Default::default() };
+    let d = Dump {
+        op_name: "Op1",
+        after: AfterOperation::GoHome,
+        ..Default::default()
+    };
     let records = camcraft_post::post::dump(&t, &d);
-    let section = records.iter().position(|r| matches!(r, Record::Section { begin: true }));
+    let section = records
+        .iter()
+        .position(|r| matches!(r, Record::Section { begin: true }));
     let param = records
         .iter()
         .position(|r| matches!(r, Record::Param { name, .. } if name == "AfterOperation"));
@@ -1077,8 +1383,14 @@ fn a_stop_asked_of_a_script_without_after_modes_is_refused_by_name() {
     // refuses the ask by operation name; `afterModes = true` lets the
     // script's own words through.
     let stream = cnc::serialize(&[
-        Record::Param { name: "OperationName".into(), value: json!("Adaptive2") },
-        Record::Param { name: "AfterOperation".into(), value: json!("stop") },
+        Record::Param {
+            name: "OperationName".into(),
+            value: json!("Adaptive2"),
+        },
+        Record::Param {
+            name: "AfterOperation".into(),
+            value: json!("stop"),
+        },
         Record::Section { begin: true },
         Record::Section { begin: false },
     ]);
@@ -1090,7 +1402,10 @@ function onSectionEnd() { if (ask === "stop") writeln("M0"); ask = ""; }
     let deaf = engine::run(body, &serde_json::Value::Null, &stream).expect("the script runs");
     assert_eq!(deaf.warnings.len(), 1, "{:?}", deaf.warnings);
     let w = &deaf.warnings[0];
-    assert!(w.starts_with("operation Adaptive2: asks a program stop"), "{w}");
+    assert!(
+        w.starts_with("operation Adaptive2: asks a program stop"),
+        "{w}"
+    );
     assert!(w.contains("afterModes"), "{w}");
 
     let hearing = format!("afterModes = true;\n{body}");

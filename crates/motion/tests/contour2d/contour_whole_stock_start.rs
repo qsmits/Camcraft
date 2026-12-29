@@ -13,7 +13,8 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle, cube, slice};
 use camcraft_motion::machining2d::{
-    ContourFinish, ContourParams, Lead, Side, StockSolid, contour_finish_whole, contour_whole_bodies,
+    ContourFinish, ContourParams, Lead, Side, StockSolid, contour_finish_whole,
+    contour_whole_bodies,
 };
 use camcraft_motion::machining3d::Entry3D;
 
@@ -29,14 +30,44 @@ fn stepped(base: f64, boss: f64, step: f64, top: f64) -> Vec<Triangle> {
     let p = |q: (f64, f64), z: f64| Point3::new(q.0, q.1, z);
     let (o, b) = (sq(base), sq(boss));
     let mut f = Vec::new();
-    quad(&mut f, p(o[0], 0.0), p(o[3], 0.0), p(o[2], 0.0), p(o[1], 0.0));
+    quad(
+        &mut f,
+        p(o[0], 0.0),
+        p(o[3], 0.0),
+        p(o[2], 0.0),
+        p(o[1], 0.0),
+    );
     for k in 0..4 {
         let n = (k + 1) % 4;
-        quad(&mut f, p(o[k], 0.0), p(o[n], 0.0), p(o[n], step), p(o[k], step));
-        quad(&mut f, p(o[k], step), p(o[n], step), p(b[n], step), p(b[k], step));
-        quad(&mut f, p(b[k], step), p(b[n], step), p(b[n], top), p(b[k], top));
+        quad(
+            &mut f,
+            p(o[k], 0.0),
+            p(o[n], 0.0),
+            p(o[n], step),
+            p(o[k], step),
+        );
+        quad(
+            &mut f,
+            p(o[k], step),
+            p(o[n], step),
+            p(b[n], step),
+            p(b[k], step),
+        );
+        quad(
+            &mut f,
+            p(b[k], step),
+            p(b[n], step),
+            p(b[n], top),
+            p(b[k], top),
+        );
     }
-    quad(&mut f, p(b[0], top), p(b[1], top), p(b[2], top), p(b[3], top));
+    quad(
+        &mut f,
+        p(b[0], top),
+        p(b[1], top),
+        p(b[2], top),
+        p(b[3], top),
+    );
     f
 }
 
@@ -113,13 +144,26 @@ fn ring_levels(path: &Toolpath, h: f64) -> Vec<f64> {
 #[test]
 fn the_base_ring_starts_at_the_first_level_where_the_casting_stands_in_its_reach() {
     let bare = run(&params(None));
-    assert_eq!(ring_levels(&bare, 30.0), vec![12.0, 9.0, 6.0, 3.0, 0.0], "#2597: from Top Z without a stock");
+    assert_eq!(
+        ring_levels(&bare, 30.0),
+        vec![12.0, 9.0, 6.0, 3.0, 0.0],
+        "#2597: from Top Z without a stock"
+    );
     let cast = run(&params(Some(solid(casting()))));
     assert!(cast.all_finite() && cast.is_chained());
     // Over Z 7 only the casting's boss stands, 21 mm in from the base ring's
     // line; at Z 6 its base stands in the ring's sweep, 1 mm over the level.
-    assert_eq!(ring_levels(&cast, 30.0), vec![6.0, 3.0, 0.0], "{:?}", cast.notes);
-    assert_eq!(ring_levels(&cast, 10.0), ring_levels(&bare, 10.0), "the boss ring keeps its levels");
+    assert_eq!(
+        ring_levels(&cast, 30.0),
+        vec![6.0, 3.0, 0.0],
+        "{:?}",
+        cast.notes
+    );
+    assert_eq!(
+        ring_levels(&cast, 10.0),
+        ring_levels(&bare, 10.0),
+        "the boss ring keeps its levels"
+    );
 }
 
 #[test]
@@ -127,13 +171,32 @@ fn a_stock_over_the_whole_reach_keeps_the_path_move_for_move() {
     // A block over the whole part to Top Z, and one to Z 13 (not the Top):
     // stock stands in the base ring's reach over each upper level.
     for (stock, what) in [
-        (cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, TOP)).facets.to_vec(), "block to Top Z"),
-        (cube(Point3::new(-35.0, -35.0, 0.0), Point3::new(35.0, 35.0, 13.0)).facets.to_vec(), "block to Z 13"),
+        (
+            cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, TOP))
+                .facets
+                .to_vec(),
+            "block to Top Z",
+        ),
+        (
+            cube(
+                Point3::new(-35.0, -35.0, 0.0),
+                Point3::new(35.0, 35.0, 13.0),
+            )
+            .facets
+            .to_vec(),
+            "block to Z 13",
+        ),
     ] {
         for lead in [Lead::None, Lead::Arc { radius: 2.0 }] {
-            let p = ContourParams { lead, ..params(None) };
+            let p = ContourParams {
+                lead,
+                ..params(None)
+            };
             let bare = run(&p);
-            let with = run(&ContourParams { stock_solid: Some(solid(stock.clone())), ..p });
+            let with = run(&ContourParams {
+                stock_solid: Some(solid(stock.clone())),
+                ..p
+            });
             assert_eq!(with, bare, "{what}, {lead:?}");
         }
     }
@@ -145,22 +208,53 @@ fn stock_within_the_reach_of_a_lead_keeps_the_levels_over_it() {
     // out from the base ring's line, past its sweep and the reach of a
     // plunge entry, within the reach of a 10 mm linear lead.
     let mut stock = casting();
-    stock.extend(cube(Point3::new(46.0, -2.0, 0.0), Point3::new(50.0, 2.0, TOP)).facets.iter().copied());
+    stock.extend(
+        cube(Point3::new(46.0, -2.0, 0.0), Point3::new(50.0, 2.0, TOP))
+            .facets
+            .iter()
+            .copied(),
+    );
     let plain = run(&params(Some(solid(stock.clone()))));
-    assert_eq!(ring_levels(&plain, 30.0), vec![6.0, 3.0, 0.0], "{:?}", plain.notes);
-    let p = ContourParams { lead: Lead::Linear { length: 10.0 }, ..params(Some(solid(stock))) };
+    assert_eq!(
+        ring_levels(&plain, 30.0),
+        vec![6.0, 3.0, 0.0],
+        "{:?}",
+        plain.notes
+    );
+    let p = ContourParams {
+        lead: Lead::Linear { length: 10.0 },
+        ..params(Some(solid(stock)))
+    };
     let led = run(&p);
-    assert_eq!(ring_levels(&led, 30.0), vec![12.0, 9.0, 6.0, 3.0, 0.0], "{:?}", led.notes);
+    assert_eq!(
+        ring_levels(&led, 30.0),
+        vec![12.0, 9.0, 6.0, 3.0, 0.0],
+        "{:?}",
+        led.notes
+    );
 }
 
 #[test]
 fn the_finish_sequence_reads_the_stock_in_each_radial_band() {
     let f = part();
     let top = slice::slice(&f, TOP - 1e-3).expect("top slice");
-    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0 };
-    let p = ContourParams { stock_to_leave: 0.0, ..params(Some(solid(casting()))) };
-    let (path, _) = contour_finish_whole(&top, &f, &[], &p, &finish, None, &mut Ok).expect("finish");
+    let finish = ContourFinish {
+        allowance: 0.5,
+        passes: 1,
+        spring_passes: 0,
+    };
+    let p = ContourParams {
+        stock_to_leave: 0.0,
+        ..params(Some(solid(casting())))
+    };
+    let (path, _) =
+        contour_finish_whole(&top, &f, &[], &p, &finish, None, &mut Ok).expect("finish");
     assert!(path.all_finite() && path.is_chained());
     // The base's finish ring (on the wall) starts where the rough one does.
-    assert_eq!(ring_levels(&path, 30.0), vec![6.0, 3.0, 0.0], "{:?}", path.notes);
+    assert_eq!(
+        ring_levels(&path, 30.0),
+        vec![6.0, 3.0, 0.0],
+        "{:?}",
+        path.notes
+    );
 }

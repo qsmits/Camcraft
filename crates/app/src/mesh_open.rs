@@ -29,7 +29,7 @@ use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::model;
-use crate::model_fidelity::{chord_of, is_unknown, UNKNOWN_MM, UNKNOWN_NOTE};
+use crate::model_fidelity::{UNKNOWN_MM, UNKNOWN_NOTE, chord_of, is_unknown};
 use crate::schema::MeshOpen;
 
 /// What the advice says after a hole: the mesh cannot be fixed in place.
@@ -41,7 +41,10 @@ pub fn hole_of(world: &World, entity: &Entity) -> Option<String> {
     if !chord_of(world, entity).is_some_and(is_unknown) {
         return None;
     }
-    entity.entity_view(world).try_get::<&MeshOpen>(|m| m.hole.clone()).filter(|h| !h.is_empty())
+    entity
+        .entity_view(world)
+        .try_get::<&MeshOpen>(|m| m.hole.clone())
+        .filter(|h| !h.is_empty())
 }
 
 /// Land or clear a hole. `Some` also marks the mesh fidelity unknown, so
@@ -54,7 +57,9 @@ pub fn set(world: &World, entity: &Entity, hole: Option<&str>) {
     match hole.filter(|h| !h.is_empty()) {
         Some(h) => {
             crate::model_fidelity::set(world, entity, Some(UNKNOWN_MM));
-            view.set(MeshOpen { hole: h.to_string() });
+            view.set(MeshOpen {
+                hole: h.to_string(),
+            });
         }
         None => {
             view.remove(world.component::<MeshOpen>());
@@ -101,8 +106,14 @@ fn incomplete(hole: &str) -> String {
 #[must_use]
 pub fn summary(world: &World, entity: &Entity, chord_mm: f64) -> String {
     match hole_of(world, entity) {
-        Some(hole) => format!("Incomplete: {hole}. Its operations are refused at the post; {ADVICE}."),
-        None => crate::model_fidelity::summary_with_cause(world, chord_mm, crate::model_fidelity::file_tolerance_of(world, entity)),
+        Some(hole) => {
+            format!("Incomplete: {hole}. Its operations are refused at the post; {ADVICE}.")
+        }
+        None => crate::model_fidelity::summary_with_cause(
+            world,
+            chord_mm,
+            crate::model_fidelity::file_tolerance_of(world, entity),
+        ),
     }
 }
 
@@ -117,6 +128,10 @@ pub fn facts(world: &World, entity: &Entity, chord_mm: f64) -> serde_json::Value
             "hole": hole,
             "note": summary(world, entity, chord_mm),
         }),
-        None => crate::model_fidelity::facts_with_cause(world, chord_mm, crate::model_fidelity::file_tolerance_of(world, entity)),
+        None => crate::model_fidelity::facts_with_cause(
+            world,
+            chord_mm,
+            crate::model_fidelity::file_tolerance_of(world, entity),
+        ),
     }
 }

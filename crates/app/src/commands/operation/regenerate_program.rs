@@ -2,7 +2,9 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::commands::{Command, CommandError, GenerateOperation, RecordGenerationFailure, StagedGeneration};
+use crate::commands::{
+    Command, CommandError, GenerateOperation, RecordGenerationFailure, StagedGeneration,
+};
 use crate::schema::Operation;
 use crate::{model, operation, setup};
 
@@ -91,7 +93,9 @@ fn seen(world: &World, name: &str, inputs: Option<operation::GenStamp>) -> Seen 
     Seen {
         entity,
         operation: entity.as_ref().and_then(|e| model::operation_of(world, e)),
-        failure: entity.as_ref().and_then(|e| operation::failure_of(world, e)),
+        failure: entity
+            .as_ref()
+            .and_then(|e| operation::failure_of(world, e)),
         inputs,
     }
 }
@@ -141,7 +145,10 @@ impl ProgramRound {
     /// #6837: [`finish`](Self::finish) that stops at the generator's next
     /// cancel point once `stop` is set (the MCP background lane).
     #[must_use]
-    pub fn finish_cancellable(self, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> FinishedProgramRound {
+    pub fn finish_cancellable(
+        self,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> FinishedProgramRound {
         FinishedProgramRound {
             name: self.name,
             seen: self.seen,
@@ -164,8 +171,15 @@ fn inputs(world: &World, name: &str) -> Option<operation::GenStamp> {
 impl ProgramBatch {
     #[must_use]
     pub fn new(world: &World) -> Self {
-        let names: Vec<_> = setup::operation_order(world).into_iter().map(|(name, _)| name).collect();
-        Self { remaining: names.into_iter(), command: RegenerateProgram::default(), landed: Vec::new() }
+        let names: Vec<_> = setup::operation_order(world)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        Self {
+            remaining: names.into_iter(),
+            command: RegenerateProgram::default(),
+            landed: Vec::new(),
+        }
     }
 
     pub fn next_round(&mut self, world: &World) -> Option<ProgramRound> {
@@ -203,7 +217,10 @@ impl ProgramBatch {
         if current {
             current = Self::exists(world, &round.name)
                 && seen(world, &round.name, inputs(world, &round.name)) == round.seen
-                && round.result.as_ref().map_or(true, |p| p.still_current(world));
+                && round
+                    .result
+                    .as_ref()
+                    .map_or(true, |p| p.still_current(world));
         }
         for step in self.landed[..applied].iter().rev() {
             self.invert_landed(world, step);
@@ -270,7 +287,11 @@ impl ProgramBatch {
                 }
             }
         };
-        self.landed.push(Landed { name, seen, landing });
+        self.landed.push(Landed {
+            name,
+            seen,
+            landing,
+        });
     }
 
     #[must_use]

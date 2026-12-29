@@ -48,10 +48,23 @@ fn square_block() -> Mesh {
             f.push(Triangle::new(a, c, d));
         };
         quad(inner(j, 8.0), inner(k, 8.0), outer(k, 8.0), outer(j, 8.0));
-        quad(inner(k, 8.0), inner(j, 8.0), inner(j, FLOOR), inner(k, FLOOR));
+        quad(
+            inner(k, 8.0),
+            inner(j, 8.0),
+            inner(j, FLOOR),
+            inner(k, FLOOR),
+        );
         quad(outer(j, 8.0), outer(k, 8.0), outer(k, 0.0), outer(j, 0.0));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, FLOOR), inner(k, FLOOR), inner(j, FLOOR)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), outer(j, 0.0), outer(k, 0.0)));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, FLOOR),
+            inner(k, FLOOR),
+            inner(j, FLOOR),
+        ));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            outer(j, 0.0),
+            outer(k, 0.0),
+        ));
     }
     Mesh::from_facets(f)
 }
@@ -59,39 +72,106 @@ fn square_block() -> Mesh {
 /// The square pocket roughed by a 2D Pocket ([`ROUGH`], the old planner)
 /// and an inside 2D Contour ([`OP`]) of the same tool, not generated yet.
 fn square_job() -> Harness<'static, ShellUi> {
-    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    assert_eq!(
+        planner_env_override(),
+        None,
+        "CAMCRAFT_PLANNER is set: unset it to run this pin"
+    );
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::blank());
     let st = &mut h.state_mut().state;
     st.gen_jobs.background = false;
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
-    st.history.execute(&st.world, AddTool::new(&st.world, TOOL, tool).expect("tool"));
-    st.history.execute(&st.world, ImportModel::from_mesh("part", square_block()));
-    let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
-    st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
+    let tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
+    st.history.execute(
+        &st.world,
+        AddTool::new(&st.world, TOOL, tool).expect("tool"),
+    );
+    st.history
+        .execute(&st.world, ImportModel::from_mesh("part", square_block()));
+    let at = Location {
+        pos: Point3::new(-20.0, -20.0, 0.0),
+        ..Location::default()
+    };
+    st.history.execute(
+        &st.world,
+        SetStock::new(
+            &st.world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 8.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     let part = model::find_by_name(&st.world, "part").expect("part");
     let floor = model::features_of(&st.world, &part)
         .expect("features")
         .faces
         .iter()
-        .find(|fa| matches!(fa.kind, FaceKind::Planar) && fa.normal[2] > 0.5 && (fa.offset - FLOOR).abs() < 1e-6)
+        .find(|fa| {
+            matches!(fa.kind, FaceKind::Planar)
+                && fa.normal[2] > 0.5
+                && (fa.offset - FLOOR).abs() < 1e-6
+        })
         .map(|fa| fa.id)
         .expect("the floor face");
-    let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(floor) }]);
+    let src = SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(floor),
+    }]);
     let mut p = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
-        (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
+    if let OpParams::Pocket {
+        clearance_z,
+        retract_z,
+        top_z,
+        bottom_z,
+        stepdown,
+        stock_to_leave,
+        stepover,
+        climb,
+        ..
+    } = &mut p
+    {
+        (*clearance_z, *top_z, *bottom_z) = (
+            Height::fixed(20.0),
+            Height::fixed(8.0),
+            Height::fixed(FLOOR),
+        );
         *retract_z = Some(Height::fixed(10.0));
         (*stepdown, *stock_to_leave, *stepover) = (5.0, 0.2, 2.0);
         *climb = false; // conventional, which V2 refuses (#7795): its v1 path stays current beside a V2 Contour
     }
-    st.history.execute(&st.world, CreateOperation::new(&st.world, ROUGH, TOOL, src.clone(), p).expect("rough"));
+    st.history.execute(
+        &st.world,
+        CreateOperation::new(&st.world, ROUGH, TOOL, src.clone(), p).expect("rough"),
+    );
     let mut p = operation::seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut p {
+    if let OpParams::Contour {
+        clearance_z,
+        retract_z,
+        top_z,
+        bottom_z,
+        stepdown,
+        side,
+        lead,
+        ..
+    } = &mut p
+    {
         (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
         (*top_z, *bottom_z, *stepdown) = (Height::fixed(8.0), Height::fixed(FLOOR), 5.0);
         (*side, *lead) = (Side::Inside, Lead::Arc { radius: 3.0 });
     }
-    st.history.execute(&st.world, CreateOperation::new(&st.world, OP, TOOL, src, p).expect("contour"));
+    st.history.execute(
+        &st.world,
+        CreateOperation::new(&st.world, OP, TOOL, src, p).expect("contour"),
+    );
     generate(st, ROUGH);
     h
 }
@@ -100,14 +180,22 @@ fn square_job() -> Harness<'static, ShellUi> {
 fn generate(st: &mut State, name: &str) {
     st.generate_now_or_queue(name.into());
     let e = model::find_by_name(&st.world, name).expect("op");
-    assert_eq!(operation::status_of(&st.world, &e), OpStatus::Ok, "{name}: {:?}", st.feedback);
+    assert_eq!(
+        operation::status_of(&st.world, &e),
+        OpStatus::Ok,
+        "{name}: {:?}",
+        st.feedback
+    );
 }
 
 /// The row of `name` in the operation list: its suffix (the tooltip's
 /// text) and the word that stands in the place of the state word.
 fn row_marks(st: &State, name: &str) -> (String, Option<&'static str>) {
     let (rows, leaves) = panes::browser_rows(st);
-    let ix = leaves.iter().position(|l| *l == Leaf::Op(name.into())).expect("the op row");
+    let ix = leaves
+        .iter()
+        .position(|l| *l == Leaf::Op(name.into()))
+        .expect("the op row");
     (rows[ix].suffix.clone(), rows[ix].mark)
 }
 
@@ -126,15 +214,33 @@ fn painted_marks(h: &Harness<'static, ShellUi>) -> (usize, usize) {
 
 fn assert_marked(h: &mut Harness<'static, ShellUi>, why: &str) {
     let (suffix, mark) = row_marks(&h.state().state, OP);
-    assert!(suffix.starts_with(EXPERIMENTAL_SUFFIX.trim_start()), "{why}: {suffix}");
+    assert!(
+        suffix.starts_with(EXPERIMENTAL_SUFFIX.trim_start()),
+        "{why}: {suffix}"
+    );
     assert_eq!(mark, Some(V2_ROW_MARK), "{why}: the mark stands on the row");
     let (suffix, mark) = row_marks(&h.state().state, ROUGH);
-    assert!(!suffix.contains(MARK) && mark.is_none(), "{why}: the old planner's row has no mark: {suffix}");
+    assert!(
+        !suffix.contains(MARK) && mark.is_none(),
+        "{why}: the old planner's row has no mark: {suffix}"
+    );
     select(h, OP);
-    assert_eq!(status_chips::experimental(&h.state().state), Some(MARK), "{why}");
-    assert_eq!(painted_marks(h), (1, 1), "{why}: the V2 row and the status strip's chip");
+    assert_eq!(
+        status_chips::experimental(&h.state().state),
+        Some(MARK),
+        "{why}"
+    );
+    assert_eq!(
+        painted_marks(h),
+        (1, 1),
+        "{why}: the V2 row and the status strip's chip"
+    );
     select(h, ROUGH);
-    assert_eq!(status_chips::experimental(&h.state().state), None, "{why}: an old-planner op selected");
+    assert_eq!(
+        status_chips::experimental(&h.state().state),
+        None,
+        "{why}: an old-planner op selected"
+    );
     assert_eq!(painted_marks(h), (1, 0), "{why}: the V2 row only, no chip");
 }
 
@@ -148,7 +254,11 @@ fn a_v2_contour_shows_the_experimental_mark_in_the_status_strip_and_the_operatio
     // The post hold does not change: the V2 path holds it as one review line.
     let st = &h.state().state;
     let e = model::find_by_name(&st.world, OP).expect("op");
-    assert_eq!(operation::post_hold(&st.world, &e).review, 1, "the V2 path holds the post");
+    assert_eq!(
+        operation::post_hold(&st.world, &e).review,
+        1,
+        "the V2 path holds the post"
+    );
 }
 
 #[test]
@@ -178,17 +288,38 @@ fn a_stale_v2_row_shows_stale_not_the_v2_mark() {
     if let OpParams::Contour { stepdown, .. } = &mut p {
         *stepdown = 4.0;
     }
-    st.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params: p });
+    st.pending.push_back(CommandKind::EditOperationParams {
+        name: OP.into(),
+        params: p,
+    });
     st.drain_actions();
     assert_eq!(operation::status_of(&st.world, &e), OpStatus::Stale);
     let (rows, leaves) = panes::browser_rows(st);
-    let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
-    assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "Needs regenerate", "the state word wins over the mark");
+    let row = &rows[leaves
+        .iter()
+        .position(|l| *l == Leaf::Op(OP.into()))
+        .expect("the op row")];
+    assert_eq!(
+        row.mark,
+        Some(V2_ROW_MARK),
+        "the path on record is still V2"
+    );
+    assert_eq!(
+        count_on_row(row),
+        "Needs regenerate",
+        "the state word wins over the mark"
+    );
     select(&mut h, ROUGH);
     let texts = super::structural::painted(&h);
-    assert!(!texts.iter().any(|(t, _)| t == V2_ROW_MARK), "the state has the row, not the mark");
-    assert_eq!(painted_marks(&h), (0, 0), "no V2 mark over the stale word, no chip");
+    assert!(
+        !texts.iter().any(|(t, _)| t == V2_ROW_MARK),
+        "the state has the row, not the mark"
+    );
+    assert_eq!(
+        painted_marks(&h),
+        (0, 0),
+        "no V2 mark over the stale word, no chip"
+    );
 }
 
 /// A temp folder that is removed when the test ends, also on a failure.
@@ -206,34 +337,73 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     let st = &mut h.state_mut().state;
     set_debug_v2_paths(st, true);
     generate(st, OP);
-    let dir = TempDir(std::env::temp_dir().join(format!("camcraft-v2-mark-{}", std::process::id())));
+    let dir =
+        TempDir(std::env::temp_dir().join(format!("camcraft-v2-mark-{}", std::process::id())));
     std::fs::create_dir_all(&dir.0).expect("temp dir");
     let file = dir.0.join("v2.cc");
-    std::fs::write(&file, camcraft_app::project::save_text(&st.world).expect("project text")).expect("write");
+    std::fs::write(
+        &file,
+        camcraft_app::project::save_text(&st.world).expect("project text"),
+    )
+    .expect("write");
     // A new shell, V2 off: the mark reads the path on record, not the choice.
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::blank());
     let st = &mut h.state_mut().state;
     st.discard_confirmed = true;
-    st.pending.push_back(CommandKind::OpenProjectFile(file.clone()));
+    st.pending
+        .push_back(CommandKind::OpenProjectFile(file.clone()));
     st.drain_actions();
-    assert_eq!(st.project_path.as_deref(), Some(file.as_path()), "{}", st.status);
+    assert_eq!(
+        st.project_path.as_deref(),
+        Some(file.as_path()),
+        "{}",
+        st.status
+    );
     assert!(!st.debug_v2_paths);
     // The stamp digests the planner choice (#8181): under V2 off the V2 path
     // is Stale, and the state word wins over the mark on the row.
     let e = model::find_by_name(&st.world, OP).expect("op");
-    assert_eq!(operation::status_of(&st.world, &e), OpStatus::Stale, "a V2 path opened with V2 off");
+    assert_eq!(
+        operation::status_of(&st.world, &e),
+        OpStatus::Stale,
+        "a V2 path opened with V2 off"
+    );
     let (rows, leaves) = panes::browser_rows(st);
-    let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
-    assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
-    assert_eq!(count_on_row(row), "Needs regenerate", "the state word wins over the mark");
+    let row = &rows[leaves
+        .iter()
+        .position(|l| *l == Leaf::Op(OP.into()))
+        .expect("the op row")];
+    assert_eq!(
+        row.mark,
+        Some(V2_ROW_MARK),
+        "the path on record is still V2"
+    );
+    assert_eq!(
+        count_on_row(row),
+        "Needs regenerate",
+        "the state word wins over the mark"
+    );
     select(&mut h, OP);
     let texts = super::structural::painted(&h);
-    assert!(!texts.iter().any(|(t, _)| t == V2_ROW_MARK), "the state has the row, not the mark");
-    assert_eq!(painted_marks(&h), (0, 1), "V2 off: the status strip's chip, no V2 mark over the stale word");
+    assert!(
+        !texts.iter().any(|(t, _)| t == V2_ROW_MARK),
+        "the state has the row, not the mark"
+    );
+    assert_eq!(
+        painted_marks(&h),
+        (0, 1),
+        "V2 off: the status strip's chip, no V2 mark over the stale word"
+    );
     // With V2 on again the path on record is current, and the row shows the mark.
     let st = &mut h.state_mut().state;
     set_debug_v2_paths(st, true);
-    assert_eq!(operation::status_of(&st.world, &e), OpStatus::Ok, "the same path with V2 on");
+    assert_eq!(
+        operation::status_of(&st.world, &e),
+        OpStatus::Ok,
+        "the same path with V2 on"
+    );
     assert_marked(&mut h, "reopened, V2 on");
 }
 
@@ -250,14 +420,40 @@ fn a_v2_path_is_not_called_ready_and_its_row_names_the_remedy_that_works() {
     generate(st, OP);
     let e = model::find_by_name(&st.world, OP).expect("op");
     let os = crate::operation_state::OperationState::of(&st.world, &e);
-    assert_eq!((os.word, os.refusing), (crate::operation_state::Word::PostRefused, 0), "{os:?}");
-    let text = os.generated_text(OP, Some("est 0:10"), "12 moves (1 plunge(s) @ 300 mm/min, 2 level(s), 0 arc(s))");
-    assert!(text.contains("is refused") && !text.contains("no warnings") && !text.contains("is ready"), "{text}");
-    assert!(text.contains("12 moves (1 plunge(s) @ 300 mm/min"), "main's facts stay: {text}");
-    assert!(!st.status.contains("no warnings"), "the line that landed: {}", st.status);
+    assert_eq!(
+        (os.word, os.refusing),
+        (crate::operation_state::Word::PostRefused, 0),
+        "{os:?}"
+    );
+    let text = os.generated_text(
+        OP,
+        Some("est 0:10"),
+        "12 moves (1 plunge(s) @ 300 mm/min, 2 level(s), 0 arc(s))",
+    );
+    assert!(
+        text.contains("is refused") && !text.contains("no warnings") && !text.contains("is ready"),
+        "{text}"
+    );
+    assert!(
+        text.contains("12 moves (1 plunge(s) @ 300 mm/min"),
+        "main's facts stay: {text}"
+    );
+    assert!(
+        !st.status.contains("no warnings"),
+        "the line that landed: {}",
+        st.status
+    );
     let rows = collect(st);
-    let row = rows.iter().find(|r| r.op.as_deref() == Some(OP)).expect("its row");
+    let row = rows
+        .iter()
+        .find(|r| r.op.as_deref() == Some(OP))
+        .expect("its row");
     assert_eq!(row.fix, Fix::OpenSettings, "{row:?}");
-    assert!(row.say.facts.contains("turn DEBUGGING V2 PATHS off") && !row.say.facts.contains("mark it reviewed"), "{}", row.say.facts);
+    assert!(
+        row.say.facts.contains("turn DEBUGGING V2 PATHS off")
+            && !row.say.facts.contains("mark it reviewed"),
+        "{}",
+        row.say.facts
+    );
     assert!(row.cause.contains("debugging V2 path"), "{}", row.cause);
 }

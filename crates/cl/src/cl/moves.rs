@@ -21,7 +21,7 @@ use std::f64::consts::PI;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::plane::{vertical_segments, ArcPlane};
+use super::plane::{ArcPlane, vertical_segments};
 use super::pose::normalize_axis;
 
 /// G0 rapid, G1 feed, G1 with a plunge (reduced) feed - the three verbs a
@@ -301,14 +301,21 @@ pub fn arc_chords(a: Point2, b: Point2, arc: ArcMove, tol: f64) -> Vec<(Point2, 
         // caller's own chaining decide; nothing sane produces this.
         return straight;
     }
-    let tol = if tol.is_finite() && tol > 0.0 { tol } else { 0.01 };
+    let tol = if tol.is_finite() && tol > 0.0 {
+        tol
+    } else {
+        0.01
+    };
     // #2520: radii that differ by float noise are one circle. Each
     // endpoint is then within `noise` of that circle, so the circle's
     // chords at `tol - noise` stay inside `tol` of the real curve.
     let noise = circle_radius_noise(ra, rb).filter(|n| *n < tol);
     let circle_tol = tol - noise.unwrap_or(0.0);
     // Sagitta r(1 - cos(step/2)) <= tol bounds the sweep per chord.
-    let mut max_step = 2.0 * (1.0 - (circle_tol / r).clamp(-1.0, 1.0)).clamp(-1.0, 1.0).acos();
+    let mut max_step = 2.0
+        * (1.0 - (circle_tol / r).clamp(-1.0, 1.0))
+            .clamp(-1.0, 1.0)
+            .acos();
     if noise.is_none() {
         // For p(theta) = r(theta) * (cos(theta), sin(theta)),
         // |p''| <= hypot(max_radius, 2 * |dr/dtheta|). Linear
@@ -334,9 +341,17 @@ pub fn arc_chords(a: Point2, b: Point2, arc: ArcMove, tol: f64) -> Vec<(Point2, 
     for j in 1..n {
         // Measured off `a0` in the travel direction, so rounding cannot
         // accumulate along the run.
-        let th = a0 + if arc.ccw { d * j as f64 / n as f64 } else { -d * j as f64 / n as f64 };
+        let th = a0
+            + if arc.ccw {
+                d * j as f64 / n as f64
+            } else {
+                -d * j as f64 / n as f64
+            };
         let radius = ra + (rb - ra) * j as f64 / n as f64;
-        pts.push(Point2::new(o.x + radius * th.cos(), o.y + radius * th.sin()));
+        pts.push(Point2::new(
+            o.x + radius * th.cos(),
+            o.y + radius * th.sin(),
+        ));
     }
     pts.push(b);
     pts.windows(2).map(|w| (w[0], w[1])).collect()

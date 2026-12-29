@@ -25,8 +25,8 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{ArcPlane, MoveKind};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetPostOptions,
-    SetStock,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetPostOptions, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
@@ -55,7 +55,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -90,7 +95,14 @@ fn threaded() -> Mesh {
 
 /// Dips every two leads, 0.3 high - under the 0.4 passes.
 fn dips() -> ThreadInfeed {
-    ThreadInfeed { dips: ThreadDips { interval: 4.0, height: 0.3, length: 0.0 }, ..ThreadInfeed::default() }
+    ThreadInfeed {
+        dips: ThreadDips {
+            interval: 4.0,
+            height: 0.3,
+            length: 0.0,
+        },
+        ..ThreadInfeed::default()
+    }
 }
 
 fn params(plan: ThreadInfeed) -> OpParams {
@@ -115,8 +127,14 @@ fn params(plan: ThreadInfeed) -> OpParams {
 fn bench() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, -60.0), ..Location::default() };
-    let shape = camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: END + 120.0 };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -60.0),
+        ..Location::default()
+    };
+    let shape = camcraft_app::stock::StockShape::Cylinder {
+        diameter: 12.0,
+        height: END + 120.0,
+    };
     history.execute(&world, SetStock::new(&world, shape, at).expect("bar stock"));
     let lathe = Machine {
         model: "TestBench lathe".into(),
@@ -124,12 +142,25 @@ fn bench() -> (World, History) {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     };
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("insert");
-    history.execute(&world, AddTool::new(&world, "TD-1732-60", tool).expect("tool"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TD-1732-60")
+        .map(|(_, t)| t)
+        .expect("insert");
+    history.execute(
+        &world,
+        AddTool::new(&world, "TD-1732-60", tool).expect("tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("bar", threaded()));
     (world, history)
 }
@@ -137,16 +168,33 @@ fn bench() -> (World, History) {
 /// The thread generated with `plan`, the lathe post chosen (G32).
 fn thread_world(plan: ThreadInfeed) -> (World, History) {
     let (world, mut history) = bench();
-    let cmd = CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), params(plan));
+    let cmd = CreateOperation::new(
+        &world,
+        "TH1",
+        "TD-1732-60",
+        SrcRef::Entity("bar".into()),
+        params(plan),
+    );
     history.execute(&world, cmd.expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("generate"));
-    history.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "TH1").expect("generate"),
+    );
+    history.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"),
+    );
     (world, history)
 }
 
 /// A stream through a script with the given options, gate-free;
 /// (program, every warning).
-fn post_with(cps: &str, world: &World, records: &[Record], options: PostOptions) -> (String, Vec<String>) {
+fn post_with(
+    cps: &str,
+    world: &World,
+    records: &[Record],
+    options: PostOptions,
+) -> (String, Vec<String>) {
     let out = engine::run_with(
         cps,
         &posting::machine_value(world),
@@ -166,7 +214,12 @@ fn g32s(text: &str) -> Vec<(bool, String, String)> {
     text.lines()
         .filter(|l| l.starts_with("G32"))
         .map(|l| {
-            let w = |c: char| l.split_whitespace().find_map(|w| w.strip_prefix(c)).unwrap_or("").to_string();
+            let w = |c: char| {
+                l.split_whitespace()
+                    .find_map(|w| w.strip_prefix(c))
+                    .unwrap_or("")
+                    .to_string()
+            };
             (l.contains(" X"), w('Z'), w('F'))
         })
         .collect()
@@ -177,7 +230,10 @@ fn a_dipped_thread_posts_g32_segments_to_the_golden() {
     let (world, _history) = thread_world(dips());
     let records = posting::stream_records(&world).expect("generated");
     let stream = cnc::serialize(&records);
-    assert!(stream.contains("PARAM ChipBreakDips 1.000000\n"), "the section says it carries dips");
+    assert!(
+        stream.contains("PARAM ChipBreakDips 1.000000\n"),
+        "the section says it carries dips"
+    );
     assert!(stream.contains(" DIP 1"), "the record marks the dips");
     let (text, warnings) = post(&world, &records);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -187,8 +243,14 @@ fn a_dipped_thread_posts_g32_segments_to_the_golden() {
     let dipped: Vec<&str> = text.lines().filter(|l| l.starts_with("G32 X")).collect();
     assert_eq!(dipped.len(), 12, "{text}");
     for l in &dipped {
-        let x: f64 = l.split_whitespace().find_map(|w| w.strip_prefix('X')).and_then(|v| v.parse().ok()).expect("X");
-        let ok = [11.2, 10.4].iter().any(|d| x >= d - 1e-9 && x <= d + 0.6 + 1e-9);
+        let x: f64 = l
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix('X'))
+            .and_then(|v| v.parse().ok())
+            .expect("X");
+        let ok = [11.2, 10.4]
+            .iter()
+            .any(|d| x >= d - 1e-9 && x <= d + 0.6 + 1e-9);
         assert!(ok, "a dip X word {x} off its pass: {l}");
     }
     assert!(!text.contains("G76"), "{text}");
@@ -198,7 +260,10 @@ fn a_dipped_thread_posts_g32_segments_to_the_golden() {
     posting::post_setup(&world, &path).expect("a clean dipped thread posts through the gate");
     let gated = std::fs::read_to_string(&path).expect("written");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(gated, text, "the gated program is the stream's own translation");
+    assert_eq!(
+        gated, text,
+        "the gated program is the stream's own translation"
+    );
     common::write_golden("nc/fanuc-lathe/thread_g32_dips.nc", &text);
 }
 
@@ -206,42 +271,76 @@ fn a_dipped_thread_posts_g32_segments_to_the_golden() {
 fn the_posted_chain_keeps_the_plain_threads_z_words_and_lead() {
     let (plain_world, _h1) = thread_world(ThreadInfeed::default());
     let (dip_world, _h2) = thread_world(dips());
-    let plain = g32s(&post(&plain_world, &posting::stream_records(&plain_world).expect("generated")).0);
-    let dipped = g32s(&post(&dip_world, &posting::stream_records(&dip_world).expect("generated")).0);
-    assert_eq!(plain.len(), dipped.len(), "a dip adds no block and drops none");
+    let plain = g32s(
+        &post(
+            &plain_world,
+            &posting::stream_records(&plain_world).expect("generated"),
+        )
+        .0,
+    );
+    let dipped = g32s(
+        &post(
+            &dip_world,
+            &posting::stream_records(&dip_world).expect("generated"),
+        )
+        .0,
+    );
+    assert_eq!(
+        plain.len(),
+        dipped.len(),
+        "a dip adds no block and drops none"
+    );
     for ((_, za, fa), (_, zb, fb)) in plain.iter().zip(&dipped) {
         assert_eq!(za, zb, "a dip moved a Z word: the helix phase");
         assert_eq!(fa, fb, "a dip changed the lead");
-        assert_eq!(fb, "2.", "every G32 states the 2.0 lead as F, with its decimal point (#1836)");
+        assert_eq!(
+            fb, "2.",
+            "every G32 states the 2.0 lead as F, with its decimal point (#1836)"
+        );
     }
-    assert!(plain.iter().all(|(x, _, _)| !x), "the plain thread's G32s carry no X");
+    assert!(
+        plain.iter().all(|(x, _, _)| !x),
+        "the plain thread's G32s carry no X"
+    );
 }
 
 #[test]
 fn g76_refuses_dips_by_name() {
     let (world, mut history) = thread_world(dips());
-    let g76 = PostOptions { threading: ThreadingOutput::G76Cycle, ..PostOptions::default() };
+    let g76 = PostOptions {
+        threading: ThreadingOutput::G76Cycle,
+        ..PostOptions::default()
+    };
     history.execute(&world, SetPostOptions::new(&world, g76).expect("G76"));
     let records = posting::stream_records(&world).expect("generated");
     let (text, warnings) = post_with(LATHE_CPS, &world, &records, g76);
     assert!(
-        warnings.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains("chip-break dips")),
+        warnings
+            .iter()
+            .any(|w| w.contains("G76 threading cycle refused") && w.contains("chip-break dips")),
         "{warnings:?}"
     );
-    assert!(!text.contains("G76 X"), "a refused cycle was written: {text}");
+    assert!(
+        !text.contains("G76 X"),
+        "a refused cycle was written: {text}"
+    );
 }
 
 #[test]
 fn a_post_without_continuous_threading_refuses_dips_by_name() {
     let (world, _history) = thread_world(dips());
     let records = posting::stream_records(&world).expect("generated");
-    let undeclared = LATHE_CPS.replace("continuousThreading = true;", "continuousThreading = false;");
+    let undeclared = LATHE_CPS.replace(
+        "continuousThreading = true;",
+        "continuousThreading = false;",
+    );
     assert_ne!(undeclared, LATHE_CPS, "the lathe post declares the flag");
     let mill = include_str!("../../../assets/posts/fanuc.cps");
     for cps in [undeclared.as_str(), mill] {
         let (_, warnings) = post_with(cps, &world, &records, PostOptions::default());
         assert!(
-            warnings.iter().any(|w| w.contains("operation TH1") && w.contains("does not declare continuousThreading")),
+            warnings.iter().any(|w| w.contains("operation TH1")
+                && w.contains("does not declare continuousThreading")),
             "{warnings:?}"
         );
     }
@@ -293,10 +392,16 @@ fn the_lathe_script_refuses_a_bent_dip_by_name() {
     let records = posting::stream_records(&world).expect("generated");
     // Steeper than 45 degrees: 0.6 of radius over 1.0 of Z.
     let (_, w) = post(&world, &bent(&records, |r0| r0 + 0.6));
-    assert!(w.iter().any(|w| w.contains("steeper than 45 degrees")), "{w:?}");
+    assert!(
+        w.iter().any(|w| w.contains("steeper than 45 degrees")),
+        "{w:?}"
+    );
     // Deeper than the pass it rides.
     let (_, w) = post(&world, &bent(&records, |r0| r0 - 0.2));
-    assert!(w.iter().any(|w| w.contains("deeper than the pass")), "{w:?}");
+    assert!(
+        w.iter().any(|w| w.contains("deeper than the pass")),
+        "{w:?}"
+    );
     // Not continuing a chain: a straight feed before the dip ends the
     // G32 chain, so the dip would be a fresh, index-waiting G32. The feed
     // goes out and back: a feed to the point the tool is on is not posted
@@ -317,16 +422,36 @@ fn the_lathe_script_refuses_a_bent_dip_by_name() {
     broken.insert(i, Record::Move(feed(z)));
     broken.insert(i, Record::Move(feed(z + 0.1)));
     let (_, w) = post(&world, &broken);
-    assert!(w.iter().any(|w| w.contains("does not continue a G32 chain")), "{w:?}");
+    assert!(
+        w.iter()
+            .any(|w| w.contains("does not continue a G32 chain")),
+        "{w:?}"
+    );
 }
 
 #[test]
 fn dips_ride_the_command_door_the_stream_and_the_project_file() {
     // Higher than the first pass's depth: refused by name at Create.
     let (world, _history) = bench();
-    let high = ThreadInfeed { dips: ThreadDips { interval: 4.0, height: 0.5, length: 0.0 }, ..ThreadInfeed::default() };
-    let e = CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), params(high));
-    assert!(e.is_err_and(|e| format!("{e:?}").contains("chip-break dip")), "a dip above the first pass was created");
+    let high = ThreadInfeed {
+        dips: ThreadDips {
+            interval: 4.0,
+            height: 0.5,
+            length: 0.0,
+        },
+        ..ThreadInfeed::default()
+    };
+    let e = CreateOperation::new(
+        &world,
+        "TH1",
+        "TD-1732-60",
+        SrcRef::Entity("bar".into()),
+        params(high),
+    );
+    assert!(
+        e.is_err_and(|e| format!("{e:?}").contains("chip-break dip")),
+        "a dip above the first pass was created"
+    );
     // The stream text round trip keeps the DIP word.
     let (world, _history) = thread_world(dips());
     let records = posting::stream_records(&world).expect("generated");
@@ -340,9 +465,14 @@ fn dips_ride_the_command_door_the_stream_and_the_project_file() {
     let other = new_world();
     camcraft_app::project::load(&other, &file).expect("loaded");
     let _ = std::fs::remove_file(&file);
-    assert!(saved.contains("\"dips\"") && saved.contains("\"chip_break_dips\""), "both keys written when set");
+    assert!(
+        saved.contains("\"dips\"") && saved.contains("\"chip_break_dips\""),
+        "both keys written when set"
+    );
     let e = camcraft_app::model::find_by_name(&other, "TH1").expect("op");
-    let loaded = camcraft_app::model::toolpath_of(&other, &e).expect("cache").path;
+    let loaded = camcraft_app::model::toolpath_of(&other, &e)
+        .expect("cache")
+        .path;
     assert!(loaded.threads.iter().all(|t| t.chip_break_dips) && !loaded.threads.is_empty());
     let op = camcraft_app::model::operation_of(&other, &e).expect("an operation");
     match op.params {
@@ -355,7 +485,10 @@ fn dips_ride_the_command_door_the_stream_and_the_project_file() {
     camcraft_app::project::save(&plain, &file).expect("saved");
     let saved = std::fs::read_to_string(&file).expect("read back");
     let _ = std::fs::remove_file(&file);
-    assert!(!saved.contains("\"dips\"") && !saved.contains("chip_break_dips"), "no dips key on a plain thread");
+    assert!(
+        !saved.contains("\"dips\"") && !saved.contains("chip_break_dips"),
+        "no dips key on a plain thread"
+    );
 }
 
 #[test]
@@ -365,9 +498,27 @@ fn every_dip_dimension_changes_the_operation_stamp() {
     let op = camcraft_app::model::operation_of(&world, &e).expect("an operation");
     let stamp = camcraft_app::operation::op_stamp(&world, &op, "TH1");
     for (dimension, changed) in [
-        ("interval", ThreadDips { interval: 6.0, ..dips().dips }),
-        ("height", ThreadDips { height: 0.2, ..dips().dips }),
-        ("length", ThreadDips { length: 0.8, ..dips().dips }),
+        (
+            "interval",
+            ThreadDips {
+                interval: 6.0,
+                ..dips().dips
+            },
+        ),
+        (
+            "height",
+            ThreadDips {
+                height: 0.2,
+                ..dips().dips
+            },
+        ),
+        (
+            "length",
+            ThreadDips {
+                length: 0.8,
+                ..dips().dips
+            },
+        ),
     ] {
         let mut edited = op.clone();
         if let OpParams::Threading { infeed_plan, .. } = &mut edited.params {

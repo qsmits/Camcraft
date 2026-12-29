@@ -54,16 +54,29 @@ impl BodyBands {
     pub fn of(g: &ToolGeom, stack: &HolderStack) -> Option<Self> {
         // A neck (#852) rides apart (`NeckBands`): only the holder counts.
         let cyl = HolderStack::cylinder(g);
-        if (stack.bands == cyl.bands && stack.top == cyl.top) || stack.bands.len() > BODY_BANDS_CAP {
+        if (stack.bands == cyl.bands && stack.top == cyl.top) || stack.bands.len() > BODY_BANDS_CAP
+        {
             return None;
         }
         let fl = g.flute_len;
         let shank_top = fl + g.shank_len;
         let ok = |v: f64| v.is_finite() && v >= 0.0;
-        if !(ok(fl) && ok(shank_top) && ok(g.shank_radius) && ok(g.holder_radius) && ok(g.holder_len)) {
+        if !(ok(fl)
+            && ok(shank_top)
+            && ok(g.shank_radius)
+            && ok(g.holder_radius)
+            && ok(g.holder_len))
+        {
             return None;
         }
-        let mut out = Self { n: 0, b: [HolderBand { above: 0.0, len: 0.0, r: 0.0 }; BODY_BANDS_CAP] };
+        let mut out = Self {
+            n: 0,
+            b: [HolderBand {
+                above: 0.0,
+                len: 0.0,
+                r: 0.0,
+            }; BODY_BANDS_CAP],
+        };
         let mut top = shank_top;
         for band in &stack.bands {
             if !(ok(band.above) && ok(band.len) && ok(band.r)) || band.above < fl - EPS {
@@ -92,7 +105,11 @@ impl BodyBands {
             if (above - top).abs() > EPS {
                 return None;
             }
-            out.b[out.n] = HolderBand { above, len: hi - above, r: band.r };
+            out.b[out.n] = HolderBand {
+                above,
+                len: hi - above,
+                r: band.r,
+            };
             out.n += 1;
             top = hi;
         }
@@ -133,7 +150,11 @@ impl NeckBands {
         }
         let mut out = Self {
             n: bands.len(),
-            b: [HolderBand { above: 0.0, len: 0.0, r: 0.0 }; MAX_BANDS],
+            b: [HolderBand {
+                above: 0.0,
+                len: 0.0,
+                r: 0.0,
+            }; MAX_BANDS],
             cutter_radius: g.radius,
             shank_radius: g.shank_radius,
         };
@@ -155,7 +176,10 @@ impl NeckBands {
         if self.cutter_radius != g.radius || self.shank_radius != g.shank_radius {
             return false;
         }
-        let stack = HolderStack { neck: self.bands().to_vec(), ..HolderStack::cylinder(g) };
+        let stack = HolderStack {
+            neck: self.bands().to_vec(),
+            ..HolderStack::cylinder(g)
+        };
         stack.shank_bands(g) == self.bands()
     }
 }

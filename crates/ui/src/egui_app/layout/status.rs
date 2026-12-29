@@ -32,7 +32,14 @@ pub fn status_banner(ui: &mut Ui, id: &str, line: &str, tone: Tone, details: &[S
 /// `i` with `links[i]` true reads as a link (hover says so) and a click
 /// on it returns `Some(i)` - the caller decides what it shows. A
 /// missing `links` entry is plain text.
-pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, tone: Tone, details: &[String], links: &[bool]) -> Option<usize> {
+pub fn status_banner_located(
+    ui: &mut Ui,
+    id: &str,
+    line: &str,
+    tone: Tone,
+    details: &[String],
+    links: &[bool],
+) -> Option<usize> {
     let key = banner_key(ui, id);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     let arrow = if details.is_empty() {
@@ -45,10 +52,27 @@ pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, tone: Tone, deta
     let text = format!("{arrow}{line}");
     let kit_key = format!("camcraft:banner:{id}");
     let drawn = match tone {
-        Tone::Ok => solidcraft_ui_kit::check_status_line(ui, &kit_key, &text, solidcraft_ui_kit::CheckStatus::Ok),
-        Tone::Warn => solidcraft_ui_kit::check_status_line(ui, &kit_key, &text, solidcraft_ui_kit::CheckStatus::Warning),
-        Tone::Error => solidcraft_ui_kit::check_status_line(ui, &kit_key, &text, solidcraft_ui_kit::CheckStatus::Error),
-        Tone::Quiet => solidcraft_ui_kit::status_line(ui, &text, solidcraft_ui_kit::StatusTone::Dim),
+        Tone::Ok => solidcraft_ui_kit::check_status_line(
+            ui,
+            &kit_key,
+            &text,
+            solidcraft_ui_kit::CheckStatus::Ok,
+        ),
+        Tone::Warn => solidcraft_ui_kit::check_status_line(
+            ui,
+            &kit_key,
+            &text,
+            solidcraft_ui_kit::CheckStatus::Warning,
+        ),
+        Tone::Error => solidcraft_ui_kit::check_status_line(
+            ui,
+            &kit_key,
+            &text,
+            solidcraft_ui_kit::CheckStatus::Error,
+        ),
+        Tone::Quiet => {
+            solidcraft_ui_kit::status_line(ui, &text, solidcraft_ui_kit::StatusTone::Dim)
+        }
     };
     if details.is_empty() {
         return None;
@@ -59,8 +83,16 @@ pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, tone: Tone, deta
         open = !open;
         ui.ctx().data_mut(|d| d.insert_temp(key, open));
     }
-    r.on_hover_text(if open { "hide the details" } else { "show the details" });
-    if open { banner_details(ui, key, details, links) } else { None }
+    r.on_hover_text(if open {
+        "hide the details"
+    } else {
+        "show the details"
+    });
+    if open {
+        banner_details(ui, key, details, links)
+    } else {
+        None
+    }
 }
 
 /// The key of a status banner's open flag (view state). The banner and the
@@ -74,12 +106,21 @@ pub fn banner_key(ui: &Ui, id: &str) -> egui::Id {
 /// The expanded detail list of a status banner, indented under `key`: a
 /// detail `i` with `links[i]` true reads as a link and a click on it
 /// returns `Some(i)`. The caller owns the open flag.
-pub fn banner_details(ui: &mut Ui, key: egui::Id, details: &[String], links: &[bool]) -> Option<usize> {
+pub fn banner_details(
+    ui: &mut Ui,
+    key: egui::Id,
+    details: &[String],
+    links: &[bool],
+) -> Option<usize> {
     let mut hit = None;
     ui.indent(key, |ui| {
         for (i, d) in details.iter().enumerate() {
             if links.get(i).copied().unwrap_or(false) {
-                let r = ui.add(Label::new(RichText::new(d).small().underline()).sense(egui::Sense::click()).wrap());
+                let r = ui.add(
+                    Label::new(RichText::new(d).small().underline())
+                        .sense(egui::Sense::click())
+                        .wrap(),
+                );
                 if r.on_hover_text("show this move in the viewport").clicked() {
                     hit = Some(i);
                 }
@@ -122,7 +163,8 @@ pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
 /// page widened its content (#5962).
 pub fn pane_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let room = super::pane_cut(ui);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(room), add).inner
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), add)
+        .inner
 }
 
 fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
@@ -149,7 +191,11 @@ fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
     // The working verbs wrap on a narrow pane; the destructive ones sit
     // apart on their own row, at the right.
     ui.horizontal_wrapped(|ui| {
-        for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind != ActionKind::Destructive) {
+        for (i, a) in actions
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind != ActionKind::Destructive)
+        {
             draw(ui, i, a, &mut clicked);
         }
     });
@@ -162,7 +208,11 @@ fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
     if actions.iter().any(|a| a.kind == ActionKind::Destructive) {
         let row = Vec2::new(ui.available_width(), ui.spacing().interact_size.y.max(24.0));
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-            for (i, a) in actions.iter().enumerate().filter(|(_, a)| a.kind == ActionKind::Destructive) {
+            for (i, a) in actions
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a.kind == ActionKind::Destructive)
+            {
                 draw(ui, i, a, &mut clicked);
             }
         });

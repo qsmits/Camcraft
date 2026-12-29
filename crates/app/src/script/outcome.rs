@@ -35,7 +35,11 @@ impl Env {
     }
 }
 
-pub(super) fn outcome(env: &Rc<RefCell<Env>>, result: Value, eval: Result<(), String>) -> ScriptOutcome {
+pub(super) fn outcome(
+    env: &Rc<RefCell<Env>>,
+    result: Value,
+    eval: Result<(), String>,
+) -> ScriptOutcome {
     let mut e = env.borrow_mut();
     let mut refusal = None;
     if let Err(text) = eval {
@@ -43,7 +47,9 @@ pub(super) fn outcome(env: &Rc<RefCell<Env>>, result: Value, eval: Result<(), St
         // dispatcher; the engine re-presenting it (decorated with the
         // Error: prefix and a place) is one event, not two.
         match e.errors.last() {
-            Some(last) if text.contains(last) => refusal = crate::mcp::refusal_json(last, &e.refused),
+            Some(last) if text.contains(last) => {
+                refusal = crate::mcp::refusal_json(last, &e.refused)
+            }
             _ => e.errors.insert(0, text),
         }
     }
@@ -51,5 +57,11 @@ pub(super) fn outcome(env: &Rc<RefCell<Env>>, result: Value, eval: Result<(), St
     let ok = errors.is_empty();
     let logs = std::mem::take(&mut e.logs);
     drop(e);
-    ScriptOutcome { ok, result, logs, errors, refusal }
+    ScriptOutcome {
+        ok,
+        result,
+        logs,
+        errors,
+        refusal,
+    }
 }

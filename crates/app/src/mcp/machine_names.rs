@@ -24,11 +24,18 @@ fn names_from(scan: &FolderScan) -> Vec<&'static str> {
 pub(super) fn unknown_refusal(builtin: &str) -> String {
     let scan = crate::posting::machine_scan();
     if let Some(problem) = scan.problem {
-        return format!("no built-in machine named '{builtin}' - machines folder unavailable: {problem}");
+        return format!(
+            "no built-in machine named '{builtin}' - machines folder unavailable: {problem}"
+        );
     }
     let available = names_from(&scan);
     if available.is_empty() {
-        return format!("no built-in machine named '{builtin}' - no shipped machine files were found in the machines folder");
+        return format!(
+            "no built-in machine named '{builtin}' - no shipped machine files were found in the machines folder"
+        );
     }
-    format!("no built-in machine named '{builtin}' - names: {}", available.join(", "))
+    format!(
+        "no built-in machine named '{builtin}' - names: {}",
+        available.join(", ")
+    )
 }

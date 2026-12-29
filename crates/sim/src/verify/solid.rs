@@ -32,7 +32,7 @@ use super::solid_index::SolidIndex;
 use super::thread_bore::ThreadBore;
 use super::types::Warning;
 use super::upright::is_upright;
-use super::warning::{unjudged, EnvelopeUnjudgedWhy};
+use super::warning::{EnvelopeUnjudgedWhy, unjudged};
 use crate::cl::{MoveKind, Toolpath, normalize_axis};
 use crate::geometry::{Point3, Triangle};
 
@@ -69,16 +69,33 @@ pub(super) const ARC_SAG: f64 = 0.002;
 pub(super) fn pieces(m: &crate::cl::Move, step: f64) -> Vec<(Point3, Point3, f64)> {
     match m.arc {
         None => vec![(m.from, m.to, 0.0)],
-        Some(arc) if arc.plane.is_xy() => m.segments3(ARC_SAG).into_iter().map(|(a, b)| (a, b, ARC_SAG)).collect(),
+        Some(arc) if arc.plane.is_xy() => m
+            .segments3(ARC_SAG)
+            .into_iter()
+            .map(|(a, b)| (a, b, ARC_SAG))
+            .collect(),
         Some(arc) => {
-            let len = arc.length(m.from, m.to).filter(|l| l.is_finite()).unwrap_or(0.0);
-            let n = if step > 0.0 { ((len / step).ceil() as usize).clamp(1, 4096) } else { 1 };
+            let len = arc
+                .length(m.from, m.to)
+                .filter(|l| l.is_finite())
+                .unwrap_or(0.0);
+            let n = if step > 0.0 {
+                ((len / step).ceil() as usize).clamp(1, 4096)
+            } else {
+                1
+            };
             let mut v = vec![(m.from, m.from, 0.0)];
             for k in 1..=n {
                 match arc.point_at(m.from, m.to, k as f64 / n as f64) {
                     Some(p) => v.push((p, p, 0.0)),
                     // Degenerate arc: its straight chords, swept exactly.
-                    None => return m.segments3(ARC_SAG).into_iter().map(|(a, b)| (a, b, ARC_SAG)).collect(),
+                    None => {
+                        return m
+                            .segments3(ARC_SAG)
+                            .into_iter()
+                            .map(|(a, b)| (a, b, ARC_SAG))
+                            .collect();
+                    }
                 }
             }
             v
@@ -89,7 +106,12 @@ pub(super) fn pieces(m: &crate::cl::Move, step: f64) -> Vec<(Point3, Point3, f64
 /// One warning per move whose assembly enters the solid, ascending. A
 /// mesh or tool that cannot be read honestly fails closed (#7156): an
 /// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass or a false gouge.
-pub fn solid_hits(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw) -> Vec<Warning> {
+pub fn solid_hits(
+    path: &Toolpath,
+    facets: &[Triangle],
+    cutter: &Cutter,
+    law: &SolidLaw,
+) -> Vec<Warning> {
     solid_hits_walled(path, facets, cutter, law, &[])
 }
 
@@ -97,7 +119,13 @@ pub fn solid_hits(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &S
 /// declares (in the path's frame), whose round walls' tessellation
 /// [`SolidLaw::hole_walls`] excuses. A hole axis that does not run along
 /// a move's tool axis excuses nothing on that move.
-pub fn solid_hits_walled(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw, walls: &[HoleAxis]) -> Vec<Warning> {
+pub fn solid_hits_walled(
+    path: &Toolpath,
+    facets: &[Triangle],
+    cutter: &Cutter,
+    law: &SolidLaw,
+    walls: &[HoleAxis],
+) -> Vec<Warning> {
     solid_hits_threaded(path, facets, cutter, law, walls, &[])
 }
 
@@ -112,7 +140,17 @@ pub fn solid_hits_threaded(
     walls: &[HoleAxis],
     bores: &[ThreadBore],
 ) -> Vec<Warning> {
-    judged(path, facets, cutter, law, Exemptions { walls, bores, ..Exemptions::none() })
+    judged(
+        path,
+        facets,
+        cutter,
+        law,
+        Exemptions {
+            walls,
+            bores,
+            ..Exemptions::none()
+        },
+    )
 }
 
 /// [`solid_hits`] for a pocket or slot with inside-corner relief zones (#2400).
@@ -123,7 +161,16 @@ pub fn solid_hits_relieved(
     law: &SolidLaw,
     reliefs: &[CornerReliefZone],
 ) -> Vec<Warning> {
-    judged(path, facets, cutter, law, Exemptions { reliefs, ..Exemptions::none() })
+    judged(
+        path,
+        facets,
+        cutter,
+        law,
+        Exemptions {
+            reliefs,
+            ..Exemptions::none()
+        },
+    )
 }
 
 /// The stack's half of the solid law, for a kind whose cutting edge
@@ -140,8 +187,22 @@ pub fn solid_hits_relieved(
 /// of it, and the column the edge rises through above its own top, so a
 /// part overhang the retract carries the assembly into is a
 /// `RapidInStock` on the lift. Fails closed as [`solid_hits`] does.
-pub fn stack_hits(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw) -> Vec<Warning> {
-    judged(path, facets, cutter, law, Exemptions { stack_only: true, ..Exemptions::none() })
+pub fn stack_hits(
+    path: &Toolpath,
+    facets: &[Triangle],
+    cutter: &Cutter,
+    law: &SolidLaw,
+) -> Vec<Warning> {
+    judged(
+        path,
+        facets,
+        cutter,
+        law,
+        Exemptions {
+            stack_only: true,
+            ..Exemptions::none()
+        },
+    )
 }
 
 /// Finished-part backstop for envelope paths, which do not take the
@@ -152,10 +213,26 @@ pub fn stack_hits(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &S
 /// stay with the envelope's own laws. `finish_tol` is the envelope's
 /// finish tolerance: the edge's budget on a rapid out of a cut.
 pub(super) fn envelope_rapid_hits(
-    path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw, finish_tol: Option<f64>,
+    path: &Toolpath,
+    facets: &[Triangle],
+    cutter: &Cutter,
+    law: &SolidLaw,
+    finish_tol: Option<f64>,
 ) -> Vec<Warning> {
-    let edge_out_of_cut = finish_tol.filter(|t| t.is_finite() && *t > 0.0).unwrap_or(0.0);
-    judged(path, facets, cutter, law, Exemptions { rapids_only: true, edge_out_of_cut, ..Exemptions::none() })
+    let edge_out_of_cut = finish_tol
+        .filter(|t| t.is_finite() && *t > 0.0)
+        .unwrap_or(0.0);
+    judged(
+        path,
+        facets,
+        cutter,
+        law,
+        Exemptions {
+            rapids_only: true,
+            edge_out_of_cut,
+            ..Exemptions::none()
+        },
+    )
 }
 
 /// Off-axis travel a straight lift up the tool axis may carry, mm: the
@@ -189,13 +266,26 @@ struct Exemptions<'a> {
 
 impl<'a> Exemptions<'a> {
     fn none() -> Self {
-        Self { walls: &[], bores: &[], reliefs: &[], stack_only: false, rapids_only: false, edge_out_of_cut: 0.0 }
+        Self {
+            walls: &[],
+            bores: &[],
+            reliefs: &[],
+            stack_only: false,
+            rapids_only: false,
+            edge_out_of_cut: 0.0,
+        }
     }
 }
 
 /// The one walk both readings share; `stack_only` leaves a cutting
 /// move's edge to its caller's own law.
-fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw, ex: Exemptions<'_>) -> Vec<Warning> {
+fn judged(
+    path: &Toolpath,
+    facets: &[Triangle],
+    cutter: &Cutter,
+    law: &SolidLaw,
+    ex: Exemptions<'_>,
+) -> Vec<Warning> {
     let walls = if law.hole_walls { ex.walls } else { &[] };
     let bores = ex.bores;
     let reliefs = ex.reliefs;
@@ -213,7 +303,11 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
         return Vec::new();
     }
     let atoms = cutter.atoms();
-    let allow = if law.allow.is_finite() { law.allow.max(0.0) } else { 0.0 };
+    let allow = if law.allow.is_finite() {
+        law.allow.max(0.0)
+    } else {
+        0.0
+    };
     let Some(mut index) = SolidIndex::build(facets) else {
         return unjudged(first_rapid.or(first_cut), EnvelopeUnjudgedWhy::ScanRefused);
     };
@@ -229,7 +323,10 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
     // #3370: a pilot band is steel too; its contact is no cut. It is its
     // own query, so no grant of the shank hides it, and no relief is its.
     let top = cutter.pilot_top();
-    let (pilot, rest): (Vec<_>, Vec<_>) = atoms.iter().copied().partition(|a| top > 0.0 && a.z1 <= top + 1e-9);
+    let (pilot, rest): (Vec<_>, Vec<_>) = atoms
+        .iter()
+        .copied()
+        .partition(|a| top > 0.0 && a.z1 <= top + 1e-9);
     let (edge, body): (Vec<_>, Vec<_>) = rest.into_iter().partition(|a| a.z0 < fl);
     let steel: [(&[Atom], &[CornerReliefZone]); 2] = [(&pilot, &[]), (&body, reliefs)];
     let cut: [(&[Atom], &[CornerReliefZone]); 1] = [(&edge, reliefs)];
@@ -253,7 +350,10 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             .and_then(|&(f, t)| midpose::change(f, t))
             .map(|(a, b)| midpose::intervals(m, a, b, reach, ARC_SAG))
             .unwrap_or_default();
-        let from_cut = i.checked_sub(1).and_then(|j| path.moves.get(j)).is_some_and(|c| c.kind != MoveKind::Rapid && c.to == m.from);
+        let from_cut = i
+            .checked_sub(1)
+            .and_then(|j| path.moves.get(j))
+            .is_some_and(|c| c.kind != MoveKind::Rapid && c.to == m.from);
         // #4684: an envelope rapid out of a cut, under the pose that
         // cut held, starts with the edge where the finish law left it:
         // on the model, by up to the finish tolerance. #4855: the edge
@@ -262,28 +362,65 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
         // deeper is ours; the shank and the holder keep the gouge
         // tolerance. Read only for a rapid judged below (no lift, no
         // fine-bore stop).
-        let edge_allow = if m.kind == MoveKind::Rapid && ex.rapids_only && from_cut && mid.is_empty()
-            && up_own_axis(m, axis).is_none() && !stopped.contains(&i)
+        let edge_allow = if m.kind == MoveKind::Rapid
+            && ex.rapids_only
+            && from_cut
+            && mid.is_empty()
+            && up_own_axis(m, axis).is_none()
+            && !stopped.contains(&i)
         {
-            engagement(&mut index, &Frame::new(m.from, axis), &edge, allow, ex.edge_out_of_cut)
+            engagement(
+                &mut index,
+                &Frame::new(m.from, axis),
+                &edge,
+                allow,
+                ex.edge_out_of_cut,
+            )
         } else {
             (allow, allow)
         };
         let grow_mid = if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        let mut hits = |sets: &[(&[Atom], &[CornerReliefZone])], (tip, allow): (f64, f64), cut_opening: bool| {
-            sets.iter().any(|&(set, reliefs)| !set.is_empty()
-                && (pieces(m, law.step).into_iter().any(|(a, b, grow)| {
-                    let fr = Frame::new(a, axis);
-                    index.hits_lo(&fr, fr.local(b), set, tip, allow, grow, &axes_in(&fr, walls), bores, cut_opening, reliefs)
-                }) || mid.iter().any(|iv| {
-                    // The interval's tip travel swept exactly under the
-                    // pose held at its midpoint: the pose's own turn
-                    // within the interval is the stated sampling limit
-                    // (STEP of far-end travel), the same as the fixture
-                    // laws' posed sweep.
-                    let fr = Frame::new(iv.p0, normalize_axis(iv.am).filter(|a| !is_upright(a)));
-                    index.hits_lo(&fr, fr.local(iv.p1), set, tip, allow, grow_mid, &axes_in(&fr, walls), bores, cut_opening, reliefs)
-                })))
+        let mut hits = |sets: &[(&[Atom], &[CornerReliefZone])],
+                        (tip, allow): (f64, f64),
+                        cut_opening: bool| {
+            sets.iter().any(|&(set, reliefs)| {
+                !set.is_empty()
+                    && (pieces(m, law.step).into_iter().any(|(a, b, grow)| {
+                        let fr = Frame::new(a, axis);
+                        index.hits_lo(
+                            &fr,
+                            fr.local(b),
+                            set,
+                            tip,
+                            allow,
+                            grow,
+                            &axes_in(&fr, walls),
+                            bores,
+                            cut_opening,
+                            reliefs,
+                        )
+                    }) || mid.iter().any(|iv| {
+                        // The interval's tip travel swept exactly under the
+                        // pose held at its midpoint: the pose's own turn
+                        // within the interval is the stated sampling limit
+                        // (STEP of far-end travel), the same as the fixture
+                        // laws' posed sweep.
+                        let fr =
+                            Frame::new(iv.p0, normalize_axis(iv.am).filter(|a| !is_upright(a)));
+                        index.hits_lo(
+                            &fr,
+                            fr.local(iv.p1),
+                            set,
+                            tip,
+                            allow,
+                            grow_mid,
+                            &axes_in(&fr, walls),
+                            bores,
+                            cut_opening,
+                            reliefs,
+                        )
+                    }))
+            })
         };
         if m.kind == MoveKind::Rapid {
             if stopped.contains(&i) {
@@ -302,7 +439,13 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             // upright, with a pose that does not turn along it.
             let lift = if ex.rapids_only {
                 up_own_axis(m, axis).filter(|_| mid.is_empty())
-            } else if stack_only && axis.is_none() && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z >= m.from.z {
+            } else if stack_only
+                && axis.is_none()
+                && m.arc.is_none()
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+                && m.to.z >= m.from.z
+            {
                 Some(m.to.z - m.from.z)
             } else {
                 None
@@ -311,7 +454,10 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                 // Out of the kerf that cut made: the edge's start pose is
                 // the caller's; everything the lift enters is ours.
                 let (fr, column) = (Frame::new(m.from, axis), rise(&edge, h));
-                if hits(&steel, (allow, allow), false) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[])) {
+                if hits(&steel, (allow, allow), false)
+                    || (!column.is_empty()
+                        && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[]))
+                {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
@@ -322,7 +468,12 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
         } else if !stack_only && hits(&cut, (allow, allow), m.arc.is_some()) {
             out.push(Warning::Gouge { at: i });
         } else if hits(&steel, (allow, allow), false) {
-            out.push(Warning::ShankHit { at: i, part: true, point: None, short_mm: 0.0 });
+            out.push(Warning::ShankHit {
+                at: i,
+                part: true,
+                point: None,
+                short_mm: 0.0,
+            });
         }
     }
     out
@@ -340,8 +491,15 @@ const ENGAGE_TOL: f64 = 1e-6;
 /// on a wall buys no dive into the floor, nor a tip's depth a step into
 /// a wall. An edge the start does not clear at `budget` keeps `budget`
 /// for both: judged as before (#4684), never more.
-fn engagement(index: &mut SolidIndex, fr: &Frame, edge: &[Atom], allow: f64, budget: f64) -> (f64, f64) {
-    let mut at = |tip: f64, a: f64| index.hits_lo(fr, [0.0; 3], edge, tip, a, 0.0, &[], &[], false, &[]);
+fn engagement(
+    index: &mut SolidIndex,
+    fr: &Frame,
+    edge: &[Atom],
+    allow: f64,
+    budget: f64,
+) -> (f64, f64) {
+    let mut at =
+        |tip: f64, a: f64| index.hits_lo(fr, [0.0; 3], edge, tip, a, 0.0, &[], &[], false, &[]);
     if budget <= allow {
         return (allow, allow);
     }
@@ -381,7 +539,13 @@ fn rise(edge: &[Atom], h: f64) -> Vec<Atom> {
     if edge.is_empty() || !(h > 0.0 && r > 0.0) {
         return Vec::new();
     }
-    vec![Atom { z0: top, z1: top + h, prof: Prof::Flat(r), cap: false, seat: false }]
+    vec![Atom {
+        z0: top,
+        z1: top + h,
+        prof: Prof::Flat(r),
+        cap: false,
+        seat: false,
+    }]
 }
 
 /// The holes' axes in `fr`'s XY: those running along its tool axis.
@@ -392,7 +556,11 @@ fn axes_in(fr: &Frame, walls: &[HoleAxis]) -> Vec<WallGrant> {
         .filter_map(|w| {
             let xy = fr.axis_xy(w.at, w.dir)?;
             let floor_z = fr.local(Point3::new(w.at.x, w.at.y, w.floor_z))[2];
-            Some(WallGrant { xy, radius: w.radius, floor_z })
+            Some(WallGrant {
+                xy,
+                radius: w.radius,
+                floor_z,
+            })
         })
         .collect()
 }

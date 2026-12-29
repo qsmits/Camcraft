@@ -6,7 +6,7 @@
 //! Gate map (#2431): covers camcraft_motion::finishing3d (raster_bridge, raster).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{parallel, Finish3DParams, FinishPattern, GapLink};
+use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink, parallel};
 use camcraft_motion::geometry::{Point3, Triangle};
 
 const R: f64 = 1.5; // a 3 mm ball
@@ -39,8 +39,19 @@ fn block(xs: &[f64], ys: &[f64], h: &dyn Fn(usize, usize) -> Option<f64>) -> Vec
         for i in 0..nx {
             let Some(z) = h(i, j) else { continue };
             let (x0, x1, y0, y1) = (xs[i], xs[i + 1], ys[j], ys[j + 1]);
-            quad(&mut f, [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)]);
-            quad(&mut f, [p3(x0, y0, 0.0), p3(x0, y1, 0.0), p3(x1, y1, 0.0), p3(x1, y0, 0.0)]);
+            quad(
+                &mut f,
+                [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)],
+            );
+            quad(
+                &mut f,
+                [
+                    p3(x0, y0, 0.0),
+                    p3(x0, y1, 0.0),
+                    p3(x1, y1, 0.0),
+                    p3(x1, y0, 0.0),
+                ],
+            );
             let (ii, jj) = (i as isize, j as isize);
             let sides = [
                 (at(ii - 1, jj), [p3(x0, y1, 0.0), p3(x0, y0, 0.0)]),
@@ -66,7 +77,9 @@ fn holed_plate(w: f64) -> Vec<Triangle> {
     let h = 0.5 * w;
     let xs = [0.0, 10.0 - h, 10.0 + h, 30.0 - h, 30.0 + h, 40.0];
     let ys = [0.0, 10.0 - h, 10.0 + h, 20.0];
-    block(&xs, &ys, &|i, j| (!(j == 1 && (i == 1 || i == 3))).then_some(TOP))
+    block(&xs, &ys, &|i, j| {
+        (!(j == 1 && (i == 1 || i == 3))).then_some(TOP)
+    })
 }
 
 /// A 2 mm through slot across the plate's full depth at x 19..21:
@@ -152,7 +165,11 @@ fn deepest_bite(t: &Toolpath, model: &[Triangle]) -> f64 {
     for m in t.moves.iter().filter(|m| matches!(m.kind, MoveKind::Feed)) {
         let len = (m.to - m.from).dot(m.to - m.from).sqrt();
         // An arc is judged at its ends only: its chord is not the path.
-        let n = if m.arc.is_some() { 1 } else { ((len / 0.05).ceil() as usize).max(1) };
+        let n = if m.arc.is_some() {
+            1
+        } else {
+            ((len / 0.05).ceil() as usize).max(1)
+        };
         for k in 0..=n {
             let s = k as f64 / n as f64;
             let q = p3(
@@ -160,7 +177,10 @@ fn deepest_bite(t: &Toolpath, model: &[Triangle]) -> f64 {
                 m.from.y + (m.to.y - m.from.y) * s,
                 m.from.z + (m.to.z - m.from.z) * s + R,
             );
-            let d = model.iter().map(|f| pt_tri(q, f)).fold(f64::INFINITY, f64::min);
+            let d = model
+                .iter()
+                .map(|f| pt_tri(q, f))
+                .fold(f64::INFINITY, f64::min);
             worst = worst.max(R - d);
         }
     }
@@ -194,12 +214,21 @@ fn a_hole_narrower_than_the_ball_is_crossed_without_a_pick() {
     let path = parallel(&plate, &fp()).expect("parallel");
     for cx in [10.0, 30.0] {
         let over = crossings(&path, (cx - 1.0, cx + 1.0), (9.0, 11.0), TOP);
-        assert!(over > 0, "hole at x {cx}: the raster must cross it in one feed at the top");
+        assert!(
+            over > 0,
+            "hole at x {cx}: the raster must cross it in one feed at the top"
+        );
         let near = picks(&path, (cx - 1.0 - R, cx + 1.0 + R), (9.0 - R, 11.0 + R));
-        assert_eq!(near, 0, "hole at x {cx}: no retract or plunge over the hole");
+        assert_eq!(
+            near, 0,
+            "hole at x {cx}: no retract or plunge over the hole"
+        );
     }
     let bite = deepest_bite(&path, &plate);
-    assert!(bite <= TOL, "the bridged path bites the real plate by {bite}");
+    assert!(
+        bite <= TOL,
+        "the bridged path bites the real plate by {bite}"
+    );
 }
 
 #[test]
@@ -207,10 +236,20 @@ fn an_open_slot_narrower_than_the_ball_is_crossed_without_a_pick() {
     let plate = slotted_plate();
     let path = parallel(&plate, &fp()).expect("parallel");
     let over = crossings(&path, (19.0, 21.0), (0.0, 20.0), TOP);
-    assert!(over > 10, "every row must cross the open slot, crossed {over}");
-    assert_eq!(picks(&path, (19.0 - R, 21.0 + R), (0.5, 19.5)), 0, "no pick at the slot");
+    assert!(
+        over > 10,
+        "every row must cross the open slot, crossed {over}"
+    );
+    assert_eq!(
+        picks(&path, (19.0 - R, 21.0 + R), (0.5, 19.5)),
+        0,
+        "no pick at the slot"
+    );
     let bite = deepest_bite(&path, &plate);
-    assert!(bite <= TOL, "the bridged path bites the real plate by {bite}");
+    assert!(
+        bite <= TOL,
+        "the bridged path bites the real plate by {bite}"
+    );
 }
 
 #[test]
@@ -220,9 +259,15 @@ fn a_lid_edge_a_hair_off_the_rim_is_crossed_without_a_pick() {
     let plate = stepped_plate(0.01);
     let path = parallel(&plate, &fp()).expect("parallel");
     let over = t_cross(&path);
-    assert!(over > 10, "every row must cross the step in one feed, crossed {over}");
+    assert!(
+        over > 10,
+        "every row must cross the step in one feed, crossed {over}"
+    );
     let bite = deepest_bite(&path, &plate);
-    assert!(bite <= TOL, "the bridged path bites the real plate by {bite}");
+    assert!(
+        bite <= TOL,
+        "the bridged path bites the real plate by {bite}"
+    );
 }
 
 /// Crossings of the 0.01 step at x 20 on the rows inside the plate.

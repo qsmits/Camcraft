@@ -7,10 +7,10 @@
 //! (`cl::Signal`), so one reader takes both. Behaviour from the LinuxCNC
 //! Plasma Primer (THC lock where the torch slows). Our own code.
 
-use super::js::Script;
 use super::PostError;
+use super::js::Script;
 use crate::cl::{PlasmaCut, Signal};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// The record's text: `THC OFF`, `SIGNAL ON MARK`, ...
@@ -79,7 +79,15 @@ impl SignalRec {
 #[must_use]
 pub fn signals_at(p: &PlasmaCut, mi: usize, end: bool) -> Vec<SignalRec> {
     let pick = |g: &&crate::cl::SignalSpan| if end { g.last == mi } else { g.first == mi };
-    let mut v: Vec<SignalRec> = p.signals.iter().filter(pick).map(|g| SignalRec { signal: g.signal.clone(), start: !end }).collect();
+    let mut v: Vec<SignalRec> = p
+        .signals
+        .iter()
+        .filter(pick)
+        .map(|g| SignalRec {
+            signal: g.signal.clone(),
+            start: !end,
+        })
+        .collect();
     if end {
         v.reverse();
     }

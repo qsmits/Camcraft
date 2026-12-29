@@ -22,7 +22,11 @@ const _: () = assert!(
 /// The newer of `prev` and the v104 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if CONTOUR_TAB_PROJECT_VERSION > prev { CONTOUR_TAB_PROJECT_VERSION } else { prev }
+    if CONTOUR_TAB_PROJECT_VERSION > prev {
+        CONTOUR_TAB_PROJECT_VERSION
+    } else {
+        prev
+    }
 }
 
 /// Does any 2D Contour of `entities` state a tab position?
@@ -36,7 +40,11 @@ pub(super) fn holds_tab_positions(entities: &[EntityDto]) -> bool {
 /// The version a save writes: `below` (the version of every other step),
 /// or v104 when a contour states a tab position.
 pub(super) fn written(below: u32, holds_tabs: bool) -> u32 {
-    if holds_tabs { below.max(CONTOUR_TAB_PROJECT_VERSION) } else { below }
+    if holds_tabs {
+        below.max(CONTOUR_TAB_PROJECT_VERSION)
+    } else {
+        below
+    }
 }
 
 /// The version a loaded file reads as: the v104 step adds `picks.tabs` to

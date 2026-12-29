@@ -25,13 +25,28 @@ pub struct DrillRow {
     pub feed_scale: f64,
 }
 
-const fn row(material: WorkMaterial, hss: (f64, f64), carbide: (f64, f64), feed_scale: f64) -> DrillRow {
-    DrillRow { material, hss, carbide, feed_scale }
+const fn row(
+    material: WorkMaterial,
+    hss: (f64, f64),
+    carbide: (f64, f64),
+    feed_scale: f64,
+) -> DrillRow {
+    DrillRow {
+        material,
+        hss,
+        carbide,
+        feed_scale,
+    }
 }
 
 /// The table, in `WorkMaterial::ALL` order (pinned by a test).
 pub const DRILL_TABLE: [DrillRow; 13] = [
-    row(WorkMaterial::Aluminium6061, (70.0, 110.0), (120.0, 200.0), 1.4),
+    row(
+        WorkMaterial::Aluminium6061,
+        (70.0, 110.0),
+        (120.0, 200.0),
+        1.4,
+    ),
     row(WorkMaterial::MildSteel, (20.0, 30.0), (60.0, 100.0), 1.0),
     row(WorkMaterial::Stainless304, (8.0, 14.0), (30.0, 50.0), 0.7),
     row(WorkMaterial::GreyCastIron, (18.0, 28.0), (60.0, 100.0), 1.0),
@@ -49,8 +64,16 @@ pub const DRILL_TABLE: [DrillRow; 13] = [
 /// The steel reference curve: feed per revolution (mm/rev) at a drill
 /// diameter (mm). Between two anchors the feed is linear; under the first
 /// anchor it falls linearly to zero, past the last it holds.
-const FEED_CURVE: [(f64, f64); 8] =
-    [(0.5, 0.005), (1.0, 0.012), (2.0, 0.025), (3.0, 0.04), (6.0, 0.07), (12.0, 0.12), (25.0, 0.20), (50.0, 0.28)];
+const FEED_CURVE: [(f64, f64); 8] = [
+    (0.5, 0.005),
+    (1.0, 0.012),
+    (2.0, 0.025),
+    (3.0, 0.04),
+    (6.0, 0.07),
+    (12.0, 0.12),
+    (25.0, 0.20),
+    (50.0, 0.28),
+];
 
 /// The share of a drill's feed a carbide drill takes: a solid carbide
 /// drill is stiffer but less forgiving of a heavy chip. Our own factor.

@@ -48,13 +48,19 @@ pub(crate) fn kind_name(kind: MoveKind) -> &'static str {
 /// (the heights key wins), gives no rows and no card.
 #[must_use]
 pub(crate) fn rows(state: &State) -> Vec<Row> {
-    if !crate::interact::height_planes(state).is_empty() || !crate::radial_view::heights(state).is_empty() {
+    if !crate::interact::height_planes(state).is_empty()
+        || !crate::radial_view::heights(state).is_empty()
+    {
         return Vec::new();
     }
     let pal = super::colorvision::palette_of(&state.session_prefs);
     crate::path_overlay::shown_move_kinds(state)
         .into_iter()
-        .map(|kind| Row { kind, rgb: crate::path_lines::move_colour(pal, kind, false, 1.0), name: kind_name(kind) })
+        .map(|kind| Row {
+            kind,
+            rgb: crate::path_lines::move_colour(pal, kind, false, 1.0),
+            name: kind_name(kind),
+        })
         .collect()
 }
 
@@ -102,16 +108,25 @@ pub(crate) fn paint(
     }
     let pal = super::theme::current();
     let ink = hk::card_ink(&pal);
-    let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
+    let lay =
+        |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
     let title = lay(title_text(), ink.title);
-    let names: Vec<_> = rows.iter().map(|r| lay(r.name.to_string(), ink.text)).collect();
+    let names: Vec<_> = rows
+        .iter()
+        .map(|r| lay(r.name.to_string(), ink.text))
+        .collect();
     let sizes: Vec<_> = names.iter().map(|n| n.size()).collect();
     let top = pane.top() + TOP_INSET;
     let card = card_rect(pane, top, title.size(), &sizes, cube, pill)?;
     let painter = ui.painter_at(pane);
     let radius = f32::from(pal.radius_window);
     painter.rect_filled(card, radius, ink.fill);
-    painter.rect_stroke(card, radius, egui::Stroke::new(1.0, ink.edge), egui::StrokeKind::Inside);
+    painter.rect_stroke(
+        card,
+        radius,
+        egui::Stroke::new(1.0, ink.edge),
+        egui::StrokeKind::Inside,
+    );
     let x = card.min.x + PAD;
     let mut y = card.min.y + PAD;
     let title_h = title.size().y;
@@ -125,7 +140,11 @@ pub(crate) fn paint(
         y += h + ROW_GAP;
     }
     // Hover only: the viewport under the card keeps its pointer.
-    let resp = ui.interact(card, ui.scope_id().with("viewport_move_key"), egui::Sense::hover());
+    let resp = ui.interact(
+        card,
+        ui.scope_id().with("viewport_move_key"),
+        egui::Sense::hover(),
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, KEY_LABEL));
     Some(card)
 }

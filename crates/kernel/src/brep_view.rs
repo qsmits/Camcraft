@@ -23,7 +23,12 @@ pub enum FaceKind {
     Cylinder { origin: P3, axis: P3, radius: f64 },
     /// A cone: `radius(v) = radius_at_origin + v tan(half_angle)`, with `v`
     /// measured from `origin` along `axis`.
-    Cone { origin: P3, axis: P3, radius_at_origin: f64, half_angle: f64 },
+    Cone {
+        origin: P3,
+        axis: P3,
+        radius_at_origin: f64,
+        half_angle: f64,
+    },
     /// A B-spline face (plain or rational): a flank candidate.
     Spline,
     /// Any other surface.
@@ -34,8 +39,19 @@ pub enum FaceKind {
 /// planes). A face whose frame is degenerate reads as `Other`.
 pub fn face_kind(surface: &Surface) -> FaceKind {
     let kind = match surface {
-        Surface::Plane { origin, u_axis, v_axis } => FaceKind::Plane { origin: *origin, normal: cross(*u_axis, *v_axis) },
-        Surface::PlaneThrough { origin, u_point, v_point } => FaceKind::Plane {
+        Surface::Plane {
+            origin,
+            u_axis,
+            v_axis,
+        } => FaceKind::Plane {
+            origin: *origin,
+            normal: cross(*u_axis, *v_axis),
+        },
+        Surface::PlaneThrough {
+            origin,
+            u_point,
+            v_point,
+        } => FaceKind::Plane {
             origin: *origin,
             normal: cross(sub(*u_point, *origin), sub(*v_point, *origin)),
         },
@@ -44,7 +60,11 @@ pub fn face_kind(surface: &Surface) -> FaceKind {
             axis: cross(frame.x_axis, frame.y_axis),
             radius: *radius,
         },
-        Surface::Cone { frame, radius_at_origin, half_angle } => FaceKind::Cone {
+        Surface::Cone {
+            frame,
+            radius_at_origin,
+            half_angle,
+        } => FaceKind::Cone {
             origin: frame.origin,
             axis: cross(frame.x_axis, frame.y_axis),
             radius_at_origin: *radius_at_origin,
@@ -78,7 +98,14 @@ pub enum EdgeKind {
     /// An arc of a circle: `center + radius (cos t x_axis + sin t y)` for t
     /// from `start` to `start + sweep` (radians, `0 < sweep <= 2 pi`), where
     /// `y = axis x x_axis`. A closed edge has `sweep = 2 pi`.
-    Circle { center: P3, axis: P3, x_axis: P3, radius: f64, start: f64, sweep: f64 },
+    Circle {
+        center: P3,
+        axis: P3,
+        x_axis: P3,
+        radius: f64,
+        start: f64,
+        sweep: f64,
+    },
     /// Any other curve (an ellipse, a spline, an intersection curve).
     Other,
     /// A line or circle that cannot be read with confidence: a degenerate
@@ -101,7 +128,13 @@ pub fn edge_kind(record: &Brep, edge: &Edge) -> EdgeKind {
         return EdgeKind::Unread;
     };
     let tol = edge.tolerance.max(v0.tolerance).max(v1.tolerance);
-    if !tol.is_finite() || !v0.point.iter().chain(v1.point.iter()).all(|c| c.is_finite()) {
+    if !tol.is_finite()
+        || !v0
+            .point
+            .iter()
+            .chain(v1.point.iter())
+            .all(|c| c.is_finite())
+    {
         return EdgeKind::Unread;
     }
     let tol = tol + READ_SLACK_MM;
@@ -109,7 +142,14 @@ pub fn edge_kind(record: &Brep, edge: &Edge) -> EdgeKind {
     let [t0, t1] = edge.interval;
     let own_parameter = edge.nurbs.is_none();
     match &edge.curve {
-        Curve::Line { start, end } => line(*start, *end, [v0.point, v1.point], closed, own_parameter.then_some([t0, t1]), tol),
+        Curve::Line { start, end } => line(
+            *start,
+            *end,
+            [v0.point, v1.point],
+            closed,
+            own_parameter.then_some([t0, t1]),
+            tol,
+        ),
         Curve::Circle { frame, radius } => circle(
             [frame.origin, frame.x_axis, frame.y_axis],
             *radius,
@@ -133,7 +173,14 @@ fn off_line(p: P3, a: P3, d: P3) -> f64 {
     norm(sub(v, scale(d, dot(v, d))))
 }
 
-fn line(start: P3, end: P3, ends: [P3; 2], closed: bool, interval: Option<[f64; 2]>, tol: f64) -> EdgeKind {
+fn line(
+    start: P3,
+    end: P3,
+    ends: [P3; 2],
+    closed: bool,
+    interval: Option<[f64; 2]>,
+    tol: f64,
+) -> EdgeKind {
     let d = sub(end, start);
     let len = norm(d);
     if closed || !len.is_finite() || len <= 1e-12 {
@@ -145,12 +192,21 @@ fn line(start: P3, end: P3, ends: [P3; 2], closed: bool, interval: Option<[f64; 
     }
     if let Some([t0, t1]) = interval {
         // `start + t (end - start)`: the interval ends sit at the vertices.
-        let at = |t: f64| [start[0] + t * (end[0] - start[0]), start[1] + t * (end[1] - start[1]), start[2] + t * (end[2] - start[2])];
+        let at = |t: f64| {
+            [
+                start[0] + t * (end[0] - start[0]),
+                start[1] + t * (end[1] - start[1]),
+                start[2] + t * (end[2] - start[2]),
+            ]
+        };
         if norm(sub(at(t0), ends[0])) > tol || norm(sub(at(t1), ends[1])) > tol {
             return EdgeKind::Unread;
         }
     }
-    EdgeKind::Line { start: ends[0], end: ends[1] }
+    EdgeKind::Line {
+        start: ends[0],
+        end: ends[1],
+    }
 }
 
 /// The angle of `p` about the circle `(c, x, y)` and whether `p` lies on it
@@ -169,10 +225,21 @@ fn turn_between(a: f64, b: f64) -> f64 {
     d.min(std::f64::consts::TAU - d)
 }
 
-fn circle(frame: [P3; 3], radius: f64, ends: [P3; 2], closed: bool, interval: Option<[f64; 2]>, tol: f64) -> EdgeKind {
+fn circle(
+    frame: [P3; 3],
+    radius: f64,
+    ends: [P3; 2],
+    closed: bool,
+    interval: Option<[f64; 2]>,
+    tol: f64,
+) -> EdgeKind {
     let [c, fx, fy] = frame;
     let (x, z) = (unit(fx), unit(cross(fx, fy)));
-    if !(radius.is_finite() && radius > tol) || norm(fx) <= 1e-12 || norm(z) <= 1e-12 || [x, z].iter().flatten().any(|v| !v.is_finite()) {
+    if !(radius.is_finite() && radius > tol)
+        || norm(fx) <= 1e-12
+        || norm(z) <= 1e-12
+        || [x, z].iter().flatten().any(|v| !v.is_finite())
+    {
         return EdgeKind::Unread;
     }
     let y = cross(z, x);
@@ -187,7 +254,10 @@ fn circle(frame: [P3; 3], radius: f64, ends: [P3; 2], closed: bool, interval: Op
         Some([t0, t1]) => {
             let s = t1 - t0;
             let tau = std::f64::consts::TAU;
-            if !(s > 0.0 && s <= tau + 1e-9) || turn_between(a0, t0) > turn_tol || turn_between(a1, t1) > turn_tol {
+            if !(s > 0.0 && s <= tau + 1e-9)
+                || turn_between(a0, t0) > turn_tol
+                || turn_between(a1, t1) > turn_tol
+            {
                 return EdgeKind::Unread;
             }
             if closed { tau } else { s.min(tau) }
@@ -198,7 +268,14 @@ fn circle(frame: [P3; 3], radius: f64, ends: [P3; 2], closed: bool, interval: Op
     if sweep.is_nan() || sweep <= 0.0 {
         return EdgeKind::Unread;
     }
-    EdgeKind::Circle { center: c, axis: z, x_axis: x, radius, start: a0, sweep }
+    EdgeKind::Circle {
+        center: c,
+        axis: z,
+        x_axis: x,
+        radius,
+        start: a0,
+        sweep,
+    }
 }
 
 /// One record edge as a face table keeps it.
@@ -230,13 +307,21 @@ pub struct RecordView {
 /// error, never read past the end. A face that no shell lists reads
 /// `forward = true`; the first shell that lists a face sets it.
 pub fn record_view(record: &Brep) -> Result<RecordView, String> {
-    let (nf, ne, nv) = (record.faces.len(), record.edges.len(), record.vertices.len());
+    let (nf, ne, nv) = (
+        record.faces.len(),
+        record.edges.len(),
+        record.vertices.len(),
+    );
     let mut forward: Vec<Option<bool>> = vec![None; nf];
     for shell in &record.shells {
         if let Shell::Faces { faces, .. } = shell {
             for of in faces {
-                let slot = usize::try_from(of.face).ok().and_then(|i| forward.get_mut(i));
-                let slot = slot.ok_or_else(|| format!("a shell lists face {}, the record has {nf}", of.face))?;
+                let slot = usize::try_from(of.face)
+                    .ok()
+                    .and_then(|i| forward.get_mut(i));
+                let slot = slot.ok_or_else(|| {
+                    format!("a shell lists face {}, the record has {nf}", of.face)
+                })?;
                 slot.get_or_insert(of.forward);
             }
         }
@@ -248,7 +333,10 @@ pub fn record_view(record: &Brep) -> Result<RecordView, String> {
             if let Loop::Edges { edges } = lp {
                 for oe in edges {
                     if !usize::try_from(oe.edge).is_ok_and(|i| i < ne) {
-                        return Err(format!("a face loop names edge {}, the record has {ne}", oe.edge));
+                        return Err(format!(
+                            "a face loop names edge {}, the record has {ne}",
+                            oe.edge
+                        ));
                     }
                     list.push(oe.edge);
                 }
@@ -260,14 +348,22 @@ pub fn record_view(record: &Brep) -> Result<RecordView, String> {
     }
     let mut edges = Vec::with_capacity(ne);
     for edge in &record.edges {
-        let ends = edge.vertices.map(|v| usize::try_from(v).ok().and_then(|i| record.vertices.get(i)).map(|p| p.point));
+        let ends = edge.vertices.map(|v| {
+            usize::try_from(v)
+                .ok()
+                .and_then(|i| record.vertices.get(i))
+                .map(|p| p.point)
+        });
         let [Some(a), Some(b)] = ends else {
             return Err(format!("an edge names a vertex past the record's {nv}"));
         };
         let mut faces: Vec<u32> = Vec::with_capacity(edge.uses.len());
         for u in &edge.uses {
             if !usize::try_from(u.face).is_ok_and(|i| i < nf) {
-                return Err(format!("an edge is used by face {}, the record has {nf}", u.face));
+                return Err(format!(
+                    "an edge is used by face {}, the record has {nf}",
+                    u.face
+                ));
             }
             faces.push(u.face);
         }

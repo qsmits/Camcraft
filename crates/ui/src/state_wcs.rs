@@ -35,13 +35,22 @@ impl State {
         if self.wcs_ui.flip_note.key.as_ref() != Some(&key) {
             let _span = crate::frame_cost::span("display/wcs.flip_refusal");
             let active = key.1.as_deref();
-            self.wcs_ui.flip_note.refusal = camcraft_app::setup_wcs_flip::of_setup(&self.world, active)
-                .iter().any(|f| *f).then(|| {
-                    camcraft_app::setup_wcs_flip::setup_problem(&self.world, active).or_else(|| {
-                        let ops = camcraft_app::setup_wcs_flip::setup_post_problems(&self.world, active);
-                        (!ops.is_empty()).then(|| ops.join("; "))
+            self.wcs_ui.flip_note.refusal =
+                camcraft_app::setup_wcs_flip::of_setup(&self.world, active)
+                    .iter()
+                    .any(|f| *f)
+                    .then(|| {
+                        camcraft_app::setup_wcs_flip::setup_problem(&self.world, active).or_else(
+                            || {
+                                let ops = camcraft_app::setup_wcs_flip::setup_post_problems(
+                                    &self.world,
+                                    active,
+                                );
+                                (!ops.is_empty()).then(|| ops.join("; "))
+                            },
+                        )
                     })
-                }).flatten();
+                    .flatten();
             self.wcs_ui.flip_note.key = Some(key);
             #[cfg(test)]
             {
@@ -54,7 +63,10 @@ impl State {
     fn wcs_placed_status(&mut self) {
         self.doc_version += 1;
         let active = camcraft_app::setup::active(&self.world);
-        *self.status = format!("{} origin set", camcraft_app::setup::wcs_label(&self.world, active.as_deref()));
+        *self.status = format!(
+            "{} origin set",
+            camcraft_app::setup::wcs_label(&self.world, active.as_deref())
+        );
     }
 
     pub(super) fn dispatch_set_wcs(&mut self, pos: [f64; 3], rpy_deg: [f64; 3]) {
@@ -63,7 +75,10 @@ impl State {
             Ok(rot) => rot,
             Err(err) => return self.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
         };
-        let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
+        let location = Location {
+            pos: Point3::new(pos[0], pos[1], pos[2]),
+            rot,
+        };
         match SetWcsOrigin::new(&self.world, location) {
             Ok(command) => {
                 self.history.execute(&self.world, command);
@@ -82,7 +97,10 @@ impl State {
             Err(err) => return self.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
         };
         let Some(cell) = camcraft_app::wcs_stock_anchor::cell(cell) else {
-            return self.refuse(ErrorScope::Setup, format!("WCS not set: {cell:?} is not a stock box point"));
+            return self.refuse(
+                ErrorScope::Setup,
+                format!("WCS not set: {cell:?} is not a stock box point"),
+            );
         };
         match SetWcsOrigin::on_stock_point(&self.world, None, cell, rot) {
             Ok(command) => {
@@ -97,14 +115,21 @@ impl State {
     /// #771 / #8281: the Setups page's origin placement (a picked vertex or
     /// a box point) as one `SetWcsOrigin::moved_for_setup`; a stock box
     /// point stores its anchor there.
-    pub(super) fn dispatch_place_setup_origin(&mut self, setup: &str, at: &camcraft_app::commands::OriginAt) {
+    pub(super) fn dispatch_place_setup_origin(
+        &mut self,
+        setup: &str,
+        at: &camcraft_app::commands::OriginAt,
+    ) {
         match SetWcsOrigin::moved_for_setup(&self.world, setup, at) {
             Ok(command) => {
                 let p = command.location().pos;
                 let label = camcraft_app::setup::wcs_label(&self.world, Some(setup));
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                *self.status = format!("{setup} {label} origin placed: {:.3} {:.3} {:.3} (rotation kept)", p.x, p.y, p.z);
+                *self.status = format!(
+                    "{setup} {label} origin placed: {:.3} {:.3} {:.3} (rotation kept)",
+                    p.x, p.y, p.z
+                );
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("origin not placed: {err}")),
         }

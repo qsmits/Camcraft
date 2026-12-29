@@ -135,9 +135,20 @@ impl ThreadBore {
         let band = (WALL_BAND_SHARE * circle).max(WALL_BAND);
         let on = |r: f64| (r - circle).abs() <= band;
         // A stated bore is known: its vertices stand on it.
-        let on_vertex = |r: f64| (r - circle).abs() <= if self.wall.is_some() { CHORD_CREDIT } else { band };
+        let on_vertex = |r: f64| {
+            (r - circle).abs()
+                <= if self.wall.is_some() {
+                    CHORD_CREDIT
+                } else {
+                    band
+                }
+        };
         let plan = self.plan_nearest(t);
-        let ons: Vec<f64> = [t.a, t.b, t.c].iter().map(|p| self.rho(*p)).filter(|r| on_vertex(*r)).collect();
+        let ons: Vec<f64> = [t.a, t.b, t.c]
+            .iter()
+            .map(|p| self.rho(*p))
+            .filter(|r| on_vertex(*r))
+            .collect();
         if ons.is_empty() || !on(plan) {
             return None;
         }
@@ -175,7 +186,11 @@ impl ThreadBore {
     /// middle, not its ends). Non-finite input reads as infinite, which no
     /// band holds.
     pub(super) fn plan_nearest(&self, t: &Triangle) -> f64 {
-        let (a, b, c) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
+        let (a, b, c) = (
+            Point2::new(t.a.x, t.a.y),
+            Point2::new(t.b.x, t.b.y),
+            Point2::new(t.c.x, t.c.y),
+        );
         let o = self.xy;
         let side = |u: Point2, v: Point2| (v.x - u.x) * (o.y - u.y) - (v.y - u.y) * (o.x - u.x);
         let (d0, d1, d2) = (side(a, b), side(b, c), side(c, a));
@@ -184,8 +199,14 @@ impl ThreadBore {
         if area != 0.0 && !mixed {
             return 0.0;
         }
-        let d2 = dist2_seg(o, a, b).min(dist2_seg(o, b, c)).min(dist2_seg(o, c, a));
-        if d2.is_finite() { d2.sqrt() } else { f64::INFINITY }
+        let d2 = dist2_seg(o, a, b)
+            .min(dist2_seg(o, b, c))
+            .min(dist2_seg(o, c, a));
+        if d2.is_finite() {
+            d2.sqrt()
+        } else {
+            f64::INFINITY
+        }
     }
 
     /// The wall `t` stands for, as the cap reads it: the radius of the
@@ -204,7 +225,9 @@ impl ThreadBore {
         if let Some(stated) = self.wall {
             return Some((self.wall_radius(t)? + self.minor - stated).min(self.minor));
         }
-        if let Some(nominal) = self.insert.filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor)
+        if let Some(nominal) = self
+            .insert
+            .filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor)
             && let Some(w) = self.wall_on(t, nominal)
         {
             return Some((w + self.minor - nominal).min(self.minor));
@@ -221,11 +244,20 @@ impl ThreadBore {
     }
 
     pub(super) fn valid(&self) -> bool {
-        self.xy.x.is_finite() && self.xy.y.is_finite() && self.minor.is_finite()
-            && self.minor > 0.0 && self.major.is_finite() && self.major >= self.minor
-            && self.top.is_finite() && self.exit.is_none_or(|e| e.is_finite() && e <= self.top)
-            && self.wall.is_none_or(|w| w.is_finite() && w >= self.minor && w < self.major)
-            && self.insert.is_none_or(|n| n.is_finite() && n > 0.0 && n <= self.minor)
+        self.xy.x.is_finite()
+            && self.xy.y.is_finite()
+            && self.minor.is_finite()
+            && self.minor > 0.0
+            && self.major.is_finite()
+            && self.major >= self.minor
+            && self.top.is_finite()
+            && self.exit.is_none_or(|e| e.is_finite() && e <= self.top)
+            && self
+                .wall
+                .is_none_or(|w| w.is_finite() && w >= self.minor && w < self.major)
+            && self
+                .insert
+                .is_none_or(|n| n.is_finite() && n > 0.0 && n <= self.minor)
     }
 
     pub(super) fn holds_opening(&self, p: Point3, q: Point3, rho: f64, allow: f64) -> bool {
@@ -235,7 +267,11 @@ impl ThreadBore {
     /// The circle the model draws this bore's wall on: a stated bore, else
     /// a declared wire insert's nominal (module doc), else the minor circle.
     pub(super) fn wall_circle(&self) -> f64 {
-        self.wall.or(self.insert.filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor)).unwrap_or(self.minor)
+        self.wall
+            .or(self
+                .insert
+                .filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor))
+            .unwrap_or(self.minor)
     }
 
     /// The mouth grant (#5260) for a facet the caller has already proved
@@ -246,9 +282,20 @@ impl ThreadBore {
     /// and the sweep stays inside the declared major circle. The face can
     /// carry such triangles in the crest's path with no vertex on the rim
     /// (a cosmetic thread circle imprinted on it, say).
-    pub(super) fn holds_mouth(&self, t: &Triangle, p: Point3, q: Point3, rho: f64, allow: f64) -> bool {
+    pub(super) fn holds_mouth(
+        &self,
+        t: &Triangle,
+        p: Point3,
+        q: Point3,
+        rho: f64,
+        allow: f64,
+    ) -> bool {
         let plan = self.plan_nearest(t);
-        let in_plane = |z: f64| [t.a, t.b, t.c].iter().all(|v| (v.z - z).abs() <= MOUTH_PLANE_TOL);
+        let in_plane = |z: f64| {
+            [t.a, t.b, t.c]
+                .iter()
+                .all(|v| (v.z - z).abs() <= MOUTH_PLANE_TOL)
+        };
         self.valid()
             && plan >= self.wall_circle()
             && plan <= self.major
@@ -259,9 +306,18 @@ impl ThreadBore {
 
 /// Whether the hit of an upright cutter disc of radius `rho`, swept
 /// between tips `p` and `q`, on facet `t` is a thread being cut.
-pub(super) fn excused(bores: &[ThreadBore], t: &Triangle, p: Point3, q: Point3, rho: f64, allow: f64) -> bool {
+pub(super) fn excused(
+    bores: &[ThreadBore],
+    t: &Triangle,
+    p: Point3,
+    q: Point3,
+    rho: f64,
+    allow: f64,
+) -> bool {
     bores.iter().any(|b| {
-        b.valid() && b.reach(t).is_some_and(|wall| b.holds(wall, p, q, rho, allow))
+        b.valid()
+            && b.reach(t)
+                .is_some_and(|wall| b.holds(wall, p, q, rho, allow))
     })
 }
 
@@ -270,12 +326,25 @@ mod tests {
     use super::*;
 
     fn bore(minor: f64) -> ThreadBore {
-        ThreadBore { xy: Point2::new(0.0, 0.0), minor, major: minor + 0.5413, top: 20.0, exit: None, opening_floor: None, wall: None, insert: None }
+        ThreadBore {
+            xy: Point2::new(0.0, 0.0),
+            minor,
+            major: minor + 0.5413,
+            top: 20.0,
+            exit: None,
+            opening_floor: None,
+            wall: None,
+            insert: None,
+        }
     }
 
     /// A vertical wall facet on the chord between plan points `a` and `b`.
     fn wall(a: (f64, f64), b: (f64, f64)) -> Triangle {
-        Triangle::new(Point3::new(a.0, a.1, 10.0), Point3::new(b.0, b.1, 10.0), Point3::new(b.0, b.1, 20.0))
+        Triangle::new(
+            Point3::new(a.0, a.1, 10.0),
+            Point3::new(b.0, b.1, 10.0),
+            Point3::new(b.0, b.1, 20.0),
+        )
     }
 
     fn on(r: f64, deg: f64) -> (f64, f64) {
@@ -287,28 +356,46 @@ mod tests {
         // A D-bore's flat from (3, 4) to (-3, 4): 1 mm inside r 5.
         assert_eq!(bore(5.0).wall_radius(&wall((3.0, 4.0), (-3.0, 4.0))), None);
         // An octagon's side on r 5 (4.62 at its middle).
-        assert_eq!(bore(5.0).wall_radius(&wall(on(5.0, 0.0), on(5.0, 45.0))), None);
+        assert_eq!(
+            bore(5.0).wall_radius(&wall(on(5.0, 0.0), on(5.0, 45.0))),
+            None
+        );
     }
 
     #[test]
     fn a_tessellated_round_wall_reads_its_circle_and_a_coarse_one_its_chord() {
         // 96 sides on r 15: an 8 um dip, credited whole.
-        let fine = bore(15.0).wall_radius(&wall(on(15.0, 0.0), on(15.0, 3.75))).unwrap_or(0.0);
+        let fine = bore(15.0)
+            .wall_radius(&wall(on(15.0, 0.0), on(15.0, 3.75)))
+            .unwrap_or(0.0);
         assert!((fine - 15.0).abs() < 1e-9, "{fine}");
         // 32 sides on r 15: a 72 um dip, still on the band, credited only
         // CHORD_CREDIT - graded near its chord, not at its corners.
-        let coarse = bore(15.0).wall_radius(&wall(on(15.0, 0.0), on(15.0, 11.25))).unwrap_or(f64::NAN);
+        let coarse = bore(15.0)
+            .wall_radius(&wall(on(15.0, 0.0), on(15.0, 11.25)))
+            .unwrap_or(f64::NAN);
         let chord = 15.0 * (11.25f64 / 2.0).to_radians().cos();
-        assert!((coarse - (chord + CHORD_CREDIT)).abs() < 1e-9, "{coarse} vs {chord}");
+        assert!(
+            (coarse - (chord + CHORD_CREDIT)).abs() < 1e-9,
+            "{coarse} vs {chord}"
+        );
     }
 
     #[test]
     fn a_step_reaching_inside_the_mouth_is_not_the_mouth() {
         // A top-level facet with one vertex on r 5 that reaches to r 3.
-        let t = Triangle::new(Point3::new(5.0, 0.0, 20.0), Point3::new(3.0, 1.0, 20.0), Point3::new(3.0, -1.0, 20.0));
+        let t = Triangle::new(
+            Point3::new(5.0, 0.0, 20.0),
+            Point3::new(3.0, 1.0, 20.0),
+            Point3::new(3.0, -1.0, 20.0),
+        );
         assert_eq!(bore(5.0).wall_radius(&t), None);
         // A mouth facet outside the circle still is.
-        let m = Triangle::new(Point3::new(5.0, 0.0, 20.0), Point3::new(9.0, 1.0, 20.0), Point3::new(9.0, -1.0, 20.0));
+        let m = Triangle::new(
+            Point3::new(5.0, 0.0, 20.0),
+            Point3::new(9.0, 1.0, 20.0),
+            Point3::new(9.0, -1.0, 20.0),
+        );
         assert!(bore(5.0).wall_radius(&m).is_some());
     }
 
@@ -320,12 +407,20 @@ mod tests {
     #[test]
     fn a_planar_mouth_facet_without_a_rim_vertex_needs_the_proved_mouth_grant() {
         let b = bore(5.0);
-        let up = |z| Triangle::new(
-            Point3::new(5.25, -0.1, z), Point3::new(6.0, 0.0, z), Point3::new(5.25, 0.1, z),
-        );
-        let down = |z| Triangle::new(
-            Point3::new(5.25, -0.1, z), Point3::new(5.25, 0.1, z), Point3::new(6.0, 0.0, z),
-        );
+        let up = |z| {
+            Triangle::new(
+                Point3::new(5.25, -0.1, z),
+                Point3::new(6.0, 0.0, z),
+                Point3::new(5.25, 0.1, z),
+            )
+        };
+        let down = |z| {
+            Triangle::new(
+                Point3::new(5.25, -0.1, z),
+                Point3::new(5.25, 0.1, z),
+                Point3::new(6.0, 0.0, z),
+            )
+        };
         let valid = Point3::new(2.5, 0.0, 19.0);
         let oversize = Point3::new(2.6, 0.0, 19.0);
         assert!(!excused(&[b], &up(20.0), valid, valid, 3.0, 0.01));
@@ -338,10 +433,17 @@ mod tests {
 
     #[test]
     fn a_through_hole_exit_face_is_excused_while_blind_and_shelves_are_not() {
-        let through = ThreadBore { exit: Some(10.0), ..bore(5.0) };
+        let through = ThreadBore {
+            exit: Some(10.0),
+            ..bore(5.0)
+        };
         let exit_facet = |z_rim: f64, z_out: f64| {
             let (a, b) = (on(5.0, 0.0), on(5.0, 3.75));
-            Triangle::new(Point3::new(a.0, a.1, z_rim), Point3::new(b.0, b.1, z_rim), Point3::new(9.0, 0.0, z_out))
+            Triangle::new(
+                Point3::new(a.0, a.1, z_rim),
+                Point3::new(b.0, b.1, z_rim),
+                Point3::new(9.0, 0.0, z_out),
+            )
         };
         let flat_exit = exit_facet(10.0, 10.0);
         // A blind hole has no exit face at z 10.
@@ -353,15 +455,46 @@ mod tests {
         assert_eq!(through.wall_radius(&exit_facet(15.0, 15.0)), None);
         assert_eq!(through.wall_radius(&exit_facet(9.0, 9.0)), None);
         // A step reaching inside the exit circle is never excused.
-        let inner = Triangle::new(Point3::new(5.0, 0.0, 10.0), Point3::new(3.0, 1.0, 10.0), Point3::new(3.0, -1.0, 10.0));
+        let inner = Triangle::new(
+            Point3::new(5.0, 0.0, 10.0),
+            Point3::new(3.0, 1.0, 10.0),
+            Point3::new(3.0, -1.0, 10.0),
+        );
         assert_eq!(through.wall_radius(&inner), None);
         // Inside the major cylinder on the exit face passes; past it convicts.
         let cut = Point3::new(2.5, 0.0, 9.5);
         assert!(excused(&[through], &flat_exit, cut, cut, 3.0, 0.01));
-        assert!(!excused(&[through], &flat_exit, Point3::new(2.6, 0.0, 9.5), Point3::new(2.6, 0.0, 9.5), 3.0, 0.01));
+        assert!(!excused(
+            &[through],
+            &flat_exit,
+            Point3::new(2.6, 0.0, 9.5),
+            Point3::new(2.6, 0.0, 9.5),
+            3.0,
+            0.01
+        ));
         // Non-finite or inverted exit fails closed.
-        assert!(!excused(&[ThreadBore { exit: Some(f64::NAN), ..through }], &flat_exit, cut, cut, 3.0, 0.01));
-        assert!(!excused(&[ThreadBore { exit: Some(21.0), ..through }], &flat_exit, cut, cut, 3.0, 0.01));
+        assert!(!excused(
+            &[ThreadBore {
+                exit: Some(f64::NAN),
+                ..through
+            }],
+            &flat_exit,
+            cut,
+            cut,
+            3.0,
+            0.01
+        ));
+        assert!(!excused(
+            &[ThreadBore {
+                exit: Some(21.0),
+                ..through
+            }],
+            &flat_exit,
+            cut,
+            cut,
+            3.0,
+            0.01
+        ));
     }
 }
 

@@ -14,8 +14,14 @@ fn fixture(swept: bool, rational: bool) -> Vec<u8> {
         spline
     };
     if swept {
-        text = text.replace("#85 = PLANE('', #86);", "#85 = SURFACE_OF_LINEAR_EXTRUSION('', #202, #128);");
-        text = text.replace("ENDSEC;\nEND-ISO", &format!("#202 = {spline};\nENDSEC;\nEND-ISO"));
+        text = text.replace(
+            "#85 = PLANE('', #86);",
+            "#85 = SURFACE_OF_LINEAR_EXTRUSION('', #202, #128);",
+        );
+        text = text.replace(
+            "ENDSEC;\nEND-ISO",
+            &format!("#202 = {spline};\nENDSEC;\nEND-ISO"),
+        );
     } else {
         text = text.replace("#110 = LINE('', #111, #112);", &format!("#110 = {spline};"));
     }
@@ -29,26 +35,41 @@ fn refusal(swept: bool, rational: bool) -> String {
         let result = import::parse_model(&fixture(swept, rational), Format::Step);
         let _ = tx.send(result);
     });
-    match rx.recv_timeout(Duration::from_secs(20)).expect("curve subdivision must finish within 20 seconds") {
+    match rx
+        .recv_timeout(Duration::from_secs(20))
+        .expect("curve subdivision must finish within 20 seconds")
+    {
         Err(error) => error.to_string(),
-        Ok(mesh) => panic!("a discontinuous curve must be refused, got {} facets", mesh.facets.len()),
+        Ok(mesh) => panic!(
+            "a discontinuous curve must be refused, got {} facets",
+            mesh.facets.len()
+        ),
     }
 }
 
 #[test]
 fn discontinuous_edge_curve_is_refused_by_name() {
     let error = refusal(false, false);
-    assert!(error.contains("edge") && error.contains("subdivision"), "{error}");
+    assert!(
+        error.contains("edge") && error.contains("subdivision"),
+        "{error}"
+    );
 }
 
 #[test]
 fn discontinuous_swept_curve_is_refused_by_name() {
     let error = refusal(true, false);
-    assert!(error.contains("swept") && error.contains("subdivision"), "{error}");
+    assert!(
+        error.contains("swept") && error.contains("subdivision"),
+        "{error}"
+    );
 }
 
 #[test]
 fn zero_weight_edge_curve_is_refused_by_name() {
     let error = refusal(false, true);
-    assert!(error.contains("edge") && error.contains("subdivision"), "{error}");
+    assert!(
+        error.contains("edge") && error.contains("subdivision"),
+        "{error}"
+    );
 }

@@ -54,7 +54,10 @@ fn clean_quit_records_saved_project_and_reopens_on_next_start() {
     let mut started = State::new();
     assert!(reopen::at_start(&mut started, &[], &dir));
     assert_eq!(started.project_path.as_deref(), Some(proj.as_path()));
-    assert!(dir.join(REOPENING_FILE).exists(), "the guard stays until a frame is presented");
+    assert!(
+        dir.join(REOPENING_FILE).exists(),
+        "the guard stays until a frame is presented"
+    );
     reopen::note_presented(&dir);
     assert!(!dir.join(REOPENING_FILE).exists());
 
@@ -129,7 +132,11 @@ fn missing_or_corrupt_file_skips_with_status_and_crash_guard_skips_once() {
     assert!(!reopen::at_start(&mut guarded, &[], &dir));
     assert_eq!(guarded.project_path, None);
     assert!(!dir.join(REOPENING_FILE).exists());
-    assert!(guarded.status.contains("skipped reopening"), "{}", guarded.status);
+    assert!(
+        guarded.status.contains("skipped reopening"),
+        "{}",
+        guarded.status
+    );
 
     let mut recovered = State::new();
     assert!(reopen::at_start(&mut recovered, &[], &dir));
@@ -190,10 +197,18 @@ fn a_non_canonical_path_reopens_that_file_and_a_relative_record_is_refused() {
     assert!(opened.is_absolute());
     reopen::note_presented(&dir);
 
-    std::fs::write(dir.join(crate::reopen::LAST_PROJECT_FILE), "{\"path\":\"job.camproj\"}").expect("plant");
+    std::fs::write(
+        dir.join(crate::reopen::LAST_PROJECT_FILE),
+        "{\"path\":\"job.camproj\"}",
+    )
+    .expect("plant");
     let mut refused = State::new();
     assert!(!reopen::at_start(&mut refused, &[], &dir));
     assert_eq!(refused.project_path, None);
-    assert!(refused.status.contains("not absolute"), "{}", refused.status);
+    assert!(
+        refused.status.contains("not absolute"),
+        "{}",
+        refused.status
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

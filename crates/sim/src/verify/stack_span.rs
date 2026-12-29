@@ -37,7 +37,7 @@
 //! (`crate::fixture`). Our own design; no vendor source consulted.
 
 use crate::cl::Move;
-use crate::fixture::{band_hits_box, FixtureBox};
+use crate::fixture::{FixtureBox, band_hits_box};
 use crate::tools::ToolGeom;
 use camcraft_tools::holder_profile::HolderStack;
 
@@ -72,7 +72,11 @@ pub(super) fn pieces(m: &Move, chord_tol: f64, floor: f64) -> Vec<Piece> {
         .enumerate()
         .map(|(j, (p, q))| {
             let (lo, hi) = bulge.z_span(j, p, q);
-            let finite = p.z.is_finite() && q.z.is_finite() && floor.is_finite() && lo.is_finite() && hi.is_finite();
+            let finite = p.z.is_finite()
+                && q.z.is_finite()
+                && floor.is_finite()
+                && lo.is_finite()
+                && hi.is_finite();
             Piece {
                 ax: p.x,
                 ay: p.y,
@@ -146,8 +150,17 @@ pub(super) fn upper_bands(
     spindle: Option<(f64, f64)>,
 ) -> Vec<(FixturePart, f64, f64, f64)> {
     // #852: the shank as swept - a drawn neck's bands, or the cylinder.
-    let mut out: Vec<_> = holder.shank_bands(tool).iter().map(|b| (FixturePart::Shank, b.above, b.r, b.len)).collect();
-    out.extend(holder.bands.iter().map(|b| (FixturePart::Holder, b.above, b.r, b.len)));
+    let mut out: Vec<_> = holder
+        .shank_bands(tool)
+        .iter()
+        .map(|b| (FixturePart::Shank, b.above, b.r, b.len))
+        .collect();
+    out.extend(
+        holder
+            .bands
+            .iter()
+            .map(|b| (FixturePart::Holder, b.above, b.r, b.len)),
+    );
     if let Some((sr, sl)) = spindle {
         out.push((FixturePart::Spindle, holder.top, sr, sl));
     }

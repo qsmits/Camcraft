@@ -35,7 +35,11 @@ pub fn arm(state: &mut State, setup: &str) {
     match state.origin_pick.as_mut().filter(|d| d.setup == setup) {
         Some(d) => d.picking = true,
         None => {
-            state.origin_pick = Some(OriginPick { setup: setup.to_owned(), pick: None, picking: true });
+            state.origin_pick = Some(OriginPick {
+                setup: setup.to_owned(),
+                pick: None,
+                picking: true,
+            });
         }
     }
     state.geo_pick = GeoPick::Vertex;
@@ -64,7 +68,9 @@ pub fn collecting(state: &State) -> bool {
 /// earlier one; anything else is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    let Some(draft) = state.origin_pick.as_mut().filter(|d| d.picking) else { return };
+    let Some(draft) = state.origin_pick.as_mut().filter(|d| d.picking) else {
+        return;
+    };
     let setup = draft.setup.clone();
     *state.status = match &pick.feature {
         FeatureSel::Vertex(_) => {
@@ -77,8 +83,8 @@ pub fn take(state: &mut State, pick: GeoSel) {
         FeatureSel::Chain(_) => format!(
             "{setup}: {what} is an edge - an origin point takes a vertex (or use a box reading)"
         ),
-        FeatureSel::Patch(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => format!(
-            "{setup}: {what} is not a vertex - an origin point takes a vertex"
-        ),
+        FeatureSel::Patch(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            format!("{setup}: {what} is not a vertex - an origin point takes a vertex")
+        }
     };
 }

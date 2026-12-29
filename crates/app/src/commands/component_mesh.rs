@@ -54,28 +54,51 @@ impl ComponentMeshFile {
     /// byte budget of one component body (checked before it is read).
     pub fn read(path: &Path) -> Result<Self, String> {
         let shown = path.display();
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-        let format = MeshFormat::from_extension(ext)
-            .ok_or_else(|| format!("'{shown}' is not a STEP, STL or OBJ file (by its extension)"))?;
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        let format = MeshFormat::from_extension(ext).ok_or_else(|| {
+            format!("'{shown}' is not a STEP, STL or OBJ file (by its extension)")
+        })?;
         let file = std::fs::File::open(path).map_err(|e| format!("cannot read '{shown}': {e}"))?;
         let cap = u64::try_from(MAX_BODY_FILE_BYTES).unwrap_or(u64::MAX);
-        let too_big = || format!("'{shown}' has more than the {MAX_BODY_FILE_BYTES} bytes of a component body");
-        if file.metadata().map_err(|e| format!("cannot read '{shown}': {e}"))?.len() > cap {
+        let too_big = || {
+            format!("'{shown}' has more than the {MAX_BODY_FILE_BYTES} bytes of a component body")
+        };
+        if file
+            .metadata()
+            .map_err(|e| format!("cannot read '{shown}': {e}"))?
+            .len()
+            > cap
+        {
             return Err(too_big());
         }
         let mut bytes = Vec::new();
-        file.take(cap.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("cannot read '{shown}': {e}"))?;
+        file.take(cap.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("cannot read '{shown}': {e}"))?;
         if bytes.len() > MAX_BODY_FILE_BYTES {
             return Err(too_big());
         }
-        let source = path.file_name().map_or_else(|| shown.to_string(), |n| n.to_string_lossy().into_owned());
-        Ok(Self { source, format, bytes })
+        let source = path
+            .file_name()
+            .map_or_else(|| shown.to_string(), |n| n.to_string_lossy().into_owned());
+        Ok(Self {
+            source,
+            format,
+            bytes,
+        })
     }
 }
 
 /// The mesh record of `held` when its body stays `geometry` and
 /// `lathe_body`; none when an edit replaced the body it names.
-pub(crate) fn kept(held: &DocumentComponent, geometry: &ComponentGeometry, lathe_body: Option<&LatheBody>) -> Option<ComponentMesh> {
+pub(crate) fn kept(
+    held: &DocumentComponent,
+    geometry: &ComponentGeometry,
+    lathe_body: Option<&LatheBody>,
+) -> Option<ComponentMesh> {
     let same = held.geometry == *geometry && held.lathe_body.as_ref() == lathe_body;
     if same { held.mesh.clone() } else { None }
 }
@@ -99,9 +122,15 @@ impl SetComponentMesh {
     ) -> Result<Self, CommandError> {
         let id = id.trim();
         let Some(held) = ta::component(world, id) else {
-            return Err(CommandError::Invalid(format!("the document holds no tool component '{id}'")));
+            return Err(CommandError::Invalid(format!(
+                "the document holds no tool component '{id}'"
+            )));
         };
-        let refused = |why: String| CommandError::Invalid(format!("the mesh body of tool component '{id}' is refused: {why}"));
+        let refused = |why: String| {
+            CommandError::Invalid(format!(
+                "the mesh body of tool component '{id}' is refused: {why}"
+            ))
+        };
         let mut stored: Vec<(String, Frame)> = Vec::with_capacity(frames.len());
         for (name, f) in frames {
             let name = name.trim().to_ascii_uppercase();
@@ -113,16 +142,22 @@ impl SetComponentMesh {
             }
             stored.push((name, f));
         }
-        let mut body = MeshBody::read(file.format, &file.bytes).map_err(|e| refused(e.to_string()))?;
+        let mut body =
+            MeshBody::read(file.format, &file.bytes).map_err(|e| refused(e.to_string()))?;
         if !stored.is_empty() {
-            body = body.with_frames(stored.clone()).map_err(|e| refused(e.to_string()))?;
+            body = body
+                .with_frames(stored.clone())
+                .map_err(|e| refused(e.to_string()))?;
         }
         let (mut geometry, lathe_body) = match judge {
             MeshJudge::Spindle => {
-                let g = body.spindle_geometry().map_err(|e| refused(e.to_string()))?;
+                let g = body
+                    .spindle_geometry()
+                    .map_err(|e| refused(e.to_string()))?;
                 // #4390: a holder's body is never smaller than the steel it
                 // clamps, from its nose face to its gauge line.
-                g.holder_steel(held.component.kind(), ADAPTIVE_PORT).map_err(|e| refused(e.to_string()))?;
+                g.holder_steel(held.component.kind(), ADAPTIVE_PORT)
+                    .map_err(|e| refused(e.to_string()))?;
                 (g, None)
             }
             MeshJudge::Lathe => {
@@ -131,16 +166,25 @@ impl SetComponentMesh {
             }
         };
         for (port, _) in held.geometry.ports() {
-            let Some(depth) = held.geometry.stop(port) else { continue };
+            let Some(depth) = held.geometry.stop(port) else {
+                continue;
+            };
             if !geometry.ports().iter().any(|(p, _)| p == port) {
-                return Err(refused(format!("the mesh has no port '{port}' for the row's bore stop")));
+                return Err(refused(format!(
+                    "the mesh has no port '{port}' for the row's bore stop"
+                )));
             }
-            geometry = geometry.with_stop(port, depth).map_err(|e| refused(e.to_string()))?;
+            geometry = geometry
+                .with_stop(port, depth)
+                .map_err(|e| refused(e.to_string()))?;
         }
         let row = DocumentComponent {
             geometry,
             lathe_body,
-            mesh: Some(ComponentMesh { source: file.source.clone(), frames: stored }),
+            mesh: Some(ComponentMesh {
+                source: file.source.clone(),
+                frames: stored,
+            }),
             ..held
         };
         EditDocumentComponent::with_row(world, row).map(Self)

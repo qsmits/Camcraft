@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use camcraft_app::commands::{Command, UpdateModel};
 use camcraft_app::geometry::import::{self, Format};
-use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::world::new_world;
 
@@ -20,7 +20,10 @@ fn tmp_stl(tag: &str, bytes: &[u8]) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-large-models-{}-{tag}-{n}.stl", std::process::id()));
+    p.push(format!(
+        "camcraft-large-models-{}-{tag}-{n}.stl",
+        std::process::id()
+    ));
     std::fs::write(&p, bytes).expect("temp file writes");
     p
 }
@@ -77,7 +80,12 @@ fn ascii_two_facets() -> String {
     format!(
         "solid t\nfacet normal 0 0 1\nouter loop\nvertex {}\nvertex {}\nvertex {}\nendloop\nendfacet\n\
          facet normal 1 0 0\nouter loop\nvertex {}\nvertex {}\nvertex {}\nendloop\nendfacet\nendsolid t\n",
-        p(o), p(x), p(y), p(o), p(y), p(z)
+        p(o),
+        p(x),
+        p(y),
+        p(o),
+        p(y),
+        p(z)
     )
 }
 
@@ -114,10 +122,7 @@ fn stream_and_buffer_agree_on_every_flavor() {
     agree("bin2-solid", &binary_stl(&SOLID80, 2, &[rec_ok, rec_ok]));
     let ascii = ascii_two_facets();
     agree("ascii", ascii.as_bytes());
-    agree(
-        "ascii-no-end",
-        ascii.replace("endsolid t\n", "").as_bytes(),
-    );
+    agree("ascii-no-end", ascii.replace("endsolid t\n", "").as_bytes());
 
     // Refusals: empty, short, size-law, caps.
     agree("empty", b"");
@@ -195,7 +200,10 @@ fn history_holds_the_mesh_by_refcount_not_by_copy() {
 
     cmd.apply(&world);
     let now = model::facets_of(&world, &m).unwrap();
-    assert!(std::sync::Arc::ptr_eq(&now, &handle), "apply installs the new mesh");
+    assert!(
+        std::sync::Arc::ptr_eq(&now, &handle),
+        "apply installs the new mesh"
+    );
     // handle + now + cmd.mesh + entity: four owners, ONE 12-facet
     // allocation - the Vec world would have memcpy'd it twice by here.
     assert_eq!(
@@ -245,9 +253,7 @@ fn ten_million_facets_stream_under_the_wall() {
     let read = t1.elapsed();
     std::fs::remove_file(&path).ok();
     assert_eq!(mesh.facets.len(), N as usize);
-    println!(
-        "M5.3 E wall: wrote {N} facets in {wrote:?}, streamed them back in {read:?}"
-    );
+    println!("M5.3 E wall: wrote {N} facets in {wrote:?}, streamed them back in {read:?}");
     // Generous: this is the debug-lane budget blown up 5x, so a release
     // run failing it means the stream regressed, not that the disk lied.
     assert!(read.as_secs_f64() < 60.0, "streaming import took {read:?}");

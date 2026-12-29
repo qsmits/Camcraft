@@ -14,7 +14,7 @@
 //! flat or ball tip is no point to centre a drill on. The dimple stays
 //! inside the cone: deeper, the full diameter would plunge.
 
-use super::hole::{CycleChoice, AUTO_TOL};
+use super::hole::{AUTO_TOL, CycleChoice};
 use crate::cl::CycleKind;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -34,7 +34,12 @@ pub fn spots(choice: CycleChoice, tool: ToolKind) -> bool {
 /// The chamfer mill's hole law (#5776) on one hole: `kind` is the cycle
 /// it runs and `depth` its plunge into material. `Ok` for any other
 /// tool kind. `at` is the hole's mouth; the refusal names it.
-pub(super) fn cone_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3) -> Result<(), GenError> {
+pub(super) fn cone_refusal(
+    tool: &Tool,
+    kind: CycleKind,
+    depth: f64,
+    at: Point3,
+) -> Result<(), GenError> {
     if tool.kind != ToolKind::Taper {
         return Ok(());
     }
@@ -62,7 +67,10 @@ pub(super) fn cone_refusal(tool: &Tool, kind: CycleKind, depth: f64, at: Point3)
     let tan_half = (a.to_radians() * 0.5).tan();
     let cone = tool.diameter * 0.5 / tan_half;
     if !(a > 0.0 && a < 180.0 && cone.is_finite() && cone > 0.0) {
-        return Err(GenError::invalid_at(format!("a chamfer mill with a {a} degree cone cannot spot the hole at ({x}, {y})"), at));
+        return Err(GenError::invalid_at(
+            format!("a chamfer mill with a {a} degree cone cannot spot the hole at ({x}, {y})"),
+            at,
+        ));
     }
     if depth > cone + AUTO_TOL {
         let (depth, cone) = (mm(depth), mm(cone));

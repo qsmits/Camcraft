@@ -26,8 +26,8 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{rotary_flow_ladder, rotary_flow_levels};
 
 use crate::fixture::*;
-use crate::stepdown::{blank, ladder, oval_pair, oval_tube, quiet, tool, LEAVE};
-use crate::stepdown_groove::{grooved, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
+use crate::stepdown::{LEAVE, blank, ladder, oval_pair, oval_tube, quiet, tool};
+use crate::stepdown_groove::{BLANK_R as GROOVE_BLANK_R, R as GROOVE_R, grooved};
 
 /// A hex bar: the open 6-sided prism of corner radius 10 (flats 8.66
 /// off the axis) about world Z.
@@ -63,7 +63,15 @@ struct Case {
 
 fn cases() -> Vec<Case> {
     vec![
-        Case { name: "oval", chains: oval_pair(), part: oval_tube(), blank: blank(), ball_d: tool().diameter, stepover: 1.0, leave: LEAVE },
+        Case {
+            name: "oval",
+            chains: oval_pair(),
+            part: oval_tube(),
+            blank: blank(),
+            ball_d: tool().diameter,
+            stepover: 1.0,
+            leave: LEAVE,
+        },
         Case {
             name: "groove",
             chains: vec![ring(96, 10.0, -4.0), ring(96, 10.0, 4.0)],
@@ -91,11 +99,8 @@ fn cases() -> Vec<Case> {
 /// spellings of the moves, so it pinned one host only; the counts do
 /// not read float bits, and the audit's macOS arm64 run matched them
 /// on the oval fixture.
-const BEFORE: [(&str, usize, usize); 3] = [
-    ("oval", 3223, 8),
-    ("groove", 4859, 7),
-    ("hex bar", 2623, 6),
-];
+const BEFORE: [(&str, usize, usize); 3] =
+    [("oval", 3223, 8), ("groove", 4859, 7), ("hex bar", 2623, 6)];
 
 #[test]
 fn the_stepdown_program_keeps_the_per_level_plan_shape() {
@@ -103,15 +108,33 @@ fn the_stepdown_program_keeps_the_per_level_plan_shape() {
         assert_eq!(c.name, name);
         let t = ball(c.ball_d);
         let q = params(&t, Some(c.stepover));
-        let path = rotary_flow_ladder(&c.chains, &c.part, Some(&c.blank), &stated_axis(), &q, &quiet(), c.leave, &ladder())
-            .unwrap_or_else(|e| panic!("{name}: the ladder plans: {e:?}"));
+        let path = rotary_flow_ladder(
+            &c.chains,
+            &c.part,
+            Some(&c.blank),
+            &stated_axis(),
+            &q,
+            &quiet(),
+            c.leave,
+            &ladder(),
+        )
+        .unwrap_or_else(|e| panic!("{name}: the ladder plans: {e:?}"));
         // #7574: an open blank mesh (these fixtures' are) adds one note
         // (its air is read against the enclosing cylinder, as before); the
         // moves are the same.
-        let fallback = path.notes.iter().filter(|n| n.contains("the stock is not a closed mesh")).count();
+        let fallback = path
+            .notes
+            .iter()
+            .filter(|n| n.contains("the stock is not a closed mesh"))
+            .count();
         assert!(fallback <= 1, "{name}: {:?}", path.notes);
         let got = (path.moves.len(), path.notes.len() - fallback);
-        assert_eq!(got, (moves, notes), "{name}: the program moved off the per-level plan ({got:?}): {:?}", path.notes);
+        assert_eq!(
+            got,
+            (moves, notes),
+            "{name}: the program moved off the per-level plan ({got:?}): {:?}",
+            path.notes
+        );
     }
 }
 
@@ -122,9 +145,22 @@ fn the_ladder_plans_its_pattern_once() {
     for (c, levels) in cases().into_iter().zip([5usize, 5, 3]) {
         let t = ball(c.ball_d);
         let q = params(&t, Some(c.stepover));
-        let lv = rotary_flow_levels(&c.chains, &c.part, Some(&c.blank), &stated_axis(), &q, &quiet(), c.leave, &ladder())
-            .unwrap_or_else(|e| panic!("{}: the levels plan: {e:?}", c.name));
+        let lv = rotary_flow_levels(
+            &c.chains,
+            &c.part,
+            Some(&c.blank),
+            &stated_axis(),
+            &q,
+            &quiet(),
+            c.leave,
+            &ladder(),
+        )
+        .unwrap_or_else(|e| panic!("{}: the levels plan: {e:?}", c.name));
         assert_eq!(lv.cut.len(), levels, "{}: {:?}", c.name, lv.notes);
-        assert_eq!(lv.plans, 1, "{}: {} levels planned the pattern {} times", c.name, levels, lv.plans);
+        assert_eq!(
+            lv.plans, 1,
+            "{}: {} levels planned the pattern {} times",
+            c.name, levels, lv.plans
+        );
     }
 }

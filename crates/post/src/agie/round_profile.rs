@@ -59,7 +59,10 @@ pub(super) fn prepare<'a>(
     }
     let setup = contour::punch_setup(job, program, crate::agie_setup::Quality::Ccb030)?;
     if setup.height_um != HEIGHT_UM {
-        return Err("The native DXF circle or racetrack punch requires the qualified 20 mm stock height".into());
+        return Err(
+            "The native DXF circle or racetrack punch requires the qualified 20 mm stock height"
+                .into(),
+        );
     }
     let [rough_um, ..] = qn2_offsets_um(HEIGHT_UM)
         .ok_or("The QN2 recipe has no measured offset for this stock thickness")?;
@@ -75,12 +78,16 @@ pub(super) fn prepare<'a>(
         .start
         .ok_or("The DXF punch requires a predrilled 2 mm threading hole")?;
     let hole = point(start[0], start[1])?;
-    let lo = [contour::quantize(job.stock_min[0])?, contour::quantize(job.stock_min[1])?];
-    let hi = [contour::quantize(job.stock_max[0])?, contour::quantize(job.stock_max[1])?];
+    let lo = [
+        contour::quantize(job.stock_min[0])?,
+        contour::quantize(job.stock_min[1])?,
+    ];
+    let hi = [
+        contour::quantize(job.stock_max[0])?,
+        contour::quantize(job.stock_max[1])?,
+    ];
     // The arc extrema: the box of the two cap circles.
-    if (0..2).any(|i| {
-        a[i].min(b[i]) - r - margin < lo[i] || a[i].max(b[i]) + r + margin > hi[i]
-    }) {
+    if (0..2).any(|i| a[i].min(b[i]) - r - margin < lo[i] || a[i].max(b[i]) + r + margin > hi[i]) {
         return Err("The native DXF punch, its rough pass and the wire need at least 0.4 mm of stock beyond the arc extrema".into());
     }
     let blocks = match shape.spine {
@@ -89,7 +96,10 @@ pub(super) fn prepare<'a>(
     };
     for (i, block) in blocks.iter().enumerate() {
         let Some(c) = block.center else { continue };
-        let from = i.checked_sub(1).map(|j| blocks[j].end).ok_or("The ISO cannot start with an arc")?;
+        let from = i
+            .checked_sub(1)
+            .map(|j| blocks[j].end)
+            .ok_or("The ISO cannot start with an arc")?;
         let r2 = |p: Point| i128::from(p[0] - c[0]).pow(2) + i128::from(p[1] - c[1]).pow(2);
         if r2(from) != r2(block.end) || r2(from) != i128::from(r).pow(2) {
             return Err("The native arc radii must be exact at both ends".into());
@@ -109,7 +119,10 @@ fn circle(c: Point, r: i64, hole: Point) -> Result<Vec<ArcBlock>, String> {
     } else if hole[0] == c[0] {
         1
     } else {
-        return Err("Place the threading hole on an exact horizontal or vertical radius of the circle".into());
+        return Err(
+            "Place the threading hole on an exact horizontal or vertical radius of the circle"
+                .into(),
+        );
     };
     let radial = hole[axis] - c[axis];
     if radial.abs() < r + LEAD {
@@ -144,7 +157,11 @@ fn racetrack(a: Point, b: Point, r: i64, hole: Point) -> Result<Vec<ArcBlock>, S
         if along < LEAD || length - along < LEAD || outside < LEAD {
             continue;
         }
-        let seam = if dx == 0 { [first[0], hole[1]] } else { [hole[0], first[1]] };
+        let seam = if dx == 0 {
+            [first[0], hole[1]]
+        } else {
+            [hole[0], first[1]]
+        };
         // The lead is perpendicular to a supporting line of the convex
         // racetrack, so all of the punch is on the inner side of it.
         return Ok(vec![
@@ -214,5 +231,8 @@ pub(super) fn files(job: &AgieJob, shape: &WireProfile, program: &str) -> Result
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(JobFiles { files, controller_review: setup.controller_review })
+    Ok(JobFiles {
+        files,
+        controller_review: setup.controller_review,
+    })
 }

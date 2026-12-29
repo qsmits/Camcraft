@@ -18,7 +18,7 @@ use crate::undercut;
 
 #[path = "meridian_atoms.rs"]
 mod atoms;
-pub use atoms::{AtomShape, Bound, MeridianAtom, MAX_SPLIT};
+pub use atoms::{AtomShape, Bound, MAX_SPLIT, MeridianAtom};
 
 /// Shortest segment (mm) a meridian may have: under it, the segment is
 /// a duplicated point, not a shape.
@@ -84,7 +84,10 @@ impl core::fmt::Display for MeridianError {
                 "the sag limit of an arc split must be a finite number over 0 mm"
             ),
             Self::SagTooFine(i) => {
-                write!(f, "the arc from meridian point {i} needs more than {MAX_SPLIT} parts for this sag limit")
+                write!(
+                    f,
+                    "the arc from meridian point {i} needs more than {MAX_SPLIT} parts for this sag limit"
+                )
             }
             Self::NotAMill(k) => write!(f, "a {k} has no milling meridian"),
             Self::FieldNotFinite(n) => write!(f, "the tool's {n} is not a finite number"),
@@ -222,18 +225,19 @@ impl Tool {
                         self.diameter
                     )));
                 }
-                if cr > 0.0 {
-                    tip_arc(r, cr, fl)
-                } else {
-                    square
-                }
+                if cr > 0.0 { tip_arc(r, cr, fl) } else { square }
             }
             ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => {
                 // #3902: a 180-degree flat-bottom drill has a square tip
                 // (f64 tan(90 deg) is finite ~1.63e16, so exclude 180 explicitly).
                 let flat_drill = self.is_flat_drill();
                 let tan = (self.tip_angle.to_radians() * 0.5).tan();
-                if !flat_drill && self.tip_angle > 0.0 && self.tip_angle < 180.0 && tan.is_finite() && tan > 0.0 {
+                if !flat_drill
+                    && self.tip_angle > 0.0
+                    && self.tip_angle < 180.0
+                    && tan.is_finite()
+                    && tan > 0.0
+                {
                     let top = (r / tan).min(fl);
                     let top_r = top * tan;
                     let mut p = vec![line(0.0, 0.0), line(top, top_r)];
@@ -292,7 +296,10 @@ impl Tool {
         ) {
             return Err(MeridianError::NotAMill(self.kind));
         }
-        for (name, value) in [("diameter", self.diameter), ("flute length", self.flute_len)] {
+        for (name, value) in [
+            ("diameter", self.diameter),
+            ("flute length", self.flute_len),
+        ] {
             if !value.is_finite() {
                 return Err(MeridianError::FieldNotFinite(name));
             }

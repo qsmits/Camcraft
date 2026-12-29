@@ -69,7 +69,11 @@ fn line_holds(legal: &Legal, a: Point2, b: Point2, tol: f64) -> bool {
     let n = ((dist(a, b) / LEAD_STEP).ceil() as usize).clamp(1, LEAD_MAX_SAMPLES);
     (0..=n).all(|k| {
         let u = k as f64 / n as f64;
-        holds(legal, Point2::new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u), tol)
+        holds(
+            legal,
+            Point2::new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u),
+            tol,
+        )
     })
 }
 
@@ -86,7 +90,11 @@ fn arc_holds(legal: &Legal, from: Point2, c: Point2, ccw: bool, to: Point2, tol:
     let dir = if ccw { 1.0 } else { -1.0 };
     (0..=n).all(|k| {
         let a = a0 + dir * sweep * k as f64 / n as f64;
-        holds(legal, Point2::new(c.x + rad * a.cos(), c.y + rad * a.sin()), tol)
+        holds(
+            legal,
+            Point2::new(c.x + rad * a.cos(), c.y + rad * a.sin()),
+            tol,
+        )
     }) && holds(legal, to, tol)
 }
 
@@ -119,14 +127,22 @@ pub(super) fn segs_hold(legal: &Legal, from: Point2, segs: &[Seg], tol: f64) -> 
 /// ring chords whose box meets the lead's box are tested.
 fn crosses_ring(ring: &[Point2], from: Point2, segs: &[Seg]) -> bool {
     let lead = flatten(from, segs);
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
     for q in &lead {
         (x0, y0, x1, y1) = (x0.min(q.x), y0.min(q.y), x1.max(q.x), y1.max(q.y));
     }
-    let apart = |a: Point2, b: Point2| a.x.max(b.x) < x0 || a.x.min(b.x) > x1 || a.y.max(b.y) < y0 || a.y.min(b.y) > y1;
-    ring.windows(2)
-        .filter(|t| !apart(t[0], t[1]))
-        .any(|t| lead.windows(2).any(|s| chords_cross(s[0], s[1], t[0], t[1])))
+    let apart = |a: Point2, b: Point2| {
+        a.x.max(b.x) < x0 || a.x.min(b.x) > x1 || a.y.max(b.y) < y0 || a.y.min(b.y) > y1
+    };
+    ring.windows(2).filter(|t| !apart(t[0], t[1])).any(|t| {
+        lead.windows(2)
+            .any(|s| chords_cross(s[0], s[1], t[0], t[1]))
+    })
 }
 
 /// The lead `segs` from `from` keeps the legal room and stays off its
@@ -187,7 +203,12 @@ fn both_fit(walk: &[Seg], poly: &[Point2], p: &ContourParams, f: f64, legal: &Le
     if !fits(legal, &ring, e, &segs, p) {
         return false;
     }
-    let out = lead_out(poly[n - 1], t1, air_side(t1, p.climb), scaled(p.lead_out_shape(), f));
+    let out = lead_out(
+        poly[n - 1],
+        t1,
+        air_side(t1, p.climb),
+        scaled(p.lead_out_shape(), f),
+    );
     fits(legal, &ring, poly[n - 1], &out, p)
 }
 
@@ -215,7 +236,9 @@ pub(super) fn reseat(
         (v, poly, walk)
     };
     let n = pts.len();
-    let mut edges: Vec<(usize, f64)> = (0..n).map(|i| (i, dist(pts[i], pts[(i + 1) % n]))).collect();
+    let mut edges: Vec<(usize, f64)> = (0..n)
+        .map(|i| (i, dist(pts[i], pts[(i + 1) % n])))
+        .collect();
     edges.sort_by(|a, b| b.1.total_cmp(&a.1));
     let (_, poly0, walk0) = walked(pts.to_vec());
     if (0..=LEAD_SHRINKS).any(|k| both_fit(&walk0, &poly0, p, 0.5f64.powi(k as i32), legal)) {
@@ -265,9 +288,19 @@ pub(super) fn reseat(
 /// link reaches it without meeting the ring's own flattened chords
 /// (#14). A start on the legal side or on the boundary, or one no step of
 /// up to twice slack plus tolerance seats, is kept as is.
-fn seat_inside(legal: &Legal, entry: Point2, air: Point2, segs: &[Seg], p: &ContourParams) -> Point2 {
+fn seat_inside(
+    legal: &Legal,
+    entry: Point2,
+    air: Point2,
+    segs: &[Seg],
+    p: &ContourParams,
+) -> Point2 {
     let tol = slack(p);
-    let need = if p.tolerance.is_finite() { p.tolerance.max(tol) } else { tol };
+    let need = if p.tolerance.is_finite() {
+        p.tolerance.max(tol)
+    } else {
+        tol
+    };
     let gap = |q: Point2| {
         legal.region.loops().iter().fold(f64::INFINITY, |g, l| {
             let pts = l.points();
@@ -280,7 +313,10 @@ fn seat_inside(legal: &Legal, entry: Point2, air: Point2, segs: &[Seg], p: &Cont
     // Only a start truly past the boundary moves (one ON a straight wall
     // runs along it and keeps its axis-aligned lead), and only a straight
     // lead's: an arc's start is fixed by its center and radius.
-    if legal_side(entry) || gap(entry) <= SEAT_NOISE || !segs.iter().all(|s| matches!(s, Seg::Line(_))) {
+    if legal_side(entry)
+        || gap(entry) <= SEAT_NOISE
+        || !segs.iter().all(|s| matches!(s, Seg::Line(_)))
+    {
         return entry;
     }
     let reach = 2.0 * (tol + need);

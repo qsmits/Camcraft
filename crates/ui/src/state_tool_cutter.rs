@@ -17,10 +17,10 @@
 use camcraft_app::commands::{ReshapeTool, SetToolCutter};
 use camcraft_app::cutter_fit::{self, Neck};
 use camcraft_app::cutter_profile;
-use camcraft_app::tools::Tool;
 use camcraft_app::model;
 use camcraft_app::spun::{SpunPoint, SpunProfile};
 use camcraft_app::tool_cutter;
+use camcraft_app::tools::Tool;
 
 use super::{CommandKind, ErrorScope, State};
 
@@ -66,7 +66,8 @@ impl State {
 
     /// Do the draft numbers differ from the document's tool?
     pub(crate) fn editor_tool_changed(&self) -> bool {
-        self.editor_tool_numbers().is_some_and(|t| t != self.tool_ui.to_tool())
+        self.editor_tool_numbers()
+            .is_some_and(|t| t != self.tool_ui.to_tool())
     }
 
     /// Keep the draft on the editor's tool: a new tool, or a world
@@ -79,15 +80,29 @@ impl State {
         if self.tool_cutter_ui.tool != self.tool_ui.name || self.tool_cutter_ui.seen != landed {
             let shown = self.tool_cutter_ui.shown;
             let custom = landed.is_some();
-            let points = landed.as_ref().map(|s| s.points().to_vec()).unwrap_or_default();
+            let points = landed
+                .as_ref()
+                .map(|s| s.points().to_vec())
+                .unwrap_or_default();
             let fitted = self.editor_tool_numbers();
-            self.tool_cutter_ui =
-                ToolCutterUi { tool: self.tool_ui.name.clone(), shown, custom, points, seen: landed, fitted, neck_refusal: None };
+            self.tool_cutter_ui = ToolCutterUi {
+                tool: self.tool_ui.name.clone(),
+                shown,
+                custom,
+                points,
+                seen: landed,
+                fitted,
+                neck_refusal: None,
+            };
         }
         let draft = self.tool_ui.to_tool();
         let d = &mut self.tool_cutter_ui;
         if d.custom {
-            if let Some(from) = d.fitted.as_ref().filter(|f| !cutter_fit::same_shape(f, &draft)) {
+            if let Some(from) = d
+                .fitted
+                .as_ref()
+                .filter(|f| !cutter_fit::same_shape(f, &draft))
+            {
                 d.points = cutter_fit::refit(from, &draft, &d.points);
             }
         } else {
@@ -136,7 +151,8 @@ impl State {
         let (Some(a), Some(b)) = (d.points.get(i).copied(), d.points.get(i + 1).copied()) else {
             return;
         };
-        d.points.insert(i + 1, SpunPoint::line((a.z + b.z) * 0.5, (a.r + b.r) * 0.5));
+        d.points
+            .insert(i + 1, SpunPoint::line((a.z + b.z) * 0.5, (a.r + b.r) * 0.5));
         d.custom = true;
     }
 
@@ -158,7 +174,11 @@ impl State {
         let points = d.custom.then(|| d.points.clone());
         let name = self.tool_ui.name.clone();
         let kind = if self.editor_tool_changed() {
-            CommandKind::ReshapeTool { name, tool: self.tool_ui.to_tool(), points }
+            CommandKind::ReshapeTool {
+                name,
+                tool: self.tool_ui.to_tool(),
+                points,
+            }
         } else {
             CommandKind::SetToolCutter { name, points }
         };
@@ -179,9 +199,16 @@ impl State {
         match landed {
             Some((was, drawn)) if !cutter_fit::same_shape(&was, &tool) => {
                 let points = cutter_fit::refit(&was, &tool, drawn.points());
-                CommandKind::ReshapeTool { name: name.to_owned(), tool, points: Some(points) }
+                CommandKind::ReshapeTool {
+                    name: name.to_owned(),
+                    tool,
+                    points: Some(points),
+                }
             }
-            _ => CommandKind::ChangeTool { name: name.to_owned(), tool },
+            _ => CommandKind::ChangeTool {
+                name: name.to_owned(),
+                tool,
+            },
         }
     }
 
@@ -205,7 +232,12 @@ impl State {
 
     /// The `ReshapeTool` handler: numbers and outline land together or
     /// not at all; a refusal lands on the Tool pane by name.
-    pub(crate) fn run_reshape_tool(&mut self, name: &str, tool: Tool, points: Option<Vec<SpunPoint>>) {
+    pub(crate) fn run_reshape_tool(
+        &mut self,
+        name: &str,
+        tool: Tool,
+        points: Option<Vec<SpunPoint>>,
+    ) {
         match ReshapeTool::new(&self.world, name, tool, points) {
             Ok(command) => {
                 self.history.execute(&self.world, command);

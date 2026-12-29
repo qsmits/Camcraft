@@ -7,8 +7,8 @@ use crate::geometry::Point3;
 use crate::links::Links;
 
 use super::face::{GenError, band};
-use super::predrilled::PreHole;
 use super::levels::{Cert, Motion, run_level_walks, run_levels};
+use super::predrilled::PreHole;
 use super::trace_picks;
 /// Slotting: a straight channel between two XY points, cleared in rows
 /// parallel to its axis. The channel is the stadium swept by a disc of
@@ -95,7 +95,9 @@ impl SlotParams {
             return Err(GenError::Invalid("parameters must be finite".into()));
         }
         if self.tool_diameter <= 0.0 || self.stepdown <= 0.0 {
-            return Err(GenError::Invalid("diameter and stepdown must be positive".into()));
+            return Err(GenError::Invalid(
+                "diameter and stepdown must be positive".into(),
+            ));
         }
         if self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
@@ -111,31 +113,51 @@ impl SlotParams {
         if self.width <= 0.0 {
             return Err(GenError::Invalid("slot width must be positive".into()));
         }
-        self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        self.links
+            .validate()
+            .map_err(|e| GenError::Invalid(e.into()))?;
         // Only positivity (the contour law, #4704's one helix law):
         // whether the corridor can HOLD the orbit is certified per level
         // by `dive_room` against the stadium, where too wide is refused loudly.
-        if let Some(why) = crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, None) {
+        if let Some(why) =
+            crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, None)
+        {
             return Err(GenError::Invalid(why));
         }
         if self.stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("stock to leave must not be negative".into()));
+            return Err(GenError::Invalid(
+                "stock to leave must not be negative".into(),
+            ));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
+            return Err(GenError::invalid_field(
+                "cut top below cut bottom",
+                GenError::BOTTOM_FIELD,
+            ));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
+            return Err(GenError::invalid_field(
+                "clearance plane below the first cut level",
+                GenError::CLEARANCE_FIELD,
+            ));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
+            return Err(GenError::invalid_field(
+                "retract plane sits inside the material",
+                GenError::RETRACT_FIELD,
+            ));
         }
         super::slot_turns::door(self)
     }
 }
 
 /// [`super::slot`] with the proved pre-drilled `holes` (#1449, read when asked).
-pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> Result<Toolpath, GenError> {
+pub fn slot_drilled(
+    a: Point2,
+    b: Point2,
+    p: &SlotParams,
+    holes: &[PreHole],
+) -> Result<Toolpath, GenError> {
     p.validate()?;
     let dx = b.x - a.x;
     let dy = b.y - a.y;
@@ -143,7 +165,8 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
     if len == 0.0 || !len.is_finite() {
         return Err(GenError::Invalid("slot endpoints must be distinct".into()));
     }
-    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)? else {
+    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)?
+    else {
         return Err(GenError::Invalid(format!(
             "slot is narrower than the tool: the slot is {:.3} mm wide ({:.3} mm left on each wall) and the tool is {:.3} mm",
             p.width, p.stock_to_leave, p.tool_diameter
@@ -152,12 +175,17 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
     let u = Point2::new(dx / len, dy / len);
     let n = Point2::new(-u.y, u.x);
     let ds = band(-h, h, 0.0, p.stepover)?;
-    let mut pass: Vec<Point2> = Vec::with_capacity(2 * ds.len());    for (i, &d) in ds.iter().enumerate() {
+    let mut pass: Vec<Point2> = Vec::with_capacity(2 * ds.len());
+    for (i, &d) in ds.iter().enumerate() {
         let s = super::slot_lap::cap_point(a, u, n, h, d, false);
         let e = super::slot_lap::cap_point(b, u, n, h, d, true);
         // Even rows run a -> b under climb; odd rows return. The join is
         // then a short lateral step at the far end, never a diagonal.
-        let (s, e) = if p.climb == (i % 2 == 0) { (s, e) } else { (e, s) };
+        let (s, e) = if p.climb == (i % 2 == 0) {
+            (s, e)
+        } else {
+            (e, s)
+        };
         pass.push(s);
         pass.push(e);
     }
@@ -176,9 +204,11 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
         _ => None,
     };
 
-    let zs = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach,p.bottom_z, p.stepdown)?;
+    let zs =
+        super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let mut bld = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let mut motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed).with_holes(holes);
+    let mut motion =
+        Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed).with_holes(holes);
     let seated = super::slot_predrilled::seat(&pass, holes, (a, b, h), p, &mut bld);
     // `Plunge` passes no center and the ladder dives at the pass start
     // as it always did - the goldens' shape. The ramped families certify
@@ -192,7 +222,8 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
     // A tool that is not centre-cutting needs the stadium under a Plunge
     // entry too, and so does a seated pre-drilled hole (#1449).
     let axis_ramp = h == 0.0 && p.entry == Entry3D::Ramp;
-    let tess = if p.entry == Entry3D::Plunge && p.links.approach.center_cutting && seated.is_none() {
+    let tess = if p.entry == Entry3D::Plunge && p.links.approach.center_cutting && seated.is_none()
+    {
         None
     } else {
         motion = motion
@@ -206,7 +237,10 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
         }
         t
     };
-    let center = tess.as_ref().map(|t| Cert::Stadium { a, b, h, tess: t }).or(axis_ramp.then_some(Cert::Axis { a, b }));
+    let center = tess
+        .as_ref()
+        .map(|t| Cert::Stadium { a, b, h, tess: t })
+        .or(axis_ramp.then_some(Cert::Axis { a, b }));
     // The links' area (M11.2): the same stadium, asked for even under a
     // Plunge entry - only when the user chose something to prove.
     let link_tess = match &tess {
@@ -214,20 +248,40 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
         None if p.links == Links::PLANAR => None,
         None => stadium_center(a, b, h),
     };
-    motion = motion.with_arc_radius(p.tool_diameter).with_links(p.links, p.helix_radius).with_top(p.links.approach.entry_top(p.top_z));
+    motion = motion
+        .with_arc_radius(p.tool_diameter)
+        .with_links(p.links, p.helix_radius)
+        .with_top(p.links.approach.entry_top(p.top_z));
     let link_cert = match (&tess, &link_tess) {
         (Some(t), _) | (None, Some(t)) => Some(Cert::Stadium { a, b, h, tess: t }),
         (None, None) => None,
     };
     // #1759: the row-end corners on arcs, where asked and proved; the
     // #2906 wall lap then follows the (rounded or sharp) rows.
-    let area = if p.blend_turns { stadium_center(a, b, h) } else { None };
+    let area = if p.blend_turns {
+        stadium_center(a, b, h)
+    } else {
+        None
+    };
     let turns = super::slot_turns::round(&rows, p, area.as_ref(), &mut bld);
     // #1449: a seated hole splits the walk on its nearest point.
-    let (passes, runs) = super::slot_predrilled::split(pass, super::slot_turns::with_lap(&rows, turns, lap), seated);
-    run_level_walks(&mut bld, &passes, &zs, &motion, runs.as_deref(), center.as_ref(), link_cert.as_ref());
+    let (passes, runs) =
+        super::slot_predrilled::split(pass, super::slot_turns::with_lap(&rows, turns, lap), seated);
+    run_level_walks(
+        &mut bld,
+        &passes,
+        &zs,
+        &motion,
+        runs.as_deref(),
+        center.as_ref(),
+        link_cert.as_ref(),
+    );
     let cur = bld.at();
-    bld.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    bld.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
 
     let path = bld.finish();
     if let Some(why) = crate::approach::refusal(&path) {
@@ -336,13 +390,22 @@ impl TraceParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
+            return Err(GenError::invalid_field(
+                "cut top below cut bottom",
+                GenError::BOTTOM_FIELD,
+            ));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
+            return Err(GenError::invalid_field(
+                "clearance plane below the first cut level",
+                GenError::CLEARANCE_FIELD,
+            ));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
+            return Err(GenError::invalid_field(
+                "retract plane sits inside the material",
+                GenError::RETRACT_FIELD,
+            ));
         }
         Ok(())
     }
@@ -357,7 +420,10 @@ pub fn trace(region: &Region, p: &TraceParams) -> Result<Toolpath, GenError> {
         return Err(GenError::Empty("empty trace region".into()));
     }
     // #3325: the loop order and sense live beside the pick planner.
-    let passes: Vec<Vec<Point2>> = trace_picks::rings(region, p.climb).into_iter().map(trace_picks::closed).collect();
+    let passes: Vec<Vec<Point2>> = trace_picks::rings(region, p.climb)
+        .into_iter()
+        .map(trace_picks::closed)
+        .collect();
     trace_passes(&passes, p)
 }
 
@@ -383,7 +449,11 @@ pub(super) fn trace_passes(passes: &[Vec<Point2>], p: &TraceParams) -> Result<To
     let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed).with_top(p.top_z);
     run_levels(&mut b, passes, &zs, &motion, None, None, None);
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
 
     let path = b.finish();
     if let Some(why) = crate::approach::refusal(&path) {

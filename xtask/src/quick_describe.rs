@@ -12,7 +12,13 @@ pub(super) fn by_fn(set: &BTreeSet<(String, String)>) -> Vec<(String, String)> {
     v
 }
 
-pub(super) fn describe(p: &Picks, heavy: bool, xtask: bool, unmapped: &[String], notes: &mut Vec<String>) {
+pub(super) fn describe(
+    p: &Picks,
+    heavy: bool,
+    xtask: bool,
+    unmapped: &[String],
+    notes: &mut Vec<String>,
+) {
     notes.push("quick plan:".into());
     for d in ps_sorted(p.libs.iter().cloned()) {
         notes.push(format!("  {d} lib (unit tests)"));

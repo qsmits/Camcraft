@@ -1,8 +1,8 @@
 //! Split from `machining2d.rs` by M5.0.1; structure only.
 
+use super::*;
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
-use super::*;
 
 #[path = "height_field_tests.rs"]
 mod height_field_tests;
@@ -99,7 +99,10 @@ fn scan_row_agrees_with_contains() {
     // straddling row; only a local maximum bridges. At y = 25 the
     // island contributes no crossings, and the one interval's points
     // over the island's span graze its top wall without entering it.
-    assert_eq!(scan_row(&region, 15.0, false), vec![(0.0, 15.0), (25.0, 40.0)]);
+    assert_eq!(
+        scan_row(&region, 15.0, false),
+        vec![(0.0, 15.0), (25.0, 40.0)]
+    );
     assert_eq!(scan_row(&region, 25.0, false), vec![(0.0, 40.0)]);
 
     // The topmost row needs the upper-inclusive flip to find its
@@ -145,7 +148,8 @@ fn contour_side(side: Side) -> ContourParams {
         tab_height: 0.0,
         entry: crate::entry::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: crate::links::Links::PLANAR,
         picks: crate::path_picks::PathPicks::default(),
         stock_footprint: None,
@@ -189,8 +193,12 @@ fn contour_inside_shrinks_and_flips_travel() {
     let (dive, ring) = pts.split_first().expect("a dive and a ring");
     let edge = |v: f64| (v - 23.0).abs() < 1e-6 || (v - 37.0).abs() < 1e-6;
     assert!(
-        !edge(dive.x) && !edge(dive.y) && dive.x > 23.0 && dive.x < 37.0 && dive.y > 23.0
-        && dive.y < 37.0,
+        !edge(dive.x)
+            && !edge(dive.y)
+            && dive.x > 23.0
+            && dive.x < 37.0
+            && dive.y > 23.0
+            && dive.y < 37.0,
         "the dive must land inside the inset, not on its wall: {dive:?}"
     );
     assert!(
@@ -202,13 +210,13 @@ fn contour_inside_shrinks_and_flips_travel() {
             .any(|p| (p.x - cx).abs() < 1e-6 && (p.y - cy).abs() < 1e-6)
     };
     assert!(
-        corner(23.0, 23.0)
-            && corner(37.0, 23.0)
-            && corner(37.0, 37.0)
-            && corner(23.0, 37.0),
+        corner(23.0, 23.0) && corner(37.0, 23.0) && corner(37.0, 37.0) && corner(23.0, 37.0),
         "inset ring corners missing: {pts:?}"
     );
-    assert!(signed_walk(ring) > 0.0, "climb inside a bore runs counter-clockwise (M3)");
+    assert!(
+        signed_walk(ring) > 0.0,
+        "climb inside a bore runs counter-clockwise (M3)"
+    );
 }
 
 #[test]
@@ -226,8 +234,14 @@ fn conventional_inside_travels_reversed() {
         dive.x > 23.0 && dive.x < 37.0 && dive.y > 23.0 && dive.y < 37.0,
         "the dive must land inside the inset, not on its wall: {dive:?}"
     );
-    assert!(ring.iter().all(|q| (q.x - 23.0).abs() < 1e-6 || (q.x - 37.0).abs() < 1e-6));
-    assert!(signed_walk(ring) < 0.0, "conventional inside a bore runs clockwise (M3)");
+    assert!(
+        ring.iter()
+            .all(|q| (q.x - 23.0).abs() < 1e-6 || (q.x - 37.0).abs() < 1e-6)
+    );
+    assert!(
+        signed_walk(ring) < 0.0,
+        "conventional inside a bore runs clockwise (M3)"
+    );
 }
 
 #[test]
@@ -294,7 +308,11 @@ fn bore_rides_the_wall_circle() {
     // (#1556: the 20 mm hole this read once left a core - refused now.)
     let path = bore(&bore_params(vec![bore_hole([0.0, 0.0], 8.0, false)], 6.0))
         .expect("a 6 mm mill fits a 16 mm bore");
-    let cuts: Vec<_> = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+    let cuts: Vec<_> = path
+        .moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .collect();
     assert!(!cuts.is_empty(), "a bored hole posts cut moves");
     for m in &cuts {
         // Radial sweeps pass through the center by law; ring chords
@@ -303,12 +321,16 @@ fn bore_rides_the_wall_circle() {
         let from = (m.from.x * m.from.x + m.from.y * m.from.y).sqrt();
         assert!(
             (rad - 5.0).abs() < 1e-3 || rad < 5.0 + 1e-3,
-            "cut point left the bore circle: {:?}", m.to
+            "cut point left the bore circle: {:?}",
+            m.to
         );
         let _ = from;
     }
     // Two levels (0, -2, -4 via cut_levels): the ladder reaches floor.
-    assert!(cuts.iter().any(|m| (m.to.z + 4.0).abs() < 1e-9), "floor cut");
+    assert!(
+        cuts.iter().any(|m| (m.to.z + 4.0).abs() < 1e-9),
+        "floor cut"
+    );
 }
 
 #[test]
@@ -317,7 +339,10 @@ fn bore_refuses_a_mill_it_cannot_turn() {
     // never an empty path.
     let err = bore(&bore_params(vec![bore_hole([0.0, 0.0], 10.0, false)], 24.0))
         .expect_err("no circle left inside");
-    assert!(format!("{err:?}").contains("no circle left inside"), "{err:?}");
+    assert!(
+        format!("{err:?}").contains("no circle left inside"),
+        "{err:?}"
+    );
 }
 
 #[test]

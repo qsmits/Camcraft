@@ -11,7 +11,9 @@ use camcraft_app::tool_assembly as ta;
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-use super::tool_library_assembly::{apply_holder, body, holder, open_body, pick, tall_window, window};
+use super::tool_library_assembly::{
+    apply_holder, body, holder, open_body, pick, tall_window, window,
+};
 use super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
 use super::tool_library_editor::{H, click_window_button, library_window, open_in_window};
 use super::*;
@@ -35,7 +37,13 @@ fn click_disabled_duplicate(h: &mut H, open: &str) {
     click_window_button(h, DUPLICATE);
     h.run_steps(2);
     assert_eq!(done(h), before, "a disabled Duplicate queues no command");
-    let now = h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned);
+    let now = h
+        .state()
+        .state
+        .tool_library
+        .as_ref()
+        .and_then(|v| v.open_tool())
+        .map(str::to_owned);
     assert_eq!(now.as_deref(), Some(open), "the editor keeps the tool open");
 }
 
@@ -52,28 +60,61 @@ fn an_unapplied_holder_draft_disables_duplicate() {
     pick(&mut h, "BT30 ER20");
     assert!(!duplicate_enabled(&h), "a holder pick disables Duplicate");
     assert_eq!(drafts(&h).len(), 1, "one draft is named: {:?}", drafts(&h));
-    assert!(drafts(&h)[0].contains("holder"), "the hover text names the holder: {:?}", drafts(&h));
+    assert!(
+        drafts(&h)[0].contains("holder"),
+        "the hover text names the holder: {:?}",
+        drafts(&h)
+    );
     click_disabled_duplicate(&mut h, TOOL);
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "the pick is kept");
+    assert_eq!(
+        holder(&mut h).library.as_deref(),
+        Some("BT30 ER20"),
+        "the pick is kept"
+    );
     apply_holder(&mut h);
-    assert!(drafts(&h).is_empty(), "after Apply holder the draft is the tool: {:?}", drafts(&h));
-    assert!(duplicate_enabled(&h), "after Apply holder Duplicate is enabled");
+    assert!(
+        drafts(&h).is_empty(),
+        "after Apply holder the draft is the tool: {:?}",
+        drafts(&h)
+    );
+    assert!(
+        duplicate_enabled(&h),
+        "after Apply holder Duplicate is enabled"
+    );
 }
 
 /// A drawn (Custom) holder outline that is not applied disables Duplicate.
 #[test]
 fn an_unapplied_custom_outline_disables_duplicate() {
     let mut h = window();
-    h.state_mut().state.with_library_draft(|st, _| st.set_profile_custom(true));
+    h.state_mut()
+        .state
+        .with_library_draft(|st, _| st.set_profile_custom(true));
     h.run_steps(2);
-    assert!(!duplicate_enabled(&h), "a Custom flip that is not applied disables Duplicate");
-    assert!(drafts(&h).iter().any(|d| d.contains("holder")), "{:?}", drafts(&h));
+    assert!(
+        !duplicate_enabled(&h),
+        "a Custom flip that is not applied disables Duplicate"
+    );
+    assert!(
+        drafts(&h).iter().any(|d| d.contains("holder")),
+        "{:?}",
+        drafts(&h)
+    );
     click_disabled_duplicate(&mut h, TOOL);
     assert!(holder(&mut h).custom, "the Custom draft is kept");
-    h.state_mut().state.with_library_draft(|st, _| st.queue_apply_tool_profile());
+    h.state_mut()
+        .state
+        .with_library_draft(|st, _| st.queue_apply_tool_profile());
     h.run_steps(3);
-    assert!(drafts(&h).is_empty(), "after Apply profile the draft is the tool: {:?}", drafts(&h));
-    assert!(duplicate_enabled(&h), "after Apply profile Duplicate is enabled");
+    assert!(
+        drafts(&h).is_empty(),
+        "after Apply profile the draft is the tool: {:?}",
+        drafts(&h)
+    );
+    assert!(
+        duplicate_enabled(&h),
+        "after Apply profile Duplicate is enabled"
+    );
 }
 
 /// Revert drops an unapplied holder draft: the editor stays on the tool and
@@ -84,8 +125,20 @@ fn revert_drops_the_draft_and_duplicate_is_enabled_again() {
     pick(&mut h, "BT30 ER20");
     assert!(!duplicate_enabled(&h), "a holder pick disables Duplicate");
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::REVERT);
-    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), Some(TOOL), "the editor stays");
-    assert!(drafts(&h).is_empty(), "after Revert no draft is unapplied: {:?}", drafts(&h));
+    assert_eq!(
+        h.state()
+            .state
+            .tool_library
+            .as_ref()
+            .and_then(|v| v.open_tool()),
+        Some(TOOL),
+        "the editor stays"
+    );
+    assert!(
+        drafts(&h).is_empty(),
+        "after Revert no draft is unapplied: {:?}",
+        drafts(&h)
+    );
     assert!(duplicate_enabled(&h), "after Revert Duplicate is enabled");
 }
 
@@ -103,14 +156,28 @@ fn an_unapplied_body_draft_disables_duplicate() {
         st.tool_body_ui.offset = top;
     });
     h.run_steps(2);
-    assert!(!duplicate_enabled(&h), "an unapplied body import disables Duplicate");
-    assert!(drafts(&h)[0].contains("body"), "the hover text names the body: {:?}", drafts(&h));
+    assert!(
+        !duplicate_enabled(&h),
+        "an unapplied body import disables Duplicate"
+    );
+    assert!(
+        drafts(&h)[0].contains("body"),
+        "the hover text names the body: {:?}",
+        drafts(&h)
+    );
     click_disabled_duplicate(&mut h, TOOL);
     assert_eq!(body(&mut h).source, "holder.stl", "the import is kept");
     click_window_button(&mut h, "Apply body");
     h.run_steps(2);
-    assert!(drafts(&h).is_empty(), "after Apply body the draft is the tool: {:?}", drafts(&h));
-    assert!(duplicate_enabled(&h), "after Apply body Duplicate is enabled");
+    assert!(
+        drafts(&h).is_empty(),
+        "after Apply body the draft is the tool: {:?}",
+        drafts(&h)
+    );
+    assert!(
+        duplicate_enabled(&h),
+        "after Apply body Duplicate is enabled"
+    );
     let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
 }
 
@@ -134,17 +201,41 @@ fn an_unapplied_stack_draft_disables_duplicate() {
     }
     let doc = h.state().state.doc_version;
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
-        v.stack = Some(crate::state::StackDraft { tool: A.to_owned(), synced: doc, links: links.clone() });
+        v.stack = Some(crate::state::StackDraft {
+            tool: A.to_owned(),
+            synced: doc,
+            links: links.clone(),
+        });
     }
     h.run_steps(2);
-    assert!(!duplicate_enabled(&h), "an unapplied stack disables Duplicate");
-    assert!(drafts(&h)[0].contains("stack"), "the hover text names the stack: {:?}", drafts(&h));
+    assert!(
+        !duplicate_enabled(&h),
+        "an unapplied stack disables Duplicate"
+    );
+    assert!(
+        drafts(&h)[0].contains("stack"),
+        "the hover text names the stack: {:?}",
+        drafts(&h)
+    );
     click_disabled_duplicate(&mut h, A);
-    let kept = h.state().state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).map(|s| s.links.clone());
+    let kept = h
+        .state()
+        .state
+        .tool_library
+        .as_ref()
+        .and_then(|v| v.stack.as_ref())
+        .map(|s| s.links.clone());
     assert_eq!(kept.as_ref(), Some(&links), "the stack draft is kept");
     click_window_button(&mut h, "Apply stack");
-    assert!(drafts(&h).is_empty(), "after Apply stack the draft is the tool: {:?}", drafts(&h));
-    assert!(duplicate_enabled(&h), "after Apply stack Duplicate is enabled");
+    assert!(
+        drafts(&h).is_empty(),
+        "after Apply stack the draft is the tool: {:?}",
+        drafts(&h)
+    );
+    assert!(
+        duplicate_enabled(&h),
+        "after Apply stack Duplicate is enabled"
+    );
 }
 
 /// Flow v2 slice 36: a picked holder is an edit of the tool. Apply lands it,
@@ -153,12 +244,26 @@ fn an_unapplied_stack_draft_disables_duplicate() {
 fn close_editor_lands_a_picked_holder() {
     let mut h = window();
     pick(&mut h, "BT30 ER20");
-    click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR);
+    click_window_button(
+        &mut h,
+        crate::egui_app::tool_library_dialog::frame::CLOSE_EDITOR,
+    );
     h.run_steps(3);
-    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_none()), "the editor closed");
+    assert!(
+        h.state()
+            .state
+            .tool_library
+            .as_ref()
+            .is_some_and(|v| v.editor.is_none()),
+        "the editor closed"
+    );
     let w = &h.state().state.world;
-    let body = camcraft_app::model::find_by_name(w, TOOL).and_then(|e| camcraft_app::tool_body::body_of(w, &e));
-    assert_eq!(body.and_then(|b| b.library).map(|l| l.entry), Some("BT30 ER20".to_owned()));
+    let body = camcraft_app::model::find_by_name(w, TOOL)
+        .and_then(|e| camcraft_app::tool_body::body_of(w, &e));
+    assert_eq!(
+        body.and_then(|b| b.library).map(|l| l.entry),
+        Some("BT30 ER20".to_owned())
+    );
 }
 
 /// #8275: a drafted component stack lands on the way out too, and a stack that
@@ -167,32 +272,69 @@ fn close_editor_lands_a_picked_holder() {
 fn close_editor_lands_the_stack_or_keeps_the_editor() {
     use crate::egui_app::tool_library_dialog::frame;
     for whole in [true, false] {
-        let dir = lib_dir(if whole { "drafts-leave" } else { "drafts-leave-part" });
+        let dir = lib_dir(if whole {
+            "drafts-leave"
+        } else {
+            "drafts-leave-part"
+        });
         let mut h = shell(&dir);
         shop(&mut h, false);
         open_in_window(&mut h, A);
         let table = ta::components(&h.state().state.world);
         let mut links: Vec<AssemblyLink> = Vec::new();
-        let parts: &[&str] = if whole { &["bt40-cyl20", "fly-25", INSERT] } else { &["bt40-cyl20"] };
+        let parts: &[&str] = if whole {
+            &["bt40-cyl20", "fly-25", INSERT]
+        } else {
+            &["bt40-cyl20"]
+        };
         for want in parts {
             let offer = stack::candidates(&links, &table);
-            links.push(offer.iter().find(|(_, l)| l.component == *want).expect("offered").1.clone());
+            links.push(
+                offer
+                    .iter()
+                    .find(|(_, l)| l.component == *want)
+                    .expect("offered")
+                    .1
+                    .clone(),
+            );
         }
         let doc = h.state().state.doc_version;
         if let Some(v) = h.state_mut().state.tool_library.as_mut() {
-            v.stack = Some(crate::state::StackDraft { tool: A.to_owned(), synced: doc, links: links.clone() });
+            v.stack = Some(crate::state::StackDraft {
+                tool: A.to_owned(),
+                synced: doc,
+                links: links.clone(),
+            });
         }
         h.run_steps(2);
         click_window_button(&mut h, frame::CLOSE_EDITOR);
         h.run_steps(3);
         let w = &h.state().state.world;
-        let stored = camcraft_app::model::find_by_name(w, A).and_then(|e| ta::assembly_of(w, &e)).map(|a| a.0);
-        let v = h.state().state.tool_library.as_ref().expect("the window stays");
+        let stored = camcraft_app::model::find_by_name(w, A)
+            .and_then(|e| ta::assembly_of(w, &e))
+            .map(|a| a.0);
+        let v = h
+            .state()
+            .state
+            .tool_library
+            .as_ref()
+            .expect("the window stays");
         if whole {
-            assert!(v.editor.is_none() && stored == Some(links), "{}", h.state().state.status);
+            assert!(
+                v.editor.is_none() && stored == Some(links),
+                "{}",
+                h.state().state.status
+            );
         } else {
-            assert!(v.editor.is_some() && stored.is_none(), "a stack without a cutter is refused");
-            assert_eq!(v.stack.as_ref().map(|s| s.links.clone()), Some(links), "the draft stays");
+            assert!(
+                v.editor.is_some() && stored.is_none(),
+                "a stack without a cutter is refused"
+            );
+            assert_eq!(
+                v.stack.as_ref().map(|s| s.links.clone()),
+                Some(links),
+                "the draft stays"
+            );
         }
     }
 }

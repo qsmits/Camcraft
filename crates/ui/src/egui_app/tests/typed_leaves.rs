@@ -26,7 +26,13 @@ enum Door {
     Document,
 }
 
-const DOORS: [Door; 5] = [Door::Mouse, Door::AccessKit, Door::Key, Door::Outside, Door::Document];
+const DOORS: [Door; 5] = [
+    Door::Mouse,
+    Door::AccessKit,
+    Door::Key,
+    Door::Outside,
+    Door::Document,
+];
 
 /// Two operations of one kind with their own number in the field.
 pub(super) struct Pair {
@@ -52,12 +58,29 @@ pub(super) fn pocket_stepover(p: &OpParams) -> f64 {
     }
 }
 
-pub(super) const CONTOURS: Pair = Pair { first: "Contour1", second: "Contour2", kind: OpType::Contour, label: "Stock to leave", numbers: (0.0, 0.3), get: contour_leave };
-pub(super) const POCKETS: Pair = Pair { first: "P1", second: "P2", kind: OpType::Pocket, label: "Stepover", numbers: (2.0, 3.0), get: pocket_stepover };
+pub(super) const CONTOURS: Pair = Pair {
+    first: "Contour1",
+    second: "Contour2",
+    kind: OpType::Contour,
+    label: "Stock to leave",
+    numbers: (0.0, 0.3),
+    get: contour_leave,
+};
+pub(super) const POCKETS: Pair = Pair {
+    first: "P1",
+    second: "P2",
+    kind: OpType::Pocket,
+    label: "Stepover",
+    numbers: (2.0, 3.0),
+    get: pocket_stepover,
+};
 
 pub(super) fn params_of(h: &H, name: &str) -> OpParams {
     let w = &h.state().state.world;
-    model::find_by_name(w, name).and_then(|e| model::operation_of(w, &e)).unwrap_or_else(|| panic!("no {name}")).params
+    model::find_by_name(w, name)
+        .and_then(|e| model::operation_of(w, &e))
+        .unwrap_or_else(|| panic!("no {name}"))
+        .params
 }
 
 pub(super) fn stored(h: &H, pair: &Pair, name: &str) -> f64 {
@@ -87,13 +110,29 @@ pub(super) fn pair_page_in(mut h: H, pair: &Pair) -> H {
         (op.tool, op.src)
     };
     if matches!(pair.kind, OpType::Contour) {
-        let base = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("Contour1").params;
-        st.run(CommandKind::EditOperationParams { name: "Contour1".into(), params: with_number(base.clone(), pair.numbers.0) });
-        st.run(CommandKind::CreateOperation { name: pair.second.into(), tool, src, params: with_number(base, pair.numbers.1) });
+        let base = model::find_by_name(&st.world, "Contour1")
+            .and_then(|e| model::operation_of(&st.world, &e))
+            .expect("Contour1")
+            .params;
+        st.run(CommandKind::EditOperationParams {
+            name: "Contour1".into(),
+            params: with_number(base.clone(), pair.numbers.0),
+        });
+        st.run(CommandKind::CreateOperation {
+            name: pair.second.into(),
+            tool,
+            src,
+            params: with_number(base, pair.numbers.1),
+        });
     } else {
         for (name, number) in [(pair.first, pair.numbers.0), (pair.second, pair.numbers.1)] {
             let params = with_number(seed_params(pair.kind.ordinal()), number);
-            st.run(CommandKind::CreateOperation { name: name.into(), tool: tool.clone(), src: SrcRef::Stock, params });
+            st.run(CommandKind::CreateOperation {
+                name: name.into(),
+                tool: tool.clone(),
+                src: SrcRef::Stock,
+                params,
+            });
         }
     }
     open(&mut h, pair, pair.first);
@@ -115,7 +154,8 @@ pub(super) fn type_in(h: &mut H, label: &str, text: &str) {
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(2);
-    h.get_by_role_and_label(Role::SpinButton, label).type_text(text);
+    h.get_by_role_and_label(Role::SpinButton, label)
+        .type_text(text);
     h.run_steps(2);
 }
 
@@ -132,9 +172,14 @@ fn leave(h: &mut H, pair: &Pair, door: Door) {
         Door::Outside => {
             let st = &mut h.state_mut().state;
             crate::actions::target(st, UiTarget::Operation(pair.second.into()));
-            st.pending.push_back(CommandKind::Select(Some(pair.second.into())));
+            st.pending
+                .push_back(CommandKind::Select(Some(pair.second.into())));
         }
-        Door::Document => h.state_mut().state.pending.push_back(CommandKind::NewDocument),
+        Door::Document => h
+            .state_mut()
+            .state
+            .pending
+            .push_back(CommandKind::NewDocument),
     }
     h.run_steps(8);
 }
@@ -155,15 +200,31 @@ fn a_typed_number_stays_with_its_operation_on_every_door() {
             leave(&mut h, &pair, door);
             let case = format!("{} by {door:?}", pair.label);
             if matches!(door, Door::Document) {
-                assert!(h.state_mut().state.activate_document(first_document), "{case}: back to the first document");
+                assert!(
+                    h.state_mut().state.activate_document(first_document),
+                    "{case}: back to the first document"
+                );
                 h.run_steps(3);
             }
-            assert_eq!(stored(&h, &pair, pair.second), pair.numbers.1, "{case}: the second operation was never edited");
+            assert_eq!(
+                stored(&h, &pair, pair.second),
+                pair.numbers.1,
+                "{case}: the second operation was never edited"
+            );
             let landed = stored(&h, &pair, pair.first) == 0.7;
-            let still_typing = matches!(door, Door::Key) && page(&h) == UiTarget::Operation(pair.first.into());
-            assert!(landed || still_typing, "{case}: the number is nowhere ({})", *h.state().state.status);
+            let still_typing =
+                matches!(door, Door::Key) && page(&h) == UiTarget::Operation(pair.first.into());
+            assert!(
+                landed || still_typing,
+                "{case}: the number is nowhere ({})",
+                *h.state().state.status
+            );
             if !matches!(door, Door::Key) {
-                assert!(landed, "{case}: it lands in its own operation as with a mouse click: {}", *h.state().state.status);
+                assert!(
+                    landed,
+                    "{case}: it lands in its own operation as with a mouse click: {}",
+                    *h.state().state.status
+                );
             }
         }
     }
@@ -177,9 +238,23 @@ fn the_page_that_opens_has_the_numbers_of_its_own_operation() {
         let mut h = pair_page(&pair);
         type_in(&mut h, pair.label, "0.7");
         leave(&mut h, &pair, Door::AccessKit);
-        assert_eq!(page(&h), UiTarget::Operation(pair.second.into()), "{}", *h.state().state.status);
-        assert_eq!((pair.get)(&h.state().state.op_ui.params), pair.numbers.1, "{}: its draft", pair.label);
-        assert!(!h.state().state.has_page_edits(), "{}: nothing to apply on it", pair.label);
+        assert_eq!(
+            page(&h),
+            UiTarget::Operation(pair.second.into()),
+            "{}",
+            *h.state().state.status
+        );
+        assert_eq!(
+            (pair.get)(&h.state().state.op_ui.params),
+            pair.numbers.1,
+            "{}: its draft",
+            pair.label
+        );
+        assert!(
+            !h.state().state.has_page_edits(),
+            "{}: nothing to apply on it",
+            pair.label
+        );
     }
 }
 
@@ -196,8 +271,16 @@ fn a_refused_edit_keeps_the_first_page_on_every_door() {
         leave(&mut h, &POCKETS, door);
         assert_eq!(stored(&h, &POCKETS, "P2"), 3.0, "{door:?}");
         if !matches!(door, Door::Key) {
-            assert_eq!(page(&h), UiTarget::Operation("P1".into()), "{door:?}: the page stays");
-            assert!(h.state().state.status.contains("not applied"), "{door:?}: {}", *h.state().state.status);
+            assert_eq!(
+                page(&h),
+                UiTarget::Operation("P1".into()),
+                "{door:?}: the page stays"
+            );
+            assert!(
+                h.state().state.status.contains("not applied"),
+                "{door:?}: {}",
+                *h.state().state.status
+            );
         }
     }
 }
@@ -207,17 +290,29 @@ fn a_refused_edit_keeps_the_first_page_on_every_door() {
 #[test]
 fn an_inch_number_stays_with_its_operation() {
     let mut h = pair_page(&POCKETS);
-    h.state_mut().state.run(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    h.state_mut()
+        .state
+        .run(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
     h.run_steps(3);
     type_in(&mut h, "Stepover", "0.5");
     leave(&mut h, &POCKETS, Door::AccessKit);
     assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
-    assert!((stored(&h, &POCKETS, "P1") - 12.7).abs() < 1e-9, "{}", stored(&h, &POCKETS, "P1"));
+    assert!(
+        (stored(&h, &POCKETS, "P1") - 12.7).abs() < 1e-9,
+        "{}",
+        stored(&h, &POCKETS, "P1")
+    );
     type_in(&mut h, "Stepover", "0.5");
     h.key_press(Key::Tab);
     h.run_steps(3);
-    assert!(h.state().state.op_ui.name == "P2" && (pocket_stepover(&h.state().state.op_ui.params) - 12.7).abs() < 1e-9);
-    assert!((stored(&h, &POCKETS, "P1") - 12.7).abs() < 1e-9, "P1 is not written from P2's field");
+    assert!(
+        h.state().state.op_ui.name == "P2"
+            && (pocket_stepover(&h.state().state.op_ui.params) - 12.7).abs() < 1e-9
+    );
+    assert!(
+        (stored(&h, &POCKETS, "P1") - 12.7).abs() < 1e-9,
+        "P1 is not written from P2's field"
+    );
 }
 
 /// Text that is no number: it cannot land and says so; the second page shows
@@ -229,8 +324,16 @@ fn text_that_is_no_number_stays_with_its_operation() {
     leave(&mut h, &POCKETS, Door::AccessKit);
     assert_eq!(stored(&h, &POCKETS, "P1"), 2.0);
     assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
-    assert!(h.query_by_label("Enter a finite number; previous value kept.").is_none(), "no refusal on the other page");
-    assert!(h.state().state.status.contains("Stepover: not applied"), "{}", *h.state().state.status);
+    assert!(
+        h.query_by_label("Enter a finite number; previous value kept.")
+            .is_none(),
+        "no refusal on the other page"
+    );
+    assert!(
+        h.state().state.status.contains("Stepover: not applied"),
+        "{}",
+        *h.state().state.status
+    );
 }
 
 /// "abc" over a number, then Save: the file is written, with the number that
@@ -242,11 +345,21 @@ fn save_with_text_that_is_no_number_says_what_was_not_applied() {
     type_in(&mut h, "Stock to leave", "abc");
     h.key_press(Key::Tab);
     h.run_steps(3);
-    h.state_mut().state.pending.push_back(CommandKind::SaveProjectFile(path.clone()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SaveProjectFile(path.clone()));
     h.run_steps(4);
-    assert!(path.exists(), "never keep a user from saving: {}", *h.state().state.status);
+    assert!(
+        path.exists(),
+        "never keep a user from saving: {}",
+        *h.state().state.status
+    );
     let status = h.state().state.status.clone();
-    assert!(status.contains("saved") && status.contains("Stock to leave: not applied"), "{status}");
+    assert!(
+        status.contains("saved") && status.contains("Stock to leave: not applied"),
+        "{status}"
+    );
     let _ = std::fs::remove_file(path);
 }
 
@@ -256,7 +369,17 @@ fn save_with_text_that_is_no_number_says_what_was_not_applied() {
 #[test]
 fn every_command_that_reads_the_page_waits_for_the_typed_number() {
     use crate::egui_app::panes::{Cmd, TABLE};
-    let cmds: Vec<Cmd> = TABLE.iter().map(|r| r.cmd).chain([Cmd::Activate(0), Cmd::Create(0), Cmd::Copy, Cmd::Paste, Cmd::Quit]).collect();
+    let cmds: Vec<Cmd> = TABLE
+        .iter()
+        .map(|r| r.cmd)
+        .chain([
+            Cmd::Activate(0),
+            Cmd::Create(0),
+            Cmd::Copy,
+            Cmd::Paste,
+            Cmd::Quit,
+        ])
+        .collect();
     for cmd in cmds {
         let mut h = pair_page(&CONTOURS);
         type_in(&mut h, "Stock to leave", "0.7");
@@ -266,10 +389,21 @@ fn every_command_that_reads_the_page_waits_for_the_typed_number() {
         let held = !h.state().state.op_page.held.is_empty();
         // The doors that open another page are held by the target (`actions::target`).
         let opens_a_page = matches!(cmd, Cmd::Setups | Cmd::Stock | Cmd::Origin | Cmd::Tools);
-        assert_eq!(held, cmd.reads_the_page() || opens_a_page, "{cmd:?}: held while a number is typed");
+        assert_eq!(
+            held,
+            cmd.reads_the_page() || opens_a_page,
+            "{cmd:?}: held while a number is typed"
+        );
         if held {
-            assert_eq!(h.state().state.history.done_len(), before, "{cmd:?}: nothing ran in the frame of the press");
-            assert!(h.state().state.op_page.end_typing, "{cmd:?}: the field ends first");
+            assert_eq!(
+                h.state().state.history.done_len(),
+                before,
+                "{cmd:?}: nothing ran in the frame of the press"
+            );
+            assert!(
+                h.state().state.op_page.end_typing,
+                "{cmd:?}: the field ends first"
+            );
         }
     }
 }
@@ -280,15 +414,31 @@ fn every_command_that_reads_the_page_waits_for_the_typed_number() {
 fn another_setup_from_the_ribbon_waits_for_the_typed_number() {
     let mut h = shell_harness();
     for _ in 0..2 {
-        h.state_mut().state.run(CommandKind::CreateSetup { name: None, datum_from: None });
+        h.state_mut().state.run(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     }
-    h.state_mut().state.run(CommandKind::ActivateSetup(Some("Setup1".into())));
+    h.state_mut()
+        .state
+        .run(CommandKind::ActivateSetup(Some("Setup1".into())));
     open(&mut h, &CONTOURS, "Contour1");
     type_in(&mut h, "Stock to leave", "0.7");
-    crate::egui_app::panes::run_cmd(crate::egui_app::panes::Cmd::Activate(1), &mut h.state_mut().state);
+    crate::egui_app::panes::run_cmd(
+        crate::egui_app::panes::Cmd::Activate(1),
+        &mut h.state_mut().state,
+    );
     h.run_steps(8);
-    assert_eq!(stored(&h, &CONTOURS, "Contour1"), 0.7, "{}", *h.state().state.status);
-    assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
+    assert_eq!(
+        stored(&h, &CONTOURS, "Contour1"),
+        0.7,
+        "{}",
+        *h.state().state.status
+    );
+    assert_eq!(
+        camcraft_app::setup::active(&h.state().state.world).as_deref(),
+        Some("Setup2")
+    );
 }
 
 /// Simulate pressed by a screen reader while a number is typed plays the path of
@@ -298,14 +448,28 @@ fn simulate_by_a_screen_reader_plays_the_typed_number() {
     let mut h = pair_page(&CONTOURS);
     type_in(&mut h, "Stock to leave", "0.7");
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Simulate").click_accesskit();
+    h.get_by_role_and_label(Role::Button, "Simulate")
+        .click_accesskit();
     h.run_steps(12);
-    assert_eq!(stored(&h, &CONTOURS, "Contour1"), 0.7, "{}", *h.state().state.status);
+    assert_eq!(
+        stored(&h, &CONTOURS, "Contour1"),
+        0.7,
+        "{}",
+        *h.state().state.status
+    );
     let state = &h.state().state;
-    assert!(state.sim.is_some(), "the transport plays: {}", *state.status);
+    assert!(
+        state.sim.is_some(),
+        "the transport plays: {}",
+        *state.status
+    );
     let name = "Contour1";
     let e = model::find_by_name(&state.world, name).expect("Contour1");
-    assert_eq!(camcraft_app::operation::status_of(&state.world, &e), camcraft_app::operation::OpStatus::Ok, "its path is of the new number");
+    assert_eq!(
+        camcraft_app::operation::status_of(&state.world, &e),
+        camcraft_app::operation::OpStatus::Ok,
+        "its path is of the new number"
+    );
 }
 
 /// A page that changes by a door that no hold covers (the target set from
@@ -317,7 +481,14 @@ fn a_number_left_on_a_page_by_a_door_without_a_hold_is_named() {
     type_in(&mut h, "Stepover", "0.7");
     h.state_mut().state.ui_target = UiTarget::Operation("P2".into());
     h.run_steps(10);
-    assert!(h.state().state.status.contains("P1: the number that was typed there was not applied"), "{}", *h.state().state.status);
+    assert!(
+        h.state()
+            .state
+            .status
+            .contains("P1: the number that was typed there was not applied"),
+        "{}",
+        *h.state().state.status
+    );
     assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
 }
 
@@ -335,13 +506,29 @@ fn a_new_operation_under_an_old_name_does_not_inherit_the_typed_text() {
         let op = model::operation_of(&st.world, &e).expect("P2");
         (op.tool, op.src)
     };
-    st.run(CommandKind::CreateOperation { name: "P1".into(), tool, src, params: with_number(seed_params(OpType::Pocket.ordinal()), 5.0) });
+    st.run(CommandKind::CreateOperation {
+        name: "P1".into(),
+        tool,
+        src,
+        params: with_number(seed_params(OpType::Pocket.ordinal()), 5.0),
+    });
     open(&mut h, &POCKETS, "P1");
     h.run_steps(4);
-    assert_ne!(crate::egui_app::pages::page_id::of(&h.state().state), key_before, "the page of the new operation has another id");
+    assert_ne!(
+        crate::egui_app::pages::page_id::of(&h.state().state),
+        key_before,
+        "the page of the new operation has another id"
+    );
     assert_eq!(stored(&h, &POCKETS, "P1"), 5.0);
-    assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 5.0, "the page of the new operation has its own number");
-    assert!(!h.state().state.has_page_edits(), "and no edit that nobody typed there");
+    assert_eq!(
+        pocket_stepover(&h.state().state.op_ui.params),
+        5.0,
+        "the page of the new operation has its own number"
+    );
+    assert!(
+        !h.state().state.has_page_edits(),
+        "and no edit that nobody typed there"
+    );
 }
 
 /// An agent that selects another operation while a number is typed ends the
@@ -350,10 +537,17 @@ fn a_new_operation_under_an_old_name_does_not_inherit_the_typed_text() {
 fn a_selection_from_outside_waits_for_the_typed_number() {
     let mut h = pair_page(&POCKETS);
     type_in(&mut h, "Stepover", "0.7");
-    h.state_mut().state.pending.push_back(CommandKind::Select(Some("P2".into())));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Select(Some("P2".into())));
     h.run_steps(6);
     assert!(!h.state().state.op_page.typing, "the field ended");
-    assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 0.7, "its number is in the draft of its page");
+    assert_eq!(
+        pocket_stepover(&h.state().state.op_ui.params),
+        0.7,
+        "its number is in the draft of its page"
+    );
     assert_eq!(stored(&h, &POCKETS, "P2"), 3.0);
 }
 
@@ -361,14 +555,30 @@ fn a_selection_from_outside_waits_for_the_typed_number() {
 /// opened on one operation is open on the next one of its kind, as on main.
 #[test]
 fn a_fold_opened_on_one_page_is_open_on_the_next() {
-    for (pair, row) in [(CONTOURS, "Arc turns at corners"), (POCKETS, "Arc turns at corners and links")] {
+    for (pair, row) in [
+        (CONTOURS, "Arc turns at corners"),
+        (POCKETS, "Arc turns at corners and links"),
+    ] {
         let mut h = pair_page(&pair);
-        assert_eq!(h.query_all_by_label(row).count(), 0, "{}: folded at the start", pair.first);
+        assert_eq!(
+            h.query_all_by_label(row).count(),
+            0,
+            "{}: folded at the start",
+            pair.first
+        );
         h.get_by_label("Advanced").click();
         h.run_steps(3);
-        assert!(h.query_all_by_label(row).count() > 0, "{}: Advanced opened", pair.first);
+        assert!(
+            h.query_all_by_label(row).count() > 0,
+            "{}: Advanced opened",
+            pair.first
+        );
         leave(&mut h, &pair, Door::AccessKit);
         assert_eq!(page(&h), UiTarget::Operation(pair.second.into()));
-        assert!(h.query_all_by_label(row).count() > 0, "{}: open on the next page too", pair.second);
+        assert!(
+            h.query_all_by_label(row).count() > 0,
+            "{}: open on the next page too",
+            pair.second
+        );
     }
 }

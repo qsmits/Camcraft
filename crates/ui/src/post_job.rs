@@ -11,8 +11,8 @@
 //! `gen_worker`; no HSMWorks material.
 
 use std::path::Path;
-use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread::JoinHandle;
 
 use camcraft_app::clock::Instant;
@@ -33,7 +33,8 @@ pub(crate) const CHECKING: &str = "Post: checking the program - nothing is writt
 pub(crate) const WAITING: &str = "the post waits for the cancelled check to stop";
 pub(crate) const CANCELLED: &str = "post cancelled - nothing was written, the previous file stays";
 /// The refusal of a post whose document changed while it ran.
-pub(crate) const STALE: &str = "the document changed while the post was checking it; press Post again";
+pub(crate) const STALE: &str =
+    "the document changed while the post was checking it; press Post again";
 /// How long the Jobs tab keeps the end of a post, in seconds.
 const SHOW_SECS: f64 = 8.0;
 
@@ -134,9 +135,20 @@ impl PostJobs {
     /// The file a live MCP post must wait for, including a stopped check
     /// that still owns its worker.
     pub(crate) fn active_target(&self) -> Option<&Path> {
-        self.running.as_ref().map(|run| run.asked.request.target())
-            .or_else(|| self.stopping.as_ref().filter(|stop| !stop.worker.is_finished()).map(|stop| stop.request.target()))
-            .or_else(|| self.queued.as_ref().map(|queued| queued.asked.request.target()))
+        self.running
+            .as_ref()
+            .map(|run| run.asked.request.target())
+            .or_else(|| {
+                self.stopping
+                    .as_ref()
+                    .filter(|stop| !stop.worker.is_finished())
+                    .map(|stop| stop.request.target())
+            })
+            .or_else(|| {
+                self.queued
+                    .as_ref()
+                    .map(|queued| queued.asked.request.target())
+            })
     }
 
     /// Drop the running check and the waiting press: nothing of them is
@@ -148,14 +160,23 @@ impl PostJobs {
         self.ended = None;
         if let Some(run) = self.running.take() {
             run.watch.stop();
-            self.stopping = Some(Stopping { request: run.asked.request, since: run.asked.since, worker: run.worker, watch: run.watch });
+            self.stopping = Some(Stopping {
+                request: run.asked.request,
+                since: run.asked.since,
+                worker: run.worker,
+                watch: run.watch,
+            });
         }
         was
     }
 
     /// The dropped check still runs on its worker.
     fn stopping(&mut self) -> bool {
-        if self.stopping.as_ref().is_some_and(|stop| stop.worker.is_finished()) {
+        if self
+            .stopping
+            .as_ref()
+            .is_some_and(|stop| stop.worker.is_finished())
+        {
             self.stopping = None;
         }
         self.stopping.is_some()
@@ -163,7 +184,9 @@ impl PostJobs {
 
     /// How the last post ended and how many seconds ago, for a short time.
     pub(crate) fn ended(&self) -> Option<(PostEnd, f64)> {
-        self.ended.map(|(end, at)| (end, at.elapsed().as_secs_f64())).filter(|(_, ago)| *ago < SHOW_SECS)
+        self.ended
+            .map(|(end, at)| (end, at.elapsed().as_secs_f64()))
+            .filter(|(_, ago)| *ago < SHOW_SECS)
     }
 }
 
@@ -199,7 +222,11 @@ impl PostJobs {
 
     /// Wait until the running check has sent its answer, and keep it there.
     pub(crate) fn wait_checked(&self) {
-        while self.running.as_ref().is_some_and(|r| !r.worker.is_finished()) {
+        while self
+            .running
+            .as_ref()
+            .is_some_and(|r| !r.worker.is_finished())
+        {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
@@ -222,12 +249,24 @@ impl State {
     #[must_use]
     pub fn post_progress(&self) -> Option<PostProgress> {
         let jobs = &self.post_jobs;
-        let live = jobs.running.as_ref().map(|r| (&r.asked.request, r.asked.since, r.watch.reading()));
-        let queued = jobs.queued.as_ref().map(|q| (&q.asked.request, q.asked.since, Reading::default()));
-        let stopping = jobs.stopping.as_ref().filter(|s| !s.worker.is_finished()).map(|s| (&s.request, s.since, s.watch.reading()));
+        let live = jobs
+            .running
+            .as_ref()
+            .map(|r| (&r.asked.request, r.asked.since, r.watch.reading()));
+        let queued = jobs
+            .queued
+            .as_ref()
+            .map(|q| (&q.asked.request, q.asked.since, Reading::default()));
+        let stopping = jobs
+            .stopping
+            .as_ref()
+            .filter(|s| !s.worker.is_finished())
+            .map(|s| (&s.request, s.since, s.watch.reading()));
         let (request, since, reading) = live.or(queued).or(stopping)?;
         let what = match request {
-            PostRequest::Program(path) => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            PostRequest::Program(path) => path
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             PostRequest::PerOp { program, .. } => program.clone(),
         };
         Some(PostProgress {
@@ -242,17 +281,24 @@ impl State {
     pub(crate) fn post_stamp(&self) -> Stamp {
         // A queued window post can read this choice, which the project does not save.
         let planner = camcraft_app::operation::planner_choice::planner_choice(&self.world);
-        (self.history.identity(), self.history.top_id(), self.history.done_len(), self.doc_version, planner)
+        (
+            self.history.identity(),
+            self.history.top_id(),
+            self.history.done_len(),
+            self.doc_version,
+            planner,
+        )
     }
 
     /// The document is still the one of this press.
     fn still_asked(&self, asked: &Asked) -> bool {
         count_read();
-        self.post_stamp() == asked.stamp && if asked.copied {
-            asked.print.still(&self.world)
-        } else {
-            DocumentPrint::of_live(&self.world).is_ok_and(|print| print == asked.print)
-        }
+        self.post_stamp() == asked.stamp
+            && if asked.copied {
+                asked.print.still(&self.world)
+            } else {
+                DocumentPrint::of_live(&self.world).is_ok_and(|print| print == asked.print)
+            }
     }
 
     /// The user's Cancel on the card or the Jobs row.
@@ -267,10 +313,22 @@ impl State {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn needs_post_timer(&self) -> bool {
         use crate::state::CommandKind;
-        self.post_jobs.needs_poll() || self.pending.iter().any(|command| matches!(command,
-            CommandKind::PostProgramFile(_) | CommandKind::PostProgramFolder(_)
-            | CommandKind::ApplyPostDialog { post_path: Some(_), .. }
-            | CommandKind::ApplyPostDialog { per_op_dir: Some(_), .. }))
+        self.post_jobs.needs_poll()
+            || self.pending.iter().any(|command| {
+                matches!(
+                    command,
+                    CommandKind::PostProgramFile(_)
+                        | CommandKind::PostProgramFolder(_)
+                        | CommandKind::ApplyPostDialog {
+                            post_path: Some(_),
+                            ..
+                        }
+                        | CommandKind::ApplyPostDialog {
+                            per_op_dir: Some(_),
+                            ..
+                        }
+                )
+            })
     }
 
     /// The post timer preserves queued window commands without polling the
@@ -341,7 +399,8 @@ impl State {
             {
                 self.land_post(run.asked, checked);
             }
-        } else if !self.post_jobs.stopping() && let Some(queued) = self.post_jobs.queued.take()
+        } else if !self.post_jobs.stopping()
+            && let Some(queued) = self.post_jobs.queued.take()
         {
             if self.still_asked(&queued.asked) {
                 self.start_post(queued.asked, queued.route);
@@ -364,12 +423,18 @@ impl State {
         }
         let published = match checked {
             Checked::Passed(post) => job::publish(post).map_err(Into::into),
-            Checked::Refused(why) => Err(asked.inputs.verify_scripts().err().map_or(why, Into::into)),
+            Checked::Refused(why) => {
+                Err(asked.inputs.verify_scripts().err().map_or(why, Into::into))
+            }
             Checked::NotCopied(why) => return self.fallback_post(asked, Some(&why.cause)),
         };
         let out = match (published, asked.request) {
-            (Ok(Published::Mounts(files)), request) => self.show_program_post(request.target().to_path_buf(), Ok(files)),
-            (Ok(Published::PerOp(files, left)), request) => self.show_per_op_post(request.target().to_path_buf(), Ok((files, left))),
+            (Ok(Published::Mounts(files)), request) => {
+                self.show_program_post(request.target().to_path_buf(), Ok(files))
+            }
+            (Ok(Published::PerOp(files, left)), request) => {
+                self.show_per_op_post(request.target().to_path_buf(), Ok((files, left)))
+            }
             (Err(why), PostRequest::Program(path)) => self.show_program_post(path, Err(why)),
             (Err(why), PostRequest::PerOp { dir, .. }) => self.show_per_op_post(dir, Err(why)),
         };
@@ -377,7 +442,14 @@ impl State {
     }
 
     fn end_post(&mut self, dialog: Option<PostDialogState>, out: bool) {
-        self.post_jobs.ended = Some((if out { PostEnd::Written } else { PostEnd::Refused }, Instant::now()));
+        self.post_jobs.ended = Some((
+            if out {
+                PostEnd::Written
+            } else {
+                PostEnd::Refused
+            },
+            Instant::now(),
+        ));
         self.return_dialog(dialog, out);
     }
 
@@ -386,7 +458,11 @@ impl State {
         diag_warn!("post not written: {STALE}");
         *self.status = format!("post not written - {STALE}");
         let target = asked.request.target().to_path_buf();
-        self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, target, STALE.to_owned()));
+        self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(
+            self,
+            target,
+            STALE.to_owned(),
+        ));
         self.end_post(asked.dialog, false);
     }
 }

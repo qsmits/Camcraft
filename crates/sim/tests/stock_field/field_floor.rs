@@ -11,12 +11,18 @@
 //! Provenance: our own fixtures.
 
 use camcraft_sim::cl::{Move, MoveKind};
-use camcraft_sim::geometry::{cube, Point3};
-use camcraft_sim::stock_sim::{ColumnSpan, FloorRead, LatticeTurn, SdfField, Stock, SimOp, FIELD_BAND};
+use camcraft_sim::geometry::{Point3, cube};
+use camcraft_sim::stock_sim::{
+    ColumnSpan, FIELD_BAND, FloorRead, LatticeTurn, SdfField, SimOp, Stock,
+};
 
 /// A real 20 x 12 x 6 block (z -6..0) as a closed field.
 fn plate() -> SdfField {
-    match SdfField::from_mesh(&cube(Point3::new(0.0, 0.0, -6.0), Point3::new(20.0, 12.0, 0.0)).facets, 0.5, FIELD_BAND) {
+    match SdfField::from_mesh(
+        &cube(Point3::new(0.0, 0.0, -6.0), Point3::new(20.0, 12.0, 0.0)).facets,
+        0.5,
+        FIELD_BAND,
+    ) {
         Ok(f) => f,
         Err(e) => panic!("plate: {e:?}"),
     }
@@ -28,9 +34,20 @@ fn slot(f: SdfField, z: f64, r: f64, cone: Option<f64>) -> SdfField {
     let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     let moves = [
         Move::new(MoveKind::Rapid, p(-4.0, 6.0, 5.0), p(-4.0, 6.0, z), None),
-        Move::new(MoveKind::Feed, p(-4.0, 6.0, z), p(24.0, 6.0, z), Some(500.0)),
+        Move::new(
+            MoveKind::Feed,
+            p(-4.0, 6.0, z),
+            p(24.0, 6.0, z),
+            Some(500.0),
+        ),
     ];
-    if let Err(e) = s.simulate(&[SimOp { moves: &moves, radius: r, ball: false, cone, corner: None }]) {
+    if let Err(e) = s.simulate(&[SimOp {
+        moves: &moves,
+        radius: r,
+        ball: false,
+        cone,
+        corner: None,
+    }]) {
         panic!("cut: {e:?}");
     }
     s.field().expect("a field").clone()
@@ -44,12 +61,32 @@ fn cut(f: SdfField, z: f64) -> SdfField {
 fn an_uncut_floor_reads_the_shell_exactly() {
     let f = plate();
     assert_eq!(f.floor_at(10.25, 6.25), FloorRead::Floor(-6.0));
-    assert_eq!(f.column_span(10.25, 6.25), ColumnSpan::Material { top: 0.0, floor: -6.0 });
+    assert_eq!(
+        f.column_span(10.25, 6.25),
+        ColumnSpan::Material {
+            top: 0.0,
+            floor: -6.0
+        }
+    );
     // A shallow slot from the top leaves the floor untouched.
     let g = cut(f, -2.0);
-    assert_eq!(g.floor_at(10.25, 6.25), FloorRead::Floor(-6.0), "a top cut does not reach the floor");
-    assert_eq!(g.column_span(10.25, 6.25), ColumnSpan::Material { top: -2.0, floor: -6.0 });
-    assert_eq!(g.floor_at(40.0, 6.25), FloorRead::NoMaterial, "beside the stock");
+    assert_eq!(
+        g.floor_at(10.25, 6.25),
+        FloorRead::Floor(-6.0),
+        "a top cut does not reach the floor"
+    );
+    assert_eq!(
+        g.column_span(10.25, 6.25),
+        ColumnSpan::Material {
+            top: -2.0,
+            floor: -6.0
+        }
+    );
+    assert_eq!(
+        g.floor_at(40.0, 6.25),
+        FloorRead::NoMaterial,
+        "beside the stock"
+    );
 }
 
 #[test]
@@ -60,8 +97,18 @@ fn a_slot_through_the_plate_reads_empty_and_its_neighbours_exact() {
     let g = cut(plate(), -7.0);
     assert_eq!(g.floor_at(10.25, 6.25), FloorRead::NoMaterial);
     assert_eq!(g.column_span(10.25, 6.25), ColumnSpan::Empty);
-    assert_eq!(g.floor_at(10.25, 3.75), FloorRead::Floor(-6.0), "beside the wall");
-    assert_eq!(g.column_span(10.25, 3.75), ColumnSpan::Material { top: 0.0, floor: -6.0 });
+    assert_eq!(
+        g.floor_at(10.25, 3.75),
+        FloorRead::Floor(-6.0),
+        "beside the wall"
+    );
+    assert_eq!(
+        g.column_span(10.25, 3.75),
+        ColumnSpan::Material {
+            top: 0.0,
+            floor: -6.0
+        }
+    );
     assert_eq!(g.floor_at(10.25, 0.75), FloorRead::Floor(-6.0));
 }
 
@@ -77,13 +124,20 @@ fn a_column_reads_at_its_cell_centre_near_a_cut_wall() {
     // steel stands.
     let g = slot(plate(), -7.0, 2.2, None);
     for y in [4.01, 4.25, 6.0, 7.75, 7.99] {
-        assert_eq!(g.floor_at(10.25, y), FloorRead::NoMaterial, "y {y}: its centre is inside the slot");
+        assert_eq!(
+            g.floor_at(10.25, y),
+            FloorRead::NoMaterial,
+            "y {y}: its centre is inside the slot"
+        );
     }
     for y in [3.75, 3.81, 3.99, 8.1, 8.19, 8.25] {
         // The shell crossing of an off-centre ray is exact to rounding.
         match g.column_span(10.25, y) {
             ColumnSpan::Material { top, floor } => {
-                assert!(top.abs() <= 1e-9 && (floor + 6.0).abs() <= 1e-9, "y {y}: top {top} floor {floor}");
+                assert!(
+                    top.abs() <= 1e-9 && (floor + 6.0).abs() <= 1e-9,
+                    "y {y}: top {top} floor {floor}"
+                );
             }
             other => panic!("y {y}: its centre is outside, read {other:?}"),
         }
@@ -110,7 +164,13 @@ fn a_sliver_on_the_floor_is_read_from_the_record() {
     // A tool bottom exactly on the floor leaves a zero-height column -
     // the column body's own `top < floor` law, same strictness.
     let h = cut(plate(), -6.0);
-    assert_eq!(h.column_span(10.25, 6.25), ColumnSpan::Material { top: -6.0, floor: -6.0 });
+    assert_eq!(
+        h.column_span(10.25, 6.25),
+        ColumnSpan::Material {
+            top: -6.0,
+            floor: -6.0
+        }
+    );
     // A hair below it is cut through.
     let i = cut(plate(), -6.0 - 1e-9);
     assert_eq!(i.column_span(10.25, 6.25), ColumnSpan::Empty);
@@ -132,7 +192,11 @@ fn a_bounded_tool_keeps_the_refusal_by_name() {
 
 /// The plate upside down, baked (#779): y -> -y, z -> -z, no translation.
 fn flipped(f: &SdfField) -> SdfField {
-    let flip = LatticeTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], [0.0; 3]).expect("a flip");
+    let flip = LatticeTurn::from_matrix(
+        [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
+        [0.0; 3],
+    )
+    .expect("a flip");
     f.turned(&flip).0
 }
 
@@ -149,12 +213,34 @@ fn a_flipped_bake_reads_a_cut_floor_exactly_from_cut_downs() {
     // pinned here until this read replaced it). A column far from the
     // slot, and an upright bake, read as before.
     let g = flipped(&cut(plate(), -2.0));
-    assert_eq!(g.column_span(10.25, -6.25), ColumnSpan::Material { top: 6.0, floor: 2.0 });
+    assert_eq!(
+        g.column_span(10.25, -6.25),
+        ColumnSpan::Material {
+            top: 6.0,
+            floor: 2.0
+        }
+    );
     assert_eq!(g.floor_at(10.25, -6.25), FloorRead::Floor(2.0));
-    assert_eq!(g.column_span(10.25, -0.75), ColumnSpan::Material { top: 6.0, floor: 0.0 });
-    let upright = LatticeTurn::from_matrix([[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], [0.0; 3]).expect("a half turn");
+    assert_eq!(
+        g.column_span(10.25, -0.75),
+        ColumnSpan::Material {
+            top: 6.0,
+            floor: 0.0
+        }
+    );
+    let upright = LatticeTurn::from_matrix(
+        [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
+        [0.0; 3],
+    )
+    .expect("a half turn");
     let h = cut(plate(), -2.0).turned(&upright).0;
-    assert_eq!(h.column_span(-10.25, -6.25), ColumnSpan::Material { top: -2.0, floor: -6.0 });
+    assert_eq!(
+        h.column_span(-10.25, -6.25),
+        ColumnSpan::Material {
+            top: -2.0,
+            floor: -6.0
+        }
+    );
 }
 
 #[test]
@@ -162,8 +248,21 @@ fn a_flipped_slot_through_the_plate_reads_empty_and_its_neighbours_exact() {
     let g = flipped(&cut(plate(), -7.0));
     assert_eq!(g.column_span(10.25, -6.25), ColumnSpan::Empty);
     assert_eq!(g.floor_at(10.25, -6.25), FloorRead::NoMaterial);
-    assert_eq!(g.column_span(10.25, -3.75), ColumnSpan::Material { top: 6.0, floor: 0.0 }, "beside the wall");
-    assert_eq!(g.column_span(10.25, -0.75), ColumnSpan::Material { top: 6.0, floor: 0.0 });
+    assert_eq!(
+        g.column_span(10.25, -3.75),
+        ColumnSpan::Material {
+            top: 6.0,
+            floor: 0.0
+        },
+        "beside the wall"
+    );
+    assert_eq!(
+        g.column_span(10.25, -0.75),
+        ColumnSpan::Material {
+            top: 6.0,
+            floor: 0.0
+        }
+    );
 }
 
 #[test]
@@ -182,8 +281,17 @@ fn a_flipped_sliver_under_the_top_is_read_from_the_record_above_it() {
     }
     // A tool bottom exactly on the old floor is a zero-height column at
     // the new top; a hair past it is cut through - same strictness.
-    assert_eq!(flipped(&cut(plate(), -6.0)).column_span(10.25, -6.25), ColumnSpan::Material { top: 6.0, floor: 6.0 });
-    assert_eq!(flipped(&cut(plate(), -6.0 - 1e-9)).column_span(10.25, -6.25), ColumnSpan::Empty);
+    assert_eq!(
+        flipped(&cut(plate(), -6.0)).column_span(10.25, -6.25),
+        ColumnSpan::Material {
+            top: 6.0,
+            floor: 6.0
+        }
+    );
+    assert_eq!(
+        flipped(&cut(plate(), -6.0 - 1e-9)).column_span(10.25, -6.25),
+        ColumnSpan::Empty
+    );
 }
 
 #[test]
@@ -197,9 +305,19 @@ fn a_flipped_bounded_tool_refuses_by_name() {
     let g = flipped(&slot(plate(), -7.0, 2.0, Some(1.0)));
     assert_eq!(g.column_span(10.25, -6.25), ColumnSpan::Unreadable);
     assert_eq!(g.floor_at(10.25, -6.25), FloorRead::Unreadable);
-    assert_eq!(g.column_span(10.25, -0.75), ColumnSpan::Material { top: 6.0, floor: 0.0 });
+    assert_eq!(
+        g.column_span(10.25, -0.75),
+        ColumnSpan::Material {
+            top: 6.0,
+            floor: 0.0
+        }
+    );
     let h = flipped(&slot(plate(), -2.0, 2.0, Some(1.0)));
-    assert_eq!(h.column_span(10.25, -6.25), ColumnSpan::CutFromBelow, "its cut came within a cell of the new floor");
+    assert_eq!(
+        h.column_span(10.25, -6.25),
+        ColumnSpan::CutFromBelow,
+        "its cut came within a cell of the new floor"
+    );
 }
 
 #[test]
@@ -208,27 +326,44 @@ fn an_unaligned_plane_reads_its_shell_crossing_on_both_sides() {
     // is read from the column's shell crossing, not the cell boundary -
     // the top by the down-march, and after a flip the floor by the
     // up-march, with the slot's cut top exact beside it.
-    let plate = SdfField::from_mesh(&cube(Point3::new(0.0, 0.0, -6.3), Point3::new(20.0, 12.0, 0.1)).facets, 0.5, FIELD_BAND)
-        .unwrap_or_else(|e| panic!("plate: {e:?}"));
+    let plate = SdfField::from_mesh(
+        &cube(Point3::new(0.0, 0.0, -6.3), Point3::new(20.0, 12.0, 0.1)).facets,
+        0.5,
+        FIELD_BAND,
+    )
+    .unwrap_or_else(|e| panic!("plate: {e:?}"));
     match plate.column_span(10.25, 6.25) {
-        ColumnSpan::Material { top, floor } => assert!(near(top, 0.1) && near(floor, -6.3), "top {top} floor {floor}"),
+        ColumnSpan::Material { top, floor } => assert!(
+            near(top, 0.1) && near(floor, -6.3),
+            "top {top} floor {floor}"
+        ),
         other => panic!("uncut: {other:?}"),
     }
     let g = flipped(&cut(plate, -2.0));
     match g.column_span(10.25, -0.75) {
-        ColumnSpan::Material { top, floor } => assert!(near(top, 6.3) && near(floor, -0.1), "top {top} floor {floor}"),
+        ColumnSpan::Material { top, floor } => assert!(
+            near(top, 6.3) && near(floor, -0.1),
+            "top {top} floor {floor}"
+        ),
         other => panic!("uncut column after the flip: {other:?}"),
     }
     match g.column_span(10.25, -6.25) {
-        ColumnSpan::Material { top, floor } => assert!(near(top, 6.3) && near(floor, 2.0), "top {top} floor {floor}"),
+        ColumnSpan::Material { top, floor } => assert!(
+            near(top, 6.3) && near(floor, 2.0),
+            "top {top} floor {floor}"
+        ),
         other => panic!("the slot after the flip: {other:?}"),
     }
 }
 
 /// A plate whose floor plane sits ON a cell centre (-6.25 on a 0.5 cell).
 fn plate_on_centre(floor: f64, top: f64) -> SdfField {
-    SdfField::from_mesh(&cube(Point3::new(0.0, 0.0, floor), Point3::new(20.0, 12.0, top)).facets, 0.5, FIELD_BAND)
-        .unwrap_or_else(|e| panic!("plate {floor}..{top}: {e:?}"))
+    SdfField::from_mesh(
+        &cube(Point3::new(0.0, 0.0, floor), Point3::new(20.0, 12.0, top)).facets,
+        0.5,
+        FIELD_BAND,
+    )
+    .unwrap_or_else(|e| panic!("plate {floor}..{top}: {e:?}"))
 }
 
 #[test]
@@ -242,12 +377,33 @@ fn a_stock_plane_on_a_cell_centre_reads_exactly_on_both_sides() {
     // law: on the floor plane material, on the top plane air), and the
     // surface comes from the bracket's record or crossing.
     let f = plate_on_centre(-6.25, 0.0);
-    assert_eq!(f.column_span(10.25, 6.25), ColumnSpan::Material { top: 0.0, floor: -6.25 }, "uncut");
-    assert_eq!(flipped(&f).column_span(10.25, -6.25), ColumnSpan::Material { top: 6.25, floor: 0.0 }, "uncut, flipped");
+    assert_eq!(
+        f.column_span(10.25, 6.25),
+        ColumnSpan::Material {
+            top: 0.0,
+            floor: -6.25
+        },
+        "uncut"
+    );
+    assert_eq!(
+        flipped(&f).column_span(10.25, -6.25),
+        ColumnSpan::Material {
+            top: 6.25,
+            floor: 0.0
+        },
+        "uncut, flipped"
+    );
     // #824: upright, a slot to -6.0 leaves [-6.25, -6.0]; the floor cell's
     // centre -6.25 is material by parity, its record places the tool.
     let g = cut(plate_on_centre(-6.25, 0.0), -6.0);
-    assert_eq!(g.column_span(10.25, 6.25), ColumnSpan::Material { top: -6.0, floor: -6.25 }, "the slot, upright");
+    assert_eq!(
+        g.column_span(10.25, 6.25),
+        ColumnSpan::Material {
+            top: -6.0,
+            floor: -6.25
+        },
+        "the slot, upright"
+    );
     // The reviewer's scenario: a slot to -5.8 flipped is [5.8, 6.25] under
     // the new top; the top cell's centre 6.25 is air by parity (on the
     // top plane), 5.75 is inside the cut, so the sliver law reads the
@@ -255,7 +411,10 @@ fn a_stock_plane_on_a_cell_centre_reads_exactly_on_both_sides() {
     let h = flipped(&cut(plate_on_centre(-6.25, 0.0), -5.8));
     match h.column_span(10.25, -6.25) {
         ColumnSpan::Material { top, floor } => {
-            assert!(near(top, 6.25) && near(floor, 5.8), "the slot, flipped: top {top} floor {floor}");
+            assert!(
+                near(top, 6.25) && near(floor, 5.8),
+                "the slot, flipped: top {top} floor {floor}"
+            );
         }
         other => panic!("the slot, flipped: {other:?}"),
     }
@@ -267,7 +426,10 @@ fn a_stock_plane_on_a_cell_centre_reads_exactly_on_both_sides() {
     let k = flipped(&cut(plate_on_centre(-6.25, 0.25), -6.0));
     match k.column_span(10.25, -6.25) {
         ColumnSpan::Material { top, floor } => {
-            assert!(near(top, 6.25) && near(floor, 6.0), "top on a centre, flipped: top {top} floor {floor}");
+            assert!(
+                near(top, 6.25) && near(floor, 6.0),
+                "top on a centre, flipped: top {top} floor {floor}"
+            );
         }
         other => panic!("top on a centre, flipped: {other:?}"),
     }
@@ -287,7 +449,10 @@ fn truth(floor: f64, top: f64, slot: f64) -> Option<(f64, f64)> {
 fn safe(read: ColumnSpan, truth: Option<(f64, f64)>, what: &str) -> bool {
     match (read, truth) {
         (ColumnSpan::Material { top, floor }, Some((f, t))) => {
-            assert!(top >= t - 1e-9 && floor <= f + 1e-9, "{what}: read [{floor}, {top}] under [{f}, {t}]");
+            assert!(
+                top >= t - 1e-9 && floor <= f + 1e-9,
+                "{what}: read [{floor}, {top}] under [{f}, {t}]"
+            );
             near(top, t) && near(floor, f)
         }
         (ColumnSpan::Empty, Some((f, t))) => {
@@ -304,15 +469,30 @@ fn safe(read: ColumnSpan, truth: Option<(f64, f64)>, what: &str) -> bool {
 /// the sweep's fixture, a quarter of the plate's cells for the same
 /// planes (the sweep builds a hundred of them).
 fn small_plate_with_slot(floor: f64, top: f64, z: f64) -> SdfField {
-    let f = SdfField::from_mesh(&cube(Point3::new(0.0, 0.0, floor), Point3::new(8.0, 6.0, top)).facets, 0.5, FIELD_BAND)
-        .unwrap_or_else(|e| panic!("plate {floor}..{top}: {e:?}"));
+    let f = SdfField::from_mesh(
+        &cube(Point3::new(0.0, 0.0, floor), Point3::new(8.0, 6.0, top)).facets,
+        0.5,
+        FIELD_BAND,
+    )
+    .unwrap_or_else(|e| panic!("plate {floor}..{top}: {e:?}"));
     let mut s = Stock::Field(f);
     let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     let moves = [
         Move::new(MoveKind::Rapid, p(-4.0, 3.0, 5.0), p(-4.0, 3.0, z), None),
-        Move::new(MoveKind::Feed, p(-4.0, 3.0, z), p(12.0, 3.0, z), Some(500.0)),
+        Move::new(
+            MoveKind::Feed,
+            p(-4.0, 3.0, z),
+            p(12.0, 3.0, z),
+            Some(500.0),
+        ),
     ];
-    if let Err(e) = s.simulate(&[SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None }]) {
+    if let Err(e) = s.simulate(&[SimOp {
+        moves: &moves,
+        radius: 2.0,
+        ball: false,
+        cone: None,
+        corner: None,
+    }]) {
         panic!("cut: {e:?}");
     }
     s.field().expect("a field").clone()
@@ -337,9 +517,21 @@ fn no_column_under_reports_across_plates_and_slots_on_and_off_the_lattice() {
                 let what = format!("plate {floor}..{top}, slot {slot_z}");
                 for (read, t, side) in [
                     (g.column_span(4.25, 3.25), under, "upright, under the slot"),
-                    (g.column_span(4.25, 0.75), beside, "upright, beside the slot"),
-                    (h.column_span(4.25, -3.25), under.map(|(f, t)| (-t, -f)), "flipped, under the slot"),
-                    (h.column_span(4.25, -0.75), beside.map(|(f, t)| (-t, -f)), "flipped, beside the slot"),
+                    (
+                        g.column_span(4.25, 0.75),
+                        beside,
+                        "upright, beside the slot",
+                    ),
+                    (
+                        h.column_span(4.25, -3.25),
+                        under.map(|(f, t)| (-t, -f)),
+                        "flipped, under the slot",
+                    ),
+                    (
+                        h.column_span(4.25, -0.75),
+                        beside.map(|(f, t)| (-t, -f)),
+                        "flipped, beside the slot",
+                    ),
                 ] {
                     total += 1;
                     if safe(read, t, &format!("{what}, {side}")) {
@@ -350,5 +542,8 @@ fn no_column_under_reports_across_plates_and_slots_on_and_off_the_lattice() {
         }
     }
     eprintln!("exact {exact} of {total}");
-    assert!(exact * 10 >= total * 9, "exact reads {exact} of {total}: the sweep is refusing where it read");
+    assert!(
+        exact * 10 >= total * 9,
+        "exact reads {exact} of {total}: the sweep is refusing where it read"
+    );
 }

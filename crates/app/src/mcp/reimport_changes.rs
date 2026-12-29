@@ -39,7 +39,9 @@ type Snapshot = (Option<Arc<[Triangle]>>, u64, usize);
 pub(super) struct Before(HashMap<String, Snapshot>);
 
 fn replaced(w: &World, e: &Entity) -> usize {
-    crate::modeled_threads::raw(w, e).and_then(|r| r.replaced).map_or(0, |r| r.callouts.len())
+    crate::modeled_threads::raw(w, e)
+        .and_then(|r| r.replaced)
+        .map_or(0, |r| r.callouts.len())
 }
 
 /// Snapshot every model now. The import names its model only when it runs
@@ -51,7 +53,16 @@ pub(super) fn before(env: &Env) -> Before {
         model::named_entities(w)
             .into_iter()
             .filter(|(_, e)| model::is_model(w, e))
-            .map(|(name, e)| (name, (model::facets_of(w, &e), model::rev_of(w, &e), replaced(w, &e))))
+            .map(|(name, e)| {
+                (
+                    name,
+                    (
+                        model::facets_of(w, &e),
+                        model::rev_of(w, &e),
+                        replaced(w, &e),
+                    ),
+                )
+            })
             .collect(),
     )
 }
@@ -74,7 +85,8 @@ pub(super) fn add(env: &Env, before: &Before, out: &mut Value) {
     // #6374: the modeled threads that the import of a STEP file found: a
     // count, and the reason when the scan did not run to its end (a count of
     // zero then does not mean "no threads"). Nothing was replaced.
-    if let crate::modeled_threads::Read::Record { record, .. } = crate::modeled_threads::read(w, &e) {
+    if let crate::modeled_threads::Read::Record { record, .. } = crate::modeled_threads::read(w, &e)
+    {
         out["modeled_threads"] = json!(record.threads.len());
         if let Some(why) = record.not_checked() {
             out["threads_not_checked"] = json!(why);

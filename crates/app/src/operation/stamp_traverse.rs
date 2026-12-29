@@ -8,7 +8,12 @@ use super::*;
 
 /// Writes the traverse salts of `params` into `h`, in the order that
 /// `stamp_full` wrote them before the move: no stamp moves.
-pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(super) fn write(
+    world: &World,
+    setup: Option<&str>,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) {
     // #2965: the multi-axis, rotary and cross-drill kinds answer to the
     // first-traverse law now. Only their caches read Stale once; the
     // salt above stays, so no other kind's stamp moves.
@@ -18,7 +23,9 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     // #5766: an upright drill's hole-to-hole rapid at its R plane is
     // re-read against the program ahead now; only drill caches read Stale.
     // Not `reread_under_plane`: #5837 adds 3D Finish there, with its own salt.
-    if matches!(params, OpParams::Drill { cross, .. } if cross.is_empty()) && !super::skip_r_plane_salt() {
+    if matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
+        && !super::skip_r_plane_salt()
+    {
         h.write(b"drill-r-plane-prior-5766");
     }
     // #6021: a swarf ruled pose is stated only with its flank proved.
@@ -39,11 +46,17 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     // #3083: a mill kind on a mill-turn setup answers to the first-
     // traverse laws now. Only those caches read Stale once; the salt
     // above stays, so no mill's stamp moves.
-    if super::super::first_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params) {
+    if super::super::first_traverse::newly_judged_on(
+        crate::machine::kind_of_setup(world, setup),
+        params,
+    ) {
         h.write(b"first-traverse-mill-turn-3083");
     }
     // #3096: a rotary kind on a lathe or a mill-turn setup, likewise.
-    if super::super::rotary_traverse::newly_judged_on(crate::machine::kind_of_setup(world, setup), params) {
+    if super::super::rotary_traverse::newly_judged_on(
+        crate::machine::kind_of_setup(world, setup),
+        params,
+    ) {
         h.write(b"live-traverse-rotary-3096");
     }
     // #3084: a multi-axis or rotary kind read through every pose of its

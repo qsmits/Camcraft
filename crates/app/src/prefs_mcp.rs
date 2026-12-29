@@ -54,17 +54,25 @@ impl ExternalMcpServer {
         if self.command.trim().is_empty() {
             return Err("the command is empty".into());
         }
-        if std::iter::once(&self.command).chain(&self.args).any(|text| carries_secret(text)) {
-            return Err("the command line seems to carry a secret, which prefs.json never holds".into());
+        if std::iter::once(&self.command)
+            .chain(&self.args)
+            .any(|text| carries_secret(text))
+        {
+            return Err(
+                "the command line seems to carry a secret, which prefs.json never holds".into(),
+            );
         }
         let is_name = |n: &String| {
-            n.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            n.bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
                 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         };
         if !self.pass_env.iter().all(is_name) {
             return Err("a passEnv entry is not a variable name".into());
         }
-        let is_hash = |h: &String| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        let is_hash =
+            |h: &String| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         if !self.trusted_hash.as_ref().is_none_or(is_hash) {
             return Err("trustedHash is not 64 lower-case hex digits".into());
         }
@@ -73,10 +81,30 @@ impl ExternalMcpServer {
 }
 
 /// Words that name a credential in an option or a variable.
-const SECRET_WORDS: &[&str] =
-    &["token", "apikey", "accesskey", "privatekey", "password", "passwd", "secret", "credential", "bearer", "authorization"];
+const SECRET_WORDS: &[&str] = &[
+    "token",
+    "apikey",
+    "accesskey",
+    "privatekey",
+    "password",
+    "passwd",
+    "secret",
+    "credential",
+    "bearer",
+    "authorization",
+];
 /// How well-known issued keys start.
-const KEY_PREFIXES: &[&str] = &["sk-", "ghp_", "gho_", "github_pat_", "glpat-", "xoxb-", "xoxp-", "aiza", "akia"];
+const KEY_PREFIXES: &[&str] = &[
+    "sk-",
+    "ghp_",
+    "gho_",
+    "github_pat_",
+    "glpat-",
+    "xoxb-",
+    "xoxp-",
+    "aiza",
+    "akia",
+];
 
 /// Whether a command-line text has the shape of a credential: a
 /// `--token`-like option, a `NAME_KEY=` pair, a header, an issued key or a
@@ -86,9 +114,12 @@ fn carries_secret(text: &str) -> bool {
         let word = raw.trim_matches(['"', '\'']).to_ascii_lowercase();
         let name = word.split(['=', ':']).next().unwrap_or_default();
         let bare: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        let names_a_value = word.starts_with('-') || word.contains('=') || word.contains(':') || word == "bearer";
+        let names_a_value =
+            word.starts_with('-') || word.contains('=') || word.contains(':') || word == "bearer";
         (names_a_value && SECRET_WORDS.iter().any(|w| bare.contains(w)))
-            || word.split(['=', ':', ',']).any(|piece| KEY_PREFIXES.iter().any(|p| piece.starts_with(p)))
+            || word
+                .split(['=', ':', ','])
+                .any(|piece| KEY_PREFIXES.iter().any(|p| piece.starts_with(p)))
             || has_user_part(&word)
     })
 }
@@ -100,7 +131,9 @@ fn has_user_part(word: &str) -> bool {
         None => (word, false),
     };
     let authority = authority.split(['/', '\\', '?']).next().unwrap_or_default();
-    authority.rsplit_once('@').is_some_and(|(user, _)| url || user.contains(':'))
+    authority
+        .rsplit_once('@')
+        .is_some_and(|(user, _)| url || user.contains(':'))
 }
 
 /// The entries that pass, in order, and one note for each that does not: a
@@ -114,9 +147,15 @@ pub fn accept(servers: &[ExternalMcpServer]) -> (Vec<ExternalMcpServer>, Vec<Str
             Err(why) if check_server_id(&server.id).is_err() => {
                 notes.push(format!("external MCP server {} ignored: {why}", index + 1));
             }
-            Err(why) => notes.push(format!("external MCP server '{}' ignored: {why}", server.id)),
+            Err(why) => notes.push(format!(
+                "external MCP server '{}' ignored: {why}",
+                server.id
+            )),
             Ok(()) if !ids.insert(server.id.as_str()) => {
-                notes.push(format!("external MCP server '{}' ignored: the id is used twice", server.id));
+                notes.push(format!(
+                    "external MCP server '{}' ignored: the id is used twice",
+                    server.id
+                ));
             }
             Ok(()) => kept.push(server.clone()),
         }
@@ -140,7 +179,10 @@ pub(crate) fn from_value(value: Option<Value>, notes: &mut Vec<String>) -> Vec<E
         // The serde error can quote a value of the file, so it is not shown.
         match serde_json::from_value(row) {
             Ok(server) => read.push(server),
-            Err(_) => notes.push(format!("external MCP server {} ignored: not a server entry", index + 1)),
+            Err(_) => notes.push(format!(
+                "external MCP server {} ignored: not a server entry",
+                index + 1
+            )),
         }
     }
     let (kept, refused) = accept(&read);

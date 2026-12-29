@@ -11,8 +11,10 @@
 //!
 //! Provenance: our own pins over our own laws; no vendor material.
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{cube, Mesh, Point3};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::mcp::Server;
 use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
@@ -20,7 +22,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{model_fidelity, project};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const MILL: &str = "EM-1000-4FL";
@@ -29,7 +31,10 @@ const TIGHT: f64 = 0.012;
 const UNKNOWN: &str = "saved before CamCraft recorded mesh fidelity";
 
 fn brick() -> Mesh {
-    cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0))
+    cube(
+        Point3::new(-20.0, -10.0, 0.0),
+        Point3::new(20.0, 10.0, 10.0),
+    )
 }
 
 fn face() -> OpParams {
@@ -65,13 +70,40 @@ fn tmp_dir(tag: &str) -> PathBuf {
 fn old_project(dir: &std::path::Path) -> PathBuf {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("bar", brick()).with_fidelity(Some(model_fidelity::UNKNOWN_MM)));
-    h.execute(&world, ImportModel::from_mesh("known", brick()).with_fidelity(Some(TIGHT)));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "bar".into() }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("catalog mill");
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", brick()).with_fidelity(Some(model_fidelity::UNKNOWN_MM)),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("known", brick()).with_fidelity(Some(TIGHT)),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "bar".into(),
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == MILL)
+        .map(|(_, t)| t)
+        .expect("catalog mill");
     h.execute(&world, AddTool::new(&world, MILL, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "OP", MILL, SrcRef::Entity("bar".into()), face()).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "OP", MILL, SrcRef::Entity("bar".into()), face())
+            .expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("generate"),
+    );
     let path = dir.join("old.camproj");
     project::save(&world, &path).expect("save");
     path
@@ -84,7 +116,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -99,9 +134,16 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -120,7 +162,10 @@ impl Client {
     fn model(&mut self, name: &str) -> Value {
         let job = self.ok("get_job", json!({}));
         let models = job["models"].as_array().cloned().unwrap_or_default();
-        models.into_iter().find(|m| m["name"] == json!(name)).unwrap_or_else(|| panic!("no model {name}: {job}"))
+        models
+            .into_iter()
+            .find(|m| m["name"] == json!(name))
+            .unwrap_or_else(|| panic!("no model {name}: {job}"))
     }
 
     /// The gate's problem lines, as `verify` reports them.
@@ -128,7 +173,11 @@ impl Client {
         let report = self.ok("verify", json!({}));
         report["gate"]["problems"]
             .as_array()
-            .map(|p| p.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
+            .map(|p| {
+                p.iter()
+                    .filter_map(|s| s.as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_else(|| panic!("verify reports the gate: {report}"))
     }
 }
@@ -144,16 +193,30 @@ fn a_vouched_model_posts_and_its_undo_is_refused_again() {
 
     // Before: refused by name at the gate and at the post.
     let before = c.gate();
-    assert!(before.iter().any(|p| p.starts_with("OP: model 'bar' was") && p.contains(UNKNOWN)), "{before:?}");
+    assert!(
+        before
+            .iter()
+            .any(|p| p.starts_with("OP: model 'bar' was") && p.contains(UNKNOWN)),
+        "{before:?}"
+    );
     let said = c.refused("post", nc_arg.clone());
     assert!(said.contains(UNKNOWN), "{said}");
     assert!(!nc.exists(), "a refused post writes nothing");
-    assert_eq!(c.model("bar")["reduced_fidelity"]["fidelity_unknown"], json!(true));
+    assert_eq!(
+        c.model("bar")["reduced_fidelity"]["fidelity_unknown"],
+        json!(true)
+    );
 
     // The tool is listed, and it vouches for the model and its stock copy.
     let names = c.request("tools/list", json!({}))["result"]["tools"].to_string();
-    assert!(names.contains("\"vouch_model_fidelity\""), "the tool is listed");
-    let out = c.ok("vouch_model_fidelity", json!({ "model": "bar", "by": "M. Kinney" }));
+    assert!(
+        names.contains("\"vouch_model_fidelity\""),
+        "the tool is listed"
+    );
+    let out = c.ok(
+        "vouch_model_fidelity",
+        json!({ "model": "bar", "by": "M. Kinney" }),
+    );
     assert_eq!(out["model"], json!("bar"));
     assert_eq!(out["by"], json!("M. Kinney"));
     assert_eq!(out["stock_copies"], json!(["Stock"]));
@@ -195,27 +258,54 @@ fn the_tool_refuses_by_name_and_enters_no_history() {
 
     let said = c.refused("vouch_model_fidelity", json!({ "model": "bar" }));
     assert!(said.contains("\"by\" is required"), "{said}");
-    let said = c.refused("vouch_model_fidelity", json!({ "model": "bar", "by": "   " }));
+    let said = c.refused(
+        "vouch_model_fidelity",
+        json!({ "model": "bar", "by": "   " }),
+    );
     assert!(said.contains("who vouches"), "{said}");
-    let said = c.refused("vouch_model_fidelity", json!({ "model": "nope", "by": "A" }));
+    let said = c.refused(
+        "vouch_model_fidelity",
+        json!({ "model": "nope", "by": "A" }),
+    );
     assert!(said.contains("nope"), "{said}");
     // A recorded coarse chord (#864) is known: it is never vouched away.
-    let said = c.refused("vouch_model_fidelity", json!({ "model": "known", "by": "A" }));
-    assert!(said.contains("'known'") && said.contains("recorded") && said.contains("re-import"), "{said}");
+    let said = c.refused(
+        "vouch_model_fidelity",
+        json!({ "model": "known", "by": "A" }),
+    );
+    assert!(
+        said.contains("'known'") && said.contains("recorded") && said.contains("re-import"),
+        "{said}"
+    );
     // The stock copy is not a model: its source is what a person vouches for.
-    let said = c.refused("vouch_model_fidelity", json!({ "model": "Stock", "by": "A" }));
+    let said = c.refused(
+        "vouch_model_fidelity",
+        json!({ "model": "Stock", "by": "A" }),
+    );
     assert!(said.contains("'Stock' is not a model"), "{said}");
 
     // No refusal entered the history: there is nothing to undo, and the
     // mark is where it was.
-    assert_eq!(c.model("bar")["reduced_fidelity"]["fidelity_unknown"], json!(true));
+    assert_eq!(
+        c.model("bar")["reduced_fidelity"]["fidelity_unknown"],
+        json!(true)
+    );
     let (err, body) = c.call("undo", json!({}));
-    assert!(err || body["undone"] == json!(false), "nothing to undo: {body}");
-    assert_eq!(c.model("known")["reduced_fidelity"]["approximation_mm"], json!(TIGHT));
+    assert!(
+        err || body["undone"] == json!(false),
+        "nothing to undo: {body}"
+    );
+    assert_eq!(
+        c.model("known")["reduced_fidelity"]["approximation_mm"],
+        json!(TIGHT)
+    );
 
     // A second vouch of a model that is no longer marked is refused too.
     c.ok("vouch_model_fidelity", json!({ "model": "bar", "by": "A" }));
     let said = c.refused("vouch_model_fidelity", json!({ "model": "bar", "by": "B" }));
-    assert!(said.contains("'bar'") && said.contains("not marked fidelity unknown"), "{said}");
+    assert!(
+        said.contains("'bar'") && said.contains("not marked fidelity unknown"),
+        "{said}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

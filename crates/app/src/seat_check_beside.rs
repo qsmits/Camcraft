@@ -28,8 +28,12 @@ fn grown(r: Range) -> Range {
 
 /// Does the box of `t` come to the stock, or touch it?
 pub(super) fn meets(s: &Scene, t: &Steel) -> bool {
-    let level = t.solid.is_some_and(|b| b.min.z <= s.all.max.z + NEAR && b.max.z >= s.all.min.z - NEAR);
-    level && t.footprint().is_some_and(|(plan, f)| s.held.heights(&plan, (grown(f.0), grown(f.1))).is_some())
+    let level = t
+        .solid
+        .is_some_and(|b| b.min.z <= s.all.max.z + NEAR && b.max.z >= s.all.min.z - NEAR);
+    level
+        && t.footprint()
+            .is_some_and(|(plan, f)| s.held.heights(&plan, (grown(f.0), grown(f.1))).is_some())
 }
 
 /// Where the stock must stand, seen from above: between the jaws, or over the top.
@@ -48,7 +52,11 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
         let turned = Plan::through(plan.world(0.0, 0.0), plan.world(0.0, 1.0))?;
         let across = s.held.faces(&plan, ALL, ALL).ok()??;
         // Across the turned frame runs against the first one's length.
-        let along = s.held.faces(&turned, ALL, ALL).ok()?.map(|(lo, hi)| (-hi, -lo))?;
+        let along = s
+            .held
+            .faces(&turned, ALL, ALL)
+            .ok()?
+            .map(|(lo, hi)| (-hi, -lo))?;
         let gap = |r: Range, on: Range| (on.0 - r.1).max(r.0 - on.1).max(0.0);
         Some(gap(foot.0, along).hypot(gap(foot.1, across)))
     };
@@ -61,7 +69,8 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
 pub(super) fn perhaps<'a>(s: &'a Scene) -> Option<&'a Steel> {
     let can = |t: &&Steel| {
         let clamp = matches!(t.def.accessory, Some(Accessory::StrapClamp { .. }));
-        let step = carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t);
+        let step =
+            carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t);
         (is_plain(&t.def) || clamp || angle_plate(t) || step) && meets(s, t)
     };
     s.tagged.iter().find(can)
@@ -69,12 +78,16 @@ pub(super) fn perhaps<'a>(s: &'a Scene) -> Option<&'a Steel> {
 
 /// The words of a warning where `o` can have the stock that a fixture lost.
 pub(super) fn can_hold(what: &str, o: &Steel) -> String {
-    format!("{what}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock", o.name)
+    format!(
+        "{what}. '{}' can hold the stock, but the document does not know its seat. Check what holds the stock",
+        o.name
+    )
 }
 
 /// Does the stock lie on the known top of `t`, with no gap?
 pub(super) fn lies_on(s: &Scene, t: &Steel) -> bool {
-    carriers::under_the_piece(s, t) && carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol)
+    carriers::under_the_piece(s, t)
+        && carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol)
 }
 
 /// Is it a plate that is not level? The stock can be bolted to it as to a wall.
@@ -87,22 +100,41 @@ fn angle_plate(t: &Steel) -> bool {
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
     // A known top under it that touches it, or that holds the post for its gap.
     let under = |t: &Steel| carriers::has_top(&t.def) && carriers::under_the_piece(s, t);
-    let known = |t: &Steel| lies_on(s, t) || (under(t) && out.iter().any(|f| f.fixture == t.name && f.level == Level::Hold));
+    let known = |t: &Steel| {
+        lies_on(s, t)
+            || (under(t)
+                && out
+                    .iter()
+                    .any(|f| f.fixture == t.name && f.level == Level::Hold))
+    };
     if !holders.is_empty() || s.tagged.iter().any(known) {
         return;
     }
     let perhaps = perhaps(s);
     for t in s.tagged.iter().filter(|t| has_seat(&t.def)) {
-        let in_a_vise = s.tagged.iter().any(|v| v.name != t.name && carriers::in_vise(t, v));
+        let in_a_vise = s
+            .tagged
+            .iter()
+            .any(|v| v.name != t.name && carriers::in_vise(t, v));
         let stop = t.def.accessory.is_some() && meets(s, t);
         // Steel in the stock has its own words.
-        let named = out.iter().any(|f| f.fixture == t.name && f.level == Level::Hold && f.kind == super::inside::IN_THE_STOCK);
+        let named = out.iter().any(|f| {
+            f.fixture == t.name && f.level == Level::Hold && f.kind == super::inside::IN_THE_STOCK
+        });
         if in_a_vise || stop || named || under(t) {
             continue;
         }
         out.retain(|f| f.fixture != t.name);
-        let chuck = t.def.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck);
-        let place = if t.def.vise.is_some() || chuck { "between its jaws" } else { "on it" };
+        let chuck = t
+            .def
+            .accessory
+            .as_ref()
+            .is_some_and(crate::accessory::chuck::is_chuck);
+        let place = if t.def.vise.is_some() || chuck {
+            "between its jaws"
+        } else {
+            "on it"
+        };
         let mut what = format!("the stock does not stand {place}");
         let far = beside(s, t);
         if far > TOL {

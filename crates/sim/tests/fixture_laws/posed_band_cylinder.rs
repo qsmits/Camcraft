@@ -15,7 +15,8 @@ use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{
-    bands_vs_fixtures, bands_vs_workholding, rapids_vs_workholding, FixturePart, RotaryAxis, ToolGeom, Warning, Workholding,
+    FixturePart, RotaryAxis, ToolGeom, Warning, Workholding, bands_vs_fixtures,
+    bands_vs_workholding, rapids_vs_workholding,
 };
 
 /// A r 15 holder whose bottom stands 30 mm over the tip.
@@ -35,17 +36,28 @@ fn wide_holder() -> ToolGeom {
 /// toward +Y (about a rotary on world X).
 fn run(kind: MoveKind, deg: f64) -> Toolpath {
     let r = deg.to_radians();
-    let m = Move::new(kind, Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), Some(500.0));
+    let m = Move::new(
+        kind,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+        Some(500.0),
+    );
     Toolpath::new(vec![m.with_axis([0.0, r.sin(), r.cos()])])
 }
 
 /// A clamp beside the cut, inside the holder's rim, its top at `top`.
 fn clamp(top: f64) -> [FixtureBox; 1] {
-    [FixtureBox { min: Point3::new(-4.0, 6.0, -10.0), max: Point3::new(4.0, 14.0, top) }]
+    [FixtureBox {
+        min: Point3::new(-4.0, 6.0, -10.0),
+        max: Point3::new(4.0, 14.0, top),
+    }]
 }
 
 fn rotary_x() -> RotaryAxis {
-    RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] }
+    RotaryAxis {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: [1.0, 0.0, 0.0],
+    }
 }
 
 /// The table's clamp does not turn with the part: the machine stands
@@ -55,7 +67,13 @@ fn rotary_x() -> RotaryAxis {
 fn a_fixed_clamp_half_a_millimetre_under_the_holder_is_clear_at_any_lean() {
     let tool = wide_holder();
     let steel = clamp(29.5);
-    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &steel, axis: Some(rotary_x()) , chain: None};
+    let wh = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &steel,
+        axis: Some(rotary_x()),
+        chain: None,
+    };
     for deg in [0.01, 0.5, 5.0, 40.0, -40.0] {
         let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01);
         assert!(cut.is_empty(), "feed leaning {deg} deg: {cut:?}");
@@ -70,12 +88,32 @@ fn a_fixed_clamp_half_a_millimetre_under_the_holder_is_clear_at_any_lean() {
 fn a_fixed_clamp_reaching_into_the_holder_convicts_at_any_lean() {
     let tool = wide_holder();
     let steel = clamp(30.5);
-    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &steel, axis: Some(rotary_x()) , chain: None};
+    let wh = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &steel,
+        axis: Some(rotary_x()),
+        chain: None,
+    };
     for deg in [0.01, 0.5, 5.0, 40.0, -40.0] {
         let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01);
-        assert_eq!(cut, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder }], "feed leaning {deg} deg");
+        assert_eq!(
+            cut,
+            vec![Warning::FixtureHit {
+                at: 0,
+                fixture_part: FixturePart::Holder
+            }],
+            "feed leaning {deg} deg"
+        );
         let rapid = rapids_vs_workholding(&run(MoveKind::Rapid, deg), &tool, &wh, None);
-        assert_eq!(rapid, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Rapid }], "rapid leaning {deg} deg");
+        assert_eq!(
+            rapid,
+            vec![Warning::FixtureHit {
+                at: 0,
+                fixture_part: FixturePart::Rapid
+            }],
+            "rapid leaning {deg} deg"
+        );
     }
 }
 
@@ -85,7 +123,18 @@ fn a_fixed_clamp_reaching_into_the_holder_convicts_at_any_lean() {
 fn a_lean_whose_rim_reaches_the_clamp_convicts_in_the_path_frame() {
     let tool = wide_holder();
     let hits = bands_vs_fixtures(&run(MoveKind::Feed, 5.0), &tool, &clamp(29.5), None, 0.01);
-    assert_eq!(hits, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder }]);
-    let upright = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), Some(500.0))]);
+    assert_eq!(
+        hits,
+        vec![Warning::FixtureHit {
+            at: 0,
+            fixture_part: FixturePart::Holder
+        }]
+    );
+    let upright = Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+        Some(500.0),
+    )]);
     assert!(bands_vs_fixtures(&upright, &tool, &clamp(29.5), None, 0.01).is_empty());
 }

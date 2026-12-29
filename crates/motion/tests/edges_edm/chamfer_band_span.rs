@@ -107,7 +107,11 @@ fn a_band_with_short_legs_cuts_the_crown_and_names_the_skipped_legs() {
     let path = chamfer(&band(), &params()).expect("the crown generates");
     let ring = band_points();
     let tip_z = params().tip_z();
-    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let feeds: Vec<_> = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .collect();
     assert!(!feeds.is_empty());
     // Gouge check: every cutting move stays in the band, at the tip depth,
     // and never comes nearer the drawn boundary than the tip offset.
@@ -118,14 +122,20 @@ fn a_band_with_short_legs_cuts_the_crown_and_names_the_skipped_legs() {
         assert!(region.contains(q), "the cone axis stays in the band: {q:?}");
         let d = boundary_dist(q, &ring);
         // Allowance: the 5 um round-join flattening and the micron lattice.
-        assert!(d >= TIP - 6e-3, "the cone axis keeps the tip offset: {q:?} at {d}");
+        assert!(
+            d >= TIP - 6e-3,
+            "the cone axis keeps the tip offset: {q:?} at {d}"
+        );
         assert!(!in_leg(q), "no move enters a leg: {q:?}");
     }
     // The promise: the break covers the crown and only the crown.
     assert!(!path.breaks.is_empty());
     for b in &path.breaks {
         for q in &b.edge {
-            assert!(!in_leg(Point2::new(q.x, q.y)), "no break on a skipped leg: {q:?}");
+            assert!(
+                !in_leg(Point2::new(q.x, q.y)),
+                "no break on a skipped leg: {q:?}"
+            );
             assert!((q.z - params().top_z).abs() < 1e-12);
         }
         assert!((b.depth - 1.0).abs() < 1e-9);
@@ -155,7 +165,10 @@ fn a_band_with_short_legs_cuts_the_crown_and_names_the_skipped_legs() {
     // 2.15 mm off the arc and the round trip does not restore the curve.
     assert_eq!(path.notes.len(), 4, "{notes}");
     for leg_end in ["to X24.000 Y-0.013", "from X-24.000 Y-0.016"] {
-        assert!(notes.contains(leg_end), "a leg is named ({leg_end}): {notes}");
+        assert!(
+            notes.contains(leg_end),
+            "a leg is named ({leg_end}): {notes}"
+        );
     }
     assert_eq!(notes.matches("skips 0.874 mm").count(), 2, "{notes}");
 }

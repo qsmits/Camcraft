@@ -36,7 +36,10 @@ pub(super) struct Cover {
 impl Cover {
     pub(super) fn of(base: &Toolpath, r: f64, d: f64) -> Cover {
         let d = if d.is_finite() && d > 1e-6 { d } else { 1.0 };
-        let mut cover = Cover { d, map: HashMap::new() };
+        let mut cover = Cover {
+            d,
+            map: HashMap::new(),
+        };
         let mut total = 0usize;
         for m in base.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
             for (a, b) in chords(m) {
@@ -54,7 +57,11 @@ impl Cover {
                 total += n + 1;
                 for i in 0..=n {
                     let t = i as f64 / n as f64;
-                    let c = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t + r);
+                    let c = Point3::new(
+                        a.x + (b.x - a.x) * t,
+                        a.y + (b.y - a.y) * t,
+                        a.z + (b.z - a.z) * t + r,
+                    );
                     if c.x.is_finite() && c.y.is_finite() && c.z.is_finite() {
                         cover.map.entry(cover.key(c)).or_default().push(c);
                     }
@@ -95,12 +102,20 @@ impl Cover {
 /// with no centre of `cover` within its spacing stays uncut, and the
 /// note names its arc (degrees about the axis from the laid frame's top
 /// toward its +y side) and its stations (mm along the axis).
-pub(super) fn unreached(local: &[Triangle], cover: &Cover, r: f64, bottom: f64, tol: f64) -> Vec<String> {
+pub(super) fn unreached(
+    local: &[Triangle],
+    cover: &Cover,
+    r: f64,
+    bottom: f64,
+    tol: f64,
+) -> Vec<String> {
     let (x0, x1) = local
         .iter()
         .flat_map(|t| [t.a.x, t.b.x, t.c.x])
         .filter(|x| x.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)));
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+            (l.min(x), h.max(x))
+        });
     let len = x1 - x0 - 2.0 * r;
     if !(len.is_finite() && len > 0.0) {
         return Vec::new();
@@ -114,7 +129,9 @@ pub(super) fn unreached(local: &[Triangle], cover: &Cover, r: f64, bottom: f64, 
         for (j, cell) in row.iter_mut().enumerate() {
             let th = (j as f64 + 0.5) * std::f64::consts::TAU / ANGLES as f64;
             let dir = Point3::new(0.0, th.sin(), th.cos());
-            let Some((p, n)) = outermost(&here, Point3::new(s, 0.0, 0.0), dir) else { continue };
+            let Some((p, n)) = outermost(&here, Point3::new(s, 0.0, 0.0), dir) else {
+                continue;
+            };
             if p.z < bottom - tol {
                 continue;
             }
@@ -151,16 +168,34 @@ fn outermost(facets: &[&Triangle], o: Point3, dir: Point3) -> Option<(Point3, Po
         let qv = tv.cross(e1);
         let v = dir.dot(qv) / det;
         let d = e2.dot(qv) / det;
-        if (0.0..=1.0).contains(&u) && v >= 0.0 && u + v <= 1.0 && d > 1e-9 && d.is_finite() && best.is_none_or(|(b, _)| d > b) {
+        if (0.0..=1.0).contains(&u)
+            && v >= 0.0
+            && u + v <= 1.0
+            && d > 1e-9
+            && d.is_finite()
+            && best.is_none_or(|(b, _)| d > b)
+        {
             let n = e1.cross(e2);
             let l = n.dot(n).sqrt();
             if l > 1e-12 {
                 let n = Point3::new(n.x / l, n.y / l, n.z / l);
-                best = Some((d, if n.dot(dir) < 0.0 { Point3::new(-n.x, -n.y, -n.z) } else { n }));
+                best = Some((
+                    d,
+                    if n.dot(dir) < 0.0 {
+                        Point3::new(-n.x, -n.y, -n.z)
+                    } else {
+                        n
+                    },
+                ));
             }
         }
     }
-    best.map(|(d, n)| (Point3::new(o.x + d * dir.x, o.y + d * dir.y, o.z + d * dir.z), n))
+    best.map(|(d, n)| {
+        (
+            Point3::new(o.x + d * dir.x, o.y + d * dir.y, o.z + d * dir.z),
+            n,
+        )
+    })
 }
 
 /// The open cells grouped into arcs of neighbouring angles (round the
@@ -184,8 +219,13 @@ fn arcs(open: &[Vec<bool>], s0: f64, ds: f64) -> Vec<String> {
         while j < ANGLES && any(start + j) {
             j += 1;
         }
-        let rows: Vec<usize> = (0..open.len()).filter(|i| (first..j).any(|k| open[*i][(start + k) % ANGLES])).collect();
-        let (lo, hi) = (rows.first().copied().unwrap_or(0), rows.last().copied().unwrap_or(0));
+        let rows: Vec<usize> = (0..open.len())
+            .filter(|i| (first..j).any(|k| open[*i][(start + k) % ANGLES]))
+            .collect();
+        let (lo, hi) = (
+            rows.first().copied().unwrap_or(0),
+            rows.last().copied().unwrap_or(0),
+        );
         let a0 = ((start + first) % ANGLES) as f64 * step;
         let a1 = a0 + (j - first) as f64 * step;
         out.push(format!(

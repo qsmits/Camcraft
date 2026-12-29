@@ -136,7 +136,9 @@ impl PlasmaOp {
     /// the generator's door gives. `None` when they are sane.
     #[must_use]
     pub fn tabs_refusal(&self) -> Option<String> {
-        self.tabs.as_ref().and_then(|t| t.refusal(crate::plasma::PLASMA_VOICE))
+        self.tabs
+            .as_ref()
+            .and_then(|t| t.refusal(crate::plasma::PLASMA_VOICE))
     }
 
     /// The by-name refusal of the lead plan's numbers (#4586), the same
@@ -152,14 +154,23 @@ impl PlasmaOp {
     #[must_use]
     pub fn leads_refusal_with(&self, torch_diameter: Option<f64>) -> Option<String> {
         let kerf = self.kerf.or(torch_diameter);
-        let straight_min = (self.comp == PlasmaComp::Control).then_some(kerf).flatten().map(|k| k * 0.5);
-        self.leads.door(crate::plasma::PLASMA_VOICE, straight_min).err().map(|e| e.to_string())
+        let straight_min = (self.comp == PlasmaComp::Control)
+            .then_some(kerf)
+            .flatten()
+            .map(|k| k * 0.5);
+        self.leads
+            .door(crate::plasma::PLASMA_VOICE, straight_min)
+            .err()
+            .map(|e| e.to_string())
     }
 
     /// The by-name refusal of the path rules' numbers (#4583), the same
     /// words the generator's door gives. `None` when they are sane.
     #[must_use]
     pub fn rules_refusal(&self) -> Option<String> {
-        self.rules.door(crate::plasma::PLASMA_VOICE).err().map(|e| e.to_string())
+        self.rules
+            .door(crate::plasma::PLASMA_VOICE)
+            .err()
+            .map(|e| e.to_string())
     }
 }

@@ -41,14 +41,22 @@ impl Installed {
     /// The plain tool: no body, no neck.
     #[must_use]
     pub fn plain(tool: &Tool) -> Self {
-        Self { judged: tool.clone(), body: None, neck: Vec::new() }
+        Self {
+            judged: tool.clone(),
+            body: None,
+            neck: Vec::new(),
+        }
     }
 
     /// What the fixture laws sweep above the tip: exactly the stack the post
     /// gate builds (`fixture_struck::op_hits`).
     #[must_use]
     pub fn stack(&self, stored: &Tool) -> HolderStack {
-        let neck = camcraft_tools::neck::shank_with_body(&stored.geom(), self.body.as_ref(), self.neck.clone());
+        let neck = camcraft_tools::neck::shank_with_body(
+            &stored.geom(),
+            self.body.as_ref(),
+            self.neck.clone(),
+        );
         crate::tool_body::stack(&self.judged.geom(), self.body.as_ref()).with_neck(neck)
     }
 }
@@ -115,17 +123,25 @@ fn library_named<'a>(library: &'a [LibraryTool], name: &str) -> Option<&'a Libra
 /// The installed assembly of the document tool `name`: its body and drawn
 /// neck, judged as the post gate judges them.
 fn document_installed(world: &World, name: &str, tool: &Tool) -> Result<Installed, String> {
-    let Some(e) = model::find_by_name(world, name) else { return Ok(Installed::plain(tool)) };
+    let Some(e) = model::find_by_name(world, name) else {
+        return Ok(Installed::plain(tool));
+    };
     let neck = crate::tool_cutter::neck_of(world, &e, tool);
-    let (judged, body) = crate::tool_body::judged(world, &e, tool.clone()).map_err(|why| format!("tool {name}: {why}"))?;
+    let (judged, body) = crate::tool_body::judged(world, &e, tool.clone())
+        .map_err(|why| format!("tool {name}: {why}"))?;
     Ok(Installed { judged, body, neck })
 }
 
 /// The installed assembly of a library row: the body and drawn cutter that
 /// the file carries for it.
 fn library_installed(row: &LibraryTool) -> Result<Installed, String> {
-    let neck = row.cutter.as_ref().map(|s| camcraft_tools::neck::neck_bands(&row.tool, s)).unwrap_or_default();
-    let (judged, body) = crate::tool_body::judged_body(row.tool.clone(), row.body.clone()).map_err(|why| format!("tool {}: {why}", row.name))?;
+    let neck = row
+        .cutter
+        .as_ref()
+        .map(|s| camcraft_tools::neck::neck_bands(&row.tool, s))
+        .unwrap_or_default();
+    let (judged, body) = crate::tool_body::judged_body(row.tool.clone(), row.body.clone())
+        .map_err(|why| format!("tool {}: {why}", row.name))?;
     Ok(Installed { judged, body, neck })
 }
 
@@ -137,20 +153,36 @@ fn resolve(
     library: &[LibraryTool],
 ) -> Result<NcTool, String> {
     let source_of = |name: &str, source| -> Result<NcTool, String> {
-        let tool = document_tool(world, name).ok_or_else(|| format!("T{number}: document tool '{name}' has no definition"))?;
-        let installed = document_installed(world, name, &tool).map_err(|e| format!("T{number}: {e}"))?;
-        Ok(NcTool { number, name: name.to_owned(), tool, source, installed })
+        let tool = document_tool(world, name)
+            .ok_or_else(|| format!("T{number}: document tool '{name}' has no definition"))?;
+        let installed =
+            document_installed(world, name, &tool).map_err(|e| format!("T{number}: {e}"))?;
+        Ok(NcTool {
+            number,
+            name: name.to_owned(),
+            tool,
+            source,
+            installed,
+        })
     };
     let from_row = |row: &LibraryTool, source| -> Result<NcTool, String> {
         let installed = library_installed(row).map_err(|e| format!("T{number}: {e}"))?;
-        Ok(NcTool { number, name: row.name.clone(), tool: row.tool.clone(), source, installed })
+        Ok(NcTool {
+            number,
+            name: row.name.clone(),
+            tool: row.tool.clone(),
+            source,
+            installed,
+        })
     };
     if let Some(&name) = explicit.get(&number) {
         if let Some(row) = library_named(library, name) {
             return from_row(row, NcToolSource::Explicit);
         }
         if document_tool(world, name).is_none() {
-            return Err(format!("T{number}: the tool map names '{name}', which is no document tool and no library row"));
+            return Err(format!(
+                "T{number}: the tool map names '{name}', which is no document tool and no library row"
+            ));
         }
         return source_of(name, NcToolSource::Explicit);
     }
@@ -160,7 +192,9 @@ fn resolve(
     if let Some(row) = library.iter().find(|r| r.number == Some(number)) {
         return from_row(row, NcToolSource::Library);
     }
-    Err(format!("T{number}: no document tool, library row or map entry carries this number"))
+    Err(format!(
+        "T{number}: no document tool, library row or map entry carries this number"
+    ))
 }
 
 /// Why `tool` cannot be swept as a 3-axis cutter, or `None`.
@@ -178,7 +212,10 @@ fn geometry_problem(t: &NcTool) -> Option<String> {
         ));
     }
     if !t.tool.is_sane() {
-        return Some(format!("T{}: '{}' has no sane cutter geometry", t.number, t.name));
+        return Some(format!(
+            "T{}: '{}' has no sane cutter geometry",
+            t.number, t.name
+        ));
     }
     None
 }
@@ -241,10 +278,14 @@ pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     }
     let cone_of = |what: &str| -> Result<f64, String> {
         let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
-        if tan_half.is_finite() && tan_half > 0.0 && tool.tip_angle > 0.0 && tool.tip_angle < 180.0 {
+        if tan_half.is_finite() && tan_half > 0.0 && tool.tip_angle > 0.0 && tool.tip_angle < 180.0
+        {
             Ok(1.0 / tan_half)
         } else {
-            Err(format!("T{}: {what} '{}' carries no sane cone (tip angle {})", t.number, t.name, tool.tip_angle))
+            Err(format!(
+                "T{}: {what} '{}' carries no sane cone (tip angle {})",
+                t.number, t.name, tool.tip_angle
+            ))
         }
     };
     let (cone, drill) = match tool.kind {
@@ -254,8 +295,15 @@ pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
         _ => (None, false),
     };
     let corner = crate::stock_sim::bull_corner(tool).map_err(|e| format!("T{}: {e}", t.number))?;
-    let radius = crate::operation::tool_law::cutting_radius(tool).map_err(|e| format!("T{}: {e}", t.number))?;
-    Ok(Atom { radius, ball: tool.kind == ToolKind::BallNose, cone, corner, drill })
+    let radius = crate::operation::tool_law::cutting_radius(tool)
+        .map_err(|e| format!("T{}: {e}", t.number))?;
+    Ok(Atom {
+        radius,
+        ball: tool.kind == ToolKind::BallNose,
+        cone,
+        corner,
+        drill,
+    })
 }
 
 #[cfg(test)]

@@ -81,7 +81,10 @@ fn a_tilthead_chain_turns_the_joint_angles() {
     assert_eq!(mid.rot, Some([10.628 / 2.0, 19.683 / 2.0, 0.0]));
     // The end pose is still the commanded one: the axis law reads
     // the letters the seg keeps.
-    assert_eq!(end.axis, crate::cl::angles_to_axis([10.0, 20.0, 0.0]).unwrap());
+    assert_eq!(
+        end.axis,
+        crate::cl::angles_to_axis([10.0, 20.0, 0.0]).unwrap()
+    );
 }
 
 #[test]
@@ -94,20 +97,32 @@ fn the_chain_walk_holds_and_returns_home_in_joint_words() {
     let tr = Traverse::from_machine(&aouter_mirror());
     let mut t = posed_feed(10.0, 20.0);
     // A feed that states no axis: the upright return (the modal law).
-    t.moves.push(Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), Some(600.0)));
+    t.moves.push(Move::new(
+        MoveKind::Feed,
+        p(10.0, 0.0, 0.0),
+        p(20.0, 0.0, 0.0),
+        Some(600.0),
+    ));
     // A second lean, solved from the held joints.
     t.moves.push(
-        Move::new(MoveKind::Feed, p(20.0, 0.0, 0.0), p(30.0, 0.0, 0.0), Some(6000.0))
-            .with_axis(crate::cl::angles_to_axis([30.0, 25.0, 0.0]).unwrap()),
+        Move::new(
+            MoveKind::Feed,
+            p(20.0, 0.0, 0.0),
+            p(30.0, 0.0, 0.0),
+            Some(6000.0),
+        )
+        .with_axis(crate::cl::angles_to_axis([30.0, 25.0, 0.0]).unwrap()),
     );
-    let chain = crate::cl::tilt_chain::Chain::from_rotaries(
-        &serde_json::json!([
-            {"name": "A", "direction": [1.0, 0.0, 0.0], "travel": [-120.0, 120.0], "turnsPart": false},
-            {"name": "B", "direction": [0.0, 1.0, 0.0], "travel": [-120.0, 120.0], "parent": "A", "turnsPart": false},
-        ]),
-    );
-    let s1 = chain.solve([10.0, 20.0, 0.0], None, true).expect("the first pose");
-    let s2 = chain.solve([30.0, 25.0, 0.0], s1.held, true).expect("the second pose");
+    let chain = crate::cl::tilt_chain::Chain::from_rotaries(&serde_json::json!([
+        {"name": "A", "direction": [1.0, 0.0, 0.0], "travel": [-120.0, 120.0], "turnsPart": false},
+        {"name": "B", "direction": [0.0, 1.0, 0.0], "travel": [-120.0, 120.0], "parent": "A", "turnsPart": false},
+    ]));
+    let s1 = chain
+        .solve([10.0, 20.0, 0.0], None, true)
+        .expect("the first pose");
+    let s2 = chain
+        .solve([30.0, 25.0, 0.0], s1.held, true)
+        .expect("the second pose");
     let sc = script([("H", &t)], &tr);
     // The second lean's solve, from the held angles: the same
     // `Chain::solve` the check runs, from the upright return's words.
@@ -122,14 +137,29 @@ fn the_chain_walk_holds_and_returns_home_in_joint_words() {
     // and the next program's unposed opening feed returns home in
     // them - the joint delta, not the letters'.
     let mut t2 = Toolpath::default();
-    t2.moves.push(Move::new(MoveKind::Feed, p(50.0, 0.0, 0.0), p(60.0, 0.0, 0.0), Some(600.0)));
+    t2.moves.push(Move::new(
+        MoveKind::Feed,
+        p(50.0, 0.0, 0.0),
+        p(60.0, 0.0, 0.0),
+        Some(600.0),
+    ));
     let sc = script([("H", &t), ("H2", &t2)], &tr);
     let conn = &sc.segs[3];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(conn.rot, Some((s2.joints, s2.joints)), "the held words: {:?}", conn.rot);
+    assert_eq!(
+        conn.rot,
+        Some((s2.joints, s2.joints)),
+        "the held words: {:?}",
+        conn.rot
+    );
     assert!(conn.rl == 0.0);
     let ret = &sc.segs[4];
-    assert_eq!(ret.rot, Some((s2.joints, [0.0; 3])), "the return turn: {:?}", ret.rot);
+    assert_eq!(
+        ret.rot,
+        Some((s2.joints, [0.0; 3])),
+        "the return turn: {:?}",
+        ret.rot
+    );
     assert!(
         (ret.rl - 60.0 * s2.joints[0].abs().max(s2.joints[1].abs()) / 2000.0).abs() < 1e-9,
         "the return leg divides the joint change: {}",
@@ -157,7 +187,11 @@ fn a_machine_without_the_chain_keeps_the_letter_words() {
     let sc = script([("H", &posed_feed(10.0, 20.0))], &tr);
     let seg = &sc.segs[0];
     assert_eq!(seg.rot, None, "no joint words: the solve refuses the nest");
-    assert!((seg.rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9, "the letter leg: {}", seg.rl);
+    assert!(
+        (seg.rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9,
+        "the letter leg: {}",
+        seg.rl
+    );
     assert_eq!(sc.at(sc.total).rot, None);
     // A machine whose only rotary is B states no A/B pair at all.
     let b_only = serde_json::json!({
@@ -170,7 +204,11 @@ fn a_machine_without_the_chain_keeps_the_letter_words() {
     assert!(!tr.chain.has_pair());
     let sc = script([("H", &posed_feed(0.0, 20.0))], &tr);
     assert_eq!(sc.segs[0].rot, None);
-    assert!((sc.segs[0].rl - 0.6).abs() < 1e-9, "the letter leg: {}", sc.segs[0].rl);
+    assert!(
+        (sc.segs[0].rl - 0.6).abs() < 1e-9,
+        "the letter leg: {}",
+        sc.segs[0].rl
+    );
 }
 
 #[test]
@@ -193,14 +231,32 @@ fn a_letters_nest_and_a_one_turn_pose_keep_their_letters() {
     let tr = Traverse::from_machine(&letters_nest);
     assert!(tr.chain.has_pair());
     let sc = script([("H", &posed_feed(10.0, 20.0))], &tr);
-    assert_eq!(sc.segs[0].rot, Some(([0.0; 3], [10.0, 20.0, 0.0])), "{:?}", sc.segs[0].rot);
-    assert!((sc.segs[0].rl - 0.6).abs() < 1e-9, "the letter leg: {}", sc.segs[0].rl);
+    assert_eq!(
+        sc.segs[0].rot,
+        Some(([0.0; 3], [10.0, 20.0, 0.0])),
+        "{:?}",
+        sc.segs[0].rot
+    );
+    assert!(
+        (sc.segs[0].rl - 0.6).abs() < 1e-9,
+        "the letter leg: {}",
+        sc.segs[0].rl
+    );
     // One turn only on the A-outer head: the letters are the
     // joints there too.
     let tr = Traverse::from_machine(&aouter_mirror());
     let sc = script([("H", &posed_feed(20.0, 0.0))], &tr);
-    assert_eq!(sc.segs[0].rot, Some(([0.0; 3], [20.0, 0.0, 0.0])), "{:?}", sc.segs[0].rot);
-    assert!((sc.segs[0].rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9, "{}", sc.segs[0].rl);
+    assert_eq!(
+        sc.segs[0].rot,
+        Some(([0.0; 3], [20.0, 0.0, 0.0])),
+        "{:?}",
+        sc.segs[0].rot
+    );
+    assert!(
+        (sc.segs[0].rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9,
+        "{}",
+        sc.segs[0].rl
+    );
 }
 
 fn assert_axis_separated(legs: &[ConnectorLeg]) {
@@ -216,7 +272,10 @@ fn assert_axis_separated(legs: &[ConnectorLeg]) {
         );
     }
     for pair in legs.windows(2) {
-        assert_eq!(pair[0].to, pair[1].from, "connector legs must chain cleanly");
+        assert_eq!(
+            pair[0].to, pair[1].from,
+            "connector legs must chain cleanly"
+        );
     }
 }
 
@@ -224,9 +283,19 @@ fn assert_axis_separated(legs: &[ConnectorLeg]) {
 fn connector_never_combines_xy_and_z_motion() {
     let tr = Traverse::default();
     let mut a = Toolpath::default();
-    a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(10.0, 0.0, 5.0), Some(1000.0)));
+    a.moves.push(Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 5.0),
+        p(10.0, 0.0, 5.0),
+        Some(1000.0),
+    ));
     let mut b = Toolpath::default();
-    b.moves.push(Move::new(MoveKind::Feed, p(50.0, 20.0, 15.0), p(60.0, 20.0, 15.0), Some(1000.0)));
+    b.moves.push(Move::new(
+        MoveKind::Feed,
+        p(50.0, 20.0, 15.0),
+        p(60.0, 20.0, 15.0),
+        Some(1000.0),
+    ));
     let sc = script([("A", &a), ("B", &b)], &tr);
     assert_eq!(sc.segs.len(), 3);
     assert_eq!(sc.connectors, [1]);
@@ -248,9 +317,19 @@ fn connector_never_combines_xy_and_z_motion() {
 fn going_down_connector_moves_xy_before_dropping_z() {
     let tr = Traverse::default();
     let mut a = Toolpath::default();
-    a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 15.0), p(10.0, 0.0, 15.0), Some(1000.0)));
+    a.moves.push(Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 15.0),
+        p(10.0, 0.0, 15.0),
+        Some(1000.0),
+    ));
     let mut b = Toolpath::default();
-    b.moves.push(Move::new(MoveKind::Feed, p(50.0, 20.0, 5.0), p(60.0, 20.0, 5.0), Some(1000.0)));
+    b.moves.push(Move::new(
+        MoveKind::Feed,
+        p(50.0, 20.0, 5.0),
+        p(60.0, 20.0, 5.0),
+        Some(1000.0),
+    ));
     let sc = script([("A", &a), ("B", &b)], &tr);
     assert_eq!(sc.segs.len(), 3);
     assert_eq!(sc.connectors, [1]);
@@ -263,9 +342,17 @@ fn going_down_connector_moves_xy_before_dropping_z() {
     assert_eq!(legs[1].to, p(50.0, 20.0, 5.0));
     let c0 = sc.cum[0];
     let mid_xy = sc.at(c0 + 0.5 * legs[0].secs).pos;
-    assert!((mid_xy.x - 30.0).abs() < 1e-9 && (mid_xy.y - 10.0).abs() < 1e-9 && (mid_xy.z - 15.0).abs() < 1e-9);
+    assert!(
+        (mid_xy.x - 30.0).abs() < 1e-9
+            && (mid_xy.y - 10.0).abs() < 1e-9
+            && (mid_xy.z - 15.0).abs() < 1e-9
+    );
     let mid_drop = sc.at(c0 + legs[0].secs + 0.5 * legs[1].secs).pos;
-    assert!((mid_drop.x - 50.0).abs() < 1e-9 && (mid_drop.y - 20.0).abs() < 1e-9 && (mid_drop.z - 10.0).abs() < 1e-9);
+    assert!(
+        (mid_drop.x - 50.0).abs() < 1e-9
+            && (mid_drop.y - 20.0).abs() < 1e-9
+            && (mid_drop.z - 10.0).abs() < 1e-9
+    );
 }
 
 #[test]
@@ -273,12 +360,27 @@ fn connector_lifts_to_higher_opening_clearance_before_xy() {
     let tr = Traverse::default();
     let mut a = Toolpath::default();
     // Opens at clearance Z15, plunges to Z8, and cuts without retracting.
-    a.moves.push(Move::new(MoveKind::Plunge, p(0.0, 0.0, 15.0), p(0.0, 0.0, 8.0), Some(300.0)));
-    a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 8.0), p(25.0, 10.0, 8.0), Some(1000.0)));
+    a.moves.push(Move::new(
+        MoveKind::Plunge,
+        p(0.0, 0.0, 15.0),
+        p(0.0, 0.0, 8.0),
+        Some(300.0),
+    ));
+    a.moves.push(Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 8.0),
+        p(25.0, 10.0, 8.0),
+        Some(1000.0),
+    ));
 
     // Case 1: next op starts at the exact same cutting depth Z8.
     let mut b_same = Toolpath::default();
-    b_same.moves.push(Move::new(MoveKind::Feed, p(25.0, 4.0, 8.0), p(-5.0, 4.0, 8.0), Some(1000.0)));
+    b_same.moves.push(Move::new(
+        MoveKind::Feed,
+        p(25.0, 4.0, 8.0),
+        p(-5.0, 4.0, 8.0),
+        Some(1000.0),
+    ));
     let sc = script([("A", &a), ("B", &b_same)], &tr);
     assert_eq!(sc.segs.len(), 4);
     assert_eq!(sc.connectors, [2]);
@@ -290,11 +392,20 @@ fn connector_lifts_to_higher_opening_clearance_before_xy() {
     assert_eq!(legs[1].to, p(25.0, 4.0, 15.0));
     assert_eq!(legs[2].to, p(25.0, 4.0, 8.0));
     let mid_xy = sc.at(sc.cum[1] + legs[0].secs + 0.5 * legs[1].secs).pos;
-    assert!((mid_xy.z - 15.0).abs() < 1e-9, "traverse must hold clearance Z15, got {}", mid_xy.z);
+    assert!(
+        (mid_xy.z - 15.0).abs() < 1e-9,
+        "traverse must hold clearance Z15, got {}",
+        mid_xy.z
+    );
 
     // Case 2: next op opens at Z12 (higher than cut Z8, lower than A's Z15).
     let mut b_low_open = Toolpath::default();
-    b_low_open.moves.push(Move::new(MoveKind::Plunge, p(-5.0, 4.0, 12.0), p(-5.0, 4.0, 8.0), Some(300.0)));
+    b_low_open.moves.push(Move::new(
+        MoveKind::Plunge,
+        p(-5.0, 4.0, 12.0),
+        p(-5.0, 4.0, 8.0),
+        Some(300.0),
+    ));
     let sc2 = script([("A", &a), ("B", &b_low_open)], &tr);
     let legs2 = sc2.connector_legs(2).expect("connector legs recorded");
     assert_eq!(legs2.len(), 3);
@@ -305,7 +416,12 @@ fn connector_lifts_to_higher_opening_clearance_before_xy() {
 
     // Case 3: next op opens higher (Z18 > A's Z15) -> lifts to Z18.
     let mut b_high_open = Toolpath::default();
-    b_high_open.moves.push(Move::new(MoveKind::Plunge, p(-5.0, 4.0, 18.0), p(-5.0, 4.0, 8.0), Some(300.0)));
+    b_high_open.moves.push(Move::new(
+        MoveKind::Plunge,
+        p(-5.0, 4.0, 18.0),
+        p(-5.0, 4.0, 8.0),
+        Some(300.0),
+    ));
     let sc3 = script([("A", &a), ("B", &b_high_open)], &tr);
     let legs3 = sc3.connector_legs(2).expect("connector legs recorded");
     assert_eq!(legs3.len(), 2);

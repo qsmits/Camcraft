@@ -50,7 +50,11 @@ pub(super) fn text_form(ui: &mut Ui, state: &mut State, disabled_help: Option<&s
 /// The form's fields and its Pick on stock (#7195: the Stock page's and
 /// the Engrave page's). `None` without a draft; else whether the draft can
 /// be placed.
-pub(super) fn text_fields(ui: &mut Ui, state: &mut State, disabled_help: Option<&str>) -> Option<bool> {
+pub(super) fn text_fields(
+    ui: &mut Ui,
+    state: &mut State,
+    disabled_help: Option<&str>,
+) -> Option<bool> {
     let u = state.units();
     let draft = state.sketch_ui.text.as_mut()?;
     if disabled_help.is_some() {

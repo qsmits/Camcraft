@@ -82,8 +82,15 @@ fn bore_rings_link_at_depth() {
         })
         .map(|(i, _)| i)
         .collect();
-    assert!(idx.len() >= 2, "the level's rings feed at Z {Z}: {:?}", t.moves);
-    let (lo, hi) = (*idx.first().expect("non-empty"), *idx.last().expect("non-empty"));
+    assert!(
+        idx.len() >= 2,
+        "the level's rings feed at Z {Z}: {:?}",
+        t.moves
+    );
+    let (lo, hi) = (
+        *idx.first().expect("non-empty"),
+        *idx.last().expect("non-empty"),
+    );
     for m in &t.moves[lo..=hi] {
         assert!(
             m.to.z <= Z + 1e-9,
@@ -93,7 +100,9 @@ fn bore_rings_link_at_depth() {
     // A lift that the ring law cannot prove is named on the path; none
     // is proved-away here, so no lift note stands.
     assert!(
-        t.notes.iter().all(|n| !n.starts_with("link: the tool lifted")),
+        t.notes
+            .iter()
+            .all(|n| !n.starts_with("link: the tool lifted")),
         "no link lifted: {:?}",
         t.notes
     );
@@ -113,7 +122,10 @@ fn bore_rings_are_arcs() {
         let ring_arcs: Vec<&Move> = t
             .moves
             .iter()
-            .filter(|m| m.arc.is_some_and(|a| (a.center.x - C.x).hypot(a.center.y - C.y) < 1e-9))
+            .filter(|m| {
+                m.arc
+                    .is_some_and(|a| (a.center.x - C.x).hypot(a.center.y - C.y) < 1e-9)
+            })
             .collect();
         // 3 rings x 2 half-turns, one level.
         assert_eq!(ring_arcs.len(), 6, "climb {climb}: {:?}", ring_arcs);
@@ -128,10 +140,16 @@ fn bore_rings_are_arcs() {
                 RING_RADII.iter().any(|&q| (r0 - q).abs() < 2e-6),
                 "ring radius {r0}, expected one of {RING_RADII:?}"
             );
-            assert!(m.from.z == m.to.z && (m.from.z - Z).abs() < 1e-9, "a ring is planar");
+            assert!(
+                m.from.z == m.to.z && (m.from.z - Z).abs() < 1e-9,
+                "a ring is planar"
+            );
             // A half turn: the endpoints stand diametrically opposite.
             let d = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-            assert!((d - 2.0 * r0).abs() < 4e-6, "half turn: chord {d} on radius {r0}");
+            assert!(
+                (d - 2.0 * r0).abs() < 4e-6,
+                "half turn: chord {d} on radius {r0}"
+            );
         }
         // The two ring-to-ring links are tangent arcs at depth (#5872):
         // planar feeds about a centre off the hole axis.
@@ -140,12 +158,17 @@ fn bore_rings_are_arcs() {
             .iter()
             .filter(|m| {
                 m.kind == MoveKind::Feed
-                    && m.arc.is_some_and(|a| (a.center.x - C.x).hypot(a.center.y - C.y) >= 1e-9)
+                    && m.arc
+                        .is_some_and(|a| (a.center.x - C.x).hypot(a.center.y - C.y) >= 1e-9)
                     && (m.from.z - Z).abs() < 1e-9
                     && (m.to.z - Z).abs() < 1e-9
             })
             .collect();
-        assert_eq!(link_arcs.len(), 2, "climb {climb}: the two links are arcs at depth");
+        assert_eq!(
+            link_arcs.len(),
+            2,
+            "climb {climb}: the two links are arcs at depth"
+        );
         for m in &link_arcs {
             let a = m.arc.expect("link arc");
             assert_eq!(a.ccw, climb, "link direction");
@@ -186,7 +209,11 @@ fn keep_down(hole_radius: f64, climb: bool, helix_radius: f64) -> BoreParams {
         tolerance: 0.01,
         entry: Entry3D::Plunge,
         helix_radius,
-        links: Links { level: Link::KeepDown, pass: Link::KeepDown, ..Links::PLANAR },
+        links: Links {
+            level: Link::KeepDown,
+            pass: Link::KeepDown,
+            ..Links::PLANAR
+        },
         strategy: Default::default(),
     }
 }
@@ -220,13 +247,16 @@ fn a_keep_down_bore_lifts_where_a_return_would_cross_a_ring() {
     for (radius, climb) in [(12.0f64, true), (12.0, false), (10.2, true), (10.2, false)] {
         let rc = radius - 3.0;
         let count = (rc / 2.4).ceil() as usize;
-        let rings: Vec<f64> = (0..count).map(|j| rc - rc / count as f64 * j as f64).collect();
+        let rings: Vec<f64> = (0..count)
+            .map(|j| rc - rc / count as f64 * j as f64)
+            .collect();
         let t = bore(&keep_down(radius, climb, 1.0)).expect("a legal bore");
         // The ring law's refusal is named on the path.
         assert!(
             t.notes
                 .iter()
-                .any(|n| n.starts_with("link: the tool lifted") && n.contains("crossed the rings of the hole")),
+                .any(|n| n.starts_with("link: the tool lifted")
+                    && n.contains("crossed the rings of the hole")),
             "radius {radius} climb {climb}: the ring-law lift is named: {:?}",
             t.notes
         );
@@ -336,7 +366,11 @@ fn cert_case(
         plunge_feed: 250.0,
         climb,
         tolerance: 0.01,
-        entry: if helix { Entry3D::Helix } else { Entry3D::Plunge },
+        entry: if helix {
+            Entry3D::Helix
+        } else {
+            Entry3D::Plunge
+        },
         helix_radius: 1.0,
         links: if keep {
             Links {
@@ -360,10 +394,46 @@ fn every_bore_centre_point_stays_within_rc() {
     // name, radius, tool, leave, through, climb, helix, keep
     let cases = [
         ("helix r5 t8 climb", 5.0, 8.0, 0.0, false, true, true, false),
-        ("helix r5 t8 conventional", 5.0, 8.0, 0.0, false, false, true, false),
-        ("helix r12 t6 leave 0.2 through KeepDown", 12.0, 6.0, 0.2, true, true, true, true),
-        ("plunge r12 t6 KeepDown", 12.0, 6.0, 0.0, false, true, false, true),
-        ("plunge r8 t3 PLANAR", 8.0, 3.0, 0.0, false, true, false, false),
+        (
+            "helix r5 t8 conventional",
+            5.0,
+            8.0,
+            0.0,
+            false,
+            false,
+            true,
+            false,
+        ),
+        (
+            "helix r12 t6 leave 0.2 through KeepDown",
+            12.0,
+            6.0,
+            0.2,
+            true,
+            true,
+            true,
+            true,
+        ),
+        (
+            "plunge r12 t6 KeepDown",
+            12.0,
+            6.0,
+            0.0,
+            false,
+            true,
+            false,
+            true,
+        ),
+        (
+            "plunge r8 t3 PLANAR",
+            8.0,
+            3.0,
+            0.0,
+            false,
+            true,
+            false,
+            false,
+        ),
     ];
     for (name, radius, tool, leave, through, climb, helix, keep) in cases {
         let rc = radius - (tool * 0.5 + leave);
@@ -398,8 +468,13 @@ fn a_large_helix_radius_keeps_every_feed_point_inside_the_wall() {
             // The whole arc lies within dist(arc centre, C) + radius of
             // C; the radius is the distance from the arc centre to its
             // own end.
-            Some(a) => (a.center.x - C.x).hypot(a.center.y - C.y) + (m.from.x - a.center.x).hypot(m.from.y - a.center.y),
-            None => (m.from.x - C.x).hypot(m.from.y - C.y).max((m.to.x - C.x).hypot(m.to.y - C.y)),
+            Some(a) => {
+                (a.center.x - C.x).hypot(a.center.y - C.y)
+                    + (m.from.x - a.center.x).hypot(m.from.y - a.center.y)
+            }
+            None => (m.from.x - C.x)
+                .hypot(m.from.y - C.y)
+                .max((m.to.x - C.x).hypot(m.to.y - C.y)),
         };
         assert!(
             bound <= rc + 1e-6,

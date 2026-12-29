@@ -103,7 +103,10 @@ pub(super) fn cr_to_dto(cr: &crate::machining2d::CornerRelief) -> CornerReliefDt
 
 /// The corner relief a file states, read back.
 pub(super) fn cr_from_dto(dto: &CornerReliefDto) -> crate::machining2d::CornerRelief {
-    use crate::machining2d::{CornerRelief, CornerReliefChoice as C, CornerReliefKind as K, CornerReliefOverride, TBoneDirection as D};
+    use crate::machining2d::{
+        CornerRelief, CornerReliefChoice as C, CornerReliefKind as K, CornerReliefOverride,
+        TBoneDirection as D,
+    };
     CornerRelief {
         kind: match dto.kind {
             CornerReliefKindDto::None => K::None,

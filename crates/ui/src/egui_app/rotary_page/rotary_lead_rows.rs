@@ -26,14 +26,24 @@ const SEED_RADIUS: f64 = 2.0;
 /// The tab's rows when `params` is a rotary twin; `false` for any other
 /// kind (nothing drawn).
 pub(super) fn rows(ui: &mut Ui, u: Unit, params: &mut OpParams) -> bool {
-    let (OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. }) = params else {
+    let (OpParams::RotaryContour { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. }) =
+        params
+    else {
         return false;
     };
     let mut idx = usize::from(pass_lead.radius().is_some());
     let before = idx;
-    prop_row(ui, "Lead in/out", |ui| combo(ui, "rotary_pass_lead", &mut idx, &KINDS));
+    prop_row(ui, "Lead in/out", |ui| {
+        combo(ui, "rotary_pass_lead", &mut idx, &KINDS)
+    });
     if idx != before {
-        *pass_lead = if idx == 1 { RotaryLead::Tangential { radius: SEED_RADIUS } } else { RotaryLead::None };
+        *pass_lead = if idx == 1 {
+            RotaryLead::Tangential {
+                radius: SEED_RADIUS,
+            }
+        } else {
+            RotaryLead::None
+        };
     }
     if let RotaryLead::Tangential { radius } = pass_lead {
         prop_row(ui, "Lead arc radius", |ui| num(ui, u, radius));

@@ -12,8 +12,8 @@
 //! public primitive/boolean/offset/mass/query entry points, and the seam's
 //! blend and union/intersect guards (camcraft_kernel::solidcore_blend).
 
-use camcraft_kernel::{Blend, Kernel};
 use camcraft_kernel::solidcore_impl::{SolidcoreKernel, VOLUME_ACCURACY};
+use camcraft_kernel::{Blend, Kernel};
 use solidcore::blend::fillet_executive::api::fillet_edges;
 use solidcore::boolean::api_brep::{boolean_difference, boolean_intersection, boolean_union};
 use solidcore::geom::attribute::{AttributeStore, ObjectKey};
@@ -61,11 +61,23 @@ fn port_rejects_degenerate_primitive_sizes() {
     let mut k = solidcore::Kernel::default();
     for s in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let r = prim::create_box(&mut k, o(), s, 10.0, 10.0);
-        assert!(r.is_err(), "create_box size {s}: {}", verdict(&mut k, r.as_ref()));
+        assert!(
+            r.is_err(),
+            "create_box size {s}: {}",
+            verdict(&mut k, r.as_ref())
+        );
         let r = prim::create_cylinder(&mut k, o(), s, 10.0);
-        assert!(r.is_err(), "create_cylinder radius {s}: {}", verdict(&mut k, r.as_ref()));
+        assert!(
+            r.is_err(),
+            "create_cylinder radius {s}: {}",
+            verdict(&mut k, r.as_ref())
+        );
         let r = prim::create_cylinder(&mut k, o(), 2.0, s);
-        assert!(r.is_err(), "create_cylinder height {s}: {}", verdict(&mut k, r.as_ref()));
+        assert!(
+            r.is_err(),
+            "create_cylinder height {s}: {}",
+            verdict(&mut k, r.as_ref())
+        );
     }
 }
 
@@ -93,9 +105,8 @@ fn verdict(k: &mut solidcore::Kernel, r: Result<&Brep, &solidcore::SolidError>) 
 
 fn boolean_case(name: &str, k: &mut solidcore::Kernel) -> solidcore::Result<Brep> {
     let bx = |k: &mut solidcore::Kernel| prim::create_box(k, o(), 10.0, 10.0, 10.0);
-    let sheet = |k: &mut solidcore::Kernel| {
-        prim::create_plane(k, Point3::new(-5.0, -5.0, 5.0), 20.0, 20.0)
-    };
+    let sheet =
+        |k: &mut solidcore::Kernel| prim::create_plane(k, Point3::new(-5.0, -5.0, 5.0), 20.0, 20.0);
     match name {
         "empty - box" => {
             let b = bx(k)?;
@@ -155,7 +166,13 @@ fn port_degenerate_inputs_never_panic_and_match_pinned_verdicts() {
     let mut k = solidcore::Kernel::default();
     let r = prim::create_box(&mut k, Point3::new(f64::NAN, 0.0, 0.0), 1.0, 1.0, 1.0);
     observed.push(("box at NaN origin".into(), verdict(&mut k, r.as_ref())));
-    for name in ["empty - box", "box - empty", "box - sheet", "sheet - box", "box - same box"] {
+    for name in [
+        "empty - box",
+        "box - empty",
+        "box - sheet",
+        "sheet - box",
+        "box - same box",
+    ] {
         let mut k = solidcore::Kernel::default();
         let r = boolean_case(name, &mut k);
         observed.push((name.into(), verdict(&mut k, r.as_ref())));
@@ -188,7 +205,10 @@ fn port_degenerate_inputs_never_panic_and_match_pinned_verdicts() {
         .iter()
         .map(|(n, v)| ((*n).to_string(), (*v).to_string()))
         .collect();
-    assert_eq!(observed, pinned, "port verdicts changed - re-triage the findings");
+    assert_eq!(
+        observed, pinned,
+        "port verdicts changed - re-triage the findings"
+    );
 }
 
 #[test]
@@ -212,7 +232,8 @@ fn port_measure_rejects_empty_and_nonsense_accuracy() {
     for acc in [-1.0, 0.0] {
         let v = volume(&k, &mut b, acc);
         assert!(
-            v.as_ref().map_or(true, |v| (*v - exact).abs() <= 1e-9 * exact.abs()),
+            v.as_ref()
+                .map_or(true, |v| (*v - exact).abs() <= 1e-9 * exact.abs()),
             "volume at accuracy {acc}: {v:?}, exact {exact}"
         );
     }
@@ -262,7 +283,11 @@ fn seam_refuses_degenerate_blends_and_empty_booleans() {
         ("no picks", Vec::new(), 1.0),
         ("pick off every edge", vec![[5.0, 5.0, 5.0]], 1.0),
         ("NaN pick", vec![[f64::NAN, 0.0, 0.0]], 1.0),
-        ("one edge picked twice", vec![[5.0, 0.0, 0.0], [6.0, 0.0, 0.0]], 1.0),
+        (
+            "one edge picked twice",
+            vec![[5.0, 0.0, 0.0], [6.0, 0.0, 0.0]],
+            1.0,
+        ),
         ("pick at a vertex (ambiguous)", vec![[0.0, 0.0, 0.0]], 1.0),
     ];
     for (name, picks, r) in cases {
@@ -270,11 +295,18 @@ fn seam_refuses_degenerate_blends_and_empty_booleans() {
             let r = k
                 .make_box([0.0; 3], [10.0; 3])
                 .and_then(|b| k.blend_edges(b, &picks, r, kind));
-            println!("blend {name:<28} {kind:?} -> {:?}", r.as_ref().map(|_| "Ok"));
+            println!(
+                "blend {name:<28} {kind:?} -> {:?}",
+                r.as_ref().map(|_| "Ok")
+            );
             assert!(r.is_err(), "seam blend {name} ({kind:?}) came back Ok");
         }
     }
-    assert!(k.blend_edges(Brep::new(), &edge, 1.0, Blend::Round).is_err(), "blend of an empty brep");
+    assert!(
+        k.blend_edges(Brep::new(), &edge, 1.0, Blend::Round)
+            .is_err(),
+        "blend of an empty brep"
+    );
     // disjoint operands: the intersection is empty -> Err
     let a = k.make_box([0.0; 3], [10.0; 3]);
     let b = k.make_box([20.0; 3], [10.0; 3]);
@@ -291,7 +323,9 @@ fn seam_refuses_degenerate_blends_and_empty_booleans() {
     let b = k.make_box([0.0; 3], [10.0; 3]);
     if let Ok(b) = b {
         // empty + box: either refused or exactly the box, never anything else
-        let r = k.boolean_union(Brep::new(), b).and_then(|mut u| k.measure(&mut u));
+        let r = k
+            .boolean_union(Brep::new(), b)
+            .and_then(|mut u| k.measure(&mut u));
         println!("union empty + box -> {r:?}");
         if let Ok(m) = r {
             assert!((m.volume - 1000.0).abs() < 1e-6, "union empty + box: {m:?}");
@@ -329,7 +363,10 @@ fn port_stage2_degenerates_never_panic_and_match_pinned_verdicts() {
     let far = prim::create_box(&mut k, Point3::new(20.0, 20.0, 20.0), 10.0, 10.0, 10.0);
     let r = far.and_then(|f| boolean_intersection(&mut k, a, f));
     observed.push(("box & disjoint box".into(), verdict(&mut k, r.as_ref())));
-    for (name, radius) in [("fillet r6 on a 10-box edge", 6.0), ("fillet r NaN on a 10-box edge", f64::NAN)] {
+    for (name, radius) in [
+        ("fillet r6 on a 10-box edge", 6.0),
+        ("fillet r NaN on a 10-box edge", f64::NAN),
+    ] {
         let mut k = solidcore::Kernel::default();
         let mut b = unit_box(&mut k);
         let edge = b.edges().ids().next();
@@ -346,5 +383,8 @@ fn port_stage2_degenerates_never_panic_and_match_pinned_verdicts() {
         .iter()
         .map(|(n, v)| ((*n).to_string(), (*v).to_string()))
         .collect();
-    assert_eq!(observed, pinned, "port verdicts changed - re-triage the findings");
+    assert_eq!(
+        observed, pinned,
+        "port verdicts changed - re-triage the findings"
+    );
 }

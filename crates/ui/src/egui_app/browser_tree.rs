@@ -78,7 +78,19 @@ pub(super) fn push_row(
     depth: usize,
     leaf: Leaf,
 ) {
-    rows.push(tree_rows::Row { label, suffix, subtitle: String::new(), kind, icon, state: None, live: None, mark: None, selected, hidden, depth });
+    rows.push(tree_rows::Row {
+        label,
+        suffix,
+        subtitle: String::new(),
+        kind,
+        icon,
+        state: None,
+        live: None,
+        mark: None,
+        selected,
+        hidden,
+        depth,
+    });
     leaves.push(leaf);
 }
 
@@ -95,22 +107,39 @@ pub(crate) fn model_row_marks(is_fixture: bool, hidden: bool) -> (String, tree_r
     }
     (
         suffix,
-        if is_fixture { tree_rows::Kind::Fixture } else { tree_rows::Kind::Model },
-        if is_fixture { Icon::Fixture } else { Icon::Model },
+        if is_fixture {
+            tree_rows::Kind::Fixture
+        } else {
+            tree_rows::Kind::Model
+        },
+        if is_fixture {
+            Icon::Fixture
+        } else {
+            Icon::Model
+        },
     )
 }
 
 /// A fixture row's suffix (#339 slice 4): the marker, how the gate judges the
 /// steel - `mesh`, or `box only` (its reason is in the Issues card) - the
 /// setup that it holds the part in when there are more, then the hidden marker.
-pub(crate) fn fixture_row_suffix(mesh: Option<camcraft_app::fixture_view::MeshState>, setup: Option<&str>, hidden: bool) -> String {
+pub(crate) fn fixture_row_suffix(
+    mesh: Option<camcraft_app::fixture_view::MeshState>,
+    setup: Option<&str>,
+    hidden: bool,
+) -> String {
     let words = [
         Some("(fixture)".to_owned()),
         mesh.map(|m| m.label()),
         setup.map(str::to_owned),
         hidden.then(|| "(hidden)".to_owned()),
     ];
-    words.into_iter().flatten().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    words
+        .into_iter()
+        .flatten()
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) fn kind_name(k: ToolKind) -> &'static str {
@@ -167,7 +196,18 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     }
 
     let models_open = state.section_open(BrowserSection::Models);
-    push_row(&mut rows, &mut leaves, "MODELS".into(), String::new(), tree_rows::Kind::Parent(models_open), None, false, false, 0, Leaf::Parent(BrowserSection::Models));
+    push_row(
+        &mut rows,
+        &mut leaves,
+        "MODELS".into(),
+        String::new(),
+        tree_rows::Kind::Parent(models_open),
+        None,
+        false,
+        false,
+        0,
+        Leaf::Parent(BrowserSection::Models),
+    );
     if models_open {
         super::browser_models::rows(state, &t, &mut rows, &mut leaves);
     }
@@ -184,7 +224,9 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
 /// The warning mark on an operation whose cut the stock simulation refuses:
 /// its path is current, so its own state word is a quiet one.
 fn mark_held(state: &State, rows: &mut [tree_rows::Row], leaves: &[Leaf]) {
-    let Some(held) = super::issues_card::sim_rows::held_operation(state) else { return };
+    let Some(held) = super::issues_card::sim_rows::held_operation(state) else {
+        return;
+    };
     for (row, leaf) in rows.iter_mut().zip(leaves) {
         if matches!(leaf, Leaf::Op(name) if *name == held)
             && let Some(st) = &mut row.state
@@ -192,13 +234,22 @@ fn mark_held(state: &State, rows: &mut [tree_rows::Row], leaves: &[Leaf]) {
         {
             st.tone = Tone::Warn;
             st.glyph = None; // the kit's warning mark says it
-            row.suffix = format!("{}  see Issues", row.suffix).trim_start().to_owned();
+            row.suffix = format!("{}  see Issues", row.suffix)
+                .trim_start()
+                .to_owned();
         }
     }
 }
 
 /// One setup's node and its operations (`name` `""` - the implicit setup).
-fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows: &mut Vec<tree_rows::Row>, leaves: &mut Vec<Leaf>) {
+fn setup_rows(
+    state: &State,
+    t: &UiTarget,
+    name: &str,
+    radio: Option<bool>,
+    rows: &mut Vec<tree_rows::Row>,
+    leaves: &mut Vec<Leaf>,
+) {
     let w = &state.world;
     let ctx = (!name.is_empty()).then_some(name);
     let open = state.setup_open(name);
@@ -207,20 +258,36 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let active = radio != Some(false);
     // The rows are folded: this one has the mark of the thing inside, and names it.
     let inside = (!open).then(|| state.picked_inside(ctx)).flatten();
-    let selected = inside.is_some() || match t {
-        UiTarget::SetupNode(n, SetupPage::Tools | SetupPage::Fixtures) => n == name && !open,
-        UiTarget::SetupNode(n, _) => n == name && state.page_row_marked(None),
-        UiTarget::None => active && state.page_row_marked(None),
-        UiTarget::Stock => active && !open && state.page_row_marked(Some(&setup::stock_entity_name(w, ctx))),
-        UiTarget::Wcs => active && !open && state.page_row_marked(Some(&setup::wcs_entity_name(w, ctx))),
-        _ => false,
-    };
+    let selected = inside.is_some()
+        || match t {
+            UiTarget::SetupNode(n, SetupPage::Tools | SetupPage::Fixtures) => n == name && !open,
+            UiTarget::SetupNode(n, _) => n == name && state.page_row_marked(None),
+            UiTarget::None => active && state.page_row_marked(None),
+            UiTarget::Stock => {
+                active && !open && state.page_row_marked(Some(&setup::stock_entity_name(w, ctx)))
+            }
+            UiTarget::Wcs => {
+                active && !open && state.page_row_marked(Some(&setup::wcs_entity_name(w, ctx)))
+            }
+            _ => false,
+        };
     let label = if name.is_empty() { "Setup" } else { name };
     let hidden = ctx.is_some_and(|n| !state.setup_displayed(n));
     let ops = setup_ops(state, ctx);
     let mount = setup_mount::machine_of(w, ctx);
     let post = super::panes::status_chips::setup_post_words(w, ctx);
-    push_row(rows, leaves, label.to_owned(), facts(state, ctx, &ops), tree_rows::Kind::Setup { radio, open }, Some(Icon::Setup), selected, hidden, 0, Leaf::Setup(name.to_owned()));
+    push_row(
+        rows,
+        leaves,
+        label.to_owned(),
+        facts(state, ctx, &ops),
+        tree_rows::Kind::Setup { radio, open },
+        Some(Icon::Setup),
+        selected,
+        hidden,
+        0,
+        Leaf::Setup(name.to_owned()),
+    );
     if let Some(row) = rows.last_mut() {
         row.subtitle = match inside {
             Some(what) => format!("{what} is marked"),
@@ -242,7 +309,18 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     // Owner, 22 Dec (docs/decisions/343): Stock, Work zero, Tools, Fixtures.
     super::browser_setup_props::rows(state, t, name, rows, leaves);
     if ops.is_empty() {
-        push_row(rows, leaves, "(no operations yet)".into(), String::new(), tree_rows::Kind::Section, None, false, true, 1, Leaf::Section);
+        push_row(
+            rows,
+            leaves,
+            "(no operations yet)".into(),
+            String::new(),
+            tree_rows::Kind::Section,
+            None,
+            false,
+            true,
+            1,
+            Leaf::Section,
+        );
     }
     for (key, entity) in &ops {
         if camcraft_app::program_entry::is_entry(w, entity) {
@@ -255,22 +333,45 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
 
 /// The facts of a setup, one line each, for the tooltip of its node: what the
 /// rows under it said before its page had them.
-fn facts(state: &State, ctx: Option<&str>, ops: &[(String, camcraft_app::world::Entity)]) -> String {
+fn facts(
+    state: &State,
+    ctx: Option<&str>,
+    ops: &[(String, camcraft_app::world::Entity)],
+) -> String {
     let w = &state.world;
     let mut lines = vec![
-        format!("Stock: {}", super::browser_stock_dims::stock_row_text(state, ctx)),
+        format!(
+            "Stock: {}",
+            super::browser_stock_dims::stock_row_text(state, ctx)
+        ),
         format!("Work zero: {}", setup::wcs_name(w, ctx)),
     ];
-    for (n, word) in [(distinct_tools(state, ops), "tool"), (camcraft_app::fixture::tagged(w, ctx).len(), "fixture")] {
+    for (n, word) in [
+        (distinct_tools(state, ops), "tool"),
+        (camcraft_app::fixture::tagged(w, ctx).len(), "fixture"),
+    ] {
         lines.extend(Some(count(n, word)).filter(|line| !line.is_empty()));
     }
-    if let Some(from) = ctx.and_then(|n| setup::def_of(w, n)).map(|d| d.datum_from).filter(|f| !f.is_empty()) {
+    if let Some(from) = ctx
+        .and_then(|n| setup::def_of(w, n))
+        .map(|d| d.datum_from)
+        .filter(|f| !f.is_empty())
+    {
         lines.push(format!("Work zero carried from {from}"));
     }
     for (own, line) in [
-        (super::setup_home::checklist::default_machine(state, ctx), "The machine is your default one"),
-        (setup_mount::own_machine(w, ctx).is_some(), "This setup has its own machine"),
-        (setup_mount::own_post(w, ctx).is_some(), "This setup has its own post"),
+        (
+            super::setup_home::checklist::default_machine(state, ctx),
+            "The machine is your default one",
+        ),
+        (
+            setup_mount::own_machine(w, ctx).is_some(),
+            "This setup has its own machine",
+        ),
+        (
+            setup_mount::own_post(w, ctx).is_some(),
+            "This setup has its own post",
+        ),
     ] {
         if own {
             lines.push(line.to_owned());
@@ -301,7 +402,11 @@ fn setup_ops(state: &State, ctx: Option<&str>) -> Vec<(String, flecs_ecs::prelud
         .into_iter()
         .filter(|(_, e)| {
             ctx.is_none_or(|s| {
-                setup::belongs(w, camcraft_app::program_entry::declared_setup(w, e).as_deref(), s)
+                setup::belongs(
+                    w,
+                    camcraft_app::program_entry::declared_setup(w, e).as_deref(),
+                    s,
+                )
             })
         })
         .collect()
@@ -353,15 +458,22 @@ fn op_row(
         }
         s
     });
-    let review = if camcraft_app::commands::turn_places::review_notes(w, entity).is_empty() { "" } else { "  needs review" };
+    let review = if camcraft_app::commands::turn_places::review_notes(w, entity).is_empty() {
+        ""
+    } else {
+        "  needs review"
+    };
     // #8179: the V2 planner made this path - the one test of the post hold.
     let v2_path = camcraft_app::operation::planner_choice::is_v2_path(w, entity);
     let v2 = if v2_path { EXPERIMENTAL_SUFFIX } else { "" };
     // The kind word left the row (#5498): it rides the hover text, the icon
     // says it too. The state is the fixed column, not part of the suffix.
     // #6108: a current op's estimated time; a state row shows it on its tooltip (row_tip).
-    let est = crate::operation_state::estimate_text(w, entity, op_state.word).map_or_else(String::new, |t| format!("  {t}"));
-    let suffix = format!("{v2}{review}{warn_text}{flow}{est}").trim_start().to_owned();
+    let est = crate::operation_state::estimate_text(w, entity, op_state.word)
+        .map_or_else(String::new, |t| format!("  {t}"));
+    let suffix = format!("{v2}{review}{warn_text}{flow}{est}")
+        .trim_start()
+        .to_owned();
     let mut state_col = row_state(op_state.word, &kind);
     // #661 section 7: warnings or a review ask mark a quiet row too.
     if state_col.tone == Tone::Quiet && (op_state.warnings > 0 || !review.is_empty()) {
@@ -371,9 +483,21 @@ fn op_row(
     let hidden = state.hidden_paths.iter().any(|p| p == name);
     // Also while a page of the setup is open from the ribbon or from Issues: the
     // marked row is the one that Delete acts on.
-    let selected = matches!(t, UiTarget::Operation(n) if n == name) || state.selection().is_selected(w, entity);
+    let selected = matches!(t, UiTarget::Operation(n) if n == name)
+        || state.selection().is_selected(w, entity);
     let label = model::operation_label(w, name, entity);
-    push_row(rows, leaves, label, suffix, tree_rows::Kind::Op, Some(icon), selected, hidden, depth, Leaf::Op(name.to_owned()));
+    push_row(
+        rows,
+        leaves,
+        label,
+        suffix,
+        tree_rows::Kind::Op,
+        Some(icon),
+        selected,
+        hidden,
+        depth,
+        Leaf::Op(name.to_owned()),
+    );
     if let Some(row) = rows.last_mut() {
         row.state = Some(state_col);
         // #8179: the mark stands on the row, also where a refused row has no word.

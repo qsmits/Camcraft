@@ -20,17 +20,33 @@ use crate::recorded;
 use camcraft_post::cl::{Cycle, CycleKind, MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{cnc, dump, engine, Dump};
+use camcraft_post::post::{Dump, cnc, dump, engine};
 use std::path::{Path, PathBuf};
 
 /// Posts that write a canned cycle word for drilling.
-const CANNED: [&str; 8] = ["fanuc", "haas", "mazak", "doosan-dnm", "sinumerik", "tormach", "grblhal", "linuxcnc"];
+const CANNED: [&str; 8] = [
+    "fanuc",
+    "haas",
+    "mazak",
+    "doosan-dnm",
+    "sinumerik",
+    "tormach",
+    "grblhal",
+    "linuxcnc",
+];
 /// Posts that write the expanded chain for a ream.
 const EXPANDED: [&str; 3] = ["heidenhain", "tinyg", "carvera"];
 /// Posts that write no drilling at all.
 const REFUSING: [&str; 3] = ["sinker-iso", "wire-iso", "tormach-plasma"];
 /// The posts #1445 names, each with a golden.
-const GOLDEN: [&str; 6] = ["fanuc", "haas", "heidenhain", "sinumerik", "grblhal", "tormach"];
+const GOLDEN: [&str; 6] = [
+    "fanuc",
+    "haas",
+    "heidenhain",
+    "sinumerik",
+    "grblhal",
+    "tormach",
+];
 
 const R: f64 = 2.0;
 const HOP: f64 = 10.0;
@@ -38,11 +54,15 @@ const BOTTOM: f64 = -12.0;
 const FEED: f64 = 150.0;
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    std::fs::read_to_string(repo(rel))
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 /// Two reamed holes, the chain the drilling generator writes for
@@ -66,7 +86,8 @@ fn program() -> Toolpath {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: fm, deep: None,
+            first_move: fm,
+            deep: None,
         });
         b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);
     }
@@ -99,7 +120,11 @@ fn run(stem: &str) -> Result<engine::PostOutput, String> {
 
 fn post(stem: &str) -> String {
     let out = run(stem).unwrap_or_else(|e| panic!("{stem}: must post: {e}"));
-    assert!(out.warnings.is_empty(), "{stem}: the gate counts warnings: {:?}", out.warnings);
+    assert!(
+        out.warnings.is_empty(),
+        "{stem}: the gate counts warnings: {:?}",
+        out.warnings
+    );
     out.program
 }
 
@@ -115,9 +140,16 @@ fn words(program: &str) -> Vec<String> {
 #[test]
 fn the_stream_names_the_ream_and_reads_back() {
     let s = stream();
-    assert!(s.contains("CYCLE REAM X 10000 Y 10000 Z -12000 R 2000"), "the cycle word rides the stream:\n{s}");
+    assert!(
+        s.contains("CYCLE REAM X 10000 Y 10000 Z -12000 R 2000"),
+        "the cycle word rides the stream:\n{s}"
+    );
     let recs = cnc::parse(&s).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(cnc::serialize(&recs), s, "parse . serialize is the identity");
+    assert_eq!(
+        cnc::serialize(&recs),
+        s,
+        "parse . serialize is the identity"
+    );
     let kinds: Vec<CycleKind> = recs
         .iter()
         .filter_map(|r| match r {
@@ -135,10 +167,16 @@ fn canned_posts_write_g85_and_no_other_cycle() {
         let has = |g: &str| ws.iter().any(|w| w == g);
         assert!(has("G85"), "{stem}: a ream posts as G85: {ws:?}");
         for other in ["G81", "G82", "G83", "G73", "G84", "G86", "G89"] {
-            assert!(!has(other), "{stem}: a ream must never post as {other}: {ws:?}");
+            assert!(
+                !has(other),
+                "{stem}: a ream must never post as {other}: {ws:?}"
+            );
         }
         assert!(has("G80"), "{stem}: the cycle is cancelled: {ws:?}");
-        let g85 = post(stem).lines().find(|l| l.split_whitespace().any(|w| w == "G85")).map(str::to_string);
+        let g85 = post(stem)
+            .lines()
+            .find(|l| l.split_whitespace().any(|w| w == "G85"))
+            .map(str::to_string);
         let g85 = g85.unwrap_or_default();
         assert!(
             !g85.split_whitespace().any(|w| w.starts_with('P')),
@@ -153,17 +191,30 @@ fn expanding_posts_feed_out_of_the_reamed_hole() {
         let prog = post(stem);
         let ws = words(&prog);
         for canned in ["G85", "G81", "G86", "G89"] {
-            assert!(!ws.iter().any(|w| w == canned), "{stem}: no canned {canned} in an expanded post: {prog}");
+            assert!(
+                !ws.iter().any(|w| w == canned),
+                "{stem}: no canned {canned} in an expanded post: {prog}"
+            );
         }
         // The retract from the bottom to R is a feed (G1), never a rapid:
         // the line after the one at the bottom moves to R on G1/G01.
         let lines: Vec<&str> = prog.lines().collect();
-        let at = |l: &str, z: &str| l.split_whitespace().any(|w| w == format!("Z{z}") || w == format!("Z+{z}"));
+        let at = |l: &str, z: &str| {
+            l.split_whitespace()
+                .any(|w| w == format!("Z{z}") || w == format!("Z+{z}"))
+        };
         let bottoms: Vec<usize> = (0..lines.len()).filter(|&i| at(lines[i], "-12")).collect();
-        assert_eq!(bottoms.len(), 2, "{stem}: two holes reach the bottom:\n{prog}");
+        assert_eq!(
+            bottoms.len(),
+            2,
+            "{stem}: two holes reach the bottom:\n{prog}"
+        );
         for i in bottoms {
             let next = lines.get(i + 1).copied().unwrap_or("");
-            assert!(at(next, "2"), "{stem}: the move after the bottom returns to R:\n{prog}");
+            assert!(
+                at(next, "2"),
+                "{stem}: the move after the bottom returns to R:\n{prog}"
+            );
             // The bottom line feeds (G1 modal); the retract may restate it
             // or ride it, but never switches to a rapid.
             assert!(
@@ -180,7 +231,10 @@ fn posts_without_drilling_refuse_a_ream() {
         match run(stem) {
             Err(_) => {}
             Ok(out) => {
-                assert!(!out.warnings.is_empty(), "{stem}: a ream must be refused by name, not dropped");
+                assert!(
+                    !out.warnings.is_empty(),
+                    "{stem}: a ream must be refused by name, not dropped"
+                );
                 assert!(!words(&out.program).iter().any(|w| w == "G85"), "{stem}");
             }
         }
@@ -201,6 +255,10 @@ fn the_named_posts_post_the_ream_byte_exact() {
             std::fs::write(p, &out).unwrap_or_else(|e| panic!("{rel}: {e}"));
             continue;
         }
-        assert_eq!(out, read(&rel), "{stem}: {rel} is stale; regenerate with WRITE_GOLDEN=1");
+        assert_eq!(
+            out,
+            read(&rel),
+            "{stem}: {rel} is stale; regenerate with WRITE_GOLDEN=1"
+        );
     }
 }

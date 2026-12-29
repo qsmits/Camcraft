@@ -58,10 +58,19 @@ const FEET: f64 = 2.0 * (5.1 * 5.1 - 0.02);
 fn two_blocks_that_meet_at_a_low_corner_slice_just_over_their_floor() {
     let f = relief(&GRID, &GRID, corner_to_corner);
     assert_eq!(f.len(), 60);
-    for r in [material_above(&f, LOW), material_overhead(&f, LOW), slice(&f, LOW + 3e-6)] {
+    for r in [
+        material_above(&f, LOW),
+        material_overhead(&f, LOW),
+        slice(&f, LOW + 3e-6),
+    ] {
         let r = r.unwrap_or_else(|e| panic!("{e}"));
         assert!(close(r.area(), FEET), "{} is not {FEET}", r.area());
-        for (x, y, solid) in [(8.0, 2.0, true), (2.0, 8.0, true), (2.0, 2.0, false), (8.0, 8.0, false)] {
+        for (x, y, solid) in [
+            (8.0, 2.0, true),
+            (2.0, 8.0, true),
+            (2.0, 2.0, false),
+            (8.0, 8.0, false),
+        ] {
             assert_eq!(r.contains(Point2::new(x, y)), solid, "X{x} Y{y}");
         }
     }
@@ -74,8 +83,18 @@ fn two_blocks_that_meet_at_a_low_corner_slice_just_over_their_floor() {
 fn two_pits_that_meet_at_a_high_corner_slice_just_under_the_top_face() {
     let f = relief(&GRID, &GRID, |j, i| !corner_to_corner(j, i));
     let r = slice(&f, HIGH - 3e-6).unwrap_or_else(|e| panic!("{e}"));
-    assert!(close(r.area(), 100.0 - FEET), "{} is not {}", r.area(), 100.0 - FEET);
-    for (x, y, solid) in [(8.0, 2.0, false), (2.0, 8.0, false), (2.0, 2.0, true), (8.0, 8.0, true)] {
+    assert!(
+        close(r.area(), 100.0 - FEET),
+        "{} is not {}",
+        r.area(),
+        100.0 - FEET
+    );
+    for (x, y, solid) in [
+        (8.0, 2.0, false),
+        (2.0, 8.0, false),
+        (2.0, 2.0, true),
+        (8.0, 8.0, true),
+    ] {
         assert_eq!(r.contains(Point2::new(x, y)), solid, "X{x} Y{y}");
     }
 }
@@ -91,14 +110,22 @@ fn a_pit_on_the_plate_outline_is_not_filled() {
     let left = [0.0, 0.2, 0.4, 6.0, 6.2, 10.0];
     let right = [0.0, 3.8, 4.0, 9.6, 9.8, 10.0];
     for (side, g, rim, pit, plate) in [("left", left, 0, 3.0, 8.0), ("right", right, 5, 7.0, 2.0)] {
-        let f = relief(&g, &g, |j, i| j != rim && i != rim && !((2..=3).contains(&j) && (2..=3).contains(&i)));
+        let f = relief(&g, &g, |j, i| {
+            j != rim && i != rim && !((2..=3).contains(&j) && (2..=3).contains(&i))
+        });
         let r = slice(&f, HIGH - 3e-6).unwrap_or_else(|e| panic!("{side}: {e}"));
         // The plate inside its ridge, less the pit: a 6 x 6 square less half
         // of the cells at its upper left and lower right corners.
         let want = 9.8 * 9.8 - (6.0 * 6.0 - 0.04);
         assert!(close(r.area(), want), "{side}: {} is not {want}", r.area());
-        assert!(!r.contains(Point2::new(pit, pit)), "{side}: the pit is open");
-        assert!(r.contains(Point2::new(plate, pit)) && r.contains(Point2::new(pit, plate)), "{side}: the plate stands");
+        assert!(
+            !r.contains(Point2::new(pit, pit)),
+            "{side}: the pit is open"
+        );
+        assert!(
+            r.contains(Point2::new(plate, pit)) && r.contains(Point2::new(pit, plate)),
+            "{side}: the plate stands"
+        );
     }
 }
 
@@ -118,14 +145,22 @@ fn a_near_contact_in_one_of_several_solids_is_sectioned() {
 fn a_near_contact_in_a_faulty_mesh_is_still_refused() {
     let good = relief(&GRID, &GRID, corner_to_corner);
     // A bottom facet: the plane over the floor still closes without it.
-    let k = good.iter().position(|t| t.a.z + t.b.z + t.c.z == 0.0).expect("a bottom facet");
+    let k = good
+        .iter()
+        .position(|t| t.a.z + t.b.z + t.c.z == 0.0)
+        .expect("a bottom facet");
     let mut open = good.clone();
     open.remove(k);
     let mut cavity = good.clone();
     cavity.extend(inverted(&boxed(7.0, 1.0, 1.0, 9.0, 3.0, 9.0)));
     let mut doubled = good.clone();
     doubled.push(good[k]);
-    for (what, f) in [("open", open), ("inside out", inverted(&good)), ("cavity", cavity), ("doubled facet", doubled)] {
+    for (what, f) in [
+        ("open", open),
+        ("inside out", inverted(&good)),
+        ("cavity", cavity),
+        ("doubled facet", doubled),
+    ] {
         let r = material_above(&f, LOW);
         assert!(non_manifold(r.clone()), "{what}: {:?}", r.map(|r| r.area()));
     }
@@ -138,14 +173,32 @@ fn a_near_contact_in_a_faulty_mesh_is_still_refused() {
 #[test]
 fn a_near_contact_in_a_shell_that_overlaps_itself_is_still_refused() {
     for start in [14.0, 16.39] {
-        let xs = [0.0, 4.9, 5.1, 10.0, 11.8, 12.0, 16.0, 16.2, start - 0.2, start, 18.0, 18.2, 20.0];
+        let xs = [
+            0.0,
+            4.9,
+            5.1,
+            10.0,
+            11.8,
+            12.0,
+            16.0,
+            16.2,
+            start - 0.2,
+            start,
+            18.0,
+            18.2,
+            20.0,
+        ];
         let f = relief(&xs, &GRID, |j, i| match i {
             0..=2 => corner_to_corner(j, i),
             5 | 6 | 9 | 10 => j <= 1,
             _ => false,
         });
         let r = material_above(&f, LOW);
-        assert!(non_manifold(r.clone()), "X{start}: {:?}", r.map(|r| r.area()));
+        assert!(
+            non_manifold(r.clone()),
+            "X{start}: {:?}",
+            r.map(|r| r.area())
+        );
     }
 }
 
@@ -156,7 +209,8 @@ fn a_near_contact_in_a_shell_that_overlaps_itself_is_still_refused() {
 #[test]
 fn an_inside_out_part_does_not_make_up_for_an_overlap() {
     let xs = [
-        0.0, 4.9, 5.1, 10.0, 11.8, 12.0, 16.0, 16.2, 13.8, 14.0, 18.0, 18.2, 30.0, 29.9, 29.0, 28.8, 40.0,
+        0.0, 4.9, 5.1, 10.0, 11.8, 12.0, 16.0, 16.2, 13.8, 14.0, 18.0, 18.2, 30.0, 29.9, 29.0,
+        28.8, 40.0,
     ];
     let f = relief(&xs, &GRID, |j, i| match i {
         0..=2 => corner_to_corner(j, i),
@@ -192,7 +246,9 @@ fn drawn_to(f: &[Triangle], k: usize, by: Option<f64>, tip: Point3) -> Vec<Trian
 fn wide(blocks_high: bool) -> Vec<Triangle> {
     let xs = [0.0, 4.9, 5.1, 10.0, 15.0, 20.0, 25.0, 30.0];
     let ys = [0.0, 4.9, 5.1, 10.0, 15.0, 20.0];
-    relief(&xs, &ys, |j, i| (j <= 3 && i <= 3 && corner_to_corner(j, i)) == blocks_high)
+    relief(&xs, &ys, |j, i| {
+        (j <= 3 && i <= 3 && corner_to_corner(j, i)) == blocks_high
+    })
 }
 
 /// A facet at `z` with a corner at X25 Y15.
@@ -209,7 +265,12 @@ fn facet_at(f: &[Triangle], z: f64) -> usize {
 #[test]
 fn a_floor_corner_that_the_weld_lifts_over_the_plane_is_refused() {
     let f = wide(true);
-    let f = drawn_to(&f, facet_at(&f, LOW), Some(20.0), Point3::new(20.0, 10.0, LOW + 5e-5));
+    let f = drawn_to(
+        &f,
+        facet_at(&f, LOW),
+        Some(20.0),
+        Point3::new(20.0, 10.0, LOW + 5e-5),
+    );
     let r = slice(&f, LOW + 1e-6);
     assert!(non_manifold(r.clone()), "{:?}", r.map(|r| r.area()));
 }
@@ -219,7 +280,12 @@ fn a_floor_corner_that_the_weld_lifts_over_the_plane_is_refused() {
 #[test]
 fn a_top_corner_that_the_weld_drops_under_the_plane_is_refused() {
     let f = wide(false);
-    let f = drawn_to(&f, facet_at(&f, 0.0), None, Point3::new(20.0, 10.0, HIGH - 5e-5));
+    let f = drawn_to(
+        &f,
+        facet_at(&f, 0.0),
+        None,
+        Point3::new(20.0, 10.0, HIGH - 5e-5),
+    );
     let r = slice(&f, HIGH - 1e-6);
     assert!(non_manifold(r.clone()), "{:?}", r.map(|r| r.area()));
 }

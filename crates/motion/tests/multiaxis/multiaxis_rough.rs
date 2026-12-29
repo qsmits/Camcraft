@@ -112,8 +112,11 @@ fn sans_swings(path: &camcraft_motion::cl::Toolpath) -> Vec<&camcraft_motion::cl
     path.moves
         .iter()
         .filter(|m| {
-            let swing = m.kind == MoveKind::Rapid && m.from == m.to && m.axis != held
-                && !(held.is_none() && m.axis.is_some_and(|a| camcraft_motion::cl::is_vertical(&a)));
+            let swing = m.kind == MoveKind::Rapid
+                && m.from == m.to
+                && m.axis != held
+                && !(held.is_none()
+                    && m.axis.is_some_and(|a| camcraft_motion::cl::is_vertical(&a)));
             if !swing {
                 held = m.axis.or(held);
             }
@@ -129,10 +132,13 @@ fn positions_are_the_prismatic_ladders_bit_for_bit() {
     let f = slab_with_boss();
     let region = silhouette(&f);
     let base = pocket3d(&f, &region, &params()).unwrap();
-    let rough = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let rough =
+        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
     // #3414: the posed ladder carries standstill rotary indices, so
     // the count and the pairing read the swing-free stream.
-    let cuts = |t: &camcraft_motion::cl::Toolpath| t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count();
+    let cuts = |t: &camcraft_motion::cl::Toolpath| {
+        t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count()
+    };
     assert_eq!(cuts(&base), cuts(&rough));
     // The pivot law: the BALL is the ladder's - the posted tip lifted
     // r along the pose the machine holds (modal) is the upright tip
@@ -143,11 +149,18 @@ fn positions_are_the_prismatic_ladders_bit_for_bit() {
         if let Some(a) = m.axis {
             held = a;
         }
-        let c = p(m.to.x + r * held[0], m.to.y + r * held[1], m.to.z + r * held[2]);
+        let c = p(
+            m.to.x + r * held[0],
+            m.to.y + r * held[1],
+            m.to.z + r * held[2],
+        );
         let want = p(b.to.x, b.to.y, b.to.z + r);
         let d = c - want;
         assert_eq!(b.kind, m.kind);
-        assert!(d.dot(d).sqrt() < 1e-9, "the stamp moved a ball: {c:?} vs {want:?}");
+        assert!(
+            d.dot(d).sqrt() < 1e-9,
+            "the stamp moved a ball: {c:?} vs {want:?}"
+        );
     }
     // And it DID pose something: an all-None stamp is a no-op, not a
     // rough - at least one cut move must state an axis.
@@ -176,7 +189,8 @@ fn rapids_hold_inherited_pose_and_flanks_lean() {
     // normals both claim it).
     let f = slab_with_boss();
     let region = silhouette(&f);
-    let rough = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let rough =
+        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
     // Rapids travel under the pose they inherit (the post keeps the
     // tilt modal): they state no NEW angle. #3300: the rough leans on
     // its flanks, so it inherits the upright home and states it on
@@ -185,11 +199,30 @@ fn rapids_hold_inherited_pose_and_flanks_lean() {
     // upright Z column as before. The flank count below proves the
     // lean. The exception is the zero-travel rotary index (#3414) -
     // the standstill swing in air, which the sweep below skips.
-    let opening = rough.moves.first().expect("the leaning path must have an opening move");
-    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
-    assert_eq!(opening.from.z, params().clearance_z, "the opening rapid must start at clearance");
-    assert_eq!(opening.to.z, params().clearance_z, "the opening rapid must end at clearance");
-    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
+    let opening = rough
+        .moves
+        .first()
+        .expect("the leaning path must have an opening move");
+    assert_eq!(
+        opening.kind,
+        MoveKind::Rapid,
+        "the opening pose must be a rapid"
+    );
+    assert_eq!(
+        opening.from.z,
+        params().clearance_z,
+        "the opening rapid must start at clearance"
+    );
+    assert_eq!(
+        opening.to.z,
+        params().clearance_z,
+        "the opening rapid must end at clearance"
+    );
+    assert_eq!(
+        opening.axis,
+        Some([0.0, 0.0, 1.0]),
+        "the opening states the upright pose"
+    );
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in sans_swings(&rough) {
         if m.kind == MoveKind::Rapid {
@@ -197,25 +230,41 @@ fn rapids_hold_inherited_pose_and_flanks_lean() {
         }
         held = m.axis.or(held);
     }
-    let seeds = [p(1.0, 0.0, 0.0), p(-1.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, -1.0, 0.0)];
+    let seeds = [
+        p(1.0, 0.0, 0.0),
+        p(-1.0, 0.0, 0.0),
+        p(0.0, 1.0, 0.0),
+        p(0.0, -1.0, 0.0),
+    ];
     let (mut flanks, mut corners) = (0, 0);
     for m in rough.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         // An upright statement after a lean is the floor's own pose,
         // commanded (the post zeroes the letters): not a lean.
-        let Some(a) = m.axis.filter(|a| !camcraft_motion::cl::is_vertical(a)) else { continue };
+        let Some(a) = m.axis.filter(|a| !camcraft_motion::cl::is_vertical(a)) else {
+            continue;
+        };
         let a = p(a[0], a[1], a[2]);
-        let off = seeds.iter().map(|s| tilt_between(a, *s)).fold(f64::MAX, f64::min);
+        let off = seeds
+            .iter()
+            .map(|s| tilt_between(a, *s))
+            .fold(f64::MAX, f64::min);
         if off < 0.1 {
             flanks += 1;
         } else if off <= 60.1 {
             corners += 1;
         } else {
-            panic!("a zero-lead pose drifted {off:.2} past every wall cone: kind {:?} to {:?}", m.kind, m.to);
+            panic!(
+                "a zero-lead pose drifted {off:.2} past every wall cone: kind {:?} to {:?}",
+                m.kind, m.to
+            );
         }
         // Floor poses stay upright, so every remaining pose is a
         // HORIZONTAL tangency: a rough over a level floor must never
         // lean the spindle on air.
-        assert!(a.z.abs() < 1e-6, "a posed move leans off a horizontal seed: {a:?}");
+        assert!(
+            a.z.abs() < 1e-6,
+            "a posed move leans off a horizontal seed: {a:?}"
+        );
     }
     assert!(flanks >= 4, "wall tangency poses missing: {flanks}");
     assert!(corners >= 1, "the ladder met no boss corner: {corners}");
@@ -232,14 +281,26 @@ fn every_pose_stays_inside_its_cone() {
     // the law restated without re-running the stamp.
     let f = slab_with_boss();
     let region = silhouette(&f);
-    let seeds = [p(0.0, 0.0, 1.0), p(1.0, 0.0, 0.0), p(-1.0, 0.0, 0.0), p(0.0, 1.0, 0.0), p(0.0, -1.0, 0.0)];
-    for c in [control(0.0, 0.0, Some(60.0)), control(20.0, 10.0, Some(45.0))] {
+    let seeds = [
+        p(0.0, 0.0, 1.0),
+        p(1.0, 0.0, 0.0),
+        p(-1.0, 0.0, 0.0),
+        p(0.0, 1.0, 0.0),
+        p(0.0, -1.0, 0.0),
+    ];
+    for c in [
+        control(0.0, 0.0, Some(60.0)),
+        control(20.0, 10.0, Some(45.0)),
+    ] {
         let rough = multiaxis_rough(&f, &region, &params(), &c, None).unwrap();
         let budget = c.max_tilt_deg.unwrap();
         for m in rough.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
             if let Some(a) = m.axis {
                 let a = p(a[0], a[1], a[2]);
-                let off = seeds.iter().map(|s| tilt_between(a, *s)).fold(f64::MAX, f64::min);
+                let off = seeds
+                    .iter()
+                    .map(|s| tilt_between(a, *s))
+                    .fold(f64::MAX, f64::min);
                 assert!(
                     off <= budget + 0.1,
                     "pose {a:?} leans {off:.1} past a {budget:.0} cone around any normal"
@@ -258,12 +319,17 @@ fn a_wall_buys_a_lean() {
     // wrong answer the Prime Directive forbids.
     let f = slab_with_boss();
     let region = silhouette(&f);
-    let rough = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let rough =
+        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
     let leaned = rough.moves.iter().any(|m| {
         m.kind != MoveKind::Rapid
-            && m.axis.is_some_and(|a| tilt_from_up(p(a[0], a[1], a[2])) > 10.0)
+            && m.axis
+                .is_some_and(|a| tilt_from_up(p(a[0], a[1], a[2])) > 10.0)
     });
-    assert!(leaned, "a rough over vertical walls posed nothing off vertical");
+    assert!(
+        leaned,
+        "a rough over vertical walls posed nothing off vertical"
+    );
 }
 
 #[test]
@@ -286,16 +352,24 @@ fn keep_down_arc_keeps_rapid_margin() {
     let mut tris = box_facets([-7.2, -5.2, 0.0], [7.2, 5.2, 4.0]);
     tris.extend(box_facets([5.6, -5.2, 4.0], [7.2, 5.2, 8.0]));
     tris.extend(box_facets([-7.2, -5.2, 4.0], [-5.8, 5.2, 6.6]));
-    let fp = Region::new(vec![Loop::new(vec![
-        Point2::new(-7.2, -5.2),
-        Point2::new(7.2, -5.2),
-        Point2::new(7.2, 5.2),
-        Point2::new(-7.2, 5.2),
-    ]).unwrap()]).unwrap();
+    let fp = Region::new(vec![
+        Loop::new(vec![
+            Point2::new(-7.2, -5.2),
+            Point2::new(7.2, -5.2),
+            Point2::new(7.2, 5.2),
+            Point2::new(-7.2, 5.2),
+        ])
+        .unwrap(),
+    ])
+    .unwrap();
     let mut links = Links::ROUGH3D;
     links.level = Link::KeepDown;
     links.transition = Some(Entry3D::Arc);
-    links.approach = Approach { helix_pitch: 0.4, plunge_height: 2.0, ..Approach::DEFAULT };
+    links.approach = Approach {
+        helix_pitch: 0.4,
+        plunge_height: 2.0,
+        ..Approach::DEFAULT
+    };
     let p = Pocket3DParams {
         pass_start: Default::default(),
         tool_diameter: 6.35,
@@ -315,11 +389,13 @@ fn keep_down_arc_keeps_rapid_margin() {
         optimal_load: 0.15,
         links,
     };
-    let rough = multiaxis_rough(&tris, &fp, &p, &control(0.0, 0.0, Some(60.0)), None).expect("multiaxis rough generates");
+    let rough = multiaxis_rough(&tris, &fp, &p, &control(0.0, 0.0, Some(60.0)), None)
+        .expect("multiaxis rough generates");
     let mut lowest_cut_z = p.top_z;
     for m in &rough.moves {
         if m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 {
-            let min_rapid = (lowest_cut_z + p.links.approach.plunge_height).min(p.retract_z.unwrap_or(p.clearance_z));
+            let min_rapid = (lowest_cut_z + p.links.approach.plunge_height)
+                .min(p.retract_z.unwrap_or(p.clearance_z));
             assert!(
                 m.to.z >= min_rapid - 1e-6,
                 "multiaxis_rough keep-down rapid to {:.3} below margin {:.3} over floor {:.3}",
@@ -338,9 +414,19 @@ fn keep_down_arc_keeps_rapid_margin() {
 #[test]
 fn a_ramp_transition_keeps_the_plunge_height_over_the_level_above() {
     let f = slab_with_boss();
-    let mut pp = Pocket3DParams { stepdown: 2.5, ..params() };
+    let mut pp = Pocket3DParams {
+        stepdown: 2.5,
+        ..params()
+    };
     (pp.links.transition, pp.links.ramp_angle) = (Some(Entry3D::Ramp), 5.0);
-    let rough = multiaxis_rough(&f, &silhouette(&f), &pp, &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let rough = multiaxis_rough(
+        &f,
+        &silhouette(&f),
+        &pp,
+        &control(0.0, 0.0, Some(60.0)),
+        None,
+    )
+    .unwrap();
     let r = pp.tool_diameter * 0.5;
     let (mut held, mut at, mut floor, mut low) = ([0.0, 0.0, 1.0], f64::INFINITY, f64::INFINITY, 0);
     for m in sans_swings(&rough) {
@@ -349,7 +435,10 @@ fn a_ramp_transition_keeps_the_plunge_height_over_the_level_above() {
         if m.kind != MoveKind::Rapid {
             floor = floor.min(z);
         } else if z < at - 1e-9 && floor.is_finite() && z < pp.clearance_z - 1e-9 {
-            assert!(z >= floor + pp.links.approach.plunge_height - 1e-6, "a rapid stops at Z {z:.3} over the floor {floor:.3}");
+            assert!(
+                z >= floor + pp.links.approach.plunge_height - 1e-6,
+                "a rapid stops at Z {z:.3} over the floor {floor:.3}"
+            );
             low += 1;
         }
         at = z;

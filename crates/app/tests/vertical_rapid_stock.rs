@@ -20,9 +20,10 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, RegenerateAll, ReorderOperation, SetStock,
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+    RegenerateAll, ReorderOperation, SetStock,
 };
-use camcraft_app::geometry::{cube, Point3};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
@@ -34,7 +35,8 @@ use camcraft_app::verify::Warning;
 /// A contour of the 5 mm box: top 5, clearance 10, retract 8 - the
 /// plunge-height rapid lands at Z 7.
 fn contour() -> OpParams {
-    OpParams::Contour { floor_stock: 0.0,
+    OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
@@ -53,7 +55,8 @@ fn contour() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -84,7 +87,9 @@ fn slot() -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -97,14 +102,35 @@ fn slot() -> OpParams {
 fn world_with(stock_dz: f64) -> (World, Vec<Warning>, Vec<camcraft_app::cl::Move>) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: stock_dz }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: stock_dz,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
     let cmd = CreateOperation::new(&world, "Slot1", "EM-0600-4FL", SrcRef::Stock, slot());
     history.execute(&world, cmd.expect("create slot"));
-    history.execute(&world, GenerateOperation::new(&world, "Slot1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Slot1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "Slot1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cache");
     (world, cache.warnings.clone(), cache.path.moves.clone())
@@ -120,17 +146,31 @@ fn a_vertical_rapid_into_a_taller_block_is_named_and_blocks_the_post() {
         .iter()
         .enumerate()
         .filter(|(_, m)| {
-            m.kind == MoveKind::Rapid && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < 10.0 - 1e-6 && m.to.z < m.from.z
+            m.kind == MoveKind::Rapid
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+                && m.to.z < 10.0 - 1e-6
+                && m.to.z < m.from.z
         })
         .map(|(i, _)| i)
         .collect();
-    assert!(!vertical_down.is_empty(), "the fixture must rapid down under the block's top: {moves:?}");
+    assert!(
+        !vertical_down.is_empty(),
+        "the fixture must rapid down under the block's top: {moves:?}"
+    );
     // The first dive meets the raw block and is named; a later level's
     // re-entry down the first plunge's own kerf is acquitted by the
     // cuts before it (cut order), so it may stay silent.
-    assert!(warns.contains(&Warning::RapidInStock { at: vertical_down[0] }), "the first dive went unnamed: {warns:?}");
     assert!(
-        warns.iter().all(|w| matches!(w, Warning::RapidInStock { at } if vertical_down.contains(at))),
+        warns.contains(&Warning::RapidInStock {
+            at: vertical_down[0]
+        }),
+        "the first dive went unnamed: {warns:?}"
+    );
+    assert!(
+        warns
+            .iter()
+            .all(|w| matches!(w, Warning::RapidInStock { at } if vertical_down.contains(at))),
         "only the dives are convicted: {warns:?}"
     );
     let out = tmp_nc("dive");
@@ -157,9 +197,11 @@ fn the_same_slot_over_stock_to_its_top_is_silent() {
 /// A face of the whole stock block down to `cut` (from its top, one
 /// pass).
 fn face(cut: f64) -> OpParams {
-    OpParams::Face { floor_stock: 0.0,
+    OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(20.0),
@@ -179,17 +221,47 @@ fn face(cut: f64) -> OpParams {
 fn face_then_slot(face_cut: f64, tag: &str) -> (Vec<Warning>, Vec<Warning>, Result<(), String>) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 10.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let cmd = CreateOperation::new(&world, "Op1Face", "EM-0600-4FL", SrcRef::Stock, face(face_cut));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let cmd = CreateOperation::new(
+        &world,
+        "Op1Face",
+        "EM-0600-4FL",
+        SrcRef::Stock,
+        face(face_cut),
+    );
     history.execute(&world, cmd.expect("create face"));
     let cmd = CreateOperation::new(&world, "Op2Slot", "EM-0600-4FL", SrcRef::Stock, slot());
     history.execute(&world, cmd.expect("create slot"));
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("generate face"));
-    history.execute(&world, GenerateOperation::new(&world, "Op2Slot").expect("generate slot"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("generate face"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op2Slot").expect("generate slot"),
+    );
     let warns = |name: &str| {
         let e = model::find_by_name(&world, name).expect("op");
         model::toolpath_of(&world, &e).expect("cache").warnings
@@ -208,7 +280,10 @@ fn a_dive_into_stock_an_earlier_face_removed_posts() {
     // prior stock, not the raw block.
     let (face_w, contour_w, posted) = face_then_slot(5.0, "faced");
     assert!(face_w.is_empty(), "the face itself is clean: {face_w:?}");
-    assert!(contour_w.is_empty(), "the faced block acquits the dive: {contour_w:?}");
+    assert!(
+        contour_w.is_empty(),
+        "the faced block acquits the dive: {contour_w:?}"
+    );
     assert!(posted.is_ok(), "{posted:?}");
 }
 
@@ -218,12 +293,17 @@ fn a_dive_into_stock_no_earlier_op_removed_is_still_convicted() {
     // program never cut - named, and the post refuses it.
     let (_, contour_w, posted) = face_then_slot(8.0, "half-faced");
     assert!(
-        contour_w.iter().any(|w| matches!(w, Warning::RapidInStock { .. })),
+        contour_w
+            .iter()
+            .any(|w| matches!(w, Warning::RapidInStock { .. })),
         "the dive under the face's floor went unnamed: {contour_w:?}"
     );
     match posted {
         Ok(()) => panic!("a dive under the face's floor posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains("rapid move"), "refused, but not by the rapid law: {e}"),
+        Err(e) => assert!(
+            e.contains("post blocked") && e.contains("rapid move"),
+            "refused, but not by the rapid law: {e}"
+        ),
     }
 }
 
@@ -232,17 +312,47 @@ fn a_dive_into_stock_no_earlier_op_removed_is_still_convicted() {
 fn faced_world() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 10.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
     let cmd = CreateOperation::new(&world, "Op1Face", "EM-0600-4FL", SrcRef::Stock, face(5.0));
     history.execute(&world, cmd.expect("create face"));
-    let cmd = CreateOperation::new(&world, "Op2Contour", "EM-0600-4FL", SrcRef::Entity("part".into()), contour());
+    let cmd = CreateOperation::new(
+        &world,
+        "Op2Contour",
+        "EM-0600-4FL",
+        SrcRef::Entity("part".into()),
+        contour(),
+    );
     history.execute(&world, cmd.expect("create contour"));
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("generate face"));
-    history.execute(&world, GenerateOperation::new(&world, "Op2Contour").expect("generate contour"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("generate face"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op2Contour").expect("generate contour"),
+    );
     (world, history)
 }
 
@@ -262,12 +372,27 @@ fn one_regenerate_all_brings_a_dependent_pair_current() {
     if let OpParams::Face { stepover, .. } = &mut p {
         *stepover = 3.0;
     }
-    history.execute(&world, EditOperationParams::new(&world, "Op1Face", p).expect("a legal stepover"));
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "Op1Face", p).expect("a legal stepover"),
+    );
     assert_eq!(status_of(&world, "Op1Face"), OpStatus::Stale);
-    assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Ok, "the face's cache has not moved yet");
+    assert_eq!(
+        status_of(&world, "Op2Contour"),
+        OpStatus::Ok,
+        "the face's cache has not moved yet"
+    );
     let batch = RegenerateAll::new(&world);
-    assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Ok, "building the batch writes nothing");
-    assert_eq!(batch.regenerated(), 2, "the face, then the contour behind it");
+    assert_eq!(
+        status_of(&world, "Op2Contour"),
+        OpStatus::Ok,
+        "building the batch writes nothing"
+    );
+    assert_eq!(
+        batch.regenerated(),
+        2,
+        "the face, then the contour behind it"
+    );
     assert!(batch.skipped().is_empty(), "{:?}", batch.skipped());
     history.execute(&world, batch);
     assert_eq!(status_of(&world, "Op1Face"), OpStatus::Ok);
@@ -278,7 +403,11 @@ fn one_regenerate_all_brings_a_dependent_pair_current() {
     assert!(posted.is_ok(), "{posted:?}");
     assert!(history.undo(&world), "one undo unit");
     assert_eq!(status_of(&world, "Op1Face"), OpStatus::Stale);
-    assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Ok, "the contour's old cache is back, against the old face");
+    assert_eq!(
+        status_of(&world, "Op2Contour"),
+        OpStatus::Ok,
+        "the contour's old cache is back, against the old face"
+    );
 }
 
 #[test]
@@ -289,15 +418,36 @@ fn a_face_regenerated_shallower_marks_the_acquitted_contour_stale() {
     // the post refuses it, never posting the cached acquittal.
     let (world, mut history) = faced_world();
     let status = |name: &str| status_of(&world, name);
-    assert_eq!(status("Op2Contour"), OpStatus::Ok, "the faced block acquits the dive");
-    history.execute(&world, EditOperationParams::new(&world, "Op1Face", face(8.0)).expect("a legal cut"));
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("regenerate face"));
-    assert_eq!(status("Op1Face"), OpStatus::Ok, "the shallower face is fresh");
-    assert_eq!(status("Op2Contour"), OpStatus::Stale, "the face ahead moved");
+    assert_eq!(
+        status("Op2Contour"),
+        OpStatus::Ok,
+        "the faced block acquits the dive"
+    );
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "Op1Face", face(8.0)).expect("a legal cut"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("regenerate face"),
+    );
+    assert_eq!(
+        status("Op1Face"),
+        OpStatus::Ok,
+        "the shallower face is fresh"
+    );
+    assert_eq!(
+        status("Op2Contour"),
+        OpStatus::Stale,
+        "the face ahead moved"
+    );
     let out = tmp_nc("refaced");
     match posting::post_setup(&world, &out) {
         Ok(_) => panic!("a contour acquitted by a face that no longer cuts there posted"),
-        Err(e) => assert!(e.contains("Op2Contour") && e.contains("regenerate"), "refused, but not as stale: {e}"),
+        Err(e) => assert!(
+            e.contains("Op2Contour") && e.contains("regenerate"),
+            "refused, but not as stale: {e}"
+        ),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }
@@ -313,18 +463,43 @@ fn the_program_ahead_digest_moves_only_with_the_path() {
     let face_e = model::find_by_name(&world, "Op1Face").expect("face");
     let cached = model::toolpath_of(&world, &face_e).expect("cache");
     let rebuilt = camcraft_app::schema::Toolpath::new(cached.path.clone(), Vec::new());
-    assert_eq!(rebuilt.path_sig(), cached.path_sig(), "the signature is the path's, not the warnings'");
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("regenerate face"));
-    assert_eq!(digest(&world), Some(before), "the same path, the same digest");
+    assert_eq!(
+        rebuilt.path_sig(),
+        cached.path_sig(),
+        "the signature is the path's, not the warnings'"
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("regenerate face"),
+    );
+    assert_eq!(
+        digest(&world),
+        Some(before),
+        "the same path, the same digest"
+    );
     assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Ok);
     let mut p = face(5.0);
     if let OpParams::Face { stepover, .. } = &mut p {
         *stepover = 3.0;
     }
-    history.execute(&world, EditOperationParams::new(&world, "Op1Face", p).expect("a legal stepover"));
-    assert_eq!(digest(&world), Some(before), "an unregenerated edit moves no path");
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("regenerate face"));
-    assert_ne!(digest(&world), Some(before), "a moved path moves the digest");
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "Op1Face", p).expect("a legal stepover"),
+    );
+    assert_eq!(
+        digest(&world),
+        Some(before),
+        "an unregenerated edit moves no path"
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("regenerate face"),
+    );
+    assert_ne!(
+        digest(&world),
+        Some(before),
+        "a moved path moves the digest"
+    );
     let moved = model::toolpath_of(&world, &face_e).expect("cache");
     assert_ne!(moved.path_sig(), cached.path_sig());
 }
@@ -334,11 +509,25 @@ fn a_reorder_marks_the_dependent_stale() {
     // #109: the program ahead is part of the input - moving the
     // contour before the face changes both ops' programs ahead.
     let (world, mut history) = faced_world();
-    history.execute(&world, ReorderOperation::new(&world, "Op2Contour", "Op1Face", false).expect("reorder"));
-    assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Stale, "the face no longer runs ahead of it");
-    assert_eq!(status_of(&world, "Op1Face"), OpStatus::Stale, "the contour now runs ahead of it");
+    history.execute(
+        &world,
+        ReorderOperation::new(&world, "Op2Contour", "Op1Face", false).expect("reorder"),
+    );
+    assert_eq!(
+        status_of(&world, "Op2Contour"),
+        OpStatus::Stale,
+        "the face no longer runs ahead of it"
+    );
+    assert_eq!(
+        status_of(&world, "Op1Face"),
+        OpStatus::Stale,
+        "the contour now runs ahead of it"
+    );
     let out = tmp_nc("reordered");
-    assert!(posting::post_setup(&world, &out).is_err(), "a reordered program posts only regenerated");
+    assert!(
+        posting::post_setup(&world, &out).is_err(),
+        "a reordered program posts only regenerated"
+    );
     assert!(!out.exists(), "a refused post writes nothing");
 }
 
@@ -351,12 +540,18 @@ fn a_posed_op_keeps_its_stamp_when_the_program_ahead_moves() {
     let (world, mut history) = faced_world();
     let mut posed = face(5.0);
     if let OpParams::Face { tilt, .. } = &mut posed {
-        *tilt = Some(camcraft_app::operation::Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] });
+        *tilt = Some(camcraft_app::operation::Tilt {
+            basis_version: 1,
+            a_deg: 90.0,
+            b_deg: 0.0,
+            origin: [0.0; 3],
+        });
     }
     let cmd = CreateOperation::new(&world, "Op3Posed", "EM-0600-4FL", SrcRef::Stock, posed);
     history.execute(&world, cmd.expect("create posed face"));
     let stamp = |name: &str| {
-        let op = model::operation_of(&world, &model::find_by_name(&world, name).expect("op")).expect("op");
+        let op = model::operation_of(&world, &model::find_by_name(&world, name).expect("op"))
+            .expect("op");
         camcraft_app::operation::op_stamp(&world, &op, name)
     };
     let (posed_before, contour_before) = (stamp("Op3Posed"), stamp("Op2Contour"));
@@ -365,10 +560,24 @@ fn a_posed_op_keeps_its_stamp_when_the_program_ahead_moves() {
     if let OpParams::Face { stepover, .. } = &mut p {
         *stepover = 3.0;
     }
-    history.execute(&world, EditOperationParams::new(&world, "Op1Face", p).expect("a legal stepover"));
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("regenerate face"));
-    assert_eq!(stamp("Op3Posed"), posed_before, "a posed op reads no program ahead");
-    assert_ne!(stamp("Op2Contour"), contour_before, "the unposed contour does");
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "Op1Face", p).expect("a legal stepover"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("regenerate face"),
+    );
+    assert_eq!(
+        stamp("Op3Posed"),
+        posed_before,
+        "a posed op reads no program ahead"
+    );
+    assert_ne!(
+        stamp("Op2Contour"),
+        contour_before,
+        "the unposed contour does"
+    );
 }
 
 #[test]
@@ -382,31 +591,76 @@ fn a_refused_op_ahead_does_not_hold_back_the_ops_behind_it() {
     // clearance (Z 20), the face reads Stale and its generator refuses
     // the plane.
     let mut staged = face(5.0);
-    if let OpParams::Face { top_z, stepdown, .. } = &mut staged {
-        *top_z = Some(Height { reference: camcraft_app::operation::HeightReference::TopOfStock, offset: 0.0 });
+    if let OpParams::Face {
+        top_z, stepdown, ..
+    } = &mut staged
+    {
+        *top_z = Some(Height {
+            reference: camcraft_app::operation::HeightReference::TopOfStock,
+            offset: 0.0,
+        });
         *stepdown = Some(5.0);
     }
-    history.execute(&world, EditOperationParams::new(&world, "Op1Face", staged).expect("a legal staged face"));
-    history.execute(&world, GenerateOperation::new(&world, "Op1Face").expect("generate face"));
-    history.execute(&world, GenerateOperation::new(&world, "Op2Contour").expect("generate contour"));
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "Op1Face", staged).expect("a legal staged face"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1Face").expect("generate face"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op2Contour").expect("generate contour"),
+    );
     assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Ok);
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 30.0 }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 30.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("taller stock"));
     let mut c = contour();
     if let OpParams::Contour { feed, .. } = &mut c {
         *feed = 600.0;
     }
-    history.execute(&world, EditOperationParams::new(&world, "Op2Contour", c).expect("a legal feed"));
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "Op2Contour", c).expect("a legal feed"),
+    );
     assert_eq!(status_of(&world, "Op1Face"), OpStatus::Stale);
     assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Stale);
     let batch = RegenerateAll::new(&world);
-    let skipped: Vec<String> = batch.skipped().iter().map(|(n, w)| format!("{n}: {w}")).collect();
-    assert_eq!(batch.regenerated(), 1, "the contour, behind the refusal: {skipped:?}");
+    let skipped: Vec<String> = batch
+        .skipped()
+        .iter()
+        .map(|(n, w)| format!("{n}: {w}"))
+        .collect();
+    assert_eq!(
+        batch.regenerated(),
+        1,
+        "the contour, behind the refusal: {skipped:?}"
+    );
     assert_eq!(skipped.len(), 1, "only the face is named: {skipped:?}");
-    assert!(skipped[0].starts_with("Op1Face: ") && !skipped[0].contains("still stale"), "the refusal itself: {skipped:?}");
+    assert!(
+        skipped[0].starts_with("Op1Face: ") && !skipped[0].contains("still stale"),
+        "the refusal itself: {skipped:?}"
+    );
     history.execute(&world, batch);
-    assert_eq!(status_of(&world, "Op2Contour"), OpStatus::Ok, "regenerated and judged");
-    assert_eq!(status_of(&world, "Op1Face"), OpStatus::Stale, "the refused face keeps its tag");
+    assert_eq!(
+        status_of(&world, "Op2Contour"),
+        OpStatus::Ok,
+        "regenerated and judged"
+    );
+    assert_eq!(
+        status_of(&world, "Op1Face"),
+        OpStatus::Stale,
+        "the refused face keeps its tag"
+    );
 }
 
 fn tmp_nc(tag: &str) -> std::path::PathBuf {

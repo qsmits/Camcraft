@@ -32,7 +32,7 @@ use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_sheet;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -53,7 +53,12 @@ fn at(x: f64, y: f64, z: f64) -> Location {
 /// Face parameters for the 60x60x20 box stock with a 4 mm cutter - the
 /// same fixture the operations tests face on.
 fn face_params() -> OpParams {
-    OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -130,7 +135,9 @@ fn plain_floats_only(text: &str) -> bool {
         .all(|t| {
             t.is_empty()
                 || !t.starts_with(|c: char| c.is_ascii_digit())
-                || (t.len() == 2 && matches!(t.as_bytes()[0], b'2' | b'3') && t.as_bytes()[1] == b'D')
+                || (t.len() == 2
+                    && matches!(t.as_bytes()[0], b'2' | b'3')
+                    && t.as_bytes()[1] == b'D')
                 || t.chars().all(|c| c.is_ascii_digit() || c == '.')
         })
 }
@@ -194,7 +201,10 @@ fn sheet_names_stock_wcs_and_op_depths() {
 
     let sheet = setup_sheet::render(&world, Some("Setup2")).expect("Setup2 sheet");
     assert!(sheet.contains("SETUP SHEET - Setup2"), "{sheet}");
-    assert!(sheet.contains("G54"), "the slot prints its G-word:\n{sheet}");
+    assert!(
+        sheet.contains("G54"),
+        "the slot prints its G-word:\n{sheet}"
+    );
     assert!(
         sheet.contains("X 12.500") && sheet.contains("Y -3.000") && sheet.contains("Z 4.000"),
         "the origin follows the entity transform:\n{sheet}"
@@ -220,7 +230,10 @@ fn implicit_document_sheet_labels_it_so() {
         sheet.contains("SETUP SHEET - Implicit"),
         "no setups means the sheet says so:\n{sheet}"
     );
-    assert!(sheet.contains("Face1"), "the implicit op rides in:\n{sheet}");
+    assert!(
+        sheet.contains("Face1"),
+        "the implicit op rides in:\n{sheet}"
+    );
 }
 
 #[test]
@@ -239,7 +252,10 @@ fn sheet_orders_ops_by_the_program_law() {
         before.find("B_Face") < before.find("A_Face"),
         "created B then A: B runs first (#167):\n{before}"
     );
-    history.execute(&world, ReorderOperation::new(&world, "A_Face", "B_Face", false).expect("reorder"));
+    history.execute(
+        &world,
+        ReorderOperation::new(&world, "A_Face", "B_Face", false).expect("reorder"),
+    );
 
     let sheet = setup_sheet::render(&world, None).expect("sheet");
     let a = sheet.find("A_Face").expect("A on the sheet");
@@ -252,7 +268,10 @@ fn empty_world_renders_header_only_not_error() {
     let world = new_world();
     let sheet = setup_sheet::render(&world, None).expect("empty world must render, not error");
     assert!(sheet.contains("SETUP SHEET - Implicit"));
-    assert!(sheet.contains("(none)"), "sections degrade visibly:\n{sheet}");
+    assert!(
+        sheet.contains("(none)"),
+        "sections degrade visibly:\n{sheet}"
+    );
     assert!(sheet.contains("no operations in this setup"));
     assert!(sheet.contains("END OF SHEET"));
     // The one thing that IS an error: a name that wears no setup.
@@ -266,7 +285,11 @@ fn empty_world_renders_header_only_not_error() {
 /// leaves it - the solid a fixture tag rides on (from `tests/fixtures.rs`).
 fn add_block(world: &World, name: &str, min: Point3, max: Point3) {
     let entity = model::spawn(world, name);
-    let tri = Triangle::new(min, Point3::new(max.x, max.y, max.z), Point3::new(min.x, max.y, max.z));
+    let tri = Triangle::new(
+        min,
+        Point3::new(max.x, max.y, max.z),
+        Point3::new(min.x, max.y, max.z),
+    );
     model::set_facets(world, &entity, vec![tri].into());
     model::set_rev(world, &entity, 1);
 }
@@ -280,10 +303,30 @@ fn sheet_prints_each_fixtures_workholding_frame() {
     let world = new_world();
     let mut history = History::default();
     box_stock(&world, &mut history, 60.0, 60.0, 20.0);
-    add_block(&world, "Chuck1", Point3::new(-10.0, -10.0, -30.0), Point3::new(10.0, 10.0, 0.0));
-    add_block(&world, "Tailstock1", Point3::new(80.0, -5.0, -5.0), Point3::new(100.0, 5.0, 5.0));
-    run(&world, &mut history, TagFixture::new(&world, "Chuck1", None), "tag the chuck");
-    run(&world, &mut history, TagFixture::new(&world, "Tailstock1", None), "tag the tailstock");
+    add_block(
+        &world,
+        "Chuck1",
+        Point3::new(-10.0, -10.0, -30.0),
+        Point3::new(10.0, 10.0, 0.0),
+    );
+    add_block(
+        &world,
+        "Tailstock1",
+        Point3::new(80.0, -5.0, -5.0),
+        Point3::new(100.0, 5.0, 5.0),
+    );
+    run(
+        &world,
+        &mut history,
+        TagFixture::new(&world, "Chuck1", None),
+        "tag the chuck",
+    );
+    run(
+        &world,
+        &mut history,
+        TagFixture::new(&world, "Tailstock1", None),
+        "tag the tailstock",
+    );
     run(
         &world,
         &mut history,
@@ -317,7 +360,8 @@ fn sheet_prints_each_fixtures_workholding_frame() {
     let tail = line_of("Tailstock1");
     let table = line_of(camcraft_app::fixture::MACHINE_TABLE);
     assert!(
-        chuck.ends_with(setup_sheet::TURNING_WORDING) && chuck.contains("footprint 20.000 x 20.000"),
+        chuck.ends_with(setup_sheet::TURNING_WORDING)
+            && chuck.contains("footprint 20.000 x 20.000"),
         "the default fixture turns with the part:\n{chuck}"
     );
     assert!(
@@ -334,14 +378,25 @@ fn sheet_prints_each_fixtures_workholding_frame() {
     );
 
     // Flipping the flag flips the words - and undo restores them.
-    run(&world, &mut history, SetFixtureFixed::new(&world, "Chuck1", true), "fix the chuck");
+    run(
+        &world,
+        &mut history,
+        SetFixtureFixed::new(&world, "Chuck1", true),
+        "fix the chuck",
+    );
     let flipped = setup_sheet::render(&world, None).expect("sheet");
     assert!(
-        flipped.lines().any(|l| l.trim_start().starts_with("Chuck1") && l.ends_with(setup_sheet::FIXED_WORDING)),
+        flipped.lines().any(
+            |l| l.trim_start().starts_with("Chuck1") && l.ends_with(setup_sheet::FIXED_WORDING)
+        ),
         "the flag is read live:\n{flipped}"
     );
     assert!(history.undo(&world), "the flag write is one undo unit");
-    assert_eq!(setup_sheet::render(&world, None).expect("sheet"), sheet, "undo restores the wording");
+    assert_eq!(
+        setup_sheet::render(&world, None).expect("sheet"),
+        sheet,
+        "undo restores the wording"
+    );
 }
 
 #[test]
@@ -358,19 +413,13 @@ fn every_float_uses_the_format_helper() {
     add_tool(&world, &mut history, "EM-0400-2FL");
 
     assert!(
-        CreateOperation::new(
-            &world,
-            "BadOp",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            {
-                let mut p = face_params();
-                if let OpParams::Face { cut_z: c, .. } = &mut p {
-                    *c = Height::fixed(f64::NAN);
-                }
-                p
-            },
-        )
+        CreateOperation::new(&world, "BadOp", "EM-0400-2FL", SrcRef::Stock, {
+            let mut p = face_params();
+            if let OpParams::Face { cut_z: c, .. } = &mut p {
+                *c = Height::fixed(f64::NAN);
+            }
+            p
+        },)
         .is_err(),
         "a NaN height must be refused at command creation"
     );
@@ -393,7 +442,10 @@ fn every_float_uses_the_format_helper() {
         sheet.contains("origin"),
         "and says why in plain words:\n{sheet}"
     );
-    assert!(plain_floats_only(&sheet), "no scientific notation anywhere:\n{sheet}");
+    assert!(
+        plain_floats_only(&sheet),
+        "no scientific notation anywhere:\n{sheet}"
+    );
     assert!(
         !sheet.contains("NaN") && !sheet.contains("nan") && !sheet.contains("inf"),
         "no Debug floats ever:\n{sheet}"
@@ -420,7 +472,12 @@ fn tool_list_prints_stated_catalog_facts_and_omits_unstated() {
         max_ramp_deg: None,
         notes: Some("never printed".into()),
     };
-    run(&world, &mut history, ChangeTool::new(&world, "EM-0400-2FL", t), "state facts");
+    run(
+        &world,
+        &mut history,
+        ChangeTool::new(&world, "EM-0400-2FL", t),
+        "state facts",
+    );
     create_face(&world, &mut history, "F1", 19.5);
     let cmd = CreateOperation::new(&world, "F2", other, SrcRef::Stock, face_params());
     history.execute(&world, cmd.expect("second face op"));
@@ -429,11 +486,21 @@ fn tool_list_prints_stated_catalog_facts_and_omits_unstated() {
     let sheet = setup_sheet::render(&world, Some("Setup2")).expect("sheet");
     let lines: Vec<&str> = sheet.lines().collect();
     let catalog_lines: Vec<&&str> = lines.iter().filter(|l| l.contains("PART ")).collect();
-    assert_eq!(catalog_lines.len(), 1, "only the stating tool gets a line:\n{sheet}");
+    assert_eq!(
+        catalog_lines.len(),
+        1,
+        "only the stating tool gets a line:\n{sheet}"
+    );
     let l = catalog_lines[0];
-    assert!(l.contains("PART XY-1234") && l.contains("VENDOR Acme Tooling"), "{l}");
+    assert!(
+        l.contains("PART XY-1234") && l.contains("VENDOR Acme Tooling"),
+        "{l}"
+    );
     assert!(l.contains("HELIX 35"), "{l}");
     assert!(!l.contains("COATING"), "unstated coating is omitted: {l}");
-    assert!(!sheet.contains("None") && !sheet.contains("never printed"), "{sheet}");
+    assert!(
+        !sheet.contains("None") && !sheet.contains("never printed"),
+        "{sheet}"
+    );
     assert!(plain_floats_only(&sheet));
 }

@@ -11,10 +11,17 @@ pub(super) fn stand_in(sh: &mut ShellUi, ctx: &egui::Context) -> egui::TextureId
     let ground = theme::current().viewport;
     let img = ColorImage::new([8, 8], vec![ground; 64]);
     match &mut sh.viewport_tex {
-        Some(handle) if sh.viewport_ground != Some(ground) => handle.set(img, TextureOptions::NEAREST),
+        Some(handle) if sh.viewport_ground != Some(ground) => {
+            handle.set(img, TextureOptions::NEAREST)
+        }
         Some(_) => {}
-        None => sh.viewport_tex = Some(ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST)),
+        None => {
+            sh.viewport_tex = Some(ctx.load_texture("egui-viewport", img, TextureOptions::NEAREST))
+        }
     }
     sh.viewport_ground = Some(ground);
-    sh.viewport_tex.as_ref().map(egui::TextureHandle::id).unwrap_or_default()
+    sh.viewport_tex
+        .as_ref()
+        .map(egui::TextureHandle::id)
+        .unwrap_or_default()
 }

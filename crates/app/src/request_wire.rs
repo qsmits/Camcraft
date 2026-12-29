@@ -33,7 +33,10 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for MapOnly<T> {
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.write_str("a JSON object with named fields")
             }
-            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
                 T::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(MapOnly)
             }
         }
@@ -51,7 +54,11 @@ pub(super) struct HoldingWire {
 
 impl From<HoldingWire> for Holding {
     fn from(w: HoldingWire) -> Self {
-        Self { h_register: w.h_register, stick_out: w.stick_out, collet_od: w.collet_od }
+        Self {
+            h_register: w.h_register,
+            stick_out: w.stick_out,
+            collet_od: w.collet_od,
+        }
     }
 }
 
@@ -66,7 +73,12 @@ pub(super) struct TableStationWire {
 
 impl From<TableStationWire> for TableStation {
     fn from(w: TableStationWire) -> Self {
-        Self { tool: w.tool, work_offset: w.work_offset, side: w.side, spindle: w.spindle }
+        Self {
+            tool: w.tool,
+            work_offset: w.work_offset,
+            side: w.side,
+            spindle: w.spindle,
+        }
     }
 }
 

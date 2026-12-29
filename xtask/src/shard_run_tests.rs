@@ -25,13 +25,40 @@ fn checkout(root: &Path, files: &[(&str, &str)]) {
         fs::create_dir_all(file.parent().expect("parent")).expect("fixture dir");
         fs::write(file, body).expect("fixture file");
     }
-    for args in [vec!["init", "--quiet"], vec!["add", "."], vec!["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "fixture"]] {
-        assert!(Command::new("git").args(args).current_dir(root).status().expect("git fixture").success());
+    for args in [
+        vec!["init", "--quiet"],
+        vec!["add", "."],
+        vec![
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "fixture",
+        ],
+    ] {
+        assert!(
+            Command::new("git")
+                .args(args)
+                .current_dir(root)
+                .status()
+                .expect("git fixture")
+                .success()
+        );
     }
 }
 
 fn green(name: &str) -> Done {
-    Done { name: name.into(), ok: true, stall: false, secs: 1, note: String::new(), built: None }
+    Done {
+        name: name.into(),
+        ok: true,
+        stall: false,
+        secs: 1,
+        note: String::new(),
+        built: None,
+    }
 }
 
 /// The `result` line of the lane record that `verdict::record` writes for `rows` and `planned` steps.
@@ -49,12 +76,21 @@ fn recorded(root: &Path, rows: &[&str], planned: usize) -> String {
 fn a_lane_record_counts_the_green_shards_of_one_step_as_that_step() {
     let root = std::env::temp_dir().join(format!("xtask-shard-record-{}", std::process::id()));
     let _cleanup = Cleanup(root.clone());
-    checkout(&root, &[(".gitignore", "gate-logs/\n"), ("README", "fixture\n")]);
+    checkout(
+        &root,
+        &[(".gitignore", "gate-logs/\n"), ("README", "fixture\n")],
+    );
     // One planned step that ran as two green shards: two rows, one step.
-    assert_eq!(recorded(&root, &["app suites: x [1/2]", "app suites: x [2/2]"], 1), "green");
+    assert_eq!(
+        recorded(&root, &["app suites: x [1/2]", "app suites: x [2/2]"], 1),
+        "green"
+    );
     // A shard that did not run leaves the step not run.
     assert_eq!(recorded(&root, &["app suites: x [1/2]"], 1), "red");
-    assert_eq!(recorded(&root, &["app suites: x [1/2]", "app suites: y"], 2), "red");
+    assert_eq!(
+        recorded(&root, &["app suites: x [1/2]", "app suites: y"], 2),
+        "red"
+    );
 }
 
 #[test]
@@ -76,24 +112,55 @@ fn main() {
     checkout(
         &root,
         &[
-            ("Cargo.toml", "[package]\nname = \"shard-queue-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n"),
+            (
+                "Cargo.toml",
+                "[package]\nname = \"shard-queue-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n",
+            ),
             (".gitignore", "target/\ngate-logs/\n"),
             ("src/main.rs", main),
         ],
     );
-    assert!(Command::new(crate::exec::cargo()).args(["build", "--quiet"]).current_dir(&root).status().expect("build fixture").success());
-    let shard = |k: usize, name: &str| Step::new(crate::shard::name("fx", k, 2), &["run", "--quiet", "--", "--exact", name], "");
+    assert!(
+        Command::new(crate::exec::cargo())
+            .args(["build", "--quiet"])
+            .current_dir(&root)
+            .status()
+            .expect("build fixture")
+            .success()
+    );
+    let shard = |k: usize, name: &str| {
+        Step::new(
+            crate::shard::name("fx", k, 2),
+            &["run", "--quiet", "--", "--exact", name],
+            "",
+        )
+    };
     let run = |steps: Vec<Step>| {
         let mut runner = Run::new(&root, "release", false).expect("runner");
         runner.budget = 6;
         let logs = runner.log_dir.clone();
-        runner.plan(&Plan { notes: Vec::new(), steps }).expect("execute fixture");
+        runner
+            .plan(&Plan {
+                notes: Vec::new(),
+                steps,
+            })
+            .expect("execute fixture");
         (runner.summary(), logs)
     };
     let (code, _) = run(vec![shard(1, "a::one"), shard(2, "a::two")]);
-    assert_eq!(code, 0, "each name has its result line: the shards are green");
+    assert_eq!(
+        code, 0,
+        "each name has its result line: the shards are green"
+    );
     let (code, logs) = run(vec![shard(1, "a::one"), shard(2, "gone")]);
-    assert_eq!(code, 1, "a green shard that ran no test for `gone` must be red");
-    let log = fs::read_to_string(logs.join(crate::exec::log_name(2, "fx [2/2]"))).expect("shard log");
-    assert!(log.contains("error: gate shard: shard did not run 1 of its 1 test(s): gone"), "{log}");
+    assert_eq!(
+        code, 1,
+        "a green shard that ran no test for `gone` must be red"
+    );
+    let log =
+        fs::read_to_string(logs.join(crate::exec::log_name(2, "fx [2/2]"))).expect("shard log");
+    assert!(
+        log.contains("error: gate shard: shard did not run 1 of its 1 test(s): gone"),
+        "{log}"
+    );
 }

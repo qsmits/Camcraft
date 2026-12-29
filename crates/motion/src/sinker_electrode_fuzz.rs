@@ -6,8 +6,8 @@
 //! Provenance: our own SYNTHETIC fixtures, built in code.
 
 use crate::geometry::Triangle;
-use crate::sinker_cavity::{cavity_of, PickedFace};
-use crate::sinker_electrode::{derive, standing_in, ElectrodeSpec};
+use crate::sinker_cavity::{PickedFace, cavity_of};
+use crate::sinker_electrode::{ElectrodeSpec, derive, standing_in};
 use crate::sinker_electrode_tests::{p, rect_cavity, spec};
 
 /// xorshift64* (Vigna, "An experimental exploration of Marsaglia's
@@ -37,7 +37,10 @@ fn damage(r: &mut Rng, f: &mut Vec<PickedFace>, kind: usize) -> &'static [&'stat
     let depth = f[1].outer[2].z - f[1].outer[0].z;
     match kind {
         0 => {
-            let (fi, bad) = (r.below(f.len()), [f64::NAN, f64::INFINITY, f64::NEG_INFINITY][r.below(3)]);
+            let (fi, bad) = (
+                r.below(f.len()),
+                [f64::NAN, f64::INFINITY, f64::NEG_INFINITY][r.below(3)],
+            );
             let vi = r.below(f[fi].outer.len());
             match r.below(3) {
                 0 => f[fi].outer[vi].x = bad,
@@ -98,7 +101,11 @@ fn damage(r: &mut Rng, f: &mut Vec<PickedFace>, kind: usize) -> &'static [&'stat
             f[wi].normal = p(n.x * t.cos(), n.y * t.cos(), t.sin());
             for k in [2, 3] {
                 let q = &mut f[wi].outer[k];
-                *q = p(q.x - n.x * depth * t.tan(), q.y - n.y * depth * t.tan(), q.z);
+                *q = p(
+                    q.x - n.x * depth * t.tan(),
+                    q.y - n.y * depth * t.tan(),
+                    q.z,
+                );
             }
             &["leans"]
         }
@@ -115,7 +122,10 @@ fn damage(r: &mut Rng, f: &mut Vec<PickedFace>, kind: usize) -> &'static [&'stat
         }
         14 => {
             let (dx, dy) = (r.range(100.0, 900.0), r.range(100.0, 900.0));
-            f[wi].outer.iter_mut().for_each(|q| *q = p(q.x + dx, q.y + dy, q.z));
+            f[wi]
+                .outer
+                .iter_mut()
+                .for_each(|q| *q = p(q.x + dx, q.y + dy, q.z));
             &["face of a different cavity"]
         }
         15 => {
@@ -146,7 +156,13 @@ fn damage(r: &mut Rng, f: &mut Vec<PickedFace>, kind: usize) -> &'static [&'stat
             // A bow-tie floor: its walls no longer stand on its edges,
             // or - should they - its outline crosses itself.
             f[0].outer.swap(1, 2);
-            &["face of a different cavity", "self-intersecting", "do not close", "zero area", "faces away"]
+            &[
+                "face of a different cavity",
+                "self-intersecting",
+                "do not close",
+                "zero area",
+                "faces away",
+            ]
         }
     }
 }
@@ -163,16 +179,28 @@ fn fuzz_a_damaged_cavity_is_always_refused_by_name_never_a_panic() {
         // Sound first: the electrode is the cavity less the undersize.
         let sound = cavity_of(&faces).and_then(|c| derive(&c, &spec(u)));
         let e = sound.unwrap_or_else(|e| panic!("round {round}: a sound cavity was refused: {e}"));
-        assert!((e.face.0 - (hi.0 - lo.0 - 2.0 * u)).abs() < 1e-9 && (e.face.1 - (hi.1 - lo.1 - 2.0 * u)).abs() < 1e-9, "round {round}: {e:?}");
+        assert!(
+            (e.face.0 - (hi.0 - lo.0 - 2.0 * u)).abs() < 1e-9
+                && (e.face.1 - (hi.1 - lo.1 - 2.0 * u)).abs() < 1e-9,
+            "round {round}: {e:?}"
+        );
         assert!(e.face.0 > 0.0 && e.face.1 > 0.0 && e.length > e.depth && e.depth > 0.0);
         let kind = r.below(20);
         let want = damage(&mut r, &mut faces, kind);
         match cavity_of(&faces).and_then(|c| derive(&c, &spec(u))) {
-            Ok(e) => panic!("round {round}, damage {kind}: an electrode came out of a damaged cavity: {e:?}"),
+            Ok(e) => panic!(
+                "round {round}, damage {kind}: an electrode came out of a damaged cavity: {e:?}"
+            ),
             Err(err) => {
                 let text = err.to_string();
-                assert!(text.starts_with("invalid machining parameters: electrode from faces: "), "round {round}: {text}");
-                assert!(want.iter().any(|w| text.contains(w)), "round {round}, damage {kind}: wanted one of {want:?}, got: {text}");
+                assert!(
+                    text.starts_with("invalid machining parameters: electrode from faces: "),
+                    "round {round}: {text}"
+                );
+                assert!(
+                    want.iter().any(|w| text.contains(w)),
+                    "round {round}, damage {kind}: wanted one of {want:?}, got: {text}"
+                );
             }
         }
     }
@@ -204,25 +232,58 @@ fn fuzz_garbage_faces_never_panic_and_never_answer_a_nonsense_electrode() {
     for round in 0..20_000 {
         let mut faces = Vec::new();
         for k in 0..r.below(8) {
-            let normal = if r.below(3) == 0 { p(num(&mut r), num(&mut r), num(&mut r)) } else { unit(&mut r) };
-            let outer = (0..r.below(7)).map(|_| p(num(&mut r), num(&mut r), num(&mut r))).collect();
-            faces.push(PickedFace { label: format!("face {k}"), normal, curved: r.below(9) == 0, open: r.below(9) == 0, outer });
+            let normal = if r.below(3) == 0 {
+                p(num(&mut r), num(&mut r), num(&mut r))
+            } else {
+                unit(&mut r)
+            };
+            let outer = (0..r.below(7))
+                .map(|_| p(num(&mut r), num(&mut r), num(&mut r)))
+                .collect();
+            faces.push(PickedFace {
+                label: format!("face {k}"),
+                normal,
+                curved: r.below(9) == 0,
+                open: r.below(9) == 0,
+                outer,
+            });
         }
         // Sometimes the garbage is laid over a sound cavity.
         if r.below(4) == 0 {
             faces.extend(rect_cavity((0.0, 0.0), (10.0, 5.0), 0.0, 5.0));
         }
-        let s = ElectrodeSpec { undersize: num(&mut r), orbit: (r.below(2) == 0).then(|| num(&mut r)), stub: num(&mut r), pickup: num(&mut r) };
+        let s = ElectrodeSpec {
+            undersize: num(&mut r),
+            orbit: (r.below(2) == 0).then(|| num(&mut r)),
+            stub: num(&mut r),
+            pickup: num(&mut r),
+        };
         match cavity_of(&faces).and_then(|c| derive(&c, &s)) {
             Err(e) => assert!(!e.to_string().is_empty()),
             Ok(e) => {
                 answered += 1;
-                let nums = [e.face.0, e.face.1, e.center.0, e.center.1, e.cavity.0, e.cavity.1, e.depth, e.length, e.pickup, e.inset];
+                let nums = [
+                    e.face.0, e.face.1, e.center.0, e.center.1, e.cavity.0, e.cavity.1, e.depth,
+                    e.length, e.pickup, e.inset,
+                ];
                 assert!(nums.iter().all(|v| v.is_finite()), "round {round}: {e:?}");
-                assert!(e.face.0 > 0.0 && e.face.1 > 0.0 && e.face.0 <= e.cavity.0 && e.face.1 <= e.cavity.1, "round {round}: {e:?}");
+                assert!(
+                    e.face.0 > 0.0
+                        && e.face.1 > 0.0
+                        && e.face.0 <= e.cavity.0
+                        && e.face.1 <= e.cavity.1,
+                    "round {round}: {e:?}"
+                );
                 assert!(e.depth > 0.0 && e.length > e.depth, "round {round}: {e:?}");
                 assert!(e.tool().is_sane(), "round {round}: {e:?}");
-                let _ = standing_in(&e, &[Triangle::new(p(num(&mut r), 1.0, 1.0), p(2.0, num(&mut r), 1.0), p(1.0, 2.0, num(&mut r)))]);
+                let _ = standing_in(
+                    &e,
+                    &[Triangle::new(
+                        p(num(&mut r), 1.0, 1.0),
+                        p(2.0, num(&mut r), 1.0),
+                        p(1.0, 2.0, num(&mut r)),
+                    )],
+                );
             }
         }
     }

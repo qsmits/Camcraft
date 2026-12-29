@@ -23,11 +23,25 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .project_path
         .as_ref()
         .and_then(|path| path.file_name())
-        .map_or_else(|| String::from("Untitled"), |n| n.to_string_lossy().into_owned());
-    let labels = super::kit_prompt::Labels { ok: "Save", left: Some("Don't Save"), cancel: "Cancel" };
-    let answer = super::kit_prompt::ask(ctx, Id::unique("unsaved-prompt"), ("status_warning", "Unsaved changes", Tone::Warning), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::Unsaved), |ui| {
-        super::kit_prompt::message(ui, format!("Save the changes to {name} before {verb}?"));
-    });
+        .map_or_else(
+            || String::from("Untitled"),
+            |n| n.to_string_lossy().into_owned(),
+        );
+    let labels = super::kit_prompt::Labels {
+        ok: "Save",
+        left: Some("Don't Save"),
+        cancel: "Cancel",
+    };
+    let answer = super::kit_prompt::ask(
+        ctx,
+        Id::unique("unsaved-prompt"),
+        ("status_warning", "Unsaved changes", Tone::Warning),
+        &labels,
+        super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::Unsaved),
+        |ui| {
+            super::kit_prompt::message(ui, format!("Save the changes to {name} before {verb}?"));
+        },
+    );
     let choice = answer.map(|action| match action {
         Action::Ok => UnsavedChoice::Save,
         Action::Apply => UnsavedChoice::DontSave,

@@ -44,13 +44,19 @@ impl BodyCsys {
             return Err("coordinate system name cannot be empty".into());
         }
         if !origin.iter().all(|v| v.is_finite()) {
-            return Err(format!("coordinate system '{trimmed}' has a non-finite origin"));
+            return Err(format!(
+                "coordinate system '{trimmed}' has a non-finite origin"
+            ));
         }
-        let uz = unit(z).ok_or_else(|| format!("coordinate system '{trimmed}' has a zero or non-finite z axis"))?;
+        let uz = unit(z).ok_or_else(|| {
+            format!("coordinate system '{trimmed}' has a zero or non-finite z axis")
+        })?;
         // Project x normal to z so tiny serialization rounding recovers an exact frame.
         let zx = dot(uz, x);
         let x_perp = [x[0] - zx * uz[0], x[1] - zx * uz[1], x[2] - zx * uz[2]];
-        let ux = unit(x_perp).ok_or_else(|| format!("coordinate system '{trimmed}' has a zero or collinear x axis"))?;
+        let ux = unit(x_perp).ok_or_else(|| {
+            format!("coordinate system '{trimmed}' has a zero or collinear x axis")
+        })?;
         Ok(Self {
             role: CsysRole::classify(&trimmed),
             name: trimmed,
@@ -62,7 +68,13 @@ impl BodyCsys {
 
     #[must_use]
     pub fn from_named(c: &NamedCsys) -> Self {
-        Self { name: c.name.clone(), role: c.role, origin: c.origin, z: c.z, x: c.x }
+        Self {
+            name: c.name.clone(),
+            role: c.role,
+            origin: c.origin,
+            z: c.z,
+            x: c.x,
+        }
     }
 
     /// Completing right-handed unit y axis (`z x x`).
@@ -103,7 +115,11 @@ impl PiecePlace {
     /// Auto-mate by unambiguous ISO 13399 `MCS` <-> `CSW*` pair.
     #[must_use]
     pub fn auto_csys() -> Self {
-        Self::Csys { target_piece: None, target_csys: None, piece_csys: None }
+        Self::Csys {
+            target_piece: None,
+            target_csys: None,
+            piece_csys: None,
+        }
     }
 
     /// Explicitly mate `piece_csys` onto `target_csys` (on `target_piece`,
@@ -130,34 +146,54 @@ pub struct LoadedPiece {
 pub fn read_piece_file(path: &Path) -> Result<LoadedPiece, String> {
     let file = crate::tool_body_file::read(path)?;
     let csys = read_csys_if_step(path)?;
-    Ok(LoadedPiece { source: file.source, facets: file.facets, csys })
+    Ok(LoadedPiece {
+        source: file.source,
+        facets: file.facets,
+        csys,
+    })
 }
 
 /// Read named coordinate systems if `path` is a STEP file; non-STEP files
 /// carry none.
 pub fn read_csys_if_step(path: &Path) -> Result<Vec<BodyCsys>, String> {
-    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
     if ext != "step" && ext != "stp" {
         return Ok(Vec::new());
     }
     let data = std::fs::read(path).map_err(|e| format!("I/O error: {e}"))?;
-    let report = step_csys::read_tool_csys(&data).map_err(|e| format!("coordinate systems unreadable: {e}"))?;
+    let report = step_csys::read_tool_csys(&data)
+        .map_err(|e| format!("coordinate systems unreadable: {e}"))?;
     Ok(report.systems.iter().map(BodyCsys::from_named).collect())
 }
 
 /// Transform `csys` from model frame into the spindle tool frame using
 /// the exact mapping of `tool_body::place`.
-pub fn transform_csys_spindle(csys: &[BodyCsys], axis: [f64; 3], offset: f64) -> Result<Vec<BodyCsys>, String> {
+pub fn transform_csys_spindle(
+    csys: &[BodyCsys],
+    axis: [f64; 3],
+    offset: f64,
+) -> Result<Vec<BodyCsys>, String> {
     let n = dot(axis, axis).sqrt();
     if !(n.is_finite() && n > MIN_LEN) {
         return Err("the tool axis direction must be a finite, non-zero vector".into());
     }
     if !(offset.is_finite() && offset.abs() <= MAX_BODY_HEIGHT) {
-        return Err(format!("the tip offset must be a finite length within {MAX_BODY_HEIGHT} mm"));
+        return Err(format!(
+            "the tip offset must be a finite length within {MAX_BODY_HEIGHT} mm"
+        ));
     }
     let a = [axis[0] / n, axis[1] / n, axis[2] / n];
-    let helper = if a[1].abs() < 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
-    let u = unit(cross(helper, a)).ok_or("the tool axis direction must be a finite, non-zero vector")?;
+    let helper = if a[1].abs() < 0.9 {
+        [0.0, 1.0, 0.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let u = unit(cross(helper, a))
+        .ok_or("the tool axis direction must be a finite, non-zero vector")?;
     let v = cross(a, u);
     let map_pt = |p: [f64; 3]| [dot(p, u), dot(p, v), dot(p, a) + offset];
     let map_dir = |d: [f64; 3]| [dot(d, u), dot(d, v), dot(d, a)];
@@ -168,7 +204,10 @@ pub fn transform_csys_spindle(csys: &[BodyCsys], axis: [f64; 3], offset: f64) ->
 
 /// Transform `csys` from model frame into the turning tool frame using
 /// the exact mapping of `LathePlacement::place`.
-pub fn transform_csys_lathe(csys: &[BodyCsys], place: &LathePlacement) -> Result<Vec<BodyCsys>, String> {
+pub fn transform_csys_lathe(
+    csys: &[BodyCsys],
+    place: &LathePlacement,
+) -> Result<Vec<BodyCsys>, String> {
     let [x, y, z] = place.basis().map_err(|e| e.to_string())?;
     let t = place.tip;
     let map_pt = |p: [f64; 3]| {
@@ -183,14 +222,26 @@ pub fn transform_csys_lathe(csys: &[BodyCsys], place: &LathePlacement) -> Result
 
 /// Build an initial 1-piece list when a body carries or lacks CSYS.
 #[must_use]
-pub fn single_piece(source: String, facets: Arc<[Triangle]>, csys: Vec<BodyCsys>) -> Vec<BodyPiece> {
-    vec![BodyPiece { source, facets, csys }]
+pub fn single_piece(
+    source: String,
+    facets: Arc<[Triangle]>,
+    csys: Vec<BodyCsys>,
+) -> Vec<BodyPiece> {
+    vec![BodyPiece {
+        source,
+        facets,
+        csys,
+    }]
 }
 
 /// Combined display source name across pieces.
 #[must_use]
 pub fn combined_source(pieces: &[BodyPiece]) -> String {
-    pieces.iter().map(|p| p.source.as_str()).collect::<Vec<_>>().join(" + ")
+    pieces
+        .iter()
+        .map(|p| p.source.as_str())
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 /// Return the body's piece slice (a legacy/single body without explicit
@@ -200,7 +251,11 @@ pub fn pieces_of(body: &ToolBody) -> Vec<BodyPiece> {
     if !body.pieces.is_empty() {
         return body.pieces.clone();
     }
-    vec![BodyPiece { source: body.source.clone(), facets: Arc::clone(&body.facets), csys: Vec::new() }]
+    vec![BodyPiece {
+        source: body.source.clone(),
+        facets: Arc::clone(&body.facets),
+        csys: Vec::new(),
+    }]
 }
 
 /// Place `piece` in tool coordinates relative to `existing` and return a
@@ -218,26 +273,48 @@ pub fn attach_piece(
     }
     let existing = pieces_of(prev);
     let placed_piece = match place {
-        PiecePlace::Csys { target_piece, target_csys, piece_csys } => {
-            let (target_c, piece_c) =
-                mate::resolve(tool_name, &existing, &piece, *target_piece, target_csys.as_deref(), piece_csys.as_deref())?;
+        PiecePlace::Csys {
+            target_piece,
+            target_csys,
+            piece_csys,
+        } => {
+            let (target_c, piece_c) = mate::resolve(
+                tool_name,
+                &existing,
+                &piece,
+                *target_piece,
+                target_csys.as_deref(),
+                piece_csys.as_deref(),
+            )?;
             mate_piece(&piece, piece_c, target_c)?
         }
         PiecePlace::Spindle { axis, offset } => {
             if matches!(prev.frame, BodyFrame::Lathe { .. }) {
-                return Err(format!("tool '{tool_name}' carries a lathe-frame body, not a spindle one"));
+                return Err(format!(
+                    "tool '{tool_name}' carries a lathe-frame body, not a spindle one"
+                ));
             }
             let facets = tool_body::place(&piece.facets, *axis, *offset)?;
             let csys = transform_csys_spindle(&piece.csys, *axis, *offset)?;
-            BodyPiece { source: piece.source, facets: Arc::from(facets), csys }
+            BodyPiece {
+                source: piece.source,
+                facets: Arc::from(facets),
+                csys,
+            }
         }
         PiecePlace::Lathe(lp) => {
             if matches!(prev.frame, BodyFrame::Spindle { .. }) {
-                return Err(format!("tool '{tool_name}' carries a spindle-frame body, not a lathe one"));
+                return Err(format!(
+                    "tool '{tool_name}' carries a spindle-frame body, not a lathe one"
+                ));
             }
             let facets = tool_body_lathe::place(&piece.facets, lp)?;
             let csys = transform_csys_lathe(&piece.csys, lp)?;
-            BodyPiece { source: piece.source, facets: Arc::from(facets), csys }
+            BodyPiece {
+                source: piece.source,
+                facets: Arc::from(facets),
+                csys,
+            }
         }
     };
     let mut next_pieces = existing;
@@ -272,10 +349,17 @@ pub fn rebuild_body(template: &ToolBody, pieces: Vec<BodyPiece>) -> Result<ToolB
         return Err("tool body assembly has no pieces".into());
     }
     let source = combined_source(&pieces);
-    let combined: Vec<Triangle> = pieces.iter().flat_map(|p| p.facets.iter().copied()).collect();
+    let combined: Vec<Triangle> = pieces
+        .iter()
+        .flat_map(|p| p.facets.iter().copied())
+        .collect();
     let mut body = match &template.frame {
-        BodyFrame::Spindle { axis, offset, .. } => tool_body::build(&source, *axis, *offset, combined)?,
-        BodyFrame::Lathe { place, zone, pad, .. } => tool_body_lathe::build_padded(&source, *place, *zone, combined, *pad)?,
+        BodyFrame::Spindle { axis, offset, .. } => {
+            tool_body::build(&source, *axis, *offset, combined)?
+        }
+        BodyFrame::Lathe {
+            place, zone, pad, ..
+        } => tool_body_lathe::build_padded(&source, *place, *zone, combined, *pad)?,
     };
     body.pieces = pieces;
     Ok(body)
@@ -283,7 +367,11 @@ pub fn rebuild_body(template: &ToolBody, pieces: Vec<BodyPiece>) -> Result<ToolB
 
 /// Transform `piece` cleanly so its local `piece_c` aligns identically onto
 /// `target_c` (already expressed in the tool frame).
-fn mate_piece(piece: &LoadedPiece, piece_c: &BodyCsys, target_c: &BodyCsys) -> Result<BodyPiece, String> {
+fn mate_piece(
+    piece: &LoadedPiece,
+    piece_c: &BodyCsys,
+    target_c: &BodyCsys,
+) -> Result<BodyPiece, String> {
     let px = piece_c.x;
     let py = piece_c.y();
     let pz = piece_c.z;
@@ -316,14 +404,24 @@ fn mate_piece(piece: &LoadedPiece, piece_c: &BodyCsys, target_c: &BodyCsys) -> R
     let facets: Vec<Triangle> = piece
         .facets
         .iter()
-        .map(|t| Triangle::new(pt(map_pt([t.a.x, t.a.y, t.a.z])), pt(map_pt([t.b.x, t.b.y, t.b.z])), pt(map_pt([t.c.x, t.c.y, t.c.z]))))
+        .map(|t| {
+            Triangle::new(
+                pt(map_pt([t.a.x, t.a.y, t.a.z])),
+                pt(map_pt([t.b.x, t.b.y, t.b.z])),
+                pt(map_pt([t.c.x, t.c.y, t.c.z])),
+            )
+        })
         .collect();
     let csys = piece
         .csys
         .iter()
         .map(|c| BodyCsys::new(c.name.clone(), map_pt(c.origin), map_dir(c.z), map_dir(c.x)))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(BodyPiece { source: piece.source.clone(), facets: Arc::from(facets), csys })
+    Ok(BodyPiece {
+        source: piece.source.clone(),
+        facets: Arc::from(facets),
+        csys,
+    })
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -331,12 +429,17 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 fn unit(v: [f64; 3]) -> Option<[f64; 3]> {
     let n = dot(v, v).sqrt();
-    (n.is_finite() && n > MIN_LEN && v.iter().all(|c| c.is_finite())).then(|| [v[0] / n, v[1] / n, v[2] / n])
+    (n.is_finite() && n > MIN_LEN && v.iter().all(|c| c.is_finite()))
+        .then(|| [v[0] / n, v[1] / n, v[2] / n])
 }
 
 fn pt(p: [f64; 3]) -> Point3 {

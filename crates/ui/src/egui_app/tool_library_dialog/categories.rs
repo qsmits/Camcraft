@@ -23,7 +23,12 @@ pub(crate) const GROUPS: [(&str, &[ToolCategory]); 4] = [
     ),
     (
         "Hole making",
-        &[ToolCategory::Drills, ToolCategory::Taps, ToolCategory::BoringBars, ToolCategory::ReamersCounterbores],
+        &[
+            ToolCategory::Drills,
+            ToolCategory::Taps,
+            ToolCategory::BoringBars,
+            ToolCategory::ReamersCounterbores,
+        ],
     ),
     ("Turning", &[ToolCategory::Turning]),
     ("Other", &[ToolCategory::Probes, ToolCategory::BeamAndWire]),

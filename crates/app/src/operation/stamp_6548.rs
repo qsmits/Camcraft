@@ -16,7 +16,10 @@ use camcraft_motion::machining2d::Lead;
 
 /// Whether any build could generate this Auto op with an in-place descent.
 pub(super) fn applies(params: &OpParams) -> bool {
-    let OpParams::Contour { links, tab_count, .. } = params else {
+    let OpParams::Contour {
+        links, tab_count, ..
+    } = params
+    else {
         return false;
     };
     links.level == Link::Auto
@@ -59,22 +62,37 @@ mod tests {
 
     #[test]
     fn only_a_default_link_contour_without_the_refusing_choices_moves() {
-        assert!(applies(&contour()), "the seeded Contour keeps down by default");
+        assert!(
+            applies(&contour()),
+            "the seeded Contour keeps down by default"
+        );
         for (what, edit) in [
-            ("stated clearance link", (|l: &mut crate::links::Links, _: &mut u32| l.level = Link::Clearance) as fn(&mut _, &mut _)),
+            (
+                "stated clearance link",
+                (|l: &mut crate::links::Links, _: &mut u32| l.level = Link::Clearance)
+                    as fn(&mut _, &mut _),
+            ),
             ("retract link", |l, _| l.level = Link::Retract),
             ("keep-down link", |l, _| l.level = Link::KeepDown),
             ("overlap", |l, _| l.approach.overlap = 1.0),
-            ("control comp", |l, _| l.approach.compensation = crate::links::Compensation::Control),
+            ("control comp", |l, _| {
+                l.approach.compensation = crate::links::Compensation::Control
+            }),
             ("tabs", |_, t| *t = 3),
         ] {
             let mut p = contour();
-            if let OpParams::Contour { links, tab_count, .. } = &mut p {
+            if let OpParams::Contour {
+                links, tab_count, ..
+            } = &mut p
+            {
                 edit(links, tab_count);
             }
             assert!(!applies(&p), "{what} keeps its stamp");
         }
-        assert!(!applies(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
+        assert!(
+            !applies(&seed_params(OpType::Pocket.ordinal())),
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
@@ -87,11 +105,23 @@ mod tests {
         let empty = std::hash::DefaultHasher::new().finish();
         let mut old = std::hash::DefaultHasher::new();
         old.write(b"contour-stay-down-closed-6548");
-        assert_ne!(digest(&contour()), old.finish(), "old Auto paths read stale");
-        assert_ne!(digest(&contour()), empty, "old unsalted Auto paths read stale");
+        assert_ne!(
+            digest(&contour()),
+            old.finish(),
+            "old Auto paths read stale"
+        );
+        assert_ne!(
+            digest(&contour()),
+            empty,
+            "old unsalted Auto paths read stale"
+        );
         let mut clearance = contour();
         clearance.links_mut().unwrap().level = Link::Clearance;
-        assert_eq!(digest(&clearance), empty, "stated clearance keeps its stamp");
+        assert_eq!(
+            digest(&clearance),
+            empty,
+            "stated clearance keeps its stamp"
+        );
         assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty);
 
         let mut picked_exit = contour();
@@ -99,7 +129,11 @@ mod tests {
             use camcraft_motion::{geo2d::Point2, path_picks::PathPick};
             picks.exit.push(PathPick::xy(Point2::new(1.0, 1.0)));
         }
-        assert_ne!(digest(&picked_exit), empty, "old paths with a picked exit read stale");
+        assert_ne!(
+            digest(&picked_exit),
+            empty,
+            "old paths with a picked exit read stale"
+        );
     }
 
     /// #8250: old paths with the deep lead-out read stale; a contour without
@@ -116,19 +150,40 @@ mod tests {
         };
         let line = Lead::Linear { length: 5.0 };
         for level in [Link::Auto, Link::KeepDown] {
-            assert!(deep_lead_out(&with(level, line, 0.0)), "{level:?} with a lead-out");
-            assert!(deep_lead_out(&with(level, Lead::None, 2.0)), "{level:?} with an extension only");
-            assert!(!deep_lead_out(&with(level, Lead::None, 0.0)), "{level:?} without a lead-out");
+            assert!(
+                deep_lead_out(&with(level, line, 0.0)),
+                "{level:?} with a lead-out"
+            );
+            assert!(
+                deep_lead_out(&with(level, Lead::None, 2.0)),
+                "{level:?} with an extension only"
+            );
+            assert!(
+                !deep_lead_out(&with(level, Lead::None, 0.0)),
+                "{level:?} without a lead-out"
+            );
         }
         for level in [Link::Clearance, Link::Retract] {
-            assert!(!deep_lead_out(&with(level, line, 0.0)), "{level:?} lifts between the levels");
+            assert!(
+                !deep_lead_out(&with(level, line, 0.0)),
+                "{level:?} lifts between the levels"
+            );
         }
-        assert!(!deep_lead_out(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
+        assert!(
+            !deep_lead_out(&seed_params(OpType::Pocket.ordinal())),
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_6548::write(params, &mut h)"), "stamp_at must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_6548::write(params, &mut h)"),
+            "stamp_at must call the scoped salt"
+        );
     }
 }

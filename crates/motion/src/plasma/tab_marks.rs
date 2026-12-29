@@ -8,7 +8,7 @@
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::sheet::tabs_marks::{self, TabMark};
-use crate::sheet::{nest, order, Voice};
+use crate::sheet::{Voice, nest, order};
 
 use super::{ContourOverride, PlasmaParams};
 
@@ -23,7 +23,9 @@ pub fn plasma_tab_marks(
     part: &Region,
     p: &PlasmaParams,
 ) -> Result<Vec<TabMark>, GenError> {
-    let Some(t) = &p.tabs else { return Ok(Vec::new()) };
+    let Some(t) = &p.tabs else {
+        return Ok(Vec::new());
+    };
     if loops.is_empty() && chains.is_empty() {
         return Err(GenError::Empty("plasma profile: no contour to cut".into()));
     }

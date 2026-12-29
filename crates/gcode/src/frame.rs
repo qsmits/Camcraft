@@ -10,7 +10,7 @@
 
 use camcraft_cl::cl::MoveKind;
 use camcraft_geometry::geometry::Point3;
-use camcraft_geometry::geometry::units::{from_display, Unit};
+use camcraft_geometry::geometry::units::{Unit, from_display};
 
 use crate::block::DecodedBlock;
 use crate::domain::{check_len, check_point};
@@ -60,13 +60,18 @@ impl<'a> Interpreter<'a> {
     }
 
     /// Apply a work-offset word: move the cursor into the new frame by the frame rule.
-    pub(crate) fn change_work_offset(&mut self, line: usize, next: WorkOffset) -> Result<(), GcodeError> {
+    pub(crate) fn change_work_offset(
+        &mut self,
+        line: usize,
+        next: WorkOffset,
+    ) -> Result<(), GcodeError> {
         let prev = self.modal.work_offset;
         if next == prev {
             return Ok(());
         }
         if self.has_moved() {
-            let (Some(o_prev), Some(o_next)) = (self.frame_origin(prev), self.frame_origin(next)) else {
+            let (Some(o_prev), Some(o_next)) = (self.frame_origin(prev), self.frame_origin(next))
+            else {
                 return Err(GcodeError::MissingReferencePosition {
                     line,
                     code: format!("G{} after motion in G{}", next.g_code(), prev.g_code()),
@@ -85,14 +90,19 @@ impl<'a> Interpreter<'a> {
 
     /// Machine origin of the active work offset, or a refusal naming `code`.
     fn active_origin(&self, line: usize, code: &str) -> Result<Point3, GcodeError> {
-        self.frame_origin(self.modal.work_offset)
-            .ok_or_else(|| GcodeError::MissingReferencePosition {
+        self.frame_origin(self.modal.work_offset).ok_or_else(|| {
+            GcodeError::MissingReferencePosition {
                 line,
                 code: format!("{code} in G{}", self.modal.work_offset.g_code()),
-            })
+            }
+        })
     }
 
-    pub(crate) fn execute_reference_return(&mut self, b: &DecodedBlock, is_g28: bool) -> Result<(), GcodeError> {
+    pub(crate) fn execute_reference_return(
+        &mut self,
+        b: &DecodedBlock,
+        is_g28: bool,
+    ) -> Result<(), GcodeError> {
         let line = b.line;
         let code = if is_g28 { "G28" } else { "G30" };
         let unit = self.require_unit(line)?;
@@ -122,7 +132,8 @@ impl<'a> Interpreter<'a> {
                 if b.z.is_some() { ref_wcs.z } else { self.pos.z },
             );
             self.current.z_is_machine |= b.z.is_some();
-            self.current.push_move(line, MoveKind::Rapid, final_pt, None);
+            self.current
+                .push_move(line, MoveKind::Rapid, final_pt, None);
             self.pos = final_pt;
         } else {
             self.current.z_is_machine = true;
@@ -138,7 +149,8 @@ impl<'a> Interpreter<'a> {
         if self.modal.distance != DistanceMode::Absolute {
             return Err(GcodeError::InvalidModal {
                 line,
-                message: "G53 machine-coordinate move requires G90 absolute distance mode".to_string(),
+                message: "G53 machine-coordinate move requires G90 absolute distance mode"
+                    .to_string(),
             });
         }
         let org = self.active_origin(line, "G53")?;

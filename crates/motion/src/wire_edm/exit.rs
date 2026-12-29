@@ -31,7 +31,7 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::ring::{self, dist};
-use super::{cut_pass, invalid, laws, WireParams, WireSide, MIN_LEAD};
+use super::{MIN_LEAD, WireParams, WireSide, cut_pass, invalid, laws};
 
 /// How near (mm) the pick's distances to the two ends of an open run may
 /// be and still name no end: 1 um.
@@ -47,9 +47,16 @@ fn at(why: String, q: Point2, z: f64) -> GenError {
 /// # Errors
 /// Every refusal of the cut without the pick, then the exit's own, by
 /// name; none is a panic.
-pub fn wire_contour_exit(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, exit: Point2) -> Result<Toolpath, GenError> {
+pub fn wire_contour_exit(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    p: &WireParams,
+    exit: Point2,
+) -> Result<Toolpath, GenError> {
     if !(exit.x.is_finite() && exit.y.is_finite()) {
-        return Err(invalid("the exit point's position is not a finite point".into()));
+        return Err(invalid(
+            "the exit point's position is not a finite point".into(),
+        ));
     }
     if chains.is_empty() && p.tabs.is_some() {
         return Err(invalid(
@@ -66,7 +73,12 @@ pub fn wire_contour_exit(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams,
 
 /// The path's points: where it starts, then the end of every move.
 fn points(path: &Toolpath) -> Vec<Point2> {
-    let mut v: Vec<Point2> = path.moves.first().map(|m| Point2::new(m.from.x, m.from.y)).into_iter().collect();
+    let mut v: Vec<Point2> = path
+        .moves
+        .first()
+        .map(|m| Point2::new(m.from.x, m.from.y))
+        .into_iter()
+        .collect();
     v.extend(path.moves.iter().map(|m| Point2::new(m.to.x, m.to.y)));
     v
 }
@@ -101,10 +113,17 @@ fn resay(notes: &mut Vec<String>, lead: &str, said: String) {
 }
 
 /// An open run: the cut ends at the run's end nearest `exit`.
-fn open(base: Toolpath, chains: &[Vec<Point2>], p: &WireParams, exit: Point2) -> Result<Toolpath, GenError> {
+fn open(
+    base: Toolpath,
+    chains: &[Vec<Point2>],
+    p: &WireParams,
+    exit: Point2,
+) -> Result<Toolpath, GenError> {
     let run = chains.first().map_or(&[][..], Vec::as_slice);
     let (Some(&a), Some(&b)) = (run.first(), run.last()) else {
-        return Err(invalid("the open run has no ends for an exit point to name".into()));
+        return Err(invalid(
+            "the open run has no ends for an exit point to name".into(),
+        ));
     };
     let (da, db) = (dist(exit, a), dist(exit, b));
     if !(da.is_finite() && db.is_finite()) || (da - db).abs() <= END_TIE {
@@ -151,7 +170,12 @@ fn open(base: Toolpath, chains: &[Vec<Point2>], p: &WireParams, exit: Point2) ->
 
 /// A closed profile: the whole lap, then on in the kerf to the path's
 /// point nearest `exit`, and a straight lead-out to `exit`.
-fn closed(base: Toolpath, loops: &[Loop], p: &WireParams, exit: Point2) -> Result<Toolpath, GenError> {
+fn closed(
+    base: Toolpath,
+    loops: &[Loop],
+    p: &WireParams,
+    exit: Point2,
+) -> Result<Toolpath, GenError> {
     let (given, profile) = ring::profile(loops, &[])?;
     let k = p.kerf_offset();
     let path_ring = ring::wire_ring(&profile, p.side, k)?;
@@ -210,7 +234,12 @@ fn closed(base: Toolpath, loops: &[Loop], p: &WireParams, exit: Point2) -> Resul
 
 /// The exit point must stand on the waste side, at least the kerf offset
 /// from the profile - the start hole's law, said of the exit.
-fn exit_side(profile: &Region, path_ring: &[Point2], exit: Point2, p: &WireParams) -> Result<(), GenError> {
+fn exit_side(
+    profile: &Region,
+    path_ring: &[Point2],
+    exit: Point2,
+    p: &WireParams,
+) -> Result<(), GenError> {
     let k = p.kerf_offset();
     let inside_path = Region::new(vec![Loop::new(path_ring.to_vec())?])?.contains(exit);
     let inside_profile = profile.contains(exit);
@@ -230,7 +259,10 @@ fn exit_side(profile: &Region, path_ring: &[Point2], exit: Point2, p: &WireParam
             "the exit point at X{:.3} Y{:.3} lies inside the profile - a punch's wire leaves outside it; the lead-out would burn through the punch",
             exit.x, exit.y
         ),
-        (side, _, _) => format!("the side is {} of travel - a closed profile states die or punch", side.word()),
+        (side, _, _) => format!(
+            "the side is {} of travel - a closed profile states die or punch",
+            side.word()
+        ),
     };
     Err(at(why, exit, p.plane_z))
 }

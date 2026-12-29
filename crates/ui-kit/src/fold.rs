@@ -96,7 +96,11 @@ impl ChipState {
 /// accent has a real step from the chip ground in both themes (the
 /// hover fill alone is about 1.03:1 in the dark theme).
 pub fn chip_edge(pal: &Tokens, hovered: bool) -> (f32, egui::Color32) {
-    if hovered { (2.0, pal.accent) } else { (1.0, pal.border) }
+    if hovered {
+        (2.0, pal.accent)
+    } else {
+        (1.0, pal.border)
+    }
 }
 
 /// The title's ink: dim at rest, full text when hovered.
@@ -107,7 +111,13 @@ pub fn chip_title_ink(pal: &Tokens, hovered: bool) -> egui::Color32 {
 /// Paint `text` turned a quarter clockwise, from `top` down, centred on
 /// the chip's middle. Returns the bottom of the text, or `None` when it
 /// does not fit above `bottom`.
-fn turned(painter: &egui::Painter, rect: Rect, top: f32, job: egui::text::LayoutJob, fallback: egui::Color32) -> Option<f32> {
+fn turned(
+    painter: &egui::Painter,
+    rect: Rect,
+    top: f32,
+    job: egui::text::LayoutJob,
+    fallback: egui::Color32,
+) -> Option<f32> {
     let galley = painter.layout_job(job);
     let size = galley.size();
     if top + size.x > rect.bottom() - TITLE_PAD {
@@ -116,14 +126,20 @@ fn turned(painter: &egui::Painter, rect: Rect, top: f32, job: egui::text::Layout
     // Turned about its top-left corner, the text runs down and its box
     // spans `size.y` to the LEFT of `pos`.
     let pos = Pos2::new(rect.center().x + size.y / 2.0, top);
-    painter.add(egui::epaint::TextShape::new(pos, galley, fallback).with_angle(std::f32::consts::FRAC_PI_2));
+    painter.add(
+        egui::epaint::TextShape::new(pos, galley, fallback).with_angle(std::f32::consts::FRAC_PI_2),
+    );
     Some(top + size.x)
 }
 
 fn job(sections: &[(&str, egui::Color32)], size: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     for (text, color) in sections {
-        job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(size), *color));
+        job.append(
+            text,
+            0.0,
+            egui::TextFormat::simple(FontId::proportional(size), *color),
+        );
     }
     job
 }
@@ -149,12 +165,22 @@ const MARK_BAR: f32 = 4.0;
 /// glyph alone. When not even the glyph fits and the state needs attention,
 /// paint a warn bar at the chip's foot, so that a chip whose title fits does
 /// not look clean by accident (the text is still in the tooltip).
-pub fn paint_state(painter: &egui::Painter, rect: Rect, top: f32, st: &ChipState, pal: &Tokens) -> StateFit {
+pub fn paint_state(
+    painter: &egui::Painter,
+    rect: Rect,
+    top: f32,
+    st: &ChipState,
+    pal: &Tokens,
+) -> StateFit {
     let glyph_ink = match st.tone {
         ChipTone::Ok => pal.text_dim,
         ChipTone::Attention => pal.warn_ink,
     };
-    let sections = [(st.glyph(), glyph_ink), (" ", pal.text), (st.text.as_str(), pal.text)];
+    let sections = [
+        (st.glyph(), glyph_ink),
+        (" ", pal.text),
+        (st.text.as_str(), pal.text),
+    ];
     if turned(painter, rect, top, job(&sections, pal.font_row), pal.text).is_some() {
         return StateFit::Full;
     }
@@ -164,7 +190,10 @@ pub fn paint_state(painter: &egui::Painter, rect: Rect, top: f32, st: &ChipState
     } else if st.tone == ChipTone::Attention {
         // The title ends at least `TITLE_PAD` above the foot, so the bar
         // never covers it.
-        let bar = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - MARK_BAR), rect.right_bottom());
+        let bar = Rect::from_min_max(
+            Pos2::new(rect.left(), rect.bottom() - MARK_BAR),
+            rect.right_bottom(),
+        );
         painter.rect_filled(bar, 0.0, glyph_ink);
         StateFit::Mark
     } else {
@@ -193,7 +222,13 @@ pub fn fold_chip(
     let (edge_w, edge) = chip_edge(pal, hovered);
     painter.rect_stroke(rect, 0.0, Stroke::new(edge_w, edge), StrokeKind::Inside);
     let ink = chip_title_ink(pal, hovered);
-    let title_bottom = turned(&painter, rect, rect.top() + TITLE_PAD, job(&[(title, ink)], pal.font_row), ink);
+    let title_bottom = turned(
+        &painter,
+        rect,
+        rect.top() + TITLE_PAD,
+        job(&[(title, ink)], pal.font_row),
+        ink,
+    );
     match (title_bottom, state) {
         (Some(bottom), Some(st)) => {
             paint_state(&painter, rect, bottom + 2.0 * TITLE_PAD, st, pal);
@@ -201,7 +236,13 @@ pub fn fold_chip(
         (Some(_), None) => {}
         (None, _) => {
             // Too short for the title: a mark that says the pane is folded.
-            painter.text(rect.center(), Align2::CENTER_CENTER, "\u{25B8}", FontId::proportional(pal.font_row), pal.text_dim);
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "\u{25B8}",
+                FontId::proportional(pal.font_row),
+                pal.text_dim,
+            );
         }
     }
     let mut tip = label;

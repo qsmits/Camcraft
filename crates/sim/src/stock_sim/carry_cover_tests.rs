@@ -48,7 +48,10 @@ fn stepped(cell: f64) -> Body {
 
 /// The whole block, read exactly: it keeps its record.
 fn block(cell: f64) -> Body {
-    Body::on_floor(Dexel::block(LO[0], LO[1], HI[0], HI[1], HI[2], cell).expect("block"), LO[2])
+    Body::on_floor(
+        Dexel::block(LO[0], LO[1], HI[0], HI[1], HI[2], cell).expect("block"),
+        LO[2],
+    )
 }
 
 /// A cutter by its ball, its cone and its corner radius.
@@ -62,25 +65,54 @@ fn cut(lines: &[[[f64; 3]; 2]], tip: Tip) -> Body {
 
 /// The whole block as a stock from a mesh, with the middle of its top `up` higher.
 fn meshed(up: f64) -> Body {
-    let mut mesh = crate::geometry::cube(Point3::new(LO[0], LO[1], LO[2]), Point3::new(HI[0], HI[1], HI[2])).facets.to_vec();
+    let mut mesh = crate::geometry::cube(
+        Point3::new(LO[0], LO[1], LO[2]),
+        Point3::new(HI[0], HI[1], HI[2]),
+    )
+    .facets
+    .to_vec();
     if up > 0.0 {
         // The top as a tent: four slanted facets in place of two level ones.
         mesh.retain(|t| [t.a, t.b, t.c].iter().any(|p| p.z < HI[2]));
         let tip = Point3::new(12.0, 9.0, HI[2] + up);
-        let ring = [(LO[0], LO[1]), (HI[0], LO[1]), (HI[0], HI[1]), (LO[0], HI[1])].map(|(x, y)| Point3::new(x, y, HI[2]));
-        mesh.extend((0..4).map(|i| crate::geometry::Triangle::new(ring[i], ring[(i + 1) % 4], tip)));
+        let ring = [
+            (LO[0], LO[1]),
+            (HI[0], LO[1]),
+            (HI[0], HI[1]),
+            (LO[0], HI[1]),
+        ]
+        .map(|(x, y)| Point3::new(x, y, HI[2]));
+        mesh.extend(
+            (0..4).map(|i| crate::geometry::Triangle::new(ring[i], ring[(i + 1) % 4], tip)),
+        );
     }
     let dex = Dexel::block(LO[0], LO[1], HI[0], HI[1], HI[2] + up, 0.75).expect("block");
     let made = Body::on_mesh(dex, &mesh);
-    assert!(made.dex.history.as_ref().is_some_and(|h| h.mesh.is_some()), "a closed mesh");
+    assert!(
+        made.dex.history.as_ref().is_some_and(|h| h.mesh.is_some()),
+        "a closed mesh"
+    );
     made
 }
 
 /// `made` cut by one tool of 12 mm along `lines`.
 fn cut_in(mut made: Body, lines: &[[[f64; 3]; 2]], (ball, cone, corner): Tip) -> Body {
     let at = |p: [f64; 3]| Point3::new(p[0], p[1], p[2]);
-    let moves: Vec<Move> = lines.iter().map(|[a, b]| Move::new(MoveKind::Feed, at(*a), at(*b), Some(300.0))).collect();
-    super::super::cut::simulate(&mut made.dex, &[SimOp { moves: &moves, radius: 6.0, ball, cone, corner }]).expect("the cut");
+    let moves: Vec<Move> = lines
+        .iter()
+        .map(|[a, b]| Move::new(MoveKind::Feed, at(*a), at(*b), Some(300.0)))
+        .collect();
+    super::super::cut::simulate(
+        &mut made.dex,
+        &[SimOp {
+            moves: &moves,
+            radius: 6.0,
+            ball,
+            cone,
+            corner,
+        }],
+    )
+    .expect("the cut");
     made
 }
 
@@ -119,7 +151,11 @@ fn outside(body: &Body, t: &CarryTurn, points: &[Point3]) -> f64 {
         .map(|p| {
             let k = cell(p.x, d.x0, d.nx) + cell(p.y, d.y0, d.ny) * d.nx;
             let wide = past(p.x, d.x0, d.nx).max(past(p.y, d.y0, d.ny));
-            if body.empty_at(k) { f64::INFINITY } else { (p.z - d.top_at(k)).max(body.floor_at(k) - p.z).max(wide) }
+            if body.empty_at(k) {
+                f64::INFINITY
+            } else {
+                (p.z - d.top_at(k)).max(body.floor_at(k) - p.z).max(wide)
+            }
         })
         .fold(f64::NEG_INFINITY, f64::max)
 }
@@ -150,12 +186,27 @@ fn a_covering_read_holds_each_edge_of_the_stock() {
     let mut short = 0.0_f64;
     for r in turns() {
         let t = turn(r);
-        for (made, points) in [(block(0.75), &whole), (stepped(0.75), &points), (stepped(0.6), &points)] {
+        for (made, points) in [
+            (block(0.75), &whole),
+            (stepped(0.75), &points),
+            (stepped(0.6), &points),
+        ] {
             let stock = || CarriedStock::Column(made.clone());
-            let over = body(stock().carry_read(&t, TiltRead::Covering).expect("covering"));
+            let over = body(
+                stock()
+                    .carry_read(&t, TiltRead::Covering)
+                    .expect("covering"),
+            );
             let out = outside(&over, &t, points);
-            assert!(out <= 1e-6, "{r:?}: the stock stands {out} outside the covering read");
-            let exact = outside(&body(stock().carry_read(&t, TiltRead::Exact).expect("exact")), &t, points);
+            assert!(
+                out <= 1e-6,
+                "{r:?}: the stock stands {out} outside the covering read"
+            );
+            let exact = outside(
+                &body(stock().carry_read(&t, TiltRead::Exact).expect("exact")),
+                &t,
+                points,
+            );
             short = short.max(if exact.is_finite() { exact } else { 0.0 });
         }
     }
@@ -168,13 +219,26 @@ fn a_covering_read_holds_each_edge_of_the_stock() {
 fn the_highest_edge_at_30_degrees_is_held() {
     let t = turn(about(0, 30.0));
     let top = |read| {
-        let b = body(CarriedStock::Column(block(0.75)).carry_read(&t, read).expect("carry"));
+        let b = body(
+            CarriedStock::Column(block(0.75))
+                .carry_read(&t, read)
+                .expect("carry"),
+        );
         b.bounds().expect("bounds").1.z
     };
-    let real = edges(LO, HI).iter().map(|p| t.apply(*p).z).fold(f64::NEG_INFINITY, f64::max);
+    let real = edges(LO, HI)
+        .iter()
+        .map(|p| t.apply(*p).z)
+        .fold(f64::NEG_INFINITY, f64::max);
     let (exact, over) = (top(TiltRead::Exact), top(TiltRead::Covering));
-    assert!(exact < real - 0.05, "the exact read {exact} is under the edge {real}");
-    assert!(over >= real && over < real + 0.75, "the covering read {over}, the edge {real}");
+    assert!(
+        exact < real - 0.05,
+        "the exact read {exact} is under the edge {real}"
+    );
+    assert!(
+        over >= real && over < real + 0.75,
+        "the covering read {over}, the edge {real}"
+    );
 }
 
 /// A turn about the tool axis tilts no level face: no height changes. A stock from
@@ -185,9 +249,21 @@ fn a_turn_about_the_tool_axis_raises_nothing() {
     let x = STEP.0 + 6.0;
     for made in [block(0.75), meshed(0.0)] {
         let made = cut_in(made, &[[[x, -8.0, STEP.1], [x, 26.0, STEP.1]]], FLAT);
-        let over = body(CarriedStock::Column(made).carry_read(&turn(about(2, 30.0)), TiltRead::Covering).expect("carry"));
-        let heights: Vec<f64> = (0..over.dex.nx * over.dex.ny).filter(|k| !over.empty_at(*k)).map(|k| over.dex.top_at(k)).collect();
-        assert!(heights.iter().all(|z| (z - HI[2]).abs() < 1e-9 || (z - STEP.1).abs() < 1e-9), "{heights:?}");
+        let over = body(
+            CarriedStock::Column(made)
+                .carry_read(&turn(about(2, 30.0)), TiltRead::Covering)
+                .expect("carry"),
+        );
+        let heights: Vec<f64> = (0..over.dex.nx * over.dex.ny)
+            .filter(|k| !over.empty_at(*k))
+            .map(|k| over.dex.top_at(k))
+            .collect();
+        assert!(
+            heights
+                .iter()
+                .all(|z| (z - HI[2]).abs() < 1e-9 || (z - STEP.1).abs() < 1e-9),
+            "{heights:?}"
+        );
     }
 }
 
@@ -197,16 +273,28 @@ fn a_turn_about_the_tool_axis_raises_nothing() {
 #[test]
 fn the_column_hull_takes_the_bound_for_any_turn() {
     let t = turn(about(0, 3.0));
-    let CarryTurn::Tilted(tilt) = &t else { panic!("a tilted turn") };
+    let CarryTurn::Tilted(tilt) = &t else {
+        panic!("a tilted turn")
+    };
     let small = 1.7071 * 3.0_f64.to_radians().tan();
-    for (made, exact, cells) in [(block(0.75), true, small), (meshed(0.0), false, 1.5_f64.sqrt())] {
+    for (made, exact, cells) in [
+        (block(0.75), true, small),
+        (meshed(0.0), false, 1.5_f64.sqrt()),
+    ] {
         assert!(made.level_faced());
         let (seen, was) = made.tilted_and_exact(tilt).expect("carry");
         assert_eq!(was, exact);
         let top = |b: &Body| b.bounds().expect("bounds").1.z;
-        let over = body(CarriedStock::Column(made).carry_read(&t, TiltRead::Covering).expect("carry"));
+        let over = body(
+            CarriedStock::Column(made)
+                .carry_read(&t, TiltRead::Covering)
+                .expect("carry"),
+        );
         let margin = (top(&over) - top(&seen)) / 0.75;
-        assert!((margin - cells).abs() < 1e-4, "read exactly {exact}: a margin of {margin} cells, and {cells} is right");
+        assert!(
+            (margin - cells).abs() < 1e-4,
+            "read exactly {exact}: a margin of {margin} cells, and {cells} is right"
+        );
     }
 }
 
@@ -225,7 +313,11 @@ fn a_part_that_is_turned_back_is_as_tight_as_before() {
     for k in (0..home.dex.nx * home.dex.ny).filter(|k| !home.empty_at(*k)) {
         let c = home.dex.center(k % home.dex.nx, k / home.dex.nx);
         let top = if c.x > STEP.0 + 0.75 { STEP.1 } else { HI[2] };
-        assert!(home.dex.top_at(k) <= top + 1e-6, "at {c:?} the top is {}", home.dex.top_at(k));
+        assert!(
+            home.dex.top_at(k) <= top + 1e-6,
+            "at {c:?} the top is {}",
+            home.dex.top_at(k)
+        );
         columns += 1;
     }
     assert!(columns > 500, "{columns} columns");
@@ -237,9 +329,18 @@ fn a_quarter_turn_is_the_same_in_both_reads() {
     for r in [about(0, 90.0), about(0, 180.0), about(2, 90.0)] {
         // The rows of a quarter turn, without the rounding of the sine.
         let t = turn(r.map(|row| row.map(f64::round)));
-        let read = |read| body(CarriedStock::Column(stepped(0.75)).carry_read(&t, read).expect("carry"));
+        let read = |read| {
+            body(
+                CarriedStock::Column(stepped(0.75))
+                    .carry_read(&t, read)
+                    .expect("carry"),
+            )
+        };
         let (a, b) = (read(TiltRead::Exact), read(TiltRead::Covering));
-        assert!((0..a.dex.nx * a.dex.ny).all(|k| a.dex.top_at(k) == b.dex.top_at(k) && a.floor_at(k) == b.floor_at(k)));
+        assert!(
+            (0..a.dex.nx * a.dex.ny)
+                .all(|k| a.dex.top_at(k) == b.dex.top_at(k) && a.floor_at(k) == b.floor_at(k))
+        );
     }
 }
 
@@ -250,11 +351,20 @@ fn a_small_turn_of_a_body_that_leans_is_covered_too() {
     let points = edges(LO, HI);
     for (a, b) in [(45.0, 3.0), (30.0, 5.0), (62.0, 2.0)] {
         let (one, two) = (turn(about(0, a)), turn(about(1, b)));
-        let first = CarriedStock::Column(block(0.75)).carry_read(&one, TiltRead::Covering).expect("the first turn");
-        let over = body(first.carry_read(&two, TiltRead::Covering).expect("the second turn"));
+        let first = CarriedStock::Column(block(0.75))
+            .carry_read(&one, TiltRead::Covering)
+            .expect("the first turn");
+        let over = body(
+            first
+                .carry_read(&two, TiltRead::Covering)
+                .expect("the second turn"),
+        );
         let moved: Vec<Point3> = points.iter().map(|p| one.apply(*p)).collect();
         let out = outside(&over, &two, &moved);
-        assert!(out <= 1e-6, "{a} and {b}: the stock stands {out} outside the covering read");
+        assert!(
+            out <= 1e-6,
+            "{a} and {b}: the stock stands {out} outside the covering read"
+        );
     }
 }
 
@@ -281,11 +391,23 @@ fn a_ridge_between_two_slanted_cuts_is_held() {
             let made = cut(&[pass(y - half), pass(y + half)], tip);
             let mut unrecorded = made.clone();
             unrecorded.dex.history = None;
-            let ridge: Vec<Point3> = (0..=80).map(|i| Point3::new(2.0 + 0.25 * f64::from(i), y, floor + over - 1e-6)).collect();
+            let ridge: Vec<Point3> = (0..=80)
+                .map(|i| Point3::new(2.0 + 0.25 * f64::from(i), y, floor + over - 1e-6))
+                .collect();
             for (axis, deg) in turns {
                 let t = turn(about(axis, deg));
                 for (made, record) in [(&made, true), (&unrecorded, false)] {
-                    let read = |read| outside(&body(CarriedStock::Column(made.clone()).carry_read(&t, read).expect("carry")), &t, &ridge);
+                    let read = |read| {
+                        outside(
+                            &body(
+                                CarriedStock::Column(made.clone())
+                                    .carry_read(&t, read)
+                                    .expect("carry"),
+                            ),
+                            &t,
+                            &ridge,
+                        )
+                    };
                     let out = read(TiltRead::Covering);
                     if out > 1e-6 {
                         bad.push(format!("{tool} at Y{y}, axis {axis} by {deg}, a record {record}: {out} mm over the read"));
@@ -307,19 +429,39 @@ fn only_a_record_of_level_cuts_proves_level_faces() {
     let ramp = [[2.0, 9.0, 14.0], [20.0, 9.0, 13.0]];
     let mut dropped = cut(&[level], FLAT);
     dropped.dex.drop_cut_records();
-    let side = body(CarriedStock::Column(cut(&[level], FLAT)).carry_through(&turn(about(0, 90.0).map(|r| r.map(f64::round)))).expect("a side turn"));
+    let side = body(
+        CarriedStock::Column(cut(&[level], FLAT))
+            .carry_through(&turn(about(0, 90.0).map(|r| r.map(f64::round))))
+            .expect("a side turn"),
+    );
     let rows = [
         ("the uncut block", block(0.75), true),
-        ("a level pass and a plunge", cut(&[level, plunge], FLAT), true),
+        (
+            "a level pass and a plunge",
+            cut(&[level, plunge], FLAT),
+            true,
+        ),
         ("a ramp", cut(&[ramp], FLAT), false),
         ("a cone", cut(&[level], (false, Some(1.0), None)), false),
         ("a ball", cut(&[level], (true, None, None)), false),
-        ("a corner radius", cut(&[level], (false, None, Some(1.0))), false),
+        (
+            "a corner radius",
+            cut(&[level], (false, None, Some(1.0))),
+            false,
+        ),
         ("no record", stepped(0.75), false),
         ("a dropped record", dropped, false),
         ("a pass that lies on its side", side, false),
-        ("a mesh with level and upright facets", cut_in(meshed(0.0), &[level], FLAT), true),
-        ("that mesh, cut by a ball", cut_in(meshed(0.0), &[level], (true, None, None)), false),
+        (
+            "a mesh with level and upright facets",
+            cut_in(meshed(0.0), &[level], FLAT),
+            true,
+        ),
+        (
+            "that mesh, cut by a ball",
+            cut_in(meshed(0.0), &[level], (true, None, None)),
+            false,
+        ),
         ("a mesh with a tent as its top", meshed(2.0), false),
     ];
     for (what, made, want) in rows {
@@ -331,10 +473,16 @@ fn only_a_record_of_level_cuts_proves_level_faces() {
 /// margin of the first turn can hide that, so the rule has its own row.
 #[test]
 fn a_body_that_leans_has_the_bound_for_any_turn() {
-    let CarryTurn::Tilted(small) = turn(about(1, 3.0)) else { panic!("a tilted turn") };
+    let CarryTurn::Tilted(small) = turn(about(1, 3.0)) else {
+        panic!("a tilted turn")
+    };
     assert!((cells_under(&small, true) - 1.7071 * 3.0_f64.to_radians().tan()).abs() < 1e-4);
     assert_eq!(cells_under(&small, false), 1.5_f64.sqrt());
-    let once = body(CarriedStock::Column(block(0.75)).carry_read(&turn(about(0, 30.0)), TiltRead::Covering).expect("carry"));
+    let once = body(
+        CarriedStock::Column(block(0.75))
+            .carry_read(&turn(about(0, 30.0)), TiltRead::Covering)
+            .expect("carry"),
+    );
     assert!(!once.level_faced());
 }
 

@@ -10,7 +10,7 @@
 
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const FLUIDNC: (&str, &str) = (
     include_str!("../../../../assets/posts/fluidnc.cps"),
@@ -31,7 +31,9 @@ const NO_JOG_T3: &str = "(MSG, IF IT WILL NOT JOG - RESET, POST T3 AS ITS OWN PR
 
 /// One section: `head` is any PARAM line that goes before the tool.
 fn section(tool: u32, name: &str, head: &str) -> String {
-    format!("{head}PARAM OperationName Op{tool}\nPARAM SpindleSpeed 12000\nTOOL {tool} {name}\nPARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\nSECTION\nRapid 20000 10000 2000\nPlunge 20000 10000 -10000 F120000\nRapid 20000 10000 2000\nENDSECTION\n")
+    format!(
+        "{head}PARAM OperationName Op{tool}\nPARAM SpindleSpeed 12000\nTOOL {tool} {name}\nPARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\nSECTION\nRapid 20000 10000 2000\nPlunge 20000 10000 -10000 F120000\nRapid 20000 10000 2000\nENDSECTION\n"
+    )
 }
 
 fn hand(tool: u32) -> String {
@@ -58,7 +60,10 @@ fn count(program: &str, line: &str) -> usize {
 }
 
 fn at(program: &str, line: &str) -> usize {
-    program.lines().position(|l| l == line).unwrap_or_else(|| panic!("{line} missing:\n{program}"))
+    program
+        .lines()
+        .position(|l| l == line)
+        .unwrap_or_else(|| panic!("{line} missing:\n{program}"))
 }
 
 /// The lines from the first tool comment on, after the header.
@@ -158,19 +163,34 @@ fn grblhal_without_safe_retract_writes_no_lift_before_the_first_stop() {
     let program = post((GRBLHAL.0, FLUIDNC.1), &format!("{}{}", hand(2), hand(3)));
     let lines: Vec<_> = program.lines().collect();
     let load = at(&program, LOAD);
-    assert!(lines[..load].iter().all(|l| !l.contains("G0 ")), "{program}");
-    assert_eq!((lines[load + 1], lines[load + 2]), ("M0", "G0 Z25.4"), "{program}");
+    assert!(
+        lines[..load].iter().all(|l| !l.contains("G0 ")),
+        "{program}"
+    );
+    assert_eq!(
+        (lines[load + 1], lines[load + 2]),
+        ("M0", "G0 Z25.4"),
+        "{program}"
+    );
     // The next tool has a valid zero in force until its stop: lift first.
     let next = at(&program, "(MSG, LOAD T3 BY HAND - SET Z ZERO - FLAT)");
-    assert_eq!((lines[next - 3], lines[next - 2]), ("G0 Z25.4", "M5"), "{program}");
+    assert_eq!(
+        (lines[next - 3], lines[next - 2]),
+        ("G0 Z25.4", "M5"),
+        "{program}"
+    );
 }
 
 /// #8074 review, mutation G12: a hand-loaded touch probe states its spindle
 /// stopped before the first lift of each section, and never starts it.
 #[test]
 fn a_hand_loaded_touch_probe_stops_the_spindle_before_each_lift() {
-    let probe = section(2, "PROBE", "PARAM ToolKind Touch Probe\nPARAM ToolManualLoad 1\n")
-        .replace("SpindleSpeed 12000", "SpindleSpeed 0");
+    let probe = section(
+        2,
+        "PROBE",
+        "PARAM ToolKind Touch Probe\nPARAM ToolManualLoad 1\n",
+    )
+    .replace("SpindleSpeed 12000", "SpindleSpeed 0");
     for which in [FLUIDNC, GRBLHAL] {
         let program = post(which, &format!("{probe}{probe}"));
         let sections: Vec<_> = program.split("(OPERATION: ").skip(1).collect();
@@ -180,9 +200,16 @@ fn a_hand_loaded_touch_probe_stops_the_spindle_before_each_lift() {
             let lift = one.lines().position(|l| l.contains("G0 Z")).expect("lift");
             assert!(stop < lift, "{program}");
         }
-        assert_eq!(count(&program, "(MSG, LOAD T2 BY HAND - SET Z ZERO - PROBE)"), 1, "{program}");
+        assert_eq!(
+            count(&program, "(MSG, LOAD T2 BY HAND - SET Z ZERO - PROBE)"),
+            1,
+            "{program}"
+        );
         let banned = ["M3", "M4", "M6", "M8"];
-        assert!(!program.split_whitespace().any(|w| banned.contains(&w)), "{program}");
+        assert!(
+            !program.split_whitespace().any(|w| banned.contains(&w)),
+            "{program}"
+        );
     }
 }
 
@@ -194,7 +221,11 @@ fn two_hand_tools_unload_before_the_next_load() {
         let unload = at(&program, UNLOAD);
         let load = at(&program, "(MSG, LOAD T3 BY HAND - SET Z ZERO - FLAT)");
         assert!(at(&program, LOAD) < unload && unload < load, "{program}");
-        assert_eq!((lines[unload + 1], lines[load + 1]), ("M0", "M0"), "{program}");
+        assert_eq!(
+            (lines[unload + 1], lines[load + 1]),
+            ("M0", "M0"),
+            "{program}"
+        );
         // Z goes up before each of the two stops, with the spindle stopped.
         assert!(lines[unload - 1].contains("G0 Z"), "{program}");
         assert_eq!(lines[load - 1], NO_JOG_T3, "{program}");
@@ -215,7 +246,11 @@ fn fluidnc_normal_tool_after_a_hand_tool_waits_for_the_unload_and_its_own_stop()
     let unload = at(&program, UNLOAD);
     let change = at(&program, "(TOOL CHANGE - LOAD T1 - SET Z ZERO - RESUME)");
     assert!(unload < change, "{program}");
-    assert_eq!((lines[unload + 1], lines[change + 1]), ("M0", "M0"), "{program}");
+    assert_eq!(
+        (lines[unload + 1], lines[change + 1]),
+        ("M0", "M0"),
+        "{program}"
+    );
     assert!(!program.contains("BEFORE THE START"), "{program}");
 }
 
@@ -233,11 +268,19 @@ fn fluidnc_same_number_with_and_without_the_mark_is_asked_for_again() {
 #[test]
 fn a_program_stop_writes_no_second_load_stop() {
     for which in [FLUIDNC, GRBLHAL] {
-        let stop = section(2, "FLAT", "PARAM AfterOperation stop\nPARAM ToolManualLoad 1\n");
+        let stop = section(
+            2,
+            "FLAT",
+            "PARAM AfterOperation stop\nPARAM ToolManualLoad 1\n",
+        );
         let program = post(which, &format!("{stop}{}", hand(2)));
         assert_eq!(count(&program, LOAD), 1, "{program}");
         assert_eq!(count(&program, UNLOAD), 1, "{program}");
-        assert_eq!(count(&program, "M0"), 3, "load, program stop, unload:\n{program}");
+        assert_eq!(
+            count(&program, "M0"),
+            3,
+            "load, program stop, unload:\n{program}"
+        );
     }
 }
 
@@ -248,14 +291,37 @@ fn a_long_tool_name_keeps_the_z_zero_request() {
     for which in [FLUIDNC, GRBLHAL] {
         let name = "LONG REACH TAPERED BALL NOSE CUTTER NO 12345678";
         let program = post(which, &section(123, name, "PARAM ToolManualLoad 1\n"));
-        let load = program.lines().find(|l| l.starts_with("(MSG, LOAD T123 ")).unwrap_or_else(|| panic!("{program}"));
-        assert!(load.contains("BY HAND - SET Z ZERO - LONG REACH") && load.ends_with(')'), "{load}");
+        let load = program
+            .lines()
+            .find(|l| l.starts_with("(MSG, LOAD T123 "))
+            .unwrap_or_else(|| panic!("{program}"));
+        assert!(
+            load.contains("BY HAND - SET Z ZERO - LONG REACH") && load.ends_with(')'),
+            "{load}"
+        );
         assert!(load.len() <= 80, "{load}");
         // The line for a control that will not jog is never cut either.
-        let two = post(which, &format!("{}{}", hand(2), section(12345, name, "PARAM ToolManualLoad 1\n")));
-        assert_eq!(count(&two, "(MSG, IF IT WILL NOT JOG - RESET, POST T12345 AS ITS OWN PROGRAM)"), 1, "{two}");
+        let two = post(
+            which,
+            &format!(
+                "{}{}",
+                hand(2),
+                section(12345, name, "PARAM ToolManualLoad 1\n")
+            ),
+        );
+        assert_eq!(
+            count(
+                &two,
+                "(MSG, IF IT WILL NOT JOG - RESET, POST T12345 AS ITS OWN PROGRAM)"
+            ),
+            1,
+            "{two}"
+        );
     }
-    let program = post(FLUIDNC, &section(123, &"W".repeat(60), "PARAM ToolManualLoad 1\n"));
+    let program = post(
+        FLUIDNC,
+        &section(123, &"W".repeat(60), "PARAM ToolManualLoad 1\n"),
+    );
     assert!(program.lines().all(|l| l.len() <= 79), "{program}");
 }
 
@@ -265,7 +331,10 @@ fn fluidnc_t_m6_mode_refuses_a_hand_tool_by_name() {
         let out = run(FLUIDNC, &stream, &json!({ "toolChange": T_M6 }));
         assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
         let why = &out.warnings[0];
-        assert!(why.contains("Op2") && why.contains("T2") && why.contains("Tool change"), "{why}");
+        assert!(
+            why.contains("Op2") && why.contains("T2") && why.contains("Tool change"),
+            "{why}"
+        );
         assert_eq!(count(&out.program, "T2 M6"), 0, "{}", out.program);
     }
 }
@@ -291,10 +360,25 @@ fn grblhal_refuses_a_program_that_mixes_hand_and_changer_tools() {
 fn an_unmarked_tool_posts_as_before() {
     let two = format!("{}{}", changer(1), changer(2));
     let program = post(GRBLHAL, &two);
-    assert_eq!((count(&program, "T1 M6"), count(&program, "T2 M6")), (1, 1), "{program}");
+    assert_eq!(
+        (count(&program, "T1 M6"), count(&program, "T2 M6")),
+        (1, 1),
+        "{program}"
+    );
     assert_eq!(count(&program, "M0"), 0, "{program}");
     let fluid = post(FLUIDNC, &two);
-    assert_eq!(count(&fluid, "(LOAD T1 AND SET Z ZERO BEFORE THE START)"), 1, "{fluid}");
-    assert_eq!(count(&fluid, "(TOOL CHANGE - LOAD T2 - SET Z ZERO - RESUME)"), 1, "{fluid}");
-    assert!(!program.contains("BY HAND") && !fluid.contains("BY HAND"), "{program}{fluid}");
+    assert_eq!(
+        count(&fluid, "(LOAD T1 AND SET Z ZERO BEFORE THE START)"),
+        1,
+        "{fluid}"
+    );
+    assert_eq!(
+        count(&fluid, "(TOOL CHANGE - LOAD T2 - SET Z ZERO - RESUME)"),
+        1,
+        "{fluid}"
+    );
+    assert!(
+        !program.contains("BY HAND") && !fluid.contains("BY HAND"),
+        "{program}{fluid}"
+    );
 }

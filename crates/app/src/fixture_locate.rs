@@ -102,14 +102,19 @@ pub struct Plan {
 /// The fixture by name, refused by name when it is not one.
 fn require_fixture(world: &World, name: &str) -> Result<Entity, String> {
     if name == MACHINE_TABLE {
-        return Err("the machine table has no faces to mate - import the vise or fixture and mark it".into());
+        return Err(
+            "the machine table has no faces to mate - import the vise or fixture and mark it"
+                .into(),
+        );
     }
     if name.trim().is_empty() {
         return Err("no fixture chosen - import one and mark it on the Fixtures page".into());
     }
     let e = model::find_by_name(world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
     if !model::is_fixture(world, &e) {
-        return Err(format!("'{name}' is not a fixture - mark it on the Fixtures page first"));
+        return Err(format!(
+            "'{name}' is not a fixture - mark it on the Fixtures page first"
+        ));
     }
     Ok(e)
 }
@@ -121,7 +126,9 @@ fn require_part(world: &World, name: &str) -> Result<Entity, String> {
     }
     let e = model::find_by_name(world, name).ok_or_else(|| format!("no model named '{name}'"))?;
     if !setup_align::is_part(world, &e) {
-        return Err(format!("'{name}' is not a part - pick the model the fixture holds"));
+        return Err(format!(
+            "'{name}' is not a part - pick the model the fixture holds"
+        ));
     }
     Ok(e)
 }
@@ -130,20 +137,33 @@ fn require_part(world: &World, name: &str) -> Result<Entity, String> {
 /// exists (#2173): the body a stock locate mates.
 #[must_use]
 pub fn stock_of(world: &World, fixture: &str) -> Option<String> {
-    let setup = model::find_by_name(world, fixture).and_then(|fe| fixture::def_of(world, &fe)).and_then(|d| d.setup);
+    let setup = model::find_by_name(world, fixture)
+        .and_then(|fe| fixture::def_of(world, &fe))
+        .and_then(|d| d.setup);
     let name = crate::setup::stock_entity_name(world, setup.as_deref());
-    model::find_by_name(world, &name).filter(|e| model::is_stock(world, e)).map(|_| name)
+    model::find_by_name(world, &name)
+        .filter(|e| model::is_stock(world, e))
+        .map(|_| name)
 }
 
 /// The held body's name and pose in the setup frame, refused by name.
-fn held(world: &World, spec: &LocateSpec, part: &Entity, setup: Option<&str>) -> Result<(String, Location), String> {
+fn held(
+    world: &World,
+    spec: &LocateSpec,
+    part: &Entity,
+    setup: Option<&str>,
+) -> Result<(String, Location), String> {
     match spec.body {
-        LocateBody::Part => Ok((spec.part.clone(), setup_align::pose_in(world, part, setup).unwrap_or_default())),
+        LocateBody::Part => Ok((
+            spec.part.clone(),
+            setup_align::pose_in(world, part, setup).unwrap_or_default(),
+        )),
         LocateBody::Stock => {
             let name = stock_of(world, &spec.fixture).ok_or_else(|| {
                 format!("the setup of '{}' has no stock to locate - set the stock first, or locate the part", spec.fixture)
             })?;
-            let e = model::find_by_name(world, &name).ok_or_else(|| format!("no stock named '{name}'"))?;
+            let e = model::find_by_name(world, &name)
+                .ok_or_else(|| format!("no stock named '{name}'"))?;
             Ok((name, model::transform_of(world, &e).unwrap_or_default()))
         }
     }
@@ -153,27 +173,39 @@ fn held(world: &World, spec: &LocateSpec, part: &Entity, setup: Option<&str>) ->
 pub fn plan(world: &World, spec: &LocateSpec) -> Result<Plan, String> {
     let fe = require_fixture(world, &spec.fixture)?;
     if spec.body == LocateBody::Stock && spec.part.trim().is_empty() {
-        return Err("the stock follows its part - name the part (locate from its row on the Model page)".into());
+        return Err(
+            "the stock follows its part - name the part (locate from its row on the Model page)"
+                .into(),
+        );
     }
     let pe = require_part(world, &spec.part)?;
     let setup = fixture::def_of(world, &fe).and_then(|d| d.setup);
     let (held, part_pose) = held(world, spec, &pe, setup.as_deref())?;
-    let noun = if spec.body == LocateBody::Stock { "stock" } else { "part" };
+    let noun = if spec.body == LocateBody::Stock {
+        "stock"
+    } else {
+        "part"
+    };
     let fixture_pose = model::transform_of(world, &fe).unwrap_or_default();
     let mut pairs = Vec::with_capacity(spec.mates.len());
     for (i, m) in spec.mates.iter().enumerate() {
         let k = i + 1;
         if m.part.entity != held {
-            return Err(format!("mate {k}: {} is not on the {noun} '{held}'", crate::pick::geo_label(world, &m.part)));
+            return Err(format!(
+                "mate {k}: {} is not on the {noun} '{held}'",
+                crate::pick::geo_label(world, &m.part)
+            ));
         }
         if m.fixture.entity != spec.fixture {
             return Err(format!(
                 "mate {k}: {} is not on the fixture '{}'",
-                crate::pick::geo_label(world, &m.fixture), spec.fixture
+                crate::pick::geo_label(world, &m.fixture),
+                spec.fixture
             ));
         }
         let p = mate_datum(world, &m.part, part_pose).map_err(|e| format!("mate {k}: {e}"))?;
-        let f = mate_datum(world, &m.fixture, fixture_pose).map_err(|e| format!("mate {k}: {e}"))?;
+        let f =
+            mate_datum(world, &m.fixture, fixture_pose).map_err(|e| format!("mate {k}: {e}"))?;
         pairs.push((p, f));
     }
     let delta = solve(&pairs, spec.offset)?;
@@ -184,9 +216,16 @@ pub fn plan(world: &World, spec: &LocateSpec) -> Result<Plan, String> {
 /// `fixture` belongs to - for the mate list's plain words (#561 review):
 /// a face's outward normal, a point's coordinates. Refused by name as
 /// [`mate_datum`] refuses.
-pub fn read_pick(world: &World, fixture: &str, g: &GeoSel) -> Result<crate::pick::MateDatum, String> {
-    let setup = model::find_by_name(world, fixture).and_then(|fe| fixture::def_of(world, &fe)).and_then(|d| d.setup);
-    let e = model::find_by_name(world, &g.entity).ok_or_else(|| format!("no model named '{}'", g.entity))?;
+pub fn read_pick(
+    world: &World,
+    fixture: &str,
+    g: &GeoSel,
+) -> Result<crate::pick::MateDatum, String> {
+    let setup = model::find_by_name(world, fixture)
+        .and_then(|fe| fixture::def_of(world, &fe))
+        .and_then(|d| d.setup);
+    let e = model::find_by_name(world, &g.entity)
+        .ok_or_else(|| format!("no model named '{}'", g.entity))?;
     // A stock reads where `plan` reads it: its own placement (#2173).
     let pose = if model::is_stock(world, &e) {
         model::transform_of(world, &e).unwrap_or_default()
@@ -200,7 +239,10 @@ pub fn read_pick(world: &World, fixture: &str, g: &GeoSel) -> Result<crate::pick
 #[must_use]
 pub fn is_still(delta: Location) -> bool {
     let p = delta.pos;
-    p.x.abs() <= 1e-9 && p.y.abs() <= 1e-9 && p.z.abs() <= 1e-9 && setup_align::is_identity_rot(delta.rot)
+    p.x.abs() <= 1e-9
+        && p.y.abs() <= 1e-9
+        && p.z.abs() <= 1e-9
+        && setup_align::is_identity_rot(delta.rot)
 }
 
 /// The warning, by name, when the part would sit inside the fixture after
@@ -218,7 +260,12 @@ pub fn interpenetration(world: &World, spec: &LocateSpec, plan: &Plan) -> Option
         .collect();
     let steel = model::world_facets(world, &fe)?;
     let hit = fixture_clash::clash(&part, &steel)?;
-    Some(fixture_clash::part_message(&spec.part, &spec.fixture, hit, "check the mates and the offset"))
+    Some(fixture_clash::part_message(
+        &spec.part,
+        &spec.fixture,
+        hit,
+        "check the mates and the offset",
+    ))
 }
 
 /// The warning, by name, when the setup's stock would sink into the
@@ -227,19 +274,27 @@ pub fn interpenetration(world: &World, spec: &LocateSpec, plan: &Plan) -> Option
 /// are the moved stock bodies (setup frame) with the fixture where it
 /// will stand; the same sampled check as [`interpenetration`].
 #[must_use]
-pub fn stock_interpenetration(world: &World, spec: &LocateSpec, plan: &Plan, stocks: &[(String, Vec<Triangle>)]) -> Option<String> {
+pub fn stock_interpenetration(
+    world: &World,
+    spec: &LocateSpec,
+    plan: &Plan,
+    stocks: &[(String, Vec<Triangle>)],
+) -> Option<String> {
     let fe = model::find_by_name(world, &spec.fixture)?;
     let steel = model::world_facets(world, &fe)?;
     let own = crate::setup::stock_entity_name(world, plan.setup.as_deref());
-    stocks.iter().filter(|(n, _)| *n == own).find_map(|(name, body)| {
-        let hit = fixture_clash::clash(body, &steel)?;
-        Some(fixture_clash::stock_message(
-            name,
-            &spec.fixture,
-            hit,
-            "check its allowance under the mated faces, or set the stock again",
-        ))
-    })
+    stocks
+        .iter()
+        .filter(|(n, _)| *n == own)
+        .find_map(|(name, body)| {
+            let hit = fixture_clash::clash(body, &steel)?;
+            Some(fixture_clash::stock_message(
+                name,
+                &spec.fixture,
+                hit,
+                "check its allowance under the mated faces, or set the stock again",
+            ))
+        })
 }
 
 /// The setup's stock as it stands, carried by `delta` - the relative
@@ -249,7 +304,14 @@ pub fn stock_carried(world: &World, plan: &Plan) -> Vec<(String, Vec<Triangle>)>
     let name = crate::setup::stock_entity_name(world, plan.setup.as_deref());
     model::find_by_name(world, &name)
         .and_then(|e| model::world_facets(world, &e))
-        .map(|t| vec![(name, t.into_iter().map(|t| fixture_clash::place(t, plan.delta)).collect())])
+        .map(|t| {
+            vec![(
+                name,
+                t.into_iter()
+                    .map(|t| fixture_clash::place(t, plan.delta))
+                    .collect(),
+            )]
+        })
         .unwrap_or_default()
 }
 

@@ -32,7 +32,11 @@ const TEMP_TRIES: usize = 16;
 /// A hidden temp name beside `target`. It is short and does not carry
 /// the target's name, so a long program name never makes it too long.
 fn temp_beside(target: &Path, kind: &str) -> PathBuf {
-    folder_of(target).join(format!(".camcraft-{}-{}.{kind}", std::process::id(), next_number()))
+    folder_of(target).join(format!(
+        ".camcraft-{}-{}.{kind}",
+        std::process::id(),
+        next_number()
+    ))
 }
 
 /// A new file beside `target` under a temp name that nobody holds,
@@ -46,7 +50,11 @@ fn create_beside(
 ) -> io::Result<PathBuf> {
     for _ in 0..TEMP_TRIES {
         let path = temp_beside(target, kind);
-        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -60,7 +68,10 @@ fn create_beside(
             }
         };
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("no free temp name beside {}", target.display())))
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!("no free temp name beside {}", target.display()),
+    ))
 }
 
 /// The file a destination names: itself, or the file its symbolic link
@@ -70,10 +81,15 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
     if let Some(target) = super::job::window_target(path) {
         return target;
     }
-    path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
+    path.file_name()
+        .ok_or_else(|| format!("{}: no file name", path.display()))?;
     match std::fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)
-            .map_err(|e| format!("cannot write {}: the link's target cannot be resolved: {e}", path.display())),
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path).map_err(|e| {
+            format!(
+                "cannot write {}: the link's target cannot be resolved: {e}",
+                path.display()
+            )
+        }),
         _ => Ok(path.to_path_buf()),
     }
 }
@@ -94,10 +110,16 @@ fn previous(path: &Path, target: &Path) -> Result<Option<Permissions>, String> {
         Err(e) => return Err(format!("cannot write {}: {e}", path.display())),
     };
     if !meta.is_file() {
-        return Err(format!("cannot write {}: not a regular file", path.display()));
+        return Err(format!(
+            "cannot write {}: not a regular file",
+            path.display()
+        ));
     }
     if meta.permissions().readonly() {
-        return Err(format!("cannot write {}: the file is read-only", path.display()));
+        return Err(format!(
+            "cannot write {}: the file is read-only",
+            path.display()
+        ));
     }
     #[cfg(unix)]
     {
@@ -156,7 +178,8 @@ pub(super) fn write_one_to(
     publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
     let perms = previous(path, target)?;
-    let tmp = stage(target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let tmp = stage(target, text, perms.as_ref())
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     publish(&tmp, target).map_err(|e| {
         let _ = std::fs::remove_file(&tmp); // ours: staged above
         format!("cannot write {}: {e}", path.display())
@@ -212,7 +235,12 @@ fn write_all_with(
     files: &[(&Path, &str)],
     place: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
-    write_all_to(files.iter().map(|&(path, text)| (path, text, resolve(path))), place)
+    write_all_to(
+        files
+            .iter()
+            .map(|&(path, text)| (path, text, resolve(path))),
+        place,
+    )
 }
 
 /// Stage and replace a set using the targets the caller resolved.
@@ -229,8 +257,16 @@ pub(super) fn write_all_to<'a>(
     for ((path, text), target) in names.into_iter().zip(targets) {
         let staged = (|| {
             let perms = previous(path, &target)?;
-            let new = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-            slots.push(Slot { path, target, new, perms, backup: None, placed: false });
+            let new = stage(&target, text, perms.as_ref())
+                .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            slots.push(Slot {
+                path,
+                target,
+                new,
+                perms,
+                backup: None,
+                placed: false,
+            });
             Ok::<(), String>(())
         })();
         if let Err(err) = staged {
@@ -254,7 +290,10 @@ pub(super) fn write_all_to<'a>(
             // file (a file system without case): refuse, put the set back.
             let (earlier, rest) = slots.split_at(i);
             let slot = &rest[0];
-            if let Some(first) = earlier.iter().find(|e| e.placed && same_file(&e.target, &slot.target)) {
+            if let Some(first) = earlier
+                .iter()
+                .find(|e| e.placed && same_file(&e.target, &slot.target))
+            {
                 let err = shared_refusal(first.path, slot.path, &slot.target);
                 return Err(roll_back(&slots, err));
             }
@@ -301,12 +340,16 @@ fn file_key(target: &Path) -> Option<FileKey> {
         }
     }
     let name = target.file_name()?;
-    std::fs::canonicalize(folder_of(target)).ok().map(|folder| FileKey::Path(folder.join(name)))
+    std::fs::canonicalize(folder_of(target))
+        .ok()
+        .map(|folder| FileKey::Path(folder.join(name)))
 }
 
 /// Both paths name one existing file.
 fn same_file(a: &Path, b: &Path) -> bool {
-    std::fs::metadata(a).is_ok() && std::fs::metadata(b).is_ok() && matches!((file_key(a), file_key(b)), (Some(x), Some(y)) if x == y)
+    std::fs::metadata(a).is_ok()
+        && std::fs::metadata(b).is_ok()
+        && matches!((file_key(a), file_key(b)), (Some(x), Some(y)) if x == y)
 }
 
 fn shared_refusal(first: &Path, second: &Path, target: &Path) -> String {
@@ -339,13 +382,18 @@ fn roll_back(slots: &[Slot], err: String) -> String {
     for slot in slots.iter().rev() {
         let undone = match (&slot.backup, slot.placed) {
             (Some(backup), true) => std::fs::rename(backup, &slot.target).map_err(|e| {
-                format!("{}: {e}; the previous file is kept at {}", slot.path.display(), backup.display())
+                format!(
+                    "{}: {e}; the previous file is kept at {}",
+                    slot.path.display(),
+                    backup.display()
+                )
             }),
             (Some(backup), false) => {
                 let _ = std::fs::remove_file(backup); // the target was never replaced
                 Ok(())
             }
-            (None, true) => std::fs::remove_file(&slot.target).map_err(|e| format!("{}: {e}", slot.path.display())),
+            (None, true) => std::fs::remove_file(&slot.target)
+                .map_err(|e| format!("{}: {e}", slot.path.display())),
             (None, false) => Ok(()),
         };
         if let Err(why) = undone {
@@ -358,7 +406,10 @@ fn roll_back(slots: &[Slot], err: String) -> String {
     if failed.is_empty() {
         return err;
     }
-    format!("{err}; the previous files were not all restored: {}", failed.join("; "))
+    format!(
+        "{err}; the previous files were not all restored: {}",
+        failed.join("; ")
+    )
 }
 
 #[cfg(test)]

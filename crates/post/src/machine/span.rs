@@ -38,7 +38,12 @@ pub struct Extent {
 
 impl Default for Extent {
     fn default() -> Self {
-        Extent { min: [f64::INFINITY; 3], max: [f64::NEG_INFINITY; 3], bad: false, unmeasured: Vec::new() }
+        Extent {
+            min: [f64::INFINITY; 3],
+            max: [f64::NEG_INFINITY; 3],
+            bad: false,
+            unmeasured: Vec::new(),
+        }
     }
 }
 
@@ -113,7 +118,10 @@ impl MachineCheck {
     /// the control must be checked.
     pub fn check_span(&mut self, machine: &Machine, label: &str, extent: &Extent) {
         if extent.bad {
-            say(self, format!("{label}: a move has a position that is not a finite number"));
+            say(
+                self,
+                format!("{label}: a move has a position that is not a finite number"),
+            );
         }
         for k in 0..3 {
             let Some(ax) = machine.axis(k) else { continue };
@@ -121,13 +129,23 @@ impl MachineCheck {
             let Some(stroke) = ax.stroke else { continue };
             if k == 2 && !extent.unmeasured.is_empty() {
                 for tool in &extent.unmeasured {
-                    say(self, format!("{label}: tool {tool} states no length; the {} span cannot be judged", ax.name));
+                    say(
+                        self,
+                        format!(
+                            "{label}: tool {tool} states no length; the {} span cannot be judged",
+                            ax.name
+                        ),
+                    );
                 }
                 continue;
             }
             let Some(span) = extent.span(k) else { continue };
             if span > stroke + SPAN_SLACK {
-                let gauge = if k == 2 { " (tip plus tool length)" } else { "" };
+                let gauge = if k == 2 {
+                    " (tip plus tool length)"
+                } else {
+                    ""
+                };
                 say(
                     self,
                     format!(
@@ -157,12 +175,26 @@ mod tests {
     use crate::machine::AxisLimits;
 
     fn machine(stroke: Option<f64>) -> Machine {
-        let ax = |n: &str| AxisLimits { name: n.into(), travel: Some((-500.0, 500.0)), stroke, ..Default::default() };
-        Machine { model: "SpanMill".into(), axes: vec![ax("X"), ax("Y"), ax("Z")], ..Default::default() }
+        let ax = |n: &str| AxisLimits {
+            name: n.into(),
+            travel: Some((-500.0, 500.0)),
+            stroke,
+            ..Default::default()
+        };
+        Machine {
+            model: "SpanMill".into(),
+            axes: vec![ax("X"), ax("Y"), ax("Z")],
+            ..Default::default()
+        }
     }
 
     fn line(a: [f64; 3], b: [f64; 3]) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Some(100.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a[0], a[1], a[2]),
+            Point3::new(b[0], b[1], b[2]),
+            Some(100.0),
+        )
     }
 
     fn judged(m: &Machine, moves: Vec<Move>) -> MachineCheck {
@@ -182,24 +214,48 @@ mod tests {
 
     #[test]
     fn endpoints_inside_the_band_that_span_more_than_the_slide_are_refused() {
-        let out = judged(&machine(Some(500.0)), vec![line([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0])]);
+        let out = judged(
+            &machine(Some(500.0)),
+            vec![line([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0])],
+        );
         assert_eq!(out.problems.len(), 1, "{:?}", out.problems);
-        assert!(out.problems[0].contains("spans 600.000 mm in X") && out.problems[0].contains("500.000"), "{:?}", out.problems);
+        assert!(
+            out.problems[0].contains("spans 600.000 mm in X")
+                && out.problems[0].contains("500.000"),
+            "{:?}",
+            out.problems
+        );
     }
 
     #[test]
     fn two_moves_that_each_fit_but_together_do_not_are_refused() {
         let out = judged(
             &machine(Some(500.0)),
-            vec![line([0.0, 0.0, 0.0], [-300.0, 0.0, 0.0]), line([-300.0, 0.0, 0.0], [0.0, 0.0, 0.0]), line([0.0, 0.0, 0.0], [250.0, 0.0, 0.0])],
+            vec![
+                line([0.0, 0.0, 0.0], [-300.0, 0.0, 0.0]),
+                line([-300.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+                line([0.0, 0.0, 0.0], [250.0, 0.0, 0.0]),
+            ],
         );
-        assert!(out.problems.iter().any(|p| p.contains("in X")), "{:?}", out.problems);
+        assert!(
+            out.problems.iter().any(|p| p.contains("in X")),
+            "{:?}",
+            out.problems
+        );
     }
 
     #[test]
     fn y_and_z_are_judged_too() {
-        let out = judged(&machine(Some(500.0)), vec![line([0.0, -300.0, -300.0], [0.0, 300.0, 300.0])]);
-        assert!(out.problems.iter().any(|p| p.contains("in Y")) && out.problems.iter().any(|p| p.contains("in Z")), "{:?}", out.problems);
+        let out = judged(
+            &machine(Some(500.0)),
+            vec![line([0.0, -300.0, -300.0], [0.0, 300.0, 300.0])],
+        );
+        assert!(
+            out.problems.iter().any(|p| p.contains("in Y"))
+                && out.problems.iter().any(|p| p.contains("in Z")),
+            "{:?}",
+            out.problems
+        );
     }
 
     #[test]
@@ -207,26 +263,57 @@ mod tests {
         // Both endpoints stand at Y 0, so the endpoints alone span 0 in Y. The
         // half circle of radius 300 bulges to Y+300, past the 250 mm slide of Y.
         let mut mv = line([300.0, 0.0, 0.0], [-300.0, 0.0, 0.0]);
-        mv.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
+        mv.arc = Some(ArcMove {
+            center: Point2::new(0.0, 0.0),
+            ccw: true,
+            plane: ArcPlane::Xy,
+        });
         let mut m = machine(None);
         m.axes[1].stroke = Some(250.0);
         let out = judged(&m, vec![mv]);
-        assert!(out.problems.iter().any(|p| p.contains("spans 300.000 mm in Y")), "{:?}", out.problems);
+        assert!(
+            out.problems
+                .iter()
+                .any(|p| p.contains("spans 300.000 mm in Y")),
+            "{:?}",
+            out.problems
+        );
         let flat = judged(&m, vec![line([300.0, 0.0, 0.0], [-300.0, 0.0, 0.0])]);
-        assert!(flat.problems.is_empty(), "the same endpoints without the arc fit the slide: {:?}", flat.problems);
+        assert!(
+            flat.problems.is_empty(),
+            "the same endpoints without the arc fit the slide: {:?}",
+            flat.problems
+        );
     }
 
     #[test]
     fn a_program_that_fits_posts_and_names_the_check_that_remains() {
-        let out = judged(&machine(Some(500.0)), vec![line([-200.0, 0.0, 0.0], [250.0, 0.0, 0.0])]);
+        let out = judged(
+            &machine(Some(500.0)),
+            vec![line([-200.0, 0.0, 0.0], [250.0, 0.0, 0.0])],
+        );
         assert!(out.problems.is_empty(), "{:?}", out.problems);
-        assert!(out.notes.iter().any(|n| n.contains("spans 450.000 of the 500.000 mm slide") && n.contains("preset")), "{:?}", out.notes);
+        assert!(
+            out.notes.iter().any(
+                |n| n.contains("spans 450.000 of the 500.000 mm slide") && n.contains("preset")
+            ),
+            "{:?}",
+            out.notes
+        );
     }
 
     #[test]
     fn a_machine_that_states_no_stroke_judges_no_span() {
-        let out = judged(&machine(None), vec![line([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0])]);
-        assert!(out.problems.is_empty() && out.notes.is_empty(), "{:?} {:?}", out.problems, out.notes);
+        let out = judged(
+            &machine(None),
+            vec![line([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0])],
+        );
+        assert!(
+            out.problems.is_empty() && out.notes.is_empty(),
+            "{:?} {:?}",
+            out.problems,
+            out.notes
+        );
     }
 
     #[test]
@@ -241,19 +328,46 @@ mod tests {
         e.add_xy(200.0, 10.0);
         let mut out = MachineCheck::default();
         out.check_span(&m, "setup 1", &e);
-        assert!(out.problems.len() == 1 && out.problems[0].contains("spans 400.000 mm in X"), "{:?}", out.problems);
-        assert!(!out.problems.iter().chain(&out.notes).any(|s| s.contains(" Z")), "{:?} {:?}", out.problems, out.notes);
+        assert!(
+            out.problems.len() == 1 && out.problems[0].contains("spans 400.000 mm in X"),
+            "{:?}",
+            out.problems
+        );
+        assert!(
+            !out.problems
+                .iter()
+                .chain(&out.notes)
+                .any(|s| s.contains(" Z")),
+            "{:?} {:?}",
+            out.problems,
+            out.notes
+        );
         let mut bad = Extent::new();
         bad.add_xy(f64::NAN, 0.0);
         let mut out = MachineCheck::default();
         out.check_span(&m, "setup 1", &bad);
-        assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "{:?}", out.problems);
+        assert!(
+            out.problems
+                .iter()
+                .any(|p| p.contains("not a finite number")),
+            "{:?}",
+            out.problems
+        );
     }
 
     #[test]
     fn a_position_that_is_not_a_number_is_refused() {
-        let out = judged(&machine(None), vec![line([0.0, 0.0, 0.0], [f64::NAN, 0.0, 0.0])]);
-        assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "{:?}", out.problems);
+        let out = judged(
+            &machine(None),
+            vec![line([0.0, 0.0, 0.0], [f64::NAN, 0.0, 0.0])],
+        );
+        assert!(
+            out.problems
+                .iter()
+                .any(|p| p.contains("not a finite number")),
+            "{:?}",
+            out.problems
+        );
     }
 
     #[test]
@@ -262,12 +376,28 @@ mod tests {
         // the finite check, also on a machine that states no stroke.
         for z in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             for len in [0.0, f64::NAN, 50.0] {
-                let out = lifted(&machine(None), &[(vec![line([0.0, 0.0, 0.0], [10.0, 0.0, z])], len)]);
-                assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "z {z}, length {len}: {:?}", out.problems);
+                let out = lifted(
+                    &machine(None),
+                    &[(vec![line([0.0, 0.0, 0.0], [10.0, 0.0, z])], len)],
+                );
+                assert!(
+                    out.problems
+                        .iter()
+                        .any(|p| p.contains("not a finite number")),
+                    "z {z}, length {len}: {:?}",
+                    out.problems
+                );
             }
         }
-        let fine = lifted(&machine(None), &[(vec![line([0.0, 0.0, 0.0], [10.0, 0.0, -5.0])], 0.0)]);
-        assert!(fine.problems.is_empty(), "a finite Z is no finding: {:?}", fine.problems);
+        let fine = lifted(
+            &machine(None),
+            &[(vec![line([0.0, 0.0, 0.0], [10.0, 0.0, -5.0])], 0.0)],
+        );
+        assert!(
+            fine.problems.is_empty(),
+            "a finite Z is no finding: {:?}",
+            fine.problems
+        );
     }
 
     #[test]
@@ -279,10 +409,26 @@ mod tests {
         m.axes[2].stroke = Some(147.0);
         let flat = || vec![line([0.0, 0.0, 0.0], [10.0, 0.0, -5.0])];
         let out = lifted(&m, &[(flat(), 50.0), (flat(), 250.0)]);
-        assert!(out.problems.iter().any(|p| p.contains("spans 205.000 mm in Z")), "{:?}", out.problems);
+        assert!(
+            out.problems
+                .iter()
+                .any(|p| p.contains("spans 205.000 mm in Z")),
+            "{:?}",
+            out.problems
+        );
         let same = lifted(&m, &[(flat(), 250.0), (flat(), 250.0)]);
-        assert!(same.problems.is_empty(), "one tool length: the tip span alone: {:?}", same.problems);
-        assert!(same.notes.iter().any(|n| n.contains("Z spans 5.000 of the 147.000 mm slide")), "{:?}", same.notes);
+        assert!(
+            same.problems.is_empty(),
+            "one tool length: the tip span alone: {:?}",
+            same.problems
+        );
+        assert!(
+            same.notes
+                .iter()
+                .any(|n| n.contains("Z spans 5.000 of the 147.000 mm slide")),
+            "{:?}",
+            same.notes
+        );
     }
 
     #[test]
@@ -292,7 +438,14 @@ mod tests {
         let path = || vec![line([0.0, 0.0, 0.0], [10.0, 0.0, -5.0])];
         for bad in [0.0, -10.0, f64::NAN, f64::INFINITY] {
             let out = lifted(&m, &[(path(), 50.0), (path(), bad)]);
-            assert!(out.problems.iter().any(|p| p.contains("tool T2 states no length") && p.contains("Z span cannot be judged")), "{bad}: {:?}", out.problems);
+            assert!(
+                out.problems
+                    .iter()
+                    .any(|p| p.contains("tool T2 states no length")
+                        && p.contains("Z span cannot be judged")),
+                "{bad}: {:?}",
+                out.problems
+            );
         }
         // Without a Z stroke there is no Z span to judge, and nothing to refuse.
         let out = lifted(&machine(None), &[(path(), 0.0)]);
@@ -307,6 +460,12 @@ mod tests {
         m.axes[0].rotary = true;
         assert_eq!(m.axes[0].shown_stroke(), None);
         let out = judged(&m, vec![line([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0])]);
-        assert!(out.problems.iter().any(|p| p.contains("spans 600.000 mm in X")), "{:?}", out.problems);
+        assert!(
+            out.problems
+                .iter()
+                .any(|p| p.contains("spans 600.000 mm in X")),
+            "{:?}",
+            out.problems
+        );
     }
 }

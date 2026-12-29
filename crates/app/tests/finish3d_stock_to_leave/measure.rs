@@ -23,14 +23,23 @@ pub fn part() -> Mesh {
 /// The same shapes at half size, 28 x 14, for the test that cuts it once
 /// for each pattern: a hemisphere of radius 5 and a groove of radius 5.
 pub fn small_part() -> Mesh {
-    solid(14, 7, |x, y| 10.0 + (25.0 - (x + 7.0).powi(2) - y * y).max(0.0).sqrt() - (25.0 - (x - 7.0).powi(2)).max(0.0).sqrt())
+    solid(14, 7, |x, y| {
+        10.0 + (25.0 - (x + 7.0).powi(2) - y * y).max(0.0).sqrt()
+            - (25.0 - (x - 7.0).powi(2)).max(0.0).sqrt()
+    })
 }
 
 /// A closed solid over x -hx..hx, y -hy..hy under `z`: a flat bottom at
 /// z 0 on the same 1 mm grid, and side walls.
 fn solid(hx: usize, hy: usize, z: impl Fn(f64, f64) -> f64) -> Mesh {
     let (nx, ny, x0, y0) = (2 * hx, 2 * hy, -(hx as f64), -(hy as f64));
-    let top = |i: usize, j: usize| Point3::new(x0 + i as f64, y0 + j as f64, z(x0 + i as f64, y0 + j as f64));
+    let top = |i: usize, j: usize| {
+        Point3::new(
+            x0 + i as f64,
+            y0 + j as f64,
+            z(x0 + i as f64, y0 + j as f64),
+        )
+    };
     let bot = |i: usize, j: usize| Point3::new(x0 + i as f64, y0 + j as f64, 0.0);
     let mut t = Vec::new();
     for i in 0..nx {
@@ -63,7 +72,12 @@ fn solid(hx: usize, hy: usize, z: impl Fn(f64, f64) -> f64) -> Mesh {
 /// The ball centres of every cutting move: tips lifted by `r`.
 pub fn centre_segments(path: &Toolpath, r: f64) -> Vec<(Point3, Point3)> {
     let up = |p: Point3| Point3::new(p.x, p.y, p.z + r);
-    path.moves.iter().filter(|m: &&Move| m.kind != MoveKind::Rapid).flat_map(|m| m.segments3(0.002)).map(|(a, b)| (up(a), up(b))).collect()
+    path.moves
+        .iter()
+        .filter(|m: &&Move| m.kind != MoveKind::Rapid)
+        .flat_map(|m| m.segments3(0.002))
+        .map(|(a, b)| (up(a), up(b)))
+        .collect()
 }
 
 /// The smallest exact distance of the centre segments to the model,
@@ -71,10 +85,22 @@ pub fn centre_segments(path: &Toolpath, r: f64) -> Vec<(Point3, Point3)> {
 /// binned by XY so only those within reach are read.
 pub fn thinnest(segs: &[(Point3, Point3)], facets: &[Triangle], r: f64) -> f64 {
     let reach = r + 1.0;
-    let bins = Bins::of(facets.iter().map(|t| (t.a.x.min(t.b.x).min(t.c.x), t.a.x.max(t.b.x).max(t.c.x), t.a.y.min(t.b.y).min(t.c.y), t.a.y.max(t.b.y).max(t.c.y))));
+    let bins = Bins::of(facets.iter().map(|t| {
+        (
+            t.a.x.min(t.b.x).min(t.c.x),
+            t.a.x.max(t.b.x).max(t.c.x),
+            t.a.y.min(t.b.y).min(t.c.y),
+            t.a.y.max(t.b.y).max(t.c.y),
+        )
+    }));
     let mut best = f64::INFINITY;
     for &(a, b) in segs {
-        for i in bins.near(a.x.min(b.x) - reach, a.x.max(b.x) + reach, a.y.min(b.y) - reach, a.y.max(b.y) + reach) {
+        for i in bins.near(
+            a.x.min(b.x) - reach,
+            a.x.max(b.x) + reach,
+            a.y.min(b.y) - reach,
+            a.y.max(b.y) + reach,
+        ) {
             best = best.min(dist_seg_tri(a, b, &facets[i]) - r);
         }
     }
@@ -89,8 +115,12 @@ impl Bins {
     const NX: usize = 40;
     const NY: usize = 25;
     fn cell(x: f64, y: f64) -> (usize, usize) {
-        let i = ((x + 40.0) / Self::CELL).floor().clamp(0.0, (Self::NX - 1) as f64) as usize;
-        let j = ((y + 25.0) / Self::CELL).floor().clamp(0.0, (Self::NY - 1) as f64) as usize;
+        let i = ((x + 40.0) / Self::CELL)
+            .floor()
+            .clamp(0.0, (Self::NX - 1) as f64) as usize;
+        let j = ((y + 25.0) / Self::CELL)
+            .floor()
+            .clamp(0.0, (Self::NY - 1) as f64) as usize;
         (i, j)
     }
     fn of(boxes: impl Iterator<Item = (f64, f64, f64, f64)>) -> Self {
@@ -107,7 +137,9 @@ impl Bins {
     }
     fn near(&self, x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<usize> {
         let ((i0, j0), (i1, j1)) = (Self::cell(x0, y0), Self::cell(x1, y1));
-        let mut out: Vec<usize> = (i0..=i1).flat_map(|i| (j0..=j1).flat_map(move |j| self.0[i * Self::NY + j].iter().copied())).collect();
+        let mut out: Vec<usize> = (i0..=i1)
+            .flat_map(|i| (j0..=j1).flat_map(move |j| self.0[i * Self::NY + j].iter().copied()))
+            .collect();
         out.sort_unstable();
         out.dedup();
         out
@@ -115,10 +147,21 @@ impl Bins {
 }
 
 fn dist_point_seg(p: Point3, a: Point3, b: Point3) -> f64 {
-    let (ab, ap) = ((b.x - a.x, b.y - a.y, b.z - a.z), (p.x - a.x, p.y - a.y, p.z - a.z));
+    let (ab, ap) = (
+        (b.x - a.x, b.y - a.y, b.z - a.z),
+        (p.x - a.x, p.y - a.y, p.z - a.z),
+    );
     let l2 = ab.0 * ab.0 + ab.1 * ab.1 + ab.2 * ab.2;
-    let t = if l2 > 0.0 { ((ap.0 * ab.0 + ap.1 * ab.1 + ap.2 * ab.2) / l2).clamp(0.0, 1.0) } else { 0.0 };
-    let q = (a.x + t * ab.0 - p.x, a.y + t * ab.1 - p.y, a.z + t * ab.2 - p.z);
+    let t = if l2 > 0.0 {
+        ((ap.0 * ab.0 + ap.1 * ab.1 + ap.2 * ab.2) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let q = (
+        a.x + t * ab.0 - p.x,
+        a.y + t * ab.1 - p.y,
+        a.z + t * ab.2 - p.z,
+    );
     (q.0 * q.0 + q.1 * q.1 + q.2 * q.2).sqrt()
 }
 
@@ -157,10 +200,17 @@ fn ground_of(x: f64, y: f64) -> Option<Ground> {
 pub fn stock_on(segs: &[(Point3, Point3)], r: f64, ground: Ground) -> (f64, f64) {
     let mesh = part();
     let reach = r + 1.0;
-    let bins = Bins::of(segs.iter().map(|(a, b)| (a.x.min(b.x), a.x.max(b.x), a.y.min(b.y), a.y.max(b.y))));
+    let bins = Bins::of(
+        segs.iter()
+            .map(|(a, b)| (a.x.min(b.x), a.x.max(b.x), a.y.min(b.y), a.y.max(b.y))),
+    );
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for t in mesh.facets.iter() {
-        let c = Point3::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0);
+        let c = Point3::new(
+            (t.a.x + t.b.x + t.c.x) / 3.0,
+            (t.a.y + t.b.y + t.c.y) / 3.0,
+            (t.a.z + t.b.z + t.c.z) / 3.0,
+        );
         if c.z < 3.0 || ground_of(c.x, c.y) != Some(ground) {
             continue;
         }

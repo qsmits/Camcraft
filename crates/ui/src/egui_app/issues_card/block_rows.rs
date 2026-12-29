@@ -26,7 +26,12 @@ pub(crate) struct BlockRows {
 
 fn found(state: &State) -> Arc<Vec<GateWarning>> {
     let key = (state.history.identity(), state.doc_version);
-    let mut slot = state.checks_cache.blocks.slot.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut slot = state
+        .checks_cache
+        .blocks
+        .slot
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some((id, docs, found)) = slot.as_ref()
         && (*id, *docs) == key
     {

@@ -7,20 +7,20 @@
 //!
 //! Provenance: our own tests, carried from the app's first gizmo steps.
 
-use camcraft_app::testkit;
-use camcraft_app::geometry::{feature, transform_point, Point3};
+use camcraft_app::geometry::{Point3, feature, transform_point};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::STOCK_NAME;
+use camcraft_app::testkit;
 use camcraft_app::{model, operation};
 
-use crate::egui_app::world;
 use crate::egui_app::colorvision::Semantic;
 use crate::egui_app::theme::LineInks;
+use crate::egui_app::world;
 use crate::interact::{
-    CLEARANCE_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
-    collect_overlay, ftoz, ground_grid_lines, height_plane_lines, height_planes,
-    gizmo_segments, hover_features, is_axis_label, row_hover_segments, height_plane_labels, overlay_labels, project_uv, queue_feature_pick,
-    region_lines, selection_feature_lines, shown_regions, toolpath_lines,
+    CLEARANCE_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference, collect_overlay, ftoz,
+    gizmo_segments, ground_grid_lines, height_plane_labels, height_plane_lines, height_planes,
+    hover_features, is_axis_label, overlay_labels, project_uv, queue_feature_pick, region_lines,
+    row_hover_segments, selection_feature_lines, shown_regions, toolpath_lines,
 };
 use crate::state::{CommandKind, HoverHit, State};
 use crate::viewport::GpuPart;
@@ -70,8 +70,8 @@ mod gizmo_tests {
         assert!(grid.iter().all(|v| v[2] == 0.0), "the grid lies on Z=0");
         // dist 80 -> step 10 mm: every line lands on a whole 10 mm.
         assert!(
-            grid.iter().all(|v| (v[0] / 10.0).fract().abs() < 1e-3
-                || (v[1] / 10.0).fract().abs() < 1e-3),
+            grid.iter()
+                .all(|v| (v[0] / 10.0).fract().abs() < 1e-3 || (v[1] / 10.0).fract().abs() < 1e-3),
             "lines sit on round machine coordinates"
         );
         // Ten times the distance, ten times the step.
@@ -84,11 +84,20 @@ mod gizmo_tests {
         );
         // #3322: the axes switch hides the axes alone; the Grid switch hides the grid alone.
         state.show_world_axes = false;
-        assert!(!ground_grid_lines(&state).is_empty(), "hiding the axes leaves the floor");
+        assert!(
+            !ground_grid_lines(&state).is_empty(),
+            "hiding the axes leaves the floor"
+        );
         state.show_grid = false;
-        assert!(ground_grid_lines(&state).is_empty(), "the Grid switch hides the floor");
+        assert!(
+            ground_grid_lines(&state).is_empty(),
+            "the Grid switch hides the floor"
+        );
         state.show_world_axes = true;
-        assert!(ground_grid_lines(&state).is_empty(), "axes on does not bring the floor back");
+        assert!(
+            ground_grid_lines(&state).is_empty(),
+            "axes on does not bring the floor back"
+        );
     }
 
     /// #948: a non-finite or absurd camera must not stretch the grid's
@@ -108,7 +117,11 @@ mod gizmo_tests {
             state.cam.dist = dist;
             state.cam.target = target;
             let grid = ground_grid_lines(&state);
-            assert!(grid.len() < 1000, "dist {dist} target {target:?}: {} lines", grid.len());
+            assert!(
+                grid.len() < 1000,
+                "dist {dist} target {target:?}: {} lines",
+                grid.len()
+            );
         }
     }
 
@@ -130,11 +143,20 @@ mod gizmo_tests {
         let mut state = State::new();
         let segs = gizmo_segments(&state, 1.0);
         assert_eq!(segs.len(), 3, "the world axes, one stroke each: {segs:?}");
-        assert!(segs.iter().all(|(a, b, _)| a != b), "each stroke has length on screen");
+        assert!(
+            segs.iter().all(|(a, b, _)| a != b),
+            "each stroke has length on screen"
+        );
         let blue = segs[2].2;
-        assert!(blue[2] >= 0.75, "Z is a readable blue on the dark ground: {blue:?}");
+        assert!(
+            blue[2] >= 0.75,
+            "Z is a readable blue on the dark ground: {blue:?}"
+        );
         state.show_world_axes = false;
-        assert!(gizmo_segments(&state, 1.0).is_empty(), "hidden axes stroke nothing");
+        assert!(
+            gizmo_segments(&state, 1.0).is_empty(),
+            "hidden axes stroke nothing"
+        );
         assert!(is_axis_label("Z") && !is_axis_label("Top"));
     }
 
@@ -148,9 +170,15 @@ mod gizmo_tests {
         let labels = overlay_labels(&state, 1.0);
         // #727: the letters, and the triad's own name in place of the
         // suppressed world set.
-        assert_eq!(labels.len(), 4, "one letter per triad axis and its name, no ghost set");
+        assert_eq!(
+            labels.len(),
+            4,
+            "one letter per triad axis and its name, no ghost set"
+        );
         assert!(
-            labels.iter().all(|(_, rgb, _)| rgb[0].max(rgb[1]).max(rgb[2]) > 0.5),
+            labels
+                .iter()
+                .all(|(_, rgb, _)| rgb[0].max(rgb[1]).max(rgb[2]) > 0.5),
             "all labels are bright"
         );
     }
@@ -161,7 +189,11 @@ mod gizmo_tests {
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         assert_eq!(collect_overlay(&state).len(), 12, "both gizmos");
         let labels = overlay_labels(&state, 1.0);
-        assert_eq!(labels.len(), 8, "three tips and a name per gizmo, both gizmos (#727)");
+        assert_eq!(
+            labels.len(),
+            8,
+            "three tips and a name per gizmo, both gizmos (#727)"
+        );
         let xs: Vec<f32> = labels
             .iter()
             .filter(|(_, _, text)| *text == "X")
@@ -190,8 +222,11 @@ mod gizmo_tests {
                 ],
             )
             .expect("work offset axis tip projects");
-            let actual = labels.iter()
-                .find(|(_, rgb, label)| label.as_str() == name && rgb.iter().copied().fold(0.0f32, f32::max) > 0.7)
+            let actual = labels
+                .iter()
+                .find(|(_, rgb, label)| {
+                    label.as_str() == name && rgb.iter().copied().fold(0.0f32, f32::max) > 0.7
+                })
                 .map(|(uv, _, _)| *uv)
                 .expect("bright work offset axis label");
             assert!((actual[0] - expected[0]).abs() < 1e-3, "{name} horizontal");
@@ -203,15 +238,25 @@ mod gizmo_tests {
     fn hidden_work_offset_removes_only_its_gizmo() {
         let mut state = State::new();
         // #342: one WCS per setup - two setups, two gizmos.
-        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         state.drain_actions();
         set_origin(&mut state, [0.0, 0.0, 0.0], 0.0);
-        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         state.drain_actions();
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         assert_eq!(collect_overlay(&state).len(), 12);
         State::toggle_visibility(&mut state.hidden_offsets, "G54");
-        assert_eq!(collect_overlay(&state).len(), 12, "Setup2's WCS and world axes remain");
+        assert_eq!(
+            collect_overlay(&state).len(),
+            12,
+            "Setup2's WCS and world axes remain"
+        );
         assert!(model::find_by_name(&state.world, "G54").is_some());
         State::toggle_visibility(&mut state.hidden_offsets, "Setup2/WCS");
         assert_eq!(collect_overlay(&state).len(), 6, "only world axes remain");
@@ -246,10 +291,16 @@ mod gizmo_tests {
         let mut state = State::new();
         // #342's two-setup shape, as in the hidden-offset test: G54 at
         // world zero (its triad replaces the world axes), Setup2's WCS off it.
-        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         state.drain_actions();
         set_origin(&mut state, [0.0, 0.0, 0.0], 0.0);
-        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         state.drain_actions();
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
@@ -258,7 +309,10 @@ mod gizmo_tests {
         // Fanuc setups both read G54; the entity name no longer shows.
         let g54: Vec<_> = labels.iter().filter(|(_, _, text)| text == "G54").collect();
         assert_eq!(g54.len(), 2, "one name for each triad: {labels:?}");
-        assert!(!labels.iter().any(|(_, _, text)| text == "Setup2/WCS"), "{labels:?}");
+        assert!(
+            !labels.iter().any(|(_, _, text)| text == "Setup2/WCS"),
+            "{labels:?}"
+        );
         for label in g54 {
             assert!(
                 label.1.iter().copied().fold(0.0f32, f32::max) > 0.85,
@@ -277,7 +331,10 @@ mod gizmo_tests {
             .into_iter()
             .find(|(_, _, text)| text == "G54")
             .expect("G54 labels its origin");
-        assert!((label.0[0] - expected[0]).abs() < 1e-3, "the name rides its origin horizontally");
+        assert!(
+            (label.0[0] - expected[0]).abs() < 1e-3,
+            "the name rides its origin horizontally"
+        );
         assert!(
             label.0[1] > expected[1] && label.0[1] - expected[1] < 0.15,
             "just below the origin, not crowded onto the axes: {:?}",
@@ -288,18 +345,33 @@ mod gizmo_tests {
     #[test]
     fn a_hidden_work_offset_drops_its_name_with_its_gizmo() {
         let mut state = State::new();
-        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         state.drain_actions();
         set_origin(&mut state, [0.0, 0.0, 0.0], 0.0);
-        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        state.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         state.drain_actions();
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
         // #7015: both triads read G54 now (each setup's own post names it).
-        let count = |state: &State| overlay_labels(state, 1.0).iter().filter(|(_, _, text)| text == "G54").count();
+        let count = |state: &State| {
+            overlay_labels(state, 1.0)
+                .iter()
+                .filter(|(_, _, text)| text == "G54")
+                .count()
+        };
         assert_eq!(count(&state), 2);
         State::toggle_visibility(&mut state.hidden_offsets, "G54");
-        assert_eq!(count(&state), 1, "the pane's eye and the label agree: the hidden triad drops its name");
+        assert_eq!(
+            count(&state),
+            1,
+            "the pane's eye and the label agree: the hidden triad drops its name"
+        );
     }
 
     #[test]
@@ -314,18 +386,36 @@ mod gizmo_tests {
         // lines, not just the origin point.
         let mut state = State::new();
         set_origin(&mut state, [0.0, 0.0, 0.0], 90.0);
-        assert_eq!(collect_overlay(&state).len(), 12, "the triad no longer claims the axes");
+        assert_eq!(
+            collect_overlay(&state).len(),
+            12,
+            "the triad no longer claims the axes"
+        );
     }
 
     #[test]
     fn hiding_the_world_axes_leaves_the_offset_triads_alone() {
         let mut state = State::new();
         state.show_world_axes = false;
-        assert!(collect_overlay(&state).is_empty(), "nothing but hidden furniture");
-        assert!(overlay_labels(&state, 1.0).is_empty(), "and no labels for it");
+        assert!(
+            collect_overlay(&state).is_empty(),
+            "nothing but hidden furniture"
+        );
+        assert!(
+            overlay_labels(&state, 1.0).is_empty(),
+            "and no labels for it"
+        );
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
-        assert_eq!(collect_overlay(&state).len(), 6, "the work offset still shows");
-        assert_eq!(overlay_labels(&state, 1.0).len(), 4, "letters plus the offset's name (#727)");
+        assert_eq!(
+            collect_overlay(&state).len(),
+            6,
+            "the work offset still shows"
+        );
+        assert_eq!(
+            overlay_labels(&state, 1.0).len(),
+            4,
+            "letters plus the offset's name (#727)"
+        );
         assert!(
             overlay_labels(&state, 1.0)
                 .iter()
@@ -340,18 +430,41 @@ mod gizmo_tests {
     #[test]
     fn the_name_switch_quiets_names_not_letters_or_lines() {
         let mut state = State::new();
-        assert_eq!(overlay_labels(&state, 1.0).len(), 4, "default on: the world set plus its name");
+        assert_eq!(
+            overlay_labels(&state, 1.0).len(),
+            4,
+            "default on: the world set plus its name"
+        );
         state.show_gizmo_names = false;
         let labels = overlay_labels(&state, 1.0);
         assert_eq!(labels.len(), 3, "the three letters survive");
-        assert!(labels.iter().all(|(_, _, text)| is_axis_label(text)), "no name anywhere: {labels:?}");
-        assert_eq!(collect_overlay(&state).len(), 6, "the axis lines are untouched");
-        assert_eq!(gizmo_segments(&state, 1.0).len(), 3, "and so are the triad strokes");
+        assert!(
+            labels.iter().all(|(_, _, text)| is_axis_label(text)),
+            "no name anywhere: {labels:?}"
+        );
+        assert_eq!(
+            collect_overlay(&state).len(),
+            6,
+            "the axis lines are untouched"
+        );
+        assert_eq!(
+            gizmo_segments(&state, 1.0).len(),
+            3,
+            "and so are the triad strokes"
+        );
         // With an offset out at a G5x, both gizmos shed names together.
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
-        assert_eq!(overlay_labels(&state, 1.0).len(), 6, "one letter set per gizmo, no names");
+        assert_eq!(
+            overlay_labels(&state, 1.0).len(),
+            6,
+            "one letter set per gizmo, no names"
+        );
         state.show_gizmo_names = true;
-        assert_eq!(overlay_labels(&state, 1.0).len(), 8, "back on: both names return (#727)");
+        assert_eq!(
+            overlay_labels(&state, 1.0).len(),
+            8,
+            "back on: both names return (#727)"
+        );
     }
 }
 
@@ -384,7 +497,10 @@ mod anchor_tests {
     #[test]
     fn anchors_need_a_reference_and_prefer_the_chosen_source() {
         let mut state = State::new();
-        assert!(anchor_reference(&state).is_none(), "empty world anchors nothing");
+        assert!(
+            anchor_reference(&state).is_none(),
+            "empty world anchors nothing"
+        );
         stock_box(&mut state, 60.0, 40.0, 20.0, [0.0, 0.0, 0.0]);
         state.wcs_ui.anchor_source = 0;
         assert_eq!(anchor_reference(&state).map(|(_, w)| w), Some("stock box"));
@@ -419,11 +535,19 @@ mod anchor_tests {
         state.wcs_ui.pick_anchor = true;
         let lines = collect_overlay(&state);
         assert_eq!(lines.len(), 6 + 9 * 6, "nine crosses plus the axes");
-        assert!(!lines[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9), "#8281: no cell placed the origin, none is lit");
+        assert!(
+            !lines[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9),
+            "#8281: no cell placed the origin, none is lit"
+        );
         let c = anchor_points(&state)[4].0;
         crate::wcs_anchor_z::place_cell(&mut state, 4, c);
         state.drain_actions();
-        assert!(collect_overlay(&state)[6..].iter().any(|v| v[3] > 0.9 && v[4] > 0.9), "the live cell (C, placed) is brightest");
+        assert!(
+            collect_overlay(&state)[6..]
+                .iter()
+                .any(|v| v[3] > 0.9 && v[4] > 0.9),
+            "the live cell (C, placed) is brightest"
+        );
         assert!(
             lines[6..].iter().any(|v| (v[3] - 0.82).abs() < 0.01),
             "the others are yellow"
@@ -440,11 +564,18 @@ mod anchor_tests {
         let pts = anchor_points(&state);
         for (k, (pt, _)) in pts.iter().enumerate() {
             let Some(uv) = project_uv(&mvp, *pt) else {
-                panic!("marker {k} ({}) off-screen from the default camera", pts[k].1);
+                panic!(
+                    "marker {k} ({}) off-screen from the default camera",
+                    pts[k].1
+                );
             };
-            let (hit_k, hit_pos) =
-                anchor_hit(&state, [uv[0] * 800.0, uv[1] * 600.0], 8.0).expect("own position hits self");
-            assert_eq!((hit_k, hit_pos), (k, *pt), "nearest marker to a click is the one drawn there");
+            let (hit_k, hit_pos) = anchor_hit(&state, [uv[0] * 800.0, uv[1] * 600.0], 8.0)
+                .expect("own position hits self");
+            assert_eq!(
+                (hit_k, hit_pos),
+                (k, *pt),
+                "nearest marker to a click is the one drawn there"
+            );
         }
         // A degenerate rect (pre-layout) can never hit, so no phantom origin.
         state.viewport_rect = ([0.0, 0.0], [0.0, 0.0]);
@@ -512,9 +643,10 @@ mod path_tests {
             .find(|(n, _)| *n == "EM-0400-2FL")
             .map(|(_, t)| t)
             .expect("catalog entry");
-        state
-            .history
-            .execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
+        state.history.execute(
+            &state.world,
+            AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
+        );
         state.history.execute(
             &state.world,
             CreateOperation::new(
@@ -522,7 +654,12 @@ mod path_tests {
                 "Face1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face {
+                    floor_stock: 0.0,
+                    holes: Default::default(),
+                    tilt: None,
+                    blend_turns: false,
+                    blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -544,16 +681,19 @@ mod path_tests {
     }
 
     fn select(state: &mut State, name: Option<&str>) {
-        state.pending.push_back(CommandKind::Select(
-            name.map(|n| n.to_string()),
-        ));
+        state
+            .pending
+            .push_back(CommandKind::Select(name.map(|n| n.to_string())));
         state.drain_actions();
     }
 
     #[test]
     fn nothing_shows_until_the_op_is_selected() {
         let state = state_with_generated_path();
-        assert!(toolpath_lines(&state).is_empty(), "an unselected path stays hidden by default");
+        assert!(
+            toolpath_lines(&state).is_empty(),
+            "an unselected path stays hidden by default"
+        );
     }
 
     #[test]
@@ -565,19 +705,36 @@ mod path_tests {
         let cache = model::find_by_name(&state.world, "Face1")
             .and_then(|e| model::toolpath_of(&state.world, &e))
             .expect("cache");
-        assert!(lines.len() >= cache.path.moves.len() * 2, "every move draws its own line");
+        assert!(
+            lines.len() >= cache.path.moves.len() * 2,
+            "every move draws its own line"
+        );
         // #2261: the direction marks are filled arrows in their own
         // colour, in their own list - none rides on the path lines.
         let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
         assert!(!arrows.is_empty(), "the feeds show their direction");
         let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
-        assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
+        assert!(
+            arrows.iter().all(|v| v[3..6] == ink),
+            "every arrow wears the arrow colour"
+        );
         // One vertex pair per move minimum: every move's own segment made it.
-        assert!(lines.iter().all(|v| crate::viewport::ink_of(v).iter().all(|c| *c <= 1.0)));
+        assert!(
+            lines
+                .iter()
+                .all(|v| crate::viewport::ink_of(v).iter().all(|c| *c <= 1.0))
+        );
         let green = lines.iter().any(|v| crate::viewport::ink_of(v) == FEED_RGB);
-        let blue = lines.iter().any(|v| crate::viewport::ink_of(v) == RAPID_RGB);
-        let red = lines.iter().any(|v| crate::viewport::ink_of(v) == PLUNGE_RGB);
-        assert!(green && blue && red, "feed, rapid and plunge each show: {green} {blue} {red}");
+        let blue = lines
+            .iter()
+            .any(|v| crate::viewport::ink_of(v) == RAPID_RGB);
+        let red = lines
+            .iter()
+            .any(|v| crate::viewport::ink_of(v) == PLUNGE_RGB);
+        assert!(
+            green && blue && red,
+            "feed, rapid and plunge each show: {green} {blue} {red}"
+        );
     }
 
     /// M13.4: the move kinds wear the colour-vision palette, switched
@@ -589,16 +746,36 @@ mod path_tests {
         use camcraft_app::schema::ColorVision;
         let mut state = state_with_generated_path();
         select(&mut state, Some("Face1"));
-        let has = |state: &State, c: [f32; 3]| toolpath_lines(state).iter().any(|v| crate::viewport::ink_of(v) == c);
-        assert!(has(&state, FEED_RGB) && has(&state, PLUNGE_RGB), "Off: the house colours");
-        state.pending.push_back(CommandKind::SelectColorVision(ColorVision::Deutan));
+        let has = |state: &State, c: [f32; 3]| {
+            toolpath_lines(state)
+                .iter()
+                .any(|v| crate::viewport::ink_of(v) == c)
+        };
+        assert!(
+            has(&state, FEED_RGB) && has(&state, PLUNGE_RGB),
+            "Off: the house colours"
+        );
+        state
+            .pending
+            .push_back(CommandKind::SelectColorVision(ColorVision::Deutan));
         state.drain_actions();
         let rg = Semantic::RED_GREEN;
-        assert!(has(&state, rg.feed) && has(&state, rg.plunge) && has(&state, rg.rapid), "deutan palette");
-        assert!(!has(&state, FEED_RGB), "the green feed is gone under deutan");
-        state.pending.push_back(CommandKind::SelectColorVision(ColorVision::Off));
+        assert!(
+            has(&state, rg.feed) && has(&state, rg.plunge) && has(&state, rg.rapid),
+            "deutan palette"
+        );
+        assert!(
+            !has(&state, FEED_RGB),
+            "the green feed is gone under deutan"
+        );
+        state
+            .pending
+            .push_back(CommandKind::SelectColorVision(ColorVision::Off));
         state.drain_actions();
-        assert!(has(&state, FEED_RGB) && has(&state, PLUNGE_RGB) && has(&state, RAPID_RGB), "Off again");
+        assert!(
+            has(&state, FEED_RGB) && has(&state, PLUNGE_RGB) && has(&state, RAPID_RGB),
+            "Off again"
+        );
     }
 
     #[test]
@@ -607,7 +784,10 @@ mod path_tests {
         select(&mut state, Some("Face1"));
         assert!(!toolpath_lines(&state).is_empty());
         select(&mut state, None);
-        assert!(toolpath_lines(&state).is_empty(), "no lingering path after deselect");
+        assert!(
+            toolpath_lines(&state).is_empty(),
+            "no lingering path after deselect"
+        );
     }
 
     #[test]
@@ -617,7 +797,9 @@ mod path_tests {
         let lines = toolpath_lines(&state);
         assert!(!lines.is_empty(), "the toggle draws unselected paths");
         assert!(
-            lines.iter().all(|v| crate::viewport::ink_of(v).iter().all(|c| *c < 0.5)),
+            lines
+                .iter()
+                .all(|v| crate::viewport::ink_of(v).iter().all(|c| *c < 0.5)),
             "everything behind the selection is dimmed"
         );
         select(&mut state, Some("Face1"));
@@ -634,17 +816,26 @@ mod path_tests {
         state.hide_all_toolpaths();
         assert!(state.hidden_paths.contains(&"Face1".to_owned()));
         assert!(!state.show_all_paths);
-        assert!(toolpath_lines(&state).is_empty(), "hide all includes the selected path");
+        assert!(
+            toolpath_lines(&state).is_empty(),
+            "hide all includes the selected path"
+        );
 
         state.show_all_toolpaths();
         assert!(state.hidden_paths.is_empty());
         assert!(state.show_all_paths);
-        assert!(!toolpath_lines(&state).is_empty(), "show all restores the hidden path");
+        assert!(
+            !toolpath_lines(&state).is_empty(),
+            "show all restores the hidden path"
+        );
 
         state.toggle_all_toolpaths();
         assert!(!state.show_all_paths);
         assert!(state.hidden_paths.contains(&"Face1".to_owned()));
-        assert!(toolpath_lines(&state).is_empty(), "an active path icon hides all paths");
+        assert!(
+            toolpath_lines(&state).is_empty(),
+            "an active path icon hides all paths"
+        );
         state.toggle_all_toolpaths();
         assert!(state.show_all_paths);
         assert!(state.hidden_paths.is_empty());
@@ -659,7 +850,11 @@ mod path_tests {
         // Step 5's region preview joins the tail; the invariant (furniture,
         // then path) is asserted positionally, not by totals.
         assert_eq!(all.len(), 6 + paths.len() + region_lines(&state).len());
-        assert_eq!(&all[6..6 + paths.len()], &paths[..], "axes first, then the path");
+        assert_eq!(
+            &all[6..6 + paths.len()],
+            &paths[..],
+            "axes first, then the path"
+        );
     }
 
     #[test]
@@ -682,9 +877,10 @@ mod path_tests {
             .find(|(n, _)| *n == "EM-0400-2FL")
             .map(|(_, t)| t)
             .expect("catalog entry");
-        state
-            .history
-            .execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
+        state.history.execute(
+            &state.world,
+            AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
+        );
         state.history.execute(
             &state.world,
             CreateOperation::new(
@@ -692,7 +888,9 @@ mod path_tests {
                 "Skin1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Contour { floor_stock: 0.0, tilt: None,
+                OpParams::Contour {
+                    floor_stock: 0.0,
+                    tilt: None,
                     stock_to_leave: 0.0,
                     clearance_z: Height::fixed(20.0),
                     retract_z: Height::fixed(15.0),
@@ -712,7 +910,8 @@ mod path_tests {
                     tab_height: 0.0,
                     entry: camcraft_app::machining3d::Entry3D::Plunge,
                     helix_radius: 1.0,
-                    blend_turns: false, blend_radius: None,
+                    blend_turns: false,
+                    blend_radius: None,
                     links: camcraft_app::links::Links::PLANAR,
                     chain_overrides: Vec::new(),
                     finish: None,
@@ -730,7 +929,10 @@ mod path_tests {
         let cache = model::find_by_name(&state.world, "Skin1")
             .and_then(|e| model::toolpath_of(&state.world, &e))
             .expect("cache");
-        assert!(cache.path.has_arcs(), "the tessellated wall fits to arcs at tol 0.1");
+        assert!(
+            cache.path.has_arcs(),
+            "the tessellated wall fits to arcs at tol 0.1"
+        );
 
         let lines = toolpath_lines(&state);
         // At the display chord tolerance a half-circle arc fans into a
@@ -756,7 +958,10 @@ mod path_tests {
             .expect("hiding is display: the path still exists");
         assert!(!cache.path.moves.is_empty());
         State::toggle_visibility(&mut state.hidden_paths, "Face1");
-        assert!(!toolpath_lines(&state).is_empty(), "the second click shows it again");
+        assert!(
+            !toolpath_lines(&state).is_empty(),
+            "the second click shows it again"
+        );
     }
 
     #[test]
@@ -769,8 +974,16 @@ mod path_tests {
         let with = collect_parts(&state);
         State::toggle_visibility(&mut state.hidden_models, "part");
         let hidden = collect_parts(&state);
-        assert_eq!(with.len(), hidden.len() + 1, "just the model leaves the buffer");
-        assert_eq!(model::model_entities(&state.world).len(), 1, "the entity is not gone");
+        assert_eq!(
+            with.len(),
+            hidden.len() + 1,
+            "just the model leaves the buffer"
+        );
+        assert_eq!(
+            model::model_entities(&state.world).len(),
+            1,
+            "the entity is not gone"
+        );
     }
 
     #[test]
@@ -850,7 +1063,12 @@ mod preview_tests {
                 name: "Face1".into(),
                 tool: "EM-0400-2FL".into(),
                 src: SrcRef::Stock,
-                params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                params: OpParams::Face {
+                    floor_stock: 0.0,
+                    holes: Default::default(),
+                    tilt: None,
+                    blend_turns: false,
+                    blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -872,8 +1090,13 @@ mod preview_tests {
         let mut state = face_state();
         // Created but never generated: the preview answers "what WOULD get
         // cut", which is the whole point of showing it before Generate.
-        assert!(region_lines(&state).is_empty(), "nothing selected: nothing previewed");
-        state.pending.push_back(CommandKind::Select(Some("Face1".into())));
+        assert!(
+            region_lines(&state).is_empty(),
+            "nothing selected: nothing previewed"
+        );
+        state
+            .pending
+            .push_back(CommandKind::Select(Some("Face1".into())));
         state.drain_actions();
         let lines = region_lines(&state);
         assert!(!lines.is_empty(), "the footprint of the 60 mm box shows");
@@ -883,13 +1106,21 @@ mod preview_tests {
                 (v[2] - ftoz(19.5)).abs() <= f32::EPSILON,
                 "a face region sits at cut_z, got {v:?}"
             );
-            assert!(v[3] > 0.8 && v[4] > 0.4 && v[4] < 0.8 && v[5] < 0.3, "warning orange");
+            assert!(
+                v[3] > 0.8 && v[4] > 0.4 && v[4] < 0.8 && v[5] < 0.3,
+                "warning orange"
+            );
         }
         // A parameter edit moves the outline at once: it is a live world
         // read, never a leftover from the last generation.
         state.pending.push_back(CommandKind::EditOperationParams {
             name: "Face1".into(),
-            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            params: OpParams::Face {
+                floor_stock: 0.0,
+                holes: Default::default(),
+                tilt: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(10.0),
@@ -902,7 +1133,11 @@ mod preview_tests {
             },
         });
         state.drain_actions();
-        assert!(region_lines(&state).iter().all(|v| (v[2] - 10.0).abs() < 1e-4));
+        assert!(
+            region_lines(&state)
+                .iter()
+                .all(|v| (v[2] - 10.0).abs() < 1e-4)
+        );
     }
 
     #[test]
@@ -938,7 +1173,9 @@ mod preview_tests {
                 .into_iter()
                 .find(|c| {
                     c.edges.len() == 1
-                        && feature::chain_points(&f, c).iter().all(|p| (p[2] - 5.0).abs() < 1e-9)
+                        && feature::chain_points(&f, c)
+                            .iter()
+                            .all(|p| (p[2] - 5.0).abs() < 1e-9)
                 })
                 .expect("one top-rim edge")
                 .id;
@@ -947,8 +1184,14 @@ mod preview_tests {
         state.pending.push_back(CommandKind::SetOperationGeometry {
             name: "Face1".into(),
             items: vec![
-                GeoSel { entity: "part".into(), feature: top },
-                GeoSel { entity: "part".into(), feature: rim },
+                GeoSel {
+                    entity: "part".into(),
+                    feature: top,
+                },
+                GeoSel {
+                    entity: "part".into(),
+                    feature: rim,
+                },
             ],
         });
         state.drain_actions();
@@ -967,7 +1210,9 @@ mod preview_tests {
             );
         }
         assert!(
-            collect_overlay(&state).iter().any(|v| (v[5] - 0.86).abs() < 0.01),
+            collect_overlay(&state)
+                .iter()
+                .any(|v| (v[5] - 0.86).abs() < 0.01),
             "the picks reach the real overlay buffer, not just the helper"
         );
 
@@ -1010,8 +1255,15 @@ mod preview_tests {
         );
         // The triangle outline is gone with the feature modes: only a
         // resolved feature highlights anything.
-        assert!(hover_features(&state, 4.0 / 3.0).is_empty(), "no hover: nothing draws");
-        state.hover = Some(HoverHit { entity: "c".into(), facet: 0, feature: None });
+        assert!(
+            hover_features(&state, 4.0 / 3.0).is_empty(),
+            "no hover: nothing draws"
+        );
+        state.hover = Some(HoverHit {
+            entity: "c".into(),
+            facet: 0,
+            feature: None,
+        });
         assert!(
             hover_features(&state, 4.0 / 3.0).is_empty(),
             "a bare facet hover (Model mode) draws no feature outline"
@@ -1028,8 +1280,11 @@ mod preview_tests {
                 .map(|fa| fa.id)
                 .expect("a planar top face")
         };
-        state.hover =
-            Some(HoverHit { entity: "c".into(), facet: 0, feature: Some(FeatureSel::Face(top)) });
+        state.hover = Some(HoverHit {
+            entity: "c".into(),
+            facet: 0,
+            feature: Some(FeatureSel::Face(top)),
+        });
         let segs = hover_features(&state, 4.0 / 3.0);
         assert_eq!(segs.len(), 4, "the square's four sides");
         for (a, b) in &segs {
@@ -1052,20 +1307,33 @@ mod preview_tests {
             facet: usize::MAX,
             feature: Some(FeatureSel::Chain(chain.id)),
         });
-        assert_eq!(hover_features(&state, 4.0 / 3.0).len(), 1, "one edge, one segment");
+        assert_eq!(
+            hover_features(&state, 4.0 / 3.0).len(),
+            1,
+            "one edge, one segment"
+        );
 
         // Gone or stale: never light up a stranger's feature.
-        state.hover =
-            Some(HoverHit { entity: "c".into(), facet: 0, feature: Some(FeatureSel::Face(7)) });
+        state.hover = Some(HoverHit {
+            entity: "c".into(),
+            facet: 0,
+            feature: Some(FeatureSel::Face(7)),
+        });
         assert!(
             hover_features(&state, 4.0 / 3.0).is_empty(),
             "a face id the re-mesh dropped draws nothing"
         );
-        state.hover =
-            Some(HoverHit { entity: "nope".into(), facet: 2, feature: Some(FeatureSel::Face(top)) });
+        state.hover = Some(HoverHit {
+            entity: "nope".into(),
+            facet: 2,
+            feature: Some(FeatureSel::Face(top)),
+        });
         assert!(hover_features(&state, 4.0 / 3.0).is_empty());
-        state.hover =
-            Some(HoverHit { entity: "c".into(), facet: 2, feature: Some(FeatureSel::Face(top)) });
+        state.hover = Some(HoverHit {
+            entity: "c".into(),
+            facet: 2,
+            feature: Some(FeatureSel::Face(top)),
+        });
         state.hidden_models.push("c".into());
         assert!(
             hover_features(&state, 4.0 / 3.0).is_empty(),
@@ -1092,11 +1360,21 @@ mod preview_tests {
                 .find(|fa| matches!(fa.kind, feature::FaceKind::Planar) && fa.normal[2] > 0.9)
                 .map(|fa| fa.id)
                 .expect("a planar top face");
-            let chain = feature::chains(&f).into_iter().next().expect("a box edge").id;
+            let chain = feature::chains(&f)
+                .into_iter()
+                .next()
+                .expect("a box edge")
+                .id;
             (top, chain)
         };
-        let face = GeoSel { entity: "c".into(), feature: FeatureSel::Face(top) };
-        let run = GeoSel { entity: "c".into(), feature: FeatureSel::Chain(chain) };
+        let face = GeoSel {
+            entity: "c".into(),
+            feature: FeatureSel::Face(top),
+        };
+        let run = GeoSel {
+            entity: "c".into(),
+            feature: FeatureSel::Chain(chain),
+        };
 
         state.geo_hover_drawn = Some(face.clone());
         let segs = row_hover_segments(&state, 4.0 / 3.0);
@@ -1112,21 +1390,51 @@ mod preview_tests {
 
         // The row hover is its own strong layer (#1507): the viewport hover
         // pass never repeats it.
-        assert!(hover_features(&state, 4.0 / 3.0).is_empty(), "the row hover is not in the thin pass");
-        state.hover = Some(HoverHit { entity: "c".into(), facet: 0, feature: Some(run.feature) });
-        assert_eq!(hover_features(&state, 4.0 / 3.0).len(), 1, "the viewport hover keeps its one edge");
-        assert_eq!(row_hover_segments(&state, 4.0 / 3.0).len(), 4, "and the row its square");
+        assert!(
+            hover_features(&state, 4.0 / 3.0).is_empty(),
+            "the row hover is not in the thin pass"
+        );
+        state.hover = Some(HoverHit {
+            entity: "c".into(),
+            facet: 0,
+            feature: Some(run.feature),
+        });
+        assert_eq!(
+            hover_features(&state, 4.0 / 3.0).len(),
+            1,
+            "the viewport hover keeps its one edge"
+        );
+        assert_eq!(
+            row_hover_segments(&state, 4.0 / 3.0).len(),
+            4,
+            "and the row its square"
+        );
 
         // Stale ids and hidden models draw nothing through the row either -
         // the highlight never promises a pick the click cannot make.
         state.hover = None;
-        state.geo_hover_drawn = Some(GeoSel { entity: "c".into(), feature: FeatureSel::Face(7) });
-        assert!(row_hover_segments(&state, 4.0 / 3.0).is_empty(), "a stale face id draws no ghost");
-        state.geo_hover_drawn = Some(GeoSel { entity: "nope".into(), feature: face.feature.clone() });
-        assert!(row_hover_segments(&state, 4.0 / 3.0).is_empty(), "a gone entity draws nothing");
+        state.geo_hover_drawn = Some(GeoSel {
+            entity: "c".into(),
+            feature: FeatureSel::Face(7),
+        });
+        assert!(
+            row_hover_segments(&state, 4.0 / 3.0).is_empty(),
+            "a stale face id draws no ghost"
+        );
+        state.geo_hover_drawn = Some(GeoSel {
+            entity: "nope".into(),
+            feature: face.feature.clone(),
+        });
+        assert!(
+            row_hover_segments(&state, 4.0 / 3.0).is_empty(),
+            "a gone entity draws nothing"
+        );
         state.geo_hover_drawn = Some(face);
         state.hidden_models.push("c".into());
-        assert!(row_hover_segments(&state, 4.0 / 3.0).is_empty(), "display-off stays off");
+        assert!(
+            row_hover_segments(&state, 4.0 / 3.0).is_empty(),
+            "display-off stays off"
+        );
     }
 }
 
@@ -1149,7 +1457,10 @@ mod feature_pick_tests {
     /// The welded face a facet belongs to, by the one pick rule's graph
     /// (what a Face click on that facet stores).
     fn feature_of_facet(state: &State, entity: &str, facet: usize) -> Option<FeatureSel> {
-        camcraft_app::pick::graph_of(&state.world, entity)?.face_of(facet)?.sel.clone()
+        camcraft_app::pick::graph_of(&state.world, entity)?
+            .face_of(facet)?
+            .sel
+            .clone()
     }
 
     /// The feature edge an Edge-only pick takes at `p`: (entity, edge).
@@ -1168,7 +1479,11 @@ mod feature_pick_tests {
     fn state_with_op() -> State {
         let mut state = State::new();
         state.pending.push_back(CommandKind::SetStock {
-            shape: StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+            shape: StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
             pos: [0.0, 0.0, 0.0],
             yaw_deg: 0.0,
         });
@@ -1178,9 +1493,10 @@ mod feature_pick_tests {
             .find(|(n, _)| *n == "EM-0400-2FL")
             .map(|(_, t)| t)
             .expect("catalog entry");
-        state
-            .history
-            .execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
+        state.history.execute(
+            &state.world,
+            AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
+        );
         state.history.execute(
             &state.world,
             ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
@@ -1192,7 +1508,12 @@ mod feature_pick_tests {
                 "G1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face {
+                    floor_stock: 0.0,
+                    holes: Default::default(),
+                    tilt: None,
+                    blend_turns: false,
+                    blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(4.5),
@@ -1206,13 +1527,16 @@ mod feature_pick_tests {
             )
             .expect("operation"),
         );
-        state.op_ui.name = "G1".into(); state.ui_target = crate::state::UiTarget::Operation("G1".into());
+        state.op_ui.name = "G1".into();
+        state.ui_target = crate::state::UiTarget::Operation("G1".into());
         state
     }
 
     fn src(state: &State) -> SrcRef {
         let e = model::find_by_name(&state.world, "G1").expect("op");
-        model::operation_of(&state.world, &e).expect("operation").src
+        model::operation_of(&state.world, &e)
+            .expect("operation")
+            .src
     }
 
     /// A horizontal planar face of the named entity, the higher or lower
@@ -1267,10 +1591,17 @@ mod feature_pick_tests {
         assert_eq!(src(&state), SrcRef::Stock);
         let top = face_sel(&state, "part", true);
         let bottom = face_sel(&state, "part", false);
-        let part = |feature| GeoSel { entity: "part".into(), feature };
+        let part = |feature| GeoSel {
+            entity: "part".into(),
+            feature,
+        };
 
         queue_feature_pick(&mut state, part(top.clone()), false);
-        assert!(state.status.contains("added to G1"), "the click says what it did: {}", state.status);
+        assert!(
+            state.status.contains("added to G1"),
+            "the click says what it did: {}",
+            state.status
+        );
         state.drain_actions();
         assert_eq!(src(&state), SrcRef::Selection(vec![part(top.clone())]));
         assert!(
@@ -1282,13 +1613,20 @@ mod feature_pick_tests {
         // Ctrl adds: the base is the applied list, so order is stable.
         queue_feature_pick(&mut state, part(bottom.clone()), true);
         state.drain_actions();
-        assert_eq!(src(&state), SrcRef::Selection(vec![part(top.clone()), part(bottom.clone())]));
+        assert_eq!(
+            src(&state),
+            SrcRef::Selection(vec![part(top.clone()), part(bottom.clone())])
+        );
 
         // A repeat is refused where it stands: no command, no history entry.
         let before = state.pending.len();
         queue_feature_pick(&mut state, part(top), true);
         assert_eq!(state.pending.len(), before, "the duplicate queues nothing");
-        assert!(state.status.contains("already selected"), "{}", state.status);
+        assert!(
+            state.status.contains("already selected"),
+            "{}",
+            state.status
+        );
 
         // A plain click replaces: the list is exactly what was clicked.
         queue_feature_pick(&mut state, part(bottom.clone()), false);
@@ -1304,12 +1642,22 @@ mod feature_pick_tests {
         let chain = {
             let e = model::find_by_name(&state.world, "part").expect("entity");
             let f = model::features_of(&state.world, &e).expect("features");
-            feature::chains(&f).into_iter().next().expect("a box edge").id
+            feature::chains(&f)
+                .into_iter()
+                .next()
+                .expect("a box edge")
+                .id
         };
         let top = face_sel(&state, "part", true);
         let (face_pick, chain_pick) = (
-            GeoSel { entity: "part".into(), feature: top },
-            GeoSel { entity: "part".into(), feature: FeatureSel::Chain(chain) },
+            GeoSel {
+                entity: "part".into(),
+                feature: top,
+            },
+            GeoSel {
+                entity: "part".into(),
+                feature: FeatureSel::Chain(chain),
+            },
         );
         queue_feature_pick(&mut state, face_pick.clone(), false);
         state.drain_actions();
@@ -1338,7 +1686,10 @@ mod feature_pick_tests {
             matches!(wall, FeatureSel::Patch(_)),
             "a welded strip picks as the wall, not a strip: {wall}"
         );
-        assert!(matches!(cap, FeatureSel::Face(_)), "a planar cap stays a face: {cap}");
+        assert!(
+            matches!(cap, FeatureSel::Face(_)),
+            "a planar cap stays a face: {cap}"
+        );
         let pid = match wall {
             FeatureSel::Patch(id) => id,
             _ => panic!("wall pick is a patch"),
@@ -1352,7 +1703,10 @@ mod feature_pick_tests {
         assert_eq!(p.faces.len(), 16, "all sixteen wall strips, no cap");
         // Same facet slot on the box: a single flat strip, no weld.
         let boxy = feature_of_facet(&state, "part", 4).expect("box facet classified");
-        assert!(matches!(boxy, FeatureSel::Face(_)), "a flat wall picks as itself: {boxy}");
+        assert!(
+            matches!(boxy, FeatureSel::Face(_)),
+            "a flat wall picks as itself: {boxy}"
+        );
     }
 
     #[test]
@@ -1360,9 +1714,23 @@ mod feature_pick_tests {
         let mut state = state_with_op();
         state.op_ui.name.clear();
         let top = face_sel(&state, "part", true);
-        queue_feature_pick(&mut state, GeoSel { entity: "part".into(), feature: top }, false);
-        assert!(state.pending.is_empty(), "a click with nothing open queues nothing");
-        assert!(state.status.contains("open an operation"), "{}", state.status);
+        queue_feature_pick(
+            &mut state,
+            GeoSel {
+                entity: "part".into(),
+                feature: top,
+            },
+            false,
+        );
+        assert!(
+            state.pending.is_empty(),
+            "a click with nothing open queues nothing"
+        );
+        assert!(
+            state.status.contains("open an operation"),
+            "{}",
+            state.status
+        );
     }
 
     #[test]
@@ -1372,8 +1740,7 @@ mod feature_pick_tests {
         let mvp = state.cam.mvp(800.0 / 600.0);
         let (edge, mid) = rim_mid_px(&state, &mvp, "part", 4.9, 800.0, 600.0)
             .expect("a part rim edge visible from the default camera");
-        let (name, hit) =
-            edge_nearest(&state, mid).expect("an edge under its own midpoint");
+        let (name, hit) = edge_nearest(&state, mid).expect("an edge under its own midpoint");
         assert_eq!(name, "part", "the part draws over the stock here");
         assert_eq!(hit, edge, "and it is the edge that drew there");
 
@@ -1389,7 +1756,11 @@ mod feature_pick_tests {
     fn stock_edges_are_pickable_and_an_unlaid_rect_finds_nothing() {
         let mut state = State::new();
         state.pending.push_back(CommandKind::SetStock {
-            shape: StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+            shape: StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
             pos: [0.0, 0.0, 0.0],
             yaw_deg: 0.0,
         });
@@ -1403,7 +1774,10 @@ mod feature_pick_tests {
         let (_, mid) = rim_mid_px(&state, &mvp, STOCK_NAME, 19.9, 800.0, 600.0)
             .expect("a stock rim edge visible from the default camera");
         let (name, _) = edge_nearest(&state, mid).expect("the stock's own edge");
-        assert_eq!(name, STOCK_NAME, "the stock's top is pickable geometry, no tree needed");
+        assert_eq!(
+            name, STOCK_NAME,
+            "the stock's top is pickable geometry, no tree needed"
+        );
     }
 }
 
@@ -1425,7 +1799,9 @@ mod height_plane_tests {
     use camcraft_app::tools::catalog;
 
     fn contour(clearance_z: Height) -> OpParams {
-        OpParams::Contour { floor_stock: 0.0, tilt: None,
+        OpParams::Contour {
+            floor_stock: 0.0,
+            tilt: None,
             stock_to_leave: 0.0,
             clearance_z,
             retract_z: Height::fixed(15.0),
@@ -1443,7 +1819,8 @@ mod height_plane_tests {
             tab_height: 0.0,
             entry: camcraft_app::machining3d::Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
             finish: None,
@@ -1453,7 +1830,12 @@ mod height_plane_tests {
     }
 
     fn pocket() -> OpParams {
-        OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
+        OpParams::Pocket {
+            floor_stock: 0.0,
+            pass_start: Default::default(),
+            rest: None,
+            tilt: None,
+            blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             stepover: 3.0,
             stock_to_leave: 0.0,
@@ -1481,7 +1863,11 @@ mod height_plane_tests {
     fn state_with(name: &str, params: OpParams) -> State {
         let mut state = State::new();
         state.pending.push_back(CommandKind::SetStock {
-            shape: StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+            shape: StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
             pos: [0.0, 0.0, 0.0],
             yaw_deg: 0.0,
         });
@@ -1491,24 +1877,33 @@ mod height_plane_tests {
             .find(|(n, _)| *n == "EM-0400-2FL")
             .map(|(_, t)| t)
             .expect("catalog entry");
-        state
-            .history
-            .execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
+        state.history.execute(
+            &state.world,
+            AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
+        );
         state.history.execute(
             &state.world,
             ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
         );
         state.history.execute(
             &state.world,
-            CreateOperation::new(&state.world, name, "EM-0400-2FL", SrcRef::Stock, params.clone())
-                .expect("operation"),
+            CreateOperation::new(
+                &state.world,
+                name,
+                "EM-0400-2FL",
+                SrcRef::Stock,
+                params.clone(),
+            )
+            .expect("operation"),
         );
         state.op_ui.name = name.into();
         state.op_ui.tool = "EM-0400-2FL".into();
         state.op_ui.params = params;
         // Open means selected in the pane, and the plane gates read the
         // selection, not the pane: mirror what a click on the tree does.
-        state.pending.push_back(CommandKind::Select(Some(name.into())));
+        state
+            .pending
+            .push_back(CommandKind::Select(Some(name.into())));
         state.drain_actions();
         state
     }
@@ -1529,8 +1924,16 @@ mod height_plane_tests {
     fn height_planes_draw_for_open_contour_only_where_defined() {
         let state = state_with("C1", contour(Height::fixed(25.0)));
         let lines = height_plane_lines(&state);
-        assert_eq!(count_at(&lines, 25.0, CLEARANCE_RGB), 8, "clearance rectangle");
-        assert_eq!(count_at(&lines, 15.0, RETRACT_RGB), 8, "retract is a Contour level");
+        assert_eq!(
+            count_at(&lines, 25.0, CLEARANCE_RGB),
+            8,
+            "clearance rectangle"
+        );
+        assert_eq!(
+            count_at(&lines, 15.0, RETRACT_RGB),
+            8,
+            "retract is a Contour level"
+        );
         assert_eq!(count_at(&lines, 2.0, CUT_RGB), 8, "bottom depth");
         assert_eq!(
             count_at(&lines, 10.0, REGION_RGB),
@@ -1542,12 +1945,18 @@ mod height_plane_tests {
         let pocket = state_with("P1", pocket());
         let plines = height_plane_lines(&pocket);
         assert_eq!(count_at(&plines, 25.0, CLEARANCE_RGB), 8);
-        assert_eq!(count_at(&plines, 15.0, RETRACT_RGB), 0, "no retract level exists");
+        assert_eq!(
+            count_at(&plines, 15.0, RETRACT_RGB),
+            0,
+            "no retract level exists"
+        );
         assert_eq!(count_at(&plines, 2.0, CUT_RGB), 8);
 
         // The Top outline carries a label even without a rectangle.
         let names: Vec<_> = height_plane_labels(&state, 4.0 / 3.0)
-            .into_iter().map(|(_, _, name)| name).collect();
+            .into_iter()
+            .map(|(_, _, name)| name)
+            .collect();
         assert_eq!(names, ["Clearance", "Retract", "Top", "Bottom"]);
     }
 
@@ -1560,7 +1969,12 @@ mod height_plane_tests {
     fn height_planes_stand_in_only_when_the_level_is_undrawn() {
         let staged = state_with(
             "F1",
-            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face {
+                floor_stock: 0.0,
+                holes: Default::default(),
+                tilt: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1586,7 +2000,12 @@ mod height_plane_tests {
         // Unstaged: region_z IS the cut, one outline at one level.
         let flat = state_with(
             "F2",
-            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face {
+                floor_stock: 0.0,
+                holes: Default::default(),
+                tilt: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1612,11 +2031,21 @@ mod height_plane_tests {
         // The hand-test C shape from the other side: an operation whose
         // source vanished shows no region outline, so the Top rectangle
         // appears in its orange to mark the level all the same.
-        state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
+        state
+            .pending
+            .push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
         state.drain_actions();
         let lines = height_plane_lines(&state);
-        assert_eq!(count_at(&lines, 10.0, REGION_RGB), 8, "the standing-in rectangle");
-        assert_eq!(count_at(&lines, 25.0, CLEARANCE_RGB), 8, "the rest is unchanged");
+        assert_eq!(
+            count_at(&lines, 10.0, REGION_RGB),
+            8,
+            "the standing-in rectangle"
+        );
+        assert_eq!(
+            count_at(&lines, 25.0, CLEARANCE_RGB),
+            8,
+            "the rest is unchanged"
+        );
     }
 
     #[test]
@@ -1636,7 +2065,11 @@ mod height_plane_tests {
             "a spin edit must re-gate the overlay rebuild",
         );
         let lines = height_plane_lines(&state);
-        assert_eq!(count_at(&lines, 30.0, CLEARANCE_RGB), 8, "the plane moved with the draft");
+        assert_eq!(
+            count_at(&lines, 30.0, CLEARANCE_RGB),
+            8,
+            "the plane moved with the draft"
+        );
         assert_eq!(count_at(&lines, 25.0, CLEARANCE_RGB), 0, "and not half-old");
     }
 
@@ -1645,7 +2078,12 @@ mod height_plane_tests {
         let mut state = state_with("C1", contour(Height::fixed(25.0)));
         let regions = region_lines(&state);
         let rectangles = height_plane_lines(&state);
-        let builds = || (crate::frame_memo::region_builds(), crate::frame_memo::chain_builds());
+        let builds = || {
+            (
+                crate::frame_memo::region_builds(),
+                crate::frame_memo::chain_builds(),
+            )
+        };
         let before = builds();
         let aspect = 4.0 / 3.0;
         for direction in [[1.0, -1.0, 1.0], [-1.0, 1.0, 1.0]] {
@@ -1654,19 +2092,40 @@ mod height_plane_tests {
             let labels = height_plane_labels(&state, aspect);
             let planes = height_planes(&state);
             assert_eq!(labels.len(), planes.len());
-            assert!(planes.iter().any(|plane| plane.name == "Top" && plane.skip_rect));
+            assert!(
+                planes
+                    .iter()
+                    .any(|plane| plane.name == "Top" && plane.skip_rect)
+            );
             for ((uv, _, name), plane) in labels.into_iter().zip(planes) {
-                let vertices = if plane.skip_rect { &regions } else { &rectangles };
-                let expected_x = vertices.iter()
+                let vertices = if plane.skip_rect {
+                    &regions
+                } else {
+                    &rectangles
+                };
+                let expected_x = vertices
+                    .iter()
                     .filter(|v| f64::from(v[2]) == plane.z)
-                    .filter_map(|v| project_uv(&mvp, [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])]))
+                    .filter_map(|v| {
+                        project_uv(&mvp, [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])])
+                    })
                     .map(|uv| uv[0])
                     .fold(f32::NEG_INFINITY, f32::max);
-                assert!((0.0..1.0).contains(&expected_x), "{name} should fit in the framed viewport");
-                assert!((uv[0] - expected_x).abs() < 1e-5, "{name}: {uv:?} vs {expected_x}");
+                assert!(
+                    (0.0..1.0).contains(&expected_x),
+                    "{name} should fit in the framed viewport"
+                );
+                assert!(
+                    (uv[0] - expected_x).abs() < 1e-5,
+                    "{name}: {uv:?} vs {expected_x}"
+                );
             }
         }
-        assert_eq!(builds(), before, "camera changes must reuse the cached outline");
+        assert_eq!(
+            builds(),
+            before,
+            "camera changes must reuse the cached outline"
+        );
     }
 
     #[test]
@@ -1674,7 +2133,10 @@ mod height_plane_tests {
         let mut state = state_with("C1", contour(Height::fixed(25.0)));
         state.cam.pan(1_000.0, 0.0);
         let labels = height_plane_labels(&state, 4.0 / 3.0);
-        assert!(!labels.is_empty(), "the open operation's planes still label");
+        assert!(
+            !labels.is_empty(),
+            "the open operation's planes still label"
+        );
         for (uv, _, name) in &labels {
             assert!(
                 uv.iter().all(|coordinate| (0.0..=1.0).contains(coordinate)),
@@ -1682,7 +2144,9 @@ mod height_plane_tests {
             );
         }
         assert!(
-            labels.iter().any(|(uv, _, _)| uv.iter().any(|coordinate| *coordinate == 0.0 || *coordinate == 1.0)),
+            labels.iter().any(|(uv, _, _)| uv
+                .iter()
+                .any(|coordinate| *coordinate == 0.0 || *coordinate == 1.0)),
             "at least one anchor reaches the viewport boundary after panning"
         );
     }
@@ -1702,8 +2166,16 @@ mod height_plane_tests {
     #[test]
     fn hidden_operation_has_no_height_planes_or_cut_region_overlay() {
         let mut state = state_with("C1", contour(Height::fixed(25.0)));
-        assert!(height_planes(&state).iter().any(|plane| plane.name == "Clearance"));
-        assert!(height_planes(&state).iter().any(|plane| plane.name == "Bottom"));
+        assert!(
+            height_planes(&state)
+                .iter()
+                .any(|plane| plane.name == "Clearance")
+        );
+        assert!(
+            height_planes(&state)
+                .iter()
+                .any(|plane| plane.name == "Bottom")
+        );
         State::toggle_visibility(&mut state.hidden_paths, "C1");
 
         assert!(height_planes(&state).is_empty());
@@ -1714,7 +2186,11 @@ mod height_plane_tests {
         assert!(model::find_by_name(&state.world, "C1").is_some());
 
         State::toggle_visibility(&mut state.hidden_paths, "C1");
-        assert!(height_planes(&state).iter().any(|plane| plane.name == "Clearance"));
+        assert!(
+            height_planes(&state)
+                .iter()
+                .any(|plane| plane.name == "Clearance")
+        );
     }
 
     #[test]
@@ -1723,7 +2199,12 @@ mod height_plane_tests {
         // level it will never cut. Staged, Top appears at the first level,
         // and editing the draft walks it live, the same honesty rule the
         // depth kinds follow.
-        let face_at = |top_z: Option<Height>| OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let face_at = |top_z: Option<Height>| OpParams::Face {
+            floor_stock: 0.0,
+            holes: Default::default(),
+            tilt: None,
+            blend_turns: false,
+            blend_radius: None,
             stepover: 8.0,
             clearance_z: Height::fixed(15.0),
             cut_z: Height::fixed(2.0),
@@ -1736,7 +2217,11 @@ mod height_plane_tests {
         };
         let plain = state_with("F1", face_at(None));
         let names: Vec<&str> = height_planes(&plain).iter().map(|p| p.name).collect();
-        assert_eq!(names, ["Clearance", "Cut"], "unstaged: no Top plane: {names:?}");
+        assert_eq!(
+            names,
+            ["Clearance", "Cut"],
+            "unstaged: no Top plane: {names:?}"
+        );
 
         let mut staged = state_with("F2", face_at(Some(Height::fixed(6.0))));
         let at = |s: &State| -> Vec<(&'static str, f64)> {
@@ -1771,7 +2256,9 @@ mod height_plane_tests {
     fn the_heights_key_values_follow_referenced_planes() {
         // The key shows resolved heights, and the value follows a change
         // to the reference without requiring an edit to the operation.
-        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
+        let params = OpParams::Contour {
+            floor_stock: 0.0,
+            tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::of(HeightReference::TopOfStock, 5.0),
             retract_z: Height::fixed(15.0),
@@ -1789,7 +2276,8 @@ mod height_plane_tests {
             tab_height: 0.0,
             entry: camcraft_app::machining3d::Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
             finish: None,
@@ -1806,8 +2294,16 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        for (name, value) in [("Clearance", "Z +22.000 mm"), ("Bottom", "Z -1.000 mm"), ("Top", "Z +7.000 mm")] {
-            assert!(rows.iter().any(|row| row.name == name && row.value == value), "{name} {value}: {rows:?}");
+        for (name, value) in [
+            ("Clearance", "Z +22.000 mm"),
+            ("Bottom", "Z -1.000 mm"),
+            ("Top", "Z +7.000 mm"),
+        ] {
+            assert!(
+                rows.iter()
+                    .any(|row| row.name == name && row.value == value),
+                "{name} {value}: {rows:?}"
+            );
         }
         // Slide G54 up: the stock-referenced Clearance reads 3 mm lower in G54.
         state.pending.push_back(CommandKind::SetWcs {
@@ -1818,7 +2314,11 @@ mod height_plane_tests {
         });
         state.drain_actions();
         let rows = crate::egui_app::heights_key::rows(&state);
-        assert!(rows.iter().any(|row| row.name == "Clearance" && row.value == "Z +19.000 mm"), "{rows:?}");
+        assert!(
+            rows.iter()
+                .any(|row| row.name == "Clearance" && row.value == "Z +19.000 mm"),
+            "{rows:?}"
+        );
     }
 
     #[test]
@@ -1826,7 +2326,9 @@ mod height_plane_tests {
         // The same reference with G54 never placed: no rectangle at a
         // guessed z, no chip claiming a number. The planes that DO
         // resolve keep theirs - an honest mixed state, drawn as one.
-        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
+        let params = OpParams::Contour {
+            floor_stock: 0.0,
+            tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(25.0),
             retract_z: Height::fixed(15.0),
@@ -1844,7 +2346,8 @@ mod height_plane_tests {
             tab_height: 0.0,
             entry: camcraft_app::machining3d::Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
             finish: None,
@@ -1857,16 +2360,19 @@ mod height_plane_tests {
             "an unplaced G54 draws no bottom plane",
         );
         let names: Vec<_> = height_plane_labels(&state, 4.0 / 3.0)
-            .into_iter().map(|(_, _, name)| name).collect();
+            .into_iter()
+            .map(|(_, _, name)| name)
+            .collect();
         assert_eq!(names, ["Clearance", "Retract", "Top"]);
         let cut_zs: Vec<f32> = height_plane_lines(&state)
             .iter()
-            .filter(|l| {
-                (0..3).all(|k| (l[3 + k] - CUT_RGB[k]).abs() < 1e-3)
-            })
+            .filter(|l| (0..3).all(|k| (l[3 + k] - CUT_RGB[k]).abs() < 1e-3))
             .map(|l| l[2])
             .collect();
-        assert!(cut_zs.is_empty(), "no cut geometry without a bottom: {cut_zs:?}");
+        assert!(
+            cut_zs.is_empty(),
+            "no cut geometry without a bottom: {cut_zs:?}"
+        );
     }
 }
 
@@ -1946,7 +2452,11 @@ mod view_compass_tests {
                 let (r, u): ([f64; 3], [f64; 3]) = (r.into(), u.into());
                 let (rs, cs) = (snap(yaw0).sin(), snap(yaw0).cos());
                 let want_r = [-rs, cs, 0.0];
-                let want_u = if d[2] > 0.0 { [-cs, -rs, 0.0] } else { [cs, rs, 0.0] };
+                let want_u = if d[2] > 0.0 {
+                    [-cs, -rs, 0.0]
+                } else {
+                    [cs, rs, 0.0]
+                };
                 assert!(near(r, want_r), "screen right at the {d:?} pole: {r:?}");
                 assert!(near(u, want_u), "screen up at the {d:?} pole: {u:?}");
             }
@@ -2006,12 +2516,24 @@ mod view_compass_tests {
         // picture, back points at the viewer, and each is a unit vector.
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         for (yaw, pitch) in [(0.9, 0.5), (0.0, 0.3), (-2.0, 1.2)] {
-            let cam = Camera { target: [0.0; 3], yaw, pitch, dist: 80.0, ..Camera::default() };
+            let cam = Camera {
+                target: [0.0; 3],
+                yaw,
+                pitch,
+                dist: 80.0,
+                ..Camera::default()
+            };
             let a = viewport_hud::view_axes(&cam);
             let (_, _, f) = cam.view_basis();
-            assert!(near(a.back, [-f.0, -f.1, -f.2]), "back faces the viewer at {yaw} {pitch}");
+            assert!(
+                near(a.back, [-f.0, -f.1, -f.2]),
+                "back faces the viewer at {yaw} {pitch}"
+            );
             for (u, v) in [(a.right, a.up), (a.right, a.back), (a.up, a.back)] {
-                assert!(dot(u, v).abs() < 1e-9, "the axes are orthogonal at {yaw} {pitch}");
+                assert!(
+                    dot(u, v).abs() < 1e-9,
+                    "the axes are orthogonal at {yaw} {pitch}"
+                );
             }
         }
     }
@@ -2020,14 +2542,28 @@ mod view_compass_tests {
     fn a_compass_tip_turns_to_its_view_and_a_second_click_reverses() {
         use solidcraft_ui_kit::view_compass::ViewAction;
         let mut state = crate::state::State::new();
-        for (axis, d) in [("z", [0.0, 0.0, 1.0]), ("x", [1.0, 0.0, 0.0]), ("-y", [0.0, -1.0, 0.0])] {
+        for (axis, d) in [
+            ("z", [0.0, 0.0, 1.0]),
+            ("x", [1.0, 0.0, 0.0]),
+            ("-y", [0.0, -1.0, 0.0]),
+        ] {
             let (target, dist) = (state.cam.target, state.cam.dist);
             viewport_hud::apply(&mut state, ViewAction::Snap { axis, direction: d });
-            assert!(near(viewport_hud::view_axes(&state.cam).back, d), "{axis} puts the eye on its side");
-            assert_eq!((state.cam.target, state.cam.dist), (target, dist), "a view never pans or zooms");
+            assert!(
+                near(viewport_hud::view_axes(&state.cam).back, d),
+                "{axis} puts the eye on its side"
+            );
+            assert_eq!(
+                (state.cam.target, state.cam.dist),
+                (target, dist),
+                "a view never pans or zooms"
+            );
             viewport_hud::apply(&mut state, ViewAction::Snap { axis, direction: d });
             let opposite = d.map(|v| -v);
-            assert!(near(viewport_hud::view_axes(&state.cam).back, opposite), "{axis} again reverses");
+            assert!(
+                near(viewport_hud::view_axes(&state.cam).back, opposite),
+                "{axis} again reverses"
+            );
         }
         assert!(state.pending.is_empty(), "a view queues no command");
     }
@@ -2039,7 +2575,10 @@ mod view_compass_tests {
         state.cam.dist = 999.0;
         viewport_hud::apply(&mut state, ViewAction::Home);
         state.drain_actions();
-        assert!(state.cam.dist < 999.0, "Home reframes the document like the F key");
+        assert!(
+            state.cam.dist < 999.0,
+            "Home reframes the document like the F key"
+        );
     }
 
     #[test]
@@ -2050,22 +2589,62 @@ mod view_compass_tests {
         let pane = egui::Rect::from_min_max(egui::pos2(300.0, 100.0), egui::pos2(1200.0, 700.0));
         let h = Hud::new(pane).expect("900 x 600 has room");
         assert!((h.compass.max.x - (1200.0 - 10.0)).abs() < 1e-6);
-        assert!((h.compass.min.y - 110.0).abs() < 1e-6, "the compass hugs the top");
+        assert!(
+            (h.compass.min.y - 110.0).abs() < 1e-6,
+            "the compass hugs the top"
+        );
         let bar = crate::egui_app::viewport_bar::bar_rect(pane);
-        assert!((bar.center().x - pane.center().x).abs() < 1e-3, "the ribbon is centred");
+        assert!(
+            (bar.center().x - pane.center().x).abs() < 1e-3,
+            "the ribbon is centred"
+        );
         // #5231: the pill rests on the hint line's row at the bottom edge.
         let rest = 700.0 - 6.0 - crate::egui_app::viewport_bar::HINT_ROW;
-        assert!((bar.max.y - rest).abs() < 1e-3, "the ribbon rests on the hint row at the bottom edge");
-        assert!(!h.compass.intersects(bar), "the compass and the ribbon never overlap");
+        assert!(
+            (bar.max.y - rest).abs() < 1e-3,
+            "the ribbon rests on the hint row at the bottom edge"
+        );
+        assert!(
+            !h.compass.intersects(bar),
+            "the compass and the ribbon never overlap"
+        );
         for kind in crate::egui_app::viewport_toolbar::default_bar() {
             let r = h.nav_rect(kind);
-            assert!(bar.contains(r.min) && bar.contains(r.max), "{kind:?} sits in the ribbon");
+            assert!(
+                bar.contains(r.min) && bar.contains(r.max),
+                "{kind:?} sits in the ribbon"
+            );
         }
-        assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(120.0, 800.0))).is_none());
-        assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 250.0))).is_none());
+        assert!(
+            Hud::new(egui::Rect::from_min_max(
+                egui::pos2(0.0, 0.0),
+                egui::pos2(120.0, 800.0)
+            ))
+            .is_none()
+        );
+        assert!(
+            Hud::new(egui::Rect::from_min_max(
+                egui::pos2(0.0, 0.0),
+                egui::pos2(800.0, 250.0)
+            ))
+            .is_none()
+        );
         let fits = viewport_hud::min_width();
-        assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(fits, 260.0))).is_some());
-        assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(fits - 1.0, 260.0))).is_none(), "the ribbon needs its width");
+        assert!(
+            Hud::new(egui::Rect::from_min_max(
+                egui::pos2(0.0, 0.0),
+                egui::pos2(fits, 260.0)
+            ))
+            .is_some()
+        );
+        assert!(
+            Hud::new(egui::Rect::from_min_max(
+                egui::pos2(0.0, 0.0),
+                egui::pos2(fits - 1.0, 260.0)
+            ))
+            .is_none(),
+            "the ribbon needs its width"
+        );
     }
 }
 
@@ -2081,7 +2660,10 @@ mod projection_tests {
     const ASPECT: f64 = 16.0 / 9.0;
 
     fn ortho() -> Camera {
-        Camera { projection: ProjectionMode::Orthographic, ..Camera::default() }
+        Camera {
+            projection: ProjectionMode::Orthographic,
+            ..Camera::default()
+        }
     }
 
     /// The column-major point (x, y, z, 1) through an mvp, returned as
@@ -2120,9 +2702,17 @@ mod projection_tests {
         // target, so an in-front-of-the-eye-plane near plane swallowed
         // the model whole. The near plane now reaches far behind it.
         // A point in front of the eye plane must clip inside.
-        let cam = Camera { projection: ProjectionMode::Orthographic, dist: 300.0, ..Camera::default() };
+        let cam = Camera {
+            projection: ProjectionMode::Orthographic,
+            dist: 300.0,
+            ..Camera::default()
+        };
         let eye = cam.eye();
-        let back = [cam.target[0] - eye[0], cam.target[1] - eye[1], cam.target[2] - eye[2]];
+        let back = [
+            cam.target[0] - eye[0],
+            cam.target[1] - eye[1],
+            cam.target[2] - eye[2],
+        ];
         let back_len = (back[0] * back[0] + back[1] * back[1] + back[2] * back[2]).sqrt();
         let point = [
             cam.target[0] + 150.0 * back[0] / back_len,
@@ -2131,7 +2721,10 @@ mod projection_tests {
         ];
         let m = cam.mvp(ASPECT);
         let z = z_ndc(&m, point);
-        assert!((0.0..=1.0).contains(&z), "the point in front of the eye plane must survive: z = {z}");
+        assert!(
+            (0.0..=1.0).contains(&z),
+            "the point in front of the eye plane must survive: z = {z}"
+        );
     }
 
     #[test]
@@ -2162,12 +2755,23 @@ mod projection_tests {
         };
         let near = -((cam.dist * 20.0).max(1000.0) - crate::viewport::ORTHO_EYE_DIST);
         let far = (cam.dist * 40.0).max(1000.0);
-        assert!((at(near) - 0.0).abs() < 1e-3, "the near plane sits at {}", at(near));
-        assert!((at(far) - 1.0).abs() < 1e-3, "the far plane sits at {}", at(far));
+        assert!(
+            (at(near) - 0.0).abs() < 1e-3,
+            "the near plane sits at {}",
+            at(near)
+        );
+        assert!(
+            (at(far) - 1.0).abs() < 1e-3,
+            "the far plane sits at {}",
+            at(far)
+        );
         let mut last = at(near);
         for d in [cam.dist, (near + far) / 2.0, far * 0.9] {
             let z = at(d);
-            assert!(z > 0.0 && z < 1.0, "depth at {d} mm is {z}, outside the clip volume");
+            assert!(
+                z > 0.0 && z < 1.0,
+                "depth at {d} mm is {z}, outside the clip volume"
+            );
             assert!(z > last, "depth at {d} mm is {z}, not deeper than {last}");
             last = z;
         }
@@ -2206,7 +2810,10 @@ mod projection_tests {
             o1[2] + d1[2] * cam.dist,
         ];
         let (x, y, w) = project(&cam.mvp(ASPECT), hit);
-        assert!((x - 0.4).abs() < 1e-3 && (y + 0.3).abs() < 1e-3, "cursor closure: {x}, {y}");
+        assert!(
+            (x - 0.4).abs() < 1e-3 && (y + 0.3).abs() < 1e-3,
+            "cursor closure: {x}, {y}"
+        );
         assert!((w - 1.0).abs() < 1e-3, "ortho clip.w is 1 everywhere");
     }
 
@@ -2223,7 +2830,8 @@ mod projection_tests {
             let near_end = project(&m, shifted(near_center, r, 0.5));
             let near_mid = project(&m, near_center);
             let far_w = ((far_end.0 - far_mid.0).powi(2) + (far_end.1 - far_mid.1).powi(2)).sqrt();
-            let near_w = ((near_end.0 - near_mid.0).powi(2) + (near_end.1 - near_mid.1).powi(2)).sqrt();
+            let near_w =
+                ((near_end.0 - near_mid.0).powi(2) + (near_end.1 - near_mid.1).powi(2)).sqrt();
             if cam.projection == ProjectionMode::Orthographic {
                 assert!(
                     (far_w - near_w).abs() < 1e-3 * far_w,
@@ -2233,7 +2841,10 @@ mod projection_tests {
                 assert!((far_mid.0 - near_mid.0).abs() < 1e-3);
                 assert!((far_mid.1 - near_mid.1).abs() < 1e-3);
             } else {
-                assert!(near_w > 1.1 * far_w, "perspective must shrink: {far_w} vs {near_w}");
+                assert!(
+                    near_w > 1.1 * far_w,
+                    "perspective must shrink: {far_w} vs {near_w}"
+                );
             }
         }
     }
@@ -2241,7 +2852,10 @@ mod projection_tests {
     #[test]
     fn the_mode_switch_never_jumps_the_framing_at_the_target_plane() {
         let o = ortho();
-        let p = Camera { projection: ProjectionMode::Perspective, ..o };
+        let p = Camera {
+            projection: ProjectionMode::Perspective,
+            ..o
+        };
         let mo = o.mvp(ASPECT);
         let mp = p.mvp(ASPECT);
         for (nx, ny) in [(-0.9, -0.9), (-0.3, 0.2), (0.0, 0.0), (0.6, 0.85)] {
@@ -2290,13 +2904,26 @@ mod projection_tests {
     fn camera_transforms_carry_the_projection_mode() {
         assert_eq!(Camera::default().projection, ProjectionMode::Perspective);
         let o = ortho();
-        assert_eq!(Camera::frame([1.0, 2.0, 3.0], 5.0).projection, ProjectionMode::Perspective);
-        assert_eq!(o.toward([1.0, 0.0, 0.0]).projection, ProjectionMode::Orthographic);
-        assert_eq!(o.oriented(0.3, 0.2).projection, ProjectionMode::Orthographic);
+        assert_eq!(
+            Camera::frame([1.0, 2.0, 3.0], 5.0).projection,
+            ProjectionMode::Perspective
+        );
+        assert_eq!(
+            o.toward([1.0, 0.0, 0.0]).projection,
+            ProjectionMode::Orthographic
+        );
+        assert_eq!(
+            o.oriented(0.3, 0.2).projection,
+            ProjectionMode::Orthographic
+        );
         let mut cam = o;
         cam.orbit(1.0, 1.0);
         cam.pan(1.0, 1.0);
         cam.zoom(1.0);
-        assert_eq!(cam.projection, ProjectionMode::Orthographic, "nav keeps the mode");
+        assert_eq!(
+            cam.projection,
+            ProjectionMode::Orthographic,
+            "nav keeps the mode"
+        );
     }
 }

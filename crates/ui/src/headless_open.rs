@@ -21,7 +21,10 @@ pub(crate) struct Opened {
 }
 
 fn label(path: &Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// Run `cmd` (from `launch_file::command`) on a new state, blocking until
@@ -48,14 +51,22 @@ pub(crate) fn open(cmd: CommandKind) -> Result<Opened, String> {
     // The link check then runs in the same settle and can replace the
     // "opened " status with the update line of a changed linked file.
     // That line is the import, not a failed open.
-    let opened = if project { state.project_path.is_some() } else { facets > 0 };
+    let opened = if project {
+        state.project_path.is_some()
+    } else {
+        facets > 0
+    };
     if !opened {
         return Err(format!("{name} did not open: {}", state.status));
     }
     state.pending.push_back(CommandKind::FrameAll);
     state.drain_actions();
     let said = format!("opened {name}: {} model(s), {facets} facets", models.len());
-    Ok(Opened { state, has_geometry: facets > 0, said })
+    Ok(Opened {
+        state,
+        has_geometry: facets > 0,
+        said,
+    })
 }
 
 #[cfg(test)]

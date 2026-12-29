@@ -55,7 +55,8 @@ impl State {
         match browser_files::offer(STOCK_NAME, &bytes, "application/octet-stream") {
             Ok(()) => {
                 self.clear_reason("Export");
-                *self.status = format!("machined stock: {n} facets saved as {STOCK_NAME} (downloaded)");
+                *self.status =
+                    format!("machined stock: {n} facets saved as {STOCK_NAME} (downloaded)");
             }
             Err(err) => self.fail("Export", "stock download failed", err.to_string()),
         }
@@ -69,9 +70,13 @@ impl State {
     fn stock_stl_bytes(&mut self) -> Result<(Vec<u8>, usize), String> {
         let fv = match &self.field_view {
             Some(Ok(fv)) if self.sim.is_none() => std::sync::Arc::clone(fv),
-            _ => std::sync::Arc::new(camcraft_app::stock_view::field_view(&self.world).map_err(|e| e.to_string())?),
+            _ => std::sync::Arc::new(
+                camcraft_app::stock_view::field_view(&self.world).map_err(|e| e.to_string())?,
+            ),
         };
-        self.stock_mesh.get(&fv).and_then(|m| camcraft_app::stock_export::file_bytes(&m))
+        self.stock_mesh
+            .get(&fv)
+            .and_then(|m| camcraft_app::stock_export::file_bytes(&m))
     }
 
     /// M7.2 D: extract the machined stock and write it as STL to `path`.

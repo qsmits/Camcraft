@@ -20,7 +20,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let question = held.question();
     let findings = held.findings();
-    let labels = super::kit_prompt::Labels { ok: "Switch", left: None, cancel: "Cancel" };
+    let labels = super::kit_prompt::Labels {
+        ok: "Switch",
+        left: None,
+        cancel: "Cancel",
+    };
     let header = if findings.is_empty() {
         ("help", "Switch machine mode", Tone::Info)
     } else {
@@ -38,11 +42,16 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                 super::kit_prompt::message(ui, line);
             }
             if !findings.is_empty() {
-                super::kit_prompt::message(ui, "The post refuses what does not fit. Undo restores the old machine.");
+                super::kit_prompt::message(
+                    ui,
+                    "The post refuses what does not fit. Undo restores the old machine.",
+                );
             }
         },
     );
     if let Some(action) = answer {
-        state.pending.push_back(CommandKind::ResolveMachineMode(action == Action::Ok));
+        state
+            .pending
+            .push_back(CommandKind::ResolveMachineMode(action == Action::Ok));
     }
 }

@@ -25,7 +25,12 @@ fn assert_example_program(name: &str) {
     let actual = std::fs::read_to_string(&output).expect("the CLI posted a program");
     let expected = std::fs::read_to_string(&golden)
         .unwrap_or_else(|e| panic!("{} must ship beside its project: {e}", golden.display()));
-    assert!(actual == expected, "{} is stale; compare {} and regenerate it", golden.display(), output.display());
+    assert!(
+        actual == expected,
+        "{} is stale; compare {} and regenerate it",
+        golden.display(),
+        output.display()
+    );
     std::fs::remove_file(output).expect("remove the generated program");
 }
 

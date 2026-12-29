@@ -81,7 +81,9 @@ impl RotaryAxisCache {
             let facets = model::facets_of(world, &entity)?;
             Some(Body {
                 facets: Arc::downgrade(&facets),
-                pose: setup_align::pose_in(world, &entity, setup).as_ref().map(pose_bits),
+                pose: setup_align::pose_in(world, &entity, setup)
+                    .as_ref()
+                    .map(pose_bits),
             })
         };
         let bodies = match &src {
@@ -142,7 +144,10 @@ mod tests {
         let world = camcraft_app::world::new_world();
         let params = crate::operations::quick_params(OpType::RotaryFlow as usize);
         let mut cache = RotaryAxisCache::default();
-        let pick = |entity: &str, chain| GeoSel { entity: entity.into(), feature: FeatureSel::Chain(chain) };
+        let pick = |entity: &str, chain| GeoSel {
+            entity: entity.into(),
+            feature: FeatureSel::Chain(chain),
+        };
         let src = SrcRef::Selection(vec![pick("first", 1), pick("second", 2), pick("first", 3)]);
 
         assert!(cache.read(&world, None, src.clone(), &params).is_none());

@@ -17,7 +17,7 @@ use crate::stock_sim::Dexel;
 /// floor rule.
 #[test]
 fn prior_material_top_reads_a_record_free_laid_bar_through_hole_as_air() {
-    use crate::stock_sim::{simulate, SimOp};
+    use crate::stock_sim::{SimOp, simulate};
 
     // A D40 bar laid along X (axis at z 0, z -20..20), a 118 degree drill of
     // D6.6 at y 15 with its point at z -18.3, fully through the bar.
@@ -36,7 +36,13 @@ fn prior_material_top_reads_a_record_free_laid_bar_through_hole_as_air() {
         rotary: None,
     };
     let drill_moves = [drill];
-    let ops = [SimOp { moves: &drill_moves, radius: 3.3, ball: false, cone: Some(cot_half_angle), corner: None }];
+    let ops = [SimOp {
+        moves: &drill_moves,
+        radius: 3.3,
+        ball: false,
+        cone: Some(cot_half_angle),
+        corner: None,
+    }];
     simulate(&mut dex, &ops).expect("the drill cuts the laid bar");
 
     let hole = Point2::new(30.0, 15.0);
@@ -44,7 +50,11 @@ fn prior_material_top_reads_a_record_free_laid_bar_through_hole_as_air() {
 
     // With the cut records kept, the exact read sees the open hole as air.
     let with_records = prior_material_top(&Columns::of_grid(&dex), hole, read_r, 1e-6);
-    assert_eq!(with_records, Some(f64::NEG_INFINITY), "the carried records read air at the through hole");
+    assert_eq!(
+        with_records,
+        Some(f64::NEG_INFINITY),
+        "the carried records read air at the through hole"
+    );
 
     // The same-setup prior drops the records (#8212). The tiles still carry
     // the cut, and the record-free read must still see the open hole as air,
@@ -73,7 +83,7 @@ fn prior_material_top_reads_a_record_free_laid_bar_through_hole_as_air() {
 /// does not read them.
 #[test]
 fn prior_material_top_over_the_exact_read_budget_keeps_the_conservative_column_tops() {
-    use crate::stock_sim::{simulate, SimOp};
+    use crate::stock_sim::{SimOp, simulate};
 
     // A D40 bar laid along X (axis z 0, underside -sqrt(400 - y*y)), cell
     // 0.1, with 273 D6.6 118-degree drills fully through it on a 21 x 13
@@ -103,7 +113,13 @@ fn prior_material_top_over_the_exact_read_budget_keeps_the_conservative_column_t
         }
         iy += 1;
     }
-    let ops = [SimOp { moves: &drills, radius: 3.3, ball: false, cone: Some(cot_half_angle), corner: None }];
+    let ops = [SimOp {
+        moves: &drills,
+        radius: 3.3,
+        ball: false,
+        cone: Some(cot_half_angle),
+        corner: None,
+    }];
     simulate(&mut dex, &ops).expect("the drills cut the laid bar");
 
     let q = Point2::new(30.0, 0.0);
@@ -120,7 +136,11 @@ fn prior_material_top_over_the_exact_read_budget_keeps_the_conservative_column_t
     // air and answers air; the column tops answer the recorded heights
     // below the underside. The prior must give the column tops here.
     let k = dex.col(q).expect("the centre column");
-    assert!(dex.top_at(k) < -20.0, "the centre column stands below the underside at y 0: {}", dex.top_at(k));
+    assert!(
+        dex.top_at(k) < -20.0,
+        "the centre column stands below the underside at y 0: {}",
+        dex.top_at(k)
+    );
     let cols = Columns::of_grid(&dex);
     let top = prior_material_top(&cols, q, 12.0, 1e-6);
     let hull = prior_surface(&cols, q, 12.0);
@@ -153,12 +173,25 @@ fn a_height_that_is_not_a_number_refuses_the_record_free_read() {
     let k = dex.col(q).expect("q stands on a column");
     // One column under the read disc carries a height that is not a number.
     dex.set(k + 1, f64::NAN);
-    assert!(dex.top_at(k + 1).is_nan(), "the fixture puts the NaN height in the tile");
+    assert!(
+        dex.top_at(k + 1).is_nan(),
+        "the fixture puts the NaN height in the tile"
+    );
     // The column-top law refuses on it (main's fallback answers no top):
-    assert!(prior_surface(&Columns::of_grid(&dex), q, 3.0).is_none(), "the column-top law refuses a NaN height");
+    assert!(
+        prior_surface(&Columns::of_grid(&dex), q, 3.0).is_none(),
+        "the column-top law refuses a NaN height"
+    );
     // The record-free read refuses too; it does not answer the columns
     // around the NaN:
-    assert_eq!(dex.record_free_top_in_disk(q, 3.0), None, "a NaN height refuses the record-free read");
+    assert_eq!(
+        dex.record_free_top_in_disk(q, 3.0),
+        None,
+        "a NaN height refuses the record-free read"
+    );
     // End to end the prior answers no stock top at all:
-    assert!(prior_material_top(&Columns::of_grid(&dex), q, 3.0, 1e-6).is_none(), "the prior refuses a NaN height end to end");
+    assert!(
+        prior_material_top(&Columns::of_grid(&dex), q, 3.0, 1e-6).is_none(),
+        "the prior refuses a NaN height end to end"
+    );
 }

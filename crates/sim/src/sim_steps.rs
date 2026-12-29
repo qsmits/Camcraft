@@ -43,10 +43,17 @@ impl OpStarts {
                 continue;
             }
             // Segment `i` starts where segment `i - 1` ends.
-            let start = if i == 0 { 0.0 } else { sc.cum.get(i - 1).copied().unwrap_or(0.0) };
+            let start = if i == 0 {
+                0.0
+            } else {
+                sc.cum.get(i - 1).copied().unwrap_or(0.0)
+            };
             starts.push((s.op, start));
         }
-        Self { starts, total: sc.total }
+        Self {
+            starts,
+            total: sc.total,
+        }
     }
 
     /// The starts: (index into [`Script::ops`], seconds).
@@ -76,7 +83,9 @@ impl OpStarts {
     pub fn prev(&self, t: f64) -> Option<f64> {
         let t = self.clamp(t);
         let i = self.starts.partition_point(|&(_, s)| s < t - SAME_T);
-        i.checked_sub(1).and_then(|k| self.starts.get(k)).map(|&(_, s)| s)
+        i.checked_sub(1)
+            .and_then(|k| self.starts.get(k))
+            .map(|&(_, s)| s)
     }
 
     /// The operation (index into [`Script::ops`]) that starts at `start`,
@@ -84,7 +93,10 @@ impl OpStarts {
     #[must_use]
     pub fn op_at(&self, start: f64) -> Option<usize> {
         let i = self.starts.partition_point(|&(_, s)| s < start - SAME_T);
-        self.starts.get(i).filter(|&&(_, s)| (s - start).abs() <= SAME_T).map(|&(op, _)| op)
+        self.starts
+            .get(i)
+            .filter(|&&(_, s)| (s - start).abs() <= SAME_T)
+            .map(|&(op, _)| op)
     }
 }
 

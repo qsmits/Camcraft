@@ -1,15 +1,15 @@
 //! Issue #2878: Fanuc G76 free-air start check in the meridian plane against the revolved part, remaining stock and prior turning ops - the rapid-infeed behaviour from public Fanuc lathe programming manuals read onto our own meridian outline; no vendor material consulted.
 
 use crate::cl::{MoveKind, ThreadCycle, Toolpath};
-use crate::turning::g76_clearance::{rectangle_clear, AheadCut, PilotCut};
+use crate::turning::g76_clearance::{AheadCut, PilotCut, rectangle_clear};
 use crate::turning::profile::Frame;
 use crate::turning::{cycle_infeed_band, part_band_clear};
 
+use super::OpParams;
 use super::drill_prior::PriorCell;
 use super::turning_credit::pilots;
 use super::turning_outline::Revolved;
-use super::turning_rapids::{faced_end, kerf_of, Meridian, SignedMeridian};
-use super::OpParams;
+use super::turning_rapids::{Meridian, SignedMeridian, faced_end, kerf_of};
 
 /// Refine every [`ThreadCycle::start_in_air`] flag on a generated Threading
 /// path against the revolved part, the setup's stock and every prior op's

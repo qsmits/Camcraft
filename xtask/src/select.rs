@@ -15,7 +15,10 @@ pub fn name_matches(name: &str, word: &str) -> bool {
     }
     match n.strip_prefix(&w) {
         Some("") => true,
-        Some(rest) => rest.chars().next().is_some_and(|c| !(c.is_alphanumeric() || c == '_')),
+        Some(rest) => rest
+            .chars()
+            .next()
+            .is_some_and(|c| !(c.is_alphanumeric() || c == '_')),
         None => false,
     }
 }
@@ -24,7 +27,9 @@ pub fn name_matches(name: &str, word: &str) -> bool {
 /// line of a step that a failed build stopped (#3601: it did not run, so a rerun must run it).
 pub fn log_failed(text: &str) -> bool {
     text.lines().any(|l| {
-        l.starts_with("test result: FAILED") || l.starts_with("error:") || l.starts_with(crate::build_stop::NOT_RUN)
+        l.starts_with("test result: FAILED")
+            || l.starts_with("error:")
+            || l.starts_with(crate::build_stop::NOT_RUN)
     })
 }
 
@@ -33,8 +38,12 @@ pub fn log_failed(text: &str) -> bool {
 pub fn failed_stems(logs: &[(String, String)]) -> Vec<String> {
     let mut out = Vec::new();
     for (file, text) in logs {
-        let Some(stem) = file.strip_suffix(".log") else { continue };
-        let Some((num, rest)) = stem.split_once('-') else { continue };
+        let Some(stem) = file.strip_suffix(".log") else {
+            continue;
+        };
+        let Some((num, rest)) = stem.split_once('-') else {
+            continue;
+        };
         if num.is_empty() || !num.chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
@@ -47,7 +56,8 @@ pub fn failed_stems(logs: &[(String, String)]) -> Vec<String> {
 
 /// The failed step stems of the run in `dir` (a `gate-logs/<tier>-<stamp>` directory).
 pub fn failed_in_dir(dir: &Path) -> Result<Vec<String>, String> {
-    let rd = std::fs::read_dir(dir).map_err(|e| format!("--failed: cannot read {}: {e}", dir.display()))?;
+    let rd = std::fs::read_dir(dir)
+        .map_err(|e| format!("--failed: cannot read {}: {e}", dir.display()))?;
     let mut logs = Vec::new();
     for e in rd.flatten() {
         let file = e.file_name().to_string_lossy().into_owned();
@@ -73,9 +83,16 @@ pub fn apply(mut plan: Plan, only: &[String], failed: Option<&[String]>) -> Resu
     plan.steps.retain(|s| {
         let by_only = only.is_empty() || only.iter().any(|w| name_matches(&s.name, w));
         let stem = log_name(0, &s.name);
-        let stem = stem.split_once('-').map(|x| x.1).unwrap_or("").trim_end_matches(".log");
+        let stem = stem
+            .split_once('-')
+            .map(|x| x.1)
+            .unwrap_or("")
+            .trim_end_matches(".log");
         // A red shard (`<step name> [k/n]`, #3431) selects its whole step: the plan has no shard yet.
-        let by_failed = failed.is_none_or(|f| f.iter().any(|x| x == stem || crate::shard::base_stem(x) == Some(stem)));
+        let by_failed = failed.is_none_or(|f| {
+            f.iter()
+                .any(|x| x == stem || crate::shard::base_stem(x) == Some(stem))
+        });
         by_only && by_failed
     });
     if plan.steps.is_empty() {
@@ -85,6 +102,11 @@ pub fn apply(mut plan: Plan, only: &[String], failed: Option<&[String]>) -> Resu
         ));
     }
     let names: Vec<&str> = plan.steps.iter().map(|s| s.name.as_str()).collect();
-    plan.notes.push(format!("selected {} of {} step(s): {}", names.len(), all.len(), names.join("; ")));
+    plan.notes.push(format!(
+        "selected {} of {} step(s): {}",
+        names.len(),
+        all.len(),
+        names.join("; ")
+    ));
     Ok(plan)
 }

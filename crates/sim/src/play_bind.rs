@@ -38,7 +38,12 @@ impl FieldPlay {
     }
 
     /// `play_precalc::begin` on this playback.
-    pub fn begin_precalc(&mut self, keys: usize, min_stride: usize, budget: usize) -> Result<(), String> {
+    pub fn begin_precalc(
+        &mut self,
+        keys: usize,
+        min_stride: usize,
+        budget: usize,
+    ) -> Result<(), String> {
         play_precalc::begin(self, keys, min_stride, budget)
     }
 

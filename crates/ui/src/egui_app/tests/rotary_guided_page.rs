@@ -46,7 +46,10 @@ fn twisted_bar() -> Vec<Triangle> {
             f.push(Triangle::new(p(i, j), p(i + 1, j + 1), p(i + 1, j)));
         }
     }
-    let (lo, hi) = (Point3::new(-HALF_L, 0.0, 0.0), Point3::new(HALF_L, 0.0, 0.0));
+    let (lo, hi) = (
+        Point3::new(-HALF_L, 0.0, 0.0),
+        Point3::new(HALF_L, 0.0, 0.0),
+    );
     for j in 0..6 {
         f.push(Triangle::new(lo, p(0, j + 1), p(0, j)));
         f.push(Triangle::new(hi, p(n, j), p(n, j + 1)));
@@ -59,17 +62,42 @@ fn twisted_bar() -> Vec<Triangle> {
 pub(super) fn opened_guided() -> State {
     let mut state = State::new();
     let w = &state.world;
-    state.history.execute(w, LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"));
-    let loc = Location { pos: Point3::new(-HALF_L, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
-    let stock = SetStock::new(w, StockShape::Cylinder { diameter: 12.4, height: 2.0 * HALF_L }, loc).expect("stock");
+    state.history.execute(
+        w,
+        LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"),
+    );
+    let loc = Location {
+        pos: Point3::new(-HALF_L, 0.0, 0.0),
+        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    };
+    let stock = SetStock::new(
+        w,
+        StockShape::Cylinder {
+            diameter: 12.4,
+            height: 2.0 * HALF_L,
+        },
+        loc,
+    )
+    .expect("stock");
     state.history.execute(w, stock);
-    let ball = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
-    state.history.execute(w, AddTool::new(w, "BN-0600", ball).expect("tool"));
-    state.history.execute(w, ImportModel::from_mesh("bar", Mesh::from_facets(twisted_bar())));
+    let ball = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("ball");
+    state
+        .history
+        .execute(w, AddTool::new(w, "BN-0600", ball).expect("tool"));
+    state.history.execute(
+        w,
+        ImportModel::from_mesh("bar", Mesh::from_facets(twisted_bar())),
+    );
     let params = quick_params(OpType::RotaryGuided as usize);
     let op = CreateOperation::new(w, "Op", "BN-0600", SrcRef::Stock, params).expect("operation");
     state.history.execute(w, op);
-    state.pending.push_back(CommandKind::Select(Some("Op".into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("Op".into())));
     state.drain_actions();
     state.ui_target = UiTarget::Operation("Op".into());
     state.sync_ops_ui();
@@ -92,7 +120,10 @@ fn corner(state: &State, k: usize) -> Vec<GeoSel> {
             let pts = feature::chain_points(&f, c);
             pts.len() >= 2 && pts.iter().all(on)
         })
-        .map(|c| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) })
+        .map(|c| GeoSel {
+            entity: "bar".into(),
+            feature: FeatureSel::Chain(c.id),
+        })
         .collect()
 }
 
@@ -127,20 +158,36 @@ fn live(state: &State) -> OpParams {
 fn the_guided_passes_tab_draws_its_rows_and_says_the_guides_steer() {
     let mut h = page(opened_guided());
     h.run();
-    for label in ["Stated rotation axis", super::super::off_tip::ROW, "Stepover", "Cusp height", "Axial window"] {
+    for label in [
+        "Stated rotation axis",
+        super::super::off_tip::ROW,
+        "Stepover",
+        "Cusp height",
+        "Axial window",
+    ] {
         h.get_by_role_and_label(Role::Label, label);
     }
     // The pose is radial on this kind: no lead or side tilt rows to set,
     // and the seed's shift is 0, so the choice reads Off (#8249).
     assert!(h.query_by_label("Tool lead angle").is_none(), "no lead row");
-    assert!(h.query_by_label("Lateral shift").is_none(), "Off: no shift row");
+    assert!(
+        h.query_by_label("Lateral shift").is_none(),
+        "Off: no shift row"
+    );
     assert!(h.query_by_label("Link style").is_none(), "Lift links only");
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    h.hover_at(h.get_by_role_and_label(Role::Label, "Cusp height").rect().center());
+    h.ctx
+        .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    h.hover_at(
+        h.get_by_role_and_label(Role::Label, "Cusp height")
+            .rect()
+            .center(),
+    );
     h.run_steps(2);
     let texts = painted_texts(&h);
     assert!(
-        texts.iter().any(|t| t.contains("the guides steer, they do not bound")),
+        texts
+            .iter()
+            .any(|t| t.contains("the guides steer, they do not bound")),
         "the steering hint is painted; painted: {texts:?}"
     );
 }
@@ -149,7 +196,11 @@ fn the_guided_passes_tab_draws_its_rows_and_says_the_guides_steer() {
 fn the_axial_window_arms_applies_and_undoes() {
     let mut h = page(opened_guided());
     h.run();
-    assert_eq!(window_of(&h.state().op_ui.params), None, "the seed has no window");
+    assert_eq!(
+        window_of(&h.state().op_ui.params),
+        None,
+        "the seed has no window"
+    );
     let row = h.get_by_role_and_label(Role::Label, "Axial window").rect();
     let toggle = h
         .query_all_by(|n| n.role() == Role::CheckBox)
@@ -157,17 +208,36 @@ fn the_axial_window_arms_applies_and_undoes() {
         .expect("the window group's checkbox");
     toggle.click();
     h.run_steps(2);
-    assert_eq!(window_of(&h.state().op_ui.params), Some([-10.0, 10.0]), "arming seeds the window");
+    assert_eq!(
+        window_of(&h.state().op_ui.params),
+        Some([-10.0, 10.0]),
+        "arming seeds the window"
+    );
     h.get_by_role_and_label(Role::Label, "From");
     h.get_by_role_and_label(Role::Label, "To");
-    assert_eq!(window_of(&live(h.state())), None, "a staged arm must not write the document");
+    assert_eq!(
+        window_of(&live(h.state())),
+        None,
+        "a staged arm must not write the document"
+    );
     h.get_by_label("Apply").click();
     h.run();
     h.state_mut().drain_actions();
-    assert_eq!(window_of(&live(h.state())), Some([-10.0, 10.0]), "Apply commits the window");
+    assert_eq!(
+        window_of(&live(h.state())),
+        Some([-10.0, 10.0]),
+        "Apply commits the window"
+    );
     let st = h.state_mut();
-    assert!(st.history.undo(&st.world), "Apply adds one undoable command");
-    assert_eq!(window_of(&live(h.state())), None, "one undo restores the whole bar");
+    assert!(
+        st.history.undo(&st.world),
+        "Apply adds one undoable command"
+    );
+    assert_eq!(
+        window_of(&live(h.state())),
+        None,
+        "one undo restores the whole bar"
+    );
 }
 
 /// The page with corners 0 and 3 picked as the viewport picks them
@@ -175,7 +245,10 @@ fn the_axial_window_arms_applies_and_undoes() {
 fn two_guides_on_geo() -> State {
     let mut state = opened_guided();
     let (a, b) = (corner(&state, 0), corner(&state, 3));
-    assert!(!a.is_empty() && !b.is_empty(), "corners 0 and 3 stand as chains");
+    assert!(
+        !a.is_empty() && !b.is_empty(),
+        "corners 0 and 3 stand as chains"
+    );
     for pick in a.into_iter().chain(b) {
         crate::interact::queue_feature_pick(&mut state, pick, true);
         state.drain_actions();
@@ -191,20 +264,34 @@ fn two_picked_guides_read_as_guide_1_and_2_and_the_op_generates() {
     h.run();
     let texts = painted_texts(&h);
     for want in ["Guide 1 ·", "Guide 2 ·"] {
-        assert!(texts.iter().any(|t| t.starts_with(want)), "{want} is painted: {texts:?}");
+        assert!(
+            texts.iter().any(|t| t.starts_with(want)),
+            "{want} is painted: {texts:?}"
+        );
     }
     let st = h.state_mut();
     assert!(matches!(live(st), OpParams::RotaryGuided { .. }));
-    st.pending.push_back(CommandKind::GenerateOperation("Op".into()));
+    st.pending
+        .push_back(CommandKind::GenerateOperation("Op".into()));
     st.settle();
     let e = model::find_by_name(&st.world, "Op").expect("the op");
     let tp = model::toolpath_of(&st.world, &e).unwrap_or_else(|| {
-        let why: Vec<String> = crate::egui_app::issues_card::rows::collect(st).into_iter().map(|r| r.cause).collect();
+        let why: Vec<String> = crate::egui_app::issues_card::rows::collect(st)
+            .into_iter()
+            .map(|r| r.cause)
+            .collect();
         panic!("the op generated: {why:?}")
     });
-    assert!(tp.path.moves.len() > 100, "the guided passes: {} moves", tp.path.moves.len());
     assert!(
-        tp.path.notes.iter().any(|n| n.contains("join into 2 guides")),
+        tp.path.moves.len() > 100,
+        "the guided passes: {} moves",
+        tp.path.moves.len()
+    );
+    assert!(
+        tp.path
+            .notes
+            .iter()
+            .any(|n| n.contains("join into 2 guides")),
         "the two picks are two guides: {:?}",
         tp.path.notes
     );
@@ -222,7 +309,10 @@ fn end_loops(state: &State) -> Vec<GeoSel> {
             let pts = feature::chain_points(&f, c);
             pts.len() >= 2 && pts.iter().all(|q| (q[0].abs() - HALF_L).abs() < 1e-6)
         })
-        .map(|c| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) })
+        .map(|c| GeoSel {
+            entity: "bar".into(),
+            feature: FeatureSel::Chain(c.id),
+        })
         .collect()
 }
 
@@ -255,11 +345,20 @@ fn the_guided_geometry_tab_says_what_a_guide_pick_is() {
     h.run();
     let line = h.get_by_role_and_label(Role::Label, PICK_LINE).rect();
     let select = h.get_by_label("Click selects:").rect();
-    assert!(line.bottom() <= select.top() + 1.0, "the line comes first in the Selection group");
-    for want in ["run along the part", "direction the passes go", "not an end loop or rim", "Rotary Flow takes those"] {
+    assert!(
+        line.bottom() <= select.top() + 1.0,
+        "the line comes first in the Selection group"
+    );
+    for want in [
+        "run along the part",
+        "direction the passes go",
+        "not an end loop or rim",
+        "Rotary Flow takes those",
+    ] {
         assert!(PICK_LINE.contains(want), "{want}");
     }
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    h.ctx
+        .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
     h.hover_at(line.center());
     h.run_steps(2);
     let texts = painted_texts(&h).join("\n");
@@ -274,7 +373,10 @@ fn the_guided_geometry_tab_says_what_a_guide_pick_is() {
         "import the model again",
     ] {
         assert!(tip.contains(want), "the tip says {want:?}: {tip}");
-        assert!(texts.contains(want), "the tip is painted on hover ({want:?}): {texts}");
+        assert!(
+            texts.contains(want),
+            "the tip is painted on hover ({want:?}): {texts}"
+        );
     }
 }
 
@@ -287,7 +389,10 @@ fn another_kind_s_geometry_tab_has_no_guide_pick_line() {
     let mut h = page(state);
     h.run();
     h.get_by_label("Click selects:");
-    assert!(h.query_by_label_contains("Pick the guides").is_none(), "no guide line off Rotary Guided");
+    assert!(
+        h.query_by_label_contains("Pick the guides").is_none(),
+        "no guide line off Rotary Guided"
+    );
 }
 
 /// #6462 review: a lead or lag stated by the project (refused at
@@ -312,15 +417,29 @@ fn a_stated_lead_shows_the_lead_and_lag_rows() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_6463_SHOTS_OUT"]
 fn render_rotary_guided_evidence_6463() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_6463_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_6463_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let tag = std::env::var("CAMCRAFT_6463_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
-    for (state, name) in [(two_guides_on_geo(), "geometry"), (opened_guided(), "passes")] {
+    for (state, name) in [
+        (two_guides_on_geo(), "geometry"),
+        (opened_guided(), "passes"),
+    ] {
         let mut h = Harness::builder()
             .with_size(Vec2::new(620.0, 900.0))
-            .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &super::super::theme::current()), state);
+            .build_ui_state(
+                |ui, st: &mut State| {
+                    super::super::pages::properties(ui, st, &super::super::theme::current())
+                },
+                state,
+            );
         h.run_steps(4);
-        h.render().expect("render").save(out.join(format!("{tag}-{name}.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{tag}-{name}.png")))
+            .expect("save image");
     }
 }
 
@@ -334,24 +453,41 @@ fn render_rotary_guided_evidence_6463() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7308_SHOTS_OUT"]
 fn render_guided_pick_line_evidence_7308() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_7308_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_7308_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let tag = std::env::var("CAMCRAFT_7308_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
         let mut sh = ShellUi::blank();
         sh.state = end_loops_on_geo();
-        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
-        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1366.0, 768.0))
+            .build_ui_state(frame, sh);
+        theme_set(
+            &mut h.state_mut().state.session_prefs,
+            &ThemeRef::Named(theme.to_owned()),
+        );
         crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Op".into()));
         h.state_mut().state.op_tab = super::super::op_tabs::SEC_GEO;
         h.run_steps(6);
-        h.render().expect("render").save(out.join(format!("{tag}_{theme}_geometry.png"))).expect("save image");
-        let line = h.query_by_label_contains("Pick the guides").map(|n| n.rect().center());
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{tag}_{theme}_geometry.png")))
+            .expect("save image");
+        let line = h
+            .query_by_label_contains("Pick the guides")
+            .map(|n| n.rect().center());
         if let Some(at) = line {
-            h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+            h.ctx
+                .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
             h.hover_at(at);
             h.run_steps(3);
-            h.render().expect("render").save(out.join(format!("{tag}_{theme}_tip.png"))).expect("save image");
+            h.render()
+                .expect("render")
+                .save(out.join(format!("{tag}_{theme}_tip.png")))
+                .expect("save image");
         }
     }
 }

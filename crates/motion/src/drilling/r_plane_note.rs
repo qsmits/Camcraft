@@ -28,7 +28,11 @@ pub fn r_plane_on_top_note(cycles: &[Cycle], tops: &[f64], unit: Unit) -> Option
     let mut first: Option<(&Cycle, f64)> = None;
     let mut has_tap = false;
     for (i, c) in cycles.iter().enumerate() {
-        let top = tops.get(i).copied().filter(|z| z.is_finite()).unwrap_or(c.entry_z);
+        let top = tops
+            .get(i)
+            .copied()
+            .filter(|z| z.is_finite())
+            .unwrap_or(c.entry_z);
         if !(c.r_z.is_finite() && top.is_finite()) {
             continue;
         }
@@ -59,7 +63,11 @@ pub fn r_plane_on_top_note(cycles: &[Cycle], tops: &[f64], unit: Unit) -> Option
             units::len(top, unit, 3)
         )
     };
-    let gap = if has_tap { "no approach gap or tap run-in" } else { "no approach gap" };
+    let gap = if has_tap {
+        "no approach gap or tap run-in"
+    } else {
+        "no approach gap"
+    };
     Some(format!(
         "{R_PLANE_ON_HOLE_TOP_NOTE} R plane Z {} {u} sits on {count} with {gap} - raise top_z (R plane) above the hole top",
         units::len(c.r_z, unit, 3)
@@ -80,14 +88,18 @@ mod tests {
             entry_z,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 0, deep: None,
+            first_move: 0,
+            deep: None,
         }
     }
 
     #[test]
     fn clear_r_plane_emits_no_note() {
         let cycles = [cycle(CycleKind::Drill, 10.0, 20.0, 22.0, 20.0)];
-        assert_eq!(r_plane_on_top_note(&cycles, &[20.0], Unit::Millimeters), None);
+        assert_eq!(
+            r_plane_on_top_note(&cycles, &[20.0], Unit::Millimeters),
+            None
+        );
     }
 
     #[test]
@@ -107,7 +119,8 @@ mod tests {
                 cycle(kind, 10.0, 10.0, 20.0, 20.0),
                 cycle(kind, 30.0, 10.0, 20.0, 20.0),
             ];
-            let note = r_plane_on_top_note(&cycles, &[20.0, 20.0], Unit::Millimeters).expect("note");
+            let note =
+                r_plane_on_top_note(&cycles, &[20.0, 20.0], Unit::Millimeters).expect("note");
             assert!(note.contains("2 holes"), "{kind:?}: {note}");
             assert!(note.contains("tap run-in"), "{kind:?}: {note}");
         }
@@ -129,12 +142,18 @@ mod tests {
         let cycles = [cycle(CycleKind::Drill, 25.4, 0.0, 25.4, 20.0)];
         let note = r_plane_on_top_note(&cycles, &[25.4], Unit::Inches).expect("note");
         assert!(note.contains("R plane Z 1.00000 in"), "{note}");
-        assert!(note.contains("hole at (1.00000, 0.00000) (top Z 1.00000 in)"), "{note}");
+        assert!(
+            note.contains("hole at (1.00000, 0.00000) (top Z 1.00000 in)"),
+            "{note}"
+        );
     }
 
     #[test]
     fn non_finite_heights_are_skipped_without_panicking() {
         let cycles = [cycle(CycleKind::Drill, 0.0, 0.0, f64::NAN, 20.0)];
-        assert_eq!(r_plane_on_top_note(&cycles, &[20.0], Unit::Millimeters), None);
+        assert_eq!(
+            r_plane_on_top_note(&cycles, &[20.0], Unit::Millimeters),
+            None
+        );
     }
 }

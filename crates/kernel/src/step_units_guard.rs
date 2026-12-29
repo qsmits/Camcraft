@@ -33,7 +33,10 @@ const UNIT_SHORT_NAMES: [(&str, &str); 4] = [
 pub(crate) fn expand_short_names(ex: &mut Exchange) {
     for entity in ex.entities.values_mut() {
         for record in &mut entity.records {
-            if let Some((_, long)) = UNIT_SHORT_NAMES.iter().find(|(short, _)| *short == record.name) {
+            if let Some((_, long)) = UNIT_SHORT_NAMES
+                .iter()
+                .find(|(short, _)| *short == record.name)
+            {
                 record.name = (*long).into();
             }
         }
@@ -55,7 +58,9 @@ pub(crate) fn check_angle_units(ex: &Exchange) -> Result<(), String> {
             let Some(unit) = ex.get(u) else { continue };
             if unit.has("PLANE_ANGLE_UNIT") {
                 if !angle_resolves(ex, u, unit, 0) {
-                    return Err(format!("plane angle unit #{u} cannot be converted to radians"));
+                    return Err(format!(
+                        "plane angle unit #{u} cannot be converted to radians"
+                    ));
                 }
             } else if !unit.has("LENGTH_UNIT") && measures_angle(ex, unit) {
                 return Err(format!(
@@ -69,7 +74,9 @@ pub(crate) fn check_angle_units(ex: &Exchange) -> Result<(), String> {
 }
 
 fn si_name(unit: &Entity) -> Option<&str> {
-    unit.record("SI_UNIT").and_then(|si| si.get(1)).and_then(Param::as_enum)
+    unit.record("SI_UNIT")
+        .and_then(|si| si.get(1))
+        .and_then(Param::as_enum)
 }
 
 /// The unit that a conversion-based unit is a multiple of.
@@ -102,10 +109,16 @@ fn angle_resolves(ex: &Exchange, id: u64, unit: &Entity, depth: usize) -> bool {
 /// a conversion whose measure is a plane angle or whose base unit is one.
 fn measures_angle(ex: &Exchange, unit: &Entity) -> bool {
     if si_name(unit) == Some("RADIAN") {
-        let prefixed = unit.record("SI_UNIT").and_then(|si| si.first()).and_then(Param::as_enum).is_some();
+        let prefixed = unit
+            .record("SI_UNIT")
+            .and_then(|si| si.first())
+            .and_then(Param::as_enum)
+            .is_some();
         return prefixed;
     }
-    let Some(cb) = unit.record("CONVERSION_BASED_UNIT") else { return false };
+    let Some(cb) = unit.record("CONVERSION_BASED_UNIT") else {
+        return false;
+    };
     let measure = cb.get(1).and_then(Param::as_ref_id).and_then(|m| ex.get(m));
     if measure.is_some_and(|m| m.has("PLANE_ANGLE_MEASURE_WITH_UNIT")) {
         return true;
@@ -153,17 +166,26 @@ impl UnlistedAngles {
             }
         }
         for &id in &ids {
-            if !ex.get(id).is_some_and(|e| topology::is_solid_item(e.name())) {
+            if !ex
+                .get(id)
+                .is_some_and(|e| topology::is_solid_item(e.name()))
+            {
                 continue;
             }
-            let Some(ctx) = context_of.get(&id).copied() else { continue };
+            let Some(ctx) = context_of.get(&id).copied() else {
+                continue;
+            };
             for piece in topology::items(ex, id) {
                 if piece != id {
                     context_of.insert(piece, ctx);
                 }
             }
         }
-        UnlistedAngles { unit, context_of, stating }
+        UnlistedAngles {
+            unit,
+            context_of,
+            stating,
+        }
     }
 
     /// `Some(reason)`: item `item` has no unit context, or its context
@@ -199,7 +221,10 @@ fn states_angle(ex: &Exchange, e: &Entity) -> bool {
 
 /// The first plane angle unit of unit context `e` that is not the radian.
 fn non_radian_unit(ex: &Exchange, e: &Entity) -> Option<u64> {
-    let list = e.record("GLOBAL_UNIT_ASSIGNED_CONTEXT")?.first()?.as_list()?;
+    let list = e
+        .record("GLOBAL_UNIT_ASSIGNED_CONTEXT")?
+        .first()?
+        .as_list()?;
     list.iter().filter_map(Param::as_ref_id).find(|&u| {
         ex.get(u).is_some_and(|unit| unit.has("PLANE_ANGLE_UNIT"))
             && !matches!(units::unit_factor(ex, u), Some((UnitKind::Angle, f)) if (f - 1.0).abs() <= 1e-12)
@@ -221,7 +246,12 @@ fn representation(e: &Entity) -> Option<(Vec<u64>, Option<u64>)> {
     } else {
         return None;
     };
-    let items = p.get(1)?.as_list()?.iter().filter_map(Param::as_ref_id).collect();
+    let items = p
+        .get(1)?
+        .as_list()?
+        .iter()
+        .filter_map(Param::as_ref_id)
+        .collect();
     Some((items, p.get(2).and_then(Param::as_ref_id)))
 }
 
@@ -241,8 +271,15 @@ mod tests {
     #[test]
     fn short_name_context_reads_degrees_and_uncertainty() {
         let c = units::context(&expanded(CONE), 11);
-        assert!((c.units.ang - 1.0_f64.to_radians()).abs() < 1e-15, "degrees expected: {c:?}");
-        assert_eq!(c.uncertainty, Some(2.5e-6), "the GC uncertainty must be read: {c:?}");
+        assert!(
+            (c.units.ang - 1.0_f64.to_radians()).abs() < 1e-15,
+            "degrees expected: {c:?}"
+        );
+        assert_eq!(
+            c.uncertainty,
+            Some(2.5e-6),
+            "the GC uncertainty must be read: {c:?}"
+        );
     }
 
     #[test]
@@ -253,7 +290,8 @@ mod tests {
     #[test]
     fn angle_unit_on_a_steradian_is_refused() {
         let text = CONE.replace("PLANUN() SUNT($,.RADIAN.)", "PLANUN() SUNT($,.STERADIAN.)");
-        let err = check_angle_units(&expanded(&text)).expect_err("a degree of a steradian must be refused");
+        let err = check_angle_units(&expanded(&text))
+            .expect_err("a degree of a steradian must be refused");
         assert!(err.contains("#13"), "{err}");
     }
 }

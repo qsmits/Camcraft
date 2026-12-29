@@ -29,7 +29,10 @@ fn found(state: &State) -> Found {
     let key = (state.history.identity(), state.doc_version);
     let read = || {
         let _span = crate::frame_cost::span("issues_gap_rows");
-        let gaps = fixture_stack::gaps(&state.world).into_iter().filter(|g| !g.confirmed).collect::<Vec<_>>();
+        let gaps = fixture_stack::gaps(&state.world)
+            .into_iter()
+            .filter(|g| !g.confirmed)
+            .collect::<Vec<_>>();
         let unjudged = fixture_stack::unjudged(&state.world);
         Arc::new((gaps, unjudged))
     };
@@ -72,10 +75,18 @@ pub(crate) fn judged(state: &State, row: CheckRow) -> CheckRow {
     }
     let f = found(state);
     if let Some(g) = f.0.first() {
-        return CheckRow { verdict: Verdict::Failed, cause: format!("{}.", g.text()), ..row };
+        return CheckRow {
+            verdict: Verdict::Failed,
+            cause: format!("{}.", g.text()),
+            ..row
+        };
     }
     if let Some(u) = f.1.first() {
-        return CheckRow { verdict: Verdict::Failed, cause: format!("{}.", u.text()), ..row };
+        return CheckRow {
+            verdict: Verdict::Failed,
+            cause: format!("{}.", u.text()),
+            ..row
+        };
     }
     row
 }

@@ -54,28 +54,53 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     let ahead = edited && crate::feedback::apply_refusal(params, &state.op_ui.params).is_some();
     if ahead && state.error_for(ErrorScope::Operation).is_none() {
         // Enabled, but the door will refuse: a safety line, not help.
-        ui.colored_label(text_inks(ui, &state.session_prefs).warn, crate::feedback::APPLY_REFUSED);
+        ui.colored_label(
+            text_inks(ui, &state.session_prefs).warn,
+            crate::feedback::APPLY_REFUSED,
+        );
     }
     inspection(ui, state, target, live, edited);
     let generate = "Compute the toolpath (applies the edits first)";
     let apply = format!("Apply the edits of this page ({} undoes)", chord("Z"));
     let picked = super::super::layout::pane_row(ui, |ui| {
-        let row = egui::vec2(ui.available_width(), solidcraft_ui_kit::row_height().max(ui.spacing().interact_size.y));
+        let row = egui::vec2(
+            ui.available_width(),
+            solidcraft_ui_kit::row_height().max(ui.spacing().interact_size.y),
+        );
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         ui.allocate_ui_with_layout(row, layout, |ui| {
             let mut picked = None;
-            if kit_primary(ui, true, super::GENERATE).on_hover_text(generate).clicked() {
+            if kit_primary(ui, true, super::GENERATE)
+                .on_hover_text(generate)
+                .clicked()
+            {
                 picked = Some(Verb::Generate);
             }
             // A number in the field that is being typed is an edit too.
             let on = edited || super::super::fields::numeric::editing(ui);
-            let dark = crate::feedback::apply_hint(params, &state.op_ui.params, true).unwrap_or_default();
-            let hint = if ahead { crate::feedback::APPLY_REFUSED } else { apply.as_str() };
-            if kit_button(ui, on, false, "Apply").on_hover_text(hint).on_disabled_hover_text(dark).clicked() {
+            let dark =
+                crate::feedback::apply_hint(params, &state.op_ui.params, true).unwrap_or_default();
+            let hint = if ahead {
+                crate::feedback::APPLY_REFUSED
+            } else {
+                apply.as_str()
+            };
+            if kit_button(ui, on, false, "Apply")
+                .on_hover_text(hint)
+                .on_disabled_hover_text(dark)
+                .clicked()
+            {
                 picked = Some(Verb::Apply);
             }
-            let close = if edited { "Apply the edits and close this page" } else { "Close this page" };
-            if kit_button(ui, true, false, "Close").on_hover_text(close).clicked() {
+            let close = if edited {
+                "Apply the edits and close this page"
+            } else {
+                "Close this page"
+            };
+            if kit_button(ui, true, false, "Close")
+                .on_hover_text(close)
+                .clicked()
+            {
                 picked = Some(Verb::Close);
             }
             // D34: the quiet line beside the buttons, only when it says something.
@@ -118,10 +143,15 @@ fn refusal(ui: &mut Ui, state: &mut State, target: &str) {
     let stored = model::find_by_name(&state.world, target)
         .is_some_and(|e| OperationState::read(state, &e).path == Word::Failed);
     let msg = state.error_for(ErrorScope::Operation).map(str::to_owned);
-    let told_in_issues = stored && msg.as_deref().is_some_and(|m| m.starts_with(crate::gen_worker::GENERATE_FAILED));
+    let told_in_issues = stored
+        && msg
+            .as_deref()
+            .is_some_and(|m| m.starts_with(crate::gen_worker::GENERATE_FAILED));
     if told_in_issues {
         if let Some(p) = state.refusal_focus() {
-            let text = egui::RichText::new("Show where it failed").color(inks.error).underline();
+            let text = egui::RichText::new("Show where it failed")
+                .color(inks.error)
+                .underline();
             let r = super::super::error_text::error_rich(ui, text, "Show where it failed", true);
             if r.on_hover_text(REFUSAL_LINK_HINT).clicked() {
                 crate::actions::frame_at(state, p);
@@ -141,19 +171,34 @@ fn refusal(ui: &mut Ui, state: &mut State, target: &str) {
 }
 
 /// Agie-only: an inspection source on a setup that mounts the Agie machine.
-fn inspection(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, edited: bool) {
+fn inspection(
+    ui: &mut Ui,
+    state: &mut State,
+    target: &str,
+    live: Option<&Operation>,
+    edited: bool,
+) {
     let live_inspection = live.filter(|op| {
-        operation::has_agie_inspection_source(op) && super::super::agie_inspection::agie_mounted(&state.world, op.setup.as_deref())
+        operation::has_agie_inspection_source(op)
+            && super::super::agie_inspection::agie_mounted(&state.world, op.setup.as_deref())
     });
     let Some(op) = live_inspection else { return };
     if matches!(&op.params, operation::OpParams::WireContour(w) if w.condition.is_empty()) {
-        super::super::layout::hint(ui, "Nominal inspection only. No machining condition is assigned.");
+        super::super::layout::hint(
+            ui,
+            "Nominal inspection only. No machining condition is assigned.",
+        );
     }
     let export = CommandKind::ExportAgieInspection(target.to_owned());
-    let why_not = state.browser_refusal_of(&export).or_else(|| edited.then_some("Apply the changes before exporting"));
+    let why_not = state
+        .browser_refusal_of(&export)
+        .or_else(|| edited.then_some("Apply the changes before exporting"));
     let hint = "Nominal inspection only. Physical stock XY is unknown. The native piece uses zero length, width and working steps.";
-    let r = kit_button(ui, why_not.is_none(), false, "Export Agie inspection setup").on_hover_text(hint);
-    if r.on_disabled_hover_text(why_not.unwrap_or_default()).clicked() {
+    let r = kit_button(ui, why_not.is_none(), false, "Export Agie inspection setup")
+        .on_hover_text(hint);
+    if r.on_disabled_hover_text(why_not.unwrap_or_default())
+        .clicked()
+    {
         state.pending.push_back(export);
     }
 }

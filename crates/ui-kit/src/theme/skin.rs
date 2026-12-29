@@ -46,10 +46,18 @@ pub fn light_text_inks(v: &mut egui::Visuals, ink: Color32) {
 const fn mix(a: Color32, b: Color32, num: u16) -> Color32 {
     const fn ch(x: u8, y: u8, n: u16) -> u8 {
         let (x, y) = (x as u16, y as u16);
-        let v = if y >= x { x + (y - x) * n / 256 } else { x - (x - y) * n / 256 };
+        let v = if y >= x {
+            x + (y - x) * n / 256
+        } else {
+            x - (x - y) * n / 256
+        };
         v as u8
     }
-    Color32::from_rgb(ch(a.r(), b.r(), num), ch(a.g(), b.g(), num), ch(a.b(), b.b(), num))
+    Color32::from_rgb(
+        ch(a.r(), b.r(), num),
+        ch(a.g(), b.g(), num),
+        ch(a.b(), b.b(), num),
+    )
 }
 
 /// The ribbon geometry of the built-in tables: the SolidCraft kit ribbon's
@@ -77,7 +85,11 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.text_faint = mix(sc.text_dim, sc.panel, 80);
     t.border = sc.border;
     t.accent = sc.accent;
-    t.accent_hover = if dark { mix(sc.accent, Color32::WHITE, 48) } else { mix(sc.accent, Color32::BLACK, 40) };
+    t.accent_hover = if dark {
+        mix(sc.accent, Color32::WHITE, 48)
+    } else {
+        mix(sc.accent, Color32::BLACK, 40)
+    };
     t.field_bg = sc.control_fill;
     t.field_hover = sc.hover;
     t.field_active = sc.accent_soft;
@@ -141,7 +153,11 @@ impl Tokens {
 #[must_use]
 pub fn on_accent(t: &Tokens) -> Color32 {
     if t.is_built_in() {
-        let sc = if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() };
+        let sc = if crate::contrast::light_ground(t.ink) {
+            Sc::light()
+        } else {
+            Sc::dark()
+        };
         sc.on_accent
     } else {
         crate::contrast::on_fill(t.accent)
@@ -165,7 +181,11 @@ pub struct WindowChrome {
 #[must_use]
 pub fn solidcraft_palette(t: &Tokens) -> Option<Sc> {
     if t.is_built_in() {
-        Some(if crate::contrast::light_ground(t.ink) { Sc::light() } else { Sc::dark() })
+        Some(if crate::contrast::light_ground(t.ink) {
+            Sc::light()
+        } else {
+            Sc::dark()
+        })
     } else {
         crate::theme_files::kit_palette_of(t)
     }
@@ -182,7 +202,11 @@ pub fn window_chrome(t: &Tokens) -> Option<WindowChrome> {
         spread: 0,
         color: sc.app_bar.gamma_multiply(0.18),
     };
-    Some(WindowChrome { stroke: sc.primary_border(sc.dialog_border), window_shadow: sc.shell_shadow(), popup_shadow: menu })
+    Some(WindowChrome {
+        stroke: sc.primary_border(sc.dialog_border),
+        window_shadow: sc.shell_shadow(),
+        popup_shadow: menu,
+    })
 }
 
 /// The application bar's inks (SolidCraft's dark top bar, in both themes).
@@ -201,9 +225,19 @@ pub struct AppBar {
 #[must_use]
 pub fn app_bar(t: &Tokens) -> AppBar {
     if let Some(sc) = solidcraft_palette(t) {
-        AppBar { fill: sc.app_bar, text: sc.app_bar_text, hover: sc.app_bar_hover, open: sc.app_bar_tab_active }
+        AppBar {
+            fill: sc.app_bar,
+            text: sc.app_bar_text,
+            hover: sc.app_bar_hover,
+            open: sc.app_bar_tab_active,
+        }
     } else {
-        AppBar { fill: t.strip_fill(), text: t.text, hover: t.field_hover, open: t.field_active }
+        AppBar {
+            fill: t.strip_fill(),
+            text: t.text,
+            hover: t.field_hover,
+            open: t.field_active,
+        }
     }
 }
 
@@ -285,7 +319,10 @@ mod tests {
 
     #[test]
     fn the_cam_groups_and_the_dense_geometry_stay_camcraft_s() {
-        for (t, c) in [(Tokens::DARK, Tokens::CLASSIC_DARK), (Tokens::LIGHT, Tokens::CLASSIC_LIGHT)] {
+        for (t, c) in [
+            (Tokens::DARK, Tokens::CLASSIC_DARK),
+            (Tokens::LIGHT, Tokens::CLASSIC_LIGHT),
+        ] {
             assert_eq!(t.tool_ground, c.tool_ground);
             assert_eq!(t.cube_label, c.cube_label);
             assert_eq!(t.overlay_panel, c.overlay_panel);
@@ -317,7 +354,10 @@ mod tests {
         // (#5546: the labels are 12.5 to 13 point, not large text).
         for t in [Tokens::DARK, Tokens::LIGHT] {
             let r = crate::contrast::ratio(on_accent(&t), t.accent_fill());
-            assert!(r >= crate::contrast::BODY, "text on the accent fill reads {r:.2}:1");
+            assert!(
+                r >= crate::contrast::BODY,
+                "text on the accent fill reads {r:.2}:1"
+            );
         }
         // A theme file: the better of white and black, the body tier.
         for base in [Tokens::DARK, Tokens::LIGHT] {

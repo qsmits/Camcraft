@@ -59,10 +59,21 @@ impl MissedZone<'_> {
 /// no metal stands above the tip. An arc move is not the plunge law's
 /// shape: a full-turn helix ends at the XY it started from, so the
 /// acquittal does not re-read it (#7469 review).
-pub fn acquit_center_cut_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, zone: Option<MissedZone<'_>>, warns: &mut Vec<Warning>) {
+pub fn acquit_center_cut_by_prior(
+    path: &Toolpath,
+    prior: &Columns<'_>,
+    tool_r: f64,
+    z_tol: f64,
+    zone: Option<MissedZone<'_>>,
+    warns: &mut Vec<Warning>,
+) {
     warns.retain(|w| {
-        let Warning::CenterCutPlunge { at } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::CenterCutPlunge { at } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
         // The arc check: a full-turn helix ends at the XY it started
         // from, so its endpoints read as an axial descent; the plunge

@@ -105,7 +105,12 @@ pub fn lay_on_plane(world: &World, picks: &[GeoSel], lay: PlaneLay) -> Result<Lo
 /// on the part as `setup` holds it NOW, composed onto that alignment (one
 /// more move, not a fresh start from the import pose). The same pick
 /// again is a zero step and gives back the held alignment exactly.
-pub fn lay_on_plane_in(world: &World, setup: &str, picks: &[GeoSel], lay: PlaneLay) -> Result<Location, String> {
+pub fn lay_on_plane_in(
+    world: &World,
+    setup: &str,
+    picks: &[GeoSel],
+    lay: PlaneLay,
+) -> Result<Location, String> {
     let held = setup_align::stored(world, setup).unwrap_or_default();
     let step = lay_datum(world, &datum_of(world, picks)?.through(held), lay, held)?;
     Ok(onto_held(step, held))
@@ -117,7 +122,11 @@ pub fn lay_on_plane_in(world: &World, setup: &str, picks: &[GeoSel], lay: PlaneL
 /// still reads for a re-applied pick.
 pub(super) fn onto_held(step: Location, held: Location) -> Location {
     let still = |v: f64| v.abs() <= STILL_MM;
-    if setup_align::is_identity_rot(step.rot) && still(step.pos.x) && still(step.pos.y) && still(step.pos.z) {
+    if setup_align::is_identity_rot(step.rot)
+        && still(step.pos.x)
+        && still(step.pos.y)
+        && still(step.pos.z)
+    {
         return held;
     }
     setup_align::compose(step, held)
@@ -131,7 +140,10 @@ impl Datum {
     pub(super) fn through(&self, held: Location) -> Datum {
         let n = quat_rotate_point(held.rot, p3(self.normal));
         let a = transform_point(p3(self.anchor), held.pos, held.rot);
-        Datum { normal: [n.x, n.y, n.z], anchor: [a.x, a.y, a.z] }
+        Datum {
+            normal: [n.x, n.y, n.z],
+            anchor: [a.x, a.y, a.z],
+        }
     }
 }
 
@@ -141,9 +153,15 @@ impl Datum {
 /// modes cannot disagree on the same plane. `datum` and the result are in
 /// the frame `held` puts the part in (#738): the centre is the parts'
 /// bounds centre as held there.
-pub(super) fn lay_datum(world: &World, datum: &Datum, lay: PlaneLay, held: Location) -> Result<Location, String> {
+pub(super) fn lay_datum(
+    world: &World,
+    datum: &Datum,
+    lay: PlaneLay,
+    held: Location,
+) -> Result<Location, String> {
     let t3 = target_normal(lay);
-    let rot = shortest_arc(datum.normal, t3, lay.plane).ok_or("the picks do not make a usable turn - re-pick them")?;
+    let rot = shortest_arc(datum.normal, t3, lay.plane)
+        .ok_or("the picks do not make a usable turn - re-pick them")?;
     // Prove the landing: a turn that misses the axis is refused, never
     // stored as a subtly tilted part.
     // The sine of the miss (the cross product), not a cosine: cos(1e-9)
@@ -153,7 +171,8 @@ pub(super) fn lay_datum(world: &World, datum: &Datum, lay: PlaneLay, held: Locat
     if !(dot(landed, t3) > 0.0 && norm(cross(landed, t3)) <= LAND_TOL_RAD) {
         return Err("the picks do not make a usable turn - re-pick them".into());
     }
-    let c = crate::setup_turn::held_centre(world, held).ok_or("there is no part to align - import a model first")?;
+    let c = crate::setup_turn::held_centre(world, held)
+        .ok_or("there is no part to align - import a model first")?;
     let rc = quat_rotate_point(rot, c);
     let mut pos = Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z);
     if lay.place {
@@ -164,7 +183,10 @@ pub(super) fn lay_datum(world: &World, datum: &Datum, lay: PlaneLay, held: Locat
             _ => pos.z -= a.z,
         }
     }
-    let finite = [pos.x, pos.y, pos.z].iter().chain(&rot).all(|v| v.is_finite());
+    let finite = [pos.x, pos.y, pos.z]
+        .iter()
+        .chain(&rot)
+        .all(|v| v.is_finite());
     if !finite {
         return Err("the picks do not make a finite turn - re-pick them".into());
     }
@@ -178,7 +200,10 @@ pub(super) fn datum_of(world: &World, picks: &[GeoSel]) -> Result<Datum, String>
     for g in picks {
         let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
         if !setup_align::is_part(world, &e) {
-            return Err(format!("'{}' is not the part - pick a face of the model", g.entity));
+            return Err(format!(
+                "'{}' is not the part - pick a face of the model",
+                g.entity
+            ));
         }
         match &g.feature {
             FeatureSel::Face(_) => faces.push(g),
@@ -190,13 +215,22 @@ pub(super) fn datum_of(world: &World, picks: &[GeoSel]) -> Result<Datum, String>
                 ));
             }
             FeatureSel::Patch(_) => {
-                return Err(format!("{} is curved - pick a flat face", super::geo_label(world, g)));
+                return Err(format!(
+                    "{} is curved - pick a flat face",
+                    super::geo_label(world, g)
+                ));
             }
             FeatureSel::Vertex(_) => {
-                return Err(format!("{} is a vertex - pick a flat face", super::geo_label(world, g)));
+                return Err(format!(
+                    "{} is a vertex - pick a flat face",
+                    super::geo_label(world, g)
+                ));
             }
             FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-                return Err(format!("{} is a DXF sketch pick - pick a flat face", super::geo_label(world, g)));
+                return Err(format!(
+                    "{} is a DXF sketch pick - pick a flat face",
+                    super::geo_label(world, g)
+                ));
             }
         }
     }
@@ -207,16 +241,29 @@ pub(super) fn datum_of(world: &World, picks: &[GeoSel]) -> Result<Datum, String>
 }
 
 fn face_datum(world: &World, g: &GeoSel) -> Result<Datum, String> {
-    let FeatureSel::Face(fid) = g.feature else { return Err(gone(world, g)) };
+    let FeatureSel::Face(fid) = g.feature else {
+        return Err(gone(world, g));
+    };
     let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
     let features = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
     let tris = model::facets_of(world, &e).ok_or_else(|| gone(world, g))?;
-    let f = features.faces.iter().find(|f| f.id == fid).ok_or_else(|| gone(world, g))?;
+    let f = features
+        .faces
+        .iter()
+        .find(|f| f.id == fid)
+        .ok_or_else(|| gone(world, g))?;
     if f.kind == FaceKind::Degenerate {
-        return Err(format!("{} is degenerate (no usable plane) - pick another face", super::geo_label(world, g)));
+        return Err(format!(
+            "{} is degenerate (no usable plane) - pick another face",
+            super::geo_label(world, g)
+        ));
     }
-    let normal = outward_normal(world, g, model::transform_of)?
-        .ok_or_else(|| format!("{} is not flat - pick a flat face", super::geo_label(world, g)))?;
+    let normal = outward_normal(world, g, model::transform_of)?.ok_or_else(|| {
+        format!(
+            "{} is not flat - pick a flat face",
+            super::geo_label(world, g)
+        )
+    })?;
     let loc = model::transform_of(world, &e).unwrap_or_default();
     // Area-weighted centroid, placed: the point that goes to the level.
     let (mut area, mut sum) = (0.0_f64, [0.0_f64; 3]);
@@ -226,16 +273,26 @@ fn face_datum(world: &World, g: &GeoSel) -> Result<Datum, String> {
         if !a.is_finite() {
             continue;
         }
-        let m = [(t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0];
+        let m = [
+            (t.a.x + t.b.x + t.c.x) / 3.0,
+            (t.a.y + t.b.y + t.c.y) / 3.0,
+            (t.a.z + t.b.z + t.c.z) / 3.0,
+        ];
         area += a;
         sum = [sum[0] + a * m[0], sum[1] + a * m[1], sum[2] + a * m[2]];
     }
     if area.is_nan() || area <= MIN_FACE_AREA_MM2 {
-        return Err(format!("{} has no area - pick a face with a surface", super::geo_label(world, g)));
+        return Err(format!(
+            "{} has no area - pick a face with a surface",
+            super::geo_label(world, g)
+        ));
     }
     let local = Point3::new(sum[0] / area, sum[1] / area, sum[2] / area);
     let w = transform_point(local, loc.pos, loc.rot);
-    Ok(Datum { normal, anchor: [w.x, w.y, w.z] })
+    Ok(Datum {
+        normal,
+        anchor: [w.x, w.y, w.z],
+    })
 }
 
 /// Which way the picks' outside faces before Apply, in plain words, e.g.

@@ -9,7 +9,7 @@ use camcraft_app::document_copy::Staged;
 use camcraft_app::{posting, project};
 use flecs_ecs::prelude::World;
 
-use super::support::{open, repo, Folder};
+use super::support::{Folder, open, repo};
 
 fn ms(since: Instant) -> f64 {
     since.elapsed().as_secs_f64() * 1000.0
@@ -32,24 +32,42 @@ fn median(runs: usize, mut f: impl FnMut()) -> f64 {
 fn rss_kb() -> u64 {
     if let Ok(text) = std::fs::read_to_string("/proc/self/status") {
         let line = text.lines().find(|l| l.starts_with("VmRSS:"));
-        return line.and_then(|l| l.split_whitespace().nth(1)).and_then(|n| n.parse().ok()).unwrap_or(0);
+        return line
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
     }
-    let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output();
-    out.ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(0)
+    let out = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .output();
+    out.ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
+        .unwrap_or(0)
 }
 
 /// Every catalog case, the first-* examples and the guide-* examples.
 fn projects() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     let root = repo("examples/catalog");
-    for family in std::fs::read_dir(&root).expect("catalog").flatten().filter(|e| e.path().is_dir()) {
-        for case in std::fs::read_dir(family.path()).expect("family").flatten().filter(|e| e.path().is_dir()) {
+    for family in std::fs::read_dir(&root)
+        .expect("catalog")
+        .flatten()
+        .filter(|e| e.path().is_dir())
+    {
+        for case in std::fs::read_dir(family.path())
+            .expect("family")
+            .flatten()
+            .filter(|e| e.path().is_dir())
+        {
             let name = case.file_name().to_string_lossy().into_owned();
             let label = format!("{}/{name}", family.file_name().to_string_lossy());
             out.push((label, case.path().join(format!("{name}.camproj"))));
         }
     }
-    for e in std::fs::read_dir(repo("examples")).expect("examples").flatten() {
+    for e in std::fs::read_dir(repo("examples"))
+        .expect("examples")
+        .flatten()
+    {
         let name = e.file_name().to_string_lossy().into_owned();
         if name.ends_with(".camproj") {
             out.push((name.trim_end_matches(".camproj").to_owned(), e.path()));
@@ -70,7 +88,9 @@ fn post_ms(world: &World, tag: &str) -> (f64, bool) {
 /// The gate of the single-file post through the document's own script
 /// (streams, every clause, the stock simulation); the engine run is not in it.
 fn gate_ms(world: &World) -> f64 {
-    let Ok((label, cps)) = posting::script_of(&posting::post_of(world)) else { return f64::NAN };
+    let Ok((label, cps)) = posting::script_of(&posting::post_of(world)) else {
+        return f64::NAN;
+    };
     let s = Instant::now();
     drop(posting::program_context(world, &cps, Some(&label)));
     ms(s)
@@ -102,7 +122,8 @@ fn one(label: &str, path: &std::path::Path) {
     }
     build.sort_by(f64::total_cmp);
     // Gate split: each part in a world of its own, all kept alive together.
-    let (w_sim, w_report, w_streams, w_post, w_gate) = (open(path), open(path), open(path), open(path), open(path));
+    let (w_sim, w_report, w_streams, w_post, w_gate) =
+        (open(path), open(path), open(path), open(path), open(path));
     let sim = median(1, || drop(posting::sim_clause(&w_sim)));
     let report = median(1, || drop(posting::verification_report(&w_report)));
     let streams = median(1, || drop(posting::op_streams(&w_streams)));

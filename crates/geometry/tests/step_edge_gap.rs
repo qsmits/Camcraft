@@ -27,7 +27,9 @@ const BUDGET: usize = 30_000_000;
 const CHORD: f64 = 0.005;
 
 fn read(name: &str) -> Result<step::StepMesh, StepError> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(name);
     let data = std::fs::read(&path).expect("fixture");
     step::parse_open(&data, BUDGET, CHORD)
 }
@@ -55,7 +57,13 @@ fn an_inch_file_meshes_at_twice_its_converted_tolerance() {
     let m = read("edge_gap/edge_gap_inch_014.step").expect("imports at reduced fidelity");
     assert!((m.chord_mm - 0.01524).abs() <= 1e-9, "chord {}", m.chord_mm);
     assert!(m.loosened);
-    assert!(m.notes.first().is_some_and(|n| n.ends_with("reduced accuracy (0.015 mm).")), "{:?}", m.notes);
+    assert!(
+        m.notes
+            .first()
+            .is_some_and(|n| n.ends_with("reduced accuracy (0.015 mm).")),
+        "{:?}",
+        m.notes
+    );
 }
 
 #[test]
@@ -68,7 +76,10 @@ fn without_a_stated_tolerance_or_a_measured_gap_there_is_no_looser_mesh() {
         Ok(m) => panic!("{file} must be refused, meshed at {} mm", m.chord_mm),
         Err(e) => {
             let s = e.to_string();
-            assert!(s.contains("capped at") && s.contains("tolerance 5e-3 mm"), "{file}: {s}");
+            assert!(
+                s.contains("capped at") && s.contains("tolerance 5e-3 mm"),
+                "{file}: {s}"
+            );
         }
     }
     for file in [
@@ -78,18 +89,40 @@ fn without_a_stated_tolerance_or_a_measured_gap_there_is_no_looser_mesh() {
         "bspline_discontinuous.step",
     ] {
         let s = read(file).map(|m| m.chord_mm).expect_err(file).to_string();
-        assert!(s.contains("off the face's surface, over the cap of"), "{file}: {s}");
+        assert!(
+            s.contains("off the face's surface, over the cap of"),
+            "{file}: {s}"
+        );
     }
-    let s = read("edge_gap/edge_gap_021_stated_5mm.step").map(|m| m.chord_mm).expect_err("5 mm").to_string();
-    assert!(s.contains("over the cap of 0.02 mm; the file states a tolerance of 5 mm"), "{s}");
+    let s = read("edge_gap/edge_gap_021_stated_5mm.step")
+        .map(|m| m.chord_mm)
+        .expect_err("5 mm")
+        .to_string();
+    assert!(
+        s.contains("over the cap of 0.02 mm; the file states a tolerance of 5 mm"),
+        "{s}"
+    );
 }
 
 #[test]
 fn the_tracked_fixtures_keep_the_chord_cap() {
-    for file in ["fig8.step", "fillet_corner.step", "bar_cross_holes.step", "twisted_flank.step"] {
+    for file in [
+        "fig8.step",
+        "fillet_corner.step",
+        "bar_cross_holes.step",
+        "twisted_flank.step",
+    ] {
         let m = read(file).unwrap_or_else(|e| panic!("{file}: {e}"));
-        assert!((m.chord_mm - CHORD).abs() <= 1e-12, "{file}: chord {}", m.chord_mm);
-        assert!(!m.notes.iter().any(|n| n.contains("reduced accuracy")), "{file}: {:?}", m.notes);
+        assert!(
+            (m.chord_mm - CHORD).abs() <= 1e-12,
+            "{file}: chord {}",
+            m.chord_mm
+        );
+        assert!(
+            !m.notes.iter().any(|n| n.contains("reduced accuracy")),
+            "{file}: {:?}",
+            m.notes
+        );
         assert!(!m.loosened, "{file}");
     }
 }
@@ -112,7 +145,8 @@ fn moved_corner(d: f64) -> Vec<u8> {
 /// reduced fidelity, never at the chord it cannot honour there.
 #[test]
 fn a_vertex_gap_over_the_chord_meshes_coarser() {
-    let m = step::parse_open(&moved_corner(0.004), BUDGET, CHORD).expect("imports at reduced fidelity");
+    let m =
+        step::parse_open(&moved_corner(0.004), BUDGET, CHORD).expect("imports at reduced fidelity");
     assert!((m.chord_mm - 0.02).abs() <= 1e-12, "chord {}", m.chord_mm);
     assert!(m.loosened);
     assert!(m.open.is_none());
@@ -148,24 +182,56 @@ fn a_vertex_gap_under_the_chord_keeps_the_chord() {
 /// without the fine pass.
 #[test]
 fn the_first_pass_is_at_the_chord_cap_and_only_its_refusal_loosens() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edge_gap/edge_gap_018_stated_010.step");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/edge_gap/edge_gap_018_stated_010.step");
     let data = std::fs::read(&path).expect("fixture");
     for cap in [0.005, 0.0179] {
         let (got, planned) = planned_chords(|| step::parse_open(&data, BUDGET, cap));
         let m = got.unwrap_or_else(|e| panic!("{cap}: {e}"));
-        assert!((m.chord_mm - 0.02).abs() <= 1e-12 && m.loosened, "{cap}: chord {} loosened {}", m.chord_mm, m.loosened);
-        assert!(m.notes.first().is_some_and(|n| n.ends_with("reduced accuracy (0.020 mm).")), "{cap}: {:?}", m.notes);
-        assert_eq!(planned.first().map(|c| c.to_bits()), Some(cap.to_bits()), "{cap}: the fine pass comes first: {planned:?}");
-        assert_eq!(planned.last().map(|c| c.to_bits()), Some(0.02_f64.to_bits()), "{cap}: {planned:?}");
+        assert!(
+            (m.chord_mm - 0.02).abs() <= 1e-12 && m.loosened,
+            "{cap}: chord {} loosened {}",
+            m.chord_mm,
+            m.loosened
+        );
+        assert!(
+            m.notes
+                .first()
+                .is_some_and(|n| n.ends_with("reduced accuracy (0.020 mm).")),
+            "{cap}: {:?}",
+            m.notes
+        );
+        assert_eq!(
+            planned.first().map(|c| c.to_bits()),
+            Some(cap.to_bits()),
+            "{cap}: the fine pass comes first: {planned:?}"
+        );
+        assert_eq!(
+            planned.last().map(|c| c.to_bits()),
+            Some(0.02_f64.to_bits()),
+            "{cap}: {planned:?}"
+        );
     }
     for cap in [0.018, 0.019, 0.02] {
         let (got, planned) = planned_chords(|| step::parse_open(&data, BUDGET, cap));
-        assert!(planned.iter().all(|c| *c <= cap), "{cap}: never planned over the cap: {planned:?}");
+        assert!(
+            planned.iter().all(|c| *c <= cap),
+            "{cap}: never planned over the cap: {planned:?}"
+        );
         let m = got.unwrap_or_else(|e| panic!("{cap}: {e}"));
-        assert_eq!(m.chord_mm.to_bits(), cap.to_bits(), "{cap}: chord {}", m.chord_mm);
+        assert_eq!(
+            m.chord_mm.to_bits(),
+            cap.to_bits(),
+            "{cap}: chord {}",
+            m.chord_mm
+        );
         assert!(!m.loosened && !m.file_tolerance, "{cap}");
         assert!(m.deviation_mm <= cap, "{cap}: deviation {}", m.deviation_mm);
-        assert!(!m.notes.iter().any(|n| n.contains("reduced accuracy")), "{cap}: {:?}", m.notes);
+        assert!(
+            !m.notes.iter().any(|n| n.contains("reduced accuracy")),
+            "{cap}: {:?}",
+            m.notes
+        );
     }
 }
 
@@ -174,18 +240,25 @@ fn the_first_pass_is_at_the_chord_cap_and_only_its_refusal_loosens() {
 /// loose start meshed such a request at 0.02 mm.
 #[test]
 fn a_chord_cap_that_is_not_a_finite_positive_length_is_refused() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edge_gap/edge_gap_018_stated_010.step");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/edge_gap/edge_gap_018_stated_010.step");
     let data = std::fs::read(&path).expect("fixture");
     for cap in [0.0, -0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for (entry, got) in [
             ("parse", step::parse(&data, BUDGET, cap)),
             ("parse_open", step::parse_open(&data, BUDGET, cap)),
-            ("parse_open_assuming", step::parse_open_assuming(&data, BUDGET, cap, Some(1.0))),
+            (
+                "parse_open_assuming",
+                step::parse_open_assuming(&data, BUDGET, cap, Some(1.0)),
+            ),
         ] {
             match got {
                 Ok(m) => panic!("{entry} {cap}: meshed at {} mm", m.chord_mm),
                 Err(StepError::Refused(s)) => {
-                    assert!(s.contains("is refused (not a finite positive length)"), "{entry} {cap}: {s}")
+                    assert!(
+                        s.contains("is refused (not a finite positive length)"),
+                        "{entry} {cap}: {s}"
+                    )
                 }
                 Err(e) => panic!("{entry} {cap}: {e}"),
             }
@@ -225,7 +298,8 @@ fn planned_chords<T>(run: impl FnOnce() -> T) -> (T, Vec<f64>) {
             .with_ansi(false)
             .with_writer(|| ThreadBuf)
             .finish();
-        tracing::subscriber::set_global_default(subscriber).expect("one global subscriber in this test binary");
+        tracing::subscriber::set_global_default(subscriber)
+            .expect("one global subscriber in this test binary");
     });
     CAPTURE.with(|c| *c.borrow_mut() = Some(Vec::new()));
     let out = run();
@@ -234,7 +308,14 @@ fn planned_chords<T>(run: impl FnOnce() -> T) -> (T, Vec<f64>) {
     let chords = text
         .lines()
         .filter(|l| l.contains("plan made"))
-        .filter_map(|l| l.split_once("chord ")?.1.split_once(" mm")?.0.parse::<f64>().ok())
+        .filter_map(|l| {
+            l.split_once("chord ")?
+                .1
+                .split_once(" mm")?
+                .0
+                .parse::<f64>()
+                .ok()
+        })
         .collect();
     (out, chords)
 }
@@ -251,7 +332,10 @@ fn a_trimmed_edge_over_the_cap_is_refused_at_import_by_face() {
         Err(StepError::NotMeshed(s)) => {
             assert!(s.contains("solid #15"), "names the solid: {s}");
             assert!(s.contains("face 0 capped at"), "names the face: {s}");
-            assert!(s.contains("tolerance 2e-2 mm"), "the looser try at 0.02 mm is the last one: {s}");
+            assert!(
+                s.contains("tolerance 2e-2 mm"),
+                "the looser try at 0.02 mm is the last one: {s}"
+            );
         }
         Err(e) => panic!("refused for another reason: {e}"),
     }

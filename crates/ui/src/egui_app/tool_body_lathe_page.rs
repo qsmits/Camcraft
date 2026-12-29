@@ -30,7 +30,11 @@ pub(super) fn frame_row(ui: &mut Ui, state: &mut State) {
     let mut pick = lathe;
     prop_row(ui, "Body frame", |ui| {
         let picker = ComboBox::from_id_salt("tool_body_frame")
-            .selected_text(if lathe { "Lathe (turning tool frame)" } else { "Mill (spindle axis)" })
+            .selected_text(if lathe {
+                "Lathe (turning tool frame)"
+            } else {
+                "Mill (spindle axis)"
+            })
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut pick, false, "Mill (spindle axis)");
                 ui.selectable_value(&mut pick, true, "Lathe (turning tool frame)");
@@ -46,18 +50,29 @@ pub(super) fn frame_row(ui: &mut Ui, state: &mut State) {
 /// with a mesh in the draft and the draft in the lathe frame. Kept to
 /// short rows: the editor window does not scroll.
 pub(super) fn section(ui: &mut Ui, state: &mut State, u: Unit) {
-    let Some(l) = state.tool_body_ui.lathe.as_mut() else { return };
+    let Some(l) = state.tool_body_ui.lathe.as_mut() else {
+        return;
+    };
     ui.horizontal(|ui| {
-        let label = ui.label("Radial").on_hover_text("the model direction that points away from the spindle axis");
+        let label = ui
+            .label("Radial")
+            .on_hover_text("the model direction that points away from the spindle axis");
         direction_combo(ui, "tool_body_radial", &mut l.place.radial).labelled_by(label.id);
     });
     ui.horizontal(|ui| {
-        let label = ui.label("Spindle +Z").on_hover_text("the model direction of the lathe's +Z: from the chuck toward the free end");
+        let label = ui.label("Spindle +Z").on_hover_text(
+            "the model direction of the lathe's +Z: from the chuck toward the free end",
+        );
         direction_combo(ui, "tool_body_along", &mut l.place.along).labelled_by(label.id);
     });
     ui.horizontal(|ui| {
-        ui.label(format!("Tip ({})", u.suffix())).on_hover_text("the model point the moves carry: the insert's nose centre (model X, Y, Z)");
-        for (name, v) in ["Tip X", "Tip Y", "Tip Z"].into_iter().zip(&mut l.place.tip) {
+        ui.label(format!("Tip ({})", u.suffix())).on_hover_text(
+            "the model point the moves carry: the insert's nose centre (model X, Y, Z)",
+        );
+        for (name, v) in ["Tip X", "Tip Y", "Tip Z"]
+            .into_iter()
+            .zip(&mut l.place.tip)
+        {
             named(num_narrow(ui, u, v), name);
         }
     });
@@ -93,7 +108,11 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, u: Unit) {
     if !note.is_empty() {
         ui.label(note);
     }
-    if ui.button("Apply body").on_hover_text("attach the holder with this placement (one undo step)").clicked() {
+    if ui
+        .button("Apply body")
+        .on_hover_text("attach the holder with this placement (one undo step)")
+        .clicked()
+    {
         state.queue_apply_tool_body();
     }
 }
@@ -101,7 +120,9 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, u: Unit) {
 /// The insert zone: off, or how far the insert plate reaches from the
 /// tip on each side of each turning-frame axis.
 fn zone_rows(ui: &mut Ui, state: &mut State, u: Unit) {
-    let Some(l) = state.tool_body_ui.lathe.as_mut() else { return };
+    let Some(l) = state.tool_body_ui.lathe.as_mut() else {
+        return;
+    };
     ui.checkbox(&mut l.zone_on, "Insert zone")
         .on_hover_text("the file models the insert plate with its holder: a box about the tip the holder check leaves out, no larger than one insert");
     if !l.zone_on {
@@ -137,28 +158,43 @@ fn zone_rows(ui: &mut Ui, state: &mut State, u: Unit) {
 }
 
 fn direction_combo(ui: &mut Ui, id: &str, dir: &mut [f64; 3]) -> egui::Response {
-    let text = tool_body_view::axis_label(*dir)
-        .map_or_else(|| format!("picked ({:.2}, {:.2}, {:.2})", dir[0], dir[1], dir[2]), str::to_owned);
-    let picker = ComboBox::from_id_salt(id).selected_text(text).show_ui(ui, |ui| {
-        for (name, d) in AXIS_CHOICES {
-            if ui.selectable_label(tool_body_view::axis_label(*dir) == Some(name), name).clicked() {
-                *dir = d;
+    let text = tool_body_view::axis_label(*dir).map_or_else(
+        || format!("picked ({:.2}, {:.2}, {:.2})", dir[0], dir[1], dir[2]),
+        str::to_owned,
+    );
+    let picker = ComboBox::from_id_salt(id)
+        .selected_text(text)
+        .show_ui(ui, |ui| {
+            for (name, d) in AXIS_CHOICES {
+                if ui
+                    .selectable_label(tool_body_view::axis_label(*dir) == Some(name), name)
+                    .clicked()
+                {
+                    *dir = d;
+                }
             }
-        }
-    });
+        });
     picker.response
 }
 
 /// The lathe placement over the preview: the tip, the radial direction
 /// from it (amber) and the spindle direction (cyan), each `reach` long.
-pub(super) fn overlay(painter: &Painter, d: &ToolBodyUi, screen: &dyn Fn([f64; 3]) -> Pos2, reach: f64) {
+pub(super) fn overlay(
+    painter: &Painter,
+    d: &ToolBodyUi,
+    screen: &dyn Fn([f64; 3]) -> Pos2,
+    reach: f64,
+) {
     let Some(l) = d.lathe.as_ref() else { return };
     let tip = l.place.tip;
     if !tip.iter().all(|v| v.is_finite()) {
         return;
     }
     let pal = super::theme::current();
-    let arrows = [(l.place.radial, pal.mount_radial), (l.place.along, pal.mount_axis)];
+    let arrows = [
+        (l.place.radial, pal.mount_radial),
+        (l.place.along, pal.mount_axis),
+    ];
     for (dir, colour) in arrows {
         let n = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
         if n.is_finite() && n > 1e-12 {

@@ -28,18 +28,39 @@ fn p(x: f64, y: f64) -> Point2 {
 }
 
 fn sq(x0: f64, y0: f64, s: f64) -> Loop {
-    Loop::new(vec![p(x0, y0), p(x0 + s, y0), p(x0 + s, y0 + s), p(x0, y0 + s)]).expect("square")
+    Loop::new(vec![
+        p(x0, y0),
+        p(x0 + s, y0),
+        p(x0 + s, y0 + s),
+        p(x0, y0 + s),
+    ])
+    .expect("square")
 }
 
 fn disc(r: f64) -> Loop {
     let n = 128_u32;
-    let pts = (0..n).map(|i| f64::from(i) * std::f64::consts::TAU / f64::from(n)).map(|a| p(r * a.cos(), r * a.sin()));
+    let pts = (0..n)
+        .map(|i| f64::from(i) * std::f64::consts::TAU / f64::from(n))
+        .map(|a| p(r * a.cos(), r * a.sin()));
     Loop::new(pts.collect()).expect("disc")
 }
 
 /// Two 20 mm lobes joined by a 10 mm neck: full-width stretches.
 fn waist() -> Loop {
-    let pts = [(0.0, 0.0), (20.0, 0.0), (20.0, 5.0), (26.0, 5.0), (26.0, 0.0), (46.0, 0.0), (46.0, 20.0), (26.0, 20.0), (26.0, 15.0), (20.0, 15.0), (20.0, 20.0), (0.0, 20.0)];
+    let pts = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 5.0),
+        (26.0, 5.0),
+        (26.0, 0.0),
+        (46.0, 0.0),
+        (46.0, 20.0),
+        (26.0, 20.0),
+        (26.0, 15.0),
+        (20.0, 15.0),
+        (20.0, 20.0),
+        (0.0, 20.0),
+    ];
     Loop::new(pts.iter().map(|&(x, y)| p(x, y)).collect()).expect("waist")
 }
 
@@ -49,7 +70,15 @@ fn kernel(loops: Vec<Loop>) -> KernelRegion {
     let bounds = Bounds::new(Some(stock), Region::empty(), 0.0, -5.0).expect("bounds");
     let plane = WorkPlane::setup_xy(0.0).expect("plane");
     let tool = ToolShape::disc(R, 0.0, true, 20.0).expect("tool");
-    region(&selection_of_area(&a).expect("selection"), MaterialSide::Inside, &bounds, plane, tool, 0.0).expect("region")
+    region(
+        &selection_of_area(&a).expect("selection"),
+        MaterialSide::Inside,
+        &bounds,
+        plane,
+        tool,
+        0.0,
+    )
+    .expect("region")
 }
 
 fn rings(step: f64, count: Option<u32>) -> GuideChoice {
@@ -60,7 +89,11 @@ fn rings(step: f64, count: Option<u32>) -> GuideChoice {
 fn cases() -> Vec<(&'static str, KernelRegion, GuideChoice)> {
     vec![
         ("disc", kernel(vec![disc(20.0)]), rings(2.0, None)),
-        ("island", kernel(vec![sq(0.0, 0.0, 40.0), sq(15.0, 15.0, 10.0)]), rings(2.0, None)),
+        (
+            "island",
+            kernel(vec![sq(0.0, 0.0, 40.0), sq(15.0, 15.0, 10.0)]),
+            rings(2.0, None),
+        ),
         ("waist", kernel(vec![waist()]), rings(1.5, None)),
         ("one ring", kernel(vec![disc(20.0)]), rings(2.0, Some(1))),
     ]
@@ -72,7 +105,10 @@ fn big() -> (KernelRegion, GuideChoice) {
 }
 
 fn pool(n: usize) -> rayon::ThreadPool {
-    rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("pool")
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(n)
+        .build()
+        .expect("pool")
 }
 
 /// A [`ThreadedParts`] with a hook before each work item and one after it.
@@ -89,7 +125,9 @@ where
 {
     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         let wrapped = |i: usize| {
-            (self.before)(i).and_then(|()| part(i)).inspect(|_| (self.after)(i))
+            (self.before)(i)
+                .and_then(|()| part(i))
+                .inspect(|_| (self.after)(i))
         };
         self.inner.run(n, &wrapped)
     }
@@ -104,7 +142,11 @@ where
     B: Fn(usize) -> Result<(), Refusal> + Sync,
     A: Fn(usize) + Sync,
 {
-    Hook { inner: ThreadedParts::new(threads), before, after }
+    Hook {
+        inner: ThreadedParts::new(threads),
+        before,
+        after,
+    }
 }
 
 /// `Ok` after a side effect of a hook (its value is not read).
@@ -136,13 +178,23 @@ fn wait_for(cond: impl Fn() -> bool) -> bool {
 fn parallel_ring_marks_match_serial_for_each_thread_limit_and_pool() {
     for (name, r, g) in cases() {
         let serial = RingPlanner.guide(&r, &g, TOL);
-        assert!(serial.as_ref().is_ok_and(|v| v.out().is_some()), "{name}: the case gives a guide");
+        assert!(
+            serial.as_ref().is_ok_and(|v| v.out().is_some()),
+            "{name}: the case gives a guide"
+        );
         let n = items(&r, &g);
-        assert!(if name == "one ring" { n == 1 } else { n >= 3 }, "{name}: {n} work items");
+        assert!(
+            if name == "one ring" { n == 1 } else { n >= 3 },
+            "{name}: {n} work items"
+        );
         for size in [1, 2, 4, 8] {
             for threads in [0, 1, 2, 3, 4, 8] {
                 let run = pool(size).install(|| ring_guide(&r, &g, TOL, threads));
-                assert_eq!(run, Ok(serial.clone()), "{name}: pool {size}, {threads} threads");
+                assert_eq!(
+                    run,
+                    Ok(serial.clone()),
+                    "{name}: pool {size}, {threads} threads"
+                );
             }
         }
     }
@@ -161,10 +213,19 @@ fn any_completion_order_gives_the_serial_guide_bit_for_bit() {
         };
         let reverse = hook(4, |i: usize| nap(n.saturating_sub(i)), |_| ());
         let shuffled = hook(3, |i: usize| nap((i * 7) % 5), |_| ());
-        let (a, b) = pool(4).install(|| (RingPlanner.guide_parts(&r, &g, TOL, &reverse), RingPlanner.guide_parts(&r, &g, TOL, &shuffled)));
+        let (a, b) = pool(4).install(|| {
+            (
+                RingPlanner.guide_parts(&r, &g, TOL, &reverse),
+                RingPlanner.guide_parts(&r, &g, TOL, &shuffled),
+            )
+        });
         assert_eq!(a, serial, "{name}: reverse completion order");
         assert_eq!(b, serial, "{name}: shuffled completion order");
-        assert_eq!(format!("{a:?}"), format!("{serial:?}"), "{name}: same text, same bits");
+        assert_eq!(
+            format!("{a:?}"),
+            format!("{serial:?}"),
+            "{name}: same text, same bits"
+        );
     }
 }
 
@@ -192,8 +253,16 @@ fn earlier_ring_refusal_wins_when_it_finishes_last() {
             |_| (),
         );
         let got = pool(4).install(|| RingPlanner.guide_parts(&r, &g, TOL, &runner));
-        assert_eq!(got.map_err(|e| e.reason()), Err(SLOW), "{threads} threads: the serial refusal");
-        assert_eq!(later.load(Ordering::SeqCst), threads > 1, "{threads} threads: the later item refused first");
+        assert_eq!(
+            got.map_err(|e| e.reason()),
+            Err(SLOW),
+            "{threads} threads: the serial refusal"
+        );
+        assert_eq!(
+            later.load(Ordering::SeqCst),
+            threads > 1,
+            "{threads} threads: the later item refused first"
+        );
     }
 }
 
@@ -201,14 +270,32 @@ fn earlier_ring_refusal_wins_when_it_finishes_last() {
 fn the_lowest_failing_item_gives_the_refusal_and_no_item_is_lost() {
     fn fails<'c>(i: usize) -> Result<WidthPart<'c>, Refusal> {
         const REASONS: [&str; 3] = ["item 0", "item 1", "item 2"];
-        Err(Refusal::new(Stage::Guide, REASONS.get(i).copied().unwrap_or("later")))
+        Err(Refusal::new(
+            Stage::Guide,
+            REASONS.get(i).copied().unwrap_or("later"),
+        ))
     }
     for threads in [0, 1, 2, 4] {
         let runner = ThreadedParts::new(threads);
         let all = pool(4).install(|| runner.run(3, &fails));
-        assert_eq!(all.map(|v| v.len()).map_err(|e| e.reason()), Err("item 0"), "{threads} threads");
-        assert_eq!(runner.run(0, &fails).map(|v| v.len()), Ok(0), "{threads} threads: no item, no work");
-        assert_eq!(runner.run(1, &fails).map(|v| v.len()).map_err(|e| e.reason()), Err("item 0"), "{threads} threads: one item");
+        assert_eq!(
+            all.map(|v| v.len()).map_err(|e| e.reason()),
+            Err("item 0"),
+            "{threads} threads"
+        );
+        assert_eq!(
+            runner.run(0, &fails).map(|v| v.len()),
+            Ok(0),
+            "{threads} threads: no item, no work"
+        );
+        assert_eq!(
+            runner
+                .run(1, &fails)
+                .map(|v| v.len())
+                .map_err(|e| e.reason()),
+            Err("item 0"),
+            "{threads} threads: one item"
+        );
     }
 }
 
@@ -219,17 +306,28 @@ fn cancel_after_first_completed_part_stops_work() {
     for threads in [1, 2, 4] {
         let flag = Arc::new(AtomicBool::new(false));
         let started = AtomicUsize::new(0);
-        let runner = hook(threads, |_| then_ok(started.fetch_add(1, Ordering::SeqCst)), |i| _ = i == 0 && flag.swap(true, Ordering::SeqCst));
+        let runner = hook(
+            threads,
+            |_| then_ok(started.fetch_add(1, Ordering::SeqCst)),
+            |i| _ = i == 0 && flag.swap(true, Ordering::SeqCst),
+        );
         let got = pool(4).install(|| {
             let _s = crate::cancel::Scope::install(Arc::clone(&flag));
             RingPlanner.guide_parts(&r, &g, TOL, &runner)
         });
-        assert_eq!(got.map_err(|e| e.reason()), Err(PARTS_CANCELLED), "{threads} threads: no guide");
+        assert_eq!(
+            got.map_err(|e| e.reason()),
+            Err(PARTS_CANCELLED),
+            "{threads} threads: no guide"
+        );
         let s = started.load(Ordering::SeqCst);
         if threads == 1 {
             assert_eq!(s, 1, "serially no item starts after the cancel");
         }
-        assert!(s <= threads * WINDOW_PER_THREAD && s < n, "{threads} threads: {s} of {n} items started");
+        assert!(
+            s <= threads * WINDOW_PER_THREAD && s < n,
+            "{threads} threads: {s} of {n} items started"
+        );
     }
 }
 
@@ -246,21 +344,45 @@ fn a_set_cancel_flag_gives_no_guide() {
     }
     // A cancel that a work item sees also ends the call with no guide.
     let flag = Arc::new(AtomicBool::new(false));
-    let runner = hook(2, |i| then_ok(i == 3 && flag.swap(true, Ordering::SeqCst)), |_| ());
+    let runner = hook(
+        2,
+        |i| then_ok(i == 3 && flag.swap(true, Ordering::SeqCst)),
+        |_| (),
+    );
     let guide = pool(4).install(|| {
         let _s = crate::cancel::Scope::install(Arc::clone(&flag));
-        (RingPlanner.guide_parts(&r, &g, TOL, &runner), crate::cancel::check_inner())
+        (
+            RingPlanner.guide_parts(&r, &g, TOL, &runner),
+            crate::cancel::check_inner(),
+        )
     });
-    assert_eq!((guide.0.map_err(|e| e.reason()).map(|_| ()), guide.1), (Err(PARTS_CANCELLED), Err(GenError::Cancelled)));
+    assert_eq!(
+        (guide.0.map_err(|e| e.reason()).map(|_| ()), guide.1),
+        (Err(PARTS_CANCELLED), Err(GenError::Cancelled))
+    );
 }
 
 #[test]
 fn a_panic_in_one_item_is_refused_by_name() {
     let (r, g) = big();
     for threads in [1, 2, 4] {
-        let runner = hook(threads, |i| if i == 2 { panic!("test: a work item panics") } else { Ok(()) }, |_| ());
+        let runner = hook(
+            threads,
+            |i| {
+                if i == 2 {
+                    panic!("test: a work item panics")
+                } else {
+                    Ok(())
+                }
+            },
+            |_| (),
+        );
         let got = pool(4).install(|| RingPlanner.guide_parts(&r, &g, TOL, &runner));
-        assert_eq!(got.map_err(|e| (e.stage(), e.reason())).map(|_| ()), Err((Stage::Guide, PARTS_PANICKED)), "{threads} threads");
+        assert_eq!(
+            got.map_err(|e| (e.stage(), e.reason())).map(|_| ()),
+            Err((Stage::Guide, PARTS_PANICKED)),
+            "{threads} threads"
+        );
     }
 }
 
@@ -285,7 +407,11 @@ fn at_most_the_limit_of_items_run_at_one_time_and_they_overlap() {
             },
         );
         let got = pool(size).install(|| RingPlanner.guide_parts(&r, &g, TOL, &runner));
-        assert_eq!(got, RingPlanner.guide(&r, &g, TOL), "{threads} threads: same guide");
+        assert_eq!(
+            got,
+            RingPlanner.guide(&r, &g, TOL),
+            "{threads} threads: same guide"
+        );
         let bound = if threads == 0 { size } else { threads };
         let m = most.load(Ordering::SeqCst);
         assert!(m <= bound, "{threads} threads: {m} items at one time");
@@ -314,8 +440,15 @@ fn an_item_starts_only_when_the_windows_before_it_are_done() {
             },
         );
         let got = pool(8).install(|| RingPlanner.guide_parts(&r, &g, TOL, &runner));
-        assert!(got.is_ok() && n > 2 * len, "{threads} threads: {n} items, more than two windows");
-        assert_eq!(early.load(Ordering::SeqCst), 0, "{threads} threads: no item before its window");
+        assert!(
+            got.is_ok() && n > 2 * len,
+            "{threads} threads: {n} items, more than two windows"
+        );
+        assert_eq!(
+            early.load(Ordering::SeqCst),
+            0,
+            "{threads} threads: no item before its window"
+        );
     }
 }
 
@@ -330,29 +463,60 @@ fn the_callers_progress_counts_each_item_and_changes_no_output() {
         });
         assert_eq!(got, Ok(RingPlanner.guide(&r, &g, TOL)), "{name}");
         let reading = sink.reading();
-        assert_eq!((reading.total, reading.steps), (n, n), "{name}: one announced step per item");
+        assert_eq!(
+            (reading.total, reading.steps),
+            (n, n),
+            "{name}: one announced step per item"
+        );
     }
 }
 
 #[test]
 fn nested_in_a_batch_each_call_gives_the_serial_guide() {
     let all = cases();
-    let serial: Vec<_> = all.iter().map(|(_, r, g)| RingPlanner.guide(r, g, TOL)).collect();
-    let batch: Vec<_> = pool(4).install(|| all.par_iter().map(|(_, r, g)| ring_guide(r, g, TOL, 0)).collect());
+    let serial: Vec<_> = all
+        .iter()
+        .map(|(_, r, g)| RingPlanner.guide(r, g, TOL))
+        .collect();
+    let batch: Vec<_> = pool(4).install(|| {
+        all.par_iter()
+            .map(|(_, r, g)| ring_guide(r, g, TOL, 0))
+            .collect()
+    });
     assert_eq!(batch, serial.into_iter().map(Ok).collect::<Vec<_>>());
 }
 
 #[test]
 fn the_browser_build_runs_serially_on_the_callers_thread() {
-    assert_eq!((threads_for(4, true, false), threads_for(0, true, false)), (1, 1), "wasm32: no threads");
-    assert_eq!((threads_for(4, false, false), threads_for(0, false, false)), (4, 0), "native: the limit");
+    assert_eq!(
+        (threads_for(4, true, false), threads_for(0, true, false)),
+        (1, 1),
+        "wasm32: no threads"
+    );
+    assert_eq!(
+        (threads_for(4, false, false), threads_for(0, false, false)),
+        (4, 0),
+        "native: the limit"
+    );
     // The serial run (one thread, the browser's) runs each item on the
     // caller's thread and gives the serial guide.
     let (r, g) = big();
     let caller = std::thread::current().id();
     let away = AtomicUsize::new(0);
-    let runner = hook(1, |_| then_ok(std::thread::current().id() != caller && away.fetch_add(1, Ordering::SeqCst) < usize::MAX), |_| ());
-    assert_eq!(RingPlanner.guide_parts(&r, &g, TOL, &runner), RingPlanner.guide_parts(&r, &g, TOL, &SerialParts));
+    let runner = hook(
+        1,
+        |_| {
+            then_ok(
+                std::thread::current().id() != caller
+                    && away.fetch_add(1, Ordering::SeqCst) < usize::MAX,
+            )
+        },
+        |_| (),
+    );
+    assert_eq!(
+        RingPlanner.guide_parts(&r, &g, TOL, &runner),
+        RingPlanner.guide_parts(&r, &g, TOL, &SerialParts)
+    );
     assert_eq!(away.load(Ordering::SeqCst), 0);
 }
 
@@ -361,10 +525,21 @@ fn the_kernel_check_inside_an_item_sees_the_cancel() {
     let (r, g) = big();
     let flag = Arc::new(AtomicBool::new(false));
     let finished = AtomicUsize::new(0);
-    let runner = hook(1, |i| then_ok(i == 1 && flag.swap(true, Ordering::SeqCst)), |_| _ = finished.fetch_add(1, Ordering::SeqCst));
+    let runner = hook(
+        1,
+        |i| then_ok(i == 1 && flag.swap(true, Ordering::SeqCst)),
+        |_| _ = finished.fetch_add(1, Ordering::SeqCst),
+    );
     let _s = crate::cancel::Scope::install(Arc::clone(&flag));
     let got = RingPlanner.guide_parts(&r, &g, TOL, &runner);
-    assert_eq!((got.map_err(|e| e.reason()).map(|_| ()), finished.load(Ordering::SeqCst)), (Err(PARTS_CANCELLED), 1), "item 1 stops inside");
+    assert_eq!(
+        (
+            got.map_err(|e| e.reason()).map(|_| ()),
+            finished.load(Ordering::SeqCst)
+        ),
+        (Err(PARTS_CANCELLED), 1),
+        "item 1 stops inside"
+    );
 }
 
 #[path = "kernel_budget_tests.rs"]

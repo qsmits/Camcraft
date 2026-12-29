@@ -37,16 +37,16 @@
 //! literature; our own composition of this codebase's guided ball
 //! kernel and slice 1's seat. No vendor material consulted.
 
-use crate::cl::{angles_to_axis, axis_to_angles, Move, MoveKind, Toolpath};
+use crate::cl::{Move, MoveKind, Toolpath, angles_to_axis, axis_to_angles};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 
 use super::axis::Axis;
-use super::rotary_guided::{guided, RotaryGuidedParams};
+use super::rotary_guided::{RotaryGuidedParams, guided};
 use super::rotary_guided_extent::span;
 use super::rotary_guided_link::RotaryGuidedLinks;
-use super::rotary_parallel_shaped::{proof_depth, Seat};
+use super::rotary_parallel_shaped::{Seat, proof_depth};
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
 use super::rotary_shaped_geom::{dist, lerp, p3, part_rho, slerp};
 use super::tilt::AxisControl;
@@ -88,22 +88,44 @@ pub fn rotary_guided_shaped(
     (cut, o): (&ShapedCutter, GuidedShapedOptions),
 ) -> Result<Toolpath, GenError> {
     if (cut.radius - p.tool.diameter * 0.5).abs() > 1e-9 {
-        return Err(GenError::Invalid(format!("{KIND}: the cutter radius {} is not the planned tool's", cut.radius)));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the cutter radius {} is not the planned tool's",
+            cut.radius
+        )));
     }
     refuse(cut, facets, ax, p, o)?;
     let budget = 0.25 * p.tolerance;
     if !(budget.is_finite() && budget > 0.0) {
-        return Err(GenError::Invalid(format!("{KIND}: the chord budget {budget} is not a positive length")));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the chord budget {budget} is not a positive length"
+        )));
     }
     let ball_tool = ball_of(p.tool);
-    let q = RotaryGuidedParams { tool: &ball_tool, ..*p };
+    let q = RotaryGuidedParams {
+        tool: &ball_tool,
+        ..*p
+    };
     // The stock to leave is refused above, so it is 0 here; it is handed on
     // as stated all the same.
     let ball = guided(guides, (facets, ax), &q, (c, None), o.leave)?;
     let drop = ShapedDrop::new(facets, ax, cut)?;
-    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget), kind: SEAT_KIND, law: None };
+    let seat = Seat {
+        drop: &drop,
+        ax,
+        r: cut.radius,
+        budget,
+        cut,
+        rho: part_rho(facets, ax),
+        depth: proof_depth(cut, p.tolerance, budget),
+        kind: SEAT_KIND,
+        law: None,
+    };
     let mut out = seat.path(&ball).map_err(in_this_kind)?;
-    out.moves = held_to_letters(joined(out.moves), cut.radius.hypot(cut.flute_len), 0.5 * budget)?;
+    out.moves = held_to_letters(
+        joined(out.moves),
+        cut.radius.hypot(cut.flute_len),
+        0.5 * budget,
+    )?;
     out.notes.push(format!(
         "{KIND}: cut with {} (diameter {:.3}, corner {:.3}) - each point of the ball passes is moved out along its \
          radial until the real cutter rests on the part; the rest it leaves is not measured yet, so the program cannot be posted",
@@ -117,41 +139,83 @@ pub fn rotary_guided_shaped(
 /// The ball the passes are planned with: the cutter's diameter, flute,
 /// shank and holder, rounded to a full ball at its tip.
 fn ball_of(tool: &Tool) -> Tool {
-    Tool { kind: ToolKind::BallNose, corner_r: tool.diameter * 0.5, ..tool.clone() }
+    Tool {
+        kind: ToolKind::BallNose,
+        corner_r: tool.diameter * 0.5,
+        ..tool.clone()
+    }
 }
 
 /// A refusal of slice 1's seat in this kind's name.
 fn in_this_kind(e: GenError) -> GenError {
     match e {
-        GenError::Invalid(m) if m.starts_with(SEAT_KIND) => GenError::Invalid(format!("{KIND}{}", &m[SEAT_KIND.len()..])),
+        GenError::Invalid(m) if m.starts_with(SEAT_KIND) => {
+            GenError::Invalid(format!("{KIND}{}", &m[SEAT_KIND.len()..]))
+        }
         e => e,
     }
 }
 
 pub(super) fn no(cut: &ShapedCutter, what: &str, fix: &str) -> GenError {
-    GenError::Invalid(format!("{KIND} with {}: {what} is not proved for a flat or bull-nose tool yet - {fix}", cut.name()))
+    GenError::Invalid(format!(
+        "{KIND} with {}: {what} is not proved for a flat or bull-nose tool yet - {fix}",
+        cut.name()
+    ))
 }
 
 /// The options this slice refuses for a flat or bull-nose cutter, each
 /// by name.
-fn refuse(cut: &ShapedCutter, facets: &[Triangle], ax: &Axis, p: &RotaryGuidedParams<'_>, o: GuidedShapedOptions) -> Result<(), GenError> {
+fn refuse(
+    cut: &ShapedCutter,
+    facets: &[Triangle],
+    ax: &Axis,
+    p: &RotaryGuidedParams<'_>,
+    o: GuidedShapedOptions,
+) -> Result<(), GenError> {
     if p.lateral_shift != 0.0 {
-        return Err(no(cut, "a lateral shift (the cutter is seated on the radial through each ball centre)", "set the lateral shift to 0"));
+        return Err(no(
+            cut,
+            "a lateral shift (the cutter is seated on the radial through each ball centre)",
+            "set the lateral shift to 0",
+        ));
     }
     if o.leave != 0.0 {
-        return Err(no(cut, "a stock to leave (it plans a ball grown by the allowance)", "set it to 0 or use a ball-nose tool"));
+        return Err(no(
+            cut,
+            "a stock to leave (it plans a ball grown by the allowance)",
+            "set it to 0 or use a ball-nose tool",
+        ));
     }
     if o.avoid {
-        return Err(no(cut, "\"Do not touch\" items (their keep-out is built around a ball)", "clear them on this operation or use a ball-nose tool"));
+        return Err(no(
+            cut,
+            "\"Do not touch\" items (their keep-out is built around a ball)",
+            "clear them on this operation or use a ball-nose tool",
+        ));
     }
     if o.stepdown {
-        return Err(no(cut, "a stepdown (its radial levels are laid and proved for a ball)", "leave the stepdown empty"));
+        return Err(no(
+            cut,
+            "a stepdown (its radial levels are laid and proved for a ball)",
+            "leave the stepdown empty",
+        ));
     }
     if p.pass_lead != super::rotary_lead::RotaryLead::None {
-        return Err(no(cut, "a pass lead (its arc is read for a ball, not seated)", "set the pass lead to none"));
+        return Err(no(
+            cut,
+            "a pass lead (its arc is read for a ball, not seated)",
+            "set the pass lead to none",
+        ));
     }
-    if p.links != RotaryGuidedLinks::default() || p.angular_band.is_some() || p.radial_band.is_some() {
-        return Err(no(cut, "a link style or a band (the operation offers neither)", "use the one-way passes over the whole part"));
+    if p.links != RotaryGuidedLinks::default()
+        || p.angular_band.is_some()
+        || p.radial_band.is_some()
+    {
+        return Err(no(
+            cut,
+            "a link style or a band (the operation offers neither)",
+            "use the one-way passes over the whole part",
+        ));
     }
     // Stock held past an end of the model: the passes run to the end the
     // window keeps, and the cutter reaches past it. The seat reads the part
@@ -164,8 +228,11 @@ fn refuse(cut: &ShapedCutter, facets: &[Triangle], ax: &Axis, p: &RotaryGuidedPa
         && let Some((s_lo, s_hi)) = span(ax, stock)
     {
         let reach = 2.0 * r + p.tolerance;
-        let (lo, hi) = p.window.map_or((m_lo, m_hi), |(a, b)| (m_lo.max(a), m_hi.min(b)));
-        if (m_lo - s_lo > reach && lo < m_lo + reach) || (s_hi - m_hi > reach && hi > m_hi - reach) {
+        let (lo, hi) = p
+            .window
+            .map_or((m_lo, m_hi), |(a, b)| (m_lo.max(a), m_hi.min(b)));
+        if (m_lo - s_lo > reach && lo < m_lo + reach) || (s_hi - m_hi > reach && hi > m_hi - reach)
+        {
             return Err(no(
                 cut,
                 "stock that goes on past an end of the model (the seat does not read the held stock the cutter reaches there)",
@@ -196,7 +263,15 @@ fn joined(moves: Vec<Move>) -> Vec<Move> {
 /// kind, feed and pose, no arc, and `l`'s end on the chord from `l`'s
 /// start to `m`'s end, between them.
 fn continues(l: &Move, m: &Move) -> bool {
-    if l.kind == MoveKind::Rapid || m.kind != l.kind || m.feed != l.feed || m.axis != l.axis || l.arc.is_some() || m.arc.is_some() || l.rotary.is_some() || m.rotary.is_some() {
+    if l.kind == MoveKind::Rapid
+        || m.kind != l.kind
+        || m.feed != l.feed
+        || m.axis != l.axis
+        || l.arc.is_some()
+        || m.arc.is_some()
+        || l.rotary.is_some()
+        || m.rotary.is_some()
+    {
         return false;
     }
     if dist(l.to, m.from) > 0.0 {
@@ -223,14 +298,18 @@ fn continues(l: &Move, m: &Move) -> bool {
 fn held_to_letters(moves: Vec<Move>, reach: f64, room: f64) -> Result<Vec<Move>, GenError> {
     let limit = room / reach;
     if !(limit.is_finite() && limit > 0.0) {
-        return Err(GenError::Invalid(format!("{KIND}: the pose room {room} over the reach {reach} is no angle")));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the pose room {room} over the reach {reach} is no angle"
+        )));
     }
     let mut out = Vec::with_capacity(moves.len());
     let mut held: Option<[f64; 3]> = moves.first().and_then(|m| m.axis);
     for m in moves {
         let to = m.axis.or(held);
         match (held, to) {
-            (Some(a), Some(b)) if m.kind != MoveKind::Rapid && m.arc.is_none() && m.rotary.is_none() && a != b => {
+            (Some(a), Some(b))
+                if m.kind != MoveKind::Rapid && m.arc.is_none() && m.rotary.is_none() && a != b =>
+            {
                 split(&m, (p3(a), p3(b)), limit, 0, &mut out)?;
             }
             _ => out.push(m),
@@ -242,7 +321,13 @@ fn held_to_letters(moves: Vec<Move>, reach: f64, room: f64) -> Result<Vec<Move>,
 
 /// The move `m` turning from pose `a` to `b`, pushed whole when its
 /// letters keep within `limit` of its great circle, else as two halves.
-fn split(m: &Move, (a, b): (Point3, Point3), limit: f64, depth: u32, out: &mut Vec<Move>) -> Result<(), GenError> {
+fn split(
+    m: &Move,
+    (a, b): (Point3, Point3),
+    limit: f64,
+    depth: u32,
+    out: &mut Vec<Move>,
+) -> Result<(), GenError> {
     if letter_stray(a, b) <= limit {
         out.push(*m);
         return Ok(());
@@ -268,11 +353,18 @@ fn split(m: &Move, (a, b): (Point3, Point3), limit: f64, depth: u32, out: &mut V
 /// lerped) stands from the great circle's at the same fraction, radians,
 /// read at [`LETTER_SAMPLES`] points.
 fn letter_stray(a: Point3, b: Point3) -> f64 {
-    let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
+    let (la, lb) = (
+        axis_to_angles([a.x, a.y, a.z]),
+        axis_to_angles([b.x, b.y, b.z]),
+    );
     (1..LETTER_SAMPLES)
         .map(|k| {
             let u = k as f64 / LETTER_SAMPLES as f64;
-            let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, la[2] + (lb[2] - la[2]) * u];
+            let l = [
+                la[0] + (lb[0] - la[0]) * u,
+                la[1] + (lb[1] - la[1]) * u,
+                la[2] + (lb[2] - la[2]) * u,
+            ];
             match angles_to_axis(l) {
                 Some(c) => p3(c).dot(slerp(a, b, u)).clamp(-1.0, 1.0).acos(),
                 None => f64::INFINITY,

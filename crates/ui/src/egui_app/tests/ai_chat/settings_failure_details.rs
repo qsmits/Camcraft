@@ -75,8 +75,14 @@ fn failed_cloud_test_shows_provider_type_code_and_endpoint() {
         .expect_err("401 fails the Test");
     server.join().expect("server");
     assert!(text.contains("rejected the key (HTTP 401)"), "{text}");
-    assert!(text.contains(&format!("Model tried: gpt-test at {base}")), "{text}");
-    assert!(text.contains("Incorrect API key provided"), "message: {text}");
+    assert!(
+        text.contains(&format!("Model tried: gpt-test at {base}")),
+        "{text}"
+    );
+    assert!(
+        text.contains("Incorrect API key provided"),
+        "message: {text}"
+    );
     assert!(text.contains("type: invalid_request_error"), "type: {text}");
     assert!(text.contains("code: invalid_api_key"), "code: {text}");
     assert!(
@@ -121,11 +127,20 @@ fn anthropic_cloud_test_authentication_failure_shows_key_rejected() {
         },
     };
     let key = ApiKey::new(KEY).expect("placeholder");
-    let text = cloud_test(&client, &ep, Provider::Anthropic, "claude-sonnet-test", &key)
-        .expect_err("401 fails the Test");
+    let text = cloud_test(
+        &client,
+        &ep,
+        Provider::Anthropic,
+        "claude-sonnet-test",
+        &key,
+    )
+    .expect_err("401 fails the Test");
     server.join().expect("server");
     assert!(text.contains("rejected the key (HTTP 401)"), "{text}");
-    assert!(text.contains(&format!("Model tried: claude-sonnet-test at {base}")), "{text}");
+    assert!(
+        text.contains(&format!("Model tried: claude-sonnet-test at {base}")),
+        "{text}"
+    );
     assert!(text.contains("invalid x-api-key"), "message: {text}");
     assert!(text.contains("type: authentication_error"), "type: {text}");
     assert!(
@@ -179,11 +194,16 @@ fn gemini_cloud_test_bad_request_auth_failure_shows_key_rejected() {
         .expect_err("400 fails the Test");
     server.join().expect("server");
     assert!(text.contains("rejected the key (HTTP 400)"), "{text}");
-    assert!(text.contains(&format!("Model tried: gemini-test at {base}")), "{text}");
+    assert!(
+        text.contains(&format!("Model tried: gemini-test at {base}")),
+        "{text}"
+    );
     assert!(text.contains("API key not valid"), "message: {text}");
     assert!(text.contains("status: INVALID_ARGUMENT"), "status: {text}");
     assert!(
-        text.contains(&format!("endpoint: POST {base}/models/gemini-test:generateContent")),
+        text.contains(&format!(
+            "endpoint: POST {base}/models/gemini-test:generateContent"
+        )),
         "request endpoint: {text}"
     );
     assert!(!text.contains(KEY), "key leaked: {text}");
@@ -263,10 +283,22 @@ fn non_auth_cloud_test_failures_remain_distinct_from_key_rejected() {
         },
     };
     let key = ApiKey::new(KEY).expect("placeholder");
-    let text = cloud_test(&client, &ep, Provider::OpenAiChat, "nonexistent-model", &key)
-        .expect_err("404 fails the Test");
+    let text = cloud_test(
+        &client,
+        &ep,
+        Provider::OpenAiChat,
+        "nonexistent-model",
+        &key,
+    )
+    .expect_err("404 fails the Test");
     server.join().expect("server");
-    assert!(!text.contains("rejected the key"), "must not say key rejected: {text}");
-    assert!(text.contains("the provider does not know this model (HTTP 404)"), "{text}");
+    assert!(
+        !text.contains("rejected the key"),
+        "must not say key rejected: {text}"
+    );
+    assert!(
+        text.contains("the provider does not know this model (HTTP 404)"),
+        "{text}"
+    );
     assert!(text.contains("code: model_not_found"), "code: {text}");
 }

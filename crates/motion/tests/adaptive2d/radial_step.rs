@@ -16,13 +16,15 @@ use camcraft_motion::machining2d::{GenError, PocketParams, PocketStrategy, pocke
 use camcraft_motion::machining3d::{Pocket3DParams, pocket3d};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -74,12 +76,18 @@ fn zigzag_rows_follow_the_stepover() {
     let fine = pocket(&r, &pp(PocketStrategy::Zigzag, 3.0, LOAD)).unwrap();
     let coarse = pocket(&r, &pp(PocketStrategy::Zigzag, 6.0, LOAD)).unwrap();
     let (yf, yc) = (row_ys(&fine), row_ys(&coarse));
-    assert!(yf.len() > yc.len(), "3 mm rows {yf:?} must outnumber 6 mm rows {yc:?}");
+    assert!(
+        yf.len() > yc.len(),
+        "3 mm rows {yf:?} must outnumber 6 mm rows {yc:?}"
+    );
     // Rows never stand further apart than the stepover asked for.
     for (ys, step) in [(&yf, 3.0), (&yc, 6.0)] {
         for w in ys.windows(2) {
             let gap = (w[1] - w[0]) as f64 / 1000.0;
-            assert!(gap <= step + 1e-3, "row gap {gap} over the {step} mm stepover");
+            assert!(
+                gap <= step + 1e-3,
+                "row gap {gap} over the {step} mm stepover"
+            );
         }
     }
 }
@@ -106,7 +114,10 @@ fn load_strategies_step_by_the_load_not_the_stepover() {
     let light = pocket(&r, &pp(s, 3.0, 0.10)).unwrap();
     let heavy = pocket(&r, &pp(s, 3.0, 0.30)).unwrap();
     assert_ne!(light, heavy, "the optimal load spaces the passes");
-    assert!(light.moves.len() > heavy.moves.len(), "a lighter load cuts more, narrower passes");
+    assert!(
+        light.moves.len() > heavy.moves.len(),
+        "a lighter load cuts more, narrower passes"
+    );
 }
 
 #[test]
@@ -122,7 +133,11 @@ fn adaptive_clearing_never_reads_the_stepover() {
 fn steps_by_load_names_the_load_strategies() {
     assert!(PocketStrategy::Adaptive.steps_by_load());
     assert!(PocketStrategy::OffsetRings.steps_by_load());
-    for s in [PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::Auto] {
+    for s in [
+        PocketStrategy::Zigzag,
+        PocketStrategy::Waterline,
+        PocketStrategy::Auto,
+    ] {
         assert!(!s.steps_by_load(), "{s:?} reads the stepover");
     }
 }
@@ -130,10 +145,21 @@ fn steps_by_load_names_the_load_strategies() {
 /// A solid axis-aligned box as six quads, outward CCW.
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
     let v = |i: usize| {
-        Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1])
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
     };
     let mut t = Vec::with_capacity(12);
-    for (a, b, c, d) in [(4, 5, 7, 6), (0, 2, 3, 1), (0, 1, 5, 4), (2, 6, 7, 3), (1, 3, 7, 5), (2, 0, 4, 6)] {
+    for (a, b, c, d) in [
+        (4, 5, 7, 6),
+        (0, 2, 3, 1),
+        (0, 1, 5, 4),
+        (2, 6, 7, 3),
+        (1, 3, 7, 5),
+        (2, 0, 4, 6),
+    ] {
         t.push(Triangle::new(v(a), v(b), v(c)));
         t.push(Triangle::new(v(a), v(c), v(d)));
     }
@@ -168,7 +194,10 @@ fn pocket3d_offset_rings_ignore_a_stale_wide_stepover() {
     let region = camcraft_motion::geometry::slice::project(&slab, 64).unwrap();
     let narrow = pocket3d(&slab, &region, &p3(PocketStrategy::OffsetRings, 3.0)).unwrap();
     let wide = pocket3d(&slab, &region, &p3(PocketStrategy::OffsetRings, 25.0)).unwrap();
-    assert_eq!(narrow.moves, wide.moves, "the rings step by the load, not the stepover");
+    assert_eq!(
+        narrow.moves, wide.moves,
+        "the rings step by the load, not the stepover"
+    );
     // Under Zigzag the same number is read, and past the tool it refuses
     // by name.
     match pocket3d(&slab, &region, &p3(PocketStrategy::Zigzag, 25.0)) {
@@ -199,7 +228,11 @@ fn pocket3d_load_strategies_ignore_nonpositive_stepover() {
 fn pocket3d_stepover_strategies_refuse_nonpositive_and_wide_stepover() {
     let slab = box_facets([0.0, 0.0, -20.0], [16.0, 12.0, -10.0]);
     let region = camcraft_motion::geometry::slice::project(&slab, 64).unwrap();
-    for strategy in [PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::Auto] {
+    for strategy in [
+        PocketStrategy::Zigzag,
+        PocketStrategy::Waterline,
+        PocketStrategy::Auto,
+    ] {
         for stepover in [0.0, -1.0, 25.0] {
             match pocket3d(&slab, &region, &p3(strategy, stepover)) {
                 Err(GenError::Invalid(msg)) => assert!(msg.contains("stepover"), "{msg}"),

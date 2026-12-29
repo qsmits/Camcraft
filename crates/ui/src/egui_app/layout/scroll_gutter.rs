@@ -30,7 +30,10 @@ pub(crate) fn keep_scroll_gutter(ui: &mut Ui, floor: f32) {
 /// 4 Dec, finding 1).
 pub(crate) fn band_reserve(ui: &Ui, key: &str, fallback: f32) -> f32 {
     let id = egui::Id::unique(("scroll_band", key));
-    ui.ctx().data(|d| d.get_temp::<f32>(id)).filter(|h| h.is_finite() && *h >= 0.0).unwrap_or(fallback)
+    ui.ctx()
+        .data(|d| d.get_temp::<f32>(id))
+        .filter(|h| h.is_finite() && *h >= 0.0)
+        .unwrap_or(fallback)
 }
 
 /// Remember the band's `height` for the next frame's reserve, and ask for

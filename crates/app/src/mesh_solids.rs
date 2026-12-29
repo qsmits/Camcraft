@@ -51,7 +51,11 @@ pub fn set(world: &World, entity: &Entity, ranges: &[Range<usize>]) {
     let view = entity.entity_view(world);
     let len = model::facets_of(world, entity).map_or(0, |f| f.len());
     if ranges.len() >= 2 && tiles(ranges, len) {
-        view.set(SolidRanges { rev: model::rev_of(world, entity), len, ranges: ranges.into() });
+        view.set(SolidRanges {
+            rev: model::rev_of(world, entity),
+            len,
+            ranges: ranges.into(),
+        });
         return;
     }
     if ranges.len() >= 2 {
@@ -89,7 +93,9 @@ pub fn to_wire(ranges: &[Range<usize>]) -> Option<Vec<[usize; 2]>> {
 /// facets are dropped with a logged note naming `name` (never trusted).
 #[must_use]
 pub fn from_wire(pairs: Option<&[[usize; 2]]>, len: usize, name: &str) -> Vec<Range<usize>> {
-    let Some(pairs) = pairs else { return Vec::new() };
+    let Some(pairs) = pairs else {
+        return Vec::new();
+    };
     let ranges: Vec<Range<usize>> = pairs.iter().map(|p| p[0]..p[1]).collect();
     if tiles(&ranges, len) {
         return ranges;

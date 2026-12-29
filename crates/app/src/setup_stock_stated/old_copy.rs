@@ -27,18 +27,35 @@ use crate::stock::StockShape;
 /// it is an unedited copy; `None` where it covers it, and for a stated stock.
 /// `over_low`: the block is lost only over this Z, where a lower block in the
 /// same hold ends. For a laid bar that is lower than the top of its bounds.
-pub(super) fn ends_inside(world: &World, stands: &str, own: &Block, block: &Block, over_low: Option<f64>) -> Result<Option<String>, String> {
+pub(super) fn ends_inside(
+    world: &World,
+    stands: &str,
+    own: &Block,
+    block: &Block,
+    over_low: Option<f64>,
+) -> Result<Option<String>, String> {
     if !is_copy(world, stands) || own.is_same(block) {
         return Ok(None);
     }
-    let out = |lost: &[Point3]| missing(lost, &own.shape, own.at, Some((own.bounds.min, own.bounds.max)));
+    let out = |lost: &[Point3]| {
+        missing(
+            lost,
+            &own.shape,
+            own.at,
+            Some((own.bounds.min, own.bounds.max)),
+        )
+    };
     let past = match over_low {
         None => out(&points(&block.facets).collect::<Vec<_>>())?,
         // The shoulders of a laid bar are lower than the top of its bounds.
         Some(low) if own.bar.is_some() => out(&points_over(&block.facets, low))?,
         Some(_) => {
             let up = block.bounds.max.z - own.bounds.max.z;
-            if up > TOL { vec![format!("{} in +Z", length(up))] } else { Vec::new() }
+            if up > TOL {
+                vec![format!("{} in +Z", length(up))]
+            } else {
+                Vec::new()
+            }
         }
     };
     if !past.is_empty() {

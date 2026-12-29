@@ -39,8 +39,16 @@ pub(super) fn draw(ui: &mut Ui) {
             // Egui's text selection gives visible links a plain label role in AccessKit.
             ui.style_mut().interaction.selectable_labels = false;
             ui.heading("CamCraft");
-            ui.add(Label::new("CamCraft turns 3D models and 2D sketches into G-code for CNC mills.").wrap());
-            ui.add(Label::new("CamCraft is independent of Autodesk, which owns the HSMWorks trademark.").wrap());
+            ui.add(
+                Label::new("CamCraft turns 3D models and 2D sketches into G-code for CNC mills.")
+                    .wrap(),
+            );
+            ui.add(
+                Label::new(
+                    "CamCraft is independent of Autodesk, which owns the HSMWorks trademark.",
+                )
+                .wrap(),
+            );
             ui.separator();
             ui.horizontal_wrapped(|ui| {
                 ui.hyperlink_to("@NeoTech", "https://github.com/NeoTech");

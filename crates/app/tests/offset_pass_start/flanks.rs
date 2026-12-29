@@ -28,12 +28,19 @@ impl Grid {
         let pad = 2.0 * r + 1.0;
         let w = ((hi.x - lo.x + 2.0 * pad) / CELL).ceil() as usize + 1;
         let h = ((hi.y - lo.y + 2.0 * pad) / CELL).ceil() as usize + 1;
-        Grid { x0: lo.x - pad, y0: lo.y - pad, w, h, cut: vec![(f64::INFINITY, 0.0); w * h] }
+        Grid {
+            x0: lo.x - pad,
+            y0: lo.y - pad,
+            w,
+            h,
+            cut: vec![(f64::INFINITY, 0.0); w * h],
+        }
     }
 
     fn cell(&self, p: Point2) -> Option<usize> {
         let (fx, fy) = ((p.x - self.x0) / CELL, (p.y - self.y0) / CELL);
-        (fx >= 0.0 && fy >= 0.0 && (fx as usize) < self.w && (fy as usize) < self.h).then(|| fy as usize * self.w + fx as usize)
+        (fx >= 0.0 && fy >= 0.0 && (fx as usize) < self.w && (fy as usize) < self.h)
+            .then(|| fy as usize * self.w + fx as usize)
     }
 
     fn sweep(&mut self, p: Point2, z: f64, r: f64, s: f64) {
@@ -53,7 +60,10 @@ impl Grid {
 
     /// Is `q` material that no cut before travel `before` removed at `z`?
     fn uncut(&self, material: &Region, q: Point2, z: f64, before: f64) -> bool {
-        material.contains(q) && self.cell(q).is_some_and(|i| self.cut[i].0 > z + 1e-3 || self.cut[i].1 >= before)
+        material.contains(q)
+            && self
+                .cell(q)
+                .is_some_and(|i| self.cut[i].0 > z + 1e-3 || self.cut[i].1 >= before)
     }
 }
 

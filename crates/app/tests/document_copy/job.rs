@@ -3,20 +3,24 @@
 // on this one, the same bytes and words as the post in the window.
 use std::path::Path;
 
-use camcraft_app::commands::{AddTool, CreateSetup, History, RenameOperation, SelectPost, SetSetupPost, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateSetup, History, RenameOperation, SelectPost, SetSetupPost, SetStock,
+};
 use camcraft_app::document_copy::Staged;
-use camcraft_app::posting::job::{check, in_window, publish, Checked, InWindow, PostRequest, Published, Unwritten, STOPPED};
+use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::posting::job::{
+    Checked, InWindow, PostRequest, Published, STOPPED, Unwritten, check, in_window, publish,
+};
 use camcraft_app::posting::{self, agie};
 use camcraft_app::schema::{Location, PostRef};
-use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
 use super::catalog::case_file;
-use super::fixtures::{casting_job, face, op, two_setups, TOOL};
-use super::support::{difference, mounts, open, per_op, written, Folder, Outcome};
+use super::fixtures::{TOOL, casting_job, face, op, two_setups};
+use super::support::{Folder, Outcome, difference, mounts, open, per_op, written};
 
 #[cfg(unix)]
 #[path = "job_publish.rs"]
@@ -25,7 +29,9 @@ mod publish_tests;
 /// `request` checked on a worker thread, as the window's job does.
 fn checked(live: &World, request: &PostRequest) -> Checked {
     let (staged, request) = (Staged::of(live).expect("copyable"), request.clone());
-    std::thread::spawn(move || check(staged, request, None)).join().expect("the worker ends")
+    std::thread::spawn(move || check(staged, request, None))
+        .join()
+        .expect("the worker ends")
 }
 
 fn passed(live: &World, request: &PostRequest) -> Unwritten {
@@ -43,8 +49,12 @@ fn job(live: &World, request: &PostRequest) -> Outcome {
         Checked::NotCopied(why) => panic!("not copied: {why}"),
     };
     match publish(post) {
-        Ok(Published::Mounts(files)) => Outcome::Posted(files.iter().map(|f| written(&f.path, &f.posted)).collect()),
-        Ok(Published::PerOp(files, _)) => Outcome::Posted(files.iter().map(|f| written(&f.path, &f.posted)).collect()),
+        Ok(Published::Mounts(files)) => {
+            Outcome::Posted(files.iter().map(|f| written(&f.path, &f.posted)).collect())
+        }
+        Ok(Published::PerOp(files, _)) => {
+            Outcome::Posted(files.iter().map(|f| written(&f.path, &f.posted)).collect())
+        }
         Err(why) => Outcome::Refused(why),
     }
 }
@@ -54,13 +64,19 @@ fn program(dir: &Path) -> PostRequest {
 }
 
 fn each_op(dir: &Path) -> PostRequest {
-    PostRequest::PerOp { dir: dir.to_path_buf(), program: "job".into() }
+    PostRequest::PerOp {
+        dir: dir.to_path_buf(),
+        program: "job".into(),
+    }
 }
 
 /// The names in a folder, sorted.
 fn names(dir: &Path) -> Vec<String> {
-    let mut out: Vec<String> =
-        std::fs::read_dir(dir).expect("folder").flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .expect("folder")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     out.sort();
     out
 }
@@ -69,11 +85,23 @@ fn names(dir: &Path) -> Vec<String> {
 /// its own; Setup2 has its own post.
 pub fn two_mounts() -> World {
     let (world, mut h) = (new_world(), History::default());
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     for (setup, name) in [("Setup1", "Face1"), ("Setup2", "Face2")] {
         h.execute(&world, CreateSetup::new(&world, None, None).expect(setup));
-        let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
+        let stock = SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        );
         h.execute(&world, stock.expect("box"));
         let mut params = face();
         if let OpParams::Face { cut_z, .. } = &mut params {
@@ -81,20 +109,50 @@ pub fn two_mounts() -> World {
         }
         op(&world, &mut h, name, TOOL, SrcRef::Stock, params);
     }
-    h.execute(&world, SetSetupPost::new(&world, "Setup2", Some(PostRef::Named("Siemens 840D".into()))).expect("own post"));
+    h.execute(
+        &world,
+        SetSetupPost::new(
+            &world,
+            "Setup2",
+            Some(PostRef::Named("Siemens 840D".into())),
+        )
+        .expect("own post"),
+    );
     world
 }
 
 /// Post in the window and on the job, each way, and compare. Returns how
 /// many files the program post wrote.
 fn same(label: &str, live: &World) -> usize {
-    let (a, b) = (Folder::new(&format!("{label}-win")), Folder::new(&format!("{label}-job")));
+    let (a, b) = (
+        Folder::new(&format!("{label}-win")),
+        Folder::new(&format!("{label}-job")),
+    );
     let here = mounts(live, &a.0);
-    assert_eq!(difference(&here, &job(live, &program(&b.0))), None, "{label}: one program");
-    assert_eq!(names(&a.0), names(&b.0), "{label}: the same files, no other file");
-    let (c, d) = (Folder::new(&format!("{label}-win-op")), Folder::new(&format!("{label}-job-op")));
-    assert_eq!(difference(&per_op(live, &c.0), &job(live, &each_op(&d.0))), None, "{label}: one file per operation");
-    assert_eq!(names(&c.0), names(&d.0), "{label}: the same files per operation");
+    assert_eq!(
+        difference(&here, &job(live, &program(&b.0))),
+        None,
+        "{label}: one program"
+    );
+    assert_eq!(
+        names(&a.0),
+        names(&b.0),
+        "{label}: the same files, no other file"
+    );
+    let (c, d) = (
+        Folder::new(&format!("{label}-win-op")),
+        Folder::new(&format!("{label}-job-op")),
+    );
+    assert_eq!(
+        difference(&per_op(live, &c.0), &job(live, &each_op(&d.0))),
+        None,
+        "{label}: one file per operation"
+    );
+    assert_eq!(
+        names(&c.0),
+        names(&d.0),
+        "{label}: the same files per operation"
+    );
     match here {
         Outcome::Posted(files) => files.len(),
         Outcome::Refused(why) => panic!("{label}: the fixture must post: {why}"),
@@ -105,8 +163,16 @@ fn same(label: &str, live: &World) -> usize {
 fn a_background_post_writes_the_bytes_of_the_sync_post() {
     assert_eq!(same("casting", &casting_job(true)), 1);
     assert_eq!(same("mounts", &two_mounts()), 2, "one file for each mount");
-    for case in ["2d/contour-tabs", "2d/hole-work", "turning/bushing", "probing/probe-face"] {
-        same(case.rsplit('/').next().unwrap_or(case), &open(&case_file(case)));
+    for case in [
+        "2d/contour-tabs",
+        "2d/hole-work",
+        "turning/bushing",
+        "probing/probe-face",
+    ] {
+        same(
+            case.rsplit('/').next().unwrap_or(case),
+            &open(&case_file(case)),
+        );
     }
 }
 
@@ -119,10 +185,17 @@ fn nothing_is_written_before_publish_and_a_dropped_post_keeps_the_old_file() {
         let dir = Folder::new("unwritten");
         std::fs::write(dir.0.join("job.nc"), "OLD").expect("old file");
         let post = passed(&live, &request(&dir.0));
-        assert_eq!(names(&dir.0), ["job.nc"], "the check writes no file, no temporary file");
+        assert_eq!(
+            names(&dir.0),
+            ["job.nc"],
+            "the check writes no file, no temporary file"
+        );
         drop(post);
         assert_eq!(names(&dir.0), ["job.nc"]);
-        assert_eq!(std::fs::read_to_string(dir.0.join("job.nc")).expect("read"), "OLD");
+        assert_eq!(
+            std::fs::read_to_string(dir.0.join("job.nc")).expect("read"),
+            "OLD"
+        );
     }
 }
 
@@ -131,10 +204,22 @@ fn nothing_is_written_before_publish_and_a_dropped_post_keeps_the_old_file() {
 #[test]
 fn publish_writes_the_bytes_and_atomicity_of_the_sync_path() {
     let (one, two) = (casting_job(true), two_mounts());
-    for (tag, live, request) in [("one", &one, program as fn(&Path) -> PostRequest), ("many", &two, program), ("ops", &two, each_op)] {
+    for (tag, live, request) in [
+        ("one", &one, program as fn(&Path) -> PostRequest),
+        ("many", &two, program),
+        ("ops", &two, each_op),
+    ] {
         let dir = Folder::new(&format!("atomic-{tag}"));
-        let sync = |d: &Path| if tag == "ops" { per_op(live, d) } else { mounts(live, d) };
-        let Outcome::Posted(files) = sync(&dir.0) else { panic!("{tag}: the fixture must post") };
+        let sync = |d: &Path| {
+            if tag == "ops" {
+                per_op(live, d)
+            } else {
+                mounts(live, d)
+            }
+        };
+        let Outcome::Posted(files) = sync(&dir.0) else {
+            panic!("{tag}: the fixture must post")
+        };
         // The last destination becomes a folder: its file cannot be placed.
         let (last, rest) = files.split_last().expect("a file");
         std::fs::remove_file(dir.0.join(&last.name)).expect("remove");
@@ -143,12 +228,21 @@ fn publish_writes_the_bytes_and_atomicity_of_the_sync_path() {
             std::fs::write(dir.0.join(&f.name), "OLD").expect("old file");
         }
         let before = names(&dir.0);
-        let Outcome::Refused(here) = sync(&dir.0) else { panic!("{tag}: the write must fail") };
-        let Outcome::Refused(there) = job(live, &request(&dir.0)) else { panic!("{tag}: the job's write must fail") };
+        let Outcome::Refused(here) = sync(&dir.0) else {
+            panic!("{tag}: the write must fail")
+        };
+        let Outcome::Refused(there) = job(live, &request(&dir.0)) else {
+            panic!("{tag}: the job's write must fail")
+        };
         assert_eq!(here, there, "{tag}: the same words");
         assert_eq!(names(&dir.0), before, "{tag}: no file more or less");
         for f in rest {
-            assert_eq!(std::fs::read_to_string(dir.0.join(&f.name)).expect("read"), "OLD", "{tag}: {}", f.name);
+            assert_eq!(
+                std::fs::read_to_string(dir.0.join(&f.name)).expect("read"),
+                "OLD",
+                "{tag}: {}",
+                f.name
+            );
         }
     }
 }
@@ -159,7 +253,9 @@ fn leftover_files_are_read_after_the_write() {
     let post = passed(&live, &each_op(&dir.0));
     // It comes after the check: only a reading at the write can see it.
     std::fs::write(dir.0.join("job_09_Gone.nc"), "OLD").expect("earlier file");
-    let Ok(Published::PerOp(files, left)) = publish(post) else { panic!("published") };
+    let Ok(Published::PerOp(files, left)) = publish(post) else {
+        panic!("published")
+    };
     assert_eq!(files.len(), 2);
     assert_eq!(left, [dir.0.join("job_09_Gone.nc")]);
 }
@@ -169,7 +265,10 @@ fn a_folder_that_went_during_the_check_is_refused_in_the_posts_words() {
     let (live, dir) = (two_mounts(), Folder::new("gone"));
     let post = passed(&live, &each_op(&dir.0));
     std::fs::remove_dir_all(&dir.0).expect("remove");
-    assert_eq!(publish(post).err(), posting::post_per_op(&live, &dir.0, "job").err());
+    assert_eq!(
+        publish(post).err(),
+        posting::post_per_op(&live, &dir.0, "job").err()
+    );
     assert!(!dir.0.exists());
 }
 
@@ -178,7 +277,10 @@ fn a_folder_that_went_during_the_check_is_refused_in_the_posts_words() {
 fn a_refusal_from_the_job_reads_as_the_sync_refusal() {
     let (live, dir) = (casting_job(false), Folder::new("refusal"));
     let here = mounts(&live, &dir.0);
-    assert!(matches!(&here, Outcome::Refused(why) if why.starts_with("post blocked")), "{here:?}");
+    assert!(
+        matches!(&here, Outcome::Refused(why) if why.starts_with("post blocked")),
+        "{here:?}"
+    );
     assert_eq!(difference(&here, &job(&live, &program(&dir.0))), None);
     assert!(names(&dir.0).is_empty());
 }
@@ -188,7 +290,11 @@ fn a_check_that_panics_is_a_refusal_and_writes_nothing() {
     let (live, dir) = (casting_job(true), Folder::new("panic"));
     let staged = Staged::of(&live).expect("copyable");
     let request = program(&dir.0);
-    let end = std::thread::spawn(move || check(staged, request, Some(Box::new(|| panic!("a test panic"))))).join().expect("no panic leaves the job");
+    let end = std::thread::spawn(move || {
+        check(staged, request, Some(Box::new(|| panic!("a test panic"))))
+    })
+    .join()
+    .expect("no panic leaves the job");
     assert!(matches!(end, Checked::Refused(why) if why.reason == STOPPED));
     assert!(names(&dir.0).is_empty());
 }
@@ -201,13 +307,31 @@ fn an_agie_job_and_an_early_refusal_stay_in_the_window() {
     let live = casting_job(true);
     let mut h = History::default();
     assert_eq!(in_window(&live, &each_op(&dir.0)), None);
-    assert_eq!(in_window(&live, &each_op(&dir.0.join("missing"))), Some(InWindow::Refuses));
+    assert_eq!(
+        in_window(&live, &each_op(&dir.0.join("missing"))),
+        Some(InWindow::Refuses)
+    );
     let options = posting::post_options(&live);
-    posting::post_options_set(&live, camcraft_app::schema::PostOptions { per_op: true, ..options });
-    assert_eq!(in_window(&live, &program(&dir.0)), Some(InWindow::Refuses), "Output is one file per operation");
+    posting::post_options_set(
+        &live,
+        camcraft_app::schema::PostOptions {
+            per_op: true,
+            ..options
+        },
+    );
+    assert_eq!(
+        in_window(&live, &program(&dir.0)),
+        Some(InWindow::Refuses),
+        "Output is one file per operation"
+    );
     posting::post_options_set(&live, options);
-    h.execute(&live, SelectPost::new(&live, PostRef::Named(agie::POST.into())).expect("Agie post"));
-    assert!(matches!(in_window(&live, &program(&dir.0)), Some(InWindow::Because(why)) if why.contains("Agie")));
+    h.execute(
+        &live,
+        SelectPost::new(&live, PostRef::Named(agie::POST.into())).expect("Agie post"),
+    );
+    assert!(
+        matches!(in_window(&live, &program(&dir.0)), Some(InWindow::Because(why)) if why.contains("Agie"))
+    );
 }
 
 /// The print sees a change of the file, and one of a session value that
@@ -217,11 +341,17 @@ fn the_print_sees_each_change_the_post_reads() {
     let (live, mut h) = two_setups();
     let print = Staged::of(&live).and_then(|s| s.print()).expect("print");
     assert!(print.still(&live));
-    h.execute(&live, RenameOperation::new(&live, "Face1", "Other").expect("rename"));
+    h.execute(
+        &live,
+        RenameOperation::new(&live, "Face1", "Other").expect("rename"),
+    );
     assert!(!print.still(&live), "a change of the document");
     // A change that keeps the length of the text: only the hash sees it.
     let other = Staged::of(&live).and_then(|s| s.print()).expect("print");
-    h.execute(&live, RenameOperation::new(&live, "Face1", "Ether").expect("rename"));
+    h.execute(
+        &live,
+        RenameOperation::new(&live, "Face1", "Ether").expect("rename"),
+    );
     assert!(!other.still(&live), "a change of the same length");
     assert!(h.undo(&live));
     assert!(h.undo(&live));
@@ -244,7 +374,10 @@ fn per_op_missing_folder_keeps_sync_refusal_order() {
         Checked::Passed(post) => publish(post).unwrap_err(),
         other => panic!("unexpected outcome {other:?}"),
     };
-    assert_eq!(background, sync, "the destination vanished after dispatch, and the gate also refuses");
+    assert_eq!(
+        background, sync,
+        "the destination vanished after dispatch, and the gate also refuses"
+    );
 }
 
 #[test]
@@ -269,14 +402,23 @@ fn a_job_uses_the_captured_script_and_refuses_a_changed_script_at_publish() {
     std::fs::write(&script, source).unwrap();
     let mut history = History::default();
     let selected = PostRef::File(script.to_string_lossy().into_owned());
-    history.execute(&live, SetSetupPost::new(&live, "Setup2", Some(selected)).unwrap());
+    history.execute(
+        &live,
+        SetSetupPost::new(&live, "Setup2", Some(selected)).unwrap(),
+    );
 
     let request = program(&dir.0);
     let inputs = Inputs::capture(&live, &request);
     let staged = Staged::of(&live).unwrap();
     std::fs::write(&script, "invalid JavaScript @").unwrap();
-    let result = std::thread::spawn(move || check_with_inputs(staged, request, None, inputs, Default::default())).join().unwrap();
-    let Checked::Passed(post) = result else { panic!("the worker must check the captured script: {result:?}") };
+    let result = std::thread::spawn(move || {
+        check_with_inputs(staged, request, None, inputs, Default::default())
+    })
+    .join()
+    .unwrap();
+    let Checked::Passed(post) = result else {
+        panic!("the worker must check the captured script: {result:?}")
+    };
     let why = publish(post).unwrap_err();
     assert!(why.contains("external.cps changed while"), "{why}");
     assert_eq!(names(&dir.0), ["external.cps"]);
@@ -328,14 +470,21 @@ fn a_window_fallback_checks_only_the_links_it_writes() {
     std::fs::remove_file(&unrelated).unwrap();
     symlink(&other, &unrelated).unwrap();
     inputs.verify().unwrap();
-    inputs.with_window_destinations(|| posting::post_per_op(&live, &dir.0, "job")).unwrap();
+    inputs
+        .with_window_destinations(|| posting::post_per_op(&live, &dir.0, "job"))
+        .unwrap();
     let approved = std::fs::read_to_string(&target).unwrap();
     assert_ne!(approved, "OLD");
 
     std::fs::remove_file(output).unwrap();
     symlink(&other, output).unwrap();
-    let why = inputs.with_window_destinations(|| posting::post_per_op(&live, &dir.0, "job")).unwrap_err();
-    assert!(why.contains("destination") && why.contains("changed"), "{why}");
+    let why = inputs
+        .with_window_destinations(|| posting::post_per_op(&live, &dir.0, "job"))
+        .unwrap_err();
+    assert!(
+        why.contains("destination") && why.contains("changed"),
+        "{why}"
+    );
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "OTHER");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), approved);
 }

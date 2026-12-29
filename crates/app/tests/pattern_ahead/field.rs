@@ -53,19 +53,43 @@ impl Field {
         let mut seen = Seen::default();
         for m in &path.moves {
             let upright = m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) < 1e-6;
-            let chords = if upright { vec![(Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))] } else { m.chords(0.01) };
-            let flat: f64 = chords.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+            let chords = if upright {
+                vec![(Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))]
+            } else {
+                m.chords(0.01)
+            };
+            let flat: f64 = chords
+                .iter()
+                .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+                .sum();
             let (mut gone, mut rapid, mut plunge) = (0.0, 0.0, 0.0);
             for (a, b) in chords {
                 let long = (b.x - a.x).hypot(b.y - a.y);
-                let z = |g: f64| if flat > 1e-9 { m.from.z + (m.to.z - m.from.z) * g / flat } else { m.from.z };
-                let (za, zb) = if upright { (m.from.z, m.to.z) } else { (z(gone), z(gone + long)) };
+                let z = |g: f64| {
+                    if flat > 1e-9 {
+                        m.from.z + (m.to.z - m.from.z) * g / flat
+                    } else {
+                        m.from.z
+                    }
+                };
+                let (za, zb) = if upright {
+                    (m.from.z, m.to.z)
+                } else {
+                    (z(gone), z(gone + long))
+                };
                 gone += long;
                 let l = long.hypot(zb - za);
                 let n = (l / C).ceil().max(1.0) as usize;
                 for q in 1..=n {
                     let t = q as f64 / n as f64;
-                    let (deep, axis) = self.step([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, za + (zb - za) * t], r);
+                    let (deep, axis) = self.step(
+                        [
+                            a.x + (b.x - a.x) * t,
+                            a.y + (b.y - a.y) * t,
+                            za + (zb - za) * t,
+                        ],
+                        r,
+                    );
                     match (m.kind == MoveKind::Rapid, upright) {
                         (true, true) => rapid += deep,
                         (true, false) => rapid = f64::max(rapid, deep),

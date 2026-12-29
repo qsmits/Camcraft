@@ -17,12 +17,14 @@ use crate::geometry::Point3;
 use crate::operation::{self, Section};
 use crate::schema::Operation;
 use crate::tools::Tool;
-use crate::verify::clearance::{hole_for_move, path_clearance_to_fixture, FixtureClearance, PartClearance};
+use crate::verify::clearance::{
+    FixtureClearance, PartClearance, hole_for_move, path_clearance_to_fixture,
+};
 use crate::verify::{FixturePart, SteelBand, Warning};
 
 use super::{
-    location_label, part_word, ClearanceNotChecked, ClearanceWarning, FixtureClearanceEntry,
-    OpClearanceReport,
+    ClearanceNotChecked, ClearanceWarning, FixtureClearanceEntry, OpClearanceReport,
+    location_label, part_word,
 };
 
 /// True when an operation relies on turning/lathe steel laws whose exact
@@ -36,15 +38,32 @@ pub(super) fn is_turning_op(op: &Operation, lathe: Option<&LatheClearance>) -> b
 /// report read one rotary line at most, so on a chain they are not those of
 /// the machine; a chain that the gate refuses is not checked either. The
 /// same holds for a table that turns under a tilting head (#9778).
-pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+pub(super) fn chain_not_checked(
+    world: &World,
+    e: &Entity,
+    op: &Operation,
+    path: &ClPath,
+    label: &str,
+) -> Option<String> {
     match crate::fixture::turning_chain_at(world, Some(e), op, path) {
-        Ok(None) if crate::fixture::workholding_for(world, op.setup.as_deref()).1.is_empty() => None,
+        Ok(None)
+            if crate::fixture::workholding_for(world, op.setup.as_deref())
+                .1
+                .is_empty() =>
+        {
+            None
+        }
         Ok(None) => match crate::fixture_table_head::machine_path_of(world, op, path) {
-            Ok(None) => crate::fixture_lone_table::not_measured(world, op, path).map(|why| format!("{label}: {why}")), // #9833
-            Ok(Some(_)) => Some(format!("{label}: clearance under a turning table and a tilting head is not computed (the post gate judges the fixtures that stand still at the posted table angle)")),
+            Ok(None) => crate::fixture_lone_table::not_measured(world, op, path)
+                .map(|why| format!("{label}: {why}")), // #9833
+            Ok(Some(_)) => Some(format!(
+                "{label}: clearance under a turning table and a tilting head is not computed (the post gate judges the fixtures that stand still at the posted table angle)"
+            )),
             Err(why) => Some(format!("{label}: {why}")),
         },
-        Ok(Some(_)) => Some(format!("{label}: clearance on nested rotaries is not computed (the post gate judges the turning chain)")),
+        Ok(Some(_)) => Some(format!(
+            "{label}: clearance on nested rotaries is not computed (the post gate judges the turning chain)"
+        )),
         Err(why) => Some(format!("{label}: {why}")),
     }
 }
@@ -61,7 +80,11 @@ pub(super) fn extra_fixture_hits(
     is_fixed: bool,
 ) -> Result<Vec<Warning>, String> {
     let one = std::slice::from_ref(fbox);
-    let steel = if is_fixed { (&[][..], one) } else { (one, &[][..]) };
+    let steel = if is_fixed {
+        (&[][..], one)
+    } else {
+        (one, &[][..])
+    };
     let mut hits = operation::picked_tool_steel_hits(world, op, path, tool, steel)?;
     if let Some(body) = lathe {
         for w in operation::lathe_steel_hits(world, op, path, body, steel)
@@ -95,8 +118,16 @@ pub(super) fn fold_extra_hits(
             continue;
         };
         let hole = hole_for_move(path, at);
-        let position = path.moves.get(at).map_or([0.0; 3], |m| [m.to.x, m.to.y, m.to.z]);
-        let cand = PartClearance { distance_mm: -FIXTURE_HIT_TOL, move_index: at, hole, position };
+        let position = path
+            .moves
+            .get(at)
+            .map_or([0.0; 3], |m| [m.to.x, m.to.y, m.to.z]);
+        let cand = PartClearance {
+            distance_mm: -FIXTURE_HIT_TOL,
+            move_index: at,
+            hole,
+            position,
+        };
         let entry = cl.get_or_insert_with(|| FixtureClearance {
             min_distance_mm: cand.distance_mm,
             min_part: fixture_part,
@@ -157,7 +188,10 @@ pub(super) struct ReportAccum<'a> {
 /// matching `fixture_struck::grown`.
 fn grown_box(b: &FixtureBox, d: f64) -> FixtureBox {
     let out = |p: Point3, k: f64| Point3::new(p.x + k, p.y + k, p.z + k);
-    FixtureBox { min: out(b.min, -d), max: out(b.max, d) }
+    FixtureBox {
+        min: out(b.min, -d),
+        max: out(b.max, d),
+    }
 }
 
 /// Judge one path (base operation or enabled shifted pattern copy) against
@@ -179,7 +213,12 @@ pub(super) fn eval_path(
     let grown_stack: Vec<SteelBand> = if swell > 0.0 {
         ev.stack
             .iter()
-            .map(|b| SteelBand { lo: b.lo - swell, hi: b.hi + swell, r: b.r + swell, ..*b })
+            .map(|b| SteelBand {
+                lo: b.lo - swell,
+                hi: b.hi + swell,
+                r: b.r + swell,
+                ..*b
+            })
             .collect()
     } else {
         Vec::new()
@@ -192,24 +231,45 @@ pub(super) fn eval_path(
             (1, Some(m), None) => m.mesh().ok(),
             _ => None,
         };
-        let judged_box = if swell > 0.0 { grown_box(fbox, swell) } else { *fbox };
-        let judged_stack = if swell > 0.0 && mesh_ref.is_some() { &grown_stack[..] } else { ev.stack };
-        let extra_hits =
-            match extra_fixture_hits(world, ev.op, ev.path, ev.tool, ev.lathe, &judged_box, *is_fixed) {
-                Ok(h) => h,
-                Err(why) => {
-                    let reason = format!("{}: {why}", ev.label);
-                    acc.not_checked.push(ClearanceNotChecked {
-                        setup: fix.target.clone(),
-                        op_key: Some(ev.key.to_owned()),
-                        reason: reason.clone(),
-                    });
-                    op_incomplete.get_or_insert(reason);
-                    Vec::new()
-                }
-            };
+        let judged_box = if swell > 0.0 {
+            grown_box(fbox, swell)
+        } else {
+            *fbox
+        };
+        let judged_stack = if swell > 0.0 && mesh_ref.is_some() {
+            &grown_stack[..]
+        } else {
+            ev.stack
+        };
+        let extra_hits = match extra_fixture_hits(
+            world,
+            ev.op,
+            ev.path,
+            ev.tool,
+            ev.lathe,
+            &judged_box,
+            *is_fixed,
+        ) {
+            Ok(h) => h,
+            Err(why) => {
+                let reason = format!("{}: {why}", ev.label);
+                acc.not_checked.push(ClearanceNotChecked {
+                    setup: fix.target.clone(),
+                    op_key: Some(ev.key.to_owned()),
+                    reason: reason.clone(),
+                });
+                op_incomplete.get_or_insert(reason);
+                Vec::new()
+            }
+        };
         let raw = path_clearance_to_fixture(
-            ev.path, judged_stack, &judged_box, mesh_ref, *is_fixed, ev.rot_axis, operation::GOUGE_TOL,
+            ev.path,
+            judged_stack,
+            &judged_box,
+            mesh_ref,
+            *is_fixed,
+            ev.rot_axis,
+            operation::GOUGE_TOL,
         );
         let Some(cl) = fold_extra_hits(raw, ev.path, &extra_hits, mesh_ref.is_some()) else {
             let reason = format!("{}: could not judge clearance to '{fname}'", ev.label);
@@ -222,7 +282,10 @@ pub(super) fn eval_path(
             continue;
         };
         if cl.unjudged_moves > 0 {
-            let reason = format!("{}: {} move(s) unjudged against '{fname}'", ev.label, cl.unjudged_moves);
+            let reason = format!(
+                "{}: {} move(s) unjudged against '{fname}'",
+                ev.label, cl.unjudged_moves
+            );
             acc.not_checked.push(ClearanceNotChecked {
                 setup: fix.target.clone(),
                 op_key: Some(ev.key.to_owned()),
@@ -266,7 +329,10 @@ pub(super) fn eval_path(
         });
     }
     if ev.is_turning && !op_collision {
-        let reason = format!("{}: turning clearance distance is not computed (collision gate checked)", ev.label);
+        let reason = format!(
+            "{}: turning clearance distance is not computed (collision gate checked)",
+            ev.label
+        );
         acc.not_checked.push(ClearanceNotChecked {
             setup: fix.target.clone(),
             op_key: Some(ev.key.to_owned()),

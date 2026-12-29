@@ -27,11 +27,15 @@ pub fn show_request(model: &str) -> Value {
 
 /// Read installed names in server order from `GET /api/tags`.
 pub fn parse_tags(answer: &Value) -> Result<Vec<String>, String> {
-    let models = answer.get("models").and_then(Value::as_array)
+    let models = answer
+        .get("models")
+        .and_then(Value::as_array)
         .ok_or_else(|| "Ollama /api/tags did not answer a models list".to_owned())?;
     let mut names = Vec::new();
     for entry in models {
-        let name = entry.get("name").and_then(Value::as_str)
+        let name = entry
+            .get("name")
+            .and_then(Value::as_str)
             .ok_or_else(|| "Ollama /api/tags contains a model without a name".to_owned())?;
         super::wire::check_model(name)
             .map_err(|e| format!("Ollama /api/tags contains an invalid model name: {e}"))?;
@@ -56,11 +60,18 @@ pub fn parse_show(answer: &Value) -> Result<Capabilities, String> {
             (has("tools"), has("vision"), has("completion"))
         }
         None => {
-            let template = answer.get("template").and_then(Value::as_str).unwrap_or_default();
+            let template = answer
+                .get("template")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             (template.contains(".Tools"), false, true)
         }
     };
-    Ok(Capabilities { tools, vision, mode: FallbackMode::for_capabilities(tools, completion) })
+    Ok(Capabilities {
+        tools,
+        vision,
+        mode: FallbackMode::for_capabilities(tools, completion),
+    })
 }
 
 #[cfg(test)]
@@ -70,7 +81,10 @@ mod tests {
     #[test]
     fn capabilities_pick_the_fallback() {
         let c = parse_show(&json!({"capabilities":["completion","tools","vision"]})).expect("ok");
-        assert_eq!((c.tools, c.vision, c.mode), (true, true, FallbackMode::Native));
+        assert_eq!(
+            (c.tools, c.vision, c.mode),
+            (true, true, FallbackMode::Native)
+        );
         let c = parse_show(&json!({"capabilities":["completion"]})).expect("ok");
         assert_eq!(c.mode, FallbackMode::PromptJson);
         let c = parse_show(&json!({"capabilities":["embedding"]})).expect("ok");

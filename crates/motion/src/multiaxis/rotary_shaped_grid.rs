@@ -41,7 +41,11 @@ impl Grid {
     /// Files the facets of the stations `stations` (first and last of
     /// each) and the bounds `bounds`; `w` is the wanted slab width.
     pub(super) fn new(stations: &[(f64, f64)], bounds: &[Bound], w: f64) -> Self {
-        let (lo, hi) = stations.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), s| (a.min(s.0), b.max(s.1)));
+        let (lo, hi) = stations
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), s| {
+                (a.min(s.0), b.max(s.1))
+            });
         let span = (hi - lo).max(1e-9);
         let mut slabs = ((span / w).ceil().max(1.0) as usize).min(MAX_SLABS);
         loop {
@@ -51,10 +55,17 @@ impl Grid {
                 .zip(bounds)
                 .map(|(s, b)| {
                     let (first, count) = sectors(b.arc());
-                    Span { slabs: (slab(s.0, lo, w, slabs), slab(s.1, lo, w, slabs)), first, count }
+                    Span {
+                        slabs: (slab(s.0, lo, w, slabs), slab(s.1, lo, w, slabs)),
+                        first,
+                        count,
+                    }
                 })
                 .collect();
-            let entries: usize = spans.iter().map(|s| (s.slabs.1 - s.slabs.0 + 1) * s.count).sum();
+            let entries: usize = spans
+                .iter()
+                .map(|s| (s.slabs.1 - s.slabs.0 + 1) * s.count)
+                .sum();
             if entries > MAX_ENTRIES && slabs > 1 {
                 slabs /= 2;
                 continue;
@@ -66,7 +77,8 @@ impl Grid {
     fn fill(s0: f64, w: f64, slabs: usize, spans: Vec<Span>, entries: usize) -> Self {
         let cells = |s: &Span| {
             let (first, count) = (s.first, s.count);
-            (s.slabs.0..=s.slabs.1).flat_map(move |b| (0..count).map(move |k| b * SECTORS + (first + k) % SECTORS))
+            (s.slabs.0..=s.slabs.1)
+                .flat_map(move |b| (0..count).map(move |k| b * SECTORS + (first + k) % SECTORS))
         };
         let mut start = vec![0usize; slabs * SECTORS + 1];
         for c in spans.iter().flat_map(cells) {
@@ -83,17 +95,32 @@ impl Grid {
                 next[c] += 1;
             }
         }
-        Self { s0, w, slabs, spans, start, items }
+        Self {
+            s0,
+            w,
+            slabs,
+            spans,
+            start,
+            items,
+        }
     }
 
     /// Every facet that may stand in the stations `lo..hi` within `half`
     /// of the azimuth `az`, each handed to `f` once, until it says stop
     /// (true). The order is that of the cells, the same for every run.
-    pub(super) fn near(&self, (lo, hi): (f64, f64), (az, half): (f64, f64), mut f: impl FnMut(usize) -> bool) {
+    pub(super) fn near(
+        &self,
+        (lo, hi): (f64, f64),
+        (az, half): (f64, f64),
+        mut f: impl FnMut(usize) -> bool,
+    ) {
         if hi < self.s0 || lo > self.s0 + self.w * self.slabs as f64 + 1e-9 {
             return;
         }
-        let (b0, b1) = (slab(lo, self.s0, self.w, self.slabs), slab(hi, self.s0, self.w, self.slabs));
+        let (b0, b1) = (
+            slab(lo, self.s0, self.w, self.slabs),
+            slab(hi, self.s0, self.w, self.slabs),
+        );
         let (q0, count) = sectors((az, half));
         for b in b0..=b1 {
             for k in 0..count {
@@ -125,7 +152,10 @@ fn sectors((mid, half): (f64, f64)) -> (usize, usize) {
     }
     let lo = ((mid - half) / size).floor();
     let hi = ((mid + half) / size).floor();
-    (lo.rem_euclid(SECTORS as f64) as usize % SECTORS, (hi - lo) as usize + 1)
+    (
+        lo.rem_euclid(SECTORS as f64) as usize % SECTORS,
+        (hi - lo) as usize + 1,
+    )
 }
 
 fn slab(s: f64, s0: f64, w: f64, n: usize) -> usize {
@@ -149,13 +179,35 @@ mod tests {
         for k in 0..90 {
             let t = TAU * f64::from(k) / 90.0;
             tris.push([at(0.0, 10.0, t), at(0.0, 10.0, t + 0.07), at(40.0, 10.0, t)]);
-            tris.push([at(7.0, 5.0, t), at(9.0, 5.0, t + 0.9), at(8.0, 5.0, t + 0.4)]);
-            tris.push([at(20.0, 0.0, 0.0), at(20.0, 5.0, t), at(20.0, 5.0, t + 0.07)]);
+            tris.push([
+                at(7.0, 5.0, t),
+                at(9.0, 5.0, t + 0.9),
+                at(8.0, 5.0, t + 0.4),
+            ]);
+            tris.push([
+                at(20.0, 0.0, 0.0),
+                at(20.0, 5.0, t),
+                at(20.0, 5.0, t + 0.07),
+            ]);
         }
         let bounds: Vec<Bound> = tris.iter().map(|v| f.bound(v)).collect();
-        let stations: Vec<(f64, f64)> = tris.iter().map(|v| (v[0].x.min(v[1].x).min(v[2].x), v[0].x.max(v[1].x).max(v[2].x))).collect();
+        let stations: Vec<(f64, f64)> = tris
+            .iter()
+            .map(|v| {
+                (
+                    v[0].x.min(v[1].x).min(v[2].x),
+                    v[0].x.max(v[1].x).max(v[2].x),
+                )
+            })
+            .collect();
         let g = Grid::new(&stations, &bounds, 1.5);
-        for (lo, hi) in [(-3.0, -1.0), (-3.0, 0.0), (6.0, 9.5), (19.0, 60.0), (-9.0, 99.0)] {
+        for (lo, hi) in [
+            (-3.0, -1.0),
+            (-3.0, 0.0),
+            (6.0, 9.5),
+            (19.0, 60.0),
+            (-9.0, 99.0),
+        ] {
             for az in [-3.1, -1.0, 0.0, 0.8, 3.1, 7.0] {
                 for half in [0.01, 0.3, 1.6, 3.05, std::f64::consts::PI] {
                     let mut got = vec![0u32; tris.len()];
@@ -165,8 +217,12 @@ mod tests {
                     });
                     assert!(got.iter().all(|&n| n <= 1), "a facet handed over twice");
                     for (i, b) in bounds.iter().enumerate() {
-                        let meets = stations[i].1 >= lo && stations[i].0 <= hi && b.in_window((az, half));
-                        assert!(!meets || got[i] == 1, "facet {i} missed: {lo}..{hi} about {az} by {half}");
+                        let meets =
+                            stations[i].1 >= lo && stations[i].0 <= hi && b.in_window((az, half));
+                        assert!(
+                            !meets || got[i] == 1,
+                            "facet {i} missed: {lo}..{hi} about {az} by {half}"
+                        );
                     }
                 }
             }

@@ -12,7 +12,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{face_over_kept, FaceHoles, FaceKeep, FaceParams, GenError};
+use camcraft_motion::machining2d::{FaceHoles, FaceKeep, FaceParams, GenError, face_over_kept};
 
 use crate::common::shape_mask::{CutDepth, MaskSpec, ShapeMask};
 
@@ -63,14 +63,27 @@ fn p(blend: bool, staged: bool, stepover: f64) -> FaceParams {
 /// Everything the tool may sweep: the rows' band with the overrun and the
 /// blended turns (X to 33 + 1.5 + 3), less `item` grown by `margin`.
 fn allowed(item: &Region, margin: f64) -> Region {
-    sq((0.0, 0.0), 38.0, 20.5).difference(&item.offset_sharp(margin).unwrap()).unwrap()
+    sq((0.0, 0.0), 38.0, 20.5)
+        .difference(&item.offset_sharp(margin).unwrap())
+        .unwrap()
 }
 
 /// The swept disc of each feed and plunge of `t` at `depth` stays inside `allowed`.
 fn assert_swept_inside(name: &str, t: &Toolpath, allowed: &Region, depth: CutDepth) {
-    let spec = MaskSpec { name, expected: allowed, path: t, tool_diameter: 2.0 * R, cell: 0.2, depth, diff_dir: None };
+    let spec = MaskSpec {
+        name,
+        expected: allowed,
+        path: t,
+        tool_diameter: 2.0 * R,
+        cell: 0.2,
+        depth,
+        diff_dir: None,
+    };
     let mask = ShapeMask::evaluate(&spec).expect("mask");
-    assert!(mask.metrics().swept_cells > 0, "{name}: the mask read no cut");
+    assert!(
+        mask.metrics().swept_cells > 0,
+        "{name}: the mask read no cut"
+    );
     mask.assert_no_overcut();
 }
 
@@ -80,15 +93,24 @@ fn assert_swept_inside(name: &str, t: &Toolpath, allowed: &Region, depth: CutDep
 /// Y -5 to the row at Y -2 (and its semicircle, out to X 34.5) would run.
 #[test]
 fn the_swept_disc_stays_the_clearance_away_from_the_protected_items() {
-    let items = sq((0.0, 0.0), 3.0, 3.0).union(&sq((38.5, -3.5), 0.5, 0.25)).unwrap();
+    let items = sq((0.0, 0.0), 3.0, 3.0)
+        .union(&sq((38.5, -3.5), 0.5, 0.25))
+        .unwrap();
     let keepout = items.offset_sharp(R + CLEARANCE).unwrap();
     let at = |_z: f64| -> Result<Region, GenError> { Ok(keepout.clone()) };
     // One grid cell (0.2 mm) of the mask is the reading's tolerance.
     let free = allowed(&items, CLEARANCE);
     for (blend, staged) in [(false, false), (true, false), (false, true), (true, true)] {
-        let keep = FaceKeep { names: "box".into(), at: &at };
+        let keep = FaceKeep {
+            names: "box".into(),
+            at: &at,
+        };
         let t = face_over_kept(&plate(), &p(blend, staged, 3.0), 0.0, None, Some(&keep)).unwrap();
-        assert_eq!(t.moves.iter().any(|m| m.arc.is_some()), blend, "the blended turns ride arcs");
+        assert_eq!(
+            t.moves.iter().any(|m| m.arc.is_some()),
+            blend,
+            "the blended turns ride arcs"
+        );
         let name = format!("face_keep_swept_blend_{blend}_staged_{staged}");
         assert_swept_inside(&name, &t, &free, CutDepth::AllCut);
     }
@@ -103,7 +125,10 @@ fn a_lower_level_clipped_more_than_the_level_above_keeps_each_level_clear() {
     let half = |z: f64| if z < -1.5 { 12.0 } else { 6.0 };
     let at = |z: f64| -> Result<Region, GenError> { Ok(sq((0.0, 0.0), half(z), half(z))) };
     for blend in [false, true] {
-        let keep = FaceKeep { names: "cone".into(), at: &at };
+        let keep = FaceKeep {
+            names: "cone".into(),
+            at: &at,
+        };
         let t = face_over_kept(&plate(), &p(blend, true, 3.0), 0.0, None, Some(&keep)).unwrap();
         for z in [-1.0, -2.0] {
             // The item under the keep-out of this level: the keep-out less the tool radius.
@@ -114,16 +139,26 @@ fn a_lower_level_clipped_more_than_the_level_above_keeps_each_level_clear() {
             let nearest = t
                 .moves
                 .iter()
-                .filter(|m| m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z && m.to.y.abs() < 5.5)
+                .filter(|m| {
+                    m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z && m.to.y.abs() < 5.5
+                })
                 .map(|m| m.from.x.abs().min(m.to.x.abs()))
                 .fold(f64::INFINITY, f64::min);
-            assert_eq!(nearest, half(z), "blend {blend}: level {z} is cut short at its own keep-out");
+            assert_eq!(
+                nearest,
+                half(z),
+                "blend {blend}: level {z} is cut short at its own keep-out"
+            );
         }
     }
 }
 
 fn plunges(t: &Toolpath) -> Vec<(f64, f64, f64)> {
-    t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| (m.to.x, m.to.y, m.to.z)).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| (m.to.x, m.to.y, m.to.z))
+        .collect()
 }
 
 /// Item 4: with the first row (or the first two rows) of each level inside
@@ -136,21 +171,44 @@ fn a_level_with_blocked_first_rows_is_entered_one_time() {
     // 13 rows; `n` are cut: n feeds and n - 1 steps.
     for (hy, first_y, level_moves) in [(1.0, -14.0, 12 + 11), (4.0, -11.0, 11 + 10)] {
         let at = |_z: f64| -> Result<Region, GenError> { Ok(sq((0.0, -17.0), 100.0, hy)) };
-        let keep = FaceKeep { names: "rail".into(), at: &at };
+        let keep = FaceKeep {
+            names: "rail".into(),
+            at: &at,
+        };
         let one = face_over_kept(&plate(), &p(false, false, 3.0), 0.0, None, Some(&keep)).unwrap();
         // Rapid to the start, plunge, the level, final lift.
         let kinds: Vec<MoveKind> = one.moves.iter().take(3).map(|m| m.kind).collect();
-        assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Plunge, MoveKind::Feed], "{:?}", &one.moves[..4]);
+        assert_eq!(
+            kinds,
+            [MoveKind::Rapid, MoveKind::Plunge, MoveKind::Feed],
+            "{:?}",
+            &one.moves[..4]
+        );
         assert_eq!(plunges(&one).len(), 1, "one entry: {:?}", plunges(&one));
-        assert_eq!(one.moves.len(), 1 + 1 + level_moves + 1, "keep-out half height {hy}");
+        assert_eq!(
+            one.moves.len(),
+            1 + 1 + level_moves + 1,
+            "keep-out half height {hy}"
+        );
         let entry = plunges(&one)[0];
-        assert_eq!((entry.1, entry.2), (first_y, -2.0), "the level is entered at its first cut row");
+        assert_eq!(
+            (entry.1, entry.2),
+            (first_y, -2.0),
+            "the level is entered at its first cut row"
+        );
 
         // Staged (levels at Z -1 and -2): one entry for each level, at the
         // same point, with the level link (lift, rapid) between them.
         let two = face_over_kept(&plate(), &p(false, true, 3.0), 0.0, None, Some(&keep)).unwrap();
-        assert_eq!(plunges(&two), [(entry.0, entry.1, -1.0), (entry.0, entry.1, -2.0)]);
-        assert_eq!(two.moves.len(), 2 * (1 + 1 + level_moves) + 1 + 1, "keep-out half height {hy}");
+        assert_eq!(
+            plunges(&two),
+            [(entry.0, entry.1, -1.0), (entry.0, entry.1, -2.0)]
+        );
+        assert_eq!(
+            two.moves.len(),
+            2 * (1 + 1 + level_moves) + 1 + 1,
+            "keep-out half height {hy}"
+        );
     }
 }
 
@@ -171,17 +229,34 @@ fn the_hole_note_is_silent_when_only_the_keepout_caused_the_lift() {
     let says = |t: &Toolpath, what: &str| t.notes.iter().any(|n| n.contains(what));
     let params = p(false, false, 3.0);
     let bar = || sq_loop((0.0, 1.0), 45.0, 4.5);
-    for (what, loops) in [("bar", vec![bar()]), ("bar and pin", vec![bar(), sq_loop((33.0, -11.0), 4.0, 1.0)])] {
+    for (what, loops) in [
+        ("bar", vec![bar()]),
+        ("bar and pin", vec![bar(), sq_loop((33.0, -11.0), 4.0, 1.0)]),
+    ] {
         let zone = Region::new(loops).unwrap();
         let at = |_z: f64| -> Result<Region, GenError> { Ok(zone.clone()) };
-        let keep = FaceKeep { names: "pin".into(), at: &at };
+        let keep = FaceKeep {
+            names: "pin".into(),
+            at: &at,
+        };
         let between = face_over_kept(&holed((0.0, 1.0)), &params, 0.0, None, Some(&keep)).unwrap();
-        assert!(plunges(&between).len() > 1, "{what}: the keep-out makes the facer lift");
+        assert!(
+            plunges(&between).len() > 1,
+            "{what}: the keep-out makes the facer lift"
+        );
         assert!(says(&between, "Do not touch (pin)"), "{:?}", between.notes);
-        assert!(!says(&between, HOLE_NOTE), "{what}: no hole caused a lift: {:?}", between.notes);
+        assert!(
+            !says(&between, HOLE_NOTE),
+            "{what}: no hole caused a lift: {:?}",
+            between.notes
+        );
 
         let on_row = face_over_kept(&holed((0.0, 13.0)), &params, 0.0, None, Some(&keep)).unwrap();
-        assert!(says(&on_row, "Do not touch (pin)") && says(&on_row, HOLE_NOTE), "{:?}", on_row.notes);
+        assert!(
+            says(&on_row, "Do not touch (pin)") && says(&on_row, HOLE_NOTE),
+            "{:?}",
+            on_row.notes
+        );
     }
     let unkept = face_over_kept(&holed((0.0, 13.0)), &params, 0.0, None, None).unwrap();
     assert!(says(&unkept, HOLE_NOTE), "{:?}", unkept.notes);

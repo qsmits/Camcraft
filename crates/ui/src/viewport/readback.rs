@@ -53,10 +53,9 @@ impl View3D {
         );
         queue.submit([enc.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
-        buf.slice(..)
-            .map_async(wgpu::MapMode::Read, move |res| {
-                let _ = tx.send(res);
-            });
+        buf.slice(..).map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
         if device.poll(wgpu::PollType::wait_indefinitely()).is_err() {
             return None;
         }
@@ -64,7 +63,8 @@ impl View3D {
             return None;
         }
         let raw = buf.slice(..).get_mapped_range().ok()?;
-        let mut out = Vec::with_capacity(usize::try_from(u64::from(width) * u64::from(height) * 4).ok()?);
+        let mut out =
+            Vec::with_capacity(usize::try_from(u64::from(width) * u64::from(height) * 4).ok()?);
         for row in 0..height {
             let off = usize::try_from(row_bytes * u64::from(row)).ok()?;
             out.extend_from_slice(&raw[off..off + (width * 4) as usize]);

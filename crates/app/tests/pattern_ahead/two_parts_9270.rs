@@ -17,10 +17,24 @@ fn answer(off: &[u32]) -> Result<(), String> {
     }
     h.execute(&w, ActivateSetup::new(&w, Some("Setup2")).expect("Setup2"));
     add(&w, &mut h, "Show", &hole(-8.0)).expect("a hole in Setup2");
-    folder(&w, &mut h, &PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 3, spacing: 14.0 }, &["Show"]);
-    let key = camcraft_app::pattern_folder::folder_of_member(&w, "Show").expect("folder").0;
+    folder(
+        &w,
+        &mut h,
+        &PatternKind::Linear {
+            dir: [1.0, 0.0, 0.0],
+            count: 3,
+            spacing: 14.0,
+        },
+        &["Show"],
+    );
+    let key = camcraft_app::pattern_folder::folder_of_member(&w, "Show")
+        .expect("folder")
+        .0;
     for n in off {
-        h.execute(&w, SetPatternInstanceEnabled::new(&w, &key, *n, false).expect("copy"));
+        h.execute(
+            &w,
+            SetPatternInstanceEnabled::new(&w, &key, *n, false).expect("copy"),
+        );
     }
     generate(&w, &mut h, "Show").expect("again");
     let mut tap = tap();
@@ -28,7 +42,16 @@ fn answer(off: &[u32]) -> Result<(), String> {
         holes.iter_mut().for_each(|hole| hole.xy.x += 3.0);
     }
     add(&w, &mut h, OP, &tap).expect("in no folder");
-    folder(&w, &mut h, &PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 14.0 }, &[OP]);
+    folder(
+        &w,
+        &mut h,
+        &PatternKind::Linear {
+            dir: [1.0, 0.0, 0.0],
+            count: 2,
+            spacing: 14.0,
+        },
+        &[OP],
+    );
     generate(&w, &mut h, OP)?;
     post(&w).map(|_| ())
 }
@@ -39,6 +62,9 @@ fn a_part_that_stands_where_the_first_one_was_cut_away_has_not_its_holes() {
     // With copy 1 off "Show" gets no credit for its path, and its copy 3 shows the part all the same.
     for off in [&[2][..], &[1, 2]] {
         let why = answer(off).expect_err("a part with no hole at X17");
-        assert!(why.contains("copy 2") && why.contains("not drilled yet"), "{off:?}: {why}");
+        assert!(
+            why.contains("copy 2") && why.contains("not drilled yet"),
+            "{off:?}: {why}"
+        );
     }
 }

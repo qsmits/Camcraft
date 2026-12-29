@@ -43,7 +43,11 @@ struct View {
 impl Window {
     #[must_use]
     pub fn new(path: String, job: Job) -> Self {
-        Self { path, job, view: View::default() }
+        Self {
+            path,
+            job,
+            view: View::default(),
+        }
     }
 
     /// Select a finding and bring its line into view.
@@ -105,12 +109,17 @@ impl Window {
                         ui.label(format!("Checking {} - no verdict yet", self.path));
                     });
                 });
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
             }
             State::Failed(why) => {
                 egui::CentralPanel::default().show(ui, |ui| {
                     let colour = ink(ui.visuals(), Kind::Fail);
-                    ui.label(RichText::new("ERROR - the program was not checked").heading().color(colour));
+                    ui.label(
+                        RichText::new("ERROR - the program was not checked")
+                            .heading()
+                            .color(colour),
+                    );
                     ui.label(&self.path);
                     ScrollArea::vertical().show(ui, |ui| ui.label(why.as_str()));
                 });
@@ -141,12 +150,18 @@ fn checked(ui: &mut Ui, path: &str, model: &mut Model, view: &mut View) {
         }
     });
     let side = (0.38 * ui.available_width()).min(420.0);
-    egui::Panel::right("sim-findings").default_size(side).resizable(true).show(ui, |ui| findings::show(ui, model, view));
+    egui::Panel::right("sim-findings")
+        .default_size(side)
+        .resizable(true)
+        .show(ui, |ui| findings::show(ui, model, view));
     egui::CentralPanel::default().show(ui, |ui| {
         match model.playback() {
             Some(Ok(_)) => {
                 let height = 0.68 * ui.available_height();
-                egui::Panel::top("sim-scene").default_size(height).resizable(true).show(ui, |ui| scene::show(ui, model, &mut view.scene));
+                egui::Panel::top("sim-scene")
+                    .default_size(height)
+                    .resizable(true)
+                    .show(ui, |ui| scene::show(ui, model, &mut view.scene));
             }
             // A refusal takes the height of its text, no more.
             Some(Err(why)) => scene::refused(ui, why),
@@ -159,7 +174,10 @@ fn checked(ui: &mut Ui, path: &str, model: &mut Model, view: &mut View) {
 
 /// Bring the playhead's line into view when it changes, unless it is there.
 fn follow(model: &Model, view: &mut View) {
-    let line = model.playback().and_then(Result::ok).and_then(crate::playback::Playback::line);
+    let line = model
+        .playback()
+        .and_then(Result::ok)
+        .and_then(crate::playback::Playback::line);
     if std::mem::replace(&mut view.played, line) != line
         && view.to_line.is_none()
         && let Some(line) = line
@@ -172,7 +190,11 @@ fn follow(model: &Model, view: &mut View) {
 /// The colour of a text in a row: on a selected row, the ink of a
 /// selection, since a kind colour or a weak one does not read there.
 fn on_row(visuals: &Visuals, selected: bool, colour: Color32) -> Color32 {
-    if selected { look::on_selection(visuals) } else { colour }
+    if selected {
+        look::on_selection(visuals)
+    } else {
+        colour
+    }
 }
 
 /// Scroll `area` so that `row` of `rows` rows, `pitch` high, is in the middle.

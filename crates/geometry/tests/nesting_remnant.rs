@@ -62,22 +62,38 @@ fn nested() -> (SheetInput, SheetPlacement) {
             .with_rotation(RotationMode::Locked),
         PartInput::closed("bracket", 2, l_shape, vec![]).with_rotation(RotationMode::Locked),
     ];
-    let report = nest(&sheet, &parts).expect("nest").strict().expect("all placed");
+    let report = nest(&sheet, &parts)
+        .expect("nest")
+        .strict()
+        .expect("all placed");
     assert_eq!(report.sheet_count, 1, "the fixture fits one sheet");
     let placement = report.sheets.into_iter().next().expect("one sheet");
     (sheet, placement)
 }
 
 fn request(crop: Option<CropSpec>, skeleton: Option<SkeletonGrid>) -> RemnantRequest {
-    RemnantRequest { kerf: KERF, clearance: CLEARANCE, crop, skeleton }
+    RemnantRequest {
+        kerf: KERF,
+        clearance: CLEARANCE,
+        crop,
+        skeleton,
+    }
 }
 
 fn crop(style: CropStyle) -> CropSpec {
-    CropSpec { side: RemnantSide::Right, style, min_width: 20.0 }
+    CropSpec {
+        side: RemnantSide::Right,
+        style,
+        min_width: 20.0,
+    }
 }
 
 fn grid() -> SkeletonGrid {
-    SkeletonGrid { cell_x: 45.0, cell_y: 45.0, min_cut: 3.0 }
+    SkeletonGrid {
+        cell_x: 45.0,
+        cell_y: 45.0,
+        min_cut: 3.0,
+    }
 }
 
 /// The part material of the sheet: each placed footprint and outline.
@@ -104,47 +120,91 @@ fn assert_no_incursion(cuts: &[FinalCut], p: &SheetPlacement) {
     assert!(hit.is_empty(), "the kerf enters a part: {} mm2", hit.area());
     let grown = parts.offset(CLEARANCE).expect("grow parts");
     let near = kerf.intersect(&grown).expect("kerf against clearance");
-    assert!(near.is_empty(), "the kerf enters the clearance band: {} mm2", near.area());
+    assert!(
+        near.is_empty(),
+        "the kerf enters the clearance band: {} mm2",
+        near.area()
+    );
 }
 
 fn length(c: &FinalCut) -> f64 {
-    c.points.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
+    c.points
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum()
 }
 
 #[test]
 fn straight_crop_cut_parts_the_sheet_beside_the_parts() {
     let (sheet, placement) = nested();
-    let plan = plan_remnant(&sheet, &placement, &request(Some(crop(CropStyle::Straight)), None))
-        .expect("plan");
+    let plan = plan_remnant(
+        &sheet,
+        &placement,
+        &request(Some(crop(CropStyle::Straight)), None),
+    )
+    .expect("plan");
     assert_eq!(plan.cuts.len(), 1, "one parting cut");
     let cut = &plan.cuts[0];
     assert_eq!(cut.kind, FinalCutKind::Crop);
     assert_eq!(cut.points.len(), 2, "a straight cut is one segment");
     let x = cut.points[0].x;
     assert!((cut.points[1].x - x).abs() < 1e-9, "the cut is vertical");
-    assert!(cut.points[0].y.min(cut.points[1].y) <= 1e-9, "the cut starts on the sheet edge");
-    assert!(cut.points[0].y.max(cut.points[1].y) >= sheet.height - 1e-9, "the cut ends on the sheet edge");
+    assert!(
+        cut.points[0].y.min(cut.points[1].y) <= 1e-9,
+        "the cut starts on the sheet edge"
+    );
+    assert!(
+        cut.points[0].y.max(cut.points[1].y) >= sheet.height - 1e-9,
+        "the cut ends on the sheet edge"
+    );
     let used = part_union(&placement).bounds().expect("parts").1.x;
-    assert!(x >= used + CLEARANCE + KERF * 0.5, "the cut line is {x}, the parts end at {used}");
-    assert!(x < used + CLEARANCE + KERF * 0.5 + 0.5, "the cut line wastes material: {x} against {used}");
+    assert!(
+        x >= used + CLEARANCE + KERF * 0.5,
+        "the cut line is {x}, the parts end at {used}"
+    );
+    assert!(
+        x < used + CLEARANCE + KERF * 0.5 + 0.5,
+        "the cut line wastes material: {x} against {used}"
+    );
     assert_no_incursion(&plan.cuts, &placement);
 
     // The severed remnant: one clean rectangle, clear of the kerf.
     assert_eq!(plan.remnant.loops().len(), 1, "one outline");
     assert_eq!(plan.remnant.loops()[0].points().len(), 4, "a rectangle");
     let (lo, hi) = plan.remnant.bounds().expect("remnant bounds");
-    assert!(lo.x >= x + KERF * 0.5 && lo.x < x + KERF * 0.5 + 0.1, "remnant edge {} for cut {x}", lo.x);
-    assert!((hi.x - sheet.width).abs() < 1e-6 && lo.y.abs() < 1e-6 && (hi.y - sheet.height).abs() < 1e-6);
+    assert!(
+        lo.x >= x + KERF * 0.5 && lo.x < x + KERF * 0.5 + 0.1,
+        "remnant edge {} for cut {x}",
+        lo.x
+    );
+    assert!(
+        (hi.x - sheet.width).abs() < 1e-6
+            && lo.y.abs() < 1e-6
+            && (hi.y - sheet.height).abs() < 1e-6
+    );
     let kerf = kerf_region(&plan.cuts, KERF).expect("kerf region");
-    assert!(kerf.intersect(&plan.remnant).expect("kerf against remnant").is_empty());
-    assert!(plan.remnant.intersect(&part_union(&placement)).expect("remnant against parts").is_empty());
+    assert!(
+        kerf.intersect(&plan.remnant)
+            .expect("kerf against remnant")
+            .is_empty()
+    );
+    assert!(
+        plan.remnant
+            .intersect(&part_union(&placement))
+            .expect("remnant against parts")
+            .is_empty()
+    );
 }
 
 #[test]
 fn stepped_crop_cut_follows_the_parts_and_keeps_more_remnant() {
     let (sheet, placement) = nested();
-    let straight = plan_remnant(&sheet, &placement, &request(Some(crop(CropStyle::Straight)), None))
-        .expect("straight plan");
+    let straight = plan_remnant(
+        &sheet,
+        &placement,
+        &request(Some(crop(CropStyle::Straight)), None),
+    )
+    .expect("straight plan");
     let stepped = plan_remnant(
         &sheet,
         &placement,
@@ -173,17 +233,34 @@ fn stepped_crop_cut_follows_the_parts_and_keeps_more_remnant() {
         straight.remnant.area()
     );
     let kerf = kerf_region(&stepped.cuts, KERF).expect("kerf region");
-    assert!(kerf.intersect(&stepped.remnant).expect("kerf against remnant").is_empty());
-    assert!(stepped.remnant.intersect(&part_union(&placement)).expect("remnant against parts").is_empty());
+    assert!(
+        kerf.intersect(&stepped.remnant)
+            .expect("kerf against remnant")
+            .is_empty()
+    );
+    assert!(
+        stepped
+            .remnant
+            .intersect(&part_union(&placement))
+            .expect("remnant against parts")
+            .is_empty()
+    );
 }
 
 #[test]
 fn top_remnant_crop_cut_runs_across_the_sheet() {
     let (sheet, placement) = nested();
-    let spec = CropSpec { side: RemnantSide::Top, style: CropStyle::Straight, min_width: 5.0 };
+    let spec = CropSpec {
+        side: RemnantSide::Top,
+        style: CropStyle::Straight,
+        min_width: 5.0,
+    };
     let plan = plan_remnant(&sheet, &placement, &request(Some(spec), None)).expect("plan");
     let cut = &plan.cuts[0];
-    assert!((cut.points[0].y - cut.points[1].y).abs() < 1e-9, "the cut is horizontal");
+    assert!(
+        (cut.points[0].y - cut.points[1].y).abs() < 1e-9,
+        "the cut is horizontal"
+    );
     let used = part_union(&placement).bounds().expect("parts").1.y;
     assert!(cut.points[0].y >= used + CLEARANCE + KERF * 0.5);
     assert_no_incursion(&plan.cuts, &placement);
@@ -195,8 +272,16 @@ fn top_remnant_crop_cut_runs_across_the_sheet() {
 fn skeleton_grid_chops_the_scrap_and_never_a_part() {
     let (sheet, placement) = nested();
     let plan = plan_remnant(&sheet, &placement, &request(None, Some(grid()))).expect("plan");
-    assert!(plan.cuts.len() >= 8, "a grid over the scrap: {} cut(s)", plan.cuts.len());
-    assert!(plan.cuts.iter().all(|c| c.kind == FinalCutKind::SkeletonChop));
+    assert!(
+        plan.cuts.len() >= 8,
+        "a grid over the scrap: {} cut(s)",
+        plan.cuts.len()
+    );
+    assert!(
+        plan.cuts
+            .iter()
+            .all(|c| c.kind == FinalCutKind::SkeletonChop)
+    );
     assert!(plan.remnant.is_empty(), "no crop, no remnant");
     for c in &plan.cuts {
         assert_eq!(c.points.len(), 2, "a chop is one open segment");
@@ -207,16 +292,27 @@ fn skeleton_grid_chops_the_scrap_and_never_a_part() {
         if vertical {
             assert!((c.points[0].x - on_x).abs() < 1e-9, "off the grid: {c:?}");
         } else {
-            assert!((c.points[0].y - c.points[1].y).abs() < 1e-9, "a chop is axis-parallel: {c:?}");
+            assert!(
+                (c.points[0].y - c.points[1].y).abs() < 1e-9,
+                "a chop is axis-parallel: {c:?}"
+            );
             assert!((c.points[0].y - on_y).abs() < 1e-9, "off the grid: {c:?}");
         }
     }
     // The grid lines that cross the parts are trimmed, not dropped whole.
-    let whole = plan.cuts.iter().filter(|c| length(c) > sheet.height - 1e-6).count();
+    let whole = plan
+        .cuts
+        .iter()
+        .filter(|c| length(c) > sheet.height - 1e-6)
+        .count();
     assert!(whole < plan.cuts.len(), "each line ran untrimmed");
     assert_no_incursion(&plan.cuts, &placement);
     // No chop stands inside the hole of the frame: its slug is gone.
-    let frame = placement.placements.iter().find(|p| p.part_id == "frame").expect("frame");
+    let frame = placement
+        .placements
+        .iter()
+        .find(|p| p.part_id == "frame")
+        .expect("frame");
     let hole = Region::new(vec![frame.holes[0].clone()]).expect("hole region");
     let kerf = kerf_region(&plan.cuts, KERF).expect("kerf region");
     assert!(kerf.intersect(&hole).expect("kerf against hole").is_empty());
@@ -231,17 +327,44 @@ fn skeleton_chops_come_before_the_crop_cut_and_leave_the_remnant_whole() {
         &request(Some(crop(CropStyle::Stepped { steps: 2 })), Some(grid())),
     )
     .expect("plan");
-    let first_crop = plan.cuts.iter().position(|c| c.kind == FinalCutKind::Crop).expect("a crop cut");
+    let first_crop = plan
+        .cuts
+        .iter()
+        .position(|c| c.kind == FinalCutKind::Crop)
+        .expect("a crop cut");
     assert!(first_crop > 0, "the chops come first");
-    assert!(plan.cuts[..first_crop].iter().all(|c| c.kind == FinalCutKind::SkeletonChop));
-    assert!(plan.cuts[first_crop..].iter().all(|c| c.kind == FinalCutKind::Crop));
+    assert!(
+        plan.cuts[..first_crop]
+            .iter()
+            .all(|c| c.kind == FinalCutKind::SkeletonChop)
+    );
+    assert!(
+        plan.cuts[first_crop..]
+            .iter()
+            .all(|c| c.kind == FinalCutKind::Crop)
+    );
     assert_no_incursion(&plan.cuts, &placement);
     let kerf = kerf_region(&plan.cuts, KERF).expect("kerf region");
     let hit = kerf.intersect(&plan.remnant).expect("kerf against remnant");
-    assert!(hit.is_empty(), "a cut enters the remnant: {} mm2", hit.area());
+    assert!(
+        hit.is_empty(),
+        "a cut enters the remnant: {} mm2",
+        hit.area()
+    );
     // The remnant and the skeleton are disjoint parts of the waste.
-    assert!(plan.remnant.intersect(&plan.skeleton).expect("remnant against skeleton").is_empty());
-    assert!(plan.remnant.difference(&placement.waste_region).expect("remnant in waste").area() < 1e-6);
+    assert!(
+        plan.remnant
+            .intersect(&plan.skeleton)
+            .expect("remnant against skeleton")
+            .is_empty()
+    );
+    assert!(
+        plan.remnant
+            .difference(&placement.waste_region)
+            .expect("remnant in waste")
+            .area()
+            < 1e-6
+    );
 }
 
 #[test]
@@ -270,14 +393,34 @@ fn bad_input_is_refused_by_name() {
     let mut req = request(Some(crop(CropStyle::Straight)), None);
     req.clearance = -1.0;
     assert!(refusal(&req).contains("safety clearance"));
-    assert!(refusal(&request(Some(crop(CropStyle::Stepped { steps: 0 })), None)).contains("step count"));
-    assert!(refusal(&request(Some(crop(CropStyle::Stepped { steps: 100_000 })), None)).contains("step count"));
-    let tiny = SkeletonGrid { cell_x: 0.001, cell_y: 45.0, min_cut: 3.0 };
+    assert!(
+        refusal(&request(Some(crop(CropStyle::Stepped { steps: 0 })), None)).contains("step count")
+    );
+    assert!(
+        refusal(&request(
+            Some(crop(CropStyle::Stepped { steps: 100_000 })),
+            None
+        ))
+        .contains("step count")
+    );
+    let tiny = SkeletonGrid {
+        cell_x: 0.001,
+        cell_y: 45.0,
+        min_cut: 3.0,
+    };
     assert!(refusal(&request(None, Some(tiny))).contains("grid cell"));
-    let bad = SkeletonGrid { cell_x: 45.0, cell_y: f64::INFINITY, min_cut: 3.0 };
+    let bad = SkeletonGrid {
+        cell_x: 45.0,
+        cell_y: f64::INFINITY,
+        min_cut: 3.0,
+    };
     assert!(refusal(&request(None, Some(bad))).contains("grid cell"));
     // A remnant narrower than the stated minimum is not worth a cut.
-    let wide = CropSpec { side: RemnantSide::Right, style: CropStyle::Straight, min_width: 390.0 };
+    let wide = CropSpec {
+        side: RemnantSide::Right,
+        style: CropStyle::Straight,
+        min_width: 390.0,
+    };
     let msg = refusal(&request(Some(wide), None));
     assert!(msg.contains("remnant") && msg.contains("minimum"), "{msg}");
 }
@@ -287,7 +430,11 @@ fn a_sheet_with_no_part_is_refused() {
     let sheet = sheet();
     let (_, mut placement) = nested();
     placement.placements.clear();
-    let err = plan_remnant(&sheet, &placement, &request(Some(crop(CropStyle::Straight)), None));
+    let err = plan_remnant(
+        &sheet,
+        &placement,
+        &request(Some(crop(CropStyle::Straight)), None),
+    );
     match err {
         Err(NestError::InvalidInput(m)) => assert!(m.contains("no placed part"), "{m}"),
         other => panic!("expected a named refusal, got {other:?}"),

@@ -14,7 +14,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::Point3;
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl, RotaryLead};
+use camcraft_motion::multiaxis::{AxisControl, RotaryLead, rotary_flow};
 
 use crate::fixture::*;
 
@@ -26,14 +26,17 @@ fn ring_band(c: AxisControl, shift: f64) -> Toolpath {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     (q.pass_lead, q.lateral_shift) = (RotaryLead::Tangential { radius: 2.0 }, shift);
-    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &c).unwrap_or_else(|e| panic!("the band generates: {e}"));
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &c)
+        .unwrap_or_else(|e| panic!("the band generates: {e}"));
     no_gouge(&path, &facets, BALL_R);
     no_swept_gouge(&path, &facets, BALL_R);
     path
 }
 
 fn angle(a: Point3, b: Point3) -> f64 {
-    (a.dot(b) / (a.dot(a) * b.dot(b)).sqrt()).clamp(-1.0, 1.0).acos()
+    (a.dot(b) / (a.dot(a) * b.dot(b)).sqrt())
+        .clamp(-1.0, 1.0)
+        .acos()
 }
 
 fn radial(c: Point3) -> Point3 {
@@ -56,11 +59,20 @@ fn lead_ins_hold_the_join_pose(path: &Toolpath) -> (usize, f64) {
         while i + 1 < ms.len() && ms[i + 1].kind == MoveKind::Feed && ms[i + 1].axis == ms[j].axis {
             i += 1;
         }
-        assert!(i - j >= 3 && i + 1 < ms.len(), "move {j}: a chorded lead-in follows the plunge");
-        let (ci, cn) = (center_of(&ms[i], BALL_R).unwrap(), center_of(&ms[i + 1], BALL_R).unwrap());
+        assert!(
+            i - j >= 3 && i + 1 < ms.len(),
+            "move {j}: a chorded lead-in follows the plunge"
+        );
+        let (ci, cn) = (
+            center_of(&ms[i], BALL_R).unwrap(),
+            center_of(&ms[i + 1], BALL_R).unwrap(),
+        );
         let turn = angle(axis(&ms[i]), axis(&ms[i + 1]));
         let station = angle(radial(ci), radial(cn));
-        assert!(turn <= station + 1e-4, "move {i}: the tool turns {turn:.5} rad at the join, the part only {station:.5}");
+        assert!(
+            turn <= station + 1e-4,
+            "move {i}: the tool turns {turn:.5} rad at the join, the part only {station:.5}"
+        );
         lean = lean.max(angle(axis(&ms[i + 1]), radial(cn)));
         n += 1;
     }
@@ -69,11 +81,24 @@ fn lead_ins_hold_the_join_pose(path: &Toolpath) -> (usize, f64) {
 
 #[test]
 fn a_leaned_pass_takes_leads_that_hold_its_lean() {
-    let path = ring_band(AxisControl { lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: None }, 0.0);
+    let path = ring_band(
+        AxisControl {
+            lead_deg: 15.0,
+            lag_deg: 0.0,
+            max_tilt_deg: None,
+        },
+        0.0,
+    );
     let (n, lean) = lead_ins_hold_the_join_pose(&path);
     assert_eq!(n, 6, "every pass takes its lead-in: {:?}", path.notes);
     assert!(lean > 10f64.to_radians(), "the passes lean: {lean:.4} rad");
-    assert!(path.notes.iter().any(|t| t.contains("6 lead-ins and 6 lead-outs written")), "{:?}", path.notes);
+    assert!(
+        path.notes
+            .iter()
+            .any(|t| t.contains("6 lead-ins and 6 lead-outs written")),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -81,5 +106,11 @@ fn a_shifted_pass_takes_leads_that_hold_its_pose() {
     let path = ring_band(AxisControl::default(), 1.0);
     let (n, _) = lead_ins_hold_the_join_pose(&path);
     assert_eq!(n, 6, "every pass takes its lead-in: {:?}", path.notes);
-    assert!(path.notes.iter().any(|t| t.contains("6 lead-ins and 6 lead-outs written")), "{:?}", path.notes);
+    assert!(
+        path.notes
+            .iter()
+            .any(|t| t.contains("6 lead-ins and 6 lead-outs written")),
+        "{:?}",
+        path.notes
+    );
 }

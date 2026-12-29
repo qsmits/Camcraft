@@ -4,7 +4,9 @@
 use camcraft_cl::cl::{ArcPlane, CompSide};
 use camcraft_geometry::geometry::units::Unit;
 
-use crate::block::{set_group, DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG, StopOrEnd};
+use crate::block::{
+    DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG, StopOrEnd, set_group,
+};
 use crate::dialect::Dialect;
 use crate::lexer::Word;
 use crate::passive_m::apply_passive_m;
@@ -171,7 +173,12 @@ pub fn apply_g(
     }
 }
 
-pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word, passive: &[u16]) -> Result<(), GcodeError> {
+pub fn apply_m(
+    line: usize,
+    b: &mut DecodedBlock,
+    w: &Word,
+    passive: &[u16],
+) -> Result<(), GcodeError> {
     let Some(c) = &w.code else {
         return Err(GcodeError::UnknownWord {
             line,
@@ -180,10 +187,30 @@ pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word, passive: &[u16]) -> 
     };
     let name = c.label('M');
     match c.major {
-        0 => set_group(line, "program stop/end", &mut b.stop_or_end, StopOrEnd::Stop(StopKind::ProgramStop)),
-        1 => set_group(line, "program stop/end", &mut b.stop_or_end, StopOrEnd::Stop(StopKind::OptionalStop)),
-        2 => set_group(line, "program stop/end", &mut b.stop_or_end, StopOrEnd::EndM2),
-        30 => set_group(line, "program stop/end", &mut b.stop_or_end, StopOrEnd::EndM30),
+        0 => set_group(
+            line,
+            "program stop/end",
+            &mut b.stop_or_end,
+            StopOrEnd::Stop(StopKind::ProgramStop),
+        ),
+        1 => set_group(
+            line,
+            "program stop/end",
+            &mut b.stop_or_end,
+            StopOrEnd::Stop(StopKind::OptionalStop),
+        ),
+        2 => set_group(
+            line,
+            "program stop/end",
+            &mut b.stop_or_end,
+            StopOrEnd::EndM2,
+        ),
+        30 => set_group(
+            line,
+            "program stop/end",
+            &mut b.stop_or_end,
+            StopOrEnd::EndM30,
+        ),
         3 => set_group(line, "spindle", &mut b.spindle_dir, SpindleDir::Cw),
         4 => set_group(line, "spindle", &mut b.spindle_dir, SpindleDir::Ccw),
         5 => set_group(line, "spindle", &mut b.spindle_dir, SpindleDir::Off),
@@ -227,10 +254,18 @@ pub fn apply_m(line: usize, b: &mut DecodedBlock, w: &Word, passive: &[u16]) -> 
             b.coolant_off = true;
             Ok(())
         }
-        88 => set_group(line, "through-spindle coolant", &mut b.tsc, true)
-            .map_err(|_| GcodeError::InvalidModal { line, message: "conflicting M88/M89 on block".into() }),
-        89 => set_group(line, "through-spindle coolant", &mut b.tsc, false)
-            .map_err(|_| GcodeError::InvalidModal { line, message: "conflicting M88/M89 on block".into() }),
+        88 => set_group(line, "through-spindle coolant", &mut b.tsc, true).map_err(|_| {
+            GcodeError::InvalidModal {
+                line,
+                message: "conflicting M88/M89 on block".into(),
+            }
+        }),
+        89 => set_group(line, "through-spindle coolant", &mut b.tsc, false).map_err(|_| {
+            GcodeError::InvalidModal {
+                line,
+                message: "conflicting M88/M89 on block".into(),
+            }
+        }),
         98 | 99 => Err(GcodeError::UnsupportedCode {
             line,
             code: name,

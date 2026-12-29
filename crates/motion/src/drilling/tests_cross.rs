@@ -64,7 +64,16 @@ fn wall_ring(
 // Fixture builders: the coordinate spread is the lattice's own
 // (along/u/v + center + radius + count + spacing), not logic.
 #[allow(clippy::too_many_arguments)]
-fn disc(along: usize, u: usize, v: usize, cu: f64, cv: f64, r: f64, n: usize, s: f64) -> Vec<Triangle> {
+fn disc(
+    along: usize,
+    u: usize,
+    v: usize,
+    cu: f64,
+    cv: f64,
+    r: f64,
+    n: usize,
+    s: f64,
+) -> Vec<Triangle> {
     let p = circle(cu, cv, r, n);
     let ctr = sp(along, u, v, s, cu, cv);
     (0..n)
@@ -149,11 +158,25 @@ fn radial_bar() -> Vec<Triangle> {
         Point3::new(-15.0, -5.0, 15.0),
     ));
     // Blind hole at (y=0, z=10), r=2, floor at x=5.
-    t.extend(wall_ring(0, 1, 2, &circle_cw(0.0, 10.0, 2.0, 24), 5.0, 15.0));
+    t.extend(wall_ring(
+        0,
+        1,
+        2,
+        &circle_cw(0.0, 10.0, 2.0, 24),
+        5.0,
+        15.0,
+    ));
     t.extend(disc(0, 1, 2, 0.0, 10.0, 2.0, 24, 5.0));
     t.extend(annulus(0, 1, 2, 0.0, 10.0, 5.0, 5.0, 2.0, 24, 15.0));
     // Through hole at (y=0, z=-10), r=2, spanning the bar.
-    t.extend(wall_ring(0, 1, 2, &circle_cw(0.0, -10.0, 2.0, 24), -15.0, 15.0));
+    t.extend(wall_ring(
+        0,
+        1,
+        2,
+        &circle_cw(0.0, -10.0, 2.0, 24),
+        -15.0,
+        15.0,
+    ));
     t.extend(annulus(0, 1, 2, 0.0, -10.0, 5.0, 5.0, 2.0, 24, 15.0));
     t.extend(annulus(0, 1, 2, 0.0, -10.0, 5.0, 5.0, 2.0, 24, -15.0));
     t
@@ -206,7 +229,10 @@ fn recognize_cross_reads_the_bar_itself_as_no_hole() {
     t.extend(disc(2, 0, 1, 0.0, 0.0, 6.0, 32, 40.0));
     t.extend(disc(2, 0, 1, 0.0, 0.0, 6.0, 32, 0.0));
     assert!(recognize(&t).is_empty(), "the OD is not a hole");
-    assert!(recognize_cross(&t).is_empty(), "no radial wall in a plain bar");
+    assert!(
+        recognize_cross(&t).is_empty(),
+        "no radial wall in a plain bar"
+    );
 }
 
 #[test]
@@ -230,7 +256,11 @@ fn degenerate_soup_never_panics_and_never_lies() {
             Point3::new(0.0, 1.0, 0.0),
             Point3::new(1.0, 0.0, 0.0),
         ),
-        Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 0.0)),
+        Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 0.0, 0.0),
+        ),
     ];
     for h in recognize(&bad) {
         assert!(h.is_usable());
@@ -266,11 +296,30 @@ fn xparams<'a>(tool: &'a Tool, holes: &'a [CrossHole]) -> CrossParams<'a> {
 fn cross_drill_refuses_nonsense_by_name() {
     let dt = drill_tool(4.0);
     let ok = cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, false);
-    assert!(matches!(cross_drill(&xparams(&dt, &[])), Err(GenError::Empty(_))), "empty list");
+    assert!(
+        matches!(cross_drill(&xparams(&dt, &[])), Err(GenError::Empty(_))),
+        "empty list"
+    );
     let bad = [
         cross(15.0, 0.0, 10.0, nx(), 2.0, 0.0, false),
-        cross(15.0, 0.0, 10.0, Point3::new(-2.0, 0.0, 0.0), 2.0, -10.0, false),
-        cross(15.0, 0.0, 10.0, Point3::new(0.0, 0.0, -1.0), 2.0, -10.0, false),
+        cross(
+            15.0,
+            0.0,
+            10.0,
+            Point3::new(-2.0, 0.0, 0.0),
+            2.0,
+            -10.0,
+            false,
+        ),
+        cross(
+            15.0,
+            0.0,
+            10.0,
+            Point3::new(0.0, 0.0, -1.0),
+            2.0,
+            -10.0,
+            false,
+        ),
         cross(f64::NAN, 0.0, 10.0, nx(), 2.0, -10.0, false),
     ];
     let names = [
@@ -282,7 +331,10 @@ fn cross_drill_refuses_nonsense_by_name() {
     for (h, n) in bad.iter().zip(names) {
         // #677: a hole-shaped refusal names its mouth (At); the rest stay Invalid.
         let e = cross_drill(&xparams(&dt, &[*h])).map(drop).err();
-        assert!(matches!(e, Some(GenError::Invalid(_) | GenError::At { .. })), "{n}: {e:?}");
+        assert!(
+            matches!(e, Some(GenError::Invalid(_) | GenError::At { .. })),
+            "{n}: {e:?}"
+        );
     }
     let z_plunge = cross_drill(&xparams(&dt, &[bad[2]])).map(drop).err();
     assert_eq!(
@@ -292,7 +344,15 @@ fn cross_drill_refuses_nonsense_by_name() {
     );
     let across = [
         ok,
-        cross(15.0, 0.0, 2.0, Point3::new(1.0, 0.0, 0.0), 2.0, -10.0, false),
+        cross(
+            15.0,
+            0.0,
+            2.0,
+            Point3::new(1.0, 0.0, 0.0),
+            2.0,
+            -10.0,
+            false,
+        ),
     ];
     let why = cross_drill(&xparams(&dt, &across)).map(drop).err();
     match why {
@@ -310,17 +370,29 @@ fn cross_drill_refuses_nonsense_by_name() {
         "a NaN stock Z top is refused at the door, not flown blind over"
     );
     let ok_list = [ok];
-    for c in [CycleChoice::Tap, CycleChoice::ChipBreakTap, CycleChoice::Bore, CycleChoice::BackBore, CycleChoice::Ream] {
+    for c in [
+        CycleChoice::Tap,
+        CycleChoice::ChipBreakTap,
+        CycleChoice::Bore,
+        CycleChoice::BackBore,
+        CycleChoice::Ream,
+    ] {
         let mut p = xparams(&dt, &ok_list);
         p.cycle = c;
-        assert!(matches!(cross_drill(&p), Err(GenError::Invalid(_))), "{c:?} is not radial-capable in v1");
+        assert!(
+            matches!(cross_drill(&p), Err(GenError::Invalid(_))),
+            "{c:?} is not radial-capable in v1"
+        );
     }
     let tap = Tool {
         kind: ToolKind::Tap,
         ..drill_tool(4.0)
     };
     assert!(
-        matches!(cross_drill(&xparams(&tap, &[ok])), Err(GenError::Invalid(_))),
+        matches!(
+            cross_drill(&xparams(&tap, &[ok])),
+            Err(GenError::Invalid(_))
+        ),
         "auto must not reach for a tap"
     );
 }
@@ -330,7 +402,15 @@ fn opposite_stations_take_the_axial_detour_above_the_bar() {
     let dt = drill_tool(4.0);
     let hs = [
         cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, false), // +X station
-        cross(-15.0, 0.0, 2.0, Point3::new(1.0, 0.0, 0.0), 2.0, -10.0, false), // -X station
+        cross(
+            -15.0,
+            0.0,
+            2.0,
+            Point3::new(1.0, 0.0, 0.0),
+            2.0,
+            -10.0,
+            false,
+        ), // -X station
     ];
     let mut p = xparams(&dt, &hs);
     p.stock_z_max = Some(30.0);
@@ -395,8 +475,24 @@ fn a_negative_station_hops_on_its_own_column() {
     // mid-chord for the ordinary (quarter-turn) traverse too.
     let dt = drill_tool(4.0);
     let hs = [
-        cross(-15.0, 0.0, 10.0, Point3::new(1.0, 0.0, 0.0), 2.0, -4.0, false),
-        cross(0.0, -15.0, 2.0, Point3::new(0.0, 1.0, 0.0), 2.0, -4.0, false),
+        cross(
+            -15.0,
+            0.0,
+            10.0,
+            Point3::new(1.0, 0.0, 0.0),
+            2.0,
+            -4.0,
+            false,
+        ),
+        cross(
+            0.0,
+            -15.0,
+            2.0,
+            Point3::new(0.0, 1.0, 0.0),
+            2.0,
+            -4.0,
+            false,
+        ),
     ];
     let t = cross_drill(&xparams(&dt, &hs)).unwrap();
     assert!(t.is_chained() && t.all_finite());
@@ -405,13 +501,19 @@ fn a_negative_station_hops_on_its_own_column() {
         for f in if axial { 2..=2 } else { 0..=2 } {
             let g = f as f64 * 0.5;
             let r = (m.from.x + (m.to.x - m.from.x) * g).hypot(m.from.y + (m.to.y - m.from.y) * g);
-            assert!(r >= 15.0 - 1e-6, "traverse dives to {r} between the columns");
+            assert!(
+                r >= 15.0 - 1e-6,
+                "traverse dives to {r} between the columns"
+            );
         }
     }
     // The -X station's own column, not the +X one: its first
     // approach rapid ENDS at a negative x.
     let first = t.moves.iter().find(|m| m.kind == MoveKind::Rapid).unwrap();
-    assert!(first.to.x < 0.0, "the hop stands on the mouth's side: {first:?}");
+    assert!(
+        first.to.x < 0.0,
+        "the hop stands on the mouth's side: {first:?}"
+    );
 }
 
 #[test]
@@ -421,11 +523,21 @@ fn cross_drill_refuses_a_bottom_above_the_mouth() {
     let mut p = xparams(&dt, &hs);
     p.bottom_d = Some(15.5); // a plane standing OUTSIDE the entry
     let air = cross_drill(&p).map(drop).err();
-    assert!(matches!(air, Some(GenError::At { .. })), "a hole that cuts air refuses: {air:?}");
-    assert_eq!(air.and_then(|e| e.location()), Some(hs[0].origin), "and marks that hole's mouth (#677)");
+    assert!(
+        matches!(air, Some(GenError::At { .. })),
+        "a hole that cuts air refuses: {air:?}"
+    );
+    assert_eq!(
+        air.and_then(|e| e.location()),
+        Some(hs[0].origin),
+        "and marks that hole's mouth (#677)"
+    );
     let mut p = xparams(&dt, &hs);
     p.stock_r = f64::NAN;
-    assert!(matches!(cross_drill(&p), Err(GenError::Invalid(_))), "an unmeasurable stock refuses");
+    assert!(
+        matches!(cross_drill(&p), Err(GenError::Invalid(_))),
+        "an unmeasurable stock refuses"
+    );
 }
 
 // ---- the cycle's truths
@@ -451,12 +563,21 @@ fn cross_drill_cuts_chains_and_tags_every_pose() {
         .find(|m| {
             m.kind == MoveKind::Rapid
                 && m.axis == Some([1.0, 0.0, 0.0])
-                && m.to.x == 0.0 && m.to.y > 0.0
+                && m.to.x == 0.0
+                && m.to.y > 0.0
         })
         .expect("the travel rapid rides the old station's pose");
     assert_eq!(travel.feed, None);
-    let cut_x = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.x < 15.0).count();
-    let cut_y = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.y > 0.0 && m.to.x <= 1e-9).count();
+    let cut_x = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge && m.to.x < 15.0)
+        .count();
+    let cut_y = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge && m.to.y > 0.0 && m.to.x <= 1e-9)
+        .count();
     assert!(cut_x >= 1 && cut_y >= 1);
 }
 
@@ -489,13 +610,23 @@ fn every_traverse_rapid_stays_clear_of_the_stock() {
             );
             let need = if axial { stock_r } else { stock_r + 2.0 + 0.05 };
             let r = (p.x * p.x + p.y * p.y).sqrt();
-            assert!(r >= need - 1e-6, "rapid {m:?} sample {f} at radius {r} < {need}");
+            assert!(
+                r >= need - 1e-6,
+                "rapid {m:?} sample {f} at radius {r} < {need}"
+            );
         }
     }
     // The through hole must exit THROUGH_CLEAR past the far face:
     // its deepest point sits below x = -15... and y = -16 for the -Y one.
-    let deepest_y = t.moves.iter().map(|m| m.to.y.min(m.from.y)).fold(f64::INFINITY, f64::min);
-    assert!(deepest_y < -15.0, "through hole must clear the exit face, got {deepest_y}");
+    let deepest_y = t
+        .moves
+        .iter()
+        .map(|m| m.to.y.min(m.from.y))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        deepest_y < -15.0,
+        "through hole must clear the exit face, got {deepest_y}"
+    );
 }
 
 #[test]
@@ -503,14 +634,22 @@ fn blind_depth_is_exact_and_through_adds_the_exit_allowance() {
     let dt = drill_tool(2.0);
     // An -X plunge reaches depth at SMALLER x: the deepest point of
     // the path is its minimum coordinate, not its maximum.
-    let t = cross_drill(&xparams(&dt, &[cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, false)])).unwrap();
+    let t = cross_drill(&xparams(
+        &dt,
+        &[cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, false)],
+    ))
+    .unwrap();
     let deepest_x = t
         .moves
         .iter()
         .map(|m| m.to.x.min(m.from.x))
         .fold(f64::INFINITY, f64::min);
     assert_eq!(deepest_x, 5.0, "blind floor at x = 5, exactly");
-    let t = cross_drill(&xparams(&dt, &[cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, true)])).unwrap();
+    let t = cross_drill(&xparams(
+        &dt,
+        &[cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, true)],
+    ))
+    .unwrap();
     let deepest_x = t
         .moves
         .iter()
@@ -518,11 +657,23 @@ fn blind_depth_is_exact_and_through_adds_the_exit_allowance() {
         .fold(f64::INFINITY, f64::min);
     // #4757: the full diameter exits - the clearance and the drill point.
     let point = drill_point_length(&dt).unwrap();
-    assert!((deepest_x - (5.0 - THROUGH_CLEAR - point)).abs() < 1e-6, "through exit rides PAST the floor, got {deepest_x}");
+    assert!(
+        (deepest_x - (5.0 - THROUGH_CLEAR - point)).abs() < 1e-6,
+        "through exit rides PAST the floor, got {deepest_x}"
+    );
     // `Tip` is the user's word for the old depth: the tip exits by the clearance.
     let holes = [cross(15.0, 0.0, 10.0, nx(), 2.0, -10.0, true)];
-    let tip = CrossParams { break_through_from: BreakThroughFrom::Tip, through_clear: 0.5, ..xparams(&dt, &holes) };
-    let deepest_x = cross_drill(&tip).unwrap().moves.iter().map(|m| m.to.x.min(m.from.x)).fold(f64::INFINITY, f64::min);
+    let tip = CrossParams {
+        break_through_from: BreakThroughFrom::Tip,
+        through_clear: 0.5,
+        ..xparams(&dt, &holes)
+    };
+    let deepest_x = cross_drill(&tip)
+        .unwrap()
+        .moves
+        .iter()
+        .map(|m| m.to.x.min(m.from.x))
+        .fold(f64::INFINITY, f64::min);
     assert_eq!(deepest_x, 4.5, "the tip exits by the stated 0.5");
 }
 
@@ -539,12 +690,20 @@ fn spot_dims_the_mouth_by_two_and_clamps_at_a_shallow_floor() {
             .fold(f64::INFINITY, f64::min)
     };
     let t = cross_drill(&p).unwrap();
-    assert_eq!(deepest(&t), 15.0 - SPOT_DEPTH, "the dimple is 2 below the MOUTH, not the rapid plane");
+    assert_eq!(
+        deepest(&t),
+        15.0 - SPOT_DEPTH,
+        "the dimple is 2 below the MOUTH, not the rapid plane"
+    );
     let shallow = [cross(15.0, 0.0, 10.0, nx(), 2.0, -0.5, false)];
     let mut q = xparams(&dt, &shallow);
     q.cycle = CycleChoice::Spot;
     let t = cross_drill(&q).unwrap();
-    assert_eq!(deepest(&t), 14.5, "a dimple must stop at the floor, never break through");
+    assert_eq!(
+        deepest(&t),
+        14.5,
+        "a dimple must stop at the floor, never break through"
+    );
 }
 
 #[test]
@@ -554,8 +713,15 @@ fn auto_peck_marches_and_the_chip_break_hop_never_lifts_out() {
     let mut p = xparams(&dt, &hole);
     p.cycle = CycleChoice::Peck;
     let t = cross_drill(&p).unwrap();
-    let plunges = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    assert!(plunges > 3, "a 20-deep hole must peck, got {plunges} plunges");
+    let plunges = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    assert!(
+        plunges > 3,
+        "a 20-deep hole must peck, got {plunges} plunges"
+    );
     // G73 shape: between pecks the tool hops ~CHIP_BREAK up and
     // immediately back down - never out past the mouth plane
     // (x = 15); only the final retract reaches the r_d plane.
@@ -565,10 +731,16 @@ fn auto_peck_marches_and_the_chip_break_hop_never_lifts_out() {
         .filter(|m| m.kind == MoveKind::Rapid)
         .map(|m| m.to.x)
         .collect();
-    assert!(rapids.iter().any(|&x| x < 15.0), "chip-break hops stay in the hole: {rapids:?}");
+    assert!(
+        rapids.iter().any(|&x| x < 15.0),
+        "chip-break hops stay in the hole: {rapids:?}"
+    );
     // (The only things above the r_d plane are the stock-clear
     // end/hop rapids: x <= stock_r + clearance + margin = 17.1.)
-    assert!(rapids.iter().all(|&x| x <= 17.1 + 1e-6), "no rapid runs wild outside the clearance plane");
+    assert!(
+        rapids.iter().all(|&x| x <= 17.1 + 1e-6),
+        "no rapid runs wild outside the clearance plane"
+    );
     p.cycle = CycleChoice::Auto; // 21 deep on a 2 mm tool: the Auto law resolves to G83
     let t = cross_drill(&p).unwrap();
     let mid_lifts = t
@@ -577,8 +749,15 @@ fn auto_peck_marches_and_the_chip_break_hop_never_lifts_out() {
         .filter(|m| m.kind == MoveKind::Rapid)
         .filter(|m| (m.to.x - 16.0).abs() < 0.1)
         .count();
-    let plunges = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    assert!(mid_lifts >= plunges - 1, "G83 fully retracts to r_d between pecks");
+    let plunges = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    assert!(
+        mid_lifts >= plunges - 1,
+        "G83 fully retracts to r_d between pecks"
+    );
 }
 
 #[test]
@@ -611,8 +790,14 @@ fn recognition_feeds_the_cycle_end_to_end() {
     let path = cross_drill(&xparams(&dt, &found)).unwrap_or_else(|e| panic!("{e}"));
     assert!(path.is_chained() && path.all_finite());
     assert!(path.cycles.is_empty());
-    let cut_blind = path.moves.iter().any(|m| m.kind == MoveKind::Plunge && (m.to.z - 10.0).abs() < 1e-9);
-    let cut_through = path.moves.iter().any(|m| m.kind == MoveKind::Plunge && (m.to.z + 10.0).abs() < 1e-9);
+    let cut_blind = path
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Plunge && (m.to.z - 10.0).abs() < 1e-9);
+    let cut_through = path
+        .moves
+        .iter()
+        .any(|m| m.kind == MoveKind::Plunge && (m.to.z + 10.0).abs() < 1e-9);
     assert!(cut_blind && cut_through, "both recognized walls get cut");
     assert!(stock_r > 15.0 && stock_r < 16.0);
 }

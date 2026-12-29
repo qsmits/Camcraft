@@ -13,24 +13,27 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Compensation;
 use camcraft_motion::machining2d::{
-    ARC_FIT_TOL, chord_clears, contour, contour_along_chain, face, on_boundary, pocket,
-    ring_is_circular, slot, trace, ContourParams, FaceHoles, FaceParams, GenError, Lead, PocketParams,
-    PocketStrategy, Side, SlotParams, TraceParams,
+    ARC_FIT_TOL, ContourParams, FaceHoles, FaceParams, GenError, Lead, PocketParams,
+    PocketStrategy, Side, SlotParams, TraceParams, chord_clears, contour, contour_along_chain,
+    face, on_boundary, pocket, ring_is_circular, slot, trace,
 };
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
 fn params() -> FaceParams {
-    FaceParams { holes: Default::default(),
+    FaceParams {
+        holes: Default::default(),
         tool_diameter: 10.0,
         edge_over: [0.0; 2],
         stepover: 5.0,
@@ -41,7 +44,8 @@ fn params() -> FaceParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         stock_top: None,
     }
 }
@@ -95,12 +99,19 @@ fn a_bull_nose_face_puts_its_flat_on_the_stock_edge() {
     );
     assert_full_x(&rs);
     // Each edge keeps its own overrun: 0 is the tangent row at that edge.
-    for (over, want) in [([0.0; 2], (19.0, 57.2)), ([0.0, 0.762], (19.0, 57.962)), ([0.762, 0.0], (18.238, 57.2))] {
+    for (over, want) in [
+        ([0.0; 2], (19.0, 57.2)),
+        ([0.0, 0.762], (19.0, 57.962)),
+        ([0.762, 0.0], (18.238, 57.2)),
+    ] {
         p.edge_over = over;
         let kept = rows(&face(&region, &p).expect("valid params"));
         let a = kept.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
         let b = kept.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
-        assert!((a - want.0).abs() < 1e-9 && (b - want.1).abs() < 1e-9, "{over:?} wants {want:?}: {kept:?}");
+        assert!(
+            (a - want.0).abs() < 1e-9 && (b - want.1).abs() < 1e-9,
+            "{over:?} wants {want:?}: {kept:?}"
+        );
         assert_full_x(&kept);
     }
     // A strip that one centred pass covers keeps the centre row, also when
@@ -108,7 +119,10 @@ fn a_bull_nose_face_puts_its_flat_on_the_stock_edge() {
     for over in [[0.762; 2], [0.0, 0.762]] {
         p.edge_over = over;
         let one = rows(&face(&rect(0.0, 0.0, 101.6, 36.0), &p).expect("valid params"));
-        assert!(one.len() == 1 && (one[0].0 - 18.0).abs() < 1e-9, "{over:?}: {one:?}");
+        assert!(
+            one.len() == 1 && (one[0].0 - 18.0).abs() < 1e-9,
+            "{over:?}: {one:?}"
+        );
     }
 }
 
@@ -137,9 +151,16 @@ fn rapids_only_appear_at_the_ends() {
     // The approach (#690): a rapid on the clearance plane to the entry,
     // then the plunge - never a feed out of the tool-change position.
     assert_eq!(t.moves[0].kind, MoveKind::Rapid);
-    assert_eq!((t.moves[0].from.z, t.moves[0].to.z), (5.0, 5.0), "the approach runs at clearance");
+    assert_eq!(
+        (t.moves[0].from.z, t.moves[0].to.z),
+        (5.0, 5.0),
+        "the approach runs at clearance"
+    );
     assert_eq!(t.moves[1].kind, MoveKind::Plunge);
-    assert_eq!(t.moves[1].from, t.moves[0].to, "the plunge drops from the approach's end");
+    assert_eq!(
+        t.moves[1].from, t.moves[0].to,
+        "the plunge drops from the approach's end"
+    );
     assert_eq!(t.moves.last().unwrap().kind, MoveKind::Rapid);
     for m in &t.moves[2..t.len() - 1] {
         assert_ne!(m.kind, MoveKind::Rapid, "mid-path rapid: {m:?}");
@@ -160,7 +181,11 @@ fn a_face_entering_at_the_origin_still_opens_with_its_approach() {
     let t = face(&rect(5.0, -5.0, 25.0, 15.0), &params()).expect("valid params");
     let (a, plunge) = (&t.moves[0], &t.moves[1]);
     assert_eq!(a.kind, MoveKind::Rapid, "{a:?}");
-    assert_eq!((a.to.x, a.to.y, a.to.z), (0.0, 0.0, 5.0), "the approach commands the entry at clearance");
+    assert_eq!(
+        (a.to.x, a.to.y, a.to.z),
+        (0.0, 0.0, 5.0),
+        "the approach commands the entry at clearance"
+    );
     assert_eq!(plunge.kind, MoveKind::Plunge);
     assert_eq!(plunge.from, a.to);
     assert!(t.is_chained());
@@ -180,7 +205,11 @@ fn face_default_stays_single_level() {
     let explicit = face(&r, &p).expect("single-level staging is valid");
     assert_eq!(legacy, explicit, "top_z == cut_z must not change the path");
     assert_eq!(
-        explicit.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count(),
+        explicit
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .count(),
         1
     );
 }
@@ -221,12 +250,12 @@ fn face_steps_down_through_levels() {
     // Between levels the tool lifts to clearance and re-enters from the
     // same corner it plunges at: exactly two rapids before each extra
     // level's plunge, and nothing but rapids leave the level plane.
-    let rapids = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .count();
-    assert_eq!(rapids, 1 + 2 * (zs.len() - 1) + 1, "the approach (#690), hop rapids, the final lift");
+    let rapids = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
+    assert_eq!(
+        rapids,
+        1 + 2 * (zs.len() - 1) + 1,
+        "the approach (#690), hop rapids, the final lift"
+    );
     for (i, m) in t.moves.iter().enumerate() {
         if m.kind == MoveKind::Plunge && i > 0 {
             assert_eq!(t.moves[i - 1].kind, MoveKind::Rapid);
@@ -252,7 +281,11 @@ fn face_levels_snap_to_bottom_exactly() {
         .filter(|m| m.kind == MoveKind::Plunge)
         .map(|m| m.to.z)
         .collect();
-    assert_eq!(zs, [3.0, 2.0], "last level lands on cut_z, not below (#2004: no level at Top Z 4.5)");
+    assert_eq!(
+        zs,
+        [3.0, 2.0],
+        "last level lands on cut_z, not below (#2004: no level at Top Z 4.5)"
+    );
 
     let mut p = params();
     p.top_z = Some(4.5);
@@ -264,7 +297,11 @@ fn face_levels_snap_to_bottom_exactly() {
         .filter(|m| m.kind == MoveKind::Plunge)
         .map(|m| m.to.z)
         .collect();
-    assert_eq!(zs, [2.5, 2.0], "odd arithmetic still snaps exactly (#2004: no level at Top Z 4.5)");
+    assert_eq!(
+        zs,
+        [2.5, 2.0],
+        "odd arithmetic still snaps exactly (#2004: no level at Top Z 4.5)"
+    );
 }
 
 #[test]
@@ -313,10 +350,27 @@ fn holes_are_overflown_not_avoided() {
     through.holes = FaceHoles::Through;
     let t = face(&r, &through).expect("valid");
     assert_eq!(rows(&t).len(), 3, "same rows as the plain square");
-    assert_eq!(t.moves, face(&rect(0.0, 0.0, 20.0, 20.0), &through).expect("plain").moves);
+    assert_eq!(
+        t.moves,
+        face(&rect(0.0, 0.0, 20.0, 20.0), &through)
+            .expect("plain")
+            .moves
+    );
     let lifted = face(&r, &params()).expect("valid");
-    assert_eq!(rows(&lifted).len(), 6, "the same three rows, each in two pieces around the hole");
-    assert!(lifted.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count() > 1, "re-entered past the hole");
+    assert_eq!(
+        rows(&lifted).len(),
+        6,
+        "the same three rows, each in two pieces around the hole"
+    );
+    assert!(
+        lifted
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .count()
+            > 1,
+        "re-entered past the hole"
+    );
 }
 
 #[test]
@@ -372,7 +426,10 @@ fn degenerate_parameters_are_refused_before_any_geometry() {
     ];
     for p in cases {
         assert!(
-            matches!(face(&r, &p), Err(GenError::Invalid(_) | GenError::Field { .. })),
+            matches!(
+                face(&r, &p),
+                Err(GenError::Invalid(_) | GenError::Field { .. })
+            ),
             "{p:?}"
         );
     }
@@ -422,7 +479,8 @@ fn cp() -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -554,7 +612,10 @@ fn contour_walks_hole_walls_too() {
     let t = contour(&r, &cp()).expect("valid");
     assert_eq!(plunge_xy(&t).len(), 2, "outer loop then island wall");
     let pts = level_xy(&t, 0.0);
-    assert!(pts.iter().all(|q| q.0 >= -5.0 && q.0 <= 45.0 && q.1 >= -5.0 && q.1 <= 45.0));
+    assert!(
+        pts.iter()
+            .all(|q| q.0 >= -5.0 && q.0 <= 45.0 && q.1 >= -5.0 && q.1 <= 45.0)
+    );
     let hole: Vec<(f64, f64)> = pts
         .iter()
         .copied()
@@ -599,7 +660,11 @@ fn contour_levels_snap_to_the_bottom() {
     p.bottom_z = -6.0;
     p.stepdown = 2.5;
     let t = contour(&rect(0.0, 0.0, 20.0, 20.0), &p).expect("valid");
-    assert_eq!(plunge_xy(&t).len(), 3, "levels -2.5, -5, -6 (#2004: no air level at Top Z 0)");
+    assert_eq!(
+        plunge_xy(&t).len(),
+        3,
+        "levels -2.5, -5, -6 (#2004: no air level at Top Z 0)"
+    );
     let mut zs: Vec<f64> = t
         .moves
         .iter()
@@ -636,7 +701,10 @@ fn climb_and_conventional_reverse_the_travel() {
     // quarter circles, r = 5 at each corner.
     let true_perimeter = 80.0 + std::f64::consts::TAU * 5.0;
     for l in [level_len(&up, 0.0), level_len(&down, 0.0)] {
-        assert!((l - true_perimeter).abs() < 2e-3, "{l} vs wall {true_perimeter}");
+        assert!(
+            (l - true_perimeter).abs() < 2e-3,
+            "{l} vs wall {true_perimeter}"
+        );
     }
 }
 
@@ -649,8 +717,10 @@ fn linear_lead_overshoots_the_tangent() {
     let s = plunge_xy(&base)[0];
     let pts = level_xy(&base, 0.0);
     let q = pts[1];
-    let tl = ((q.0 - s.0) / ((q.0 - s.0).powi(2) + (q.1 - s.1).powi(2)).sqrt(),
-              (q.1 - s.1) / ((q.0 - s.0).powi(2) + (q.1 - s.1).powi(2)).sqrt());
+    let tl = (
+        (q.0 - s.0) / ((q.0 - s.0).powi(2) + (q.1 - s.1).powi(2)).sqrt(),
+        (q.1 - s.1) / ((q.0 - s.0).powi(2) + (q.1 - s.1).powi(2)).sqrt(),
+    );
     let e = plunge_xy(&led)[0];
     let (ex, ey) = (e.0 - s.0, e.1 - s.1);
     let d = (ex * ex + ey * ey).sqrt();
@@ -662,7 +732,11 @@ fn linear_lead_overshoots_the_tangent() {
     let cos = -(ex * tl.0 + ey * tl.1) / d;
     assert!(cos > 0.998, "lead leaves the wall at {cos} rad-equivalent");
     // The lead run lands exactly on the base path's entry vertex.
-    assert!(level_xy(&led, 0.0).windows(2).any(|w| w[1] == s && w[0] == e));
+    assert!(
+        level_xy(&led, 0.0)
+            .windows(2)
+            .any(|w| w[1] == s && w[0] == e)
+    );
     assert!(led.is_chained() && led.all_finite());
 }
 
@@ -695,10 +769,17 @@ fn arc_lead_enters_as_a_quarter_arc() {
     // a residual off the fitted circle - tangency inherits the fit.
     // When the wall starts on a straight, the join is tangent by
     // construction and there is no rim center to test.
-    if let Some(wall) = base.moves.iter().find(|m| m.arc.is_some() && m.from.x == s.0 && m.from.y == s.1) {
+    if let Some(wall) = base
+        .moves
+        .iter()
+        .find(|m| m.arc.is_some() && m.from.x == s.0 && m.from.y == s.1)
+    {
         let (oc, wc) = (land.arc.unwrap().center, wall.arc.unwrap().center);
         let cd = ((oc.x - wc.x).powi(2) + (oc.y - wc.y).powi(2)).sqrt();
-        assert!((cd - 10.0).abs() < 1e-4, "lead and wall circles tangent at s: {cd}");
+        assert!(
+            (cd - 10.0).abs() < 1e-4,
+            "lead and wall circles tangent at s: {cd}"
+        );
     }
     // Every arc move is a planar feed; chords chain and stay finite.
     assert!(led.is_chained() && led.all_finite());
@@ -731,7 +812,10 @@ fn tangential_lead_enters_parallel_and_lands_g1() {
     // The arc center carries a lattice snap (half a micron at most);
     // every bound below allows it.
     let d_os = ((o.x - s.0).powi(2) + (o.y - s.1).powi(2)).sqrt();
-    assert!((d_os - 5.0).abs() < 1e-6, "center one radius off the wall: {d_os}");
+    assert!(
+        (d_os - 5.0).abs() < 1e-6,
+        "center one radius off the wall: {d_os}"
+    );
     assert!(
         ((e.0 - s.0).powi(2) + (e.1 - s.1).powi(2)).sqrt() - 10.0 < 1e-5,
         "plunge stands 2*radius off the join"
@@ -744,7 +828,11 @@ fn tangential_lead_enters_parallel_and_lands_g1() {
     // tangent at the seam (the fitted walk's, which is what lead_in was
     // handed), not a chord across a corner. Whichever the first rim
     // move is - line or arc - its tangent at `from` is exact geometry.
-    let li = led.moves.iter().position(|m| m.arc.is_some() && m.to.x == s.0 && m.to.y == s.1).unwrap();
+    let li = led
+        .moves
+        .iter()
+        .position(|m| m.arc.is_some() && m.to.x == s.0 && m.to.y == s.1)
+        .unwrap();
     let next = &led.moves[li + 1];
     let tan = match next.arc {
         Some(a) => {
@@ -800,11 +888,20 @@ fn tangential_lead_enters_parallel_and_lands_g1() {
         .rev()
         .find(|m| m.arc.is_some())
         .expect("a leave arc exists");
-    assert!((last.to.x - e.0).abs() < 1e-6 && (last.to.y - e.1).abs() < 1e-6, "exit closes on the plunge point");
+    assert!(
+        (last.to.x - e.0).abs() < 1e-6 && (last.to.y - e.1).abs() < 1e-6,
+        "exit closes on the plunge point"
+    );
     let c = last.arc.unwrap().center;
     let rho = (last.from.x - c.x).hypot(last.from.y - c.y);
     assert!((rho - 5.0).abs() < 0.05, "exit radius {rho}");
-    assert!(led.notes.iter().any(|n| n.contains("closes on the lead-in's start")), "{:?}", led.notes);
+    assert!(
+        led.notes
+            .iter()
+            .any(|n| n.contains("closes on the lead-in's start")),
+        "{:?}",
+        led.notes
+    );
     assert!(led.is_chained() && led.all_finite() && down.is_chained());
 }
 
@@ -822,31 +919,59 @@ fn tabs_hold_the_part_until_the_floor() {
     // four subpaths between tabs (#2004: no air level at Top Z 0).
     // An entry ends with a plunge followed by the in-plane cut. An
     // intermediate peck instead retracts by rapid before the next peck.
-    let entries = t.moves.windows(2).filter(|pair| {
-        pair[0].kind == MoveKind::Plunge && pair[1].kind == MoveKind::Feed && pair[1].from.z == pair[1].to.z
-    }).count();
+    let entries = t
+        .moves
+        .windows(2)
+        .filter(|pair| {
+            pair[0].kind == MoveKind::Plunge
+                && pair[1].kind == MoveKind::Feed
+                && pair[1].from.z == pair[1].to.z
+        })
+        .count();
     assert_eq!(entries, 6);
-    assert_eq!(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z == -6.0).count(), 4);
+    assert_eq!(
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge && m.to.z == -6.0)
+            .count(),
+        4
+    );
     // The level's first window starts inside a corner arc. Unknown
     // full-disc coverage conservatively adds one peck at -3 before its -6
     // entry. #7117: the three later windows are reached over their tabs
     // just above the tab top (-4), on the kerf, and come down without a peck.
-    let pecks: Vec<_> = t.moves.windows(2).filter(|pair| {
-        pair[0].kind == MoveKind::Plunge && pair[1].kind == MoveKind::Rapid
-    }).collect();
+    let pecks: Vec<_> = t
+        .moves
+        .windows(2)
+        .filter(|pair| pair[0].kind == MoveKind::Plunge && pair[1].kind == MoveKind::Rapid)
+        .collect();
     assert_eq!(pecks.len(), 1);
     assert!(pecks.iter().all(|pair| pair[0].to.z == -3.0));
     // Lifts only at the tabbed level: three feeds up over the tab top.
-    let up: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z).collect();
-    assert_eq!(up.len(), 3, "the lifts over the tabs are the only z-varying feeds");
+    let up: Vec<_> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z)
+        .collect();
+    assert_eq!(
+        up.len(),
+        3,
+        "the lifts over the tabs are the only z-varying feeds"
+    );
     let ride = -4.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
-    assert!(up.iter().all(|m| m.from.z == -6.0 && m.to.z == ride), "each lift rises just over the tab top: {up:?}");
+    assert!(
+        up.iter().all(|m| m.from.z == -6.0 && m.to.z == ride),
+        "each lift rises just over the tab top: {up:?}"
+    );
     let low_rapids = t
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0)
         .count();
-    assert_eq!(low_rapids, 0, "no hop on the retract plane between the windows");
+    assert_eq!(
+        low_rapids, 0,
+        "no hop on the retract plane between the windows"
+    );
     // The tabbed level cuts four tab windows less than a full ring. A
     // window starts at the tab width plus the tool diameter (#2480): the
     // disc bites D/2 past each window end. On this ring the window ends
@@ -857,7 +982,10 @@ fn tabs_hold_the_part_until_the_floor() {
     let full = level_len(&t, -3.0);
     let tabbed = level_len(&t, -6.0);
     let need = 4.0 * (6.0 + 10.0);
-    assert!((need - 5e-3..=need + 2.0).contains(&(full - tabbed)), "{full} - {tabbed}");
+    assert!(
+        (need - 5e-3..=need + 2.0).contains(&(full - tabbed)),
+        "{full} - {tabbed}"
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -918,7 +1046,13 @@ fn contour_refuses_bad_input() {
         },
     ];
     for p in cases {
-        assert!(matches!(contour(&sq, &p), Err(GenError::Invalid(_) | GenError::Field { .. })), "{p:?}");
+        assert!(
+            matches!(
+                contour(&sq, &p),
+                Err(GenError::Invalid(_) | GenError::Field { .. })
+            ),
+            "{p:?}"
+        );
     }
     assert!(matches!(
         contour(&Region::empty(), &cp()),
@@ -942,12 +1076,19 @@ fn an_open_chain_run_refuses_the_entry_family_by_name() {
     let t = contour_along_chain(&pts, &p).expect("chain valid");
     assert_eq!(t.moves, base.moves, "the refusal must not move the path");
     assert_eq!(
-        t.notes.iter().filter(|n| n.contains("open centerline run")).count(),
+        t.notes
+            .iter()
+            .filter(|n| n.contains("open centerline run"))
+            .count(),
         1,
         "said once, named: {:?}",
         t.notes
     );
-    assert!(base.notes.is_empty(), "Plunge default says nothing: {:?}", base.notes);
+    assert!(
+        base.notes.is_empty(),
+        "Plunge default says nothing: {:?}",
+        base.notes
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -964,13 +1105,22 @@ fn the_inside_contour_dives_in_the_bore_floor() {
         .iter()
         .filter(|m| m.kind == MoveKind::Plunge)
         .collect();
-    assert_eq!(dives.len(), 1, "one certified dive for one level: {:?}", t.moves);
+    assert_eq!(
+        dives.len(),
+        1,
+        "one certified dive for one level: {:?}",
+        t.moves
+    );
     let d = &dives[0];
     assert!(
         d.to.x > 5.0 && d.to.x < 25.0 && d.to.y > 5.0 && d.to.y < 25.0,
         "the dive must stand inside the r = 5 inset, not on its wall: {d:?}"
     );
-    assert!(t.notes.is_empty(), "room was found; nothing to say: {:?}", t.notes);
+    assert!(
+        t.notes.is_empty(),
+        "room was found; nothing to say: {:?}",
+        t.notes
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -994,9 +1144,17 @@ fn the_inside_contour_bore_opens_with_a_helix() {
         .iter()
         .find(|m| m.to.z.abs() < 1e-9 && m.kind != MoveKind::Rapid)
         .expect("something reaches the cut plane");
-    assert_eq!(reach.kind, MoveKind::Feed, "the plane is entered in arcs: {reach:?}");
+    assert_eq!(
+        reach.kind,
+        MoveKind::Feed,
+        "the plane is entered in arcs: {reach:?}"
+    );
     assert!(reach.arc.is_some(), "and the arc is the helix's own");
-    assert!(t.notes.is_empty(), "the bore holds the orbit: {:?}", t.notes);
+    assert!(
+        t.notes.is_empty(),
+        "the bore holds the orbit: {:?}",
+        t.notes
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -1018,8 +1176,16 @@ fn outside_ramped(entry: Entry3D, deg: f64) -> ContourParams {
 fn steepest_descent(t: &Toolpath) -> (f64, usize) {
     let mut worst: f64 = 0.0;
     let mut axial = 0;
-    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-9) {
-        let run: f64 = m.chords(FLATTEN_TOL).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+    for m in t
+        .moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-9)
+    {
+        let run: f64 = m
+            .chords(FLATTEN_TOL)
+            .iter()
+            .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+            .sum();
         if run <= 1e-9 {
             axial += 1;
         } else {
@@ -1031,14 +1197,32 @@ fn steepest_descent(t: &Toolpath) -> (f64, usize) {
 
 #[test]
 fn a_wall_side_ramp_entry_ramps_every_level_within_its_angle() {
-    let base = contour(&rect(0.0, 0.0, 30.0, 30.0), &outside_ramped(Entry3D::Plunge, 5.0)).expect("plunge graze");
+    let base = contour(
+        &rect(0.0, 0.0, 30.0, 30.0),
+        &outside_ramped(Entry3D::Plunge, 5.0),
+    )
+    .expect("plunge graze");
     let (_, plunged) = steepest_descent(&base);
-    assert!(plunged >= 3, "the plunge entry dives at each of the three levels: {plunged}");
-    let t = contour(&rect(0.0, 0.0, 30.0, 30.0), &outside_ramped(Entry3D::Ramp, 5.0)).expect("wall ramp");
+    assert!(
+        plunged >= 3,
+        "the plunge entry dives at each of the three levels: {plunged}"
+    );
+    let t = contour(
+        &rect(0.0, 0.0, 30.0, 30.0),
+        &outside_ramped(Entry3D::Ramp, 5.0),
+    )
+    .expect("wall ramp");
     let (worst, axial) = steepest_descent(&t);
-    assert!(worst > 1.0 && worst <= 5.0 + 1e-3, "it ramps, no steeper than 5 deg: {worst}");
+    assert!(
+        worst > 1.0 && worst <= 5.0 + 1e-3,
+        "it ramps, no steeper than 5 deg: {worst}"
+    );
     assert_eq!(axial, 0, "no axial dive at any level: {:?}", t.moves);
-    assert!(!t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "no plunge move: {:?}", t.moves);
+    assert!(
+        !t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+        "no plunge move: {:?}",
+        t.moves
+    );
     assert!(t.notes.is_empty(), "nothing to say: {:?}", t.notes);
     // The ramp is on the ring: every ramp point stays outside the 30 x 30
     // part by the cutter radius (the cutter centre never nears the wall).
@@ -1048,7 +1232,10 @@ fn a_wall_side_ramp_entry_ramps_every_level_within_its_angle() {
             let dx = (q.x - 15.0).abs() - 15.0;
             let dy = (q.y - 15.0).abs() - 15.0;
             let off = dx.max(0.0).hypot(dy.max(0.0));
-            assert!(off >= r, "the centre stands {off:.3} from the part wall at {q:?}");
+            assert!(
+                off >= r,
+                "the centre stands {off:.3} from the part wall at {q:?}"
+            );
         }
     }
     assert!(t.is_chained() && t.all_finite());
@@ -1056,11 +1243,23 @@ fn a_wall_side_ramp_entry_ramps_every_level_within_its_angle() {
 
 #[test]
 fn a_wall_side_helix_stands_down_to_the_same_ramp_and_says_so_once() {
-    let ramp = contour(&rect(0.0, 0.0, 30.0, 30.0), &outside_ramped(Entry3D::Ramp, 5.0)).expect("ramp");
-    let helix = contour(&rect(0.0, 0.0, 30.0, 30.0), &outside_ramped(Entry3D::Helix, 5.0)).expect("helix");
+    let ramp = contour(
+        &rect(0.0, 0.0, 30.0, 30.0),
+        &outside_ramped(Entry3D::Ramp, 5.0),
+    )
+    .expect("ramp");
+    let helix = contour(
+        &rect(0.0, 0.0, 30.0, 30.0),
+        &outside_ramped(Entry3D::Helix, 5.0),
+    )
+    .expect("helix");
     assert_eq!(helix.moves, ramp.moves, "the helix stands down to the ramp");
     assert_eq!(
-        helix.notes.iter().filter(|n| n.contains("needs bounded air")).count(),
+        helix
+            .notes
+            .iter()
+            .filter(|n| n.contains("needs bounded air"))
+            .count(),
         1,
         "said exactly once: {:?}",
         helix.notes
@@ -1080,22 +1279,48 @@ fn a_wall_side_helix_names_its_ramp_and_its_tabbed_graze_each_once() {
     let said = |what: &str| t.notes.iter().filter(|n| n.contains(what)).count();
     assert_eq!(said("needs bounded air"), 1, "{:?}", t.notes);
     assert_eq!(said("a standing tab is material"), 1, "{:?}", t.notes);
-    assert!(t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "the tabbed levels graze: {:?}", t.moves);
+    assert!(
+        t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+        "the tabbed levels graze: {:?}",
+        t.moves
+    );
 }
 
 #[test]
 fn a_wall_side_ramp_too_short_for_its_angle_grazes_and_says_why() {
     // A 4 x 4 part: the ring is too short for 0.005 deg over 1 mm (64 legs).
-    let t = contour(&rect(0.0, 0.0, 4.0, 4.0), &outside_ramped(Entry3D::Ramp, 0.005)).expect("graze");
-    assert_eq!(t.notes.iter().filter(|n| n.contains("too short for the ramp angle")).count(), 1, "{:?}", t.notes);
-    assert!(t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "the graze dive stands in: {:?}", t.moves);
+    let t = contour(
+        &rect(0.0, 0.0, 4.0, 4.0),
+        &outside_ramped(Entry3D::Ramp, 0.005),
+    )
+    .expect("graze");
+    assert_eq!(
+        t.notes
+            .iter()
+            .filter(|n| n.contains("too short for the ramp angle"))
+            .count(),
+        1,
+        "{:?}",
+        t.notes
+    );
+    assert!(
+        t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+        "the graze dive stands in: {:?}",
+        t.moves
+    );
 }
 
 /// #3917: `n` separate 16 mm square parts, 40 mm apart along X.
 fn separate_parts(n: usize) -> Region {
     let sq = |i: usize| {
         let x0 = 40.0 * i as f64;
-        Loop::new(vec![Point2::new(x0, 0.0), Point2::new(x0 + 16.0, 0.0), Point2::new(x0 + 16.0, 16.0), Point2::new(x0, 16.0)]).unwrap()
+        Loop::new(vec![
+            Point2::new(x0, 0.0),
+            Point2::new(x0 + 16.0, 0.0),
+            Point2::new(x0 + 16.0, 16.0),
+            Point2::new(x0, 16.0),
+        ])
+        .unwrap()
     };
     Region::new((0..n).map(sq).collect()).unwrap()
 }
@@ -1108,39 +1333,70 @@ fn separate_parts(n: usize) -> Region {
 fn every_outside_ring_of_several_parts_is_entered_by_the_wall_side_ramp() {
     let part = |x: f64| ((x - 8.0) / 40.0).round() as i64;
     for n in [2, 3] {
-        let base = contour(&separate_parts(n), &outside_ramped(Entry3D::Plunge, 5.0)).expect("plunge parts");
-        assert_eq!(steepest_descent(&base).1, 3 * n, "the plunge entry dives at each ring of each level");
-        for (pass, plane) in [(camcraft_motion::links::Link::Clearance, 5.0), (camcraft_motion::links::Link::Retract, 3.0)] {
+        let base = contour(&separate_parts(n), &outside_ramped(Entry3D::Plunge, 5.0))
+            .expect("plunge parts");
+        assert_eq!(
+            steepest_descent(&base).1,
+            3 * n,
+            "the plunge entry dives at each ring of each level"
+        );
+        for (pass, plane) in [
+            (camcraft_motion::links::Link::Clearance, 5.0),
+            (camcraft_motion::links::Link::Retract, 3.0),
+        ] {
             for entry in [Entry3D::Ramp, Entry3D::Helix] {
                 let mut p = outside_ramped(entry, 5.0);
                 p.links.pass = pass;
                 let t = contour(&separate_parts(n), &p).expect("ramped parts");
                 let what = format!("{n} parts, {entry:?}, pass {pass:?}");
                 let (worst, axial) = steepest_descent(&t);
-                assert!(worst > 1.0 && worst <= 5.0 + 1e-3, "{what}: every ring ramps within 5 deg: {worst}");
+                assert!(
+                    worst > 1.0 && worst <= 5.0 + 1e-3,
+                    "{what}: every ring ramps within 5 deg: {worst}"
+                );
                 assert_eq!(axial, 0, "{what}: no ring dives: {:?}", t.notes);
-                assert!(!t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "{what}: no plunge move");
+                assert!(
+                    !t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+                    "{what}: no plunge move"
+                );
                 assert!(t.is_chained() && t.all_finite());
                 // A ring-to-ring crossing: a rapid to another part, with the
                 // cut level before it (the last feed's Z) equal to the level
                 // after it (the lowest Z before the next crossing). The
                 // others are the approach and the level links.
                 let at: Vec<usize> = (0..t.moves.len())
-                    .filter(|&i| t.moves[i].kind == MoveKind::Rapid && part(t.moves[i].to.x) != part(t.moves[i].from.x))
+                    .filter(|&i| {
+                        t.moves[i].kind == MoveKind::Rapid
+                            && part(t.moves[i].to.x) != part(t.moves[i].from.x)
+                    })
                     .collect();
                 let crossings: Vec<f64> = at
                     .iter()
                     .enumerate()
                     .filter(|&(k, &i)| {
-                        let before = t.moves[..i].iter().rev().find(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z);
+                        let before = t.moves[..i]
+                            .iter()
+                            .rev()
+                            .find(|m| m.kind != MoveKind::Rapid)
+                            .map(|m| m.to.z);
                         let end = at.get(k + 1).copied().unwrap_or(t.moves.len());
-                        let after = t.moves[i..end].iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+                        let after = t.moves[i..end]
+                            .iter()
+                            .map(|m| m.to.z)
+                            .fold(f64::INFINITY, f64::min);
                         before.is_some_and(|z| (z - after).abs() < 1e-9)
                     })
                     .map(|(_, &i)| t.moves[i].to.z)
                     .collect();
-                assert_eq!(crossings.len(), 3 * (n - 1), "{what}: one crossing to the next part per level: {crossings:?}");
-                assert!(crossings.iter().all(|z| (z - plane).abs() < 1e-9), "{what}: the crossing rides the pass plane {plane}: {crossings:?}");
+                assert_eq!(
+                    crossings.len(),
+                    3 * (n - 1),
+                    "{what}: one crossing to the next part per level: {crossings:?}"
+                );
+                assert!(
+                    crossings.iter().all(|z| (z - plane).abs() < 1e-9),
+                    "{what}: the crossing rides the pass plane {plane}: {crossings:?}"
+                );
             }
         }
     }
@@ -1173,10 +1429,20 @@ fn a_ramp_or_helix_under_control_or_wear_is_refused_by_name_on_both_sides() {
             // A level transition that ramps is the same descent.
             let mut p = ramped_comp(side, Entry3D::Plunge, comp);
             p.links.transition = Some(Entry3D::Ramp);
-            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("transition ramp"));
-            assert!(why.contains("does not ride a Ramp level transition"), "{comp:?} {side:?}: {why}");
+            let why = format!(
+                "{:?}",
+                contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("transition ramp")
+            );
+            assert!(
+                why.contains("does not ride a Ramp level transition"),
+                "{comp:?} {side:?}: {why}"
+            );
             // The plunge at the lead-in's start still stands, under its span.
-            let t = contour(&rect(0.0, 0.0, 30.0, 30.0), &ramped_comp(side, Entry3D::Plunge, comp)).expect("plunge");
+            let t = contour(
+                &rect(0.0, 0.0, 30.0, 30.0),
+                &ramped_comp(side, Entry3D::Plunge, comp),
+            )
+            .expect("plunge");
             assert!(!t.comps.is_empty(), "{comp:?} {side:?}: one span per level");
         }
     }
@@ -1185,11 +1451,17 @@ fn a_ramp_or_helix_under_control_or_wear_is_refused_by_name_on_both_sides() {
 #[test]
 fn a_wall_side_ramp_in_computer_compensation_is_unchanged() {
     // #3888 pins the computer side: no span, and the same ramp as before.
-    let comp = contour(&rect(0.0, 0.0, 30.0, 30.0), &ramped_comp(Side::Outside, Entry3D::Ramp, Compensation::Computer))
-        .expect("computer ramp");
+    let comp = contour(
+        &rect(0.0, 0.0, 30.0, 30.0),
+        &ramped_comp(Side::Outside, Entry3D::Ramp, Compensation::Computer),
+    )
+    .expect("computer ramp");
     assert!(comp.comps.is_empty());
     let (worst, axial) = steepest_descent(&comp);
-    assert!(worst > 1.0 && worst <= 5.0 + 1e-3 && axial == 0, "it ramps: {worst} {axial}");
+    assert!(
+        worst > 1.0 && worst <= 5.0 + 1e-3 && axial == 0,
+        "it ramps: {worst} {axial}"
+    );
     let mut plain = outside_ramped(Entry3D::Ramp, 5.0);
     plain.lead = Lead::Perpendicular { length: 6.0 };
     let plain = contour(&rect(0.0, 0.0, 30.0, 30.0), &plain).expect("default ramp");
@@ -1234,18 +1506,33 @@ fn a_linear_lead_under_control_or_wear_is_refused_by_name_on_both_sides() {
     // shape for both ends, before any geometry.
     for comp in [Compensation::Control, Compensation::Wear] {
         for side in [Side::Outside, Side::Inside] {
-            let want = format!("{} compensation does not ride a Linear lead-in", comp.label());
+            let want = format!(
+                "{} compensation does not ride a Linear lead-in",
+                comp.label()
+            );
             let mut p = ramped_comp(side, Entry3D::Plunge, comp);
             p.lead = Lead::Linear { length: 6.0 };
-            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Linear lead-in"));
+            let why = format!(
+                "{:?}",
+                contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Linear lead-in")
+            );
             assert!(why.contains(&want), "{comp:?} {side:?}: {why}");
             // The lead-out is the same law: the cancel's withdrawal ends
             // on the ring's own offset, past G40.
             let mut p = ramped_comp(side, Entry3D::Plunge, comp);
             p.links.approach.lead_out = Some(Lead::Linear { length: 6.0 });
-            let why = format!("{:?}", contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Linear lead-out"));
-            assert!(why.contains("does not ride a Linear lead-out"), "{comp:?} {side:?}: {why}");
-            assert!(why.contains(&format!("{} compensation", comp.label())), "{comp:?} {side:?}: {why}");
+            let why = format!(
+                "{:?}",
+                contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect_err("a Linear lead-out")
+            );
+            assert!(
+                why.contains("does not ride a Linear lead-out"),
+                "{comp:?} {side:?}: {why}"
+            );
+            assert!(
+                why.contains(&format!("{} compensation", comp.label())),
+                "{comp:?} {side:?}: {why}"
+            );
             // The same parameters in computer generate: the option only
             // narrows the compensated modes.
             let mut plain = ramped_comp(side, Entry3D::Plunge, comp);
@@ -1270,9 +1557,15 @@ fn the_perpendicular_comp_entry_keeps_the_lead_length_beyond_the_ring() {
             for entry in [Entry3D::Plunge, Entry3D::Arc] {
                 let t = contour(&rect(0.0, 0.0, 30.0, 30.0), &ramped_comp(side, entry, comp))
                     .unwrap_or_else(|e| panic!("{comp:?} {side:?} {entry:?}: {e:?}"));
-                assert!(!t.comps.is_empty(), "{comp:?} {side:?} {entry:?}: one span per level");
+                assert!(
+                    !t.comps.is_empty(),
+                    "{comp:?} {side:?} {entry:?}: one span per level"
+                );
                 let gaps = pre_engage_gaps(&t, inside);
-                assert!(!gaps.is_empty(), "{comp:?} {side:?} {entry:?}: the descents stand");
+                assert!(
+                    !gaps.is_empty(),
+                    "{comp:?} {side:?} {entry:?}: the descents stand"
+                );
                 let worst = gaps.iter().copied().fold(f64::INFINITY, f64::min);
                 assert!(
                     worst + 1e-6 >= 11.0,
@@ -1300,7 +1593,9 @@ fn a_blocked_bore_entry_substitutes_and_says_it() {
     p.entry = Entry3D::Ramp;
     let t = contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect("ramp valid");
     assert!(
-        t.notes.iter().any(|n| n.contains("ramp's chord is blocked")),
+        t.notes
+            .iter()
+            .any(|n| n.contains("ramp's chord is blocked")),
         "the level-0 substitution must be said, got {:?}",
         t.notes
     );
@@ -1313,7 +1608,9 @@ fn a_blocked_bore_entry_substitutes_and_says_it() {
     p.helix_radius = 10.0; // inset is 20 wide: no centre clears r + 1e-3
     let t = contour(&rect(0.0, 0.0, 30.0, 30.0), &p).expect("fat helix valid");
     assert!(
-        t.notes.iter().any(|n| n.contains("widened disc fits nowhere")),
+        t.notes
+            .iter()
+            .any(|n| n.contains("widened disc fits nowhere")),
         "the no-fit helix must be said, got {:?}",
         t.notes
     );
@@ -1371,13 +1668,21 @@ fn assert_pocket_origin_approach(strategy: PocketStrategy) {
     let entry = first.moves[0].to;
     assert_eq!(first.moves[0].kind, MoveKind::Rapid);
     let path = pocket(
-        &rect(-4.0 - entry.x, -4.0 - entry.y, 24.0 - entry.x, 24.0 - entry.y),
+        &rect(
+            -4.0 - entry.x,
+            -4.0 - entry.y,
+            24.0 - entry.x,
+            24.0 - entry.y,
+        ),
         &p,
     )
     .expect("valid translated pocket");
     let (rapid, plunge) = (&path.moves[0], &path.moves[1]);
     assert_eq!(rapid.kind, MoveKind::Rapid, "{strategy:?}: {rapid:?}");
-    assert_eq!((rapid.from.x, rapid.from.y, rapid.from.z), (0.0, 0.0, p.clearance_z));
+    assert_eq!(
+        (rapid.from.x, rapid.from.y, rapid.from.z),
+        (0.0, 0.0, p.clearance_z)
+    );
     assert_eq!(rapid.to, rapid.from, "entry must be at the cursor");
     assert_eq!(rapid.feed, None);
     assert_eq!(plunge.kind, MoveKind::Plunge);
@@ -1449,7 +1754,11 @@ fn zigzag_fills_a_square_with_rows_and_a_closing_ring_per_level() {
     assert!(t.is_chained() && t.all_finite());
     // The inset serpentine and its separate closing wall ring each have
     // one entry at each of the two levels (-3, -6).
-    assert_eq!(plunge_xy(&t).len(), 4, "one dive for the rows and one for the ring at every level");
+    assert_eq!(
+        plunge_xy(&t).len(),
+        4,
+        "one dive for the rows and one for the ring at every level"
+    );
     let floor = t
         .moves
         .iter()
@@ -1469,13 +1778,19 @@ fn zigzag_fills_a_square_with_rows_and_a_closing_ring_per_level() {
         v.sort_by(f64::total_cmp);
         v.dedup();
         // The entry landing may lie between rows; retain the row and wall Ys.
-        v.retain(|y| [5.0, 5.01, 10.01, 15.01, 20.01, 24.99, 25.0]
-            .iter().any(|row| (y - row).abs() < 1e-9));
+        v.retain(|y| {
+            [5.0, 5.01, 10.01, 15.01, 20.01, 24.99, 25.0]
+                .iter()
+                .any(|row| (y - row).abs() < 1e-9)
+        });
         v
     };
     assert_eq!(ys, vec![5.0, 5.01, 10.01, 15.01, 20.01, 24.99, 25.0]);
     for q in &pts {
-        assert!(in_closed(&center, *q), "feed point {q:?} outside the center area");
+        assert!(
+            in_closed(&center, *q),
+            "feed point {q:?} outside the center area"
+        );
     }
     // Five 19.98 mm rows plus 19.98 mm of connectors and the 80 mm
     // wall ring, with the short entry link onto the first row.
@@ -1514,11 +1829,17 @@ fn zigzag_hops_over_islands_and_leaves_them_standing() {
     for z in levels_3_zs() {
         let (pts, lifted) = polyline_at(&t, z);
         for q in &pts {
-            assert!(in_closed(&center, *q), "point {q:?} outside the center area");
+            assert!(
+                in_closed(&center, *q),
+                "point {q:?} outside the center area"
+            );
             // Distance from the point to the island rect [15,25]^2.
             let dx = (15.0 - q.0).max(q.0 - 25.0).max(0.0);
             let dy = (15.0 - q.1).max(q.1 - 25.0).max(0.0);
-            assert!((dx * dx + dy * dy).sqrt() > 5.0 - 1e-3, "point {q:?} in the island");
+            assert!(
+                (dx * dx + dy * dy).sqrt() > 5.0 - 1e-3,
+                "point {q:?} in the island"
+            );
         }
         // Consecutive centers never cross the island while feeding: every
         // chord either provably clears the center area or is a subpath
@@ -1527,7 +1848,12 @@ fn zigzag_hops_over_islands_and_leaves_them_standing() {
             let a = Point2::new(pts[i - 1].0, pts[i - 1].1);
             let b = Point2::new(pts[i].0, pts[i].1);
             if !chord_clears(&center, a, b) {
-                assert!(lifted[i], "gouging feed chord {:?} -> {:?}", pts[i - 1], pts[i]);
+                assert!(
+                    lifted[i],
+                    "gouging feed chord {:?} -> {:?}",
+                    pts[i - 1],
+                    pts[i]
+                );
             }
         }
     }
@@ -1544,7 +1870,10 @@ fn pocket_stock_to_leave_insets_the_whole_path() {
     let max = |v: &[f64]| v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let xs: Vec<f64> = pts.iter().map(|q| q.0).collect();
     let ys: Vec<f64> = pts.iter().map(|q| q.1).collect();
-    assert_eq!((min(&xs), max(&xs), min(&ys), max(&ys)), (7.0, 23.0, 7.0, 23.0));
+    assert_eq!(
+        (min(&xs), max(&xs), min(&ys), max(&ys)),
+        (7.0, 23.0, 7.0, 23.0)
+    );
 }
 
 #[test]
@@ -1561,13 +1890,21 @@ fn waterline_cuts_concentric_rings_until_collapse() {
     assert!(t.is_chained() && t.all_finite());
     let (pts, lifted) = polyline_at(&t, 0.0);
     for q in &pts {
-        assert!(in_closed(&center, *q), "ring point {q:?} outside the center area");
+        assert!(
+            in_closed(&center, *q),
+            "ring point {q:?} outside the center area"
+        );
     }
     for i in 1..pts.len() {
         let a = Point2::new(pts[i - 1].0, pts[i - 1].1);
         let b = Point2::new(pts[i].0, pts[i].1);
         if !chord_clears(&center, a, b) {
-            assert!(lifted[i], "gouging ring chord {:?} -> {:?}", pts[i - 1], pts[i]);
+            assert!(
+                lifted[i],
+                "gouging ring chord {:?} -> {:?}",
+                pts[i - 1],
+                pts[i]
+            );
         }
     }
     // Ring k is [4+2k, 26-2k]^2 for k = 0..5; k = 6 is empty.
@@ -1575,9 +1912,15 @@ fn waterline_cuts_concentric_rings_until_collapse() {
     let max = |v: &[f64]| v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let xs: Vec<f64> = pts.iter().map(|q| q.0).collect();
     let ys: Vec<f64> = pts.iter().map(|q| q.1).collect();
-    assert_eq!((min(&xs), max(&xs), min(&ys), max(&ys)), (4.0, 26.0, 4.0, 26.0));
+    assert_eq!(
+        (min(&xs), max(&xs), min(&ys), max(&ys)),
+        (4.0, 26.0, 4.0, 26.0)
+    );
     // The innermost ring: the 2 mm box [14,16]^2 was reached and closed.
-    assert!(pts.iter().any(|q| (q.0 - 14.0).abs() < 1e-9 && (q.1 - 16.0).abs() < 1e-9));
+    assert!(
+        pts.iter()
+            .any(|q| (q.0 - 14.0).abs() < 1e-9 && (q.1 - 16.0).abs() < 1e-9)
+    );
     let n_rings = plunge_xy(&t).len();
     assert!((1..=6).contains(&n_rings), "rings: {n_rings}");
 }
@@ -1616,16 +1959,27 @@ fn waterline_stays_clear_of_an_island() {
     for z in levels_3_zs() {
         let (pts, lifted) = polyline_at(&t, z);
         for q in &pts {
-            assert!(in_closed(&center, *q), "ring point {q:?} outside the center area");
+            assert!(
+                in_closed(&center, *q),
+                "ring point {q:?} outside the center area"
+            );
             let dx = (15.0 - q.0).max(q.0 - 25.0).max(0.0);
             let dy = (15.0 - q.1).max(q.1 - 25.0).max(0.0);
-            assert!((dx * dx + dy * dy).sqrt() > 5.0 - 2.0 * FLATTEN_TOL, "point {q:?} in the island");
+            assert!(
+                (dx * dx + dy * dy).sqrt() > 5.0 - 2.0 * FLATTEN_TOL,
+                "point {q:?} in the island"
+            );
         }
         for i in 1..pts.len() {
             let a = Point2::new(pts[i - 1].0, pts[i - 1].1);
             let b = Point2::new(pts[i].0, pts[i].1);
             if !chord_clears(&center, a, b) {
-                assert!(lifted[i], "gouging ring chord {:?} -> {:?}", pts[i - 1], pts[i]);
+                assert!(
+                    lifted[i],
+                    "gouging ring chord {:?} -> {:?}",
+                    pts[i - 1],
+                    pts[i]
+                );
             }
         }
     }
@@ -1715,7 +2069,13 @@ fn pocket_refuses_bad_input() {
         },
     ];
     for p in cases {
-        assert!(matches!(pocket(&sq, &p), Err(GenError::Invalid(_) | GenError::Field { .. })), "{p:?}");
+        assert!(
+            matches!(
+                pocket(&sq, &p),
+                Err(GenError::Invalid(_) | GenError::Field { .. })
+            ),
+            "{p:?}"
+        );
     }
     // The same numbers zigzag accepts.
     let mut ok = pp();
@@ -1903,12 +2263,16 @@ fn retract_inside_material_refuses() {
     {
         let mut p = pp();
         p.retract_z = Some(-1.0); // below top_z 0.0
-        assert!(matches!(pocket(&region, &p), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract")));
+        assert!(
+            matches!(pocket(&region, &p), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract"))
+        );
     }
     {
         let mut c = cp();
         c.retract_z = -1.0;
-        assert!(matches!(contour(&region, &c), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract")));
+        assert!(
+            matches!(contour(&region, &c), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract"))
+        );
     }
     {
         let mut s = sp();
@@ -1920,7 +2284,9 @@ fn retract_inside_material_refuses() {
     {
         let mut tr = tp();
         tr.retract_z = Some(-1.0);
-        assert!(matches!(trace(&region, &tr), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract")));
+        assert!(
+            matches!(trace(&region, &tr), Err(e) if e.field() == Some(GenError::RETRACT_FIELD) && e.to_string().contains("retract"))
+        );
     }
 }
 
@@ -1960,13 +2326,24 @@ fn auto_picks_waterline_for_a_circular_region() {
     // - Auto falls back to Zigzag rather than claim rings the chords
     // would cut outside of.
     let circle = ring_circle(20.0, 192);
-    assert!(ring_is_circular(&circle, ARC_FIT_TOL, 5.0), "the circle must read as round");
+    assert!(
+        ring_is_circular(&circle, ARC_FIT_TOL, 5.0),
+        "the circle must read as round"
+    );
     let chosen = PocketStrategy::Auto.resolve(&circle, 5.0, 10.0, ARC_FIT_TOL);
-    assert_eq!(chosen, PocketStrategy::Waterline, "round + reachable -> waterline");
+    assert_eq!(
+        chosen,
+        PocketStrategy::Waterline,
+        "round + reachable -> waterline"
+    );
     // An unreachable stepover demotes to zigzag even on a round ring:
     // rings a whole stepover apart would leave a band no ring edge cuts.
     let demoted = PocketStrategy::Auto.resolve(&circle, 8.0, 10.0, ARC_FIT_TOL);
-    assert_eq!(demoted, PocketStrategy::Zigzag, "stepover past reach -> zigzag");
+    assert_eq!(
+        demoted,
+        PocketStrategy::Zigzag,
+        "stepover past reach -> zigzag"
+    );
     assert!(
         !ring_is_circular(&ring_circle(20.0, 48), ARC_FIT_TOL, 5.0),
         "coarse facets are not a round rim at this tolerance"
@@ -1981,7 +2358,10 @@ fn rectangular_pocket_stays_zigzag_under_auto() {
         Point2::new(40.0, 40.0),
         Point2::new(0.0, 40.0),
     ];
-    assert!(!ring_is_circular(&square, ARC_FIT_TOL, 5.0), "a square is not round");
+    assert!(
+        !ring_is_circular(&square, ARC_FIT_TOL, 5.0),
+        "a square is not round"
+    );
     let chosen = PocketStrategy::Auto.resolve(&square, 5.0, 10.0, ARC_FIT_TOL);
     assert_eq!(chosen, PocketStrategy::Zigzag);
 }
@@ -2004,7 +2384,9 @@ pub(super) fn sp() -> SlotParams {
         plunge_feed: 100.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
     }
 }
 
@@ -2047,9 +2429,16 @@ fn slot_the_tool_fills_the_channel_and_runs_the_centerline() {
         assert!(lifted[0] && lifted[1..].iter().all(|&l| !l));
         assert!((level_len(&t, z) - 40.0).abs() < 1e-9);
     }
-    assert_eq!(plunge_xy(&t).len(), 2, "one plunge per level, no in-cut lift");
+    assert_eq!(
+        plunge_xy(&t).len(),
+        2,
+        "one plunge per level, no in-cut lift"
+    );
     for m in t.moves.iter().filter(|m| m.kind == MoveKind::Rapid) {
-        assert!(m.from.z == 5.0 || m.to.z == 5.0, "rapid inside the cut: {m:?}");
+        assert!(
+            m.from.z == 5.0 || m.to.z == 5.0,
+            "rapid inside the cut: {m:?}"
+        );
     }
 }
 
@@ -2078,7 +2467,11 @@ fn slot_offsets_rows_across_a_wide_channel() {
         (40.0, 7.0),
     ];
     let (pts, _) = polyline_at(&t, 0.0);
-    assert_eq!(pts[..want.len()], want[..], "serpentine rows, each reaching its round end by sqrt(h^2 - d^2)");
+    assert_eq!(
+        pts[..want.len()],
+        want[..],
+        "serpentine rows, each reaching its round end by sqrt(h^2 - d^2)"
+    );
     // #2906: then one lap of the stadium - two straights and each cap
     // split at its five row ends and its tip (five arcs) - so the round
     // ends are cut between the row ends too.
@@ -2087,8 +2480,16 @@ fn slot_offsets_rows_across_a_wide_channel() {
         want.len() - 1 + 12,
         "joins are feeds: the center area is convex"
     );
-    assert_eq!(t.moves.iter().filter(|m| m.arc.is_some()).count(), 10, "five arcs for each cap");
-    assert_eq!(pts.last().copied(), Some((40.0, 7.0)), "the lap closes where the rows end");
+    assert_eq!(
+        t.moves.iter().filter(|m| m.arc.is_some()).count(),
+        10,
+        "five arcs for each cap"
+    );
+    assert_eq!(
+        pts.last().copied(),
+        Some((40.0, 7.0)),
+        "the lap closes where the rows end"
+    );
     assert_eq!(plunge_xy(&t).len(), 1);
     for q in &pts {
         assert!(
@@ -2104,7 +2505,10 @@ fn slot_offsets_rows_across_a_wide_channel() {
     // The lap reaches each cap's tip.
     let lap_max = pts.iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max);
     let lap_min = pts.iter().map(|q| q.0).fold(f64::INFINITY, f64::min);
-    assert!((lap_max - 47.0).abs() < 1e-9 && (lap_min + 7.0).abs() < 1e-9, "{lap_min} {lap_max}");
+    assert!(
+        (lap_max - 47.0).abs() < 1e-9 && (lap_min + 7.0).abs() < 1e-9,
+        "{lap_min} {lap_max}"
+    );
 }
 
 #[test]
@@ -2125,11 +2529,18 @@ fn conventional_slot_starts_at_the_far_end() {
     let mut ys: Vec<f64> = pts[..10].iter().map(|q| q.1).collect();
     ys.sort_by(f64::total_cmp);
     ys.dedup();
-    assert_eq!(ys, vec![-7.0, -3.0, 1.0, 5.0, 7.0], "same rows, reversed travel");
+    assert_eq!(
+        ys,
+        vec![-7.0, -3.0, 1.0, 5.0, 7.0],
+        "same rows, reversed travel"
+    );
     // Conventional walks the lap clockwise: from (0, 7) it turns round `a`.
     let lap_arcs: Vec<_> = t.moves.iter().filter_map(|m| m.arc).collect();
     assert_eq!(lap_arcs.len(), 10);
-    assert!(lap_arcs.iter().all(|a| !a.ccw), "conventional lap is clockwise");
+    assert!(
+        lap_arcs.iter().all(|a| !a.ccw),
+        "conventional lap is clockwise"
+    );
 }
 
 #[test]
@@ -2165,30 +2576,93 @@ fn slot_stock_to_leave_narrows_the_center_area() {
 fn slot_refuses_bad_input() {
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(40.0, 0.0));
     let cases: Vec<(&str, SlotParams)> = vec![
-        ("tool wider than the slot", SlotParams { tool_diameter: 12.0, ..sp() }),
-        ("stepover beyond the tool", SlotParams { stepover: 11.0, ..sp() }),
+        (
+            "tool wider than the slot",
+            SlotParams {
+                tool_diameter: 12.0,
+                ..sp()
+            },
+        ),
+        (
+            "stepover beyond the tool",
+            SlotParams {
+                stepover: 11.0,
+                ..sp()
+            },
+        ),
         ("zero width", SlotParams { width: 0.0, ..sp() }),
-        ("non-finite width", SlotParams { width: f64::NAN, ..sp() }),
-        ("leave eats the slot", SlotParams { stock_to_leave: 6.0, ..sp() }),
-        ("negative leave", SlotParams { stock_to_leave: -1.0, ..sp() }),
-        ("top below bottom", SlotParams { bottom_z: 1.0, ..sp() }),
-        ("clearance below the cut", SlotParams { clearance_z: -2.0, ..sp() }),
-        ("retract inside the material", SlotParams { retract_z: Some(-1.0), ..sp() }),
+        (
+            "non-finite width",
+            SlotParams {
+                width: f64::NAN,
+                ..sp()
+            },
+        ),
+        (
+            "leave eats the slot",
+            SlotParams {
+                stock_to_leave: 6.0,
+                ..sp()
+            },
+        ),
+        (
+            "negative leave",
+            SlotParams {
+                stock_to_leave: -1.0,
+                ..sp()
+            },
+        ),
+        (
+            "top below bottom",
+            SlotParams {
+                bottom_z: 1.0,
+                ..sp()
+            },
+        ),
+        (
+            "clearance below the cut",
+            SlotParams {
+                clearance_z: -2.0,
+                ..sp()
+            },
+        ),
+        (
+            "retract inside the material",
+            SlotParams {
+                retract_z: Some(-1.0),
+                ..sp()
+            },
+        ),
         ("zero feed", SlotParams { feed: 0.0, ..sp() }),
-        ("zero stepdown", SlotParams { stepdown: 0.0, ..sp() }),
+        (
+            "zero stepdown",
+            SlotParams {
+                stepdown: 0.0,
+                ..sp()
+            },
+        ),
     ];
     for (name, p) in cases {
         assert!(
-            matches!(slot(a, b, &p), Err(GenError::Invalid(_) | GenError::Field { .. })),
+            matches!(
+                slot(a, b, &p),
+                Err(GenError::Invalid(_) | GenError::Field { .. })
+            ),
             "{name}: expected a clean refusal"
         );
     }
     assert!(
-        matches!(slot(a, a, &sp()), Err(GenError::Invalid(_) | GenError::Field { .. })),
+        matches!(
+            slot(a, a, &sp()),
+            Err(GenError::Invalid(_) | GenError::Field { .. })
+        ),
         "coincident endpoints"
     );
     assert!(
-        matches!(slot(a, Point2::new(f64::INFINITY, 0.0), &sp()), Err(GenError::Invalid(_) | GenError::Field { .. })),
+        matches!(
+            slot(a, Point2::new(f64::INFINITY, 0.0), &sp()),
+            Err(GenError::Invalid(_) | GenError::Field { .. })
+        ),
         "non-finite endpoints"
     );
 }
@@ -2226,18 +2700,28 @@ fn slot_helix_orbits_in_the_certified_channel() {
     let t = slot(a, b, &p).expect("valid");
     // M11.3: the rows start on the channel's wall, where no orbit can
     // close - the second dive there is named, nothing else is.
-    assert!(t.notes.iter().all(|n| n.contains("second dive")), "the channel has room; nothing else to say: {:?}", t.notes);
+    assert!(
+        t.notes.iter().all(|n| n.contains("second dive")),
+        "the channel has room; nothing else to say: {:?}",
+        t.notes
+    );
     assert!(t.is_chained() && t.all_finite());
     // A descending arc is the helix; the planar arcs are the wall lap (#2906).
     let descends = |m: &&camcraft_motion::cl::Move| m.arc.is_some() && m.from.z != m.to.z;
     let arc_moves: Vec<_> = t.moves.iter().filter(descends).collect();
-    assert!(!arc_moves.is_empty(), "a chosen helix must actually descend");
+    assert!(
+        !arc_moves.is_empty(),
+        "a chosen helix must actually descend"
+    );
     for m in &arc_moves {
         // The orbit's standing center keeps a full orbit radius clear of
         // the stadium wall - dive_room eroded by radius + 1e-3.
         assert!(
-            seg_dist((m.arc.unwrap().center.x, m.arc.unwrap().center.y), (0.0, 0.0), (40.0, 0.0))
-                <= 7.0 - 1.5 + 1e-3,
+            seg_dist(
+                (m.arc.unwrap().center.x, m.arc.unwrap().center.y),
+                (0.0, 0.0),
+                (40.0, 0.0)
+            ) <= 7.0 - 1.5 + 1e-3,
             "helix center stands in the wall: {:?}",
             m.arc.unwrap().center
         );
@@ -2249,7 +2733,15 @@ fn slot_helix_orbits_in_the_certified_channel() {
         }
     }
     // The wall dive this law replaces had no descending arcs at all.
-    let base = slot(a, b, &SlotParams { entry: Entry3D::Plunge, ..p }).expect("valid");
+    let base = slot(
+        a,
+        b,
+        &SlotParams {
+            entry: Entry3D::Plunge,
+            ..p
+        },
+    )
+    .expect("valid");
     assert_eq!(base.moves.iter().filter(descends).count(), 0);
     assert_ne!(t.moves, base.moves, "the helix changed the entry");
 }
@@ -2265,7 +2757,11 @@ fn slot_ramp_walks_down_the_certified_channel() {
     };
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(40.0, 0.0));
     let t = slot(a, b, &p).expect("valid");
-    assert!(t.notes.is_empty(), "the chord cleared; nothing to say: {:?}", t.notes);
+    assert!(
+        t.notes.is_empty(),
+        "the chord cleared; nothing to say: {:?}",
+        t.notes
+    );
     assert!(t.is_chained() && t.all_finite());
     // Every level opens on a diagonal - a Feed that spends XY and Z at
     // once - never a vertical dive: the wall the pre-C law drilled.
@@ -2307,7 +2803,9 @@ fn contour_tabs_stand_down_the_entry_arms() {
     };
     let t = mk(Entry3D::Helix);
     assert!(
-        t.notes.iter().any(|n| n.contains("no arm stands where a tab is material")),
+        t.notes
+            .iter()
+            .any(|n| n.contains("no arm stands where a tab is material")),
         "the arms stood anyway: {:?}",
         t.notes
     );
@@ -2317,20 +2815,34 @@ fn contour_tabs_stand_down_the_entry_arms() {
     // square ring's corners and grow until the neck holds, so the floor
     // level keeps only a short walk round the two other corners, which
     // the arc fit posts as flat arcs - a helix is an arc that descends.)
-    assert!(t.moves.iter().any(|m| m.arc.is_some()), "the clean levels lost their arm");
     assert!(
-        t.moves.iter().all(|m| m.arc.is_none() || m.from.z == m.to.z || m.to.z >= -4.0),
+        t.moves.iter().any(|m| m.arc.is_some()),
+        "the clean levels lost their arm"
+    );
+    assert!(
+        t.moves
+            .iter()
+            .all(|m| m.arc.is_none() || m.from.z == m.to.z || m.to.z >= -4.0),
         "a helix descended into a standing tab"
     );
     // At the tabbed plane the dives are the pre-certification lead-in
     // axial ones - four windows, and no floor dive through the web.
-    let floor_dive = t
-        .moves
-        .iter()
-        .any(|m| m.kind == MoveKind::Plunge && m.to.z == -6.0 && (m.to.x - 10.0).abs() < 0.5 && (m.to.y - 10.0).abs() < 0.5);
-    assert!(!floor_dive, "a certified floor dive stands where the tab does");
+    let floor_dive = t.moves.iter().any(|m| {
+        m.kind == MoveKind::Plunge
+            && m.to.z == -6.0
+            && (m.to.x - 10.0).abs() < 0.5
+            && (m.to.y - 10.0).abs() < 0.5
+    });
+    assert!(
+        !floor_dive,
+        "a certified floor dive stands where the tab does"
+    );
     let p = mk(Entry3D::Plunge);
-    assert!(p.notes.is_empty(), "the deferral shape is plunge's own - say nothing: {:?}", p.notes);
+    assert!(
+        p.notes.is_empty(),
+        "the deferral shape is plunge's own - say nothing: {:?}",
+        p.notes
+    );
     assert!(t.is_chained() && t.all_finite() && p.is_chained());
 }
 
@@ -2354,13 +2866,17 @@ fn contour_hop_stays_on_the_retract_plane_with_tabs() {
     };
     // Tab top at +6, above the clearance plane at 5.
     let why = mk(12.0).expect_err("a tab taller than the cut").to_string();
-    assert!(why.contains("tab height 12 mm is more than the cut depth 6 mm"), "{why}");
+    assert!(
+        why.contains("tab height 12 mm is more than the cut depth 6 mm"),
+        "{why}"
+    );
     let sane = mk(2.0).expect("valid"); // tab top at -4
     let ride = -4.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
     assert!(
-        sane.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && m.from.z == ride && m.to.z == ride && (m.from.x != m.to.x || m.from.y != m.to.y)),
+        sane.moves.iter().any(|m| m.kind == MoveKind::Feed
+            && m.from.z == ride
+            && m.to.z == ride
+            && (m.from.x != m.to.x || m.from.y != m.to.y)),
         "no window ride just over the tab top"
     );
     assert!(sane.moves.iter().all(|m| m.from.z <= 5.0 && m.to.z <= 5.0));
@@ -2370,7 +2886,10 @@ fn contour_hop_stays_on_the_retract_plane_with_tabs() {
 #[test]
 fn trace_runs_exactly_on_the_boundary() {
     let r = rect(0.0, 0.0, 20.0, 20.0);
-    let p = TraceParams { bottom_z: 0.0, ..tp() };
+    let p = TraceParams {
+        bottom_z: 0.0,
+        ..tp()
+    };
     let t = trace(&r, &p).expect("valid");
     let (pts, lifted) = polyline_at(&t, 0.0);
     assert_eq!(pts.len(), 5, "closed walk of a 4-vertex loop");
@@ -2381,17 +2900,27 @@ fn trace_runs_exactly_on_the_boundary() {
         assert!(corners.iter().any(|c| c == q), "left the boundary: {q:?}");
     }
     assert!((level_len(&t, 0.0) - 80.0).abs() < 1e-9);
-    assert!(shoelace(&pts[..4]) > 0.0, "climb keeps the interior on the left");
+    assert!(
+        shoelace(&pts[..4]) > 0.0,
+        "climb keeps the interior on the left"
+    );
     assert_eq!(plunge_xy(&t).len(), 1);
 }
 
 #[test]
 fn trace_conventional_reverses_the_walk() {
     let r = rect(0.0, 0.0, 20.0, 20.0);
-    let p = TraceParams { bottom_z: 0.0, climb: false, ..tp() };
+    let p = TraceParams {
+        bottom_z: 0.0,
+        climb: false,
+        ..tp()
+    };
     let t = trace(&r, &p).unwrap();
     let (pts, _) = polyline_at(&t, 0.0);
-    assert!(shoelace(&pts[..4]) < 0.0, "conventional runs the loop backwards");
+    assert!(
+        shoelace(&pts[..4]) < 0.0,
+        "conventional runs the loop backwards"
+    );
     assert_eq!(pts[0], pts[4]);
 }
 
@@ -2417,7 +2946,10 @@ fn trace_cuts_every_loop_at_every_level() {
     let t = trace(&r, &tp()).expect("valid"); // zs -1, -2 (#2004: none at Top Z 0)
     assert_eq!(plunge_xy(&t).len(), 4, "two loops at two levels");
     for m in t.moves.iter().filter(|m| m.kind == MoveKind::Rapid) {
-        assert!(m.from.z == 5.0 || m.to.z == 5.0, "rapid inside the cut: {m:?}");
+        assert!(
+            m.from.z == 5.0 || m.to.z == 5.0,
+            "rapid inside the cut: {m:?}"
+        );
     }
     let verts: Vec<(f64, f64)> = r
         .loops()
@@ -2442,16 +2974,58 @@ fn trace_refuses_bad_input() {
     );
     let r = rect(0.0, 0.0, 10.0, 10.0);
     let cases: Vec<(&str, TraceParams)> = vec![
-        ("non-finite clearance", TraceParams { clearance_z: f64::NAN, ..tp() }),
-        ("zero stepdown", TraceParams { stepdown: 0.0, ..tp() }),
-        ("top below bottom", TraceParams { bottom_z: 1.0, ..tp() }),
-        ("clearance below the cut", TraceParams { clearance_z: -3.0, ..tp() }),
-        ("retract inside the material", TraceParams { retract_z: Some(-1.0), ..tp() }),
+        (
+            "non-finite clearance",
+            TraceParams {
+                clearance_z: f64::NAN,
+                ..tp()
+            },
+        ),
+        (
+            "zero stepdown",
+            TraceParams {
+                stepdown: 0.0,
+                ..tp()
+            },
+        ),
+        (
+            "top below bottom",
+            TraceParams {
+                bottom_z: 1.0,
+                ..tp()
+            },
+        ),
+        (
+            "clearance below the cut",
+            TraceParams {
+                clearance_z: -3.0,
+                ..tp()
+            },
+        ),
+        (
+            "retract inside the material",
+            TraceParams {
+                retract_z: Some(-1.0),
+                ..tp()
+            },
+        ),
         ("zero feed", TraceParams { feed: 0.0, ..tp() }),
-        ("zero plunge feed", TraceParams { plunge_feed: 0.0, ..tp() }),
+        (
+            "zero plunge feed",
+            TraceParams {
+                plunge_feed: 0.0,
+                ..tp()
+            },
+        ),
     ];
     for (name, p) in cases {
-        assert!(matches!(trace(&r, &p), Err(GenError::Invalid(_) | GenError::Field { .. })), "{name}");
+        assert!(
+            matches!(
+                trace(&r, &p),
+                Err(GenError::Invalid(_) | GenError::Field { .. })
+            ),
+            "{name}"
+        );
     }
 }
 
@@ -2463,8 +3037,6 @@ fn trace_is_deterministic() {
     assert_eq!(a, b);
     assert!(a.is_chained() && a.all_finite());
 }
-
-
 
 #[test]
 fn offset_rings_are_the_engagement_law_on_the_plane() {
@@ -2519,18 +3091,42 @@ fn a_ramp_down_the_plane_feeds_in_one_diagonal() {
             .iter()
             .position(|m| m.kind == MoveKind::Feed && m.from.z == level && m.to.z == level)
             .expect("the level is cut");
-        for m in t.moves[..first_cut].iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && m.to.z < level + 3.0) {
-            let run: f64 = m.chords(FLATTEN_TOL).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
-            assert!(run > 1e-9, "level {level}: an axial entry into solid {m:?}; {:?}", t.notes);
+        for m in t.moves[..first_cut]
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && m.to.z < level + 3.0)
+        {
+            let run: f64 = m
+                .chords(FLATTEN_TOL)
+                .iter()
+                .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+                .sum();
+            assert!(
+                run > 1e-9,
+                "level {level}: an axial entry into solid {m:?}; {:?}",
+                t.notes
+            );
             let deg = ((m.from.z - m.to.z) / run).atan().to_degrees();
-            assert!(deg <= camcraft_motion::links::DEFAULT_RAMP_ANGLE + 1e-6, "level {level}: {deg} deg; {:?}", t.notes);
+            assert!(
+                deg <= camcraft_motion::links::DEFAULT_RAMP_ANGLE + 1e-6,
+                "level {level}: {deg} deg; {:?}",
+                t.notes
+            );
         }
     }
-    assert!(!t.notes.iter().any(|n| n.contains("chord is blocked") || n.contains("axial dive")), "{:?}", t.notes);
+    assert!(
+        !t.notes
+            .iter()
+            .any(|n| n.contains("chord is blocked") || n.contains("axial dive")),
+        "{:?}",
+        t.notes
+    );
     for level in [-3.0, -6.0] {
         assert!(
             t.moves.iter().any(|m| {
-                m.kind == MoveKind::Feed && (m.from.x != m.to.x || m.from.y != m.to.y) && m.from.z > level && m.to.z == level
+                m.kind == MoveKind::Feed
+                    && (m.from.x != m.to.x || m.from.y != m.to.y)
+                    && m.from.z > level
+                    && m.to.z == level
             }),
             "the {level} level is entered on a ramp"
         );
@@ -2558,11 +3154,19 @@ fn the_entry_family_is_obeyed_at_the_first_level() {
         // #2004: the first level is -3 (no air level at Top Z 0).
         .find(|m| (m.to.z + 3.0).abs() < 1e-9 && m.kind != MoveKind::Rapid)
         .expect("something reaches the first level");
-    assert_eq!(reach.kind, MoveKind::Feed, "the first level is entered in arcs: {reach:?}");
+    assert_eq!(
+        reach.kind,
+        MoveKind::Feed,
+        "the first level is entered in arcs: {reach:?}"
+    );
     assert!(reach.arc.is_some(), "and the arc is the helix's own");
     // M11.3: the helix lands on the first row; only a named second dive
     // (the row start on the wall) may be said - never a substitution.
-    assert!(t.notes.iter().all(|n| n.contains("second dive")), "room exists; nothing to substitute: {:?}", t.notes);
+    assert!(
+        t.notes.iter().all(|n| n.contains("second dive")),
+        "room exists; nothing to substitute: {:?}",
+        t.notes
+    );
     // Plunge next - the DEFAULT, so this is the shape every pocket
     // posts: the first dive stands in the floor's room, never on the
     // corner of `passes[0]`.
@@ -2578,7 +3182,11 @@ fn the_entry_family_is_obeyed_at_the_first_level() {
         "the level 0 dive is interior, got {:?}",
         dive.to
     );
-    assert!(t2.notes.is_empty(), "the axial arm found its room on the first row: {:?}", t2.notes);
+    assert!(
+        t2.notes.is_empty(),
+        "the axial arm found its room on the first row: {:?}",
+        t2.notes
+    );
 }
 
 #[test]
@@ -2620,13 +3228,24 @@ fn a_helix_with_no_room_on_the_plane_plunges() {
         .expect("the -3.0 level was cut by something");
     // M11.3's fallback order: the helix stands down to the ramp along
     // the first cut (a plunge only where no ramp fits either).
-    assert_ne!(level2.kind, MoveKind::Rapid, "the level is entered by a cut");
+    assert_ne!(
+        level2.kind,
+        MoveKind::Rapid,
+        "the level is entered by a cut"
+    );
     assert!(
         level2.arc.is_none()
-            && !t.moves.iter().any(|m| m.arc.is_some() && m.from.z != m.to.z),
+            && !t
+                .moves
+                .iter()
+                .any(|m| m.arc.is_some() && m.from.z != m.to.z),
         "the substituted descent never orbits"
     );
-    assert!(t.notes.iter().any(|n| n.contains("stands down to a ramp")), "{:?}", t.notes);
+    assert!(
+        t.notes.iter().any(|n| n.contains("stands down to a ramp")),
+        "{:?}",
+        t.notes
+    );
     assert!(
         t.notes.iter().any(|n| n.contains("widened disc")),
         "the substitution must be said, got {:?}",
@@ -2660,12 +3279,16 @@ fn the_helix_on_a_disc_spirals_from_the_core_not_the_wall() {
     p.helix_radius = 2.0;
     let t = pocket(&disc, &p).expect("round helix valid");
     assert!(
-        t.moves.iter().any(|m| {
-            m.arc.is_some() && m.kind == MoveKind::Feed && m.from.z != m.to.z
-        }),
+        t.moves
+            .iter()
+            .any(|m| { m.arc.is_some() && m.kind == MoveKind::Feed && m.from.z != m.to.z }),
         "the level change descends in arcs, not a silent wall plunge"
     );
-    assert!(t.notes.is_empty(), "room was found; nothing to say: {:?}", t.notes);
+    assert!(
+        t.notes.is_empty(),
+        "room was found; nothing to say: {:?}",
+        t.notes
+    );
     let dist = |m: &camcraft_motion::cl::Move| (m.to.x * m.to.x + m.to.y * m.to.y).sqrt();
     // The path's very first contact: the core, not the Ø30 wall ring.
     // M11.3: the helix closes on the first ring's start - its first arc
@@ -2689,7 +3312,11 @@ fn the_helix_on_a_disc_spirals_from_the_core_not_the_wall() {
         .iter()
         .find(|m| m.to.z == -3.0)
         .expect("the -3.0 level was reached");
-    assert!(dist(open) < 12.0, "the level opens in the floor's room: {:?}", open.to);
+    assert!(
+        dist(open) < 12.0,
+        "the level opens in the floor's room: {:?}",
+        open.to
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -2704,21 +3331,28 @@ fn roughing_rings_run_inside_out_and_the_wall_walks_last() {
     let mut p = pp();
     p.strategy = PocketStrategy::Waterline;
     let t = pocket(&region, &p).expect("waterline valid");
-    let d = |q: &camcraft_motion::cl::Move| {
-        ((q.to.x - 20.0).powi(2) + (q.to.y - 20.0).powi(2)).sqrt()
-    };
+    let d =
+        |q: &camcraft_motion::cl::Move| ((q.to.x - 20.0).powi(2) + (q.to.y - 20.0).powi(2)).sqrt();
     let first = t
         .moves
         .iter()
         .find(|m| m.kind == MoveKind::Plunge)
         .expect("the pocket dives somewhere");
-    assert!(d(first) < 8.0, "the pocket opens in the core, got {:?}", first.to);
+    assert!(
+        d(first) < 8.0,
+        "the pocket opens in the core, got {:?}",
+        first.to
+    );
     let last_top = t
         .moves
         .iter()
         .rfind(|m| m.kind == MoveKind::Feed && m.to.z == -3.0)
         .expect("the top level (-3, #2004) cuts");
-    assert!(d(last_top) >= 14.0, "the wall ring walks last, got {:?}", last_top.to);
+    assert!(
+        d(last_top) >= 14.0,
+        "the wall ring walks last, got {:?}",
+        last_top.to
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -2788,7 +3422,9 @@ fn the_plunge_entry_posts_the_plain_ladder() {
     );
     assert!(
         !t.moves.iter().any(|m| {
-            m.kind == MoveKind::Feed && m.from.z != m.to.z && (m.from.x != m.to.x || m.from.y != m.to.y)
+            m.kind == MoveKind::Feed
+                && m.from.z != m.to.z
+                && (m.from.x != m.to.x || m.from.y != m.to.y)
         }),
         "a Plunge pocket has no diagonal feeds"
     );
@@ -2796,26 +3432,50 @@ fn the_plunge_entry_posts_the_plain_ladder() {
 
 /// A Face refusal's text, or `Ok` with the row count.
 fn faced(d: f64, stepover: f64, corner_r: f64, region: &Region) -> Result<usize, String> {
-    let p = FaceParams { tool_diameter: d, stepover, edge_over: [corner_r; 2], ..params() };
-    camcraft_motion::machining2d::face_stepover_clears(region, &p, d - 2.0 * corner_r).map_err(|e| e.to_string())?;
-    face(region, &p).map(|t| rows(&t).len()).map_err(|e| e.to_string())
+    let p = FaceParams {
+        tool_diameter: d,
+        stepover,
+        edge_over: [corner_r; 2],
+        ..params()
+    };
+    camcraft_motion::machining2d::face_stepover_clears(region, &p, d - 2.0 * corner_r)
+        .map_err(|e| e.to_string())?;
+    face(region, &p)
+        .map(|t| rows(&t).len())
+        .map_err(|e| e.to_string())
 }
 
 #[test]
 fn a_face_refuses_a_stepover_its_tool_does_not_clear() {
     // #8127: the issue's 40 x 30 mm face.
     let part = rect(0.0, 0.0, 40.0, 30.0);
-    for (d, step, most) in [(2.0, 3.0, "2.000"), (6.0, 7.0, "6.000"), (6.0, 6.001, "6.000")] {
-        let want = format!("stepover {step:.3} mm leaves bands the tool cannot reach (at most {most} mm for this tool)");
+    for (d, step, most) in [
+        (2.0, 3.0, "2.000"),
+        (6.0, 7.0, "6.000"),
+        (6.0, 6.001, "6.000"),
+    ] {
+        let want = format!(
+            "stepover {step:.3} mm leaves bands the tool cannot reach (at most {most} mm for this tool)"
+        );
         // The kernel refuses it alone too, with no caller's check ahead.
-        let p = FaceParams { tool_diameter: d, stepover: step, ..params() };
-        for why in [faced(d, step, 0.0, &part).expect_err("ribs"), face(&part, &p).expect_err("ribs").to_string()] {
+        let p = FaceParams {
+            tool_diameter: d,
+            stepover: step,
+            ..params()
+        };
+        for why in [
+            faced(d, step, 0.0, &part).expect_err("ribs"),
+            face(&part, &p).expect_err("ribs").to_string(),
+        ] {
             assert!(why.contains(&want), "{d} mm at {step}: {why}");
         }
     }
     // At the limit, and the issue's controls.
     for (d, step) in [(2.0, 2.0), (3.0, 3.0), (6.0, 3.0), (6.0, 6.0)] {
-        assert!(faced(d, step, 0.0, &part).expect("clears") > 1, "{d} mm at {step}");
+        assert!(
+            faced(d, step, 0.0, &part).expect("clears") > 1,
+            "{d} mm at {step}"
+        );
     }
 }
 
@@ -2825,10 +3485,18 @@ fn a_bull_nose_face_steps_no_wider_than_its_flat() {
     let part = rect(0.0, 0.0, 40.0, 30.0);
     assert!(faced(10.0, 8.0, 1.0, &part).expect("the flats meet") > 1);
     let why = faced(10.0, 8.5, 1.0, &part).expect_err("ridges of the corner radius");
-    assert!(why.contains("stepover 8.500 mm") && why.contains("at most 8.000 mm") && why.contains("only the flat at the tip"), "{why}");
+    assert!(
+        why.contains("stepover 8.500 mm")
+            && why.contains("at most 8.000 mm")
+            && why.contains("only the flat at the tip"),
+        "{why}"
+    );
     // No flat at all: the refusal names the way out, not a limit of 0.
     let why = faced(6.0, 1.0, 3.0, &part).expect_err("no flat");
-    assert!(why.contains("no flat to face with") && why.contains("smaller corner radius"), "{why}");
+    assert!(
+        why.contains("no flat to face with") && why.contains("smaller corner radius"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -2844,9 +3512,16 @@ fn the_limit_a_face_refusal_names_is_accepted() {
 fn a_face_of_one_centred_row_reads_no_stepover() {
     // #8127: a band no wider than the tool has no second row to leave a rib.
     for width in [1.5, 2.0] {
-        assert_eq!(faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, width)), Ok(1), "{width} mm wide");
+        assert_eq!(
+            faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, width)),
+            Ok(1),
+            "{width} mm wide"
+        );
     }
-    assert!(faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, 2.1)).is_err(), "two rows");
+    assert!(
+        faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, 2.1)).is_err(),
+        "two rows"
+    );
 }
 
 #[test]
@@ -2856,12 +3531,31 @@ fn one_row_puts_its_flat_on_the_one_free_edge() {
     // band fits one row; centred, its flat would leave 1.5 mm at the free edge.
     let band = rect(0.0, 0.0, 80.0, 53.0);
     for (over, at) in [([5.0, 0.0], 25.0), ([0.0, 5.0], 28.0), ([0.0, 0.0], 26.5)] {
-        let p = FaceParams { tool_diameter: 60.0, stepover: 40.0, edge_over: over, ..params() };
+        let p = FaceParams {
+            tool_diameter: 60.0,
+            stepover: 40.0,
+            edge_over: over,
+            ..params()
+        };
         let rs = rows(&face(&band, &p).expect("one row"));
-        assert!(rs.len() == 1 && (rs[0].0 - at).abs() < 1e-9, "{over:?} wants {at}: {rs:?}");
+        assert!(
+            rs.len() == 1 && (rs[0].0 - at).abs() < 1e-9,
+            "{over:?} wants {at}: {rs:?}"
+        );
     }
     // Both edges free: two rows, a flat on each edge.
-    let p = FaceParams { tool_diameter: 60.0, stepover: 40.0, edge_over: [5.0; 2], ..params() };
-    let ys: Vec<f64> = rows(&face(&band, &p).expect("two rows")).iter().map(|r| r.0).collect();
-    assert!(ys.len() == 2 && (ys[0] - 25.0).abs() < 1e-9 && (ys[1] - 28.0).abs() < 1e-9, "{ys:?}");
+    let p = FaceParams {
+        tool_diameter: 60.0,
+        stepover: 40.0,
+        edge_over: [5.0; 2],
+        ..params()
+    };
+    let ys: Vec<f64> = rows(&face(&band, &p).expect("two rows"))
+        .iter()
+        .map(|r| r.0)
+        .collect();
+    assert!(
+        ys.len() == 2 && (ys[0] - 25.0).abs() < 1e-9 && (ys[1] - 28.0).abs() < 1e-9,
+        "{ys:?}"
+    );
 }

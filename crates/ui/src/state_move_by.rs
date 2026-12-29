@@ -45,10 +45,7 @@ impl State {
                     warning,
                 );
             }
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("model group not moved: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("model group not moved: {err}")),
         }
     }
 
@@ -81,10 +78,7 @@ impl State {
                     warning,
                 );
             }
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("model group not turned: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("model group not turned: {err}")),
         }
     }
 
@@ -93,7 +87,10 @@ impl State {
     /// no page-side copy of the check.
     pub(super) fn move_model_by(&mut self, name: &str, delta: [f64; 3]) {
         let Some(entity) = model::find_by_name(&self.world, name) else {
-            self.refuse(ErrorScope::Setup, format!("part not moved: no part named '{name}'"));
+            self.refuse(
+                ErrorScope::Setup,
+                format!("part not moved: no part named '{name}'"),
+            );
             return;
         };
         let location = crate::move_drag::document_target(self, &entity, delta);
@@ -105,11 +102,17 @@ impl State {
     /// through its bounding-box centre, as one `MoveModel`.
     pub(super) fn turn_model_by(&mut self, name: &str, axis: usize, angle_rad: f64) {
         let Some(axis_name) = ["X", "Y", "Z"].get(axis) else {
-            self.refuse(ErrorScope::Setup, format!("part not turned: axis {axis} is not X, Y or Z"));
+            self.refuse(
+                ErrorScope::Setup,
+                format!("part not turned: axis {axis} is not X, Y or Z"),
+            );
             return;
         };
         let Some(entity) = model::find_by_name(&self.world, name) else {
-            self.refuse(ErrorScope::Setup, format!("part not turned: no part named '{name}'"));
+            self.refuse(
+                ErrorScope::Setup,
+                format!("part not turned: no part named '{name}'"),
+            );
             return;
         };
         // #6884: the finite-angle law is the app's (`commands::about_axis`),
@@ -119,7 +122,11 @@ impl State {
             Err(err) => return self.refuse(ErrorScope::Setup, format!("part not turned: {err}")),
         };
         let shown = crate::turn_drag::shown_angle(angle_rad);
-        self.place_part(name, location, format!("turned {name} {shown} about {axis_name}"));
+        self.place_part(
+            name,
+            location,
+            format!("turned {name} {shown} about {axis_name}"),
+        );
     }
 
     /// The Model page's "Apply alignment" (#4565): one
@@ -129,7 +136,13 @@ impl State {
         let command = match AlignModelToZPlane::new(&self.world, name, None, picks, lay) {
             Ok(command) => command,
             Err(err) => {
-                self.refuse(ErrorScope::Setup, format!("model not aligned: {}", crate::pick_words::plain(&err.to_string())));
+                self.refuse(
+                    ErrorScope::Setup,
+                    format!(
+                        "model not aligned: {}",
+                        crate::pick_words::plain(&err.to_string())
+                    ),
+                );
                 return;
             }
         };

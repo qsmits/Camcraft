@@ -6,7 +6,7 @@
 //! Provenance: our own blocks, our own numbers.
 
 use super::*;
-use camcraft_app::geometry::{cube, Mesh, Triangle};
+use camcraft_app::geometry::{Mesh, Triangle, cube};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::Tilt;
@@ -15,7 +15,12 @@ use camcraft_app::operation::Tilt;
 fn tilted_face(z: f64, deg: f64) -> OpParams {
     let mut params = face(z, 45.0);
     if let OpParams::Face { tilt, .. } = &mut params {
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: deg, origin: [0.0, 0.0, z] });
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 0.0,
+            b_deg: deg,
+            origin: [0.0, 0.0, z],
+        });
     }
     params
 }
@@ -26,16 +31,33 @@ fn tilted_face(z: f64, deg: f64) -> OpParams {
 fn a_tilted_cut_before_the_probe_in_the_same_hold_is_refused_by_name() {
     for deg in [0.0, 15.0, 30.0] {
         let (world, mut h) = two(None, StockSource::Own);
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
-        let params = if deg == 0.0 { face(19.5, 45.0) } else { tilted_face(19.5, deg) };
-        h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("face"));
-        h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generates"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"),
+        );
+        let params = if deg == 0.0 {
+            face(19.5, 45.0)
+        } else {
+            tilted_face(19.5, deg)
+        };
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params)
+                .expect("face"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "Face1").expect("generates"),
+        );
         let got = expects(&world, &mut h);
         if deg == 0.0 {
             assert_eq!(got, Ok(19.5), "a flat cut is read");
         } else {
             let why = got.expect_err(&format!("tilted by {deg}"));
-            assert!(why.contains("Face1") && why.contains("posed moves"), "{deg} degrees: {why}");
+            assert!(
+                why.contains("Face1") && why.contains("posed moves"),
+                "{deg} degrees: {why}"
+            );
         }
     }
 }
@@ -43,14 +65,22 @@ fn a_tilted_cut_before_the_probe_in_the_same_hold_is_refused_by_name() {
 /// 60 x 60 x 20 with a pocket of 30 x 30 sunk to Z10.
 fn plate_with_pocket() -> Mesh {
     let mut facets = Vec::new();
-    let outer = cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0));
+    let outer = cube(
+        Point3::new(-30.0, -30.0, 0.0),
+        Point3::new(30.0, 30.0, 20.0),
+    );
     facets.extend(outer.facets[0..2].iter().cloned());
     facets.extend(outer.facets[4..12].iter().cloned());
-    let inner = cube(Point3::new(-15.0, -15.0, 10.0), Point3::new(15.0, 15.0, 20.0));
+    let inner = cube(
+        Point3::new(-15.0, -15.0, 10.0),
+        Point3::new(15.0, 15.0, 20.0),
+    );
     facets.extend(inner.facets[0..2].iter().cloned());
     facets.extend(inner.facets[4..12].iter().cloned());
-    let o = [(-30.0, -30.0), (30.0, -30.0), (30.0, 30.0), (-30.0, 30.0)].map(|(x, y)| Point3::new(x, y, 20.0));
-    let i = [(-15.0, -15.0), (15.0, -15.0), (15.0, 15.0), (-15.0, 15.0)].map(|(x, y)| Point3::new(x, y, 20.0));
+    let o = [(-30.0, -30.0), (30.0, -30.0), (30.0, 30.0), (-30.0, 30.0)]
+        .map(|(x, y)| Point3::new(x, y, 20.0));
+    let i = [(-15.0, -15.0), (15.0, -15.0), (15.0, 15.0), (-15.0, 15.0)]
+        .map(|(x, y)| Point3::new(x, y, 20.0));
     for k in 0..4 {
         let (a, b, c, d) = (o[k], o[(k + 1) % 4], i[(k + 1) % 4], i[k]);
         facets.push(Triangle::new(a, b, c));
@@ -92,26 +122,67 @@ fn pocket(rest_rough: bool) -> OpParams {
 fn rest_after(turn: bool, set: bool) -> Result<f64, String> {
     let (world, mut h) = two(None, StockSource::Own);
     off(&world, &mut h);
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"),
+    );
     h.execute(&world, ImportModel::from_mesh("part", plate_with_pocket()));
     let src = || SrcRef::Entity("part".into());
-    h.execute(&world, CreateOperation::new(&world, "Pocket1", "EM-0400-2FL", src(), pocket(false)).expect("the pocket"));
-    h.execute(&world, GenerateOperation::new(&world, "Pocket1").expect("generates"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Pocket1", "EM-0400-2FL", src(), pocket(false))
+            .expect("the pocket"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Pocket1").expect("generates"),
+    );
     if turn {
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 90.0]).expect("turn"),
+        );
         pick(&world, &mut h, "Setup2", StockSource::Own);
     }
     if set {
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"),
+        );
         box_stock(&world, &mut h, 60.0, 60.0, 20.0);
     }
-    next(&world, &mut h, "Setup2", "Setup3", Some(StockSource::FromPrevious));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("Setup3"));
-    h.execute(&world, CreateOperation::new(&world, "Rest3", "EM-0400-2FL", src(), pocket(true)).map_err(|e| e.to_string())?);
-    h.execute(&world, GenerateOperation::new(&world, "Rest3").map_err(|e| e.to_string())?);
+    next(
+        &world,
+        &mut h,
+        "Setup2",
+        "Setup3",
+        Some(StockSource::FromPrevious),
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup3")).expect("Setup3"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Rest3", "EM-0400-2FL", src(), pocket(true))
+            .map_err(|e| e.to_string())?,
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Rest3").map_err(|e| e.to_string())?,
+    );
     post_of(&world)?;
-    let path = model::toolpath_of(&world, &model::find_by_name(&world, "Rest3").expect("Rest3")).expect("a path");
-    Ok(path.path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min))
+    let path = model::toolpath_of(
+        &world,
+        &model::find_by_name(&world, "Rest3").expect("Rest3"),
+    )
+    .expect("a path");
+    Ok(path
+        .path
+        .moves
+        .iter()
+        .map(|m| m.to.z)
+        .fold(f64::INFINITY, f64::min))
 }
 
 /// Row 2. A new block in Setup2 (a different hold, or one that the user set) is
@@ -120,8 +191,12 @@ fn rest_after(turn: bool, set: bool) -> Result<f64, String> {
 #[test]
 fn a_new_block_in_the_middle_is_whole_for_the_rest_after_it() {
     for (turn, set) in [(true, true), (true, false)] {
-        let lowest = rest_after(turn, set).unwrap_or_else(|why| panic!("turn={turn} set={set}: {why}"));
-        assert!((lowest - 10.0).abs() < 1e-6, "turn={turn} set={set}: the rest cuts to Z10, not to {lowest}");
+        let lowest =
+            rest_after(turn, set).unwrap_or_else(|why| panic!("turn={turn} set={set}: {why}"));
+        assert!(
+            (lowest - 10.0).abs() < 1e-6,
+            "turn={turn} set={set}: the rest cuts to Z10, not to {lowest}"
+        );
     }
     let why = rest_after(false, false).expect_err("an unedited copy has the pocket");
     assert!(why.contains("nothing left to cut"), "{why}");

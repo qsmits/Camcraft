@@ -9,15 +9,15 @@
 //! Provenance: our own tool surface over `camcraft_geometry::nesting`;
 //! no vendor material.
 
-use super::tools::{obj, Tool};
-use crate::script::{fnum, Env};
+use super::tools::{Tool, obj};
+use crate::script::{Env, fnum};
 use camcraft_geometry::geo2d::{Loop, Point2};
 use camcraft_geometry::nesting::{
-    nest, ClearanceMode, CutSide, NestReport, PartInput, PlacedPart, RotationMode, SheetInput,
-    SheetPlacement, UnplacedPart,
+    ClearanceMode, CutSide, NestReport, PartInput, PlacedPart, RotationMode, SheetInput,
+    SheetPlacement, UnplacedPart, nest,
 };
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
 pub(super) const NEST_SHEET: Tool = Tool {
@@ -58,7 +58,7 @@ fn sheet_of(a: &Map<String, Value>) -> Result<SheetInput, String> {
         Some(other) => {
             return Err(format!(
                 "sheet \"clearance_mode\" is \"separate_cuts\" or \"router_single_slot\", got \"{other}\""
-            ))
+            ));
         }
     };
     Ok(SheetInput {
@@ -76,7 +76,7 @@ fn parts_of(a: &Map<String, Value>) -> Result<Vec<PartInput>, String> {
     let items = match a.get("parts") {
         Some(Value::Array(items)) => items,
         None | Some(Value::Null) => {
-            return Err("\"parts\" is required: a non-empty array of parts".into())
+            return Err("\"parts\" is required: a non-empty array of parts".into());
         }
         Some(other) => return Err(format!("\"parts\" must be an array of parts, got {other}")),
     };
@@ -99,17 +99,16 @@ fn parts_of(a: &Map<String, Value>) -> Result<Vec<PartInput>, String> {
         let quantity = match m.get("quantity") {
             None | Some(Value::Null) => 1,
             Some(v) => {
-                let n = v
-                    .as_u64()
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| format!("{at} \"quantity\" must be a whole number over 0, got {v}"))?;
+                let n = v.as_u64().filter(|n| *n > 0).ok_or_else(|| {
+                    format!("{at} \"quantity\" must be a whole number over 0, got {v}")
+                })?;
                 usize::try_from(n).map_err(|_| format!("{at} \"quantity\" is too large: {v}"))?
             }
         };
         let outer_at = format!("{at} \"outer\"");
         let outer = match m.get("outer") {
             None | Some(Value::Null) => {
-                return Err(format!("{outer_at} is required: an array of [x, y] points"))
+                return Err(format!("{outer_at} is required: an array of [x, y] points"));
             }
             Some(v) => loop_of(v, &outer_at)?,
         };
@@ -121,7 +120,9 @@ fn parts_of(a: &Map<String, Value>) -> Result<Vec<PartInput>, String> {
                 .map(|(h, l)| loop_of(l, &format!("{at} \"holes\"[{h}]")))
                 .collect::<Result<Vec<_>, _>>()?,
             Some(other) => {
-                return Err(format!("{at} \"holes\" must be an array of loops, got {other}"))
+                return Err(format!(
+                    "{at} \"holes\" must be an array of loops, got {other}"
+                ));
             }
         };
         let cut_side = match opt_str(m, "cut_side", &at)?.as_deref() {
@@ -131,7 +132,7 @@ fn parts_of(a: &Map<String, Value>) -> Result<Vec<PartInput>, String> {
             Some(other) => {
                 return Err(format!(
                     "{at} \"cut_side\" is \"outside\", \"on_line\" or \"inside\", got \"{other}\""
-                ))
+                ));
             }
         };
         let rotation = match opt_str(m, "rotation", &at)?.as_deref() {
@@ -141,11 +142,13 @@ fn parts_of(a: &Map<String, Value>) -> Result<Vec<PartInput>, String> {
             Some(other) => {
                 return Err(format!(
                     "{at} \"rotation\" is \"locked\", \"orthogonal\" or \"fixed_step\", got \"{other}\""
-                ))
+                ));
             }
         };
         if m.contains_key("rotation_step") && !matches!(rotation, RotationMode::FixedStep(_)) {
-            return Err(format!("{at} \"rotation_step\" needs \"rotation\": \"fixed_step\""));
+            return Err(format!(
+                "{at} \"rotation_step\" needs \"rotation\": \"fixed_step\""
+            ));
         }
         let allow_mirror = opt_bool(m, "allow_mirror", &at, false)?;
         out.push(
@@ -189,7 +192,9 @@ fn req_str(o: &Map<String, Value>, key: &str, at: &str) -> Result<String, String
     match o.get(key) {
         Some(Value::String(s)) if !s.is_empty() => Ok(s.clone()),
         None | Some(Value::Null) => Err(format!("{at} \"{key}\" is required")),
-        Some(other) => Err(format!("{at} \"{key}\" must be a non-empty string, got {other}")),
+        Some(other) => Err(format!(
+            "{at} \"{key}\" must be a non-empty string, got {other}"
+        )),
     }
 }
 

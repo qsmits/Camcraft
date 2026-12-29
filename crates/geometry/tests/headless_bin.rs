@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own fixtures; STL layout per the public format note.
 
-use camcraft_geometry::geometry::{cube, Point3};
+use camcraft_geometry::geometry::{Point3, cube};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -17,7 +17,10 @@ fn tmp(name: &str, bytes: &[u8]) -> PathBuf {
 }
 
 fn run(args: &[&std::ffi::OsStr]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_camcraft-geometry")).args(args).output().expect("spawn")
+    Command::new(env!("CARGO_BIN_EXE_camcraft-geometry"))
+        .args(args)
+        .output()
+        .expect("spawn")
 }
 
 fn binary_stl() -> Vec<u8> {
@@ -48,7 +51,11 @@ fn geometry_bin_reads_a_closed_cube() {
     let p = tmp("cube.stl", &binary_stl());
     let o = run(&[p.as_os_str()]);
     let out = String::from_utf8_lossy(&o.stdout);
-    assert!(o.status.success(), "{out}{}", String::from_utf8_lossy(&o.stderr));
+    assert!(
+        o.status.success(),
+        "{out}{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     assert!(out.contains("triangles: 12"), "{out}");
     assert!(out.contains("size: 10.0000 x 20.0000 x 5.0000"), "{out}");
     assert!(out.contains("closed: true"), "{out}");
@@ -63,7 +70,10 @@ fn geometry_bin_reads_ascii() {
     let o = run(&[p.as_os_str()]);
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(o.status.success(), "{out}");
-    assert!(out.contains("triangles: 1") && out.contains("closed: false"), "{out}");
+    assert!(
+        out.contains("triangles: 1") && out.contains("closed: false"),
+        "{out}"
+    );
     let _ = std::fs::remove_file(p);
 }
 

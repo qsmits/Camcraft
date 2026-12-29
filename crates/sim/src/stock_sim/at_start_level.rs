@@ -44,7 +44,9 @@ impl Unproven {
             Self::CarriedDistrusted => "the stock carried from an earlier setup is not trusted, so the stock that earlier operations left is not read".to_owned(),
             Self::StockUnreadable(e) => format!("the stock that earlier operations left cannot be read ({e})"),
         };
-        format!("{STOCK_AT_START_NOTE} {why} - the levels start from the raw stock top Z{raw_top:.3}")
+        format!(
+            "{STOCK_AT_START_NOTE} {why} - the levels start from the raw stock top Z{raw_top:.3}"
+        )
     }
 }
 
@@ -109,7 +111,12 @@ impl<P: ProgramAhead> StockAtStart<P> {
             return LevelTop::Read(raw);
         }
         let Some(dex) = self.left() else {
-            return LevelTop::Raw(raw, Unproven::StockUnreadable("its grid, or the grid turned by the work offset, cannot be built".into()));
+            return LevelTop::Raw(
+                raw,
+                Unproven::StockUnreadable(
+                    "its grid, or the grid turned by the work offset, cannot be built".into(),
+                ),
+            );
         };
         // A read within `tol` over the Top keeps `Read(z)`; the level law's
         // own test (`stock_over`, at least 1e-9) then keeps the level at Top:

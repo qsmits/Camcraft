@@ -3,8 +3,8 @@
 
 use std::io::Write;
 
-use super::{obj, stl, MeshReadError, MAX_FACETS, MAX_VERTICES};
-use crate::geometry::{cube, Mesh, Point3};
+use super::{MAX_FACETS, MAX_VERTICES, MeshReadError, obj, stl};
+use crate::geometry::{Mesh, Point3, cube};
 
 fn unit_cube() -> Mesh {
     cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0))
@@ -47,8 +47,11 @@ fn ascii_facet(vertices: &str) -> String {
 
 /// The verdict of the slice reader and of the file reader for the same bytes.
 fn both(data: &[u8], name: &str) -> (Result<Mesh, MeshReadError>, Result<Mesh, MeshReadError>) {
-    let path = std::env::temp_dir().join(format!("camcraft-3639-{}-{name}.stl", std::process::id()));
-    std::fs::File::create(&path).and_then(|mut f| f.write_all(data)).expect("write the fixture");
+    let path =
+        std::env::temp_dir().join(format!("camcraft-3639-{}-{name}.stl", std::process::id()));
+    std::fs::File::create(&path)
+        .and_then(|mut f| f.write_all(data))
+        .expect("write the fixture");
     let from_file = stl::parse_file(&path);
     let _ = std::fs::remove_file(&path);
     (stl::parse(data), from_file)
@@ -96,11 +99,22 @@ fn stl_refusals_keep_their_text_on_the_slice_and_the_file_path() {
     short.truncate(short.len() - 7);
     let cases: [(&str, Vec<u8>, String); 9] = [
         ("empty", Vec::new(), "file is empty".into()),
-        ("head", vec![0u8; 40], "corrupt STL: truncated header".into()),
+        (
+            "head",
+            vec![0u8; 40],
+            "corrupt STL: truncated header".into(),
+        ),
         ("huge", huge, "model exceeds the import limit".into()),
         ("flat", flat, "corrupt STL: facet 0 is degenerate".into()),
         ("nan", nan, "corrupt STL: facet 0: non-finite vertex".into()),
-        ("short", short.clone(), format!("corrupt STL: size {} does not match declared 12 facets (expected 684 bytes)", short.len())),
+        (
+            "short",
+            short.clone(),
+            format!(
+                "corrupt STL: size {} does not match declared 12 facets (expected 684 bytes)",
+                short.len()
+            ),
+        ),
         (
             "ascii-flat",
             ascii_facet("vertex 0 0 0\nvertex 0 0 0\nvertex 1 0 0\n").into_bytes(),
@@ -111,7 +125,11 @@ fn stl_refusals_keep_their_text_on_the_slice_and_the_file_path() {
             ascii_facet("vertex 0 0 0\nvertex NaN 0 0\nvertex 1 0 0\n").into_bytes(),
             "corrupt STL: line 5: non-finite vertex".into(),
         ),
-        ("ascii-none", b"solid s\nendsolid s\n".to_vec(), "file is empty".into()),
+        (
+            "ascii-none",
+            b"solid s\nendsolid s\n".to_vec(),
+            "file is empty".into(),
+        ),
     ];
     for (name, data, want) in cases {
         let (slice, file) = both(&data, name);
@@ -129,7 +147,12 @@ fn obj_reads_a_quad_cube_and_shares_repeated_vertices() {
     assert!(mesh.all_finite());
     // #3298: a face reference counts `v` records, repeated ones included.
     let repeated = "v 0 0 0\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 2 3 4\n";
-    assert_eq!(obj::parse(repeated.as_bytes()).expect("repeated records").len(), 1);
+    assert_eq!(
+        obj::parse(repeated.as_bytes())
+            .expect("repeated records")
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -137,20 +160,38 @@ fn obj_refusals_keep_their_text() {
     let cases = [
         ("", "file is empty"),
         ("v 0 0 0\nv 1 0 0\nv 0 1 0\n", "file is empty"),
-        ("v 0 0 0\nv 1 0 0\nv 2 0 0\nf 1 2 3\n", "corrupt OBJ: line 4: degenerate triangle"),
-        ("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n", "corrupt OBJ: line 4: vertex reference '4' out of range"),
-        ("v 0 0 inf\n", "corrupt OBJ: line 1: non-finite vertex coordinate"),
-        ("v 0 0 0\nv 1 0 0\nf 1 2\n", "corrupt OBJ: line 3: face has 2 vertices"),
+        (
+            "v 0 0 0\nv 1 0 0\nv 2 0 0\nf 1 2 3\n",
+            "corrupt OBJ: line 4: degenerate triangle",
+        ),
+        (
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n",
+            "corrupt OBJ: line 4: vertex reference '4' out of range",
+        ),
+        (
+            "v 0 0 inf\n",
+            "corrupt OBJ: line 1: non-finite vertex coordinate",
+        ),
+        (
+            "v 0 0 0\nv 1 0 0\nf 1 2\n",
+            "corrupt OBJ: line 3: face has 2 vertices",
+        ),
         ("l 1 2\n", "corrupt OBJ: line 1: unsupported directive 'l'"),
     ];
     for (text, want) in cases {
         assert_eq!(message(obj::parse(text.as_bytes())), want, "{text:?}");
     }
-    assert_eq!(message(obj::parse(&[0xff, 0xfe])), "corrupt OBJ: not valid UTF-8");
+    assert_eq!(
+        message(obj::parse(&[0xff, 0xfe])),
+        "corrupt OBJ: not valid UTF-8"
+    );
 }
 
 #[test]
 fn obj_refuses_more_vertex_records_than_the_cap() {
     let text = "v 0 0 0\n".repeat(MAX_VERTICES + 1);
-    assert!(matches!(obj::parse(text.as_bytes()), Err(MeshReadError::TooLarge)));
+    assert!(matches!(
+        obj::parse(text.as_bytes()),
+        Err(MeshReadError::TooLarge)
+    ));
 }

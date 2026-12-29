@@ -60,7 +60,11 @@ fn draft_picks(state: &State) -> Vec<GeoSel> {
         return d.picks.clone();
     }
     if let Some(d) = state.axis_pick.as_ref().filter(|d| d.picking.is_some()) {
-        return [&d.axes.y, &d.axes.x].into_iter().flatten().flat_map(|p| p.picks.clone()).collect();
+        return [&d.axes.y, &d.axes.x]
+            .into_iter()
+            .flatten()
+            .flat_map(|p| p.picks.clone())
+            .collect();
     }
     Vec::new()
 }
@@ -74,8 +78,12 @@ pub fn align_marks(state: &State, aspect: f64) -> AlignMarks {
         if state.hidden_in_view(&g.entity) {
             continue;
         }
-        let Some(e) = model::find_by_name(&state.world, &g.entity) else { continue };
-        let Some(features) = model::features_of(&state.world, &e) else { continue };
+        let Some(e) = model::find_by_name(&state.world, &g.entity) else {
+            continue;
+        };
+        let Some(features) = model::features_of(&state.world, &e) else {
+            continue;
+        };
         // #4565: a previewed model wears its fill where the preview draws it.
         let loc = crate::model_align_pick::preview_pose(state, &g.entity)
             .or_else(|| camcraft_app::setup_align::view_pose(&state.world, &e))
@@ -86,17 +94,24 @@ pub fn align_marks(state: &State, aspect: f64) -> AlignMarks {
         };
         match &g.feature {
             FeatureSel::Face(fid) => {
-                let Some(face) = features.faces.iter().find(|f| f.id == *fid) else { continue };
-                let Some(tris) = model::facets_of(&state.world, &e) else { continue };
+                let Some(face) = features.faces.iter().find(|f| f.id == *fid) else {
+                    continue;
+                };
+                let Some(tris) = model::facets_of(&state.world, &e) else {
+                    continue;
+                };
                 for t in face.facets.iter().filter_map(|&i| tris.get(i as usize)) {
                     if let (Some(a), Some(b), Some(c)) = (uv(t.a), uv(t.b), uv(t.c)) {
                         out.faces.push([a, b, c]);
                     }
                 }
             }
-            FeatureSel::Chain(_) => feature_segments(state, &g.entity, g.feature.clone(), aspect, &mut out.edges),
+            FeatureSel::Chain(_) => {
+                feature_segments(state, &g.entity, g.feature.clone(), aspect, &mut out.edges)
+            }
             FeatureSel::Vertex(vid) => {
-                let v = feature::resolve_vertex(&features, *vid).and_then(|vi| features.verts.get(vi as usize));
+                let v = feature::resolve_vertex(&features, *vid)
+                    .and_then(|vi| features.verts.get(vi as usize));
                 if let Some(p) = v.and_then(|v| uv(Point3::new(v[0], v[1], v[2]))) {
                     out.points.push(p);
                 }
@@ -116,7 +131,12 @@ pub fn paint(painter: &egui::Painter, rect: egui::Rect, state: &State, aspect: f
     if m == AlignMarks::default() {
         return;
     }
-    let to_px = |uv: [f32; 2]| egui::pos2(rect.min.x + uv[0] * rect.width(), rect.min.y + uv[1] * rect.height());
+    let to_px = |uv: [f32; 2]| {
+        egui::pos2(
+            rect.min.x + uv[0] * rect.width(),
+            rect.min.y + uv[1] * rect.height(),
+        )
+    };
     let [r, g, b] = PICK_RGB8;
     if !m.faces.is_empty() {
         let fill = egui::Color32::from_rgba_unmultiplied(r, g, b, FACE_ALPHA);

@@ -53,7 +53,11 @@ fn raster(s: f64) -> Vec<Move> {
     let mut out = Vec::new();
     for k in 0..=n {
         let y = -10.0 + s * k as f64;
-        let (a, b) = if k % 2 == 0 { (-12.0, 12.0) } else { (12.0, -12.0) };
+        let (a, b) = if k % 2 == 0 {
+            (-12.0, 12.0)
+        } else {
+            (12.0, -12.0)
+        };
         out.push(feed(p(a, y, 0.0), p(b, y, 0.0)));
         if k < n {
             out.push(feed(p(b, y, 0.0), p(b, y + s, 0.0)));
@@ -76,17 +80,38 @@ fn a_wide_stepover_leaves_its_scallop_on_the_record() {
     // refused at the generator instead (#37, `scallop_ceiling`).
     let rep = stock_sim::envelope_scan(&plate(), &raster(2.8), R, TOL).expect("scan");
     let cusp = (R * R + 1.96f64).sqrt() - R;
-    assert!(rep.gouge_mm <= gate(rep.cell), "a flat ride bites nothing: {}", rep.gouge_mm);
-    assert!(rep.rest_mm <= gate(rep.cell), "the scallop is its own reading, never envelope rest: {}", rep.rest_mm);
-    assert!(rep.scallop_mm > gate(rep.cell), "the scallop must convict: scallop {} vs gate {}", rep.scallop_mm, gate(rep.cell));
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "a flat ride bites nothing: {}",
+        rep.gouge_mm
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "the scallop is its own reading, never envelope rest: {}",
+        rep.rest_mm
+    );
+    assert!(
+        rep.scallop_mm > gate(rep.cell),
+        "the scallop must convict: scallop {} vs gate {}",
+        rep.scallop_mm,
+        gate(rep.cell)
+    );
     // The lattice reads the cusp from its nearest column, up to half
     // a cell off it, minus the floor the sagitta of one cell hides.
     let floor = rep.cell * rep.cell / (2.0 * R);
     let lo = ((1.4 - rep.cell / 2.0).powi(2) + R * R).sqrt() - R - floor - 1e-6;
-    assert!(rep.scallop_mm <= cusp + 1e-6 && rep.scallop_mm >= lo, "scallop {} reads the cusp {cusp} (lattice floor {lo})", rep.scallop_mm);
+    assert!(
+        rep.scallop_mm <= cusp + 1e-6 && rep.scallop_mm >= lo,
+        "scallop {} reads the cusp {cusp} (lattice floor {lo})",
+        rep.scallop_mm
+    );
     // At the cusp: midway between two rows, inside the plate.
     let row = (rep.scallop_at.y + 10.0) / 2.8;
-    assert!((row - row.floor() - 0.5).abs() < 0.1, "convicted off the cusp at {:?}", rep.scallop_at);
+    assert!(
+        (row - row.floor() - 0.5).abs() < 0.1,
+        "convicted off the cusp at {:?}",
+        rep.scallop_at
+    );
 }
 
 #[test]
@@ -94,8 +119,18 @@ fn a_sound_stepover_stays_quiet() {
     // s = 1: the cusp is 0.042 mm, under the 0.1 promise.
     let rep = stock_sim::envelope_scan(&plate(), &raster(1.0), R, TOL).expect("scan");
     assert!(rep.gouge_mm <= gate(rep.cell), "gouge {}", rep.gouge_mm);
-    assert!(rep.rest_mm <= gate(rep.cell), "a sound raster convicted: rest {} at {:?}", rep.rest_mm, rep.at);
-    assert!(rep.scallop_mm <= gate(rep.cell), "a sound raster read scallop {} at {:?}", rep.scallop_mm, rep.scallop_at);
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "a sound raster convicted: rest {} at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
+    assert!(
+        rep.scallop_mm <= gate(rep.cell),
+        "a sound raster read scallop {} at {:?}",
+        rep.scallop_mm,
+        rep.scallop_at
+    );
 }
 
 /// A 90° V channel z = |x| over x in [-8, 8], y in [-10, 10].
@@ -122,17 +157,39 @@ fn a_crease_no_ball_reaches_is_excused_not_scallop() {
         moves.push(feed(p(x, -12.0, z), p(x, 12.0, z)));
     }
     let rep = stock_sim::envelope_scan(&vee(), &moves, R, TOL).expect("scan");
-    assert!(rep.gouge_mm <= gate(rep.cell), "tangent rows bite nothing: {}", rep.gouge_mm);
-    assert!(rep.rest_mm <= gate(rep.cell), "the crease read as rest: {} at {:?}", rep.rest_mm, rep.at);
-    assert!(rep.scallop_mm <= gate(rep.cell), "the crease read as scallop: {} at {:?}", rep.scallop_mm, rep.scallop_at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "tangent rows bite nothing: {}",
+        rep.gouge_mm
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "the crease read as rest: {} at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
+    assert!(
+        rep.scallop_mm <= gate(rep.cell),
+        "the crease read as scallop: {} at {:?}",
+        rep.scallop_mm,
+        rep.scallop_at
+    );
     // The same rows with every other one dropped (s = 1.0 along x,
     // 1.41 along the flank, a 0.085 cusp) stay quiet; with three in
     // four dropped (s = 2.0, a 2.83 flank spacing, a 0.35 cusp) the
     // reachable flank convicts.
     let wide: Vec<Move> = moves.iter().step_by(4).copied().collect();
     let rep = stock_sim::envelope_scan(&vee(), &wide, R, TOL).expect("scan");
-    assert!(rep.scallop_mm > gate(rep.cell), "the flank's own scallop must convict: {}", rep.scallop_mm);
-    assert!(rep.scallop_at.x.abs() > R / 2f64.sqrt(), "convicted inside the crease at {:?}", rep.scallop_at);
+    assert!(
+        rep.scallop_mm > gate(rep.cell),
+        "the flank's own scallop must convict: {}",
+        rep.scallop_mm
+    );
+    assert!(
+        rep.scallop_at.x.abs() > R / 2f64.sqrt(),
+        "convicted inside the crease at {:?}",
+        rep.scallop_at
+    );
 }
 
 /// The finish3d hill: a sphere of radius 8 at the origin, cut at
@@ -181,7 +238,11 @@ fn crown_ring(z_tip: f64) -> Vec<Move> {
         let th = std::f64::consts::TAU * k as f64 / 96.0;
         p(rc * th.cos(), rc * th.sin(), z_tip)
     };
-    let mut out = vec![Move { kind: MoveKind::Plunge, feed: Some(100.0), ..feed(p(rc, 0.0, 25.0), at(0)) }];
+    let mut out = vec![Move {
+        kind: MoveKind::Plunge,
+        feed: Some(100.0),
+        ..feed(p(rc, 0.0, 25.0), at(0))
+    }];
     for k in 0..96 {
         out.push(feed(at(k), at(k + 1)));
     }
@@ -197,7 +258,11 @@ fn a_closed_ring_never_flanks_its_own_inside() {
     // machining's jurisdiction, never the spacing's cusp (the scan
     // read 0.189 here before M13.9's distinct-passes law).
     let rep = stock_sim::envelope_scan(&hill(), &crown_ring(7.88), R, TOL).expect("scan");
-    assert!(rep.gouge_mm <= gate(rep.cell), "a tangent ring bites nothing: {}", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "a tangent ring bites nothing: {}",
+        rep.gouge_mm
+    );
     assert!(
         rep.scallop_mm <= gate(rep.cell),
         "the ring's own inside read as scallop: {} at {:?}",
@@ -216,5 +281,9 @@ fn a_closed_ring_never_flanks_its_own_inside() {
         rep.scallop_at
     );
     let rho = rep.scallop_at.x.hypot(rep.scallop_at.y);
-    assert!(rho > 1.0 && rho < 4.0, "convicted off the band between the rings at {:?}", rep.scallop_at);
+    assert!(
+        rho > 1.0 && rho < 4.0,
+        "convicted off the band between the rings at {:?}",
+        rep.scallop_at
+    );
 }

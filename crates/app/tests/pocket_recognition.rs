@@ -16,8 +16,10 @@ mod pocket_support;
 mod open_notch;
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, HeightReference, OpParams, OpType, SrcRef};
 use camcraft_app::recognize::{self, Pocket, PocketKind, SlotEnd};
@@ -53,7 +55,12 @@ fn a_rectangular_pocket_is_closed_with_sharp_corners() {
     let (world, _h) = world_with(pocket_block(0.0));
     let p = only(&world);
     assert_eq!(p.kind, PocketKind::Closed);
-    assert!((p.floor_z - 8.0).abs() < EPS && (p.top_z - 20.0).abs() < EPS && (p.depth - 12.0).abs() < EPS, "{p:?}");
+    assert!(
+        (p.floor_z - 8.0).abs() < EPS
+            && (p.top_z - 20.0).abs() < EPS
+            && (p.depth - 12.0).abs() < EPS,
+        "{p:?}"
+    );
     assert_eq!(p.boundary.len(), 4, "{p:?}");
     assert!((p.area - 480.0).abs() < 1e-6, "{p:?}");
     assert_eq!(p.min_corner_radius, Some(0.0));
@@ -80,16 +87,28 @@ fn a_round_ended_closed_slot_is_a_slot_between_its_cap_centres() {
     assert_eq!(p.kind, PocketKind::Slot, "{p:?}");
     let s = p.slot.expect("slot shape");
     assert_eq!(s.ends, [SlotEnd::Round, SlotEnd::Round]);
-    assert!((s.width - 10.0).abs() < 1e-3 && (s.length - 40.0).abs() < 1e-3, "{s:?}");
-    let (lo, hi) = if s.a.x < s.b.x { (s.a, s.b) } else { (s.b, s.a) };
-    assert!((lo.x + 15.0).abs() < 1e-3 && (hi.x - 15.0).abs() < 1e-3 && lo.y.abs() < 1e-3, "{s:?}");
+    assert!(
+        (s.width - 10.0).abs() < 1e-3 && (s.length - 40.0).abs() < 1e-3,
+        "{s:?}"
+    );
+    let (lo, hi) = if s.a.x < s.b.x {
+        (s.a, s.b)
+    } else {
+        (s.b, s.a)
+    };
+    assert!(
+        (lo.x + 15.0).abs() < 1e-3 && (hi.x - 15.0).abs() < 1e-3 && lo.y.abs() < 1e-3,
+        "{s:?}"
+    );
     assert!((p.min_corner_radius.expect("arcs") - 5.0).abs() < 1e-3);
     assert_eq!(recognize::op_kind_of(&p), OpType::Slot);
 }
 
 /// 60 x 40 x 20 block, a 10 wide slot through along X to z 10.
 fn through_slot() -> Mesh {
-    height_field(&[-30.0, 30.0], &[-20.0, -5.0, 5.0, 20.0], |_, j| if j == 1 { 10.0 } else { 20.0 })
+    height_field(&[-30.0, 30.0], &[-20.0, -5.0, 5.0, 20.0], |_, j| {
+        if j == 1 { 10.0 } else { 20.0 }
+    })
 }
 
 #[test]
@@ -102,7 +121,10 @@ fn a_through_slot_is_open_at_both_ends() {
     assert!((s.width - 10.0).abs() < 1e-6 && (s.length - 60.0).abs() < 1e-6);
     assert_eq!(p.open_spans.len(), 2, "{p:?}");
     let xs: Vec<f64> = [s.a.x, s.b.x].into_iter().map(f64::abs).collect();
-    assert!(xs.iter().all(|x| (x - 30.0).abs() < 1e-6), "open ends cut to the floor's edge: {s:?}");
+    assert!(
+        xs.iter().all(|x| (x - 30.0).abs() < 1e-6),
+        "open ends cut to the floor's edge: {s:?}"
+    );
     assert_eq!(p.min_corner_radius, None, "no two walls meet");
     assert!((p.floor_z - 10.0).abs() < EPS && (p.depth - 10.0).abs() < EPS);
 }
@@ -110,7 +132,9 @@ fn a_through_slot_is_open_at_both_ends() {
 #[test]
 fn an_open_slot_with_a_square_end_machines_as_a_pocket() {
     // Closed (square) at x -10, open at x +30.
-    let mesh = height_field(&[-30.0, -10.0, 30.0], &[-20.0, -5.0, 5.0, 20.0], |i, j| if i == 1 && j == 1 { 10.0 } else { 20.0 });
+    let mesh = height_field(&[-30.0, -10.0, 30.0], &[-20.0, -5.0, 5.0, 20.0], |i, j| {
+        if i == 1 && j == 1 { 10.0 } else { 20.0 }
+    });
     let (world, _h) = world_with(mesh);
     let p = only(&world);
     assert_eq!(p.kind, PocketKind::Slot, "{p:?}");
@@ -120,18 +144,38 @@ fn an_open_slot_with_a_square_end_machines_as_a_pocket() {
     assert_eq!(ends, vec![SlotEnd::Open, SlotEnd::Square], "{s:?}");
     assert_eq!(p.open_spans.len(), 1);
     assert_eq!(p.min_corner_radius, Some(0.0), "the square end's corners");
-    assert_eq!(recognize::op_kind_of(&p), OpType::Pocket, "a round cap would leave the square corners");
+    assert_eq!(
+        recognize::op_kind_of(&p),
+        OpType::Pocket,
+        "a round cap would leave the square corners"
+    );
 }
 
 #[test]
 fn parts_without_pockets_list_none() {
-    let block = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let block = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     // A shoulder (one wall) and a corner step (two adjacent walls).
-    let shoulder = height_field(&[-20.0, 0.0, 20.0], &[-20.0, 20.0], |i, _| if i == 0 { 20.0 } else { 10.0 });
-    let corner = height_field(&[-20.0, 0.0, 20.0], &[-20.0, 0.0, 20.0], |i, j| if i == 1 && j == 1 { 10.0 } else { 20.0 });
+    let shoulder = height_field(&[-20.0, 0.0, 20.0], &[-20.0, 20.0], |i, _| {
+        if i == 0 { 20.0 } else { 10.0 }
+    });
+    let corner = height_field(&[-20.0, 0.0, 20.0], &[-20.0, 0.0, 20.0], |i, j| {
+        if i == 1 && j == 1 { 10.0 } else { 20.0 }
+    });
     // A boss standing on a plate: its floor's outer ring is the plate rim.
-    let boss = height_field(&[-20.0, -5.0, 5.0, 20.0], &[-20.0, -5.0, 5.0, 20.0], |i, j| if i == 1 && j == 1 { 20.0 } else { 10.0 });
-    for (label, mesh) in [("block", block), ("shoulder", shoulder), ("corner", corner), ("boss", boss)] {
+    let boss = height_field(
+        &[-20.0, -5.0, 5.0, 20.0],
+        &[-20.0, -5.0, 5.0, 20.0],
+        |i, j| if i == 1 && j == 1 { 20.0 } else { 10.0 },
+    );
+    for (label, mesh) in [
+        ("block", block),
+        ("shoulder", shoulder),
+        ("corner", corner),
+        ("boss", boss),
+    ] {
         let (world, _h) = world_with(mesh);
         let found = recognize::pockets_of(&world, "part").expect("recognition runs");
         assert!(found.is_empty(), "{label}: {found:#?}");
@@ -168,7 +212,12 @@ fn degenerate_input_refuses_cleanly() {
 
 /// Every facet wound the other way: the body's outside is now its inside.
 fn reversed(mesh: &Mesh) -> Mesh {
-    Mesh::from_facets(mesh.facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect())
+    Mesh::from_facets(
+        mesh.facets
+            .iter()
+            .map(|t| Triangle::new(t.a, t.c, t.b))
+            .collect(),
+    )
 }
 
 /// #718 (the review of #512): an inside-out cube's bottom face "faces up"
@@ -179,14 +228,23 @@ fn reversed(mesh: &Mesh) -> Mesh {
 #[test]
 fn an_inside_out_mesh_is_refused_never_read_as_a_pocket() {
     let cube = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0));
-    for (label, mesh) in [("cube", reversed(&cube)), ("pocket block", reversed(&pocket_block(4.0)))] {
+    for (label, mesh) in [
+        ("cube", reversed(&cube)),
+        ("pocket block", reversed(&pocket_block(4.0))),
+    ] {
         let (world, _h) = world_with(mesh);
         let e = recognize::pockets_of(&world, "part").expect_err(label);
-        assert!(e.contains("'part'") && e.contains("inside-out"), "{label}: {e}");
+        assert!(
+            e.contains("'part'") && e.contains("inside-out"),
+            "{label}: {e}"
+        );
     }
     // The same block wound outward still reads its one pocket.
     let (world, _h) = world_with(pocket_block(4.0));
-    assert_eq!(recognize::pockets_of(&world, "part").map(|v| v.len()), Ok(1));
+    assert_eq!(
+        recognize::pockets_of(&world, "part").map(|v| v.len()),
+        Ok(1)
+    );
 }
 
 fn machine(world: &World, h: &mut History, p: &Pocket, tool: &str, name: &str) -> OpParams {
@@ -202,19 +260,42 @@ fn machine(world: &World, h: &mut History, p: &Pocket, tool: &str, name: &str) -
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     };
     let (src, params) = recognize::operation_for(p, &base).expect("an operation");
-    h.execute(world, CreateOperation::new(world, name, tool, src, params.clone()).expect("create"));
-    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, tool, src, params.clone()).expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
     params
 }
 
 fn setup(world: &World, h: &mut History, tool: &str) {
     // The 60 x 40 x 20 parts in a box with 10 mm of margin round them.
-    h.execute(world, SetStock::new(world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog");
+    h.execute(
+        world,
+        SetStock::new(
+            world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == tool)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(world, AddTool::new(world, tool, t).expect("tool"));
 }
 
@@ -230,30 +311,54 @@ fn a_recognised_pocket_becomes_an_undoable_pocket_that_cuts_to_its_floor() {
     setup(&world, &mut h, "EM-0600-4FL");
     let p = only(&world);
     let params = machine(&world, &mut h, &p, "EM-0600-4FL", "P1");
-    let OpParams::Pocket { top_z, bottom_z, .. } = params else { panic!("a pocket: {params:?}") };
-    assert_eq!(bottom_z, Height::of(HeightReference::BottomOfSelection, 0.0));
+    let OpParams::Pocket {
+        top_z, bottom_z, ..
+    } = params
+    else {
+        panic!("a pocket: {params:?}")
+    };
+    assert_eq!(
+        bottom_z,
+        Height::of(HeightReference::BottomOfSelection, 0.0)
+    );
     assert_eq!(top_z, Height::of(HeightReference::BottomOfSelection, 12.0));
     let e = model::find_by_name(&world, "P1").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
-    assert!(matches!(&op.src, SrcRef::Selection(s) if s.len() == 1 && s[0].feature == FeatureSel::Face(p.floor)));
+    assert!(
+        matches!(&op.src, SrcRef::Selection(s) if s.len() == 1 && s[0].feature == FeatureSel::Face(p.floor))
+    );
     let (moves, warnings) = path_of(&world, "P1");
-    assert!(!warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{warnings:?}");
+    assert!(
+        !warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })),
+        "{warnings:?}"
+    );
     let feeds: Vec<_> = moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     assert!(!feeds.is_empty());
     let low = feeds.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     assert!((low - 8.0).abs() < 1e-6, "cuts down to the floor: {low}");
     // The 6 mm cutter's centre stays 3 inside the 30 x 16 ring.
-    assert!(feeds.iter().all(|m| m.to.x.abs() <= 12.0 + 1e-6 && m.to.y.abs() <= 5.0 + 1e-6));
+    assert!(
+        feeds
+            .iter()
+            .all(|m| m.to.x.abs() <= 12.0 + 1e-6 && m.to.y.abs() <= 5.0 + 1e-6)
+    );
     h.undo(&world);
     h.undo(&world);
-    assert!(model::find_by_name(&world, "P1").is_none(), "one undo step per command: create is gone");
+    assert!(
+        model::find_by_name(&world, "P1").is_none(),
+        "one undo step per command: create is gone"
+    );
 }
 
 /// Distance from `p` to the segment `a`-`b`, XY.
 fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
 }
 
@@ -261,14 +366,27 @@ fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
 fn a_recognised_slot_becomes_a_slot_cut_along_its_centreline() {
     for (label, mesh) in [
         ("through", through_slot()),
-        ("round", block_with_pocket(30.0, 20.0, &rounded_rect(20.0, 5.0, 5.0, 8), 12.0, 20.0)),
+        (
+            "round",
+            block_with_pocket(30.0, 20.0, &rounded_rect(20.0, 5.0, 5.0, 8), 12.0, 20.0),
+        ),
     ] {
         let (world, mut h) = world_with(mesh);
         setup(&world, &mut h, "EM-0600-4FL");
         let p = only(&world);
         let s = p.slot.expect("a slot");
         let params = machine(&world, &mut h, &p, "EM-0600-4FL", "S1");
-        let OpParams::Slot { a, b, width, top_z, bottom_z, .. } = params else { panic!("{label}: a slot: {params:?}") };
+        let OpParams::Slot {
+            a,
+            b,
+            width,
+            top_z,
+            bottom_z,
+            ..
+        } = params
+        else {
+            panic!("{label}: a slot: {params:?}")
+        };
         assert_eq!((a, b), (s.a, s.b), "{label}");
         assert!((width - 10.0).abs() < 1e-3, "{label}");
         assert_eq!(bottom_z, Height::fixed(p.floor_z));
@@ -284,7 +402,10 @@ fn a_recognised_slot_becomes_a_slot_cut_along_its_centreline() {
         assert!(!feeds.is_empty(), "{label}");
         for m in &feeds {
             let d = seg_dist((m.to.x, m.to.y), (a.x, a.y), (b.x, b.y));
-            assert!(d <= 2.0 + 1e-6, "{label}: centre {d} off the centreline: {m:?}");
+            assert!(
+                d <= 2.0 + 1e-6,
+                "{label}: centre {d} off the centreline: {m:?}"
+            );
         }
         let low = feeds.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
         assert!((low - p.floor_z).abs() < 1e-6, "{label}: {low}");
@@ -296,23 +417,38 @@ fn a_recognised_slot_becomes_a_slot_cut_along_its_centreline() {
 
 #[test]
 fn an_open_slot_machined_as_a_pocket_cuts_its_floor_without_a_gouge() {
-    let mesh = height_field(&[-30.0, -10.0, 30.0], &[-20.0, -5.0, 5.0, 20.0], |i, j| if i == 1 && j == 1 { 10.0 } else { 20.0 });
+    let mesh = height_field(&[-30.0, -10.0, 30.0], &[-20.0, -5.0, 5.0, 20.0], |i, j| {
+        if i == 1 && j == 1 { 10.0 } else { 20.0 }
+    });
     let (world, mut h) = world_with(mesh);
     setup(&world, &mut h, "EM-0600-4FL");
     let p = only(&world);
     let params = machine(&world, &mut h, &p, "EM-0600-4FL", "P1");
     assert!(matches!(params, OpParams::Pocket { .. }), "{params:?}");
     let (moves, warnings) = path_of(&world, "P1");
-    assert!(!warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{warnings:?}");
+    assert!(
+        !warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })),
+        "{warnings:?}"
+    );
     let feeds: Vec<_> = moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     // #5185: the centre passes the open end X 30 by half the 3 mm
     // radius; the closed end and the walls hold it a radius off.
     // Past the end the nearest material is the end of a wall, (30, +-5).
     for m in &feeds {
-        let clear = if m.to.x <= 30.0 { (5.0 - m.to.y.abs()).min(m.to.x + 10.0) } else { (5.0 - m.to.y.abs()).max(0.0).hypot(m.to.x - 30.0) };
-        assert!(clear >= 3.0 - 1e-6 && m.to.x <= 31.5 + 1e-2, "the centre is {clear} from a wall: {m:?}");
+        let clear = if m.to.x <= 30.0 {
+            (5.0 - m.to.y.abs()).min(m.to.x + 10.0)
+        } else {
+            (5.0 - m.to.y.abs()).max(0.0).hypot(m.to.x - 30.0)
+        };
+        assert!(
+            clear >= 3.0 - 1e-6 && m.to.x <= 31.5 + 1e-2,
+            "the centre is {clear} from a wall: {m:?}"
+        );
     }
-    let far = feeds.iter().map(|m| m.to.x).fold(f64::NEG_INFINITY, f64::max);
+    let far = feeds
+        .iter()
+        .map(|m| m.to.x)
+        .fold(f64::NEG_INFINITY, f64::max);
     assert!(far >= 30.0, "the centre passes the open end: {far}");
     let low = feeds.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     assert!((low - 10.0).abs() < 1e-6, "{low}");
@@ -322,21 +458,74 @@ fn an_open_slot_machined_as_a_pocket_cuts_its_floor_without_a_gouge() {
 /// 50 x 15 notch 13 deep, open to the part's -Y side; the stock is a box
 /// fitted to the part. Returns the cutting moves at the notch floor.
 fn open_notch_floor_cuts(leave: f64) -> Vec<camcraft_app::cl::Move> {
-    let mesh = height_field(&[-40.0, -25.0, 25.0, 40.0], &[-20.0, -5.0, 20.0], |i, j| if i == 1 && j == 0 { 13.0 } else { 26.0 });
+    let mesh = height_field(&[-40.0, -25.0, 25.0, 40.0], &[-20.0, -5.0, 20.0], |i, j| {
+        if i == 1 && j == 0 { 13.0 } else { 26.0 }
+    });
     let (world, mut h) = world_with(mesh);
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 40.0, dz: 26.0 }, Default::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", t).expect("tool"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 40.0,
+                dz: 26.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-1000-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-1000-4FL", t).expect("tool"),
+    );
     let p = only(&world);
-    assert_eq!((p.open_spans.len(), recognize::op_kind_of(&p)), (1, OpType::Pocket), "{p:?}");
-    let (src, mut params) = recognize::operation_for(&p, &camcraft_app::operation::seed_params(OpType::Pocket as usize)).expect("an operation");
-    let OpParams::Pocket { stock_to_leave, stepover, stepdown, .. } = &mut params else { panic!("a pocket: {params:?}") };
+    assert_eq!(
+        (p.open_spans.len(), recognize::op_kind_of(&p)),
+        (1, OpType::Pocket),
+        "{p:?}"
+    );
+    let (src, mut params) = recognize::operation_for(
+        &p,
+        &camcraft_app::operation::seed_params(OpType::Pocket as usize),
+    )
+    .expect("an operation");
+    let OpParams::Pocket {
+        stock_to_leave,
+        stepover,
+        stepdown,
+        ..
+    } = &mut params
+    else {
+        panic!("a pocket: {params:?}")
+    };
     (*stock_to_leave, *stepover, *stepdown) = (leave, 4.0, 13.0);
-    h.execute(&world, CreateOperation::new(&world, "P1", "EM-1000-4FL", src, params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "P1", "EM-1000-4FL", src, params).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "P1").expect("generate"),
+    );
     let (moves, warnings) = path_of(&world, "P1");
-    assert!(!warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })), "leave {leave}: {warnings:?}");
-    moves.into_iter().filter(|m| m.kind == MoveKind::Feed && (m.from.z - 13.0).abs() < 1e-6 && (m.to.z - 13.0).abs() < 1e-6).collect()
+    assert!(
+        !warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })),
+        "leave {leave}: {warnings:?}"
+    );
+    moves
+        .into_iter()
+        .filter(|m| {
+            m.kind == MoveKind::Feed
+                && (m.from.z - 13.0).abs() < 1e-6
+                && (m.to.z - 13.0).abs() < 1e-6
+        })
+        .collect()
 }
 
 #[test]
@@ -355,26 +544,46 @@ fn a_pocket_on_an_open_notch_cuts_past_its_open_side_and_keeps_the_leave_on_its_
                 } else {
                     (25.0 - q.x.abs()).max(0.0).hypot(-20.0 - q.y)
                 };
-                assert!(clear >= r + leave - 1e-6, "leave {leave}: the centre is {clear} from a wall: {m:?}");
+                assert!(
+                    clear >= r + leave - 1e-6,
+                    "leave {leave}: the centre is {clear} from a wall: {m:?}"
+                );
             }
         }
         // The open side Y -20: the centre passes the edge, so the tool
         // leaves the stock there whatever the leave is.
-        let low = cuts.iter().flat_map(|m| [m.from.y, m.to.y]).fold(f64::INFINITY, f64::min);
-        assert!(low <= -20.0 - 1e-6, "leave {leave}: the centre stops at Y {low}, short of the open edge Y -20");
+        let low = cuts
+            .iter()
+            .flat_map(|m| [m.from.y, m.to.y])
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            low <= -20.0 - 1e-6,
+            "leave {leave}: the centre stops at Y {low}, short of the open edge Y -20"
+        );
         // Nothing stays at the open edge: every floor point from the
         // edge to a radius inside it, outside the walls' leave, lies
         // under a cutting move (straight moves; an arc reads as its chord).
         let (mut left, mut n) = (Vec::new(), 0_u32);
         for iy in 0..=20 {
             for ix in 0..=200 {
-                let (x, y) = (-25.0 + leave + 0.01 + f64::from(ix) * (50.0 - 2.0 * leave - 0.02) / 200.0, -20.0 + f64::from(iy) * r / 20.0);
+                let (x, y) = (
+                    -25.0 + leave + 0.01 + f64::from(ix) * (50.0 - 2.0 * leave - 0.02) / 200.0,
+                    -20.0 + f64::from(iy) * r / 20.0,
+                );
                 n += 1;
-                if !cuts.iter().any(|m| seg_dist((x, y), (m.from.x, m.from.y), (m.to.x, m.to.y)) <= r + 1e-6) {
+                if !cuts
+                    .iter()
+                    .any(|m| seg_dist((x, y), (m.from.x, m.from.y), (m.to.x, m.to.y)) <= r + 1e-6)
+                {
                     left.push((x, y));
                 }
             }
         }
-        assert!(left.is_empty(), "leave {leave}: {} of {n} floor points at the open edge are not cut, first {:?}", left.len(), left.first());
+        assert!(
+            left.is_empty(),
+            "leave {leave}: {} of {n} floor points at the open edge are not cut, first {:?}",
+            left.len(),
+            left.first()
+        );
     }
 }

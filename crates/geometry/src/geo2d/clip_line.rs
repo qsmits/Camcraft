@@ -45,8 +45,16 @@ impl Region {
     /// (`keep_inside`) or outside it, in the path's order and direction.
     /// A non-finite or out-of-range vertex is refused; an empty path or
     /// a single point gives no stretch.
-    pub fn clip_polyline(&self, path: &[Point2], keep_inside: bool) -> Result<Vec<Vec<Point2>>, GeoError> {
-        Ok(self.stretches(path, keep_inside)?.into_iter().map(|s| s.pts).collect())
+    pub fn clip_polyline(
+        &self,
+        path: &[Point2],
+        keep_inside: bool,
+    ) -> Result<Vec<Vec<Point2>>, GeoError> {
+        Ok(self
+            .stretches(path, keep_inside)?
+            .into_iter()
+            .map(|s| s.pts)
+            .collect())
     }
 
     /// The closed ring `ring` (its last vertex joins its first; a
@@ -156,7 +164,9 @@ fn checked(path: &[Point2]) -> Result<Vec<Point2>, GeoError> {
 }
 
 fn length(pts: &[Point2]) -> f64 {
-    pts.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
+    pts.windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum()
 }
 
 /// Push the parameters on `a -> b` (strictly inside 0..1) where it meets
@@ -168,7 +178,10 @@ fn crossings(a: Point2, b: Point2, edges: &[Edge], ts: &mut Vec<f64>) {
     if dd <= 0.0 {
         return;
     }
-    let (lo, hi) = (Point2::new(a.x.min(b.x), a.y.min(b.y)), Point2::new(a.x.max(b.x), a.y.max(b.y)));
+    let (lo, hi) = (
+        Point2::new(a.x.min(b.x), a.y.min(b.y)),
+        Point2::new(a.x.max(b.x), a.y.max(b.y)),
+    );
     let mut push = |t: f64| {
         if t > 0.0 && t < 1.0 {
             ts.push(t);
@@ -206,12 +219,16 @@ mod tests {
 
     fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
         let p = |x, y| Point2::new(x, y);
-        let Ok(l) = Loop::new(vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]) else { panic!("loop") };
+        let Ok(l) = Loop::new(vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]) else {
+            panic!("loop")
+        };
         l
     }
 
     fn annulus() -> Region {
-        let Ok(r) = Region::new(vec![sq(0.0, 0.0, 10.0, 10.0), sq(4.0, 4.0, 6.0, 6.0)]) else { panic!("region") };
+        let Ok(r) = Region::new(vec![sq(0.0, 0.0, 10.0, 10.0), sq(4.0, 4.0, 6.0, 6.0)]) else {
+            panic!("region")
+        };
         r
     }
 
@@ -223,57 +240,129 @@ mod tests {
     fn a_segment_across_a_square_keeps_its_inside_stretch_in_its_direction() {
         let r = annulus();
         let path = [Point2::new(-5.0, 2.0), Point2::new(15.0, 2.0)];
-        let Ok(inside) = r.clip_polyline(&path, true) else { panic!("clip") };
+        let Ok(inside) = r.clip_polyline(&path, true) else {
+            panic!("clip")
+        };
         assert_eq!(inside.len(), 1, "{inside:?}");
-        assert!(near(inside[0].first(), 0.0, 2.0) && near(inside[0].last(), 10.0, 2.0), "{inside:?}");
-        let Ok(outside) = r.clip_polyline(&path, false) else { panic!("clip") };
+        assert!(
+            near(inside[0].first(), 0.0, 2.0) && near(inside[0].last(), 10.0, 2.0),
+            "{inside:?}"
+        );
+        let Ok(outside) = r.clip_polyline(&path, false) else {
+            panic!("clip")
+        };
         assert_eq!(outside.len(), 2, "{outside:?}");
-        assert!(near(outside[0].first(), -5.0, 2.0) && near(outside[1].last(), 15.0, 2.0), "{outside:?}");
+        assert!(
+            near(outside[0].first(), -5.0, 2.0) && near(outside[1].last(), 15.0, 2.0),
+            "{outside:?}"
+        );
         // Across the hole: two inside stretches, walked left to right.
-        let Ok(holed) = r.clip_polyline(&[Point2::new(-1.0, 5.0), Point2::new(11.0, 5.0)], true) else { panic!("clip") };
+        let Ok(holed) = r.clip_polyline(&[Point2::new(-1.0, 5.0), Point2::new(11.0, 5.0)], true)
+        else {
+            panic!("clip")
+        };
         assert_eq!(holed.len(), 2, "{holed:?}");
-        assert!(near(holed[0].first(), 0.0, 5.0) && near(holed[0].last(), 4.0, 5.0), "{holed:?}");
-        assert!(near(holed[1].first(), 6.0, 5.0) && near(holed[1].last(), 10.0, 5.0), "{holed:?}");
+        assert!(
+            near(holed[0].first(), 0.0, 5.0) && near(holed[0].last(), 4.0, 5.0),
+            "{holed:?}"
+        );
+        assert!(
+            near(holed[1].first(), 6.0, 5.0) && near(holed[1].last(), 10.0, 5.0),
+            "{holed:?}"
+        );
     }
 
     #[test]
     fn a_ring_is_whole_or_cut_into_ordered_pieces_with_the_wrap_joined() {
         let r = annulus();
         let ring = |x0: f64, y0: f64, x1: f64, y1: f64| sq(x0, y0, x1, y1).points().to_vec();
-        assert_eq!(r.clip_ring(&ring(1.0, 1.0, 9.0, 9.0), true), Ok(RingClip::Whole));
-        assert_eq!(r.clip_ring(&ring(1.0, 1.0, 9.0, 9.0), false), Ok(RingClip::Pieces(Vec::new())));
+        assert_eq!(
+            r.clip_ring(&ring(1.0, 1.0, 9.0, 9.0), true),
+            Ok(RingClip::Whole)
+        );
+        assert_eq!(
+            r.clip_ring(&ring(1.0, 1.0, 9.0, 9.0), false),
+            Ok(RingClip::Pieces(Vec::new()))
+        );
         // The ring (3,3)-(5,7) runs through the hole on x = 5 between
         // y 4 and 6: one stretch, joined over the first vertex (3,3).
-        let Ok(RingClip::Pieces(p)) = r.clip_ring(&ring(3.0, 3.0, 5.0, 7.0), true) else { panic!("pieces") };
+        let Ok(RingClip::Pieces(p)) = r.clip_ring(&ring(3.0, 3.0, 5.0, 7.0), true) else {
+            panic!("pieces")
+        };
         assert_eq!(p.len(), 1, "{p:?}");
-        assert!(near(p[0].first(), 5.0, 6.0) && near(p[0].last(), 5.0, 4.0), "{p:?}");
-        assert!(p[0].iter().any(|q| near(Some(q), 3.0, 3.0)), "the wrap keeps the first vertex: {p:?}");
+        assert!(
+            near(p[0].first(), 5.0, 6.0) && near(p[0].last(), 5.0, 4.0),
+            "{p:?}"
+        );
+        assert!(
+            p[0].iter().any(|q| near(Some(q), 3.0, 3.0)),
+            "the wrap keeps the first vertex: {p:?}"
+        );
         // Kept outside instead: the stretch in the hole, in the ring's direction.
-        let Ok(RingClip::Pieces(h)) = r.clip_ring(&ring(3.0, 3.0, 5.0, 7.0), false) else { panic!("pieces") };
+        let Ok(RingClip::Pieces(h)) = r.clip_ring(&ring(3.0, 3.0, 5.0, 7.0), false) else {
+            panic!("pieces")
+        };
         assert_eq!(h.len(), 1, "{h:?}");
-        assert!(near(h[0].first(), 5.0, 4.0) && near(h[0].last(), 5.0, 6.0), "{h:?}");
-        let Ok(RingClip::Pieces(q)) = r.clip_ring(&ring(7.0, 1.0, 9.0, 9.0), false) else { panic!("pieces") };
-        assert!(q.is_empty(), "a ring inside the region keeps nothing outside: {q:?}");
+        assert!(
+            near(h[0].first(), 5.0, 4.0) && near(h[0].last(), 5.0, 6.0),
+            "{h:?}"
+        );
+        let Ok(RingClip::Pieces(q)) = r.clip_ring(&ring(7.0, 1.0, 9.0, 9.0), false) else {
+            panic!("pieces")
+        };
+        assert!(
+            q.is_empty(),
+            "a ring inside the region keeps nothing outside: {q:?}"
+        );
     }
 
     #[test]
     fn degenerate_paths_give_clean_answers() {
         let r = annulus();
         assert_eq!(r.clip_polyline(&[], true), Ok(Vec::new()));
-        assert_eq!(r.clip_polyline(&[Point2::new(1.0, 1.0)], true), Ok(Vec::new()));
+        assert_eq!(
+            r.clip_polyline(&[Point2::new(1.0, 1.0)], true),
+            Ok(Vec::new())
+        );
         let same = [Point2::new(1.0, 1.0), Point2::new(1.0, 1.0)];
-        assert_eq!(r.clip_polyline(&same, true), Ok(Vec::new()), "a zero-length path keeps nothing");
-        assert!(r.clip_polyline(&[Point2::new(f64::NAN, 0.0), Point2::new(1.0, 1.0)], true).is_err());
-        assert_eq!(r.clip_polyline(&[Point2::new(2e12, 0.0), Point2::new(1.0, 1.0)], true), Err(GeoError::OutOfRange));
+        assert_eq!(
+            r.clip_polyline(&same, true),
+            Ok(Vec::new()),
+            "a zero-length path keeps nothing"
+        );
+        assert!(
+            r.clip_polyline(&[Point2::new(f64::NAN, 0.0), Point2::new(1.0, 1.0)], true)
+                .is_err()
+        );
+        assert_eq!(
+            r.clip_polyline(&[Point2::new(2e12, 0.0), Point2::new(1.0, 1.0)], true),
+            Err(GeoError::OutOfRange)
+        );
         // A path along the boundary: an answer, never a panic or a hang.
-        let edge = [Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 10.0)];
-        let Ok(on) = r.clip_polyline(&edge, true) else { panic!("boundary clip") };
-        assert!(on.iter().flatten().all(|p| p.x >= 0.0 && p.x <= 10.0 && p.y >= 0.0 && p.y <= 10.0));
+        let edge = [
+            Point2::new(0.0, 0.0),
+            Point2::new(10.0, 0.0),
+            Point2::new(10.0, 10.0),
+        ];
+        let Ok(on) = r.clip_polyline(&edge, true) else {
+            panic!("boundary clip")
+        };
+        assert!(
+            on.iter()
+                .flatten()
+                .all(|p| p.x >= 0.0 && p.x <= 10.0 && p.y >= 0.0 && p.y <= 10.0)
+        );
         // An empty region keeps all outside and nothing inside.
         let path = [Point2::new(0.0, 0.0), Point2::new(3.0, 4.0)];
         assert_eq!(Region::empty().clip_polyline(&path, true), Ok(Vec::new()));
-        assert_eq!(Region::empty().clip_polyline(&path, false), Ok(vec![path.to_vec()]));
-        assert_eq!(Region::empty().clip_ring(sq(0.0, 0.0, 1.0, 1.0).points(), false), Ok(RingClip::Whole));
+        assert_eq!(
+            Region::empty().clip_polyline(&path, false),
+            Ok(vec![path.to_vec()])
+        );
+        assert_eq!(
+            Region::empty().clip_ring(sq(0.0, 0.0, 1.0, 1.0).points(), false),
+            Ok(RingClip::Whole)
+        );
     }
 
     fn total(pieces: &[Vec<Point2>]) -> f64 {
@@ -284,23 +373,51 @@ mod tests {
     fn a_vertex_on_the_boundary_a_tangent_touch_and_an_edge_overlap() {
         let r = annulus();
         // A vertex exactly on the outer edge: the inside stretch starts there.
-        let Ok(v) = r.clip_polyline(&[Point2::new(-5.0, 2.0), Point2::new(0.0, 2.0), Point2::new(3.0, 2.0)], true) else {
+        let Ok(v) = r.clip_polyline(
+            &[
+                Point2::new(-5.0, 2.0),
+                Point2::new(0.0, 2.0),
+                Point2::new(3.0, 2.0),
+            ],
+            true,
+        ) else {
             panic!("clip")
         };
-        assert!(v.len() == 1 && near(v[0].first(), 0.0, 2.0) && near(v[0].last(), 3.0, 2.0), "{v:?}");
+        assert!(
+            v.len() == 1 && near(v[0].first(), 0.0, 2.0) && near(v[0].last(), 3.0, 2.0),
+            "{v:?}"
+        );
         // A segment that only touches the corner (10, 10) from outside:
         // nothing inside, and the outside stretch stays one piece.
         let touch = [Point2::new(5.0, 15.0), Point2::new(15.0, 5.0)];
-        let Ok(t_in) = r.clip_polyline(&touch, true) else { panic!("clip") };
-        assert!(total(&t_in) < 1e-9, "a touch keeps no length inside: {t_in:?}");
-        let Ok(t_out) = r.clip_polyline(&touch, false) else { panic!("clip") };
+        let Ok(t_in) = r.clip_polyline(&touch, true) else {
+            panic!("clip")
+        };
+        assert!(
+            total(&t_in) < 1e-9,
+            "a touch keeps no length inside: {t_in:?}"
+        );
+        let Ok(t_out) = r.clip_polyline(&touch, false) else {
+            panic!("clip")
+        };
         assert!((total(&t_out) - 200f64.sqrt()).abs() < 1e-9, "{t_out:?}");
         // A segment along the bottom edge in mid-segment: the inside and the
         // outside stretches split it exactly, every point on the line.
         let along = [Point2::new(-5.0, 0.0), Point2::new(15.0, 0.0)];
-        let (Ok(a_in), Ok(a_out)) = (r.clip_polyline(&along, true), r.clip_polyline(&along, false)) else { panic!("clip") };
-        assert!((total(&a_in) + total(&a_out) - 20.0).abs() < 1e-9, "{a_in:?} {a_out:?}");
+        let (Ok(a_in), Ok(a_out)) = (
+            r.clip_polyline(&along, true),
+            r.clip_polyline(&along, false),
+        ) else {
+            panic!("clip")
+        };
+        assert!(
+            (total(&a_in) + total(&a_out) - 20.0).abs() < 1e-9,
+            "{a_in:?} {a_out:?}"
+        );
         assert!(a_in.iter().chain(&a_out).flatten().all(|p| p.y == 0.0));
-        assert!(a_out.iter().flatten().any(|p| near(Some(p), 0.0, 0.0)), "the overlap splits at its ends: {a_out:?}");
+        assert!(
+            a_out.iter().flatten().any(|p| near(Some(p), 0.0, 0.0)),
+            "the overlap splits at its ends: {a_out:?}"
+        );
     }
 }

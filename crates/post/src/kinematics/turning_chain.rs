@@ -51,7 +51,10 @@ use super::math::forward_part;
 use super::path::{solve_path, solve_path_from};
 use super::solve::AcSolver;
 use super::turning_chain_geom::{dir_of, nested, unit};
-use super::types::{AcTrunnionConfig, MachinePose, PartPose, PathMove, PathOptions, RotaryAxisConfig, RotarySignConvention};
+use super::types::{
+    AcTrunnionConfig, MachinePose, PartPose, PathMove, PathOptions, RotaryAxisConfig,
+    RotarySignConvention,
+};
 use crate::machine::{AxisLimits, Machine, RotarySignConvention as MchSign};
 use crate::post::trunnion_ik::{pass_options, same_pose};
 
@@ -177,9 +180,15 @@ pub fn chain_of(m: &Machine) -> ChainRead {
         ));
     };
     let (Some(root_dir), Some(child_dir)) = (dir_of(root), dir_of(child)) else {
-        return ChainRead::Unstated(format!("{} states no axis vector for {} or {}", m.model, root.name, child.name));
+        return ChainRead::Unstated(format!(
+            "{} states no axis vector for {} or {}",
+            m.model, root.name, child.name
+        ));
     };
-    let (rs, cs) = (m.effective_sign_convention(Some(root)), m.effective_sign_convention(Some(child)));
+    let (rs, cs) = (
+        m.effective_sign_convention(Some(root)),
+        m.effective_sign_convention(Some(child)),
+    );
     if rs != cs {
         return ChainRead::Unstated(format!(
             "{}'s rotaries {} and {} state different sign conventions",
@@ -208,9 +217,19 @@ pub fn chain_of(m: &Machine) -> ChainRead {
         ..AcTrunnionConfig::default()
     };
     if let Err(e) = AcSolver::new(&cfg) {
-        return ChainRead::Unstated(format!("{}'s {}-{} chain cannot be solved: {e}", m.model, root.name, child.name));
+        return ChainRead::Unstated(format!(
+            "{}'s {}-{} chain cannot be solved: {e}",
+            m.model, root.name, child.name
+        ));
     }
-    ChainRead::Chain(Box::new(ChainMachine { root: root.clone(), child: child.clone(), root_dir, child_dir, offset, cfg }))
+    ChainRead::Chain(Box::new(ChainMachine {
+        root: root.clone(),
+        child: child.clone(),
+        root_dir,
+        child_dir,
+        offset,
+        cfg,
+    }))
 }
 
 /// Whether a physical turn `t` (rad) leaves the work at home.
@@ -231,7 +250,11 @@ impl ChainMachine {
                 origin: Point3::new(wcs[0] - o[0], wcs[1] - o[1], wcs[2] - o[2]),
                 dir: self.root_dir,
             },
-            ChainLine { name: self.child.name.clone(), origin: Point3::new(wcs[0], wcs[1], wcs[2]), dir: self.child_dir },
+            ChainLine {
+                name: self.child.name.clone(),
+                origin: Point3::new(wcs[0], wcs[1], wcs[2]),
+                dir: self.child_dir,
+            },
         ]
     }
 
@@ -239,14 +262,22 @@ impl ChainMachine {
     /// direction) a command of `deg` on link `i` makes.
     #[must_use]
     pub fn physical(&self, i: usize, deg: f64) -> f64 {
-        let zero = if i == 0 { self.cfg.a.zero_offset_deg } else { self.cfg.c.zero_offset_deg };
+        let zero = if i == 0 {
+            self.cfg.a.zero_offset_deg
+        } else {
+            self.cfg.c.zero_offset_deg
+        };
         self.cfg.sign.factor() * (deg - zero).to_radians()
     }
 
     /// Whether a unit pose lies along the C line (C free).
     fn at_pole(&self, a: [f64; 3]) -> bool {
         let c = self.child_dir;
-        let x = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]];
+        let x = [
+            a[1] * c[2] - a[2] * c[1],
+            a[2] * c[0] - a[0] * c[2],
+            a[0] * c[1] - a[1] * c[0],
+        ];
         x[0].hypot(x[1]).hypot(x[2]) <= POLE_SIN
     }
 
@@ -254,9 +285,23 @@ impl ChainMachine {
     /// by the post's solver; 0 when nothing leans or it cannot be solved.
     #[must_use]
     pub fn first_index(&self, path: &Toolpath) -> f64 {
-        let Some(a) = path.moves.iter().find_map(|m| m.axis.filter(|a| !self.at_pole(*a))) else { return 0.0 };
+        let Some(a) = path
+            .moves
+            .iter()
+            .find_map(|m| m.axis.filter(|a| !self.at_pole(*a)))
+        else {
+            return 0.0;
+        };
         AcSolver::new(&self.cfg)
-            .and_then(|mut s| s.solve_pose(PartPose { tip: [0.0; 3], axis: a }, Default::default()))
+            .and_then(|mut s| {
+                s.solve_pose(
+                    PartPose {
+                        tip: [0.0; 3],
+                        axis: a,
+                    },
+                    Default::default(),
+                )
+            })
             .map_or(0.0, |p| p.a_deg)
     }
 
@@ -282,17 +327,31 @@ impl ChainMachine {
         let indexed = posting == Posting::Indexed;
         let tip = |t: [f64; 3]| Point3::new(t[0] + wcs[0], t[1] + wcs[1], t[2] + wcs[2]);
         let joints = |p: &MachinePose, axis: [f64; 3]| {
-            let c = if indexed && self.at_pole(axis) { 0.0 } else { self.physical(1, p.c_deg) };
+            let c = if indexed && self.at_pole(axis) {
+                0.0
+            } else {
+                self.physical(1, p.c_deg)
+            };
             [self.physical(0, p.a_deg), c]
         };
-        let mut out = Track { stretches: Vec::with_capacity(solved.len()), end: solved.last().map(|s| s.to) };
+        let mut out = Track {
+            stretches: Vec::with_capacity(solved.len()),
+            end: solved.last().map(|s| s.to),
+        };
         for s in solved {
-            let Some(&at) = owner.get(s.source_index) else { continue };
+            let Some(&at) = owner.get(s.source_index) else {
+                continue;
+            };
             let j = [joints(&s.from, s.axis_from), joints(&s.to, s.axis_to)];
             if j.iter().flatten().all(|t| home(*t)) {
                 continue;
             }
-            out.stretches.push(TrackStretch { at, tip: [tip(s.tip_from), tip(s.tip_to)], axis: [s.axis_from, s.axis_to], joints: j });
+            out.stretches.push(TrackStretch {
+                at,
+                tip: [tip(s.tip_from), tip(s.tip_to)],
+                axis: [s.axis_from, s.axis_to],
+                joints: j,
+            });
         }
         Ok(out)
     }
@@ -301,7 +360,11 @@ impl ChainMachine {
     /// each with its owner move, for a section solved fresh.
     fn path_moves(&self, path: &Toolpath, wcs: [f64; 3]) -> (Vec<PathMove>, Vec<usize>) {
         let rel = |p: Point3| [p.x - wcs[0], p.y - wcs[1], p.z - wcs[2]];
-        let mut held = path.moves.first().and_then(|m| m.axis).unwrap_or([0.0, 0.0, 1.0]);
+        let mut held = path
+            .moves
+            .first()
+            .and_then(|m| m.axis)
+            .unwrap_or([0.0, 0.0, 1.0]);
         let (mut out, mut owner) = (Vec::new(), Vec::new());
         for (i, m) in path.moves.iter().enumerate() {
             let (a0, a1) = (held, m.axis.unwrap_or(held));
@@ -309,14 +372,23 @@ impl ChainMachine {
             let chords = m.segments3(CHORD_MM);
             let n = chords.len().max(1) as f64;
             for (k, (p, q)) in chords.iter().enumerate() {
-                let lerp = |t: f64| unit([0, 1, 2].map(|j| a0[j] + (a1[j] - a0[j]) * t)).unwrap_or(a1);
+                let lerp =
+                    |t: f64| unit([0, 1, 2].map(|j| a0[j] + (a1[j] - a0[j]) * t)).unwrap_or(a1);
                 let (f, t) = (rel(*p), rel(*q));
                 let (from_axis, to_axis) = (lerp(k as f64 / n), lerp((k + 1) as f64 / n));
                 let retract = m.kind == MoveKind::Rapid
                     && t[2] - f[2] > 1e-6
                     && (t[0] - f[0]).hypot(t[1] - f[1]) <= 1e-6
                     && from_axis == to_axis;
-                out.push(PathMove { kind: m.kind, from_tip: f, to_tip: t, from_axis, to_axis, feed: m.feed, safe_retract: retract });
+                out.push(PathMove {
+                    kind: m.kind,
+                    from_tip: f,
+                    to_tip: t,
+                    from_axis,
+                    to_axis,
+                    feed: m.feed,
+                    safe_retract: retract,
+                });
                 owner.push(i);
             }
         }
@@ -329,7 +401,12 @@ impl ChainMachine {
     /// move kept to position the machine, a move to the pose held
     /// dropped, no safe retract. A move that states no tool axis is
     /// upright, as the pass reads it (no rotary words: A and C at zero).
-    fn pass_moves(&self, path: &Toolpath, wcs: [f64; 3], entry: Option<Entry>) -> Result<(Vec<PathMove>, Vec<usize>), String> {
+    fn pass_moves(
+        &self,
+        path: &Toolpath,
+        wcs: [f64; 3],
+        entry: Option<Entry>,
+    ) -> Result<(Vec<PathMove>, Vec<usize>), String> {
         const UP: [f64; 3] = [0.0, 0.0, 1.0];
         let rel = |p: Point3| [p.x - wcs[0], p.y - wcs[1], p.z - wcs[2]];
         let mut held = path.moves.first().and_then(|m| m.axis).unwrap_or(UP);
@@ -348,7 +425,8 @@ impl ChainMachine {
             let chords = m.segments3(CHORD_MM);
             let n = chords.len().max(1) as f64;
             for (k, (_, q)) in chords.iter().enumerate() {
-                let axis = unit([0, 1, 2].map(|j| a0[j] + (a1[j] - a0[j]) * ((k + 1) as f64 / n))).unwrap_or(a1);
+                let axis = unit([0, 1, 2].map(|j| a0[j] + (a1[j] - a0[j]) * ((k + 1) as f64 / n)))
+                    .unwrap_or(a1);
                 let now = (rel(*q), axis);
                 let from = match prev {
                     Some(p) if same_pose(p, now) && !out.is_empty() => continue,

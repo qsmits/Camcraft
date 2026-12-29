@@ -44,12 +44,23 @@ pub(super) const ONLY_CONSEQUENCE: &str = "the Entry above is never used: where 
 /// the two together are refused on Apply, and the group names it.
 pub(super) fn predrilled_group(ui: &mut Ui, a: &mut Approach, rest: bool) {
     // Split borrow: the header switch owns `predrilled`, the body the rest.
-    let Approach { predrilled, predrilled_only, .. } = a;
+    let Approach {
+        predrilled,
+        predrilled_only,
+        ..
+    } = a;
     // The fallback to the Entry is said only while "only" is off (#1449).
     let strict = *predrilled_only;
     let tip = if strict { SWITCH_TIP_ONLY } else { SWITCH_TIP };
     group_tip(ui, PREDRILLED_GROUP, Some(predrilled), tip, |ui| {
-        consequence(ui, if strict { STRICT_ENTRY } else { FALLBACK_CONSEQUENCE });
+        consequence(
+            ui,
+            if strict {
+                STRICT_ENTRY
+            } else {
+                FALLBACK_CONSEQUENCE
+            },
+        );
         check_row(ui, PREDRILLED_ONLY, predrilled_only).on_hover_text(ONLY_TIP);
         if *predrilled_only {
             consequence(ui, ONLY_CONSEQUENCE);

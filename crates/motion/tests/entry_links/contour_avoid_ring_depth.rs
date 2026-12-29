@@ -110,7 +110,11 @@ fn avoid_tall() -> AvoidSpec {
 /// Z20 with its point at Y13 Z30, so the ring's ends move at each level.
 fn avoid_triangle() -> AvoidSpec {
     let at = |y, z| Point3::new(33.0, y, z);
-    avoid(vec![Triangle::new(at(10.0, 20.0), at(16.0, 20.0), at(13.0, 30.0))])
+    avoid(vec![Triangle::new(
+        at(10.0, 20.0),
+        at(16.0, 20.0),
+        at(13.0, 30.0),
+    )])
 }
 
 fn avoid(tris: Vec<Triangle>) -> AvoidSpec {
@@ -269,7 +273,8 @@ fn ends_that_move_at_each_level_stay_within_the_stepdown() {
         for level in [Link::KeepDown, Link::Clearance] {
             let mut p = params(entry, LEAD);
             p.links.level = level;
-            let t = contour_avoid(&part(), &p, &avoid_triangle()).expect("the triangle of issue #8397");
+            let t =
+                contour_avoid(&part(), &p, &avoid_triangle()).expect("the triangle of issue #8397");
             assert_within_step(&t, &format!("triangle, {entry:?}, {level:?}"));
         }
     }
@@ -278,8 +283,12 @@ fn ends_that_move_at_each_level_stay_within_the_stepdown() {
 #[test]
 fn a_box_that_starts_inside_a_level_stays_within_the_stepdown() {
     for half in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0] {
-        let item = avoid(box_facets([33.0, 13.0 - half, 20.0], [36.0, 13.0 + half, 31.5]));
-        let t = contour_avoid(&part(), &params(Entry3D::Ramp, LEAD), &item).expect("a box with its top at Z 31.5");
+        let item = avoid(box_facets(
+            [33.0, 13.0 - half, 20.0],
+            [36.0, 13.0 + half, 31.5],
+        ));
+        let t = contour_avoid(&part(), &params(Entry3D::Ramp, LEAD), &item)
+            .expect("a box with its top at Z 31.5");
         assert_within_step(&t, &format!("box top Z 31.5, half width {half}"));
     }
 }
@@ -292,7 +301,12 @@ fn a_stepped_item_stays_within_the_stepdown() {
             let half = 3.0 + grow * i as f64;
             box_facets([33.0, 13.0 - half, 20.0], [36.0, 13.0 + half, top])
         });
-        let t = contour_avoid(&part(), &params(Entry3D::Ramp, LEAD), &avoid(tris.collect())).expect("a stepped item");
+        let t = contour_avoid(
+            &part(),
+            &params(Entry3D::Ramp, LEAD),
+            &avoid(tris.collect()),
+        )
+        .expect("a stepped item");
         assert_within_step(&t, &format!("stepped item, {grow} mm for each step"));
     }
 }
@@ -304,7 +318,12 @@ fn a_tabbed_ring_beside_the_item_stays_within_the_stepdown() {
     for item in [avoid_box(), avoid_tall(), avoid_triangle()] {
         for pass in [Link::KeepDown, Link::Retract] {
             for entry in ENTRIES {
-                let mut p = ContourParams { tab_count: 3, tab_width: 4.0, tab_height: 6.0, ..params(entry, LEAD) };
+                let mut p = ContourParams {
+                    tab_count: 3,
+                    tab_width: 4.0,
+                    tab_height: 6.0,
+                    ..params(entry, LEAD)
+                };
                 p.links.pass = pass;
                 let t = contour_avoid(&part(), &p, &item).expect("tabs beside an item");
                 assert_within_step(&t, &format!("3 tabs, {entry:?}, pass link {pass:?}"));
@@ -342,14 +361,23 @@ fn a_lead_height_stays_within_the_stepdown_and_is_named() {
 /// no level is cut two times.
 #[test]
 fn an_item_through_all_levels_adds_no_pass() {
-    let t = contour_avoid(&part(), &params(Entry3D::Ramp, LEAD), &avoid_tall()).expect("an upright item");
+    let t = contour_avoid(&part(), &params(Entry3D::Ramp, LEAD), &avoid_tall())
+        .expect("an upright item");
     let mut at_z = std::collections::BTreeMap::new();
-    for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
-        *at_z.entry((m.to.z * 1000.0).round() as i64).or_insert(0.0) += (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+    for m in t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z)
+    {
+        *at_z.entry((m.to.z * 1000.0).round() as i64).or_insert(0.0) +=
+            (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
     }
     let lens: Vec<f64> = at_z.values().copied().collect();
     assert!(lens.len() >= 4, "{at_z:?}");
-    assert!(lens.iter().all(|l| *l < 1.5 * lens[0]), "a level is cut two times: {at_z:?}");
+    assert!(
+        lens.iter().all(|l| *l < 1.5 * lens[0]),
+        "a level is cut two times: {at_z:?}"
+    );
     assert_within_step(&t, "an upright item");
 }
 
@@ -359,7 +387,12 @@ fn an_item_through_all_levels_adds_no_pass() {
 #[test]
 fn a_keep_down_link_between_two_rings_does_not_plow_standing_stock() {
     let square = |x: f64| {
-        let points = [(x - 10.0, -10.0), (x + 10.0, -10.0), (x + 10.0, 10.0), (x - 10.0, 10.0)];
+        let points = [
+            (x - 10.0, -10.0),
+            (x + 10.0, -10.0),
+            (x + 10.0, 10.0),
+            (x - 10.0, 10.0),
+        ];
         Loop::new(points.map(|(x, y)| Point2::new(x, y)).to_vec()).unwrap()
     };
     let region = Region::new(vec![square(-20.0), square(20.0)]).unwrap();

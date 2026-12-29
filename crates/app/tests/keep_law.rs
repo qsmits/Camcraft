@@ -21,9 +21,9 @@
 
 mod area_support;
 // #6123: the exact status word of a current operation row.
+mod pocket_support;
 #[path = "common/status_word.rs"]
 mod status_word;
-mod pocket_support;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;
@@ -31,7 +31,7 @@ use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::mcp::Server;
 use camcraft_app::posting;
 use camcraft_app::verify::Warning;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A 30 x 30 x [0, 10] block with a 12 x 12 boss to Z 20 (the #12
 /// fixture). Outward-wound.
@@ -41,7 +41,10 @@ fn block_with_boss() -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let block = cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0));
+    let block = cube(
+        Point3::new(-15.0, -15.0, 0.0),
+        Point3::new(15.0, 15.0, 10.0),
+    );
     f.extend(block.facets[0..2].iter().cloned()); // bottom
     f.extend(block.facets[4..12].iter().cloned()); // walls
     let (o, i) = (15.0, 6.0);
@@ -72,13 +75,35 @@ fn job(part: Option<Mesh>, rotated: bool) -> (World, History) {
     }
     // A box stock stands centred on its place, so a turn about Z leaves
     // the footprint where it was.
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: stock_turn(rotated) };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: SIDE, dy: SIDE, dz: 20.0 }, at).expect("stock"));
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: stock_turn(rotated),
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: SIDE,
+                dy: SIDE,
+                dz: 20.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     let ((lo, hi), half) = (stock_box(&world), SIDE / 2.0);
     // The oblique turn moves the corners by 25 * sqrt(2) * 1e-6 mm.
     let on = |v: f64, want: f64| (v - want).abs() < 1e-4;
-    assert!(on(lo.x, -half) && on(lo.y, -half) && on(hi.x, half) && on(hi.y, half), "stock at {lo:?}..{hi:?}");
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    assert!(
+        on(lo.x, -half) && on(lo.y, -half) && on(hi.x, half) && on(hi.y, half),
+        "stock at {lo:?}..{hi:?}"
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     (world, h)
 }
@@ -86,8 +111,20 @@ fn job(part: Option<Mesh>, rotated: bool) -> (World, History) {
 fn retyped(to: OpType, top: f64, bottom: f64) -> OpParams {
     let mut p = operation::retype_params(&pocket(top, bottom), to as usize);
     match &mut p {
-        OpParams::Adaptive2D { top_z, bottom_z, stepdown, stepover, .. }
-        | OpParams::Offset2D { top_z, bottom_z, stepdown, stepover, .. } => {
+        OpParams::Adaptive2D {
+            top_z,
+            bottom_z,
+            stepdown,
+            stepover,
+            ..
+        }
+        | OpParams::Offset2D {
+            top_z,
+            bottom_z,
+            stepdown,
+            stepover,
+            ..
+        } => {
             *top_z = Height::fixed(top);
             *bottom_z = Height::fixed(bottom);
             *stepdown = 5.0;
@@ -120,12 +157,27 @@ fn kinds(top: f64, bottom: f64) -> [Kind; 2] {
 }
 
 /// Create "P1" with `area`, generate it; its cached warnings.
-fn generated(world: &World, h: &mut History, src: SrcRef, params: OpParams, area: AreaControls) -> Vec<Warning> {
-    h.execute(world, CreateOperation::new(world, "P1", TOOL, src, params.clone()).expect("create"));
+fn generated(
+    world: &World,
+    h: &mut History,
+    src: SrcRef,
+    params: OpParams,
+    area: AreaControls,
+) -> Vec<Warning> {
+    h.execute(
+        world,
+        CreateOperation::new(world, "P1", TOOL, src, params.clone()).expect("create"),
+    );
     if !area.is_default() {
-        h.execute(world, EditOperationParams::with_area(world, "P1", params, area).expect("area"));
+        h.execute(
+            world,
+            EditOperationParams::with_area(world, "P1", params, area).expect("area"),
+        );
     }
-    h.execute(world, GenerateOperation::new(world, "P1").expect("generate"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, "P1").expect("generate"),
+    );
     let e = model::find_by_name(world, "P1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the area was generated");
@@ -133,7 +185,9 @@ fn generated(world: &World, h: &mut History, src: SrcRef, params: OpParams, area
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
+    w.iter()
+        .filter(|w| matches!(w, Warning::Gouge { .. }))
+        .count()
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
@@ -149,8 +203,14 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
     let err = posting::post_setup(world, &out).expect_err("a gouge blocks the post");
     assert!(err.contains("post blocked"), "{tag}: {err}");
     if by_op {
-        assert!(err.contains("P1: move") && err.contains("cuts past the finish surface"), "{tag}: {err}");
-        assert!(oblique_refused(world), "{tag}: the device holds: the program sim does not judge this stock");
+        assert!(
+            err.contains("P1: move") && err.contains("cuts past the finish surface"),
+            "{tag}: {err}"
+        );
+        assert!(
+            oblique_refused(world),
+            "{tag}: the device holds: the program sim does not judge this stock"
+        );
     }
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
@@ -158,7 +218,8 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
 fn assert_posts(world: &World, tag: &str) {
     let out = nc(tag);
     let _ = std::fs::remove_file(&out);
-    posting::post_setup(world, &out).unwrap_or_else(|e| panic!("{tag}: a legal program posts: {e}"));
+    posting::post_setup(world, &out)
+        .unwrap_or_else(|e| panic!("{tag}: a legal program posts: {e}"));
     assert!(out.exists(), "{tag}: the program was written");
     let _ = std::fs::remove_file(&out);
 }
@@ -176,13 +237,19 @@ fn whole() -> SrcRef {
 fn refused((label, params): Kind, rotated: bool, area: &AreaControls, tag: &str) {
     let (world, mut h) = job(Some(block_with_boss()), rotated);
     let warns = generated(&world, &mut h, whole(), params, area.clone());
-    assert!(gouges(&warns) > 0, "{label} {tag} rotated {rotated}: convicted on the op: {warns:?}");
+    assert!(
+        gouges(&warns) > 0,
+        "{label} {tag} rotated {rotated}: convicted on the op: {warns:?}"
+    );
     assert_post_refused(&world, &format!("{tag}-{label}-{rotated}"), rotated);
 }
 
 /// Offset +3: the boundary grows 3 mm into the part's own section.
 fn offset_3() -> AreaControls {
-    AreaControls { offset: 3.0, ..Default::default() }
+    AreaControls {
+        offset: 3.0,
+        ..Default::default()
+    }
 }
 
 // Offset +3 into the part. Before #1603: 0 findings, and it POSTED with
@@ -218,14 +285,20 @@ mod a_whole_model_extension_keeps_the_part_and_posts {
     use super::*;
 
     fn extension_5() -> AreaControls {
-        AreaControls { extension: 5.0, ..Default::default() }
+        AreaControls {
+            extension: 5.0,
+            ..Default::default()
+        }
     }
 
     fn stays_clear((label, params): Kind, rotated: bool) {
         let (world, mut h) = job(Some(block_with_boss()), rotated);
         let warns = generated(&world, &mut h, whole(), params, extension_5());
         let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-        assert!(blocking.is_empty(), "{label} extension rotated {rotated}: {blocking:?}");
+        assert!(
+            blocking.is_empty(),
+            "{label} extension rotated {rotated}: {blocking:?}"
+        );
         assert_posts(&world, &format!("ext-legal-{label}-{rotated}"));
     }
 
@@ -256,7 +329,10 @@ fn legal_whole_model_posts((label, params): Kind, rotated: bool) {
     let (world, mut h) = job(Some(block_with_boss()), rotated);
     let warns = generated(&world, &mut h, whole(), params, AreaControls::default());
     let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-    assert!(blocking.is_empty(), "{label} rotated {rotated}: {blocking:?}");
+    assert!(
+        blocking.is_empty(),
+        "{label} rotated {rotated}: {blocking:?}"
+    );
     assert_posts(&world, &format!("legal-{label}-{rotated}"));
 }
 

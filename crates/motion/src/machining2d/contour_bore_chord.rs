@@ -38,19 +38,49 @@ pub(super) struct ChordColumn<'a> {
 const PAD: f64 = 1e-6;
 
 impl<'a> ChordColumn<'a> {
-    pub(super) fn new(done: &'a [Move], path: &'a [Point2], st: Point2, e: Point2, prev_z: f64, top: f64) -> Self {
+    pub(super) fn new(
+        done: &'a [Move],
+        path: &'a [Point2],
+        st: Point2,
+        e: Point2,
+        prev_z: f64,
+        top: f64,
+    ) -> Self {
         let lo = Point2::new(st.x.min(e.x) - PAD, st.y.min(e.y) - PAD);
         let hi = Point2::new(st.x.max(e.x) + PAD, st.y.max(e.y) + PAD);
         let u = (e.x - st.x, e.y - st.y);
         let l2 = u.0 * u.0 + u.1 * u.1;
-        let scale = [lo.x, lo.y, hi.x, hi.y].iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+        let scale = [lo.x, lo.y, hi.x, hi.y]
+            .iter()
+            .fold(0.0_f64, |m, v| m.max(v.abs()));
         // Bins only where a read's place along the chord is exact to far
         // under PAD (a chord over 1 mm, coordinates under 1e6 mm).
-        let n = if l2 > 1.0 && scale < 1e6 { path.len().clamp(1, 4096) } else { 1 };
-        let mut c = Self { done, path, st, u, l2, lo, hi, dives: Vec::new(), always: Vec::new(), bins: vec![Vec::new(); n], prev_z, top };
+        let n = if l2 > 1.0 && scale < 1e6 {
+            path.len().clamp(1, 4096)
+        } else {
+            1
+        };
+        let mut c = Self {
+            done,
+            path,
+            st,
+            u,
+            l2,
+            lo,
+            hi,
+            dives: Vec::new(),
+            always: Vec::new(),
+            bins: vec![Vec::new(); n],
+            prev_z,
+            top,
+        };
         c.dives = done
             .iter()
-            .filter(|mv| mv.kind == MoveKind::Plunge && mv.to.z <= prev_z + 1e-9 && c.inside(Point2::new(mv.to.x, mv.to.y)))
+            .filter(|mv| {
+                mv.kind == MoveKind::Plunge
+                    && mv.to.z <= prev_z + 1e-9
+                    && c.inside(Point2::new(mv.to.x, mv.to.y))
+            })
             .map(|mv| Point2::new(mv.to.x, mv.to.y))
             .collect();
         let r = ON_PATH + PAD;
@@ -61,7 +91,8 @@ impl<'a> ChordColumn<'a> {
             if x1 < lo.x || x0 > hi.x || y1 < lo.y || y0 > hi.y {
                 continue;
             }
-            let ts = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)].map(|(x, y)| c.along(Point2::new(x, y)));
+            let ts =
+                [(x0, y0), (x0, y1), (x1, y0), (x1, y1)].map(|(x, y)| c.along(Point2::new(x, y)));
             if n == 1 {
                 c.bins[0].push(i);
             } else if ts.iter().all(|t| t.is_finite()) {
@@ -101,9 +132,15 @@ impl<'a> ChordColumn<'a> {
         let p = self.path;
         let near = |i: &usize| seg_dist(p[*i], p[*i + 1], q) <= ON_PATH;
         let bin = &self.bins[if self.bins.len() == 1 { 0 } else { self.bin(t) }];
-        let on_path = (p.len() == 1 && dist(p[0], q) <= ON_PATH) || bin.iter().any(near) || self.always.iter().any(near);
+        let on_path = (p.len() == 1 && dist(p[0], q) <= ON_PATH)
+            || bin.iter().any(near)
+            || self.always.iter().any(near);
         let dived = self.dives.iter().any(|d| d.x == q.x && d.y == q.y);
-        if on_path || dived { self.prev_z } else { self.top.max(self.prev_z) }
+        if on_path || dived {
+            self.prev_z
+        } else {
+            self.top.max(self.prev_z)
+        }
     }
 }
 
@@ -111,7 +148,15 @@ impl<'a> ChordColumn<'a> {
 /// mm of stock at each point? `top(q)` is the material's top over a dive
 /// at `q`. Read at a pitch of a hundredth of the tool diameter, so a chord
 /// that leaves the cut path between two reads strays under that from it.
-pub(super) fn chord_within_step(st: Point2, e: Point2, zf: f64, z: f64, step: f64, tool_d: f64, top: impl Fn(Point2) -> f64) -> bool {
+pub(super) fn chord_within_step(
+    st: Point2,
+    e: Point2,
+    zf: f64,
+    z: f64,
+    step: f64,
+    tool_d: f64,
+    top: impl Fn(Point2) -> f64,
+) -> bool {
     let run = (e.x - st.x).hypot(e.y - st.y);
     let pitch = (tool_d * 0.01).max(0.005);
     let n = (run / pitch).ceil().clamp(1.0, 1e5) as usize;
@@ -137,7 +182,9 @@ mod tests {
         // From the floor above (24.5) down to 24.0: 0.5 mm of stock at the end.
         assert!(chord_within_step(ST, E, 24.5, 24.0, 0.5, 6.0, |_| 24.5));
         // The core at 36.5 anywhere under the chord: 12 mm and more.
-        assert!(!chord_within_step(ST, E, 24.5, 24.0, 0.5, 6.0, |q| if q.x > 4.0 && q.x < 6.0 { 36.5 } else { 24.5 }));
+        assert!(!chord_within_step(ST, E, 24.5, 24.0, 0.5, 6.0, |q| {
+            if q.x > 4.0 && q.x < 6.0 { 36.5 } else { 24.5 }
+        }));
     }
 
     #[test]
@@ -151,7 +198,13 @@ mod tests {
     fn a_narrow_core_between_the_ends_is_read() {
         // Both ends on the path, a strip of core 0.1 mm wide in the middle:
         // the pitch (0.06 mm for a 6 mm tool) reads it.
-        let strip = |q: Point2| if (q.x - 5.03).abs() < 0.05 { 36.5 } else { 24.5 };
+        let strip = |q: Point2| {
+            if (q.x - 5.03).abs() < 0.05 {
+                36.5
+            } else {
+                24.5
+            }
+        };
         assert!(!chord_within_step(ST, E, 24.5, 24.0, 0.5, 6.0, strip));
     }
 
@@ -169,7 +222,10 @@ mod tests {
         let col = ChordColumn::new(done, path, st, e, 5.0, 9.0);
         let at = |t: f64| Point2::new(st.x + (e.x - st.x) * t, st.y + (e.y - st.y) * t);
         let mut on = 0;
-        for q in (0..=20_000).map(|k| at(f64::from(k) / 20_000.0)).chain(extra.iter().copied()) {
+        for q in (0..=20_000)
+            .map(|k| at(f64::from(k) / 20_000.0))
+            .chain(extra.iter().copied())
+        {
             let want = super::column_top(done, path, q, 5.0, 9.0);
             assert_eq!(col.top(q).to_bits(), want.to_bits(), "at {q:?}");
             on += usize::from(want == 5.0);
@@ -189,16 +245,41 @@ mod tests {
             let t = f64::from(k) / 64.0 * std::f64::consts::TAU;
             Point2::new(40.0 * t.cos(), 40.0 * t.sin())
         }));
-        let dive = |q: Point2, z: f64| Move::new(MoveKind::Plunge, Point3::new(q.x, q.y, 9.0), Point3::new(q.x, q.y, z), None);
-        let done = vec![dive(at(0.25), 5.0), dive(at(0.3), 4.0), dive(Point2::new(3.0, 3.0), 4.0)];
-        let extra = [at(0.25), at(0.3), Point2::new(3.0, 3.0), Point2::new(40.0, 0.0), Point2::new(0.0, 40.0)];
+        let dive = |q: Point2, z: f64| {
+            Move::new(
+                MoveKind::Plunge,
+                Point3::new(q.x, q.y, 9.0),
+                Point3::new(q.x, q.y, z),
+                None,
+            )
+        };
+        let done = vec![
+            dive(at(0.25), 5.0),
+            dive(at(0.3), 4.0),
+            dive(Point2::new(3.0, 3.0), 4.0),
+        ];
+        let extra = [
+            at(0.25),
+            at(0.3),
+            Point2::new(3.0, 3.0),
+            Point2::new(40.0, 0.0),
+            Point2::new(0.0, 40.0),
+        ];
         let on = same_bits(&done, &path, st, e, &extra);
         // Both kinds of read occur: on the path or a dive, and the core.
         assert!(on > 9_000 && on < 12_000, "{on}");
         // A path that runs beside an axis-parallel chord, 0.05 um off it:
         // on the path, though its box (a line) misses the chord's.
-        let side: Vec<Point2> = (0..=40).map(|k| Point2::new(2.0 + f64::from(k) * 0.15, 5e-5)).collect();
-        let on = same_bits(&[], &side, Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), &[]);
+        let side: Vec<Point2> = (0..=40)
+            .map(|k| Point2::new(2.0 + f64::from(k) * 0.15, 5e-5))
+            .collect();
+        let on = same_bits(
+            &[],
+            &side,
+            Point2::new(0.0, 0.0),
+            Point2::new(10.0, 0.0),
+            &[],
+        );
         assert!(on > 11_000 && on < 13_000, "{on}");
     }
 }

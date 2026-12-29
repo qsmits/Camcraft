@@ -23,14 +23,19 @@ fn about_y(a: f64) -> [[f64; 3]; 3] {
 /// The turn that undoes `(r, t)`: `p = r^T (p' - t)`.
 fn back((r, t): Turn) -> Turn {
     let rt = [0, 1, 2].map(|i| [0, 1, 2].map(|j| r[j][i]));
-    (rt, [0, 1, 2].map(|i| -(rt[i][0] * t[0] + rt[i][1] * t[1] + rt[i][2] * t[2])))
+    (
+        rt,
+        [0, 1, 2].map(|i| -(rt[i][0] * t[0] + rt[i][1] * t[1] + rt[i][2] * t[2])),
+    )
 }
 
 /// How far `p` stands inside the material (negative: outside): the
 /// 40 x 30 x 20 block less a 4 wide slot along X down to 14, a 6 wide
 /// plunge down to 8 and a 4 wide hole down to 2.
 fn margin(p: [f64; 3]) -> f64 {
-    let block = [p[0], 40.0 - p[0], p[1], 30.0 - p[1], p[2], 20.0 - p[2]].into_iter().fold(f64::INFINITY, f64::min);
+    let block = [p[0], 40.0 - p[0], p[1], 30.0 - p[1], p[2], 20.0 - p[2]]
+        .into_iter()
+        .fold(f64::INFINITY, f64::min);
     let slot = ((p[1] - 10.0).abs() - 2.0).max(14.0 - p[2]);
     let pocket = ((p[0] - 30.0).hypot(p[1] - 22.0) - 3.0).max(8.0 - p[2]);
     let hole = ((p[0] - 10.0).hypot(p[1] - 22.0) - 2.0).max(2.0 - p[2]);
@@ -45,7 +50,15 @@ fn cut_block(cell: f64) -> CarriedStock {
     let pocket = [feed((30.0, 22.0, 25.0), (30.0, 22.0, 8.0))];
     let hole = [feed((10.0, 22.0, 25.0), (10.0, 22.0, 2.0))];
     for (moves, radius) in [(&slot[..], 2.0), (&pocket[..], 3.0), (&hole[..], 2.0)] {
-        stock.simulate(&[SimOp { moves, radius, ball: false, cone: None, corner: None }]).expect("cut");
+        stock
+            .simulate(&[SimOp {
+                moves,
+                radius,
+                ball: false,
+                cone: None,
+                corner: None,
+            }])
+            .expect("cut");
     }
     stock
 }
@@ -54,7 +67,9 @@ fn cut_block(cell: f64) -> CarriedStock {
 fn round_trip(cell: f64, there: Turn) -> Body {
     let mut stock = cut_block(cell);
     for (r, t) in [there, back(there)] {
-        stock = stock.carry_through(&CarryTurn::from_matrix(r, t).expect("rigid")).expect("carried");
+        stock = stock
+            .carry_through(&CarryTurn::from_matrix(r, t).expect("rigid"))
+            .expect("carried");
     }
     stock.into_body().expect("column body")
 }
@@ -69,7 +84,11 @@ fn short(home: &Body) -> (usize, String, f64) {
     let (mut bad, mut first, mut over) = (0, String::new(), 0.0f64);
     for k in 0..d.nx * d.ny {
         let c = d.center(k % d.nx, k / d.nx);
-        let (floor, top) = if home.empty_at(k) { (f64::INFINITY, f64::NEG_INFINITY) } else { (home.floor_at(k), d.top_at(k)) };
+        let (floor, top) = if home.empty_at(k) {
+            (f64::INFINITY, f64::NEG_INFINITY)
+        } else {
+            (home.floor_at(k), d.top_at(k))
+        };
         for i in -20..=440 {
             let z = f64::from(i) * 0.05;
             if margin([c.x, c.y, z]) <= 0.01 {
@@ -78,7 +97,10 @@ fn short(home: &Body) -> (usize, String, f64) {
             if !(floor - 1e-9 <= z && z <= top + 1e-9) {
                 bad += 1;
                 if first.is_empty() {
-                    first = format!("({:.2}, {:.2}) z {z:.2}: body {floor:.3}..{top:.3}", c.x, c.y);
+                    first = format!(
+                        "({:.2}, {:.2}) z {z:.2}: body {floor:.3}..{top:.3}",
+                        c.x, c.y
+                    );
                 }
             }
         }
@@ -97,13 +119,20 @@ fn never_smaller(about: fn(f64) -> [[f64; 3]; 3], angles: &[f64]) {
         for &deg in angles {
             let home = round_trip(cell, (about(deg.to_radians()), [5.0, -3.0, 2.0]));
             let (bad, first, over) = short(&home);
-            println!("cell {cell}, {deg} degrees: {bad} short, reaches {over:.3} past the material");
+            println!(
+                "cell {cell}, {deg} degrees: {bad} short, reaches {over:.3} past the material"
+            );
             if bad > 0 {
-                fails += &format!("cell {cell}, {deg} degrees and back: {bad} points short, first {first}\n");
+                fails += &format!(
+                    "cell {cell}, {deg} degrees and back: {bad} points short, first {first}\n"
+                );
             }
         }
     }
-    assert!(fails.is_empty(), "the body came home smaller than the block:\n{fails}");
+    assert!(
+        fails.is_empty(),
+        "the body came home smaller than the block:\n{fails}"
+    );
 }
 
 /// A trunnion's tilt about X and back: the slot walls, the plunge's rim
@@ -139,24 +168,40 @@ fn the_column_hull_home_from_a_tilt_is_never_smaller() {
             for deg in [30.0, 45.0, 60.0, 75.0] {
                 let there = (about(f64::to_radians(deg)), [5.0, -3.0, 2.0]);
                 let turn = CarryTurn::from_matrix(there.0, there.1).expect("rigid");
-                let tilted = cut_block(cell).carry_through(&turn).expect("tilted").into_body().expect("column body");
+                let tilted = cut_block(cell)
+                    .carry_through(&turn)
+                    .expect("tilted")
+                    .into_body()
+                    .expect("column body");
                 let (r, t) = back(there);
-                let home = tilted.column_tilted(&TiltTurn::from_matrix(r, t).expect("rigid")).expect("hull");
+                let home = tilted
+                    .column_tilted(&TiltTurn::from_matrix(r, t).expect("rigid"))
+                    .expect("hull");
                 let (bad, first, over) = short(&home);
-                println!("hull: cell {cell}, {deg} degrees about {axis}: {bad} short, reaches {over:.3} past the material");
+                println!(
+                    "hull: cell {cell}, {deg} degrees about {axis}: {bad} short, reaches {over:.3} past the material"
+                );
                 if bad > 0 {
-                    fails += &format!("cell {cell}, {deg} about {axis}: {bad} points short, first {first}\n");
+                    fails += &format!(
+                        "cell {cell}, {deg} about {axis}: {bad} points short, first {first}\n"
+                    );
                 }
             }
         }
     }
-    assert!(fails.is_empty(), "the hull came home smaller than the block:\n{fails}");
+    assert!(
+        fails.is_empty(),
+        "the hull came home smaller than the block:\n{fails}"
+    );
 }
 
 /// `a`, then `b`.
 fn then(a: Turn, b: Turn) -> Turn {
     let r = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| b.0[i][k] * a.0[k][j]).sum()));
-    (r, [0, 1, 2].map(|i| (0..3).map(|k| b.0[i][k] * a.1[k]).sum::<f64>() + b.1[i]))
+    (
+        r,
+        [0, 1, 2].map(|i| (0..3).map(|k| b.0[i][k] * a.1[k]).sum::<f64>() + b.1[i]),
+    )
 }
 
 /// A turn by `deg` about `axis`.
@@ -181,15 +226,24 @@ fn short_in(body: &Body, frame: Turn) -> (usize, String) {
     let (mut bad, mut first) = (0, String::new());
     for k in 0..d.nx * d.ny {
         let c = d.center(k % d.nx, k / d.nx);
-        let (floor, top) = if body.empty_at(k) { (f64::INFINITY, f64::NEG_INFINITY) } else { (body.floor_at(k), d.top_at(k)) };
+        let (floor, top) = if body.empty_at(k) {
+            (f64::INFINITY, f64::NEG_INFINITY)
+        } else {
+            (body.floor_at(k), d.top_at(k))
+        };
         // The column's line in the block's frame: `a + s r e_z`.
         let a = [0, 1, 2].map(|i| r[i][0] * c.x + r[i][1] * c.y + t[i]);
         for i in -1200..=1200 {
             let s = f64::from(i) * 0.05;
-            if margin([0, 1, 2].map(|j| a[j] + s * r[j][2])) > 0.01 && !(floor - 1e-9 <= s && s <= top + 1e-9) {
+            if margin([0, 1, 2].map(|j| a[j] + s * r[j][2])) > 0.01
+                && !(floor - 1e-9 <= s && s <= top + 1e-9)
+            {
                 bad += 1;
                 if first.is_empty() {
-                    first = format!("({:.2}, {:.2}) s {s:.2}: body {floor:.3}..{top:.3}", c.x, c.y);
+                    first = format!(
+                        "({:.2}, {:.2}) s {s:.2}: body {floor:.3}..{top:.3}",
+                        c.x, c.y
+                    );
                 }
             }
         }
@@ -206,7 +260,9 @@ fn sequences_never_smaller(seqs: &[(&str, Vec<Turn>)]) {
             let mut stock = cut_block(cell);
             let mut frame = (about([0.0, 0.0, 1.0], 0.0), [0.0; 3]);
             for &(r, t) in seq {
-                stock = stock.carry_through(&CarryTurn::from_matrix(r, t).expect("rigid")).expect("carried");
+                stock = stock
+                    .carry_through(&CarryTurn::from_matrix(r, t).expect("rigid"))
+                    .expect("carried");
                 frame = then(frame, (r, t));
             }
             let (bad, first) = short_in(&stock.into_body().expect("column body"), frame);
@@ -216,7 +272,10 @@ fn sequences_never_smaller(seqs: &[(&str, Vec<Turn>)]) {
             }
         }
     }
-    assert!(fails.is_empty(), "the body came through smaller than the block:\n{fails}");
+    assert!(
+        fails.is_empty(),
+        "the body came through smaller than the block:\n{fails}"
+    );
 }
 
 /// Tilted, home, tilted again: the second tilt reads the body the memory
@@ -238,7 +297,10 @@ fn repeated_and_chained_round_trips_are_never_smaller() {
     let side = (about_x(90f64.to_radians()), [0.0, 0.0, 1.0]);
     sequences_never_smaller(&[
         ("60Y and back, twice", vec![y60, back(y60), y60, back(y60)]),
-        ("compound 45 and back, twice", vec![c45, back(c45), c45, back(c45)]),
+        (
+            "compound 45 and back, twice",
+            vec![c45, back(c45), c45, back(c45)],
+        ),
         ("30X, side, back", vec![x30, side, back(then(x30, side))]),
     ]);
 }

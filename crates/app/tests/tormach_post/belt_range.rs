@@ -22,7 +22,10 @@ fn belt(mch: &serde_json::Value, rpm: u32, range: Option<&str>) -> engine::PostO
 
 /// The belt comments of a program, in order.
 fn notes(out: &engine::PostOutput) -> Vec<&str> {
-    out.program.lines().filter(|l| l.contains("BELT RANGE")).collect()
+    out.program
+        .lines()
+        .filter(|l| l.contains("BELT RANGE"))
+        .collect()
 }
 
 #[test]
@@ -30,7 +33,11 @@ fn a_chosen_belt_range_names_itself_and_warns_a_speed_outside_it() {
     let mch = machine_for(TORMACH_MCH);
     // The issue's case: 400 rpm (low range only) while the job stays in high.
     let out = belt(&mch, 400, Some("high"));
-    assert!(out.warnings.is_empty(), "a warning, not a refusal: {:?}", out.warnings);
+    assert!(
+        out.warnings.is_empty(),
+        "a warning, not a refusal: {:?}",
+        out.warnings
+    );
     assert_eq!(
         notes(&out),
         [
@@ -42,10 +49,20 @@ fn a_chosen_belt_range_names_itself_and_warns_a_speed_outside_it() {
     );
     // Both comments come before the spindle starts.
     let start = out.program.find("S400 M3").expect("the spindle starts");
-    assert!(out.program[..start].contains("NEEDS THE LOW BELT RANGE"), "{}", out.program);
+    assert!(
+        out.program[..start].contains("NEEDS THE LOW BELT RANGE"),
+        "{}",
+        out.program
+    );
     // A speed both ranges serve names the chosen one.
-    assert_eq!(notes(&belt(&mch, 2500, Some("high"))), ["(SPINDLE 2500 RPM IN THE HIGH BELT RANGE)"]);
-    assert_eq!(notes(&belt(&mch, 2500, Some("low"))), ["(SPINDLE 2500 RPM IN THE LOW BELT RANGE)"]);
+    assert_eq!(
+        notes(&belt(&mch, 2500, Some("high"))),
+        ["(SPINDLE 2500 RPM IN THE HIGH BELT RANGE)"]
+    );
+    assert_eq!(
+        notes(&belt(&mch, 2500, Some("low"))),
+        ["(SPINDLE 2500 RPM IN THE LOW BELT RANGE)"]
+    );
     // Above the low range's maximum while the job stays in low.
     let out = belt(&mch, 8000, Some("low"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
@@ -65,7 +82,11 @@ fn any_belt_range_keeps_the_needed_range_notes() {
     for range in [None, Some("any")] {
         let out = belt(&mch, 400, range);
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-        assert_eq!(notes(&out), ["(SPINDLE 400 RPM NEEDS THE LOW BELT RANGE)"], "{range:?}");
+        assert_eq!(
+            notes(&out),
+            ["(SPINDLE 400 RPM NEEDS THE LOW BELT RANGE)"],
+            "{range:?}"
+        );
         assert!(notes(&belt(&mch, 2500, range)).is_empty(), "{range:?}");
     }
 }
@@ -77,11 +98,16 @@ fn a_belt_range_choice_on_a_one_range_machine_is_noted_and_a_stranger_refused() 
     let one = machine::mirror(&m);
     let out = belt(&one, 400, Some("high"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(notes(&out), ["(SPINDLE BELT RANGE HIGH IGNORED - THE MACHINE STATES FEWER THAN TWO RANGES)"]);
+    assert_eq!(
+        notes(&out),
+        ["(SPINDLE BELT RANGE HIGH IGNORED - THE MACHINE STATES FEWER THAN TWO RANGES)"]
+    );
     // A value outside the choices (a hand-edited project) is refused by name.
     let out = belt(&machine_for(TORMACH_MCH), 400, Some("middle"));
     assert!(
-        out.warnings.iter().any(|w| w.contains("unknown spindle belt range middle")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("unknown spindle belt range middle")),
         "{:?}",
         out.warnings
     );

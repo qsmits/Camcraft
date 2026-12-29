@@ -13,7 +13,10 @@ use solidcraft_ui_kit::{StatusTone, status_line};
 #[must_use]
 pub(crate) fn words(what: &str, file: Option<&Path>, why: &str) -> String {
     match file.and_then(Path::file_name) {
-        Some(name) => format!("{what} could not be read. Your file is unchanged: {}", name.to_string_lossy()),
+        Some(name) => format!(
+            "{what} could not be read. Your file is unchanged: {}",
+            name.to_string_lossy()
+        ),
         None => format!("{what} could not be read: {why}"),
     }
 }
@@ -39,9 +42,18 @@ mod tests {
     fn the_line_names_the_file_and_the_hover_has_the_folder_and_the_reason() {
         let file = Path::new("home").join("lib").join("fixtures.camfixtures");
         let why = "not a fixture library: no \"format\"";
-        assert_eq!(words("My fixtures", Some(&file), why), "My fixtures could not be read. Your file is unchanged: fixtures.camfixtures");
+        assert_eq!(
+            words("My fixtures", Some(&file), why),
+            "My fixtures could not be read. Your file is unchanged: fixtures.camfixtures"
+        );
         let more = hover(Some(&file), why);
-        assert!(more.contains("lib") && more.contains(why) && !more.contains("fixtures.camfixtures"), "{more}");
-        assert_eq!(words("My tools", None, "no home folder"), "My tools could not be read: no home folder");
+        assert!(
+            more.contains("lib") && more.contains(why) && !more.contains("fixtures.camfixtures"),
+            "{more}"
+        );
+        assert_eq!(
+            words("My tools", None, "no home folder"),
+            "My tools could not be read: no home folder"
+        );
     }
 }

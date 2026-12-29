@@ -68,10 +68,18 @@ pub enum SpacingSource {
 /// and the page's source note both call it, so the note cannot name a
 /// source the path does not use.
 #[must_use]
-pub fn line_spacing(stated: Option<f64>, r: f64, cusp_tol: f64, mz_min: f64) -> (SpacingSource, f64) {
+pub fn line_spacing(
+    stated: Option<f64>,
+    r: f64,
+    cusp_tol: f64,
+    mz_min: f64,
+) -> (SpacingSource, f64) {
     match stated {
         Some(s) => (SpacingSource::Override, s),
-        None => (SpacingSource::CuspHeight, scallop_stepover(r, cusp_tol) * mz_min),
+        None => (
+            SpacingSource::CuspHeight,
+            scallop_stepover(r, cusp_tol) * mz_min,
+        ),
     }
 }
 
@@ -94,7 +102,12 @@ pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
 
 /// [`scallop_ceiling`] on the bare numbers, so the page's spacing note
 /// asks the same check the generator runs (#6371).
-fn scallop_ceiling_of(d: f64, stepover: Option<f64>, steep_stepover: Option<f64>, tolerance: f64) -> Result<(), GenError> {
+fn scallop_ceiling_of(
+    d: f64,
+    stepover: Option<f64>,
+    steep_stepover: Option<f64>,
+    tolerance: f64,
+) -> Result<(), GenError> {
     for (name, s) in [("stepover", stepover), ("steep stepover", steep_stepover)] {
         if let Some(s) = s
             && s >= d
@@ -117,7 +130,11 @@ fn scallop_ceiling_of(d: f64, stepover: Option<f64>, steep_stepover: Option<f64>
 /// The numbers a line spacing needs: a finite positive ball diameter and
 /// cusp height, and a stated stepover that is finite and positive.
 fn spacing_numbers_ok(d: f64, tolerance: f64, stepover: Option<f64>) -> bool {
-    d.is_finite() && d > 0.0 && tolerance.is_finite() && tolerance > 0.0 && stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+    d.is_finite()
+        && d > 0.0
+        && tolerance.is_finite()
+        && tolerance > 0.0
+        && stepover.is_none_or(|s| s.is_finite() && s > 0.0)
 }
 
 /// Whether the generator accepts this spacing's numbers (#6371): the
@@ -125,7 +142,12 @@ fn spacing_numbers_ok(d: f64, tolerance: f64, stepover: Option<f64>) -> bool {
 /// runs, the steep stepover included (it is checked for every pattern).
 /// The page shows a spacing figure only when this holds.
 #[must_use]
-pub fn spacing_accepted(tool_diameter: f64, cusp_height: f64, stepover: Option<f64>, steep_stepover: Option<f64>) -> bool {
+pub fn spacing_accepted(
+    tool_diameter: f64,
+    cusp_height: f64,
+    stepover: Option<f64>,
+    steep_stepover: Option<f64>,
+) -> bool {
     spacing_numbers_ok(tool_diameter, cusp_height, stepover)
         && steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         && scallop_ceiling_of(tool_diameter, stepover, steep_stepover, cusp_height).is_ok()

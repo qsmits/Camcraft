@@ -9,8 +9,8 @@
 
 use camcraft_app::geometry::cube;
 use camcraft_app::geometry::feature::{
-    chains, digest_of, feature_edges, features_of_facets, patch_rings, patches, Chain, EdgeKind,
-    FaceKind, Features, LoopKind,
+    Chain, EdgeKind, FaceKind, Features, LoopKind, chains, digest_of, feature_edges,
+    features_of_facets, patch_rings, patches,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
@@ -19,7 +19,13 @@ use camcraft_app::world::new_world;
 fn flat(mesh: &Mesh) -> Vec<[f64; 3]> {
     mesh.facets
         .iter()
-        .flat_map(|t| [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]])
+        .flat_map(|t| {
+            [
+                [t.a.x, t.a.y, t.a.z],
+                [t.b.x, t.b.y, t.b.z],
+                [t.c.x, t.c.y, t.c.z],
+            ]
+        })
         .collect()
 }
 
@@ -64,11 +70,7 @@ fn closed_cube_shows_its_twelve_box_edges() {
 #[test]
 fn empty_and_degenerate_inputs_stay_finite() {
     assert!(feature_edges(&[]).is_empty());
-    let nan = [
-        [f64::NAN, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [1.0, 0.0, 0.0],
-    ];
+    let nan = [[f64::NAN, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
     // Non-finite corners never alias the lattice; their edges are drawn
     // as suspect, never dropped, never a panic.
     let e = feature_edges(&nan);
@@ -117,7 +119,10 @@ fn non_manifold_edge_is_emitted_once_and_tagged() {
     .flatten()
     .collect::<Vec<[f64; 3]>>();
     let edges = feature_edges(&pts);
-    let nman = edges.iter().filter(|e| e.kind == EdgeKind::NonManifold).count();
+    let nman = edges
+        .iter()
+        .filter(|e| e.kind == EdgeKind::NonManifold)
+        .count();
     assert_eq!(nman, 1, "the shared seam is one visible line");
     assert_eq!(edges.len(), 7, "plus the six remaining rims");
 }
@@ -129,8 +134,7 @@ fn pt(p: [f64; 3]) -> Point3 {
 }
 
 fn tris(pts: &[[f64; 3]]) -> Vec<Triangle> {
-    pts
-        .as_chunks::<3>()
+    pts.as_chunks::<3>()
         .0
         .iter()
         .map(|c| Triangle::new(pt(c[0]), pt(c[1]), pt(c[2])))
@@ -155,10 +159,17 @@ fn box_rows(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<[f64; 3
         6 => [x1, y1, z1],
         _ => [x0, y1, z1],
     };
-    [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (3, 0, 4, 7)]
-        .into_iter()
-        .flat_map(|(a, b, c, d)| quad(p(a), p(b), p(c), p(d)))
-        .collect()
+    [
+        (3, 2, 1, 0),
+        (4, 5, 6, 7),
+        (0, 1, 5, 4),
+        (2, 3, 7, 6),
+        (1, 2, 6, 5),
+        (3, 0, 4, 7),
+    ]
+    .into_iter()
+    .flat_map(|(a, b, c, d)| quad(p(a), p(b), p(c), p(d)))
+    .collect()
 }
 
 /// The same box with its top face split into four quads: 18 facets.
@@ -184,7 +195,13 @@ fn box_rows_subdivided_top(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64)
         6 => [x1, y1, z1],
         _ => [x0, y1, z1],
     };
-    for (a, b, c, d) in [(3, 2, 1, 0), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (3, 0, 4, 7)] {
+    for (a, b, c, d) in [
+        (3, 2, 1, 0),
+        (0, 1, 5, 4),
+        (2, 3, 7, 6),
+        (1, 2, 6, 5),
+        (3, 0, 4, 7),
+    ] {
         rows.extend(quad(p(a), p(b), p(c), p(d)));
     }
     rows
@@ -209,9 +226,15 @@ fn faces_at_z(f: &Features, z: f64) -> Vec<&camcraft_app::geometry::feature::Fac
 #[test]
 fn subdivided_planar_top_stays_one_face_with_the_same_id() {
     let plain = features_of_facets(&tris(&box_rows(0.0, 0.0, 0.0, 4.0, 4.0, 1.0)));
-    let subdiv = features_of_facets(&tris(&box_rows_subdivided_top(0.0, 0.0, 0.0, 4.0, 4.0, 1.0)));
+    let subdiv = features_of_facets(&tris(&box_rows_subdivided_top(
+        0.0, 0.0, 0.0, 4.0, 4.0, 1.0,
+    )));
     assert_eq!(plain.faces.len(), 6);
-    assert_eq!(subdiv.faces.len(), 6, "the 2x2 grid on top must not split the face");
+    assert_eq!(
+        subdiv.faces.len(),
+        6,
+        "the 2x2 grid on top must not split the face"
+    );
     let top_plain = faces_at_z(&plain, 1.0);
     let top_subdiv = faces_at_z(&subdiv, 1.0);
     assert_eq!((top_plain.len(), top_subdiv.len()), (1, 1));
@@ -219,7 +242,11 @@ fn subdivided_planar_top_stays_one_face_with_the_same_id() {
         top_plain[0].id, top_subdiv[0].id,
         "face ids key on boundary corners, which interior tessellation cannot move"
     );
-    assert_eq!(top_subdiv[0].facets.len(), 8, "but the facets are still all there");
+    assert_eq!(
+        top_subdiv[0].facets.len(),
+        8,
+        "but the facets are still all there"
+    );
     assert_eq!(top_subdiv[0].loops.len(), 1);
     // The ring walks every rim segment, midpoints included - identity
     // ignores them (face_id folds collinear runs), geometry keeps them.
@@ -233,8 +260,16 @@ fn face_ids_survive_facet_reordering() {
     let rows = box_rows(0.0, 0.0, 0.0, 2.0, 3.0, 1.0);
     let mut back = rows.clone();
     back.reverse();
-    let mut ids_a: Vec<u64> = features_of_facets(&tris(&rows)).faces.iter().map(|f| f.id).collect();
-    let mut ids_b: Vec<u64> = features_of_facets(&tris(&back)).faces.iter().map(|f| f.id).collect();
+    let mut ids_a: Vec<u64> = features_of_facets(&tris(&rows))
+        .faces
+        .iter()
+        .map(|f| f.id)
+        .collect();
+    let mut ids_b: Vec<u64> = features_of_facets(&tris(&back))
+        .faces
+        .iter()
+        .map(|f| f.id)
+        .collect();
     ids_a.sort_unstable();
     ids_b.sort_unstable();
     assert_eq!(ids_a, ids_b);
@@ -292,7 +327,10 @@ fn plate_with_a_square_hole_yields_outer_and_hole_loops() {
     // Top and bottom annuli are separate faces despite equal-area rings.
     let a = faces_at_z(&f, 1.0)[0].id;
     let b = faces_at_z(&f, 0.0)[0].id;
-    assert_ne!(a, b, "one millimetre apart is two machinable planes, not one");
+    assert_ne!(
+        a, b,
+        "one millimetre apart is two machinable planes, not one"
+    );
     assert_eq!(horizontal_faces(&f).len(), 2);
 }
 
@@ -301,9 +339,17 @@ fn coplanar_boxes_touching_at_a_vertex_stay_separate_faces() {
     let mut rows = box_rows(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
     rows.extend(box_rows(1.0, 1.0, 1.0, 2.0, 2.0, 2.0));
     let f = features_of_facets(&tris(&rows));
-    assert_eq!(f.faces.len(), 12, "two boxes, twelve faces, one shared corner");
+    assert_eq!(
+        f.faces.len(),
+        12,
+        "two boxes, twelve faces, one shared corner"
+    );
     let touch = faces_at_z(&f, 1.0);
-    assert_eq!(touch.len(), 2, "A's top and B's bottom are coplanar but unmerged");
+    assert_eq!(
+        touch.len(),
+        2,
+        "A's top and B's bottom are coplanar but unmerged"
+    );
     assert_ne!(touch[0].id, touch[1].id);
 }
 
@@ -325,7 +371,11 @@ fn absurd_soup_yields_degenerate_faces_and_never_panics() {
     let f = features_of_facets(&tris(&rows));
     assert_eq!(f.facet_face.len(), 3);
     assert_eq!(f.faces.len(), 3);
-    let planar = f.faces.iter().filter(|x| x.kind == FaceKind::Planar).count();
+    let planar = f
+        .faces
+        .iter()
+        .filter(|x| x.kind == FaceKind::Planar)
+        .count();
     assert_eq!(planar, 1, "only the honest triangle earns a plane");
     let good = f.faces.iter().find(|x| x.kind == FaceKind::Planar).unwrap();
     assert_eq!(good.loops.len(), 1);
@@ -337,17 +387,31 @@ fn absurd_soup_yields_degenerate_faces_and_never_panics() {
 fn features_of_caches_by_content_not_by_frame() {
     let world = new_world();
     let e = model::spawn(&world, "cached");
-    model::set_facets(&world, &e, tris(&box_rows(0.0, 0.0, 0.0, 2.0, 2.0, 1.0)).into());
+    model::set_facets(
+        &world,
+        &e,
+        tris(&box_rows(0.0, 0.0, 0.0, 2.0, 2.0, 1.0)).into(),
+    );
     let f1 = model::features_of(&world, &e);
     let f2 = model::features_of(&world, &e);
-    assert!(std::sync::Arc::ptr_eq(&f1.unwrap(), &f2.unwrap()), "second ask is a cache hit");
+    assert!(
+        std::sync::Arc::ptr_eq(&f1.unwrap(), &f2.unwrap()),
+        "second ask is a cache hit"
+    );
     // Moving the model must NOT recompute: ids resolve in the local frame.
     model::set_location(&world, &e, Point3::new(250.0, -70.0, 3.0));
     let f3 = model::features_of(&world, &e).unwrap();
     let f2 = model::features_of(&world, &e).unwrap();
-    assert!(std::sync::Arc::ptr_eq(&f2, &f3), "translation is not new content");
+    assert!(
+        std::sync::Arc::ptr_eq(&f2, &f3),
+        "translation is not new content"
+    );
     // New facets are new content: a different Arc, different ids.
-    model::set_facets(&world, &e, tris(&box_rows(0.0, 0.0, 0.0, 2.0, 2.0, 2.0)).into());
+    model::set_facets(
+        &world,
+        &e,
+        tris(&box_rows(0.0, 0.0, 0.0, 2.0, 2.0, 2.0)).into(),
+    );
     let f4 = model::features_of(&world, &e).unwrap();
     assert!(!std::sync::Arc::ptr_eq(&f3, &f4));
     assert_eq!(f4.faces.len(), 6);
@@ -423,7 +487,11 @@ fn ten_gon_rim_chains_closed_by_smooth_band() {
 fn box_edges_never_chain() {
     let f = features_of_facets(&tris(&box_rows(0.0, 0.0, 0.0, 2.0, 3.0, 1.0)));
     let cs = chains(&f);
-    assert_eq!(cs.len(), 12, "every box corner turns 90 degrees: nothing chains");
+    assert_eq!(
+        cs.len(),
+        12,
+        "every box corner turns 90 degrees: nothing chains"
+    );
     assert!(cs.iter().all(|c| c.edges.len() == 1 && !c.closed));
 }
 
@@ -433,7 +501,10 @@ fn sixteen_gon_rim_is_one_closed_chain() {
     let f = features_of_facets(&tris(&rows));
     let cs = chains(&f);
     assert_eq!(cs.len(), 1);
-    assert!(cs[0].closed, "22.5-degree chord turns pass the 30-degree rule");
+    assert!(
+        cs[0].closed,
+        "22.5-degree chord turns pass the 30-degree rule"
+    );
     assert_eq!(cs[0].edges.len(), 16);
     // Chain ids must not care about STEP's facet order.
     let mut back = rows.clone();
@@ -467,7 +538,11 @@ fn collinear_crease_line_chains_into_one() {
     let cs = chains(&f);
     let crease: Vec<&Chain> = cs
         .iter()
-        .filter(|c| c.edges.iter().all(|&i| f.edges[i as usize].kind == EdgeKind::Crease))
+        .filter(|c| {
+            c.edges
+                .iter()
+                .all(|&i| f.edges[i as usize].kind == EdgeKind::Crease)
+        })
         .collect();
     assert_eq!(crease.len(), 1, "the seam is one chain, not three segments");
     assert_eq!(crease[0].edges.len(), 3);
@@ -544,5 +619,8 @@ fn patch_ids_survive_a_reimport() {
     // A different weld on the same part is a different id.
     let t = patches(&features_of_facets(&tris(&prism_rows(10, 12.0, 6.0))));
     assert_eq!(t.len(), 1);
-    assert_ne!(t[0].id, a[0].id, "the wall grew a millimeter: new geometry, new id");
+    assert_ne!(
+        t[0].id, a[0].id,
+        "the wall grew a millimeter: new geometry, new id"
+    );
 }

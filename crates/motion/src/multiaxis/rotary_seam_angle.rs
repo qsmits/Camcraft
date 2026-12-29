@@ -26,7 +26,7 @@ use crate::machining2d::GenError;
 
 use super::axis;
 use super::rotary_seam;
-use super::rotary_sheet::{polar, Basis};
+use super::rotary_sheet::{Basis, polar};
 
 const TAU: f64 = std::f64::consts::TAU;
 const PI: f64 = std::f64::consts::PI;
@@ -71,7 +71,9 @@ pub(super) fn turned_seam(
     let mut cols: Vec<Vec<(f64, f64, f64)>> = vec![Vec::new(); cands.len()];
     let mut handed = 0usize;
     for vs in &polys {
-        let Some((start, len)) = shortest_arc(vs) else { continue };
+        let Some((start, len)) = shortest_arc(vs) else {
+            continue;
+        };
         let mut hand = |i: usize| {
             if let Some(c) = cols.get_mut(i) {
                 c.extend_from_slice(vs);
@@ -102,8 +104,16 @@ pub(super) fn turned_seam(
             ));
         }
     }
-    let turned: Vec<bool> = cols.iter().map(|c| rotary_seam::seam_columns(c, scale).is_none()).collect();
-    let refused: Vec<f64> = cands.iter().zip(&turned).filter(|(_, ok)| !**ok).map(|(c, _)| *c).collect();
+    let turned: Vec<bool> = cols
+        .iter()
+        .map(|c| rotary_seam::seam_columns(c, scale).is_none())
+        .collect();
+    let refused: Vec<f64> = cands
+        .iter()
+        .zip(&turned)
+        .filter(|(_, ok)| !**ok)
+        .map(|(c, _)| *c)
+        .collect();
     // The turned candidate farthest from any refused one; a tie goes to
     // the one nearest the default seam (π), then the lower azimuth.
     let mut best: Option<(f64, f64, f64)> = None; // (clearance, -off-default, psi)
@@ -112,7 +122,9 @@ pub(super) fn turned_seam(
         let off = arc_dist(psi, PI);
         let better = match best {
             None => true,
-            Some((bc, boff, _)) => clear > bc + COL_TOL || ((clear - bc).abs() <= COL_TOL && off < boff - COL_TOL),
+            Some((bc, boff, _)) => {
+                clear > bc + COL_TOL || ((clear - bc).abs() <= COL_TOL && off < boff - COL_TOL)
+            }
         };
         if better {
             best = Some((clear, off, psi));
@@ -127,7 +139,9 @@ pub(super) fn candidates(polys: &[Vec<(f64, f64, f64)>]) -> Vec<f64> {
     let mut az: Vec<f64> = polys.iter().flatten().map(|&(th, _, _)| th).collect();
     az.sort_by(f64::total_cmp);
     az.dedup_by(|a, b| (*a - *b).abs() <= COL_TOL);
-    let (Some(&first), Some(&last)) = (az.first(), az.last()) else { return Vec::new() };
+    let (Some(&first), Some(&last)) = (az.first(), az.last()) else {
+        return Vec::new();
+    };
     let mut out: Vec<f64> = az
         .windows(2)
         .filter(|w| w[1] - w[0] >= MIN_GAP)
@@ -166,10 +180,12 @@ pub(super) fn shortest_arc(vs: &[(f64, f64, f64)]) -> Option<(f64, f64)> {
 /// sheet's own straddle law, [`super::rotary_sheet::lay`])?
 pub(super) fn straddles_at(vs: &[(f64, f64, f64)], psi: f64) -> bool {
     let rel = |th: f64| (th - psi).rem_euclid(TAU);
-    let (mn, mx) = vs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-        let r = rel(v.0);
-        (lo.min(r), hi.max(r))
-    });
+    let (mn, mx) = vs
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+            let r = rel(v.0);
+            (lo.min(r), hi.max(r))
+        });
     mx - mn > PI
 }
 
@@ -200,7 +216,10 @@ mod tests {
     fn the_shortest_arc_runs_across_the_zero_azimuth() {
         let vs = [(0.1, 0.0, 1.0), (TAU - 0.1, 0.0, 1.0)];
         let (start, len) = shortest_arc(&vs).expect("two columns");
-        assert!((start - (TAU - 0.1)).abs() < 1e-12 && (len - 0.2).abs() < 1e-12, "{start} {len}");
+        assert!(
+            (start - (TAU - 0.1)).abs() < 1e-12 && (len - 0.2).abs() < 1e-12,
+            "{start} {len}"
+        );
     }
 
     #[test]

@@ -12,8 +12,8 @@
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Aabb, Triangle};
-use crate::schema::Location;
 use crate::model::placed_facets_aabb;
+use crate::schema::Location;
 use crate::setup_align::{compose, inverse, stored};
 use crate::setup_stock::StockSource;
 
@@ -52,7 +52,10 @@ impl Rehold<'_> {
 
     /// The setup that stands before `setup` once the command is written.
     fn previous(&self, world: &World, setup: &str) -> Option<String> {
-        let names: Vec<String> = crate::setup::names(world).into_iter().filter(|n| self.removed != Some(n.as_str())).collect();
+        let names: Vec<String> = crate::setup::names(world)
+            .into_iter()
+            .filter(|n| self.removed != Some(n.as_str()))
+            .collect();
         let i = names.iter().position(|n| n == setup)?;
         names.get(i.checked_sub(1)?).cloned()
     }
@@ -66,15 +69,20 @@ impl Rehold<'_> {
             return Some(picked);
         }
         let linked = self.parent(world, setup).as_deref() == Some(prev.as_str());
-        Some(if linked || self.new_hold(world, setup) { StockSource::FromPrevious } else { StockSource::Own })
+        Some(if linked || self.new_hold(world, setup) {
+            StockSource::FromPrevious
+        } else {
+            StockSource::Own
+        })
     }
 
     /// Whether `setup` holds the part another way than the setup before it:
     /// its own stock is then a new block, not a clip of what stands (#320).
     #[must_use]
     pub fn new_hold(&self, world: &World, setup: &str) -> bool {
-        self.previous(world, setup)
-            .is_some_and(|prev| !crate::setup_relative::same(self.alignment(world, &prev), self.alignment(world, setup)))
+        self.previous(world, setup).is_some_and(|prev| {
+            !crate::setup_relative::same(self.alignment(world, &prev), self.alignment(world, setup))
+        })
     }
 
     /// Whether `setup` starts from its own stock block.
@@ -88,7 +96,8 @@ impl Rehold<'_> {
         if let Some((_, tris, at)) = self.stocks.iter().find(|(n, ..)| *n == stock) {
             return placed_facets_aabb(tris, compose(by, *at));
         }
-        let entity = crate::model::find_by_name(world, stock).filter(|e| crate::model::is_stock(world, e))?;
+        let entity = crate::model::find_by_name(world, stock)
+            .filter(|e| crate::model::is_stock(world, e))?;
         placed_facets_aabb(&crate::model::world_facets(world, &entity)?, by)
     }
 
@@ -109,6 +118,10 @@ impl Rehold<'_> {
         }
         let out = inverse(self.alignment(world, &from).unwrap_or_default());
         let by = compose(self.alignment(world, setup).unwrap_or_default(), out);
-        self.stock_box(world, &crate::setup::stock_entity_name(world, Some(&from)), by)
+        self.stock_box(
+            world,
+            &crate::setup::stock_entity_name(world, Some(&from)),
+            by,
+        )
     }
 }

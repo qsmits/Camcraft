@@ -24,7 +24,13 @@ fn paint_glyph(ui: &Ui, caption: Caption, maximized: bool, at: Pos2, ink: Color3
     let stroke = Stroke::new(1.0, ink);
     match caption {
         Caption::Minimize => {
-            painter.line_segment([Pos2::new(at.x - 5.0, at.y + 4.0), Pos2::new(at.x + 5.0, at.y + 4.0)], stroke);
+            painter.line_segment(
+                [
+                    Pos2::new(at.x - 5.0, at.y + 4.0),
+                    Pos2::new(at.x + 5.0, at.y + 4.0),
+                ],
+                stroke,
+            );
         }
         Caption::Maximize if maximized => {
             let lower = Rect::from_center_size(at + Vec2::new(-1.5, 1.5), Vec2::splat(9.0));
@@ -44,7 +50,10 @@ fn paint_glyph(ui: &Ui, caption: Caption, maximized: bool, at: Pos2, ink: Color3
             let half = Vec2::splat(4.5);
             painter.line_segment([at - half, at + half], stroke);
             painter.line_segment(
-                [at + Vec2::new(-half.x, half.y), at + Vec2::new(half.x, -half.y)],
+                [
+                    at + Vec2::new(-half.x, half.y),
+                    at + Vec2::new(half.x, -half.y),
+                ],
                 stroke,
             );
         }
@@ -52,11 +61,7 @@ fn paint_glyph(ui: &Ui, caption: Caption, maximized: bool, at: Pos2, ink: Color3
 }
 
 /// Draw the three caption controls and return the action the app should run.
-pub(super) fn caption_buttons(
-    ui: &mut Ui,
-    bar: Rect,
-    pal: &Tokens,
-) -> Option<WindowAction> {
+pub(super) fn caption_buttons(ui: &mut Ui, bar: Rect, pal: &Tokens) -> Option<WindowAction> {
     let skin = theme::app_bar(pal);
     let maximized = window_chrome::maximized(ui.ctx());
     let system = window_chrome::systems_window(ui.ctx());
@@ -64,8 +69,7 @@ pub(super) fn caption_buttons(
     for (index, caption) in CAPTIONS.into_iter().enumerate() {
         let rect = Rect::from_min_size(
             Pos2::new(
-                bar.right() - camcraft_ui_kit::window_chrome::WIDTH
-                    + index as f32 * BUTTON_WIDTH,
+                bar.right() - camcraft_ui_kit::window_chrome::WIDTH + index as f32 * BUTTON_WIDTH,
                 bar.top(),
             ),
             Vec2::new(BUTTON_WIDTH, bar.height()),

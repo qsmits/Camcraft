@@ -68,23 +68,75 @@ const fn tw(vc: (f64, f64), frev: (f64, f64)) -> TurnWindow {
 /// order (pinned by a test). Our own numbers inside public handbook
 /// turning ranges (module provenance), held to the conservative side.
 pub const TURN_TABLE: [(WorkMaterial, TurnWindow, TurnWindow); 13] = [
-    (WorkMaterial::Aluminium6061, tw((90.0, 180.0), (0.10, 0.30)), tw((200.0, 450.0), (0.10, 0.35))),
-    (WorkMaterial::MildSteel, tw((25.0, 40.0), (0.08, 0.25)), tw((120.0, 220.0), (0.10, 0.30))),
-    (WorkMaterial::Stainless304, tw((12.0, 25.0), (0.05, 0.20)), tw((80.0, 150.0), (0.08, 0.25))),
-    (WorkMaterial::GreyCastIron, tw((18.0, 30.0), (0.08, 0.25)), tw((80.0, 160.0), (0.10, 0.30))),
-    (WorkMaterial::Brass, tw((60.0, 100.0), (0.08, 0.25)), tw((150.0, 300.0), (0.10, 0.30))),
-    (WorkMaterial::Plastics, tw((80.0, 200.0), (0.08, 0.25)), tw((150.0, 350.0), (0.10, 0.30))),
+    (
+        WorkMaterial::Aluminium6061,
+        tw((90.0, 180.0), (0.10, 0.30)),
+        tw((200.0, 450.0), (0.10, 0.35)),
+    ),
+    (
+        WorkMaterial::MildSteel,
+        tw((25.0, 40.0), (0.08, 0.25)),
+        tw((120.0, 220.0), (0.10, 0.30)),
+    ),
+    (
+        WorkMaterial::Stainless304,
+        tw((12.0, 25.0), (0.05, 0.20)),
+        tw((80.0, 150.0), (0.08, 0.25)),
+    ),
+    (
+        WorkMaterial::GreyCastIron,
+        tw((18.0, 30.0), (0.08, 0.25)),
+        tw((80.0, 160.0), (0.10, 0.30)),
+    ),
+    (
+        WorkMaterial::Brass,
+        tw((60.0, 100.0), (0.08, 0.25)),
+        tw((150.0, 300.0), (0.10, 0.30)),
+    ),
+    (
+        WorkMaterial::Plastics,
+        tw((80.0, 200.0), (0.08, 0.25)),
+        tw((150.0, 350.0), (0.10, 0.30)),
+    ),
     // #3068: the router materials, at the low side of the woodturning
     // and plastics turning ranges.
-    (WorkMaterial::Softwood, tw((200.0, 500.0), (0.10, 0.30)), tw((300.0, 700.0), (0.10, 0.30))),
-    (WorkMaterial::Hardwood, tw((150.0, 400.0), (0.10, 0.25)), tw((250.0, 600.0), (0.10, 0.25))),
-    (WorkMaterial::Mdf, tw((200.0, 500.0), (0.10, 0.30)), tw((300.0, 700.0), (0.10, 0.30))),
-    (WorkMaterial::Plywood, tw((150.0, 400.0), (0.10, 0.25)), tw((250.0, 600.0), (0.10, 0.25))),
-    (WorkMaterial::Acrylic, tw((60.0, 150.0), (0.05, 0.20)), tw((100.0, 250.0), (0.05, 0.20))),
-    (WorkMaterial::Hdpe, tw((80.0, 200.0), (0.08, 0.25)), tw((120.0, 300.0), (0.08, 0.25))),
+    (
+        WorkMaterial::Softwood,
+        tw((200.0, 500.0), (0.10, 0.30)),
+        tw((300.0, 700.0), (0.10, 0.30)),
+    ),
+    (
+        WorkMaterial::Hardwood,
+        tw((150.0, 400.0), (0.10, 0.25)),
+        tw((250.0, 600.0), (0.10, 0.25)),
+    ),
+    (
+        WorkMaterial::Mdf,
+        tw((200.0, 500.0), (0.10, 0.30)),
+        tw((300.0, 700.0), (0.10, 0.30)),
+    ),
+    (
+        WorkMaterial::Plywood,
+        tw((150.0, 400.0), (0.10, 0.25)),
+        tw((250.0, 600.0), (0.10, 0.25)),
+    ),
+    (
+        WorkMaterial::Acrylic,
+        tw((60.0, 150.0), (0.05, 0.20)),
+        tw((100.0, 250.0), (0.05, 0.20)),
+    ),
+    (
+        WorkMaterial::Hdpe,
+        tw((80.0, 200.0), (0.08, 0.25)),
+        tw((120.0, 300.0), (0.08, 0.25)),
+    ),
     // #3262: unalloyed wrought copper (C11000 ETP / C10100 OFHC),
     // conservative positive-rake starting values inside handbook ranges.
-    (WorkMaterial::Copper, tw((45.0, 90.0), (0.08, 0.20)), tw((120.0, 260.0), (0.08, 0.25))),
+    (
+        WorkMaterial::Copper,
+        tw((45.0, 90.0), (0.08, 0.20)),
+        tw((120.0, 260.0), (0.08, 0.25)),
+    ),
 ];
 
 /// The turning window of `m` for edge material `tm`.
@@ -132,10 +184,18 @@ mod tests {
                 assert!(w.frev.0 > 0.0 && w.frev.0 < w.frev.1 && w.frev.1 <= MAX_FEED_PER_REV);
             }
             // Carbide outruns HSS on every row.
-            assert!(turn_window(m, ToolMaterial::Carbide).vc.0 > turn_window(m, ToolMaterial::Hss).vc.0);
+            assert!(
+                turn_window(m, ToolMaterial::Carbide).vc.0 > turn_window(m, ToolMaterial::Hss).vc.0
+            );
         }
-        assert_eq!(turn_window(WorkMaterial::Copper, ToolMaterial::Hss), tw((45.0, 90.0), (0.08, 0.20)));
-        assert_eq!(turn_window(WorkMaterial::Copper, ToolMaterial::Carbide), tw((120.0, 260.0), (0.08, 0.25)));
+        assert_eq!(
+            turn_window(WorkMaterial::Copper, ToolMaterial::Hss),
+            tw((45.0, 90.0), (0.08, 0.20))
+        );
+        assert_eq!(
+            turn_window(WorkMaterial::Copper, ToolMaterial::Carbide),
+            tw((120.0, 260.0), (0.08, 0.25))
+        );
     }
 
     #[test]
@@ -149,11 +209,33 @@ mod tests {
 
     #[test]
     fn sanity_bounds() {
-        let ok = TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(3000.0) };
+        let ok = TurningData {
+            vc: 170.0,
+            feed_per_rev: 0.2,
+            max_rpm: Some(3000.0),
+        };
         assert!(ok.is_sane());
         assert!(!TurningData { vc: 0.0, ..ok }.is_sane());
-        assert!(!TurningData { feed_per_rev: f64::NAN, ..ok }.is_sane());
-        assert!(!TurningData { max_rpm: Some(0.0), ..ok }.is_sane());
-        assert!(!TurningData { vc: MAX_VC + 1.0, ..ok }.is_sane());
+        assert!(
+            !TurningData {
+                feed_per_rev: f64::NAN,
+                ..ok
+            }
+            .is_sane()
+        );
+        assert!(
+            !TurningData {
+                max_rpm: Some(0.0),
+                ..ok
+            }
+            .is_sane()
+        );
+        assert!(
+            !TurningData {
+                vc: MAX_VC + 1.0,
+                ..ok
+            }
+            .is_sane()
+        );
     }
 }

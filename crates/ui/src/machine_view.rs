@@ -101,7 +101,9 @@ pub(crate) struct ModelCache {
 
 impl ModelCache {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// How many times a model was generated, and how many times its
@@ -128,7 +130,9 @@ impl ModelCache {
 
     fn drawn(&self, state: &State) -> Arc<(Vec<[f32; 6]>, Vec<Placed>)> {
         let built = self.built(state);
-        let Ok(b) = built.as_ref() else { return Arc::default() };
+        let Ok(b) = built.as_ref() else {
+            return Arc::default();
+        };
         let (nose, origin, floor) = place(state, &b.mill);
         let key = [nose[0], nose[1], nose[2], origin[0], origin[1], floor].map(f64::to_bits);
         let mut c = self.lock();
@@ -144,7 +148,14 @@ impl ModelCache {
 /// Why the box cannot show a machine right now, `None` when it can.
 #[must_use]
 pub(crate) fn problem(state: &State) -> Option<Problem> {
-    state.frame_cache.machine.built(state).as_ref().as_ref().err().cloned()
+    state
+        .frame_cache
+        .machine
+        .built(state)
+        .as_ref()
+        .as_ref()
+        .err()
+        .cloned()
 }
 
 /// Is the box enabled, and its tooltip: [`TIP`], or the named reason.
@@ -153,8 +164,16 @@ pub(crate) fn switch(state: &State) -> (bool, String) {
     match problem(state) {
         None => (true, TIP.to_owned()),
         Some(Problem::NoMachine) => (false, TIP_NO_MACHINE.to_owned()),
-        Some(Problem::NotThreeAxisMill(what)) => (false, format!("Show machine draws {}: {what}.", model_view::ONLY_THREE_AXIS)),
-        Some(Problem::Refused(why)) => (false, format!("The machine model cannot be built: {why}.")),
+        Some(Problem::NotThreeAxisMill(what)) => (
+            false,
+            format!(
+                "Show machine draws {}: {what}.",
+                model_view::ONLY_THREE_AXIS
+            ),
+        ),
+        Some(Problem::Refused(why)) => {
+            (false, format!("The machine model cannot be built: {why}."))
+        }
     }
 }
 
@@ -187,7 +206,11 @@ fn playhead(state: &State) -> Option<([f64; 3], [f64; 3], Option<String>)> {
         return None;
     }
     let (tip, axis) = crate::egui_app::shell::sim_marker_pose(sc, sim.t)?;
-    Some((tip, axis, sc.at(sim.t).op.and_then(|i| sc.ops.get(i)).cloned()))
+    Some((
+        tip,
+        axis,
+        sc.at(sim.t).op.and_then(|i| sc.ops.get(i)).cloned(),
+    ))
 }
 
 /// The world place of the spindle nose, the work origin and the floor.
@@ -199,9 +222,17 @@ fn place(state: &State, mill: &MillModel) -> ([f64; 3], [f64; 3], f64) {
         Some((tip, axis, op)) => {
             // The nose is at the top of the tool that the playback draws.
             let top = op
-                .and_then(|op| camcraft_app::sim_tool_body::for_operation(&state.world, &op).ok().flatten())
+                .and_then(|op| {
+                    camcraft_app::sim_tool_body::for_operation(&state.world, &op)
+                        .ok()
+                        .flatten()
+                })
                 .map_or(0.0, |outline| outline.top());
-            [tip[0] + top * axis[0], tip[1] + top * axis[1], tip[2] + top * axis[2]]
+            [
+                tip[0] + top * axis[0],
+                tip[1] + top * axis[1],
+                tip[2] + top * axis[2],
+            ]
         }
         None => [origin[0], origin[1], floor + mill.z_span],
     };
@@ -209,10 +240,19 @@ fn place(state: &State, mill: &MillModel) -> ([f64; 3], [f64; 3], f64) {
 }
 
 /// The lines and the placed bodies with the nose at world `nose`.
-fn draw(b: &Built, nose: [f64; 3], origin: [f64; 3], floor: f64) -> Option<(Vec<[f32; 6]>, Vec<Placed>)> {
+fn draw(
+    b: &Built,
+    nose: [f64; 3],
+    origin: [f64; 3],
+    floor: f64,
+) -> Option<(Vec<[f32; 6]>, Vec<Placed>)> {
     // The tool point from the table top: what the axes are posed by.
     let at = [nose[0] - origin[0], nose[1] - origin[1], nose[2] - floor];
-    let posed = b.mill.pose(at).map_err(|why| tracing::warn!("machine picture: {why}")).ok()?;
+    let posed = b
+        .mill
+        .pose(at)
+        .map_err(|why| tracing::warn!("machine picture: {why}"))
+        .ok()?;
     let corner = |body: &Body| body.triangles.first().map(|t| [t.a.x, t.a.y, t.a.z]);
     // Each joint is linear: a posed body is its zero body moved.
     let moved: Vec<[f64; 3]> = b
@@ -226,8 +266,18 @@ fn draw(b: &Built, nose: [f64; 3], origin: [f64; 3], floor: f64) -> Option<(Vec<
             _ => [0.0; 3],
         })
         .collect();
-    let of_body = |o: &Outline| b.mill.model.bodies.iter().position(|body| body.part_id == o.part_id && body.kind == o.kind);
-    let shift_of = |o: &Outline| of_body(o).and_then(|i| moved.get(i).copied()).unwrap_or([0.0; 3]);
+    let of_body = |o: &Outline| {
+        b.mill
+            .model
+            .bodies
+            .iter()
+            .position(|body| body.part_id == o.part_id && body.kind == o.kind)
+    };
+    let shift_of = |o: &Outline| {
+        of_body(o)
+            .and_then(|i| moved.get(i).copied())
+            .unwrap_or([0.0; 3])
+    };
     let span = |o: &Outline, d: [f64; 3]| {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
@@ -240,12 +290,25 @@ fn draw(b: &Built, nose: [f64; 3], origin: [f64; 3], floor: f64) -> Option<(Vec<
         (lo, hi)
     };
     // The model's nose is the origin of the spindle body's frame.
-    let spindle = b.outlines.iter().find(|o| o.kind == BodyKind::Spindle).map(shift_of)?;
-    let table_top = b.outlines.iter().filter(|o| o.work_side).map(|o| span(o, shift_of(o)).1[2]).fold(f64::NEG_INFINITY, f64::max);
+    let spindle = b
+        .outlines
+        .iter()
+        .find(|o| o.kind == BodyKind::Spindle)
+        .map(shift_of)?;
+    let table_top = b
+        .outlines
+        .iter()
+        .filter(|o| o.work_side)
+        .map(|o| span(o, shift_of(o)).1[2])
+        .fold(f64::NEG_INFINITY, f64::max);
     if !table_top.is_finite() {
         return None;
     }
-    let view = [nose[0] - spindle[0], nose[1] - spindle[1], floor - table_top];
+    let view = [
+        nose[0] - spindle[0],
+        nose[1] - spindle[1],
+        floor - table_top,
+    ];
     let mut lines = Vec::new();
     let mut placed = Vec::with_capacity(b.outlines.len());
     for o in &b.outlines {
@@ -256,7 +319,13 @@ fn draw(b: &Built, nose: [f64; 3], origin: [f64; 3], floor: f64) -> Option<(Vec<
             push_line(&mut lines, at(p), at(q), MACHINE_RGB);
         }
         let (min, max) = span(o, d);
-        placed.push(Placed { part_id: o.part_id.clone(), kind: o.kind, work_side: o.work_side, min, max });
+        placed.push(Placed {
+            part_id: o.part_id.clone(),
+            kind: o.kind,
+            work_side: o.work_side,
+            min,
+            max,
+        });
     }
     Some((lines, placed))
 }
@@ -288,8 +357,15 @@ fn outline(triangles: &[Triangle], round: bool) -> Vec<Segment> {
     let key = |p: Point3| -> Key { [p.x, p.y, p.z].map(|v| (v / WELD).round() as i64) };
     let mut edges: BTreeMap<(Key, Key), Edge> = BTreeMap::new();
     for t in triangles {
-        let (u, v) = ([t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z], [t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z]);
-        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let (u, v) = (
+            [t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z],
+            [t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z],
+        );
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         if !(len.is_finite() && len > 0.0) {
             continue;
@@ -298,7 +374,11 @@ fn outline(triangles: &[Triangle], round: bool) -> Vec<Segment> {
         for (p, q) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
             let (a, b) = (key(p), key(q));
             let ends = if a <= b { (a, b) } else { (b, a) };
-            edges.entry(ends).or_insert_with(|| ([[p.x, p.y, p.z], [q.x, q.y, q.z]], Vec::new())).1.push(n);
+            edges
+                .entry(ends)
+                .or_insert_with(|| ([[p.x, p.y, p.z], [q.x, q.y, q.z]], Vec::new()))
+                .1
+                .push(n);
         }
     }
     let mut out = Vec::new();
@@ -318,7 +398,13 @@ fn outline(triangles: &[Triangle], round: bool) -> Vec<Segment> {
     // The four of them farthest out along X and Y (the quarter lines).
     let mid = |s: &Segment, k: usize| s[0][k] + s[1][k];
     for (k, sign) in [(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)] {
-        let far = soft.iter().copied().reduce(|best, s| if sign * mid(&s, k) > sign * mid(&best, k) { s } else { best });
+        let far = soft.iter().copied().reduce(|best, s| {
+            if sign * mid(&s, k) > sign * mid(&best, k) {
+                s
+            } else {
+                best
+            }
+        });
         out.extend(far);
     }
     out

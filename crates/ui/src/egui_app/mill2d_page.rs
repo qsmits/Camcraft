@@ -14,9 +14,14 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
-    let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let (side_note, auto_note, cycle_note, engrave) =
+        (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
     // The Face geometry tab names the automatic corners before the draft is borrowed.
-    let face_auto = if tab == SEC_GEO { face_corners(world, cx, params) } else { None };
+    let face_auto = if tab == SEC_GEO {
+        face_corners(world, cx, params)
+    } else {
+        None
+    };
     match params {
         OpParams::Face {
             stepover,
@@ -28,9 +33,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             feed,
             plunge_feed,
             climb,
-            blend_turns, blend_radius,
+            blend_turns,
+            blend_radius,
             holes,
-            tilt, picks,
+            tilt,
+            picks,
         } => {
             if tab == SEC_GEO {
                 super::face_start_rows::raster_groups(ui, u, picks, face_auto); // #3326 #8123
@@ -45,9 +52,15 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     "face.clearance",
                 );
-                hint(ui, "Clearance Z is the rapid height. From names what the number is measured from.");
+                hint(
+                    ui,
+                    "Clearance Z is the rapid height. From names what the number is measured from.",
+                );
                 height_editor(ui, "Cut Z", world, op_ctx.as_deref(), cut_z, "face.cut");
-                hint(ui, "Cut Z is the finished face. From names what the number is measured from.");
+                hint(
+                    ui,
+                    "Cut Z is the finished face. From names what the number is measured from.",
+                );
                 group(ui, LEVELS, None, |ui| {
                     let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
                     let mut staged = top_z.is_some() || stepdown.is_some();
@@ -61,7 +74,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             picks.equal_steps = false;
                         }
                     }
-                    hint(ui, "A stepdown uses Top Z when set, or the stock top when Top Z is empty, then stages to the adjusted cut level.");
+                    hint(
+                        ui,
+                        "A stepdown uses Top Z when set, or the stock top when Top Z is empty, then stages to the adjusted cut level.",
+                    );
                     if staged {
                         let mut explicit_top = top_z.is_some();
                         if check_row(ui, "Set Top Z", &mut explicit_top).changed() {
@@ -76,7 +92,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                                 top,
                                 "face.top",
                             );
-                            hint(ui, "Top Z is the first cut level. From names what the number is measured from.");
+                            hint(
+                                ui,
+                                "Top Z is the first cut level. From names what the number is measured from.",
+                            );
                         }
                         // A file can have a Top Z and no stepdown: the row shows 0, which
                         // Generate refuses, and only the user's number goes in.
@@ -96,8 +115,18 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
                 // #3356: Face rows run edge to edge - no ring order.
-                super::pass_start_row::no_pass_order_row(ui, "face", super::pass_start_row::FACE_NO_PASS_ORDER);
-                super::kind_editors::arc_turn_rows_auto(ui, u, ("Arc turns at row ends", "Arc radius = half the row spacing"), blend_turns, blend_radius);
+                super::pass_start_row::no_pass_order_row(
+                    ui,
+                    "face",
+                    super::pass_start_row::FACE_NO_PASS_ORDER,
+                );
+                super::kind_editors::arc_turn_rows_auto(
+                    ui,
+                    u,
+                    ("Arc turns at row ends", "Arc radius = half the row spacing"),
+                    blend_turns,
+                    blend_radius,
+                );
                 // M13.11: how a row meets a hole in the faced region.
                 // Lift is safe for a bore and a boss alike; cutting
                 // across air is the user's call, islands stay lifted.
@@ -108,7 +137,16 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let before = h_idx;
                 prop_row(ui, "Holes", |ui| {
-                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air, lift over islands", "Cut straight through"])
+                    combo(
+                        ui,
+                        "f_holes",
+                        &mut h_idx,
+                        &[
+                            "Lift over",
+                            "Cut across air, lift over islands",
+                            "Cut straight through",
+                        ],
+                    )
                 });
                 if h_idx != before {
                     *holes = match h_idx {
@@ -117,7 +155,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         _ => FaceHoles::Lift,
                     };
                 }
-                hint(ui, "rows stop a tool radius short of a hole and cross it at clearance; cut-across runs through a bore at feed");
+                hint(
+                    ui,
+                    "rows stop a tool radius short of a hole and cross it at clearance; cut-across runs through a bore at feed",
+                );
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -143,15 +184,19 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             side,
             lead,
             tolerance,
-            tab_count, tab_width, tab_height,
+            tab_count,
+            tab_width,
+            tab_height,
             entry,
             helix_radius,
-            blend_turns, blend_radius,
+            blend_turns,
+            blend_radius,
             links,
             tilt,
             chain_overrides,
             picks,
-            finish, finish_feed,
+            finish,
+            finish_feed,
             floor_stock: _,
         } => {
             if tab == SEC_GEO {
@@ -160,7 +205,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     Side::Inside => 1,
                     Side::Outside => 2,
                 };
-                prop_row(ui, "Side", |ui| combo(ui, "c_side", &mut s_idx, side_names()));
+                prop_row(ui, "Side", |ui| {
+                    combo(ui, "c_side", &mut s_idx, side_names())
+                });
                 *side = match s_idx {
                     1 => Side::Inside,
                     2 => Side::Outside,
@@ -177,14 +224,48 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #5502: one compact row per height, its result under it.
                 let ctx = op_ctx.as_deref();
                 orientation_editor(ui, u, tilt);
-                super::heights_row::height_row(ui, "Clearance", None, (world, &cx.session), ctx, clearance_z, "contour.clearance");
-                super::heights_row::height_row(ui, "Top", None, (world, &cx.session), ctx, top_z, "contour.top");
-                super::heights_row::height_row(ui, "Bottom", None, (world, &cx.session), ctx, bottom_z, "contour.bottom");
-                group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
+                super::heights_row::height_row(
+                    ui,
+                    "Clearance",
+                    None,
+                    (world, &cx.session),
+                    ctx,
+                    clearance_z,
+                    "contour.clearance",
+                );
+                super::heights_row::height_row(
+                    ui,
+                    "Top",
+                    None,
+                    (world, &cx.session),
+                    ctx,
+                    top_z,
+                    "contour.top",
+                );
+                super::heights_row::height_row(
+                    ui,
+                    "Bottom",
+                    None,
+                    (world, &cx.session),
+                    ctx,
+                    bottom_z,
+                    "contour.bottom",
+                );
+                group(ui, LEVELS, None, |ui| {
+                    prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown))
+                });
             }
             if tab == adv(SEC_HEIGHTS) {
                 let ctx = op_ctx.as_deref();
-                super::heights_row::height_row(ui, "Retract", Some("between passes"), (world, &cx.session), ctx, retract_z, "contour.retract");
+                super::heights_row::height_row(
+                    ui,
+                    "Retract",
+                    Some("between passes"),
+                    (world, &cx.session),
+                    ctx,
+                    retract_z,
+                    "contour.retract",
+                );
                 retract_note(ui, world, ctx, retract_z, clearance_z);
             }
             if tab == SEC_PASSES {
@@ -193,7 +274,17 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #5502: the tabs are a pass choice on the Contour.
                 let mut tabs = f64::from(*tab_count);
                 // A whole number: "0", not "0.0".
-                prop_row(ui, "Tab count", |ui| super::fields::numeric::add(ui, &mut tabs, 0.0..=99.0, super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) }));
+                prop_row(ui, "Tab count", |ui| {
+                    super::fields::numeric::add(
+                        ui,
+                        &mut tabs,
+                        0.0..=99.0,
+                        super::fields::numeric::Field {
+                            decimals: Some(0),
+                            ..super::fields::numeric::Field::new(1.0)
+                        },
+                    )
+                });
                 // A count out of the row's range stays as the file has it until
                 // the user types one: a look changes nothing.
                 if tabs != f64::from(*tab_count) {
@@ -206,7 +297,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // M11.1 B: air-side corners round on one arc where it
                 // is legal; the status line names every corner left
                 // sharp and the corner rest the rounding leaves.
-                super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners", blend_turns, blend_radius);
+                super::kind_editors::arc_turn_rows(
+                    ui,
+                    u,
+                    "Arc turns at corners",
+                    blend_turns,
+                    blend_radius,
+                );
             }
             if tab == SEC_LEADS {
                 let mut l_idx = match lead {
@@ -217,7 +314,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     Lead::Perpendicular { .. } => 4,
                 };
                 let before = l_idx;
-                prop_row(ui, "Lead in/out", |ui| combo(ui, "c_lead", &mut l_idx, &LEADS));
+                prop_row(ui, "Lead in/out", |ui| {
+                    combo(ui, "c_lead", &mut l_idx, &LEADS)
+                });
                 if l_idx != before {
                     *lead = match l_idx {
                         1 => Lead::Linear { length: 8.0 },
@@ -241,7 +340,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     Lead::None => {}
                 }
                 lead_page::leads_tab(ui, u, "c", Some((entry, helix_radius)), links);
-                hint(ui, "keep down between levels cuts each ring all the way down, descending on the ring itself");
+                hint(
+                    ui,
+                    "keep down between levels cuts each ring all the way down, descending on the ring itself",
+                );
                 super::approach_page::contour_leads_editor(ui, u, &mut links.approach, picks);
             }
             if tab == SEC_FEEDS {
@@ -266,8 +368,17 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
 /// The automatic Face corners for the geometry tab. The page passes no
 /// edge overrun: a square tool's band. A bull nose can change the row
 /// count, so its stated point can differ from the generated raster.
-fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::face_start_rows::FaceAuto> {
-    let OpParams::Face { stepover, climb, .. } = params else { return None };
+fn face_corners(
+    world: &World,
+    cx: &Cx<'_>,
+    params: &OpParams,
+) -> Option<super::face_start_rows::FaceAuto> {
+    let OpParams::Face {
+        stepover, climb, ..
+    } = params
+    else {
+        return None;
+    };
     let diameter = cx.tool_diameter.filter(|d| d.is_finite() && *d > 0.0)?;
     let draft = camcraft_app::schema::Operation {
         tool: cx.tool_name.to_owned(),
@@ -282,8 +393,19 @@ fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::
         spindle_rpm: None,
     };
     let (lo, hi) = camcraft_app::operation::region_of(world, &draft)?.bounds()?;
-    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), diameter, *stepover, [0.0; 2], *climb)?;
-    Some(super::face_start_rows::FaceAuto { lo, hi, start, exit })
+    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners(
+        (lo, hi),
+        diameter,
+        *stepover,
+        [0.0; 2],
+        *climb,
+    )?;
+    Some(super::face_start_rows::FaceAuto {
+        lo,
+        hi,
+        start,
+        exit,
+    })
 }
 
 #[path = "mill2d_pocket_page.rs"]

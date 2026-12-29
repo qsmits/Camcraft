@@ -53,7 +53,11 @@ impl LengthUnits {
     /// the file states is the millimetre, so the reader's default is the
     /// file's own unit (a file of bare topology beside a mm context).
     pub(crate) fn unstated(&self, item: u64) -> Option<String> {
-        if self.mm.iter().all(|f| (f - DEFAULT_MM).abs() <= DEFAULT_MM * 1e-12) {
+        if self
+            .mm
+            .iter()
+            .all(|f| (f - DEFAULT_MM).abs() <= DEFAULT_MM * 1e-12)
+        {
             return None;
         }
         match self.context_of.get(&item) {
@@ -110,7 +114,9 @@ pub(crate) fn read(ex: &Exchange) -> Result<LengthUnits, String> {
             }
             states_length = true;
             if convertible(ex, u, unit).is_none() {
-                return Err(format!("length unit #{u} cannot be converted to millimetres"));
+                return Err(format!(
+                    "length unit #{u} cannot be converted to millimetres"
+                ));
             }
         }
         if !states_length {
@@ -147,10 +153,15 @@ fn split_pieces(
     contexts_of: &mut HashMap<u64, Vec<u64>>,
 ) {
     for &id in ids {
-        if !ex.get(id).is_some_and(|e| topology::is_solid_item(e.name())) {
+        if !ex
+            .get(id)
+            .is_some_and(|e| topology::is_solid_item(e.name()))
+        {
             continue;
         }
-        let Some(ctx) = context_of.get(&id).copied() else { continue };
+        let Some(ctx) = context_of.get(&id).copied() else {
+            continue;
+        };
         let all = contexts_of.get(&id).cloned().unwrap_or_default();
         for piece in topology::items(ex, id) {
             if piece != id {
@@ -165,7 +176,9 @@ fn split_pieces(
 /// an SI length is a (prefixed) metre, anything else must be a conversion
 /// the reader can follow to one.
 fn convertible(ex: &Exchange, u: u64, unit: &Entity) -> Option<f64> {
-    let si_metre = unit.record("SI_UNIT").map(|si| si.get(1).and_then(Param::as_enum) == Some("METRE"));
+    let si_metre = unit
+        .record("SI_UNIT")
+        .map(|si| si.get(1).and_then(Param::as_enum) == Some("METRE"));
     match (si_metre, units::unit_factor(ex, u)) {
         (Some(false), _) => None,
         (None, _) if unit.record("CONVERSION_BASED_UNIT").is_none() => None,
@@ -196,7 +209,8 @@ fn unstated_length_unit(ex: &Exchange) -> Option<u64> {
         ex.get(id).is_some_and(|e| {
             e.has("LENGTH_UNIT")
                 || e.record("SI_UNIT").is_some_and(metre)
-                || e.record("CONVERSION_BASED_UNIT").is_some_and(length_measure)
+                || e.record("CONVERSION_BASED_UNIT")
+                    .is_some_and(length_measure)
         })
     })
 }
@@ -216,6 +230,11 @@ pub(crate) fn representation(e: &Entity) -> Option<(Vec<u64>, Option<u64>)> {
     } else {
         return None;
     };
-    let items = p.get(1)?.as_list()?.iter().filter_map(p21::Param::as_ref_id).collect();
+    let items = p
+        .get(1)?
+        .as_list()?
+        .iter()
+        .filter_map(p21::Param::as_ref_id)
+        .collect();
     Some((items, p.get(2).and_then(Param::as_ref_id)))
 }

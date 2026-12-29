@@ -101,7 +101,11 @@ impl RecentFiles {
     /// Empty lists with this cap (clamped to [`MAX_LIMIT`]).
     #[must_use]
     pub fn with_limit(limit: usize) -> Self {
-        Self { limit: limit.min(MAX_LIMIT), projects: Vec::new(), models: Vec::new() }
+        Self {
+            limit: limit.min(MAX_LIMIT),
+            projects: Vec::new(),
+            models: Vec::new(),
+        }
     }
 
     /// The cap each list keeps; 0 = recent files are off.
@@ -168,7 +172,11 @@ impl RecentFiles {
     /// rather than stored mangled.
     #[must_use]
     pub fn to_json(&self) -> String {
-        let text = |l: &[PathBuf]| l.iter().filter_map(|p| p.to_str().map(str::to_owned)).collect();
+        let text = |l: &[PathBuf]| {
+            l.iter()
+                .filter_map(|p| p.to_str().map(str::to_owned))
+                .collect()
+        };
         let disk = OnDisk {
             format: FORMAT.to_owned(),
             limit: self.limit,
@@ -185,7 +193,8 @@ impl RecentFiles {
     /// dropped, repeats keep their newest place, and each list is cut
     /// to the cap - a hand-edited file can never grow a list past it.
     pub fn from_json(text: &str) -> Result<Self, String> {
-        let disk: OnDisk = serde_json::from_str(text).map_err(|e| format!("not a recents file ({e})"))?;
+        let disk: OnDisk =
+            serde_json::from_str(text).map_err(|e| format!("not a recents file ({e})"))?;
         if disk.format != FORMAT {
             return Err(format!("format '{}' is not {FORMAT}", disk.format));
         }
@@ -223,16 +232,26 @@ impl RecentEntry {
     /// Probe one stored path.
     #[must_use]
     pub fn of(path: &Path) -> Self {
-        let name = path
-            .file_name()
-            .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        Self { name, path: path.to_path_buf(), missing: !path.is_file() }
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        Self {
+            name,
+            path: path.to_path_buf(),
+            missing: !path.is_file(),
+        }
     }
 
     /// The refusal a click on a missing entry earns, naming the file.
     #[must_use]
     pub fn refusal(&self, kind: RecentKind) -> String {
-        format!("{} is missing - recent {} not opened ({})", self.name, kind.noun(), self.path.display())
+        format!(
+            "{} is missing - recent {} not opened ({})",
+            self.name,
+            kind.noun(),
+            self.path.display()
+        )
     }
 }
 
@@ -266,9 +285,14 @@ pub fn store_path() -> Option<PathBuf> {
 pub fn load(path: &Path) -> (RecentFiles, Option<String>) {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (RecentFiles::default(), None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return (RecentFiles::default(), None);
+        }
         Err(e) => {
-            let why = format!("recent files not read ({}): {e} - starting empty", path.display());
+            let why = format!(
+                "recent files not read ({}): {e} - starting empty",
+                path.display()
+            );
             tracing::warn!("{why}");
             return (RecentFiles::default(), Some(why));
         }
@@ -276,7 +300,10 @@ pub fn load(path: &Path) -> (RecentFiles, Option<String>) {
     match RecentFiles::from_json(&text) {
         Ok(r) => (r, None),
         Err(e) => {
-            let why = format!("recent files ignored ({}): {e} - starting empty", path.display());
+            let why = format!(
+                "recent files ignored ({}): {e} - starting empty",
+                path.display()
+            );
             tracing::warn!("{why}");
             (RecentFiles::default(), Some(why))
         }

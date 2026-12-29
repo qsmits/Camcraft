@@ -15,7 +15,9 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -23,7 +25,8 @@ fn read(rel: &str) -> String {
 }
 
 fn post(stream: &str) -> engine::PostOutput {
-    engine::run(&read("assets/posts/fanuc.cps"), &Value::Null, stream).unwrap_or_else(|e| panic!("fanuc: {e}"))
+    engine::run(&read("assets/posts/fanuc.cps"), &Value::Null, stream)
+        .unwrap_or_else(|e| panic!("fanuc: {e}"))
 }
 
 /// A G43 block (not G43.4, which is the TCPM arm) with no Z word.
@@ -61,7 +64,10 @@ fn after_changes(program: &str) -> Vec<(String, Vec<String>)> {
             let next = ls.get(i + 1).map_or(String::new(), |l| l.to_string());
             let motions = ls[i + 2..]
                 .iter()
-                .filter(|l| l.split_whitespace().any(|w| matches!(w, "G00" | "G01" | "G02" | "G03")))
+                .filter(|l| {
+                    l.split_whitespace()
+                        .any(|w| matches!(w, "G00" | "G01" | "G02" | "G03"))
+                })
                 .take(2)
                 .map(|l| l.to_string())
                 .collect();
@@ -72,14 +78,26 @@ fn after_changes(program: &str) -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn the_length_offset_comes_on_with_the_clearance_z_in_one_rapid_block() {
-    let out = post(&two_tools("PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n"));
+    let out = post(&two_tools(
+        "PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n",
+    ));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let changes = after_changes(&out.program);
     assert_eq!(changes.len(), 2, "{}", out.program);
     for (i, (g43, motions)) in changes.iter().enumerate() {
-        assert_eq!(g43, &format!("G00 G43 H{:02} Z25.4", i + 1), "{}", out.program);
+        assert_eq!(
+            g43,
+            &format!("G00 G43 H{:02} Z25.4", i + 1),
+            "{}",
+            out.program
+        );
         // The height is stated once: the next motion is the X/Y traverse.
-        assert_eq!(motions, &["G00 X20. Y10.", "G00 X20. Y10. Z2."], "{}", out.program);
+        assert_eq!(
+            motions,
+            &["G00 X20. Y10.", "G00 X20. Y10. Z2."],
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -88,8 +106,18 @@ fn the_retract_plane_serves_the_g43_block_when_no_clearance_is_stated() {
     let out = post(&two_tools("PARAM RetractPlane 12.7\n"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     for (i, (g43, motions)) in after_changes(&out.program).iter().enumerate() {
-        assert_eq!(g43, &format!("G00 G43 H{:02} Z12.7", i + 1), "{}", out.program);
-        assert_eq!(motions.first().map(String::as_str), Some("G00 X20. Y10."), "{}", out.program);
+        assert_eq!(
+            g43,
+            &format!("G00 G43 H{:02} Z12.7", i + 1),
+            "{}",
+            out.program
+        );
+        assert_eq!(
+            motions.first().map(String::as_str),
+            Some("G00 X20. Y10."),
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -107,7 +135,12 @@ ENDSECTION
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let (g43, motions) = &after_changes(&out.program)[0];
     assert_eq!(g43, "G00 G43 H02 Z25.4", "{}", out.program);
-    assert_eq!(motions, &["G00 Z50.8", "G00 X0. Y0. Z50.8"], "{}", out.program);
+    assert_eq!(
+        motions,
+        &["G00 Z50.8", "G00 X0. Y0. Z50.8"],
+        "{}",
+        out.program
+    );
 }
 
 /// No plane: no height to put in the block. The tool change is refused
@@ -116,11 +149,19 @@ ENDSECTION
 #[test]
 fn with_no_stated_plane_the_tool_change_is_refused_by_name() {
     let out = post(&two_tools(""));
-    assert!(out.warnings.iter().any(|w| w.contains("first X/Y traverse")), "{:?}", out.warnings);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("first X/Y traverse")),
+        "{:?}",
+        out.warnings
+    );
     let empty = post("PARAM SpindleSpeed 6000\nTOOL 1 6MM END MILL\nSECTION\nENDSECTION\n");
     for out in [&out, &empty] {
         assert!(
-            out.warnings.iter().any(|w| w.contains("no clearance height stated") && w.contains("G43 H01")),
+            out.warnings
+                .iter()
+                .any(|w| w.contains("no clearance height stated") && w.contains("G43 H01")),
             "{:?}\n{}",
             out.warnings,
             out.program
@@ -145,7 +186,10 @@ ENDSECTION
     let out = post(s);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let ls: Vec<&str> = out.program.lines().collect();
-    let first_xy = ls.iter().position(|l| *l == "G00 X20. Y10.").unwrap_or_else(|| panic!("{}", out.program));
+    let first_xy = ls
+        .iter()
+        .position(|l| *l == "G00 X20. Y10.")
+        .unwrap_or_else(|| panic!("{}", out.program));
     assert_eq!(ls[first_xy - 1], "G00 Z25.4", "{}", out.program);
 }
 
@@ -158,7 +202,11 @@ fn fanuc_programs() -> Vec<PathBuf> {
         let dir = repo(rel);
         for e in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
             let p = e.unwrap_or_else(|e| panic!("{e}")).path();
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let name = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
             if name.ends_with(".nc") && keep(&name) {
                 files.push(p);
             }
@@ -168,7 +216,9 @@ fn fanuc_programs() -> Vec<PathBuf> {
     let fanuc_named = |n: &str| n.starts_with("fanuc");
     add_dir("crates/post/tests/recorded/golden/fanuc", &all);
     // The top level holds the Fanuc goldens and one synth_<post> file per post.
-    add_dir("crates/app/tests/golden/nc", &|n: &str| !n.starts_with("synth_") || n == "synth_fanuc.nc");
+    add_dir("crates/app/tests/golden/nc", &|n: &str| {
+        !n.starts_with("synth_") || n == "synth_fanuc.nc"
+    });
     add_dir("crates/app/tests/golden/nc/fanuc", &all);
     add_dir("crates/app/tests/golden/nc/inch/fanuc", &all);
     for d in ["inverted", "pattern_folder", "program_entry"] {
@@ -179,16 +229,26 @@ fn fanuc_programs() -> Vec<PathBuf> {
         files.push(repo(&format!("crates/post/tests/golden/{kind}/fanuc.nc")));
     }
     files.push(repo("examples/first-part.nc"));
-    for family in std::fs::read_dir(repo("examples/catalog")).unwrap_or_else(|e| panic!("catalog: {e}")) {
+    for family in
+        std::fs::read_dir(repo("examples/catalog")).unwrap_or_else(|e| panic!("catalog: {e}"))
+    {
         let family = family.unwrap_or_else(|e| panic!("{e}")).path();
         if !family.is_dir() {
             continue;
         }
-        for case in std::fs::read_dir(&family).unwrap_or_else(|e| panic!("{}: {e}", family.display())) {
+        for case in
+            std::fs::read_dir(&family).unwrap_or_else(|e| panic!("{}: {e}", family.display()))
+        {
             let case = case.unwrap_or_else(|e| panic!("{e}")).path();
             let toml = std::fs::read_to_string(case.join("case.toml")).unwrap_or_default();
-            if toml.contains("machine = \"3-axis mill\"") || toml.contains("machine = \"Tilt-head 5-axis\"") {
-                let name = case.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            if toml.contains("machine = \"3-axis mill\"")
+                || toml.contains("machine = \"Tilt-head 5-axis\"")
+            {
+                let name = case
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_string();
                 let nc = case.join(format!("{name}.nc"));
                 if nc.is_file() {
                     files.push(nc);
@@ -202,7 +262,11 @@ fn fanuc_programs() -> Vec<PathBuf> {
 #[test]
 fn no_fanuc_mill_program_has_a_g43_block_without_a_z_word() {
     let files = fanuc_programs();
-    assert!(files.len() > 50, "the Fanuc programs are found: {}", files.len());
+    assert!(
+        files.len() > 50,
+        "the Fanuc programs are found: {}",
+        files.len()
+    );
     let mut seen = 0;
     for f in &files {
         let text = std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
@@ -210,7 +274,12 @@ fn no_fanuc_mill_program_has_a_g43_block_without_a_z_word() {
             if line.split_whitespace().any(|w| w == "G43") {
                 seen += 1;
             }
-            assert!(!bare_g43(line), "{}:{}: `{line}` has no Z word", f.display(), n + 1);
+            assert!(
+                !bare_g43(line),
+                "{}:{}: `{line}` has no Z word",
+                f.display(),
+                n + 1
+            );
         }
     }
     assert!(seen > 80, "the programs hold G43 blocks: {seen}");
@@ -237,6 +306,9 @@ ENDSECTION
     let out = post(s);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let ls: Vec<&str> = out.program.lines().collect();
-    let first_xy = ls.iter().position(|l| l.starts_with("G00 X")).unwrap_or_else(|| panic!("{}", out.program));
+    let first_xy = ls
+        .iter()
+        .position(|l| l.starts_with("G00 X"))
+        .unwrap_or_else(|| panic!("{}", out.program));
     assert_eq!(ls[first_xy - 1], "G00 Z25.4", "{}", out.program);
 }

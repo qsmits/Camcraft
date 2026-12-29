@@ -17,9 +17,18 @@ use super::{ENTRIES, STEP, assert_safe, deepest, fault, issue_item, item, params
 const ARC_2: Lead = Lead::Arc { radius: 2.0 };
 const ARC_5: Lead = Lead::Arc { radius: 5.0 };
 /// The overlap and the lead-out (`None`: as the lead-in) of the issue's table.
-const ENDS: [(f64, Option<Lead>); 3] = [(0.0, Some(Lead::None)), (3.0, None), (3.0, Some(Lead::None))];
+const ENDS: [(f64, Option<Lead>); 3] = [
+    (0.0, Some(Lead::None)),
+    (3.0, None),
+    (3.0, Some(Lead::None)),
+];
 
-fn high(entry: Entry3D, lead: Lead, height: f64, (overlap, lead_out): (f64, Option<Lead>)) -> ContourParams {
+fn high(
+    entry: Entry3D,
+    lead: Lead,
+    height: f64,
+    (overlap, lead_out): (f64, Option<Lead>),
+) -> ContourParams {
     let mut p = params(entry, lead, Link::Clearance);
     p.links.approach.lead_height = height;
     p.links.approach.overlap = overlap;
@@ -41,10 +50,14 @@ fn a_lead_in_height_of_a_stepdown_or_more_keeps_the_extra_pass() {
         for height in [0.0, 3.9, 4.0, 5.0, 9.0] {
             for ends in ENDS {
                 let p = high(entry, ARC_2, height, ends);
-                let t = contour_avoid(&square(20.0), &p, &issue_item()).expect("the input of issue #8953");
+                let t = contour_avoid(&square(20.0), &p, &issue_item())
+                    .expect("the input of issue #8953");
                 let what = format!("{entry:?}, height {height}, {ends:?}");
                 assert_safe(&t, limit(&p), &what);
-                let stepped = t.notes.iter().any(|n| n.contains("the ring at Z -8.000 starts at"));
+                let stepped = t
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("the ring at Z -8.000 starts at"));
                 assert!(stepped, "{what}: the note names the level: {:?}", t.notes);
             }
         }
@@ -58,10 +71,15 @@ fn a_lead_in_height_adds_no_pass_where_the_ring_keeps_its_start() {
     for entry in ENTRIES {
         for height in [2.0, 4.0, 5.0] {
             let p = high(entry, ARC_2, height, ENDS[1]);
-            let t = contour_avoid(&square(20.0), &p, &item(-8.0, -13.0, 20.0)).expect("a tall item");
+            let t =
+                contour_avoid(&square(20.0), &p, &item(-8.0, -13.0, 20.0)).expect("a tall item");
             let what = format!("{entry:?}, height {height}");
             assert_safe(&t, limit(&p), &what);
-            assert!(!t.notes.iter().any(|n| n.contains("one stepdown at a time")), "{what}: {:?}", t.notes);
+            assert!(
+                !t.notes.iter().any(|n| n.contains("one stepdown at a time")),
+                "{what}: {:?}",
+                t.notes
+            );
         }
     }
 }
@@ -74,11 +92,20 @@ fn an_outside_ring_with_a_lead_in_height_gets_no_fault_from_it() {
         let at = |height: f64, (x, y): (f64, f64)| {
             let mut p = high(entry, lead, height, ends);
             p.side = Side::Outside;
-            contour_avoid(&square(10.0), &p, &item(x, y, -5.0)).ok().map(|t| fault(&t, STEP))
+            contour_avoid(&square(10.0), &p, &item(x, y, -5.0))
+                .ok()
+                .map(|t| fault(&t, STEP))
         };
         let clean: Vec<_> = places().filter(|&q| at(0.0, q) == Some(None)).collect();
-        let fault_at = |&q: &(f64, f64)| at(STEP, q).unwrap_or(Some("refused".into())).map(|why| (q, why));
-        (clean.len(), clean.iter().filter_map(fault_at).collect::<Vec<_>>())
+        let fault_at = |&q: &(f64, f64)| {
+            at(STEP, q)
+                .unwrap_or(Some("refused".into()))
+                .map(|why| (q, why))
+        };
+        (
+            clean.len(),
+            clean.iter().filter_map(fault_at).collect::<Vec<_>>(),
+        )
     };
     std::thread::scope(|s| {
         let mut runs = Vec::new();
@@ -91,7 +118,10 @@ fn an_outside_ring_with_a_lead_in_height_gets_no_fault_from_it() {
         }
         for (entry, lead, ends, run) in runs {
             let (clean, bad) = run.join().expect("the sweep ran");
-            assert!(clean > 100, "{entry:?}, {lead:?}, {ends:?}: only {clean} places to judge");
+            assert!(
+                clean > 100,
+                "{entry:?}, {lead:?}, {ends:?}: only {clean} places to judge"
+            );
             assert!(bad.is_empty(), "{entry:?}, {lead:?}, {ends:?}: {bad:?}");
         }
     });
@@ -124,11 +154,21 @@ fn an_outside_plunge_gets_no_extra_pass_from_its_lead_in_height() {
             let t = contour_avoid(&square(10.0), &p, &item(x, y, -5.0)).expect("the wall side");
             t.notes.iter().any(|n| n.contains("one stepdown at a time"))
         };
-        let more: Vec<_> = places().filter(|&q| stepped(STEP, q) != stepped(0.0, q)).collect();
-        assert!(more.is_empty(), "{lead:?}: the height alone changes the passes at {more:?}");
+        let more: Vec<_> = places()
+            .filter(|&q| stepped(STEP, q) != stepped(0.0, q))
+            .collect();
+        assert!(
+            more.is_empty(),
+            "{lead:?}: the height alone changes the passes at {more:?}"
+        );
     };
     std::thread::scope(|s| {
-        for lead in [ARC_5, Lead::Arc { radius: 8.0 }, Lead::Linear { length: 5.0 }, Lead::Perpendicular { length: 5.0 }] {
+        for lead in [
+            ARC_5,
+            Lead::Arc { radius: 8.0 },
+            Lead::Linear { length: 5.0 },
+            Lead::Perpendicular { length: 5.0 },
+        ] {
             s.spawn(move || run(lead));
         }
     });
@@ -148,8 +188,12 @@ fn an_item_anywhere_with_a_lead_in_height_leaves_each_entry_within_one_stepdown(
                     paths += 1;
                     fault(&t, most)
                 }
-                Err(e) if !e.to_string().contains("entry refused") => Some(format!("no named refusal: {e}")),
-                Err(e) => contour_avoid(&square(20.0), &flat, &item(x, y, -5.0)).is_ok().then(|| format!("only the height is refused: {e}")),
+                Err(e) if !e.to_string().contains("entry refused") => {
+                    Some(format!("no named refusal: {e}"))
+                }
+                Err(e) => contour_avoid(&square(20.0), &flat, &item(x, y, -5.0))
+                    .is_ok()
+                    .then(|| format!("only the height is refused: {e}")),
             };
             why.map(|why| format!("({x}, {y}): {why}"))
         };
@@ -165,8 +209,15 @@ fn an_item_anywhere_with_a_lead_in_height_leaves_each_entry_within_one_stepdown(
         }
         for (entry, lead, ends, run) in runs {
             let (paths, bad) = run.join().expect("the sweep ran");
-            assert!(bad.is_empty(), "{entry:?}, {lead:?}, {ends:?}: {} faults: {bad:?}", bad.len());
-            assert!(paths > 100, "{entry:?}, {lead:?}, {ends:?}: only {paths} places gave a path");
+            assert!(
+                bad.is_empty(),
+                "{entry:?}, {lead:?}, {ends:?}: {} faults: {bad:?}",
+                bad.len()
+            );
+            assert!(
+                paths > 100,
+                "{entry:?}, {lead:?}, {ends:?}: only {paths} places gave a path"
+            );
         }
     });
 }

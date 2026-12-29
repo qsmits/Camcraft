@@ -65,7 +65,9 @@ impl ReorderSetup {
             )));
         }
         if index == from {
-            return Err(CommandError::Invalid(format!("setup '{name}' is already in that place")));
+            return Err(CommandError::Invalid(format!(
+                "setup '{name}' is already in that place"
+            )));
         }
         let mut new = old.clone();
         let moved = new.remove(from);
@@ -81,7 +83,11 @@ impl ReorderSetup {
             }
             _ => None,
         };
-        Ok(Self { name: name.to_owned(), changes: order_changes(world, &old, &new)?, active })
+        Ok(Self {
+            name: name.to_owned(),
+            changes: order_changes(world, &old, &new)?,
+            active,
+        })
     }
 
     /// The setup this command moves.
@@ -101,11 +107,16 @@ fn stored_order(world: &World, name: &str) -> Option<u32> {
 /// change. When a setup has none (a pre-#3447 file) or two values tie,
 /// every setup is numbered 0..n-1 - `None` sorts first and a tie by name,
 /// so no partial write could express the new order.
-fn order_changes(world: &World, old: &[String], new: &[String]) -> Result<Vec<OrderChange>, CommandError> {
+fn order_changes(
+    world: &World,
+    old: &[String],
+    new: &[String],
+) -> Result<Vec<OrderChange>, CommandError> {
     let stored: Vec<Option<u32>> = old.iter().map(|n| stored_order(world, n)).collect();
     let mut values: Vec<u32> = stored.iter().flatten().copied().collect();
     values.sort_unstable();
-    let distinct = values.len() == old.len() && values.windows(2).all(|w| matches!(w, [a, b] if a < b));
+    let distinct =
+        values.len() == old.len() && values.windows(2).all(|w| matches!(w, [a, b] if a < b));
     let mut changes = Vec::new();
     for (i, n) in new.iter().enumerate() {
         let next = if distinct {
@@ -126,10 +137,14 @@ fn order_changes(world: &World, old: &[String], new: &[String]) -> Result<Vec<Or
 fn datum_refusal(world: &World, old: &[String], new: &[String]) -> Result<(), CommandError> {
     let at = |list: &[String], n: &str| list.iter().position(|x| x == n);
     for (i, s) in new.iter().enumerate() {
-        let Some(source) = setup::def_of(world, s).map(|d| d.datum_from).filter(|d| !d.is_empty()) else {
+        let Some(source) = setup::def_of(world, s)
+            .map(|d| d.datum_from)
+            .filter(|d| !d.is_empty())
+        else {
             continue;
         };
-        let (Some(now), Some(was), Some(was_s)) = (at(new, &source), at(old, &source), at(old, s)) else {
+        let (Some(now), Some(was), Some(was_s)) = (at(new, &source), at(old, &source), at(old, s))
+        else {
             continue;
         };
         if now > i && was < was_s {
@@ -174,11 +189,17 @@ fn carry_refusal(world: &World, old: &[String], new: &[String]) -> Result<(), Co
 
 /// A row, profile or fixture that names no setup: it belongs to the first
 /// setup and would move with a new first setup.
-fn implicit_first_refusal(world: &World, first: &str, next_first: &str) -> Result<(), CommandError> {
+fn implicit_first_refusal(
+    world: &World,
+    first: &str,
+    next_first: &str,
+) -> Result<(), CommandError> {
     for (n, e) in model::named_entities(world) {
-        let implicit = (crate::program_entry::is_sequenced(world, &e) && crate::program_entry::declared_setup(world, &e).is_none())
+        let implicit = (crate::program_entry::is_sequenced(world, &e)
+            && crate::program_entry::declared_setup(world, &e).is_none())
             || crate::sketch::sketch_of(world, &e).is_some_and(|s| s.setup.is_none())
-            || (model::is_fixture(world, &e) && crate::fixture::def_of(world, &e).is_some_and(|d| d.setup.is_none()));
+            || (model::is_fixture(world, &e)
+                && crate::fixture::def_of(world, &e).is_some_and(|d| d.setup.is_none()));
         if implicit {
             return Err(CommandError::Invalid(format!(
                 "'{n}' names no setup, so it belongs to the first setup '{first}' - give it a setup by name before '{next_first}' becomes the first setup"

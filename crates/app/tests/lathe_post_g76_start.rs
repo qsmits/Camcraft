@@ -19,8 +19,8 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetPostOptions,
-    SetStock,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetPostOptions, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
@@ -47,7 +47,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -92,13 +97,19 @@ fn lathe() -> Machine {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     }
 }
 
 fn g76() -> PostOptions {
-    PostOptions { threading: ThreadingOutput::G76Cycle, ..PostOptions::default() }
+    PostOptions {
+        threading: ThreadingOutput::G76Cycle,
+        ..PostOptions::default()
+    }
 }
 
 fn run_cps(world: &World, records: &[cnc::Record], options: PostOptions) -> (String, Vec<String>) {
@@ -109,19 +120,47 @@ fn run_cps(world: &World, records: &[cnc::Record], options: PostOptions) -> (Str
         &posting::options_value(options),
     )
     .expect("the lathe script runs");
-    let stream_warns = records.iter().filter(|r| matches!(r, cnc::Record::Warn { .. })).count();
-    (out.program, out.warnings[stream_warns.min(out.warnings.len())..].to_vec())
+    let stream_warns = records
+        .iter()
+        .filter(|r| matches!(r, cnc::Record::Warn { .. }))
+        .count();
+    (
+        out.program,
+        out.warnings[stream_warns.min(out.warnings.len())..].to_vec(),
+    )
 }
 
-fn build_world(bar: Mesh, stock_dia: f64, stock_z0: f64, stock_z1: f64, top_z: f64) -> (World, History) {
+fn build_world(
+    bar: Mesh,
+    stock_dia: f64,
+    stock_z0: f64,
+    stock_z1: f64,
+    top_z: f64,
+) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, stock_z0), ..Location::default() };
-    let stock = StockShape::Cylinder { diameter: stock_dia, height: stock_z1 - stock_z0 };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, stock_z0),
+        ..Location::default()
+    };
+    let stock = StockShape::Cylinder {
+        diameter: stock_dia,
+        height: stock_z1 - stock_z0,
+    };
     history.execute(&world, SetStock::new(&world, stock, at).expect("bar stock"));
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("insert");
-    history.execute(&world, AddTool::new(&world, "TD-1732-60", tool).expect("tool"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TD-1732-60")
+        .map(|(_, t)| t)
+        .expect("insert");
+    history.execute(
+        &world,
+        AddTool::new(&world, "TD-1732-60", tool).expect("tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("bar", bar));
     let params = OpParams::Threading {
         tolerance: 0.05,
@@ -138,9 +177,25 @@ fn build_world(bar: Mesh, stock_dia: f64, stock_z0: f64, stock_z1: f64, top_z: f
         thread_spec: None,
         picks: Default::default(),
     };
-    history.execute(&world, CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), params).expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("generate"));
-    history.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "TH1",
+            "TD-1732-60",
+            SrcRef::Entity("bar".into()),
+            params,
+        )
+        .expect("create"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "TH1").expect("generate"),
+    );
+    history.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"),
+    );
     (world, history)
 }
 
@@ -150,7 +205,8 @@ fn g76_refuses_when_start_point_is_inside_a_solid_bar() {
     // solid material. G76 would rapid into the bar on every pass.
     let (world, mut history) = build_world(bar_to(40.0), 12.0, -26.0, 40.0, 14.3);
     // G32 plunges at G01 feed and still posts cleanly.
-    let path_g32 = std::env::temp_dir().join(format!("camcraft-2878-g32-{}.nc", std::process::id()));
+    let path_g32 =
+        std::env::temp_dir().join(format!("camcraft-2878-g32-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&path_g32);
     posting::post_setup(&world, &path_g32).expect("G32 passes post cleanly");
     let _ = std::fs::remove_file(&path_g32);
@@ -160,14 +216,23 @@ fn g76_refuses_when_start_point_is_inside_a_solid_bar() {
     let records = posting::stream_records(&world).expect("generated");
     let (text, refused) = run_cps(&world, &records, g76());
     assert!(
-        refused.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
+        refused
+            .iter()
+            .any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
         "expected G76 above-material refusal, got: {refused:?}\n{text}"
     );
-    assert!(!text.contains("G76 X"), "a refused G76 cycle was written:\n{text}");
-    let path_g76 = std::env::temp_dir().join(format!("camcraft-2878-g76-{}.nc", std::process::id()));
+    assert!(
+        !text.contains("G76 X"),
+        "a refused G76 cycle was written:\n{text}"
+    );
+    let path_g76 =
+        std::env::temp_dir().join(format!("camcraft-2878-g76-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&path_g76);
     let err = posting::post_setup(&world, &path_g76).expect_err("gated post must block unsafe G76");
-    assert!(err.contains("G76") && err.contains("above material"), "unexpected gate error: {err}");
+    assert!(
+        err.contains("G76") && err.contains("above material"),
+        "unexpected gate error: {err}"
+    );
     assert!(!path_g76.exists(), "a refused post must write no file");
 }
 
@@ -182,7 +247,14 @@ fn g76_refuses_on_cone_thread_start_inside_end_face() {
     let major = 5.0;
     let root = major - depth;
     let half_v = depth * (30.0_f64).to_radians().tan();
-    let mut m = vec![(0.0, 0.0), (15.0, 0.0), (15.0, 23.0), (10.0, 23.0), (5.0, 63.0), (major, 63.9 - half_v)];
+    let mut m = vec![
+        (0.0, 0.0),
+        (15.0, 0.0),
+        (15.0, 23.0),
+        (10.0, 23.0),
+        (5.0, 63.0),
+        (major, 63.9 - half_v),
+    ];
     let mut c = 63.9;
     while c <= 77.4 + 1e-9 {
         m.push((root, c));
@@ -197,15 +269,31 @@ fn g76_refuses_on_cone_thread_start_inside_end_face() {
 
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
-    let stock = StockShape::Cylinder { diameter: 30.0, height: 78.0 };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Location::default()
+    };
+    let stock = StockShape::Cylinder {
+        diameter: 30.0,
+        height: 78.0,
+    };
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"));
-    let mut insert = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("insert");
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"),
+    );
+    let mut insert = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TD-1732-60")
+        .map(|(_, t)| t)
+        .expect("insert");
     insert.width = 1.2;
     insert.tip_angle = 60.0;
     insert.rpm = 800.0;
-    history.execute(&world, AddTool::new(&world, "TD-1200-60", insert).expect("tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "TD-1200-60", insert).expect("tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("cone", revolve(&m)));
     let params = OpParams::Threading {
         tolerance: 0.05,
@@ -222,18 +310,39 @@ fn g76_refuses_on_cone_thread_start_inside_end_face() {
         thread_spec: None,
         picks: Default::default(),
     };
-    history.execute(&world, CreateOperation::new(&world, "TH1", "TD-1200-60", SrcRef::Entity("cone".into()), params).expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("generate"));
-    history.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "TH1",
+            "TD-1200-60",
+            SrcRef::Entity("cone".into()),
+            params,
+        )
+        .expect("create"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "TH1").expect("generate"),
+    );
+    history.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("lathe post"),
+    );
     history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76"));
 
     let records = posting::stream_records(&world).expect("generated");
     let (text, refused) = run_cps(&world, &records, g76());
     assert!(
-        refused.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
+        refused
+            .iter()
+            .any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
         "expected G76 above-material refusal on cone-thread, got: {refused:?}\n{text}"
     );
-    assert!(!text.contains("G76 X"), "a refused G76 cycle was written:\n{text}");
+    assert!(
+        !text.contains("G76 X"),
+        "a refused G76 cycle was written:\n{text}"
+    );
 }
 
 #[test]
@@ -248,8 +357,18 @@ fn g76_posts_when_start_point_is_in_free_air_in_front_of_end_face() {
     let _ = std::fs::remove_file(&path);
     let posted = posting::post_setup(&world, &path).expect("free-air G76 posts cleanly");
     let _ = std::fs::remove_file(&path);
-    assert!(posted.program.contains("G00 X12.1 Z16.\nG76 P010000 Q400 R0.4\n"), "{}", posted.program);
-    assert!(posted.program.contains("G76 X9.6 Z8. P1200 Q400 F2.\n"), "{}", posted.program);
+    assert!(
+        posted
+            .program
+            .contains("G00 X12.1 Z16.\nG76 P010000 Q400 R0.4\n"),
+        "{}",
+        posted.program
+    );
+    assert!(
+        posted.program.contains("G76 X9.6 Z8. P1200 Q400 F2.\n"),
+        "{}",
+        posted.program
+    );
 }
 
 #[test]
@@ -263,7 +382,9 @@ fn g76_refuses_uncut_stock_in_front_of_end_face_and_posts_after_facing() {
     let records = posting::stream_records(&world).expect("generated");
     let (text, refused) = run_cps(&world, &records, g76());
     assert!(
-        refused.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
+        refused
+            .iter()
+            .any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
         "uncut stock at start Z must refuse G76: {refused:?}\n{text}"
     );
     assert!(!text.contains("G76 X"), "{text}");
@@ -272,12 +393,25 @@ fn g76_refuses_uncut_stock_in_front_of_end_face_and_posts_after_facing() {
     // part's end face: now Z=16.0 is in free air and G76 posts cleanly.
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, -26.0), ..Location::default() };
-    let stock = StockShape::Cylinder { diameter: 12.0, height: 17.0 - (-26.0) };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -26.0),
+        ..Location::default()
+    };
+    let stock = StockShape::Cylinder {
+        diameter: 12.0,
+        height: 17.0 - (-26.0),
+    };
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"),
+    );
     for name in ["TN-1600-0R8", "TD-1732-60"] {
-        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("tool");
         history.execute(&world, AddTool::new(&world, name, tool).expect("add tool"));
     }
     history.execute(&world, ImportModel::from_mesh("bar", bar_to(end_z)));
@@ -291,8 +425,21 @@ fn g76_refuses_uncut_stock_in_front_of_end_face_and_posts_after_facing() {
         plunge_feed: 80.0,
         picks: Default::default(),
     };
-    history.execute(&world, CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("bar".into()), face).expect("face"));
-    history.execute(&world, GenerateOperation::new(&world, "F1").expect("gen face"));
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "F1",
+            "TN-1600-0R8",
+            SrcRef::Entity("bar".into()),
+            face,
+        )
+        .expect("face"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "F1").expect("gen face"),
+    );
     let th = OpParams::Threading {
         tolerance: 0.05,
         clearance_z: Height::fixed(24.0),
@@ -308,18 +455,47 @@ fn g76_refuses_uncut_stock_in_front_of_end_face_and_posts_after_facing() {
         thread_spec: None,
         picks: Default::default(),
     };
-    history.execute(&world, CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), th).expect("thread"));
-    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("gen thread"));
-    history.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("post"));
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "TH1",
+            "TD-1732-60",
+            SrcRef::Entity("bar".into()),
+            th,
+        )
+        .expect("thread"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "TH1").expect("gen thread"),
+    );
+    history.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("post"),
+    );
     history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76"));
     let records = posting::stream_records(&world).expect("generated");
     let (text, refused) = run_cps(&world, &records, g76());
-    assert!(refused.is_empty(), "faced free-air G76 must not refuse: {refused:?}\n{text}");
-    assert!(text.contains("G00 X12.1 Z16.\nG76 P010000 Q400 R0.4\n"), "{text}");
+    assert!(
+        refused.is_empty(),
+        "faced free-air G76 must not refuse: {refused:?}\n{text}"
+    );
+    assert!(
+        text.contains("G00 X12.1 Z16.\nG76 P010000 Q400 R0.4\n"),
+        "{text}"
+    );
     let th_e = camcraft_app::model::find_by_name(&world, "TH1").expect("TH1");
     let th_tp = camcraft_app::model::toolpath_of(&world, &th_e).expect("TH1 cache");
-    assert!(th_tp.warnings.is_empty(), "TH1 warnings: {:?}", th_tp.warnings);
-    assert!(th_tp.path.threads[0].start_in_air, "TH1 start_in_air after facing");
+    assert!(
+        th_tp.warnings.is_empty(),
+        "TH1 warnings: {:?}",
+        th_tp.warnings
+    );
+    assert!(
+        th_tp.path.threads[0].start_in_air,
+        "TH1 start_in_air after facing"
+    );
 }
 
 #[test]
@@ -330,12 +506,22 @@ fn g76_refuses_legacy_stream_without_air_flag() {
     history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76"));
     let records = posting::stream_records(&world).expect("generated");
     let stream = cnc::serialize(&records);
-    assert!(stream.contains(" AIR 1\n"), "free-air stream carries AIR 1:\n{stream}");
-    let legacy = stream.replace(" AIR 1\n", "\n");
-    let out = engine::run_with(LATHE_CPS, &posting::machine_value(&world), &legacy, &posting::options_value(g76()))
-        .expect("runs");
     assert!(
-        out.warnings.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
+        stream.contains(" AIR 1\n"),
+        "free-air stream carries AIR 1:\n{stream}"
+    );
+    let legacy = stream.replace(" AIR 1\n", "\n");
+    let out = engine::run_with(
+        LATHE_CPS,
+        &posting::machine_value(&world),
+        &legacy,
+        &posting::options_value(g76()),
+    )
+    .expect("runs");
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("G76 threading cycle refused") && w.contains("above material")),
         "legacy stream without AIR 1 must refuse G76: {:?}",
         out.warnings
     );

@@ -9,7 +9,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{v_carve, VCarveParams};
+use camcraft_motion::machining2d::{VCarveParams, v_carve};
 
 const TOP: f64 = 0.0;
 
@@ -63,7 +63,13 @@ fn dist_to_outline(region: &Region, p: Point2) -> f64 {
 /// The height over the floor (mm) of the highest ridge in `region`, read
 /// from the cone swept along the path's moves on the floor plane, on a
 /// grid `pitch` apart. A ridge as high as the depth is a rib.
-fn highest_ridge(region: &Region, path: &Toolpath, p: &VCarveParams, depth: f64, pitch: f64) -> f64 {
+fn highest_ridge(
+    region: &Region,
+    path: &Toolpath,
+    p: &VCarveParams,
+    depth: f64,
+    pitch: f64,
+) -> f64 {
     const LEVEL: f64 = 1e-3;
     let tan_half = (p.angle_deg.to_radians() * 0.5).tan();
     let floor = p.top_z - depth;
@@ -75,7 +81,10 @@ fn highest_ridge(region: &Region, path: &Toolpath, p: &VCarveParams, depth: f64,
         .map(|m| (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)))
         .collect();
     let (lo, hi) = region.bounds().unwrap();
-    let (nx, ny) = (((hi.x - lo.x) / pitch) as i32, ((hi.y - lo.y) / pitch) as i32);
+    let (nx, ny) = (
+        ((hi.x - lo.x) / pitch) as i32,
+        ((hi.y - lo.y) / pitch) as i32,
+    );
     let mut worst = 0.0f64;
     for i in 0..=nx {
         for j in 0..=ny {
@@ -84,7 +93,10 @@ fn highest_ridge(region: &Region, path: &Toolpath, p: &VCarveParams, depth: f64,
             if !region.contains(q) || dist_to_outline(region, q) < depth * tan_half + 0.02 {
                 continue;
             }
-            let near = cuts.iter().map(|&(a, b)| dist_to_seg(q, a, b)).fold(f64::INFINITY, f64::min);
+            let near = cuts
+                .iter()
+                .map(|&(a, b)| dist_to_seg(q, a, b))
+                .fold(f64::INFINITY, f64::min);
             let ridge = (LEVEL + near / tan_half).min(depth);
             worst = worst.max(ridge);
         }
@@ -94,7 +106,14 @@ fn highest_ridge(region: &Region, path: &Toolpath, p: &VCarveParams, depth: f64,
 
 /// #8134: the issue's carving: a 90 degree cone 2 mm deep cuts 4 mm wide.
 fn flat(step: f64) -> VCarveParams {
-    VCarveParams { tool_diameter: 6.0, bottom_z: -2.0, stepdown: 5.0, flat_clear: true, flat_stepover: step, ..params() }
+    VCarveParams {
+        tool_diameter: 6.0,
+        bottom_z: -2.0,
+        stepdown: 5.0,
+        flat_clear: true,
+        flat_stepover: step,
+        ..params()
+    }
 }
 
 #[test]
@@ -102,32 +121,94 @@ fn a_floor_stepover_past_half_the_cone_is_refused_by_name() {
     let recess = rect(0.0, 0.0, 40.0, 30.0);
     for step in [1.991, 2.0, 5.0, 20.0] {
         let why = v_carve(&recess, &flat(step)).expect_err("ribs").to_string();
-        let want = format!("floor stepover {step:.3} mm leaves bands the tool cannot reach (at most 1.990 mm");
+        let want = format!(
+            "floor stepover {step:.3} mm leaves bands the tool cannot reach (at most 1.990 mm"
+        );
         assert!(why.contains(&want), "{why}");
         // Off, the value is not read.
-        assert!(v_carve(&recess, &VCarveParams { flat_clear: false, ..flat(step) }).is_ok(), "{step}");
+        assert!(
+            v_carve(
+                &recess,
+                &VCarveParams {
+                    flat_clear: false,
+                    ..flat(step)
+                }
+            )
+            .is_ok(),
+            "{step}"
+        );
     }
     // Shallower, the cone is narrower: the limit follows the depth, not
     // the tool. The final level sets it, not the stepdown.
-    let why = v_carve(&recess, &VCarveParams { bottom_z: -0.5, ..flat(1.0) }).expect_err("ribs").to_string();
-    assert!(why.contains("at most 0.490 mm") && why.contains("0.500 mm deep"), "{why}");
-    assert!(v_carve(&recess, &VCarveParams { stepdown: 0.5, ..flat(1.5) }).is_ok());
+    let why = v_carve(
+        &recess,
+        &VCarveParams {
+            bottom_z: -0.5,
+            ..flat(1.0)
+        },
+    )
+    .expect_err("ribs")
+    .to_string();
+    assert!(
+        why.contains("at most 0.490 mm") && why.contains("0.500 mm deep"),
+        "{why}"
+    );
+    assert!(
+        v_carve(
+            &recess,
+            &VCarveParams {
+                stepdown: 0.5,
+                ..flat(1.5)
+            }
+        )
+        .is_ok()
+    );
     // Too shallow for any stepover: the text names the way out, no 0 limit.
-    let why = v_carve(&recess, &VCarveParams { bottom_z: -0.015, ..flat(0.25) }).expect_err("no width").to_string();
-    assert!(why.contains("carve deeper") && !why.contains("at most"), "{why}");
+    let why = v_carve(
+        &recess,
+        &VCarveParams {
+            bottom_z: -0.015,
+            ..flat(0.25)
+        },
+    )
+    .expect_err("no width")
+    .to_string();
+    assert!(
+        why.contains("carve deeper") && !why.contains("at most"),
+        "{why}"
+    );
 }
 
 #[test]
 fn no_full_depth_rib_stands_at_the_named_limit_and_the_default_is_unchanged() {
     // Widths a ring apart and between, a concave L-shape and a triangle.
-    let mut shapes: Vec<Region> = [20.0, 21.1, 22.3, 23.9].iter().map(|w| rect(0.0, 0.0, 26.0, *w)).collect();
-    shapes.push(Region::new(vec![poly(&[(0.0, 0.0), (24.0, 0.0), (24.0, 13.0), (13.0, 13.0), (13.0, 26.0), (0.0, 26.0)])]).unwrap());
+    let mut shapes: Vec<Region> = [20.0, 21.1, 22.3, 23.9]
+        .iter()
+        .map(|w| rect(0.0, 0.0, 26.0, *w))
+        .collect();
+    shapes.push(
+        Region::new(vec![poly(&[
+            (0.0, 0.0),
+            (24.0, 0.0),
+            (24.0, 13.0),
+            (13.0, 13.0),
+            (13.0, 26.0),
+            (0.0, 26.0),
+        ])])
+        .unwrap(),
+    );
     shapes.push(Region::new(vec![poly(&[(0.0, 0.0), (30.0, 0.0), (15.0, 26.0)])]).unwrap());
     for region in &shapes {
         let path = v_carve(region, &flat(1.99)).expect("the named limit");
         let ridge = highest_ridge(region, &path, &flat(1.99), 2.0, 0.2);
         assert!(ridge < 2.0 - 1e-6, "a rib stands {ridge} mm high");
-        assert!(path.notes.iter().any(|n| n.contains("ridges up to 2.000 mm")), "{:?}", path.notes);
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains("ridges up to 2.000 mm")),
+            "{:?}",
+            path.notes
+        );
     }
     let recess = rect(0.0, 0.0, 40.0, 30.0);
     let path = v_carve(&recess, &flat(0.25)).expect("the default");
@@ -141,7 +222,11 @@ fn a_floor_too_narrow_for_a_rib_takes_any_stepover_and_says_so() {
     let region = rect(0.0, 0.0, 30.0, 7.9);
     let path = v_carve(&region, &flat(20.0)).expect("no rib can stand");
     assert!(highest_ridge(&region, &path, &flat(20.0), 2.0, 0.1) < 2.0);
-    assert!(path.notes.iter().any(|n| n.contains("laid no ring")), "{:?}", path.notes);
+    assert!(
+        path.notes.iter().any(|n| n.contains("laid no ring")),
+        "{:?}",
+        path.notes
+    );
     // A stroke with no floor at all has nothing to say.
     let path = v_carve(&rect(0.0, 0.0, 30.0, 3.0), &flat(20.0)).expect("no floor");
     assert!(path.notes.is_empty(), "{:?}", path.notes);

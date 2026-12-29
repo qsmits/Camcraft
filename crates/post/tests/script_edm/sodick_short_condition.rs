@@ -21,7 +21,7 @@
 use camcraft_post::cl::{ArcPlane, CompSide, MoveKind};
 use camcraft_post::post::cnc::{self, MoveRec, Record};
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const MARK21: &str = include_str!("../../../../assets/posts/sodick-wire.cps");
 const LN2W: &str = include_str!("../../../../assets/posts/sodick-ln2w.cps");
@@ -72,7 +72,10 @@ fn stream(rough: &str, skim: &str, offset: bool) -> Vec<Record> {
         if offset {
             r.push(comp(Some(CompSide::Right)));
         }
-        r.extend([mv(MoveKind::Feed, -25.0, 10.0), mv(MoveKind::Feed, -25.0, -10.0)]);
+        r.extend([
+            mv(MoveKind::Feed, -25.0, 10.0),
+            mv(MoveKind::Feed, -25.0, -10.0),
+        ]);
         if offset {
             r.push(comp(None));
         }
@@ -95,7 +98,10 @@ fn stream(rough: &str, skim: &str, offset: bool) -> Vec<Record> {
 /// The same machine with the condition rows `rows` (id, gap).
 fn machine_rows(rows: &[(&str, f64)]) -> Value {
     let mut m = machine();
-    m["edm"]["conditions"] = rows.iter().map(|(id, gap)| json!({"id": id, "gap": gap})).collect();
+    m["edm"]["conditions"] = rows
+        .iter()
+        .map(|(id, gap)| json!({"id": id, "gap": gap}))
+        .collect();
     m
 }
 
@@ -119,12 +125,19 @@ fn c_words(out: &engine::PostOutput) -> Vec<&str> {
 /// The program against its golden in `tests/golden/`; `WRITE_GOLDEN=1`
 /// writes it instead.
 fn golden(out: &engine::PostOutput, name: &str) {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&path, &out.program).expect("write the golden");
     }
     let want = std::fs::read_to_string(&path).unwrap_or_default();
-    assert_eq!(out.program.trim_end(), want.trim_end(), "{} differs", path.display());
+    assert_eq!(
+        out.program.trim_end(),
+        want.trim_end(),
+        "{} differs",
+        path.display()
+    );
 }
 
 /// #4358 done means: on the Mark 21 post `C1` posts as `C001` (and the
@@ -134,7 +147,11 @@ fn mark21_condition_c1_posts_as_c001() {
     let out = run(MARK21, &stream("C1", "C2", false));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(c_words(&out), ["C001", "C002"], "{}", out.program);
-    assert!(out.program.contains("(CONDITION C001 KERF GAP 0.020 MM"), "{}", out.program);
+    assert!(
+        out.program.contains("(CONDITION C001 KERF GAP 0.020 MM"),
+        "{}",
+        out.program
+    );
     golden(&out, "sodick_wire_short_condition.nc");
 }
 
@@ -146,7 +163,13 @@ fn ln2w_condition_c1_posts_as_c001_with_the_approach_pattern_note() {
     let out = run(LN2W, &stream("C1", "C2", true));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(c_words(&out), ["C001", "C002"], "{}", out.program);
-    assert!(out.program.lines().any(|l| l.starts_with('(') && l.contains("APPROACH PATTERN = 1")), "{}", out.program);
+    assert!(
+        out.program
+            .lines()
+            .any(|l| l.starts_with('(') && l.contains("APPROACH PATTERN = 1")),
+        "{}",
+        out.program
+    );
     golden(&out, "sodick_ln2w_short_condition.nc");
 }
 
@@ -167,9 +190,20 @@ fn other_condition_ids_are_still_refused_by_name() {
     for script in [MARK21, LN2W] {
         for bad in ["C", "C1000", "c1", "C01A", "C-1", "1"] {
             let out = run(script, &stream(bad, "C2", false));
-            assert!(out.warnings.iter().any(|w| w.contains("Punch1") && w.contains("is not a Sodick condition word")), "{bad:?}: {:?}", out.warnings);
+            assert!(
+                out.warnings
+                    .iter()
+                    .any(|w| w.contains("Punch1") && w.contains("is not a Sodick condition word")),
+                "{bad:?}: {:?}",
+                out.warnings
+            );
             let out = run(script, &stream("C1", bad, false));
-            assert!(out.warnings.iter().any(|w| w.contains("skim condition id") && w.contains("is not a Sodick condition word")), "skim {bad:?}: {:?}", out.warnings);
+            assert!(
+                out.warnings.iter().any(|w| w.contains("skim condition id")
+                    && w.contains("is not a Sodick condition word")),
+                "skim {bad:?}: {:?}",
+                out.warnings
+            );
         }
     }
 }
@@ -184,14 +218,19 @@ fn a_short_id_two_rows_pad_to_is_refused_by_name() {
     for script in [MARK21, LN2W] {
         let out = run_on(script, &m, &stream("C1", "C2", false));
         assert!(
-            out.warnings.iter().any(|w| w.contains("Punch1") && w.contains(r#"condition ids "C001" and "C1""#) && w.contains("all post as C001")),
+            out.warnings.iter().any(|w| w.contains("Punch1")
+                && w.contains(r#"condition ids "C001" and "C1""#)
+                && w.contains("all post as C001")),
             "cut: {:?}\n{}",
             out.warnings,
             out.program
         );
         let out = run_on(script, &m, &stream("C2", "C1", false));
         assert!(
-            out.warnings.iter().any(|w| w.contains(r#"skim condition ids "C001" and "C1""#) && w.contains("all post as C001")),
+            out.warnings
+                .iter()
+                .any(|w| w.contains(r#"skim condition ids "C001" and "C1""#)
+                    && w.contains("all post as C001")),
             "skim: {:?}\n{}",
             out.warnings,
             out.program
@@ -209,7 +248,11 @@ fn an_operation_on_the_word_itself_takes_its_own_row() {
         let out = run_on(script, &m, &stream("C001", "C2", false));
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         assert_eq!(c_words(&out), ["C001", "C002"], "{}", out.program);
-        assert!(out.program.contains("(CONDITION C001 KERF GAP 0.050 MM"), "{}", out.program);
+        assert!(
+            out.program.contains("(CONDITION C001 KERF GAP 0.050 MM"),
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -223,6 +266,10 @@ fn a_short_id_takes_the_one_row_its_word_names() {
         let out = run_on(script, &m, &stream("C1", "C2", false));
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         assert_eq!(c_words(&out), ["C001", "C002"], "{}", out.program);
-        assert!(out.program.contains("(CONDITION C001 KERF GAP 0.050 MM"), "{}", out.program);
+        assert!(
+            out.program.contains("(CONDITION C001 KERF GAP 0.050 MM"),
+            "{}",
+            out.program
+        );
     }
 }

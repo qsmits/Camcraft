@@ -21,7 +21,6 @@
 //! Provenance: our own page law over the egui_kittest AccessKit tree; no
 //! HSMWorks material involved.
 
-
 use super::fit_rule::assert_page_reachable;
 use super::structural::{at, at_where, painted};
 use super::*;
@@ -36,7 +35,13 @@ pub(super) fn page(t: UiTarget) -> H {
 
 /// `page` in a harness of the caller's size.
 fn page_in(mut h: H, t: UiTarget) -> H {
-    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     h.run_steps(2);
     crate::actions::target(&mut h.state_mut().state, t);
     h.run_steps(3);
@@ -55,10 +60,14 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
     let mut last: Option<(&str, f32)> = None;
     for a in anchors {
         let node = match *a {
-            "Delete" => h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").query_by_label(a),
+            "Delete" => h
+                .get_by_role_and_label(egui::accesskit::Role::Pane, "Properties")
+                .query_by_label(a),
             // The TextInput inherits this name but is deliberately next to Set,
             // one row below the caption. Only the caption anchors the layout.
-            "STEP facet budget (next import)" => h.query_by_role_and_label(egui::accesskit::Role::Label, a),
+            "STEP facet budget (next import)" => {
+                h.query_by_role_and_label(egui::accesskit::Role::Label, a)
+            }
             // A property row names its control by the row's label (#1119),
             // so one row can match both the label and the control; either
             // copy reports the row's place.
@@ -77,7 +86,11 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
             "{page} page: {a:?} {r:?} starts above the Properties leaf {leaf:?}"
         );
         if let Some((prev, y)) = last {
-            assert!(r.top() > y, "{page} page: {a:?} (top {}) must be under {prev:?} (top {y})", r.top());
+            assert!(
+                r.top() > y,
+                "{page} page: {a:?} (top {}) must be under {prev:?} (top {y})",
+                r.top()
+            );
         }
         last = Some((a, r.top()));
     }
@@ -91,15 +104,38 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
-        assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
+    for t in [
+        "Setup",
+        "Tools",
+        "Face",
+        "Drill",
+        "3D Pocket",
+        "Probe",
+        panes::GENERATE_NAME,
+        "Simulate",
+        "Post",
+    ] {
+        assert!(
+            h.get_by_role_and_label(egui::accesskit::Role::Button, t)
+                .rect()
+                .top()
+                < tab_y,
+            "shell: ribbon {t:?} above the dock tabs"
+        );
     }
     // #5229 (revD): the view has no tab title; its room starts right of
     // the Browser card.
     let (b, p) = (at(&texts, "Browser"), at(&texts, "Properties"));
-    let view = h.state().dock.rect_of(&Tab::Viewport).expect("the view's room");
+    let view = h
+        .state()
+        .dock
+        .rect_of(&Tab::Viewport)
+        .expect("the view's room");
     let v = view.left_top();
-    assert!(b.x < v.x && v.x < p.x, "shell: order must be Browser | Viewport | Properties");
+    assert!(
+        b.x < v.x && v.x < p.x,
+        "shell: order must be Browser | Viewport | Properties"
+    );
     // #6191: the "card titles share a row within 1 px" pin left (pixel only).
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
@@ -108,24 +144,47 @@ pub(super) fn assert_shell_layout(h: &H) {
         at_where(&texts, row, in_browser);
     }
     assert!(
-        texts.iter().any(|(t, q)| t.starts_with("Contour1") && in_browser(*q)),
+        texts
+            .iter()
+            .any(|(t, q)| t.starts_with("Contour1") && in_browser(*q)),
         "shell: the seed's operation row is in the browser"
     );
     let caption = at(&texts, "G54 \u{b7} Top front right");
-    assert!(caption.x > v.x && caption.x < p.x, "shell: the view compass's caption belongs to the viewport");
-    assert!(h.get_by_label("Operation: Contour1").rect().min.x > v.x, "shell: the page is the right leaf");
+    assert!(
+        caption.x > v.x && caption.x < p.x,
+        "shell: the view compass's caption belongs to the viewport"
+    );
+    assert!(
+        h.get_by_label("Operation: Contour1").rect().min.x > v.x,
+        "shell: the page is the right leaf"
+    );
     // The status strip is the lowest painted row (Debug info door, units chip);
     // #5955: the status is a kit toast over the view, found by its start.
     let status = h.state().state.status.clone();
-    let s = texts.iter().find(|(t, _)| t.starts_with(&status.chars().take(40).collect::<String>())).map(|(_, p)| *p).expect("the status toast is painted");
+    let s = texts
+        .iter()
+        .find(|(t, _)| t.starts_with(&status.chars().take(40).collect::<String>()))
+        .map(|(_, p)| *p)
+        .expect("the status toast is painted");
     let props = super::layout::leaf_rect(&h.state().dock, &Tab::Properties);
-    let Some(props) = props else { panic!("shell: the Properties leaf is not laid out") };
-    assert!(view.contains(s) && s.y < props.bottom(), "shell: the status toast {s:?} lies over the view {view:?}");
+    let Some(props) = props else {
+        panic!("shell: the Properties leaf is not laid out")
+    };
+    assert!(
+        view.contains(s) && s.y < props.bottom(),
+        "shell: the status toast {s:?} lies over the view {view:?}"
+    );
     let door = h.get_by_label("Debug info").rect();
-    assert!(door.top() >= props.bottom() - 1.0, "shell: Debug info {door:?} is on the status strip");
+    assert!(
+        door.top() >= props.bottom() - 1.0,
+        "shell: Debug info {door:?} is on the status strip"
+    );
     // #5233: the units chip is on the strip.
     let units = at(&texts, h.state().state.units().suffix());
-    assert!(units.y >= props.bottom() - 1.0, "shell: the units chip {units:?} is on the status strip");
+    assert!(
+        units.y >= props.bottom() - 1.0,
+        "shell: the units chip {units:?} is on the status strip"
+    );
     super::issues_card::assert_issues_pill_layout(h);
 }
 
@@ -137,7 +196,6 @@ fn layout_shell() {
     assert_shell_layout(&h);
 }
 
-
 #[test]
 fn layout_page_viewport() {
     let mut h = shell_harness();
@@ -148,20 +206,35 @@ fn layout_page_viewport() {
     let move_choice = h.get_by_label("Move value").rect();
     let turn_choice = h.get_by_label("Rotate value").rect();
     let field = h.get_by_label("Move distance").rect();
-    assert!(pane.contains(move_choice.min) && pane.contains(turn_choice.max), "value selectors fit inside the viewport");
-    assert!(move_choice.bottom() <= field.top(), "the editor sits below the value selectors");
-    assert!(field.bottom() <= hud(h.state()).nav_rect(viewport_hud::Nav::Display).top(), "the editor clears the icon bar");
+    assert!(
+        pane.contains(move_choice.min) && pane.contains(turn_choice.max),
+        "value selectors fit inside the viewport"
+    );
+    assert!(
+        move_choice.bottom() <= field.top(),
+        "the editor sits below the value selectors"
+    );
+    assert!(
+        field.bottom() <= hud(h.state()).nav_rect(viewport_hud::Nav::Display).top(),
+        "the editor clears the icon bar"
+    );
     h.get_by_label("Rotate value").click();
     h.run();
     let angle = h.get_by_label("Rotate angle").rect();
-    assert!(pane.contains(angle.min) && pane.contains(angle.max), "the angle editor fits inside the viewport");
+    assert!(
+        pane.contains(angle.min) && pane.contains(angle.max),
+        "the angle editor fits inside the viewport"
+    );
 }
 
 #[test]
 fn layout_shell_light() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
+    theme_set(
+        &mut h.state_mut().state.session_prefs,
+        &ThemeRef::Named("light".to_owned()),
+    );
     h.run_steps(3);
     let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_shell_layout(&h)));
     theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
@@ -178,9 +251,29 @@ fn layout_page_stock() {
     assert_page_layout(
         &h,
         "Stock",
-        &["Size", "Add sides", "Add top", "Add bottom", "Workpiece material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
+        &[
+            "Size",
+            "Add sides",
+            "Add top",
+            "Add bottom",
+            "Workpiece material",
+            "Position and rotation",
+            "Profiles",
+            "Add text…",
+            "Quick op",
+            "Add quick op",
+        ],
     );
-    assert_page_reachable(&mut h, "Stock", &["Position and rotation", "Delete stock", "Add text…", "Add quick op"]);
+    assert_page_reachable(
+        &mut h,
+        "Stock",
+        &[
+            "Position and rotation",
+            "Delete stock",
+            "Add text…",
+            "Add quick op",
+        ],
+    );
 }
 
 #[test]
@@ -190,18 +283,58 @@ fn layout_page_wcs() {
     // taller; at 720 px the compass's bottom row scrolls under the footer.
     // #6191: that is allowed; the page is laid out at 1280 x 720.
     let mut h = page(UiTarget::Wcs);
-    for label in ["Pick origin", "Pick X axis", "Pick Y axis", "Pick Z axis", "Clear"] {
-        assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
+    for label in [
+        "Pick origin",
+        "Pick X axis",
+        "Pick Y axis",
+        "Pick Z axis",
+        "Clear",
+    ] {
+        assert!(
+            h.query_by_label(label).is_some(),
+            "WCS feature table has {label}"
+        );
     }
-    assert_page_layout(&h, "WCS", &["Work offset", "Probe work offset", "Bottom", "Pick markers in viewport", "NW", "SW", "Turn X+", "Turn X-", "Level"]);
-    assert_page_reachable(&mut h, "WCS", &["X origin", "Pick origin", "SW", "Probe work offset"]);
+    assert_page_layout(
+        &h,
+        "WCS",
+        &[
+            "Work offset",
+            "Probe work offset",
+            "Bottom",
+            "Pick markers in viewport",
+            "NW",
+            "SW",
+            "Turn X+",
+            "Turn X-",
+            "Level",
+        ],
+    );
+    assert_page_reachable(
+        &mut h,
+        "WCS",
+        &["X origin", "Pick origin", "SW", "Probe work offset"],
+    );
 }
 
 #[test]
 fn layout_page_model() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Model("Block".into()));
-    assert_page_layout(&h, "Model", &["Model: Block", "Size", "Turn X+", "Turn Y-", "Turn Z+", "Apply", "Import detail", "Mesh repair"]);
+    assert_page_layout(
+        &h,
+        "Model",
+        &[
+            "Model: Block",
+            "Size",
+            "Turn X+",
+            "Turn Y-",
+            "Turn Z+",
+            "Apply",
+            "Import detail",
+            "Mesh repair",
+        ],
+    );
     assert_page_reachable(&mut h, "Model", &["Apply", "Mesh repair"]);
     h.get_by_label("Import detail").click();
     h.run_steps(3);
@@ -217,10 +350,12 @@ fn layout_page_model_group_narrow() {
     h.state_mut()
         .state
         .pending
-        .push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create {
-            label: Some("Assembly".into()),
-            members: vec!["Block".into()],
-        }));
+        .push_back(CommandKind::ModelGroup(
+            crate::state::ModelGroupAction::Create {
+                label: Some("Assembly".into()),
+                members: vec!["Block".into()],
+            },
+        ));
     h.run_steps(5);
     assert_page_layout(
         &h,
@@ -234,7 +369,11 @@ fn layout_page_model_group_narrow() {
             "Delete group (keep models)",
         ],
     );
-    assert_page_reachable(&mut h, "Model Group", &["Rename group", "Add models…", "Delete group (keep models)"]);
+    assert_page_reachable(
+        &mut h,
+        "Model Group",
+        &["Rename group", "Add models…", "Delete group (keep models)"],
+    );
 }
 
 #[test]
@@ -247,16 +386,42 @@ fn layout_page_tool() {
     assert_page_layout(
         &h,
         "Tool",
-        &["Tool: EM-0600-4FL", crate::egui_app::tool_summary::EDIT_IN_LIBRARY, "Type", "Diameter", "Corner radius", "Flute length", "Holder"],
+        &[
+            "Tool: EM-0600-4FL",
+            crate::egui_app::tool_summary::EDIT_IN_LIBRARY,
+            "Type",
+            "Diameter",
+            "Corner radius",
+            "Flute length",
+            "Holder",
+        ],
     );
     // The door row wraps in a narrow pane, above the first summary row.
-    let door = h.get_by_label(crate::egui_app::tool_summary::EDIT_IN_LIBRARY).rect();
-    let first = h.query_all_by_label("Type").next().map_or(f32::MAX, |n| n.rect().top());
+    let door = h
+        .get_by_label(crate::egui_app::tool_summary::EDIT_IN_LIBRARY)
+        .rect();
+    let first = h
+        .query_all_by_label("Type")
+        .next()
+        .map_or(f32::MAX, |n| n.rect().top());
     for b in ["Edit tool shape", "Delete"] {
-        let r = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label(b).rect();
-        assert!(r.top() >= door.top() - 1.0 && r.bottom() <= first + 1.0, "{b:?} {r:?} stands in the door row {door:?}");
+        let r = h
+            .get_by_role_and_label(egui::accesskit::Role::Pane, "Properties")
+            .get_by_label(b)
+            .rect();
+        assert!(
+            r.top() >= door.top() - 1.0 && r.bottom() <= first + 1.0,
+            "{b:?} {r:?} stands in the door row {door:?}"
+        );
     }
-    assert_page_reachable(&mut h, "Tool", &[crate::egui_app::tool_summary::EDIT_IN_LIBRARY, "Edit tool shape"]);
+    assert_page_reachable(
+        &mut h,
+        "Tool",
+        &[
+            crate::egui_app::tool_summary::EDIT_IN_LIBRARY,
+            "Edit tool shape",
+        ],
+    );
 }
 
 /// #2007 / #2397: the tool page's Profile tab moved into the tool shape
@@ -270,12 +435,24 @@ fn layout_page_operation() {
     // #5502: the plan-B page, every group folded; Delete lives in the
     // more-menu now.
     let tab = h.state().state.op_tab;
-    h.state_mut().state.op_groups.fold_all(camcraft_app::operation::OpType::Contour, tab);
+    h.state_mut()
+        .state
+        .op_groups
+        .fold_all(camcraft_app::operation::OpType::Contour, tab);
     h.run_steps(2);
     assert_page_layout(
         &h,
         "Operation",
-        &["Operation: Contour1", "Tool group", "Geometry", "Heights", "Passes", "Entry and exit", "Accuracy and output", "Generate"],
+        &[
+            "Operation: Contour1",
+            "Tool group",
+            "Geometry",
+            "Heights",
+            "Passes",
+            "Entry and exit",
+            "Accuracy and output",
+            "Generate",
+        ],
     );
     assert_page_reachable(&mut h, "Operation", &["Generate"]);
 }
@@ -291,16 +468,32 @@ fn layout_page_home() {
     let mut h = shell_harness();
     h.state_mut().state.recent = Default::default();
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::Button, super::super::home::HOME).click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, super::super::home::HOME)
+        .click();
     h.run_steps(2);
-    let band = h.get_by_role_and_label(egui::accesskit::Role::Button, "Donate").rect();
+    let band = h
+        .get_by_role_and_label(egui::accesskit::Role::Button, "Donate")
+        .rect();
     let screen = h.ctx.content_rect();
     let mut last: Option<(&str, f32)> = None;
     for a in [TITLE, OPEN] {
-        let r = h.query_all_by_label(a).next().unwrap_or_else(|| panic!("home page: no widget labelled {a:?}")).rect();
-        assert!(r.top() > band.bottom(), "home page: {a:?} {r:?} is below the top band");
-        assert!(r.bottom() < screen.bottom(), "home page: {a:?} {r:?} is on the screen");
-        assert!(r.left() < screen.center().x, "home page: {a:?} {r:?} starts in the left half");
+        let r = h
+            .query_all_by_label(a)
+            .next()
+            .unwrap_or_else(|| panic!("home page: no widget labelled {a:?}"))
+            .rect();
+        assert!(
+            r.top() > band.bottom(),
+            "home page: {a:?} {r:?} is below the top band"
+        );
+        assert!(
+            r.bottom() < screen.bottom(),
+            "home page: {a:?} {r:?} is on the screen"
+        );
+        assert!(
+            r.left() < screen.center().x,
+            "home page: {a:?} {r:?} starts in the left half"
+        );
         if let Some((prev, y)) = last {
             assert!(r.top() >= y, "home page: {a:?} is not below {prev:?}");
         }
@@ -314,12 +507,22 @@ fn layout_window_debug_info() {
     let mut h = shell_harness();
     h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::ToggleDebugInfo);
     h.run_steps(3);
-    assert!(h.state().state.debug_info_open, "Debug info panel: not open");
+    assert!(
+        h.state().state.debug_info_open,
+        "Debug info panel: not open"
+    );
     let screen = h.ctx.content_rect();
-    let leaf = super::layout::leaf_rect(&h.state().dock, &Tab::DebugInfo).expect("Debug info panel: not docked");
-    assert!(screen.contains_rect(leaf), "Debug info panel: leaf {leaf:?} leaves the screen {screen:?}");
+    let leaf = super::layout::leaf_rect(&h.state().dock, &Tab::DebugInfo)
+        .expect("Debug info panel: not docked");
+    assert!(
+        screen.contains_rect(leaf),
+        "Debug info panel: leaf {leaf:?} leaves the screen {screen:?}"
+    );
     let copy = h.get_by_label("Copy").rect();
-    assert!(leaf.contains_rect(copy), "Debug info panel: Copy {copy:?} leaves its leaf {leaf:?}");
+    assert!(
+        leaf.contains_rect(copy),
+        "Debug info panel: Copy {copy:?} leaves its leaf {leaf:?}"
+    );
 }
 
 /// The Workholding group with one selected model: the menu of its button offers
@@ -330,15 +533,22 @@ fn layout_page_setup_fixtures_mark() {
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures));
     {
         let st = &mut h.state_mut().state;
-        st.pending.push_back(CommandKind::Select(Some("Block".into())));
+        st.pending
+            .push_back(CommandKind::Select(Some("Block".into())));
         st.drain_actions();
     }
     h.run_steps(2);
     assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
     h.get_by_label("Add workholding").click();
     h.run_steps(3);
-    let (mark, plate) = (h.get_by_label("Mark Block as fixture").rect(), h.get_by_label("Add fixture plate…").rect());
-    assert!(mark.top() > plate.bottom(), "Mark under the adds: {mark:?} vs {plate:?}");
+    let (mark, plate) = (
+        h.get_by_label("Mark Block as fixture").rect(),
+        h.get_by_label("Add fixture plate…").rect(),
+    );
+    assert!(
+        mark.top() > plate.bottom(),
+        "Mark under the adds: {mark:?} vs {plate:?}"
+    );
 }
 
 /// The G-code viewer window: inside the screen, a line wider than the
@@ -373,7 +583,10 @@ fn layout_window_gcode_wrap_and_trace() {
             .expect("G-code window: not open")
     };
     let before = gcode_rect(&h);
-    assert!(screen.contains_rect(before), "G-code window: {before:?} leaves the screen {screen:?}");
+    assert!(
+        screen.contains_rect(before),
+        "G-code window: {before:?} leaves the screen {screen:?}"
+    );
     let wide = h.get_by_label(lines[3]).rect();
     let short = h.get_by_label(lines[2]).rect();
     assert!(
@@ -387,11 +600,17 @@ fn layout_window_gcode_wrap_and_trace() {
     h.get_by_label("trace").click();
     h.run_steps(5);
     let after = gcode_rect(&h);
-    assert!(screen.contains_rect(after), "G-code window went {before:?} -> {after:?} off the screen when trace was ticked");
+    assert!(
+        screen.contains_rect(after),
+        "G-code window went {before:?} -> {after:?} off the screen when trace was ticked"
+    );
     super::fit_rule::assert_reachable(&mut h, "G-code window (trace on)", after, &["trace"]);
     h.get_by_label("trace").click();
     h.run_steps(5);
     let back = gcode_rect(&h);
-    assert!(screen.contains_rect(back), "G-code window went {before:?} -> {back:?} off the screen when trace was cleared");
+    assert!(
+        screen.contains_rect(back),
+        "G-code window went {before:?} -> {back:?} off the screen when trace was cleared"
+    );
     super::fit_rule::assert_reachable(&mut h, "G-code window (trace off)", back, &["trace"]);
 }

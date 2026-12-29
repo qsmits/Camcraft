@@ -43,10 +43,10 @@ use crate::geometry::{Point3, Triangle};
 use crate::turning::profile::Frame;
 use crate::verify::{FixturePart, Warning};
 
+use super::OpParams;
 use super::kinds::Section;
 use super::turning_holder::sided_pieces;
 use super::turning_rapids::SignedMeridian;
-use super::OpParams;
 
 /// The start of the note a bodied turning op carries when the setup
 /// holds a fixture the holder law cannot read.
@@ -77,12 +77,23 @@ impl Steel {
 /// The path with the unread-steel note, once: a turning op whose tool
 /// carries a lathe body, in a setup holding fixtures (`unread`, by
 /// name) no box could be read for.
-pub(super) fn noted(mut path: Toolpath, params: &OpParams, has_body: bool, unread: &[String]) -> Toolpath {
+pub(super) fn noted(
+    mut path: Toolpath,
+    params: &OpParams,
+    has_body: bool,
+    unread: &[String],
+) -> Toolpath {
     if !has_body || unread.is_empty() || params.kind().info().section != Section::Turning {
         return path;
     }
-    let names = unread.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
-    let n = format!("{STEEL_UNREAD_NOTE} {names} - it has no geometry the law can read, so a strike on it would pass unseen");
+    let names = unread
+        .iter()
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let n = format!(
+        "{STEEL_UNREAD_NOTE} {names} - it has no geometry the law can read, so a strike on it would pass unseen"
+    );
     if !path.notes.contains(&n) {
         path.notes.push(n);
     }
@@ -103,31 +114,59 @@ pub(crate) fn steel_hits(
     (turning, fixed): (&[FixtureBox], &[FixtureBox]),
     margin: f64,
 ) -> Result<Vec<Warning>, String> {
-    if params.kind().info().section != Section::Turning || (turning.is_empty() && fixed.is_empty()) {
+    if params.kind().info().section != Section::Turning || (turning.is_empty() && fixed.is_empty())
+    {
         return Ok(Vec::new());
     }
-    let unjudged = |why: String| format!("the lathe holder body cannot be judged against the fixtures: {why}");
-    let frame = Frame::about(part).map_err(|e| unjudged(format!("no spindle fits the part ({e})")))?;
+    let unjudged =
+        |why: String| format!("the lathe holder body cannot be judged against the fixtures: {why}");
+    let frame =
+        Frame::about(part).map_err(|e| unjudged(format!("no spindle fits the part ({e})")))?;
     let sm = SignedMeridian::of(&frame, path);
     // #1102: the holder's side; every radius below is read along the
     // holder's own +x (the path's signed radial times `side`).
     let (side, pieces) = sided_pieces(&sm, path, super::Z_TOL).map_err(unjudged)?;
-    let m = if margin.is_finite() { margin.max(0.0) } else { 0.0 };
+    let m = if margin.is_finite() {
+        margin.max(0.0)
+    } else {
+        0.0
+    };
     let mut steel = Vec::with_capacity(turning.len() + fixed.len());
-    for (b, turns) in turning.iter().map(|b| (b, true)).chain(fixed.iter().map(|b| (b, false))) {
-        steel.push(read(&sm, b, turns, m, side).ok_or_else(|| unjudged("a fixture box is not finite".into()))?);
+    for (b, turns) in turning
+        .iter()
+        .map(|b| (b, true))
+        .chain(fixed.iter().map(|b| (b, false)))
+    {
+        steel.push(
+            read(&sm, b, turns, m, side)
+                .ok_or_else(|| unjudged("a fixture box is not finite".into()))?,
+        );
     }
     let spans = body.spans();
     let mut out = Vec::new();
     for (i, pieces) in pieces.iter().enumerate() {
-        let pieces = pieces.iter().map(|&((ps, px), (qs, qx))| ((ps, side * px), (qs, side * qx)));
-        let struck = pieces.filter(|&(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite())).any(|(p, q)| {
-            // Only steel the body's whole length can reach along this piece.
-            let (lo, hi) = (p.0.min(q.0) + body.z_lo(), p.0.max(q.0) + body.z_hi());
-            steel.iter().filter(|st| st.stations().1 >= lo && st.stations().0 <= hi).any(|st| spans.iter().any(|&(z0, z1, reach)| meets(p, q, z0, z1, &reach, st)))
-        });
+        let pieces = pieces
+            .iter()
+            .map(|&((ps, px), (qs, qx))| ((ps, side * px), (qs, side * qx)));
+        let struck = pieces
+            .filter(|&(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite()))
+            .any(|(p, q)| {
+                // Only steel the body's whole length can reach along this piece.
+                let (lo, hi) = (p.0.min(q.0) + body.z_lo(), p.0.max(q.0) + body.z_hi());
+                steel
+                    .iter()
+                    .filter(|st| st.stations().1 >= lo && st.stations().0 <= hi)
+                    .any(|st| {
+                        spans
+                            .iter()
+                            .any(|&(z0, z1, reach)| meets(p, q, z0, z1, &reach, st))
+                    })
+            });
         if struck {
-            out.push(Warning::FixtureHit { at: i, fixture_part: FixturePart::Holder });
+            out.push(Warning::FixtureHit {
+                at: i,
+                fixture_part: FixturePart::Holder,
+            });
         }
     }
     Ok(out)
@@ -143,24 +182,43 @@ pub(crate) fn lathe_steel_hits(
     body: &LatheClearance,
     steel: (&[FixtureBox], &[FixtureBox]),
 ) -> Result<Vec<Warning>, String> {
-    if op.params.kind().info().section != Section::Turning || (steel.0.is_empty() && steel.1.is_empty()) {
+    if op.params.kind().info().section != Section::Turning
+        || (steel.0.is_empty() && steel.1.is_empty())
+    {
         return Ok(Vec::new());
     }
     let part = super::material_of(world, op.setup.as_deref(), &op.src)
         .map_err(|e| format!("the lathe holder body cannot be judged against the fixtures: {e}"))?;
-    steel_hits(&op.params, path, &part.facets, body, steel, super::GOUGE_TOL)
+    steel_hits(
+        &op.params,
+        path,
+        &part.facets,
+        body,
+        steel,
+        super::GOUGE_TOL,
+    )
 }
 
 /// A fixture box in the meridian frame on the holder's `side` (its
 /// radial along the holder's +x), grown by `m`; `None` when it holds a
 /// non-finite number.
-pub(super) fn read(sm: &SignedMeridian, b: &FixtureBox, turns: bool, m: f64, side: f64) -> Option<Steel> {
+pub(super) fn read(
+    sm: &SignedMeridian,
+    b: &FixtureBox,
+    turns: bool,
+    m: f64,
+    side: f64,
+) -> Option<Steel> {
     let (lo, hi) = (b.min, b.max);
     let mut s = (f64::INFINITY, f64::NEG_INFINITY);
     let (mut u, mut v) = (s, s);
     let mut far = 0.0f64;
     for k in 0..8 {
-        let q = Point3::new(if k & 1 == 0 { lo.x } else { hi.x }, if k & 2 == 0 { lo.y } else { hi.y }, if k & 4 == 0 { lo.z } else { hi.z });
+        let q = Point3::new(
+            if k & 1 == 0 { lo.x } else { hi.x },
+            if k & 2 == 0 { lo.y } else { hi.y },
+            if k & 4 == 0 { lo.z } else { hi.z },
+        );
         let (cs, cu, cv) = sm.suv(q);
         let cu = side * cu;
         if !(cs.is_finite() && cu.is_finite() && cv.is_finite()) {
@@ -175,16 +233,30 @@ pub(super) fn read(sm: &SignedMeridian, b: &FixtureBox, turns: bool, m: f64, sid
     Some(if turns {
         // The nearest reach of the corners' frame box: 0 on an axis it holds.
         let near = (u.0.max(-u.1).max(0.0)).hypot(v.0.max(-v.1).max(0.0));
-        Steel::Revolved { s: grow(s), r: ((near - m).max(0.0), far + m) }
+        Steel::Revolved {
+            s: grow(s),
+            r: ((near - m).max(0.0), far + m),
+        }
     } else {
-        Steel::Standing { s: grow(s), u: grow(u), v: grow(v) }
+        Steel::Standing {
+            s: grow(s),
+            u: grow(u),
+            v: grow(v),
+        }
     })
 }
 
 /// Does the body band `[z0, z1]` (tip-relative stations) with spans
 /// `reach` meet `steel` while the tip runs straight from `p` to `q`
 /// (station, signed radius)?
-pub(super) fn meets(p: (f64, f64), q: (f64, f64), z0: f64, z1: f64, reach: &Reach, steel: &Steel) -> bool {
+pub(super) fn meets(
+    p: (f64, f64),
+    q: (f64, f64),
+    z0: f64,
+    z1: f64,
+    reach: &Reach,
+    steel: &Steel,
+) -> bool {
     let (ds, dx) = (q.0 - p.0, q.1 - p.1);
     // The tip's radius X with X + x_lo < hi and X + x_hi > lo.
     let radial = |lo: f64, hi: f64| along(p.1, dx, lo - reach.x_hi, hi - reach.x_lo);
@@ -196,14 +268,18 @@ pub(super) fn meets(p: (f64, f64), q: (f64, f64), z0: f64, z1: f64, reach: &Reac
             meet(along(p.0, ds, s.0 - z1, s.1 - z0), radial(u.0, u.1)).is_some()
         }
         Steel::Revolved { s, r } => {
-            let Some(at) = along(p.0, ds, s.0 - z1, s.1 - z0) else { return false };
+            let Some(at) = along(p.0, ds, s.0 - z1, s.1 - z0) else {
+                return false;
+            };
             // Nearest point of the band inside the envelope's skin: the
             // radial span meets (-R, R), R the skin less the band's |y|.
             if reach.y_lo >= r.1 {
                 return false;
             }
             let big = (r.1 * r.1 - reach.y_lo * reach.y_lo).sqrt();
-            let Some(at) = meet(Some(at), radial(-big, big)) else { return false };
+            let Some(at) = meet(Some(at), radial(-big, big)) else {
+                return false;
+            };
             // Farthest point beyond the envelope's bore: |x| past Q.
             if r.0 <= reach.y_hi {
                 return true;

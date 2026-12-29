@@ -40,7 +40,11 @@ impl State {
     /// a missing file.
     #[must_use]
     pub fn recent_entries(&self, kind: RecentKind) -> Vec<RecentEntry> {
-        self.recent.list(kind).iter().map(|p| RecentEntry::of(p)).collect()
+        self.recent
+            .list(kind)
+            .iter()
+            .map(|p| RecentEntry::of(p))
+            .collect()
     }
 
     /// Note a successful open / import / save. A failed write is
@@ -69,7 +73,9 @@ impl State {
         }
         self.clear_reason("Open");
         match kind {
-            RecentKind::Project => { self.open_project_path(path); }
+            RecentKind::Project => {
+                self.open_project_path(path);
+            }
             RecentKind::Model => self.import_path(path),
         }
     }
@@ -83,7 +89,9 @@ impl State {
     }
 
     fn persist_recent(&self) {
-        let Some(path) = &self.recent_store else { return };
+        let Some(path) = &self.recent_store else {
+            return;
+        };
         // The refusal is logged where it happens (app::recent::save);
         // the lists in memory stay right for this session either way.
         let _ = recent::save(path, &self.recent);

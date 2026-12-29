@@ -14,14 +14,20 @@ use camcraft_pathkernel::guide::{GuideChoice, GuidePlanner, GuideSet};
 use camcraft_pathkernel::region::{KernelRegion, MaterialSide};
 use camcraft_pathkernel::{Point2, Refusal, Verdict};
 
-use super::kit::{GUIDE_TOL, Law, LawVerdict, MATCH_TOL, Measure, assert_broken, assert_held, judge, permuted, planar, set_gap};
+use super::kit::{
+    GUIDE_TOL, Law, LawVerdict, MATCH_TOL, Measure, assert_broken, assert_held, judge, permuted,
+    planar, set_gap,
+};
 use super::standins::{RingGuide, loop_curve, rings, rings_choice, square_region};
 
 type GuideResult = Result<Verdict<GuideSet>, Refusal>;
 
 /// The curves of a guide result (none for a refusal).
 fn curves(r: &GuideResult) -> Option<Vec<&camcraft_pathkernel::guide::Curve>> {
-    r.as_ref().ok().and_then(Verdict::out).map(|g| g.curves().iter().collect())
+    r.as_ref()
+        .ok()
+        .and_then(Verdict::out)
+        .map(|g| g.curves().iter().collect())
 }
 
 fn refusal(r: &GuideResult) -> Option<&Refusal> {
@@ -41,32 +47,68 @@ fn gap(a: &[&camcraft_pathkernel::guide::Curve], b: &GuideResult, what: &str) ->
         }
         None => {
             let why = refusal(b).map_or("no output", Refusal::reason);
-            Measure::new(f64::INFINITY, MATCH_TOL, format!("{what}: a refusal against curves ({why})"), None)
+            Measure::new(
+                f64::INFINITY,
+                MATCH_TOL,
+                format!("{what}: a refusal against curves ({why})"),
+                None,
+            )
         }
     }
 }
 
 /// L1 over `guide` on `region` with `choice`; `others` are the guide
 /// planners of other kinds that share the choice.
-pub fn check_l1(guide: &dyn GuidePlanner, region: &KernelRegion, choice: &GuideChoice, others: &[&dyn GuidePlanner]) -> LawVerdict {
+pub fn check_l1(
+    guide: &dyn GuidePlanner,
+    region: &KernelRegion,
+    choice: &GuideChoice,
+    others: &[&dyn GuidePlanner],
+) -> LawVerdict {
     let first = guide.guide(region, choice, GUIDE_TOL);
     let Some(base) = curves(&first) else {
         return match refusal(&first) {
             Some(e) => judge(Law::L1, vec![Measure::refusal("the first call", e)]),
-            None => judge(Law::L1, vec![Measure::unread("the first call", super::kit::NO_OUTPUT)]),
+            None => judge(
+                Law::L1,
+                vec![Measure::unread("the first call", super::kit::NO_OUTPUT)],
+            ),
         };
     };
     if base.is_empty() {
-        return judge(Law::L1, vec![Measure::unread("the first call", "the guide gave no curves")]);
+        return judge(
+            Law::L1,
+            vec![Measure::unread(
+                "the first call",
+                "the guide gave no curves",
+            )],
+        );
     }
     let base = &base;
-    let mut m = vec![gap(base, &guide.guide(region, choice, GUIDE_TOL), "a second call")];
+    let mut m = vec![gap(
+        base,
+        &guide.guide(region, choice, GUIDE_TOL),
+        "a second call",
+    )];
     match planar(region).and_then(permuted) {
-        Ok(turned) => m.push(gap(base, &guide.guide(&turned, choice, GUIDE_TOL), "the loops permuted and restarted")),
-        Err(e) => m.push(Measure::new(f64::INFINITY, MATCH_TOL, format!("the permuted region: {}", e.reason()), None)),
+        Ok(turned) => m.push(gap(
+            base,
+            &guide.guide(&turned, choice, GUIDE_TOL),
+            "the loops permuted and restarted",
+        )),
+        Err(e) => m.push(Measure::new(
+            f64::INFINITY,
+            MATCH_TOL,
+            format!("the permuted region: {}", e.reason()),
+            None,
+        )),
     }
     for (i, o) in others.iter().enumerate() {
-        m.push(gap(base, &o.guide(region, choice, GUIDE_TOL), &format!("shared guide {i}")));
+        m.push(gap(
+            base,
+            &o.guide(region, choice, GUIDE_TOL),
+            &format!("shared guide {i}"),
+        ));
     }
     judge(Law::L1, m)
 }
@@ -78,7 +120,10 @@ impl GuidePlanner for Drifting {
     fn guide(&self, r: &KernelRegion, g: &GuideChoice, tol: f64) -> GuideResult {
         let n = self.0.get();
         self.0.set(n + 1);
-        RingGuide { extra: 0.01 * f64::from(n) }.guide(r, g, tol)
+        RingGuide {
+            extra: 0.01 * f64::from(n),
+        }
+        .guide(r, g, tol)
     }
 }
 
@@ -94,7 +139,10 @@ impl GuidePlanner for Seam {
             return RingGuide { extra: 0.0 }.guide(r, g, GUIDE_TOL);
         };
         let mut curves = rings(p.center(), rc.first_offset(), rc.stepover(), rc.count())?;
-        if let (Some(w), Some(first)) = (p.part_walls().first().and_then(|l| l.points().first()), curves.first().cloned()) {
+        if let (Some(w), Some(first)) = (
+            p.part_walls().first().and_then(|l| l.points().first()),
+            curves.first().cloned(),
+        ) {
             let seam = camcraft_pathkernel::Loop::new(
                 first
                     .pts()
@@ -130,7 +178,12 @@ fn l1_holds_for_a_pure_guide_and_a_shared_guide() {
 
 #[test]
 fn l1_breaks_for_a_guide_with_hidden_state() {
-    let v = check_l1(&Drifting(Cell::new(0)), &region(), &rings_choice().unwrap(), &[]);
+    let v = check_l1(
+        &Drifting(Cell::new(0)),
+        &region(),
+        &rings_choice().unwrap(),
+        &[],
+    );
     // Each later call drifts more: the third call (the permuted region) is the worst.
     assert_broken(&v, Law::L1, "curve");
     assert!(v.worst.value >= 0.01 - MATCH_TOL, "{v}");
@@ -144,6 +197,11 @@ fn l1_breaks_for_a_guide_that_reads_the_loop_start() {
 
 #[test]
 fn l1_breaks_when_two_kinds_with_one_guide_choice_differ() {
-    let v = check_l1(&RingGuide { extra: 0.0 }, &region(), &rings_choice().unwrap(), &[&RingGuide { extra: 0.05 }]);
+    let v = check_l1(
+        &RingGuide { extra: 0.0 },
+        &region(),
+        &rings_choice().unwrap(),
+        &[&RingGuide { extra: 0.05 }],
+    );
     assert_broken(&v, Law::L1, "shared guide 0");
 }

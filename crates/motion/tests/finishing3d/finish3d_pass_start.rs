@@ -12,8 +12,8 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{
-    contour, contour_from, flat, flat_from, reads_pass_start, waterline, Finish3DParams,
-    FinishPattern, GapLink,
+    Finish3DParams, FinishPattern, GapLink, contour, contour_from, flat, flat_from,
+    reads_pass_start, waterline,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::PassStart;
@@ -23,13 +23,34 @@ const TOP: f64 = 10.0;
 /// The 20 x 20 x 10 block, centred on the origin, outward normals.
 fn block() -> Vec<Triangle> {
     let q = |sx: f64, sy: f64, z: f64| Point3::new(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, TOP), q(1.0, -1.0, TOP), q(1.0, 1.0, TOP), q(-1.0, 1.0, TOP));
-    let quad = |p: [Point3; 4]| [Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
-    [quad([e, f, g, h]), quad([a, b, f, e]), quad([b, c, g, f]), quad([c, d, h, g]), quad([d, a, e, h])]
-        .into_iter()
-        .flatten()
-        .collect()
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, TOP),
+        q(1.0, -1.0, TOP),
+        q(1.0, 1.0, TOP),
+        q(-1.0, 1.0, TOP),
+    );
+    let quad = |p: [Point3; 4]| {
+        [
+            Triangle::new(p[0], p[1], p[2]),
+            Triangle::new(p[0], p[2], p[3]),
+        ]
+    };
+    [
+        quad([e, f, g, h]),
+        quad([a, b, f, e]),
+        quad([b, c, g, f]),
+        quad([c, d, h, g]),
+        quad([d, a, e, h]),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn params(pattern: FinishPattern) -> Finish3DParams {
@@ -102,7 +123,17 @@ fn cut_set(t: &Toolpath) -> Vec<[i64; 7]> {
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid)
         .filter(|m| !((m.to.x - m.from.x).hypot(m.to.y - m.from.y) < 1e-9 && m.to.z > m.from.z))
-        .map(|m| [k(m.from.x), k(m.from.y), k(m.from.z), k(m.to.x), k(m.to.y), k(m.to.z), m.kind as i64])
+        .map(|m| {
+            [
+                k(m.from.x),
+                k(m.from.y),
+                k(m.from.z),
+                k(m.to.x),
+                k(m.to.y),
+                k(m.to.z),
+                m.kind as i64,
+            ]
+        })
         .collect();
     v.sort_unstable();
     v
@@ -132,16 +163,42 @@ fn inside_cuts_the_innermost_offset_pass_first_on_contour_and_flat() {
         // tail (the flank rings) follows them. `cut_set` below proves
         // that the tail and every pass keep their moves.
         let (a, i, o) = (pass_order(&auto), pass_order(&inside), pass_order(&outside));
-        assert!(a.len() >= 4 && i.len() >= 4 && o.len() >= 4, "{pattern:?}: {a:?} {i:?} {o:?}");
-        assert_eq!(a[..4], [1000, 700, 400, 100], "{pattern:?}: Auto cuts outside-in: {a:?}");
-        assert_eq!(o[..4], [1000, 700, 400, 100], "{pattern:?}: Outside cuts outside-in: {o:?}");
-        assert_eq!(i[..4], [100, 400, 700, 1000], "{pattern:?}: Inside cuts inside-out: {i:?}");
-        assert_eq!(auto.moves, outside.moves, "{pattern:?}: Outside is Auto, move for move");
-        assert_ne!(auto.moves, inside.moves, "{pattern:?}: Inside changes the order");
+        assert!(
+            a.len() >= 4 && i.len() >= 4 && o.len() >= 4,
+            "{pattern:?}: {a:?} {i:?} {o:?}"
+        );
+        assert_eq!(
+            a[..4],
+            [1000, 700, 400, 100],
+            "{pattern:?}: Auto cuts outside-in: {a:?}"
+        );
+        assert_eq!(
+            o[..4],
+            [1000, 700, 400, 100],
+            "{pattern:?}: Outside cuts outside-in: {o:?}"
+        );
+        assert_eq!(
+            i[..4],
+            [100, 400, 700, 1000],
+            "{pattern:?}: Inside cuts inside-out: {i:?}"
+        );
+        assert_eq!(
+            auto.moves, outside.moves,
+            "{pattern:?}: Outside is Auto, move for move"
+        );
+        assert_ne!(
+            auto.moves, inside.moves,
+            "{pattern:?}: Inside changes the order"
+        );
         let (sa, si) = (cut_set(&auto), cut_set(&inside));
         let only_a: Vec<_> = sa.iter().filter(|x| !si.contains(x)).collect();
         let only_i: Vec<_> = si.iter().filter(|x| !sa.contains(x)).collect();
-        assert!(only_a.is_empty() && only_i.is_empty() && sa.len() == si.len(), "{pattern:?}: the same cuts ({} vs {}): auto only {only_a:?}; inside only {only_i:?}", sa.len(), si.len());
+        assert!(
+            only_a.is_empty() && only_i.is_empty() && sa.len() == si.len(),
+            "{pattern:?}: the same cuts ({} vs {}): auto only {only_a:?}; inside only {only_i:?}",
+            sa.len(),
+            si.len()
+        );
         for (what, t) in [("auto", &auto), ("inside", &inside), ("outside", &outside)] {
             no_low_rapid(&format!("{pattern:?} {what}"), t);
             assert!(t.all_finite(), "{pattern:?} {what}: finite");
@@ -154,9 +211,15 @@ fn inside_cuts_the_innermost_offset_pass_first_on_contour_and_flat() {
 fn auto_is_the_old_contour_and_flat_move_for_move() {
     let f = block();
     let c = params(FinishPattern::Contour);
-    assert_eq!(contour(&f, &c).expect("contour").moves, contour_from(&f, &c, PassStart::Auto).expect("auto").moves);
+    assert_eq!(
+        contour(&f, &c).expect("contour").moves,
+        contour_from(&f, &c, PassStart::Auto).expect("auto").moves
+    );
     let fl = params(FinishPattern::Flat);
-    assert_eq!(flat(&f, &fl).expect("flat").moves, flat_from(&f, &fl, PassStart::Auto).expect("auto").moves);
+    assert_eq!(
+        flat(&f, &fl).expect("flat").moves,
+        flat_from(&f, &fl, PassStart::Auto).expect("auto").moves
+    );
 }
 
 /// Only Contour and Flat read the value; Waterline (disjoint rings at

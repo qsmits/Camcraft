@@ -23,7 +23,8 @@ use std::collections::HashMap;
 use super::super::laws::dist2_seg;
 use super::super::probe::Cutter;
 use super::super::rapids_capsule::{
-    IslandView, STOP_EVERY, Wall, along_cut, clear_of_island, highest, max_squares, piece_near, walls_near,
+    IslandView, STOP_EVERY, Wall, along_cut, clear_of_island, highest, max_squares, piece_near,
+    walls_near,
 };
 use super::super::rest::{Cut, Rest};
 use super::super::stock_top::{dist2_seg_tri, dist2_tri};
@@ -52,30 +53,65 @@ impl ClippedTri {
         let min_z = tri.a.z.min(tri.b.z).min(tri.c.z);
         let max_z = tri.a.z.max(tri.b.z).max(tri.c.z);
         let (u, v) = (tri.b - tri.a, tri.c - tri.a);
-        let (nx, ny, nz) = (u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+        let (nx, ny, nz) = (
+            u.y * v.z - u.z * v.y,
+            u.z * v.x - u.x * v.z,
+            u.x * v.y - u.y * v.x,
+        );
         let len = (nx * nx + ny * ny + nz * nz).sqrt();
         let grad = (len > 0.0 && nz.abs() > 1e-6 * len)
             .then_some((-nx / nz, -ny / nz))
             .filter(|&(gx, gy)| gx.is_finite() && gy.is_finite());
-        Self { tri, min_z, max_z, grad }
+        Self {
+            tri,
+            min_z,
+            max_z,
+            grad,
+        }
     }
 
     fn z_bounds_in_square(&self, p: Point2, half: f64) -> (f64, f64) {
-        let Some((gx, gy)) = self.grad else { return (self.min_z, self.max_z) };
+        let Some((gx, gy)) = self.grad else {
+            return (self.min_z, self.max_z);
+        };
         let zc = self.tri.a.z + gx * (p.x - self.tri.a.x) + gy * (p.y - self.tri.a.y);
         let span = (gx.abs() + gy.abs()) * half + 1e-9;
         let (lo, hi) = (zc - span, zc + span);
-        (if lo.is_finite() { lo.max(self.min_z) } else { self.min_z }, if hi.is_finite() { hi.min(self.max_z) } else { self.max_z })
+        (
+            if lo.is_finite() {
+                lo.max(self.min_z)
+            } else {
+                self.min_z
+            },
+            if hi.is_finite() {
+                hi.min(self.max_z)
+            } else {
+                self.max_z
+            },
+        )
     }
 }
 
 /// Slacked column surface before the current rapid, using `r2 = (tool.radius + slack)^2`
 /// to match [`super::super::rapids_capsule`]'s chordal-seam slack (#9318).
-fn surface_slacked(rest: &Rest, cuts: &[Cut], chords: &[usize], q: Point2, top: f64, r2: f64) -> f64 {
+fn surface_slacked(
+    rest: &Rest,
+    cuts: &[Cut],
+    chords: &[usize],
+    q: Point2,
+    top: f64,
+    r2: f64,
+) -> f64 {
     let cleared = chords
         .iter()
         .filter_map(|&k| cuts.get(k))
-        .find(|c| dist2_seg(q, c.0, c.1) <= r2 && rest.cx().model.is_none_or(|f| !rest.island_holds(f, c.2, q, c.3)))
+        .find(|c| {
+            dist2_seg(q, c.0, c.1) <= r2
+                && rest
+                    .cx()
+                    .model
+                    .is_none_or(|f| !rest.island_holds(f, c.2, q, c.3))
+        })
         .map_or(f64::INFINITY, |c| c.2);
     cleared.min(top)
 }
@@ -95,13 +131,21 @@ fn leaf_has_candidate_metal(
         let Some(ct) = tris.get(k) else { continue };
         let t = &ct.tri;
         let poly = clip(&[t.a, t.b, t.c], |v| v.x - (p.x - half));
-        if poly.len() < 3 { continue; }
+        if poly.len() < 3 {
+            continue;
+        }
         let poly = clip(&poly, |v| (p.x + half) - v.x);
-        if poly.len() < 3 { continue; }
+        if poly.len() < 3 {
+            continue;
+        }
         let poly = clip(&poly, |v| v.y - (p.y - half));
-        if poly.len() < 3 { continue; }
+        if poly.len() < 3 {
+            continue;
+        }
         let poly = clip(&poly, |v| (p.y + half) - v.y);
-        let Some((v0, rest_v)) = poly.split_first() else { continue };
+        let Some((v0, rest_v)) = poly.split_first() else {
+            continue;
+        };
         for w in rest_v.windows(2) {
             let [v1, v2] = *w else { continue };
             let sub = Triangle::new(*v0, v1, v2);
@@ -112,7 +156,9 @@ fn leaf_has_candidate_metal(
             if sub.a.z.max(sub.b.z).max(sub.c.z) <= low + cutter.lift_at(d2.sqrt()) + GRAZE {
                 continue;
             }
-            let in_outline = [sub.a, sub.b, sub.c].into_iter().all(|v| rest.in_stock(Point2::new(v.x, v.y)));
+            let in_outline = [sub.a, sub.b, sub.c]
+                .into_iter()
+                .all(|v| rest.in_stock(Point2::new(v.x, v.y)));
             if !in_outline {
                 return true;
             }
@@ -135,12 +181,22 @@ impl SlicedStock<'_> {
         i: usize,
     ) -> bool {
         if self.unread {
-            return low.partial_cmp(&below).is_none_or(std::cmp::Ordering::is_lt);
+            return low
+                .partial_cmp(&below)
+                .is_none_or(std::cmp::Ordering::is_lt);
         }
         let cx = rest.cx();
-        let ok = d.is_finite() && d > 0.0 && low.is_finite() && !below.is_nan()
-            && a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite()
-            && cx.stock_top_z.is_finite() && cx.tool.radius.is_finite() && cx.tool.radius > 0.0;
+        let ok = d.is_finite()
+            && d > 0.0
+            && low.is_finite()
+            && !below.is_nan()
+            && a.x.is_finite()
+            && a.y.is_finite()
+            && b.x.is_finite()
+            && b.y.is_finite()
+            && cx.stock_top_z.is_finite()
+            && cx.tool.radius.is_finite()
+            && cx.tool.radius > 0.0;
         if !ok || below <= low + GRAZE || !cutter.lift_at(d).is_finite() {
             return false;
         }
@@ -150,13 +206,24 @@ impl SlicedStock<'_> {
             return false;
         }
 
-        let tris = self.clipped_in_capsule(cutter, a, b, (low, below, d), (cap_x0, cap_y0, cap_x1, cap_y1));
+        let tris = self.clipped_in_capsule(
+            cutter,
+            a,
+            b,
+            (low, below, d),
+            (cap_x0, cap_y0, cap_x1, cap_y1),
+        );
         if tris.is_empty() {
             return false;
         }
 
         // Bounding box of the clipped triangles, clamped to the capsule bbox.
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for ct in &tris {
             for p in [ct.tri.a, ct.tri.b, ct.tri.c] {
                 x0 = x0.min(p.x);
@@ -171,7 +238,11 @@ impl SlicedStock<'_> {
             return false;
         }
 
-        let slack = if cx.gouge_tol.is_finite() { cx.gouge_tol.max(0.0) } else { 0.0 };
+        let slack = if cx.gouge_tol.is_finite() {
+            cx.gouge_tol.max(0.0)
+        } else {
+            0.0
+        };
         let r = cx.tool.radius + slack;
         let r2 = (r + 1e-9) * (r + 1e-9);
         let cuts = rest.cut();
@@ -210,7 +281,10 @@ impl SlicedStock<'_> {
             }
         }
 
-        let min_half = (slack * 0.25).clamp(MIN_HALF, 0.005).min(d * 0.25).max(MIN_HALF * 0.5);
+        let min_half = (slack * 0.25)
+            .clamp(MIN_HALF, 0.005)
+            .min(d * 0.25)
+            .max(MIN_HALF * 0.5);
         let root_half = 0.5 * (x1 - x0).max(y1 - y0).max(min_half * 2.0);
         let root_cx = 0.5 * (x0 + x1);
         let root_cy = 0.5 * (y0 + y1);
@@ -222,7 +296,11 @@ impl SlicedStock<'_> {
             let pts = lp.points();
             all_walls.extend(pts.iter().copied().zip(pts.iter().copied().cycle().skip(1)));
         }
-        let root_walls = walls_near(&all_walls, Point2::new(root_cx, root_cy), root_half * std::f64::consts::SQRT_2);
+        let root_walls = walls_near(
+            &all_walls,
+            Point2::new(root_cx, root_cy),
+            root_half * std::f64::consts::SQRT_2,
+        );
         let mut stack = vec![(root_cx, root_cy, root_half, local, all_tris, root_walls)];
 
         let limit = max_squares((b.x - a.x).hypot(b.y - a.y));
@@ -258,13 +336,21 @@ impl SlicedStock<'_> {
             let hd2 = (hd + 1e-9) * (hd + 1e-9);
             let near_tris: Vec<usize> = cell_tris
                 .into_iter()
-                .filter(|&k| tris.get(k).is_some_and(|t| t.z_bounds_in_square(p, half).1 > min_tip + GRAZE && dist2_tri(p, &t.tri) <= hd2))
+                .filter(|&k| {
+                    tris.get(k).is_some_and(|t| {
+                        t.z_bounds_in_square(p, half).1 > min_tip + GRAZE
+                            && dist2_tri(p, &t.tri) <= hd2
+                    })
+                })
                 .collect();
             if near_tris.is_empty() {
                 continue;
             }
             if below.is_finite()
-                && near_tris.iter().all(|&k| tris.get(k).is_some_and(|t| t.z_bounds_in_square(p, half).0 >= below - GRAZE))
+                && near_tris.iter().all(|&k| {
+                    tris.get(k)
+                        .is_some_and(|t| t.z_bounds_in_square(p, half).0 >= below - GRAZE)
+                })
                 && !self.metal(p, min_tip, below)
             {
                 continue;
@@ -281,9 +367,15 @@ impl SlicedStock<'_> {
                 }
             }
 
-            let whole = if r > hd { highest(cuts, &chords, p, min_tip, (r - hd) * (r - hd)) } else { None };
-            let cover = whole.or_else(|| along_cut(cuts, &chords, min_tip, piece_near(a, b, p, hd), r - d));
-            let covered = cover.is_some_and(|c| clear_of_island(rest, c, p, hd, cap_box, &mut islands));
+            let whole = if r > hd {
+                highest(cuts, &chords, p, min_tip, (r - hd) * (r - hd))
+            } else {
+                None
+            };
+            let cover =
+                whole.or_else(|| along_cut(cuts, &chords, min_tip, piece_near(a, b, p, hd), r - d));
+            let covered =
+                cover.is_some_and(|c| clear_of_island(rest, c, p, hd, cap_box, &mut islands));
             if rest.law_failed() {
                 return false;
             }
@@ -292,7 +384,15 @@ impl SlicedStock<'_> {
             }
 
             if half <= min_half {
-                if leaf_has_candidate_metal(&tris, &near_tris, rest, cutter, (a, b), (low, d2_max), (p, half)) {
+                if leaf_has_candidate_metal(
+                    &tris,
+                    &near_tris,
+                    rest,
+                    cutter,
+                    (a, b),
+                    (low, d2_max),
+                    (p, half),
+                ) {
                     return true;
                 }
                 continue;
@@ -308,10 +408,20 @@ impl SlicedStock<'_> {
                 let child_chords: Vec<usize> = chords
                     .iter()
                     .copied()
-                    .filter(|&k| cuts.get(k).is_some_and(|c| dist2_seg(q, c.0, c.1) <= child_reach2))
+                    .filter(|&k| {
+                        cuts.get(k)
+                            .is_some_and(|c| dist2_seg(q, c.0, c.1) <= child_reach2)
+                    })
                     .collect();
                 let child_walls = walls_near(&walls, q, child_half * std::f64::consts::SQRT_2);
-                stack.push((cx_q, cy_q, child_half, child_chords, near_tris.clone(), child_walls));
+                stack.push((
+                    cx_q,
+                    cy_q,
+                    child_half,
+                    child_chords,
+                    near_tris.clone(),
+                    child_walls,
+                ));
             }
         }
         false
@@ -328,7 +438,10 @@ impl SlicedStock<'_> {
         (low, below, d): (f64, f64, f64),
         (cap_x0, cap_y0, cap_x1, cap_y1): (f64, f64, f64, f64),
     ) -> Vec<ClippedTri> {
-        let (from, to) = (self.bin(cap_x0 - PAST, cap_y0 - PAST), self.bin(cap_x1 + PAST, cap_y1 + PAST));
+        let (from, to) = (
+            self.bin(cap_x0 - PAST, cap_y0 - PAST),
+            self.bin(cap_x1 + PAST, cap_y1 + PAST),
+        );
         let mut cand = Vec::new();
         for iy in from.1..=to.1 {
             for ix in from.0..=to.0 {
@@ -340,20 +453,30 @@ impl SlicedStock<'_> {
         cand.sort_unstable();
         cand.dedup();
         if below.is_finite()
-            && !cand.iter().any(|&k| self.facets.get(k).is_some_and(|t| t.a.z.min(t.b.z).min(t.c.z) < below - GRAZE))
+            && !cand.iter().any(|&k| {
+                self.facets
+                    .get(k)
+                    .is_some_and(|t| t.a.z.min(t.b.z).min(t.c.z) < below - GRAZE)
+            })
         {
             return Vec::new();
         }
 
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let len = dx.hypot(dy);
-        let (ux, uy) = if len > 0.0 { (dx / len, dy / len) } else { (1.0, 0.0) };
+        let (ux, uy) = if len > 0.0 {
+            (dx / len, dy / len)
+        } else {
+            (1.0, 0.0)
+        };
         let along = |p: &Point3| (p.x - a.x) * ux + (p.y - a.y) * uy;
         let across = |p: &Point3| (p.y - a.y) * ux - (p.x - a.x) * uy;
         let d2_max = d * d;
         let mut tris = Vec::new();
         for k in cand {
-            let Some(t) = self.facets.get(k) else { continue };
+            let Some(t) = self.facets.get(k) else {
+                continue;
+            };
             if t.a.z.max(t.b.z).max(t.c.z) <= low + GRAZE {
                 continue;
             }
@@ -365,7 +488,9 @@ impl SlicedStock<'_> {
             poly = clip(&poly, |p| len + d - along(p));
             poly = clip(&poly, |p| across(p) + d);
             poly = clip(&poly, |p| d - across(p));
-            let Some((v0, rest_v)) = poly.split_first() else { continue };
+            let Some((v0, rest_v)) = poly.split_first() else {
+                continue;
+            };
             for w in rest_v.windows(2) {
                 let [v1, v2] = *w else { continue };
                 let tri = Triangle::new(*v0, v1, v2);

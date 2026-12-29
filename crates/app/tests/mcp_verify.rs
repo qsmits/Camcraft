@@ -17,7 +17,7 @@ mod status_word;
 
 use camcraft_app::mcp::Server;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -36,9 +36,20 @@ fn tmp_dir(tag: &str) -> PathBuf {
 /// A `2x` by `2y` by `z` box as ASCII STL, centered in XY, z from 0.
 fn write_box_stl(path: &Path, (x, y, z): (f64, f64, f64)) {
     let v = |i: usize| -> [f64; 3] {
-        [if i & 1 == 0 { -x } else { x }, if i & 2 == 0 { -y } else { y }, if i & 4 == 0 { 0.0 } else { z }]
+        [
+            if i & 1 == 0 { -x } else { x },
+            if i & 2 == 0 { -y } else { y },
+            if i & 4 == 0 { 0.0 } else { z },
+        ]
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
     let mut s = String::from("solid box\n");
     for q in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
@@ -61,7 +72,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -76,9 +90,16 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -101,10 +122,19 @@ fn contour_job(dir: &Path, wall: f64) -> Client {
     let part = dir.join("part.stl");
     write_box_stl(&part, (20.0, 20.0, wall));
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": part.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": wall } }));
+    c.ok(
+        "import_model",
+        json!({ "path": part.display().to_string() }),
+    );
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": wall } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("add_operation", json!({ "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part" }),
+    );
     let generated = c.ok("generate", json!({}));
     let ver = c.ok("verify", json!({}));
     status_word::assert_word(&generated["generated"][0], &ver);
@@ -119,24 +149,54 @@ fn verify_is_not_ok_while_an_ops_own_warnings_hold_the_post() {
     let mut c = contour_job(&dir, WALL_PAST_THE_FLUTES_MM);
 
     let ver = c.ok("verify", json!({}));
-    assert_eq!(ver["gate"]["ok"], json!(true), "the program gate itself passes: {ver}");
+    assert_eq!(
+        ver["gate"]["ok"],
+        json!(true),
+        "the program gate itself passes: {ver}"
+    );
     assert_eq!(ver["operations"][0]["status"], json!("unsafe"), "{ver}");
     let findings = ver["findings"].as_array().cloned().unwrap_or_default();
-    assert!(!findings.is_empty(), "the shank rubs the wall below the flutes: {ver}");
+    assert!(
+        !findings.is_empty(),
+        "the shank rubs the wall below the flutes: {ver}"
+    );
     // #3525: the cause first - the cut is deeper than the flute (advisory);
     // every finding after it is a shank hit that holds the post.
     assert_eq!(findings[0]["kind"], json!("flute_short"), "{ver}");
     assert_eq!(findings[0]["blocks_post"], json!(false), "{ver}");
     assert!(findings.len() > 1, "{ver}");
-    assert!(findings[1..].iter().all(|f| f["blocks_post"] == json!(true) && f["kind"] == json!("shank_hit")), "{ver}");
-    assert_eq!(ver["ok"], json!(false), "a program the post refuses is not ok: {ver}");
-    assert_eq!(ver["held_by"], json!(["C1"]), "the reply names the op holding the post: {ver}");
+    assert!(
+        findings[1..]
+            .iter()
+            .all(|f| f["blocks_post"] == json!(true) && f["kind"] == json!("shank_hit")),
+        "{ver}"
+    );
+    assert_eq!(
+        ver["ok"],
+        json!(false),
+        "a program the post refuses is not ok: {ver}"
+    );
+    assert_eq!(
+        ver["held_by"],
+        json!(["C1"]),
+        "the reply names the op holding the post: {ver}"
+    );
     // Asking about the op by name gives the same answer.
     let named = c.ok("verify", json!({ "name": "C1" }));
-    assert_eq!((named["ok"].clone(), named["held_by"].clone()), (json!(false), json!(["C1"])), "{named}");
+    assert_eq!(
+        (named["ok"].clone(), named["held_by"].clone()),
+        (json!(false), json!(["C1"])),
+        "{named}"
+    );
 
-    let why = c.refused("post", json!({ "post": "Fanuc", "output": dir.join("held.nc").display().to_string() }));
-    assert!(why.contains("warning(s)"), "the post refuses on the same warnings: {why}");
+    let why = c.refused(
+        "post",
+        json!({ "post": "Fanuc", "output": dir.join("held.nc").display().to_string() }),
+    );
+    assert!(
+        why.contains("warning(s)"),
+        "the post refuses on the same warnings: {why}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -152,7 +212,10 @@ fn a_contour_inside_the_flutes_still_verifies_ok_and_posts() {
     assert_eq!(ver["ok"], json!(true), "{ver}");
     assert_eq!(ver["held_by"], json!([]), "{ver}");
     let nc = dir.join("clean.nc");
-    let posted = c.ok("post", json!({ "post": "Fanuc", "output": nc.display().to_string() }));
+    let posted = c.ok(
+        "post",
+        json!({ "post": "Fanuc", "output": nc.display().to_string() }),
+    );
     assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{posted}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -162,11 +225,17 @@ fn a_contour_inside_the_flutes_still_verifies_ok_and_posts() {
 /// still exits 0 for the clean one.
 #[test]
 fn the_cli_process_lane_exits_one_for_a_job_its_warnings_hold() {
-    for (tag, wall, want) in [("cli-held", WALL_PAST_THE_FLUTES_MM, 1), ("cli-clean", WALL_INSIDE_THE_FLUTES_MM, 0)] {
+    for (tag, wall, want) in [
+        ("cli-held", WALL_PAST_THE_FLUTES_MM, 1),
+        ("cli-clean", WALL_INSIDE_THE_FLUTES_MM, 0),
+    ] {
         let dir = tmp_dir(tag);
         let mut c = contour_job(&dir, wall);
         let proj = dir.join("job.camproj");
-        c.ok("save_project", json!({ "path": proj.display().to_string() }));
+        c.ok(
+            "save_project",
+            json!({ "path": proj.display().to_string() }),
+        );
 
         let out = Command::new(env!("CARGO_BIN_EXE_camcraft-cli"))
             .args(["process", &proj.display().to_string()])
@@ -175,7 +244,10 @@ fn the_cli_process_lane_exits_one_for_a_job_its_warnings_hold() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(want), "{tag}: {stderr}");
         if want == 1 {
-            assert!(stderr.contains("not clean"), "{tag}: the CLI says why: {stderr}");
+            assert!(
+                stderr.contains("not clean"),
+                "{tag}: the CLI says why: {stderr}"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -20,7 +20,11 @@ fn a_project_save_replaces_the_file_and_leaves_no_temp_file() {
     let second = new_world();
     project::save(&second, &path).expect("a save over the first file");
     let want = project::save_text(&second).expect("text");
-    assert_eq!(std::fs::read_to_string(&path).expect("read"), want, "the second save replaced the file");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read"),
+        want,
+        "the second save replaced the file"
+    );
     let names: Vec<String> = std::fs::read_dir(&d)
         .expect("list")
         .filter_map(Result::ok)
@@ -41,7 +45,11 @@ fn a_failed_project_save_keeps_the_old_file() {
     std::fs::create_dir_all(&tmp).expect("block the temp file");
     let err = project::save(&new_world(), &path).expect_err("the save must fail");
     assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert_eq!(std::fs::read(&path).expect("read"), before, "the old project is whole");
+    assert_eq!(
+        std::fs::read(&path).expect("read"),
+        before,
+        "the old project is whole"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -51,7 +59,10 @@ fn a_project_save_into_a_missing_folder_is_refused_and_makes_no_folder() {
     let missing = d.join("missing");
     let err = project::save(&populated_world(), &missing.join("job.camproj")).expect_err("refused");
     assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert!(err.to_string().contains("does not exist"), "the refusal names the folder: {err}");
+    assert!(
+        err.to_string().contains("does not exist"),
+        "the refusal names the folder: {err}"
+    );
     assert!(!missing.exists(), "the save makes no folder");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -71,7 +82,10 @@ fn a_read_only_project_file_is_refused_and_kept() {
     std::fs::set_permissions(&path, original).expect("make the file writable again");
     let err = result.expect_err("a read-only project file is refused");
     assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert!(err.to_string().contains("read-only"), "the refusal says read-only: {err}");
+    assert!(
+        err.to_string().contains("read-only"),
+        "the refusal says read-only: {err}"
+    );
     assert_eq!(after, before, "the read-only project is whole");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -86,11 +100,15 @@ fn a_project_save_over_a_unix_socket_is_refused_and_kept() {
     // mode: `readonly()` is false, so only the write probe refuses it.
     let _socket = std::os::unix::net::UnixListener::bind(&path).expect("bind the socket");
     let before = std::fs::metadata(&path).expect("metadata").len();
-    let err = project::save(&populated_world(), &path).expect_err("a socket is not a writable project");
+    let err =
+        project::save(&populated_world(), &path).expect_err("a socket is not a writable project");
     let after = std::fs::metadata(&path).expect("the socket stays");
     let _ = std::fs::remove_dir_all(&d);
     assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert!(after.file_type().is_socket(), "the socket is kept, not replaced by the project");
+    assert!(
+        after.file_type().is_socket(),
+        "the socket is kept, not replaced by the project"
+    );
     assert_eq!(after.len(), before, "the socket node is unchanged");
 }
 
@@ -108,7 +126,11 @@ fn a_project_save_into_a_folder_without_write_access_is_refused_and_kept() {
     std::fs::set_permissions(&d, locked).expect("lock the folder");
     // A process with CAP_DAC_OVERRIDE (root) ignores the folder mode.
     let bypass = std::fs::write(d.join("probe"), b"x").is_ok();
-    let result = if bypass { Ok(()) } else { project::save(&new_world(), &path) };
+    let result = if bypass {
+        Ok(())
+    } else {
+        project::save(&new_world(), &path)
+    };
     let _ = std::fs::remove_file(d.join("probe"));
     std::fs::set_permissions(&d, original).expect("unlock the folder");
     let after = std::fs::read(&path).expect("read");

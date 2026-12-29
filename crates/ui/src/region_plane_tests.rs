@@ -15,7 +15,10 @@ use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, SelectEntity
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, feature};
 use camcraft_app::model;
-use camcraft_app::operation::{self, ChainSide, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, OpenBoundary, SrcRef, Tilt};
+use camcraft_app::operation::{
+    self, ChainSide, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, OpenBoundary,
+    SrcRef, Tilt,
+};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -38,7 +41,12 @@ const PAD: f64 = 5.0;
 const TOP: f64 = 0.0;
 
 fn tilt(a: f64) -> Tilt {
-    Tilt { a_deg: a, b_deg: 0.0, origin: [4.0, -3.0, 2.0], basis_version: 1 }
+    Tilt {
+        a_deg: a,
+        b_deg: 0.0,
+        origin: [4.0, -3.0, 2.0],
+        basis_version: 1,
+    }
 }
 
 fn frame(a: f64) -> TiltedFrame {
@@ -46,18 +54,29 @@ fn frame(a: f64) -> TiltedFrame {
 }
 
 fn local(f: &TiltedFrame, v: [f32; 3]) -> Point3 {
-    f.to_local(Point3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2])))
+    f.to_local(Point3::new(
+        f64::from(v[0]),
+        f64::from(v[1]),
+        f64::from(v[2]),
+    ))
 }
 
 /// An axis-aligned box of `A`'s frame, placed in the world.
 fn laid(lo: Point3, hi: Point3) -> Mesh {
     let f = frame(A);
     let m = cube(lo, hi);
-    Mesh::from_facets(m.facets.iter().map(|t| Triangle::new(f.to_world(t.a), f.to_world(t.b), f.to_world(t.c))).collect())
+    Mesh::from_facets(
+        m.facets
+            .iter()
+            .map(|t| Triangle::new(f.to_world(t.a), f.to_world(t.b), f.to_world(t.c)))
+            .collect(),
+    )
 }
 
 fn with_tilt(mut p: OpParams, t: Option<Tilt>) -> OpParams {
-    let (OpParams::Face { tilt, .. } | OpParams::Pocket { tilt, .. }) = &mut p else { panic!("a Face or a Pocket") };
+    let (OpParams::Face { tilt, .. } | OpParams::Pocket { tilt, .. }) = &mut p else {
+        panic!("a Face or a Pocket")
+    };
     *tilt = t;
     p
 }
@@ -82,14 +101,27 @@ fn pocket(t: Option<Tilt>) -> OpParams {
 
 /// The eight corners of the box `lo`..`hi`.
 fn corners(lo: [f64; 3], hi: [f64; 3]) -> Vec<Point3> {
-    [lo[0], hi[0]].into_iter().flat_map(|x| [lo[1], hi[1]].into_iter().flat_map(move |y| [lo[2], hi[2]].map(|z| Point3::new(x, y, z)))).collect()
+    [lo[0], hi[0]]
+        .into_iter()
+        .flat_map(|x| {
+            [lo[1], hi[1]]
+                .into_iter()
+                .flat_map(move |y| [lo[2], hi[2]].map(|z| Point3::new(x, y, z)))
+        })
+        .collect()
 }
 
 /// The part's world box (the corners of the laid box).
 fn part_box() -> ([f64; 3], [f64; 3]) {
-    let w: Vec<Point3> = corners(PART[0], PART[1]).into_iter().map(|c| frame(A).to_world(c)).collect();
+    let w: Vec<Point3> = corners(PART[0], PART[1])
+        .into_iter()
+        .map(|c| frame(A).to_world(c))
+        .collect();
     let m = |g: fn(&Point3) -> f64, s: f64| w.iter().map(|p| s * g(p)).fold(f64::MIN, f64::max) * s;
-    ([m(|p| p.x, -1.0), m(|p| p.y, -1.0), m(|p| p.z, -1.0)], [m(|p| p.x, 1.0), m(|p| p.y, 1.0), m(|p| p.z, 1.0)])
+    (
+        [m(|p| p.x, -1.0), m(|p| p.y, -1.0), m(|p| p.z, -1.0)],
+        [m(|p| p.x, 1.0), m(|p| p.y, 1.0), m(|p| p.z, 1.0)],
+    )
 }
 
 /// The stock's eight world corners.
@@ -103,7 +135,15 @@ fn stock_corners() -> Vec<Point3> {
 fn stock_in(f: &TiltedFrame) -> (f64, [f64; 4]) {
     let l: Vec<Point3> = stock_corners().into_iter().map(|c| f.to_local(c)).collect();
     let m = |g: fn(&Point3) -> f64, s: f64| l.iter().map(|p| s * g(p)).fold(f64::MIN, f64::max) * s;
-    (m(|p| p.z, 1.0), [m(|p| p.x, -1.0), m(|p| p.x, 1.0), m(|p| p.y, -1.0), m(|p| p.y, 1.0)])
+    (
+        m(|p| p.z, 1.0),
+        [
+            m(|p| p.x, -1.0),
+            m(|p| p.x, 1.0),
+            m(|p| p.y, -1.0),
+            m(|p| p.y, 1.0),
+        ],
+    )
 }
 
 /// The part, an upright box stock around it and a tool; the named
@@ -113,15 +153,40 @@ fn doc(ops: &[(&str, OpParams)]) -> State {
     let (lo, hi) = part_box();
     // A box stock stands on its placement: centred in X and Y, its floor at Z.
     let pos = Point3::new((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, lo[2] - PAD);
-    let shape = StockShape::Box { dx: hi[0] - lo[0] + 2.0 * PAD, dy: hi[1] - lo[1] + 2.0 * PAD, dz: hi[2] - lo[2] + 2.0 * PAD };
-    let stock = SetStock::new(&state.world, shape, Location { pos, ..Location::default() }).expect("stock");
+    let shape = StockShape::Box {
+        dx: hi[0] - lo[0] + 2.0 * PAD,
+        dy: hi[1] - lo[1] + 2.0 * PAD,
+        dz: hi[2] - lo[2] + 2.0 * PAD,
+    };
+    let stock = SetStock::new(
+        &state.world,
+        shape,
+        Location {
+            pos,
+            ..Location::default()
+        },
+    )
+    .expect("stock");
     state.history.execute(&state.world, stock);
-    let part = laid(Point3::new(PART[0][0], PART[0][1], PART[0][2]), Point3::new(PART[1][0], PART[1][1], PART[1][2]));
-    state.history.execute(&state.world, ImportModel::from_mesh("part", part));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").expect("tool").1;
-    state.history.execute(&state.world, AddTool::new(&state.world, "tool", tool).expect("tool"));
+    let part = laid(
+        Point3::new(PART[0][0], PART[0][1], PART[0][2]),
+        Point3::new(PART[1][0], PART[1][1], PART[1][2]),
+    );
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("part", part));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .expect("tool")
+        .1;
+    state.history.execute(
+        &state.world,
+        AddTool::new(&state.world, "tool", tool).expect("tool"),
+    );
     for (name, params) in ops {
-        let op = CreateOperation::new(&state.world, name, "tool", SrcRef::Stock, params.clone()).expect("op");
+        let op = CreateOperation::new(&state.world, name, "tool", SrcRef::Stock, params.clone())
+            .expect("op");
         state.history.execute(&state.world, op);
     }
     state
@@ -136,29 +201,44 @@ fn top_edge(state: &State) -> GeoSel {
         .into_iter()
         .find(|c| {
             let p = feature::chain_points(&feats, c);
-            !c.closed && p.len() >= 2 && p.iter().all(|q| {
-                let l = f.to_local(Point3::new(q[0], q[1], q[2]));
-                l.z.abs() < 1e-6 && (l.y - 20.0).abs() < 1e-6
-            })
+            !c.closed
+                && p.len() >= 2
+                && p.iter().all(|q| {
+                    let l = f.to_local(Point3::new(q[0], q[1], q[2]));
+                    l.z.abs() < 1e-6 && (l.y - 20.0).abs() < 1e-6
+                })
         })
         .expect("the edge");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Chain(edge.id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(edge.id),
+    }
 }
 
 fn open(state: &mut State, name: &str) {
-    state.pending.push_back(CommandKind::Select(Some(name.into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some(name.into())));
     state.drain_actions();
     state.sync_ops_ui();
 }
 
 /// Mark `name` selected too: a multi-selection.
 fn also_select(state: &mut State, name: &str) {
-    assert!(SelectEntity::new(Some(name)).add_to(&state.world, &mut state.selection), "op");
+    assert!(
+        SelectEntity::new(Some(name)).add_to(&state.world, &mut state.selection),
+        "op"
+    );
 }
 
 /// The scene's filled parts (the region fills and the area preview).
 fn fills(state: &State) -> Vec<Vec<[f32; 3]>> {
-    crate::egui_app::world::collect(state).parts.into_iter().filter(|p| p.fill).map(|p| p.verts).collect()
+    crate::egui_app::world::collect(state)
+        .parts
+        .into_iter()
+        .filter(|p| p.fill)
+        .map(|p| p.verts)
+        .collect()
 }
 
 /// Every vertex stands on `f`'s plane at local Z `z`; their local XY
@@ -168,7 +248,11 @@ fn on_plane(f: &TiltedFrame, z: f64, verts: &[[f32; 3]], what: &str) -> [f64; 4]
     let mut b = [f64::MAX, f64::MIN, f64::MAX, f64::MIN];
     for v in verts {
         let p = local(f, *v);
-        assert!((p.z - z).abs() < EPS, "{what}: {v:?} is at local Z {} not {z}", p.z);
+        assert!(
+            (p.z - z).abs() < EPS,
+            "{what}: {v:?} is at local Z {} not {z}",
+            p.z
+        );
         b = [b[0].min(p.x), b[1].max(p.x), b[2].min(p.y), b[3].max(p.y)];
     }
     b
@@ -179,13 +263,27 @@ fn on_plane(f: &TiltedFrame, z: f64, verts: &[[f32; 3]], what: &str) -> [f64; 4]
 fn near(b: [f64; 4], want: [f64; 4], what: &str) {
     let mid = |v: [f64; 4]| [(v[0] + v[1]) * 0.5, (v[2] + v[3]) * 0.5];
     let (g, w) = (mid(b), mid(want));
-    assert!((g[0] - w[0]).abs() < 0.05 && (g[1] - w[1]).abs() < 0.05, "{what}: local bounds {b:?} off the centre of {want:?}");
-    let inside = [b[0] - want[0], want[1] - b[1], b[2] - want[2], want[3] - b[3]];
-    assert!(inside.iter().all(|d| (-0.05..1.5).contains(d)), "{what}: local bounds {b:?}, want {want:?}");
+    assert!(
+        (g[0] - w[0]).abs() < 0.05 && (g[1] - w[1]).abs() < 0.05,
+        "{what}: local bounds {b:?} off the centre of {want:?}"
+    );
+    let inside = [
+        b[0] - want[0],
+        want[1] - b[1],
+        b[2] - want[2],
+        want[3] - b[3],
+    ];
+    assert!(
+        inside.iter().all(|d| (-0.05..1.5).contains(d)),
+        "{what}: local bounds {b:?}, want {want:?}"
+    );
 }
 
 fn outline(state: &State) -> Vec<[f32; 3]> {
-    crate::interact::region_lines(state).into_iter().map(|l| [l[0], l[1], l[2]]).collect()
+    crate::interact::region_lines(state)
+        .into_iter()
+        .map(|l| [l[0], l[1], l[2]])
+        .collect()
 }
 
 /// The issue's Face: the fill, the outline and the Boundary group's
@@ -200,10 +298,21 @@ fn a_tilted_face_fills_and_outlines_the_tilted_plane() {
     let parts = fills(&state);
     assert_eq!(parts.len(), 1, "one selected op, one fill");
     near(on_plane(&f, top, &parts[0], "the fill"), stock, "the fill");
-    near(on_plane(&f, top, &outline(&state), "the outline"), stock, "the outline");
+    near(
+        on_plane(&f, top, &outline(&state), "the outline"),
+        stock,
+        "the outline",
+    );
     // The Cut height plane (a Face without a Top) is the same level.
-    let plane = crate::interact::height_planes(&state).into_iter().find(|p| p.name == "Cut").expect("a Cut plane");
-    assert!((plane.z - f.origin.z - top).abs() < 1e-9, "the Cut plane is the region level: {}", plane.z);
+    let plane = crate::interact::height_planes(&state)
+        .into_iter()
+        .find(|p| p.name == "Cut")
+        .expect("a Cut plane");
+    assert!(
+        (plane.z - f.origin.z - top).abs() < 1e-9,
+        "the Cut plane is the region level: {}",
+        plane.z
+    );
     state.boundary_view.shown = true;
     crate::boundary_draft::refresh_preview(&mut state);
     let (_, _, plane) = crate::boundary_viz::preview_fill(&state).expect("a preview fill");
@@ -225,20 +334,32 @@ fn a_tilted_pocket_open_boundary_draws_its_marks_on_the_tilted_plane() {
     open(&mut state, "pocket");
     let f = frame(A);
     let picks = vec![top_edge(&state)];
-    state.op_ui.area.open = Some(OpenBoundary { picks, side: ChainSide::Inside });
+    state.op_ui.area.open = Some(OpenBoundary {
+        picks,
+        side: ChainSide::Inside,
+    });
     state.boundary_view.shown = true;
     crate::boundary_draft::refresh_preview(&mut state);
     let preview = state.boundary_view.preview.as_ref().expect("a preview");
     assert!(preview.refusal.is_none(), "{:?}", preview.refusal);
     let z = preview.z - f.origin.z;
-    assert!((z - TOP).abs() < 1e-9, "the region level is the part top along the axis: {z}");
+    assert!(
+        (z - TOP).abs() < 1e-9,
+        "the region level is the part top along the axis: {z}"
+    );
     let fill = fills(&state);
     assert_eq!(fill.len(), 2, "the selected op's fill and the preview");
     let b = on_plane(&f, TOP, &fill[1], "the preview");
     // The preview keeps one side of the chain (local Y 20).
     let filled_above = b[2] > 20.0 - 0.05;
-    assert!(filled_above || b[3] < 20.0 + 0.05, "the preview is one side of the chain: {b:?}");
-    let entry = crate::boundary_draft::entries(&state).into_iter().find(|e| e.role.is_open()).expect("the open entry");
+    assert!(
+        filled_above || b[3] < 20.0 + 0.05,
+        "the preview is one side of the chain: {b:?}"
+    );
+    let entry = crate::boundary_draft::entries(&state)
+        .into_iter()
+        .find(|e| e.role.is_open())
+        .expect("the open entry");
     let marks = crate::boundary_viz::chain_marks(&state, &entry, preview.z);
     let ends: Vec<_> = marks.iter().filter(|m| m.2 == MarkKind::Endpoint).collect();
     let sides: Vec<_> = marks.iter().filter(|m| m.2 == MarkKind::Side).collect();
@@ -252,13 +373,23 @@ fn a_tilted_pocket_open_boundary_draws_its_marks_on_the_tilted_plane() {
     }
     for (a, _, _) in &ends {
         let p = l(*a);
-        assert!((p.y - 20.0).abs() < 4.01 && ((p.x + 10.0).abs() < 4.01 || (p.x - 70.0).abs() < 4.01), "a square off the ends: {p:?}");
+        assert!(
+            (p.y - 20.0).abs() < 4.01 && ((p.x + 10.0).abs() < 4.01 || (p.x - 70.0).abs() < 4.01),
+            "a square off the ends: {p:?}"
+        );
     }
     // Each shaft starts on the chain and points into the filled side.
     for shaft in sides.chunks(3) {
         let (foot, tip) = (l(shaft[0].0), l(shaft[0].1));
-        assert!((foot.y - 20.0).abs() < 1e-6 && foot.x > -10.0 && foot.x < 70.0, "an arrow off the chain: {foot:?}");
-        assert_eq!(tip.y > foot.y, filled_above, "the arrow points into the filled side: {foot:?} -> {tip:?}");
+        assert!(
+            (foot.y - 20.0).abs() < 1e-6 && foot.x > -10.0 && foot.x < 70.0,
+            "an arrow off the chain: {foot:?}"
+        );
+        assert_eq!(
+            tip.y > foot.y,
+            filled_above,
+            "the arrow points into the filled side: {foot:?} -> {tip:?}"
+        );
     }
     // The summary's side word reads the arrows' own law.
     let word = crate::boundary_summary::open_side_word(&state).expect("a side word");
@@ -277,12 +408,29 @@ fn two_selected_ops_with_different_tilts_each_draw_in_their_own_frame() {
     let (top_a, top_b) = (stock_in(&fa).0, stock_in(&fb).0);
     let parts = fills(&state);
     assert_eq!(parts.len(), 2, "two selected ops, two fills");
-    let on = |f: &TiltedFrame, z: f64, v: &[[f32; 3]]| v.iter().all(|v| (local(f, *v).z - z).abs() < EPS);
-    assert_eq!(parts.iter().filter(|p| on(&fa, top_a, p)).count(), 1, "one fill on a's plane");
-    assert_eq!(parts.iter().filter(|p| on(&fb, top_b, p)).count(), 1, "one fill on b's plane");
+    let on = |f: &TiltedFrame, z: f64, v: &[[f32; 3]]| {
+        v.iter().all(|v| (local(f, *v).z - z).abs() < EPS)
+    };
+    assert_eq!(
+        parts.iter().filter(|p| on(&fa, top_a, p)).count(),
+        1,
+        "one fill on a's plane"
+    );
+    assert_eq!(
+        parts.iter().filter(|p| on(&fb, top_b, p)).count(),
+        1,
+        "one fill on b's plane"
+    );
     let lines = outline(&state);
-    let (on_a, on_b) = (lines.iter().filter(|v| on(&fa, top_a, &[**v])).count(), lines.iter().filter(|v| on(&fb, top_b, &[**v])).count());
-    assert!(on_a > 0 && on_b > 0 && on_a + on_b == lines.len(), "each outline on its own plane: {on_a} + {on_b} of {}", lines.len());
+    let (on_a, on_b) = (
+        lines.iter().filter(|v| on(&fa, top_a, &[**v])).count(),
+        lines.iter().filter(|v| on(&fb, top_b, &[**v])).count(),
+    );
+    assert!(
+        on_a > 0 && on_b > 0 && on_a + on_b == lines.len(),
+        "each outline on its own plane: {on_a} + {on_b} of {}",
+        lines.len()
+    );
 }
 
 /// An operation without a tilt draws exactly what main drew: the region's
@@ -291,11 +439,18 @@ fn two_selected_ops_with_different_tilts_each_draw_in_their_own_frame() {
 fn an_untilted_op_draws_flat_as_before() {
     let mut state = doc(&[("face", face(None))]);
     open(&mut state, "face");
-    let op = model::find_by_name(&state.world, "face").and_then(|e| model::operation_of(&state.world, &e)).expect("op");
+    let op = model::find_by_name(&state.world, "face")
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .expect("op");
     let z = operation::region_z(&state.world, None, Some(&op.src), &op.params).expect("a level");
     let region = operation::region_of(&state.world, &op).expect("a region");
     let flat = |p: &Point2| [p.x as f32, p.y as f32, z as f32];
-    let want: Vec<[f32; 3]> = region.triangles().expect("tris").iter().flat_map(|t| t.iter().map(flat)).collect();
+    let want: Vec<[f32; 3]> = region
+        .triangles()
+        .expect("tris")
+        .iter()
+        .flat_map(|t| t.iter().map(flat))
+        .collect();
     assert_eq!(fills(&state), vec![want], "the fill is the flat region");
     let mut lines = Vec::new();
     for l in region.loops() {
@@ -305,7 +460,10 @@ fn an_untilted_op_draws_flat_as_before() {
         }
     }
     assert_eq!(outline(&state), lines, "the outline is the flat loops");
-    assert!(RegionPlane::of(&state, &op).is_some_and(|p| p.is_none()), "no plane");
+    assert!(
+        RegionPlane::of(&state, &op).is_some_and(|p| p.is_none()),
+        "no plane"
+    );
 }
 
 /// The open draft's Top rectangle is dropped only where a FLAT outline
@@ -320,11 +478,21 @@ fn a_tilted_outline_does_not_hide_a_flat_drafts_top_rectangle() {
         }
         p
     };
-    let mut state = doc(&[("flat", fixed(face(None))), ("tilted", fixed(face(Some(tilt(A)))))]);
+    let mut state = doc(&[
+        ("flat", fixed(face(None))),
+        ("tilted", fixed(face(Some(tilt(A))))),
+    ]);
     open(&mut state, "flat");
     SelectEntity::new(Some("tilted")).select(&state.world, &mut state.selection);
-    assert_eq!(crate::interact::shown_regions(&state).len(), 1, "only the tilted op is shown");
-    let top = crate::interact::height_planes(&state).into_iter().find(|p| p.name == "Top").expect("a Top plane");
+    assert_eq!(
+        crate::interact::shown_regions(&state).len(),
+        1,
+        "only the tilted op is shown"
+    );
+    let top = crate::interact::height_planes(&state)
+        .into_iter()
+        .find(|p| p.name == "Top")
+        .expect("a Top plane");
     assert!((top.z - 5.0).abs() < 1e-9);
     assert!(!top.skip_rect, "the flat draft's Top rectangle stands");
 }
@@ -342,30 +510,56 @@ fn the_work_turn_applies_once_on_the_plane_and_the_tilt_keys_the_cache() {
     // two answers apart.
     let (fa, fb) = (frame(A), frame(B));
     let (zl, o) = (12.0 - fa.origin.z, fa.origin);
-    let (pa, pb) = (RegionPlane { frame: fa, shadow: zl }, RegionPlane { frame: fb, shadow: zl });
+    let (pa, pb) = (
+        RegionPlane {
+            frame: fa,
+            shadow: zl,
+        },
+        RegionPlane {
+            frame: fb,
+            shadow: zl,
+        },
+    );
     let (a, b) = (fa.axis, fb.axis);
     // At world X = o.x: a[1] dy + a[2] dz = zl and b[1] dy + b[2] dz = zl.
     let det = a[1] * b[2] - a[2] * b[1];
     let y0 = o.y + zl * (b[2] - a[2]) / det;
     let tris = [
-        [Point2::new(0.0, y0), Point2::new(30.0, y0 + 20.0), Point2::new(0.0, y0 + 20.0)],
-        [Point2::new(0.0, y0 - 20.0), Point2::new(30.0, y0 - 20.0), Point2::new(30.0, y0)],
+        [
+            Point2::new(0.0, y0),
+            Point2::new(30.0, y0 + 20.0),
+            Point2::new(0.0, y0 + 20.0),
+        ],
+        [
+            Point2::new(0.0, y0 - 20.0),
+            Point2::new(30.0, y0 - 20.0),
+            Point2::new(30.0, y0),
+        ],
     ];
     let ends = |p: &RegionPlane| (p.lift(tris[0][0], 12.0), p.lift(tris[1][2], 12.0));
     let (ea, eb) = (ends(&pa), ends(&pb));
     let gap = |d: Point3| d.dot(d).sqrt();
-    assert!(gap(ea.0 - eb.0) < 1e-9 && gap(ea.1 - eb.1) < 1e-9, "the ends are shared: {ea:?} {eb:?}");
+    assert!(
+        gap(ea.0 - eb.0) < 1e-9 && gap(ea.1 - eb.1) < 1e-9,
+        "the ends are shared: {ea:?} {eb:?}"
+    );
     let (origin, dir, angle) = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.4_f64);
     let mut bits = [0u64; 8];
     bits[0] = 1;
     bits[7] = angle.to_bits();
-    let view = TurnView { origin, dir, angle, bits };
+    let view = TurnView {
+        origin,
+        dir,
+        angle,
+        bits,
+    };
     let want = |p: &RegionPlane| -> Vec<[f32; 3]> {
         tris.iter()
             .flatten()
             .map(|q| {
                 let w = p.lift(*q, 12.0);
-                let t = camcraft_app::sim_machine_view::turn_point(origin, dir, [w.x, w.y, w.z], angle);
+                let t =
+                    camcraft_app::sim_machine_view::turn_point(origin, dir, [w.x, w.y, w.z], angle);
                 [t[0] as f32, t[1] as f32, t[2] as f32]
             })
             .collect()
@@ -374,12 +568,15 @@ fn the_work_turn_applies_once_on_the_plane_and_the_tilt_keys_the_cache() {
     let draw = |p: &RegionPlane| super::turned_flat(&state, &tris, 12.0, Some(p), id, Some(&view));
     for (p, what) in [(&pa, "a"), (&pb, "b"), (&pa, "a again")] {
         let got = draw(p);
-        assert!(got.iter().zip(want(p)).all(|(g, w)| (0..3).all(|i| (g[i] - w[i]).abs() < 1e-4)), "{what}: {got:?} vs {:?}", want(p));
+        assert!(
+            got.iter()
+                .zip(want(p))
+                .all(|(g, w)| (0..3).all(|i| (g[i] - w[i]).abs() < 1e-4)),
+            "{what}: {got:?} vs {:?}",
+            want(p)
+        );
     }
 }
-
-
-
 
 /// A tilted Contour on a picked edge: generation refuses a picked source
 /// under a tilt, and `region_of` draws no region for it - so its open run
@@ -392,12 +589,27 @@ fn a_tilted_picked_run_draws_no_outline() {
     if let OpParams::Contour { tilt: t, .. } = &mut c {
         *t = Some(tilt(A));
     }
-    let op = CreateOperation::new(&state.world, "contour", "tool", sel, c).expect("the door takes it");
+    let op =
+        CreateOperation::new(&state.world, "contour", "tool", sel, c).expect("the door takes it");
     state.history.execute(&state.world, op);
     open(&mut state, "contour");
-    let op = model::find_by_name(&state.world, "contour").and_then(|e| model::operation_of(&state.world, &e)).expect("op");
-    assert!(operation::generate(&state.world, &op, "").is_err(), "generation refuses it");
-    assert!(!operation::chains_of(&state.world, &op).is_empty(), "the pick resolves a run");
-    assert!(crate::interact::region_lines(&state).is_empty(), "no outline");
-    assert!(crate::interact::shown_regions(&state).is_empty(), "nothing shown");
+    let op = model::find_by_name(&state.world, "contour")
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .expect("op");
+    assert!(
+        operation::generate(&state.world, &op, "").is_err(),
+        "generation refuses it"
+    );
+    assert!(
+        !operation::chains_of(&state.world, &op).is_empty(),
+        "the pick resolves a run"
+    );
+    assert!(
+        crate::interact::region_lines(&state).is_empty(),
+        "no outline"
+    );
+    assert!(
+        crate::interact::shown_regions(&state).is_empty(),
+        "nothing shown"
+    );
 }

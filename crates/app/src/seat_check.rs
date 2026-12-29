@@ -39,6 +39,7 @@
 
 use flecs_ecs::prelude::World;
 
+pub(crate) use self::carriers::most_lift;
 pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
@@ -138,12 +139,20 @@ impl Finding {
     pub fn change(&self) -> String {
         let mut out = Vec::new();
         if self.up.abs() > TOL {
-            out.push(format!("{:.3} mm {}", self.up.abs(), if self.up > 0.0 { "up" } else { "down" }));
+            out.push(format!(
+                "{:.3} mm {}",
+                self.up.abs(),
+                if self.up > 0.0 { "up" } else { "down" }
+            ));
         }
         if let Some((a, b)) = self.opening {
             out.push(format!("grip from {a:.3} to {b:.3} mm"));
         }
-        if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
+        if out.is_empty() {
+            "it moves to the stock".into()
+        } else {
+            out.join(", ")
+        }
     }
 
     /// Can the user answer it by a look at the machine, where the document does
@@ -157,7 +166,11 @@ impl Finding {
     /// declares none.
     #[must_use]
     pub fn place(&self) -> String {
-        if self.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.setup) }
+        if self.setup.is_empty() {
+            String::new()
+        } else {
+            format!("setup '{}': ", self.setup)
+        }
     }
 
     /// The finding for the post and the Issues card.
@@ -173,10 +186,14 @@ impl Finding {
         if self.kind == HOLDS_NOTHING {
             // It is parked: no part lies on it, on the machine either.
             let seat = match &self.refusal {
-                Some(why) => format!("It cannot be seated on the stock as it is: {why}. Place it by hand"),
+                Some(why) => {
+                    format!("It cannot be seated on the stock as it is: {why}. Place it by hand")
+                }
                 None => format!("Seat it on the stock ({})", self.change()),
             };
-            out.push_str(&format!(". {seat}, delete it, or model what holds the part"));
+            out.push_str(&format!(
+                ". {seat}, delete it, or model what holds the part"
+            ));
         } else if let Some(why) = &self.refusal {
             out.push_str(&format!(". It cannot be seated again as it is: {why}"));
         } else if !self.steps.is_empty() {
@@ -205,7 +222,14 @@ struct Scene<'a> {
     word: Option<Hang>,
 }
 
-fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static str, what: String) -> Finding {
+fn finding(
+    fixture: &str,
+    setup: &str,
+    from: &str,
+    level: Level,
+    kind: &'static str,
+    what: String,
+) -> Finding {
     Finding {
         fixture: fixture.to_owned(),
         setup: setup.to_owned(),
@@ -223,7 +247,14 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
 
 impl Scene<'_> {
     fn hold(&self, fixture: &str) -> Finding {
-        finding(fixture, &self.setup, &self.held.from, Level::Hold, "fixture_off_the_stock", String::new())
+        finding(
+            fixture,
+            &self.setup,
+            &self.held.from,
+            Level::Hold,
+            "fixture_off_the_stock",
+            String::new(),
+        )
     }
 
     /// `f`, on steel that cannot be judged. It holds the post at a stock that the
@@ -237,7 +268,14 @@ impl Scene<'_> {
     }
 
     fn unchecked(&self, fixture: &str, what: String) -> Finding {
-        finding(fixture, &self.setup, &self.held.from, Level::Unchecked, NOT_CHECKED, what)
+        finding(
+            fixture,
+            &self.setup,
+            &self.held.from,
+            Level::Unchecked,
+            NOT_CHECKED,
+            what,
+        )
     }
 
     /// The word for a part that hangs, with the numbers it stands for.
@@ -249,12 +287,20 @@ impl Scene<'_> {
             // Every size of it, so that none has to be named here.
             at.extend(seen::sizes(&s.def));
         }
-        Hang { setup: self.setup.clone(), at }
+        Hang {
+            setup: self.setup.clone(),
+            at,
+        }
     }
 
     /// `f`, unless the user's word for exactly this stands on `steel`.
     fn unless_said(&self, f: Finding, steel: &Steel) -> Option<Finding> {
-        let said = steel.def.hangs.as_ref().zip(f.hang.as_ref()).is_some_and(|(said, now)| said.stands_for(now));
+        let said = steel
+            .def
+            .hangs
+            .as_ref()
+            .zip(f.hang.as_ref())
+            .is_some_and(|(said, now)| said.stands_for(now));
         (!said).then_some(f)
     }
 }
@@ -274,7 +320,11 @@ const NOT_KNOWN: &str = "fixture_seat_not_known";
 
 /// Is the seat of this fixture one that the document knows?
 pub(crate) fn has_seat(d: &FixtureDef) -> bool {
-    d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+    d.vise.is_some()
+        || carriers::has_top(d)
+        || d.accessory
+            .as_ref()
+            .is_some_and(crate::accessory::chuck::is_chuck)
 }
 
 /// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
@@ -296,8 +346,14 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     let tagged = steel_of(world, Some(&name));
     let word = seen_word(world, &name, &tagged);
     for s in tagged.iter().filter(|s| is_plain(&s.def)) {
-        let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
-        out.extend(unless_seen(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what), word.as_ref(), s));
+        let what = format!(
+            "an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves"
+        );
+        out.extend(unless_seen(
+            finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what),
+            word.as_ref(),
+            s,
+        ));
     }
     // A step block or a clamp alone is read too: it can be what carries the part.
     // Imported fixtures alone can stand inside a stock that nothing cut yet.
@@ -308,7 +364,14 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     if let Some(op) = held_stock::waits(world, &name) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
-            out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
+            out.push(finding(
+                &s.name,
+                &name,
+                &from,
+                Level::Note,
+                "fixture_seat_waits",
+                what,
+            ));
         }
         return;
     }
@@ -326,7 +389,14 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             return;
         }
     };
-    let mut scene = Scene { world, held, all, tagged, setup: name, word };
+    let mut scene = Scene {
+        world,
+        held,
+        all,
+        tagged,
+        setup: name,
+        word,
+    };
     if scene.held.pieces > 1
         && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
     {
@@ -338,7 +408,11 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
+    let holders = if plain {
+        Vec::new()
+    } else {
+        judged::steel(&scene, out)
+    };
     inside::steel_inside(world, &scene, out);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
@@ -358,8 +432,13 @@ pub fn holds(world: &World, f: &Finding) -> bool {
 /// The first operation of the program that cuts in the setup of `f`.
 fn first_op(world: &World, f: &Finding) -> Option<String> {
     // No declared setup is the empty name.
-    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).unwrap_or_default() == f.setup;
-    crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
+    let here = |e: &flecs_ecs::prelude::Entity| {
+        crate::program_entry::effective_setup(world, e).unwrap_or_default() == f.setup
+    };
+    crate::active_program::active(world)
+        .into_iter()
+        .find(|(_, e)| here(e))
+        .map(|(n, _)| n)
 }
 
 /// What a written program of `setups` says besides: each seat that was not
@@ -367,18 +446,32 @@ fn first_op(world: &World, f: &Finding) -> Option<String> {
 pub(crate) fn said(world: &World, setups: &[String]) -> Vec<String> {
     // An operation that names no setup is in the first one.
     let first = setup::first(world).unwrap_or_default();
-    let here = |f: &Finding| setups.iter().any(|s| *s == f.setup || (s.is_empty() && f.setup == first));
+    let here = |f: &Finding| {
+        setups
+            .iter()
+            .any(|s| *s == f.setup || (s.is_empty() && f.setup == first))
+    };
     let mine = |f: &Finding| f.level == Level::Unchecked && here(f) && first_op(world, f).is_some();
-    findings(world).iter().filter(|f| mine(f)).map(Finding::text).collect()
+    findings(world)
+        .iter()
+        .filter(|f| mine(f))
+        .map(Finding::text)
+        .collect()
 }
 
 /// The post gate's clause. A warning goes on the first operation of the setup.
 pub(crate) fn judge(world: &World, gate: &mut GateReport) {
     for f in findings(world) {
-        let Some(op) = first_op(world, &f) else { continue };
+        let Some(op) = first_op(world, &f) else {
+            continue;
+        };
         match f.level {
             Level::Hold => gate.add(GateProblemKind::CarriedFixture, [f.text()]),
-            Level::Unchecked => gate.warnings.push(GateWarning { op, kind: f.kind, message: f.text() }),
+            Level::Unchecked => gate.warnings.push(GateWarning {
+                op,
+                kind: f.kind,
+                message: f.text(),
+            }),
             Level::Note => {}
         }
     }

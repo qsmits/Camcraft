@@ -22,10 +22,16 @@ const ISLAND_R: f64 = 3.175;
 fn rounded(w: f64, h: f64, r: f64) -> Loop {
     let mut pts = Vec::new();
     let (hw, hh) = (w / 2.0 - r, h / 2.0 - r);
-    for (k, (sx, sy)) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
+    for (k, (sx, sy)) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+        .into_iter()
+        .enumerate()
+    {
         for j in 0..=16 {
             let t = std::f64::consts::FRAC_PI_2 * (k as f64 + f64::from(j) / 16.0);
-            pts.push(Point2::new(CX + sx * hw + r * t.cos(), CY + sy * hh + r * t.sin()));
+            pts.push(Point2::new(
+                CX + sx * hw + r * t.cos(),
+                CY + sy * hh + r * t.sin(),
+            ));
         }
     }
     Loop::new(pts).unwrap()
@@ -78,7 +84,11 @@ fn cases() -> Vec<(String, Toolpath)> {
     let mut out = Vec::new();
     for hr in RADII {
         for (ln, l) in [("planar", Links::PLANAR), ("default", Links::default())] {
-            let t = pocket(&region(), &params(PocketStrategy::Auto, Entry3D::Helix, l, hr)).expect("a legal pocket");
+            let t = pocket(
+                &region(),
+                &params(PocketStrategy::Auto, Entry3D::Helix, l, hr),
+            )
+            .expect("a legal pocket");
             out.push((format!("helix r {hr} {ln}"), t));
         }
     }
@@ -86,24 +96,50 @@ fn cases() -> Vec<(String, Toolpath)> {
 }
 
 fn column_notes(t: &Toolpath) -> Vec<&String> {
-    t.notes.iter().filter(|n| n.contains("down the cut column at (") && n.contains("in at depth instead")).collect()
+    t.notes
+        .iter()
+        .filter(|n| n.contains("down the cut column at (") && n.contains("in at depth instead"))
+        .collect()
 }
 
 #[test]
 fn lower_pass_starts_go_down_a_cut_column_not_into_material() {
     for (case, t) in cases() {
-        assert!(!t.notes.iter().any(|n| n.contains("plunged into material")), "{case}: no plunge into material: {:?}", t.notes);
-        assert_eq!(column_notes(&t).len(), 3, "{case}: each crossed helix is named with its stand-in: {:?}", t.notes);
-        for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Plunge) {
+        assert!(
+            !t.notes.iter().any(|n| n.contains("plunged into material")),
+            "{case}: no plunge into material: {:?}",
+            t.notes
+        );
+        assert_eq!(
+            column_notes(&t).len(),
+            3,
+            "{case}: each crossed helix is named with its stand-in: {:?}",
+            t.notes
+        );
+        for (i, m) in t
+            .moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind == MoveKind::Plunge)
+        {
             let xy = Point2::new(m.to.x, m.to.y);
-            assert!(column_cleared(&t.moves[..i], xy, m.to.z, TOOL_R), "{case}: plunge #{i} at {xy:?} Z {:.3} is into solid", m.to.z);
+            assert!(
+                column_cleared(&t.moves[..i], xy, m.to.z, TOOL_R),
+                "{case}: plunge #{i} at {xy:?} Z {:.3} is into solid",
+                m.to.z
+            );
             let named = format!("down the cut column at ({:.3}, {:.3})", xy.x, xy.y);
             if t.notes.iter().any(|n| n.contains(&named)) {
-                assert!(disc_cleared(&t.moves[..i], xy, m.to.z, TOOL_R), "{case}: the column at {xy:?} is cut for the whole disc");
+                assert!(
+                    disc_cleared(&t.moves[..i], xy, m.to.z, TOOL_R),
+                    "{case}: the column at {xy:?} is cut for the whole disc"
+                );
             }
         }
         assert!(
-            !entry_warnings(&t, false).iter().any(|w| matches!(w, Warning::StandInDive { .. })),
+            !entry_warnings(&t, false)
+                .iter()
+                .any(|w| matches!(w, Warning::StandInDive { .. })),
             "{case}: no dive into material, so no stand-in dive warning"
         );
         assert!(t.is_chained() && t.all_finite(), "{case}");
@@ -123,11 +159,19 @@ fn the_cut_column_entries_never_cut_the_island() {
     };
     let region = region();
     for (case, t) in cases() {
-        for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| m.kind != MoveKind::Rapid) {
+        for (i, m) in t
+            .moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind != MoveKind::Rapid)
+        {
             for (a, b) in m.segments3(0.001) {
                 for p in [a, b].into_iter().filter(|p| p.z < TOP - 1e-6) {
                     let d = (p.x - CX).hypot(p.y - CY);
-                    assert!(d >= ISLAND_R + TOOL_R - 2e-3, "{case}: move #{i} cuts the island ({d:.4} mm from its centre)");
+                    assert!(
+                        d >= ISLAND_R + TOOL_R - 2e-3,
+                        "{case}: move #{i} cuts the island ({d:.4} mm from its centre)"
+                    );
                 }
             }
         }
@@ -149,6 +193,9 @@ fn the_cut_column_entries_never_cut_the_island() {
             ..Default::default()
         };
         let w = verify(&t, &cx);
-        assert!(!w.iter().any(Warning::blocks_post), "{case}: the verifier is clean: {w:?}");
+        assert!(
+            !w.iter().any(Warning::blocks_post),
+            "{case}: the verifier is clean: {w:?}"
+        );
     }
 }

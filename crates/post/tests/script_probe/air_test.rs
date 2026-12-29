@@ -23,7 +23,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -51,7 +53,13 @@ fn stream_inside(inside: &str) -> String {
 fn post_stream(stream: &str, air: bool) -> Result<engine::PostOutput, String> {
     let m = parse_mch(&read("assets/machines/haas-vf2-hrt210.mch")).expect("the machine");
     let opts = json!({ "Units": "mm", "airTest": air });
-    engine::run_with(&read("assets/posts/haas.cps"), &machine::mirror(&m), stream, &opts).map_err(|e| e.to_string())
+    engine::run_with(
+        &read("assets/posts/haas.cps"),
+        &machine::mirror(&m),
+        stream,
+        &opts,
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn post(head: &str, air: bool) -> Result<engine::PostOutput, String> {
@@ -77,51 +85,99 @@ fn cli(tag: &str, stream: &str, extra: &[&str]) -> (bool, String, String) {
         .expect("run post");
     let program = std::fs::read_to_string(&nc).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
-    (r.status.success(), program, String::from_utf8_lossy(&r.stderr).into_owned())
+    (
+        r.status.success(),
+        program,
+        String::from_utf8_lossy(&r.stderr).into_owned(),
+    )
 }
 
 /// The program's blocks as words, comments dropped.
 fn blocks(program: &str) -> Vec<Vec<String>> {
     program
         .lines()
-        .map(|l| l.split('(').next().unwrap_or("").split_whitespace().map(str::to_owned).collect())
+        .map(|l| {
+            l.split('(')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect()
+        })
         .collect()
 }
 
 fn moves(ws: &[String]) -> bool {
-    ws.iter().any(|w| w.len() > 1 && matches!(&w[..1], "X" | "Y" | "Z"))
+    ws.iter()
+        .any(|w| w.len() > 1 && matches!(&w[..1], "X" | "Y" | "Z"))
 }
 
 #[test]
 fn an_air_test_moves_with_no_tool_and_the_spindle_stopped() {
     let out = post("", true).expect("an air test posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.contains("(AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS)"), "{}", out.program);
+    assert!(
+        out.program
+            .contains("(AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS)"),
+        "{}",
+        out.program
+    );
     let bs = blocks(&out.program);
     for ws in &bs {
         for w in ws {
             assert!(
-                !matches!(w.as_str(), "M6" | "G43" | "M3" | "M4" | "M8" | "M88") && !w.starts_with('S'),
+                !matches!(w.as_str(), "M6" | "G43" | "M3" | "M4" | "M8" | "M88")
+                    && !w.starts_with('S'),
                 "{w} in an air test:\n{}",
                 out.program
             );
         }
     }
-    let stop = bs.iter().position(|ws| ws.iter().any(|w| w == "M5")).expect("M5");
+    let stop = bs
+        .iter()
+        .position(|ws| ws.iter().any(|w| w == "M5"))
+        .expect("M5");
     let first = bs.iter().position(|ws| moves(ws)).expect("a move");
     assert!(stop < first, "M5 after the first move:\n{}", out.program);
-    let turning: Vec<&Vec<String>> = bs.iter().filter(|ws| ws.iter().any(|w| w == "G1") && ws.iter().any(|w| w.starts_with('A'))).collect();
-    assert!(turning.len() >= 2 && turning[0].iter().any(|w| w == "G93"), "{}", out.program);
-    assert!(turning.iter().all(|ws| ws.iter().any(|w| w.starts_with('F'))), "a G93 block without F:\n{}", out.program);
-    let g94 = bs.iter().rposition(|ws| ws.iter().any(|w| w == "G94")).expect("G94");
-    let last_turn = bs.iter().rposition(|ws| ws.iter().any(|w| w == "G1") && ws.iter().any(|w| w.starts_with('A'))).expect("a turn");
-    assert!(g94 > last_turn, "the program leaves G93 on:\n{}", out.program);
+    let turning: Vec<&Vec<String>> = bs
+        .iter()
+        .filter(|ws| ws.iter().any(|w| w == "G1") && ws.iter().any(|w| w.starts_with('A')))
+        .collect();
+    assert!(
+        turning.len() >= 2 && turning[0].iter().any(|w| w == "G93"),
+        "{}",
+        out.program
+    );
+    assert!(
+        turning
+            .iter()
+            .all(|ws| ws.iter().any(|w| w.starts_with('F'))),
+        "a G93 block without F:\n{}",
+        out.program
+    );
+    let g94 = bs
+        .iter()
+        .rposition(|ws| ws.iter().any(|w| w == "G94"))
+        .expect("G94");
+    let last_turn = bs
+        .iter()
+        .rposition(|ws| ws.iter().any(|w| w == "G1") && ws.iter().any(|w| w.starts_with('A')))
+        .expect("a turn");
+    assert!(
+        g94 > last_turn,
+        "the program leaves G93 on:\n{}",
+        out.program
+    );
 }
 
 #[test]
 fn without_the_option_the_same_stream_is_refused_as_a_stopped_spindle() {
     let out = post("", false).expect("the post runs");
-    assert!(out.warnings.iter().any(|w| w.contains("spindle stopped")), "{:?}", out.warnings);
+    assert!(
+        out.warnings.iter().any(|w| w.contains("spindle stopped")),
+        "{:?}",
+        out.warnings
+    );
     assert!(!out.program.contains("G93"), "{}", out.program);
 }
 
@@ -140,13 +196,22 @@ fn a_tool_change_or_a_spindle_start_refuses_the_air_test() {
 fn a_tool_change_anywhere_in_the_stream_refuses_the_air_test() {
     let inside = stream_inside("TOOL 20 PROBE\n");
     let after = format!("{}TOOL 20 PROBE\n", stream(""));
-    let bare = stream_inside("TOOL 20 PROBE\n").replace("SECTION AIR\n", "").replace("ENDSECTION\n", "");
-    for (at, s) in [("inside", &inside), ("after", &after), ("no section", &bare)] {
+    let bare = stream_inside("TOOL 20 PROBE\n")
+        .replace("SECTION AIR\n", "")
+        .replace("ENDSECTION\n", "");
+    for (at, s) in [
+        ("inside", &inside),
+        ("after", &after),
+        ("no section", &bare),
+    ] {
         let e = post_stream(s, true).expect_err("a tool change is refused");
         assert!(e.contains("air test") && e.contains("T20"), "{at}: {e}");
     }
     let (ok, program, err) = cli("tool", &inside, &[]);
-    assert!(!ok && program.is_empty(), "posted with a tool change inside the section:\n{program}");
+    assert!(
+        !ok && program.is_empty(),
+        "posted with a tool change inside the section:\n{program}"
+    );
     assert!(err.contains("air test") && err.contains("T20"), "{err}");
 }
 
@@ -156,17 +221,37 @@ fn a_tool_change_anywhere_in_the_stream_refuses_the_air_test() {
 fn a_spindle_start_anywhere_in_the_stream_refuses_the_air_test() {
     let inside = stream_inside("PARAM SpindleSpeed 1000\n");
     let after = format!("{}PARAM SpindleSpeed 1000\n", stream(""));
-    let bare = stream_inside("PARAM SpindleSpeed 1000\n").replace("SECTION AIR\n", "").replace("ENDSECTION\n", "");
-    for (at, s) in [("inside", &inside), ("after", &after), ("no section", &bare)] {
+    let bare = stream_inside("PARAM SpindleSpeed 1000\n")
+        .replace("SECTION AIR\n", "")
+        .replace("ENDSECTION\n", "");
+    for (at, s) in [
+        ("inside", &inside),
+        ("after", &after),
+        ("no section", &bare),
+    ] {
         let e = post_stream(s, true).expect_err("a spindle start is refused");
-        assert!(e.contains("air test") && e.contains("nothing turns"), "{at}: {e}");
+        assert!(
+            e.contains("air test") && e.contains("nothing turns"),
+            "{at}: {e}"
+        );
     }
     let (ok, program, err) = cli("spin", &inside, &[]);
-    assert!(!ok && program.is_empty(), "posted with a spindle start inside the section:\n{program}");
+    assert!(
+        !ok && program.is_empty(),
+        "posted with a spindle start inside the section:\n{program}"
+    );
     assert!(err.contains("nothing turns"), "{err}");
-    let stopped = post_stream(&stream_inside("PARAM SpindleSpeed 0\n"), true).expect("0 rpm starts nothing");
+    let stopped =
+        post_stream(&stream_inside("PARAM SpindleSpeed 0\n"), true).expect("0 rpm starts nothing");
     assert!(stopped.warnings.is_empty(), "{:?}", stopped.warnings);
-    assert!(!blocks(&stopped.program).iter().flatten().any(|w| matches!(w.as_str(), "M3" | "M4")), "{}", stopped.program);
+    assert!(
+        !blocks(&stopped.program)
+            .iter()
+            .flatten()
+            .any(|w| matches!(w.as_str(), "M3" | "M4")),
+        "{}",
+        stopped.program
+    );
 }
 
 /// The same operation with a canned cycle of `kind` after its first rapid.
@@ -182,18 +267,29 @@ fn cycle_stream(kind: &str) -> String {
 /// refused by name, and no program is written.
 #[test]
 fn every_canned_cycle_refuses_the_air_test() {
-    for kind in ["TAP", "SPOT", "DRILL", "PECK", "DEEP", "BORE", "BACKBORE", "REAM", "FINEBORE"] {
+    for kind in [
+        "TAP", "SPOT", "DRILL", "PECK", "DEEP", "BORE", "BACKBORE", "REAM", "FINEBORE",
+    ] {
         let e = post_stream(&cycle_stream(kind), true).expect_err("a canned cycle is refused");
-        assert!(e.contains("air test") && e.contains(&format!("canned cycle ({kind})")), "{kind}: {e}");
+        assert!(
+            e.contains("air test") && e.contains(&format!("canned cycle ({kind})")),
+            "{kind}: {e}"
+        );
     }
 }
 
 #[test]
 fn a_tapping_cycle_in_an_air_test_writes_no_program() {
     let (ok, program, err) = cli("tap", &cycle_stream("TAP"), &[]);
-    assert!(!ok, "the command-line post accepted a tapping cycle in an air test:\n{program}");
+    assert!(
+        !ok,
+        "the command-line post accepted a tapping cycle in an air test:\n{program}"
+    );
     assert!(program.is_empty(), "a program was written:\n{program}");
-    assert!(err.contains("air test") && err.contains("canned cycle (TAP)"), "{err}");
+    assert!(
+        err.contains("air test") && err.contains("canned cycle (TAP)"),
+        "{err}"
+    );
 }
 
 /// A touch probe's section feeds with the spindle stopped (#574), so the
@@ -205,8 +301,22 @@ fn a_tapping_cycle_with_no_spindle_speed_is_refused() {
              PARAM ToolKind touch probe\nPARAM ClearancePlane 40\nPARAM RetractPlane 10\nSECTION PROBE\n\
              Rapid X 0 Y 0 Z 10000\nCYCLE TAP X 0 Y 0 Z -5000 R 2000 ENTRY 5000 F 100000 AT 1\nENDSECTION\n";
     let out = post_stream(s, false).expect("the post runs");
-    assert!(out.warnings.iter().any(|w| w.contains("(tap) with no spindle speed")), "{:?}\n{}", out.warnings, out.program);
-    assert!(!blocks(&out.program).iter().flatten().any(|w| w == "G84" || w == "G74"), "{}", out.program);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("(tap) with no spindle speed")),
+        "{:?}\n{}",
+        out.warnings,
+        out.program
+    );
+    assert!(
+        !blocks(&out.program)
+            .iter()
+            .flatten()
+            .any(|w| w == "G84" || w == "G74"),
+        "{}",
+        out.program
+    );
 }
 
 /// `--program` at its bounds on the Haas post: 0 and 100000 are refused
@@ -218,12 +328,24 @@ fn the_program_number_is_refused_outside_1_to_99999_and_never_replaced() {
     for (n, o_word) in [("1", "O00001"), ("99999", "O99999")] {
         let (ok, program, err) = cli(&format!("o{n}"), &s, &["--program", n]);
         assert!(ok, "--program {n}: {err}");
-        assert!(program.lines().nth(1).is_some_and(|l| l.split(' ').next() == Some(o_word)), "--program {n}:\n{program}");
+        assert!(
+            program
+                .lines()
+                .nth(1)
+                .is_some_and(|l| l.split(' ').next() == Some(o_word)),
+            "--program {n}:\n{program}"
+        );
     }
-    for (n, why) in [("0", "--program 0 is not a program number"), ("100000", "program number 100000 is outside O00001-O99999")] {
+    for (n, why) in [
+        ("0", "--program 0 is not a program number"),
+        ("100000", "program number 100000 is outside O00001-O99999"),
+    ] {
         let (ok, program, err) = cli(&format!("o{n}"), &s, &["--program", n]);
         assert!(!ok, "--program {n} was accepted:\n{program}");
-        assert!(program.is_empty(), "--program {n} wrote a program:\n{program}");
+        assert!(
+            program.is_empty(),
+            "--program {n} wrote a program:\n{program}"
+        );
         assert!(err.contains(why), "--program {n}: {err}");
     }
 }
@@ -235,21 +357,52 @@ fn the_haas_post_refuses_a_stated_program_number_0() {
     let m = parse_mch(&read("assets/machines/haas-vf2-hrt210.mch")).expect("the machine");
     let opts = json!({ "Units": "mm", "airTest": true });
     let run = |number: u32| {
-        let id = ProgramId { number, numbered: true, comment: String::new(), notes: Vec::new() };
-        engine::run_program_with(&read("assets/posts/haas.cps"), &machine::mirror(&m), &stream(""), &opts, &id)
-            .map_err(|e| e.to_string())
+        let id = ProgramId {
+            number,
+            numbered: true,
+            comment: String::new(),
+            notes: Vec::new(),
+        };
+        engine::run_program_with(
+            &read("assets/posts/haas.cps"),
+            &machine::mirror(&m),
+            &stream(""),
+            &opts,
+            &id,
+        )
+        .map_err(|e| e.to_string())
     };
     let zero = run(0).expect_err("program 0 is refused");
-    assert!(zero.contains("program number 0 is outside O00001-O99999"), "{zero}");
+    assert!(
+        zero.contains("program number 0 is outside O00001-O99999"),
+        "{zero}"
+    );
     let one = run(1).expect("program 1 posts");
-    assert!(one.program.lines().nth(1).is_some_and(|l| l.starts_with("O00001")), "{}", one.program);
+    assert!(
+        one.program
+            .lines()
+            .nth(1)
+            .is_some_and(|l| l.starts_with("O00001")),
+        "{}",
+        one.program
+    );
 }
 
 #[test]
 fn the_command_line_post_states_the_program_number_and_comment() {
-    let (ok, program, err) = cli("cli", &stream(""), &["--program", "1234", "--comment", "AIR CHECK"]);
+    let (ok, program, err) = cli(
+        "cli",
+        &stream(""),
+        &["--program", "1234", "--comment", "AIR CHECK"],
+    );
     assert!(ok, "{err}");
-    assert!(program.lines().nth(1) == Some("O01234 (AIR CHECK)"), "{program}");
-    let bad = Command::new(env!("CARGO_BIN_EXE_post")).args(["--program", "two", "a", "b", "c"]).output().expect("run post");
+    assert!(
+        program.lines().nth(1) == Some("O01234 (AIR CHECK)"),
+        "{program}"
+    );
+    let bad = Command::new(env!("CARGO_BIN_EXE_post"))
+        .args(["--program", "two", "a", "b", "c"])
+        .output()
+        .expect("run post");
     assert!(!bad.status.success() && String::from_utf8_lossy(&bad.stderr).contains("whole number"));
 }

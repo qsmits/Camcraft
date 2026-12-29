@@ -26,7 +26,12 @@ fn region(loops: Vec<Loop>) -> Region {
 
 fn rotated_rect(cx: f64, cy: f64, w: f64, h: f64, deg: f64) -> Loop {
     let (s, c) = deg.to_radians().sin_cos();
-    let corners = [(-w / 2.0, -h / 2.0), (w / 2.0, -h / 2.0), (w / 2.0, h / 2.0), (-w / 2.0, h / 2.0)];
+    let corners = [
+        (-w / 2.0, -h / 2.0),
+        (w / 2.0, -h / 2.0),
+        (w / 2.0, h / 2.0),
+        (-w / 2.0, h / 2.0),
+    ];
     poly(&corners.map(|(x, y)| (cx + x * c - y * s, cy + x * s + y * c)))
 }
 
@@ -49,16 +54,20 @@ fn axis_cells(v: i128, origin: i64, cell: i64) -> Vec<i128> {
     let d = v - i128::from(origin);
     let c = i128::from(cell);
     let i = d.div_euclid(c);
-    if d.rem_euclid(c) == 0 { vec![i - 1, i] } else { vec![i] }
+    if d.rem_euclid(c) == 0 {
+        vec![i - 1, i]
+    } else {
+        vec![i]
+    }
 }
 
 fn point_in_marked_cell(r: &BitRaster, x: i128, y: i128) -> bool {
     let g = r.grid();
     let (ox, oy) = g.origin();
     axis_cells(x, ox, g.cell()).iter().any(|&i| {
-        axis_cells(y, oy, g.cell()).iter().any(|&j| {
-            i >= 0 && j >= 0 && r.get(i as u32, j as u32)
-        })
+        axis_cells(y, oy, g.cell())
+            .iter()
+            .any(|&j| i >= 0 && j >= 0 && r.get(i as u32, j as u32))
     })
 }
 
@@ -69,7 +78,10 @@ fn assert_over_covers(reg: &Region, cell: i64, step_mm: f64) -> BitRaster {
     let r = rasterize_over(reg, &grid).expect("over raster");
     for l in reg.loops() {
         for p in l.points() {
-            assert!(point_in_marked_cell(&r, units(p.x), units(p.y)), "vertex {p:?} not covered");
+            assert!(
+                point_in_marked_cell(&r, units(p.x), units(p.y)),
+                "vertex {p:?} not covered"
+            );
         }
     }
     let (lo, hi) = reg.bounds().expect("bounds");
@@ -81,7 +93,10 @@ fn assert_over_covers(reg: &Region, cell: i64, step_mm: f64) -> BitRaster {
             let p = Point2::new(x, y);
             if reg.contains(p) {
                 checked += 1;
-                assert!(point_in_marked_cell(&r, units(x), units(y)), "point {p:?} not covered");
+                assert!(
+                    point_in_marked_cell(&r, units(x), units(y)),
+                    "point {p:?} not covered"
+                );
             }
             x += step_mm;
         }
@@ -98,7 +113,12 @@ fn segment_touches_box(a: (i128, i128), b: (i128, i128), bx: (i128, i128, i128, 
         return false;
     }
     let side = |p: (i128, i128)| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
-    let s = [side((x0, y0)), side((x1, y0)), side((x1, y1)), side((x0, y1))];
+    let s = [
+        side((x0, y0)),
+        side((x1, y0)),
+        side((x1, y1)),
+        side((x0, y1)),
+    ];
     !(s.iter().all(|&v| v > 0) || s.iter().all(|&v| v < 0))
 }
 
@@ -128,12 +148,29 @@ fn assert_free_inside(reg: &Region, r: &BitRaster) -> u64 {
             let mm = |v: i64| v as f64 / SCALE;
             let xc = (x0 as f64 + x1 as f64) / 2.0 / SCALE;
             let yc = (y0 as f64 + y1 as f64) / 2.0 / SCALE;
-            for (x, y) in [(mm(x0), mm(y0)), (mm(x1), mm(y0)), (mm(x1), mm(y1)), (mm(x0), mm(y1)), (xc, yc)] {
-                assert!(reg.contains(Point2::new(x, y)), "free cell ({i},{j}) has ({x},{y}) outside");
+            for (x, y) in [
+                (mm(x0), mm(y0)),
+                (mm(x1), mm(y0)),
+                (mm(x1), mm(y1)),
+                (mm(x0), mm(y1)),
+                (xc, yc),
+            ] {
+                assert!(
+                    reg.contains(Point2::new(x, y)),
+                    "free cell ({i},{j}) has ({x},{y}) outside"
+                );
             }
-            let bx = (i128::from(x0), i128::from(y0), i128::from(x1), i128::from(y1));
+            let bx = (
+                i128::from(x0),
+                i128::from(y0),
+                i128::from(x1),
+                i128::from(y1),
+            );
             for (a, b) in &edges {
-                assert!(!segment_touches_box(*a, *b, bx), "edge crosses free cell ({i},{j})");
+                assert!(
+                    !segment_touches_box(*a, *b, bx),
+                    "edge crosses free cell ({i},{j})"
+                );
             }
         }
     }
@@ -176,7 +213,10 @@ fn raster_over_thin_sliver_covers() {
 
 #[test]
 fn raster_over_rotated_part_covers() {
-    let reg = region(vec![rotated_rect(3.3, -7.1, 12.0, 5.0, 30.0), ngon(20.0, 4.0, 3.7, 17)]);
+    let reg = region(vec![
+        rotated_rect(3.3, -7.1, 12.0, 5.0, 30.0),
+        ngon(20.0, 4.0, 3.7, 17),
+    ]);
     assert_over_covers(&reg, MM, 0.09);
     assert_over_covers(&reg, 333_333, 0.05);
 }
@@ -204,7 +244,10 @@ fn raster_free_sheet_cells_inside_and_holes_not_free() {
 
 #[test]
 fn raster_same_input_same_bits() {
-    let reg = region(vec![rotated_rect(3.3, -7.1, 12.0, 5.0, 30.0), ngon(20.0, 4.0, 3.7, 17)]);
+    let reg = region(vec![
+        rotated_rect(3.3, -7.1, 12.0, 5.0, 30.0),
+        ngon(20.0, 4.0, 3.7, 17),
+    ]);
     let grid = RasterGrid::covering(&reg, 250_000).expect("grid");
     let a = rasterize_over(&reg, &grid).expect("a");
     let b = rasterize_over(&reg.clone(), &grid).expect("b");
@@ -230,24 +273,64 @@ fn raster_packing_rows_and_padding() {
 #[test]
 fn raster_refusals_name_their_reason() {
     let reg = region(vec![rect(0.0, 0.0, 10.0, 10.0)]);
-    assert_eq!(RasterGrid::new(0, 0, 0, 4, 4), Err(RasterError::NonPositiveCellSize(0)));
-    assert_eq!(RasterGrid::covering(&reg, -5), Err(RasterError::NonPositiveCellSize(-5)));
+    assert_eq!(
+        RasterGrid::new(0, 0, 0, 4, 4),
+        Err(RasterError::NonPositiveCellSize(0))
+    );
+    assert_eq!(
+        RasterGrid::covering(&reg, -5),
+        Err(RasterError::NonPositiveCellSize(-5))
+    );
     assert_eq!(RasterGrid::new(0, 0, MM, 0, 4), Err(RasterError::EmptyGrid));
-    assert!(matches!(RasterGrid::new(0, 0, 1, 5000, 5000), Err(RasterError::GridTooLarge { .. })));
-    assert!(matches!(RasterGrid::new(0, 0, 1, 70_000, 1), Err(RasterError::GridTooLarge { .. })));
-    assert!(matches!(RasterGrid::covering(&reg, 1), Err(RasterError::GridTooLarge { .. })));
-    assert_eq!(RasterGrid::new(i64::MAX - 10, 0, MM, 4, 4), Err(RasterError::OutOfRange));
-    assert_eq!(RasterGrid::covering(&Region::empty(), MM), Err(RasterError::EmptyRegion));
-    assert_eq!(cell_units_from_mm(f64::NAN), Err(RasterError::NonFiniteCellSize));
-    assert_eq!(cell_units_from_mm(f64::INFINITY), Err(RasterError::NonFiniteCellSize));
-    assert_eq!(cell_units_from_mm(-1.0), Err(RasterError::NonPositiveCellSize(-1_000_000)));
-    assert_eq!(cell_units_from_mm(1e-9), Err(RasterError::NonPositiveCellSize(0)));
+    assert!(matches!(
+        RasterGrid::new(0, 0, 1, 5000, 5000),
+        Err(RasterError::GridTooLarge { .. })
+    ));
+    assert!(matches!(
+        RasterGrid::new(0, 0, 1, 70_000, 1),
+        Err(RasterError::GridTooLarge { .. })
+    ));
+    assert!(matches!(
+        RasterGrid::covering(&reg, 1),
+        Err(RasterError::GridTooLarge { .. })
+    ));
+    assert_eq!(
+        RasterGrid::new(i64::MAX - 10, 0, MM, 4, 4),
+        Err(RasterError::OutOfRange)
+    );
+    assert_eq!(
+        RasterGrid::covering(&Region::empty(), MM),
+        Err(RasterError::EmptyRegion)
+    );
+    assert_eq!(
+        cell_units_from_mm(f64::NAN),
+        Err(RasterError::NonFiniteCellSize)
+    );
+    assert_eq!(
+        cell_units_from_mm(f64::INFINITY),
+        Err(RasterError::NonFiniteCellSize)
+    );
+    assert_eq!(
+        cell_units_from_mm(-1.0),
+        Err(RasterError::NonPositiveCellSize(-1_000_000))
+    );
+    assert_eq!(
+        cell_units_from_mm(1e-9),
+        Err(RasterError::NonPositiveCellSize(0))
+    );
     assert_eq!(cell_units_from_mm(1e13), Err(RasterError::OutOfRange));
     assert_eq!(cell_units_from_mm(1.0), Ok(DEFAULT_CELL_UNITS));
     // A part that does not fit is refused, never clipped.
     let small = RasterGrid::new(0, 0, MM, 5, 5).expect("grid");
-    assert_eq!(rasterize_over(&reg, &small), Err(RasterError::RegionExceedsGrid));
-    for e in [RasterError::RegionExceedsGrid, RasterError::EmptyRegion, RasterError::NonFinite] {
+    assert_eq!(
+        rasterize_over(&reg, &small),
+        Err(RasterError::RegionExceedsGrid)
+    );
+    for e in [
+        RasterError::RegionExceedsGrid,
+        RasterError::EmptyRegion,
+        RasterError::NonFinite,
+    ] {
         assert!(!e.to_string().is_empty());
     }
 }
@@ -258,30 +341,63 @@ fn raster_degenerate_input_is_clean() {
     let reg = region(vec![rect(500.0, 500.0, 510.0, 510.0)]);
     let grid = RasterGrid::new(0, 0, MM, 20, 20).expect("grid");
     assert_eq!(rasterize_free(&reg, &grid).expect("free").count_ones(), 0);
-    assert_eq!(rasterize_over(&reg, &grid), Err(RasterError::RegionExceedsGrid));
+    assert_eq!(
+        rasterize_over(&reg, &grid),
+        Err(RasterError::RegionExceedsGrid)
+    );
     // Empty region: all-zero rasters.
-    assert_eq!(rasterize_over(&Region::empty(), &grid).expect("over").count_ones(), 0);
-    assert_eq!(rasterize_free(&Region::empty(), &grid).expect("free").count_ones(), 0);
+    assert_eq!(
+        rasterize_over(&Region::empty(), &grid)
+            .expect("over")
+            .count_ones(),
+        0
+    );
+    assert_eq!(
+        rasterize_free(&Region::empty(), &grid)
+            .expect("free")
+            .count_ones(),
+        0
+    );
     // Zero-area sliver: a collinear loop is refused or normalized away.
-    let line = vec![Point2::new(0.0, 0.0), Point2::new(5.0, 5.0), Point2::new(9.0, 9.0)];
+    let line = vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(5.0, 5.0),
+        Point2::new(9.0, 9.0),
+    ];
     if let Ok(l) = Loop::new(line)
         && let Ok(z) = Region::new(vec![l])
     {
-        assert!(z.is_empty(), "a zero-area loop normalizes to an empty region");
+        assert!(
+            z.is_empty(),
+            "a zero-area loop normalizes to an empty region"
+        );
         assert_eq!(rasterize_over(&z, &grid).expect("over").count_ones(), 0);
         assert_eq!(RasterGrid::covering(&z, MM), Err(RasterError::EmptyRegion));
     }
     // NaN never reaches a region.
-    assert!(Loop::new(vec![Point2::new(f64::NAN, 0.0), Point2::new(1.0, 0.0), Point2::new(0.0, 1.0)]).is_err());
+    assert!(
+        Loop::new(vec![
+            Point2::new(f64::NAN, 0.0),
+            Point2::new(1.0, 0.0),
+            Point2::new(0.0, 1.0)
+        ])
+        .is_err()
+    );
     // Huge coordinates: a 1 mm part far out still rasterizes on its own grid.
     let far = region(vec![rect(9e11, -9e11, 9e11 + 1.0, -9e11 + 1.0)]);
     let g = RasterGrid::covering(&far, MM).expect("far grid");
     assert!(rasterize_over(&far, &g).expect("far over").count_ones() >= 1);
     // Huge part at a fine cell: refused by the limit, not a hang.
     let big = region(vec![rect(-9e11, -9e11, 9e11, 9e11)]);
-    assert!(matches!(RasterGrid::covering(&big, MM), Err(RasterError::GridTooLarge { .. })));
+    assert!(matches!(
+        RasterGrid::covering(&big, MM),
+        Err(RasterError::GridTooLarge { .. })
+    ));
     let edge_grid = RasterGrid::new(0, 0, MM, 30, 30).expect("grid");
-    assert_eq!(rasterize_free(&big, &edge_grid).expect("free").count_ones(), 900);
+    assert_eq!(
+        rasterize_free(&big, &edge_grid).expect("free").count_ones(),
+        900
+    );
 }
 
 #[test]
@@ -298,7 +414,12 @@ fn raster_reading_typical_sizes() {
     let sheet_ms = t.elapsed().as_secs_f64() * 1e3;
     eprintln!(
         "reading: part {}x{} cells, {} set, {part_ms:.1} ms; sheet {}x{} cells, {} free, {sheet_ms:.1} ms",
-        g.width(), g.height(), r.count_ones(), sg.width(), sg.height(), s.count_ones()
+        g.width(),
+        g.height(),
+        r.count_ones(),
+        sg.width(),
+        sg.height(),
+        s.count_ones()
     );
     assert_eq!(s.count_ones(), 2998 * 1498);
 }

@@ -12,8 +12,14 @@ use serde_json::{Value, json};
 
 const PICOMAX: &str = include_str!("../../../../../assets/machines/fehlmann-picomax55.mch");
 const POSTS: [(&str, &str); 2] = [
-    ("heidenhain.cps", include_str!("../../../../../assets/posts/heidenhain.cps")),
-    ("heidenhain-klartext.cps", include_str!("../../../../../assets/posts/heidenhain-klartext.cps")),
+    (
+        "heidenhain.cps",
+        include_str!("../../../../../assets/posts/heidenhain.cps"),
+    ),
+    (
+        "heidenhain-klartext.cps",
+        include_str!("../../../../../assets/posts/heidenhain-klartext.cps"),
+    ),
 ];
 const STREAM: &str = include_str!("../../klartext/contour.cnc");
 
@@ -37,17 +43,26 @@ fn refusal(cps: &str, input: &Value, n: u32) -> String {
 #[test]
 fn heidenhain_posts_refuse_a_preset_above_the_machine_preset_table() {
     let file: Value = serde_json::from_str(PICOMAX).expect("machine file");
-    assert_eq!(file["controller"]["work_offset_max"], 5, "the Picomax states its last preset row");
+    assert_eq!(
+        file["controller"]["work_offset_max"], 5,
+        "the Picomax states its last preset row"
+    );
     let parsed = parse_mch(PICOMAX).expect("machine reads");
     assert_eq!(parsed.work_offset_max, Some(5));
     let mirrored = machine::mirror(&parsed);
     for (name, cps) in POSTS {
         for input in [&file, &mirrored] {
-            let at_limit = post(cps, input, 5).unwrap_or_else(|e| panic!("{name}: preset 5 must post: {e}"));
-            assert!(at_limit.warnings.is_empty(), "{name}: {:?}", at_limit.warnings);
+            let at_limit =
+                post(cps, input, 5).unwrap_or_else(|e| panic!("{name}: preset 5 must post: {e}"));
+            assert!(
+                at_limit.warnings.is_empty(),
+                "{name}: {:?}",
+                at_limit.warnings
+            );
             let over = refusal(cps, input, 6);
             assert!(
-                over.contains("setup Setup1: uses work offset 6") && over.contains("controller.work_offset_max"),
+                over.contains("setup Setup1: uses work offset 6")
+                    && over.contains("controller.work_offset_max"),
                 "{name}: {over}"
             );
         }
@@ -59,13 +74,15 @@ fn heidenhain_posts_refuse_a_preset_above_the_machine_preset_table() {
 #[test]
 fn an_unstated_or_larger_machine_maximum_keeps_the_post_limit() {
     let (name, cps) = POSTS[0];
-    let out = post(cps, &Value::Null, 6).unwrap_or_else(|e| panic!("{name}: preset 6 must post: {e}"));
+    let out =
+        post(cps, &Value::Null, 6).unwrap_or_else(|e| panic!("{name}: preset 6 must post: {e}"));
     assert!(out.warnings.is_empty(), "{name}: {:?}", out.warnings);
     let mut file: Value = serde_json::from_str(PICOMAX).expect("machine file");
     file["controller"]["work_offset_max"] = json!(99);
     let mirrored = machine::mirror(&parse_mch(&file.to_string()).expect("machine reads"));
     for input in [&file, &mirrored] {
-        let at_six = post(cps, input, 6).unwrap_or_else(|e| panic!("{name}: preset 6 must post: {e}"));
+        let at_six =
+            post(cps, input, 6).unwrap_or_else(|e| panic!("{name}: preset 6 must post: {e}"));
         assert!(at_six.warnings.is_empty(), "{name}: {:?}", at_six.warnings);
         let over = refusal(cps, input, 7);
         assert!(over.contains("work offsets 1-6 only"), "{name}: {over}");

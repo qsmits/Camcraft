@@ -23,7 +23,12 @@ const SAME_POINT: f64 = 1e-9;
 pub(crate) fn check(ex: &Exchange) -> Result<(), String> {
     for (id, e) in &ex.entities {
         let (role, curve) = if let Some(p) = e.record("EDGE_CURVE") {
-            ("edge", p.get(3).and_then(Param::as_ref_id).map(|c| geometry_of(ex, c)))
+            (
+                "edge",
+                p.get(3)
+                    .and_then(Param::as_ref_id)
+                    .map(|c| geometry_of(ex, c)),
+            )
         } else if let Some(p) = e
             .record("SURFACE_OF_LINEAR_EXTRUSION")
             .or_else(|| e.record("SURFACE_OF_REVOLUTION"))
@@ -74,7 +79,10 @@ impl<'a> Spline<'a> {
     fn of(e: &'a Entity) -> Option<Self> {
         let list = |p: &'a [Param], i: usize| p.get(i).and_then(Param::as_list);
         let (head, knotted) = if e.is_complex() {
-            (e.record("B_SPLINE_CURVE")?, e.record("B_SPLINE_CURVE_WITH_KNOTS")?)
+            (
+                e.record("B_SPLINE_CURVE")?,
+                e.record("B_SPLINE_CURVE_WITH_KNOTS")?,
+            )
         } else {
             let p = e.record("B_SPLINE_CURVE_WITH_KNOTS")?;
             // name, degree, points, form, closed, self_intersect | mults, knots, spec
@@ -93,8 +101,15 @@ impl<'a> Spline<'a> {
 
     /// What is wrong with the curve, worded after "its B-spline curve #c".
     fn fault(&self, ex: &Exchange) -> Option<String> {
-        if let Some(w) = self.weights.into_iter().flatten().find(|w| !w.as_f64().is_some_and(|w| w > 0.0)) {
-            let w = w.as_f64().map_or_else(|| "that is not a number".to_owned(), |w| format!("{w}"));
+        if let Some(w) = self
+            .weights
+            .into_iter()
+            .flatten()
+            .find(|w| !w.as_f64().is_some_and(|w| w > 0.0))
+        {
+            let w = w
+                .as_f64()
+                .map_or_else(|| "that is not a number".to_owned(), |w| format!("{w}"));
             return Some(format!("has a weight {w} that is not positive"));
         }
         let last = self.mults.len().checked_sub(1)?;
@@ -107,9 +122,16 @@ impl<'a> Spline<'a> {
                 let left = point(ex, self.points.get(start.checked_sub(1)?)?)?;
                 let right = point(ex, self.points.get(start + m - self.degree - 1)?)?;
                 let jump = dist(left, right);
-                let size = left.iter().chain(&right).fold(1.0_f64, |a, c| a.max(c.abs()));
+                let size = left
+                    .iter()
+                    .chain(&right)
+                    .fold(1.0_f64, |a, c| a.max(c.abs()));
                 if jump > SAME_POINT * size {
-                    let t = self.knots.get(i).and_then(Param::as_f64).unwrap_or(f64::NAN);
+                    let t = self
+                        .knots
+                        .get(i)
+                        .and_then(Param::as_f64)
+                        .unwrap_or(f64::NAN);
                     return Some(format!(
                         "breaks at knot {t}: the knot repeats {m} times, above the degree {}, and the curve jumps {jump:.4} file units there",
                         self.degree
@@ -124,7 +146,11 @@ impl<'a> Spline<'a> {
 
 /// The coordinates of a CARTESIAN_POINT reference.
 fn point(ex: &Exchange, p: &Param) -> Option<[f64; 3]> {
-    let c = ex.get(p.as_ref_id()?)?.record("CARTESIAN_POINT")?.get(1)?.as_list()?;
+    let c = ex
+        .get(p.as_ref_id()?)?
+        .record("CARTESIAN_POINT")?
+        .get(1)?
+        .as_list()?;
     let at = |i: usize| c.get(i).and_then(Param::as_f64).unwrap_or(0.0);
     (!c.is_empty()).then(|| [at(0), at(1), at(2)])
 }

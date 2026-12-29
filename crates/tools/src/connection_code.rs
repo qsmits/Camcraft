@@ -30,31 +30,59 @@ pub enum SteepTaper {
 /// One normalized connection.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConnectionCode {
-    SteepTaper { family: SteepTaper, size: u16 },
+    SteepTaper {
+        family: SteepTaper,
+        size: u16,
+    },
     /// HSK, form A to F, by its flange size.
-    Hsk { form: char, size: u16 },
+    Hsk {
+        form: char,
+        size: u16,
+    },
     /// The polygon taper of ISO 26623, by its flange size.
-    Psc { size: u16 },
+    Psc {
+        size: u16,
+    },
     /// ISO 26622, by its flange size.
-    Km { size: u16 },
+    Km {
+        size: u16,
+    },
     /// An ER collet seat (ISO 15488).
-    Er { size: u16 },
+    Er {
+        size: u16,
+    },
     /// A jaw seat, with its inclusive range in mm.
-    DrillChuck { min_shank: f64, max_shank: f64 },
+    DrillChuck {
+        min_shank: f64,
+        max_shank: f64,
+    },
     /// A shank with a Weldon flat (DIN 1835 form B), diameter in mm.
-    Weldon { d: f64 },
+    Weldon {
+        d: f64,
+    },
     /// A plain cylindrical shank or bore, diameter in mm.
-    Cylindrical { d: f64 },
+    Cylindrical {
+        d: f64,
+    },
     /// The Tormach tooling system's 3/4 in straight shank.
     Tts,
     /// A rectangular turning shank (ISO 5608), height x width in mm.
-    RectShank { h: u16, b: u16 },
+    RectShank {
+        h: u16,
+        b: u16,
+    },
     /// A VDI turret shank (ISO 10889), diameter in mm.
-    Vdi { d: u16 },
+    Vdi {
+        d: u16,
+    },
     /// A bolted turret mount, by its size.
-    Bmt { size: u16 },
+    Bmt {
+        size: u16,
+    },
     /// A shell mill arbor, pilot diameter in mm.
-    ShellMillArbor { d: f64 },
+    ShellMillArbor {
+        d: f64,
+    },
     /// Any other connection, by its own name. Matches only the same
     /// name.
     Custom(String),
@@ -80,7 +108,11 @@ pub struct ConnectionError {
 
 impl core::fmt::Display for ConnectionError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "the connection code '{}' is refused: {}", self.text, self.why)
+        write!(
+            f,
+            "the connection code '{}' is refused: {}",
+            self.text, self.why
+        )
     }
 }
 
@@ -91,7 +123,10 @@ impl ConnectionCode {
     /// writes. Case and spaces are ignored, except in a custom name.
     pub fn parse(text: &str) -> Result<Self, ConnectionError> {
         let t = text.trim();
-        let err = |why: &str| ConnectionError { text: t.to_owned(), why: why.to_owned() };
+        let err = |why: &str| ConnectionError {
+            text: t.to_owned(),
+            why: why.to_owned(),
+        };
         if t.is_empty() {
             return Err(err("it is empty"));
         }
@@ -100,17 +135,32 @@ impl ConnectionCode {
         }
         if t.len() > 7 && t[..7].eq_ignore_ascii_case("CUSTOM:") {
             let name = t[7..].trim();
-            return if name.is_empty() { Err(err("a custom code needs a name")) } else { Ok(Self::Custom(name.to_owned())) };
+            return if name.is_empty() {
+                Err(err("a custom code needs a name"))
+            } else {
+                Ok(Self::Custom(name.to_owned()))
+            };
         }
-        let u: String = t.chars().filter(|c| !c.is_ascii_whitespace()).map(|c| c.to_ascii_uppercase()).collect();
+        let u: String = t
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
         let series = |rest: &str, set: &[u16], what: &str| -> Result<u16, ConnectionError> {
-            rest.parse::<u16>().ok().filter(|n| set.contains(n)).ok_or_else(|| err(&format!("{what} takes {set:?}")))
+            rest.parse::<u16>()
+                .ok()
+                .filter(|n| set.contains(n))
+                .ok_or_else(|| err(&format!("{what} takes {set:?}")))
         };
         let diameter = |rest: &str, what: &str| -> Result<f64, ConnectionError> {
             rest.parse::<f64>()
                 .ok()
                 .filter(|d| d.is_finite() && *d > 0.0 && *d <= MAX_D)
-                .ok_or_else(|| err(&format!("{what} takes a diameter above 0 and up to {MAX_D} mm")))
+                .ok_or_else(|| {
+                    err(&format!(
+                        "{what} takes a diameter above 0 and up to {MAX_D} mm"
+                    ))
+                })
         };
         // Longer prefixes first, so "CAT" is not read as a custom code
         // and "HSK" not as "H".
@@ -118,51 +168,103 @@ impl ConnectionCode {
             Self::Tts
         } else if let Some(r) = u.strip_prefix("HSK-") {
             let mut c = r.chars();
-            let form = c.next().filter(|f| ('A'..='F').contains(f)).ok_or_else(|| err("HSK takes a form A to F"))?;
-            Self::Hsk { form, size: series(c.as_str(), HSK, "HSK")? }
+            let form = c
+                .next()
+                .filter(|f| ('A'..='F').contains(f))
+                .ok_or_else(|| err("HSK takes a form A to F"))?;
+            Self::Hsk {
+                form,
+                size: series(c.as_str(), HSK, "HSK")?,
+            }
         } else if let Some(r) = u.strip_prefix("BT") {
-            Self::SteepTaper { family: SteepTaper::Bt, size: series(r, BT, "BT")? }
+            Self::SteepTaper {
+                family: SteepTaper::Bt,
+                size: series(r, BT, "BT")?,
+            }
         } else if let Some(r) = u.strip_prefix("CAT") {
-            Self::SteepTaper { family: SteepTaper::Cat, size: series(r, CAT_SK, "CAT")? }
+            Self::SteepTaper {
+                family: SteepTaper::Cat,
+                size: series(r, CAT_SK, "CAT")?,
+            }
         } else if let Some(r) = u.strip_prefix("SK") {
-            Self::SteepTaper { family: SteepTaper::Sk, size: series(r, CAT_SK, "SK")? }
+            Self::SteepTaper {
+                family: SteepTaper::Sk,
+                size: series(r, CAT_SK, "SK")?,
+            }
         } else if let Some(r) = u.strip_prefix("ISO") {
-            Self::SteepTaper { family: SteepTaper::Iso, size: series(r, ISO, "ISO")? }
+            Self::SteepTaper {
+                family: SteepTaper::Iso,
+                size: series(r, ISO, "ISO")?,
+            }
         } else if let Some(r) = u.strip_prefix("SF") {
-            Self::SteepTaper { family: SteepTaper::Sf, size: series(r, &[32], "SF")? }
+            Self::SteepTaper {
+                family: SteepTaper::Sf,
+                size: series(r, &[32], "SF")?,
+            }
         } else if let Some(r) = u.strip_prefix("PSC") {
-            Self::Psc { size: series(r, PSC_KM, "PSC")? }
+            Self::Psc {
+                size: series(r, PSC_KM, "PSC")?,
+            }
         } else if let Some(r) = u.strip_prefix("KM") {
-            Self::Km { size: series(r, PSC_KM, "KM")? }
+            Self::Km {
+                size: series(r, PSC_KM, "KM")?,
+            }
         } else if let Some(r) = u.strip_prefix("DRILLCHUCK") {
-            let (lo, hi) = r.split_once("..").ok_or_else(|| err("a drill chuck takes DRILL CHUCK min..max"))?;
+            let (lo, hi) = r
+                .split_once("..")
+                .ok_or_else(|| err("a drill chuck takes DRILL CHUCK min..max"))?;
             let min_shank = diameter(lo, "a drill chuck minimum")?;
             let max_shank = diameter(hi, "a drill chuck maximum")?;
             if min_shank >= max_shank {
-                return Err(err("the minimum shank must be smaller than the maximum shank"));
+                return Err(err(
+                    "the minimum shank must be smaller than the maximum shank",
+                ));
             }
-            Self::DrillChuck { min_shank, max_shank }
+            Self::DrillChuck {
+                min_shank,
+                max_shank,
+            }
         } else if let Some(r) = u.strip_prefix("ER") {
-            Self::Er { size: series(r, ER, "ER")? }
+            Self::Er {
+                size: series(r, ER, "ER")?,
+            }
         } else if let Some(r) = u.strip_prefix("VDI") {
-            Self::Vdi { d: series(r, VDI, "VDI")? }
+            Self::Vdi {
+                d: series(r, VDI, "VDI")?,
+            }
         } else if let Some(r) = u.strip_prefix("BMT") {
-            Self::Bmt { size: series(r, BMT, "BMT")? }
+            Self::Bmt {
+                size: series(r, BMT, "BMT")?,
+            }
         } else if let Some(r) = u.strip_prefix("WELDON") {
-            Self::Weldon { d: diameter(r, "a Weldon shank")? }
+            Self::Weldon {
+                d: diameter(r, "a Weldon shank")?,
+            }
         } else if let Some(r) = u.strip_prefix("CYL") {
-            Self::Cylindrical { d: diameter(r, "a cylindrical shank")? }
+            Self::Cylindrical {
+                d: diameter(r, "a cylindrical shank")?,
+            }
         } else if let Some(r) = u.strip_prefix("ARBOR") {
-            Self::ShellMillArbor { d: diameter(r, "a shell mill arbor")? }
+            Self::ShellMillArbor {
+                d: diameter(r, "a shell mill arbor")?,
+            }
         } else if let Some(r) = u.strip_prefix("RECT") {
-            let (h, b) = r.split_once('X').ok_or_else(|| err("a rectangular shank is RECT <h>x<b>"))?;
+            let (h, b) = r
+                .split_once('X')
+                .ok_or_else(|| err("a rectangular shank is RECT <h>x<b>"))?;
             let mm = |s: &str| s.parse::<u16>().ok().filter(|n| (1..=100).contains(n));
             match (mm(h), mm(b)) {
                 (Some(h), Some(b)) => Self::RectShank { h, b },
-                _ => return Err(err("a rectangular shank takes a height and a width of 1 to 100 mm")),
+                _ => {
+                    return Err(err(
+                        "a rectangular shank takes a height and a width of 1 to 100 mm",
+                    ));
+                }
             }
         } else {
-            return Err(err("it names no known connection (write CUSTOM:<name> for another one)"));
+            return Err(err(
+                "it names no known connection (write CUSTOM:<name> for another one)",
+            ));
         };
         Ok(code)
     }
@@ -206,7 +308,13 @@ impl ConnectionCode {
             (Self::Weldon { d: a }, Self::Weldon { d: b })
             | (Self::Cylindrical { d: a }, Self::Cylindrical { d: b } | Self::Weldon { d: b })
             | (Self::ShellMillArbor { d: a }, Self::ShellMillArbor { d: b }) => same_d(*a, *b),
-            (Self::DrillChuck { min_shank, max_shank }, Self::Cylindrical { d }) => Self::jaw_fit(*min_shank, *max_shank, *d),
+            (
+                Self::DrillChuck {
+                    min_shank,
+                    max_shank,
+                },
+                Self::Cylindrical { d },
+            ) => Self::jaw_fit(*min_shank, *max_shank, *d),
             (Self::DrillChuck { .. }, _) => false,
             (Self::Custom(a), Self::Custom(b)) => a == b,
             _ => self == child,
@@ -230,7 +338,10 @@ impl core::fmt::Display for ConnectionCode {
             Self::Hsk { form, size } => write!(f, "HSK-{form}{size}"),
             Self::Psc { size } => write!(f, "PSC{size}"),
             Self::Km { size } => write!(f, "KM{size}"),
-            Self::DrillChuck { min_shank, max_shank } => write!(f, "DRILL CHUCK {min_shank}..{max_shank}"),
+            Self::DrillChuck {
+                min_shank,
+                max_shank,
+            } => write!(f, "DRILL CHUCK {min_shank}..{max_shank}"),
             Self::Er { size } => write!(f, "ER{size}"),
             Self::Weldon { d } => write!(f, "WELDON {d}"),
             Self::Cylindrical { d } => write!(f, "CYL {d}"),

@@ -2,9 +2,11 @@
 //! Provenance: G10 L2 from the public FANUC milling operator manual ("Changing workpiece coordinate system") and RS-274/NGC (NISTIR 6556 §3.5.5). Programs are made up; expected values are by hand.
 //! Gate map: covers camcraft_gcode::offset_data.
 
-use camcraft_gcode::{Dialect, GcodeError, ParseOptions, ParsedSection, ReferencePositions, WorkOffset};
-use camcraft_geometry::geometry::units::Unit;
+use camcraft_gcode::{
+    Dialect, GcodeError, ParseOptions, ParsedSection, ReferencePositions, WorkOffset,
+};
 use camcraft_geometry::geometry::Point3;
+use camcraft_geometry::geometry::units::Unit;
 
 use crate::parse_in_time;
 
@@ -16,7 +18,10 @@ fn fanuc_mm() -> ParseOptions {
         initial_position: Point3::new(10.0, 10.0, 50.0),
         ..Dialect::fanuc()
     };
-    ParseOptions { dialect, ..Default::default() }
+    ParseOptions {
+        dialect,
+        ..Default::default()
+    }
 }
 
 fn near(a: Point3, b: Point3) -> bool {
@@ -25,7 +30,9 @@ fn near(a: Point3, b: Point3) -> bool {
 
 /// The machine position of the end of move `i` of `s`: section origin plus program position.
 fn machine_end(s: &ParsedSection, i: usize) -> Point3 {
-    let o = s.work_origin.unwrap_or_else(|| panic!("section {} has no work origin", s.index));
+    let o = s
+        .work_origin
+        .unwrap_or_else(|| panic!("section {} has no work origin", s.index));
     let p = s.toolpath.moves[i].to;
     Point3::new(o.x + p.x, o.y + p.y, o.z + p.z)
 }
@@ -33,7 +40,10 @@ fn machine_end(s: &ParsedSection, i: usize) -> Point3 {
 /// Parse with `opts` and return the refusal (fail if it parses).
 fn refused(nc: &str, opts: &ParseOptions) -> GcodeError {
     match parse_in_time(nc, opts) {
-        Ok(p) => panic!("expected a refusal for {nc:?}, got {} sections", p.sections.len()),
+        Ok(p) => panic!(
+            "expected a refusal for {nc:?}, got {} sections",
+            p.sections.len()
+        ),
         Err(e) => e,
     }
 }
@@ -48,7 +58,11 @@ fn the_issue_program_moves_at_the_g10_origin() {
     assert_eq!(s.work_offset, WorkOffset::G54);
     assert_eq!(s.work_origin, Some(Point3::new(-250.0, -150.0, -300.0)));
     assert_eq!(s.move_lines, vec![2, 3]);
-    assert!(near(s.toolpath.moves[0].to, Point3::new(0.0, 0.0, 50.0)), "{:?}", s.toolpath.moves[0]);
+    assert!(
+        near(s.toolpath.moves[0].to, Point3::new(0.0, 0.0, 50.0)),
+        "{:?}",
+        s.toolpath.moves[0]
+    );
     assert!(near(machine_end(s, 0), Point3::new(-250.0, -150.0, -250.0)));
     assert!(near(machine_end(s, 1), Point3::new(-250.0, -150.0, -295.0)));
 }
@@ -61,9 +75,16 @@ fn g10_p2_sets_g55_and_the_frame_change_uses_it() {
     assert_eq!(p.sections.len(), 2);
     let (a, b) = (&p.sections[0], &p.sections[1]);
     assert_eq!(a.work_origin, Some(Point3::ZERO));
-    assert_eq!((b.work_offset, b.work_origin), (WorkOffset::G55, Some(Point3::new(100.0, 0.0, -50.0))));
+    assert_eq!(
+        (b.work_offset, b.work_origin),
+        (WorkOffset::G55, Some(Point3::new(100.0, 0.0, -50.0)))
+    );
     // Machine (10, 0, 0) is (-90, 0, 50) in G55.
-    assert!(near(b.toolpath.moves[0].from, Point3::new(-90.0, 0.0, 50.0)), "{:?}", b.toolpath.moves[0]);
+    assert!(
+        near(b.toolpath.moves[0].from, Point3::new(-90.0, 0.0, 50.0)),
+        "{:?}",
+        b.toolpath.moves[0]
+    );
     // G0 X10. moves only X: machine (110, 0, 0).
     assert!(near(machine_end(b, 0), Point3::new(110.0, 0.0, 0.0)));
 }
@@ -74,17 +95,28 @@ fn omitted_axis_words_keep_the_current_value() {
     let mut opts = ParseOptions::default();
     opts.references.wcs_origins[WorkOffset::G54.index()] = Some(Point3::new(10.0, 20.0, 30.0));
     let p = parse_in_time("G21 G90\nG10 L2 P1 Z-100.\nG0 X1.\n", &opts).expect("partial G10");
-    assert_eq!(p.sections[0].work_origin, Some(Point3::new(10.0, 20.0, -100.0)));
+    assert_eq!(
+        p.sections[0].work_origin,
+        Some(Point3::new(10.0, 20.0, -100.0))
+    );
     // With no known value for Y and Z, the origin stays unknown.
-    let p = parse_in_time("G21 G90\nG10 L2 P1 X5.\nG0 X1.\n", &ParseOptions::default()).expect("partial G10");
+    let p = parse_in_time("G21 G90\nG10 L2 P1 X5.\nG0 X1.\n", &ParseOptions::default())
+        .expect("partial G10");
     assert_eq!(p.sections[0].work_origin, None);
 }
 
 /// G10 values are in the program unit.
 #[test]
 fn g10_values_are_in_the_program_unit() {
-    let p = parse_in_time("G20 G90\nG10 L2 P1 X1. Y2. Z-3.\nG0 X1.\n", &ParseOptions::default()).expect("inch G10");
-    assert!(near(p.sections[0].work_origin.unwrap_or(Point3::ZERO), Point3::new(25.4, 50.8, -76.2)));
+    let p = parse_in_time(
+        "G20 G90\nG10 L2 P1 X1. Y2. Z-3.\nG0 X1.\n",
+        &ParseOptions::default(),
+    )
+    .expect("inch G10");
+    assert!(near(
+        p.sections[0].work_origin.unwrap_or(Point3::ZERO),
+        Point3::new(25.4, 50.8, -76.2)
+    ));
 }
 
 /// The precedence rule: a caller origin is the value at program start; a program
@@ -101,7 +133,11 @@ fn a_program_g10_replaces_a_caller_origin_from_its_block_on() {
     assert!(near(machine_end(a, 0), Point3::new(2.0, 3.0, 4.0)));
     assert_eq!(b.work_origin, Some(Point3::new(-250.0, -150.0, -300.0)));
     // The tool stays at machine (2, 3, 4): that is (252, 153, 304) in the new G54.
-    assert!(near(b.toolpath.moves[0].from, Point3::new(252.0, 153.0, 304.0)), "{:?}", b.toolpath.moves[0]);
+    assert!(
+        near(b.toolpath.moves[0].from, Point3::new(252.0, 153.0, 304.0)),
+        "{:?}",
+        b.toolpath.moves[0]
+    );
     assert!(near(machine_end(b, 0), Point3::new(-250.0, -150.0, -300.0)));
     assert_eq!(b.move_lines, vec![4]);
 }
@@ -109,8 +145,14 @@ fn a_program_g10_replaces_a_caller_origin_from_its_block_on() {
 /// A G10 of the active offset after a move needs its old origin to move the cursor.
 #[test]
 fn g10_of_the_active_offset_after_a_move_needs_the_old_origin() {
-    let e = refused("G21 G90\nG0 X1.\nG10 L2 P1 X0 Y0 Z0\n", &ParseOptions::default());
-    assert!(matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }), "{e:?}");
+    let e = refused(
+        "G21 G90\nG0 X1.\nG10 L2 P1 X0 Y0 Z0\n",
+        &ParseOptions::default(),
+    );
+    assert!(
+        matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }),
+        "{e:?}"
+    );
 }
 
 fn assert_refused_on(e: &GcodeError, line: usize, words: &[&str]) {
@@ -138,7 +180,10 @@ fn a_p_outside_the_table_is_refused_by_line() {
 
 #[test]
 fn a_g10_with_no_p_or_no_l_is_refused_by_line() {
-    let e = refused("G21 G90\nG0 X0\nG10 L2 X0 Y0 Z0\n", &ParseOptions::default());
+    let e = refused(
+        "G21 G90\nG0 X0\nG10 L2 X0 Y0 Z0\n",
+        &ParseOptions::default(),
+    );
     assert_refused_on(&e, 3, &["G10", "P"]);
     let e = refused("G21 G90\nG10 P1 X0 Y0 Z0\n", &ParseOptions::default());
     assert_refused_on(&e, 2, &["G10", "L"]);
@@ -187,7 +232,10 @@ fn a_g10_in_g91_is_refused_by_name() {
 fn a_caller_origin_with_no_g10_is_the_section_origin() {
     let mut references = ReferencePositions::default();
     references.wcs_origins[WorkOffset::G56.index()] = Some(Point3::new(5.0, 6.0, 7.0));
-    let opts = ParseOptions { references, ..Default::default() };
+    let opts = ParseOptions {
+        references,
+        ..Default::default()
+    };
     let p = parse_in_time("G21 G90 G56\nG0 X1.\n", &opts).expect("caller origin");
     assert_eq!(p.sections[0].work_origin, Some(Point3::new(5.0, 6.0, 7.0)));
 }
@@ -199,10 +247,14 @@ fn a_caller_origin_with_no_g10_is_the_section_origin() {
 fn the_shared_default_origin_is_not_a_known_origin() {
     let mut opts = ParseOptions::default();
     opts.references.g53_origin = Some(Point3::ZERO);
-    let p = parse_in_time("G21 G90 G54\nG0 X1.\n", &opts).expect("the default lets the parse complete");
+    let p =
+        parse_in_time("G21 G90 G54\nG0 X1.\n", &opts).expect("the default lets the parse complete");
     assert_eq!(p.sections[0].work_origin, None);
     let e = refused("G21 G90 G54\nG0 X1.\nG10 L2 P1 X100. Y0 Z0\n", &opts);
-    assert!(matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }), "{e:?}");
+    assert!(
+        matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }),
+        "{e:?}"
+    );
     assert_refused_on(&e, 3, &["G10 L2 P1 after motion in G54"]);
 }
 
@@ -211,7 +263,10 @@ fn the_shared_default_origin_is_not_a_known_origin() {
 #[test]
 fn a_partial_g10_of_an_unknown_active_offset_after_a_move_is_refused() {
     let e = refused("G21 G90\nG0 X1.\nG10 L2 P1 X5.\n", &ParseOptions::default());
-    assert!(matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }), "{e:?}");
+    assert!(
+        matches!(e, GcodeError::MissingReferencePosition { line: 3, .. }),
+        "{e:?}"
+    );
 }
 
 /// An offset that a G10 leaves unknown does not fall back to the shared default:
@@ -222,5 +277,8 @@ fn an_offset_that_a_g10_leaves_unknown_does_not_use_the_shared_default() {
     opts.references.g53_origin = Some(Point3::ZERO);
     let nc = "G21 G90 G54\nG0 X1.\nG55\nG0 X1.\nG10 L2 P1 X5.\nG54\nG0 X2.\n";
     let e = refused(nc, &opts);
-    assert!(matches!(e, GcodeError::MissingReferencePosition { line: 6, .. }), "{e:?}");
+    assert!(
+        matches!(e, GcodeError::MissingReferencePosition { line: 6, .. }),
+        "{e:?}"
+    );
 }

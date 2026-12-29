@@ -75,8 +75,14 @@ impl GroupId {
 /// The group set of milling, 2D and 3D. The sets of the other technologies
 /// (turning, wire, sheet, probing, the tilted tool axis) come here with
 /// their first page.
-pub(crate) const MILLING: &[GroupId] =
-    &[GroupId::Tool, GroupId::Geometry, GroupId::Heights, GroupId::Passes, GroupId::Leads, GroupId::Accuracy];
+pub(crate) const MILLING: &[GroupId] = &[
+    GroupId::Tool,
+    GroupId::Geometry,
+    GroupId::Heights,
+    GroupId::Passes,
+    GroupId::Leads,
+    GroupId::Accuracy,
+];
 
 /// The field of the draft that a control edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +109,10 @@ pub(crate) struct Control {
 }
 
 const fn param(path: &'static str, label: &'static str) -> Control {
-    Control { field: Field::Param(path), label }
+    Control {
+        field: Field::Param(path),
+        label,
+    }
 }
 
 const fn on(field: Field, label: &'static str) -> Control {
@@ -137,34 +146,110 @@ pub(crate) struct Page {
 /// The kinds that are on the new page. A kind that is not here keeps its tab
 /// page until its slice (13 to 18).
 pub(crate) static PAGES: &[Page] = &[
-    Page { kind: OpType::Contour, set: MILLING, groups: CONTOUR },
-    Page { kind: OpType::Face, set: MILLING, groups: kinds::FACE },
-    Page { kind: OpType::Pocket, set: MILLING, groups: kinds::POCKET },
-    Page { kind: OpType::Drill, set: MILLING, groups: kinds::DRILL },
-    Page { kind: OpType::Adaptive2D, set: MILLING, groups: kinds::ADAPTIVE },
-    Page { kind: OpType::Finish3D, set: MILLING, groups: kinds3d::FINISH3D },
-    Page { kind: OpType::Slot, set: MILLING, groups: features::SLOT },
-    Page { kind: OpType::Circular, set: MILLING, groups: features::CIRCULAR },
-    Page { kind: OpType::Bore, set: MILLING, groups: features::BORE },
-    Page { kind: OpType::Thread, set: MILLING, groups: features::THREAD },
-    Page { kind: OpType::Pocket3D, set: MILLING, groups: kinds3d::POCKET3D },
-    Page { kind: OpType::Chamfer2D, set: MILLING, groups: marks::CHAMFER },
-    Page { kind: OpType::Deburr, set: MILLING, groups: marks::DEBURR },
-    Page { kind: OpType::Trace, set: MILLING, groups: marks::TRACE },
-    Page { kind: OpType::Engrave, set: MILLING, groups: marks::ENGRAVE },
-    Page { kind: OpType::VCarve, set: MILLING, groups: marks::VCARVE },
-    Page { kind: OpType::Offset2D, set: MILLING, groups: features::OFFSET },
-    Page { kind: OpType::TrochoidalSlot, set: MILLING, groups: features::TROCHOID },
-    Page { kind: OpType::SlotUndercut, set: MILLING, groups: features::UNDERCUT },
+    Page {
+        kind: OpType::Contour,
+        set: MILLING,
+        groups: CONTOUR,
+    },
+    Page {
+        kind: OpType::Face,
+        set: MILLING,
+        groups: kinds::FACE,
+    },
+    Page {
+        kind: OpType::Pocket,
+        set: MILLING,
+        groups: kinds::POCKET,
+    },
+    Page {
+        kind: OpType::Drill,
+        set: MILLING,
+        groups: kinds::DRILL,
+    },
+    Page {
+        kind: OpType::Adaptive2D,
+        set: MILLING,
+        groups: kinds::ADAPTIVE,
+    },
+    Page {
+        kind: OpType::Finish3D,
+        set: MILLING,
+        groups: kinds3d::FINISH3D,
+    },
+    Page {
+        kind: OpType::Slot,
+        set: MILLING,
+        groups: features::SLOT,
+    },
+    Page {
+        kind: OpType::Circular,
+        set: MILLING,
+        groups: features::CIRCULAR,
+    },
+    Page {
+        kind: OpType::Bore,
+        set: MILLING,
+        groups: features::BORE,
+    },
+    Page {
+        kind: OpType::Thread,
+        set: MILLING,
+        groups: features::THREAD,
+    },
+    Page {
+        kind: OpType::Pocket3D,
+        set: MILLING,
+        groups: kinds3d::POCKET3D,
+    },
+    Page {
+        kind: OpType::Chamfer2D,
+        set: MILLING,
+        groups: marks::CHAMFER,
+    },
+    Page {
+        kind: OpType::Deburr,
+        set: MILLING,
+        groups: marks::DEBURR,
+    },
+    Page {
+        kind: OpType::Trace,
+        set: MILLING,
+        groups: marks::TRACE,
+    },
+    Page {
+        kind: OpType::Engrave,
+        set: MILLING,
+        groups: marks::ENGRAVE,
+    },
+    Page {
+        kind: OpType::VCarve,
+        set: MILLING,
+        groups: marks::VCARVE,
+    },
+    Page {
+        kind: OpType::Offset2D,
+        set: MILLING,
+        groups: features::OFFSET,
+    },
+    Page {
+        kind: OpType::TrochoidalSlot,
+        set: MILLING,
+        groups: features::TROCHOID,
+    },
+    Page {
+        kind: OpType::SlotUndercut,
+        set: MILLING,
+        groups: features::UNDERCUT,
+    },
 ];
 
 // The groups of the kinds after the Contour (the 400-line law).
+#[path = "table_kinds_features.rs"]
+mod features;
 #[path = "table_kinds.rs"]
 mod kinds;
 #[path = "table_kinds_3d.rs"]
 mod kinds3d;
-#[path = "table_kinds_features.rs"]
-mod features;
 #[path = "table_kinds_marks.rs"]
 mod marks;
 
@@ -242,7 +327,10 @@ static CONTOUR: &[Group] = &[
     },
     Group {
         id: GroupId::Accuracy,
-        controls: &[param("tolerance", "Tolerance"), param("links.approach.compensation", "Compensation")],
+        controls: &[
+            param("tolerance", "Tolerance"),
+            param("links.approach.compensation", "Compensation"),
+        ],
         summary: summary::contour_accuracy,
         rows: bodies::accuracy,
     },
@@ -259,7 +347,9 @@ impl Page {
     /// the kind's own list.
     pub(crate) fn in_order(&self) -> impl Iterator<Item = &'static Group> {
         let groups: &'static [Group] = self.groups;
-        self.set.iter().filter_map(move |id| groups.iter().find(|g| g.id == *id))
+        self.set
+            .iter()
+            .filter_map(move |id| groups.iter().find(|g| g.id == *id))
     }
 
     /// The group with the rows of the section `sec`.
@@ -270,9 +360,14 @@ impl Page {
 
     /// The control of a changed field, and its group. For a parameter it is
     /// the control with the longest path that holds `field`'s.
-    pub(crate) fn control(&self, field: ChangedField<'_>) -> Option<(&'static Group, &'static Control)> {
+    pub(crate) fn control(
+        &self,
+        field: ChangedField<'_>,
+    ) -> Option<(&'static Group, &'static Control)> {
         let groups: &'static [Group] = self.groups;
-        let mut all = groups.iter().flat_map(|g| g.controls.iter().map(move |c| (g, c)));
+        let mut all = groups
+            .iter()
+            .flat_map(|g| g.controls.iter().map(move |c| (g, c)));
         match field {
             ChangedField::Own(own) => all.find(|(_, c)| c.field == own),
             ChangedField::Param(path) => all
@@ -297,13 +392,16 @@ pub(crate) enum ChangedField<'a> {
 
 /// `path` is `of` or a part of it.
 fn holds(of: &str, path: &str) -> bool {
-    path.strip_prefix(of).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    path.strip_prefix(of)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// The section and the header name of each group of `kind`, in order.
 #[cfg(test)]
 pub(crate) fn names_of(kind: OpType) -> Vec<(usize, GroupId)> {
-    page_of(kind).map_or_else(Vec::new, |p| p.in_order().map(|g| (g.id.section(), g.id)).collect())
+    page_of(kind).map_or_else(Vec::new, |p| {
+        p.in_order().map(|g| (g.id.section(), g.id)).collect()
+    })
 }
 
 /// The summary of the group `sec` of the edited operation; empty for a kind
@@ -311,7 +409,9 @@ pub(crate) fn names_of(kind: OpType) -> Vec<(usize, GroupId)> {
 #[cfg(test)]
 #[must_use]
 pub(crate) fn summary_of(state: &State, sec: usize) -> String {
-    page_of(state.op_ui.params.kind()).and_then(|p| p.group(sec)).map_or_else(String::new, |g| (g.summary)(state))
+    page_of(state.op_ui.params.kind())
+        .and_then(|p| p.group(sec))
+        .map_or_else(String::new, |g| (g.summary)(state))
 }
 
 #[cfg(test)]

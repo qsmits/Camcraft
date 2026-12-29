@@ -6,7 +6,13 @@ use serde_json::json;
 use super::*;
 use crate::project::params_from_stored_json;
 
-const NONE: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
+const NONE: ShapedOptions = ShapedOptions {
+    wrap: false,
+    leave: 0.0,
+    avoid: false,
+    stepdown: false,
+    pass_lead: false,
+};
 
 /// A program with every setting of today stated, as a file writes it.
 fn full() -> Value {
@@ -33,7 +39,10 @@ fn every_setting_of_today_is_known_and_handed_on() {
     assert!(stated(&full(), NONE).is_ok());
     let p = params_from_stored_json(&full()).expect("params");
     let o = shaped_options(&p, true, true).expect("known settings");
-    assert_eq!((o.wrap, o.avoid, o.leave, o.stepdown, o.pass_lead), (true, true, 0.2, false, false));
+    assert_eq!(
+        (o.wrap, o.avoid, o.leave, o.stepdown, o.pass_lead),
+        (true, true, 0.2, false, false)
+    );
     let o = shaped_options(&p, false, false).expect("known settings");
     assert_eq!((o.wrap, o.avoid), (false, false));
 }
@@ -43,7 +52,11 @@ fn a_stepdown_or_a_pass_lead_reaches_the_refusal() {
     for (key, v, want) in [
         ("stepdown", json!(0.5), (true, false)),
         ("max_passes", json!(2), (true, false)),
-        ("pass_lead", json!({"tangential": {"radius": 2.0}}), (false, true)),
+        (
+            "pass_lead",
+            json!({"tangential": {"radius": 2.0}}),
+            (false, true),
+        ),
     ] {
         let o = stated(&with(key, v), NONE).expect("a known key");
         assert_eq!((o.stepdown, o.pass_lead), want, "{key}");
@@ -52,8 +65,14 @@ fn a_stepdown_or_a_pass_lead_reaches_the_refusal() {
 
 #[test]
 fn a_setting_nobody_proved_is_refused_by_name() {
-    let e = format!("{:?}", stated(&with("spring_passes", json!(1)), NONE).expect_err("unknown"));
-    assert!(e.contains("the setting 'spring_passes' is not proved"), "{e}");
+    let e = format!(
+        "{:?}",
+        stated(&with("spring_passes", json!(1)), NONE).expect_err("unknown")
+    );
+    assert!(
+        e.contains("the setting 'spring_passes' is not proved"),
+        "{e}"
+    );
     let e = format!("{:?}", stated(&Value::Null, NONE).expect_err("unreadable"));
     assert!(e.contains("could not be read"), "{e}");
 }
@@ -63,12 +82,27 @@ fn a_setting_nobody_proved_is_refused_by_name() {
 #[test]
 fn a_nested_setting_nobody_proved_is_refused_by_name() {
     for (key, v, name) in [
-        ("clearance_r", json!({"source": "absolute", "offset": 9.0, "axis": 1}), "'clearance_r.axis'"),
-        ("top_z", json!({"reference": "fixed", "offset": 9.0, "scale": 2.0}), "'top_z.scale'"),
-        ("picks", json!({"start": [[0.0, 0.0]], "lanes": []}), "'picks.lanes'"),
+        (
+            "clearance_r",
+            json!({"source": "absolute", "offset": 9.0, "axis": 1}),
+            "'clearance_r.axis'",
+        ),
+        (
+            "top_z",
+            json!({"reference": "fixed", "offset": 9.0, "scale": 2.0}),
+            "'top_z.scale'",
+        ),
+        (
+            "picks",
+            json!({"start": [[0.0, 0.0]], "lanes": []}),
+            "'picks.lanes'",
+        ),
         ("stepover", json!({"value": 2.0}), "'stepover.value'"),
     ] {
         let e = format!("{:?}", stated(&with(key, v), NONE).expect_err("unknown"));
-        assert!(e.contains(&format!("the setting {name} is not proved")), "{e}");
+        assert!(
+            e.contains(&format!("the setting {name} is not proved")),
+            "{e}"
+        );
     }
 }

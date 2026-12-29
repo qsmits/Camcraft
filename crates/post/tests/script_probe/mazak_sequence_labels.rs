@@ -4,7 +4,7 @@
 
 use crate::recorded;
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 const MAZAK: &str = include_str!("../../../../assets/posts/mazak.cps");

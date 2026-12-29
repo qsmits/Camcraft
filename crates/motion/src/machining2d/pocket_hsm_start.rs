@@ -7,8 +7,8 @@
 
 use crate::geo2d::Region;
 
-use super::face::GenError;
 use super::adaptive_method::AdaptiveMethod;
+use super::face::GenError;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide, pass_start_fallbacks, uncounted};
 use super::pocket::{PocketParams, PocketStrategy};
@@ -51,9 +51,19 @@ pub(crate) fn adaptive_passes_from_with_feeds(
 ) -> Result<(Planned, FeedScales), GenError> {
     let thin_stock = side.stock.as_ref().filter(|s| !s.is_empty());
     match side.start {
-        PassStart::Auto => {
-            adaptive_ordered_with_feeds(None, center, p, what, true, None, thin_stock, side.start, side.around_part, None, None)
-        }
+        PassStart::Auto => adaptive_ordered_with_feeds(
+            None,
+            center,
+            p,
+            what,
+            true,
+            None,
+            thin_stock,
+            side.start,
+            side.around_part,
+            None,
+            None,
+        ),
         PassStart::Outside => match thin_stock {
             Some(st) => adaptive_ordered_with_feeds(
                 Some(region),
@@ -68,14 +78,42 @@ pub(crate) fn adaptive_passes_from_with_feeds(
                 None,
                 None,
             ),
-            None => Ok((rings(region, center, p, what, side, "has no stock outline to start from in the air")?, Vec::new())),
+            None => Ok((
+                rings(
+                    region,
+                    center,
+                    p,
+                    what,
+                    side,
+                    "has no stock outline to start from in the air",
+                )?,
+                Vec::new(),
+            )),
         },
-        PassStart::Inside if center.loops().iter().any(|l| l.area() < 0.0) => {
-            Ok((rings(region, center, p, what, side, "cannot start on a hole wall without a full-width slot")?, Vec::new()))
-        }
-        PassStart::Inside => {
-            adaptive_ordered_with_feeds(Some(region), center, p, what, false, None, None, side.start, side.around_part, None, None)
-        }
+        PassStart::Inside if center.loops().iter().any(|l| l.area() < 0.0) => Ok((
+            rings(
+                region,
+                center,
+                p,
+                what,
+                side,
+                "cannot start on a hole wall without a full-width slot",
+            )?,
+            Vec::new(),
+        )),
+        PassStart::Inside => adaptive_ordered_with_feeds(
+            Some(region),
+            center,
+            p,
+            what,
+            false,
+            None,
+            None,
+            side.start,
+            side.around_part,
+            None,
+            None,
+        ),
     }
 }
 
@@ -119,10 +157,14 @@ fn rings(
 /// counted words: one area counts one time.
 pub(super) fn area_notes(note: String, ring_notes: Vec<String>) -> Vec<String> {
     let note = match note.strip_suffix(IN_THAT_ORDER) {
-        Some(head) if pass_start_fallbacks(&ring_notes) > 0 => format!("{head} in the Auto order instead"),
+        Some(head) if pass_start_fallbacks(&ring_notes) > 0 => {
+            format!("{head} in the Auto order instead")
+        }
         _ => note,
     };
-    std::iter::once(note).chain(ring_notes.into_iter().map(uncounted)).collect()
+    std::iter::once(note)
+        .chain(ring_notes.into_iter().map(uncounted))
+        .collect()
 }
 
 /// The last words of an Adaptive fallback note under Inside or Outside.

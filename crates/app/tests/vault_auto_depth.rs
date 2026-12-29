@@ -160,7 +160,11 @@ fn samples(m: &Move) -> Vec<(f64, f64, f64)> {
         .map(|i| {
             let t = i as f64 / 16.0;
             let a = a0 + sweep * t;
-            (cx + radius * a.cos(), cy + radius * a.sin(), m.from.z + (m.to.z - m.from.z) * t)
+            (
+                cx + radius * a.cos(),
+                cy + radius * a.sin(),
+                m.from.z + (m.to.z - m.from.z) * t,
+            )
         })
         .collect()
 }

@@ -44,7 +44,10 @@ pub fn work_length_refusals(axes: &[(String, &serde_json::Value, bool)]) -> Vec<
     for (name, part, rotary) in axes {
         for key in WORK_LENGTHS {
             if let Err(e) = work_length(key, name, part, *rotary, 1.0) {
-                out.push((format!("{name} {key}"), e.trim_start_matches("machine file: ").to_owned()));
+                out.push((
+                    format!("{name} {key}"),
+                    e.trim_start_matches("machine file: ").to_owned(),
+                ));
             }
         }
     }
@@ -53,7 +56,12 @@ pub fn work_length_refusals(axes: &[(String, &serde_json::Value, bool)]) -> Vec<
 
 /// A part's `"nose_to_axis"` (#804), in mm (`f` is the file's length
 /// factor) - see [`work_length`].
-pub(super) fn nose_to_axis(name: &str, part: &serde_json::Value, rotary: bool, f: f64) -> Result<Option<f64>, String> {
+pub(super) fn nose_to_axis(
+    name: &str,
+    part: &serde_json::Value,
+    rotary: bool,
+    f: f64,
+) -> Result<Option<f64>, String> {
     work_length("nose_to_axis", name, part, rotary, f)
 }
 
@@ -81,7 +89,9 @@ pub(super) fn work_length(
     }
     match v.as_f64() {
         Some(d) if d.is_finite() && d > 0.0 => Ok(Some(d * f)),
-        _ => Err(format!("machine file: axis {name} {key} must be a positive number, not {v}")),
+        _ => Err(format!(
+            "machine file: axis {name} {key} must be a positive number, not {v}"
+        )),
     }
 }
 
@@ -96,24 +106,39 @@ mod tests {
         assert!(!turns_part(&head_a, true));
         let table_a = json!({ "type": "rotary" });
         assert!(turns_part(&table_a, true));
-        assert!(!turns_part(&table_a, false), "a linear part never turns the work");
+        assert!(
+            !turns_part(&table_a, false),
+            "a linear part never turns the work"
+        );
     }
 
     #[test]
     fn nose_to_axis_reads_scaled_or_refuses_by_name() {
         let a = json!({ "type": "rotary", "nose_to_axis": 10.0 });
         assert_eq!(nose_to_axis("A", &a, true, 25.4), Ok(Some(254.0)));
-        assert_eq!(nose_to_axis("A", &json!({ "type": "rotary" }), true, 1.0), Ok(None));
+        assert_eq!(
+            nose_to_axis("A", &json!({ "type": "rotary" }), true, 1.0),
+            Ok(None)
+        );
         let bad = json!({ "type": "rotary", "nose_to_axis": -1.0 });
         assert!(nose_to_axis("A", &bad, true, 1.0).is_err_and(|e| e.contains("axis A")));
         let on_z = json!({ "type": "linear", "nose_to_axis": 5.0 });
         assert!(nose_to_axis("Z", &on_z, false, 1.0).is_err_and(|e| e.contains("axis Z")));
         // #1107: the centre height reads by the same law, under its own key.
         let a = json!({ "type": "rotary", "axis_to_table": 3.15 });
-        assert_eq!(work_length("axis_to_table", "A", &a, true, 25.4), Ok(Some(3.15 * 25.4)));
+        assert_eq!(
+            work_length("axis_to_table", "A", &a, true, 25.4),
+            Ok(Some(3.15 * 25.4))
+        );
         let bad = json!({ "type": "rotary", "axis_to_table": "low" });
-        assert!(work_length("axis_to_table", "A", &bad, true, 1.0).is_err_and(|e| e.contains("axis_to_table")));
+        assert!(
+            work_length("axis_to_table", "A", &bad, true, 1.0)
+                .is_err_and(|e| e.contains("axis_to_table"))
+        );
         let on_z = json!({ "type": "linear", "axis_to_table": 5.0 });
-        assert!(work_length("axis_to_table", "Z", &on_z, false, 1.0).is_err_and(|e| e.contains("axis Z")));
+        assert!(
+            work_length("axis_to_table", "Z", &on_z, false, 1.0)
+                .is_err_and(|e| e.contains("axis Z"))
+        );
     }
 }

@@ -52,7 +52,9 @@ pub(crate) fn sync(ctx: &Context, state: &State) {
 pub(super) fn watch(response: &Response) {
     let popup = response.id.with("popup");
     if Popup::is_id_open(&response.ctx, popup) {
-        response.ctx.data_mut(|d| d.insert_temp(Id::unique(POPUP), Some(popup)));
+        response
+            .ctx
+            .data_mut(|d| d.insert_temp(Id::unique(POPUP), Some(popup)));
     }
 }
 
@@ -61,16 +63,24 @@ pub(crate) fn button_items(response: &Response, items: &[Item]) -> Option<Item> 
     if Menu::response_is_open(response) {
         // Same scoped ID as the kit's response adapter.
         let menu = response.id.with("shared_menu");
-        response.ctx.data_mut(|d| d.insert_temp(Id::unique(KIT_MENU), Some(menu)));
+        response
+            .ctx
+            .data_mut(|d| d.insert_temp(Id::unique(KIT_MENU), Some(menu)));
     }
     picked
 }
 
 fn dismiss(ctx: &Context) {
-    if let Some(popup) = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(POPUP))).flatten() {
+    if let Some(popup) = ctx
+        .data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(POPUP)))
+        .flatten()
+    {
         Popup::close_id(ctx, popup);
     }
-    if let Some(menu) = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(KIT_MENU))).flatten() {
+    if let Some(menu) = ctx
+        .data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(KIT_MENU)))
+        .flatten()
+    {
         Menu::dismiss(ctx, menu);
     }
 }

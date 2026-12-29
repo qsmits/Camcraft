@@ -15,7 +15,8 @@ fn old_turning_sane(t: &TurningData) -> bool {
         && t.feed_per_rev.is_finite()
         && t.feed_per_rev > 0.0
         && t.feed_per_rev <= MAX_FEED_PER_REV
-        && t.max_rpm.is_none_or(|m| m.is_finite() && m > 0.0 && m <= MAX_RPM_CLAMP)
+        && t.max_rpm
+            .is_none_or(|m| m.is_finite() && m > 0.0 && m <= MAX_RPM_CLAMP)
 }
 
 /// `Tool::is_sane` before #1186, verbatim (comments dropped).
@@ -43,7 +44,11 @@ fn old_is_sane(t: &Tool) -> bool {
         && t.diameter <= 500.0
         && t.corner_r >= 0.0
         && t.corner_r <= t.diameter * 0.5
-        && if t.kind == ToolKind::Drill { t.tip_angle <= 180.0 } else { t.tip_angle < 180.0 }
+        && if t.kind == ToolKind::Drill {
+            t.tip_angle <= 180.0
+        } else {
+            t.tip_angle < 180.0
+        }
         && t.pitch >= 0.0
         && t.pitch_min >= 0.0
         && t.nose_radius >= 0.0
@@ -53,7 +58,14 @@ fn old_is_sane(t: &Tool) -> bool {
         && t.shank_len >= 0.0
         && t.holder_d >= 0.0
         && t.holder_len >= 0.0
-        && (if matches!(t.kind, ToolKind::Torch | ToolKind::Electrode | ToolKind::Waterjet | ToolKind::Laser | ToolKind::Wire) {
+        && (if matches!(
+            t.kind,
+            ToolKind::Torch
+                | ToolKind::Electrode
+                | ToolKind::Waterjet
+                | ToolKind::Laser
+                | ToolKind::Wire
+        ) {
             t.rpm == 0.0
         } else {
             t.rpm > 0.0
@@ -63,13 +75,12 @@ fn old_is_sane(t: &Tool) -> bool {
         && t.orientation.is_none_or(crate::orientation::is_valid)
         && t.catalog.refusal().is_none()
         && crate::cutting_rows::refusal_for_kind(&t.cutting, t.kind).is_none()
-        && t.turning.is_none_or(|d| old_turning_sane(&d) && d.max_rpm.is_none_or(|m| t.rpm <= m))
+        && t.turning
+            .is_none_or(|d| old_turning_sane(&d) && d.max_rpm.is_none_or(|m| t.rpm <= m))
         && match t.kind {
             ToolKind::Drill => t.tip_angle > 60.0,
             ToolKind::Tap => t.pitch > 0.0,
-            ToolKind::Turning => {
-                t.nose_radius > 0.0 && t.nose_radius <= t.diameter * 0.5
-            }
+            ToolKind::Turning => t.nose_radius > 0.0 && t.nose_radius <= t.diameter * 0.5,
             // #8424 adds the blade's corner rules (`groove_tests`).
             ToolKind::Groove => {
                 t.width > 0.0
@@ -78,10 +89,7 @@ fn old_is_sane(t: &Tool) -> bool {
                     && t.corner_r <= 0.5 * t.flute_len
             }
             ToolKind::Thread => {
-                t.width > 0.0
-                    && t.width < t.diameter
-                    && t.tip_angle > 0.0
-                    && t.tip_angle < 180.0
+                t.width > 0.0 && t.width < t.diameter && t.tip_angle > 0.0 && t.tip_angle < 180.0
             }
             ToolKind::Form => {
                 t.width > 0.0
@@ -91,8 +99,7 @@ fn old_is_sane(t: &Tool) -> bool {
             }
             ToolKind::Taper => t.tip_angle > 0.0,
             ToolKind::Probe => {
-                (t.corner_r - t.diameter * 0.5).abs() < 1e-9
-                    && t.flute_len >= t.diameter
+                (t.corner_r - t.diameter * 0.5).abs() < 1e-9 && t.flute_len >= t.diameter
             }
             ToolKind::Torch => t.corner_r == 0.0,
             ToolKind::Waterjet => crate::waterjet::refusal(t).is_none(),
@@ -180,10 +187,16 @@ fn the_sweep_list_holds_each_kind_once() {
     let mut seen = [0usize; KINDS.len()];
     for kind in KINDS {
         let slot = kind_slot(kind);
-        assert!(slot < seen.len(), "{kind:?} has slot {slot}: add it to KINDS");
+        assert!(
+            slot < seen.len(),
+            "{kind:?} has slot {slot}: add it to KINDS"
+        );
         seen[slot] += 1;
     }
-    assert!(seen.iter().all(|&n| n == 1), "each kind once in KINDS: {seen:?}");
+    assert!(
+        seen.iter().all(|&n| n == 1),
+        "each kind once in KINDS: {seen:?}"
+    );
 }
 
 fn agree(t: &Tool, what: &str) {
@@ -194,15 +207,34 @@ fn agree(t: &Tool, what: &str) {
 
 #[test]
 fn the_named_law_gives_the_old_verdict_everywhere() {
-    let values = [0.0, -1.0, 0.25, 1.0, 3.0, 6.0, 59.0, 61.0, 179.0, 180.0, 501.0, f64::NAN, f64::INFINITY];
+    let values = [
+        0.0,
+        -1.0,
+        0.25,
+        1.0,
+        3.0,
+        6.0,
+        59.0,
+        61.0,
+        179.0,
+        180.0,
+        501.0,
+        f64::NAN,
+        f64::INFINITY,
+    ];
     let mut n = 0usize;
     // #3368: a flat or ball tip is new; `taper_tests` pins its rules.
     // #3369: a form mill is new too; `form_mill_tests` pins its rules.
     // #3573: a reamer and a counterbore are new too; `hole_kinds_tests` pins their rules.
-    let old = |t: &Tool| t.tip_form.is_sharp() && t.form.is_none() && !crate::hole_kinds::reads_tip_diameter(t.kind);
+    let old = |t: &Tool| {
+        t.tip_form.is_sharp() && t.form.is_none() && !crate::hole_kinds::reads_tip_diameter(t.kind)
+    };
     for (name, base) in catalog().into_iter().filter(|(_, t)| old(t)) {
         for kind in KINDS {
-            let tool = Tool { kind, ..base.clone() };
+            let tool = Tool {
+                kind,
+                ..base.clone()
+            };
             agree(&tool, name);
             for &v in &values {
                 let fields: [fn(&mut Tool, f64); 14] = [
@@ -229,14 +261,46 @@ fn the_named_law_gives_the_old_verdict_everywhere() {
                 }
             }
             for flutes in [None, Some(0), Some(1), Some(32), Some(33)] {
-                agree(&Tool { flutes, ..tool.clone() }, &format!("{name} flutes {flutes:?}"));
+                agree(
+                    &Tool {
+                        flutes,
+                        ..tool.clone()
+                    },
+                    &format!("{name} flutes {flutes:?}"),
+                );
             }
             for orientation in [None, Some(0), Some(1), Some(9), Some(10)] {
-                agree(&Tool { orientation, ..tool.clone() }, &format!("{name} orientation {orientation:?}"));
+                agree(
+                    &Tool {
+                        orientation,
+                        ..tool.clone()
+                    },
+                    &format!("{name} orientation {orientation:?}"),
+                );
             }
-            for (vc, f, m) in [(150.0, 0.2, None), (0.0, 0.2, None), (2001.0, 0.2, None), (150.0, 0.0, None), (150.0, 3.5, None), (150.0, 0.2, Some(0.0)), (150.0, 0.2, Some(1.0)), (150.0, 0.2, Some(1e6)), (f64::NAN, 0.2, None)] {
-                let turning = Some(TurningData { vc, feed_per_rev: f, max_rpm: m });
-                agree(&Tool { turning, ..tool.clone() }, &format!("{name} turning {vc} {f} {m:?}"));
+            for (vc, f, m) in [
+                (150.0, 0.2, None),
+                (0.0, 0.2, None),
+                (2001.0, 0.2, None),
+                (150.0, 0.0, None),
+                (150.0, 3.5, None),
+                (150.0, 0.2, Some(0.0)),
+                (150.0, 0.2, Some(1.0)),
+                (150.0, 0.2, Some(1e6)),
+                (f64::NAN, 0.2, None),
+            ] {
+                let turning = Some(TurningData {
+                    vc,
+                    feed_per_rev: f,
+                    max_rpm: m,
+                });
+                agree(
+                    &Tool {
+                        turning,
+                        ..tool.clone()
+                    },
+                    &format!("{name} turning {vc} {f} {m:?}"),
+                );
             }
         }
     }
@@ -246,7 +310,14 @@ fn the_named_law_gives_the_old_verdict_everywhere() {
 #[test]
 fn a_turning_field_is_named() {
     let (_, base) = catalog().into_iter().next().expect("catalog");
-    let t = Tool { turning: Some(TurningData { vc: 0.0, feed_per_rev: 0.2, max_rpm: None }), ..base };
+    let t = Tool {
+        turning: Some(TurningData {
+            vc: 0.0,
+            feed_per_rev: 0.2,
+            max_rpm: None,
+        }),
+        ..base
+    };
     assert_eq!(
         t.why_not_sane().as_deref(),
         Some("turning surface speed 0 m/min is outside 0..2000 m/min (it must be over 0)")
@@ -255,41 +326,89 @@ fn a_turning_field_is_named() {
 
 #[test]
 fn a_milling_field_is_named() {
-    let (_, base) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).expect("an end mill");
-    let t = Tool { corner_r: base.diameter, ..base.clone() };
+    let (_, base) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == ToolKind::EndMill)
+        .expect("an end mill");
+    let t = Tool {
+        corner_r: base.diameter,
+        ..base.clone()
+    };
     assert_eq!(
         t.why_not_sane(),
-        Some(format!("corner radius {} mm is more than half the {} mm diameter", base.diameter, base.diameter))
+        Some(format!(
+            "corner radius {} mm is more than half the {} mm diameter",
+            base.diameter, base.diameter
+        ))
     );
     let t = Tool { feed: -5.0, ..base };
-    assert_eq!(t.why_not_sane().as_deref(), Some("feed -5 mm/min must be over 0"));
+    assert_eq!(
+        t.why_not_sane().as_deref(),
+        Some("feed -5 mm/min must be over 0")
+    );
 }
 
 #[test]
 fn the_newer_kinds_are_named() {
-    let (_, base) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).expect("an end mill");
-    let t = Tool { kind: ToolKind::Electrode, rpm: 1000.0, ..base.clone() };
-    assert_eq!(t.why_not_sane().as_deref(), Some("a sinker electrode turns no spindle: its spindle speed must be 0, not 1000 rpm"));
-    let t = Tool { kind: ToolKind::ThreadMillSingle, tip_angle: 60.0, pitch: 1.5, pitch_min: 2.0, ..base };
+    let (_, base) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == ToolKind::EndMill)
+        .expect("an end mill");
+    let t = Tool {
+        kind: ToolKind::Electrode,
+        rpm: 1000.0,
+        ..base.clone()
+    };
     assert_eq!(
         t.why_not_sane().as_deref(),
-        Some("a single-form thread mill's finest pitch 2 mm must be over 0 and at most its 1.5 mm coarsest pitch")
+        Some("a sinker electrode turns no spindle: its spindle speed must be 0, not 1000 rpm")
+    );
+    let t = Tool {
+        kind: ToolKind::ThreadMillSingle,
+        tip_angle: 60.0,
+        pitch: 1.5,
+        pitch_min: 2.0,
+        ..base
+    };
+    assert_eq!(
+        t.why_not_sane().as_deref(),
+        Some(
+            "a single-form thread mill's finest pitch 2 mm must be over 0 and at most its 1.5 mm coarsest pitch"
+        )
     );
 }
 
 #[test]
 fn a_bad_wire_is_named() {
     let base = crate::wire::wire_tool(0.25);
-    let t = Tool { rpm: 1000.0, ..base.clone() };
-    assert_eq!(t.why_not_sane().as_deref(), Some("a wire turns no spindle: its spindle speed must be 0, not 1000 rpm"));
-    assert!(!t.is_sane());
-    let t = Tool { diameter: 2.0, shank_d: 2.0, ..base.clone() };
-    assert_eq!(t.why_not_sane().as_deref(), Some("wire diameter 2 mm is outside [0.02, 1] mm"));
-    assert!(!t.is_sane());
-    let t = Tool { corner_r: 0.05, ..base };
+    let t = Tool {
+        rpm: 1000.0,
+        ..base.clone()
+    };
     assert_eq!(
         t.why_not_sane().as_deref(),
-        Some("an EDM wire has no corner radius (it states 0.05) - its diameter is the wire diameter")
+        Some("a wire turns no spindle: its spindle speed must be 0, not 1000 rpm")
+    );
+    assert!(!t.is_sane());
+    let t = Tool {
+        diameter: 2.0,
+        shank_d: 2.0,
+        ..base.clone()
+    };
+    assert_eq!(
+        t.why_not_sane().as_deref(),
+        Some("wire diameter 2 mm is outside [0.02, 1] mm")
+    );
+    assert!(!t.is_sane());
+    let t = Tool {
+        corner_r: 0.05,
+        ..base
+    };
+    assert_eq!(
+        t.why_not_sane().as_deref(),
+        Some(
+            "an EDM wire has no corner radius (it states 0.05) - its diameter is the wire diameter"
+        )
     );
     agree(&t, "wire corner");
 }
@@ -308,30 +427,75 @@ fn a_valid_wire_is_accepted() {
 /// and other tool kinds at 180 still refuse by name.
 #[test]
 fn flat_bottom_drill_180_is_sane_and_other_kinds_stay_under_180() {
-    let (_, drill) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::Drill).expect("a drill");
-    let flat = Tool { tip_angle: 180.0, ..drill.clone() };
+    let (_, drill) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == ToolKind::Drill)
+        .expect("a drill");
+    let flat = Tool {
+        tip_angle: 180.0,
+        ..drill.clone()
+    };
     assert_eq!(flat.why_not_sane(), None);
     assert!(flat.is_sane());
 
     for valid in [180.0 - 1e-10, 179.5] {
-        let t = Tool { tip_angle: valid, ..drill.clone() };
-        assert_eq!(t.why_not_sane(), None, "drill tip_angle={valid} should be sane");
+        let t = Tool {
+            tip_angle: valid,
+            ..drill.clone()
+        };
+        assert_eq!(
+            t.why_not_sane(),
+            None,
+            "drill tip_angle={valid} should be sane"
+        );
     }
 
-    let eps_over = Tool { tip_angle: 180.0 + 1e-10, ..drill.clone() };
+    let eps_over = Tool {
+        tip_angle: 180.0 + 1e-10,
+        ..drill.clone()
+    };
     assert!(eps_over.why_not_sane().is_some(), "180 + 1e-10 must refuse");
 
-    let over = Tool { tip_angle: 180.1, ..drill.clone() };
-    assert_eq!(over.why_not_sane().as_deref(), Some("tip angle 180.1 degrees must be at most 180"));
+    let over = Tool {
+        tip_angle: 180.1,
+        ..drill.clone()
+    };
+    assert_eq!(
+        over.why_not_sane().as_deref(),
+        Some("tip angle 180.1 degrees must be at most 180")
+    );
     assert!(!over.is_sane());
 
-    let shallow = Tool { tip_angle: 60.0, ..drill };
-    assert_eq!(shallow.why_not_sane().as_deref(), Some("a drill's tip angle 60 degrees must be over 60"));
+    let shallow = Tool {
+        tip_angle: 60.0,
+        ..drill
+    };
+    assert_eq!(
+        shallow.why_not_sane().as_deref(),
+        Some("a drill's tip angle 60 degrees must be over 60")
+    );
 
-    for kind in [ToolKind::Taper, ToolKind::EndMill, ToolKind::Thread, ToolKind::ThreadMill, ToolKind::Reamer] {
-        let (_, base) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).expect("end mill");
-        let bad = Tool { kind, tip_angle: 180.0, ..base };
-        assert_eq!(bad.why_not_sane().as_deref(), Some("tip angle 180 degrees must be under 180"), "{kind:?}");
+    for kind in [
+        ToolKind::Taper,
+        ToolKind::EndMill,
+        ToolKind::Thread,
+        ToolKind::ThreadMill,
+        ToolKind::Reamer,
+    ] {
+        let (_, base) = catalog()
+            .into_iter()
+            .find(|(_, t)| t.kind == ToolKind::EndMill)
+            .expect("end mill");
+        let bad = Tool {
+            kind,
+            tip_angle: 180.0,
+            ..base
+        };
+        assert_eq!(
+            bad.why_not_sane().as_deref(),
+            Some("tip angle 180 degrees must be under 180"),
+            "{kind:?}"
+        );
     }
 }
 
@@ -339,21 +503,62 @@ fn flat_bottom_drill_180_is_sane_and_other_kinds_stay_under_180() {
 /// tolerance band and stay false for non-drills, conical drills, and non-finite angles.
 #[test]
 fn is_flat_drill_matches_only_drills_within_180_tolerance() {
-    let (_, drill) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::Drill).expect("a drill");
-    for angle in [180.0, 180.0 - 1e-10, 180.0 - FLAT_DRILL_ANGLE_TOL, 180.0 + 1e-10] {
+    let (_, drill) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == ToolKind::Drill)
+        .expect("a drill");
+    for angle in [
+        180.0,
+        180.0 - 1e-10,
+        180.0 - FLAT_DRILL_ANGLE_TOL,
+        180.0 + 1e-10,
+    ] {
         assert!(is_flat_drill_angle(angle), "angle {angle} should be flat");
-        assert!(Tool { tip_angle: angle, ..drill.clone() }.is_flat_drill(), "drill at {angle} should be flat");
+        assert!(
+            Tool {
+                tip_angle: angle,
+                ..drill.clone()
+            }
+            .is_flat_drill(),
+            "drill at {angle} should be flat"
+        );
     }
-    for angle in [180.0 - 1e-8, 179.5, 118.0, 0.0, -180.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        assert!(!is_flat_drill_angle(angle), "angle {angle} should not be flat");
-        assert!(!Tool { tip_angle: angle, ..drill.clone() }.is_flat_drill(), "drill at {angle} should not be flat");
+    for angle in [
+        180.0 - 1e-8,
+        179.5,
+        118.0,
+        0.0,
+        -180.0,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ] {
+        assert!(
+            !is_flat_drill_angle(angle),
+            "angle {angle} should not be flat"
+        );
+        assert!(
+            !Tool {
+                tip_angle: angle,
+                ..drill.clone()
+            }
+            .is_flat_drill(),
+            "drill at {angle} should not be flat"
+        );
     }
     for kind in KINDS {
         if kind == ToolKind::Drill {
             continue;
         }
-        let non_drill = Tool { kind, tip_angle: 180.0, ..drill.clone() };
-        assert!(!non_drill.is_flat_drill(), "non-drill {kind:?} at 180 must not be flat_drill");
+        let non_drill = Tool {
+            kind,
+            tip_angle: 180.0,
+            ..drill.clone()
+        };
+        assert!(
+            !non_drill.is_flat_drill(),
+            "non-drill {kind:?} at 180 must not be flat_drill"
+        );
     }
 }
 
@@ -363,26 +568,47 @@ fn is_flat_drill_matches_only_drills_within_180_tolerance() {
 /// refuses it by the same word, and every other rule still refuses.
 #[test]
 fn the_pitch_unknown_check_holds_only_the_not_set_pitch() {
-    let (_, base) = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).expect("an end mill");
-    let mill = Tool { kind: ToolKind::ThreadMillSingle, tip_angle: 60.0, pitch: 0.0, pitch_min: 0.0, ..base };
+    let (_, base) = catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == ToolKind::EndMill)
+        .expect("an end mill");
+    let mill = Tool {
+        kind: ToolKind::ThreadMillSingle,
+        tip_angle: 60.0,
+        pitch: 0.0,
+        pitch_min: 0.0,
+        ..base
+    };
     // The strict law refuses the not-set pitch, by the same word as before.
-    assert_eq!(mill.why_not_sane().as_deref(), Some("a thread mill's pitch 0 mm must be over 0"));
+    assert_eq!(
+        mill.why_not_sane().as_deref(),
+        Some("a thread mill's pitch 0 mm must be over 0")
+    );
     // The source-aware check holds the pitch rules: the mill passes.
     assert_eq!(mill.why_not_sane_with_the_pitch_unknown(), None);
     // Project load holds it: a held tool loads with a note, and the
     // operation that uses it asks for the pitch (thread_mill pins that).
     assert_eq!(mill.why_not_sane_for_project_load(), None);
     // Every other rule still runs: the form angle refuses first.
-    let no_form = Tool { tip_angle: 0.0, ..mill.clone() };
+    let no_form = Tool {
+        tip_angle: 0.0,
+        ..mill.clone()
+    };
     assert_eq!(
         no_form.why_not_sane_with_the_pitch_unknown().as_deref(),
         Some("a thread mill's form angle 0 degrees must be over 0 and under 180")
     );
     // A mill that states its pitch is checked in full, even under the
     // check: a finest pitch above the coarsest still refuses.
-    let bad_range = Tool { pitch: 1.5, pitch_min: 2.0, ..mill };
+    let bad_range = Tool {
+        pitch: 1.5,
+        pitch_min: 2.0,
+        ..mill
+    };
     assert_eq!(
         bad_range.why_not_sane_with_the_pitch_unknown().as_deref(),
-        Some("a single-form thread mill's finest pitch 2 mm must be over 0 and at most its 1.5 mm coarsest pitch")
+        Some(
+            "a single-form thread mill's finest pitch 2 mm must be over 0 and at most its 1.5 mm coarsest pitch"
+        )
     );
 }

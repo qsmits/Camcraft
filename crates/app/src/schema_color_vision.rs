@@ -5,8 +5,12 @@ use super::ColorVision;
 
 impl ColorVision {
     /// Every mode, Off first - the picker's row order.
-    pub const ALL: [ColorVision; 4] =
-        [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan];
+    pub const ALL: [ColorVision; 4] = [
+        ColorVision::Off,
+        ColorVision::Protan,
+        ColorVision::Deutan,
+        ColorVision::Tritan,
+    ];
 
     /// The picker's label.
     #[must_use]

@@ -28,14 +28,20 @@ const NOISE: f64 = 1e-6;
 /// Did a setup before the last one cut, and does a turn of the chain read the body
 /// again? No other box has a side that this module moves.
 pub(in crate::rest) fn applies(chain: &Chain) -> bool {
-    chain.cut_before() && chain.segments.iter().filter_map(|s| s.turn.as_ref()).any(CarryTurn::re_read)
+    chain.cut_before()
+        && chain
+            .segments
+            .iter()
+            .filter_map(|s| s.turn.as_ref())
+            .any(CarryTurn::re_read)
 }
 
 /// The box that holds the metal of `body`; without a limit where only films stand.
 /// Each operation of a setup asks for the same body, so its box is kept with it.
 pub(in crate::rest) fn held(body: &Arc<Body>) -> Bounds {
     let far = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
-    crate::rest::carried_cache::side_reach(body).unwrap_or((Point3::new(-far.x, -far.y, -far.z), far))
+    crate::rest::carried_cache::side_reach(body)
+        .unwrap_or((Point3::new(-far.x, -far.y, -far.z), far))
 }
 
 /// The box that holds two boxes.
@@ -61,7 +67,13 @@ pub(super) fn out((lo, hi): Bounds, (h0, h1): Bounds, half: f64, (b0, b1): Bound
     // `held` ends less than half a cell inside the columns where the uncut stock ends
     // in their last cell. Further inside, it left a column of film out: then the half
     // cell holds.
-    let step = |past: f64| if past > NOISE - half && past.is_finite() { past.max(0.0) } else { half };
+    let step = |past: f64| {
+        if past > NOISE - half && past.is_finite() {
+            past.max(0.0)
+        } else {
+            half
+        }
+    };
     let low = |at: f64, held: f64, rim: f64| (at - step(at - held)).max(rim);
     let high = |at: f64, held: f64, rim: f64| (at + step(held - at)).min(rim);
     (

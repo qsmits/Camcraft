@@ -4,7 +4,6 @@
 //!
 //! Gate map (M4.4): covers cl::cl, motion::drilling, motion::finishing3d, geometry::geo2d, app::geometry, motion::machining2d, tools::tools, motion::wire_edm.
 
-
 mod common;
 
 use common::{gen_to_cltext, write_golden};
@@ -12,18 +11,20 @@ use common::{gen_to_cltext, write_golden};
 use camcraft_app::cl::MoveKind;
 use camcraft_app::geo2d::{Loop, Point2, Region};
 use camcraft_app::machining2d::{
-    contour, face, pocket, slot, trace, ContourParams, FaceParams, Lead, PocketParams,
-    PocketStrategy, Side, SlotParams, TraceParams,
+    ContourParams, FaceParams, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams,
+    contour, face, pocket, slot, trace,
 };
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -111,7 +112,8 @@ fn contour_disc_hole_matches_golden() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -151,7 +153,8 @@ fn contour_tangential_lead_matches_golden() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -166,7 +169,8 @@ fn contour_tangential_lead_matches_golden() {
 fn face_square_40x40_matches_golden() {
     // The same plain 40x40 square the row-count tests use, at the
     // default parameters: five rows, rapids only at the ends.
-    let p = FaceParams { holes: Default::default(),
+    let p = FaceParams {
+        holes: Default::default(),
         tool_diameter: 10.0,
         edge_over: [0.0; 2],
         stepover: 8.0,
@@ -177,7 +181,8 @@ fn face_square_40x40_matches_golden() {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         stock_top: None,
     };
     let t = face(&rect(0.0, 0.0, 40.0, 40.0), &p).unwrap();
@@ -192,7 +197,8 @@ fn face_square_40x40_blended_matches_golden() {
     // same endpoints (stride/2 radius, bulging into the overrun) and the
     // header steps to v2. The sharp golden above stays byte-identical:
     // blends are opt-in.
-    let p = FaceParams { holes: Default::default(),
+    let p = FaceParams {
+        holes: Default::default(),
         tool_diameter: 10.0,
         edge_over: [0.0; 2],
         stepover: 8.0,
@@ -203,7 +209,8 @@ fn face_square_40x40_blended_matches_golden() {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        blend_turns: true, blend_radius: None,
+        blend_turns: true,
+        blend_radius: None,
         stock_top: None,
     };
     let t = face(&rect(0.0, 0.0, 40.0, 40.0), &p).unwrap();
@@ -218,7 +225,8 @@ fn face_square_40x40_stepped_matches_golden() {
     // the first level is one step under Top Z): the row
     // band is identical at every level, and each level change lifts to
     // clearance and re-enters above the first row's start.
-    let p = FaceParams { holes: Default::default(),
+    let p = FaceParams {
+        holes: Default::default(),
         tool_diameter: 10.0,
         edge_over: [0.0; 2],
         stepover: 8.0,
@@ -229,12 +237,16 @@ fn face_square_40x40_stepped_matches_golden() {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         stock_top: None,
     };
     let t = face(&rect(0.0, 0.0, 40.0, 40.0), &p).unwrap();
     assert_eq!(
-        t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count(),
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .count(),
         3,
         "levels 0.5, -1.0, -2.0 (#2004: no level at Top Z 2.0)"
     );
@@ -265,7 +277,8 @@ fn contour_plate_with_hole_matches_golden() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -330,16 +343,28 @@ fn contour_plate_with_hole_blended_matches_golden() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: true, blend_radius: None,
+        blend_turns: true,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
         stock_solid: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
-    let sharp = contour(&plate_with_hole(), &ContourParams { blend_turns: false, ..p }).unwrap();
+    let sharp = contour(
+        &plate_with_hole(),
+        &ContourParams {
+            blend_turns: false,
+            ..p
+        },
+    )
+    .unwrap();
     assert!(t.arc_count() > sharp.arc_count(), "{:?}", t.notes);
-    assert!(t.notes.iter().any(|n| n.contains("rounded")), "{:?}", t.notes);
+    assert!(
+        t.notes.iter().any(|n| n.contains("rounded")),
+        "{:?}",
+        t.notes
+    );
     write_golden("contour_plate_with_hole_blended.cl", &gen_to_cltext(&t));
 }
 
@@ -371,7 +396,10 @@ fn pocket_zigzag_plate_with_island_blended_matches_golden() {
     };
     let t = pocket(&square_with_center(0.0, 0.0, 30.0, 30.0), &p).unwrap();
     assert!(t.has_arcs(), "{:?}", t.notes);
-    write_golden("pocket_zigzag_plate_with_island_blended.cl", &gen_to_cltext(&t));
+    write_golden(
+        "pocket_zigzag_plate_with_island_blended.cl",
+        &gen_to_cltext(&t),
+    );
 }
 
 #[test]
@@ -422,7 +450,9 @@ fn slot_fullwidth_centerline_matches_golden() {
         plunge_feed: 100.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
     };
     let t = slot(Point2::new(0.0, 0.0), Point2::new(60.0, 0.0), &p).unwrap();
     write_golden("slot_fullwidth_centerline.cl", &gen_to_cltext(&t));
@@ -448,7 +478,9 @@ fn slot_wide_channel_rows_matches_golden() {
         plunge_feed: 100.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
     };
     let t = slot(Point2::new(-10.0, 0.0), Point2::new(50.0, 0.0), &p).unwrap();
     write_golden("slot_wide_channel_rows.cl", &gen_to_cltext(&t));
@@ -492,7 +524,8 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         shank_len: 30.0,
         holder_d: 20.0,
         holder_len: 40.0,
-        material_group: String::from("steel"), center_cutting: true,
+        material_group: String::from("steel"),
+        center_cutting: true,
         rpm: 500.0,
         feed: 200.0,
         tool_material: None,
@@ -553,12 +586,15 @@ fn drill_plate_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes, deep: None,
+        holes: &holes,
+        deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 2);
     assert!(
-        t.cycles.iter().all(|c| c.kind == camcraft_app::cl::CycleKind::Drill),
+        t.cycles
+            .iter()
+            .all(|c| c.kind == camcraft_app::cl::CycleKind::Drill),
         "one-diameter depths must Auto to plain Drill"
     );
     write_golden("drill_plate.cl", &gen_to_cltext(&t));
@@ -592,12 +628,16 @@ fn drill_peck_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes, deep: None,
+        holes: &holes,
+        deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 1);
     assert_eq!(t.cycles[0].kind, camcraft_app::cl::CycleKind::Peck);
-    assert!((t.cycles[0].peck - 18.0).abs() < 1e-9, "auto chip-break step = 3d");
+    assert!(
+        (t.cycles[0].peck - 18.0).abs() < 1e-9,
+        "auto chip-break step = 3d"
+    );
     write_golden("drill_peck.cl", &gen_to_cltext(&t));
 }
 
@@ -629,7 +669,8 @@ fn tap_plate_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes, deep: None,
+        holes: &holes,
+        deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 1);
@@ -644,7 +685,7 @@ fn tap_plate_matches_golden() {
 
 #[test]
 fn finish3d_waterline_cone() {
-    use camcraft_app::finishing3d::{waterline, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, waterline};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // 45-degree cone, apex (0,0,20), R20 base ring at z 0, closed bottom.
@@ -701,15 +742,25 @@ fn finish3d_waterline_cone() {
 
 #[test]
 fn finish3d_scallop_plateau() {
-    use camcraft_app::finishing3d::{parallel, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, parallel};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // 20x20x10 block (the finish3d.rs plateau fixture's proportions):
     // top at z 10, four walls, no bottom - a finish model, not a
     // solid; the raster's laws need only the surfaces it rides.
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -759,13 +810,23 @@ fn finish3d_scallop_plateau() {
 
 #[test]
 fn finish3d_ramp_parallel_plateau() {
-    use camcraft_app::finishing3d::{parallel, parallel_with_angle, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, parallel, parallel_with_angle};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // The scallop golden's block again: 20x20x10, top at z 10, no bottom.
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -813,7 +874,7 @@ fn finish3d_ramp_parallel_plateau() {
 
 #[test]
 fn finish3d_radial_dome() {
-    use camcraft_app::finishing3d::{radial, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, radial};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // Spherical cap, apex (0,0,12), rim at polar 60 deg, closed by a
@@ -881,13 +942,23 @@ fn finish3d_radial_dome() {
 
 #[test]
 fn finish3d_spiral_plateau() {
-    use camcraft_app::finishing3d::{spiral, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, spiral};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // The scallop golden's block: 20x20x10, top at z 10, no bottom.
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -931,13 +1002,23 @@ fn finish3d_spiral_plateau() {
 
 #[test]
 fn finish3d_contour_plateau() {
-    use camcraft_app::finishing3d::{contour, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, contour};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // The scallop golden's block: 20x20x10, top at z 10, no bottom.
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -981,7 +1062,7 @@ fn finish3d_contour_plateau() {
 
 #[test]
 fn finish3d_project_dome() {
-    use camcraft_app::finishing3d::{project, Finish3DParams, FinishPattern};
+    use camcraft_app::finishing3d::{Finish3DParams, FinishPattern, project};
     use camcraft_app::geometry::{Point3, Triangle};
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     // The radial golden's dome, verbatim - so the two polar-family
@@ -1055,7 +1136,7 @@ fn finish3d_project_dome() {
 /// before the outline, the small hole by the Primer's rule.
 #[test]
 fn plasma_plate_with_holes_matches_golden() {
-    use camcraft_app::plasma::{plasma_profile, PlasmaParams};
+    use camcraft_app::plasma::{PlasmaParams, plasma_profile};
     let loops = vec![
         rect(0.0, 0.0, 120.0, 80.0).loops()[0].clone(),
         circle(Point2::new(35.0, 40.0), 20.0, 64),
@@ -1091,11 +1172,17 @@ fn plasma_plate_with_holes_matches_golden() {
     let text = gen_to_cltext(&path);
     // The in-app writer and the golden writer agree byte for byte.
     assert_eq!(camcraft_app::cl::text::to_text(&path).unwrap(), text);
-    assert_eq!(camcraft_app::cl::text::from_text(&text).unwrap().plasma, path.plasma);
+    assert_eq!(
+        camcraft_app::cl::text::from_text(&text).unwrap().plasma,
+        path.plasma
+    );
     // The superset law: the post's stream reader takes it - the `; PLASMA`
     // / `; TORCH` lines read as its plasma records (#671, plasma_post.rs).
     let recs = camcraft_app::post::cnc::parse(&text).unwrap();
-    assert!(recs.iter().any(|r| matches!(r, camcraft_app::post::cnc::Record::Plasma(_))));
+    assert!(
+        recs.iter()
+            .any(|r| matches!(r, camcraft_app::post::cnc::Record::Plasma(_)))
+    );
     write_golden("plasma_plate_with_holes.cl", &text);
 }
 
@@ -1107,7 +1194,7 @@ fn plasma_plate_with_holes_matches_golden() {
 /// out straight so that no lead cuts into a tab's bridge.
 #[test]
 fn waterjet_tabbed_plate_with_holes_matches_golden() {
-    use camcraft_app::waterjet::{waterjet_profile, JetTabs, LeadShape, OpenSide, WaterjetParams};
+    use camcraft_app::waterjet::{JetTabs, LeadShape, OpenSide, WaterjetParams, waterjet_profile};
     let loops = vec![
         rect(0.0, 0.0, 120.0, 80.0).loops()[0].clone(),
         circle(Point2::new(35.0, 40.0), 15.0, 64),
@@ -1123,7 +1210,12 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         lead_in: 3.0,
         lead_out: 2.0,
         open_side: OpenSide::Center,
-        tabs: Some(JetTabs { count: 2, width: 2.0, at: vec![Point2::new(60.0, 0.0), Point2::new(60.0, 80.0)], ..Default::default() }),
+        tabs: Some(JetTabs {
+            count: 2,
+            width: 2.0,
+            at: vec![Point2::new(60.0, 0.0), Point2::new(60.0, 80.0)],
+            ..Default::default()
+        }),
         pierce_time: 1.5,
         abrasive_delay: 0.5,
         linearize: None,
@@ -1136,7 +1228,13 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         leads: Default::default(),
     };
     let path = waterjet_profile(&loops, &[], &part, &p).unwrap();
-    assert!(path.notes.iter().any(|n| n.contains("3 hole(s), 2 tab(s)), 5 pierce(s)")), "{:?}", path.notes);
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("3 hole(s), 2 tab(s)), 5 pierce(s)")),
+        "{:?}",
+        path.notes
+    );
     let text = gen_to_cltext(&path);
     assert_eq!(camcraft_app::cl::text::to_text(&path).unwrap(), text);
     write_golden("waterjet_tabbed_plate_with_holes.cl", &text);
@@ -1150,16 +1248,26 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
 /// older file) must post these moves byte for byte.
 #[test]
 fn automatic_tabs_with_no_start_offset_match_the_goldens_of_before() {
-    use camcraft_app::plasma::{plasma_profile, PlasmaParams};
-    use camcraft_app::waterjet::{waterjet_profile, AutoTabs, JetTabs, LeadShape, OpenSide, TabOverride, WaterjetParams};
+    use camcraft_app::plasma::{PlasmaParams, plasma_profile};
+    use camcraft_app::waterjet::{
+        AutoTabs, JetTabs, LeadShape, OpenSide, TabOverride, WaterjetParams, waterjet_profile,
+    };
     let loops = vec![
         rect(0.0, 0.0, 120.0, 80.0).loops()[0].clone(),
         circle(Point2::new(35.0, 40.0), 20.0, 64),
         rect(70.0, 15.0, 100.0, 25.0).loops()[0].clone(),
     ];
     let part = Region::new(loops.clone()).unwrap();
-    let hole = TabOverride { near: Point2::new(15.0, 40.0), auto: Some(AutoTabs::Count(2)) };
-    let tabs = JetTabs { width: 3.0, auto: Some(AutoTabs::Count(4)), overrides: vec![hole], ..Default::default() };
+    let hole = TabOverride {
+        near: Point2::new(15.0, 40.0),
+        auto: Some(AutoTabs::Count(2)),
+    };
+    let tabs = JetTabs {
+        width: 3.0,
+        auto: Some(AutoTabs::Count(4)),
+        overrides: vec![hole],
+        ..Default::default()
+    };
     let p = PlasmaParams {
         kerf: 1.5,
         control_comp: false,
@@ -1193,7 +1301,11 @@ fn automatic_tabs_with_no_start_offset_match_the_goldens_of_before() {
         lead_in: 3.0,
         lead_out: 2.0,
         open_side: OpenSide::Center,
-        tabs: Some(JetTabs { width: 2.0, auto: Some(AutoTabs::Spacing(90.0)), ..Default::default() }),
+        tabs: Some(JetTabs {
+            width: 2.0,
+            auto: Some(AutoTabs::Spacing(90.0)),
+            ..Default::default()
+        }),
         pierce_time: 1.5,
         abrasive_delay: 0.5,
         linearize: None,
@@ -1234,7 +1346,11 @@ fn trochoid_slot_small_matches_golden() {
         climb: true,
         stock_top: None,
     };
-    let t = camcraft_app::machining2d::trochoidal_slot(&[Point2::new(0.0, 0.0), Point2::new(12.0, 0.0)], &p).unwrap();
+    let t = camcraft_app::machining2d::trochoidal_slot(
+        &[Point2::new(0.0, 0.0), Point2::new(12.0, 0.0)],
+        &p,
+    )
+    .unwrap();
     assert!(t.has_arcs());
     write_golden("trochoid_slot_small.cl", &gen_to_cltext(&t));
 }
@@ -1245,8 +1361,15 @@ fn trochoid_slot_small_matches_golden() {
 // unnoticed.
 // ---------------------------------------------------------------------------
 
-fn thread_ride(rows: u32, external: bool, hand: camcraft_app::cl::ThreadHand, climb: bool, through: bool) -> camcraft_app::cl::Toolpath {
-    camcraft_app::machining2d::thread_mill(&thread_params(rows, external, hand, climb, through)).expect("a valid thread ride")
+fn thread_ride(
+    rows: u32,
+    external: bool,
+    hand: camcraft_app::cl::ThreadHand,
+    climb: bool,
+    through: bool,
+) -> camcraft_app::cl::Toolpath {
+    camcraft_app::machining2d::thread_mill(&thread_params(rows, external, hand, climb, through))
+        .expect("a valid thread ride")
 }
 
 fn thread_params(
@@ -1260,8 +1383,22 @@ fn thread_params(
     ThreadParams {
         through_run: None,
         holes: vec![
-            ThreadHole { xy: Point2::new(10.0, 10.0), radius: 5.0, top_z: 0.0, floor_z: -8.0, stepped: false, through },
-            ThreadHole { xy: Point2::new(40.0, 10.0), radius: 5.0, top_z: 0.0, floor_z: -8.0, stepped: false, through },
+            ThreadHole {
+                xy: Point2::new(10.0, 10.0),
+                radius: 5.0,
+                top_z: 0.0,
+                floor_z: -8.0,
+                stepped: false,
+                through,
+            },
+            ThreadHole {
+                xy: Point2::new(40.0, 10.0),
+                radius: 5.0,
+                top_z: 0.0,
+                floor_z: -8.0,
+                stepped: false,
+                through,
+            },
         ],
         pitch: 1.5,
         form: Default::default(),
@@ -1286,12 +1423,21 @@ fn thread_mill_constant_area_spring_pass_matches_golden() {
     // roughing on decreasing passes of constant chip area (first 0.45 mm,
     // cumulative depth D x sqrt(i/n)), a 0.05 mm finishing pass, one
     // spring pass on the final radius and a 0.02 mm fit allowance.
-    use camcraft_app::machining2d::{thread_mill, PassSchedule, ThreadPasses};
+    use camcraft_app::machining2d::{PassSchedule, ThreadPasses, thread_mill};
     let mut p = thread_params(1, false, camcraft_app::cl::ThreadHand::Right, true, false);
-    p.passes = ThreadPasses { schedule: PassSchedule::ConstantArea, finish: 0.05, spring: 1, allowance: 0.02, ..ThreadPasses::default() };
+    p.passes = ThreadPasses {
+        schedule: PassSchedule::ConstantArea,
+        finish: 0.05,
+        spring: 1,
+        allowance: 0.02,
+        ..ThreadPasses::default()
+    };
     let t = thread_mill(&p).expect("a valid thread ride");
     assert!(t.is_chained() && t.has_arcs());
-    write_golden("thread_mill_constant_area_spring_pass.cl", &gen_to_cltext(&t));
+    write_golden(
+        "thread_mill_constant_area_spring_pass.cl",
+        &gen_to_cltext(&t),
+    );
 }
 
 #[test]
@@ -1322,7 +1468,10 @@ fn thread_mill_internal_multi_form_left_hand_matches_golden() {
     // pitch past the exit.
     let t = thread_ride(3, false, camcraft_app::cl::ThreadHand::Left, false, true);
     assert!(t.is_chained() && t.has_arcs());
-    write_golden("thread_mill_internal_multi_form_left_hand.cl", &gen_to_cltext(&t));
+    write_golden(
+        "thread_mill_internal_multi_form_left_hand.cl",
+        &gen_to_cltext(&t),
+    );
 }
 
 #[test]
@@ -1343,10 +1492,15 @@ fn thread_mill_external_single_form_matches_golden() {
 /// no pose and no feed (#290 D2).
 #[test]
 fn wire_contour_die_and_punch_match_golden() {
-    use camcraft_app::wire_edm::{wire_contour, WireParams, WireSide};
+    use camcraft_app::wire_edm::{WireParams, WireSide, wire_contour};
     let (hx, hy, r) = (18.0, 8.0, 2.0);
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [(hx, hy, 0.0_f64), (-hx, hy, 90.0), (-hx, -hy, 180.0), (hx, -hy, 270.0)] {
+    for (cx, cy, a0) in [
+        (hx, hy, 0.0_f64),
+        (-hx, hy, 90.0),
+        (-hx, -hy, 180.0),
+        (hx, -hy, 270.0),
+    ] {
         for s in 0..=30 {
             let t = (a0 + 3.0 * f64::from(s)).to_radians();
             pts.push(Point2::new(cx + r * t.cos(), cy + r * t.sin()));
@@ -1355,7 +1509,11 @@ fn wire_contour_die_and_punch_match_golden() {
     let profile = Loop::new(pts).unwrap();
     for (side, start, file) in [
         (WireSide::Die, Point2::new(0.0, -1.0), "wire_contour_die.cl"),
-        (WireSide::Punch, Point2::new(-30.0, 0.0), "wire_contour_punch.cl"),
+        (
+            WireSide::Punch,
+            Point2::new(-30.0, 0.0),
+            "wire_contour_punch.cl",
+        ),
     ] {
         let p = WireParams {
             wire_diameter: 0.25,
@@ -1371,12 +1529,24 @@ fn wire_contour_die_and_punch_match_golden() {
             overlap: 0.0,
         };
         let path = wire_contour(std::slice::from_ref(&profile), &[], &p).unwrap();
-        assert!(path.is_prismatic() && path.moves.iter().all(|m| m.kind == MoveKind::Feed && m.feed.is_none()));
+        assert!(
+            path.is_prismatic()
+                && path
+                    .moves
+                    .iter()
+                    .all(|m| m.kind == MoveKind::Feed && m.feed.is_none())
+        );
         let text = gen_to_cltext(&path);
         // The in-app writer and the golden writer agree byte for byte,
         // and the dump reads back as the same moves at its micron scale.
         assert_eq!(camcraft_app::cl::text::to_text(&path).unwrap(), text);
-        assert_eq!(camcraft_app::cl::text::from_text(&text).unwrap().moves.len(), path.moves.len());
+        assert_eq!(
+            camcraft_app::cl::text::from_text(&text)
+                .unwrap()
+                .moves
+                .len(),
+            path.moves.len()
+        );
         write_golden(file, &text);
     }
 }
@@ -1387,8 +1557,13 @@ fn wire_contour_die_and_punch_match_golden() {
 /// past the kerf below the plate and run out 1 mm past it above.
 #[test]
 fn wire_open_cutoff_matches_golden() {
-    use camcraft_app::wire_edm::{wire_contour, WireParams, WireSide};
-    let plate = vec![Point2::new(0.0, 0.0), Point2::new(100.0, 0.0), Point2::new(100.0, 50.0), Point2::new(0.0, 50.0)];
+    use camcraft_app::wire_edm::{WireParams, WireSide, wire_contour};
+    let plate = vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(100.0, 0.0),
+        Point2::new(100.0, 50.0),
+        Point2::new(0.0, 50.0),
+    ];
     let p = WireParams {
         wire_diameter: 0.25,
         gap: 0.04,
@@ -1404,7 +1579,13 @@ fn wire_open_cutoff_matches_golden() {
     };
     let line = vec![Point2::new(60.0, 0.0), Point2::new(60.0, 50.0)];
     let path = wire_contour(&[], &[line], &p).unwrap();
-    assert!(path.is_prismatic() && path.moves.iter().all(|m| m.kind == MoveKind::Feed && m.feed.is_none()));
+    assert!(
+        path.is_prismatic()
+            && path
+                .moves
+                .iter()
+                .all(|m| m.kind == MoveKind::Feed && m.feed.is_none())
+    );
     let text = gen_to_cltext(&path);
     assert_eq!(camcraft_app::cl::text::to_text(&path).unwrap(), text);
     write_golden("wire_open_cutoff.cl", &text);
@@ -1438,7 +1619,9 @@ fn circular_ring_arcs_matches_golden() {
         entry: camcraft_app::machining3d::Entry3D::Helix,
         helix_radius: 1.0,
     };
-    let t = camcraft_app::machining2d::circular(&rect(c.x - 9.0, c.y - 9.0, c.x + 9.0, c.y + 9.0), &p).unwrap();
+    let t =
+        camcraft_app::machining2d::circular(&rect(c.x - 9.0, c.y - 9.0, c.x + 9.0, c.y + 9.0), &p)
+            .unwrap();
     assert!(t.has_arcs());
     write_golden("circular_ring_arcs.cl", &gen_to_cltext(&t));
 }

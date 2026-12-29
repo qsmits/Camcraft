@@ -5,7 +5,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::WindowId;
 
-use super::super::{resize_frame_deadline, Shell};
+use super::super::{Shell, resize_frame_deadline};
 
 impl winit::application::ApplicationHandler for Shell {
     fn resumed(&mut self, el: &ActiveEventLoop) {
@@ -32,11 +32,17 @@ impl winit::application::ApplicationHandler for Shell {
         // shell's platform.prepare_frame; the EventResponse (child-viewport
         // control flow) is inert for our single root viewport.
         let repaint = match (self.winit_state.as_mut(), self.window.as_ref()) {
-            (Some(winit_state), Some(window)) => winit_state.on_window_event(window, &event).repaint,
+            (Some(winit_state), Some(window)) => {
+                winit_state.on_window_event(window, &event).repaint
+            }
             _ => false,
         };
-        if repaint && !self.occluded
-            && !matches!(event, WindowEvent::RedrawRequested | WindowEvent::Resized(_))
+        if repaint
+            && !self.occluded
+            && !matches!(
+                event,
+                WindowEvent::RedrawRequested | WindowEvent::Resized(_)
+            )
             && let Some(window) = &self.window
         {
             self.followup_redraw = true;
@@ -57,7 +63,9 @@ impl winit::application::ApplicationHandler for Shell {
                 self.pending_resize = Some(*size);
             }
             WindowEvent::Occluded(false) | WindowEvent::Focused(true) => {
-                if let Some(window) = &self.window && !self.occluded {
+                if let Some(window) = &self.window
+                    && !self.occluded
+                {
                     self.followup_redraw = true;
                     window.request_redraw();
                 }
@@ -136,7 +144,9 @@ impl winit::application::ApplicationHandler for Shell {
             el.set_control_flow(flow);
             return;
         }
-        let resize_due = self.pending_resize.map(|_| resize_frame_deadline(self.last_resize_frame));
+        let resize_due = self
+            .pending_resize
+            .map(|_| resize_frame_deadline(self.last_resize_frame));
         // A pending resize carries the repaint too. Its frame deadline
         // supersedes older egui timers, including an immediate follow-up.
         let next = resize_due.or(self.next_repaint);
@@ -146,7 +156,9 @@ impl winit::application::ApplicationHandler for Shell {
                 window.request_redraw();
                 el.set_control_flow(post_wait);
             }
-            (Some(deadline), Some(_)) => el.set_control_flow(ControlFlow::WaitUntil(post.map_or(deadline, |at| at.min(deadline)))),
+            (Some(deadline), Some(_)) => el.set_control_flow(ControlFlow::WaitUntil(
+                post.map_or(deadline, |at| at.min(deadline)),
+            )),
             _ => el.set_control_flow(post_wait),
         }
     }

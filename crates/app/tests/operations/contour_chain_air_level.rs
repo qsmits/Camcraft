@@ -25,7 +25,14 @@ fn world(faced_top: Option<f64>) -> (World, History) {
 /// ladder is Z46, Z41, Z36; with the top faced the level at Z46 is air.
 fn boss_contour(side: Side) -> OpParams {
     let mut params = contour();
-    if let OpParams::Contour { top_z, bottom_z, stepdown, side: s, .. } = &mut params {
+    if let OpParams::Contour {
+        top_z,
+        bottom_z,
+        stepdown,
+        side: s,
+        ..
+    } = &mut params
+    {
         (*top_z, *bottom_z, *stepdown, *s) = (Height::fixed(46.0), Height::fixed(36.0), 5.0, side);
     }
     params
@@ -34,8 +41,15 @@ fn boss_contour(side: Side) -> OpParams {
 /// The first move under Top Z lands on the first cutting level.
 fn assert_first_descent(path: &ClPath, what: &str) {
     let first = levels(path)[0];
-    let down = path.moves.iter().find(|m| m.to.z < 46.0 - 1e-6).expect("a descent under Top Z");
-    assert!((down.to.z - first).abs() < 1e-6, "{what}: the first move under Top Z goes to Z{first}: {down:?}");
+    let down = path
+        .moves
+        .iter()
+        .find(|m| m.to.z < 46.0 - 1e-6)
+        .expect("a descent under Top Z");
+    assert!(
+        (down.to.z - first).abs() < 1e-6,
+        "{what}: the first move under Top Z goes to Z{first}: {down:?}"
+    );
 }
 
 /// A DXF of one closed square around the boss (-12..12) on layer `ring`
@@ -60,31 +74,54 @@ fn sketch_chain(world: &World, layer: &str) -> SrcRef {
     let (_, sk) = camcraft_app::sketch::find(world, "boss").expect("the sketch");
     let chains = sk.data.chains().by_layer(layer);
     assert_eq!(chains.len(), 1, "one chain on {layer}");
-    SrcRef::Selection(vec![GeoSel { entity: "boss".into(), feature: FeatureSel::SketchChain(chains[0].id()) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "boss".into(),
+        feature: FeatureSel::SketchChain(chains[0].id()),
+    }])
 }
 
 fn sketch_path(faced_top: Option<f64>, layer: &str) -> ClPath {
     let (world, mut history) = sketch_world(faced_top, layer);
     let source = sketch_chain(&world, layer);
     // An open sketch chain is a centreline: it takes Side Auto only.
-    let side = if layer == "ring" { Side::Outside } else { Side::Auto };
+    let side = if layer == "ring" {
+        Side::Outside
+    } else {
+        Side::Auto
+    };
     run(&world, &mut history, "Contour", source, boss_contour(side))
 }
 
 #[test]
 fn a_closed_sketch_chain_after_facing_posts_no_level_at_top_z() {
     let path = sketch_path(Some(46.0), "ring");
-    assert_eq!(levels(&path), vec![41.0, 36.0], "the faced top Z46 is an air level");
+    assert_eq!(
+        levels(&path),
+        vec![41.0, 36.0],
+        "the faced top Z46 is an air level"
+    );
     assert_first_descent(&path, "closed sketch chain");
-    assert_eq!(levels(&sketch_path(None, "ring")), vec![46.0, 41.0, 36.0], "stock over Top Z keeps its level");
+    assert_eq!(
+        levels(&sketch_path(None, "ring")),
+        vec![46.0, 41.0, 36.0],
+        "stock over Top Z keeps its level"
+    );
 }
 
 #[test]
 fn an_open_sketch_chain_after_facing_posts_no_level_at_top_z() {
     let path = sketch_path(Some(46.0), "line");
-    assert_eq!(levels(&path), vec![41.0, 36.0], "the faced top Z46 is an air level");
+    assert_eq!(
+        levels(&path),
+        vec![41.0, 36.0],
+        "the faced top Z46 is an air level"
+    );
     assert_first_descent(&path, "open sketch chain");
-    assert_eq!(levels(&sketch_path(None, "line")), vec![46.0, 41.0, 36.0], "stock over Top Z keeps its level");
+    assert_eq!(
+        levels(&sketch_path(None, "line")),
+        vec![46.0, 41.0, 36.0],
+        "stock over Top Z keeps its level"
+    );
 }
 
 /// The boss's north rim edge at Z46 (y = 12), its own open chain.
@@ -95,7 +132,10 @@ fn boss_north_edge(world: &World) -> FeatureSel {
         .into_iter()
         .find(|c| {
             let p = feature::chain_points(&f, c);
-            !c.closed && p.len() >= 2 && p.iter().all(|q| (q[2] - 46.0).abs() < 1e-9 && (q[1] - 12.0).abs() < 1e-9)
+            !c.closed
+                && p.len() >= 2
+                && p.iter()
+                    .all(|q| (q[2] - 46.0).abs() < 1e-9 && (q[1] - 12.0).abs() < 1e-9)
         })
         .map(|c| FeatureSel::Chain(c.id))
         .expect("the boss's north rim edge is its own open chain")
@@ -103,16 +143,33 @@ fn boss_north_edge(world: &World) -> FeatureSel {
 
 fn run_path(faced_top: Option<f64>) -> ClPath {
     let (world, mut history) = world(faced_top);
-    let edge = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: boss_north_edge(&world) }]);
-    run(&world, &mut history, "Contour", edge, boss_contour(Side::Auto))
+    let edge = SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: boss_north_edge(&world),
+    }]);
+    run(
+        &world,
+        &mut history,
+        "Contour",
+        edge,
+        boss_contour(Side::Auto),
+    )
 }
 
 #[test]
 fn a_picked_open_run_after_facing_posts_no_level_at_top_z() {
     let path = run_path(Some(46.0));
-    assert_eq!(levels(&path), vec![41.0, 36.0], "the faced top Z46 is an air level");
+    assert_eq!(
+        levels(&path),
+        vec![41.0, 36.0],
+        "the faced top Z46 is an air level"
+    );
     assert_first_descent(&path, "open run");
-    assert_eq!(levels(&run_path(None)), vec![46.0, 41.0, 36.0], "stock over Top Z keeps its level");
+    assert_eq!(
+        levels(&run_path(None)),
+        vec![46.0, 41.0, 36.0],
+        "stock over Top Z keeps its level"
+    );
 }
 
 /// The boss top face under an open boundary on its north rim edge.
@@ -123,16 +180,36 @@ fn open_boundary_path(faced_top: Option<f64>) -> ClPath {
     let top = features
         .faces
         .iter()
-        .find(|face| face.normal[2] > 0.99 && face.loops.iter().all(|l| l.verts.iter().filter_map(|&v| features.verts.get(v as usize)).all(|p| (p[2] - 46.0).abs() < 1e-8)))
+        .find(|face| {
+            face.normal[2] > 0.99
+                && face.loops.iter().all(|l| {
+                    l.verts
+                        .iter()
+                        .filter_map(|&v| features.verts.get(v as usize))
+                        .all(|p| (p[2] - 46.0).abs() < 1e-8)
+                })
+        })
         .expect("boss top face");
-    let source = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(top.id) }]);
+    let source = SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(top.id),
+    }]);
     let params = boss_contour(Side::Auto);
     // The operation stands in the program after the Face, so the program
     // ahead is read; it is generated again with the open boundary.
-    run(&world, &mut history, "Contour", source.clone(), params.clone());
+    run(
+        &world,
+        &mut history,
+        "Contour",
+        source.clone(),
+        params.clone(),
+    );
     let area = AreaControls {
         open: Some(OpenBoundary {
-            picks: vec![GeoSel { entity: "part".into(), feature: boss_north_edge(&world) }],
+            picks: vec![GeoSel {
+                entity: "part".into(),
+                feature: boss_north_edge(&world),
+            }],
             side: ChainSide::Outside,
         }),
         ..Default::default()
@@ -156,8 +233,22 @@ fn open_boundary_path(faced_top: Option<f64>) -> ClPath {
 #[test]
 fn an_open_boundary_after_facing_posts_no_level_at_top_z() {
     let path = open_boundary_path(Some(46.0));
-    assert!(path.notes.iter().any(|n| n.contains("rides the open boundary")), "{:?}", path.notes);
-    assert_eq!(levels(&path), vec![41.0, 36.0], "the faced top Z46 is an air level");
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("rides the open boundary")),
+        "{:?}",
+        path.notes
+    );
+    assert_eq!(
+        levels(&path),
+        vec![41.0, 36.0],
+        "the faced top Z46 is an air level"
+    );
     assert_first_descent(&path, "open boundary");
-    assert_eq!(levels(&open_boundary_path(None)), vec![46.0, 41.0, 36.0], "stock over Top Z keeps its level");
+    assert_eq!(
+        levels(&open_boundary_path(None)),
+        vec![46.0, 41.0, 36.0],
+        "stock over Top Z keeps its level"
+    );
 }

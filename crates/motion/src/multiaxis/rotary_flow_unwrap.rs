@@ -70,7 +70,12 @@ pub(super) fn basis(ax: &Axis) -> Result<Basis, GenError> {
             "the stated axis is not a direction - no frame can be unwrapped about it".into(),
         ));
     };
-    Ok(Basis { e1, e2: u.cross(e1), shift: 0.0, flats: None })
+    Ok(Basis {
+        e1,
+        e2: u.cross(e1),
+        shift: 0.0,
+        flats: None,
+    })
 }
 
 /// `c` moved by whole turns to the value nearest `prev` - the radian

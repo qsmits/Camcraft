@@ -112,7 +112,9 @@ fn sane<'a>(what: &str, dims: impl IntoIterator<Item = (&'a str, f64)>) -> Resul
             return Err(format!("{what} {label} must be a finite length (got {v})"));
         }
         if v <= 0.0 {
-            return Err(format!("{what} {label} must be more than zero (got {v} mm)"));
+            return Err(format!(
+                "{what} {label} must be more than zero (got {v} mm)"
+            ));
         }
         if v > MAX_DIM {
             return Err(format!("{what} {label} {v:.3} mm is over {MAX_DIM} mm"));
@@ -131,9 +133,21 @@ impl JawChuck {
             ("grip_diameter", "Grip diameter", &mut self.grip_diameter),
             ("jaw_length", "Jaw length (radial)", &mut self.jaw_length),
             ("jaw_width", "Jaw width", &mut self.jaw_width),
-            ("jaw_height", "Jaw height (above the face)", &mut self.jaw_height),
-            ("step_height", "Step height (0: plain jaws)", &mut self.step_height),
-            ("step_depth", "Step depth (radial, under the work)", &mut self.step_depth),
+            (
+                "jaw_height",
+                "Jaw height (above the face)",
+                &mut self.jaw_height,
+            ),
+            (
+                "step_height",
+                "Step height (0: plain jaws)",
+                &mut self.step_height,
+            ),
+            (
+                "step_depth",
+                "Step depth (radial, under the work)",
+                &mut self.step_depth,
+            ),
         ]
     }
 
@@ -142,7 +156,10 @@ impl JawChuck {
     pub fn check(&self, what: &str, jaws: u32) -> Result<(), String> {
         let mut c = *self;
         // The two step figures may be zero: the jaws' law reads them.
-        sane(what, c.dims_mut().into_iter().take(7).map(|(_, l, v)| (l, *v)))?;
+        sane(
+            what,
+            c.dims_mut().into_iter().take(7).map(|(_, l, v)| (l, *v)),
+        )?;
         if !(2..=12).contains(&jaws) {
             return Err(format!("{what} must have 2 to 12 jaws (got {jaws})"));
         }
@@ -172,7 +189,10 @@ impl JawChuck {
     fn shells(&self, jaws: u32, bore: f64) -> Vec<Triangle> {
         let mut t = ring(bore, 0.5 * self.body_diameter, -self.body_length, 0.0);
         for k in 0..jaws {
-            t.extend(jaw::shells(self, std::f64::consts::TAU * f64::from(k) / f64::from(jaws)));
+            t.extend(jaw::shells(
+                self,
+                std::f64::consts::TAU * f64::from(k) / f64::from(jaws),
+            ));
         }
         t
     }
@@ -237,7 +257,12 @@ impl ColletChuck {
 
     fn shells(&self, r: f64) -> Vec<Triangle> {
         let mut t = ring(r, 0.5 * self.nose_diameter, -self.nose_length, 0.0);
-        t.extend(ring(r, 0.5 * self.body_diameter, -self.nose_length - self.body_length, -self.nose_length));
+        t.extend(ring(
+            r,
+            0.5 * self.body_diameter,
+            -self.nose_length - self.body_length,
+            -self.nose_length,
+        ));
         t
     }
 
@@ -263,7 +288,10 @@ pub fn round_stock(lo: Point3, hi: Point3) -> Result<(f64, Point3), String> {
             "the stock is {dx:.3} x {dy:.3} mm across: a chuck fits only round stock standing on a vertical spindle axis"
         ));
     }
-    Ok((d, Point3::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), lo.z)))
+    Ok((
+        d,
+        Point3::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), lo.z),
+    ))
 }
 
 /// The polygon radius whose flats touch a circle of radius `r`.
@@ -284,8 +312,18 @@ pub fn ring(r_in: f64, r_out: f64, z0: f64, z1: f64) -> Vec<Triangle> {
     };
     let mut t = Vec::with_capacity(8 * SIDES);
     for k in 0..SIDES {
-        let (o0, o1, oo0, oo1) = (at(ro, k, z0), at(ro, k + 1, z0), at(ro, k, z1), at(ro, k + 1, z1));
-        let (i0, i1, ii0, ii1) = (at(ri, k, z0), at(ri, k + 1, z0), at(ri, k, z1), at(ri, k + 1, z1));
+        let (o0, o1, oo0, oo1) = (
+            at(ro, k, z0),
+            at(ro, k + 1, z0),
+            at(ro, k, z1),
+            at(ro, k + 1, z1),
+        );
+        let (i0, i1, ii0, ii1) = (
+            at(ri, k, z0),
+            at(ri, k + 1, z0),
+            at(ri, k, z1),
+            at(ri, k + 1, z1),
+        );
         t.push(Triangle::new(o0, o1, oo1));
         t.push(Triangle::new(o0, oo1, oo0));
         t.push(Triangle::new(i0, ii1, i1));

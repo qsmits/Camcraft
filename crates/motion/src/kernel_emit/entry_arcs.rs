@@ -26,7 +26,10 @@ pub(super) const ENTRY_FIT_TOL: f64 = 0.005;
 
 /// `a <= b`, false when either is NaN: each check of this file fails closed.
 fn at_most(a: f64, b: f64) -> bool {
-    matches!(a.partial_cmp(&b), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal))
+    matches!(
+        a.partial_cmp(&b),
+        Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+    )
 }
 
 /// `a > b`, false when either is NaN.
@@ -50,11 +53,25 @@ impl ArcSpec {
     /// The kernel arc, with its depths moved by `dz` (0 for plan depths,
     /// the Z of the plane origin for setup Z).
     pub(super) fn of(a: &EntryArc, dz: f64) -> Self {
-        Self { c: a.centre(), r: a.radius(), a0: a.start_angle(), sweep: a.sweep(), z0: a.start_depth() + dz, z1: a.end_depth() + dz }
+        Self {
+            c: a.centre(),
+            r: a.radius(),
+            a0: a.start_angle(),
+            sweep: a.sweep(),
+            z0: a.start_depth() + dz,
+            z1: a.end_depth() + dz,
+        }
     }
     /// The fit arc of the fit stage, with its depths moved by `dz` (#7613).
     pub(super) fn of_fit(a: &camcraft_pathkernel::fit::FitArc, dz: f64) -> Self {
-        Self { c: a.centre(), r: a.radius(), a0: a.start_angle(), sweep: a.sweep(), z0: a.start_depth() + dz, z1: a.end_depth() + dz }
+        Self {
+            c: a.centre(),
+            r: a.radius(),
+            a0: a.start_angle(),
+            sweep: a.sweep(),
+            z0: a.start_depth() + dz,
+            z1: a.end_depth() + dz,
+        }
     }
     /// A helical arc (its Z changes), as against a flat one.
     pub(super) fn helical(&self) -> bool {
@@ -63,8 +80,15 @@ impl ArcSpec {
     fn point(&self, t: f64) -> (Point2, f64) {
         let a = self.a0 + self.sweep * t;
         // The end depth is exact, as the kernel's own `EntryArc::point`.
-        let z = if t >= 1.0 { self.z1 } else { self.z0 + (self.z1 - self.z0) * t };
-        (Point2::new(self.c.x + self.r * a.cos(), self.c.y + self.r * a.sin()), z)
+        let z = if t >= 1.0 {
+            self.z1
+        } else {
+            self.z0 + (self.z1 - self.z0) * t
+        };
+        (
+            Point2::new(self.c.x + self.r * a.cos(), self.c.y + self.r * a.sin()),
+            z,
+        )
     }
     /// The length of the arc in the plane.
     fn span(&self) -> f64 {
@@ -74,8 +98,16 @@ impl ArcSpec {
     /// the distance of `q` to the arc point at that fraction (clamped).
     /// `None` for an arc that is not one finite part of a turn.
     fn param(&self, q: (Point2, f64)) -> Option<(f64, f64)> {
-        let ok = [self.c.x, self.c.y, self.r, self.a0, self.sweep, self.z0, self.z1, q.0.x, q.0.y, q.1].iter().all(|v| v.is_finite());
-        if !ok || !above(self.r, 0.0) || !above(self.sweep.abs(), 0.0) || !above(TAU, self.sweep.abs()) {
+        let ok = [
+            self.c.x, self.c.y, self.r, self.a0, self.sweep, self.z0, self.z1, q.0.x, q.0.y, q.1,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !ok
+            || !above(self.r, 0.0)
+            || !above(self.sweep.abs(), 0.0)
+            || !above(TAU, self.sweep.abs())
+        {
             return None;
         }
         let ang = (q.0.y - self.c.y).atan2(q.0.x - self.c.x);
@@ -130,7 +162,11 @@ pub(super) fn polyline_fits(arcs: &[ArcSpec], pts: &[(Point2, f64)]) -> Result<(
         }
     }
     // The polyline ends at the end of the last arc.
-    if k.saturating_add(1) == arcs.len() && (1.0 - t_prev) * arc.span() <= ENTRY_FIT_TOL { Ok(()) } else { Err(ENTRY_ARC_FIT) }
+    if k.saturating_add(1) == arcs.len() && (1.0 - t_prev) * arc.span() <= ENTRY_FIT_TOL {
+        Ok(())
+    } else {
+        Err(ENTRY_ARC_FIT)
+    }
 }
 
 /// An upper bound (mm) of the distance between the move `m`, as the path
@@ -142,7 +178,23 @@ pub(super) fn move_error(m: &Move, a: &ArcSpec) -> Option<f64> {
     let arc = m.arc.filter(|x| x.plane == ArcPlane::Xy)?;
     // Each value finite first: `f64::max` drops a NaN operand, so a NaN
     // would otherwise leave a finite bound.
-    let values = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z, arc.center.x, arc.center.y, a.c.x, a.c.y, a.r, a.a0, a.sweep, a.z0, a.z1];
+    let values = [
+        m.from.x,
+        m.from.y,
+        m.from.z,
+        m.to.x,
+        m.to.y,
+        m.to.z,
+        arc.center.x,
+        arc.center.y,
+        a.c.x,
+        a.c.y,
+        a.r,
+        a.a0,
+        a.sweep,
+        a.z0,
+        a.z1,
+    ];
     if !values.iter().all(|v| v.is_finite()) {
         return None;
     }
@@ -151,7 +203,10 @@ pub(super) fn move_error(m: &Move, a: &ArcSpec) -> Option<f64> {
         return None;
     }
     let c = arc.center;
-    let (ra, rb) = ((m.from.x - c.x).hypot(m.from.y - c.y), (m.to.x - c.x).hypot(m.to.y - c.y));
+    let (ra, rb) = (
+        (m.from.x - c.x).hypot(m.from.y - c.y),
+        (m.to.x - c.x).hypot(m.to.y - c.y),
+    );
     let a0 = (m.from.y - c.y).atan2(m.from.x - c.x);
     let da0 = (a0 - a.a0 + PI).rem_euclid(TAU) - PI;
     let da1 = da0 + if arc.ccw { d } else { -d } - a.sweep;
@@ -167,7 +222,13 @@ pub(super) fn move_error(m: &Move, a: &ArcSpec) -> Option<f64> {
 pub(super) fn push(b: &mut PathBuilder, a: &ArcSpec, rate: f64) -> Result<(), &'static str> {
     let (end, z) = a.point(1.0);
     let before = b.moves_len();
-    b.push_arc(MoveKind::Feed, Point3::new(end.x, end.y, z), Some(rate), a.c, a.sweep > 0.0);
+    b.push_arc(
+        MoveKind::Feed,
+        Point3::new(end.x, end.y, z),
+        Some(rate),
+        a.c,
+        a.sweep > 0.0,
+    );
     let m = match b.moves() {
         ms if ms.len() > before => ms.last().copied(),
         _ => None,

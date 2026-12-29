@@ -38,11 +38,18 @@ fn num(v: Option<&Value>, k: &str) -> Result<f64, String> {
 fn pick_in_box(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     let Some(Value::Object(b)) = a.get("box") else {
-        return Err(String::from("\"box\" is required: {\"x0\", \"y0\", \"x1\", \"y1\"} in mm"));
+        return Err(String::from(
+            "\"box\" is required: {\"x0\", \"y0\", \"x1\", \"y1\"} in mm",
+        ));
     };
-    let corners = [[num(b.get("x0"), "x0")?, num(b.get("y0"), "y0")?], [num(b.get("x1"), "x1")?, num(b.get("y1"), "y1")?]];
+    let corners = [
+        [num(b.get("x0"), "x0")?, num(b.get("y0"), "y0")?],
+        [num(b.get("x1"), "x1")?, num(b.get("y1"), "y1")?],
+    ];
     if corners[0][0] == corners[1][0] || corners[0][1] == corners[1][1] {
-        return Err(String::from("the box has no area - give two opposite corners"));
+        return Err(String::from(
+            "the box has no area - give two opposite corners",
+        ));
     }
     let mode = match opt_str(a, "mode")?.unwrap_or("window") {
         "window" => BoxMode::Window,
@@ -67,10 +74,14 @@ fn pick_in_box(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let found = box_select_top(env.session.world(), corners, mode, kinds, through);
     if found.is_empty() {
         let seen = if through { "" } else { "visible " };
-        return Err(format!("no {seen}{what} in the box - nothing picked, nothing changed"));
+        return Err(format!(
+            "no {seen}{what} in the box - nothing picked, nothing changed"
+        ));
     }
-    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key)
+        .ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e)
+        .ok_or_else(|| format!("'{key}' is not an operation"))?;
     let mut items: Vec<GeoSel> = match (&op.src, replace) {
         (SrcRef::Selection(items), false) => items.clone(),
         _ => Vec::new(),
@@ -83,14 +94,20 @@ fn pick_in_box(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     }
     let added = items.len() - before;
     if added == 0 && !replace {
-        return Err(format!("every {what} in the box is already picked in '{key}' - nothing changed"));
+        return Err(format!(
+            "every {what} in the box is already picked in '{key}' - nothing changed"
+        ));
     }
     kind_door(env.session.world(), &op.params, &items)?;
-    let cmd = SetOperationGeometry::new(env.session.world(), &key, items).map_err(|e| e.to_string())?;
+    let cmd =
+        SetOperationGeometry::new(env.session.world(), &key, items).map_err(|e| e.to_string())?;
     env.session.execute(cmd);
     let mut view = geometry_view(env, &key)?;
     if let Value::Object(m) = &mut view {
-        m.insert("boxed".into(), json!(picks_view(env.session.world(), &found)));
+        m.insert(
+            "boxed".into(),
+            json!(picks_view(env.session.world(), &found)),
+        );
         m.insert("added".into(), json!(added));
     }
     Ok(view)

@@ -39,7 +39,15 @@ impl AdapterDesc {
 
     /// One startup log line per adapter seen.
     pub fn log_line(&self) -> String {
-        format!("gpu: seen {}{}", self.summary(), if self.surface_ok { "" } else { " (cannot present to this window)" })
+        format!(
+            "gpu: seen {}{}",
+            self.summary(),
+            if self.surface_ok {
+                ""
+            } else {
+                " (cannot present to this window)"
+            }
+        )
     }
 
     /// The same metadata names both enumerated and selected adapters.
@@ -70,7 +78,12 @@ impl AdapterDesc {
 
     /// Identity across instances (the fallback masks re-enumerate).
     pub fn key(&self) -> (String, u32, u32, &'static str) {
-        (self.name.clone(), self.vendor, self.device, super::gpu::backend_name(self.backend))
+        (
+            self.name.clone(),
+            self.vendor,
+            self.device,
+            super::gpu::backend_name(self.backend),
+        )
     }
 }
 
@@ -142,7 +155,10 @@ pub fn multi_gpu_hint(chosen: &AdapterDesc, seen: &[AdapterDesc]) -> Option<Stri
     let other = seen.iter().find(|a| {
         a.surface_ok
             && !a.same_gpu(chosen)
-            && matches!(a.device_type, wgpu::DeviceType::IntegratedGpu | wgpu::DeviceType::DiscreteGpu)
+            && matches!(
+                a.device_type,
+                wgpu::DeviceType::IntegratedGpu | wgpu::DeviceType::DiscreteGpu
+            )
     })?;
     Some(format!(
         "gpu: drawing on the discrete \"{}\"; if the window or the desktop misbehaves, start with --gpu \"{}\" (or set CAMCRAFT_GPU) to draw on that GPU instead",
@@ -188,13 +204,21 @@ fn order_on(
     if let Some(w) = want
         && !idx.iter().any(|&i| wanted(&adapters[i], w))
     {
-        notes.push(format!("no presentable adapter matches the --gpu/CAMCRAFT_GPU choice \"{w}\" - automatic order"));
+        notes.push(format!(
+            "no presentable adapter matches the --gpu/CAMCRAFT_GPU choice \"{w}\" - automatic order"
+        ));
     }
     idx.sort_by_key(|&i| {
         let a = &adapters[i];
         let user = !want.is_some_and(|w| wanted(a, w));
         let hp = !high_perf.is_some_and(|h| h.same_gpu(a));
-        (user, hp, type_rank(a.device_type), backend_rank_for(a, os), i)
+        (
+            user,
+            hp,
+            type_rank(a.device_type),
+            backend_rank_for(a, os),
+            i,
+        )
     });
     (idx, notes)
 }
@@ -209,16 +233,25 @@ pub fn surface_config(
     width: u32,
     height: u32,
 ) -> Result<wgpu::SurfaceConfiguration, String> {
-    let format = *caps.formats.first().ok_or("the surface reports no texture format for this adapter")?;
+    let format = *caps
+        .formats
+        .first()
+        .ok_or("the surface reports no texture format for this adapter")?;
     let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Fifo) {
         wgpu::PresentMode::Fifo
     } else {
-        *caps.present_modes.first().ok_or("the surface reports no present mode for this adapter")?
+        *caps
+            .present_modes
+            .first()
+            .ok_or("the surface reports no present mode for this adapter")?
     };
     let alpha_mode = if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
         wgpu::CompositeAlphaMode::Opaque
     } else {
-        *caps.alpha_modes.first().ok_or("the surface reports no alpha mode for this adapter")?
+        *caps
+            .alpha_modes
+            .first()
+            .ok_or("the surface reports no alpha mode for this adapter")?
     };
     if !caps.usages.contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
         return Err("the surface cannot be rendered to on this adapter".into());
@@ -260,7 +293,9 @@ pub fn refusal(failures: &[String], skipped: &[String]) -> String {
 /// #8320: the line to log when a backend the user asked for was not the one
 /// that answered; `None` when nothing was asked for or it was used.
 pub fn backend_fallback_note(pick: &super::gpu::GpuPick, used: wgpu::Backend) -> Option<String> {
-    let super::gpu::GpuPick::Prefer(asked) = *pick else { return None };
+    let super::gpu::GpuPick::Prefer(asked) = *pick else {
+        return None;
+    };
     (asked != used).then(|| {
         format!(
             "gpu: the {} backend was asked for (--gpu-backend / CAMCRAFT_GPU_BACKEND) but was not used; using {} instead",

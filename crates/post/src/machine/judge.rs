@@ -39,7 +39,12 @@ pub fn move_extremes(mv: &crate::cl::Move) -> Vec<Point3> {
     let a1 = (v1 - cv).atan2(u1 - cu);
     let d = (if arc.ccw { a1 - a0 } else { a0 - a1 }).rem_euclid(TAU);
     let whole = (u1 - u0).hypot(v1 - v0) <= SAME_WORD || !d.is_finite() || d <= 0.0;
-    for (q, du, dv) in [(0.0, r, 0.0), (FRAC_PI_2, 0.0, r), (PI, -r, 0.0), (-FRAC_PI_2, 0.0, -r)] {
+    for (q, du, dv) in [
+        (0.0, r, 0.0),
+        (FRAC_PI_2, 0.0, r),
+        (PI, -r, 0.0),
+        (-FRAC_PI_2, 0.0, -r),
+    ] {
         // The quarter's angle past the start, in the travel direction.
         let t = (if arc.ccw { q - a0 } else { a0 - q }).rem_euclid(TAU);
         if whole || t <= d + ANGLE_SLACK || t >= TAU - ANGLE_SLACK {
@@ -92,7 +97,10 @@ pub(super) fn pose_problems(
 ) -> Vec<String> {
     let mut out = Vec::new();
     if !super::can_tilt(machine) {
-        out.push(format!("move {i} tilts the tool; {} states no tilting rotary", machine.model));
+        out.push(format!(
+            "move {i} tilts the tool; {} states no tilting rotary",
+            machine.model
+        ));
     }
     let [da, db, dc] = crate::cl::axis_to_angles(axis);
     if let Some(ax) = only_x_rotary(machine) {
@@ -146,7 +154,9 @@ pub(super) fn pose_problems(
                 if let Some((lo, hi)) = ax.travel
                     && (word < lo - slack || word > hi + slack)
                 {
-                    out.push(format!("move {i} commands {letter} {word:.3} deg, the travel is {lo:.3}..{hi:.3}"));
+                    out.push(format!(
+                        "move {i} commands {letter} {word:.3} deg, the travel is {lo:.3}..{hi:.3}"
+                    ));
                 }
             }
         }
@@ -202,7 +212,12 @@ fn x_tool_angle([a, b, c]: [f64; 3]) -> Option<f64> {
 /// stated direction and its resolved sign convention, then checked
 /// against its travel. A pose leaning along X - any B or C a turn about
 /// X cannot make - is refused by name.
-fn x_rotary_problem(machine: &Machine, ax: &AxisLimits, i: usize, letters: [f64; 3]) -> Option<String> {
+fn x_rotary_problem(
+    machine: &Machine,
+    ax: &AxisLimits,
+    i: usize,
+    letters: [f64; 3],
+) -> Option<String> {
     // Dust-free for the sentence (an asin of -0.0 reads "-0.000").
     let [da, db, dc] = letters.map(|v| if v.abs() < 1e-9 { 0.0 } else { v });
     let Some(t) = x_tool_angle(letters) else {
@@ -233,11 +248,19 @@ fn x_rotary_problem(machine: &Machine, ax: &AxisLimits, i: usize, letters: [f64;
 /// `+Z` / unstated, `-c` for `-Z`). None when it is fine.
 pub(super) fn c_letter_problem(machine: &Machine, i: usize, c: f64) -> Option<String> {
     let Some(ax) = machine.c_axis() else {
-        return Some(format!("move {i} turns the spindle as C {c:.3} deg; {} states no C axis", machine.model));
+        return Some(format!(
+            "move {i} turns the spindle as C {c:.3} deg; {} states no C axis",
+            machine.model
+        ));
     };
     let sign = match ax.c_z_sense() {
         Ok(s) => s,
-        Err(why) => return Some(format!("move {i} turns the spindle as C {c:.3} deg; {}'s {why}", machine.model)),
+        Err(why) => {
+            return Some(format!(
+                "move {i} turns the spindle as C {c:.3} deg; {}'s {why}",
+                machine.model
+            ));
+        }
     };
     let w = sign * c;
     let word = if w.abs() < 1e-12 { 0.0 } else { w };
@@ -249,22 +272,30 @@ pub(super) fn c_letter_problem(machine: &Machine, i: usize, c: f64) -> Option<St
 /// `spindle.orientation` of a machine file (#1445): true, false or
 /// unstated. A stated capability gates the fine-bore cycle, so a word
 /// that is not a boolean refuses the file - never a silent "not limited".
-pub(super) fn stated_orientation(spindle: Option<&serde_json::Value>) -> Result<Option<bool>, String> {
+pub(super) fn stated_orientation(
+    spindle: Option<&serde_json::Value>,
+) -> Result<Option<bool>, String> {
     match spindle.and_then(|s| s.get("orientation")) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
-        Some(x) => Err(format!("machine file: spindle.orientation must be true or false, not {x}")),
+        Some(x) => Err(format!(
+            "machine file: spindle.orientation must be true or false, not {x}"
+        )),
     }
 }
 
 /// `spindle.direction_output` of a machine file (#4292): true, false or
 /// unstated. A stated `true` lets the Grbl 1.1 post reverse the spindle
 /// (M4), so a word that is not a boolean refuses the file by name.
-pub(super) fn stated_direction_output(spindle: Option<&serde_json::Value>) -> Result<Option<bool>, String> {
+pub(super) fn stated_direction_output(
+    spindle: Option<&serde_json::Value>,
+) -> Result<Option<bool>, String> {
     match spindle.and_then(|s| s.get("direction_output")) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
-        Some(x) => Err(format!("machine file: spindle.direction_output must be true or false, not {x}")),
+        Some(x) => Err(format!(
+            "machine file: spindle.direction_output must be true or false, not {x}"
+        )),
     }
 }
 
@@ -274,11 +305,17 @@ pub(super) fn stated_direction_output(spindle: Option<&serde_json::Value>) -> Re
 /// `+X`, `-X`, `+Y` or `-Y`, or unstated. A post writes such a G76 only
 /// when the operation's shift agrees with it, so another word refuses the
 /// file by name.
-pub(super) fn stated_fine_bore_shift(spindle: Option<&serde_json::Value>) -> Result<Option<String>, String> {
+pub(super) fn stated_fine_bore_shift(
+    spindle: Option<&serde_json::Value>,
+) -> Result<Option<String>, String> {
     match spindle.and_then(|s| s.get("fine_bore_shift")) {
         None | Some(serde_json::Value::Null) => Ok(None),
-        Some(serde_json::Value::String(d)) if matches!(d.as_str(), "+X" | "-X" | "+Y" | "-Y") => Ok(Some(d.clone())),
-        Some(x) => Err(format!("machine file: spindle.fine_bore_shift must be \"+X\", \"-X\", \"+Y\" or \"-Y\", not {x}")),
+        Some(serde_json::Value::String(d)) if matches!(d.as_str(), "+X" | "-X" | "+Y" | "-Y") => {
+            Ok(Some(d.clone()))
+        }
+        Some(x) => Err(format!(
+            "machine file: spindle.fine_bore_shift must be \"+X\", \"-X\", \"+Y\" or \"-Y\", not {x}"
+        )),
     }
 }
 
@@ -289,14 +326,28 @@ pub(super) fn stated_fine_bore_shift(spindle: Option<&serde_json::Value>) -> Res
 /// shift is in an unknown direction and can push the tip into the wall
 /// (the published G76 fine boring cycle stops the spindle oriented before
 /// its shift). Unstated reads as "not limited" (the unstated-limit law).
-pub fn fine_bore_gate(out: &mut MachineCheck, machine: &Machine, name: &str, path: &crate::cl::Toolpath) {
+pub fn fine_bore_gate(
+    out: &mut MachineCheck,
+    machine: &Machine,
+    name: &str,
+    path: &crate::cl::Toolpath,
+) {
     if machine.spindle_orientation != Some(false) {
         return;
     }
-    let n = path.cycles.iter().filter(|c| c.kind == crate::cl::CycleKind::FineBore).count();
+    let n = path
+        .cycles
+        .iter()
+        .filter(|c| c.kind == crate::cl::CycleKind::FineBore)
+        .count();
     if n > 0 {
         let m = &machine.model;
-        say(out, format!("{name}: {n} fine bore cycle(s) need an oriented spindle stop, which {m} cannot do - use a bore or a ream cycle"));
+        say(
+            out,
+            format!(
+                "{name}: {n} fine bore cycle(s) need an oriented spindle stop, which {m} cannot do - use a bore or a ream cycle"
+            ),
+        );
     }
 }
 
@@ -309,9 +360,18 @@ pub fn tap_gate(out: &mut MachineCheck, machine: &Machine, name: &str, path: &cr
     if machine.rigid_tapping != Some(false) {
         return;
     }
-    let taps = path.cycles.iter().filter(|c| c.kind == crate::cl::CycleKind::Tap).count();
+    let taps = path
+        .cycles
+        .iter()
+        .filter(|c| c.kind == crate::cl::CycleKind::Tap)
+        .count();
     if taps > 0 {
         let m = &machine.model;
-        say(out, format!("{name}: {taps} tap cycle(s) need rigid tapping, which {m} cannot do - use a tapping head or thread milling"));
+        say(
+            out,
+            format!(
+                "{name}: {taps} tap cycle(s) need rigid tapping, which {m} cannot do - use a tapping head or thread milling"
+            ),
+        );
     }
 }

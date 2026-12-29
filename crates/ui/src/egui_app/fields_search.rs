@@ -8,9 +8,18 @@ use super::layout::CTRL_W;
 
 /// `combo` with a search field in its open list (type to filter, arrows,
 /// Enter, Escape). Use it for long lists.
-pub(crate) fn search_combo(ui: &mut Ui, id: &str, idx: &mut usize, names: &[&str]) -> egui::Response {
+pub(crate) fn search_combo(
+    ui: &mut Ui,
+    id: &str,
+    idx: &mut usize,
+    names: &[&str],
+) -> egui::Response {
     let before = *idx;
-    let items: Vec<super::layout::SearchItem> = names.iter().enumerate().map(|(i, n)| super::layout::SearchItem::new(*n, i == *idx)).collect();
+    let items: Vec<super::layout::SearchItem> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| super::layout::SearchItem::new(*n, i == *idx))
+        .collect();
     let shown = names.get(*idx).or(names.last()).copied().unwrap_or("");
     let (mut r, pick) = super::layout::searchable_combo(ui, id, shown, CTRL_W, &items);
     if let Some(p) = pick {

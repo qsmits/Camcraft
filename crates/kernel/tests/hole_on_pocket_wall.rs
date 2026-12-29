@@ -20,7 +20,10 @@ fn alone() -> MutexGuard<'static, ()> {
     let held = PLATE.lock().unwrap_or_else(PoisonError::into_inner);
     let since = Instant::now();
     while constrained_mesher_runs() > 0 {
-        assert!(since.elapsed() < Duration::from_secs(120), "an abandoned constrained-mesher run did not end");
+        assert!(
+            since.elapsed() < Duration::from_secs(120),
+            "an abandoned constrained-mesher run did not end"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     held
@@ -38,11 +41,19 @@ fn hole_on_pocket_wall_meshes_within_tolerance() {
     let mesh = machining_mesh(&solid, 0.005, &CancelToken::new())
         .expect("the hole on the pocket wall must mesh within 0.005 mm");
     assert_eq!(mesh.report.open_sides, 0);
-    assert!(mesh.report.deviation.largest() <= 0.005, "{:?}", mesh.report.deviation);
+    assert!(
+        mesh.report.deviation.largest() <= 0.005,
+        "{:?}",
+        mesh.report.deviation
+    );
     assert_eq!(mesh.report.faces, 13);
     assert!(mesh.report.volume > 0.0);
     let expected_volume = 140_000.0 - 117.0 * std::f64::consts::PI;
-    assert!((mesh.report.volume - expected_volume).abs() < 1.0, "{:?}", mesh.report);
+    assert!(
+        (mesh.report.volume - expected_volume).abs() < 1.0,
+        "{:?}",
+        mesh.report
+    );
 }
 
 #[test]
@@ -58,11 +69,19 @@ fn hole_on_pocket_wall_solidcraft_meshes_within_tolerance() {
     let mesh = machining_mesh(&imported.solid, 0.005, &CancelToken::new())
         .expect("the Solidcraft hole on the pocket wall must mesh within 0.005 mm");
     assert_eq!(mesh.report.open_sides, 0);
-    assert!(mesh.report.deviation.largest() <= 0.005, "{:?}", mesh.report.deviation);
+    assert!(
+        mesh.report.deviation.largest() <= 0.005,
+        "{:?}",
+        mesh.report.deviation
+    );
     assert_eq!(mesh.report.faces, 13);
     assert!(mesh.report.volume > 0.0);
     let expected_volume = 140_000.0 - 117.0 * std::f64::consts::PI;
-    assert!((mesh.report.volume - expected_volume).abs() < 1.0, "{:?}", mesh.report);
+    assert!(
+        (mesh.report.volume - expected_volume).abs() < 1.0,
+        "{:?}",
+        mesh.report
+    );
 }
 
 /// The plate at 0.005 mm: the display planner caps a face of it, so the
@@ -106,10 +125,25 @@ fn a_cancel_stops_the_constrained_mesher_while_it_runs() {
 #[test]
 fn the_mesh_says_which_face_the_constrained_mesher_replaced() {
     let _alone = alone();
-    let mesh = machining_mesh(&plate(), 0.005, &CancelToken::new()).expect("the plate meshes within 0.005 mm");
-    let said: Vec<&String> = mesh.report.notes.iter().filter(|n| n.contains("the constrained mesher replaced the display plan")).collect();
-    assert_eq!(said.len(), 1, "one note names the capped face: {:?}", mesh.report.notes);
-    assert!(said[0].starts_with("face 12: the display planner capped it at "), "{}", said[0]);
+    let mesh = machining_mesh(&plate(), 0.005, &CancelToken::new())
+        .expect("the plate meshes within 0.005 mm");
+    let said: Vec<&String> = mesh
+        .report
+        .notes
+        .iter()
+        .filter(|n| n.contains("the constrained mesher replaced the display plan"))
+        .collect();
+    assert_eq!(
+        said.len(),
+        1,
+        "one note names the capped face: {:?}",
+        mesh.report.notes
+    );
+    assert!(
+        said[0].starts_with("face 12: the display planner capped it at "),
+        "{}",
+        said[0]
+    );
 }
 
 /// #5955 with #3512: a run of the constrained mesher that a cancel
@@ -121,7 +155,13 @@ fn a_fallback_waits_for_the_run_a_cancel_abandoned() {
     let _alone = alone();
     let solid = plate();
     let abandoned = machining_mesh(&solid, 0.005, &CancelToken::after_polls(4));
-    assert!(matches!(abandoned, Err(MeshRefusal::TimedOut("the constrained mesher"))), "{abandoned:?}");
+    assert!(
+        matches!(
+            abandoned,
+            Err(MeshRefusal::TimedOut("the constrained mesher"))
+        ),
+        "{abandoned:?}"
+    );
     let done = AtomicBool::new(false);
     let most = AtomicUsize::new(0);
     let mesh = std::thread::scope(|s| {
@@ -136,6 +176,17 @@ fn a_fallback_waits_for_the_run_a_cancel_abandoned() {
         mesh
     });
     let mesh = mesh.expect("the plate meshes once the abandoned run ends");
-    assert!(mesh.report.notes.iter().any(|n| n.contains("the constrained mesher replaced the display plan")), "{:?}", mesh.report.notes);
-    assert_eq!(most.load(Ordering::Acquire), 1, "the next fallback ran beside the abandoned one");
+    assert!(
+        mesh.report
+            .notes
+            .iter()
+            .any(|n| n.contains("the constrained mesher replaced the display plan")),
+        "{:?}",
+        mesh.report.notes
+    );
+    assert_eq!(
+        most.load(Ordering::Acquire),
+        1,
+        "the next fallback ran beside the abandoned one"
+    );
 }

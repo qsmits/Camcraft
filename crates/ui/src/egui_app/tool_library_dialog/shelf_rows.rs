@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use camcraft_app::machine::Kind;
 use camcraft_app::operation::{KindInfo, OpType};
-use camcraft_app::units::{self, Unit};
 use camcraft_app::tool_machines::{self, Carrier};
 use camcraft_app::tools::ToolKind;
+use camcraft_app::units::{self, Unit};
 use camcraft_app::{machine, setup};
 
 use super::categories;
@@ -125,7 +125,9 @@ impl View {
     /// The row of tool `id` with its group, if it passes the filters.
     #[must_use]
     pub fn row(&self, id: &str) -> Option<(usize, &Row)> {
-        self.groups.iter().find_map(|g| g.rows.iter().find(|r| r.pick == id).map(|r| (g.slot, r)))
+        self.groups
+            .iter()
+            .find_map(|g| g.rows.iter().find(|r| r.pick == id).map(|r| (g.slot, r)))
     }
 }
 
@@ -171,7 +173,9 @@ pub(crate) struct Fit {
 
 impl PartialEq for Fit {
     fn eq(&self, o: &Self) -> bool {
-        self.machine == o.machine && self.words == o.words && self.operation.map(|k| k.ty) == o.operation.map(|k| k.ty)
+        self.machine == o.machine
+            && self.words == o.words
+            && self.operation.map(|k| k.ty) == o.operation.map(|k| k.ty)
     }
 }
 
@@ -180,8 +184,16 @@ impl PartialEq for Fit {
 pub(crate) fn target(state: &State) -> Fit {
     let machine = machine::kind_of(&state.world);
     match state.tool_use() {
-        Some((info, words)) => Fit { machine, words, operation: Some(info) },
-        None => Fit { machine, words: setup::active(&state.world).unwrap_or_else(|| "the machine".to_owned()), operation: None },
+        Some((info, words)) => Fit {
+            machine,
+            words,
+            operation: Some(info),
+        },
+        None => Fit {
+            machine,
+            words: setup::active(&state.world).unwrap_or_else(|| "the machine".to_owned()),
+            operation: None,
+        },
     }
 }
 
@@ -190,8 +202,12 @@ pub(crate) fn target(state: &State) -> Fit {
 pub(crate) fn start_source(state: &mut State) -> usize {
     let mine = state.tool_list.mine.tools();
     let marks = &state.session_prefs.library;
-    let starred = mine.iter().any(|t| marks.tool_is_favorite(&my_tools::star_id(&t.name, true)))
-        || camcraft_app::tools::catalog().iter().any(|(n, _)| marks.tool_is_favorite(&my_tools::star_id(n, false)));
+    let starred = mine
+        .iter()
+        .any(|t| marks.tool_is_favorite(&my_tools::star_id(&t.name, true)))
+        || camcraft_app::tools::catalog()
+            .iter()
+            .any(|(n, _)| marks.tool_is_favorite(&my_tools::star_id(n, false)));
     if starred { FAVOURITES } else { ALL }
 }
 
@@ -202,7 +218,9 @@ pub(crate) fn start_source(state: &mut State) -> usize {
 pub(crate) fn uses(state: &State) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     for (_, e) in setup::operation_order(&state.world) {
-        let Some(op) = camcraft_app::model::operation_of(&state.world, &e) else { continue };
+        let Some(op) = camcraft_app::model::operation_of(&state.world, &e) else {
+            continue;
+        };
         match out.iter_mut().find(|(t, _)| *t == op.tool) {
             Some((_, n)) => *n += 1,
             None => out.push((op.tool, 1)),
@@ -221,17 +239,34 @@ pub(crate) fn fits(row: &ToolRow, to: &Fit) -> bool {
 }
 
 /// The rows of `source` for what the user browses by now, and the view.
-pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_on: bool) -> (Rc<ToolHits>, Rc<View>) {
+pub(crate) fn view(
+    state: &mut State,
+    source: ToolSource,
+    browse: &Browse,
+    fits_on: bool,
+) -> (Rc<ToolHits>, Rc<View>) {
     let hits = state.tool_hits(source, &browse.query);
     let used = uses(state);
     let unit = state.units();
     let fits = (fits_on && source == ToolSource::Catalog).then(|| target(state));
-    let by_machine = source == ToolSource::Document && state.tool_library.as_ref().is_some_and(|v| v.shelf.by_machine);
+    let by_machine = source == ToolSource::Document
+        && state
+            .tool_library
+            .as_ref()
+            .is_some_and(|v| v.shelf.by_machine);
     let carriers = by_machine.then(|| tool_machines::of(&state.world));
     let stars = &state.session_prefs.library.favorite_tools;
     let c = &mut state.tool_list.shelf;
     let same = c.key.as_ref().is_some_and(|k| {
-        Rc::ptr_eq(&k.hits, &hits) && k.source == source && k.segment == browse.source && k.order == browse.order && k.fits == fits && k.used == used && k.carriers == carriers && k.stars == *stars && k.unit == unit
+        Rc::ptr_eq(&k.hits, &hits)
+            && k.source == source
+            && k.segment == browse.source
+            && k.order == browse.order
+            && k.fits == fits
+            && k.used == used
+            && k.carriers == carriers
+            && k.stars == *stars
+            && k.unit == unit
     });
     if !same {
         c.view = Rc::new(match source {
@@ -239,7 +274,17 @@ pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_
             _ => build(&hits, browse, fits.as_ref(), (&used, stars), unit),
         });
         c.builds = c.builds.saturating_add(1);
-        c.key = Some(Key { hits: Rc::clone(&hits), source, segment: browse.source, order: browse.order, fits, used, carriers, stars: stars.clone(), unit });
+        c.key = Some(Key {
+            hits: Rc::clone(&hits),
+            source,
+            segment: browse.source,
+            order: browse.order,
+            fits,
+            used,
+            carriers,
+            stars: stars.clone(),
+            unit,
+        });
     }
     (hits, Rc::clone(&state.tool_list.shelf.view))
 }
@@ -263,13 +308,25 @@ pub(crate) fn operations(n: usize) -> String {
 
 fn row(index: usize, r: &ToolRow, used: &[(String, usize)], u: Unit) -> Row {
     let t = &r.tool;
-    let ops = used.iter().find(|(n, _)| *n == r.name).map_or(0, |(_, n)| *n);
+    let ops = used
+        .iter()
+        .find(|(n, _)| *n == r.name)
+        .map_or(0, |(_, n)| *n);
     let state = match (r.in_document, ops) {
         (false, _) => "",
         (true, 0) => IN_PROJECT_WORD,
         (true, _) => IN_USE,
     };
-    let number = r.number.map_or_else(|| if r.in_document { "?".to_owned() } else { String::new() }, |n| n.to_string());
+    let number = r.number.map_or_else(
+        || {
+            if r.in_document {
+                "?".to_owned()
+            } else {
+                String::new()
+            }
+        },
+        |n| n.to_string(),
+    );
     Row {
         index,
         pick: r.id(),
@@ -295,7 +352,11 @@ fn row(index: usize, r: &ToolRow, used: &[(String, usize)], u: Unit) -> Row {
 
 /// "N tools", or "N of M tools" while something hides rows.
 fn count(shown: usize, total: usize) -> String {
-    if shown == total { format!("{total} tool{}", if total == 1 { "" } else { "s" }) } else { format!("{shown} of {total} tools") }
+    if shown == total {
+        format!("{total} tool{}", if total == 1 { "" } else { "s" })
+    } else {
+        format!("{shown} of {total} tools")
+    }
 }
 
 /// The group row of the tools that no operation uses.
@@ -303,30 +364,81 @@ pub(crate) const UNUSED: &str = "Not used by an operation";
 
 /// The page "This document": the tools in the order of their numbers, in one
 /// plain list, or under the machine that carries them (`tool_machines`).
-fn document(hits: &ToolHits, browse: &Browse, carriers: Option<&[Carrier]>, used: &[(String, usize)], u: Unit) -> View {
-    let mut rows: Vec<Row> = hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| row(*i, r, used, u))).collect();
-    sort::apply(&mut rows, browse.order, |r, column| r.cells.get(column).map_or("", String::as_str));
+fn document(
+    hits: &ToolHits,
+    browse: &Browse,
+    carriers: Option<&[Carrier]>,
+    used: &[(String, usize)],
+    u: Unit,
+) -> View {
+    let mut rows: Vec<Row> = hits
+        .hits
+        .iter()
+        .filter_map(|i| hits.rows.get(*i).map(|r| row(*i, r, used, u)))
+        .collect();
+    sort::apply(&mut rows, browse.order, |r, column| {
+        r.cells.get(column).map_or("", String::as_str)
+    });
     let mut words = vec![count(rows.len(), hits.rows.len())];
     let mut groups: Vec<Group> = match carriers {
-        None => vec![Group { slot: 0, label: String::new(), rows }],
+        None => vec![Group {
+            slot: 0,
+            label: String::new(),
+            rows,
+        }],
         Some(machines) => {
             words.extend((machines.len() > 1).then(|| format!("{} machines", machines.len())));
-            let under = |c: &Carrier| rows.iter().filter(|r| c.tools.contains(&r.name)).cloned().collect();
-            let mut out: Vec<Group> = machines.iter().enumerate().map(|(i, c)| Group { slot: i + 1, label: c.label(), rows: under(c) }).collect();
-            let free = rows.iter().filter(|r| !machines.iter().any(|c| c.tools.contains(&r.name))).cloned().collect();
-            out.push(Group { slot: 0, label: UNUSED.to_owned(), rows: free });
+            let under = |c: &Carrier| {
+                rows.iter()
+                    .filter(|r| c.tools.contains(&r.name))
+                    .cloned()
+                    .collect()
+            };
+            let mut out: Vec<Group> = machines
+                .iter()
+                .enumerate()
+                .map(|(i, c)| Group {
+                    slot: i + 1,
+                    label: c.label(),
+                    rows: under(c),
+                })
+                .collect();
+            let free = rows
+                .iter()
+                .filter(|r| !machines.iter().any(|c| c.tools.contains(&r.name)))
+                .cloned()
+                .collect();
+            out.push(Group {
+                slot: 0,
+                label: UNUSED.to_owned(),
+                rows: free,
+            });
             out
         }
     };
     groups.retain(|g| !g.rows.is_empty());
-    View { first: groups.first().map_or(0, |g| g.slot), groups, count: words.join(" · ") }
+    View {
+        first: groups.first().map_or(0, |g| g.slot),
+        groups,
+        count: words.join(" · "),
+    }
 }
 
 /// The page "Library": the tools that can be added, grouped by category.
-fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(String, usize)], &[String]), u: Unit) -> View {
+fn build(
+    hits: &ToolHits,
+    browse: &Browse,
+    to: Option<&Fit>,
+    (used, stars): (&[(String, usize)], &[String]),
+    u: Unit,
+) -> View {
     let mut rows: Vec<(usize, Row)> = Vec::new();
     let mut unfit = 0_usize;
-    for (index, r) in hits.hits.iter().filter_map(|i| hits.rows.get(*i).map(|r| (*i, r))) {
+    for (index, r) in hits
+        .hits
+        .iter()
+        .filter_map(|i| hits.rows.get(*i).map(|r| (*i, r)))
+    {
         let star = my_tools::star_id(&r.name, r.mine);
         let favorite = stars.contains(&star);
         let shown = match browse.source {
@@ -345,19 +457,36 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
             unfit += 1;
             continue;
         }
-        let mut row = Row { id: star, favorite, ..row(index, r, used, u) };
+        let mut row = Row {
+            id: star,
+            favorite,
+            ..row(index, r, used, u)
+        };
         if r.name_taken() {
             row.cells[STATE] = "Name taken".into();
             row.cells[T].clear();
             row.cells[USED].clear();
         }
         // The star's cell is a mark, so a sort puts the favourites first.
-        row.cells[STAR] = if favorite { "*".to_owned() } else { String::new() };
+        row.cells[STAR] = if favorite {
+            "*".to_owned()
+        } else {
+            String::new()
+        };
         rows.push((categories::slot_of(r.tool.kind), row));
     }
-    sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    sort::apply(&mut rows, browse.order, |(_, r), column| {
+        r.cells.get(column).map_or("", String::as_str)
+    });
     let shown = rows.len();
-    let mut groups: Vec<Group> = categories::all().enumerate().map(|(slot, c)| Group { slot, label: categories::label(c).to_owned(), rows: Vec::new() }).collect();
+    let mut groups: Vec<Group> = categories::all()
+        .enumerate()
+        .map(|(slot, c)| Group {
+            slot,
+            label: categories::label(c).to_owned(),
+            rows: Vec::new(),
+        })
+        .collect();
     for (slot, row) in rows {
         if let Some(g) = groups.get_mut(slot) {
             g.rows.push(row);
@@ -367,12 +496,20 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
     // What the check hides is always said (flow v2 2.2).
     // A new Drill starts at the drills, not at the first group that a Drill
     // can also use (chamfer mills): only that group stands open.
-    let own = to.and_then(|to| to.operation).filter(|k| k.ty == OpType::Drill).map(|_| categories::slot_of(ToolKind::Drill));
+    let own = to
+        .and_then(|to| to.operation)
+        .filter(|k| k.ty == OpType::Drill)
+        .map(|_| categories::slot_of(ToolKind::Drill));
     let own = own.filter(|slot| groups.iter().any(|g| g.slot == *slot));
-    let hidden = to.filter(|_| unfit > 0).map(|to| format!("{unfit} do not fit {}", to.words));
+    let hidden = to
+        .filter(|_| unfit > 0)
+        .map(|to| format!("{unfit} do not fit {}", to.words));
     View {
         first: own.or(groups.first().map(|g| g.slot)).unwrap_or(0),
         groups,
-        count: std::iter::once(count(shown, hits.rows.len())).chain(hidden).collect::<Vec<_>>().join(" · "),
+        count: std::iter::once(count(shown, hits.rows.len()))
+            .chain(hidden)
+            .collect::<Vec<_>>()
+            .join(" · "),
     }
 }

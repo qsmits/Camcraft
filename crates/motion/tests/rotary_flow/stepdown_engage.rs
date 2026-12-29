@@ -17,11 +17,11 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{rotary_flow_levels, Ladder, RotaryLinkStyle};
+use camcraft_motion::multiaxis::{Ladder, RotaryLinkStyle, rotary_flow_levels};
 
 use crate::fixture::*;
-use crate::stepdown::{blank, oval_pair, oval_tube, quiet, shifted, BALL_R, BLANK_R, LEAVE};
-use crate::stepdown_groove::{grooved, revolve, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
+use crate::stepdown::{BALL_R, BLANK_R, LEAVE, blank, oval_pair, oval_tube, quiet, shifted};
+use crate::stepdown_groove::{BLANK_R as GROOVE_BLANK_R, R as GROOVE_R, grooved, revolve};
 
 const NT: usize = 1440;
 const DZ: f64 = 0.05;
@@ -42,7 +42,10 @@ impl Field {
     /// A 96-gon prism blank of corner radius `br` from `z0` to `z1`.
     fn blank(br: f64, z0: f64, z1: f64) -> Self {
         let step = TAU / 96.0;
-        let cs = (0..NT).map(|i| (TAU * i as f64 / NT as f64).sin_cos()).map(|(s, c)| (c, s)).collect();
+        let cs = (0..NT)
+            .map(|i| (TAU * i as f64 / NT as f64).sin_cos())
+            .map(|(s, c)| (c, s))
+            .collect();
         let mut h = vec![0.0; NT * NZ];
         for i in 0..NT {
             let phi = (TAU * i as f64 / NT as f64) % step - 0.5 * step;
@@ -53,13 +56,21 @@ impl Field {
                 }
             }
         }
-        Field { core: vec![false; h.len()], h, cs }
+        Field {
+            core: vec![false; h.len()],
+            h,
+            cs,
+        }
     }
 
     /// Cuts the ball at centre `c` out of the field.
     fn ball(&mut self, c: Point3, r: f64) {
         let rho = c.x.hypot(c.y);
-        let span = if rho > r { (r / rho).asin() + 0.01 } else { std::f64::consts::PI };
+        let span = if rho > r {
+            (r / rho).asin() + 0.01
+        } else {
+            std::f64::consts::PI
+        };
         let n_span = (span / TAU * NT as f64).ceil() as i64 + 1;
         let i0 = (c.y.atan2(c.x) / TAU * NT as f64).round() as i64;
         let j0 = (((c.z - r) - Z0) / DZ).floor().max(0.0) as usize;
@@ -139,14 +150,29 @@ fn levels(p: &Part, style: RotaryLinkStyle, step: f64) -> Vec<(f64, f64, bool)> 
     let mut q = shifted(&t, 0.0);
     q.stepover = Some(p.stepover);
     q.link_style = style;
-    let l = Ladder { stepdown: step, max_passes: None };
-    let lv = rotary_flow_levels(&p.chains, &p.part, Some(&p.blank), &stated_axis(), &q, &quiet(), p.leave, &l)
-        .unwrap_or_else(|e| panic!("{style:?}: {e}"));
+    let l = Ladder {
+        stepdown: step,
+        max_passes: None,
+    };
+    let lv = rotary_flow_levels(
+        &p.chains,
+        &p.part,
+        Some(&p.blank),
+        &stated_axis(),
+        &q,
+        &quiet(),
+        p.leave,
+        &l,
+    )
+    .unwrap_or_else(|e| panic!("{style:?}: {e}"));
     let mut f = p.field.clone();
-    lv.cut.iter().map(|(_, path)| {
-        let (core, side) = f.level(path, p.r);
-        (core, side, path.notes.iter().any(|n| n.contains(DIVE)))
-    }).collect()
+    lv.cut
+        .iter()
+        .map(|(_, path)| {
+            let (core, side) = f.level(path, p.r);
+            (core, side, path.notes.iter().any(|n| n.contains(DIVE)))
+        })
+        .collect()
 }
 
 fn bound(p: &Part, step: f64) -> f64 {
@@ -154,7 +180,15 @@ fn bound(p: &Part, step: f64) -> f64 {
 }
 
 fn bar(chains: Vec<Vec<Point3>>, part: Vec<Triangle>) -> Part {
-    Part { chains, part, blank: blank(), field: Field::blank(BLANK_R, -7.0, 7.0), r: BALL_R, stepover: 1.0, leave: LEAVE }
+    Part {
+        chains,
+        part,
+        blank: blank(),
+        field: Field::blank(BLANK_R, -7.0, 7.0),
+        r: BALL_R,
+        stepover: 1.0,
+        leave: LEAVE,
+    }
 }
 
 fn groove() -> Part {
@@ -170,10 +204,16 @@ fn shoulder() -> Part {
         let n = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1).div_euclid(0.75) as usize + 1;
         prof.extend((1..=n).map(|k| {
             let f = k as f64 / n as f64;
-            (w[0].0 + (w[1].0 - w[0].0) * f, w[0].1 + (w[1].1 - w[0].1) * f)
+            (
+                w[0].0 + (w[1].0 - w[0].0) * f,
+                w[0].1 + (w[1].1 - w[0].1) * f,
+            )
         }));
     }
-    walled(vec![ring(96, 7.0, -4.0), ring(96, 10.0, 4.0)], revolve(&prof, 96))
+    walled(
+        vec![ring(96, 7.0, -4.0), ring(96, 10.0, 4.0)],
+        revolve(&prof, 96),
+    )
 }
 
 fn walled(chains: Vec<Vec<Point3>>, part: Vec<Triangle>) -> Part {
@@ -192,7 +232,10 @@ const SPIRALS: [RotaryLinkStyle; 2] = [RotaryLinkStyle::Spiral, RotaryLinkStyle:
 
 #[test]
 fn on_its_band_a_level_meets_one_stepdown_core_and_side() {
-    let round = bar(vec![ring(96, 7.0, -3.0), ring(96, 7.0, 3.0)], prism(96, 7.0, -6.0, 6.0));
+    let round = bar(
+        vec![ring(96, 7.0, -3.0), ring(96, 7.0, 3.0)],
+        prism(96, 7.0, -6.0, 6.0),
+    );
     for (name, p) in [("round", round), ("oval", bar(oval_pair(), oval_tube()))] {
         for style in SPIRALS {
             let lv = levels(&p, style, 1.0);
@@ -200,7 +243,10 @@ fn on_its_band_a_level_meets_one_stepdown_core_and_side() {
             for (k, (core, side, dive)) in lv.into_iter().enumerate() {
                 let tag = format!("{name} {style:?} level {k}");
                 assert!(!dive, "{tag}: notes a dive on a bar with no wall");
-                assert!(core <= bound(&p, 1.0) && side <= bound(&p, 1.0), "{tag}: meets {core:.4} core, {side:.4} side");
+                assert!(
+                    core <= bound(&p, 1.0) && side <= bound(&p, 1.0),
+                    "{tag}: meets {core:.4} core, {side:.4} side"
+                );
             }
         }
     }
@@ -214,18 +260,26 @@ fn on_its_band_a_level_meets_one_stepdown_core_and_side() {
 #[test]
 fn where_the_spiral_dives_down_a_wall_the_level_says_so_and_meets_no_more_than_measured() {
     for (name, p) in [("groove", groove()), ("shoulder", shoulder())] {
-    for style in SPIRALS {
-        let lv = levels(&p, style, 1.0);
-        assert!(lv.iter().rev().nth(1).is_some_and(|l| l.2), "{name} {style:?}: the deepest floored level does not note its dive");
-        for (k, (core, side, dive)) in lv.into_iter().enumerate() {
-            let tag = format!("{name} {style:?} level {k}: core {core:.4}, side {side:.4}");
-            if dive {
-                assert!(core <= 1.15 && side <= 2.75, "{tag}: over the measured worst case");
-            } else {
-                assert!(core <= bound(&p, 1.0) && side <= bound(&p, 1.0), "{tag}: no dive noted, over one stepdown");
+        for style in SPIRALS {
+            let lv = levels(&p, style, 1.0);
+            assert!(
+                lv.iter().rev().nth(1).is_some_and(|l| l.2),
+                "{name} {style:?}: the deepest floored level does not note its dive"
+            );
+            for (k, (core, side, dive)) in lv.into_iter().enumerate() {
+                let tag = format!("{name} {style:?} level {k}: core {core:.4}, side {side:.4}");
+                if dive {
+                    assert!(
+                        core <= 1.15 && side <= 2.75,
+                        "{tag}: over the measured worst case"
+                    );
+                } else {
+                    assert!(
+                        core <= bound(&p, 1.0) && side <= bound(&p, 1.0),
+                        "{tag}: no dive noted, over one stepdown"
+                    );
+                }
             }
         }
     }
-    }
 }
-

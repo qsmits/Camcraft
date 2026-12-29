@@ -174,7 +174,7 @@ const SPECS: [Spec; 14] = [
         ipm: (110.0, 90.0),
         ranges: &[(100.0, 2000.0), (250.0, 5140.0)],
         rigid: false,
-    },    // #618: the M+ is an upgrade kit, not a model with its own manual
+    }, // #618: the M+ is an upgrade kit, not a model with its own manual
     // (Tormach, via the contributor, 2026-11-09): the M's travels,
     // spindle, belts, power and tapping, with the MX's axis speeds.
     Spec {
@@ -206,7 +206,11 @@ fn an_m_plus_is_its_m_with_the_mx_axis_speeds() {
         ("Tormach 1100M+", "Tormach 1100M", "Tormach 1100MX"),
     ] {
         let (p, m, mx) = (shipped(plus), shipped(m), shipped(mx));
-        assert_eq!((p.spindle_min, p.spindle_max, p.spindle_power), (m.spindle_min, m.spindle_max, m.spindle_power), "{plus} spindle");
+        assert_eq!(
+            (p.spindle_min, p.spindle_max, p.spindle_power),
+            (m.spindle_min, m.spindle_max, m.spindle_power),
+            "{plus} spindle"
+        );
         assert_eq!(p.spindle_ranges, m.spindle_ranges, "{plus} belts");
         assert_eq!(p.rigid_tapping, m.rigid_tapping, "{plus} tapping");
         for ((a, b), c) in p.axes.iter().zip(&m.axes).zip(&mx.axes) {
@@ -441,7 +445,14 @@ fn a_rigid_tap_is_refused_on_a_machine_that_cannot_rigid_tap() {
 /// the material sim calling the sweep a gouge.
 fn tapped_puck() -> camcraft_app::geometry::Mesh {
     use camcraft_app::geometry::{Mesh, Point3, Triangle};
-    let meridian = [(0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (3.1, 10.0), (3.1, 2.0), (0.0, 2.0)];
+    let meridian = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 10.0),
+        (3.1, 10.0),
+        (3.1, 2.0),
+        (0.0, 2.0),
+    ];
     let v = |j: usize, r: f64, z: f64| {
         let th = std::f64::consts::TAU * j as f64 / 16.0;
         Point3::new(r * th.cos(), r * th.sin(), z)
@@ -450,7 +461,12 @@ fn tapped_puck() -> camcraft_app::geometry::Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -483,7 +499,10 @@ fn a_tap_job_posts_on_the_1100mx_and_is_refused_on_the_770m() {
     let job = |machine: &str| {
         let world = camcraft_app::world::new_world();
         let mut h = History::default();
-        h.execute(&world, LoadMachine::builtin(&world, machine).expect("built-in machine"));
+        h.execute(
+            &world,
+            LoadMachine::builtin(&world, machine).expect("built-in machine"),
+        );
         h.execute(
             &world,
             SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
@@ -491,10 +510,22 @@ fn a_tap_job_posts_on_the_1100mx_and_is_refused_on_the_770m() {
         // #5180: the stock is the puck itself, so its hole is open and the tap
         // needs no drill ahead.
         h.execute(&world, ImportModel::from_mesh("puck", tapped_puck()));
-        let stock = StockShape::FromModel { source: "puck".into() };
-        h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
-        let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("tap");
-        h.execute(&world, AddTool::new(&world, "TAP-M6", tap).expect("add tap"));
+        let stock = StockShape::FromModel {
+            source: "puck".into(),
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, stock, Location::default()).expect("stock"),
+        );
+        let tap = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "TAP-M6")
+            .map(|(_, t)| t)
+            .expect("tap");
+        h.execute(
+            &world,
+            AddTool::new(&world, "TAP-M6", tap).expect("add tap"),
+        );
         let drill = OpParams::Drill {
             break_through: None,
             break_through_from: Default::default(),
@@ -516,11 +547,18 @@ fn a_tap_job_posts_on_the_1100mx_and_is_refused_on_the_770m() {
                 stepped: false,
             }],
             cross: Vec::new(),
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(),
+            deep_peck: None,
         };
         let src = SrcRef::Entity("puck".into());
-        h.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M6", src, drill).expect("tap op"));
-        h.execute(&world, GenerateOperation::new(&world, "Tap1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Tap1", "TAP-M6", src, drill).expect("tap op"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "Tap1").expect("generate"),
+        );
         let path = std::env::temp_dir().join(format!(
             "camcraft_tormach_tap_{}_{}.nc",
             machine.replace(' ', "_"),
@@ -536,13 +574,20 @@ fn a_tap_job_posts_on_the_1100mx_and_is_refused_on_the_770m() {
     let (posted, written) = job("Tormach 1100MX");
     let posted = posted.unwrap_or_else(|e| panic!("the 1100MX rigid-taps: {e}"));
     assert!(written, "the program is on disk");
-    assert!(posted.program.lines().any(|l| l.starts_with("G84 ")), "{}", posted.program);
+    assert!(
+        posted.program.lines().any(|l| l.starts_with("G84 ")),
+        "{}",
+        posted.program
+    );
 
     let (refused, written) = job("Tormach 770M");
     let err = match refused {
         Ok(p) => panic!("the 770M must refuse a rigid tap:\n{}", p.program),
         Err(e) => e,
     };
-    assert!(err.contains("rigid tapping") && err.contains("Tormach 770M"), "{err}");
+    assert!(
+        err.contains("rigid tapping") && err.contains("Tormach 770M"),
+        "{err}"
+    );
     assert!(!written, "a refused post writes nothing");
 }

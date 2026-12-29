@@ -16,7 +16,7 @@
 //! closed-jet travel. The records say what the moves alone cannot.
 
 use super::moves::{Move, MoveKind};
-use super::torch::{milli, split_word, ContourRole};
+use super::torch::{ContourRole, milli, split_word};
 
 /// One open-jet stretch of a waterjet path: the jet opens before
 /// `moves[on]` and closes after `moves[off]`. `contour` is the
@@ -59,7 +59,10 @@ impl WaterjetCut {
             if j.on < next || j.on > j.off || j.off >= moves.len() {
                 return false;
             }
-            if moves[j.on..=j.off].iter().any(|m| m.kind == MoveKind::Rapid) {
+            if moves[j.on..=j.off]
+                .iter()
+                .any(|m| m.kind == MoveKind::Rapid)
+            {
                 return false;
             }
             if self.jets[..i].iter().any(|o| o.contour == j.contour) {
@@ -110,7 +113,11 @@ pub fn parse_header(words: &str) -> Result<WaterjetCut, String> {
     let mut w = WaterjetCut::default();
     let mut seen: Vec<&str> = Vec::new();
     for word in words.split_whitespace() {
-        let (k, v) = if word == "ABRASIVE" { (word, "") } else { split_word(word) };
+        let (k, v) = if word == "ABRASIVE" {
+            (word, "")
+        } else {
+            split_word(word)
+        };
         if seen.contains(&k) {
             return Err(format!("WATERJET states {k} twice"));
         }
@@ -132,18 +139,34 @@ pub fn parse_header(words: &str) -> Result<WaterjetCut, String> {
 /// move that follows.
 pub fn parse_on(words: &str, on: usize) -> Result<JetSpan, String> {
     let mut it = words.split_whitespace();
-    let id = it.next().and_then(|w| w.strip_prefix('C')).ok_or("JET ON needs C<id>")?;
-    let contour = id.parse::<u32>().map_err(|_| format!("contour id {id:?}"))?;
-    let role = it.next().and_then(ContourRole::from_word).ok_or("JET ON needs OUTER, INNER or OPEN")?;
+    let id = it
+        .next()
+        .and_then(|w| w.strip_prefix('C'))
+        .ok_or("JET ON needs C<id>")?;
+    let contour = id
+        .parse::<u32>()
+        .map_err(|_| format!("contour id {id:?}"))?;
+    let role = it
+        .next()
+        .and_then(ContourRole::from_word)
+        .ok_or("JET ON needs OUTER, INNER or OPEN")?;
     if let Some(extra) = it.next() {
         return Err(format!("unknown JET word {extra:?}"));
     }
-    Ok(JetSpan { contour, role, on, off: on })
+    Ok(JetSpan {
+        contour,
+        role,
+        on,
+        off: on,
+    })
 }
 
 /// Read a `JET OFF` line's contour id.
 pub fn parse_off(words: &str) -> Result<u32, String> {
-    let id = words.trim().strip_prefix('C').ok_or("JET OFF needs C<id>")?;
+    let id = words
+        .trim()
+        .strip_prefix('C')
+        .ok_or("JET OFF needs C<id>")?;
     id.parse::<u32>().map_err(|_| format!("contour id {id:?}"))
 }
 
@@ -157,7 +180,12 @@ mod tests {
             abrasive: true,
             pierce_dwell: Some(0.5),
             valve_lag: Some(0.25),
-            jets: vec![JetSpan { contour: 0, role: ContourRole::Inner, on: 1, off: 2 }],
+            jets: vec![JetSpan {
+                contour: 0,
+                role: ContourRole::Inner,
+                on: 1,
+                off: 2,
+            }],
         }
     }
 
@@ -165,13 +193,26 @@ mod tests {
     fn waterjet_lines_round_trip() {
         let c = cut();
         assert_eq!(c.header_line(), "; WATERJET ABRASIVE DWELL500 LAG250");
-        let back = parse_header(c.header_line().trim_start_matches("; WATERJET")).expect("header reads");
-        assert_eq!(back, WaterjetCut { jets: Vec::new(), ..c.clone() });
+        let back =
+            parse_header(c.header_line().trim_start_matches("; WATERJET")).expect("header reads");
+        assert_eq!(
+            back,
+            WaterjetCut {
+                jets: Vec::new(),
+                ..c.clone()
+            }
+        );
         let j = c.jets[0];
         assert_eq!(j.on_line(), "; JET ON C0 INNER");
         assert_eq!(j.off_line(), "; JET OFF C0");
-        assert_eq!(parse_on(j.on_line().trim_start_matches("; JET ON"), 1), Ok(JetSpan { off: 1, ..j }));
-        assert_eq!(parse_off(j.off_line().trim_start_matches("; JET OFF")), Ok(0));
+        assert_eq!(
+            parse_on(j.on_line().trim_start_matches("; JET ON"), 1),
+            Ok(JetSpan { off: 1, ..j })
+        );
+        assert_eq!(
+            parse_off(j.off_line().trim_start_matches("; JET OFF")),
+            Ok(0)
+        );
         let water = WaterjetCut::default();
         assert_eq!(water.header_line(), "; WATERJET");
         assert_eq!(parse_header(""), Ok(water));
@@ -209,9 +250,17 @@ mod tests {
         past.jets[0].off = 3;
         assert!(!past.is_sane(&moves), "a span past the last move");
         let mut twice = cut();
-        twice.jets.push(JetSpan { contour: 0, role: ContourRole::Outer, on: 2, off: 2 });
+        twice.jets.push(JetSpan {
+            contour: 0,
+            role: ContourRole::Outer,
+            on: 2,
+            off: 2,
+        });
         assert!(!twice.is_sane(&moves), "an overlap and a repeated id");
-        let bad = WaterjetCut { valve_lag: Some(f64::NAN), ..cut() };
+        let bad = WaterjetCut {
+            valve_lag: Some(f64::NAN),
+            ..cut()
+        };
         assert!(!bad.is_sane(&moves), "a non-finite dwell");
     }
 }

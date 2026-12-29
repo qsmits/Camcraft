@@ -9,7 +9,7 @@ use std::f64::consts::TAU;
 use camcraft_cl::cl::Move;
 use camcraft_gcode::ParsedProgram;
 
-use crate::cutter_comp::{arc, assert_centre_path, line, with_d, Want};
+use crate::cutter_comp::{Want, arc, assert_centre_path, line, with_d};
 use crate::parse_in_time;
 
 type P = (f64, f64);
@@ -27,10 +27,30 @@ struct SCurve {
 /// decimals, so the arcs end up to 4e-4 mm off their circles and the tangent joins turn by
 /// up to 4e-4 rad.
 const S_CURVES: [SCurve; 4] = [
-    SCurve { p: (2.396, 1.805), ij: (1.198, 0.903), q: (2.213, 3.294), e: (0.259, -1.308) },
-    SCurve { p: (1.5, 2.598), ij: (0.75, 1.299), q: (0.75, 3.897), e: (0.75, -1.103) },
-    SCurve { p: (-0.521, 2.954), ij: (-0.26, 1.477), q: (-1.93, 3.467), e: (1.283, -0.363) },
-    SCurve { p: (-2.598, 1.5), ij: (-1.299, 0.75), q: (-3.897, 0.75), e: (1.103, 0.75) },
+    SCurve {
+        p: (2.396, 1.805),
+        ij: (1.198, 0.903),
+        q: (2.213, 3.294),
+        e: (0.259, -1.308),
+    },
+    SCurve {
+        p: (1.5, 2.598),
+        ij: (0.75, 1.299),
+        q: (0.75, 3.897),
+        e: (0.75, -1.103),
+    },
+    SCurve {
+        p: (-0.521, 2.954),
+        ij: (-0.26, 1.477),
+        q: (-1.93, 3.467),
+        e: (1.283, -0.363),
+    },
+    SCurve {
+        p: (-2.598, 1.5),
+        ij: (-1.299, 0.75),
+        q: (-3.897, 0.75),
+        e: (1.103, 0.75),
+    },
 ];
 
 impl SCurve {
@@ -179,12 +199,25 @@ fn at_a_small_radius_s_curves_keep_the_radius_from_the_contour() {
         let p = parse_r(&s.nc(), r);
         let contour = s.contour();
         let sec = &p.sections[0];
-        for (m, l) in sec.toolpath.moves.iter().zip(&sec.move_lines).filter(|(_, l)| (5..=8).contains(*l)) {
+        for (m, l) in sec
+            .toolpath
+            .moves
+            .iter()
+            .zip(&sec.move_lines)
+            .filter(|(_, l)| (5..=8).contains(*l))
+        {
             let (a, b, arc) = xy(m);
             for i in 0..=32 {
                 let x = along(a, b, arc, f64::from(i) / 32.0);
-                let d = contour.iter().map(|w| dist_to(w, x)).fold(f64::INFINITY, f64::min);
-                assert!((d - r).abs() <= 5e-4, "S-curve to {:?}: line {l} point {x:?} is {d} mm from the contour", s.q);
+                let d = contour
+                    .iter()
+                    .map(|w| dist_to(w, x))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    (d - r).abs() <= 5e-4,
+                    "S-curve to {:?}: line {l} point {x:?} is {d} mm from the contour",
+                    s.q
+                );
             }
         }
     }
@@ -200,12 +233,17 @@ fn a_cusp_into_the_space_between_arc_and_line_is_an_inside_corner() {
     let nc = "G21 G90 G17\nG0 X15. Y5. Z0.\nG1 G41 X5. Y5. D1 F300\nG2 X0. Y0. I-5. J0.\nG1 X10.\nG40 X10. Y-5.\nM30";
     let p = parse_r(nc, 1.0);
     let x = 20.0_f64.sqrt();
-    assert_centre_path(&p, 3, 6, &[
-        line(3, (15.0, 5.0), (6.0, 5.0)),
-        arc(4, (6.0, 5.0), (x, 1.0), (0.0, 5.0), false),
-        line(5, (x, 1.0), (10.0, 1.0)),
-        line(6, (10.0, 1.0), (10.0, -5.0)),
-    ]);
+    assert_centre_path(
+        &p,
+        3,
+        6,
+        &[
+            line(3, (15.0, 5.0), (6.0, 5.0)),
+            arc(4, (6.0, 5.0), (x, 1.0), (0.0, 5.0), false),
+            line(5, (x, 1.0), (10.0, 1.0)),
+            line(6, (10.0, 1.0), (10.0, -5.0)),
+        ],
+    );
 }
 
 /// The same cusp under G42: the cutter is inside the circle and below the line, and rolls
@@ -214,13 +252,18 @@ fn a_cusp_into_the_space_between_arc_and_line_is_an_inside_corner() {
 fn a_cusp_round_the_tip_of_the_part_is_an_outside_corner() {
     let nc = "G21 G90 G17\nG0 X15. Y5. Z0.\nG1 G42 X5. Y5. D1 F300\nG2 X0. Y0. I-5. J0.\nG1 X10.\nG40 X10. Y-5.\nM30";
     let p = parse_r(nc, 1.0);
-    assert_centre_path(&p, 3, 6, &[
-        line(3, (15.0, 5.0), (4.0, 5.0)),
-        arc(4, (4.0, 5.0), (0.0, 1.0), (0.0, 5.0), false),
-        arc(4, (0.0, 1.0), (0.0, -1.0), (0.0, 0.0), true),
-        line(5, (0.0, -1.0), (10.0, -1.0)),
-        line(6, (10.0, -1.0), (10.0, -5.0)),
-    ]);
+    assert_centre_path(
+        &p,
+        3,
+        6,
+        &[
+            line(3, (15.0, 5.0), (4.0, 5.0)),
+            arc(4, (4.0, 5.0), (0.0, 1.0), (0.0, 5.0), false),
+            arc(4, (0.0, 1.0), (0.0, -1.0), (0.0, 0.0), true),
+            line(5, (0.0, -1.0), (10.0, -1.0)),
+            line(6, (10.0, -1.0), (10.0, -5.0)),
+        ],
+    );
 }
 
 /// At radius 0 a lead-in and a lead-out of 0.01 mm are not shorter than the radius, and an
@@ -229,16 +272,26 @@ fn a_cusp_round_the_tip_of_the_part_is_an_outside_corner() {
 fn at_radius_zero_a_short_engage_and_cancel_and_a_small_inside_arc_are_accepted() {
     let short = "G21 G90 G17\nG0 X0. Y-0.01 Z0.\nG1 G41 X0. Y0. D1 F300\nX10.\nG40 Y-0.01\nM30";
     let p = parse_r(short, 0.0);
-    assert_centre_path(&p, 3, 5, &[
-        line(3, (0.0, -0.01), (0.0, 0.0)),
-        line(4, (0.0, 0.0), (10.0, 0.0)),
-        line(5, (10.0, 0.0), (10.0, -0.01)),
-    ]);
+    assert_centre_path(
+        &p,
+        3,
+        5,
+        &[
+            line(3, (0.0, -0.01), (0.0, 0.0)),
+            line(4, (0.0, 0.0), (10.0, 0.0)),
+            line(5, (10.0, 0.0), (10.0, -0.01)),
+        ],
+    );
     let inside = "G21 G90 G17\nG0 X1. Y-5. Z0.\nG1 G41 X1. Y0. D1 F300\nG3 X-1. Y0. I-1. J0.\nG1 G40 X-1. Y-5.\nM30";
     let p = parse_r(inside, 0.0);
-    assert_centre_path(&p, 3, 5, &[
-        line(3, (1.0, -5.0), (1.0, 0.0)),
-        arc(4, (1.0, 0.0), (-1.0, 0.0), (0.0, 0.0), true),
-        line(5, (-1.0, 0.0), (-1.0, -5.0)),
-    ]);
+    assert_centre_path(
+        &p,
+        3,
+        5,
+        &[
+            line(3, (1.0, -5.0), (1.0, 0.0)),
+            arc(4, (1.0, 0.0), (-1.0, 0.0), (0.0, 0.0), true),
+            line(5, (-1.0, 0.0), (-1.0, -5.0)),
+        ],
+    );
 }

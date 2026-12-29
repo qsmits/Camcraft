@@ -10,7 +10,9 @@
 //! Provenance: our own UI over the wire sync-pair parameters (#537); the
 //! ruling is plain viewport projection. No vendor material consulted.
 
-use camcraft_app::operation::{FeatureSel, GeoSel, OpParams, WirePairingRule, WireSyncPair, SYNC_PAIRS_MAX};
+use camcraft_app::operation::{
+    FeatureSel, GeoSel, OpParams, SYNC_PAIRS_MAX, WirePairingRule, WireSyncPair,
+};
 
 use crate::interact::project_uv;
 use crate::state::{GeoPick, State};
@@ -75,7 +77,10 @@ pub fn take(state: &mut State, pick: GeoSel) {
         return;
     };
     let Some(w) = crate::vertex_pick::vertex_world(state, &pick.entity, id) else {
-        *state.status = format!("wire sync: the vertex of '{}' is no longer in the model", pick.entity);
+        *state.status = format!(
+            "wire sync: the vertex of '{}' is no longer in the model",
+            pick.entity
+        );
         return;
     };
     if !w.iter().all(|v| v.is_finite()) {
@@ -85,10 +90,16 @@ pub fn take(state: &mut State, pick: GeoSel) {
     let half = state.wire_sync.half;
     let Some(pairs) = pairs_mut(state) else {
         disarm(state);
-        *state.status = String::from("wire sync: the open operation is not paired by sync points - pick stopped");
+        *state.status = String::from(
+            "wire sync: the open operation is not paired by sync points - pick stopped",
+        );
         return;
     };
-    let waiting = half.filter(|_| pairs.last().is_some_and(|p| p.upper.is_some() && p.lower.is_none()));
+    let waiting = half.filter(|_| {
+        pairs
+            .last()
+            .is_some_and(|p| p.upper.is_some() && p.lower.is_none())
+    });
     if let Some(up) = waiting {
         if up[2] - w[2] <= MIN_DROP {
             *state.status = format!(
@@ -102,17 +113,29 @@ pub fn take(state: &mut State, pick: GeoSel) {
         }
         let n = pairs.len();
         state.wire_sync.half = None;
-        state.wire_sync.rulings.push(Ruling { upper: up, lower: w });
-        *state.status = format!("wire sync: pair {n} stated - click the upper point of pair {}, or Apply", n + 1);
+        state.wire_sync.rulings.push(Ruling {
+            upper: up,
+            lower: w,
+        });
+        *state.status = format!(
+            "wire sync: pair {n} stated - click the upper point of pair {}, or Apply",
+            n + 1
+        );
     } else {
         if pairs.len() >= SYNC_PAIRS_MAX {
-            *state.status = format!("wire sync: {SYNC_PAIRS_MAX} pairs are the most an operation stores");
+            *state.status =
+                format!("wire sync: {SYNC_PAIRS_MAX} pairs are the most an operation stores");
             return;
         }
-        pairs.push(WireSyncPair { upper: Some([w[0], w[1]]), lower: None });
+        pairs.push(WireSyncPair {
+            upper: Some([w[0], w[1]]),
+            lower: None,
+        });
         let n = pairs.len();
         state.wire_sync.half = Some(w);
-        *state.status = format!("wire sync: upper point of pair {n} picked - click a vertex of the lower profile");
+        *state.status = format!(
+            "wire sync: upper point of pair {n} picked - click a vertex of the lower profile"
+        );
     }
 }
 
@@ -121,11 +144,21 @@ pub fn take(state: &mut State, pick: GeoSel) {
 /// while no 4-axis wire cut is open.
 pub(crate) fn segments(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 2])> {
     let mut out = Vec::new();
-    let OpParams::WireContour(w) = &state.op_ui.params else { return out };
-    let Some(f) = w.four_axis.as_ref().filter(|_| !state.op_ui.name.is_empty()) else { return out };
+    let OpParams::WireContour(w) = &state.op_ui.params else {
+        return out;
+    };
+    let Some(f) = w
+        .four_axis
+        .as_ref()
+        .filter(|_| !state.op_ui.name.is_empty())
+    else {
+        return out;
+    };
     let mvp = state.cam.mvp(aspect);
     for r in &state.wire_sync.rulings {
-        let held = f.sync.iter().any(|p| p.upper == Some([r.upper[0], r.upper[1]]) && p.lower == Some([r.lower[0], r.lower[1]]));
+        let held = f.sync.iter().any(|p| {
+            p.upper == Some([r.upper[0], r.upper[1]]) && p.lower == Some([r.lower[0], r.lower[1]])
+        });
         if !held {
             continue;
         }
@@ -144,8 +177,14 @@ pub(crate) fn segments(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 2])> 
 pub fn next_click(sync: &[WireSyncPair]) -> String {
     match sync.last() {
         Some(p) if p.upper.is_some() && p.lower.is_none() => {
-            format!("click the lower point of pair {} (a vertex of the lower profile)", sync.len())
+            format!(
+                "click the lower point of pair {} (a vertex of the lower profile)",
+                sync.len()
+            )
         }
-        _ => format!("click the upper point of pair {} (a vertex of the upper profile)", sync.len() + 1),
+        _ => format!(
+            "click the upper point of pair {} (a vertex of the upper profile)",
+            sync.len() + 1
+        ),
     }
 }

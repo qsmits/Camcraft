@@ -55,7 +55,8 @@ impl Settings {
     /// file, the process's `PATH`, the default limits, the temp folder.
     #[must_use]
     pub fn from_prefs() -> Self {
-        let stated = crate::prefs::store_path().and_then(|file| crate::prefs::load(&file).0.cadmpeg_path);
+        let stated =
+            crate::prefs::store_path().and_then(|file| crate::prefs::load(&file).0.cadmpeg_path);
         Self {
             path: stated.map(PathBuf::from),
             search_path: std::env::var_os("PATH"),
@@ -71,9 +72,19 @@ impl Settings {
 /// does; a closed shell that meshes open is kept and named
 /// (`Graded::open`). `units` is the caller's length unit for converted
 /// STEP text that states none (#1874): it is refused, never guessed.
-pub fn load_open_within(input: &Path, budget: usize, settings: &Settings, units: Option<crate::units::Unit>) -> Result<Graded, CommandError> {
+pub fn load_open_within(
+    input: &Path,
+    budget: usize,
+    settings: &Settings,
+    units: Option<crate::units::Unit>,
+) -> Result<Graded, CommandError> {
     let step = to_step(input, settings)?;
-    Ok(super::parse_model_open_in(&step, Format::Step, budget, units)?)
+    Ok(super::parse_model_open_in(
+        &step,
+        Format::Step,
+        budget,
+        units,
+    )?)
 }
 
 /// The STEP text that cadmpeg makes from `input`, or a named refusal.
@@ -81,16 +92,25 @@ pub fn to_step(input: &Path, settings: &Settings) -> Result<Vec<u8>, CommandErro
     let exe = resolve(settings, &native::extension(input))?;
     let meta = std::fs::metadata(input).map_err(ImportError::Io)?;
     if !meta.is_file() {
-        return Err(CommandError::Needs(format!("{} is not a file; {NOTHING}", input.display())));
+        return Err(CommandError::Needs(format!(
+            "{} is not a file; {NOTHING}",
+            input.display()
+        )));
     }
     if meta.len() > super::MAX_FILE_BYTES {
         return Err(ImportError::TooLarge.into());
     }
     // An absolute path cannot be read as an option of the child.
     let input = std::path::absolute(input).map_err(ImportError::Io)?;
-    let name = input.file_name().map_or_else(|| input.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = input.file_name().map_or_else(
+        || input.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
     let sandbox = Sandbox::new(&settings.temp_root).map_err(|e| {
-        CommandError::Needs(format!("no private folder under {} for the conversion: {e}; {NOTHING}", settings.temp_root.display()))
+        CommandError::Needs(format!(
+            "no private folder under {} for the conversion: {e}; {NOTHING}",
+            settings.temp_root.display()
+        ))
     })?;
     version(&exe, &sandbox, settings)?;
     check(&exe, &input, &name, &sandbox, settings)?;
@@ -130,7 +150,9 @@ fn resolve(settings: &Settings, ext: &str) -> Result<PathBuf, CommandError> {
 /// path (#1876) checks a path with this same test before it keeps it.
 #[must_use]
 pub fn runnable(path: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(path) else { return false };
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -145,8 +167,15 @@ pub fn runnable(path: &Path) -> bool {
 /// Refuse a program older than [`MIN_VERSION`], or one whose `--version`
 /// text states no version.
 fn version(exe: &Path, sandbox: &Sandbox, settings: &Settings) -> Result<(), CommandError> {
-    let limits = Limits { timeout: settings.timeout.min(PROBE_TIMEOUT), watch: None };
-    let out = stage("--version", &limits, run::run(exe, &[OsStr::new("--version")], sandbox, &limits))?;
+    let limits = Limits {
+        timeout: settings.timeout.min(PROBE_TIMEOUT),
+        watch: None,
+    };
+    let out = stage(
+        "--version",
+        &limits,
+        run::run(exe, &[OsStr::new("--version")], sandbox, &limits),
+    )?;
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text.lines().next().unwrap_or_default().trim();
     let word = line.rsplit(char::is_whitespace).next().unwrap_or_default();
@@ -173,7 +202,9 @@ fn version(exe: &Path, sandbox: &Sandbox, settings: &Settings) -> Result<(), Com
 fn parse_version(word: &str) -> Option<((u64, u64, u64), bool)> {
     let word = word.strip_prefix('v').unwrap_or(word);
     let word = word.split_once('+').map_or(word, |(core, _)| core);
-    let (core, pre_release) = word.split_once('-').map_or((word, false), |(core, _)| (core, true));
+    let (core, pre_release) = word
+        .split_once('-')
+        .map_or((word, false), |(core, _)| (core, true));
     let mut parts = core.split('.').map(|p| p.parse::<u64>().ok());
     let version = (parts.next()??, parts.next()??, parts.next()??);
     parts.next().is_none().then_some((version, pre_release))
@@ -183,23 +214,42 @@ fn parse_version(word: &str) -> Option<((u64, u64, u64), bool)> {
 /// `error` or `blocking` finding). The JSON report is read as well: a
 /// blocking finding refuses with exit status 0 too, and so does a report
 /// that cannot be read.
-fn check(exe: &Path, input: &Path, name: &str, sandbox: &Sandbox, settings: &Settings) -> Result<(), CommandError> {
-    let limits = Limits { timeout: settings.timeout, watch: None };
+fn check(
+    exe: &Path,
+    input: &Path,
+    name: &str,
+    sandbox: &Sandbox,
+    settings: &Settings,
+) -> Result<(), CommandError> {
+    let limits = Limits {
+        timeout: settings.timeout,
+        watch: None,
+    };
     let args = [OsStr::new("check"), OsStr::new("--json"), input.as_os_str()];
     let out = stage("check", &limits, run::run(exe, &args, sandbox, &limits))?;
-    let blocking = serde_json::from_slice::<serde_json::Value>(&out.stdout).ok().map(|report| blocking_findings(&report));
+    let blocking = serde_json::from_slice::<serde_json::Value>(&out.stdout)
+        .ok()
+        .map(|report| blocking_findings(&report));
     let findings = |n: usize| format!("{n} blocking finding{}", if n == 1 { "" } else { "s" });
     if out.code != Some(0) {
         let detail = match blocking {
             Some(n) if n > 0 => findings(n),
             _ => last_line(&out.stderr),
         };
-        return Err(CommandError::Needs(format!("cadmpeg check refused {name} ({}): {detail}; {NOTHING}", exit_text(out.code))));
+        return Err(CommandError::Needs(format!(
+            "cadmpeg check refused {name} ({}): {detail}; {NOTHING}",
+            exit_text(out.code)
+        )));
     }
     match blocking {
         Some(0) => Ok(()),
-        Some(n) => Err(CommandError::Needs(format!("cadmpeg check has {} for {name}; {NOTHING}", findings(n)))),
-        None => Err(CommandError::Needs(format!("cadmpeg check gave no report that can be read for {name}; {NOTHING}"))),
+        Some(n) => Err(CommandError::Needs(format!(
+            "cadmpeg check has {} for {name}; {NOTHING}",
+            findings(n)
+        ))),
+        None => Err(CommandError::Needs(format!(
+            "cadmpeg check gave no report that can be read for {name}; {NOTHING}"
+        ))),
     }
 }
 
@@ -227,10 +277,19 @@ fn blocking_findings(report: &serde_json::Value) -> usize {
 
 /// Convert to STEP and read the file. An export loss refuses
 /// (`--reject-lossy=export`); `--allow-errors` is never given.
-fn convert(exe: &Path, input: &Path, name: &str, sandbox: &Sandbox, settings: &Settings) -> Result<Vec<u8>, CommandError> {
+fn convert(
+    exe: &Path,
+    input: &Path,
+    name: &str,
+    sandbox: &Sandbox,
+    settings: &Settings,
+) -> Result<Vec<u8>, CommandError> {
     let step = sandbox.path().join("converted.step");
     let max = settings.max_step_bytes;
-    let limits = Limits { timeout: settings.timeout, watch: Some((&step, max)) };
+    let limits = Limits {
+        timeout: settings.timeout,
+        watch: Some((&step, max)),
+    };
     let args = [
         OsStr::new("convert"),
         input.as_os_str(),
@@ -249,19 +308,28 @@ fn convert(exe: &Path, input: &Path, name: &str, sandbox: &Sandbox, settings: &S
         )));
     }
     match run::len(&step) {
-        0 => Err(CommandError::Needs(format!("cadmpeg wrote no STEP output for {name}; {NOTHING}"))),
+        0 => Err(CommandError::Needs(format!(
+            "cadmpeg wrote no STEP output for {name}; {NOTHING}"
+        ))),
         size if size > max => Err(oversize(max)),
         _ => run::read_bounded(&step, max).map_err(|e| ImportError::Io(e).into()),
     }
 }
 
 /// The named refusal of a run that gave no output.
-fn stage(what: &str, limits: &Limits<'_>, result: Result<Output, RunError>) -> Result<Output, CommandError> {
+fn stage(
+    what: &str,
+    limits: &Limits<'_>,
+    result: Result<Output, RunError>,
+) -> Result<Output, CommandError> {
     result.map_err(|error| match error {
-        RunError::Io(e) => CommandError::Needs(format!("cadmpeg did not run `{what}`: {e}; {NOTHING}")),
-        RunError::Timeout => {
-            CommandError::Needs(format!("cadmpeg did not finish `{what}` within {:?} and was stopped; {NOTHING}", limits.timeout))
+        RunError::Io(e) => {
+            CommandError::Needs(format!("cadmpeg did not run `{what}`: {e}; {NOTHING}"))
         }
+        RunError::Timeout => CommandError::Needs(format!(
+            "cadmpeg did not finish `{what}` within {:?} and was stopped; {NOTHING}",
+            limits.timeout
+        )),
         RunError::Flood => CommandError::Needs(format!(
             "cadmpeg printed more than {} MiB during `{what}` and was stopped; {NOTHING}",
             run::CAPTURE_MAX >> 20
@@ -271,16 +339,26 @@ fn stage(what: &str, limits: &Limits<'_>, result: Result<Output, RunError>) -> R
 }
 
 fn oversize(max: u64) -> CommandError {
-    CommandError::Needs(format!("the STEP file that cadmpeg wrote is larger than the import limit of {max} bytes; {NOTHING}"))
+    CommandError::Needs(format!(
+        "the STEP file that cadmpeg wrote is larger than the import limit of {max} bytes; {NOTHING}"
+    ))
 }
 
 fn exit_text(code: Option<i32>) -> String {
-    code.map_or_else(|| "ended by a signal".to_owned(), |c| format!("exit status {c}"))
+    code.map_or_else(
+        || "ended by a signal".to_owned(),
+        |c| format!("exit status {c}"),
+    )
 }
 
 /// The last line of the child's error text that is not empty, clipped.
 fn last_line(stderr: &str) -> String {
-    stderr.lines().rev().map(str::trim).find(|l| !l.is_empty()).map_or_else(|| "it gave no message".to_owned(), clip)
+    stderr
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map_or_else(|| "it gave no message".to_owned(), clip)
 }
 
 /// At most 300 characters of `text`: a child's words never flood a message.

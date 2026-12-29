@@ -10,9 +10,22 @@ pub use crate::merge_plan_out::{render, to_json};
 
 /// A conflict confined to these paths (or to PNG snapshots) is settled by rule, without judgement.
 /// `PROCESS_VERSION` stays for branches opened before #1153 that still edit it.
-const MECHANICAL: &[&str] = &[".claude/PROCESS_VERSION", "CHANGELOG.md", "RECOMMENDED.md", "Cargo.lock"];
+const MECHANICAL: &[&str] = &[
+    ".claude/PROCESS_VERSION",
+    "CHANGELOG.md",
+    "RECOMMENDED.md",
+    "Cargo.lock",
+];
 /// Basenames that make a PR "hot": a PR touching one is merged after the cool ones within a wave.
-const HOT: &[&str] = &["lib.rs", "mod.rs", "state.rs", "Cargo.lock", "Cargo.toml", "AGENTS.md", "schema.rs"];
+const HOT: &[&str] = &[
+    "lib.rs",
+    "mod.rs",
+    "state.rs",
+    "Cargo.lock",
+    "Cargo.toml",
+    "AGENTS.md",
+    "schema.rs",
+];
 
 /// Conflicts of merging PR `pr` onto the PRs `onto` (already merged, in order) on the base: `None` when clean,
 /// else the conflicted paths.
@@ -94,12 +107,17 @@ pub struct Pr {
 impl Pr {
     /// How many of its paths are hot (see HOT).
     pub fn hot(&self) -> usize {
-        self.paths.iter().filter(|p| HOT.contains(&basename(p))).count()
+        self.paths
+            .iter()
+            .filter(|p| HOT.contains(&basename(p)))
+            .count()
     }
 
     /// Only documentation and process files.
     pub fn docs(&self) -> bool {
-        self.paths.iter().all(|f| f.ends_with(".md") || f.starts_with(".claude/") || f.starts_with("docs/"))
+        self.paths
+            .iter()
+            .all(|f| f.ends_with(".md") || f.starts_with(".claude/") || f.starts_with("docs/"))
     }
 }
 
@@ -174,7 +192,10 @@ struct Deferred {
 }
 
 fn parents_of(before: &Before, n: u32) -> Vec<u32> {
-    before.get(&n).map(|s| s.iter().copied().collect()).unwrap_or_default()
+    before
+        .get(&n)
+        .map(|s| s.iter().copied().collect())
+        .unwrap_or_default()
 }
 
 fn ordered(before: &Before, a: u32, b: u32) -> bool {
@@ -186,7 +207,10 @@ fn paths_len(by: &BTreeMap<u32, &Pr>, n: u32) -> usize {
 }
 
 pub fn refs(nums: &[u32]) -> String {
-    nums.iter().map(|a| format!("#{a}")).collect::<Vec<_>>().join(", ")
+    nums.iter()
+        .map(|a| format!("#{a}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 // Determinism (#1320): the same base and the same PR heads give the same plan, whatever order the PRs arrive in.
@@ -234,7 +258,11 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
                 continue;
             }
             // The pair is keyed (low, high); a caller that keyed it the other way round is read as (high's, low's).
-            let own = facts.shared.get(&(a, b)).copied().or_else(|| facts.shared.get(&(b, a)).map(|&(x, y)| (y, x)));
+            let own = facts
+                .shared
+                .get(&(a, b))
+                .copied()
+                .or_else(|| facts.shared.get(&(b, a)).map(|&(x, y)| (y, x)));
             let Some((own_a, own_b)) = own else { continue };
             let (first, second) = shared_first(a, b, own_a, own_b);
             before.entry(second).or_default().insert(first);
@@ -262,8 +290,17 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
     }
     for &n in &github_only {
         let bases = by.get(&n).map_or(0, |p| p.merge_bases);
-        let why = format!("GitHub reports a conflict git does not ({bases} merge bases) - a refresh is a plain merge of {}", facts.base_name);
-        deferred.insert(n, Deferred { why, files: Vec::new() });
+        let why = format!(
+            "GitHub reports a conflict git does not ({bases} merge bases) - a refresh is a plain merge of {}",
+            facts.base_name
+        );
+        deferred.insert(
+            n,
+            Deferred {
+                why,
+                files: Vec::new(),
+            },
+        );
     }
 
     // Pairwise clashes among those, each tried on top of the first of the pair.
@@ -283,14 +320,22 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
     // Wave 1 is an independent set: the PR with the fewest live rivals goes in, its rivals are deferred.
     for &n in &nums {
         if let Some(files) = base_clash.remove(&n) {
-            deferred.insert(n, Deferred { why: format!("conflicts with {} now", facts.base_name), files });
+            deferred.insert(
+                n,
+                Deferred {
+                    why: format!("conflicts with {} now", facts.base_name),
+                    files,
+                },
+            );
         }
     }
     let mut pool: BTreeSet<u32> = ok.iter().copied().collect();
     let mut chosen: Vec<u32> = Vec::new();
     loop {
         let pick = pool.iter().copied().min_by_key(|x| {
-            let rivals = clash.get(x).map_or(0, |m| m.keys().filter(|c| pool.contains(c)).count());
+            let rivals = clash
+                .get(x)
+                .map_or(0, |m| m.keys().filter(|c| pool.contains(c)).count());
             wave1_pick_key(rivals, paths_len(&by, *x), *x)
         });
         let Some(n) = pick else { break };
@@ -298,7 +343,13 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
         chosen.push(n);
         for (c, files) in clash.get(&n).cloned().unwrap_or_default() {
             if pool.remove(&c) {
-                deferred.insert(c, Deferred { why: format!("conflicts with #{n}"), files });
+                deferred.insert(
+                    c,
+                    Deferred {
+                        why: format!("conflicts with #{n}"),
+                        files,
+                    },
+                );
             }
         }
     }
@@ -308,10 +359,19 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
     while changed {
         changed = false;
         for n in chosen.clone() {
-            let missing: Vec<u32> = parents_of(&before, n).into_iter().filter(|a| !chosen.contains(a)).collect();
+            let missing: Vec<u32> = parents_of(&before, n)
+                .into_iter()
+                .filter(|a| !chosen.contains(a))
+                .collect();
             if !missing.is_empty() {
                 chosen.retain(|x| *x != n);
-                deferred.insert(n, Deferred { why: format!("its parent {} is not in wave 1", refs(&missing)), files: Vec::new() });
+                deferred.insert(
+                    n,
+                    Deferred {
+                        why: format!("its parent {} is not in wave 1", refs(&missing)),
+                        files: Vec::new(),
+                    },
+                );
                 changed = true;
             }
         }
@@ -326,10 +386,19 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
             .copied()
             .filter(|n| !parents_of(&before, *n).iter().any(|a| left.contains(a)))
             .collect();
-        let candidates: Vec<u32> = if ready.is_empty() { left.iter().copied().collect() } else { ready };
+        let candidates: Vec<u32> = if ready.is_empty() {
+            left.iter().copied().collect()
+        } else {
+            ready
+        };
         let pick = candidates.into_iter().min_by_key(|x| {
             let p = by.get(x);
-            order_key(p.is_some_and(|p| p.docs()), p.map_or(0, |p| p.hot()), paths_len(&by, *x), *x)
+            order_key(
+                p.is_some_and(|p| p.docs()),
+                p.map_or(0, |p| p.hot()),
+                paths_len(&by, *x),
+                *x,
+            )
         });
         let Some(n) = pick else { break };
         left.remove(&n);
@@ -339,15 +408,30 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
     // Wave 1: each merge is checked on top of the ones before it. A child of a PR that did not make it is deferred too.
     let mut wave1: Vec<u32> = Vec::new();
     for n in order {
-        let missing: Vec<u32> = parents_of(&before, n).into_iter().filter(|a| !wave1.contains(a)).collect();
+        let missing: Vec<u32> = parents_of(&before, n)
+            .into_iter()
+            .filter(|a| !wave1.contains(a))
+            .collect();
         if !missing.is_empty() {
-            deferred.insert(n, Deferred { why: format!("its parent {} is not in wave 1", refs(&missing)), files: Vec::new() });
+            deferred.insert(
+                n,
+                Deferred {
+                    why: format!("its parent {} is not in wave 1", refs(&missing)),
+                    files: Vec::new(),
+                },
+            );
             continue;
         }
         match trial(wave1.as_slice(), n)? {
             None => wave1.push(n),
             Some(files) => {
-                deferred.insert(n, Deferred { why: "conflicts once the earlier wave-1 PRs are in".into(), files });
+                deferred.insert(
+                    n,
+                    Deferred {
+                        why: "conflicts once the earlier wave-1 PRs are in".into(),
+                        files,
+                    },
+                );
             }
         }
     }
@@ -356,12 +440,17 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
     let mut keys: Vec<u32> = deferred.keys().copied().collect();
     let in_deferred: BTreeSet<u32> = keys.iter().copied().collect();
     keys.sort_by_key(|x| {
-        let entangled = parents_of(&before, *x).iter().filter(|a| in_deferred.contains(a)).count();
+        let entangled = parents_of(&before, *x)
+            .iter()
+            .filter(|a| in_deferred.contains(a))
+            .count();
         wave2_key(entangled, deferred.get(x).map_or(0, |d| d.files.len()), *x)
     });
     let mut wave2: Vec<Refresh> = Vec::new();
     for n in keys {
-        let Some(d) = deferred.remove(&n) else { continue };
+        let Some(d) = deferred.remove(&n) else {
+            continue;
+        };
         let (clean, mut files) = match trial(wave1.as_slice(), n)? {
             None => (true, Vec::new()),
             Some(f) => (false, f),
@@ -378,7 +467,12 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
         } else {
             Kind::ByHand
         };
-        wave2.push(Refresh { number: n, why: d.why, files, kind });
+        wave2.push(Refresh {
+            number: n,
+            why: d.why,
+            files,
+            kind,
+        });
     }
 
     let titles = by.iter().map(|(n, p)| (*n, p.title.clone())).collect();
@@ -390,7 +484,19 @@ pub fn plan(facts: &Facts, trial: &mut Trial<'_>) -> Result<Plan, String> {
             (!parents.is_empty()).then_some((*n, parents))
         })
         .collect();
-    let unknown = nums.iter().copied().filter(|n| by.get(n).is_some_and(|p| p.mergeable == Mergeable::Unknown)).collect();
-    Ok(Plan { base_sha: facts.base_sha.clone(), wave1, wave2, titles, heads, stacked, unknown, ..Plan::default() })
+    let unknown = nums
+        .iter()
+        .copied()
+        .filter(|n| by.get(n).is_some_and(|p| p.mergeable == Mergeable::Unknown))
+        .collect();
+    Ok(Plan {
+        base_sha: facts.base_sha.clone(),
+        wave1,
+        wave2,
+        titles,
+        heads,
+        stacked,
+        unknown,
+        ..Plan::default()
+    })
 }
-

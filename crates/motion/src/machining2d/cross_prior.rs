@@ -36,13 +36,22 @@ fn proper_cross_touch(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> bool {
     {
         return false;
     }
-    let touch = [a0, a1].iter().any(|p| [b0, b1].iter().any(|q| (p.x - q.x).powi(2) + (p.y - q.y).powi(2) <= CROSSING_TOUCH_SQ));
+    let touch = [a0, a1].iter().any(|p| {
+        [b0, b1]
+            .iter()
+            .any(|q| (p.x - q.x).powi(2) + (p.y - q.y).powi(2) <= CROSSING_TOUCH_SQ)
+    });
     if touch {
         return false;
     }
     let (oa, ob) = (orient(a0, a1, b0), orient(a0, a1, b1));
     let (oc, od) = (orient(b0, b1, a0), orient(b0, b1, a1));
-    oa != 0.0 && ob != 0.0 && oc != 0.0 && od != 0.0 && ((oa > 0.0) != (ob > 0.0)) && ((oc > 0.0) != (od > 0.0))
+    oa != 0.0
+        && ob != 0.0
+        && oc != 0.0
+        && od != 0.0
+        && ((oa > 0.0) != (ob > 0.0))
+        && ((oc > 0.0) != (od > 0.0))
 }
 
 /// One straight piece of the candidate, with the Z ends of its move.
@@ -65,9 +74,17 @@ impl Reach {
     /// `None` where a coordinate is not finite: then no move is left out.
     fn of(pieces: &[Piece]) -> Option<Self> {
         let inf = f64::INFINITY;
-        let mut r = Reach { lo: Point2::new(inf, inf), hi: Point2::new(-inf, -inf), z0: inf, z1: -inf };
+        let mut r = Reach {
+            lo: Point2::new(inf, inf),
+            hi: Point2::new(-inf, -inf),
+            z0: inf,
+            z1: -inf,
+        };
         for p in pieces {
-            if ![p.a.x, p.a.y, p.b.x, p.b.y, p.z0, p.z1].iter().all(|v| v.is_finite()) {
+            if ![p.a.x, p.a.y, p.b.x, p.b.y, p.z0, p.z1]
+                .iter()
+                .all(|v| v.is_finite())
+            {
                 return None;
             }
             r.lo = Point2::new(r.lo.x.min(p.a.x).min(p.b.x), r.lo.y.min(p.a.y).min(p.b.y));
@@ -93,12 +110,17 @@ impl Reach {
             ),
             Some(arc) if arc.plane.is_xy() => {
                 let c = arc.center;
-                let r = (m.from.x - c.x).hypot(m.from.y - c.y).max((m.to.x - c.x).hypot(m.to.y - c.y));
+                let r = (m.from.x - c.x)
+                    .hypot(m.from.y - c.y)
+                    .max((m.to.x - c.x).hypot(m.to.y - c.y));
                 (Point2::new(c.x - r, c.y - r), Point2::new(c.x + r, c.y + r))
             }
             Some(_) => return false,
         };
-        hi.x < self.lo.x - APART || lo.x > self.hi.x + APART || hi.y < self.lo.y - APART || lo.y > self.hi.y + APART
+        hi.x < self.lo.x - APART
+            || lo.x > self.hi.x + APART
+            || hi.y < self.lo.y - APART
+            || lo.y > self.hi.y + APART
     }
 }
 
@@ -115,15 +137,31 @@ fn pieces_cross(pieces: &[Piece], prior: &[Move]) -> bool {
         let chords = m.chords(ARC_FIT_TOL);
         pieces.iter().any(|p| {
             z_depths_overlap(p.z0, p.z1, m.from.z, m.to.z)
-                && chords.iter().any(|&(b0, b1)| proper_cross_touch(p.a, p.b, b0, b1))
+                && chords
+                    .iter()
+                    .any(|&(b0, b1)| proper_cross_touch(p.a, p.b, b0, b1))
         })
     })
 }
 
 /// Does a candidate straight segment `(a0 -> a1)` over `[az0, az1]`
 /// cross any prior `Feed` move in `prior` under the verifier's law?
-pub(crate) fn seg_crosses_prior(a0: Point2, a1: Point2, az0: f64, az1: f64, prior: &[Move]) -> bool {
-    pieces_cross(&[Piece { a: a0, b: a1, z0: az0, z1: az1 }], prior)
+pub(crate) fn seg_crosses_prior(
+    a0: Point2,
+    a1: Point2,
+    az0: f64,
+    az1: f64,
+    prior: &[Move],
+) -> bool {
+    pieces_cross(
+        &[Piece {
+            a: a0,
+            b: a1,
+            z0: az0,
+            z1: az1,
+        }],
+        prior,
+    )
 }
 
 /// Does any `Feed` move in `cand` cross any prior `Feed` move in `prior`?
@@ -131,7 +169,14 @@ pub(crate) fn moves_cross_prior(cand: &[Move], prior: &[Move]) -> bool {
     let pieces: Vec<Piece> = cand
         .iter()
         .filter(|m| m.kind == MoveKind::Feed)
-        .flat_map(|m| m.chords(ARC_FIT_TOL).into_iter().map(|(a, b)| Piece { a, b, z0: m.from.z, z1: m.to.z }))
+        .flat_map(|m| {
+            m.chords(ARC_FIT_TOL).into_iter().map(|(a, b)| Piece {
+                a,
+                b,
+                z0: m.from.z,
+                z1: m.to.z,
+            })
+        })
         .collect();
     pieces_cross(&pieces, prior)
 }
@@ -144,12 +189,19 @@ mod tests {
 
     /// The law with no box: each piece against each earlier feed.
     fn all_pairs(cand: &[Move], prior: &[Move]) -> bool {
-        let feeds = |ms: &[Move]| ms.iter().filter(|m| m.kind == MoveKind::Feed).copied().collect::<Vec<_>>();
+        let feeds = |ms: &[Move]| {
+            ms.iter()
+                .filter(|m| m.kind == MoveKind::Feed)
+                .copied()
+                .collect::<Vec<_>>()
+        };
         feeds(cand).iter().any(|c| {
             feeds(prior).iter().any(|m| {
                 z_depths_overlap(c.from.z, c.to.z, m.from.z, m.to.z)
                     && c.chords(ARC_FIT_TOL).iter().any(|&(a0, a1)| {
-                        m.chords(ARC_FIT_TOL).iter().any(|&(b0, b1)| proper_cross_touch(a0, a1, b0, b1))
+                        m.chords(ARC_FIT_TOL)
+                            .iter()
+                            .any(|&(b0, b1)| proper_cross_touch(a0, a1, b0, b1))
                     })
             })
         })
@@ -176,7 +228,11 @@ mod tests {
                 let to = Point3::new(at.x + next(s) - 0.5, at.y + next(s) - 0.5, zn);
                 b.push(MoveKind::Feed, to, Some(100.0));
             } else {
-                let (r, t, w) = (0.05 + next(s) * 0.4, next(s) * std::f64::consts::TAU, 0.3 + next(s) * 5.5);
+                let (r, t, w) = (
+                    0.05 + next(s) * 0.4,
+                    next(s) * std::f64::consts::TAU,
+                    0.3 + next(s) * 5.5,
+                );
                 let c = Point2::new(at.x + r * t.cos(), at.y + r * t.sin());
                 let e = t + std::f64::consts::PI + w;
                 let to = Point3::new(c.x + r * e.cos(), c.y + r * e.sin(), zn);
@@ -197,10 +253,17 @@ mod tests {
             let span = [0.2, 0.8, 3.0][k % 3];
             let (cand, prior) = (walk(&mut s, 3, span), walk(&mut s, 8, span));
             let want = all_pairs(&cand, &prior);
-            assert_eq!(moves_cross_prior(&cand, &prior), want, "case {k}: {cand:?} over {prior:?}");
+            assert_eq!(
+                moves_cross_prior(&cand, &prior),
+                want,
+                "case {k}: {cand:?} over {prior:?}"
+            );
             seen[usize::from(want)] += 1;
         }
-        assert!(seen.iter().all(|&n| n > 500), "the cases must hold both answers: {seen:?}");
+        assert!(
+            seen.iter().all(|&n| n > 500),
+            "the cases must hold both answers: {seen:?}"
+        );
     }
 
     /// A bulge past both ends of an arc is in its box: a feed that crosses
@@ -208,9 +271,16 @@ mod tests {
     #[test]
     fn a_feed_across_the_far_side_of_an_arc_is_a_crossing() {
         let mut b = PathBuilder::new(Point3::new(1.0, 0.0, -1.0));
-        b.push_arc(MoveKind::Feed, Point3::new(-1.0, 0.0, -1.0), Some(100.0), Point2::new(0.0, 0.0), true);
+        b.push_arc(
+            MoveKind::Feed,
+            Point3::new(-1.0, 0.0, -1.0),
+            Some(100.0),
+            Point2::new(0.0, 0.0),
+            true,
+        );
         let arc = b.finish().moves;
-        let at = |x: f64, z| seg_crosses_prior(Point2::new(x, 0.9), Point2::new(x, 1.1), z, z, &arc);
+        let at =
+            |x: f64, z| seg_crosses_prior(Point2::new(x, 0.9), Point2::new(x, 1.1), z, z, &arc);
         assert!(at(0.1, -1.0), "through the top of the half circle");
         assert!(!at(0.1, -2.0), "on a different plane");
         assert!(!at(1.5, -1.0), "beside it");

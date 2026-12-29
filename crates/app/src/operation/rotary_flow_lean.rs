@@ -32,7 +32,12 @@ pub(crate) const BOTH: &str = "Rotary Flow: lead/side tilt and shift both set; p
 /// answers whether the lean turns about the part axis only (a machine
 /// with one rotary): `lead`/`lag` in degrees, `shift` in mm, `machine`
 /// the mounted machine's model and rotaries (None: nothing to judge).
-pub(super) fn gate(lead: f64, lag: f64, shift: f64, machine: Option<&(String, Vec<AxisLimits>)>) -> Result<bool, GenError> {
+pub(super) fn gate(
+    lead: f64,
+    lag: f64,
+    shift: f64,
+    machine: Option<&(String, Vec<AxisLimits>)>,
+) -> Result<bool, GenError> {
     if (lead != 0.0 || lag != 0.0) && shift != 0.0 {
         return Err(GenError::Invalid(BOTH.into()));
     }
@@ -63,7 +68,12 @@ mod tests {
     use super::*;
 
     fn rotary(name: &str) -> AxisLimits {
-        AxisLimits { name: name.into(), rotary: true, axis: Some([1.0, 0.0, 0.0]), ..AxisLimits::default() }
+        AxisLimits {
+            name: name.into(),
+            rotary: true,
+            axis: Some([1.0, 0.0, 0.0]),
+            ..AxisLimits::default()
+        }
     }
 
     fn refusal(r: Result<bool, GenError>) -> String {
@@ -79,7 +89,10 @@ mod tests {
         for (lead, lag) in [(5.0, 0.0), (0.0, -3.0), (2.0, 2.0)] {
             for m in [None, Some(&five)] {
                 let msg = refusal(gate(lead, lag, 1.0, m));
-                assert!(msg.contains("lead/side tilt and shift both set; pick one"), "{msg}");
+                assert!(
+                    msg.contains("lead/side tilt and shift both set; pick one"),
+                    "{msg}"
+                );
             }
         }
     }
@@ -98,14 +111,26 @@ mod tests {
     #[test]
     fn a_one_rotary_machine_leans_about_its_rotary_and_refuses_a_lag() {
         let four = ("Tormach 770MX".to_owned(), vec![rotary("A")]);
-        assert_eq!(gate(10.0, 0.0, 0.0, Some(&four)).ok(), Some(true), "the lead turns about A");
+        assert_eq!(
+            gate(10.0, 0.0, 0.0, Some(&four)).ok(),
+            Some(true),
+            "the lead turns about A"
+        );
         assert_eq!(gate(0.0, 0.0, 1.0, Some(&four)).ok(), Some(true));
         for (lead, lag) in [(0.0, 4.0), (5.0, 4.0)] {
             let msg = refusal(gate(lead, lag, 0.0, Some(&four)));
-            assert!(msg.contains("Tormach 770MX has one rotary (A)") && msg.contains("side tilt angle of 4.000"), "{msg}");
+            assert!(
+                msg.contains("Tormach 770MX has one rotary (A)")
+                    && msg.contains("side tilt angle of 4.000"),
+                "{msg}"
+            );
         }
         let five = ("5-axis".to_owned(), vec![rotary("A"), rotary("C")]);
-        assert_eq!(gate(10.0, 4.0, 0.0, Some(&five)).ok(), Some(false), "the free lean");
+        assert_eq!(
+            gate(10.0, 4.0, 0.0, Some(&five)).ok(),
+            Some(false),
+            "the free lean"
+        );
     }
 
     #[test]
@@ -113,8 +138,16 @@ mod tests {
         let turn = ("Mill-turn".to_owned(), vec![rotary("C")]);
         for (lead, lag) in [(10.0, 0.0), (0.0, 4.0), (-2.0, 1.0)] {
             let msg = refusal(gate(lead, lag, 0.0, Some(&turn)));
-            assert!(msg.contains("Mill-turn's one rotary is the spindle's C") && msg.contains("its C stamp holds the live tool on its radial station"), "{msg}");
+            assert!(
+                msg.contains("Mill-turn's one rotary is the spindle's C")
+                    && msg.contains("its C stamp holds the live tool on its radial station"),
+                "{msg}"
+            );
         }
-        assert_eq!(gate(0.0, 0.0, 0.0, Some(&turn)).ok(), Some(true), "no lean: nothing to refuse");
+        assert_eq!(
+            gate(0.0, 0.0, 0.0, Some(&turn)).ok(),
+            Some(true),
+            "no lean: nothing to refuse"
+        );
     }
 }

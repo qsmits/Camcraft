@@ -326,12 +326,18 @@ pub struct ThreadInsertDto {
 
 impl From<crate::operation::ThreadInsert> for ThreadInsertDto {
     fn from(i: crate::operation::ThreadInsert) -> Self {
-        Self { nominal_diameter: i.nominal_diameter, pitch: i.pitch }
+        Self {
+            nominal_diameter: i.nominal_diameter,
+            pitch: i.pitch,
+        }
     }
 }
 
 impl From<ThreadInsertDto> for crate::operation::ThreadInsert {
     fn from(i: ThreadInsertDto) -> Self {
-        Self { nominal_diameter: i.nominal_diameter, pitch: i.pitch }
+        Self {
+            nominal_diameter: i.nominal_diameter,
+            pitch: i.pitch,
+        }
     }
 }

@@ -2,14 +2,18 @@
 //! Provenance: the turning suites' original parting, crown and piloted-bore fixtures.
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::commands::{CreateOperation, EditOperationParams, GenerateOperation, History, SelectPost};
+use camcraft_app::commands::{
+    CreateOperation, EditOperationParams, GenerateOperation, History, SelectPost,
+};
 use camcraft_app::geometry::Point3;
 use camcraft_app::operation::{OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::path_picks::{PathPick, PickRole};
 use camcraft_app::schema::PostRef;
 use flecs_ecs::prelude::World;
 
-use crate::common::bore::{bore_params, bore_world, cache, pilot, pilot_of, rho, set_orientation, status};
+use crate::common::bore::{
+    bore_params, bore_world, cache, pilot, pilot_of, rho, set_orientation, status,
+};
 use crate::turning_blade::{blade_world, part_params};
 use crate::turning_form::{form_params, form_world};
 
@@ -45,12 +49,16 @@ fn fixture(ty: OpType) -> (World, History, OpParams, &'static str) {
 fn create(w: &World, h: &mut History, params: OpParams, tool: &str) {
     h.execute(
         w,
-        CreateOperation::new(w, "Op", tool, SrcRef::Entity("bar".into()), params).expect("create operation"),
+        CreateOperation::new(w, "Op", tool, SrcRef::Entity("bar".into()), params)
+            .expect("create operation"),
     );
 }
 
 fn generate(w: &World, h: &mut History) -> Vec<Move> {
-    h.execute(w, GenerateOperation::new(w, "Op").expect("generate operation"));
+    h.execute(
+        w,
+        GenerateOperation::new(w, "Op").expect("generate operation"),
+    );
     let cached = cache(w, "Op").expect("cached path");
     assert_eq!(status(w, "Op"), OpStatus::Ok, "{:?}", cached.warnings);
     assert!(cached.path.is_chained());
@@ -112,7 +120,11 @@ fn final_turning_picks_hold_exact_feed_endpoints_and_undo_restores_the_path() {
             "{ty:?}: all original passes and the exit"
         );
         for (a, b) in picked.iter().zip(native) {
-            assert_eq!((a.to, a.feed), (b.to, b.feed), "{ty:?}: native depths and feeds");
+            assert_eq!(
+                (a.to, a.feed),
+                (b.to, b.feed),
+                "{ty:?}: native depths and feeds"
+            );
         }
         if ty == OpType::BoringTurning {
             assert_eq!(path.first(), plain.first(), "centred axial entry");
@@ -122,7 +134,10 @@ fn final_turning_picks_hold_exact_feed_endpoints_and_undo_restores_the_path() {
         let op = camcraft_app::model::find_by_name(&w, "Op").unwrap();
         let restored = camcraft_app::model::operation_of(&w, &op).unwrap();
         assert_eq!(
-            camcraft_app::operation::generate(&w, &restored, "Op").unwrap().0.moves,
+            camcraft_app::operation::generate(&w, &restored, "Op")
+                .unwrap()
+                .0
+                .moves,
             plain
         );
         assert!(h.redo(&w) && h.redo(&w), "redo the edit and generate");
@@ -136,7 +151,9 @@ fn refusal(w: &World, label: &str, role: PickRole, reason: &str) {
         .expect("unsafe pick must fail generation")
         .to_string();
     assert!(
-        why.contains(label) && why.contains(&format!("{} point", role.word())) && why.contains(reason),
+        why.contains(label)
+            && why.contains(&format!("{} point", role.word()))
+            && why.contains(reason),
         "{why}"
     );
 }
@@ -149,7 +166,11 @@ fn final_turning_picks_refuse_an_axial_shift_or_wrong_radius_by_kind_and_role() 
         let (a, b) = endpoints(ty, &generate(&w, &mut h));
         for (role, endpoint) in [(PickRole::Start, a), (PickRole::Exit, b)] {
             let z = endpoint.z.unwrap();
-            let wrong_r = if ty == OpType::BoringTurning { 4.0 } else { 3.0 };
+            let wrong_r = if ty == OpType::BoringTurning {
+                4.0
+            } else {
+                3.0
+            };
             let mut off_plane = endpoint;
             off_plane.xy.y = 0.2;
             for (bad, reason) in [
@@ -253,7 +274,8 @@ fn part_picks_keep_the_flank_and_back_stock_on_either_piece() {
         edit(&w, &mut h, &p, Some(start), Some(exit));
         let path = generate(&w, &mut h);
         assert!(
-            path.iter().any(|m| m.kind == MoveKind::Feed && rho(m.to) < 1e-8),
+            path.iter()
+                .any(|m| m.kind == MoveKind::Feed && rho(m.to) < 1e-8),
             "the blade still severs the bar"
         );
         assert!(
@@ -274,7 +296,11 @@ fn blade_and_crown_flank_hits_block_generation_and_live_posting() {
         let first = plain.iter().find(|m| m.kind == MoveKind::Feed).unwrap();
         // The actual radial direction of this kerf, as emitted by its kernel.
         let r = rho(first.from);
-        let centre = Point3::new(39.0 * first.from.x / r, 39.0 * first.from.y / r, first.from.z - 1.0);
+        let centre = Point3::new(
+            39.0 * first.from.x / r,
+            39.0 * first.from.y / r,
+            first.from.z - 1.0,
+        );
         let d = Point3::new(0.15, 0.15, 0.1);
         let dir = tempfile::tempdir().unwrap();
         let bad = pick(first.to.z, 40.0);
@@ -322,7 +348,8 @@ fn exterior_picks_change_station_in_air_and_keep_the_native_kerf_or_valley() {
         let path = generate(&w, &mut h);
         for rapid in path.iter().filter(|m| m.kind == MoveKind::Rapid) {
             assert!(
-                (rho(rapid.to) - rho(rapid.from)).abs() < 1e-8 || (rapid.to.z - rapid.from.z).abs() < 1e-8,
+                (rho(rapid.to) - rho(rapid.from)).abs() < 1e-8
+                    || (rapid.to.z - rapid.from.z).abs() < 1e-8,
                 "{ty:?}: each rapid moves on one axis"
             );
         }

@@ -9,17 +9,17 @@
 //! Gate map: covers app::mcp (background, serve), app::script::api (generate_targets), app::script::generate.
 
 use camcraft_app::mcp::{self, Server};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
-#[path = "background_generate/regenerate_all.rs"]
-mod regenerate_all;
 #[path = "background_deleted.rs"]
 mod background_deleted;
 #[path = "background_target.rs"]
 mod background_target;
+#[path = "background_generate/regenerate_all.rs"]
+mod regenerate_all;
 // #6374 S4: the thread note on the rows of a background generate.
 #[path = "background_threads.rs"]
 mod background_threads;
@@ -60,7 +60,9 @@ impl Write for Lines {
         self.pending.extend_from_slice(data);
         while let Some(i) = self.pending.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = self.pending.drain(..=i).collect();
-            let _ = self.tx.send(String::from_utf8_lossy(&line).trim().to_owned());
+            let _ = self
+                .tx
+                .send(String::from_utf8_lossy(&line).trim().to_owned());
         }
         Ok(data.len())
     }
@@ -86,16 +88,38 @@ impl Session {
         let thread = std::thread::spawn(move || {
             // The world is not Send: the session is built on its own thread.
             let mut server = Server::new();
-            gate_tx.send(server.hold_generations()).expect("gate handed over");
-            let input = BufReader::new(Pipe { rx: in_rx, buf: Vec::new(), pos: 0 });
-            mcp::serve_with(server, input, Lines { tx: out_tx, pending: Vec::new() })
+            gate_tx
+                .send(server.hold_generations())
+                .expect("gate handed over");
+            let input = BufReader::new(Pipe {
+                rx: in_rx,
+                buf: Vec::new(),
+                pos: 0,
+            });
+            mcp::serve_with(
+                server,
+                input,
+                Lines {
+                    tx: out_tx,
+                    pending: Vec::new(),
+                },
+            )
         });
         let gate = gate_rx.recv().expect("the session starts");
-        Self { input: Some(in_tx), output: out_rx, gate, thread: Some(thread) }
+        Self {
+            input: Some(in_tx),
+            output: out_rx,
+            gate,
+            thread: Some(thread),
+        }
     }
 
     fn send(&self, msg: &Value) {
-        self.input.as_ref().expect("input open").send(format!("{msg}\n").into_bytes()).expect("session alive");
+        self.input
+            .as_ref()
+            .expect("input open")
+            .send(format!("{msg}\n").into_bytes())
+            .expect("session alive");
     }
 
     fn call(&self, id: i64, name: &str, args: Value) {
@@ -103,7 +127,10 @@ impl Session {
     }
 
     fn next(&self) -> Value {
-        let line = self.output.recv_timeout(Duration::from_secs(120)).expect("an answer within 120 s");
+        let line = self
+            .output
+            .recv_timeout(Duration::from_secs(120))
+            .expect("an answer within 120 s");
         serde_json::from_str(&line).expect("one JSON object per line")
     }
 
@@ -127,20 +154,34 @@ impl Session {
         self.gate = mpsc::channel::<()>().0;
         let thread = self.thread.take().expect("thread");
         thread.join().expect("the session thread").expect("serve");
-        self.output.try_iter().map(|l| serde_json::from_str(&l).expect("JSON")).collect()
+        self.output
+            .try_iter()
+            .map(|l| serde_json::from_str(&l).expect("JSON"))
+            .collect()
     }
 }
 
 fn status_of_first(s: &Session, id: i64) -> String {
     let job = s.ok(id, "get_job", json!({}));
-    job["operations"][0]["status"].as_str().expect("status").to_owned()
+    job["operations"][0]["status"]
+        .as_str()
+        .expect("status")
+        .to_owned()
 }
 
 fn one_face() -> Session {
     let s = Session::start();
-    s.ok(1, "set_stock", json!({ "box": { "dx": 20.0, "dy": 20.0, "dz": 10.0 } }));
+    s.ok(
+        1,
+        "set_stock",
+        json!({ "box": { "dx": 20.0, "dy": 20.0, "dz": 10.0 } }),
+    );
     s.ok(2, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    s.ok(3, "add_operation", json!({ "kind": "Face", "name": "First", "tool": "EM-0400-2FL" }));
+    s.ok(
+        3,
+        "add_operation",
+        json!({ "kind": "Face", "name": "First", "tool": "EM-0400-2FL" }),
+    );
     s
 }
 
@@ -150,22 +191,37 @@ fn one_face() -> Session {
 fn a_read_and_a_save_answer_while_a_generate_runs() {
     let s = one_face();
     s.call(10, "generate", json!({ "name": "First" }));
-    assert_eq!(status_of_first(&s, 11), "never", "the held generate has not landed");
+    assert_eq!(
+        status_of_first(&s, 11),
+        "never",
+        "the held generate has not landed"
+    );
     let dir = std::env::temp_dir().join(format!("camcraft-mcp-bg-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("held.camproj");
-    s.ok(12, "save_project", json!({ "path": path.display().to_string(), "overwrite": true }));
+    s.ok(
+        12,
+        "save_project",
+        json!({ "path": path.display().to_string(), "overwrite": true }),
+    );
     s.call(13, "generate", json!({}));
     let busy = s.next();
     assert_eq!(busy["id"], json!(13), "{busy}");
     assert_eq!(busy["result"]["isError"], json!(true), "{busy}");
     let text = busy["result"]["content"][0]["text"].as_str().expect("text");
-    assert!(text.contains("another generate is running (First)"), "{text}");
+    assert!(
+        text.contains("another generate is running (First)"),
+        "{text}"
+    );
     s.release();
     let done = s.next();
     assert_eq!(done["id"], json!(10), "{done}");
     assert_eq!(done["result"]["isError"], json!(false), "{done}");
-    assert_eq!(done["result"]["structuredContent"]["generated"][0]["key"], json!("First"), "{done}");
+    assert_eq!(
+        done["result"]["structuredContent"]["generated"][0]["key"],
+        json!("First"),
+        "{done}"
+    );
     assert_eq!(status_of_first(&s, 14), "ok");
     s.finish();
     let _ = std::fs::remove_dir_all(&dir);
@@ -190,12 +246,18 @@ fn a_cancelled_generate_gets_no_answer_and_lands_nothing() {
         if reply["result"]["isError"] == json!(false) {
             break reply["result"]["structuredContent"].clone();
         }
-        assert!(std::time::Instant::now() < deadline, "cancelled worker did not release its slot");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "cancelled worker did not release its slot"
+        );
         std::thread::yield_now();
     };
     assert_eq!(again["generated"][0]["key"], json!("First"));
     let rest = s.finish();
-    assert!(rest.iter().all(|r| r["id"] != json!(10)), "a cancelled request gets no answer: {rest:?}");
+    assert!(
+        rest.iter().all(|r| r["id"] != json!(10)),
+        "a cancelled request gets no answer: {rest:?}"
+    );
 }
 
 /// A result whose operation was edited while it ran is discarded by
@@ -204,14 +266,25 @@ fn a_cancelled_generate_gets_no_answer_and_lands_nothing() {
 fn a_generate_whose_operation_changed_meanwhile_is_discarded() {
     let s = one_face();
     s.call(10, "generate", json!({ "name": "First" }));
-    s.ok(11, "edit_operation", json!({ "name": "First", "params": { "stepover": 2.0 } }));
+    s.ok(
+        11,
+        "edit_operation",
+        json!({ "name": "First", "params": { "stepover": 2.0 } }),
+    );
     s.release();
     let done = s.next();
     assert_eq!(done["id"], json!(10), "{done}");
     assert_eq!(done["result"]["isError"], json!(true), "{done}");
     let text = done["result"]["content"][0]["text"].as_str().expect("text");
-    assert!(text.contains("First") && text.contains("changed while it generated"), "{text}");
-    assert_eq!(status_of_first(&s, 12), "never", "the discarded path did not land");
+    assert!(
+        text.contains("First") && text.contains("changed while it generated"),
+        "{text}"
+    );
+    assert_eq!(
+        status_of_first(&s, 12),
+        "never",
+        "the discarded path did not land"
+    );
     s.finish();
 }
 
@@ -233,10 +306,12 @@ fn cancelled_workers_keep_the_worker_budget_until_they_finish() {
             "retry started another held worker: {busy}"
         );
         assert_eq!(busy["result"]["isError"], json!(true), "{busy}");
-        assert!(busy["result"]["content"][0]["text"]
-            .as_str()
-            .expect("text")
-            .contains("another generate is running (First)"));
+        assert!(
+            busy["result"]["content"][0]["text"]
+                .as_str()
+                .expect("text")
+                .contains("another generate is running (First)")
+        );
         assert_eq!(s.next()["id"], json!(100 + id));
         s.send(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": id } }));
     }
@@ -264,13 +339,19 @@ fn a_null_name_uses_the_background_lane_and_busy_guard() {
     // The synchronous handler accepts every non-null id. Each accepted form
     // must therefore use the background busy guard too.
     for id in [json!(true), json!({ "key": 1 }), json!([1, 2])] {
-        s.send(&json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+        s.send(
+            &json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
             "name": "generate", "arguments": { "name": null }
-        } }));
+        } }),
+        );
         s.call(13, "get_job", json!({}));
         let busy = s.next();
         assert_eq!(busy["id"], id, "{busy}");
-        assert_eq!(busy["result"]["isError"], json!(true), "accepted id bypassed the busy guard: {busy}");
+        assert_eq!(
+            busy["result"]["isError"],
+            json!(true),
+            "accepted id bypassed the busy guard: {busy}"
+        );
         assert_eq!(s.next()["id"], json!(13));
     }
     s.release();
@@ -285,18 +366,28 @@ fn a_null_name_uses_the_background_lane_and_busy_guard() {
 #[test]
 fn a_deleted_queued_operation_is_skipped() {
     let s = one_face();
-    s.ok(4, "add_operation", json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }));
+    s.ok(
+        4,
+        "add_operation",
+        json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }),
+    );
     s.call(10, "generate", json!({}));
     s.ok(11, "delete_operation", json!({ "name": "Second" }));
     s.release();
     let done = s.next();
     assert_eq!(done["id"], json!(10), "{done}");
     assert_eq!(done["result"]["isError"], json!(false), "{done}");
-    let generated = done["result"]["structuredContent"]["generated"].as_array().expect("generated operations");
+    let generated = done["result"]["structuredContent"]["generated"]
+        .as_array()
+        .expect("generated operations");
     assert_eq!(generated.len(), 1, "{done}");
     assert_eq!(generated[0]["key"], json!("First"), "{done}");
     let job = s.ok(12, "get_job", json!({}));
-    assert_eq!(job["operations"].as_array().expect("operations").len(), 1, "{job}");
+    assert_eq!(
+        job["operations"].as_array().expect("operations").len(),
+        1,
+        "{job}"
+    );
     assert_eq!(status_of_first(&s, 13), "ok");
     s.finish();
 }
@@ -305,18 +396,28 @@ fn a_deleted_queued_operation_is_skipped() {
 #[test]
 fn an_undone_queued_add_is_skipped() {
     let s = one_face();
-    s.ok(4, "add_operation", json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }));
+    s.ok(
+        4,
+        "add_operation",
+        json!({ "kind": "Face", "name": "Second", "tool": "EM-0400-2FL" }),
+    );
     s.call(10, "generate", json!({}));
     s.ok(11, "undo", json!({}));
     s.release();
     let done = s.next();
     assert_eq!(done["id"], json!(10), "{done}");
     assert_eq!(done["result"]["isError"], json!(false), "{done}");
-    let generated = done["result"]["structuredContent"]["generated"].as_array().expect("generated operations");
+    let generated = done["result"]["structuredContent"]["generated"]
+        .as_array()
+        .expect("generated operations");
     assert_eq!(generated.len(), 1, "{done}");
     assert_eq!(generated[0]["key"], json!("First"), "{done}");
     let job = s.ok(12, "get_job", json!({}));
-    assert_eq!(job["operations"].as_array().expect("operations").len(), 1, "{job}");
+    assert_eq!(
+        job["operations"].as_array().expect("operations").len(),
+        1,
+        "{job}"
+    );
     assert_eq!(status_of_first(&s, 13), "ok");
     s.finish();
 }
@@ -325,7 +426,11 @@ fn an_undone_queued_add_is_skipped() {
 /// 2D Pocket named `Wide` on the 10 mm tool, which refuses at generate
 /// (the fixture of pocket_tool_fit.rs).
 fn wide_pocket(s: &Session) {
-    s.ok(1, "set_stock", json!({ "box": { "dx": 8.0, "dy": 8.0, "dz": 10.0 } }));
+    s.ok(
+        1,
+        "set_stock",
+        json!({ "box": { "dx": 8.0, "dy": 8.0, "dz": 10.0 } }),
+    );
     s.ok(2, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
     s.ok(3, "add_tool", json!({ "catalog": "EM-1000-4FL" }));
     s.ok(4, "add_operation", json!({ "kind": "Pocket", "name": "Wide", "tool": "EM-1000-4FL", "params": {
@@ -335,7 +440,10 @@ fn wide_pocket(s: &Session) {
 
 fn error_text(done: &Value) -> String {
     assert_eq!(done["result"]["isError"], json!(true), "{done}");
-    done["result"]["content"][0]["text"].as_str().expect("text").to_owned()
+    done["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text")
+        .to_owned()
 }
 
 /// #6127: on the stdio lane too, a refused operation does not stop the
@@ -344,7 +452,11 @@ fn error_text(done: &Value) -> String {
 fn a_refused_operation_does_not_stop_the_queue() {
     let s = Session::start();
     wide_pocket(&s);
-    s.ok(5, "add_operation", json!({ "kind": "Face", "name": "After", "tool": "EM-0400-2FL" }));
+    s.ok(
+        5,
+        "add_operation",
+        json!({ "kind": "Face", "name": "After", "tool": "EM-0400-2FL" }),
+    );
     s.call(10, "generate", json!({}));
     // One release for each worker that the queue can start.
     s.release();
@@ -375,7 +487,10 @@ fn a_lone_refusal_keeps_todays_text_on_the_background_lane() {
     s.finish();
 
     let mut c = super::Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 8.0, "dy": 8.0, "dz": 10.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 8.0, "dy": 8.0, "dz": 10.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
     c.ok("add_operation", json!({ "kind": "Pocket", "name": "Wide", "tool": "EM-1000-4FL", "params": {

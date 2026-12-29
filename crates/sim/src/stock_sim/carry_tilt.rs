@@ -50,12 +50,11 @@ use super::carry::Body;
 use super::carry_exact::{Frame, READ_BUDGET};
 use super::carry_history::{RAY_SPENT, SLANTED_MESH};
 use super::dexel::Dexel;
-use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
+use super::kernel::{MAX_CELLS_PER_AXIS, cells_across};
 use crate::geometry::Point3;
 
 /// The field arm's refusal of a tilted turn (the module law).
-pub const FIELD_TILT_CARRY_REFUSAL: &str =
-    "the field engine does not carry machined stock through a tilted turn yet - the column engine carries it";
+pub const FIELD_TILT_CARRY_REFUSAL: &str = "the field engine does not carry machined stock through a tilted turn yet - the column engine carries it";
 
 /// How far a rotation's rows may sit from orthonormal and still be rigid.
 const RIGID_EPS: f64 = 1e-9;
@@ -87,8 +86,19 @@ impl TiltTurn {
             }
         }
         let (a, b) = (r[1], r[2]);
-        if dot(r[0], [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]) < 0.0 {
-            return Err("the transform between the setups mirrors the part - no rigid re-clamp does that".into());
+        if dot(
+            r[0],
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ],
+        ) < 0.0
+        {
+            return Err(
+                "the transform between the setups mirrors the part - no rigid re-clamp does that"
+                    .into(),
+            );
         }
         Ok(TiltTurn { r, t })
     }
@@ -96,7 +106,8 @@ impl TiltTurn {
     /// Map a point.
     #[must_use]
     pub fn apply(&self, p: Point3) -> Point3 {
-        let at = |i: usize| self.r[i][0] * p.x + self.r[i][1] * p.y + self.r[i][2] * p.z + self.t[i];
+        let at =
+            |i: usize| self.r[i][0] * p.x + self.r[i][1] * p.y + self.r[i][2] * p.z + self.t[i];
         Point3::new(at(0), at(1), at(2))
     }
 }
@@ -143,7 +154,10 @@ impl Body {
         }
         let any = lo[2].is_finite();
         if !any {
-            (lo, hi) = ([d.x0, d.y0, 0.0], [d.x0 + d.nx as f64 * c, d.y0 + d.ny as f64 * c, 0.0]);
+            (lo, hi) = (
+                [d.x0, d.y0, 0.0],
+                [d.x0 + d.nx as f64 * c, d.y0 + d.ny as f64 * c, 0.0],
+            );
         }
         // The new lattice over the turned box, centred on it as the exact
         // read's is.
@@ -175,7 +189,10 @@ impl Body {
             // ponytail: one walk per new column, columns x cells crossed; a
             // budget like the exact read's if a big tilt is ever slow.
             for j in 0..nx * ny {
-                let (x, y) = (x0 + ((j % nx) as f64 + 0.5) * c, y0 + ((j / nx) as f64 + 0.5) * c);
+                let (x, y) = (
+                    x0 + ((j % nx) as f64 + 0.5) * c,
+                    y0 + ((j / nx) as f64 + 0.5) * c,
+                );
                 // The new column's centre line, back in the old frame.
                 let v = [x - t[0], y - t[1], -t[2]];
                 let a = [0, 1, 2].map(|i| r[0][i] * v[0] + r[1][i] * v[1] + r[2][i] * v[2]);
@@ -185,9 +202,17 @@ impl Body {
                 }
             }
         }
-        let stock_z = top.iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+        let stock_z = top
+            .iter()
+            .copied()
+            .filter(|z| z.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
-        Body::from_parts(Dexel::from_grid(x0, y0, c, nx, ny, stock_z, top), floor, false)
+        Body::from_parts(
+            Dexel::from_grid(x0, y0, c, nx, ny, stock_z, top),
+            floor,
+            false,
+        )
     }
 
     /// Each column's prism reaching its eight neighbours' (the module
@@ -204,7 +229,10 @@ impl Body {
                 for (u, v) in (j - 1..=j + 1).flat_map(|v| (i - 1..=i + 1).map(move |u| (u, v))) {
                     let n = (u + v * nx) as usize;
                     if (0..nx).contains(&u) && (0..ny).contains(&v) && !self.empty_at(n) {
-                        span = (span.0.min(self.floor_at(n) - pad), span.1.max(d.top_at(n) + pad));
+                        span = (
+                            span.0.min(self.floor_at(n) - pad),
+                            span.1.max(d.top_at(n) + pad),
+                        );
                     }
                 }
                 span
@@ -215,12 +243,25 @@ impl Body {
     /// The first and last material the line `a + s dir` meets in the
     /// prisms `spans` (floor, top per column), walking the cells its plan
     /// crosses in order; material stands between the heights `z`.
-    fn walk(&self, a: [f64; 3], dir: [f64; 3], z: (f64, f64), spans: &[(f64, f64)]) -> Option<(f64, f64)> {
+    fn walk(
+        &self,
+        a: [f64; 3],
+        dir: [f64; 3],
+        z: (f64, f64),
+        spans: &[(f64, f64)],
+    ) -> Option<(f64, f64)> {
         let d = &self.dex;
         let (c, n, g) = (d.cell, [d.nx, d.ny], [d.x0, d.y0]);
         // The stretch of the line over the lattice and between the heights.
         let (mut s, mut end) = (f64::NEG_INFINITY, f64::INFINITY);
-        for (i, (lo, hi)) in [(g[0], g[0] + n[0] as f64 * c), (g[1], g[1] + n[1] as f64 * c), z].into_iter().enumerate() {
+        for (i, (lo, hi)) in [
+            (g[0], g[0] + n[0] as f64 * c),
+            (g[1], g[1] + n[1] as f64 * c),
+            z,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if dir[i] == 0.0 {
                 if a[i] < lo || a[i] > hi {
                     return None;
@@ -234,7 +275,8 @@ impl Body {
         if s > end || s.is_nan() || end.is_nan() {
             return None;
         }
-        let mut cell = [0, 1].map(|i| (((a[i] + s * dir[i] - g[i]) / c).floor().max(0.0) as usize).min(n[i] - 1));
+        let mut cell = [0, 1]
+            .map(|i| (((a[i] + s * dir[i] - g[i]) / c).floor().max(0.0) as usize).min(n[i] - 1));
         let (mut first, mut last) = (f64::INFINITY, f64::NEG_INFINITY);
         loop {
             // Where the line leaves this cell, across each axis.
@@ -248,7 +290,11 @@ impl Body {
             let (f, t) = spans[k];
             if f <= t {
                 let (u, w) = if dir[2] == 0.0 {
-                    if f <= a[2] && a[2] <= t { (s, e) } else { (f64::INFINITY, f64::NEG_INFINITY) }
+                    if f <= a[2] && a[2] <= t {
+                        (s, e)
+                    } else {
+                        (f64::INFINITY, f64::NEG_INFINITY)
+                    }
                 } else {
                     let (p, q) = ((f - a[2]) / dir[2], (t - a[2]) / dir[2]);
                     (s.max(p.min(q)), e.min(p.max(q)))
@@ -281,9 +327,6 @@ impl Body {
 }
 
 #[cfg(test)]
-#[path = "carry_tilt_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "carry_tilt_hull_tests.rs"]
 mod hull_tests;
 #[cfg(test)]
@@ -292,3 +335,6 @@ mod index_tests;
 #[cfg(test)]
 #[path = "carry_tilt_round_tests.rs"]
 mod round_tests;
+#[cfg(test)]
+#[path = "carry_tilt_tests.rs"]
+mod tests;

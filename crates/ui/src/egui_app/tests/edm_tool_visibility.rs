@@ -3,11 +3,11 @@
 //! Provenance: our own structural UI tests over the tool library and tool editor.
 //! Gate map (#2011): covers ui::machine_modes, ui::egui_app::tool_library_dialog, ui::egui_app::tool_settings.
 
+use super::tool_library_editor::{draft, library_window, open_types};
+use super::*;
 use camcraft_app::machine::{Kind as MachineKind, parse_mch};
 use camcraft_app::model;
 use camcraft_app::tools::ToolKind;
-use super::tool_library_editor::{draft, library_window, open_types};
-use super::*;
 
 const SINKER_MCH: &str = r#"{
   "general": { "model": "SYNTH SINKER", "vendor": "Camcraft", "kind": "sinker_edm" },
@@ -58,7 +58,6 @@ fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offe
         "Wire EDM is selectable, so the wire catalog entry must be visible"
     );
 
-
     super::tool_library_editor::click_window_button(&mut h, "New tool…");
     h.run_steps(3);
     open_types(&mut h);
@@ -77,9 +76,21 @@ fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offe
     h.get_by_label("EDM wire").click_accesskit();
     h.run_steps(3);
     assert_eq!(draft(&mut h).tool_kind(), ToolKind::Wire);
-    assert!(library_window(&h).query_all_by_label("Wire diameter").next().is_some(), "Wire diameter label shown");
-    assert!(library_window(&h).query_by_label("Spindle rpm").is_none(), "wire has no spindle rpm");
-    assert!(library_window(&h).query_by_label("Corner radius").is_none(), "wire has no corner radius");
+    assert!(
+        library_window(&h)
+            .query_all_by_label("Wire diameter")
+            .next()
+            .is_some(),
+        "Wire diameter label shown"
+    );
+    assert!(
+        library_window(&h).query_by_label("Spindle rpm").is_none(),
+        "wire has no spindle rpm"
+    );
+    assert!(
+        library_window(&h).query_by_label("Corner radius").is_none(),
+        "wire has no corner radius"
+    );
     draft(&mut h).name = "ShopWire025".into();
     h.run_steps(2);
     h.get_by_label("Add tool").click_accesskit();
@@ -88,7 +99,10 @@ fn sinker_electrode_is_hidden_when_sinker_edm_is_not_selectable_and_wire_is_offe
         .and_then(|e| model::tool_of(&h.state().state.world, &e))
         .expect("wire tool added via UI");
     assert_eq!(saved.kind, ToolKind::Wire);
-    assert_eq!((saved.diameter, saved.rpm, saved.corner_r), (0.25, 0.0, 0.0));
+    assert_eq!(
+        (saved.diameter, saved.rpm, saved.corner_r),
+        (0.25, 0.0, 0.0)
+    );
 }
 
 #[test]
@@ -120,7 +134,10 @@ fn sinker_electrode_is_offered_only_when_sinker_edm_is_selectable_or_mounted() {
     h.state_mut()
         .state
         .pending
-        .push_back(CommandKind::EditMachineApply { path: "sinker.mch".into(), machine: Box::new(m) });
+        .push_back(CommandKind::EditMachineApply {
+            path: "sinker.mch".into(),
+            machine: Box::new(m),
+        });
     h.run_steps(3);
     show_every_kind(&mut h);
     assert!(

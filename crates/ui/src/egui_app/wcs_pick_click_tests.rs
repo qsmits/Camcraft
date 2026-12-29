@@ -8,9 +8,9 @@
 //! `SetWcs`, and stopping the row gives the whole-model click back.
 //! Provenance: our own page law; no vendor material consulted.
 
+use crate::egui_app::test_harness::Harness;
 use egui::Vec2;
 use egui::accesskit::Role as ARole;
-use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::ImportModel;
@@ -26,12 +26,24 @@ use crate::state::{CommandKind, GeoPick, State};
 /// default pick mode.
 fn fresh() -> State {
     let mut state = State::new();
-    let part = ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)));
+    let part = ImportModel::from_mesh(
+        "part",
+        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+    );
     state.history.execute(&state.world, part);
-    state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    state.pending.push_back(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
     state.drain_actions();
     state.viewport_rect = ([0.0, 0.0], [400.0, 400.0]);
-    state.cam = crate::viewport::Camera { target: [10.0, 10.0, 5.0], yaw: 0.3, pitch: 0.5, dist: 90.0, ..Default::default() };
+    state.cam = crate::viewport::Camera {
+        target: [10.0, 10.0, 5.0],
+        yaw: 0.3,
+        pitch: 0.5,
+        dist: 90.0,
+        ..Default::default()
+    };
     state
 }
 
@@ -57,70 +69,129 @@ fn front_top(state: &State) -> ([f64; 3], [f64; 3]) {
 }
 
 fn set_role(h: &mut Harness<'static, State>, role: Role) {
-    let label = match role { Role::Origin => "Pick origin", Role::X => "Pick X axis", Role::Y => "Pick Y axis", Role::Z => "Pick Z axis" };
+    let label = match role {
+        Role::Origin => "Pick origin",
+        Role::X => "Pick X axis",
+        Role::Y => "Pick Y axis",
+        Role::Z => "Pick Z axis",
+    };
     h.get_by_label(label).click();
     h.run();
 }
 
 fn pick_of(state: &State, role: Role) -> Option<FeatureSel> {
     let d = state.wcs_pick.as_ref()?;
-    d.picks.iter().find(|(_, r)| *r == role).map(|(g, _)| g.feature.clone())
+    d.picks
+        .iter()
+        .find(|(_, r)| *r == role)
+        .map(|(g, _)| g.feature.clone())
 }
 
 #[test]
 fn an_armed_row_takes_viewport_picks_from_the_default_model_mode() {
-    let mut h = Harness::builder().with_size(Vec2::new(900.0, 300.0)).build_ui_state(frame, fresh());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(900.0, 300.0))
+        .build_ui_state(frame, fresh());
     h.run();
-    assert_eq!(h.state().geo_pick, GeoPick::Model, "a fresh project picks whole models");
+    assert_eq!(
+        h.state().geo_pick,
+        GeoPick::Model,
+        "a fresh project picks whole models"
+    );
     h.get_by_label("Pick Z axis").click();
     h.run();
     assert!(crate::wcs_pick::collecting(h.state()), "the row is armed");
-    assert_eq!(h.state().geo_pick, GeoPick::Model, "arming keeps the toolbar's mode");
+    assert_eq!(
+        h.state().geo_pick,
+        GeoPick::Model,
+        "arming keeps the toolbar's mode"
+    );
 
     // The hover lights the face the click would take, not the model.
     let top = px(h.state(), [10.0, 10.0, 10.0]);
     h.state_mut().viewport_hot = true;
     interact::update_hover(h.state_mut(), top, false);
     let lit = h.state().hover.as_ref().and_then(|hh| hh.feature.clone());
-    assert!(matches!(lit, Some(FeatureSel::Face(_))), "the hover names the top face: {lit:?}");
+    assert!(
+        matches!(lit, Some(FeatureSel::Face(_))),
+        "the hover names the top face: {lit:?}"
+    );
 
     // Z: the top face (the box's default role).
     interact::pick_at(h.state_mut(), top, Mods::default());
-    assert!(matches!(pick_of(h.state(), Role::Z), Some(FeatureSel::Face(_))), "{}", h.state().status);
-    assert!(h.state().status.contains("picked as Z"), "{}", h.state().status);
+    assert!(
+        matches!(pick_of(h.state(), Role::Z), Some(FeatureSel::Face(_))),
+        "{}",
+        h.state().status
+    );
+    assert!(
+        h.state().status.contains("picked as Z"),
+        "{}",
+        h.state().status
+    );
     // X: the front top edge.
     let (corner, along) = front_top(h.state());
     let mid = [(corner[0] + along[0]) / 2.0, corner[1], 10.0];
     set_role(&mut h, Role::X);
     let at = px(h.state(), mid);
     interact::pick_at(h.state_mut(), at, Mods::default());
-    assert!(matches!(pick_of(h.state(), Role::X), Some(FeatureSel::Chain(_))), "{}", h.state().status);
+    assert!(
+        matches!(pick_of(h.state(), Role::X), Some(FeatureSel::Chain(_))),
+        "{}",
+        h.state().status
+    );
     // Origin: the corner.
     set_role(&mut h, Role::Origin);
     let at = px(h.state(), corner);
     interact::pick_at(h.state_mut(), at, Mods::default());
-    assert!(matches!(pick_of(h.state(), Role::Origin), Some(FeatureSel::Vertex(_))), "{}", h.state().status);
     assert!(
-        !h.state().pending.iter().any(|c| matches!(c.act(), CommandKind::Select(_))),
+        matches!(
+            pick_of(h.state(), Role::Origin),
+            Some(FeatureSel::Vertex(_))
+        ),
+        "{}",
+        h.state().status
+    );
+    assert!(
+        !h.state()
+            .pending
+            .iter()
+            .any(|c| matches!(c.act(), CommandKind::Select(_))),
         "role picks never select the whole model"
     );
     h.run();
-    assert!(h.query_all_by_label_contains("part").next().is_some(), "the rows list feature names");
+    assert!(
+        h.query_all_by_label_contains("part").next().is_some(),
+        "the rows list feature names"
+    );
 
     // Apply places the WCS on the picked corner.
-    h.get_by(|n| n.role() == ARole::Button && n.label().as_deref() == Some("Apply")).click();
+    h.get_by(|n| n.role() == ARole::Button && n.label().as_deref() == Some("Apply"))
+        .click();
     h.run();
     h.run();
-    let e = camcraft_app::setup::wcs_entity(&h.state().world, Some("Setup1")).expect("the WCS is placed");
-    let pos = model::transform_of(&h.state().world, &e).expect("placed").pos;
+    let e = camcraft_app::setup::wcs_entity(&h.state().world, Some("Setup1"))
+        .expect("the WCS is placed");
+    let pos = model::transform_of(&h.state().world, &e)
+        .expect("placed")
+        .pos;
     let pos = [pos.x, pos.y, pos.z];
-    assert!(pos.iter().zip(corner).all(|(a, b)| (a - b).abs() < 1e-9), "on the corner {corner:?}: {pos:?}");
-    assert!(h.state().wcs_pick.is_none(), "a landed alignment ends the draft");
+    assert!(
+        pos.iter().zip(corner).all(|(a, b)| (a - b).abs() < 1e-9),
+        "on the corner {corner:?}: {pos:?}"
+    );
+    assert!(
+        h.state().wcs_pick.is_none(),
+        "a landed alignment ends the draft"
+    );
 
     // Disarmed, a click is a whole-model select again.
     interact::pick_at(h.state_mut(), top, Mods::default());
     assert!(
-        h.state().pending.iter().any(|c| matches!(c, CommandKind::Select(Some(n)) if n == "part")),
+        h.state()
+            .pending
+            .iter()
+            .any(|c| matches!(c, CommandKind::Select(Some(n)) if n == "part")),
         "the previous click behaviour is back: {}",
         h.state().status
     );
@@ -179,9 +250,12 @@ fn each_role_button_routes_viewport_features_to_its_own_row() {
             let at = px(h.state(), point);
             interact::pick_at(h.state_mut(), at, Mods::default());
             assert!(
-                matches!((kind, pick_of(h.state(), role)),
-                    (0, Some(FeatureSel::Face(_))) | (1, Some(FeatureSel::Chain(_))) |
-                    (2, Some(FeatureSel::Vertex(_)))),
+                matches!(
+                    (kind, pick_of(h.state(), role)),
+                    (0, Some(FeatureSel::Face(_)))
+                        | (1, Some(FeatureSel::Chain(_)))
+                        | (2, Some(FeatureSel::Vertex(_)))
+                ),
                 "{label}: {}",
                 h.state().status
             );
@@ -208,7 +282,9 @@ fn each_role_button_routes_viewport_features_to_its_own_row() {
 
 #[test]
 fn parallel_axis_picks_show_the_refusal_and_do_not_move_the_wcs() {
-    let mut h = Harness::builder().with_size(Vec2::new(900.0, 400.0)).build_ui_state(frame, fresh());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(900.0, 400.0))
+        .build_ui_state(frame, fresh());
     h.run();
     for label in ["Pick Z axis", "Pick X axis"] {
         h.get_by_label(label).click();

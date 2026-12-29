@@ -10,7 +10,9 @@
 use super::{OP, cached, pocket_block, pocket_job};
 use camcraft_app::commands::{GenerateOperation, History, SetPostOptions};
 use camcraft_app::document_copy::Staged;
-use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_choice, planner_env_override, set_planner_choice};
+use camcraft_app::operation::planner_choice::{
+    DEBUG_V2_PATHS, planner_choice, planner_env_override, set_planner_choice,
+};
 use camcraft_app::posting::job::{self, Checked, PostRequest};
 use camcraft_app::posting::{self, refusal, verification_gate};
 use camcraft_app::schema::PostOptions;
@@ -30,12 +32,23 @@ fn hold() -> String {
 /// The roughed round pocket, its 2D Contour planned on V2. The roughing
 /// (`Op0`) is a v1 path that alone would post.
 fn v2_job() -> World {
-    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    assert_eq!(
+        planner_env_override(),
+        None,
+        "CAMCRAFT_PLANNER is set: unset it to run this pin"
+    );
     let (world, mut h) = pocket_job(Some(super::TOOL), pocket_block());
     set_planner_choice(&world, true);
-    h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 generates"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, OP).expect("v2 generates"),
+    );
     let path = cached(&world).expect("the V2 path");
-    assert!(path.notes.iter().any(|n| n.contains("experimental")), "a V2 path: {:?}", path.notes);
+    assert!(
+        path.notes.iter().any(|n| n.contains("experimental")),
+        "a V2 path: {:?}",
+        path.notes
+    );
     world
 }
 
@@ -59,7 +72,10 @@ fn assert_no_nc(route: &str, dir: &Path, keep: Option<&Path>) {
         .map(|e| e.expect("entry").path())
         .filter(|p| Some(p.as_path()) != keep)
         .collect();
-    assert!(left.is_empty(), "{route}: a held post writes no NC text: {left:?}");
+    assert!(
+        left.is_empty(),
+        "{route}: a held post writes no NC text: {left:?}"
+    );
 }
 
 /// The window's post job on a world with the switch set. Today (#7480) a
@@ -91,11 +107,25 @@ fn the_window_post_holds_a_v2_path() {
     let world = v2_job();
     let dir = tempfile::tempdir().expect("temp dir");
     let nc = dir.path().join("prog.nc");
-    assert_held("program", &posting::post_mounts(&world, &nc).expect_err("held"));
-    assert_held("program (window)", &refusal::post_mounts(&world, &nc).expect_err("held").reason);
+    assert_held(
+        "program",
+        &posting::post_mounts(&world, &nc).expect_err("held"),
+    );
+    assert_held(
+        "program (window)",
+        &refusal::post_mounts(&world, &nc).expect_err("held").reason,
+    );
     window_job(&world, PostRequest::Program(nc.clone()));
-    assert_held("download", &refusal::post_setup_unwritten(&world).expect_err("held").reason);
-    assert_held("single file", &posting::post_setup(&world, &nc).expect_err("held"));
+    assert_held(
+        "download",
+        &refusal::post_setup_unwritten(&world)
+            .expect_err("held")
+            .reason,
+    );
+    assert_held(
+        "single file",
+        &posting::post_setup(&world, &nc).expect_err("held"),
+    );
     assert_no_nc("window", dir.path(), None);
 }
 
@@ -104,16 +134,41 @@ fn the_window_post_holds_a_v2_path() {
 fn the_post_of_each_operation_and_the_preview_hold_a_v2_path() {
     let world = v2_job();
     let dir = tempfile::tempdir().expect("temp dir");
-    assert_held("each operation", &posting::post_per_op(&world, dir.path(), "prog").expect_err("held"));
-    assert_held("each operation (window)", &refusal::post_per_op(&world, dir.path(), "prog").expect_err("held").reason);
-    window_job(&world, PostRequest::PerOp { dir: dir.path().to_path_buf(), program: "prog".into() });
+    assert_held(
+        "each operation",
+        &posting::post_per_op(&world, dir.path(), "prog").expect_err("held"),
+    );
+    assert_held(
+        "each operation (window)",
+        &refusal::post_per_op(&world, dir.path(), "prog")
+            .expect_err("held")
+            .reason,
+    );
+    window_job(
+        &world,
+        PostRequest::PerOp {
+            dir: dir.path().to_path_buf(),
+            program: "prog".into(),
+        },
+    );
     assert_no_nc("each operation", dir.path(), None);
 
     let cps = posting::resolve_cps_text("Fanuc").expect("Fanuc");
-    let Err(context) = posting::program_context(&world, &cps, None) else { panic!("the preview holds a V2 path") };
+    let Err(context) = posting::program_context(&world, &cps, None) else {
+        panic!("the preview holds a V2 path")
+    };
     assert_held("preview", &context);
-    let req = post_preview::PreviewRequest { cps: &cps, path: None, sample: None, machine: None, options: None };
-    assert_held("preview (MCP)", &post_preview::preview(&world, req).expect_err("held"));
+    let req = post_preview::PreviewRequest {
+        cps: &cps,
+        path: None,
+        sample: None,
+        machine: None,
+        options: None,
+    };
+    assert_held(
+        "preview (MCP)",
+        &post_preview::preview(&world, req).expect_err("held"),
+    );
 }
 
 /// `cam.post` with `post` (`cps: "Fanuc"`, or `null` for the document's
@@ -124,7 +179,11 @@ fn script_post(file: &Path, nc: &Path, post: &str) {
         json!(file.display().to_string()),
         json!(nc.display().to_string()),
     ));
-    assert!(!out.ok, "the script post ({post}) is refused: {:?}", out.result);
+    assert!(
+        !out.ok,
+        "the script post ({post}) is refused: {:?}",
+        out.result
+    );
     assert_held(&format!("script, cps {post}"), &out.errors.join("\n"));
 }
 
@@ -138,15 +197,27 @@ fn the_script_post_holds_a_v2_path() {
     for post in ["\"Fanuc\"", "null"] {
         script_post(&file, &dir.path().join("script.nc"), post);
     }
-    let per_op = PostOptions { per_op: true, ..PostOptions::default() };
-    History::default().execute(&world, SetPostOptions::new(&world, per_op).expect("one file per operation"));
+    let per_op = PostOptions {
+        per_op: true,
+        ..PostOptions::default()
+    };
+    History::default().execute(
+        &world,
+        SetPostOptions::new(&world, per_op).expect("one file per operation"),
+    );
     let each = dir.path().join("each.camproj");
     project::save(&world, &each).expect("save");
     for post in ["\"Fanuc\"", "null"] {
         script_post(&each, &dir.path().join("each.nc"), post);
     }
-    let kept: Vec<_> = std::fs::read_dir(dir.path()).expect("dir").map(|e| e.expect("entry").path()).collect();
-    assert!(kept.iter().all(|p| *p == file || *p == each), "a held post writes no NC text: {kept:?}");
+    let kept: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("dir")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    assert!(
+        kept.iter().all(|p| *p == file || *p == each),
+        "a held post writes no NC text: {kept:?}"
+    );
 }
 
 /// Route 4: the CLI `process` (generate what is stale, post, verify). #8181:
@@ -158,24 +229,51 @@ fn the_cli_generates_a_saved_v2_path_again_under_v1_and_posts_no_v2_path() {
     let (dir, file) = saved(&v2_job(), "cli");
     let nc = dir.path().join("cli.nc");
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_camcraft-cli"))
-        .args(["process", &file.display().to_string(), "--cps", "Fanuc", "-o", &nc.display().to_string()])
+        .args([
+            "process",
+            &file.display().to_string(),
+            "--cps",
+            "Fanuc",
+            "-o",
+            &nc.display().to_string(),
+        ])
         .env_remove("CAMCRAFT_PLANNER")
         .output()
         .expect("the CLI runs");
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
-    assert!(out.status.success(), "the CLI posts the path that it generated under v1: {text}");
-    assert!(!text.contains(&hold()) && nc.is_file(), "a v1 program, not the V2 hold: {text}");
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(
+        out.status.success(),
+        "the CLI posts the path that it generated under v1: {text}"
+    );
+    assert!(
+        !text.contains(&hold()) && nc.is_file(),
+        "a v1 program, not the V2 hold: {text}"
+    );
     let back = camcraft_app::world::new_world();
     project::load(&back, &file).expect("load");
     let e = camcraft_app::model::find_by_name(&back, OP).expect("op");
-    assert_eq!(camcraft_app::operation::status_of(&back, &e), camcraft_app::operation::OpStatus::Stale, "the saved V2 path stays stale under v1");
+    assert_eq!(
+        camcraft_app::operation::status_of(&back, &e),
+        camcraft_app::operation::OpStatus::Stale,
+        "the saved V2 path stays stale under v1"
+    );
 }
 
 fn call(server: &mut mcp::Server, name: &str, args: Value) -> (bool, String) {
     let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
     let reply = server.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
-    (result["isError"] == json!(true), result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+    (
+        result["isError"] == json!(true),
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+    )
 }
 
 /// Route 5: the MCP `post` tool, with and without `between_setups`.
@@ -185,10 +283,18 @@ fn the_mcp_post_holds_a_v2_path() {
     let mut server = mcp::Server::new();
     let init = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } });
     server.handle(&init).expect("initialize");
-    let (refused, text) = call(&mut server, "open_project", json!({ "path": file.to_string_lossy() }));
+    let (refused, text) = call(
+        &mut server,
+        "open_project",
+        json!({ "path": file.to_string_lossy() }),
+    );
     assert!(!refused, "{text}");
     let out = dir.path().join("mcp.nc").to_string_lossy().into_owned();
-    let (refused, text) = call(&mut server, "post", json!({ "output": out, "post": "Fanuc" }));
+    let (refused, text) = call(
+        &mut server,
+        "post",
+        json!({ "output": out, "post": "Fanuc" }),
+    );
     assert!(refused, "the MCP post is refused: {text}");
     assert_held("mcp post", &text);
     for between in ["continue", "file-per-setup"] {
@@ -208,16 +314,39 @@ fn a_v2_path_saved_and_opened_with_the_switch_off_stays_held() {
     let (dir, file) = saved(&v2_job(), "reopen");
     let world = new_world();
     project::load(&world, &file).expect("open");
-    assert!(!planner_choice(&world), "the switch is off in the opened world");
+    assert!(
+        !planner_choice(&world),
+        "the switch is off in the opened world"
+    );
     let path = cached(&world).expect("the saved path");
-    assert!(path.notes.iter().any(|n| n.contains("experimental")), "the saved path is the V2 path: {:?}", path.notes);
-    assert!(verification_gate(&world).contains(&hold()), "{:?}", verification_gate(&world));
+    assert!(
+        path.notes.iter().any(|n| n.contains("experimental")),
+        "the saved path is the V2 path: {:?}",
+        path.notes
+    );
+    assert!(
+        verification_gate(&world).contains(&hold()),
+        "{:?}",
+        verification_gate(&world)
+    );
     let nc = dir.path().join("reopen.nc");
-    assert_held("reopened program", &posting::post_mounts(&world, &nc).expect_err("held"));
-    assert_held("reopened each operation", &posting::post_per_op(&world, dir.path(), "prog").expect_err("held"));
+    assert_held(
+        "reopened program",
+        &posting::post_mounts(&world, &nc).expect_err("held"),
+    );
+    assert_held(
+        "reopened each operation",
+        &posting::post_per_op(&world, dir.path(), "prog").expect_err("held"),
+    );
     // The window's post job copies this world (it never had the switch set).
-    assert_held("reopened program (job)", &checked(&world, PostRequest::Program(nc.clone())));
-    let request = PostRequest::PerOp { dir: dir.path().to_path_buf(), program: "prog".into() };
+    assert_held(
+        "reopened program (job)",
+        &checked(&world, PostRequest::Program(nc.clone())),
+    );
+    let request = PostRequest::PerOp {
+        dir: dir.path().to_path_buf(),
+        program: "prog".into(),
+    };
     assert_held("reopened each operation (job)", &checked(&world, request));
     assert_no_nc("reopened", dir.path(), Some(&file));
 }

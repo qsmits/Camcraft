@@ -147,7 +147,12 @@ fn table_rows(page: &str, heading: &str) -> Vec<Vec<String>> {
     body.lines()
         .filter(|l| l.starts_with('|') && !l.starts_with("|---"))
         .skip(1)
-        .map(|l| l.trim_matches('|').split('|').map(|c| c.trim().to_owned()).collect())
+        .map(|l| {
+            l.trim_matches('|')
+                .split('|')
+                .map(|c| c.trim().to_owned())
+                .collect()
+        })
         .collect()
 }
 
@@ -162,7 +167,10 @@ fn ticked(cell: &str, ext: &str) -> Vec<String> {
 
 fn machine(file: &str) -> serde_json::Value {
     let rel = format!("assets/machines/{file}");
-    assert!(!file.contains('*'), "{file}: name each machine file, a glob can include a wrong one");
+    assert!(
+        !file.contains('*'),
+        "{file}: name each machine file, a glob can include a wrong one"
+    );
     serde_json::from_str(&read(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -175,14 +183,23 @@ const PAGE: &str = "site/content/guide/model-to-machine.md";
 #[test]
 fn model_to_machine_pairs_agree_with_posting_and_machine_files() {
     let rows = table_rows(&read(PAGE), "## Machine and post pairs");
-    let posting = table_rows(&read("site/content/guide/check-and-post/posting.md"), "## Post processors");
+    let posting = table_rows(
+        &read("site/content/guide/check-and-post/posting.md"),
+        "## Post processors",
+    );
     let mut checked = 0;
     for row in &rows {
         assert_eq!(row.len(), 5, "row has not 5 cells: {row:?}");
-        assert!(!row[2].contains('*') && !row[3].contains('*'), "a glob in {row:?}");
+        assert!(
+            !row[2].contains('*') && !row[3].contains('*'),
+            "a glob in {row:?}"
+        );
         let scripts = ticked(&row[3], ".cps");
         for s in &scripts {
-            assert!(root().join("assets/posts").join(s).is_file(), "{s} is not in assets/posts");
+            assert!(
+                root().join("assets/posts").join(s).is_file(),
+                "{s} is not in assets/posts"
+            );
         }
         let listed: String = posting
             .iter()
@@ -227,18 +244,29 @@ fn model_to_machine_kinds_agree_with_machine_files() {
         c => panic!("no machine kind for the row {c:?}"),
     };
     let mut checked = 0;
-    for e in fs::read_dir(root().join("assets/machines")).expect("machines dir").flatten() {
+    for e in fs::read_dir(root().join("assets/machines"))
+        .expect("machines dir")
+        .flatten()
+    {
         let name = e.file_name().to_string_lossy().into_owned();
         if !name.ends_with(".mch") {
             continue;
         }
         let m = machine(&name);
-        let (Some(model), Some(kind)) = (m["general"]["model"].as_str(), m["general"]["kind"].as_str()) else {
+        let (Some(model), Some(kind)) = (
+            m["general"]["model"].as_str(),
+            m["general"]["kind"].as_str(),
+        ) else {
             continue;
         };
         for row in rows.iter().filter(|r| r.len() >= 3) {
             if row[2].to_lowercase().contains(&model.to_lowercase()) {
-                assert_eq!(kind_of(&row[0]), kind, "{name} ({model}) is in the row {:?}", row[0]);
+                assert_eq!(
+                    kind_of(&row[0]),
+                    kind,
+                    "{name} ({model}) is in the row {:?}",
+                    row[0]
+                );
                 checked += 1;
             }
         }
@@ -251,7 +279,16 @@ fn model_to_machine_kinds_agree_with_machine_files() {
 #[test]
 fn model_to_machine_claims_no_moving_machine_in_simulation() {
     let page = read(PAGE).replace('\n', " ").to_lowercase();
-    assert!(!page.contains("moving machine in the simulation"), "no machine simulation ships");
-    assert!(!page.contains("simulates the machine"), "no machine simulation ships");
-    assert!(page.contains("**show work envelope**"), "the page must name Show work envelope");
+    assert!(
+        !page.contains("moving machine in the simulation"),
+        "no machine simulation ships"
+    );
+    assert!(
+        !page.contains("simulates the machine"),
+        "no machine simulation ships"
+    );
+    assert!(
+        page.contains("**show work envelope**"),
+        "the page must name Show work envelope"
+    );
 }

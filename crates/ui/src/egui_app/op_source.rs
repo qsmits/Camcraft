@@ -17,7 +17,10 @@ use camcraft_app::{model, sketch, sketch_model};
 pub(crate) fn source_items(world: &World, setup: Option<&str>, params: &OpParams) -> Vec<String> {
     let mut items = vec!["Stock".to_owned()];
     items.extend(
-        model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e)).map(|(n, _)| n),
+        model::model_entities(world)
+            .into_iter()
+            .filter(|(_, e)| !model::is_fixture(world, e))
+            .map(|(n, _)| n),
     );
     if sketch_model::admits(params) {
         for s in sketch::placed_in(world, setup) {

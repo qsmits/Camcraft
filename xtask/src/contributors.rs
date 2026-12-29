@@ -30,15 +30,16 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<i32, String> {
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    let contributors =
-        std::str::from_utf8(&output.stdout).map_err(|e| format!("invalid gh contributor output: {e}"))?;
+    let contributors = std::str::from_utf8(&output.stdout)
+        .map_err(|e| format!("invalid gh contributor output: {e}"))?;
     update(root, contributors)?;
     println!("Updated {MANIFEST}");
     Ok(0)
 }
 
 pub(crate) fn update(root: &Path, contributors: &str) -> Result<(), String> {
-    let excluded = fs::read_to_string(root.join(EXCLUDE)).map_err(|e| format!("read {EXCLUDE}: {e}"))?;
+    let excluded =
+        fs::read_to_string(root.join(EXCLUDE)).map_err(|e| format!("read {EXCLUDE}: {e}"))?;
     let excluded: BTreeSet<String> = excluded
         .lines()
         .map(str::trim)
@@ -56,8 +57,15 @@ pub(crate) fn update(root: &Path, contributors: &str) -> Result<(), String> {
         if account_type != "User" || key.ends_with("[bot]") {
             continue;
         }
-        if login.is_empty() || !login.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
-            return Err(format!("invalid GitHub login on gh contributor row {}", i + 1));
+        if login.is_empty()
+            || !login
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(format!(
+                "invalid GitHub login on gh contributor row {}",
+                i + 1
+            ));
         }
         if key == "neotech" || excluded.contains(&key) {
             continue;

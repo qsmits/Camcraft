@@ -32,12 +32,14 @@ use crate::recorded;
 post_suite!("sinker-iso.cps");
 
 use camcraft_post::post::cnc::{self, Record};
-use camcraft_post::post::{engine, PostError};
-use serde_json::{json, Value};
+use camcraft_post::post::{PostError, engine};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -50,7 +52,8 @@ fn sinker_cps() -> String {
 
 /// The synthetic fixture dialect (raw `.mch` JSON - the CLI's door).
 fn dialect() -> Value {
-    serde_json::from_str(&read("crates/app/tests/edm/sinker-iso-dialect.mch")).expect("fixture json")
+    serde_json::from_str(&read("crates/app/tests/edm/sinker-iso-dialect.mch"))
+        .expect("fixture json")
 }
 
 /// The recorded burn wrapped as the in-app dump wraps it: commentary,
@@ -63,18 +66,45 @@ fn stream_with(extra: &[(&str, Value)]) -> String {
 fn stream_of(cl_golden: &str, extra: &[(&str, Value)]) -> String {
     let cl = cnc::parse(&read(cl_golden)).expect("the CL golden parses");
     let mut recs = vec![
-        Record::Param { name: "OperationName".into(), value: json!("Burn1") },
-        Record::Param { name: "OperationKind".into(), value: json!("Sinker Burn") },
-        Record::Param { name: "ToolKind".into(), value: json!("sinker electrode") },
-        Record::Param { name: "SpindleSpeed".into(), value: json!(0.0) },
-        Record::Param { name: "WorkOffset".into(), value: json!("G54") },
-        Record::Param { name: "SinkerCondition".into(), value: json!("S1") },
-        Record::Param { name: "ElectrodePickup".into(), value: json!(15.0) },
+        Record::Param {
+            name: "OperationName".into(),
+            value: json!("Burn1"),
+        },
+        Record::Param {
+            name: "OperationKind".into(),
+            value: json!("Sinker Burn"),
+        },
+        Record::Param {
+            name: "ToolKind".into(),
+            value: json!("sinker electrode"),
+        },
+        Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(0.0),
+        },
+        Record::Param {
+            name: "WorkOffset".into(),
+            value: json!("G54"),
+        },
+        Record::Param {
+            name: "SinkerCondition".into(),
+            value: json!("S1"),
+        },
+        Record::Param {
+            name: "ElectrodePickup".into(),
+            value: json!(15.0),
+        },
     ];
     for (n, v) in extra {
-        recs.push(Record::Param { name: (*n).into(), value: v.clone() });
+        recs.push(Record::Param {
+            name: (*n).into(),
+            value: v.clone(),
+        });
     }
-    recs.push(Record::Tool { number: 1, name: "E-10x6".into() });
+    recs.push(Record::Tool {
+        number: 1,
+        name: "E-10x6".into(),
+    });
     recs.push(Record::Section { begin: true });
     recs.extend(cl);
     recs.push(Record::Section { begin: false });
@@ -87,7 +117,8 @@ fn post(mch: &Value, stream: &str) -> engine::PostOutput {
 
 /// [`post`] for a document in `units` (`postOptions.Units`, #902).
 fn post_in(mch: &Value, stream: &str, units: &str) -> engine::PostOutput {
-    engine::run_with(&sinker_cps(), mch, stream, &json!({ "Units": units })).expect("the sinker post runs")
+    engine::run_with(&sinker_cps(), mch, stream, &json!({ "Units": units }))
+        .expect("the sinker post runs")
 }
 
 /// #1382: the program's unit is the document's (#902), never the machine
@@ -100,44 +131,85 @@ fn the_sinker_program_posts_in_the_documents_unit_not_the_machine_files() {
     let mut inch_machine = dialect();
     inch_machine["kinematics"]["default"]["units"]["length"] = json!("inch");
     inch_machine["units"] = json!("inch");
-    for out in [post(&inch_machine, &stream_with(&[])), post_in(&inch_machine, &stream_with(&[]), "mm")] {
+    for out in [
+        post(&inch_machine, &stream_with(&[])),
+        post_in(&inch_machine, &stream_with(&[]), "mm"),
+    ] {
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-        assert_eq!(out.program, golden, "an inch machine file must not make an inch program");
+        assert_eq!(
+            out.program, golden,
+            "an inch machine file must not make an inch program"
+        );
     }
     let mm = post_in(&dialect(), &stream_with(&[]), "mm");
     assert_eq!(mm.program, golden, "Units mm posts what no unit posted");
     let inch = post_in(&dialect(), &stream_with(&[]), "inch");
     assert!(inch.warnings.is_empty(), "{:?}", inch.warnings);
-    let (a, b): (Vec<&str>, Vec<&str>) = (mm.program.lines().collect(), inch.program.lines().collect());
-    assert_eq!(a.len(), b.len(), "mm:\n{}\ninch:\n{}", mm.program, inch.program);
+    let (a, b): (Vec<&str>, Vec<&str>) =
+        (mm.program.lines().collect(), inch.program.lines().collect());
+    assert_eq!(
+        a.len(),
+        b.len(),
+        "mm:\n{}\ninch:\n{}",
+        mm.program,
+        inch.program
+    );
     for (la, lb) in a.iter().zip(&b) {
         if *la == "G21" {
             assert_eq!(*lb, "G20", "the inch code replaces the metric one");
             continue;
         }
-        let (wa, wb): (Vec<&str>, Vec<&str>) = (la.split_whitespace().collect(), lb.split_whitespace().collect());
+        let (wa, wb): (Vec<&str>, Vec<&str>) = (
+            la.split_whitespace().collect(),
+            lb.split_whitespace().collect(),
+        );
         assert_eq!(wa.len(), wb.len(), "`{la}` vs `{lb}`");
         for (x, y) in wa.iter().zip(&wb) {
-            let num = |w: &str| w.get(1..).and_then(|s| s.parse::<f64>().ok()).map(|v| (w.as_bytes()[0], v));
+            let num = |w: &str| {
+                w.get(1..)
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .map(|v| (w.as_bytes()[0], v))
+            };
             match (num(x), num(y)) {
-                (Some((lx, vx)), Some((ly, vy))) if lx == ly && b"XYZHF".contains(&lx) && !la.starts_with('(') => {
+                (Some((lx, vx)), Some((ly, vy)))
+                    if lx == ly && b"XYZHF".contains(&lx) && !la.starts_with('(') =>
+                {
                     let want = vx / 25.4;
-                    assert!((vy - want).abs() <= 0.0005 / 25.4 + 0.00005 + 1e-9, "{x} -> {y} (want {want:.5})");
+                    assert!(
+                        (vy - want).abs() <= 0.0005 / 25.4 + 0.00005 + 1e-9,
+                        "{x} -> {y} (want {want:.5})"
+                    );
                 }
                 _ => assert_eq!(x, y, "`{la}` vs `{lb}`"),
             }
         }
     }
-    assert!(!b.contains(&"G21"), "no metric code in an inch program:\n{}", inch.program);
-    assert!(b.iter().any(|l| l.starts_with("M100 H0.5906")), "the 15 mm pickup in inches:\n{}", inch.program);
+    assert!(
+        !b.contains(&"G21"),
+        "no metric code in an inch program:\n{}",
+        inch.program
+    );
+    assert!(
+        b.iter().any(|l| l.starts_with("M100 H0.5906")),
+        "the 15 mm pickup in inches:\n{}",
+        inch.program
+    );
     // The burn's depth: 14.05 mm is 0.5531 in.
-    assert!(b.contains(&"M101 Z0.5531"), "the burn depth in inches:\n{}", inch.program);
+    assert!(
+        b.contains(&"M101 Z0.5531"),
+        "the burn depth in inches:\n{}",
+        inch.program
+    );
 }
 
 #[test]
 fn the_sinker_burn_posts_to_its_golden_against_the_fixture_dialect() {
     let out = post(&dialect(), &stream_with(&[]));
-    assert!(out.warnings.is_empty(), "a clean burn posts without a refusal: {:?}", out.warnings);
+    assert!(
+        out.warnings.is_empty(),
+        "a clean burn posts without a refusal: {:?}",
+        out.warnings
+    );
     let rel = "crates/app/tests/golden/nc/sinker-iso/sinker_burn_cavity.nc";
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         let p = repo(rel);
@@ -149,7 +221,11 @@ fn the_sinker_burn_posts_to_its_golden_against_the_fixture_dialect() {
     // the pickup and its offset, the burn to the tip's Z (one 0.05 gap
     // above the 14 mm floor), the end.
     for line in ["G21", "T1 M06", "M100 H15.", "ES1", "M101 Z14.05", "M02"] {
-        assert!(out.program.lines().any(|l| l == line), "{line} in\n{}", out.program);
+        assert!(
+            out.program.lines().any(|l| l == line),
+            "{line} in\n{}",
+            out.program
+        );
     }
 }
 
@@ -157,23 +233,47 @@ fn the_sinker_burn_posts_to_its_golden_against_the_fixture_dialect() {
 fn every_missing_sinker_code_refuses_the_post_by_name() {
     for role in ["metric", "pickup", "reference", "condition", "depth", "end"] {
         let mut m = dialect();
-        m["edm"]["codes"].as_object_mut().expect("codes").remove(role);
+        m["edm"]["codes"]
+            .as_object_mut()
+            .expect("codes")
+            .remove(role);
         let out = post(&m, &stream_with(&[]));
         let want = format!("states no edm.codes.{role}");
-        assert!(out.warnings.iter().any(|w| w.contains(&want)), "{role}: {:?}", out.warnings);
+        assert!(
+            out.warnings.iter().any(|w| w.contains(&want)),
+            "{role}: {:?}",
+            out.warnings
+        );
     }
     // An inch document needs the inch word, not the metric one (#902,
     // #1382: the document's unit, not the machine file's).
     let mut m = dialect();
-    m["edm"]["codes"].as_object_mut().expect("codes").remove("inch");
+    m["edm"]["codes"]
+        .as_object_mut()
+        .expect("codes")
+        .remove("inch");
     let out = post_in(&m, &stream_with(&[]), "inch");
-    assert!(out.warnings.iter().any(|w| w.contains("states no edm.codes.inch")), "{:?}", out.warnings);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("states no edm.codes.inch")),
+        "{:?}",
+        out.warnings
+    );
     // No codes at all (the library template's section, before its
     // codes are filled from the manual).
     let mut m = dialect();
     m["edm"].as_object_mut().expect("edm").remove("codes");
     let out = post(&m, &stream_with(&[]));
-    assert!(!out.warnings.is_empty() && out.warnings.iter().all(|w| w.contains("states no edm.codes.")), "{:?}", out.warnings);
+    assert!(
+        !out.warnings.is_empty()
+            && out
+                .warnings
+                .iter()
+                .all(|w| w.contains("states no edm.codes.")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 #[test]
@@ -181,11 +281,23 @@ fn a_code_naming_a_placeholder_the_post_does_not_fill_refuses_by_name() {
     let mut m = dialect();
     m["edm"]["codes"]["depth"] = json!("M101 Z{z} Q{power}");
     let out = post(&m, &stream_with(&[]));
-    assert!(out.warnings.iter().any(|w| w.contains("edm.codes.depth holds {power}")), "{:?}", out.warnings);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("edm.codes.depth holds {power}")),
+        "{:?}",
+        out.warnings
+    );
     // A stream with no condition named: refused, never a bare select.
     let stream = stream_with(&[]).replace("PARAM SinkerCondition", "PARAM Unrelated");
     let out = post(&dialect(), &stream);
-    assert!(out.warnings.iter().any(|w| w.contains("names no EDM condition")), "{:?}", out.warnings);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("names no EDM condition")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 /// #544: an orbit is expanded into explicit moves the stock sim judged;
@@ -195,9 +307,22 @@ fn a_code_naming_a_placeholder_the_post_does_not_fill_refuses_by_name() {
 #[test]
 fn an_orbit_is_refused_by_name_even_one_the_machine_lists() {
     for kind in ["circular", "planetary"] {
-        let out = post(&dialect(), &stream_with(&[("EdmOrbit", json!(kind)), ("EdmOrbitRadius", json!(0.2))]));
-        assert!(out.warnings.iter().any(|w| w.contains(&format!("a {kind} orbit"))), "{kind}: {:?}", out.warnings);
-        assert!(!out.program.contains("M150") && !out.program.contains("M101"), "{kind}: nothing burns\n{}", out.program);
+        let out = post(
+            &dialect(),
+            &stream_with(&[("EdmOrbit", json!(kind)), ("EdmOrbitRadius", json!(0.2))]),
+        );
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.contains(&format!("a {kind} orbit"))),
+            "{kind}: {:?}",
+            out.warnings
+        );
+        assert!(
+            !out.program.contains("M150") && !out.program.contains("M101"),
+            "{kind}: nothing burns\n{}",
+            out.program
+        );
     }
 }
 
@@ -205,11 +330,27 @@ fn an_orbit_is_refused_by_name_even_one_the_machine_lists() {
 /// machine dialect. The straight-only fixture must refuse it by name.
 #[test]
 fn a_sinker_side_burn_is_refused_by_name() {
-    let stream = stream_with(&[]).replace("PARAM OperationKind Sinker Burn", "PARAM OperationKind Sinker Side Burn");
-    assert!(stream.contains("Sinker Side Burn"), "the stream names the side burn");
+    let stream = stream_with(&[]).replace(
+        "PARAM OperationKind Sinker Burn",
+        "PARAM OperationKind Sinker Side Burn",
+    );
+    assert!(
+        stream.contains("Sinker Side Burn"),
+        "the stream names the side burn"
+    );
     let out = post(&dialect(), &stream);
-    assert!(out.warnings.iter().any(|w| w.contains("states no edm.codes.side")), "{:?}", out.warnings);
-    assert!(!out.program.contains("M101"), "nothing burns\n{}", out.program);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("states no edm.codes.side")),
+        "{:?}",
+        out.warnings
+    );
+    assert!(
+        !out.program.contains("M101"),
+        "nothing burns\n{}",
+        out.program
+    );
 }
 
 /// #531: the condition select names only a condition the machine's
@@ -217,16 +358,38 @@ fn a_sinker_side_burn_is_refused_by_name() {
 #[test]
 fn a_condition_the_machine_does_not_list_is_refused_by_name() {
     for id in ["S2", "s1"] {
-        let stream = stream_with(&[]).replace("PARAM SinkerCondition S1", &format!("PARAM SinkerCondition {id}"));
-        assert!(stream.contains(&format!("PARAM SinkerCondition {id}")), "the stream names {id}");
+        let stream = stream_with(&[]).replace(
+            "PARAM SinkerCondition S1",
+            &format!("PARAM SinkerCondition {id}"),
+        );
+        assert!(
+            stream.contains(&format!("PARAM SinkerCondition {id}")),
+            "the stream names {id}"
+        );
         let out = post(&dialect(), &stream);
-        assert!(out.warnings.iter().any(|w| w.contains(&format!("condition {id} is not in"))), "{id}: {:?}", out.warnings);
-        assert!(!out.program.contains("ES") && !out.program.contains("M101"), "{id}: nothing selected\n{}", out.program);
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.contains(&format!("condition {id} is not in"))),
+            "{id}: {:?}",
+            out.warnings
+        );
+        assert!(
+            !out.program.contains("ES") && !out.program.contains("M101"),
+            "{id}: nothing selected\n{}",
+            out.program
+        );
     }
     let mut m = dialect();
     m["edm"].as_object_mut().expect("edm").remove("conditions");
     let out = post(&m, &stream_with(&[]));
-    assert!(out.warnings.iter().any(|w| w.contains("condition S1 is not in")), "{:?}", out.warnings);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("condition S1 is not in")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 #[test]
@@ -235,17 +398,37 @@ fn a_mill_post_on_a_sinker_and_the_sinker_post_on_a_mill_are_refused() {
     for stem in ["fanuc", "haas", "tormach-plasma", "fanuc-lathe", "wire-iso"] {
         let cps = read(&format!("assets/posts/{stem}.cps"));
         let refused = match engine::run(&cps, &dialect(), &stream) {
-            Ok(out) => out.warnings.iter().any(|w| w.contains("is sinker EDM work")),
+            Ok(out) => out
+                .warnings
+                .iter()
+                .any(|w| w.contains("is sinker EDM work")),
             Err(e) => matches!(e, PostError::Refused(_)),
         };
-        assert!(refused, "{stem}: a non-sinker post is refused the sinker burn by name");
+        assert!(
+            refused,
+            "{stem}: a non-sinker post is refused the sinker burn by name"
+        );
     }
     let vmc: Value = serde_json::from_str(&read("assets/machines/vmc.mch")).expect("vmc");
-    let out = engine::run(&sinker_cps(), &vmc, &stream).expect("the engine runs, the script refuses");
-    assert!(out.warnings.iter().any(|w| w.contains("is not declared a sinker EDM")), "{:?}", out.warnings);
+    let out =
+        engine::run(&sinker_cps(), &vmc, &stream).expect("the engine runs, the script refuses");
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("is not declared a sinker EDM")),
+        "{:?}",
+        out.warnings
+    );
     // No machine at all is no sinker either.
-    let out = engine::run(&sinker_cps(), &Value::Null, &stream).expect("the engine runs, the script refuses");
-    assert!(out.warnings.iter().any(|w| w.contains("is not declared a sinker EDM")), "{:?}", out.warnings);
+    let out = engine::run(&sinker_cps(), &Value::Null, &stream)
+        .expect("the engine runs, the script refuses");
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("is not declared a sinker EDM")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 /// #546 (merged during the rework): a wear-compensated burn is fed in
@@ -255,31 +438,60 @@ fn a_mill_post_on_a_sinker_and_the_sinker_post_on_a_mill_are_refused() {
 /// app's `sinker_wear` suite), and nothing else.
 #[test]
 fn a_wear_layered_burn_posts_each_layer_as_the_depth_code() {
-    let out = post(&dialect(), &stream_of("crates/app/tests/golden/sinker_wear_layers.cl", &[]));
+    let out = post(
+        &dialect(),
+        &stream_of("crates/app/tests/golden/sinker_wear_layers.cl", &[]),
+    );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let burns: Vec<&str> = out.program.lines().filter(|l| l.starts_with("M101")).collect();
-    assert_eq!(burns, ["M101 Z18.01", "M101 Z15.97", "M101 Z13.93"], "{}", out.program);
-    assert_eq!(out.program.lines().filter(|l| l.starts_with("G0")).count(), 2, "approach and retract only:\n{}", out.program);
+    let burns: Vec<&str> = out
+        .program
+        .lines()
+        .filter(|l| l.starts_with("M101"))
+        .collect();
+    assert_eq!(
+        burns,
+        ["M101 Z18.01", "M101 Z15.97", "M101 Z13.93"],
+        "{}",
+        out.program
+    );
+    assert_eq!(
+        out.program.lines().filter(|l| l.starts_with("G0")).count(),
+        2,
+        "approach and retract only:\n{}",
+        out.program
+    );
 }
 
 #[test]
 fn a_feed_with_xy_travel_or_an_rpm_is_refused_by_name() {
     let stream = stream_with(&[]).replace("Feed X 12500 Y -7500", "Feed X 13500 Y -7500");
     let out = post(&dialect(), &stream);
-    assert!(out.warnings.iter().any(|w| w.contains("X/Y travel")), "{:?}", out.warnings);
+    assert!(
+        out.warnings.iter().any(|w| w.contains("X/Y travel")),
+        "{:?}",
+        out.warnings
+    );
     let stream = stream_with(&[]).replace("PARAM SpindleSpeed 0.000000", "PARAM SpindleSpeed 1000");
     let out = post(&dialect(), &stream);
-    assert!(out.warnings.iter().any(|w| w.contains("turns no spindle")), "{:?}", out.warnings);
+    assert!(
+        out.warnings.iter().any(|w| w.contains("turns no spindle")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 #[test]
 fn sinker_burn_cavity() {
     // The binary's door: the stream as a file, the dialect as the CLI
     // reads it (the vendor tree mirrored by the binary itself).
-    let input = std::env::temp_dir().join(format!("camcraft_recorded_sinker_burn_{}.cnc", std::process::id()));
+    let input = std::env::temp_dir().join(format!(
+        "camcraft_recorded_sinker_burn_{}.cnc",
+        std::process::id()
+    ));
     std::fs::write(&input, stream_with(&[])).expect("write the sinker stream");
     let mch = repo("crates/app/tests/edm/sinker-iso-dialect.mch");
-    let (ext, text) = recorded::verdict_on("sinker-iso.cps", "sinker_burn_cavity", &input, Some(&mch));
+    let (ext, text) =
+        recorded::verdict_on("sinker-iso.cps", "sinker_burn_cavity", &input, Some(&mch));
     let _ = std::fs::remove_file(&input);
     recorded::compare("sinker-iso.cps", "sinker_burn_cavity", ext, &text);
 }

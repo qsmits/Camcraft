@@ -1,6 +1,5 @@
 //! Split from `verify.rs` by M5.0.1; structure only.
 
-
 use crate::geo2d::Region;
 pub use crate::tools::ToolGeom;
 /// What the path means, which decides which laws apply.

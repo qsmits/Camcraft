@@ -85,7 +85,9 @@ impl CornerRelief {
     pub fn validate(&self) -> Result<(), GenError> {
         for (i, ov) in self.overrides.iter().enumerate() {
             if !(ov.at.x.is_finite() && ov.at.y.is_finite()) {
-                return Err(GenError::Invalid("corner relief override has non-finite coordinates".into()));
+                return Err(GenError::Invalid(
+                    "corner relief override has non-finite coordinates".into(),
+                ));
             }
             for other in &self.overrides[i + 1..] {
                 if dist(ov.at, other.at) <= CORNER_MATCH_TOL * 0.5 {
@@ -141,7 +143,11 @@ fn norm(v: Point2) -> Option<(Point2, f64)> {
 fn closest_on_seg(p: Point2, a: Point2, b: Point2) -> (Point2, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd <= 1e-18 { 0.0 } else { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) };
+    let t = if dd <= 1e-18 {
+        0.0
+    } else {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    };
     let q = Point2::new(a.x + t * dx, a.y + t * dy);
     (q, dist(p, q))
 }
@@ -150,7 +156,8 @@ fn seg_seg_dist(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> f64 {
     if chord_crosses_path(a0, a1, &[b0, b1], false) {
         return 0.0;
     }
-    closest_on_seg(a0, b0, b1).1
+    closest_on_seg(a0, b0, b1)
+        .1
         .min(closest_on_seg(a1, b0, b1).1)
         .min(closest_on_seg(b0, a0, a1).1)
         .min(closest_on_seg(b1, a0, a1).1)
@@ -176,13 +183,18 @@ fn clean_loops(region: &Region) -> Vec<Vec<Point2>> {
             let mut merged = Vec::with_capacity(n);
             for i in 0..n {
                 let (a, b, c) = (dedup[(i + n - 1) % n], dedup[i], dedup[(i + 1) % n]);
-                let (Some((u, _)), Some((w, _))) = (norm(Point2::new(b.x - a.x, b.y - a.y)), norm(Point2::new(c.x - b.x, c.y - b.y))) else {
+                let (Some((u, _)), Some((w, _))) = (
+                    norm(Point2::new(b.x - a.x, b.y - a.y)),
+                    norm(Point2::new(c.x - b.x, c.y - b.y)),
+                ) else {
                     changed = true;
                     continue;
                 };
                 if (u.x * w.y - u.y * w.x).abs() <= 1e-9 && u.x * w.x + u.y * w.y > 0.0 {
                     changed = true;
-                } else { merged.push(b); }
+                } else {
+                    merged.push(b);
+                }
             }
             dedup = merged;
         }
@@ -204,7 +216,14 @@ fn corner_at(pts: &[Point2], vi: usize) -> Option<InsideCorner> {
         return None;
     }
     let (bisector, _) = norm(Point2::new(-u.y - w.y, u.x + w.x))?;
-    Some(InsideCorner { at: v, incoming_dir: u, outgoing_dir: w, bisector, edge_in_len: l_in, edge_out_len: l_out })
+    Some(InsideCorner {
+        at: v,
+        incoming_dir: u,
+        outgoing_dir: w,
+        bisector,
+        edge_in_len: l_in,
+        edge_out_len: l_out,
+    })
 }
 
 /// Enumerate inside corners of `region` (where interior pocket angle < 180 deg).
@@ -223,21 +242,39 @@ fn nearest_on_center(center: &Region, target: Point2) -> Option<(Point2, f64)> {
         let n = pts.len();
         for i in 0..n {
             let (q, d) = closest_on_seg(target, pts[i], pts[(i + 1) % n]);
-            if best.is_none_or(|(_, bd)| d < bd) { best = Some((q, d)); }
+            if best.is_none_or(|(_, bd)| d < bd) {
+                best = Some((q, d));
+            }
         }
     }
     best
 }
 
-fn choose_direction(corner: &InsideCorner, spec: &CornerRelief, choice_ov: Option<CornerReliefChoice>) -> Option<Point2> {
+fn choose_direction(
+    corner: &InsideCorner,
+    spec: &CornerRelief,
+    choice_ov: Option<CornerReliefChoice>,
+) -> Option<Point2> {
     let choice = match choice_ov {
         Some(ov) => ov,
         None => match spec.kind {
             CornerReliefKind::None => CornerReliefChoice::None,
             CornerReliefKind::Dogbone => CornerReliefChoice::Dogbone,
             CornerReliefKind::TBone => match spec.tbone_direction {
-                TBoneDirection::LongEdge => if corner.edge_in_len >= corner.edge_out_len { CornerReliefChoice::TBoneFirst } else { CornerReliefChoice::TBoneSecond },
-                TBoneDirection::ShortEdge => if corner.edge_in_len <= corner.edge_out_len { CornerReliefChoice::TBoneFirst } else { CornerReliefChoice::TBoneSecond },
+                TBoneDirection::LongEdge => {
+                    if corner.edge_in_len >= corner.edge_out_len {
+                        CornerReliefChoice::TBoneFirst
+                    } else {
+                        CornerReliefChoice::TBoneSecond
+                    }
+                }
+                TBoneDirection::ShortEdge => {
+                    if corner.edge_in_len <= corner.edge_out_len {
+                        CornerReliefChoice::TBoneFirst
+                    } else {
+                        CornerReliefChoice::TBoneSecond
+                    }
+                }
                 TBoneDirection::Horizontal => CornerReliefChoice::TBoneX,
                 TBoneDirection::Vertical => CornerReliefChoice::TBoneY,
             },
@@ -250,8 +287,20 @@ fn choose_direction(corner: &InsideCorner, spec: &CornerRelief, choice_ov: Optio
         CornerReliefChoice::Dogbone => Some(corner.bisector),
         CornerReliefChoice::TBoneFirst => Some(n_in),
         CornerReliefChoice::TBoneSecond => Some(n_out),
-        CornerReliefChoice::TBoneX => Some(if corner.incoming_dir.x.abs() >= corner.outgoing_dir.x.abs() { n_in } else { n_out }),
-        CornerReliefChoice::TBoneY => Some(if corner.incoming_dir.y.abs() >= corner.outgoing_dir.y.abs() { n_in } else { n_out }),
+        CornerReliefChoice::TBoneX => Some(
+            if corner.incoming_dir.x.abs() >= corner.outgoing_dir.x.abs() {
+                n_in
+            } else {
+                n_out
+            },
+        ),
+        CornerReliefChoice::TBoneY => Some(
+            if corner.incoming_dir.y.abs() >= corner.outgoing_dir.y.abs() {
+                n_in
+            } else {
+                n_out
+            },
+        ),
     }
 }
 
@@ -263,8 +312,14 @@ fn is_fillet_step(pts: &[Point2], ei: usize, short_lim: f64) -> bool {
     let prev = (ei + n - 1) % n;
     let next = (ei + 1) % n;
     let (Some((u, _)), Some((w, _))) = (
-        norm(Point2::new(pts[ei].x - pts[prev].x, pts[ei].y - pts[prev].y)),
-        norm(Point2::new(pts[next].x - pts[ei].x, pts[next].y - pts[ei].y)),
+        norm(Point2::new(
+            pts[ei].x - pts[prev].x,
+            pts[ei].y - pts[prev].y,
+        )),
+        norm(Point2::new(
+            pts[next].x - pts[ei].x,
+            pts[next].y - pts[ei].y,
+        )),
     ) else {
         return false;
     };
@@ -294,8 +349,12 @@ fn incident_edge_span(pts: &[Point2], vi: usize, off: f64) -> (usize, usize) {
 fn edge_in_span(ei: usize, back: usize, front: usize, n: usize) -> bool {
     let mut cur = back;
     for _ in 0..=n {
-        if cur == ei { return true; }
-        if cur == front { return false; }
+        if cur == ei {
+            return true;
+        }
+        if cur == front {
+            return false;
+        }
         cur = (cur + 1) % n;
     }
     false
@@ -309,38 +368,62 @@ pub fn capsule_region(start: Point2, end: Point2, r: f64) -> Result<Region, GenE
     if dx.hypot(dy) <= 1e-6 {
         for k in 0..CAPSULE_STEPS {
             let th = k as f64 * std::f64::consts::TAU / CAPSULE_STEPS as f64;
-            pts.push(Point2::new(start.x + poly_r * th.cos(), start.y + poly_r * th.sin()));
+            pts.push(Point2::new(
+                start.x + poly_r * th.cos(),
+                start.y + poly_r * th.sin(),
+            ));
         }
     } else {
         let base_ang = dy.atan2(dx);
         let half = CAPSULE_STEPS / 2;
         for k in 0..=half {
-            let th = base_ang + std::f64::consts::FRAC_PI_2 + (k as f64 / half as f64) * std::f64::consts::PI;
-            pts.push(Point2::new(start.x + poly_r * th.cos(), start.y + poly_r * th.sin()));
+            let th = base_ang
+                + std::f64::consts::FRAC_PI_2
+                + (k as f64 / half as f64) * std::f64::consts::PI;
+            pts.push(Point2::new(
+                start.x + poly_r * th.cos(),
+                start.y + poly_r * th.sin(),
+            ));
         }
         for k in 0..=half {
-            let th = base_ang - std::f64::consts::FRAC_PI_2 + (k as f64 / half as f64) * std::f64::consts::PI;
-            pts.push(Point2::new(end.x + poly_r * th.cos(), end.y + poly_r * th.sin()));
+            let th = base_ang - std::f64::consts::FRAC_PI_2
+                + (k as f64 / half as f64) * std::f64::consts::PI;
+            pts.push(Point2::new(
+                end.x + poly_r * th.cos(),
+                end.y + poly_r * th.sin(),
+            ));
         }
     }
     Ok(Region::new(vec![Loop::new(pts)?])?)
 }
 
 /// Plan and validate corner reliefs for `region` given offset `off = tool_radius + stock_to_leave`.
-pub fn plan_corner_reliefs(region: &Region, center: &Region, off: f64, spec: &CornerRelief) -> Result<CornerReliefPlan, GenError> {
+pub fn plan_corner_reliefs(
+    region: &Region,
+    center: &Region,
+    off: f64,
+    spec: &CornerRelief,
+) -> Result<CornerReliefPlan, GenError> {
     spec.validate()?;
     if spec.is_off() {
-        return Ok(CornerReliefPlan { reliefs: Vec::new(), relieved_region: region.clone() });
+        return Ok(CornerReliefPlan {
+            reliefs: Vec::new(),
+            relieved_region: region.clone(),
+        });
     }
     if !(off.is_finite() && off > 0.0) {
-        return Err(GenError::Invalid("corner relief needs a positive cutter radius plus stock to leave".into()));
+        return Err(GenError::Invalid(
+            "corner relief needs a positive cutter radius plus stock to leave".into(),
+        ));
     }
     let loops = clean_loops(region);
     let mut matched = vec![false; spec.overrides.len()];
     let mut reliefs: Vec<ResolvedRelief> = Vec::new();
     for (li, pts) in loops.iter().enumerate() {
         for vi in 0..pts.len() {
-            let Some(corner) = corner_at(pts, vi) else { continue };
+            let Some(corner) = corner_at(pts, vi) else {
+                continue;
+            };
             let mut ov_choice = None;
             for (oi, ov) in spec.overrides.iter().enumerate() {
                 if dist(ov.at, corner.at) <= CORNER_MATCH_TOL {
@@ -349,14 +432,21 @@ pub fn plan_corner_reliefs(region: &Region, center: &Region, off: f64, spec: &Co
                     break;
                 }
             }
-            let Some(dir) = choose_direction(&corner, spec, ov_choice) else { continue };
+            let Some(dir) = choose_direction(&corner, spec, ov_choice) else {
+                continue;
+            };
             let Some((start, d_v)) = nearest_on_center(center, corner.at) else {
                 return Err(GenError::Invalid(format!(
                     "corner relief cannot reach inside corner at ({:.3}, {:.3}): pocket is narrower than the tool",
                     corner.at.x, corner.at.y
                 )));
             };
-            if ov_choice.is_none() && (d_v <= off + REACH_SLACK || reliefs.iter().any(|r| dist(corner.at, r.end) <= off + REACH_SLACK)) {
+            if ov_choice.is_none()
+                && (d_v <= off + REACH_SLACK
+                    || reliefs
+                        .iter()
+                        .any(|r| dist(corner.at, r.end) <= off + REACH_SLACK))
+            {
                 continue;
             }
             let end = Point2::new(corner.at.x + off * dir.x, corner.at.y + off * dir.y);
@@ -367,7 +457,9 @@ pub fn plan_corner_reliefs(region: &Region, center: &Region, off: f64, spec: &Co
                     if li2 == li && edge_in_span(ei, span_back, span_front, n2) {
                         continue;
                     }
-                    if seg_seg_dist(start, end, pts2[ei], pts2[(ei + 1) % n2]) < off - WALL_CLEAR_TOL {
+                    if seg_seg_dist(start, end, pts2[ei], pts2[(ei + 1) % n2])
+                        < off - WALL_CLEAR_TOL
+                    {
                         return Err(GenError::Invalid(format!(
                             "corner relief cannot reach inside corner at ({:.3}, {:.3}): blocked by pocket wall or narrow feature",
                             corner.at.x, corner.at.y
@@ -375,7 +467,12 @@ pub fn plan_corner_reliefs(region: &Region, center: &Region, off: f64, spec: &Co
                     }
                 }
             }
-            reliefs.push(ResolvedRelief { corner: corner.at, start, end, radius: off });
+            reliefs.push(ResolvedRelief {
+                corner: corner.at,
+                start,
+                end,
+                radius: off,
+            });
         }
     }
     for (oi, &ok) in matched.iter().enumerate() {
@@ -391,5 +488,8 @@ pub fn plan_corner_reliefs(region: &Region, center: &Region, off: f64, spec: &Co
     for r in &reliefs {
         relieved = relieved.union(&capsule_region(r.start, r.end, r.radius)?)?;
     }
-    Ok(CornerReliefPlan { reliefs, relieved_region: relieved })
+    Ok(CornerReliefPlan {
+        reliefs,
+        relieved_region: relieved,
+    })
 }

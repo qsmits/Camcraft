@@ -68,16 +68,18 @@ fn base_params(retract_feed: Option<f64>) -> PocketParams {
         links: Links {
             level: Link::Clearance,
             pass: Link::Retract,
-            approach: Approach { plunge_height: 1.0, retract_feed, ..Approach::DEFAULT },
+            approach: Approach {
+                plunge_height: 1.0,
+                retract_feed,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
     }
 }
 
 fn is_vertical_up(m: &Move) -> bool {
-    (m.from.x - m.to.x).abs() < 1e-9
-        && (m.from.y - m.to.y).abs() < 1e-9
-        && m.to.z > m.from.z + 1e-9
+    (m.from.x - m.to.x).abs() < 1e-9 && (m.from.y - m.to.y).abs() < 1e-9 && m.to.z > m.from.z + 1e-9
 }
 
 #[test]
@@ -101,15 +103,28 @@ fn two_level_pocket_feeds_each_level_lift_and_final_lift_at_switch_height() {
         }
     }
 
-    assert!(!l1_lifts.is_empty(), "expected vertical lifts out of level 1 (z = -2.5)");
-    assert!(!l2_lifts.is_empty(), "expected vertical lifts out of level 2 (z = -5.0)");
+    assert!(
+        !l1_lifts.is_empty(),
+        "expected vertical lifts out of level 1 (z = -2.5)"
+    );
+    assert!(
+        !l2_lifts.is_empty(),
+        "expected vertical lifts out of level 2 (z = -5.0)"
+    );
 
     // Every level 1 lift feeds -2.5 -> 1.0 at RF, then rapids 1.0 -> hop(5) or clearance(10).
     let mut saw_l1_to_clearance = false;
     for (_, feed_mv, next_mv) in &l1_lifts {
-        assert_eq!(feed_mv.kind, MoveKind::Feed, "L1 lift must feed first: {feed_mv:?}");
+        assert_eq!(
+            feed_mv.kind,
+            MoveKind::Feed,
+            "L1 lift must feed first: {feed_mv:?}"
+        );
         assert_eq!(feed_mv.feed, Some(RF));
-        assert!((feed_mv.to.z - 1.0).abs() < 1e-9, "L1 switch height is 1.0: {feed_mv:?}");
+        assert!(
+            (feed_mv.to.z - 1.0).abs() < 1e-9,
+            "L1 switch height is 1.0: {feed_mv:?}"
+        );
         let rapid = next_mv.expect("rapid after L1 fed lift");
         assert_eq!(rapid.kind, MoveKind::Rapid);
         assert!(is_vertical_up(rapid) && (rapid.from.z - 1.0).abs() < 1e-9);
@@ -121,13 +136,23 @@ fn two_level_pocket_feeds_each_level_lift_and_final_lift_at_switch_height() {
             saw_l1_to_clearance = true;
         }
     }
-    assert!(saw_l1_to_clearance, "level 1->2 lift must reach clearance 10.0");
+    assert!(
+        saw_l1_to_clearance,
+        "level 1->2 lift must reach clearance 10.0"
+    );
 
     // Every level 2 lift feeds -5.0 -> -1.5 at RF, then rapids -1.5 -> hop(5) or clearance(10).
     for (_, feed_mv, next_mv) in &l2_lifts {
-        assert_eq!(feed_mv.kind, MoveKind::Feed, "L2 lift must feed first: {feed_mv:?}");
+        assert_eq!(
+            feed_mv.kind,
+            MoveKind::Feed,
+            "L2 lift must feed first: {feed_mv:?}"
+        );
         assert_eq!(feed_mv.feed, Some(RF));
-        assert!((feed_mv.to.z + 1.5).abs() < 1e-9, "L2 switch height is -1.5: {feed_mv:?}");
+        assert!(
+            (feed_mv.to.z + 1.5).abs() < 1e-9,
+            "L2 switch height is -1.5: {feed_mv:?}"
+        );
         let rapid = next_mv.expect("rapid after L2 fed lift");
         assert_eq!(rapid.kind, MoveKind::Rapid);
         assert!(is_vertical_up(rapid) && (rapid.from.z + 1.5).abs() < 1e-9);
@@ -144,9 +169,15 @@ fn two_level_pocket_feeds_each_level_lift_and_final_lift_at_switch_height() {
     let last = &path.moves[n - 1];
     assert_eq!(pen.kind, MoveKind::Feed);
     assert_eq!(pen.feed, Some(RF));
-    assert!((pen.from.z + 5.0).abs() < 1e-9 && (pen.to.z + 1.5).abs() < 1e-9, "final fed lift: {pen:?}");
+    assert!(
+        (pen.from.z + 5.0).abs() < 1e-9 && (pen.to.z + 1.5).abs() < 1e-9,
+        "final fed lift: {pen:?}"
+    );
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!((last.from.z + 1.5).abs() < 1e-9 && (last.to.z - 10.0).abs() < 1e-9, "final rapid lift: {last:?}");
+    assert!(
+        (last.from.z + 1.5).abs() < 1e-9 && (last.to.z - 10.0).abs() < 1e-9,
+        "final rapid lift: {last:?}"
+    );
 }
 
 #[test]
@@ -179,26 +210,38 @@ fn unset_retract_feed_preserves_exact_path_and_keep_down_links_stay_unchanged() 
         links: Links {
             level: Link::Retract,
             pass: Link::KeepDown,
-            approach: Approach { plunge_height: 1.0, ..Approach::DEFAULT },
+            approach: Approach {
+                plunge_height: 1.0,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
         ..base_params(None)
     };
     let p_none = PocketParams {
         links: Links {
-            approach: Approach { retract_feed: None, ..p_default.links.approach },
+            approach: Approach {
+                retract_feed: None,
+                ..p_default.links.approach
+            },
             ..p_default.links
         },
         ..p_default
     };
     let a = pocket(&reg, &p_default).expect("default");
     let b = pocket(&reg, &p_none).expect("explicit None");
-    assert_eq!(a.moves, b.moves, "None retract_feed must match default byte for byte");
+    assert_eq!(
+        a.moves, b.moves,
+        "None retract_feed must match default byte for byte"
+    );
 
     // With retract_feed set, horizontal cutting moves and keep-down links remain identical.
     let p_fed = PocketParams {
         links: Links {
-            approach: Approach { retract_feed: Some(RF), ..p_default.links.approach },
+            approach: Approach {
+                retract_feed: Some(RF),
+                ..p_default.links.approach
+            },
             ..p_default.links
         },
         ..p_default
@@ -230,7 +273,9 @@ fn pocket_avoid_and_validation_honour_retract_feed() {
     assert_eq!(path.moves[n - 1].kind, MoveKind::Rapid);
 
     for bad in [0.0, -10.0, f64::NAN, f64::INFINITY, 2.0e6] {
-        let err = base_params(Some(bad)).validate().expect_err("bad retract_feed must refuse");
+        let err = base_params(Some(bad))
+            .validate()
+            .expect_err("bad retract_feed must refuse");
         assert!(err.to_string().contains("retract feed"), "{bad}: {err}");
     }
 }
@@ -266,9 +311,16 @@ fn keep_down_level_link_with_ramp_to_depth_and_helix_feeds_to_departed_switch_he
             .iter()
             .filter(|m| is_vertical_up(m) && (m.from.z - (-2.5)).abs() < 1e-6)
             .collect();
-        assert!(!lvl1_up.is_empty(), "ramp_angle={ramp_angle}: expected vertical lift from level 1");
+        assert!(
+            !lvl1_up.is_empty(),
+            "ramp_angle={ramp_angle}: expected vertical lift from level 1"
+        );
         for mv in &lvl1_up {
-            assert_eq!(mv.kind, MoveKind::Feed, "ramp_angle={ramp_angle}: level 1 upward lift must feed: {mv:?}");
+            assert_eq!(
+                mv.kind,
+                MoveKind::Feed,
+                "ramp_angle={ramp_angle}: level 1 upward lift must feed: {mv:?}"
+            );
             assert_eq!(mv.feed, Some(RF));
             assert!(
                 (mv.to.z - 1.0).abs() < 1e-6,

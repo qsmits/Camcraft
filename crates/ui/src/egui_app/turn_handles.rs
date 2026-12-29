@@ -12,8 +12,16 @@ use crate::turn_drag;
 
 /// The rings are computed once per frame and serve the paint, the hot
 /// ring and the cursor.
-pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane: egui::Rect, font: &egui::FontId) {
-    let Some(r) = turn_drag::rings(state) else { return };
+pub(crate) fn draw(
+    ui: &egui::Ui,
+    state: &State,
+    pointer: Option<[f32; 2]>,
+    pane: egui::Rect,
+    font: &egui::FontId,
+) {
+    let Some(r) = turn_drag::rings(state) else {
+        return;
+    };
     let rings = turn_drag::rings_px(state);
     if rings.is_empty() {
         return;
@@ -32,7 +40,11 @@ pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane
         let w = if hot == Some(*axis) { 3.5 } else { 2.0 };
         let line: Vec<egui::Pos2> = pts.iter().map(|p| egui::pos2(p[0], p[1])).collect();
         let label = format!("Rotate about {}", ["X", "Y", "Z"][*axis]);
-        let response = ui.interact(egui::Rect::from_points(&line), ui.scope_id().with(("turn_handle", axis)), egui::Sense::hover());
+        let response = ui.interact(
+            egui::Rect::from_points(&line),
+            ui.scope_id().with(("turn_handle", axis)),
+            egui::Sense::hover(),
+        );
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
         if !enabled {
             ui.ctx().accesskit_node_builder(response.id, |node| {
@@ -40,16 +52,36 @@ pub(crate) fn draw(ui: &egui::Ui, state: &State, pointer: Option<[f32; 2]>, pane
             });
         }
         if under == Some(*axis) {
-            response.on_hover_text(if enabled { format!("{label}: drag the ring. Hold Shift to snap.") } else { turn_drag::edge_on_hint(*axis) });
+            response.on_hover_text(if enabled {
+                format!("{label}: drag the ring. Hold Shift to snap.")
+            } else {
+                turn_drag::edge_on_hint(*axis)
+            });
         }
-        ui.painter().add(egui::Shape::line(line.clone(), egui::Stroke::new(w + 2.0, shade)));
-        ui.painter().add(egui::Shape::line(line, egui::Stroke::new(w, col)));
+        ui.painter().add(egui::Shape::line(
+            line.clone(),
+            egui::Stroke::new(w + 2.0, shade),
+        ));
+        ui.painter()
+            .add(egui::Shape::line(line, egui::Stroke::new(w, col)));
     }
     if let Some(text) = turn_drag::readout(state) {
         let bar = super::viewport_bar::panel_rect(pane, true);
         let at = egui::pos2(bar.center().x, bar.min.y - 6.0);
-        ui.painter().text(at + egui::vec2(1.0, 1.0), egui::Align2::CENTER_BOTTOM, &text, font.clone(), shade);
-        ui.painter().text(at, egui::Align2::CENTER_BOTTOM, text, font.clone(), pal.handle_text);
+        ui.painter().text(
+            at + egui::vec2(1.0, 1.0),
+            egui::Align2::CENTER_BOTTOM,
+            &text,
+            font.clone(),
+            shade,
+        );
+        ui.painter().text(
+            at,
+            egui::Align2::CENTER_BOTTOM,
+            text,
+            font.clone(),
+            pal.handle_text,
+        );
     }
     if under.is_some_and(|axis| turn_drag::ring_enabled(state, r.center, axis)) || live.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -70,6 +102,8 @@ pub(crate) fn glyph(ui: &egui::Ui, r: egui::Rect, s: egui::Stroke) {
     let tip = pts.last().copied().unwrap_or(c);
     ui.painter().add(egui::Shape::line(pts, s));
     // The open end points down the ring (at -90 degrees, travelling +x).
-    ui.painter().line_segment([tip, tip + egui::vec2(-3.0, -3.0)], s);
-    ui.painter().line_segment([tip, tip + egui::vec2(-3.0, 3.0)], s);
+    ui.painter()
+        .line_segment([tip, tip + egui::vec2(-3.0, -3.0)], s);
+    ui.painter()
+        .line_segment([tip, tip + egui::vec2(-3.0, 3.0)], s);
 }

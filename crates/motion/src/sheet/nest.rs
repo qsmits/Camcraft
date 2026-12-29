@@ -10,7 +10,7 @@
 //! region model.
 
 use crate::cl::ContourRole;
-use crate::geo2d::{segment_gap, Loop, Point2, Region};
+use crate::geo2d::{Loop, Point2, Region, segment_gap};
 use crate::machining2d::GenError;
 
 use super::Voice;
@@ -40,21 +40,32 @@ impl Contour {
     /// under one stretch of a tabbed cut, for the path rules).
     #[must_use]
     pub fn run(pts: Vec<Point2>) -> Self {
-        Contour { role: ContourRole::Open, pts, parent: None, area: 0.0, region: None }
+        Contour {
+            role: ContourRole::Open,
+            pts,
+            parent: None,
+            area: 0.0,
+            region: None,
+        }
     }
 }
 
 /// Read the picks into contours with roles and parents. A closed
 /// contour is an outer edge when the part stands just inside it, a
 /// hole when air does; with no part to ask, nesting parity decides.
-pub fn contours(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, v: Voice) -> Result<Vec<Contour>, GenError> {
+pub fn contours(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    v: Voice,
+) -> Result<Vec<Contour>, GenError> {
     let mut out: Vec<Contour> = Vec::new();
     for (i, l) in loops.iter().enumerate() {
         let n = i + 1;
         let region = Region::new(vec![l.clone()]).map_err(|e| match e {
-            crate::geo2d::GeoError::Invalid(w) if w.contains("crosses itself") => {
-                v.invalid(format!("picked contour {n} crosses itself - a cut path cannot cross its own kerf"))
-            }
+            crate::geo2d::GeoError::Invalid(w) if w.contains("crosses itself") => v.invalid(
+                format!("picked contour {n} crosses itself - a cut path cannot cross its own kerf"),
+            ),
             e => v.invalid(format!("picked contour {n} is unusable: {e}")),
         })?;
         let [ring] = region.loops() else {
@@ -102,10 +113,18 @@ pub fn contours(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, v: Voice)
         }
     }
     for (j, c) in chains.iter().enumerate() {
-        out.push(Contour { role: ContourRole::Open, pts: open_run(j + 1, c, v)?, parent: None, area: 0.0, region: None });
+        out.push(Contour {
+            role: ContourRole::Open,
+            pts: open_run(j + 1, c, v)?,
+            parent: None,
+            area: 0.0,
+            region: None,
+        });
     }
     // Parents: the smallest closed ring standing around each contour.
-    let closed: Vec<usize> = (0..out.len()).filter(|&k| out[k].region.is_some()).collect();
+    let closed: Vec<usize> = (0..out.len())
+        .filter(|&k| out[k].region.is_some())
+        .collect();
     for k in 0..out.len() {
         let probe: Vec<Point2> = if out[k].role == ContourRole::Open {
             let p = &out[k].pts;
@@ -144,7 +163,11 @@ pub fn contours(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, v: Voice)
         } else {
             !part.contains(inside_point(&out[k].pts))
         };
-        out[k].role = if inner { ContourRole::Inner } else { ContourRole::Outer };
+        out[k].role = if inner {
+            ContourRole::Inner
+        } else {
+            ContourRole::Outer
+        };
     }
     Ok(out)
 }
@@ -173,7 +196,10 @@ const ON_RING: f64 = 1e-3;
 /// all (a dropped collinear vertex lies on an edge and is no loss).
 fn dropped_vertex(picked: &[Point2], ring: &[Point2]) -> Option<Point2> {
     let n = ring.len();
-    picked.iter().copied().find(|q| (0..n).all(|k| super::laws::pt_seg(*q, ring[k], ring[(k + 1) % n]) > ON_RING))
+    picked
+        .iter()
+        .copied()
+        .find(|q| (0..n).all(|k| super::laws::pt_seg(*q, ring[k], ring[(k + 1) % n]) > ON_RING))
 }
 
 /// Two closed contours that trace one centre line: equal area, and
@@ -192,18 +218,28 @@ fn open_run(n: usize, c: &[Point2], v: Voice) -> Result<Vec<Point2>, GenError> {
         if !(p.x.is_finite() && p.y.is_finite()) {
             return Err(v.invalid(format!("open run {n} carries a non-finite point")));
         }
-        if pts.last().is_none_or(|q| (q.x - p.x).hypot(q.y - p.y) > 1e-9) {
+        if pts
+            .last()
+            .is_none_or(|q| (q.x - p.x).hypot(q.y - p.y) > 1e-9)
+        {
             pts.push(*p);
         }
     }
-    let len: f64 = pts.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let len: f64 = pts
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum();
     if pts.len() < 2 || len <= 1e-6 {
-        return Err(v.invalid(format!("open run {n} has no length - there is nothing to cut along")));
+        return Err(v.invalid(format!(
+            "open run {n} has no length - there is nothing to cut along"
+        )));
     }
     for i in 0..pts.len() - 1 {
         for j in i + 2..pts.len() - 1 {
             if segments_cross(pts[i], pts[i + 1], pts[j], pts[j + 1]) {
-                return Err(v.invalid(format!("open run {n} crosses itself - a cut path cannot cross its own kerf")));
+                return Err(v.invalid(format!(
+                    "open run {n} crosses itself - a cut path cannot cross its own kerf"
+                )));
             }
         }
     }
@@ -218,11 +254,17 @@ fn cross(o: Point2, a: Point2, b: Point2) -> f64 {
 fn segments_cross(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
     let (d1, d2) = (cross(c, d, a), cross(c, d, b));
     let (d3, d4) = (cross(a, b, c), cross(a, b, d));
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
         return true;
     }
     let on = |p: Point2, q: Point2, r: Point2, v: f64| {
-        v.abs() <= 1e-12 && r.x >= p.x.min(q.x) && r.x <= p.x.max(q.x) && r.y >= p.y.min(q.y) && r.y <= p.y.max(q.y)
+        v.abs() <= 1e-12
+            && r.x >= p.x.min(q.x)
+            && r.x <= p.x.max(q.x)
+            && r.y >= p.y.min(q.y)
+            && r.y <= p.y.max(q.y)
     };
     on(c, d, a, d1) || on(c, d, b, d2) || on(a, b, c, d3) || on(a, b, d, d4)
 }
@@ -256,20 +298,31 @@ fn inside_point(pts: &[Point2]) -> Point2 {
     let (a, b) = (pts[best.0], pts[(best.0 + 1) % n]);
     let l = best.1.max(1e-12);
     let d = SAMPLE_IN.min(l * 0.1);
-    Point2::new((a.x + b.x) * 0.5 - (b.y - a.y) / l * d, (a.y + b.y) * 0.5 + (b.x - a.x) / l * d)
+    Point2::new(
+        (a.x + b.x) * 0.5 - (b.y - a.y) / l * d,
+        (a.y + b.y) * 0.5 + (b.x - a.x) / l * d,
+    )
 }
 
 /// Cut each ring after its nested contours and any open run that affects it.
 /// Sort runs and siblings by their lowest-then-leftmost point.
 pub fn cut_order(cs: &[Contour]) -> Vec<usize> {
     let key = |k: usize| {
-        let lo = cs[k].pts.iter().fold((f64::INFINITY, f64::INFINITY), |m, p| (m.0.min(p.y), m.1.min(p.x)));
+        let lo = cs[k]
+            .pts
+            .iter()
+            .fold((f64::INFINITY, f64::INFINITY), |m, p| {
+                (m.0.min(p.y), m.1.min(p.x))
+            });
         (lo, k)
     };
     let sorted = |mut v: Vec<usize>| {
         v.sort_by(|a, b| {
             let (ka, kb) = (key(*a), key(*b));
-            ka.0.0.total_cmp(&kb.0.0).then(ka.0.1.total_cmp(&kb.0.1)).then(ka.1.cmp(&kb.1))
+            ka.0.0
+                .total_cmp(&kb.0.0)
+                .then(ka.0.1.total_cmp(&kb.0.1))
+                .then(ka.1.cmp(&kb.1))
         });
         v
     };
@@ -289,7 +342,11 @@ pub fn cut_order(cs: &[Contour]) -> Vec<usize> {
     // An open run can appear under more than one ring.
     let mut emitted = vec![false; cs.len()];
     // Iterative post-order: (node, children pushed?).
-    let mut stack: Vec<(usize, bool)> = children(None).into_iter().rev().map(|k| (k, false)).collect();
+    let mut stack: Vec<(usize, bool)> = children(None)
+        .into_iter()
+        .rev()
+        .map(|k| (k, false))
+        .collect();
     while let Some((k, done)) = stack.pop() {
         if emitted[k] {
             continue;

@@ -18,8 +18,8 @@
 //! (assets/posts/AGENTS.md). No flecs, no schema, no world.
 
 pub mod agie;
-pub mod atomic_write;
 pub mod agie_setup;
+pub mod atomic_write;
 pub mod data_dir;
 pub mod data_scan;
 pub mod kinematics;

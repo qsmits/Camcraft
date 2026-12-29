@@ -9,8 +9,8 @@ use camcraft_gcode::SpindleDir;
 use crate::stock_sim::Dexel;
 use crate::tools::ToolKind;
 
-use super::{checks, entry};
 use super::{NcFinding, NcFindingKind, Prepared};
+use super::{checks, entry};
 
 /// Whether a cut with this tool and spindle state is a finding.
 fn watched(kind: ToolKind, dir: SpindleDir) -> bool {
@@ -18,7 +18,11 @@ fn watched(kind: ToolKind, dir: SpindleDir) -> bool {
 }
 
 /// Rapid warnings, stopped-spindle findings, and notes for probes that did not finish.
-type Judged = (Vec<(usize, Vec<crate::verify::Warning>)>, Vec<NcFinding>, Vec<String>);
+type Judged = (
+    Vec<(usize, Vec<crate::verify::Warning>)>,
+    Vec<NcFinding>,
+    Vec<String>,
+);
 
 /// Cut `dex` in program order. Return the rapid warnings, one finding for
 /// each NC line that cuts stock with the spindle stopped, and a note for
@@ -47,7 +51,11 @@ pub(super) fn judge(dex: &mut Dexel, prep: &Prepared<'_>, tol: f64) -> Result<Ju
         }
     }
     let line_of = |(sec_idx, at): (usize, usize)| {
-        prep.sections.get(sec_idx).and_then(|s| s.src.move_lines.get(at)).copied().unwrap_or(0)
+        prep.sections
+            .get(sec_idx)
+            .and_then(|s| s.src.move_lines.get(at))
+            .copied()
+            .unwrap_or(0)
     };
     let mut notes: Vec<String> = entry::notes(&prep.sections);
     let mut note = |text: String| {

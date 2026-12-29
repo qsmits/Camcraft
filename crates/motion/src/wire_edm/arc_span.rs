@@ -60,10 +60,20 @@ pub(super) fn left(t: Point2) -> Point2 {
 /// One span in walk direction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Span {
-    Line { a: Point2, b: Point2 },
+    Line {
+        a: Point2,
+        b: Point2,
+    },
     /// `sweep` is the turn from `a` to `b` in (0, 2pi]; 2pi is a full
     /// circle (`a == b`). `ccw` is the turning sense of the walk.
-    Arc { c: Point2, r: f64, a: Point2, b: Point2, ccw: bool, sweep: f64 },
+    Arc {
+        c: Point2,
+        r: f64,
+        a: Point2,
+        b: Point2,
+        ccw: bool,
+        sweep: f64,
+    },
 }
 
 /// What a span's parallel at a signed offset is.
@@ -125,7 +135,9 @@ impl Span {
     /// The turn (radians, in walk sense) from the arc's start to the
     /// direction of `q` from its centre, in [0, 2pi). 0 for a line.
     pub(super) fn turn_to(&self, q: Point2) -> f64 {
-        let Span::Arc { c, a, ccw, .. } = *self else { return 0.0 };
+        let Span::Arc { c, a, ccw, .. } = *self else {
+            return 0.0;
+        };
         let (u, v) = (sub(a, c), sub(q, c));
         let t = cross(u, v).atan2(dot(u, v));
         let t = if ccw { t } else { -t };
@@ -147,7 +159,9 @@ impl Span {
     pub(super) fn point_at(&self, f: f64) -> Point2 {
         match *self {
             Span::Line { a, b } => add(a, mul(sub(b, a), f)),
-            Span::Arc { c, a, ccw, sweep, .. } => {
+            Span::Arc {
+                c, a, ccw, sweep, ..
+            } => {
                 let t = if ccw { sweep * f } else { -sweep * f };
                 let (s, co) = t.sin_cos();
                 let u = sub(a, c);
@@ -164,9 +178,19 @@ impl Span {
         match *self {
             Span::Line { a, b } => {
                 let n = mul(left(unit(sub(b, a))?), s);
-                Some(Parallel::Span(Span::Line { a: add(a, n), b: add(b, n) }))
+                Some(Parallel::Span(Span::Line {
+                    a: add(a, n),
+                    b: add(b, n),
+                }))
             }
-            Span::Arc { c, r, a, b, ccw, sweep } => {
+            Span::Arc {
+                c,
+                r,
+                a,
+                b,
+                ccw,
+                sweep,
+            } => {
                 let r2 = if ccw { r - s } else { r + s };
                 if !r2.is_finite() || r.is_nan() || r <= 0.0 {
                     return None;
@@ -195,7 +219,14 @@ impl Span {
     /// past the span's own end (two near-tangent parallels joined across a
     /// drawing's joint gap). `None` when `q` does not follow `p` - the
     /// trim consumed the span.
-    pub(super) fn between(&self, p: Point2, q: Point2, p_moved: bool, q_moved: bool, ext: f64) -> Option<Span> {
+    pub(super) fn between(
+        &self,
+        p: Point2,
+        q: Point2,
+        p_moved: bool,
+        q_moved: bool,
+        ext: f64,
+    ) -> Option<Span> {
         match *self {
             Span::Line { a, b } => {
                 let d = sub(b, a);
@@ -208,17 +239,31 @@ impl Span {
                 let e = 1e-12 + ext / l2.sqrt();
                 (tp >= -e && tq <= 1.0 + e && tq - tp > 1e-12).then_some(Span::Line { a: p, b: q })
             }
-            Span::Arc { c, r, ccw, sweep, .. } => {
+            Span::Arc {
+                c, r, ccw, sweep, ..
+            } => {
                 let e = ANG_EPS + ext / r;
                 let mut tp = if p_moved { self.turn_to(p) } else { 0.0 };
                 if p_moved && tp > TAU - e {
                     tp -= TAU;
                 }
                 let tq = if q_moved { self.turn_to(q) } else { sweep };
-                let tq = if q_moved && tq <= ANG_EPS && sweep >= TAU - ANG_EPS { sweep } else { tq };
+                let tq = if q_moved && tq <= ANG_EPS && sweep >= TAU - ANG_EPS {
+                    sweep
+                } else {
+                    tq
+                };
                 let turn = tq - tp;
-                (tp >= -e && tq <= sweep + e && turn > ANG_EPS && turn <= TAU + ANG_EPS)
-                    .then_some(Span::Arc { c, r, a: p, b: q, ccw, sweep: turn })
+                (tp >= -e && tq <= sweep + e && turn > ANG_EPS && turn <= TAU + ANG_EPS).then_some(
+                    Span::Arc {
+                        c,
+                        r,
+                        a: p,
+                        b: q,
+                        ccw,
+                        sweep: turn,
+                    },
+                )
             }
         }
     }
@@ -226,8 +271,16 @@ impl Span {
     /// The span cut at `p` (on it): the part before and the part after.
     /// A part of no length is `None`.
     pub(super) fn split(&self, p: Point2) -> (Option<Span>, Option<Span>) {
-        let before = if dist(self.start(), p) > 1e-12 { self.between(self.start(), p, false, true, 0.0) } else { None };
-        let after = if dist(p, self.end()) > 1e-12 || self.full() { self.between(p, self.end(), true, false, 0.0) } else { None };
+        let before = if dist(self.start(), p) > 1e-12 {
+            self.between(self.start(), p, false, true, 0.0)
+        } else {
+            None
+        };
+        let after = if dist(p, self.end()) > 1e-12 || self.full() {
+            self.between(p, self.end(), true, false, 0.0)
+        } else {
+            None
+        };
         (before, after)
     }
 
@@ -240,7 +293,17 @@ impl Span {
     /// circle: a full circle at its antipode, any other at the point
     /// opposite the bisector of its end radii (no trigonometry).
     pub(super) fn halves(&self) -> Vec<Span> {
-        let Span::Arc { c, r, a, b, ccw, sweep } = *self else { return vec![*self] };
+        let Span::Arc {
+            c,
+            r,
+            a,
+            b,
+            ccw,
+            sweep,
+        } = *self
+        else {
+            return vec![*self];
+        };
         if sweep <= std::f64::consts::PI + ANG_EPS {
             return vec![*self];
         }
@@ -253,6 +316,23 @@ impl Span {
             }
         };
         let h = sweep * 0.5;
-        vec![Span::Arc { c, r, a, b: m, ccw, sweep: h }, Span::Arc { c, r, a: m, b, ccw, sweep: sweep - h }]
+        vec![
+            Span::Arc {
+                c,
+                r,
+                a,
+                b: m,
+                ccw,
+                sweep: h,
+            },
+            Span::Arc {
+                c,
+                r,
+                a: m,
+                b,
+                ccw,
+                sweep: sweep - h,
+            },
+        ]
     }
 }

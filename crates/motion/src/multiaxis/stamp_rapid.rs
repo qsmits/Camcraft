@@ -61,7 +61,7 @@ use crate::machining2d::GenError;
 
 use super::avoid::Shank;
 use super::retip::UP;
-use super::stamp_between::{facet_boxes, Motion, Sweep, SLACK};
+use super::stamp_between::{Motion, SLACK, Sweep, facet_boxes};
 use super::stamp_flank::unit_axis;
 use super::stamp_pose::Mesh;
 use super::stamp_sweep::tri_tri_gap;
@@ -79,7 +79,11 @@ pub(super) fn same_pose(a: [f64; 3], b: [f64; 3]) -> bool {
 /// The angle between two unit axes, exact near zero (`atan2` of the
 /// cross and dot products, not `acos`).
 fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
-    let c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let c = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
     let s = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
     s.atan2(a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
 }
@@ -99,7 +103,14 @@ fn pt(v: [f64; 3]) -> Point3 {
 /// no finite, positive length: no reach is ever assumed.
 pub(super) fn reach(stack: &Shank, r: f64) -> Option<f64> {
     let s = stack;
-    let parts = [s.flute_len, s.shank_len, s.holder_len, s.shank_r, s.holder_r, r];
+    let parts = [
+        s.flute_len,
+        s.shank_len,
+        s.holder_len,
+        s.shank_r,
+        s.holder_r,
+        r,
+    ];
     let len = s.flute_len + s.shank_len + s.holder_len;
     if !(parts.iter().all(|v| v.is_finite() && *v >= 0.0) && len > 0.0) {
         return None;
@@ -113,12 +124,24 @@ pub(super) fn reach(stack: &Shank, r: f64) -> Option<f64> {
 /// [`Sweep::Unproved`].
 pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Mesh) -> Sweep {
     let finite = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
-    if !(unit_axis(m.a0) && unit_axis(m.a1) && finite(m.tip0) && finite(m.tip1) && r.is_finite() && r > 0.0) {
+    if !(unit_axis(m.a0)
+        && unit_axis(m.a1)
+        && finite(m.tip0)
+        && finite(m.tip1)
+        && r.is_finite()
+        && r > 0.0)
+    {
         return Sweep::Unproved;
     }
-    let tol = if tol.is_finite() { tol.max(0.0) } else { return Sweep::Unproved };
+    let tol = if tol.is_finite() {
+        tol.max(0.0)
+    } else {
+        return Sweep::Unproved;
+    };
     let floor = r - tol;
-    if !(floor.is_finite() && floor > 0.0) { return Sweep::Unproved; }
+    if !(floor.is_finite() && floor > 0.0) {
+        return Sweep::Unproved;
+    }
     let b = &mesh.bounds;
     if mesh.facets.is_empty() {
         return Sweep::Clear;
@@ -134,22 +157,49 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Me
         // poses (two up poses can pass a down one), so no axis is bounded.
         // The tip stays in the box, and the tool within its reach of the
         // tip: the box grown by the reach must clear each facet.
-        let Some(rho) = reach(stack, r) else { return Sweep::Unproved };
+        let Some(rho) = reach(stack, r) else {
+            return Sweep::Unproved;
+        };
         let need = (rho - tol).max(floor);
-        let bx = Zono { lo, hi, s0: [0.0; 3], seg: [0.0; 3] };
-        return if need.is_finite() && bx.clear(mesh, need) { Sweep::Clear } else { Sweep::Unproved };
+        let bx = Zono {
+            lo,
+            hi,
+            s0: [0.0; 3],
+            seg: [0.0; 3],
+        };
+        return if need.is_finite() && bx.clear(mesh, need) {
+            Sweep::Clear
+        } else {
+            Sweep::Unproved
+        };
     }
     let a = m.a0;
     // The column's length: past the farthest corner of the shell grown
     // by the floor, from each corner of the box's first column point.
     let mut len = 0.0f64;
     for k in 0..8 {
-        let c = [if k & 1 == 0 { lo[0] } else { hi[0] }, if k & 2 == 0 { lo[1] } else { hi[1] }, if k & 4 == 0 { lo[2] } else { hi[2] }];
+        let c = [
+            if k & 1 == 0 { lo[0] } else { hi[0] },
+            if k & 2 == 0 { lo[1] } else { hi[1] },
+            if k & 4 == 0 { lo[2] } else { hi[2] },
+        ];
         for j in 0..8 {
             let q = [
-                if j & 1 == 0 { b[0] - floor } else { b[3] + floor },
-                if j & 2 == 0 { b[1] - floor } else { b[4] + floor },
-                if j & 4 == 0 { b[2] - floor } else { b[5] + floor },
+                if j & 1 == 0 {
+                    b[0] - floor
+                } else {
+                    b[3] + floor
+                },
+                if j & 2 == 0 {
+                    b[1] - floor
+                } else {
+                    b[4] + floor
+                },
+                if j & 4 == 0 {
+                    b[2] - floor
+                } else {
+                    b[5] + floor
+                },
             ];
             let d: f64 = (0..3).map(|i| (q[i] - c[i] - a[i] * r).powi(2)).sum();
             len = len.max(d.sqrt());
@@ -158,8 +208,17 @@ pub(super) fn rapid_proved(m: Motion, r: f64, tol: f64, stack: &Shank, mesh: &Me
     if !len.is_finite() {
         return Sweep::Unproved;
     }
-    let z = Zono { lo, hi, s0: [a[0] * r, a[1] * r, a[2] * r], seg: [a[0] * len, a[1] * len, a[2] * len] };
-    if z.clear(mesh, floor) { Sweep::Clear } else { Sweep::Unproved }
+    let z = Zono {
+        lo,
+        hi,
+        s0: [a[0] * r, a[1] * r, a[2] * r],
+        seg: [a[0] * len, a[1] * len, a[2] * len],
+    };
+    if z.clear(mesh, floor) {
+        Sweep::Clear
+    } else {
+        Sweep::Unproved
+    }
 }
 
 /// The swept columns of a held-pose rapid: the box `[lo, hi]` of tips
@@ -184,7 +243,10 @@ impl Zono {
         let (mut t0, mut t1) = (0.0f64, 1.0f64);
         #[allow(clippy::needless_range_loop)] // `i` walks five parallel arrays
         for i in 0..3 {
-            let (a, b) = (p[i] - self.s0[i] - self.hi[i], p[i] - self.s0[i] - self.lo[i]);
+            let (a, b) = (
+                p[i] - self.s0[i] - self.hi[i],
+                p[i] - self.s0[i] - self.lo[i],
+            );
             let d = self.seg[i];
             if d.abs() <= 1e-15 {
                 if !(a <= 0.0 && b >= 0.0) {
@@ -204,7 +266,11 @@ impl Zono {
     /// box faces at each end of the segment, and the twelve box edges
     /// swept along it.
     fn faces(&self) -> Vec<([f64; 3], [f64; 3], [f64; 3])> {
-        let ext = [self.hi[0] - self.lo[0], self.hi[1] - self.lo[1], self.hi[2] - self.lo[2]];
+        let ext = [
+            self.hi[0] - self.lo[0],
+            self.hi[1] - self.lo[1],
+            self.hi[2] - self.lo[2],
+        ];
         let unit = |i: usize, l: f64| {
             let mut v = [0.0; 3];
             v[i] = l;
@@ -223,7 +289,12 @@ impl Zono {
                 }
             }
             // The four edges along axis `i`, swept along the segment.
-            for (cj, ck) in [(self.lo[j], self.lo[k]), (self.lo[j], self.hi[k]), (self.hi[j], self.lo[k]), (self.hi[j], self.hi[k])] {
+            for (cj, ck) in [
+                (self.lo[j], self.lo[k]),
+                (self.lo[j], self.hi[k]),
+                (self.hi[j], self.lo[k]),
+                (self.hi[j], self.hi[k]),
+            ] {
                 let mut o = self.lo;
                 o[j] = cj;
                 o[k] = ck;
@@ -249,7 +320,9 @@ impl Zono {
         for h in &halves {
             for c in h {
                 for (i, x) in xyz(*c).into_iter().enumerate() {
-                    if !x.is_finite() { return false; }
+                    if !x.is_finite() {
+                        return false;
+                    }
                     lo[i] = lo[i].min(x);
                     hi[i] = hi[i].max(x);
                 }
@@ -287,7 +360,9 @@ impl Zono {
     /// One facet near the zonotope's box: no vertex in it, and each half of
     /// each face at least `need` away (positive gap, bounded slack, NaN fails closed).
     fn near_clear(&self, f: &Triangle, halves: &[[Point3; 3]], need: f64) -> bool {
-        if !(need.is_finite() && need > 0.0) { return false; }
+        if !(need.is_finite() && need > 0.0) {
+            return false;
+        }
         if [f.a, f.b, f.c].into_iter().any(|p| self.holds(p)) {
             return false;
         }
@@ -305,10 +380,30 @@ impl Zono {
 /// under the rapid model of the module - the test of the swarf guard
 /// (#6264).
 #[allow(clippy::too_many_arguments)] // one rapid's flat read
-pub fn rapid_in_air(from: Point3, a0: [f64; 3], to: Point3, a1: [f64; 3], facets: &[Triangle], r: f64, tol: f64, stack: &Shank) -> bool {
+pub fn rapid_in_air(
+    from: Point3,
+    a0: [f64; 3],
+    to: Point3,
+    a1: [f64; 3],
+    facets: &[Triangle],
+    r: f64,
+    tol: f64,
+    stack: &Shank,
+) -> bool {
     let boxes = facet_boxes(facets);
     let mesh = Mesh::new(facets, &boxes);
-    rapid_proved(Motion { tip0: from, a0, tip1: to, a1 }, r, tol, stack, &mesh) == Sweep::Clear
+    rapid_proved(
+        Motion {
+            tip0: from,
+            a0,
+            tip1: to,
+            a1,
+        },
+        r,
+        tol,
+        stack,
+        &mesh,
+    ) == Sweep::Clear
 }
 
 /// The margin (mm) a lifted turn stands over the tool's reach, so that
@@ -325,21 +420,35 @@ pub(super) const LIFT: f64 = 0.01;
 /// the turn up there is proved by the reach. A turn with no finite reach
 /// stays where it stands, and the guard refuses it by name. Returns the
 /// lifted path and the number of turns lifted.
-pub(super) fn lift_turns(path: &Toolpath, facets: &[Triangle], r: f64, stack: &Shank) -> (Toolpath, usize) {
+pub(super) fn lift_turns(
+    path: &Toolpath,
+    facets: &[Triangle],
+    r: f64,
+    stack: &Shank,
+) -> (Toolpath, usize) {
     let boxes = facet_boxes(facets);
     let mesh = Mesh::new(facets, &boxes);
-    let top = reach(stack, r).map(|rho| mesh.bounds[5] + rho + LIFT).filter(|z| z.is_finite());
+    let top = reach(stack, r)
+        .map(|rho| mesh.bounds[5] + rho + LIFT)
+        .filter(|z| z.is_finite());
     let mut out: Vec<Move> = Vec::with_capacity(path.moves.len());
     let (mut held, mut stated, mut lifts) = (UP, None, 0usize);
     for mv in &path.moves {
         let a1 = mv.axis.unwrap_or(held);
-        let m = Motion { tip0: mv.from, a0: held, tip1: mv.to, a1 };
+        let m = Motion {
+            tip0: mv.from,
+            a0: held,
+            tip1: mv.to,
+            a1,
+        };
         let turns = mv.kind == MoveKind::Rapid && !same_pose(held, a1);
         held = a1;
         let before = stated;
         stated = mv.axis.or(stated);
         let dz = match top {
-            Some(z) if turns && rapid_proved(m, r, 0.0, stack, &mesh) != Sweep::Clear => (z - mv.from.z.min(mv.to.z)).max(0.0),
+            Some(z) if turns && rapid_proved(m, r, 0.0, stack, &mesh) != Sweep::Clear => {
+                (z - mv.from.z.min(mv.to.z)).max(0.0)
+            }
             _ => {
                 out.push(*mv);
                 continue;
@@ -391,8 +500,8 @@ pub(super) fn rapid_refusal(mv: usize, m: Motion, tol: f64) -> GenError {
 }
 
 #[cfg(test)]
-#[path = "stamp_rapid_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "stamp_rapid_branch_tests.rs"]
 mod branch_tests;
+#[cfg(test)]
+#[path = "stamp_rapid_tests.rs"]
+mod tests;

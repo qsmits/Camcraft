@@ -24,13 +24,21 @@ const _: () = assert!(
 /// The newer of `prev` and the v102 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if MANUAL_LOAD_PROJECT_VERSION > prev { MANUAL_LOAD_PROJECT_VERSION } else { prev }
+    if MANUAL_LOAD_PROJECT_VERSION > prev {
+        MANUAL_LOAD_PROJECT_VERSION
+    } else {
+        prev
+    }
 }
 
 /// The version a save writes: `below` (the version of every other step),
 /// or v102 when a tool is loaded by hand.
 pub(super) fn written(below: u32, holds_manual_load: bool) -> u32 {
-    if holds_manual_load { below.max(MANUAL_LOAD_PROJECT_VERSION) } else { below }
+    if holds_manual_load {
+        below.max(MANUAL_LOAD_PROJECT_VERSION)
+    } else {
+        below
+    }
 }
 
 /// The version a loaded file reads as: the v102 step adds `manual_load` to

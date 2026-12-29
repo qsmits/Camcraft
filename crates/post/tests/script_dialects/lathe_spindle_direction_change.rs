@@ -20,11 +20,36 @@ use serde_json::{Value, json};
 /// One shipped lathe post: its name, script, forward word and reverse word.
 type Post = (&'static str, &'static str, &'static str, &'static str);
 
-const PUMA: Post = ("doosan-puma-lathe", include_str!("../../../../assets/posts/doosan-puma-lathe.cps"), "M03", "M04");
-const FANUC: Post = ("fanuc-lathe", include_str!("../../../../assets/posts/fanuc-lathe.cps"), "M03", "M04");
-const HAAS: Post = ("haas-lathe", include_str!("../../../../assets/posts/haas-lathe.cps"), "M03", "M04");
-const TORMACH: Post = ("tormach-lathe", include_str!("../../../../assets/posts/tormach-lathe.cps"), "M3", "M4");
-const CENTROID: Post = ("centroid-lathe", include_str!("../../../../assets/posts/centroid-lathe.cps"), "M03", "M04");
+const PUMA: Post = (
+    "doosan-puma-lathe",
+    include_str!("../../../../assets/posts/doosan-puma-lathe.cps"),
+    "M03",
+    "M04",
+);
+const FANUC: Post = (
+    "fanuc-lathe",
+    include_str!("../../../../assets/posts/fanuc-lathe.cps"),
+    "M03",
+    "M04",
+);
+const HAAS: Post = (
+    "haas-lathe",
+    include_str!("../../../../assets/posts/haas-lathe.cps"),
+    "M03",
+    "M04",
+);
+const TORMACH: Post = (
+    "tormach-lathe",
+    include_str!("../../../../assets/posts/tormach-lathe.cps"),
+    "M3",
+    "M4",
+);
+const CENTROID: Post = (
+    "centroid-lathe",
+    include_str!("../../../../assets/posts/centroid-lathe.cps"),
+    "M03",
+    "M04",
+);
 const POSTS: [Post; 5] = [FANUC, HAAS, TORMACH, CENTROID, PUMA];
 const G76_POSTS: [Post; 4] = [FANUC, HAAS, TORMACH, PUMA];
 
@@ -35,7 +60,10 @@ fn run_opts(post: Post, records: &[cnc::Record], threading: Option<&str>) -> eng
         model: "TestBench lathe".into(),
         kind: Some("lathe".into()),
         spindle_max: Some(4500.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     });
     // The machine facts that the Puma post asks for; the others take their defaults.
@@ -58,7 +86,10 @@ fn run(post: Post, records: &[cnc::Record]) -> engine::PostOutput {
 }
 
 fn param(name: &str, value: Value) -> cnc::Record {
-    cnc::Record::Param { name: name.into(), value }
+    cnc::Record::Param {
+        name: name.into(),
+        value,
+    }
 }
 
 fn direction(word: &str) -> cnc::Record {
@@ -66,7 +97,17 @@ fn direction(word: &str) -> cnc::Record {
 }
 
 fn mv(kind: MoveKind, y: f64, z: f64, feed: Option<f64>) -> cnc::Record {
-    cnc::Record::Move(cnc::MoveRec { kind, x: 0.0, y, z, feed, center: None, ccw: false, plane: Default::default(), abc: None })
+    cnc::Record::Move(cnc::MoveRec {
+        kind,
+        x: 0.0,
+        y,
+        z,
+        feed,
+        center: None,
+        ccw: false,
+        plane: Default::default(),
+        abc: None,
+    })
 }
 
 /// One turning section: `before` stands ahead of it, `inside` between its moves.
@@ -80,12 +121,18 @@ fn section(before: Option<&str>, inside: Option<&str>) -> Vec<cnc::Record> {
         param("StockZTop", json!(0.0)),
         param("SpindleSpeed", json!(1000.0)),
         param("WorkOffset", json!(1)),
-        cnc::Record::Tool { number: 1, name: "OD".into() },
+        cnc::Record::Tool {
+            number: 1,
+            name: "OD".into(),
+        },
         cnc::Record::Section { begin: true },
         mv(MoveKind::Rapid, 12.0, 5.0, None),
     ]);
     r.extend(inside.map(direction));
-    r.extend([mv(MoveKind::Feed, 12.0, -5.0, Some(100.0)), cnc::Record::Section { begin: false }]);
+    r.extend([
+        mv(MoveKind::Feed, 12.0, -5.0, Some(100.0)),
+        cnc::Record::Section { begin: false },
+    ]);
     r
 }
 
@@ -98,11 +145,24 @@ fn named(out: &engine::PostOutput) -> Vec<&String> {
 fn a_direction_change_inside_an_open_section_is_refused_by_name() {
     for post in POSTS {
         let (name, _, fwd, rev) = post;
-        for (before, inside, runs, asked) in [(None, "reverse", fwd, rev), (Some("reverse"), "forward", rev, fwd)] {
+        for (before, inside, runs, asked) in [
+            (None, "reverse", fwd, rev),
+            (Some("reverse"), "forward", rev, fwd),
+        ] {
             let out = run(post, &section(before, Some(inside)));
             let w = named(&out);
-            assert_eq!(w.len(), 1, "{name}, {inside} inside: {:?}\n{}", out.warnings, out.program);
-            assert!(w[0].contains(&format!("to {asked}")) && w[0].contains(&format!("runs {runs}")), "{name}: {}", w[0]);
+            assert_eq!(
+                w.len(),
+                1,
+                "{name}, {inside} inside: {:?}\n{}",
+                out.warnings,
+                out.program
+            );
+            assert!(
+                w[0].contains(&format!("to {asked}")) && w[0].contains(&format!("runs {runs}")),
+                "{name}: {}",
+                w[0]
+            );
         }
     }
 }
@@ -118,8 +178,16 @@ fn a_direction_before_the_section_or_stated_again_is_no_change() {
             (Some("reverse"), Some("reverse"), rev),
         ] {
             let out = run(post, &section(before, inside));
-            assert!(named(&out).is_empty(), "{name}, {before:?} {inside:?}: {:?}", out.warnings);
-            assert!(out.program.contains(runs), "{name}, {before:?} {inside:?} runs {runs}:\n{}", out.program);
+            assert!(
+                named(&out).is_empty(),
+                "{name}, {before:?} {inside:?}: {:?}",
+                out.warnings
+            );
+            assert!(
+                out.program.contains(runs),
+                "{name}, {before:?} {inside:?} runs {runs}:\n{}",
+                out.program
+            );
         }
     }
 }
@@ -141,18 +209,31 @@ fn the_puma_reads_a_direction_stated_before_its_spindle_starts() {
     // The Puma post starts a spindle whose speed comes inside the section at
     // the next move. Until then no M03 is out, and the direction is not lost.
     let r = [
-        cnc::Record::Param { name: "WorkOffset".into(), value: json!(1) },
-        cnc::Record::Tool { number: 1, name: "OD".into() },
+        cnc::Record::Param {
+            name: "WorkOffset".into(),
+            value: json!(1),
+        },
+        cnc::Record::Tool {
+            number: 1,
+            name: "OD".into(),
+        },
         cnc::Record::Section { begin: true },
         direction("reverse"),
-        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
+        cnc::Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(1000.0),
+        },
         mv(MoveKind::Rapid, 12.0, 5.0, None),
         mv(MoveKind::Feed, 12.0, -5.0, Some(100.0)),
         cnc::Record::Section { begin: false },
     ];
     let out = run(PUMA, &r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.contains("G97 S1000 M04") && !out.program.contains("M03"), "{}", out.program);
+    assert!(
+        out.program.contains("G97 S1000 M04") && !out.program.contains("M03"),
+        "{}",
+        out.program
+    );
 }
 
 fn left_hand_g76_section(before: Option<&str>, inside: Option<&str>) -> Vec<cnc::Record> {
@@ -221,12 +302,34 @@ fn a_left_hand_thread_after_a_late_reverse_never_posts_clean() {
     for post in G76_POSTS {
         let ok = run_opts(post, &valid, Some("G76"));
         assert!(ok.warnings.is_empty(), "{}: {:?}", post.0, ok.warnings);
-        assert!(ok.program.contains("G76"), "{} must post a valid left-hand G76:\n{}", post.0, ok.program);
+        assert!(
+            ok.program.contains("G76"),
+            "{} must post a valid left-hand G76:\n{}",
+            post.0,
+            ok.program
+        );
 
         let out = run_opts(post, &late, Some("G76"));
-        assert_eq!(named(&out).len(), 1, "{}: {:?}\n{}", post.0, out.warnings, out.program);
-        assert!(out.warnings.len() >= 2, "{}: expected thread refusal too: {:?}", post.0, out.warnings);
-        assert!(!out.program.contains("G76"), "{}: no thread under the wrong direction:\n{}", post.0, out.program);
+        assert_eq!(
+            named(&out).len(),
+            1,
+            "{}: {:?}\n{}",
+            post.0,
+            out.warnings,
+            out.program
+        );
+        assert!(
+            out.warnings.len() >= 2,
+            "{}: expected thread refusal too: {:?}",
+            post.0,
+            out.warnings
+        );
+        assert!(
+            !out.program.contains("G76"),
+            "{}: no thread under the wrong direction:\n{}",
+            post.0,
+            out.program
+        );
     }
 }
 
@@ -239,11 +342,28 @@ fn a_left_hand_thread_half_turn_after_a_late_reverse_never_posts_clean() {
         let code = if post.0 == TORMACH.0 { "G33" } else { "G32" };
         let ok = run_opts(post, &valid, None);
         assert!(ok.warnings.is_empty(), "{}: {:?}", post.0, ok.warnings);
-        assert!(ok.program.contains(code), "{} must post a valid CCW {code}:\n{}", post.0, ok.program);
+        assert!(
+            ok.program.contains(code),
+            "{} must post a valid CCW {code}:\n{}",
+            post.0,
+            ok.program
+        );
 
         let out = run_opts(post, &late, None);
-        assert_eq!(named(&out).len(), 1, "{}: {:?}\n{}", post.0, out.warnings, out.program);
-        assert!(out.warnings.len() >= 2, "{}: expected thread refusal too: {:?}", post.0, out.warnings);
+        assert_eq!(
+            named(&out).len(),
+            1,
+            "{}: {:?}\n{}",
+            post.0,
+            out.warnings,
+            out.program
+        );
+        assert!(
+            out.warnings.len() >= 2,
+            "{}: expected thread refusal too: {:?}",
+            post.0,
+            out.warnings
+        );
         assert!(
             !out.program.contains("G32") && !out.program.contains("G33"),
             "{}: no thread under the wrong direction:\n{}",

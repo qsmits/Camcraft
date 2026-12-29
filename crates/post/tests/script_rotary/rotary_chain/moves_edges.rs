@@ -3,18 +3,31 @@
 //! at the end, a pole pass on a head/table chain, and zero offsets with mixed signs.
 
 use camcraft_post::kinematics::{
-    orient_candidates, tool_axis_in_part, ChainPose, ChainSolver, KinematicsError, MoveInput, MoveLimits, Side,
+    ChainPose, ChainSolver, KinematicsError, MoveInput, MoveLimits, Side, orient_candidates,
+    tool_axis_in_part,
 };
 use camcraft_post::machine::RotarySignConvention;
 
 use super::{bc_table, chain, deg_close, rot, spec, unit_from_polar};
 
 fn limits() -> MoveLimits {
-    MoveLimits { pole_tol_deg: 0.01, pole_cone_deg: 2.0, rate_deg_min: [Some(3600.0), Some(3600.0)] }
+    MoveLimits {
+        pole_tol_deg: 0.01,
+        pole_cone_deg: 2.0,
+        rate_deg_min: [Some(3600.0), Some(3600.0)],
+    }
 }
 
 fn mv(from_axis: [f64; 3], to_axis: [f64; 3], tip_length: f64, feed: f64) -> MoveInput {
-    MoveInput { index: 3, to_tip: [0.0; 3], from_axis, to_axis, tip_length, feed: Some(feed), tool_length: 0.0 }
+    MoveInput {
+        index: 3,
+        to_tip: [0.0; 3],
+        from_axis,
+        to_axis,
+        tip_length,
+        feed: Some(feed),
+        tool_length: 0.0,
+    }
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {
@@ -31,12 +44,23 @@ fn a_move_that_starts_beside_the_pole_keeps_its_branch_and_checks_the_rate() {
     let (u0, u1) = (unit_from_polar(0.001, 45.0), unit_from_polar(30.0, 0.0));
     let mut sv = ChainSolver::new(chain(&bc_table()));
     let s = sv.solve_pose([0.0; 3], u0, 0.0).expect("start");
-    assert!((s.angles[0] + 0.001).abs() < 1e-9 && deg_close(s.angles[1], -45.0), "{s:?}");
-    let sol = sv.solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits()).expect("slow move");
-    assert!((sol.end.angles[0] + 30.0).abs() < 1e-7 && sol.end.angles[1].abs() < 1e-7, "{sol:?}");
+    assert!(
+        (s.angles[0] + 0.001).abs() < 1e-9 && deg_close(s.angles[1], -45.0),
+        "{s:?}"
+    );
+    let sol = sv
+        .solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits())
+        .expect("slow move");
+    assert!(
+        (sol.end.angles[0] + 30.0).abs() < 1e-7 && sol.end.angles[1].abs() < 1e-7,
+        "{sol:?}"
+    );
     assert!((sol.turn_delta - 45.0).abs() < 1e-7, "{sol:?}");
     let err = sv.solve_move(&s, &mv(u0, u1, 1.0, 1000.0), &limits());
-    assert!(matches!(err, Err(KinematicsError::PoleRate { ref axis, .. }) if axis == "C"), "{err:?}");
+    assert!(
+        matches!(err, Err(KinematicsError::PoleRate { ref axis, .. }) if axis == "C"),
+        "{err:?}"
+    );
 }
 
 /// From (B −30, C 0) at polar 30 azimuth 0 to polar 0.001 at azimuth 90: the near branch ends at
@@ -48,9 +72,17 @@ fn a_move_that_ends_beside_the_pole_checks_the_rate() {
     let mut sv = ChainSolver::new(chain(&bc_table()));
     let s = sv.solve_pose([0.0; 3], u0, 0.0).expect("start");
     let err = sv.solve_move(&s, &mv(u0, u1, 1.0, 1000.0), &limits());
-    assert!(matches!(err, Err(KinematicsError::PoleRate { ref axis, .. }) if axis == "C"), "{err:?}");
-    let sol = sv.solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits()).expect("slow move");
-    assert!((sol.end.angles[0] + 0.001).abs() < 1e-7 && (sol.end.angles[1] + 90.0).abs() < 1e-7, "{sol:?}");
+    assert!(
+        matches!(err, Err(KinematicsError::PoleRate { ref axis, .. }) if axis == "C"),
+        "{err:?}"
+    );
+    let sol = sv
+        .solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits())
+        .expect("slow move");
+    assert!(
+        (sol.end.angles[0] + 0.001).abs() < 1e-7 && (sol.end.angles[1] + 90.0).abs() < 1e-7,
+        "{sol:?}"
+    );
 }
 
 /// Axes between 1e-9 and 1e-6 rad from the pole are outside `pole_sin_tol` (1e-9) and have two
@@ -65,7 +97,8 @@ fn axes_just_off_the_pole_are_solved() {
         assert_eq!(got.len(), 2, "polar {polar}: {got:?}");
         for (b, cc) in [(-polar, -30.0), (polar, 150.0)] {
             assert!(
-                got.iter().any(|k| (k.phi[0].to_degrees() - b).abs() < 1e-7 && deg_close(k.phi[1].to_degrees(), cc)),
+                got.iter().any(|k| (k.phi[0].to_degrees() - b).abs() < 1e-7
+                    && deg_close(k.phi[1].to_degrees(), cc)),
                 "polar {polar}: missing ({b}, {cc}) in {got:?}"
             );
         }
@@ -81,8 +114,13 @@ fn a_move_that_ends_inside_the_pole_tolerance_holds_the_turn() {
     let (u0, u1) = (unit_from_polar(30.0, 0.0), unit_from_polar(0.003, 0.0));
     let mut sv = ChainSolver::new(chain(&sp));
     let s = sv.solve_pose([0.0; 3], u0, 0.0).expect("start");
-    let sol = sv.solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits()).expect("move");
-    assert!(sol.end.angles[0].abs() < 0.01 && sol.end.angles[1].abs() < 1e-7, "{sol:?}");
+    let sol = sv
+        .solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits())
+        .expect("move");
+    assert!(
+        sol.end.angles[0].abs() < 0.01 && sol.end.angles[1].abs() < 1e-7,
+        "{sol:?}"
+    );
 }
 
 #[test]
@@ -99,10 +137,25 @@ fn hostile_move_input_is_refused() {
     let mut m = mv(u0, u1, f64::INFINITY, 500.0);
     m.tool_length = -1.0;
     assert!(sv.solve_move(&s, &m, &limits()).is_err(), "bad lengths");
-    let lim = MoveLimits { pole_tol_deg: f64::NAN, pole_cone_deg: f64::NAN, rate_deg_min: [Some(f64::NAN), None] };
-    assert!(sv.solve_move(&s, &mv(u0, u1, 5.0, 500.0), &lim).is_err(), "NaN limits");
-    let bad = ChainPose { xyz: [0.0; 3], angles: [f64::NAN, 0.0], at_pole: false };
-    assert!(sv.solve_move(&bad, &mv(u0, u1, 5.0, 500.0), &limits()).is_err(), "NaN start");
+    let lim = MoveLimits {
+        pole_tol_deg: f64::NAN,
+        pole_cone_deg: f64::NAN,
+        rate_deg_min: [Some(f64::NAN), None],
+    };
+    assert!(
+        sv.solve_move(&s, &mv(u0, u1, 5.0, 500.0), &lim).is_err(),
+        "NaN limits"
+    );
+    let bad = ChainPose {
+        xyz: [0.0; 3],
+        angles: [f64::NAN, 0.0],
+        at_pole: false,
+    };
+    assert!(
+        sv.solve_move(&bad, &mv(u0, u1, 5.0, 500.0), &limits())
+            .is_err(),
+        "NaN start"
+    );
 }
 
 /// The start pose (B −30, C 0) has the tool axis at polar 30; a move that states polar 40 as its
@@ -110,9 +163,23 @@ fn hostile_move_input_is_refused() {
 #[test]
 fn a_start_pose_that_does_not_match_the_move_is_refused() {
     let mut sv = ChainSolver::new(chain(&bc_table()));
-    let s = sv.solve_pose([0.0; 3], unit_from_polar(30.0, 0.0), 0.0).expect("start");
-    let err = sv.solve_move(&s, &mv(unit_from_polar(40.0, 0.0), unit_from_polar(45.0, 0.0), 5.0, 500.0), &limits());
-    assert!(matches!(err, Err(KinematicsError::SegmentShape { .. })), "{err:?}");
+    let s = sv
+        .solve_pose([0.0; 3], unit_from_polar(30.0, 0.0), 0.0)
+        .expect("start");
+    let err = sv.solve_move(
+        &s,
+        &mv(
+            unit_from_polar(40.0, 0.0),
+            unit_from_polar(45.0, 0.0),
+            5.0,
+            500.0,
+        ),
+        &limits(),
+    );
+    assert!(
+        matches!(err, Err(KinematicsError::SegmentShape { .. })),
+        "{err:?}"
+    );
 }
 
 /// At the pole C is free. With C travel ±10 and a held 50 from the modal pose, the pose takes the
@@ -123,10 +190,15 @@ fn the_pole_hold_stays_inside_turn_travel_and_tool_length_is_checked() {
     sp.rotaries[1].travel = Some((-10.0, 10.0));
     let mut sv = ChainSolver::new(chain(&sp));
     sv.set_modal([0.0, 50.0]);
-    let p = sv.solve_pose([0.0; 3], [0.0, 0.0, 1.0], 0.0).expect("pole pose");
+    let p = sv
+        .solve_pose([0.0; 3], [0.0, 0.0, 1.0], 0.0)
+        .expect("pole pose");
     assert!(p.at_pole && (p.angles[1] - 10.0).abs() < 1e-9, "{p:?}");
     let err = sv.solve_pose([0.0; 3], [0.0, 0.0, 1.0], -1.0);
-    assert!(matches!(err, Err(KinematicsError::InvalidConfig { .. })), "{err:?}");
+    assert!(
+        matches!(err, Err(KinematicsError::InvalidConfig { .. })),
+        "{err:?}"
+    );
 }
 
 /// C travel ±60: from (B −30, C 0) to polar 30 at azimuth −90 the near branch ends at C = +90
@@ -140,7 +212,9 @@ fn the_turn_axis_out_of_travel_at_the_end_is_refused() {
     let s = sv.solve_pose([0.0; 3], u0, 0.0).expect("start");
     let err = sv.solve_move(&s, &mv(u0, u1, 100.0, 100.0), &limits());
     match err {
-        Err(KinematicsError::InteriorTravel { ref axis, needs, .. }) => {
+        Err(KinematicsError::InteriorTravel {
+            ref axis, needs, ..
+        }) => {
             assert_eq!(axis, "C");
             assert!((needs - 90.0).abs() < 1e-7, "{needs}");
         }
@@ -153,7 +227,13 @@ fn the_turn_axis_out_of_travel_at_the_end_is_refused() {
 #[test]
 fn head_table_pass_near_the_pole_is_refused_at_speed() {
     let c = chain(&spec(vec![
-        rot("B", Side::Head, [0.0, 1.0, 0.0], [0.0; 3], Some((-120.0, 120.0))),
+        rot(
+            "B",
+            Side::Head,
+            [0.0, 1.0, 0.0],
+            [0.0; 3],
+            Some((-120.0, 120.0)),
+        ),
         rot("C", Side::Table, [0.0, 0.0, 1.0], [0.0; 3], None),
     ]));
     let (s10, c10) = (10f64.to_radians().sin(), 10f64.to_radians().cos());
@@ -162,7 +242,10 @@ fn head_table_pass_near_the_pole_is_refused_at_speed() {
     let mut sv = ChainSolver::new(c);
     let s = sv.solve_pose([0.0; 3], u0, 0.0).expect("start");
     let err = sv.solve_move(&s, &mv(u0, u1, 1.0, 1000.0), &limits());
-    assert!(matches!(err, Err(KinematicsError::PoleRate { ref axis, .. }) if axis == "C"), "{err:?}");
+    assert!(
+        matches!(err, Err(KinematicsError::PoleRate { ref axis, .. }) if axis == "C"),
+        "{err:?}"
+    );
 }
 
 /// B `tool_rh` with zero offset 5, C `table_rh` with zero offset 10. The start branch is
@@ -177,9 +260,17 @@ fn zero_offsets_and_mixed_signs_inside_a_move() {
     let (u0, u1) = (unit_from_polar(10.0, 0.0), unit_from_polar(10.0, 180.0));
     let mut sv = ChainSolver::new(chain(&sp));
     let s = sv.solve_pose([0.0; 3], u0, 0.0).expect("start");
-    assert!((s.angles[0] - 15.0).abs() < 1e-7 && (s.angles[1] - 10.0).abs() < 1e-7, "{s:?}");
-    let sol = sv.solve_move(&s, &mv(u0, u1, 1.0, 1000.0), &limits()).expect("through the pole");
-    assert!((sol.end.angles[0] + 5.0).abs() < 1e-7 && (sol.end.angles[1] - 10.0).abs() < 1e-7, "{sol:?}");
+    assert!(
+        (s.angles[0] - 15.0).abs() < 1e-7 && (s.angles[1] - 10.0).abs() < 1e-7,
+        "{s:?}"
+    );
+    let sol = sv
+        .solve_move(&s, &mv(u0, u1, 1.0, 1000.0), &limits())
+        .expect("through the pole");
+    assert!(
+        (sol.end.angles[0] + 5.0).abs() < 1e-7 && (sol.end.angles[1] - 10.0).abs() < 1e-7,
+        "{sol:?}"
+    );
 }
 
 /// Beside the pole the turn is held, and the tilt must be solved for the held turn. C travel is
@@ -197,11 +288,21 @@ fn beside_the_pole_the_tilt_is_solved_for_the_held_turn_inside_travel() {
     let rho = 0.9e-3f64.asin();
     let u = unit_from_polar(rho.to_degrees(), 0.0);
     let mut sv = ChainSolver::new(chain(&sp));
-    let p = sv.solve_pose([0.0; 3], u, 0.0).expect("pose beside the pole");
+    let p = sv
+        .solve_pose([0.0; 3], u, 0.0)
+        .expect("pose beside the pole");
     assert!(p.at_pole && (p.angles[1] - 170.0).abs() < 1e-9, "{p:?}");
-    let got = tool_axis_in_part(&chain(&sp), [p.angles[0].to_radians(), p.angles[1].to_radians()]);
-    let off = (got[0] * u[0] + got[1] * u[1] + got[2] * u[2]).clamp(-1.0, 1.0).acos();
-    assert!(off <= rho, "the posed axis is {off} rad off, more than the pole tolerance {rho} rad: {p:?}");
+    let got = tool_axis_in_part(
+        &chain(&sp),
+        [p.angles[0].to_radians(), p.angles[1].to_radians()],
+    );
+    let off = (got[0] * u[0] + got[1] * u[1] + got[2] * u[2])
+        .clamp(-1.0, 1.0)
+        .acos();
+    assert!(
+        off <= rho,
+        "the posed axis is {off} rad off, more than the pole tolerance {rho} rad: {p:?}"
+    );
 }
 
 /// A tilted spindle and target, both [0, 0.0009, sqrt(1 - 0.0009²)], on the B/C table with
@@ -216,9 +317,13 @@ fn a_held_turn_whose_tool_axis_misses_the_pole_tolerance_is_refused() {
     sp.spindle_axis = s;
     sp.pole_sin_tol = 1e-3;
     let mut sv = ChainSolver::new(chain(&sp));
-    let p = sv.solve_pose([0.0; 3], s, 0.0).expect("C holds 0 inside unlimited travel");
+    let p = sv
+        .solve_pose([0.0; 3], s, 0.0)
+        .expect("C holds 0 inside unlimited travel");
     let got = sv.forward(&p, 0.0).1;
-    let off = (got[0] * s[0] + got[1] * s[1] + got[2] * s[2]).clamp(-1.0, 1.0).acos();
+    let off = (got[0] * s[0] + got[1] * s[1] + got[2] * s[2])
+        .clamp(-1.0, 1.0)
+        .acos();
     assert!(off <= 1e-7, "control {off} rad off: {p:?}");
 
     sp.rotaries[0].travel = Some((0.005, 0.015));
@@ -228,6 +333,13 @@ fn a_held_turn_whose_tool_axis_misses_the_pole_tolerance_is_refused() {
     let Err(KinematicsError::UnreachableOrientation { axis_name, reason }) = err else {
         panic!("a pose off the pole tolerance must be refused, got {err:?}");
     };
-    assert!(axis_name == "C" && reason.contains("pole tolerance"), "{axis_name}: {reason}");
-    assert_eq!(sv.modal(), None, "a refused pose must not become the modal pose");
+    assert!(
+        axis_name == "C" && reason.contains("pole tolerance"),
+        "{axis_name}: {reason}"
+    );
+    assert_eq!(
+        sv.modal(),
+        None,
+        "a refused pose must not become the modal pose"
+    );
 }

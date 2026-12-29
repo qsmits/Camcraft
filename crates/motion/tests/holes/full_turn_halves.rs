@@ -22,8 +22,8 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{
-    BoreHole, BoreParams, BoreStrategy, CircularParams, PassStart, ThreadHole, ThreadParams, ThreadPasses, bore, circular,
-    thread_mill,
+    BoreHole, BoreParams, BoreStrategy, CircularParams, PassStart, ThreadHole, ThreadParams,
+    ThreadPasses, bore, circular, thread_mill,
 };
 
 /// The true sweep (radians, in the sense of travel) of each arc of `t`,
@@ -64,10 +64,16 @@ fn law(name: &str, t: &Toolpath, arcs: usize, half_turns: usize) {
     assert!(t.arc_count() > 0, "{name}: the fixture makes arcs");
     let all = sweeps(t);
     let past: Vec<_> = all.iter().filter(|&&(_, s)| s > PI + 1e-9).collect();
-    assert!(past.is_empty(), "{name}: arcs past half a turn (move, sweep) {past:?}");
+    assert!(
+        past.is_empty(),
+        "{name}: arcs past half a turn (move, sweep) {past:?}"
+    );
     assert_eq!(all.len(), arcs, "{name}: arc records");
     let got = all.iter().map(|&(_, s)| s).sum::<f64>() / PI;
-    assert!((got - half_turns as f64).abs() < 1e-6, "{name}: the arcs turn {got:.6} half circles, not {half_turns}");
+    assert!(
+        (got - half_turns as f64).abs() < 1e-6,
+        "{name}: the arcs turn {got:.6} half circles, not {half_turns}"
+    );
     let len = |m: &Move| {
         let d = m.to - m.from;
         d.dot(d).sqrt()
@@ -79,11 +85,19 @@ fn law(name: &str, t: &Toolpath, arcs: usize, half_turns: usize) {
         .filter(|(_, m)| m.arc.is_none() && m.from != m.to && len(m) < ARC_FLOOR_CHORD)
         .map(|(i, m)| (i, len(m)))
         .collect();
-    assert!(crumbs.is_empty(), "{name}: straight moves under the arc floor (move, length) {crumbs:?}");
+    assert!(
+        crumbs.is_empty(),
+        "{name}: straight moves under the arc floor (move, length) {crumbs:?}"
+    );
 }
 
 fn square(h: f64) -> Region {
-    let l = Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]);
+    let l = Loop::new(vec![
+        Point2::new(-h, -h),
+        Point2::new(h, -h),
+        Point2::new(h, h),
+        Point2::new(-h, h),
+    ]);
     Region::new(vec![l.expect("loop")]).expect("region")
 }
 
@@ -123,11 +137,21 @@ fn circular_writes_each_full_turn_as_two_halves() {
 
 #[test]
 fn bore_writes_each_full_turn_as_two_halves() {
-    let strategies = [BoreStrategy::Rings, BoreStrategy::Helical { spring_pass: true }];
+    let strategies = [
+        BoreStrategy::Rings,
+        BoreStrategy::Helical { spring_pass: true },
+    ];
     for strategy in strategies {
         let p = BoreParams {
             strategy,
-            holes: vec![BoreHole { xy: Point2::new(10.0, 5.0), radius: 5.5, top_z: 0.0, floor_z: -7.0, through: false, stepped: false }],
+            holes: vec![BoreHole {
+                xy: Point2::new(10.0, 5.0),
+                radius: 5.5,
+                top_z: 0.0,
+                floor_z: -7.0,
+                through: false,
+                stepped: false,
+            }],
             tool_diameter: 6.0,
             corner_radius: 0.0,
             stock_to_leave: 0.0,
@@ -139,7 +163,11 @@ fn bore_writes_each_full_turn_as_two_halves() {
             plunge_feed: 200.0,
             climb: true,
             tolerance: 0.01,
-            entry: if strategy == BoreStrategy::Rings { Entry3D::Helix } else { Entry3D::Plunge },
+            entry: if strategy == BoreStrategy::Rings {
+                Entry3D::Helix
+            } else {
+                Entry3D::Plunge
+            },
             helix_radius: 1.0,
             links: Links::PLANAR,
         };
@@ -166,7 +194,14 @@ fn bore_writes_each_full_turn_as_two_halves() {
 fn thread_writes_each_full_turn_as_two_halves() {
     let p = ThreadParams {
         through_run: None,
-        holes: vec![ThreadHole { xy: Point2::new(0.0, 0.0), radius: 12.0, top_z: 0.0, floor_z: -6.0, stepped: false, through: false }],
+        holes: vec![ThreadHole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 12.0,
+            top_z: 0.0,
+            floor_z: -6.0,
+            stepped: false,
+            through: false,
+        }],
         pitch: 1.5,
         tool_diameter: 6.0,
         rows: 1,

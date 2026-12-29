@@ -40,7 +40,11 @@ pub fn arm(state: &mut State, setup: &str) {
     match state.cylinder_pick.as_mut().filter(|d| d.setup == setup) {
         Some(d) => d.picking = true,
         None => {
-            state.cylinder_pick = Some(CylinderPick { setup: setup.to_owned(), pick: None, picking: true });
+            state.cylinder_pick = Some(CylinderPick {
+                setup: setup.to_owned(),
+                pick: None,
+                picking: true,
+            });
         }
     }
     state.geo_pick = GeoPick::Face;
@@ -69,7 +73,9 @@ pub fn collecting(state: &State) -> bool {
 /// earlier one; anything else is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    let Some(draft) = state.cylinder_pick.as_mut().filter(|d| d.picking) else { return };
+    let Some(draft) = state.cylinder_pick.as_mut().filter(|d| d.picking) else {
+        return;
+    };
     let setup = draft.setup.clone();
     *state.status = match &pick.feature {
         FeatureSel::Face(_) | FeatureSel::Patch(_) => {

@@ -62,7 +62,10 @@ impl JawMaterial {
         match key {
             "aluminum" | "aluminium" => Ok(Self::Aluminum),
             "steel" => Ok(Self::Steel),
-            other => Err(format!("no soft jaw material '{other}' (one of {})", Self::KEYS.join(", "))),
+            other => Err(format!(
+                "no soft jaw material '{other}' (one of {})",
+                Self::KEYS.join(", ")
+            )),
         }
     }
 
@@ -100,24 +103,36 @@ impl JawSpec {
     pub fn check(&self, what: &str, width: f64, height: f64, thickness: f64) -> Result<(), String> {
         if let Some(c) = self.bolt_centres {
             if !c.is_finite() {
-                return Err(format!("{what} bolt centres must be a finite length (got {c})"));
+                return Err(format!(
+                    "{what} bolt centres must be a finite length (got {c})"
+                ));
             }
             if c <= 0.0 {
-                return Err(format!("{what} bolt centres must be more than zero (got {c} mm)"));
+                return Err(format!(
+                    "{what} bolt centres must be more than zero (got {c} mm)"
+                ));
             }
             if c >= width {
-                return Err(format!("{what} bolt centres {c:.3} mm must be less than the width {width:.3} mm"));
+                return Err(format!(
+                    "{what} bolt centres {c:.3} mm must be less than the width {width:.3} mm"
+                ));
             }
         }
         if let Some(s) = &self.screw {
             if s.trim().is_empty() {
-                return Err(format!("{what} screw must not be blank (leave it out when it is not known)"));
+                return Err(format!(
+                    "{what} screw must not be blank (leave it out when it is not known)"
+                ));
             }
             if s.chars().count() > MAX_SCREW_CHARS || s.chars().any(char::is_control) {
-                return Err(format!("{what} screw must be plain text of at most {MAX_SCREW_CHARS} characters"));
+                return Err(format!(
+                    "{what} screw must be plain text of at most {MAX_SCREW_CHARS} characters"
+                ));
             }
         }
-        self.nest.as_ref().map_or(Ok(()), |n| n.check(what, width, height, thickness))
+        self.nest
+            .as_ref()
+            .map_or(Ok(()), |n| n.check(what, width, height, thickness))
     }
 }
 
@@ -126,7 +141,12 @@ impl Accessory {
     /// the default material.
     #[must_use]
     pub fn soft_jaw(width: f64, height: f64, thickness: f64) -> Self {
-        Self::SoftJaw { width, height, thickness, spec: JawSpec::default() }
+        Self::SoftJaw {
+            width,
+            height,
+            thickness,
+            spec: JawSpec::default(),
+        }
     }
 
     /// A soft jaw's details; `None` for every other kind.
@@ -170,7 +190,12 @@ impl JawPreset {
             width: self.length,
             height: self.height,
             thickness: self.thickness,
-            spec: JawSpec { bolt_centres: self.bolt_centres, screw: self.screw.clone(), material, nest: None },
+            spec: JawSpec {
+                bolt_centres: self.bolt_centres,
+                screw: self.screw.clone(),
+                material,
+                nest: None,
+            },
         }
     }
 }
@@ -202,12 +227,19 @@ struct RowDto {
 /// a blank or repeated id, a blank vise size, or a row that breaks the
 /// soft-jaw law (`Accessory::check`). Never a partial list.
 pub fn parse(text: &str) -> Result<Vec<JawPreset>, String> {
-    let file: FileDto = serde_json::from_str(text).map_err(|e| format!("soft-jaw preset file not read: {e}"))?;
+    let file: FileDto =
+        serde_json::from_str(text).map_err(|e| format!("soft-jaw preset file not read: {e}"))?;
     if file.format != FORMAT {
-        return Err(format!("not a soft-jaw preset file: format is '{}', not '{FORMAT}'", file.format));
+        return Err(format!(
+            "not a soft-jaw preset file: format is '{}', not '{FORMAT}'",
+            file.format
+        ));
     }
     if file.version != VERSION {
-        return Err(format!("soft-jaw preset file version {} is not read by this build (it reads version {VERSION})", file.version));
+        return Err(format!(
+            "soft-jaw preset file version {} is not read by this build (it reads version {VERSION})",
+            file.version
+        ));
     }
     let unit = Unit::parse(&file.unit).ok_or_else(|| {
         format!(
@@ -228,7 +260,9 @@ pub fn parse(text: &str) -> Result<Vec<JawPreset>, String> {
             return Err(format!("soft-jaw preset {} has a blank id", n + 1));
         }
         if out.iter().any(|p| p.id == id) {
-            return Err(format!("soft-jaw preset id '{id}' is in the file two times"));
+            return Err(format!(
+                "soft-jaw preset id '{id}' is in the file two times"
+            ));
         }
         let vise = row.vise.trim().to_owned();
         if vise.is_empty() {
@@ -243,7 +277,10 @@ pub fn parse(text: &str) -> Result<Vec<JawPreset>, String> {
             bolt_centres: row.bolt_centres.map(mm),
             screw: row.screw.map(|s| s.trim().to_owned()),
         };
-        preset.jaw(JawMaterial::default()).check().map_err(|e| format!("soft-jaw preset '{}': {e}", preset.id))?;
+        preset
+            .jaw(JawMaterial::default())
+            .check()
+            .map_err(|e| format!("soft-jaw preset '{}': {e}", preset.id))?;
         out.push(preset);
     }
     Ok(out)
@@ -254,7 +291,11 @@ pub fn parse(text: &str) -> Result<Vec<JawPreset>, String> {
 pub fn presets() -> Result<&'static [JawPreset], String> {
     static PRESETS: OnceLock<Result<Vec<JawPreset>, String>> = OnceLock::new();
     PRESETS
-        .get_or_init(|| parse(include_str!("../../../../assets/workholding/soft_jaws.json")))
+        .get_or_init(|| {
+            parse(include_str!(
+                "../../../../assets/workholding/soft_jaws.json"
+            ))
+        })
         .as_ref()
         .map(Vec::as_slice)
         .map_err(Clone::clone)

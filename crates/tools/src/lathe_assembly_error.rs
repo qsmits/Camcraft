@@ -97,14 +97,22 @@ impl core::fmt::Display for LatheAssemblyError {
         match self {
             Self::Assembly(e) => write!(f, "{e}"),
             Self::NotInsert { name } => {
-                write!(f, "the cutting item '{name}' is not an insert - a lathe assembly cuts with an insert in a seat")
+                write!(
+                    f,
+                    "the cutting item '{name}' is not an insert - a lathe assembly cuts with an insert in a seat"
+                )
             }
-            Self::NoSeat { name } => write!(f, "the insert '{name}' does not sit in an insert seat"),
+            Self::NoSeat { name } => {
+                write!(f, "the insert '{name}' does not sit in an insert seat")
+            }
             Self::NoNose { name, code } => write!(
                 f,
                 "the insert '{name}' ({code}) states no nose radius - a turning insert needs a corner radius more than 0 mm"
             ),
-            Self::Orientation { q } => write!(f, "the lathe orientation {q} is not valid - it takes 1 to 8"),
+            Self::Orientation { q } => write!(
+                f,
+                "the lathe orientation {q} is not valid - it takes 1 to 8"
+            ),
             Self::NeedOrientation { name, coupling } => write!(
                 f,
                 "the orientation of '{name}' cannot be derived from its coupling {coupling} - state the orientation (1 to 8)"
@@ -114,10 +122,24 @@ impl core::fmt::Display for LatheAssemblyError {
                 "the bore '{port}' of the sleeve '{name}' does not run along the sleeve's axis - a boring-bar sleeve \
                  holds its bar along the spindle, and no other lathe station is stated yet"
             ),
-            Self::SleeveSeat { name, holder, port, why } => {
-                write!(f, "'{name}' in the bore '{port}' of '{holder}' has no seat: {why}")
+            Self::SleeveSeat {
+                name,
+                holder,
+                port,
+                why,
+            } => {
+                write!(
+                    f,
+                    "'{name}' in the bore '{port}' of '{holder}' has no seat: {why}"
+                )
             }
-            Self::BarOverhang { name, holder, port, overhang, why } => write!(
+            Self::BarOverhang {
+                name,
+                holder,
+                port,
+                overhang,
+                why,
+            } => write!(
                 f,
                 "the overhang {overhang:.3} mm of '{name}' in the bore '{port}' of '{holder}' is refused: {why}"
             ),
@@ -149,7 +171,12 @@ impl core::fmt::Display for LatheAssemblyError {
                 "'{name}' has no lathe body, but another component of the stack has one - the clearance is read on \
                  every body of the stack together, so give '{name}' a body (or remove the bodies of all components)"
             ),
-            Self::BodyPastEdge { name, axis, reach, nose } => write!(
+            Self::BodyPastEdge {
+                name,
+                axis,
+                reach,
+                nose,
+            } => write!(
                 f,
                 "the body of '{name}' reaches {reach:.3} mm from the nose centre along the cutting direction in {axis}, \
                  past the insert's cutting line at {nose:.3} mm - check the hand, the orientation or the seat frame"

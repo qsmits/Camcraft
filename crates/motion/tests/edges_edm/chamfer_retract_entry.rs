@@ -46,11 +46,20 @@ fn block() -> Region {
 /// The closed ride, the open ride and the open ride with a tip offset.
 fn rides(retract_z: Option<f64>) -> [(&'static str, Toolpath); 4] {
     let run = [vec![Point2::new(-20.0, 20.0), Point2::new(20.0, 20.0)]];
-    let open = |r| chamfer_open_runs(&run, &params(retract_z, r), &|_| Ok(Some(block()))).expect("an open ride");
+    let open = |r| {
+        chamfer_open_runs(&run, &params(retract_z, r), &|_| Ok(Some(block())))
+            .expect("an open ride")
+    };
     let two = Region::new(vec![square(-20.0, 20.0), square(60.0, 90.0)]).expect("two blocks");
     [
-        ("closed", chamfer(&block(), &params(retract_z, 0.0)).expect("a closed ride")),
-        ("two loops", chamfer(&two, &params(retract_z, 0.0)).expect("two closed rides")),
+        (
+            "closed",
+            chamfer(&block(), &params(retract_z, 0.0)).expect("a closed ride"),
+        ),
+        (
+            "two loops",
+            chamfer(&two, &params(retract_z, 0.0)).expect("two closed rides"),
+        ),
         ("open", open(0.0)),
         ("open, tip offset", open(0.5)),
     ]
@@ -58,7 +67,11 @@ fn rides(retract_z: Option<f64>) -> [(&'static str, Toolpath); 4] {
 
 /// The Z that each plunge starts from, in path order.
 fn plunge_tops(path: &Toolpath) -> Vec<f64> {
-    path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.from.z).collect()
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| m.from.z)
+        .collect()
 }
 
 #[test]
@@ -69,19 +82,30 @@ fn every_chamfer_entry_rapids_to_the_retract_plane_before_it_feeds_down() {
         for (case, path) in rides(Some(retract)) {
             let tops = plunge_tops(&path);
             assert!(!tops.is_empty(), "{case}: the ride plunges");
-            assert!(tops.iter().all(|z| *z == retract), "{case}, retract {retract}: the feed down starts at {tops:?}");
             assert!(
-                path.moves.iter().all(|m| m.kind != MoveKind::Rapid || m.to.z >= retract),
+                tops.iter().all(|z| *z == retract),
+                "{case}, retract {retract}: the feed down starts at {tops:?}"
+            );
+            assert!(
+                path.moves
+                    .iter()
+                    .all(|m| m.kind != MoveKind::Rapid || m.to.z >= retract),
                 "{case}: no rapid goes under the retract plane"
             );
             // The traverse from the path's start stays on clearance: only a
             // vertical rapid over the entry goes down.
             assert!(
-                path.moves.iter().all(|m| m.kind != MoveKind::Rapid || m.to.z >= m.from.z || (m.to.x == m.from.x && m.to.y == m.from.y)),
+                path.moves.iter().all(|m| m.kind != MoveKind::Rapid
+                    || m.to.z >= m.from.z
+                    || (m.to.x == m.from.x && m.to.y == m.from.y)),
                 "{case}: a rapid that goes down is vertical"
             );
             assert!(path.is_chained() && path.all_finite(), "{case}");
-            assert_eq!(path.moves.last().map(|m| m.to.z), Some(CLEARANCE), "{case}: the ride ends at clearance");
+            assert_eq!(
+                path.moves.last().map(|m| m.to.z),
+                Some(CLEARANCE),
+                "{case}: the ride ends at clearance"
+            );
         }
     }
 }
@@ -97,6 +121,9 @@ fn a_retract_plane_over_clearance_still_enters_from_clearance() {
 fn a_chamfer_without_a_retract_plane_feeds_from_clearance_as_before() {
     for (case, path) in rides(None) {
         let tops = plunge_tops(&path);
-        assert!(!tops.is_empty() && tops.iter().all(|z| *z == CLEARANCE), "{case}: {tops:?}");
+        assert!(
+            !tops.is_empty() && tops.iter().all(|z| *z == CLEARANCE),
+            "{case}: {tops:?}"
+        );
     }
 }

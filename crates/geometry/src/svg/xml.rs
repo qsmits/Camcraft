@@ -56,7 +56,10 @@ impl Cursor<'_> {
 
     /// Move past the next `end`, or refuse naming `what`.
     fn skip_past(&mut self, end: &str, what: &str) -> Result<(), SvgError> {
-        let found = self.rest().find(end).ok_or_else(|| invalid(format!("unterminated {what}")))?;
+        let found = self
+            .rest()
+            .find(end)
+            .ok_or_else(|| invalid(format!("unterminated {what}")))?;
         self.at += found + end.len();
         Ok(())
     }
@@ -68,7 +71,9 @@ impl Cursor<'_> {
 
     fn name(&mut self) -> &str {
         let rest = self.rest();
-        let len = rest.find(|c: char| c.is_whitespace() || matches!(c, '/' | '>' | '=' | '<')).unwrap_or(rest.len());
+        let len = rest
+            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '>' | '=' | '<'))
+            .unwrap_or(rest.len());
         let start = self.at;
         self.at += len;
         self.text.get(start..self.at).unwrap_or("")
@@ -98,8 +103,17 @@ impl Cursor<'_> {
 
 /// Character data between two tags: its references are checked, and it is kept when it is in
 /// a `<style>`. A CDATA section has no references.
-fn content(text: &str, cdata: bool, stack: &[(usize, String)], nodes: &mut [Node]) -> Result<(), SvgError> {
-    let text = if cdata { Cow::Borrowed(text) } else { expand(text, || "the content".to_owned())? };
+fn content(
+    text: &str,
+    cdata: bool,
+    stack: &[(usize, String)],
+    nodes: &mut [Node],
+) -> Result<(), SvgError> {
+    let text = if cdata {
+        Cow::Borrowed(text)
+    } else {
+        expand(text, || "the content".to_owned())?
+    };
     let open = stack.last().and_then(|(index, _)| nodes.get_mut(*index));
     if let Some(style) = open.filter(|node| node.name == "style") {
         style.text.push_str(&text);
@@ -124,7 +138,12 @@ pub(super) fn parse(text: &str, max_elements: usize) -> Result<Tree, SvgError> {
     let mut stack: Vec<(usize, String)> = Vec::new();
     let mut root_done = false;
     while let Some(lt) = cur.rest().find('<') {
-        content(cur.rest().get(..lt).unwrap_or(""), false, &stack, &mut nodes)?;
+        content(
+            cur.rest().get(..lt).unwrap_or(""),
+            false,
+            &stack,
+            &mut nodes,
+        )?;
         cur.at += lt;
         if cur.starts("<?") {
             // An external style sheet can hide or resize a shape, and it is never loaded.
@@ -139,7 +158,9 @@ pub(super) fn parse(text: &str, max_elements: usize) -> Result<Tree, SvgError> {
         } else if cur.starts("<![CDATA[") {
             let start = cur.at + "<![CDATA[".len();
             cur.skip_past("]]>", "CDATA section")?;
-            let body = text.get(start..cur.at.saturating_sub("]]>".len())).unwrap_or("");
+            let body = text
+                .get(start..cur.at.saturating_sub("]]>".len()))
+                .unwrap_or("");
             content(body, true, &stack, &mut nodes)?;
         } else if cur.starts("<!") {
             cur.skip_doctype()?;
@@ -153,7 +174,11 @@ pub(super) fn parse(text: &str, max_elements: usize) -> Result<Tree, SvgError> {
             cur.at += 1;
             match stack.pop() {
                 Some((_, open)) if open == name => root_done = stack.is_empty(),
-                Some((_, open)) => return Err(invalid(format!("closing tag </{name}> does not match <{open}>"))),
+                Some((_, open)) => {
+                    return Err(invalid(format!(
+                        "closing tag </{name}> does not match <{open}>"
+                    )));
+                }
                 None => return Err(invalid(format!("closing tag </{name}> has no opening tag"))),
             }
         } else {
@@ -166,14 +191,23 @@ pub(super) fn parse(text: &str, max_elements: usize) -> Result<Tree, SvgError> {
                 return Err(invalid("a second root element after the <svg> element"));
             }
             if nodes.len() >= max_elements {
-                return Err(invalid(format!("more than {max_elements} elements: the file is larger than the import budget")));
+                return Err(invalid(format!(
+                    "more than {max_elements} elements: the file is larger than the import budget"
+                )));
             }
             if stack.len() >= MAX_DEPTH {
-                return Err(invalid(format!("elements nested more than {MAX_DEPTH} deep")));
+                return Err(invalid(format!(
+                    "elements nested more than {MAX_DEPTH} deep"
+                )));
             }
             let attrs = attributes(&mut cur, &qualified)?;
             let index = nodes.len();
-            nodes.push(Node { name: local(&qualified).to_owned(), attrs, children: Vec::new(), text: String::new() });
+            nodes.push(Node {
+                name: local(&qualified).to_owned(),
+                attrs,
+                children: Vec::new(),
+                text: String::new(),
+            });
             if let Some(p) = stack.last().and_then(|(parent, _)| nodes.get_mut(*parent)) {
                 p.children.push(index);
             }
@@ -220,16 +254,26 @@ fn attributes(cur: &mut Cursor<'_>, tag: &str) -> Result<HashMap<String, String>
         cur.skip_space();
         let quote = match cur.rest().chars().next() {
             Some(q @ ('"' | '\'')) => q,
-            _ => return Err(invalid(format!("attribute {name} of <{tag}> must be quoted"))),
+            _ => {
+                return Err(invalid(format!(
+                    "attribute {name} of <{tag}> must be quoted"
+                )));
+            }
         };
         cur.at += 1;
-        let len = cur.rest().find(quote).ok_or_else(|| invalid(format!("unterminated tag <{tag}")))?;
+        let len = cur
+            .rest()
+            .find(quote)
+            .ok_or_else(|| invalid(format!("unterminated tag <{tag}")))?;
         let raw = cur.rest().get(..len).unwrap_or("");
         // The value of a namespace declaration is not read: it stays as written.
         let value = if name == "xmlns" || name.starts_with("xmlns:") {
             raw.to_owned()
         } else {
-            expand(raw, || format!("attribute {} of <{}>", short(&name), short(tag)))?.into_owned()
+            expand(raw, || {
+                format!("attribute {} of <{}>", short(&name), short(tag))
+            })?
+            .into_owned()
         };
         cur.at += len + 1;
         // The first value of a repeated attribute stays.

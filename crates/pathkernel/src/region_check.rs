@@ -14,8 +14,7 @@ use crate::{Loop, Point2, Region, near};
 pub const NOT_ORIENTED: &str = "a loop of the cutter-centre area is not oriented by its nesting";
 /// Refusal reason: part walls and stock edges that are not the boundary
 /// loops of the cutter-centre area, each one exactly one time.
-pub const NOT_A_PARTITION: &str =
-    "the part walls and the stock edges must be the boundary loops of the cutter-centre area, each one time";
+pub const NOT_A_PARTITION: &str = "the part walls and the stock edges must be the boundary loops of the cutter-centre area, each one time";
 
 /// True when `p` is inside the polygon `pts` (crossing parity; a point on
 /// the boundary can read either way, so callers count many vertices).
@@ -23,7 +22,9 @@ pub(crate) fn inside_loop(pts: &[Point2], p: Point2) -> bool {
     let n = pts.len();
     let mut inside = false;
     for i in 0..n {
-        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
+        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else {
+            continue;
+        };
         if (a.y > p.y) != (b.y > p.y) {
             let t = (p.y - a.y) / (b.y - a.y);
             if p.x < a.x + t * (b.x - a.x) {
@@ -39,7 +40,10 @@ pub(crate) fn inside_loop(pts: &[Point2], p: Point2) -> bool {
 /// the majority keeps a vertex that touches `outer` from deciding it.
 fn nested_in(inner: &Loop, outer: &Loop) -> bool {
     let pts = inner.points();
-    let count = pts.iter().filter(|p| inside_loop(outer.points(), **p)).count();
+    let count = pts
+        .iter()
+        .filter(|p| inside_loop(outer.points(), **p))
+        .count();
     count.saturating_mul(2) > pts.len()
 }
 
@@ -53,9 +57,15 @@ pub(crate) fn oriented(r: &Region) -> Option<Point2> {
 /// whose direction disagrees with its nesting depth.
 fn oriented_loops(loops: &[Loop]) -> Option<Point2> {
     loops.iter().enumerate().find_map(|(i, l)| {
-        let depth = loops.iter().enumerate().filter(|(j, o)| *j != i && nested_in(l, o)).count();
+        let depth = loops
+            .iter()
+            .enumerate()
+            .filter(|(j, o)| *j != i && nested_in(l, o))
+            .count();
         let want_ccw = depth % 2 == 0;
-        (l.is_ccw() != want_ccw).then(|| l.points().first().copied()).flatten()
+        (l.is_ccw() != want_ccw)
+            .then(|| l.points().first().copied())
+            .flatten()
     })
 }
 
@@ -67,13 +77,18 @@ pub(crate) fn same_cycle(a: &Loop, b: &Loop) -> bool {
     if n != pb.len() || n == 0 {
         return false;
     }
-    let Some(first) = pa.first() else { return false };
-    pb.iter().enumerate().filter(|(_, q)| near(*first, **q)).any(|(shift, _)| {
-        (0..n).all(|i| match (pa.get(i), pb.get((i + shift) % n)) {
-            (Some(p), Some(q)) => near(*p, *q),
-            _ => false,
+    let Some(first) = pa.first() else {
+        return false;
+    };
+    pb.iter()
+        .enumerate()
+        .filter(|(_, q)| near(*first, **q))
+        .any(|(shift, _)| {
+            (0..n).all(|i| match (pa.get(i), pb.get((i + shift) % n)) {
+                (Some(p), Some(q)) => near(*p, *q),
+                _ => false,
+            })
         })
-    })
 }
 
 /// The first point of the first edge loop that breaks the partition, or of
@@ -83,13 +98,19 @@ pub(crate) fn partition(center: &Region, walls: &[Loop], edge: &[Loop]) -> Optio
     let loops = center.loops();
     let mut used = vec![false; loops.len()];
     for e in walls.iter().chain(edge) {
-        let hit = loops.iter().enumerate().find(|(i, l)| !used.get(*i).copied().unwrap_or(true) && same_cycle(e, l));
+        let hit = loops
+            .iter()
+            .enumerate()
+            .find(|(i, l)| !used.get(*i).copied().unwrap_or(true) && same_cycle(e, l));
         match hit.and_then(|(i, _)| used.get_mut(i)) {
             Some(slot) => *slot = true,
             None => return e.points().first().copied().or(Some(Point2::new(0.0, 0.0))),
         }
     }
-    used.iter().position(|u| !u).and_then(|i| loops.get(i)).and_then(|l| l.points().first().copied())
+    used.iter()
+        .position(|u| !u)
+        .and_then(|i| loops.get(i))
+        .and_then(|l| l.points().first().copied())
 }
 
 #[cfg(test)]
@@ -100,7 +121,12 @@ mod tests {
     use super::*;
 
     fn sq(x0: f64, s: f64, ccw: bool) -> Result<Loop, camcraft_geometry::geo2d::GeoError> {
-        let mut pts = vec![Point2::new(x0, x0), Point2::new(x0 + s, x0), Point2::new(x0 + s, x0 + s), Point2::new(x0, x0 + s)];
+        let mut pts = vec![
+            Point2::new(x0, x0),
+            Point2::new(x0 + s, x0),
+            Point2::new(x0 + s, x0 + s),
+            Point2::new(x0, x0 + s),
+        ];
         if !ccw {
             pts.reverse();
         }
@@ -109,9 +135,21 @@ mod tests {
 
     #[test]
     fn a_loop_against_its_nesting_is_found() -> Result<(), camcraft_geometry::geo2d::GeoError> {
-        assert_eq!(oriented_loops(&[sq(0.0, 10.0, true)?, sq(2.0, 4.0, false)?]), None, "outer ccw, hole cw");
-        assert_eq!(oriented_loops(&[sq(0.0, 10.0, false)?]), Some(Point2::new(0.0, 10.0)), "an outer loop clockwise");
-        assert_eq!(oriented_loops(&[sq(0.0, 10.0, true)?, sq(2.0, 4.0, true)?]), Some(Point2::new(2.0, 2.0)), "a hole counter-clockwise");
+        assert_eq!(
+            oriented_loops(&[sq(0.0, 10.0, true)?, sq(2.0, 4.0, false)?]),
+            None,
+            "outer ccw, hole cw"
+        );
+        assert_eq!(
+            oriented_loops(&[sq(0.0, 10.0, false)?]),
+            Some(Point2::new(0.0, 10.0)),
+            "an outer loop clockwise"
+        );
+        assert_eq!(
+            oriented_loops(&[sq(0.0, 10.0, true)?, sq(2.0, 4.0, true)?]),
+            Some(Point2::new(2.0, 2.0)),
+            "a hole counter-clockwise"
+        );
         Ok(())
     }
 }

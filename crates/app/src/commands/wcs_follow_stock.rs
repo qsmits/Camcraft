@@ -36,8 +36,17 @@ pub struct WcsFollow {
 impl WcsFollow {
     /// The moves for each (stock entity, its new facets, their placement)
     /// that the command writes.
-    pub(super) fn of<'a>(world: &World, stocks: impl IntoIterator<Item = (&'a str, &'a [Triangle], Location)>) -> Result<Self, CommandError> {
-        Self::after(world, &Rehold { stocks: stocks.into_iter().collect(), ..Default::default() })
+    pub(super) fn of<'a>(
+        world: &World,
+        stocks: impl IntoIterator<Item = (&'a str, &'a [Triangle], Location)>,
+    ) -> Result<Self, CommandError> {
+        Self::after(
+            world,
+            &Rehold {
+                stocks: stocks.into_iter().collect(),
+                ..Default::default()
+            },
+        )
     }
 
     /// The moves of a command that writes `rehold`: each anchored origin on
@@ -49,11 +58,19 @@ impl WcsFollow {
     pub(super) fn after(world: &World, rehold: &Rehold) -> Result<Self, CommandError> {
         let mut out = Self::default();
         for (name, anchor, at) in anchored(world) {
-            let Some(to) = goes_to(world, &name, &anchor, at, rehold) else { continue };
+            let Some(to) = goes_to(world, &name, &anchor, at, rehold) else {
+                continue;
+            };
             if to.iter().zip(at).any(|(a, b)| (a - b).abs() > SAME_MM) {
-                let placed = Some(anchor.placed.unwrap_or(at)).filter(|p| to.iter().zip(p).any(|(a, b)| (a - b).abs() > SAME_MM));
+                let placed = Some(anchor.placed.unwrap_or(at))
+                    .filter(|p| to.iter().zip(p).any(|(a, b)| (a - b).abs() > SAME_MM));
                 let anchor = WcsStockAnchor { placed, ..anchor };
-                out.moves.push(SetWcsOrigin::following(world, &name, anchor, Point3::new(to[0], to[1], to[2]))?);
+                out.moves.push(SetWcsOrigin::following(
+                    world,
+                    &name,
+                    anchor,
+                    Point3::new(to[0], to[1], to[2]),
+                )?);
             }
         }
         Ok(out)
@@ -61,9 +78,20 @@ impl WcsFollow {
 
     /// The moves for each stock entity in `copies` when its facets become
     /// `tris` at its own placement (`UpdateModel`'s from-model copies).
-    pub(super) fn of_copies(world: &World, copies: &[Entity], tris: &[Triangle]) -> Result<Self, CommandError> {
-        let named: Vec<(String, Location)> =
-            copies.iter().filter_map(|e| Some((model::name_of(world, e)?, model::transform_of(world, e).unwrap_or_default()))).collect();
+    pub(super) fn of_copies(
+        world: &World,
+        copies: &[Entity],
+        tris: &[Triangle],
+    ) -> Result<Self, CommandError> {
+        let named: Vec<(String, Location)> = copies
+            .iter()
+            .filter_map(|e| {
+                Some((
+                    model::name_of(world, e)?,
+                    model::transform_of(world, e).unwrap_or_default(),
+                ))
+            })
+            .collect();
         Self::of(world, named.iter().map(|(n, at)| (n.as_str(), tris, *at)))
     }
 
@@ -72,11 +100,23 @@ impl WcsFollow {
     /// program Z, which must keep the meaning the user typed). A move in
     /// X and Y only goes ahead.
     pub(super) fn holding_program_z(mut self, world: &World) -> Result<Self, CommandError> {
-        let (z, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.moves).into_iter().partition(SetWcsOrigin::moves_z);
+        let (z, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.moves)
+            .into_iter()
+            .partition(SetWcsOrigin::moves_z);
         self.moves = keep;
         for m in z {
-            let here = model::find_by_name(world, m.entity_name()).and_then(|e| model::transform_of(world, &e)).unwrap_or_default();
-            self.fixed.push(SetWcsOrigin::for_planned_origin(world, m.entity_name(), m.entity_name(), here.pos)?.unanchored());
+            let here = model::find_by_name(world, m.entity_name())
+                .and_then(|e| model::transform_of(world, &e))
+                .unwrap_or_default();
+            self.fixed.push(
+                SetWcsOrigin::for_planned_origin(
+                    world,
+                    m.entity_name(),
+                    m.entity_name(),
+                    here.pos,
+                )?
+                .unanchored(),
+            );
         }
         Ok(self)
     }
@@ -105,14 +145,25 @@ impl WcsFollow {
 /// is not on that point of the stock its setup reads until now, or when two
 /// setups that do not both read the anchor's stock place that WCS (no one
 /// block is right for both).
-fn goes_to(world: &World, wcs: &str, anchor: &WcsStockAnchor, at: [f64; 3], rehold: &Rehold) -> Option<[f64; 3]> {
+fn goes_to(
+    world: &World,
+    wcs: &str,
+    anchor: &WcsStockAnchor,
+    at: [f64; 3],
+    rehold: &Rehold,
+) -> Option<[f64; 3]> {
     let before = Rehold::default();
-    let mut placing = crate::setup::names(world).into_iter().filter(|n| crate::setup::wcs_entity_name(world, Some(n)) == wcs);
+    let mut placing = crate::setup::names(world)
+        .into_iter()
+        .filter(|n| crate::setup::wcs_entity_name(world, Some(n)) == wcs);
     let setup = placing.next().filter(|_| placing.next().is_none());
     let standing = |r: &Rehold| r.standing_block(world, setup.as_deref()?);
     let own = |r: &Rehold| r.own_block(world, &anchor.stock);
     let on = |b: Option<Aabb>| b.is_some_and(|b| is_on(&b, anchor.cell, at));
-    let to = match (counts(world, wcs, anchor, &before), counts(world, wcs, anchor, rehold)) {
+    let to = match (
+        counts(world, wcs, anchor, &before),
+        counts(world, wcs, anchor, rehold),
+    ) {
         (true, true) => own(rehold).filter(|_| on(own(&before))),
         (true, false) => standing(rehold).filter(|_| on(own(&before))),
         (false, false) => standing(rehold).filter(|_| on(standing(&before))),
@@ -121,8 +172,11 @@ fn goes_to(world: &World, wcs: &str, anchor: &WcsStockAnchor, at: [f64; 3], reho
         // setup before it, that block can be larger than what stands there.
         (false, true) if on(standing(&before)) => {
             let to = point(&own(rehold)?, anchor.cell);
-            let stands = standing(rehold).filter(|_| !setup.as_deref().is_some_and(|s| rehold.new_hold(world, s)));
-            return Some(stands.map_or(to, |b| nearer_the_material(&b, to, anchor.placed.unwrap_or(at))));
+            let stands = standing(rehold)
+                .filter(|_| !setup.as_deref().is_some_and(|s| rehold.new_hold(world, s)));
+            return Some(stands.map_or(to, |b| {
+                nearer_the_material(&b, to, anchor.placed.unwrap_or(at))
+            }));
         }
         // Placed on its own block while that did not count: with it again.
         (false, true) => own(rehold).filter(|_| on(own(&before))),
@@ -134,9 +188,16 @@ fn goes_to(world: &World, wcs: &str, anchor: &WcsStockAnchor, at: [f64; 3], reho
 /// further off the block that stands there on some axis. The operator touches
 /// off on that block: an origin 10 mm above it cuts 10 mm too deep.
 fn nearer_the_material(stands: &Aabb, to: [f64; 3], placed: [f64; 3]) -> [f64; 3] {
-    let (lo, hi) = ([stands.min.x, stands.min.y, stands.min.z], [stands.max.x, stands.max.y, stands.max.z]);
+    let (lo, hi) = (
+        [stands.min.x, stands.min.y, stands.min.z],
+        [stands.max.x, stands.max.y, stands.max.z],
+    );
     let off = |p: [f64; 3], i: usize| (lo[i] - p[i]).max(p[i] - hi[i]).max(0.0);
-    if (0..3).any(|i| off(to, i) > off(placed, i) + SAME_MM) { placed } else { to }
+    if (0..3).any(|i| off(to, i) > off(placed, i) + SAME_MM) {
+        placed
+    } else {
+        to
+    }
 }
 
 /// (WCS entity, anchor, origin) of each placed WCS that holds an anchor,

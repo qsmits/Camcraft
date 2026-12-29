@@ -22,6 +22,9 @@ impl StockEye {
     /// `None` when the eye holds another view or none.
     #[must_use]
     pub fn holds_on_gpu(&self, fv: &Arc<FieldView>) -> Option<bool> {
-        self.source.as_ref().filter(|s| Arc::ptr_eq(s, fv)).map(|_| self.gpu_scene)
+        self.source
+            .as_ref()
+            .filter(|s| Arc::ptr_eq(s, fv))
+            .map(|_| self.gpu_scene)
     }
 }

@@ -44,7 +44,10 @@ impl core::fmt::Display for MeshFileError {
         match self {
             Self::Empty => write!(f, "the file is empty"),
             Self::TooBig { bytes } => {
-                write!(f, "the file has {bytes} bytes, more than the {MAX_BODY_FILE_BYTES} bytes of a component body")
+                write!(
+                    f,
+                    "the file has {bytes} bytes, more than the {MAX_BODY_FILE_BYTES} bytes of a component body"
+                )
             }
             Self::OverBudget { facets } => write!(
                 f,
@@ -52,7 +55,10 @@ impl core::fmt::Display for MeshFileError {
                  component (#1041: a coarser mesh is not made yet) - export it again with fewer facets"
             ),
             Self::TooManyVertices => {
-                write!(f, "the file lists more than {MAX_BODY_VERTICES} vertices, over the budget of a component body")
+                write!(
+                    f,
+                    "the file lists more than {MAX_BODY_VERTICES} vertices, over the budget of a component body"
+                )
             }
             Self::NotText => write!(f, "the file is not text (UTF-8)"),
             Self::BinaryLength { facets, bytes } => write!(
@@ -60,8 +66,12 @@ impl core::fmt::Display for MeshFileError {
                 "the binary STL states {facets} facets, but holds {bytes} bytes (84 + 50 per facet) - the file is cut short or is no STL"
             ),
             Self::Syntax { line, why } => write!(f, "line {line}: {why}"),
-            Self::NonFinite { line } => write!(f, "line {line}: a coordinate is not a finite number"),
-            Self::BadIndex { line, word } => write!(f, "line {line}: '{word}' is no vertex of the file"),
+            Self::NonFinite { line } => {
+                write!(f, "line {line}: a coordinate is not a finite number")
+            }
+            Self::BadIndex { line, word } => {
+                write!(f, "line {line}: '{word}' is no vertex of the file")
+            }
             Self::NoFacets => write!(f, "the file has no facets"),
         }
     }
@@ -84,7 +94,10 @@ pub fn read_stl(data: &[u8]) -> Result<Vec<Tri>, MeshFileError> {
     check_size(data)?;
     // A binary header may start with "solid" too: an ASCII STL is text
     // with no NUL byte, and one with no facet record is tried as binary.
-    let text_start = data.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(data.len());
+    let text_start = data
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(data.len());
     let solid = data[text_start..].starts_with(b"solid");
     if solid
         && !data.contains(&0)
@@ -95,17 +108,27 @@ pub fn read_stl(data: &[u8]) -> Result<Vec<Tri>, MeshFileError> {
             other => return other,
         }
     }
-    let count = data.get(80..84).map(|b| u64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])));
+    let count = data
+        .get(80..84)
+        .map(|b| u64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])));
     if let Some(n) = count
         && 84 + 50 * n == data.len() as u64
     {
         return read_binary(data, n);
     }
     match count {
-        _ if solid && !data.contains(&0) && std::str::from_utf8(data).is_ok() => Err(MeshFileError::NoFacets),
-        Some(facets) => Err(MeshFileError::BinaryLength { facets, bytes: data.len() }),
+        _ if solid && !data.contains(&0) && std::str::from_utf8(data).is_ok() => {
+            Err(MeshFileError::NoFacets)
+        }
+        Some(facets) => Err(MeshFileError::BinaryLength {
+            facets,
+            bytes: data.len(),
+        }),
         None if solid => Err(MeshFileError::NotText),
-        None => Err(MeshFileError::Syntax { line: 1, why: "an STL starts with 'solid' or an 84-byte binary header".into() }),
+        None => Err(MeshFileError::Syntax {
+            line: 1,
+            why: "an STL starts with 'solid' or an 84-byte binary header".into(),
+        }),
     }
 }
 
@@ -114,7 +137,9 @@ fn read_binary(data: &[u8], n: u64) -> Result<Vec<Tri>, MeshFileError> {
         return Err(MeshFileError::NoFacets);
     }
     if n > MAX_BODY_FACETS as u64 {
-        return Err(MeshFileError::OverBudget { facets: usize::try_from(n).unwrap_or(usize::MAX) });
+        return Err(MeshFileError::OverBudget {
+            facets: usize::try_from(n).unwrap_or(usize::MAX),
+        });
     }
     let mut tris = Vec::new();
     // The length was checked equal to 84 + 50 n, so every record is whole.
@@ -122,7 +147,12 @@ fn read_binary(data: &[u8], n: u64) -> Result<Vec<Tri>, MeshFileError> {
     for (k, rec) in records.iter().enumerate() {
         let f = |i: usize| {
             let at = 12 + 4 * i;
-            f64::from(f32::from_le_bytes([rec[at], rec[at + 1], rec[at + 2], rec[at + 3]]))
+            f64::from(f32::from_le_bytes([
+                rec[at],
+                rec[at + 1],
+                rec[at + 2],
+                rec[at + 3],
+            ]))
         };
         let t: Tri = core::array::from_fn(|v| core::array::from_fn(|c| f(3 * v + c)));
         if !t.iter().flatten().all(|x| x.is_finite()) {
@@ -138,7 +168,10 @@ fn read_ascii(text: &str) -> Result<Vec<Tri>, MeshFileError> {
     let mut tris = Vec::new();
     let mut corners: Vec<[f64; 3]> = Vec::with_capacity(3);
     let mut in_facet = false;
-    let syntax = |line: usize, why: &str| MeshFileError::Syntax { line, why: why.into() };
+    let syntax = |line: usize, why: &str| MeshFileError::Syntax {
+        line,
+        why: why.into(),
+    };
     for (i, row) in text.lines().enumerate() {
         let line = i + 1;
         let mut words = row.split_whitespace();
@@ -167,7 +200,9 @@ fn read_ascii(text: &str) -> Result<Vec<Tri>, MeshFileError> {
                     return Err(syntax(line, "a facet needs exactly 3 vertices"));
                 };
                 if tris.len() >= MAX_BODY_FACETS {
-                    return Err(MeshFileError::OverBudget { facets: tris.len() + 1 });
+                    return Err(MeshFileError::OverBudget {
+                        facets: tris.len() + 1,
+                    });
                 }
                 tris.push([a, b, c]);
                 in_facet = false;
@@ -185,12 +220,20 @@ fn read_ascii(text: &str) -> Result<Vec<Tri>, MeshFileError> {
     Ok(tris)
 }
 
-fn point<'a>(words: &mut impl Iterator<Item = &'a str>, line: usize) -> Result<[f64; 3], MeshFileError> {
+fn point<'a>(
+    words: &mut impl Iterator<Item = &'a str>,
+    line: usize,
+) -> Result<[f64; 3], MeshFileError> {
     let mut p = [0.0; 3];
     for c in &mut p {
-        let w = words.next().ok_or_else(|| MeshFileError::Syntax { line, why: "a point needs 3 numbers".into() })?;
-        let v: f64 =
-            w.parse().map_err(|_| MeshFileError::Syntax { line, why: format!("'{w}' is not a number") })?;
+        let w = words.next().ok_or_else(|| MeshFileError::Syntax {
+            line,
+            why: "a point needs 3 numbers".into(),
+        })?;
+        let v: f64 = w.parse().map_err(|_| MeshFileError::Syntax {
+            line,
+            why: format!("'{w}' is not a number"),
+        })?;
         if !v.is_finite() {
             return Err(MeshFileError::NonFinite { line });
         }
@@ -217,14 +260,20 @@ pub fn read_obj(data: &[u8]) -> Result<Vec<Tri>, MeshFileError> {
                 verts.push(point(&mut words, line)?);
             }
             Some("f") => {
-                let corners: Vec<[f64; 3]> =
-                    words.map(|w| vertex(w, &verts, line)).collect::<Result<_, _>>()?;
+                let corners: Vec<[f64; 3]> = words
+                    .map(|w| vertex(w, &verts, line))
+                    .collect::<Result<_, _>>()?;
                 if corners.len() < 3 {
-                    return Err(MeshFileError::Syntax { line, why: "a face needs at least 3 corners".into() });
+                    return Err(MeshFileError::Syntax {
+                        line,
+                        why: "a face needs at least 3 corners".into(),
+                    });
                 }
                 for k in 1..corners.len() - 1 {
                     if tris.len() >= MAX_BODY_FACETS {
-                        return Err(MeshFileError::OverBudget { facets: tris.len() + 1 });
+                        return Err(MeshFileError::OverBudget {
+                            facets: tris.len() + 1,
+                        });
                     }
                     tris.push([corners[0], corners[k], corners[k + 1]]);
                 }
@@ -241,7 +290,10 @@ pub fn read_obj(data: &[u8]) -> Result<Vec<Tri>, MeshFileError> {
 /// The vertex an `f` word names: `i`, `i/t`, `i//n` or `i/t/n`, with a
 /// 1-based index or a negative one counted back from the last vertex.
 fn vertex(word: &str, verts: &[[f64; 3]], line: usize) -> Result<[f64; 3], MeshFileError> {
-    let bad = || MeshFileError::BadIndex { line, word: word.to_owned() };
+    let bad = || MeshFileError::BadIndex {
+        line,
+        word: word.to_owned(),
+    };
     let head = word.split('/').next().unwrap_or_default();
     let i: i64 = head.parse().map_err(|_| bad())?;
     let n = i64::try_from(verts.len()).map_err(|_| bad())?;
@@ -252,5 +304,9 @@ fn vertex(word: &str, verts: &[[f64; 3]], line: usize) -> Result<[f64; 3], MeshF
     } else {
         return Err(bad());
     };
-    usize::try_from(at).ok().and_then(|k| verts.get(k)).copied().ok_or_else(bad)
+    usize::try_from(at)
+        .ok()
+        .and_then(|k| verts.get(k))
+        .copied()
+        .ok_or_else(bad)
 }

@@ -16,7 +16,9 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
     ] {
         let mut params = stock_contour_params();
         if let OpParams::Contour {
-            chain_overrides, links, ..
+            chain_overrides,
+            links,
+            ..
         } = &mut params
         {
             // #6548: a file that states no link keeps Clearance; a new Contour starts on Auto.

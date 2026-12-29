@@ -18,7 +18,8 @@ pub(super) fn applies(params: &OpParams) -> bool {
     let OpParams::Contour { links, entry, .. } = params else {
         return false;
     };
-    links.arm(*entry) == Entry3D::Arc && (links.level == Link::KeepDown || super::stamp_6548::applies(params))
+    links.arm(*entry) == Entry3D::Arc
+        && (links.level == Link::KeepDown || super::stamp_6548::applies(params))
 }
 
 /// Write the #8795 salt into `h` where [`applies`] holds.
@@ -50,15 +51,31 @@ mod tests {
         };
         let empty = std::hash::DefaultHasher::new().finish();
         for level in [Link::Auto, Link::KeepDown] {
-            assert_ne!(digest(&contour(level, Entry3D::Arc)), empty, "{level:?}: an old path with the deep feed reads stale");
+            assert_ne!(
+                digest(&contour(level, Entry3D::Arc)),
+                empty,
+                "{level:?}: an old path with the deep feed reads stale"
+            );
             for arm in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge] {
-                assert_eq!(digest(&contour(level, arm)), empty, "{level:?}, {arm:?}: no arc keeps its stamp");
+                assert_eq!(
+                    digest(&contour(level, arm)),
+                    empty,
+                    "{level:?}, {arm:?}: no arc keeps its stamp"
+                );
             }
         }
         for level in [Link::Clearance, Link::Retract] {
-            assert_eq!(digest(&contour(level, Entry3D::Arc)), empty, "{level:?} lifts between the levels");
+            assert_eq!(
+                digest(&contour(level, Entry3D::Arc)),
+                empty,
+                "{level:?} lifts between the levels"
+            );
         }
-        assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty, "another kind keeps its stamp");
+        assert_eq!(
+            digest(&seed_params(OpType::Pocket.ordinal())),
+            empty,
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
@@ -72,7 +89,13 @@ mod tests {
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_8795::write(params, &mut h)"), "stamp_full must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_8795::write(params, &mut h)"),
+            "stamp_full must call the scoped salt"
+        );
     }
 }

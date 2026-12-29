@@ -16,8 +16,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
-    ImportModel, SetSetupMachine, SetSetupPost, SetStock,
+    ActivateSetup, AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
+    History, ImportModel, SetSetupMachine, SetSetupPost, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
@@ -34,7 +34,14 @@ const TAU: f64 = std::f64::consts::TAU;
 
 /// The turning suites' stage-A bar, its face 2 mm under the bar stock's
 /// end (z 16) so the facing pass cuts stock, never the part.
-const BAR: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 14.0), (0.0, 14.0)];
+const BAR: [(f64, f64); 6] = [
+    (0.0, -16.0),
+    (6.0, -16.0),
+    (6.0, 2.0),
+    (5.0, 2.0),
+    (5.0, 14.0),
+    (0.0, 14.0),
+];
 
 fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     let v = |j: usize, r: f64, z: f64| {
@@ -45,7 +52,12 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -67,7 +79,10 @@ fn lathe() -> Machine {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     }
 }
@@ -75,25 +90,41 @@ fn lathe() -> Machine {
 /// A mill stating no strokes: nothing about where the face sits can
 /// be refused on it.
 fn bench_mill() -> Machine {
-    Machine { model: "Bench mill".into(), kind: Some("mill".into()), ..Default::default() }
+    Machine {
+        model: "Bench mill".into(),
+        kind: Some("mill".into()),
+        ..Default::default()
+    }
 }
 
 fn add_tool(world: &World, h: &mut History, name: &str) {
-    let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(world, AddTool::new(world, name, tool).expect("add tool"));
 }
 
 fn generate(world: &World, h: &mut History, name: &str) {
-    h.execute(world, GenerateOperation::new(world, name).expect("generates"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generates"),
+    );
     let e = model::find_by_name(world, name).expect("op");
-    assert_eq!(camcraft_app::operation::status_of(world, &e), camcraft_app::operation::OpStatus::Ok, "{name}");
+    assert_eq!(
+        camcraft_app::operation::status_of(world, &e),
+        camcraft_app::operation::OpStatus::Ok,
+        "{name}"
+    );
 }
 
 fn face() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -130,28 +161,89 @@ fn facing_by(stepdown: f64) -> OpParams {
 fn mill_and_lathe(lathe_post: &str) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("box"));
-    h.execute(&world, SetSetupMachine::new(&world, "Setup1", Some(("bench-mill.mch".into(), Some(bench_mill())))).expect("mill"));
+    h.execute(
+        &world,
+        SetSetupMachine::new(
+            &world,
+            "Setup1",
+            Some(("bench-mill.mch".into(), Some(bench_mill()))),
+        )
+        .expect("mill"),
+    );
     add_tool(&world, &mut h, MILL_TOOL);
     add_tool(&world, &mut h, LATHE_TOOL);
-    h.execute(&world, CreateOperation::new(&world, "Face1", MILL_TOOL, SrcRef::Stock, face()).expect("face"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face1", MILL_TOOL, SrcRef::Stock, face()).expect("face"),
+    );
 
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
-    h.execute(&world, SetSetupMachine::new(&world, "Setup2", Some(("bench-lathe.mch".into(), Some(lathe())))).expect("lathe"));
-    h.execute(&world, SetSetupPost::new(&world, "Setup2", Some(PostRef::Named("Fanuc Lathe".into()))).expect("lathe post"));
-    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
-    let bar = SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 32.0 }, at);
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupMachine::new(
+            &world,
+            "Setup2",
+            Some(("bench-lathe.mch".into(), Some(lathe()))),
+        )
+        .expect("lathe"),
+    );
+    h.execute(
+        &world,
+        SetSetupPost::new(&world, "Setup2", Some(PostRef::Named("Fanuc Lathe".into())))
+            .expect("lathe post"),
+    );
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -16.0),
+        ..Location::default()
+    };
+    let bar = SetStock::new(
+        &world,
+        StockShape::Cylinder {
+            diameter: 12.0,
+            height: 32.0,
+        },
+        at,
+    );
     h.execute(&world, bar.expect("bar stock"));
     h.execute(&world, ImportModel::from_mesh("bar", revolve(&BAR, 16)));
-    h.execute(&world, CreateOperation::new(&world, "Facing2", LATHE_TOOL, SrcRef::Entity("bar".into()), facing()).expect("facing"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Facing2",
+            LATHE_TOOL,
+            SrcRef::Entity("bar".into()),
+            facing(),
+        )
+        .expect("facing"),
+    );
     generate(&world, &mut h, "Face1");
     generate(&world, &mut h, "Facing2");
     // The post is chosen after generation: the program is fresh and
     // clean, so a refusal can only be the post's.
     if lathe_post != "Fanuc Lathe" {
-        h.execute(&world, SetSetupPost::new(&world, "Setup2", Some(PostRef::Named(lathe_post.into()))).expect("post"));
+        h.execute(
+            &world,
+            SetSetupPost::new(&world, "Setup2", Some(PostRef::Named(lathe_post.into())))
+                .expect("post"),
+        );
     }
     (world, h)
 }
@@ -167,7 +259,11 @@ fn scratch(tag: &str) -> std::path::PathBuf {
 /// What `dir` holds after a post, then removed.
 fn written(dir: &std::path::Path) -> Vec<String> {
     let names = std::fs::read_dir(dir)
-        .map(|it| it.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .map(|it| {
+            it.filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
         .unwrap_or_default();
     let _ = std::fs::remove_dir_all(dir);
     names
@@ -190,10 +286,18 @@ fn an_own_milling_post_on_a_lathe_setup_is_refused_by_name() {
     // One file per mount: refused before either file is written - the
     // program is one job, never half of it on disk.
     let dir = scratch("mounts");
-    let why = posting::post_mounts(&world, &dir.join("job.nc")).expect_err("Haas does not serve a lathe");
+    let why =
+        posting::post_mounts(&world, &dir.join("job.nc")).expect_err("Haas does not serve a lathe");
     names_it(&why, "Setup2", "Facing2", "Haas", "turning");
-    assert!(why.contains("Bench lathe") && !why.contains("Face1"), "Setup1 is served: {why}");
-    assert_eq!(written(&dir), Vec::<String>::new(), "nothing is written, Setup1's file included");
+    assert!(
+        why.contains("Bench lathe") && !why.contains("Face1"),
+        "Setup1 is served: {why}"
+    );
+    assert_eq!(
+        written(&dir),
+        Vec::<String>::new(),
+        "nothing is written, Setup1's file included"
+    );
 
     // One file per operation: the same refusal, nothing written.
     let dir = scratch("per-op");
@@ -208,8 +312,14 @@ fn a_lathe_program_through_a_milling_post_is_refused_on_every_single_file_path()
     // Setup2 alone: the single-file post through its own (Haas) post,
     // through Haas handed as a script, and the per-mount and per-op
     // script paths (one script for every mount).
-    h.execute(&world, EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    h.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"),
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+    );
     let dir = scratch("single");
     let one = dir.join("job.nc");
     for why in [
@@ -218,13 +328,26 @@ fn a_lathe_program_through_a_milling_post_is_refused_on_every_single_file_path()
         posting::post_mounts_script(&world, &one, haas()).map(|_| ()),
         posting::post_per_op_script(&world, &dir, "job", haas()).map(|_| ()),
     ] {
-        names_it(&why.expect_err("refused"), "Setup2", "Facing2", "Haas", "turning");
+        names_it(
+            &why.expect_err("refused"),
+            "Setup2",
+            "Facing2",
+            "Haas",
+            "turning",
+        );
     }
     // A caller's own milling script (not a shipped one) is refused by
     // the dialect it declares, named as the given script.
     let own = haas().replace("Haas", "Own mill");
-    let why = posting::post_script(&world, &one, &own).expect_err("an own milling script on a lathe");
-    names_it(&why, "Setup2", "Facing2", "the given post script", "turning");
+    let why =
+        posting::post_script(&world, &one, &own).expect_err("an own milling script on a lathe");
+    names_it(
+        &why,
+        "Setup2",
+        "Facing2",
+        "the given post script",
+        "turning",
+    );
     assert_eq!(written(&dir), Vec::<String>::new());
 }
 
@@ -235,13 +358,20 @@ fn a_mill_setup_on_a_lathe_post_is_refused_and_the_lathe_on_its_lathe_post_still
     let dir = scratch("served");
     let files = posting::post_mounts(&world, &dir.join("job.nc")).expect("served on both mounts");
     assert_eq!(files.len(), 2);
-    assert!(files[1].posted.program.contains("G18") && files[1].posted.program.contains("G50 S12000"));
+    assert!(
+        files[1].posted.program.contains("G18") && files[1].posted.program.contains("G50 S12000")
+    );
     assert_eq!(written(&dir).len(), 2);
     // Setup1 (a mill) through a lathe post: refused by name - here the
     // #1190 door names the milling op first, before any kind clause.
-    h.execute(&world, SetSetupPost::new(&world, "Setup1", Some(PostRef::Named("Fanuc Lathe".into()))).expect("post"));
+    h.execute(
+        &world,
+        SetSetupPost::new(&world, "Setup1", Some(PostRef::Named("Fanuc Lathe".into())))
+            .expect("post"),
+    );
     let dir = scratch("mill-on-lathe-post");
-    let why = posting::post_mounts(&world, &dir.join("job.nc")).expect_err("a lathe post on a mill");
+    let why =
+        posting::post_mounts(&world, &dir.join("job.nc")).expect_err("a lathe post on a mill");
     assert!(why.contains("Face1"), "{why}");
     assert_eq!(written(&dir), Vec::<String>::new());
 }
@@ -254,10 +384,19 @@ fn an_edm_mount_refuses_a_cutting_program_by_name() {
     // The plasma table on a milling post: `plasma_post`.
     for (kind, word) in [("wire_edm", "wire EDM"), ("sinker_edm", "sinker EDM")] {
         let (world, mut h) = mill_and_lathe("Fanuc Lathe");
-        let m = Machine { model: format!("Bench {kind}"), kind: Some(kind.into()), ..Default::default() };
-        h.execute(&world, SetSetupMachine::new(&world, "Setup1", Some((format!("{kind}.mch"), Some(m)))).expect("machine"));
+        let m = Machine {
+            model: format!("Bench {kind}"),
+            kind: Some(kind.into()),
+            ..Default::default()
+        };
+        h.execute(
+            &world,
+            SetSetupMachine::new(&world, "Setup1", Some((format!("{kind}.mch"), Some(m))))
+                .expect("machine"),
+        );
         let dir = scratch(kind);
-        let why = posting::post_mounts(&world, &dir.join("job.nc")).expect_err("a cutting program on an EDM");
+        let why = posting::post_mounts(&world, &dir.join("job.nc"))
+            .expect_err("a cutting program on an EDM");
         assert!(why.contains(word) && why.contains("Face1"), "{kind}: {why}");
         assert_eq!(written(&dir), Vec::<String>::new(), "{kind}");
     }
@@ -273,27 +412,49 @@ fn a_users_own_script_is_judged_by_the_kinds_it_states() {
     let (world, mut h) = mill_and_lathe("Fanuc Lathe");
     // Setup2 (lathe) alone: a milling script that states `serves = ["mill"]`
     // and a plasma script (`serves = ["plasma"]`) are refused by name.
-    h.execute(&world, EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    h.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"),
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+    );
     let dir = scratch("serves-lathe");
     let one = dir.join("job.nc");
     for kind in ["mill", "plasma"] {
         let own = format!("serves = [\"{kind}\"];\n{}", haas());
         let why = posting::post_script(&world, &one, &own).expect_err("states another kind");
-        names_it(&why, "Setup2", "Facing2", "the given post script", "turning");
+        names_it(
+            &why,
+            "Setup2",
+            "Facing2",
+            "the given post script",
+            "turning",
+        );
     }
     // A turning script that states nothing still posts on the lathe.
     let undeclared = format!("{}\n// the user's own copy\n", lathe_post());
-    posting::post_script(&world, &one, &undeclared).expect("a turning dialect serves a lathe undeclared");
+    posting::post_script(&world, &one, &undeclared)
+        .expect("a turning dialect serves a lathe undeclared");
     // ... and one that states `lathe` posts too.
     let stated = format!("serves = \"lathe\";\n{}", lathe_post());
     posting::post_script(&world, &one, &stated).expect("serves lathe");
     let _ = written(&dir);
 
     // Setup1 (mill) alone: a plasma script is refused by name, a mill one posts.
-    h.execute(&world, EditOperationParams::with_suppressed(&world, "Face1", false).expect("unsuppress"));
-    h.execute(&world, EditOperationParams::with_suppressed(&world, "Facing2", true).expect("suppress"));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    h.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Face1", false).expect("unsuppress"),
+    );
+    h.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Facing2", true).expect("suppress"),
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup1")).expect("activate"),
+    );
     let dir = scratch("serves-mill");
     let one = dir.join("job.nc");
     let plasma = format!("serves = [\"plasma\"];\n{}", haas());
@@ -312,8 +473,20 @@ fn a_users_own_script_is_judged_by_the_kinds_it_states() {
 /// regenerated there, posting through `post` (`None`: the document's).
 fn mill_and_mill_turn(post: Option<&str>) -> (World, History) {
     let (world, mut h) = mill_and_lathe("Fanuc Lathe");
-    let m = Machine { model: "Bench mill-turn".into(), kind: Some("mill-turn".into()), ..lathe() };
-    h.execute(&world, SetSetupMachine::new(&world, "Setup2", Some(("bench-mill-turn.mch".into(), Some(m)))).expect("mill-turn"));
+    let m = Machine {
+        model: "Bench mill-turn".into(),
+        kind: Some("mill-turn".into()),
+        ..lathe()
+    };
+    h.execute(
+        &world,
+        SetSetupMachine::new(
+            &world,
+            "Setup2",
+            Some(("bench-mill-turn.mch".into(), Some(m))),
+        )
+        .expect("mill-turn"),
+    );
     generate(&world, &mut h, "Facing2");
     // The remount may already have left Setup2 on that post.
     if let Ok(c) = SetSetupPost::new(&world, "Setup2", post.map(|p| PostRef::Named(p.into()))) {
@@ -331,27 +504,55 @@ fn a_turning_section_on_a_mill_turn_through_a_milling_post_is_refused_by_name() 
     for (post, name) in [(Some("Haas"), "Haas"), (None, "Fanuc")] {
         let (world, mut h) = mill_and_mill_turn(post);
         let refused = |why: &str| {
-            for word in ["Setup2", "Facing2", name, "is not a turning post", "Bench mill-turn"] {
+            for word in [
+                "Setup2",
+                "Facing2",
+                name,
+                "is not a turning post",
+                "Bench mill-turn",
+            ] {
                 assert!(why.contains(word), "{name}: {word:?} missing from: {why}");
             }
-            assert!(!why.contains("Face1"), "{name}: the mill setup is served: {why}");
+            assert!(
+                !why.contains("Face1"),
+                "{name}: the mill setup is served: {why}"
+            );
         };
         let dir = scratch(&format!("mt-mounts-{name}"));
         refused(&posting::post_mounts(&world, &dir.join("job.nc")).expect_err("per mount"));
-        assert_eq!(written(&dir), Vec::<String>::new(), "{name}: nothing is written, Setup1's file included");
+        assert_eq!(
+            written(&dir),
+            Vec::<String>::new(),
+            "{name}: nothing is written, Setup1's file included"
+        );
         let dir = scratch(&format!("mt-per-op-{name}"));
         refused(&posting::post_per_op(&world, &dir, "job").expect_err("per op"));
         assert_eq!(written(&dir), Vec::<String>::new(), "{name}");
-        h.execute(&world, EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"));
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+        h.execute(
+            &world,
+            EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"),
+        );
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+        );
         let dir = scratch(&format!("mt-single-{name}"));
-        refused(&posting::post_setup(&world, &dir.join("job.nc")).map(|_| ()).expect_err("single file"));
+        refused(
+            &posting::post_setup(&world, &dir.join("job.nc"))
+                .map(|_| ())
+                .expect_err("single file"),
+        );
         assert_eq!(written(&dir), Vec::<String>::new(), "{name}");
     }
     // Through a turning post the same mill-turn section posts.
     let (world, _h) = mill_and_mill_turn(Some("Fanuc Lathe"));
     let dir = scratch("mt-served");
-    let files = posting::post_mounts(&world, &dir.join("job.nc")).expect("a turning post serves it");
-    assert!(files[1].posted.program.contains("G18"), "{}", files[1].posted.program);
+    let files =
+        posting::post_mounts(&world, &dir.join("job.nc")).expect("a turning post serves it");
+    assert!(
+        files[1].posted.program.contains("G18"),
+        "{}",
+        files[1].posted.program
+    );
     let _ = written(&dir);
 }

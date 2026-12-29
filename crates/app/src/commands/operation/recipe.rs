@@ -22,10 +22,16 @@ pub struct ApplyCutRecipe(WithOpenFeeds<CreateOperation>);
 
 impl ApplyCutRecipe {
     /// Operation `name` from `recipe` on `src`, in the active setup.
-    pub fn new(world: &World, recipe: &CutRecipe, name: &str, src: SrcRef) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        recipe: &CutRecipe,
+        name: &str,
+        src: SrcRef,
+    ) -> Result<Self, CommandError> {
         let r = &recipe.name;
         if !recipe.tool.is_empty() {
-            let found = model::find_by_name(world, &recipe.tool).is_some_and(|e| model::is_tool(world, &e));
+            let found =
+                model::find_by_name(world, &recipe.tool).is_some_and(|e| model::is_tool(world, &e));
             if !found {
                 return Err(CommandError::Needs(format!(
                     "cut recipe '{r}': its tool '{}' is not in the document - add it, or save the recipe again with a tool that is",
@@ -54,11 +60,24 @@ impl ApplyCutRecipe {
         // #7206: the saved speed meets the saved feed; a speed this tool or
         // kind no longer accepts is refused by the recipe's name.
         if let Some(rpm) = recipe.spindle_rpm {
-            super::edit::validate_spindle_rpm(world, &recipe.tool, &recipe.params, rpm)
-                .map_err(|e| CommandError::Needs(format!("cut recipe '{r}': its spindle speed override is refused: {e}")))?;
+            super::edit::validate_spindle_rpm(world, &recipe.tool, &recipe.params, rpm).map_err(
+                |e| {
+                    CommandError::Needs(format!(
+                        "cut recipe '{r}': its spindle speed override is refused: {e}"
+                    ))
+                },
+            )?;
         }
-        CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)
-            .map(|cmd| Self(WithOpenFeeds::new(cmd, name, recipe.open_feeds)))
+        CreateOperation::with_spindle_rpm(
+            world,
+            name,
+            &recipe.tool,
+            src,
+            recipe.params.clone(),
+            recipe.spindle_rpm,
+            true,
+        )
+        .map(|cmd| Self(WithOpenFeeds::new(cmd, name, recipe.open_feeds)))
     }
 }
 
@@ -86,7 +105,10 @@ fn has_saved_geometry(params: &OpParams) -> bool {
     }
     // A typed pre-drilled entry point (#1449) is a source XY, and its "the
     // hole exists" is the user's word for that one operation only.
-    if params.links().is_some_and(|l| l.approach.typed_hole.is_some()) {
+    if params
+        .links()
+        .is_some_and(|l| l.approach.typed_hole.is_some())
+    {
         return true;
     }
     match params {

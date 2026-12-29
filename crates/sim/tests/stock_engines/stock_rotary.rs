@@ -14,11 +14,12 @@
 //! Gate map (M4.4): covers stock_sim::field_rotary (rotary_chords,
 //! simulate_rotary), stock_sim::field_cut (the posed sweep it rides).
 
-use camcraft_sim::cl::{angles_to_axis, axis_to_angles, Move, MoveKind};
+use camcraft_sim::cl::{Move, MoveKind, angles_to_axis, axis_to_angles};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::stock::{stock_mesh, StockShape};
+use camcraft_sim::stock::{StockShape, stock_mesh};
 use camcraft_sim::stock_sim::{
-    rotary_chords, Backend, SimOp, Stock, FIELD_BAND, FIELD_VERDICT_EPS, MAX_SUBCHORDS, ROTARY_COLUMN_REFUSAL,
+    Backend, FIELD_BAND, FIELD_VERDICT_EPS, MAX_SUBCHORDS, ROTARY_COLUMN_REFUSAL, SimOp, Stock,
+    rotary_chords,
 };
 use camcraft_sim::verify::RotaryAxis;
 
@@ -38,15 +39,25 @@ const SPAN_DEG: f64 = 75.0;
 const POSE_TOL: f64 = 1e-4;
 
 fn axis() -> RotaryAxis {
-    RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] }
+    RotaryAxis {
+        origin: Point3::ZERO,
+        dir: [1.0, 0.0, 0.0],
+    }
 }
 
 /// The bar laid along +X, x in 0..30: the standing cylinder's own
 /// watertight mesh, cyclically permuted (a rotation, orientation kept).
 fn bar(b: Backend) -> Stock {
-    let standing = stock_mesh(&StockShape::Cylinder { diameter: 2.0 * BAR_R, height: BAR_L }).expect("the bar meshes");
+    let standing = stock_mesh(&StockShape::Cylinder {
+        diameter: 2.0 * BAR_R,
+        height: BAR_L,
+    })
+    .expect("the bar meshes");
     let s = |p: Point3| Point3::new(p.z, p.x, p.y);
-    let laid: Vec<Triangle> = standing.iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect();
+    let laid: Vec<Triangle> = standing
+        .iter()
+        .map(|t| Triangle::new(s(t.a), s(t.b), s(t.c)))
+        .collect();
     Stock::from_facets(b, &laid, CELL).expect("the laid bar")
 }
 
@@ -75,25 +86,56 @@ fn program() -> Vec<Move> {
     }];
     let n = ((2.0 * SPAN_DEG) / STEP_DEG).round() as usize;
     for k in 0..n {
-        let (a, b) = (-SPAN_DEG + k as f64 * STEP_DEG, -SPAN_DEG + (k + 1) as f64 * STEP_DEG);
-        out.push(Move { rotary: None, kind: MoveKind::Feed, from: tip(a), to: tip(b), feed: Some(300.0), arc: None, axis: Some(radial(b)) });
+        let (a, b) = (
+            -SPAN_DEG + k as f64 * STEP_DEG,
+            -SPAN_DEG + (k + 1) as f64 * STEP_DEG,
+        );
+        out.push(Move {
+            rotary: None,
+            kind: MoveKind::Feed,
+            from: tip(a),
+            to: tip(b),
+            feed: Some(300.0),
+            arc: None,
+            axis: Some(radial(b)),
+        });
     }
     out
 }
 
 fn op(moves: &[Move]) -> [SimOp<'_>; 1] {
-    [SimOp { moves, radius: R, ball: true, cone: None, corner: None }]
+    [SimOp {
+        moves,
+        radius: R,
+        ball: true,
+        cone: None,
+        corner: None,
+    }]
 }
 
 /// The radial law's ball center `s` of the way along a station move:
 /// the tip on its chord, the letters lerped - the lerp `verify::rotary`
 /// samples, restated here.
 fn center(m: &Move, from_axis: [f64; 3], s: f64) -> (Point3, [f64; 3]) {
-    let (la, lb) = (axis_to_angles(from_axis), axis_to_angles(m.axis.expect("stamped")));
-    let l = [la[0] + (lb[0] - la[0]) * s, la[1] + (lb[1] - la[1]) * s, 0.0];
+    let (la, lb) = (
+        axis_to_angles(from_axis),
+        axis_to_angles(m.axis.expect("stamped")),
+    );
+    let l = [
+        la[0] + (lb[0] - la[0]) * s,
+        la[1] + (lb[1] - la[1]) * s,
+        0.0,
+    ];
     let a = angles_to_axis(l).expect("a finite pose");
-    let t = Point3::new(m.from.x + (m.to.x - m.from.x) * s, m.from.y + (m.to.y - m.from.y) * s, m.from.z + (m.to.z - m.from.z) * s);
-    (Point3::new(t.x + R * a[0], t.y + R * a[1], t.z + R * a[2]), a)
+    let t = Point3::new(
+        m.from.x + (m.to.x - m.from.x) * s,
+        m.from.y + (m.to.y - m.from.y) * s,
+        m.from.z + (m.to.z - m.from.z) * s,
+    );
+    (
+        Point3::new(t.x + R * a[0], t.y + R * a[1], t.z + R * a[2]),
+        a,
+    )
 }
 
 /// Dense samples of the center curve over the whole program, each
@@ -129,7 +171,11 @@ fn law_cut(cs: &[(Point3, [f64; 3])], p: Point3) -> f64 {
         let t = w[0] * a[0] + w[1] * a[1] + w[2] * a[2];
         let rho = (ww - t * t).max(0.0).sqrt();
         let (dr, dt) = (rho - R, (-t).max(t - FLUTE));
-        let d = if dr > 0.0 || dt > 0.0 { dr.max(0.0).hypot(dt.max(0.0)) } else { dr.max(dt) };
+        let d = if dr > 0.0 || dt > 0.0 {
+            dr.max(0.0).hypot(dt.max(0.0))
+        } else {
+            dr.max(dt)
+        };
         best = best.min(d);
     }
     best
@@ -161,7 +207,10 @@ fn law_top(cs: &[(Point3, [f64; 3])], x: f64, y: f64) -> (f64, bool) {
         if disc < 0.0 {
             continue;
         }
-        let (z1, z2) = ((-qb - disc.sqrt()) / (2.0 * qa), (-qb + disc.sqrt()) / (2.0 * qa));
+        let (z1, z2) = (
+            (-qb - disc.sqrt()) / (2.0 * qa),
+            (-qb + disc.sqrt()) / (2.0 * qa),
+        );
         let (s1, s2) = ((-aa) / b, (FLUTE - aa) / b);
         let (lo, hi) = (z1.max(s1.min(s2)), z2.min(s1.max(s2)));
         if lo <= hi && c.z + lo < top {
@@ -175,17 +224,34 @@ fn law_top(cs: &[(Point3, [f64; 3])], x: f64, y: f64) -> (f64, bool) {
 #[test]
 fn the_column_arm_refuses_a_rotary_program_by_name() {
     let mut c = bar(Backend::Column);
-    let e = c.simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect_err("no turning sweep on the column");
+    let e = c
+        .simulate_rotary(&op(&program()), &axis(), POSE_TOL)
+        .expect_err("no turning sweep on the column");
     assert!(e.to_string().contains(ROTARY_COLUMN_REFUSAL), "{e}");
     let mut f = bar(Backend::Field { band: FIELD_BAND });
-    assert!(f.simulate_rotary(&op(&program()), &axis(), 0.0).is_err(), "a zero tolerance is refused by name");
-    let bad = RotaryAxis { origin: Point3::ZERO, dir: [0.0, 0.0, 0.0] };
-    assert!(f.simulate_rotary(&op(&program()), &bad, POSE_TOL).is_err(), "a degenerate axis is refused by name");
+    assert!(
+        f.simulate_rotary(&op(&program()), &axis(), 0.0).is_err(),
+        "a zero tolerance is refused by name"
+    );
+    let bad = RotaryAxis {
+        origin: Point3::ZERO,
+        dir: [0.0, 0.0, 0.0],
+    };
+    assert!(
+        f.simulate_rotary(&op(&program()), &bad, POSE_TOL).is_err(),
+        "a degenerate axis is refused by name"
+    );
     // A turn too fine to chord within the cap refuses, never coarsens.
     let e = rotary_chords(&program(), &axis(), R, 1.0e3, 1e-10, true).expect_err("the cap");
     assert!(e.to_string().contains(&MAX_SUBCHORDS.to_string()), "{e}");
     // Pass-through: a program that never turns is itself, stamped.
-    let still: Vec<Move> = program().into_iter().map(|m| Move { axis: Some(radial(0.0)), ..m }).collect();
+    let still: Vec<Move> = program()
+        .into_iter()
+        .map(|m| Move {
+            axis: Some(radial(0.0)),
+            ..m
+        })
+        .collect();
     let (same, st) = rotary_chords(&still, &axis(), R, 10.0, POSE_TOL, true).expect("no turn");
     assert_eq!(same.len(), still.len());
     assert_eq!(st.sub_chords, 0);
@@ -195,7 +261,9 @@ fn the_column_arm_refuses_a_rotary_program_by_name() {
 fn the_field_reads_the_groove_the_radial_law_sweeps() {
     let mut f = bar(Backend::Field { band: FIELD_BAND });
     let t0 = std::time::Instant::now();
-    let stats = f.simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect("the field chords the turn");
+    let stats = f
+        .simulate_rotary(&op(&program()), &axis(), POSE_TOL)
+        .expect("the field chords the turn");
     let wall = t0.elapsed();
     let bound = stats.center_sag + FIELD_VERDICT_EPS;
     println!(
@@ -239,15 +307,23 @@ fn the_field_reads_the_groove_the_radial_law_sweeps() {
             if sphere {
                 worst = worst.max(d);
                 tops += 1;
-                assert!(d <= bound, "floor top at ({x}, {y}): field {got:.7} vs radial law {want:.7}, |delta| {d:.3e} > {bound:.3e}");
+                assert!(
+                    d <= bound,
+                    "floor top at ({x}, {y}): field {got:.7} vs radial law {want:.7}, |delta| {d:.3e} > {bound:.3e}"
+                );
             } else {
                 worst_flute = worst_flute.max(d);
                 flutes += 1;
-                assert!(d <= flute_bound, "flute top at ({x}, {y}): field {got:.7} vs radial law {want:.7}, |delta| {d:.3e} > {flute_bound:.3e}");
+                assert!(
+                    d <= flute_bound,
+                    "flute top at ({x}, {y}): field {got:.7} vs radial law {want:.7}, |delta| {d:.3e} > {flute_bound:.3e}"
+                );
             }
         }
     }
-    println!("rotary height parity: {tops} floor tops, worst |delta| {worst:.3e} (bound {bound:.3e}); {flutes} flute tops, worst |delta| {worst_flute:.3e} (chord-law bound {flute_bound:.3e})");
+    println!(
+        "rotary height parity: {tops} floor tops, worst |delta| {worst:.3e} (bound {bound:.3e}); {flutes} flute tops, worst |delta| {worst_flute:.3e} (chord-law bound {flute_bound:.3e})"
+    );
     assert!(tops > 100, "fixture: the groove floor must be read");
 
     // Sign parity at cell centers inside the bar, off the band's skin
@@ -256,7 +332,11 @@ fn the_field_reads_the_groove_the_radial_law_sweeps() {
     for k in -n..=n {
         for j in -n..=n {
             for i in ((STATION - R - 1.0) / CELL) as i32..((STATION + R + 1.0) / CELL) as i32 {
-                let (x, y, z) = ((i as f64 + 0.5) * CELL, (j as f64 + 0.5) * CELL, (k as f64 + 0.5) * CELL);
+                let (x, y, z) = (
+                    (i as f64 + 0.5) * CELL,
+                    (j as f64 + 0.5) * CELL,
+                    (k as f64 + 0.5) * CELL,
+                );
                 if y.hypot(z) >= BAR_R - CELL {
                     continue;
                 }

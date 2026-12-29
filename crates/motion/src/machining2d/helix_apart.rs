@@ -33,7 +33,9 @@ const SAME_DEPTH: f64 = 1e-3;
 #[must_use]
 pub(super) fn overlaps_prior_helix(prior: &[Move], center: Point2, r: f64, z: f64) -> bool {
     prior.iter().filter(|m| m.kind == MoveKind::Feed).any(|m| {
-        let Some(arc) = m.arc.as_ref().filter(|a| a.plane == ArcPlane::Xy) else { return false };
+        let Some(arc) = m.arc.as_ref().filter(|a| a.plane == ArcPlane::Xy) else {
+            return false;
+        };
         let (z0, z1) = (m.from.z.min(m.to.z), m.from.z.max(m.to.z));
         if z1 - z0 <= APART_EPS || (z0 - z).abs() > SAME_DEPTH {
             return false;
@@ -72,8 +74,14 @@ pub(super) fn find_helix_site(
     let a = &m.links.approach;
     let fits = |c: Point2, r: f64| !apart || !overlaps_prior_helix(prior, c, r, z);
     for r in a.helix_radii(m.helix_radius) {
-        let pitch = if zig { m.links.helix_pitch } else { a.entry_pitch(r) };
-        let Some(turns) = helix_turns(from - z, r, pitch) else { continue };
+        let pitch = if zig {
+            m.links.helix_pitch
+        } else {
+            a.entry_pitch(r)
+        };
+        let Some(turns) = helix_turns(from - z, r, pitch) else {
+            continue;
+        };
         for q in std::iter::once(e).chain(along_pass(l, m)) {
             if must_link && (q.x != e.x || q.y != e.y) && !links_to(l, q, e) {
                 continue;
@@ -81,7 +89,10 @@ pub(super) fn find_helix_site(
             for k in 0..8 {
                 let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
                 let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
-                if disc_clears(l.cen.room(), c, r + 1e-3) && fits(c, r) && helix_clears_prior(prior, l, q, c, from, z, turns, m) {
+                if disc_clears(l.cen.room(), c, r + 1e-3)
+                    && fits(c, r)
+                    && helix_clears_prior(prior, l, q, c, from, z, turns, m)
+                {
                     return Some((q, c, turns, r));
                 }
             }

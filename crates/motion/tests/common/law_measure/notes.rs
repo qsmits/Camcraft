@@ -26,7 +26,13 @@ pub(super) fn named_lifts(path: &Toolpath) -> usize {
 
 /// The words with which a note that has no classifier of its own says
 /// that the planner used a different plan than the one asked.
-const FALLBACK_WORDS: &[&str] = &[" instead", "fell back", "falls back", "fallback", "stand-in"];
+const FALLBACK_WORDS: &[&str] = &[
+    " instead",
+    "fell back",
+    "falls back",
+    "fallback",
+    "stand-in",
+];
 
 /// True if `note` says that a different plan was used: the planner's own
 /// classifiers (a stand-in entry, the Offset rings in place of the

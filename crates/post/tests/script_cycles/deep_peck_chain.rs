@@ -14,7 +14,7 @@
 use camcraft_post::cl::{Cycle, CycleKind, DeepPeck, MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{cnc, dump, engine, Dump};
+use camcraft_post::post::{Dump, cnc, dump, engine};
 use std::path::Path;
 
 const R: f64 = 0.0;
@@ -52,9 +52,13 @@ const LATHE_POSTS: [&str; 6] = [
 const REFUSE_THE_CHAIN: [&str; 0] = [];
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel))
-        .unwrap_or_else(|e| panic!("{rel}: {e}"))
-        .replace("\r\n", "\n")
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../")
+            .join(rel),
+    )
+    .unwrap_or_else(|e| panic!("{rel}: {e}"))
+    .replace("\r\n", "\n")
 }
 
 /// One hole of the chain of the group (start 3, peck 5, advance stop 1), as motion makes it.
@@ -121,22 +125,30 @@ fn stream_at(xy: f64) -> String {
 /// The 3-axis mill (the lathe file for a lathe post); the HEIDENHAIN posts take the Picomax 55 file, which states its control (iTNC 530, NC 340490-03).
 fn mill(stem: &str) -> serde_json::Value {
     if stem.starts_with("heidenhain") {
-        let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("the Picomax file");
+        let parsed =
+            camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch"))
+                .expect("the Picomax file");
         return camcraft_post::post::machine::mirror(&parsed);
     }
     if stem == "sinumerik-lathe" {
-        let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/lathe.mch")).expect("the lathe file");
+        let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/lathe.mch"))
+            .expect("the lathe file");
         return camcraft_post::post::machine::mirror(&parsed);
     }
-    let file = if LATHE_POSTS.contains(&stem) { "lathe.mch" } else { "3axis-vmc.mch" };
+    let file = if LATHE_POSTS.contains(&stem) {
+        "lathe.mch"
+    } else {
+        "3axis-vmc.mch"
+    };
     serde_json::from_str(&read(&format!("assets/machines/{file}"))).expect("machine json")
 }
 
 fn posts() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts"))
-        .expect("the post folder")
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_owned))
-        .collect();
+    let mut v: Vec<String> =
+        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts"))
+            .expect("the post folder")
+            .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_owned))
+            .collect();
     v.retain(|s| !s.eq_ignore_ascii_case("agents"));
     v.sort();
     v.dedup();
@@ -152,7 +164,9 @@ fn z_words(text: &str) -> Vec<f64> {
             continue;
         }
         let rest = &text[i + 1..];
-        let end = rest.find(|ch: char| !(ch.is_ascii_digit() || ch == '-' || ch == '+' || ch == '.')).unwrap_or(rest.len());
+        let end = rest
+            .find(|ch: char| !(ch.is_ascii_digit() || ch == '-' || ch == '+' || ch == '.'))
+            .unwrap_or(rest.len());
         if let Ok(v) = rest[..end].parse::<f64>() {
             out.push(v);
         }
@@ -161,7 +175,9 @@ fn z_words(text: &str) -> Vec<f64> {
 }
 
 fn cycle_words(text: &str) -> Vec<String> {
-    let banned = ["G73", "G74", "G76", "G81", "G82", "G83", "G84", "G85", "G86", "G87", "G88", "G89"];
+    let banned = [
+        "G73", "G74", "G76", "G81", "G82", "G83", "G84", "G85", "G86", "G87", "G88", "G89",
+    ];
     let mut found = Vec::new();
     for line in text.lines() {
         let code = line.split(['(', ';']).next().unwrap_or("");
@@ -170,7 +186,13 @@ fn cycle_words(text: &str) -> Vec<String> {
                 found.push(format!("{w} in `{line}`"));
             }
         }
-        if ["CYCL DEF 20", "CYCL DEF 21", "CYCL DEF 26"].iter().any(|d| code.contains(d)) || code.contains("CYCL CALL") || code.contains("CYCLE8") || code.contains("CYCLE 8") {
+        if ["CYCL DEF 20", "CYCL DEF 21", "CYCL DEF 26"]
+            .iter()
+            .any(|d| code.contains(d))
+            || code.contains("CYCL CALL")
+            || code.contains("CYCLE8")
+            || code.contains("CYCLE 8")
+        {
             found.push(format!("a cycle call in `{line}`"));
         }
     }
@@ -180,7 +202,10 @@ fn cycle_words(text: &str) -> Vec<String> {
 #[test]
 fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
     let text = stream();
-    assert!(!text.contains("CYCLE"), "the dump hands no cycle record to a post for this hole:\n{text}");
+    assert!(
+        !text.contains("CYCLE"),
+        "the dump hands no cycle record to a post for this hole:\n{text}"
+    );
     let mut refused: Vec<String> = Vec::new();
     for stem in posts() {
         if NO_MILL_DRILLING.contains(&stem.as_str()) || LATHE_POSTS.contains(&stem.as_str()) {
@@ -198,28 +223,58 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
             refused.push(format!("{stem}: {:?}", out.warnings));
             continue;
         }
-        assert!(cycle_words(&out.program).is_empty(), "{stem} wrote a canned cycle: {:?}\n{}", cycle_words(&out.program), out.program);
+        assert!(
+            cycle_words(&out.program).is_empty(),
+            "{stem} wrote a canned cycle: {:?}\n{}",
+            cycle_words(&out.program),
+            out.program
+        );
         let zs = z_words(&out.program);
         for want in DEPTHS {
             assert!(
-                zs.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3),
+                zs.iter()
+                    .any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3),
                 "{stem} does not write the depth {want}: {zs:?}\n{}",
                 out.program
             );
         }
     }
-    let names: Vec<&str> = refused.iter().map(|r| r.split(':').next().unwrap_or("")).collect();
-    assert_eq!(names, REFUSE_THE_CHAIN, "posts that refuse the chain, with their words: {refused:#?}");
+    let names: Vec<&str> = refused
+        .iter()
+        .map(|r| r.split(':').next().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        names, REFUSE_THE_CHAIN,
+        "posts that refuse the chain, with their words: {refused:#?}"
+    );
 }
 
 /// The two Heidenhain dialects write the chain as their own linear blocks, from R to the bottom.
 #[test]
 fn the_heidenhain_posts_write_linear_blocks_for_the_chain() {
     for stem in ["heidenhain-klartext", "heidenhain"] {
-        let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &mill(stem), &stream()).expect("runs");
-        let linear = |l: &&str| l.starts_with("L ") || l.split_whitespace().any(|w| w == "L" || w == "G01" || w == "G1");
-        let blocks = out.program.lines().filter(linear).filter(|l| l.contains("Z-")).count();
-        assert!(blocks >= DEPTHS.len(), "{stem}: {blocks} cutting blocks:\n{}", out.program);
+        let out = engine::run(
+            &read(&format!("assets/posts/{stem}.cps")),
+            &mill(stem),
+            &stream(),
+        )
+        .expect("runs");
+        let linear = |l: &&str| {
+            l.starts_with("L ")
+                || l.split_whitespace()
+                    .any(|w| w == "L" || w == "G01" || w == "G1")
+        };
+        let blocks = out
+            .program
+            .lines()
+            .filter(linear)
+            .filter(|l| l.contains("Z-"))
+            .count();
+        assert!(
+            blocks >= DEPTHS.len(),
+            "{stem}: {blocks} cutting blocks:\n{}",
+            out.program
+        );
     }
 }
 
@@ -312,11 +367,21 @@ fn every_lathe_post_is_audited_for_the_chain() {
         };
         match res {
             Err(e) => seen.push(format!("{stem}: refuses: {e}")),
-            Ok(o) if !o.warnings.is_empty() => seen.push(format!("{stem}: warns: {:?}", o.warnings)),
+            Ok(o) if !o.warnings.is_empty() => {
+                seen.push(format!("{stem}: warns: {:?}", o.warnings))
+            }
             Ok(o) => {
-                assert!(cycle_words(&o.program).is_empty(), "{stem} wrote a canned cycle: {:?}\n{}", cycle_words(&o.program), o.program);
+                assert!(
+                    cycle_words(&o.program).is_empty(),
+                    "{stem} wrote a canned cycle: {:?}\n{}",
+                    cycle_words(&o.program),
+                    o.program
+                );
                 let zs = z_words(&o.program);
-                let all = DEPTHS.iter().all(|want| zs.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3));
+                let all = DEPTHS.iter().all(|want| {
+                    zs.iter()
+                        .any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3)
+                });
                 if stem == "sinumerik-lathe" {
                     assert_g17_brackets_z_moves(&o.program, "sinumerik-lathe 808d");
                     let opts_801t = serde_json::json!({
@@ -326,7 +391,11 @@ fn every_lathe_post_is_audited_for_the_chain() {
                     });
                     let out_801t = engine::run_with(&cps, &mill(stem), &text, &opts_801t)
                         .expect("sinumerik-lathe 801t runs");
-                    assert!(out_801t.warnings.is_empty(), "sinumerik-lathe 801t warns: {:?}", out_801t.warnings);
+                    assert!(
+                        out_801t.warnings.is_empty(),
+                        "sinumerik-lathe 801t warns: {:?}",
+                        out_801t.warnings
+                    );
                     assert!(
                         cycle_words(&out_801t.program).is_empty(),
                         "sinumerik-lathe 801t wrote a canned cycle: {:?}\n{}",
@@ -335,17 +404,29 @@ fn every_lathe_post_is_audited_for_the_chain() {
                     );
                     let zs_801t = z_words(&out_801t.program);
                     assert!(
-                        DEPTHS.iter().all(|want| zs_801t.iter().any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3)),
+                        DEPTHS.iter().all(|want| zs_801t
+                            .iter()
+                            .any(|z| (z - want).abs() < 1e-3 || (z - want / 25.4).abs() < 1e-3)),
                         "sinumerik-lathe 801t missing expected depths: {zs_801t:?}\n{}",
                         out_801t.program
                     );
                     assert_g17_brackets_z_moves(&out_801t.program, "sinumerik-lathe 801t");
                 }
-                seen.push(format!("{stem}: {}", if all { "writes the chain" } else { "writes some other motion" }));
+                seen.push(format!(
+                    "{stem}: {}",
+                    if all {
+                        "writes the chain"
+                    } else {
+                        "writes some other motion"
+                    }
+                ));
             }
         }
     }
     // On the spindle axis each lathe post writes the chain; a hole off the axis is the posts' own milling refusal.
-    let want: Vec<String> = LATHE_POSTS.iter().map(|s| format!("{s}: writes the chain")).collect();
+    let want: Vec<String> = LATHE_POSTS
+        .iter()
+        .map(|s| format!("{s}: writes the chain"))
+        .collect();
     assert_eq!(seen, want);
 }

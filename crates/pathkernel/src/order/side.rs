@@ -47,14 +47,18 @@ fn mean_to(curves: &[&Curve], loops: &[Loop]) -> f64 {
 /// starts at the part wall or in the middle of a pocket; Outside starts at
 /// the stock edge or at the pocket wall.
 pub(super) fn deeper_first(p: &PlanarRegion, curves: &[Curve], side: StartSide) -> bool {
-    let (Some(lo), Some(hi)) = (curves.iter().map(Curve::k).min(), curves.iter().map(Curve::k).max()) else {
+    let (Some(lo), Some(hi)) = (
+        curves.iter().map(Curve::k).min(),
+        curves.iter().map(Curve::k).max(),
+    ) else {
         return true;
     };
     if lo == hi {
         return true;
     }
     let at = |k: u32| curves.iter().filter(|c| c.k() == k).collect::<Vec<_>>();
-    let outward = !p.stock_edge().is_empty() && mean_to(&at(hi), p.stock_edge()) < mean_to(&at(lo), p.stock_edge());
+    let outward = !p.stock_edge().is_empty()
+        && mean_to(&at(hi), p.stock_edge()) < mean_to(&at(lo), p.stock_edge());
     (side == StartSide::Outside) == outward
 }
 
@@ -85,7 +89,10 @@ pub(super) fn deeper_left(p: &PlanarRegion, c: &Curve) -> Option<bool> {
     }
     let (a, b, len) = at?;
     let m = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
-    let (nx, ny) = (-(b.y - a.y) / len * SIDE_STEP, (b.x - a.x) / len * SIDE_STEP);
+    let (nx, ny) = (
+        -(b.y - a.y) / len * SIDE_STEP,
+        (b.x - a.x) / len * SIDE_STEP,
+    );
     let left = to_loops(Point2::new(m.x + nx, m.y + ny), p.part_walls());
     let right = to_loops(Point2::new(m.x - nx, m.y - ny), p.part_walls());
     (left.is_finite() && right.is_finite() && left != right).then_some(left > right)

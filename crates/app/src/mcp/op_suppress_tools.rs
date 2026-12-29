@@ -10,12 +10,12 @@
 
 use super::edit::find_op;
 use super::program_entry_tools::apply_edit;
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::commands::EditOperationParams;
 use crate::model;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_operation_suppressed",
@@ -38,7 +38,8 @@ fn set_operation_suppressed(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     if now == suppressed {
         return Ok(json!({ "operation": key, "suppressed": suppressed, "changed": false }));
     }
-    let cmd = EditOperationParams::with_suppressed(env.session.world(), &key, suppressed).map_err(|e| e.to_string())?;
+    let cmd = EditOperationParams::with_suppressed(env.session.world(), &key, suppressed)
+        .map_err(|e| e.to_string())?;
     // The operation-edit door the other op tools share: one undo step,
     // and no new history call site (the boundary ratchet, #6886).
     apply_edit(env, Some(cmd), &key, None)?;

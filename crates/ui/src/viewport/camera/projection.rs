@@ -1,7 +1,7 @@
 //! Camera rays, cursor dolly and model-view-projection matrices.
 //! Provenance: our existing projection math, from public graphics literature.
 
-use super::{Camera, ProjectionMode, ORTHO_EYE_DIST};
+use super::{Camera, ORTHO_EYE_DIST, ProjectionMode};
 
 impl Camera {
     /// Ray through an NDC cursor position (x right, y up, -1..1):

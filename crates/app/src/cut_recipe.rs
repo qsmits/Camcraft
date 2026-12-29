@@ -18,15 +18,18 @@
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-use crate::open_feeds::OpenFeeds;
 use crate::model;
+use crate::open_feeds::OpenFeeds;
 use crate::operation::OpParams;
 use crate::project;
 use crate::tools::WorkMaterial;
 
 mod store;
 
-pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, load, remove, rename, user_dir, user_dir_for};
+pub use store::{
+    ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, load, remove, rename, user_dir,
+    user_dir_for,
+};
 
 /// The envelope's `format` tag.
 pub const FORMAT: &str = "camcraft-recipes";
@@ -66,10 +69,23 @@ impl CutRecipe {
             return Err("a cut recipe needs a name".into());
         }
         let (op, open_feeds) = model::find_by_name(world, operation)
-            .and_then(|e| Some((model::stored_operation_of(world, &e)?, crate::open_feeds::of(world, &e))))
+            .and_then(|e| {
+                Some((
+                    model::stored_operation_of(world, &e)?,
+                    crate::open_feeds::of(world, &e),
+                ))
+            })
             .ok_or_else(|| format!("no operation named '{operation}'"))?;
-        let material = crate::stock_material::in_force(world, op.setup.as_deref()).map(|m| m.word().to_owned());
-        Ok(Self { name: name.to_owned(), tool: op.tool, material, params: op.params, spindle_rpm: op.spindle_rpm, open_feeds })
+        let material = crate::stock_material::in_force(world, op.setup.as_deref())
+            .map(|m| m.word().to_owned());
+        Ok(Self {
+            name: name.to_owned(),
+            tool: op.tool,
+            material,
+            params: op.params,
+            spindle_rpm: op.spindle_rpm,
+            open_feeds,
+        })
     }
 
     /// The recipe's material as the table knows it. A word the table no
@@ -77,9 +93,12 @@ impl CutRecipe {
     pub fn material(&self) -> Result<Option<WorkMaterial>, String> {
         match &self.material {
             None => Ok(None),
-            Some(w) => WorkMaterial::from_word(w)
-                .map(Some)
-                .ok_or_else(|| format!("cut recipe '{}': its material '{w}' is not a known workpiece material", self.name)),
+            Some(w) => WorkMaterial::from_word(w).map(Some).ok_or_else(|| {
+                format!(
+                    "cut recipe '{}': its material '{w}' is not a known workpiece material",
+                    self.name
+                )
+            }),
         }
     }
 }
@@ -87,12 +106,20 @@ impl CutRecipe {
 /// The entry and the envelope version it needs.
 fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
     let dto = project::ParamsDto::from_params(&r.params);
-    let mut version = if dto.has_nonzero_floor_stock() { FLOOR_STOCK_VERSION } else { VERSION };
+    let mut version = if dto.has_nonzero_floor_stock() {
+        FLOOR_STOCK_VERSION
+    } else {
+        VERSION
+    };
     let params = serde_json::to_value(dto).unwrap_or(Value::Null);
     if params.is_null() {
-        return Err(format!("cut recipe '{}': its parameters cannot be written", r.name));
+        return Err(format!(
+            "cut recipe '{}': its parameters cannot be written",
+            r.name
+        ));
     }
-    let mut entry = json!({ "name": r.name, "tool": r.tool, "material": r.material, "params": params });
+    let mut entry =
+        json!({ "name": r.name, "tool": r.tool, "material": r.material, "params": params });
     if let Some(obj) = entry.as_object_mut().filter(|_| r.open_feeds.any()) {
         obj.insert("open_feeds".into(), json!(r.open_feeds));
     }
@@ -111,7 +138,9 @@ fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
 fn valid_rpm(name: &str, v: &Value) -> Result<f64, String> {
     v.as_f64()
         .filter(|rpm| rpm.is_finite() && *rpm > 0.0)
-        .ok_or_else(|| format!("cut recipe '{name}': spindle_rpm {v} is not a spindle speed over 0 rpm"))
+        .ok_or_else(|| {
+            format!("cut recipe '{name}': spindle_rpm {v} is not a spindle speed over 0 rpm")
+        })
 }
 
 fn entry_from_json(v: &Value, index: usize) -> Result<CutRecipe, String> {
@@ -131,17 +160,28 @@ fn entry_from_json(v: &Value, index: usize) -> Result<CutRecipe, String> {
         Some(Value::String(m)) => Some(m.clone()),
         Some(_) => return Err(format!("cut recipe '{name}': material is not a word")),
     };
-    let params = v.get("params").ok_or_else(|| format!("cut recipe '{name}' has no params"))?;
-    let params = project::params_from_stored_json(params).map_err(|e| format!("cut recipe '{name}': {e}"))?;
+    let params = v
+        .get("params")
+        .ok_or_else(|| format!("cut recipe '{name}' has no params"))?;
+    let params = project::params_from_stored_json(params)
+        .map_err(|e| format!("cut recipe '{name}': {e}"))?;
     let spindle_rpm = match v.get("spindle_rpm") {
         None | Some(Value::Null) => None,
         Some(rpm) => Some(valid_rpm(&name, rpm)?),
     };
     let open_feeds = match v.get("open_feeds") {
         None | Some(Value::Null) => OpenFeeds::default(),
-        Some(open) => serde_json::from_value(open.clone()).map_err(|e| format!("cut recipe '{name}': open_feeds: {e}"))?,
+        Some(open) => serde_json::from_value(open.clone())
+            .map_err(|e| format!("cut recipe '{name}': open_feeds: {e}"))?,
     };
-    Ok(CutRecipe { name, tool, material, params, spindle_rpm, open_feeds })
+    Ok(CutRecipe {
+        name,
+        tool,
+        material,
+        params,
+        spindle_rpm,
+        open_feeds,
+    })
 }
 
 /// The library text for `recipes`. Two recipes with one name are refused.
@@ -163,9 +203,12 @@ pub fn to_text(recipes: &[CutRecipe]) -> Result<String, String> {
 /// Read a library text. A wrong envelope, a malformed entry or a name
 /// used twice refuses the whole file, by entry name.
 pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
-    let doc: Value = serde_json::from_str(text).map_err(|e| format!("not a cut recipe library: {e}"))?;
+    let doc: Value =
+        serde_json::from_str(text).map_err(|e| format!("not a cut recipe library: {e}"))?;
     if doc.get("format").and_then(Value::as_str) != Some(FORMAT) {
-        return Err(format!("not a cut recipe library (format is not '{FORMAT}')"));
+        return Err(format!(
+            "not a cut recipe library (format is not '{FORMAT}')"
+        ));
     }
     match doc.get("version").and_then(Value::as_u64) {
         Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION) => {}
@@ -175,7 +218,10 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
             ));
         }
     }
-    let list = doc.get("recipes").and_then(Value::as_array).ok_or("cut recipe library has no recipes list")?;
+    let list = doc
+        .get("recipes")
+        .and_then(Value::as_array)
+        .ok_or("cut recipe library has no recipes list")?;
     let mut out: Vec<CutRecipe> = Vec::with_capacity(list.len());
     for (i, v) in list.iter().enumerate() {
         let r = entry_from_json(v, i)?;

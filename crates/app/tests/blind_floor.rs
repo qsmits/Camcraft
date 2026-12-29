@@ -13,7 +13,9 @@
 //! solid_hits), app::posting, app::commands.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -44,7 +46,10 @@ fn block_with_hole(floor: Option<f64>) -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     f.extend(outer.facets[4..12].iter().cloned()); // block walls
     let ring = |z: f64, up: bool, f: &mut Vec<Triangle>| {
         let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
@@ -75,7 +80,8 @@ fn block_with_hole(floor: Option<f64>) -> Mesh {
 }
 
 fn contour_op(stepdown: f64, leave: f64) -> OpParams {
-    OpParams::Contour { floor_stock: 0.0,
+    OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: leave,
         clearance_z: Height::fixed(30.0),
         retract_z: Height::fixed(25.0),
@@ -93,7 +99,8 @@ fn contour_op(stepdown: f64, leave: f64) -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -107,10 +114,25 @@ fn world_with(mesh: Mesh, tool: &str) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let loc = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc);
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, -2.0),
+        ..Default::default()
+    };
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 22.0,
+        },
+        loc,
+    );
     h.execute(&world, stock.expect("stock"));
-    let mut t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog");
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == tool)
+        .map(|(_, t)| t)
+        .expect("catalog");
     if tool == "DR-0400" {
         // A long-series flute: these holes run 14-15 mm from the z20
         // stock top, past the jobber's 12 mm - issue #84's reach law
@@ -122,10 +144,19 @@ fn world_with(mesh: Mesh, tool: &str) -> (World, History) {
 }
 
 /// Create + generate `params` on the part; the cached path and warnings.
-fn run(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) -> (Toolpath, Vec<Warning>) {
+fn run(
+    world: &World,
+    h: &mut History,
+    name: &str,
+    tool: &str,
+    params: OpParams,
+) -> (Toolpath, Vec<Warning>) {
     let op = CreateOperation::new(world, name, tool, SrcRef::Entity("part".into()), params);
     h.execute(world, op.expect("create"));
-    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
     let e = model::find_by_name(world, name).expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     (tp.path.clone(), tp.warnings.clone())
@@ -152,7 +183,9 @@ fn outside_block(x: f64, y: f64) -> bool {
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
+    w.iter()
+        .filter(|w| matches!(w, Warning::Gouge { .. }))
+        .count()
 }
 
 fn em8() -> ToolGeom {
@@ -187,7 +220,8 @@ fn direct_params(stepdown: f64, leave: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -201,7 +235,12 @@ fn top_section(m: &Mesh) -> Region {
     camcraft_app::geometry::slice::slice(&m.facets, 20.0 - 1e-3).expect("section")
 }
 
-fn depth_verify(t: &Toolpath, region: &Region, model: Option<&[Triangle]>, leave: f64) -> Vec<Warning> {
+fn depth_verify(
+    t: &Toolpath,
+    region: &Region,
+    model: Option<&[Triangle]>,
+    leave: f64,
+) -> Vec<Warning> {
     let tool = em8();
     verify(
         t,
@@ -231,7 +270,10 @@ fn the_old_flat_ladder_gouges_under_a_blind_floor_and_the_depth_verify_says_so()
     let region = top_section(&m);
     // The pre-fix generator: the top plane's rings at every level.
     let old = contour(&region, &direct_params(4.0, 0.0)).expect("contour");
-    assert!(levels_where(&old, in_hole).contains(&-2.0), "the old ladder walks the hole ring to the bottom");
+    assert!(
+        levels_where(&old, in_hole).contains(&-2.0),
+        "the old ladder walks the hole ring to the bottom"
+    );
     // The flat-region verdict was blind to it - the silent gouge.
     assert_eq!(gouges(&depth_verify(&old, &region, None, 0.0)), 0);
     // The depth-aware verdict convicts every move below the floor.
@@ -239,12 +281,21 @@ fn the_old_flat_ladder_gouges_under_a_blind_floor_and_the_depth_verify_says_so()
     assert!(gouges(&w) > 0, "below the floor is a gouge");
     for wn in &w {
         if let Warning::Gouge { at } = wn {
-            assert!(old.moves[*at].to.z < 10.0, "only moves under the floor are convicted: {:?}", old.moves[*at]);
+            assert!(
+                old.moves[*at].to.z < 10.0,
+                "only moves under the floor are convicted: {:?}",
+                old.moves[*at]
+            );
         }
     }
     // The fixed generator, same params: silent under the same law.
     let new = contour_on_part(&region, &m.facets, &direct_params(4.0, 0.0)).expect("contour");
-    assert_eq!(depth_verify(&new, &region, Some(&m.facets), 0.0), Vec::new(), "{:?}", new.notes);
+    assert_eq!(
+        depth_verify(&new, &region, Some(&m.facets), 0.0),
+        Vec::new(),
+        "{:?}",
+        new.notes
+    );
 }
 
 #[test]
@@ -256,13 +307,35 @@ fn a_blind_hole_ring_ends_at_its_floor_and_the_outer_wall_goes_to_the_bottom() {
         // Levels 16, 12 walk the ring; 8 is under the floor, so the
         // floor itself (plus the leave) is the ring's last level. Top Z
         // 20 is the stock top: no level there (#2004).
-        assert_eq!(levels_where(&t, in_hole), [16.0, 12.0, 10.0 + leave], "leave {leave}");
-        assert_eq!(levels_where(&t, outside_block), [16.0, 12.0, 8.0, 4.0, 0.0, -2.0]);
-        let deepest = t.moves.iter().filter(|m| in_hole(m.to.x, m.to.y)).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-        assert_eq!(deepest, 10.0 + leave, "nothing in the hole column goes below the floor");
+        assert_eq!(
+            levels_where(&t, in_hole),
+            [16.0, 12.0, 10.0 + leave],
+            "leave {leave}"
+        );
+        assert_eq!(
+            levels_where(&t, outside_block),
+            [16.0, 12.0, 8.0, 4.0, 0.0, -2.0]
+        );
+        let deepest = t
+            .moves
+            .iter()
+            .filter(|m| in_hole(m.to.x, m.to.y))
+            .map(|m| m.to.z)
+            .fold(f64::INFINITY, f64::min);
+        assert_eq!(
+            deepest,
+            10.0 + leave,
+            "nothing in the hole column goes below the floor"
+        );
         let notes = t.notes.join(" | ");
-        assert!(notes.contains(&format!("ends at its floor Z {:.3}", 10.0 + leave)), "{notes}");
-        assert!(notes.contains("levels below skipped (8.000, 4.000, 0.000, -2.000)"), "{notes}");
+        assert!(
+            notes.contains(&format!("ends at its floor Z {:.3}", 10.0 + leave)),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("levels below skipped (8.000, 4.000, 0.000, -2.000)"),
+            "{notes}"
+        );
     }
 }
 
@@ -275,13 +348,19 @@ fn a_through_hole_ring_keeps_every_level() {
     let all = [16.0, 12.0, 8.0, 4.0, 0.0, -2.0];
     assert_eq!(levels_where(&t, in_hole), all);
     assert_eq!(levels_where(&t, outside_block), all);
-    assert!(!t.notes.iter().any(|n| n.starts_with("depth:")), "{:?}", t.notes);
+    assert!(
+        !t.notes.iter().any(|n| n.starts_with("depth:")),
+        "{:?}",
+        t.notes
+    );
     // A part whose rings all run the full depth posts the flat path.
     let m = block_with_hole(None);
     let region = top_section(&m);
     let p = direct_params(4.0, 0.0);
     assert_eq!(
-        contour_on_part(&region, &m.facets, &p).expect("on part").moves,
+        contour_on_part(&region, &m.facets, &p)
+            .expect("on part")
+            .moves,
         contour(&region, &p).expect("flat").moves
     );
 }
@@ -291,7 +370,9 @@ fn random_stepdowns_and_floors_never_cut_below_a_floor() {
     // A deterministic LCG: the sweep is reproducible, never flaky.
     let mut s: u64 = 0x5eed_cafe;
     let mut next = || {
-        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (s >> 11) as f64 / (1u64 << 53) as f64
     };
     for case in 0..14 {
@@ -300,20 +381,35 @@ fn random_stepdowns_and_floors_never_cut_below_a_floor() {
         let leave = if case % 3 == 0 { 0.3 } else { 0.0 };
         let m = block_with_hole(Some(floor));
         let region = top_section(&m);
-        let t = contour_on_part(&region, &m.facets, &direct_params(stepdown, leave)).expect("contour");
+        let t =
+            contour_on_part(&region, &m.facets, &direct_params(stepdown, leave)).expect("contour");
         let w = depth_verify(&t, &region, Some(&m.facets), leave);
-        assert_eq!(gouges(&w), 0, "case {case}: stepdown {stepdown} floor {floor}: {w:?}");
+        assert_eq!(
+            gouges(&w),
+            0,
+            "case {case}: stepdown {stepdown} floor {floor}: {w:?}"
+        );
         let ring = levels_where(&t, in_hole);
         let deepest = ring.last().copied().unwrap_or(f64::INFINITY);
-        assert!(deepest >= floor + leave - 1e-9, "case {case}: ring at {deepest} under floor {floor}");
+        assert!(
+            deepest >= floor + leave - 1e-9,
+            "case {case}: ring at {deepest} under floor {floor}"
+        );
         // It reaches the floor: never stops a whole stepdown short.
-        assert!((deepest - (floor + leave)).abs() < 1e-6, "case {case}: {ring:?} vs floor {floor}");
+        assert!(
+            (deepest - (floor + leave)).abs() < 1e-6,
+            "case {case}: {ring:?} vs floor {floor}"
+        );
         for mv in &t.moves {
             if mv.kind != MoveKind::Rapid && in_hole(mv.to.x, mv.to.y) {
                 assert!(mv.to.z >= floor + leave - 1e-9, "case {case}: {mv:?}");
             }
         }
-        assert_eq!(levels_where(&t, outside_block).last(), Some(&-2.0), "case {case}");
+        assert_eq!(
+            levels_where(&t, outside_block).last(),
+            Some(&-2.0),
+            "case {case}"
+        );
     }
 }
 
@@ -327,11 +423,27 @@ fn a_blind_hole_shallower_than_one_stepdown_is_cut_at_its_floor() {
     let region = top_section(&m);
     for leave in [0.0, 0.5] {
         let t = contour_on_part(&region, &m.facets, &direct_params(5.0, leave)).expect("contour");
-        assert_eq!(gouges(&depth_verify(&t, &region, Some(&m.facets), leave)), 0, "leave {leave}");
-        assert_eq!(levels_where(&t, in_hole), [17.0 + leave], "leave {leave}: {:?}", t.notes);
-        assert_eq!(levels_where(&t, outside_block), [15.0, 10.0, 5.0, 0.0, -2.0], "leave {leave}");
+        assert_eq!(
+            gouges(&depth_verify(&t, &region, Some(&m.facets), leave)),
+            0,
+            "leave {leave}"
+        );
+        assert_eq!(
+            levels_where(&t, in_hole),
+            [17.0 + leave],
+            "leave {leave}: {:?}",
+            t.notes
+        );
+        assert_eq!(
+            levels_where(&t, outside_block),
+            [15.0, 10.0, 5.0, 0.0, -2.0],
+            "leave {leave}"
+        );
         let notes = t.notes.join(" | ");
-        assert!(notes.contains(&format!("ends at its floor Z {:.3}", 17.0 + leave)), "{notes}");
+        assert!(
+            notes.contains(&format!("ends at its floor Z {:.3}", 17.0 + leave)),
+            "{notes}"
+        );
     }
 }
 
@@ -357,7 +469,8 @@ fn drill_op(bottom: Option<f64>) -> OpParams {
             stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
@@ -390,18 +503,33 @@ fn the_gouge_clause_speaks_the_document_s_units() {
     units::set(&world, Unit::Inches);
     let clause = sim_clause(&world);
     let problem = clause.problem.expect("a located gouge is a problem");
-    assert!(problem.starts_with("gouge: program cuts below the model in "), "{problem}");
-    assert!(problem.contains("worst") && problem.contains(" in into the part at ("), "the inch clause: {problem}");
-    assert!(!problem.contains("mm"), "no millimeters in an inch document: {problem}");
+    assert!(
+        problem.starts_with("gouge: program cuts below the model in "),
+        "{problem}"
+    );
+    assert!(
+        problem.contains("worst") && problem.contains(" in into the part at ("),
+        "the inch clause: {problem}"
+    );
+    assert!(
+        !problem.contains("mm"),
+        "no millimeters in an inch document: {problem}"
+    );
     units::set(&world, Unit::Millimeters);
     let mm = sim_clause(&world).problem.expect("the same gouge");
-    assert!(mm.contains(" mm into the part at ("), "mm mode keeps its sentence: {mm}");
+    assert!(
+        mm.contains(" mm into the part at ("),
+        "mm mode keeps its sentence: {mm}"
+    );
 }
 
 #[test]
 fn a_face_cut_into_the_part_is_a_gouge() {
-    let face = |cut: f64| OpParams::Face { floor_stock: 0.0, holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+    let face = |cut: f64| OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(30.0),
@@ -418,5 +546,8 @@ fn a_face_cut_into_the_part_is_a_gouge() {
     assert_eq!(gouges(&w), 0, "skimming the part top is clean: {w:?}");
     let (world, mut h) = world_with(block_with_hole(Some(10.0)), "EM-0800-4FL");
     let (_, w) = run(&world, &mut h, "F1", "EM-0800-4FL", face(18.0));
-    assert!(gouges(&w) > 0, "facing 2 mm into the finished part is a gouge: {w:?}");
+    assert!(
+        gouges(&w) > 0,
+        "facing 2 mm into the finished part is a gouge: {w:?}"
+    );
 }

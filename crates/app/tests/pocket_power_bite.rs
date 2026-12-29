@@ -7,7 +7,10 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock, SetWorkMaterial};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, SetStock, SetWorkMaterial,
+};
+use camcraft_app::cutting_bite::Bite;
 use camcraft_app::machine::{Machine, check_document};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
@@ -15,14 +18,17 @@ use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, WorkMaterial, catalog};
 use camcraft_app::world::new_world;
-use camcraft_app::cutting_bite::Bite;
 use camcraft_app::{cutting, cutting_bite, model};
 
 const TOOL: &str = "EM-1000-4FL";
 const SKIN: f64 = 0.127;
 
 fn tool() -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog entry")
 }
 
 /// A one-level zigzag pocket over the whole stock, `top` to `bottom`.
@@ -61,16 +67,33 @@ fn doc() -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, TOOL, tool()).expect("tool"));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"));
+    h.execute(
+        &world,
+        SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"),
+    );
     for (name, params) in [
         ("Rough", pocket(20.0, 15.0, SKIN)),
         ("Floor", pocket(20.0, 15.0, 0.0)),
         ("Deeper", pocket(15.0, 10.0, 0.0)),
     ] {
-        h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Stock, params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, name, TOOL, SrcRef::Stock, params).expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, name).expect("generate"),
+        );
     }
     world
 }
@@ -97,17 +120,37 @@ fn a_floor_skin_pass_is_not_held_but_full_depth_cuts_are() {
     // The floor pass bites the skin, far under its 5 mm stepdown, and
     // the grid's wall allowance (one cell).
     let floor = bite(&world, "Floor").expect("the stock ahead reads");
-    assert!((SKIN - 1e-6..1.0).contains(&floor.floor) && floor.skin < 1.0, "floor bite {floor:?}");
-    let at_bite = cutting_bite::power_bitten(&pocket(20.0, 15.0, 0.0), &t, WorkMaterial::Aluminium6061, t.rpm, floor)
-        .expect("the bite claims an estimate");
-    assert!(at_bite.kw < 0.5 && at_bite.mrr < nominal.mrr / 5.0, "{at_bite:?}");
+    assert!(
+        (SKIN - 1e-6..1.0).contains(&floor.floor) && floor.skin < 1.0,
+        "floor bite {floor:?}"
+    );
+    let at_bite = cutting_bite::power_bitten(
+        &pocket(20.0, 15.0, 0.0),
+        &t,
+        WorkMaterial::Aluminium6061,
+        t.rpm,
+        floor,
+    )
+    .expect("the bite claims an estimate");
+    assert!(
+        at_bite.kw < 0.5 && at_bite.mrr < nominal.mrr / 5.0,
+        "{at_bite:?}"
+    );
     // Fresh material under the rough: the whole stepdown.
     let deeper = bite(&world, "Deeper").expect("the stock ahead reads");
     assert!(deeper.floor >= 5.0 - 1e-9, "deeper bite {deeper:?}");
 
-    let m = Machine { model: "Tormach-like".into(), spindle_power: Some(1.1), ..Default::default() };
+    let m = Machine {
+        model: "Tormach-like".into(),
+        spindle_power: Some(1.1),
+        ..Default::default()
+    };
     let c = check_document(&world, &m).expect("checks");
-    let held = |op: &str| c.problems.iter().any(|p| p.starts_with(&format!("{op}: spindle power estimated")));
+    let held = |op: &str| {
+        c.problems
+            .iter()
+            .any(|p| p.starts_with(&format!("{op}: spindle power estimated")))
+    };
     assert!(held("Rough"), "{:?}", c.problems);
     assert!(held("Deeper"), "{:?}", c.problems);
     assert!(!held("Floor"), "{:?}", c.problems);
@@ -120,17 +163,31 @@ fn a_floor_skin_pass_is_not_held_but_full_depth_cuts_are() {
 fn an_adaptive_wall_skin_is_charged_its_whole_area_at_its_own_chip() {
     let t = tool();
     let mut p = pocket(20.0, 15.0, 0.0);
-    if let OpParams::Pocket { strategy, optimal_load, .. } = &mut p {
+    if let OpParams::Pocket {
+        strategy,
+        optimal_load,
+        ..
+    } = &mut p
+    {
         *strategy = PocketStrategy::Adaptive;
         *optimal_load = 0.2;
     }
     let m = WorkMaterial::Aluminium6061;
-    let full = cutting::power_of_rpm(&p, &t, m, t.rpm).expect("a stated adaptive claims an estimate");
+    let full =
+        cutting::power_of_rpm(&p, &t, m, t.rpm).expect("a stated adaptive claims an estimate");
     let skin = 0.8;
-    let q = cutting_bite::power_bitten(&p, &t, m, t.rpm, Bite { floor: 0.0, skin }).expect("the skin claims");
+    let q = cutting_bite::power_bitten(&p, &t, m, t.rpm, Bite { floor: 0.0, skin })
+        .expect("the skin claims");
     let want = skin * 5.0 * 1200.0;
-    assert!((q.mrr - want).abs() < 1e-6 * want, "skin charged {} mm3/min, want {want}", q.mrr);
-    assert!(q.kc > full.kc, "a skin {skin} mm wide has a thinner chip than 0.2 D: {q:?} vs {full:?}");
+    assert!(
+        (q.mrr - want).abs() < 1e-6 * want,
+        "skin charged {} mm3/min, want {want}",
+        q.mrr
+    );
+    assert!(
+        q.kc > full.kc,
+        "a skin {skin} mm wide has a thinner chip than 0.2 D: {q:?} vs {full:?}"
+    );
 }
 
 #[test]
@@ -147,30 +204,96 @@ fn a_pass_in_declared_stock_beside_the_carried_block_keeps_the_nominal_power_lim
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, TOOL, tool()).expect("tool"));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Default::default()).expect("stock1"));
-    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 40.0, dz: 20.0 }, Default::default()).expect("stock2"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock1"),
+    );
+    h.execute(
+        &world,
+        SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"),
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 100.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock2"),
+    );
 
-    let beside = camcraft_app::geometry::cube(Point3::new(28.0, -10.0, 0.0), Point3::new(48.0, 10.0, 15.0));
-    h.execute(&world, camcraft_app::commands::ImportModel::from_mesh("beside", beside));
+    let beside =
+        camcraft_app::geometry::cube(Point3::new(28.0, -10.0, 0.0), Point3::new(48.0, 10.0, 15.0));
+    h.execute(
+        &world,
+        camcraft_app::commands::ImportModel::from_mesh("beside", beside),
+    );
     let beside_e = model::find_by_name(&world, "beside").expect("beside");
     let feats = model::features_of(&world, &beside_e).expect("features");
-    let top_face = feats.faces.iter().find(|f| f.normal[2] > 0.99).expect("top face");
-    let src = SrcRef::Selection(vec![GeoSel { entity: "beside".into(), feature: FeatureSel::Face(top_face.id) }]);
+    let top_face = feats
+        .faces
+        .iter()
+        .find(|f| f.normal[2] > 0.99)
+        .expect("top face");
+    let src = SrcRef::Selection(vec![GeoSel {
+        entity: "beside".into(),
+        feature: FeatureSel::Face(top_face.id),
+    }]);
 
     let p = pocket(20.0, 15.0, 0.0);
-    h.execute(&world, CreateOperation::new(&world, "CutBeside", TOOL, src, p).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "CutBeside").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "CutBeside", TOOL, src, p).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "CutBeside").expect("generate"),
+    );
 
-    assert_eq!(bite(&world, "CutBeside"), None, "distrusted prior must not acquit passes beside the carried block");
-    let m = Machine { model: "Tormach-like".into(), spindle_power: Some(1.1), ..Default::default() };
+    assert_eq!(
+        bite(&world, "CutBeside"),
+        None,
+        "distrusted prior must not acquit passes beside the carried block"
+    );
+    let m = Machine {
+        model: "Tormach-like".into(),
+        spindle_power: Some(1.1),
+        ..Default::default()
+    };
     let c = check_document(&world, &m).expect("checks");
     assert!(
-        c.problems.iter().any(|msg| msg.starts_with("CutBeside: spindle power estimated")),
+        c.problems
+            .iter()
+            .any(|msg| msg.starts_with("CutBeside: spindle power estimated")),
         "expected spindle power refusal for pass in declared stock beside carried block: {:?}",
         c.problems
     );
@@ -184,24 +307,94 @@ fn a_carried_setup_with_no_declared_block_keeps_its_power_bite_reading() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, TOOL, tool()).expect("tool"));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock1"));
-    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock1"),
+    );
+    h.execute(
+        &world,
+        SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"),
+    );
 
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
-    h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, SrcRef::Stock, pocket(20.0, 15.0, SKIN)).expect("create rough"));
-    h.execute(&world, GenerateOperation::new(&world, "Rough").expect("gen rough"));
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Rough",
+            TOOL,
+            SrcRef::Stock,
+            pocket(20.0, 15.0, SKIN),
+        )
+        .expect("create rough"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Rough").expect("gen rough"),
+    );
 
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
-    h.execute(&world, CreateOperation::new(&world, "Floor", TOOL, SrcRef::Stock, pocket(20.0, 15.0, 0.0)).expect("create floor"));
-    h.execute(&world, GenerateOperation::new(&world, "Floor").expect("gen floor"));
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Floor",
+            TOOL,
+            SrcRef::Stock,
+            pocket(20.0, 15.0, 0.0),
+        )
+        .expect("create floor"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Floor").expect("gen floor"),
+    );
 
-    let floor = bite(&world, "Floor").expect("carried setup without a declared block still reads the carried skin");
-    assert!((SKIN - 1e-6..1.0).contains(&floor.floor) && floor.skin < 1.0, "floor bite {floor:?}");
+    let floor = bite(&world, "Floor")
+        .expect("carried setup without a declared block still reads the carried skin");
+    assert!(
+        (SKIN - 1e-6..1.0).contains(&floor.floor) && floor.skin < 1.0,
+        "floor bite {floor:?}"
+    );
 
-    let m = Machine { model: "Tormach-like".into(), spindle_power: Some(1.1), ..Default::default() };
+    let m = Machine {
+        model: "Tormach-like".into(),
+        spindle_power: Some(1.1),
+        ..Default::default()
+    };
     let c = check_document(&world, &m).expect("checks");
-    assert!(!c.problems.iter().any(|p| p.starts_with("Floor: spindle power estimated")), "{:?}", c.problems);
+    assert!(
+        !c.problems
+            .iter()
+            .any(|p| p.starts_with("Floor: spindle power estimated")),
+        "{:?}",
+        c.problems
+    );
 }

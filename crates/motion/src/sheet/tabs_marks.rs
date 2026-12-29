@@ -12,10 +12,10 @@ use crate::cl::ContourRole;
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 
+use super::Voice;
 use super::nest::Contour;
 use super::ring::{dist, kerf_ring};
 use super::tabs::{self, SheetTabs};
-use super::Voice;
 
 /// One laid tab: its gap middle on the kerf ring, whether it is
 /// automatic, its number (among the manual tabs, or among the automatic
@@ -32,23 +32,40 @@ pub struct TabMark {
 /// `kerf` mm, as the emitters do, and return every gap as a mark (in cut
 /// order, each contour's gaps along its ring). A refusal is the
 /// generator's own, by name.
-pub fn marks(t: &SheetTabs, cs: &[Contour], order: &[usize], kerf: f64, v: Voice) -> Result<Vec<TabMark>, GenError> {
+pub fn marks(
+    t: &SheetTabs,
+    cs: &[Contour],
+    order: &[usize],
+    kerf: f64,
+    v: Voice,
+) -> Result<Vec<TabMark>, GenError> {
     if !(kerf.is_finite() && kerf > 0.0) {
-        return Err(v.invalid(format!("the kerf must be a positive number of mm (it is {kerf})")));
+        return Err(v.invalid(format!(
+            "the kerf must be a positive number of mm (it is {kerf})"
+        )));
     }
     t.door(v)?;
     let r = kerf * 0.5;
     let pos_of = |k: usize| order.iter().position(|o| *o == k).unwrap_or(k);
     let label = |k: usize| format!("contour C{}", pos_of(k));
     let mut rings: Vec<Option<Vec<Point2>>> = vec![None; cs.len()];
-    for (k, c) in cs.iter().enumerate().filter(|(_, c)| c.role != ContourRole::Open) {
+    for (k, c) in cs
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.role != ContourRole::Open)
+    {
         rings[k] = Some(kerf_ring(c, r, &label(k), v)?);
     }
     let gaps = tabs::lay(t, cs, &rings, r, &label, v)?;
     let mut out = Vec::new();
     for &k in order {
         for g in gaps.get(k).into_iter().flatten() {
-            out.push(TabMark { at: g.mid, auto: g.auto, no: g.no, contour: pos_of(k) });
+            out.push(TabMark {
+                at: g.mid,
+                auto: g.auto,
+                no: g.no,
+                contour: pos_of(k),
+            });
         }
     }
     Ok(out)

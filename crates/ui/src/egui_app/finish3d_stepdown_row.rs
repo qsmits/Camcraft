@@ -21,6 +21,14 @@ pub(super) fn stepdown_row(
         return;
     }
     // #6888: the app's own seed, not a page constant.
-    auto_opt(ui, "Stepdown", "Auto", stepdown, "scallop law (ball-nose)", auto_seed(kind, AutoField::Stepdown, SeedInputs::new()), |ui, s| num(ui, u, s));
+    auto_opt(
+        ui,
+        "Stepdown",
+        "Auto",
+        stepdown,
+        "scallop law (ball-nose)",
+        auto_seed(kind, AutoField::Stepdown, SeedInputs::new()),
+        |ui, s| num(ui, u, s),
+    );
     hint(ui, STEPDOWN_HINT);
 }

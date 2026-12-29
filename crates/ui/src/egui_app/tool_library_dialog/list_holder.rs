@@ -32,19 +32,33 @@ pub(crate) fn read(body: Option<ToolBody>) -> Option<RowHolder> {
     let b = body?;
     let lathe = matches!(b.frame, BodyFrame::Lathe { .. });
     let (kind, name, gauge) = match b.library {
-        Some(r) => (HolderKind::Linked, r.entry, Some(r.gauge_len + r.projection).filter(|g| g.is_finite())),
+        Some(r) => (
+            HolderKind::Linked,
+            r.entry,
+            Some(r.gauge_len + r.projection).filter(|g| g.is_finite()),
+        ),
         None if b.source == ASSEMBLY_SOURCE => (HolderKind::Assembly, ASSEMBLY.to_owned(), None),
         None if b.spun.is_some() => (HolderKind::Drawn, DRAWN.to_owned(), None),
         None => (HolderKind::Body, format!("Body {}", b.source), None),
     };
-    Some(RowHolder { kind, name, gauge, lathe, assumed: b.machine_default })
+    Some(RowHolder {
+        kind,
+        name,
+        gauge,
+        lathe,
+        assumed: b.machine_default,
+    })
 }
 
 /// The Holder cell. #4456: "BT40 ER32 x 70", as the mock-up shows a
 /// library holder.
 pub(super) fn cell(h: Option<&RowHolder>, u: Unit) -> String {
     match h {
-        Some(RowHolder { name, gauge: Some(g), .. }) => format!("{name} x {}", compact(*g, u)),
+        Some(RowHolder {
+            name,
+            gauge: Some(g),
+            ..
+        }) => format!("{name} x {}", compact(*g, u)),
         Some(h) => h.name.clone(),
         None => NO_HOLDER.to_owned(),
     }
@@ -85,7 +99,11 @@ fn bare(t: &Tool, u: Unit) -> String {
         return "turning operations check only the cutting edge against the stock".to_owned();
     }
     let mill = bare_mill(t, u);
-    if t.kind == ToolKind::Bore { format!("{mill}; a turning operation checks only the cutting edge") } else { mill }
+    if t.kind == ToolKind::Bore {
+        format!("{mill}; a turning operation checks only the cutting edge")
+    } else {
+        mill
+    }
 }
 
 /// The stand-in cylinder of the tool's own numbers, or that there is none.
@@ -121,9 +139,15 @@ pub(super) fn gauge_hint(h: Option<&RowHolder>) -> &'static str {
         Some(h) if h.lathe => "a lathe holder has no spindle gauge length",
         Some(h) => match h.kind {
             HolderKind::Linked => "the library holder states no usable gauge length",
-            HolderKind::Drawn => "a drawn profile states no gauge length, and it is not guessed from the outline: pick a library holder to have one",
-            HolderKind::Assembly => "this list does not read the gauge length of a component stack: open the tool to see its stack",
-            HolderKind::Body => "an imported body states no gauge length, and it is not guessed from the shape: pick a library holder to have one",
+            HolderKind::Drawn => {
+                "a drawn profile states no gauge length, and it is not guessed from the outline: pick a library holder to have one"
+            }
+            HolderKind::Assembly => {
+                "this list does not read the gauge length of a component stack: open the tool to see its stack"
+            }
+            HolderKind::Body => {
+                "an imported body states no gauge length, and it is not guessed from the shape: pick a library holder to have one"
+            }
         },
     }
 }

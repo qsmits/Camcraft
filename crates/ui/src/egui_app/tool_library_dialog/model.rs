@@ -116,7 +116,10 @@ impl Key {
             }
             _ => false,
         };
-        body && self.tool == o.tool && self.doc == o.doc && self.cutter == o.cutter && self.holder == o.holder
+        body && self.tool == o.tool
+            && self.doc == o.doc
+            && self.cutter == o.cutter
+            && self.holder == o.holder
     }
 }
 
@@ -147,21 +150,34 @@ pub(crate) fn of(state: &State) -> Rc<ToolModel> {
 
 /// The same for the drafts `t` and `d`, wherever they are kept: the editor's
 /// Apply asks what its drawing asks.
-pub(crate) fn of_draft(state: &State, t: &crate::state::ToolUi, d: &crate::state::ToolProfileUi) -> Rc<ToolModel> {
+pub(crate) fn of_draft(
+    state: &State,
+    t: &crate::state::ToolUi,
+    d: &crate::state::ToolProfileUi,
+) -> Rc<ToolModel> {
     let tool = t.to_tool();
     let exists = t.exists;
-    let e = exists.then(|| model::find_by_name(&state.world, &t.name)).flatten();
+    let e = exists
+        .then(|| model::find_by_name(&state.world, &t.name))
+        .flatten();
     let holder = if !exists {
-        camcraft_app::machine::of(&state.world).1.and_then(|m| m.default_holder).map(Pick::Proposed)
+        camcraft_app::machine::of(&state.world)
+            .1
+            .and_then(|m| m.default_holder)
+            .map(Pick::Proposed)
     } else if d.tool == t.name && is_spun_kind(tool.kind) {
-        d.library.clone().map(|n| Pick::Selected(n, d.gauge, d.projection))
+        d.library
+            .clone()
+            .map(|n| Pick::Selected(n, d.gauge, d.projection))
     } else {
         None
     };
     let key = Key {
         holder,
         doc: e.as_ref().and_then(|e| model::tool_of(&state.world, e)),
-        cutter: e.as_ref().and_then(|e| tool_cutter::cutter_of(&state.world, e)),
+        cutter: e
+            .as_ref()
+            .and_then(|e| tool_cutter::cutter_of(&state.world, e)),
         body: e.as_ref().and_then(|e| tool_body::body_of(&state.world, e)),
         tool,
     };
@@ -188,7 +204,10 @@ pub(super) fn stored(state: &State, row: &ToolRow, source: ToolSource) -> Option
     let (cutter, body) = match source {
         ToolSource::Document => {
             let e = model::find_by_name(&state.world, &row.name)?;
-            (tool_cutter::cutter_of(&state.world, &e), tool_body::body_of(&state.world, &e))
+            (
+                tool_cutter::cutter_of(&state.world, &e),
+                tool_body::body_of(&state.world, &e),
+            )
         }
         ToolSource::Catalog if row.mine => {
             let saved = state.tool_list.mine.saved(&row.name)?;
@@ -196,7 +215,16 @@ pub(super) fn stored(state: &State, row: &ToolRow, source: ToolSource) -> Option
         }
         _ => (None, None),
     };
-    Some(kept(&CARD, Key { holder: None, doc: None, cutter, body, tool: row.tool.clone() }))
+    Some(kept(
+        &CARD,
+        Key {
+            holder: None,
+            doc: None,
+            cutter,
+            body,
+            tool: row.tool.clone(),
+        },
+    ))
 }
 
 /// The model of `key`, built only when the entry in `memo` differs.
@@ -218,7 +246,12 @@ fn kept(memo: &'static std::thread::LocalKey<Memo>, key: Key) -> Rc<ToolModel> {
 /// The body Apply holder would land for the pick `(entry, gauge length,
 /// projection)` on `t`, or its refusal by name - the command's own checks
 /// (`SetToolBody::library`): the entry, the shank, the lengths, the fit.
-pub(crate) fn draft_body(t: &Tool, entry: &str, gauge: f64, projection: f64) -> Result<ToolBody, String> {
+pub(crate) fn draft_body(
+    t: &Tool,
+    entry: &str,
+    gauge: f64,
+    projection: f64,
+) -> Result<ToolBody, String> {
     let e = holder_library::resolve(entry, t.shank_d).map_err(|e| e.to_string())?;
     e.fits_shank(t.shank_d).map_err(|e| e.to_string())?;
     let body = tool_body::build_library(&HolderRef::to(&e, gauge, projection))?;
@@ -235,7 +268,11 @@ impl ToolModel {
     /// by. The box is the plain mesh's box (the flutes only take radius
     /// away), so a toggle never jumps the view. A bare mesh is the steel
     /// prefix of its whole mesh, so it reads the same parts.
-    pub(crate) fn shown(&self, holder: bool, flutes: bool) -> (&Arc<[Triangle]>, &Arc<[Part]>, Bounds) {
+    pub(crate) fn shown(
+        &self,
+        holder: bool,
+        flutes: bool,
+    ) -> (&Arc<[Triangle]>, &Arc<[Part]>, Bounds) {
         let (plain, fluted, bounds) = if holder {
             (&self.mesh, &self.fluted, self.bounds)
         } else {
@@ -253,13 +290,28 @@ fn build(k: &Key) -> ToolModel {
     let (body, holder_err) = match &k.holder {
         Some(Pick::Selected(n, g, p)) => match draft_body(t, n, *g, *p) {
             // A mirrored machine default still carries the collision floor.
-            Ok(b) if k.body.as_ref().is_some_and(|kept| kept.machine_default && kept.library == b.library) => (k.body.clone(), None),
+            Ok(b)
+                if k.body
+                    .as_ref()
+                    .is_some_and(|kept| kept.machine_default && kept.library == b.library) =>
+            {
+                (k.body.clone(), None)
+            }
             // It keeps that floor when its stick-out follows the length.
             Ok(mut b) => {
                 let l = t.flute_len + t.shank_len;
-                b.machine_default = k.body.as_ref().filter(|kept| kept.machine_default).and_then(|kept| kept.library.as_ref()).is_some_and(|r| {
-                    b.library.as_ref().is_some_and(|n| n.entry == r.entry && n.gauge_len == r.gauge_len && (n.projection - l).abs() <= 1e-6)
-                });
+                b.machine_default = k
+                    .body
+                    .as_ref()
+                    .filter(|kept| kept.machine_default)
+                    .and_then(|kept| kept.library.as_ref())
+                    .is_some_and(|r| {
+                        b.library.as_ref().is_some_and(|n| {
+                            n.entry == r.entry
+                                && n.gauge_len == r.gauge_len
+                                && (n.projection - l).abs() <= 1e-6
+                        })
+                    });
                 (Some(b), None)
             }
             Err(err) => (k.body.clone(), Some(err)),
@@ -282,19 +334,32 @@ fn build(k: &Key) -> ToolModel {
         };
         cutter_profile::check(t, points).ok().map(|s| s.outline())
     });
-    let steel = drawn.unwrap_or_else(|| Tool { holder_len: 0.0, ..t.clone() }.profile());
+    let steel = drawn.unwrap_or_else(|| {
+        Tool {
+            holder_len: 0.0,
+            ..t.clone()
+        }
+        .profile()
+    });
     // #4451: a thread mill shows its teeth on the cutting length.
     let steel = super::thread_form::toothed(t, &steel).unwrap_or(steel);
     let profile = body.as_ref().and_then(|b| b.profile());
     let bands = match &body {
         Some(b) => tool_body::checked_bands(t, b).unwrap_or_default(),
-        None => tool_body::stack(&t.geom(), None).bands.iter().map(|q| (q.above, q.len, q.r)).collect(),
+        None => tool_body::stack(&t.geom(), None)
+            .bands
+            .iter()
+            .map(|q| (q.above, q.len, q.r))
+            .collect(),
     };
     // The shank runs up to the body's foot when the body stands clear of
     // it, as the fixture laws fill that gap (`tool_body_view::assembly`).
     let top = profile.map_or(zs, |p| zs.max(p.bottom()));
-    let mut prof: Vec<(f64, f64)> =
-        steel.iter().copied().filter(|&(z, r)| z.is_finite() && r.is_finite() && z < zs - 1e-9).collect();
+    let mut prof: Vec<(f64, f64)> = steel
+        .iter()
+        .copied()
+        .filter(|&(z, r)| z.is_finite() && r.is_finite() && z < zs - 1e-9)
+        .collect();
     prof.extend([(zs, rs), (top, rs), (top, 0.0)]);
     let mut mesh = revolve(&prof);
     let bare_bounds = crate::egui_app::tool_model_view::bounds(&mesh);
@@ -305,7 +370,12 @@ fn build(k: &Key) -> ToolModel {
     let holder = match (&body, profile) {
         (Some(b), p) => {
             holder_tris.extend(b.facets.iter().copied());
-            p.map(|p| (bands.iter().map(|q| q.2).fold(0.0, f64::max) * 2.0, (p.top() - p.bottom()).max(0.0)))
+            p.map(|p| {
+                (
+                    bands.iter().map(|q| q.2).fold(0.0, f64::max) * 2.0,
+                    (p.top() - p.bottom()).max(0.0),
+                )
+            })
         }
         (None, _) => SpunProfile::holder_of(t).map(|h| {
             holder_tris.extend(revolve(&h.outline()));
@@ -337,7 +407,9 @@ fn build(k: &Key) -> ToolModel {
         // A stack can bury part of the shank in the jaws. Its first
         // holder band, not the end of the shank, locates the nose.
         stick_out: match body.as_ref() {
-            Some(b) if b.source == camcraft_app::tool_assembly::ASSEMBLY_SOURCE => profile.map_or(top, |p| p.bottom()),
+            Some(b) if b.source == camcraft_app::tool_assembly::ASSEMBLY_SOURCE => {
+                profile.map_or(top, |p| p.bottom())
+            }
             Some(b) => b.library.as_ref().map_or(top, |r| r.projection),
             None => top,
         },
@@ -360,7 +432,10 @@ fn build(k: &Key) -> ToolModel {
         body: body.as_ref().map(|b| b.source.clone()),
         dims,
         holder_err,
-        holder_name: body.as_ref().and_then(|b| b.library.as_ref()).map(|r| r.entry.clone()),
+        holder_name: body
+            .as_ref()
+            .and_then(|b| b.library.as_ref())
+            .map(|r| r.entry.clone()),
         flute_lines,
     }
 }

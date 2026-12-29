@@ -40,14 +40,20 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
             .iter()
             .map(|r| {
                 let n = r.name();
-                let mut it = super::layout::SearchItem::new(n.clone(), picked.as_deref() == Some(n.as_str()));
+                let mut it = super::layout::SearchItem::new(
+                    n.clone(),
+                    picked.as_deref() == Some(n.as_str()),
+                );
                 it.hover = Some(describe_row(r, u));
                 it
             })
             .collect();
-        let short = picked.as_deref().map(|name| name.replace(holder_library::DRILL_CHUCK, "Drill chuck"));
+        let short = picked
+            .as_deref()
+            .map(|name| name.replace(holder_library::DRILL_CHUCK, "Drill chuck"));
         let shown = short.as_deref().unwrap_or("choose a holder");
-        let (resp, chosen) = super::layout::searchable_combo(ui, "tool_library_holder", shown, 170.0, &items);
+        let (resp, chosen) =
+            super::layout::searchable_combo(ui, "tool_library_holder", shown, 170.0, &items);
         // #7414: the Holder row's Edit door (a field request, #7202) gives
         // the pick the focus, so the request ends on a held focus.
         super::layout::field_ring::claim_focus(ui, resp.id);
@@ -73,8 +79,14 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
         return;
     };
     let resolved = holder_library::resolve(&n, state.tool_ui.shank_d);
-    let jaws = resolved.as_ref().is_ok_and(|e| matches!(e.clamp, Clamp::DrillChuck { .. }));
-    let hint = if jaws { "Measure from the tip to the closed jaws. Leave out the part of the shank inside the chuck." } else { STICK_OUT_HINT };
+    let jaws = resolved
+        .as_ref()
+        .is_ok_and(|e| matches!(e.clamp, Clamp::DrillChuck { .. }));
+    let hint = if jaws {
+        "Measure from the tip to the closed jaws. Leave out the part of the shank inside the chuck."
+    } else {
+        STICK_OUT_HINT
+    };
     super::layout::prop_row_hint(ui, STICK_OUT, hint, |ui| {
         super::fields::num_row(ui, u, &mut state.tool_profile_ui.projection)
     });
@@ -100,7 +112,10 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     // What the pick is: the entry as the tool's shank resolves it (a
     // Weldon row takes its bore from the shank, #2018), else the row.
     let what = resolved.map(|e| describe(&e, u)).ok().or_else(|| {
-        holder_library::picker_rows().into_iter().find(|r| r.name() == n).map(|r| describe_row(&r, u))
+        holder_library::picker_rows()
+            .into_iter()
+            .find(|r| r.name() == n)
+            .map(|r| describe_row(&r, u))
     });
     if let Some(w) = what {
         ui.colored_label(note_ink(), w);
@@ -115,20 +130,42 @@ fn quick_holders(ui: &mut Ui, state: &mut State, rows: &[PickerRow]) {
     let picked = state.tool_profile_ui.library.as_deref();
     let d = state.tool_ui.shank_d;
     let mount = super::tool_library_dialog::holders::machine_taper(state);
-    let current = picked.and_then(|n| holder_library::resolve(n, d).ok()).and_then(|e| e.taper);
-    let taper = mount.as_deref().or(current.map(|t| t.name)).unwrap_or("BT40");
+    let current = picked
+        .and_then(|n| holder_library::resolve(n, d).ok())
+        .and_then(|e| e.taper);
+    let taper = mount
+        .as_deref()
+        .or(current.map(|t| t.name))
+        .unwrap_or("BT40");
     let mut fits = rows.iter().filter_map(|row| match row {
-        PickerRow::Entry(e) if e.taper.is_some_and(|t| t.name.eq_ignore_ascii_case(taper)) && e.fits_shank(d).is_ok() => Some(e),
+        PickerRow::Entry(e)
+            if e.taper.is_some_and(|t| t.name.eq_ignore_ascii_case(taper))
+                && e.fits_shank(d).is_ok() =>
+        {
+            Some(e)
+        }
         _ => None,
     });
-    let chuck = fits.clone().filter(|e| matches!(e.clamp, Clamp::DrillChuck { .. }))
-        .min_by_key(|e| !matches!(e.clamp, Clamp::DrillChuck { max_shank: 13.0, .. }));
+    let chuck = fits
+        .clone()
+        .filter(|e| matches!(e.clamp, Clamp::DrillChuck { .. }))
+        .min_by_key(|e| {
+            !matches!(
+                e.clamp,
+                Clamp::DrillChuck {
+                    max_shank: 13.0,
+                    ..
+                }
+            )
+        });
     let Some(chuck) = chuck else { return };
     super::layout::prop_row(ui, "Round shank", |ui| {
         let er = fits.find(|e| matches!(e.clamp, Clamp::Er(_)));
         for (label, entry) in [("ER", er), ("Drill chuck", Some(chuck))] {
             if let Some(entry) = entry
-                && super::layout::button(ui, label).on_hover_text(entry.name()).clicked()
+                && super::layout::button(ui, label)
+                    .on_hover_text(entry.name())
+                    .clicked()
             {
                 state.pick_library_holder(&entry.name());
             }
@@ -140,7 +177,8 @@ fn quick_holders(ui: &mut Ui, state: &mut State, rows: &[PickerRow]) {
 pub(crate) const HOLDER: &str = "Holder";
 pub(crate) const STICK_OUT: &str = "Stick-out (tip to holder)";
 /// #8277: what to measure, and one example with every length.
-pub(crate) const STICK_OUT_HINT: &str = "Measure from the tip to the face of the holder. Do not include the part in the collet.";
+pub(crate) const STICK_OUT_HINT: &str =
+    "Measure from the tip to the face of the holder. Do not include the part in the collet.";
 pub(crate) const EXAMPLE: &str = "Example: a tool of 80 mm overall with 20 mm flutes, clamped 30 mm deep: flute length 20, shank outside the holder 30, stick-out 50.";
 pub(crate) const HOLDER_GAUGE: &str = "Holder gauge length";
 
@@ -160,7 +198,9 @@ fn lengths_note(ui: &mut Ui, differs: Option<String>, hint: &str) {
 fn describe_row(r: &PickerRow, u: Unit) -> String {
     match r {
         PickerRow::Entry(e) => describe(e, u),
-        PickerRow::Weldon { taper: t, bores } | PickerRow::Shrink { taper: t, bores } | PickerRow::Hydraulic { taper: t, bores } => {
+        PickerRow::Weldon { taper: t, bores }
+        | PickerRow::Shrink { taper: t, bores }
+        | PickerRow::Hydraulic { taper: t, bores } => {
             let l = |v: f64| units::len(v, u, 2);
             let b: Vec<String> = bores.iter().map(|b| format!("Ø{}", l(*b))).collect();
             let kind = match r {
@@ -185,9 +225,17 @@ fn describe_row(r: &PickerRow, u: Unit) -> String {
 fn describe(e: &HolderEntry, u: Unit) -> String {
     let l = |v: f64| units::len(v, u, 2);
     let nose = match e.clamp {
-        Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d } => format!(
+        Clamp::DrillChuck {
+            min_shank,
+            max_shank,
+            nose_d,
+            body_d,
+        } => format!(
             "Keyless drill chuck Ø{}–{}, nose Ø{}, sleeve Ø{}",
-            l(min_shank), l(max_shank), l(nose_d), l(body_d)
+            l(min_shank),
+            l(max_shank),
+            l(nose_d),
+            l(body_d)
         ),
         Clamp::Er(er) => format!(
             "{} nut Ø{} × {}, collets Ø{}-{}",
@@ -198,15 +246,40 @@ fn describe(e: &HolderEntry, u: Unit) -> String {
             l(er.max_bore)
         ),
         Clamp::Weldon { bore, body_d } => format!("Weldon bore Ø{}, body Ø{}", l(bore), l(body_d)),
-        Clamp::Shrink { bore, nose_d, body_d } => {
-            format!("shrink-fit bore Ø{}, nose Ø{}, body Ø{}", l(bore), l(nose_d), l(body_d))
+        Clamp::Shrink {
+            bore,
+            nose_d,
+            body_d,
+        } => {
+            format!(
+                "shrink-fit bore Ø{}, nose Ø{}, body Ø{}",
+                l(bore),
+                l(nose_d),
+                l(body_d)
+            )
         }
-        Clamp::Hydraulic { bore, nose_d, body_d } => {
-            format!("hydraulic expansion bore Ø{}, tool side Ø{}, body Ø{}", l(bore), l(nose_d), l(body_d))
+        Clamp::Hydraulic {
+            bore,
+            nose_d,
+            body_d,
+        } => {
+            format!(
+                "hydraulic expansion bore Ø{}, tool side Ø{}, body Ø{}",
+                l(bore),
+                l(nose_d),
+                l(body_d)
+            )
         }
     };
     match e.taper {
-        Some(t) => format!("{} {} Ø{} × {} {}; {nose}", t.name, t.ring, l(t.flange_d), l(t.flange_t), u.suffix()),
+        Some(t) => format!(
+            "{} {} Ø{} × {} {}; {nose}",
+            t.name,
+            t.ring,
+            l(t.flange_d),
+            l(t.flange_t),
+            u.suffix()
+        ),
         None => format!("straight-shank chuck {}; {nose}", u.suffix()),
     }
 }

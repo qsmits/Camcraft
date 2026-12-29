@@ -6,9 +6,9 @@
 
 use serde_json::Value;
 
+use super::PostError;
 use super::cnc::Record;
 use super::wcs_rotate::read_finite;
-use super::PostError;
 
 /// Twice the largest axis error of a milli-degree lattice angle pair.
 const LATTICE_POLE_SIN: f64 = 2.5e-5;
@@ -51,7 +51,8 @@ impl Frame {
 
     /// Whether the setup turns the part at all.
     pub(super) fn turned(&self) -> bool {
-        (0..3).any(|i| (0..3).any(|j| (self.turn[i][j] - f64::from(u8::from(i == j))).abs() > 1e-12))
+        (0..3)
+            .any(|i| (0..3).any(|j| (self.turn[i][j] - f64::from(u8::from(i == j))).abs() > 1e-12))
     }
 }
 
@@ -63,7 +64,9 @@ impl Frame {
 pub(super) fn frame_of(chunk: &[Record], origin: &mut [f64; 3]) -> Result<Frame, PostError> {
     let mut turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for r in chunk {
-        let Record::Param { name, value } = r else { continue };
+        let Record::Param { name, value } = r else {
+            continue;
+        };
         match name.as_str() {
             "OriginX" => origin[0] = read_finite(value, name)?,
             "OriginY" => origin[1] = read_finite(value, name)?,
@@ -72,21 +75,38 @@ pub(super) fn frame_of(chunk: &[Record], origin: &mut [f64; 3]) -> Result<Frame,
             _ => {}
         }
     }
-    Ok(Frame { turn, origin: *origin })
+    Ok(Frame {
+        turn,
+        origin: *origin,
+    })
 }
 
 /// `PartTurn`'s nine numbers (a string of words, or an array), row by row.
 fn read_turn(value: &Value) -> Result<[[f64; 3]; 3], PostError> {
-    let bad = || PostError::Refused(format!("stream parameter PartTurn must be nine finite numbers, row by row: {value}"));
+    let bad = || {
+        PostError::Refused(format!(
+            "stream parameter PartTurn must be nine finite numbers, row by row: {value}"
+        ))
+    };
     let nums: Vec<f64> = match value {
-        Value::String(s) => s.split_whitespace().map(|w| w.parse::<f64>().map_err(|_| bad())).collect::<Result<_, _>>()?,
-        Value::Array(a) => a.iter().map(|v| v.as_f64().ok_or_else(bad)).collect::<Result<_, _>>()?,
+        Value::String(s) => s
+            .split_whitespace()
+            .map(|w| w.parse::<f64>().map_err(|_| bad()))
+            .collect::<Result<_, _>>()?,
+        Value::Array(a) => a
+            .iter()
+            .map(|v| v.as_f64().ok_or_else(bad))
+            .collect::<Result<_, _>>()?,
         _ => return Err(bad()),
     };
     if nums.len() != 9 || !nums.iter().all(|x| x.is_finite()) {
         return Err(bad());
     }
-    let r = [[nums[0], nums[1], nums[2]], [nums[3], nums[4], nums[5]], [nums[6], nums[7], nums[8]]];
+    let r = [
+        [nums[0], nums[1], nums[2]],
+        [nums[3], nums[4], nums[5]],
+        [nums[6], nums[7], nums[8]],
+    ];
     if !is_rotation(&r) {
         return Err(PostError::Refused(format!(
             "stream parameter PartTurn must be a rotation (orthonormal rows, determinant +1, within {TURN_TOL}); \
@@ -105,8 +125,11 @@ const TURN_TOL: f64 = 1e-6;
 /// within `TURN_TOL`.
 fn is_rotation(r: &[[f64; 3]; 3]) -> bool {
     let dot = |a: &[f64; 3], b: &[f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let orthonormal = (0..3).all(|i| (0..3).all(|j| (dot(&r[i], &r[j]) - f64::from(u8::from(i == j))).abs() <= TURN_TOL));
-    let det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+    let orthonormal = (0..3).all(|i| {
+        (0..3).all(|j| (dot(&r[i], &r[j]) - f64::from(u8::from(i == j))).abs() <= TURN_TOL)
+    });
+    let det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1])
+        - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
         + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
     orthonormal && (det - 1.0).abs() <= TURN_TOL
 }

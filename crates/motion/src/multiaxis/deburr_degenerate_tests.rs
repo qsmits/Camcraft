@@ -3,20 +3,31 @@
 //! perturbed meshes give a clean result or a clean error, never a panic.
 use super::{params, run};
 use crate::cl::Toolpath;
-use crate::geometry::{cube, Point3, Triangle};
+use crate::geometry::{Point3, Triangle, cube};
 use crate::machining2d::GenError;
-use crate::multiaxis::avoid::Shank;
 use crate::multiaxis::DeburrAxisMode;
+use crate::multiaxis::avoid::Shank;
 
 fn brick() -> Vec<Triangle> {
-    cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0)).facets.to_vec()
+    cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0))
+        .facets
+        .to_vec()
 }
 
 /// Run both modes, with and without a shank. Each result must be a
 /// clean error or a path whose every point and axis is finite.
 fn survives(facets: &[Triangle]) {
     for mode in [DeburrAxisMode::Axis5, DeburrAxisMode::Axis4] {
-        for shank in [None, Some(Shank { flute_len: 8.0, shank_r: 3.0, shank_len: 10.0, holder_r: 8.0, holder_len: 20.0 })] {
+        for shank in [
+            None,
+            Some(Shank {
+                flute_len: 8.0,
+                shank_r: 3.0,
+                shank_len: 10.0,
+                holder_r: 8.0,
+                holder_len: 20.0,
+            }),
+        ] {
             let mut p = params(mode, 45.0);
             p.base.top_z = 10.0;
             p.base.bottom_z = 0.5;
@@ -34,7 +45,10 @@ fn check(got: Result<Toolpath, GenError>) {
         if let Some(a) = m.axis {
             assert!(a.iter().all(|v| v.is_finite()), "a non-finite axis: {a:?}");
             let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-            assert!((len - 1.0).abs() < 1e-6, "the axis is not a unit vector: {a:?}");
+            assert!(
+                (len - 1.0).abs() < 1e-6,
+                "the axis is not a unit vector: {a:?}"
+            );
         }
     }
 }
@@ -43,7 +57,11 @@ fn check(got: Result<Toolpath, GenError>) {
 fn a_zero_length_edge_and_a_zero_area_facet_do_not_panic() {
     let mut f = brick();
     let p = Point3::new(40.0, 40.0, 10.0);
-    f.push(Triangle { a: p, b: p, c: Point3::new(40.0, 0.0, 10.0) });
+    f.push(Triangle {
+        a: p,
+        b: p,
+        c: Point3::new(40.0, 0.0, 10.0),
+    });
     f.push(Triangle { a: p, b: p, c: p });
     survives(&f);
 }
@@ -61,7 +79,11 @@ fn parallel_faces_and_a_zero_thickness_sheet_do_not_panic() {
     // Coplanar facets on the top face, and a sheet with two faces of
     // opposite normals at the same height (a dihedral of 360 deg).
     let mut f = brick();
-    let (a, b, c) = (Point3::new(5.0, 5.0, 10.0), Point3::new(15.0, 5.0, 10.0), Point3::new(5.0, 15.0, 10.0));
+    let (a, b, c) = (
+        Point3::new(5.0, 5.0, 10.0),
+        Point3::new(15.0, 5.0, 10.0),
+        Point3::new(5.0, 15.0, 10.0),
+    );
     f.push(Triangle { a, b, c });
     f.push(Triangle { a, b: c, c: b });
     survives(&f);
@@ -96,7 +118,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn unit(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
 }

@@ -20,7 +20,10 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain, judged, steel_of};
+use super::{
+    Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain,
+    judged, steel_of,
+};
 use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
 
@@ -41,25 +44,49 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         Err(why) => {
             for s in tagged.iter().filter(|s| has_seat(&s.def)) {
                 let what = format!("its seat cannot be judged: {why}");
-                out.push(finding(&s.name, &setup, &setup, Level::Unchecked, NOT_KNOWN, what));
+                out.push(finding(
+                    &s.name,
+                    &setup,
+                    &setup,
+                    Level::Unchecked,
+                    NOT_KNOWN,
+                    what,
+                ));
             }
             return;
         }
     };
-    let mut scene = Scene { world, held, all, tagged, setup, word: None };
+    let mut scene = Scene {
+        world,
+        held,
+        all,
+        tagged,
+        setup,
+        word: None,
+    };
     let mut found = Vec::new();
     let holders = judged::steel(&scene, &mut found);
     inside::steel_inside(world, &scene, &mut found);
     beside::judge(&scene, &holders, &mut found);
     if scene.held.tol > TOL {
-        let read = format!("the side faces of the stock are read to {:.3} mm only", scene.held.cell());
+        let read = format!(
+            "the side faces of the stock are read to {:.3} mm only",
+            scene.held.cell()
+        );
         scene.held.tol = TOL;
         let mut within = Vec::new();
         judged::steel(&scene, &mut within);
         within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture));
-        found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
+        found.extend(
+            within
+                .iter()
+                .map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))),
+        );
     }
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
-    found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
+    found.retain(|f| {
+        f.level != Level::Unchecked
+            || ([NOT_CHECKED, carriers::LOWER].contains(&f.kind) && !f.by_eye())
+    });
     out.extend(found);
 }

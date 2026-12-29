@@ -10,16 +10,22 @@ use regex::escape;
 
 use crate::assets;
 use crate::path_mods;
-use crate::plan::{ALL_CRATES, J, Plan, SHARED, Step, T, clippy, clippy_for, pkg, ps_cmp, ps_sorted};
+use crate::plan::{
+    ALL_CRATES, J, Plan, SHARED, Step, T, clippy, clippy_for, pkg, ps_cmp, ps_sorted,
+};
 use crate::scan::{self, re};
 use crate::suites;
 
+#[path = "quick_app_rules.rs"]
+mod app_rules; // #8915
 #[path = "quick_describe.rs"]
 mod describe;
-#[path = "quick_subs.rs"] mod subs;
-#[path = "quick_app_rules.rs"] mod app_rules; // #8915
-#[path = "quick_wide.rs"] pub(crate) mod wide; // #3557
-#[path = "quick_run.rs"] pub(crate) mod run; // #7764: the quick executor
+#[path = "quick_run.rs"]
+pub(crate) mod run;
+#[path = "quick_subs.rs"]
+mod subs;
+#[path = "quick_wide.rs"]
+pub(crate) mod wide; // #3557 // #7764: the quick executor
 
 use describe::{by_fn, describe};
 
@@ -73,14 +79,19 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
     let manifest = re(r"(?i)^(Cargo\.(toml|lock)$|\.cargo/|rust-toolchain)")?;
     let shared_crate = re(&format!("(?i)^crates/({})/", SHARED.join("|")))?;
     let shared_src = re(&format!("(?i)^crates/({})/src/", SHARED.join("|")))?;
-    let batch = |f: &&String| manifest.is_match(f) || (shared_crate.is_match(f) && !shared_src.is_match(f));
+    let batch =
+        |f: &&String| manifest.is_match(f) || (shared_crate.is_match(f) && !shared_src.is_match(f));
     if let Some(f) = diff.changed.iter().find(batch) {
         return Ok(Quick::Batch(f.clone()));
     }
     if let Some(f) = wide::without_suites(root, diff.changed)? {
         return Ok(Quick::Batch(f));
     }
-    let mut p = Picks { wide, shared: diff.changed.iter().any(|f| shared_src.is_match(f)), ..Picks::default() };
+    let mut p = Picks {
+        wide,
+        shared: diff.changed.iter().any(|f| shared_src.is_match(f)),
+        ..Picks::default()
+    };
     let mut plan = Plan::default();
     let in_crate = re(r"(?i)^crates/([^/]+)/(.+)$")?;
     let suite_file = re(r"(?i)^tests/([^/]+?)(?:\.rs$|/)")?;
@@ -91,7 +102,9 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
         .iter()
         .any(|f| f.starts_with("xtask/") || f == "AGENTS.md" || f.starts_with("docs/process/"));
     for f in diff.changed {
-        let Some(c) = in_crate.captures(f) else { continue };
+        let Some(c) = in_crate.captures(f) else {
+            continue;
+        };
         let (d, rest) = (c[1].to_string(), c[2].to_string());
         if !ALL_CRATES.contains(&d.as_str()) {
             continue;
@@ -102,7 +115,10 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
             && let (Some(before), Ok(after)) = ((diff.before)(f), std::fs::read_to_string(&abs))
             && let Some(moved) = crate::roots::member_change(&before, &after)
         {
-            for stem in moved.iter().filter(|s| suites::entry(root, &d, s).is_file()) {
+            for stem in moved
+                .iter()
+                .filter(|s| suites::entry(root, &d, s).is_file())
+            {
                 let key = format!("{d}:{stem}");
                 p.whole.insert(key.clone());
                 p.why.insert(key, format!("moved in {rest}"));
@@ -192,8 +208,15 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
     wide::map_modules(root, &mut p, &mut plan.notes)?;
     let unmapped = map_assets(root, diff.changed, &mut p)?;
     app_rules::map(root, diff.changed, &mut p);
-    crate::example_suites::map(root, diff.changed, &mut p.whole, &mut p.why, &mut plan.notes);
-    let read = crate::fixture_inputs::map(root, diff.changed, &mut p.libs, &mut p.whole, &mut p.why)?;
+    crate::example_suites::map(
+        root,
+        diff.changed,
+        &mut p.whole,
+        &mut p.why,
+        &mut plan.notes,
+    );
+    let read =
+        crate::fixture_inputs::map(root, diff.changed, &mut p.libs, &mut p.whole, &mut p.why)?;
     wide::map_inputs(root, &mut p, &read);
     subs::settle(&mut p);
     describe(&p, heavy, xtask, &unmapped, &mut plan.notes);
@@ -201,14 +224,19 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
     plan.steps = steps(p, heavy, xtask);
     crate::ui_readers::add(root, &mut plan, diff.changed);
     wide::count_after_merge(root, &mut plan, named.as_ref());
-    if plan.steps.iter().any(|s| s.args.first().is_some_and(|a| a == "clippy")) {
+    if plan
+        .steps
+        .iter()
+        .any(|s| s.args.first().is_some_and(|a| a == "clippy"))
+    {
         plan.notes.push(
             "clippy: -D warnings for the crates the diff touches, so a green quick record covers them (#7702)".into(),
         );
     }
     if let Some(f) = crate::site_step::touched(diff.changed) {
         plan.notes.push(format!("site tests: {f} is an input of site/tests (site_step::INPUTS); a missing tool is a SKIP row"));
-        plan.steps.push(crate::site_step::step(crate::site_step::Missing::Skip));
+        plan.steps
+            .push(crate::site_step::step(crate::site_step::Missing::Skip));
     }
     crate::boundary::add(&mut plan, diff.changed);
     Ok(Quick::Plan(plan))
@@ -217,9 +245,15 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
 /// The `(crate, module, submodule)` names of a changed `src/` file of crate `d` (`rest` is the path
 /// under the crate dir): the file's own top module and submodule, and (#1021) the parent module that
 /// includes it by `#[path]`. Empty for the crate roots (`src/lib.rs`, `src/main.rs`, `src/bin/..`).
-pub fn src_modules(root: &Path, d: &str, rest: &str) -> Result<Vec<(String, String, String)>, String> {
+pub fn src_modules(
+    root: &Path,
+    d: &str,
+    rest: &str,
+) -> Result<Vec<(String, String, String)>, String> {
     let src_file = re(r"(?i)^src/([^/]+?)(\.rs)?(/([^/]+?)(\.rs)?(/.*)?)?$")?;
-    let Some(s) = src_file.captures(rest) else { return Ok(Vec::new()) };
+    let Some(s) = src_file.captures(rest) else {
+        return Ok(Vec::new());
+    };
     let mut out = Vec::new();
     let m = s[1].to_string();
     let sub = match s.get(4).map(|x| x.as_str()) {
@@ -260,14 +294,25 @@ pub fn gate_maps(root: &Path) -> Result<Vec<(String, String, String)>, String> {
 /// The suites (`crate:binary`) whose Gate map names module `m` (submodule `sub`) of crate `md`, and
 /// `true` when the submodule picked them: the suites naming `m::sub` (or `m (.. sub ..)`) when there
 /// are any, else every suite naming `m`.
-pub fn suites_naming(maps: &[(String, String, String)], md: &str, m: &str, sub: &str) -> Result<(Vec<String>, bool), String> {
+pub fn suites_naming(
+    maps: &[(String, String, String)],
+    md: &str,
+    m: &str,
+    sub: &str,
+) -> Result<(Vec<String>, bool), String> {
     let (mm, ms) = (escape(m), escape(sub));
     let own = re(&format!(r"(?i)::{mm}\b|\{{[^}}]*\b{mm}\b"))?;
     let other = re(&format!(r"(?i)\b(camcraft_)?{}::{mm}\b", escape(md)))?;
-    let by_sub_re = re(&format!(r"(?i)(::|\{{[^}}]*\b){mm}(::{ms}\b|\s*\([^)]*\b{ms}\b)"))?;
+    let by_sub_re = re(&format!(
+        r"(?i)(::|\{{[^}}]*\b){mm}(::{ms}\b|\s*\([^)]*\b{ms}\b)"
+    ))?;
     let (mut by_sub, mut by_mod) = (Vec::new(), Vec::new());
     for (d, b, gm) in maps {
-        let hit = if d == md { own.is_match(gm) } else { other.is_match(gm) };
+        let hit = if d == md {
+            own.is_match(gm)
+        } else {
+            other.is_match(gm)
+        };
         if !hit {
             continue;
         }
@@ -331,15 +376,24 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
         let heavy_only = ps_sorted(build_only.iter().cloned());
         let fn_keys = p.fns.iter().chain(&p.subs).map(|(k, _)| k.clone());
         let mut units = targets.len(); // targets in the build list
-        for k in heavy_only.into_iter().chain(ps_sorted(fn_keys)).filter(|k| mine(k)) {
+        for k in heavy_only
+            .into_iter()
+            .chain(ps_sorted(fn_keys))
+            .filter(|k| mine(k))
+        {
             if seen.insert(bin(&k)) {
                 build.extend(["--test".to_string(), bin(&k)]);
                 units += 1;
             }
         }
         // Skip the build only when one run step covers the one target of the build list (review of #1952).
-        let fn_steps: BTreeSet<&String> =
-            p.fns.iter().chain(&p.subs).map(|(k, _)| k).filter(|k| mine(k) && !p.whole.contains(*k)).collect();
+        let fn_steps: BTreeSet<&String> = p
+            .fns
+            .iter()
+            .chain(&p.subs)
+            .map(|(k, _)| k)
+            .filter(|k| mine(k) && !p.whole.contains(*k))
+            .collect();
         if !build.is_empty() && !(units == 1 && targets.len() + fn_steps.len() == 1) {
             let name = format!("{d} build (--no-run)");
             out.push(Step::new(name, &["test", "-j", J, "-p", &pk, "--no-run"], d).with(&build));
@@ -355,7 +409,8 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
         for (set, is_ign) in [(&p.fns, false), (&p.ign, true)] {
             let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for (k, f) in by_fn(set) {
-                if mine(&k) && (is_ign || !p.whole.contains(&k)) { // a whole suite does not run its ignored tests
+                if mine(&k) && (is_ign || !p.whole.contains(&k)) {
+                    // a whole suite does not run its ignored tests
                     groups.entry(k).or_default().push(f);
                 }
             }
@@ -388,13 +443,21 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
         }
     }
     if xtask {
-        out.push(Step::new("xtask unit tests", &["test", "-j", J, "-p", "xtask", "--", T], ""));
+        out.push(Step::new(
+            "xtask unit tests",
+            &["test", "-j", J, "-p", "xtask", "--", T],
+            "",
+        ));
     }
     // Last, as in batch and release: quick runs its steps one at a time, so the order costs no wall,
     // and the per-crate build of a crate that does not compile reports before its lint does.
     // #3557: a changed item of a shared crate can break the build of each crate, so the lint compiles all.
     if !lint.is_empty() {
-        out.push(if p.shared { clippy() } else { clippy_for(&lint) });
+        out.push(if p.shared {
+            clippy()
+        } else {
+            clippy_for(&lint)
+        });
     }
     out
 }

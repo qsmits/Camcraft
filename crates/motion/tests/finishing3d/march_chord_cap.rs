@@ -15,8 +15,8 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, MARCH_CHORD_CAP, chord_budget, contour, march_chord_budget, morph,
-    morphed_spiral, parallel, project, radial, spiral,
+    Finish3DParams, FinishPattern, GapLink, MARCH_CHORD_CAP, chord_budget, contour,
+    march_chord_budget, morph, morphed_spiral, parallel, project, radial, spiral,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::flow3d;
@@ -38,7 +38,12 @@ fn roof(degrees: f64) -> Vec<Triangle> {
     let p = Point3::new;
     let (a, b, c, e) = (p(0.0, 0.0, h), p(w, 0.0, low), p(w, d, low), p(0.0, d, h));
     let (k, q) = (p(k0, 0.0, rz), p(k1, d, rz));
-    let mut f = vec![Triangle::new(a, k, q), Triangle::new(a, q, e), Triangle::new(k, b, c), Triangle::new(k, c, q)];
+    let mut f = vec![
+        Triangle::new(a, k, q),
+        Triangle::new(a, q, e),
+        Triangle::new(k, b, c),
+        Triangle::new(k, c, q),
+    ];
     let g = |v: Point3| p(v.x, v.y, 0.0);
     let rim = [a, k, b, c, q, e];
     for i in 0..6 {
@@ -53,7 +58,12 @@ fn roof(degrees: f64) -> Vec<Triangle> {
     f
 }
 
-fn params(pattern: FinishPattern, stepover: f64, tolerance: f64, chord: Option<f64>) -> Finish3DParams {
+fn params(
+    pattern: FinishPattern,
+    stepover: f64,
+    tolerance: f64,
+    chord: Option<f64>,
+) -> Finish3DParams {
     Finish3DParams {
         gap_link: GapLink::Jump,
         pattern,
@@ -115,7 +125,11 @@ fn to_segment(p: V, a: V, b: V) -> f64 {
 /// it, else its nearest edge.
 fn to_triangle(p: V, [a, b, c]: [V; 3]) -> f64 {
     let (u, v, w) = (sub(b, a), sub(c, a), sub(p, a));
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
     let (nn, d) = (dot(n, n), dot(w, n));
     let f = along(w, n, -d / nn);
     let (uu, uv, vv, fu, fv) = (dot(u, u), dot(u, v), dot(v, v), dot(f, u), dot(f, v));
@@ -124,21 +138,34 @@ fn to_triangle(p: V, [a, b, c]: [V; 3]) -> f64 {
     if s >= 0.0 && t >= 0.0 && s + t <= 1.0 {
         return d.abs() / nn.sqrt();
     }
-    to_segment(p, a, b).min(to_segment(p, b, c)).min(to_segment(p, c, a))
+    to_segment(p, a, b)
+        .min(to_segment(p, b, c))
+        .min(to_segment(p, c, a))
 }
 
 /// The deepest that any cutting move of `path` takes the ball into the
 /// roof's two planes: (depth, the move's index), at 41 stations of a move.
 fn deepest(path: &Toolpath, facets: &[Triangle]) -> (f64, usize) {
     let v = |p: Point3| [p.x, p.y, p.z];
-    let tris: Vec<[V; 3]> = facets[..4].iter().map(|t| [v(t.a), v(t.b), v(t.c)]).collect();
+    let tris: Vec<[V; 3]> = facets[..4]
+        .iter()
+        .map(|t| [v(t.a), v(t.b), v(t.c)])
+        .collect();
     let mut worst = (f64::NEG_INFINITY, 0);
-    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed) {
+    for (i, m) in path
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.kind == MoveKind::Feed)
+    {
         let (a, e) = (v(m.from), sub(v(m.to), v(m.from)));
         for k in 0..=40 {
             let mut c = along(a, e, f64::from(k) / 40.0);
             c[2] += R;
-            let near = tris.iter().map(|t| to_triangle(c, *t)).fold(f64::INFINITY, f64::min);
+            let near = tris
+                .iter()
+                .map(|t| to_triangle(c, *t))
+                .fold(f64::INFINITY, f64::min);
             if R - near > worst.0 {
                 worst = (R - near, i);
             }
@@ -150,11 +177,20 @@ fn deepest(path: &Toolpath, facets: &[Triangle]) -> (f64, usize) {
 fn holds_the_check(pattern: FinishPattern, degrees: f64, stepover: f64) {
     let facets = roof(degrees);
     let path = cut(&facets, &params(pattern, stepover, 0.05, None));
-    let cuts = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
+    let cuts = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .count();
     assert!(cuts > 300, "{pattern:?}: the roof is cut: {cuts} feeds");
     let (depth, i) = deepest(&path, &facets);
     let m = &path.moves[i];
-    assert!(depth <= DEV_TOL, "{pattern:?}: {depth:.4} mm into the part on move {i}, {:?} -> {:?}", m.from, m.to);
+    assert!(
+        depth <= DEV_TOL,
+        "{pattern:?}: {depth:.4} mm into the part on move {i}, {:?} -> {:?}",
+        m.from,
+        m.to
+    );
 }
 
 /// Red before #8191.
@@ -188,7 +224,11 @@ fn ripples() -> Vec<Triangle> {
     let top = |i: u32, j: u32| {
         let (x, y) = (f64::from(i) * 0.4, f64::from(j) * 0.4);
         let tau = std::f64::consts::TAU;
-        Point3::new(x, y, 12.0 + 0.5 * (tau * x / 7.0).sin() * (tau * y / 5.0).cos())
+        Point3::new(
+            x,
+            y,
+            12.0 + 0.5 * (tau * x / 7.0).sin() * (tau * y / 5.0).cos(),
+        )
     };
     let mut f = Vec::new();
     for i in 0..12 {
@@ -209,7 +249,16 @@ fn every_marched_pattern_rides_the_same_capped_budget() {
     use FinishPattern as P;
     let facets = ripples();
     let mut wrong = Vec::new();
-    for pattern in [P::Parallel, P::Radial, P::Spiral, P::MorphSpiral, P::Contour, P::Project, P::Flow, P::Morph] {
+    for pattern in [
+        P::Parallel,
+        P::Radial,
+        P::Spiral,
+        P::MorphSpiral,
+        P::Contour,
+        P::Project,
+        P::Flow,
+        P::Morph,
+    ] {
         let path = |chord| {
             let mut p = params(pattern, 0.5, 0.05, chord);
             p.waterlines = pattern == P::Morph;
@@ -224,7 +273,11 @@ fn every_marched_pattern_rides_the_same_capped_budget() {
                 .collect::<Vec<_>>()
         };
         let capped = path(Some(MARCH_CHORD_CAP));
-        assert_ne!(path(Some(0.001)), capped, "{pattern:?}: a stated finer chord still refines");
+        assert_ne!(
+            path(Some(0.001)),
+            capped,
+            "{pattern:?}: a stated finer chord still refines"
+        );
         for chord in [None, Some(0.04)] {
             if path(chord) != capped {
                 wrong.push((pattern, chord));
@@ -241,12 +294,23 @@ fn the_cap_is_silent_at_a_tolerance_of_two_hundredths_and_finer() {
     for tolerance in [0.02, 0.01, 0.005, 0.001] {
         for chord in [None, Some(0.05), Some(0.004)] {
             let p = params(FinishPattern::Radial, 0.5, tolerance, chord);
-            assert_eq!(march_chord_budget(&p).to_bits(), chord_budget(&p).to_bits(), "tolerance {tolerance}, chord {chord:?}");
+            assert_eq!(
+                march_chord_budget(&p).to_bits(),
+                chord_budget(&p).to_bits(),
+                "tolerance {tolerance}, chord {chord:?}"
+            );
         }
     }
     let p = params(FinishPattern::Radial, 0.5, 0.05, None);
-    assert_eq!((march_chord_budget(&p), chord_budget(&p)), (MARCH_CHORD_CAP, 0.0125));
-    assert_eq!(MARCH_CHORD_CAP * 2.0, DEV_TOL, "a fold beside the middle is up to twice as deep");
+    assert_eq!(
+        (march_chord_budget(&p), chord_budget(&p)),
+        (MARCH_CHORD_CAP, 0.0125)
+    );
+    assert_eq!(
+        MARCH_CHORD_CAP * 2.0,
+        DEV_TOL,
+        "a fold beside the middle is up to twice as deep"
+    );
 }
 
 /// Project's drape (`drape.rs`) marches the open rim of a sheet, apart from
@@ -258,12 +322,20 @@ fn a_draped_rim_rides_the_capped_budget_over_a_ridge() {
     for degrees in [9.0, 12.0, 15.0, 20.0, 25.0] {
         let sheet = &roof(degrees)[..4];
         let path = |chord| cut(sheet, &params(FinishPattern::Project, 0.5, 0.05, chord));
-        let points = |t: &Toolpath| t.moves.iter().map(|m| (m.kind, [m.to.x, m.to.y, m.to.z])).collect::<Vec<_>>();
+        let points = |t: &Toolpath| {
+            t.moves
+                .iter()
+                .map(|m| (m.kind, [m.to.x, m.to.y, m.to.z]))
+                .collect::<Vec<_>>()
+        };
         let auto = path(None);
         let (depth, _) = deepest(&auto, sheet);
         if points(&auto) != points(&path(Some(MARCH_CHORD_CAP))) || depth > DEV_TOL {
             over.push((degrees, depth));
         }
     }
-    assert!(over.is_empty(), "over the cap at (degrees, deepest mm): {over:?}");
+    assert!(
+        over.is_empty(),
+        "over the cap at (degrees, deepest mm): {over:?}"
+    );
 }

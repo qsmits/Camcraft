@@ -51,7 +51,9 @@
 //!   too: a strike there refuses by name, else it stays named not judged.
 //! - **The margin.** [`MARGIN_MM`], the same as the tool's.
 
-use super::index_swing::{MARGIN_MM, RotaryLine, Swept, Verdict, index_angle, rotary_line, swept, verdict};
+use super::index_swing::{
+    MARGIN_MM, RotaryLine, Swept, Verdict, index_angle, rotary_line, swept, verdict,
+};
 use crate::{fixture, model};
 use flecs_ecs::prelude::World;
 
@@ -82,7 +84,9 @@ fn box_distance(ranges: &[(f64, f64)]) -> Option<f64> {
         }
     };
     let gaps: Vec<f64> = ranges.iter().map(|r| gap(*r)).collect();
-    gaps.iter().any(|g| *g > 0.0).then(|| gaps.iter().fold(0.0_f64, |d, g| d.hypot(*g)))
+    gaps.iter()
+        .any(|g| *g > 0.0)
+        .then(|| gaps.iter().fold(0.0_f64, |d, g| d.hypot(*g)))
 }
 
 /// The ranges of `f` over `pts`.
@@ -125,15 +129,23 @@ fn fixed_strike(
                 return Ok(None);
             };
             let side = [u[1], -u[0]]; // u x Z
-            let [t, sd, z] = ranges(&pts, |v| [v[0] * u[0] + v[1] * u[1], v[0] * side[0] + v[1] * side[1], v[2]]);
+            let [t, sd, z] = ranges(&pts, |v| {
+                [
+                    v[0] * u[0] + v[1] * u[1],
+                    v[0] * side[0] + v[1] * side[1],
+                    v[2],
+                ]
+            });
             if t.1 <= w0 + TOUCH_MM || t.0 >= w1 - TOUCH_MM {
                 return Ok(None); // beside the work along the line: the swing never reaches it
             }
-            box_distance(&[sd, z])
-                .ok_or_else(|| format!("it reaches across the {letter} centerline over the work's length"))?
+            box_distance(&[sd, z]).ok_or_else(|| {
+                format!("it reaches across the {letter} centerline over the work's length")
+            })?
         }
-        None => box_distance(&ranges(&pts, |v| v))
-            .ok_or_else(|| "it holds the point the stacked rotaries turn the work about".to_string())?,
+        None => box_distance(&ranges(&pts, |v| v)).ok_or_else(|| {
+            "it holds the point the stacked rotaries turn the work about".to_string()
+        })?,
     };
     Ok((s.r + MARGIN_MM > d).then_some(d))
 }
@@ -159,24 +171,40 @@ pub(super) fn standing_problems(world: &World) -> Standing {
             continue;
         };
         let (letter, line, stacked, chain) = match verdict(&m) {
-            Some(Verdict::Judged { letter, line, stacked, .. }) => (letter, line, stacked, None),
+            Some(Verdict::Judged {
+                letter,
+                line,
+                stacked,
+                ..
+            }) => (letter, line, stacked, None),
             // #1973: nested rotaries, about the parent's real line.
             Some(Verdict::Chained(c)) => {
-                let RotaryLine::Horizontal(u) = rotary_line(&c.root) else { continue };
+                let RotaryLine::Horizontal(u) = rotary_line(&c.root) else {
+                    continue;
+                };
                 // #7971 audit: the sweep this clause reads against the
                 // standing steel is the chain's, and the chain reads bodies
                 // and lines in one frame only when the part stands as
                 // modelled and the zero is the platter centre; a setup that
                 // is not known to be in that frame is named not judged
                 // before any read.
-                if let Some(why) = crate::fixture_turning::chain_refusal(world, op.setup.as_deref()) {
-                    note(&mut out, format!("{name}: {why} - the work is not judged against the standing steel"));
+                if let Some(why) = crate::fixture_turning::chain_refusal(world, op.setup.as_deref())
+                {
+                    note(
+                        &mut out,
+                        format!(
+                            "{name}: {why} - the work is not judged against the standing steel"
+                        ),
+                    );
                     continue;
                 }
                 (c.root.name.clone(), u, false, Some(c))
             }
             Some(Verdict::ChainUnstated(why)) => {
-                note(&mut out, format!("{why}: the work is not judged against the standing steel"));
+                note(
+                    &mut out,
+                    format!("{why}: the work is not judged against the standing steel"),
+                );
                 continue;
             }
             _ => continue,
@@ -195,14 +223,29 @@ pub(super) fn standing_problems(world: &World) -> Standing {
                 let c = super::swing_chain::swept_chain(world, op.setup.as_deref(), wcs, cm);
                 (c.origin, c.swept)
             }
-            None => (pivot.point, swept(world, op.setup.as_deref(), pivot.point, (!stacked).then_some(line))),
+            None => (
+                pivot.point,
+                swept(
+                    world,
+                    op.setup.as_deref(),
+                    pivot.point,
+                    (!stacked).then_some(line),
+                ),
+            ),
         };
         let about = match &chain {
-            Some(cm) => format!("the {letter} centerline through every {} turn", cm.child.name),
+            Some(cm) => format!(
+                "the {letter} centerline through every {} turn",
+                cm.child.name
+            ),
             None if stacked => format!("{} (more than one rotary turns the work)", pivot.word()),
             None => format!("the {letter} centerline"),
         };
-        let face = m.axes.iter().find(|x| x.name == letter).and_then(|x| x.axis_to_table);
+        let face = m
+            .axes
+            .iter()
+            .find(|x| x.name == letter)
+            .and_then(|x| x.axis_to_table);
         match face {
             _ if stacked => note(
                 &mut out,

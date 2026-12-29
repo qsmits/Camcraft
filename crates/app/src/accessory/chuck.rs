@@ -54,8 +54,11 @@ impl Accessory {
     /// refused by name for another kind or key.
     pub fn with_grip(mut self, key: &str) -> Result<Self, String> {
         let kind = self.label();
-        let grip = Grip::of(key).ok_or_else(|| format!("no grip \"{key}\" (one of {})", Grip::KEYS.join(", ")))?;
-        *self.grip_mut().ok_or_else(|| format!("a {kind} has no jaws to grip {key}"))? = grip;
+        let grip = Grip::of(key)
+            .ok_or_else(|| format!("no grip \"{key}\" (one of {})", Grip::KEYS.join(", ")))?;
+        *self
+            .grip_mut()
+            .ok_or_else(|| format!("a {kind} has no jaws to grip {key}"))? = grip;
         Ok(self)
     }
 }
@@ -63,7 +66,10 @@ impl Accessory {
 /// Is `a` a lathe chuck?
 #[must_use]
 pub fn is_chuck(a: &Accessory) -> bool {
-    matches!(a, Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_))
+    matches!(
+        a,
+        Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_)
+    )
 }
 
 /// The generic chuck of kind `kind`; None for any other kind.
@@ -83,7 +89,12 @@ pub fn generic(kind: &str) -> Option<Accessory> {
     };
     Some(match kind {
         "three_jaw_chuck" => Accessory::ThreeJawChuck(jaw),
-        "four_jaw_chuck" => Accessory::FourJawChuck(JawChuck { body_diameter: 200.0, body_length: 80.0, jaw_length: 50.0, ..jaw }),
+        "four_jaw_chuck" => Accessory::FourJawChuck(JawChuck {
+            body_diameter: 200.0,
+            body_length: 80.0,
+            jaw_length: 50.0,
+            ..jaw
+        }),
         "collet_chuck" => Accessory::ColletChuck(ColletChuck {
             body_diameter: 100.0,
             body_length: 40.0,
@@ -106,12 +117,20 @@ pub fn generic(kind: &str) -> Option<Accessory> {
 pub fn fit_to_stock(a: &Accessory, stock: &Aabb) -> Result<(Accessory, Point3), String> {
     let (d, under) = camcraft_sim::chuck::round_stock(stock.min, stock.max)?;
     let (fit, lift) = match a {
-        Accessory::ThreeJawChuck(c) => (Accessory::ThreeJawChuck(outside(c)?.gripping(d)), -seat(c)),
+        Accessory::ThreeJawChuck(c) => {
+            (Accessory::ThreeJawChuck(outside(c)?.gripping(d)), -seat(c))
+        }
         Accessory::FourJawChuck(c) => (Accessory::FourJawChuck(outside(c)?.gripping(d)), -seat(c)),
         Accessory::ColletChuck(c) => (Accessory::ColletChuck(c.gripping(d)), c.nose_length),
-        other => return Err(format!("only a lathe chuck fits to the stock, not a {}", other.label())),
+        other => {
+            return Err(format!(
+                "only a lathe chuck fits to the stock, not a {}",
+                other.label()
+            ));
+        }
     };
-    fit.check().map_err(|e| format!("closed on the {d:.3} mm stock: {e}"))?;
+    fit.check()
+        .map_err(|e| format!("closed on the {d:.3} mm stock: {e}"))?;
     Ok((fit, Point3::new(under.x, under.y, under.z + lift)))
 }
 
@@ -126,17 +145,20 @@ pub fn fit_to_stock(a: &Accessory, stock: &Aabb) -> Result<(Accessory, Point3), 
 pub fn open_shells(a: &Accessory, bar: Option<f64>) -> Option<Vec<crate::geometry::Triangle>> {
     let flat = (std::f64::consts::PI / f64::from(crate::stock::CYLINDER_SEGMENTS)).cos();
     let fitted = |grip: f64| bar.filter(|d| (d * (flat - 1e-9)..=*d).contains(&grip));
-    let jaws = |c: &JawChuck, n: u32| match fitted(c.grip_diameter).filter(|_| c.grip == Grip::Outside) {
-        Some(d) => c.gripping(d).solid_open(n),
-        None => c.solid_open(n),
-    };
+    let jaws =
+        |c: &JawChuck, n: u32| match fitted(c.grip_diameter).filter(|_| c.grip == Grip::Outside) {
+            Some(d) => c.gripping(d).solid_open(n),
+            None => c.solid_open(n),
+        };
     match a {
         Accessory::ThreeJawChuck(c) => Some(jaws(c, 3)),
         Accessory::FourJawChuck(c) => Some(jaws(c, 4)),
-        Accessory::ColletChuck(c) => Some(match fitted(c.collet_bore).filter(|d| *d < c.nose_diameter) {
-            Some(d) => c.gripping(d).solid_open(),
-            None => c.solid_open(),
-        }),
+        Accessory::ColletChuck(c) => Some(
+            match fitted(c.collet_bore).filter(|d| *d < c.nose_diameter) {
+                Some(d) => c.gripping(d).solid_open(),
+                None => c.solid_open(),
+            },
+        ),
         _ => None,
     }
 }
@@ -162,10 +184,13 @@ pub(crate) fn hold_length(a: &Accessory) -> Option<f64> {
 /// through the bore, and then its end is not in the jaws (#8378).
 pub(crate) fn box_at(a: &Accessory, h: &crate::held_stock::Held, low: f64) -> Result<Aabb, String> {
     use crate::held_stock::boxed;
-    let deep = hold_length(a).ok_or_else(|| format!("only a lathe chuck fits to the stock, not a {}", a.label()))?;
+    let deep = hold_length(a)
+        .ok_or_else(|| format!("only a lathe chuck fits to the stock, not a {}", a.label()))?;
     let all = h.whole()?;
     let z = (low, low + deep);
-    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of {} stands in the chuck", h.words()))?;
+    let (x, y) = h
+        .section(z)?
+        .ok_or_else(|| format!("nothing of {} stands in the chuck", h.words()))?;
     Ok(boxed(x, y, (all.min.z, all.max.z)))
 }
 
@@ -189,8 +214,10 @@ pub(crate) fn seat_over_frame(a: &Accessory) -> f64 {
 fn outside(c: &JawChuck) -> Result<JawChuck, String> {
     match c.grip {
         Grip::Outside => Ok(*c),
-        Grip::Inside => Err("an inside grip opens into the work's bore, which the stock's box does not give: \
+        Grip::Inside => Err(
+            "an inside grip opens into the work's bore, which the stock's box does not give: \
                              set the grip diameter to the bore and place the chuck by position"
-            .into()),
+                .into(),
+        ),
     }
 }

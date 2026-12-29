@@ -32,10 +32,10 @@ pub(crate) const STATE_PIVOT: &str = "This setup states its WCS origin from the 
 /// The not-stated state.
 pub(crate) const NOT_STATED: &str = "WCS origin from the rotary pivot: not stated";
 /// Why the not-stated state matters, where the post refuses it.
-pub(crate) const NEEDED: &str =
-    "The post refuses this setup's rotary program until it is stated ([0, 0, 0] when the WCS origin is on the pivot).";
+pub(crate) const NEEDED: &str = "The post refuses this setup's rotary program until it is stated ([0, 0, 0] when the WCS origin is on the pivot).";
 /// Where the swing checks do not judge the machine's rotary.
-pub(crate) const NOT_NEEDED: &str = "The swing checks do not judge this machine's rotary, so the post does not ask for it.";
+pub(crate) const NOT_NEEDED: &str =
+    "The swing checks do not judge this machine's rotary, so the post does not ask for it.";
 /// The zero figure, said in words.
 pub(crate) const ON_PIVOT: &str = "X 0, Y 0, Z 0: the WCS origin sits on the pivot.";
 /// The hover help of the caption, the check box and the fields.
@@ -57,7 +57,9 @@ pub(crate) fn field_name(axis: &str) -> String {
 
 /// The rows, for setup `ctx` (`None` - the implicit context) on machine `m`.
 pub(super) fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machine) {
-    kit_section(ui, ("rotary-pivot-section", ctx), PIVOT, true, |ui| rows_in(ui, state, ctx, m));
+    kit_section(ui, ("rotary-pivot-section", ctx), PIVOT, true, |ui| {
+        rows_in(ui, state, ctx, m)
+    });
 }
 
 fn rows_in(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machine) {
@@ -72,10 +74,16 @@ fn rows_in(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machine) {
     let stated = swing_pivot::stated(&state.world, ctx);
     let refusal = Id::unique(("setup_wcs_from_pivot_refusal", name));
     let send = |state: &mut State, value| {
-        state.pending.push_back(CommandKind::SetupWcsFromPivot { setup: name.to_owned(), value });
+        state.pending.push_back(CommandKind::SetupWcsFromPivot {
+            setup: name.to_owned(),
+            value,
+        });
     };
     let mut on = stated.is_some();
-    if super::layout::checkbox(ui, &mut on, STATE_PIVOT).on_hover_text(HELP).changed() {
+    if super::layout::checkbox(ui, &mut on, STATE_PIVOT)
+        .on_hover_text(HELP)
+        .changed()
+    {
         ui.data_mut(|d| d.remove::<String>(refusal));
         send(state, on.then_some([0.0; 3]));
     }

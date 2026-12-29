@@ -51,15 +51,24 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
     let mut out = Vec::new();
     let cuts = program_setups(world);
     for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else { continue };
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
+            continue;
+        };
         if cut_of(world, &op) == Cut::NotCounted {
             continue;
         }
         let user = setup::effective(world, op.setup.as_deref());
         // The next operation of the same setup enters nothing new.
-        let enters = cuts.iter().find(|(name, _)| at != user && Some(name) == user.as_ref());
-        let declared = enters.map(|(name, cuts)| declared_into(world, name, cuts)).unwrap_or_default();
-        for name in stocks_into(world, at.as_deref(), user.as_deref()).into_iter().chain(declared) {
+        let enters = cuts
+            .iter()
+            .find(|(name, _)| at != user && Some(name) == user.as_ref());
+        let declared = enters
+            .map(|(name, cuts)| declared_into(world, name, cuts))
+            .unwrap_or_default();
+        for name in stocks_into(world, at.as_deref(), user.as_deref())
+            .into_iter()
+            .chain(declared)
+        {
             if !read.contains(&name) {
                 out.extend(problem(world, name.as_deref()));
                 read.push(name);
@@ -79,7 +88,10 @@ fn stocks_into(world: &World, at: Option<&str>, user: Option<&str>) -> Vec<Optio
     }
     let way = route::route(world, at, user).into_iter().flatten();
     let own = way.filter(|name| setup_stock::effective(world, name) == Some(StockSource::Own));
-    std::iter::once(stands_on(world, name)).chain(own).map(Some).collect()
+    std::iter::once(stands_on(world, name))
+        .chain(own)
+        .map(Some)
+        .collect()
 }
 
 /// The setups that declare a stock beside the one that `user` takes from the
@@ -89,12 +101,16 @@ fn declared_into(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<Opti
         return Vec::new();
     }
     let of = std::iter::once(user.to_owned()).chain(passed(world, user, cuts));
-    of.filter(|name| setup_stock::has_declared_stock(world, Some(name))).map(Some).collect()
+    of.filter(|name| setup_stock::has_declared_stock(world, Some(name)))
+        .map(Some)
+        .collect()
 }
 
 fn problem(world: &World, setup: Option<&str>) -> Option<String> {
     let e = setup::stock_entity(world, setup)?;
-    let StockShape::FromModel { source } = model::stock_def_of(world, &e)? else { return None };
+    let StockShape::FromModel { source } = model::stock_def_of(world, &e)? else {
+        return None;
+    };
     let facets = model::facets_of(world, &e).unwrap_or_default();
     let gap = open_at(&facets, TOL)?;
     let place = model::transform_of(world, &e).unwrap_or_default();

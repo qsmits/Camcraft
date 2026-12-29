@@ -17,13 +17,15 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, CreateOperation, DeleteOperation, History, ImportProbeResults, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, DeleteOperation, History, ImportProbeResults, SetStock,
+};
 use camcraft_app::geometry::Point3;
 use camcraft_app::mcp::catalog;
 use camcraft_app::model;
-use camcraft_app::operation::{probe_results_of, Height, HeightReference, OpParams, SrcRef};
+use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef, probe_results_of};
 use camcraft_app::post::probe_log::parse_fn16_log;
-use camcraft_app::probing::{probe_cycle, ProbeDir, ProbeMode, ProbeParams};
+use camcraft_app::probing::{ProbeDir, ProbeMode, ProbeParams, probe_cycle};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::probe_tool;
@@ -38,10 +40,21 @@ fn fixture() -> (World, History, Toolpath) {
     let mut h = History::default();
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default())
-            .expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    h.execute(&world, AddTool::new(&world, "PROBE-4", probe_tool(4.0, 30.0)).expect("probe tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "PROBE-4", probe_tool(4.0, 30.0)).expect("probe tool"),
+    );
     let params = OpParams::Probe {
         clearance_z: Height::of(HeightReference::TopOfStock, 15.0),
         mode: ProbeMode::Bore,
@@ -60,10 +73,14 @@ fn fixture() -> (World, History, Toolpath) {
         set_wcs: Some(0),
         tolerance: 0.5,
     };
-    h.execute(&world, CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, params).expect("create"),
+    );
     let t = bore_cycle();
     let e = model::find_by_name(&world, "Probe1").expect("op");
-    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(t.clone(), vec![]));
+    e.entity_view(&world)
+        .set(camcraft_app::schema::Toolpath::new(t.clone(), vec![]));
     (world, h, t)
 }
 
@@ -147,9 +164,16 @@ fn import_joins_the_full_cycle_and_recovers_exact_deviations() {
         assert!(
             (0..3).all(|i| (e.model[i] - e.raw[i]).abs() < 1e-12),
             "K {}: the identity datum maps the trip to itself: {:?} vs {:?}",
-            e.k, e.model, e.raw
+            e.k,
+            e.model,
+            e.raw
         );
-        assert!((e.deviation - dev).abs() < 1e-9, "K {}: {:?} != {dev}", e.k, e.deviation);
+        assert!(
+            (e.deviation - dev).abs() < 1e-9,
+            "K {}: {:?} != {dev}",
+            e.k,
+            e.deviation
+        );
     }
     assert!(!notes.is_empty(), "the call reports what it joined");
 }
@@ -166,7 +190,12 @@ fn an_inch_log_stores_millimeters() {
     let r = entries(&world).expect("results stored");
     assert_eq!(r.units, Unit::Inches);
     for (e, dev) in r.entries.iter().zip(devs) {
-        assert!((e.deviation - dev).abs() < 1e-9, "K {}: {:?} != {dev}", e.k, e.deviation);
+        assert!(
+            (e.deviation - dev).abs() < 1e-9,
+            "K {}: {:?} != {dev}",
+            e.k,
+            e.deviation
+        );
         // The model point is in mm: an inch log of 1 in reads 25.4.
         assert!(e.model.iter().all(|v| v.is_finite()));
     }
@@ -178,23 +207,40 @@ fn undo_removes_the_results_and_redo_restores_them() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let file = write_log(tmp.path(), "bore.log", &log_for(&t, &[0.0; 4], 1.0));
 
-    h.execute(&world, ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect("import"));
+    h.execute(
+        &world,
+        ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect("import"),
+    );
     let before = entries(&world).expect("results");
     assert!(h.undo(&world), "undo runs");
     assert!(entries(&world).is_none(), "undo removes the component");
     assert!(h.redo(&world), "redo runs");
-    assert_eq!(entries(&world).as_ref(), Some(&before), "redo restores the exact record");
+    assert_eq!(
+        entries(&world).as_ref(),
+        Some(&before),
+        "redo restores the exact record"
+    );
 }
 
 #[test]
 fn a_second_import_and_one_undo_restore_the_first_results() {
     let (world, mut h, t) = fixture();
     let tmp = tempfile::tempdir().expect("tempdir");
-    let a = write_log(tmp.path(), "a.log", &log_for(&t, &[0.1, -0.05, 0.02, 0.0], 1.0));
+    let a = write_log(
+        tmp.path(),
+        "a.log",
+        &log_for(&t, &[0.1, -0.05, 0.02, 0.0], 1.0),
+    );
     let b = write_log(tmp.path(), "b.log", &log_for(&t, &[0.4; 4], 1.0));
-    h.execute(&world, ImportProbeResults::new(&world, "Probe1", &a, Unit::Millimeters).expect("import A"));
+    h.execute(
+        &world,
+        ImportProbeResults::new(&world, "Probe1", &a, Unit::Millimeters).expect("import A"),
+    );
     let first = entries(&world).expect("first import");
-    h.execute(&world, ImportProbeResults::new(&world, "Probe1", &b, Unit::Millimeters).expect("import B"));
+    h.execute(
+        &world,
+        ImportProbeResults::new(&world, "Probe1", &b, Unit::Millimeters).expect("import B"),
+    );
     assert!(h.undo(&world), "undo runs");
     assert_eq!(
         entries(&world).as_ref(),
@@ -203,7 +249,13 @@ fn a_second_import_and_one_undo_restore_the_first_results() {
     );
     assert!(h.redo(&world), "redo runs");
     let again = entries(&world).expect("second import");
-    assert!(again.entries.iter().all(|e| (e.deviation - 0.4).abs() < 1e-9), "redo restores the second import");
+    assert!(
+        again
+            .entries
+            .iter()
+            .all(|e| (e.deviation - 0.4).abs() < 1e-9),
+        "redo restores the second import"
+    );
 }
 
 #[test]
@@ -211,21 +263,38 @@ fn delete_operation_frees_the_results_and_its_undo_restores_them() {
     let (world, mut h, t) = fixture();
     let tmp = tempfile::tempdir().expect("tempdir");
     let file = write_log(tmp.path(), "bore.log", &log_for(&t, &[0.0; 4], 1.0));
-    h.execute(&world, ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect("import"));
+    h.execute(
+        &world,
+        ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect("import"),
+    );
     let before = entries(&world).expect("results");
 
-    h.execute(&world, DeleteOperation::new(&world, "Probe1").expect("delete"));
-    assert!(model::find_by_name(&world, "Probe1").is_none(), "the operation leaves");
+    h.execute(
+        &world,
+        DeleteOperation::new(&world, "Probe1").expect("delete"),
+    );
+    assert!(
+        model::find_by_name(&world, "Probe1").is_none(),
+        "the operation leaves"
+    );
     assert!(h.undo(&world), "undo runs");
     let after = entries(&world).expect("operation back");
-    assert_eq!(after.entries, before.entries, "undo brings the measurements back");
+    assert_eq!(
+        after.entries, before.entries,
+        "undo brings the measurements back"
+    );
 }
 
 #[test]
 fn a_malformed_log_refuses_by_name_and_stores_nothing() {
     let (world, h, _t) = fixture();
     let tmp = tempfile::tempdir().expect("tempdir");
-    let bad = ["hello world\n", "OP 1 K 0 X 1 Y 2\n", "OP 1 K zero X 1 Y 2 Z 3\n", "OP 1 K 0 X NaN Y 2 Z 3\n"];
+    let bad = [
+        "hello world\n",
+        "OP 1 K 0 X 1 Y 2\n",
+        "OP 1 K zero X 1 Y 2 Z 3\n",
+        "OP 1 K 0 X NaN Y 2 Z 3\n",
+    ];
     let depth = h.done_len();
     for text in bad {
         let file = write_log(tmp.path(), "bad.log", text);
@@ -233,12 +302,20 @@ fn a_malformed_log_refuses_by_name_and_stores_nothing() {
             .expect_err("a malformed log refuses");
         assert!(entries(&world).is_none());
         let msg = err.to_string();
-        assert!(msg.contains("bad.log") || msg.contains("probe log"), "{msg}");
-        assert_eq!(h.done_len(), depth, "a refused import never reaches the history");
+        assert!(
+            msg.contains("bad.log") || msg.contains("probe log"),
+            "{msg}"
+        );
+        assert_eq!(
+            h.done_len(),
+            depth,
+            "a refused import never reaches the history"
+        );
     }
     // The empty-cycle refusal names the file too.
     let file = write_log(tmp.path(), "empty.log", "; only a comment\n");
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("empty refuses");
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect_err("empty refuses");
     assert!(err.to_string().contains("no measurement"), "{err}");
 }
 
@@ -249,18 +326,28 @@ fn duplicate_and_unknown_and_missing_k_refuse_by_name() {
     // Duplicate K: two lines state K 0.
     let dup = "OP 1 K 0 X 38 Y 30 Z 15\nOP 1 K 0 X 38.001 Y 30 Z 15\n";
     let file = write_log(tmp.path(), "dup.log", dup);
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("dup refuses");
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect_err("dup refuses");
     assert!(err.to_string().contains("twice"), "{err}");
     // Unknown K: the log names a measurement the operation does not have.
-    let unknown = format!("{}\nOP 1 K 9 X 1 Y 2 Z 3\n", log_for(&t, &[0.0; 4], 1.0).trim_end());
+    let unknown = format!(
+        "{}\nOP 1 K 9 X 1 Y 2 Z 3\n",
+        log_for(&t, &[0.0; 4], 1.0).trim_end()
+    );
     let file = write_log(tmp.path(), "unknown.log", &unknown);
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("unknown refuses");
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect_err("unknown refuses");
     assert!(err.to_string().contains('9'), "{err}");
     // Missing K: a partial log stores nothing.
     let partial = log_for(&t, &[0.0; 4], 1.0);
-    let partial: String = partial.lines().filter(|l| !l.contains(" K 3 ")).map(|l| format!("{l}\n")).collect();
+    let partial: String = partial
+        .lines()
+        .filter(|l| !l.contains(" K 3 "))
+        .map(|l| format!("{l}\n"))
+        .collect();
     let file = write_log(tmp.path(), "partial.log", &partial);
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("partial refuses");
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect_err("partial refuses");
     assert!(err.to_string().contains('3'), "{err}");
     // An unknown operation is a NotFound, and a bare entity is refused.
     assert!(matches!(
@@ -276,7 +363,8 @@ fn a_log_that_mixes_cycle_numbers_refuses_by_name() {
     let mut text = log_for(&t, &[0.0; 4], 1.0);
     text.push_str("OP 77 K 4 X 38 Y 30 Z 15\n");
     let file = write_log(tmp.path(), "mixed.log", &text);
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("mixed OP refuses");
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect_err("mixed OP refuses");
     let msg = err.to_string();
     assert!(msg.contains("more than one cycle number"), "{msg}");
     assert!(msg.contains("OP 77"), "{msg}");
@@ -288,14 +376,28 @@ fn a_unit_error_refuses_when_impossible_and_notes_when_suspicious() {
     let tmp = tempfile::tempdir().expect("tempdir");
     // An mm log read as inch: the numbers grow by 25.4 and the deviation
     // is far beyond 100 ball radii - a refusal.
-    let file = write_log(tmp.path(), "unit.log", &log_for(&t, &[400.0, 0.0, 0.0, 0.0], 1.0));
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Inches).expect_err("impossible refuses");
+    let file = write_log(
+        tmp.path(),
+        "unit.log",
+        &log_for(&t, &[400.0, 0.0, 0.0, 0.0], 1.0),
+    );
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Inches)
+        .expect_err("impossible refuses");
     assert!(err.to_string().contains("unit"), "{err}");
     // A 30 mm deviation on a 4 mm ball is beyond 10 ball radii: it
     // stores, and the note names the unit as the thing to check.
-    let file = write_log(tmp.path(), "suspicious.log", &log_for(&t, &[30.0, 0.0, 0.0, 0.0], 1.0));
-    let cmd = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect("suspicious stores");
-    assert!(cmd.notes().iter().any(|n| n.contains("check the unit")), "{:?}", cmd.notes());
+    let file = write_log(
+        tmp.path(),
+        "suspicious.log",
+        &log_for(&t, &[30.0, 0.0, 0.0, 0.0], 1.0),
+    );
+    let cmd = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect("suspicious stores");
+    assert!(
+        cmd.notes().iter().any(|n| n.contains("check the unit")),
+        "{:?}",
+        cmd.notes()
+    );
 }
 
 #[test]
@@ -305,7 +407,8 @@ fn an_oversize_log_refuses_by_name() {
     // 10 MiB + 1 byte of filler: far above any cycle printout.
     let big = "#".repeat(10 * 1024 * 1024 + 1);
     let file = write_log(tmp.path(), "big.log", &big);
-    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("oversize refuses");
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters)
+        .expect_err("oversize refuses");
     assert!(err.to_string().contains("limit"), "{err}");
 }
 
@@ -321,7 +424,10 @@ fn a_log_that_grows_past_the_limit_refuses_by_name() {
     let (world, _h, _t) = fixture();
     let tmp = tempfile::tempdir().expect("tempdir");
     let fifo = tmp.path().join("grow.log");
-    std::process::Command::new("mkfifo").arg(&fifo).status().expect("mkfifo runs");
+    std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo runs");
     let writer_path = fifo.clone();
     // The writer fills the pipe with exactly limit + 1 bytes: the
     // bounded read consumes all of it, the writer ends, no deadlock.
@@ -350,9 +456,21 @@ fn a_missing_path_or_a_bare_entity_refuses_by_name() {
     let mut h2 = History::default();
     h2.execute(
         &world2,
-        SetStock::new(&world2, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world2,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    h2.execute(&world2, AddTool::new(&world2, "PROBE-4", probe_tool(4.0, 30.0)).expect("tool"));
+    h2.execute(
+        &world2,
+        AddTool::new(&world2, "PROBE-4", probe_tool(4.0, 30.0)).expect("tool"),
+    );
     let params = OpParams::Probe {
         clearance_z: Height::of(HeightReference::TopOfStock, 15.0),
         mode: ProbeMode::Bore,
@@ -371,12 +489,17 @@ fn a_missing_path_or_a_bare_entity_refuses_by_name() {
         set_wcs: Some(0),
         tolerance: 0.5,
     };
-    h2.execute(&world2, CreateOperation::new(&world2, "Probe1", "PROBE-4", SrcRef::Stock, params).expect("create"));
-    let err = ImportProbeResults::new(&world2, "Probe1", &file, Unit::Millimeters).expect_err("no path refuses");
+    h2.execute(
+        &world2,
+        CreateOperation::new(&world2, "Probe1", "PROBE-4", SrcRef::Stock, params).expect("create"),
+    );
+    let err = ImportProbeResults::new(&world2, "Probe1", &file, Unit::Millimeters)
+        .expect_err("no path refuses");
     assert!(err.to_string().contains("toolpath"), "{err}");
     // A bare entity is not an operation.
     let _bare = model::spawn(&world2, "Bare");
-    let err = ImportProbeResults::new(&world2, "Bare", &file, Unit::Millimeters).expect_err("bare refuses");
+    let err = ImportProbeResults::new(&world2, "Bare", &file, Unit::Millimeters)
+        .expect_err("bare refuses");
     assert!(err.to_string().contains("not an operation"), "{err}");
 }
 
@@ -391,7 +514,10 @@ fn the_parser_reads_the_grammar_and_nothing_else() {
     // Key order does not matter, and neither does case.
     let ok = parse_fn16_log("z 1.5 k 2 y -3.5 op 7 x 0.25\n").expect("reordered");
     assert_eq!((ok[0].op, ok[0].k), (7, 2));
-    assert!(parse_fn16_log("G 1 K 0 X 1 Y 2 Z 3\n").is_err(), "an unknown field refuses");
+    assert!(
+        parse_fn16_log("G 1 K 0 X 1 Y 2 Z 3\n").is_err(),
+        "an unknown field refuses"
+    );
 }
 
 #[test]

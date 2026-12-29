@@ -25,22 +25,21 @@
 //! as an undersize part.
 
 mod after_op;
-mod deep_chain;
 pub mod arc_start;
 pub mod cnc;
-pub mod cnc_line;
 pub mod cnc_arc_lattice;
-pub mod cnc_thread;
-pub mod cnc_signal;
-pub mod cnc_torch;
 pub mod cnc_jet;
+pub mod cnc_line;
+pub mod cnc_signal;
+pub mod cnc_thread;
+pub mod cnc_torch;
 mod coolant;
+mod deep_chain;
 pub mod dialect;
 pub mod end_units;
 pub mod engine;
 mod example_condition;
 pub mod explain;
-pub mod swallow;
 mod fine_bore;
 pub mod g93;
 pub mod heidenhain_dialect;
@@ -49,62 +48,63 @@ pub mod invert;
 pub mod js;
 mod js_host;
 mod line_ending;
-pub mod preview;
-pub mod snippets;
 pub mod machine;
-mod machine_rotary;
 mod machine_installation;
+mod machine_rotary;
 mod machine_travel;
 mod manual_change;
+mod manual_load;
 pub mod nose_tip;
 pub mod options;
 mod options_parse;
+mod pallet;
+pub mod preview;
 pub mod probe_log;
 pub mod probe_rec;
 mod probe_size;
+mod program;
 mod program_bounds;
 mod program_lines;
-mod program;
+pub mod snippets;
+pub mod swallow;
 mod tool_change;
 mod tool_number;
-mod manual_load;
-mod pallet;
 pub mod trunnion_config;
 mod trunnion_dogleg;
 mod trunnion_frame;
 // The fixture track (`kinematics::turning_chain`, #1973) reads the pass's
 // options and pose test, so the module is crate-visible.
-pub(crate) mod trunnion_ik;
-mod trunnion_opening;
-pub mod trunnion_mount;
-mod rotary_a; // #8076
-pub mod rotary_cap;
 pub mod arc_fit;
 pub mod arc_guard;
 pub mod cut_resume;
 mod repeat_move;
+mod rotary_a; // #8076
+pub mod rotary_cap;
 pub mod section_mode;
 pub mod table_station;
 pub mod tap_chip_break;
 pub mod tap_hand;
 pub mod tilt_chain;
-mod upright_after_tilt;
-pub mod work_offset;
+pub(crate) mod trunnion_ik;
+pub mod trunnion_mount;
+mod trunnion_opening;
 pub mod units;
+mod upright_after_tilt;
 pub mod wcs_flip;
 pub mod wcs_rotate;
 pub mod wire_offset;
+pub mod work_offset;
 
 pub use after_op::AfterOperation;
 pub use coolant::CoolantMode;
 pub use engine::{LineInfo, PostOutput, PostWarning, TraceBlock, WarnInfo};
 pub use js::ProgramId;
+pub use section_mode::{SectionMode, SectionModeError, read_section_mode, set_section_mode};
 pub use tap_hand::ask_reverse_spindle;
-pub use section_mode::{read_section_mode, set_section_mode, SectionMode, SectionModeError};
 
 use crate::cl::{MoveKind, Toolpath};
 use cnc::{CycleRec, MoveRec, Record};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Engine failures, all of them clean refusals.
 #[derive(Debug, thiserror::Error)]
@@ -324,60 +324,157 @@ impl<'a> Default for Dump<'a> {
 pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     let mut out = Vec::new();
     if let Some(p) = t.start() {
-        out.push(Record::Param { name: "StartX".into(), value: json!(p.x) });
-        out.push(Record::Param { name: "StartY".into(), value: json!(p.y) });
-        out.push(Record::Param { name: "StartZ".into(), value: json!(p.z) });
+        out.push(Record::Param {
+            name: "StartX".into(),
+            value: json!(p.x),
+        });
+        out.push(Record::Param {
+            name: "StartY".into(),
+            value: json!(p.y),
+        });
+        out.push(Record::Param {
+            name: "StartZ".into(),
+            value: json!(p.z),
+        });
     }
-    out.push(Record::Param { name: "OperationName".into(), value: json!(d.op_name) });
-    out.push(Record::Param { name: "ToolDiameter".into(), value: json!(d.tool_diameter) });
-    comment_params(d, &mut out); deep_chain::mark(t, &mut out);
-    out.push(Record::Param { name: "SpindleSpeed".into(), value: json!(d.rpm) });
+    out.push(Record::Param {
+        name: "OperationName".into(),
+        value: json!(d.op_name),
+    });
+    out.push(Record::Param {
+        name: "ToolDiameter".into(),
+        value: json!(d.tool_diameter),
+    });
+    comment_params(d, &mut out);
+    deep_chain::mark(t, &mut out);
+    out.push(Record::Param {
+        name: "SpindleSpeed".into(),
+        value: json!(d.rpm),
+    });
     // #931: the stream carries the 1-based offset index; the post maps
     // it to its word (and the engine refuses one it cannot express).
-    out.push(Record::Param { name: "WorkOffset".into(), value: json!(f64::from(d.wcs)) });
-    out.push(Record::Param { name: "OriginX".into(), value: json!(d.origin[0]) });
-    out.push(Record::Param { name: "OriginY".into(), value: json!(d.origin[1]) });
-    out.push(Record::Param { name: "OriginZ".into(), value: json!(d.origin[2]) });
+    out.push(Record::Param {
+        name: "WorkOffset".into(),
+        value: json!(f64::from(d.wcs)),
+    });
+    out.push(Record::Param {
+        name: "OriginX".into(),
+        value: json!(d.origin[0]),
+    });
+    out.push(Record::Param {
+        name: "OriginY".into(),
+        value: json!(d.origin[1]),
+    });
+    out.push(Record::Param {
+        name: "OriginZ".into(),
+        value: json!(d.origin[2]),
+    });
     if let Some(t) = d.part_turn {
-        let words = |v: &[f64]| v.iter().map(|x| format!("{x:.9}")).collect::<Vec<_>>().join(" ");
-        out.push(Record::Param { name: "PartTurn".into(), value: json!(words(&t[..9])) });
-        out.push(Record::Param { name: "PartShift".into(), value: json!(words(&t[9..])) });
+        let words = |v: &[f64]| {
+            v.iter()
+                .map(|x| format!("{x:.9}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        out.push(Record::Param {
+            name: "PartTurn".into(),
+            value: json!(words(&t[..9])),
+        });
+        out.push(Record::Param {
+            name: "PartShift".into(),
+            value: json!(words(&t[9..])),
+        });
     }
-    if let Some(yaw) = d.wcs_yaw.filter(|y| y.is_finite() && y.to_radians().abs() > 1e-9) {
-        out.push(Record::Param { name: "WcsYaw".into(), value: json!(yaw) });
+    if let Some(yaw) = d
+        .wcs_yaw
+        .filter(|y| y.is_finite() && y.to_radians().abs() > 1e-9)
+    {
+        out.push(Record::Param {
+            name: "WcsYaw".into(),
+            value: json!(yaw),
+        });
         out.push(Record::Param {
             name: "WcsRotationMode".into(),
-            value: json!(if d.wcs_rotation_control { "control" } else { "bake" }),
+            value: json!(if d.wcs_rotation_control {
+                "control"
+            } else {
+                "bake"
+            }),
         });
     }
     if let Some(letters) = wcs_flip::letters(d.wcs_flip) {
-        out.push(Record::Param { name: "WcsFlip".into(), value: json!(letters) });
+        out.push(Record::Param {
+            name: "WcsFlip".into(),
+            value: json!(letters),
+        });
     }
-    out.push(Record::Param { name: "ClearancePlane".into(), value: json!(d.clearance_z) });
-    out.push(Record::Param { name: "RetractPlane".into(), value: json!(d.retract_z) });
-    out.push(Record::Param { name: "TopOfStock".into(), value: json!(d.top_z) });
-    out.push(Record::Param { name: "StockXYLeft".into(), value: json!(d.stock[0]) });
-    out.push(Record::Param { name: "StockXYRight".into(), value: json!(d.stock[1]) });
-    out.push(Record::Param { name: "StockXYFront".into(), value: json!(d.stock[2]) });
-    out.push(Record::Param { name: "StockXYBack".into(), value: json!(d.stock[3]) });
-    out.push(Record::Param { name: "StockZTop".into(), value: json!(d.stock_top_z) });
+    out.push(Record::Param {
+        name: "ClearancePlane".into(),
+        value: json!(d.clearance_z),
+    });
+    out.push(Record::Param {
+        name: "RetractPlane".into(),
+        value: json!(d.retract_z),
+    });
+    out.push(Record::Param {
+        name: "TopOfStock".into(),
+        value: json!(d.top_z),
+    });
+    out.push(Record::Param {
+        name: "StockXYLeft".into(),
+        value: json!(d.stock[0]),
+    });
+    out.push(Record::Param {
+        name: "StockXYRight".into(),
+        value: json!(d.stock[1]),
+    });
+    out.push(Record::Param {
+        name: "StockXYFront".into(),
+        value: json!(d.stock[2]),
+    });
+    out.push(Record::Param {
+        name: "StockXYBack".into(),
+        value: json!(d.stock[3]),
+    });
+    out.push(Record::Param {
+        name: "StockZTop".into(),
+        value: json!(d.stock_top_z),
+    });
     if let Some(z) = d.stock_bottom_z {
-        out.push(Record::Param { name: "StockZBottom".into(), value: json!(z) });
+        out.push(Record::Param {
+            name: "StockZBottom".into(),
+            value: json!(z),
+        });
     }
     if let Some(r) = d.stock_turn_radius.filter(|r| r.is_finite() && *r > 0.0) {
-        out.push(Record::Param { name: "StockTurnRadius".into(), value: json!(r) });
+        out.push(Record::Param {
+            name: "StockTurnRadius".into(),
+            value: json!(r),
+        });
     }
     if let Some(word) = d.coolant.param_word() {
-        out.push(Record::Param { name: "Coolant".into(), value: json!(word) });
+        out.push(Record::Param {
+            name: "Coolant".into(),
+            value: json!(word),
+        });
     }
     if let Some(word) = d.after.param_word() {
-        out.push(Record::Param { name: "AfterOperation".into(), value: json!(word) });
+        out.push(Record::Param {
+            name: "AfterOperation".into(),
+            value: json!(word),
+        });
     }
     // #616: the smoothing ask, only when the document turned it on - a
     // finite positive deviation, or nothing (a script never sees a
     // tolerance it would have to guess about).
-    if let Some(s) = d.smoothing.filter(|s| s.tol_mm.is_finite() && s.tol_mm > 0.0) {
-        out.push(Record::Param { name: "Smoothing".into(), value: json!(s.tol_mm) });
+    if let Some(s) = d
+        .smoothing
+        .filter(|s| s.tol_mm.is_finite() && s.tol_mm > 0.0)
+    {
+        out.push(Record::Param {
+            name: "Smoothing".into(),
+            value: json!(s.tol_mm),
+        });
         out.push(Record::Param {
             name: "SmoothingMode".into(),
             value: json!(if s.finish { "finish" } else { "rough" }),
@@ -388,14 +485,23 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     // engage C and the live spindle in its preamble - and the engine
     // refuses, by name, a script that does not declare `liveTooling`.
     if dialect::states_live_tool(t) {
-        out.push(Record::Param { name: "LiveTool".into(), value: json!("radial") });
+        out.push(Record::Param {
+            name: "LiveTool".into(),
+            value: json!("radial"),
+        });
     }
     // A thread whose passes need the spindle reversed (#629): the
     // record states hand and direction, and the tool lays its arcs
     // about the part only under M04. Said before the section opens,
     // so the spindle starts the right way; forward (M03) is silent.
-    if t.threads.iter().any(|c| c.is_sane(&t.moves) && c.reverse_spindle()) {
-        out.push(Record::Param { name: "SpindleDirection".into(), value: json!("reverse") });
+    if t.threads
+        .iter()
+        .any(|c| c.is_sane(&t.moves) && c.reverse_spindle())
+    {
+        out.push(Record::Param {
+            name: "SpindleDirection".into(),
+            value: json!("reverse"),
+        });
     }
     // Chip-break dips (#419) and a taper (#5565): each posted only by a
     // script that declares it, refused by name everywhere else.
@@ -403,9 +509,15 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     // #891: the CSS ask, only a finite positive one (a script never sees
     // a speed it would have to guess about).
     if let Some(c) = d.css.filter(|c| c.vc.is_finite() && c.vc > 0.0) {
-        out.push(Record::Param { name: "SurfaceSpeed".into(), value: json!(c.vc) });
+        out.push(Record::Param {
+            name: "SurfaceSpeed".into(),
+            value: json!(c.vc),
+        });
         if let Some(m) = c.max_rpm.filter(|m| m.is_finite() && *m > 0.0) {
-            out.push(Record::Param { name: "MaxSpindleSpeed".into(), value: json!(m) });
+            out.push(Record::Param {
+                name: "MaxSpindleSpeed".into(),
+                value: json!(m),
+            });
         }
     }
     for w in &d.warnings {
@@ -413,9 +525,15 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     }
     if d.tool_number > 0 && !d.tool_name.is_empty() {
         if d.tool_manual_load {
-            out.push(Record::Param { name: manual_load::PARAM.into(), value: json!(1.0) });
+            out.push(Record::Param {
+                name: manual_load::PARAM.into(),
+                value: json!(1.0),
+            });
         }
-        out.push(Record::Tool { number: d.tool_number, name: d.tool_name.into() });
+        out.push(Record::Tool {
+            number: d.tool_number,
+            name: d.tool_name.into(),
+        });
     }
     // The plasma header (#671) precedes the section, so a plasma post
     // knows the section it opens is torch work; a record that does not
@@ -427,7 +545,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             Some(p)
         }
         Some(_) => {
-            out.push(Record::warn("plasma: the torch spans do not sit on the moves - refused"));
+            out.push(Record::warn(
+                "plasma: the torch spans do not sit on the moves - refused",
+            ));
             None
         }
         None => None,
@@ -482,14 +602,18 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     // them. In a stream that leans, the first move that STATES the Z
     // column commands the zero angles too, so the first tilted feed
     // turns from a known angle. A stream that never leans stays silent.
-    let leans = t.moves.iter().any(|m| m.rotary.is_none() && m.axis.is_some_and(|a| !crate::cl::is_vertical(&a)));
+    let leans = t
+        .moves
+        .iter()
+        .any(|m| m.rotary.is_none() && m.axis.is_some_and(|a| !crate::cl::is_vertical(&a)));
     let mut commanded = false;
     // Threading cycles (issue #34) bracket their passes: THREAD before
     // the span's first move, THREAD END after its last. A record that
     // does not sit on these moves is not trusted and not written - the
     // passes then post as themselves, and a script asked for the cycle
     // refuses by name for want of the record.
-    let mut threads: Vec<&crate::cl::ThreadCycle> = t.threads.iter().filter(|c| c.is_sane(&t.moves)).collect();
+    let mut threads: Vec<&crate::cl::ThreadCycle> =
+        t.threads.iter().filter(|c| c.is_sane(&t.moves)).collect();
     threads.sort_by_key(|c| c.first);
     let mut ti = 0usize;
     let mut open_thread: Option<usize> = None;
@@ -497,13 +621,22 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     // refused by name - its move would post as a plain feed.
     for p in &t.probes {
         if !p.is_sane(&t.moves) {
-            out.push(Record::warn(format!("probing: touch at move {} does not run toward its target - refused", p.index)));
+            out.push(Record::warn(format!(
+                "probing: touch at move {} does not run toward its target - refused",
+                p.index
+            )));
         }
     }
-    let touches: std::collections::BTreeMap<usize, &crate::cl::ProbeTouch> =
-        t.probes.iter().filter(|p| p.is_sane(&t.moves)).map(|p| (p.index, p)).collect();
+    let touches: std::collections::BTreeMap<usize, &crate::cl::ProbeTouch> = t
+        .probes
+        .iter()
+        .filter(|p| p.is_sane(&t.moves))
+        .map(|p| (p.index, p))
+        .collect();
     if d.probe_result.is_some() && touches.is_empty() {
-        out.push(Record::warn("probing: the probe path carries no touch - refused"));
+        out.push(Record::warn(
+            "probing: the probe path carries no touch - refused",
+        ));
     }
     let order = program::program_order(t, &mut out);
     let anchors: Vec<usize> = order.iter().map(|(mi, _, _)| *mi).collect();
@@ -511,14 +644,20 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     for (k, (mi, m, pre)) in order.into_iter().enumerate() {
         // The torch (#671): struck before the first record of its span
         // (ahead of a G41/G42 engage, which rides the lead-in itself).
-        if let Some(sp) = plasma.and_then(|p| p.torches.get(lit_next)).filter(|sp| sp.on <= mi && mi <= sp.off)
+        if let Some(sp) = plasma
+            .and_then(|p| p.torches.get(lit_next))
+            .filter(|sp| sp.on <= mi && mi <= sp.off)
             && (k == 0 || anchors[k - 1] < sp.on)
         {
             out.push(Record::Torch(cnc_torch::TorchRec::on(sp)));
         }
         // #4583: the THC locks and signals that open at this move.
         if let Some(p) = plasma.filter(|_| k == 0 || anchors[k - 1] < mi) {
-            out.extend(cnc_signal::signals_at(p, mi, false).into_iter().map(Record::Signal));
+            out.extend(
+                cnc_signal::signals_at(p, mi, false)
+                    .into_iter()
+                    .map(Record::Signal),
+            );
         }
         while ci < cycles.len() && cycles[ci].first_move <= mi {
             out.push(Record::Cycle(cycles[ci].clone()));
@@ -626,8 +765,17 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         if let Some(p) = plasma.filter(|_| anchors.get(k + 1).is_none_or(|n| *n > mi)) {
             // #5053: a dwell at the end of its lit move, inside the spans
             // that close there.
-            out.extend(p.dwells.iter().filter(|d| d.at == mi).map(|d| Record::TorchDwell(d.secs)));
-            out.extend(cnc_signal::signals_at(p, mi, true).into_iter().map(Record::Signal));
+            out.extend(
+                p.dwells
+                    .iter()
+                    .filter(|d| d.at == mi)
+                    .map(|d| Record::TorchDwell(d.secs)),
+            );
+            out.extend(
+                cnc_signal::signals_at(p, mi, true)
+                    .into_iter()
+                    .map(Record::Signal),
+            );
         }
         // ...and put out after the last record of its span (a control-
         // compensated span's programmed moves all anchor on its end).
@@ -640,7 +788,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             lit_next += 1;
         }
         // #4587: a mark follows the last record of its rapid.
-        if plasma.and_then(|p| p.marks.as_ref()).is_some_and(|ms| ms.at.contains(&mi))
+        if plasma
+            .and_then(|p| p.marks.as_ref())
+            .is_some_and(|ms| ms.at.contains(&mi))
             && anchors.get(k + 1).is_none_or(|n| *n != mi)
         {
             out.push(Record::Mark);
@@ -662,10 +812,17 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if let Some(r) = d.probe_result {
         let axes = probe_rec::found_axes(t);
         if axes.is_empty() {
-            out.push(Record::warn("probing: no measuring touch finds an axis - refused"));
+            out.push(Record::warn(
+                "probing: no measuring touch finds an axis - refused",
+            ));
         } else {
             let sizes = probe_rec::found_sizes(t);
-            out.push(Record::Found(probe_rec::FoundRec { set_wcs: r.set_wcs, tol_mm: r.tol_mm, axes, sizes }));
+            out.push(Record::Found(probe_rec::FoundRec {
+                set_wcs: r.set_wcs,
+                tol_mm: r.tol_mm,
+                axes,
+                sizes,
+            }));
         }
     }
     if let Some(t) = d.probe_tol {
@@ -697,17 +854,29 @@ fn comment_params(d: &Dump, out: &mut Vec<Record>) {
     ];
     for (name, v) in texts {
         if !v.is_empty() {
-            out.push(Record::Param { name: name.into(), value: json!(v) });
+            out.push(Record::Param {
+                name: name.into(),
+                value: json!(v),
+            });
         }
     }
     if d.tool_corner_r.is_finite() && d.tool_corner_r > 0.0 {
-        out.push(Record::Param { name: "ToolCornerRadius".into(), value: json!(d.tool_corner_r) });
+        out.push(Record::Param {
+            name: "ToolCornerRadius".into(),
+            value: json!(d.tool_corner_r),
+        });
     }
     if d.tool_tip_diameter.is_finite() && d.tool_tip_diameter > 0.0 {
-        out.push(Record::Param { name: "ToolTipDiameter".into(), value: json!(d.tool_tip_diameter) });
+        out.push(Record::Param {
+            name: "ToolTipDiameter".into(),
+            value: json!(d.tool_tip_diameter),
+        });
     }
     if let Some(q) = d.tool_orientation {
-        out.push(Record::Param { name: "ToolOrientation".into(), value: json!(q) });
+        out.push(Record::Param {
+            name: "ToolOrientation".into(),
+            value: json!(q),
+        });
     }
 }
 
@@ -757,19 +926,16 @@ pub fn normalize_program_order(records: Vec<Record>) -> Vec<Record> {
         }
     }
     let span_of = |t: usize| -> Option<usize> {
-        spans
-            .iter()
-            .position(|(_, e)| t < *e)
-            .or_else(|| {
-                // Not inside any span's move range: the span that ends
-                // last at-or-before the anchor (its trailing hole group),
-                // else the first span, else none (a section-less legacy
-                // stream seats purely at move boundaries).
-                spans
-                    .iter()
-                    .rposition(|(_, e)| *e > 0)
-                    .or_else(|| spans.first().map(|_| 0))
-            })
+        spans.iter().position(|(_, e)| t < *e).or_else(|| {
+            // Not inside any span's move range: the span that ends
+            // last at-or-before the anchor (its trailing hole group),
+            // else the first span, else none (a section-less legacy
+            // stream seats purely at move boundaries).
+            spans
+                .iter()
+                .rposition(|(_, e)| *e > 0)
+                .or_else(|| spans.first().map(|_| 0))
+        })
     };
 
     let mut out = Vec::with_capacity(records.len());

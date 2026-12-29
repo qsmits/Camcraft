@@ -38,7 +38,11 @@ impl Frame {
 
 /// Where the source of the operation lies in its [`Frame`].
 pub(super) fn pose(world: &World, op: &Operation, part: &Part) -> Option<Location> {
-    if op.params.tilt().is_some() { Some(plane_pose(world, part)) } else { upright_pose(world, op, part) }
+    if op.params.tilt().is_some() {
+        Some(plane_pose(world, part))
+    } else {
+        upright_pose(world, op, part)
+    }
 }
 
 /// The part as the document has it: the frame of a tilted plane.
@@ -53,11 +57,15 @@ pub(super) fn upright_pose(world: &World, op: &Operation, part: &Part) -> Option
         Part::One(name) => profiles.iter().find(|p| *p == name),
         Part::Unknown(_) => profiles.first(),
     };
-    let Some(profile) = profile else { return Some(part_pose(world, part, tag::turn_of(world, op, part))) };
+    let Some(profile) = profile else {
+        return Some(part_pose(world, part, tag::turn_of(world, op, part)));
+    };
     sketch::find(world, profile).and_then(|(e, _)| sketch::world_pose(world, &e))
 }
 
 fn part_pose(world: &World, part: &Part, a: Location) -> Location {
     let Part::One(name) = part else { return a };
-    model::find_by_name(world, name).and_then(|e| model::transform_of(world, &e)).map_or(a, |p| compose(a, p))
+    model::find_by_name(world, name)
+        .and_then(|e| model::transform_of(world, &e))
+        .map_or(a, |p| compose(a, p))
 }

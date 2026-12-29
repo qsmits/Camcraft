@@ -15,7 +15,7 @@ use crate::machining2d::GenError;
 use super::stamp::Station;
 use super::stamp_link::turn_deg;
 use super::stamp_pose::{Mesh, Ruled};
-use super::stamp_twist::{between, column_clear, pose, pose_clear, LIFTS_DEG, PIECE_MIN};
+use super::stamp_twist::{LIFTS_DEG, PIECE_MIN, between, column_clear, pose, pose_clear};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
@@ -63,8 +63,19 @@ fn read(c: f64, n: Point3, d: [f64; 3]) -> Result<Option<[f64; 3]>, GenError> {
         .collect();
     let mesh = Mesh::new(&facets, &boxes);
     let to = p(R * n.x, R * n.y, 2.0 + R * n.z);
-    let s = Station { kind: MoveKind::Feed, feed: Some(800.0), from: p(to.x, to.y - 1.0, to.z), to, mv: 7 };
-    let rl = Ruled { dir: p(1.0, 0.0, 0.0), ruled: &[], twist: &[], tol: TOL };
+    let s = Station {
+        kind: MoveKind::Feed,
+        feed: Some(800.0),
+        from: p(to.x, to.y - 1.0, to.z),
+        to,
+        mv: 7,
+    };
+    let rl = Ruled {
+        dir: p(1.0, 0.0, 0.0),
+        ruled: &[],
+        twist: &[],
+        tol: TOL,
+    };
     pose(&s, &mesh, R, rl, n, d, [0.0, 0.0, 1.0], None)
 }
 
@@ -76,10 +87,14 @@ fn normal() -> Point3 {
 
 #[test]
 fn on_a_flank_with_no_twist_the_pose_is_the_ruling_itself() {
-    let a = read(f64::INFINITY, normal(), [0.0, 0.0, 1.0]).unwrap().expect("a flank contact poses");
+    let a = read(f64::INFINITY, normal(), [0.0, 0.0, 1.0])
+        .unwrap()
+        .expect("a flank contact poses");
     assert_eq!(a, [0.0, 0.0, 1.0]);
     // A ruling stated pointing down is the same line: the pose is up.
-    let b = read(f64::INFINITY, normal(), [0.0, 0.6, -0.8]).unwrap().expect("a flank contact poses");
+    let b = read(f64::INFINITY, normal(), [0.0, 0.6, -0.8])
+        .unwrap()
+        .expect("a flank contact poses");
     assert!(turn_deg(b, [0.0, -0.6, 0.8]) < 1e-9, "got {b:?}");
 }
 
@@ -90,10 +105,19 @@ fn a_twisted_flank_lifts_the_pose_by_the_first_proved_step_of_the_ladder() {
     let (n, d) = (normal(), [0.0, 0.0, 1.0]);
     let a = read(40.0, n, d).unwrap().expect("a flank contact poses");
     let off = turn_deg(a, d);
-    assert!(LIFTS_DEG[1..].iter().any(|l| (off - l).abs() < 1e-6), "the lift {off} deg is no step of the ladder");
+    assert!(
+        LIFTS_DEG[1..].iter().any(|l| (off - l).abs() < 1e-6),
+        "the lift {off} deg is no step of the ladder"
+    );
     // The lift is toward the contact normal, off the wall.
-    assert!(a[0] * n.x + a[1] * n.y + a[2] * n.z > 0.0, "the pose leans into the wall: {a:?}");
-    assert!(off >= 1.0, "a lift of {off} deg cannot clear a 0.54 mm twist error");
+    assert!(
+        a[0] * n.x + a[1] * n.y + a[2] * n.z > 0.0,
+        "the pose leans into the wall: {a:?}"
+    );
+    assert!(
+        off >= 1.0,
+        "a lift of {off} deg cannot clear a 0.54 mm twist error"
+    );
 }
 
 #[test]
@@ -103,7 +127,10 @@ fn a_twist_no_lift_of_the_ladder_clears_refuses_by_name() {
     // past the ladder.
     match read(3.0, normal(), [0.0, 0.0, 1.0]) {
         Err(GenError::Invalid(s)) => {
-            assert!(s.contains("twisted") && s.contains("refused") && s.contains("move 7"), "got {s}");
+            assert!(
+                s.contains("twisted") && s.contains("refused") && s.contains("move 7"),
+                "got {s}"
+            );
         }
         other => panic!("a flank in the wall was answered with {other:?}"),
     }
@@ -118,7 +145,11 @@ fn a_twist_no_lift_of_the_ladder_clears_refuses_by_name() {
 fn first_stretch_fixture() -> (Vec<Triangle>, Vec<[f64; 6]>) {
     let q = p(2.937, 0.0, 0.280);
     let facets = vec![
-        Triangle::new(p(q.x, -0.001, q.z), p(q.x, 0.001, q.z), p(q.x + 0.001, 0.0, q.z)),
+        Triangle::new(
+            p(q.x, -0.001, q.z),
+            p(q.x, 0.001, q.z),
+            p(q.x + 0.001, 0.0, q.z),
+        ),
         Triangle::new(p(20.0, -0.5, 10.0), p(20.0, 0.5, 10.0), p(20.5, 0.0, 9.5)),
     ];
     let boxes = facets
@@ -141,7 +172,10 @@ fn first_stretch_fixture() -> (Vec<Triangle>, Vec<[f64; 6]>) {
 fn the_column_proof_covers_the_stretch_before_its_first_sample() {
     let (facets, boxes) = first_stretch_fixture();
     let mesh = Mesh::new(&facets, &boxes);
-    assert!(!column_clear(p(0.0, 0.0, 0.0), [0.0, 0.0, 1.0], R, TOL, &mesh), "a flank 0.063 mm in the part at s = 0.28 was proved in air");
+    assert!(
+        !column_clear(p(0.0, 0.0, 0.0), [0.0, 0.0, 1.0], R, TOL, &mesh),
+        "a flank 0.063 mm in the part at s = 0.28 was proved in air"
+    );
 }
 
 #[test]
@@ -154,24 +188,54 @@ fn every_pose_of_a_twisted_region_answers_to_the_column_proof() {
     let mesh = Mesh::new(&facets, &boxes);
     let twist = [Some([0.0, 0.0, 1.0])];
     let c = p(0.0, 0.0, 0.0);
-    let developable = Ruled { dir: p(0.0, 1.0, 0.0), ruled: &[], twist: &[], tol: TOL };
-    let twisted = Ruled { twist: &twist, ..developable };
-    assert!(!pose_clear(c, [0.0, 0.0, 1.0], R, developable, &mesh), "a developable region's pose rested on the half-radius samples");
-    assert!(!pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &mesh), "a twisted region's pose rested on the half-radius samples");
+    let developable = Ruled {
+        dir: p(0.0, 1.0, 0.0),
+        ruled: &[],
+        twist: &[],
+        tol: TOL,
+    };
+    let twisted = Ruled {
+        twist: &twist,
+        ..developable
+    };
+    assert!(
+        !pose_clear(c, [0.0, 0.0, 1.0], R, developable, &mesh),
+        "a developable region's pose rested on the half-radius samples"
+    );
+    assert!(
+        !pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &mesh),
+        "a twisted region's pose rested on the half-radius samples"
+    );
     // With the rim point gone the same column is in air on both.
     let (far, far_boxes) = (&facets[1..], &boxes[1..]);
     let air = Mesh::new(far, far_boxes);
-    assert!(pose_clear(c, [0.0, 0.0, 1.0], R, developable, &air) && pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &air));
+    assert!(
+        pose_clear(c, [0.0, 0.0, 1.0], R, developable, &air)
+            && pose_clear(c, [0.0, 0.0, 1.0], R, twisted, &air)
+    );
 }
 
 /// The way law's read of a station on the wall `c` (the twist stated
 /// per facet, or not at all), under the pose `pose` stated for it.
-fn way(c: f64, s: &Station, twisted: bool, kind: MoveKind, air: bool, held: [f64; 3], pose: [f64; 3]) -> (Option<[f64; 3]>, Option<[Station; 2]>) {
+fn way(
+    c: f64,
+    s: &Station,
+    twisted: bool,
+    kind: MoveKind,
+    air: bool,
+    held: [f64; 3],
+    pose: [f64; 3],
+) -> (Option<[f64; 3]>, Option<[Station; 2]>) {
     let facets = wall(c);
     let boxes = super::stamp_pose::facet_boxes(&facets);
     let mesh = Mesh::new(&facets, &boxes);
     let twist = [Some([0.0, 0.0, 1.0])];
-    let rl = Ruled { dir: p(1.0, 0.0, 0.0), ruled: &[], twist: if twisted { &twist } else { &[] }, tol: TOL };
+    let rl = Ruled {
+        dir: p(1.0, 0.0, 0.0),
+        ruled: &[],
+        twist: if twisted { &twist } else { &[] },
+        tol: TOL,
+    };
     between(s, &mesh, R, rl, kind, air, held, Some(pose))
 }
 
@@ -181,7 +245,16 @@ fn way(c: f64, s: &Station, twisted: bool, kind: MoveKind, air: bool, held: [f64
 /// turned under it at the far end, and stands in it.
 fn level_cut() -> (Station, [f64; 3]) {
     let (sn, cs) = 5f64.to_radians().sin_cos();
-    (Station { kind: MoveKind::Feed, feed: Some(800.0), from: p(R, -2.0, 2.0), to: p(R, 2.0, 2.0), mv: 7 }, [0.0, sn, cs])
+    (
+        Station {
+            kind: MoveKind::Feed,
+            feed: Some(800.0),
+            from: p(R, -2.0, 2.0),
+            to: p(R, 2.0, 2.0),
+            mv: 7,
+        },
+        [0.0, sn, cs],
+    )
 }
 
 #[test]
@@ -202,20 +275,36 @@ fn a_pose_whose_way_is_in_the_part_is_lifted_until_the_way_is_proved() {
     let (n, _) = super::stamp_link::contact_normal(s.to, &facets, &boxes);
     let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     let flat = |u: [f64; 3]| {
-        let e = [u[0] - dot(u, n) * n[0], u[1] - dot(u, n) * n[1], u[2] - dot(u, n) * n[2]];
+        let e = [
+            u[0] - dot(u, n) * n[0],
+            u[1] - dot(u, n) * n[1],
+            u[2] - dot(u, n) * n[2],
+        ];
         let l = dot(e, e).sqrt();
         [e[0] / l, e[1] / l, e[2] / l]
     };
     let lift = dot(b, n).asin().to_degrees();
-    assert!(lift > dot(a, n).asin().to_degrees() + 0.2, "the pose was not lifted: {lift} deg");
-    assert!(LIFTS_DEG[1..].iter().any(|l| (lift - l).abs() < 1e-6), "the lift {lift} deg is no step of the ladder");
-    assert!(turn_deg(flat(a), flat(b)) < 1e-6, "the lift turned the pose in the tangent plane: {b:?}");
+    assert!(
+        lift > dot(a, n).asin().to_degrees() + 0.2,
+        "the pose was not lifted: {lift} deg"
+    );
+    assert!(
+        LIFTS_DEG[1..].iter().any(|l| (lift - l).abs() < 1e-6),
+        "the lift {lift} deg is no step of the ladder"
+    );
+    assert!(
+        turn_deg(flat(a), flat(b)) < 1e-6,
+        "the lift turned the pose in the tangent plane: {b:?}"
+    );
     // The lifted pose is proved where the stated one was not.
     assert!(!column_clear(s.to, a, R, TOL, &mesh) && column_clear(s.to, b, R, TOL, &mesh));
     // Out of air the same station comes down under its own pose: lifted
     // the same way, and never halved (a half in air states no pose).
     let (got, halves) = way(40.0, &s, true, MoveKind::Plunge, true, [0.0, 0.0, 1.0], a);
-    assert!(got.is_some_and(|b| dot(b, n) > dot(a, n) + 1e-3) && halves.is_none(), "got {got:?}");
+    assert!(
+        got.is_some_and(|b| dot(b, n) > dot(a, n) + 1e-3) && halves.is_none(),
+        "got {got:?}"
+    );
 }
 
 #[test]
@@ -227,30 +316,56 @@ fn a_cut_no_lift_proves_is_halved_at_the_middle_of_its_centre_line() {
     let (got, halves) = way(40.0, &s, true, MoveKind::Feed, false, a, a);
     let [h0, h1] = halves.expect("a way no lift proves is refined");
     assert_eq!(got, Some(a));
-    assert_eq!((h0.from, h0.to, h1.from, h1.to), (s.from, p(R, 0.0, 2.0), p(R, 0.0, 2.0), s.to));
+    assert_eq!(
+        (h0.from, h0.to, h1.from, h1.to),
+        (s.from, p(R, 0.0, 2.0), p(R, 0.0, 2.0), s.to)
+    );
     assert!(h0.mv == 7 && h1.mv == 7 && h0.kind == MoveKind::Feed && h1.feed == Some(800.0));
     // A cut under two pieces is left whole, for the guard to judge.
-    let short = Station { to: p(R, -2.0 + 2.0 * PIECE_MIN - 1e-6, 2.0), ..s };
+    let short = Station {
+        to: p(R, -2.0 + 2.0 * PIECE_MIN - 1e-6, 2.0),
+        ..s
+    };
     let (got, halves) = way(40.0, &short, true, MoveKind::Feed, false, a, a);
-    assert!(got == Some(a) && halves.is_none(), "a cut under two pieces was halved");
+    assert!(
+        got == Some(a) && halves.is_none(),
+        "a cut under two pieces was halved"
+    );
 }
 
 #[test]
 fn the_stated_pose_stands_where_the_way_law_has_nothing_to_prove() {
     let (s, a) = level_cut();
-    let stands = |got: (Option<[f64; 3]>, Option<[Station; 2]>), pose: [f64; 3]| got.0 == Some(pose) && got.1.is_none();
+    let stands = |got: (Option<[f64; 3]>, Option<[Station; 2]>), pose: [f64; 3]| {
+        got.0 == Some(pose) && got.1.is_none()
+    };
     // A plane wall: the sweep is proved.
-    assert!(stands(way(f64::INFINITY, &s, true, MoveKind::Feed, false, a, a), a), "a proved way was changed");
+    assert!(
+        stands(way(f64::INFINITY, &s, true, MoveKind::Feed, false, a, a), a),
+        "a proved way was changed"
+    );
     // A developable region, and a rapid: not this law's.
-    assert!(stands(way(40.0, &s, false, MoveKind::Feed, false, a, a), a), "a developable region was changed");
-    assert!(stands(way(40.0, &s, true, MoveKind::Rapid, false, a, a), a), "a rapid was changed");
+    assert!(
+        stands(way(40.0, &s, false, MoveKind::Feed, false, a, a), a),
+        "a developable region was changed"
+    );
+    assert!(
+        stands(way(40.0, &s, true, MoveKind::Rapid, false, a, a), a),
+        "a rapid was changed"
+    );
     // A turn past the link threshold is the link law's, through air.
     let (s40, c40) = 40f64.to_radians().sin_cos();
     let far = [0.0, -s40, c40];
-    assert!(stands(way(40.0, &s, true, MoveKind::Feed, false, a, far), far), "a linked turn was changed");
+    assert!(
+        stands(way(40.0, &s, true, MoveKind::Feed, false, a, far), far),
+        "a linked turn was changed"
+    );
     // Upright end to end: no flank leans.
     let up = [0.0, 0.0, 1.0];
-    assert!(stands(way(40.0, &s, true, MoveKind::Feed, false, up, up), up), "an upright cut was changed");
+    assert!(
+        stands(way(40.0, &s, true, MoveKind::Feed, false, up, up), up),
+        "an upright cut was changed"
+    );
 }
 
 #[test]
@@ -258,7 +373,10 @@ fn a_contact_off_the_flank_leaves_the_pose_to_the_lean_law() {
     // The ruling seen 37 degrees off the tangent plane (an edge under
     // the ball): no claim, and no refusal either.
     let got = read(f64::INFINITY, p(0.8, 0.0, 0.6), [0.0, 0.0, 1.0]).unwrap();
-    assert!(got.is_none(), "an edge contact was posed on the ruling: {got:?}");
+    assert!(
+        got.is_none(),
+        "an edge contact was posed on the ruling: {got:?}"
+    );
 }
 
 /// The stamp's own path over the plane wall, its ruling stated 10 degrees
@@ -273,12 +391,22 @@ fn centre_as_the_plunge_starts(twisted: bool) -> Point3 {
     b.push(MoveKind::Rapid, p(R, -2.0, 20.0), None);
     b.push(MoveKind::Plunge, p(R, -2.0, 2.0), Some(200.0));
     b.push(MoveKind::Feed, p(R, 2.0, 2.0), Some(800.0));
-    let axis = super::tilt::AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None };
+    let axis = super::tilt::AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: None,
+    };
     let dir = p(0.0, sn, cs);
     let ruled = vec![true; facets.len()];
     let twist: &[_] = if twisted { &twist } else { &[] };
-    let out = super::stamp::stamp_axes_twisted(&b.finish(), &facets, R, &axis, dir, &ruled, twist, TOL).expect("a plane wall poses");
-    let dive = out.moves.iter().find(|m| m.kind == MoveKind::Plunge).expect("the plunge");
+    let out =
+        super::stamp::stamp_axes_twisted(&b.finish(), &facets, R, &axis, dir, &ruled, twist, TOL)
+            .expect("a plane wall poses");
+    let dive = out
+        .moves
+        .iter()
+        .find(|m| m.kind == MoveKind::Plunge)
+        .expect("the plunge");
     let a = dive.axis.expect("the plunge states its pose");
     assert!(a[2] < 0.999, "the plunge does not lean: {a:?}");
     super::retip::along(dive.from, a, R)
@@ -293,9 +421,16 @@ fn on_a_twisted_region_the_ball_is_back_on_the_plans_centre_before_the_plunge() 
     let plan = p(R, -2.0, 20.0 + R);
     let off = |c: Point3| (c - plan).dot(c - plan).sqrt();
     let back = centre_as_the_plunge_starts(true);
-    assert!(off(back) < 1e-9, "the plunge starts {} mm off the plan's centre", off(back));
+    assert!(
+        off(back) < 1e-9,
+        "the plunge starts {} mm off the plan's centre",
+        off(back)
+    );
     // A developable region keeps the swing about the tip (#3414): the
     // centre stands a chord of the 10 degree turn away.
     let swung = centre_as_the_plunge_starts(false);
-    assert!(off(swung) > 0.1, "the swing about the tip left the centre in place: {swung:?}");
+    assert!(
+        off(swung) > 0.1,
+        "the swing about the tip left the centre in place: {swung:?}"
+    );
 }

@@ -23,7 +23,7 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::radial_drop::RadialDrop;
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
 use crate::fixture::*;
 
@@ -55,8 +55,16 @@ pub(crate) fn twisted_lobes() -> (Vec<Triangle>, Vec<Point3>, Vec<Point3>) {
         }
     }
     for i in 0..NT {
-        f.push(Triangle::new(p3(0.0, 0.0, 0.0), at((i + 1) % NT, 0), at(i, 0)));
-        f.push(Triangle::new(p3(0.0, 0.0, LEN), at(i, NZ), at((i + 1) % NT, NZ)));
+        f.push(Triangle::new(
+            p3(0.0, 0.0, 0.0),
+            at((i + 1) % NT, 0),
+            at(i, 0),
+        ));
+        f.push(Triangle::new(
+            p3(0.0, 0.0, LEN),
+            at(i, NZ),
+            at((i + 1) % NT, NZ),
+        ));
     }
     let ring = |j: usize| (0..=NT).map(|i| at(i % NT, j)).collect::<Vec<_>>();
     (f, ring(0), ring(NZ))
@@ -71,8 +79,14 @@ fn a_blend_buried_in_a_twisted_lobe_is_pushed_out_not_refused() {
     let r = 1.5;
     let mut q = params(&tool, None);
     q.clearance = 20.0;
-    let path = rotary_flow(&[a, b], &facets, &stated_axis(), &q, &AxisControl::default())
-        .unwrap_or_else(|e| panic!("the twisted band machines with a 3 mm ball: {e}"));
+    let path = rotary_flow(
+        &[a, b],
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap_or_else(|e| panic!("the twisted band machines with a 3 mm ball: {e}"));
     no_gouge(&path, &facets, r);
     no_swept_gouge(&path, &facets, r);
     let drop = RadialDrop::new(&facets, &stated_axis(), r).unwrap();
@@ -83,9 +97,14 @@ fn a_blend_buried_in_a_twisted_lobe_is_pushed_out_not_refused() {
         if rad > q.clearance - 2.0 {
             continue; // a hop cylinder, not a cut
         }
-        let az = c.dot(drop.radial(0.5 * std::f64::consts::PI)).atan2(c.dot(drop.radial(0.0)));
+        let az = c
+            .dot(drop.radial(0.5 * std::f64::consts::PI))
+            .atan2(c.dot(drop.radial(0.0)));
         if let Some(touch) = drop.centre_radius(c.z, az) {
-            assert!(rad >= touch - 1e-6, "a centre at {c:?} is buried below the {touch} mm touch");
+            assert!(
+                rad >= touch - 1e-6,
+                "a centre at {c:?} is buried below the {touch} mm touch"
+            );
         }
         cut += 1;
     }

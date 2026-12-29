@@ -21,11 +21,18 @@ pub(super) fn passes_rows(ui: &mut Ui, u: Unit, finish: &mut Option<ContourFinis
     if on != finish.is_some() {
         *finish = on.then_some(ContourFinish::DEFAULT);
     }
-    hint(ui, "after the rough pass, cut the finish allowance in finishing passes, then repeat the last pass as spring passes");
+    hint(
+        ui,
+        "after the rough pass, cut the finish allowance in finishing passes, then repeat the last pass as spring passes",
+    );
     if let Some(f) = finish {
         prop_row(ui, "Finish allowance", |ui| num(ui, u, &mut f.allowance));
-        prop_row(ui, "Finishing passes", |ui| int_range_row(ui, &mut f.passes, 1..=MAX_FINISH_PASSES));
-        prop_row(ui, "Spring passes", |ui| int_range_row(ui, &mut f.spring_passes, 0..=MAX_CONTOUR_SPRING_PASSES));
+        prop_row(ui, "Finishing passes", |ui| {
+            int_range_row(ui, &mut f.passes, 1..=MAX_FINISH_PASSES)
+        });
+        prop_row(ui, "Spring passes", |ui| {
+            int_range_row(ui, &mut f.spring_passes, 0..=MAX_CONTOUR_SPRING_PASSES)
+        });
     }
 }
 
@@ -40,7 +47,10 @@ pub(super) fn feed_rows(ui: &mut Ui, u: Unit, feed: f64, finish_feed: &mut Optio
     if on != finish_feed.is_some() {
         *finish_feed = on.then_some(feed);
     }
-    hint(ui, "off: the finishing and spring passes use Feed; on: they use Finish feed. No effect while Finish in this operation is off");
+    hint(
+        ui,
+        "off: the finishing and spring passes use Feed; on: they use Finish feed. No effect while Finish in this operation is off",
+    );
     if let Some(f) = finish_feed {
         prop_row(ui, "Finish feed", |ui| num_feed(ui, u, f));
     }

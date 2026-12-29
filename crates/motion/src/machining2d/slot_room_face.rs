@@ -16,7 +16,11 @@ use super::super::face::GenError;
 pub(super) fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let k = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let k = if len2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - (a.x + k * dx)).hypot(p.y - (a.y + k * dy))
 }
 
@@ -29,10 +33,15 @@ fn cross(o: Point2, a: Point2, b: Point2) -> f64 {
 pub(super) fn seg_seg_dist(p: Point2, q: Point2, a: Point2, b: Point2) -> f64 {
     let (d1, d2) = (cross(a, b, p), cross(a, b, q));
     let (d3, d4) = (cross(p, q, a), cross(p, q, b));
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
         return 0.0;
     }
-    seg_dist(p, a, b).min(seg_dist(q, a, b)).min(seg_dist(a, p, q)).min(seg_dist(b, p, q))
+    seg_dist(p, a, b)
+        .min(seg_dist(q, a, b))
+        .min(seg_dist(a, p, q))
+        .min(seg_dist(b, p, q))
 }
 
 /// Andrew's monotone chain; counter-clockwise, no repeated point.
@@ -46,7 +55,11 @@ pub(super) fn hull(pts: &[Point2]) -> Vec<Point2> {
     let mut h: Vec<Point2> = Vec::with_capacity(2 * p.len());
     for pass in 0..2 {
         let start = h.len();
-        let it: Box<dyn Iterator<Item = &Point2>> = if pass == 0 { Box::new(p.iter()) } else { Box::new(p.iter().rev()) };
+        let it: Box<dyn Iterator<Item = &Point2>> = if pass == 0 {
+            Box::new(p.iter())
+        } else {
+            Box::new(p.iter().rev())
+        };
         for &q in it {
             while h.len() >= start + 2 && cross(h[h.len() - 2], h[h.len() - 1], q) <= 0.0 {
                 h.pop();
@@ -70,7 +83,12 @@ pub(super) fn hull(pts: &[Point2]) -> Vec<Point2> {
 ///
 /// # Errors
 /// A region with no boundary to measure against.
-pub(super) fn face_overshoot(region: &Region, a: Point2, b: Point2, r: f64) -> Result<f64, GenError> {
+pub(super) fn face_overshoot(
+    region: &Region,
+    a: Point2,
+    b: Point2,
+    r: f64,
+) -> Result<f64, GenError> {
     let segs: Vec<(Point2, Point2)> = region
         .loops()
         .iter()
@@ -80,7 +98,9 @@ pub(super) fn face_overshoot(region: &Region, a: Point2, b: Point2, r: f64) -> R
         })
         .collect();
     if segs.is_empty() {
-        return Err(GenError::Invalid("the picked face has no boundary to measure the slot against".into()));
+        return Err(GenError::Invalid(
+            "the picked face has no boundary to measure the slot against".into(),
+        ));
     }
     let mut out = 0.0_f64;
     // The wall law: material standing in the slot.
@@ -90,7 +110,10 @@ pub(super) fn face_overshoot(region: &Region, a: Point2, b: Point2, r: f64) -> R
     // The end law: a slot wholly past the face or in a hole.
     for c in [a, b] {
         if !region.contains(c) {
-            let d = segs.iter().map(|&(s, e)| seg_dist(c, s, e)).fold(f64::INFINITY, f64::min);
+            let d = segs
+                .iter()
+                .map(|&(s, e)| seg_dist(c, s, e))
+                .fold(f64::INFINITY, f64::min);
             out = out.max(r + d);
         }
     }

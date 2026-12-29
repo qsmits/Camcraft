@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use common::engine_fixtures::programs;
 
-use camcraft_app::stock_sim::{Backend, SimOp, Stock, FIELD_BAND};
+use camcraft_app::stock_sim::{Backend, FIELD_BAND, SimOp, Stock};
 
 /// The lattice the heavy lanes judge on.
 const CELL: f64 = 0.5;
@@ -30,12 +30,22 @@ const BUDGET: Duration = Duration::from_secs(20);
 fn field_cost_per_move_on_the_golden_programs() {
     let progs = programs().expect("the goldens parse");
     let mut bad = Vec::new();
-    println!("program | moves done/total | ms/move | bricks visited/move | touched/move | skipped/move | cells evaluated/move | build s | note");
+    println!(
+        "program | moves done/total | ms/move | bricks visited/move | touched/move | skipped/move | cells evaluated/move | build s | note"
+    );
     let t_all = Instant::now();
     for pg in &progs {
         let (x0, y0, x1, y1) = pg.stock_box(CELL);
         let t_build = Instant::now();
-        let mut stock = match Stock::block(Backend::Field { band: FIELD_BAND }, x0, y0, x1, y1, pg.top, CELL) {
+        let mut stock = match Stock::block(
+            Backend::Field { band: FIELD_BAND },
+            x0,
+            y0,
+            x1,
+            y1,
+            pg.top,
+            CELL,
+        ) {
             Ok(s) => s,
             Err(e) => {
                 println!("{} | BLOCK REFUSED: {e}", pg.file);
@@ -51,7 +61,13 @@ fn field_cost_per_move_on_the_golden_programs() {
         let (mut done, mut chunk, mut note) = (0usize, 1usize, String::new());
         while done < pg.moves.len() {
             let end = (done + chunk).min(pg.moves.len());
-            let ops = [SimOp { moves: &pg.moves[done..end], radius: pg.radius, ball: pg.ball, cone: None, corner: pg.corner }];
+            let ops = [SimOp {
+                moves: &pg.moves[done..end],
+                radius: pg.radius,
+                ball: pg.ball,
+                cone: None,
+                corner: pg.corner,
+            }];
             if let Err(e) = stock.simulate(&ops) {
                 note = format!("REFUSED at move {done}: {e}");
                 break;
@@ -82,5 +98,8 @@ fn field_cost_per_move_on_the_golden_programs() {
         }
     }
     println!("total {:.1}s", t_all.elapsed().as_secs_f64());
-    assert!(bad.is_empty(), "programs the field could not afford: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "programs the field could not afford: {bad:?}"
+    );
 }

@@ -27,26 +27,30 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::cl::{BreakFrame, EdgeBreak, EdgeBreakVolume, MoveKind, PathBuilder, Toolpath};
 use crate::finishing3d::deburr_filter::{DeburrEdges, EdgeFilter};
-use crate::finishing3d::deburr_scan::{scan, EdgeScan, Exposed};
+use crate::finishing3d::deburr_scan::{EdgeScan, Exposed, scan};
 use crate::finishing3d::deburr_size::clip;
-use crate::finishing3d::{crease, DeburrParams, UnreachableEdges};
+use crate::finishing3d::{DeburrParams, UnreachableEdges, crease};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::{deburr_clear, deburr_obstacle, deburr_runout};
 pub use super::deburr_obstacle::{DeburrBand, DeburrObstacle};
 pub use super::deburr_params::AxisDeburrParams;
-use super::deburr_pose::{cross, dot, sub, Lean};
+use super::deburr_pose::{Lean, cross, dot, sub};
 use super::deburr_ride::Ride;
-use super::deburr_station::{pair, Book, Station};
+use super::deburr_station::{Book, Station, pair};
 use super::deburr_unreached::Unreached;
+use super::{deburr_clear, deburr_obstacle, deburr_runout};
 
 /// The largest tilt cap, degrees: the escape cone of stage F.
 pub const MAX_TILT_CAP_DEG: f64 = 85.0;
 
 /// Break the exposed edges of `facets` with a tilted cone. See the
 /// module notes for the laws.
-pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &DeburrEdges<'_>) -> Result<Toolpath, GenError> {
+pub fn multiaxis_deburr(
+    facets: &[Triangle],
+    p: &AxisDeburrParams,
+    edges: &DeburrEdges<'_>,
+) -> Result<Toolpath, GenError> {
     multiaxis_deburr_with_obstacles(facets, p, edges, &[], &[])
 }
 
@@ -73,8 +77,9 @@ pub fn multiaxis_deburr_with_obstacles(
         rotary: p.rotary,
     };
     let steel = p.steel();
-    let air_z = deburr_clear::air_height(&lean, steel.as_ref(), facets)
-        .ok_or_else(|| GenError::Invalid("multi-axis deburr: tool clearance exceeds the finite horizon".into()))?;
+    let air_z = deburr_clear::air_height(&lean, steel.as_ref(), facets).ok_or_else(|| {
+        GenError::Invalid("multi-axis deburr: tool clearance exceeds the finite horizon".into())
+    })?;
     if b0.clearance_z <= air_z {
         return Err(GenError::Invalid(format!(
             "multi-axis deburr: clearance must be above {air_z} mm to keep the whole tool clear during axis turns"
@@ -82,7 +87,11 @@ pub fn multiaxis_deburr_with_obstacles(
     }
     let w = crease::vkey_scale(facets);
     let mut filter = EdgeFilter::new(facets, b0, edges, w)?;
-    let EdgeScan { edges: exposed, flips, manifold } = scan(facets, w);
+    let EdgeScan {
+        edges: exposed,
+        flips,
+        manifold,
+    } = scan(facets, w);
 
     // Keep the edges in the window, sized; group them by setback so a
     // run keeps one break (the 3D Deburr's grouping by drop).
@@ -110,7 +119,15 @@ pub fn multiaxis_deburr_with_obstacles(
         };
         let (k0, k1) = (crease::vkey(q0, w), crease::vkey(q1, w));
         book.insert(pair(k0, k1), (cr, s, *e0, *e1));
-        groups.entry((s * 1e9).round() as i64).or_default().push(crease::Seg { c0: q0, c1: q1, k0, k1 });
+        groups
+            .entry((s * 1e9).round() as i64)
+            .or_default()
+            .push(crease::Seg {
+                c0: q0,
+                c1: q1,
+                k0,
+                k1,
+            });
     }
     let mut runs: Vec<Vec<Point3>> = groups.values().flat_map(|g| crease::chain(g)).collect();
     runs.sort_by(|a, b| crease::cmp_pt(a[0], b[0]));
@@ -155,7 +172,9 @@ pub fn multiaxis_deburr_with_obstacles(
     let holder_note = if obs_list.is_empty() {
         "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped".to_owned()
     } else {
-        format!("edge segments where every pose touches the cone, shank or holder, crosses the bottom window, has an unsafe entry/exit sweep or strikes {obs_list} were skipped")
+        format!(
+            "edge segments where every pose touches the cone, shank or holder, crosses the bottom window, has an unsafe entry/exit sweep or strikes {obs_list} were skipped"
+        )
     };
     for (n, what) in [
         (flips, "shared edges skipped for inconsistent winding".to_owned()),
@@ -178,9 +197,15 @@ pub fn multiaxis_deburr_with_obstacles(
     }
     let mut path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid("multi-axis deburr path left the finite horizon".into()));
+        return Err(GenError::Invalid(
+            "multi-axis deburr path left the finite horizon".into(),
+        ));
     }
-    path.breaks = pieces.iter().filter_map(|pc| declared(pc, &lean)).filter(EdgeBreak::is_sane).collect();
+    path.breaks = pieces
+        .iter()
+        .filter_map(|pc| declared(pc, &lean))
+        .filter(EdgeBreak::is_sane)
+        .collect();
     path.skipped = u32::try_from(miss.total()).unwrap_or(u32::MAX); // #5942: reach skips only
     Ok(path)
 }
@@ -191,7 +216,12 @@ pub fn multiaxis_deburr_with_obstacles(
 /// first entry of a piece, and rapids between its passes. A piece with
 /// a struck rapid is dropped whole, its stretches counted as blocked,
 /// and the next piece is checked from the last exit kept.
-fn rapids_clear(pieces: Vec<Vec<Station>>, ride: &Ride<'_>, miss: &mut Unreached, struck: &mut [bool]) -> Vec<Vec<Station>> {
+fn rapids_clear(
+    pieces: Vec<Vec<Station>>,
+    ride: &Ride<'_>,
+    miss: &mut Unreached,
+    struck: &mut [bool],
+) -> Vec<Vec<Station>> {
     if ride.obstacles.is_empty() {
         return pieces;
     }
@@ -201,16 +231,32 @@ fn rapids_clear(pieces: Vec<Vec<Station>>, ride: &Ride<'_>, miss: &mut Unreached
     let mut at = (Point3::new(0.0, 0.0, b0.clearance_z), [0.0, 0.0, 1.0]);
     let mut out = Vec::with_capacity(pieces.len());
     for piece in pieces {
-        let (Some(first), Some(last)) = (piece.first(), piece.last()) else { continue };
+        let (Some(first), Some(last)) = (piece.first(), piece.last()) else {
+            continue;
+        };
         // A pass whose tips or clearance points do not exist is refused
         // by `emit`; it is kept here so that refusal stays visible.
         let mut from = at;
         let mut hit = Vec::new();
         let mut exit = None;
         for sk in b0.sizing.pass_setbacks(first.s) {
-            let (Some((t0, _)), Some((_, end))) = (first.tips(lean, sk), last.tips(lean, sk)) else { continue };
-            let (Some(entry), Some(out_at)) = (lift(t0, first.pose.a), lift(end, last.pose.a)) else { continue };
-            hit.extend(deburr_obstacle::rapid(lean, first.cr.n, from, (entry, first.pose.a), ride.shank, ride.bands, ride.obstacles));
+            let (Some((t0, _)), Some((_, end))) = (first.tips(lean, sk), last.tips(lean, sk))
+            else {
+                continue;
+            };
+            let (Some(entry), Some(out_at)) = (lift(t0, first.pose.a), lift(end, last.pose.a))
+            else {
+                continue;
+            };
+            hit.extend(deburr_obstacle::rapid(
+                lean,
+                first.cr.n,
+                from,
+                (entry, first.pose.a),
+                ride.shank,
+                ride.bands,
+                ride.obstacles,
+            ));
             from = (out_at, last.pose.a);
             exit = Some(from);
         }
@@ -235,11 +281,22 @@ fn rapids_clear(pieces: Vec<Vec<Station>>, ride: &Ride<'_>, miss: &mut Unreached
 /// along the edge (a turn at a vertex is a feed at the contact, only
 /// with an identical pose or through a joint of `deburr_ride`), and out
 /// along the last axis.
-fn emit(b: &mut PathBuilder, piece: &[Station], lean: &Lean, p: &DeburrParams, air_z: f64) -> Result<(), GenError> {
+fn emit(
+    b: &mut PathBuilder,
+    piece: &[Station],
+    lean: &Lean,
+    p: &DeburrParams,
+    air_z: f64,
+) -> Result<(), GenError> {
     let (Some(first), Some(last)) = (piece.first(), piece.last()) else {
         return Ok(());
     };
-    let lost = || GenError::Invalid("multi-axis deburr: a joint of the pass has no meeting point of its two tip lines".into());
+    let lost = || {
+        GenError::Invalid(
+            "multi-axis deburr: a joint of the pass has no meeting point of its two tip lines"
+                .into(),
+        )
+    };
     for sk in p.sizing.pass_setbacks(first.s) {
         let (t0, _) = first.tips(lean, sk).ok_or_else(lost)?;
         // State the new pose in air before descending. The first
@@ -247,7 +304,11 @@ fn emit(b: &mut PathBuilder, piece: &[Station], lean: &Lean, p: &DeburrParams, a
         // global part; the final plunge keeps the chosen pose.
         let lift = air_z;
         b.set_axis(Some(first.pose.a));
-        b.push(MoveKind::Rapid, above(t0, first.pose.a, p.clearance_z, lean)?, None);
+        b.push(
+            MoveKind::Rapid,
+            above(t0, first.pose.a, p.clearance_z, lean)?,
+            None,
+        );
         let low = above(t0, first.pose.a, lift, lean)?;
         if dot(sub(low, b.at()), sub(low, b.at())) > 1e-18 {
             b.push(MoveKind::Plunge, low, Some(p.plunge_feed));
@@ -265,8 +326,16 @@ fn emit(b: &mut PathBuilder, piece: &[Station], lean: &Lean, p: &DeburrParams, a
         // Feed until the whole tool stands above the global part,
         // then rapid the rest of the already checked exit sweep.
         let end = b.at();
-        b.push(MoveKind::Feed, above(end, last.pose.a, lift, lean)?, Some(p.plunge_feed));
-        b.push(MoveKind::Rapid, above(end, last.pose.a, p.clearance_z, lean)?, None);
+        b.push(
+            MoveKind::Feed,
+            above(end, last.pose.a, lift, lean)?,
+            Some(p.plunge_feed),
+        );
+        b.push(
+            MoveKind::Rapid,
+            above(end, last.pose.a, p.clearance_z, lean)?,
+            None,
+        );
     }
     Ok(())
 }
@@ -285,12 +354,29 @@ fn above(tip: Point3, a: [f64; 3], clearance_z: f64, lean: &Lean) -> Result<Poin
 /// the cone's run-out past each end on its own edge segment (#5638).
 fn declared(piece: &[Station], lean: &Lean) -> Option<EdgeBreak> {
     let (first, last) = (piece.first()?, piece.last()?);
-    let frame = |st: &Station| BreakFrame { outward: [st.cr.n.x, st.cr.n.y, st.cr.n.z], across: [st.cr.c.x, st.cr.c.y, st.cr.c.z] };
+    let frame = |st: &Station| BreakFrame {
+        outward: [st.cr.n.x, st.cr.n.y, st.cr.n.z],
+        across: [st.cr.c.x, st.cr.c.y, st.cr.c.z],
+    };
     let mut edge = vec![first.p];
     edge.extend(piece.iter().map(|st| st.q));
-    let volume = EdgeBreakVolume { width: first.cr.chord(first.s), frames: piece.iter().map(frame).collect(), profile: crate::cl::BreakProfile::Flat };
-    let plain = EdgeBreak { edge, depth: first.cr.depth(first.s), slope: 0.0, volume: Some(volume) };
-    let ends = [(first, first.p, sub(first.p, first.q)), (last, last.q, sub(last.q, last.p))]
-        .map(|(st, b, u)| deburr_runout::past(lean, &st.cr, st.s, &st.pose, b, u, st.edge).map(|x| (x, frame(st))));
+    let volume = EdgeBreakVolume {
+        width: first.cr.chord(first.s),
+        frames: piece.iter().map(frame).collect(),
+        profile: crate::cl::BreakProfile::Flat,
+    };
+    let plain = EdgeBreak {
+        edge,
+        depth: first.cr.depth(first.s),
+        slope: 0.0,
+        volume: Some(volume),
+    };
+    let ends = [
+        (first, first.p, sub(first.p, first.q)),
+        (last, last.q, sub(last.q, last.p)),
+    ]
+    .map(|(st, b, u)| {
+        deburr_runout::past(lean, &st.cr, st.s, &st.pose, b, u, st.edge).map(|x| (x, frame(st)))
+    });
     Some(deburr_runout::extended(plain, ends))
 }

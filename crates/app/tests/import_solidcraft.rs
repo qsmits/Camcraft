@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::import;
 use camcraft_app::mcp::Server;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn sample() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/solidcraft_for_beginners.sc")
@@ -49,7 +49,10 @@ fn the_sample_design_imports_at_its_design_box() {
         assert!((got - want).abs() < 0.01, "bounds {b:?}");
     }
     assert!(graded.open.is_none(), "the machining mesh is watertight");
-    assert!(graded.coarse_mm.is_none(), "meshed at the importer's chord cap");
+    assert!(
+        graded.coarse_mm.is_none(),
+        "meshed at the importer's chord cap"
+    );
     let cmd = ImportModel::new(&sample()).expect("the import command takes the sample");
     assert_eq!(cmd.name(), "solidcraft_for_beginners");
 }
@@ -60,7 +63,11 @@ fn damaged_and_unsupported_sc_files_are_refused_by_name() {
     let not_zip = tmp("text.sc", b"this is not a Solidcraft design");
     let cut = tmp("cut.sc", &bytes[..bytes.len() / 2]);
     let empty = tmp("empty.sc", b"");
-    for (path, want) in [(&not_zip, "Solidcraft"), (&cut, "Solidcraft"), (&empty, "empty")] {
+    for (path, want) in [
+        (&not_zip, "Solidcraft"),
+        (&cut, "Solidcraft"),
+        (&empty, "empty"),
+    ] {
         let err = match import::load_model(path) {
             Ok(_) => panic!("{} must be refused", path.display()),
             Err(e) => e.to_string(),
@@ -68,13 +75,22 @@ fn damaged_and_unsupported_sc_files_are_refused_by_name() {
         assert!(err.contains(want), "{}: {err}", path.display());
     }
     // The kernel reader's own reason is in the message, not a generic one.
-    let err = import::load_model(&not_zip).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(err.contains("import_solidcraft") || err.contains("ZIP") || err.contains("zip"), "{err}");
+    let err = import::load_model(&not_zip)
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(
+        err.contains("import_solidcraft") || err.contains("ZIP") || err.contains("zip"),
+        "{err}"
+    );
 }
 
 #[test]
 fn a_facet_budget_is_refused_for_a_solidcraft_design() {
-    let err = ImportModel::within(&sample(), Some(1_000_000)).err().map(|e| e.to_string()).unwrap_or_default();
+    let err = ImportModel::within(&sample(), Some(1_000_000))
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
     assert!(err.contains("STEP files only"), "{err}");
 }
 
@@ -92,14 +108,21 @@ fn server() -> Server {
 
 fn models(server: &mut Server) -> usize {
     let job = call(server, 9, "get_job", json!({}));
-    job["structuredContent"]["models"].as_array().map_or(0, Vec::len)
+    job["structuredContent"]["models"]
+        .as_array()
+        .map_or(0, Vec::len)
 }
 
 #[test]
 fn mcp_import_model_refuses_a_damaged_solidcraft_design_by_name() {
     let mut server = server();
     let bad = tmp("bad.sc", b"PK\x03\x04 not really");
-    let refused = call(&mut server, 1, "import_model", json!({ "path": bad.display().to_string() }));
+    let refused = call(
+        &mut server,
+        1,
+        "import_model",
+        json!({ "path": bad.display().to_string() }),
+    );
     assert_eq!(refused["isError"], json!(true), "{refused}");
     let text = refused["content"][0]["text"].as_str().unwrap_or_default();
     assert!(text.contains("Solidcraft design refused"), "{text}");
@@ -110,7 +133,12 @@ fn mcp_import_model_refuses_a_damaged_solidcraft_design_by_name() {
 #[ignore = "heavy lane (#1456 Solidcraft sample): meshes the sample at the 0.005 mm chord, ~100 s in debug - run with --release -- --ignored"]
 fn mcp_import_model_opens_a_solidcraft_design() {
     let mut server = server();
-    let ok = call(&mut server, 1, "import_model", json!({ "path": sample().display().to_string() }));
+    let ok = call(
+        &mut server,
+        1,
+        "import_model",
+        json!({ "path": sample().display().to_string() }),
+    );
     assert_ne!(ok["isError"], json!(true), "{ok}");
     assert_eq!(models(&mut server), 1, "the design landed as one model");
 }
@@ -118,7 +146,10 @@ fn mcp_import_model_opens_a_solidcraft_design() {
 #[test]
 fn solidcraft_extension_routes_to_the_sc_importer_case_insensitively() {
     for name in ["part.solidcraft", "part.SoLiDcRaFt"] {
-        assert_eq!(import::format_from_path(Path::new(name)).expect("Solidcraft extension alias"), import::Format::Solidcraft);
+        assert_eq!(
+            import::format_from_path(Path::new(name)).expect("Solidcraft extension alias"),
+            import::Format::Solidcraft
+        );
     }
 }
 
@@ -126,7 +157,12 @@ fn solidcraft_extension_routes_to_the_sc_importer_case_insensitively() {
 fn mcp_solidcraft_extension_refuses_a_damaged_design_by_name() {
     let mut server = server();
     let bad = tmp("bad.solidcraft", b"PK\x03\x04 not really");
-    let refused = call(&mut server, 1, "import_model", json!({ "path": bad.display().to_string() }));
+    let refused = call(
+        &mut server,
+        1,
+        "import_model",
+        json!({ "path": bad.display().to_string() }),
+    );
     assert_eq!(refused["isError"], json!(true), "{refused}");
     let text = refused["content"][0]["text"].as_str().unwrap_or_default();
     assert!(text.contains("Solidcraft design refused"), "{text}");
@@ -141,7 +177,12 @@ fn mcp_solidcraft_extension_opens_the_cached_final_body() {
     let bytes = std::fs::read(sample()).expect("read sample");
     let path = tmp("alias.solidcraft", &bytes);
     let mut server = server();
-    let ok = call(&mut server, 1, "import_model", json!({ "path": path.display().to_string() }));
+    let ok = call(
+        &mut server,
+        1,
+        "import_model",
+        json!({ "path": path.display().to_string() }),
+    );
     assert_ne!(ok["isError"], json!(true), "{ok}");
     assert_eq!(models(&mut server), 1, "the design landed as one model");
     std::fs::remove_dir_all(path.parent().expect("temp directory")).expect("remove temp directory");

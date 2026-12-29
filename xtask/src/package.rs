@@ -26,7 +26,11 @@ pub fn parse(args: &[String]) -> Result<PackageArgs, String> {
     let mut p = PackageArgs::default();
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        let mut value = || it.next().cloned().ok_or_else(|| format!("{a} needs a value"));
+        let mut value = || {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{a} needs a value"))
+        };
         match a.as_str() {
             "--version" => p.version = Some(value()?),
             "--out" => p.out = Some(PathBuf::from(value()?)),
@@ -63,12 +67,19 @@ impl Packed {
 }
 
 fn under(root: &Path, p: &Path) -> PathBuf {
-    if p.is_absolute() { p.to_path_buf() } else { root.join(p) }
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        root.join(p)
+    }
 }
 
 /// The version `post --version` reports ("post X.Y.Z ..."): its second word.
 pub fn version_from_post(text: &str) -> Option<String> {
-    text.split_whitespace().nth(1).map(str::to_string).filter(|v| valid_version(v))
+    text.split_whitespace()
+        .nth(1)
+        .map(str::to_string)
+        .filter(|v| valid_version(v))
 }
 
 fn read_version(post: &Path) -> Result<String, String> {
@@ -87,8 +98,9 @@ fn read_version(post: &Path) -> Result<String, String> {
 /// The PowerShell that writes the zip: pwsh (7) when on PATH - its Archive module writes '/' entry
 /// names, as release.yml's pwsh step always did - else Windows PowerShell 5.1.
 fn shell() -> &'static str {
-    let found = std::env::var_os("PATH")
-        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("pwsh.exe").is_file() || d.join("pwsh").is_file()));
+    let found = std::env::var_os("PATH").is_some_and(|p| {
+        std::env::split_paths(&p).any(|d| d.join("pwsh.exe").is_file() || d.join("pwsh").is_file())
+    });
     if found { "pwsh" } else { "powershell" }
 }
 
@@ -96,14 +108,28 @@ fn shell() -> &'static str {
 /// into `zip`.
 pub fn zip_args(stage: &Path, zip: &Path) -> Vec<String> {
     let q = |p: &Path| p.display().to_string().replace('\'', "''");
-    let cmd = format!("Compress-Archive -Path '{}' -DestinationPath '{}' -Force", q(stage), q(zip));
-    vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), cmd]
+    let cmd = format!(
+        "Compress-Archive -Path '{}' -DestinationPath '{}' -Force",
+        q(stage),
+        q(zip)
+    );
+    vec![
+        "-NoProfile".into(),
+        "-NonInteractive".into(),
+        "-Command".into(),
+        cmd,
+    ]
 }
 
 /// Stages the tree and writes the zip; `say` gets every line worth printing. A real run is Windows
 /// only (the zip is the win-x64 package and Compress-Archive is PowerShell's); a dry run lists the
 /// plan on any host.
-pub fn package(root: &Path, a: &PackageArgs, os: Os, say: &mut dyn FnMut(String)) -> Result<Packed, String> {
+pub fn package(
+    root: &Path,
+    a: &PackageArgs,
+    os: Os,
+    say: &mut dyn FnMut(String),
+) -> Result<Packed, String> {
     if !a.dry && os != Os::Windows {
         return Err(format!(
             "the portable zip is the Windows package (camcraft-<ver>-win-x64.zip, Compress-Archive): not built on {}; \
@@ -112,8 +138,14 @@ pub fn package(root: &Path, a: &PackageArgs, os: Os, say: &mut dyn FnMut(String)
             os.name()
         ));
     }
-    let bin = a.bin_dir.as_deref().map_or_else(|| pack::bin_dir(root, Os::Windows), |b| under(root, b));
-    let out = a.out.as_deref().map_or_else(|| root.join("dist"), |o| under(root, o));
+    let bin = a
+        .bin_dir
+        .as_deref()
+        .map_or_else(|| pack::bin_dir(root, Os::Windows), |b| under(root, b));
+    let out = a
+        .out
+        .as_deref()
+        .map_or_else(|| root.join("dist"), |o| under(root, o));
     let version = match &a.version {
         Some(v) => v.clone(),
         None if a.dry => return Err("a dry run needs --version (it reads no binary)".into()),
@@ -126,12 +158,24 @@ pub fn package(root: &Path, a: &PackageArgs, os: Os, say: &mut dyn FnMut(String)
     let stage = out.join(&name);
     let zip = out.join(format!("{name}.zip"));
     let list = pack::stage_list(root, &bin, Os::Windows)?;
-    let packed = Packed { version, stage: stage.clone(), zip: zip.clone(), files: list.len() };
+    let packed = Packed {
+        version,
+        stage: stage.clone(),
+        zip: zip.clone(),
+        files: list.len(),
+    };
     let args = zip_args(&stage, &zip);
     if a.dry {
-        say(format!("[dry-run] stage {} ({} files):", stage.display(), list.len()));
+        say(format!(
+            "[dry-run] stage {} ({} files):",
+            stage.display(),
+            list.len()
+        ));
         for (_, rel) in &list {
-            say(format!("[dry-run]   {}", rel.to_string_lossy().replace('\\', "/")));
+            say(format!(
+                "[dry-run]   {}",
+                rel.to_string_lossy().replace('\\', "/")
+            ));
         }
         say(format!("[dry-run] {} {}", shell(), args.join(" ")));
         return Ok(packed);
@@ -179,11 +223,19 @@ pub fn run(root: &Path, a: &PackageArgs) -> i32 {
             return 1;
         }
     };
-    println!("version {}  stage {}  zip {}", packed.version, packed.stage.display(), packed.zip.display());
+    println!(
+        "version {}  stage {}  zip {}",
+        packed.version,
+        packed.stage.display(),
+        packed.zip.display()
+    );
     if a.dry {
         return 0;
     }
-    for (var, lines) in [("GITHUB_OUTPUT", packed.github_output()), ("GITHUB_ENV", packed.github_env())] {
+    for (var, lines) in [
+        ("GITHUB_OUTPUT", packed.github_output()),
+        ("GITHUB_ENV", packed.github_env()),
+    ] {
         if let Some(file) = std::env::var_os(var).filter(|v| !v.is_empty()) {
             if let Err(e) = append_lines(Path::new(&file), &lines) {
                 eprintln!("PACKAGE FAILED: ${var}: {e}");

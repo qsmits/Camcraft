@@ -28,8 +28,8 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn set_wcs_circle_centre(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let edge = pick_of(env, a.get("edge").ok_or("\"edge\" is required")?)?;
     let active = setup::active(env.session.world());
-    let current =
-        setup::wcs_entity(env.session.world(), active.as_deref()).and_then(|e| model::transform_of(env.session.world(), &e));
+    let current = setup::wcs_entity(env.session.world(), active.as_deref())
+        .and_then(|e| model::transform_of(env.session.world(), &e));
     let rot = match opt_nums::<4>(a, "rotation")? {
         Some(q) => q,
         None => current.map_or(IDENTITY_Q, |l| l.rot),
@@ -38,7 +38,9 @@ fn set_wcs_circle_centre(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
     let circle = cmd.circle().clone();
     env.session.execute(cmd);
     let w = env.session.world();
-    let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
+    let placed = setup::wcs_entity(w, active.as_deref())
+        .and_then(|e| model::transform_of(w, &e))
+        .unwrap_or_default();
     let mut out = loc_view(&placed);
     out["setup"] = json!(active);
     out["label"] = json!(setup::wcs_label(w, active.as_deref()));

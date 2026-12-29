@@ -9,7 +9,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -46,22 +48,57 @@ pub fn stud_of(n: usize, radius: f64, extra: Vec<Triangle>) -> Mesh {
     let mut f = extra;
     for k in 0..n {
         let (o, i) = (18.0, radius);
-        quad(at(o, k, 0.0), at(o, k + 1, 0.0), at(o, k + 1, SHOULDER), at(o, k, SHOULDER), &mut f);
-        quad(at(o, k, SHOULDER), at(o, k + 1, SHOULDER), at(i, k + 1, SHOULDER), at(i, k, SHOULDER), &mut f);
-        quad(at(i, k, SHOULDER), at(i, k + 1, SHOULDER), at(i, k + 1, TOP), at(i, k, TOP), &mut f);
-        f.push(Triangle::new(Point3::new(0.0, 0.0, TOP), at(i, k, TOP), at(i, k + 1, TOP)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), at(o, k + 1, 0.0), at(o, k, 0.0)));
+        quad(
+            at(o, k, 0.0),
+            at(o, k + 1, 0.0),
+            at(o, k + 1, SHOULDER),
+            at(o, k, SHOULDER),
+            &mut f,
+        );
+        quad(
+            at(o, k, SHOULDER),
+            at(o, k + 1, SHOULDER),
+            at(i, k + 1, SHOULDER),
+            at(i, k, SHOULDER),
+            &mut f,
+        );
+        quad(
+            at(i, k, SHOULDER),
+            at(i, k + 1, SHOULDER),
+            at(i, k + 1, TOP),
+            at(i, k, TOP),
+            &mut f,
+        );
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, TOP),
+            at(i, k, TOP),
+            at(i, k + 1, TOP),
+        ));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            at(o, k + 1, 0.0),
+            at(o, k, 0.0),
+        ));
     }
     Mesh::from_facets(f)
 }
 
 /// A closed box, outward-wound: a rib standing on the shoulder.
 pub fn rib(x0: f64, x1: f64, y: f64, z1: f64) -> Vec<Triangle> {
-    camcraft_app::geometry::cube(Point3::new(x0, -y, SHOULDER), Point3::new(x1, y, z1)).facets.to_vec()
+    camcraft_app::geometry::cube(Point3::new(x0, -y, SHOULDER), Point3::new(x1, y, z1))
+        .facets
+        .to_vec()
 }
 
 pub fn boss(radius: f64) -> Hole {
-    Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: SHOULDER, through: false, stepped: false }
+    Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius,
+        entry_z: TOP,
+        floor_z: SHOULDER,
+        through: false,
+        stepped: false,
+    }
 }
 
 pub fn external(bosses: Vec<Hole>, pitch: Option<f64>, hand: ThreadHand, climb: bool) -> OpParams {
@@ -109,7 +146,8 @@ pub fn clearing(bottom: f64, leave: f64) -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -123,10 +161,21 @@ pub fn clearing(bottom: f64, leave: f64) -> OpParams {
 pub fn stud_bare(mesh: Mesh) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: TOP,
+        },
+        Location::default(),
+    );
     history.execute(&world, stock.expect("box stock"));
     for name in [MULTI, SINGLE, ENDMILL] {
-        history.execute(&world, AddTool::new(&world, name, catalog_tool(name)).expect("tool"));
+        history.execute(
+            &world,
+            AddTool::new(&world, name, catalog_tool(name)).expect("tool"),
+        );
     }
     history.execute(&world, ImportModel::from_mesh("stud", mesh));
     (world, history)
@@ -134,9 +183,18 @@ pub fn stud_bare(mesh: Mesh) -> (World, History) {
 
 /// The roughing "Rough1" ([`clearing`]) created and generated.
 pub fn clear_around(world: &World, history: &mut History, bottom: f64, leave: f64) {
-    let op = CreateOperation::new(world, "Rough1", ENDMILL, SrcRef::Entity("stud".into()), clearing(bottom, leave));
+    let op = CreateOperation::new(
+        world,
+        "Rough1",
+        ENDMILL,
+        SrcRef::Entity("stud".into()),
+        clearing(bottom, leave),
+    );
     history.execute(world, op.expect("create the roughing"));
-    history.execute(world, GenerateOperation::new(world, "Rough1").expect("generate the roughing"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, "Rough1").expect("generate the roughing"),
+    );
 }
 
 /// [`stud_bare`] with the stock round the boss cleared to the shoulder.

@@ -51,12 +51,7 @@ pub(crate) fn update(
         state.trackpad_navigation = false;
     }
     let active = state.trackpad_navigation;
-    if active
-        && !has_zoom
-        && scroll != Vec2::ZERO
-        && scroll.x.is_finite()
-        && scroll.y.is_finite()
-    {
+    if active && !has_zoom && scroll != Vec2::ZERO && scroll.x.is_finite() && scroll.y.is_finite() {
         state.cam.pan(scroll.x, scroll.y);
         consumed_scroll = true;
     }

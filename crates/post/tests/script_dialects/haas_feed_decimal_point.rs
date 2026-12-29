@@ -11,7 +11,7 @@
 //! Lane shape: all tests here run in milliseconds.
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn haas() -> String {
@@ -36,9 +36,15 @@ fn code_words(line: &str) -> Vec<String> {
 
 /// `F<digits>.<digits>*` - the only F word shape this post may write.
 fn is_pointed_feed(w: &str) -> bool {
-    let Some(rest) = w.strip_prefix('F') else { return false };
-    let Some((int, frac)) = rest.split_once('.') else { return false };
-    !int.is_empty() && int.chars().all(|c| c.is_ascii_digit()) && frac.chars().all(|c| c.is_ascii_digit())
+    let Some(rest) = w.strip_prefix('F') else {
+        return false;
+    };
+    let Some((int, frac)) = rest.split_once('.') else {
+        return false;
+    };
+    !int.is_empty()
+        && int.chars().all(|c| c.is_ascii_digit())
+        && frac.chars().all(|c| c.is_ascii_digit())
 }
 
 /// Every F word of `program`, and the ones that break the shape.
@@ -147,8 +153,12 @@ pub(super) struct Posted {
 }
 
 pub(super) fn post(stream: &str, units: &str) -> Result<Posted, String> {
-    let out = engine::run_with(&haas(), &Value::Null, stream, &json!({ "Units": units })).map_err(|e| e.to_string())?;
-    Ok(Posted { program: out.program, warnings: out.warnings.iter().map(|w| w.to_string()).collect() })
+    let out = engine::run_with(&haas(), &Value::Null, stream, &json!({ "Units": units }))
+        .map_err(|e| e.to_string())?;
+    Ok(Posted {
+        program: out.program,
+        warnings: out.warnings.iter().map(|w| w.to_string()).collect(),
+    })
 }
 
 pub(super) fn has_feed(program: &str, word: &str) -> bool {
@@ -161,7 +171,12 @@ fn post_all(units: &str) -> (Vec<String>, Vec<String>) {
     let mut programs = Vec::new();
     for (name, s) in [("mill", MILL), ("probe", PROBE)] {
         let out = post(s, units).unwrap_or_else(|e| panic!("{units} {name}: {e}"));
-        assert!(out.warnings.is_empty(), "{units} {name}: {:?}\n{}", out.warnings, out.program);
+        assert!(
+            out.warnings.is_empty(),
+            "{units} {name}: {:?}\n{}",
+            out.warnings,
+            out.program
+        );
         programs.push(out.program);
     }
     let mut words = Vec::new();
@@ -180,7 +195,11 @@ fn post_all(units: &str) -> (Vec<String>, Vec<String>) {
         };
         for line in out.program.lines() {
             for w in code_words(line) {
-                if matches!(w.as_str(), "G73" | "G76" | "G81" | "G82" | "G83" | "G84" | "G85" | "G86" | "G89") && !words.contains(&w) {
+                if matches!(
+                    w.as_str(),
+                    "G73" | "G76" | "G81" | "G82" | "G83" | "G84" | "G85" | "G86" | "G89"
+                ) && !words.contains(&w)
+                {
                     words.push(w);
                 }
             }
@@ -192,28 +211,51 @@ fn post_all(units: &str) -> (Vec<String>, Vec<String>) {
 
 fn assert_every_feed_pointed(units: &str) {
     let (programs, cycles) = post_all(units);
-    for g in ["G73", "G76", "G81", "G82", "G83", "G84", "G85", "G86", "G89"] {
-        assert!(cycles.contains(&g.to_string()), "{units}: no {g} posted, so its F word is not pinned: {cycles:?}");
+    for g in [
+        "G73", "G76", "G81", "G82", "G83", "G84", "G85", "G86", "G89",
+    ] {
+        assert!(
+            cycles.contains(&g.to_string()),
+            "{units}: no {g} posted, so its F word is not pinned: {cycles:?}"
+        );
     }
     let mut count = 0;
     for p in &programs {
         let (all, bad) = feeds(p);
-        assert!(bad.is_empty(), "{units}: F words with no decimal point: {bad:?}\n{p}");
+        assert!(
+            bad.is_empty(),
+            "{units}: F words with no decimal point: {bad:?}\n{p}"
+        );
         count += all.len();
     }
     assert!(count >= 12, "{units}: only {count} F words were posted");
     let probe = &programs[1];
-    assert!(probe.contains("G31"), "{units}: the probe section writes G31\n{probe}");
+    assert!(
+        probe.contains("G31"),
+        "{units}: the probe section writes G31\n{probe}"
+    );
 }
 
 #[test]
 fn haas_writes_every_mm_feed_word_with_its_point() {
     assert_every_feed_pointed("mm");
     let out = post(MILL, "mm").unwrap_or_else(|e| panic!("{e}"));
-    assert!(has_feed(&out.program, "F600."), "a whole mm feed keeps its point\n{}", out.program);
+    assert!(
+        has_feed(&out.program, "F600."),
+        "a whole mm feed keeps its point\n{}",
+        out.program
+    );
     // #3694: an mm feed keeps its fraction (was F51.).
-    assert!(has_feed(&out.program, "F50.8"), "50.8 mm/min posts as F50.8\n{}", out.program);
-    assert!(!has_feed(&out.program, "F51."), "50.8 mm/min is not rounded\n{}", out.program);
+    assert!(
+        has_feed(&out.program, "F50.8"),
+        "50.8 mm/min posts as F50.8\n{}",
+        out.program
+    );
+    assert!(
+        !has_feed(&out.program, "F51."),
+        "50.8 mm/min is not rounded\n{}",
+        out.program
+    );
 }
 
 #[test]
@@ -230,7 +272,10 @@ fn haas_keeps_the_fraction_of_an_mm_feed() {
 fn tap(feed_um: u64, rpm: &str) -> String {
     cycle(4, "TAP", "0")
         .replace("F 60000", &format!("F {feed_um}"))
-        .replace("PARAM SpindleSpeed 1500.000000", &format!("PARAM SpindleSpeed {rpm}"))
+        .replace(
+            "PARAM SpindleSpeed 1500.000000",
+            &format!("PARAM SpindleSpeed {rpm}"),
+        )
 }
 
 /// The F word of the G84 block of `program`.
@@ -253,11 +298,24 @@ fn tap_refused(out: &Result<Posted, String>) -> bool {
 fn haas_g84_writes_the_exact_tap_feed_in_mm() {
     // M1.4 x 0.3 at S115 = 34.5; M2 x 0.4 at S333 = 133.2; M8 x 1.25 at
     // S800 = 1000 (a whole feed keeps its point).
-    for (feed, rpm, word) in [(34_500, "115", "F34.5"), (133_200, "333", "F133.2"), (1_000_000, "800", "F1000.")] {
+    for (feed, rpm, word) in [
+        (34_500, "115", "F34.5"),
+        (133_200, "333", "F133.2"),
+        (1_000_000, "800", "F1000."),
+    ] {
         let out = post(&tap(feed, rpm), "mm").unwrap_or_else(|e| panic!("{e}"));
         assert!(out.warnings.is_empty(), "{word}: {:?}", out.warnings);
-        assert_eq!(g84_feed(&out.program).as_deref(), Some(word), "{}", out.program);
-        assert!(out.program.contains(&format!("S{rpm} M3")), "{}", out.program);
+        assert_eq!(
+            g84_feed(&out.program).as_deref(),
+            Some(word),
+            "{}",
+            out.program
+        );
+        assert!(
+            out.program.contains(&format!("S{rpm} M3")),
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -267,11 +325,20 @@ fn haas_g84_writes_the_tap_feed_at_four_inch_decimals() {
     // taps of an inch program round at the fourth decimal: 34.5 mm/min is
     // 1.35827 in/min (F1.3583, 0.002 percent pitch error) and 133.2 mm/min
     // is 5.24409 in/min (F5.2441).
-    for (feed, rpm, word) in [(635_000, "500", "F25."), (34_500, "115", "F1.3583"), (133_200, "333", "F5.2441")] {
+    for (feed, rpm, word) in [
+        (635_000, "500", "F25."),
+        (34_500, "115", "F1.3583"),
+        (133_200, "333", "F5.2441"),
+    ] {
         let out = post(&tap(feed, rpm), "inch").unwrap_or_else(|e| panic!("{e}"));
         assert!(out.warnings.is_empty(), "{word}: {:?}", out.warnings);
         assert!(out.program.contains("G20"), "{}", out.program);
-        assert_eq!(g84_feed(&out.program).as_deref(), Some(word), "{}", out.program);
+        assert_eq!(
+            g84_feed(&out.program).as_deref(),
+            Some(word),
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -279,11 +346,17 @@ fn haas_g84_writes_the_tap_feed_at_four_inch_decimals() {
 fn haas_refuses_a_tap_pitch_its_words_cannot_hold() {
     // 2 mm/min in inch is 0.07874 in/min, written F0.0787: 0.05 percent off.
     let inch = post(&tap(2_000, "100"), "inch");
-    assert!(tap_refused(&inch), "a pitch more than 0.01 percent off is refused by name");
+    assert!(
+        tap_refused(&inch),
+        "a pitch more than 0.01 percent off is refused by name"
+    );
     // A fractional rpm posts as a whole S: 34.5 mm/min at 115.4 rpm is a
     // 0.299 mm pitch, written F34.5 S115 (0.3 mm): 0.35 percent off.
     let speed = post(&tap(34_500, "115.4"), "mm");
-    assert!(tap_refused(&speed), "a rounded S that moves the pitch is refused by name");
+    assert!(
+        tap_refused(&speed),
+        "a rounded S that moves the pitch is refused by name"
+    );
     // The same tap at a whole rpm posts.
     let ok = post(&tap(34_500, "115"), "mm").unwrap_or_else(|e| panic!("{e}"));
     assert!(ok.warnings.is_empty(), "{:?}", ok.warnings);
@@ -299,7 +372,11 @@ fn haas_refuses_a_tap_pitch_its_words_cannot_hold() {
 fn haas_writes_every_inch_feed_word_with_its_point() {
     assert_every_feed_pointed("inch");
     let out = post(MILL, "inch").unwrap_or_else(|e| panic!("{e}"));
-    assert!(out.program.contains("G20"), "an inch program\n{}", out.program);
+    assert!(
+        out.program.contains("G20"),
+        "an inch program\n{}",
+        out.program
+    );
     // 50.8 mm/min is 2 in/min and 254 mm/min is 10 in/min: whole values.
     assert!(has_feed(&out.program, "F2."), "{}", out.program);
     assert!(has_feed(&out.program, "F10."), "{}", out.program);
@@ -314,7 +391,11 @@ fn haas_keeps_the_fraction_of_a_feed_that_rounds_to_zero() {
     assert!(has_feed(&out.program, "F0.3"), "{}", out.program);
     let (_, bad) = feeds(&out.program);
     assert!(bad.is_empty(), "{bad:?}");
-    assert!(!has_feed(&out.program, "F0."), "no positive feed posts as F0.\n{}", out.program);
+    assert!(
+        !has_feed(&out.program, "F0."),
+        "no positive feed posts as F0.\n{}",
+        out.program
+    );
 }
 
 #[test]
@@ -324,23 +405,71 @@ fn haas_refuses_a_feed_below_its_smallest_inch_step() {
     let refused = match post(&s, "inch") {
         Err(e) => e.contains("below the smallest feed"),
         Ok(out) => {
-            assert!(!has_feed(&out.program, "F0."), "below-step feed must not post as F0.\n{}", out.program);
-            assert!(!out.program.contains("G1 X2.3622") && !out.program.contains("G3 "), "{}", out.program);
-            out.warnings.iter().any(|w| w.contains("below the smallest feed"))
+            assert!(
+                !has_feed(&out.program, "F0."),
+                "below-step feed must not post as F0.\n{}",
+                out.program
+            );
+            assert!(
+                !out.program.contains("G1 X2.3622") && !out.program.contains("G3 "),
+                "{}",
+                out.program
+            );
+            out.warnings
+                .iter()
+                .any(|w| w.contains("below the smallest feed"))
         }
     };
     assert!(refused, "a feed below the smallest step is refused by name");
     let arc = post(&MILL.replace("F 254000", "F 1"), "inch").expect("arc posts with warning");
-    assert!(arc.warnings.iter().any(|w| w.contains("below the smallest feed")));
-    assert!(!arc.program.contains("G3 ") && !has_feed(&arc.program, "F0."), "{}", arc.program);
-    let drill = post(&cycle(1, "DRILL", "0").replace("F 60000", "F 1"), "inch").expect("drill posts");
-    assert!(drill.warnings.iter().any(|w| w.contains("below the smallest feed")));
-    assert!(!drill.program.contains("G81") && !has_feed(&drill.program, "F0."), "{}", drill.program);
-    let p = PROBE.replace("F 25400 M -", "F 1 M 0").replace("ENDSECTION", "FOUND SET 1 TOL 500 AXIS X 10000 0\nENDSECTION");
+    assert!(
+        arc.warnings
+            .iter()
+            .any(|w| w.contains("below the smallest feed"))
+    );
+    assert!(
+        !arc.program.contains("G3 ") && !has_feed(&arc.program, "F0."),
+        "{}",
+        arc.program
+    );
+    let drill =
+        post(&cycle(1, "DRILL", "0").replace("F 60000", "F 1"), "inch").expect("drill posts");
+    assert!(
+        drill
+            .warnings
+            .iter()
+            .any(|w| w.contains("below the smallest feed"))
+    );
+    assert!(
+        !drill.program.contains("G81") && !has_feed(&drill.program, "F0."),
+        "{}",
+        drill.program
+    );
+    let p = PROBE.replace("F 25400 M -", "F 1 M 0").replace(
+        "ENDSECTION",
+        "FOUND SET 1 TOL 500 AXIS X 10000 0\nENDSECTION",
+    );
     let probe = post(&p, "inch").expect("probe posts");
-    assert!(probe.warnings.iter().any(|w| w.contains("below the smallest feed")));
-    assert!(!probe.program.contains("G10") && !probe.program.contains("G91 G1"), "{}", probe.program);
+    assert!(
+        probe
+            .warnings
+            .iter()
+            .any(|w| w.contains("below the smallest feed"))
+    );
+    assert!(
+        !probe.program.contains("G10") && !probe.program.contains("G91 G1"),
+        "{}",
+        probe.program
+    );
     let zero = post(&MILL.replace("F 600000", "F 0"), "mm").expect("zero feed posts");
-    assert!(zero.warnings.iter().any(|w| w.contains("not positive")), "{:?}", zero.warnings);
-    assert!(!has_feed(&zero.program, "F0.") && !zero.program.contains("G1 X60."), "{}", zero.program);
+    assert!(
+        zero.warnings.iter().any(|w| w.contains("not positive")),
+        "{:?}",
+        zero.warnings
+    );
+    assert!(
+        !has_feed(&zero.program, "F0.") && !zero.program.contains("G1 X60."),
+        "{}",
+        zero.program
+    );
 }

@@ -104,13 +104,19 @@ pub fn axes_shown(state: &State) -> [bool; 3] {
     let kind = camcraft_app::machine::kind_of(&state.world);
     let machine = camcraft_app::machine::of(&state.world).1;
     let axes = machine.as_ref().map(|m| m.axes.as_slice()).unwrap_or(&[]);
-    let has_y = axes.iter().any(|a| !a.rotary && a.name.eq_ignore_ascii_case("Y"));
+    let has_y = axes
+        .iter()
+        .any(|a| !a.rotary && a.name.eq_ignore_ascii_case("Y"));
     shown_for(kind, has_y, axes.is_empty())
 }
 
 /// [`axes_shown`] over plain values, for the unit tests.
 #[must_use]
-pub(crate) fn shown_for(kind: camcraft_app::machine::Kind, has_y: bool, axes_unstated: bool) -> [bool; 3] {
+pub(crate) fn shown_for(
+    kind: camcraft_app::machine::Kind,
+    has_y: bool,
+    axes_unstated: bool,
+) -> [bool; 3] {
     use camcraft_app::machine::Kind;
     let y = match kind {
         Kind::Lathe => has_y,

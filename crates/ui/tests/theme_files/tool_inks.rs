@@ -146,12 +146,23 @@ fn the_3d_preview_parts_have_three_theme_inks() {
                 assert_ne!(a, b, "{column}: the three parts have three inks");
             }
             let r = contrast::ratio(*a, t.tool_ground);
-            assert!(r >= contrast::UI, "{column}: {} on tool_ground reads {r:.2}", keys[i]);
+            assert!(
+                r >= contrast::UI,
+                "{column}: {} on tool_ground reads {r:.2}",
+                keys[i]
+            );
         }
     }
     for (at, name) in keys.iter().enumerate() {
-        assert!(tf::COLOR_NAMES.contains(name), "{name} is a colour key of the theme format");
+        assert!(
+            tf::COLOR_NAMES.contains(name),
+            "{name} is a colour key of the theme format"
+        );
         let t = parse(&format!(r##""{name}":"#0A0B0C""##));
-        assert_eq!(model(&t)[at], Color32::from_rgb(10, 11, 12), "{name} sets its own ink");
+        assert_eq!(
+            model(&t)[at],
+            Color32::from_rgb(10, 11, 12),
+            "{name} sets its own ink"
+        );
     }
 }

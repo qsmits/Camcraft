@@ -3,7 +3,10 @@
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "Stage 2: Guide curves" and law 4.
 
-use super::{GuideChoice, GuidePlanner, GuideSet, HelixPlanner, MedialPlanner, RingPlanner, RowPlanner, TracePlanner};
+use super::{
+    GuideChoice, GuidePlanner, GuideSet, HelixPlanner, MedialPlanner, RingPlanner, RowPlanner,
+    TracePlanner,
+};
 use crate::region::KernelRegion;
 use crate::verdict::{Refusal, Verdict};
 
@@ -14,7 +17,12 @@ use crate::verdict::{Refusal, Verdict};
 pub struct Guides;
 
 impl GuidePlanner for Guides {
-    fn guide(&self, r: &KernelRegion, g: &GuideChoice, tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
+    fn guide(
+        &self,
+        r: &KernelRegion,
+        g: &GuideChoice,
+        tol: f64,
+    ) -> Result<Verdict<GuideSet>, Refusal> {
         match g {
             GuideChoice::Rings(_) => RingPlanner.guide(r, g, tol),
             GuideChoice::Rows(_) => RowPlanner.guide(r, g, tol),

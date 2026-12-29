@@ -20,7 +20,11 @@ fn picked_params(start: Option<Point2>, exit: Option<Point2>) -> OpParams {
 #[test]
 fn a_closed_chamfer_enters_and_leaves_at_the_picked_seam() {
     let seam = Point2::new(0.0, 20.0);
-    for (start, exit) in [(Some(seam), Some(seam)), (Some(seam), None), (None, Some(seam))] {
+    for (start, exit) in [
+        (Some(seam), Some(seam)),
+        (Some(seam), None),
+        (None, Some(seam)),
+    ] {
         check_closed_seam(start, exit);
     }
 }
@@ -48,7 +52,10 @@ fn check_closed_seam(start: Option<Point2>, exit: Option<Point2>) {
         .last()
         .expect("the path cuts a circuit");
     assert!(at_seam(exit), "the final feed meets the pick: {exit:?}");
-    assert!(posting::verification_gate(&w).is_empty(), "the picked chamfer passes the post gate");
+    assert!(
+        posting::verification_gate(&w).is_empty(),
+        "the picked chamfer passes the post gate"
+    );
 }
 
 #[test]
@@ -61,7 +68,10 @@ fn a_closed_chamfer_refuses_two_seams_on_one_loop() {
     );
     op.tool = CONE.into();
     let why = run(&w, &op).expect_err("one complete circuit ends where it starts");
-    assert!(why.contains("exit point") && why.contains("chamfer loop is closed"), "{why}");
+    assert!(
+        why.contains("exit point") && why.contains("chamfer loop is closed"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -73,8 +83,12 @@ fn an_open_chamfer_refuses_a_pick_by_name() {
         AreaControls::default(),
     );
     op.tool = CONE.into();
-    let why = run(&w, &op).expect_err("open-edge picks are outside this closed-loop implementation");
-    assert!(why.contains("2D Chamfer") && why.contains("open edge run"), "{why}");
+    let why =
+        run(&w, &op).expect_err("open-edge picks are outside this closed-loop implementation");
+    assert!(
+        why.contains("2D Chamfer") && why.contains("open edge run"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -90,8 +104,15 @@ fn generation_refuses_a_raw_tilted_chamfer_with_a_pick() {
         b_deg: 10.0,
         origin: [0.0; 3],
     });
-    let mut op = op(SrcRef::Entity("part".into()), params, AreaControls::default());
+    let mut op = op(
+        SrcRef::Entity("part".into()),
+        params,
+        AreaControls::default(),
+    );
     op.tool = CONE.into();
     let why = run(&w, &op).expect_err("raw operations use the same picked tilt limit");
-    assert!(why.contains("start point") && why.contains("tilted (3+2) 2D Chamfer"), "{why}");
+    assert!(
+        why.contains("start point") && why.contains("tilted (3+2) 2D Chamfer"),
+        "{why}"
+    );
 }

@@ -31,10 +31,28 @@ fn svg_plate_with_hole_contour_posts_golden_fanuc_program() {
 
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
-    run(&world, &mut history, AddTool::new(&world, TOOL, tool), "add tool");
-    let shape = StockShape::Box { dx: 100.0, dy: 80.0, dz: 10.0 };
-    run(&world, &mut history, SetStock::new(&world, shape, Location::default()), "set stock");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
+    run(
+        &world,
+        &mut history,
+        AddTool::new(&world, TOOL, tool),
+        "add tool",
+    );
+    let shape = StockShape::Box {
+        dx: 100.0,
+        dy: 80.0,
+        dz: 10.0,
+    };
+    run(
+        &world,
+        &mut history,
+        SetStock::new(&world, shape, Location::default()),
+        "set stock",
+    );
     run(
         &world,
         &mut history,
@@ -47,8 +65,17 @@ fn svg_plate_with_hole_contour_posts_golden_fanuc_program() {
     let (_, sk) = sketch::find(&world, "plate_with_hole").expect("plate_with_hole sketch");
     let chains: Vec<_> = sk.data.chains().all().collect();
     let closed = chains.iter().filter(|c| c.is_closed()).count();
-    assert_eq!((closed, chains.len()), (2, 2), "the plate imports as 2 closed chains");
-    let (mut lo_x, mut lo_y, mut hi_x, mut hi_y) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    assert_eq!(
+        (closed, chains.len()),
+        (2, 2),
+        "the plate imports as 2 closed chains"
+    );
+    let (mut lo_x, mut lo_y, mut hi_x, mut hi_y) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
     for c in &chains {
         let (lo, hi) = c.bounds().expect("chain bounds");
         lo_x = lo_x.min(lo.x);
@@ -57,7 +84,10 @@ fn svg_plate_with_hole_contour_posts_golden_fanuc_program() {
         hi_y = hi_y.max(hi.y);
     }
     for (got, want) in [(lo_x, 0.0), (lo_y, 0.0), (hi_x, 100.0), (hi_y, 80.0)] {
-        assert!((got - want).abs() < 1e-6, "plate bounds {lo_x},{lo_y} .. {hi_x},{hi_y}");
+        assert!(
+            (got - want).abs() < 1e-6,
+            "plate bounds {lo_x},{lo_y} .. {hi_x},{hi_y}"
+        );
     }
 
     run(
@@ -72,7 +102,12 @@ fn svg_plate_with_hole_contour_posts_golden_fanuc_program() {
         ),
         "create contour",
     );
-    run(&world, &mut history, GenerateOperation::new(&world, "SvgContour"), "generate contour");
+    run(
+        &world,
+        &mut history,
+        GenerateOperation::new(&world, "SvgContour"),
+        "generate contour",
+    );
 
     let nc_path = dir.0.join("plate_with_hole.nc");
     let posted = posting::post_setup(&world, &nc_path).expect("post with the default (Fanuc) post");

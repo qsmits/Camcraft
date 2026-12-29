@@ -97,8 +97,15 @@ pub enum MeshRefusal {
     FaceCapped { face: usize, sag: f64, tol: f64 },
     /// The display planner capped `face` at `sag`, and the constrained
     /// mesher that was to replace its plan failed (`why`, #3511).
-    #[error("machining mesh: face {face} capped at {sag:.3e} mm sag, tolerance {tol:e} mm, and the constrained mesher failed: {why}")]
-    FallbackFailed { face: usize, sag: f64, tol: f64, why: String },
+    #[error(
+        "machining mesh: face {face} capped at {sag:.3e} mm sag, tolerance {tol:e} mm, and the constrained mesher failed: {why}"
+    )]
+    FallbackFailed {
+        face: usize,
+        sag: f64,
+        tol: f64,
+        why: String,
+    },
     /// An edge's sampling stopped with its chords off the curve.
     #[error("machining mesh: edge {edge} capped at {sag:.3e} mm sag, tolerance {tol:e} mm")]
     EdgeCapped { edge: usize, sag: f64, tol: f64 },
@@ -172,7 +179,9 @@ fn a_finer_plan_can_help(stats: &PlanStats, chord: f64) -> bool {
         && stats.lenient.is_empty()
         && stats.unsampled_edges.is_empty()
         && (faces.clone().next().is_some() || edges.clone().next().is_some())
-        && faces.clone().all(|o| o.unmeasured == 0 && o.sag - chord <= chord)
+        && faces
+            .clone()
+            .all(|o| o.unmeasured == 0 && o.sag - chord <= chord)
         && edges.clone().all(|c| c.sag - chord <= chord)
 }
 
@@ -180,9 +189,19 @@ fn a_finer_plan_can_help(stats: &PlanStats, chord: f64) -> bool {
 /// handed back, not refused (the partial mesh of `machining_mesh_open`).
 /// `asked`: the tolerance asked for, when the plan was made finer than it
 /// ([`judge_stats_within`]).
-fn judge(stats: &PlanStats, keep_left_out: bool, asked: Option<f64>) -> Result<(Vec<String>, Vec<LeftOut>), MeshRefusal> {
-    let left_out: Vec<LeftOut> =
-        stats.unmeshed.iter().map(|r| LeftOut { face: r.face, reason: r.reason.clone() }).collect();
+fn judge(
+    stats: &PlanStats,
+    keep_left_out: bool,
+    asked: Option<f64>,
+) -> Result<(Vec<String>, Vec<LeftOut>), MeshRefusal> {
+    let left_out: Vec<LeftOut> = stats
+        .unmeshed
+        .iter()
+        .map(|r| LeftOut {
+            face: r.face,
+            reason: r.reason.clone(),
+        })
+        .collect();
     if let (false, Some(r)) = (keep_left_out, left_out.first()) {
         return Err(MeshRefusal::FaceLeftOut {
             face: r.face,
@@ -212,7 +231,11 @@ fn judge(stats: &PlanStats, keep_left_out: bool, asked: Option<f64>) -> Result<(
             tol: asked.unwrap_or(o.tol),
         });
     }
-    if let Some(c) = stats.edges_capped.iter().find(|c| !(c.within || asked.is_some_and(|a| c.sag <= a))) {
+    if let Some(c) = stats
+        .edges_capped
+        .iter()
+        .find(|c| !(c.within || asked.is_some_and(|a| c.sag <= a)))
+    {
         return Err(MeshRefusal::EdgeCapped {
             edge: c.edge,
             sag: c.sag,
@@ -277,10 +300,20 @@ pub fn machining_mesh(
     let t_facets = std::time::Instant::now();
     let (mesh, _) = evaluate(&planned.plan, record.faces.len(), false)?;
     // #4200: the evaluator's time, logging only.
-    tracing::debug!(stage = "facets", ms = t_facets.elapsed().as_millis() as u64, "evaluated, triangles={}", mesh.triangles.len());
+    tracing::debug!(
+        stage = "facets",
+        ms = t_facets.elapsed().as_millis() as u64,
+        "evaluated, triangles={}",
+        mesh.triangles.len()
+    );
     let t_weld = std::time::Instant::now();
     let (positions, triangles, tri_face) = weld(&mesh);
-    tracing::debug!(stage = "weld", ms = t_weld.elapsed().as_millis() as u64, "welded, positions={}", positions.len());
+    tracing::debug!(
+        stage = "weld",
+        ms = t_weld.elapsed().as_millis() as u64,
+        "welded, positions={}",
+        positions.len()
+    );
     let (open, over, turned) = sides(&triangles);
     if open > 0 || over > 0 || turned > 0 {
         return Err(MeshRefusal::NotWatertight { open, over, turned });
@@ -291,7 +324,10 @@ pub fn machining_mesh(
     // An inward solid of one shell is turned outward here, or the reader
     // turned it (#6304). The caller says the turn from `turned_outward`
     // (#917). A void solid, zero or NaN stays a refusal (`turn_outward`).
-    let turned_outward = turn_outward(&mut triangles, volume).map(|v| volume = v).is_some() || solid.turned_outward;
+    let turned_outward = turn_outward(&mut triangles, volume)
+        .map(|v| volume = v)
+        .is_some()
+        || solid.turned_outward;
     if !(volume.is_finite() && volume > 0.0) {
         return Err(MeshRefusal::Volume(volume));
     }
@@ -351,14 +387,22 @@ pub(crate) fn planned(
         }
         let tol = MeshTolerance::chord(chord);
         let t_plan = std::time::Instant::now();
-        let display = catch_unwind(AssertUnwindSafe(|| solidcore_tess::plan(record, &tol, size)))
-            .map_err(|_| MeshRefusal::Planner("the planner panicked".into()))?
-            .map_err(|e| MeshRefusal::Planner(e.to_string()))?;
+        let display = catch_unwind(AssertUnwindSafe(|| {
+            solidcore_tess::plan(record, &tol, size)
+        }))
+        .map_err(|_| MeshRefusal::Planner("the planner panicked".into()))?
+        .map_err(|e| MeshRefusal::Planner(e.to_string()))?;
         // A face the display planner capped: the constrained mesher plans the body again
         // (#3444); all acceptance checks still apply.
-        let (mut plan, stats, replaced) = crate::mesh_fallback::display_or_constrained(record, display, chord, size, stop)?;
+        let (mut plan, stats, replaced) =
+            crate::mesh_fallback::display_or_constrained(record, display, chord, size, stop)?;
         // #4200: where the mesh time goes; logging only.
-        tracing::debug!(stage = "mesh_plan", ms = t_plan.elapsed().as_millis() as u64, "chord {chord:e} mm: plan made, faces={}", plan.faces.len());
+        tracing::debug!(
+            stage = "mesh_plan",
+            ms = t_plan.elapsed().as_millis() as u64,
+            "chord {chord:e} mm: plan made, faces={}",
+            plan.faces.len()
+        );
         if stop.is_cancelled() {
             return Err(MeshRefusal::TimedOut("planning"));
         }
@@ -374,18 +418,28 @@ pub(crate) fn planned(
         {
             let finer = (chord * PLAN_MARGIN).max(size * MIN_TOL_FRACTION);
             if chord == tol_mm && finer < chord && a_finer_plan_can_help(&stats, chord) {
-                tracing::debug!(stage = "mesh_plan", "chord {chord:e} mm: a face or an edge lies over its plan tolerance, one finer plan at {finer:e} mm");
+                tracing::debug!(
+                    stage = "mesh_plan",
+                    "chord {chord:e} mm: a face or an edge lies over its plan tolerance, one finer plan at {finer:e} mm"
+                );
                 chord = finer;
                 continue;
             }
         }
-        let (mut notes, left_out) = judge(&stats, keep_left_out, (chord < tol_mm).then_some(tol_mm))?;
+        let (mut notes, left_out) =
+            judge(&stats, keep_left_out, (chord < tol_mm).then_some(tol_mm))?;
         notes.extend(replaced);
         // A runaway strip is divided over its boundary nodes (#2844); the
         // measure below judges the plan as it then stands.
-        notes.extend(crate::mesh_redivide::redivide(&mut plan, record, tol_mm, stop));
+        notes.extend(crate::mesh_redivide::redivide(
+            &mut plan, record, tol_mm, stop,
+        ));
         let planned_tris: usize = plan.faces.iter().map(|f| f.triangles.len()).sum();
-        tracing::debug!(stage = "mesh_plan", ms = t_judge.elapsed().as_millis() as u64, "judged and redivided, triangles={planned_tris}");
+        tracing::debug!(
+            stage = "mesh_plan",
+            ms = t_judge.elapsed().as_millis() as u64,
+            "judged and redivided, triangles={planned_tris}"
+        );
         if planned_tris > MAX_MACHINING_TRIANGLES {
             return Err(MeshRefusal::TooLarge(planned_tris));
         }
@@ -414,7 +468,13 @@ pub(crate) fn planned(
             Unmeasured::Cancelled => MeshRefusal::TimedOut("measuring"),
             other => MeshRefusal::Unmeasured(other),
         })?;
-        tracing::debug!(stage = "mesh_deviation", ms = t_dev.elapsed().as_millis() as u64, "measured, samples={} largest={:e}", deviation.samples, deviation.largest());
+        tracing::debug!(
+            stage = "mesh_deviation",
+            ms = t_dev.elapsed().as_millis() as u64,
+            "measured, samples={} largest={:e}",
+            deviation.samples,
+            deviation.largest()
+        );
         // A NaN deviation is refused too.
         // The judged figure adds the snap's largest move (sqrt(3) windows,
         // one in each axis): the weld after this check may move a vertex
@@ -440,7 +500,12 @@ pub(crate) fn planned(
                 "replanned at {chord:e} mm chord to meet the requested {tol_mm:e} mm measured tolerance"
             ));
         }
-        return Ok(Planned { plan, deviation, notes, left_out });
+        return Ok(Planned {
+            plan,
+            deviation,
+            notes,
+            left_out,
+        });
     }
 }
 
@@ -466,8 +531,13 @@ pub(crate) fn evaluate(
 ) -> Result<(solidcore_tess::Mesh, Vec<LeftOut>), MeshRefusal> {
     let (mesh, refused) = catch_unwind(AssertUnwindSafe(|| plan.evaluate()))
         .map_err(|_| MeshRefusal::Planner("the evaluator panicked".into()))?;
-    let mut left_out: Vec<LeftOut> =
-        refused.iter().map(|r| LeftOut { face: r.face, reason: r.reason.clone() }).collect();
+    let mut left_out: Vec<LeftOut> = refused
+        .iter()
+        .map(|r| LeftOut {
+            face: r.face,
+            reason: r.reason.clone(),
+        })
+        .collect();
     let mut has = vec![false; faces];
     for f in &mesh.tri_face {
         if let Some(h) = has.get_mut(*f as usize) {
@@ -476,11 +546,17 @@ pub(crate) fn evaluate(
     }
     for (face, _) in has.iter().enumerate().filter(|(_, h)| !**h) {
         if !left_out.iter().any(|l| l.face == face) {
-            left_out.push(LeftOut { face, reason: "no triangles in the evaluated mesh".into() });
+            left_out.push(LeftOut {
+                face,
+                reason: "no triangles in the evaluated mesh".into(),
+            });
         }
     }
     if let (false, Some(r)) = (keep_left_out, left_out.first()) {
-        return Err(MeshRefusal::FaceLeftOut { face: r.face, reason: r.reason.clone() });
+        return Err(MeshRefusal::FaceLeftOut {
+            face: r.face,
+            reason: r.reason.clone(),
+        });
     }
     left_out.sort_by_key(|l| l.face);
     Ok((mesh, left_out))

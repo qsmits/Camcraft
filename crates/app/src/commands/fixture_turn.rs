@@ -42,10 +42,14 @@ impl TurnFixture {
     /// rule (+ is counter-clockwise looking down the axis).
     pub fn new(world: &World, name: &str, axis: usize, degrees: f64) -> Result<Self, CommandError> {
         if axis > 2 {
-            return Err(CommandError::Needs("turn the fixture about X, Y or Z".into()));
+            return Err(CommandError::Needs(
+                "turn the fixture about X, Y or Z".into(),
+            ));
         }
         if !degrees.is_finite() {
-            return Err(CommandError::Needs("the turn angle must be a number of degrees".into()));
+            return Err(CommandError::Needs(
+                "the turn angle must be a number of degrees".into(),
+            ));
         }
         let entity = super::fixture::require_writable(world, name)?;
         let prev = model::transform_of(world, &entity).unwrap_or_default();
@@ -60,13 +64,18 @@ impl TurnFixture {
         let write = MoveFixture::locating(world, name, next)?;
         // The move's own checks: the turned steel against the parts and
         // the stock, and each carried rider where it lands.
-        let mut warnings: Vec<String> = crate::fixture_clash::after_fixture_move(world, name, next).into_iter().collect();
+        let mut warnings: Vec<String> = crate::fixture_clash::after_fixture_move(world, name, next)
+            .into_iter()
+            .collect();
         warnings.extend(write.rider_warnings(world));
         let held = crate::fixture_clash::held_by(world, name, prev);
         if !held.is_empty() {
             warnings.push(held_message(name, &held));
         }
-        Ok(TurnFixture { write, warning: crate::fixture_clash::join(warnings) })
+        Ok(TurnFixture {
+            write,
+            warning: crate::fixture_clash::join(warnings),
+        })
     }
 
     /// The interpenetration and held-body warnings, if any.
@@ -89,7 +98,11 @@ impl Command for TurnFixture {
 /// The by-name line for the bodies a turned fixture held.
 #[must_use]
 pub fn held_message(fixture: &str, held: &[String]) -> String {
-    let names = held.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
+    let names = held
+        .iter()
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
     format!("{names} did not turn with the fixture '{fixture}' - locate them on it again")
 }
 
@@ -111,9 +124,16 @@ pub fn settle_rot(prev: [f64; 4], next: [f64; 4]) -> [f64; 4] {
         return prev;
     }
     let exact = [0.0, 0.5, std::f64::consts::FRAC_1_SQRT_2, 1.0];
-    let snap = |v: f64| exact.iter().find(|e| (v.abs() - **e).abs() < SNAP).map(|e| e.copysign(v));
+    let snap = |v: f64| {
+        exact
+            .iter()
+            .find(|e| (v.abs() - **e).abs() < SNAP)
+            .map(|e| e.copysign(v))
+    };
     let mut q = next;
-    if let (Some(a), Some(b), Some(c), Some(d)) = (snap(next[0]), snap(next[1]), snap(next[2]), snap(next[3])) {
+    if let (Some(a), Some(b), Some(c), Some(d)) =
+        (snap(next[0]), snap(next[1]), snap(next[2]), snap(next[3]))
+    {
         q = [a, b, c, d];
     }
     if q[3] < 0.0 {

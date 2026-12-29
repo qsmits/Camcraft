@@ -53,7 +53,8 @@ pub fn iso_limits(basic_major_mm: f64, pitch_mm: f64, side: ThreadSide) -> Threa
     match side {
         ThreadSide::External => {
             let es_mm = (15.0 + 11.0 * pitch_mm) / 1000.0;
-            let td_mm = (180.0 * pitch_mm.powf(2.0 / 3.0) - 3.15 / pitch_mm.sqrt()).max(0.0) / 1000.0;
+            let td_mm =
+                (180.0 * pitch_mm.powf(2.0 / 3.0) - 3.15 / pitch_mm.sqrt()).max(0.0) / 1000.0;
             let major_max = basic_major_mm - es_mm;
             let major_min = (major_max - td_mm).max(0.0);
             let pitch_max = basic_pitch - es_mm;
@@ -110,9 +111,8 @@ pub fn unified_limits(
         ThreadSeries::Unef => 9.0 * p_in,
         _ => basic_major_in,
     };
-    let td2_2a = 0.0015 * basic_major_in.cbrt()
-        + 0.0015 * le_in.sqrt()
-        + 0.015 * (p_in * p_in).cbrt();
+    let td2_2a =
+        0.0015 * basic_major_in.cbrt() + 0.0015 * le_in.sqrt() + 0.015 * (p_in * p_in).cbrt();
     let basic_pitch_in = basic_major_in - 0.75 * h_in;
 
     let to_mm = |v_in: f64| v_in * MM_PER_INCH;

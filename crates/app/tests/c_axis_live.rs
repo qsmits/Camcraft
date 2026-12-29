@@ -22,7 +22,7 @@ mod common;
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::cl::{stamp_c, Move, MoveKind, Toolpath};
+use camcraft_app::cl::{Move, MoveKind, Toolpath, stamp_c};
 use camcraft_app::commands::{AddTool, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{AxisLimits, Coolant, LiveToolCodes, Machine};
@@ -51,11 +51,26 @@ fn mill_turn(live: Option<LiveToolCodes>) -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         spindle_max: Some(6000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         axes: vec![
-            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Z".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
             // A stated C rate (deg/min, the shipped millturn.mch's
             // figures): the post caps every C-turning G01 by it (#966).
             AxisLimits {
@@ -85,7 +100,14 @@ fn unrated(live: Option<LiveToolCodes>) -> Machine {
 
 /// The turned bar standing on the spindle: wall r6, shoulder, neck r5.
 fn bar() -> Vec<Triangle> {
-    const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+    const MERIDIAN: [(f64, f64); 6] = [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, -2.0),
+        (5.0, 2.0),
+        (5.0, 16.0),
+        (0.0, 16.0),
+    ];
     let pt = |rho: f64, s: f64, j: usize| {
         let th = TAU * j as f64 / 16.0;
         Point3::new(rho * th.cos(), rho * th.sin(), s)
@@ -112,12 +134,31 @@ fn bar() -> Vec<Triangle> {
 fn world() -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 14.0, dy: 14.0, dz: 34.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 14.0,
+            dy: 14.0,
+            dz: 34.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
-    let cmd = LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn(Some(codes()))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(bar())),
+    );
+    let cmd = LoadMachine::new(
+        &world,
+        "millturn.mch".into(),
+        Some(mill_turn(Some(codes()))),
+    );
     h.execute(&world, cmd.expect("machine"));
     world
 }
@@ -159,7 +200,14 @@ fn contour() -> Operation {
 
 /// The stream a path posts as, with the context the lathe post reads.
 fn stream(path: &Toolpath) -> String {
-    let d = post::Dump { op_name: "C wrap", tool_number: 1, tool_name: "BN-0600", tool_diameter: 6.0, rpm: 3000.0, ..Default::default() };
+    let d = post::Dump {
+        op_name: "C wrap",
+        tool_number: 1,
+        tool_name: "BN-0600",
+        tool_diameter: 6.0,
+        rpm: 3000.0,
+        ..Default::default()
+    };
     cnc::serialize(&post::dump(path, &d))
 }
 
@@ -175,9 +223,13 @@ fn on_station(m: &Move) -> bool {
 #[test]
 fn a_rotary_contour_on_the_spindle_states_c_on_every_move_and_posts() {
     let w = world();
-    let (path, _warns) = operation::generate(&w, &contour(), "C wrap").expect("the spindle's C holds the standing bar");
+    let (path, _warns) = operation::generate(&w, &contour(), "C wrap")
+        .expect("the spindle's C holds the standing bar");
     assert!(!path.moves.is_empty());
-    assert!(path.moves.iter().all(on_station), "every move turns its tip onto the station");
+    assert!(
+        path.moves.iter().all(on_station),
+        "every move turns its tip onto the station"
+    );
     // Continuous: no move swings C more than the split law allows a
     // chord at these radii (a jump would be a whole-turn unwrap slip).
     let worst = path
@@ -186,39 +238,70 @@ fn a_rotary_contour_on_the_spindle_states_c_on_every_move_and_posts() {
         .filter_map(|w| Some((w[1].rotary? - w[0].rotary?).abs()))
         .fold(0.0, f64::max);
     assert!(worst < 90.0, "C steps stay continuous, worst {worst}");
-    let out = engine::run(LATHE_CPS, &post::machine::mirror(&mill_turn(Some(codes()))), &stream(&path)).expect("runs");
-    assert!(out.warnings.is_empty(), "the lathe post voices the C section: {:?}", out.warnings);
+    let out = engine::run(
+        LATHE_CPS,
+        &post::machine::mirror(&mill_turn(Some(codes()))),
+        &stream(&path),
+    )
+    .expect("runs");
+    assert!(
+        out.warnings.is_empty(),
+        "the lathe post voices the C section: {:?}",
+        out.warnings
+    );
     for word in ["G98", "M1001", "M1003 S3000", "M1004", "M1002", "G99"] {
         assert!(out.program.contains(word), "{word} in the program");
     }
-    assert!(out.program.lines().any(|l| l.starts_with("G01 X") && l.contains(" C")), "X Z C blocks");
-    assert!(!out.program.contains("M03"), "no turning spindle in a C section");
+    assert!(
+        out.program
+            .lines()
+            .any(|l| l.starts_with("G01 X") && l.contains(" C")),
+        "X Z C blocks"
+    );
+    assert!(
+        !out.program.contains("M03"),
+        "no turning spindle in a C section"
+    );
 }
 
 /// Every X Z C G01 holds X/Z to `feed` and C to `c_rate` (deg/min),
 /// read back from its words and F the way the control drives them.
 fn assert_feeds_within(program: &str, feed: f64, c_rate: f64) {
-    let word = |l: &str, k: char| l.split(' ').find_map(|w| w.strip_prefix(k).and_then(|v| v.parse::<f64>().ok()));
+    let word = |l: &str, k: char| {
+        l.split(' ')
+            .find_map(|w| w.strip_prefix(k).and_then(|v| v.parse::<f64>().ok()))
+    };
     let mut at: Option<(f64, f64, f64)> = None;
     let mut turned = 0;
     for l in program.lines() {
         let (x, z, c) = (word(l, 'X'), word(l, 'Z'), word(l, 'C'));
         if l.starts_with("G01")
-            && let (Some(x), Some(z), Some(c), Some(f), Some((r0, z0, c0))) = (x, z, c, word(l, 'F'), at)
+            && let (Some(x), Some(z), Some(c), Some(f), Some((r0, z0, c0))) =
+                (x, z, c, word(l, 'F'), at)
         {
             let (dr, dz, dc) = (x / 2.0 - r0, z - z0, c - c0);
             let lcmd = (dr * dr + dz * dz + dc * dc).sqrt();
             if lcmd > 1e-9 {
                 let lin = (dr * dr + dz * dz).sqrt();
                 // One decimal of F and three of each word: a hair of slack.
-                assert!(f * lin / lcmd <= feed * 1.001 + 0.1, "linear rate past {feed}: {l}");
-                assert!(f * dc.abs() / lcmd <= c_rate * 1.001 + 0.1, "C rate past {c_rate}: {l}");
+                assert!(
+                    f * lin / lcmd <= feed * 1.001 + 0.1,
+                    "linear rate past {feed}: {l}"
+                );
+                assert!(
+                    f * dc.abs() / lcmd <= c_rate * 1.001 + 0.1,
+                    "C rate past {c_rate}: {l}"
+                );
                 turned += usize::from(dc.abs() > 1e-9);
             }
         }
         let prev = at.unwrap_or((0.0, 0.0, 0.0));
         if x.is_some() || z.is_some() || c.is_some() {
-            at = Some((x.map_or(prev.0, |x| x / 2.0), z.unwrap_or(prev.1), c.unwrap_or(prev.2)));
+            at = Some((
+                x.map_or(prev.0, |x| x / 2.0),
+                z.unwrap_or(prev.1),
+                c.unwrap_or(prev.2),
+            ));
         }
     }
     assert!(turned > 0, "the program carries C-turning blocks to judge");
@@ -231,13 +314,31 @@ fn assert_feeds_within(program: &str, feed: f64, c_rate: f64) {
 #[test]
 fn a_c_turning_rapid_without_a_stated_c_rate_is_refused_by_name() {
     let w = world();
-    let (path, _warns) = operation::generate(&w, &contour(), "C wrap").expect("generates; posting is what refuses");
-    let rapids_turn = path.moves.windows(2).any(|p| p[1].kind == MoveKind::Rapid && p[0].rotary != p[1].rotary);
+    let (path, _warns) =
+        operation::generate(&w, &contour(), "C wrap").expect("generates; posting is what refuses");
+    let rapids_turn = path
+        .moves
+        .windows(2)
+        .any(|p| p[1].kind == MoveKind::Rapid && p[0].rotary != p[1].rotary);
     assert!(rapids_turn, "the contour links by C-turning rapids");
-    let bare = engine::run(LATHE_CPS, &post::machine::mirror(&unrated(Some(codes()))), &stream(&path)).expect("runs");
+    let bare = engine::run(
+        LATHE_CPS,
+        &post::machine::mirror(&unrated(Some(codes()))),
+        &stream(&path),
+    )
+    .expect("runs");
     let named = "a C-axis rapid that turns C, but the machine file states no C rate";
-    assert!(bare.warnings.iter().any(|w| w.contains(named)), "refused by name: {:?}", bare.warnings);
-    let rated = engine::run(LATHE_CPS, &post::machine::mirror(&mill_turn(Some(codes()))), &stream(&path)).expect("runs");
+    assert!(
+        bare.warnings.iter().any(|w| w.contains(named)),
+        "refused by name: {:?}",
+        bare.warnings
+    );
+    let rated = engine::run(
+        LATHE_CPS,
+        &post::machine::mirror(&mill_turn(Some(codes()))),
+        &stream(&path),
+    )
+    .expect("runs");
     assert!(rated.warnings.is_empty(), "{:?}", rated.warnings);
     assert_feeds_within(&rated.program, 4000.0, C_RATE);
 }
@@ -252,11 +353,20 @@ fn helix() -> Toolpath {
     let radial = |p: Point3| [p.x / 10.0, p.y / 10.0, 0.0];
     let start = Point3::new(20.0, 0.0, 0.0);
     let mut moves = vec![
-        Move::new(MoveKind::Rapid, start, Point3::new(12.0, 0.0, 0.0), None).with_axis([1.0, 0.0, 0.0]),
-        Move::new(MoveKind::Feed, Point3::new(12.0, 0.0, 0.0), at(0), Some(200.0)).with_axis([1.0, 0.0, 0.0]),
+        Move::new(MoveKind::Rapid, start, Point3::new(12.0, 0.0, 0.0), None)
+            .with_axis([1.0, 0.0, 0.0]),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(12.0, 0.0, 0.0),
+            at(0),
+            Some(200.0),
+        )
+        .with_axis([1.0, 0.0, 0.0]),
     ];
     for k in 0..18 {
-        moves.push(Move::new(MoveKind::Feed, at(k), at(k + 1), Some(400.0)).with_axis(radial(at(k + 1))));
+        moves.push(
+            Move::new(MoveKind::Feed, at(k), at(k + 1), Some(400.0)).with_axis(radial(at(k + 1))),
+        );
     }
     let end = at(18);
     let out = Point3::new(end.x * 2.0, end.y * 2.0, end.z);
@@ -268,8 +378,16 @@ fn helix() -> Toolpath {
 fn the_wrapped_helix_posts_to_its_golden() {
     let path = stamp_c(&helix(), [0.0, 0.0], 0.01).expect("the helix stamps");
     let last = path.moves.last().and_then(|m| m.rotary);
-    assert!(last.is_some_and(|c| (c + 540.0).abs() < 1e-6), "one and a half turns read -540: {last:?}");
-    let out = engine::run(LATHE_CPS, &post::machine::mirror(&mill_turn(Some(codes()))), &stream(&path)).expect("runs");
+    assert!(
+        last.is_some_and(|c| (c + 540.0).abs() < 1e-6),
+        "one and a half turns read -540: {last:?}"
+    );
+    let out = engine::run(
+        LATHE_CPS,
+        &post::machine::mirror(&mill_turn(Some(codes()))),
+        &stream(&path),
+    )
+    .expect("runs");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     common::write_golden("nc/fanuc-lathe/c_axis_helix.nc", &out.program);
 }
@@ -279,25 +397,51 @@ fn every_post_without_c_or_without_the_machines_words_refuses_by_name() {
     let path = stamp_c(&helix(), [0.0, 0.0], 0.01).expect("the helix stamps");
     let text = stream(&path);
     // A mill post: the engine refuses the section for want of liveTooling.
-    let mill = engine::run(MILL_CPS, &post::machine::mirror(&mill_turn(Some(codes()))), &text).expect("runs");
-    assert!(mill.warnings.iter().any(|w| w.contains("liveTooling")), "{:?}", mill.warnings);
+    let mill = engine::run(
+        MILL_CPS,
+        &post::machine::mirror(&mill_turn(Some(codes()))),
+        &text,
+    )
+    .expect("runs");
+    assert!(
+        mill.warnings.iter().any(|w| w.contains("liveTooling")),
+        "{:?}",
+        mill.warnings
+    );
     // The lathe post on a machine that states no live-tool words.
-    let bare = engine::run(LATHE_CPS, &post::machine::mirror(&mill_turn(None)), &text).expect("runs");
-    assert!(bare.warnings.iter().any(|w| w.contains("live_tool words")), "{:?}", bare.warnings);
+    let bare =
+        engine::run(LATHE_CPS, &post::machine::mirror(&mill_turn(None)), &text).expect("runs");
+    assert!(
+        bare.warnings.iter().any(|w| w.contains("live_tool words")),
+        "{:?}",
+        bare.warnings
+    );
     // A C that does not turn the tip onto the station: refused, never projected.
     let mut bad = path.clone();
     if let Some(m) = bad.moves.get_mut(5) {
         m.rotary = m.rotary.map(|c| c + 10.0);
     }
-    let out = engine::run(LATHE_CPS, &post::machine::mirror(&mill_turn(Some(codes()))), &stream(&bad)).expect("runs");
-    assert!(out.warnings.iter().any(|w| w.contains("live-tool station")), "{:?}", out.warnings);
+    let out = engine::run(
+        LATHE_CPS,
+        &post::machine::mirror(&mill_turn(Some(codes()))),
+        &stream(&bad),
+    )
+    .expect("runs");
+    assert!(
+        out.warnings.iter().any(|w| w.contains("live-tool station")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 #[test]
 fn the_c_word_rides_the_stream_and_parses_back() {
     let path = stamp_c(&helix(), [0.0, 0.0], 0.01).expect("the helix stamps");
     let recs = cnc::parse(&stream(&path)).expect("parses");
-    assert!(recs.iter().any(|r| matches!(r, cnc::Record::Param { name, .. } if name == "LiveTool")));
+    assert!(
+        recs.iter()
+            .any(|r| matches!(r, cnc::Record::Param { name, .. } if name == "LiveTool"))
+    );
     let cs: Vec<f64> = recs
         .iter()
         .filter_map(|r| match r {
@@ -308,7 +452,12 @@ fn the_c_word_rides_the_stream_and_parses_back() {
     assert_eq!(cs.len(), path.moves.len(), "every move carries its C");
     // A path with no C writes no LiveTool and no letters - byte-shape
     // identical to every stream before #33.
-    let plain = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Some(100.0))]);
+    let plain = Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Some(100.0),
+    )]);
     let t = stream(&plain);
     assert!(!t.contains("LiveTool") && !t.contains(" A 0 B 0 C "), "{t}");
 }

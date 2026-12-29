@@ -46,7 +46,9 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::commands::{
+        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+    };
     use crate::geometry::{Point3, cube};
     use crate::machining2d::Side;
     use crate::operation::{OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
@@ -58,10 +60,30 @@ mod tests {
     fn world() -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
-        let stock = StockShape::Box { dx: 90.0, dy: 90.0, dz: 20.0 };
-        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(
+                    Point3::new(-30.0, -30.0, 0.0),
+                    Point3::new(30.0, 30.0, 20.0),
+                ),
+            ),
+        );
+        let stock = StockShape::Box {
+            dx: 90.0,
+            dy: 90.0,
+            dz: 20.0,
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, stock, Default::default()).expect("stock"),
+        );
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         (world, h)
     }
@@ -80,7 +102,9 @@ mod tests {
         let part = SrcRef::Entity("part".into());
         let at = |before: bool| {
             SKIP_SALT.with(|c| c.set(before));
-            let s = current_stamp(world, TOOL, &part, p, "C", None).expect("digest").0;
+            let s = current_stamp(world, TOOL, &part, p, "C", None)
+                .expect("digest")
+                .0;
             SKIP_SALT.with(|c| c.set(false));
             s
         };
@@ -111,17 +135,36 @@ mod tests {
         if let OpParams::Contour { stepdown, .. } = &mut params {
             *stepdown = 4.0;
         }
-        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params)
+                .expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "C1").expect("generate"),
+        );
         let e = crate::model::find_by_name(&world, "C1").expect("op entity");
         let op = crate::model::operation_of(&world, &e).expect("op");
         let current = op.stamp.expect("stamp").0;
         SKIP_SALT.with(|c| c.set(true));
-        let old = current_stamp(&world, &op.tool, &op.src, &op.params, "C1", op.setup.as_deref()).expect("old").0;
+        let old = current_stamp(
+            &world,
+            &op.tool,
+            &op.src,
+            &op.params,
+            "C1",
+            op.setup.as_deref(),
+        )
+        .expect("old")
+        .0;
         SKIP_SALT.with(|c| c.set(false));
         assert_ne!(current, old);
 
-        let path = std::env::temp_dir().join(format!("camcraft-8596-pre-salt-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-8596-pre-salt-{}.camproj",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&path);
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read");
@@ -134,13 +177,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, "C1").expect("op");
         assert_eq!(status_of(&back, &e), OpStatus::Stale);
-        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("stale must refuse");
+        let err = crate::posting::post_setup_unwritten(&back)
+            .map(|_| ())
+            .expect_err("stale must refuse");
         assert!(err.contains("C1: inputs moved since generation"), "{err}");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
         assert!(src.contains("stamp_8596::write(params, &mut h)"));
     }
 }

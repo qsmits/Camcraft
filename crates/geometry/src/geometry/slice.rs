@@ -23,7 +23,6 @@
 //! reported, never half-used. Tangential slices (grazing an edge or vertex)
 //! error cleanly too; `project` nudges once before propagating.
 
-
 use thiserror::Error;
 
 use crate::geo2d::{COORD_LIMIT, GeoError, Loop, Point2, Region};
@@ -31,8 +30,8 @@ use crate::geometry::{Point3, Triangle};
 
 #[path = "slice_overhead.rs"]
 mod slice_overhead;
-pub use slice_overhead::{material_above, material_overhead, shadow_above};
 pub use super::slice_bodies::{material_above_of, material_overhead_of, slice_of};
+pub use slice_overhead::{material_above, material_overhead, shadow_above};
 
 /// Cap on `project`'s Z samples - a silhouette converges on far fewer.
 pub const MAX_SAMPLES: usize = 64;
@@ -54,7 +53,11 @@ fn profile_projection() -> bool {
     *ENABLED.get_or_init(|| std::env::var_os("CAMCRAFT_PROFILE_PROJECTION").is_some())
 }
 
-fn project_timed(facets: &[Triangle], samples: usize, cacheable: bool) -> Result<Region, SliceError> {
+fn project_timed(
+    facets: &[Triangle],
+    samples: usize,
+    cacheable: bool,
+) -> Result<Region, SliceError> {
     // The clock is read only when profiling is on (#31): std's
     // `Instant::now()` panics on wasm32-unknown-unknown, where the
     // environment variable can never be set, so the browser build never
@@ -64,7 +67,11 @@ fn project_timed(facets: &[Triangle], samples: usize, cacheable: bool) -> Result
     if let Some(started) = started {
         tracing::info!(
             "profile: projection {} facets={} samples={} elapsed={} ms result={}",
-            if cacheable { "cache miss" } else { "uncached large mesh" },
+            if cacheable {
+                "cache miss"
+            } else {
+                "uncached large mesh"
+            },
             facets.len(),
             samples,
             started.elapsed().as_millis(),
@@ -171,7 +178,11 @@ fn slice_with(facets: &[Triangle], z: f64, tolerant: bool) -> Result<Region, Sli
         let mut n = 0usize;
         for (p, q) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
             let (pz, qz) = (snap_z(p.z), snap_z(q.z));
-            let (lo, lo_z, hi, hi_z) = if pz <= qz { (p, pz, q, qz) } else { (q, qz, p, pz) };
+            let (lo, lo_z, hi, hi_z) = if pz <= qz {
+                (p, pz, q, qz)
+            } else {
+                (q, qz, p, pz)
+            };
             if lo_z < z && hi_z >= z {
                 if n == 2 {
                     // Three crossings of one triangle boundary with one
@@ -270,7 +281,9 @@ pub fn project(facets: &[Triangle], samples: usize) -> Result<Region, SliceError
     }
     if let Some(hit) = PROJECT_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        let i = cache.iter().position(|(n, old, _)| *n == samples && old.as_slice() == facets)?;
+        let i = cache
+            .iter()
+            .position(|(n, old, _)| *n == samples && old.as_slice() == facets)?;
         let entry = cache.remove(i);
         let result = entry.2.clone();
         cache.push(entry);
@@ -317,7 +330,10 @@ fn project_uncached(facets: &[Triangle], samples: usize) -> Result<Region, Slice
         return Err(SliceError::Invalid("non-finite Z extent".into()));
     }
     if span <= 0.0 {
-        return Err(SliceError::Flat { min_z: zmin, max_z: zmax });
+        return Err(SliceError::Flat {
+            min_z: zmin,
+            max_z: zmax,
+        });
     }
     let n = samples.clamp(1, MAX_SAMPLES);
     let nudge = span.max(1.0) * 1e-3;

@@ -68,7 +68,14 @@ pub(super) fn reach(r: f64, band: f64, tol: f64) -> f64 {
 /// The height field's upward normal at a column, by central
 /// differences where both neighbours carry surface, one-sided where
 /// only one does, flat where neither does.
-pub(super) fn column_normal(part: &[f64], nx: usize, ny: usize, ix: usize, iy: usize, cell: f64) -> V3 {
+pub(super) fn column_normal(
+    part: &[f64],
+    nx: usize,
+    ny: usize,
+    ix: usize,
+    iy: usize,
+    cell: f64,
+) -> V3 {
     let at = |x: usize, y: usize| part.get(x + y * nx).copied().filter(|v| v.is_finite());
     let here = at(ix, iy).unwrap_or(0.0);
     let slope = |lo: Option<f64>, hi: Option<f64>| match (lo, hi) {
@@ -179,7 +186,12 @@ impl<'a> Access<'a> {
     const MAX_BINS: usize = 256;
 
     pub(super) fn new(facets: &'a [Triangle], r: f64) -> Self {
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for t in facets {
             for v in [t.a, t.b, t.c] {
                 x0 = x0.min(v.x);
@@ -191,8 +203,16 @@ impl<'a> Access<'a> {
         let span = (x1 - x0).max(y1 - y0);
         let bs = r.max(span / Self::MAX_BINS as f64).max(1e-6);
         let ok = x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite();
-        let bx = if ok { (((x1 - x0) / bs) as usize + 1).min(Self::MAX_BINS + 1) } else { 1 };
-        let by = if ok { (((y1 - y0) / bs) as usize + 1).min(Self::MAX_BINS + 1) } else { 1 };
+        let bx = if ok {
+            (((x1 - x0) / bs) as usize + 1).min(Self::MAX_BINS + 1)
+        } else {
+            1
+        };
+        let by = if ok {
+            (((y1 - y0) / bs) as usize + 1).min(Self::MAX_BINS + 1)
+        } else {
+            1
+        };
         let mut a = Access {
             facets,
             bins: vec![Vec::new(); bx * by],
@@ -244,7 +264,11 @@ impl<'a> Access<'a> {
         for j in j0..=j1 {
             for k in i0..=i1 {
                 for &fi in &self.bins[k + j * self.bx] {
-                    if self.facets.get(fi).is_some_and(|t| dist_pt_tri(c, t) < r - slack) {
+                    if self
+                        .facets
+                        .get(fi)
+                        .is_some_and(|t| dist_pt_tri(c, t) < r - slack)
+                    {
                         return false;
                     }
                 }
@@ -263,7 +287,11 @@ impl<'a> Access<'a> {
         for j in j0..=j1 {
             for k in i0..=i1 {
                 for &fi in self.bins.get(k + j * self.bx).into_iter().flatten() {
-                    if self.facets.get(fi).is_some_and(|t| dist_pt_tri(c, t) <= band) {
+                    if self
+                        .facets
+                        .get(fi)
+                        .is_some_and(|t| dist_pt_tri(c, t) <= band)
+                    {
                         return true;
                     }
                 }
@@ -290,7 +318,10 @@ fn top_normal(t: &Triangle, q: Point3) -> Option<V3> {
     if (z - q.z).abs() > 1e-6 {
         return None;
     }
-    let (e0, e1) = ([b.x - a.x, b.y - a.y, b.z - a.z], [c.x - a.x, c.y - a.y, c.z - a.z]);
+    let (e0, e1) = (
+        [b.x - a.x, b.y - a.y, b.z - a.z],
+        [c.x - a.x, c.y - a.y, c.z - a.z],
+    );
     let mut n = [
         e0[1] * e1[2] - e0[2] * e1[1],
         e0[2] * e1[0] - e0[0] * e1[2],

@@ -15,7 +15,10 @@ use crate::egui_app::tool_library_dialog::recipes_speeds::FZ;
 use egui::accesskit::Role;
 
 fn has_text(h: &H, needle: &str) -> bool {
-    library_window(h).query_all_by_label_contains(needle).next().is_some()
+    library_window(h)
+        .query_all_by_label_contains(needle)
+        .next()
+        .is_some()
 }
 
 /// Drag the field at `at` by `dx` px.
@@ -31,13 +34,20 @@ fn drag_by(h: &mut H, at: egui::Pos2, dx: f32) {
 /// The Brass row (8000 rpm, 1200 mm/min) on a 3-flute mill: chip load 0.05 mm.
 fn open_with_limit(h: &mut H, limit: f64) {
     open(h);
-    assert_eq!(draft(h).flutes, Some(3), "the probe's mill has 3 flutes: chip load 1200 / (8000 x 3) = 0.05");
+    assert_eq!(
+        draft(h).flutes,
+        Some(3),
+        "the probe's mill has 3 flutes: chip load 1200 / (8000 x 3) = 0.05"
+    );
     draft(h).max_chip_load = Some(limit);
     h.run_steps(2);
 }
 
 fn brass_fz_field(h: &H) -> egui::Pos2 {
-    library_window(h).get_by_role_and_label(Role::SpinButton, &field_name(FZ)).rect().center()
+    library_window(h)
+        .get_by_role_and_label(Role::SpinButton, &field_name(FZ))
+        .rect()
+        .center()
 }
 
 #[test]
@@ -47,14 +57,28 @@ fn a_chip_load_field_edit_over_the_tools_limit_is_refused_and_the_feed_stays() {
     let at = brass_fz_field(&h);
     drag_by(&mut h, at, 40.0);
     let row = brass(&mut h);
-    assert_eq!((row.rpm, row.feed), (8000.0, 1200.0), "the chip load over the limit is put back: feed {}", row.feed);
-    assert!(has_text(&h, "Refused: Chip load") && has_text(&h, "over the limit") && has_text(&h, "The feed stays"), "the refusal names the chip load and the limit");
+    assert_eq!(
+        (row.rpm, row.feed),
+        (8000.0, 1200.0),
+        "the chip load over the limit is put back: feed {}",
+        row.feed
+    );
+    assert!(
+        has_text(&h, "Refused: Chip load")
+            && has_text(&h, "over the limit")
+            && has_text(&h, "The feed stays"),
+        "the refusal names the chip load and the limit"
+    );
 
     // Control: a chip load under the limit is taken (the field is not dead).
     let at = brass_fz_field(&h);
     drag_by(&mut h, at, -20.0);
     let row = brass(&mut h);
-    assert!(row.feed < 1200.0 && row.feed > 0.0, "a chip load under the limit sets the feed: {}", row.feed);
+    assert!(
+        row.feed < 1200.0 && row.feed > 0.0,
+        "a chip load under the limit sets the feed: {}",
+        row.feed
+    );
     assert_eq!(row.rpm, 8000.0, "a chip load edit keeps the rpm");
 }
 
@@ -71,16 +95,31 @@ fn a_feed_column_edit_over_the_tools_limit_is_refused_and_put_back() {
         .map(|n| n.rect().center())
         .filter(|p| p.y < fz_y)
         .max_by(|a, b| a.y.total_cmp(&b.y));
-    let Some(at) = at else { panic!("the Brass row has a Feed field") };
+    let Some(at) = at else {
+        panic!("the Brass row has a Feed field")
+    };
     drag_by(&mut h, at, 40.0);
-    assert_eq!(brass(&mut h), before, "the Brass row's feed over the limit is put back");
-    assert!(has_text(&h, "Refused: Chip load") && has_text(&h, "over the limit") && has_text(&h, "The feed stays"), "the refusal names the chip load");
+    assert_eq!(
+        brass(&mut h),
+        before,
+        "the Brass row's feed over the limit is put back"
+    );
+    assert!(
+        has_text(&h, "Refused: Chip load")
+            && has_text(&h, "over the limit")
+            && has_text(&h, "The feed stays"),
+        "the refusal names the chip load"
+    );
 
     // Control: with no limit stated the same edit is taken.
     draft(&mut h).max_chip_load = None;
     h.run_steps(2);
     drag_by(&mut h, at, 40.0);
-    assert!(brass(&mut h).feed > 1200.0, "no limit: the feed edit is taken ({})", brass(&mut h).feed);
+    assert!(
+        brass(&mut h).feed > 1200.0,
+        "no limit: the feed edit is taken ({})",
+        brass(&mut h).feed
+    );
 }
 
 #[test]
@@ -110,15 +149,32 @@ fn a_base_feed_edit_over_the_tools_limit_is_refused_and_put_back() {
         n.scroll_to_me();
     }
     h.run_steps(4);
-    let Some(at) = lowest(&h) else { panic!("the Recipes tab has a base {name} field") };
+    let Some(at) = lowest(&h) else {
+        panic!("the Recipes tab has a base {name} field")
+    };
     drag_by(&mut h, at, 40.0);
-    assert_eq!((draft(&mut h).rpm, draft(&mut h).feed), (8000.0, 1200.0), "the base feed over the limit is put back");
-    assert!(has_text(&h, "Refused: Chip load") && has_text(&h, "over the limit") && has_text(&h, "The feed stays"), "the refusal names the chip load");
+    assert_eq!(
+        (draft(&mut h).rpm, draft(&mut h).feed),
+        (8000.0, 1200.0),
+        "the base feed over the limit is put back"
+    );
+    assert!(
+        has_text(&h, "Refused: Chip load")
+            && has_text(&h, "over the limit")
+            && has_text(&h, "The feed stays"),
+        "the refusal names the chip load"
+    );
 
     // Control: with no limit stated the same edit is taken.
     draft(&mut h).max_chip_load = None;
     h.run_steps(2);
-    let Some(at) = lowest(&h) else { panic!("the base {name} field stands") };
+    let Some(at) = lowest(&h) else {
+        panic!("the base {name} field stands")
+    };
     drag_by(&mut h, at, 40.0);
-    assert!(draft(&mut h).feed > 1200.0, "no limit: the base feed edit is taken ({})", draft(&mut h).feed);
+    assert!(
+        draft(&mut h).feed > 1200.0,
+        "no limit: the base feed edit is taken ({})",
+        draft(&mut h).feed
+    );
 }

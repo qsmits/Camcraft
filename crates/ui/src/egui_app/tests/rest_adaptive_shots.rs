@@ -6,14 +6,17 @@
 //! Provenance: our own test over the egui_kittest harness; no HSMWorks
 //! material involved.
 
-use camcraft_app::machining2d::{RestParams, RestSource};
 use crate::egui_app::suites::rest_adaptive_tests::{opened_adaptive, page};
+use camcraft_app::machining2d::{RestParams, RestSource};
 
 #[test]
 #[ignore = "evidence generator: opt-in with CAMCRAFT_2884_SHOTS_OUT"]
 fn render_rest_adaptive_evidence_2884() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_2884_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_2884_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let _ = std::fs::create_dir_all(&out);
     let on = RestParams {
         source: RestSource::PreviousOperations,
@@ -22,9 +25,15 @@ fn render_rest_adaptive_evidence_2884() {
         previous_stock_to_leave: 0.0,
         allowance: 0.0,
     };
-    for (name, state) in [("off", opened_adaptive(None)), ("on", opened_adaptive(Some(on)))] {
+    for (name, state) in [
+        ("off", opened_adaptive(None)),
+        ("on", opened_adaptive(Some(on))),
+    ] {
         let mut h = page(state);
         h.run_steps(3);
-        h.render().expect("render").save(out.join(format!("adaptive_{name}.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("adaptive_{name}.png")))
+            .expect("save image");
     }
 }

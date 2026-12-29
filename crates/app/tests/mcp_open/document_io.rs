@@ -219,18 +219,34 @@ fn an_agent_save_to_another_file_leaves_the_window_dirty_and_over_its_own_file_c
             read_only: false,
             doc_stamp: doc.stamp.clone(),
         };
-        let answer = answer_live_with(&doc.world, &mut doc.history, doc.path.as_deref(), &line, &options);
+        let answer = answer_live_with(
+            &doc.world,
+            &mut doc.history,
+            doc.path.as_deref(),
+            &line,
+            &options,
+        );
         answer.reply.expect("a reply")
     };
     let copy = dir.join("agent-copy.camproj");
     let reply = live(&mut doc, json!({ "path": copy.display().to_string() }));
     assert!(!reply.contains("\"isError\":true"), "{reply}");
     assert!(copy.exists(), "the agent's copy is written");
-    assert_eq!(std::fs::read_to_string(&job).expect("job file"), original, "the window's file is not");
-    assert!(doc.history.is_dirty(), "the window's change is still unsaved");
+    assert_eq!(
+        std::fs::read_to_string(&job).expect("job file"),
+        original,
+        "the window's file is not"
+    );
+    assert!(
+        doc.history.is_dirty(),
+        "the window's change is still unsaved"
+    );
 
     let reply = live(&mut doc, json!({}));
     assert!(!reply.contains("\"isError\":true"), "{reply}");
-    assert!(!doc.history.is_dirty(), "a save over the window's own file is clean");
+    assert!(
+        !doc.history.is_dirty(),
+        "a save over the window's own file is clean"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

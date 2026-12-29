@@ -65,7 +65,13 @@ fn plate_300mm() -> PlateParams {
         offset_y: 12.5,
         thread: "M8".to_owned(),
         thread_diameter: 8.0,
-        dowels: Some(Dowels { pitch_x: 50.0, pitch_y: 50.0, offset_x: 25.0, offset_y: 25.0, diameter: 10.0 }),
+        dowels: Some(Dowels {
+            pitch_x: 50.0,
+            pitch_y: 50.0,
+            offset_x: 25.0,
+            offset_y: 25.0,
+            diameter: 10.0,
+        }),
         counterbore: None,
     }
 }
@@ -84,7 +90,10 @@ fn plate_400mm() -> PlateParams {
         thread: "M12".to_owned(),
         thread_diameter: 12.0,
         dowels: None,
-        counterbore: Some(Counterbore { diameter: 18.0, depth: 12.0 }),
+        counterbore: Some(Counterbore {
+            diameter: 18.0,
+            depth: 12.0,
+        }),
     }
 }
 
@@ -97,16 +106,33 @@ fn plate_770mx() -> PlateParams {
 
 /// Every preset, in list order.
 pub const PRESETS: &[PlatePreset] = &[
-    PlatePreset { label: "12 x 12 in", build: plate_12in },
-    PlatePreset { label: "300 x 300 mm", build: plate_300mm },
-    PlatePreset { label: "400 x 300 mm", build: plate_400mm },
-    PlatePreset { label: "770MX table 28 x 15 in", build: plate_770mx },
+    PlatePreset {
+        label: "12 x 12 in",
+        build: plate_12in,
+    },
+    PlatePreset {
+        label: "300 x 300 mm",
+        build: plate_300mm,
+    },
+    PlatePreset {
+        label: "400 x 300 mm",
+        build: plate_400mm,
+    },
+    PlatePreset {
+        label: "770MX table 28 x 15 in",
+        build: plate_770mx,
+    },
 ];
 
 /// The preset labelled `label` (case and spaces ignored).
 #[must_use]
 pub fn preset(label: &str) -> Option<&'static PlatePreset> {
-    let key = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase()
+    };
     let want = key(label);
     PRESETS.iter().find(|p| key(p.label) == want)
 }

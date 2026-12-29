@@ -19,8 +19,22 @@ use crate::state::{CommandKind, State};
 
 /// The stock round the blocks, `dx` wide and 240 mm long, at the origin.
 fn block(st: &mut State, dx: f64) {
-    let stock = StockShape::Box { dx, dy: 240.0, dz: 10.0 };
-    st.execute_edit(SetStock::new(&st.world, stock, Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() }).unwrap());
+    let stock = StockShape::Box {
+        dx,
+        dy: 240.0,
+        dz: 10.0,
+    };
+    st.execute_edit(
+        SetStock::new(
+            &st.world,
+            stock,
+            Location {
+                pos: Point3::new(0.0, 0.0, -5.0),
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
     st.drain_actions();
 }
 
@@ -40,7 +54,13 @@ fn page(dx: f64, x: f64) -> State {
 
 /// Both blocks make the same move, `n` frames apart. A half turn is about the origin.
 fn both(st: &mut State, half: bool, n: usize) {
-    let to = |y: f64| if half { lay((0.0, -y), 2) } else { lay((12.0, y), 0) };
+    let to = |y: f64| {
+        if half {
+            lay((0.0, -y), 2)
+        } else {
+            lay((12.0, y), 0)
+        }
+    };
     for (name, y) in [("Plate", 0.0), ("B", 80.0)] {
         st.execute_edit(MoveModel::new(&st.world, name, to(y)).unwrap());
         frames(st, n);
@@ -69,7 +89,11 @@ fn a_start_on_the_side_of_the_stock_stays_with_the_stock() {
         }
         frames(&mut st, 1);
         let nc = posted(&mut st);
-        assert!(at(&nc, (123.0, 7.0)) && !note(&st).iter().any(|n| Lost::NOTES.contains(&n.as_str())), "{door}: {nc:?} {:?}", note(&st));
+        assert!(
+            at(&nc, (123.0, 7.0)) && !note(&st).iter().any(|n| Lost::NOTES.contains(&n.as_str())),
+            "{door}: {nc:?} {:?}",
+            note(&st)
+        );
     }
 }
 
@@ -86,14 +110,24 @@ fn a_start_near_the_stock_and_a_block_is_lost() {
     go(&mut st, "Plate", lay((0.0, 0.0), 2));
     frames(&mut st, 1);
     let nc = posted(&mut st);
-    assert!(nc.is_err() && note(&st).iter().any(|n| n == Lost::NOTES[1]), "{nc:?} {:?}", note(&st));
+    assert!(
+        nc.is_err() && note(&st).iter().any(|n| n == Lost::NOTES[1]),
+        "{nc:?} {:?}",
+        note(&st)
+    );
 }
 
 /// Both blocks make one move, and the stock stays: the start stays with the stock,
 /// with a frame between the two moves, without one, and by Undo.
 #[test]
 fn both_blocks_move_and_the_start_stays_with_the_stock() {
-    for (half, n, undo) in [(false, 0, false), (false, 1, false), (true, 0, false), (true, 0, true), (false, 0, true)] {
+    for (half, n, undo) in [
+        (false, 0, false),
+        (false, 1, false),
+        (true, 0, false),
+        (true, 0, true),
+        (false, 0, true),
+    ] {
         let mut st = two(OpType::Contour);
         block(&mut st, 240.0);
         if undo {
@@ -109,7 +143,11 @@ fn both_blocks_move_and_the_start_stays_with_the_stock() {
         }
         frames(&mut st, 1);
         let nc = posted(&mut st);
-        assert!(at(&nc, (123.0, 7.0)) && !dropped(&st), "half turn {half}, {n} frames, undo {undo}: {nc:?} {:?}", note(&st));
+        assert!(
+            at(&nc, (123.0, 7.0)) && !dropped(&st),
+            "half turn {half}, {n} frames, undo {undo}: {nc:?} {:?}",
+            note(&st)
+        );
     }
 }
 
@@ -122,7 +160,11 @@ fn a_start_near_the_stock_is_lost_when_both_blocks_move() {
         both(&mut st, true, n);
         frames(&mut st, 1);
         let nc = posted(&mut st);
-        assert!(nc.is_err() && note(&st).iter().any(|s| s == Lost::NOTES[1]), "{n}: {nc:?} {:?}", note(&st));
+        assert!(
+            nc.is_err() && note(&st).iter().any(|s| s == Lost::NOTES[1]),
+            "{n}: {nc:?} {:?}",
+            note(&st)
+        );
     }
 }
 
@@ -131,13 +173,20 @@ fn a_start_near_the_stock_is_lost_when_both_blocks_move() {
 #[test]
 fn a_turn_of_the_setup_leaves_the_start_on_the_stock() {
     let mut st = page(240.0, 120.0);
-    agent(&mut st, "turn_part", serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }));
+    agent(
+        &mut st,
+        "turn_part",
+        serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }),
+    );
     frames(&mut st, 1);
     let start = st.op_ui.params.path_picks().start;
     assert!(start.len() == 1 && !dropped(&st), "{}", *st.status);
     let start = start[0].xy;
     let nc = posted(&mut st);
-    assert!(start.x.abs() > 100.0 && at(&nc, (start.x + 3.0 * start.x.signum(), start.y)), "{start:?}: {nc:?}");
+    assert!(
+        start.x.abs() > 100.0 && at(&nc, (start.x + 3.0 * start.x.signum(), start.y)),
+        "{start:?}: {nc:?}"
+    );
 }
 
 /// The stock alone gets another size, and no block moves. The start keeps its number,
@@ -157,7 +206,11 @@ fn another_stock_leaves_the_start_to_generate() {
             let nc = posted(&mut st);
             match down {
                 Some(x) => assert!(at(&nc, (x, 7.0)), "{dx} {stored}: {nc:?} {:?}", note(&st)),
-                None => assert!(nc.as_ref().is_err_and(|e| e.contains("from the nearest cutter path")), "{dx} {stored}: {nc:?}"),
+                None => assert!(
+                    nc.as_ref()
+                        .is_err_and(|e| e.contains("from the nearest cutter path")),
+                    "{dx} {stored}: {nc:?}"
+                ),
             }
         }
     }

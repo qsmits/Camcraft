@@ -32,13 +32,20 @@ fn post(body: &str) -> engine::PostOutput {
 }
 
 fn words(line: &str) -> Vec<&str> {
-    line.split('(').next().unwrap_or("").split_whitespace().collect()
+    line.split('(')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .collect()
 }
 
 /// The blocks from the first line that holds `g` on.
 fn from_cycle<'a>(program: &'a str, g: &str) -> Vec<&'a str> {
     let lines: Vec<&str> = program.lines().collect();
-    let at = lines.iter().position(|l| words(l).contains(&g)).unwrap_or_else(|| panic!("no {g} block:\n{program}"));
+    let at = lines
+        .iter()
+        .position(|l| words(l).contains(&g))
+        .unwrap_or_else(|| panic!("no {g} block:\n{program}"));
     lines[at..].to_vec()
 }
 
@@ -70,7 +77,11 @@ CYCLE REAM X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 1000 F 60000 AT 1
     );
     let after = from_cycle(&out.program, "G85");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(after.iter().any(|l| words(l).contains(&"P500")), "the first hole's dwell:\n{}", out.program);
+    assert!(
+        after.iter().any(|l| words(l).contains(&"P500")),
+        "the first hole's dwell:\n{}",
+        out.program
+    );
     assert!(
         after.iter().any(|l| words(l).contains(&"P1000")),
         "the second hole's dwell is written, not left to the modal P500:\n{}",
@@ -89,10 +100,18 @@ CYCLE DRILL X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 4
     );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let cycle = lines.iter().position(|l| words(l).contains(&"G81")).expect("the cycle is written");
-    let feed = lines[..cycle].iter().rposition(|l| words(l).contains(&"G01")).expect("the feed is written");
+    let cycle = lines
+        .iter()
+        .position(|l| words(l).contains(&"G81"))
+        .expect("the cycle is written");
+    let feed = lines[..cycle]
+        .iter()
+        .rposition(|l| words(l).contains(&"G01"))
+        .expect("the feed is written");
     assert!(
-        lines[feed + 1..=cycle].iter().any(|l| words(l).contains(&"G00")),
+        lines[feed + 1..=cycle]
+            .iter()
+            .any(|l| words(l).contains(&"G00")),
         "G00 is stated between the G01 and the cycle, so the cycle positions at rapid:\n{}",
         out.program
     );
@@ -110,10 +129,18 @@ CYCLE DRILL X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 4
     );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let cycle = lines.iter().position(|l| words(l).contains(&"G81")).expect("the cycle is written");
-    let arc = lines[..cycle].iter().rposition(|l| words(l).contains(&"G03")).expect("the arc is written");
+    let cycle = lines
+        .iter()
+        .position(|l| words(l).contains(&"G81"))
+        .expect("the cycle is written");
+    let arc = lines[..cycle]
+        .iter()
+        .rposition(|l| words(l).contains(&"G03"))
+        .expect("the arc is written");
     assert!(
-        lines[arc + 1..=cycle].iter().any(|l| words(l).contains(&"G00")),
+        lines[arc + 1..=cycle]
+            .iter()
+            .any(|l| words(l).contains(&"G00")),
         "G00 is stated between the G03 and the cycle, so the cycle positions at rapid:\n{}",
         out.program
     );
@@ -122,9 +149,13 @@ CYCLE DRILL X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 4
 #[test]
 fn mazak_peck_cycle_without_q_is_refused() {
     for (kind, g) in [("PECK", "G73"), ("DEEP", "G83")] {
-        let out = post(&format!("CYCLE {kind} X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 1\n"));
+        let out = post(&format!(
+            "CYCLE {kind} X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 1\n"
+        ));
         assert!(
-            out.warnings.iter().any(|w| w.contains(g) && w.contains('Q')),
+            out.warnings
+                .iter()
+                .any(|w| w.contains(g) && w.contains('Q')),
             "{g} with no positive Q is refused by name (Q is mandatory; Q0 is alarm 809): {:?}\n{}",
             out.warnings,
             out.program
@@ -142,7 +173,9 @@ fn mazak_peck_cycle_with_q_still_posts() {
     let out = post("CYCLE PECK X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 4000 P 0 F 60000 AT 1\n");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(
-        out.program.lines().any(|l| words(l).contains(&"G73") && words(l).contains(&"Q4.")),
+        out.program
+            .lines()
+            .any(|l| words(l).contains(&"G73") && words(l).contains(&"Q4.")),
         "{}",
         out.program
     );

@@ -118,12 +118,25 @@ pub enum PlasmaFinding {
     /// Refusal: `contour` is cut after `enclosing`, which encloses it.
     CutOrder { contour: u32, enclosing: u32 },
     /// Refusal: `contour`'s ring crosses earlier `earlier`'s ring at `at`.
-    CutCrossing { contour: u32, earlier: u32, at: Point2 },
+    CutCrossing {
+        contour: u32,
+        earlier: u32,
+        at: Point2,
+    },
     /// Warning: contour `contour` comes within a kerf of earlier `earlier`.
-    KerfCrossing { contour: u32, earlier: u32, at: Point2 },
+    KerfCrossing {
+        contour: u32,
+        earlier: u32,
+        at: Point2,
+    },
     /// Warning: the rapid before `contour` crosses freed part `freed` -
     /// a part's outline, or (`slug`) a hole's slug.
-    TipUp { contour: u32, freed: u32, slug: bool, at: Point2 },
+    TipUp {
+        contour: u32,
+        freed: u32,
+        slug: bool,
+        at: Point2,
+    },
     /// Refusal: the program cannot be judged.
     Malformed(String),
 }
@@ -134,7 +147,9 @@ impl PlasmaFinding {
     pub fn refuses(&self) -> bool {
         matches!(
             self,
-            PlasmaFinding::CutOrder { .. } | PlasmaFinding::CutCrossing { .. } | PlasmaFinding::Malformed(_)
+            PlasmaFinding::CutOrder { .. }
+                | PlasmaFinding::CutCrossing { .. }
+                | PlasmaFinding::Malformed(_)
         )
     }
 
@@ -157,17 +172,37 @@ impl PlasmaFinding {
             PlasmaFinding::CutOrder { contour, enclosing } => format!(
                 "cut order: contour C{contour} is cut after contour C{enclosing}, which encloses it - a hole after its outline (or an island after its hole) cuts into a part already freed"
             ),
-            PlasmaFinding::CutCrossing { contour, earlier, .. } => {
-                format!("cut crossing: contour C{contour}'s cut crosses contour C{earlier}'s - the kerf runs through a part already cut")
+            PlasmaFinding::CutCrossing {
+                contour, earlier, ..
+            } => {
+                format!(
+                    "cut crossing: contour C{contour}'s cut crosses contour C{earlier}'s - the kerf runs through a part already cut"
+                )
             }
-            PlasmaFinding::KerfCrossing { contour, earlier, .. } => format!(
+            PlasmaFinding::KerfCrossing {
+                contour, earlier, ..
+            } => format!(
                 "kerf crossing: contour C{contour} comes within a kerf of contour C{earlier}'s cut - the torch height control can dive into the open kerf"
             ),
-            PlasmaFinding::TipUp { contour, freed, slug: false, .. } => {
-                format!("tip-up: the rapid into contour C{contour} crosses part C{freed}, already cut free")
+            PlasmaFinding::TipUp {
+                contour,
+                freed,
+                slug: false,
+                ..
+            } => {
+                format!(
+                    "tip-up: the rapid into contour C{contour} crosses part C{freed}, already cut free"
+                )
             }
-            PlasmaFinding::TipUp { contour, freed, slug: true, .. } => {
-                format!("tip-up: the rapid into contour C{contour} crosses the slug of hole C{freed}, already cut free")
+            PlasmaFinding::TipUp {
+                contour,
+                freed,
+                slug: true,
+                ..
+            } => {
+                format!(
+                    "tip-up: the rapid into contour C{contour} crosses the slug of hole C{freed}, already cut free"
+                )
             }
             PlasmaFinding::Malformed(why) => format!("malformed program: {why}"),
         }
@@ -199,20 +234,32 @@ pub fn judge(p: &PlasmaProgram) -> Vec<PlasmaFinding> {
         if let Some(parent) = parents.get(i).copied().flatten()
             && p.cuts[..i].iter().any(|e| e.contour == parent)
         {
-            out.push(PlasmaFinding::CutOrder { contour: c.contour, enclosing: parent });
+            out.push(PlasmaFinding::CutOrder {
+                contour: c.contour,
+                enclosing: parent,
+            });
         }
         // Tip-up: the rapid into this cut over a part, or a hole's slug,
         // already cut free (#801: a slug tips like a part). The rapid out
         // of the hole just cut leaves from its own slug - that first
         // stretch is the departure, not a crossing.
         if let Some(Some((a, b))) = p.rapids.get(i) {
-            for (j, e) in p.cuts[..i].iter().enumerate().filter(|(_, e)| e.role != CutRole::Open && !e.tabbed) {
+            for (j, e) in p.cuts[..i]
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.role != CutRole::Open && !e.tabbed)
+            {
                 let slug = e.role == CutRole::Inner;
                 let departing = slug && j + 1 == i;
                 if let Some(ring) = rings.get(j).copied().flatten()
                     && let Some(at) = geom::crosses_area(*a, *b, ring, departing)
                 {
-                    out.push(PlasmaFinding::TipUp { contour: c.contour, freed: e.contour, slug, at });
+                    out.push(PlasmaFinding::TipUp {
+                        contour: c.contour,
+                        freed: e.contour,
+                        slug,
+                        at,
+                    });
                 }
             }
         }
@@ -222,15 +269,28 @@ pub fn judge(p: &PlasmaProgram) -> Vec<PlasmaFinding> {
             // earlier ring running through this part's material without
             // being enclosed by it (#801: L cut, then E around it).
             if let (Some(Some(mine)), Some(Some(theirs))) = (rings.get(i), rings.get(j))
-                && let Some(at) = geom::rings_cross(mine, theirs)
-                    .or_else(|| if c.role == CutRole::Outer { geom::rings_cross(theirs, mine) } else { None })
+                && let Some(at) = geom::rings_cross(mine, theirs).or_else(|| {
+                    if c.role == CutRole::Outer {
+                        geom::rings_cross(theirs, mine)
+                    } else {
+                        None
+                    }
+                })
             {
-                out.push(PlasmaFinding::CutCrossing { contour: c.contour, earlier: e.contour, at });
+                out.push(PlasmaFinding::CutCrossing {
+                    contour: c.contour,
+                    earlier: e.contour,
+                    at,
+                });
                 continue;
             }
             // Kerf crossing: within a kerf of an earlier cut's centre line.
             if let Some(at) = geom::near(&c.path, &e.path, p.kerf) {
-                out.push(PlasmaFinding::KerfCrossing { contour: c.contour, earlier: e.contour, at });
+                out.push(PlasmaFinding::KerfCrossing {
+                    contour: c.contour,
+                    earlier: e.contour,
+                    at,
+                });
             }
         }
     }

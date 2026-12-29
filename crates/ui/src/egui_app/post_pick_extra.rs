@@ -12,7 +12,7 @@ use std::sync::{Mutex, OnceLock};
 use camcraft_app::machine::Kind;
 use camcraft_app::posting;
 
-use super::matching::{why_not_spec, MachineFilter, Mismatch, PostSpec};
+use super::matching::{MachineFilter, Mismatch, PostSpec, why_not_spec};
 
 #[derive(Clone, Debug, Default)]
 struct ExtraMeta {
@@ -68,12 +68,18 @@ pub(super) fn why_not_extra(path: &Path, filter: &MachineFilter) -> Option<Misma
 
 fn parse_header(text: &str) -> ExtraMeta {
     let mut out = ExtraMeta {
-        spec: PostSpec { control_family: None, min_axes: None, max_axes: None },
+        spec: PostSpec {
+            control_family: None,
+            min_axes: None,
+            max_axes: None,
+        },
         ..Default::default()
     };
     for line in text.lines().take(80) {
         let t = line.trim();
-        if t.starts_with("serves") && let Some(rhs) = rhs_of(t, "serves") {
+        if t.starts_with("serves")
+            && let Some(rhs) = rhs_of(t, "serves")
+        {
             let words: Vec<Kind> = rhs
                 .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
                 .filter(|w| !w.is_empty())
@@ -82,9 +88,13 @@ fn parse_header(text: &str) -> ExtraMeta {
             if !words.is_empty() {
                 out.serves = Some(words);
             }
-        } else if t.starts_with("wireEdm") && rhs_of(t, "wireEdm").is_some_and(|r| r.starts_with("true")) {
+        } else if t.starts_with("wireEdm")
+            && rhs_of(t, "wireEdm").is_some_and(|r| r.starts_with("true"))
+        {
             out.wire_edm = true;
-        } else if t.starts_with("capabilities") && let Some(rhs) = rhs_of(t, "capabilities") {
+        } else if t.starts_with("capabilities")
+            && let Some(rhs) = rhs_of(t, "capabilities")
+        {
             if let Ok(mask) = rhs.trim_end_matches(';').trim().parse::<u32>() {
                 if (mask & 2) != 0 {
                     out.turning = Some(true);
@@ -92,12 +102,22 @@ fn parse_header(text: &str) -> ExtraMeta {
                     out.turning = Some(false);
                 }
             }
-        } else if t.starts_with("description") && let Some(rhs) = rhs_of(t, "description") {
+        } else if t.starts_with("description")
+            && let Some(rhs) = rhs_of(t, "description")
+        {
             let low = rhs.to_ascii_lowercase();
-            if low.contains("5-axis") && !low.contains("3-axis") && !low.contains("3/4") && !low.contains("3-5") {
+            if low.contains("5-axis")
+                && !low.contains("3-axis")
+                && !low.contains("3/4")
+                && !low.contains("3-5")
+            {
                 out.spec.min_axes = Some(5);
                 out.spec.max_axes = Some(5);
-            } else if low.contains("3-axis") && !low.contains("4-axis") && !low.contains("5-axis") && !low.contains("3/4") {
+            } else if low.contains("3-axis")
+                && !low.contains("4-axis")
+                && !low.contains("5-axis")
+                && !low.contains("3/4")
+            {
                 out.spec.min_axes = Some(3);
                 out.spec.max_axes = Some(3);
             }

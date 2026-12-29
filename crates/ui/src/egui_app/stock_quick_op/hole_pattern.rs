@@ -23,7 +23,9 @@ const KINDS: [&str; 3] = ["Drill", "Bore", "Thread"];
 /// The pattern's own rows; false when a number is refused.
 fn pattern_fields(ui: &mut Ui, p: &mut PatternDraft, units: Unit) -> bool {
     let mut valid = true;
-    let mut length = |ui: &mut Ui, label: &str, v: &mut f64| valid &= prop_row(ui, label, |ui| num_valid(ui, units, v));
+    let mut length = |ui: &mut Ui, label: &str, v: &mut f64| {
+        valid &= prop_row(ui, label, |ui| num_valid(ui, units, v))
+    };
     match p.shape {
         0 => {
             text_row(ui, "Points", &mut p.points, "hole_points", CTRL_W);
@@ -49,12 +51,16 @@ fn pattern_fields(ui: &mut Ui, p: &mut PatternDraft, units: Unit) -> bool {
             text_row(ui, "Count", &mut p.count, "hole_count", CTRL_W);
         }
     }
-    let mut degrees = |ui: &mut Ui, label: &str, v: &mut f64| valid &= prop_row(ui, label, |ui| num_plain_valid(ui, v));
+    let mut degrees = |ui: &mut Ui, label: &str, v: &mut f64| {
+        valid &= prop_row(ui, label, |ui| num_plain_valid(ui, v))
+    };
     match p.shape {
         1 | 2 => degrees(ui, "Angle (deg)", &mut p.angle),
         3 => {
             degrees(ui, "Start angle (deg)", &mut p.start_angle);
-            prop_row(ui, "Spacing", |ui| combo(ui, "hole_spacing", &mut p.spacing, &SPACINGS));
+            prop_row(ui, "Spacing", |ui| {
+                combo(ui, "hole_spacing", &mut p.spacing, &SPACINGS)
+            });
             match p.spacing {
                 1 => degrees(ui, "Angle between holes (deg)", &mut p.step),
                 2 => degrees(ui, "Span (deg)", &mut p.span),
@@ -70,7 +76,9 @@ fn pattern_fields(ui: &mut Ui, p: &mut PatternDraft, units: Unit) -> bool {
 fn tool_row(ui: &mut Ui, label: &str, id: &str, tools: &[String], chosen: &mut String) {
     let mut index = tools.iter().position(|name| name == chosen).unwrap_or(0);
     prop_row(ui, label, |ui| {
-        ui.add_enabled_ui(!tools.is_empty(), |ui| combo_owned(ui, id, &mut index, tools));
+        ui.add_enabled_ui(!tools.is_empty(), |ui| {
+            combo_owned(ui, id, &mut index, tools)
+        });
     });
     if let Some(tool) = tools.get(index) {
         chosen.clone_from(tool);
@@ -82,20 +90,46 @@ pub(in crate::egui_app) fn group_body(ui: &mut Ui, state: &mut State) {
     ui.push_id(("stock_hole_pattern", state.history.identity()), |ui| {
         let units = state.units();
         let mut draft: HoleDraft = run::load(ui.ctx(), state);
-        prop_row(ui, "Pattern", |ui| combo(ui, "hole_pattern_shape", &mut draft.pattern.shape, &SHAPES));
-        let pattern_valid = ui.push_id(draft.pattern.shape, |ui| pattern_fields(ui, &mut draft.pattern, units)).inner;
+        prop_row(ui, "Pattern", |ui| {
+            combo(ui, "hole_pattern_shape", &mut draft.pattern.shape, &SHAPES)
+        });
+        let pattern_valid = ui
+            .push_id(draft.pattern.shape, |ui| {
+                pattern_fields(ui, &mut draft.pattern, units)
+            })
+            .inner;
 
-        prop_row(ui, "Operation", |ui| combo(ui, "hole_pattern_kind", &mut draft.kind, &KINDS));
+        prop_row(ui, "Operation", |ui| {
+            combo(ui, "hole_pattern_kind", &mut draft.kind, &KINDS)
+        });
         let tools = state.tool_names();
-        tool_row(ui, "Hole tool", "hole_pattern_tool", &tools, &mut draft.tool);
+        tool_row(
+            ui,
+            "Hole tool",
+            "hole_pattern_tool",
+            &tools,
+            &mut draft.tool,
+        );
         let mut valid = pattern_valid;
-        valid &= prop_row(ui, "Hole diameter", |ui| num_valid(ui, units, &mut draft.diameter));
-        valid &= prop_row(ui, "Hole depth", |ui| num_valid(ui, units, &mut draft.depth));
+        valid &= prop_row(ui, "Hole diameter", |ui| {
+            num_valid(ui, units, &mut draft.diameter)
+        });
+        valid &= prop_row(ui, "Hole depth", |ui| {
+            num_valid(ui, units, &mut draft.depth)
+        });
         check_row(ui, "Through", &mut draft.through);
         check_row(ui, "Spot drill first", &mut draft.spot);
         if draft.spot {
-            tool_row(ui, "Spot tool", "hole_pattern_spot_tool", &tools, &mut draft.spot_tool);
-            valid &= prop_row(ui, "Spot depth", |ui| num_valid(ui, units, &mut draft.spot_depth));
+            tool_row(
+                ui,
+                "Spot tool",
+                "hole_pattern_spot_tool",
+                &tools,
+                &mut draft.spot_tool,
+            );
+            valid &= prop_row(ui, "Spot depth", |ui| {
+                num_valid(ui, units, &mut draft.spot_depth)
+            });
         }
 
         let preview = draft.preview(units);
@@ -108,7 +142,9 @@ pub(in crate::egui_app) fn group_body(ui: &mut Ui, state: &mut State) {
             "Correct the pattern's numbers first"
         };
         let add = button_enabled(ui, ready, ADD)
-            .on_hover_text("Add the operation on the stock, with the holes listed above, as one undo step")
+            .on_hover_text(
+                "Add the operation on the stock, with the holes listed above, as one undo step",
+            )
             .on_disabled_hover_text(disabled_help);
         if add.clicked()
             && let Ok(points) = points

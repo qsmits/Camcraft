@@ -16,7 +16,11 @@ use serde_json::Value;
 /// leading blanks ignored), an id the table does not hold, and a machine
 /// with no condition table give none.
 pub fn notices(records: &[Record], mch: &Value) -> Vec<String> {
-    let rows = mch.pointer("/edm/conditions").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let rows = mch
+        .pointer("/edm/conditions")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     if rows.is_empty() {
         return Vec::new();
     }
@@ -25,7 +29,11 @@ pub fn notices(records: &[Record], mch: &Value) -> Vec<String> {
     let mut pending: Vec<String> = Vec::new();
     let mut flush = |op: &str, pending: &mut Vec<String>| {
         for id in pending.drain(..) {
-            let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+            let who = if op.is_empty() {
+                String::new()
+            } else {
+                format!("operation {op}: ")
+            };
             let text = format!(
                 "{who}uses EXAMPLE condition {id} of the machine file - its values are not your control's; replace the row with your control's condition before you cut"
             );
@@ -59,9 +67,18 @@ pub fn notices(records: &[Record], mch: &Value) -> Vec<String> {
 fn is_example(rows: &[Value], id: &str) -> bool {
     let key = |s: &str| s.split_whitespace().collect::<String>().to_uppercase();
     rows.iter()
-        .find(|row| row.get("id").and_then(Value::as_str).is_some_and(|r| key(r) == key(id)))
+        .find(|row| {
+            row.get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|r| key(r) == key(id))
+        })
         .and_then(|row| row.get("notes").and_then(Value::as_str))
-        .is_some_and(|notes| notes.trim_start().get(..7).is_some_and(|w| w.eq_ignore_ascii_case("EXAMPLE")))
+        .is_some_and(|notes| {
+            notes
+                .trim_start()
+                .get(..7)
+                .is_some_and(|w| w.eq_ignore_ascii_case("EXAMPLE"))
+        })
 }
 
 #[cfg(test)]

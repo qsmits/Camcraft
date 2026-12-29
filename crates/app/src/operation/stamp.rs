@@ -47,7 +47,15 @@ pub fn current_stamp(
     op_name: &str,
     setup: Option<&str>,
 ) -> Option<GenStamp> {
-    stamp_at(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION)
+    stamp_at(
+        world,
+        tool_name,
+        src,
+        params,
+        op_name,
+        setup,
+        GENERATOR_OUTPUT_VERSION,
+    )
 }
 
 #[cfg(test)]
@@ -114,7 +122,16 @@ pub(super) fn stamp_at(
     setup: Option<&str>,
     generator_version: u64,
 ) -> Option<GenStamp> {
-    stamp_salted(world, tool_name, src, params, op_name, setup, generator_version, true)
+    stamp_salted(
+        world,
+        tool_name,
+        src,
+        params,
+        op_name,
+        setup,
+        generator_version,
+        true,
+    )
 }
 
 /// [`stamp_at`] with the #5681 thin-stock salt on or off - the test seam
@@ -131,7 +148,17 @@ fn stamp_salted(
     generator_version: u64,
     thin_stock_5681: bool,
 ) -> Option<GenStamp> {
-    stamp_full(world, tool_name, src, params, op_name, setup, generator_version, thin_stock_5681, SKIN_SALT)
+    stamp_full(
+        world,
+        tool_name,
+        src,
+        params,
+        op_name,
+        setup,
+        generator_version,
+        thin_stock_5681,
+        SKIN_SALT,
+    )
 }
 
 /// The skin-law salt: #5680, moved by #6190 (a rapid's corner band no
@@ -141,8 +168,26 @@ const SKIN_SALT: &[u8] = b"pocket3d-skin-lift-6190";
 /// The stamp a project saved under an older skin law carries: `salt` is
 /// that law's salt, empty before #5680 (the test seam of that salt).
 #[cfg(test)]
-fn stamp_skin_era(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, op_name: &str, setup: Option<&str>, salt: &[u8]) -> Option<GenStamp> {
-    stamp_full(world, tool_name, src, params, op_name, setup, GENERATOR_OUTPUT_VERSION, true, salt)
+fn stamp_skin_era(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    op_name: &str,
+    setup: Option<&str>,
+    salt: &[u8],
+) -> Option<GenStamp> {
+    stamp_full(
+        world,
+        tool_name,
+        src,
+        params,
+        op_name,
+        setup,
+        GENERATOR_OUTPUT_VERSION,
+        true,
+        salt,
+    )
 }
 
 // One slot per input the digest reads, plus the #5681 and skin-law seams.
@@ -182,8 +227,10 @@ fn stamp_full(
     // #5617: milling Envelope and Rotary hidden-rest now reads the setup stock
     // solid; pre-fix saved caches can hold a stale blocking Envelope warning
     // until regenerated. Turning envelopes use `envelope_scan_turned`.
-    if matches!(kind.mode, crate::verify::Mode::Envelope | crate::verify::Mode::Rotary)
-        && kind.section != Section::Turning
+    if matches!(
+        kind.mode,
+        crate::verify::Mode::Envelope | crate::verify::Mode::Rotary
+    ) && kind.section != Section::Turning
         && !skip_hidden_rest_salt()
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
@@ -198,7 +245,13 @@ fn stamp_full(
     // rapid or straight feed in the wall that was judged clean: it reads
     // Stale once and the regenerate judges it again. Only internal Thread
     // ops carry that grant (`thread_op::bores`), so no other op churns.
-    if matches!(params, OpParams::Thread { external: false, .. }) {
+    if matches!(
+        params,
+        OpParams::Thread {
+            external: false,
+            ..
+        }
+    ) {
         h.write(b"thread-wall-grant-edge-on-arc-7461");
     }
     // A ball's hidden rest beyond its upright reach (a closed cross bore, an
@@ -207,7 +260,10 @@ fn stamp_full(
     // Envelope warning, so it reads Stale until regenerated: every milling
     // Envelope kind, the verify's scope (a multi-axis pass may stand upright).
     // Rotary passes and turning noses keep the old law and their stamps.
-    if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning && !skip_upright_reach_salt() {
+    if kind.mode == crate::verify::Mode::Envelope
+        && kind.section != Section::Turning
+        && !skip_upright_reach_salt()
+    {
         h.write(b"finish-envelope-upright-reach");
     }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
@@ -249,7 +305,8 @@ fn stamp_full(
     super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
     super::stamp_7122::write(params, &mut h); // #7122: a rest leg reads its coarse leg
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
-    super::stamp_8369::write(params, &mut h); super::stamp_8648::write(world, setup, params, &mut h); // #8369, #8648: tab leads, and the traverse after a dropped one
+    super::stamp_8369::write(params, &mut h);
+    super::stamp_8648::write(world, setup, params, &mut h); // #8369, #8648: tab leads, and the traverse after a dropped one
     super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
     super::stamp_9043::write(params, &mut h); // #9043: a stay-down arc's chord on the second level under carried stock
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
@@ -319,7 +376,11 @@ fn stamp_full(
     super::stamp_9418::write(params, &mut h); // #9418: a leaned contour leaves along the tool axis
     // #3406: turning the part changes generation and verification (the axial Drill law too). A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
-        h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
+        h.write(
+            crate::part_in_spindle::work_kind(world, setup)
+                .word()
+                .as_bytes(),
+        );
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
@@ -339,7 +400,9 @@ fn stamp_full(
     super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
     super::stamp_8416::write(params, &mut h); // #8416: 3D Finish Ramp diagonal link exact clearance
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
-    if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
+    if let OpParams::Deburr { exclude_edges, .. }
+    | OpParams::MultiAxisDeburr { exclude_edges, .. } = params
+    {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
     // #5637 (holder's own outline): a Multi-Axis Deburr cache saved before the holder
@@ -351,7 +414,12 @@ fn stamp_full(
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
-        && matches!(params, OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. })
+        && matches!(
+            params,
+            OpParams::RotaryContour { .. }
+                | OpParams::RotaryParallel { .. }
+                | OpParams::RotaryOffset { .. }
+        )
     {
         h.write(b"rotary-picked-faces-v1");
     }
@@ -360,7 +428,10 @@ fn stamp_full(
     // reads law (d4) there. A cache made before can hold a plunge through
     // a thin flange with no verdict on it: it reads Stale once. A box or
     // cylinder stock keeps its stamp.
-    if thin_stock_5681 && matches!(params, OpParams::Pocket3D { .. }) && super::stamp_stock::stock_from_model(world, setup) {
+    if thin_stock_5681
+        && matches!(params, OpParams::Pocket3D { .. })
+        && super::stamp_stock::stock_from_model(world, setup)
+    {
         h.write(b"thin-stock-air-5681");
     }
     // #3452: a part-off cached before the kerf moved to the chuck side of
@@ -373,7 +444,10 @@ fn stamp_full(
     // path of the other planner reads Stale after DEBUGGING V2 PATHS flips;
     // the v1 stamp is the stamp of before, and other kinds do not change.
     if super::planner_choice::Planner::of(world).plans_v2(params) {
-        h.write(b"planner-v2-8181"); if matches!(params, OpParams::Bore { .. } | OpParams::Circular { .. }) { crate::rest::opened::write(world, op_name, setup, &mut h); }
+        h.write(b"planner-v2-8181");
+        if matches!(params, OpParams::Bore { .. } | OpParams::Circular { .. }) {
+            crate::rest::opened::write(world, op_name, setup, &mut h);
+        }
         super::stamp_8831::write(params, &mut h); // #8831: one floor for each wall edge
     }
     setup_frame::write(world, setup, params, &mut h);
@@ -399,7 +473,11 @@ fn stamp_full(
     // #319: a posed op in a setup entered with a carried body judges the
     // stock that body spans, so it digests the same chain - only then.
     let digest = super::boundary_ctx::rest_term::term(world, op_name, setup, || {
-        if super::drill_prior::reads_prior(params) { crate::rest::ahead::stepdown_digest(world, op_name, setup, params) } else { crate::rest::carried_digest(world, op_name, setup) }
+        if super::drill_prior::reads_prior(params) {
+            crate::rest::ahead::stepdown_digest(world, op_name, setup, params)
+        } else {
+            crate::rest::carried_digest(world, op_name, setup)
+        }
     });
     if let Some(digest) = digest {
         h.write_u8(b'R');
@@ -436,7 +514,8 @@ pub(crate) use source::write_sketch_digest;
 mod status;
 pub use status::{stale_reason, status_of};
 
-#[path = "stamp_stale.rs"] mod stamp_stale;
+#[path = "stamp_stale.rs"]
+mod stamp_stale;
 pub use stamp_stale::edit_state::{EditState, edit_state_of, kept_overrides};
 
 #[path = "stamp_swarf.rs"]
@@ -449,10 +528,10 @@ mod traverse;
 #[path = "stamp_6549_tests.rs"]
 mod face_feed_tests;
 
-#[path = "stamp_wire_tab.rs"]
-mod wire_tab;
 #[path = "stamp_ring_feed.rs"]
 mod ring_feed;
+#[path = "stamp_wire_tab.rs"]
+mod wire_tab;
 
 #[cfg(test)]
 #[path = "stamp_test_modules.rs"]

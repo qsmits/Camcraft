@@ -1,7 +1,7 @@
 //! Split from `stock_sim.rs` by M5.0.1; the facet gouge law is M5.2 E's.
 //! The indexed walk lives in `gouge_index` (#7090).
 
-use super::gouge_index::{facet_gouge_within, GougeBudget, GougeLattice};
+use super::gouge_index::{GougeBudget, GougeLattice, facet_gouge_within};
 use super::kernel::StockError;
 
 use super::scan_arc::ScanArc;
@@ -55,8 +55,15 @@ pub(super) fn facet_gouge(
     nx: usize,
     ny: usize,
 ) -> Result<(f64, Point2), StockError> {
-    let lat = GougeLattice { x0, y0, cell, nx, ny };
-    let (gouge, at, _work) = facet_gouge_within(facets, segs, arcs, r, lat, GougeBudget::SHIPPED, true)?;
+    let lat = GougeLattice {
+        x0,
+        y0,
+        cell,
+        nx,
+        ny,
+    };
+    let (gouge, at, _work) =
+        facet_gouge_within(facets, segs, arcs, r, lat, GougeBudget::SHIPPED, true)?;
     Ok((gouge, at))
 }
 

@@ -24,7 +24,9 @@ pub const FLAT_WIDTH_RATIO: f64 = 4.0;
 fn ring_length(verts: &[[f64; 3]], l: &Loop) -> f64 {
     let at = |v: &u32| verts.get(*v as usize).copied();
     let pts: Vec<[f64; 3]> = l.verts.iter().filter_map(at).collect();
-    let d = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let d = |a: [f64; 3], b: [f64; 3]| {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
     let mut len: f64 = pts.windows(2).map(|w| d(w[0], w[1])).sum();
     if l.kind != LoopKind::Open
         && let (Some(&a), Some(&b)) = (pts.first(), pts.last())
@@ -40,7 +42,11 @@ fn width(features: &Features, f: &Face) -> f64 {
     if f.kind != FaceKind::Planar {
         return 0.0;
     }
-    let per: f64 = f.loops.iter().map(|l| ring_length(&features.verts, l)).sum();
+    let per: f64 = f
+        .loops
+        .iter()
+        .map(|l| ring_length(&features.verts, l))
+        .sum();
     let w = 2.0 * f.area / per;
     if per > 0.0 && w.is_finite() { w } else { 0.0 }
 }
@@ -54,7 +60,10 @@ fn find(parent: &mut [usize], mut i: usize) -> usize {
 }
 
 fn root_of(features: &Features, f: &Face) -> Option<u32> {
-    f.facets.first().and_then(|&t| features.facet_patch.get(t as usize)).copied()
+    f.facets
+        .first()
+        .and_then(|&t| features.facet_patch.get(t as usize))
+        .copied()
 }
 
 /// Per face index: does it stand alone at width ratio `ratio`? Faces of a
@@ -68,7 +77,10 @@ fn standing(features: &Features, ratio: f64) -> Vec<bool> {
     }
     let mut flat = vec![false; features.faces.len()];
     for g in groups.values().filter(|g| g.len() > 1) {
-        let mut ws: Vec<f64> = g.iter().map(|&i| width(features, &features.faces[i])).collect();
+        let mut ws: Vec<f64> = g
+            .iter()
+            .map(|&i| width(features, &features.faces[i]))
+            .collect();
         ws.sort_by(f64::total_cmp);
         let median = ws[(ws.len() - 1) / 2];
         for &i in g {
@@ -99,9 +111,12 @@ fn weld_keys_at(features: &Features, ratio: f64) -> Vec<u32> {
             .collect();
         for w in fs.windows(2) {
             let (a, b) = (w[0], w[1]);
-            let (Some(fa), Some(fb)) = (features.faces.get(a), features.faces.get(b)) else { continue };
+            let (Some(fa), Some(fb)) = (features.faces.get(a), features.faces.get(b)) else {
+                continue;
+            };
             let same = root(fa) == root(fb);
-            let free = !flat.get(a).copied().unwrap_or(true) && !flat.get(b).copied().unwrap_or(true);
+            let free =
+                !flat.get(a).copied().unwrap_or(true) && !flat.get(b).copied().unwrap_or(true);
             if a != b && same && free {
                 let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
                 parent[ra.max(rb)] = ra.min(rb);
@@ -149,7 +164,10 @@ mod tests {
     }
 
     fn top_of(f: &Features) -> usize {
-        f.faces.iter().position(|x| x.normal[2] > 0.99 && (x.offset - 10.0).abs() < 1e-9).expect("the top")
+        f.faces
+            .iter()
+            .position(|x| x.normal[2] > 0.99 && (x.offset - 10.0).abs() < 1e-9)
+            .expect("the top")
     }
 
     #[test]
@@ -157,15 +175,25 @@ mod tests {
         let f = plate();
         let top = top_of(&f);
         let w_top = width(&f, &f.faces[top]);
-        let in_group: Vec<usize> =
-            (0..f.faces.len()).filter(|&i| root_of(&f, &f.faces[i]) == root_of(&f, &f.faces[top])).collect();
+        let in_group: Vec<usize> = (0..f.faces.len())
+            .filter(|&i| root_of(&f, &f.faces[i]) == root_of(&f, &f.faces[top]))
+            .collect();
         let mut gw: Vec<f64> = in_group.iter().map(|&i| width(&f, &f.faces[i])).collect();
         gw.sort_by(f64::total_cmp);
         let ratio = w_top / gw[(gw.len() - 1) / 2];
-        assert!(ratio > FLAT_WIDTH_RATIO, "the plate's flat is well over the default: {ratio}");
+        assert!(
+            ratio > FLAT_WIDTH_RATIO,
+            "the plate's flat is well over the default: {ratio}"
+        );
         assert!(standing(&f, ratio)[top], "at its own ratio it stands (>=)");
-        assert!(standing(&f, ratio * (1.0 - 1e-9))[top], "just under it stands");
-        assert!(!standing(&f, ratio * (1.0 + 1e-9))[top], "just over it does not");
+        assert!(
+            standing(&f, ratio * (1.0 - 1e-9))[top],
+            "just under it stands"
+        );
+        assert!(
+            !standing(&f, ratio * (1.0 + 1e-9))[top],
+            "just over it does not"
+        );
     }
 
     #[test]
@@ -175,7 +203,11 @@ mod tests {
         let top = top_of(&f);
         let keys = weld_keys(&f);
         assert_eq!(keys[top] as usize, top, "the flat is its own key");
-        let others = keys.iter().enumerate().filter(|(i, k)| *i != top && **k as usize == top).count();
+        let others = keys
+            .iter()
+            .enumerate()
+            .filter(|(i, k)| *i != top && **k as usize == top)
+            .count();
         assert_eq!(others, 0, "no strip joins the flat");
     }
 
@@ -185,11 +217,22 @@ mod tests {
         // flat top and the narrow ramp are one smooth group of two.
         let r = 2.0;
         let rise = r * 20.0_f64.to_radians().tan();
-        let f = extrude(&[[0.0, 0.0], [40.0, 0.0], [40.0, 10.0 - rise], [38.0, 10.0], [0.0, 10.0]]);
+        let f = extrude(&[
+            [0.0, 0.0],
+            [40.0, 0.0],
+            [40.0, 10.0 - rise],
+            [38.0, 10.0],
+            [0.0, 10.0],
+        ]);
         let top = top_of(&f);
         let keys = weld_keys(&f);
-        let ramp = (0..f.faces.len()).find(|&i| f.faces[i].normal[0] > 0.2 && f.faces[i].normal[2] > 0.2).expect("ramp");
-        assert_ne!(keys[top], keys[ramp], "the wide flat is not joined to the narrow ramp");
+        let ramp = (0..f.faces.len())
+            .find(|&i| f.faces[i].normal[0] > 0.2 && f.faces[i].normal[2] > 0.2)
+            .expect("ramp");
+        assert_ne!(
+            keys[top], keys[ramp],
+            "the wide flat is not joined to the narrow ramp"
+        );
         assert_eq!(keys[ramp] as usize, ramp, "the ramp is a face of its own");
     }
 }

@@ -13,7 +13,9 @@ fn end_cause(end: EndKind) -> Option<PlugCause> {
     match end {
         EndKind::Open => None,
         EndKind::Chamfer => Some(PlugCause::ConeEntry),
-        EndKind::Bore | EndKind::StepToBore | EndKind::DrillPoint | EndKind::Floor => Some(PlugCause::BlindEnd),
+        EndKind::Bore | EndKind::StepToBore | EndKind::DrillPoint | EndKind::Floor => {
+            Some(PlugCause::BlindEnd)
+        }
         EndKind::General | EndKind::Missing => Some(PlugCause::EndNotBuildable),
     }
 }
@@ -36,7 +38,13 @@ fn cause_of(c: ThreadCause) -> PlugCause {
 /// `thread_facets` and `end_facets` are the facets of the find's thread and
 /// end record faces (the caller maps record faces to facets). The ends come
 /// first, then the causes, so a blind or chamfered thread names its end.
-pub fn from_find(id: u32, find: &ThreadFind, bore_radius: f64, thread_facets: Vec<usize>, end_facets: Vec<usize>) -> Result<PlugThread, PlugError> {
+pub fn from_find(
+    id: u32,
+    find: &ThreadFind,
+    bore_radius: f64,
+    thread_facets: Vec<usize>,
+    end_facets: Vec<usize>,
+) -> Result<PlugThread, PlugError> {
     for end in find.ends {
         if let Some(c) = end_cause(end) {
             return Err(PlugError::of(id, c));
@@ -48,7 +56,10 @@ pub fn from_find(id: u32, find: &ThreadFind, bore_radius: f64, thread_facets: Ve
     if let Some(&c) = find.causes.first() {
         return Err(PlugError::of(id, cause_of(c)));
     }
-    let helix = find.helix.as_ref().ok_or(PlugError::of(id, PlugCause::ProfileUnread))?;
+    let helix = find
+        .helix
+        .as_ref()
+        .ok_or(PlugError::of(id, PlugCause::ProfileUnread))?;
     let p = |v: [f64; 3]| Point3::new(v[0], v[1], v[2]);
     Ok(PlugThread {
         id,

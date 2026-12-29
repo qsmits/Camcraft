@@ -48,7 +48,10 @@ fn main() {
         .and_then(|s| s.parse::<i64>().ok())
         .and_then(|secs| DateTime::<Utc>::from_timestamp(secs, 0))
         .unwrap_or_else(Utc::now);
-    println!("cargo:rustc-env=CAMCRAFT_BUILD_UTC={}", built.format("%Y-%m-%d %H:%M UTC"));
+    println!(
+        "cargo:rustc-env=CAMCRAFT_BUILD_UTC={}",
+        built.format("%Y-%m-%d %H:%M UTC")
+    );
 
     // A branch tip can change while its source files do not. Watch Git's
     // HEAD and current ref so the embedded ID follows the checked-out tree.
@@ -66,7 +69,8 @@ fn main() {
 /// (winresource wraps rc.exe / windres). A missing resource compiler warns instead of failing the build.
 #[cfg(windows)]
 fn embed_windows_icon() {
-    let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/logo/icons/camcraft.ico");
+    let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/logo/icons/camcraft.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

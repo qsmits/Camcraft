@@ -16,7 +16,11 @@ const FLIP: &str = "PARAM PartTurn 1 0 0 0 -1 0 0 0 -1\nPARAM PartShift 0 50 10\
 const CLAMP_NOTE: &str = "PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES";
 
 fn turned(lines: &str) -> String {
-    let out = STREAM.replacen("PARAM WorkOffset 2\n", &format!("PARAM WorkOffset 2\n{lines}"), 1);
+    let out = STREAM.replacen(
+        "PARAM WorkOffset 2\n",
+        &format!("PARAM WorkOffset 2\n{lines}"),
+        1,
+    );
     assert_ne!(out, STREAM, "the variant must change the stream");
     out
 }
@@ -37,10 +41,19 @@ fn a_flipped_setup_posts_with_the_upright_words_and_a_clamp_note() {
     let nc = post(MCH, &turned(FLIP), &Value::Null).expect("a flipped setup posts");
     assert_eq!(words(&nc), words(&upright), "{nc}");
     assert!(nc.contains(&format!("; {CLAMP_NOTE}")), "{nc}");
-    assert!(!upright.contains(CLAMP_NOTE), "an upright setup is as it was");
+    assert!(
+        !upright.contains(CLAMP_NOTE),
+        "an upright setup is as it was"
+    );
     let at = |needle: &str| nc.lines().position(|l| l.contains(needle)).expect(needle);
-    assert!(at("BLK FORM 0.2") < at(CLAMP_NOTE) && at(CLAMP_NOTE) < at("CONFIRM XYZ MODE"), "{nc}");
-    assert!(nc.contains("CYCL DEF 247 DATUM SETTING ~\n  Q339=+2"), "the setup's preset: {nc}");
+    assert!(
+        at("BLK FORM 0.2") < at(CLAMP_NOTE) && at(CLAMP_NOTE) < at("CONFIRM XYZ MODE"),
+        "{nc}"
+    );
+    assert!(
+        nc.contains("CYCL DEF 247 DATUM SETTING ~\n  Q339=+2"),
+        "the setup's preset: {nc}"
+    );
     recorded::compare(SCRIPT, "picomax_turned", "nc", &nc);
 }
 
@@ -56,15 +69,36 @@ fn a_turned_and_an_upright_setup_do_not_share_a_program() {
 #[test]
 fn an_unreadable_or_non_rotation_turn_is_refused_by_name() {
     let cases = [
-        ("PARAM PartTurn 1 0 0 0 -1 0 0 0\nPARAM PartShift 0 0 0\n", "PartTurn must be 9 finite numbers"),
-        ("PARAM PartTurn 1 0 0 0 -1 0 0 0 abc\nPARAM PartShift 0 0 0\n", "PartTurn must be 9 finite numbers"),
-        ("PARAM PartTurn 1 0 0 0 -1 0 0 0 -1\nPARAM PartShift 0 0\n", "PartShift must be 3 finite numbers"),
+        (
+            "PARAM PartTurn 1 0 0 0 -1 0 0 0\nPARAM PartShift 0 0 0\n",
+            "PartTurn must be 9 finite numbers",
+        ),
+        (
+            "PARAM PartTurn 1 0 0 0 -1 0 0 0 abc\nPARAM PartShift 0 0 0\n",
+            "PartTurn must be 9 finite numbers",
+        ),
+        (
+            "PARAM PartTurn 1 0 0 0 -1 0 0 0 -1\nPARAM PartShift 0 0\n",
+            "PartShift must be 3 finite numbers",
+        ),
         // A scale, a shear and a reflection would move every posted point.
-        ("PARAM PartTurn 2 0 0 0 1 0 0 0 1\nPARAM PartShift 0 0 0\n", "PartTurn must be a rotation"),
-        ("PARAM PartTurn 1 1 0 0 1 0 0 0 1\nPARAM PartShift 0 0 0\n", "PartTurn must be a rotation"),
-        ("PARAM PartTurn 1 0 0 0 1 0 0 0 -1\nPARAM PartShift 0 0 0\n", "PartTurn must be a rotation"),
+        (
+            "PARAM PartTurn 2 0 0 0 1 0 0 0 1\nPARAM PartShift 0 0 0\n",
+            "PartTurn must be a rotation",
+        ),
+        (
+            "PARAM PartTurn 1 1 0 0 1 0 0 0 1\nPARAM PartShift 0 0 0\n",
+            "PartTurn must be a rotation",
+        ),
+        (
+            "PARAM PartTurn 1 0 0 0 1 0 0 0 -1\nPARAM PartShift 0 0 0\n",
+            "PartTurn must be a rotation",
+        ),
         // One half of the pair.
-        ("PARAM PartTurn 1 0 0 0 -1 0 0 0 -1\n", "PartTurn and PartShift together"),
+        (
+            "PARAM PartTurn 1 0 0 0 -1 0 0 0 -1\n",
+            "PartTurn and PartShift together",
+        ),
         ("PARAM PartShift 0 0 0\n", "PartTurn and PartShift together"),
     ];
     for (lines, want) in cases {

@@ -71,7 +71,9 @@ pub(super) fn slice_angle(
             vec![0.5 * (ev0 + ev1)]
         } else {
             let (lo, hi) = (ev0 + 1e-3, ev1 - 1e-3);
-            (0..count).map(|k| lo + (hi - lo) * k as f64 / (count - 1) as f64).collect()
+            (0..count)
+                .map(|k| lo + (hi - lo) * k as f64 / (count - 1) as f64)
+                .collect()
         }
     };
     let min_keep = if allow_short { 0.25 } else { 2.2 * b_use };
@@ -114,7 +116,10 @@ pub(super) fn candidate_angles(reg: &Region) -> Vec<f64> {
     }
     edges.sort_by(|x, y| y.0.total_cmp(&x.0));
     for (_, a) in edges {
-        if angles.iter().all(|&ex| (ex - a).abs() > 0.05 && (ex - a).abs() < std::f64::consts::PI - 0.05) {
+        if angles
+            .iter()
+            .all(|&ex| (ex - a).abs() > 0.05 && (ex - a).abs() < std::f64::consts::PI - 0.05)
+        {
             angles.push(a);
             if angles.len() >= 4 {
                 break;
@@ -142,7 +147,11 @@ pub(super) fn rotate_to_longest_edge(pts: &[Point2]) -> Vec<Point2> {
     if pts.len() < 3 {
         return pts.to_vec();
     }
-    let open_n = if pts.first() == pts.last() { pts.len() - 1 } else { pts.len() };
+    let open_n = if pts.first() == pts.last() {
+        pts.len() - 1
+    } else {
+        pts.len()
+    };
     let mut best = (0.0, 0usize);
     for i in 0..open_n {
         let (a, b) = (pts[i], pts[(i + 1) % open_n]);
@@ -166,7 +175,10 @@ pub(super) fn rotate_to_longest_edge(pts: &[Point2]) -> Vec<Point2> {
 pub(super) fn dedup_open(pts: &[Point2]) -> Vec<Point2> {
     let mut out: Vec<Point2> = Vec::with_capacity(pts.len());
     for &q in pts {
-        if out.last().is_none_or(|p| (p.x - q.x).hypot(p.y - q.y) > 1e-6) {
+        if out
+            .last()
+            .is_none_or(|p| (p.x - q.x).hypot(p.y - q.y) > 1e-6)
+        {
             out.push(q);
         }
     }
@@ -179,9 +191,15 @@ pub(super) fn layout_confined(
     check_cross: bool,
     p: &PocketParams,
 ) -> Result<bool, GenError> {
-    let mut bld = PathBuilder::new(Point3::new(lattice(lay.entry.x), lattice(lay.entry.y), p.top_z));
-    emit_level(&mut bld, &lay.lay, &lay.tp, p.bottom_z, p.top_z, false, lay.open)
-        .map_err(super::adaptive_troch::renamed)?;
+    let mut bld = PathBuilder::new(Point3::new(
+        lattice(lay.entry.x),
+        lattice(lay.entry.y),
+        p.top_z,
+    ));
+    emit_level(
+        &mut bld, &lay.lay, &lay.tp, p.bottom_z, p.top_z, false, lay.open,
+    )
+    .map_err(super::adaptive_troch::renamed)?;
     let path = bld.finish();
     if super::adaptive_troch::confined(&path, center)?.is_some() {
         return Ok(false);
@@ -195,7 +213,9 @@ pub(super) fn rest_share(reach: &Region, swept: &Region) -> f64 {
     if !(all.is_finite() && all > 0.0) {
         return 0.0;
     }
-    let rem = reach.difference(swept).map_or_else(|_| (all - swept.area()).max(0.0), |r| r.area());
+    let rem = reach
+        .difference(swept)
+        .map_or_else(|_| (all - swept.area()).max(0.0), |r| r.area());
     (rem / all).clamp(0.0, 1.0)
 }
 
@@ -207,8 +227,15 @@ pub(super) fn clearance(center: &Region, chain: &[Point2]) -> f64 {
         let n = ((len / SAMPLE).ceil() as usize).clamp(1, 100_000);
         for k in 0..=n {
             let t = k as f64 / n as f64;
-            let q = Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t);
-            least = least.min(if center.contains(q) { boundary_dist(center, q) } else { 0.0 });
+            let q = Point2::new(
+                w[0].x + (w[1].x - w[0].x) * t,
+                w[0].y + (w[1].y - w[0].y) * t,
+            );
+            least = least.min(if center.contains(q) {
+                boundary_dist(center, q)
+            } else {
+                0.0
+            });
         }
     }
     if least.is_finite() { least } else { 0.0 }
@@ -227,8 +254,16 @@ pub(super) fn straightened(pts: &[Point2], tol: f64) -> Vec<Point2> {
         let (a, b) = (pts[i], pts[j]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l = dx.hypot(dy);
-        let off = |q: Point2| if l > 1e-12 { ((q.x - a.x) * dy - (q.y - a.y) * dx).abs() / l } else { (q.x - a.x).hypot(q.y - a.y) };
-        if let Some((dist, k)) = (i + 1..j).map(|k| (off(pts[k]), k)).max_by(|x, y| x.0.total_cmp(&y.0))
+        let off = |q: Point2| {
+            if l > 1e-12 {
+                ((q.x - a.x) * dy - (q.y - a.y) * dx).abs() / l
+            } else {
+                (q.x - a.x).hypot(q.y - a.y)
+            }
+        };
+        if let Some((dist, k)) = (i + 1..j)
+            .map(|k| (off(pts[k]), k))
+            .max_by(|x, y| x.0.total_cmp(&y.0))
             && dist > tol
         {
             keep[k] = true;
@@ -236,5 +271,11 @@ pub(super) fn straightened(pts: &[Point2], tol: f64) -> Vec<Point2> {
             todo.push((k, j));
         }
     }
-    dedup_open(&pts.iter().zip(&keep).filter(|(_, k)| **k).map(|(&q, _)| q).collect::<Vec<_>>())
+    dedup_open(
+        &pts.iter()
+            .zip(&keep)
+            .filter(|(_, k)| **k)
+            .map(|(&q, _)| q)
+            .collect::<Vec<_>>(),
+    )
 }

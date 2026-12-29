@@ -33,10 +33,17 @@ fn off_circle(moves: &[Move]) -> f64 {
     for m in moves {
         let (a, b) = (held.unwrap(), m.axis.map(p3).unwrap());
         held = Some(b);
-        let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
+        let (la, lb) = (
+            axis_to_angles([a.x, a.y, a.z]),
+            axis_to_angles([b.x, b.y, b.z]),
+        );
         for k in 0..=64 {
             let u = f64::from(k) / 64.0;
-            let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, 0.0];
+            let l = [
+                la[0] + (lb[0] - la[0]) * u,
+                la[1] + (lb[1] - la[1]) * u,
+                0.0,
+            ];
             worst = worst.max(angle(p3(angles_to_axis(l).unwrap()), slerp(a, b, u)));
         }
     }
@@ -47,20 +54,39 @@ fn off_circle(moves: &[Move]) -> f64 {
 fn a_turn_past_the_pole_is_cut_there_and_its_letters_keep_the_circle() {
     // 187.5 -> 180 degrees ends on the pole (the axis along -Y): the B
     // letter flips 180 -> 0 over the move. 187.5 -> 172.5 passes it.
-    for (d0, d1, pieces) in [(187.5, 180.0, 3), (187.5, 172.5, 4), (-7.5, 7.5, 4), (180.0, 187.5, 3)] {
+    for (d0, d1, pieces) in [
+        (187.5, 180.0, 3),
+        (187.5, 172.5, 4),
+        (-7.5, 7.5, 4),
+        (180.0, 187.5, 3),
+    ] {
         let moves = turn(d0, d1, about_x);
-        assert!(off_circle(&moves) > 0.05, "{d0} -> {d1}: the letters leave the circle uncut");
+        assert!(
+            off_circle(&moves) > 0.05,
+            "{d0} -> {d1}: the letters leave the circle uncut"
+        );
         let out = walk_letters("Rotary Flow", moves.clone()).unwrap();
         assert_eq!(out.len(), pieces, "{d0} -> {d1}: {out:#?}");
-        assert!(off_circle(&out) < 1e-7, "{d0} -> {d1}: {}", off_circle(&out));
+        assert!(
+            off_circle(&out) < 1e-7,
+            "{d0} -> {d1}: {}",
+            off_circle(&out)
+        );
         // The pieces are the proved motion: one line, one circle, the same ends.
         let (m, last) = (&moves[1], out.last().unwrap());
         assert_eq!((out[1].from, last.to, last.axis), (m.from, m.to, m.axis));
         for p in &out[1..] {
             let (ab, ap) = (m.to - m.from, p.to - m.from);
-            assert!(ab.cross(ap).dot(ab.cross(ap)).sqrt() < 1e-12, "{p:?} is off the line");
+            assert!(
+                ab.cross(ap).dot(ab.cross(ap)).sqrt() < 1e-12,
+                "{p:?} is off the line"
+            );
             let a = p3(p.axis.unwrap());
-            let (t, ta, tb) = (angle(p3(about_x(d0)), p3(about_x(d1))), angle(p3(about_x(d0)), a), angle(a, p3(about_x(d1))));
+            let (t, ta, tb) = (
+                angle(p3(about_x(d0)), p3(about_x(d1))),
+                angle(p3(about_x(d0)), a),
+                angle(a, p3(about_x(d1))),
+            );
             assert!((ta + tb - t).abs() < 1e-9, "{p:?} is off the circle");
         }
     }
@@ -82,24 +108,49 @@ fn a_turn_past_the_pole_of_a_bar_tilted_about_y_is_cut_there() {
         };
         // Short turns and the long ones (to 170 degrees), where the cut
         // pose's `B` noise weighs the most.
-        for (d0, d1, pieces) in [(-7.5, 7.5, 4), (187.5, 172.5, 4), (-5.0, 10.0, 4), (187.5, 180.0, 3), (-20.0, 20.0, 4), (-45.0, 45.0, 4), (-85.0, 85.0, 4), (260.0, 100.0, 4)] {
+        for (d0, d1, pieces) in [
+            (-7.5, 7.5, 4),
+            (187.5, 172.5, 4),
+            (-5.0, 10.0, 4),
+            (187.5, 180.0, 3),
+            (-20.0, 20.0, 4),
+            (-45.0, 45.0, 4),
+            (-85.0, 85.0, 4),
+            (260.0, 100.0, 4),
+        ] {
             let moves = turn(d0, d1, tilted);
-            assert!(off_circle(&moves) > 0.05, "{tilt} deg, {d0} -> {d1}: the letters leave the circle uncut");
+            assert!(
+                off_circle(&moves) > 0.05,
+                "{tilt} deg, {d0} -> {d1}: the letters leave the circle uncut"
+            );
             match walk_letters("Rotary Flow", moves) {
                 Ok(out) if out.len() == pieces && off_circle(&out) < 1e-7 => {}
-                Ok(out) => wrong.push(format!("{tilt} deg, {d0} -> {d1}: {} moves, {} rad off", out.len(), off_circle(&out))),
+                Ok(out) => wrong.push(format!(
+                    "{tilt} deg, {d0} -> {d1}: {} moves, {} rad off",
+                    out.len(),
+                    off_circle(&out)
+                )),
                 Err(e) => wrong.push(format!("{tilt} deg, {d0} -> {d1}: {e}")),
             }
         }
     }
-    assert!(wrong.is_empty(), "{} of 32 turns are not cut at the pole:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} of 32 turns are not cut at the pole:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 #[test]
 fn a_turn_the_letters_follow_is_left_whole() {
     for (d0, d1) in [(172.5, 180.0), (7.5, 0.0), (-82.5, -90.0), (90.0, 97.5)] {
         let moves = turn(d0, d1, about_x);
-        assert_eq!(walk_letters("Rotary Flow", moves.clone()).unwrap(), moves, "{d0} -> {d1}");
+        assert_eq!(
+            walk_letters("Rotary Flow", moves.clone()).unwrap(),
+            moves,
+            "{d0} -> {d1}"
+        );
     }
 }
 
@@ -107,8 +158,14 @@ fn a_turn_the_letters_follow_is_left_whole() {
 fn a_turn_through_the_b_wrap_is_refused_by_name() {
     // About Y the axis is (sin, 0, cos): B wraps from 180 to -180 under the bar.
     let about_y = |d: f64| [(d * DEG).sin(), 0.0, (d * DEG).cos()];
-    let e = walk_letters("Rotary Flow", turn(172.5, 187.5, about_y)).unwrap_err().to_string();
-    assert!(e.contains("Rotary Flow: move 1 turns the tool") && e.contains("B wraps through 180 degrees"), "{e}");
+    let e = walk_letters("Rotary Flow", turn(172.5, 187.5, about_y))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("Rotary Flow: move 1 turns the tool")
+            && e.contains("B wraps through 180 degrees"),
+        "{e}"
+    );
 }
 
 /// Where a turn is cut, the tip and the pose are cut at the SAME share of
@@ -129,14 +186,24 @@ fn each_piece_ends_its_tip_and_its_pose_at_one_share_of_the_turn() {
             let tip = (p.to - m.from).dot(line) / line.dot(line);
             let pose = angle(a, p3(p.axis.unwrap())) / angle(a, b);
             let slack = SHORT / angle(a, b) + 1e-12;
-            assert!((tip - pose).abs() < slack, "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}");
+            assert!(
+                (tip - pose).abs() < slack,
+                "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}"
+            );
         }
         let pole = (0.0 - d0) / (d1 - d0);
-        let pole = if d0 > 90.0 { (180.0 - d0) / (d1 - d0) } else { pole };
+        let pole = if d0 > 90.0 {
+            (180.0 - d0) / (d1 - d0)
+        } else {
+            pole
+        };
         let flip = &out[2];
         assert_eq!(flip.from, flip.to, "the flip does not travel");
         let at = (flip.to - m.from).dot(line) / line.dot(line);
-        assert!((at - pole).abs() < 1e-9, "{d0} -> {d1}: the flip stands at {at}, the pole at {pole}");
+        assert!(
+            (at - pole).abs() < 1e-9,
+            "{d0} -> {d1}: the flip stands at {at}, the pole at {pole}"
+        );
     }
 }
 
@@ -148,5 +215,8 @@ fn a_signed_zero_is_no_b_wrap() {
     moves[0].axis = moves[0].axis.map(|a| [-0.0, a[1], a[2]]);
     let out = walk_letters("Rotary Flow", moves.clone()).expect("no wrap");
     assert_eq!(out.len(), 2);
-    assert!(out.iter().all(|m| m.axis.unwrap()[0].is_sign_positive()), "{out:?}");
+    assert!(
+        out.iter().all(|m| m.axis.unwrap()[0].is_sign_positive()),
+        "{out:?}"
+    );
 }

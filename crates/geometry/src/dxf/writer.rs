@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 
 use crate::geo2d::{COORD_LIMIT, Point2};
 
-use crate::drawing::Unit;
 use super::types::{DxfError, TextAnnotation, error};
+use crate::drawing::Unit;
 
 /// An entity to serialize into the DXF ENTITIES section.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,7 +154,13 @@ fn write_entity(out: &mut String, e: &ExportEntity) -> Result<(), DxfError> {
             write_num(out, 11, e.x);
             write_num(out, 21, e.y);
         }
-        ExportEntity::Arc { layer, center, radius, start_deg, end_deg } => {
+        ExportEntity::Arc {
+            layer,
+            center,
+            radius,
+            start_deg,
+            end_deg,
+        } => {
             let c = check_point(*center, "ARC")?;
             if !radius.is_finite() || *radius <= 0.0 {
                 return Err(error("ARC", "radius must be finite and positive"));
@@ -172,7 +178,11 @@ fn write_entity(out: &mut String, e: &ExportEntity) -> Result<(), DxfError> {
             write_num(out, 50, start_deg.rem_euclid(360.0));
             write_num(out, 51, end_deg.rem_euclid(360.0));
         }
-        ExportEntity::Circle { layer, center, radius } => {
+        ExportEntity::Circle {
+            layer,
+            center,
+            radius,
+        } => {
             let c = check_point(*center, "CIRCLE")?;
             if !radius.is_finite() || *radius <= 0.0 {
                 return Err(error("CIRCLE", "radius must be finite and positive"));
@@ -185,7 +195,11 @@ fn write_entity(out: &mut String, e: &ExportEntity) -> Result<(), DxfError> {
             write_num(out, 20, c.y);
             write_num(out, 40, *radius);
         }
-        ExportEntity::LwPolyline { layer, closed, vertices } => {
+        ExportEntity::LwPolyline {
+            layer,
+            closed,
+            vertices,
+        } => {
             if vertices.len() < 2 {
                 return Err(error("LWPOLYLINE", "at least two vertices required"));
             }

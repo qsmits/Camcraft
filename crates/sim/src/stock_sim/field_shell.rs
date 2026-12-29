@@ -27,7 +27,9 @@ pub(crate) fn validate_shell(facets: &[Triangle], cell: f64, band: u32) -> Resul
         )));
     }
     if band == 0 {
-        return Err(StockError::Invalid("sdf field: band must be at least one cell wide".into()));
+        return Err(StockError::Invalid(
+            "sdf field: band must be at least one cell wide".into(),
+        ));
     }
     let mut edges: HashMap<[u64; 6], u32> = HashMap::new();
     for (n, t) in facets.iter().enumerate() {
@@ -74,7 +76,7 @@ fn edge_key(a: Point3, b: Point3) -> [u64; 6] {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::super::field::{brick_of, in_brick, BRICK};
+    use super::super::field::{BRICK, brick_of, in_brick};
     use super::*;
 
     #[test]
@@ -133,7 +135,10 @@ pub(crate) mod tests {
             )
         };
         let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-            [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
+            [
+                Triangle::new(v(a), v(b), v(c)),
+                Triangle::new(v(a), v(c), v(d)),
+            ]
         };
         let mut t = Vec::with_capacity(12);
         t.extend(quad(4, 5, 7, 6));

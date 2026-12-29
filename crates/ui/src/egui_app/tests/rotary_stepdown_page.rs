@@ -10,7 +10,7 @@
 use super::*;
 use crate::operations::quick_params;
 use camcraft_app::commands::{AddTool, CreateOperation, LoadMachine, SetStock};
-use camcraft_app::geometry::{quat_from_axis_angle, Point3};
+use camcraft_app::geometry::{Point3, quat_from_axis_angle};
 use camcraft_app::operation::{OpParams, OpType, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -26,15 +26,44 @@ mod dive;
 fn opened_as(kind: OpType) -> State {
     let mut state = State::new();
     let w = &state.world;
-    state.history.execute(w, LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"));
-    let loc = Location { pos: Point3::new(-16.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
-    let stock = SetStock::new(w, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("stock");
+    state.history.execute(
+        w,
+        LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"),
+    );
+    let loc = Location {
+        pos: Point3::new(-16.0, 0.0, 0.0),
+        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    };
+    let stock = SetStock::new(
+        w,
+        StockShape::Cylinder {
+            diameter: 12.4,
+            height: 32.0,
+        },
+        loc,
+    )
+    .expect("stock");
     state.history.execute(w, stock);
-    let ball = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
-    state.history.execute(w, AddTool::new(w, "BN-0600", ball).expect("tool"));
-    let op = CreateOperation::new(w, "Op", "BN-0600", SrcRef::Stock, quick_params(kind as usize)).expect("operation");
+    let ball = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("ball");
+    state
+        .history
+        .execute(w, AddTool::new(w, "BN-0600", ball).expect("tool"));
+    let op = CreateOperation::new(
+        w,
+        "Op",
+        "BN-0600",
+        SrcRef::Stock,
+        quick_params(kind as usize),
+    )
+    .expect("operation");
     state.history.execute(w, op);
-    state.pending.push_back(CommandKind::Select(Some("Op".into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("Op".into())));
     state.drain_actions();
     state.ui_target = UiTarget::Operation("Op".into());
     state.sync_ops_ui();
@@ -47,7 +76,16 @@ fn opened() -> State {
 }
 
 fn stage(state: &mut State, step: Option<f64>, max: Option<u32>) {
-    let (OpParams::RotaryFlow { stepdown, max_passes, .. } | OpParams::RotaryParallel { stepdown, max_passes, .. }) = &mut state.op_ui.params
+    let (OpParams::RotaryFlow {
+        stepdown,
+        max_passes,
+        ..
+    }
+    | OpParams::RotaryParallel {
+        stepdown,
+        max_passes,
+        ..
+    }) = &mut state.op_ui.params
     else {
         panic!("a rotary kind with a stepdown")
     };
@@ -57,7 +95,16 @@ fn stage(state: &mut State, step: Option<f64>, max: Option<u32>) {
 fn ladder(state: &State) -> (Option<f64>, Option<u32>) {
     let e = model::find_by_name(&state.world, "Op").expect("the op");
     match model::operation_of(&state.world, &e).expect("op").params {
-        OpParams::RotaryFlow { stepdown, max_passes, .. } | OpParams::RotaryParallel { stepdown, max_passes, .. } => (stepdown, max_passes),
+        OpParams::RotaryFlow {
+            stepdown,
+            max_passes,
+            ..
+        }
+        | OpParams::RotaryParallel {
+            stepdown,
+            max_passes,
+            ..
+        } => (stepdown, max_passes),
         other => panic!("a rotary kind with a stepdown, got {other:?}"),
     }
 }
@@ -82,14 +129,32 @@ fn rotary_flow_draws_the_stepdown_row_and_its_cap_once_stated() {
     let mut h = page(opened());
     h.run();
     h.get_by_role_and_label(Role::Label, "Stepdown (radial)");
-    assert!(h.query_by_label("Max passes").is_none(), "one pass has no cap to set");
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    h.hover_at(h.get_by_role_and_label(Role::Label, "Stepdown (radial)").rect().center());
+    assert!(
+        h.query_by_label("Max passes").is_none(),
+        "one pass has no cap to set"
+    );
+    h.ctx
+        .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    h.hover_at(
+        h.get_by_role_and_label(Role::Label, "Stepdown (radial)")
+            .rect()
+            .center(),
+    );
     h.run_steps(2);
     let texts = painted_texts(&h);
-    assert!(texts.iter().any(|t| t.contains("no level cuts deeper than the stepdown radially")), "the hint is painted: {texts:?}");
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("no level cuts deeper than the stepdown radially")),
+        "the hint is painted: {texts:?}"
+    );
     // #8033: the spiral link styles take a stepdown too, and the hint says how.
-    assert!(texts.iter().any(|t| t.contains("a spiral style stays in the cut, one spiral a level")), "{texts:?}");
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("a spiral style stays in the cut, one spiral a level")),
+        "{texts:?}"
+    );
     assert!(texts.iter().any(|t| t.contains("where it dives down a wall the ball's side may meet more than one stepdown (a warning on the operation names the level)")), "{texts:?}");
     let mut state = opened();
     stage(&mut state, Some(1.0), None);
@@ -104,14 +169,29 @@ fn the_stepdown_applies_and_undoes() {
     stage(&mut state, Some(1.5), Some(4));
     let mut h = page(state);
     h.run();
-    assert_eq!(ladder(h.state()), (None, None), "a staged value must not write the document");
+    assert_eq!(
+        ladder(h.state()),
+        (None, None),
+        "a staged value must not write the document"
+    );
     h.get_by_label("Apply").click();
     h.run();
     h.state_mut().drain_actions();
-    assert_eq!(ladder(h.state()), (Some(1.5), Some(4)), "Apply commits the stepdown and its cap");
+    assert_eq!(
+        ladder(h.state()),
+        (Some(1.5), Some(4)),
+        "Apply commits the stepdown and its cap"
+    );
     let st = h.state_mut();
-    assert!(st.history.undo(&st.world), "Apply adds one undoable command");
-    assert_eq!(ladder(h.state()), (None, None), "one undo restores one pass");
+    assert!(
+        st.history.undo(&st.world),
+        "Apply adds one undoable command"
+    );
+    assert_eq!(
+        ladder(h.state()),
+        (None, None),
+        "one undo restores one pass"
+    );
 }
 
 #[test]
@@ -122,7 +202,9 @@ fn one_pass_keeps_no_cap() {
     stage(&mut state, None, Some(4));
     let mut h = page(state);
     h.run();
-    let OpParams::RotaryFlow { max_passes, .. } = &h.state().op_ui.params else { panic!("Rotary Flow") };
+    let OpParams::RotaryFlow { max_passes, .. } = &h.state().op_ui.params else {
+        panic!("Rotary Flow")
+    };
     assert_eq!(*max_passes, None, "one pass clears the cap");
 }
 
@@ -132,16 +214,27 @@ fn one_pass_keeps_no_cap() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7470_SHOTS_OUT"]
 fn render_rotary_stepdown_evidence_7470() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_7470_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_7470_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let _ = std::fs::create_dir_all(&out);
     for (name, step, max) in [("one-pass", None, None), ("stepdown", Some(1.5), Some(6))] {
         let mut state = opened();
         stage(&mut state, step, max);
         let mut h = Harness::builder()
             .with_size(Vec2::new(620.0, 980.0))
-            .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &super::super::theme::current()), state);
+            .build_ui_state(
+                |ui, st: &mut State| {
+                    super::super::pages::properties(ui, st, &super::super::theme::current())
+                },
+                state,
+            );
         h.run_steps(4);
-        h.render().expect("render").save(out.join(format!("after-{name}.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("after-{name}.png")))
+            .expect("save image");
     }
 }
 
@@ -149,8 +242,13 @@ fn render_rotary_stepdown_evidence_7470() {
 fn stepdown_hint(state: State) -> Vec<String> {
     let mut h = page(state);
     h.run();
-    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    h.hover_at(h.get_by_role_and_label(Role::Label, "Stepdown (radial)").rect().center());
+    h.ctx
+        .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    h.hover_at(
+        h.get_by_role_and_label(Role::Label, "Stepdown (radial)")
+            .rect()
+            .center(),
+    );
     h.run_steps(2);
     painted_texts(&h)
 }
@@ -161,18 +259,32 @@ fn rotary_parallel_draws_the_stepdown_row_with_its_own_needs() {
     // what its own ladder needs, and Flow's keeps its link style.
     let texts = stepdown_hint(opened_as(OpType::RotaryParallel));
     assert!(
-        texts.iter().any(|t| t.contains("no level cuts deeper than the stepdown radially") && t.contains("a centre-cutting ball and no radial Top or Bottom")),
+        texts.iter().any(
+            |t| t.contains("no level cuts deeper than the stepdown radially")
+                && t.contains("a centre-cutting ball and no radial Top or Bottom")
+        ),
         "the hint is painted: {texts:?}"
     );
     assert!(
-        texts.iter().any(|t| t.contains("Refused with \"Do not touch\" items, and on a part that is no shape of revolution")),
+        texts.iter().any(|t| t.contains(
+            "Refused with \"Do not touch\" items, and on a part that is no shape of revolution"
+        )),
         "the hint names the two refusals of generate: {texts:?}"
     );
     let texts = stepdown_hint(opened());
-    assert!(texts.iter().any(|t| t.ends_with("(a warning on the operation names the level)") && t.contains("The Lift link style lifts over what has no stock")), "Flow's hint keeps its own closing: {texts:?}");
+    assert!(
+        texts.iter().any(
+            |t| t.ends_with("(a warning on the operation names the level)")
+                && t.contains("The Lift link style lifts over what has no stock")
+        ),
+        "Flow's hint keeps its own closing: {texts:?}"
+    );
     let mut h = page(opened_as(OpType::RotaryParallel));
     h.run();
-    assert!(h.query_by_label("Max passes").is_none(), "one pass has no cap to set");
+    assert!(
+        h.query_by_label("Max passes").is_none(),
+        "one pass has no cap to set"
+    );
     let mut state = opened_as(OpType::RotaryParallel);
     stage(&mut state, Some(1.0), None);
     let mut h = page(state);
@@ -186,19 +298,36 @@ fn rotary_parallel_applies_and_undoes_the_stepdown_and_keeps_no_lone_cap() {
     stage(&mut state, Some(1.5), Some(4));
     let mut h = page(state);
     h.run();
-    assert_eq!(ladder(h.state()), (None, None), "a staged value must not write the document");
+    assert_eq!(
+        ladder(h.state()),
+        (None, None),
+        "a staged value must not write the document"
+    );
     h.get_by_label("Apply").click();
     h.run();
     h.state_mut().drain_actions();
-    assert_eq!(ladder(h.state()), (Some(1.5), Some(4)), "Apply commits the stepdown and its cap");
+    assert_eq!(
+        ladder(h.state()),
+        (Some(1.5), Some(4)),
+        "Apply commits the stepdown and its cap"
+    );
     let st = h.state_mut();
-    assert!(st.history.undo(&st.world), "Apply adds one undoable command");
-    assert_eq!(ladder(h.state()), (None, None), "one undo restores one pass");
+    assert!(
+        st.history.undo(&st.world),
+        "Apply adds one undoable command"
+    );
+    assert_eq!(
+        ladder(h.state()),
+        (None, None),
+        "one undo restores one pass"
+    );
     let mut state = opened_as(OpType::RotaryParallel);
     stage(&mut state, None, Some(4));
     let mut h = page(state);
     h.run();
-    let OpParams::RotaryParallel { max_passes, .. } = &h.state().op_ui.params else { panic!("Rotary Parallel") };
+    let OpParams::RotaryParallel { max_passes, .. } = &h.state().op_ui.params else {
+        panic!("Rotary Parallel")
+    };
     assert_eq!(*max_passes, None, "one pass clears the cap");
 }
 
@@ -209,21 +338,33 @@ fn rotary_parallel_applies_and_undoes_the_stepdown_and_keeps_no_lone_cap() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7472_SHOTS_OUT"]
 fn render_rotary_parallel_stepdown_evidence_7472() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_7472_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_7472_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let tag = std::env::var("CAMCRAFT_7472_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     use super::super::theme;
-    for (look, tokens) in [("dark", theme::Tokens::DARK), ("light", theme::Tokens::LIGHT)] {
+    for (look, tokens) in [
+        ("dark", theme::Tokens::DARK),
+        ("light", theme::Tokens::LIGHT),
+    ] {
         theme::set_current(&tokens);
         for (name, step, max) in [("one-pass", None, None), ("stepdown", Some(1.5), Some(6))] {
             let mut state = opened_as(OpType::RotaryParallel);
             stage(&mut state, step, max);
             let mut h = Harness::builder()
                 .with_size(Vec2::new(620.0, 980.0))
-                .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &theme::current()), state);
+                .build_ui_state(
+                    |ui, st: &mut State| super::super::pages::properties(ui, st, &theme::current()),
+                    state,
+                );
             theme::apply(&h.ctx);
             h.run_steps(4);
-            h.render().expect("render").save(out.join(format!("{tag}-{look}-{name}.png"))).expect("save image");
+            h.render()
+                .expect("render")
+                .save(out.join(format!("{tag}-{look}-{name}.png")))
+                .expect("save image");
         }
     }
     theme::set_current(&theme::Tokens::DARK);

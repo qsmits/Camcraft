@@ -46,13 +46,37 @@ fn one_budget_wind(
     if mirror {
         knots = knots.iter().rev().map(|x| 1.0 - x).collect();
     }
-    let st = |m: usize, u: f64| station_at(&ax, &b, facets, boxes, a, e, drop, Leg::Rev(m), (m as f64 + u) / spans, u, mirror, r, tol);
+    let st = |m: usize, u: f64| {
+        station_at(
+            &ax,
+            &b,
+            facets,
+            boxes,
+            a,
+            e,
+            drop,
+            Leg::Rev(m),
+            (m as f64 + u) / spans,
+            u,
+            mirror,
+            r,
+            tol,
+        )
+    };
     let mut out = own_budget();
     let mut last = st(0, 0.0)?;
     out.centers.push(last);
     for m in 0..revs {
         let at = |u: f64| st(m, u);
-        let walk = Walk { at: &at, facets, boxes, r, tol, what: "the old wind", kind: "Rotary Flow" };
+        let walk = Walk {
+            at: &at,
+            facets,
+            boxes,
+            r,
+            tol,
+            what: "the old wind",
+            kind: "Rotary Flow",
+        };
         for span in 0..knots.len() - 1 {
             let (u0, u1) = (knots[span], knots[span + 1]);
             let p0 = if span == 0 { last } else { at(u0)? };
@@ -61,7 +85,10 @@ fn one_budget_wind(
         if m + 1 < revs {
             let start = st(m + 1, 0.0)?;
             let d = start - at(1.0)?;
-            assert!(d.dot(d).sqrt() <= 4.0 * cell, "the reference wind is for closed bands only");
+            assert!(
+                d.dot(d).sqrt() <= 4.0 * cell,
+                "the reference wind is for closed bands only"
+            );
             last = start;
         }
     }
@@ -82,8 +109,24 @@ fn the_chord_cap_guards_each_revolution_not_the_whole_wind() {
     let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
     let n = CHORD_CAP / 4;
     let (a, e) = (open(ring(n, 10.0, 2.0)), open(ring(n, 10.0, 7.0)));
-    let out = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 5, 5, 1e-6, 1.0, 0.01, false, NO_RINGS)
-        .expect("a wind whose revolutions each fit the chord cap walks");
+    let out = spiral_band(
+        &ax(),
+        &b,
+        &facets,
+        &boxes,
+        &a,
+        &e,
+        &drop,
+        0,
+        5,
+        5,
+        1e-6,
+        1.0,
+        0.01,
+        false,
+        NO_RINGS,
+    )
+    .expect("a wind whose revolutions each fit the chord cap walks");
     assert!(
         out.centers.len() > CHORD_CAP,
         "the wind held {} stations",
@@ -91,13 +134,34 @@ fn the_chord_cap_guards_each_revolution_not_the_whole_wind() {
     );
     // One revolution past the cap on its own is still refused by name:
     // the cap still stops a runaway walk.
-    let (a, e) = (ring(CHORD_CAP + 8, 10.0, 2.0), ring(CHORD_CAP + 8, 10.0, 7.0));
-    let err = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 1, 1, 1e-6, 1.0, 0.01, false, NO_RINGS)
-        .err()
-        .expect("one revolution past the cap is refused");
+    let (a, e) = (
+        ring(CHORD_CAP + 8, 10.0, 2.0),
+        ring(CHORD_CAP + 8, 10.0, 7.0),
+    );
+    let err = spiral_band(
+        &ax(),
+        &b,
+        &facets,
+        &boxes,
+        &a,
+        &e,
+        &drop,
+        0,
+        1,
+        1,
+        1e-6,
+        1.0,
+        0.01,
+        false,
+        NO_RINGS,
+    )
+    .err()
+    .expect("one revolution past the cap is refused");
     let msg = format!("{err}");
     assert!(
-        msg.contains(&format!("the spiral needs more than {CHORD_CAP} chord stations")),
+        msg.contains(&format!(
+            "the spiral needs more than {CHORD_CAP} chord stations"
+        )),
         "{msg}"
     );
 }
@@ -114,15 +178,43 @@ fn a_wind_under_the_old_cap_is_station_for_station_the_same() {
     let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
     for (n, mirror) in [(24, false), (24, true), (CHORD_CAP / 5, false)] {
         let (a, e) = (ring(n, 10.0, 2.0), ring(n, 10.0, 7.0));
-        let new = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, mirror, NO_RINGS)
-            .expect("the wind walks");
+        let new = spiral_band(
+            &ax(),
+            &b,
+            &facets,
+            &boxes,
+            &a,
+            &e,
+            &drop,
+            0,
+            4,
+            4,
+            1e-6,
+            1.0,
+            0.01,
+            mirror,
+            NO_RINGS,
+        )
+        .expect("the wind walks");
         let old = one_budget_wind(&facets, &boxes, &a, &e, &drop, 4, mirror)
             .expect("the wind is under the old cap");
-        assert!(old.centers.len() < CHORD_CAP, "the fixture must fit the old cap");
-        assert_eq!(new.centers.len(), old.centers.len(), "{n} knots, mirror {mirror}: the count moved");
+        assert!(
+            old.centers.len() < CHORD_CAP,
+            "the fixture must fit the old cap"
+        );
+        assert_eq!(
+            new.centers.len(),
+            old.centers.len(),
+            "{n} knots, mirror {mirror}: the count moved"
+        );
         for (k, (p, q)) in new.centers.iter().zip(&old.centers).enumerate() {
-            let same = [(p.x, q.x), (p.y, q.y), (p.z, q.z)].iter().all(|(s, t)| s.to_bits() == t.to_bits());
-            assert!(same, "{n} knots, mirror {mirror}: station {k} moved: {p:?} against {q:?}");
+            let same = [(p.x, q.x), (p.y, q.y), (p.z, q.z)]
+                .iter()
+                .all(|(s, t)| s.to_bits() == t.to_bits());
+            assert!(
+                same,
+                "{n} knots, mirror {mirror}: station {k} moved: {p:?} against {q:?}"
+            );
         }
         assert_eq!(new.depth_capped, old.depth_capped);
     }
@@ -145,5 +237,8 @@ fn a_walks_append_keeps_its_order_and_its_depth_cap_flag() {
     append_walk(&mut out, clean);
     let xs: Vec<f64> = out.centers.iter().map(|c| c.x).collect();
     assert_eq!(xs, [0.0, 1.0, 2.0, 3.0], "the walks append in their order");
-    assert!(out.depth_capped, "the depth-cap flag of one walk is carried to the band");
+    assert!(
+        out.depth_capped,
+        "the depth-cap flag of one walk is carried to the band"
+    );
 }

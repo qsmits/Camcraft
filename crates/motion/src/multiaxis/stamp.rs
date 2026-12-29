@@ -38,13 +38,13 @@
 //! ride the location words, RS-274/ISO 10791 tradition); written from
 //! those published descriptions and our own design notes only.
 
-use crate::cl::{is_vertical, MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath, is_vertical};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 
-use super::avoid::{escape_axis, shank_hits_at, Shank};
-use super::retip::{along, UP};
-use super::stamp_pose::{facet_boxes, pose_law, Mesh, Ruled};
+use super::avoid::{Shank, escape_axis, shank_hits_at};
+use super::retip::{UP, along};
+use super::stamp_pose::{Mesh, Ruled, facet_boxes, pose_law};
 use super::stamp_rise::rise_kind;
 use super::stamp_twist;
 use super::tilt::AxisControl;
@@ -123,7 +123,19 @@ pub(super) fn stamp_axes_twisted(
     // The ruled reads stay out of stage F: on a ruled facet the tool
     // lies WITH the blade - that direction is stated only with its flank
     // proved in air (#6021), not a free axis to dodge with (RECOMMENDED.md).
-    stamp_inner(path, facets, r, c, Some(Ruled { dir, ruled, twist, tol }), None)
+    stamp_inner(
+        path,
+        facets,
+        r,
+        c,
+        Some(Ruled {
+            dir,
+            ruled,
+            twist,
+            tol,
+        }),
+        None,
+    )
 }
 
 /// One station of the expanded ladder: a move's end (an arc's chord
@@ -165,7 +177,11 @@ fn stamp_inner(
     let mut st: Vec<Station> = Vec::with_capacity(path.moves.len());
     for (i, mv) in path.moves.iter().enumerate() {
         let mut ends: Vec<Point3> = match mv.arc {
-            Some(_) => mv.segments3(ARC_FIT_TOL).into_iter().map(|(_, e)| e).collect(),
+            Some(_) => mv
+                .segments3(ARC_FIT_TOL)
+                .into_iter()
+                .map(|(_, e)| e)
+                .collect(),
             None => Vec::new(),
         };
         if ends.is_empty() {
@@ -174,7 +190,13 @@ fn stamp_inner(
         let mut from = along(mv.from, UP, r);
         for e in ends {
             let to = along(e, UP, r);
-            st.push(Station { kind: mv.kind, feed: mv.feed, from, to, mv: i });
+            st.push(Station {
+                kind: mv.kind,
+                feed: mv.feed,
+                from,
+                to,
+                mv: i,
+            });
             from = to;
         }
     }
@@ -208,8 +230,19 @@ fn stamp_inner(
             MoveKind::Rapid => None,
             // #1015: a station refused hands back the plan before its
             // move - world, as the stamp's input is, not yet posed.
-            _ => cut_axis(s, &mesh, r, band, st.get(k + 1..).unwrap_or_default(), c, ruling, shank, held, last_lean)
-                .map_err(|e| e.with_ghost_moves(path.moves.get(..s.mv).unwrap_or_default()))?,
+            _ => cut_axis(
+                s,
+                &mesh,
+                r,
+                band,
+                st.get(k + 1..).unwrap_or_default(),
+                c,
+                ruling,
+                shank,
+                held,
+                last_lean,
+            )
+            .map_err(|e| e.with_ghost_moves(path.moves.get(..s.mv).unwrap_or_default()))?,
         };
         let leans = lean.is_some_and(|a| !is_vertical(&a));
         let pose = match (kind, leaned || leans) {
@@ -223,7 +256,9 @@ fn stamp_inner(
         };
         // #5793: a twisted cut not proved ON THE WAY to its pose is lifted,
         // or halved inside `room` and posed anew (`stamp_twist::between`).
-        let (pose, halves) = ruling.map_or((pose, None), |rl| stamp_twist::between(s, &mesh, r, rl, kind, air, held, pose));
+        let (pose, halves) = ruling.map_or((pose, None), |rl| {
+            stamp_twist::between(s, &mesh, r, rl, kind, air, held, pose)
+        });
         if let Some(halves) = halves.filter(|_| st.len() < room) {
             drop(st.splice(k..=k, halves));
             continue;
@@ -251,7 +286,15 @@ fn stamp_inner(
     }
     // #5793: on a twisted region the ball goes back to the plan's centre.
     let recentre = ruling.is_some_and(|rl| !rl.twist.is_empty());
-    super::stamp_emit::emit(path, &st, &poses, &kinds, &vias, r, &super::stamp_emit::Swing::AtTip { recentre })
+    super::stamp_emit::emit(
+        path,
+        &st,
+        &poses,
+        &kinds,
+        &vias,
+        r,
+        &super::stamp_emit::Swing::AtTip { recentre },
+    )
 }
 
 /// The pose one cutting station holds, before and after the shank

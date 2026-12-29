@@ -18,7 +18,12 @@ impl Run {
     /// them in place of that step, longest first. A step is long when `history` gives it
     /// `shard::LONG_SECS` or more. A step that cannot be listed or split runs whole, with a line that
     /// says why: no test is dropped. A dry run lists nothing and names the steps that a run would split.
-    pub(crate) fn sharded(&self, steps: &[Step], queue: &[usize], history: &HashMap<String, u64>) -> (Vec<Step>, Vec<usize>) {
+    pub(crate) fn sharded(
+        &self,
+        steps: &[Step],
+        queue: &[usize],
+        history: &HashMap<String, u64>,
+    ) -> (Vec<Step>, Vec<usize>) {
         let lanes = budget::lane_limit(self.budget);
         let secs_of = |i: usize| history.get(&steps[i].name).copied().unwrap_or(0);
         let long = |i: usize| secs_of(i) >= shard::LONG_SECS && shard::eligible(&steps[i]);
@@ -35,7 +40,10 @@ impl Run {
                 continue;
             }
             if self.dry {
-                println!("-- shards: {} ({secs}s in the last run) is split by its `--list` names after the build; a dry run does not list", s.name);
+                println!(
+                    "-- shards: {} ({secs}s in the last run) is split by its `--list` names after the build; a dry run does not list",
+                    s.name
+                );
                 pulled.push(i);
                 continue;
             }
@@ -45,7 +53,11 @@ impl Run {
             });
             match split {
                 Ok((tests, parts)) if !parts.is_empty() => {
-                    println!("-- shards: {} ({secs}s in the last run, {tests} test(s)) runs as {} shard(s)", s.name, parts.len());
+                    println!(
+                        "-- shards: {} ({secs}s in the last run, {tests} test(s)) runs as {} shard(s)",
+                        s.name,
+                        parts.len()
+                    );
                     // A shard without a row of its own (a new shard count) gets an even part of the step.
                     let each = secs / u64::try_from(parts.len()).unwrap_or(1).max(1);
                     for p in parts {
@@ -55,7 +67,10 @@ impl Run {
                     }
                 }
                 Ok((tests, _)) => {
-                    println!("-- shards: {} ({secs}s in the last run) has {tests} test(s): it runs as one step", s.name);
+                    println!(
+                        "-- shards: {} ({secs}s in the last run) has {tests} test(s): it runs as one step",
+                        s.name
+                    );
                     pulled.push(i);
                 }
                 Err(e) => {
@@ -78,7 +93,8 @@ impl Run {
         let limit = watchdog::limit_for(&args, watchdog::from_env().0);
         let (code, stalled, text) = match direct::chosen(s, &args, &self.built, &cargo()) {
             Some(d) if d.exes.len() == 1 => {
-                let file = File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
+                let file =
+                    File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
                 let (code, stalled) = direct::run(&d, &self.root, file, limit)?;
                 let text = std::fs::read_to_string(&log).unwrap_or_default();
                 (code, stalled, text)
@@ -103,7 +119,10 @@ impl Run {
             }
         };
         if stalled || code != 0 {
-            return Err(format!("its `--list` call ended with code {code} (log {})", log.display()));
+            return Err(format!(
+                "its `--list` call ended with code {code} (log {})",
+                log.display()
+            ));
         }
         shard::parse_list(&text)
     }
@@ -124,9 +143,17 @@ pub(crate) fn checked(logs: &Path, n: usize, step: &Step, mut d: Done) -> Done {
             if unrun.is_empty() {
                 return d;
             }
-            format!("shard did not run {} of its {} test(s): {}", unrun.len(), names.len(), unrun.join(", "))
+            format!(
+                "shard did not run {} of its {} test(s): {}",
+                unrun.len(),
+                names.len(),
+                unrun.join(", ")
+            )
         }
-        Err(e) => format!("shard log {} not read ({e}): its tests are not confirmed", log.display()),
+        Err(e) => format!(
+            "shard log {} not read ({e}): its tests are not confirmed",
+            log.display()
+        ),
     };
     match std::fs::OpenOptions::new().append(true).open(&log) {
         Ok(mut f) => {

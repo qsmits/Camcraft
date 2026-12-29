@@ -35,7 +35,12 @@ fn prism(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Tri> {
     let mut tris = Vec::new();
     for j in 0..n {
         let (a0, a1, b0, b1) = (at(j, z0), at(j + 1, z0), at(j, z1), at(j + 1, z1));
-        tris.extend([[a0, a1, b1], [a0, b1, b0], [[0.0, 0.0, z0], a1, a0], [[0.0, 0.0, z1], b0, b1]]);
+        tris.extend([
+            [a0, a1, b1],
+            [a0, b1, b0],
+            [[0.0, 0.0, z0], a1, a0],
+            [[0.0, 0.0, z1], b0, b1],
+        ]);
     }
     tris
 }
@@ -54,7 +59,10 @@ fn ascii_stl(tris: &[Tri]) -> String {
 }
 
 fn mesh_file(tag: &str, ext: &str, text: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("camcraft-3643-ui-{}-{tag}.{ext}", std::process::id()));
+    let p = std::env::temp_dir().join(format!(
+        "camcraft-3643-ui-{}-{tag}.{ext}",
+        std::process::id()
+    ));
     if let Err(e) = std::fs::write(&p, text) {
         panic!("write {}: {e}", p.display());
     }
@@ -67,7 +75,8 @@ fn wide_stl(tag: &str) -> PathBuf {
 }
 
 fn row(h: &H) -> DocumentComponent {
-    ta::component(&h.state().state.world, HOLDER).unwrap_or_else(|| panic!("{HOLDER} is in the document"))
+    ta::component(&h.state().state.world, HOLDER)
+        .unwrap_or_else(|| panic!("{HOLDER} is in the document"))
 }
 
 /// The #3644 shop with the holder open in the component editor.
@@ -102,13 +111,22 @@ fn picked(h: &mut H, path: &std::path::Path) {
 }
 
 fn refusal(h: &H) -> String {
-    h.state().state.error_for(ErrorScope::Tool).map(str::to_owned).unwrap_or_default()
+    h.state()
+        .state
+        .error_for(ErrorScope::Tool)
+        .map(str::to_owned)
+        .unwrap_or_default()
 }
 
 #[test]
 fn body_from_file_lands_one_set_component_mesh_and_undo_restores_the_row() {
     let mut h = editor("mesh-pick");
-    assert!(library_window(&h).query_by_role_and_label(Role::Button, mesh::PICK).is_some(), "the picker button");
+    assert!(
+        library_window(&h)
+            .query_by_role_and_label(Role::Button, mesh::PICK)
+            .is_some(),
+        "the picker button"
+    );
     assert!(shows(&h, "none"), "no mesh record yet");
     let before = row(&h);
     let steps = done(&h);
@@ -119,20 +137,39 @@ fn body_from_file_lands_one_set_component_mesh_and_undo_restores_the_row() {
     assert_eq!(refusal(&h), "", "no refusal");
     assert_eq!(done(&h), steps + 1, "the body is one undo step");
     let after = row(&h);
-    let record = after.mesh.clone().unwrap_or_else(|| panic!("a mesh record"));
+    let record = after
+        .mesh
+        .clone()
+        .unwrap_or_else(|| panic!("a mesh record"));
     assert!(record.source.ends_with("pick.stl"), "{}", record.source);
     let names: Vec<&str> = record.frames.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names, ["MCS", "CSW"], "the typed frames are the stored frames");
-    assert!(after.lathe_body.is_none() && after.geometry.body().is_some(), "the spindle judge: a revolved body");
+    assert_eq!(
+        names,
+        ["MCS", "CSW"],
+        "the typed frames are the stored frames"
+    );
+    assert!(
+        after.lathe_body.is_none() && after.geometry.body().is_some(),
+        "the spindle judge: a revolved body"
+    );
     let status = h.state().state.status.clone();
-    assert!(status.contains(A) && status.contains(B), "both tools follow: {status}");
-    assert!(shows(&h, &record.source), "the record's file name shows read-only");
+    assert!(
+        status.contains(A) && status.contains(B),
+        "both tools follow: {status}"
+    );
+    assert!(
+        shows(&h, &record.source),
+        "the record's file name shows read-only"
+    );
 
     undo(&mut h);
     assert_eq!(done(&h), steps);
     let back = row(&h);
     assert_eq!(back.mesh, None, "undo drops the record");
-    assert!(back.geometry == before.geometry && back.lathe_body == before.lathe_body, "undo restores the body");
+    assert!(
+        back.geometry == before.geometry && back.lathe_body == before.lathe_body,
+        "undo restores the body"
+    );
 }
 
 #[test]
@@ -146,8 +183,14 @@ fn a_refused_mesh_body_shows_its_text_by_name_and_changes_nothing() {
     set_frames(&mut h, port_only);
     picked(&mut h, &file);
     let e = refusal(&h);
-    assert!(e.starts_with("mesh body not set: ") && e.contains(HOLDER) && e.contains("is refused"), "{e}");
-    assert!(super::tool_library_assembly::reasons::row_has(&h, &e), "the refusal is an Issues row: {e}");
+    assert!(
+        e.starts_with("mesh body not set: ") && e.contains(HOLDER) && e.contains("is refused"),
+        "{e}"
+    );
+    assert!(
+        super::tool_library_assembly::reasons::row_has(&h, &e),
+        "the refusal is an Issues row: {e}"
+    );
     assert!(!shows(&h, &e), "the window prints no reason");
 
     // A frame that is not one is refused before any command.
@@ -174,24 +217,64 @@ fn every_mesh_input_has_its_own_name_and_the_draft_edits_land_nothing() {
     let mut h = editor("mesh-names");
     let steps = done(&h);
     let win = library_window(&h);
-    assert_eq!(win.query_all_by_role_and_label(Role::TextInput, &mesh::name_label(1)).count(), 1, "the frame name field");
-    for label in [mesh::field_name(1, "origin", "X"), mesh::field_name(1, "Z axis", "Z"), mesh::field_name(1, "X axis", "Y")] {
-        assert_eq!(win.query_all_by_role_and_label(Role::SpinButton, &label).count(), 1, "one number named {label}");
+    assert_eq!(
+        win.query_all_by_role_and_label(Role::TextInput, &mesh::name_label(1))
+            .count(),
+        1,
+        "the frame name field"
+    );
+    for label in [
+        mesh::field_name(1, "origin", "X"),
+        mesh::field_name(1, "Z axis", "Z"),
+        mesh::field_name(1, "X axis", "Y"),
+    ] {
+        assert_eq!(
+            win.query_all_by_role_and_label(Role::SpinButton, &label)
+                .count(),
+            1,
+            "one number named {label}"
+        );
     }
     for label in [mesh::PICK, mesh::ADD_FRAME, &mesh::remove_label(1)] {
-        assert!(win.query_by_role_and_label(Role::Button, label).is_some(), "button {label}");
+        assert!(
+            win.query_by_role_and_label(Role::Button, label).is_some(),
+            "button {label}"
+        );
     }
-    assert!(win.query_by_role_and_label(Role::Button, mesh::LATHE).is_some(), "the lathe judge");
+    assert!(
+        win.query_by_role_and_label(Role::Button, mesh::LATHE)
+            .is_some(),
+        "the lathe judge"
+    );
 
     click_window_button(&mut h, mesh::ADD_FRAME);
     let draft = h.state().state.mesh_draft(&row(&h));
-    assert_eq!(draft.frames.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["MCS", "CSW1"]);
-    assert!(shows(&h, &mesh::name_label(2)), "the new frame's name field");
+    assert_eq!(
+        draft
+            .frames
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect::<Vec<_>>(),
+        ["MCS", "CSW1"]
+    );
+    assert!(
+        shows(&h, &mesh::name_label(2)),
+        "the new frame's name field"
+    );
     click_window_button(&mut h, &mesh::remove_label(1));
     let draft = h.state().state.mesh_draft(&row(&h));
-    assert_eq!(draft.frames.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["CSW1"]);
+    assert_eq!(
+        draft
+            .frames
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect::<Vec<_>>(),
+        ["CSW1"]
+    );
 
-    library_window(&h).get_by_role_and_label(Role::Button, mesh::LATHE).click();
+    library_window(&h)
+        .get_by_role_and_label(Role::Button, mesh::LATHE)
+        .click();
     h.run_steps(3);
     assert_eq!(h.state().state.mesh_draft(&row(&h)).judge, MeshJudge::Lathe);
     assert_eq!(done(&h), steps, "a draft edit is no command");

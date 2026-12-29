@@ -2,13 +2,13 @@
 //! override (#5172). Own design note: the conditional-step pattern of
 //! `file.rs`.
 
-use super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
+use super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
 use super::file::{
     COARSE_CAUSE_PROJECT_VERSION, CONTOUR_FINISH_PROJECT_VERSION, MODEL_GROUP_PROJECT_VERSION,
     PREDRILLED_ONLY_PROJECT_VERSION, PROJECT_VERSION, RETRACT_FEED_PROJECT_VERSION,
     TRUNNION_MOUNT_PROJECT_VERSION, WCS_FROM_PIVOT_PROJECT_VERSION,
 };
-use super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
+use super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
 use super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
 use super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
 
@@ -47,7 +47,11 @@ const _: () = assert!(
 /// The newer of `prev` and the v101 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if OP_SPINDLE_RPM_PROJECT_VERSION > prev { OP_SPINDLE_RPM_PROJECT_VERSION } else { prev }
+    if OP_SPINDLE_RPM_PROJECT_VERSION > prev {
+        OP_SPINDLE_RPM_PROJECT_VERSION
+    } else {
+        prev
+    }
 }
 
 /// The version a loaded file reads as (#5172): the v101 step adds
@@ -55,7 +59,8 @@ pub(super) const fn newest_with(prev: u32) -> u32 {
 /// a file may also hold the v91 and v93 to v100 records, which the DTOs
 /// read natively too. Each other version passes through.
 pub(super) fn read_natively(version: u32) -> u32 {
-    if version == OP_SPINDLE_RPM_PROJECT_VERSION && OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION {
+    if version == OP_SPINDLE_RPM_PROJECT_VERSION && OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION
+    {
         PROJECT_VERSION
     } else {
         version

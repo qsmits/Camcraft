@@ -26,7 +26,7 @@ use crate::linuxcnc_probe::{self, Config, Pt, Stop};
 use crate::recorded;
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 mod measure_only; // #6172: the measure-only programs of linuxcnc.cps
@@ -53,9 +53,9 @@ impl Shape {
     fn holds(&self, c: Pt) -> bool {
         let rho = |o: Pt| ((c[0] - o[0]).powi(2) + (c[1] - o[1]).powi(2)).sqrt();
         match self {
-            Shape::Solid(faces) => faces
-                .iter()
-                .all(|(q, n)| (c[0] - q[0]) * n[0] + (c[1] - q[1]) * n[1] + (c[2] - q[2]) * n[2] < BALL_R),
+            Shape::Solid(faces) => faces.iter().all(|(q, n)| {
+                (c[0] - q[0]) * n[0] + (c[1] - q[1]) * n[1] + (c[2] - q[2]) * n[2] < BALL_R
+            }),
             Shape::Bore(o, rad) => rho(*o) > rad - BALL_R && c[2] - o[2] < BALL_R,
             Shape::Boss(o, rad) => rho(*o) < rad + BALL_R && c[2] - o[2] < BALL_R,
         }
@@ -147,7 +147,13 @@ fn base_config(task: bool, g92: Pt) -> Config {
     let mut tool_tlo = HashMap::new();
     tool_tlo.insert(7, TLO);
     tool_tlo.insert(99, TLO);
-    Config { offsets, rotations: [0.0; 9], tool_tlo, g92, task }
+    Config {
+        offsets,
+        rotations: [0.0; 9],
+        tool_tlo,
+        g92,
+        task,
+    }
 }
 
 fn eval(program: &str, shape: &Shape, cfg: Config, shift: Pt) -> linuxcnc_probe::Run {
@@ -167,9 +173,18 @@ fn centre_reports(lines: &[String]) -> usize {
     lines.iter().filter(|l| !l.contains(" DIA ERROR ")).count()
 }
 
-fn assert_two_wcs_result(run: &linuxcnc_probe::Run, c: &Case, old_target: Pt, shift: Pt, label: &str) {
+fn assert_two_wcs_result(
+    run: &linuxcnc_probe::Run,
+    c: &Case,
+    old_target: Pt,
+    shift: Pt,
+    label: &str,
+) {
     assert_eq!(run.stop, Stop::M30, "{label}");
-    assert!(!run.probe_tlos.is_empty(), "{label}: expected G38.2 probe moves");
+    assert!(
+        !run.probe_tlos.is_empty(),
+        "{label}: expected G38.2 probe moves"
+    );
     assert!(
         run.probe_tlos.iter().all(|&t| (t - TLO).abs() < 1e-9),
         "{label}: expected G43 TLO {TLO} during probing, got {:?}",
@@ -182,14 +197,23 @@ fn assert_two_wcs_result(run: &linuxcnc_probe::Run, c: &Case, old_target: Pt, sh
         c.found.len(),
         run.debug_lines
     );
-    assert_eq!(run.offsets[0], G54, "{label}: active G54 must stay unchanged");
+    assert_eq!(
+        run.offsets[0], G54,
+        "{label}: active G54 must stay unchanged"
+    );
     for a in 0..3 {
         let got = run.offsets[c.target_slot][a];
         if c.found.contains(&a) {
             let want = G54[a] + shift[a];
-            assert!((got - want).abs() <= TOL_MM, "{label} axis {a}: got {got}, want {want} (G54 + shift)");
+            assert!(
+                (got - want).abs() <= TOL_MM,
+                "{label} axis {a}: got {got}, want {want} (G54 + shift)"
+            );
         } else {
-            assert_eq!(got, old_target[a], "{label} axis {a}: unprobed axis must stay unchanged");
+            assert_eq!(
+                got, old_target[a],
+                "{label} axis {a}: unprobed axis must stay unchanged"
+            );
         }
     }
 }
@@ -205,19 +229,39 @@ fn g10_l20_and_tolerance_checks_are_guarded_by_task_for_both_posts() {
         ] {
             let prog = post(cps, &recorded::input(input), &opts);
             let lines: Vec<&str> = prog.lines().collect();
-            let g10_idx = lines.iter().position(|l| l.starts_with("G10 L20 ")).expect("G10 L20 line");
+            let g10_idx = lines
+                .iter()
+                .position(|l| l.starts_with("G10 L20 "))
+                .expect("G10 L20 line");
             let task_if_idx = lines
                 .iter()
                 .rposition(|l| l.ends_with(" if [#<_task> EQ 1]"))
                 .expect("task guard if");
-            assert!(task_if_idx < g10_idx && g10_idx + 1 < lines.len(), "{name} {input}:\n{prog}");
+            assert!(
+                task_if_idx < g10_idx && g10_idx + 1 < lines.len(),
+                "{name} {input}:\n{prog}"
+            );
             let o_num = lines[task_if_idx].split(' ').next().unwrap_or("");
-            assert_eq!(lines[g10_idx + 1], format!("{o_num} endif"), "{name} {input}:\n{prog}");
+            assert_eq!(
+                lines[g10_idx + 1],
+                format!("{o_num} endif"),
+                "{name} {input}:\n{prog}"
+            );
 
-            let debug_idxs: Vec<usize> =
-                lines.iter().enumerate().filter(|(_, l)| l.starts_with("(DEBUG, PROBE ")).map(|(i, _)| i).collect();
-            let centre_idxs = debug_idxs.iter().filter(|&&i| !lines[i].contains(" DIA ERROR ")).count();
-            assert_eq!(centre_idxs, want_axes,"{name} {input}: expected {want_axes} DEBUG lines:\n{prog}");
+            let debug_idxs: Vec<usize> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.starts_with("(DEBUG, PROBE "))
+                .map(|(i, _)| i)
+                .collect();
+            let centre_idxs = debug_idxs
+                .iter()
+                .filter(|&&i| !lines[i].contains(" DIA ERROR "))
+                .count();
+            assert_eq!(
+                centre_idxs, want_axes,
+                "{name} {input}: expected {want_axes} DEBUG lines:\n{prog}"
+            );
             for d_idx in debug_idxs {
                 assert!(
                     d_idx > task_if_idx && d_idx < g10_idx,
@@ -225,9 +269,17 @@ fn g10_l20_and_tolerance_checks_are_guarded_by_task_for_both_posts() {
                 );
             }
 
-            let tol_aborts: Vec<usize> =
-                lines.iter().enumerate().filter(|(_, l)| l.ends_with(" OUT OF TOLERANCE)")).map(|(i, _)| i).collect();
-            assert_eq!(tol_aborts.len(), want_axes, "{name} {input}: expected tolerance checks:\n{prog}");
+            let tol_aborts: Vec<usize> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.ends_with(" OUT OF TOLERANCE)"))
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(
+                tol_aborts.len(),
+                want_axes,
+                "{name} {input}: expected tolerance checks:\n{prog}"
+            );
             for idx in tol_aborts {
                 assert!(
                     idx >= 1 && idx + 2 < lines.len(),
@@ -251,17 +303,49 @@ fn preview_mode_skips_g10_l20_and_keeps_target_offset_unchanged() {
         for c in cases().into_iter().filter(|c| c.target_slot == 1) {
             let prog = post(cps, &recorded::input(c.input), &opts);
             let run = eval(&prog, &c.shape, base_config(false, [0.0; 3]), SHIFT);
-            assert_eq!(run.stop, Stop::M30, "{name} {} preview must reach M30", c.name);
-            assert!(run.debug_lines.is_empty(), "{name} {}: DEBUG lines must be suppressed in preview: {:?}", c.name, run.debug_lines);
-            assert_eq!(run.offsets[0], G54, "{name} {}: G54 unchanged in preview", c.name);
-            assert_eq!(run.offsets[1], G55, "{name} {}: G55 unchanged in preview", c.name);
+            assert_eq!(
+                run.stop,
+                Stop::M30,
+                "{name} {} preview must reach M30",
+                c.name
+            );
+            assert!(
+                run.debug_lines.is_empty(),
+                "{name} {}: DEBUG lines must be suppressed in preview: {:?}",
+                c.name,
+                run.debug_lines
+            );
+            assert_eq!(
+                run.offsets[0], G54,
+                "{name} {}: G54 unchanged in preview",
+                c.name
+            );
+            assert_eq!(
+                run.offsets[1], G55,
+                "{name} {}: G55 unchanged in preview",
+                c.name
+            );
 
             // Negative control: removing the #<_task> guard around DEBUG + G10 L20 leaks DEBUG and corrupts G55 in preview.
             let unguarded = prog.replace("if [#<_task> EQ 1]", "if [1 EQ 1]");
             let bad = eval(&unguarded, &c.shape, base_config(false, [0.0; 3]), SHIFT);
-            assert_eq!(bad.stop, Stop::M30, "{name} {}: negative control reaches M30", c.name);
-            assert_eq!(centre_reports(&bad.debug_lines), c.found.len(),"{name} {}: unguarded DEBUG runs in preview", c.name);
-            assert_ne!(bad.offsets[1], G55, "{name} {}: unguarded G10 L20 mutates G55 in preview", c.name);
+            assert_eq!(
+                bad.stop,
+                Stop::M30,
+                "{name} {}: negative control reaches M30",
+                c.name
+            );
+            assert_eq!(
+                centre_reports(&bad.debug_lines),
+                c.found.len(),
+                "{name} {}: unguarded DEBUG runs in preview",
+                c.name
+            );
+            assert_ne!(
+                bad.offsets[1], G55,
+                "{name} {}: unguarded G10 L20 mutates G55 in preview",
+                c.name
+            );
         }
     }
 }
@@ -274,13 +358,20 @@ fn two_wcs_probe_writes_active_offset_plus_deviation_in_mm_and_inch() {
             for c in cases() {
                 let prog = post(cps, &recorded::input(c.input), &u_opts);
                 assert!(
-                    prog.lines().any(|l| l.split_whitespace().any(|w| w == want_code)),
+                    prog.lines()
+                        .any(|l| l.split_whitespace().any(|w| w == want_code)),
                     "{name} {units} {}: missing {want_code}:\n{prog}",
                     c.name
                 );
                 let run = eval(&prog, &c.shape, base_config(true, [0.0; 3]), SHIFT);
                 let old_target = if c.target_slot == 1 { G55 } else { G59 };
-                assert_two_wcs_result(&run, &c, old_target, SHIFT, &format!("{name} {units} {}", c.name));
+                assert_two_wcs_result(
+                    &run,
+                    &c,
+                    old_target,
+                    SHIFT,
+                    &format!("{name} {units} {}", c.name),
+                );
             }
         }
     }
@@ -293,8 +384,18 @@ fn two_wcs_cancels_g92_and_places_subsequent_target_wcs_move_on_part() {
     let g92 = [0.2, -0.1, 0.25];
 
     for (name, cps, opts, expect_cleared) in [
-        ("linuxcnc_default_clears_g92", LINUXCNC, json!({ "retractMode": "g28" }), true),
-        ("linuxcnc_keep_g92", LINUXCNC, json!({ "retractMode": "g28", "clearG92": false }), false),
+        (
+            "linuxcnc_default_clears_g92",
+            LINUXCNC,
+            json!({ "retractMode": "g28" }),
+            true,
+        ),
+        (
+            "linuxcnc_keep_g92",
+            LINUXCNC,
+            json!({ "retractMode": "g28", "clearG92": false }),
+            false,
+        ),
         ("tormach_with_g92", TORMACH, Value::Null, false),
     ] {
         let mut prog = post(cps, &face_stream, &opts);
@@ -302,7 +403,11 @@ fn two_wcs_cancels_g92_and_places_subsequent_target_wcs_move_on_part() {
         prog = prog.replace("M30\n", "G55\nG0 X10 Y5 Z25\nM30\n");
         let run = eval(&prog, &face_shape, base_config(true, g92), SHIFT);
         assert_eq!(run.stop, Stop::M30, "{name}");
-        assert_eq!(run.g92, if expect_cleared { [0.0; 3] } else { g92 }, "{name}: G92 vector");
+        assert_eq!(
+            run.g92,
+            if expect_cleared { [0.0; 3] } else { g92 },
+            "{name}: G92 vector"
+        );
         let active_g92_z = if expect_cleared { 0.0 } else { g92[2] };
         assert!(
             (run.offsets[1][2] + active_g92_z - (G54[2] + SHIFT[2])).abs() <= TOL_MM,
@@ -313,14 +418,20 @@ fn two_wcs_cancels_g92_and_places_subsequent_target_wcs_move_on_part() {
         let tip_z = run.last_tip.expect("final position")[2];
         // Tool tip in G55 Z25 lands 5 mm above the physical shifted part surface regardless of G92.
         let want_tip_z = G54[2] + SHIFT[2] + 25.0;
-        assert!((tip_z - want_tip_z).abs() <= TOL_MM, "{name}: tip Z {tip_z} != {want_tip_z}");
+        assert!(
+            (tip_z - want_tip_z).abs() <= TOL_MM,
+            "{name}: tip Z {tip_z} != {want_tip_z}"
+        );
     }
 }
 
 #[test]
 fn two_wcs_pin_rejects_broken_arithmetic() {
     let corner_stream = recorded::input("probe_t99_corner_g55.cnc");
-    let corner = cases().into_iter().find(|c| c.input == "probe_t99_corner_g55.cnc").expect("corner");
+    let corner = cases()
+        .into_iter()
+        .find(|c| c.input == "probe_t99_corner_g55.cnc")
+        .expect("corner");
     for (name, cps, opts) in posts() {
         let prog = post(cps, &corner_stream, &opts);
         // Bug 1: wrong deviation sign (`+#190` instead of `-#190`).
@@ -332,7 +443,12 @@ fn two_wcs_pin_rejects_broken_arithmetic() {
         );
         // Bug 2: activating target WCS before G10 L20 reads #5420 in old G55 instead of G54.
         let wrong_wcs = prog.replace("G10 L20 P2", "G55\nG10 L20 P2");
-        let run = eval(&wrong_wcs, &corner.shape, base_config(true, [0.0; 3]), SHIFT);
+        let run = eval(
+            &wrong_wcs,
+            &corner.shape,
+            base_config(true, [0.0; 3]),
+            SHIFT,
+        );
         assert!(
             (run.offsets[1][0] - (G54[0] + SHIFT[0])).abs() > 100.0,
             "{name}: reading #5420 in target WCS must fail the two-WCS pin"

@@ -35,7 +35,12 @@ const TIE: f64 = 1e-9;
 /// cutter path than a pick may sit (the contour's reach law, #1448), a
 /// pick the same distance from both ends, and an exit pick at an end
 /// where the pass that the start pick fixes does not stop.
-pub fn picked_ends(a: Point2, b: Point2, p: &SlotParams, picks: &PathPicks) -> Result<(Point2, Point2), GenError> {
+pub fn picked_ends(
+    a: Point2,
+    b: Point2,
+    p: &SlotParams,
+    picks: &PathPicks,
+) -> Result<(Point2, Point2), GenError> {
     if picks.is_empty() {
         return Ok((a, b));
     }
@@ -48,7 +53,8 @@ pub fn picked_ends(a: Point2, b: Point2, p: &SlotParams, picks: &PathPicks) -> R
         // `slot` refuses coincident ends by name.
         return Ok((a, b));
     }
-    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)? else {
+    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)?
+    else {
         // `slot` refuses a slot narrower than its tool by name.
         return Ok((a, b));
     };
@@ -84,7 +90,12 @@ pub fn picked_ends(a: Point2, b: Point2, p: &SlotParams, picks: &PathPicks) -> R
 
 /// Whether the trochoid's bore belongs at the authored end A.
 /// The cap belongs at the other end. Read the picks in model XY.
-pub fn trochoidal_slot_starts_at_a(a: Point2, b: Point2, p: &TrochoidParams, picks: &PathPicks) -> Result<bool, GenError> {
+pub fn trochoidal_slot_starts_at_a(
+    a: Point2,
+    b: Point2,
+    p: &TrochoidParams,
+    picks: &PathPicks,
+) -> Result<bool, GenError> {
     if picks.is_empty() {
         return Ok(true);
     }
@@ -94,7 +105,9 @@ pub fn trochoidal_slot_starts_at_a(a: Point2, b: Point2, p: &TrochoidParams, pic
     p.validate()?;
     let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
     if !len.is_finite() || len <= 1e-9 {
-        return Err(GenError::Invalid("trochoidal slot: the centre line needs two distinct, finite points".into()));
+        return Err(GenError::Invalid(
+            "trochoidal slot: the centre line needs two distinct, finite points".into(),
+        ));
     }
     let h = p.band()?;
     let reach = p.tool_diameter * 1.5 + p.stock_to_leave;
@@ -116,7 +129,14 @@ pub fn trochoidal_slot_starts_at_a(a: Point2, b: Point2, p: &TrochoidParams, pic
 /// Is `a` the slot end nearest the pick of `role`? `Ok(None)` without
 /// that pick. Refused by name where the pick is out of reach of the
 /// cutter path or names no end.
-fn nearest_is_a(a: Point2, b: Point2, h: f64, lim: f64, picks: &PathPicks, role: PickRole) -> Result<Option<bool>, GenError> {
+fn nearest_is_a(
+    a: Point2,
+    b: Point2,
+    h: f64,
+    lim: f64,
+    picks: &PathPicks,
+    role: PickRole,
+) -> Result<Option<bool>, GenError> {
     let Some(q) = picks.first(role).map(|k| k.xy) else {
         return Ok(None);
     };

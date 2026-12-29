@@ -26,7 +26,10 @@ impl XmlNode {
 
     /// The decoded value of attribute `name`.
     pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -118,7 +121,9 @@ pub fn parse_xml(input: &str) -> Result<XmlNode, String> {
 
 fn parse_element(input: &str, depth: usize) -> Result<(XmlNode, &str), String> {
     if depth > MAX_XML_DEPTH {
-        return Err(format!("XML nesting exceeds the limit of {MAX_XML_DEPTH} elements"));
+        return Err(format!(
+            "XML nesting exceeds the limit of {MAX_XML_DEPTH} elements"
+        ));
     }
     let after_lt = input.strip_prefix('<').ok_or("expected '<'")?;
     let (tag, mut rest) = take_name(after_lt)?;
@@ -127,7 +132,12 @@ fn parse_element(input: &str, depth: usize) -> Result<(XmlNode, &str), String> {
         rest = rest.trim_start();
         if let Some(after_self) = rest.strip_prefix("/>") {
             return Ok((
-                XmlNode { tag: tag.to_owned(), attrs, text: String::new(), children: Vec::new() },
+                XmlNode {
+                    tag: tag.to_owned(),
+                    attrs,
+                    text: String::new(),
+                    children: Vec::new(),
+                },
                 after_self,
             ));
         }
@@ -174,9 +184,19 @@ fn parse_element(input: &str, depth: usize) -> Result<(XmlNode, &str), String> {
                 .strip_prefix('>')
                 .ok_or_else(|| format!("expected '>' in closing tag </{close_tag}>"))?;
             if close_tag != tag {
-                return Err(format!("mismatched XML closing tag </{close_tag}> for <{tag}>"));
+                return Err(format!(
+                    "mismatched XML closing tag </{close_tag}> for <{tag}>"
+                ));
             }
-            return Ok((XmlNode { tag: tag.to_owned(), attrs, text, children }, after_gt));
+            return Ok((
+                XmlNode {
+                    tag: tag.to_owned(),
+                    attrs,
+                    text,
+                    children,
+                },
+                after_gt,
+            ));
         }
         if rest.starts_with("<!--") {
             let Some(end) = rest.find("-->") else {
@@ -205,7 +225,11 @@ fn parse_element(input: &str, depth: usize) -> Result<(XmlNode, &str), String> {
 /// The refusal of a markup declaration (`<!DOCTYPE`, `<!ENTITY`, ...) at
 /// the start of `at`: no DTD is read and no entity is defined.
 fn declaration(at: &str) -> String {
-    let name: String = at.chars().take_while(|c| !c.is_whitespace() && *c != '>' && *c != '[').take(20).collect();
+    let name: String = at
+        .chars()
+        .take_while(|c| !c.is_whitespace() && *c != '>' && *c != '[')
+        .take(20)
+        .collect();
     format!("XML markup declaration {name} is refused: no document type or entity is read")
 }
 

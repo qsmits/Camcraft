@@ -30,7 +30,13 @@ impl State {
     /// document" lands it: held to the machine, with parts of its own.
     pub(super) fn add_library_copy(&mut self, copy: camcraft_app::tool_library::LibraryTool) {
         if !model::name_is_free(&self.world, &copy.name) {
-            self.refuse(ErrorScope::Tool, format!("{} is already in the document. Choose the tool again.", copy.name));
+            self.refuse(
+                ErrorScope::Tool,
+                format!(
+                    "{} is already in the document. Choose the tool again.",
+                    copy.name
+                ),
+            );
             return;
         }
         self.land_own_tool(copy);
@@ -68,11 +74,16 @@ impl State {
     /// name on the screen.
     pub(crate) fn tool_use(&self) -> Option<(&'static KindInfo, String)> {
         match self.tool_library.as_ref()?.target.as_ref()? {
-            ToolUse::New(kind) => KindInfo::ALL.get(*kind).map(|k| (k, format!("a new {}", k.label))),
+            ToolUse::New(kind) => KindInfo::ALL
+                .get(*kind)
+                .map(|k| (k, format!("a new {}", k.label))),
             ToolUse::Operation(name) => {
                 let e = model::find_by_name(&self.world, name)?;
                 let op = model::operation_of(&self.world, &e)?;
-                Some((op.params.kind().info(), model::operation_label(&self.world, name, &e)))
+                Some((
+                    op.params.kind().info(),
+                    model::operation_label(&self.world, name, &e),
+                ))
             }
         }
     }
@@ -80,18 +91,32 @@ impl State {
     /// How deep the operation that the library is open for cuts, mm. `None`
     /// when a height has no answer yet.
     pub(crate) fn tool_use_depth(&self) -> Option<f64> {
-        let ToolUse::Operation(name) = self.tool_library.as_ref()?.target.as_ref()? else { return None };
-        let op = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e))?;
+        let ToolUse::Operation(name) = self.tool_library.as_ref()?.target.as_ref()? else {
+            return None;
+        };
+        let op = model::find_by_name(&self.world, name)
+            .and_then(|e| model::operation_of(&self.world, &e))?;
         let op = self.drafted_operation(name, op);
-        let h = operation::resolve_params(&self.world, op.setup.as_deref(), Some(&op.src), &op.params).ok()?;
+        let h =
+            operation::resolve_params(&self.world, op.setup.as_deref(), Some(&op.src), &op.params)
+                .ok()?;
         let depth = h.top.or(h.face_top)? - h.bottom?;
         (depth.is_finite() && depth > 0.0).then_some(depth)
     }
 
     /// The command handler of [`CommandKind::UseTool`].
-    pub(crate) fn run_use_tool(&mut self, at: u64, to: &ToolUse, tool: &str, add: Option<CommandKind>) {
+    pub(crate) fn run_use_tool(
+        &mut self,
+        at: u64,
+        to: &ToolUse,
+        tool: &str,
+        add: Option<CommandKind>,
+    ) {
         if at != self.doc_version {
-            self.refuse(ErrorScope::Tool, "The document changed. Choose the tool again.".to_owned());
+            self.refuse(
+                ErrorScope::Tool,
+                "The document changed. Choose the tool again.".to_owned(),
+            );
             return;
         }
         let done = match to {
@@ -105,7 +130,10 @@ impl State {
 
     fn use_tool_on_page(&mut self, name: &str, tool: &str, add: Option<CommandKind>) -> bool {
         if self.open_operation() != Some(name) {
-            self.refuse(ErrorScope::Tool, format!("the page of {name} is not open: open the operation, then choose its tool"));
+            self.refuse(
+                ErrorScope::Tool,
+                format!("the page of {name} is not open: open the operation, then choose its tool"),
+            );
             return false;
         }
         if !self.land_tool(tool, add) {
@@ -163,6 +191,8 @@ impl State {
         if let Some(add) = add {
             self.run_action(add);
         }
-        self.feedback.is_none() && model::find_by_name(&self.world, tool).is_some_and(|e| model::is_tool(&self.world, &e))
+        self.feedback.is_none()
+            && model::find_by_name(&self.world, tool)
+                .is_some_and(|e| model::is_tool(&self.world, &e))
     }
 }

@@ -24,15 +24,31 @@ pub(crate) struct StockDims {
 /// One size as the row shows it: the unit's decimals, trailing zeros cut.
 fn dim(v_mm: f64, u: Unit) -> String {
     let raw = units::len(v_mm, u, 2);
-    let t = if raw.contains('.') { raw.trim_end_matches('0').trim_end_matches('.') } else { raw.as_str() };
-    if t.is_empty() || t == "-0" { "0".to_owned() } else { t.to_owned() }
+    let t = if raw.contains('.') {
+        raw.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        raw.as_str()
+    };
+    if t.is_empty() || t == "-0" {
+        "0".to_owned()
+    } else {
+        t.to_owned()
+    }
 }
 
 /// `154 × 23 × 70.5 mm` for a stock box, or `None` for a box that is not
 /// finite (the row then says nothing wrong; it keeps "not set").
 fn text(b: &camcraft_app::geometry::Aabb, u: Unit) -> Option<String> {
     let d = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
-    d.iter().all(|v| v.is_finite()).then(|| format!("{} × {} × {} {}", dim(d[0], u), dim(d[1], u), dim(d[2], u), u.suffix().trim()))
+    d.iter().all(|v| v.is_finite()).then(|| {
+        format!(
+            "{} × {} × {} {}",
+            dim(d[0], u),
+            dim(d[1], u),
+            dim(d[2], u),
+            u.suffix().trim()
+        )
+    })
 }
 
 /// The Stock row's suffix for setup `ctx`: the size, or `"not set"`.
@@ -49,7 +65,9 @@ pub(super) fn stock_row_text(state: &State, ctx: Option<&str>) -> String {
         return t.clone();
     }
     cache.builds.set(cache.builds.get().saturating_add(1));
-    let t = model::stock_world_aabb_for(&state.world, ctx).and_then(|b| text(&b, u)).unwrap_or_else(|| "not set".to_owned());
+    let t = model::stock_world_aabb_for(&state.world, ctx)
+        .and_then(|b| text(&b, u))
+        .unwrap_or_else(|| "not set".to_owned());
     cache.rows.borrow_mut().insert(slot.to_owned(), t.clone());
     t
 }

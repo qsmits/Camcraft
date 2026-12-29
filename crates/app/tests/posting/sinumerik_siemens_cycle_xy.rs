@@ -17,24 +17,36 @@ fn siemens_native_drill_writes_hole_xy_when_clearance_equals_r_plane() {
     box_stock(&world, &mut history, 40.0, 40.0, 10.5);
     add_tool(&world, &mut history, "DR-0600");
     let mut params = drill_params(hole(12.0, 7.0, 3.0, 10.0, 0.0, true), 12.0, 12.0);
-    if let OpParams::Drill { cycle, retract_z, .. } = &mut params {
+    if let OpParams::Drill {
+        cycle, retract_z, ..
+    } = &mut params
+    {
         *cycle = CycleChoice::Drill;
         *retract_z = Some(Height::fixed(12.0));
     }
     let cmd = CreateOperation::new(&world, "Drill1", "DR-0600", SrcRef::Stock, params);
     history.execute(&world, cmd.expect("create drill"));
-    history.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Drill1").expect("generate drill"),
+    );
 
     let path = tmp_nc("siemens-cycle-xy");
-    let extra = BTreeMap::from([("language".to_string(), OptionValue::Str("siemens".to_string()))]);
-    let posted = posting::post_script_with_script_options(&world, &path, SINUMERIK_CPS, Some(&extra))
-        .expect("sinumerik siemens drill posts cleanly");
+    let extra = BTreeMap::from([(
+        "language".to_string(),
+        OptionValue::Str("siemens".to_string()),
+    )]);
+    let posted =
+        posting::post_script_with_script_options(&world, &path, SINUMERIK_CPS, Some(&extra))
+            .expect("sinumerik siemens drill posts cleanly");
     assert!(posted.warnings.is_empty(), "{:?}", posted.warnings);
 
     let text = std::fs::read_to_string(&path).expect("written program");
     let _ = std::fs::remove_file(&path);
 
-    let cyc_idx = text.find("CYCLE81(").unwrap_or_else(|| panic!("expected CYCLE81 in:\n{text}"));
+    let cyc_idx = text
+        .find("CYCLE81(")
+        .unwrap_or_else(|| panic!("expected CYCLE81 in:\n{text}"));
     let before_cyc = &text[..cyc_idx];
     assert!(
         before_cyc.contains("X12 Y7"),

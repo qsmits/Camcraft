@@ -144,11 +144,7 @@ pub fn punched_bar(r: f64, z0: f64, z1: f64, holes: &[CrossHole]) -> Mesh {
             let thc = c.y.atan2(c.x).rem_euclid(TAU);
             let dth = pts.iter().map(|p| {
                 let d = (p.y.atan2(p.x) - thc).rem_euclid(TAU);
-                if d > std::f64::consts::PI {
-                    TAU - d
-                } else {
-                    d
-                }
+                if d > std::f64::consts::PI { TAU - d } else { d }
             });
             let half = dth.fold(0.0, f64::max);
             let jlo = ((thc - half) / cell_th).floor() as i64 - 1;

@@ -29,11 +29,7 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Model, self.picker_in_click);
-            crate::file_pick::open(
-                &super::mesh_dialog(),
-                PickFor::Model,
-                self.document_id(),
-            );
+            crate::file_pick::open(&super::mesh_dialog(), PickFor::Model, self.document_id());
         }
     }
 
@@ -95,14 +91,27 @@ impl State {
 
     /// Land one picked file, or refuse it by name.
     pub(crate) fn open_picked(&mut self, file: PickedFile) {
-        let PickedFile { purpose, owner, name, bytes } = file;
+        let PickedFile {
+            purpose,
+            owner,
+            name,
+            bytes,
+        } = file;
         if matches!(purpose, PickFor::Model | PickFor::Project)
             && let Some(owner) = owner
             && owner != self.document_id()
             && !self.activate_document(owner)
         {
-            if !self.document_summaries().iter().any(|document| document.id == owner) {
-                self.fail("Open", "file result refused", format!("{name} belongs to a closed document"));
+            if !self
+                .document_summaries()
+                .iter()
+                .any(|document| document.id == owner)
+            {
+                self.fail(
+                    "Open",
+                    "file result refused",
+                    format!("{name} belongs to a closed document"),
+                );
             }
             return;
         }
@@ -133,7 +142,7 @@ impl State {
                     self.machines_pane.list = None;
                     self.clear_reason("Machine file");
                     self.load_machine_path(PathBuf::from(&name));
-                },
+                }
                 Err(why) => self.fail("Machine file", "machine not loaded", why.to_string()),
             },
             PickFor::Post | PickFor::Folder => match add_setup_file(&name, &data, &["cps"]) {
@@ -171,11 +180,7 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Machine, self.picker_in_click);
-            crate::file_pick::open(
-                &machine_dialog(),
-                PickFor::Machine,
-                self.document_id(),
-            );
+            crate::file_pick::open(&machine_dialog(), PickFor::Machine, self.document_id());
         }
     }
 
@@ -188,11 +193,7 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Post, self.picker_in_click);
-            crate::file_pick::open(
-                &post_dialog(),
-                PickFor::Post,
-                self.document_id(),
-            );
+            crate::file_pick::open(&post_dialog(), PickFor::Post, self.document_id());
         }
     }
 
@@ -206,11 +207,7 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Folder, self.picker_in_click);
-            crate::file_pick::open(
-                &setup_folder_dialog(),
-                PickFor::Folder,
-                self.document_id(),
-            );
+            crate::file_pick::open(&setup_folder_dialog(), PickFor::Folder, self.document_id());
         }
     }
 
@@ -223,14 +220,23 @@ impl State {
         for (name, bytes) in files {
             let landed = bytes
                 .map_err(|why| format!("{name} could not be read: {why}"))
-                .and_then(|data| if is_machine(&name) { self.add_machine_file(&name, &data) } else { add_setup_file(&name, &data, SETUP_EXTENSIONS) });
+                .and_then(|data| {
+                    if is_machine(&name) {
+                        self.add_machine_file(&name, &data)
+                    } else {
+                        add_setup_file(&name, &data, SETUP_EXTENSIONS)
+                    }
+                });
             match landed {
                 Ok(()) => {
                     added += 1;
-                    if Path::new(&name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mch")) {
+                    if Path::new(&name)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("mch"))
+                    {
                         self.machines_pane.list = None;
                     }
-                },
+                }
                 Err(why) => refused.push(why),
             }
         }
@@ -239,7 +245,11 @@ impl State {
         if refused.is_empty() {
             self.clear_reason("Drop");
         } else {
-            self.fail("Drop", &format!("added {added} file{plural}, {} refused", refused.len()), refused.join("; "));
+            self.fail(
+                "Drop",
+                &format!("added {added} file{plural}, {} refused", refused.len()),
+                refused.join("; "),
+            );
         }
     }
 
@@ -251,17 +261,29 @@ impl State {
         let result = ImportModel::from_bytes(name, data, budget);
         // A disk import may be in flight on native: its file, clock and
         // fixture binding are its own, so they are set aside around ours.
-        let held = (self.import.file.take(), self.import.started.take(), self.import_as_fixture.take());
+        let held = (
+            self.import.file.take(),
+            self.import.started.take(),
+            self.import_as_fixture.take(),
+        );
         self.import.started = Some(Instant::now());
         self.finish_import(result);
-        (self.import.file, self.import.started, self.import_as_fixture) = held;
+        (
+            self.import.file,
+            self.import.started,
+            self.import_as_fixture,
+        ) = held;
     }
 
     /// The bytes twin of `open_project_path`. The document has no path
     /// afterwards (a browser file has none), so Save asks where.
     fn open_project_bytes(&mut self, name: &str, data: &[u8]) {
         let Ok(text) = std::str::from_utf8(data) else {
-            self.fail("Open", "open failed", format!("{name} is not a CamCraft project (not text)"));
+            self.fail(
+                "Open",
+                "open failed",
+                format!("{name} is not a CamCraft project (not text)"),
+            );
             return;
         };
         // #6881: the app's one open; the document has no file and no stamp.
@@ -290,14 +312,19 @@ pub(crate) const NO_FOLDER_ON_DESKTOP: &str =
     "Load folder is for the browser: the desktop app lists its machine and post folders itself";
 
 fn is_machine(name: &str) -> bool {
-    Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mch"))
+    Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mch"))
 }
 
 /// Keep one machine or post file for the session, checked as a file from
 /// disk is checked; the error names the file and why. `allowed` is the
 /// extensions this door takes (a machine picker takes no post).
 fn add_setup_file(name: &str, data: &[u8], allowed: &[&str]) -> Result<(), String> {
-    let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
     if !allowed.contains(&ext.as_str()) {
         let what = match allowed {
             ["mch"] => "a machine (.mch) file",
@@ -307,12 +334,18 @@ fn add_setup_file(name: &str, data: &[u8], allowed: &[&str]) -> Result<(), Strin
         return Err(format!("{name} is not {what}"));
     }
     let text = std::str::from_utf8(data).map_err(|_| format!("{name} is not text"))?;
-    if ext == "mch" { session_files::add_machine(name, text, |text| {
-        if let Some(first) = camcraft_app::machine::validate::validate_text(text).first() {
-            return Err(format!("fails validation - {first}"));
-        }
-        camcraft_app::machine::parse_mch(text).map_err(|e| format!("is not a machine file: {e}"))
-    }).map(drop) } else { session_files::add_post(name, text) }
+    if ext == "mch" {
+        session_files::add_machine(name, text, |text| {
+            if let Some(first) = camcraft_app::machine::validate::validate_text(text).first() {
+                return Err(format!("fails validation - {first}"));
+            }
+            camcraft_app::machine::parse_mch(text)
+                .map_err(|e| format!("is not a machine file: {e}"))
+        })
+        .map(drop)
+    } else {
+        session_files::add_post(name, text)
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

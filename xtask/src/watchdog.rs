@@ -25,14 +25,29 @@ pub const EXIT: i32 = 3;
 /// The stall time in minutes from the environment value, and a line for the plan output. A bad value
 /// uses the default and says so, as `budget::from_cpu_value` does for `CAMCRAFT_GATE_JOBS`.
 pub fn from_value(v: Option<&str>) -> (u64, String) {
-    let tail = format!("({}x for --release, --ignored and build steps)", SLOW_FACTOR);
+    let tail = format!(
+        "({}x for --release, --ignored and build steps)",
+        SLOW_FACTOR
+    );
     match v.map(str::trim) {
-        None | Some("") => (DEFAULT_MIN, format!("gate stall watchdog: {DEFAULT_MIN} min with no step output {tail}; source: default")),
+        None | Some("") => (
+            DEFAULT_MIN,
+            format!(
+                "gate stall watchdog: {DEFAULT_MIN} min with no step output {tail}; source: default"
+            ),
+        ),
         Some(s) => match s.parse::<u64>() {
-            Ok(n) if n >= 1 => (n, format!("gate stall watchdog: {n} min with no step output {tail}; source: {ENV}={n}")),
+            Ok(n) if n >= 1 => (
+                n,
+                format!(
+                    "gate stall watchdog: {n} min with no step output {tail}; source: {ENV}={n}"
+                ),
+            ),
             _ => (
                 DEFAULT_MIN,
-                format!("note: {ENV}={s} is not a whole number of 1 or more; gate stall watchdog: {DEFAULT_MIN} min with no step output {tail}"),
+                format!(
+                    "note: {ENV}={s} is not a whole number of 1 or more; gate stall watchdog: {DEFAULT_MIN} min with no step output {tail}"
+                ),
             ),
         },
     }
@@ -48,7 +63,11 @@ pub fn from_env() -> (u64, String) {
 pub fn limit_for(args: &[String], minutes: u64) -> Duration {
     let build = args.first().is_some_and(|a| a == "build") || args.iter().any(|a| a == "--no-run");
     let slow = build || args.iter().any(|a| a == "--release" || a == "--ignored");
-    let m = if slow { minutes.saturating_mul(SLOW_FACTOR) } else { minutes };
+    let m = if slow {
+        minutes.saturating_mul(SLOW_FACTOR)
+    } else {
+        minutes
+    };
     Duration::from_secs(m.saturating_mul(60))
 }
 
@@ -63,9 +82,19 @@ pub enum End {
 /// Waits for `child`. Output is the growth of `log` (the child and each descendant that inherits it
 /// write there) plus `extra()` (bytes of a piped stdout). When neither grows for `limit`, the process
 /// tree is killed, the `LINE` is written to `log`, and the result is `Stalled`.
-pub fn wait(child: &mut Child, log: &File, extra: &dyn Fn() -> u64, limit: Duration) -> std::io::Result<End> {
+pub fn wait(
+    child: &mut Child,
+    log: &File,
+    extra: &dyn Fn() -> u64,
+    limit: Duration,
+) -> std::io::Result<End> {
     let poll = (limit / 4).clamp(Duration::from_millis(50), Duration::from_secs(1));
-    let seen = || log.metadata().map(|m| m.len()).unwrap_or(0).saturating_add(extra());
+    let seen = || {
+        log.metadata()
+            .map(|m| m.len())
+            .unwrap_or(0)
+            .saturating_add(extra())
+    };
     let (mut last, mut quiet_since) = (seen(), Instant::now());
     loop {
         if let Some(st) = child.try_wait()? {
@@ -79,11 +108,18 @@ pub fn wait(child: &mut Child, log: &File, extra: &dyn Fn() -> u64, limit: Durat
             let tree = descendants(child.id(), &processes());
             kill_tree(child, &tree);
             let _ = child.wait();
-            let alive: Vec<String> = tree.iter().map(|(pid, name)| format!("{name} ({pid})")).collect();
+            let alive: Vec<String> = tree
+                .iter()
+                .map(|(pid, name)| format!("{name} ({pid})"))
+                .collect();
             let mins = limit.as_secs().div_ceil(60);
             let mut w = log;
             // A new line first: the step may have stopped in the middle of a line (libtest's `test x ... `).
-            writeln!(w, "\n{LINE}{mins}min: no output; killed the process tree; alive: {}", alive.join(", "))?;
+            writeln!(
+                w,
+                "\n{LINE}{mins}min: no output; killed the process tree; alive: {}",
+                alive.join(", ")
+            )?;
             return Ok(End::Stalled);
         }
     }
@@ -93,9 +129,15 @@ pub fn wait(child: &mut Child, log: &File, extra: &dyn Fn() -> u64, limit: Durat
 pub fn processes() -> Vec<(u32, u32, String)> {
     let out = if cfg!(windows) {
         let q = "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)\" }";
-        Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", q]).stdin(Stdio::null()).output()
+        Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", q])
+            .stdin(Stdio::null())
+            .output()
     } else {
-        Command::new("ps").args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "comm="]).stdin(Stdio::null()).output()
+        Command::new("ps")
+            .args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "comm="])
+            .stdin(Stdio::null())
+            .output()
     };
     let Ok(out) = out else { return Vec::new() };
     parse_processes(&String::from_utf8_lossy(&out.stdout))
@@ -106,7 +148,12 @@ pub fn parse_processes(text: &str) -> Vec<(u32, u32, String)> {
     let mut all = Vec::new();
     for l in text.lines() {
         let mut it = l.split_whitespace();
-        let (Some(pid), Some(ppid)) = (it.next().and_then(|p| p.parse().ok()), it.next().and_then(|p| p.parse().ok())) else { continue };
+        let (Some(pid), Some(ppid)) = (
+            it.next().and_then(|p| p.parse().ok()),
+            it.next().and_then(|p| p.parse().ok()),
+        ) else {
+            continue;
+        };
         let name: Vec<&str> = it.collect();
         all.push((pid, ppid, name.join(" ")));
     }
@@ -115,7 +162,12 @@ pub fn parse_processes(text: &str) -> Vec<(u32, u32, String)> {
 
 /// `root` and its descendants in `all`, root first, as `(pid, name)`.
 pub fn descendants(root: u32, all: &[(u32, u32, String)]) -> Vec<(u32, String)> {
-    let name = |pid: u32| all.iter().find(|p| p.0 == pid).map(|p| p.2.clone()).unwrap_or_else(|| "?".into());
+    let name = |pid: u32| {
+        all.iter()
+            .find(|p| p.0 == pid)
+            .map(|p| p.2.clone())
+            .unwrap_or_else(|| "?".into())
+    };
     let mut out = vec![(root, name(root))];
     let mut i = 0;
     while let Some(&(pid, _)) = out.get(i) {
@@ -132,7 +184,12 @@ pub fn descendants(root: u32, all: &[(u32, u32, String)]) -> Vec<(u32, String)> 
 /// Kills `child` and the `tree` that was read before: `taskkill /F /T` on Windows, `kill -KILL` elsewhere.
 fn kill_tree(child: &mut Child, tree: &[(u32, String)]) {
     let pids: Vec<String> = tree.iter().map(|(p, _)| p.to_string()).collect();
-    let quiet = |c: &mut Command| c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let quiet = |c: &mut Command| {
+        c.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+    };
     if cfg!(windows) {
         let _ = quiet(Command::new("taskkill").args(["/F", "/T", "/PID", &child.id().to_string()]));
     } else {
@@ -146,12 +203,20 @@ fn kill_tree(child: &mut Child, tree: &[(u32, String)]) {
 /// watchdog's last line in the log `text`, and gives the step note.
 pub fn report(step: &str, text: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
-    let at = lines.iter().rposition(|l| l.starts_with(LINE)).unwrap_or(lines.len());
-    let rest = lines.get(at).and_then(|l| l.strip_prefix(LINE)).unwrap_or("?min: no watchdog line in the log");
+    let at = lines
+        .iter()
+        .rposition(|l| l.starts_with(LINE))
+        .unwrap_or(lines.len());
+    let rest = lines
+        .get(at)
+        .and_then(|l| l.strip_prefix(LINE))
+        .unwrap_or("?min: no watchdog line in the log");
     let (mins, alive) = rest.split_once(':').unwrap_or((rest, ""));
     println!("STALL {mins} {step}");
     println!("     last lines of the step:");
-    lines[at.saturating_sub(20)..at].iter().for_each(|l| println!("     | {l}"));
+    lines[at.saturating_sub(20)..at]
+        .iter()
+        .for_each(|l| println!("     | {l}"));
     let alive = alive.split_once("alive: ").map(|(_, a)| a).unwrap_or("");
     println!("     processes alive at the kill: {alive}");
     format!("stall: no output for {mins}; process tree killed (alive: {alive})")

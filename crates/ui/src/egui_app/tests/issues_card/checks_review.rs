@@ -13,7 +13,10 @@
 
 use std::sync::mpsc;
 
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, LoadMachine, SetSetupMachine, SetStock, SetWcsOrigin};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, LoadMachine, SetSetupMachine,
+    SetStock, SetWcsOrigin,
+};
 use camcraft_app::geometry::Point3;
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::schema::{Location, Toolpath};
@@ -33,7 +36,8 @@ fn set_warnings(h: &mut H, warnings: Vec<camcraft_app::verify::Warning>) {
     let w = &h.state().state.world;
     let e = model::find_by_name(w, "Contour1").expect("op");
     let tp = model::toolpath_of(w, &e).expect("generated");
-    e.entity_view(w).set(Toolpath::new(tp.path.clone(), warnings));
+    e.entity_view(w)
+        .set(Toolpath::new(tp.path.clone(), warnings));
 }
 
 #[test]
@@ -41,20 +45,35 @@ fn no_warning_that_stops_the_post_lets_its_check_pass() {
     let mut h = seeded();
     generate_shallow(&mut h);
     let rows = checks::collect(&h.state().state);
-    assert_eq!(rows[0].verdict, Verdict::Passed, "the clean path passes collision first: {rows:?}");
+    assert_eq!(
+        rows[0].verdict,
+        Verdict::Passed,
+        "the clean path passes collision first: {rows:?}"
+    );
     // #6123: the checks read the live warnings, as the post does. The live
     // first-traverse recheck owns the first-traverse kinds (a cached one is
     // dropped and judged again), so they are pinned by the live case below.
     let live_owned = |w: &camcraft_app::verify::Warning| {
-        matches!(w, camcraft_app::verify::Warning::FirstTraverseLow { .. } | camcraft_app::verify::Warning::FirstTraverseUnderTable { .. })
+        matches!(
+            w,
+            camcraft_app::verify::Warning::FirstTraverseLow { .. }
+                | camcraft_app::verify::Warning::FirstTraverseUnderTable { .. }
+        )
     };
-    for warn in every_kind().into_iter().filter(|w| w.blocks_post() && !live_owned(w)) {
+    for warn in every_kind()
+        .into_iter()
+        .filter(|w| w.blocks_post() && !live_owned(w))
+    {
         set_warnings(&mut h, vec![warn]);
         let rows = checks::collect(&h.state().state);
         let (collision, fixture) = (&rows[0], &rows[2]);
         match class(&warn) {
-            CheckClass::Collision => assert_eq!(collision.verdict, Verdict::Failed, "{warn:?}: {rows:?}"),
-            CheckClass::Fixture => assert_eq!(fixture.verdict, Verdict::Failed, "{warn:?}: {rows:?}"),
+            CheckClass::Collision => {
+                assert_eq!(collision.verdict, Verdict::Failed, "{warn:?}: {rows:?}")
+            }
+            CheckClass::Fixture => {
+                assert_eq!(fixture.verdict, Verdict::Failed, "{warn:?}: {rows:?}")
+            }
             CheckClass::Unjudged => {
                 assert_eq!(collision.verdict, Verdict::DidNotRun, "{warn:?}: {rows:?}");
                 assert_ne!(fixture.verdict, Verdict::Passed, "{warn:?}: {rows:?}");
@@ -73,13 +92,39 @@ const TOOL: &str = "EM-0400-2FL";
 fn two_setups(split: bool) -> State {
     let mut state = State::new();
     let (w, hist) = (&state.world, &mut state.history);
-    let stock = || SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock");
+    let stock = || {
+        SetStock::new(
+            w,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock")
+    };
     hist.execute(w, stock());
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
-    let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-    let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
-    hist.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
+    let axis = |name: &str| AxisLimits {
+        name: name.into(),
+        travel: Some((-1000.0, 1000.0)),
+        ..Default::default()
+    };
+    let mill = Machine {
+        kind: Some("mill".into()),
+        axes: vec![axis("X"), axis("Y"), axis("Z")],
+        ..Default::default()
+    };
+    hist.execute(
+        w,
+        LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"),
+    );
     for i in 1..=2 {
         hist.execute(w, CreateSetup::new(w, None, None).expect("setup"));
         if i > 1 {
@@ -102,11 +147,17 @@ fn two_setups(split: bool) -> State {
             climb: true,
             picks: Default::default(),
         };
-        hist.execute(w, CreateOperation::new(w, &name, TOOL, SrcRef::Stock, face).expect("create"));
+        hist.execute(
+            w,
+            CreateOperation::new(w, &name, TOOL, SrcRef::Stock, face).expect("create"),
+        );
         hist.execute(w, GenerateOperation::new(w, &name).expect("generate"));
     }
     if split {
-        hist.execute(w, SetSetupMachine::new(w, "Setup2", Some((String::new(), None))).expect("no machine"));
+        hist.execute(
+            w,
+            SetSetupMachine::new(w, "Setup2", Some((String::new(), None))).expect("no machine"),
+        );
     }
     state
 }
@@ -114,12 +165,23 @@ fn two_setups(split: bool) -> State {
 #[test]
 fn a_setup_without_a_machine_keeps_travel_from_passing() {
     let both = checks::collect(&two_setups(false));
-    assert_ne!(both[1].verdict, Verdict::Failed, "control: the mill judges both setups: {both:?}");
+    assert_ne!(
+        both[1].verdict,
+        Verdict::Failed,
+        "control: the mill judges both setups: {both:?}"
+    );
     let split = checks::collect(&two_setups(true));
     let travel = &split[1];
     assert_eq!(travel.verdict, Verdict::DidNotRun, "{split:?}");
-    assert!(travel.cause.starts_with("1 of 2 setups have no machine"), "{travel:?}");
-    assert_ne!(split[2].verdict, Verdict::Passed, "nor does fixture pass: {split:?}");
+    assert!(
+        travel.cause.starts_with("1 of 2 setups have no machine"),
+        "{travel:?}"
+    );
+    assert_ne!(
+        split[2].verdict,
+        Verdict::Passed,
+        "nor does fixture pass: {split:?}"
+    );
 }
 
 /// A Jobs entry for Contour1 that no state records: its worker stopped.
@@ -129,29 +191,49 @@ fn lose_contour(h: &mut H) {
     h.run_steps(1);
     drop(tx);
     h.run_steps(2);
-    assert_eq!(h.state().state.gen_jobs.lost().len(), 1, "the stopped worker is kept");
+    assert_eq!(
+        h.state().state.gen_jobs.lost().len(),
+        1,
+        "the stopped worker is kept"
+    );
 }
 
 #[test]
 fn a_deleted_operation_frees_its_job_ends() {
     let mut h = seeded();
     lose_contour(&mut h);
-    h.state_mut().state.pending.push_back(CommandKind::DeleteOperation("Contour1".into()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::DeleteOperation("Contour1".into()));
     h.run_steps(3);
-    assert!(model::find_by_name(&h.state().state.world, "Contour1").is_none(), "deleted");
-    assert!(h.state().state.gen_jobs.lost().is_empty(), "nothing kept: {:?}", h.state().state.gen_jobs.lost());
+    assert!(
+        model::find_by_name(&h.state().state.world, "Contour1").is_none(),
+        "deleted"
+    );
+    assert!(
+        h.state().state.gen_jobs.lost().is_empty(),
+        "nothing kept: {:?}",
+        h.state().state.gen_jobs.lost()
+    );
 }
 
 #[test]
 fn a_replaced_document_frees_every_job_end() {
     let mut h = seeded();
     lose_contour(&mut h);
-    h.state_mut().state.pending.push_back(CommandKind::NewDocument);
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::NewDocument);
     h.run_steps(2);
     crate::actions::resolve_unsaved(&mut h.state_mut().state, UnsavedChoice::DontSave);
     h.run_steps(3);
     let st = &h.state().state;
-    assert!(st.gen_jobs.lost().is_empty() && st.gen_jobs.ended().is_empty(), "nothing of the old document is kept");
+    assert!(
+        st.gen_jobs.lost().is_empty() && st.gen_jobs.ended().is_empty(),
+        "nothing of the old document is kept"
+    );
 }
 
 /// The review's late end: the worker of Contour1 still runs when the
@@ -163,15 +245,31 @@ fn a_late_worker_end_of_a_deleted_operation_is_not_kept() {
     let (tx, rx) = mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
     h.run_steps(1);
-    h.state_mut().state.pending.push_back(CommandKind::DeleteOperation("Contour1".into()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::DeleteOperation("Contour1".into()));
     h.run_steps(3);
-    assert!(model::find_by_name(&h.state().state.world, "Contour1").is_none(), "deleted");
-    assert!(h.state().state.gen_jobs.lost().is_empty(), "nothing ended yet");
+    assert!(
+        model::find_by_name(&h.state().state.world, "Contour1").is_none(),
+        "deleted"
+    );
+    assert!(
+        h.state().state.gen_jobs.lost().is_empty(),
+        "nothing ended yet"
+    );
     drop(tx);
     h.run_steps(3);
     let st = &h.state().state;
-    assert!(st.gen_jobs.lost().is_empty(), "the late end is not kept: {:?}", st.gen_jobs.lost());
-    assert!(st.gen_jobs.ended().iter().all(|j| j.name != "Contour1"), "nor logged");
+    assert!(
+        st.gen_jobs.lost().is_empty(),
+        "the late end is not kept: {:?}",
+        st.gen_jobs.lost()
+    );
+    assert!(
+        st.gen_jobs.ended().iter().all(|j| j.name != "Contour1"),
+        "nor logged"
+    );
 }
 
 /// The review's stale pass: moving a setup's work offset (the undoable
@@ -181,12 +279,23 @@ fn a_late_worker_end_of_a_deleted_operation_is_not_kept() {
 #[test]
 fn a_work_offset_edit_recomputes_the_cached_travel() {
     let mut state = two_setups(false);
-    assert_eq!(state.check_rows()[1].verdict, Verdict::Passed, "control: inside the stroke");
-    let far = Location { pos: Point3::new(5000.0, 0.0, 0.0), ..Location::default() };
+    assert_eq!(
+        state.check_rows()[1].verdict,
+        Verdict::Passed,
+        "control: inside the stroke"
+    );
+    let far = Location {
+        pos: Point3::new(5000.0, 0.0, 0.0),
+        ..Location::default()
+    };
     let cmd = SetWcsOrigin::for_setup(&state.world, Some("Setup2"), far).expect("offset");
     state.history.execute(&state.world, cmd);
     let moved = checks::collect(&state);
-    assert_eq!(moved[1].verdict, Verdict::Failed, "the far offset puts travel out of the stroke: {moved:?}");
+    assert_eq!(
+        moved[1].verdict,
+        Verdict::Failed,
+        "the far offset puts travel out of the stroke: {moved:?}"
+    );
     assert_eq!(state.check_rows(), moved, "the cache follows the offset");
     assert!(state.history.undo(&state.world), "undo");
     assert_eq!(state.check_rows(), checks::collect(&state), "and its undo");
@@ -208,20 +317,39 @@ fn the_checks_rows_compute_once_for_each_input_change() {
     let still = h.state().state.checks_cache.computed();
     assert!(still >= 1, "computed for the first frame");
     h.run_steps(10);
-    assert_eq!(h.state().state.checks_cache.computed(), still, "a still frame computes nothing");
+    assert_eq!(
+        h.state().state.checks_cache.computed(),
+        still,
+        "a still frame computes nothing"
+    );
     make_stale(&mut h);
     h.run_steps(3);
-    assert_eq!(h.state().state.checks_cache.computed(), still + 1, "a changed input computes once");
+    assert_eq!(
+        h.state().state.checks_cache.computed(),
+        still + 1,
+        "a changed input computes once"
+    );
     h.run_steps(10);
     assert_eq!(h.state().state.checks_cache.computed(), still + 1);
 }
 
 /// A mill with stated travel, loaded as the document machine.
 fn with_mill(state: &mut State) {
-    let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-    let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
+    let axis = |name: &str| AxisLimits {
+        name: name.into(),
+        travel: Some((-1000.0, 1000.0)),
+        ..Default::default()
+    };
+    let mill = Machine {
+        kind: Some("mill".into()),
+        axes: vec![axis("X"), axis("Y"), axis("Z")],
+        ..Default::default()
+    };
     let w = &state.world;
-    state.history.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
+    state.history.execute(
+        w,
+        LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"),
+    );
 }
 
 /// #6583: with nothing to check, no row fails and none passes, whether or
@@ -253,16 +381,28 @@ fn an_empty_project_without_a_machine_shows_no_failed_and_no_passed_check() {
 fn a_program_with_every_operation_suppressed_shows_no_failed_check() {
     let mut state = two_setups(false);
     for name in ["Face1", "Face2"] {
-        state.pending.push_back(crate::state::CommandKind::SuppressOperation { name: name.into(), suppressed: true });
+        state
+            .pending
+            .push_back(crate::state::CommandKind::SuppressOperation {
+                name: name.into(),
+                suppressed: true,
+            });
     }
     state.drain_actions();
     let rows = checks::collect(&state);
-    assert_ne!(rows[1].verdict, Verdict::Failed, "nothing is in the program: {rows:?}");
+    assert_ne!(
+        rows[1].verdict,
+        Verdict::Failed,
+        "nothing is in the program: {rows:?}"
+    );
     assert_ne!(rows[1].verdict, Verdict::Passed, "{rows:?}");
     // Collision and fixture have nothing to judge either: none passes.
     assert_none_ran(&rows, "every operation suppressed");
     for r in &rows {
-        assert_eq!(r.cause, "Every operation is suppressed: nothing to check.", "{r:?}");
+        assert_eq!(
+            r.cause, "Every operation is suppressed: nothing to check.",
+            "{r:?}"
+        );
     }
 }
 
@@ -271,7 +411,13 @@ fn the_checks_tab_with_every_operation_suppressed_shows_no_passed_word() {
     let mut h = super::super::pane_fold::harness();
     h.state_mut().state = two_setups(false);
     for name in ["Face1", "Face2"] {
-        h.state_mut().state.pending.push_back(crate::state::CommandKind::SuppressOperation { name: name.into(), suppressed: true });
+        h.state_mut()
+            .state
+            .pending
+            .push_back(crate::state::CommandKind::SuppressOperation {
+                name: name.into(),
+                suppressed: true,
+            });
     }
     h.run_steps(3);
     open_card(&mut h);
@@ -279,8 +425,17 @@ fn the_checks_tab_with_every_operation_suppressed_shows_no_passed_word() {
     h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(!texts.iter().any(|t| t.ends_with(" passed") || t.ends_with(" failed")), "{texts:?}");
-    assert_eq!(texts.iter().filter(|t| t.ends_with("did not run")).count(), 3, "{texts:?}");
+    assert!(
+        !texts
+            .iter()
+            .any(|t| t.ends_with(" passed") || t.ends_with(" failed")),
+        "{texts:?}"
+    );
+    assert_eq!(
+        texts.iter().filter(|t| t.ends_with("did not run")).count(),
+        3,
+        "{texts:?}"
+    );
 }
 
 #[test]
@@ -288,14 +443,25 @@ fn the_checks_tab_of_a_fresh_project_with_a_machine_has_no_failed_word() {
     let mut h = super::super::pane_fold::harness();
     with_mill(&mut h.state_mut().state);
     h.run_steps(3);
-    assert!(h.query_by_label_contains("Checks \u{b7}").is_none(), "no failed count in the tab label");
+    assert!(
+        h.query_by_label_contains("Checks \u{b7}").is_none(),
+        "no failed count in the tab label"
+    );
     open_card(&mut h);
     crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
     h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(!texts.iter().any(|t| t.ends_with(" failed") || t.ends_with(" passed")), "{texts:?}");
-    assert!(texts.iter().any(|t| t.ends_with("did not run")), "{texts:?}");
+    assert!(
+        !texts
+            .iter()
+            .any(|t| t.ends_with(" failed") || t.ends_with(" passed")),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t.ends_with("did not run")),
+        "{texts:?}"
+    );
 }
 
 /// #6583 review: suppression reaches the cache key by value. The edit here
@@ -304,7 +470,11 @@ fn the_checks_tab_of_a_fresh_project_with_a_machine_has_no_failed_word() {
 fn suppressing_an_operation_without_an_edit_revision_moves_the_checks_rows() {
     use camcraft_app::commands::EditOperationParams;
     let mut st = two_setups(false);
-    assert_eq!(st.check_rows()[0].verdict, Verdict::Partial, "control: both faces are judged; a box with no part is partly checked (#8772)");
+    assert_eq!(
+        st.check_rows()[0].verdict,
+        Verdict::Partial,
+        "control: both faces are judged; a box with no part is partly checked (#8772)"
+    );
     let (computed, version) = (st.checks_cache.computed(), st.doc_version);
     for name in ["Face1", "Face2"] {
         let cmd = EditOperationParams::with_suppressed(&st.world, name, true).expect("suppress");
@@ -313,15 +483,29 @@ fn suppressing_an_operation_without_an_edit_revision_moves_the_checks_rows() {
     assert_eq!(st.doc_version, version, "no edit revision moved");
     let rows = st.check_rows();
     assert_eq!(rows[0].verdict, Verdict::DidNotRun, "{rows:?}");
-    assert_eq!(st.checks_cache.computed(), computed + 1, "computed once for the change");
+    assert_eq!(
+        st.checks_cache.computed(),
+        computed + 1,
+        "computed once for the change"
+    );
     assert!(st.history.undo(&st.world), "undo the second suppress");
     assert!(st.history.undo(&st.world), "undo the first suppress");
     assert_eq!(st.doc_version, version, "still no edit revision");
-    assert_eq!(st.check_rows()[0].verdict, Verdict::Partial, "back in the program; a box with no part is partly checked (#8772)");
+    assert_eq!(
+        st.check_rows()[0].verdict,
+        Verdict::Partial,
+        "back in the program; a box with no part is partly checked (#8772)"
+    );
 }
 
 fn suppress(h: &mut H, name: &str) {
-    h.state_mut().state.pending.push_back(crate::state::CommandKind::SuppressOperation { name: name.into(), suppressed: true });
+    h.state_mut()
+        .state
+        .pending
+        .push_back(crate::state::CommandKind::SuppressOperation {
+            name: name.into(),
+            suppressed: true,
+        });
     h.run_steps(3);
 }
 
@@ -338,7 +522,11 @@ fn a_partly_suppressed_program_is_judged_on_its_active_operation_only() {
     let mut h = two_op_harness();
     suppress(&mut h, "Face1");
     let rows = checks::collect(&h.state().state);
-    assert_eq!(rows[0].verdict, Verdict::Partial, "control: the one active face is judged; a box with no part is partly checked (#8772): {rows:?}");
+    assert_eq!(
+        rows[0].verdict,
+        Verdict::Partial,
+        "control: the one active face is judged; a box with no part is partly checked (#8772): {rows:?}"
+    );
     // The active operation's generation fails: it has no current path. The
     // suppressed one has a current path, which must not stand in for it.
     let (tx, rx) = mpsc::channel();
@@ -349,22 +537,33 @@ fn a_partly_suppressed_program_is_judged_on_its_active_operation_only() {
     h.run_steps(3);
     let rows = checks::collect(&h.state().state);
     assert_eq!(rows[0].verdict, Verdict::DidNotRun, "{rows:?}");
-    assert_eq!(rows[0].cause, "No operation has a current toolpath.", "{rows:?}");
+    assert_eq!(
+        rows[0].cause, "No operation has a current toolpath.",
+        "{rows:?}"
+    );
     assert_ne!(rows[2].verdict, Verdict::Passed, "{rows:?}");
 }
 
 #[test]
 fn a_collision_hit_on_a_suppressed_operation_still_fails_its_row() {
     let mut h = two_op_harness();
-    let hit = every_kind().into_iter().find(|w| w.blocks_post() && class(w) == CheckClass::Collision).expect("a collision kind");
+    let hit = every_kind()
+        .into_iter()
+        .find(|w| w.blocks_post() && class(w) == CheckClass::Collision)
+        .expect("a collision kind");
     {
         let w = &h.state().state.world;
         let e = model::find_by_name(w, "Face1").expect("op");
         let tp = model::toolpath_of(w, &e).expect("generated");
-        e.entity_view(w).set(Toolpath::new(tp.path.clone(), vec![hit]));
+        e.entity_view(w)
+            .set(Toolpath::new(tp.path.clone(), vec![hit]));
     }
     suppress(&mut h, "Face1");
     let rows = checks::collect(&h.state().state);
-    assert_eq!(rows[0].verdict, Verdict::Failed, "a hit is never hidden by suppression: {rows:?}");
+    assert_eq!(
+        rows[0].verdict,
+        Verdict::Failed,
+        "a hit is never hidden by suppression: {rows:?}"
+    );
     assert!(rows[0].cause.contains("Face1"), "{rows:?}");
 }

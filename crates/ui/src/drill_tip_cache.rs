@@ -52,16 +52,24 @@ pub(crate) struct TipInput<'a> {
 pub(crate) fn tip_summary(i: &TipInput<'_>) -> Option<TipSummary> {
     // The kernel's one spotting rule. Only Auto asks for the tool's kind: an
     // unknown tool reads as a drill, which never spots on Auto.
-    let kind = i.tool.map_or(camcraft_app::tools::ToolKind::Drill, |t| t.kind);
+    let kind = i
+        .tool
+        .map_or(camcraft_app::tools::ToolKind::Drill, |t| t.kind);
     if i.holes.is_empty() || !i.cross_empty || i.bottom_set || d::spots(i.cycle, kind) {
         return None;
     }
     // A lathe's axial drill always measures to the tip, and refuses a stated run.
-    let from = if i.lathe { BreakThroughFrom::Tip } else { i.from };
+    let from = if i.lathe {
+        BreakThroughFrom::Tip
+    } else {
+        i.from
+    };
     let run = if i.lathe { None } else { i.break_through };
     let run = run.unwrap_or(d::THROUGH_CLEAR);
     let clear = if run.is_finite() { run.max(0.0) } else { 0.0 };
-    let tip_run = i.tool.and_then(|t| d::through_tip_run(t, i.cycle, run, from).ok());
+    let tip_run = i
+        .tool
+        .and_then(|t| d::through_tip_run(t, i.cycle, run, from).ok());
     let mut deepest: Option<TipSummary> = None;
     for h in i.holes.iter().filter(|h| h.floor_z.is_finite()) {
         let (tip_z, point) = if h.through {
@@ -71,7 +79,14 @@ pub(crate) fn tip_summary(i: &TipInput<'_>) -> Option<TipSummary> {
             (h.floor_z, 0.0)
         };
         if deepest.is_none_or(|b| tip_z < b.tip_z) {
-            deepest = Some(TipSummary { tip_z, floor_z: h.floor_z, through: h.through, run: clear, from, point });
+            deepest = Some(TipSummary {
+                tip_z,
+                floor_z: h.floor_z,
+                through: h.through,
+                run: clear,
+                from,
+                point,
+            });
         }
     }
     deepest
@@ -108,9 +123,16 @@ pub(crate) fn lines(s: &TipSummary, u: Unit, to_program: &dyn Fn(f64) -> Option<
             units::len(s.point, u, 3)
         )
     } else {
-        format!("Floor {z} {}, a blind hole: the tip stops at its floor", units::len(floor_z, u, 3))
+        format!(
+            "Floor {z} {}, a blind hole: the tip stops at its floor",
+            units::len(floor_z, u, 3)
+        )
     };
-    TipLines { tip: format!("Deepest tip {z} {}", units::len(tip_z, u, 3)), detail, claim }
+    TipLines {
+        tip: format!("Deepest tip {z} {}", units::len(tip_z, u, 3)),
+        detail,
+        claim,
+    }
 }
 
 /// What the lines were built from (#2238: the cache key is the input).
@@ -157,7 +179,12 @@ pub(crate) struct DrillTipCache {
 }
 
 impl DrillTipCache {
-    pub(crate) fn read(&mut self, i: &TipInput<'_>, unit: Unit, to_program: &dyn Fn(f64) -> Option<f64>) -> Option<Arc<TipLines>> {
+    pub(crate) fn read(
+        &mut self,
+        i: &TipInput<'_>,
+        unit: Unit,
+        to_program: &dyn Fn(f64) -> Option<f64>,
+    ) -> Option<Arc<TipLines>> {
         let _span = crate::frame_cost::span("ui/properties.op.fields.drill_tip");
         let zero = to_program(0.0).map(f64::to_bits);
         if let Some((key, lines)) = &self.entry

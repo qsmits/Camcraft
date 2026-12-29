@@ -26,7 +26,9 @@ fn set_open_row(ui: &Ui, row: Option<Id>) {
 /// inside a [`named_by`] closure (#1119); a control drawn after the row,
 /// outside it, gets `None`.
 pub fn open_row_label(ui: &Ui) -> Option<Id> {
-    ui.ctx().data(|d| d.get_temp::<Option<Id>>(open_row_key())).flatten()
+    ui.ctx()
+        .data(|d| d.get_temp::<Option<Id>>(open_row_key()))
+        .flatten()
 }
 
 /// Draw `add` as the controls of the row whose label is `label`: the

@@ -53,7 +53,11 @@ fn support(atom: &Atom, out: f64, up: f64) -> Option<(f64, f64)> {
 fn normal(t: &Triangle) -> Option<[f64; 3]> {
     let e = |p: Point3| [p.x - t.a.x, p.y - t.a.y, p.z - t.a.z];
     let (b, c) = (e(t.b), e(t.c));
-    let n = [b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]];
+    let n = [
+        b[1] * c[2] - b[2] * c[1],
+        b[2] * c[0] - b[0] * c[2],
+        b[0] * c[1] - b[1] * c[0],
+    ];
     let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     (l.is_finite() && l > 0.0).then(|| [n[0] / l, n[1] / l, n[2] / l])
 }
@@ -69,7 +73,11 @@ fn deepest(fr: &Frame, d: [f64; 3], atoms: &[Atom], n: [f64; 3]) -> Option<Point
     let tip = fr.up(0.0);
     let w = fr.local(Point3::new(tip.x - n[0], tip.y - n[1], tip.z - n[2]));
     let out = w[0].hypot(w[1]);
-    let (cx, cy) = if out > 0.0 { (w[0] / out, w[1] / out) } else { (1.0, 0.0) };
+    let (cx, cy) = if out > 0.0 {
+        (w[0] / out, w[1] / out)
+    } else {
+        (1.0, 0.0)
+    };
     let (r, z) = atoms
         .iter()
         .filter_map(|a| support(a, out, w[2]))
@@ -81,27 +89,47 @@ fn deepest(fr: &Frame, d: [f64; 3], atoms: &[Atom], n: [f64; 3]) -> Option<Point
 
 /// Does a point of the cutter `atoms`, swept from `fr`'s tip along the
 /// local move `d`, stand deeper than `deep` inside the part?
-pub(super) fn dips(model: &mut SolidIndex, fr: &Frame, d: [f64; 3], atoms: &[Atom], deep: f64) -> bool {
+pub(super) fn dips(
+    model: &mut SolidIndex,
+    fr: &Frame,
+    d: [f64; 3],
+    atoms: &[Atom],
+    deep: f64,
+) -> bool {
     let deep = deep + EPS;
     let len = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
     let r = atoms.iter().map(Atom::rho_max).fold(0.0, f64::max);
     let (p0, p1, e) = (fr.up(0.0), fr.up(len), fr.end(d));
     let ends = [p0, p1, plus(p0, e), plus(p1, e)].map(|p| [p.x, p.y, p.z]);
-    let lo: [f64; 3] = std::array::from_fn(|k| ends.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min) - r);
-    let hi: [f64; 3] = std::array::from_fn(|k| ends.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max) + r);
+    let lo: [f64; 3] =
+        std::array::from_fn(|k| ends.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min) - r);
+    let hi: [f64; 3] =
+        std::array::from_fn(|k| ends.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max) + r);
     let mut last: Option<Point3> = None;
     for f in model.near(lo, hi) {
         let Some(t) = model.facet(f) else { continue };
         let Some(n) = normal(t) else { continue };
-        let Some(q) = deepest(fr, d, atoms, n) else { continue };
+        let Some(q) = deepest(fr, d, atoms, n) else {
+            continue;
+        };
         let under = (t.a.x - q.x) * n[0] + (t.a.y - q.y) * n[1] + (t.a.z - q.z) * n[2];
         // The facets of one flat face share their support point.
-        if under.is_nan() || under <= deep || last == Some(q) || dist_seg_tri(q, q, t) > NEAR * under {
+        if under.is_nan()
+            || under <= deep
+            || last == Some(q)
+            || dist_seg_tri(q, q, t) > NEAR * under
+        {
             continue;
         }
         last = Some(q);
-        let around = model.near([q.x - deep, q.y - deep, q.z - deep], [q.x + deep, q.y + deep, q.z + deep]);
-        let clear = around.iter().filter_map(|&g| model.facet(g)).all(|g| dist_seg_tri(q, q, g) > deep);
+        let around = model.near(
+            [q.x - deep, q.y - deep, q.z - deep],
+            [q.x + deep, q.y + deep, q.z + deep],
+        );
+        let clear = around
+            .iter()
+            .filter_map(|&g| model.facet(g))
+            .all(|g| dist_seg_tri(q, q, g) > deep);
         if clear && model.inside(q) {
             return true;
         }

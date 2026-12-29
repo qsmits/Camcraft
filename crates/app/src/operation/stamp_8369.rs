@@ -41,14 +41,32 @@ mod tests {
             h.finish()
         };
         let empty = std::hash::DefaultHasher::new().finish();
-        assert_ne!(digest(&contour(2)), empty, "an old tabbed contour reads stale");
-        assert_eq!(digest(&contour(0)), empty, "a contour without tabs keeps its stamp");
-        assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty, "another kind keeps its stamp");
+        assert_ne!(
+            digest(&contour(2)),
+            empty,
+            "an old tabbed contour reads stale"
+        );
+        assert_eq!(
+            digest(&contour(0)),
+            empty,
+            "a contour without tabs keeps its stamp"
+        );
+        assert_eq!(
+            digest(&seed_params(OpType::Pocket.ordinal())),
+            empty,
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_8369::write(params, &mut h)"), "stamp_full must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_8369::write(params, &mut h)"),
+            "stamp_full must call the scoped salt"
+        );
     }
 }

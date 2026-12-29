@@ -57,12 +57,12 @@ use crate::cl::{PathBuilder, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::crease::{add3, chain, cmp_pt, scale3, sub3, vkey, vkey_scale, Seg};
-use super::params::{above_ceiling, below_floor, scallop_stepover, validate, Finish3DParams};
-use super::raster_guard::placement_guard;
-use super::rings::leg_clears;
+use super::crease::{Seg, add3, chain, cmp_pt, scale3, sub3, vkey, vkey_scale};
 use super::grid::SupSet;
 use super::link::{self, LinkLaw};
+use super::params::{Finish3DParams, above_ceiling, below_floor, scallop_stepover, validate};
+use super::raster_guard::placement_guard;
+use super::rings::leg_clears;
 use super::support::{build_sups, dist2_pt_tri};
 
 /// The boundary-seeded geodesic distance field over the welded
@@ -76,7 +76,9 @@ fn distance_field(verts: &[Point3], tris: &[[usize; 3]]) -> Option<(Vec<f64>, us
     let mut edge_faces: HashMap<(usize, usize), usize> = HashMap::new();
     for t in tris {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-            *edge_faces.entry(if a < b { (a, b) } else { (b, a) }).or_default() += 1;
+            *edge_faces
+                .entry(if a < b { (a, b) } else { (b, a) })
+                .or_default() += 1;
         }
     }
     for (&(a, b), &n) in &edge_faces {
@@ -224,11 +226,13 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
             return Err(GenError::Invalid(
                 "geodesic needs an open boundary to march from - this model is a closed shell"
                     .into(),
-            ))
+            ));
         }
         Some(x) => x,
     };
-    let step = p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance));
+    let step = p
+        .stepover
+        .unwrap_or_else(|| scallop_stepover(r, p.tolerance));
     let dmax = d
         .iter()
         .filter(|x| x.is_finite())
@@ -297,7 +301,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
                 i += 2;
             } else {
                 i += 1; // a lone crossing: a contour touching this
-                        // triangle's vertex - its far face carries the seg
+                // triangle's vertex - its far face carries the seg
             }
         }
     }
@@ -308,7 +312,12 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     let mut breaks = 0usize;
     let mut capped = false;
     let mut trimmed = 0usize;
-    let law = LinkLaw { clearance_z: p.clearance_z, r, limit: r - p.tolerance, sups: &sups };
+    let law = LinkLaw {
+        clearance_z: p.clearance_z,
+        r,
+        limit: r - p.tolerance,
+        sups: &sups,
+    };
     'levels: for segs in &buckets {
         crate::cancel::check()?;
         let mut runs = chain(segs);
@@ -386,7 +395,9 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     law.lift(&mut b);
     let path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid("geodesic path left the finite horizon".into()));
+        return Err(GenError::Invalid(
+            "geodesic path left the finite horizon".into(),
+        ));
     }
     Ok(path)
 }

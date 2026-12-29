@@ -12,7 +12,7 @@
 //! camcraft_post::post::cut_resume, camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const CPS: &str = include_str!("../../../../assets/posts/tormach-plasma.cps");
 
@@ -40,7 +40,13 @@ fn plate() -> String {
 }
 
 fn post(options: &Value) -> engine::PostOutput {
-    engine::run_with(CPS, &json!({ "name": "Test plasma", "kind": "plasma" }), &plate(), options).expect("the post runs")
+    engine::run_with(
+        CPS,
+        &json!({ "name": "Test plasma", "kind": "plasma" }),
+        &plate(),
+        options,
+    )
+    .expect("the post runs")
 }
 
 fn lines(out: &engine::PostOutput) -> Vec<&str> {
@@ -48,16 +54,35 @@ fn lines(out: &engine::PostOutput) -> Vec<&str> {
 }
 
 fn assert_refused(out: &engine::PostOutput, why: &str) {
-    assert!(out.warnings.iter().any(|w| w.contains(why)), "expected a refusal with {why:?}, got {:?}", out.warnings);
+    assert!(
+        out.warnings.iter().any(|w| w.contains(why)),
+        "expected a refusal with {why:?}, got {:?}",
+        out.warnings
+    );
 }
 
 #[test]
 fn plasma_cuts_carry_a_program_wide_sequence_marker() {
     let out = post(&json!({}));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let marks: Vec<&str> = lines(&out).into_iter().filter(|l| l.starts_with("(CUT ")).collect();
-    assert_eq!(marks, ["(CUT 1 - C0 INNER IN C2)", "(CUT 2 - C1 INNER IN C2)", "(CUT 3 - C2 OUTER)", "(CUT 4 - C3 OPEN)"]);
-    assert!(!out.program.contains("PARTIAL PROGRAM"), "a full program is not marked partial:\n{}", out.program);
+    let marks: Vec<&str> = lines(&out)
+        .into_iter()
+        .filter(|l| l.starts_with("(CUT "))
+        .collect();
+    assert_eq!(
+        marks,
+        [
+            "(CUT 1 - C0 INNER IN C2)",
+            "(CUT 2 - C1 INNER IN C2)",
+            "(CUT 3 - C2 OUTER)",
+            "(CUT 4 - C3 OPEN)"
+        ]
+    );
+    assert!(
+        !out.program.contains("PARTIAL PROGRAM"),
+        "a full program is not marked partial:\n{}",
+        out.program
+    );
     assert_eq!(post(&json!({})).program, out.program);
 }
 
@@ -81,9 +106,24 @@ fn plasma_resume_from_keeps_the_preamble_and_writes_only_the_cuts_left() {
         assert!(l.contains(&word), "missing {word:?}:\n{}", out.program);
     }
     // Nothing of the two holes: no arc, no rapid to a hole, two torch spans only.
-    assert!(!l.iter().any(|b| b.starts_with("G3 ") || *b == "G0 X30 Y30" || *b == "G0 X70 Y30"), "{}", out.program);
-    assert_eq!(l.iter().filter(|b| **b == "G16").count(), 2, "{}", out.program);
-    assert_eq!(l.iter().filter(|b| **b == "M205").count(), 2, "{}", out.program);
+    assert!(
+        !l.iter()
+            .any(|b| b.starts_with("G3 ") || *b == "G0 X30 Y30" || *b == "G0 X70 Y30"),
+        "{}",
+        out.program
+    );
+    assert_eq!(
+        l.iter().filter(|b| **b == "G16").count(),
+        2,
+        "{}",
+        out.program
+    );
+    assert_eq!(
+        l.iter().filter(|b| **b == "M205").count(),
+        2,
+        "{}",
+        out.program
+    );
     // The cuts left are block for block the cuts of the full program.
     let tail = |p: &str| p[p.find("(CUT 3 - C2 OUTER)").expect("the marker of cut 3")..].to_owned();
     assert_eq!(tail(&out.program), tail(&full.program));
@@ -92,28 +132,60 @@ fn plasma_resume_from_keeps_the_preamble_and_writes_only_the_cuts_left() {
 #[test]
 fn plasma_refuses_to_skip_a_contour_whose_enclosing_contour_is_still_cut() {
     let out = post(&json!({ "skipCuts": "2" }));
-    assert_refused(&out, "operation Plate: cut 2 (C1 inner) is skipped, but cut 3 (C2 outer), which encloses it, is still cut");
+    assert_refused(
+        &out,
+        "operation Plate: cut 2 (C1 inner) is skipped, but cut 3 (C2 outer), which encloses it, is still cut",
+    );
     assert_refused(&out, "confirmSkips");
     let ok = post(&json!({ "skipCuts": "2", "confirmSkips": true }));
     assert!(ok.warnings.is_empty(), "{:?}", ok.warnings);
     let l = lines(&ok);
-    assert!(l.contains(&"(PARTIAL PROGRAM - SKIPS CUTS 2)") && l.contains(&"(CUT 2 - C1 INNER IN C2 - SKIPPED AS ALREADY CUT)"), "{}", ok.program);
-    assert_eq!(l.iter().filter(|b| **b == "G16").count(), 3, "{}", ok.program);
+    assert!(
+        l.contains(&"(PARTIAL PROGRAM - SKIPS CUTS 2)")
+            && l.contains(&"(CUT 2 - C1 INNER IN C2 - SKIPPED AS ALREADY CUT)"),
+        "{}",
+        ok.program
+    );
+    assert_eq!(
+        l.iter().filter(|b| **b == "G16").count(),
+        3,
+        "{}",
+        ok.program
+    );
     // The outline skipped with its holes, or a loose slit skipped: nothing is freed too early.
     for skip in ["3", "1-3", "4"] {
         let free = post(&json!({ "skipCuts": skip }));
-        assert!(free.warnings.is_empty(), "skipCuts {skip}: {:?}", free.warnings);
+        assert!(
+            free.warnings.is_empty(),
+            "skipCuts {skip}: {:?}",
+            free.warnings
+        );
     }
 }
 
 #[test]
 fn plasma_refuses_a_malformed_resume_state_by_name() {
     for (options, why) in [
-        (json!({ "resumeFrom": -1 }), "the resumeFrom option is -1 - a cut number is a whole number from 1"),
-        (json!({ "resumeFrom": 5 }), "the resumeFrom option is 5, but the program has 4 cuts"),
-        (json!({ "skipCuts": "3;4" }), "the skipCuts option is \"3;4\" - write cut numbers and ranges, for example 2,5-7"),
-        (json!({ "skipCuts": "7" }), "the skipCuts option names cut 7, but the program has 4 cuts"),
-        (json!({ "resumeFrom": 4, "skipCuts": "4" }), "each cut is skipped - the program would cut nothing"),
+        (
+            json!({ "resumeFrom": -1 }),
+            "the resumeFrom option is -1 - a cut number is a whole number from 1",
+        ),
+        (
+            json!({ "resumeFrom": 5 }),
+            "the resumeFrom option is 5, but the program has 4 cuts",
+        ),
+        (
+            json!({ "skipCuts": "3;4" }),
+            "the skipCuts option is \"3;4\" - write cut numbers and ranges, for example 2,5-7",
+        ),
+        (
+            json!({ "skipCuts": "7" }),
+            "the skipCuts option names cut 7, but the program has 4 cuts",
+        ),
+        (
+            json!({ "resumeFrom": 4, "skipCuts": "4" }),
+            "each cut is skipped - the program would cut nothing",
+        ),
     ] {
         assert_refused(&post(&options), why);
     }

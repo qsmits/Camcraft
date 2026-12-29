@@ -68,12 +68,24 @@ impl Ends {
     /// `s_hi`, on a part whose silhouette ends at station `part_end`,
     /// inside `stock`, for a nose whose moves stand `reach` inside its
     /// steel (the nose radius plus the tolerance).
-    pub(crate) fn of(way: CutWay, stock: Option<StockEnv>, s_hi: f64, part_end: f64, reach: f64) -> Ends {
+    pub(crate) fn of(
+        way: CutWay,
+        stock: Option<StockEnv>,
+        s_hi: f64,
+        part_end: f64,
+        reach: f64,
+    ) -> Ends {
         match way {
             CutWay::AwayFromChuck => Ends::Up(Exit::inside(stock, s_hi)),
             CutWay::TowardChuck if part_end > s_hi + ON => Ends::Down(None),
             CutWay::TowardChuck => {
-                let bar_end = stock.map_or(s_hi, |e| if e.s_top.is_finite() { e.s_top.max(s_hi) } else { s_hi });
+                let bar_end = stock.map_or(s_hi, |e| {
+                    if e.s_top.is_finite() {
+                        e.s_top.max(s_hi)
+                    } else {
+                        s_hi
+                    }
+                });
                 Ends::Down(Some(bar_end + reach.max(0.0)))
             }
         }
@@ -91,7 +103,9 @@ pub(crate) fn ride(
     plunge_feed: f64,
     ends: Ends,
 ) {
-    let (Some(first), Some(last)) = (cl.first(), cl.last()) else { return };
+    let (Some(first), Some(last)) = (cl.first(), cl.last()) else {
+        return;
+    };
     let p = |q: &(f64, f64)| f.point(q.1, q.0);
     match ends {
         Ends::Up(exit) => {
@@ -118,7 +132,11 @@ pub(crate) fn ride(
             for q in cl[..cl.len() - 1].iter().rev() {
                 b.push(MoveKind::Feed, p(q), Some(feed));
             }
-            b.push(MoveKind::Feed, f.point(rho_clear, first.0), Some(plunge_feed));
+            b.push(
+                MoveKind::Feed,
+                f.point(rho_clear, first.0),
+                Some(plunge_feed),
+            );
         }
     }
 }

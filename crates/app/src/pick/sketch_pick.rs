@@ -10,11 +10,14 @@ use flecs_ecs::prelude::World;
 use crate::geometry::drawing::Entity2D as Primitive;
 use crate::geometry::geo2d::Point2;
 use crate::geometry::sketch_chains::{ChainId, nearest_point_on_primitive};
-use crate::geometry::{Point3, quat_conjugate, quat_rotate_point, transform_inverse_point, transform_point};
+use crate::geometry::{
+    Point3, quat_conjugate, quat_rotate_point, transform_inverse_point, transform_point,
+};
 use crate::schema::Location;
 
 use super::feature_pick::{
-    FeaturePick, PickBody, PickQuery, PickTarget, Projection, occluded, ray_measure, segment_near_ray,
+    FeaturePick, PickBody, PickQuery, PickTarget, Projection, occluded, ray_measure,
+    segment_near_ray,
 };
 
 /// Number of coarse chord samples across a circular segment before analytic refinement.
@@ -44,7 +47,12 @@ fn curve_near_ray(
             let w = segment_near_ray(o, d, wa, wb);
             ray_measure(o, d, w).map(|(depth, perp)| (w, perp, depth))
         }
-        Primitive::Arc { center, radius, start_angle, sweep_angle } => {
+        Primitive::Arc {
+            center,
+            radius,
+            start_angle,
+            sweep_angle,
+        } => {
             let mut best: Option<([f64; 3], f64, f64)> = None;
             let mut consider = |cand: Option<([f64; 3], f64, f64)>| {
                 if let Some((w, perp, depth)) = cand
@@ -64,8 +72,12 @@ fn curve_near_ray(
                 let wa = world_pt(pose, prev);
                 let wb = world_pt(pose, cur);
                 let w = segment_near_ray(o, d, wa, wb);
-                let w_l = transform_inverse_point(Point3::new(w[0], w[1], w[2]), pose.pos, pose.rot);
-                consider(pt_measure(nearest_point_on_primitive(Point2::new(w_l.x, w_l.y), curve)));
+                let w_l =
+                    transform_inverse_point(Point3::new(w[0], w[1], w[2]), pose.pos, pose.rot);
+                consider(pt_measure(nearest_point_on_primitive(
+                    Point2::new(w_l.x, w_l.y),
+                    curve,
+                )));
                 prev = cur;
             }
             consider(plane_seed_measure(o, d, pose, curve, &pt_measure));
@@ -87,8 +99,12 @@ fn curve_near_ray(
                 let wa = world_pt(pose, prev);
                 let wb = world_pt(pose, cur);
                 let w = segment_near_ray(o, d, wa, wb);
-                let w_l = transform_inverse_point(Point3::new(w[0], w[1], w[2]), pose.pos, pose.rot);
-                consider(pt_measure(nearest_point_on_primitive(Point2::new(w_l.x, w_l.y), curve)));
+                let w_l =
+                    transform_inverse_point(Point3::new(w[0], w[1], w[2]), pose.pos, pose.rot);
+                consider(pt_measure(nearest_point_on_primitive(
+                    Point2::new(w_l.x, w_l.y),
+                    curve,
+                )));
                 prev = cur;
             }
             consider(plane_seed_measure(o, d, pose, curve, &pt_measure));
@@ -128,7 +144,11 @@ fn refine_curve(
         let Some((w, bp, bd)) = best else { break };
         let on_ray = [o[0] + d[0] * bd, o[1] + d[1] * bd, o[2] + d[2] * bd];
         let _ = w;
-        let rl = transform_inverse_point(Point3::new(on_ray[0], on_ray[1], on_ray[2]), pose.pos, pose.rot);
+        let rl = transform_inverse_point(
+            Point3::new(on_ray[0], on_ray[1], on_ray[2]),
+            pose.pos,
+            pose.rot,
+        );
         let q = nearest_point_on_primitive(Point2::new(rl.x, rl.y), curve);
         let nw = world_pt(pose, q);
         if let Some((nd, np)) = ray_measure(o, d, nw)

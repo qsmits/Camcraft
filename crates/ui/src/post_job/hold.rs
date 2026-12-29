@@ -12,14 +12,20 @@
 //! Provenance: our own code over std's threads and mpsc, the pattern of
 //! `post_job`; no HSMWorks material.
 
-use std::sync::{Arc, mpsc::{self, Receiver, TryRecvError}};
+use std::sync::{
+    Arc,
+    mpsc::{self, Receiver, TryRecvError},
+};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::document_copy::Staged;
 use camcraft_app::jobs::BeforeRun;
-use camcraft_app::posting::{self, job::{self, HoldChecked, Watch}};
+use camcraft_app::posting::{
+    self,
+    job::{self, HoldChecked, Watch},
+};
 
 use super::Stamp;
 use crate::egui_app::issues_card::checks_cache::Key;
@@ -135,14 +141,27 @@ impl Hold {
     /// changes nothing; a different one restarts the wait and drops a hold
     /// that runs for an older one.
     fn ask(&mut self, key: Key, dlg: &PostDialogState) {
-        if self.waiting.as_ref().is_some_and(|w| w.key == key && w.inputs.same(dlg) && w.per_op == dlg.options.per_op) {
+        if self
+            .waiting
+            .as_ref()
+            .is_some_and(|w| w.key == key && w.inputs.same(dlg) && w.per_op == dlg.options.per_op)
+        {
             return;
         }
-        if self.running.as_ref().is_some_and(|r| r.key != key || !r.inputs.same(dlg)) {
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|r| r.key != key || !r.inputs.same(dlg))
+        {
             self.cancel();
         }
         if self.running.is_none() {
-            self.waiting = Some(Waiting { key, inputs: Inputs::of(dlg), per_op: dlg.options.per_op, since: Instant::now() });
+            self.waiting = Some(Waiting {
+                key,
+                inputs: Inputs::of(dlg),
+                per_op: dlg.options.per_op,
+                since: Instant::now(),
+            });
         }
     }
 }
@@ -155,7 +174,11 @@ impl State {
     /// `Checking` until it answers.
     pub(crate) fn hold_verdict(&mut self, dlg: &PostDialogState) -> Verdict {
         let (key, stamp) = (Key::of(self), self.post_stamp());
-        let fresh = self.post_jobs.hold.reading().filter(|r| r.key == key && r.stamp == stamp && r.inputs.same(dlg));
+        let fresh = self
+            .post_jobs
+            .hold
+            .reading()
+            .filter(|r| r.key == key && r.stamp == stamp && r.inputs.same(dlg));
         if let Some(r) = fresh {
             return r.verdict.clone();
         }
@@ -198,13 +221,17 @@ impl State {
     }
 
     fn land_hold(&mut self) -> bool {
-        let Some(run) = &self.post_jobs.hold.running else { return false };
+        let Some(run) = &self.post_jobs.hold.running else {
+            return false;
+        };
         let checked = match run.rx.try_recv() {
             Ok(checked) => checked,
             Err(TryRecvError::Empty) => return false,
             Err(TryRecvError::Disconnected) => HoldChecked::Held(Err(job::STOPPED.to_owned())),
         };
-        let Some(run) = self.post_jobs.hold.running.take() else { return false };
+        let Some(run) = self.post_jobs.hold.running.take() else {
+            return false;
+        };
         // A hold of an older document or of other inputs is dropped, not shown.
         if run.stamp != self.post_stamp() || run.key != Key::of(self) {
             return true;
@@ -212,7 +239,13 @@ impl State {
         match checked {
             HoldChecked::Held(hold) => {
                 let verdict = crate::egui_app::post_dialog_tabs::post_verdict::of_hold(self, &hold);
-                let reading = Reading { key: run.key, stamp: run.stamp, inputs: run.inputs, verdict, hold };
+                let reading = Reading {
+                    key: run.key,
+                    stamp: run.stamp,
+                    inputs: run.inputs,
+                    verdict,
+                    hold,
+                };
                 self.post_jobs.hold.reading = Some(reading);
             }
             HoldChecked::NotCopied(why) => {
@@ -226,11 +259,16 @@ impl State {
 
     fn start_hold(&mut self) -> bool {
         let hold = &mut self.post_jobs.hold;
-        let settled = hold.waiting.as_ref().is_some_and(|w| w.since.elapsed() >= hold.debounce);
+        let settled = hold
+            .waiting
+            .as_ref()
+            .is_some_and(|w| w.since.elapsed() >= hold.debounce);
         if hold.running.is_some() || hold.stopping() || !settled {
             return false;
         }
-        let Some(wait) = hold.waiting.take() else { return false };
+        let Some(wait) = hold.waiting.take() else {
+            return false;
+        };
         let (key, stamp) = (Key::of(self), self.post_stamp());
         if key != wait.key {
             return false; // the document moved: the next frame asks again
@@ -250,13 +288,24 @@ impl State {
         let shown = Arc::clone(&watch);
         // A send with no listener (a dropped hold) is dropped, by design.
         let work = move || drop(tx.send(job::check_hold(staged, per_op, before, shown)));
-        match std::thread::Builder::new().name("post-hold".into()).spawn(work) {
+        match std::thread::Builder::new()
+            .name("post-hold".into())
+            .spawn(work)
+        {
             Ok(worker) => {
                 #[cfg(test)]
                 {
                     self.post_jobs.hold.starts += 1;
                 }
-                self.post_jobs.hold.running = Some(Running { key, stamp, inputs: wait.inputs, per_op, rx, worker, watch });
+                self.post_jobs.hold.running = Some(Running {
+                    key,
+                    stamp,
+                    inputs: wait.inputs,
+                    per_op,
+                    rx,
+                    worker,
+                    watch,
+                });
             }
             Err(e) => {
                 diag_warn!("the post hold ran in the window: no worker could start: {e}");
@@ -269,7 +318,13 @@ impl State {
     fn hold_in_window_now(&mut self, key: Key, inputs: Inputs, per_op: bool) {
         let hold = self.hold_here(per_op);
         let verdict = crate::egui_app::post_dialog_tabs::post_verdict::of_hold(self, &hold);
-        let reading = Reading { key, stamp: self.post_stamp(), inputs, verdict, hold };
+        let reading = Reading {
+            key,
+            stamp: self.post_stamp(),
+            inputs,
+            verdict,
+            hold,
+        };
         self.post_jobs.hold.reading = Some(reading);
     }
 }

@@ -7,7 +7,7 @@
 //! Provenance: our own names for our own gate clauses (issue #5859).
 
 use super::{GateWarning, Posted};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The clause of the post gate that found a problem. One kind for each
 /// clause that adds problems today; the name is stable.
@@ -95,13 +95,44 @@ impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
     /// names and their order).
     pub const ALL: [Self; 38] = [
-        Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
-        Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
-        Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
-        Self::CarriedStock, Self::CopiedStock, Self::ProposedStock, Self::OnePieceTwoMaterials, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
-        Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::FixtureInWork, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
-        Self::SharedOffsetWord, Self::EmptyProgram,
+        Self::ModelFidelity,
+        Self::MissingSetup,
+        Self::MigrationReview,
+        Self::Waterjet,
+        Self::ThreadCallout,
+        Self::StockSim,
+        Self::Plasma,
+        Self::Wire,
+        Self::SuppressedCut,
+        Self::RotatedWcs,
+        Self::WcsFlip,
+        Self::OffsetRange,
+        Self::PostOptions,
+        Self::WorkholdingRpm,
+        Self::SheetJob,
+        Self::PartInSpindle,
+        Self::CarriedStock,
+        Self::CopiedStock,
+        Self::ProposedStock,
+        Self::OnePieceTwoMaterials,
+        Self::MachineLimits,
+        Self::FeedRating,
+        Self::SyncedFeed,
+        Self::ChipLoad,
+        Self::IndexSwing,
+        Self::SwingPivot,
+        Self::SwingStanding,
+        Self::Fixture,
+        Self::FixtureInWork,
+        Self::CarriedFixture,
+        Self::FixtureStack,
+        Self::Probe,
+        Self::DoNotTouch,
+        Self::PatternCopy,
+        Self::ProgramPlan,
+        Self::PostServes,
+        Self::SharedOffsetWord,
+        Self::EmptyProgram,
     ];
 
     /// The stable name that a client reads (`gate_kind`).
@@ -185,9 +216,18 @@ impl GateReport {
 
     /// Add `problems` at the end with the op keys that some of them name
     /// (#4812): `ops` holds indices into `problems`, as `problem_ops` does.
-    pub fn add_named(&mut self, kind: GateProblemKind, problems: Vec<String>, ops: Vec<(usize, Vec<String>)>) {
+    pub fn add_named(
+        &mut self,
+        kind: GateProblemKind,
+        problems: Vec<String>,
+        ops: Vec<(usize, Vec<String>)>,
+    ) {
         let at = self.problems.len();
-        self.problem_ops.extend(ops.into_iter().filter(|(i, _)| *i < problems.len()).map(|(i, keys)| (at + i, keys)));
+        self.problem_ops.extend(
+            ops.into_iter()
+                .filter(|(i, _)| *i < problems.len())
+                .map(|(i, keys)| (at + i, keys)),
+        );
         self.add(kind, problems);
     }
 
@@ -222,7 +262,9 @@ impl GateReport {
     /// The kind name of each problem, in order (null when it has none).
     #[must_use]
     pub fn kind_names(&self) -> Vec<Option<&'static str>> {
-        (0..self.problems.len()).map(|i| self.kind_of(i).map(GateProblemKind::name)).collect()
+        (0..self.problems.len())
+            .map(|i| self.kind_of(i).map(GateProblemKind::name))
+            .collect()
     }
 
     /// Each problem as a verify finding ([`gate_finding`]), in order.
@@ -348,7 +390,10 @@ pub(super) fn posted_warnings(
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
-        (PostWarningKind::PostMismatch, mismatch.into_iter().collect()),
+        (
+            PostWarningKind::PostMismatch,
+            mismatch.into_iter().collect(),
+        ),
         (PostWarningKind::ExampleCondition, notices),
         (PostWarningKind::YawBake, bake),
         (PostWarningKind::ChipLoad, chip),

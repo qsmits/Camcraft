@@ -18,23 +18,24 @@
 use flecs_ecs::prelude::*;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupWorkOffset, SetStock,
-    SetWcsOrigin,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupWorkOffset,
+    SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Point3, quat_from_euler};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
-use camcraft_app::{model, project, setup_sheet};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+use camcraft_app::{model, project, setup_sheet};
 
 fn face_params() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -52,22 +53,39 @@ fn face_params() -> OpParams {
 fn faced_block() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("box stock"));
     let tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-0400-2FL")
         .map(|(_, t)| t)
         .expect("catalog entry");
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
+    );
     let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params());
     h.execute(&world, op.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("generate"),
+    );
     (world, h)
 }
 
 fn place_g54(world: &World, h: &mut History, rot: [f64; 4]) {
-    let loc = Location { pos: Point3::new(10.0, 5.0, 1.0), rot };
+    let loc = Location {
+        pos: Point3::new(10.0, 5.0, 1.0),
+        rot,
+    };
     h.execute(world, SetWcsOrigin::new(world, loc).expect("place G54"));
 }
 
@@ -93,7 +111,10 @@ fn the_post_stream_carries_z_offset_rotation() {
     place_g54(&world, &mut h, IDENTITY_Q);
     let square = posting::stream_records(&world).expect("stream");
     place_g54(&world, &mut h, yaw90());
-    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("regenerate"),
+    );
     let turned = posting::stream_records(&world).expect("stream");
     let text = camcraft_app::post::cnc::serialize(&turned);
     assert!(text.contains("PARAM WcsYaw 90.000000"), "{text}");
@@ -116,31 +137,53 @@ fn a_tilted_work_offset_is_refused_by_name() {
         "named refusal, got: {err}"
     );
     let report = posting::verification_report(&world);
-    assert_eq!(report.problems.len(), 2, "both live-source and offset refusals: {:?}", report.problems);
     assert_eq!(
-        report.problems.iter().filter(|problem| {
-            problem.contains("the WCS (G54) is rotated 30.000 deg about X")
-                && problem.contains("(operations: Face1)")
-        }).count(),
-        1,
-        "one named offset refusal: {:?}", report.problems
+        report.problems.len(),
+        2,
+        "both live-source and offset refusals: {:?}",
+        report.problems
     );
     assert_eq!(
-        report.problems.iter().filter(|problem| {
-            problem.contains("Face1: the parts beside its source cannot be read again")
-                && problem.contains("the WCS (G54) has its Z axis tilted 30.000 deg")
-                && problem.contains("regenerate it")
-        }).count(),
+        report
+            .problems
+            .iter()
+            .filter(|problem| {
+                problem.contains("the WCS (G54) is rotated 30.000 deg about X")
+                    && problem.contains("(operations: Face1)")
+            })
+            .count(),
         1,
-        "main's live-source check still refuses the tilted WCS: {:?}", report.problems
+        "one named offset refusal: {:?}",
+        report.problems
+    );
+    assert_eq!(
+        report
+            .problems
+            .iter()
+            .filter(|problem| {
+                problem.contains("Face1: the parts beside its source cannot be read again")
+                    && problem.contains("the WCS (G54) has its Z axis tilted 30.000 deg")
+                    && problem.contains("regenerate it")
+            })
+            .count(),
+        1,
+        "main's live-source check still refuses the tilted WCS: {:?}",
+        report.problems
     );
 }
 
 #[test]
 fn a_setups_rotated_offset_names_the_setup() {
     let (world, mut h) = faced_block();
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    place_g54(&world, &mut h, quat_from_euler(30f64.to_radians(), 0.0, 0.0));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
+    );
+    place_g54(
+        &world,
+        &mut h,
+        quat_from_euler(30f64.to_radians(), 0.0, 0.0),
+    );
     let err = posting::post_setup(&world, &tmp_nc("setup")).expect_err("refused");
     assert!(
         err.contains("setup Setup1: its WCS (G54) is rotated 30.000 deg about X"),
@@ -157,7 +200,10 @@ fn an_unrotated_offset_posts_exactly_as_before() {
     let exact = std::fs::read_to_string(&path).expect("written");
     // Float noise from a normalized round trip is still the identity.
     let noisy = quat_from_euler(1e-13, -1e-13, 1e-13);
-    assert_ne!(noisy, IDENTITY_Q, "the fixture really is off-identity by noise");
+    assert_ne!(
+        noisy, IDENTITY_Q,
+        "the fixture really is off-identity by noise"
+    );
     place_g54(&world, &mut h, noisy);
     posting::post_setup(&world, &path).expect("noise-level rotation posts");
     let again = std::fs::read_to_string(&path).expect("written");
@@ -185,21 +231,50 @@ fn set_wcs_origin_refuses_a_non_finite_placement_by_its_label() {
     // names it by its label, "WCS (G55)".
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("label G55"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
+    );
+    h.execute(
+        &world,
+        SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("label G55"),
+    );
     let cases = [
-        ([f64::NAN, 0.0, 0.0, 1.0], Point3::new(0.0, 0.0, 0.0), "rotation must be finite"),
-        ([0.0, f64::INFINITY, 0.0, 1.0], Point3::new(0.0, 0.0, 0.0), "rotation must be finite"),
-        ([0.0, 0.0, 0.0, 0.0], Point3::new(0.0, 0.0, 0.0), "rotation is degenerate"),
-        (IDENTITY_Q, Point3::new(f64::NAN, 0.0, 0.0), "origin must be finite"),
-        (IDENTITY_Q, Point3::new(0.0, 0.0, f64::NEG_INFINITY), "origin must be finite"),
+        (
+            [f64::NAN, 0.0, 0.0, 1.0],
+            Point3::new(0.0, 0.0, 0.0),
+            "rotation must be finite",
+        ),
+        (
+            [0.0, f64::INFINITY, 0.0, 1.0],
+            Point3::new(0.0, 0.0, 0.0),
+            "rotation must be finite",
+        ),
+        (
+            [0.0, 0.0, 0.0, 0.0],
+            Point3::new(0.0, 0.0, 0.0),
+            "rotation is degenerate",
+        ),
+        (
+            IDENTITY_Q,
+            Point3::new(f64::NAN, 0.0, 0.0),
+            "origin must be finite",
+        ),
+        (
+            IDENTITY_Q,
+            Point3::new(0.0, 0.0, f64::NEG_INFINITY),
+            "origin must be finite",
+        ),
     ];
     for (rot, pos, why) in cases {
         let err = SetWcsOrigin::new(&world, Location { pos, rot })
             .err()
             .expect("a non-finite placement must be refused");
         let msg = err.to_string();
-        assert!(msg.contains("WCS (G55)") && msg.contains(why), "{rot:?} {pos:?}: {msg}");
+        assert!(
+            msg.contains("WCS (G55)") && msg.contains(why),
+            "{rot:?} {pos:?}: {msg}"
+        );
     }
 }
 
@@ -207,8 +282,18 @@ fn set_wcs_origin_refuses_a_non_finite_placement_by_its_label() {
 fn a_non_finite_offset_rotation_is_refused_by_the_post_gate() {
     let (world, mut h) = faced_block();
     place_g54(&world, &mut h, IDENTITY_Q);
-    for rot in [[f64::NAN, 0.0, 0.0, 1.0], [0.0, 0.0, f64::INFINITY, 1.0], [0.0; 4]] {
-        poke_g54(&world, Location { pos: Point3::new(10.0, 5.0, 1.0), rot });
+    for rot in [
+        [f64::NAN, 0.0, 0.0, 1.0],
+        [0.0, 0.0, f64::INFINITY, 1.0],
+        [0.0; 4],
+    ] {
+        poke_g54(
+            &world,
+            Location {
+                pos: Point3::new(10.0, 5.0, 1.0),
+                rot,
+            },
+        );
         let path = tmp_nc("nan-rot");
         let err = posting::post_setup(&world, &path).expect_err("a NaN rotation must not post");
         assert!(!path.exists(), "a refusal leaves no file");
@@ -224,10 +309,19 @@ fn a_non_finite_offset_rotation_is_refused_by_the_post_gate() {
 fn a_non_finite_offset_origin_is_refused_by_the_post_gate() {
     let (world, mut h) = faced_block();
     place_g54(&world, &mut h, IDENTITY_Q);
-    poke_g54(&world, Location { pos: Point3::new(f64::INFINITY, 5.0, 1.0), rot: IDENTITY_Q });
+    poke_g54(
+        &world,
+        Location {
+            pos: Point3::new(f64::INFINITY, 5.0, 1.0),
+            rot: IDENTITY_Q,
+        },
+    );
     let report = posting::verification_report(&world);
     assert!(
-        report.problems.iter().any(|p| p.contains("the WCS (G54) has a non-finite placement")),
+        report
+            .problems
+            .iter()
+            .any(|p| p.contains("the WCS (G54) has a non-finite placement")),
         "named refusal, got: {:?}",
         report.problems
     );
@@ -244,13 +338,17 @@ fn project_load_refuses_a_degenerate_offset_rotation() {
     let _ = std::fs::remove_file(&path);
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let entities = doc["entities"].as_array_mut().expect("entities");
-    let g54 = entities.iter_mut().find(|e| e["name"] == "G54").expect("G54 row");
+    let g54 = entities
+        .iter_mut()
+        .find(|e| e["name"] == "G54")
+        .expect("G54 row");
     g54["rotation"] = serde_json::json!([0.0, 0.0, 0.0, 0.0]);
     let bad = serde_json::to_string(&doc).expect("json out");
     let fresh = new_world();
     let err = project::open(&fresh, &bad).expect_err("a zero-norm offset rotation must not load");
     assert!(
-        err.to_string().contains("WCS 'G54' has a non-finite or degenerate placement"),
+        err.to_string()
+            .contains("WCS 'G54' has a non-finite or degenerate placement"),
         "named refusal, got: {err}"
     );
     // The unedited file still loads: the check is the offset's, not a
@@ -263,15 +361,27 @@ fn the_setup_sheet_states_the_offset_rotation() {
     let (world, mut h) = faced_block();
     place_g54(&world, &mut h, IDENTITY_Q);
     let square = setup_sheet::render(&world, None).expect("sheet");
-    assert!(!square.contains("rotated"), "an unrotated offset adds no line:\n{square}");
+    assert!(
+        !square.contains("rotated"),
+        "an unrotated offset adds no line:\n{square}"
+    );
     place_g54(&world, &mut h, yaw90());
     let turned = setup_sheet::render(&world, None).expect("sheet");
     assert!(
         turned.contains("rotated 90.000 deg about Z (baked into XY)"),
         "the rotation is on the sheet:\n{turned}"
     );
-    poke_g54(&world, Location { pos: Point3::new(10.0, 5.0, 1.0), rot: [f64::NAN, 0.0, 0.0, 1.0] });
+    poke_g54(
+        &world,
+        Location {
+            pos: Point3::new(10.0, 5.0, 1.0),
+            rot: [f64::NAN, 0.0, 0.0, 1.0],
+        },
+    );
     let nan = setup_sheet::render(&world, None).expect("sheet");
-    assert!(nan.contains("placement is not finite - the post refuses this offset"), "{nan}");
+    assert!(
+        nan.contains("placement is not finite - the post refuses this offset"),
+        "{nan}"
+    );
     assert!(!nan.contains("NaN"), "no Debug floats:\n{nan}");
 }

@@ -59,9 +59,17 @@ pub(super) fn seat(
         );
         return None;
     }
-    let inside = |q: &PreHole| q.at.x.is_finite() && q.at.y.is_finite() && q.floor.is_finite() && axis_dist(q.at, a, b) <= h + 1e-7;
+    let inside = |q: &PreHole| {
+        q.at.x.is_finite()
+            && q.at.y.is_finite()
+            && q.floor.is_finite()
+            && axis_dist(q.at, a, b) <= h + 1e-7
+    };
     let d2 = |q: &PreHole| (q.at.x - start.x).powi(2) + (q.at.y - start.y).powi(2);
-    let hole = holes.iter().filter(|q| inside(q)).min_by(|x, y| x.floor.total_cmp(&y.floor).then(d2(x).total_cmp(&d2(y))));
+    let hole = holes
+        .iter()
+        .filter(|q| inside(q))
+        .min_by(|x, y| x.floor.total_cmp(&y.floor).then(d2(x).total_cmp(&d2(y))));
     if hole.is_none() {
         bld.note("entry: pre-drilled entry not used - no proved hole lies inside the slot's cutter-centre band; the asked entry stands");
     }
@@ -72,7 +80,11 @@ pub(super) fn seat(
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Piece {
     Line(Point2),
-    Arc { center: Point2, ccw: bool, to: Point2 },
+    Arc {
+        center: Point2,
+        ccw: bool,
+        to: Point2,
+    },
 }
 
 impl Piece {
@@ -94,7 +106,11 @@ impl Piece {
     fn back_to(self, from: Point2) -> Piece {
         match self {
             Piece::Line(_) => Piece::Line(from),
-            Piece::Arc { center, ccw, .. } => Piece::Arc { center, ccw: !ccw, to: from },
+            Piece::Arc { center, ccw, .. } => Piece::Arc {
+                center,
+                ccw: !ccw,
+                to: from,
+            },
         }
     }
 
@@ -117,7 +133,10 @@ pub(super) fn split(
     let (Some(hole), Some(&start)) = (hole, pass.first()) else {
         return (vec![pass], runs);
     };
-    let pieces = flatten(&pass, runs.as_ref().and_then(|r| r.first()).map(Vec::as_slice));
+    let pieces = flatten(
+        &pass,
+        runs.as_ref().and_then(|r| r.first()).map(Vec::as_slice),
+    );
     let mut froms = Vec::with_capacity(pieces.len());
     let mut best: Option<(f64, usize, Point2)> = None;
     let mut at = start;
@@ -159,7 +178,11 @@ pub(super) fn split(
         if part.is_empty() {
             continue;
         }
-        passes.push(std::iter::once(p).chain(part.iter().map(|pc| pc.to())).collect());
+        passes.push(
+            std::iter::once(p)
+                .chain(part.iter().map(|pc| pc.to()))
+                .collect(),
+        );
         walks.push(part.iter().map(|pc| pc.seg()).collect());
     }
     if passes.is_empty() {
@@ -176,7 +199,11 @@ fn flatten(pass: &[Point2], walk: Option<&[Seg]>) -> Vec<Piece> {
             .iter()
             .flat_map(|s| match s {
                 Seg::Line(qs) => qs.iter().map(|&q| Piece::Line(q)).collect::<Vec<_>>(),
-                Seg::Arc { center, ccw, to } => vec![Piece::Arc { center: *center, ccw: *ccw, to: *to }],
+                Seg::Arc { center, ccw, to } => vec![Piece::Arc {
+                    center: *center,
+                    ccw: *ccw,
+                    to: *to,
+                }],
             })
             .collect(),
         None => pass.iter().skip(1).map(|&q| Piece::Line(q)).collect(),
@@ -187,7 +214,11 @@ fn flatten(pass: &[Point2], walk: Option<&[Seg]>) -> Vec<Piece> {
 fn nearest(q: Point2, f: Point2, pc: Piece) -> Point2 {
     match pc {
         Piece::Line(t) => nearest_on(q, f, t),
-        Piece::Arc { center: c, ccw, to: t } => {
+        Piece::Arc {
+            center: c,
+            ccw,
+            to: t,
+        } => {
             let r = (f.x - c.x).hypot(f.y - c.y);
             let (vx, vy) = (q.x - c.x, q.y - c.y);
             let m = vx.hypot(vy);
@@ -216,7 +247,11 @@ fn sweep(c: Point2, f: Point2, t: Point2, ccw: bool) -> f64 {
 fn nearest_on(p: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 && dd.is_finite() { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 && dd.is_finite() {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Point2::new(a.x + t * dx, a.y + t * dy)
 }
 

@@ -101,7 +101,11 @@ pub(super) fn uncut_floor(p: &ContourParams, rz: &[f64], rzi: usize) -> Option<f
     let first = *rz.first()?;
     let top = p.entry_top();
     let carried = top - p.top_z;
-    let band = if carried.is_finite() { p.stepdown.max(carried) } else { p.stepdown };
+    let band = if carried.is_finite() {
+        p.stepdown.max(carried)
+    } else {
+        p.stepdown
+    };
     (rzi > 0).then(|| top.min(first + band))
 }
 
@@ -136,8 +140,17 @@ pub(super) fn dive(
 /// Auto re-enters just above the prior peck depth. A stated feed start
 /// defers to the contour plunge rule from the hop plane.
 /// A pecked dive is said in one note for the path.
-fn push_pecks(b: &mut PathBuilder, p: &ContourParams, xy: Point2, depths: &[f64], hop_z: f64, feed: f64) {
-    let Some((&first, rest)) = depths.split_first() else { return };
+fn push_pecks(
+    b: &mut PathBuilder,
+    p: &ContourParams,
+    xy: Point2,
+    depths: &[f64],
+    hop_z: f64,
+    feed: f64,
+) {
+    let Some((&first, rest)) = depths.split_first() else {
+        return;
+    };
     let auto = p.links.approach.feed_start == FeedStart::Auto;
     let retract = if auto { retract_plane(p, hop_z) } else { hop_z };
     let h = p.links.approach.plunge_height;
@@ -171,8 +184,14 @@ mod tests {
 
     #[test]
     fn a_dive_within_one_stepdown_or_on_a_first_level_does_not_peck() {
-        assert_eq!(peck_depths(&[], Point2::new(0.0, 0.0), -4.5, 3.0, 4.5, Some(0.0)), vec![-4.5]);
-        assert_eq!(peck_depths(&[], Point2::new(0.0, 0.0), -18.0, 3.0, 4.5, None), vec![-18.0]);
+        assert_eq!(
+            peck_depths(&[], Point2::new(0.0, 0.0), -4.5, 3.0, 4.5, Some(0.0)),
+            vec![-4.5]
+        );
+        assert_eq!(
+            peck_depths(&[], Point2::new(0.0, 0.0), -18.0, 3.0, 4.5, None),
+            vec![-18.0]
+        );
     }
 
     #[test]
@@ -252,9 +271,15 @@ mod tests {
         // No carried stock: the levels start one stepdown under the top.
         assert_eq!(uncut_floor(&carried(None), &[8.0, 6.0], 1), Some(10.0));
         // Carried 4 mm (two stepdowns): the levels start on the top itself.
-        assert_eq!(uncut_floor(&carried(Some(14.0)), &[10.0, 8.0], 1), Some(14.0));
+        assert_eq!(
+            uncut_floor(&carried(Some(14.0)), &[10.0, 8.0], 1),
+            Some(14.0)
+        );
         // Carried 1 mm (under one stepdown): still the carried stock top.
-        assert_eq!(uncut_floor(&carried(Some(11.0)), &[10.0, 8.0], 1), Some(11.0));
+        assert_eq!(
+            uncut_floor(&carried(Some(11.0)), &[10.0, 8.0], 1),
+            Some(11.0)
+        );
         // A ring's first level never pecks.
         assert_eq!(uncut_floor(&carried(Some(14.0)), &[10.0, 8.0], 0), None);
     }
@@ -272,7 +297,10 @@ mod tests {
         assert_eq!(depths, vec![6.0, 4.0, 2.0, 0.0]);
         let mut previous = 8.0;
         for d in depths {
-            assert!(previous - d <= p.stepdown + 1e-9, "bite {previous} -> {d} is over one stepdown");
+            assert!(
+                previous - d <= p.stepdown + 1e-9,
+                "bite {previous} -> {d} is over one stepdown"
+            );
             previous = d;
         }
     }

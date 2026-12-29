@@ -23,7 +23,13 @@ use super::parts::*;
 /// from station 0 (a square end) to the plane `z = l0 + t * x` (an
 /// angled end).
 fn oval_bar(a: f64, b: f64, l0: f64, t: f64, nv: usize, nth: usize) -> Vec<Triangle> {
-    bar(&|th: f64| a * b / ((b * th.cos()).hypot(a * th.sin())), l0, t, nv, nth)
+    bar(
+        &|th: f64| a * b / ((b * th.cos()).hypot(a * th.sin())),
+        l0,
+        t,
+        nv,
+        nth,
+    )
 }
 
 /// A stadium bar about world Z - flats at `y = +-h`, half circles of
@@ -32,7 +38,11 @@ fn stadium_bar(c: f64, h: f64, l0: f64, t: f64, nv: usize, nth: usize) -> Vec<Tr
     let rim = |th: f64| {
         let (dx, dy) = (th.cos(), th.sin());
         // The ray from the axis meets a flat, or else a half circle.
-        let flat = if dy.abs() > 1e-12 { h / dy.abs() } else { f64::INFINITY };
+        let flat = if dy.abs() > 1e-12 {
+            h / dy.abs()
+        } else {
+            f64::INFINITY
+        };
         if (flat * dx).abs() <= c {
             return flat;
         }
@@ -95,18 +105,37 @@ fn an_oval_bar_with_an_angled_end_plans_and_names_the_steep_span_it_leaves() {
     let facets = oval_bar(10.0, 7.0, 30.0, 0.5, 30, 96);
     let tool = ball(6.35);
     let r = 3.175;
-    let path = match plan(&[helix(14.0, 400.0, 0.0, 30.0)], &facets, &params(&tool, None)) {
+    let path = match plan(
+        &[helix(14.0, 400.0, 0.0, 30.0)],
+        &facets,
+        &params(&tool, None),
+    ) {
         Ok(path) => path,
         Err(e) => panic!("the angled end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
-    assert!(notes.contains("the steep span and all past it are left uncut"), "{notes}");
+    assert!(
+        notes.contains("pass end(s) stop before a steep end face or wall"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("the steep span and all past it are left uncut"),
+        "{notes}"
+    );
     // Each stop is named by its pass, its station and its radius change.
-    assert!(notes.contains(" mm (") && notes.contains(": pass "), "{notes}");
-    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    assert!(
+        notes.contains(" mm (") && notes.contains(": pass "),
+        "{notes}"
+    );
+    assert!(
+        !notes.contains("flight") && !notes.contains("flute"),
+        "{notes}"
+    );
     let w = worst_jump(&path, r);
-    assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+    assert!(
+        w <= r + 1e-9,
+        "a cut run changes {w} mm in radius within half a ball radius"
+    );
     no_swept_gouge(&path, &facets, r);
 }
 
@@ -119,22 +148,38 @@ fn a_square_end_face_inside_the_pass_span_stops_every_pass_before_it() {
     facets.extend(body(|_, _| 4.0, 30.0, 40.0, 8, 64));
     let tool = ball(4.0);
     let r = 2.0;
-    let path = match plan(&[helix(12.0, 300.0, 0.0, 40.0)], &facets, &params(&tool, Some(1.5))) {
+    let path = match plan(
+        &[helix(12.0, 300.0, 0.0, 40.0)],
+        &facets,
+        &params(&tool, Some(1.5)),
+    ) {
         Ok(path) => path,
         Err(e) => panic!("the square end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
+    assert!(
+        notes.contains("pass end(s) stop before a steep end face or wall"),
+        "{notes}"
+    );
     // No centre goes down the face: every cut centre stands on the bar,
     // at most one ball radius past its end, over its rim.
     for run in runs(&path, r) {
         for q in run {
-            assert!(q.z <= 30.0 + r + 1e-6, "a cut centre stands on the spigot at {q:?}");
-            assert!(cyl(q).1 > 10.0, "a cut centre stands below the bar's rim at {q:?}");
+            assert!(
+                q.z <= 30.0 + r + 1e-6,
+                "a cut centre stands on the spigot at {q:?}"
+            );
+            assert!(
+                cyl(q).1 > 10.0,
+                "a cut centre stands below the bar's rim at {q:?}"
+            );
         }
     }
     let w = worst_jump(&path, r);
-    assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+    assert!(
+        w <= r + 1e-9,
+        "a cut run changes {w} mm in radius within half a ball radius"
+    );
     no_swept_gouge(&path, &facets, r);
 }
 
@@ -147,20 +192,38 @@ fn an_end_that_thins_past_the_ball_stops_the_passes_that_reach_it() {
     let facets = oval_bar(10.0, 7.0, 30.0, 1.0, 30, 96);
     let tool = ball(6.35);
     let r = 3.175;
-    let path = match plan(&[helix(14.0, 400.0, 0.0, 30.0)], &facets, &params(&tool, None)) {
+    let path = match plan(
+        &[helix(14.0, 400.0, 0.0, 30.0)],
+        &facets,
+        &params(&tool, None),
+    ) {
         Ok(path) => path,
         Err(e) => panic!("the thinning end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("stop where the end of the part is thinner than the ball"), "{notes}");
-    assert!(notes.contains("the ball would cross the rotation axis, and the end past them is left uncut"), "{notes}");
+    assert!(
+        notes.contains("stop where the end of the part is thinner than the ball"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains(
+            "the ball would cross the rotation axis, and the end past them is left uncut"
+        ),
+        "{notes}"
+    );
     for run in runs(&path, r) {
         for q in run {
-            assert!(cyl(q).1 > r, "a cut centre stands within a ball radius of the axis at {q:?}");
+            assert!(
+                cyl(q).1 > r,
+                "a cut centre stands within a ball radius of the axis at {q:?}"
+            );
         }
     }
     let w = worst_jump(&path, r);
-    assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+    assert!(
+        w <= r + 1e-9,
+        "a cut run changes {w} mm in radius within half a ball radius"
+    );
     no_swept_gouge(&path, &facets, r);
 }
 
@@ -180,17 +243,32 @@ fn an_angled_end_beside_the_ball_stops_the_passes_that_meet_it_on_the_flank() {
     let r = 1.5875;
     let mut p = params(&tool, None);
     p.clearance = 40.0;
-    for guide in [curve(30.0, |_| 0.3, -1.0, 45.0, 50), helix(30.0, 400.0, -1.0, 45.0)] {
+    for guide in [
+        curve(30.0, |_| 0.3, -1.0, 45.0, 50),
+        helix(30.0, 400.0, -1.0, 45.0),
+    ] {
         let path = match plan(&[guide], &facets, &p) {
             Ok(path) => path,
             Err(e) => panic!("the angled end refuses the program on the ball's flank: {e}"),
         };
         let notes = path.notes.join("\n");
-        assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
-        assert!(notes.contains("touches the ball at or above its equator"), "{notes}");
-        assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+        assert!(
+            notes.contains("pass end(s) stop beside an end face"),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("touches the ball at or above its equator"),
+            "{notes}"
+        );
+        assert!(
+            !notes.contains("flight") && !notes.contains("flute"),
+            "{notes}"
+        );
         let w = worst_jump(&path, r);
-        assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+        assert!(
+            w <= r + 1e-9,
+            "a cut run changes {w} mm in radius within half a ball radius"
+        );
         no_swept_gouge(&path, &facets, r);
     }
 }
@@ -215,9 +293,15 @@ fn a_slanted_end_the_pass_rides_down_is_followed_while_its_fall_is_not_steep() {
         Err(e) => panic!("the slanted end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
+    assert!(
+        notes.contains("pass end(s) stop before a steep end face or wall"),
+        "{notes}"
+    );
     assert!(!notes.contains("stop beside an end face"), "{notes}");
-    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    assert!(
+        !notes.contains("flight") && !notes.contains("flute"),
+        "{notes}"
+    );
     let w = worst_climb(&path, r);
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, r);
@@ -241,8 +325,14 @@ fn a_slanted_end_whose_walk_falls_steeply_stops_the_pass_beside_it() {
         Err(e) => panic!("the slanted end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
-    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    assert!(
+        notes.contains("pass end(s) stop beside an end face"),
+        "{notes}"
+    );
+    assert!(
+        !notes.contains("flight") && !notes.contains("flute"),
+        "{notes}"
+    );
     let w = worst_climb(&path, r);
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, r);
@@ -293,13 +383,27 @@ fn a_lobe_past_a_taper_with_air_past_the_part_is_refused_not_stopped_as_an_end()
         // A small off-axis body 4 mm past the cam's thin end: the
         // area runs on to it, and the passes' stations between are air.
         let (at, h) = if mirror { (-4.0, 0.1) } else { (24.0, -0.1) };
-        let (a, b, c, d) = (gp(12.0, 1.5, at), gp(12.2, 1.5, at), gp(12.0, 1.51, at), gp(12.0, 1.5, at + h));
+        let (a, b, c, d) = (
+            gp(12.0, 1.5, at),
+            gp(12.2, 1.5, at),
+            gp(12.0, 1.51, at),
+            gp(12.0, 1.5, at + h),
+        );
         let mut part = tapered_cam(mirror);
-        part.extend([Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(a, d, b), Triangle::new(b, d, c)]);
+        part.extend([
+            Triangle::new(a, b, c),
+            Triangle::new(a, c, d),
+            Triangle::new(a, d, b),
+            Triangle::new(b, d, c),
+        ]);
         let g = curve(24.0, |v| TAU * v / 2.0, v0, v1, 2400);
         match plan(&[g], &part, &p) {
             Ok(path) => wrong.push(format!("mirror {mirror}: planned {:?}", path.notes)),
-            Err(e) if !e.to_string().contains("crosses a flight or drops into a flute") => {
+            Err(e)
+                if !e
+                    .to_string()
+                    .contains("crosses a flight or drops into a flute") =>
+            {
                 wrong.push(format!("mirror {mirror}: {e}"))
             }
             Err(e) => {
@@ -309,10 +413,16 @@ fn a_lobe_past_a_taper_with_air_past_the_part_is_refused_not_stopped_as_an_end()
                 // 4.25 -, 9 to 10 falling), not one past a stop taken
                 // at it.
                 let e = e.to_string();
-                let at: f64 = e.split("axial station ").nth(1).and_then(|t| t.split(' ').next()?.parse().ok()).unwrap_or(f64::NAN);
+                let at: f64 = e
+                    .split("axial station ")
+                    .nth(1)
+                    .and_then(|t| t.split(' ').next()?.parse().ok())
+                    .unwrap_or(f64::NAN);
                 let first = if mirror { 5.0..6.0 } else { 9.0..10.0 };
                 if !first.contains(&at) {
-                    wrong.push(format!("mirror {mirror}: refused past the first flank: {e}"));
+                    wrong.push(format!(
+                        "mirror {mirror}: refused past the first flank: {e}"
+                    ));
                 }
             }
         }

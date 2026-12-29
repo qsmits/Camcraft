@@ -61,9 +61,12 @@ pub(super) fn settle(file: &mut ProjectFile, from: u32) -> Result<Vec<String>, P
         };
         let slot = match s.work_offset.as_deref() {
             None => 0,
-            Some(w) => LEGACY_WCS_NAMES.iter().position(|x| *x == w).ok_or_else(|| {
-                corrupt(format!("setup '{name}' picks unknown work offset {w:?}"))
-            })?,
+            Some(w) => LEGACY_WCS_NAMES
+                .iter()
+                .position(|x| *x == w)
+                .ok_or_else(|| {
+                    corrupt(format!("setup '{name}' picks unknown work offset {w:?}"))
+                })?,
         };
         let list = match &s.wcs {
             WcsDto::Slots(l) => l.clone(),
@@ -99,7 +102,9 @@ pub(super) fn settle(file: &mut ProjectFile, from: u32) -> Result<Vec<String>, P
         let old = format!("{s}/{}", LEGACY_WCS_NAMES[0]);
         let new = format!("{s}/{}", crate::setup::WCS_SUFFIX);
         if file.entities.iter().any(|d| d.name == new) {
-            return Err(corrupt(format!("'{new}' already exists - cannot carry '{old}' onto it")));
+            return Err(corrupt(format!(
+                "'{new}' already exists - cannot carry '{old}' onto it"
+            )));
         }
         renames.push((old.clone(), new.clone()));
         keep.insert(new);
@@ -134,7 +139,10 @@ pub(super) fn settle(file: &mut ProjectFile, from: u32) -> Result<Vec<String>, P
 /// under a setup) and no solid, tool, operation or setup payload.
 fn well_formed(dto: &super::EntityDto) -> bool {
     let named = LEGACY_WCS_NAMES.contains(&dto.name.as_str())
-        || dto.name.rsplit_once('/').is_some_and(|(_, last)| LEGACY_WCS_NAMES.contains(&last));
+        || dto
+            .name
+            .rsplit_once('/')
+            .is_some_and(|(_, last)| LEGACY_WCS_NAMES.contains(&last));
     named
         && dto.facets.is_none()
         && dto.stock.is_none()

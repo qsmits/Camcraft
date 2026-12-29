@@ -15,7 +15,7 @@
 //! from vendor material.
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::geometry::{cube, Point3, Triangle};
+use camcraft_app::geometry::{Point3, Triangle, cube};
 
 use super::cl_read::{golden_text, parse_cl};
 
@@ -46,7 +46,14 @@ pub struct Program {
 type Spec = (&'static str, f64, bool, f64, Option<Vec<Triangle>>);
 
 /// (label, golden file, tool radius, corner radius, stock top, part mesh)
-type BullSpec = (&'static str, &'static str, f64, f64, f64, Option<Vec<Triangle>>);
+type BullSpec = (
+    &'static str,
+    &'static str,
+    f64,
+    f64,
+    f64,
+    Option<Vec<Triangle>>,
+);
 
 /// Every committed golden that a 3-axis stock sim can replay, with the
 /// tool its golden test named (the drilling cycles sweep the disc,
@@ -70,10 +77,34 @@ pub fn programs() -> Result<Vec<Program>, String> {
         flat("drill_peck.cl", 3.0, 0.0),
         flat("tap_plate.cl", 5.0, 0.0),
         ("finish3d_waterline_cone.cl", 3.0, true, 21.0, Some(cone())),
-        ("finish3d_scallop_plateau.cl", 3.0, true, 11.0, Some(plateau())),
-        ("finish3d_ramp_parallel_plateau.cl", 3.0, true, 11.0, Some(plateau())),
-        ("finish3d_spiral_plateau.cl", 3.0, true, 11.0, Some(plateau())),
-        ("finish3d_contour_plateau.cl", 3.0, true, 11.0, Some(plateau())),
+        (
+            "finish3d_scallop_plateau.cl",
+            3.0,
+            true,
+            11.0,
+            Some(plateau()),
+        ),
+        (
+            "finish3d_ramp_parallel_plateau.cl",
+            3.0,
+            true,
+            11.0,
+            Some(plateau()),
+        ),
+        (
+            "finish3d_spiral_plateau.cl",
+            3.0,
+            true,
+            11.0,
+            Some(plateau()),
+        ),
+        (
+            "finish3d_contour_plateau.cl",
+            3.0,
+            true,
+            11.0,
+            Some(plateau()),
+        ),
         ("finish3d_radial_dome.cl", 3.0, true, 13.0, Some(dome())),
         ("finish3d_project_dome.cl", 3.0, true, 13.0, Some(dome())),
     ];
@@ -84,7 +115,15 @@ pub fn programs() -> Result<Vec<Program>, String> {
             Some(m) => Target::Mesh(m),
             None => Target::Plates,
         };
-        out.push(Program { file, moves, radius, ball, corner: None, top, target });
+        out.push(Program {
+            file,
+            moves,
+            radius,
+            ball,
+            corner: None,
+            top,
+            target,
+        });
     }
     // M13.1: committed goldens replayed under a bull nose - the 2.5-D
     // floors and walls (level, plunge, helix and arc chords: the
@@ -93,10 +132,38 @@ pub fn programs() -> Result<Vec<Program>, String> {
     // programs gouge and leave rest freely; the engines only have to
     // agree on what the bull leaves.
     let bulls: [BullSpec; 4] = [
-        ("pocket_zigzag_plate_with_island.cl+bull(r4,c1)", "pocket_zigzag_plate_with_island.cl", 4.0, 1.0, 0.0, None),
-        ("contour_plate_with_hole.cl+bull(r3,c1)", "contour_plate_with_hole.cl", 3.0, 1.0, 0.0, None),
-        ("slot_wide_channel_rows.cl+bull(r3,c0.5)", "slot_wide_channel_rows.cl", 3.0, 0.5, 0.0, None),
-        ("finish3d_scallop_plateau.cl+bull(r3,c1.5)", "finish3d_scallop_plateau.cl", 3.0, 1.5, 11.0, Some(plateau())),
+        (
+            "pocket_zigzag_plate_with_island.cl+bull(r4,c1)",
+            "pocket_zigzag_plate_with_island.cl",
+            4.0,
+            1.0,
+            0.0,
+            None,
+        ),
+        (
+            "contour_plate_with_hole.cl+bull(r3,c1)",
+            "contour_plate_with_hole.cl",
+            3.0,
+            1.0,
+            0.0,
+            None,
+        ),
+        (
+            "slot_wide_channel_rows.cl+bull(r3,c0.5)",
+            "slot_wide_channel_rows.cl",
+            3.0,
+            0.5,
+            0.0,
+            None,
+        ),
+        (
+            "finish3d_scallop_plateau.cl+bull(r3,c1.5)",
+            "finish3d_scallop_plateau.cl",
+            3.0,
+            1.5,
+            11.0,
+            Some(plateau()),
+        ),
     ];
     for (label, source, radius, corner, top, mesh) in bulls {
         let moves = parse_cl(&golden_text(source)?).map_err(|e| format!("{source}: {e}"))?;
@@ -104,7 +171,15 @@ pub fn programs() -> Result<Vec<Program>, String> {
             Some(m) => Target::Mesh(m),
             None => Target::Plates,
         };
-        out.push(Program { file: label, moves, radius, ball: false, corner: Some(corner), top, target });
+        out.push(Program {
+            file: label,
+            moves,
+            radius,
+            ball: false,
+            corner: Some(corner),
+            top,
+            target,
+        });
     }
     Ok(out)
 }
@@ -114,7 +189,12 @@ impl Program {
     /// the target mesh, dilated by the tool and two millimeters, snapped
     /// outward to the cell so both engines share one lattice.
     pub fn stock_box(&self, cell: f64) -> (f64, f64, f64, f64) {
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         let mut eat = |x: f64, y: f64| {
             x0 = x0.min(x);
             y0 = y0.min(y);
@@ -162,7 +242,11 @@ impl Program {
             Target::Mesh(m) => vec![("part".into(), m.clone())],
             Target::Plates => {
                 let (x0, y0, x1, y1) = self.stock_box(cell);
-                let plate = |z: f64| cube(Point3::new(x0, y0, z - 20.0), Point3::new(x1, y1, z)).facets.to_vec();
+                let plate = |z: f64| {
+                    cube(Point3::new(x0, y0, z - 20.0), Point3::new(x1, y1, z))
+                        .facets
+                        .to_vec()
+                };
                 let fl = self.floor();
                 let mid = 0.5 * (fl + self.top);
                 vec![
@@ -185,8 +269,16 @@ fn cone() -> Vec<Triangle> {
     for j in 0..n {
         let a = std::f64::consts::TAU * j as f64 / n as f64;
         let b = std::f64::consts::TAU * (j + 1) as f64 / n as f64;
-        facets.push(Triangle::new(p3(0.0, 0.0, 20.0), p3(20.0 * a.cos(), 20.0 * a.sin(), 0.0), p3(20.0 * b.cos(), 20.0 * b.sin(), 0.0)));
-        facets.push(Triangle::new(p3(0.0, 0.0, 0.0), p3(20.0 * b.cos(), 20.0 * b.sin(), 0.0), p3(20.0 * a.cos(), 20.0 * a.sin(), 0.0)));
+        facets.push(Triangle::new(
+            p3(0.0, 0.0, 20.0),
+            p3(20.0 * a.cos(), 20.0 * a.sin(), 0.0),
+            p3(20.0 * b.cos(), 20.0 * b.sin(), 0.0),
+        ));
+        facets.push(Triangle::new(
+            p3(0.0, 0.0, 0.0),
+            p3(20.0 * b.cos(), 20.0 * b.sin(), 0.0),
+            p3(20.0 * a.cos(), 20.0 * a.sin(), 0.0),
+        ));
     }
     facets
 }
@@ -194,11 +286,32 @@ fn cone() -> Vec<Triangle> {
 /// The scallop golden's 20x20x10 plateau: top and walls, no bottom.
 fn plateau() -> Vec<Triangle> {
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
-    let quad = |p: [Point3; 4]| [Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
+    let quad = |p: [Point3; 4]| {
+        [
+            Triangle::new(p[0], p[1], p[2]),
+            Triangle::new(p[0], p[2], p[3]),
+        ]
+    };
     let mut facets = Vec::new();
-    for qd in [[e, f, g, h], [a, b, f, e], [b, c, g, f], [c, d, h, g], [d, a, e, h]] {
+    for qd in [
+        [e, f, g, h],
+        [a, b, f, e],
+        [b, c, g, f],
+        [c, d, h, g],
+        [d, a, e, h],
+    ] {
         facets.extend(quad(qd));
     }
     facets

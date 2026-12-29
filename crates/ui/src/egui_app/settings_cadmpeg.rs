@@ -34,8 +34,14 @@ fn field(ui: &mut Ui, state: &mut State) {
     // #5957: the text being typed is the window's draft (in `State`): it
     // is kept when the field is left, the page changes, or OK / Apply is
     // pressed, and it goes with the window on Cancel.
-    let mut text = state.prefs_hold.cadmpeg_draft.clone().unwrap_or_else(|| stored.clone());
-    let (_, r) = solidcraft_ui_kit::named_control(ui, CADMPEG_PATH, |ui| solidcraft_ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
+    let mut text = state
+        .prefs_hold
+        .cadmpeg_draft
+        .clone()
+        .unwrap_or_else(|| stored.clone());
+    let (_, r) = solidcraft_ui_kit::named_control(ui, CADMPEG_PATH, |ui| {
+        solidcraft_ui_kit::text_field_reserving(ui, &mut text, "", 0.0)
+    });
     // The window sends typing to its search, and Esc to Cancel, unless a
     // field that holds the keys says so.
     state.prefs_hold.keys = r.has_focus();

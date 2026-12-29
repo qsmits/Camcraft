@@ -27,7 +27,8 @@ const CELL: f64 = 0.05;
 /// The plate of the app pins: x -30..30, y -20..20.
 fn plate() -> Region {
     let pts = [(-30.0, -20.0), (30.0, -20.0), (30.0, 20.0), (-30.0, 20.0)];
-    let ring = Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("plate loop");
+    let ring =
+        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("plate loop");
     Region::new(vec![ring]).expect("plate region")
 }
 
@@ -64,10 +65,15 @@ fn band_mask(angle_deg: f64, tip_offset: f64, diameter: f64) -> (ShapeMask, Path
         path: &path,
         tool_diameter: diameter,
         cell: CELL,
-        depth: CutDepth::NearZ { z: tip_z, tol: 1e-9 },
+        depth: CutDepth::NearZ {
+            z: tip_z,
+            tol: 1e-9,
+        },
         diff_dir: Some(&dir),
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate the chamfer band") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate the chamfer band")
+    };
     (mask, dir)
 }
 
@@ -90,6 +96,11 @@ fn a_wider_or_a_narrower_cone_does_not_fit_the_band() {
     let _ = std::fs::remove_dir_all(&dir);
     // A cone 0.5 mm narrower at the top plane leaves a strip of the band.
     let (narrow, dir) = band_mask(45.0, 0.0, 2.0 * WIDTH - 1.0);
-    assert!(catch_unwind(AssertUnwindSafe(|| narrow.assert_bounded_leftover(1.0, None))).is_err());
+    assert!(
+        catch_unwind(AssertUnwindSafe(
+            || narrow.assert_bounded_leftover(1.0, None)
+        ))
+        .is_err()
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

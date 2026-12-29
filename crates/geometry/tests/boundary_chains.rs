@@ -17,10 +17,13 @@ fn boundary_chains_are_a_geometry_crate_interface() {
     assert_eq!(chains[0], vec![p(-10.0, 10.0), p(0.0, 10.0), p(10.0, 10.0)]);
     assert!(touching_refusal(&chains).is_none());
     let square = |h: f64| {
-        Region::new(vec![Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]).expect("loop")])
-            .expect("region")
+        Region::new(vec![
+            Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]).expect("loop"),
+        ])
+        .expect("region")
     };
-    let (between, beyond, _) = sides_of_chains(&chains, &square(30.0), &square(10.0)).expect("strip");
+    let (between, beyond, _) =
+        sides_of_chains(&chains, &square(30.0), &square(10.0)).expect("strip");
     assert!(between.contains(p(0.0, 0.0)));
     assert!(!between.contains(p(0.0, 20.0)));
     assert!(beyond.contains(p(0.0, 20.0)));
@@ -29,8 +32,13 @@ fn boundary_chains_are_a_geometry_crate_interface() {
 #[test]
 fn blind_slot_is_a_geometry_crate_interface() {
     let stock = Region::new(vec![
-        Loop::new(vec![p(-35.0, -35.0), p(35.0, -35.0), p(35.0, 35.0), p(-35.0, 35.0)])
-            .expect("stock loop"),
+        Loop::new(vec![
+            p(-35.0, -35.0),
+            p(35.0, -35.0),
+            p(35.0, 35.0),
+            p(-35.0, 35.0),
+        ])
+        .expect("stock loop"),
     ])
     .expect("stock region");
     let wall = [p(-8.0, -20.0), p(-8.0, 8.0), p(8.0, 8.0), p(8.0, -20.0)];

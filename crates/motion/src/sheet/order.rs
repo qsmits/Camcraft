@@ -9,12 +9,14 @@
 
 use crate::cl::ContourRole;
 use crate::geo2d::Loop;
-use camcraft_geometry::nesting::cut_order::{validate_cut_order, CutFeature, CutGeometry, CutPhase, CutSide, PlannedCut};
 use crate::machining2d::GenError;
+use camcraft_geometry::nesting::cut_order::{
+    CutFeature, CutGeometry, CutPhase, CutSide, PlannedCut, validate_cut_order,
+};
 
+use super::Voice;
 use super::lead_plan::contour_name;
 use super::nest::{self, Contour};
-use super::Voice;
 
 /// The cut order of `cs`: the automatic inner-first order when `manual`
 /// is empty, else `manual` (contour numbers from 1) as indices - refused
@@ -33,7 +35,9 @@ pub fn resolve(cs: &[Contour], manual: &[usize], v: Voice) -> Result<Vec<usize>,
             )));
         };
         if slot.replace(pos).is_some() {
-            return Err(v.invalid(format!("the cut sequence names contour {n} two times - each contour is cut one time")));
+            return Err(v.invalid(format!(
+                "the cut sequence names contour {n} two times - each contour is cut one time"
+            )));
         }
     }
     if let Some(k) = at.iter().position(Option::is_none) {
@@ -62,7 +66,10 @@ pub fn resolve(cs: &[Contour], manual: &[usize], v: Voice) -> Result<Vec<usize>,
         // An open run that enters or touches a ring is cut before it.
         if c.role == ContourRole::Open {
             for (ring, q) in cs.iter().enumerate() {
-                if q.role != ContourRole::Open && nest::run_affects_ring(&c.pts, q) && pos(ring) < pos(k) {
+                if q.role != ContourRole::Open
+                    && nest::run_affects_ring(&c.pts, q)
+                    && pos(ring) < pos(k)
+                {
                     return Err(unsafe_order(cs, ring, k, v));
                 }
             }
@@ -74,14 +81,28 @@ pub fn resolve(cs: &[Contour], manual: &[usize], v: Voice) -> Result<Vec<usize>,
         let closed = c.role != ContourRole::Open;
         features.push(CutFeature {
             id: k as u64 + 1,
-            geometry: if closed { CutGeometry::Closed(Loop::new(c.pts.clone())?) } else { CutGeometry::Open(c.pts.clone()) },
+            geometry: if closed {
+                CutGeometry::Closed(Loop::new(c.pts.clone())?)
+            } else {
+                CutGeometry::Open(c.pts.clone())
+            },
             side: CutSide::Auto,
             passes: vec![CutPhase::Breakthrough],
             release_phase: closed.then_some(CutPhase::Breakthrough),
         });
     }
-    let cuts: Vec<PlannedCut> = manual.iter().map(|&n| PlannedCut { feature_id: n as u64, phase: CutPhase::Breakthrough }).collect();
-    validate_cut_order(&features, &cuts).map_err(|e| v.invalid(format!("the cut sequence is refused by the sheet order law: {e}")))?;
+    let cuts: Vec<PlannedCut> = manual
+        .iter()
+        .map(|&n| PlannedCut {
+            feature_id: n as u64,
+            phase: CutPhase::Breakthrough,
+        })
+        .collect();
+    validate_cut_order(&features, &cuts).map_err(|e| {
+        v.invalid(format!(
+            "the cut sequence is refused by the sheet order law: {e}"
+        ))
+    })?;
     Ok(order)
 }
 

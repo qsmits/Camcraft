@@ -21,7 +21,11 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Ring {
 }
 
 fn tri(f: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, up: bool) {
-    f.push(if up { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
+    f.push(if up {
+        Triangle::new(a, b, c)
+    } else {
+        Triangle::new(a, c, b)
+    });
 }
 
 /// A flat cap at `z`: the whole of `outer`, or the ring between `outer` and `inner`.
@@ -47,8 +51,14 @@ fn cap(f: &mut Vec<Triangle>, outer: &Ring, inner: Option<&Ring>, z: f64, up: bo
 fn walls(f: &mut Vec<Triangle>, lo: &Ring, z0: f64, hi: &Ring, z1: f64) {
     for k in 0..4 {
         let n = (k + 1) % 4;
-        let (a, b) = (Point3::new(lo[k].0, lo[k].1, z0), Point3::new(lo[n].0, lo[n].1, z0));
-        let (c, d) = (Point3::new(hi[n].0, hi[n].1, z1), Point3::new(hi[k].0, hi[k].1, z1));
+        let (a, b) = (
+            Point3::new(lo[k].0, lo[k].1, z0),
+            Point3::new(lo[n].0, lo[n].1, z0),
+        );
+        let (c, d) = (
+            Point3::new(hi[n].0, hi[n].1, z1),
+            Point3::new(hi[k].0, hi[k].1, z1),
+        );
         tri(f, a, b, c, true);
         tri(f, a, c, d, true);
     }
@@ -83,7 +93,8 @@ fn params(top: f64, stepdown: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -94,17 +105,32 @@ fn params(top: f64, stepdown: f64) -> ContourParams {
 /// The straight step (x < 0) has its floor pass at `z`.
 fn has_lap_left_at(path: &Toolpath, z: f64) -> bool {
     path.moves.iter().any(|m| {
-        m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6 && m.to.x < -1.0
+        m.kind == MoveKind::Feed
+            && (m.from.z - z).abs() < 1e-6
+            && (m.to.z - z).abs() < 1e-6
+            && m.to.x < -1.0
     })
 }
 
 /// Exactly one note says that a ring has no floor level, and it names the
 /// uncut Z range `lo..hi` of that ring.
 fn assert_names_uncut_range(path: &Toolpath, lo: &str, hi: &str) {
-    let said: Vec<&String> = path.notes.iter().filter(|n| n.contains("has no floor level")).collect();
-    assert_eq!(said.len(), 1, "one ring has no floor level: {:?}", path.notes);
+    let said: Vec<&String> = path
+        .notes
+        .iter()
+        .filter(|n| n.contains("has no floor level"))
+        .collect();
+    assert_eq!(
+        said.len(),
+        1,
+        "one ring has no floor level: {:?}",
+        path.notes
+    );
     let n = said[0];
-    assert!(n.contains(&format!("Z {lo}")) && n.contains(&format!("Z {hi}")), "uncut Z range: {n}");
+    assert!(
+        n.contains(&format!("Z {lo}")) && n.contains(&format!("Z {hi}")),
+        "uncut Z range: {n}"
+    );
     assert!(n.contains("not cut"), "{n}");
 }
 
@@ -115,18 +141,37 @@ fn first_band_names_the_uncut_range_of_the_ring_without_a_floor_level() {
     // outline is not legal at any vertex plane below Top Z: no floor level.
     let mut f = Vec::new();
     let island = rect(-30.0, -10.0, -10.0, 10.0);
-    plate_with_step(&mut f, &rect(-40.0, -20.0, 0.0, 20.0), &island, &island, 15.0);
+    plate_with_step(
+        &mut f,
+        &rect(-40.0, -20.0, 0.0, 20.0),
+        &island,
+        &island,
+        15.0,
+    );
     cap(&mut f, &island, None, 15.0, true);
     let head = rect(35.0, -5.0, 45.0, 5.0);
-    plate_with_step(&mut f, &rect(20.0, -20.0, 60.0, 20.0), &rect(30.0, -10.0, 50.0, 10.0), &head, 15.0);
+    plate_with_step(
+        &mut f,
+        &rect(20.0, -20.0, 60.0, 20.0),
+        &rect(30.0, -10.0, 50.0, 10.0),
+        &head,
+        15.0,
+    );
     cap(&mut f, &head, None, 15.0, true);
 
     let top_reg = slice::slice(&f, 15.0 - 1e-3).expect("top slice");
-    assert_eq!(top_reg.loops().len(), 2, "two outer rings in the first band");
+    assert_eq!(
+        top_reg.loops().len(),
+        2,
+        "two outer rings in the first band"
+    );
     // Flat levels are Z 3 and Z 0: the two rings stop at the first level.
     let path = contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 12.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
-    assert!(has_lap_left_at(&path, 10.0), "the straight island keeps its floor pass at Z 10");
+    assert!(
+        has_lap_left_at(&path, 10.0),
+        "the straight island keeps its floor pass at Z 10"
+    );
     assert_names_uncut_range(&path, "3.000", "15.000");
 }
 
@@ -144,14 +189,26 @@ fn in_between_band_names_the_uncut_range_of_the_ring_without_a_floor_level() {
     walls(&mut f, &boss, 20.0, &boss, 30.0);
     cap(&mut f, &boss, None, 30.0, true);
     let head = rect(35.0, -5.0, 45.0, 5.0);
-    plate_with_step(&mut f, &rect(20.0, -20.0, 60.0, 20.0), &rect(30.0, -10.0, 50.0, 10.0), &head, 20.0);
+    plate_with_step(
+        &mut f,
+        &rect(20.0, -20.0, 60.0, 20.0),
+        &rect(30.0, -10.0, 50.0, 10.0),
+        &head,
+        20.0,
+    );
     cap(&mut f, &head, None, 20.0, true);
 
     let top_reg = slice::slice(&f, 30.0 - 1e-3).expect("top slice");
     // Flat levels are Z 5 and Z 0. The boss ends at its floor, Z 20.
     let path = contour_whole_bodies(&top_reg, &f, &[], &params(30.0, 25.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
-    assert!(has_lap_left_at(&path, 20.0), "the boss keeps its floor pass at Z 20");
-    assert!(has_lap_left_at(&path, 10.0), "the straight middle step keeps its floor pass at Z 10");
+    assert!(
+        has_lap_left_at(&path, 20.0),
+        "the boss keeps its floor pass at Z 20"
+    );
+    assert!(
+        has_lap_left_at(&path, 10.0),
+        "the straight middle step keeps its floor pass at Z 10"
+    );
     assert_names_uncut_range(&path, "5.000", "20.000");
 }

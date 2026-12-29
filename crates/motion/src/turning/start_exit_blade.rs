@@ -38,7 +38,7 @@ use crate::path_picks::{PathPick, PathPicks, PickRole};
 
 use super::profile::{self, Frame};
 use super::revolve::{self, Segs};
-use super::start_exit::{said, Bar, Sr, EPS};
+use super::start_exit::{Bar, EPS, Sr, said};
 
 /// What the blade pick law reads of the operation.
 #[derive(Clone, Copy, Debug)]
@@ -145,17 +145,27 @@ pub fn with_blade_picks(
         return Ok(path);
     }
     let refuse = |why: String| GenError::Invalid(format!("{}: {why}", law.kind));
-    if !(law.width.is_finite() && law.leave.is_finite() && law.tolerance.is_finite()) || law.width <= 0.0 || law.tolerance <= 0.0 {
-        return Err(refuse("a start or exit point needs a blade width and a tolerance that are positive sizes".into()));
+    if !(law.width.is_finite() && law.leave.is_finite() && law.tolerance.is_finite())
+        || law.width <= 0.0
+        || law.tolerance <= 0.0
+    {
+        return Err(refuse(
+            "a start or exit point needs a blade width and a tolerance that are positive sizes"
+                .into(),
+        ));
     }
     if !(law.window.0.is_finite() && law.window.1.is_finite()) {
-        return Err(refuse("a start or exit point needs a top and a bottom Z of the groove that are finite".into()));
+        return Err(refuse(
+            "a start or exit point needs a top and a bottom Z of the groove that are finite".into(),
+        ));
     }
     if !(path.cycles.is_empty() && path.comps.is_empty() && path.threads.is_empty()) {
         return Err(refuse("a start or exit point is not taken on a path with canned cycles or control compensation - clear it".into()));
     }
     if path.moves.iter().any(|m| m.arc.is_some()) {
-        return Err(refuse("a start or exit point is not taken on a blade path with arcs - clear it".into()));
+        return Err(refuse(
+            "a start or exit point is not taken on a blade path with arcs - clear it".into(),
+        ));
     }
     let f = Frame::about(facets)?;
     let pts = profile::silhouette(facets, &f, law.tolerance * 0.25)?;
@@ -173,7 +183,13 @@ pub fn with_blade_picks(
     // The tip clear of the bar's radius clears the blade (#130), with a gap
     // of the tolerance; its side is past the free end when the middle is
     // half a width past it.
-    let bar = Bar::grown(facets, stock, &f, (law.tolerance, half), "the tolerance in radius, or by half the blade width")?;
+    let bar = Bar::grown(
+        facets,
+        stock,
+        &f,
+        (law.tolerance, half),
+        "the tolerance in radius, or by half the blade width",
+    )?;
     let win = {
         let (a, b) = (f.station_of(law.window.0), f.station_of(law.window.1));
         (a.min(b), a.max(b))
@@ -188,7 +204,10 @@ pub fn with_blade_picks(
         let why = if pick.xy.x < 0.0 {
             "has a negative X: it stands on the far side of the axis".to_string()
         } else {
-            format!("has a Y of {:.3}: it stands out of the lathe's (Z, X) plane", pick.xy.y)
+            format!(
+                "has a Y of {:.3}: it stands out of the lathe's (Z, X) plane",
+                pick.xy.y
+            )
         };
         Err(format!(
             "the {what} {} {why} - a point is never folded over; state X as a positive radius and Y as 0, or clear it",
@@ -204,8 +223,17 @@ pub fn with_blade_picks(
             said(&f, p)
         )
     };
-    let sweep = Sweep { sg: &sg, half, leave: law.leave.max(0.0), tol: law.tolerance };
-    let leave_word = if law.leave > 0.0 { " or its stock to leave" } else { "" };
+    let sweep = Sweep {
+        sg: &sg,
+        half,
+        leave: law.leave.max(0.0),
+        tol: law.tolerance,
+    };
+    let leave_word = if law.leave > 0.0 {
+        " or its stock to leave"
+    } else {
+        ""
+    };
     let crosses = |from: &str, to: &str, p: Sr| {
         format!(
             "the move from the {from} to the {to} crosses the part{leave_word} with the blade - the blade is {:.3} mm wide and the pick is {}; move the point in line with the cut or clear it",
@@ -218,13 +246,21 @@ pub fn with_blade_picks(
         let what = "start point";
         let p = bar.in_air(&f, pick, what).map_err(refuse)?;
         in_plane(pick, p, what).map_err(refuse)?;
-        let (Some(first), Some(open)) = (path.moves.iter().position(|m| m.kind == MoveKind::Feed), path.moves.first().copied()) else {
-            return Err(refuse(format!("the path has no pass to start at the {what} - clear it")));
+        let (Some(first), Some(open)) = (
+            path.moves.iter().position(|m| m.kind == MoveKind::Feed),
+            path.moves.first().copied(),
+        ) else {
+            return Err(refuse(format!(
+                "the path has no pass to start at the {what} - clear it"
+            )));
         };
         let cut = path.moves[first];
         let (a, t) = (f.sr(open.from), f.sr(cut.to));
         if bar.crossed(a, p) {
-            return Err(refuse(format!("the rapid to the {what} {} crosses the stock - move the point or clear it", said(&f, p))));
+            return Err(refuse(format!(
+                "the rapid to the {what} {} crosses the stock - move the point or clear it",
+                said(&f, p)
+            )));
         }
         if sweep.crossed(p, t) {
             return Err(refuse(crosses(what, "first pass", p)));
@@ -246,7 +282,16 @@ pub fn with_blade_picks(
             )));
         }
         let at = f.point(p.1, p.0);
-        let lead = [Move { kind: MoveKind::Rapid, to: at, feed: None, arc: None, ..open }, Move { from: at, ..cut }];
+        let lead = [
+            Move {
+                kind: MoveKind::Rapid,
+                to: at,
+                feed: None,
+                arc: None,
+                ..open
+            },
+            Move { from: at, ..cut },
+        ];
         path.moves.splice(..=first, lead);
     }
 
@@ -254,8 +299,13 @@ pub fn with_blade_picks(
         let what = "exit point";
         let p = bar.in_air(&f, pick, what).map_err(refuse)?;
         in_plane(pick, p, what).map_err(refuse)?;
-        let (Some(last), Some(home)) = (path.moves.iter().rposition(|m| m.kind == MoveKind::Feed), path.moves.last().copied()) else {
-            return Err(refuse(format!("the path has no pass to leave at the {what} - clear it")));
+        let (Some(last), Some(home)) = (
+            path.moves.iter().rposition(|m| m.kind == MoveKind::Feed),
+            path.moves.last().copied(),
+        ) else {
+            return Err(refuse(format!(
+                "the path has no pass to leave at the {what} - clear it"
+            )));
         };
         let cut = path.moves[last];
         let (e, h) = (f.sr(cut.to), f.sr(home.to));
@@ -272,11 +322,30 @@ pub fn with_blade_picks(
             )));
         }
         if bar.crossed(p, h) {
-            return Err(refuse(format!("the rapid from the {what} {} crosses the stock - move the point or clear it", said(&f, p))));
+            return Err(refuse(format!(
+                "the rapid from the {what} {} crosses the stock - move the point or clear it",
+                said(&f, p)
+            )));
         }
         let at = f.point(p.1, p.0);
         let feed = cut.feed.or(home.feed);
-        let tail = [Move { kind: MoveKind::Feed, from: cut.to, to: at, feed, arc: None, ..cut }, Move { kind: MoveKind::Rapid, from: at, feed: None, arc: None, ..home }];
+        let tail = [
+            Move {
+                kind: MoveKind::Feed,
+                from: cut.to,
+                to: at,
+                feed,
+                arc: None,
+                ..cut
+            },
+            Move {
+                kind: MoveKind::Rapid,
+                from: at,
+                feed: None,
+                arc: None,
+                ..home
+            },
+        ];
         path.moves.splice(last + 1.., tail);
     }
     Ok(path)

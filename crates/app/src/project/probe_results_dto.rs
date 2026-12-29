@@ -8,8 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::wire::corrupt;
 use super::ProjectError;
+use super::wire::corrupt;
 use crate::operation::{ProbeEntry, ProbeResults};
 use crate::units::Unit;
 
@@ -46,7 +46,13 @@ impl ProbeResultsDto {
             entries: r
                 .entries
                 .iter()
-                .map(|e| ProbeEntryDto { k: e.k, op: e.op, raw: e.raw, model: e.model, deviation: e.deviation })
+                .map(|e| ProbeEntryDto {
+                    k: e.k,
+                    op: e.op,
+                    raw: e.raw,
+                    model: e.model,
+                    deviation: e.deviation,
+                })
                 .collect(),
         }
     }
@@ -66,16 +72,27 @@ impl ProbeResultsDto {
         };
         let mut entries = Vec::with_capacity(self.entries.len());
         for e in &self.entries {
-            let finite = e.raw.iter().chain(e.model.iter()).all(|v| v.is_finite()) && e.deviation.is_finite();
+            let finite = e.raw.iter().chain(e.model.iter()).all(|v| v.is_finite())
+                && e.deviation.is_finite();
             if !finite {
                 return Err(corrupt(format!(
                     "operation '{op}': probe measurement K {} is not a finite number",
                     e.k
                 )));
             }
-            entries.push(ProbeEntry { k: e.k, op: e.op, raw: e.raw, model: e.model, deviation: e.deviation });
+            entries.push(ProbeEntry {
+                k: e.k,
+                op: e.op,
+                raw: e.raw,
+                model: e.model,
+                deviation: e.deviation,
+            });
         }
-        Ok(ProbeResults { units, file: self.file.clone(), entries })
+        Ok(ProbeResults {
+            units,
+            file: self.file.clone(),
+            entries,
+        })
     }
 }
 
@@ -110,7 +127,13 @@ mod tests {
         };
         assert!(dto.to_results("Probe1").is_err());
         dto.units = "mm".to_string();
-        dto.entries.push(ProbeEntryDto { k: 0, op: 1, raw: [0.0; 3], model: [f64::NAN; 3], deviation: 0.0 });
+        dto.entries.push(ProbeEntryDto {
+            k: 0,
+            op: 1,
+            raw: [0.0; 3],
+            model: [f64::NAN; 3],
+            deviation: 0.0,
+        });
         assert!(dto.to_results("Probe1").is_err());
     }
 }

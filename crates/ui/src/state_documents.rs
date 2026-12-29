@@ -16,15 +16,15 @@ use std::path::Path;
 use super::State;
 use crate::egui_app::tool_library_dialog::leave;
 
+#[path = "state_documents_close.rs"]
+mod close;
 #[path = "state_documents_shared.rs"]
 mod shared;
 #[path = "state_documents_types.rs"]
 mod types;
-#[path = "state_documents_close.rs"]
-mod close;
 
-pub use types::{DocumentId, DocumentSummary, Documents};
 use types::DocumentSlot;
+pub use types::{DocumentId, DocumentSummary, Documents};
 
 impl State {
     #[must_use]
@@ -79,7 +79,10 @@ impl State {
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
     /// opens beside the current project in a new tab.
-    pub(crate) fn adopt_loaded_document(&mut self, loaded: camcraft_app::project::LoadedDocument) -> bool {
+    pub(crate) fn adopt_loaded_document(
+        &mut self,
+        loaded: camcraft_app::project::LoadedDocument,
+    ) -> bool {
         self.post_jobs.stop();
         if !self.reusable_blank() {
             let fresh = self.fresh_state();
@@ -114,14 +117,22 @@ impl State {
 
     pub(crate) fn active_document_post_target(&self) -> Option<&Path> {
         self.post_jobs.active_target().or_else(|| {
-            self.documents.slots.iter().filter_map(Option::as_ref)
+            self.documents
+                .slots
+                .iter()
+                .filter_map(Option::as_ref)
                 .find_map(|slot| slot.state.post_jobs.active_target())
         })
     }
 
     pub(super) fn refuse_document_post(&mut self) -> bool {
-        if self.document_post_busy() && let Some(path) = self.active_document_post_target() {
-            *self.status = format!("document switch or close refused: the post to {} is still running or stopping", path.display());
+        if self.document_post_busy()
+            && let Some(path) = self.active_document_post_target()
+        {
+            *self.status = format!(
+                "document switch or close refused: the post to {} is still running or stopping",
+                path.display()
+            );
             true
         } else {
             false
@@ -129,8 +140,13 @@ impl State {
     }
 
     pub(super) fn document_post_busy(&self) -> bool {
-        self.post_jobs.busy() || self.documents.slots.iter().filter_map(Option::as_ref)
-            .any(|slot| slot.state.post_jobs.busy())
+        self.post_jobs.busy()
+            || self
+                .documents
+                .slots
+                .iter()
+                .filter_map(Option::as_ref)
+                .any(|slot| slot.state.post_jobs.busy())
     }
 
     pub(crate) fn activate_document(&mut self, id: DocumentId) -> bool {
@@ -250,7 +266,8 @@ impl State {
     /// or nothing but the first setup that the window gave it.
     pub(super) fn reusable_blank(&self) -> bool {
         self.project_path.is_none()
-            && (camcraft_app::model::named_entities(&self.world).is_empty() || self.setups_ui.started == Some(self.history.identity()))
+            && (camcraft_app::model::named_entities(&self.world).is_empty()
+                || self.setups_ui.started == Some(self.history.identity()))
             && self.history.is_empty()
             && self.import.rx.is_none()
             && self.import.queue.is_empty()
@@ -267,14 +284,18 @@ impl State {
             || self.post_jobs.busy()
             || self.ai_chat.is_running()
     }
-
 }
 
 impl State {
     /// The name of a document in another tab whose tool library holds a new
     /// tool that the user typed and did not add.
     pub(super) fn document_with_a_new_tool(&self) -> Option<String> {
-        let slot = self.documents.slots.iter().flatten().find(|slot| leave::new_tool_typed(&slot.state))?;
+        let slot = self
+            .documents
+            .slots
+            .iter()
+            .flatten()
+            .find(|slot| leave::new_tool_typed(&slot.state))?;
         Some(summary_of(slot.id, &slot.state, false).name)
     }
 }

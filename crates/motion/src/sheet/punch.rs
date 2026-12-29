@@ -10,7 +10,9 @@
 //! is fitted by least squares: I. Kasa, "A circle fitting procedure
 //! and its error analysis", IEEE Trans. Instrum. Meas. 25 (1976) 8-14.
 
-use crate::cl::{lattice, mark_dwell_ok, MarkSet, MoveKind, PathBuilder, PlasmaCut, Toolpath, MAX_MARK_DWELL};
+use crate::cl::{
+    MAX_MARK_DWELL, MarkSet, MoveKind, PathBuilder, PlasmaCut, Toolpath, lattice, mark_dwell_ok,
+};
 use crate::geo2d::{Loop, Point2};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -60,10 +62,16 @@ impl PunchParams {
     /// geometry is read.
     pub fn door(&self) -> Result<(), GenError> {
         if !(self.min_diameter.is_finite() && self.min_diameter >= 0.0) {
-            return Err(invalid(format!("the minimum diameter must be zero or more (it is {})", self.min_diameter)));
+            return Err(invalid(format!(
+                "the minimum diameter must be zero or more (it is {})",
+                self.min_diameter
+            )));
         }
         if !(self.max_diameter.is_finite() && self.max_diameter > 0.0) {
-            return Err(invalid(format!("the maximum diameter must be above zero (it is {})", self.max_diameter)));
+            return Err(invalid(format!(
+                "the maximum diameter must be above zero (it is {})",
+                self.max_diameter
+            )));
         }
         if self.min_diameter > self.max_diameter {
             return Err(invalid(format!(
@@ -78,9 +86,15 @@ impl PunchParams {
             )));
         }
         if !(self.kerf.is_finite() && self.kerf > 0.0) {
-            return Err(invalid(format!("the kerf width must be a positive number (it is {})", self.kerf)));
+            return Err(invalid(format!(
+                "the kerf width must be a positive number (it is {})",
+                self.kerf
+            )));
         }
-        if !(self.clearance_z.is_finite() && self.mark_z.is_finite() && self.clearance_z > self.mark_z) {
+        if !(self.clearance_z.is_finite()
+            && self.mark_z.is_finite()
+            && self.clearance_z > self.mark_z)
+        {
             return Err(invalid(format!(
                 "the clearance height ({}) must be above the plate top ({})",
                 self.clearance_z, self.mark_z
@@ -101,7 +115,9 @@ pub fn circle_of(l: &Loop) -> Option<Circle> {
         return None;
     }
     let nf = n as f64;
-    let (mx, my) = pts.iter().fold((0.0, 0.0), |(x, y), p| (x + p.x / nf, y + p.y / nf));
+    let (mx, my) = pts
+        .iter()
+        .fold((0.0, 0.0), |(x, y), p| (x + p.x / nf, y + p.y / nf));
     // Kasa's fit about the mean: u^2 + v^2 = 2 a u + 2 b v + c.
     let (mut suu, mut suv, mut svv, mut suz, mut svz, mut sz) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     for p in pts {
@@ -136,14 +152,18 @@ pub fn circle_of(l: &Loop) -> Option<Circle> {
             return None;
         }
     }
-    (centre.x.is_finite() && centre.y.is_finite()).then_some(Circle { centre, diameter: 2.0 * r })
+    (centre.x.is_finite() && centre.y.is_finite()).then_some(Circle {
+        centre,
+        diameter: 2.0 * r,
+    })
 }
 
 /// The circles of `loops` whose diameter lies in the band, one for each
 /// centre, and the count of circles outside the band and of contours
 /// that are not circles.
 fn pick(loops: &[Loop], p: &PunchParams) -> (Vec<Circle>, Vec<f64>, usize) {
-    let (mut taken, mut outside, mut other): (Vec<Circle>, Vec<f64>, usize) = (Vec::new(), Vec::new(), 0);
+    let (mut taken, mut outside, mut other): (Vec<Circle>, Vec<f64>, usize) =
+        (Vec::new(), Vec::new(), 0);
     for l in loops {
         let Some(c) = circle_of(l) else {
             other += 1;
@@ -151,7 +171,10 @@ fn pick(loops: &[Loop], p: &PunchParams) -> (Vec<Circle>, Vec<f64>, usize) {
         };
         if c.diameter < p.min_diameter - BAND_TOL || c.diameter > p.max_diameter + BAND_TOL {
             outside.push(c.diameter);
-        } else if !taken.iter().any(|t| (t.centre.x - c.centre.x).hypot(t.centre.y - c.centre.y) < SAME_CENTRE) {
+        } else if !taken
+            .iter()
+            .any(|t| (t.centre.x - c.centre.x).hypot(t.centre.y - c.centre.y) < SAME_CENTRE)
+        {
             taken.push(c);
         }
     }
@@ -165,7 +188,12 @@ fn order(mut left: Vec<Circle>) -> Vec<Point2> {
     let first = left
         .iter()
         .enumerate()
-        .min_by(|(_, a), (_, b)| a.centre.x.total_cmp(&b.centre.x).then(a.centre.y.total_cmp(&b.centre.y)))
+        .min_by(|(_, a), (_, b)| {
+            a.centre
+                .x
+                .total_cmp(&b.centre.x)
+                .then(a.centre.y.total_cmp(&b.centre.y))
+        })
         .map(|(i, _)| i);
     let mut next = first;
     while let Some(i) = next {
@@ -189,7 +217,9 @@ fn order(mut left: Vec<Circle>) -> Vec<Point2> {
 pub fn center_punch(loops: &[Loop], p: &PunchParams) -> Result<Toolpath, GenError> {
     p.door()?;
     if loops.is_empty() {
-        return Err(GenError::Empty("center punch: no contour to read a circle from".into()));
+        return Err(GenError::Empty(
+            "center punch: no contour to read a circle from".into(),
+        ));
     }
     let (taken, outside, other) = pick(loops, p);
     if taken.is_empty() {
@@ -198,7 +228,10 @@ pub fn center_punch(loops: &[Loop], p: &PunchParams) -> Result<Toolpath, GenErro
         } else {
             let lo = outside.iter().copied().fold(f64::INFINITY, f64::min);
             let hi = outside.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            format!("{} circle(s) seen, with diameters {lo:.3}..{hi:.3} mm", outside.len())
+            format!(
+                "{} circle(s) seen, with diameters {lo:.3}..{hi:.3} mm",
+                outside.len()
+            )
         };
         return Err(invalid(format!(
             "no circle with a diameter in {:.3}..{:.3} mm - {seen}",
@@ -210,7 +243,11 @@ pub fn center_punch(loops: &[Loop], p: &PunchParams) -> Result<Toolpath, GenErro
         return Err(GenError::Empty("center punch: no mark to make".into()));
     };
     let mut b = PathBuilder::new(Point3::new(first.x, first.y, p.clearance_z));
-    let mut set = MarkSet { dwell: p.dwell, head: p.head, at: Vec::with_capacity(points.len()) };
+    let mut set = MarkSet {
+        dwell: p.dwell,
+        head: p.head,
+        at: Vec::with_capacity(points.len()),
+    };
     for q in &points {
         b.push(MoveKind::Rapid, Point3::new(q.x, q.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, Point3::new(q.x, q.y, p.mark_z), None);
@@ -231,9 +268,16 @@ pub fn center_punch(loops: &[Loop], p: &PunchParams) -> Result<Toolpath, GenErro
         outside.len(),
         other
     ));
-    let rec = PlasmaCut { kerf: p.kerf, auto_feed: true, marks: Some(set), ..PlasmaCut::default() };
+    let rec = PlasmaCut {
+        kerf: p.kerf,
+        auto_feed: true,
+        marks: Some(set),
+        ..PlasmaCut::default()
+    };
     if !rec.is_sane(&path.moves) {
-        return Err(invalid("the marks do not sit on the moves - refused".into()));
+        return Err(invalid(
+            "the marks do not sit on the moves - refused".into(),
+        ));
     }
     path.plasma = Some(rec);
     Ok(path)

@@ -68,7 +68,9 @@ impl State {
                 self.op_page.end_typing = true;
                 return true;
             }
-            let Some(action) = self.hold_for_caret(action) else { continue };
+            let Some(action) = self.hold_for_caret(action) else {
+                continue;
+            };
             let _span = crate::frame_cost::span("commands/run");
             self.run_queued(action);
         }
@@ -80,7 +82,14 @@ impl State {
     /// only after the value landed. Gives the action back when it may run now.
     pub(crate) fn hold_for_caret(&mut self, action: CommandKind) -> Option<CommandKind> {
         let caret = &mut self.follow.caret;
-        if caret.focus && matches!(action, CommandKind::ActivateDocument(_) | CommandKind::CloseDocument(_) | CommandKind::Quit) {
+        if caret.focus
+            && matches!(
+                action,
+                CommandKind::ActivateDocument(_)
+                    | CommandKind::CloseDocument(_)
+                    | CommandKind::Quit
+            )
+        {
             (caret.focus, caret.blur) = (false, true);
             caret.held.push((action, 2));
             return None;

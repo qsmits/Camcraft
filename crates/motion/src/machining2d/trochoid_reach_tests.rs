@@ -20,7 +20,10 @@ fn lay(pts: &[Point2], b: f64, step: f64, fillet: f64, climb: bool) -> Layout {
 
 /// A half circle of radius `rad`, sampled finely.
 fn half_circle(rad: f64) -> Vec<Point2> {
-    (0..=720).map(|i| (f64::from(i) / 720.0 * std::f64::consts::PI).sin_cos()).map(|(s, c)| Point2::new(rad * c, rad * s)).collect()
+    (0..=720)
+        .map(|i| (f64::from(i) / 720.0 * std::f64::consts::PI).sin_cos())
+        .map(|(s, c)| Point2::new(rad * c, rad * s))
+        .collect()
 }
 
 #[test]
@@ -32,7 +35,10 @@ fn a_narrow_channel_leaves_the_cusp_of_two_discs() {
         let l = lay(&straight(), 0.01, step, 0.0, true);
         let want = R - (R * R - l.spacing * l.spacing / 4.0).max(0.0).sqrt();
         let got = wall_cusp(&l, R);
-        assert!((got - want).abs() < 0.02 * want, "{step}: {got} against {want}");
+        assert!(
+            (got - want).abs() < 0.02 * want,
+            "{step}: {got} against {want}"
+        );
     }
     assert!((permitted_cusp(10.0) - (R - R * 3.0f64.sqrt() / 2.0)).abs() < 1e-9);
 }
@@ -58,7 +64,10 @@ fn the_outer_wall_of_a_curve_has_the_higher_cusp() {
         let c = wall_cusp(&lay(&half_circle(30.0), 3.0, 5.0, 0.0, climb), R);
         // Climb around this circle ends the arcs on the inner wall, whose
         // points stand closer; the lead's wall is cut along a chord.
-        assert!(if climb { c < flat } else { c > flat }, "climb {climb}: {c} against {flat}");
+        assert!(
+            if climb { c < flat } else { c > flat },
+            "climb {climb}: {c} against {flat}"
+        );
     }
 }
 
@@ -67,10 +76,25 @@ fn the_named_limit_is_accepted_and_a_step_past_it_is_not() {
     let pts = straight();
     let ch = Chain::new(&pts).expect("chain");
     let at = |s: f64| layout(&ch, 3.0, s, 1.0, true).map(|l| wall_cusp(&l, R));
-    let try_step = |s: f64| clears(&layout(&ch, 3.0, s, 1.0, true).expect("layout"), s, 10.0, at);
+    let try_step = |s: f64| {
+        clears(
+            &layout(&ch, 3.0, s, 1.0, true).expect("layout"),
+            s,
+            10.0,
+            at,
+        )
+    };
     let why = try_step(10.0).expect_err("cusps").to_string();
-    assert!(why.contains("forward step 10.000 mm") && why.contains("at most "), "{why}");
-    let named: f64 = why.split("at most ").nth(1).and_then(|t| t.split(' ').next()).and_then(|t| t.parse().ok()).expect("a number");
+    assert!(
+        why.contains("forward step 10.000 mm") && why.contains("at most "),
+        "{why}"
+    );
+    let named: f64 = why
+        .split("at most ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next())
+        .and_then(|t| t.parse().ok())
+        .expect("a number");
     // The square cusp reaches the limit (one tool radius) at a spacing of
     // one tool radius; the arc bodies of this band hold a little past it.
     assert!((4.9..5.5).contains(&named), "{named}");
@@ -91,11 +115,24 @@ fn the_named_limit_is_accepted_and_a_step_past_it_is_not() {
     // there, naming 3.270 mm. Refused by name, never silent.
     let wide = layout(&ch, 40.0, R, 0.0, true).expect("layout");
     let cusp = wall_cusp(&wide, R);
-    assert!(cusp > permitted_cusp(10.0), "{cusp}: the wide band's bore-to-loop gap stands over the limit");
+    assert!(
+        cusp > permitted_cusp(10.0),
+        "{cusp}: the wide band's bore-to-loop gap stands over the limit"
+    );
     let at_wide = |s: f64| layout(&ch, 40.0, s, 0.0, true).map(|l| wall_cusp(&l, R));
-    let why_wide = clears(&wide, R, 10.0, at_wide).expect_err("one tool radius is refused on the wide band").to_string();
-    let wide_named: f64 = why_wide.split("at most ").nth(1).and_then(|t| t.split(' ').next()).and_then(|t| t.parse().ok()).expect("a number");
-    assert!((3.0..R).contains(&wide_named), "{wide_named}: the named step is shorter than one tool radius");
+    let why_wide = clears(&wide, R, 10.0, at_wide)
+        .expect_err("one tool radius is refused on the wide band")
+        .to_string();
+    let wide_named: f64 = why_wide
+        .split("at most ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next())
+        .and_then(|t| t.parse().ok())
+        .expect("a number");
+    assert!(
+        (3.0..R).contains(&wide_named),
+        "{wide_named}: the named step is shorter than one tool radius"
+    );
 }
 
 #[test]
@@ -110,12 +147,24 @@ fn the_bore_to_first_loop_gap_is_read_not_pinned_to_zero() {
     let l = layout(&ch, 3.0, 16.0, 0.0, true).expect("layout");
     assert_eq!(l.loops, 1, "the step lays out one loop");
     let cusp = wall_cusp(&l, R);
-    assert!(cusp > permitted_cusp(10.0), "{cusp}: the bore-to-loop gap stands over the limit");
-    let why = clears(&l, 16.0, 10.0, |s| layout(&ch, 3.0, s, 0.0, true).map(|l| wall_cusp(&l, R))).expect_err("refused").to_string();
+    assert!(
+        cusp > permitted_cusp(10.0),
+        "{cusp}: the bore-to-loop gap stands over the limit"
+    );
+    let why = clears(&l, 16.0, 10.0, |s| {
+        layout(&ch, 3.0, s, 0.0, true).map(|l| wall_cusp(&l, R))
+    })
+    .expect_err("refused")
+    .to_string();
     assert!(why.contains("full-height"), "{why}");
     // A closed ring reads finite on every gap, the bore's included.
     let mut ring = half_circle(30.0);
-    ring.extend(half_circle(30.0).into_iter().skip(1).map(|p| Point2::new(-p.x, -p.y)));
+    ring.extend(
+        half_circle(30.0)
+            .into_iter()
+            .skip(1)
+            .map(|p| Point2::new(-p.x, -p.y)),
+    );
     ring.pop();
     ring.push(ring[0]);
     let ch = Chain::new_closed(&ring).expect("closed");
@@ -139,12 +188,25 @@ fn the_loop_to_loop_gap_is_read_on_a_chain_with_a_bend() {
         Point2::new(30.0 + rad * t.cos(), rad + rad * t.sin())
     }));
     let l = lay(&pts, 3.0, 5.0, 1.0, false);
-    assert!(l.loops >= 2, "{}: the chain lays out loops whose gaps the law must read", l.loops);
+    assert!(
+        l.loops >= 2,
+        "{}: the chain lays out loops whose gaps the law must read",
+        l.loops
+    );
     let cusp = wall_cusp(&l, R);
-    assert!(cusp > permitted_cusp(10.0), "{cusp}: the loop-to-loop gap stands over the limit");
-    assert!((0.68..0.80).contains(&cusp), "{cusp}: the review reads 0.731 mm with the loop-to-loop gap and 0.618 mm without it");
+    assert!(
+        cusp > permitted_cusp(10.0),
+        "{cusp}: the loop-to-loop gap stands over the limit"
+    );
+    assert!(
+        (0.68..0.80).contains(&cusp),
+        "{cusp}: the review reads 0.731 mm with the loop-to-loop gap and 0.618 mm without it"
+    );
     let ch = Chain::new(&pts).expect("chain");
-    let why = clears(&l, 5.0, 10.0, |s| layout(&ch, 3.0, s, 1.0, false).map(|l| wall_cusp(&l, R)))
-        .expect_err("the step is refused").to_string();
+    let why = clears(&l, 5.0, 10.0, |s| {
+        layout(&ch, 3.0, s, 1.0, false).map(|l| wall_cusp(&l, R))
+    })
+    .expect_err("the step is refused")
+    .to_string();
     assert!(why.contains("forward step 5.000 mm"), "{why}");
 }

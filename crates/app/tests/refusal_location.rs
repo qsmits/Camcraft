@@ -11,7 +11,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CommandError, CreateOperation, GenerateOperation, History, SetStock};
+use camcraft_app::commands::{
+    AddTool, CommandError, CreateOperation, GenerateOperation, History, SetStock,
+};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -29,9 +31,22 @@ fn bore_world(holes: Vec<Hole>) -> World {
     let mut history = History::default();
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("box stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("box stock"),
     );
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     history.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let params = OpParams::Bore {
         entry: camcraft_app::machining3d::Entry3D::Plunge,
@@ -52,12 +67,22 @@ fn bore_world(holes: Vec<Hole>) -> World {
         holes,
         picks: Default::default(),
     };
-    history.execute(&world, CreateOperation::new(&world, "BOR", TOOL, SrcRef::Stock, params).expect("create"));
+    history.execute(
+        &world,
+        CreateOperation::new(&world, "BOR", TOOL, SrcRef::Stock, params).expect("create"),
+    );
     world
 }
 
 fn hole(x: f64, y: f64, radius: f64) -> Hole {
-    Hole { xy: Point2::new(x, y), radius, entry_z: 20.0, floor_z: 5.0, through: false, stepped: false }
+    Hole {
+        xy: Point2::new(x, y),
+        radius,
+        entry_z: 20.0,
+        floor_z: 5.0,
+        through: false,
+        stepped: false,
+    }
 }
 
 fn refusal(world: &World) -> CommandError {
@@ -71,7 +96,11 @@ fn refusal(world: &World) -> CommandError {
 fn a_refused_hole_names_its_mouth_in_world() {
     // An 8 mm cutter in a 7 mm hole: no rim circle to ride.
     let e = refusal(&bore_world(vec![hole(40.0, 15.0, 3.5)]));
-    assert_eq!(e.location(), Some(Point3::new(40.0, 15.0, 20.0)), "the hole's mouth: {e}");
+    assert_eq!(
+        e.location(),
+        Some(Point3::new(40.0, 15.0, 20.0)),
+        "the hole's mouth: {e}"
+    );
     let text = e.to_string();
     assert!(
         text.starts_with("could not generate the toolpath: BOR: invalid machining parameters: ")
@@ -93,9 +122,17 @@ fn the_spot_is_the_hole_the_refusal_is_about() {
 
 #[test]
 fn a_refusal_about_no_spot_names_none() {
-    let e = CommandError::Machining("BOR: invalid machining parameters: stepdown must be positive".into());
+    let e = CommandError::Machining(
+        "BOR: invalid machining parameters: stepdown must be positive".into(),
+    );
     assert_eq!(e.location(), None);
     // And the located twin reads exactly like the plain one.
-    let at = CommandError::MachiningAt { msg: "BOR: x".into(), at: Point3::new(1.0, 2.0, 3.0) };
-    assert_eq!(at.to_string(), CommandError::Machining("BOR: x".into()).to_string());
+    let at = CommandError::MachiningAt {
+        msg: "BOR: x".into(),
+        at: Point3::new(1.0, 2.0, 3.0),
+    };
+    assert_eq!(
+        at.to_string(),
+        CommandError::Machining("BOR: x".into()).to_string()
+    );
 }

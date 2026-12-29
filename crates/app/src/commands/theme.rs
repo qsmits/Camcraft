@@ -34,7 +34,10 @@ pub fn install_builtins(names: impl FnOnce() -> Vec<String>) {
 /// surface installed.
 #[must_use]
 pub fn is_builtin(name: &str) -> bool {
-    BUILTINS.contains(&name) || INSTALLED.get().is_some_and(|names| names.iter().any(|n| n == name))
+    BUILTINS.contains(&name)
+        || INSTALLED
+            .get()
+            .is_some_and(|names| names.iter().any(|n| n == name))
 }
 
 /// The theme in force for the session (a fresh session wears the default).
@@ -63,7 +66,10 @@ pub fn check_theme(next: &ThemeRef) -> Result<(), String> {
         }
         ThemeRef::Named(name) => {
             if !is_builtin(name) {
-                return Err(format!("built-in theme {name} is not one of {} or the installed themes", BUILTINS.join(", ")));
+                return Err(format!(
+                    "built-in theme {name} is not one of {} or the installed themes",
+                    BUILTINS.join(", ")
+                ));
             }
         }
         ThemeRef::Dark => {}

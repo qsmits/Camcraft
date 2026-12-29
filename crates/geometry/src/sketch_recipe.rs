@@ -47,22 +47,46 @@ pub enum PolygonSize {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SketchRecipe {
     /// `width` along X, `height` along Y; `corner_radius` 0 gives sharp corners.
-    Rectangle { width: f64, height: f64, corner_radius: f64 },
-    Circle { diameter: f64 },
+    Rectangle {
+        width: f64,
+        height: f64,
+        corner_radius: f64,
+    },
+    Circle {
+        diameter: f64,
+    },
     /// A slot shape: `length` overall along X, `width` across, with round ends.
-    Obround { length: f64, width: f64 },
+    Obround {
+        length: f64,
+        width: f64,
+    },
     /// A regular polygon with one flat at the bottom, parallel to X.
-    Polygon { sides: u32, diameter: f64, size: PolygonSize },
+    Polygon {
+        sides: u32,
+        diameter: f64,
+        size: PolygonSize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum RecipeError {
     #[error("the {shape} {field} must be a finite number")]
-    NotFinite { shape: &'static str, field: &'static str },
+    NotFinite {
+        shape: &'static str,
+        field: &'static str,
+    },
     #[error("the {shape} {field} must be at least {MIN_SIZE_MM} mm, not {value} mm")]
-    TooSmall { shape: &'static str, field: &'static str, value: f64 },
+    TooSmall {
+        shape: &'static str,
+        field: &'static str,
+        value: f64,
+    },
     #[error("the {shape} {field} must be at most {MAX_SIZE_MM} mm, not {value} mm")]
-    TooLarge { shape: &'static str, field: &'static str, value: f64 },
+    TooLarge {
+        shape: &'static str,
+        field: &'static str,
+        value: f64,
+    },
     #[error("the rectangle corner radius must not be negative, not {value} mm")]
     NegativeRadius { value: f64 },
     #[error(
@@ -79,7 +103,10 @@ pub enum RecipeError {
     )]
     ShortEdge { shape: &'static str, length: f64 },
     #[error("the {shape} {field} cannot form one closed outline at the sketch join tolerance")]
-    UnusableOutline { shape: &'static str, field: &'static str },
+    UnusableOutline {
+        shape: &'static str,
+        field: &'static str,
+    },
     #[error(transparent)]
     Sketch(#[from] SketchError),
 }
@@ -100,18 +127,30 @@ impl SketchRecipe {
     pub fn validate(&self) -> Result<(), RecipeError> {
         let shape = self.shape();
         match *self {
-            SketchRecipe::Rectangle { width, height, corner_radius } => {
+            SketchRecipe::Rectangle {
+                width,
+                height,
+                corner_radius,
+            } => {
                 size(shape, "width", width)?;
                 size(shape, "height", height)?;
                 if !corner_radius.is_finite() {
-                    return Err(RecipeError::NotFinite { shape, field: "corner radius" });
+                    return Err(RecipeError::NotFinite {
+                        shape,
+                        field: "corner radius",
+                    });
                 }
                 if corner_radius < 0.0 {
-                    return Err(RecipeError::NegativeRadius { value: corner_radius });
+                    return Err(RecipeError::NegativeRadius {
+                        value: corner_radius,
+                    });
                 }
                 let limit = width.min(height) / 2.0;
                 if corner_radius > limit {
-                    return Err(RecipeError::CornerRadius { radius: corner_radius, limit });
+                    return Err(RecipeError::CornerRadius {
+                        radius: corner_radius,
+                        limit,
+                    });
                 }
                 short_edge(shape, width - 2.0 * corner_radius)?;
                 short_edge(shape, height - 2.0 * corner_radius)
@@ -125,7 +164,11 @@ impl SketchRecipe {
                 }
                 short_edge(shape, length - width)
             }
-            SketchRecipe::Polygon { sides, diameter, size: which } => {
+            SketchRecipe::Polygon {
+                sides,
+                diameter,
+                size: which,
+            } => {
                 if !(3..=MAX_SIDES).contains(&sides) {
                     return Err(RecipeError::Sides { sides });
                 }
@@ -142,7 +185,11 @@ impl SketchRecipe {
         self.validate()?;
         let p = Point2::new;
         let out = match *self {
-            SketchRecipe::Rectangle { width, height, corner_radius: r } => {
+            SketchRecipe::Rectangle {
+                width,
+                height,
+                corner_radius: r,
+            } => {
                 let (x, y) = (width / 2.0, height / 2.0);
                 if r == 0.0 {
                     let c = [p(-x, -y), p(x, -y), p(x, y), p(-x, y)];
@@ -167,12 +214,18 @@ impl SketchRecipe {
                 }
             }
             SketchRecipe::Circle { diameter } => {
-                vec![layered(Primitive::Circle { center: p(0.0, 0.0), radius: diameter / 2.0 })]
+                vec![layered(Primitive::Circle {
+                    center: p(0.0, 0.0),
+                    radius: diameter / 2.0,
+                })]
             }
             SketchRecipe::Obround { length, width } => {
                 let (r, s) = (width / 2.0, (length - width) / 2.0);
                 if s == 0.0 {
-                    vec![layered(Primitive::Circle { center: p(0.0, 0.0), radius: r })]
+                    vec![layered(Primitive::Circle {
+                        center: p(0.0, 0.0),
+                        radius: r,
+                    })]
                 } else {
                     vec![
                         line(p(-s, -r), p(s, -r)),
@@ -182,7 +235,11 @@ impl SketchRecipe {
                     ]
                 }
             }
-            SketchRecipe::Polygon { sides, diameter, size: which } => {
+            SketchRecipe::Polygon {
+                sides,
+                diameter,
+                size: which,
+            } => {
                 let radius = polygon_radius(sides, diameter, which);
                 let n = f64::from(sides);
                 let corner = |k: u32| {
@@ -191,7 +248,9 @@ impl SketchRecipe {
                 };
                 let corners: Vec<Point2> = (0..sides).map(corner).collect();
                 let len = corners.len();
-                (0..len).map(|i| line(corners[i], corners[(i + 1) % len])).collect()
+                (0..len)
+                    .map(|i| line(corners[i], corners[(i + 1) % len]))
+                    .collect()
             }
         };
         Ok(out)
@@ -209,16 +268,34 @@ impl SketchRecipe {
             && own.iter().zip(outline).all(|(a, b)| {
                 a.layer == b.layer
                     && match (&a.primitive, &b.primitive) {
-                        (Primitive::Line { start: s0, end: e0 }, Primitive::Line { start: s1, end: e1 }) => {
-                            pt(*s0, *s1) && pt(*e0, *e1)
-                        }
                         (
-                            Primitive::Arc { center: c0, radius: r0, start_angle: a0, sweep_angle: w0 },
-                            Primitive::Arc { center: c1, radius: r1, start_angle: a1, sweep_angle: w1 },
+                            Primitive::Line { start: s0, end: e0 },
+                            Primitive::Line { start: s1, end: e1 },
+                        ) => pt(*s0, *s1) && pt(*e0, *e1),
+                        (
+                            Primitive::Arc {
+                                center: c0,
+                                radius: r0,
+                                start_angle: a0,
+                                sweep_angle: w0,
+                            },
+                            Primitive::Arc {
+                                center: c1,
+                                radius: r1,
+                                start_angle: a1,
+                                sweep_angle: w1,
+                            },
                         ) => pt(*c0, *c1) && mm(*r0, *r1) && rad(*a0, *a1) && rad(*w0, *w1),
-                        (Primitive::Circle { center: c0, radius: r0 }, Primitive::Circle { center: c1, radius: r1 }) => {
-                            pt(*c0, *c1) && mm(*r0, *r1)
-                        }
+                        (
+                            Primitive::Circle {
+                                center: c0,
+                                radius: r0,
+                            },
+                            Primitive::Circle {
+                                center: c1,
+                                radius: r1,
+                            },
+                        ) => pt(*c0, *c1) && mm(*r0, *r1),
                         _ => false,
                     }
             }))
@@ -226,9 +303,18 @@ impl SketchRecipe {
 
     /// The recipe as a sketch: its outline in millimetres, chained.
     pub fn sketch(&self) -> Result<SketchData, RecipeError> {
-        let units = SourceUnits { stated: Units::Known(Unit::Millimeters), applied: Unit::Millimeters };
+        let units = SourceUnits {
+            stated: Units::Known(Unit::Millimeters),
+            applied: Unit::Millimeters,
+        };
         let primitives = self.primitives()?;
-        let data = SketchData::from_parts(primitives, vec![LAYER.to_owned()], units, None, ImportSummary::default())?;
+        let data = SketchData::from_parts(
+            primitives,
+            vec![LAYER.to_owned()],
+            units,
+            None,
+            ImportSummary::default(),
+        )?;
         let chains = data.chains();
         if chains.closed.len() != 1
             || !chains.open.is_empty()
@@ -241,7 +327,10 @@ impl SketchRecipe {
                 SketchRecipe::Obround { .. } => "length and width",
                 SketchRecipe::Polygon { .. } => "sides and diameter",
             };
-            return Err(RecipeError::UnusableOutline { shape: self.shape(), field });
+            return Err(RecipeError::UnusableOutline {
+                shape: self.shape(),
+                field,
+            });
         }
         Ok(data)
     }
@@ -259,9 +348,17 @@ fn size(shape: &'static str, field: &'static str, value: f64) -> Result<(), Reci
     if !value.is_finite() {
         Err(RecipeError::NotFinite { shape, field })
     } else if value < MIN_SIZE_MM {
-        Err(RecipeError::TooSmall { shape, field, value })
+        Err(RecipeError::TooSmall {
+            shape,
+            field,
+            value,
+        })
     } else if value > MAX_SIZE_MM {
-        Err(RecipeError::TooLarge { shape, field, value })
+        Err(RecipeError::TooLarge {
+            shape,
+            field,
+            value,
+        })
     } else {
         Ok(())
     }
@@ -277,7 +374,10 @@ fn short_edge(shape: &'static str, length: f64) -> Result<(), RecipeError> {
 }
 
 fn layered(primitive: Primitive) -> LayeredPrimitive {
-    LayeredPrimitive { layer: LAYER.to_owned(), primitive }
+    LayeredPrimitive {
+        layer: LAYER.to_owned(),
+        primitive,
+    }
 }
 
 fn line(start: Point2, end: Point2) -> LayeredPrimitive {
@@ -285,5 +385,10 @@ fn line(start: Point2, end: Point2) -> LayeredPrimitive {
 }
 
 fn arc(center: Point2, radius: f64, start_angle: f64, sweep_angle: f64) -> LayeredPrimitive {
-    layered(Primitive::Arc { center, radius, start_angle, sweep_angle })
+    layered(Primitive::Arc {
+        center,
+        radius,
+        start_angle,
+        sweep_angle,
+    })
 }

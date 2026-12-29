@@ -10,7 +10,11 @@ use super::*;
 fn the_thin_last_level_dives_in_a_column_the_level_above_opened_and_rapids_stop_above_the_stock() {
     let p = params(Some(Entry3D::Arc), 5.0, 16.0);
     let tp = contour(&region(), &p).expect("contour");
-    assert_eq!(crate::approach::refusal(&tp), None, "the lead-in's column is proved: not refused");
+    assert_eq!(
+        crate::approach::refusal(&tp),
+        None,
+        "the lead-in's column is proved: not refused"
+    );
     let i = tp
         .moves
         .iter()
@@ -24,7 +28,11 @@ fn the_thin_last_level_dives_in_a_column_the_level_above_opened_and_rapids_stop_
         at.x,
         at.y
     );
-    assert!(!tp.moves.iter().any(|m| m.kind == MoveKind::Plunge && (m.to.x - 3.45).abs() < 0.1 && m.to.z < 16.5));
+    assert!(
+        !tp.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Plunge && (m.to.x - 3.45).abs() < 0.1 && m.to.z < 16.5)
+    );
     // No rapid cuts the stock: the dive's rapid stops over the level above.
     let (k, d, _) = deepest(&tp, &p, |k| k == MoveKind::Rapid);
     assert!(d <= 0.05, "rapid {k} cuts {d:.3} mm of stock");
@@ -57,7 +65,11 @@ fn the_first_engagements_stand_in_dive_asks_no_proof() {
     p.links.level = Link::Retract;
     p.climb = true;
     let tp = contour(&region(), &p).expect("contour");
-    assert!(tp.notes.iter().any(|n| n.contains("chord is blocked - axial dive on the floor instead")));
+    assert!(
+        tp.notes
+            .iter()
+            .any(|n| n.contains("chord is blocked - axial dive on the floor instead"))
+    );
     assert_every_move_within_one_stepdown(&p);
 }
 
@@ -74,8 +86,16 @@ fn a_lower_levels_stand_in_dive_lands_only_in_a_column_the_level_above_opened() 
         let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 46.5));
         for &(q, cz) in cuts {
             b.push(MoveKind::Rapid, Point3::new(q.x - 4.0, q.y, 46.5), None);
-            b.push(MoveKind::Plunge, Point3::new(q.x - 4.0, q.y, cz), Some(300.0));
-            b.push(MoveKind::Feed, Point3::new(q.x + 4.0, q.y, cz), Some(1000.0));
+            b.push(
+                MoveKind::Plunge,
+                Point3::new(q.x - 4.0, q.y, cz),
+                Some(300.0),
+            );
+            b.push(
+                MoveKind::Feed,
+                Point3::new(q.x + 4.0, q.y, cz),
+                Some(1000.0),
+            );
         }
         let got = opened_dive(&mut b, d, e2, z, at, r);
         let mut tp = b.finish();
@@ -88,23 +108,51 @@ fn a_lower_levels_stand_in_dive_lands_only_in_a_column_the_level_above_opened() 
     let dived = |at_z: f64| {
         let mut b = PathBuilder::new(Point3::new(d.x, d.y, 46.5));
         b.push(MoveKind::Plunge, Point3::new(d.x, d.y, at_z), Some(300.0));
-        b.push(MoveKind::Feed, Point3::new(d.x + 1.0, d.y, at_z), Some(1000.0));
+        b.push(
+            MoveKind::Feed,
+            Point3::new(d.x + 1.0, d.y, at_z),
+            Some(1000.0),
+        );
         let got = opened_dive(&mut b, d, e2, z, Some(above), r);
-        (got, b.notes().iter().any(|n| n.starts_with(CONTOUR_DIVE_REFUSAL)))
+        (
+            got,
+            b.notes()
+                .iter()
+                .any(|n| n.starts_with(CONTOUR_DIVE_REFUSAL)),
+        )
     };
     assert_eq!(dived(above), (d, false));
-    assert_eq!(dived(above + 0.5), (d, true), "a dive that stopped higher opened less");
+    assert_eq!(
+        dived(above + 0.5),
+        (d, true),
+        "a dive that stopped higher opened less"
+    );
     // A rapid that ended on that axis at the level above cut nothing: no proof.
     let mut b = PathBuilder::new(Point3::new(d.x, d.y, 46.5));
     b.push(MoveKind::Rapid, Point3::new(d.x, d.y, above), None);
     let got = opened_dive(&mut b, d, e2, z, Some(above), r);
-    assert_eq!((got, b.notes().iter().any(|n| n.starts_with(CONTOUR_DIVE_REFUSAL))), (d, true), "a rapid opens no column");
+    assert_eq!(
+        (
+            got,
+            b.notes()
+                .iter()
+                .any(|n| n.starts_with(CONTOUR_DIVE_REFUSAL))
+        ),
+        (d, true),
+        "a rapid opens no column"
+    );
     // Else the lead-in's start, where the level above cleared it.
     assert_eq!(pick(&[(e2, above)], Some(above)), (e2, false));
-    assert_eq!(pick(&[(d, above + 4.0), (e2, above)], Some(above)), (e2, false));
+    assert_eq!(
+        pick(&[(d, above + 4.0), (e2, above)], Some(above)),
+        (e2, false)
+    );
     // Neither cleared to the level above: refused by name.
     assert_eq!(pick(&[], Some(above)), (d, true));
-    assert_eq!(pick(&[(d, above + 4.0), (e2, above + 4.0)], Some(above)), (d, true));
+    assert_eq!(
+        pick(&[(d, above + 4.0), (e2, above + 4.0)], Some(above)),
+        (d, true)
+    );
     // The path's first engagement: the room's point, no proof asked.
     assert_eq!(pick(&[], None), (d, false));
 }

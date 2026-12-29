@@ -5,11 +5,13 @@
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::load::{load_at_rim, DEFAULT_OPTIMAL_LOAD};
-use camcraft_motion::machining2d::{pocket, GenError, PocketParams, PocketStrategy, RestStock, StockFloor};
-use camcraft_motion::quality::{measure, rest_area, stock_for, QualitySpec};
+use camcraft_motion::load::{DEFAULT_OPTIMAL_LOAD, load_at_rim};
+use camcraft_motion::machining2d::{
+    GenError, PocketParams, PocketStrategy, RestStock, StockFloor, pocket,
+};
+use camcraft_motion::quality::{QualitySpec, measure, rest_area, stock_for};
 use camcraft_motion::stock_sim::{Columns, Stock};
-use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 /// The earlier (roughing) tool and this operation's tool.
 pub const PREV_D: f64 = 12.0;
@@ -37,7 +39,10 @@ pub const LOAD_SLACK: f64 = 0.05;
 pub const LOAD_CEILING_D80: f64 = 0.2;
 
 pub fn poly(pts: &[(f64, f64)]) -> Region {
-    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
+    ])
+    .unwrap()
 }
 
 /// `region` with its inside corners rounded to `cr`.
@@ -102,14 +107,28 @@ impl Sim {
         // (The part outside the pocket stands as wall, a millimeter under
         // the floor, the way `quality::stock_for` builds it; the grid is
         // the planner's, see `LOAD_SLACK`.)
-        let spec = QualitySpec { wall_below: Some(BOTTOM - 0.5), cell: TOOL_D / 120.0, ..QualitySpec::new(TOOL_D) };
-        Sim { dex: stock_for(region, TOP, BOTTOM, 1.0, &spec).unwrap(), spec }
+        let spec = QualitySpec {
+            wall_below: Some(BOTTOM - 0.5),
+            cell: TOOL_D / 120.0,
+            ..QualitySpec::new(TOOL_D)
+        };
+        Sim {
+            dex: stock_for(region, TOP, BOTTOM, 1.0, &spec).unwrap(),
+            spec,
+        }
     }
 
     /// The pocket's stock on a measuring grid of `cell` mm.
     pub fn on_grid(region: &Region, cell: f64) -> Sim {
-        let spec = QualitySpec { wall_below: Some(BOTTOM - 0.5), cell, ..QualitySpec::new(TOOL_D) };
-        Sim { dex: stock_for(region, TOP, BOTTOM, 1.0, &spec).unwrap(), spec }
+        let spec = QualitySpec {
+            wall_below: Some(BOTTOM - 0.5),
+            cell,
+            ..QualitySpec::new(TOOL_D)
+        };
+        Sim {
+            dex: stock_for(region, TOP, BOTTOM, 1.0, &spec).unwrap(),
+            spec,
+        }
     }
 
     pub fn cut(&mut self, path: &Toolpath, r: f64) {
@@ -122,7 +141,9 @@ impl Sim {
 
     /// A pillar the earlier operations left standing (put back).
     pub fn stand(&mut self, at: Point2, r: f64) {
-        self.dex.set_tops(|_, c, top| if dist(c, at) <= r { TOP } else { top }).unwrap();
+        self.dex
+            .set_tops(|_, c, top| if dist(c, at) <= r { TOP } else { top })
+            .unwrap();
     }
 
     /// The highest stock under a disc of radius `rad` at `q`.
@@ -171,7 +192,11 @@ pub fn roughed(region: &Region, sim: &mut Sim, bottom: f64) -> RestStock {
                 .map(|(a, b)| vec![a, b])
                 .collect();
             let cleared = Region::sweep(&walks, PREV_D * 0.5 - 0.01).unwrap();
-            StockFloor { z, remaining: region.difference(&cleared).unwrap(), uncertain: Region::empty() }
+            StockFloor {
+                z,
+                remaining: region.difference(&cleared).unwrap(),
+                uncertain: Region::empty(),
+            }
         })
         .collect();
     let cols = sim.dex.columns().unwrap();
@@ -187,7 +212,11 @@ pub fn roughed(region: &Region, sim: &mut Sim, bottom: f64) -> RestStock {
                 }
             }
         }
-        assert_eq!(outside, 0, "the proved stock at Z{} reads smaller than the simulated stock", f.z);
+        assert_eq!(
+            outside, 0,
+            "the proved stock at Z{} reads smaller than the simulated stock",
+            f.z
+        );
     }
     RestStock::from_verified(floors).unwrap()
 }
@@ -259,37 +288,65 @@ pub fn read_leaving(path: &Toolpath, region: &Region, sim: &mut Sim, leave: f64)
             MoveKind::Rapid if lifts_out(m) => {}
             MoveKind::Rapid => {
                 let low = m.from.z.min(m.to.z);
-                assert!(low >= TOP - 1e-9, "move {k}: a rapid below the top of the stock: {m:?}");
+                assert!(
+                    low >= TOP - 1e-9,
+                    "move {k}: a rapid below the top of the stock: {m:?}"
+                );
                 for (a, b) in m.chords(0.5) {
                     for q in [a, b] {
-                        assert!(sim.top_under(q, R + 0.05) <= low + 1e-6, "move {k}: a rapid over stock that stands higher");
+                        assert!(
+                            sim.top_under(q, R + 0.05) <= low + 1e-6,
+                            "move {k}: a rapid over stock that stands higher"
+                        );
                     }
                 }
             }
             MoveKind::Plunge => {
                 plunges += 1;
-                assert!(m.from.x == m.to.x && m.from.y == m.to.y, "move {k}: a plunge that is not straight down");
+                assert!(
+                    m.from.x == m.to.x && m.from.y == m.to.y,
+                    "move {k}: a plunge that is not straight down"
+                );
                 let at = Point2::new(m.to.x, m.to.y);
                 let under = sim.top_under(at, R + 0.05);
-                assert!(under <= m.to.z + 0.01, "move {k}: a plunge to Z{} over stock standing to Z{under} under the cutter", m.to.z);
+                assert!(
+                    under <= m.to.z + 0.01,
+                    "move {k}: a plunge to Z{} over stock standing to Z{under} under the cutter",
+                    m.to.z
+                );
             }
-            MoveKind::Feed => assert!((m.from.z - m.to.z).abs() < 1e-9, "move {k}: a feed that is not planar"),
+            MoveKind::Feed => assert!(
+                (m.from.z - m.to.z).abs() < 1e-9,
+                "move {k}: a feed that is not planar"
+            ),
         }
     }
     let q = measure(path, &mut sim.dex, &sim.spec).unwrap();
     assert_eq!(q.descents, 0, "a descent bit stock");
-    assert!(q.entry_max_deg < 1.0, "a plunge read {} degrees of contact", q.entry_max_deg);
+    assert!(
+        q.entry_max_deg < 1.0,
+        "a plunge read {} degrees of contact",
+        q.entry_max_deg
+    );
     assert_eq!(q.slot_len, 0.0, "slotting");
     let load = [FIRST, BOTTOM]
         .iter()
         .map(|&z| {
-            let at_depth = path.moves.iter().zip(&q.move_max).filter(|(m, _)| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9);
+            let at_depth = path
+                .moves
+                .iter()
+                .zip(&q.move_max)
+                .filter(|(m, _)| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-9);
             let deg = at_depth.map(|(_, &d)| d).fold(0.0f64, f64::max);
             (z, load_at_rim(deg, TOOL_D, q.rim))
         })
         .collect();
     // In reach: what a 4 mm tool's edge gets to, a tenth short of it.
-    let reach = region.offset(-(R + leave)).unwrap().offset(R - 0.1).unwrap();
+    let reach = region
+        .offset(-(R + leave))
+        .unwrap()
+        .offset(R - 0.1)
+        .unwrap();
     Reading {
         load,
         left: rest_area(&sim.dex, &reach, BOTTOM).unwrap(),
@@ -307,7 +364,11 @@ pub fn assert_load_held(r: &Reading) {
 /// optimal load times `1 + slack`.
 pub fn assert_load_within(r: &Reading, slack: f64) {
     for &(z, load) in &r.load {
-        assert!(load > 0.02, "Z{z}: nothing was cut (worst load {:.1}% of D)", load * 100.0);
+        assert!(
+            load > 0.02,
+            "Z{z}: nothing was cut (worst load {:.1}% of D)",
+            load * 100.0
+        );
         assert!(
             load <= DEFAULT_OPTIMAL_LOAD * (1.0 + slack),
             "Z{z}: the measured load {:.1}% of D is past the optimal {:.1}%",

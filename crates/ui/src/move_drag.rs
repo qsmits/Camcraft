@@ -20,8 +20,8 @@ use crate::state::{CommandKind, ModelGroupAction, State};
 pub use crate::transform_target::CenterCache;
 #[cfg(test)]
 pub(crate) use crate::transform_target::one_part;
-pub(crate) use crate::transform_target::{document_target, shown_center};
 use crate::transform_target::{self, TransformTarget};
+pub(crate) use crate::transform_target::{document_target, shown_center};
 
 /// How long an arm looks on screen, logical px, whatever the zoom.
 pub(crate) const ARM_PX: f64 = 70.0;
@@ -123,7 +123,12 @@ pub(crate) fn handles(state: &State) -> Option<Handles> {
         }
     }
     let len = ARM_PX / px_per_mm(state, center)?;
-    Some(Handles { name, center, len, group })
+    Some(Handles {
+        name,
+        center,
+        len,
+        group,
+    })
 }
 
 pub(crate) fn to_px(state: &State, uv: [f32; 2]) -> [f32; 2] {
@@ -144,7 +149,11 @@ pub(crate) fn arms_px(state: &State) -> Vec<(usize, [f32; 2], [f32; 2])> {
     AXES.iter()
         .enumerate()
         .filter_map(|(i, a)| {
-            let end = [h.center[0] + a[0] * h.len, h.center[1] + a[1] * h.len, h.center[2] + a[2] * h.len];
+            let end = [
+                h.center[0] + a[0] * h.len,
+                h.center[1] + a[1] * h.len,
+                h.center[2] + a[2] * h.len,
+            ];
             project_uv(&mvp, end).map(|uv| (i, c, to_px(state, uv)))
         })
         .collect()
@@ -212,9 +221,15 @@ fn step_limit(state: &State, at: [f64; 3]) -> Option<f64> {
 
 /// A left press at `p`: a ball under it starts a drag (ball wins). Elsewhere: false.
 pub(crate) fn press(state: &mut State, p: [f32; 2]) -> bool {
-    let Some(axis) = ball_at(state, p) else { return false };
-    let Some(h) = handles(state) else { return false };
-    let Some(start_t) = axis_t(state, p, h.center, axis) else { return false };
+    let Some(axis) = ball_at(state, p) else {
+        return false;
+    };
+    let Some(h) = handles(state) else {
+        return false;
+    };
+    let Some(start_t) = axis_t(state, p, h.center, axis) else {
+        return false;
+    };
     state.body_drag = Some(BodyDrag {
         name: h.name,
         group: h.group,
@@ -237,9 +252,15 @@ pub(crate) fn motion(state: &mut State, p: [f32; 2]) {
 /// The pointer moved to `p` during a drag: the preview follows, snapped to
 /// `state.handle_bar.move_snap_mm` when `snap` is true.
 pub(crate) fn motion_snapped(state: &mut State, p: [f32; 2], snap: bool) {
-    let Some(d) = state.body_drag.clone() else { return };
-    let Some(t) = axis_t(state, p, d.origin, d.axis) else { return };
-    let Some(limit) = step_limit(state, d.origin) else { return };
+    let Some(d) = state.body_drag.clone() else {
+        return;
+    };
+    let Some(t) = axis_t(state, p, d.origin, d.axis) else {
+        return;
+    };
+    let Some(limit) = step_limit(state, d.origin) else {
+        return;
+    };
     let raw = clamp_step(d.raw_delta, t - d.start_t, limit);
     if !raw.is_finite() {
         return;
@@ -260,9 +281,14 @@ pub(crate) fn motion_snapped(state: &mut State, p: [f32; 2], snap: bool) {
 
 /// Re-evaluate snapping on a held drag when Shift changes without motion.
 pub(crate) fn resnap(state: &mut State, snap: bool) {
-    let Some(d) = state.body_drag.clone() else { return };
+    let Some(d) = state.body_drag.clone() else {
+        return;
+    };
     let next = if snap {
-        crate::egui_app::viewport_bar::controls::snap_step(d.raw_delta, state.handle_bar.move_snap_mm)
+        crate::egui_app::viewport_bar::controls::snap_step(
+            d.raw_delta,
+            state.handle_bar.move_snap_mm,
+        )
     } else {
         d.raw_delta
     };
@@ -277,18 +303,25 @@ pub(crate) fn resnap(state: &mut State, snap: bool) {
 
 /// The release: one `MoveModelBy` for a real move, nothing for none.
 pub(crate) fn release(state: &mut State) {
-    let Some(d) = state.body_drag.take() else { return };
+    let Some(d) = state.body_drag.take() else {
+        return;
+    };
     if d.delta.is_finite() && d.delta.abs() > MIN_MOVE_MM {
         crate::egui_app::viewport_bar::controls::sync_move_drag(state, d.axis, d.delta);
         match d.group {
-            Some(group) => state.pending.push_back(CommandKind::ModelGroup(
-                ModelGroupAction::MoveBy {
-                    group,
-                    axis: d.axis,
-                    distance: d.delta,
-                },
-            )),
-            None => state.pending.push_back(CommandKind::MoveModelBy { delta: d.offset(), name: d.name }),
+            Some(group) => {
+                state
+                    .pending
+                    .push_back(CommandKind::ModelGroup(ModelGroupAction::MoveBy {
+                        group,
+                        axis: d.axis,
+                        distance: d.delta,
+                    }))
+            }
+            None => state.pending.push_back(CommandKind::MoveModelBy {
+                delta: d.offset(),
+                name: d.name,
+            }),
         }
     } else {
         crate::egui_app::viewport_bar::controls::clear_live_draft(state, true);
@@ -311,9 +344,9 @@ pub(crate) fn preview_offset(state: &State, name: &str) -> Option<[f64; 3]> {
         .body_drag
         .as_ref()
         .filter(|drag| {
-            drag.group
-                .as_ref()
-                .map_or(drag.name == name, |group| group.members().iter().any(|member| member == name))
+            drag.group.as_ref().map_or(drag.name == name, |group| {
+                group.members().iter().any(|member| member == name)
+            })
         })
         .map(BodyDrag::offset)
 }
@@ -324,7 +357,11 @@ pub(crate) fn readout(state: &State) -> Option<String> {
     let d = state.body_drag.as_ref()?;
     let u = state.units();
     let axis = ["X", "Y", "Z"].get(d.axis)?;
-    Some(format!("{axis} {} {}", camcraft_app::units::len_signed(d.delta, u, 3), u.suffix()))
+    Some(format!(
+        "{axis} {} {}",
+        camcraft_app::units::len_signed(d.delta, u, 3),
+        u.suffix()
+    ))
 }
 
 /// The status line's "by X +12.500 mm" for a drag of `delta` (shown frame):
@@ -337,5 +374,9 @@ pub(crate) fn shown_delta(delta: [f64; 3], u: camcraft_app::units::Unit) -> Stri
         .filter(|(_, v)| v.abs() > MIN_MOVE_MM)
         .map(|(a, v)| format!("{a} {}", camcraft_app::units::len_signed(v, u, 3)))
         .collect();
-    if parts.is_empty() { "by nothing".to_string() } else { format!("by {} {}", parts.join(", "), u.suffix()) }
+    if parts.is_empty() {
+        "by nothing".to_string()
+    } else {
+        format!("by {} {}", parts.join(", "), u.suffix())
+    }
 }

@@ -26,11 +26,11 @@
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
+use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 use crate::model;
 use crate::schema::Location;
 use crate::setup;
-use crate::cl::{Move, MoveKind};
 
 /// The deepest through-cut allowance a job may state, mm: a typo guard.
 /// A spoilboard's sacrificial skin is a few millimetres; past this the
@@ -78,12 +78,20 @@ impl SheetZero {
 
     #[must_use]
     pub fn from_word(w: &str) -> Option<Self> {
-        [Self::Top, Self::Spoilboard].into_iter().find(|z| z.word() == w)
+        [Self::Top, Self::Spoilboard]
+            .into_iter()
+            .find(|z| z.word() == w)
     }
 }
 
 impl SheetCorner {
-    const ALL: [Self; 5] = [Self::FrontLeft, Self::FrontRight, Self::BackLeft, Self::BackRight, Self::Centre];
+    const ALL: [Self; 5] = [
+        Self::FrontLeft,
+        Self::FrontRight,
+        Self::BackLeft,
+        Self::BackRight,
+        Self::Centre,
+    ];
 
     /// The word files and the MCP tool use.
     #[must_use]
@@ -119,13 +127,22 @@ pub struct SheetJob {
 /// are also judged by `SetStock` (its own bound).
 #[must_use]
 pub fn invalid(job: &SheetJob) -> Option<String> {
-    for (name, v) in [("length", job.length), ("width", job.width), ("thickness", job.thickness)] {
+    for (name, v) in [
+        ("length", job.length),
+        ("width", job.width),
+        ("thickness", job.thickness),
+    ] {
         if !v.is_finite() || v <= 0.0 {
-            return Some(format!("the sheet {name} must be a positive size in mm, got {v}"));
+            return Some(format!(
+                "the sheet {name} must be a positive size in mm, got {v}"
+            ));
         }
     }
     if !job.allowance.is_finite() || job.allowance < 0.0 {
-        return Some(format!("the through-cut allowance must be 0 mm or more, got {}", job.allowance));
+        return Some(format!(
+            "the through-cut allowance must be 0 mm or more, got {}",
+            job.allowance
+        ));
     }
     if job.allowance > MAX_ALLOWANCE {
         return Some(format!(
@@ -134,7 +151,10 @@ pub fn invalid(job: &SheetJob) -> Option<String> {
         ));
     }
     if !job.clamp_clearance.is_finite() || job.clamp_clearance < 0.0 {
-        return Some(format!("the clamp clearance must be 0 mm or more, got {}", job.clamp_clearance));
+        return Some(format!(
+            "the clamp clearance must be 0 mm or more, got {}",
+            job.clamp_clearance
+        ));
     }
     if job.clamp_clearance > MAX_CLAMP_CLEARANCE {
         return Some(format!(
@@ -146,8 +166,7 @@ pub fn invalid(job: &SheetJob) -> Option<String> {
 }
 
 /// The refusal of a sheet job whose through-cut allowance nobody stated.
-pub const ALLOWANCE_UNSTATED: &str =
-    "the through-cut allowance into the spoilboard is required (mm) - it is never assumed; state it, 0 included";
+pub const ALLOWANCE_UNSTATED: &str = "the through-cut allowance into the spoilboard is required (mm) - it is never assumed; state it, 0 included";
 
 /// The one allowance rule of every front end (#6877): the allowance is the
 /// user's own answer. `stated` is what the user typed or sent, `None` when
@@ -181,7 +200,14 @@ pub fn zero_cell(job: &SheetJob) -> [u8; 3] {
 /// stock is centred in XY on its location and rises from it in Z.
 #[must_use]
 pub fn placement(job: &SheetJob, cx: f64, cy: f64, z0: f64) -> (Location, Location) {
-    let stock = Location { pos: Point3 { x: cx, y: cy, z: z0 }, ..Location::default() };
+    let stock = Location {
+        pos: Point3 {
+            x: cx,
+            y: cy,
+            z: z0,
+        },
+        ..Location::default()
+    };
     let (hx, hy) = (job.length / 2.0, job.width / 2.0);
     let (x, y) = match job.xy_zero {
         SheetCorner::FrontLeft => (cx - hx, cy - hy),
@@ -194,14 +220,22 @@ pub fn placement(job: &SheetJob, cx: f64, cy: f64, z0: f64) -> (Location, Locati
         SheetZero::Top => z0 + job.thickness,
         SheetZero::Spoilboard => z0,
     };
-    (stock, Location { pos: Point3 { x, y, z }, ..Location::default() })
+    (
+        stock,
+        Location {
+            pos: Point3 { x, y, z },
+            ..Location::default()
+        },
+    )
 }
 
 /// The sheet job a setup states; `None` when it states none (or the
 /// stored one is no longer valid - the loader refuses that).
 #[must_use]
 pub fn of(world: &World, setup_name: &str) -> Option<SheetJob> {
-    setup::def_of(world, setup_name)?.sheet_job.filter(|j| invalid(j).is_none())
+    setup::def_of(world, setup_name)?
+        .sheet_job
+        .filter(|j| invalid(j).is_none())
 }
 
 /// The post gate's sheet-job clause (see the module doc): every program
@@ -228,7 +262,9 @@ pub fn program_problems(world: &World) -> Vec<String> {
         let (_, wcs) = crate::posting::wcs_context(world, Some(&s));
         let Some(b) = model::stock_world_aabb_for(world, Some(&s)) else {
             if !judged.contains(&s) {
-                out.push(format!("setup '{s}': states a sheet job but has no stock - run the sheet job again"));
+                out.push(format!(
+                    "setup '{s}': states a sheet job but has no stock - run the sheet job again"
+                ));
                 judged.push(s);
             }
             continue;
@@ -238,7 +274,12 @@ pub fn program_problems(world: &World) -> Vec<String> {
             judged.push(s.clone());
         }
         let label = model::operation_label(world, &name, &e);
-        out.extend(model::with_toolpath(world, &e, |t| path_problems(&label, &s, &job, &t.path.moves, b.min.z, wcs[2])).unwrap_or_default());
+        out.extend(
+            model::with_toolpath(world, &e, |t| {
+                path_problems(&label, &s, &job, &t.path.moves, b.min.z, wcs[2])
+            })
+            .unwrap_or_default(),
+        );
     }
     out
 }
@@ -273,11 +314,21 @@ fn setup_drift(s: &str, job: &SheetJob, bottom: f64, top: f64, wcs_z: f64) -> Ve
 
 /// One operation's moves against the allowance floor and the clamp
 /// plane. Heights print in program Z (from the setup's Z zero).
-fn path_problems(label: &str, s: &str, job: &SheetJob, moves: &[Move], bottom: f64, wcs_z: f64) -> Vec<String> {
+fn path_problems(
+    label: &str,
+    s: &str,
+    job: &SheetJob,
+    moves: &[Move],
+    bottom: f64,
+    wcs_z: f64,
+) -> Vec<String> {
     let floor = bottom - job.allowance;
     let clamp = bottom + job.thickness + job.clamp_clearance;
     let mut out = Vec::new();
-    let deepest = moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min);
+    let deepest = moves
+        .iter()
+        .flat_map(|m| [m.from.z, m.to.z])
+        .fold(f64::INFINITY, f64::min);
     if deepest < floor - TOL {
         out.push(format!(
             "{label}: cuts to Z{:.3}, {:.3} mm into the spoilboard, past setup '{s}''s through-cut allowance of {:.3} mm (floor Z{:.3}) - raise the operation's bottom height or state a larger allowance",
@@ -288,9 +339,14 @@ fn path_problems(label: &str, s: &str, job: &SheetJob, moves: &[Move], bottom: f
         ));
     }
     let across = |m: &&Move| {
-        m.kind == MoveKind::Rapid && ((m.to.x - m.from.x).abs() > TOL || (m.to.y - m.from.y).abs() > TOL)
+        m.kind == MoveKind::Rapid
+            && ((m.to.x - m.from.x).abs() > TOL || (m.to.y - m.from.y).abs() > TOL)
     };
-    let low = moves.iter().filter(across).map(|m| m.from.z.min(m.to.z)).reduce(f64::min);
+    let low = moves
+        .iter()
+        .filter(across)
+        .map(|m| m.from.z.min(m.to.z))
+        .reduce(f64::min);
     if let Some(low) = low.filter(|z| *z < clamp - TOL) {
         out.push(format!(
             "{label}: rapids across at Z{:.3}, below setup '{s}''s clamp plane Z{:.3} (sheet top plus {:.3} mm clamp clearance) - raise the operation's clearance and retract heights",

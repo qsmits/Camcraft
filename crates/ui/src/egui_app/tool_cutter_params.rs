@@ -25,55 +25,65 @@ pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
     // notes, and a label wrapped word by word ("shank / length") reads worse.
     ui.scope(|ui| {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-        egui::Grid::new("tool_cutter_params").num_columns(4).spacing([6.0, 2.0]).show(ui, |ui| {
-            let t = &mut state.tool_ui;
-            // #3369: a form mill's outline sets its diameter and flute length
-            // (`ToolUi::to_tool` writes them over the draft), so they are
-            // shown here, never typed - as on the Tool tab.
-            let form = t.tool_kind() == ToolKind::FormMill;
-            let diameter = ui.label("cutter Ø");
-            size_cell(ui, u, &mut t.diameter, form, diameter.id);
-            match t.tool_kind() {
-                // #263: a ball's corner IS its ball - shown, never edited.
-                ToolKind::BallNose | ToolKind::Probe => {
-                    ui.label("ball R");
-                    ui.label(units::len(t.diameter * 0.5, u, 3));
+        egui::Grid::new("tool_cutter_params")
+            .num_columns(4)
+            .spacing([6.0, 2.0])
+            .show(ui, |ui| {
+                let t = &mut state.tool_ui;
+                // #3369: a form mill's outline sets its diameter and flute length
+                // (`ToolUi::to_tool` writes them over the draft), so they are
+                // shown here, never typed - as on the Tool tab.
+                let form = t.tool_kind() == ToolKind::FormMill;
+                let diameter = ui.label("cutter Ø");
+                size_cell(ui, u, &mut t.diameter, form, diameter.id);
+                match t.tool_kind() {
+                    // #263: a ball's corner IS its ball - shown, never edited.
+                    ToolKind::BallNose | ToolKind::Probe => {
+                        ui.label("ball R");
+                        ui.label(units::len(t.diameter * 0.5, u, 3));
+                    }
+                    ToolKind::BullNose => {
+                        let radius = ui.label("corner R");
+                        len_cell(ui, u, &mut t.corner_r).labelled_by(radius.id);
+                    }
+                    ToolKind::Drill | ToolKind::SpotDrill => {
+                        angle(ui, "point angle °", &mut t.tip_angle)
+                    }
+                    ToolKind::CenterDrill => angle(ui, "cone angle °", &mut t.tip_angle),
+                    ToolKind::Taper => angle(ui, "cone angle °", &mut t.tip_angle),
+                    ToolKind::Dovetail => angle(ui, "flank angle °", &mut t.tip_angle),
+                    // #3369: a form mill's tip is its form, edited on the Tool tab.
+                    ToolKind::FormMill => {
+                        ui.label("form");
+                        ui.label(
+                            t.form
+                                .as_ref()
+                                .and_then(|f| f.preset)
+                                .map_or("drawn outline", |p| p.name()),
+                        );
+                    }
+                    _ => {
+                        ui.label("");
+                        ui.label("");
+                    }
                 }
-                ToolKind::BullNose => {
-                    let radius = ui.label("corner R");
-                    len_cell(ui, u, &mut t.corner_r).labelled_by(radius.id);
-                }
-                ToolKind::Drill | ToolKind::SpotDrill => angle(ui, "point angle °", &mut t.tip_angle),
-                ToolKind::CenterDrill => angle(ui, "cone angle °", &mut t.tip_angle),
-                ToolKind::Taper => angle(ui, "cone angle °", &mut t.tip_angle),
-                ToolKind::Dovetail => angle(ui, "flank angle °", &mut t.tip_angle),
-                // #3369: a form mill's tip is its form, edited on the Tool tab.
-                ToolKind::FormMill => {
-                    ui.label("form");
-                    ui.label(t.form.as_ref().and_then(|f| f.preset).map_or("drawn outline", |p| p.name()));
-                }
-                _ => {
+                ui.end_row();
+                let flutes = ui.label("flutes");
+                size_cell(ui, u, &mut t.flute_len, form, flutes.id);
+                if t.tool_kind() == ToolKind::Dovetail {
+                    let corner = ui.label("corner R");
+                    len_cell(ui, u, &mut t.corner_r).labelled_by(corner.id);
+                } else {
                     ui.label("");
                     ui.label("");
                 }
-            }
-            ui.end_row();
-            let flutes = ui.label("flutes");
-            size_cell(ui, u, &mut t.flute_len, form, flutes.id);
-            if t.tool_kind() == ToolKind::Dovetail {
-                let corner = ui.label("corner R");
-                len_cell(ui, u, &mut t.corner_r).labelled_by(corner.id);
-            } else {
-                ui.label("");
-                ui.label("");
-            }
-            ui.end_row();
-            let diameter = ui.label("shank Ø");
-            len_cell(ui, u, &mut t.shank_d).labelled_by(diameter.id);
-            let length = ui.label("shank length");
-            len_cell(ui, u, &mut t.shank_len).labelled_by(length.id);
-            ui.end_row();
-        });
+                ui.end_row();
+                let diameter = ui.label("shank Ø");
+                len_cell(ui, u, &mut t.shank_d).labelled_by(diameter.id);
+                let length = ui.label("shank length");
+                len_cell(ui, u, &mut t.shank_len).labelled_by(length.id);
+                ui.end_row();
+            });
     });
     neck_row(ui, state, u);
 }
@@ -111,7 +121,8 @@ fn neck_row(ui: &mut Ui, state: &mut State, u: Unit) {
 /// A length cell, or the length as a label when the form outline sets it.
 fn size_cell(ui: &mut Ui, u: Unit, v: &mut f64, shown_only: bool, label: egui::Id) {
     if shown_only {
-        ui.label(units::len(*v, u, 3)).on_hover_text("set by the form outline; edit the form on the Tool tab");
+        ui.label(units::len(*v, u, 3))
+            .on_hover_text("set by the form outline; edit the form on the Tool tab");
     } else {
         len_cell(ui, u, v).labelled_by(label);
     }
@@ -129,6 +140,10 @@ fn angle(ui: &mut Ui, label: &str, v: &mut f64) {
     let caption = ui.label(label);
     // #5038: the seam's commit policy - focus without typing writes nothing.
     let size = Some(egui::vec2(54.0, ui.spacing().interact_size.y));
-    let field = super::fields::numeric::Field { size, ..super::fields::numeric::Field::new(0.5) };
-    super::fields::numeric::add(ui, v, super::fields::numeric::UNBOUNDED, field).labelled_by(caption.id);
+    let field = super::fields::numeric::Field {
+        size,
+        ..super::fields::numeric::Field::new(0.5)
+    };
+    super::fields::numeric::add(ui, v, super::fields::numeric::UNBOUNDED, field)
+        .labelled_by(caption.id);
 }

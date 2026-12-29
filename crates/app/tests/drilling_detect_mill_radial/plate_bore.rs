@@ -16,8 +16,8 @@
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel,
-    SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
+    GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::drilling::Hole;
 use camcraft_app::model;
@@ -26,7 +26,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
-use camcraft_app::verify::{Warning, WALL_SAG};
+use camcraft_app::verify::{WALL_SAG, Warning};
 use camcraft_app::world::new_world;
 
 const TOOL_R: f64 = 3.0;
@@ -43,7 +43,8 @@ struct Job {
 }
 
 fn plate() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/plate/interface_plate_y.step")
 }
 
 /// The plate job with the eight detected counterbores, each passed
@@ -54,22 +55,64 @@ fn bore_job(declare: impl Fn(usize, &mut Hole)) -> Job {
     let imp = ImportModel::new(&plate()).expect("the interface plate imports");
     let name = imp.name().to_string();
     h.execute(&world, imp);
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    let stock = StockShape::FromModel { source: name.clone() };
-    h.execute(&world, SetStock::new(&world, stock.clone(), Location::default()).expect("stock on Setup1"));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip over X"));
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock on the flipped setup"));
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("6 mm end mill");
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    let stock = StockShape::FromModel {
+        source: name.clone(),
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, stock.clone(), Location::default()).expect("stock on Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip over X"),
+    );
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("stock on the flipped setup"),
+    );
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("6 mm end mill");
     tool.flute_len = 22.0;
     h.execute(&world, AddTool::new(&world, "EM-6", tool).expect("tool"));
     let src = SrcRef::Entity(name.clone());
-    h.execute(&world, CreateOperation::new(&world, "BORE", "EM-6", src.clone(), seed_params(OpType::Bore as usize)).expect("bore"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "BORE",
+            "EM-6",
+            src.clone(),
+            seed_params(OpType::Bore as usize),
+        )
+        .expect("bore"),
+    );
     let entity = model::find_by_name(&world, "BORE").expect("bore entity");
     let op = model::operation_of(&world, &entity).expect("bore op");
-    let filter = HoleFilter { min_diameter: Some(5.49), max_diameter: Some(5.51), hole_type: None };
-    let mut detected = operation::detect_holes_filtered(&world, "BORE", &op.params, op.setup.as_deref(), &op.src, &filter)
-        .expect("detect the counterbores");
+    let filter = HoleFilter {
+        min_diameter: Some(5.49),
+        max_diameter: Some(5.51),
+        hole_type: None,
+    };
+    let mut detected = operation::detect_holes_filtered(
+        &world,
+        "BORE",
+        &op.params,
+        op.setup.as_deref(),
+        &op.src,
+        &filter,
+    )
+    .expect("detect the counterbores");
     let openings = operation::detect_holes_filtered(
         &world,
         "DRILL",
@@ -79,16 +122,35 @@ fn bore_job(declare: impl Fn(usize, &mut Hole)) -> Job {
         &filter,
     )
     .expect("detect the through openings");
-    let OpParams::Bore { holes, .. } = &mut detected.params else { panic!("detect returned a bore"); };
-    holes.iter_mut().enumerate().for_each(|(i, h)| declare(i, h));
+    let OpParams::Bore { holes, .. } = &mut detected.params else {
+        panic!("detect returned a bore");
+    };
+    holes
+        .iter_mut()
+        .enumerate()
+        .for_each(|(i, h)| declare(i, h));
     let holes = holes.clone();
-    let OpParams::Drill { holes: opens, .. } = &openings.params else { panic!("detect returned a drill"); };
+    let OpParams::Drill { holes: opens, .. } = &openings.params else {
+        panic!("detect returned a drill");
+    };
     let notes = detected.counterbores.clone();
-    h.execute(&world, EditOperationParams::new(&world, "BORE", detected.params).expect("store the holes"));
-    h.execute(&world, GenerateOperation::new(&world, "BORE").expect("the counterbore bore generates"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "BORE", detected.params).expect("store the holes"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "BORE").expect("the counterbore bore generates"),
+    );
     let entity = model::find_by_name(&world, "BORE").expect("bore entity");
     let tp = model::toolpath_of(&world, &entity).expect("cached path");
-    Job { holes, openings: opens.clone(), notes, moves: tp.path.moves, warnings: tp.warnings }
+    Job {
+        holes,
+        openings: opens.clone(),
+        notes,
+        moves: tp.path.moves,
+        warnings: tp.warnings,
+    }
 }
 
 fn dist(x: f64, y: f64, hole: &Hole) -> f64 {
@@ -121,15 +183,27 @@ fn samples(m: &Move) -> Vec<(f64, f64, f64)> {
 }
 
 fn nearest<'a>(holes: &'a [Hole], pts: &[(f64, f64, f64)]) -> &'a Hole {
-    holes.iter().min_by(|a, b| {
-        let da = pts.iter().map(|p| dist(p.0, p.1, a)).fold(f64::MAX, f64::min);
-        let db = pts.iter().map(|p| dist(p.0, p.1, b)).fold(f64::MAX, f64::min);
-        da.total_cmp(&db)
-    }).expect("a counterbore")
+    holes
+        .iter()
+        .min_by(|a, b| {
+            let da = pts
+                .iter()
+                .map(|p| dist(p.0, p.1, a))
+                .fold(f64::MAX, f64::min);
+            let db = pts
+                .iter()
+                .map(|p| dist(p.0, p.1, b))
+                .fold(f64::MAX, f64::min);
+            da.total_cmp(&db)
+        })
+        .expect("a counterbore")
 }
 
 fn opening_radius(openings: &[Hole], hole: &Hole) -> Option<f64> {
-    openings.iter().find(|o| dist(o.xy.x, o.xy.y, hole) < 1.0).map(|o| o.radius)
+    openings
+        .iter()
+        .find(|o| dist(o.xy.x, o.xy.y, hole) < 1.0)
+        .map(|o| o.radius)
 }
 
 /// How far the cutter passes the counterbore wall and the step.
@@ -159,7 +233,10 @@ fn clearance(hole: &Hole, openings: &[Hole], pts: &[(f64, f64, f64)]) -> Clearan
             past_step = past_step.max(hole.floor_z - p.2);
         }
     }
-    Clearance { past_wall, past_step }
+    Clearance {
+        past_wall,
+        past_step,
+    }
 }
 
 fn flagged(job: &Job) -> Vec<usize> {
@@ -199,7 +276,13 @@ fn row(at: usize, m: &Move, holes: &[Hole], openings: &[Hole], flagged: bool) ->
 #[test]
 fn a_flipped_counterbore_bore_stays_inside_the_step_and_the_opening() {
     let job = bore_job(|_, _| ());
-    assert_eq!(job.holes.len(), 8, "eight counterbores, notes {:?}, holes {:?}", job.notes, job.holes);
+    assert_eq!(
+        job.holes.len(),
+        8,
+        "eight counterbores, notes {:?}, holes {:?}",
+        job.notes,
+        job.holes
+    );
     assert_eq!(job.openings.len(), 8, "the 5.5 mm openings under them");
     for h in &job.holes {
         let depth = h.entry_z - h.floor_z;
@@ -221,7 +304,11 @@ fn a_flipped_counterbore_bore_stays_inside_the_step_and_the_opening() {
             bad.push(row(at, m, &job.holes, &job.openings, flagged.contains(&at)));
         }
     }
-    assert!(bad.is_empty(), "a flag that is not a crossing, or a crossing with no flag:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "a flag that is not a crossing, or a crossing with no flag:\n{}",
+        bad.join("\n")
+    );
 }
 
 /// The same job with two counterbores declared wrong: one floor 0.5 mm
@@ -240,10 +327,18 @@ fn a_counterbore_declared_past_the_step_or_the_wall_is_flagged() {
     let mut hits = [0usize; 8];
     for at in flagged(&job) {
         let hole = nearest(&job.holes, &samples(&job.moves[at]));
-        let i = job.holes.iter().position(|h| h == hole).expect("one of the eight");
+        let i = job
+            .holes
+            .iter()
+            .position(|h| h == hole)
+            .expect("one of the eight");
         hits[i] += 1;
     }
     assert!(hits[0] > 0, "a floor 0.5 mm under the step: {hits:?}");
     assert!(hits[1] > 0, "a radius 0.5 mm past the wall: {hits:?}");
-    assert_eq!(hits[2..], [0; 6], "the true counterbores stay clean: {hits:?}");
+    assert_eq!(
+        hits[2..],
+        [0; 6],
+        "the true counterbores stay clean: {hits:?}"
+    );
 }

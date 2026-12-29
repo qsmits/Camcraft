@@ -66,16 +66,30 @@ pub fn nose_contacts(params: &OpParams, tool: &Tool) -> Option<&'static [Contact
 /// The orientation `tool` posts `params` with, or a refusal by name
 /// when its nose cannot present the cut's contacts. Ok(None) for an
 /// operation that posts no nose centre.
-pub fn checked_orientation(params: &OpParams, tool_name: &str, tool: &Tool) -> Result<Option<u8>, String> {
-    let Some(need) = nose_contacts(params, tool) else { return Ok(None) };
-    let Some(q) = tool.lathe_orientation().filter(|q| orientation::is_valid(*q)) else {
-        return Err(format!("tool '{tool_name}' states no lathe orientation (1-9) - set it in the tool editor"));
+pub fn checked_orientation(
+    params: &OpParams,
+    tool_name: &str,
+    tool: &Tool,
+) -> Result<Option<u8>, String> {
+    let Some(need) = nose_contacts(params, tool) else {
+        return Ok(None);
+    };
+    let Some(q) = tool
+        .lathe_orientation()
+        .filter(|q| orientation::is_valid(*q))
+    else {
+        return Err(format!(
+            "tool '{tool_name}' states no lathe orientation (1-9) - set it in the tool editor"
+        ));
     };
     if need.iter().all(|c| orientation::covers(q, *c)) {
         return Ok(Some(q));
     }
     let needs: Vec<String> = need.iter().map(ToString::to_string).collect();
-    let fit: Vec<String> = orientation::fitting(need).iter().map(ToString::to_string).collect();
+    let fit: Vec<String> = orientation::fitting(need)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     Err(format!(
         "a {} cut needs the {} nose contact{}, which call for orientation [{}]; tool '{tool_name}' is orientation {q} - \
          set the tool's orientation to match how it is mounted, or pick a tool that is",
@@ -93,8 +107,14 @@ pub fn checked_orientation(params: &OpParams, tool_name: &str, tool: &Tool) -> R
 /// refuses it by name.
 #[must_use]
 pub fn cut_way(tool: &Tool) -> crate::turning::CutWay {
-    match tool.lathe_orientation().filter(|q| orientation::is_valid(*q)) {
-        Some(q) if !orientation::covers(q, Contact::MinusZ) && orientation::covers(q, Contact::PlusZ) => {
+    match tool
+        .lathe_orientation()
+        .filter(|q| orientation::is_valid(*q))
+    {
+        Some(q)
+            if !orientation::covers(q, Contact::MinusZ)
+                && orientation::covers(q, Contact::PlusZ) =>
+        {
             crate::turning::CutWay::AwayFromChuck
         }
         _ => crate::turning::CutWay::TowardChuck,
@@ -119,16 +139,31 @@ const LEAD_EPS: f64 = 0.0005;
 /// feed that moves outward is exempt as a lift-off, so a +Z cut up a
 /// cone that grows toward the free end reads as one; and a path with no
 /// rapid reads every feed as air.
-fn leading_contacts(path: &Toolpath, origin: [f64; 3], inside: bool, od_air: Option<f64>) -> Vec<Contact> {
+fn leading_contacts(
+    path: &Toolpath,
+    origin: [f64; 3],
+    inside: bool,
+    od_air: Option<f64>,
+) -> Vec<Contact> {
     let radius = |p: crate::geometry::Point3| (p.x - origin[0]).hypot(p.y - origin[1]);
-    let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).flat_map(|m| [radius(m.from), radius(m.to)]);
+    let rapids = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .flat_map(|m| [radius(m.from), radius(m.to)]);
     let air = if inside {
         rapids.fold(f64::INFINITY, f64::min)
     } else {
         let top = rapids.fold(f64::NEG_INFINITY, f64::max);
         od_air.filter(|a| a.is_finite()).map_or(top, |a| top.min(a))
     };
-    let in_air = |r: f64| if inside { r <= air + LEAD_EPS } else { r >= air - LEAD_EPS };
+    let in_air = |r: f64| {
+        if inside {
+            r <= air + LEAD_EPS
+        } else {
+            r >= air - LEAD_EPS
+        }
+    };
     let (mut plus, mut minus) = (false, false);
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let (r0, r1) = (radius(m.from), radius(m.to));
@@ -139,7 +174,11 @@ fn leading_contacts(path: &Toolpath, origin: [f64; 3], inside: bool, od_air: Opt
             minus |= dz < 0.0;
         }
     }
-    [(plus, Contact::PlusZ), (minus, Contact::MinusZ)].into_iter().filter(|(on, _)| *on).map(|(_, c)| c).collect()
+    [(plus, Contact::PlusZ), (minus, Contact::MinusZ)]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, c)| c)
+        .collect()
 }
 
 /// Whether `params` is a nose ride along the bar that cuts the way the
@@ -172,12 +211,24 @@ pub fn checked_lead(
     origin: [f64; 3],
     od_air: Option<f64>,
 ) -> Result<(), String> {
-    let Some(inside) = nose_ride_inside(params) else { return Ok(()) };
-    let Some(c) = leading_contacts(path, origin, inside, od_air).into_iter().find(|c| !orientation::covers(q, *c)) else {
+    let Some(inside) = nose_ride_inside(params) else {
         return Ok(());
     };
-    let toward = if c == Contact::PlusZ { "away from the chuck" } else { "toward the chuck" };
-    let fit: Vec<String> = orientation::fitting(&[c]).iter().map(ToString::to_string).collect();
+    let Some(c) = leading_contacts(path, origin, inside, od_air)
+        .into_iter()
+        .find(|c| !orientation::covers(q, *c))
+    else {
+        return Ok(());
+    };
+    let toward = if c == Contact::PlusZ {
+        "away from the chuck"
+    } else {
+        "toward the chuck"
+    };
+    let fit: Vec<String> = orientation::fitting(&[c])
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     Err(format!(
         "this {} path feeds {toward}, which leads with the {c} nose contact and calls for orientation [{}]; tool \
          '{tool_name}' is orientation {q} and would cut with its trailing side - generate the operation again with \
@@ -192,22 +243,34 @@ pub fn checked_lead(
 #[must_use]
 pub fn is_blade_cut(params: &OpParams, tool: &Tool) -> bool {
     tool.kind == ToolKind::Groove
-        && matches!(params, OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. })
+        && matches!(
+            params,
+            OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. }
+        )
 }
 
 /// The blade's touched-off corner as (orientation, Z shift in mm from
 /// the middle of the tip edge), or a refusal by name when the code
 /// states no OD blade or the width is no width. Ok(None) for a cut
 /// that is not a blade's.
-pub fn checked_blade_corner(params: &OpParams, tool_name: &str, tool: &Tool) -> Result<Option<(u8, f64)>, String> {
+pub fn checked_blade_corner(
+    params: &OpParams,
+    tool_name: &str,
+    tool: &Tool,
+) -> Result<Option<(u8, f64)>, String> {
     if !is_blade_cut(params, tool) {
         return Ok(None);
     }
     let Some(q) = tool.lathe_orientation() else {
-        return Err(format!("blade '{tool_name}' states no touched-off corner - set its lathe orientation in the tool editor"));
+        return Err(format!(
+            "blade '{tool_name}' states no touched-off corner - set its lathe orientation in the tool editor"
+        ));
     };
     let Some(side) = orientation::blade_corner(q) else {
-        let fit: Vec<String> = orientation::BLADE_FITTING.iter().map(ToString::to_string).collect();
+        let fit: Vec<String> = orientation::BLADE_FITTING
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         return Err(format!(
             "a {} plunges an OD blade toward the axis, touched off on a corner or the centre of its tip edge, which \
              call for orientation [{}]; blade '{tool_name}' is orientation {q} (an ID or face blade) - set the \
@@ -218,7 +281,9 @@ pub fn checked_blade_corner(params: &OpParams, tool_name: &str, tool: &Tool) -> 
     };
     let w = tool.width;
     if !w.is_finite() || w <= 0.0 {
-        return Err(format!("blade '{tool_name}' has no usable width to find its corner by"));
+        return Err(format!(
+            "blade '{tool_name}' has no usable width to find its corner by"
+        ));
     }
     Ok(Some((q, side * w * 0.5)))
 }
@@ -292,7 +357,14 @@ fn converted<'a>(
         return Err(format!("tool '{tool_name}' has no usable nose radius"));
     }
     if let Some(stock_r) = lead {
-        checked_lead(params, tool_name, q, path, origin, stock_r.filter(|s| s.is_finite()).map(|s| s + r))?;
+        checked_lead(
+            params,
+            tool_name,
+            q,
+            path,
+            origin,
+            stock_r.filter(|s| s.is_finite()).map(|s| s + r),
+        )?;
     }
     let (ox, oz) = orientation::tip_offset(q).unwrap_or((0.0, 0.0));
     let posted = crate::post::nose_tip::control_point_path(path, (r * ox, r * oz), origin)

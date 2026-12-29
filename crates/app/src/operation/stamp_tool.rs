@@ -16,7 +16,13 @@ use super::OpParams;
 
 /// Write the tool named `tool_name` into `h`. `None` when the tool is
 /// gone - an unresolvable digest is never equal to a stored one.
-pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
+pub(super) fn write(
+    world: &World,
+    tool_name: &str,
+    setup: Option<&str>,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) -> Option<()> {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write(tool_name.as_bytes());
     h.write_u8(0xff);
@@ -211,7 +217,10 @@ pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params:
     // leads with +Z keeps its stamp. An orientation edit that flips the
     // way marks the ride stale through here.
     if crate::posting::nose::nose_ride_inside(params).is_some()
-        && matches!(tool.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore)
+        && matches!(
+            tool.kind,
+            crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore
+        )
         && crate::posting::nose::cut_way(&tool) == crate::turning::CutWay::TowardChuck
     {
         h.write_u8(0xC8);

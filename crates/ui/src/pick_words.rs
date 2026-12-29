@@ -30,7 +30,11 @@ pub fn selected(picks: &[GeoSel]) -> String {
         .filter(|(_, n)| *n > 0)
         .map(|(word, n)| count(n, word))
         .collect();
-    if parts.is_empty() { "nothing selected".to_owned() } else { format!("{} selected", parts.join(" and ")) }
+    if parts.is_empty() {
+        "nothing selected".to_owned()
+    } else {
+        format!("{} selected", parts.join(" and "))
+    }
 }
 
 /// The click hit only the body of `entity`, and no `noun` of it (#6366):
@@ -38,9 +42,13 @@ pub fn selected(picks: &[GeoSel]) -> String {
 #[must_use]
 pub fn body_only(entity: &str, noun: &str) -> String {
     if noun == "face" {
-        format!("the click found only the body of '{entity}', no face - click on a face of '{entity}' to pick it")
+        format!(
+            "the click found only the body of '{entity}', no face - click on a face of '{entity}' to pick it"
+        )
     } else {
-        format!("the click found only the body of '{entity}', no {noun} - click exactly on the {noun}, or switch the pick to Faces")
+        format!(
+            "the click found only the body of '{entity}', no {noun} - click exactly on the {noun}, or switch the pick to Faces"
+        )
     }
 }
 
@@ -73,7 +81,9 @@ pub fn plain(msg: &str) -> String {
         let (head, tail) = rest.split_at(i);
         out.push_str(head);
         let digits = tail.get(3..).unwrap_or("");
-        let n = digits.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(digits.len());
+        let n = digits
+            .find(|c: char| !c.is_ascii_hexdigit())
+            .unwrap_or(digits.len());
         if n == 0 {
             out.push_str(" 0x"); // not an id: keep it as written
         }
@@ -88,17 +98,31 @@ mod tests {
     use super::*;
 
     fn g(f: FeatureSel) -> GeoSel {
-        GeoSel { entity: "block".into(), feature: f }
+        GeoSel {
+            entity: "block".into(),
+            feature: f,
+        }
     }
 
     #[test]
     fn counts_read_with_plurals_and_no_ids() {
         assert_eq!(selected(&[]), "nothing selected");
         assert_eq!(selected(&[g(FeatureSel::Face(0xccc7c))]), "1 face selected");
-        assert_eq!(selected(&[g(FeatureSel::Vertex(1)), g(FeatureSel::Vertex(2))]), "2 points selected");
+        assert_eq!(
+            selected(&[g(FeatureSel::Vertex(1)), g(FeatureSel::Vertex(2))]),
+            "2 points selected"
+        );
         assert_eq!(selected(&[g(FeatureSel::Chain(7))]), "1 edge selected");
-        assert_eq!(selected(&[g(FeatureSel::Face(1)), g(FeatureSel::Chain(2))]), "1 face and 1 edge selected");
-        for p in [FeatureSel::Face(0xccc7c), FeatureSel::Patch(0xab), FeatureSel::Chain(0xff), FeatureSel::Vertex(0x10)] {
+        assert_eq!(
+            selected(&[g(FeatureSel::Face(1)), g(FeatureSel::Chain(2))]),
+            "1 face and 1 edge selected"
+        );
+        for p in [
+            FeatureSel::Face(0xccc7c),
+            FeatureSel::Patch(0xab),
+            FeatureSel::Chain(0xff),
+            FeatureSel::Vertex(0x10),
+        ] {
             assert!(!kind(&p).contains("0x"));
             assert!(!selected(&[g(p)]).contains("0x"));
         }
@@ -106,8 +130,14 @@ mod tests {
 
     #[test]
     fn plain_takes_the_ids_out_of_a_reason() {
-        let why = format!("{} of 'block' is degenerate - pick another face", FeatureSel::Face(0xccc7c));
-        assert_eq!(plain(&why), "face of 'block' is degenerate - pick another face");
+        let why = format!(
+            "{} of 'block' is degenerate - pick another face",
+            FeatureSel::Face(0xccc7c)
+        );
+        assert_eq!(
+            plain(&why),
+            "face of 'block' is degenerate - pick another face"
+        );
         assert_eq!(plain("nothing to strip"), "nothing to strip");
         assert_eq!(plain("x 0xg"), "x 0xg");
         assert_eq!(plain("a 0x1 b 0xFF"), "a b");

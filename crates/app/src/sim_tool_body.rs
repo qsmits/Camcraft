@@ -34,8 +34,8 @@ use flecs_ecs::prelude::World;
 use camcraft_tools::holder_profile::{HolderBand, HolderStack, MAX_BODY_HEIGHT, MAX_BODY_RADIUS};
 
 use crate::geometry::Triangle;
-use crate::tools::Tool;
 use crate::sim_lathe_body::{self, LatheBodyCache};
+use crate::tools::Tool;
 use crate::{model, tool_body, tool_body_view};
 
 /// Float dust on the outline checks (mm).
@@ -94,20 +94,49 @@ impl JudgedOutline {
     /// `tool_body::judged`) under `stack` (`tool_body::stack` of its
     /// geometry). Refuses a degenerate outline by name.
     pub fn new(tool: &Tool, stack: &HolderStack) -> Result<Self, OutlineError> {
-        let cutter = with_neck(Tool { holder_len: 0.0, ..tool.clone() }.profile(), tool, stack);
+        let cutter = with_neck(
+            Tool {
+                holder_len: 0.0,
+                ..tool.clone()
+            }
+            .profile(),
+            tool,
+            stack,
+        );
         if !cutter.iter().all(|p| p.0.is_finite() && p.1.is_finite())
-            || !stack.bands.iter().all(|b| b.above.is_finite() && b.len.is_finite() && b.r.is_finite())
+            || !stack
+                .bands
+                .iter()
+                .all(|b| b.above.is_finite() && b.len.is_finite() && b.r.is_finite())
         {
             return Err(OutlineError::NonFinite);
         }
-        if cutter.iter().any(|p| p.0 < -EPS || p.1 < 0.0) || stack.bands.iter().any(|b| b.above < -EPS || b.len < 0.0 || b.r < 0.0) {
+        if cutter.iter().any(|p| p.0 < -EPS || p.1 < 0.0)
+            || stack
+                .bands
+                .iter()
+                .any(|b| b.above < -EPS || b.len < 0.0 || b.r < 0.0)
+        {
             return Err(OutlineError::Negative);
         }
-        let holder: Vec<HolderBand> = stack.bands.iter().copied().filter(|b| b.len > EPS && b.r > EPS).collect();
-        if cutter.windows(2).any(|w| w[1].0 < w[0].0 - EPS) || holder.windows(2).any(|w| w[1].above < w[0].above + w[0].len - EPS) {
+        let holder: Vec<HolderBand> = stack
+            .bands
+            .iter()
+            .copied()
+            .filter(|b| b.len > EPS && b.r > EPS)
+            .collect();
+        if cutter.windows(2).any(|w| w[1].0 < w[0].0 - EPS)
+            || holder
+                .windows(2)
+                .any(|w| w[1].above < w[0].above + w[0].len - EPS)
+        {
             return Err(OutlineError::RunsBack);
         }
-        let out = Self { cutter, holder, drawn: Vec::new() };
+        let out = Self {
+            cutter,
+            holder,
+            drawn: Vec::new(),
+        };
         let (top, wide) = (out.top(), out.max_radius());
         if wide <= EPS || top <= EPS {
             return Err(OutlineError::NoRadius);
@@ -162,20 +191,38 @@ impl JudgedOutline {
     /// and a `stored` cutter wider or longer than the judged one
     /// ([`OutlineError::PastJudged`]): the picture is never wider than
     /// what the laws read.
-    pub fn with_drawn(mut self, drawn: Vec<(f64, f64)>, stored: Vec<(f64, f64)>) -> Result<Self, OutlineError> {
-        if !drawn.iter().chain(&stored).all(|p| p.0.is_finite() && p.1.is_finite()) {
+    pub fn with_drawn(
+        mut self,
+        drawn: Vec<(f64, f64)>,
+        stored: Vec<(f64, f64)>,
+    ) -> Result<Self, OutlineError> {
+        if !drawn
+            .iter()
+            .chain(&stored)
+            .all(|p| p.0.is_finite() && p.1.is_finite())
+        {
             return Err(OutlineError::NonFinite);
         }
         if drawn.iter().chain(&stored).any(|p| p.0 < -EPS || p.1 < 0.0) {
             return Err(OutlineError::Negative);
         }
-        if drawn.windows(2).chain(stored.windows(2)).any(|w| w[1].0 < w[0].0 - EPS) {
+        if drawn
+            .windows(2)
+            .chain(stored.windows(2))
+            .any(|w| w[1].0 < w[0].0 - EPS)
+        {
             return Err(OutlineError::RunsBack);
         }
-        if drawn.iter().any(|&(z, r)| r > EPS && !self.holder.iter().any(|b| holds(b, z, r))) {
+        if drawn
+            .iter()
+            .any(|&(z, r)| r > EPS && !self.holder.iter().any(|b| holds(b, z, r)))
+        {
             return Err(OutlineError::PastJudged);
         }
-        let reach = |c: &[(f64, f64)]| c.iter().fold((0.0_f64, 0.0_f64), |(z, r), p| (z.max(p.0), r.max(p.1)));
+        let reach = |c: &[(f64, f64)]| {
+            c.iter()
+                .fold((0.0_f64, 0.0_f64), |(z, r), p| (z.max(p.0), r.max(p.1)))
+        };
         let ((sz, sr), (jz, jr)) = (reach(&stored), reach(&self.cutter));
         if sz > jz + EPS || sr > jr + EPS {
             return Err(OutlineError::PastJudged);
@@ -192,8 +239,19 @@ impl JudgedOutline {
     /// band up from the shank) and then the drawn outline itself.
     #[must_use]
     pub fn holder_shown(&self) -> Vec<(f64, f64)> {
-        let Some(&(foot, _)) = self.drawn.first() else { return self.holder_meridian() };
-        let under = Self { cutter: Vec::new(), holder: self.holder.iter().copied().filter(|b| b.above + b.len <= foot + EPS).collect(), drawn: Vec::new() };
+        let Some(&(foot, _)) = self.drawn.first() else {
+            return self.holder_meridian();
+        };
+        let under = Self {
+            cutter: Vec::new(),
+            holder: self
+                .holder
+                .iter()
+                .copied()
+                .filter(|b| b.above + b.len <= foot + EPS)
+                .collect(),
+            drawn: Vec::new(),
+        };
         let mut m = under.holder_meridian();
         m.extend_from_slice(&self.drawn);
         m
@@ -229,7 +287,10 @@ fn with_neck(profile: Vec<(f64, f64)>, tool: &Tool, stack: &HolderStack) -> Vec<
         return profile;
     }
     let fl = g.flute_len;
-    let mut c: Vec<(f64, f64)> = profile.into_iter().take_while(|p| p.0 <= fl + EPS).collect();
+    let mut c: Vec<(f64, f64)> = profile
+        .into_iter()
+        .take_while(|p| p.0 <= fl + EPS)
+        .collect();
     // Up to the first point on the flute top: the step out to the
     // stated shank is the neck's now.
     if let Some(i) = c.iter().position(|p| (p.0 - fl).abs() <= EPS) {
@@ -252,18 +313,29 @@ fn with_neck(profile: Vec<(f64, f64)>, tool: &Tool, stack: &HolderStack) -> Vec<
 /// draw does not - its body no longer fits it, or its outline is
 /// degenerate.
 pub fn for_operation(world: &World, op: &str) -> Result<Option<JudgedOutline>, String> {
-    let Some(e) = model::find_by_name(world, op) else { return Ok(None) };
-    let Some(name) = model::operation_of(world, &e).map(|o| o.tool) else { return Ok(None) };
-    let Some(te) = model::find_by_name(world, &name) else { return Ok(None) };
-    let Some(tool) = model::tool_of(world, &te) else { return Ok(None) };
-    if tool_body::LATHE_HELD.contains(&tool.kind) || sim_lathe_body::lathe_body(world, &name).is_some() {
+    let Some(e) = model::find_by_name(world, op) else {
+        return Ok(None);
+    };
+    let Some(name) = model::operation_of(world, &e).map(|o| o.tool) else {
+        return Ok(None);
+    };
+    let Some(te) = model::find_by_name(world, &name) else {
+        return Ok(None);
+    };
+    let Some(tool) = model::tool_of(world, &te) else {
+        return Ok(None);
+    };
+    if tool_body::LATHE_HELD.contains(&tool.kind)
+        || sim_lathe_body::lathe_body(world, &name).is_some()
+    {
         return Ok(None);
     }
     // The same two reads every fixture law makes (`fixture_struck`,
     // `operation::generate`): the judged record, then its stack.
     // #852: and the drawn neck, judged against the stored record.
     let neck = crate::tool_cutter::neck_of(world, &te, &tool);
-    let (judged, body) = tool_body::judged(world, &te, tool.clone()).map_err(|e| format!("tool {name}: {e}"))?;
+    let (judged, body) =
+        tool_body::judged(world, &te, tool.clone()).map_err(|e| format!("tool {name}: {e}"))?;
     let stack = tool_body::stack(&judged.geom(), body.as_ref()).with_neck(neck);
     let outline = JudgedOutline::new(&judged, &stack).map_err(|e| format!("tool {name}: {e}"))?;
     // #2176: a drawn holder is drawn as drawn, inside those bands. A
@@ -272,11 +344,18 @@ pub fn for_operation(world: &World, op: &str) -> Result<Option<JudgedOutline>, S
     let drawn = tool_body::body_of(world, &te)
         .filter(|b| !b.machine_default && matches!(b.frame, tool_body::BodyFrame::Spindle { .. }))
         .and_then(|b| b.spun.map(|s| s.outline()));
-    let Some(d) = drawn else { return Ok(Some(outline)) };
+    let Some(d) = drawn else {
+        return Ok(Some(outline));
+    };
     // Keep the stored-cutter guard. With strict interior enclosure, a
     // holder that only touches the shank top leaves this cutter unchanged.
-    let stored = JudgedOutline::new(&tool, &stack).map(|o| o.cutter).unwrap_or_default();
-    outline.with_drawn(d, stored).map(Some).map_err(|e| format!("tool {name}: {e}"))
+    let stored = JudgedOutline::new(&tool, &stack)
+        .map(|o| o.cutter)
+        .unwrap_or_default();
+    outline
+        .with_drawn(d, stored)
+        .map(Some)
+        .map_err(|e| format!("tool {name}: {e}"))
 }
 
 /// The revolved mesh of the one tool at the playhead. Keyed by the
@@ -333,7 +412,13 @@ impl SimToolCache {
     /// the body follows a tilted axis, not only Z. A lathe-held body
     /// (#1038) is posed instead in the turning tool frame the holder
     /// law judges it in - the tip at `tip`, `axis` unused.
-    pub fn posed(&mut self, world: &World, op: &str, tip: [f64; 3], axis: [f64; 3]) -> Option<Vec<Triangle>> {
+    pub fn posed(
+        &mut self,
+        world: &World,
+        op: &str,
+        tip: [f64; 3],
+        axis: [f64; 3],
+    ) -> Option<Vec<Triangle>> {
         match self.lathe.of(world, op) {
             Ok(Some((facets, axes))) => {
                 self.built = None;

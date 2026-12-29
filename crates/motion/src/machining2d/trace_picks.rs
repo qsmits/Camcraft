@@ -36,7 +36,13 @@ pub(super) fn rings(region: &Region, climb: bool) -> Vec<Vec<Point2>> {
     loops.sort_by(|x, y| y.area().abs().total_cmp(&x.area().abs()));
     loops
         .iter()
-        .map(|l| if climb { l.points().to_vec() } else { l.points().iter().rev().copied().collect() })
+        .map(|l| {
+            if climb {
+                l.points().to_vec()
+            } else {
+                l.points().iter().rev().copied().collect()
+            }
+        })
         .collect()
 }
 
@@ -71,7 +77,11 @@ fn feet(rings: &[Vec<Point2>], q: Point2) -> Vec<Foot> {
         for (seg, (a, b)) in pts.iter().zip(pts.iter().cycle().skip(1)).enumerate() {
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 { ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2 } else { 0.0 };
+            let t = if l2 > 0.0 {
+                ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2
+            } else {
+                0.0
+            };
             // A foot on a vertex is that vertex to the bit.
             let at = if t <= 0.0 || t.is_nan() {
                 *a
@@ -80,7 +90,12 @@ fn feet(rings: &[Vec<Point2>], q: Point2) -> Vec<Foot> {
             } else {
                 Point2::new(a.x + t * dx, a.y + t * dy)
             };
-            out.push(Foot { ring, seg, at, d: dist(q, at) });
+            out.push(Foot {
+                ring,
+                seg,
+                at,
+                d: dist(q, at),
+            });
         }
     }
     out
@@ -113,7 +128,10 @@ fn picked(
             best.d
         )));
     }
-    if all.iter().any(|f| (f.d - best.d).abs() <= TIE && dist(f.at, best.at) > SAME_PLACE) {
+    if all
+        .iter()
+        .any(|f| (f.d - best.d).abs() <= TIE && dist(f.at, best.at) > SAME_PLACE)
+    {
         return Err(GenError::Invalid(format!(
             "{at} is the same distance from two places on the {boundary} line - pick nearer the place to {what} at"
         )));
@@ -152,7 +170,12 @@ fn seated(pts: &[Point2], f: &Foot) -> Vec<Point2> {
 /// the trace, and an exit pick on the loop of the start pick that the
 /// start pick does not let it hold (another place of the one loop, or
 /// that loop cut first among several).
-pub fn trace_picked(region: &Region, p: &TraceParams, picks: &PathPicks, reach: f64) -> Result<Toolpath, GenError> {
+pub fn trace_picked(
+    region: &Region,
+    p: &TraceParams,
+    picks: &PathPicks,
+    reach: f64,
+) -> Result<Toolpath, GenError> {
     if picks.is_empty() {
         return trace(region, p);
     }
@@ -221,5 +244,9 @@ pub(super) fn seat_closed_rings(
         order.retain(|&i| i != e.ring);
         order.push(e.ring);
     }
-    Ok(order.into_iter().filter_map(|i| rings.get(i).cloned()).map(closed).collect())
+    Ok(order
+        .into_iter()
+        .filter_map(|i| rings.get(i).cloned())
+        .map(closed)
+        .collect())
 }

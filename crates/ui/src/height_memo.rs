@@ -281,15 +281,19 @@ pub(crate) fn height(
         {
             return *value;
         }
-        let value = build(|| operation::display_heights(|| {
-            let frame = operation::OpFrame::new(setup.map(str::to_owned), tilt)
-                .checked_frame()
-                .map_err(|_| "the 3+2 index commands no direction - its angles are not finite")?;
-            operation::fold_height(world, setup, src, frame.as_ref(), h).ok_or_else(|| {
-                operation::missing_source(world, setup, src, h.reference)
-                    .unwrap_or("source missing")
+        let value = build(|| {
+            operation::display_heights(|| {
+                let frame = operation::OpFrame::new(setup.map(str::to_owned), tilt)
+                    .checked_frame()
+                    .map_err(
+                        |_| "the 3+2 index commands no direction - its angles are not finite",
+                    )?;
+                operation::fold_height(world, setup, src, frame.as_ref(), h).ok_or_else(|| {
+                    operation::missing_source(world, setup, src, h.reference)
+                        .unwrap_or("source missing")
+                })
             })
-        }));
+        });
         // Bound memory during long spinbox drags without losing a frame's rows.
         if entry.heights.len() >= 32 {
             let _ = entry.heights.remove(0);
@@ -328,23 +332,48 @@ struct RadialKey {
 /// fits once (#2238). The fit reads WORLD facets, so no tilt enters the
 /// key: a 3+2 index change keeps the ring. `stated` is the op's own stated
 /// rotation axis (#2772) - the judged axis reads it, so it is in the key.
-pub(crate) fn radial_axis(world: &World, setup: Option<&str>, src: &SrcRef, stated: Option<[f64; 3]>) -> Option<RadialView> {
+pub(crate) fn radial_axis(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    stated: Option<[f64; 3]>,
+) -> Option<RadialView> {
     radial_read(world, setup, src, stated, None)
 }
 
 /// [`radial_axis`] as the generators of `params`' own kind judge it
 /// (`operation::radial_context`): what the viewport's cylinders stand on.
-pub(crate) fn radial_axis_of(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<RadialView> {
-    radial_read(world, setup, src, camcraft_app::rotary_stated::op_stated(params), Some(params))
+pub(crate) fn radial_axis_of(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Option<RadialView> {
+    radial_read(
+        world,
+        setup,
+        src,
+        camcraft_app::rotary_stated::op_stated(params),
+        Some(params),
+    )
 }
 
-fn radial_read(world: &World, setup: Option<&str>, src: &SrcRef, stated: Option<[f64; 3]>, params: Option<&OpParams>) -> Option<RadialView> {
+fn radial_read(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    stated: Option<[f64; 3]>,
+    params: Option<&OpParams>,
+) -> Option<RadialView> {
     let rotaries = camcraft_app::machine::of_setup(world, setup)
         .1
         .map(|m| {
             m.axes
                 .iter()
-                .filter(|a| a.rotary && (a.turns_part == Some(true) || a.name.trim().eq_ignore_ascii_case("C")))
+                .filter(|a| {
+                    a.rotary
+                        && (a.turns_part == Some(true) || a.name.trim().eq_ignore_ascii_case("C"))
+                })
                 .map(|a| (a.name.clone(), a.axis))
                 .collect::<Vec<_>>()
         })

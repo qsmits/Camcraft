@@ -16,22 +16,65 @@ use super::super::layout::{choice_button_enabled, group_open, note};
 pub(crate) const MORE_PATTERNS: &str = "More patterns";
 
 /// The patterns of the Pattern row, in the proposal's order.
-pub(crate) const FIRST: [P; 6] = [P::Parallel, P::Waterline, P::Scallop, P::Pencil, P::Flat, P::Spiral];
+pub(crate) const FIRST: [P; 6] = [
+    P::Parallel,
+    P::Waterline,
+    P::Scallop,
+    P::Pencil,
+    P::Flat,
+    P::Spiral,
+];
 
 /// The other patterns, each with what it is for.
 const MORE: [(P, &str); 12] = [
-    (P::ParallelMulti, "lines along both axes, for ground with ridges in two directions"),
-    (P::Radial, "chords through the centre, for round parts and domes"),
-    (P::Contour, "loops of the model's outline, for shallow ground"),
-    (P::Project, "the outline lifted onto the surface, for rims and edges"),
-    (P::SteepShallow, "lines on shallow ground and rings on the walls, each with its own spacing"),
-    (P::Corner, "the inside corners that this tool can reach, after a finish that left them"),
-    (P::Ramp, "Parallel with sloped links between the lines and ramped ring entries"),
-    (P::MorphSpiral, "one spiral whose turns follow the slope of the ground"),
-    (P::Geodesic, "rings that march over the surface from its open edge"),
-    (P::Blend, "lines on the flat and rings on the slope, overlapping between them"),
-    (P::Morph, "the waterline rings with a guide halfway between each two"),
-    (P::Flow, "lines along the grain of the surface, such as along a blade"),
+    (
+        P::ParallelMulti,
+        "lines along both axes, for ground with ridges in two directions",
+    ),
+    (
+        P::Radial,
+        "chords through the centre, for round parts and domes",
+    ),
+    (
+        P::Contour,
+        "loops of the model's outline, for shallow ground",
+    ),
+    (
+        P::Project,
+        "the outline lifted onto the surface, for rims and edges",
+    ),
+    (
+        P::SteepShallow,
+        "lines on shallow ground and rings on the walls, each with its own spacing",
+    ),
+    (
+        P::Corner,
+        "the inside corners that this tool can reach, after a finish that left them",
+    ),
+    (
+        P::Ramp,
+        "Parallel with sloped links between the lines and ramped ring entries",
+    ),
+    (
+        P::MorphSpiral,
+        "one spiral whose turns follow the slope of the ground",
+    ),
+    (
+        P::Geodesic,
+        "rings that march over the surface from its open edge",
+    ),
+    (
+        P::Blend,
+        "lines on the flat and rings on the slope, overlapping between them",
+    ),
+    (
+        P::Morph,
+        "the waterline rings with a guide halfway between each two",
+    ),
+    (
+        P::Flow,
+        "lines along the grain of the surface, such as along a blade",
+    ),
 ];
 
 /// The place of `p` in `FINISH_PATTERNS`.
@@ -67,7 +110,10 @@ pub(crate) fn fits_chords(p: P) -> bool {
 
 /// The name of `p` on the page.
 pub(crate) fn name(p: P) -> &'static str {
-    FINISH_PATTERNS.get(index(p)).copied().unwrap_or("This pattern")
+    FINISH_PATTERNS
+        .get(index(p))
+        .copied()
+        .unwrap_or("This pattern")
 }
 
 /// The Pattern row with its `help`, and the "More patterns" fold. A pattern that cuts the
@@ -75,9 +121,14 @@ pub(crate) fn name(p: P) -> &'static str {
 pub(super) fn pattern_row(ui: &mut Ui, pattern: &mut P, waterlines: &mut bool, help: &str) {
     let before = *pattern;
     let names = FIRST.map(name);
-    let mut idx = FIRST.iter().position(|p| *p == before).unwrap_or(FIRST.len());
+    let mut idx = FIRST
+        .iter()
+        .position(|p| *p == before)
+        .unwrap_or(FIRST.len());
     let shown = idx;
-    prop_row(ui, "Pattern", |ui| combo_with_missing(ui, "f3_pattern", &mut idx, &names, Some(name(before))));
+    prop_row(ui, "Pattern", |ui| {
+        combo_with_missing(ui, "f3_pattern", &mut idx, &names, Some(name(before)))
+    });
     if idx != shown
         && let Some(p) = FIRST.get(idx)
     {
@@ -105,9 +156,23 @@ mod tests {
     /// Each pattern is offered once: six in the row, twelve in the fold.
     #[test]
     fn each_pattern_is_offered_once() {
-        let mut all: Vec<usize> = FIRST.iter().map(|p| index(*p)).chain(MORE.iter().map(|(p, _)| index(*p))).collect();
+        let mut all: Vec<usize> = FIRST
+            .iter()
+            .map(|p| index(*p))
+            .chain(MORE.iter().map(|(p, _)| index(*p)))
+            .collect();
         all.sort_unstable();
         assert_eq!(all, (0..FINISH_PATTERNS.len()).collect::<Vec<_>>());
-        assert_eq!(FIRST.map(name), ["Parallel", "Waterline", "Scallop", "Pencil", "Flat", "Spiral"]);
+        assert_eq!(
+            FIRST.map(name),
+            [
+                "Parallel",
+                "Waterline",
+                "Scallop",
+                "Pencil",
+                "Flat",
+                "Spiral"
+            ]
+        );
     }
 }

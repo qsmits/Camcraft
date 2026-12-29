@@ -54,8 +54,12 @@ impl DefaultMachineNotice {
     pub(crate) fn message(&self) -> String {
         let name = &self.name;
         match &self.reason {
-            DefaultMachineReason::Refused(reason) => format!("{name} has no machine: {}.", reason.trim_end_matches('.')),
-            DefaultMachineReason::ExistingOperations => format!("{name} already had operations, so the default machine was not set."),
+            DefaultMachineReason::Refused(reason) => {
+                format!("{name} has no machine: {}.", reason.trim_end_matches('.'))
+            }
+            DefaultMachineReason::ExistingOperations => {
+                format!("{name} already had operations, so the default machine was not set.")
+            }
         }
     }
 }
@@ -69,16 +73,23 @@ impl DefaultMachineNotices {
         let _span = crate::frame_cost::span("issues_default_machine_notices");
         self.checked_version = Some(doc_version);
         #[cfg(test)]
-        { self.checks += 1; }
+        {
+            self.checks += 1;
+        }
         let (path, machine) = setup_mount::document_machine(world);
         if !path.is_empty() || machine.is_some() {
             // Every setup without its own machine now inherits this one.
             self.entries.clear();
             return;
         }
-        let names: BTreeMap<_, _> = setup::setups(world).into_iter().map(|(name, entity)| (u64::from(entity), name)).collect();
+        let names: BTreeMap<_, _> = setup::setups(world)
+            .into_iter()
+            .map(|(name, entity)| (u64::from(entity), name))
+            .collect();
         self.entries.retain(|_, notice| {
-            let Some(name) = names.get(&notice.setup) else { return false; };
+            let Some(name) = names.get(&notice.setup) else {
+                return false;
+            };
             if setup::def_of(world, name).is_none_or(|def| def.machine.is_some()) {
                 return false;
             }
@@ -107,11 +118,16 @@ impl ReasonId {
 impl StatusReasons {
     /// Standing reasons by area.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&'static str, &str)> {
-        self.by_area.iter().map(|(&area, reason)| (area, reason.as_str()))
+        self.by_area
+            .iter()
+            .map(|(&area, reason)| (area, reason.as_str()))
     }
 
     /// Check once per document edit or new notice. Keep only reasons that still apply.
-    pub(crate) fn default_machine_notices(&self, state: &State) -> Ref<'_, BTreeMap<u64, DefaultMachineNotice>> {
+    pub(crate) fn default_machine_notices(
+        &self,
+        state: &State,
+    ) -> Ref<'_, BTreeMap<u64, DefaultMachineNotice>> {
         self.default_machine.borrow_mut().refresh(state);
         Ref::map(self.default_machine.borrow(), |notices| &notices.entries)
     }
@@ -126,11 +142,20 @@ impl StatusReasons {
     /// others (MCP server, CLI link, panel setup, panel layout, ribbon,
     /// browser, machine and post files) belong to the window or the user:
     /// a new or opened document does not hide them.
-    const DOCUMENT_AREAS: [&'static str; 8] =
-        ["Open", "Save", "Export", "Drop", "Delete", "Deviate", "Post warning", "STEP import"];
+    const DOCUMENT_AREAS: [&'static str; 8] = [
+        "Open",
+        "Save",
+        "Export",
+        "Drop",
+        "Delete",
+        "Deviate",
+        "Post warning",
+        "STEP import",
+    ];
 
     pub(crate) fn clear_document(&mut self) {
-        self.by_area.retain(|area, _| !Self::DOCUMENT_AREAS.contains(area));
+        self.by_area
+            .retain(|area, _| !Self::DOCUMENT_AREAS.contains(area));
         *self.default_machine.get_mut() = DefaultMachineNotices::default();
         self.post_warning = None;
     }
@@ -153,9 +178,19 @@ impl State {
     }
 
     /// An interactive setup was created without the default machine.
-    pub(crate) fn report_default_machine_notice(&mut self, name: &str, reason: DefaultMachineReason) {
-        let Some(setup) = model::find_by_name(&self.world, name) else { return; };
-        let notice = DefaultMachineNotice { setup: u64::from(setup), name: name.to_owned(), reason };
+    pub(crate) fn report_default_machine_notice(
+        &mut self,
+        name: &str,
+        reason: DefaultMachineReason,
+    ) {
+        let Some(setup) = model::find_by_name(&self.world, name) else {
+            return;
+        };
+        let notice = DefaultMachineNotice {
+            setup: u64::from(setup),
+            name: name.to_owned(),
+            reason,
+        };
         if matches!(&notice.reason, DefaultMachineReason::Refused(_)) {
             diag_warn!("{}", notice.message());
         }
@@ -167,7 +202,9 @@ impl State {
     /// The same area worked: its row goes.
     pub(crate) fn clear_reason(&mut self, area: &str) {
         self.issues_view.reasons.by_area.remove(area);
-        if area == POST_WARNING { self.issues_view.reasons.post_warning = None; }
+        if area == POST_WARNING {
+            self.issues_view.reasons.post_warning = None;
+        }
     }
 
     /// A new or opened document starts without the failures of the old one.
@@ -180,7 +217,12 @@ impl State {
         match id {
             ReasonId::Area(area) => self.clear_reason(area),
             ReasonId::DefaultMachine(event) => {
-                self.issues_view.reasons.default_machine.get_mut().entries.remove(&event);
+                self.issues_view
+                    .reasons
+                    .default_machine
+                    .get_mut()
+                    .entries
+                    .remove(&event);
             }
         }
     }
@@ -191,18 +233,28 @@ impl State {
     /// were not kept are one row of the Issues card; the window gets the
     /// word and the refusals that name their own place.
     pub(crate) fn settings_write_result(&mut self, failed: &[String]) -> Result<(), String> {
-        let (kept, others): (Vec<&String>, Vec<&String>) = failed.iter().partition(|w| w.starts_with("settings not kept"));
+        let (kept, others): (Vec<&String>, Vec<&String>) = failed
+            .iter()
+            .partition(|w| w.starts_with("settings not kept"));
         if kept.is_empty() {
             self.clear_reason("Settings write");
         } else {
-            let why = kept.iter().map(|w| w.as_str()).collect::<Vec<_>>().join("; ");
+            let why = kept
+                .iter()
+                .map(|w| w.as_str())
+                .collect::<Vec<_>>()
+                .join("; ");
             self.fail("Settings write", "settings not kept", why);
         }
         let mut shown: Vec<String> = others.into_iter().cloned().collect();
         if !kept.is_empty() {
             shown.push(word_line("settings not kept"));
         }
-        if shown.is_empty() { Ok(()) } else { Err(shown.join("; ")) }
+        if shown.is_empty() {
+            Ok(())
+        } else {
+            Err(shown.join("; "))
+        }
     }
 }
 
@@ -212,9 +264,14 @@ const POST_WARNING: &str = "Post warning";
 impl State {
     /// Whether a warning still describes the displayed file of this document.
     pub(crate) fn post_warning_current(&self) -> bool {
-        self.issues_view.reasons.post_warning.as_ref().is_some_and(|(stamp, path)| {
-            *stamp == self.post_stamp() && path.as_ref() == self.post_view.as_ref().map(|view| &view.path)
-        })
+        self.issues_view
+            .reasons
+            .post_warning
+            .as_ref()
+            .is_some_and(|(stamp, path)| {
+                *stamp == self.post_stamp()
+                    && path.as_ref() == self.post_view.as_ref().map(|view| &view.path)
+            })
     }
 
     /// Associate the warning with the file just selected by the post.
@@ -242,7 +299,12 @@ impl State {
             self.clear_reason(POST_WARNING);
             self.issues_view.reasons.post_warning = Some(scope);
         }
-        let entry = self.issues_view.reasons.by_area.entry(POST_WARNING).or_default();
+        let entry = self
+            .issues_view
+            .reasons
+            .by_area
+            .entry(POST_WARNING)
+            .or_default();
         if !entry.split("; ").any(|e| e == text) {
             if !entry.is_empty() {
                 entry.push_str("; ");
@@ -258,8 +320,12 @@ impl StatusReasons {
     /// card here, never from the status line.
     pub(crate) fn text(&self) -> String {
         let notices = self.default_machine.borrow();
-        self.by_area.values().cloned().chain(notices.entries.values().map(DefaultMachineNotice::message))
-            .collect::<Vec<_>>().join(" | ")
+        self.by_area
+            .values()
+            .cloned()
+            .chain(notices.entries.values().map(DefaultMachineNotice::message))
+            .collect::<Vec<_>>()
+            .join(" | ")
     }
 
     pub(crate) fn default_machine_notice_stats(&self) -> (usize, usize) {
@@ -273,7 +339,10 @@ impl State {
     /// True when the area has a stored reason that the status line does not
     /// repeat: the line has the state word only.
     pub(crate) fn area_reason_off_bar(&self, area: &str) -> bool {
-        self.issues_view.reasons.get(area).is_some_and(|r| !r.is_empty() && !self.status.contains(r))
+        self.issues_view
+            .reasons
+            .get(area)
+            .is_some_and(|r| !r.is_empty() && !self.status.contains(r))
     }
 
     /// True when `part` is in a stored reason (the Issues row) and the

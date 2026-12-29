@@ -32,7 +32,11 @@ pub fn cutting_radius_at(tool_radius: f64, corner_radius: f64, height: f64) -> f
 /// A blind hole (`None`) uses the flat bottom radius. Rings overlap at
 /// the floor plane, so no unwarned ridge remains between them.
 #[must_use]
-pub fn bore_floor_reach(tool_diameter: f64, corner_radius: f64, through_allowance: Option<f64>) -> f64 {
+pub fn bore_floor_reach(
+    tool_diameter: f64,
+    corner_radius: f64,
+    through_allowance: Option<f64>,
+) -> f64 {
     let r = tool_diameter * 0.5;
     match through_allowance {
         Some(a) => cutting_radius_at(r, corner_radius, a),
@@ -45,7 +49,13 @@ pub fn bore_floor_reach(tool_diameter: f64, corner_radius: f64, through_allowanc
 /// (`rc - reach`, `rc = R - r - leave`): `rc - 2 reach`. Positive is
 /// material no pass touches.
 #[must_use]
-pub fn bore_core_gap(hole_radius: f64, tool_diameter: f64, corner_radius: f64, leave: f64, through_allowance: Option<f64>) -> f64 {
+pub fn bore_core_gap(
+    hole_radius: f64,
+    tool_diameter: f64,
+    corner_radius: f64,
+    leave: f64,
+    through_allowance: Option<f64>,
+) -> f64 {
     let rc = hole_radius - (tool_diameter * 0.5 + leave);
     rc - 2.0 * bore_floor_reach(tool_diameter, corner_radius, through_allowance)
 }
@@ -63,7 +73,13 @@ pub(super) fn bore_step(tool_diameter: f64, corner_radius: f64, through: Option<
 /// Keep the old single ring when its floor band meets the centre disc.
 /// Otherwise walk outward at bounded stepover, ending exactly on the wall.
 /// None names an unresolvable floor band or an excessive ring count.
-pub(super) fn bore_ring_count(hole_radius: f64, tool_diameter: f64, corner_radius: f64, leave: f64, through: Option<f64>) -> Option<usize> {
+pub(super) fn bore_ring_count(
+    hole_radius: f64,
+    tool_diameter: f64,
+    corner_radius: f64,
+    leave: f64,
+    through: Option<f64>,
+) -> Option<usize> {
     let rc = hole_radius - (tool_diameter * 0.5 + leave);
     let step = bore_step(tool_diameter, corner_radius, through);
     if !rc.is_finite() || rc <= 0.0 || !step.is_finite() || step <= CORE_TOL {
@@ -81,14 +97,32 @@ pub(super) fn bore_ring_count(hole_radius: f64, tool_diameter: f64, corner_radiu
 
 /// The generator and Detect holes share the bounded floor-coverage verdict.
 #[must_use]
-pub fn bore_leaves_core(hole_radius: f64, tool_diameter: f64, corner_radius: f64, leave: f64, through_allowance: Option<f64>) -> bool {
-    bore_ring_count(hole_radius, tool_diameter, corner_radius, leave, through_allowance).is_none()
+pub fn bore_leaves_core(
+    hole_radius: f64,
+    tool_diameter: f64,
+    corner_radius: f64,
+    leave: f64,
+    through_allowance: Option<f64>,
+) -> bool {
+    bore_ring_count(
+        hole_radius,
+        tool_diameter,
+        corner_radius,
+        leave,
+        through_allowance,
+    )
+    .is_none()
 }
 
 /// Largest hole allowed by the bounded radial plan. A zero floor band
 /// cannot clear a flat floor at any width and reports no capacity.
 #[must_use]
-pub fn max_bore_diameter(tool_diameter: f64, corner_radius: f64, stock_to_leave: f64, through_allowance: Option<f64>) -> f64 {
+pub fn max_bore_diameter(
+    tool_diameter: f64,
+    corner_radius: f64,
+    stock_to_leave: f64,
+    through_allowance: Option<f64>,
+) -> f64 {
     let step = bore_step(tool_diameter, corner_radius, through_allowance);
     if !step.is_finite() || step <= CORE_TOL {
         return 0.0;

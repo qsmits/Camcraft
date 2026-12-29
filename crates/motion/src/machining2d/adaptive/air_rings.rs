@@ -71,9 +71,16 @@ pub(crate) struct AirPlan {
 /// outside `stock`, the tool centre kept in `center`. `None`: the piece
 /// has no air side, or its first front is not one closed loop in
 /// `center` (the caller keeps the growth spiral).
-pub(crate) fn plan_from_air(mat: &Region, stock: &Region, center: &Region, s: &AdaptiveSpec) -> Result<Option<AirPlan>, GenError> {
+pub(crate) fn plan_from_air(
+    mat: &Region,
+    stock: &Region,
+    center: &Region,
+    s: &AdaptiveSpec,
+) -> Result<Option<AirPlan>, GenError> {
     if !(s.r > 0.0 && s.load > 0.0 && s.load < 1.0 && s.tol > -0.5) {
-        return Err(GenError::Invalid("air-side plan needs positive radius and load".into()));
+        return Err(GenError::Invalid(
+            "air-side plan needs positive radius and load".into(),
+        ));
     }
     let r = s.r;
     if mat.is_empty() || center.difference(stock)?.area() <= r * r * 1e-3 {
@@ -157,24 +164,59 @@ pub(crate) fn plan_from_air(mat: &Region, stock: &Region, center: &Region, s: &A
             // it, then down onto the run (`air_chain::onto`).
             let prev = tail.and_then(|t| passes.last().and_then(|l| l.get(t..)));
             let n0 = normal(&run, 0, s.climb);
-            let on = prev.and_then(|p| super::air_chain::onto(p, run[0], n0, LEAD_START_W as f64 * w).map(|j| (p, j)));
+            let on = prev.and_then(|p| {
+                super::air_chain::onto(p, run[0], n0, LEAD_START_W as f64 * w).map(|j| (p, j))
+            });
             let (pass, mut planned) = match on {
                 Some((p, j)) => {
                     let g = (p[j].x - run[0].x) * n0.x + (p[j].y - run[0].y) * n0.y;
-                    let back: Vec<Point2> = p.get(j + 1..p.len() - 1).map(|b| b.iter().rev().copied().collect()).unwrap_or_default();
-                    (leads(&ras, &run, w, center, s.climb, (r, rim, bound), Some((p[j], g))), Some(back))
+                    let back: Vec<Point2> = p
+                        .get(j + 1..p.len() - 1)
+                        .map(|b| b.iter().rev().copied().collect())
+                        .unwrap_or_default();
+                    (
+                        leads(
+                            &ras,
+                            &run,
+                            w,
+                            center,
+                            s.climb,
+                            (r, rim, bound),
+                            Some((p[j], g)),
+                        ),
+                        Some(back),
+                    )
                 }
-                None => (leads(&ras, &run, w, center, s.climb, (r, rim, bound), None), None),
+                None => (
+                    leads(&ras, &run, w, center, s.climb, (r, rim, bound), None),
+                    None,
+                ),
             };
             let start = pass.first().copied();
             let pieces = kept.split(&pass);
             open += usize::from(!pieces.is_empty());
             for (pi, pass) in pieces.into_iter().enumerate() {
                 let prev = tail.and_then(|t| passes.last().and_then(|l| l.get(t..)));
-                let joint = planned.take().filter(|_| pi == 0 && start == pass.first().copied());
-                let joint = joint.or_else(|| prev.and_then(|p| super::air_chain::link(&ras, &kept, center, p, pass[0], (r, rim, bound - LEAD_MARGIN_DEG))));
+                let joint = planned
+                    .take()
+                    .filter(|_| pi == 0 && start == pass.first().copied());
+                let joint = joint.or_else(|| {
+                    prev.and_then(|p| {
+                        super::air_chain::link(
+                            &ras,
+                            &kept,
+                            center,
+                            p,
+                            pass[0],
+                            (r, rim, bound - LEAD_MARGIN_DEG),
+                        )
+                    })
+                });
                 if let Some(joint) = &joint {
-                    note(&mut worst, ras.walk(&[&joint[..], &pass[..1]].concat(), read.0, read.1, read.2));
+                    note(
+                        &mut worst,
+                        ras.walk(&[&joint[..], &pass[..1]].concat(), read.0, read.1, read.2),
+                    );
                     kept.add(joint);
                 }
                 // Where a piece starts the tool stands in the stock it
@@ -183,7 +225,13 @@ pub(crate) fn plan_from_air(mat: &Region, stock: &Region, center: &Region, s: &A
                 if sunk > 0.0 {
                     note(&mut ends, (deg_at_rim(sunk / d, d, rim), pass[0]));
                 }
-                walk_ends(&mut ras, &pass, read, END_PER_R * r, (&mut worst, &mut ends));
+                walk_ends(
+                    &mut ras,
+                    &pass,
+                    read,
+                    END_PER_R * r,
+                    (&mut worst, &mut ends),
+                );
                 kept.add(&pass);
                 match (joint, passes.last_mut()) {
                     (Some(joint), Some(last)) => {
@@ -210,15 +258,26 @@ pub(crate) fn plan_from_air(mat: &Region, stock: &Region, center: &Region, s: &A
     // cusps the fronts leave where they meet the part wall), first held
     // off it by whole load widths, outermost first, then on it.
     for j in (0..=WALL_LAPS).rev() {
-        let lap = if j == 0 { center.clone() } else { center.offset(-(j as f64) * WALL_LAP_SHARE * w)? };
+        let lap = if j == 0 {
+            center.clone()
+        } else {
+            center.offset(-(j as f64) * WALL_LAP_SHARE * w)?
+        };
         for l in lap.loops() {
             // A centre loop has the part on its right: climb as it is.
             let ring = climb_ring(l.points(), seg, !s.climb);
             let bites: Vec<bool> = ring.iter().map(|&p| !ras.disc_clear(p, r)).collect();
-            for whole in super::air_chain::split_runs(&ring, &super::air_chain::grow_marks(&bites)) {
+            for whole in super::air_chain::split_runs(&ring, &super::air_chain::grow_marks(&bites))
+            {
                 for run in kept.split(&whole) {
                     let mut wall_ends = (0.0, s.start);
-                    walk_ends(&mut ras, &run, read, END_PER_R * r, (&mut worst, &mut wall_ends));
+                    walk_ends(
+                        &mut ras,
+                        &run,
+                        read,
+                        END_PER_R * r,
+                        (&mut worst, &mut wall_ends),
+                    );
                     kept.add(&run);
                     passes.push(run);
                 }
@@ -231,11 +290,16 @@ pub(crate) fn plan_from_air(mat: &Region, stock: &Region, center: &Region, s: &A
     let joined = super::air_links::air_joins(&ras0, &passes, center, (r, rim, read.2, bite));
     note(&mut worst, joined.worst);
     let (passes, joins) = (joined.passes, joined.joins);
-    let mut plan = AdaptivePlan { rest: ras.standing() as f64 * ras.h * ras.h, ..AdaptivePlan::default() };
+    let mut plan = AdaptivePlan {
+        rest: ras.standing() as f64 * ras.h * ras.h,
+        ..AdaptivePlan::default()
+    };
     plan.travel = lift::travel(&ras0, &passes, &joins, (r, rim, read.2, bite));
     (plan.passes, plan.joins) = (passes, joins);
     let (wl, el) = (load_at_rim(worst.0, d, rim), load_at_rim(ends.0, d, rim));
-    plan.notes.push(format!("adaptive: stock ring cut from the air in {closed} spiral and {open} open fronts"));
+    plan.notes.push(format!(
+        "adaptive: stock ring cut from the air in {closed} spiral and {open} open fronts"
+    ));
     // The run-start plunge readings are kept in `ends` only: the bound
     // holds for the higher of the two.
     let top = if ends.0 > worst.0 { ends } else { worst };
@@ -252,7 +316,14 @@ pub(crate) fn plan_from_air(mat: &Region, stock: &Region, center: &Region, s: &A
         ));
     }
     let slack_deg = bound - top.0;
-    Ok(Some(AirPlan { plan, worst: (wl, worst.1), ends: (el, ends.1), fronts: (closed, open), slack_deg, over }))
+    Ok(Some(AirPlan {
+        plan,
+        worst: (wl, worst.1),
+        ends: (el, ends.1),
+        fronts: (closed, open),
+        slack_deg,
+        over,
+    }))
 }
 
 fn note(worst: &mut (f64, Point2), w: (f64, Point2)) {
@@ -263,18 +334,28 @@ fn note(worst: &mut (f64, Point2), w: (f64, Point2)) {
 
 /// Walk `pass` on the stock, its first and last `span` mm read apart as
 /// the run ends.
-fn walk_ends(ras: &mut Raster, pass: &[Point2], read: (f64, f64, f64), span: f64, (worst, ends): (&mut (f64, Point2), &mut (f64, Point2))) {
+fn walk_ends(
+    ras: &mut Raster,
+    pass: &[Point2],
+    read: (f64, f64, f64),
+    span: f64,
+    (worst, ends): (&mut (f64, Point2), &mut (f64, Point2)),
+) {
     let total = len(pass);
     let (mut acc, mut cut) = (0.0, vec![0usize]);
     for i in 1..pass.len() {
         acc += dist(pass[i - 1], pass[i]);
-        if (cut.len() == 1 && acc >= span.min(0.5 * total)) || (cut.len() == 2 && acc >= total - span.min(0.5 * total)) {
+        if (cut.len() == 1 && acc >= span.min(0.5 * total))
+            || (cut.len() == 2 && acc >= total - span.min(0.5 * total))
+        {
             cut.push(i);
         }
     }
     cut.push(pass.len() - 1);
     for (j, win) in cut.windows(2).enumerate() {
-        let Some(part) = pass.get(win[0]..=win[1]) else { continue };
+        let Some(part) = pass.get(win[0]..=win[1]) else {
+            continue;
+        };
         let wk = ras.walk(part, read.0, read.1, read.2);
         note(worst, wk);
         if j == 0 || j + 2 == cut.len() {
@@ -300,12 +381,18 @@ fn normal(pts: &[Point2], i: usize, climb: bool) -> Point2 {
     let b = pts[(i + 1).min(pts.len() - 1)];
     let (tx, ty) = (b.x - a.x, b.y - a.y);
     let l = tx.hypot(ty).max(1e-12);
-    if climb { Point2::new(-ty / l, tx / l) } else { Point2::new(ty / l, -tx / l) }
+    if climb {
+        Point2::new(-ty / l, tx / l)
+    } else {
+        Point2::new(ty / l, -tx / l)
+    }
 }
 
 fn nearest(ring: &[Point2], p: Point2) -> usize {
     let n = ring.len().saturating_sub(1).max(1);
-    (0..n).min_by(|&i, &j| dist(ring[i], p).total_cmp(&dist(ring[j], p))).unwrap_or(0)
+    (0..n)
+        .min_by(|&i, &j| dist(ring[i], p).total_cmp(&dist(ring[j], p)))
+        .unwrap_or(0)
 }
 
 /// One revolution of `ring` from the point nearest `from`, each point
@@ -335,7 +422,15 @@ fn ramp_onto(ring: &[Point2], from: Point2, gap: f64, climb: bool) -> Vec<Point2
 /// contact angle read on the stock allows (`bound`, degrees): an oblique
 /// entry reads its slope on top of the wall it meets (the engagement arc
 /// of peripheral milling, first principles; measured, not assumed).
-fn leads(ras: &Raster, run: &[Point2], w: f64, center: &Region, climb: bool, (r, rim, bound): (f64, f64, f64), from: Option<(Point2, f64)>) -> Vec<Point2> {
+fn leads(
+    ras: &Raster,
+    run: &[Point2],
+    w: f64,
+    center: &Region,
+    climb: bool,
+    (r, rim, bound): (f64, f64, f64),
+    from: Option<(Point2, f64)>,
+) -> Vec<Point2> {
     let off = |i: usize, g: f64| {
         let n = normal(run, i, climb);
         let q = Point2::new(run[i].x + n.x * g, run[i].y + n.y * g);
@@ -367,7 +462,10 @@ fn leads(ras: &Raster, run: &[Point2], w: f64, center: &Region, climb: bool, (r,
             let Some(q) = q else { continue };
             let deg = stock.peek(&[prev, q], rim, 0.1 * r);
             let fits = deg <= bound - LEAD_MARGIN_DEG;
-            if best.is_none_or(|(bd, bg, _)| (fits && (gj < bg || bd > bound - LEAD_MARGIN_DEG)) || (!fits && bd > bound - LEAD_MARGIN_DEG && deg < bd)) {
+            if best.is_none_or(|(bd, bg, _)| {
+                (fits && (gj < bg || bd > bound - LEAD_MARGIN_DEG))
+                    || (!fits && bd > bound - LEAD_MARGIN_DEG && deg < bd)
+            }) {
                 best = Some((deg, gj, q));
             }
         }
@@ -389,7 +487,11 @@ fn leads(ras: &Raster, run: &[Point2], w: f64, center: &Region, climb: bool, (r,
             acc += dist(run[j - 1], run[j]);
         }
         let rest = total - acc;
-        let gj = if rest < out_len { w * (1.0 - rest / out_len) } else { 0.0 };
+        let gj = if rest < out_len {
+            w * (1.0 - rest / out_len)
+        } else {
+            0.0
+        };
         pass.push(off(j, gj).unwrap_or(run[j]));
     }
     pass

@@ -26,7 +26,9 @@ const METRIC_MCH: &str = "assets/machines/3axis-vmc.mch";
 const GOLDENS: [&str; 3] = ["face_square_40x40", "contour_disc_hole", "drill_peck"];
 
 fn read(rel: &str) -> String {
-    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -43,7 +45,10 @@ fn post(mch: &str, golden: &str, end: Option<EndUnits>) -> String {
     let cps = read("assets/posts/tormach.cps");
     // #1357: a real program (tool, spindle, cycle feed) - the bare
     // stream is refused by name now.
-    let stream = common::legacy_program::as_program(golden, &read(&format!("crates/app/tests/golden/{golden}.cl")));
+    let stream = common::legacy_program::as_program(
+        golden,
+        &read(&format!("crates/app/tests/golden/{golden}.cl")),
+    );
     let m = machine_for(mch);
     // #902: the program's unit is the document's - the inch machine's
     // runs here stand for an inch document, as before #902 they posted.
@@ -54,17 +59,26 @@ fn post(mch: &str, golden: &str, end: Option<EndUnits>) -> String {
         o
     };
     let out = match end {
-        None if mch == INCH_MCH => engine::run_with(&cps, &m, &stream, &unit(serde_json::json!({}))),
+        None if mch == INCH_MCH => {
+            engine::run_with(&cps, &m, &stream, &unit(serde_json::json!({})))
+        }
         None => engine::run(&cps, &m, &stream),
         Some(e) => engine::run_with(
             &cps,
             &m,
             &stream,
-            &unit(posting::options_value(PostOptions { end_units: e, ..PostOptions::default() })),
+            &unit(posting::options_value(PostOptions {
+                end_units: e,
+                ..PostOptions::default()
+            })),
         ),
     }
     .unwrap_or_else(|e| panic!("{golden}: {e}"));
-    assert!(out.warnings.is_empty(), "{golden} on {mch}: {:?}", out.warnings);
+    assert!(
+        out.warnings.is_empty(),
+        "{golden} on {mch}: {:?}",
+        out.warnings
+    );
     out.program
 }
 
@@ -77,9 +91,15 @@ fn tail(nc: &str, n: usize) -> Vec<&str> {
 fn the_default_option_writes_no_end_units_key() {
     let v = posting::options_value(PostOptions::default());
     assert!(v.get("EndUnits").is_none(), "{v}");
-    let v = posting::options_value(PostOptions { end_units: EndUnits::Inch, ..PostOptions::default() });
+    let v = posting::options_value(PostOptions {
+        end_units: EndUnits::Inch,
+        ..PostOptions::default()
+    });
     assert_eq!(v["EndUnits"], "inch");
-    let v = posting::options_value(PostOptions { end_units: EndUnits::Millimeters, ..PostOptions::default() });
+    let v = posting::options_value(PostOptions {
+        end_units: EndUnits::Millimeters,
+        ..PostOptions::default()
+    });
     assert_eq!(v["EndUnits"], "mm");
 }
 
@@ -87,7 +107,11 @@ fn the_default_option_writes_no_end_units_key() {
 fn left_at_the_default_the_program_is_byte_identical() {
     for mch in [INCH_MCH, METRIC_MCH] {
         for g in GOLDENS {
-            assert_eq!(post(mch, g, None), post(mch, g, Some(EndUnits::Leave)), "{g} on {mch}");
+            assert_eq!(
+                post(mch, g, None),
+                post(mch, g, Some(EndUnits::Leave)),
+                "{g} on {mch}"
+            );
         }
     }
 }
@@ -116,8 +140,16 @@ fn an_inch_program_for_a_mm_control_ends_g21_right_before_m30() {
 #[test]
 fn matching_units_add_nothing() {
     for g in GOLDENS {
-        assert_eq!(post(INCH_MCH, g, Some(EndUnits::Inch)), post(INCH_MCH, g, None), "{g}: inch on inch");
-        assert_eq!(post(METRIC_MCH, g, Some(EndUnits::Millimeters)), post(METRIC_MCH, g, None), "{g}: mm on mm");
+        assert_eq!(
+            post(INCH_MCH, g, Some(EndUnits::Inch)),
+            post(INCH_MCH, g, None),
+            "{g}: inch on inch"
+        );
+        assert_eq!(
+            post(METRIC_MCH, g, Some(EndUnits::Millimeters)),
+            post(METRIC_MCH, g, None),
+            "{g}: mm on mm"
+        );
     }
 }
 
@@ -126,25 +158,52 @@ fn the_end_units_choice_undoes_and_redoes() {
     let world = new_world();
     let mut history = History::default();
     assert_eq!(posting::post_options(&world).end_units, EndUnits::Leave);
-    let inch = PostOptions { end_units: EndUnits::Inch, ..PostOptions::default() };
-    history.execute(&world, SetPostOptions::new(&world, inch).expect("choose inch"));
+    let inch = PostOptions {
+        end_units: EndUnits::Inch,
+        ..PostOptions::default()
+    };
+    history.execute(
+        &world,
+        SetPostOptions::new(&world, inch).expect("choose inch"),
+    );
     assert_eq!(posting::post_options(&world).end_units, EndUnits::Inch);
-    assert!(SetPostOptions::new(&world, inch).is_err(), "the same choice again is no step");
+    assert!(
+        SetPostOptions::new(&world, inch).is_err(),
+        "the same choice again is no step"
+    );
     history.undo(&world);
-    assert_eq!(posting::post_options(&world).end_units, EndUnits::Leave, "undo restores leaving it");
+    assert_eq!(
+        posting::post_options(&world).end_units,
+        EndUnits::Leave,
+        "undo restores leaving it"
+    );
     history.redo(&world);
-    assert_eq!(posting::post_options(&world).end_units, EndUnits::Inch, "redo reapplies it");
+    assert_eq!(
+        posting::post_options(&world).end_units,
+        EndUnits::Inch,
+        "redo reapplies it"
+    );
 }
 
 #[test]
 fn the_end_units_choice_round_trips_and_old_files_leave_it() {
     let dir = std::env::temp_dir();
-    for (end, word) in [(EndUnits::Inch, "\"end_units\": \"inch\""), (EndUnits::Millimeters, "\"end_units\": \"mm\"")] {
+    for (end, word) in [
+        (EndUnits::Inch, "\"end_units\": \"inch\""),
+        (EndUnits::Millimeters, "\"end_units\": \"mm\""),
+    ] {
         let world = new_world();
         let mut history = History::default();
-        let next = PostOptions { end_units: end, ..PostOptions::default() };
+        let next = PostOptions {
+            end_units: end,
+            ..PostOptions::default()
+        };
         history.execute(&world, SetPostOptions::new(&world, next).expect("choose"));
-        let path = dir.join(format!("camcraft-end-units-{}-{}.json", std::process::id(), end as u8));
+        let path = dir.join(format!(
+            "camcraft-end-units-{}-{}.json",
+            std::process::id(),
+            end as u8
+        ));
         camcraft_app::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("written");
         assert!(text.contains(word), "{text}");
@@ -160,35 +219,55 @@ fn the_end_units_choice_round_trips_and_old_files_leave_it() {
     }
     // The default writes no key, and a file without one leaves the unit.
     let world = new_world();
-    let path = dir.join(format!("camcraft-end-units-{}-default.json", std::process::id()));
+    let path = dir.join(format!(
+        "camcraft-end-units-{}-default.json",
+        std::process::id()
+    ));
     camcraft_app::project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("written");
     let _ = std::fs::remove_file(&path);
-    assert!(!text.contains("end_units") && !text.contains("post_options"), "{text}");
+    assert!(
+        !text.contains("end_units") && !text.contains("post_options"),
+        "{text}"
+    );
 }
 
 #[test]
 fn every_builtin_handles_or_refuses_end_units_by_name() {
     use camcraft_app::post::PostError;
     use camcraft_app::schema::PostRef;
-    let ask = posting::options_value(PostOptions { end_units: EndUnits::Inch, ..PostOptions::default() });
+    let ask = posting::options_value(PostOptions {
+        end_units: EndUnits::Inch,
+        ..PostOptions::default()
+    });
     for (name, cps) in camcraft_app::posting::shipped_posts().expect("the shipped posts read") {
-        let declares = cps.lines().any(|l| l.trim_start().starts_with("endUnits ="));
-        let words = posting::end_units_words(&PostRef::Named((*name).to_owned())).expect("reads manifest");
+        let declares = cps
+            .lines()
+            .any(|l| l.trim_start().starts_with("endUnits ="));
+        let words =
+            posting::end_units_words(&PostRef::Named((*name).to_owned())).expect("reads manifest");
         match engine::run_with(cps, &serde_json::Value::Null, "", &ask) {
             Err(PostError::Refused(why)) if !declares => {
                 assert!(words.is_none(), "{name}");
                 assert!(why.contains("endUnits"), "{name}: {why}");
             }
-            Err(PostError::Refused(why)) => panic!("{name} declares endUnits but refused empty stream: {why}"),
+            Err(PostError::Refused(why)) => {
+                panic!("{name} declares endUnits but refused empty stream: {why}")
+            }
             _ if declares => {
                 if cps.contains("endUnits = \"note\"") {
                     assert!(words.is_none(), "{name} note post must not advertise words");
                 } else {
-                    assert!(words.is_some(), "{name} switching post must advertise words");
+                    assert!(
+                        words.is_some(),
+                        "{name} switching post must advertise words"
+                    );
                 }
             }
-            other => panic!("{name} states no endUnits yet was not refused: {:?}", other.map(|o| o.program)),
+            other => panic!(
+                "{name} states no endUnits yet was not refused: {:?}",
+                other.map(|o| o.program)
+            ),
         }
     }
 }

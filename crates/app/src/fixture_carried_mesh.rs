@@ -17,7 +17,9 @@
 //! No vendor material consulted.
 
 use crate::fixture::FixtureBox;
-use crate::fixture_carried::{CARRIED_CONTACT_TOL, box_depth, cell_span, footprint, material, overlap, scan};
+use crate::fixture_carried::{
+    CARRIED_CONTACT_TOL, box_depth, cell_span, footprint, material, overlap, scan,
+};
 use crate::stock_sim::{Body, SCAN_WORK_BUDGET, ScanWork, boundary_mesh_penetration_within};
 use camcraft_sim::fixture_mesh::{FixtureMesh, PrismReading};
 
@@ -34,17 +36,32 @@ pub const MESH_VISIT_BUDGET: u64 = 50_000_000;
 /// the facet visits left ([`MESH_VISIT_BUDGET`] for one fixture), shared
 /// by both; whatever it leaves unread keeps the box's depth.
 #[must_use]
-pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
+pub fn mesh_penetration(
+    body: &Body,
+    b: &FixtureBox,
+    mesh: &FixtureMesh,
+    budget: &mut u64,
+) -> Option<f64> {
     let mut work = ScanWork::new(SCAN_WORK_BUDGET);
     let found = mesh_penetration_within(body, b, mesh, budget, &mut work);
     // A spent scan is no verdict: the box's depth stands (never "clear").
-    if work.spent() { Some(found.unwrap_or(0.0).max((b.max.z - b.min.z).abs())) } else { found }
+    if work.spent() {
+        Some(found.unwrap_or(0.0).max((b.max.z - b.min.z).abs()))
+    } else {
+        found
+    }
 }
 
 /// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no
 /// verdict. Every line keeps [`CARRIED_CONTACT_TOL`]: a fixture's known
 /// mesh error (#8432) never widens the sideways allowance.
-pub(crate) fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
+pub(crate) fn mesh_penetration_within(
+    body: &Body,
+    b: &FixtureBox,
+    mesh: &FixtureMesh,
+    budget: &mut u64,
+    work: &mut ScanWork,
+) -> Option<f64> {
     let worst = on_columns(body, b, mesh, budget);
     let between = between_columns(body, b, mesh, budget, worst);
     let coarse = match (worst, between) {
@@ -73,8 +90,11 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64)
         let stock = material(body, k);
         let mut depth = f64::INFINITY;
         for (dx, dy) in [(0.0, 0.0), (t, 0.0), (-t, 0.0), (0.0, t), (0.0, -t)] {
-            let d = mesh.steel_on_line(c.x + dx, c.y + dy, budget)
-                .map_or(boxed, |s| stock.iter().map(|&(lo, hi)| overlap(&s, lo, hi)).sum());
+            let d = mesh
+                .steel_on_line(c.x + dx, c.y + dy, budget)
+                .map_or(boxed, |s| {
+                    stock.iter().map(|&(lo, hi)| overlap(&s, lo, hi)).sum()
+                });
             depth = depth.min(d);
             if depth <= t {
                 return None; // one line clear within the tolerance: contact
@@ -92,7 +112,13 @@ fn on_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64)
 /// the pitch slips between the column lines. An unread rectangle keeps
 /// the box's depth over that shared material. `worst` is the depth
 /// already found; a rectangle that cannot beat it is not read.
-fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, mut worst: Option<f64>) -> Option<f64> {
+fn between_columns(
+    body: &Body,
+    b: &FixtureBox,
+    mesh: &FixtureMesh,
+    budget: &mut u64,
+    mut worst: Option<f64>,
+) -> Option<f64> {
     let t = CARRIED_CONTACT_TOL;
     let dex = &body.dex;
     let (bx0, bx1, by0, by1) = footprint(b)?;
@@ -101,11 +127,18 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut
     let (iy0, iy1) = cell_span(by0, by1, dex.y0, dex.cell, dex.ny);
     for iy in iy0..iy1.min(dex.ny.saturating_sub(1)) {
         for ix in ix0..ix1.min(dex.nx.saturating_sub(1)) {
-            let ks = [ix + iy * dex.nx, ix + 1 + iy * dex.nx, ix + (iy + 1) * dex.nx, ix + 1 + (iy + 1) * dex.nx];
+            let ks = [
+                ix + iy * dex.nx,
+                ix + 1 + iy * dex.nx,
+                ix + (iy + 1) * dex.nx,
+                ix + 1 + (iy + 1) * dex.nx,
+            ];
             if ks.iter().any(|&k| body.empty_at(k)) {
                 continue; // a boundary of the material: judged on its columns
             }
-            let shared = ks.iter().skip(1).fold(material(body, ks[0]), |s, &k| shared_spans(&s, &material(body, k)));
+            let shared = ks.iter().skip(1).fold(material(body, ks[0]), |s, &k| {
+                shared_spans(&s, &material(body, k))
+            });
             for (lo, hi) in shared {
                 let reach = hi.min(bz1) - lo.max(bz0);
                 if !(reach.is_finite() && reach > t) || worst.is_some_and(|w| reach <= w) {
@@ -122,7 +155,11 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut
                 if !slim && (x0.max(bx0) > x1.min(bx1) || y0.max(by0) > y1.min(by1)) {
                     continue; // the rectangle is off the footprint: no steel
                 }
-                let reading = if slim { PrismReading::Unread } else { mesh.steel_in_prism((x0, x1), (y0, y1), (lo, hi), t, budget) };
+                let reading = if slim {
+                    PrismReading::Unread
+                } else {
+                    mesh.steel_in_prism((x0, x1), (y0, y1), (lo, hi), t, budget)
+                };
                 let d = match reading {
                     PrismReading::Clear => continue,
                     PrismReading::Steel(d) => d.min(reach).max(f64::MIN_POSITIVE),
@@ -136,8 +173,12 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut
 }
 
 fn shared_spans(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    a.iter().flat_map(|&(lo, hi)| b.iter().filter_map(move |&(l, h)| {
-        let span = (lo.max(l), hi.min(h));
-        (span.0 < span.1).then_some(span)
-    })).collect()
+    a.iter()
+        .flat_map(|&(lo, hi)| {
+            b.iter().filter_map(move |&(l, h)| {
+                let span = (lo.max(l), hi.min(h));
+                (span.0 < span.1).then_some(span)
+            })
+        })
+        .collect()
 }

@@ -29,7 +29,17 @@ fn group() -> DeepPeck {
 }
 
 fn cycle(deep: Option<DeepPeck>) -> Cycle {
-    Cycle { kind: CycleKind::Deep, xy: Point2::new(0.0, 0.0), r_z: 0.0, bottom_z: -10.0, entry_z: 0.0, peck: 5.0, dwell: 0.0, first_move: 0, deep }
+    Cycle {
+        kind: CycleKind::Deep,
+        xy: Point2::new(0.0, 0.0),
+        r_z: 0.0,
+        bottom_z: -10.0,
+        entry_z: 0.0,
+        peck: 5.0,
+        dwell: 0.0,
+        first_move: 0,
+        deep,
+    }
 }
 
 #[test]
@@ -42,7 +52,10 @@ fn the_feed_travel_of_a_chain_with_the_group_is_counted_whole() {
         mv(MoveKind::Plunge, -4.0, -10.0, Some(100.0)),
     ];
     let (cut, rapid, secs, _) = tally(&moves, &[cycle(Some(group()))]);
-    assert!((cut - 11.0).abs() < 1e-9, "the fed advance stop is feed: {cut}");
+    assert!(
+        (cut - 11.0).abs() < 1e-9,
+        "the fed advance stop is feed: {cut}"
+    );
     assert!((rapid - 9.0).abs() < 1e-9, "{rapid}");
     assert!((secs - 6.6).abs() < 1e-9, "11 mm at 100 mm/min: {secs}");
 }

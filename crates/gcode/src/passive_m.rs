@@ -32,7 +32,9 @@ pub fn check_passive_m(options: &ParseOptions) -> Result<(), GcodeError> {
         let message = if let Some((_, what)) = READ_M_CODES.iter().find(|(c, _)| *c == code) {
             format!("M{code} ({what}) is read by the parser; it cannot be passive")
         } else if SUBPROGRAM_M_CODES.contains(&code) {
-            format!("M{code} is a subprogram code; the parser does not run subprograms, so it cannot be passive")
+            format!(
+                "M{code} is a subprogram code; the parser does not run subprograms, so it cannot be passive"
+            )
         } else {
             continue;
         };

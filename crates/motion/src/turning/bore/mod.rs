@@ -86,7 +86,10 @@ pub struct BoreParams {
 /// max(0, (shank_d - head_d)/2)].
 pub fn bar_spans(head_d: f64, shank_d: f64) -> [(f64, f64); 2] {
     let (h, s) = (head_d.max(0.0), shank_d.max(0.0));
-    [(-h, 0.0), (-(s.max((h + s) * 0.5)), ((s - h) * 0.5).max(0.0))]
+    [
+        (-h, 0.0),
+        (-(s.max((h + s) * 0.5)), ((s - h) * 0.5).max(0.0)),
+    ]
 }
 
 /// The nose radius that centres the whole bar (head, shank and the nose
@@ -121,9 +124,17 @@ pub fn bore_way(facets: &[Triangle], p: &BoreParams, way: CutWay) -> Result<Tool
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to bore".into()));
     }
-    if ![p.clearance_z, p.top_z, p.bottom_z, p.nose_radius, p.tolerance, p.head_d, p.shank_d]
-        .iter()
-        .all(|v| v.is_finite())
+    if ![
+        p.clearance_z,
+        p.top_z,
+        p.bottom_z,
+        p.nose_radius,
+        p.tolerance,
+        p.head_d,
+        p.shank_d,
+    ]
+    .iter()
+    .all(|v| v.is_finite())
     {
         return Err(GenError::Invalid(
             "boring was asked with a number that is not one".into(),
@@ -205,12 +216,16 @@ pub fn bore_way(facets: &[Triangle], p: &BoreParams, way: CutWay) -> Result<Tool
     // - never past the ride's own first radius.
     let centred = centred_nose(p.head_d, p.shank_d, p.nose_radius);
     let (Some(lo), Some(hi)) = (cl.first().copied(), cl.last().copied()) else {
-        return Err(GenError::Empty("nothing to bore - the wall gave no ride".into()));
+        return Err(GenError::Empty(
+            "nothing to bore - the wall gave no ride".into(),
+        ));
     };
     let r_lo = centred.min(lo.1.max(0.0));
     let r_hi = centred.min(hi.1.max(0.0));
     let s_home = f.station_of(p.clearance_z);
-    let ride = |b: &mut PathBuilder, q: &(f64, f64)| b.push(MoveKind::Feed, f.point(q.1, q.0), Some(p.feed));
+    let ride = |b: &mut PathBuilder, q: &(f64, f64)| {
+        b.push(MoveKind::Feed, f.point(q.1, q.0), Some(p.feed))
+    };
     let b = match way {
         CutWay::AwayFromChuck => {
             let mut b = PathBuilder::new(f.point(r_lo, s_home));
@@ -225,7 +240,10 @@ pub fn bore_way(facets: &[Triangle], p: &BoreParams, way: CutWay) -> Result<Tool
             let mut b = PathBuilder::new(f.point(r_hi, s_home));
             b.push(MoveKind::Rapid, f.point(r_hi, hi.0), None);
             b.push(MoveKind::Feed, f.point(hi.1, hi.0), Some(p.plunge_feed));
-            cl[..cl.len() - 1].iter().rev().for_each(|q| ride(&mut b, q));
+            cl[..cl.len() - 1]
+                .iter()
+                .rev()
+                .for_each(|q| ride(&mut b, q));
             b.push(MoveKind::Rapid, f.point(r_lo, lo.0), None);
             b.push(MoveKind::Rapid, f.point(r_lo, s_home), None);
             b

@@ -48,8 +48,15 @@ pub(super) struct Standoff {
 }
 
 fn reach(facets: &[Triangle], ox: f64, oy: f64) -> (f64, Option<f64>) {
-    let verts = || facets.iter().flat_map(|t| [t.a, t.b, t.c]).filter(|v| v.is_finite());
-    let r = verts().map(|v| (v.x - ox).hypot(v.y - oy)).fold(0.0_f64, f64::max);
+    let verts = || {
+        facets
+            .iter()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .filter(|v| v.is_finite())
+    };
+    let r = verts()
+        .map(|v| (v.x - ox).hypot(v.y - oy))
+        .fold(0.0_f64, f64::max);
     (r, verts().map(|v| v.z).reduce(f64::max))
 }
 
@@ -60,12 +67,24 @@ fn reach(facets: &[Triangle], ox: f64, oy: f64) -> (f64, Option<f64>) {
 /// part - today's reading, said so in the doc comment, not guessed.
 /// The stock counts only when it reaches past the part, so a stock
 /// equal to the part keeps the part-only chain bit for bit.
-pub(super) fn standoff(part: &[Triangle], stock: Option<&[Triangle]>, ox: f64, oy: f64, excess: f64) -> Standoff {
+pub(super) fn standoff(
+    part: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ox: f64,
+    oy: f64,
+    excess: f64,
+) -> Standoff {
     let grow = super::fidelity_law::band_growth(excess);
     let (part_r, part_z) = reach(part, ox, oy);
     let Some((stock_r, stock_z)) = stock.filter(|s| !s.is_empty()).map(|s| reach(s, ox, oy)) else {
         let g = if part.is_empty() { 0.0 } else { grow };
-        return Standoff { r: part_r + g, z_max: part_z.map(|z| z + g), raw: None, mesh: StockMesh::default(), grow: g };
+        return Standoff {
+            r: part_r + g,
+            z_max: part_z.map(|z| z + g),
+            raw: None,
+            mesh: StockMesh::default(),
+            grow: g,
+        };
     };
     let raw = (stock_r > part_r + 1e-9).then_some(stock_r + grow);
     let z_max = match (part_z, stock_z) {
@@ -73,7 +92,13 @@ pub(super) fn standoff(part: &[Triangle], stock: Option<&[Triangle]>, ox: f64, o
         (a, b) => a.or(b).map(|z| z + grow),
     };
     let shift = |p: Point3| Point3::new(p.x - ox, p.y - oy, p.z);
-    let frame = |s: &[Triangle]| StockMesh::new(s.iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))).collect());
+    let frame = |s: &[Triangle]| {
+        StockMesh::new(
+            s.iter()
+                .map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c)))
+                .collect(),
+        )
+    };
     let mesh = match (raw, stock) {
         (Some(_), Some(s)) => {
             let mut m = frame(s);
@@ -82,16 +107,32 @@ pub(super) fn standoff(part: &[Triangle], stock: Option<&[Triangle]>, ox: f64, o
         }
         _ => StockMesh::default(),
     };
-    Standoff { r: raw.unwrap_or(part_r + grow), z_max, raw, mesh, grow }
+    Standoff {
+        r: raw.unwrap_or(part_r + grow),
+        z_max,
+        raw,
+        mesh,
+        grow,
+    }
 }
 
 /// The hole line through `p` plunging along the XY axis-aligned `dir`
 /// (the kernel refuses anything else), outward against `dir`.
 fn hole_line(p: Point3, dir: Point3) -> Line {
     if dir.x.abs() >= dir.y.abs() {
-        Line { a: 0, out: -dir.x.signum(), t: p.y, z: p.z }
+        Line {
+            a: 0,
+            out: -dir.x.signum(),
+            t: p.y,
+            z: p.z,
+        }
     } else {
-        Line { a: 1, out: -dir.y.signum(), t: p.x, z: p.z }
+        Line {
+            a: 1,
+            out: -dir.y.signum(),
+            t: p.x,
+            z: p.z,
+        }
     }
 }
 
@@ -99,7 +140,11 @@ fn hole_line(p: Point3, dir: Point3) -> Line {
 /// rim, or its shank's when the shank is the wider (a 3 mm drill on a
 /// 6 mm shank lies across the end face on the swing at r3, not r1.5).
 fn body_rim(tool: &Tool) -> f64 {
-    let shank = if tool.shank_d.is_finite() { tool.shank_d } else { 0.0 };
+    let shank = if tool.shank_d.is_finite() {
+        tool.shank_d
+    } else {
+        0.0
+    };
     0.5 * tool.diameter.max(shank)
 }
 
@@ -149,7 +194,11 @@ pub(super) fn to_raw_mouths(
         .map(|h| {
             // Axis-aligned XY plunges (the kernel refuses anything
             // else): the plunge coordinate and its direction.
-            let (c, dc) = if h.dir.x.abs() >= h.dir.y.abs() { (h.origin.x, h.dir.x) } else { (h.origin.y, h.dir.y) };
+            let (c, dc) = if h.dir.x.abs() >= h.dir.y.abs() {
+                (h.origin.x, h.dir.x)
+            } else {
+                (h.origin.y, h.dir.y)
+            };
             if c * dc > 0.0 {
                 return Err(GenError::invalid_at(
                     format!(
@@ -184,8 +233,13 @@ pub(super) fn to_raw_mouths(
         .iter()
         .map(|m| {
             let line = hole_line(m.origin, m.dir);
-            let added = entry_grown(&st.mesh, raw, line, rim, st.grow).map_or(0.0, |s| s - line.u(m.origin).abs());
-            if added.is_finite() { added.max(0.0) } else { 0.0 }
+            let added = entry_grown(&st.mesh, raw, line, rim, st.grow)
+                .map_or(0.0, |s| s - line.u(m.origin).abs());
+            if added.is_finite() {
+                added.max(0.0)
+            } else {
+                0.0
+            }
         })
         .collect();
     Ok((mouths, extra))
@@ -198,9 +252,19 @@ fn pose_line(p: Point3, axis: [f64; 3]) -> Option<Line> {
     let [x, y, z] = axis;
     let aligned = |a: f64, b: f64| a.abs() > 1e-9 && b.abs() <= 1e-9 && z.abs() <= 1e-9;
     if aligned(x, y) {
-        Some(Line { a: 0, out: x.signum(), t: p.y, z: p.z })
+        Some(Line {
+            a: 0,
+            out: x.signum(),
+            t: p.y,
+            z: p.z,
+        })
     } else if aligned(y, x) {
-        Some(Line { a: 1, out: y.signum(), t: p.x, z: p.z })
+        Some(Line {
+            a: 1,
+            out: y.signum(),
+            t: p.x,
+            z: p.z,
+        })
     } else {
         None
     }
@@ -209,7 +273,11 @@ fn pose_line(p: Point3, axis: [f64; 3]) -> Option<Line> {
 fn approach(a: Point3, b: Point3) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll <= 0.0 { 0.0 } else { (-(a.x * dx + a.y * dy) / ll).clamp(0.0, 1.0) };
+    let t = if ll <= 0.0 {
+        0.0
+    } else {
+        (-(a.x * dx + a.y * dy) / ll).clamp(0.0, 1.0)
+    };
     (a.x + t * dx).hypot(a.y + t * dy)
 }
 
@@ -238,10 +306,15 @@ fn slab_approach(a: Point3, b: Point3, axis: [f64; 3], w: f64) -> f64 {
         return 0.0;
     }
     let off = |p: Point3, k: f64| Point3::new(p.x + k * nx, p.y + k * ny, p.z);
-    [(off(a, w), off(b, w)), (off(a, -w), off(b, -w)), (off(a, w), off(a, -w)), (off(b, w), off(b, -w))]
-        .iter()
-        .map(|&(p, q)| approach(p, q))
-        .fold(f64::INFINITY, f64::min)
+    [
+        (off(a, w), off(b, w)),
+        (off(a, -w), off(b, -w)),
+        (off(a, w), off(a, -w)),
+        (off(b, w), off(b, -w)),
+    ]
+    .iter()
+    .map(|&(p, q)| approach(p, q))
+    .fold(f64::INFINITY, f64::min)
 }
 
 /// Every rapid of the kernel's chain (spindle frame) proven clear of
@@ -254,7 +327,12 @@ fn slab_approach(a: Point3, b: Point3, axis: [f64; 3], w: f64) -> f64 {
 /// behind the flutes, a wider shank's - outside the raw stock when
 /// there is one; every other rapid keeps the body's rim outside
 /// `st.r`. Anything else is a rapid through material, refused by name.
-pub(super) fn rapids_clear(t: &Toolpath, st: &Standoff, tool: &Tool, unit: Unit) -> Result<(), GenError> {
+pub(super) fn rapids_clear(
+    t: &Toolpath,
+    st: &Standoff,
+    tool: &Tool,
+    unit: Unit,
+) -> Result<(), GenError> {
     let tol = 1e-6;
     let (d, rim) = (tool.diameter, body_rim(tool));
     let mut kerf: Option<(Point3, [f64; 3])> = None;
@@ -268,7 +346,10 @@ pub(super) fn rapids_clear(t: &Toolpath, st: &Standoff, tool: &Tool, unit: Unit)
             continue;
         }
         kerf = None;
-        if st.z_max.is_some_and(|z| m.from.z.min(m.to.z) >= z + rim - tol) {
+        if st
+            .z_max
+            .is_some_and(|z| m.from.z.min(m.to.z) >= z + rim - tol)
+        {
             continue;
         }
         let (got, need, what) = if on_line(m.to, m.from, axis) {
@@ -278,10 +359,12 @@ pub(super) fn rapids_clear(t: &Toolpath, st: &Standoff, tool: &Tool, unit: Unit)
                 // outside where it first meets the stock on that line -
                 // the face of a box, not its corner radius.
                 let tip = line.u(m.from).min(line.u(m.to));
-                let mut short = entry_grown(&st.mesh, raw, line, 0.5 * d, st.grow).map(|e| (tip, e));
+                let mut short =
+                    entry_grown(&st.mesh, raw, line, 0.5 * d, st.grow).map(|e| (tip, e));
                 if tool.shank_d.is_finite() && tool.shank_d > d && tool.flute_len.is_finite() {
                     let fl = tool.flute_len.max(0.0);
-                    let s = entry_grown(&st.mesh, raw, line, 0.5 * tool.shank_d, st.grow).map(|e| (tip + fl, e));
+                    let s = entry_grown(&st.mesh, raw, line, 0.5 * tool.shank_d, st.grow)
+                        .map(|e| (tip + fl, e));
                     short = match (short, s) {
                         (Some(a), Some(b)) => Some(if b.1 - b.0 > a.1 - a.0 { b } else { a }),
                         (a, b) => a.or(b),
@@ -304,12 +387,23 @@ pub(super) fn rapids_clear(t: &Toolpath, st: &Standoff, tool: &Tool, unit: Unit)
             let mut got = slab_approach(m.from, m.to, axis, 0.5 * d);
             if tool.shank_d.is_finite() && tool.shank_d > d && tool.flute_len.is_finite() {
                 let fl = tool.flute_len.max(0.0);
-                let back = |p: Point3| Point3::new(p.x + fl * axis[0], p.y + fl * axis[1], p.z + fl * axis[2]);
-                got = got.min(slab_approach(back(m.from), back(m.to), axis, 0.5 * tool.shank_d));
+                let back = |p: Point3| {
+                    Point3::new(p.x + fl * axis[0], p.y + fl * axis[1], p.z + fl * axis[2])
+                };
+                got = got.min(slab_approach(
+                    back(m.from),
+                    back(m.to),
+                    axis,
+                    0.5 * tool.shank_d,
+                ));
             }
             (got, raw, "radius at the tool's edge")
         } else {
-            (approach(m.from, m.to), st.r + rim, "radius plus the tool's rim")
+            (
+                approach(m.from, m.to),
+                st.r + rim,
+                "radius plus the tool's rim",
+            )
         };
         if got.is_nan() || got < need - tol {
             return Err(GenError::Invalid(format!(

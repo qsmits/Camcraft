@@ -88,7 +88,9 @@ fn resolve_r_arc(
     if d <= 1e-6 {
         return Err(GcodeError::InvalidArc {
             line,
-            message: "full-circle or zero-length arc with R word is not supported; use I/J/K offsets".to_string(),
+            message:
+                "full-circle or zero-length arc with R word is not supported; use I/J/K offsets"
+                    .to_string(),
         });
     }
 

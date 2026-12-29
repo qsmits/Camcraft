@@ -29,7 +29,10 @@ pub(super) fn prism(poly: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The section of an ellipse of half-axes `a` (y) and `b` (z), `n` sides.
 pub(super) fn ellipse(a: f64, b: f64, n: usize) -> Vec<(f64, f64)> {
-    (0..n).map(|k| std::f64::consts::TAU * k as f64 / n as f64).map(|t| (a * t.cos(), b * t.sin())).collect()
+    (0..n)
+        .map(|k| std::f64::consts::TAU * k as f64 / n as f64)
+        .map(|t| (a * t.cos(), b * t.sin()))
+        .collect()
 }
 
 /// A circle of radius 8 cut flat at `z = 6`.
@@ -41,7 +44,10 @@ pub(super) fn flatted() -> Vec<(f64, f64)> {
 /// A circle of radius 8 with a key on top, 4 wide, to `z = 10`.
 pub(super) fn keyed() -> Vec<(f64, f64)> {
     let (y0, z0) = (2.0, 60.0f64.sqrt());
-    cut_top(|(y, z)| !(z > 0.0 && y.abs() < y0), &[(y0, z0), (y0, 10.0), (-y0, 10.0), (-y0, z0)])
+    cut_top(
+        |(y, z)| !(z > 0.0 && y.abs() < y0),
+        &[(y0, z0), (y0, 10.0), (-y0, 10.0), (-y0, z0)],
+    )
 }
 
 /// The 96 sides of a circle of radius 8 that `keep` keeps, with `top`
@@ -63,16 +69,33 @@ pub(super) fn stepped(n: usize) -> Vec<Triangle> {
         Point3::new(x, r * a.cos(), r * a.sin())
     };
     let mut t = Vec::new();
-    for (x0, r0, x1, r1) in [(0.0, 6.0, 14.0, 6.0), (14.0, 6.0, 14.0, 9.0), (14.0, 9.0, L, 9.0)] {
+    for (x0, r0, x1, r1) in [
+        (0.0, 6.0, 14.0, 6.0),
+        (14.0, 6.0, 14.0, 9.0),
+        (14.0, 9.0, L, 9.0),
+    ] {
         for k in 0..n {
-            let (a, b, c, d) = (ring(r0, x0, k), ring(r0, x0, k + 1), ring(r1, x1, k + 1), ring(r1, x1, k));
+            let (a, b, c, d) = (
+                ring(r0, x0, k),
+                ring(r0, x0, k + 1),
+                ring(r1, x1, k + 1),
+                ring(r1, x1, k),
+            );
             t.push(Triangle::new(a, b, c));
             t.push(Triangle::new(a, c, d));
         }
     }
     for k in 0..n {
-        t.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), ring(6.0, 0.0, k + 1), ring(6.0, 0.0, k)));
-        t.push(Triangle::new(Point3::new(L, 0.0, 0.0), ring(9.0, L, k), ring(9.0, L, k + 1)));
+        t.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            ring(6.0, 0.0, k + 1),
+            ring(6.0, 0.0, k),
+        ));
+        t.push(Triangle::new(
+            Point3::new(L, 0.0, 0.0),
+            ring(9.0, L, k),
+            ring(9.0, L, k + 1),
+        ));
     }
     t
 }
@@ -103,7 +126,9 @@ impl Cloud {
     pub(super) fn of(mesh: &[Triangle], gap: f64) -> Self {
         let mut cells: HashMap<[i64; 3], Vec<Point3>> = HashMap::new();
         for t in mesh {
-            let n = ((dist(t.a, t.b).max(dist(t.b, t.c)).max(dist(t.c, t.a))) / gap).ceil().max(1.0) as usize;
+            let n = ((dist(t.a, t.b).max(dist(t.b, t.c)).max(dist(t.c, t.a))) / gap)
+                .ceil()
+                .max(1.0) as usize;
             for i in 0..=n {
                 for j in 0..=n - i {
                     let (u, v) = (i as f64 / n as f64, j as f64 / n as f64);
@@ -124,8 +149,16 @@ impl Cloud {
     pub(super) fn under(&self, cut: &ShapedCutter, tip: Point3, a: Point3) -> f64 {
         let top = along(tip, [a.x, a.y, a.z], HIGH);
         let reach = cut.radius + 0.5;
-        let lo = key(Point3::new(tip.x.min(top.x) - reach, tip.y.min(top.y) - reach, tip.z.min(top.z) - reach));
-        let hi = key(Point3::new(tip.x.max(top.x) + reach, tip.y.max(top.y) + reach, tip.z.max(top.z) + reach));
+        let lo = key(Point3::new(
+            tip.x.min(top.x) - reach,
+            tip.y.min(top.y) - reach,
+            tip.z.min(top.z) - reach,
+        ));
+        let hi = key(Point3::new(
+            tip.x.max(top.x) + reach,
+            tip.y.max(top.y) + reach,
+            tip.z.max(top.z) + reach,
+        ));
         let mut worst = 0.0f64;
         for i in lo[0]..=hi[0] {
             for j in lo[1]..=hi[1] {
@@ -141,7 +174,11 @@ impl Cloud {
 }
 
 pub(super) fn key(p: Point3) -> [i64; 3] {
-    [(p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64, (p.z / CELL).floor() as i64]
+    [
+        (p.x / CELL).floor() as i64,
+        (p.y / CELL).floor() as i64,
+        (p.z / CELL).floor() as i64,
+    ]
 }
 
 /// How deep `p` lies under the skin of the cutter standing at `tip`
@@ -165,13 +202,21 @@ pub(super) fn under_skin(cut: &ShapedCutter, tip: Point3, a: Point3, p: Point3) 
 /// of its rim's turn. A pose whose tip stands outside the part's largest
 /// radius `rho`, leaning out along its own radial, holds all the cutter
 /// outside that radius: it is not read.
-pub(super) fn deepest(cut: &ShapedCutter, path: &Toolpath, cloud: &Cloud, gap: f64, rho: f64) -> (f64, f64) {
+pub(super) fn deepest(
+    cut: &ShapedCutter,
+    path: &Toolpath,
+    cloud: &Cloud,
+    gap: f64,
+    rho: f64,
+) -> (f64, f64) {
     let (mut feed, mut rapid) = (0.0f64, 0.0f64);
     let mut held: Option<Point3> = None;
     for m in &path.moves {
         let to = p3(m.axis.expect("every move is posed"));
         let from = held.unwrap_or(to);
-        let n = ((dist(m.from, m.to) + 2.0 * cut.radius * dist(from, to)) / gap).ceil().clamp(1.0, 20_000.0) as usize;
+        let n = ((dist(m.from, m.to) + 2.0 * cut.radius * dist(from, to)) / gap)
+            .ceil()
+            .clamp(1.0, 20_000.0) as usize;
         for k in 0..=n {
             let u = k as f64 / n as f64;
             let (tip, a) = (lerp(m.from, m.to, u), slerp(from, to, u));
@@ -193,19 +238,31 @@ pub(super) fn deepest(cut: &ShapedCutter, path: &Toolpath, cloud: &Cloud, gap: f
 
 /// The part's largest radius about x.
 pub(super) fn rho_of(mesh: &[Triangle]) -> f64 {
-    mesh.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| p.y.hypot(p.z)).fold(0.0, f64::max)
+    mesh.iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .map(|p| p.y.hypot(p.z))
+        .fold(0.0, f64::max)
 }
 
 /// The share of the feed moves' ends where the cutter, moved in by
 /// `by` along its pose, meets the part: where it rests on it.
-pub(super) fn resting(cut: &ShapedCutter, path: &Toolpath, cloud: &Cloud, by: f64, over: f64) -> f64 {
+pub(super) fn resting(
+    cut: &ShapedCutter,
+    path: &Toolpath,
+    cloud: &Cloud,
+    by: f64,
+    over: f64,
+) -> f64 {
     let ends: Vec<(Point3, Point3)> = path
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && m.to.y.hypot(m.to.z) < over)
         .map(|m| (m.to, p3(m.axis.expect("posed"))))
         .collect();
-    let met = ends.iter().filter(|(tip, a)| cloud.under(cut, along(*tip, [a.x, a.y, a.z], -by), *a) > 0.0).count();
+    let met = ends
+        .iter()
+        .filter(|(tip, a)| cloud.under(cut, along(*tip, [a.x, a.y, a.z], -by), *a) > 0.0)
+        .count();
     met as f64 / ends.len().max(1) as f64
 }
 
@@ -215,11 +272,23 @@ pub(super) type Part = (&'static str, Vec<Triangle>, Vec<Vec<Point3>>);
 
 pub(super) fn parts() -> Vec<Part> {
     vec![
-        ("round, straight guide", prism(&ellipse(8.0, 8.0, 64)), guide(9.0, 0.0, 0.0)),
-        ("round, twisting guide", prism(&ellipse(8.0, 8.0, 64)), guide(9.0, 0.0, 1.2)),
+        (
+            "round, straight guide",
+            prism(&ellipse(8.0, 8.0, 64)),
+            guide(9.0, 0.0, 0.0),
+        ),
+        (
+            "round, twisting guide",
+            prism(&ellipse(8.0, 8.0, 64)),
+            guide(9.0, 0.0, 1.2),
+        ),
         ("oval", prism(&ellipse(8.0, 5.5, 64)), guide(9.0, 0.0, 0.0)),
         ("flatted", prism(&flatted()), guide(9.0, 0.3, 0.0)),
-        ("keyed, guide on the key's edge", prism(&keyed()), vec![vec![Point3::new(0.0, 2.0, 10.0), Point3::new(L, 2.0, 10.0)]]),
+        (
+            "keyed, guide on the key's edge",
+            prism(&keyed()),
+            vec![vec![Point3::new(0.0, 2.0, 10.0), Point3::new(L, 2.0, 10.0)]],
+        ),
         ("stepped", stepped(64), guide(10.0, 0.0, 0.0)),
     ]
 }

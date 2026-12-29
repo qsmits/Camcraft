@@ -43,8 +43,8 @@
 //! (integer overflow on absurd input) become [`FaceKind::Degenerate`]
 //! faces, never wrong planes. No panics on any input.
 
-use std::collections::{HashMap, HashSet};
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use crate::geometry::Triangle;
@@ -54,22 +54,25 @@ use band::smooth_band;
 mod g1_seam;
 pub use g1_seam::{SourceSides, source_sides};
 mod contact;
-mod trail;
 mod runs;
-pub use runs::{RUN_LENGTH_RATIO, chain_index, chain_index_in, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
+mod trail;
+pub use runs::{
+    RUN_LENGTH_RATIO, chain_index, chain_index_in, edge_runs, edge_runs_in, lone_edge_runs,
+    resolve_chain, resolve_chain_in, run_containing, run_of_edges,
+};
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
-mod names;
 mod flat;
+mod names;
 // #7170: the weld noise of one flat face is not a set of faces.
 mod near_flat;
 pub use flat::{FLAT_WIDTH_RATIO, weld_keys};
 mod patch_shape;
 // #2440: a face's outer ring and holes, also across a tangent knot.
 mod rings;
-pub use rings::face_rings;
 pub use names::{FeatureNames, NameInputs, NameKind, build_feature_names};
 pub use patch_shape::{PatchShape, classify_patch};
+pub use rings::face_rings;
 
 /// Weld lattice: 1e6 steps per mm = 1 µm. Coarser than the old viewport
 /// lattice (1/4096 mm), so clean meshes weld at least as aggressively.
@@ -131,7 +134,10 @@ pub const SOURCE_SPLIT_MAX_COS: f64 = 1.0 - 1e-9;
 /// its wall), unless the two facets are coplanar
 /// ([`SOURCE_SPLIT_MAX_COS`]). `t` and `u` are the seam's two facets.
 #[must_use]
-pub fn feature_edges_split(pts: &[[f64; 3]], split: impl Fn(usize, usize) -> bool) -> Vec<FeatureEdge> {
+pub fn feature_edges_split(
+    pts: &[[f64; 3]],
+    split: impl Fn(usize, usize) -> bool,
+) -> Vec<FeatureEdge> {
     let tri_count = pts.len() / 3;
     if tri_count == 0 {
         return Vec::new();
@@ -185,10 +191,15 @@ pub fn feature_edges_split(pts: &[[f64; 3]], split: impl Fn(usize, usize) -> boo
                     match side.count {
                         1 => EdgeKind::Boundary,
                         c if c >= 3 => EdgeKind::NonManifold,
-                        _ => match (unit_normal(&keys, pts, t), unit_normal(&keys, pts, side.other)) {
+                        _ => match (
+                            unit_normal(&keys, pts, t),
+                            unit_normal(&keys, pts, side.other),
+                        ) {
                             (Some(x), Some(y)) => {
                                 let c = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
-                                if c < cos_crease || (c < SOURCE_SPLIT_MAX_COS && split(t, side.other)) {
+                                if c < cos_crease
+                                    || (c < SOURCE_SPLIT_MAX_COS && split(t, side.other))
+                                {
                                     EdgeKind::Crease
                                 } else {
                                     continue; // smooth seam
@@ -423,9 +434,11 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
     let geoms: Vec<FacetGeom> = fv
         .iter()
         .map(|row| match row {
-            Some([a, b, c]) => {
-                facet_geom(lattice[*a as usize], lattice[*b as usize], lattice[*c as usize])
-            }
+            Some([a, b, c]) => facet_geom(
+                lattice[*a as usize],
+                lattice[*b as usize],
+                lattice[*c as usize],
+            ),
             None => FacetGeom::BAD,
         })
         .collect();
@@ -435,9 +448,7 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
     // the same 40-degree rule the wire uses).
     let mut parent: Vec<u32> = (0..facets.len() as u32).collect();
     for (_, e) in &edge_map {
-        if e.count == 2
-            && smooth_join(&geoms[e.facets[0] as usize], &geoms[e.facets[1] as usize])
-        {
+        if e.count == 2 && smooth_join(&geoms[e.facets[0] as usize], &geoms[e.facets[1] as usize]) {
             union(&mut parent, e.facets[0], e.facets[1]);
         }
     }
@@ -471,7 +482,9 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
         for &t in &g {
             facet_face[t as usize] = faces.len() as u32;
         }
-        let plane = fit.as_ref().map_or(geoms[g[0] as usize].plane, |f| Some(f.lead));
+        let plane = fit
+            .as_ref()
+            .map_or(geoms[g[0] as usize].plane, |f| Some(f.lead));
         let (normal, offset, kind) = match plane {
             Some(Plane(n, d)) => {
                 let m = int_norm(n);
@@ -484,8 +497,9 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
             }
             None => ([0.0; 3], 0.0, FaceKind::Degenerate),
         };
-        let (normal, offset, joined) =
-            fit.map_or((normal, offset, Vec::new()), |f| (f.normal, f.offset, f.planes));
+        let (normal, offset, joined) = fit.map_or((normal, offset, Vec::new()), |f| {
+            (f.normal, f.offset, f.planes)
+        });
         let mut areas: Vec<f64> = g.iter().map(|&t| geoms[t as usize].area).collect();
         areas.sort_by(|x, y| x.total_cmp(y)); // order-free summation
         faces.push(Face {
@@ -549,9 +563,23 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
         for &fi in &face_ids {
             boundary[fi as usize].push((a, b));
         }
-        let geom = |k: usize| geoms.get(*e.facets.get(k)? as usize).filter(|g| g.raw.is_some_and(|n| int_norm_sq(n) > 0.0));
-        let sharp = e.count == 2 && geom(0).zip(geom(1)).is_some_and(|(g0, g1)| !smooth_join(g0, g1));
-        edges.push(TopEdge { a, b, kind, facets: e.facets, n_facets: e.count, sharp });
+        let geom = |k: usize| {
+            geoms
+                .get(*e.facets.get(k)? as usize)
+                .filter(|g| g.raw.is_some_and(|n| int_norm_sq(n) > 0.0))
+        };
+        let sharp = e.count == 2
+            && geom(0)
+                .zip(geom(1))
+                .is_some_and(|(g0, g1)| !smooth_join(g0, g1));
+        edges.push(TopEdge {
+            a,
+            b,
+            kind,
+            facets: e.facets,
+            n_facets: e.count,
+            sharp,
+        });
     }
 
     // Ring-walk every face boundary, then id every face.
@@ -664,15 +692,15 @@ fn smooth_join(g1: &FacetGeom, g2: &FacetGeom) -> bool {
     let (Some(n1), Some(n2)) = (g1.raw, g2.raw) else {
         return false;
     };
-    let dot = n1[0] as f64 * n2[0] as f64
-        + n1[1] as f64 * n2[1] as f64
-        + n1[2] as f64 * n2[2] as f64;
+    let dot =
+        n1[0] as f64 * n2[0] as f64 + n1[1] as f64 * n2[1] as f64 + n1[2] as f64 * n2[2] as f64;
     let (m1, m2) = (int_norm_sq(n1), int_norm_sq(n2));
     m1 > 0.0 && m2 > 0.0 && dot >= (m1 * m2).sqrt() * CREASE_DEG.to_radians().cos()
 }
 
 fn int_norm_sq(n: [i128; 3]) -> f64 {
-    n.iter().fold(0.0f64, |acc, x| acc + (*x as f64) * (*x as f64))
+    n.iter()
+        .fold(0.0f64, |acc, x| acc + (*x as f64) * (*x as f64))
 }
 
 fn int_norm(n: [i128; 3]) -> f64 {
@@ -842,16 +870,10 @@ fn build_loops(bis: &[(u32, u32)], lattice: &[Pos], plane: Option<Plane>) -> Vec
         verts: outer,
     });
     for (path, _) in rings {
-        let misplaced = path
-            .first()
-            .is_none_or(|&v| {
-                let p = lattice[v as usize];
-                !point_in_poly(
-                    pos_get(p, ku) as f64 / S,
-                    pos_get(p, kv) as f64 / S,
-                    &poly,
-                )
-            });
+        let misplaced = path.first().is_none_or(|&v| {
+            let p = lattice[v as usize];
+            !point_in_poly(pos_get(p, ku) as f64 / S, pos_get(p, kv) as f64 / S, &poly)
+        });
         let kind = if misplaced {
             LoopKind::Open
         } else {
@@ -890,8 +912,7 @@ fn ring_area2(path: &[u32], lattice: &[Pos], ku: usize, kv: usize) -> Option<i12
             pos_get(q, ku) as i128,
             pos_get(q, kv) as i128,
         );
-        acc = acc
-            .checked_add(pu.checked_mul(qv)?.checked_sub(qu.checked_mul(pv)?)?)?;
+        acc = acc.checked_add(pu.checked_mul(qv)?.checked_sub(qu.checked_mul(pv)?)?)?;
     }
     Some(acc)
 }
@@ -1005,11 +1026,9 @@ fn turn_nonzero(p: Pos, q: Pos, r: Pos) -> bool {
         ]
     };
     let (e1, e2) = (d(p, q), d(q, r));
-    let term = |i: usize, j: usize| {
-        match (e1[i].checked_mul(e2[j]), e1[j].checked_mul(e2[i])) {
-            (Some(a), Some(b)) => a.checked_sub(b).map(|v| v != 0),
-            _ => None,
-        }
+    let term = |i: usize, j: usize| match (e1[i].checked_mul(e2[j]), e1[j].checked_mul(e2[i])) {
+        (Some(a), Some(b)) => a.checked_sub(b).map(|v| v != 0),
+        _ => None,
     };
     // Zero means collinear; an overflow we cannot prove away is a corner.
     [term(1, 2), term(2, 0), term(0, 1)]
@@ -1097,7 +1116,10 @@ fn patches_of(features: &Features, groups: Vec<Vec<&Face>>) -> Vec<Patch> {
 #[must_use]
 pub fn patch_rings(features: &Features, id: PatchId) -> Option<Vec<PatchRing>> {
     let (lattice, flat) = patch_lattice(features);
-    for g in band_groups(features).into_iter().chain(component_groups(features)) {
+    for g in band_groups(features)
+        .into_iter()
+        .chain(component_groups(features))
+    {
         let (pid, rings) = patch_identity_with_lattice(features, &g, &lattice, &flat);
         if pid == id {
             return Some(rings);
@@ -1187,7 +1209,11 @@ fn patch_identity_with_lattice(
             // with the same boundary keeps its id (#7170).
             let one = if f.joined.is_empty() { f.plane } else { None };
             let none = (one.is_none() && f.joined.is_empty()).then_some((0, 0, 0, 0));
-            one.iter().chain(&f.joined).map(|Plane(n, d)| (n[0], n[1], n[2], *d)).chain(none).collect::<Vec<_>>()
+            one.iter()
+                .chain(&f.joined)
+                .map(|Plane(n, d)| (n[0], n[1], n[2], *d))
+                .chain(none)
+                .collect::<Vec<_>>()
         })
         .collect();
     sigs.sort_unstable();
@@ -1284,7 +1310,11 @@ pub fn chains_in(features: &Features, sides: Option<&[SourceSides]>) -> Vec<Chai
         return Vec::new();
     }
     let sentinel = (i64::MIN, i64::MIN, i64::MIN);
-    let lattice: Vec<Pos> = features.verts.iter().map(|p| weld_pos(p).unwrap_or(sentinel)).collect();
+    let lattice: Vec<Pos> = features
+        .verts
+        .iter()
+        .map(|p| weld_pos(p).unwrap_or(sentinel))
+        .collect();
 
     // Faces each edge bounds (distinct face ids over its incident facets).
     let efaces: Vec<Vec<u32>> = features
@@ -1460,12 +1490,19 @@ pub fn chains_in(features: &Features, sides: Option<&[SourceSides]>) -> Vec<Chai
 #[must_use]
 pub fn singleton_chain_id(features: &Features, edge: u32) -> Option<ChainId> {
     let sentinel = (i64::MIN, i64::MIN, i64::MIN);
-    let lattice: Vec<Pos> =
-        features.verts.iter().map(|p| weld_pos(p).unwrap_or(sentinel)).collect();
+    let lattice: Vec<Pos> = features
+        .verts
+        .iter()
+        .map(|p| weld_pos(p).unwrap_or(sentinel))
+        .collect();
     singleton_chain_id_with_lattice(features, &lattice, edge)
 }
 
-pub(super) fn singleton_chain_id_with_lattice(features: &Features, lattice: &[Pos], edge: u32) -> Option<ChainId> {
+pub(super) fn singleton_chain_id_with_lattice(
+    features: &Features,
+    lattice: &[Pos],
+    edge: u32,
+) -> Option<ChainId> {
     let e = *features.edges.get(edge as usize)?;
     // Same Euler start a one-edge component gets in `chains`: the odd
     // degree at `b` sends the walk from there.
@@ -1492,7 +1529,11 @@ pub fn chain_points(features: &Features, chain: &Chain) -> Vec<[f64; 3]> {
     // The walk's start vertex: the end of the first edge that the second
     // edge does NOT touch - the trail then continues through the shared
     // vertex. A lone edge starts at its plain `a` end (order is stable).
-    let v0 = match chain.edges.get(1).and_then(|&i| features.edges.get(i as usize)) {
+    let v0 = match chain
+        .edges
+        .get(1)
+        .and_then(|&i| features.edges.get(i as usize))
+    {
         Some(e1) => {
             if e0.a == e1.a || e0.a == e1.b {
                 e0.b
@@ -1533,11 +1574,7 @@ pub fn chain_points(features: &Features, chain: &Chain) -> Vec<[f64; 3]> {
 
 /// The vertex of `e` that is not `v` (self-loop edges return `v`).
 fn other_end(e: &TopEdge, v: u32) -> u32 {
-    if e.a == v {
-        e.b
-    } else {
-        e.a
-    }
+    if e.a == v { e.b } else { e.a }
 }
 
 fn shares_face(a: &[u32], b: &[u32]) -> bool {

@@ -57,7 +57,12 @@ pub fn length(tool: Option<u32>, tools: &BTreeMap<u32, ToolSpec>) -> Option<f64>
 pub fn settle(program: &mut Program, tools: &BTreeMap<u32, ToolSpec>) {
     for s in &mut program.sections {
         s.length = length(s.tool, tools);
-        let Some(down) = s.length.filter(|_| s.origin.is_some() && s.index_a.is_none()) else { continue };
+        let Some(down) = s
+            .length
+            .filter(|_| s.origin.is_some() && s.index_a.is_none())
+        else {
+            continue;
+        };
         for (mv, [from, to]) in s.moves.iter_mut().zip(&s.gauge) {
             if *from {
                 mv.from.z -= down;
@@ -77,8 +82,14 @@ pub fn settle(program: &mut Program, tools: &BTreeMap<u32, ToolSpec>) {
 fn lower_middles(moves: &mut [Move], gauge: &[[bool; 2]], lines: &[usize], down: f64) {
     for i in 1..moves.len().min(gauge.len()).min(lines.len()) {
         let (before, rest) = moves.split_at_mut(i);
-        let (Some(a), Some(b)) = (before.last_mut(), rest.first_mut()) else { continue };
-        if gauge[i - 1] == [true, false] && gauge[i] == [false, false] && lines[i - 1] == lines[i] && halves(a, b, down) {
+        let (Some(a), Some(b)) = (before.last_mut(), rest.first_mut()) else {
+            continue;
+        };
+        if gauge[i - 1] == [true, false]
+            && gauge[i] == [false, false]
+            && lines[i - 1] == lines[i]
+            && halves(a, b, down)
+        {
             a.to.z -= down / 2.0;
             b.from.z -= down / 2.0;
         }
@@ -90,8 +101,15 @@ fn lower_middles(moves: &mut [Move], gauge: &[[bool; 2]], lines: &[usize], down:
 /// compensation can trim the two outer ends, so they do not have to meet.
 fn halves(a: &Move, b: &Move, down: f64) -> bool {
     let near = |x: f64, y: f64| (x - y).abs() <= 1e-6;
-    let (Some(p), Some(q)) = (&a.arc, &b.arc) else { return false };
-    p.plane == ArcPlane::Xy && q.plane == ArcPlane::Xy && p.ccw == q.ccw && near(p.center.x, q.center.x) && near(p.center.y, q.center.y) && near(a.to.z, (a.from.z + down + b.to.z) / 2.0)
+    let (Some(p), Some(q)) = (&a.arc, &b.arc) else {
+        return false;
+    };
+    p.plane == ArcPlane::Xy
+        && q.plane == ArcPlane::Xy
+        && p.ccw == q.ccw
+        && near(p.center.x, q.center.x)
+        && near(p.center.y, q.center.y)
+        && near(a.to.z, (a.from.z + down + b.to.z) / 2.0)
 }
 
 /// The centre of a G18 or G19 arc goes with its start: the program states it from there. The
@@ -110,7 +128,9 @@ pub fn stated_lines(program: &Program) -> Vec<usize> {
     let mut out = Vec::new();
     let mut first = true;
     for s in &program.sections {
-        for (((mv, [from, to]), line), skip) in s.moves.iter().zip(&s.gauge).zip(&s.lines).zip(&s.skip) {
+        for (((mv, [from, to]), line), skip) in
+            s.moves.iter().zip(&s.gauge).zip(&s.lines).zip(&s.skip)
+        {
             // At an A index the moves are in the part frame, where Z is not the Z of the slide.
             let at = unturned(mv);
             let new = first || !from || at.from.z != at.to.z;

@@ -16,9 +16,9 @@ use crate::cl::ContourRole;
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 use crate::path_picks::{PathPicks, PickRole};
+use crate::sheet::Voice;
 use crate::sheet::nest::Contour;
 use crate::sheet::ring::{dist, nearest};
-use crate::sheet::Voice;
 
 /// Why an exit pick is refused under control compensation: the control
 /// builds the G40 cancel over the programmed contour, and that contour
@@ -62,7 +62,12 @@ pub struct Ask {
 /// an exit pick under control compensation (`control_comp`), a pick with
 /// no closed contour to land on, and a pick farther than the reach (in
 /// widths of `kerf`) from each profile.
-pub fn assign(cs: &[Contour], picks: &PathPicks, (kerf, control_comp): (f64, bool), voice: Voice) -> Result<Vec<Ask>, GenError> {
+pub fn assign(
+    cs: &[Contour],
+    picks: &PathPicks,
+    (kerf, control_comp): (f64, bool),
+    voice: Voice,
+) -> Result<Vec<Ask>, GenError> {
     let mut asks = vec![Ask::default(); cs.len()];
     if picks.is_empty() {
         return Ok(asks);
@@ -124,7 +129,11 @@ pub fn run_on(walk: &[Point2], e: Point2) -> Vec<Point2> {
         let (a, b) = (w[0], w[1]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 { (((e.x - a.x) * dx + (e.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if dd > 0.0 {
+            (((e.x - a.x) * dx + (e.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let f = Point2::new(a.x + t * dx, a.y + t * dy);
         let d = dist(f, e);
         if d.is_finite() && best.is_none_or(|(_, _, bd)| d < bd - SAME) {

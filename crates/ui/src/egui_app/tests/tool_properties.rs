@@ -15,7 +15,10 @@ const TOOL: &str = "EM-0600-4FL";
 fn select_tool(h: &mut Harness<'static, ShellUi>) {
     // #7697: the Browser no longer lists tools; the tool's Properties page
     // is reached by name.
-    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        crate::state::UiTarget::Tool(TOOL.into()),
+    );
     h.run_steps(3);
 }
 
@@ -40,31 +43,61 @@ fn browser_library_door_opens_the_window_and_tool_selection_focuses_properties()
     h.run_steps(2);
     h.get_by_label("Tool library…").click();
     h.run_steps(3);
-    assert!(h.query_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).is_some(), "the browser door opens the catalog");
+    assert!(
+        h.query_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT)
+            .is_some(),
+        "the browser door opens the catalog"
+    );
     select_tool(&mut h);
-    assert!(here(&h, "Diameter"), "selecting a tool brings Properties in front of the catalog");
+    assert!(
+        here(&h, "Diameter"),
+        "selecting a tool brings Properties in front of the catalog"
+    );
     // #3892: the library is a window beside the dock, so it stays open.
-    assert!(h.query_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).is_some(), "the library window stays open beside Properties");
+    assert!(
+        h.query_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT)
+            .is_some(),
+        "the library window stays open beside Properties"
+    );
     crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
     h.run_steps(2);
     assert!(h.state().state.tool_shape_editor.is_some());
     select_tool(&mut h);
-    assert!(h.state().state.tool_shape_editor.is_none(), "browser selection closes the explicit tool editor");
-    assert!(here(&h, "Diameter"), "the tool's settings return to Properties");
+    assert!(
+        h.state().state.tool_shape_editor.is_none(),
+        "browser selection closes the explicit tool editor"
+    );
+    assert!(
+        here(&h, "Diameter"),
+        "the tool's settings return to Properties"
+    );
 }
 
 #[test]
 fn selected_tool_settings_live_in_properties_without_the_catalog() {
     let mut h = shell_harness();
     select_tool(&mut h);
-    assert!(h.state().state.tool_shape_editor.is_none(), "selection must show Properties directly");
+    assert!(
+        h.state().state.tool_shape_editor.is_none(),
+        "selection must show Properties directly"
+    );
     let properties_x = super::at(&painted(&h), "Properties").x;
     // #3930: the summary states the diameter; it is not a field.
     let diameter = h.get_by_label("6.000 mm").rect();
-    assert!(diameter.min.x > properties_x && diameter.max.x <= 1280.0, "the summary belongs to Properties");
+    assert!(
+        diameter.min.x > properties_x && diameter.max.x <= 1280.0,
+        "the summary belongs to Properties"
+    );
     assert_eq!(props_spins(&h), 0, "the summary has no number field");
-    for label in ["New tool…", crate::egui_app::tool_library_dialog::item_actions::IMPORT, "Support features"] {
-        assert!(h.query_by_label(label).is_none(), "catalog control {label:?} must not occupy Properties");
+    for label in [
+        "New tool…",
+        crate::egui_app::tool_library_dialog::item_actions::IMPORT,
+        "Support features",
+    ] {
+        assert!(
+            h.query_by_label(label).is_none(),
+            "catalog control {label:?} must not occupy Properties"
+        );
     }
     assert_eq!(h.state().state.ui_target, UiTarget::Tool(TOOL.into()));
 }
@@ -93,14 +126,34 @@ fn edit_in_tool_library_apply_and_undo_use_the_command_history() {
     h.drop_at(at + Vec2::new(30.0, 0.0));
     h.run();
     let staged = draft(&mut h).diameter;
-    assert!((staged - (before + 3.0)).abs() < 0.05, "the drag changes the window's draft");
-    assert_eq!(tool(&h, TOOL).diameter, before, "a draft does not write the world");
+    assert!(
+        (staged - (before + 3.0)).abs() < 0.05,
+        "the drag changes the window's draft"
+    );
+    assert_eq!(
+        tool(&h, TOOL).diameter,
+        before,
+        "a draft does not write the world"
+    );
     click_window_button(&mut h, "Apply");
-    assert_eq!(tool(&h, TOOL).diameter, staged, "Apply lands the draft through ChangeTool: {}", h.state().state.status);
-    assert!(h.query_by_label(&format!("{} mm", units::len(staged, Unit::Millimeters, 3))).is_some(), "the summary follows the tool");
+    assert_eq!(
+        tool(&h, TOOL).diameter,
+        staged,
+        "Apply lands the draft through ChangeTool: {}",
+        h.state().state.status
+    );
+    assert!(
+        h.query_by_label(&format!("{} mm", units::len(staged, Unit::Millimeters, 3)))
+            .is_some(),
+        "the summary follows the tool"
+    );
     crate::actions::undo(&mut h.state_mut().state);
     h.run_steps(2);
-    assert_eq!(tool(&h, TOOL).diameter, before, "Undo restores the tool's previous numbers");
+    assert_eq!(
+        tool(&h, TOOL).diameter,
+        before,
+        "Undo restores the tool's previous numbers"
+    );
 }
 
 /// #3930: the door opens the window on the selected tool; Properties keeps
@@ -109,12 +162,30 @@ fn edit_in_tool_library_apply_and_undo_use_the_command_history() {
 fn edit_in_tool_library_opens_the_window_on_the_tool() {
     let mut h = shell_harness();
     select_tool(&mut h);
-    assert!(h.state().state.tool_library.is_none(), "the window starts closed");
+    assert!(
+        h.state().state.tool_library.is_none(),
+        "the window starts closed"
+    );
     h.get_by_label(EDIT_IN_LIBRARY).click();
     h.run_steps(3);
-    assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), Some(TOOL), "the window opens on the tool");
-    assert!(library_window(&h).query_all_by_label(TOOL).next().is_some(), "the editor names the tool");
-    assert_eq!(h.state().state.ui_target, UiTarget::Tool(TOOL.into()), "Properties keeps its subject");
+    assert_eq!(
+        h.state()
+            .state
+            .tool_library
+            .as_ref()
+            .and_then(|v| v.open_tool()),
+        Some(TOOL),
+        "the window opens on the tool"
+    );
+    assert!(
+        library_window(&h).query_all_by_label(TOOL).next().is_some(),
+        "the editor names the tool"
+    );
+    assert_eq!(
+        h.state().state.ui_target,
+        UiTarget::Tool(TOOL.into()),
+        "Properties keeps its subject"
+    );
     h.get_by_label(EDIT_IN_LIBRARY).click();
     h.run_steps(3);
     let windows = h
@@ -129,20 +200,56 @@ fn tools_ribbon_opens_the_tool_library_window_without_retargeting_properties() {
     let mut h = shell_harness();
     h.run_steps(2);
     let before = h.state().state.ui_target.clone();
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools")
+        .click();
     h.run_steps(3);
-    assert_eq!(h.state().state.ui_target, before, "opening the catalog preserves the Properties subject");
-    assert!(painted(&h).iter().any(|(t, _)| t == "Tool library"), "the window's title is painted");
-    assert!(h.query_by_role_and_label(egui::accesskit::Role::Tab, "Library").is_some(), "the library page is a click away");
+    assert_eq!(
+        h.state().state.ui_target,
+        before,
+        "opening the catalog preserves the Properties subject"
+    );
+    assert!(
+        painted(&h).iter().any(|(t, _)| t == "Tool library"),
+        "the window's title is painted"
+    );
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Tab, "Library")
+            .is_some(),
+        "the library page is a click away"
+    );
     // #4335: the Import… menu holds the import choices.
-    assert_eq!(h.get_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT).accesskit_node().role(), egui::accesskit::Role::Button);
-    assert_eq!(h.get_by_label(crate::egui_app::tool_library_dialog::item_actions::NEW).accesskit_node().role(), egui::accesskit::Role::ComboBox);
+    assert_eq!(
+        h.get_by_label(crate::egui_app::tool_library_dialog::item_actions::IMPORT)
+            .accesskit_node()
+            .role(),
+        egui::accesskit::Role::Button
+    );
+    assert_eq!(
+        h.get_by_label(crate::egui_app::tool_library_dialog::item_actions::NEW)
+            .accesskit_node()
+            .role(),
+        egui::accesskit::Role::ComboBox
+    );
     // #3892: the library is its own window now, not a dock tab.
-    assert!(h.query_all_by_role(egui::accesskit::Role::Window).any(|n| n.accesskit_node().label().as_deref() == Some("Tool library")), "the library opens its own window");
-    assert!(!h.state().dock.is_open(&Tab::Tools), "the dock gets no Tool library tab");
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").click();
+    assert!(
+        h.query_all_by_role(egui::accesskit::Role::Window).any(|n| n
+            .accesskit_node()
+            .label()
+            .as_deref()
+            == Some("Tool library")),
+        "the library opens its own window"
+    );
+    assert!(
+        !h.state().dock.is_open(&Tab::Tools),
+        "the dock gets no Tool library tab"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools")
+        .click();
     h.run_steps(3);
-    assert!(h.state().state.tool_library.is_some(), "the second click does not close the window");
+    assert!(
+        h.state().state.tool_library.is_some(),
+        "the second click does not close the window"
+    );
     assert_eq!(h.state().state.ui_target, before);
 }
 
@@ -157,12 +264,22 @@ fn tool_settings_form_a_label_left_grid_in_the_window_tabs() {
     let mut h = tall_window(TOOL);
     click_window_button(&mut h, "Tool");
     let in_win = |h: &H, label: &str| library_window(h).query_all_by_label(label).next().is_some();
-    for label in ["Type", "Diameter", "Corner radius", "Flute length", "Shank diameter", "Shank outside the holder"] {
+    for label in [
+        "Type",
+        "Diameter",
+        "Corner radius",
+        "Flute length",
+        "Shank diameter",
+        "Shank outside the holder",
+    ] {
         assert!(in_win(&h, label), "the Tool tab holds the {label:?} row");
     }
     // #4336: centre cutting and the tool number moved to the Tool tab.
     for label in ["Centre cutting", "Tool number"] {
-        assert!(in_win(&h, label), "the first sections hold the {label:?} row");
+        assert!(
+            in_win(&h, label),
+            "the first sections hold the {label:?} row"
+        );
     }
     // Every row puts the label on the left of its input, on one line.
     let on_one_line = |h: &H, (label, value): (&str, &str)| {
@@ -173,24 +290,52 @@ fn tool_settings_form_a_label_left_grid_in_the_window_tabs() {
             .find(|n| n.value().as_deref() == Some(value))
             .unwrap_or_else(|| panic!("{label:?} shows its input {value:?}"))
             .rect();
-        assert!(l.x < input.center().x, "{label:?} label must sit left of its input: {l:?} vs {input:?}");
-        assert!((l.y - input.center().y).abs() < 15.0, "{label:?} label and input must share a row: {l:?} vs {input:?}");
+        assert!(
+            l.x < input.center().x,
+            "{label:?} label must sit left of its input: {l:?} vs {input:?}"
+        );
+        assert!(
+            (l.y - input.center().y).abs() < 15.0,
+            "{label:?} label and input must share a row: {l:?} vs {input:?}"
+        );
     };
-    for row in [("Diameter", "6.0 mm"), ("Flute length", "15.0 mm"), ("Shank outside the holder", "40.0 mm")] {
+    for row in [
+        ("Diameter", "6.0 mm"),
+        ("Flute length", "15.0 mm"),
+        ("Shank outside the holder", "40.0 mm"),
+    ] {
         on_one_line(&h, row);
     }
-    click_window_button(&mut h, crate::egui_app::tool_library_dialog::assembly_group::HEADING);
-    assert!(!in_win(&h, "Holder diameter"), "a folded Body section hides its rows");
+    click_window_button(
+        &mut h,
+        crate::egui_app::tool_library_dialog::assembly_group::HEADING,
+    );
+    assert!(
+        !in_win(&h, "Holder diameter"),
+        "a folded Body section hides its rows"
+    );
     open_body(&mut h);
     for label in ["Holder diameter", "Holder length"] {
-        assert!(in_win(&h, label), "the Body section holds the {label:?} row");
+        assert!(
+            in_win(&h, label),
+            "the Body section holds the {label:?} row"
+        );
     }
     on_one_line(&h, ("Holder diameter", "44.0 mm"));
     // The Body section header folds its rows away again.
     open_body(&mut h);
-    assert!(!in_win(&h, "Holder diameter"), "a folded Body section hides its rows again");
-    click_window_button(&mut h, crate::egui_app::tool_library_dialog::recipes_tab::TAB);
-    assert!(in_win(&h, "Spindle rpm"), "the Recipes tab holds the spindle rpm");
+    assert!(
+        !in_win(&h, "Holder diameter"),
+        "a folded Body section hides its rows again"
+    );
+    click_window_button(
+        &mut h,
+        crate::egui_app::tool_library_dialog::recipes_tab::TAB,
+    );
+    assert!(
+        in_win(&h, "Spindle rpm"),
+        "the Recipes tab holds the spindle rpm"
+    );
     click_window_button(&mut h, "Details");
     for label in ["Material group", "Part number"] {
         assert!(in_win(&h, label), "the Details tab holds the {label:?} row");
@@ -215,14 +360,30 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
         "Draw holder",
         "Apply",
     ] {
-        assert!(h.query_by_label(label).is_none(), "Properties must not show the control {label:?}");
+        assert!(
+            h.query_by_label(label).is_none(),
+            "Properties must not show the control {label:?}"
+        );
     }
     assert_eq!(props_spins(&h), 0, "the summary has no number field");
-    for label in ["Type", "Diameter", "Flute length", "Shank diameter", "Holder", "Tool number"] {
+    for label in [
+        "Type",
+        "Diameter",
+        "Flute length",
+        "Shank diameter",
+        "Holder",
+        "Tool number",
+    ] {
         assert!(here(&h, label), "the summary states {label:?}");
     }
-    assert!(h.query_by_label(EDIT_IN_LIBRARY).is_some(), "Properties offers the door to the tool library window");
-    assert!(h.query_by_label("Edit tool shape").is_some(), "Properties offers the door to the shape editor");
+    assert!(
+        h.query_by_label(EDIT_IN_LIBRARY).is_some(),
+        "Properties offers the door to the tool library window"
+    );
+    assert!(
+        h.query_by_label("Edit tool shape").is_some(),
+        "Properties offers the door to the shape editor"
+    );
     h.get_by_label("Edit tool shape").click();
     h.run_steps(3);
     assert_eq!(
@@ -235,13 +396,26 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window is titled by the tool");
     for label in ["Body", "Profile"] {
-        assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
+        assert!(
+            win.query_by_label(label).is_some(),
+            "the shape window shows {label:?}"
+        );
     }
-    for label in ["Stick-out (tip to holder)", "Holder gauge length", "Apply holder"] {
-        assert!(win.query_by_label(label).is_none(), "the holder pick left the shape window: {label:?}");
+    for label in [
+        "Stick-out (tip to holder)",
+        "Holder gauge length",
+        "Apply holder",
+    ] {
+        assert!(
+            win.query_by_label(label).is_none(),
+            "the holder pick left the shape window: {label:?}"
+        );
     }
     // The summary stays on the page behind it.
-    assert!(h.query_by_label("Shank diameter").is_some(), "Properties keeps the summary");
+    assert!(
+        h.query_by_label("Shank diameter").is_some(),
+        "Properties keeps the summary"
+    );
 }
 
 /// #2007: the Properties tool page keeps its action row (Add tool left of
@@ -255,8 +429,16 @@ fn tool_page_keeps_its_buttons_reachable() {
     use super::fit_rule::{Room, reachable_at_min_window};
     let mut h = shell_harness();
     select_tool(&mut h);
-    reachable_at_min_window(&mut h, "Tool page", Room::Leaf(Tab::Properties), &[EDIT_IN_LIBRARY, "Close"]);
-    assert!(h.query_by_label("Apply").is_none(), "a summary has nothing to apply");
+    reachable_at_min_window(
+        &mut h,
+        "Tool page",
+        Room::Leaf(Tab::Properties),
+        &[EDIT_IN_LIBRARY, "Close"],
+    );
+    assert!(
+        h.query_by_label("Apply").is_none(),
+        "a summary has nothing to apply"
+    );
 }
 
 /// Flow v2 slice 36b: the draft of a new tool stands in the tool library's
@@ -264,16 +446,33 @@ fn tool_page_keeps_its_buttons_reachable() {
 /// says why beside it.
 #[test]
 fn the_new_tool_draft_has_its_buttons_in_the_window_at_the_smallest_size() {
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     crate::actions::begin_new_tool(&mut h.state_mut().state);
     h.run_steps(4);
     let win = library_window(&h).rect();
-    super::fit_rule::assert_reachable(&mut h, "New tool", win, &["Add tool", "Cancel", "Tool number"]);
-    assert!(library_window(&h).query_by_label("Tool number (0 = next free)").is_none(), "no raw label on Tool number");
+    super::fit_rule::assert_reachable(
+        &mut h,
+        "New tool",
+        win,
+        &["Add tool", "Cancel", "Tool number"],
+    );
+    assert!(
+        library_window(&h)
+            .query_by_label("Tool number (0 = next free)")
+            .is_none(),
+        "no raw label on Tool number"
+    );
     super::tool_library_editor::draft(&mut h).name.clear();
     h.run_steps(3);
-    super::fit_rule::assert_reachable(&mut h, "New tool, blocked", win, &["Name the tool first.", "Add tool", "Cancel"]);
+    super::fit_rule::assert_reachable(
+        &mut h,
+        "New tool, blocked",
+        win,
+        &["Name the tool first.", "Add tool", "Cancel"],
+    );
 }
 
 #[test]
@@ -302,7 +501,9 @@ fn a_new_tool_name_cannot_claim_a_model_group_label() {
         "the add button blocks a group label"
     );
     assert!(
-        library_window(&h).rect().contains_rect(h.get_by_label(REFUSAL).rect()),
+        library_window(&h)
+            .rect()
+            .contains_rect(h.get_by_label(REFUSAL).rect()),
         "the visible refusal explains the disabled button"
     );
 }

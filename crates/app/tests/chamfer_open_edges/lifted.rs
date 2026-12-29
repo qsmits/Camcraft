@@ -38,18 +38,28 @@ fn params(top: f64) -> OpParams {
 }
 
 fn west(w: &World) -> GeoSel {
-    GeoSel { entity: "part".into(), feature: rim_edge(w, |q| (q[0] + 20.0).abs() < 1e-9) }
+    GeoSel {
+        entity: "part".into(),
+        feature: rim_edge(w, |q| (q[0] + 20.0).abs() < 1e-9),
+    }
 }
 
 fn chamfer(w: &World, picks: Vec<GeoSel>, top: f64) -> Result<Toolpath, String> {
-    let mut o = op(SrcRef::Selection(picks), params(top), AreaControls::default());
+    let mut o = op(
+        SrcRef::Selection(picks),
+        params(top),
+        AreaControls::default(),
+    );
     o.tool = CONE.into();
     run(w, &o).map(|(path, _)| path)
 }
 
 /// The feeds of the offset band: the virtual tip, 3 mm under Top Z.
 fn band(path: &Toolpath, top: f64) -> Vec<Point3> {
-    feeds(path).into_iter().filter(|q| (q.z - (top - 3.0)).abs() < 1e-6).collect()
+    feeds(path)
+        .into_iter()
+        .filter(|q| (q.z - (top - 3.0)).abs() < 1e-6)
+        .collect()
 }
 
 #[test]
@@ -68,13 +78,20 @@ fn three_sides_with_top_z_over_the_edge_generate() {
     assert!(!low.is_empty(), "{:?}", on_top.moves);
     assert_eq!(low.len(), high.len(), "{low:?} {high:?}");
     for (a, b) in low.iter().zip(&high) {
-        assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "{a:?} {b:?}");
+        assert!(
+            (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9,
+            "{a:?} {b:?}"
+        );
     }
     assert!(
         high.iter().any(|q| (q.y - 22.5).abs() < 1e-9),
         "the axis is 2.5 mm beyond the north wall: {high:?}"
     );
-    assert!(high.iter().all(|q| q.x.abs() < 22.5 + 1e-9 && q.y.abs() < 22.5 + 1e-9), "{high:?}");
+    assert!(
+        high.iter()
+            .all(|q| q.x.abs() < 22.5 + 1e-9 && q.y.abs() < 22.5 + 1e-9),
+        "{high:?}"
+    );
 }
 
 #[test]
@@ -84,15 +101,23 @@ fn the_lifted_open_run_verifies_and_posts() {
     assert!(!path.moves.is_empty());
     let e = model::find_by_name(&w, "CHM").expect("operation");
     let cached = model::toolpath_of(&w, &e).expect("cached");
-    assert!(cached.warnings.is_empty(), "the lifted run is clean: {:?}", cached.warnings);
+    assert!(
+        cached.warnings.is_empty(),
+        "the lifted run is clean: {:?}",
+        cached.warnings
+    );
     let gate = posting::verification_gate(&w);
-    assert!(gate.is_empty(), "the lifted run cuts above the part and verifies: {gate:?}");
+    assert!(
+        gate.is_empty(),
+        "the lifted run cuts above the part and verifies: {gate:?}"
+    );
 }
 
 #[test]
 fn a_closed_ring_with_the_lifted_top_z_generates_as_before() {
     let w = world();
     let ring = vec![north(&w), east(&w), south(&w), west(&w)];
-    let path = chamfer(&w, ring, TOP + LIFT).expect("four sides stitch into a ring, which generates");
+    let path =
+        chamfer(&w, ring, TOP + LIFT).expect("four sides stitch into a ring, which generates");
     assert!(!band(&path, TOP + LIFT).is_empty(), "{:?}", path.moves);
 }

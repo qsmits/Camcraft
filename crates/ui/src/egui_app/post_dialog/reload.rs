@@ -35,9 +35,20 @@ impl PostDialogState {
             "The settings of the post script changed. Check them, then press again".to_owned()
         } else {
             let more = changed.len().saturating_sub(NAMED);
-            let names = changed.iter().take(NAMED).map(String::as_str).collect::<Vec<_>>().join(", ");
-            let more = if more == 0 { String::new() } else { format!(" and {more} more") };
-            format!("The settings of the post script changed: {names}{more}. Check them, then press again")
+            let names = changed
+                .iter()
+                .take(NAMED)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let more = if more == 0 {
+                String::new()
+            } else {
+                format!(" and {more} more")
+            };
+            format!(
+                "The settings of the post script changed: {names}{more}. Check them, then press again"
+            )
         })
     }
 
@@ -46,11 +57,18 @@ impl PostDialogState {
     /// value that the user set in this window stays where the setting still
     /// takes the same kind of value.
     fn take_schema(&mut self, now: Vec<DeclaredOption>) -> Vec<String> {
-        let stored = if self.reset_script { Default::default() } else { self.baseline.clone() };
+        let stored = if self.reset_script {
+            Default::default()
+        } else {
+            self.baseline.clone()
+        };
         let opened = resolved_values(&self.schema, &stored);
         let mut values = resolved_values(&now, &stored);
         for opt in &now {
-            let same_kind = self.schema.iter().any(|old| old.key == opt.key && old.kind == opt.kind);
+            let same_kind = self
+                .schema
+                .iter()
+                .any(|old| old.key == opt.key && old.kind == opt.kind);
             if let Some(v) = self.values.get(&opt.key)
                 && same_kind
                 && opened.get(&opt.key) != Some(v)
@@ -58,7 +76,10 @@ impl PostDialogState {
                 values.insert(opt.key.clone(), v.clone());
             }
         }
-        let gone = self.schema.iter().filter(|old| !now.iter().any(|o| o.key == old.key));
+        let gone = self
+            .schema
+            .iter()
+            .filter(|old| !now.iter().any(|o| o.key == old.key));
         let changed = now
             .iter()
             .filter(|o| self.values.get(&o.key) != values.get(&o.key))

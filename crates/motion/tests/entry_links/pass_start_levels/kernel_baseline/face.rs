@@ -29,10 +29,23 @@ fn p() -> FaceParams {
 #[test]
 fn kernel_baseline_face() {
     let plate = region(vec![rect(-20.0, -10.0, 20.0, 10.0)]);
-    let holed = region(vec![rect(-20.0, -10.0, 20.0, 10.0), rect(-4.0, -3.0, 4.0, 3.0)]);
-    let conventional = FaceParams { climb: false, ..p() };
-    let stepped = FaceParams { top_z: Some(0.0), stepdown: Some(1.0), ..p() };
-    let blended = FaceParams { blend_turns: true, ..p() };
+    let holed = region(vec![
+        rect(-20.0, -10.0, 20.0, 10.0),
+        rect(-4.0, -3.0, 4.0, 3.0),
+    ]);
+    let conventional = FaceParams {
+        climb: false,
+        ..p()
+    };
+    let stepped = FaceParams {
+        top_z: Some(0.0),
+        stepdown: Some(1.0),
+        ..p()
+    };
+    let blended = FaceParams {
+        blend_turns: true,
+        ..p()
+    };
     for (case, reg, fp) in [
         ("climb", &plate, p()),
         ("conventional", &plate, conventional),
@@ -43,6 +56,14 @@ fn kernel_baseline_face() {
         pin("face", case, &face(reg, &fp).expect("a legal face"));
     }
     let one = |x: f64, y: f64| vec![PathPick::xy(Point2::new(x, y))];
-    let picks = PathPicks { start: one(25.0, 12.0), exit: one(25.0, -12.0), tabs: Vec::new() };
-    pin("face", "picked", &face_picked(&plate, &p(), 0.0, None, None, &picks).expect("a legal picked face"));
+    let picks = PathPicks {
+        start: one(25.0, 12.0),
+        exit: one(25.0, -12.0),
+        tabs: Vec::new(),
+    };
+    pin(
+        "face",
+        "picked",
+        &face_picked(&plate, &p(), 0.0, None, None, &picks).expect("a legal picked face"),
+    );
 }

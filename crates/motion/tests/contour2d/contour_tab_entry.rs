@@ -24,8 +24,18 @@ const TOP: f64 = 0.0;
 const STEP: f64 = 4.5;
 
 fn l_shape() -> Region {
-    let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 15.0), (15.0, 15.0), (15.0, 40.0), (0.0, 40.0)];
-    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+    let pts = [
+        (0.0, 0.0),
+        (40.0, 0.0),
+        (40.0, 15.0),
+        (15.0, 15.0),
+        (15.0, 40.0),
+        (0.0, 40.0),
+    ];
+    Region::new(vec![
+        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
+    ])
+    .unwrap()
 }
 
 /// The reporter's sheet (#3453): 18 mm, 0.3 mm through, stepdown 4.5,
@@ -61,13 +71,22 @@ fn params(lead: Lead, links: Links) -> ContourParams {
 
 /// The stay-down ramp preset of the contour page (`project/links.rs`).
 fn keep_down_ramp() -> Links {
-    Links { transition: Some(Entry3D::Ramp), level: Link::KeepDown, ramp_angle: 3.0, ..Links::PLANAR }
+    Links {
+        transition: Some(Entry3D::Ramp),
+        level: Link::KeepDown,
+        ramp_angle: 3.0,
+        ..Links::PLANAR
+    }
 }
 
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ll > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -76,12 +95,16 @@ fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
 fn cut_distance(q: Point2, m: &Move) -> f64 {
     let a = Point2::new(m.from.x, m.from.y);
     let b = Point2::new(m.to.x, m.to.y);
-    let Some(arc) = m.arc else { return seg_dist(q, a, b) };
+    let Some(arc) = m.arc else {
+        return seg_dist(q, a, b);
+    };
     let angle = |p: Point2| (p.y - arc.center.y).atan2(p.x - arc.center.x);
     let directed = |from: f64, to: f64| {
         (if arc.ccw { to - from } else { from - to }).rem_euclid(std::f64::consts::TAU)
     };
-    let endpoints = (q.x - a.x).hypot(q.y - a.y).min((q.x - b.x).hypot(q.y - b.y));
+    let endpoints = (q.x - a.x)
+        .hypot(q.y - a.y)
+        .min((q.x - b.x).hypot(q.y - b.y));
     if directed(angle(a), angle(q)) <= directed(angle(a), angle(b)) {
         let radius = (a.x - arc.center.x).hypot(a.y - arc.center.y);
         let radial = (q.x - arc.center.x).hypot(q.y - arc.center.y);
@@ -138,13 +161,23 @@ fn descents(t: &Toolpath) -> Vec<Descent> {
             };
             let fc = floor(at);
             let pts = disc(at);
-            let fd = pts.iter().map(|&q| floor(q)).fold(f64::NEG_INFINITY, f64::max);
+            let fd = pts
+                .iter()
+                .map(|&q| floor(q))
+                .fold(f64::NEG_INFINITY, f64::max);
             let crescent = pts
                 .iter()
                 .filter(|&&q| floor(q) > fc + 1e-9)
                 .map(|q| R - (q.x - at.x).hypot(q.y - at.y))
                 .fold(0.0, f64::max);
-            out.push(Descent { at, from_z: m.from.z, to_z: m.to.z, floor_centre: fc, floor_disc: fd, crescent });
+            out.push(Descent {
+                at,
+                from_z: m.from.z,
+                to_z: m.to.z,
+                floor_centre: fc,
+                floor_disc: fd,
+                crescent,
+            });
         }
         if flat && m.kind == MoveKind::Feed {
             cuts.push(*m);
@@ -198,9 +231,19 @@ fn report(name: &str, t: &Toolpath) -> Vec<Descent> {
 fn tabbed_entries(name: &str, links: Links, lead: Lead) -> (Point2, Vec<Descent>) {
     let t = contour(&l_shape(), &params(lead, links)).unwrap();
     let ds = report(name, &t);
-    let first = ds.iter().find(|d| (d.to_z + 4.5).abs() < 1e-9).map(|d| d.at);
-    let Some(first) = first else { panic!("{name}: no entry onto Z -4.5") };
-    (first, ds.into_iter().filter(|d| (d.to_z + 18.0).abs() < 1e-9).collect())
+    let first = ds
+        .iter()
+        .find(|d| (d.to_z + 4.5).abs() < 1e-9)
+        .map(|d| d.at);
+    let Some(first) = first else {
+        panic!("{name}: no entry onto Z -4.5")
+    };
+    (
+        first,
+        ds.into_iter()
+            .filter(|d| (d.to_z + 18.0).abs() < 1e-9)
+            .collect(),
+    )
 }
 
 fn same_xy(a: Point2, b: Point2) -> bool {
@@ -211,13 +254,18 @@ fn same_xy(a: Point2, b: Point2) -> bool {
 /// measured against the floor under the centre, so a disc that stands
 /// wholly in uncut stock reads 0 there and 18 below the disc floor.
 fn readings(ds: &[Descent]) -> Vec<(f64, f64)> {
-    ds.iter().map(|d| (d.floor_disc - d.to_z, d.crescent)).collect()
+    ds.iter()
+        .map(|d| (d.floor_disc - d.to_z, d.crescent))
+        .collect()
 }
 
 fn assert_readings(name: &str, got: &[(f64, f64)], want: &[(f64, f64)]) {
     assert_eq!(got.len(), want.len(), "{name}: tab windows {got:?}");
     for (g, w) in got.iter().zip(want) {
-        assert!((g.0 - w.0).abs() < 1e-6 && (g.1 - w.1).abs() < 1e-3, "{name}: window readings {got:?}, want {want:?}");
+        assert!(
+            (g.0 - w.0).abs() < 1e-6 && (g.1 - w.1).abs() < 1e-3,
+            "{name}: window readings {got:?}, want {want:?}"
+        );
     }
 }
 
@@ -228,14 +276,24 @@ fn the_first_tabbed_window_enters_where_the_levels_above_cut_its_lead_in() {
     // floor with a 2.5 mm crescent of uncut sheet.
     let name = "plunge, arc lead";
     let (first, ds) = tabbed_entries(name, Links::PLANAR, Lead::Arc { radius: 3.0 });
-    assert!(same_xy(ds[0].at, first), "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}", ds[0].at);
-    assert!((ds[0].from_z - 2.0).abs() < 1e-9, "{name}: the dive starts at the plunge height");
+    assert!(
+        same_xy(ds[0].at, first),
+        "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}",
+        ds[0].at
+    );
+    assert!(
+        (ds[0].from_z - 2.0).abs() < 1e-9,
+        "{name}: the dive starts at the plunge height"
+    );
     // Windows 1 to 3: #7117 rides over the tab before each and comes down
     // on the ring, 2.7 mm below the tab-top level with the whole disc in its
     // kerf. Before, their lead-in starts stood 3 mm outside the ring with a
     // 2.5 mm crescent of uncut stock, pecked (#3678) to 4.5 mm.
     assert_readings(name, &readings(&ds), &[(2.7, 0.0); 4]);
-    assert!(ds[0].to_z >= ds[0].floor_disc - STEP - 1e-6, "{name}: window 0 is one stepdown at most below the disc floor");
+    assert!(
+        ds[0].to_z >= ds[0].floor_disc - STEP - 1e-6,
+        "{name}: window 0 is one stepdown at most below the disc floor"
+    );
 }
 
 #[test]
@@ -250,7 +308,11 @@ fn the_first_tabbed_window_of_the_stay_down_ramp_enters_on_the_ring() {
     let (first, ds) = tabbed_entries(name, keep_down_ramp(), Lead::Arc { radius: 3.0 });
     // The lead-in is a quarter turn of radius 3: it meets the ring here.
     let ring = Point2::new(first.x - 3.0, first.y - 3.0);
-    assert!(same_xy(ds[0].at, ring), "{name}: window 0 enters at {:?}, not at the start of the ring {ring:?}", ds[0].at);
+    assert!(
+        same_xy(ds[0].at, ring),
+        "{name}: window 0 enters at {:?}, not at the start of the ring {ring:?}",
+        ds[0].at
+    );
     assert_readings(name, &readings(&ds), &[(2.7, 0.0); 4]);
 }
 
@@ -261,7 +323,11 @@ fn no_contour_descent_goes_more_than_one_stepdown_below_the_disc_floor() {
     // under the full tool disc. A deeper dive pecks, and says so once.
     let presets = [
         ("plunge, arc lead", Links::PLANAR, Lead::Arc { radius: 3.0 }),
-        ("keep-down ramp, arc lead", keep_down_ramp(), Lead::Arc { radius: 3.0 }),
+        (
+            "keep-down ramp, arc lead",
+            keep_down_ramp(),
+            Lead::Arc { radius: 3.0 },
+        ),
         ("plunge, no lead", Links::PLANAR, Lead::None),
         ("keep-down ramp, no lead", keep_down_ramp(), Lead::None),
     ];
@@ -280,7 +346,10 @@ fn no_contour_descent_goes_more_than_one_stepdown_below_the_disc_floor() {
             );
         }
         let pecked = t.notes.iter().filter(|n| n.contains("pecked")).count();
-        assert!(pecked <= 1, "{name}: the peck is said once, not {pecked} times");
+        assert!(
+            pecked <= 1,
+            "{name}: the peck is said once, not {pecked} times"
+        );
     }
 }
 
@@ -288,9 +357,16 @@ fn no_contour_descent_goes_more_than_one_stepdown_below_the_disc_floor() {
 fn a_tabbed_level_without_a_lead_enters_in_the_kerf_of_the_level_above() {
     // Lead None: every window dives on the ring, 2.7 mm below the tab-top
     // level, with the whole disc in its kerf - as before #3453.
-    for (name, links) in [("plunge, no lead", Links::PLANAR), ("keep-down ramp, no lead", keep_down_ramp())] {
+    for (name, links) in [
+        ("plunge, no lead", Links::PLANAR),
+        ("keep-down ramp, no lead", keep_down_ramp()),
+    ] {
         let (first, ds) = tabbed_entries(name, links, Lead::None);
-        assert!(same_xy(ds[0].at, first), "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}", ds[0].at);
+        assert!(
+            same_xy(ds[0].at, first),
+            "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}",
+            ds[0].at
+        );
         assert_readings(name, &readings(&ds), &[(2.7, 0.0); 4]);
     }
 }
@@ -307,7 +383,10 @@ fn a_short_perpendicular_lead_leaves_no_descent_on_the_uncut_rim() {
     p.tolerance = 0.0001;
     let path = contour(&l_shape(), &p).unwrap();
     let ds = descents(&path);
-    assert!(!ds.iter().any(|d| d.at.y < -3.001 && d.to_z < -4.5), "a tabbed level dives on the rim outside the kerf");
+    assert!(
+        !ds.iter().any(|d| d.at.y < -3.001 && d.to_z < -4.5),
+        "a tabbed level dives on the rim outside the kerf"
+    );
     for d in ds {
         assert!(
             d.to_z >= d.floor_disc - STEP - 1e-6,

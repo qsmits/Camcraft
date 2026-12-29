@@ -18,9 +18,9 @@
 //! no other CAM product's code, text or output consulted.
 
 mod common;
-mod pocket_support;
 #[path = "rest_adaptive_op/followups.rs"]
 mod followups;
+mod pocket_support;
 #[path = "rest_adaptive_op/refusals_and_roundtrip.rs"]
 mod refusals_and_roundtrip;
 #[path = "rest_adaptive_op/sources_across_setups.rs"]
@@ -28,11 +28,14 @@ mod sources_across_setups;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+    SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::links::Links;
-use camcraft_app::machining2d::{AdaptiveMethod, AdaptiveTrochParams, CornerRelief, PocketStrategy, RestParams, RestSource};
+use camcraft_app::machining2d::{
+    AdaptiveMethod, AdaptiveTrochParams, CornerRelief, PocketStrategy, RestParams, RestSource,
+};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::stock::StockShape;
@@ -66,7 +69,8 @@ fn from_ops() -> RestParams {
 }
 
 fn rough(bottom: f64) -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0,
+    OpParams::Pocket {
+        floor_stock: 0.0,
         rest: None,
         blend_radius: None,
         links: Links::PLANAR,
@@ -93,7 +97,13 @@ fn rough(bottom: f64) -> OpParams {
 }
 
 fn adaptive(rest: Option<RestParams>) -> OpParams {
-    adaptive_with(rest, AdaptiveMethod::Spiral, false, Default::default(), None)
+    adaptive_with(
+        rest,
+        AdaptiveMethod::Spiral,
+        false,
+        Default::default(),
+        None,
+    )
 }
 
 fn adaptive_with(
@@ -137,20 +147,53 @@ fn job(rough_bottom: f64) -> (World, History, SrcRef) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
     for name in [BIG, SMALL] {
-        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+        let t = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, name, t).expect("tool"));
     }
-    let p = recognize::pockets_of(&world, "part").expect("recognised").into_iter().next().expect("the pocket");
-    let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(p.floor) }]);
-    h.execute(&world, CreateOperation::new(&world, "R1", BIG, src.clone(), rough(rough_bottom)).expect("rough"));
-    h.execute(&world, CreateOperation::new(&world, "A2", SMALL, src.clone(), adaptive(Some(from_ops()))).expect("rest"));
+    let p = recognize::pockets_of(&world, "part")
+        .expect("recognised")
+        .into_iter()
+        .next()
+        .expect("the pocket");
+    let src = SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(p.floor),
+    }]);
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "R1", BIG, src.clone(), rough(rough_bottom)).expect("rough"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "A2", SMALL, src.clone(), adaptive(Some(from_ops())))
+            .expect("rest"),
+    );
     (world, h, src)
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
-    h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")),
+    );
     let e = model::find_by_name(world, name).expect("op");
     let c = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("{name} generated no path"));
     let bad: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
@@ -189,7 +232,11 @@ fn depth_in(p: Point2) -> f64 {
 }
 
 fn feed_len(p: &Toolpath) -> f64 {
-    p.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y)).sum()
+    p.moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y))
+        .sum()
 }
 
 /// The columns at least `margin` inside the pocket that stand above the floor.
@@ -226,7 +273,9 @@ fn the_rest_adaptive_pass_cuts_what_the_simulated_roughing_pass_left() {
     let r = generate(&world, &mut h, "R1");
     let p = generate(&world, &mut h, "A2");
     assert!(
-        p.notes.iter().any(|n| n.contains("reads the stock that the previous operations leave")),
+        p.notes
+            .iter()
+            .any(|n| n.contains("reads the stock that the previous operations leave")),
         "the path says where its rest area comes from: {:?}",
         p.notes
     );
@@ -246,24 +295,41 @@ fn the_rest_adaptive_pass_cuts_what_the_simulated_roughing_pass_left() {
         for m in p.moves.iter().filter(|m| m.kind == MoveKind::Plunge) {
             plunges += 1;
             let under = top_under(&cols, Point2::new(m.to.x, m.to.y), 2.0);
-            assert!(under <= m.to.z + 0.01, "a plunge to Z{} over stock standing to Z{under} under the cutter", m.to.z);
+            assert!(
+                under <= m.to.z + 0.01,
+                "a plunge to Z{} over stock standing to Z{under} under the cutter",
+                m.to.z
+            );
         }
         assert!(plunges > 0, "the rest pass enters by plunges");
         // No rapid below the top of the stock, but a straight lift.
         for m in p.moves.iter().filter(|m| m.kind == MoveKind::Rapid) {
             let lift = m.from.x == m.to.x && m.from.y == m.to.y && m.to.z > m.from.z;
-            assert!(lift || m.from.z.min(m.to.z) >= TOP - 1e-9, "a rapid below the top of the stock: {m:?}");
+            assert!(
+                lift || m.from.z.min(m.to.z) >= TOP - 1e-9,
+                "a rapid below the top of the stock: {m:?}"
+            );
         }
     }
     for m in &p.moves {
         stock.subtract(m, 2.0, 0.005);
     }
     let still = standing(&Columns::of_grid(&stock), 3.0 * cell);
-    assert!(still.is_empty(), "{} of {left} standing column(s) were not cut, first {:?}", still.len(), still.first());
+    assert!(
+        still.is_empty(),
+        "{} of {left} standing column(s) were not cut, first {:?}",
+        still.len(),
+        still.first()
+    );
     // It is a rest pass: every feed stays at a corner of the pocket.
     for m in p.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
         let (dx, dy) = (A - m.to.x.abs(), B - m.to.y.abs());
-        assert!(dx < 14.0 && dy < 14.0, "a feed at ({}, {}) is outside the corners", m.to.x, m.to.y);
+        assert!(
+            dx < 14.0 && dy < 14.0,
+            "a feed at ({}, {}) is outside the corners",
+            m.to.x,
+            m.to.y
+        );
     }
     assert!(feed_len(&p) > 0.0);
 }
@@ -277,16 +343,31 @@ fn a_pass_start_beside_rest_machining_is_named_as_not_used() {
     let (world, mut h, _) = job(FLOOR);
     generate(&world, &mut h, "R1");
     let auto = generate(&world, &mut h, "A2");
-    assert!(!auto.notes.iter().any(|n| n == PASS_START_REST_NOTE), "Auto has no note: {:?}", auto.notes);
+    assert!(
+        !auto.notes.iter().any(|n| n == PASS_START_REST_NOTE),
+        "Auto has no note: {:?}",
+        auto.notes
+    );
     for side in [PassStart::Inside, PassStart::Outside] {
         let mut p = adaptive(Some(from_ops()));
         if let OpParams::Adaptive2D { pass_start, .. } = &mut p {
             *pass_start = side;
         }
-        h.execute(&world, EditOperationParams::new(&world, "A2", p).unwrap_or_else(|e| panic!("{side:?}: {e}")));
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "A2", p).unwrap_or_else(|e| panic!("{side:?}: {e}")),
+        );
         let got = generate(&world, &mut h, "A2");
-        assert!(got.notes.iter().any(|n| n == PASS_START_REST_NOTE), "{side:?}: the rest note: {:?}", got.notes);
-        assert_eq!(got.moves.len(), auto.moves.len(), "{side:?}: the rest pass keeps its own moves");
+        assert!(
+            got.notes.iter().any(|n| n == PASS_START_REST_NOTE),
+            "{side:?}: the rest note: {:?}",
+            got.notes
+        );
+        assert_eq!(
+            got.moves.len(),
+            auto.moves.len(),
+            "{side:?}: the rest pass keeps its own moves"
+        );
     }
 }
 
@@ -296,13 +377,28 @@ fn a_stock_that_does_not_prove_an_entry_is_refused_by_name() {
     // no plunge is proved clear there. The whole pocket is not guessed.
     let (world, mut h, _) = job(18.0);
     let why = refused(&world, "A2");
-    assert!(why.contains("operation 'R1' ahead has no toolpath"), "{why}");
+    assert!(
+        why.contains("operation 'R1' ahead has no toolpath"),
+        "{why}"
+    );
     generate(&world, &mut h, "R1");
     let why = refused(&world, "A2");
-    assert!(why.contains("rest Adaptive has no entry with proved clearance"), "{why}");
+    assert!(
+        why.contains("rest Adaptive has no entry with proved clearance"),
+        "{why}"
+    );
     // Stale: the roughing pass was edited and not generated again.
-    h.execute(&world, EditOperationParams::new(&world, "R1", rough(FLOOR)).expect("edit"));
-    assert_eq!(operation::status_of(&world, &model::find_by_name(&world, "R1").expect("op")), OpStatus::Stale);
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "R1", rough(FLOOR)).expect("edit"),
+    );
+    assert_eq!(
+        operation::status_of(&world, &model::find_by_name(&world, "R1").expect("op")),
+        OpStatus::Stale
+    );
     let why = refused(&world, "A2");
-    assert!(why.contains("the toolpath of operation 'R1' ahead is stale"), "{why}");
+    assert!(
+        why.contains("the toolpath of operation 'R1' ahead is stale"),
+        "{why}"
+    );
 }

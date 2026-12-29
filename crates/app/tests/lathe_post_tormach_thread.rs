@@ -26,8 +26,8 @@ use camcraft_app::posting;
 use camcraft_app::schema::PostOptions;
 use serde_json::json;
 use tormach_lathe_support::{
-    g33s, g76, g76_world, g76_world_with, g76_words, gated, lathe_mch, linuxcnc_sane, post, program_with, stock_params, thread_world,
-    thread_world_with, CPS, DEPTH, PITCH,
+    CPS, DEPTH, PITCH, g33s, g76, g76_words, g76_world, g76_world_with, gated, lathe_mch,
+    linuxcnc_sane, post, program_with, stock_params, thread_world, thread_world_with,
 };
 
 fn with_rec(records: &[cnc::Record], f: impl Fn(&mut cnc_thread::ThreadRec)) -> Vec<cnc::Record> {
@@ -45,7 +45,9 @@ fn with_rec(records: &[cnc::Record], f: impl Fn(&mut cnc_thread::ThreadRec)) -> 
 }
 
 fn word(ws: &[(char, f64)], c: char) -> f64 {
-    ws.iter().find(|(l, _)| *l == c).map_or(f64::NAN, |(_, v)| *v)
+    ws.iter()
+        .find(|(l, _)| *l == c)
+        .map_or(f64::NAN, |(_, v)| *v)
 }
 
 // ------------------------------------------------------------ goldens
@@ -58,13 +60,28 @@ fn a_thread_posts_as_g33_passes_by_default_in_mm_and_inch() {
         assert!(!text.contains("G76"), "{text}");
         // #629: a right-hand thread toward the chuck, under M3, every
         // pass from the top (z 14) down to z 8.
-        assert!(text.contains("G97 S800 M3\n") && !text.contains("M4"), "{text}");
-        let (z_end, k) = if inch { ("0.315", "0.07874") } else { ("8", "2") };
+        assert!(
+            text.contains("G97 S800 M3\n") && !text.contains("M4"),
+            "{text}"
+        );
+        let (z_end, k) = if inch {
+            ("0.315", "0.07874")
+        } else {
+            ("8", "2")
+        };
         let blocks = g33s(&text);
         // One synchronized block per pass: three rungs of 0.4 to 1.2.
-        assert_eq!(blocks.len(), 3, "one G33 per pass, half-turns merged: {text}");
+        assert_eq!(
+            blocks.len(),
+            3,
+            "one G33 per pass, half-turns merged: {text}"
+        );
         for (z, kk) in &blocks {
-            assert_eq!((z.as_str(), kk.as_str()), (z_end, k), "toward the chuck, K = the lead: {text}");
+            assert_eq!(
+                (z.as_str(), kk.as_str()),
+                (z_end, k),
+                "toward the chuck, K = the lead: {text}"
+            );
         }
         common::write_golden(&format!("nc/tormach-lathe/{file}.nc"), &text);
     }
@@ -76,17 +93,30 @@ fn a_thread_posts_as_one_g76_block_with_the_option_in_mm_and_inch() {
         // #2952: the bar ends at its free end face; the cycle starts one
         // lead out from it (z 16), in free air.
         let (world, mut history) = g76_world(inch);
-        history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76 chosen"));
+        history.execute(
+            &world,
+            SetPostOptions::new(&world, g76()).expect("G76 chosen"),
+        );
         let text = program_with(&world, g76());
-        assert_eq!(text.matches("G76").count(), 1, "one block, LinuxCNC's form: {text}");
-        assert!(!text.contains("G33"), "the passes are the control's now: {text}");
+        assert_eq!(
+            text.matches("G76").count(),
+            1,
+            "one block, LinuxCNC's form: {text}"
+        );
+        assert!(
+            !text.contains("G33"),
+            "the passes are the control's now: {text}"
+        );
         let line = text.lines().find(|l| l.starts_with("G76")).expect("G76");
         if !inch {
             // Drive line Ø12.1 at the cycle's start, z 16 in front of the
             // end face (#2952); peak Ø12, so I -0.1;
             // J 0.8 = the first 0.4 rung on the diameter; K 2.4 = 1.2
             // deep; R1 equal rungs, Q0 radial, H0 no spring pass.
-            assert!(text.contains("G0 X12.1\nG0 Z16\nG76 "), "X first after G30, then Z (#1604): {text}");
+            assert!(
+                text.contains("G0 X12.1\nG0 Z16\nG76 "),
+                "X first after G30, then Z (#1604): {text}"
+            );
             assert_eq!(line, "G76 P2 Z8 I-0.1 J0.8 K2.4 R1 Q0 H0");
         } else {
             // The grid law: Ø12.1 is 0.4764, Ø12 0.4724 (I -0.004, not a
@@ -96,10 +126,17 @@ fn a_thread_posts_as_one_g76_block_with_the_option_in_mm_and_inch() {
             // ceil(K/J) passes, and 0.0944 / 0.0314 is four where the
             // record lays three; 0.0315 is 0.000004 in over Ø0.8 mm.
             // z 16 is 0.62992 in.
-            assert!(text.contains("G0 X0.4764\nG0 Z0.6299\nG76 "), "X first after G30, then Z (#1604): {text}");
+            assert!(
+                text.contains("G0 X0.4764\nG0 Z0.6299\nG76 "),
+                "X first after G30, then Z (#1604): {text}"
+            );
             assert_eq!(line, "G76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0");
         }
-        assert_eq!(gated(&world, file), text, "the in-app post follows the document's option");
+        assert_eq!(
+            gated(&world, file),
+            text,
+            "the in-app post follows the document's option"
+        );
         common::write_golden(&format!("nc/tormach-lathe/{file}.nc"), &text);
     }
 }
@@ -113,9 +150,15 @@ fn a_left_hand_thread_posts_toward_the_chuck_under_m4() {
     // stated before the section opens and voiced with an operator note.
     let (world, _history) = thread_world_with(false, ThreadHand::Left, PITCH, DEPTH);
     let text = program_with(&world, PostOptions::default());
-    assert!(text.contains("G97 S800 M4\n") && !text.contains(" M3\n"), "{text}");
+    assert!(
+        text.contains("G97 S800 M4\n") && !text.contains(" M3\n"),
+        "{text}"
+    );
     assert!(text.contains("MOUNT THE INSERT FOR M4"), "{text}");
-    assert!(g33s(&text).iter().all(|(z, k)| z == "8" && k == "2"), "{text}");
+    assert!(
+        g33s(&text).iter().all(|(z, k)| z == "8" && k == "2"),
+        "{text}"
+    );
     let (g76w, _h) = g76_world_with(false, ThreadHand::Left, PITCH, DEPTH);
     let g = program_with(&g76w, g76());
     assert!(g.contains("M4\n") && g.contains("G76 P2 Z8 "), "{g}");
@@ -127,9 +170,16 @@ fn a_thread_against_the_spindle_is_refused_by_name() {
     let (world, _history) = g76_world(false);
     let records = posting::stream_records(&world).expect("generated");
     // A G76 record claiming the other hand than the section's M3.
-    let (text, refused) = post(&world, &with_rec(&records, |t| t.hand = ThreadHand::Left), g76());
+    let (text, refused) = post(
+        &world,
+        &with_rec(&records, |t| t.hand = ThreadHand::Left),
+        g76(),
+    );
     assert!(
-        refused.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains("left-hand thread cut toward the chuck needs M4")),
+        refused
+            .iter()
+            .any(|w| w.contains("G76 threading cycle refused")
+                && w.contains("left-hand thread cut toward the chuck needs M4")),
         "{refused:?}"
     );
     assert!(!text.contains("G76 P"), "{text}");
@@ -142,7 +192,12 @@ fn a_thread_against_the_spindle_is_refused_by_name() {
         .filter(|r| !matches!(r, cnc::Record::Param { name, .. } if name == "SpindleDirection"))
         .collect();
     let (text, refused) = post(&lw, &lost, PostOptions::default());
-    assert!(refused.iter().any(|w| w.contains("would cut the other hand")), "{refused:?}");
+    assert!(
+        refused
+            .iter()
+            .any(|w| w.contains("would cut the other hand")),
+        "{refused:?}"
+    );
     assert!(!text.contains("G33"), "{text}");
 }
 
@@ -167,26 +222,49 @@ fn g33_states_one_k_per_thread_on_a_lead_off_the_lattice() {
     let h = lead / 2.0;
     let mv = |x: f64, z: f64, center: Option<(f64, f64)>, kind: MoveKind| {
         cnc::Record::Move(cnc::MoveRec {
-            kind, x, y: 0.0, z: (z * 1000.0).round() / 1000.0, feed: Some(800.0), center, ccw: false,
-            plane: Default::default(), abc: None,
+            kind,
+            x,
+            y: 0.0,
+            z: (z * 1000.0).round() / 1000.0,
+            feed: Some(800.0),
+            center,
+            ccw: false,
+            plane: Default::default(),
+            abc: None,
         })
     };
     // A Ø8 bar, its face at Z12 (#1604: the post orders the G30 moves by it).
-    let mut r = vec![cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(800.0) }];
+    let mut r = vec![cnc::Record::Param {
+        name: "SpindleSpeed".into(),
+        value: json!(800.0),
+    }];
     r.extend(stock_params(4.0, 12.0, 20.0));
     r.extend([
-        cnc::Record::Tool { number: 1, name: "TD".into() },
+        cnc::Record::Tool {
+            number: 1,
+            name: "TD".into(),
+        },
         cnc::Record::Section { begin: true },
         mv(5.0, 10.0, None, MoveKind::Rapid),
     ]);
     for i in 0..6 {
         let x = if i % 2 == 0 { -5.0 } else { 5.0 };
-        r.push(mv(x, 10.0 - h * f64::from(i + 1), Some((0.0, 0.0)), MoveKind::Feed));
+        r.push(mv(
+            x,
+            10.0 - h * f64::from(i + 1),
+            Some((0.0, 0.0)),
+            MoveKind::Feed,
+        ));
     }
     r.push(cnc::Record::Section { begin: false });
     let out = engine::run(CPS, &lathe_mch(false), &cnc::serialize(&r)).expect("runs");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(g33s(&out.program), vec![("6.825".to_string(), "1.058333".to_string())], "{}", out.program);
+    assert_eq!(
+        g33s(&out.program),
+        vec![("6.825".to_string(), "1.058333".to_string())],
+        "{}",
+        out.program
+    );
     linuxcnc_sane(&out.program);
 }
 
@@ -201,7 +279,10 @@ fn g76_rounds_to_the_grid_and_never_deeper_than_the_minor() {
     let records = posting::stream_records(&world).expect("generated");
     let bent = with_rec(&records, |t| t.minor_diameter += 0.0015);
     let (text, refused) = post(&world, &bent, g76());
-    assert!(refused.is_empty(), "a lattice disagreement refused a legal cycle: {refused:?}");
+    assert!(
+        refused.is_empty(),
+        "a lattice disagreement refused a legal cycle: {refused:?}"
+    );
     let w = g76_words(&text);
     // Peak Ø12, minor Ø9.6015 -> root Ø9.602 (outward), K 2.398.
     assert_eq!((word(&w, 'I'), word(&w, 'K')), (-0.1, 2.398), "{text}");
@@ -213,7 +294,10 @@ fn g76_rounds_to_the_grid_and_never_deeper_than_the_minor() {
         // The drive line: the last X written before the G76 block (#1604:
         // after G30 the X and the Z of the approach are two rapids).
         let lines: Vec<&str> = text.lines().collect();
-        let at = lines.iter().position(|l| l.starts_with("G76 ")).expect("G76");
+        let at = lines
+            .iter()
+            .position(|l| l.starts_with("G76 "))
+            .expect("G76");
         let x: f64 = lines[..at]
             .iter()
             .rev()
@@ -223,8 +307,14 @@ fn g76_rounds_to_the_grid_and_never_deeper_than_the_minor() {
         let w = g76_words(&text);
         let unit = if inch { 25.4 } else { 1.0 };
         let root = (x + word(&w, 'I') - word(&w, 'K')) * unit;
-        assert!(root >= 9.6 - 1e-9, "root Ø{root} inside the minor Ø9.6: {text}");
-        assert!(root - 9.6 < 0.003, "root Ø{root} more than a grid step shallow: {text}");
+        assert!(
+            root >= 9.6 - 1e-9,
+            "root Ø{root} inside the minor Ø9.6: {text}"
+        );
+        assert!(
+            root - 9.6 < 0.003,
+            "root Ø{root} more than a grid step shallow: {text}"
+        );
         assert!(word(&w, 'J') <= word(&w, 'K'), "{text}");
         // The PathPilot conversational word order: P Z I J K R Q H.
         let order: String = w.iter().map(|(c, _)| *c).collect();
@@ -238,29 +328,66 @@ fn a_g76_record_the_cycle_cannot_state_exactly_is_refused_by_name() {
     // below is refused for its own reason.
     let (world, _history) = g76_world(false);
     let records = posting::stream_records(&world).expect("generated");
-    let bare: Vec<cnc::Record> = records.iter().filter(|r| !matches!(r, cnc::Record::Thread(_))).cloned().collect();
+    let bare: Vec<cnc::Record> = records
+        .iter()
+        .filter(|r| !matches!(r, cnc::Record::Thread(_)))
+        .cloned()
+        .collect();
     type Bend = fn(&mut cnc_thread::ThreadRec);
     let cases: [(&str, Vec<cnc::Record>); 10] = [
         ("no thread cycle record", bare),
         // #417: R1's ladder infeeds along one line; its finishing pass
         // is the ladder's own last step, never a stated allowance.
-        ("alternating flank infeed", with_rec(&records, (|t| t.alternating = true) as Bend)),
+        (
+            "alternating flank infeed",
+            with_rec(&records, (|t| t.alternating = true) as Bend),
+        ),
         // #418: the cycle cuts each depth once, never the repeat.
-        ("repeat each roughing depth", with_rec(&records, (|t| t.repeat_each_depth = true) as Bend)),
-        ("infeed angle", with_rec(&records, (|t| t.infeed_angle = 29.5) as Bend)),
-        ("finish allowance", with_rec(&records, (|t| t.finish_allowance = 0.05) as Bend)),
-        ("pull-out", with_rec(&records, (|t| t.pull_out = 1.0) as Bend)),
-        ("not equal rungs", with_rec(&records, (|t| t.min_depth = 0.1) as Bend)),
-        ("not an external thread", with_rec(&records, (|t| t.minor_diameter = 13.0) as Bend)),
+        (
+            "repeat each roughing depth",
+            with_rec(&records, (|t| t.repeat_each_depth = true) as Bend),
+        ),
+        (
+            "infeed angle",
+            with_rec(&records, (|t| t.infeed_angle = 29.5) as Bend),
+        ),
+        (
+            "finish allowance",
+            with_rec(&records, (|t| t.finish_allowance = 0.05) as Bend),
+        ),
+        (
+            "pull-out",
+            with_rec(&records, (|t| t.pull_out = 1.0) as Bend),
+        ),
+        (
+            "not equal rungs",
+            with_rec(&records, (|t| t.min_depth = 0.1) as Bend),
+        ),
+        (
+            "not an external thread",
+            with_rec(&records, (|t| t.minor_diameter = 13.0) as Bend),
+        ),
         // Past the lattice allowance: a real disagreement, not rounding.
-        ("diameters and the thread height disagree", with_rec(&records, (|t| t.minor_diameter += 0.01) as Bend)),
+        (
+            "diameters and the thread height disagree",
+            with_rec(&records, (|t| t.minor_diameter += 0.01) as Bend),
+        ),
         // #2952: the cycle rapids to each pass depth at its start Z.
-        ("the start point is above material", with_rec(&records, (|t| t.start_in_air = false) as Bend)),
+        (
+            "the start point is above material",
+            with_rec(&records, (|t| t.start_in_air = false) as Bend),
+        ),
     ];
     for (why, recs) in cases {
         let (text, refused) = post(&world, &recs, g76());
-        assert!(refused.iter().any(|w| w.contains("G76") && w.contains(why)), "{why}: {refused:?}");
-        assert!(!text.contains("G76 P"), "{why}: a refused cycle was written: {text}");
+        assert!(
+            refused.iter().any(|w| w.contains("G76") && w.contains(why)),
+            "{why}: {refused:?}"
+        );
+        assert!(
+            !text.contains("G76 P"),
+            "{why}: a refused cycle was written: {text}"
+        );
     }
 }
 
@@ -279,7 +406,10 @@ fn cached_zero_finish_allowance_g76_refusal_tells_the_user_to_regenerate() {
                 && w.contains("operation")),
             "inch {inch}: the cached record needs actionable refusal text: {refused:?}"
         );
-        assert!(!text.contains("G76 P"), "inch {inch}: a refused cycle was written: {text}");
+        assert!(
+            !text.contains("G76 P"),
+            "inch {inch}: a refused cycle was written: {text}"
+        );
     }
 }
 
@@ -295,14 +425,22 @@ fn cached_zero_finish_allowance_keeps_fanuc_g76_output() {
         let mut options = posting::options_value(g76());
         options["Units"] = json!(posting::unit_word(camcraft_app::units::of(&world)));
         let fanuc = include_str!("../../../assets/posts/fanuc-lathe.cps");
-        let out = engine::run_with(fanuc, &posting::machine_value(&world), &cnc::serialize(&cached), &options)
-            .expect("the Fanuc script runs");
+        let out = engine::run_with(
+            fanuc,
+            &posting::machine_value(&world),
+            &cnc::serialize(&cached),
+            &options,
+        )
+        .expect("the Fanuc script runs");
         assert!(out.warnings.is_empty(), "inch {inch}: {:?}", out.warnings);
         // The existing inch grid rounds the last allowance up by one increment.
         let allowance = if inch { " R0.0001" } else { " R0." };
         assert!(
-            out.program.lines().any(|line| line.starts_with("G76 P") && line.ends_with(allowance)),
-            "inch {inch}: cached Fanuc records keep their output: {}", out.program
+            out.program
+                .lines()
+                .any(|line| line.starts_with("G76 P") && line.ends_with(allowance)),
+            "inch {inch}: cached Fanuc records keep their output: {}",
+            out.program
         );
     }
 }
@@ -321,13 +459,25 @@ fn g76_takes_the_record_whose_finishing_step_is_the_ladders_own() {
             _ => None,
         })
         .expect("a thread record");
-    assert!((finish - 0.2).abs() < 1e-3, "the finishing pass's own step: {finish}");
+    assert!(
+        (finish - 0.2).abs() < 1e-3,
+        "the finishing pass's own step: {finish}"
+    );
     let (text, refused) = post(&world, &records, g76());
     assert!(refused.is_empty(), "{refused:?}");
     let w = g76_words(&text);
     assert_eq!((word(&w, 'J'), word(&w, 'K')), (0.8, 2.0), "{text}");
     // Any other finishing step is no R1 ladder: refused by name.
-    let (text, refused) = post(&world, &with_rec(&records, |t| t.finish_allowance = 0.4), g76());
-    assert!(refused.iter().any(|w| w.contains("G76") && w.contains("finish allowance")), "{refused:?}");
+    let (text, refused) = post(
+        &world,
+        &with_rec(&records, |t| t.finish_allowance = 0.4),
+        g76(),
+    );
+    assert!(
+        refused
+            .iter()
+            .any(|w| w.contains("G76") && w.contains("finish allowance")),
+        "{refused:?}"
+    );
     assert!(!text.contains("G76 P"), "{text}");
 }

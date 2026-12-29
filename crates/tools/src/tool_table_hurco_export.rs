@@ -36,7 +36,9 @@ fn camcraft_to_hurco_type(tool: &Tool) -> Result<i32, String> {
         ToolKind::Probe => Ok(18),
         ToolKind::ThreadMill => Ok(22),
         ToolKind::ThreadMillSingle => Ok(26),
-        other => Err(format!("{other} cannot be exported to a Hurco .TCM tool library")),
+        other => Err(format!(
+            "{other} cannot be exported to a Hurco .TCM tool library"
+        )),
     }
 }
 
@@ -67,7 +69,10 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
         ));
     }
     if row.name.trim().is_empty() {
-        return Err(format!("tool T{}: Hurco .TCM requires a non-empty tool name", row.number));
+        return Err(format!(
+            "tool T{}: Hurco .TCM requires a non-empty tool name",
+            row.number
+        ));
     }
     if !row.tool.holder_d.is_finite() || row.tool.holder_d < 0.0 {
         return Err(format!("tool '{}': invalid holder diameter", row.name));
@@ -92,8 +97,8 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
     {
         return Err(format!("tool '{}': invalid gauge length", row.name));
     }
-    let type_code = camcraft_to_hurco_type(row.tool)
-        .map_err(|why| format!("tool '{}': {why}", row.name))?;
+    let type_code =
+        camcraft_to_hurco_type(row.tool).map_err(|why| format!("tool '{}': {why}", row.name))?;
     let id = deterministic_guid(row.number, row.name);
     let dia = from_mm(row.tool.diameter, unit);
     let flute_len = from_mm(row.tool.flute_len, unit);
@@ -126,8 +131,10 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
     if let Some(z) = row.tool.flutes {
         elem("NumberOfFlutes", &z.to_string());
     }
-    if matches!(row.tool.kind, ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle)
-        && row.tool.pitch > 0.0
+    if matches!(
+        row.tool.kind,
+        ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle
+    ) && row.tool.pitch > 0.0
     {
         elem("ThreadPitch", &fmt_num(from_mm(row.tool.pitch, unit)));
     }
@@ -157,7 +164,11 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
     Ok(tool_xml)
 }
 
-fn verify_roundtrip(row: &ToolTableExportRow<'_>, gauge_len: f64, back: &Tool) -> Result<(), String> {
+fn verify_roundtrip(
+    row: &ToolTableExportRow<'_>,
+    gauge_len: f64,
+    back: &Tool,
+) -> Result<(), String> {
     // #8116: a row that states no gauge length is refused before the file
     // is written, so a row that reaches here states one (or a zero length,
     // which writes no element). The import reads back the holder the file
@@ -171,7 +182,8 @@ fn verify_roundtrip(row: &ToolTableExportRow<'_>, gauge_len: f64, back: &Tool) -
         ));
     }
     if (back.holder_len - gauge_len).abs() > ROUNDTRIP_TOL_MM
-        || (matches!(row.gauge, RowGauge::Known(g) if g <= 0.0) && row.tool.holder_len > ROUNDTRIP_TOL_MM)
+        || (matches!(row.gauge, RowGauge::Known(g) if g <= 0.0)
+            && row.tool.holder_len > ROUNDTRIP_TOL_MM)
     {
         return Err(format!(
             "tool '{}': Hurco .TCM cannot preserve the {} mm holder length; use .camtools",
@@ -205,9 +217,14 @@ fn verify_roundtrip(row: &ToolTableExportRow<'_>, gauge_len: f64, back: &Tool) -
     };
     let cc_ok = !matches!(
         row.tool.kind,
-        ToolKind::EndMill | ToolKind::BullNose | ToolKind::Taper | ToolKind::BallNose | ToolKind::Probe
+        ToolKind::EndMill
+            | ToolKind::BullNose
+            | ToolKind::Taper
+            | ToolKind::BallNose
+            | ToolKind::Probe
     ) || back.center_cutting == row.tool.center_cutting;
-    let shank_d_ok = row.tool.shank_d <= 0.0 || (back.shank_d - row.tool.shank_d).abs() <= ROUNDTRIP_TOL_MM;
+    let shank_d_ok =
+        row.tool.shank_d <= 0.0 || (back.shank_d - row.tool.shank_d).abs() <= ROUNDTRIP_TOL_MM;
     if back.kind != row.tool.kind
         || !cc_ok
         || (row.tool.kind == ToolKind::Tap && back.thread_hand != row.tool.thread_hand)

@@ -42,16 +42,19 @@ pub(crate) fn mode_text(mode: FallbackMode) -> &'static str {
         FallbackMode::PromptJson => {
             "This model can propose changes. You confirm each change before it runs."
         }
-        FallbackMode::ReadOnly => {
-            "This model can answer questions but cannot change the project."
-        }
+        FallbackMode::ReadOnly => "This model can answer questions but cannot change the project.",
     }
 }
 
 /// The panel's mode line. It is display only: the worker asks again on Send.
 /// `chosen` is the mode of the provider row; only Native follows the list.
 #[must_use]
-pub(crate) fn mode_line(chosen: FallbackMode, local: bool, model: &str, list: &ModelList) -> &'static str {
+pub(crate) fn mode_line(
+    chosen: FallbackMode,
+    local: bool,
+    model: &str,
+    list: &ModelList,
+) -> &'static str {
     if !local {
         return mode_text(chosen);
     }
@@ -106,18 +109,28 @@ mod tests {
 
     fn ollama_preset() -> ProviderPreset {
         let all = default_presets();
-        all.into_iter().find(|p| p.id == "local-ollama").expect("Ollama preset")
+        all.into_iter()
+            .find(|p| p.id == "local-ollama")
+            .expect("Ollama preset")
     }
 
-    fn turn(transport: Arc<dyn ChatTransport>) -> (WorkerHandle, mpsc::Receiver<camcraft_app::mcp::Request>) {
+    fn turn(
+        transport: Arc<dyn ChatTransport>,
+    ) -> (WorkerHandle, mpsc::Receiver<camcraft_app::mcp::Request>) {
         turn_with("local-ollama", transport)
     }
 
-    fn turn_with(id: &str, transport: Arc<dyn ChatTransport>) -> (WorkerHandle, mpsc::Receiver<camcraft_app::mcp::Request>) {
+    fn turn_with(
+        id: &str,
+        transport: Arc<dyn ChatTransport>,
+    ) -> (WorkerHandle, mpsc::Receiver<camcraft_app::mcp::Request>) {
         let (mcp_tx, mcp_rx) = mpsc::channel();
         let worker = spawn_turn(TurnInput {
             turn_id: 1,
-            preset: default_presets().into_iter().find(|p| p.id == id).expect("preset"),
+            preset: default_presets()
+                .into_iter()
+                .find(|p| p.id == id)
+                .expect("preset"),
             model: "chosen:latest".into(),
             offline_only: true,
             initial_messages: vec![],
@@ -133,7 +146,11 @@ mod tests {
     fn finish(worker: &WorkerHandle) -> (Vec<WorkerEvent>, TurnFinish) {
         let mut events = Vec::new();
         loop {
-            match worker.rx.recv_timeout(HANG_GUARD).expect("the turn must end") {
+            match worker
+                .rx
+                .recv_timeout(HANG_GUARD)
+                .expect("the turn must end")
+            {
                 WorkerEvent::Finished { status, .. } => return (events, status),
                 event => events.push(event),
             }
@@ -144,11 +161,21 @@ mod tests {
     struct FixedMode(FallbackMode, &'static str, Mutex<Vec<TransportRequest>>);
 
     impl ChatTransport for FixedMode {
-        fn mode_for(&self, _: &ProviderPreset, _: &str, _: bool, _: &AtomicBool) -> Result<FallbackMode, String> {
+        fn mode_for(
+            &self,
+            _: &ProviderPreset,
+            _: &str,
+            _: bool,
+            _: &AtomicBool,
+        ) -> Result<FallbackMode, String> {
             Ok(self.0)
         }
 
-        fn complete(&self, req: &TransportRequest, _: &AtomicBool) -> Result<TransportOutput, String> {
+        fn complete(
+            &self,
+            req: &TransportRequest,
+            _: &AtomicBool,
+        ) -> Result<TransportOutput, String> {
             self.2.lock().expect("lock").push(req.clone());
             Ok(TransportOutput::AssistantResponse {
                 text: self.1.to_owned(),
@@ -162,17 +189,31 @@ mod tests {
     struct At(Endpoint);
 
     impl ChatTransport for At {
-        fn mode_for(&self, p: &ProviderPreset, m: &str, offline: bool, c: &AtomicBool) -> Result<FallbackMode, String> {
+        fn mode_for(
+            &self,
+            p: &ProviderPreset,
+            m: &str,
+            offline: bool,
+            c: &AtomicBool,
+        ) -> Result<FallbackMode, String> {
             HttpTransport.mode_at(p, m, offline, c, &self.0)
         }
 
-        fn complete(&self, req: &TransportRequest, cancel: &AtomicBool) -> Result<TransportOutput, String> {
+        fn complete(
+            &self,
+            req: &TransportRequest,
+            cancel: &AtomicBool,
+        ) -> Result<TransportOutput, String> {
             HttpTransport.complete_at(req, cancel, &self.0, None)
         }
     }
 
     fn show(capabilities: Value) -> (&'static str, Option<&'static str>, Value) {
-        ("POST /api/show HTTP/1.1", Some("chosen:latest"), json!({"capabilities":capabilities}))
+        (
+            "POST /api/show HTTP/1.1",
+            Some("chosen:latest"),
+            json!({"capabilities":capabilities}),
+        )
     }
 
     #[test]
@@ -182,7 +223,13 @@ mod tests {
             (json!(["completion"]), FallbackMode::PromptJson),
         ] {
             let (ep, server) = recorded_ollama(vec![show(capabilities)]);
-            let got = HttpTransport.mode_at(&ollama_preset(), "chosen:latest", true, &AtomicBool::new(false), &ep);
+            let got = HttpTransport.mode_at(
+                &ollama_preset(),
+                "chosen:latest",
+                true,
+                &AtomicBool::new(false),
+                &ep,
+            );
             server.join().expect("server");
             assert_eq!(got, Ok(mode));
         }
@@ -191,7 +238,10 @@ mod tests {
     #[test]
     fn an_automatic_model_and_a_cloud_model_need_no_probe() {
         let (_listener, ep) = listener();
-        let cloud = default_presets().into_iter().find(|p| p.id == "anthropic").expect("cloud");
+        let cloud = default_presets()
+            .into_iter()
+            .find(|p| p.id == "anthropic")
+            .expect("cloud");
         for (preset, model) in [(ollama_preset(), " "), (cloud, "claude")] {
             let got = HttpTransport.mode_at(&preset, model, true, &AtomicBool::new(false), &ep);
             assert_eq!(got, Ok(FallbackMode::Native));
@@ -204,10 +254,14 @@ mod tests {
         listener.set_nonblocking(true).expect("nonblocking");
         // Without the guard the set cancel flag ends the probe with an error.
         let cancelled = AtomicBool::new(true);
-        for (id, mode) in
-            [("local-prompt-json", FallbackMode::PromptJson), ("local-readonly", FallbackMode::ReadOnly)]
-        {
-            let preset = default_presets().into_iter().find(|p| p.id == id).expect("preset");
+        for (id, mode) in [
+            ("local-prompt-json", FallbackMode::PromptJson),
+            ("local-readonly", FallbackMode::ReadOnly),
+        ] {
+            let preset = default_presets()
+                .into_iter()
+                .find(|p| p.id == id)
+                .expect("preset");
             let got = HttpTransport.mode_at(&preset, "chosen:latest", true, &cancelled, &ep);
             assert_eq!(got, Ok(mode), "{id}");
         }
@@ -223,17 +277,29 @@ mod tests {
             let request = read_request(&mut socket);
             let proposal = r#"{"tool":"delete_operation","arguments":{"index":0}}"#;
             let body = json!({"capabilities":["completion","tools"],
-                "choices":[{"message":{"content":proposal}}]}).to_string();
-            write!(socket, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
-                .expect("reply");
+                "choices":[{"message":{"content":proposal}}]})
+            .to_string();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .expect("reply");
             request
         });
         let (worker, mcp) = turn_with("local-readonly", Arc::new(At(ep)));
         let (events, status) = finish(&worker);
         let request = server.join().expect("server");
-        assert!(request.starts_with("POST /v1/chat/completions "), "the first request must be the chat: {request}");
+        assert!(
+            request.starts_with("POST /v1/chat/completions "),
+            "the first request must be the chat: {request}"
+        );
         assert!(matches!(status, TurnFinish::Completed));
-        assert!(events.iter().all(|e| matches!(e, WorkerEvent::AssistantText { .. })));
+        assert!(
+            events
+                .iter()
+                .all(|e| matches!(e, WorkerEvent::AssistantText { .. }))
+        );
         assert!(mcp.try_recv().is_err(), "read-only runs no tool");
     }
 
@@ -243,15 +309,23 @@ mod tests {
         let (worker, _mcp) = turn(Arc::new(At(ep)));
         let (_, status) = finish(&worker);
         let requests = server.join().expect("server");
-        let TurnFinish::Failed(error) = status else { panic!("the turn must be refused") };
-        assert!(error.contains("model 'chosen:latest' cannot chat"), "{error}");
+        let TurnFinish::Failed(error) = status else {
+            panic!("the turn must be refused")
+        };
+        assert!(
+            error.contains("model 'chosen:latest' cannot chat"),
+            "{error}"
+        );
         assert_eq!(requests.len(), 1, "no chat request may follow");
     }
 
     #[test]
     fn mode_probe_failure_stops_the_turn_before_chat() {
-        let (ep, server) =
-            recorded_ollama(vec![("POST /api/show HTTP/1.1", None, json!({"error":"no such model"}))]);
+        let (ep, server) = recorded_ollama(vec![(
+            "POST /api/show HTTP/1.1",
+            None,
+            json!({"error":"no such model"}),
+        )]);
         let (worker, _mcp) = turn(Arc::new(At(ep)));
         let (_, status) = finish(&worker);
         assert!(matches!(status, TurnFinish::Failed(e) if e.contains("no such model")));
@@ -272,38 +346,73 @@ mod tests {
 
     #[test]
     fn a_prompt_json_turn_sends_exactly_the_core_tools() {
-        let transport = Arc::new(FixedMode(FallbackMode::PromptJson, "Done.", Mutex::default()));
+        let transport = Arc::new(FixedMode(
+            FallbackMode::PromptJson,
+            "Done.",
+            Mutex::default(),
+        ));
         let (worker, _mcp) = turn(transport.clone());
         assert!(matches!(finish(&worker).1, TurnFinish::Completed));
         let reqs = transport.2.lock().expect("lock");
         assert_eq!(reqs[0].fallback_mode, FallbackMode::PromptJson);
         let fallback = &reqs[0].tools_payload;
         let tools = fallback["tools"].as_array().expect("tools");
-        let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().expect("tool name")).collect();
+        let mut names: Vec<_> = tools
+            .iter()
+            .map(|t| t["name"].as_str().expect("tool name"))
+            .collect();
         names.sort_unstable();
         let mut expected = CORE_TOOLS.to_vec();
         expected.sort_unstable();
-        assert_eq!(names, expected, "the Prompt-JSON payload contains exactly the core tools");
+        assert_eq!(
+            names, expected,
+            "the Prompt-JSON payload contains exactly the core tools"
+        );
         for name in ["rename_operation", "edit_tool", "set_work_material"] {
             assert!(names.contains(&name), "local payload lacks {name}");
         }
-        assert!(fallback["project"].is_object(), "fallback retains the project context");
-        assert!(fallback["instructions"].as_str().expect("instructions")
-            .contains("Mutating edits require user confirmation before execution."));
-        assert!(tools.iter().all(|tool| tool["inputSchema"].is_object()), "fallback retains the raw MCP schemas");
+        assert!(
+            fallback["project"].is_object(),
+            "fallback retains the project context"
+        );
+        assert!(
+            fallback["instructions"]
+                .as_str()
+                .expect("instructions")
+                .contains("Mutating edits require user confirmation before execution.")
+        );
+        assert!(
+            tools.iter().all(|tool| tool["inputSchema"].is_object()),
+            "fallback retains the raw MCP schemas"
+        );
         let (wire_tools, system_prompt) = camcraft_app::ai::wire::split_payload(fallback);
-        assert!(wire_tools.is_empty(), "Prompt-JSON sends its tools in the system prompt");
-        assert!(system_prompt.expect("fallback system prompt")
-            .contains("Mutating edits require user confirmation before execution."));
+        assert!(
+            wire_tools.is_empty(),
+            "Prompt-JSON sends its tools in the system prompt"
+        );
+        assert!(
+            system_prompt
+                .expect("fallback system prompt")
+                .contains("Mutating edits require user confirmation before execution.")
+        );
     }
 
     #[test]
     fn a_prompt_json_change_waits_for_the_user() {
-        let proposal = r#"{"tool":"set_stock","arguments":{"box":{"dx":50.0,"dy":50.0,"dz":10.0}}}"#;
-        let transport = Arc::new(FixedMode(FallbackMode::PromptJson, proposal, Mutex::default()));
+        let proposal =
+            r#"{"tool":"set_stock","arguments":{"box":{"dx":50.0,"dy":50.0,"dz":10.0}}}"#;
+        let transport = Arc::new(FixedMode(
+            FallbackMode::PromptJson,
+            proposal,
+            Mutex::default(),
+        ));
         let (worker, mcp) = turn(transport);
         loop {
-            match worker.rx.recv_timeout(HANG_GUARD).expect("a confirmation request") {
+            match worker
+                .rx
+                .recv_timeout(HANG_GUARD)
+                .expect("a confirmation request")
+            {
                 WorkerEvent::ConfirmNeeded(_) => break,
                 WorkerEvent::Finished { .. } => panic!("the change ran without a confirmation"),
                 _ => {}
@@ -315,11 +424,19 @@ mod tests {
     #[test]
     fn a_read_only_turn_sends_no_tools_and_dispatches_none() {
         let proposal = r#"{"tool":"post","arguments":{"output":"/tmp/should-not-run.nc"}}"#;
-        let transport = Arc::new(FixedMode(FallbackMode::ReadOnly, proposal, Mutex::default()));
+        let transport = Arc::new(FixedMode(
+            FallbackMode::ReadOnly,
+            proposal,
+            Mutex::default(),
+        ));
         let (worker, mcp) = turn(transport.clone());
         let (events, status) = finish(&worker);
         assert!(matches!(status, TurnFinish::Completed));
-        assert!(events.iter().all(|e| matches!(e, WorkerEvent::AssistantText { .. })));
+        assert!(
+            events
+                .iter()
+                .all(|e| matches!(e, WorkerEvent::AssistantText { .. }))
+        );
         assert!(mcp.try_recv().is_err());
         let reqs = transport.2.lock().expect("lock");
         assert_eq!(reqs.len(), 1);
@@ -343,7 +460,8 @@ mod tests {
     #[test]
     fn the_mode_probe_obeys_offline_only() {
         let remote = Endpoint::parse("https://example.com/v1").expect("url");
-        let error = ollama_mode(&Client::new(true), &remote, "m", &AtomicBool::new(false)).expect_err("offline");
+        let error = ollama_mode(&Client::new(true), &remote, "m", &AtomicBool::new(false))
+            .expect_err("offline");
         assert!(error.contains("offline-only"), "{error}");
     }
 }

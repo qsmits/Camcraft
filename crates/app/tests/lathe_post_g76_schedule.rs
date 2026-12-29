@@ -79,7 +79,8 @@ fn the_default_thread_g76_states_its_three_passes_in_inch() {
     // past the second rung 0.0314 and the control cut a fourth pass
     // nobody verified. R comes from the rounded words' own ladder.
     let world = g76_world(0.4, ThreadInfeed::default());
-    let stream = camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
+    let stream =
+        camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
     let (text, refused) = post_stream(&world, &stream, "inch");
     assert!(refused.is_empty(), "{refused:?}");
     assert!(text.contains("G76 P010000 Q157 R0.0158\n"), "{text}");
@@ -115,32 +116,63 @@ fn a_ladder_the_rounded_words_cannot_state_is_refused_by_name() {
     // sqrt rungs leaves the allowance two increments from the record's
     // R0.033 (0.839 mm) - one past what the words may round by.
     let world = g76_world(0.4, ThreadInfeed::default());
-    let stream = camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
+    let stream =
+        camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
     let cases: [(&str, &str, &str, &str); 2] = [
-        ("100", "10", "839", "Q39 (first depth), Q4 (minimum depth) and P472 (thread height) make the control cut 13 rough passes"),
+        (
+            "100",
+            "10",
+            "839",
+            "Q39 (first depth), Q4 (minimum depth) and P472 (thread height) make the control cut 13 rough passes",
+        ),
         ("146", "10", "288", "make the control cut 39 rough passes"),
     ];
     for (first, min, finish, why) in cases {
-        let s = with_thread_words(&stream, &[("FIRST", first), ("MIN", min), ("FINISH", finish)]);
+        let s = with_thread_words(
+            &stream,
+            &[("FIRST", first), ("MIN", min), ("FINISH", finish)],
+        );
         let (text, refused) = post_stream(&world, &s, "inch");
         assert!(
-            refused.iter().any(|w| w.contains("G76 threading cycle refused - the rounded words cannot state the verified passes") && w.contains(why)),
+            refused.iter().any(|w| w.contains(
+                "G76 threading cycle refused - the rounded words cannot state the verified passes"
+            ) && w.contains(why)),
             "{first}/{finish}: not refused by name: {refused:?}\n{text}"
         );
-        assert!(!text.contains("G76 X"), "{first}: a refused cycle was written: {text}");
+        assert!(
+            !text.contains("G76 X"),
+            "{first}: a refused cycle was written: {text}"
+        );
     }
     // The same record in mm: the micron words state 13 rungs, R one
     // micron over the record (rung 13 is 0.36056, not 0.361).
-    let s = with_thread_words(&stream, &[("FIRST", "100"), ("MIN", "10"), ("FINISH", "839")]);
+    let s = with_thread_words(
+        &stream,
+        &[("FIRST", "100"), ("MIN", "10"), ("FINISH", "839")],
+    );
     let (text, refused) = post_stream(&world, &s, "mm");
-    assert!(refused.is_empty() && text.contains("G76 P010000 Q10 R0.84\n"), "{refused:?}\n{text}");
+    assert!(
+        refused.is_empty() && text.contains("G76 P010000 Q10 R0.84\n"),
+        "{refused:?}\n{text}"
+    );
 }
 
 #[test]
 fn a_plan_the_cycle_cannot_state_is_refused_by_name() {
-    let alt = ThreadInfeed { method: InfeedMethod::Alternating, flank_angle: 30.0, ..ThreadInfeed::default() };
-    let modified = ThreadInfeed { method: InfeedMethod::Flank, flank_angle: 29.5, ..ThreadInfeed::default() };
-    let repeat = ThreadInfeed { repeat_each_depth: true, ..ThreadInfeed::default() };
+    let alt = ThreadInfeed {
+        method: InfeedMethod::Alternating,
+        flank_angle: 30.0,
+        ..ThreadInfeed::default()
+    };
+    let modified = ThreadInfeed {
+        method: InfeedMethod::Flank,
+        flank_angle: 29.5,
+        ..ThreadInfeed::default()
+    };
+    let repeat = ThreadInfeed {
+        repeat_each_depth: true,
+        ..ThreadInfeed::default()
+    };
     let cases: [(f64, ThreadInfeed, &str); 4] = [
         (0.4, alt, "alternating flank infeed"),
         (0.4, modified, "not a G76 tool angle"),
@@ -151,48 +183,83 @@ fn a_plan_the_cycle_cannot_state_is_refused_by_name() {
         let world = g76_world(infeed, plan);
         let (text, refused) = post(&world);
         assert!(
-            refused.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains(why)),
+            refused
+                .iter()
+                .any(|w| w.contains("G76 threading cycle refused") && w.contains(why)),
             "{why}: not refused by name: {refused:?}"
         );
-        assert!(!text.contains("G76 X"), "{why}: a refused cycle was written: {text}");
+        assert!(
+            !text.contains("G76 X"),
+            "{why}: a refused cycle was written: {text}"
+        );
     }
 }
 
 #[test]
 fn the_alternating_flag_rides_the_stream_and_the_file() {
-    let alt = ThreadInfeed { method: InfeedMethod::Alternating, flank_angle: 30.0, ..ThreadInfeed::default() };
+    let alt = ThreadInfeed {
+        method: InfeedMethod::Alternating,
+        flank_angle: 30.0,
+        ..ThreadInfeed::default()
+    };
     let world = g76_world(0.4, alt);
     let records = posting::stream_records(&world).expect("generated");
     let text = camcraft_app::post::cnc::serialize(&records);
-    assert!(text.lines().any(|l| l.starts_with("THREAD X") && l.contains(" ALT 1")), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l.starts_with("THREAD X") && l.contains(" ALT 1")),
+        "{text}"
+    );
     let back = camcraft_app::post::cnc::parse(&text).expect("parses");
-    assert_eq!(camcraft_app::post::cnc::serialize(&back), text, "write-parse-write is a fixed point");
+    assert_eq!(
+        camcraft_app::post::cnc::serialize(&back),
+        text,
+        "write-parse-write is a fixed point"
+    );
     let file = std::env::temp_dir().join(format!("camcraft-g76-alt-{}.json", std::process::id()));
     camcraft_app::project::save(&world, &file).expect("saved");
     let other = new_world();
     camcraft_app::project::load(&other, &file).expect("loaded");
     let _ = std::fs::remove_file(&file);
     let e = camcraft_app::model::find_by_name(&other, "TH1").expect("op");
-    let t = camcraft_app::model::toolpath_of(&other, &e).expect("cache").path.threads;
+    let t = camcraft_app::model::toolpath_of(&other, &e)
+        .expect("cache")
+        .path
+        .threads;
     assert!(t.first().is_some_and(|t| t.alternating), "{t:?}");
     // A single-flank record writes no ALT word: every earlier stream's bytes.
     let world = g76_world(0.4, ThreadInfeed::default());
-    let text = camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
+    let text =
+        camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
     assert!(!text.contains(" ALT "), "{text}");
 }
 
 #[test]
 fn a_repeated_depth_posts_as_g32_and_its_flag_rides_the_stream() {
-    let repeat = ThreadInfeed { repeat_each_depth: true, ..ThreadInfeed::default() };
+    let repeat = ThreadInfeed {
+        repeat_each_depth: true,
+        ..ThreadInfeed::default()
+    };
     let world = g76_world(0.4, repeat);
     let records = posting::stream_records(&world).expect("generated");
     let text = camcraft_app::post::cnc::serialize(&records);
-    assert!(text.lines().any(|l| l.starts_with("THREAD X") && l.contains(" REP 1")), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l.starts_with("THREAD X") && l.contains(" REP 1")),
+        "{text}"
+    );
     let back = camcraft_app::post::cnc::parse(&text).expect("parses");
-    assert_eq!(camcraft_app::post::cnc::serialize(&back), text, "write-parse-write is a fixed point");
+    assert_eq!(
+        camcraft_app::post::cnc::serialize(&back),
+        text,
+        "write-parse-write is a fixed point"
+    );
     // With G32 output the same passes post: five plunges, each a G32 run.
     let mut history = History::default();
-    let g32 = PostOptions { threading: ThreadingOutput::G32Passes, ..PostOptions::default() };
+    let g32 = PostOptions {
+        threading: ThreadingOutput::G32Passes,
+        ..PostOptions::default()
+    };
     history.execute(&world, SetPostOptions::new(&world, g32).expect("G32"));
     let (nc, refused) = post(&world);
     assert!(refused.is_empty(), "{refused:?}");
@@ -205,6 +272,7 @@ fn a_repeated_depth_posts_as_g32_and_its_flag_rides_the_stream() {
     }
     // Off writes no REP word: every earlier stream's bytes.
     let world = g76_world(0.4, ThreadInfeed::default());
-    let text = camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
+    let text =
+        camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("generated"));
     assert!(!text.contains(" REP "), "{text}");
 }

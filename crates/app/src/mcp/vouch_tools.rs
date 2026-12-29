@@ -7,11 +7,11 @@
 //! no vendor material consulted.
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::commands::VouchModelFidelity;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "vouch_model_fidelity",

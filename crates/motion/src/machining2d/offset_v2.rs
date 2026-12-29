@@ -18,7 +18,10 @@ pub const V2_OFFSET: &str = "V2 2D Offset";
 
 /// `p` on the rings: 2D Offset has no strategy of its own to choose.
 fn on_rings(p: &PocketParams) -> PocketParams {
-    PocketParams { strategy: PocketStrategy::Waterline, ..*p }
+    PocketParams {
+        strategy: PocketStrategy::Waterline,
+        ..*p
+    }
 }
 
 /// A text of the shared ring planner in the words of this kind (review of
@@ -26,8 +29,14 @@ fn on_rings(p: &PocketParams) -> PocketParams {
 fn in_words(text: &str) -> String {
     [
         (V2_POCKET, V2_OFFSET),
-        ("let the planner take the next strategy (zigzag rows)", "use the old planner"),
-        ("let the planner take the next strategy", "use the old planner"),
+        (
+            "let the planner take the next strategy (zigzag rows)",
+            "use the old planner",
+        ),
+        (
+            "let the planner take the next strategy",
+            "use the old planner",
+        ),
         ("a pocket", "an area"),
         ("pocket", "area"),
     ]
@@ -40,7 +49,10 @@ fn renamed(e: GenError) -> GenError {
     match e {
         GenError::Invalid(text) => GenError::Invalid(in_words(&text)),
         GenError::Empty(text) => GenError::Empty(in_words(&text)),
-        GenError::At { msg, at } => GenError::At { msg: in_words(&msg), at },
+        GenError::At { msg, at } => GenError::At {
+            msg: in_words(&msg),
+            at,
+        },
         other => other,
     }
 }
@@ -54,7 +66,11 @@ pub fn offset_v2_settings(p: &PocketParams, corner_relief: &CornerRelief) -> boo
 /// The V2 path of a 2D Offset of `walls` (each outline with the
 /// islands inside it, as `pocket_v2`), or
 /// the refusal by name. The caller checks the stock above Top of Part.
-pub fn offset_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief) -> Result<Toolpath, GenError> {
+pub fn offset_v2(
+    p: &PocketParams,
+    walls: &Region,
+    corner_relief: &CornerRelief,
+) -> Result<Toolpath, GenError> {
     let mut path = pocket_v2(&on_rings(p), walls, corner_relief).map_err(renamed)?;
     for note in &mut path.notes {
         *note = in_words(note);

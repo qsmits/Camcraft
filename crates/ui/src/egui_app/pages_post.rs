@@ -27,7 +27,11 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let choice = super::super::post_pick::choose(&current, &scan, machine.as_ref(), false);
     // A shipped post says what it is; a file, a missing post or a post that
     // does not match the machine says what the list calls it.
-    let words = if choice.entries.iter().any(|e| e.selected && e.matches) { posting::post_label(&state.world) } else { choice.text };
+    let words = if choice.entries.iter().any(|e| e.selected && e.matches) {
+        posting::post_label(&state.world)
+    } else {
+        choice.text
+    };
     super::super::issues_card::separation_reason::post_row(ui, state, &words);
     let mut change = false;
     row(ui, "", |ui| {
@@ -39,7 +43,11 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
         super::super::post_process_window::library::show(state);
     }
     if let Some(why) = &scan.problem {
-        status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);
+        status_line(
+            ui,
+            &super::super::post_pick::folder_problem(why),
+            StatusTone::Error,
+        );
     }
     // #902: the unit the program is written in - the document's own.
     super::super::post_options::program_units_row(ui, state);
@@ -58,7 +66,10 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     // (a folder at post time). A command, like the switch above.
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
-    let rows = [(false, "One program".to_owned(), None), (true, "One file per operation".to_owned(), None)];
+    let rows = [
+        (false, "One program".to_owned(), None),
+        (true, "One file per operation".to_owned(), None),
+    ];
     row(ui, "Output", |ui| {
         super::super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own")
@@ -93,10 +104,20 @@ fn post_offer_banner(ui: &mut Ui, state: &mut State) {
     };
     // #2374: the machine's own post, or the post for the mount's kind.
     let line = match offer.why {
-        posting::OfferWhy::Machine => format!("the machine names {name} as its post; switch to it?"),
-        posting::OfferWhy::Kind(serves) => format!("the current post serves a {serves}; switch to {name}?"),
+        posting::OfferWhy::Machine => {
+            format!("the machine names {name} as its post; switch to it?")
+        }
+        posting::OfferWhy::Kind(serves) => {
+            format!("the current post serves a {serves}; switch to {name}?")
+        }
     };
-    super::super::layout::status_banner(ui, "post_offer", &line, super::super::layout::Tone::Warn, &[]);
+    super::super::layout::status_banner(
+        ui,
+        "post_offer",
+        &line,
+        super::super::layout::Tone::Warn,
+        &[],
+    );
     if button(ui, "Switch post").clicked() {
         state.pending.push_back(match offer.post {
             PostRef::Builtin => CommandKind::SelectPostBuiltin,

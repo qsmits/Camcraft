@@ -19,8 +19,8 @@ use super::contour::{ContourParams, Side};
 use super::contour_chain::contour_along_sided_chain;
 use super::contour_comp;
 use super::contour_comp_open::{OpenRide, open_wall_at_leave};
-use super::contour_run_pick::source_start;
 use super::contour_run_offset::{bridged_mouth_note, offset_run};
+use super::contour_run_pick::source_start;
 use super::contour_run_side::{LIFT, SectionAt, TOL, Words, clear_of_part, material_side, simple};
 use super::face::GenError;
 
@@ -120,7 +120,12 @@ pub fn contour_open_run_sided(
 ) -> Result<Toolpath, GenError> {
     let r = sided_run_ride(pts, p, side, stock, part)?;
     // #1473: a start pick is a source end; its proved image starts the cut.
-    let (cp, picked) = source_start(&simple(pts)?, &r.ride, p.tool_diameter * 0.5 + p.stock_to_leave, p)?;
+    let (cp, picked) = source_start(
+        &simple(pts)?,
+        &r.ride,
+        p.tool_diameter * 0.5 + p.stock_to_leave,
+        p,
+    )?;
     let mut path = contour_along_sided_chain(&r.ride, r.wall.as_deref(), &cp)?;
     path.notes.extend(r.notes);
     path.notes.extend(picked);
@@ -141,8 +146,10 @@ fn part_left(run: &[Point2], levels: &[(f64, Region)]) -> Result<bool, GenError>
     };
     let mut side: Option<(bool, f64)> = None;
     for (z, region) in levels {
-        let (l, r, _) = camcraft_geometry::boundary_chains::sides_of_chain(run, region)
-            .map_err(|e| GenError::Invalid(format!("the open run cannot be read against the part: {e}")))?;
+        let (l, r, _) =
+            camcraft_geometry::boundary_chains::sides_of_chain(run, region).map_err(|e| {
+                GenError::Invalid(format!("the open run cannot be read against the part: {e}"))
+            })?;
         let (in_l, in_r) = (l.area().abs(), r.area().abs());
         let most = in_l.max(in_r);
         if most <= 0.0 {

@@ -20,7 +20,8 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupRelative, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    SetSetupRelative, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::PocketStrategy;
@@ -41,14 +42,22 @@ const SMALL: &str = "EM-0600-4FL";
 /// A 40x40x20 plate with a 20x20 pocket sunk to z=10.
 fn plate_with_pocket() -> Mesh {
     let mut facets = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     facets.extend(outer.facets[0..2].iter().cloned());
     facets.extend(outer.facets[4..12].iter().cloned());
-    let inner = cube(Point3::new(-10.0, -10.0, 10.0), Point3::new(10.0, 10.0, 20.0));
+    let inner = cube(
+        Point3::new(-10.0, -10.0, 10.0),
+        Point3::new(10.0, 10.0, 20.0),
+    );
     facets.extend(inner.facets[0..2].iter().cloned());
     facets.extend(inner.facets[4..12].iter().cloned());
-    let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)].map(|(x, y)| Point3::new(x, y, 20.0));
-    let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)].map(|(x, y)| Point3::new(x, y, 20.0));
+    let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
+        .map(|(x, y)| Point3::new(x, y, 20.0));
+    let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)]
+        .map(|(x, y)| Point3::new(x, y, 20.0));
     for k in 0..4 {
         let (a, b, c, d) = (o[k], o[(k + 1) % 4], i[(k + 1) % 4], i[k]);
         facets.push(Triangle::new(a, b, c));
@@ -87,7 +96,10 @@ fn pocket(top_z: f64, bottom_z: f64, leave: f64, rest_rough: bool) -> OpParams {
 fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) {
     let cmd = CreateOperation::new(world, name, tool, SrcRef::Entity("part".into()), params);
     h.execute(world, cmd.expect("create"));
-    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 /// Setup1 cuts the pocket's first level; Setup2 ("Same as" Setup1, so it
@@ -101,33 +113,85 @@ fn rest_in_carried_setup(rough_bottom: f64, rest_top: f64) -> (Vec<Move>, Vec<Wa
 /// As [`rest_in_carried_setup`], on `stock_mesh` as the stock when given
 /// (a stock from model), else the 40x40x20 box; without `rough_bottom`
 /// Setup2 holds the rest pass alone. Also returns the world.
-fn rest_on_stock(stock_mesh: Option<Mesh>, rough_bottom: Option<f64>, rest_top: f64) -> (World, (Vec<Move>, Vec<Warning>)) {
+fn rest_on_stock(
+    stock_mesh: Option<Mesh>,
+    rough_bottom: Option<f64>,
+    rest_top: f64,
+) -> (World, (Vec<Move>, Vec<Warning>)) {
     let world = new_world();
     let mut h = History::default();
     for t in [BIG, SMALL] {
-        let tool = catalog().into_iter().find(|(n, _)| *n == t).map(|(_, t)| t).expect("catalog entry");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == t)
+            .map(|(_, t)| t)
+            .expect("catalog entry");
         h.execute(&world, AddTool::new(&world, t, tool).expect("catalog tool"));
     }
     h.execute(&world, ImportModel::from_mesh("part", plate_with_pocket()));
     let shape = match stock_mesh {
         Some(mesh) => {
             h.execute(&world, ImportModel::from_mesh("stockbody", mesh));
-            StockShape::FromModel { source: "stockbody".into() }
+            StockShape::FromModel {
+                source: "stockbody".into(),
+            }
         }
-        None => StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+        None => StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
     };
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    add(&world, &mut h, "Top", BIG, pocket(20.0, 20.0 - STEP, 0.254, false));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    add(
+        &world,
+        &mut h,
+        "Top",
+        BIG,
+        pocket(20.0, 20.0 - STEP, 0.254, false),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
+    );
     if let Some(bottom) = rough_bottom {
-        add(&world, &mut h, "Rough", BIG, pocket(20.0, bottom, 0.254, false));
+        add(
+            &world,
+            &mut h,
+            "Rough",
+            BIG,
+            pocket(20.0, bottom, 0.254, false),
+        );
     }
-    add(&world, &mut h, "Rest", SMALL, pocket(rest_top, 10.0, 0.15, true));
-    let op = model::find_by_name(&world, "Rest").and_then(|e| model::operation_of(&world, &e)).expect("rest op");
-    assert_eq!(op.setup.as_deref(), Some("Setup2"), "the rest op is in the carried setup");
-    let tp = model::find_by_name(&world, "Rest").and_then(|e| model::toolpath_of(&world, &e)).expect("cached rest");
+    add(
+        &world,
+        &mut h,
+        "Rest",
+        SMALL,
+        pocket(rest_top, 10.0, 0.15, true),
+    );
+    let op = model::find_by_name(&world, "Rest")
+        .and_then(|e| model::operation_of(&world, &e))
+        .expect("rest op");
+    assert_eq!(
+        op.setup.as_deref(),
+        Some("Setup2"),
+        "the rest op is in the carried setup"
+    );
+    let tp = model::find_by_name(&world, "Rest")
+        .and_then(|e| model::toolpath_of(&world, &e))
+        .expect("cached rest");
     (world, (tp.path.moves, tp.warnings))
 }
 
@@ -135,8 +199,21 @@ fn rest_on_stock(stock_mesh: Option<Mesh>, rough_bottom: Option<f64>, rest_top: 
 /// with a 0.1 mm rib to Z 20 along Y at X `RIB_X` - between two sample
 /// centres of the stock grid, so the carried columns never see it.
 fn slab_with_rib() -> Mesh {
-    let mut facets = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 12.0)).facets.to_vec();
-    facets.extend(cube(Point3::new(RIB_X, -20.0, 12.0), Point3::new(RIB_X + 0.1, 20.0, 20.0)).facets.iter().cloned());
+    let mut facets = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 12.0),
+    )
+    .facets
+    .to_vec();
+    facets.extend(
+        cube(
+            Point3::new(RIB_X, -20.0, 12.0),
+            Point3::new(RIB_X + 0.1, 20.0, 20.0),
+        )
+        .facets
+        .iter()
+        .cloned(),
+    );
     Mesh::from_facets(facets)
 }
 
@@ -152,23 +229,76 @@ fn rest_after_an_earlier_setup_cleared() -> (Vec<Move>, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
     for t in [BIG, SMALL] {
-        let tool = catalog().into_iter().find(|(n, _)| *n == t).map(|(_, t)| t).expect("catalog entry");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == t)
+            .map(|(_, t)| t)
+            .expect("catalog entry");
         h.execute(&world, AddTool::new(&world, t, tool).expect("catalog tool"));
     }
     h.execute(&world, ImportModel::from_mesh("part", plate_with_pocket()));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("box stock"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    add(&world, &mut h, "Top", BIG, pocket(20.0, 20.0 - STEP, 0.254, false));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
-    add(&world, &mut h, "Rough", BIG, pocket(20.0, 10.0, 0.254, false));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
-    h.execute(&world, SetSetupRelative::link(&world, "Setup3", "Setup2", [0.0; 3]).expect("same as"));
-    add(&world, &mut h, "Rest", SMALL, pocket(20.0, 10.0, 0.15, true));
-    let op = model::find_by_name(&world, "Rest").and_then(|e| model::operation_of(&world, &e)).expect("rest op");
-    assert_eq!(op.setup.as_deref(), Some("Setup3"), "the rest op is in the last carried setup");
-    let tp = model::find_by_name(&world, "Rest").and_then(|e| model::toolpath_of(&world, &e)).expect("cached rest");
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    add(
+        &world,
+        &mut h,
+        "Top",
+        BIG,
+        pocket(20.0, 20.0 - STEP, 0.254, false),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
+    );
+    add(
+        &world,
+        &mut h,
+        "Rough",
+        BIG,
+        pocket(20.0, 10.0, 0.254, false),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"),
+    );
+    h.execute(
+        &world,
+        SetSetupRelative::link(&world, "Setup3", "Setup2", [0.0; 3]).expect("same as"),
+    );
+    add(
+        &world,
+        &mut h,
+        "Rest",
+        SMALL,
+        pocket(20.0, 10.0, 0.15, true),
+    );
+    let op = model::find_by_name(&world, "Rest")
+        .and_then(|e| model::operation_of(&world, &e))
+        .expect("rest op");
+    assert_eq!(
+        op.setup.as_deref(),
+        Some("Setup3"),
+        "the rest op is in the last carried setup"
+    );
+    let tp = model::find_by_name(&world, "Rest")
+        .and_then(|e| model::toolpath_of(&world, &e))
+        .expect("cached rest");
     (tp.path.moves, tp.warnings)
 }
 
@@ -241,8 +371,18 @@ fn hand_made_plunge_deeper_than_one_stepdown() -> Vec<Warning> {
         holder_len: 1.0,
     };
     let path = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 5.0), None),
-        Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, -(STEP + 1.0)), Some(400.0)),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 25.0),
+            Point3::new(0.0, 0.0, 5.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Plunge,
+            Point3::new(0.0, 0.0, 5.0),
+            Point3::new(0.0, 0.0, -(STEP + 1.0)),
+            Some(400.0),
+        ),
     ]);
     let cx = VerifyContext {
         region: &region,
@@ -281,9 +421,15 @@ fn a_rest_rough_plunge_through_the_pocket_the_setups_rough_cleared_is_not_named(
         .into_iter()
         .filter(|&i| moves[i].to.z < 12.0 && moves[i].to.x.abs() < 4.0 && moves[i].to.y.abs() < 4.0)
         .collect();
-    assert!(!through_air.is_empty(), "the rest pass plunges deep through the cleared pocket middle");
+    assert!(
+        !through_air.is_empty(),
+        "the rest pass plunges deep through the cleared pocket middle"
+    );
     let named = plunge_findings(&warns);
-    assert!(named.is_empty(), "a plunge through air the rough cleared is not named: {named:?} (plunges {through_air:?})");
+    assert!(
+        named.is_empty(),
+        "a plunge through air the rough cleared is not named: {named:?} (plunges {through_air:?})"
+    );
 }
 
 #[test]
@@ -298,12 +444,21 @@ fn a_plunge_through_air_only_an_earlier_setup_cleared_is_still_named() {
         .into_iter()
         .filter(|&i| moves[i].to.z < 12.0 && moves[i].to.x.abs() < 4.0 && moves[i].to.y.abs() < 4.0)
         .collect();
-    assert!(!through_air.is_empty(), "the rest pass plunges deep through the pocket middle Setup2 cleared");
+    assert!(
+        !through_air.is_empty(),
+        "the rest pass plunges deep through the pocket middle Setup2 cleared"
+    );
     // The first such plunge comes before any other cut of the rest pass
     // at that place; the pin reads that one.
     let first = through_air[0];
-    let named: Vec<usize> = plunge_findings(&warns).into_iter().map(|(at, _, _)| at).collect();
-    assert!(named.contains(&first), "the plunge at move {first} through air only Setup2 cleared stays named: {named:?} (plunges {through_air:?})");
+    let named: Vec<usize> = plunge_findings(&warns)
+        .into_iter()
+        .map(|(at, _, _)| at)
+        .collect();
+    assert!(
+        named.contains(&first),
+        "the plunge at move {first} through air only Setup2 cleared stays named: {named:?} (plunges {through_air:?})"
+    );
 }
 
 #[test]
@@ -324,7 +479,10 @@ fn a_rest_rough_plunge_into_stock_the_setups_rough_left_is_still_named() {
         .expect("cached rest")
         .path
         .notes;
-    assert!(notes.iter().any(|n| n.contains("helix entry instead")), "the rest entry through standing stock is a helix: {notes:?}");
+    assert!(
+        notes.iter().any(|n| n.contains("helix entry instead")),
+        "the rest entry through standing stock is a helix: {notes:?}"
+    );
     let helix: Vec<usize> = moves
         .iter()
         .enumerate()
@@ -334,18 +492,32 @@ fn a_rest_rough_plunge_into_stock_the_setups_rough_left_is_still_named() {
     assert!(!helix.is_empty(), "the helix is posted");
     for &i in &helix {
         let dz = moves[i].from.z - moves[i].to.z;
-        assert!(dz <= STEP + 1e-4, "helix half-turn {i} drops {dz} mm, past one stepdown {STEP}");
+        assert!(
+            dz <= STEP + 1e-4,
+            "helix half-turn {i} drops {dz} mm, past one stepdown {STEP}"
+        );
     }
     assert!(
-        helix.iter().any(|&i| moves[i].from.z > rough_bottom) && helix.iter().any(|&i| moves[i].to.z <= rough_bottom),
+        helix.iter().any(|&i| moves[i].from.z > rough_bottom)
+            && helix.iter().any(|&i| moves[i].to.z <= rough_bottom),
         "the helix crosses the floor the rough left at Z {rough_bottom}"
     );
     let axial = axial_plunges(&moves);
-    let station: Vec<usize> = axial.iter().copied().filter(|&i| (moves[i].to.z - old_station).abs() < 0.05).collect();
-    assert!(!station.is_empty(), "a plunge still ends at the old station Z {old_station}");
+    let station: Vec<usize> = axial
+        .iter()
+        .copied()
+        .filter(|&i| (moves[i].to.z - old_station).abs() < 0.05)
+        .collect();
+    assert!(
+        !station.is_empty(),
+        "a plunge still ends at the old station Z {old_station}"
+    );
     let at = station[0];
     let raw = moves[at].from.z - moves[at].to.z;
-    assert!(raw > 2.0 * STEP, "the plunge to Z {old_station} is still the long move on the page: {raw} mm");
+    assert!(
+        raw > 2.0 * STEP,
+        "the plunge to Z {old_station} is still the long move on the page: {raw} mm"
+    );
     for &i in &axial {
         let m = &moves[i];
         let floor = floor_before(&moves, i, m.to.x, m.to.y, rough_bottom);
@@ -359,12 +531,27 @@ fn a_rest_rough_plunge_into_stock_the_setups_rough_left_is_still_named() {
     }
 
     let named = plunge_findings(&hand_made_plunge_deeper_than_one_stepdown());
-    assert!(!named.is_empty(), "a hand-made plunge deeper than one stepdown into uncut stock is still named: {named:?}");
+    assert!(
+        !named.is_empty(),
+        "a hand-made plunge deeper than one stepdown into uncut stock is still named: {named:?}"
+    );
     for (at, mm, limit_mm) in named {
-        assert_eq!(at, 1, "the finding names the hand-made plunge, not move {at}");
-        assert!(mm > limit_mm, "the named depth {mm} passes the stepdown {limit_mm}");
-        assert!((limit_mm - STEP).abs() < 1e-12, "the op's stepdown is the limit, not {limit_mm}");
-        assert!(!Warning::PlungeTooDeep { at, mm, limit_mm }.blocks_post(), "a tool-load note does not hold the post");
+        assert_eq!(
+            at, 1,
+            "the finding names the hand-made plunge, not move {at}"
+        );
+        assert!(
+            mm > limit_mm,
+            "the named depth {mm} passes the stepdown {limit_mm}"
+        );
+        assert!(
+            (limit_mm - STEP).abs() < 1e-12,
+            "the op's stepdown is the limit, not {limit_mm}"
+        );
+        assert!(
+            !Warning::PlungeTooDeep { at, mm, limit_mm }.blocks_post(),
+            "a tool-load note does not hold the post"
+        );
     }
 }
 
@@ -374,21 +561,41 @@ fn a_plunge_across_a_rib_between_the_grid_centres_is_still_named() {
     // in it; Setup2 holds the rest pass alone (the reviewer's probe).
     let (world, (moves, warns)) = rest_on_stock(Some(slab_with_rib()), None, 15.0);
     // The fixture's premise: the stock grid misses the rib.
-    let grid = camcraft_app::stock_sim::stock_grid(&world, Some("Setup1"), 3.0).expect("stock grid");
-    let seen = (0..grid.nx * grid.ny).map(|k| grid.top_at(k)).filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
-    assert!(seen < 13.0, "the rib stands between the sample centres (cell {}, x0 {}): the grid reads Z {seen}", grid.cell, grid.x0);
+    let grid =
+        camcraft_app::stock_sim::stock_grid(&world, Some("Setup1"), 3.0).expect("stock grid");
+    let seen = (0..grid.nx * grid.ny)
+        .map(|k| grid.top_at(k))
+        .filter(|z| z.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        seen < 13.0,
+        "the rib stands between the sample centres (cell {}, x0 {}): the grid reads Z {seen}",
+        grid.cell,
+        grid.x0
+    );
     // A 6 mm tool plunging within 3 mm of the rib crosses it.
     let deep = deep_plunges(&moves);
     let across: Vec<usize> = deep
         .iter()
         .copied()
-        .filter(|&i| (moves[i].to.x - (RIB_X + 0.05)).abs() < 3.0 && moves[i].to.y.abs() < 8.0 && moves[i].to.z < 20.0 - 2.0 * STEP)
+        .filter(|&i| {
+            (moves[i].to.x - (RIB_X + 0.05)).abs() < 3.0
+                && moves[i].to.y.abs() < 8.0
+                && moves[i].to.z < 20.0 - 2.0 * STEP
+        })
         .collect();
     let ends: Vec<Point3> = deep.iter().map(|&i| moves[i].to).collect();
-    assert!(!across.is_empty(), "the rest pass plunges across the rib: {ends:?}");
+    assert!(
+        !across.is_empty(),
+        "the rest pass plunges across the rib: {ends:?}"
+    );
     // The first such plunge comes before any other cut of the rest pass
     // there; a later one comes down where the pass's own level has cut.
     let first = across[0];
     let named: Vec<(usize, f64, f64)> = plunge_findings(&warns);
-    assert!(named.iter().any(|(at, _, _)| *at == first), "the plunge at move {first} to {:?} crosses the rib and stays named: {named:?}", moves[first].to);
+    assert!(
+        named.iter().any(|(at, _, _)| *at == first),
+        "the plunge at move {first} to {:?} crosses the rib and stays named: {named:?}",
+        moves[first].to
+    );
 }

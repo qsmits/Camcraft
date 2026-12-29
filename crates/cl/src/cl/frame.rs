@@ -84,7 +84,13 @@ impl TiltedFrame {
         // Ignore trigonometric float dust (such as sin(180 deg) ~ 1.22e-16)
         // when breaking ties for the smallest component, so an axis in the YZ
         // plane such as A0 B180 keeps plane X along machine +X.
-        let eff = abs.map(|x| if basis_version == 1 && x < 1e-12 { 0.0 } else { x });
+        let eff = abs.map(|x| {
+            if basis_version == 1 && x < 1e-12 {
+                0.0
+            } else {
+                x
+            }
+        });
         let seed_idx = if eff[0] <= eff[1] && eff[0] <= eff[2] {
             0
         } else if eff[1] <= eff[2] {
@@ -95,12 +101,21 @@ impl TiltedFrame {
         let mut seed = [0.0; 3];
         seed[seed_idx] = 1.0;
         let sd = dot(seed, a);
-        let raw = [seed[0] - sd * a[0], seed[1] - sd * a[1], seed[2] - sd * a[2]];
+        let raw = [
+            seed[0] - sd * a[0],
+            seed[1] - sd * a[1],
+            seed[2] - sd * a[2],
+        ];
         // Unreachable by the bound above; normalize_axis's refusal is
         // kept honest rather than unwrapped around it.
         let u = normalize_axis(raw)?;
         let v = cross(a, u);
-        Some(TiltedFrame { origin, u, v, axis: a })
+        Some(TiltedFrame {
+            origin,
+            u,
+            v,
+            axis: a,
+        })
     }
 
     /// The frame the RS-274 letters command: `axis = Rz(0)·Ry(B)·Rx(A)·ẑ`
@@ -115,7 +130,12 @@ impl TiltedFrame {
     /// Read the persisted basis version. Version 0 preserves the original
     /// smallest-component rule, including its trigonometric roundoff.
     #[must_use]
-    pub fn from_angles_versioned(origin: Point3, a_deg: f64, b_deg: f64, basis_version: u8) -> Option<Self> {
+    pub fn from_angles_versioned(
+        origin: Point3,
+        a_deg: f64,
+        b_deg: f64,
+        basis_version: u8,
+    ) -> Option<Self> {
         let axis = angles_to_axis([a_deg, b_deg, 0.0])?;
         Self::new_versioned(origin, axis, basis_version)
     }
@@ -131,7 +151,11 @@ impl TiltedFrame {
     /// World → local.
     #[must_use]
     pub fn to_local(&self, p: Point3) -> Point3 {
-        let d = [p.x - self.origin.x, p.y - self.origin.y, p.z - self.origin.z];
+        let d = [
+            p.x - self.origin.x,
+            p.y - self.origin.y,
+            p.z - self.origin.z,
+        ];
         Point3::new(dot(d, self.u), dot(d, self.v), dot(d, self.axis))
     }
 
@@ -153,7 +177,11 @@ impl TiltedFrame {
     /// the facet's whole orientation law.
     #[must_use]
     pub fn dir_to_local(&self, n: Point3) -> Point3 {
-        Point3::new(dot([n.x, n.y, n.z], self.u), dot([n.x, n.y, n.z], self.v), dot([n.x, n.y, n.z], self.axis))
+        Point3::new(
+            dot([n.x, n.y, n.z], self.u),
+            dot([n.x, n.y, n.z], self.v),
+            dot([n.x, n.y, n.z], self.axis),
+        )
     }
 
     /// The frame's own height coordinate of a world point: what the
@@ -163,7 +191,11 @@ impl TiltedFrame {
     #[must_use]
     pub fn z_local(&self, p: Point3) -> f64 {
         dot(
-            [p.x - self.origin.x, p.y - self.origin.y, p.z - self.origin.z],
+            [
+                p.x - self.origin.x,
+                p.y - self.origin.y,
+                p.z - self.origin.z,
+            ],
             self.axis,
         )
     }
@@ -187,7 +219,10 @@ impl TiltedFrame {
     fn upright_arc(&self, arc: super::ArcMove) -> super::ArcMove {
         let (cu, cv) = arc.plane.center_uv(arc.center);
         let c3 = self.to_world(arc.plane.point(cu, cv, 0.0));
-        super::ArcMove { center: arc.plane.words(c3), ..arc }
+        super::ArcMove {
+            center: arc.plane.words(c3),
+            ..arc
+        }
     }
 
     /// A local path in world coordinates, with the commanded pose on
@@ -225,8 +260,16 @@ impl TiltedFrame {
     /// the next move's index (the world list holds no move of its own);
     /// the map is total over `local.moves.len()`.
     #[must_use]
-    pub fn world_path_with_starts(&self, local: &Toolpath, chord_tol: f64) -> (Toolpath, Vec<usize>) {
-        let stamp = if self.is_upright() { None } else { Some(self.axis) };
+    pub fn world_path_with_starts(
+        &self,
+        local: &Toolpath,
+        chord_tol: f64,
+    ) -> (Toolpath, Vec<usize>) {
+        let stamp = if self.is_upright() {
+            None
+        } else {
+            Some(self.axis)
+        };
         let mut moves = Vec::with_capacity(local.moves.len());
         // Where each local move starts in the world list: a flattened
         // arc becomes several chords, so a probe touch's index (#108)
@@ -379,21 +422,45 @@ impl TiltedFrame {
                 // no world move: `is_sane` then refuses it at the post,
                 // rather than the touch vanishing into a plain feed.
                 let index = starts.get(t.index).copied().unwrap_or(usize::MAX);
-                super::ProbeTouch { index, target: self.to_world(t.target), ..*t }
+                super::ProbeTouch {
+                    index,
+                    target: self.to_world(t.target),
+                    ..*t
+                }
             })
             .collect();
         // Framed caps rotate as volumes; legacy vertical cones still
         // declare nothing in a tilted frame.
-        let breaks = local.breaks.iter()
+        let breaks = local
+            .breaks
+            .iter()
             .filter(|b| self.is_upright() || b.volume.is_some())
             .map(|b| {
-                let mut b = super::EdgeBreak { edge: b.edge.iter().map(|p| self.to_world(*p)).collect(), ..b.clone() };
+                let mut b = super::EdgeBreak {
+                    edge: b.edge.iter().map(|p| self.to_world(*p)).collect(),
+                    ..b.clone()
+                };
                 if let Some(v) = &mut b.volume {
                     v.rotate(self);
                 }
                 b
-            }).collect();
-        (Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped, lost: local.lost.clone() }, starts)
+            })
+            .collect();
+        (
+            Toolpath {
+                moves,
+                cycles: local.cycles.clone(),
+                notes,
+                comps,
+                threads: Vec::new(),
+                probes,
+                breaks,
+                plasma: local.plasma.clone(),
+                skipped: local.skipped,
+                lost: local.lost.clone(),
+            },
+            starts,
+        )
     }
 
     /// A local planar region (the cut's footprint at local height
@@ -465,7 +532,11 @@ mod tests {
             [0.0, 0.0, 1.0],
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
-            [std::f64::consts::FRAC_1_SQRT_2, 0.0, std::f64::consts::FRAC_1_SQRT_2],
+            [
+                std::f64::consts::FRAC_1_SQRT_2,
+                0.0,
+                std::f64::consts::FRAC_1_SQRT_2,
+            ],
             [0.0, -0.5, 0.866_025_403_784_438_7],
             [-0.3, -0.6, 0.741_619_848_724_46],
             [0.999_999_9, 0.001_414_213_5, 0.001_414_213_5],
@@ -494,7 +565,11 @@ mod tests {
         // round the pose through its own angles as the UI would.
         for (a, b) in [(0.0, 0.0), (30.0, -45.0), (-90.0, 1e-9), (89.999, 60.0)] {
             let f = TiltedFrame::from_angles(p(2.0, 2.0, 2.0), a, b).unwrap();
-            for q in [p(-9.0, 3.25, 0.001), p(0.0, 0.0, 0.0), p(123.5, -78.25, 41.0)] {
+            for q in [
+                p(-9.0, 3.25, 0.001),
+                p(0.0, 0.0, 0.0),
+                p(123.5, -78.25, 41.0),
+            ] {
                 let back = f.to_world(f.to_local(q));
                 let e = back - q;
                 assert!(
@@ -575,7 +650,10 @@ mod tests {
             assert_eq!(w.axis, None);
             // The circle moves with the frame: same plane and sense,
             // the center translated like the endpoints (#4708).
-            let moved = l.arc.map(|a| crate::cl::ArcMove { center: Point2::new(a.center.x + 10.0, a.center.y), ..a });
+            let moved = l.arc.map(|a| crate::cl::ArcMove {
+                center: Point2::new(a.center.x + 10.0, a.center.y),
+                ..a
+            });
             assert_eq!(w.arc, moved, "an upright arc keeps its circle, moved");
             assert_eq!(w.from, f.to_world(l.from));
             assert_eq!(w.to, f.to_world(l.to));
@@ -585,11 +663,11 @@ mod tests {
     #[test]
     fn degenerate_axes_are_refused_not_framed() {
         assert_eq!(TiltedFrame::new(Point3::ZERO, [0.0, 0.0, 0.0]), None);
+        assert_eq!(TiltedFrame::new(Point3::ZERO, [f64::NAN, 0.0, 1.0]), None);
         assert_eq!(
-            TiltedFrame::new(Point3::ZERO, [f64::NAN, 0.0, 1.0]),
+            TiltedFrame::from_angles(Point3::ZERO, f64::INFINITY, 0.0),
             None
         );
-        assert_eq!(TiltedFrame::from_angles(Point3::ZERO, f64::INFINITY, 0.0), None);
         // The tool end-over-end is a frame (a 180° B), not a refusal:
         // reachable or not is the machine checker's law, not this one.
         let f = TiltedFrame::new(Point3::ZERO, [0.0, 0.0, -1.0]);
@@ -604,13 +682,15 @@ mod tests {
         // isometry), and the XY shadow is the square squeezed by
         // cos(45°) along one axis — the preview's honest shape.
         let f = TiltedFrame::from_angles(Point3::ZERO, 45.0, 0.0).unwrap();
-        let sq = Region::new(vec![Loop::new(vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(20.0, 0.0),
-            Point2::new(20.0, 20.0),
-            Point2::new(0.0, 20.0),
+        let sq = Region::new(vec![
+            Loop::new(vec![
+                Point2::new(0.0, 0.0),
+                Point2::new(20.0, 0.0),
+                Point2::new(20.0, 20.0),
+                Point2::new(0.0, 20.0),
+            ])
+            .unwrap(),
         ])
-        .unwrap()])
         .unwrap();
         let w = f.world_region(&sq, 0.0).unwrap();
         assert_eq!(w.loops().len(), 1, "one square, one loop");

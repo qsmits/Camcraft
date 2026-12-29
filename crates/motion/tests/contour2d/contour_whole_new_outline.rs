@@ -16,7 +16,9 @@ use camcraft_motion::machining2d::{
     contour_whole_bodies_with_avoid,
 };
 use camcraft_motion::machining3d::Entry3D;
-use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter, Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_motion::verify::{
+    AvoidItem, AvoidSpec, Cutter, Mode, ToolGeom, VerifyContext, Warning, verify,
+};
 
 fn quad(f: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) {
     f.push(Triangle::new(a, b, c));
@@ -24,7 +26,13 @@ fn quad(f: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) {
 }
 
 /// Cap `outer` at `z` (with the ring to `inner` when given), facing up or down.
-fn cap(f: &mut Vec<Triangle>, outer: &[(f64, f64); 4], inner: Option<&[(f64, f64); 4]>, z: f64, up: bool) {
+fn cap(
+    f: &mut Vec<Triangle>,
+    outer: &[(f64, f64); 4],
+    inner: Option<&[(f64, f64); 4]>,
+    z: f64,
+    up: bool,
+) {
     let p = |q: (f64, f64)| Point3::new(q.0, q.1, z);
     let mut push = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
         if up {
@@ -51,7 +59,13 @@ fn cap(f: &mut Vec<Triangle>, outer: &[(f64, f64); 4], inner: Option<&[(f64, f64
 fn walls(f: &mut Vec<Triangle>, xy: &[(f64, f64); 4], z0: f64, z1: f64) {
     for k in 0..4 {
         let (a, b) = (xy[k], xy[(k + 1) % 4]);
-        quad(f, Point3::new(a.0, a.1, z0), Point3::new(b.0, b.1, z0), Point3::new(b.0, b.1, z1), Point3::new(a.0, a.1, z1));
+        quad(
+            f,
+            Point3::new(a.0, a.1, z0),
+            Point3::new(b.0, b.1, z0),
+            Point3::new(b.0, b.1, z1),
+            Point3::new(a.0, a.1, z1),
+        );
     }
 }
 
@@ -96,7 +110,8 @@ fn params(top: f64, stepdown: f64, tool_diameter: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -104,7 +119,13 @@ fn params(top: f64, stepdown: f64, tool_diameter: f64) -> ContourParams {
     }
 }
 
-fn depth_verify(path: &Toolpath, region: &Region, f: &[Triangle], top: f64, r: f64) -> Vec<Warning> {
+fn depth_verify(
+    path: &Toolpath,
+    region: &Region,
+    f: &[Triangle],
+    top: f64,
+    r: f64,
+) -> Vec<Warning> {
     let tool = ToolGeom {
         radius: r,
         nose_radius: 0.0,
@@ -145,9 +166,13 @@ fn ring_levels(path: &Toolpath, h: f64, r: f64) -> Vec<f64> {
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9)
         .filter(|m| {
-            let on = |x: f64, y: f64| (x.abs() - side).abs() < 1e-3 || (y.abs() - side).abs() < 1e-3;
+            let on =
+                |x: f64, y: f64| (x.abs() - side).abs() < 1e-3 || (y.abs() - side).abs() < 1e-3;
             let inside = |x: f64, y: f64| x.abs() <= side + 1e-3 && y.abs() <= side + 1e-3;
-            on(m.from.x, m.from.y) && on(m.to.x, m.to.y) && inside(m.from.x, m.from.y) && inside(m.to.x, m.to.y)
+            on(m.from.x, m.from.y)
+                && on(m.to.x, m.to.y)
+                && inside(m.from.x, m.from.y)
+                && inside(m.to.x, m.to.y)
         })
         .map(|m| m.to.z)
         .collect();
@@ -162,10 +187,17 @@ fn assert_stepped(levels: &[f64], top: f64, stepdown: f64, floor: f64, what: &st
     assert!(!levels.is_empty(), "{what}: no pass");
     let mut above = top;
     for &z in levels {
-        assert!(above - z <= stepdown + 1e-6, "{what}: pass at Z {z} is {:.3} under Z {above} (levels {levels:?})", above - z);
+        assert!(
+            above - z <= stepdown + 1e-6,
+            "{what}: pass at Z {z} is {:.3} under Z {above} (levels {levels:?})",
+            above - z
+        );
         above = z;
     }
-    assert!((above - floor).abs() < 1e-6, "{what}: ends at Z {above}, not Z {floor} (levels {levels:?})");
+    assert!(
+        (above - floor).abs() < 1e-6,
+        "{what}: ends at Z {above}, not Z {floor} (levels {levels:?})"
+    );
 }
 
 #[test]
@@ -176,13 +208,19 @@ fn new_larger_outline_below_top_z_steps_down_from_top_z() {
     let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
     let (top, step, r) = (25.0, 5.0, 5.0);
     let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r)).expect("whole contour");
+    let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r))
+        .expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
     let boss = ring_levels(&path, 15.0, r);
     let base = ring_levels(&path, 30.0, r);
     assert_stepped(&boss, top, step, 10.0, "boss ring");
     assert_stepped(&base, top, step, 0.0, "base ring");
-    assert_eq!(depth_verify(&path, &top_reg, &f, top, r), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, top, r),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -192,12 +230,22 @@ fn every_new_outline_of_three_steps_steps_down_from_top_z() {
     let f = stepped(&[(40.0, 10.0), (25.0, 20.0), (10.0, 30.0)]);
     let (top, step, r) = (30.0, 4.0, 3.0);
     let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r)).expect("whole contour");
+    let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r))
+        .expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
-    for (h, floor, what) in [(10.0, 20.0, "boss ring"), (25.0, 10.0, "middle ring"), (40.0, 0.0, "base ring")] {
+    for (h, floor, what) in [
+        (10.0, 20.0, "boss ring"),
+        (25.0, 10.0, "middle ring"),
+        (40.0, 0.0, "base ring"),
+    ] {
         assert_stepped(&ring_levels(&path, h, r), top, step, floor, what);
     }
-    assert_eq!(depth_verify(&path, &top_reg, &f, top, r), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, top, r),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -214,7 +262,12 @@ fn new_outline_steps_down_from_a_stock_top_over_top_z() {
     assert!(path.all_finite() && path.is_chained());
     assert_stepped(&ring_levels(&path, 15.0, r), stock, step, 10.0, "boss ring");
     assert_stepped(&ring_levels(&path, 30.0, r), stock, step, 0.0, "base ring");
-    assert_eq!(depth_verify(&path, &top_reg, &f, stock, r), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, stock, r),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -228,9 +281,22 @@ fn new_outline_takes_top_z_when_the_stock_stands_a_stepdown_over_it() {
     let mut p = params(top, step, 2.0 * r);
     p.links.approach.stock_top = Some(31.0);
     let path = contour_whole_bodies(&top_reg, &f, &[], &p).expect("whole contour");
-    assert_eq!(ring_levels(&path, 15.0, r), vec![25.0, 20.0, 15.0, 10.0], "boss ring");
-    assert_eq!(ring_levels(&path, 30.0, r), vec![25.0, 20.0, 15.0, 10.0, 5.0, 0.0], "base ring");
-    assert_eq!(depth_verify(&path, &top_reg, &f, 31.0, r), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        ring_levels(&path, 15.0, r),
+        vec![25.0, 20.0, 15.0, 10.0],
+        "boss ring"
+    );
+    assert_eq!(
+        ring_levels(&path, 30.0, r),
+        vec![25.0, 20.0, 15.0, 10.0, 5.0, 0.0],
+        "base ring"
+    );
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 31.0, r),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -251,8 +317,20 @@ fn leads_of_one_outline_do_not_cross_a_grown_outline_on_the_same_level() {
         let path = contour_whole_bodies(&top_reg, &f, &[], &p).expect("whole contour");
         assert!(path.all_finite() && path.is_chained());
         let from = stock.unwrap_or(top);
-        assert_stepped(&ring_levels(&path, 15.0, r), from, step.max(from - top), 10.0, "boss ring");
-        assert_stepped(&ring_levels(&path, 16.0, r), from, step.max(from - top), 0.0, "base ring");
+        assert_stepped(
+            &ring_levels(&path, 15.0, r),
+            from,
+            step.max(from - top),
+            10.0,
+            "boss ring",
+        );
+        assert_stepped(
+            &ring_levels(&path, 16.0, r),
+            from,
+            step.max(from - top),
+            0.0,
+            "base ring",
+        );
         let warns = depth_verify(&path, &top_reg, &f, from, r);
         assert_eq!(warns, Vec::new(), "stock {stock:?}: {:?}", path.notes);
     }
@@ -265,19 +343,29 @@ fn an_outline_that_does_not_grow_is_not_walked_again_above() {
     let f = stepped(&[(20.0, 20.0)]);
     let (top, step, r) = (20.0, 5.0, 3.0);
     let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r)).expect("whole contour");
+    let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r))
+        .expect("whole contour");
     assert_eq!(ring_levels(&path, 20.0, r), vec![15.0, 10.0, 5.0, 0.0]);
 }
 
 /// The notes that name stock between the sweeps of two outlines (#2672).
 fn gap_notes(path: &Toolpath) -> Vec<&String> {
-    path.notes.iter().filter(|n| n.contains("stock stays") && n.contains("between the sweeps of two outlines")).collect()
+    path.notes
+        .iter()
+        .filter(|n| n.contains("stock stays") && n.contains("between the sweeps of two outlines"))
+        .collect()
 }
 
 /// The XY named by a gap note, as the largest of |x| and |y|.
 fn gap_reach(note: &str) -> f64 {
-    let at = note.split_once('(').and_then(|(_, t)| t.split_once(')')).expect("a point").0;
-    at.split(',').map(|v| v.trim().parse::<f64>().expect("a number").abs()).fold(0.0, f64::max)
+    let at = note
+        .split_once('(')
+        .and_then(|(_, t)| t.split_once(')'))
+        .expect("a point")
+        .0;
+    at.split(',')
+        .map(|v| v.trim().parse::<f64>().expect("a number").abs())
+        .fold(0.0, f64::max)
 }
 
 #[test]
@@ -295,7 +383,11 @@ fn stock_left_between_two_sweeps_is_named_once() {
         assert_eq!(notes.len(), 1, "leave {leave}: {:?}", path.notes);
         assert!(notes[0].contains("up to Top Z 25.000"), "{}", notes[0]);
         let reach = gap_reach(notes[0]);
-        assert!(reach > 25.0 + leave - 0.1 && reach <= 30.0 + 0.1, "leave {leave}: the point is in the wall: {}", notes[0]);
+        assert!(
+            reach > 25.0 + leave - 0.1 && reach <= 30.0 + 0.1,
+            "leave {leave}: the point is in the wall: {}",
+            notes[0]
+        );
     }
 }
 
@@ -304,14 +396,21 @@ fn a_shoulder_inside_the_sweeps_has_no_gap_note() {
     // The base grows 6 mm out of the boss: the 10 mm sweep of the boss ring
     // cuts the whole shoulder, its corners too (8.49 mm on the diagonal). A
     // plain block has one outline.
-    for (steps, top) in [(&[(21.0, 10.0), (15.0, 25.0)][..], 25.0), (&[(20.0, 20.0)][..], 20.0)] {
+    for (steps, top) in [
+        (&[(21.0, 10.0), (15.0, 25.0)][..], 25.0),
+        (&[(20.0, 20.0)][..], 20.0),
+    ] {
         let f = stepped(steps);
         let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
         for leave in [0.0, 1.0] {
             let mut p = params(top, 5.0, 10.0);
             p.stock_to_leave = leave;
             let path = contour_whole_bodies(&top_reg, &f, &[], &p).expect("whole contour");
-            assert!(gap_notes(&path).is_empty(), "leave {leave}: {:?}", path.notes);
+            assert!(
+                gap_notes(&path).is_empty(),
+                "leave {leave}: {:?}",
+                path.notes
+            );
         }
     }
 }
@@ -323,19 +422,36 @@ fn a_corner_column_outside_the_rounded_sweep_is_named() {
     // diagonal, so a thin column of stock stands there.
     let f = stepped(&[(23.0, 10.0), (15.0, 25.0)]);
     let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(25.0, 5.0, 10.0)).expect("whole contour");
+    let path =
+        contour_whole_bodies(&top_reg, &f, &[], &params(25.0, 5.0, 10.0)).expect("whole contour");
     let notes = gap_notes(&path);
     assert_eq!(notes.len(), 1, "{:?}", path.notes);
-    assert!(gap_reach(notes[0]) > 22.0, "the point is at a corner: {}", notes[0]);
+    assert!(
+        gap_reach(notes[0]) > 22.0,
+        "the point is at a corner: {}",
+        notes[0]
+    );
 }
 
 #[test]
 fn the_finish_sequence_names_the_left_stock_once() {
     let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
     let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
-    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 1 };
-    let (path, _) = contour_finish_whole(&top_reg, &f, &[], &params(25.0, 5.0, 10.0), &finish, None, &mut Ok)
-        .expect("finish sequence");
+    let finish = ContourFinish {
+        allowance: 0.5,
+        passes: 1,
+        spring_passes: 1,
+    };
+    let (path, _) = contour_finish_whole(
+        &top_reg,
+        &f,
+        &[],
+        &params(25.0, 5.0, 10.0),
+        &finish,
+        None,
+        &mut Ok,
+    )
+    .expect("finish sequence");
     assert_eq!(gap_notes(&path).len(), 1, "{:?}", path.notes);
 }
 
@@ -349,7 +465,11 @@ fn the_protected_contour_names_the_left_stock_too() {
     let spec = AvoidSpec {
         items: vec![AvoidItem {
             label: "far face".into(),
-            tris: vec![Triangle::new(far(200.0, 200.0), far(210.0, 200.0), far(200.0, 210.0))],
+            tris: vec![Triangle::new(
+                far(200.0, 200.0),
+                far(210.0, 200.0),
+                far(200.0, 210.0),
+            )],
             edges: vec![],
         }],
         cutter: Cutter::flat(&ToolGeom {
@@ -363,7 +483,14 @@ fn the_protected_contour_names_the_left_stock_too() {
         }),
         clearance: 1.0,
     };
-    let (path, _) = contour_whole_bodies_with_avoid(&top_reg, &f, &[], &params(25.0, 5.0, 10.0), &spec, &mut Ok)
-        .expect("protected contour");
+    let (path, _) = contour_whole_bodies_with_avoid(
+        &top_reg,
+        &f,
+        &[],
+        &params(25.0, 5.0, 10.0),
+        &spec,
+        &mut Ok,
+    )
+    .expect("protected contour");
     assert_eq!(gap_notes(&path).len(), 1, "{:?}", path.notes);
 }

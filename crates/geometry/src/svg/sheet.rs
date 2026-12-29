@@ -33,7 +33,9 @@ fn scan(text: &str, from: usize, stops: &[u8]) -> Result<Option<usize>, SvgError
     for (at, piece) in Lexer::new(text, from) {
         match piece {
             Piece::BadUrl => return Err(bad_url()),
-            Piece::Char(ch) if u8::try_from(ch).is_ok_and(|byte| stops.contains(&byte)) => return Ok(Some(at)),
+            Piece::Char(ch) if u8::try_from(ch).is_ok_and(|byte| stops.contains(&byte)) => {
+                return Ok(Some(at));
+            }
             _ => {}
         }
     }
@@ -46,8 +48,13 @@ fn lead(text: &str) -> &str {
     loop {
         let trimmed = rest.trim_start();
         rest = if let Some(after) = trimmed.strip_prefix("/*") {
-            after.find("*/").map_or("", |end| after.get(end + 2..).unwrap_or(""))
-        } else if let Some(after) = trimmed.strip_prefix("<!--").or_else(|| trimmed.strip_prefix("-->")) {
+            after
+                .find("*/")
+                .map_or("", |end| after.get(end + 2..).unwrap_or(""))
+        } else if let Some(after) = trimmed
+            .strip_prefix("<!--")
+            .or_else(|| trimmed.strip_prefix("-->"))
+        {
             after
         } else {
             return trimmed;
@@ -89,7 +96,12 @@ fn declarations(body: &str, notes: &mut Vec<&'static str>) -> Result<(), SvgErro
 /// Check the text of one `<style>` element. A sheet of paint and text rules passes.
 pub(super) fn check(sheet: &str, notes: &mut Vec<&'static str>) -> Result<(), SvgError> {
     let malformed = |what: &str| invalid(format!("style sheet has {what}: it is not read in part"));
-    let unsupported = |rule: &str| invalid(format!("style sheet rule @{} is not supported", short(rule)));
+    let unsupported = |rule: &str| {
+        invalid(format!(
+            "style sheet rule @{} is not supported",
+            short(rule)
+        ))
+    };
     let mut at = 0;
     loop {
         let Some(stop) = scan(sheet, at, b"{};")? else {
@@ -100,7 +112,9 @@ pub(super) fn check(sheet: &str, notes: &mut Vec<&'static str>) -> Result<(), Sv
         };
         let prelude = lead(sheet.get(at..stop).unwrap_or(""));
         let at_rule = prelude.strip_prefix('@').map(|rest| {
-            let len = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).unwrap_or(rest.len());
+            let len = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .unwrap_or(rest.len());
             rest.get(..len).unwrap_or("").to_ascii_lowercase()
         });
         match (sheet.as_bytes().get(stop), at_rule) {

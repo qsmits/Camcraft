@@ -14,13 +14,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use flecs_ecs::prelude::*;
 
 use super::NotCopyable;
+use crate::fixture_clearance::FixtureClearanceThreshold;
 use crate::model;
 use crate::modeled_threads::ModeledThreads;
-use crate::operation::planner_choice::PlannerChoice;
-use crate::operation::ProbeResults;
-use crate::post_source::{PostRef, PostSource};
-use crate::fixture_clearance::FixtureClearanceThreshold;
 use crate::open_feeds::OpenFeeds;
+use crate::operation::ProbeResults;
+use crate::operation::planner_choice::PlannerChoice;
+use crate::post_source::{PostRef, PostSource};
 use crate::schema::*;
 use crate::stock_proposal::ProposedStock;
 
@@ -71,13 +71,29 @@ impl Row {
     }
 }
 
-const ACKNOWLEDGEMENT: SessionPart = SessionPart { field: "incoming_stock_print", post_reads: true, carried: true };
-const MODEL_BASE: SessionPart = SessionPart { field: "base", post_reads: false, carried: false };
-const SESSION: SessionPart = SessionPart { field: "*", post_reads: false, carried: false };
+const ACKNOWLEDGEMENT: SessionPart = SessionPart {
+    field: "incoming_stock_print",
+    post_reads: true,
+    carried: true,
+};
+const MODEL_BASE: SessionPart = SessionPart {
+    field: "base",
+    post_reads: false,
+    carried: false,
+};
+const SESSION: SessionPart = SessionPart {
+    field: "*",
+    post_reads: false,
+    carried: false,
+};
 /// #7382: the Settings choice of the path planner. The project file never holds it, and the post
 /// reads it: the stock simulation and the re-judge of a kept path collect the job again. A world
 /// that holds it (the person turned the setting on) posts in the window.
-const PLANNER: SessionPart = SessionPart { field: "v2", post_reads: true, carried: false };
+const PLANNER: SessionPart = SessionPart {
+    field: "v2",
+    post_reads: true,
+    carried: false,
+};
 
 macro_rules! row {
     ($t:ident, $class:ident, $session:expr, $compare:expr) => {
@@ -90,28 +106,58 @@ macro_rules! row {
         }
     };
     ($t:ident, entity) => {
-        row!($t, Collected, None, Some(|l: &World, c: &World| by_entity(stringify!($t), l, c, |w, e| {
-            e.entity_view(w).try_get::<&$t>(|v| format!("{v:?}"))
-        })))
+        row!(
+            $t,
+            Collected,
+            None,
+            Some(
+                |l: &World, c: &World| by_entity(stringify!($t), l, c, |w, e| {
+                    e.entity_view(w).try_get::<&$t>(|v| format!("{v:?}"))
+                })
+            )
+        )
     };
     ($t:ident, singleton) => {
-        row!($t, Collected, None, Some(|l: &World, c: &World| by_singleton(stringify!($t), l, c, |w| {
-            w.try_get::<&$t>(|v| format!("{v:?}")).unwrap_or_else(|| format!("{:?}", <$t>::default()))
-        })))
+        row!(
+            $t,
+            Collected,
+            None,
+            Some(
+                |l: &World, c: &World| by_singleton(stringify!($t), l, c, |w| {
+                    w.try_get::<&$t>(|v| format!("{v:?}"))
+                        .unwrap_or_else(|| format!("{:?}", <$t>::default()))
+                })
+            )
+        )
     };
     ($t:ident, both) => {
-        row!($t, Collected, None, Some(|l: &World, c: &World| {
-            let mut d = by_entity(stringify!($t), l, c, |w, e| e.entity_view(w).try_get::<&$t>(|v| format!("{v:?}")));
-            d.extend(by_singleton(stringify!($t), l, c, |w| {
-                w.try_get::<&$t>(|v| format!("{v:?}")).unwrap_or_else(|| format!("{:?}", <$t>::default()))
-            }));
-            d
-        }))
+        row!(
+            $t,
+            Collected,
+            None,
+            Some(|l: &World, c: &World| {
+                let mut d = by_entity(stringify!($t), l, c, |w, e| {
+                    e.entity_view(w).try_get::<&$t>(|v| format!("{v:?}"))
+                });
+                d.extend(by_singleton(stringify!($t), l, c, |w| {
+                    w.try_get::<&$t>(|v| format!("{v:?}"))
+                        .unwrap_or_else(|| format!("{:?}", <$t>::default()))
+                }));
+                d
+            })
+        )
     };
     ($t:ident, tag) => {
-        row!($t, Collected, None, Some(|l: &World, c: &World| by_entity(stringify!($t), l, c, |w, e| {
-            e.entity_view(w).has($t).then(String::new)
-        })))
+        row!(
+            $t,
+            Collected,
+            None,
+            Some(
+                |l: &World, c: &World| by_entity(stringify!($t), l, c, |w, e| {
+                    e.entity_view(w).has($t).then(String::new)
+                })
+            )
+        )
     };
     ($t:ident, derived) => {
         row!($t, Rederived, None, None)
@@ -135,18 +181,34 @@ pub fn rows() -> Vec<Row> {
         row!(FidelityVouched, entity),
         row!(StepBudget, entity),
         row!(StepSource, entity),
-        row!(ModelSource, Collected, Some(MODEL_BASE), Some(|l: &World, c: &World| by_entity("ModelSource", l, c, |w, e| {
-            e.entity_view(w).try_get::<&ModelSource>(|m| format!("{} {}", m.path, m.sha256))
-        }))),
+        row!(
+            ModelSource,
+            Collected,
+            Some(MODEL_BASE),
+            Some(
+                |l: &World, c: &World| by_entity("ModelSource", l, c, |w, e| {
+                    e.entity_view(w)
+                        .try_get::<&ModelSource>(|m| format!("{} {}", m.path, m.sha256))
+                })
+            )
+        ),
         row!(MeshOpen, entity),
         row!(SolidRanges, entity),
         row!(SourceFaces, entity),
         row!(BrepFaces, entity),
         row!(StockDef, entity),
         row!(CopiedStock, tag),
-        row!(StockSourceOnly, Collected, Some(ACKNOWLEDGEMENT), Some(|l: &World, c: &World| by_entity("StockSourceOnly", l, c, |w, e| {
-            e.entity_view(w).try_get::<&StockSourceOnly>(|v| format!("{v:?}"))
-        }))),
+        row!(
+            StockSourceOnly,
+            Collected,
+            Some(ACKNOWLEDGEMENT),
+            Some(
+                |l: &World, c: &World| by_entity("StockSourceOnly", l, c, |w, e| {
+                    e.entity_view(w)
+                        .try_get::<&StockSourceOnly>(|v| format!("{v:?}"))
+                })
+            )
+        ),
         row!(StockMaterial, entity),
         row!(ProposedStock, tag),
         row!(GeomPrintMemo, derived),
@@ -220,7 +282,9 @@ pub fn guard(world: &World) -> Result<(), NotCopyable> {
         return Err(NotCopyable::new(format!("unclassified component {first}")));
     }
     if let Some(first) = blocked.first() {
-        return Err(NotCopyable::new(format!("the copy cannot hold the session value of {first}")));
+        return Err(NotCopyable::new(format!(
+            "the copy cannot hold the session value of {first}"
+        )));
     }
     Ok(())
 }
@@ -228,11 +292,22 @@ pub fn guard(world: &World) -> Result<(), NotCopyable> {
 /// Each named entity's value as `read` shows it, by name. An unnamed entity
 /// is not compared here; a difference in its collected values still shows in
 /// the fixed-point text compare of `Staged::into_world`.
-fn values(world: &World, read: &impl Fn(&World, Entity) -> Option<String>) -> BTreeMap<String, String> {
-    model::named_entities(world).into_iter().filter_map(|(name, e)| read(world, e).map(|v| (name, v))).collect()
+fn values(
+    world: &World,
+    read: &impl Fn(&World, Entity) -> Option<String>,
+) -> BTreeMap<String, String> {
+    model::named_entities(world)
+        .into_iter()
+        .filter_map(|(name, e)| read(world, e).map(|v| (name, v)))
+        .collect()
 }
 
-fn by_entity(name: &str, live: &World, copy: &World, read: impl Fn(&World, Entity) -> Option<String>) -> Vec<String> {
+fn by_entity(
+    name: &str,
+    live: &World,
+    copy: &World,
+    read: impl Fn(&World, Entity) -> Option<String>,
+) -> Vec<String> {
     let (a, b) = (values(live, &read), values(copy, &read));
     let names: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
     names
@@ -242,7 +317,12 @@ fn by_entity(name: &str, live: &World, copy: &World, read: impl Fn(&World, Entit
         .collect()
 }
 
-fn by_singleton(name: &str, live: &World, copy: &World, read: impl Fn(&World) -> String) -> Vec<String> {
+fn by_singleton(
+    name: &str,
+    live: &World,
+    copy: &World,
+    read: impl Fn(&World) -> String,
+) -> Vec<String> {
     let (a, b) = (read(live), read(copy));
     if a == b {
         Vec::new()

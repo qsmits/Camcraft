@@ -57,8 +57,16 @@ pub fn split_kind(world: &World) -> SplitKind {
 /// and post, and which file the viewer shows.
 #[must_use]
 pub fn posted_files_note(kind: SplitKind, files: &[PostedMount], unit: &str) -> String {
-    let name = |f: &PostedMount| f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let names: Vec<String> = files.iter().map(|f| format!("{} = {}", name(f), f.mount.label())).collect();
+    let name = |f: &PostedMount| {
+        f.path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let names: Vec<String> = files
+        .iter()
+        .map(|f| format!("{} = {}", name(f), f.mount.label()))
+        .collect();
     let shown = files.first().map(name).unwrap_or_default();
     format!(
         "posted {} file(s) in {unit}, {}: {} - the viewer shows {shown}; the other files are in the same folder",

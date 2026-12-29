@@ -16,15 +16,15 @@ use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PickRole;
-use crate::sheet::corner::{overcut_tail, ride_looped_spans, Seat as LoopSeat};
-use crate::sheet::lead::{cross, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
+use crate::sheet::corner::{Seat as LoopSeat, overcut_tail, ride_looped_spans};
+use crate::sheet::lead::{LEAD_TRIES, LeadAsk, LeadStyle, Piece, cross, lead, ride};
 use crate::sheet::lead_plan::ContourLeads;
 use crate::sheet::nest::Contour;
-use crate::sheet::picks::{length, run_on, Ask};
+use crate::sheet::picks::{Ask, length, run_on};
 use crate::sheet::ring::{dist, longest_mid, nearest, unit, walk_from};
-use crate::sheet::start::{corner_seats, edge_lead, edge_seat, CORNER_MIN_TURN};
+use crate::sheet::start::{CORNER_MIN_TURN, corner_seats, edge_lead, edge_seat};
 
-use super::plan::{ccw_of, lap, tight_hole, waste, Plan};
+use super::plan::{Plan, ccw_of, lap, tight_hole, waste};
 use super::{LeadShape, WaterjetParams};
 
 /// What a lead must stay clear of, and the plate that an edge start
@@ -66,15 +66,30 @@ pub(super) fn leads(
     (notes, label): (&mut Vec<String>, &str),
 ) -> Result<(Point2, Vec<Piece>, Vec<Piece>), &'static str> {
     let tries = if p.control_comp { 1 } else { LEAD_TRIES };
-    let ask_in = LeadAsk { s, t: t_in, n: waste(t_in, inner, ccw), len: l.lead_in, style: l.style_in, entry: true };
-    let ask_out = LeadAsk { s: e, t: t_out, n: waste(t_out, inner, ccw), len: l.lead_out, style: l.style_out, entry: false };
+    let ask_in = LeadAsk {
+        s,
+        t: t_in,
+        n: waste(t_in, inner, ccw),
+        len: l.lead_in,
+        style: l.style_in,
+        entry: true,
+    };
+    let ask_out = LeadAsk {
+        s: e,
+        t: t_out,
+        n: waste(t_out, inner, ccw),
+        len: l.lead_out,
+        style: l.style_out,
+        entry: false,
+    };
     let (pierce, lead_in) = match edge {
         // A start that stands off the plate already needs no lead.
         Some(q) if dist(q, s) <= 1e-9 => (s, Vec::new()),
         Some(q) => (q, vec![Piece::Line(s)]),
         None => lead(ask_in, forbidden, tries, notes, (p.voice.short, label)).ok_or("in")?,
     };
-    let (_, lead_out) = lead(ask_out, forbidden, tries, notes, (p.voice.short, label)).ok_or("out")?;
+    let (_, lead_out) =
+        lead(ask_out, forbidden, tries, notes, (p.voice.short, label)).ok_or("out")?;
     Ok((pierce, lead_in, lead_out))
 }
 
@@ -245,8 +260,21 @@ impl Seat<'_> {
 
     /// Lay the cut from `s` on edge `seg` of the ring. `edge` is the
     /// pierce of an edge start.
-    fn try_at(&self, seg: usize, s: Point2, edge: Option<Point2>, notes: &mut Vec<String>) -> Result<Plan, Miss> {
-        let Seat { c, ring, p, label, ask, .. } = *self;
+    fn try_at(
+        &self,
+        seg: usize,
+        s: Point2,
+        edge: Option<Point2>,
+        notes: &mut Vec<String>,
+    ) -> Result<Plan, Miss> {
+        let Seat {
+            c,
+            ring,
+            p,
+            label,
+            ask,
+            ..
+        } = *self;
         let forbidden = self.ground.forbidden;
         let inner = self.inner();
         let ccw = ccw_of(c.role, p);
@@ -269,30 +297,63 @@ impl Seat<'_> {
             ))));
         }
         let e = ext.last().copied().unwrap_or(s);
-        let before_e = if ext.len() >= 2 { ext[ext.len() - 2] } else { s };
+        let before_e = if ext.len() >= 2 {
+            ext[ext.len() - 2]
+        } else {
+            s
+        };
         let t_in = unit(s, walk[1]);
-        let t_out = if ext.is_empty() { unit(walk[walk.len() - 2], s) } else { unit(before_e, e) };
+        let t_out = if ext.is_empty() {
+            unit(walk[walk.len() - 2], s)
+        } else {
+            unit(before_e, e)
+        };
         // Under G41/G42 each lead is a straight line (the entry rule).
         let mut l = self.leads;
         if p.control_comp {
             (l.style_in, l.style_out) = (l.style_in.straightened(), l.style_out.straightened());
         }
-        let (pierce, lead_in, lead_out) =
-            leads((s, t_in), (e, t_out), (inner, ccw), &l, edge, p, forbidden, (notes, label)).map_err(Miss::Room)?;
+        let (pierce, lead_in, lead_out) = leads(
+            (s, t_in),
+            (e, t_out),
+            (inner, ccw),
+            &l,
+            edge,
+            p,
+            forbidden,
+            (notes, label),
+        )
+        .map_err(Miss::Room)?;
         // #5052: the path rules read the lead counts, the lap and the
         // corner loops of the plan.
         let n_in = lead_in.len();
         let mut lit = lead_in;
-        let seat = LoopSeat { c, r: p.kerf * 0.5, ccw, forbidden, voice: p.voice, label };
-        let (ridden, detours) = ride_looped_spans(&walk, p.finish.corner_loops.as_ref(), seat, notes).map_err(Miss::Law)?;
+        let seat = LoopSeat {
+            c,
+            r: p.kerf * 0.5,
+            ccw,
+            forbidden,
+            voice: p.voice,
+            label,
+        };
+        let (ridden, detours) =
+            ride_looped_spans(&walk, p.finish.corner_loops.as_ref(), seat, notes)
+                .map_err(Miss::Law)?;
         lit.extend(ridden);
         lit.extend(ext.iter().copied().map(Piece::Line));
         if ask.exit.is_none() && !ext.is_empty() {
-            notes.push(format!("{}: {label} is cut on {:.3} mm past its start (overcut)", p.voice.short, p.finish.overcut));
+            notes.push(format!(
+                "{}: {label} is cut on {:.3} mm past its start (overcut)",
+                p.voice.short, p.finish.overcut
+            ));
         }
         lit.extend(lead_out.iter().copied());
         if let Some(q) = ask.start {
-            notes.push(format!("{}: {label} starts at the {} - the lead-in lands on its projection on the profile", p.voice.short, q.at(PickRole::Start)));
+            notes.push(format!(
+                "{}: {label} starts at the {} - the lead-in lands on its projection on the profile",
+                p.voice.short,
+                q.at(PickRole::Start)
+            ));
         }
         if let Some(q) = ask.exit {
             notes.push(format!(
@@ -313,11 +374,27 @@ impl Seat<'_> {
             prog.extend(ride(&nominal));
             prog.push(Piece::Line(far));
             let left = cross(t_in, waste(t_in, inner, ccw)) > 0.0;
-            Some((if left { CompSide::Left } else { CompSide::Right }, prog))
+            Some((
+                if left {
+                    CompSide::Left
+                } else {
+                    CompSide::Right
+                },
+                prog,
+            ))
         } else {
             None
         };
-        Ok(Plan { pierce, lit, comp, n_in, n_out: lead_out.len(), lap: lap(ring), detours, under: None })
+        Ok(Plan {
+            pierce,
+            lit,
+            comp,
+            n_in,
+            n_out: lead_out.len(),
+            lap: lap(ring),
+            detours,
+            under: None,
+        })
     }
 }
 

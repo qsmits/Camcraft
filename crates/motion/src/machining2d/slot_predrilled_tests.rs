@@ -37,7 +37,14 @@ fn params(width: f64, entry: Entry3D, predrilled: bool) -> SlotParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links { approach: Approach { predrilled, center_cutting: true, ..Approach::DEFAULT }, ..Links::PLANAR },
+        links: Links {
+            approach: Approach {
+                predrilled,
+                center_cutting: true,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
     }
 }
 
@@ -46,19 +53,33 @@ fn run(p: &SlotParams, holes: &[PreHole]) -> Toolpath {
 }
 
 fn hole(x: f64, y: f64, floor: f64) -> Vec<PreHole> {
-    vec![PreHole { at: Point2::new(x, y), floor }]
+    vec![PreHole {
+        at: Point2::new(x, y),
+        floor,
+    }]
 }
 
 /// The first descent onto `z`: a straight feed down at `(x, y)`?
 fn plunged_at(t: &Toolpath, z: f64, x: f64, y: f64) -> bool {
     t.moves
         .iter()
-        .find(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.to.z - z).abs() < 1e-9)
-        .is_some_and(|m| m.arc.is_none() && (m.to.x - x).abs() < 1e-9 && (m.to.y - y).abs() < 1e-9 && m.from.x == m.to.x && m.from.y == m.to.y)
+        .find(|m| {
+            m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.to.z - z).abs() < 1e-9
+        })
+        .is_some_and(|m| {
+            m.arc.is_none()
+                && (m.to.x - x).abs() < 1e-9
+                && (m.to.y - y).abs() < 1e-9
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+        })
 }
 
 fn helix_moves(t: &Toolpath) -> usize {
-    t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z - 1e-9).count()
+    t.moves
+        .iter()
+        .filter(|m| m.arc.is_some() && m.to.z < m.from.z - 1e-9)
+        .count()
 }
 
 fn noted(t: &Toolpath, s: &str) -> bool {
@@ -67,7 +88,10 @@ fn noted(t: &Toolpath, s: &str) -> bool {
 
 /// Every move under the top keeps the cutter centre in the band.
 fn inside_band(t: &Toolpath, h: f64) -> bool {
-    t.moves.iter().filter(|m| m.to.z < 0.0).all(|m| m.to.x.abs() <= 10.0 + h + 1e-6 && m.to.y.abs() <= h + 1e-6)
+    t.moves
+        .iter()
+        .filter(|m| m.to.z < 0.0)
+        .all(|m| m.to.x.abs() <= 10.0 + h + 1e-6 && m.to.y.abs() <= h + 1e-6)
 }
 
 #[test]
@@ -76,13 +100,32 @@ fn a_hole_in_the_band_is_plunged_on_every_level_and_the_cut_leaves_it() {
     for z in [-2.0, -4.0, -6.0] {
         assert!(plunged_at(&t, z, 0.0, 0.0), "level {z}: {:?}", t.notes);
     }
-    assert_eq!(helix_moves(&t), 0, "no helix where the hole serves: {:?}", t.notes);
-    assert!(noted(&t, "down the pre-drilled hole at (0.000, 0.000)"), "{:?}", t.notes);
+    assert_eq!(
+        helix_moves(&t),
+        0,
+        "no helix where the hole serves: {:?}",
+        t.notes
+    );
+    assert!(
+        noted(&t, "down the pre-drilled hole at (0.000, 0.000)"),
+        "{:?}",
+        t.notes
+    );
     // The plunge is followed by a sideways cut at the level, from the hole.
-    let at = t.moves.iter().position(|m| m.to.z == -2.0 && m.from.z > -2.0).unwrap_or_else(|| panic!("no plunge"));
+    let at = t
+        .moves
+        .iter()
+        .position(|m| m.to.z == -2.0 && m.from.z > -2.0)
+        .unwrap_or_else(|| panic!("no plunge"));
     let next = &t.moves[at + 1];
-    assert!(next.kind == MoveKind::Feed && next.from.z == -2.0 && next.to.z == -2.0, "{next:?}");
-    assert!(inside_band(&t, 3.0), "the cutter centre left the slot's band");
+    assert!(
+        next.kind == MoveKind::Feed && next.from.z == -2.0 && next.to.z == -2.0,
+        "{next:?}"
+    );
+    assert!(
+        inside_band(&t, 3.0),
+        "the cutter centre left the slot's band"
+    );
 }
 
 /// Do two straight feeds at one plane cross in XY away from their ends?
@@ -94,14 +137,21 @@ fn crossing(t: &Toolpath) -> Option<(usize, usize)> {
         .filter(|(_, m)| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.z == m.to.z)
         .collect();
     let cross = |p: (f64, f64), q: (f64, f64), r: (f64, f64), s: (f64, f64)| {
-        let o = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        let o = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
+            (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+        };
         let (d1, d2, d3, d4) = (o(r, s, p), o(r, s, q), o(p, q, r), o(p, q, s));
         d1 * d2 < -1e-12 && d3 * d4 < -1e-12
     };
     for (x, (i, a)) in flat.iter().enumerate() {
         for (j, b) in flat.iter().skip(x + 1) {
             if a.from.z == b.from.z
-                && cross((a.from.x, a.from.y), (a.to.x, a.to.y), (b.from.x, b.from.y), (b.to.x, b.to.y))
+                && cross(
+                    (a.from.x, a.from.y),
+                    (a.to.x, a.to.y),
+                    (b.from.x, b.from.y),
+                    (b.to.x, b.to.y),
+                )
             {
                 return Some((*i, *j));
             }
@@ -117,10 +167,23 @@ fn the_split_walk_crosses_none_of_its_own_moves_and_still_cuts_both_walls() {
             let mut p = params(12.0, Entry3D::Helix, true);
             p.blend_turns = blend;
             let t = run(&p, &hole(x, y, -10.0));
-            assert_eq!(crossing(&t), None, "hole ({x}, {y}), blend {blend}: {:?}", t.notes);
-            assert!(plunged_at(&t, -2.0, x, y), "hole ({x}, {y}), blend {blend}: {:?}", t.notes);
+            assert_eq!(
+                crossing(&t),
+                None,
+                "hole ({x}, {y}), blend {blend}: {:?}",
+                t.notes
+            );
+            assert!(
+                plunged_at(&t, -2.0, x, y),
+                "hole ({x}, {y}), blend {blend}: {:?}",
+                t.notes
+            );
             for z in [-2.0, -4.0, -6.0] {
-                let at = |wy: f64| t.moves.iter().any(|m| m.to.z == z && (m.to.y - wy).abs() < 1e-6);
+                let at = |wy: f64| {
+                    t.moves
+                        .iter()
+                        .any(|m| m.to.z == z && (m.to.y - wy).abs() < 1e-6)
+                };
                 assert!(at(-3.0) && at(3.0), "level {z}: a wall row is missing");
             }
             assert!(inside_band(&t, 3.0), "hole ({x}, {y}), blend {blend}");
@@ -132,7 +195,10 @@ fn the_split_walk_crosses_none_of_its_own_moves_and_still_cuts_both_walls() {
 fn a_plunge_entry_slot_proves_the_hole_too() {
     // Under Plunge the slot used to dive at its row start on the wall;
     // with a hole it plunges down the hole instead.
-    let t = run(&params(12.0, Entry3D::Plunge, true), &hole(-4.0, 1.0, -10.0));
+    let t = run(
+        &params(12.0, Entry3D::Plunge, true),
+        &hole(-4.0, 1.0, -10.0),
+    );
     assert!(plunged_at(&t, -2.0, -4.0, 1.0), "{:?}", t.notes);
     assert!(inside_band(&t, 3.0));
 }
@@ -151,7 +217,14 @@ fn a_shallow_hole_serves_only_the_levels_it_reaches() {
 fn a_hole_outside_the_band_leaves_the_slot_as_it_was_and_says_so() {
     let p = params(12.0, Entry3D::Plunge, true);
     let t = run(&p, &hole(0.0, 5.0, -10.0));
-    assert!(noted(&t, "no proved hole lies inside the slot's cutter-centre band"), "{:?}", t.notes);
+    assert!(
+        noted(
+            &t,
+            "no proved hole lies inside the slot's cutter-centre band"
+        ),
+        "{:?}",
+        t.notes
+    );
     let plain = slot(A, B, &p).unwrap_or_else(|e| panic!("slot: {e:?}"));
     assert_eq!(format!("{:?}", t.moves), format!("{:?}", plain.moves));
 }
@@ -160,7 +233,11 @@ fn a_hole_outside_the_band_leaves_the_slot_as_it_was_and_says_so() {
 fn a_full_width_slot_keeps_its_dive_and_says_so() {
     let p = params(6.0, Entry3D::Plunge, true);
     let t = run(&p, &hole(-10.0, 0.0, -10.0));
-    assert!(noted(&t, "a full-width slot has no room beside its centre line"), "{:?}", t.notes);
+    assert!(
+        noted(&t, "a full-width slot has no room beside its centre line"),
+        "{:?}",
+        t.notes
+    );
     let plain = slot(A, B, &p).unwrap_or_else(|e| panic!("slot: {e:?}"));
     assert_eq!(format!("{:?}", t.moves), format!("{:?}", plain.moves));
 }

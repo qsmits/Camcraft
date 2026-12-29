@@ -19,7 +19,9 @@ pub use crate::schema::GenFailure;
 /// The failure record of `entity`, if one is stored (applying or not).
 #[must_use]
 pub fn failure_of(world: &World, entity: &Entity) -> Option<GenFailure> {
-    entity.entity_view(world).try_get::<&GenFailure>(Clone::clone)
+    entity
+        .entity_view(world)
+        .try_get::<&GenFailure>(Clone::clone)
 }
 
 /// The count of edge stretches that the stored path of `entity` skipped
@@ -27,7 +29,10 @@ pub fn failure_of(world: &World, entity: &Entity) -> Option<GenFailure> {
 /// that is correct but incomplete.
 #[must_use]
 pub fn skipped_of(world: &World, entity: &Entity) -> u32 {
-    entity.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.skipped).unwrap_or(0)
+    entity
+        .entity_view(world)
+        .try_get::<&crate::schema::Toolpath>(|t| t.path.skipped)
+        .unwrap_or(0)
 }
 
 /// The notes that the generator of the stored path of `entity` marked as
@@ -35,7 +40,10 @@ pub fn skipped_of(world: &World, entity: &Entity) -> u32 {
 /// Any such note marks a path that is correct but incomplete.
 #[must_use]
 pub fn lost_of(world: &World, entity: &Entity) -> Vec<String> {
-    entity.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.lost.clone()).unwrap_or_default()
+    entity
+        .entity_view(world)
+        .try_get::<&crate::schema::Toolpath>(|t| t.path.lost.clone())
+        .unwrap_or_default()
 }
 
 /// The scoped stamp salt of #7072: a 3D Finish or a multi-axis cache saved
@@ -44,7 +52,8 @@ pub fn lost_of(world: &World, entity: &Entity) -> Vec<String> {
 /// the list. Other kinds keep their stamps.
 pub(super) fn lost_salt(params: &super::OpParams, h: &mut std::hash::DefaultHasher) {
     use std::hash::Hasher;
-    let lost_kinds = matches!(params, super::OpParams::Finish3D { .. }) || params.kind().info().section == super::Section::MultiAxis;
+    let lost_kinds = matches!(params, super::OpParams::Finish3D { .. })
+        || params.kind().info().section == super::Section::MultiAxis;
     if lost_kinds && !skip_lost_salt() {
         h.write(b"lost-coverage-notes-7072");
     }

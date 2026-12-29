@@ -48,8 +48,20 @@ const TOOL: &str = "EM-0600-4FL";
 /// The block of the issue: 100 x 40 x 30, centred on the origin in XY,
 /// Z 0..30, so the top stands at Z 30.
 fn block(world: &World) -> SetStock {
-    let at = Location { pos: Point3::ZERO, ..Default::default() };
-    SetStock::new(world, StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 }, at).expect("stock")
+    let at = Location {
+        pos: Point3::ZERO,
+        ..Default::default()
+    };
+    SetStock::new(
+        world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 40.0,
+            dz: 30.0,
+        },
+        at,
+    )
+    .expect("stock")
 }
 
 /// The bottom Z of the issue: 20 mm deep, past the 15 mm flutes.
@@ -102,15 +114,28 @@ fn document(s1: &[SlotSpec], s2: &[SlotSpec], bottom: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, block(&world));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
     for (name, x, w) in s1 {
         create_and_generate(&mut h, &world, name, *x, *w, bottom);
     }
     if !s2.is_empty() {
-        h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-        h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
+        h.execute(
+            &world,
+            CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+        );
+        h.execute(
+            &world,
+            SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
+        );
         h.execute(&world, block(&world));
         for (name, x, w) in s2 {
             create_and_generate(&mut h, &world, name, *x, *w, bottom);
@@ -119,17 +144,28 @@ fn document(s1: &[SlotSpec], s2: &[SlotSpec], bottom: f64) -> (World, History) {
     (world, h)
 }
 
-fn create_and_generate(h: &mut History, world: &World, name: &'static str, x: f64, w: f64, bottom: f64) {
-    let op = CreateOperation::new(world, name, TOOL, SrcRef::Stock, slot(x, w, bottom)).expect("create");
+fn create_and_generate(
+    h: &mut History,
+    world: &World,
+    name: &'static str,
+    x: f64,
+    w: f64,
+    bottom: f64,
+) {
+    let op =
+        CreateOperation::new(world, name, TOOL, SrcRef::Stock, slot(x, w, bottom)).expect("create");
     h.execute(world, op);
-    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 /// The ShankHit warnings of one op, as (move, part).
 fn shank_hits(world: &World, name: &str) -> Vec<(usize, bool)> {
-    let path = model::toolpath_of(world, &model::find_by_name(world, name).expect("op")).expect("path");
-    path
-        .warnings
+    let path =
+        model::toolpath_of(world, &model::find_by_name(world, name).expect("op")).expect("path");
+    path.warnings
         .iter()
         .filter_map(|w| match w {
             Warning::ShankHit { at, part, .. } => Some((*at, *part)),
@@ -164,7 +200,10 @@ fn row_refused(world: &World, what: &str) {
         Err(e) if e.contains("shank/holder") => {}
         Err(e) => report.push_str(&format!("post refused by another name: {e}\n")),
     }
-    assert!(report.is_empty(), "{what}: the rows do not give the same answer:\n{report}");
+    assert!(
+        report.is_empty(),
+        "{what}: the rows do not give the same answer:\n{report}"
+    );
 }
 
 /// Row 1 of the issue: all three slots in Setup1. The graze stands in
@@ -243,13 +282,20 @@ fn a_carried_slot_whose_shank_really_hits_stays_refused() {
     let narrow = ("Slot3", 0.0, 6.0);
     let (world, _h) = document(&[SLOT1, SLOT2], &[narrow], BOTTOM);
     let hits = shank_hits(&world, "Slot3");
-    assert!(!hits.is_empty(), "the real shank hit went free: {:?}", shank_hits(&world, "Slot3"));
+    assert!(
+        !hits.is_empty(),
+        "the real shank hit went free: {:?}",
+        shank_hits(&world, "Slot3")
+    );
     let err = post(&world).expect_err("the real shank hit posted");
     assert!(err.contains("shank/holder"), "{err}");
     // The same job in one setup refuses the same way.
     let (world1, _h1) = document(&[SLOT1, SLOT2, narrow], &[], BOTTOM);
     let hits1 = shank_hits(&world1, "Slot3");
-    assert!(!hits1.is_empty(), "the real shank hit went free in Setup1: {hits1:?}");
+    assert!(
+        !hits1.is_empty(),
+        "the real shank hit went free in Setup1: {hits1:?}"
+    );
     let err1 = post(&world1).expect_err("the real shank hit posted");
     assert!(err1.contains("shank/holder"), "{err1}");
 }

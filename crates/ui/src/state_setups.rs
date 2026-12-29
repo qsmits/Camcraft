@@ -83,7 +83,9 @@ impl State {
     /// `prefs::save_setups`; the window is closing, so no line would read it.
     pub(crate) fn remember_at_close(&mut self, dock: serde_json::Value) {
         self.panel_setups.at_close = Some(dock);
-        let Some(path) = &self.panel_setups_store else { return };
+        let Some(path) = &self.panel_setups_store else {
+            return;
+        };
         let (mut on_disk, note) = prefs::load_setups(path);
         if let Some(why) = note {
             diag_warn!("panels at close not written - the file is kept as it is: {why}");

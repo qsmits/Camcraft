@@ -46,14 +46,19 @@ pub(super) struct Aim {
 /// why there is none: the turn is under the floor (the pass runs along
 /// the axis), or the chords turning against it weigh over the floor (it
 /// turns both ways about the axis).
-pub(super) fn turn_sense(steps: impl IntoIterator<Item = (Point3, Point3)>, k: Point3) -> Result<f64, &'static str> {
+pub(super) fn turn_sense(
+    steps: impl IntoIterator<Item = (Point3, Point3)>,
+    k: Point3,
+) -> Result<f64, &'static str> {
     let (mut pos, mut neg, mut len) = (0.0_f64, 0.0_f64, 0.0_f64);
     for (n, t) in steps {
         len += t.dot(t).sqrt();
         let s = k.dot(n.cross(t));
         if s > 0.0 { pos += s } else { neg -= s }
     }
-    if !(len.is_finite() && len > 0.0 && pos.is_finite() && neg.is_finite()) || pos.max(neg) <= TURN_FLOOR * len {
+    if !(len.is_finite() && len > 0.0 && pos.is_finite() && neg.is_finite())
+        || pos.max(neg) <= TURN_FLOOR * len
+    {
         return Err("runs along the part axis, with no turn about it to lead with");
     }
     if pos.min(neg) > TURN_FLOOR * len {
@@ -92,7 +97,10 @@ impl Emitter<'_> {
     /// it would refuse every ring band as running along the axis.
     pub(in crate::multiaxis) fn ramp(&mut self, centres: &[Point3]) -> Result<(), GenError> {
         if centres.len() < 2 {
-            return Err(GenError::Invalid(format!("{}: a seam ramp holds fewer than two stations", self.kind)));
+            return Err(GenError::Invalid(format!(
+                "{}: a seam ramp holds fewer than two stations",
+                self.kind
+            )));
         }
         self.chords(centres)
     }
@@ -103,7 +111,10 @@ impl Emitter<'_> {
         if !(self.about && self.tilted()) {
             return Ok(());
         }
-        let steps = centres.windows(2).filter_map(|w| station_radial(self.ax, self.basis, w[0]).map(|n| (Point3::new(n[0], n[1], n[2]), w[1] - w[0])));
+        let steps = centres.windows(2).filter_map(|w| {
+            station_radial(self.ax, self.basis, w[0])
+                .map(|n| (Point3::new(n[0], n[1], n[2]), w[1] - w[0]))
+        });
         match turn_sense(steps, self.ax.dir) {
             Ok(turn) => {
                 self.aim.turn = Some(turn);
@@ -169,22 +180,42 @@ mod tests {
 
     /// Chords round, along and across the axis `+X` at the radial `+Y`.
     fn steps(ts: &[(f64, f64, f64)]) -> Vec<(Point3, Point3)> {
-        ts.iter().map(|&(x, y, z)| (Point3::new(0.0, 1.0, 0.0), Point3::new(x, y, z))).collect()
+        ts.iter()
+            .map(|&(x, y, z)| (Point3::new(0.0, 1.0, 0.0), Point3::new(x, y, z)))
+            .collect()
     }
 
     #[test]
     fn the_turn_is_read_once_length_weighted_with_a_floor() {
         let k = Point3::new(1.0, 0.0, 0.0);
-        assert_eq!(turn_sense(steps(&[(0.0, 0.0, 1.0), (0.5, 0.0, 1.0)]), k), Ok(1.0));
-        assert_eq!(turn_sense(steps(&[(0.0, 0.0, -1.0), (0.5, 0.0, -1.0)]), k), Ok(-1.0));
+        assert_eq!(
+            turn_sense(steps(&[(0.0, 0.0, 1.0), (0.5, 0.0, 1.0)]), k),
+            Ok(1.0)
+        );
+        assert_eq!(
+            turn_sense(steps(&[(0.0, 0.0, -1.0), (0.5, 0.0, -1.0)]), k),
+            Ok(-1.0)
+        );
         // A pass round the part with float dust against it keeps its side.
-        assert_eq!(turn_sense(steps(&[(0.0, 0.0, 1.0), (1.0, 0.0, -1e-12)]), k), Ok(1.0));
+        assert_eq!(
+            turn_sense(steps(&[(0.0, 0.0, 1.0), (1.0, 0.0, -1e-12)]), k),
+            Ok(1.0)
+        );
         // Along the axis with a wobble under the floor: no side.
-        let along = turn_sense(steps(&[(1.0, 0.0, 1e-7), (1.0, 0.0, -2e-7), (1.0, 0.0, 3e-7)]), k);
-        assert!(along.is_err_and(|e| e.contains("runs along the part axis")), "{along:?}");
+        let along = turn_sense(
+            steps(&[(1.0, 0.0, 1e-7), (1.0, 0.0, -2e-7), (1.0, 0.0, 3e-7)]),
+            k,
+        );
+        assert!(
+            along.is_err_and(|e| e.contains("runs along the part axis")),
+            "{along:?}"
+        );
         // An S-curve: each way weighs over the floor.
         let both = turn_sense(steps(&[(1.0, 0.0, 0.3), (1.0, 0.0, -0.3)]), k);
-        assert!(both.is_err_and(|e| e.contains("turns both ways")), "{both:?}");
+        assert!(
+            both.is_err_and(|e| e.contains("turns both ways")),
+            "{both:?}"
+        );
         assert!(turn_sense(Vec::new(), k).is_err(), "no chord, no turn");
     }
 }

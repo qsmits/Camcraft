@@ -12,14 +12,19 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_along_chain, contour_whole_bodies};
+use camcraft_motion::machining2d::{
+    ContourParams, Lead, Side, contour, contour_along_chain, contour_whole_bodies,
+};
 
 const D: f64 = 6.0;
 const SIDE: f64 = 40.0;
 
 fn square() -> Region {
     let pts = [(0.0, 0.0), (SIDE, 0.0), (SIDE, SIDE), (0.0, SIDE)];
-    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
+    ])
+    .unwrap()
 }
 
 fn params(bottom_z: f64, stepdown: f64, tab_height: f64) -> ContourParams {
@@ -42,7 +47,8 @@ fn params(bottom_z: f64, stepdown: f64, tab_height: f64) -> ContourParams {
         tab_height,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -53,7 +59,11 @@ fn params(bottom_z: f64, stepdown: f64, tab_height: f64) -> ContourParams {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ll > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -87,7 +97,9 @@ fn tab_heights(t: &Toolpath, bottom: f64) -> Vec<f64> {
     let r = D / 2.0;
     let ps = passes(t);
     let on = |p: Point2, z: f64| {
-        ps.iter().any(|(pz, ch)| (pz - z).abs() < 1e-9 && ch.iter().any(|&(a, b)| seg_dist(p, a, b) < 1e-6))
+        ps.iter().any(|(pz, ch)| {
+            (pz - z).abs() < 1e-9 && ch.iter().any(|&(a, b)| seg_dist(p, a, b) < 1e-6)
+        })
     };
     let zs = level_zs(t);
     let mut out = Vec::new();
@@ -115,7 +127,12 @@ fn tab_heights(t: &Toolpath, bottom: f64) -> Vec<f64> {
 fn assert_tab_height(bottom: f64, stepdown: f64, tab_height: f64) {
     let t = contour(&square(), &params(bottom, stepdown, tab_height)).unwrap();
     let hs = tab_heights(&t, bottom);
-    assert!(hs.len() >= 8, "tabs stand at the bottom level: {} points, levels {:?}", hs.len(), level_zs(&t));
+    assert!(
+        hs.len() >= 8,
+        "tabs stand at the bottom level: {} points, levels {:?}",
+        hs.len(),
+        level_zs(&t)
+    );
     for h in &hs {
         assert!(
             (h - tab_height).abs() < 1e-9,
@@ -166,7 +183,10 @@ fn a_tab_as_tall_as_the_cut_adds_no_level() {
 
 #[test]
 fn no_tabs_adds_no_level() {
-    let p = ContourParams { tab_count: 0, ..params(-8.0, 4.0, 1.5) };
+    let p = ContourParams {
+        tab_count: 0,
+        ..params(-8.0, 4.0, 1.5)
+    };
     let t = contour(&square(), &p).unwrap();
     assert_eq!(level_zs(&t), vec![-4.0, -8.0]);
 }
@@ -183,7 +203,12 @@ fn a_level_one_float_step_under_the_tab_top_is_the_tab_top() {
     // 0.2 mm steps from 0 give -3.0000000000000004, under the tab top at
     // -4 + 1 = -3: that level carried the tabs, and they were 1.2 mm tall.
     let t = contour(&square(), &params(-4.0, 0.2, 1.0)).unwrap();
-    assert_eq!(level_zs(&t).len(), 20, "no level is added: {:?}", level_zs(&t));
+    assert_eq!(
+        level_zs(&t).len(),
+        20,
+        "no level is added: {:?}",
+        level_zs(&t)
+    );
     assert_tab_height(-4.0, 0.2, 1.0);
 }
 
@@ -198,7 +223,11 @@ fn block(bottom: f64) -> Vec<Triangle> {
         Triangle::new(at(0, bottom), at(3, bottom), at(2, bottom)),
     ];
     for k in 0..4 {
-        f.push(Triangle::new(at(k, bottom), at(k + 1, bottom), at(k + 1, 0.0)));
+        f.push(Triangle::new(
+            at(k, bottom),
+            at(k + 1, bottom),
+            at(k + 1, 0.0),
+        ));
         f.push(Triangle::new(at(k, bottom), at(k + 1, 0.0), at(k, 0.0)));
     }
     f
@@ -209,5 +238,8 @@ fn a_whole_model_contour_keeps_the_tab_height() {
     let t = contour_whole_bodies(&square(), &block(-8.0), &[], &params(-8.0, 4.0, 1.5)).unwrap();
     assert_eq!(level_zs(&t), vec![-4.0, -6.5, -8.0], "{:?}", t.notes);
     let hs = tab_heights(&t, -8.0);
-    assert!(hs.len() >= 8 && hs.iter().all(|h| (h - 1.5).abs() < 1e-9), "{hs:?}");
+    assert!(
+        hs.len() >= 8 && hs.iter().all(|h| (h - 1.5).abs() < 1e-9),
+        "{hs:?}"
+    );
 }

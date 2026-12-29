@@ -11,7 +11,10 @@ fn plane_text(shape: &Shape, plane_colors: &[Color32], labels: &mut Vec<(String,
                 .iter()
                 .any(|plane| name == *plane || name.starts_with(&format!("Contour1 · {plane} ")))
             {
-                labels.push((name.to_owned(), Rect::from_min_size(text.pos, text.galley.size())));
+                labels.push((
+                    name.to_owned(),
+                    Rect::from_min_size(text.pos, text.galley.size()),
+                ));
             }
         }
         Shape::Vec(children) => children

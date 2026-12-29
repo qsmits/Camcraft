@@ -50,7 +50,9 @@ impl Verdict {
     pub fn meaning(self) -> &'static str {
         match self {
             Verdict::Unchanged => "the head is the reviewed head",
-            Verdict::Rewritten => "the reviewed head is not in the branch any more (history rewritten) - full review",
+            Verdict::Rewritten => {
+                "the reviewed head is not in the branch any more (history rewritten) - full review"
+            }
             Verdict::Same => {
                 "only merges of the base with no hand edits: the tree is what merging the reviewed head would give - the review stands, no agent needed"
             }
@@ -60,7 +62,9 @@ impl Verdict {
             Verdict::Delta => {
                 "a conflict was resolved by hand: a read-only delta review of `git show --remerge-diff <merge>` (rebuild only if logic was merged)"
             }
-            Verdict::NewCode => "new commits since the review: a review of `git diff <reviewed>..<head>` for those commits",
+            Verdict::NewCode => {
+                "new commits since the review: a review of `git diff <reviewed>..<head>` for those commits"
+            }
         }
     }
 }
@@ -77,12 +81,24 @@ fn subject(s: &str) -> String {
 }
 
 /// Classifies the commits between the reviewed head and `head`. `commits` is in order, first parent only.
-pub fn classify(head: &str, reviewed: &str, reviewed_is_ancestor: bool, base_name: &str, commits: &[Commit]) -> Delta {
+pub fn classify(
+    head: &str,
+    reviewed: &str,
+    reviewed_is_ancestor: bool,
+    base_name: &str,
+    commits: &[Commit],
+) -> Delta {
     if head == reviewed {
-        return Delta { verdict: Verdict::Unchanged, notes: Vec::new() };
+        return Delta {
+            verdict: Verdict::Unchanged,
+            notes: Vec::new(),
+        };
     }
     if !reviewed_is_ancestor {
-        return Delta { verdict: Verdict::Rewritten, notes: Vec::new() };
+        return Delta {
+            verdict: Verdict::Rewritten,
+            notes: Vec::new(),
+        };
     }
     let mut verdict = Verdict::Same;
     let mut notes = Vec::new();
@@ -91,7 +107,11 @@ pub fn classify(head: &str, reviewed: &str, reviewed_is_ancestor: bool, base_nam
         // git skips the remerge-diff of an octopus merge, so only the second parent is no evidence of a merge of main.
         if c.parents.len() > 2 {
             verdict = Verdict::NewCode;
-            notes.push(format!("{sha} octopus merge ({} parents): {}", c.parents.len(), subject(&c.subject)));
+            notes.push(format!(
+                "{sha} octopus merge ({} parents): {}",
+                c.parents.len(),
+                subject(&c.subject)
+            ));
             continue;
         }
         let Some(second) = c.parents.get(1) else {
@@ -111,12 +131,18 @@ pub fn classify(head: &str, reviewed: &str, reviewed_is_ancestor: bool, base_nam
         if c.remerge_files.is_empty() {
             notes.push(format!("{sha} merge of {base_name}, no hand edits"));
         } else if c.remerge_files.iter().all(|f| mechanical(f)) {
-            notes.push(format!("{sha} merge of {base_name}, hand edits only in: {}", c.remerge_files.join(", ")));
+            notes.push(format!(
+                "{sha} merge of {base_name}, hand edits only in: {}",
+                c.remerge_files.join(", ")
+            ));
             if verdict == Verdict::Same {
                 verdict = Verdict::Mechanical;
             }
         } else {
-            notes.push(format!("{sha} merge of {base_name}, HAND-RESOLVED: {}", c.remerge_files.join(", ")));
+            notes.push(format!(
+                "{sha} merge of {base_name}, HAND-RESOLVED: {}",
+                c.remerge_files.join(", ")
+            ));
             if verdict != Verdict::NewCode {
                 verdict = Verdict::Delta;
             }

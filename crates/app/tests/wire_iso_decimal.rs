@@ -21,7 +21,10 @@ fn bare_words(line: &str) -> Vec<String> {
             let mut c = w.chars();
             let letter = c.next().unwrap_or(' ');
             let num: String = c.collect();
-            "XYUVIJA".contains(letter) && !num.is_empty() && num.parse::<f64>().is_ok() && !num.contains('.')
+            "XYUVIJA".contains(letter)
+                && !num.is_empty()
+                && num.parse::<f64>().is_ok()
+                && !num.contains('.')
         })
         .map(str::to_string)
         .collect()
@@ -35,7 +38,10 @@ fn every_wire_iso_dimension_word_carries_a_decimal_point() {
         .filter(|p| p.extension().is_some_and(|x| x == "nc"))
         .collect();
     files.sort();
-    assert!(files.len() >= 8, "expected the wire-iso goldens, got {files:?}");
+    assert!(
+        files.len() >= 8,
+        "expected the wire-iso goldens, got {files:?}"
+    );
     let mut bad = Vec::new();
     for f in &files {
         let text = std::fs::read_to_string(f).expect("read golden");
@@ -45,11 +51,18 @@ fn every_wire_iso_dimension_word_carries_a_decimal_point() {
             }
         }
     }
-    assert!(bad.is_empty(), "dimension words without a decimal point:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "dimension words without a decimal point:\n{}",
+        bad.join("\n")
+    );
 }
 
 #[test]
 fn the_word_check_sees_a_bare_word_and_passes_a_pointed_one() {
-    assert_eq!(bare_words("G1 X5 Y0 (X5)"), vec!["X5".to_string(), "Y0".to_string()]);
+    assert_eq!(
+        bare_words("G1 X5 Y0 (X5)"),
+        vec!["X5".to_string(), "Y0".to_string()]
+    );
     assert!(bare_words("G1 X5. Y0. U-0.5 V.25 FX-ANGLE A3.").is_empty());
 }

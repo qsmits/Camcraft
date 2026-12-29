@@ -13,9 +13,9 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, PassStart};
 
+use super::grid::SupSet;
 use super::params::{Finish3DParams, validate};
 use super::shadow::{shadow_pass, shadow_region};
-use super::grid::SupSet;
 use super::support::{Sup, build_sups};
 
 /// Is this facet a FLOOR? Two tests, both scale-honest:
@@ -33,8 +33,12 @@ fn is_floor(s: &Sup, tol: f64) -> bool {
     if !s.shallow {
         return false;
     }
-    let (mut x0, mut x1, mut y0, mut y1) =
-        (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut x1, mut y0, mut y1) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
     for v in s.tri {
         x0 = x0.min(v.x);
         x1 = x1.max(v.x);
@@ -63,7 +67,11 @@ pub fn flat(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErro
 /// [`flat`] with the start side of its offset passes (#3362): `Inside`
 /// cuts the innermost floor pass first. `Auto` is [`flat`] byte for
 /// byte.
-pub fn flat_from(facets: &[Triangle], p: &Finish3DParams, start: PassStart) -> Result<Toolpath, GenError> {
+pub fn flat_from(
+    facets: &[Triangle],
+    p: &Finish3DParams,
+    start: PassStart,
+) -> Result<Toolpath, GenError> {
     validate(p, facets)?;
     let r = p.tool_diameter * 0.5;
     // The floors as a support set: geometry unchanged (clearance
@@ -71,7 +79,11 @@ pub fn flat_from(facets: &[Triangle], p: &Finish3DParams, start: PassStart) -> R
     let sups = build_sups(facets, r);
     let fsups = SupSet::new(
         sups.iter()
-            .map(|s| Sup { shallow: is_floor(s, p.tolerance), folds: [None; 3], ..*s })
+            .map(|s| Sup {
+                shallow: is_floor(s, p.tolerance),
+                folds: [None; 3],
+                ..*s
+            })
             .collect(),
     );
     let region = shadow_region(&fsups, r)?;
@@ -84,10 +96,16 @@ pub fn flat_from(facets: &[Triangle], p: &Finish3DParams, start: PassStart) -> R
         ));
     }
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
     let path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid("flat path left the finite horizon".into()));
+        return Err(GenError::Invalid(
+            "flat path left the finite horizon".into(),
+        ));
     }
     Ok(path)
 }

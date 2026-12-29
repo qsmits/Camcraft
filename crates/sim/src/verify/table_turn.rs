@@ -87,30 +87,65 @@ pub struct MachinePath {
 /// # Errors
 /// By name: poses that do not belong to the path, a C turn, a number that
 /// is not finite, or angles that do not hold the tool axis of a move.
-pub fn machine_path(path: &Toolpath, poses: &[TablePose], tilt: HeadTilt, pivot: Point3) -> Result<MachinePath, String> {
+pub fn machine_path(
+    path: &Toolpath,
+    poses: &[TablePose],
+    tilt: HeadTilt,
+    pivot: Point3,
+) -> Result<MachinePath, String> {
     if poses.len() != path.moves.len() {
         return Err("the table angles do not belong to the path".to_owned());
     }
-    let line = RotaryAxis { origin: pivot, dir: tilt.table_dir() };
+    let line = RotaryAxis {
+        origin: pivot,
+        dir: tilt.table_dir(),
+    };
     // The letter turns the tool right-handed against the part (ISO 841),
     // so the table turns the part the other way.
-    let carry = |p: Point3, deg: f64| if deg == 0.0 { p } else { turn_about(&line, p, -deg.to_radians()) };
-    let mut out = MachinePath { path: Toolpath::new(Vec::new()), source: Vec::new(), pad: 0.0 };
-    let mut from = poses.first().copied().unwrap_or(TablePose { table: 0.0, head: 0.0 });
+    let carry = |p: Point3, deg: f64| {
+        if deg == 0.0 {
+            p
+        } else {
+            turn_about(&line, p, -deg.to_radians())
+        }
+    };
+    let mut out = MachinePath {
+        path: Toolpath::new(Vec::new()),
+        source: Vec::new(),
+        pad: 0.0,
+    };
+    let mut from = poses.first().copied().unwrap_or(TablePose {
+        table: 0.0,
+        head: 0.0,
+    });
     let mut held = [0.0, 0.0, 1.0];
     for (i, (m, &to)) in path.moves.iter().zip(poses).enumerate() {
         if m.rotary.is_some() {
-            return Err(format!("move {i} turns C while the table and the head turn"));
+            return Err(format!(
+                "move {i} turns C while the table and the head turn"
+            ));
         }
-        if !(m.from.is_finite() && m.to.is_finite() && to.table.is_finite() && to.head.is_finite()) {
+        if !(m.from.is_finite() && m.to.is_finite() && to.table.is_finite() && to.head.is_finite())
+        {
             return Err(format!("move {i} has a number that is not finite"));
         }
         held = m.axis.unwrap_or(held);
-        let tip = turn_about(&RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: line.dir }, Point3::new(held[0], held[1], held[2]), -to.table.to_radians());
+        let tip = turn_about(
+            &RotaryAxis {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: line.dir,
+            },
+            Point3::new(held[0], held[1], held[2]),
+            -to.table.to_radians(),
+        );
         let tool = tilt.tool(to.head);
-        let off = (tip.x - tool[0]).hypot(tip.y - tool[1]).hypot(tip.z - tool[2]);
+        let off = (tip.x - tool[0])
+            .hypot(tip.y - tool[1])
+            .hypot(tip.z - tool[2]);
         if off.is_nan() || off > AXIS_TOL {
-            return Err(format!("the posted angles of move {i} do not hold its tool axis"));
+            return Err(format!(
+                "the posted angles of move {i} do not hold its tool axis"
+            ));
         }
         if from.table == 0.0 && to.table == 0.0 {
             // The part stands as written: the move stays as it is.
@@ -118,7 +153,11 @@ pub fn machine_path(path: &Toolpath, poses: &[TablePose], tilt: HeadTilt, pivot:
             out.source.push(i);
         } else {
             let chords = m.segments3(TURN_CHORD);
-            let bulge = if m.arc.is_some() { Bulge::of(m, chords.len()).deviation() } else { 0.0 };
+            let bulge = if m.arc.is_some() {
+                Bulge::of(m, chords.len()).deviation()
+            } else {
+                0.0
+            };
             let n = chords.len().max(1) as f64;
             let turn = (to.table - from.table).to_radians().abs() / n;
             for (k, &(p, q)) in chords.iter().enumerate() {
@@ -136,12 +175,18 @@ pub fn machine_path(path: &Toolpath, poses: &[TablePose], tilt: HeadTilt, pivot:
                     let t = (k as f64 + s) / n;
                     let table = from.table + (to.table - from.table) * t;
                     let point = Point3::new(p.x + d.x * s, p.y + d.y * s, p.z + d.z * s);
-                    (carry(point, table), tilt.tool(from.head + (to.head - from.head) * t))
+                    (
+                        carry(point, table),
+                        tilt.tool(from.head + (to.head - from.head) * t),
+                    )
                 };
                 let mut last = at(0.0).0;
                 for j in 1..=pieces as usize {
                     let (point, axis) = at(j as f64 / pieces);
-                    out.path.moves.push(Move { axis: Some(axis), ..Move::new(m.kind, last, point, m.feed) });
+                    out.path.moves.push(Move {
+                        axis: Some(axis),
+                        ..Move::new(m.kind, last, point, m.feed)
+                    });
                     out.source.push(i);
                     last = point;
                 }

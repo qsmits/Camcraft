@@ -94,7 +94,11 @@ struct Held<'a> {
     widest: &'a Cell<f64>,
 }
 
-fn trims(k: &mut Kernel, face: &TrimFace<'_>, held_to: &Held<'_>) -> Result<Vec<Vec<Curve2>>, String> {
+fn trims(
+    k: &mut Kernel,
+    face: &TrimFace<'_>,
+    held_to: &Held<'_>,
+) -> Result<Vec<Vec<Curve2>>, String> {
     // Each `.max` on a tolerance below takes finite values only.
     finite_tolerances(face)?;
     let (mut record, bare) = sheet(k, face)?;

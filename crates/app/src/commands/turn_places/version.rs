@@ -28,7 +28,9 @@ pub(crate) fn placed_on(world: &World, name: &str, e: &Entity) -> Placed {
         let op = model::operation_of(world, &e)?;
         let meta = model::operation_meta_of(world, &e);
         // The probe of the work offset finds its target again at each generation.
-        if !holds_place(&op.params) || (meta.setup_work_offset_probe && finds_its_target(&op.params)) {
+        if !holds_place(&op.params)
+            || (meta.setup_work_offset_probe && finds_its_target(&op.params))
+        {
             return None;
         }
         let on = match &stocks {
@@ -44,7 +46,9 @@ pub(crate) fn placed_on(world: &World, name: &str, e: &Entity) -> Placed {
 /// write a followed pick (#3915) before.
 pub(crate) fn write_placed(world: &World, rows: &Placed, forward: bool) {
     for (key, before) in rows {
-        let Some(e) = model::find_by_name(world, key) else { continue };
+        let Some(e) = model::find_by_name(world, key) else {
+            continue;
+        };
         let mut meta = model::operation_meta_of(world, &e);
         if !forward {
             meta.needs_review.clone_from(before);

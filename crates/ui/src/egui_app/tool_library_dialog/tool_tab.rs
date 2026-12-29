@@ -82,7 +82,13 @@ pub(crate) fn is_wire(state: &State) -> bool {
 fn name_row(ui: &mut Ui, state: &mut State) {
     if !state.tool_ui.exists {
         // The name of a new tool rides the Add command.
-        text_row(ui, NAME, &mut state.tool_ui.name, "tool_library_new_name", 220.0);
+        text_row(
+            ui,
+            NAME,
+            &mut state.tool_ui.name,
+            "tool_library_new_name",
+            220.0,
+        );
         return;
     }
     let name = state.tool_ui.name.clone();
@@ -114,6 +120,7 @@ fn cutter(ui: &mut Ui, state: &mut State) {
 /// A group heading: small capitals in the dimmed ink over a hairline.
 fn section(ui: &mut Ui, title: &str, detail: &str) {
     ui.add_space(8.0);
-    ui.label(RichText::new(title).small().weak()).on_hover_text(detail);
+    ui.label(RichText::new(title).small().weak())
+        .on_hover_text(detail);
     ui.separator();
 }

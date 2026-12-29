@@ -49,7 +49,12 @@ pub const Z_REASON: &str = "on a control that reads Z reversed, the tool-length 
 /// The stream's word for the flags: "X", "XY", "XYZ"; `None` for no flip.
 #[must_use]
 pub fn letters(flip: [bool; 3]) -> Option<String> {
-    let s: String = AXES.iter().zip(flip).filter(|(_, on)| *on).map(|(c, _)| *c).collect();
+    let s: String = AXES
+        .iter()
+        .zip(flip)
+        .filter(|(_, on)| *on)
+        .map(|(c, _)| *c)
+        .collect();
     (!s.is_empty()).then_some(s)
 }
 
@@ -57,7 +62,11 @@ pub fn letters(flip: [bool; 3]) -> Option<String> {
 /// Anything else is refused - a value this pass cannot read must never
 /// post as "not flipped".
 pub fn parse(value: &Value) -> Result<[bool; 3], PostError> {
-    let bad = || PostError::Refused(format!("stream parameter WcsFlip must be axis letters (X, Y, Z), got {value}"));
+    let bad = || {
+        PostError::Refused(format!(
+            "stream parameter WcsFlip must be axis letters (X, Y, Z), got {value}"
+        ))
+    };
     let word = value.as_str().ok_or_else(bad)?;
     let mut flip = [false; 3];
     for c in word.chars() {
@@ -68,12 +77,21 @@ pub fn parse(value: &Value) -> Result<[bool; 3], PostError> {
         }
         *slot = true;
     }
-    if flip.iter().any(|f| *f) { Ok(flip) } else { Err(bad()) }
+    if flip.iter().any(|f| *f) {
+        Ok(flip)
+    } else {
+        Err(bad())
+    }
 }
 
 /// "its X axis flipped" / "its X and Y axes flipped".
 fn phrase(flip: [bool; 3]) -> String {
-    let names: Vec<String> = AXES.iter().zip(flip).filter(|(_, on)| *on).map(|(c, _)| c.to_string()).collect();
+    let names: Vec<String> = AXES
+        .iter()
+        .zip(flip)
+        .filter(|(_, on)| *on)
+        .map(|(c, _)| c.to_string())
+        .collect();
     match names.as_slice() {
         [one] => format!("its {one} axis flipped"),
         [init @ .., last] => format!("its {} and {last} axes flipped", init.join(", ")),
@@ -105,7 +123,9 @@ fn read(chunk: &[Record]) -> Result<Stated, PostError> {
                 "WcsFlip" => {
                     let f = parse(value)?;
                     if st.flip.is_some_and(|old| old != f) {
-                        return Err(PostError::Refused("one section states two different WcsFlip values".into()));
+                        return Err(PostError::Refused(
+                            "one section states two different WcsFlip values".into(),
+                        ));
                     }
                     st.flip = Some(f);
                 }
@@ -114,11 +134,17 @@ fn read(chunk: &[Record]) -> Result<Stated, PostError> {
                 "StartX" => st.start[0] = true,
                 "StartY" => st.start[1] = true,
                 "OperationName" => st.op = value.as_str().unwrap_or("").to_owned(),
-                "StockTurnRadius" | "SurfaceSpeed" | "ToolOrientation" => st.foreign = Some("a turning section"),
+                "StockTurnRadius" | "SurfaceSpeed" | "ToolOrientation" => {
+                    st.foreign = Some("a turning section")
+                }
                 "EdmCondition" | "SinkerCondition" => st.foreign = Some("an EDM section"),
                 _ => {}
             },
-            Record::Plasma(_) | Record::Torch(_) | Record::Signal(_) | Record::Mark | Record::TorchDwell(_) => st.foreign = Some("a plasma section"),
+            Record::Plasma(_)
+            | Record::Torch(_)
+            | Record::Signal(_)
+            | Record::Mark
+            | Record::TorchDwell(_) => st.foreign = Some("a plasma section"),
             Record::Waterjet(_) | Record::Jet(_) => st.foreign = Some("a waterjet section"),
             Record::Move(_) => st.motion = true,
             Record::Cycle(_) => {
@@ -137,7 +163,11 @@ fn read(chunk: &[Record]) -> Result<Stated, PostError> {
 }
 
 fn who(op: &str) -> String {
-    if op.is_empty() { String::new() } else { format!("operation {op}: ") }
+    if op.is_empty() {
+        String::new()
+    } else {
+        format!("operation {op}: ")
+    }
 }
 
 /// Mirror every section that states `PARAM WcsFlip` about its work
@@ -145,7 +175,10 @@ fn who(op: &str) -> String {
 /// viewer's move indices hold. A stream that states no flip returns
 /// untouched.
 pub fn apply(records: Vec<Record>, s: &Script) -> Result<Vec<Record>, PostError> {
-    if !records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "WcsFlip")) {
+    if !records
+        .iter()
+        .any(|r| matches!(r, Record::Param { name, .. } if name == "WcsFlip"))
+    {
         return Ok(records);
     }
     let spans = chunk_bounds(&records);
@@ -165,11 +198,23 @@ pub fn apply(records: Vec<Record>, s: &Script) -> Result<Vec<Record>, PostError>
             let on = flip.get(k).copied().unwrap_or(false);
             let letter = AXES.get(k).copied().unwrap_or('?');
             let origin_stale = !st.origin.get(k).copied().unwrap_or(false)
-                && origin_under.get(k).copied().flatten().is_some_and(|u| u != on);
+                && origin_under
+                    .get(k)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|u| u != on);
             let chain_stale = !st.start.get(k).copied().unwrap_or(false)
-                && chain_under.get(k).copied().flatten().is_some_and(|u| u != on);
+                && chain_under
+                    .get(k)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|u| u != on);
             if st.motion && (origin_stale || chain_stale) {
-                let what = if origin_stale { format!("Origin{letter}") } else { format!("Start{letter}") };
+                let what = if origin_stale {
+                    format!("Origin{letter}")
+                } else {
+                    format!("Start{letter}")
+                };
                 return Err(PostError::Refused(format!(
                     "{op}the section does not state {what}, and the WCS {letter} flip changes from the section \
                      before it - each section of a stream with a flipped WCS must state its own origin and start point"
@@ -218,9 +263,21 @@ pub fn apply(records: Vec<Record>, s: &Script) -> Result<Vec<Record>, PostError>
                  for a mirrored work offset - probe in a setup without a flip, or clear the flip on the WCS page"
             )));
         }
-        let rules = Rules { probing: false, helix: true, cause: "a flipped WCS axis" };
-        let mut mirrored = translate_rules(chunk, Flip { x: flip[0], y: flip[1], z: false }, rules)
-            .map_err(|why| PostError::Refused(format!("{what}: {}", why.join("; "))))?;
+        let rules = Rules {
+            probing: false,
+            helix: true,
+            cause: "a flipped WCS axis",
+        };
+        let mut mirrored = translate_rules(
+            chunk,
+            Flip {
+                x: flip[0],
+                y: flip[1],
+                z: false,
+            },
+            rules,
+        )
+        .map_err(|why| PostError::Refused(format!("{what}: {}", why.join("; "))))?;
         // #2476: one reflection conjugates rotation: F R(a) F = R(-a).
         // The following rotation pass uses this mirrored-frame angle,
         // so R(-yaw') F = F R(-yaw), and the controller voices yaw'.

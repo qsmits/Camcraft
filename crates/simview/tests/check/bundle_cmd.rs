@@ -10,13 +10,19 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn run_bundle(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_camcraft-sim")).args(args).output().expect("spawn")
+    Command::new(env!("CARGO_BIN_EXE_camcraft-sim"))
+        .args(args)
+        .output()
+        .expect("spawn")
 }
 
 fn fresh_dir(tag: &str) -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("cc-simview-bundle-{tag}-{}-{n}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "cc-simview-bundle-{tag}-{}-{n}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("mkdir");
     dir
@@ -30,9 +36,18 @@ fn box_stl(lo: [f32; 3], hi: [f32; 3], drop_last: bool) -> Vec<u8> {
             if i & 4 == 4 { hi[2] } else { lo[2] },
         ]
     };
-    let quads = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
-    let mut tris: Vec<[[f32; 3]; 3]> =
-        quads.iter().flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]]).collect();
+    let quads = [
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+    ];
+    let mut tris: Vec<[[f32; 3]; 3]> = quads
+        .iter()
+        .flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]])
+        .collect();
     if drop_last {
         tris.pop();
     }
@@ -59,7 +74,11 @@ fn write_common(dir: &std::path::Path) -> (usize, usize, usize) {
     std::fs::write(dir.join("part.stl"), &part).expect("part");
     std::fs::write(dir.join("stock.stl"), &stock).expect("stock");
     std::fs::write(dir.join("program.nc"), nc).expect("nc");
-    std::fs::write(dir.join("tools.json"), r#"{"units":"mm","source_units":"mm","tools":[]}"#).expect("tools");
+    std::fs::write(
+        dir.join("tools.json"),
+        r#"{"units":"mm","source_units":"mm","tools":[]}"#,
+    )
+    .expect("tools");
     (part.len(), stock.len(), nc.len())
 }
 
@@ -78,8 +97,16 @@ fn bundle_cli_exits_0_for_closed_3_for_missing_or_open_and_1_for_invalid() {
     std::fs::write(dir_ok.join("setup.json"), setup_ok).expect("setup");
     let o = run_bundle(&["--bundle", dir_ok.to_str().expect("utf8")]);
     let out = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(o.status.code(), Some(0), "stdout={out} stderr={}", String::from_utf8_lossy(&o.stderr));
-    assert!(out.contains("\"fixtures_ready_for_mesh_collision\":true"), "{out}");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "stdout={out} stderr={}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        out.contains("\"fixtures_ready_for_mesh_collision\":true"),
+        "{out}"
+    );
     assert!(out.contains("\"collision_free_claim\":false"), "{out}");
     let _ = std::fs::remove_dir_all(&dir_ok);
 
@@ -92,8 +119,16 @@ fn bundle_cli_exits_0_for_closed_3_for_missing_or_open_and_1_for_invalid() {
     std::fs::write(dir_miss.join("setup.json"), setup_miss).expect("setup");
     let o = run_bundle(&["--bundle", dir_miss.to_str().expect("utf8")]);
     let out = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(o.status.code(), Some(3), "stdout={out} stderr={}", String::from_utf8_lossy(&o.stderr));
-    assert!(out.contains("\"fixtures_ready_for_mesh_collision\":false"), "{out}");
+    assert_eq!(
+        o.status.code(),
+        Some(3),
+        "stdout={out} stderr={}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        out.contains("\"fixtures_ready_for_mesh_collision\":false"),
+        "{out}"
+    );
     assert!(out.contains("\"collision_free_claim\":false"), "{out}");
     let _ = std::fs::remove_dir_all(&dir_miss);
 
@@ -110,7 +145,12 @@ fn bundle_cli_exits_0_for_closed_3_for_missing_or_open_and_1_for_invalid() {
     std::fs::write(dir_open.join("setup.json"), setup_open).expect("setup");
     let o = run_bundle(&["--bundle", dir_open.to_str().expect("utf8")]);
     let out = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(o.status.code(), Some(3), "stdout={out} stderr={}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        o.status.code(),
+        Some(3),
+        "stdout={out} stderr={}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     assert!(out.contains("\"mesh_mode\":\"aabb_fallback\""), "{out}");
     let _ = std::fs::remove_dir_all(&dir_open);
 

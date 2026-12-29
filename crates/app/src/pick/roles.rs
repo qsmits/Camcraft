@@ -21,7 +21,7 @@ use crate::operation::{FeatureSel, GeoSel};
 
 use super::align::{
     Alignment, MIN_EDGE_TILT_DEG, cross, dot, gone, norm, outward_normal, quat_from_axes, scale,
-    sub, straight_edge, vertex,
+    straight_edge, sub, vertex,
 };
 use super::face::face_origin;
 use super::wall_fit::fit_wall;
@@ -83,7 +83,10 @@ pub fn align_roles(world: &World, picks: &[(GeoSel, Role)]) -> Result<Alignment,
     }
     for r in [Role::Origin, Role::X, Role::Y, Role::Z] {
         if picks.iter().filter(|(_, role)| *role == r).count() > 1 {
-            return Err(format!("only one pick may set {} - re-pick one of them", r.label()));
+            return Err(format!(
+                "only one pick may set {} - re-pick one of them",
+                r.label()
+            ));
         }
     }
     // The two picks that carry the frame's axes, in priority order. A
@@ -92,15 +95,25 @@ pub fn align_roles(world: &World, picks: &[(GeoSel, Role)]) -> Result<Alignment,
     // pick standing parallel to the first rides along.
     let frame: Vec<(usize, Role)> = AXIS_PRIORITY
         .iter()
-        .filter_map(|r| picks.iter().position(|(_, role)| *role == *r).map(|i| (i, *r)))
+        .filter_map(|r| {
+            picks
+                .iter()
+                .position(|(_, role)| *role == *r)
+                .map(|i| (i, *r))
+        })
         .collect();
     if frame.len() < 2 {
-        return Err("set the WCS from two axes - a face, a straight edge or a wall each set one".into());
+        return Err(
+            "set the WCS from two axes - a face, a straight edge or a wall each set one".into(),
+        );
     }
     let (g1, g2) = (&picks[frame[0].0].0, &picks[frame[1].0].0);
     let mut d1 = datum_for(world, g1, frame[0].1)?;
     let mut d2 = datum_for(world, g2, frame[1].1)?;
-    let origin = picks.iter().find(|(_, role)| *role == Role::Origin).map(|(g, _)| g.clone());
+    let origin = picks
+        .iter()
+        .find(|(_, role)| *role == Role::Origin)
+        .map(|(g, _)| g.clone());
     let raw = match &origin {
         Some(g) => datum_for(world, g, Role::Origin)?.anchor,
         None => d2.anchor,
@@ -117,14 +130,19 @@ pub fn align_roles(world: &World, picks: &[(GeoSel, Role)]) -> Result<Alignment,
             }
         }
     }
-    let a = d1.dir.ok_or_else(|| format!("{} sets no axis - re-pick it", super::geo_label(world, g1)))?;
+    let a = d1
+        .dir
+        .ok_or_else(|| format!("{} sets no axis - re-pick it", super::geo_label(world, g1)))?;
     // Normalise right after reading: a Chain datum's direction is the
     // raw edge walk, so it carries the edge's length. Reading it raw left
     // the frame scaled and `quat_from_axes` returned a silently wrong
     // rotation for a part tipped off the table.
     let a_len = norm(a);
     if !(a_len.is_finite() && a_len > 0.0) {
-        return Err(format!("{} has no length - re-pick it", super::geo_label(world, g1)));
+        return Err(format!(
+            "{} has no length - re-pick it",
+            super::geo_label(world, g1)
+        ));
     }
     let a = scale(a, 1.0 / a_len);
     // The projection maths is #187's step for step, so a role table with
@@ -167,7 +185,12 @@ pub fn align_roles(world: &World, picks: &[(GeoSel, Role)]) -> Result<Alignment,
         y,
         z,
     };
-    if out.pos.iter().chain(&[out.roll_deg, out.pitch_deg, out.yaw_deg]).all(|v| v.is_finite()) {
+    if out
+        .pos
+        .iter()
+        .chain(&[out.roll_deg, out.pitch_deg, out.yaw_deg])
+        .all(|v| v.is_finite())
+    {
         Ok(out)
     } else {
         Err("the picks do not make a finite frame - re-pick them".into())
@@ -177,7 +200,13 @@ pub fn align_roles(world: &World, picks: &[(GeoSel, Role)]) -> Result<Alignment,
 /// The second axis pick, projected square to the first: #187's maths -
 /// project, check the lean against `tilt` (already a sine), normalize.
 /// Refused by name when the two picks stand too near parallel.
-fn square_to(world: &World, g: &GeoSel, d: Option<[f64; 3]>, axis: [f64; 3], tilt: f64) -> Result<[f64; 3], String> {
+fn square_to(
+    world: &World,
+    g: &GeoSel,
+    d: Option<[f64; 3]>,
+    axis: [f64; 3],
+    tilt: f64,
+) -> Result<[f64; 3], String> {
     let d = d.ok_or_else(|| format!("{} sets no axis - re-pick it", super::geo_label(world, g)))?;
     let len = norm(d);
     let ex = sub(d, scale(axis, dot(d, axis)));
@@ -219,16 +248,33 @@ fn datum_for(world: &World, g: &GeoSel, role: Role) -> Result<Datum, String> {
             // The raw walk vector is the direction: `align_roles` squares
             // and normalizes it against the first axis, #187's maths, and
             // the ends are what sides it.
-            Ok(Datum { dir: Some(sub(b, a)), anchor: a, plane: None, ends: Some((a, b)) })
+            Ok(Datum {
+                dir: Some(sub(b, a)),
+                anchor: a,
+                plane: None,
+                ends: Some((a, b)),
+            })
         }
         (FeatureSel::Face(_), _) => match outward_normal(world, g, pose)? {
             Some(_) if role == Role::Origin => {
-                let c = face_origin(world, &g.entity, g.feature.clone()).map_err(|why| why.to_owned())?;
-                Ok(Datum { dir: None, anchor: c.centroid, plane: None, ends: None })
+                let c = face_origin(world, &g.entity, g.feature.clone())
+                    .map_err(|why| why.to_owned())?;
+                Ok(Datum {
+                    dir: None,
+                    anchor: c.centroid,
+                    plane: None,
+                    ends: None,
+                })
             }
             Some(n) => {
-                let c = face_origin(world, &g.entity, g.feature.clone()).map_err(|why| why.to_owned())?;
-                Ok(Datum { dir: Some(n), anchor: c.centroid, plane: Some((c.centroid, n)), ends: None })
+                let c = face_origin(world, &g.entity, g.feature.clone())
+                    .map_err(|why| why.to_owned())?;
+                Ok(Datum {
+                    dir: Some(n),
+                    anchor: c.centroid,
+                    plane: Some((c.centroid, n)),
+                    ends: None,
+                })
             }
             // Not flat: a curved face is a wall, and a wall fits its own
             // axis and centre for either role.
@@ -246,14 +292,16 @@ fn datum_for(world: &World, g: &GeoSel, role: Role) -> Result<Datum, String> {
 /// facets, anchored at the wall's centre. No plane - a wall is no flat
 /// face, so the origin is never projected onto it.
 fn wall_datum(world: &World, g: &GeoSel, role: Role) -> Result<Datum, String> {
-    let e = model::find_by_name(world, &g.entity)
-        .ok_or_else(|| gone(world, g))?;
-    let feats = model::features_of(world, &e)
-        .ok_or_else(|| gone(world, g))?;
+    let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
+    let feats = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
     // Facet ids straight from the feature, and a patch's faces' facets:
     // one list either way, then placed where the part sits (#326).
     let sel = match g.feature {
-        FeatureSel::Face(fid) => feats.faces.iter().find(|f| f.id == fid).map(|f| f.facets.clone()),
+        FeatureSel::Face(fid) => feats
+            .faces
+            .iter()
+            .find(|f| f.id == fid)
+            .map(|f| f.facets.clone()),
         FeatureSel::Patch(pid) => feature::patches(&feats)
             .into_iter()
             .find(|p| p.id == pid)
@@ -261,7 +309,12 @@ fn wall_datum(world: &World, g: &GeoSel, role: Role) -> Result<Datum, String> {
                 p.faces
                     .iter()
                     .flat_map(|fid| {
-                        feats.faces.iter().find(|f| f.id == *fid).map(|f| f.facets.clone()).unwrap_or_default()
+                        feats
+                            .faces
+                            .iter()
+                            .find(|f| f.id == *fid)
+                            .map(|f| f.facets.clone())
+                            .unwrap_or_default()
                     })
                     .collect()
             }),
@@ -273,11 +326,13 @@ fn wall_datum(world: &World, g: &GeoSel, role: Role) -> Result<Datum, String> {
     let wall: Vec<Triangle> = ids
         .iter()
         .filter_map(|i| tris.get(*i as usize))
-        .map(|t| Triangle::new(
-            transform_point(t.a, loc.pos, loc.rot),
-            transform_point(t.b, loc.pos, loc.rot),
-            transform_point(t.c, loc.pos, loc.rot),
-        ))
+        .map(|t| {
+            Triangle::new(
+                transform_point(t.a, loc.pos, loc.rot),
+                transform_point(t.b, loc.pos, loc.rot),
+                transform_point(t.c, loc.pos, loc.rot),
+            )
+        })
         .collect();
     let (axis, centre) = fit_wall(&g.entity, &wall)?;
     Ok(Datum {

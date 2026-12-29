@@ -8,11 +8,11 @@
 //! no HSMWorks material involved.
 
 use solidcraft_panel_layout::{
-    Destination, InstanceId, Layout, Mutation, SectionId, SectionLocation, Section, Size, Zone,
+    Destination, InstanceId, Layout, Mutation, Section, SectionId, SectionLocation, Size, Zone,
 };
 
 use super::below_view;
-use super::engine::{self, Engine, BROWSER_WIDTH, ISSUES_HEIGHT, PROPERTIES_WIDTH};
+use super::engine::{self, BROWSER_WIDTH, Engine, ISSUES_HEIGHT, PROPERTIES_WIDTH};
 use crate::egui_app::shell::Tab;
 use crate::state::Panel;
 
@@ -93,7 +93,9 @@ pub(super) fn section_of<'a>(layout: &'a Layout, tab: &Tab) -> Option<&'a Sectio
 /// Whether `tab` draws this frame (#667): open, the active tab of its
 /// card, and that card not folded.
 pub(super) fn is_shown(layout: &Layout, tab: &Tab) -> bool {
-    let Some(i) = engine::instance_of(tab) else { return false };
+    let Some(i) = engine::instance_of(tab) else {
+        return false;
+    };
     section_of(layout, tab).is_some_and(|s| s.active == i && !s.collapsed)
 }
 
@@ -121,10 +123,21 @@ fn reopen(engine: &mut Engine, tab: &Tab) -> Result<(), String> {
     let beside = matches!(tab, Tab::AiChat | Tab::DebugInfo)
         .then(|| section_of(layout, &Tab::Properties))
         .flatten()
-        .map(|s| Destination::JoinTab { section: s.id.clone(), index: s.tabs.len() });
+        .map(|s| Destination::JoinTab {
+            section: s.id.clone(),
+            index: s.tabs.len(),
+        });
     let open = match beside {
-        Some(destination) => Mutation::Open { kind, instance, destination: Some(destination) },
-        None if layout.instance(&instance).is_ok() => Mutation::Open { kind, instance, destination: None },
+        Some(destination) => Mutation::Open {
+            kind,
+            instance,
+            destination: Some(destination),
+        },
+        None if layout.instance(&instance).is_ok() => Mutation::Open {
+            kind,
+            instance,
+            destination: None,
+        },
         None => new_section(tab, layout, &format!("card.{}", instance.0))?,
     };
     engine.apply(vec![open])
@@ -137,7 +150,10 @@ pub(super) fn show(engine: &mut Engine, tab: &Tab) -> Result<(), String> {
     let instance = id(tab)?;
     let mut steps = vec![Mutation::Activate { instance }];
     if let Some(s) = section_of(engine.layout(), tab).filter(|s| s.collapsed) {
-        steps.push(Mutation::Collapse { section: s.id.clone(), collapsed: false });
+        steps.push(Mutation::Collapse {
+            section: s.id.clone(),
+            collapsed: false,
+        });
     }
     engine.apply(steps)
 }

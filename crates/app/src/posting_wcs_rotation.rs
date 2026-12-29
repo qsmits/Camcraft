@@ -41,7 +41,11 @@ fn angle_axis(q: [f64; 4]) -> (f64, [f64; 3]) {
 fn axis_word(a: [f64; 3]) -> String {
     for (i, w) in ["X", "Y", "Z"].iter().enumerate() {
         if (a[i].abs() - 1.0).abs() < 1e-9 {
-            return if a[i] < 0.0 { format!("-{w}") } else { (*w).to_string() };
+            return if a[i] < 0.0 {
+                format!("-{w}")
+            } else {
+                (*w).to_string()
+            };
         }
     }
     format!("({:.4}, {:.4}, {:.4})", a[0], a[1], a[2])
@@ -68,7 +72,11 @@ pub(crate) enum OffsetFrame {
 pub(crate) fn offset_frame(loc: &Location) -> OffsetFrame {
     let q = loc.rot;
     let norm2 = q.iter().map(|v| v * v).sum::<f64>();
-    if !loc.pos.is_finite() || !q.iter().all(|v| v.is_finite()) || !norm2.is_finite() || norm2 <= 0.0 {
+    if !loc.pos.is_finite()
+        || !q.iter().all(|v| v.is_finite())
+        || !norm2.is_finite()
+        || norm2 <= 0.0
+    {
         return OffsetFrame::NonFinite;
     }
     let (angle, axis) = angle_axis(q);
@@ -94,9 +102,15 @@ pub(crate) fn offset_frame(loc: &Location) -> OffsetFrame {
         if yaw_deg == -0.0 {
             yaw_deg = 0.0;
         }
-        return OffsetFrame::Yaw { deg: yaw_deg.abs(), yaw_deg };
+        return OffsetFrame::Yaw {
+            deg: yaw_deg.abs(),
+            yaw_deg,
+        };
     }
-    OffsetFrame::Rotated { deg: angle.to_degrees(), axis: axis_word(axis) }
+    OffsetFrame::Rotated {
+        deg: angle.to_degrees(),
+        axis: axis_word(axis),
+    }
 }
 
 fn unsupported_op_reason(
@@ -132,7 +146,11 @@ fn unsupported_op_reason(
         return Some("3+2 tilted toolpaths are not supported under a rotated work offset yet");
     }
     if let Some(c) = cache {
-        if c.path.moves.iter().any(|m| m.arc.is_some_and(|a| !a.plane.is_xy())) {
+        if c.path
+            .moves
+            .iter()
+            .any(|m| m.arc.is_some_and(|a| !a.plane.is_xy()))
+        {
             return Some("an XZ/YZ arc cannot rotate in XY under a rotated work offset");
         }
         if c.path
@@ -140,7 +158,9 @@ fn unsupported_op_reason(
             .iter()
             .any(|m| m.rotary.is_some() || m.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
         {
-            return Some("multiaxis or rotary moves are not supported under a rotated work offset yet");
+            return Some(
+                "multiaxis or rotary moves are not supported under a rotated work offset yet",
+            );
         }
     }
     None
@@ -200,9 +220,13 @@ fn rotated_wcs_problems_with(world: &World, explicit_cps: Option<&str>) -> Vec<S
         // The word the section writes (#5199): a part-in-spindle station's
         // own offset replaces the setup's slot, as in the post (#4486) and
         // the one-file clause (#5124). The frame stays the setup's WCS.
-        let station = crate::part_in_spindle::station_of(world, setup, &op.tool).and_then(Result::ok);
+        let station =
+            crate::part_in_spindle::station_of(world, setup, &op.tool).and_then(Result::ok);
         let at_station = station.is_some();
-        let slot = station.map_or_else(|| wcs_slot(world, setup), |(_, s)| s.work_offset.saturating_sub(1));
+        let slot = station.map_or_else(
+            || wcs_slot(world, setup),
+            |(_, s)| s.work_offset.saturating_sub(1),
+        );
         let Some(wcs) = crate::setup::wcs_entity(world, setup) else {
             continue; // never placed: the identity at the origin
         };
@@ -213,7 +237,11 @@ fn rotated_wcs_problems_with(world: &World, explicit_cps: Option<&str>) -> Vec<S
         if frame == OffsetFrame::Square {
             continue;
         }
-        let word = crate::setup::offset_name(world, setup, u32::try_from(slot).map_or(u32::MAX, |s| s.saturating_add(1)));
+        let word = crate::setup::offset_name(
+            world,
+            setup,
+            u32::try_from(slot).map_or(u32::MAX, |s| s.saturating_add(1)),
+        );
         let owner = match crate::setup::effective(world, setup) {
             Some(s) => format!("setup {s}: its WCS ({word})"),
             None => format!("the WCS ({word})"),

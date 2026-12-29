@@ -8,8 +8,8 @@ use camcraft_cl::cl::{CycleKind, Move};
 use super::compared::{Compared, Quantity};
 use super::matcher::MatchOut;
 use super::report::RuleId;
-use super::space::{window_end, Ctx, Space};
-use super::trace::{motion_code, motion_name, ReadMove};
+use super::space::{Ctx, Space, window_end};
+use super::trace::{ReadMove, motion_code, motion_name};
 use super::trace_klartext::klartext_cycle_of;
 use crate::types::{ParsedSection, SpindleDir};
 
@@ -31,7 +31,14 @@ pub(crate) struct HoleWalk {
 impl HoleWalk {
     pub fn new(space: &Space<'_>) -> Self {
         let n = space.holes.len();
-        HoleWalk { cursor: 0, holes: Holes { low: vec![None; n], line: vec![None; n] }, compared: HashSet::new() }
+        HoleWalk {
+            cursor: 0,
+            holes: Holes {
+                low: vec![None; n],
+                line: vec![None; n],
+            },
+            compared: HashSet::new(),
+        }
     }
 
     pub fn done(self) -> Holes {
@@ -48,7 +55,14 @@ impl HoleWalk {
     /// A read cutting move that is vertical at the XY of one of the next planned cycles, with its top at
     /// or below that cycle's start height, is hole motion of that cycle. Returns the cycle's op.
     /// A hole cut deeper than the planned bottom is a finding.
-    pub fn hole_motion(&mut self, ctx: &mut Ctx<'_>, space: &Space<'_>, m: &Move, r: &ReadMove, out: &mut MatchOut) -> Option<usize> {
+    pub fn hole_motion(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        space: &Space<'_>,
+        m: &Move,
+        r: &ReadMove,
+        out: &mut MatchOut,
+    ) -> Option<usize> {
         if m.arc.is_some() {
             return None;
         }
@@ -56,7 +70,11 @@ impl HoleWalk {
         if !r.start_unknown && (b.x - a.x).hypot(b.y - a.y) > ctx.tol {
             return None;
         }
-        let (top, low) = if r.start_unknown { (b.z, b.z) } else { (a.z.max(b.z), a.z.min(b.z)) };
+        let (top, low) = if r.start_unknown {
+            (b.z, b.z)
+        } else {
+            (a.z.max(b.z), a.z.min(b.z))
+        };
         let n = space.holes.len();
         if self.cursor >= n {
             return None;
@@ -64,9 +82,15 @@ impl HoleWalk {
         let tol = ctx.tol;
         let found = (self.cursor..=window_end(self.cursor, n)).find(|&k| {
             ctx.work = ctx.work.saturating_add(1);
-            let Some(h) = space.holes.get(k) else { return false };
-            let Some(op) = space.op(h.op) else { return false };
-            let Some(c) = op.cycles.get(h.ci) else { return false };
+            let Some(h) = space.holes.get(k) else {
+                return false;
+            };
+            let Some(op) = space.op(h.op) else {
+                return false;
+            };
+            let Some(c) = op.cycles.get(h.ci) else {
+                return false;
+            };
             (b.x - c.xy[0]).hypot(b.y - c.xy[1]) <= tol && top <= c.r_z.max(op.clearance_z) + tol
         })?;
         self.cursor = found;
@@ -84,9 +108,13 @@ impl HoleWalk {
             *l = Some(r.line);
         }
         if low < c.bottom_z - tol {
-            let what = format!("drills to Z{low:.3}; the plan's hole bottom is Z{:.3} ({})", c.bottom_z, op.name);
+            let what = format!(
+                "drills to Z{low:.3}; the plan's hole bottom is Z{:.3} ({})",
+                c.bottom_z, op.name
+            );
             let compared = Compared::mm(Quantity::HoleBottom, c.bottom_z, low);
-            out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+            out.findings
+                .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
         }
         Some(h.op)
     }
@@ -104,27 +132,50 @@ impl HoleWalk {
         if !self.compared.insert((r.sec, op)) {
             return;
         }
-        let (Some(s), Some(plan)) = (section, space.op(op)) else { return };
+        let (Some(s), Some(plan)) = (section, space.op(op)) else {
+            return;
+        };
         match s.tool_number {
             None => {
-                out.unjudged.get_or_insert_with(|| format!("line {}: the program states no tool for this cut", r.line.max(1)));
+                out.unjudged.get_or_insert_with(|| {
+                    format!(
+                        "line {}: the program states no tool for this cut",
+                        r.line.max(1)
+                    )
+                });
             }
             Some(t) if t != plan.tool_number => {
-                let what = format!("cuts with T{t}; the plan's tool is T{} ({})", plan.tool_number, plan.name);
+                let what = format!(
+                    "cuts with T{t}; the plan's tool is T{} ({})",
+                    plan.tool_number, plan.name
+                );
                 let compared = Compared::numbers(Quantity::ToolNumber, plan.tool_number, Some(t));
-                out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+                out.findings
+                    .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
             }
             Some(_) => {}
         }
         match space.ops.get(op).and_then(|o| o.length_offset) {
             None => {
-                out.unjudged.get_or_insert_with(|| format!("line {}: the plan states no tool length offset", r.line.max(1)));
+                out.unjudged.get_or_insert_with(|| {
+                    format!(
+                        "line {}: the plan states no tool length offset",
+                        r.line.max(1)
+                    )
+                });
             }
             Some(h) if s.length_offset != Some(h) => {
-                let read = s.length_offset.map_or_else(|| "no tool length offset (G43 H)".to_string(), |x| format!("H{x}"));
-                let what = format!("cuts with {read}; the plan's length offset is H{h} ({})", plan.name);
+                let read = s.length_offset.map_or_else(
+                    || "no tool length offset (G43 H)".to_string(),
+                    |x| format!("H{x}"),
+                );
+                let what = format!(
+                    "cuts with {read}; the plan's length offset is H{h} ({})",
+                    plan.name
+                );
                 let compared = Compared::numbers(Quantity::LengthOffset, h, s.length_offset);
-                out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+                out.findings
+                    .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
             }
             Some(_) => {}
         }
@@ -137,8 +188,13 @@ impl HoleWalk {
                     u32::from(w).saturating_add(53),
                     plan.name
                 );
-                let compared = Compared::words(Quantity::WorkOffset, Some(format!("G{}", u32::from(w).saturating_add(53))), Some(format!("G{}", s.work_offset.g_code())));
-                out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+                let compared = Compared::words(
+                    Quantity::WorkOffset,
+                    Some(format!("G{}", u32::from(w).saturating_add(53))),
+                    Some(format!("G{}", s.work_offset.g_code())),
+                );
+                out.findings
+                    .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
             }
         }
     }
@@ -164,9 +220,18 @@ fn cycle_words(kind: CycleKind) -> &'static [(u16, u16)] {
 
 /// A hole written as a canned cycle must use a word of its planned kind; a planned (right-hand) tap
 /// must turn the spindle clockwise, because G84 and G33.1 tap left-hand with the spindle reversed. A hole written as plain moves (G00-G03) is judged by its motion only.
-fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, r: &ReadMove, spindle: Option<SpindleDir>, out: &mut MatchOut) {
+fn compare_cycle(
+    ctx: &Ctx<'_>,
+    kind: CycleKind,
+    op: &str,
+    r: &ReadMove,
+    spindle: Option<SpindleDir>,
+    out: &mut MatchOut,
+) {
     let word = r.motion;
-    let plain = [(0, 0), (1, 0), (2, 0), (3, 0)].iter().any(|&(a, b)| motion_code(a, b) == word);
+    let plain = [(0, 0), (1, 0), (2, 0), (3, 0)]
+        .iter()
+        .any(|&(a, b)| motion_code(a, b) == word);
     if word == 0 || plain {
         return;
     }
@@ -174,15 +239,29 @@ fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, r: &ReadMove, spindle
         return compare_klartext_cycle(ctx, kind, op, r, n, spindle, out);
     }
     let allowed = cycle_words(kind);
-    let list = allowed.iter().map(|&(a, b)| motion_name(motion_code(a, b))).collect::<Vec<_>>().join(" or ");
+    let list = allowed
+        .iter()
+        .map(|&(a, b)| motion_name(motion_code(a, b)))
+        .collect::<Vec<_>>()
+        .join(" or ");
     if !allowed.iter().any(|&(a, b)| motion_code(a, b) == word) {
-        let what = format!("drills with {}; the plan's cycle is {kind:?} ({list}) ({op})", motion_name(word));
+        let what = format!(
+            "drills with {}; the plan's cycle is {kind:?} ({list}) ({op})",
+            motion_name(word)
+        );
         let compared = Compared::words(Quantity::Cycle, Some(list), Some(motion_name(word)));
-        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
-    } else if matches!(kind, CycleKind::Tap | CycleKind::FloatingTap) && spindle != Some(SpindleDir::Cw) {
-        let what = format!("taps with {} and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})", motion_name(word));
+        out.findings
+            .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+    } else if matches!(kind, CycleKind::Tap | CycleKind::FloatingTap)
+        && spindle != Some(SpindleDir::Cw)
+    {
+        let what = format!(
+            "taps with {} and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})",
+            motion_name(word)
+        );
         let compared = tap_direction(spindle);
-        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+        out.findings
+            .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
     }
 }
 
@@ -194,7 +273,11 @@ fn tap_direction(spindle: Option<SpindleDir>) -> Option<Compared> {
         Some(SpindleDir::Ccw) => Some("M4"),
         Some(SpindleDir::Off) | None => None,
     };
-    Compared::words(Quantity::SpindleDirection, Some("M3".to_string()), read.map(str::to_string))
+    Compared::words(
+        Quantity::SpindleDirection,
+        Some("M3".to_string()),
+        read.map(str::to_string),
+    )
 }
 
 /// The Klartext cycles that write a planned cycle kind (iTNC 530 cycles 200 DRILLING, 203 UNIVERSAL
@@ -231,14 +314,27 @@ fn compare_klartext_cycle(
         let list = if allowed.is_empty() {
             "no Klartext cycle".to_string()
         } else {
-            allowed.iter().map(|c| format!("CYCL DEF {c}")).collect::<Vec<_>>().join(" or ")
+            allowed
+                .iter()
+                .map(|c| format!("CYCL DEF {c}"))
+                .collect::<Vec<_>>()
+                .join(" or ")
         };
-        let what = format!("drills with CYCL DEF {n}; the plan's cycle is {kind:?} ({list}) ({op})");
-        let compared = Compared::words(Quantity::Cycle, (!allowed.is_empty()).then_some(list), Some(motion_name(r.motion)));
-        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+        let what =
+            format!("drills with CYCL DEF {n}; the plan's cycle is {kind:?} ({list}) ({op})");
+        let compared = Compared::words(
+            Quantity::Cycle,
+            (!allowed.is_empty()).then_some(list),
+            Some(motion_name(r.motion)),
+        );
+        out.findings
+            .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
     } else if n == 206 && spindle != Some(SpindleDir::Cw) {
-        let what = format!("taps with CYCL DEF 206 and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})");
+        let what = format!(
+            "taps with CYCL DEF 206 and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})"
+        );
         let compared = tap_direction(spindle);
-        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+        out.findings
+            .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
     }
 }

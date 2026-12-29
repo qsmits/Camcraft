@@ -37,14 +37,22 @@ pub(in crate::egui_app) fn take_key(ui: &mut Ui, state: &mut State) {
         return;
     }
     ui.input_mut(|i| {
-        i.events.retain(|e| !matches!(e, Event::Key { key: Key::S, .. }));
-        i.events.retain(|e| !matches!(e, Event::Text(t) if t.eq_ignore_ascii_case("s")));
+        i.events
+            .retain(|e| !matches!(e, Event::Key { key: Key::S, .. }));
+        i.events
+            .retain(|e| !matches!(e, Event::Text(t) if t.eq_ignore_ascii_case("s")));
     });
     state.ribbon_view.open_search();
 }
 
 /// The search field in `field` and, while it holds text, its result list.
-pub(super) fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, field: Rect) {
+pub(super) fn search_field(
+    ui: &mut Ui,
+    state: &mut State,
+    pal: &Tokens,
+    icons: Option<&IconSet>,
+    field: Rect,
+) {
     let view = &mut state.ribbon_view;
     // Esc clears the field and closes it.
     if view.search_open && ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -62,13 +70,27 @@ pub(super) fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: 
     };
     let resp = ui
         .scope_builder(UiBuilder::new().max_rect(field), |ui| {
-            CommandSearch::field(ui, &mut query, false, focus, open, geometry, Some(SEARCH_KEY), 80)
+            CommandSearch::field(
+                ui,
+                &mut query,
+                false,
+                focus,
+                open,
+                geometry,
+                Some(SEARCH_KEY),
+                80,
+            )
         })
         .inner;
-    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(SEARCH_NAME));
+    ui.ctx()
+        .accesskit_node_builder(resp.id, |b| b.set_label(SEARCH_NAME));
     // A closed field is not editable: a click on it opens it.
     if !open {
-        let click = ui.interact(field, ui.scope_id().with("ribbon-search-open"), Sense::click());
+        let click = ui.interact(
+            field,
+            ui.scope_id().with("ribbon-search-open"),
+            Sense::click(),
+        );
         if click.clicked() {
             state.ribbon_view.open_search();
         }
@@ -98,7 +120,9 @@ pub(super) fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: 
     let mut over_list = false;
     if !query.trim().is_empty() {
         let (clicked, rect) = results(ui, pal, icons, field, &query, &found, sel);
-        over_list = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| rect.contains(p));
+        over_list = ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| rect.contains(p));
         if let Some(hit) = clicked {
             picked = Some(hit);
         }
@@ -132,7 +156,10 @@ fn results(
 ) -> (Option<Hit>, Rect) {
     let kt = KitTokens::get();
     let width = CommandSearch::width().max(field.width());
-    let pos = Pos2::new((field.right() - width).max(ui.max_rect().left()), field.bottom() + 4.0);
+    let pos = Pos2::new(
+        (field.right() - width).max(ui.max_rect().left()),
+        field.bottom() + 4.0,
+    );
     let mut clicked = None;
     let base = ui.scope_id().with("ribbon-search-results");
     let area = egui::Area::new(base)
@@ -154,7 +181,12 @@ fn results(
                         let tint = ink.gamma_multiply(opacity);
                         if let Some(tex) = icons.and_then(|s| glyph.and_then(|g| s.texture(g))) {
                             let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                            p.image(tex.id(), Rect::from_center_size(r.center(), Vec2::splat(r.width())), uv, tint);
+                            p.image(
+                                tex.id(),
+                                Rect::from_center_size(r.center(), Vec2::splat(r.width())),
+                                uv,
+                                tint,
+                            );
                         }
                     };
                     let mut item = MenuItem::new(&id, &hit.name, Icon::Paint(&paint));
@@ -176,7 +208,11 @@ fn results(
                     }
                 }
                 ui.add_space(kt.space_4);
-                ui.label(egui::RichText::new("Up and Down select, Enter runs, Esc closes").color(kt.form_dim).size(kt.font_small));
+                ui.label(
+                    egui::RichText::new("Up and Down select, Enter runs, Esc closes")
+                        .color(kt.form_dim)
+                        .size(kt.font_small),
+                );
             });
         });
     (clicked, area.response.rect)

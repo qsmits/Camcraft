@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use crate::adapter::{device, HeadlessGpu};
+use crate::adapter::{HeadlessGpu, device};
 use crate::switch::{env_switch, log_fallback_once};
 
 static SHARED: OnceLock<Result<HeadlessGpu, String>> = OnceLock::new();
@@ -41,14 +41,18 @@ pub fn shared_device() -> Result<&'static HeadlessGpu, String> {
     if let Some(reason) = FAILED.get() {
         return Err(reason.clone());
     }
-    gpu.compute.as_ref().map_err(|e| format!("{e} ({})", gpu.name))?;
+    gpu.compute
+        .as_ref()
+        .map_err(|e| format!("{e} ({})", gpu.name))?;
     Ok(gpu)
 }
 
 #[cfg(test)]
 mod tests {
     use super::shared_device;
-    use crate::{cut_cpu, cut_or_cpu, gpu_required, CutGrid, CutInput, CutItem, CutPath, COMPUTE_ENV};
+    use crate::{
+        COMPUTE_ENV, CutGrid, CutInput, CutItem, CutPath, cut_cpu, cut_or_cpu, gpu_required,
+    };
 
     #[test]
     fn shared_device_faults_use_cpu() {
@@ -56,12 +60,17 @@ mod tests {
         let Ok(fault) = std::env::var(FAULT_ENV) else {
             // Each fault needs its own process: shared_device stays off after a fault.
             for fault in ["lost", "uncaptured"] {
-                let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
-                    .args(["--exact", "shared::tests::shared_device_faults_use_cpu", "--nocapture"])
-                    .env(FAULT_ENV, fault)
-                    .env(COMPUTE_ENV, "on")
-                    .output()
-                    .expect("start isolated GPU fault test");
+                let output =
+                    std::process::Command::new(std::env::current_exe().expect("test executable"))
+                        .args([
+                            "--exact",
+                            "shared::tests::shared_device_faults_use_cpu",
+                            "--nocapture",
+                        ])
+                        .env(FAULT_ENV, fault)
+                        .env(COMPUTE_ENV, "on")
+                        .output()
+                        .expect("start isolated GPU fault test");
                 eprint!("{}", String::from_utf8_lossy(&output.stderr));
                 assert!(
                     output.status.success(),
@@ -98,8 +107,13 @@ mod tests {
             }
             other => panic!("unknown isolated GPU fault: {other}"),
         }
-        let reason = shared_device().err().expect("fault must disable the shared GPU");
-        assert!(reason.contains(&fault), "fault reason must name {fault}: {reason}");
+        let reason = shared_device()
+            .err()
+            .expect("fault must disable the shared GPU");
+        assert!(
+            reason.contains(&fault),
+            "fault reason must name {fault}: {reason}"
+        );
         if fault == "uncaptured" {
             let _ = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("issue 3533: second unscoped validation error"),
@@ -109,11 +123,19 @@ mod tests {
             });
             gpu.device.destroy();
             let _ = gpu.device.poll(wgpu::PollType::Poll);
-            assert_eq!(shared_device().err(), Some(reason.clone()), "retain the first fault reason");
+            assert_eq!(
+                shared_device().err(),
+                Some(reason.clone()),
+                "retain the first fault reason"
+            );
         }
 
         let input = CutInput {
-            grid: CutGrid { dims: [2; 3], cell: 1.0, cap: 1.0 },
+            grid: CutGrid {
+                dims: [2; 3],
+                cell: 1.0,
+                cap: 1.0,
+            },
             items: vec![CutItem {
                 a: [0.5; 3],
                 b: [1.5, 0.5, 0.5],
@@ -135,9 +157,17 @@ mod tests {
         let expected = cut_cpu(&input).expect("valid CPU cut");
         for _ in 0..2 {
             let output = cut_or_cpu(&input).expect("GPU fault must retain the CPU result");
-            assert_eq!(output.path, CutPath::Cpu { reason: reason.clone() });
+            assert_eq!(
+                output.path,
+                CutPath::Cpu {
+                    reason: reason.clone()
+                }
+            );
             assert_eq!(output.values, expected);
         }
-        eprintln!("shared_device_faults_use_cpu: exercised {fault} on {}", gpu.name);
+        eprintln!(
+            "shared_device_faults_use_cpu: exercised {fault} on {}",
+            gpu.name
+        );
     }
 }

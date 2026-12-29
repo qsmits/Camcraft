@@ -14,12 +14,12 @@
 
 use crate::machining2d::GenError;
 use crate::path_picks::PickRole;
+use crate::sheet::Voice;
 use crate::sheet::lead::LeadStyle;
 use crate::sheet::nest::Contour;
 use crate::sheet::tabs::{self, Gap};
-use crate::sheet::Voice;
 
-use super::emit::{is_small, Plan};
+use super::emit::{Plan, is_small};
 use super::seat::Seat;
 
 fn invalid(why: String) -> GenError {
@@ -28,16 +28,31 @@ fn invalid(why: String) -> GenError {
 
 /// Plan the stretches of the contour of `seat` between the tab `gaps` on
 /// its kerf ring (counter-clockwise). One plan per stretch, in cut order.
-pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Result<Vec<Plan>, GenError> {
+pub(super) fn plan(
+    seat: &Seat<'_>,
+    gaps: &[Gap],
+    notes: &mut Vec<String>,
+) -> Result<Vec<Plan>, GenError> {
     let ccw = seat.ccw();
-    let Seat { c, ring, p, ask, label, .. } = *seat;
+    let Seat {
+        c,
+        ring,
+        p,
+        ask,
+        label,
+        ..
+    } = *seat;
     let held = gaps.first().map_or_else(|| "a tab".to_owned(), Gap::name);
     if is_small(c, p) {
         return Err(invalid(format!(
             "{label} is a small hole and carries {held} - the small-hole rule cuts a hole in one pass from its centre, so no tab can hold its slug; move the tab off the hole, or lower the small-hole diameter"
         )));
     }
-    if let Some(at) = ask.start.map(|q| q.at(PickRole::Start)).or_else(|| ask.exit.map(|q| q.at(PickRole::Exit))) {
+    if let Some(at) = ask
+        .start
+        .map(|q| q.at(PickRole::Start))
+        .or_else(|| ask.exit.map(|q| q.at(PickRole::Exit)))
+    {
         return Err(invalid(format!(
             "{at}: {label} is held by tabs - each stretch between two tabs is pierced on its own, so the cut has no one start or exit; clear the point, or take the tabs off this contour"
         )));
@@ -69,7 +84,17 @@ pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Re
         // The path rules read this stretch's corners on the part contour
         // under it, as an open run.
         let under = Contour::run(tabs::under(&c.pts, run, ccw));
-        out.push(Plan { pierce: done.pierce, lit: done.lit, small: None, comp: None, n_in: done.n_in, n_out: done.n_out, lap: 0.0, under: Some(under), detours: Vec::new() });
+        out.push(Plan {
+            pierce: done.pierce,
+            lit: done.lit,
+            small: None,
+            comp: None,
+            n_in: done.n_in,
+            n_out: done.n_out,
+            lap: 0.0,
+            under: Some(under),
+            detours: Vec::new(),
+        });
     }
     notes.push(format!(
         "plasma: {label} is held by {} tab(s) - cut as {} stretch(es), the torch struck once for each, led in and out straight",

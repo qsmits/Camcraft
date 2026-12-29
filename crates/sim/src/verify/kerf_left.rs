@@ -53,10 +53,15 @@ impl Left<'_, '_, '_> {
                 let m = self.path.moves.get(c.3).filter(|_| c.3 < self.at)?;
                 // The ends hold each point of a move: no reading of the column for a cut that is too low or too high.
                 let near = m.from.z.min(m.to.z) <= clear && m.from.z.max(m.to.z) + more > clear;
-                (near && self.rest.clears(c, q)).then(|| self.high_over(m, c, q, clear))?.filter(|high| high + more > clear)
+                (near && self.rest.clears(c, q))
+                    .then(|| self.high_over(m, c, q, clear))?
+                    .filter(|high| high + more > clear)
             };
             let next = self.rest.index.near_down(q, floor, end).find_map(top);
-            let next = next.or_else(|| (!self.stands_if_cut_whole(q, limit)).then(|| self.rest.index.near(q, end).find_map(top))?);
+            let next = next.or_else(|| {
+                (!self.stands_if_cut_whole(q, limit))
+                    .then(|| self.rest.index.near(q, end).find_map(top))?
+            });
             match next {
                 Some(high) => clear = high + more,
                 None => return true,
@@ -85,9 +90,19 @@ impl Left<'_, '_, '_> {
             return proved.then_some(c.2);
         }
         let r = self.rest.cx().tool.radius + 1e-9;
-        let chords = if m.arc.is_some() { m.segments3(self.tol) } else { vec![(m.from, m.to)] };
-        let pieces = chords.iter().filter_map(|&(a, b)| stay(a, b, q, r)).filter(|&(a, b)| self.starts_under(a, b, q, clear));
-        pieces.map(|(a, b)| a.z.max(b.z)).chain(proved.then_some(z0.min(z1))).reduce(f64::max)
+        let chords = if m.arc.is_some() {
+            m.segments3(self.tol)
+        } else {
+            vec![(m.from, m.to)]
+        };
+        let pieces = chords
+            .iter()
+            .filter_map(|&(a, b)| stay(a, b, q, r))
+            .filter(|&(a, b)| self.starts_under(a, b, q, clear));
+        pieces
+            .map(|(a, b)| a.z.max(b.z))
+            .chain(proved.then_some(z0.min(z1)))
+            .reduce(f64::max)
     }
 
     /// Whether the edge over q comes down to `clear` on the way from `a` to `b`. On a slope the lowest tip and the nearest one are
@@ -106,7 +121,11 @@ impl Left<'_, '_, '_> {
         };
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l2 = dx * dx + dy * dy;
-        let near = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let near = if l2 > 0.0 {
+            (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if [0.0, near, 1.0].into_iter().any(|t| edge(t) <= clear) {
             return true;
         }
@@ -135,14 +154,21 @@ const STEPS: usize = 20;
 fn stay(a: Point3, b: Point3, q: Point2, r: f64) -> Option<(Point3, Point3)> {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let (wx, wy) = (a.x - q.x, a.y - q.y);
-    let (l2, half, c) = (dx * dx + dy * dy, wx * dx + wy * dy, wx * wx + wy * wy - r * r);
+    let (l2, half, c) = (
+        dx * dx + dy * dy,
+        wx * dx + wy * dy,
+        wx * wx + wy * wy - r * r,
+    );
     let (t0, t1) = if l2 > 0.0 {
         let disc = half * half - l2 * c;
         if disc < 0.0 || disc.is_nan() {
             return None;
         }
         let root = disc.sqrt();
-        (((-half - root) / l2).max(0.0), ((-half + root) / l2).min(1.0))
+        (
+            ((-half - root) / l2).max(0.0),
+            ((-half + root) / l2).min(1.0),
+        )
     } else {
         // Straight down or up: the whole chord or nothing.
         if c > 0.0 || c.is_nan() {
@@ -155,7 +181,11 @@ fn stay(a: Point3, b: Point3, q: Point2, r: f64) -> Option<(Point3, Point3)> {
 
 /// The point at the share `t` of the way from `a` to `b`.
 fn along(a: Point3, b: Point3, t: f64) -> Point3 {
-    Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+    Point3::new(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.z + (b.z - a.z) * t,
+    )
 }
 
 #[cfg(test)]

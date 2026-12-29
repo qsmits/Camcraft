@@ -22,8 +22,8 @@
 
 use super::mark::MarkSet;
 use super::moves::{Move, MoveKind};
-use super::torch_dwell::{dwells_sane, TorchDwell};
-use super::torch_signal::{spans_sane, SignalSpan};
+use super::torch_dwell::{TorchDwell, dwells_sane};
+use super::torch_signal::{SignalSpan, spans_sane};
 
 /// What a cut contour is: the outer edge of a part (material inside,
 /// waste outside), a hole (waste inside), or an open run (a slit, cut
@@ -139,10 +139,15 @@ impl PlasmaCut {
             if t.on < next || t.on > t.off || t.off >= moves.len() {
                 return false;
             }
-            if moves[t.on..=t.off].iter().any(|m| m.kind == MoveKind::Rapid) {
+            if moves[t.on..=t.off]
+                .iter()
+                .any(|m| m.kind == MoveKind::Rapid)
+            {
                 return false;
             }
-            if t.small.is_some_and(|f| !(f.is_finite() && f > 0.0 && f <= 1.0)) {
+            if t.small
+                .is_some_and(|f| !(f.is_finite() && f > 0.0 && f <= 1.0))
+            {
                 return false;
             }
             if t.tabbed && (t.role == ContourRole::Open || t.small.is_some()) {
@@ -159,7 +164,9 @@ impl PlasmaCut {
                     return false;
                 }
             }
-            if t.parent.is_some_and(|p| p == t.contour || !self.torches.iter().any(|o| o.contour == p)) {
+            if t.parent
+                .is_some_and(|p| p == t.contour || !self.torches.iter().any(|o| o.contour == p))
+            {
                 return false;
             }
             next = t.off + 1;
@@ -260,7 +267,13 @@ pub fn parse_header(words: &str) -> Result<PlasmaCut, String> {
     }
     p.kerf = kerf.ok_or("PLASMA needs KERF")?;
     match mark {
-        Some(dwell) => p.marks = Some(MarkSet { dwell, head, at: Vec::new() }),
+        Some(dwell) => {
+            p.marks = Some(MarkSet {
+                dwell,
+                head,
+                at: Vec::new(),
+            })
+        }
         None if head => return Err("PLASMA HEAD needs MARK<ms>".into()),
         None => {}
     }
@@ -271,10 +284,26 @@ pub fn parse_header(words: &str) -> Result<PlasmaCut, String> {
 /// the move that follows.
 pub fn parse_on(words: &str, on: usize) -> Result<TorchSpan, String> {
     let mut it = words.split_whitespace();
-    let id = it.next().and_then(|w| w.strip_prefix('C')).ok_or("TORCH ON needs C<id>")?;
-    let contour = id.parse::<u32>().map_err(|_| format!("contour id {id:?}"))?;
-    let role = it.next().and_then(ContourRole::from_word).ok_or("TORCH ON needs OUTER, INNER or OPEN")?;
-    let mut t = TorchSpan { contour, role, parent: None, on, off: on, small: None, tabbed: false };
+    let id = it
+        .next()
+        .and_then(|w| w.strip_prefix('C'))
+        .ok_or("TORCH ON needs C<id>")?;
+    let contour = id
+        .parse::<u32>()
+        .map_err(|_| format!("contour id {id:?}"))?;
+    let role = it
+        .next()
+        .and_then(ContourRole::from_word)
+        .ok_or("TORCH ON needs OUTER, INNER or OPEN")?;
+    let mut t = TorchSpan {
+        contour,
+        role,
+        parent: None,
+        on,
+        off: on,
+        small: None,
+        tabbed: false,
+    };
     for w in it {
         if w == "TAB" {
             t.tabbed = true;
@@ -292,15 +321,22 @@ pub fn parse_on(words: &str, on: usize) -> Result<TorchSpan, String> {
 
 /// Read a `TORCH OFF` line's contour id.
 pub fn parse_off(words: &str) -> Result<u32, String> {
-    let id = words.trim().strip_prefix('C').ok_or("TORCH OFF needs C<id>")?;
+    let id = words
+        .trim()
+        .strip_prefix('C')
+        .ok_or("TORCH OFF needs C<id>")?;
     id.parse::<u32>().map_err(|_| format!("contour id {id:?}"))
 }
 
 pub(super) fn split_word(w: &str) -> (&str, &str) {
-    let at = w.find(|c: char| c == '-' || c.is_ascii_digit()).unwrap_or(w.len());
+    let at = w
+        .find(|c: char| c == '-' || c.is_ascii_digit())
+        .unwrap_or(w.len());
     w.split_at(at)
 }
 
 pub(super) fn milli(v: &str) -> Result<f64, String> {
-    v.parse::<i64>().map(|n| n as f64 / 1000.0).map_err(|_| format!("not an integer: {v:?}"))
+    v.parse::<i64>()
+        .map(|n| n as f64 / 1000.0)
+        .map_err(|_| format!("not an integer: {v:?}"))
 }

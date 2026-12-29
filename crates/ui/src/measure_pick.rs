@@ -77,7 +77,10 @@ pub fn disarm(state: &mut State) {
     }
     let mode = d.mode.take();
     let frame = d.frame;
-    *d = MeasureDraft { frame, ..MeasureDraft::default() };
+    *d = MeasureDraft {
+        frame,
+        ..MeasureDraft::default()
+    };
     if let Some((before, set)) = mode
         && state.geo_pick == set
     {
@@ -137,8 +140,18 @@ pub fn take(state: &mut State, pick: GeoSel) {
 /// and a dropped pick's note - read again when the document version, the
 /// active setup or the frame changed since the last read.
 pub fn lines(state: &mut State) -> Vec<String> {
-    let key = (state.doc_version, camcraft_app::setup::active(&state.world), state.handle_bar.measure.frame);
-    if let Some(c) = state.handle_bar.measure.cache.as_ref().filter(|c| c.key == key) {
+    let key = (
+        state.doc_version,
+        camcraft_app::setup::active(&state.world),
+        state.handle_bar.measure.frame,
+    );
+    if let Some(c) = state
+        .handle_bar
+        .measure
+        .cache
+        .as_ref()
+        .filter(|c| c.key == key)
+    {
         return c.lines.clone();
     }
     let _span = crate::frame_cost::span(READ_SPAN);
@@ -175,6 +188,9 @@ pub fn lines(state: &mut State) -> Vec<String> {
     let d = &mut state.handle_bar.measure;
     d.picks = kept;
     d.dropped = dropped;
-    d.cache = Some(Cache { key, lines: out.clone() });
+    d.cache = Some(Cache {
+        key,
+        lines: out.clone(),
+    });
     out
 }

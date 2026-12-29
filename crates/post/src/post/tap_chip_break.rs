@@ -33,7 +33,11 @@ pub fn refusal(s: &mut Script, c: &CycleRec, op: &str) -> Option<String> {
     if !asks(c) {
         return None;
     }
-    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    let who = if op.is_empty() {
+        String::new()
+    } else {
+        format!("operation {op}: ")
+    };
     if c.kind == CycleKind::FloatingTap {
         return Some(format!(
             "{who}is a floating-holder tap with a chip-break peck - refused: a floating holder does not hold \
@@ -41,7 +45,9 @@ pub fn refusal(s: &mut Script, c: &CycleRec, op: &str) -> Option<String> {
         ));
     }
     let declared = s
-        .eval_src(&format!("typeof {FLAG} !== \"undefined\" && {FLAG} === true"))
+        .eval_src(&format!(
+            "typeof {FLAG} !== \"undefined\" && {FLAG} === true"
+        ))
         .is_ok_and(|v| super::js::is_true(&v));
     (!declared).then(|| unvoiced(&who))
 }

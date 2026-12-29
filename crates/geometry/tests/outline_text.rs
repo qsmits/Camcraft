@@ -15,13 +15,21 @@ use camcraft_geometry::outline_text::{
 use camcraft_geometry::sketch_chains::LoopRole;
 
 fn spec<'a>(font: &'a [u8], text: &'a str) -> OutlineSpec<'a> {
-    OutlineSpec { font, text, height: 7.0, letter_spacing: 0.0 }
+    OutlineSpec {
+        font,
+        text,
+        height: 7.0,
+        letter_spacing: 0.0,
+    }
 }
 
 fn roles(font: &[u8], text: &str) -> (usize, usize) {
     let data = sketch(&spec(font, text)).unwrap_or_else(|e| panic!("{text}: {e}"));
     let closed = &data.chains().closed;
-    let holes = closed.iter().filter(|c| matches!(c.nesting, Ok(n) if n.role == LoopRole::Hole)).count();
+    let holes = closed
+        .iter()
+        .filter(|c| matches!(c.nesting, Ok(n) if n.role == LoopRole::Hole))
+        .count();
     assert!(data.chains().open.is_empty() && data.chains().rejected.is_empty());
     (closed.len() - holes, holes)
 }
@@ -50,8 +58,16 @@ fn the_cap_height_and_the_advances_place_the_letters_in_mm() {
     // H advances 600, the space 300; I is 100 wide.
     assert_eq!((lo, hi), ((0.0, 0.0), (10.0, 7.0)));
     // Letter spacing adds its gap after each character.
-    let spaced = outlines(&OutlineSpec { letter_spacing: 1.5, ..spec(&font, "II") }).expect("II");
-    let right = spaced.iter().flatten().map(|p| p.x).fold(f64::MIN, f64::max);
+    let spaced = outlines(&OutlineSpec {
+        letter_spacing: 1.5,
+        ..spec(&font, "II")
+    })
+    .expect("II");
+    let right = spaced
+        .iter()
+        .flatten()
+        .map(|p| p.x)
+        .fold(f64::MIN, f64::max);
     assert!((right - (2.0 + 1.5 + 1.0)).abs() < 1e-9, "{right}");
 }
 
@@ -61,13 +77,24 @@ fn curves_are_flattened_inside_the_chord_tolerance() {
     // D's right side is two quadratic pieces through (6, 3.5); each point lies on the curve.
     let lines = outlines(&spec(&font, "D")).expect("D");
     let curve: Vec<_> = lines[0].iter().filter(|p| p.x > 3.0 + 1e-9).collect();
-    assert!(curve.len() > 8, "the curve is flattened into many lines, got {}", curve.len());
-    assert!(curve.iter().any(|p| (p.x - 6.0).abs() < 1e-9 && (p.y - 3.5).abs() < 1e-9));
+    assert!(
+        curve.len() > 8,
+        "the curve is flattened into many lines, got {}",
+        curve.len()
+    );
+    assert!(
+        curve
+            .iter()
+            .any(|p| (p.x - 6.0).abs() < 1e-9 && (p.y - 3.5).abs() < 1e-9)
+    );
     // The upper piece is (3, 7) (6, 7) (6, 3.5): each flattened point lies on it.
     for p in curve.iter().filter(|p| p.y > 3.5) {
         // B(s) = (3 + 3 (2s - s^2), 7 - 3.5 s^2): find s from y, then check x.
         let s = ((7.0 - p.y) / 3.5).sqrt();
-        assert!((3.0 + 3.0 * (2.0 * s - s * s) - p.x).abs() < 1e-6, "{p:?} is not on the curve");
+        assert!(
+            (3.0 + 3.0 * (2.0 * s - s * s) - p.x).abs() < 1e-6,
+            "{p:?} is not on the curve"
+        );
     }
     // The contour of o has no on-curve point: it still closes as one smooth shape.
     let o = outlines(&spec(&font, "o")).expect("o");
@@ -83,10 +110,23 @@ fn a_font_that_cannot_be_read_is_refused_by_name() {
         Ok(()) => panic!("must be refused"),
         Err(e) => e,
     };
-    assert_eq!(why(b"not a font at all"), OutlineTextError::Font(FontError::NotAFont));
-    assert_eq!(why(b"OTTO\0\0\0\0\0\0\0\0"), OutlineTextError::Font(FontError::CffOutlines));
-    assert_eq!(why(b"ttcf\0\0\0\0\0\0\0\0"), OutlineTextError::Font(FontError::Collection));
-    assert!(why(&font[..40]).to_string().starts_with("the font cannot be read"));
+    assert_eq!(
+        why(b"not a font at all"),
+        OutlineTextError::Font(FontError::NotAFont)
+    );
+    assert_eq!(
+        why(b"OTTO\0\0\0\0\0\0\0\0"),
+        OutlineTextError::Font(FontError::CffOutlines)
+    );
+    assert_eq!(
+        why(b"ttcf\0\0\0\0\0\0\0\0"),
+        OutlineTextError::Font(FontError::Collection)
+    );
+    assert!(
+        why(&font[..40])
+            .to_string()
+            .starts_with("the font cannot be read")
+    );
     // Every cut of the file is refused or read, never a panic.
     for len in 0..font.len() {
         let _ = sketch(&spec(&font[..len], "HO8Do"));
@@ -105,10 +145,26 @@ fn bad_text_and_overlapping_outlines_are_refused_by_name() {
     let err = |s: OutlineSpec| sketch(&s).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(err(spec(&font, "  ")).contains("the text is empty"));
     assert!(err(spec(&font, "HZ")).contains("'Z' at character 2 is not in the font"));
-    assert!(err(OutlineSpec { height: 0.1, ..spec(&font, "H") }).contains("cap height from 0.5 mm"));
-    assert!(err(OutlineSpec { letter_spacing: -1.0, ..spec(&font, "H") }).contains("letter spacing"));
+    assert!(
+        err(OutlineSpec {
+            height: 0.1,
+            ..spec(&font, "H")
+        })
+        .contains("cap height from 0.5 mm")
+    );
+    assert!(
+        err(OutlineSpec {
+            letter_spacing: -1.0,
+            ..spec(&font, "H")
+        })
+        .contains("letter spacing")
+    );
     // X's two bars cross: a pocket of them is not clear.
-    assert!(err(spec(&font, "X")).contains("the text outlines cross or touch"), "{}", err(spec(&font, "X")));
+    assert!(
+        err(spec(&font, "X")).contains("the text outlines cross or touch"),
+        "{}",
+        err(spec(&font, "X"))
+    );
 }
 
 #[test]
@@ -233,7 +289,10 @@ fn nested_outlines_follow_the_nonzero_winding_fill() {
     set_o_xs(&mut font, [0, 0, 600, 600, 150, 150, 450, 450]);
     let err = sketch(&spec(&font, "O")).expect_err("a same-direction inner box is not a hole");
     assert!(matches!(err, OutlineTextError::Winding { .. }), "{err}");
-    assert!(err.to_string().contains("runs in the same direction"), "{err}");
+    assert!(
+        err.to_string().contains("runs in the same direction"),
+        "{err}"
+    );
     // Side by side, two outlines in the same direction stay two shapes.
     assert_eq!(roles(&sample_font(), "II"), (2, 0));
 }
@@ -320,7 +379,10 @@ fn a_composite_tree_of_empty_parts_is_refused_without_a_walk() {
     for cap in [Some(700), None] {
         let font = build_font(&part_bomb(), cap);
         let err = outlines(&spec(&font, "A")).expect_err("a composite part bomb");
-        assert!(matches!(err, OutlineTextError::Font(FontError::Corrupt(_))), "{err}");
+        assert!(
+            matches!(err, OutlineTextError::Font(FontError::Corrupt(_))),
+            "{err}"
+        );
         assert!(err.to_string().contains("too many parts"), "{cap:?}: {err}");
     }
 }
@@ -333,9 +395,15 @@ fn the_flattened_points_of_a_text_are_bounded_before_they_are_made() {
     let out = (0..2000_i16).map(|i| (i, 67 * (i % 2), false));
     let back = (0..2000_i16).map(|i| (1999 - i, 150 + 67 * (i % 2), false));
     let zigzag: Vec<_> = out.chain(back).collect();
-    let table = vec![(None, 500, Glyph::Empty), (Some('A'), 500, Glyph::Simple(vec![zigzag]))];
+    let table = vec![
+        (None, 500, Glyph::Empty),
+        (Some('A'), 500, Glyph::Simple(vec![zigzag])),
+    ];
     let font = build_font(&table, Some(1));
-    let big = OutlineSpec { height: 1000.0, ..spec(&font, "A") };
+    let big = OutlineSpec {
+        height: 1000.0,
+        ..spec(&font, "A")
+    };
     let err = outlines(&big).expect_err("a vertex bomb");
     assert_eq!(err, OutlineTextError::TooManyVertices { max: MAX_VERTICES });
     assert!(err.to_string().contains("outline points"), "{err}");
@@ -351,15 +419,24 @@ fn raw_glyph(dxs: &[i16]) -> Glyph {
     }
     // On the curve, x a word, y the same as before.
     g.extend(dxs.iter().map(|_| 0x01 | 0x20));
-    dxs.iter().for_each(|d| g.extend_from_slice(&d.to_be_bytes()));
+    dxs.iter()
+        .for_each(|d| g.extend_from_slice(&d.to_be_bytes()));
     Glyph::Raw(g)
 }
 
 #[test]
 fn a_coordinate_outside_the_16_bit_range_is_refused() {
-    let font = |dxs: &[i16]| build_font(&[(None, 500, Glyph::Empty), (Some('A'), 500, raw_glyph(dxs))], Some(700));
+    let font = |dxs: &[i16]| {
+        build_font(
+            &[(None, 500, Glyph::Empty), (Some('A'), 500, raw_glyph(dxs))],
+            Some(700),
+        )
+    };
     // Inside the range, the deltas read as written.
-    assert!(matches!(outlines(&spec(&font(&[0, 32767, -32767]), "A")), Err(OutlineTextError::NoShape)));
+    assert!(matches!(
+        outlines(&spec(&font(&[0, 32767, -32767]), "A")),
+        Err(OutlineTextError::NoShape)
+    ));
     // Two deltas of +32767 sum to 65534: not a font coordinate, so not a silent wrap.
     let err = outlines(&spec(&font(&[0, 32767, 32767]), "A")).expect_err("out of range");
     assert!(err.to_string().contains("16-bit range"), "{err}");

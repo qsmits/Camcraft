@@ -15,14 +15,28 @@ fn a_refused_finish_is_a_word_in_the_window_and_a_row_in_the_card() {
     let check = guide.check(&state);
     guide.checked = Some((check, Ok("ready".into())));
     // The name is taken after the check, without a document bump.
-    let taken = camcraft_app::commands::CreateSetup::new(&state.world, Some("Dup6300"), None).expect("first setup");
+    let taken = camcraft_app::commands::CreateSetup::new(&state.world, Some("Dup6300"), None)
+        .expect("first setup");
     state.history.execute(&state.world, taken);
     state.setups_ui.guide = Some(guide);
     state.finish_guided_setup();
-    let window = state.setups_ui.guide.as_ref().and_then(|g| g.finish_error.clone()).expect("the window stays open with a word");
-    let reason = state.issues_view.reasons.get("Guided setup").unwrap_or_default().to_owned();
+    let window = state
+        .setups_ui
+        .guide
+        .as_ref()
+        .and_then(|g| g.finish_error.clone())
+        .expect("the window stays open with a word");
+    let reason = state
+        .issues_view
+        .reasons
+        .get("Guided setup")
+        .unwrap_or_default()
+        .to_owned();
     assert!(!reason.is_empty(), "the reason is in the Issues store");
-    assert!(window.contains("see Issues") && !window.contains(&reason), "{window}");
+    assert!(
+        window.contains("see Issues") && !window.contains(&reason),
+        "{window}"
+    );
     assert!(!state.status.contains(&reason), "{}", *state.status);
 }
 
@@ -36,6 +50,16 @@ fn a_finish_that_works_removes_the_row() {
     guide.checked = Some((check, Ok("ready".into())));
     state.setups_ui.guide = Some(guide);
     state.finish_guided_setup();
-    assert!(state.setups_ui.guide.as_ref().is_none_or(|g| g.finish_error.is_none()), "the finish worked");
-    assert!(state.issues_view.reasons.get("Guided setup").is_none(), "the area worked: its row goes");
+    assert!(
+        state
+            .setups_ui
+            .guide
+            .as_ref()
+            .is_none_or(|g| g.finish_error.is_none()),
+        "the finish worked"
+    );
+    assert!(
+        state.issues_view.reasons.get("Guided setup").is_none(),
+        "the area worked: its row goes"
+    );
 }

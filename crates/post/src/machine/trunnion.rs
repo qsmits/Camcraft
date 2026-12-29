@@ -115,7 +115,10 @@ fn rollover(name: &str, part: &Value, rotary: bool) -> Result<Option<bool>, (Str
     }
 }
 
-fn conv_word(key: &str, v: Option<&Value>) -> Result<Option<RotarySignConvention>, (String, String)> {
+fn conv_word(
+    key: &str,
+    v: Option<&Value>,
+) -> Result<Option<RotarySignConvention>, (String, String)> {
     let v = match v {
         None | Some(Value::Null) => return Ok(None),
         Some(v) => v,
@@ -140,7 +143,10 @@ fn part_sign_convention(
     };
     let field = format!("{name} sign_convention");
     if !rotary {
-        return Err((field, "only a rotary axis states sign_convention".to_owned()));
+        return Err((
+            field,
+            "only a rotary axis states sign_convention".to_owned(),
+        ));
     }
     conv_word(&field, Some(v))
 }
@@ -295,10 +301,7 @@ impl Machine {
                 }
                 continue;
             }
-            if !vec_ok(a.pivot)
-                || !vec_ok(a.offset)
-                || !a.zero_offset.is_none_or(f64::is_finite)
-            {
+            if !vec_ok(a.pivot) || !vec_ok(a.offset) || !a.zero_offset.is_none_or(f64::is_finite) {
                 return false;
             }
             if let Some(p) = a.parent.as_deref()

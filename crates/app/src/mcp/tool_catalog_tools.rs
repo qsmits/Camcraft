@@ -7,7 +7,7 @@
 //! Provenance: our own tool surface over this repo's tool catalog; no
 //! vendor material consulted.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::tools::opt_str;
 use crate::project;
@@ -33,7 +33,9 @@ fn opt_mm(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
         None | Some(Value::Null) => Ok(None),
         Some(v) => match v.as_f64() {
             Some(d) if d.is_finite() && d >= 0.0 => Ok(Some(d)),
-            _ => Err(format!("\"{key}\" must be a diameter in mm, zero or more, got {v}")),
+            _ => Err(format!(
+                "\"{key}\" must be a diameter in mm, zero or more, got {v}"
+            )),
         },
     }
 }
@@ -52,7 +54,9 @@ impl Filter {
         if let (Some(lo), Some(hi)) = (min, max)
             && lo > hi
         {
-            return Err(format!("\"min_diameter\" {lo} is more than \"max_diameter\" {hi}"));
+            return Err(format!(
+                "\"min_diameter\" {lo} is more than \"max_diameter\" {hi}"
+            ));
         }
         Ok(Filter {
             kind: opt_str(a, "kind")?.map(str::to_owned),
@@ -67,7 +71,10 @@ impl Filter {
         self.kind.as_deref().is_none_or(|k| def["kind"] == json!(k))
             && self.min.is_none_or(|lo| d >= lo - 1e-9)
             && self.max.is_none_or(|hi| d <= hi + 1e-9)
-            && self.query.as_deref().is_none_or(|q| name.to_lowercase().contains(q))
+            && self
+                .query
+                .as_deref()
+                .is_none_or(|q| name.to_lowercase().contains(q))
     }
 }
 
@@ -81,20 +88,35 @@ fn compact_row(name: &str, def: &Value) -> Value {
 pub(super) fn list_tool_catalog(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let filter = Filter::read(a)?;
     let compact = super::compact::flag(a, "compact")?;
-    let catalog: Vec<(&str, Value)> = crate::tools::catalog().iter().map(|(n, t)| (*n, project::tool_to_json(t))).collect();
+    let catalog: Vec<(&str, Value)> = crate::tools::catalog()
+        .iter()
+        .map(|(n, t)| (*n, project::tool_to_json(t)))
+        .collect();
     if let Some(k) = &filter.kind
         && !catalog.iter().any(|(_, d)| d["kind"] == json!(k))
     {
-        let mut kinds: Vec<String> = catalog.iter().filter_map(|(_, d)| d["kind"].as_str().map(str::to_owned)).collect();
+        let mut kinds: Vec<String> = catalog
+            .iter()
+            .filter_map(|(_, d)| d["kind"].as_str().map(str::to_owned))
+            .collect();
         kinds.sort();
         kinds.dedup();
-        return Err(format!("the catalog has no tool of kind \"{k}\"; its kinds are: {}", kinds.join(", ")));
+        return Err(format!(
+            "the catalog has no tool of kind \"{k}\"; its kinds are: {}",
+            kinds.join(", ")
+        ));
     }
     let total = catalog.len();
     let tools: Vec<Value> = catalog
         .into_iter()
         .filter(|(n, d)| filter.keeps(n, d))
-        .map(|(n, d)| if compact { compact_row(n, &d) } else { json!({ "name": n, "definition": d }) })
+        .map(|(n, d)| {
+            if compact {
+                compact_row(n, &d)
+            } else {
+                json!({ "name": n, "definition": d })
+            }
+        })
         .collect();
     Ok(json!({ "count": tools.len(), "of": total, "tools": tools }))
 }

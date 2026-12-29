@@ -44,10 +44,22 @@ pub enum Across {
 impl From<RecipeDto> for SketchRecipe {
     fn from(dto: RecipeDto) -> Self {
         match dto {
-            RecipeDto::Rectangle { width, height, corner_radius } => SketchRecipe::Rectangle { width, height, corner_radius },
+            RecipeDto::Rectangle {
+                width,
+                height,
+                corner_radius,
+            } => SketchRecipe::Rectangle {
+                width,
+                height,
+                corner_radius,
+            },
             RecipeDto::Circle { diameter } => SketchRecipe::Circle { diameter },
             RecipeDto::Obround { length, width } => SketchRecipe::Obround { length, width },
-            RecipeDto::Polygon { sides, diameter, across } => SketchRecipe::Polygon {
+            RecipeDto::Polygon {
+                sides,
+                diameter,
+                across,
+            } => SketchRecipe::Polygon {
                 sides,
                 diameter,
                 size: match across {
@@ -62,10 +74,22 @@ impl From<RecipeDto> for SketchRecipe {
 impl From<SketchRecipe> for RecipeDto {
     fn from(recipe: SketchRecipe) -> Self {
         match recipe {
-            SketchRecipe::Rectangle { width, height, corner_radius } => RecipeDto::Rectangle { width, height, corner_radius },
+            SketchRecipe::Rectangle {
+                width,
+                height,
+                corner_radius,
+            } => RecipeDto::Rectangle {
+                width,
+                height,
+                corner_radius,
+            },
             SketchRecipe::Circle { diameter } => RecipeDto::Circle { diameter },
             SketchRecipe::Obround { length, width } => RecipeDto::Obround { length, width },
-            SketchRecipe::Polygon { sides, diameter, size } => RecipeDto::Polygon {
+            SketchRecipe::Polygon {
+                sides,
+                diameter,
+                size,
+            } => RecipeDto::Polygon {
                 sides,
                 diameter,
                 across: match size {

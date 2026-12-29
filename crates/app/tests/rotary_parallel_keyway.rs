@@ -9,8 +9,10 @@
 //! Gate map (M4.4): covers app::operation, sim::verify, motion::multiaxis.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::{Location, Toolpath};
@@ -37,7 +39,10 @@ fn prism(ring: &[(f64, f64)], x0: f64, x1: f64) -> Vec<Triangle> {
 }
 
 fn arc(r: f64, n: usize, from: f64, to: f64) -> Vec<(f64, f64)> {
-    (0..=n).map(|j| from + (to - from) * j as f64 / n as f64).map(|th| (r * th.cos(), r * th.sin())).collect()
+    (0..=n)
+        .map(|j| from + (to - from) * j as f64 / n as f64)
+        .map(|th| (r * th.cos(), r * th.sin()))
+        .collect()
 }
 
 /// A round bar R 10 along x from 0 to 60, with a keyway in its +y side
@@ -56,12 +61,33 @@ fn keyway_bar() -> Vec<Triangle> {
 fn keyed_bar_toolpath() -> Toolpath {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     // A coaxial round bar a hair over the part, laid along x.
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
-    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.4, height: 60.0 }, loc).expect("bar stock"));
-    h.execute(&world, ImportModel::from_mesh("key", Mesh::from_facets(keyway_bar())));
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Cylinder {
+                diameter: 20.4,
+                height: 60.0,
+            },
+            loc,
+        )
+        .expect("bar stock"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("key", Mesh::from_facets(keyway_bar())),
+    );
     let op = OpParams::RotaryParallel {
         pass_lead: Default::default(),
         tolerance: 0.1,
@@ -87,8 +113,15 @@ fn keyed_bar_toolpath() -> Toolpath {
         stepdown: None,
         max_passes: None,
     };
-    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), op).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), op)
+            .expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("generate"),
+    );
     let e = model::find_by_name(&world, "OP").expect("op");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
     model::toolpath_of(&world, &e).expect("cached")
@@ -115,8 +148,14 @@ fn rotary_parallel_keyway_a_band_precedes_b_band() {
         .filter(|(_, m)| m.kind == MoveKind::Feed && centre_z(m) < -5.0)
         .map(|(index, _)| index)
         .collect();
-    assert!(!a.is_empty() && !b.is_empty(), "both rotary bands must cut: A={a:?}, B={b:?}");
-    assert!(a.last() < b.first(), "A's band must wholly precede B's band: A={a:?}, B={b:?}");
+    assert!(
+        !a.is_empty() && !b.is_empty(),
+        "both rotary bands must cut: A={a:?}, B={b:?}"
+    );
+    assert!(
+        a.last() < b.first(),
+        "A's band must wholly precede B's band: A={a:?}, B={b:?}"
+    );
 }
 
 #[test]
@@ -138,31 +177,61 @@ fn a_keyed_bar_cut_all_the_way_round_leaves_only_the_corner_rest() {
         Point3::new(m.to.x + r * a[0], m.to.y + r * a[1], m.to.z + r * a[2])
     };
     let in_keyway = |at: usize| {
-        c.path.moves.get(at).map(centre).is_some_and(|p| (20.0 - r..=40.0 + r).contains(&p.x) && p.y > 0.0)
+        c.path
+            .moves
+            .get(at)
+            .map(centre)
+            .is_some_and(|p| (20.0 - r..=40.0 + r).contains(&p.x) && p.y > 0.0)
     };
     let is_corner_rest = |w: &Warning| {
         matches!(w, Warning::Envelope { at, gouge_mm, rest_mm, .. }
             if *gouge_mm <= 0.05 && *rest_mm <= REST_MAX_MM && in_keyway(*at))
     };
-    let accepted = c.warnings.iter().find(|w| is_corner_rest(w)).copied().expect("keyway corner rest warning");
+    let accepted = c
+        .warnings
+        .iter()
+        .find(|w| is_corner_rest(w))
+        .copied()
+        .expect("keyway corner rest warning");
     let (at, gouge_mm) = match accepted {
         Warning::Envelope { at, gouge_mm, .. } => (at, gouge_mm),
         _ => unreachable!("accepted keyway warning must be an envelope"),
     };
-    let oversized = Warning::Envelope { at, gouge_mm, rest_mm: REST_MAX_MM + 1.0, over: None };
-    assert!(!is_corner_rest(&oversized), "a large-rest keyway verdict must not be exempt: {oversized:?}");
+    let oversized = Warning::Envelope {
+        at,
+        gouge_mm,
+        rest_mm: REST_MAX_MM + 1.0,
+        over: None,
+    };
+    assert!(
+        !is_corner_rest(&oversized),
+        "a large-rest keyway verdict must not be exempt: {oversized:?}"
+    );
     let blocking: Vec<_> = c
         .warnings
         .iter()
         .filter(|w| w.blocks_post())
         .filter(|w| !is_corner_rest(w))
         .collect();
-    assert!(blocking.is_empty(), "the keyed bar leaves no blocking finding but the keyway corner rest: {blocking:?}");
+    assert!(
+        blocking.is_empty(),
+        "the keyed bar leaves no blocking finding but the keyway corner rest: {blocking:?}"
+    );
     // Links: every rapid that ends inside the clearance cylinder (25)
     // is none - the relink retracts along the radius onto it first.
     for m in c.path.moves.iter().filter(|m| m.kind == MoveKind::Rapid) {
         let rho = (m.to.y * m.to.y + m.to.z * m.to.z).sqrt();
-        assert!(rho >= 25.0 - 1e-6, "a rapid ends inside the clearance radius: {m:?}");
+        assert!(
+            rho >= 25.0 - 1e-6,
+            "a rapid ends inside the clearance radius: {m:?}"
+        );
     }
-    assert!(c.path.notes.iter().any(|n| n.starts_with("Rotary Parallel: the passes go all the way round")), "{:?}", c.path.notes);
+    assert!(
+        c.path
+            .notes
+            .iter()
+            .any(|n| n.starts_with("Rotary Parallel: the passes go all the way round")),
+        "{:?}",
+        c.path.notes
+    );
 }

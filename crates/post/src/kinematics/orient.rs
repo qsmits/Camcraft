@@ -35,7 +35,9 @@ pub struct OrientCandidate {
 pub fn subproblem1(w: [f64; 3], p: [f64; 3], q: [f64; 3], sin_tol: f64) -> Option<f64> {
     let pp = sub(p, scale(w, dot(w, p)));
     let qp = sub(q, scale(w, dot(w, q)));
-    if norm(pp) <= sin_tol * norm(p).max(f64::MIN_POSITIVE) || norm(qp) <= sin_tol * norm(q).max(f64::MIN_POSITIVE) {
+    if norm(pp) <= sin_tol * norm(p).max(f64::MIN_POSITIVE)
+        || norm(qp) <= sin_tol * norm(q).max(f64::MIN_POSITIVE)
+    {
         return None;
     }
     Some(dot(w, cross(pp, qp)).atan2(dot(pp, qp)))
@@ -85,7 +87,11 @@ fn setup(chain: &RotaryChain, u: [f64; 3]) -> (usize, usize, f64, [f64; 3], [f64
         LayoutClass::TableTable => (0, 1, 1.0, u, s),
         LayoutClass::HeadHead => (0, 1, 1.0, s, u),
         LayoutClass::HeadTable => {
-            let (h, t) = if chain.rotaries[0].side == Side::Head { (0, 1) } else { (1, 0) };
+            let (h, t) = if chain.rotaries[0].side == Side::Head {
+                (0, 1)
+            } else {
+                (1, 0)
+            };
             (h, t, -1.0, u, s)
         }
     }
@@ -116,7 +122,11 @@ pub fn orient_candidates(
     let pole1 = norm(cross(q, w1)) <= tol;
     if pole2 || pole1 {
         // The turn rotary owns the pole; hold it and solve the other one by subproblem 1.
-        let hold_t = if turn == i1 { sign1 * hold_phi } else { hold_phi };
+        let hold_t = if turn == i1 {
+            sign1 * hold_phi
+        } else {
+            hold_phi
+        };
         let (t1, t2) = if pole2 {
             let c = rodrigues(w2, hold_t, p);
             (subproblem1(w1, c, q, 0.0), Some(hold_t))
@@ -125,7 +135,10 @@ pub fn orient_candidates(
             (Some(hold_t), subproblem1(w2, p, c, 0.0))
         };
         return match (t1, t2) {
-            (Some(t1), Some(t2)) => Ok(vec![OrientCandidate { phi: place(t1, t2), at_pole: true }]),
+            (Some(t1), Some(t2)) => Ok(vec![OrientCandidate {
+                phi: place(t1, t2),
+                at_pole: true,
+            }]),
             // Both free means the two axes are parallel, which the chain refuses at build time.
             _ => Ok(Vec::new()),
         };
@@ -143,7 +156,10 @@ pub fn orient_candidates(
     }
     Ok(sols
         .into_iter()
-        .map(|(t1, t2)| OrientCandidate { phi: place(t1, t2), at_pole: false })
+        .map(|(t1, t2)| OrientCandidate {
+            phi: place(t1, t2),
+            at_pole: false,
+        })
         .collect())
 }
 

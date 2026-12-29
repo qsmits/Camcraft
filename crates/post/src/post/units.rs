@@ -12,8 +12,8 @@
 //! inch (exactly 25.4 mm); the manifest-flag refusal pattern is this
 //! engine's own (`coolantModes`, `afterModes`). No vendor material.
 
-use super::js::Script;
 use super::PostError;
+use super::js::Script;
 use serde_json::Value;
 
 /// Whether the options ask for an inch program. Absent (or no options
@@ -46,7 +46,8 @@ pub fn refusal(s: &mut Script, options: &Value) -> Result<Option<String>, PostEr
     let who = post_name(s)?;
     let what = match stated.as_deref() {
         Some(u) => format!("writes {} programs only (programUnits = \"{u}\")", u.trim()),
-        None => "does not declare programUnits = \"mm inch\" (it does not write inch programs)".to_owned(),
+        None => "does not declare programUnits = \"mm inch\" (it does not write inch programs)"
+            .to_owned(),
     };
     Ok(Some(format!(
         "the document's unit is inch, but {who} {what} - set the document's units to mm, or pick a post that writes inch"
@@ -57,8 +58,7 @@ pub fn refusal(s: &mut Script, options: &Value) -> Result<Option<String>, PostEr
 /// before its parenthesised summary), so a refusal says whose it is:
 /// "the Tormach PathPilot post", or "this post" when it states none.
 pub fn post_name(s: &mut Script) -> Result<String, PostError> {
-    Ok(s
-        .string_global("description")?
+    Ok(s.string_global("description")?
         .and_then(|d| d.split(" (").next().map(|n| n.trim().to_owned()))
         .filter(|n| !n.is_empty())
         .map_or_else(|| "this post".to_owned(), |n| format!("the {n} post")))
@@ -85,13 +85,21 @@ mod tests {
         let mut none = Script::load("function onOpen() {}").expect("loads");
         let why = refusal(&mut none, &inch).expect("reads").expect("refused");
         assert!(why.contains("does not declare programUnits"), "{why}");
-        let mut mm = Script::load("programUnits = \"mm\"; description = \"Makera Carvera (3-axis mill)\";").expect("loads");
+        let mut mm =
+            Script::load("programUnits = \"mm\"; description = \"Makera Carvera (3-axis mill)\";")
+                .expect("loads");
         let why = refusal(&mut mm, &inch).expect("reads").expect("refused");
-        assert!(why.contains("the Makera Carvera post writes mm programs only"), "{why}");
+        assert!(
+            why.contains("the Makera Carvera post writes mm programs only"),
+            "{why}"
+        );
         let mut both = Script::load("programUnits = \"mm inch\";").expect("loads");
         assert_eq!(refusal(&mut both, &inch).expect("reads"), None);
         // An mm (or unstated) document never asks the manifest.
-        assert_eq!(refusal(&mut none, &json!({ "Units": "mm" })).expect("reads"), None);
+        assert_eq!(
+            refusal(&mut none, &json!({ "Units": "mm" })).expect("reads"),
+            None
+        );
         assert_eq!(refusal(&mut none, &Value::Null).expect("reads"), None);
     }
 }

@@ -19,7 +19,9 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -60,7 +62,8 @@ fn contour(clearance: f64, retract: f64) -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -87,7 +90,9 @@ fn slot(clearance: f64) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -100,7 +105,8 @@ fn face(cut: f64) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(20.0),
@@ -118,16 +124,35 @@ fn face(cut: f64) -> OpParams {
 fn bench() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: STOCK_TOP };
-    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
+    let stock = StockShape::Box {
+        dx: 40.0,
+        dy: 40.0,
+        dz: STOCK_TOP,
+    };
+    history.execute(
+        &world,
+        SetStock::new(&world, stock, Default::default()).expect("stock"),
+    );
+    let (_, tool) = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .expect("catalog");
     history.execute(&world, AddTool::new(&world, "mill", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, PART_TOP))));
+    history.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(Point3::ZERO, Point3::new(10.0, 10.0, PART_TOP)),
+        ),
+    );
     (world, history)
 }
 
 fn add(world: &World, history: &mut History, name: &str, src: SrcRef, params: OpParams) {
-    history.execute(world, CreateOperation::new(world, name, "mill", src, params).expect(name));
+    history.execute(
+        world,
+        CreateOperation::new(world, name, "mill", src, params).expect(name),
+    );
     history.execute(world, GenerateOperation::new(world, name).expect(name));
 }
 
@@ -154,14 +179,23 @@ fn traverses_convicted(tp: &camcraft_app::schema::Toolpath, plane: f64) -> Vec<u
 
 /// #2901: the first-traverse verdict for the plane `LOW` under the
 /// stock top: the first rapid comes from an unknown X/Y at that plane.
-const FIRST_LOW: Warning = Warning::FirstTraverseLow { at: 0, height_mm: LOW, top_mm: STOCK_TOP, fixture: false, tilted: false };
+const FIRST_LOW: Warning = Warning::FirstTraverseLow {
+    at: 0,
+    height_mm: LOW,
+    top_mm: STOCK_TOP,
+    fixture: false,
+    tilted: false,
+};
 
 fn first_traverse_refused(tp: &camcraft_app::schema::Toolpath) -> bool {
     tp.warnings.contains(&FIRST_LOW)
 }
 
 fn clearance_note(tp: &camcraft_app::schema::Toolpath) -> Option<&String> {
-    tp.path.notes.iter().find(|n| n.starts_with(CLEARANCE_STOCK_WARNING))
+    tp.path
+        .notes
+        .iter()
+        .find(|n| n.starts_with(CLEARANCE_STOCK_WARNING))
 }
 
 /// The words of a rapid convicted inside the path.
@@ -173,7 +207,10 @@ const FIRST: &str = "raise the clearance height above Z10.000";
 fn post_is_held(world: &World, tag: &str, why: &str) {
     let err = posting::post_setup_unwritten(world).expect_err("the post must be held");
     assert!(err.contains(why), "{err}");
-    let out = std::env::temp_dir().join(format!("camcraft-clearance-stock-{tag}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-clearance-stock-{tag}-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&out);
     assert!(posting::post_setup(world, &out).is_err());
     assert!(!out.exists(), "the unsafe program must write nothing");
@@ -191,17 +228,35 @@ fn a_contour_traverse_at_a_clearance_plane_inside_the_stock_is_convicted_and_hol
     // The issue's repro: clearance = retract = Z 8 under the stock top
     // Z 10, on the raw block.
     let (world, mut history) = bench();
-    add(&world, &mut history, "Op2Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
+    add(
+        &world,
+        &mut history,
+        "Op2Contour",
+        SrcRef::Entity("part".into()),
+        contour(LOW, LOW),
+    );
     let tp = cache(&world, "Op2Contour");
     let first = &tp.path.moves[0];
-    assert!(first.kind == MoveKind::Rapid && first.from.z == LOW && first.to.z == LOW, "the repro's traverse: {first:?}");
+    assert!(
+        first.kind == MoveKind::Rapid && first.from.z == LOW && first.to.z == LOW,
+        "the repro's traverse: {first:?}"
+    );
     // #2901: move 0 opens over its entry, so it no longer crosses the
     // stock from the WCS origin (the old `RapidInStock { at: 0 }` and its
     // "Clearance in stock" note). The plane is convicted at move 0 by
     // the first-traverse law, whose words name both heights and the fix.
-    assert!(first_traverse_refused(&tp), "the traverse at the plane must be convicted: {:?}", tp.warnings);
+    assert!(
+        first_traverse_refused(&tp),
+        "the traverse at the plane must be convicted: {:?}",
+        tp.warnings
+    );
     let err = posting::post_setup_unwritten(&world).expect_err("the post must be held");
-    for text in ["Op2Contour", "clearance height Z8.000", "under the stock top at Z10.000", "raise the clearance height above Z10.000"] {
+    for text in [
+        "Op2Contour",
+        "clearance height Z8.000",
+        "under the stock top at Z10.000",
+        "raise the clearance height above Z10.000",
+    ] {
         assert!(err.contains(text), "{err}");
     }
     post_is_held(&world, "contour", FIRST);
@@ -218,9 +273,17 @@ fn a_slot_traverse_at_a_clearance_plane_inside_the_stock_is_convicted_and_holds_
     // the round ends stood in its way. The plane is still convicted: the
     // first traverse (#2901) and the rapid from the plane down into the
     // stock (move 1), and the post is held.
-    assert!(traverses_convicted(&tp, LOW).is_empty(), "{:?}", tp.warnings);
+    assert!(
+        traverses_convicted(&tp, LOW).is_empty(),
+        "{:?}",
+        tp.warnings
+    );
     assert!(first_traverse_refused(&tp), "{:?}", tp.warnings);
-    assert!(tp.warnings.contains(&Warning::RapidInStock { at: 1 }), "{:?}", tp.warnings);
+    assert!(
+        tp.warnings.contains(&Warning::RapidInStock { at: 1 }),
+        "{:?}",
+        tp.warnings
+    );
     post_is_held(&world, "slot", THROUGH);
 }
 
@@ -232,10 +295,24 @@ fn the_same_plane_over_stock_an_earlier_face_cut_down_holds_only_for_the_first_t
     // first traverse comes from an unknown X/Y, so it is read against
     // the start stock's top, not what the face left - the post is held.
     let (world, mut history) = after_face(PART_TOP);
-    add(&world, &mut history, "Op2Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
+    add(
+        &world,
+        &mut history,
+        "Op2Contour",
+        SrcRef::Entity("part".into()),
+        contour(LOW, LOW),
+    );
     let tp = cache(&world, "Op2Contour");
-    assert_eq!(tp.warnings, vec![FIRST_LOW], "only the first traverse is convicted");
-    assert!(traverses_convicted(&tp, LOW).is_empty(), "{:?}", tp.warnings);
+    assert_eq!(
+        tp.warnings,
+        vec![FIRST_LOW],
+        "only the first traverse is convicted"
+    );
+    assert!(
+        traverses_convicted(&tp, LOW).is_empty(),
+        "{:?}",
+        tp.warnings
+    );
     assert!(clearance_note(&tp).is_none(), "{:?}", tp.path.notes);
     post_is_held(&world, "faced", FIRST);
 }
@@ -246,24 +323,47 @@ fn the_traverse_law_reads_a_sure_grid_that_never_stands_under_the_centre_grid() 
     // over the centre grid (it may keep stock, never remove more), and the
     // face it reads still cut its whole cells to the part's top.
     let (world, mut history) = after_face(PART_TOP);
-    add(&world, &mut history, "Op2Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
-    let plan = camcraft_app::rest::prior_plan(&world, "Op2Contour", None, 3.0).expect("plan").expect("the face is ahead");
-    let (centre, sure) = (plan.simulate().expect("centre grid"), plan.simulate_sure().expect("sure grid"));
-    assert_eq!((centre.nx, centre.ny, centre.cell), (sure.nx, sure.ny, sure.cell));
+    add(
+        &world,
+        &mut history,
+        "Op2Contour",
+        SrcRef::Entity("part".into()),
+        contour(LOW, LOW),
+    );
+    let plan = camcraft_app::rest::prior_plan(&world, "Op2Contour", None, 3.0)
+        .expect("plan")
+        .expect("the face is ahead");
+    let (centre, sure) = (
+        plan.simulate().expect("centre grid"),
+        plan.simulate_sure().expect("sure grid"),
+    );
+    assert_eq!(
+        (centre.nx, centre.ny, centre.cell),
+        (sure.nx, sure.ny, sure.cell)
+    );
     let mut faced = 0;
     for k in 0..centre.nx * centre.ny {
         let (c, s) = (centre.top_at(k), sure.top_at(k));
         assert!(s >= c - 1e-9, "column {k}: sure {s} under centre {c}");
         faced += usize::from(s <= PART_TOP + 1e-6);
     }
-    assert!(faced * 2 > centre.nx * centre.ny, "the face cut most whole cells: {faced}");
+    assert!(
+        faced * 2 > centre.nx * centre.ny,
+        "the face cut most whole cells: {faced}"
+    );
 }
 
 #[test]
 fn a_face_that_stops_above_the_plane_does_not_excuse_it() {
     // Faced to Z 9 only: the plane Z 8 is still 1 mm inside the stock.
     let (world, mut history) = after_face(9.0);
-    add(&world, &mut history, "Op2Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
+    add(
+        &world,
+        &mut history,
+        "Op2Contour",
+        SrcRef::Entity("part".into()),
+        contour(LOW, LOW),
+    );
     let tp = cache(&world, "Op2Contour");
     assert!(first_traverse_refused(&tp), "{:?}", tp.warnings);
     post_is_held(&world, "shallow-face", FIRST);
@@ -275,9 +375,19 @@ fn a_plane_at_the_stock_top_is_not_inside_the_stock() {
     // column. (Top Z 5 under the stock is #104's note and the dive
     // law's, not this one's: retract at the plane too, plunges fed.)
     let (world, mut history) = bench();
-    add(&world, &mut history, "Op1Contour", SrcRef::Entity("part".into()), contour(STOCK_TOP, STOCK_TOP));
+    add(
+        &world,
+        &mut history,
+        "Op1Contour",
+        SrcRef::Entity("part".into()),
+        contour(STOCK_TOP, STOCK_TOP),
+    );
     let tp = cache(&world, "Op1Contour");
-    assert!(traverses_convicted(&tp, STOCK_TOP).is_empty(), "{:?}", tp.warnings);
+    assert!(
+        traverses_convicted(&tp, STOCK_TOP).is_empty(),
+        "{:?}",
+        tp.warnings
+    );
     assert!(clearance_note(&tp).is_none(), "{:?}", tp.path.notes);
 }
 
@@ -291,9 +401,17 @@ fn a_clearance_plane_inside_raw_stock_is_named_when_the_operation_is_made() {
     // Nothing ahead in the program: the stock is the raw block, and the
     // plane Z 8 is 2 mm inside it - said before any path exists.
     let (world, mut history) = bench();
-    for (src, params) in [(SrcRef::Entity("part".into()), contour(LOW, LOW)), (SrcRef::Stock, slot(LOW))] {
+    for (src, params) in [
+        (SrcRef::Entity("part".into()), contour(LOW, LOW)),
+        (SrcRef::Stock, slot(LOW)),
+    ] {
         let why = word(&world, src, &params).expect("named at creation");
-        for text in ["Clearance Z 8.000 mm is inside the stock", "its top is Z 10.000 mm", "the post is held", "raise Clearance to the stock top or above"] {
+        for text in [
+            "Clearance Z 8.000 mm is inside the stock",
+            "its top is Z 10.000 mm",
+            "the post is held",
+            "raise Clearance to the stock top or above",
+        ] {
             assert!(why.contains(text), "{why}");
         }
         // #2901: a face ahead does not lift the first traverse over the
@@ -302,16 +420,36 @@ fn a_clearance_plane_inside_raw_stock_is_named_when_the_operation_is_made() {
     }
     // At the stock top the plane is not inside it; a Retract under the
     // stock top is the rapid law's to judge, not the door's.
-    assert_eq!(word(&world, SrcRef::Entity("part".into()), &contour(STOCK_TOP, LOW)), None);
+    assert_eq!(
+        word(
+            &world,
+            SrcRef::Entity("part".into()),
+            &contour(STOCK_TOP, LOW)
+        ),
+        None
+    );
     // A word, not a refusal: the operation is made, and the law holds
     // its post (move 0, the first traverse at the plane in the block).
-    add(&world, &mut history, "Op1Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
+    add(
+        &world,
+        &mut history,
+        "Op1Contour",
+        SrcRef::Entity("part".into()),
+        contour(LOW, LOW),
+    );
     assert!(first_traverse_refused(&cache(&world, "Op1Contour")));
     post_is_held(&world, "first-op", FIRST);
     // The same operation, edited: the word reads the program ahead of
     // it, which is nothing.
-    let op = model::operation_of(&world, &model::find_by_name(&world, "Op1Contour").expect("op")).expect("operation");
-    assert!(operation::clearance_in_stock_advice(&world, None, &op.src, &op.params, Some("Op1Contour")).is_some());
+    let op = model::operation_of(
+        &world,
+        &model::find_by_name(&world, "Op1Contour").expect("op"),
+    )
+    .expect("operation");
+    assert!(
+        operation::clearance_in_stock_advice(&world, None, &op.src, &op.params, Some("Op1Contour"))
+            .is_some()
+    );
 }
 
 #[test]
@@ -319,25 +457,66 @@ fn the_word_stands_down_where_only_the_law_can_know() {
     // An operation ahead may have cut the stock: no word (the law's
     // verdicts are the tests above).
     let (world, _history) = after_face(PART_TOP);
-    assert_eq!(word(&world, SrcRef::Entity("part".into()), &contour(LOW, LOW)), None);
+    assert_eq!(
+        word(&world, SrcRef::Entity("part".into()), &contour(LOW, LOW)),
+        None
+    );
     // A tilted plane's heights run along the tool, not world Z.
     let (world, mut history) = bench();
     let mut tilted = contour(LOW, LOW);
     if let OpParams::Contour { tilt, .. } = &mut tilted {
-        *tilt = Some(operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+        *tilt = Some(operation::Tilt {
+            basis_version: 1,
+            a_deg: 0.0,
+            b_deg: 10.0,
+            origin: [0.0; 3],
+        });
     }
     assert_eq!(word(&world, SrcRef::Entity("part".into()), &tilted), None);
     // A stepped stock has no single top: Z 10 over x < 0, Z 5 beside it.
     // No word; the first-traverse law reads the tall half's top (the
     // full start stock, #2901) and holds the post.
-    let mut raw = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(0.0, 20.0, STOCK_TOP)).facets.to_vec();
-    raw.extend(cube(Point3::new(0.0, -20.0, 0.0), Point3::new(20.0, 20.0, PART_TOP)).facets.iter().copied());
-    history.execute(&world, ImportModel::from_mesh("raw-stock", Mesh::from_facets(raw)));
-    let stepped = StockShape::FromModel { source: "raw-stock".into() };
-    history.execute(&world, SetStock::new(&world, stepped, Default::default()).expect("stepped stock"));
-    history.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
-    assert_eq!(word(&world, SrcRef::Entity("part".into()), &contour(LOW, LOW)), None);
-    add(&world, &mut history, "Op1Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
+    let mut raw = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(0.0, 20.0, STOCK_TOP),
+    )
+    .facets
+    .to_vec();
+    raw.extend(
+        cube(
+            Point3::new(0.0, -20.0, 0.0),
+            Point3::new(20.0, 20.0, PART_TOP),
+        )
+        .facets
+        .iter()
+        .copied(),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("raw-stock", Mesh::from_facets(raw)),
+    );
+    let stepped = StockShape::FromModel {
+        source: "raw-stock".into(),
+    };
+    history.execute(
+        &world,
+        SetStock::new(&world, stepped, Default::default()).expect("stepped stock"),
+    );
+    history.execute(
+        &world,
+        SetStockSourceOnly::new(&world, true).expect("raw stock only"),
+    );
+    assert_eq!(
+        word(&world, SrcRef::Entity("part".into()), &contour(LOW, LOW)),
+        None
+    );
+    add(
+        &world,
+        &mut history,
+        "Op1Contour",
+        SrcRef::Entity("part".into()),
+        contour(LOW, LOW),
+    );
     let tp = cache(&world, "Op1Contour");
     assert!(first_traverse_refused(&tp), "{:?}", tp.warnings);
     post_is_held(&world, "stepped", FIRST);
@@ -356,16 +535,31 @@ fn the_mcp_create_and_edit_tools_answer_with_the_word() {
         reply["result"]["structuredContent"].clone()
     };
     call("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    call("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }));
+    call(
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }),
+    );
     // The seed's plane stands over the stock: no word.
-    let made = call("add_operation", json!({ "kind": "Face", "tool": "EM-0600-4FL", "name": "Face1" }));
+    let made = call(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0600-4FL", "name": "Face1" }),
+    );
     assert!(made.get("warning").is_none(), "{made}");
     // Lowered into the raw block: the answer says so.
-    let low = call("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": 8.0, "cut_z": 7.0 } }));
+    let low = call(
+        "edit_operation",
+        json!({ "name": "Face1", "params": { "clearance_z": 8.0, "cut_z": 7.0 } }),
+    );
     let w = low["warning"].as_str().expect("the word rides the answer");
-    assert!(w.contains("Clearance Z 8.000 mm is inside the stock"), "{w}");
+    assert!(
+        w.contains("Clearance Z 8.000 mm is inside the stock"),
+        "{w}"
+    );
     // A second operation has the first ahead of it: no word at creation.
-    let next = call("add_operation", json!({ "kind": "Face", "tool": "EM-0600-4FL", "name": "Face2", "params": { "clearance_z": 8.0, "cut_z": 7.0 } }));
+    let next = call(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0600-4FL", "name": "Face2", "params": { "clearance_z": 8.0, "cut_z": 7.0 } }),
+    );
     assert!(next.get("warning").is_none(), "{next}");
 }
 
@@ -395,6 +589,9 @@ fn a_probe_clearance_inside_raw_stock_is_named_when_it_is_made() {
     };
     let (world, _history) = bench();
     let why = word(&world, SrcRef::Stock, &probe(LOW)).expect("named for the probe");
-    assert!(why.contains("Clearance Z 8.000 mm is inside the stock"), "{why}");
+    assert!(
+        why.contains("Clearance Z 8.000 mm is inside the stock"),
+        "{why}"
+    );
     assert_eq!(word(&world, SrcRef::Stock, &probe(STOCK_TOP)), None);
 }

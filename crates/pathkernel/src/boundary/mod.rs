@@ -25,7 +25,8 @@ pub const FIELD_TOO_SMALL: &str = "the boundary field is not larger than the fla
 /// Strategy result: R(phi) jumps by more than the step between two neighbour rays.
 pub const FIELD_JUMP: &str = "the boundary field jumps by more than the step between two neighbour rays: a spiral cannot follow it";
 /// Strategy result: the area outside the spiral disc set and outside the convex corner places is above the limit.
-pub const SPIRAL_NOT_STAR: &str = "the clearing region seen from the entry point leaves an area that the spiral does not cover";
+pub const SPIRAL_NOT_STAR: &str =
+    "the clearing region seen from the entry point leaves an area that the spiral does not cover";
 /// Refusal reason: an input of the stage that is not valid.
 pub const BAD_FIELD_INPUT: &str = "the boundary field needs a positive step and tolerance, a corner round of 0 or more, a positive cap if any and a ray count in range";
 /// Refusal reason: a region that is not a planar area.
@@ -33,7 +34,8 @@ pub const FIELD_NOT_PLANAR: &str = "the boundary field needs a planar clearing r
 /// Refusal reason: the geometry of the field failed (an offset or a boolean).
 pub const FIELD_GEOMETRY: &str = "the geometry of the boundary field failed";
 /// Refusal reason: the clearing region has more edges than the stage takes.
-pub const FIELD_TOO_LARGE: &str = "the clearing region has more edges than the boundary field takes";
+pub const FIELD_TOO_LARGE: &str =
+    "the clearing region has more edges than the boundary field takes";
 
 /// The area limit (mm2) of [`SPIRAL_NOT_STAR`] (design 2.4, the K0 completeness guard).
 pub const STAR_AREA_LIMIT: f64 = 0.1;
@@ -59,13 +61,26 @@ impl FieldInput {
     /// positive finite number, a corner round below 0 or not finite, a cap
     /// that is not positive and finite, or a ray count outside
     /// [`MIN_RAYS`]..=[`MAX_RAYS`].
-    pub fn new(cap: Option<f64>, corner_round: f64, rays: usize, step: f64, tol: f64) -> Result<Self, Refusal> {
+    pub fn new(
+        cap: Option<f64>,
+        corner_round: f64,
+        rays: usize,
+        step: f64,
+        tol: f64,
+    ) -> Result<Self, Refusal> {
         let cap_ok = cap.is_none_or(|c| c.is_finite() && c > 0.0);
-        let ok = finite(&[corner_round, step, tol]) && corner_round >= 0.0 && step > 0.0 && tol > 0.0;
+        let ok =
+            finite(&[corner_round, step, tol]) && corner_round >= 0.0 && step > 0.0 && tol > 0.0;
         if !cap_ok || !ok || !(MIN_RAYS..=MAX_RAYS).contains(&rays) {
             return Err(Refusal::new(Stage::Boundary, BAD_FIELD_INPUT));
         }
-        Ok(Self { cap, corner_round, rays, step, tol })
+        Ok(Self {
+            cap,
+            corner_round,
+            rays,
+            step,
+            tol,
+        })
     }
 }
 
@@ -184,21 +199,48 @@ impl BoundaryField {
 }
 
 /// The boundary field stage (1a): pure in its inputs.
-pub fn boundary_field(r: &KernelRegion, seed: &Seed, input: &FieldInput) -> Result<Verdict<BoundaryField>, Refusal> {
-    let p = r.planar().ok_or_else(|| Refusal::new(Stage::Boundary, FIELD_NOT_PLANAR))?;
+pub fn boundary_field(
+    r: &KernelRegion,
+    seed: &Seed,
+    input: &FieldInput,
+) -> Result<Verdict<BoundaryField>, Refusal> {
+    let p = r
+        .planar()
+        .ok_or_else(|| Refusal::new(Stage::Boundary, FIELD_NOT_PLANAR))?;
     let (at, r0) = (seed.at(), seed.helix_radius());
     let piece = corners::piece_of(p.center(), at)?.ok_or_else(|| outside(at))?;
     let open = corners::opened(&piece, input.corner_round, at)?.ok_or_else(|| outside(at))?;
-    let (places, cut) = corners::places(&piece, &open, input.corner_round, input.tol, p.tool().radius())?;
-    let walls = rays::Walls { piece: &piece, open: &open, places: &places, cut: &cut };
+    let (places, cut) = corners::places(
+        &piece,
+        &open,
+        input.corner_round,
+        input.tol,
+        p.tool().radius(),
+    )?;
+    let walls = rays::Walls {
+        piece: &piece,
+        open: &open,
+        places: &places,
+        cut: &cut,
+    };
     let rays = rays::cast(&walls, at, input)?;
     if let Some(ray) = rays.iter().find(|ray| ray.r <= r0) {
         let hit = Point2::new(at.x + ray.r * ray.phi.cos(), at.y + ray.r * ray.phi.sin());
-        return Err(Refusal::new(Stage::Boundary, FIELD_TOO_SMALL).at(hit).fix("pick an entry point farther from the walls, or type a smaller helix diameter"));
+        return Err(Refusal::new(Stage::Boundary, FIELD_TOO_SMALL)
+            .at(hit)
+            .fix("pick an entry point farther from the walls, or type a smaller helix diameter"));
     }
     let jump = first_jump(&rays, input.step);
     let gaps = corners::uncovered(&piece, &rays, at, &places, input.tol)?;
-    Ok(Verdict::done(BoundaryField { at, r0, rays, open, places, gaps, jump }))
+    Ok(Verdict::done(BoundaryField {
+        at,
+        r0,
+        rays,
+        open,
+        places,
+        gaps,
+        jump,
+    }))
 }
 
 fn outside(at: Point2) -> Refusal {
@@ -211,17 +253,27 @@ fn outside(at: Point2) -> Refusal {
 /// tool radius. No seed and no rays: a place belongs to the region and its
 /// rounding alone. A `corner_round` of 0 gives no places, as a sharp vertex
 /// is no place ([`corners::places`], design 5.3).
-pub fn corner_places(r: &KernelRegion, corner_round: f64, tol: f64) -> Result<Vec<CornerPlace>, Refusal> {
+pub fn corner_places(
+    r: &KernelRegion,
+    corner_round: f64,
+    tol: f64,
+) -> Result<Vec<CornerPlace>, Refusal> {
     if !(finite(&[corner_round, tol]) && corner_round >= 0.0 && tol > 0.0) {
         return Err(Refusal::new(Stage::Boundary, BAD_FIELD_INPUT));
     }
-    let p = r.planar().ok_or_else(|| Refusal::new(Stage::Boundary, FIELD_NOT_PLANAR))?;
+    let p = r
+        .planar()
+        .ok_or_else(|| Refusal::new(Stage::Boundary, FIELD_NOT_PLANAR))?;
     let mut out = Vec::new();
     for piece in corners::pieces(p.center())? {
         let open = if corner_round == 0.0 {
             piece.clone()
         } else {
-            piece.offset(-corner_round).map_err(corners::geo)?.offset(corner_round).map_err(corners::geo)?
+            piece
+                .offset(-corner_round)
+                .map_err(corners::geo)?
+                .offset(corner_round)
+                .map_err(corners::geo)?
         };
         let (places, _) = corners::places(&piece, &open, corner_round, tol, p.tool().radius())?;
         out.extend(places);

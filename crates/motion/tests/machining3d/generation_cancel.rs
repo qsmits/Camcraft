@@ -10,27 +10,40 @@
 //!
 //! Gate map: covers camcraft_motion::cancel, camcraft_motion::finishing3d, camcraft_motion::machining3d.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use camcraft_motion::cancel::{inner_points_reached, points_reached, Scope};
+use camcraft_motion::cancel::{Scope, inner_points_reached, points_reached};
 use camcraft_motion::cl::Toolpath;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::finishing3d::{
-    contour, corner, deburr, flat, flow, geodesic, morph, morphed_spiral, parallel, pencil,
-    project, radial, spiral, swarf, swarf_multi, waterline, DeburrBreak, DeburrParams,
-    Finish3DParams, FinishPattern, GapLink, UnreachableEdges,
+    DeburrBreak, DeburrParams, Finish3DParams, FinishPattern, GapLink, UnreachableEdges, contour,
+    corner, deburr, flat, flow, geodesic, morph, morphed_spiral, parallel, pencil, project, radial,
+    spiral, swarf, swarf_multi, waterline,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::{GenError, PocketStrategy};
-use camcraft_motion::machining3d::{pocket3d, Pocket3DParams};
-use camcraft_motion::multiaxis::{contour5d, AxisControl};
+use camcraft_motion::machining3d::{Pocket3DParams, pocket3d};
+use camcraft_motion::multiaxis::{AxisControl, contour5d};
 
 /// A solid axis-aligned box as six quads, outward CCW.
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let v = |i: usize| {
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
     let mut t = Vec::with_capacity(12);
-    for (a, b, c, d) in [(4, 5, 7, 6), (0, 2, 3, 1), (0, 1, 5, 4), (2, 6, 7, 3), (1, 3, 7, 5), (2, 0, 4, 6)] {
+    for (a, b, c, d) in [
+        (4, 5, 7, 6),
+        (0, 2, 3, 1),
+        (0, 1, 5, 4),
+        (2, 6, 7, 3),
+        (1, 3, 7, 5),
+        (2, 0, 4, 6),
+    ] {
         t.push(Triangle::new(v(a), v(b), v(c)));
         t.push(Triangle::new(v(a), v(c), v(d)));
     }
@@ -91,7 +104,10 @@ fn flag(set: bool) -> Arc<AtomicBool> {
 #[test]
 fn a_cancelled_waterline_stops_with_no_path() {
     let part = box_facets([-10.0, -10.0, 0.0], [10.0, 10.0, 10.0]);
-    assert!(waterline(&part, &finish()).is_ok(), "the fixture cuts without a scope");
+    assert!(
+        waterline(&part, &finish()).is_ok(),
+        "the fixture cuts without a scope"
+    );
     let _scope = Scope::install(flag(true));
     assert_eq!(waterline(&part, &finish()), Err(GenError::Cancelled));
 }
@@ -102,10 +118,16 @@ fn a_cancelled_3d_pocket_stops_with_no_path() {
     let region = camcraft_motion::geometry::slice::project(&slab, 64).expect("footprint");
     {
         let _clear = Scope::install(flag(false));
-        assert!(pocket3d(&slab, &region, &pocket()).is_ok(), "a clear flag cuts as before");
+        assert!(
+            pocket3d(&slab, &region, &pocket()).is_ok(),
+            "a clear flag cuts as before"
+        );
     }
     let _scope = Scope::install(flag(true));
-    assert_eq!(pocket3d(&slab, &region, &pocket()), Err(GenError::Cancelled));
+    assert_eq!(
+        pocket3d(&slab, &region, &pocket()),
+        Err(GenError::Cancelled)
+    );
 }
 
 // The finishing generators below (#3035, second part). The raster tests
@@ -118,21 +140,49 @@ fn block() -> Vec<Triangle> {
 
 /// The raster family on the block's top face, with no ring pass.
 fn raster(pattern: FinishPattern) -> Finish3DParams {
-    Finish3DParams { pattern, waterlines: false, top_z: 10.0, bottom_z: 0.0, ..finish() }
+    Finish3DParams {
+        pattern,
+        waterlines: false,
+        top_z: 10.0,
+        bottom_z: 0.0,
+        ..finish()
+    }
 }
 
 /// A floor (z = 0) and a wall (y = 0) that meet in a 90 degree concave
 /// corner along x.
 fn crease() -> Vec<Triangle> {
     let p = Point3::new;
-    let quad = |q: [Point3; 4]| [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
-    let mut f = quad([p(0.0, 0.0, 0.0), p(40.0, 0.0, 0.0), p(40.0, 20.0, 0.0), p(0.0, 20.0, 0.0)]).to_vec();
-    f.extend(quad([p(0.0, 0.0, 0.0), p(0.0, 0.0, 20.0), p(40.0, 0.0, 20.0), p(40.0, 0.0, 0.0)]));
+    let quad = |q: [Point3; 4]| {
+        [
+            Triangle::new(q[0], q[1], q[2]),
+            Triangle::new(q[0], q[2], q[3]),
+        ]
+    };
+    let mut f = quad([
+        p(0.0, 0.0, 0.0),
+        p(40.0, 0.0, 0.0),
+        p(40.0, 20.0, 0.0),
+        p(0.0, 20.0, 0.0),
+    ])
+    .to_vec();
+    f.extend(quad([
+        p(0.0, 0.0, 0.0),
+        p(0.0, 0.0, 20.0),
+        p(40.0, 0.0, 20.0),
+        p(40.0, 0.0, 0.0),
+    ]));
     f
 }
 
 fn corner_params(pattern: FinishPattern) -> Finish3DParams {
-    Finish3DParams { pattern, tool_diameter: 10.0, top_z: 20.0, bottom_z: 0.0, ..finish() }
+    Finish3DParams {
+        pattern,
+        tool_diameter: 10.0,
+        top_z: 20.0,
+        bottom_z: 0.0,
+        ..finish()
+    }
 }
 
 /// The cancel points that `run` reaches on this thread.
@@ -145,7 +195,11 @@ fn points(run: impl FnOnce()) -> u64 {
 /// `run` cuts without a scope and with a clear flag, and stops with
 /// `Cancelled` when the flag is set.
 fn stops_only_when_cancelled(label: &str, run: impl Fn() -> Result<Toolpath, GenError>) {
-    assert!(run().is_ok(), "{label}: the fixture cuts without a scope: {:?}", run());
+    assert!(
+        run().is_ok(),
+        "{label}: the fixture cuts without a scope: {:?}",
+        run()
+    );
     {
         let _clear = Scope::install(flag(false));
         assert!(run().is_ok(), "{label}: a clear flag cuts as before");
@@ -156,30 +210,47 @@ fn stops_only_when_cancelled(label: &str, run: impl Fn() -> Result<Toolpath, Gen
 
 #[test]
 fn a_cancelled_parallel_stops_with_no_path() {
-    stops_only_when_cancelled("parallel", || parallel(&block(), &raster(FinishPattern::Parallel)));
+    stops_only_when_cancelled("parallel", || {
+        parallel(&block(), &raster(FinishPattern::Parallel))
+    });
 }
 
 #[test]
 fn a_cancelled_scallop_stops_with_no_path() {
-    stops_only_when_cancelled("scallop", || parallel(&block(), &raster(FinishPattern::Scallop)));
-    stops_only_when_cancelled("parallel_multi", || parallel(&block(), &raster(FinishPattern::ParallelMulti)));
+    stops_only_when_cancelled("scallop", || {
+        parallel(&block(), &raster(FinishPattern::Scallop))
+    });
+    stops_only_when_cancelled("parallel_multi", || {
+        parallel(&block(), &raster(FinishPattern::ParallelMulti))
+    });
 }
 
 #[test]
 fn a_cancelled_swarf_stops_with_no_path() {
-    stops_only_when_cancelled("swarf", || swarf(&block(), &raster(FinishPattern::Parallel), 1.0, 0.0));
-    stops_only_when_cancelled("swarf_multi", || swarf_multi(&block(), &raster(FinishPattern::Parallel), 1.0, 0.0, 2));
+    stops_only_when_cancelled("swarf", || {
+        swarf(&block(), &raster(FinishPattern::Parallel), 1.0, 0.0)
+    });
+    stops_only_when_cancelled("swarf_multi", || {
+        swarf_multi(&block(), &raster(FinishPattern::Parallel), 1.0, 0.0, 2)
+    });
 }
 
 #[test]
 fn a_cancelled_pencil_stops_with_no_path() {
-    stops_only_when_cancelled("pencil", || pencil(&crease(), &corner_params(FinishPattern::Pencil)));
-    stops_only_when_cancelled("corner", || corner(&crease(), &corner_params(FinishPattern::Corner)));
+    stops_only_when_cancelled("pencil", || {
+        pencil(&crease(), &corner_params(FinishPattern::Pencil))
+    });
+    stops_only_when_cancelled("corner", || {
+        corner(&crease(), &corner_params(FinishPattern::Corner))
+    });
 }
 
 #[test]
 fn a_cancelled_morph_stops_with_no_path() {
-    let p = Finish3DParams { pattern: FinishPattern::Morph, ..finish() };
+    let p = Finish3DParams {
+        pattern: FinishPattern::Morph,
+        ..finish()
+    };
     stops_only_when_cancelled("morph", || morph(&block(), &p));
     // The rings run first and have a cancel point of their own, so a set
     // flag does not show the loft's point. The count does: the loft loop
@@ -187,7 +258,11 @@ fn a_cancelled_morph_stops_with_no_path() {
     let rings = points(|| assert!(waterline(&block(), &p).is_ok()));
     let lofted = points(|| assert!(morph(&block(), &p).is_ok()));
     assert!(rings > 0, "the ring ladder has levels");
-    assert_eq!(lofted, 2 * rings, "the loft loop has a cancel point at each level");
+    assert_eq!(
+        lofted,
+        2 * rings,
+        "the loft loop has a cancel point at each level"
+    );
 }
 
 #[test]
@@ -195,7 +270,11 @@ fn the_pencil_has_a_cancel_point_at_each_edge_and_each_run() {
     // The crease has nine edges (each quad has four sides and a diagonal,
     // and the two quads share one side) and one corner run.
     let n = points(|| assert!(corner(&crease(), &corner_params(FinishPattern::Corner)).is_ok()));
-    assert_eq!(n, 9 + 1, "one cancel point for each edge and one for each run");
+    assert_eq!(
+        n,
+        9 + 1,
+        "one cancel point for each edge and one for each run"
+    );
 }
 
 #[test]
@@ -205,7 +284,9 @@ fn a_cancelled_flow_polar_shadow_flat_geodesic_deburr_and_contour5d_stop_with_no
     stops_only_when_cancelled("flow", || flow(&f, &raster(FinishPattern::Parallel), &dir));
     stops_only_when_cancelled("radial", || radial(&f, &raster(FinishPattern::Radial)));
     stops_only_when_cancelled("spiral", || spiral(&f, &raster(FinishPattern::Spiral)));
-    stops_only_when_cancelled("morphed_spiral", || morphed_spiral(&f, &raster(FinishPattern::MorphSpiral)));
+    stops_only_when_cancelled("morphed_spiral", || {
+        morphed_spiral(&f, &raster(FinishPattern::MorphSpiral))
+    });
     stops_only_when_cancelled("contour", || contour(&f, &raster(FinishPattern::Contour)));
     stops_only_when_cancelled("project", || project(&f, &raster(FinishPattern::Project)));
     stops_only_when_cancelled("flat", || flat(&f, &raster(FinishPattern::Flat)));
@@ -271,7 +352,10 @@ fn a_single_adaptive_level_has_inner_cancel_points() {
     let n0 = inner_points_reached();
     assert!(pocket3d(&slab, &region, &p).is_ok());
     let inner = inner_points_reached().wrapping_sub(n0);
-    assert!(inner > 1, "expected inner adaptive cancel points inside the single level, got {inner}");
+    assert!(
+        inner > 1,
+        "expected inner adaptive cancel points inside the single level, got {inner}"
+    );
 }
 
 #[test]
@@ -283,7 +367,11 @@ fn a_mould_core_waterline_and_dexel_above_emit_clean_non_empty_output() {
     let pt = |k: usize, j: usize| -> Point3 {
         let ph = (std::f64::consts::FRAC_PI_2) * k as f64 / n_lat as f64;
         let th = std::f64::consts::TAU * j as f64 / n_lon as f64;
-        Point3::new(rx * ph.sin() * th.cos(), ry * ph.sin() * th.sin(), 10.0 + rz * ph.cos())
+        Point3::new(
+            rx * ph.sin() * th.cos(),
+            ry * ph.sin() * th.sin(),
+            10.0 + rz * ph.cos(),
+        )
     };
     let apex = Point3::new(0.0, 0.0, 10.0 + rz);
     for j in 0..n_lon {
@@ -309,7 +397,8 @@ fn a_mould_core_waterline_and_dexel_above_emit_clean_non_empty_output() {
     assert!(!path.moves.is_empty());
 
     // Dexel::above across a cut strip grid must keep exact uncovered cell area.
-    let mut dex = camcraft_motion::stock_sim::Dexel::block(-40.0, -30.0, 40.0, 30.0, 30.0, 0.25).expect("dexel");
+    let mut dex = camcraft_motion::stock_sim::Dexel::block(-40.0, -30.0, 40.0, 30.0, 30.0, 0.25)
+        .expect("dexel");
     let m = camcraft_motion::cl::Move {
         kind: camcraft_motion::cl::MoveKind::Feed,
         from: Point3::new(-35.0, -25.0, 15.0),

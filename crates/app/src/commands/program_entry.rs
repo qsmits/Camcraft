@@ -10,7 +10,9 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::operation::AfterOperation;
-use crate::program_entry::{declared_setup, effective_setup, entry_of, is_sequenced, key_prefix, sequence};
+use crate::program_entry::{
+    declared_setup, effective_setup, entry_of, is_sequenced, key_prefix, sequence,
+};
 use crate::schema::{OperationMeta, ProgramEntry};
 use crate::setup;
 
@@ -20,7 +22,11 @@ type Moved = Vec<(String, OperationMeta, OperationMeta)>;
 fn set_metas(world: &World, rows: &Moved, forward: bool) {
     for (name, before, next) in rows {
         if let Some(entity) = model::find_by_name(world, name) {
-            entity.entity_view(world).set(if forward { next.clone() } else { before.clone() });
+            entity.entity_view(world).set(if forward {
+                next.clone()
+            } else {
+                before.clone()
+            });
         }
     }
 }
@@ -37,9 +43,15 @@ pub struct AddProgramEntry {
 }
 
 impl AddProgramEntry {
-    pub fn new(world: &World, action: AfterOperation, after: Option<&str>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        action: AfterOperation,
+        after: Option<&str>,
+    ) -> Result<Self, CommandError> {
         if action == AfterOperation::None {
-            return Err(CommandError::Invalid("an entry must stop or go home - Continue is no entry".into()));
+            return Err(CommandError::Invalid(
+                "an entry must stop or go home - Continue is no entry".into(),
+            ));
         }
         let (setup, effective) = match after {
             Some(key) => {
@@ -92,7 +104,11 @@ impl AddProgramEntry {
         }
         Ok(Self {
             name,
-            entry: ProgramEntry { action, setup, suppressed: false },
+            entry: ProgramEntry {
+                action,
+                setup,
+                suppressed: false,
+            },
             meta,
             moved,
         })
@@ -132,27 +148,47 @@ pub struct EditProgramEntry {
 }
 
 impl EditProgramEntry {
-    fn edit(world: &World, key: &str, change: impl FnOnce(&mut ProgramEntry)) -> Result<Self, CommandError> {
+    fn edit(
+        world: &World,
+        key: &str,
+        change: impl FnOnce(&mut ProgramEntry),
+    ) -> Result<Self, CommandError> {
         let before = model::find_by_name(world, key)
             .and_then(|e| entry_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
         let mut after = before.clone();
         change(&mut after);
         if after == before {
-            return Err(CommandError::Invalid(format!("'{key}' already reads that way")));
+            return Err(CommandError::Invalid(format!(
+                "'{key}' already reads that way"
+            )));
         }
-        Ok(Self { name: key.to_owned(), before, after })
+        Ok(Self {
+            name: key.to_owned(),
+            before,
+            after,
+        })
     }
 
     /// Leave the entry out of the posted program, or put it back.
-    pub fn with_suppressed(world: &World, key: &str, suppressed: bool) -> Result<Self, CommandError> {
+    pub fn with_suppressed(
+        world: &World,
+        key: &str,
+        suppressed: bool,
+    ) -> Result<Self, CommandError> {
         Self::edit(world, key, |e| e.suppressed = suppressed)
     }
 
     /// What the machine does at the entry (never `Continue`).
-    pub fn with_action(world: &World, key: &str, action: AfterOperation) -> Result<Self, CommandError> {
+    pub fn with_action(
+        world: &World,
+        key: &str,
+        action: AfterOperation,
+    ) -> Result<Self, CommandError> {
         if action == AfterOperation::None {
-            return Err(CommandError::Invalid("an entry must stop or go home - Continue is no entry".into()));
+            return Err(CommandError::Invalid(
+                "an entry must stop or go home - Continue is no entry".into(),
+            ));
         }
         Self::edit(world, key, |e| e.action = action)
     }

@@ -62,7 +62,10 @@ fn small() -> CircularParams {
 fn plan(p: &CircularParams) -> Result<Toolpath, String> {
     let h = p.radius + 5.0;
     let q = |x: f64, y: f64| Point2::new(p.center.x + x, p.center.y + y);
-    let block = Region::new(vec![Loop::new(vec![q(-h, -h), q(h, -h), q(h, h), q(-h, h)]).unwrap()]).unwrap();
+    let block = Region::new(vec![
+        Loop::new(vec![q(-h, -h), q(h, -h), q(h, h), q(-h, h)]).unwrap(),
+    ])
+    .unwrap();
     circular(&block, p).map_err(|e| format!("{e:?}"))
 }
 
@@ -74,21 +77,30 @@ fn deepest(t: &Toolpath, p: &CircularParams, cell: f64) -> f64 {
     let n = (2.0 * half / cell) as usize;
     let mut top = vec![p.top_z; n * n];
     let mut worst = 0.0_f64;
-    let span = |x: f64| (((x - r + half) / cell).floor().max(0.0) as usize)..(((x + r + half) / cell).ceil().max(0.0) as usize).min(n);
+    let span = |x: f64| {
+        (((x - r + half) / cell).floor().max(0.0) as usize)
+            ..(((x + r + half) / cell).ceil().max(0.0) as usize).min(n)
+    };
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         for (a, b) in m.segments3(0.001) {
             let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
-                let (px, py) = (a.x + u * (b.x - a.x) - p.center.x, a.y + u * (b.y - a.y) - p.center.y);
+                let (px, py) = (
+                    a.x + u * (b.x - a.x) - p.center.x,
+                    a.y + u * (b.y - a.y) - p.center.y,
+                );
                 let pz = a.z + u * (b.z - a.z);
                 if pz >= p.top_z {
                     continue;
                 }
                 for j in span(py) {
                     for i in span(px) {
-                        let (cx, cy) = ((i as f64 + 0.5) * cell - half, (j as f64 + 0.5) * cell - half);
+                        let (cx, cy) = (
+                            (i as f64 + 0.5) * cell - half,
+                            (j as f64 + 0.5) * cell - half,
+                        );
                         let h = &mut top[j * n + i];
                         let away = (cx - px).hypot(cy - py);
                         if away <= r && pz < *h {
@@ -112,7 +124,11 @@ fn safe(label: &str, p: &CircularParams) -> bool {
         Ok(t) => {
             let d = deepest(&t, p, 0.25);
             assert!(d > 0.9 * p.stepdown, "{label}: the path cuts the block");
-            assert!(d <= p.stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.notes);
+            assert!(
+                d <= p.stepdown + 1e-3,
+                "{label}: {d:.3} mm deep; notes {:?}",
+                t.notes
+            );
             true
         }
         Err(why) => {
@@ -127,7 +143,10 @@ fn a_vault_helix_beside_the_helix_of_its_neighbor_cuts_one_stepdown() {
     for y in [0.0, 10.0 / 3.0] {
         for leave in [0.0, 0.3] {
             for (climb, cw) in [(true, false), (true, true), (false, false), (false, true)] {
-                safe(&format!("Y {y:.3}, leave {leave}, climb {climb}, clockwise {cw}"), &report(y, leave, climb, cw));
+                safe(
+                    &format!("Y {y:.3}, leave {leave}, climb {climb}, clockwise {cw}"),
+                    &report(y, leave, climb, cw),
+                );
             }
         }
     }
@@ -150,7 +169,9 @@ fn the_first_helix_of_a_vault_ring_starts_over_its_standing_core() {
                 p.links.helix_pitch = pitch;
                 p.links.approach.center_cutting = center_cutting;
                 p.links.approach.plunge_height = plunge_height;
-                let label = format!("{entry:?}, centre-cutting {center_cutting}, plunge height {plunge_height}, pitch {pitch}");
+                let label = format!(
+                    "{entry:?}, centre-cutting {center_cutting}, plunge height {plunge_height}, pitch {pitch}"
+                );
                 planned += usize::from(safe(&label, &p));
             }
         }
@@ -170,7 +191,10 @@ fn a_vault_helix_that_stays_down_does_not_cut_over_a_steep_turn() {
             p.links.level = Link::KeepDown;
             p.links.transition = transition;
             p.links.helix_pitch = 1.0;
-            planned += usize::from(safe(&format!("stay down, helix {helix}, then {transition:?}"), &p));
+            planned += usize::from(safe(
+                &format!("stay down, helix {helix}, then {transition:?}"),
+                &p,
+            ));
         }
     }
     assert!(planned > 0, "one of the jobs is planned");
@@ -195,7 +219,10 @@ fn all_safe(rows: &[(String, CircularParams)]) {
             }
         }
     }
-    assert!(deep.is_empty(), "deeper than one stepdown, or no cut: {deep:#?}");
+    assert!(
+        deep.is_empty(),
+        "deeper than one stepdown, or no cut: {deep:#?}"
+    );
     assert!(planned > 0, "one of the jobs is planned");
 }
 
@@ -214,7 +241,10 @@ fn a_vault_helix_under_a_low_retract_plane_cuts_one_stepdown() {
                     p.helix_radius = helix;
                     p.retract_z = Some(retract);
                     p.links.level = level;
-                    rows.push((format!("bottom {bottom}, helix {helix}, retract {retract}, {level:?}"), p));
+                    rows.push((
+                        format!("bottom {bottom}, helix {helix}, retract {retract}, {level:?}"),
+                        p,
+                    ));
                 }
             }
         }
@@ -236,7 +266,12 @@ fn a_vault_helix_with_a_flatter_pitch_than_the_one_above_cuts_one_stepdown() {
                     p.links.transition = Some(Entry3D::Helix);
                     p.links.helix_pitch = pitch;
                     p.links.approach.helix_pitch = entry_pitch;
-                    rows.push((format!("Y {y:.3}, helix {helix}, entry pitch {entry_pitch}, then pitch {pitch}"), p));
+                    rows.push((
+                        format!(
+                            "Y {y:.3}, helix {helix}, entry pitch {entry_pitch}, then pitch {pitch}"
+                        ),
+                        p,
+                    ));
                 }
             }
         }
@@ -279,7 +314,12 @@ fn a_helix_in_place_of_a_transition_over_a_standing_core_cuts_one_stepdown() {
 fn an_auto_vault_cuts_one_stepdown() {
     let mut rows = Vec::new();
     for entry in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Arc, Entry3D::Helix] {
-        for transition in [None, Some(Entry3D::Plunge), Some(Entry3D::Arc), Some(Entry3D::Helix)] {
+        for transition in [
+            None,
+            Some(Entry3D::Plunge),
+            Some(Entry3D::Arc),
+            Some(Entry3D::Helix),
+        ] {
             for helix in [1.0, 2.0] {
                 for level in [Link::Clearance, Link::KeepDown] {
                     for center_cutting in [true, false] {
@@ -311,7 +351,10 @@ fn a_crossing_helix_in_place_of_an_arc_is_not_flown_from_the_floor() {
         p.stepover = stepover;
         p.links.approach.center_cutting = false;
         p.links.approach.plunge_height = 2.0;
-        assert!(safe(&format!("stepover {stepover}"), &p), "stepover {stepover}: planned");
+        assert!(
+            safe(&format!("stepover {stepover}"), &p),
+            "stepover {stepover}: planned"
+        );
     }
 }
 
@@ -338,7 +381,10 @@ fn a_vault_helix_that_needs_too_many_turns_is_refused_by_name() {
             Ok(t) => format!("planned with {} moves", t.moves.len()),
             Err(why) => why,
         };
-        assert!(why.contains("the helix needs too many turns"), "{label}: {why:.300}");
+        assert!(
+            why.contains("the helix needs too many turns"),
+            "{label}: {why:.300}"
+        );
     }
 }
 
@@ -352,7 +398,8 @@ fn a_vault_helix_with_plunge_height_0_cuts_one_stepdown() {
             for helix in [2.0, 3.0, 4.0, 5.0] {
                 for stepover in [2.0, 3.0] {
                     let mut p = report(0.0, 0.0, true, false);
-                    (p.pass_start, p.entry, p.helix_radius, p.stepover) = (start, entry, helix, stepover);
+                    (p.pass_start, p.entry, p.helix_radius, p.stepover) =
+                        (start, entry, helix, stepover);
                     p.links.transition = Some(Entry3D::Helix);
                     p.links.approach.plunge_height = 0.0;
                     rows.push((format!("{start:?}, {entry:?}, helix {helix}, stepover {stepover}, no plunge height"), p));

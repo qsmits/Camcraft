@@ -31,11 +31,22 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
     let armed = state.op_ui.picks.sheet_tabs;
     let label = if armed { STOP_PICKING_TABS } else { PICK_TABS };
     let help = "click an automatic tab in the viewport to suppress it, or the profile's edge to place a manual tab there - one undo step each";
-    if collect_button(ui, crate::pick_collectors::Collector::SheetTabs, armed, label).on_hover_text(help).clicked() {
+    if collect_button(
+        ui,
+        crate::pick_collectors::Collector::SheetTabs,
+        armed,
+        label,
+    )
+    .on_hover_text(help)
+    .clicked()
+    {
         crate::sheet_tab_pick::toggle(state);
     }
     if armed {
-        hint(ui, "a click off every contour, or on top of another tab, is refused by name and changes nothing");
+        hint(
+            ui,
+            "a click off every contour, or on top of another tab, is refused by name and changes nothing",
+        );
     }
     if let Some(Err(why)) = crate::sheet_tab_pick::view(state) {
         consequence(ui, &why);

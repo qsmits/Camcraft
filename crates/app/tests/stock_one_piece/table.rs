@@ -16,7 +16,9 @@ pub fn line(name: &str, program: &Result<String, String>) -> String {
 }
 
 fn sum(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 #[test]
@@ -38,14 +40,30 @@ fn each_job_posts_as_on_main_or_is_held() {
             continue;
         }
         held += 1;
-        let ways = |why: &str| why.contains("one piece, two materials: ") && why.contains("Mild steel") && why.contains("Brass") && why.contains(" - state ");
-        let names_both = |why: &str| pairs.iter().all(|(s, of)| why.contains(s.as_str()) && why.contains(of.as_str()));
-        if !program.as_ref().is_err_and(|why| ways(why) && names_both(why)) {
+        let ways = |why: &str| {
+            why.contains("one piece, two materials: ")
+                && why.contains("Mild steel")
+                && why.contains("Brass")
+                && why.contains(" - state ")
+        };
+        let names_both = |why: &str| {
+            pairs
+                .iter()
+                .all(|(s, of)| why.contains(s.as_str()) && why.contains(of.as_str()))
+        };
+        if !program
+            .as_ref()
+            .is_err_and(|why| ways(why) && names_both(why))
+        {
             wrong.push(format!("not held for {pairs:?}: {}", line(name, &program)));
         }
     }
     println!("held {held}, as main {same}");
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(main.len(), names.len(), "a job without a line of main: {names:#?}");
+    assert_eq!(
+        main.len(),
+        names.len(),
+        "a job without a line of main: {names:#?}"
+    );
     assert!(held >= 10 && same >= 20, "held {held}, as main {same}");
 }

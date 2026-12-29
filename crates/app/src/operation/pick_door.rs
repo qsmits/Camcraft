@@ -48,9 +48,19 @@ impl PickDoor {
         match self {
             PickDoor::NearHorizontal => !too_steep(face, loc),
             PickDoor::BoundsArea => {
-                let closed = face.loops.iter().filter(|l| !matches!(l.kind, LoopKind::Open));
+                let closed = face
+                    .loops
+                    .iter()
+                    .filter(|l| !matches!(l.kind, LoopKind::Open));
                 let (mut loops, mut rims) = (Vec::new(), Vec::new());
-                takes_rings(closed.map(|l| push_loop("", ring_points(features, &l.verts, loc, None), &mut loops, &mut rims)))
+                takes_rings(closed.map(|l| {
+                    push_loop(
+                        "",
+                        ring_points(features, &l.verts, loc, None),
+                        &mut loops,
+                        &mut rims,
+                    )
+                }))
             }
         }
     }
@@ -61,16 +71,30 @@ impl PickDoor {
     /// [`Self::takes_face`]. `sides` are the source sides of the body
     /// (`pick::chain_sides`): the build resolves a chain with them (#6930).
     #[must_use]
-    pub fn takes(self, features: &Arc<Features>, sides: Option<&Arc<[SourceSides]>>, loc: &Location, sel: &FeatureSel) -> bool {
+    pub fn takes(
+        self,
+        features: &Arc<Features>,
+        sides: Option<&Arc<[SourceSides]>>,
+        loc: &Location,
+        sel: &FeatureSel,
+    ) -> bool {
         if self == PickDoor::NearHorizontal {
             return true;
         }
         let (mut loops, mut rims) = (Vec::new(), Vec::new());
         match sel {
             FeatureSel::Patch(id) => {
-                let Some(rings) = model::patch_rings(features, *id) else { return false };
+                let Some(rings) = model::patch_rings(features, *id) else {
+                    return false;
+                };
                 takes_rings(rings.iter().filter(|r| r.closed).map(|r| {
-                    push_patch_ring("", (features, *id), ring_points(features, &r.verts, loc, None), &mut loops, &mut rims)
+                    push_patch_ring(
+                        "",
+                        (features, *id),
+                        ring_points(features, &r.verts, loc, None),
+                        &mut loops,
+                        &mut rims,
+                    )
                 }))
             }
             FeatureSel::Chain(id) => match model::resolve_chain_in(features, sides, *id) {
@@ -81,7 +105,10 @@ impl PickDoor {
                     takes_rings(std::iter::once(push_loop("", pts, &mut loops, &mut rims)))
                 }
             },
-            FeatureSel::Face(_) | FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => true,
+            FeatureSel::Face(_)
+            | FeatureSel::Vertex(_)
+            | FeatureSel::SketchChain(_)
+            | FeatureSel::SketchLayer(_) => true,
         }
     }
 }
@@ -91,7 +118,9 @@ impl PickDoor {
 /// door's. Each other one is generation's to make.
 fn takes_rings(mut rings: impl Iterator<Item = Result<(), GenError>>) -> bool {
     match rings.find_map(Result::err) {
-        Some(GenError::Invalid(msg) | GenError::Ghosted { msg, .. }) => !msg.contains(LINE_FROM_ABOVE),
+        Some(GenError::Invalid(msg) | GenError::Ghosted { msg, .. }) => {
+            !msg.contains(LINE_FROM_ABOVE)
+        }
         _ => true,
     }
 }
@@ -99,28 +128,56 @@ fn takes_rings(mut rings: impl Iterator<Item = Result<(), GenError>>) -> bool {
 /// A picked face that a facing pass refuses as not horizontal: its model
 /// normal turned by the body's pose in the setup.
 pub(super) fn too_steep(face: &Face, loc: &Location) -> bool {
-    let n = transform_point(Point3::new(face.normal[0], face.normal[1], face.normal[2]), Point3::ZERO, loc.rot);
+    let n = transform_point(
+        Point3::new(face.normal[0], face.normal[1], face.normal[2]),
+        Point3::ZERO,
+        loc.rot,
+    );
     n.z.abs() < selection::FACE_TILT_MAX_DEG.to_radians().cos()
 }
 
 /// The boundary ring `verts` of a body that stands at `loc`, in the plane
 /// the selection walk projects to.
-pub(super) fn ring_points(features: &Features, verts: &[u32], loc: &Location, frame: Option<&crate::cl::TiltedFrame>) -> Vec<Point2> {
+pub(super) fn ring_points(
+    features: &Features,
+    verts: &[u32],
+    loc: &Location,
+    frame: Option<&crate::cl::TiltedFrame>,
+) -> Vec<Point2> {
     verts
         .iter()
         .filter_map(|&vi| features.verts.get(vi as usize))
-        .map(|p| selection::plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
+        .map(|p| {
+            selection::plane_xy(
+                transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
+                frame,
+            )
+        })
         .collect()
 }
 
 /// [`ring_points`] for an edge chain.
-pub(super) fn chain_xy(features: &Features, chain: &feature::Chain, loc: &Location, frame: Option<&crate::cl::TiltedFrame>) -> Vec<Point2> {
+pub(super) fn chain_xy(
+    features: &Features,
+    chain: &feature::Chain,
+    loc: &Location,
+    frame: Option<&crate::cl::TiltedFrame>,
+) -> Vec<Point2> {
     chain_pts_xy(&feature::chain_points(features, chain), loc, frame)
 }
 
 /// [`ring_points`] for resolved chain points (e.g. exact B-rep points or mesh points).
-pub(super) fn chain_pts_xy(pts: &[[f64; 3]], loc: &Location, frame: Option<&crate::cl::TiltedFrame>) -> Vec<Point2> {
+pub(super) fn chain_pts_xy(
+    pts: &[[f64; 3]],
+    loc: &Location,
+    frame: Option<&crate::cl::TiltedFrame>,
+) -> Vec<Point2> {
     pts.iter()
-        .map(|p| selection::plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
+        .map(|p| {
+            selection::plane_xy(
+                transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
+                frame,
+            )
+        })
         .collect()
 }

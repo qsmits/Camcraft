@@ -15,13 +15,13 @@
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetStock, TagFixture,
 };
-use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
+use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
+use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef, Tilt};
 use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
-use camcraft_app::model;
 use flecs_ecs::prelude::World;
 use std::path::{Path, PathBuf};
 
@@ -61,12 +61,36 @@ fn world_with_post_copy(tag: &str) -> (World, History, PathBuf) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/heidenhain-klartext.cps");
-    let text = std::fs::read_to_string(&src).unwrap_or_else(|e| panic!("read the shipped post {}: {e}", src.display()));
+    let at = Location {
+        pos: Point3::new(60.0, 40.0, 0.0),
+        rot: IDENTITY_Q,
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", t).expect("tool"),
+    );
+    let src =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/heidenhain-klartext.cps");
+    let text = std::fs::read_to_string(&src)
+        .unwrap_or_else(|e| panic!("read the shipped post {}: {e}", src.display()));
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("camcraft-8490-{tag}"));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let copy = dir.join("klartext-copy.cps");
@@ -80,14 +104,40 @@ fn world_with_post_copy(tag: &str) -> (World, History, PathBuf) {
 /// does not.
 fn far_clamp(world: &World, h: &mut History, top: f64) {
     let clamp = model::spawn(world, "Clamp1");
-    model::set_facets(world, &clamp, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, top)).facets.to_vec().into());
+    model::set_facets(
+        world,
+        &clamp,
+        cube(
+            Point3::new(150.0, 150.0, 0.0),
+            Point3::new(160.0, 160.0, top),
+        )
+        .facets
+        .to_vec()
+        .into(),
+    );
     model::set_rev(world, &clamp, 1);
-    h.execute(world, TagFixture::new(world, "Clamp1", None).expect("tagged"));
+    h.execute(
+        world,
+        TagFixture::new(world, "Clamp1", None).expect("tagged"),
+    );
 }
 
 fn generate(world: &World, h: &mut History) {
-    h.execute(world, CreateOperation::new(world, "Face1", "EM-0400-2FL", SrcRef::Stock, face(CLEAR, 9.0)).expect("create"));
-    h.execute(world, GenerateOperation::new(world, "Face1").expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(
+            world,
+            "Face1",
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            face(CLEAR, 9.0),
+        )
+        .expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "Face1").expect("generate"),
+    );
 }
 
 /// One comment character of the copy: the same length, still a comment, so
@@ -95,7 +145,11 @@ fn generate(world: &World, h: &mut History) {
 /// shipped post.
 fn edit_one_comment_character(copy: &Path) {
     let text = std::fs::read_to_string(copy).expect("read the copy");
-    let edited = text.replacen("Original CamCraft Klartext post", "Originel CamCraft Klartext post", 1);
+    let edited = text.replacen(
+        "Original CamCraft Klartext post",
+        "Originel CamCraft Klartext post",
+        1,
+    );
     assert_ne!(edited, text, "the comment edit must change the file");
     std::fs::write(copy, edited).expect("write the edit");
 }
@@ -113,7 +167,9 @@ fn a_comment_edit_of_the_mounted_post_moves_the_cached_warnings() {
 
     let before = camcraft_app::operation::first_traverse_entity_warnings_cached(&world, &e);
     assert!(
-        !before.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
+        !before
+            .iter()
+            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
         "the trusted copy reads the column way, so the clamp beside the column is not read: {before:?}"
     );
 
@@ -121,7 +177,9 @@ fn a_comment_edit_of_the_mounted_post_moves_the_cached_warnings() {
 
     let after = camcraft_app::operation::first_traverse_entity_warnings_cached(&world, &e);
     assert!(
-        after.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
+        after
+            .iter()
+            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
         "the edited copy reads the strict way and must find the clamp over the clearance plane: {after:?}"
     );
 }
@@ -137,16 +195,25 @@ fn a_time_preserving_post_edit_moves_the_hold_key() {
     let e = model::find_by_name(&world, "Face1").expect("op");
 
     let before = camcraft_app::operation::hold_inputs(&world, &e);
-    let prev = std::fs::metadata(&copy).and_then(|m| m.modified()).expect("the old modified time");
+    let prev = std::fs::metadata(&copy)
+        .and_then(|m| m.modified())
+        .expect("the old modified time");
     edit_one_comment_character(&copy);
     // Put the modified time back: the change keeps the time. The handle
     // opens for writing: setting the times needs write access to the file's
     // attributes on Windows (a read handle is refused there).
-    let file = std::fs::OpenOptions::new().write(true).open(&copy).expect("open the copy for its times");
-    file.set_times(std::fs::FileTimes::new().set_modified(prev)).expect("restore the modified time");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&copy)
+        .expect("open the copy for its times");
+    file.set_times(std::fs::FileTimes::new().set_modified(prev))
+        .expect("restore the modified time");
     let after = camcraft_app::operation::hold_inputs(&world, &e);
 
-    assert_ne!(before, after, "a change that keeps the modified time must still move the hold key");
+    assert_ne!(
+        before, after,
+        "a change that keeps the modified time must still move the hold key"
+    );
 }
 
 /// #8490 review fix, the counter test of the kept script cache ("Frame

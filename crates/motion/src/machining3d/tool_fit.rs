@@ -78,7 +78,10 @@ pub(crate) fn name_skips(notes: &mut [String], operation: &str, level_prefix: ch
             let tail = if level_prefix == 'Z' {
                 tail.to_owned()
             } else if let Some((head, levels)) = tail.split_once(": Z") {
-                format!("{head}: {level_prefix}{}", levels.replace(", Z", &format!(", {level_prefix}")))
+                format!(
+                    "{head}: {level_prefix}{}",
+                    levels.replace(", Z", &format!(", {level_prefix}"))
+                )
             } else {
                 tail.to_owned()
             };
@@ -106,8 +109,21 @@ pub(super) fn center(
     }
     // #4976: the arc ends at the flute; over it the guard is full.
     let flute = p.links.approach.tool_flute;
-    let full_from = if flute < c { flute - p.stock_to_leave } else { f64::INFINITY };
-    let band = Band { facets, footprint, z, r, c, s: p.stock_to_leave, a: axial_leave.max(0.0), full_from };
+    let full_from = if flute < c {
+        flute - p.stock_to_leave
+    } else {
+        f64::INFINITY
+    };
+    let band = Band {
+        facets,
+        footprint,
+        z,
+        r,
+        c,
+        s: p.stock_to_leave,
+        a: axial_leave.max(0.0),
+        full_from,
+    };
     band.center(target)
 }
 
@@ -132,7 +148,11 @@ impl Band<'_> {
         let u0 = (cs * cs - ca * ca).max(0.0).sqrt();
         let span = cs - u0;
         let steps = (span / FIT_STEP).ceil();
-        let n = if steps.is_finite() && steps >= 1.0 { (steps as usize).min(MAX_SAMPLES) } else { 1 };
+        let n = if steps.is_finite() && steps >= 1.0 {
+            (steps as usize).min(MAX_SAMPLES)
+        } else {
+            1
+        };
         let u = |k: usize| u0 + span * k as f64 / n as f64;
         // The tip height of the guard radius `(r - c) + uk`.
         let height = |uk: f64| self.c - (cs * cs - uk * uk).max(0.0).sqrt();
@@ -141,7 +161,11 @@ impl Band<'_> {
         let mut out: Option<Region> = None;
         for k in (0..n).rev() {
             let top = u(k + 1);
-            let guard = if height(top) > self.full_from { self.r + self.s } else { (self.r - self.c) + top };
+            let guard = if height(top) > self.full_from {
+                self.r + self.s
+            } else {
+                (self.r - self.c) + top
+            };
             let read;
             let at = if k == 0 {
                 target
@@ -191,7 +215,10 @@ const MEETS_EPS: f64 = 1e-6;
 
 impl Skipped {
     pub(super) fn new(footprint: &Region) -> Self {
-        Self { footprint_area: footprint.area().abs(), ..Self::default() }
+        Self {
+            footprint_area: footprint.area().abs(),
+            ..Self::default()
+        }
     }
 
     /// #6124: the next level's target (`full`, the footprint minus the
@@ -268,8 +295,12 @@ mod tests {
 
     fn square(h: f64) -> Region {
         let p = Point2::new;
-        let Ok(l) = Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]) else { panic!("loop") };
-        let Ok(r) = Region::new(vec![l]) else { panic!("region") };
+        let Ok(l) = Loop::new(vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)]) else {
+            panic!("loop")
+        };
+        let Ok(r) = Region::new(vec![l]) else {
+            panic!("region")
+        };
         r
     }
 
@@ -296,7 +327,10 @@ mod tests {
         };
         assert!(run(0), "a level only read covers nothing");
         assert!(!run(1), "a level a pass cut covers");
-        assert!(!run(2), "a level cleared ahead or cut by the Trochoidal method covers");
+        assert!(
+            !run(2),
+            "a level cleared ahead or cut by the Trochoidal method covers"
+        );
         assert!(run(3), "no event, no cover");
     }
 

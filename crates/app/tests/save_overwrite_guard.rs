@@ -150,10 +150,19 @@ fn a_save_by_another_spelling_of_the_opened_path_is_refused_after_a_foreign_writ
 
     project::save(&new_world(), &path).expect("a project on disk");
     let mut s = Server::new();
-    call(&mut s, "open_project", json!({ "path": other.display().to_string() })).expect("open");
+    call(
+        &mut s,
+        "open_project",
+        json!({ "path": other.display().to_string() }),
+    )
+    .expect("open");
     std::fs::write(&path, FOREIGN).expect("another program writes the file");
-    let e = call(&mut s, "save_project", json!({ "path": path.display().to_string() }))
-        .expect_err("refused");
+    let e = call(
+        &mut s,
+        "save_project",
+        json!({ "path": path.display().to_string() }),
+    )
+    .expect_err("refused");
     assert!(changed_refusal(&e), "{e}");
     assert_eq!(read(&path), FOREIGN, "the foreign bytes are kept");
     let _ = std::fs::remove_dir_all(&d);

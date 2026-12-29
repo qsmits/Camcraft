@@ -118,7 +118,15 @@ impl RegenerateBatch {
     #[must_use]
     pub fn new(world: &World) -> Self {
         let cap = crate::setup::operation_order(world).len().max(1);
-        Self { parts: Vec::new(), starts: Vec::new(), skipped: Vec::new(), spared: Vec::new(), rounds: 0, cap, done: false }
+        Self {
+            parts: Vec::new(),
+            starts: Vec::new(),
+            skipped: Vec::new(),
+            spared: Vec::new(),
+            rounds: 0,
+            cap,
+            done: false,
+        }
     }
 
     /// #6721: leave the Stale operations named in `spared` alone. They are
@@ -203,7 +211,10 @@ impl RegenerateBatch {
             applied = end;
         }
         if current {
-            current = round.0.iter().all(|(_, r)| r.as_ref().map_or(true, |p| p.still_current(world)));
+            current = round
+                .0
+                .iter()
+                .all(|(_, r)| r.as_ref().map_or(true, |p| p.still_current(world)));
         }
         for part in self.parts[..applied].iter().rev() {
             part.invert(world);
@@ -222,7 +233,13 @@ impl RegenerateBatch {
     /// refuses it anyway.
     #[must_use]
     pub fn finish(self, world: &World) -> RegenerateAll {
-        let RegenerateBatch { parts, mut skipped, spared, rounds, .. } = self;
+        let RegenerateBatch {
+            parts,
+            mut skipped,
+            spared,
+            rounds,
+            ..
+        } = self;
         for part in &parts {
             part.apply(world);
         }
@@ -231,7 +248,10 @@ impl RegenerateBatch {
                 && !skipped.iter().any(|(n, _)| *n == name)
                 && !spared.contains(&name)
             {
-                skipped.push((name, format!("still stale after {rounds} regeneration round(s)")));
+                skipped.push((
+                    name,
+                    format!("still stale after {rounds} regeneration round(s)"),
+                ));
             }
         }
         for part in parts.iter().rev() {
@@ -263,7 +283,10 @@ impl RegenerateRound {
         FinishedRound(camcraft_motion::parallel::batch_map(self.0, |ix, job| {
             let name = job.name.clone();
             let sink = sinks.get(ix).cloned().unwrap_or_default();
-            (name, job.finish_watched(std::sync::Arc::clone(&cancel), sink))
+            (
+                name,
+                job.finish_watched(std::sync::Arc::clone(&cancel), sink),
+            )
         }))
     }
 
@@ -284,7 +307,11 @@ impl RegenerateRound {
 /// old path and re-run, so each op generates once and setups still run
 /// side by side. The bool says whether anything was staged (or refused
 /// at the stage door) this round - the loop's progress signal.
-fn stage_round(world: &World, spared: &[String], skipped: &mut Vec<(String, String)>) -> (Vec<Staged>, bool) {
+fn stage_round(
+    world: &World,
+    spared: &[String],
+    skipped: &mut Vec<(String, String)>,
+) -> (Vec<Staged>, bool) {
     let mut staged = Vec::new();
     let mut staged_setups: Vec<Option<String>> = Vec::new();
     let mut attempted = false;

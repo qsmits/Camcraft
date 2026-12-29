@@ -76,7 +76,8 @@ pub(crate) fn oriented_closed(facets: &[Triangle]) -> bool {
         (p.x.is_finite() && p.y.is_finite() && p.z.is_finite()).then(|| [k(p.x), k(p.y), k(p.z)])
     };
     // A closed mesh has 1.5 edges a facet.
-    let mut edges: HashMap<(Key, Key), i64> = HashMap::with_capacity(facets.len().saturating_mul(3) / 2);
+    let mut edges: HashMap<(Key, Key), i64> =
+        HashMap::with_capacity(facets.len().saturating_mul(3) / 2);
     for t in facets {
         let (Some(a), Some(b), Some(c)) = (key(&t.a), key(&t.b), key(&t.c)) else {
             return false;
@@ -105,7 +106,11 @@ fn winding_union(claims: &[Claim]) -> Option<Vec<f64>> {
         let (mut sum, mut n) = (0.0, 0usize);
         while i < sorted.len() && (sorted[i].z - z0).abs() <= EPS_Z {
             let c = sorted[i];
-            let w = if c.sector[0].is_nan() { 1.0 } else { f64::from(c.sector[1]) / std::f64::consts::TAU };
+            let w = if c.sector[0].is_nan() {
+                1.0
+            } else {
+                f64::from(c.sector[1]) / std::f64::consts::TAU
+            };
             if !w.is_finite() || !c.n.z.is_finite() || c.n.z == 0.0 {
                 return None;
             }

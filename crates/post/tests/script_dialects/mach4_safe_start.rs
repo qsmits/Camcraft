@@ -8,7 +8,9 @@ use camcraft_post::post::engine;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -72,7 +74,10 @@ fn mach4_two_tools_state_g80_at_start_and_safe_start_at_each_tool_change() {
     let t1 = at("T1 M6");
     let safe2 = at("G17 G90 G55 G40 G80");
     let t2 = at("T2 M6");
-    assert!(safe1 < t1 && t1 < safe2 && safe2 < t2, "safe-start must come before each T M6:\n{p}");
+    assert!(
+        safe1 < t1 && t1 < safe2 && safe2 < t2,
+        "safe-start must come before each T M6:\n{p}"
+    );
     assert_eq!(lines[t1 + 1], "G43 H1", "{p}");
     assert_eq!(lines[t2 + 1], "G43 H2", "{p}");
 
@@ -91,5 +96,8 @@ fn mach4_two_tools_state_g80_at_start_and_safe_start_at_each_tool_change() {
     }
 
     // The offset is not stated twice in a section: the old `G90 G5x` after G43 is gone.
-    assert!(!lines.contains(&"G90 G54") && !lines.contains(&"G90 G55"), "{p}");
+    assert!(
+        !lines.contains(&"G90 G54") && !lines.contains(&"G90 G55"),
+        "{p}"
+    );
 }

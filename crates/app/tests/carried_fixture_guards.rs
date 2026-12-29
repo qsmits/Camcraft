@@ -26,9 +26,16 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// Facets of `boxes`; the `flipped` ones inside out.
 fn facets(boxes: &[(Point3, Point3)], flipped: &[(Point3, Point3)]) -> Vec<Triangle> {
-    let mut t: Vec<Triangle> = boxes.iter().flat_map(|(a, b)| cube(*a, *b).facets.iter().copied().collect::<Vec<_>>()).collect();
+    let mut t: Vec<Triangle> = boxes
+        .iter()
+        .flat_map(|(a, b)| cube(*a, *b).facets.iter().copied().collect::<Vec<_>>())
+        .collect();
     for (a, b) in flipped {
-        t.extend(cube(*a, *b).facets.iter().map(|f| Triangle { a: f.a, b: f.c, c: f.b }));
+        t.extend(cube(*a, *b).facets.iter().map(|f| Triangle {
+            a: f.a,
+            b: f.c,
+            c: f.b,
+        }));
     }
     t
 }
@@ -41,12 +48,23 @@ fn body(n: f64, floor: f64, top: f64) -> Body {
 fn judge(body: &Body, tris: &[Triangle], budget: u64) -> (Option<f64>, Option<f64>) {
     let mesh = FixtureMesh::build(tris).expect("closed");
     let (lo, hi) = tris.iter().flat_map(|t| [t.a, t.b, t.c]).fold(
-        (p(f64::INFINITY, f64::INFINITY, f64::INFINITY), p(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY)),
-        |(lo, hi), q| (p(lo.x.min(q.x), lo.y.min(q.y), lo.z.min(q.z)), p(hi.x.max(q.x), hi.y.max(q.y), hi.z.max(q.z))),
+        (
+            p(f64::INFINITY, f64::INFINITY, f64::INFINITY),
+            p(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
+        ),
+        |(lo, hi), q| {
+            (
+                p(lo.x.min(q.x), lo.y.min(q.y), lo.z.min(q.z)),
+                p(hi.x.max(q.x), hi.y.max(q.y), hi.z.max(q.z)),
+            )
+        },
     );
     let b = FixtureBox { min: lo, max: hi };
     let mut budget = budget;
-    (mesh_penetration(body, &b, &mesh, &mut budget), penetration(body, &b))
+    (
+        mesh_penetration(body, &b, &mesh, &mut budget),
+        penetration(body, &b),
+    )
 }
 
 #[test]
@@ -57,7 +75,13 @@ fn an_unread_column_line_keeps_the_box_depth() {
         Dexel::block(0.0, 0.0, 1.0, 1.0, 10.0, 1.0).expect("grid"),
         &cube(p(0.4, 0.0, 0.0), p(0.6, 1.0, 10.0)).facets,
     );
-    let t = facets(&[(p(0.0, 0.0, 2.0), p(0.3, 1.0, 8.0)), (p(0.7, 0.0, 2.0), p(1.0, 1.0, 8.0))], &[]);
+    let t = facets(
+        &[
+            (p(0.0, 0.0, 2.0), p(0.3, 1.0, 8.0)),
+            (p(0.7, 0.0, 2.0), p(1.0, 1.0, 8.0)),
+        ],
+        &[],
+    );
     let (mesh, boxed) = judge(&b, &t, MESH_VISIT_BUDGET);
     assert_eq!((mesh, boxed), (None, Some(6.0)), "read, the line is clear");
     let (mesh, boxed) = judge(&b, &t, 0);
@@ -76,7 +100,11 @@ fn an_inside_out_shell_between_the_columns_keeps_the_box_depth() {
     let flipped = (p(0.505, 0.505, 5.0), p(1.495, 1.495, 15.0));
     let plate = (p(-1.0, -1.0, -3.0), p(3.0, 3.0, -1.0));
     let (mesh, _) = judge(&b, &facets(&[s, plate], &[flipped]), MESH_VISIT_BUDGET);
-    assert_eq!(mesh, Some(4.0), "the steel at 5.5..9.5 must not read as air");
+    assert_eq!(
+        mesh,
+        Some(4.0),
+        "the steel at 5.5..9.5 must not read as air"
+    );
 }
 
 #[test]
@@ -85,11 +113,21 @@ fn a_post_between_the_column_lines_is_steel() {
     // middle of the four centres (1.5, 1.5) - no line meets it.
     let b = body(3.0, 0.0, 10.0);
     let r = 0.095;
-    let t = facets(&[(p(-1.0, -1.0, -5.0), p(4.0, 4.0, 0.0)), (p(1.0 - r, 1.0 - r, 0.0), p(1.0 + r, 1.0 + r, 3.0))], &[]);
+    let t = facets(
+        &[
+            (p(-1.0, -1.0, -5.0), p(4.0, 4.0, 0.0)),
+            (p(1.0 - r, 1.0 - r, 0.0), p(1.0 + r, 1.0 + r, 3.0)),
+        ],
+        &[],
+    );
     let (mesh, _) = judge(&b, &t, MESH_VISIT_BUDGET);
     assert_eq!(mesh, Some(3.0));
     let t = facets(&[(p(-1.0, -1.0, -5.0), p(4.0, 4.0, 0.0))], &[]);
-    assert_eq!(judge(&b, &t, MESH_VISIT_BUDGET).0, None, "the plate alone is contact");
+    assert_eq!(
+        judge(&b, &t, MESH_VISIT_BUDGET).0,
+        None,
+        "the plate alone is contact"
+    );
 }
 
 #[test]
@@ -120,7 +158,11 @@ fn a_face_on_a_column_centre_where_the_material_ends_is_contact() {
 fn on_plate(extra: &[(Point3, Point3)]) -> (Option<f64>, Option<f64>) {
     let mut boxes = vec![(p(-1.0, -1.0, -5.0), p(4.0, 4.0, 0.0))];
     boxes.extend_from_slice(extra);
-    judge(&body(3.0, 0.0, 10.0), &facets(&boxes, &[]), MESH_VISIT_BUDGET)
+    judge(
+        &body(3.0, 0.0, 10.0),
+        &facets(&boxes, &[]),
+        MESH_VISIT_BUDGET,
+    )
 }
 
 #[test]
@@ -138,7 +180,10 @@ fn a_rectangle_is_trimmed_by_the_tolerance_only() {
     // A 0.015 mm post 0.012 mm off a column's centre line (x 1.5): past
     // the line beside it (1.51), inside the rectangle trimmed by one
     // tolerance - a wider trim misses it (#1530 review P2c).
-    assert_eq!(on_plate(&[(p(1.512, 0.9, 0.0), p(1.527, 1.1, 3.0))]).0, Some(3.0));
+    assert_eq!(
+        on_plate(&[(p(1.512, 0.9, 0.0), p(1.527, 1.1, 3.0))]).0,
+        Some(3.0)
+    );
 }
 
 #[test]
@@ -148,8 +193,15 @@ fn a_pitch_too_fine_to_trim_keeps_the_box_between_the_columns() {
     // into the material mid-cell (no line meets it) is refused, as the
     // box refuses it (#1530 review request 2).
     let pitch = 0.015;
-    let b = Body::on_floor(Dexel::block(0.0, 0.0, 20.0 * pitch, 20.0 * pitch, 10.0, pitch).expect("grid"), 0.0);
-    assert!((b.dex.cell - pitch).abs() < 1e-12, "the grid keeps the pitch: {}", b.dex.cell);
+    let b = Body::on_floor(
+        Dexel::block(0.0, 0.0, 20.0 * pitch, 20.0 * pitch, 10.0, pitch).expect("grid"),
+        0.0,
+    );
+    assert!(
+        (b.dex.cell - pitch).abs() < 1e-12,
+        "the grid keeps the pitch: {}",
+        b.dex.cell
+    );
     let c = b.dex.center(9, 9);
     let (mx, my) = (c.x + pitch * 0.5, c.y + pitch * 0.5);
     let r = 0.0015;
@@ -157,5 +209,9 @@ fn a_pitch_too_fine_to_trim_keeps_the_box_between_the_columns() {
     let post = (p(mx - r, my - r, 0.0), p(mx + r, my + r, 3.0));
     let (mesh, boxed) = judge(&b, &facets(&[plate, post], &[]), MESH_VISIT_BUDGET);
     assert_eq!(boxed, Some(3.0), "the box refuses it");
-    assert_eq!(mesh, Some(3.0), "the mesh never clears what it did not read");
+    assert_eq!(
+        mesh,
+        Some(3.0),
+        "the mesh never clears what it did not read"
+    );
 }

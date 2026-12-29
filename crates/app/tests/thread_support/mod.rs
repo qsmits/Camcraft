@@ -14,7 +14,9 @@ pub mod boss;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{ThreadHand, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -57,11 +59,37 @@ pub fn disc_with_hole(radius: f64) -> Mesh {
     let mut f = Vec::new();
     for k in 0..n {
         let (o, i) = (18.0, radius);
-        quad(at(o, k, BOTTOM), at(o, k + 1, BOTTOM), at(o, k + 1, TOP), at(o, k, TOP), &mut f);
-        quad(at(o, k, TOP), at(o, k + 1, TOP), at(i, k + 1, TOP), at(i, k, TOP), &mut f);
-        quad(at(i, k + 1, DRILL_FLOOR), at(i, k, DRILL_FLOOR), at(i, k, TOP), at(i, k + 1, TOP), &mut f);
-        f.push(Triangle::new(Point3::new(0.0, 0.0, DRILL_FLOOR), at(i, k, DRILL_FLOOR), at(i, k + 1, DRILL_FLOOR)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, BOTTOM), at(o, k + 1, BOTTOM), at(o, k, BOTTOM)));
+        quad(
+            at(o, k, BOTTOM),
+            at(o, k + 1, BOTTOM),
+            at(o, k + 1, TOP),
+            at(o, k, TOP),
+            &mut f,
+        );
+        quad(
+            at(o, k, TOP),
+            at(o, k + 1, TOP),
+            at(i, k + 1, TOP),
+            at(i, k, TOP),
+            &mut f,
+        );
+        quad(
+            at(i, k + 1, DRILL_FLOOR),
+            at(i, k, DRILL_FLOOR),
+            at(i, k, TOP),
+            at(i, k + 1, TOP),
+            &mut f,
+        );
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, DRILL_FLOOR),
+            at(i, k, DRILL_FLOOR),
+            at(i, k + 1, DRILL_FLOOR),
+        ));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, BOTTOM),
+            at(o, k + 1, BOTTOM),
+            at(o, k, BOTTOM),
+        ));
     }
     Mesh::from_facets(f)
 }
@@ -84,30 +112,72 @@ pub fn disc_with_profile(profile: &[(f64, f64)]) -> Mesh {
     };
     let mut f = Vec::new();
     for k in 0..n {
-        quad(at(18.0, k, BOTTOM), at(18.0, k + 1, BOTTOM), at(18.0, k + 1, TOP), at(18.0, k, TOP), &mut f);
-        quad(at(18.0, k, TOP), at(18.0, k + 1, TOP), at(r_top, k + 1, TOP), at(r_top, k, TOP), &mut f);
+        quad(
+            at(18.0, k, BOTTOM),
+            at(18.0, k + 1, BOTTOM),
+            at(18.0, k + 1, TOP),
+            at(18.0, k, TOP),
+            &mut f,
+        );
+        quad(
+            at(18.0, k, TOP),
+            at(18.0, k + 1, TOP),
+            at(r_top, k + 1, TOP),
+            at(r_top, k, TOP),
+            &mut f,
+        );
         for w in profile.windows(2) {
             let ((r0, z0), (r1, z1)) = (w[0], w[1]);
-            quad(at(r1, k + 1, z1), at(r1, k, z1), at(r0, k, z0), at(r0, k + 1, z0), &mut f);
+            quad(
+                at(r1, k + 1, z1),
+                at(r1, k, z1),
+                at(r0, k, z0),
+                at(r0, k + 1, z0),
+                &mut f,
+            );
         }
-        f.push(Triangle::new(Point3::new(0.0, 0.0, z_bot), at(r_bot, k, z_bot), at(r_bot, k + 1, z_bot)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, BOTTOM), at(18.0, k + 1, BOTTOM), at(18.0, k, BOTTOM)));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, z_bot),
+            at(r_bot, k, z_bot),
+            at(r_bot, k + 1, z_bot),
+        ));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, BOTTOM),
+            at(18.0, k + 1, BOTTOM),
+            at(18.0, k, BOTTOM),
+        ));
     }
     Mesh::from_facets(f)
 }
 
 /// The thread's hole: the minor wall of `radius`, threaded down to `FLOOR`.
 pub fn hole(radius: f64) -> Hole {
-    Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: FLOOR, through: false, stepped: false }
+    Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius,
+        entry_z: TOP,
+        floor_z: FLOOR,
+        through: false,
+        stepped: false,
+    }
 }
 
 pub fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog tool")
 }
 
 /// A 118-degree drill of `diameter`, long enough for the disc.
 pub fn tap_drill(diameter: f64) -> Tool {
-    Tool { diameter, shank_d: diameter, flute_len: 25.0, ..catalog_tool("DR-0600") }
+    Tool {
+        diameter,
+        shank_d: diameter,
+        flute_len: 25.0,
+        ..catalog_tool("DR-0600")
+    }
 }
 
 /// The tap drill a modelled hole of `radius` takes: its diameter to the
@@ -140,7 +210,14 @@ pub fn thread(radius: f64, pitch: Option<f64>, hand: ThreadHand, climb: bool) ->
 /// A Drill operation's params: the hole at the origin, `radius` wide,
 /// drilled with its point to `floor`.
 pub fn drill(radius: f64, floor: f64) -> OpParams {
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: floor, through: false, stepped: false };
+    let hole = Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius,
+        entry_z: TOP,
+        floor_z: floor,
+        through: false,
+        stepped: false,
+    };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -155,7 +232,8 @@ pub fn drill(radius: f64, floor: f64) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
@@ -169,11 +247,25 @@ pub fn bare_world(model_radius: f64, tools: &[(&str, Tool)]) -> (World, History)
 pub fn bare_world_of(mesh: Mesh, tools: &[(&str, Tool)]) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock_at = Location { pos: Point3::new(0.0, 0.0, BOTTOM), ..Location::default() };
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - BOTTOM }, stock_at);
+    let stock_at = Location {
+        pos: Point3::new(0.0, 0.0, BOTTOM),
+        ..Location::default()
+    };
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: TOP - BOTTOM,
+        },
+        stock_at,
+    );
     history.execute(&world, stock.expect("box stock"));
     for (name, tool) in tools {
-        history.execute(&world, AddTool::new(&world, name, tool.clone()).expect("tool"));
+        history.execute(
+            &world,
+            AddTool::new(&world, name, tool.clone()).expect("tool"),
+        );
     }
     history.execute(&world, ImportModel::from_mesh("disc", mesh));
     (world, history)
@@ -182,25 +274,51 @@ pub fn bare_world_of(mesh: Mesh, tools: &[(&str, Tool)]) -> (World, History) {
 /// Add a tap drill of `diameter` and a generated Drill operation
 /// "Drill1" whose point reaches `floor`, at the end of the program.
 pub fn drill_ahead(world: &World, history: &mut History, diameter: f64, floor: f64) {
-    history.execute(world, AddTool::new(world, DRILL, tap_drill(diameter)).expect("drill"));
-    let op = CreateOperation::new(world, "Drill1", DRILL, SrcRef::Entity("disc".into()), drill(diameter * 0.5, floor));
+    history.execute(
+        world,
+        AddTool::new(world, DRILL, tap_drill(diameter)).expect("drill"),
+    );
+    let op = CreateOperation::new(
+        world,
+        "Drill1",
+        DRILL,
+        SrcRef::Entity("disc".into()),
+        drill(diameter * 0.5, floor),
+    );
     history.execute(world, op.expect("create drill"));
-    history.execute(world, GenerateOperation::new(world, "Drill1").expect("generate drill"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, "Drill1").expect("generate drill"),
+    );
 }
 
 /// [`bare_world`] with the hole already tap-drilled to `DRILL_FLOOR` by
 /// a Drill operation ahead (#992: a thread mill needs the hole open).
 pub fn world_with(model_radius: f64, tools: &[(&str, Tool)]) -> (World, History) {
     let (world, mut history) = bare_world(model_radius, tools);
-    drill_ahead(&world, &mut history, tap_drill_for(model_radius), DRILL_FLOOR);
+    drill_ahead(
+        &world,
+        &mut history,
+        tap_drill_for(model_radius),
+        DRILL_FLOOR,
+    );
     (world, history)
 }
 
 pub fn make(world: &World, history: &mut History, tool: &str, params: OpParams) -> Toolpath {
-    let op = CreateOperation::new(world, "Thread1", tool, SrcRef::Entity("disc".into()), params);
+    let op = CreateOperation::new(
+        world,
+        "Thread1",
+        tool,
+        SrcRef::Entity("disc".into()),
+        params,
+    );
     history.execute(world, op.expect("create op"));
     regen_paired(world, history, "Drill1");
-    history.execute(world, GenerateOperation::new(world, "Thread1").expect("generate op"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, "Thread1").expect("generate op"),
+    );
     let e = model::find_by_name(world, "Thread1").expect("op");
     model::toolpath_of(world, &e).expect("cached path").path
 }
@@ -208,14 +326,31 @@ pub fn make(world: &World, history: &mut History, tool: &str, params: OpParams) 
 pub fn blocking(world: &World) -> Vec<String> {
     let e = model::find_by_name(world, "Thread1").expect("op");
     let cache = model::toolpath_of(world, &e).expect("cached path");
-    cache.warnings.iter().filter(|w| w.blocks_post()).map(ToString::to_string).collect()
+    cache
+        .warnings
+        .iter()
+        .filter(|w| w.blocks_post())
+        .map(ToString::to_string)
+        .collect()
 }
 
 pub fn assert_clean(world: &World) {
-    assert_eq!(blocking(world), Vec::<String>::new(), "the generator's own verdict");
-    assert_eq!(posting::verification_gate(world), Vec::<String>::new(), "the post gate");
+    assert_eq!(
+        blocking(world),
+        Vec::<String>::new(),
+        "the generator's own verdict"
+    );
+    assert_eq!(
+        posting::verification_gate(world),
+        Vec::<String>::new(),
+        "the post gate"
+    );
     let sim = simulate_document(world).expect("the thread program simulates");
-    assert_eq!(sim.dev.gouge_cells, 0, "worst {:.3} mm at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
+    assert_eq!(
+        sim.dev.gouge_cells, 0,
+        "worst {:.3} mm at {:?}",
+        sim.dev.max_gouge, sim.dev.max_gouge_at
+    );
 }
 
 /// #6125: a Tap or Thread op made on a tap drill's axis pairs that drill
@@ -225,7 +360,10 @@ pub fn regen_paired(world: &World, history: &mut History, name: &str) {
     if let Some(d) = model::find_by_name(world, name)
         && camcraft_app::operation::status_of(world, &d) == camcraft_app::operation::OpStatus::Stale
     {
-        history.execute(world, GenerateOperation::new(world, name).expect("regenerate the paired drill"));
+        history.execute(
+            world,
+            GenerateOperation::new(world, name).expect("regenerate the paired drill"),
+        );
     }
 }
 
@@ -235,8 +373,17 @@ pub fn regen_paired(world: &World, history: &mut History, name: &str) {
 /// generate's result.
 pub fn stepped_thread(profile: &[(f64, f64)]) -> (World, Result<Toolpath, String>) {
     let mesh = disc_with_profile(profile);
-    let rec = camcraft_app::drilling::recognize(&mesh.facets).first().cloned().expect("the hole is recognised");
-    thread_on(mesh, Hole { floor_z: FLOOR, ..rec })
+    let rec = camcraft_app::drilling::recognize(&mesh.facets)
+        .first()
+        .cloned()
+        .expect("the hole is recognised");
+    thread_on(
+        mesh,
+        Hole {
+            floor_z: FLOOR,
+            ..rec
+        },
+    )
 }
 
 /// #6125: [`stepped_thread`] with the hand-entered record `hole` on the
@@ -248,18 +395,34 @@ pub fn thread_on(mesh: Mesh, hole: Hole) -> (World, Result<Toolpath, String>) {
     if let OpParams::Thread { holes, .. } = &mut params {
         *holes = vec![hole];
     }
-    let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Entity("disc".into()), params).expect("create op");
+    let op = CreateOperation::new(
+        &world,
+        "Thread1",
+        MULTI,
+        SrcRef::Entity("disc".into()),
+        params,
+    )
+    .expect("create op");
     history.execute(&world, op);
-    let made = GenerateOperation::new(&world, "Thread1").map_err(|e| e.to_string()).map(|c| {
-        history.execute(&world, c);
-        let e = model::find_by_name(&world, "Thread1").expect("op");
-        model::toolpath_of(&world, &e).expect("cached path").path
-    });
+    let made = GenerateOperation::new(&world, "Thread1")
+        .map_err(|e| e.to_string())
+        .map(|c| {
+            history.execute(&world, c);
+            let e = model::find_by_name(&world, "Thread1").expect("op");
+            model::toolpath_of(&world, &e).expect("cached path").path
+        });
     (world, made)
 }
 
 /// #6125: the M8 record a hand enters for a stepped hole: the minor wall,
 /// its mouth at `entry_z`, threaded to `FLOOR`.
 pub fn stepped_hole(entry_z: f64) -> Hole {
-    Hole { xy: Point2::new(0.0, 0.0), radius: R_M8, entry_z, floor_z: FLOOR, through: false, stepped: true }
+    Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius: R_M8,
+        entry_z,
+        floor_z: FLOOR,
+        through: false,
+        stepped: true,
+    }
 }

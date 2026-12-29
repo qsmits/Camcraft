@@ -21,7 +21,11 @@ impl Grid {
     /// none when a segment would need more than `max` cell entries in all
     /// (the work bound).
     pub(super) fn new(loops: &[&[Point2]], cell: f64, max: usize) -> Option<Self> {
-        let mut g = Self { cell, segs: Vec::new(), cells: HashMap::new() };
+        let mut g = Self {
+            cell,
+            segs: Vec::new(),
+            cells: HashMap::new(),
+        };
         let mut used = 0usize;
         for pts in loops {
             for (a, b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
@@ -57,7 +61,11 @@ impl Grid {
                 }
             }
         }
-        if best <= self.cell { best } else { f64::INFINITY }
+        if best <= self.cell {
+            best
+        } else {
+            f64::INFINITY
+        }
     }
 }
 
@@ -77,7 +85,10 @@ pub(super) fn samples(pts: &[Point2], h: f64) -> Vec<Point2> {
 
 /// The number of points [`samples`] makes for a closed ring.
 pub(super) fn sample_count(pts: &[Point2], h: f64) -> usize {
-    pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| ((b.x - a.x).hypot(b.y - a.y) / h).ceil().max(1.0) as usize).fold(0, usize::saturating_add)
+    pts.iter()
+        .zip(pts.iter().cycle().skip(1))
+        .map(|(a, b)| ((b.x - a.x).hypot(b.y - a.y) / h).ceil().max(1.0) as usize)
+        .fold(0, usize::saturating_add)
 }
 
 /// What a ring reads: the least and the largest reading over its points
@@ -92,8 +103,17 @@ pub(super) struct Reading {
 /// `deeper`, or outside the opening circle (centre `c`, radius `r`: the
 /// tool-centre circle of the helix), whichever is nearer. A point inside the
 /// circle reads 0: the opening cleared it.
-pub(super) fn read(ring: &[Point2], h: f64, deeper: Option<&Grid>, (c, r): (Point2, f64)) -> Reading {
-    let mut out = Reading { min: f64::INFINITY, max: 0.0, max_at: ring.first().copied().unwrap_or(c) };
+pub(super) fn read(
+    ring: &[Point2],
+    h: f64,
+    deeper: Option<&Grid>,
+    (c, r): (Point2, f64),
+) -> Reading {
+    let mut out = Reading {
+        min: f64::INFINITY,
+        max: 0.0,
+        max_at: ring.first().copied().unwrap_or(c),
+    };
     for q in samples(ring, h) {
         let open = ((q.x - c.x).hypot(q.y - c.y) - r).max(0.0);
         let d = deeper.map_or(f64::INFINITY, |g| g.nearest(q)).min(open);

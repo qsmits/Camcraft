@@ -19,7 +19,7 @@
 //! mill from public CAM literature; our own composition over `scan`.
 
 use super::kernel::StockError;
-use super::scan::{envelope_scan_lift, EnvelopeReport};
+use super::scan::{EnvelopeReport, envelope_scan_lift};
 use super::scan_hidden::ScanBudget;
 use crate::cl::Move;
 use crate::geo2d::Region;
@@ -47,16 +47,37 @@ pub fn envelope_scan_leave(
 /// its roof, so what stands over the allowance in that column is as far
 /// out of the real ball's reach as the top itself.
 pub fn envelope_scan_leave_scope(
-    facets: &[Triangle], stock: Option<&[Triangle]>, scope: Option<&Region>, moves: &[Move], (r, leave): (f64, f64), tol: f64, reach: Option<f64>,
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    scope: Option<&Region>,
+    moves: &[Move],
+    (r, leave): (f64, f64),
+    tol: f64,
+    reach: Option<f64>,
 ) -> Result<EnvelopeReport, StockError> {
     if !(leave.is_finite() && leave >= 0.0) {
-        return Err(StockError::Invalid(format!("envelope allowance {leave} is not finite and 0 or more")));
+        return Err(StockError::Invalid(format!(
+            "envelope allowance {leave} is not finite and 0 or more"
+        )));
     }
     if !(r.is_finite() && r > 0.0) {
-        return Err(StockError::Invalid(format!("envelope ball radius {r} is not finite-positive")));
+        return Err(StockError::Invalid(format!(
+            "envelope ball radius {r} is not finite-positive"
+        )));
     }
     let reach = reach.filter(|len| *len > 0.0 && super::scan_reach::upright(moves));
-    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock, reach, scope)
+    envelope_scan_lift(
+        facets,
+        moves,
+        r + leave,
+        tol,
+        r,
+        ScanBudget::SHIPPED,
+        (None, 0.0, leave),
+        stock,
+        reach,
+        scope,
+    )
 }
 
 /// `q` lifted `skin` mm along the unit of `n` (its upper side: a column
@@ -68,7 +89,11 @@ pub(super) fn lift(q: Point3, n: Point3, skin: f64) -> Point3 {
         return q;
     }
     let l = n.dot(n).sqrt();
-    let k = if l.is_finite() && l > 1e-12 { skin / l * if n.z < 0.0 { -1.0 } else { 1.0 } } else { 0.0 };
+    let k = if l.is_finite() && l > 1e-12 {
+        skin / l * if n.z < 0.0 { -1.0 } else { 1.0 }
+    } else {
+        0.0
+    };
     if k == 0.0 {
         return Point3::new(q.x, q.y, q.z + skin);
     }
@@ -81,7 +106,10 @@ pub(super) fn lift_top(p: Point3, bin: &[Claim], skin: f64) -> Point3 {
     if skin <= 0.0 {
         return p;
     }
-    let n = bin.iter().min_by(|a, b| (a.z - p.z).abs().total_cmp(&(b.z - p.z).abs())).map_or(Point3::new(0.0, 0.0, 1.0), |c| c.n);
+    let n = bin
+        .iter()
+        .min_by(|a, b| (a.z - p.z).abs().total_cmp(&(b.z - p.z).abs()))
+        .map_or(Point3::new(0.0, 0.0, 1.0), |c| c.n);
     lift(p, n, skin)
 }
 
@@ -95,7 +123,10 @@ mod tests {
     /// `h` over it (its centre `h + r`).
     fn pass(h: f64) -> (Vec<Triangle>, Vec<Move>) {
         let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
-        let plate = vec![Triangle::new(p(-20.0, -20.0), p(20.0, -20.0), p(20.0, 20.0)), Triangle::new(p(-20.0, -20.0), p(20.0, 20.0), p(-20.0, 20.0))];
+        let plate = vec![
+            Triangle::new(p(-20.0, -20.0), p(20.0, -20.0), p(20.0, 20.0)),
+            Triangle::new(p(-20.0, -20.0), p(20.0, 20.0), p(-20.0, 20.0)),
+        ];
         let (a, b) = (Point3::new(-10.0, 0.0, h), Point3::new(10.0, 0.0, h));
         (plate, vec![Move::new(MoveKind::Feed, a, b, Some(500.0))])
     }
@@ -103,19 +134,33 @@ mod tests {
     #[test]
     fn a_ball_inside_the_allowance_is_a_gouge_of_the_op_and_not_of_the_bare_part() {
         let (plate, moves) = pass(0.2);
-        let bare = crate::stock_sim::envelope_scan_with_stock(&plate, None, &moves, 3.0, 0.05).expect("bare scan");
-        assert!(bare.gouge_mm <= 1e-9, "the bare part is clear: {}", bare.gouge_mm);
+        let bare = crate::stock_sim::envelope_scan_with_stock(&plate, None, &moves, 3.0, 0.05)
+            .expect("bare scan");
+        assert!(
+            bare.gouge_mm <= 1e-9,
+            "the bare part is clear: {}",
+            bare.gouge_mm
+        );
         let kept = envelope_scan_leave(&plate, None, &moves, 3.0, 0.5, 0.05).expect("leave scan");
-        assert!((kept.gouge_mm - 0.3).abs() < 1e-6, "the ball stands 0.3 mm inside the 0.5 mm allowance: {}", kept.gouge_mm);
+        assert!(
+            (kept.gouge_mm - 0.3).abs() < 1e-6,
+            "the ball stands 0.3 mm inside the 0.5 mm allowance: {}",
+            kept.gouge_mm
+        );
         let (plate, moves) = pass(0.5);
         let held = envelope_scan_leave(&plate, None, &moves, 3.0, 0.5, 0.05).expect("leave scan");
-        assert!(held.gouge_mm <= 1e-9, "a ball on the offset skin is clear: {}", held.gouge_mm);
+        assert!(
+            held.gouge_mm <= 1e-9,
+            "a ball on the offset skin is clear: {}",
+            held.gouge_mm
+        );
     }
 
     #[test]
     fn zero_is_the_bare_scan_and_a_negative_allowance_is_refused() {
         let (plate, moves) = pass(0.0);
-        let bare = crate::stock_sim::envelope_scan_with_stock(&plate, None, &moves, 3.0, 0.05).expect("bare scan");
+        let bare = crate::stock_sim::envelope_scan_with_stock(&plate, None, &moves, 3.0, 0.05)
+            .expect("bare scan");
         let zero = envelope_scan_leave(&plate, None, &moves, 3.0, 0.0, 0.05).expect("zero scan");
         assert_eq!((bare.gouge_mm, bare.rest_mm), (zero.gouge_mm, zero.rest_mm));
         assert!(envelope_scan_leave(&plate, None, &moves, 3.0, -0.1, 0.05).is_err());
@@ -124,9 +169,30 @@ mod tests {
 
     /// A closed box, outward faces.
     fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
-        let v = |i: usize| Point3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z });
-        let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-        quads.iter().flat_map(|q| [Triangle::new(v(q[0]), v(q[1]), v(q[2])), Triangle::new(v(q[0]), v(q[2]), v(q[3]))]).collect()
+        let v = |i: usize| {
+            Point3::new(
+                if i & 1 == 0 { lo.x } else { hi.x },
+                if i & 2 == 0 { lo.y } else { hi.y },
+                if i & 4 == 0 { lo.z } else { hi.z },
+            )
+        };
+        let quads = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        quads
+            .iter()
+            .flat_map(|q| {
+                [
+                    Triangle::new(v(q[0]), v(q[1]), v(q[2])),
+                    Triangle::new(v(q[0]), v(q[2]), v(q[3])),
+                ]
+            })
+            .collect()
     }
 
     /// Two upright passes along x, `w` apart about `y`, their tips on the
@@ -134,7 +200,14 @@ mod tests {
     fn two_passes(y: f64, w: f64, leave: f64) -> Vec<Move> {
         [y - w / 2.0, y + w / 2.0]
             .into_iter()
-            .map(|y| Move::new(MoveKind::Feed, Point3::new(-10.0, y, leave), Point3::new(10.0, y, leave), Some(500.0)))
+            .map(|y| {
+                Move::new(
+                    MoveKind::Feed,
+                    Point3::new(-10.0, y, leave),
+                    Point3::new(10.0, y, leave),
+                    Some(500.0),
+                )
+            })
             .collect()
     }
 
@@ -147,17 +220,45 @@ mod tests {
 
     #[test]
     fn the_rest_is_the_real_balls_on_the_grown_skin() {
-        let plate = cuboid(Point3::new(-20.0, -20.0, -1.0), Point3::new(20.0, 20.0, 0.0));
+        let plate = cuboid(
+            Point3::new(-20.0, -20.0, -1.0),
+            Point3::new(20.0, 20.0, 0.0),
+        );
         let moves = two_passes(0.0, 6.5, 3.0);
         let real = envelope_scan_leave(&plate, None, &moves, 3.0, 3.0, 1.1).expect("leave scan");
         // The midline stands past the real ball's band from both passes:
         // the flank reads it, as at 0 for a spacing that wide.
-        assert!((REAL - 0.17..=REAL + 0.01).contains(&real.scallop_mm), "the real cusp: {}", real.scallop_mm);
-        assert!(real.gouge_mm <= 1e-9, "the balls ride the skin: {}", real.gouge_mm);
+        assert!(
+            (REAL - 0.17..=REAL + 0.01).contains(&real.scallop_mm),
+            "the real cusp: {}",
+            real.scallop_mm
+        );
+        assert!(
+            real.gouge_mm <= 1e-9,
+            "the balls ride the skin: {}",
+            real.gouge_mm
+        );
         // The grown ball alone reads the shallow cusp the review saw,
         // inside the tolerance.
-        let grown = envelope_scan_lift(&plate, &moves, 6.0, 1.1, 3.0, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None, None).expect("grown");
-        assert!(grown.rest_mm < 1.1 && grown.scallop_mm < 1.1, "{} {}", grown.rest_mm, grown.scallop_mm);
+        let grown = envelope_scan_lift(
+            &plate,
+            &moves,
+            6.0,
+            1.1,
+            3.0,
+            ScanBudget::SHIPPED,
+            (None, 0.0, 0.0),
+            None,
+            None,
+            None,
+        )
+        .expect("grown");
+        assert!(
+            grown.rest_mm < 1.1 && grown.scallop_mm < 1.1,
+            "{} {}",
+            grown.rest_mm,
+            grown.scallop_mm
+        );
     }
 
     #[test]
@@ -166,10 +267,20 @@ mod tests {
         // the passes run between them, so the strip's top is hidden
         // from above.
         let mut part = cuboid(Point3::new(-10.0, -40.0, -1.0), Point3::new(10.0, 0.0, 0.0));
-        part.extend(cuboid(Point3::new(-10.0, -23.25, 20.0), Point3::new(10.0, -16.75, 21.0)));
+        part.extend(cuboid(
+            Point3::new(-10.0, -23.25, 20.0),
+            Point3::new(10.0, -16.75, 21.0),
+        ));
         let moves = two_passes(-20.0, 6.5, 3.0);
         let real = envelope_scan_leave(&part, None, &moves, 3.0, 3.0, 1.1).expect("leave scan");
-        assert!(matches!(real.hidden, super::super::scan_hidden::HiddenRest::Judged), "judged");
-        assert!((REAL - 0.17..=REAL + 0.01).contains(&real.rest_mm), "the real cusp under the shelf: {}", real.rest_mm);
+        assert!(
+            matches!(real.hidden, super::super::scan_hidden::HiddenRest::Judged),
+            "judged"
+        );
+        assert!(
+            (REAL - 0.17..=REAL + 0.01).contains(&real.rest_mm),
+            "the real cusp under the shelf: {}",
+            real.rest_mm
+        );
     }
 }

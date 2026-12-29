@@ -30,7 +30,7 @@ use crate::geometry::Point3;
 use super::super::comp::CompSpan;
 use super::super::moves::{ArcMove, Move, MoveKind};
 use super::super::path::Toolpath;
-use super::{swap_side, TransformError};
+use super::{TransformError, swap_side};
 
 fn refuse<T>(why: &str) -> Result<T, TransformError> {
     Err(TransformError::NotReversible(why.into()))
@@ -64,12 +64,18 @@ struct Pass {
 /// The height where a column switches between rapid and feed: the
 /// lowest rapid point. The column's top when it has no rapid.
 fn rapid_floor(col: &[Move], top: f64) -> f64 {
-    col.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.from.z.min(m.to.z)).fold(top, f64::min)
+    col.iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .map(|m| m.from.z.min(m.to.z))
+        .fold(top, f64::min)
 }
 
 /// Rapids only at the top of a column, never below a feed.
 fn rapids_on_top(col: &[Move]) -> bool {
-    let mut zs: Vec<(f64, bool)> = col.iter().map(|m| (m.from.z.max(m.to.z), m.kind == MoveKind::Rapid)).collect();
+    let mut zs: Vec<(f64, bool)> = col
+        .iter()
+        .map(|m| (m.from.z.max(m.to.z), m.kind == MoveKind::Rapid))
+        .collect();
     zs.sort_by(|p, q| q.0.total_cmp(&p.0));
     zs.windows(2).all(|w| w[0].1 || !w[1].1)
 }
@@ -80,11 +86,17 @@ fn read_passes(ms: &[Move]) -> Result<Vec<Pass>, TransformError> {
     while let Some(d) = (i..ms.len()).find(|&j| down(&ms[j])) {
         let c = (d..ms.len()).find(|&j| !down(&ms[j])).unwrap_or(ms.len());
         let level = ms[c - 1].to.z;
-        let planar = |m: &Move| m.kind != MoveKind::Rapid && m.from.z == level && m.to.z == level
-            && m.arc.is_none_or(|a| a.plane.is_xy());
+        let planar = |m: &Move| {
+            m.kind != MoveKind::Rapid
+                && m.from.z == level
+                && m.to.z == level
+                && m.arc.is_none_or(|a| a.plane.is_xy())
+        };
         let a = (c..ms.len()).find(|&j| !planar(&ms[j])).unwrap_or(ms.len());
         if a == c {
-            return refuse("the cut does not start with a planar move at the entry depth (a ramp or helical entry)");
+            return refuse(
+                "the cut does not start with a planar move at the entry depth (a ramp or helical entry)",
+            );
         }
         if !leads_match(&ms[c], &ms[a - 1]) {
             return refuse(
@@ -100,7 +112,9 @@ fn read_passes(ms: &[Move]) -> Result<Vec<Pass>, TransformError> {
         }
         let e = (a..ms.len()).find(|&j| !up(&ms[j])).unwrap_or(ms.len());
         if e == a {
-            return refuse("a pass leaves its cut level without a straight retract (a ramp, or a level change)");
+            return refuse(
+                "a pass leaves its cut level without a straight retract (a ramp, or a level change)",
+            );
         }
         let (entry, exit) = (&ms[d..c], &ms[a..e]);
         let top = ms[d].from.z;
@@ -109,7 +123,9 @@ fn read_passes(ms: &[Move]) -> Result<Vec<Pass>, TransformError> {
             || !rapids_on_top(exit)
             || rapid_floor(entry, top) != rapid_floor(exit, top)
         {
-            return refuse("the entry and the exit columns of a pass differ in height or in rapid travel");
+            return refuse(
+                "the entry and the exit columns of a pass differ in height or in rapid travel",
+            );
         }
         passes.push(Pass { d, c, a, e });
         i = e;
@@ -122,7 +138,10 @@ fn read_passes(ms: &[Move]) -> Result<Vec<Pass>, TransformError> {
 
 /// The path length of a move, over chords of 0.1 um sagitta.
 fn length(m: &Move) -> f64 {
-    m.segments3(1e-4).iter().map(|&(p, q)| (q - p).dot(q - p).sqrt()).sum()
+    m.segments3(1e-4)
+        .iter()
+        .map(|&(p, q)| (q - p).dot(q - p).sqrt())
+        .sum()
 }
 
 /// The reversed pass plunges where the old pass left its cut, so the
@@ -141,14 +160,23 @@ fn on_cut(at: Point3, moves: &[Move]) -> bool {
     moves.iter().flat_map(|m| m.segments3(1e-4)).any(|(p, q)| {
         let (dx, dy) = (q.x - p.x, q.y - p.y);
         let len2 = dx * dx + dy * dy;
-        let t = if len2 > 0.0 { (((at.x - p.x) * dx + (at.y - p.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if len2 > 0.0 {
+            (((at.x - p.x) * dx + (at.y - p.y) * dy) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         (at.x - p.x - t * dx).hypot(at.y - p.y - t * dy) <= 2e-3
     })
 }
 
 /// The move run backwards: from and to swap, an arc turns the other way.
 fn reversed(m: &Move) -> Move {
-    Move { from: m.to, to: m.from, arc: m.arc.map(|a| ArcMove { ccw: !a.ccw, ..a }), ..*m }
+    Move {
+        from: m.to,
+        to: m.from,
+        arc: m.arc.map(|a| ArcMove { ccw: !a.ccw, ..a }),
+        ..*m
+    }
 }
 
 /// The column moved to stand at `at`'s XY, heights kept.
@@ -167,7 +195,9 @@ fn rapid(from: Point3, to: Point3) -> Option<Move> {
 /// Reverse every pass of the mirrored path `tp`.
 pub(super) fn reverse_passes(tp: Toolpath) -> Result<Toolpath, TransformError> {
     if !tp.cycles.is_empty() {
-        return refuse("a canned drilling cycle has no cut sense to keep - mirror it with GeometricMirror");
+        return refuse(
+            "a canned drilling cycle has no cut sense to keep - mirror it with GeometricMirror",
+        );
     }
     let ms = &tp.moves;
     let passes = read_passes(ms)?;
@@ -177,15 +207,25 @@ pub(super) fn reverse_passes(tp: Toolpath) -> Result<Toolpath, TransformError> {
     // The approach: kept up to its clearance run, which is re-aimed.
     let first = &passes[0];
     let top = ms[first.d].from.z;
-    let lead = (0..first.d).rev().take_while(|&j| clearance(&ms[j], top)).count();
+    let lead = (0..first.d)
+        .rev()
+        .take_while(|&j| clearance(&ms[j], top))
+        .count();
     if lead == 0 && first.d > 0 {
         return refuse("the path does not reach its first pass along a clearance plane");
     }
-    if ms[..first.d - lead].iter().any(|m| m.kind != MoveKind::Rapid) {
+    if ms[..first.d - lead]
+        .iter()
+        .any(|m| m.kind != MoveKind::Rapid)
+    {
         return refuse("the path cuts before its first pass");
     }
     out.extend_from_slice(&ms[..first.d - lead]);
-    let start = if lead > 0 { ms[first.d - lead].from } else { ms[first.d].from };
+    let start = if lead > 0 {
+        ms[first.d - lead].from
+    } else {
+        ms[first.d].from
+    };
     for (k, p) in passes.iter().enumerate() {
         let top = ms[p.d].from.z;
         let (cut_start, cut_end) = (ms[p.c].from, ms[p.a - 1].to);
@@ -225,8 +265,16 @@ pub(super) fn reverse_passes(tp: Toolpath) -> Result<Toolpath, TransformError> {
             out.extend_from_slice(&link[on_plane..]);
         }
     }
-    let comps = tp.comps.iter().map(|c| reverse_comp(c, &index)).collect::<Result<_, _>>()?;
-    let out = Toolpath { moves: out, comps, ..tp };
+    let comps = tp
+        .comps
+        .iter()
+        .map(|c| reverse_comp(c, &index))
+        .collect::<Result<_, _>>()?;
+    let out = Toolpath {
+        moves: out,
+        comps,
+        ..tp
+    };
     if !out.is_chained() || !out.comps.iter().all(|c| c.is_sane(&out.moves)) {
         return refuse("the reversed path does not chain");
     }
@@ -244,5 +292,11 @@ fn reverse_comp(c: &CompSpan, index: &[Option<usize>]) -> Result<CompSpan, Trans
         return refuse("a compensated span spans two passes");
     }
     let programmed = c.programmed.iter().rev().map(reversed).collect();
-    Ok(CompSpan { side: swap_side(c.side), first: *l, last: *f, programmed, ..c.clone() })
+    Ok(CompSpan {
+        side: swap_side(c.side),
+        first: *l,
+        last: *f,
+        programmed,
+        ..c.clone()
+    })
 }

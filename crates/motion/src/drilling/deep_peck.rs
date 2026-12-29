@@ -62,7 +62,11 @@ pub(super) struct Hole1 {
 /// Refuse by name, with the numbers, a chain or an operation that has grown
 /// past its cap. Counted while the moves are pushed, so a tiny value never
 /// builds the millions of moves first.
-fn within_caps(b: &PathBuilder, first: usize, fail: &dyn Fn(String) -> GenError) -> Result<(), GenError> {
+fn within_caps(
+    b: &PathBuilder,
+    first: usize,
+    fail: &dyn Fn(String) -> GenError,
+) -> Result<(), GenError> {
     let (chain, all) = (b.moves_len().saturating_sub(first), b.moves_len());
     if chain > MAX_CHAIN_MOVES {
         return Err(fail(format!(
@@ -90,7 +94,15 @@ pub(super) fn chain(
     // #740: the sentence speaks the document's unit; the location stays mm.
     let l = |v: f64| format!("{} {}", units::len(v, unit, 3), unit.suffix());
     let fail = |why: String| {
-        GenError::invalid_at(format!("hole {} at ({}, {}): {why}", h.n, units::len(h.xy.x, unit, 3), units::len(h.xy.y, unit, 3)), h.mouth)
+        GenError::invalid_at(
+            format!(
+                "hole {} at ({}, {}): {why}",
+                h.n,
+                units::len(h.xy.x, unit, 3),
+                units::len(h.xy.y, unit, 3)
+            ),
+            h.mouth,
+        )
     };
     if let Some(why) = dp.refusal_in(entered_peck, unit) {
         return Err(GenError::invalid_at(why, h.mouth));
@@ -109,7 +121,11 @@ pub(super) fn chain(
         )));
     }
     if dp.start_depth > 0.0 {
-        b.push(MoveKind::Plunge, at(z_start), Some(dp.preposition_feed.unwrap_or(plunge_feed)));
+        b.push(
+            MoveKind::Plunge,
+            at(z_start),
+            Some(dp.preposition_feed.unwrap_or(plunge_feed)),
+        );
     }
     let mut prev = z_start;
     let mut peck = p0;
@@ -127,7 +143,9 @@ pub(super) fn chain(
         let (c, hop) = (dp.chip_break_depth, dp.chip_break_retract);
         if c > 0.0 && c < prev - target - EPS {
             if (prev - target) / c > MAX_DEPTHS as f64 {
-                return Err(fail("peck plan unusable: too many chip breaks in one peck".into()));
+                return Err(fail(
+                    "peck plan unusable: too many chip breaks in one peck".into(),
+                ));
             }
             let mut cut = prev;
             while cut - c > target + EPS {
@@ -147,5 +165,7 @@ pub(super) fn chain(
         within_caps(b, first, &fail)?;
         prev = target;
     }
-    Err(fail("peck plan unusable: more than 4096 plunging depths".into()))
+    Err(fail(
+        "peck plan unusable: more than 4096 plunging depths".into(),
+    ))
 }

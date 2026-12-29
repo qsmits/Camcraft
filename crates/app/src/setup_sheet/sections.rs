@@ -40,9 +40,7 @@ pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
         }
         Some(StockShape::FromModel { source }) => {
             let facets = model::facets_of(world, &entity).map_or(0, |t| t.len());
-            out.push_str(&format!(
-                "  from model '{source}' - {facets} facet(s)\n"
-            ));
+            out.push_str(&format!("  from model '{source}' - {facets} facet(s)\n"));
             if let Some(b) = model::entity_world_aabb(world, &entity) {
                 out.push_str(&format!(
                     "  world box  min ({}, {}, {})  max ({}, {}, {})\n",
@@ -73,8 +71,12 @@ pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
 /// copy is not on the machine ([`taken`]).
 fn render_source(world: &World, ctx: Option<&str>, out: &mut String) -> bool {
     use crate::setup_stock::{self, StockSource};
-    let Some(name) = setup::effective(world, ctx) else { return false };
-    let Some(words) = setup_stock::describe(world, &name) else { return false };
+    let Some(name) = setup::effective(world, ctx) else {
+        return false;
+    };
+    let Some(words) = setup_stock::describe(world, &name) else {
+        return false;
+    };
     out.push_str(&format!("  source   {words}\n"));
     if setup_stock::effective(world, &name) != Some(StockSource::FromPrevious) {
         return false;
@@ -128,9 +130,9 @@ pub(super) fn render_wcs(world: &World, ctx: Option<&str>, out: &mut String) {
                 crate::posting::OffsetFrame::Rotated { deg, axis } => out.push_str(&format!(
                     "       rotated {deg:.3} deg about {axis} - the post refuses a rotated offset\n"
                 )),
-                crate::posting::OffsetFrame::NonFinite => out.push_str(
-                    "       placement is not finite - the post refuses this offset\n",
-                ),
+                crate::posting::OffsetFrame::NonFinite => {
+                    out.push_str("       placement is not finite - the post refuses this offset\n")
+                }
             }
         }
         None => out.push_str(&format!("  {label}  (not placed - at the origin)\n")),
@@ -153,12 +155,16 @@ pub(super) fn render_wcs(world: &World, ctx: Option<&str>, out: &mut String) {
     // #196, #329, #931: the one offset the setup's program runs in: the
     // setup's label (offset 1 when unset), named by the setup's post -
     // never another offset's name.
-    out.push_str(&format!("  program offset: {}\n", setup::wcs_name(world, ctx)));
+    out.push_str(&format!(
+        "  program offset: {}\n",
+        setup::wcs_name(world, ctx)
+    ));
     out.push('\n');
 }
 
 pub(super) fn render_datum(world: &World, ctx: Option<&str>, out: &mut String) {
-    if let Some(from) = ctx.and_then(|s| setup::def_of(world, s))
+    if let Some(from) = ctx
+        .and_then(|s| setup::def_of(world, s))
         .map(|d| d.datum_from)
         .filter(|s| !s.is_empty())
     {
@@ -169,7 +175,9 @@ pub(super) fn render_datum(world: &World, ctx: Option<&str>, out: &mut String) {
     }
     // #326: the operator must clamp the part the way the program assumes.
     // As modelled prints nothing (identity is absence - sheets unchanged).
-    if let Some(a) = setup::effective(world, ctx).and_then(|s| crate::setup_align::stored(world, &s)) {
+    if let Some(a) =
+        setup::effective(world, ctx).and_then(|s| crate::setup_align::stored(world, &s))
+    {
         out.push_str("PART ALIGNMENT\n");
         out.push_str(&format!(
             "  {} - clamp the part this way up; stock, offsets and fixtures above are in this frame\n\n",
@@ -282,5 +290,9 @@ pub const TURNING_WORDING: &str = "turns with the part";
 /// The trailing column of a fixture line: which frame the verifier
 /// judged the steel in, in the operator's words.
 fn frame_wording(fixed: bool) -> &'static str {
-    if fixed { FIXED_WORDING } else { TURNING_WORDING }
+    if fixed {
+        FIXED_WORDING
+    } else {
+        TURNING_WORDING
+    }
 }

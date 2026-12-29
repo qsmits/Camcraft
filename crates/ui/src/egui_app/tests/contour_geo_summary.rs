@@ -23,12 +23,24 @@ fn folded_geo_summary(kind: usize, name: &str) -> String {
     }
     fold_all(&mut h);
     let ui = &h.state().state.op_ui;
-    assert_eq!((ui.src_kind, ui.src_name.as_str()), (kind, name), "the draft source holds over a frame");
+    assert_eq!(
+        (ui.src_kind, ui.src_name.as_str()),
+        (kind, name),
+        "the draft source holds over a frame"
+    );
     let want = op_page::group_summary(&h.state().state, SEC_GEO);
     let node = h.get_by_label("Geometry");
-    let desc = node.accesskit_node().description().map(|d| d.to_string()).unwrap_or_default();
+    let desc = node
+        .accesskit_node()
+        .description()
+        .map(|d| d.to_string())
+        .unwrap_or_default();
     // The source is an edit of the page, and the folded group says so.
-    assert_eq!(desc, format!("1 not applied \u{b7} {want}"), "the Geometry node carries the summary");
+    assert_eq!(
+        desc,
+        format!("1 not applied \u{b7} {want}"),
+        "the Geometry node carries the summary"
+    );
     want
 }
 

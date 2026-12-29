@@ -29,7 +29,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -65,7 +68,11 @@ fn the_ui_suggest_and_the_mcp_suggest_answer_with_one_number_set() {
     h.run_steps(3);
     open_in_window(&mut h, &name);
     click_window_button(&mut h, TAB);
-    pick_from_menu(&mut h, SUGGEST, &format!("{STAR} {}", WorkMaterial::Aluminium6061.label()));
+    pick_from_menu(
+        &mut h,
+        SUGGEST,
+        &format!("{STAR} {}", WorkMaterial::Aluminium6061.label()),
+    );
     let rows = draft(&mut h).cutting.clone();
     let row = rows
         .iter()
@@ -76,14 +83,27 @@ fn the_ui_suggest_and_the_mcp_suggest_answer_with_one_number_set() {
     // The MCP side: the same catalog tool, the same material, one Face
     // operation, over the server's own handler.
     let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0400-2FL" }),
+    );
     c.ok("set_work_material", json!({ "material": "aluminium_6061" }));
     let sug = c.ok("suggest_cutting_data", json!({ "operation": "Face1" }));
 
     assert_eq!(sug["material"], json!("aluminium_6061"), "{sug}");
-    let (rpm, feed) = (sug["rpm"].as_f64().unwrap_or(0.0), sug["feed"].as_f64().unwrap_or(0.0));
+    let (rpm, feed) = (
+        sug["rpm"].as_f64().unwrap_or(0.0),
+        sug["feed"].as_f64().unwrap_or(0.0),
+    );
     assert!(rpm > 0.0 && feed > 0.0, "{sug}");
-    assert_eq!((row.rpm, row.feed), (rpm, feed), "the window and the server answer with one number set");
+    assert_eq!(
+        (row.rpm, row.feed),
+        (rpm, feed),
+        "the window and the server answer with one number set"
+    );
 }

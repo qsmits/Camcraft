@@ -24,8 +24,13 @@ pub(super) const OPTIMAL_LOAD_LABEL: &str = "Optimal load (% of D)";
 pub(super) fn optimal_load_field(ui: &mut Ui, load: &mut f64) {
     let mut pct = *load * 100.0;
     let changed = super::layout::prop_row(ui, OPTIMAL_LOAD_LABEL, |ui| {
-        let field = super::fields::numeric::Field { suffix: " %", max_decimals: Some(2), ..super::fields::numeric::Field::new(0.1) };
-        super::layout::drag_sized_row(ui, &mut pct, super::fields::numeric::UNBOUNDED, field).changed()
+        let field = super::fields::numeric::Field {
+            suffix: " %",
+            max_decimals: Some(2),
+            ..super::fields::numeric::Field::new(0.1)
+        };
+        super::layout::drag_sized_row(ui, &mut pct, super::fields::numeric::UNBOUNDED, field)
+            .changed()
     });
     if changed {
         *load = pct / 100.0;
@@ -43,5 +48,4 @@ pub(super) fn optimal_load_field(ui: &mut Ui, load: &mut f64) {
 
 /// Said under every Optimal load field (#1512): the load is the step, so
 /// the page shows no Stepover beside it.
-pub(super) const LOAD_SETS_STEP: &str =
-    "this load sets the step between passes - Stepover is not used here (it spaces Zigzag, Waterline and Auto)";
+pub(super) const LOAD_SETS_STEP: &str = "this load sets the step between passes - Stepover is not used here (it spaces Zigzag, Waterline and Auto)";

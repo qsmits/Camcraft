@@ -7,8 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_app::geometry::import::step_csys::{read_tool_csys, CsysRole, ToolCsysReport};
 use camcraft_app::geometry::import::ImportError;
+use camcraft_app::geometry::import::step_csys::{CsysRole, ToolCsysReport, read_tool_csys};
 
 fn testdata(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -206,7 +206,9 @@ fn a_file_without_tool_csys_falls_back_by_name() {
 #[test]
 fn degenerate_tool_csys_falls_back_by_name() {
     let r = read("tool_csys_degenerate.step");
-    let err = r.align_tool_body().expect_err("degenerate coordinate systems");
+    let err = r
+        .align_tool_body()
+        .expect_err("degenerate coordinate systems");
     assert!(
         err.starts_with("every ISO 13399 coordinate system was refused"),
         "{err}"

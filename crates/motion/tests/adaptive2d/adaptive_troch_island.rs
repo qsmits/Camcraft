@@ -3,14 +3,17 @@
 
 use crate::fixtures;
 
-use fixtures::*;
-use camcraft_motion::machining2d::PocketParams;
 use camcraft_motion::geo2d::Region;
+use camcraft_motion::machining2d::PocketParams;
+use fixtures::*;
 
 #[test]
 #[ignore = "heavy lane: motion heavy: adaptive2d (154 s alone in debug, #3514)"]
 fn pocket_with_island_is_cleared_without_crossing_or_excess_rest() {
-    let p = PocketParams { bottom_z: -3.0, ..params() };
+    let p = PocketParams {
+        bottom_z: -3.0,
+        ..params()
+    };
     let Ok(isl) = Region::new(vec![
         poly(&[(0.0, 0.0), (30.0, 0.0), (30.0, 30.0), (0.0, 30.0)]),
         poly(&[(12.0, 12.0), (18.0, 12.0), (18.0, 18.0), (12.0, 18.0)]),
@@ -23,7 +26,14 @@ fn pocket_with_island_is_cleared_without_crossing_or_excess_rest() {
     ]) else {
         panic!("island2")
     };
-    check_cleared("48x40 island D10", &isl2, &PocketParams { tool_diameter: 10.0, ..p });
+    check_cleared(
+        "48x40 island D10",
+        &isl2,
+        &PocketParams {
+            tool_diameter: 10.0,
+            ..p
+        },
+    );
     check_cleared("30x30 island D6", &isl, &p);
 }
 
@@ -33,7 +43,10 @@ fn pocket_with_island_is_cleared_without_crossing_or_excess_rest() {
 #[test]
 #[ignore = "light lane: the 30x30 island D6 case of the full test only (release); the full test is pocket_with_island_is_cleared_without_crossing_or_excess_rest"]
 fn pocket_with_island_is_cleared_without_crossing_or_excess_rest_light() {
-    let p = PocketParams { bottom_z: -3.0, ..params() };
+    let p = PocketParams {
+        bottom_z: -3.0,
+        ..params()
+    };
     let Ok(isl) = Region::new(vec![
         poly(&[(0.0, 0.0), (30.0, 0.0), (30.0, 30.0), (0.0, 30.0)]),
         poly(&[(12.0, 12.0), (18.0, 12.0), (18.0, 18.0), (12.0, 18.0)]),
@@ -46,8 +59,15 @@ fn pocket_with_island_is_cleared_without_crossing_or_excess_rest_light() {
 #[test]
 fn ring_round_island_is_cleared_with_closed_lane() {
     let part = rect(0.0, 0.0, 12.0, 10.0);
-    let (Ok(o), Ok(i)) = (part.offset(12.0), part.offset(2.0)) else { panic!("offsets") };
-    let Ok(ring) = o.difference(&i) else { panic!("ring") };
-    let p = PocketParams { bottom_z: -3.0, ..params() };
+    let (Ok(o), Ok(i)) = (part.offset(12.0), part.offset(2.0)) else {
+        panic!("offsets")
+    };
+    let Ok(ring) = o.difference(&i) else {
+        panic!("ring")
+    };
+    let p = PocketParams {
+        bottom_z: -3.0,
+        ..params()
+    };
     check_cleared("ring D6", &ring, &p);
 }

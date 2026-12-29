@@ -89,11 +89,20 @@ impl Marks {
         let y0 = all.clone().map(|b| b[1]).min()?;
         let x1 = all.clone().map(|b| b[2]).max()?;
         let y1 = all.clone().map(|b| b[3]).max()?;
-        let (w, h) = (x1.checked_sub(x0)?.checked_add(1)?, y1.checked_sub(y0)?.checked_add(1)?);
+        let (w, h) = (
+            x1.checked_sub(x0)?.checked_add(1)?,
+            y1.checked_sub(y0)?.checked_add(1)?,
+        );
         if w > MARK_LIMIT || h > MARK_LIMIT || w.checked_mul(h)? > MARK_LIMIT {
             return None;
         }
-        let mut m = Self { x0, y0, w, h, bits: vec![0; usize::try_from((w * h + 63) / 64).ok()?] };
+        let mut m = Self {
+            x0,
+            y0,
+            w,
+            h,
+            bits: vec![0; usize::try_from((w * h + 63) / 64).ok()?],
+        };
         for b in all {
             for iy in b[1]..=b[3] {
                 for ix in b[0]..=b[2] {
@@ -118,8 +127,11 @@ impl Marks {
 
     /// Whether some box holds fine cell `(ix, iy)`.
     fn held(&self, ix: i64, iy: i64) -> bool {
-        self.bit(ix, iy)
-            .is_some_and(|k| self.bits.get(k / 64).is_some_and(|w| w >> (k % 64) & 1 == 1))
+        self.bit(ix, iy).is_some_and(|k| {
+            self.bits
+                .get(k / 64)
+                .is_some_and(|w| w >> (k % 64) & 1 == 1)
+        })
     }
 }
 
@@ -139,7 +151,11 @@ fn disc_box(d: &Disc, cell: f64) -> Option<[i64; 4]> {
 
 impl DiscIndex {
     pub(super) fn new(discs: Vec<Disc>, cell: f64) -> Self {
-        let cell = if cell.is_finite() && cell > 0.0 { cell } else { f64::NAN };
+        let cell = if cell.is_finite() && cell > 0.0 {
+            cell
+        } else {
+            f64::NAN
+        };
         let mut classes: Vec<Class> = Vec::new();
         let mut always = Vec::new();
         let boxes: Vec<Option<[i64; 4]>> = discs.iter().map(|d| disc_box(d, cell)).collect();
@@ -149,20 +165,39 @@ impl DiscIndex {
                 continue;
             };
             // 1..=SPAN_LIMIT: an empty box (never matched) still sits in class 1.
-            let span = x1.saturating_sub(x0).max(y1.saturating_sub(y0)).clamp(1, SPAN_LIMIT);
+            let span = x1
+                .saturating_sub(x0)
+                .max(y1.saturating_sub(y0))
+                .clamp(1, SPAN_LIMIT);
             let k = match classes.binary_search_by_key(&span, |c| c.span) {
                 Ok(k) => k,
                 Err(k) => {
-                    classes.insert(k, Class { span, buckets: HashMap::new() });
+                    classes.insert(
+                        k,
+                        Class {
+                            span,
+                            buckets: HashMap::new(),
+                        },
+                    );
                     k
                 }
             };
             if let Some(c) = classes.get_mut(k) {
-                c.buckets.entry((x0.div_euclid(span), y0.div_euclid(span))).or_default().push(id);
+                c.buckets
+                    .entry((x0.div_euclid(span), y0.div_euclid(span)))
+                    .or_default()
+                    .push(id);
             }
         }
         let marks = Marks::new(&boxes);
-        Self { cell, discs, classes, always, boxes, marks }
+        Self {
+            cell,
+            discs,
+            classes,
+            always,
+            boxes,
+            marks,
+        }
     }
 
     /// The disc of id `k` (an id [`Self::cover`] gave).
@@ -188,13 +223,17 @@ impl DiscIndex {
             let (cx, cy) = (ix.div_euclid(c.span), iy.div_euclid(c.span));
             for bx in [cx.saturating_sub(1), cx] {
                 for by in [cy.saturating_sub(1), cy] {
-                    let Some(ids) = c.buckets.get(&(bx, by)) else { continue };
+                    let Some(ids) = c.buckets.get(&(bx, by)) else {
+                        continue;
+                    };
                     out.extend(ids.iter().copied().filter(|&k| {
                         self.boxes
                             .get(k)
                             .copied()
                             .flatten()
-                            .is_some_and(|[x0, y0, x1, y1]| x0 <= ix && ix <= x1 && y0 <= iy && iy <= y1)
+                            .is_some_and(|[x0, y0, x1, y1]| {
+                                x0 <= ix && ix <= x1 && y0 <= iy && iy <= y1
+                            })
                     }));
                 }
             }
@@ -225,6 +264,11 @@ impl DiscIndex {
     /// Ids the index holds: each disc once, in a bucket or in `always`.
     #[cfg(test)]
     pub(super) fn stored_entries(&self) -> usize {
-        self.classes.iter().flat_map(|c| c.buckets.values()).map(Vec::len).sum::<usize>() + self.always.len()
+        self.classes
+            .iter()
+            .flat_map(|c| c.buckets.values())
+            .map(Vec::len)
+            .sum::<usize>()
+            + self.always.len()
     }
 }

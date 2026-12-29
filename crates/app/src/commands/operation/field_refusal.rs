@@ -83,7 +83,9 @@ fn field_problem(params: &OpParams) -> Option<String> {
         })
         .or_else(|| {
             AT_LEAST_ONE.iter().find_map(|&key| {
-                number(key).filter(|v| *v < 1.0).map(|v| format!("{key} must be 1 or more (got {v})"))
+                number(key)
+                    .filter(|v| *v < 1.0)
+                    .map(|v| format!("{key} must be 1 or more (got {v})"))
             })
         })
         .or_else(|| window_problem(params))
@@ -93,18 +95,38 @@ fn field_problem(params: &OpParams) -> Option<String> {
 /// #7470, #7471, #7472: Rotary Flow's, Rotary Guided's and Rotary
 /// Parallel's cap on their stepdown levels has nothing to cap without it.
 fn cap_problem(params: &OpParams) -> Option<String> {
-    let (OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. }
-    | OpParams::RotaryGuided { stepdown: None, max_passes: Some(m), .. }
-    | OpParams::RotaryParallel { stepdown: None, max_passes: Some(m), .. }) = params
+    let (OpParams::RotaryFlow {
+        stepdown: None,
+        max_passes: Some(m),
+        ..
+    }
+    | OpParams::RotaryGuided {
+        stepdown: None,
+        max_passes: Some(m),
+        ..
+    }
+    | OpParams::RotaryParallel {
+        stepdown: None,
+        max_passes: Some(m),
+        ..
+    }) = params
     else {
         return None;
     };
-    Some(format!("max_passes caps the stepdown's levels - set stepdown, or clear max_passes (got {m} with no stepdown)"))
+    Some(format!(
+        "max_passes caps the stepdown's levels - set stepdown, or clear max_passes (got {m} with no stepdown)"
+    ))
 }
 
 /// #6462: the Rotary Guided window, by its key: a finite From before To.
 fn window_problem(params: &OpParams) -> Option<String> {
-    let OpParams::RotaryGuided { axial_window: Some([a, b]), .. } = params else { return None };
+    let OpParams::RotaryGuided {
+        axial_window: Some([a, b]),
+        ..
+    } = params
+    else {
+        return None;
+    };
     (!crate::operation::rotary_guided_window_sane(Some([*a, *b])))
         .then(|| format!("axial_window: From must come before To, both finite (got [{a}, {b}])"))
 }
@@ -114,12 +136,17 @@ fn window_problem(params: &OpParams) -> Option<String> {
 /// edited or re-tooled. Open for every other kind and for a tool name that
 /// does not resolve (the tool door names that one); the generator asks
 /// the same question at Generate.
-pub(super) fn wall_stock_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
+pub(super) fn wall_stock_gate(
+    world: &World,
+    params: &OpParams,
+    tool: &str,
+) -> Result<(), CommandError> {
     let OpParams::Contour { stock_to_leave, .. } = params else {
         return Ok(());
     };
     let Some(def) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) else {
         return Ok(());
     };
-    crate::machining2d::wall_stock_refusal(*stock_to_leave, def.diameter * 0.5).map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
+    crate::machining2d::wall_stock_refusal(*stock_to_leave, def.diameter * 0.5)
+        .map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
 }

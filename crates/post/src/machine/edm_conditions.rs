@@ -23,7 +23,16 @@ use super::edm::Edm;
 pub const CONDITION_ROLES: [&str; 3] = ["rough", "skim", "finish"];
 
 /// The keys one condition may state; any other refuses by name.
-pub const CONDITION_KEYS: [&str; 8] = ["id", "name", "gap", "wire_diameter", "undersize", "wear", "role", "notes"];
+pub const CONDITION_KEYS: [&str; 8] = [
+    "id",
+    "name",
+    "gap",
+    "wire_diameter",
+    "undersize",
+    "wear",
+    "role",
+    "notes",
+];
 
 /// The largest wire diameter and electrode undersize per side a
 /// condition may state, mm: a wire is in `[MIN_WIRE_MM, MAX_WIRE_MM]`,
@@ -113,7 +122,12 @@ impl Edm {
     ///
     /// # Errors
     /// No condition `id` on this machine, or one of `need` not stated.
-    pub fn condition(&self, machine: &str, id: &str, need: &[ConditionField]) -> Result<&Condition, String> {
+    pub fn condition(
+        &self,
+        machine: &str,
+        id: &str,
+        need: &[ConditionField],
+    ) -> Result<&Condition, String> {
         let c = self
             .conditions
             .iter()
@@ -126,7 +140,10 @@ impl Edm {
                 ConditionField::Undersize => c.undersize.is_some(),
             };
             if !stated {
-                return Err(format!("machine {machine}: EDM condition {id:?} states no {}", f.word()));
+                return Err(format!(
+                    "machine {machine}: EDM condition {id:?} states no {}",
+                    f.word()
+                ));
             }
         }
         Ok(c)
@@ -136,12 +153,15 @@ impl Edm {
     /// gate): every condition [`condition_refusal`]-clean and the ids
     /// unique by [`id_key`]. The kind's own fields are [`Edm::fits`].
     pub(super) fn conditions_sane(&self) -> bool {
-        self.conditions.iter().all(|c| condition_refusal(c, &self.wire_diameters).is_none())
-            && self
-                .conditions
-                .iter()
-                .enumerate()
-                .all(|(i, c)| self.conditions.iter().skip(i + 1).all(|d| id_key(&d.id) != id_key(&c.id)))
+        self.conditions
+            .iter()
+            .all(|c| condition_refusal(c, &self.wire_diameters).is_none())
+            && self.conditions.iter().enumerate().all(|(i, c)| {
+                self.conditions
+                    .iter()
+                    .skip(i + 1)
+                    .all(|d| id_key(&d.id) != id_key(&c.id))
+            })
     }
 }
 
@@ -152,7 +172,11 @@ impl Edm {
 pub fn id_key(id: &str) -> String {
     if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
         let t = id.trim_start_matches('0');
-        return if t.is_empty() { "0".to_owned() } else { t.to_owned() };
+        return if t.is_empty() {
+            "0".to_owned()
+        } else {
+            t.to_owned()
+        };
     }
     id.to_lowercase()
 }
@@ -171,17 +195,23 @@ pub fn condition_refusal(c: &Condition, wires: &[f64]) -> Option<String> {
     if let Some(g) = c.gap
         && !(g.is_finite() && g > 0.0)
     {
-        return Some(format!("gap: {g} mm must be above 0 mm (a spark gap of zero cannot be meant)"));
+        return Some(format!(
+            "gap: {g} mm must be above 0 mm (a spark gap of zero cannot be meant)"
+        ));
     }
     if let Some(d) = c.wire_diameter
         && !(d.is_finite() && (MIN_WIRE_MM..=MAX_WIRE_MM).contains(&d))
     {
-        return Some(format!("wire_diameter: {d} mm is outside [{MIN_WIRE_MM}, {MAX_WIRE_MM}] mm"));
+        return Some(format!(
+            "wire_diameter: {d} mm is outside [{MIN_WIRE_MM}, {MAX_WIRE_MM}] mm"
+        ));
     }
     if let Some(u) = c.undersize
         && !(u.is_finite() && u > 0.0 && u <= MAX_WIRE_MM)
     {
-        return Some(format!("undersize: {u} mm is outside (0, {MAX_WIRE_MM}] mm"));
+        return Some(format!(
+            "undersize: {u} mm is outside (0, {MAX_WIRE_MM}] mm"
+        ));
     }
     if let Some(w) = c.wear
         && !wear_rate_ok(w)
@@ -193,7 +223,10 @@ pub fn condition_refusal(c: &Condition, wires: &[f64]) -> Option<String> {
     if let (Some(g), Some(d)) = (c.gap, c.wire_diameter)
         && g >= d / 2.0
     {
-        return Some(format!("gap: {g} mm must be smaller than the wire's radius ({} mm)", d / 2.0));
+        return Some(format!(
+            "gap: {g} mm must be smaller than the wire's radius ({} mm)",
+            d / 2.0
+        ));
     }
     if let Some(g) = c.gap
         && g > MAX_GAP_MM
@@ -218,7 +251,11 @@ pub fn condition_refusal(c: &Condition, wires: &[f64]) -> Option<String> {
         ));
     }
     if !(c.role.is_empty() || CONDITION_ROLES.contains(&c.role.as_str())) {
-        return Some(format!("role: {:?} is not one of {}", c.role, CONDITION_ROLES.join(", ")));
+        return Some(format!(
+            "role: {:?} is not one of {}",
+            c.role,
+            CONDITION_ROLES.join(", ")
+        ));
     }
     None
 }
@@ -232,41 +269,68 @@ pub fn condition_refusal(c: &Condition, wires: &[f64]) -> Option<String> {
 ///
 /// # Errors
 /// Any rule above broken, named.
-pub(super) fn parse_conditions(v: Option<&Value>, f: f64, k: Kind, wires: &[f64]) -> Result<Vec<Condition>, String> {
+pub(super) fn parse_conditions(
+    v: Option<&Value>,
+    f: f64,
+    k: Kind,
+    wires: &[f64],
+) -> Result<Vec<Condition>, String> {
     let list = match v {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(a)) => a,
-        Some(x) => return Err(format!("machine file: edm.conditions must be a list, not {x}")),
+        Some(x) => {
+            return Err(format!(
+                "machine file: edm.conditions must be a list, not {x}"
+            ));
+        }
     };
     let mut out: Vec<Condition> = Vec::new();
     for c in list {
         let Some(o) = c.as_object() else {
-            return Err(format!("machine file: edm.conditions holds {c}, not a condition object"));
+            return Err(format!(
+                "machine file: edm.conditions holds {c}, not a condition object"
+            ));
         };
         let id = parse_id(c)?;
         if let Some(d) = out.iter().find(|d| id_key(&d.id) == id_key(&id)) {
             return Err(if d.id == id {
                 format!("machine file: edm condition {id:?} is stated twice")
             } else {
-                format!("machine file: edm condition {id:?} and {:?} are one selector (ids compare ignoring case and leading zeros)", d.id)
+                format!(
+                    "machine file: edm condition {id:?} and {:?} are one selector (ids compare ignoring case and leading zeros)",
+                    d.id
+                )
             });
         }
         let at = |rule: String| format!("machine file: edm condition {id:?} {rule}");
         if let Some(key) = o.keys().find(|key| !CONDITION_KEYS.contains(&key.as_str())) {
-            return Err(at(format!("{key} is not a condition key ({})", CONDITION_KEYS.join(", "))));
+            return Err(at(format!(
+                "{key} is not a condition key ({})",
+                CONDITION_KEYS.join(", ")
+            )));
         }
         let (own, other) = match k {
             Kind::WireEdm => ("wire_diameter", "undersize"),
             _ => ("undersize", "wire_diameter"),
         };
         if o.get(other).is_some_and(|x| !x.is_null()) {
-            let field_kind = if k == Kind::WireEdm { "a sinker" } else { "a wire" };
-            return Err(at(format!("{other} is {field_kind} field; this is a {} machine", k.word())));
+            let field_kind = if k == Kind::WireEdm {
+                "a sinker"
+            } else {
+                "a wire"
+            };
+            return Err(at(format!(
+                "{other} is {field_kind} field; this is a {} machine",
+                k.word()
+            )));
         }
         // `wear` (#546) is a sinker field: a wire is fed fresh, so a rate
         // stated on a wire machine would be read by nothing - refuse it.
         if k == Kind::WireEdm && o.get("wear").is_some_and(|x| !x.is_null()) {
-            return Err(at(format!("wear is a sinker field; this is a {} machine", k.word())));
+            return Err(at(format!(
+                "wear is a sinker field; this is a {} machine",
+                k.word()
+            )));
         }
         let word = |key: &str| -> Result<String, String> {
             match c.get(key) {
@@ -288,11 +352,23 @@ pub(super) fn parse_conditions(v: Option<&Value>, f: f64, k: Kind, wires: &[f64]
         let cond = Condition {
             name: word("name")?,
             gap: num("gap")?,
-            wire_diameter: if own == "wire_diameter" { num("wire_diameter")? } else { None },
-            undersize: if own == "undersize" { num("undersize")? } else { None },
+            wire_diameter: if own == "wire_diameter" {
+                num("wire_diameter")?
+            } else {
+                None
+            },
+            undersize: if own == "undersize" {
+                num("undersize")?
+            } else {
+                None
+            },
             wear: match c.get("wear") {
                 None | Some(Value::Null) => None,
-                Some(x) => Some(x.as_f64().filter(|n| n.is_finite()).ok_or_else(|| at(format!("wear must be a number, not {x}")))?),
+                Some(x) => Some(
+                    x.as_f64()
+                        .filter(|n| n.is_finite())
+                        .ok_or_else(|| at(format!("wear must be a number, not {x}")))?,
+                ),
             },
             role: word("role")?,
             notes: word("notes")?,
@@ -311,10 +387,12 @@ pub(super) fn parse_conditions(v: Option<&Value>, f: f64, k: Kind, wires: &[f64]
 /// selector, one spelling.
 fn parse_id(c: &Value) -> Result<String, String> {
     match c.get("id") {
-        Some(Value::String(s)) if s.trim().is_empty() => Err(format!("machine file: an edm condition states no id: {c}")),
-        Some(Value::String(s)) if s.trim() != s => {
-            Err(format!("machine file: edm condition id {s:?} has surrounding spaces - write it as the control selects it"))
+        Some(Value::String(s)) if s.trim().is_empty() => {
+            Err(format!("machine file: an edm condition states no id: {c}"))
         }
+        Some(Value::String(s)) if s.trim() != s => Err(format!(
+            "machine file: edm condition id {s:?} has surrounding spaces - write it as the control selects it"
+        )),
         Some(Value::String(s)) => Ok(s.clone()),
         Some(Value::Number(n)) => match n.as_u64() {
             Some(u) => Ok(u.to_string()),

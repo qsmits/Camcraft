@@ -6,7 +6,10 @@
 //!
 //! Gate map (M4.4): covers camcraft_post::machine (urdf, tree).
 
-use camcraft_post::machine::{parse_mch, parse_mch_tree, urdf_refusals, urdf_text_refusals, UrdfJointMap, UrdfRootFrame, UrdfSpec};
+use camcraft_post::machine::{
+    UrdfJointMap, UrdfRootFrame, UrdfSpec, parse_mch, parse_mch_tree, urdf_refusals,
+    urdf_text_refusals,
+};
 
 const PARTS: &str = r#"[
     { "id": "x", "name": "X", "type": "linear" },
@@ -26,7 +29,8 @@ fn text(units: &str, parts: &str, urdf: &str) -> String {
 
 fn spec(units: &str, urdf: &str) -> UrdfSpec {
     let t = parse_mch_tree(&text(units, PARTS, urdf)).unwrap_or_else(|e| panic!("{urdf}: {e}"));
-    t.urdf.unwrap_or_else(|| panic!("{urdf}: no urdf block was read"))
+    t.urdf
+        .unwrap_or_else(|| panic!("{urdf}: no urdf block was read"))
 }
 
 /// The refusal of the tree reader. The shared helper must state the
@@ -35,9 +39,15 @@ fn refusal_in(parts: &str, urdf: &str) -> String {
     let text = text("mm", parts, urdf);
     let error = parse_mch_tree(&text).expect_err("the tree must refuse");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    let (key, rule) = urdf_refusals(&v).into_iter().next().expect("the helper must refuse");
+    let (key, rule) = urdf_refusals(&v)
+        .into_iter()
+        .next()
+        .expect("the helper must refuse");
     assert_eq!(error, format!("machine file: {key}: {rule}"));
-    assert!(parse_mch(&text).is_ok(), "parse_mch must not read the urdf block");
+    assert!(
+        parse_mch(&text).is_ok(),
+        "parse_mch must not read the urdf block"
+    );
     error
 }
 
@@ -50,7 +60,12 @@ fn with_joints(rest: &str) -> String {
 }
 
 fn joint(axis: &str, joint: &str, sign: f64, zero: f64) -> UrdfJointMap {
-    UrdfJointMap { axis: axis.to_owned(), joint: joint.to_owned(), sign, zero }
+    UrdfJointMap {
+        axis: axis.to_owned(),
+        joint: joint.to_owned(),
+        sign,
+        zero,
+    }
 }
 
 #[test]
@@ -90,9 +105,16 @@ fn string_joints_read_with_sign_one_and_zero_zero() {
     // The letters are in uppercase and in letter order.
     assert_eq!(
         s.joints,
-        vec![joint("A", "table_a", 1.0, 0.0), joint("X", "slide_x", 1.0, 0.0), joint("Y", "slide_y", 1.0, 0.0)]
+        vec![
+            joint("A", "table_a", 1.0, 0.0),
+            joint("X", "slide_x", 1.0, 0.0),
+            joint("Y", "slide_y", 1.0, 0.0)
+        ]
     );
-    assert_eq!((s.root_frame, s.tool_link, s.table_link), (None, None, None));
+    assert_eq!(
+        (s.root_frame, s.tool_link, s.table_link),
+        (None, None, None)
+    );
 }
 
 #[test]
@@ -106,7 +128,11 @@ fn object_joints_read_sign_and_zero() {
     );
     assert_eq!(
         s.joints,
-        vec![joint("A", "table_a", 1.0, -90.0), joint("X", "slide_x", -1.0, 12.5), joint("Y", "slide_y", 1.0, 0.0)]
+        vec![
+            joint("A", "table_a", 1.0, -90.0),
+            joint("X", "slide_x", -1.0, 12.5),
+            joint("Y", "slide_y", 1.0, 0.0)
+        ]
     );
     assert_eq!(s.file, "cell/m.urdf");
     assert_eq!(s.tool_link.as_deref(), Some("spindle_nose"));
@@ -115,10 +141,28 @@ fn object_joints_read_sign_and_zero() {
 
 #[test]
 fn root_frame_reads_offset_and_rpy() {
-    let s = spec("mm", &with_joints(r#", "root_frame": { "offset": [1, 2, 3], "rpy": [0, 0, 90] }"#));
-    assert_eq!(s.root_frame, Some(UrdfRootFrame { offset: [1.0, 2.0, 3.0], rpy: [0.0, 0.0, 90.0] }));
-    let s = spec("mm", &with_joints(r#", "root_frame": { "rpy": [0, 0, 180] }"#));
-    assert_eq!(s.root_frame, Some(UrdfRootFrame { offset: [0.0; 3], rpy: [0.0, 0.0, 180.0] }));
+    let s = spec(
+        "mm",
+        &with_joints(r#", "root_frame": { "offset": [1, 2, 3], "rpy": [0, 0, 90] }"#),
+    );
+    assert_eq!(
+        s.root_frame,
+        Some(UrdfRootFrame {
+            offset: [1.0, 2.0, 3.0],
+            rpy: [0.0, 0.0, 90.0]
+        })
+    );
+    let s = spec(
+        "mm",
+        &with_joints(r#", "root_frame": { "rpy": [0, 0, 180] }"#),
+    );
+    assert_eq!(
+        s.root_frame,
+        Some(UrdfRootFrame {
+            offset: [0.0; 3],
+            rpy: [0.0, 0.0, 180.0]
+        })
+    );
 }
 
 #[test]
@@ -128,7 +172,13 @@ fn an_inch_file_scales_lengths_and_keeps_angles() {
         r#"{ "file": "m.urdf", "root_frame": { "offset": [1, 0, -2], "rpy": [10, 20, 30] }, "joints": {
             "X": { "joint": "slide_x", "zero": 2 }, "Y": "slide_y", "A": { "joint": "table_a", "zero": 45 } } }"#,
     );
-    assert_eq!(s.root_frame, Some(UrdfRootFrame { offset: [25.4, 0.0, -50.8], rpy: [10.0, 20.0, 30.0] }));
+    assert_eq!(
+        s.root_frame,
+        Some(UrdfRootFrame {
+            offset: [25.4, 0.0, -50.8],
+            rpy: [10.0, 20.0, 30.0]
+        })
+    );
     assert_eq!(s.joints[1], joint("X", "slide_x", 1.0, 50.8));
     // A rotary zero is in degrees.
     assert_eq!(s.joints[0], joint("A", "table_a", 1.0, 45.0));
@@ -136,7 +186,10 @@ fn an_inch_file_scales_lengths_and_keeps_angles() {
 
 #[test]
 fn a_block_that_is_not_an_object_or_has_an_unknown_key_refuses() {
-    assert_eq!(refusal(r#""m.urdf""#), r#"machine file: kinematics.default.urdf: "m.urdf" must be an object"#);
+    assert_eq!(
+        refusal(r#""m.urdf""#),
+        r#"machine file: kinematics.default.urdf: "m.urdf" must be an object"#
+    );
     assert_eq!(
         refusal(&with_joints(r#", "mesh": "m.stl""#)),
         r#"machine file: kinematics.default.urdf: unknown key "mesh" (the keys are file, joints, root_frame, tool_link, table_link)"#
@@ -151,15 +204,35 @@ fn a_bad_file_path_refuses() {
     assert_eq!(file(r#""""#), required);
     assert_eq!(file(r#""  ""#), required);
     assert_eq!(file("7"), required);
-    for path in ["/opt/m.urdf", "\\\\\\\\host\\\\m.urdf", "C:\\\\m.urdf", "c:/m.urdf"] {
+    for path in [
+        "/opt/m.urdf",
+        "\\\\\\\\host\\\\m.urdf",
+        "C:\\\\m.urdf",
+        "c:/m.urdf",
+    ] {
         let e = file(&format!("\"{path}\""));
-        assert!(e.starts_with("machine file: urdf.file: ") && e.ends_with("must be a relative path, not an absolute path"), "{e}");
+        assert!(
+            e.starts_with("machine file: urdf.file: ")
+                && e.ends_with("must be a relative path, not an absolute path"),
+            "{e}"
+        );
     }
-    for path in ["http://host/m.urdf", "https://host/m.urdf", "package://cell/m.urdf", "file:///m.urdf"] {
+    for path in [
+        "http://host/m.urdf",
+        "https://host/m.urdf",
+        "package://cell/m.urdf",
+        "file:///m.urdf",
+    ] {
         let e = file(&format!("\"{path}\""));
-        assert_eq!(e, format!("machine file: urdf.file: \"{path}\" must be a relative file path, not a URL"));
+        assert_eq!(
+            e,
+            format!("machine file: urdf.file: \"{path}\" must be a relative file path, not a URL")
+        );
     }
-    assert_eq!(file(r#""m\u0000.urdf""#), "machine file: urdf.file: must not contain a null byte");
+    assert_eq!(
+        file(r#""m\u0000.urdf""#),
+        "machine file: urdf.file: must not contain a null byte"
+    );
 }
 
 #[test]
@@ -170,16 +243,28 @@ fn a_bad_joints_object_refuses() {
     assert_eq!(joints(r#"["slide_x"]"#), required);
     let rest = r#""Y": "slide_y", "A": "table_a""#;
     let x = |entry: &str| joints(&format!(r#"{{ "X": {entry}, {rest} }}"#));
-    assert_eq!(x(r#""""#), "machine file: urdf.joints X: joint must be a name that is not empty");
-    assert_eq!(x("3"), "machine file: urdf.joints X: 3 must be a joint name or { joint, sign, zero }");
-    assert_eq!(x(r#"{ "sign": 1 }"#), "machine file: urdf.joints X: joint must be a name that is not empty");
+    assert_eq!(
+        x(r#""""#),
+        "machine file: urdf.joints X: joint must be a name that is not empty"
+    );
+    assert_eq!(
+        x("3"),
+        "machine file: urdf.joints X: 3 must be a joint name or { joint, sign, zero }"
+    );
+    assert_eq!(
+        x(r#"{ "sign": 1 }"#),
+        "machine file: urdf.joints X: joint must be a name that is not empty"
+    );
     assert_eq!(
         x(r#"{ "joint": "slide_x", "scale": 2 }"#),
         r#"machine file: urdf.joints X: unknown key "scale" (the keys are joint, sign, zero)"#
     );
     for sign in ["0", "2", "-1.5", "\"-1\"", "null"] {
         let e = x(&format!(r#"{{ "joint": "slide_x", "sign": {sign} }}"#));
-        assert_eq!(e, format!("machine file: urdf.joints X: sign {sign} must be 1 or -1"));
+        assert_eq!(
+            e,
+            format!("machine file: urdf.joints X: sign {sign} must be 1 or -1")
+        );
     }
     assert_eq!(
         x(r#"{ "joint": "slide_x", "zero": "0" }"#),
@@ -222,41 +307,61 @@ fn the_joint_letters_must_be_the_driven_axes() {
 #[test]
 fn a_bad_root_frame_or_link_refuses() {
     let frame = |f: &str| refusal(&with_joints(&format!(r#", "root_frame": {f}"#)));
-    assert_eq!(frame("[0, 0, 0]"), "machine file: urdf.root_frame: [0,0,0] must be an object { offset, rpy }");
+    assert_eq!(
+        frame("[0, 0, 0]"),
+        "machine file: urdf.root_frame: [0,0,0] must be an object { offset, rpy }"
+    );
     assert_eq!(
         frame(r#"{ "xyz": [0, 0, 0] }"#),
         r#"machine file: urdf.root_frame: unknown key "xyz" (the keys are offset, rpy)"#
     );
-    assert_eq!(frame(r#"{ "offset": [0, 0] }"#), "machine file: urdf.root_frame.offset: [0,0] must be three finite numbers");
+    assert_eq!(
+        frame(r#"{ "offset": [0, 0] }"#),
+        "machine file: urdf.root_frame.offset: [0,0] must be three finite numbers"
+    );
     assert_eq!(
         frame(r#"{ "rpy": [0, "90", 0] }"#),
         r#"machine file: urdf.root_frame.rpy: [0,"90",0] must be three finite numbers"#
     );
     for word in ["tool_link", "table_link"] {
         let e = refusal(&with_joints(&format!(r#", "{word}": """#)));
-        assert_eq!(e, format!("machine file: urdf.{word}: \"\" must be a link name that is not empty"));
+        assert_eq!(
+            e,
+            format!("machine file: urdf.{word}: \"\" must be a link name that is not empty")
+        );
     }
 }
 
 #[test]
 fn a_length_that_is_not_finite_in_mm_refuses() {
-    let inch = |urdf: &str| parse_mch_tree(&text("inch", PARTS, urdf)).expect_err("the tree must refuse");
+    let inch =
+        |urdf: &str| parse_mch_tree(&text("inch", PARTS, urdf)).expect_err("the tree must refuse");
     assert_eq!(
-        inch(&with_joints(r#", "root_frame": { "offset": [1e308, 0, 0] }"#)),
+        inch(&with_joints(
+            r#", "root_frame": { "offset": [1e308, 0, 0] }"#
+        )),
         "machine file: urdf.root_frame.offset: is not finite after conversion to mm"
     );
     assert_eq!(
-        inch(r#"{ "file": "m.urdf", "joints": { "X": { "joint": "slide_x", "zero": 1e308 }, "Y": "slide_y", "A": "table_a" } }"#),
+        inch(
+            r#"{ "file": "m.urdf", "joints": { "X": { "joint": "slide_x", "zero": 1e308 }, "Y": "slide_y", "A": "table_a" } }"#
+        ),
         "machine file: urdf.joints X: zero is not finite after conversion to mm"
     );
     // A rotary zero is not scaled, so the same number is legal there.
-    let s = spec("inch", r#"{ "file": "m.urdf", "joints": { "X": "slide_x", "Y": "slide_y", "A": { "joint": "table_a", "zero": 1e308 } } }"#);
+    let s = spec(
+        "inch",
+        r#"{ "file": "m.urdf", "joints": { "X": "slide_x", "Y": "slide_y", "A": { "joint": "table_a", "zero": 1e308 } } }"#,
+    );
     assert_eq!(s.joints[0].zero, 1e308);
 }
 
 #[test]
 fn urdf_and_a_part_body_together_refuse() {
-    let parts = PARTS.replace(r#""id": "y","#, r#""id": "y", "body": { "box": [1, 2, 3] },"#);
+    let parts = PARTS.replace(
+        r#""id": "y","#,
+        r#""id": "y", "body": { "box": [1, 2, 3] },"#,
+    );
     assert_eq!(
         refusal_in(&parts, &with_joints("")),
         "machine file: kinematics.default.urdf: part y states body: a file states urdf or a body for each part, not the two"

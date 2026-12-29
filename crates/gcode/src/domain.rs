@@ -92,7 +92,10 @@ fn point_option(field: &str, p: Option<Point3>) -> Result<(), GcodeError> {
     } else {
         Err(GcodeError::InvalidOptions {
             field: field.to_string(),
-            message: format!("({}, {}, {}) is not finite or is outside +/-{MAX_ABS_MM} mm", p.x, p.y, p.z),
+            message: format!(
+                "({}, {}, {}) is not finite or is outside +/-{MAX_ABS_MM} mm",
+                p.x, p.y, p.z
+            ),
         })
     }
 }

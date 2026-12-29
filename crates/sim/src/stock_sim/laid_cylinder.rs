@@ -1,7 +1,7 @@
 //! Provenance: analytic circle sections, z = centre +/- sqrt(r*r - offset*offset) (#2758).
 
-use crate::geometry::Point3;
 use super::{dexel::Dexel, kernel::StockError};
+use crate::geometry::Point3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct LaidCylinder {
@@ -32,11 +32,19 @@ impl LaidCylinder {
     /// section as `section`, solved along the ray and clamped to the
     /// bar's length. The span endpoints are world Z values, as
     /// [`super::carry_exact::box_span`] answers them.
-    pub(super) fn ray_span(&self, frame: super::carry_exact::Frame, x: f64, y: f64) -> Option<(f64, f64)> {
+    pub(super) fn ray_span(
+        &self,
+        frame: super::carry_exact::Frame,
+        x: f64,
+        y: f64,
+    ) -> Option<(f64, f64)> {
         let (a, d) = frame.ray(x, y);
         // The ray in stock coordinates: p(t) = a + t*d. `d` is a signed
         // unit permutation, so `t` is the world Z exactly.
-        let (o, p) = ([self.origin.x, self.origin.y, self.origin.z], [a.x, a.y, a.z]);
+        let (o, p) = (
+            [self.origin.x, self.origin.y, self.origin.z],
+            [a.x, a.y, a.z],
+        );
         // The axis coordinate and the two across it; Z is always across
         // (the section is vertical).
         let (ax, c1, c2) = if self.along_x { (0, 1, 2) } else { (1, 0, 2) };
@@ -86,7 +94,15 @@ impl LaidCylinder {
     pub(super) fn misses(&self, lo: [f64; 3], hi: [f64; 3]) -> bool {
         let (ax, c1, c2) = if self.along_x { (0, 1, 2) } else { (1, 0, 2) };
         let o = [self.origin.x, self.origin.y, self.origin.z];
-        let gap = |l: f64, h: f64, s0: f64, s1: f64| if h < s0 { s0 - h } else if l > s1 { l - s1 } else { 0.0 };
+        let gap = |l: f64, h: f64, s0: f64, s1: f64| {
+            if h < s0 {
+                s0 - h
+            } else if l > s1 {
+                l - s1
+            } else {
+                0.0
+            }
+        };
         if gap(lo[ax], hi[ax], o[ax], o[ax] + self.length) > 0.0 {
             return true;
         }
@@ -135,7 +151,13 @@ impl LaidCylinder {
         let c1 = if self.along_x { 1 } else { 0 };
         let o = [self.origin.x, self.origin.y, self.origin.z];
         let (l, h) = (lo[c1], hi[c1]);
-        let nearest = if o[c1] < l { l } else if o[c1] > h { h } else { o[c1] };
+        let nearest = if o[c1] < l {
+            l
+        } else if o[c1] > h {
+            h
+        } else {
+            o[c1]
+        };
         // `footprint_inside` kept every across-coordinate within the
         // radius, so the radicand is positive; the max guards a NaN-free
         // zero at the tangent.
@@ -153,14 +175,30 @@ impl Dexel {
     ///
     /// # Errors
     /// Invalid dimensions, cell size or a grid beyond the cell limit.
-    pub fn laid_cylinder(diameter: f64, height: f64, along_x: bool, cell: f64) -> Result<Self, StockError> {
+    pub fn laid_cylinder(
+        diameter: f64,
+        height: f64,
+        along_x: bool,
+        cell: f64,
+    ) -> Result<Self, StockError> {
         if !(diameter.is_finite() && height.is_finite() && diameter > 0.0 && height > 0.0) {
-            return Err(StockError::Invalid("laid cylinder stock needs finite positive diameter, height".into()));
+            return Err(StockError::Invalid(
+                "laid cylinder stock needs finite positive diameter, height".into(),
+            ));
         }
         let r = diameter * 0.5;
-        let (x0, y0, x1, y1) = if along_x { (0.0, -r, height, r) } else { (-r, 0.0, r, height) };
+        let (x0, y0, x1, y1) = if along_x {
+            (0.0, -r, height, r)
+        } else {
+            (-r, 0.0, r, height)
+        };
         let mut dex = Self::block(x0, y0, x1, y1, r, cell)?;
-        let cylinder = LaidCylinder { origin: Point3::ZERO, radius: r, length: height, along_x };
+        let cylinder = LaidCylinder {
+            origin: Point3::ZERO,
+            radius: r,
+            length: height,
+            along_x,
+        };
         // The per-column writes below build the stock, they are not grid
         // edits: the block's provenance is kept and given the analytic
         // section, as `air_outside_circle` keeps the round's (#8363). Its
@@ -178,7 +216,9 @@ impl Dexel {
             });
         for iy in 0..dex.ny {
             for ix in 0..dex.nx {
-                let top = cylinder.section(dex.center(ix, iy)).map_or(f64::NEG_INFINITY, |(_, hi)| hi);
+                let top = cylinder
+                    .section(dex.center(ix, iy))
+                    .map_or(f64::NEG_INFINITY, |(_, hi)| hi);
                 dex.set(ix + iy * dex.nx, top);
             }
         }
@@ -191,8 +231,10 @@ impl Dexel {
     /// cylinder. `Some(+inf)` denotes a column outside the initial stock.
     #[must_use]
     pub(super) fn stock_floor_at(&self, k: usize) -> Option<f64> {
-        self.laid.as_ref().map(|c| c.section(self.center(k % self.nx, k / self.nx))
-            .map_or(f64::INFINITY, |(lo, _)| lo))
+        self.laid.as_ref().map(|c| {
+            c.section(self.center(k % self.nx, k / self.nx))
+                .map_or(f64::INFINITY, |(lo, _)| lo)
+        })
     }
 
     /// A record-free read of the material top in a disk for a laid bar
@@ -276,7 +318,8 @@ impl Dexel {
     pub(super) fn removed_depth(&self, k: usize) -> f64 {
         let sim = self.top_at(k);
         match &self.laid {
-            Some(c) => c.section(self.center(k % self.nx, k / self.nx))
+            Some(c) => c
+                .section(self.center(k % self.nx, k / self.nx))
                 .map_or(0.0, |(lo, hi)| (hi - sim.max(lo)).max(0.0)),
             None => (self.stock_z - sim).max(0.0),
         }

@@ -8,13 +8,16 @@
 
 use camcraft_motion::entry::engagement_step;
 use camcraft_motion::load::{
-    degrees_of_load, load_in_door, load_of_degrees, load_of_legacy_degrees, load_step,
-    DEFAULT_OPTIMAL_LOAD, MAX_OPTIMAL_LOAD,
+    DEFAULT_OPTIMAL_LOAD, MAX_OPTIMAL_LOAD, degrees_of_load, load_in_door, load_of_degrees,
+    load_of_legacy_degrees, load_step,
 };
 
 #[test]
 fn the_default_load_is_the_old_45_degree_step_to_the_bit() {
-    assert_eq!(DEFAULT_OPTIMAL_LOAD.to_bits(), load_of_degrees(45.0).to_bits());
+    assert_eq!(
+        DEFAULT_OPTIMAL_LOAD.to_bits(),
+        load_of_degrees(45.0).to_bits()
+    );
     // 14.64% of D, the figure the old page hint quoted.
     assert!((DEFAULT_OPTIMAL_LOAD * 100.0 - 14.644_660_940_672_62).abs() < 1e-9);
     assert!((degrees_of_load(DEFAULT_OPTIMAL_LOAD) - 45.0).abs() < 1e-9);
@@ -24,13 +27,19 @@ fn the_default_load_is_the_old_45_degree_step_to_the_bit() {
 fn every_legacy_angle_steps_the_rings_bit_identically() {
     // The old law: (D/2)(1 - cos a). The new: ((1 - cos a)/2) D. Halving
     // is exact, so the two round the same real number once.
-    let diameters = [0.5, 1.0, 3.175, 6.0, 8.0, 10.0, 12.7, 16.0, 20.0, 25.4, 63.0];
+    let diameters = [
+        0.5, 1.0, 3.175, 6.0, 8.0, 10.0, 12.7, 16.0, 20.0, 25.4, 63.0,
+    ];
     for d in diameters {
         for k in 1..=900 {
             let deg = f64::from(k) * 0.1;
             let old = engagement_step(d * 0.5, deg);
             let new = load_step(d, load_of_legacy_degrees(deg));
-            assert_eq!(old.to_bits(), new.to_bits(), "D {d} at {deg} deg: {old} vs {new}");
+            assert_eq!(
+                old.to_bits(),
+                new.to_bits(),
+                "D {d} at {deg} deg: {old} vs {new}"
+            );
         }
     }
 }
@@ -51,11 +60,26 @@ fn the_angle_is_derived_from_the_load() {
 fn the_legacy_door_keeps_its_verdicts() {
     // What the degree door refused, the load door still refuses - the
     // cosine's symmetry (-45) and period (405) never re-legalize a word.
-    for bad in [0.0, -45.0, 90.5, 91.0, 180.0, 405.0, f64::NAN, f64::INFINITY] {
-        assert!(!load_in_door(load_of_legacy_degrees(bad)), "{bad} must stay refused");
+    for bad in [
+        0.0,
+        -45.0,
+        90.5,
+        91.0,
+        180.0,
+        405.0,
+        f64::NAN,
+        f64::INFINITY,
+    ] {
+        assert!(
+            !load_in_door(load_of_legacy_degrees(bad)),
+            "{bad} must stay refused"
+        );
     }
     for good in [0.1, 10.0, 45.0, 60.0, 89.9, 90.0] {
-        assert!(load_in_door(load_of_legacy_degrees(good)), "{good} must stay legal");
+        assert!(
+            load_in_door(load_of_legacy_degrees(good)),
+            "{good} must stay legal"
+        );
     }
     assert!(load_in_door(MAX_OPTIMAL_LOAD) && !load_in_door(0.0));
 }

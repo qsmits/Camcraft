@@ -58,19 +58,30 @@ fn fanuc_posts_every_golden_byte_exact() {
         // streams (tool change, spindle speed, each cycle's own chain
         // feed) - conformance.rs posts the same golden files from the
         // same dressed stream. A cut with the spindle stopped is refused.
-        let stream = legacy_program::as_program(name, &read(&format!("crates/app/tests/golden/{name}.cl")));
-        let out = engine::run(&cps, &mch, &stream)
-            .unwrap_or_else(|e| panic!("{name} must post: {e}"));
+        let stream =
+            legacy_program::as_program(name, &read(&format!("crates/app/tests/golden/{name}.cl")));
+        let out =
+            engine::run(&cps, &mch, &stream).unwrap_or_else(|e| panic!("{name} must post: {e}"));
         if std::env::var_os("WRITE_GOLDEN").is_some() && *name == "trochoid_slot_small" {
             // The one golden here conformance.rs does not post (the
             // golden_cl workflow: the review is the git diff).
-            std::fs::write(repo(&format!("crates/app/tests/golden/nc/{name}.nc")), &out.program)
-                .unwrap_or_else(|e| panic!("{name}.nc: {e}"));
+            std::fs::write(
+                repo(&format!("crates/app/tests/golden/nc/{name}.nc")),
+                &out.program,
+            )
+            .unwrap_or_else(|e| panic!("{name}.nc: {e}"));
             continue;
         }
         let want = read(&format!("crates/app/tests/golden/nc/{name}.nc"));
-        assert_eq!(out.program, want, "{name}.nc is stale; regenerate with the CLI (see tests/golden/CLAUDE.md)");
-        assert!(out.warnings.is_empty(), "{name}: the gate counts warnings: {:?}", out.warnings);
+        assert_eq!(
+            out.program, want,
+            "{name}.nc is stale; regenerate with the CLI (see tests/golden/CLAUDE.md)"
+        );
+        assert!(
+            out.warnings.is_empty(),
+            "{name}: the gate counts warnings: {:?}",
+            out.warnings
+        );
     }
 }
 
@@ -109,9 +120,35 @@ fn a_dumped_lean_posts_the_same_program_as_a_tilted_stream() {
     });
     let (sa, ca) = (20f64.to_radians().sin(), 20f64.to_radians().cos());
     let path = Toolpath::new(vec![
-        Move::new(MoveKind::Feed, Point3 { x: 0.0, y: 0.0, z: 5.0 }, Point3 { x: 0.0, y: 0.0, z: 0.0 }, Some(150.0)),
-        Move::new(MoveKind::Feed, Point3 { x: 0.0, y: 0.0, z: 0.0 }, Point3 { x: 10.0, y: 0.0, z: 0.0 }, Some(150.0))
-            .with_axis([sa, 0.0, ca]),
+        Move::new(
+            MoveKind::Feed,
+            Point3 {
+                x: 0.0,
+                y: 0.0,
+                z: 5.0,
+            },
+            Point3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            Some(150.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            Point3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            Point3 {
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            Some(150.0),
+        )
+        .with_axis([sa, 0.0, ca]),
     ]);
     let d = Dump {
         op_name: "Lean1",
@@ -204,20 +241,39 @@ ENDSECTION
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
     let at = |needle: &str| -> usize {
-        lines.iter().position(|l| l.contains(needle)).unwrap_or_else(|| panic!("no {needle:?} in:\n{}", out.program))
+        lines
+            .iter()
+            .position(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("no {needle:?} in:\n{}", out.program))
     };
     let arm = at("G43.4 H01");
     let tilt1 = at("A40");
     assert!(arm < tilt1, "the arm precedes the first tilt");
-    assert_eq!(lines.iter().filter(|l| l.contains("G43.4")).count(), 1, "armed once");
+    assert_eq!(
+        lines.iter().filter(|l| l.contains("G43.4")).count(),
+        1,
+        "armed once"
+    );
     // #997: the arm names every rotary the machine states - here only A;
     // the stream's B0 and C0 are letters of rotaries it has none of.
     // #1633: the first traverse's stated height, under the arm (the work
     // frame), then the record with the stated rotaries.
-    assert_eq!(lines[arm + 1], "G00 Z5.", "the clearance stated under G43.4");
-    assert_eq!(lines[arm + 2], "G00 X10. Y0. Z5. A40.", "the stated rotaries on the arm");
+    assert_eq!(
+        lines[arm + 1],
+        "G00 Z5.",
+        "the clearance stated under G43.4"
+    );
+    assert_eq!(
+        lines[arm + 2],
+        "G00 X10. Y0. Z5. A40.",
+        "the stated rotaries on the arm"
+    );
     // The cut continues: only A changed since the last block.
-    assert_eq!(lines[at("A45.")], "G01 X20. Y0. Z0. A45. F150.", "modal words: unchanged angles rest");
+    assert_eq!(
+        lines[at("A45.")],
+        "G01 X20. Y0. Z0. A45. F150.",
+        "modal words: unchanged angles rest"
+    );
     // (#997: with A the only stated rotary, the arm and the modal block
     // carry the same one angle word - the exact lines above pin both.)
     // The home return: only A had left zero, so only A comes back -
@@ -233,18 +289,43 @@ ENDSECTION
 fn an_absent_rotary_takes_no_angle_word() {
     let cps = read("assets/posts/fanuc.cps");
     let text = read("assets/machines/tilthead.mch");
-    let mch = post::machine::mirror(&camcraft_post::machine::parse_mch(&text).expect("tilthead parses"));
+    let mch =
+        post::machine::mirror(&camcraft_post::machine::parse_mch(&text).expect("tilthead parses"));
     let stream = |c: &str| {
-        format!("PARAM ClearancePlane 20\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\nRapid X 0 Y 0 Z 20000 A 30000 B 0 C {c}\nFeed X 20000 Y 0 Z 0 F 300000 A 0 B 30000 C {c}\nENDSECTION\n")
+        format!(
+            "PARAM ClearancePlane 20\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\nRapid X 0 Y 0 Z 20000 A 30000 B 0 C {c}\nFeed X 20000 Y 0 Z 0 F 300000 A 0 B 30000 C {c}\nENDSECTION\n"
+        )
     };
     let out = engine::run(&cps, &mch, &stream("0")).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.lines().any(|l| l == "G00 X0. Y0. Z20. A30. B0."), "{}", out.program);
-    assert!(out.program.lines().any(|l| l == "G01 X20. Y0. Z0. A0. B30. F300."), "{}", out.program);
-    let c_word = |l: &str| l.split(' ').any(|w| w.len() > 1 && w.starts_with('C') && w[1..].parse::<f64>().is_ok());
-    assert!(!out.program.lines().any(c_word), "no C word on a machine with no C: {}", out.program);
+    assert!(
+        out.program
+            .lines()
+            .any(|l| l == "G00 X0. Y0. Z20. A30. B0."),
+        "{}",
+        out.program
+    );
+    assert!(
+        out.program
+            .lines()
+            .any(|l| l == "G01 X20. Y0. Z0. A0. B30. F300."),
+        "{}",
+        out.program
+    );
+    let c_word = |l: &str| {
+        l.split(' ')
+            .any(|w| w.len() > 1 && w.starts_with('C') && w[1..].parse::<f64>().is_ok())
+    };
+    assert!(
+        !out.program.lines().any(c_word),
+        "no C word on a machine with no C: {}",
+        out.program
+    );
     let out = engine::run(&cps, &mch, &stream("10000")).expect("post");
-    assert_eq!(out.warnings, vec!["tilted move commands C - the machine states no C rotary"]);
+    assert_eq!(
+        out.warnings,
+        vec!["tilted move commands C - the machine states no C rotary"]
+    );
 }
 
 #[test]
@@ -314,7 +395,17 @@ ENDSECTION
 fn non_rtcp_dialects_refuse_a_tilted_stream() {
     // Haas (and the four share the law): a tilted stream is a
     // refusal, never a prismatic approximation of 5-axis motion.
-    for name in ["haas", "mazak", "sinumerik", "heidenhain", "tormach", "grblhal", "tinyg", "grbl", "mach3"] {
+    for name in [
+        "haas",
+        "mazak",
+        "sinumerik",
+        "heidenhain",
+        "tormach",
+        "grblhal",
+        "tinyg",
+        "grbl",
+        "mach3",
+    ] {
         let cps = read(&format!("assets/posts/{name}.cps"));
         let stream = "TOOL 1 T1\nSECTION\nFeed X 0 Y 0 Z -1 F 1000 A 40000\nENDSECTION\n";
         let out = engine::run(&cps, &serde_json::json!({}), stream).expect("run");
@@ -341,10 +432,18 @@ fn non_rtcp_dialects_refuse_a_tilted_stream() {
 /// on any line.
 fn post_probe(input: &str) -> String {
     let stream = recorded::input(input);
-    let out = engine::run(&read("assets/posts/fanuc.cps"), &serde_json::Value::Null, &stream).expect("post");
+    let out = engine::run(
+        &read("assets/posts/fanuc.cps"),
+        &serde_json::Value::Null,
+        &stream,
+    )
+    .expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     for l in out.program.lines() {
-        assert!(!l.contains("--") && !l.contains("+-") && !l.contains("-+"), "doubled sign in `{l}`");
+        assert!(
+            !l.contains("--") && !l.contains("+-") && !l.contains("-+"),
+            "doubled sign in `{l}`"
+        );
     }
     out.program
 }
@@ -354,7 +453,10 @@ fn edge_probe_at_negative_x_folds_the_sign() {
     let nc = post_probe("probe_t7_edge_neg_x_g54.cnc");
     // The nominal trip is the ball centre, a radius short of the edge: -17.
     assert!(nc.lines().any(|l| l == "#190=#100+17"), "{nc}");
-    assert!(nc.contains("IF[ABS[#5061+12]"), "the no-contact check folds a negative target too: {nc}");
+    assert!(
+        nc.contains("IF[ABS[#5061+12]"),
+        "the no-contact check folds a negative target too: {nc}"
+    );
     recorded::app_golden("nc/fanuc/probe_edge_negative_x.nc", &nc);
 }
 

@@ -20,7 +20,10 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{bands_vs_fixtures, bands_vs_workholding, FixturePart, RotaryAxis, ToolGeom, Warning, Workholding};
+use camcraft_sim::verify::{
+    FixturePart, RotaryAxis, ToolGeom, Warning, Workholding, bands_vs_fixtures,
+    bands_vs_workholding,
+};
 
 /// Flute 15, shank 20, holder 30: reach 65.
 fn tool() -> ToolGeom {
@@ -57,7 +60,10 @@ fn leaning_feed() -> Toolpath {
 /// (35..65 below the tip) reaches it only within a few degrees of
 /// straight down - a pose neither end of the feed holds.
 fn clamp(dx: f64) -> FixtureBox {
-    FixtureBox { min: Point3::new(dx - 5.0, -8.0, -95.0), max: Point3::new(dx + 5.0, 8.0, -80.0) }
+    FixtureBox {
+        min: Point3::new(dx - 5.0, -8.0, -95.0),
+        max: Point3::new(dx + 5.0, 8.0, -80.0),
+    }
 }
 
 #[test]
@@ -65,7 +71,10 @@ fn a_feed_whose_end_poses_clear_the_clamp_convicts_on_the_lerp_between() {
     let w = bands_vs_fixtures(&leaning_feed(), &tool(), &[clamp(0.0)], None, 0.01);
     assert_eq!(
         w,
-        vec![Warning::FixtureHit { at: 1, fixture_part: FixturePart::Holder }],
+        vec![Warning::FixtureHit {
+            at: 1,
+            fixture_part: FixturePart::Holder
+        }],
         "the holder through the clamp at mid-lean must convict the leaning move, once: {w:?}"
     );
 }
@@ -75,13 +84,19 @@ fn the_same_clamp_outside_the_swept_cone_is_clean() {
     let path = leaning_feed();
     assert!(bands_vs_fixtures(&path, &tool(), &[clamp(200.0)], None, 0.01).is_empty());
     // Above the tip's line, where the stack never points.
-    let above = FixtureBox { min: Point3::new(-5.0, -8.0, 40.0), max: Point3::new(5.0, 8.0, 55.0) };
+    let above = FixtureBox {
+        min: Point3::new(-5.0, -8.0, 40.0),
+        max: Point3::new(5.0, 8.0, 55.0),
+    };
     assert!(bands_vs_fixtures(&path, &tool(), &[above], None, 0.01).is_empty());
 }
 
 /// The bar's axis: world x through the origin.
 fn bar_axis() -> RotaryAxis {
-    RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] }
+    RotaryAxis {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: [1.0, 0.0, 0.0],
+    }
 }
 
 /// An index of 90 deg while the tip traverses the bar: upright at
@@ -102,7 +117,10 @@ fn traversing_index() -> Toolpath {
 /// 21..30) passes through it at mid-traverse; in the part frame the
 /// stack leans 45 deg outward there and is nowhere near it.
 fn block() -> FixtureBox {
-    FixtureBox { min: Point3::new(-5.0, -5.0, 68.0), max: Point3::new(5.0, 5.0, 78.0) }
+    FixtureBox {
+        min: Point3::new(-5.0, -5.0, 68.0),
+        max: Point3::new(5.0, 5.0, 78.0),
+    }
 }
 
 #[test]
@@ -112,17 +130,35 @@ fn under_a_traversing_index_the_fixed_clamp_meets_the_tool_and_the_turning_one_d
     // Fixed (a tailstock, the table): judged in the machine frame, where
     // the tool stands upright and slides through it - a hit at the
     // index, with the holder.
-    let fixed = Workholding { a_turn_short: false, turning: &[], fixed: &b, axis: Some(bar_axis()) , chain: None};
+    let fixed = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &b,
+        axis: Some(bar_axis()),
+        chain: None,
+    };
     let w = bands_vs_workholding(&path, &tool(), &fixed, None, 0.01);
     assert_eq!(
         w,
-        vec![Warning::FixtureHit { at: 1, fixture_part: FixturePart::Holder }],
+        vec![Warning::FixtureHit {
+            at: 1,
+            fixture_part: FixturePart::Holder
+        }],
         "the fixed block in the machine frame must convict the index: {w:?}"
     );
     // Turning with the part (a chuck): judged in the part frame, where
     // the leaning stack points outward past it - clean.
-    let turning = Workholding { a_turn_short: false, turning: &b, fixed: &[], axis: Some(bar_axis()) , chain: None};
+    let turning = Workholding {
+        a_turn_short: false,
+        turning: &b,
+        fixed: &[],
+        axis: Some(bar_axis()),
+        chain: None,
+    };
     let w = bands_vs_workholding(&path, &tool(), &turning, None, 0.01);
-    assert!(w.is_empty(), "a clamp that turns with the part never meets the tool: {w:?}");
+    assert!(
+        w.is_empty(),
+        "a clamp that turns with the part never meets the tool: {w:?}"
+    );
     assert!(bands_vs_fixtures(&path, &tool(), &b, None, 0.01).is_empty());
 }

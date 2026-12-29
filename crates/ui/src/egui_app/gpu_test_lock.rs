@@ -25,26 +25,59 @@ const GPU_TESTS: [(&str, &str); 17] = [
     ("tests.rs", "fn egui_shell_snapshot_light()"),
     ("tests.rs", "fn tool_editor_snapshot()"),
     ("gpu.rs", "fn adapter_probe_names_the_gpu()"),
-    ("report_tests.rs", "fn the_door_opens_the_window_and_a_kind_button_files_the_url()"),
-    ("report_tests.rs", "fn the_title_field_travels_into_the_url()"),
-    ("report_tests.rs", "fn a_kind_button_asks_the_shell_for_the_whole_window()"),
-    ("report_tests.rs", "fn the_answer_copies_the_picture_and_says_the_word()"),
-    ("report_tests.rs", "fn the_picture_is_still_copied_after_the_window_is_closed()"),
+    (
+        "report_tests.rs",
+        "fn the_door_opens_the_window_and_a_kind_button_files_the_url()",
+    ),
+    (
+        "report_tests.rs",
+        "fn the_title_field_travels_into_the_url()",
+    ),
+    (
+        "report_tests.rs",
+        "fn a_kind_button_asks_the_shell_for_the_whole_window()",
+    ),
+    (
+        "report_tests.rs",
+        "fn the_answer_copies_the_picture_and_says_the_word()",
+    ),
+    (
+        "report_tests.rs",
+        "fn the_picture_is_still_copied_after_the_window_is_closed()",
+    ),
     ("report_tests.rs", "fn no_answer_copies_nothing()"),
     // #3605: the view pass test and the three ignored evidence renderers.
-    ("view_pass.rs", "fn fit_target_never_asks_the_device_for_a_texture_past_its_limit()"),
+    (
+        "view_pass.rs",
+        "fn fit_target_never_asks_the_device_for_a_texture_past_its_limit()",
+    ),
     ("tests/guide_images.rs", "fn render_all_guide_images()"),
-    ("tests/review_1710_evidence.rs", "fn review_1710_wcs_page_and_viewport_evidence()"),
-    ("viewport_bar_tooltip_tests.rs", "fn generate_evidence_screenshots()"),
+    (
+        "tests/review_1710_evidence.rs",
+        "fn review_1710_wcs_page_and_viewport_evidence()",
+    ),
+    (
+        "viewport_bar_tooltip_tests.rs",
+        "fn generate_evidence_screenshots()",
+    ),
     ("tests/fold_shots.rs", "fn render_fold_evidence_5888()"),
-    ("tests/rest_adaptive_shots.rs", "fn render_rest_adaptive_evidence_2884()"),
+    (
+        "tests/rest_adaptive_shots.rs",
+        "fn render_rest_adaptive_evidence_2884()",
+    ),
 ];
 
 /// #3605: the integration binaries whose tests share one device. Each
 /// takes it through `headless_gpu::test_gpu` and never makes its own.
 const SHARED_DEVICE_BINARIES: [(&str, &str); 2] = [
-    ("tests/trace_composite.rs", include_str!("../../tests/trace_composite.rs")),
-    ("tests/trace_parity.rs", include_str!("../../tests/trace_parity.rs")),
+    (
+        "tests/trace_composite.rs",
+        include_str!("../../tests/trace_composite.rs"),
+    ),
+    (
+        "tests/trace_parity.rs",
+        include_str!("../../tests/trace_parity.rs"),
+    ),
 ];
 
 /// #3379: the tests of `tests/egui_app.rs` whose run refuses or fails
@@ -60,7 +93,11 @@ const EGUI_APP_NO_GPU: [&str; 5] = [
 /// The first line of code in the body of the first function in `src`.
 fn first_statement(src: &str) -> &str {
     let body = src.find('{').map_or("", |open| &src[open + 1..]);
-    body.trim_start().lines().find(|l| !l.trim_start().starts_with("//")).unwrap_or("").trim_start()
+    body.trim_start()
+        .lines()
+        .find(|l| !l.trim_start().starts_with("//"))
+        .unwrap_or("")
+        .trim_start()
 }
 
 fn takes_the_guard(statement: &str) -> bool {
@@ -74,8 +111,12 @@ fn every_headless_run_of_the_egui_app_binary_takes_the_lock() {
     let mut no_gpu: Vec<&str> = EGUI_APP_NO_GPU.to_vec();
     let mut unlocked = Vec::new();
     for test in src.split("#[test]").skip(1) {
-        let Some((_, rest)) = test.split_once("fn ") else { continue };
-        let Some((name, rest)) = rest.split_once('(') else { continue };
+        let Some((_, rest)) = test.split_once("fn ") else {
+            continue;
+        };
+        let Some((name, rest)) = rest.split_once('(') else {
+            continue;
+        };
         if let Some(at) = no_gpu.iter().position(|n| *n == name) {
             no_gpu.remove(at);
         } else if !takes_the_guard(first_statement(rest)) {
@@ -86,7 +127,10 @@ fn every_headless_run_of_the_egui_app_binary_takes_the_lock() {
         unlocked.is_empty(),
         "tests/egui_app.rs: start with `let _gpu = ...gpu_guard();`, or list a test that makes no device: {unlocked:?}"
     );
-    assert!(no_gpu.is_empty(), "no such test in tests/egui_app.rs: {no_gpu:?}");
+    assert!(
+        no_gpu.is_empty(),
+        "no such test in tests/egui_app.rs: {no_gpu:?}"
+    );
 }
 
 fn source_of(file: &str) -> &'static str {
@@ -108,7 +152,9 @@ fn source_of(file: &str) -> &'static str {
 fn every_gpu_test_takes_the_lock() {
     for (file, sig) in GPU_TESTS {
         let src = source_of(file);
-        let start = src.find(sig).unwrap_or_else(|| panic!("{file}: {sig} not found"));
+        let start = src
+            .find(sig)
+            .unwrap_or_else(|| panic!("{file}: {sig} not found"));
         // The guard is the first statement, before any harness or instance.
         let first = first_statement(&src[start..]);
         let shared = first.contains("headless_gpu::test_gpu(");
@@ -122,9 +168,19 @@ fn every_gpu_test_takes_the_lock() {
 #[test]
 fn the_trace_binaries_share_one_locked_device() {
     for (file, src) in SHARED_DEVICE_BINARIES {
-        assert!(src.contains("headless_gpu::test_gpu("), "{file}: takes the shared device through `test_gpu`");
-        for own in ["device_for_test(", "headless_gpu::device(", "request_device("] {
-            assert!(!src.contains(own), "{file}: makes its own device with `{own}`; use `test_gpu` (#3605)");
+        assert!(
+            src.contains("headless_gpu::test_gpu("),
+            "{file}: takes the shared device through `test_gpu`"
+        );
+        for own in [
+            "device_for_test(",
+            "headless_gpu::device(",
+            "request_device(",
+        ] {
+            assert!(
+                !src.contains(own),
+                "{file}: makes its own device with `{own}`; use `test_gpu` (#3605)"
+            );
         }
     }
 }
@@ -138,15 +194,19 @@ fn devices_asked_from_many_threads_are_one_device_used_one_at_a_time() {
             std::thread::spawn(|| {
                 let mut seen = Vec::new();
                 for _ in 0..4 {
-                    let Some(gpu) = test_gpu("gpu_test_lock").expect("adapter") else { return seen };
+                    let Some(gpu) = test_gpu("gpu_test_lock").expect("adapter") else {
+                        return seen;
+                    };
                     assert_eq!(gpu_holders().0, 1, "a second test holds the GPU");
                     // Use the device under the lock: one buffer, one submit.
-                    let buf = gpu.device.create_buffer(&egui_wgpu::wgpu::BufferDescriptor {
-                        label: Some("#3605 pin"),
-                        size: 256,
-                        usage: egui_wgpu::wgpu::BufferUsages::COPY_DST,
-                        mapped_at_creation: false,
-                    });
+                    let buf = gpu
+                        .device
+                        .create_buffer(&egui_wgpu::wgpu::BufferDescriptor {
+                            label: Some("#3605 pin"),
+                            size: 256,
+                            usage: egui_wgpu::wgpu::BufferUsages::COPY_DST,
+                            mapped_at_creation: false,
+                        });
                     gpu.queue.write_buffer(&buf, 0, &[7; 256]);
                     gpu.queue.submit([]);
                     seen.push(std::sync::Arc::as_ptr(&gpu.device) as usize);
@@ -157,10 +217,16 @@ fn devices_asked_from_many_threads_are_one_device_used_one_at_a_time() {
         .collect();
     let mut devices = std::collections::HashSet::new();
     for t in threads {
-        let seen = t.join().unwrap_or_else(|_| panic!("a thread saw a second holder"));
+        let seen = t
+            .join()
+            .unwrap_or_else(|_| panic!("a thread saw a second holder"));
         devices.extend(seen);
     }
-    assert!(devices.len() <= 1, "one device for the process, found {}", devices.len());
+    assert!(
+        devices.len() <= 1,
+        "one device for the process, found {}",
+        devices.len()
+    );
     assert_eq!(gpu_holders().1, 1, "the GPU was held twice at once");
 }
 

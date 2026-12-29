@@ -15,14 +15,22 @@ use crate::machining2d::face::GenError;
 /// with the holes that stand straight inside it. A pocket inside an island
 /// is a piece of its own.
 pub(super) fn of(walls: &Region) -> Result<Vec<Region>, GenError> {
-    let (outer, holes): (Vec<&Loop>, Vec<&Loop>) = walls.loops().iter().partition(|l| l.area() > 0.0);
+    let (outer, holes): (Vec<&Loop>, Vec<&Loop>) =
+        walls.loops().iter().partition(|l| l.area() > 0.0);
     let mut shells = Vec::with_capacity(outer.len());
     for o in outer {
-        shells.push((geometry(Region::new(vec![o.clone()]))?, vec![o.clone()], o.area()));
+        shells.push((
+            geometry(Region::new(vec![o.clone()]))?,
+            vec![o.clone()],
+            o.area(),
+        ));
     }
     for h in holes {
         let inside = |s: &Region| h.points().iter().all(|q| s.contains(*q));
-        let home = shells.iter_mut().filter(|(s, _, _)| inside(s)).min_by(|a, b| a.2.total_cmp(&b.2));
+        let home = shells
+            .iter_mut()
+            .filter(|(s, _, _)| inside(s))
+            .min_by(|a, b| a.2.total_cmp(&b.2));
         let Some((_, loops, _)) = home else {
             return Err(refuse("is refused: an island stands in no pocket"));
         };
@@ -37,7 +45,10 @@ pub(super) fn of(walls: &Region) -> Result<Vec<Region>, GenError> {
         let (p, q) = (low(&a.1), low(&b.1));
         p.0.total_cmp(&q.0).then(p.1.total_cmp(&q.1))
     });
-    shells.into_iter().map(|(_, loops, _)| geometry(Region::new(loops))).collect()
+    shells
+        .into_iter()
+        .map(|(_, loops, _)| geometry(Region::new(loops)))
+        .collect()
 }
 
 /// The paths of the pieces as one: up to `clearance` after each one, over to
@@ -53,7 +64,9 @@ pub(super) fn joined(paths: Vec<Toolpath>, clearance: f64) -> Result<Toolpath, G
             return Err(refuse("is refused: the path of a pocket has no move"));
         };
         if (next.z - clearance).abs() > 1e-6 {
-            return Err(refuse("is refused: the path of a pocket does not start at the clearance plane"));
+            return Err(refuse(
+                "is refused: the path of a pocket does not start at the clearance plane",
+            ));
         }
         let mut b = PathBuilder::new(end);
         for to in [Point3::new(end.x, end.y, clearance), next] {
@@ -63,7 +76,11 @@ pub(super) fn joined(paths: Vec<Toolpath>, clearance: f64) -> Result<Toolpath, G
         }
         whole.moves.extend(b.finish().moves);
         whole.moves.extend(path.moves);
-        let new: Vec<String> = path.notes.into_iter().filter(|n| !whole.notes.contains(n)).collect();
+        let new: Vec<String> = path
+            .notes
+            .into_iter()
+            .filter(|n| !whole.notes.contains(n))
+            .collect();
         whole.notes.extend(new);
     }
     out.ok_or_else(|| GenError::Empty("the pocket has no outline".into()))

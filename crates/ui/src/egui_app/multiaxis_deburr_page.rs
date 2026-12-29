@@ -18,11 +18,9 @@ use camcraft_app::multiaxis::DeburrAxisMode;
 /// The setup law, said before the user meets the refusal: the poses are
 /// chosen against the source model, and the solid law judges the path
 /// against the other kept parts (#5823).
-pub(super) const MA_DEBURR_SETUP_HINT: &str =
-    "Stock must be the source model itself. Other parts in the setup are checked too: the tool does not steer around them, and a path that enters one is refused at the post.";
+pub(super) const MA_DEBURR_SETUP_HINT: &str = "Stock must be the source model itself. Other parts in the setup are checked too: the tool does not steer around them, and a path that enters one is refused at the post.";
 /// The shank and holder guard is always on for this kind.
-pub(super) const MA_DEBURR_SHANK_HINT: &str =
-    "the cone, shank and holder are always checked against the part on every pose; a pose that hits is tilted away or the edge is out of reach";
+pub(super) const MA_DEBURR_SHANK_HINT: &str = "the cone, shank and holder are always checked against the part on every pose; a pose that hits is tilted away or the edge is out of reach";
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
@@ -64,15 +62,43 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             hole_max_diameter,
         );
         let mut i = usize::from(*unreachable == UnreachableEdges::Refuse);
-        prop_row(ui, "Unreachable edges", |ui| combo(ui, "ma_deburr.unreachable", &mut i, &["Skip with note", "Refuse"]));
-        *unreachable = if i == 1 { UnreachableEdges::Refuse } else { UnreachableEdges::SkipWithNote };
-        hint(ui, "an edge with no clear pose inside the max tilt is out of reach: Skip with note leaves it and breaks the others, Refuse stops the operation");
+        prop_row(ui, "Unreachable edges", |ui| {
+            combo(
+                ui,
+                "ma_deburr.unreachable",
+                &mut i,
+                &["Skip with note", "Refuse"],
+            )
+        });
+        *unreachable = if i == 1 {
+            UnreachableEdges::Refuse
+        } else {
+            UnreachableEdges::SkipWithNote
+        };
+        hint(
+            ui,
+            "an edge with no clear pose inside the max tilt is out of reach: Skip with note leaves it and breaks the others, Refuse stops the operation",
+        );
     }
     if tab == SEC_PASSES {
         let mut m = usize::from(*axis_mode == DeburrAxisMode::Axis4);
-        prop_row(ui, "Axis mode", |ui| combo(ui, "ma_deburr.axis_mode", &mut m, &["5-axis tilt", "4-axis rotary (A about X)"]));
-        *axis_mode = if m == 1 { DeburrAxisMode::Axis4 } else { DeburrAxisMode::Axis5 };
-        hint(ui, "the cone's flank lies on each break; 5-axis turns the axis freely about the break, 4-axis keeps it square to the A axis");
+        prop_row(ui, "Axis mode", |ui| {
+            combo(
+                ui,
+                "ma_deburr.axis_mode",
+                &mut m,
+                &["5-axis tilt", "4-axis rotary (A about X)"],
+            )
+        });
+        *axis_mode = if m == 1 {
+            DeburrAxisMode::Axis4
+        } else {
+            DeburrAxisMode::Axis5
+        };
+        hint(
+            ui,
+            "the cone's flank lies on each break; 5-axis turns the axis freely about the break, 4-axis keeps it square to the A axis",
+        );
         deburr_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
         // #1894 review: the shank and holder guard has no switch on this
         // kind. The kernel always runs it, so the page shows a fact.
@@ -80,10 +106,34 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         hint(ui, MA_DEBURR_SHANK_HINT);
     }
     if tab == SEC_HEIGHTS {
-        height_editor(ui, "Clearance Z", world, op_ctx.as_deref(), clearance_z, "ma_deburr.clearance");
-        height_editor(ui, "Window Top Z", world, op_ctx.as_deref(), top_z, "ma_deburr.top");
-        height_editor(ui, "Window Bottom Z", world, op_ctx.as_deref(), bottom_z, "ma_deburr.bottom");
-        hint(ui, "the two planes the EDGES must stand between: an edge running outside the window is clipped along its own line");
+        height_editor(
+            ui,
+            "Clearance Z",
+            world,
+            op_ctx.as_deref(),
+            clearance_z,
+            "ma_deburr.clearance",
+        );
+        height_editor(
+            ui,
+            "Window Top Z",
+            world,
+            op_ctx.as_deref(),
+            top_z,
+            "ma_deburr.top",
+        );
+        height_editor(
+            ui,
+            "Window Bottom Z",
+            world,
+            op_ctx.as_deref(),
+            bottom_z,
+            "ma_deburr.bottom",
+        );
+        hint(
+            ui,
+            "the two planes the EDGES must stand between: an edge running outside the window is clipped along its own line",
+        );
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));

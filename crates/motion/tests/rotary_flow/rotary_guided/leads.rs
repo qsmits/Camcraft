@@ -76,9 +76,15 @@ fn a_twisting_guide_over_the_flats_of_an_oval_plans_whole() {
             refused.push(format!("the {lead} mm lead stops passes: {notes}"));
             continue;
         }
-        assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+        assert!(
+            !notes.contains("flight") && !notes.contains("flute"),
+            "{notes}"
+        );
         let w = worst_climb(&path, r);
-        assert!(w <= 1.0 + 1e-9, "a cut run of the {lead} mm lead climbs {w} times the law");
+        assert!(
+            w <= 1.0 + 1e-9,
+            "a cut run of the {lead} mm lead climbs {w} times the law"
+        );
         no_swept_gouge(&path, &facets, r);
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
@@ -93,16 +99,29 @@ fn a_square_end_face_under_a_twisting_guide_still_stops_every_pass_before_it() {
     facets.extend(body(|_, _| 4.0, 30.0, 40.0, 8, 64));
     let tool = ball(4.0);
     let r = 2.0;
-    let path = match plan(&[helix(12.0, 100.0, 0.0, 40.0)], &facets, &params(&tool, Some(1.5))) {
+    let path = match plan(
+        &[helix(12.0, 100.0, 0.0, 40.0)],
+        &facets,
+        &params(&tool, Some(1.5)),
+    ) {
         Ok(path) => path,
         Err(e) => panic!("the square end refuses the twisted program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
+    assert!(
+        notes.contains("pass end(s) stop before a steep end face or wall"),
+        "{notes}"
+    );
     for run in runs(&path, r) {
         for q in run {
-            assert!(q.z <= 30.0 + r + 1e-6, "a cut centre stands on the spigot at {q:?}");
-            assert!(cyl(q).1 > 10.0, "a cut centre stands below the bar's rim at {q:?}");
+            assert!(
+                q.z <= 30.0 + r + 1e-6,
+                "a cut centre stands on the spigot at {q:?}"
+            );
+            assert!(
+                cyl(q).1 > 10.0,
+                "a cut centre stands below the bar's rim at {q:?}"
+            );
         }
     }
     let w = worst_climb(&path, r);
@@ -137,12 +156,21 @@ fn a_square_shoulder_inside_the_part_under_a_twisting_guide_stops_the_passes() {
             facets.extend(body(move |_, _| hi, 15.0, 30.0, 6, 72));
             let path = shoulder(&facets, lead);
             let notes = path.notes.join("\n");
-            assert!(notes.contains("pass end(s) stop"), "{lo}->{hi} at {lead}: {notes}");
-            assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+            assert!(
+                notes.contains("pass end(s) stop"),
+                "{lo}->{hi} at {lead}: {notes}"
+            );
+            assert!(
+                !notes.contains("flight") && !notes.contains("flute"),
+                "{notes}"
+            );
             // Only the high side is cut: every centre rides the 12 mm bar.
             for run in runs(&path, 2.0) {
                 for q in run {
-                    assert!(cyl(q).1 > 12.0, "{lo}->{hi} at {lead}: a cut centre below the bar's rim at {q:?}");
+                    assert!(
+                        cyl(q).1 > 12.0,
+                        "{lo}->{hi} at {lead}: a cut centre below the bar's rim at {q:?}"
+                    );
                 }
             }
             no_swept_gouge(&path, &facets, 2.0);
@@ -156,11 +184,20 @@ fn a_75_degree_cone_shoulder_under_a_100_mm_lead_stops_the_passes() {
     // stopped; on the travel law alone it was refused as "a flight or
     // a flute" (pass 1 jumps 2.0 mm).
     let dv = 4.0 / 75f64.to_radians().tan();
-    let facets = body(move |v, _| 8.0 + 4.0 * ((v - 15.0) / dv).clamp(0.0, 1.0), 0.0, 30.0, 120, 72);
+    let facets = body(
+        move |v, _| 8.0 + 4.0 * ((v - 15.0) / dv).clamp(0.0, 1.0),
+        0.0,
+        30.0,
+        120,
+        72,
+    );
     let path = shoulder(&facets, 100.0);
     let notes = path.notes.join("\n");
     assert!(notes.contains("pass end(s) stop"), "{notes}");
-    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    assert!(
+        !notes.contains("flight") && !notes.contains("flute"),
+        "{notes}"
+    );
     let w = worst_climb(&path, 2.0);
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, 2.0);
@@ -182,10 +219,16 @@ fn a_shoulder_swept_across_a_grid_station_beside_its_wall_always_stops_the_passe
             facets.extend(body(move |_, _| hi, w, 30.0, 6, 72));
             let path = shoulder(&facets, 30.0);
             let notes = path.notes.join("\n");
-            assert!(notes.contains("pass end(s) stop"), "{lo}->{hi} at {w}: {notes}");
+            assert!(
+                notes.contains("pass end(s) stop"),
+                "{lo}->{hi} at {w}: {notes}"
+            );
             for run in runs(&path, 2.0) {
                 for q in run {
-                    assert!(cyl(q).1 > 12.0, "{lo}->{hi} at {w}: a cut centre below the bar's rim at {q:?}");
+                    assert!(
+                        cyl(q).1 > 12.0,
+                        "{lo}->{hi} at {w}: a cut centre below the bar's rim at {q:?}"
+                    );
                 }
             }
         }
@@ -207,7 +250,11 @@ fn a_lobe_past_a_taper_is_refused_not_stopped_as_an_end() {
     let rho = move |v: f64, th: f64| {
         let u = (2.0 * th).rem_euclid(TAU);
         let lobe = 10.0 + 4.0 * (u / a).min((TAU / 2.0 + a - u) / a).clamp(0.0, 1.0);
-        if v <= 10.0 { 18.0 - 8.0 * ((v - 2.0) / 8.0).clamp(0.0, 1.0) } else { lobe }
+        if v <= 10.0 {
+            18.0 - 8.0 * ((v - 2.0) / 8.0).clamp(0.0, 1.0)
+        } else {
+            lobe
+        }
     };
     let cam = body(rho, 0.0, 20.0, 80, 720);
     let tool = ball(4.0);
@@ -247,7 +294,10 @@ fn a_second_shoulder_past_the_first_leaves_every_pass_stopped_at_the_first() {
             assert!(notes.contains("pass end(s) stop"), "{tag} at {w}: {notes}");
             for run in runs(&path, 2.0) {
                 for q in run {
-                    assert!(cyl(q).1 > 12.0, "{tag} at {w}: a cut centre below the 12 mm step at {q:?}");
+                    assert!(
+                        cyl(q).1 > 12.0,
+                        "{tag} at {w}: a cut centre below the 12 mm step at {q:?}"
+                    );
                 }
             }
             if w == 15.015 {
@@ -264,7 +314,10 @@ fn revolve(prof: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
     for w in prof.windows(2) {
         let ((v0, r0), (v1, r1)) = (w[0], w[1]);
         for j in 0..nth {
-            let (a, b) = (TAU * j as f64 / nth as f64, TAU * (j + 1) as f64 / nth as f64);
+            let (a, b) = (
+                TAU * j as f64 / nth as f64,
+                TAU * (j + 1) as f64 / nth as f64,
+            );
             let (p, q, r, s) = (gp(r0, a, v0), gp(r0, b, v0), gp(r1, b, v1), gp(r1, a, v1));
             out.push(Triangle::new(p, q, r));
             out.push(Triangle::new(p, r, s));
@@ -291,14 +344,24 @@ fn an_undercut_lip_under_a_twisting_guide_is_stopped_or_refused_never_cut_under(
             let tool = ball(4.0);
             let mut p = params(&tool, Some(1.5));
             p.clearance = 30.0;
-            let g = if lead == 0.0 { curve(28.0, |_| 0.3, -1.0, 31.0, 60) } else { helix(28.0, lead, -1.0, 31.0) };
+            let g = if lead == 0.0 {
+                curve(28.0, |_| 0.3, -1.0, 31.0, 60)
+            } else {
+                helix(28.0, lead, -1.0, 31.0)
+            };
             match plan(&[g], facets, &p) {
                 Ok(path) => {
                     let notes = path.notes.join("\n");
-                    assert!(notes.contains("pass end(s) stop"), "{tag} lead {lead}: {notes}");
+                    assert!(
+                        notes.contains("pass end(s) stop"),
+                        "{tag} lead {lead}: {notes}"
+                    );
                     for run in runs(&path, 2.0) {
                         for q in run {
-                            assert!(cyl(q).1 > 12.0, "{tag} lead {lead}: a cut centre under the lip at {q:?}");
+                            assert!(
+                                cyl(q).1 > 12.0,
+                                "{tag} lead {lead}: a cut centre under the lip at {q:?}"
+                            );
                         }
                     }
                     no_swept_gouge(&path, facets, 2.0);

@@ -20,19 +20,29 @@ use crate::geometry::{quat_from_axis_angle, quat_from_euler};
 pub fn from_euler_degrees(rpy_deg: [f64; 3]) -> Result<[f64; 4], CommandError> {
     let [roll, pitch, yaw] = rpy_deg;
     if !(roll.is_finite() && pitch.is_finite() && yaw.is_finite()) {
-        return Err(CommandError::Invalid("rotation angles must be finite".into()));
+        return Err(CommandError::Invalid(
+            "rotation angles must be finite".into(),
+        ));
     }
-    Ok(quat_from_euler(roll.to_radians(), pitch.to_radians(), yaw.to_radians()))
+    Ok(quat_from_euler(
+        roll.to_radians(),
+        pitch.to_radians(),
+        yaw.to_radians(),
+    ))
 }
 
 /// `angle_rad` about `axis` (0 = X, 1 = Y, 2 = Z) as the world quaternion,
 /// refused when the axis is not X, Y or Z or the angle is not finite.
 pub fn about_axis(axis: usize, angle_rad: f64) -> Result<[f64; 4], CommandError> {
     if axis > 2 {
-        return Err(CommandError::Invalid(format!("axis {axis} is not X, Y or Z")));
+        return Err(CommandError::Invalid(format!(
+            "axis {axis} is not X, Y or Z"
+        )));
     }
     if !angle_rad.is_finite() {
-        return Err(CommandError::Invalid("the turn angle must be finite".into()));
+        return Err(CommandError::Invalid(
+            "the turn angle must be finite".into(),
+        ));
     }
     Ok(quat_from_axis_angle(axis, angle_rad))
 }
@@ -52,7 +62,10 @@ mod tests {
                 let mut rpy = [0.0; 3];
                 rpy[at] = bad;
                 let err = from_euler_degrees(rpy).expect_err("a non-finite angle is refused");
-                assert!(err.to_string().contains("rotation angles must be finite"), "{err}");
+                assert!(
+                    err.to_string().contains("rotation angles must be finite"),
+                    "{err}"
+                );
             }
         }
         // The builder itself would have returned the identity: this is the
@@ -63,7 +76,14 @@ mod tests {
     #[test]
     fn a_finite_degree_pair_is_the_builders_own_quaternion() {
         let q = from_euler_degrees([30.0, -15.0, 90.0]).expect("finite angles");
-        assert_eq!(q, quat_from_euler(30f64.to_radians(), (-15f64).to_radians(), 90f64.to_radians()));
+        assert_eq!(
+            q,
+            quat_from_euler(
+                30f64.to_radians(),
+                (-15f64).to_radians(),
+                90f64.to_radians()
+            )
+        );
     }
 
     /// #6884: a NaN ring-drag angle must not become the identity turn, and
@@ -76,6 +96,9 @@ mod tests {
         }
         let err = about_axis(3, 90f64.to_radians()).expect_err("a fourth axis is refused");
         assert!(err.to_string().contains("axis 3 is not X, Y or Z"), "{err}");
-        assert_eq!(about_axis(0, std::f64::consts::FRAC_PI_2).expect("finite"), quat_from_axis_angle(0, std::f64::consts::FRAC_PI_2));
+        assert_eq!(
+            about_axis(0, std::f64::consts::FRAC_PI_2).expect("finite"),
+            quat_from_axis_angle(0, std::f64::consts::FRAC_PI_2)
+        );
     }
 }

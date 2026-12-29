@@ -25,7 +25,11 @@ const TAB_TOP: f64 = BOTTOM + 1.0;
 /// The meter reads a neck to about one cell (0.1 mm).
 const TOL: f64 = 0.25;
 
-const LEADS: [Lead; 3] = [Lead::Perpendicular { length: 4.0 }, Lead::Arc { radius: 3.0 }, Lead::Tangential { radius: 2.0 }];
+const LEADS: [Lead; 3] = [
+    Lead::Perpendicular { length: 4.0 },
+    Lead::Arc { radius: 3.0 },
+    Lead::Tangential { radius: 2.0 },
+];
 
 fn lp(pts: &[(f64, f64)]) -> Loop {
     Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()
@@ -36,7 +40,12 @@ fn lp(pts: &[(f64, f64)]) -> Loop {
 fn pair(g: f64) -> Region {
     Region::new(vec![
         lp(&[(0.0, 0.0), (30.0, 0.0), (30.0, 30.0), (0.0, 30.0)]),
-        lp(&[(30.0 + g, 0.0), (60.0 + g, 0.0), (60.0 + g, 50.0), (30.0 + g, 50.0)]),
+        lp(&[
+            (30.0 + g, 0.0),
+            (60.0 + g, 0.0),
+            (60.0 + g, 50.0),
+            (30.0 + g, 50.0),
+        ]),
     ])
     .unwrap()
 }
@@ -79,12 +88,17 @@ fn necks(part: &Region, t: &Toolpath) -> Vec<Neck> {
 /// The tab of the small island on its wall that faces the other island
 /// (x = 30, the ring at x = 33), as the meter finds it.
 fn facing(n: &[Neck]) -> Option<Neck> {
-    n.iter().copied().find(|k| k.at.x > 29.0 && k.at.x < 37.0 && k.at.y > 0.0 && k.at.y < 30.0)
+    n.iter()
+        .copied()
+        .find(|k| k.at.x > 29.0 && k.at.x < 37.0 && k.at.y > 0.0 && k.at.y < 30.0)
 }
 
 /// The notes on the tabs themselves, not the ones on a dropped lead (#8369).
 fn tab_notes(t: &Toolpath) -> Vec<&String> {
-    t.notes.iter().filter(|s| s.starts_with("tabs:") && !s.contains("the tabbed levels have no lead-")).collect()
+    t.notes
+        .iter()
+        .filter(|s| s.starts_with("tabs:") && !s.contains("the tabbed levels have no lead-"))
+        .collect()
 }
 
 /// The `leaves only N mm` number of the note on the tab near `(x, _)`.
@@ -129,17 +143,51 @@ fn a_tab_cut_free_by_its_own_leads_and_the_next_ring_holds_the_loop() {
     let part = pair(14.0);
     for lead in LEADS {
         let t = cut(&part, lead);
-        assert!(cut_free(&t), "{lead:?}: {:?} necks {:?}", tab_notes(&t), necks(&part, &t));
-        let low: Vec<_> = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z.min(m.to.z) < TAB_TOP - 1e-9).collect();
-        assert!(!low.is_empty(), "{lead:?}: the other island is still cut under the tab top");
-        assert!(low.iter().all(|m| m.from.x.min(m.to.x) > 35.0), "{lead:?}: the held loop cuts nothing under the tab top");
+        assert!(
+            cut_free(&t),
+            "{lead:?}: {:?} necks {:?}",
+            tab_notes(&t),
+            necks(&part, &t)
+        );
+        let low: Vec<_> = t
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.from.z.min(m.to.z) < TAB_TOP - 1e-9)
+            .collect();
+        assert!(
+            !low.is_empty(),
+            "{lead:?}: the other island is still cut under the tab top"
+        );
+        assert!(
+            low.iter().all(|m| m.from.x.min(m.to.x) > 35.0),
+            "{lead:?}: the held loop cuts nothing under the tab top"
+        );
         // The other island is not held: its tab beside the small island's
         // corner keeps material, at least what its note says.
-        assert_eq!(t.notes.iter().filter(|s| s.contains("cut nothing on this loop")).count(), 1, "{lead:?}: {:?}", tab_notes(&t));
+        assert_eq!(
+            t.notes
+                .iter()
+                .filter(|s| s.contains("cut nothing on this loop"))
+                .count(),
+            1,
+            "{lead:?}: {:?}",
+            tab_notes(&t)
+        );
         let x = 30.0 + 14.0 - 0.5 * D;
-        let note = thin_note(&t, x).unwrap_or_else(|| panic!("{lead:?}: a note on the tab near x = {x}: {:?}", tab_notes(&t)));
-        let k = necks(&part, &t).into_iter().find(|k| (k.at.x - 44.0).abs() < 1.0 && k.at.y > 28.0 && k.at.y < 40.0).expect("its tab");
-        assert!(k.width > 0.0 && note <= k.width + TOL, "{lead:?}: note {note} mm, neck {k:?}");
+        let note = thin_note(&t, x).unwrap_or_else(|| {
+            panic!(
+                "{lead:?}: a note on the tab near x = {x}: {:?}",
+                tab_notes(&t)
+            )
+        });
+        let k = necks(&part, &t)
+            .into_iter()
+            .find(|k| (k.at.x - 44.0).abs() < 1.0 && k.at.y > 28.0 && k.at.y < 40.0)
+            .expect("its tab");
+        assert!(
+            k.width > 0.0 && note <= k.width + TOL,
+            "{lead:?}: note {note} mm, neck {k:?}"
+        );
     }
 }
 
@@ -151,11 +199,20 @@ fn a_tab_whose_leads_leave_a_thin_way_out_is_named() {
     // Tangential at 18) or the strip's 3.231 mm (Arc at 16). Since #8369
     // these levels drop the leads, and the fit still counts them: the tab
     // keeps at least what its note says.
-    for (g, lead, room) in [(18.0, LEADS[0], 2.0), (16.0, LEADS[1], 1.0), (18.0, LEADS[2], 2.0)] {
+    for (g, lead, room) in [
+        (18.0, LEADS[0], 2.0),
+        (16.0, LEADS[1], 1.0),
+        (18.0, LEADS[2], 2.0),
+    ] {
         let part = pair(g);
         let t = cut(&part, lead);
         assert!(!cut_free(&t), "pair({g}) {lead:?}: {:?}", tab_notes(&t));
-        assert_eq!(thin_note(&t, 33.0), Some(room), "pair({g}) {lead:?}: {:?}", tab_notes(&t));
+        assert_eq!(
+            thin_note(&t, 33.0),
+            Some(room),
+            "pair({g}) {lead:?}: {:?}",
+            tab_notes(&t)
+        );
         let k = facing(&necks(&part, &t)).expect("the facing tab");
         assert!(k.width >= room - TOL, "pair({g}) {lead:?}: {k:?}");
     }
@@ -173,7 +230,9 @@ fn islands_far_apart_keep_every_tab_with_any_lead() {
         let (lo, hi) = part.bounds().unwrap();
         let n: Vec<_> = necks(&part, &t)
             .into_iter()
-            .filter(|k| k.at.x >= lo.x - D && k.at.x <= hi.x + D && k.at.y >= lo.y - D && k.at.y <= hi.y + D)
+            .filter(|k| {
+                k.at.x >= lo.x - D && k.at.x <= hi.x + D && k.at.y >= lo.y - D && k.at.y <= hi.y + D
+            })
             .collect();
         assert_eq!(n.len(), 8, "{lead:?}: {n:?}");
         assert!(n.iter().all(|k| k.width >= W - TOL), "{lead:?}: {n:?}");

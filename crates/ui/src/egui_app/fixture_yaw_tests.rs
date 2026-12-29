@@ -14,7 +14,9 @@ use camcraft_app::accessory::Accessory;
 use camcraft_app::geometry::{Point3, quat_rotate_point};
 use camcraft_app::{fixture, model};
 
-use crate::state::{AccessoryDraft, CommandKind, FixtureProfileDraft, PlateDraft, State, ViseDraft};
+use crate::state::{
+    AccessoryDraft, CommandKind, FixtureProfileDraft, PlateDraft, State, ViseDraft,
+};
 
 /// The three non-finite degrees a draft could carry.
 const NOT_FINITE: [f64; 3] = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
@@ -47,23 +49,41 @@ fn holds_the_yaw_law(verb: &str, place: impl Fn(f64) -> Result<CommandKind, Stri
         let before = fixtures(&state);
         let said = press(&mut state, place(bad));
         // A dialog that stays open keeps the command's own lead.
-        assert_eq!(said.replacen("invalid parameters: ", "", 1), format!("{verb}: {LAW}"), "{bad}");
+        assert_eq!(
+            said.replacen("invalid parameters: ", "", 1),
+            format!("{verb}: {LAW}"),
+            "{bad}"
+        );
         assert_eq!(fixtures(&state), before, "{bad}: no fixture landed");
-        assert!(!state.history.is_dirty() && !state.history.can_undo(), "{bad}: nothing reached the history");
+        assert!(
+            !state.history.is_dirty() && !state.history.can_undo(),
+            "{bad}: nothing reached the history"
+        );
     }
     let mut state = State::new();
     let said = press(&mut state, place(90.0));
     let placed = fixture::tagged(&state.world, None);
-    let [(_, entity)] = placed.as_slice() else { panic!("one fixture lands at a finite yaw: {said}") };
-    let rot = model::transform_of(&state.world, entity).expect("a placed pose").rot;
+    let [(_, entity)] = placed.as_slice() else {
+        panic!("one fixture lands at a finite yaw: {said}")
+    };
+    let rot = model::transform_of(&state.world, entity)
+        .expect("a placed pose")
+        .rot;
     let x = quat_rotate_point(rot, Point3::new(1.0, 0.0, 0.0));
-    assert!([x.x, x.y - 1.0, x.z].iter().all(|v| v.abs() < 1e-12), "turned 90 about Z: {x:?}");
+    assert!(
+        [x.x, x.y - 1.0, x.z].iter().all(|v| v.abs() < 1e-12),
+        "turned 90 about Z: {x:?}"
+    );
 }
 
 #[test]
 fn a_non_finite_vise_yaw_is_refused_and_lands_nothing() {
     holds_the_yaw_law("vise not placed", |yaw_deg| {
-        let draft = ViseDraft { fit_stock: false, yaw_deg, ..ViseDraft::new(String::new(), 0) };
+        let draft = ViseDraft {
+            fit_stock: false,
+            yaw_deg,
+            ..ViseDraft::new(String::new(), 0)
+        };
         Ok(super::fixture_vise_dialog::place_command(&draft))
     });
 }
@@ -71,7 +91,10 @@ fn a_non_finite_vise_yaw_is_refused_and_lands_nothing() {
 #[test]
 fn a_non_finite_plate_yaw_is_refused_and_lands_nothing() {
     holds_the_yaw_law("plate not placed", |yaw_deg| {
-        let draft = PlateDraft { yaw_deg, ..PlateDraft::new(String::new(), 0, false) };
+        let draft = PlateDraft {
+            yaw_deg,
+            ..PlateDraft::new(String::new(), 0, false)
+        };
         Ok(super::fixture_plate_dialog::place_command(&draft))
     });
 }
@@ -96,7 +119,10 @@ fn a_non_finite_accessory_yaw_is_refused_and_lands_nothing() {
 #[test]
 fn a_non_finite_profile_fixture_yaw_is_refused_and_lands_nothing() {
     holds_the_yaw_law("profile fixture not placed", |yaw_deg| {
-        let draft = FixtureProfileDraft { yaw_deg, ..FixtureProfileDraft::new(String::new()) };
+        let draft = FixtureProfileDraft {
+            yaw_deg,
+            ..FixtureProfileDraft::new(String::new())
+        };
         Ok(super::fixture_profile_dialog::insert_command(&draft))
     });
 }

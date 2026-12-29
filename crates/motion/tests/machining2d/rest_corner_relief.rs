@@ -9,8 +9,8 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{
-    CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, PocketParams, PocketStrategy,
-    RestParams, pocket_relief_plan, rest_pocket_with_relief,
+    CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, PocketParams,
+    PocketStrategy, RestParams, pocket_relief_plan, rest_pocket_with_relief,
 };
 
 fn square(side: f64) -> Region {
@@ -48,7 +48,13 @@ fn params(strategy: PocketStrategy) -> PocketParams {
 }
 
 fn rest(previous_tool_diameter: f64) -> RestParams {
-    RestParams { source: Default::default(), previous_tool_diameter, previous_corner_radius: 0.0, previous_stock_to_leave: 0.0, allowance: 0.0 }
+    RestParams {
+        source: Default::default(),
+        previous_tool_diameter,
+        previous_corner_radius: 0.0,
+        previous_stock_to_leave: 0.0,
+        allowance: 0.0,
+    }
 }
 
 fn visits_at_floor(path: &Toolpath, target: Point2) -> bool {
@@ -63,15 +69,30 @@ fn visits_at_floor(path: &Toolpath, target: Point2) -> bool {
 #[test]
 fn rest_pass_cuts_all_four_dogbones_of_a_sharp_square_pocket() {
     let reg = square(30.0);
-    let relief = CornerRelief { kind: CornerReliefKind::Dogbone, ..Default::default() };
+    let relief = CornerRelief {
+        kind: CornerReliefKind::Dogbone,
+        ..Default::default()
+    };
     let plan = pocket_relief_plan(&reg, 6.0, 0.0, &relief).expect("relief plan");
     assert_eq!(plan.reliefs.len(), 4, "a sharp square has four dogbones");
-    for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings, PocketStrategy::Zigzag] {
+    for strategy in [
+        PocketStrategy::Waterline,
+        PocketStrategy::OffsetRings,
+        PocketStrategy::Zigzag,
+    ] {
         let path = rest_pocket_with_relief(&reg, &params(strategy), &rest(16.0), &relief)
             .unwrap_or_else(|e| panic!("{strategy:?}: rest pass failed: {e}"));
         assert!(path.all_finite(), "{strategy:?}: non-finite moves");
-        let missed: Vec<Point2> = plan.reliefs.iter().map(|r| r.end).filter(|&e| !visits_at_floor(&path, e)).collect();
-        assert!(missed.is_empty(), "{strategy:?}: rest pass missed dogbone ends {missed:?}");
+        let missed: Vec<Point2> = plan
+            .reliefs
+            .iter()
+            .map(|r| r.end)
+            .filter(|&e| !visits_at_floor(&path, e))
+            .collect();
+        assert!(
+            missed.is_empty(),
+            "{strategy:?}: rest pass missed dogbone ends {missed:?}"
+        );
         assert!(
             !path.notes.iter().any(|n| n.contains("corner relief")),
             "{strategy:?}: no relief was dropped, so no relief note: {:?}",
@@ -98,16 +119,29 @@ fn rest_pass_notes_a_forced_relief_the_rest_area_does_not_reach() {
     let reg = Region::new(vec![l]).expect("bent region");
     let relief = CornerRelief {
         kind: CornerReliefKind::None,
-        overrides: vec![CornerReliefOverride { at: dip, choice: CornerReliefChoice::Dogbone }],
+        overrides: vec![CornerReliefOverride {
+            at: dip,
+            choice: CornerReliefChoice::Dogbone,
+        }],
         ..Default::default()
     };
     let plan = pocket_relief_plan(&reg, 6.0, 0.0, &relief).expect("relief plan");
     assert_eq!(plan.reliefs.len(), 1, "the override forces one dogbone");
-    let path = rest_pocket_with_relief(&reg, &params(PocketStrategy::Waterline), &rest(16.0), &relief)
-        .expect("rest pass");
-    assert!(!visits_at_floor(&path, plan.reliefs[0].end), "the rest pass does not reach the dip");
+    let path = rest_pocket_with_relief(
+        &reg,
+        &params(PocketStrategy::Waterline),
+        &rest(16.0),
+        &relief,
+    )
+    .expect("rest pass");
     assert!(
-        path.notes.iter().any(|n| n.contains("corner relief at (30.000, -1.050) is not cut")),
+        !visits_at_floor(&path, plan.reliefs[0].end),
+        "the rest pass does not reach the dip"
+    );
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("corner relief at (30.000, -1.050) is not cut")),
         "the dropped relief must be named in a note: {:?}",
         path.notes
     );

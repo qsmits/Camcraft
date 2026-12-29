@@ -51,13 +51,24 @@ impl FormSpec {
     /// The outline a preset writes over a pilot of `pilot_len`.
     pub fn from_preset(preset: FormPreset, pilot_len: f64) -> Result<Self, String> {
         let pts = preset.points(pilot_len)?;
-        Ok(Self { preset: Some(preset), pilot_len, points: pts.iter().map(|p| [p.z, p.r, p.arc]).collect() })
+        Ok(Self {
+            preset: Some(preset),
+            pilot_len,
+            points: pts.iter().map(|p| [p.z, p.r, p.arc]).collect(),
+        })
     }
 
     /// The stored points as [`SpunPoint`]s.
     #[must_use]
     pub fn spun(&self) -> Vec<SpunPoint> {
-        self.points.iter().map(|p| SpunPoint { z: p[0], r: p[1], arc: p[2] }).collect()
+        self.points
+            .iter()
+            .map(|p| SpunPoint {
+                z: p[0],
+                r: p[1],
+                arc: p[2],
+            })
+            .collect()
     }
 
     /// One flag for each segment: a segment that ends at or under the
@@ -65,13 +76,18 @@ impl FormSpec {
     #[must_use]
     pub fn cutting(&self) -> Vec<bool> {
         let pilot = self.pilot_len;
-        self.points.windows(2).map(|w| !(pilot > 0.0 && w[1][0] <= pilot + AGREE)).collect()
+        self.points
+            .windows(2)
+            .map(|w| !(pilot > 0.0 && w[1][0] <= pilot + AGREE))
+            .collect()
     }
 
     /// The widest radius and the top of the outline.
     #[must_use]
     pub fn extent(&self) -> (f64, f64) {
-        self.points.iter().fold((0.0, 0.0), |(r, z), p| (r.max(p[1]), z.max(p[0])))
+        self.points
+            .iter()
+            .fold((0.0, 0.0), |(r, z), p| (r.max(p[1]), z.max(p[0])))
     }
 }
 
@@ -126,13 +142,20 @@ pub fn fill(t: &mut Tool) {
 #[must_use]
 pub fn refusal(t: &Tool) -> Option<String> {
     let Some(form) = t.form.as_ref() else {
-        return (t.kind == ToolKind::FormMill).then(|| "a form mill needs a form outline: a preset or drawn points".to_owned());
+        return (t.kind == ToolKind::FormMill)
+            .then(|| "a form mill needs a form outline: a preset or drawn points".to_owned());
     };
     if t.kind != ToolKind::FormMill {
-        return Some(format!("only a form mill has a form outline; this {} states one", t.kind));
+        return Some(format!(
+            "only a form mill has a form outline; this {} states one",
+            t.kind
+        ));
     }
     if !(form.pilot_len.is_finite() && form.pilot_len >= 0.0) {
-        return Some(format!("a form mill's pilot length {} mm must be a finite number of 0 or more", form.pilot_len));
+        return Some(format!(
+            "a form mill's pilot length {} mm must be a finite number of 0 or more",
+            form.pilot_len
+        ));
     }
     if let Some(preset) = form.preset {
         let want = match preset.points(form.pilot_len) {
@@ -142,13 +165,23 @@ pub fn refusal(t: &Tool) -> Option<String> {
         let near = |a: f64, b: f64| (a - b).abs() <= AGREE;
         let have = form.spun();
         let same = want.len() == have.len()
-            && want.iter().zip(&have).all(|(a, b)| near(a.z, b.z) && near(a.r, b.r) && near(a.arc, b.arc));
+            && want
+                .iter()
+                .zip(&have)
+                .all(|(a, b)| near(a.z, b.z) && near(a.r, b.r) && near(a.arc, b.arc));
         if !same {
-            return Some(format!("the form outline is not the one its {} numbers write", preset.name()));
+            return Some(format!(
+                "the form outline is not the one its {} numbers write",
+                preset.name()
+            ));
         }
     }
     if form.points.len() > crate::spun::MAX_POINTS {
-        return Some(format!("a form outline has at most {} points, not {}", crate::spun::MAX_POINTS, form.points.len()));
+        return Some(format!(
+            "a form outline has at most {} points, not {}",
+            crate::spun::MAX_POINTS,
+            form.points.len()
+        ));
     }
     let pts = form.spun();
     if pts.first().is_none_or(|p| p.z != 0.0 || p.r != 0.0) {
@@ -164,7 +197,10 @@ pub fn refusal(t: &Tool) -> Option<String> {
     }
     if form.pilot_len > 0.0 {
         if !pts.iter().any(|p| (p.z - form.pilot_len).abs() <= AGREE) {
-            return Some(format!("the pilot length {} mm must end at a point of the form outline", form.pilot_len));
+            return Some(format!(
+                "the pilot length {} mm must end at a point of the form outline",
+                form.pilot_len
+            ));
         }
         if !form.cutting().contains(&true) {
             return Some("a form outline needs a cutting edge above its pilot".to_owned());
@@ -186,7 +222,9 @@ pub fn refusal(t: &Tool) -> Option<String> {
 /// as z climbs: a line that narrows, a convex arc past its widest point,
 /// a concave arc that starts before its narrowest.
 fn undercut_at(pts: &[SpunPoint]) -> Option<usize> {
-    pts.windows(2).position(|w| !rises(w[0], w[1])).map(|i| i + 1)
+    pts.windows(2)
+        .position(|w| !rises(w[0], w[1]))
+        .map(|i| i + 1)
 }
 
 fn rises(a: SpunPoint, b: SpunPoint) -> bool {
@@ -205,7 +243,11 @@ fn rises(a: SpunPoint, b: SpunPoint) -> bool {
     let s = a.arc.signum();
     let cz = a.z + dz * 0.5 + s * back * dr / len;
     let tol = 1e-7 * rad.max(1.0);
-    if s > 0.0 { b.z <= cz + tol } else { a.z >= cz - tol }
+    if s > 0.0 {
+        b.z <= cz + tol
+    } else {
+        a.z >= cz - tol
+    }
 }
 
 /// The cutting meridian of a sound form mill: its outline with the pilot
@@ -214,7 +256,10 @@ pub(crate) fn meridian(t: &Tool) -> Result<Meridian, MeridianError> {
     if let Some(why) = refusal(t) {
         return Err(MeridianError::Unsound(why));
     }
-    let form = t.form.as_ref().ok_or_else(|| MeridianError::Unsound("a form mill needs a form outline".into()))?;
+    let form = t
+        .form
+        .as_ref()
+        .ok_or_else(|| MeridianError::Unsound("a form mill needs a form outline".into()))?;
     Meridian::new(form.spun(), form.cutting())
 }
 

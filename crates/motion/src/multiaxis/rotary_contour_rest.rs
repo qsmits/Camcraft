@@ -35,7 +35,15 @@ pub(super) enum Left {
     Lone,
 }
 
-const ALL: [Left; 7] = [Left::Body, Left::Side, Left::Thin, Left::Blocked, Left::Wall, Left::Inner, Left::Lone];
+const ALL: [Left; 7] = [
+    Left::Body,
+    Left::Side,
+    Left::Thin,
+    Left::Blocked,
+    Left::Wall,
+    Left::Inner,
+    Left::Lone,
+];
 
 /// One kind's count, axial range and deepest stock.
 #[derive(Clone, Copy)]
@@ -48,7 +56,12 @@ struct Band {
 
 impl Default for Band {
     fn default() -> Self {
-        Band { count: 0, lo: f64::INFINITY, hi: f64::NEG_INFINITY, depth: 0.0 }
+        Band {
+            count: 0,
+            lo: f64::INFINITY,
+            hi: f64::NEG_INFINITY,
+            depth: 0.0,
+        }
     }
 }
 
@@ -63,12 +76,20 @@ pub(super) struct Rest<'a> {
 
 impl<'a> Rest<'a> {
     pub(super) fn new(part: &'a RadialDrop, stock: Option<&'a RadialDrop>) -> Self {
-        Rest { part, stock, air: 0, bands: [Band::default(); 7] }
+        Rest {
+            part,
+            stock,
+            air: 0,
+            bands: [Band::default(); 7],
+        }
     }
 
     /// Counts one stop of kind `why` at axial station `v`, angle `th`.
     pub(super) fn add(&mut self, why: Left, v: f64, th: f64) {
-        let deep = match (self.part.centre_radius(v, th), self.stock.and_then(|s| s.centre_radius(v, th))) {
+        let deep = match (
+            self.part.centre_radius(v, th),
+            self.stock.and_then(|s| s.centre_radius(v, th)),
+        ) {
             (Some(p), Some(s)) if p.is_finite() && s.is_finite() => (s - p).max(0.0),
             _ => 0.0,
         };
@@ -93,28 +114,46 @@ impl<'a> Rest<'a> {
         if self.count(Left::Body) == 0 {
             return format!("{none} - every ring met air, a wall, or ground thinner than the ball");
         }
-        format!("{none} - {}{}; check the shank, the holder and its projection", self.said().join("; "), self.met_air())
+        format!(
+            "{none} - {}{}; check the shank, the holder and its projection",
+            self.said().join("; "),
+            self.met_air()
+        )
     }
 
     /// The ring stations that met air, as the last words of a list.
     fn met_air(&self) -> String {
-        if self.air > 0 { format!("; {} ring station(s) met air (nothing to cut there)", self.air) } else { String::new() }
+        if self.air > 0 {
+            format!(
+                "; {} ring station(s) met air (nothing to cut there)",
+                self.air
+            )
+        } else {
+            String::new()
+        }
     }
 
     /// Each kind of stop that was counted, with its axial stations and
     /// depth, the shank or holder first.
     fn said(&self) -> Vec<String> {
-        ALL
-            .iter()
+        ALL.iter()
             .filter(|&&w| self.count(w) > 0)
             .map(|&w| {
                 let b = self.bands[w as usize];
                 let deep = match self.stock {
-                    Some(_) if b.depth >= 5e-4 => format!("up to {:.3} mm of the stated stock deep", b.depth),
+                    Some(_) if b.depth >= 5e-4 => {
+                        format!("up to {:.3} mm of the stated stock deep", b.depth)
+                    }
                     Some(_) => "no stated stock stands over the part there".to_string(),
                     None => "depth not read (no stock stated)".to_string(),
                 };
-                format!("{} {}, at axial stations {:.3} to {:.3} mm, {deep}", b.count, words(w), b.lo, b.hi)
+                format!(
+                    "{} {}, at axial stations {:.3} to {:.3} mm, {deep}",
+                    b.count,
+                    words(w),
+                    b.lo,
+                    b.hi
+                )
             })
             .collect()
     }

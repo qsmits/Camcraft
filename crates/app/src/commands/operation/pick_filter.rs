@@ -96,7 +96,8 @@ impl SetOperationGeometry {
             return None;
         }
         let door = crate::operation::pick_door(&prev.params);
-        let protected = (!prev.area.do_not_touch.is_empty()).then(|| ProtectedPicks::new(world, &prev.area));
+        let protected =
+            (!prev.area.do_not_touch.is_empty()).then(|| ProtectedPicks::new(world, &prev.area));
         Some(PickFilter {
             params: prev.params,
             kinds: RefCell::new(HashMap::new()),
@@ -135,27 +136,46 @@ impl PickFilter {
                 };
                 (holds, None)
             }
-            Pickable::Solid { features, sides, loc, faces } => {
+            Pickable::Solid {
+                features,
+                sides,
+                loc,
+                faces,
+            } => {
                 let holds = match &g.feature {
                     FeatureSel::Face(id) => faces.contains(id),
-                    FeatureSel::Chain(id) => model::resolve_chain_in(features, sides.as_ref(), *id).is_some(),
+                    FeatureSel::Chain(id) => {
+                        model::resolve_chain_in(features, sides.as_ref(), *id).is_some()
+                    }
                     FeatureSel::Patch(id) => model::patches(features).iter().any(|p| p.id == *id),
                     FeatureSel::Vertex(id) => feature::resolve_vertex(features, *id).is_some(),
                     FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
                 };
-                let taken = holds && self.door.is_none_or(|door| door.takes(features, sides.as_ref(), loc, &g.feature));
+                let taken = holds
+                    && self
+                        .door
+                        .is_none_or(|door| door.takes(features, sides.as_ref(), loc, &g.feature));
                 (taken, Some(features))
             }
         };
-        holds && !self.protected.as_ref().is_some_and(|p| p.refuses(features, g))
+        holds
+            && !self
+                .protected
+                .as_ref()
+                .is_some_and(|p| p.refuses(features, g))
     }
 
     /// Whether the operation's kind can use this type of feature: the
     /// build's own door (#7627), asked once per type.
     fn kind_takes(&self, world: &World, g: &GeoSel) -> bool {
-        *self.kinds.borrow_mut().entry(discriminant(&g.feature)).or_insert_with(|| {
-            crate::operation::feature_kind_refusal(world, &self.params, std::slice::from_ref(g)).is_none()
-        })
+        *self
+            .kinds
+            .borrow_mut()
+            .entry(discriminant(&g.feature))
+            .or_insert_with(|| {
+                crate::operation::feature_kind_refusal(world, &self.params, std::slice::from_ref(g))
+                    .is_none()
+            })
     }
 
     /// The entity's entry, resolved once.
@@ -164,7 +184,9 @@ impl PickFilter {
             return Arc::clone(hit);
         }
         let pickable = Arc::new(pickable_of(world, name, self.door, self.setup.as_deref()));
-        self.entities.borrow_mut().insert(name.to_owned(), Arc::clone(&pickable));
+        self.entities
+            .borrow_mut()
+            .insert(name.to_owned(), Arc::clone(&pickable));
         pickable
     }
 }
@@ -189,11 +211,21 @@ fn pickable_of(world: &World, name: &str, door: Option<PickDoor>, setup: Option<
     };
     let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
     let faces = match door {
-        Some(door) => {
-            Arc::new(features.faces.iter().filter(|f| door.takes_face(&features, &loc, f)).map(|f| f.id).collect())
-        }
+        Some(door) => Arc::new(
+            features
+                .faces
+                .iter()
+                .filter(|f| door.takes_face(&features, &loc, f))
+                .map(|f| f.id)
+                .collect(),
+        ),
         None => model::face_ids(&features),
     };
     let sides = crate::pick::chain_sides(world, &entity, &features);
-    Pickable::Solid { features, sides, loc, faces }
+    Pickable::Solid {
+        features,
+        sides,
+        loc,
+        faces,
+    }
 }

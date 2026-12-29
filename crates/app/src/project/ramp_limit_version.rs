@@ -37,7 +37,11 @@ const _: () = assert!(
 /// The newer of `prev` and the v112 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if RAMP_LIMIT_PROJECT_VERSION > prev { RAMP_LIMIT_PROJECT_VERSION } else { prev }
+    if RAMP_LIMIT_PROJECT_VERSION > prev {
+        RAMP_LIMIT_PROJECT_VERSION
+    } else {
+        prev
+    }
 }
 
 // v112 reads as the v88 shape. If PROJECT_VERSION moves, map v112 again.

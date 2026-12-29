@@ -24,7 +24,11 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
-    const EMPTY: Self = Self { min: [f64::MAX; 3], max: [f64::MIN; 3], any: false };
+    const EMPTY: Self = Self {
+        min: [f64::MAX; 3],
+        max: [f64::MIN; 3],
+        any: false,
+    };
 
     /// The walk the callers ran on each frame before #5933, once.
     fn of(tris: &[Triangle], loc: &Location) -> Self {
@@ -83,7 +87,9 @@ pub(crate) struct BodyExtents {
 
 impl BodyExtents {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The bounds of `facets` under `loc`: walked when the mesh or the
@@ -91,7 +97,9 @@ impl BodyExtents {
     pub(crate) fn bounds(&self, facets: &Arc<[Triangle]>, loc: &Location) -> Bounds {
         let pose = crate::frame_cache::pose_bits(loc);
         let same_mesh = |e: &Entry| {
-            e.facets.strong_count() > 0 && std::ptr::eq(e.facets.as_ptr(), Arc::as_ptr(facets)) && e.len == facets.len()
+            e.facets.strong_count() > 0
+                && std::ptr::eq(e.facets.as_ptr(), Arc::as_ptr(facets))
+                && e.len == facets.len()
         };
         {
             let mut inner = self.lock();
@@ -100,7 +108,9 @@ impl BodyExtents {
                 if e.pose == pose {
                     return e.bounds;
                 }
-                if let Some((old, b)) = e.other && old == pose {
+                if let Some((old, b)) = e.other
+                    && old == pose
+                {
                     e.other = Some((e.pose, e.bounds));
                     e.pose = old;
                     e.bounds = b;
@@ -118,7 +128,13 @@ impl BodyExtents {
             e.pose = pose;
             e.bounds = bounds;
         } else {
-            inner.entries.push(Entry { facets: Arc::downgrade(facets), len: facets.len(), pose, bounds, other: None });
+            inner.entries.push(Entry {
+                facets: Arc::downgrade(facets),
+                len: facets.len(),
+                pose,
+                bounds,
+                other: None,
+            });
         }
         bounds
     }
@@ -132,7 +148,10 @@ impl BodyExtents {
 
 /// The world bounds of `entity` under its stored pose (the bounds of
 /// `model::entity_world_aabb`), from `state`'s frame cache.
-pub(crate) fn world_bounds(state: &crate::state::State, entity: &flecs_ecs::prelude::Entity) -> Option<Bounds> {
+pub(crate) fn world_bounds(
+    state: &crate::state::State,
+    entity: &flecs_ecs::prelude::Entity,
+) -> Option<Bounds> {
     let tris = camcraft_app::model::facets_of(&state.world, entity)?;
     let loc = camcraft_app::model::transform_of(&state.world, entity).unwrap_or_default();
     Some(state.frame_cache.extents.bounds(&tris, &loc))

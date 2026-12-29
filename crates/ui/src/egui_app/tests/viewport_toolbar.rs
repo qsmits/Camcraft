@@ -26,7 +26,12 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn pose(state: &State) -> (f64, f64, f64, [f64; 3]) {
-    (state.cam.yaw, state.cam.pitch, state.cam.dist, state.cam.target)
+    (
+        state.cam.yaw,
+        state.cam.pitch,
+        state.cam.dist,
+        state.cam.target,
+    )
 }
 
 fn view_name(state: &State) -> String {
@@ -41,10 +46,22 @@ fn the_default_set_is_the_view_and_orientation_controls() {
     assert_eq!(bar::items(&state), DEFAULT.to_vec());
     assert_eq!(
         DEFAULT,
-        [Nav::Front, Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame]
+        [
+            Nav::Front,
+            Nav::Top,
+            Nav::Right,
+            Nav::Iso,
+            Nav::Orbit,
+            Nav::Pan,
+            Nav::Zoom,
+            Nav::Frame
+        ]
     );
     for job in [Nav::Generate, Nav::Simulate, Nav::Post] {
-        assert!(!DEFAULT.contains(&job), "{job:?}: job commands come after, only if the person adds them");
+        assert!(
+            !DEFAULT.contains(&job),
+            "{job:?}: job commands come after, only if the person adds them"
+        );
     }
     assert!(bar::is_default(&state));
 }
@@ -55,16 +72,32 @@ fn each_button_is_a_command_table_row_with_a_unique_id() {
     let mut ids = std::collections::BTreeSet::new();
     for kind in CATALOGUE {
         let cmd = bar::cmd_of(kind).expect("a catalogue button has a command");
-        let row = panes::TABLE.iter().find(|r| r.cmd == cmd).expect("the command has a table row");
+        let row = panes::TABLE
+            .iter()
+            .find(|r| r.cmd == cmd)
+            .expect("the command has a table row");
         assert_eq!(bar::id_of(kind), Some(row.id));
         assert!(ids.insert(row.id), "{}: two buttons share an id", row.id);
-        assert_eq!(bar::nav_of_id(row.id), Some(kind), "{}: the id reads back", row.id);
+        assert_eq!(
+            bar::nav_of_id(row.id),
+            Some(kind),
+            "{}: the id reads back",
+            row.id
+        );
     }
-    assert_eq!(bar::cmd_of(Nav::Generate), Some(Cmd::Run), "Generate is the ribbon's command");
+    assert_eq!(
+        bar::cmd_of(Nav::Generate),
+        Some(Cmd::Run),
+        "Generate is the ribbon's command"
+    );
     assert_eq!(bar::cmd_of(Nav::Post), Some(Cmd::Post));
     assert_eq!(bar::cmd_of(Nav::Simulate), Some(Cmd::Simulate));
     assert_eq!(bar::cmd_of(Nav::Frame), Some(Cmd::Frame));
-    assert_eq!(bar::cmd_of(Nav::Display), None, "the Display button opens a menu: no command");
+    assert_eq!(
+        bar::cmd_of(Nav::Display),
+        None,
+        "the Display button opens a menu: no command"
+    );
 }
 
 /// A stored list reads as the buttons it names; an id of a newer build, a
@@ -72,12 +105,30 @@ fn each_button_is_a_command_table_row_with_a_unique_id() {
 #[test]
 fn a_stored_list_drops_unknown_ids_repeats_and_overflow() {
     let mut state = State::new();
-    state.viewport_toolbar = Some(vec!["view.top".into(), "view.nope".into(), "view.top".into(), "inspect.frame".into()]);
+    state.viewport_toolbar = Some(vec![
+        "view.top".into(),
+        "view.nope".into(),
+        "view.top".into(),
+        "inspect.frame".into(),
+    ]);
     assert_eq!(bar::items(&state), vec![Nav::Top, Nav::Frame]);
-    state.viewport_toolbar = Some(CATALOGUE.iter().filter_map(|k| bar::id_of(*k)).map(str::to_owned).collect());
-    assert_eq!(bar::items(&state).len(), MAX_ITEMS, "the bar holds at most {MAX_ITEMS}");
+    state.viewport_toolbar = Some(
+        CATALOGUE
+            .iter()
+            .filter_map(|k| bar::id_of(*k))
+            .map(str::to_owned)
+            .collect(),
+    );
+    assert_eq!(
+        bar::items(&state).len(),
+        MAX_ITEMS,
+        "the bar holds at most {MAX_ITEMS}"
+    );
     state.viewport_toolbar = Some(Vec::new());
-    assert!(bar::items(&state).is_empty(), "an empty choice is kept: the Display button alone");
+    assert!(
+        bar::items(&state).is_empty(),
+        "an empty choice is kept: the Display button alone"
+    );
 }
 
 /// A list of which no id is known (a file from a newer build) reads as the
@@ -86,17 +137,36 @@ fn a_stored_list_drops_unknown_ids_repeats_and_overflow() {
 #[test]
 fn a_list_of_unknown_ids_reads_as_the_default_and_is_kept() {
     let store = temp_dir("unknown").join(FILE_NAME);
-    std::fs::write(&store, r#"{"format":"camcraft-prefs/1","viewportToolbar":["view.hologram","view.nope"]}"#)
-        .expect("write a newer build's file");
+    std::fs::write(
+        &store,
+        r#"{"format":"camcraft-prefs/1","viewportToolbar":["view.hologram","view.nope"]}"#,
+    )
+    .expect("write a newer build's file");
     let before = std::fs::read_to_string(&store).expect("read");
     let mut state = State::new();
     state.load_prefs_from(store.clone());
-    assert_eq!(bar::items(&state), DEFAULT.to_vec(), "no known id: the default, not an empty bar");
+    assert_eq!(
+        bar::items(&state),
+        DEFAULT.to_vec(),
+        "no known id: the default, not an empty bar"
+    );
     assert!(bar::is_default(&state));
-    assert_eq!(std::fs::read_to_string(&store).expect("read"), before, "reading rewrites nothing");
+    assert_eq!(
+        std::fs::read_to_string(&store).expect("read"),
+        before,
+        "reading rewrites nothing"
+    );
     bar::remove(&mut state, Nav::Zoom);
-    assert_eq!(bar::items(&state).len(), DEFAULT.len() - 1, "an edit starts from the default");
-    assert_ne!(std::fs::read_to_string(&store).expect("read"), before, "the edit is written");
+    assert_eq!(
+        bar::items(&state).len(),
+        DEFAULT.len() - 1,
+        "an edit starts from the default"
+    );
+    assert_ne!(
+        std::fs::read_to_string(&store).expect("read"),
+        before,
+        "the edit is written"
+    );
 }
 
 /// Add, remove and reorder are written to the per-user file at once and
@@ -109,12 +179,28 @@ fn the_choice_survives_a_restart() {
     bar::remove(&mut state, Nav::Front);
     bar::add(&mut state, Nav::Generate);
     bar::shift(&mut state, Nav::Generate, -1);
-    let want = vec![Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Generate, Nav::Frame];
+    let want = vec![
+        Nav::Top,
+        Nav::Right,
+        Nav::Iso,
+        Nav::Orbit,
+        Nav::Pan,
+        Nav::Zoom,
+        Nav::Generate,
+        Nav::Frame,
+    ];
     assert_eq!(bar::items(&state), want);
     assert!(!bar::is_default(&state));
     let (saved, _) = prefs::load(&store);
-    assert_eq!(saved.viewport_toolbar.as_ref().map(Vec::len), Some(8), "written at the edit");
-    assert!(!state.history.is_dirty(), "a preference is not an unsaved change");
+    assert_eq!(
+        saved.viewport_toolbar.as_ref().map(Vec::len),
+        Some(8),
+        "written at the edit"
+    );
+    assert!(
+        !state.history.is_dirty(),
+        "a preference is not an unsaved change"
+    );
 
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
@@ -132,8 +218,15 @@ fn reset_brings_back_the_default_set() {
     assert!(!bar::is_default(&state));
     bar::reset(&mut state);
     assert_eq!(bar::items(&state), DEFAULT.to_vec());
-    assert!(prefs::load(&store).0.viewport_toolbar.is_none(), "no choice is stored for the default");
-    assert!(!std::fs::read_to_string(&store).unwrap_or_default().contains("viewportToolbar"));
+    assert!(
+        prefs::load(&store).0.viewport_toolbar.is_none(),
+        "no choice is stored for the default"
+    );
+    assert!(
+        !std::fs::read_to_string(&store)
+            .unwrap_or_default()
+            .contains("viewportToolbar")
+    );
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
     assert!(bar::is_default(&restarted));
@@ -144,7 +237,11 @@ fn reset_brings_back_the_default_set() {
 fn a_full_bar_and_a_repeat_are_refused_by_name() {
     let mut state = State::new();
     bar::add(&mut state, Nav::Front);
-    assert!(state.status.contains("already on the toolbar"), "{}", state.status);
+    assert!(
+        state.status.contains("already on the toolbar"),
+        "{}",
+        state.status
+    );
     for kind in [Nav::Back, Nav::Left, Nav::Bottom, Nav::Projection] {
         bar::add(&mut state, kind);
     }
@@ -183,7 +280,11 @@ fn each_button_runs_its_command() {
     crate::actions::view_iso(&mut want);
     assert_eq!(pose(&state), pose(&want), "Iso is the house isometric");
 
-    for (kind, mode) in [(Nav::Orbit, DragMode::Orbit), (Nav::Pan, DragMode::Pan), (Nav::Zoom, DragMode::Zoom)] {
+    for (kind, mode) in [
+        (Nav::Orbit, DragMode::Orbit),
+        (Nav::Pan, DragMode::Pan),
+        (Nav::Zoom, DragMode::Zoom),
+    ] {
         let mut state = State::new();
         bar::press(&mut state, kind);
         assert_eq!(state.nav_tool, Some(mode), "{kind:?}");
@@ -217,10 +318,18 @@ fn a_greyed_job_command_says_why() {
     let mut state = State::new();
     assert!(!bar::live(&state, Nav::Generate));
     bar::press(&mut state, Nav::Generate);
-    assert!(state.status.contains("Select an operation first"), "{}", state.status);
+    assert!(
+        state.status.contains("Select an operation first"),
+        "{}",
+        state.status
+    );
     bar::press(&mut state, Nav::Simulate);
     assert!(state.sim.is_none());
-    assert!(state.status.contains("Generate a toolpath first"), "{}", state.status);
+    assert!(
+        state.status.contains("Generate a toolpath first"),
+        "{}",
+        state.status
+    );
 }
 
 /// A click on a default button in the shell runs its command.
@@ -235,7 +344,11 @@ fn a_click_on_a_button_runs_it_in_the_shell() {
     press_nav(&mut h, Nav::Pan);
     assert_eq!(h.state().state.nav_tool, Some(DragMode::Pan));
     for kind in DEFAULT {
-        assert_ne!(hud(h.state()).nav_rect(kind), egui::Rect::ZERO, "{kind:?} stands on the bar");
+        assert_ne!(
+            hud(h.state()).nav_rect(kind),
+            egui::Rect::ZERO,
+            "{kind:?} stands on the bar"
+        );
         h.get_by_role_and_label(Role::Button, viewport_bar::label(kind));
     }
 }
@@ -248,10 +361,18 @@ fn a_chosen_set_is_what_the_shell_draws() {
     bar::remove(&mut h.state_mut().state, Nav::Zoom);
     bar::add(&mut h.state_mut().state, Nav::Back);
     h.run_steps(3);
-    assert!(h.query_by_role_and_label(Role::Button, viewport_bar::label(Nav::Zoom)).is_none());
-    h.get_by_role_and_label(Role::Button, viewport_bar::label(Nav::Back)).click();
+    assert!(
+        h.query_by_role_and_label(Role::Button, viewport_bar::label(Nav::Zoom))
+            .is_none()
+    );
+    h.get_by_role_and_label(Role::Button, viewport_bar::label(Nav::Back))
+        .click();
     h.run_steps(3);
-    assert_eq!(view_name(&h.state().state), "Back", "the added button works where it stands");
+    assert_eq!(
+        view_name(&h.state().state),
+        "Back",
+        "the added button works where it stands"
+    );
 }
 
 fn open_page(dir: &std::path::Path) -> Harness<'static, ShellUi> {
@@ -268,22 +389,50 @@ fn open_page(dir: &std::path::Path) -> Harness<'static, ShellUi> {
 fn the_settings_page_edits_and_resets_the_bar() {
     let dir = temp_dir("page");
     let mut h = open_page(&dir);
-    h.query_all_by_role_and_label(Role::Button, "Remove").next().expect("a Remove row").click();
+    h.query_all_by_role_and_label(Role::Button, "Remove")
+        .next()
+        .expect("a Remove row")
+        .click();
     h.run_steps(3);
     assert_eq!(bar::items(&h.state().state)[0], Nav::Top, "Front is gone");
     h.get_by_role_and_label(Role::Button, "Back view").click();
     h.run_steps(3);
-    assert_eq!(bar::items(&h.state().state).last(), Some(&Nav::Back), "an added button goes last");
-    h.query_all_by_role_and_label(Role::Button, "Right").next().expect("a Right row").click();
+    assert_eq!(
+        bar::items(&h.state().state).last(),
+        Some(&Nav::Back),
+        "an added button goes last"
+    );
+    h.query_all_by_role_and_label(Role::Button, "Right")
+        .next()
+        .expect("a Right row")
+        .click();
     h.run_steps(3);
     let items = bar::items(&h.state().state);
-    assert_eq!((items[0], items[1]), (Nav::Right, Nav::Top), "Top moved one place to the right");
+    assert_eq!(
+        (items[0], items[1]),
+        (Nav::Right, Nav::Top),
+        "Top moved one place to the right"
+    );
     super::settings_window::apply(&mut h);
-    assert_eq!(prefs::load(&dir.join(FILE_NAME)).0.viewport_toolbar.map(|l| l.len()), Some(items.len()));
+    assert_eq!(
+        prefs::load(&dir.join(FILE_NAME))
+            .0
+            .viewport_toolbar
+            .map(|l| l.len()),
+        Some(items.len())
+    );
     super::settings_window::press(&mut h, settings_window::RESET);
-    assert!(bar::is_default(&h.state().state), "Restore page defaults brings the default set back");
+    assert!(
+        bar::is_default(&h.state().state),
+        "Restore page defaults brings the default set back"
+    );
     super::settings_window::apply(&mut h);
-    assert!(prefs::load(&dir.join(FILE_NAME)).0.viewport_toolbar.is_none());
+    assert!(
+        prefs::load(&dir.join(FILE_NAME))
+            .0
+            .viewport_toolbar
+            .is_none()
+    );
 }
 
 /// A right-click on the toolbar opens its Settings page.

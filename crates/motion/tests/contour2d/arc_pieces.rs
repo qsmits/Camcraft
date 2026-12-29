@@ -59,7 +59,13 @@ fn on_circle(r: f64) -> impl Fn(f64) -> Point2 {
 fn coarse_jitter_tail() -> Vec<Point2> {
     let r = 1.5;
     let at = on_circle(r);
-    vec![at(0.0), at(1.6), at(3.2), at(3.2 + 1e-6 / r), at(3.2 - 2e-6 / r)]
+    vec![
+        at(0.0),
+        at(1.6),
+        at(3.2),
+        at(3.2 + 1e-6 / r),
+        at(3.2 - 2e-6 / r),
+    ]
 }
 
 /// The shipped fit tolerance 0.01 mm at r = 5 mm: 28 real vertices over
@@ -97,10 +103,18 @@ fn a_jitter_tail_at_the_shipped_tolerance_never_posts_a_reversed_full_circle() {
 fn a_clean_closed_ring_still_posts_as_forward_pieces_of_one_turn() {
     let at = on_circle(5.0);
     let n = 72;
-    let mut pts: Vec<_> = (0..n).map(|i| at(2.0 * PI * f64::from(i) / f64::from(n))).collect();
+    let mut pts: Vec<_> = (0..n)
+        .map(|i| at(2.0 * PI * f64::from(i) / f64::from(n)))
+        .collect();
     pts.push(pts[0]);
     let segs = fit_arcs(&pts, 0.01);
-    assert!(segs.iter().all(|s| matches!(s, Seg::Arc { .. })), "ring fits as arcs only: {segs:?}");
+    assert!(
+        segs.iter().all(|s| matches!(s, Seg::Arc { .. })),
+        "ring fits as arcs only: {segs:?}"
+    );
     let sum = assert_pieces_forward(&pts, &segs, "ring");
-    assert!((sum - 2.0 * PI).abs() < 1e-6, "ring pieces sum to one turn, got {sum}");
+    assert!(
+        (sum - 2.0 * PI).abs() < 1e-6,
+        "ring pieces sum to one turn, got {sum}"
+    );
 }

@@ -52,7 +52,9 @@ mod cmap;
 use cmap::Cmap;
 
 fn u16_at(d: &[u8], at: usize) -> Result<u16, FontError> {
-    let b = d.get(at..at.checked_add(2).ok_or(FontError::Truncated)?).ok_or(FontError::Truncated)?;
+    let b = d
+        .get(at..at.checked_add(2).ok_or(FontError::Truncated)?)
+        .ok_or(FontError::Truncated)?;
     Ok(u16::from_be_bytes([b[0], b[1]]))
 }
 
@@ -61,7 +63,9 @@ fn i16_at(d: &[u8], at: usize) -> Result<i16, FontError> {
 }
 
 fn u32_at(d: &[u8], at: usize) -> Result<u32, FontError> {
-    let b = d.get(at..at.checked_add(4).ok_or(FontError::Truncated)?).ok_or(FontError::Truncated)?;
+    let b = d
+        .get(at..at.checked_add(4).ok_or(FontError::Truncated)?)
+        .ok_or(FontError::Truncated)?;
     Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
 }
 
@@ -173,7 +177,12 @@ impl<'a> Font<'a> {
             return Ok(f64::from(h));
         }
         if let Some(gid) = self.glyph_id('H')? {
-            let top = self.outline(gid)?.iter().flatten().map(|p| p.y).fold(0.0_f64, f64::max);
+            let top = self
+                .outline(gid)?
+                .iter()
+                .flatten()
+                .map(|p| p.y)
+                .fold(0.0_f64, f64::max);
             if top > 0.0 {
                 return Ok(top);
             }
@@ -201,8 +210,17 @@ impl<'a> Font<'a> {
     /// space) has no contours.
     pub fn outline(&self, gid: u16) -> Result<Contours, FontError> {
         let mut out = Vec::new();
-        let mut budget = Budget { parts: MAX_PARTS, points: MAX_POINTS };
-        self.append(gid, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 0, &mut budget, &mut out)?;
+        let mut budget = Budget {
+            parts: MAX_PARTS,
+            points: MAX_POINTS,
+        };
+        self.append(
+            gid,
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            0,
+            &mut budget,
+            &mut out,
+        )?;
         Ok(out)
     }
 
@@ -321,7 +339,11 @@ impl<'a> Font<'a> {
 }
 
 fn transform(m: [f64; 6], p: OutlinePoint) -> OutlinePoint {
-    OutlinePoint { x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5], on: p.on }
+    OutlinePoint {
+        x: m[0] * p.x + m[2] * p.y + m[4],
+        y: m[1] * p.x + m[3] * p.y + m[5],
+        on: p.on,
+    }
 }
 
 /// The contours of a simple glyph: end points, flags (with repeats), then the x and y deltas.
@@ -330,9 +352,13 @@ fn simple(d: &[u8], contours: usize) -> Result<Contours, FontError> {
     for i in 0..contours {
         ends.push(usize::from(u16_at(d, 10 + 2 * i)?));
     }
-    let Some(&last) = ends.last() else { return Ok(Vec::new()) };
+    let Some(&last) = ends.last() else {
+        return Ok(Vec::new());
+    };
     if ends.windows(2).any(|w| w[0] >= w[1]) {
-        return Err(FontError::Corrupt("the contour end points of a glyph do not ascend"));
+        return Err(FontError::Corrupt(
+            "the contour end points of a glyph do not ascend",
+        ));
     }
     let count = last + 1;
     if count > MAX_POINTS {
@@ -369,7 +395,9 @@ fn simple(d: &[u8], contours: usize) -> Result<Contours, FontError> {
             }
             // Each sum stays in the i16 range, so the next delta cannot overflow the i32.
             if i16::try_from(v).is_err() {
-                return Err(FontError::Corrupt("a glyph coordinate is outside the 16-bit range"));
+                return Err(FontError::Corrupt(
+                    "a glyph coordinate is outside the 16-bit range",
+                ));
             }
             out.push(f64::from(v));
         }
@@ -380,7 +408,15 @@ fn simple(d: &[u8], contours: usize) -> Result<Contours, FontError> {
     let mut out = Vec::with_capacity(contours);
     let mut first = 0;
     for end in ends {
-        out.push((first..=end).map(|i| OutlinePoint { x: xs[i], y: ys[i], on: flags[i] & 0x01 != 0 }).collect());
+        out.push(
+            (first..=end)
+                .map(|i| OutlinePoint {
+                    x: xs[i],
+                    y: ys[i],
+                    on: flags[i] & 0x01 != 0,
+                })
+                .collect(),
+        );
         first = end + 1;
     }
     Ok(out)

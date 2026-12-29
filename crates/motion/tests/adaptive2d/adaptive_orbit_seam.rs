@@ -57,14 +57,30 @@ fn the_users_z10_bore_level_keeps_its_hsm_plan() {
         })
         .collect();
     assert_eq!(pts.len(), 287, "the Z 10 center outline");
-    let Ok(l) = Loop::new(pts) else { panic!("fixture loop") };
-    let Ok(center) = Region::new(vec![l]) else { panic!("fixture region") };
-    let Ok(reg) = center.offset(R) else { panic!("fixture boundary") };
+    let Ok(l) = Loop::new(pts) else {
+        panic!("fixture loop")
+    };
+    let Ok(center) = Region::new(vec![l]) else {
+        panic!("fixture region")
+    };
+    let Ok(reg) = center.offset(R) else {
+        panic!("fixture boundary")
+    };
     let tp = match pocket(&reg, &params()) {
         Ok(tp) => tp,
         Err(e) => panic!("the bore plans: {e}"),
     };
     // The HSM plan stands: no fallback of any kind is named.
-    assert!(!tp.notes.iter().any(|n| n.contains("crosses itself") || n.contains("Offset rings")), "{:?}", tp.notes);
-    assert!(tp.moves.iter().any(|m| m.arc.is_some()), "the HSM plan posts its fitted arcs: {:?}", tp.notes);
+    assert!(
+        !tp.notes
+            .iter()
+            .any(|n| n.contains("crosses itself") || n.contains("Offset rings")),
+        "{:?}",
+        tp.notes
+    );
+    assert!(
+        tp.moves.iter().any(|m| m.arc.is_some()),
+        "the HSM plan posts its fitted arcs: {:?}",
+        tp.notes
+    );
 }

@@ -27,7 +27,11 @@ pub(super) fn along(h: &CrossHole, d: f64) -> Point3 {
 /// This is local to radial rapids, not a change to the CL builder's law.
 pub(super) fn rapid(b: &mut PathBuilder, to: Point3) {
     let delta = to - b.at();
-    let to = if delta.dot(delta) <= 1e-18 { b.at() } else { to };
+    let to = if delta.dot(delta) <= 1e-18 {
+        b.at()
+    } else {
+        to
+    };
     b.push(MoveKind::Rapid, to, None);
 }
 
@@ -105,7 +109,11 @@ fn chord_reach(from: &CrossHole, to: &CrossHole, s: f64) -> f64 {
     let b = along(to, start_d(to, s));
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 { (-(a.x * dx + a.y * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (-(a.x * dx + a.y * dy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let (px, py) = (a.x + t * dx, a.y + t * dy);
     let r = (px * px + py * py).sqrt();
     if r.is_finite() { r } else { 0.0 }

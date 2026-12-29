@@ -110,7 +110,10 @@ impl FixtureMesh {
         if tris.len() > MAX_MESH_TRIS {
             return Err(MeshError::TooLarge);
         }
-        if !tris.iter().all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
+        if !tris
+            .iter()
+            .all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
+        {
             return Err(MeshError::NonFinite);
         }
         let mut ids: HashMap<[u64; 3], u32> = HashMap::with_capacity(tris.len());
@@ -151,7 +154,12 @@ impl FixtureMesh {
             })
             .collect();
         let bvh = bvh::Bvh::build(&kept);
-        Ok(Self { tris: kept, flat, bvh, pad: 1e-9 * scale })
+        Ok(Self {
+            tris: kept,
+            flat,
+            bvh,
+            pad: 1e-9 * scale,
+        })
     }
 
     /// Facets judged (collapsed ones dropped).
@@ -182,7 +190,15 @@ impl FixtureMesh {
     /// any facet? (Not inside-the-solid: see [`Self::contains`].)
     /// Non-finite input is a hit.
     #[must_use]
-    pub fn band_meets(&self, p0: Point3, p1: Point3, lo: f64, hi: f64, r: f64, margin: f64) -> bool {
+    pub fn band_meets(
+        &self,
+        p0: Point3,
+        p1: Point3,
+        lo: f64,
+        hi: f64,
+        r: f64,
+        margin: f64,
+    ) -> bool {
         self.band_meets_along(p0, p1, gjk::UP, lo, hi, r, margin)
     }
 
@@ -202,18 +218,26 @@ impl FixtureMesh {
         r: f64,
         margin: f64,
     ) -> bool {
-        let Some(band) = swept_band(p0, p1, axis, lo, hi, r) else { return true };
+        let Some(band) = swept_band(p0, p1, axis, lo, hi, r) else {
+            return true;
+        };
         if !margin.is_finite() {
             return true;
         }
         let margin = margin.max(0.0) + self.pad;
         let (blo, bhi) = band.bounds();
         self.bvh.walk(
-            |n| bvh::boxes_meet(n.lo, n.hi, blo, bhi, margin) && !gjk::separated(&band, &Boxed { lo: n.lo, hi: n.hi }, margin),
+            |n| {
+                bvh::boxes_meet(n.lo, n.hi, blo, bhi, margin)
+                    && !gjk::separated(&band, &Boxed { lo: n.lo, hi: n.hi }, margin)
+            },
             |t| {
-                let Some(tri) = self.tris.get(t) else { return false };
+                let Some(tri) = self.tris.get(t) else {
+                    return false;
+                };
                 let (tlo, thi) = bvh::tri_box(tri);
-                bvh::boxes_meet(tlo, thi, blo, bhi, margin) && !gjk::separated(&band, &Tri(*tri), margin)
+                bvh::boxes_meet(tlo, thi, blo, bhi, margin)
+                    && !gjk::separated(&band, &Tri(*tri), margin)
             },
         )
     }
@@ -229,7 +253,14 @@ impl FixtureMesh {
 /// standing `lo..hi` along `axis` (normalized here) from the tip, the
 /// tip carried `p0`->`p1`. None on a zero or non-finite axis or any
 /// non-finite input - the caller fails closed.
-fn swept_band(p0: Point3, p1: Point3, axis: [f64; 3], lo: f64, hi: f64, r: f64) -> Option<SweptBand> {
+fn swept_band(
+    p0: Point3,
+    p1: Point3,
+    axis: [f64; 3],
+    lo: f64,
+    hi: f64,
+    r: f64,
+) -> Option<SweptBand> {
     if !(p0.is_finite() && p1.is_finite() && lo.is_finite() && hi.is_finite() && r.is_finite()) {
         return None;
     }
@@ -242,7 +273,14 @@ fn swept_band(p0: Point3, p1: Point3, axis: [f64; 3], lo: f64, hi: f64, r: f64) 
         }
         gjk::scale(axis, 1.0 / l)
     };
-    Some(SweptBand { p0: v(p0), p1: v(p1), a, lo: lo.min(hi), hi: hi.max(lo), r: r.max(0.0) })
+    Some(SweptBand {
+        p0: v(p0),
+        p1: v(p1),
+        a,
+        lo: lo.min(hi),
+        hi: hi.max(lo),
+        r: r.max(0.0),
+    })
 }
 
 /// Is the flat-ended band of [`FixtureMesh::band_meets_along`] PROVEN
@@ -263,12 +301,17 @@ pub(crate) fn band_clear_of_box(
     b: &FixtureBox,
     margin: f64,
 ) -> bool {
-    let Some(band) = swept_band(p0, p1, axis, lo, hi, r) else { return false };
+    let Some(band) = swept_band(p0, p1, axis, lo, hi, r) else {
+        return false;
+    };
     if !(margin.is_finite() && b.min.is_finite() && b.max.is_finite()) {
         return false;
     }
     let (m, x) = (v(b.min), v(b.max));
-    let boxed = Boxed { lo: [0, 1, 2].map(|k| m[k].min(x[k])), hi: [0, 1, 2].map(|k| m[k].max(x[k])) };
+    let boxed = Boxed {
+        lo: [0, 1, 2].map(|k| m[k].min(x[k])),
+        hi: [0, 1, 2].map(|k| m[k].max(x[k])),
+    };
     gjk::separated(&band, &boxed, margin.max(0.0))
 }
 
@@ -287,7 +330,12 @@ pub struct MeshedFixture {
 impl MeshedFixture {
     #[must_use]
     pub fn new(name: impl Into<String>, aabb: FixtureBox, tris: Arc<[Triangle]>) -> Self {
-        Self { name: name.into(), aabb, tris, mesh: OnceLock::new() }
+        Self {
+            name: name.into(),
+            aabb,
+            tris,
+            mesh: OnceLock::new(),
+        }
     }
 
     /// The raw triangles defining this fixture mesh.
@@ -298,7 +346,10 @@ impl MeshedFixture {
 
     /// The indexed mesh, built on first call.
     pub fn mesh(&self) -> Result<&FixtureMesh, MeshError> {
-        self.mesh.get_or_init(|| FixtureMesh::build(&self.tris)).as_ref().map_err(|e| *e)
+        self.mesh
+            .get_or_init(|| FixtureMesh::build(&self.tris))
+            .as_ref()
+            .map_err(|e| *e)
     }
 
     /// Why this fixture's mesh could not judge - only once something

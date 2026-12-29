@@ -32,10 +32,10 @@ mod pocket_support;
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{quat_from_yaw, Mesh};
+use camcraft_app::geometry::{Mesh, quat_from_yaw};
+use camcraft_app::machining2d::TrochoidReturn;
 use camcraft_app::posting;
 use camcraft_app::schema::STOCK_NAME;
-use camcraft_app::machining2d::TrochoidReturn;
 use camcraft_app::verify::Warning;
 
 /// A 6 mm end mill: the mark budget's cap is its 3 mm radius.
@@ -63,19 +63,43 @@ fn job(part: bool, rotated: bool, dz: f64) -> (World, History) {
 fn job_turned(part: bool, rot: [f64; 4], dz: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == CUTTER).map(|(_, t)| t).expect("tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CUTTER)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, CUTTER, tool).expect("tool"));
     if part {
         h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
     }
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz }, at).expect("stock"));
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot,
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     let (lo, hi) = stock_box(&world);
     // The oblique turn moves the corners by 20 * sqrt(2) * 1e-6 mm.
     let on = |v: f64, want: f64| (v - want).abs() < 1e-4;
     let level = |v: f64, want: f64| (v - want).abs() < 1e-9;
     assert!(
-        on(lo.x, -20.0) && on(lo.y, -20.0) && on(hi.x, 20.0) && on(hi.y, 20.0) && level(lo.z, 0.0) && level(hi.z, dz),
+        on(lo.x, -20.0)
+            && on(lo.y, -20.0)
+            && on(hi.x, 20.0)
+            && on(hi.y, 20.0)
+            && level(lo.z, 0.0)
+            && level(hi.z, dz),
         "stock at {lo:?}..{hi:?}"
     );
     (world, h)
@@ -83,11 +107,38 @@ fn job_turned(part: bool, rot: [f64; 4], dz: f64) -> (World, History) {
 
 /// An Engrave (`trace` false) or a Trace, one level from `top` to `bottom`.
 fn mark(trace: bool, top: f64, bottom: f64) -> OpParams {
-    let (clearance_z, top_z, bottom_z) = (Height::fixed(25.0), Height::fixed(top), Height::fixed(bottom));
+    let (clearance_z, top_z, bottom_z) = (
+        Height::fixed(25.0),
+        Height::fixed(top),
+        Height::fixed(bottom),
+    );
     if trace {
-        OpParams::Trace { clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None, picks: Default::default(), edge: None }
+        OpParams::Trace {
+            clearance_z,
+            retract_z: None,
+            top_z,
+            bottom_z,
+            stepdown: 10.0,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            climb: true,
+            tilt: None,
+            picks: Default::default(),
+            edge: None,
+        }
     } else {
-        OpParams::Engrave { clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None, picks: Default::default() }
+        OpParams::Engrave {
+            clearance_z,
+            retract_z: None,
+            top_z,
+            bottom_z,
+            stepdown: 10.0,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            climb: true,
+            tilt: None,
+            picks: Default::default(),
+        }
     }
 }
 
@@ -109,7 +160,9 @@ fn slot(a: f64, b: f64, bottom: f64) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -174,22 +227,37 @@ fn stock_top_pick(world: &World, z: f64) -> SrcRef {
 }
 
 /// Create and generate "S1"; its cached warnings and notes.
-fn generated(world: &World, h: &mut History, src: SrcRef, params: OpParams) -> (Vec<Warning>, Vec<String>) {
-    h.execute(world, CreateOperation::new(world, "S1", CUTTER, src, params).expect("create"));
-    h.execute(world, GenerateOperation::new(world, "S1").expect("generate"));
+fn generated(
+    world: &World,
+    h: &mut History,
+    src: SrcRef,
+    params: OpParams,
+) -> (Vec<Warning>, Vec<String>) {
+    h.execute(
+        world,
+        CreateOperation::new(world, "S1", CUTTER, src, params).expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "S1").expect("generate"),
+    );
     let e = model::find_by_name(world, "S1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the cut was generated");
     (tp.warnings.clone(), tp.path.notes.clone())
 }
 
-
 fn gouges(w: &[Warning]) -> usize {
-    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
+    w.iter()
+        .filter(|w| matches!(w, Warning::Gouge { .. }))
+        .count()
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("camcraft-stock-source-law-{tag}-{}.nc", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "camcraft-stock-source-law-{tag}-{}.nc",
+        std::process::id()
+    ))
 }
 
 /// The post is refused and nothing is written. `by_op`: the refusal
@@ -201,8 +269,14 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
     let err = posting::post_setup(world, &out).expect_err("a gouge blocks the post");
     assert!(err.contains("post blocked"), "{tag}: {err}");
     if by_op {
-        assert!(err.contains("S1: move") && err.contains("cuts past the finish surface"), "{tag}: {err}");
-        assert!(oblique_refused(world), "{tag}: the program sim judged the oblique stock");
+        assert!(
+            err.contains("S1: move") && err.contains("cuts past the finish surface"),
+            "{tag}: {err}"
+        );
+        assert!(
+            oblique_refused(world),
+            "{tag}: the program sim judged the oblique stock"
+        );
     }
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
@@ -210,7 +284,8 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
 fn assert_posts(world: &World, tag: &str) {
     let out = nc(tag);
     let _ = std::fs::remove_file(&out);
-    posting::post_setup(world, &out).unwrap_or_else(|e| panic!("{tag}: a legal stock-source cut posts: {e}"));
+    posting::post_setup(world, &out)
+        .unwrap_or_else(|e| panic!("{tag}: a legal stock-source cut posts: {e}"));
     assert!(out.exists(), "{tag}: the program was written");
     let _ = std::fs::remove_file(&out);
 }
@@ -220,9 +295,16 @@ fn assert_posts(world: &World, tag: &str) {
 fn refused_on_both_stocks(label: &str, params: &OpParams, picked: bool) {
     for rotated in [false, true] {
         let (world, mut h) = job(true, rotated, TOP);
-        let src = if picked { stock_top_pick(&world, TOP) } else { SrcRef::Stock };
+        let src = if picked {
+            stock_top_pick(&world, TOP)
+        } else {
+            SrcRef::Stock
+        };
         let (warns, _) = generated(&world, &mut h, src, params.clone());
-        assert!(gouges(&warns) > 0, "{label} picked {picked} rotated {rotated}: convicted on the op: {warns:?}");
+        assert!(
+            gouges(&warns) > 0,
+            "{label} picked {picked} rotated {rotated}: convicted on the op: {warns:?}"
+        );
         assert_post_refused(&world, &format!("{label}-{picked}-{rotated}"), rotated);
     }
 }
@@ -235,11 +317,18 @@ fn engrave_and_trace_off_the_stock_down_the_part_wall_gouge_and_never_post() {
     // axes it POSTED.
     for trace in [false, true] {
         for picked in [false, true] {
-            refused_on_both_stocks(if trace { "trace" } else { "engrave" }, &mark(trace, TOP, 1.0), picked);
+            refused_on_both_stocks(
+                if trace { "trace" } else { "engrave" },
+                &mark(trace, TOP, 1.0),
+                picked,
+            );
         }
         let (world, mut h) = job(true, true, TOP);
         let (_, notes) = generated(&world, &mut h, SrcRef::Stock, mark(trace, TOP, 1.0));
-        assert!(notes.iter().any(|n| n.contains("deeper than a mark")), "the budget is named: {notes:?}");
+        assert!(
+            notes.iter().any(|n| n.contains("deeper than a mark")),
+            "the budget is named: {notes:?}"
+        );
     }
 }
 
@@ -266,7 +355,10 @@ fn a_face_of_a_stock_lower_than_the_part_cuts_the_part_and_never_posts() {
     for rotated in [false, true] {
         let (world, mut h) = job(true, rotated, 6.0);
         let (warns, _) = generated(&world, &mut h, SrcRef::Stock, face(5.5));
-        assert!(gouges(&warns) > 0, "rotated {rotated}: the face cuts the part: {warns:?}");
+        assert!(
+            gouges(&warns) > 0,
+            "rotated {rotated}: the face cuts the part: {warns:?}"
+        );
         assert_post_refused(&world, &format!("low-stock-face-{rotated}"), rotated);
     }
 }
@@ -278,18 +370,37 @@ fn a_quarter_turned_stock_is_judged_by_the_program_sim() {
     // down the part wall, and a Face of a stock lower than the part, are
     // convicted by the sim; a legal stock-source mark is credited.
     let quarter = quat_from_yaw(std::f64::consts::FRAC_PI_2);
-    for (label, dz, params) in [("engrave", TOP, mark(false, TOP, 1.0)), ("low-stock-face", 6.0, face(5.5))] {
+    for (label, dz, params) in [
+        ("engrave", TOP, mark(false, TOP, 1.0)),
+        ("low-stock-face", 6.0, face(5.5)),
+    ] {
         let (world, mut h) = job_turned(true, quarter, dz);
         let (warns, _) = generated(&world, &mut h, SrcRef::Stock, params);
-        assert!(gouges(&warns) > 0, "{label}: convicted on the op: {warns:?}");
-        let dev = camcraft_app::stock_sim::simulate_document(&world).expect("a quarter-turned box is judged").dev;
-        assert!(dev.gouge_cells > 0 && dev.max_gouge > 0.5, "{label}: the sim convicts the cut: {} cell(s), worst {}", dev.gouge_cells, dev.max_gouge);
+        assert!(
+            gouges(&warns) > 0,
+            "{label}: convicted on the op: {warns:?}"
+        );
+        let dev = camcraft_app::stock_sim::simulate_document(&world)
+            .expect("a quarter-turned box is judged")
+            .dev;
+        assert!(
+            dev.gouge_cells > 0 && dev.max_gouge > 0.5,
+            "{label}: the sim convicts the cut: {} cell(s), worst {}",
+            dev.gouge_cells,
+            dev.max_gouge
+        );
         assert_post_refused(&world, &format!("quarter-{label}"), false);
     }
     let (world, mut h) = job_turned(true, quarter, TOP);
     generated(&world, &mut h, SrcRef::Stock, mark(false, TOP, 7.7));
-    let dev = camcraft_app::stock_sim::simulate_document(&world).expect("a quarter-turned box is judged").dev;
-    assert_eq!(dev.gouge_cells, 0, "a legal mark is credited: worst {} at {:?}", dev.max_gouge, dev.max_gouge_at);
+    let dev = camcraft_app::stock_sim::simulate_document(&world)
+        .expect("a quarter-turned box is judged")
+        .dev;
+    assert_eq!(
+        dev.gouge_cells, 0,
+        "a legal mark is credited: worst {} at {:?}",
+        dev.max_gouge, dev.max_gouge_at
+    );
     assert_posts(&world, "quarter-legal-engrave");
 }
 
@@ -311,7 +422,10 @@ fn a_legal_stock_source_cut_stays_clean_and_posts_on_both_stocks() {
             let (world, mut h) = job(true, rotated, *dz);
             let (warns, _) = generated(&world, &mut h, SrcRef::Stock, params.clone());
             let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-            assert!(blocking.is_empty(), "{label} rotated {rotated}: {blocking:?}");
+            assert!(
+                blocking.is_empty(),
+                "{label} rotated {rotated}: {blocking:?}"
+            );
             assert_posts(&world, &format!("legal-{label}-{rotated}"));
         }
     }
@@ -329,8 +443,15 @@ fn a_stock_source_cut_with_no_part_in_the_setup_judges_nothing() {
     for (label, params) in &cases {
         let (world, mut h) = job(false, false, TOP);
         let (warns, notes) = generated(&world, &mut h, SrcRef::Stock, params.clone());
-        assert_eq!(gouges(&warns), 0, "{label}: no part, no part law: {warns:?}");
-        assert!(!notes.iter().any(|n| n.contains("deeper than a mark")), "{label}: {notes:?}");
+        assert_eq!(
+            gouges(&warns),
+            0,
+            "{label}: no part, no part law: {warns:?}"
+        );
+        assert!(
+            !notes.iter().any(|n| n.contains("deeper than a mark")),
+            "{label}: {notes:?}"
+        );
     }
 }
 
@@ -344,23 +465,59 @@ fn a_stock_source_cut_answers_for_every_part_in_the_stock() {
     // holds (`setup_align::parts_facets_in`), never one alone - and a
     // slot under the first part's pocket floor is convicted beside it. The
     // stock is also turned a half turn about Z (the same footprint).
-    let cases = [("slot", slot(30.0, 50.0, 1.0)), ("trochoid", trochoid(30.0, 50.0, 1.0)), ("slot-in-first", slot(-6.0, 6.0, 1.0))];
+    let cases = [
+        ("slot", slot(30.0, 50.0, 1.0)),
+        ("trochoid", trochoid(30.0, 50.0, 1.0)),
+        ("slot-in-first", slot(-6.0, 6.0, 1.0)),
+    ];
     for (label, params) in &cases {
         for rotated in [false, true] {
             let world = new_world();
             let mut h = History::default();
-            let tool = catalog().into_iter().find(|(n, _)| *n == CUTTER).map(|(_, t)| t).expect("tool");
+            let tool = catalog()
+                .into_iter()
+                .find(|(n, _)| *n == CUTTER)
+                .map(|(_, t)| t)
+                .expect("tool");
             h.execute(&world, AddTool::new(&world, CUTTER, tool).expect("tool"));
             h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
             let other = cube(Point3::new(25.0, -15.0, 0.0), Point3::new(55.0, 15.0, TOP));
-            h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(other.facets.to_vec())));
-            let rot = if rotated { quat_from_yaw(std::f64::consts::PI) } else { Location::default().rot };
-            let at = Location { pos: Point3::new(20.0, 0.0, 0.0), rot };
-            h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 40.0, dz: TOP }, at).expect("stock"));
+            h.execute(
+                &world,
+                ImportModel::from_mesh("other", Mesh::from_facets(other.facets.to_vec())),
+            );
+            let rot = if rotated {
+                quat_from_yaw(std::f64::consts::PI)
+            } else {
+                Location::default().rot
+            };
+            let at = Location {
+                pos: Point3::new(20.0, 0.0, 0.0),
+                rot,
+            };
+            h.execute(
+                &world,
+                SetStock::new(
+                    &world,
+                    StockShape::Box {
+                        dx: 80.0,
+                        dy: 40.0,
+                        dz: TOP,
+                    },
+                    at,
+                )
+                .expect("stock"),
+            );
             let (lo, hi) = stock_box(&world);
-            assert!((lo.x + 20.0).abs() < 1e-9 && (hi.x - 60.0).abs() < 1e-9, "stock at {lo:?}..{hi:?}");
+            assert!(
+                (lo.x + 20.0).abs() < 1e-9 && (hi.x - 60.0).abs() < 1e-9,
+                "stock at {lo:?}..{hi:?}"
+            );
             let (warns, _) = generated(&world, &mut h, SrcRef::Stock, params.clone());
-            assert!(gouges(&warns) > 0, "{label} rotated {rotated}: the second part is kept: {warns:?}");
+            assert!(
+                gouges(&warns) > 0,
+                "{label} rotated {rotated}: the second part is kept: {warns:?}"
+            );
             assert_post_refused(&world, &format!("two-parts-{label}-{rotated}"), false);
         }
     }

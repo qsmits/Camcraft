@@ -26,7 +26,10 @@ fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> String
         }
     }
     let input = RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 750.0))),
+        screen_rect: Some(egui::Rect::from_min_size(
+            Pos2::ZERO,
+            egui::vec2(1100.0, 750.0),
+        )),
         events,
         ..Default::default()
     };
@@ -38,8 +41,17 @@ fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> String
 }
 
 fn click(ctx: &egui::Context, window: &mut Window, id: Id) -> String {
-    let pos = ctx.read_response(id).expect("the row is drawn").rect.center();
-    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    let pos = ctx
+        .read_response(id)
+        .expect("the row is drawn")
+        .rect
+        .center();
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
     frame(ctx, window, vec![Event::PointerMoved(pos)]);
     frame(ctx, window, vec![button(true)]);
     frame(ctx, window, vec![button(false)]);
@@ -49,7 +61,10 @@ fn click(ctx: &egui::Context, window: &mut Window, id: Id) -> String {
 /// A window over `lines` NC lines and `report`, its check ended.
 fn shown(lines: usize, report: Report) -> (egui::Context, Window, String) {
     let text: String = (1..=lines).map(|n| format!("G1 X{n}\n")).collect();
-    let mut window = Window::new("part.nc".to_owned(), Job::spawn(move || Ok(Model::new(&text, &report))));
+    let mut window = Window::new(
+        "part.nc".to_owned(),
+        Job::spawn(move || Ok(Model::new(&text, &report))),
+    );
     let ctx = egui::Context::default();
     while window.model().is_none() {
         frame(&ctx, &mut window, Vec::new());
@@ -80,10 +95,16 @@ fn a_checked_program_shows_its_lines_findings_and_verdict() {
         "G1 X3\n",
         "FAIL\n",
     ] {
-        assert!(painted.contains(want), "{want:?} is not painted:\n{painted}");
+        assert!(
+            painted.contains(want),
+            "{want:?} is not painted:\n{painted}"
+        );
     }
     let lines = window.drawn_lines();
-    assert!(lines.start == 0 && lines.len() < 80, "only the visible rows: {lines:?}");
+    assert!(
+        lines.start == 0 && lines.len() < 80,
+        "only the visible rows: {lines:?}"
+    );
     assert!(!painted.contains("G1 X200\n"), "{painted}");
     assert_eq!(window.exit_code(), 2);
 }
@@ -121,7 +142,11 @@ fn a_click_on_a_finding_selects_it_and_scrolls_to_its_line() {
     let (ctx, mut window, _) = shown(100_000, two_failures());
     click(&ctx, &mut window, Id::unique(("sim-finding", 1_usize)));
     assert_eq!(window.model().and_then(Model::selected), Some(1));
-    assert!(window.drawn_lines().contains(&89_999), "{:?}", window.drawn_lines());
+    assert!(
+        window.drawn_lines().contains(&89_999),
+        "{:?}",
+        window.drawn_lines()
+    );
 }
 
 #[test]
@@ -131,7 +156,10 @@ fn a_click_on_a_marked_line_selects_its_finding() {
     assert_eq!(window.model().and_then(Model::selected), None);
     let painted = click(&ctx, &mut window, Id::unique(("sim-line", 3_usize)));
     let model = window.model().expect("done");
-    assert_eq!((model.selected(), model.selected_line()), (Some(2), Some(3)));
+    assert_eq!(
+        (model.selected(), model.selected_line()),
+        (Some(2), Some(3))
+    );
     assert!(!painted.contains("Select a finding"), "{painted}");
 }
 
@@ -147,7 +175,11 @@ fn a_long_findings_list_draws_only_its_visible_rows() {
     // A click on a marked line brings its finding into the list.
     click(&ctx, &mut window, Id::unique(("sim-line", 30_usize)));
     frame(&ctx, &mut window, Vec::new());
-    assert!(window.drawn_findings().contains(&29), "{:?}", window.drawn_findings());
+    assert!(
+        window.drawn_findings().contains(&29),
+        "{:?}",
+        window.drawn_findings()
+    );
 }
 
 #[test]
@@ -162,7 +194,10 @@ fn a_running_check_and_a_failed_check_never_look_like_a_pass() {
     let ctx = egui::Context::default();
     frame(&ctx, &mut window, Vec::new());
     let painted = frame(&ctx, &mut window, Vec::new());
-    assert!(painted.contains("Checking part.nc - no verdict yet"), "{painted}");
+    assert!(
+        painted.contains("Checking part.nc - no verdict yet"),
+        "{painted}"
+    );
     assert!(!painted.contains("result:"), "{painted}");
     assert_eq!(window.exit_code(), 3);
     go.send(()).expect("the worker waits");
@@ -171,7 +206,13 @@ fn a_running_check_and_a_failed_check_never_look_like_a_pass() {
         painted = frame(&ctx, &mut window, Vec::new());
     }
     painted.push_str(&frame(&ctx, &mut window, Vec::new()));
-    assert!(painted.contains("ERROR - the program was not checked") && painted.contains(why), "{painted}");
-    assert!(!painted.contains("result:") && !painted.contains("PASS"), "{painted}");
+    assert!(
+        painted.contains("ERROR - the program was not checked") && painted.contains(why),
+        "{painted}"
+    );
+    assert!(
+        !painted.contains("result:") && !painted.contains("PASS"),
+        "{painted}"
+    );
     assert_eq!(window.exit_code(), 1);
 }

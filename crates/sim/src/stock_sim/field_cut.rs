@@ -75,9 +75,9 @@ use super::field::SdfField;
 use super::field_arc::arc_sweeps;
 use super::field_blade::LatheProfile;
 use super::field_lathe::{LatheAxis, LatheSweep};
-use super::field_solid::{add, scale, tool_kind, RevKind, ToolKind};
-use super::kernel::StockError;
+use super::field_solid::{RevKind, ToolKind, add, scale, tool_kind};
 pub(crate) use super::field_sweep::Sweep;
+use super::kernel::StockError;
 
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
@@ -120,7 +120,12 @@ pub enum SdfTool {
     /// by `cot` per mm of height above the corner tangent up to `flank`,
     /// where it must still be over 0. The neck above it is its own
     /// solid (`field_undercut`).
-    Dovetail { r: f64, cot: f64, corner: f64, flank: f64 },
+    Dovetail {
+        r: f64,
+        cot: f64,
+        corner: f64,
+        flank: f64,
+    },
     /// Turning insert (M13.1 owed, the annular-sector sweep): moves
     /// are the nose CENTER's path (M5.2 E) in the mill world of a
     /// lathe whose spindle is `axis` (`LatheAxis::Z` for +Z through
@@ -131,7 +136,10 @@ pub enum SdfTool {
     /// means nothing to a spinning part and is ignored. A blade (#21)
     /// sweeps its own footprint instead of the nose disc
     /// ([`LatheProfile`], `field_blade`).
-    Lathe { profile: LatheProfile, axis: LatheAxis },
+    Lathe {
+        profile: LatheProfile,
+        axis: LatheAxis,
+    },
 }
 
 impl SdfField {
@@ -139,12 +147,7 @@ impl SdfField {
     /// chords, arcs reduced under the uniform-Z helix law) and the
     /// cut layer takes the running max. Rapids touch nothing; invalid
     /// input refuses before any write.
-    pub fn subtract(
-        &mut self,
-        m: &Move,
-        tool: &SdfTool,
-        chord_tol: f64,
-    ) -> Result<(), StockError> {
+    pub fn subtract(&mut self, m: &Move, tool: &SdfTool, chord_tol: f64) -> Result<(), StockError> {
         self.subtract_batch(std::slice::from_ref(m), tool, chord_tol)
     }
 
@@ -178,7 +181,13 @@ impl SdfField {
         self.subtract_moves(moves, tool, chord_tol, true)
     }
 
-    fn subtract_moves(&mut self, moves: &[Move], tool: &SdfTool, chord_tol: f64, fit: bool) -> Result<(), StockError> {
+    fn subtract_moves(
+        &mut self,
+        moves: &[Move],
+        tool: &SdfTool,
+        chord_tol: f64,
+        fit: bool,
+    ) -> Result<(), StockError> {
         let kind = tool_kind(tool)?;
         if !chord_tol.is_finite() || chord_tol < 0.0 {
             return Err(StockError::Invalid(format!(
@@ -215,7 +224,9 @@ impl SdfField {
             // An upright mill tool sweeps an XY arc on the true circle
             // (#413, `field_arc`); everything else rides its chords.
             let arc = match m.arc {
-                Some(arc) if arc.plane.is_xy() && ax == [0.0, 0.0, 1.0] => arc_sweeps(m, arc, &kind, chord_tol),
+                Some(arc) if arc.plane.is_xy() && ax == [0.0, 0.0, 1.0] => {
+                    arc_sweeps(m, arc, &kind, chord_tol)
+                }
                 _ => None,
             };
             // A chord keeps its ends, so that it can be cut in pieces.
@@ -238,7 +249,9 @@ impl SdfField {
                     )));
                 };
                 for sw in fitted {
-                    if self.clipped(sw.window(self.cell, self.cap, ax)).is_some() && !sw.spans_above(ax, z_hi) {
+                    if self.clipped(sw.window(self.cell, self.cap, ax)).is_some()
+                        && !sw.spans_above(ax, z_hi)
+                    {
                         bounded = true;
                     }
                     sweeps.push((ax, sw));
@@ -259,8 +272,12 @@ impl SdfField {
     /// the first, never the second.
     fn travel_work(&self, sw: &Sweep, ax: [f64; 3]) -> u64 {
         let window = self.clipped(sw.window(self.cell, self.cap, ax));
-        let rest = sw.rest_window(self.cell, self.cap, ax).and_then(|w| self.clipped(w));
-        window.map_or(0, window_cells).saturating_sub(rest.map_or(0, window_cells))
+        let rest = sw
+            .rest_window(self.cell, self.cap, ax)
+            .and_then(|w| self.clipped(w));
+        window
+            .map_or(0, window_cells)
+            .saturating_sub(rest.map_or(0, window_cells))
     }
 
     /// `sw` (a chord from `ends`, or an arc piece) as the fewest equal
@@ -270,7 +287,13 @@ impl SdfField {
     /// shrink no window further: past that count it refuses. A sweep
     /// that is neither a chord nor an arc piece has no travel to split,
     /// so it refuses by name rather than be cut as nothing.
-    fn fit(&self, kind: &ToolKind, ax: [f64; 3], sw: &Sweep, ends: Option<(Point3, Point3)>) -> Result<Vec<Sweep>, StockError> {
+    fn fit(
+        &self,
+        kind: &ToolKind,
+        ax: [f64; 3],
+        sw: &Sweep,
+        ends: Option<(Point3, Point3)>,
+    ) -> Result<Vec<Sweep>, StockError> {
         let unsplittable = || {
             StockError::Invalid(
                 "field subtract: a sweep past the ceiling is neither a chord nor an arc piece, so it cannot be split - segment it".into(),
@@ -287,15 +310,28 @@ impl SdfField {
                 (_, Some((a, b))) => {
                     let at = |j: usize| {
                         let t = j as f64 / k as f64;
-                        if j == k { b } else { Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) }
+                        if j == k {
+                            b
+                        } else {
+                            Point3::new(
+                                a.x + (b.x - a.x) * t,
+                                a.y + (b.y - a.y) * t,
+                                a.z + (b.z - a.z) * t,
+                            )
+                        }
                     };
-                    (0..k).map(|j| chord_sweep(kind, ax, at(j), at(j + 1))).collect()
+                    (0..k)
+                        .map(|j| chord_sweep(kind, ax, at(j), at(j + 1)))
+                        .collect()
                 }
                 (Sweep::Arc(p), None) => Ok(p.split(k).into_iter().map(Sweep::Arc).collect()),
                 _ => Err(unsplittable()),
             }
         };
-        let under = |v: &[Sweep]| v.iter().all(|s| self.travel_work(s, ax) <= MAX_CELLS_PER_MOVE);
+        let under = |v: &[Sweep]| {
+            v.iter()
+                .all(|s| self.travel_work(s, ax) <= MAX_CELLS_PER_MOVE)
+        };
         let (mut lo, mut hi) = (1usize, 2usize);
         let mut best = loop {
             let v = pieces(hi.min(most))?;
@@ -327,27 +363,76 @@ impl SdfField {
 }
 
 /// One straight chord's swept solid for `kind`.
-pub(super) fn chord_sweep(kind: &ToolKind, ax: [f64; 3], a: Point3, b: Point3) -> Result<Sweep, StockError> {
+pub(super) fn chord_sweep(
+    kind: &ToolKind,
+    ax: [f64; 3],
+    a: Point3,
+    b: Point3,
+) -> Result<Sweep, StockError> {
     Ok(match kind {
         ToolKind::Ball(r) => {
             let off = scale(ax, *r);
-            Sweep::Ball { c0: add(a, off), c1: add(b, off), r: *r }
+            Sweep::Ball {
+                c0: add(a, off),
+                c1: add(b, off),
+                r: *r,
+            }
         }
         ToolKind::Shanked { r, shank } => {
             let off = scale(ax, *r);
-            Sweep::Shanked { c0: add(a, off), c1: add(b, off), up: scale(ax, *shank), r: *r }
+            Sweep::Shanked {
+                c0: add(a, off),
+                c1: add(b, off),
+                up: scale(ax, *shank),
+                r: *r,
+            }
         }
-        ToolKind::Flat { r, flank } => Sweep::Revolve { a, b, kind: RevKind::Flat { r: *r, flank: *flank } },
-        ToolKind::Taper { r, cot } => Sweep::Revolve { a, b, kind: RevKind::Taper { r: *r, cot: *cot } },
-        ToolKind::Drill { r, cot, flank } => {
-            Sweep::Revolve { a, b, kind: RevKind::Drill { r: *r, cot: *cot, flank: *flank } }
-        }
-        ToolKind::Bull { r, corner, flank } => {
-            Sweep::Revolve { a, b, kind: RevKind::Bull { r: *r, corner: *corner, flank: *flank } }
-        }
-        ToolKind::Dove { r, cot, corner, flank } => {
-            Sweep::Revolve { a, b, kind: RevKind::Dove { r: *r, cot: *cot, corner: *corner, flank: *flank } }
-        }
+        ToolKind::Flat { r, flank } => Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Flat {
+                r: *r,
+                flank: *flank,
+            },
+        },
+        ToolKind::Taper { r, cot } => Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Taper { r: *r, cot: *cot },
+        },
+        ToolKind::Drill { r, cot, flank } => Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Drill {
+                r: *r,
+                cot: *cot,
+                flank: *flank,
+            },
+        },
+        ToolKind::Bull { r, corner, flank } => Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Bull {
+                r: *r,
+                corner: *corner,
+                flank: *flank,
+            },
+        },
+        ToolKind::Dove {
+            r,
+            cot,
+            corner,
+            flank,
+        } => Sweep::Revolve {
+            a,
+            b,
+            kind: RevKind::Dove {
+                r: *r,
+                cot: *cot,
+                corner: *corner,
+                flank: *flank,
+            },
+        },
         ToolKind::Lathe { foot, axis } => Sweep::Lathe(LatheSweep::of(*axis, a, b, foot)?),
     })
 }

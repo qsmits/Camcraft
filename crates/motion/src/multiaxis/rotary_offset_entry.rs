@@ -50,11 +50,11 @@ use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::machining3d::{Entry3D, Pocket3DParams};
 
 use super::axis::Axis;
-use super::rotary_offset_column::{flat, len, Reach, ToolColumn};
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_guard_sweep::{axis_drift, center, pose_at};
 use super::rotary_flow_pass::TOUCH;
 use super::rotary_flow_probe::boxes_of;
+use super::rotary_offset_column::{Reach, ToolColumn, flat, len};
 
 /// A pose-less move's pose: world up (`retip::tip_of`'s own fallback).
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
@@ -124,7 +124,13 @@ fn radius(q: Point3, ax: &Axis) -> f64 {
 
 /// Prove every move of `path` that leaves its level (see the module).
 /// `Err` names the level radius, the move and the reason.
-pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64, tool: &ToolColumn) -> Result<(), String> {
+pub(super) fn prove(
+    path: &Toolpath,
+    ax: &Axis,
+    facets: &[Triangle],
+    r: f64,
+    tool: &ToolColumn,
+) -> Result<(), String> {
     let boxes = boxes_of(facets);
     let part = sphere_of(&boxes);
     // The rapids' cylinder: the clearance radius every lift rides to.
@@ -171,9 +177,17 @@ pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64, too
             ));
         }
         if m.arc.is_some() {
-            return Err(format!("the move {n} at level radius {level:.3} mm is an arc the posed program never holds"));
+            return Err(format!(
+                "the move {n} at level radius {level:.3} mm is an arc the posed program never holds"
+            ));
         }
-        let read = Read { from: m.from, to: m.to, poses: (p0, p1), part, sag: sag(c0, c1, ax) };
+        let read = Read {
+            from: m.from,
+            to: m.to,
+            poses: (p0, p1),
+            part,
+            sag: sag(c0, c1, ax),
+        };
         let (ball, (shank, band)) = sweep(read, tool, facets, &boxes, r);
         if ball.is_nan() || ball < 0.0 {
             return Err(format!(
@@ -205,13 +219,24 @@ impl Read {
     /// The tip at fraction `t` of the move.
     fn tip(&self, t: f64) -> Point3 {
         let (a, b) = (self.from, self.to);
-        Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+        Point3::new(
+            a.x + (b.x - a.x) * t,
+            a.y + (b.y - a.y) * t,
+            a.z + (b.z - a.z) * t,
+        )
     }
 }
 
 /// A sphere holding every facet box: its centre and radius.
 fn sphere_of(boxes: &[[f64; 6]]) -> (Point3, f64) {
-    let mut b = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
     for x in boxes {
         for k in 0..3 {
             b[k] = b[k].min(x[k]);
@@ -221,8 +246,15 @@ fn sphere_of(boxes: &[[f64; 6]]) -> (Point3, f64) {
     if !b.iter().all(|v| v.is_finite()) {
         return (Point3::new(0.0, 0.0, 0.0), 0.0);
     }
-    let c = Point3::new(0.5 * (b[0] + b[3]), 0.5 * (b[1] + b[4]), 0.5 * (b[2] + b[5]));
-    (c, 0.5 * len(Point3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2])))
+    let c = Point3::new(
+        0.5 * (b[0] + b[3]),
+        0.5 * (b[1] + b[4]),
+        0.5 * (b[2] + b[5]),
+    );
+    (
+        c,
+        0.5 * len(Point3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2])),
+    )
 }
 
 /// The chord allowance of a move: the posted program lays every wrap
@@ -239,7 +271,11 @@ fn sag(c0: Point3, c1: Point3, ax: &Axis) -> f64 {
     }
     let turn = (w0.dot(w1) / (l0 * l1)).clamp(-1.0, 1.0).acos();
     let got = l0.max(l1) * (1.0 - (0.5 * turn).cos());
-    if got.is_finite() { got.min(ARC_FIT_TOL) } else { 0.0 }
+    if got.is_finite() {
+        got.min(ARC_FIT_TOL)
+    } else {
+        0.0
+    }
 }
 
 /// The swept-ball and swept-shank margins of one straight move whose pose
@@ -248,19 +284,37 @@ fn sag(c0: Point3, c1: Point3, ax: &Axis) -> f64 {
 /// there), so each piece's axis drift stays under [`DRIFT`] - a whole
 /// chord's bound is direction-blind and would refuse a ball tangent to an
 /// end face the pose never turns toward. Negative inside the ball radius.
-fn sweep(m: Read, tool: &ToolColumn, facets: &[Triangle], boxes: &[[f64; 6]], r: f64) -> (f64, (f64, &'static str)) {
+fn sweep(
+    m: Read,
+    tool: &ToolColumn,
+    facets: &[Triangle],
+    boxes: &[[f64; 6]],
+    r: f64,
+) -> (f64, (f64, &'static str)) {
     let (p0, p1) = m.poses;
     // Drift grows with the square of the turn: n pieces cut it n^2-fold.
     let whole = axis_drift(p0, p1, r);
-    let n = if whole <= DRIFT { 1.0 } else { (whole / DRIFT).sqrt().ceil().min(MAX_PIECES) };
+    let n = if whole <= DRIFT {
+        1.0
+    } else {
+        (whole / DRIFT).sqrt().ceil().min(MAX_PIECES)
+    };
     let mut ball = f64::INFINITY;
     let mut shank = (f64::INFINITY, "");
     let at = |t: f64| pose_at(p0, p1, t).map(|p| center(m.tip(t), p, r));
-    let reach = Reach { at: &at, poses: m.poses, part: m.part, r, slack: m.sag };
+    let reach = Reach {
+        at: &at,
+        poses: m.poses,
+        part: m.part,
+        r,
+        slack: m.sag,
+    };
     for j in 0..n as usize {
         let (ta, tb) = (j as f64 / n, (j as f64 + 1.0) / n);
         // A half-turn blend pivots the centre through the tip: unproved.
-        let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return (f64::NAN, (f64::NAN, "the tool")) };
+        let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else {
+            return (f64::NAN, (f64::NAN, "the tool"));
+        };
         let (ca, cb) = (center(m.tip(ta), pa, r), center(m.tip(tb), pb, r));
         let need = r - TOUCH - m.sag + axis_drift(pa, pb, r);
         ball = ball.min(seg_clearance(ca, cb, facets, boxes, need + 1e-6) - need);

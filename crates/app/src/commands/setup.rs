@@ -51,7 +51,7 @@ use crate::commands::{Command, CommandError, LoadMachine, SetSetupMachine};
 use crate::geometry::Triangle;
 use crate::machine::library::{self, MachineSource};
 use crate::model;
-use crate::schema::{Location, SetupDef, StockDef, Wcs, STOCK_NAME, LEGACY_WCS_NAMES};
+use crate::schema::{LEGACY_WCS_NAMES, Location, STOCK_NAME, SetupDef, StockDef, Wcs};
 use crate::setup;
 use crate::stock::StockShape;
 use crate::wcs_stock_anchor::WcsStockAnchor;
@@ -168,7 +168,8 @@ impl CreateSetup {
                 work_offset: prev_doc_work_offset,
                 part_alignment: None,
                 machine: None,
-                post: None, post_source: Default::default(),
+                post: None,
+                post_source: Default::default(),
                 relative_to: None,
                 stock_source: None,
                 post_options: None,
@@ -197,8 +198,16 @@ impl CreateSetup {
                 part_alignment: datum_from.and_then(|f| crate::setup_align::stored(world, f)),
                 // #343: a datum transfer is the same clamping system moved
                 // to a new setup - it keeps the source's machine and post.
-                machine: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.machine),
-                post: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post), post_source: datum_from.and_then(|f| setup::def_of(world, f)).map(|d| d.post_source).unwrap_or_default(),
+                machine: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.machine),
+                post: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.post),
+                post_source: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .map(|d| d.post_source)
+                    .unwrap_or_default(),
                 // #316: a datum transfer starts in the source's frame (the
                 // transform between them is the identity) but links nothing:
                 // the clone does not follow the source's later edits.
@@ -206,22 +215,34 @@ impl CreateSetup {
                 // #320: a new setup takes the default stock source.
                 stock_source: None,
                 // #389: the post's options ride the post (#343's transfer).
-                post_options: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post_options),
-                post_properties: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.post_properties),
+                post_options: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.post_options),
+                post_properties: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.post_properties),
                 // #821: the stated nose figure rides the machine (#343's
                 // transfer: the same clamping system).
-                nose_to_axis: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.nose_to_axis),
+                nose_to_axis: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.nose_to_axis),
                 // #1031: the same clamping system keeps its chuck's rating -
                 // dropping a limit would silently lift a safety ceiling.
-                workholding_max_rpm: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.workholding_max_rpm),
+                workholding_max_rpm: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.workholding_max_rpm),
                 // #3070: a new setup holds other stock - the sheet job's
                 // numbers do not describe it.
                 sheet_job: None,
                 part_in_spindle: None,
                 // #3592: the trunnion mount rides the machine with the
                 // datum transfer (the same clamping system, the same G54).
-                trunnion_pivot: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.trunnion_pivot),
-                work_datum: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.work_datum),
+                trunnion_pivot: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.trunnion_pivot),
+                work_datum: datum_from
+                    .and_then(|f| setup::def_of(world, f))
+                    .and_then(|d| d.work_datum),
                 // #5455: a new clamping states its own WCS-from-pivot figure.
                 wcs_from_pivot: None,
                 // #3447: a setup added later posts later, whatever its name.
@@ -255,10 +276,13 @@ impl CreateSetup {
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
                 });
             }
-            if let Some((loc, flip, anchor)) = setup::wcs_entity(world, Some(from)).and_then(|entity| {
-                let anchor = crate::wcs_stock_anchor::of_entity(world, &entity);
-                model::transform_of(world, &entity).map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity), anchor))
-            }) {
+            if let Some((loc, flip, anchor)) =
+                setup::wcs_entity(world, Some(from)).and_then(|entity| {
+                    let anchor = crate::wcs_stock_anchor::of_entity(world, &entity);
+                    model::transform_of(world, &entity)
+                        .map(|l| (l, crate::setup_wcs_flip::of_entity(world, &entity), anchor))
+                })
+            {
                 let anchor = copied_anchor(world, from, anchor, stock.as_ref(), loc);
                 wcs = Some((def.wcs.clone(), loc, flip, anchor));
             }
@@ -283,19 +307,32 @@ impl CreateSetup {
         find: impl FnOnce() -> Result<MachineSource, CommandError>,
     ) -> Result<DefaultMachineOutcome, CommandError> {
         let (path, machine) = crate::setup_mount::document_machine(world);
-        if !self.def.datum_from.is_empty() || self.def.machine.is_some() || !path.is_empty() || machine.is_some() {
+        if !self.def.datum_from.is_empty()
+            || self.def.machine.is_some()
+            || !path.is_empty()
+            || machine.is_some()
+        {
             return Ok(DefaultMachineOutcome::Kept);
         }
         // The first setup takes over the implicit operations, even when
         // they are suppressed. Preserve the mount they already use.
-        if self.materializing && model::named_entities(world).into_iter().any(|(_, e)| model::is_operation(world, &e)) {
+        if self.materializing
+            && model::named_entities(world)
+                .into_iter()
+                .any(|(_, e)| model::is_operation(world, &e))
+        {
             return Ok(DefaultMachineOutcome::SkippedExistingOperations);
         }
         let (path, machine) = library::read_for_assign(&find()?).map_err(CommandError::Invalid)?;
         if self.materializing {
             self.document_mount = Some(Box::new(LoadMachine::new(world, path, Some(machine))?));
         } else {
-            let mount = SetSetupMachine::for_def(world, &self.name, &self.def, Some((path, Some(machine))))?;
+            let mount = SetSetupMachine::for_def(
+                world,
+                &self.name,
+                &self.def,
+                Some((path, Some(machine))),
+            )?;
             mount.apply_to_def(&mut self.def);
         }
         Ok(DefaultMachineOutcome::Applied)
@@ -320,7 +357,13 @@ impl Command for CreateSetup {
             };
             model::set_transform(world, &e, s.location);
             model::set_facets(world, &e, s.facets.clone());
-            crate::model_fidelity::set_with_reason(world, &e, s.coarse_mm, s.file_tolerance, s.coarse_cause);
+            crate::model_fidelity::set_with_reason(
+                world,
+                &e,
+                s.coarse_mm,
+                s.file_tolerance,
+                s.coarse_cause,
+            );
             crate::mesh_open::set(world, &e, s.hole.as_deref());
             e.entity_view(world).set(StockDef {
                 shape: s.shape.clone(),
@@ -388,8 +431,12 @@ fn copied_anchor(
 ) -> Option<WcsStockAnchor> {
     let (anchor, snap) = (anchor?, snap?);
     let wcs = setup::wcs_entity_name(world, Some(from));
-    let on = crate::wcs_stock_anchor::holds(world, &wcs, &anchor, [loc.pos.x, loc.pos.y, loc.pos.z]);
-    on.then(|| WcsStockAnchor { stock: snap.name.clone(), ..anchor })
+    let on =
+        crate::wcs_stock_anchor::holds(world, &wcs, &anchor, [loc.pos.x, loc.pos.y, loc.pos.z]);
+    on.then(|| WcsStockAnchor {
+        stock: snap.name.clone(),
+        ..anchor
+    })
 }
 
 #[path = "setup_activate.rs"]

@@ -63,10 +63,23 @@ const EPS: f64 = 0.0005;
 /// the stock's register, the station's side word and its spindle word.
 /// The words are checked when the stream is posted ([`apply`]).
 pub fn state(records: &mut Vec<Record>, h_register: u32, side: &str, spindle: &str) {
-    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
-    let params = [(MODE, json!(f64::from(h_register))), (SIDE, json!(side)), (SPINDLE, json!(spindle))];
+    let at = records
+        .iter()
+        .position(|r| matches!(r, Record::Section { begin: true }))
+        .unwrap_or(records.len());
+    let params = [
+        (MODE, json!(f64::from(h_register))),
+        (SIDE, json!(side)),
+        (SPINDLE, json!(spindle)),
+    ];
     for (k, (name, value)) in params.into_iter().enumerate() {
-        records.insert(at.saturating_add(k), Record::Param { name: name.into(), value });
+        records.insert(
+            at.saturating_add(k),
+            Record::Param {
+                name: name.into(),
+                value,
+            },
+        );
     }
 }
 
@@ -95,8 +108,16 @@ fn read(chunk: &[Record]) -> Stated {
                 SIDE => st.side = Some(value.clone()),
                 SPINDLE => st.spindle = Some(value.clone()),
                 "OperationName" => st.op = value.as_str().unwrap_or("").to_owned(),
-                "WcsFlip" => st.unsupported = Some("a flipped work offset axis cannot be read for a table station - clear the flip on the WCS page"),
-                "WcsYaw" => st.unsupported = Some("a rotated work offset cannot be read for a table station - square the WCS to the machine"),
+                "WcsFlip" => {
+                    st.unsupported = Some(
+                        "a flipped work offset axis cannot be read for a table station - clear the flip on the WCS page",
+                    )
+                }
+                "WcsYaw" => {
+                    st.unsupported = Some(
+                        "a rotated work offset cannot be read for a table station - square the WCS to the machine",
+                    )
+                }
                 "SurfaceSpeed" => {
                     st.unsupported = Some(
                         "constant surface speed (G96) is not posted for a part in the mill spindle, which runs at a fixed speed - clear the tool's turning data (its surface speed) and state its rpm",
@@ -111,8 +132,9 @@ fn read(chunk: &[Record]) -> Stated {
                 }
             },
             Record::Thread(_) => {
-                st.unsupported =
-                    Some("a threading cycle needs a spindle-synchronized feed, which is not posted for a part in the mill spindle yet");
+                st.unsupported = Some(
+                    "a threading cycle needs a spindle-synchronized feed, which is not posted for a part in the mill spindle yet",
+                );
             }
             Record::Touch(_) | Record::Guard(_) | Record::Retreat(_) | Record::Found(_) => {
                 st.unsupported = Some("probing is not posted with the part in the mill spindle");
@@ -125,7 +147,12 @@ fn read(chunk: &[Record]) -> Stated {
     st
 }
 
-fn word<'a>(value: Option<&'a Value>, allowed: [&'static str; 2], name: &str, who: &str) -> Result<&'a str, PostError> {
+fn word<'a>(
+    value: Option<&'a Value>,
+    allowed: [&'static str; 2],
+    name: &str,
+    who: &str,
+) -> Result<&'a str, PostError> {
     match value.and_then(Value::as_str) {
         Some(w) if allowed.contains(&w) => Ok(w),
         _ => Err(PostError::Refused(format!(
@@ -150,8 +177,16 @@ enum Lie {
 /// The whole section lies in ONE meridian plane, fixed by its first point
 /// off the axis: a later point in the other plane is a move around the
 /// axis, which the laying would fold onto X and so collapse.
-fn meridian(chunk: Vec<Record>, [ox, oy, sx, sy]: [f64; 4], who: &str) -> Result<Vec<Record>, PostError> {
-    let refuse = |what: &str| PostError::Refused(format!("{who}the part is held in the mill spindle (part-in-spindle mode): {what}"));
+fn meridian(
+    chunk: Vec<Record>,
+    [ox, oy, sx, sy]: [f64; 4],
+    who: &str,
+) -> Result<Vec<Record>, PostError> {
+    let refuse = |what: &str| {
+        PostError::Refused(format!(
+            "{who}the part is held in the mill spindle (part-in-spindle mode): {what}"
+        ))
+    };
     let mut lie: Option<Lie> = None;
     let mut radius = |x: f64, y: f64, what: &str| {
         let (dx, dy) = (x - ox, y - oy);
@@ -227,14 +262,19 @@ pub fn apply(records: Vec<Record>, s: &mut Script) -> Result<Vec<Record>, PostEr
     if !records.iter().any(named) {
         return Ok(records);
     }
-    let voices = is_true(&s.eval_src("typeof partInSpindle !== 'undefined' && partInSpindle === true")?);
+    let voices =
+        is_true(&s.eval_src("typeof partInSpindle !== 'undefined' && partInSpindle === true")?);
     let spans = chunk_bounds(&records);
     let mut out: Vec<Record> = Vec::with_capacity(records.len());
     let mut it = records.into_iter();
     for (start, end) in spans {
         let chunk: Vec<Record> = it.by_ref().take(end.saturating_sub(start)).collect();
         let st = read(&chunk);
-        let who = if st.op.is_empty() { String::new() } else { format!("operation {}: ", st.op) };
+        let who = if st.op.is_empty() {
+            String::new()
+        } else {
+            format!("operation {}: ", st.op)
+        };
         let Some(mode) = &st.mode else {
             if st.side.is_some() || st.spindle.is_some() {
                 return Err(PostError::Refused(format!(
@@ -244,7 +284,9 @@ pub fn apply(records: Vec<Record>, s: &mut Script) -> Result<Vec<Record>, PostEr
             out.extend(chunk);
             continue;
         };
-        let register = mode.as_f64().filter(|h| h.fract() == 0.0 && *h >= 1.0 && *h <= f64::from(MAX_H_REGISTER));
+        let register = mode
+            .as_f64()
+            .filter(|h| h.fract() == 0.0 && *h >= 1.0 && *h <= f64::from(MAX_H_REGISTER));
         if register.is_none() {
             return Err(PostError::Refused(format!(
                 "{who}the stock's length offset register ({MODE}) must be a whole number from 1 to {MAX_H_REGISTER}, got {mode}"
@@ -258,7 +300,9 @@ pub fn apply(records: Vec<Record>, s: &mut Script) -> Result<Vec<Record>, PostEr
             )));
         }
         if let Some(why) = st.unsupported {
-            return Err(PostError::Refused(format!("{who}the part is held in the mill spindle (part-in-spindle mode): {why}")));
+            return Err(PostError::Refused(format!(
+                "{who}the part is held in the mill spindle (part-in-spindle mode): {why}"
+            )));
         }
         if !st.motion {
             out.extend(chunk);
@@ -267,7 +311,11 @@ pub fn apply(records: Vec<Record>, s: &mut Script) -> Result<Vec<Record>, PostEr
         let frame = match st.frame {
             [Some(ox), Some(oy), Some(sx), Some(sy)] => [ox, oy, sx, sy],
             f => {
-                let missing = FRAME.iter().zip(f).find(|(_, v)| v.is_none()).map_or("its frame", |(n, _)| n);
+                let missing = FRAME
+                    .iter()
+                    .zip(f)
+                    .find(|(_, v)| v.is_none())
+                    .map_or("its frame", |(n, _)| n);
                 return Err(PostError::Refused(format!(
                     "{who}a part-in-spindle section must state its own origin and start point, and it does not state {missing}"
                 )));
@@ -278,9 +326,21 @@ pub fn apply(records: Vec<Record>, s: &mut Script) -> Result<Vec<Record>, PostEr
             out.extend(laid);
             continue;
         }
-        let rules = Rules { probing: false, helix: false, cause: "a +X table station" };
-        let mirrored = translate_rules(laid, Flip { x: true, y: false, z: false }, rules)
-            .map_err(|why| PostError::Refused(why.join("; ")))?;
+        let rules = Rules {
+            probing: false,
+            helix: false,
+            cause: "a +X table station",
+        };
+        let mirrored = translate_rules(
+            laid,
+            Flip {
+                x: true,
+                y: false,
+                z: false,
+            },
+            rules,
+        )
+        .map_err(|why| PostError::Refused(why.join("; ")))?;
         out.extend(mirrored);
     }
     out.extend(it);

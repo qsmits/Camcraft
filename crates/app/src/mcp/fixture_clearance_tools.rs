@@ -4,12 +4,12 @@
 //!
 //! Provenance: our own tool surface over `crate::fixture_clearance`.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{opt_str, Tool};
-use crate::fixture_clearance::{self, SetFixtureClearanceThreshold, DEFAULT_THRESHOLD_MM};
-use crate::script::{fnum, Env};
+use super::tools::{Tool, opt_str};
+use crate::fixture_clearance::{self, DEFAULT_THRESHOLD_MM, SetFixtureClearanceThreshold};
+use crate::script::{Env, fnum};
 use crate::setup;
 
 pub(super) const TOOLS: &[Tool] = &[
@@ -31,7 +31,9 @@ fn opt_threshold(a: &Map<String, Value>) -> Result<Option<f64>, String> {
     match a.get("threshold_mm") {
         None | Some(Value::Null) => Ok(None),
         Some(v) => {
-            let n = v.as_f64().ok_or("\"threshold_mm\" must be a number in mm (or null)")?;
+            let n = v
+                .as_f64()
+                .ok_or("\"threshold_mm\" must be a number in mm (or null)")?;
             fixture_clearance::validate_threshold(n).map(Some)
         }
     }
@@ -48,12 +50,16 @@ fn get_fixture_clearance(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
     match setup_name {
         Some(s) => {
             let rep = match threshold {
-                Some(mm) => fixture_clearance::for_setup_with_threshold(env.session.world(), Some(s), mm),
+                Some(mm) => {
+                    fixture_clearance::for_setup_with_threshold(env.session.world(), Some(s), mm)
+                }
                 None => fixture_clearance::for_setup(env.session.world(), Some(s)),
             };
             Ok(rep.to_json())
         }
-        None => Ok(fixture_clearance::program_with_threshold(env.session.world(), threshold).to_json()),
+        None => {
+            Ok(fixture_clearance::program_with_threshold(env.session.world(), threshold).to_json())
+        }
     }
 }
 
@@ -63,7 +69,8 @@ fn set_fixture_clearance_threshold(env: &mut Env, a: &Map<String, Value>) -> Res
         return Err("\"threshold_mm\" is required (number in mm, or null to reset)".into());
     }
     let mm = opt_threshold(a)?;
-    let cmd = SetFixtureClearanceThreshold::new(env.session.world(), setup_name, mm).map_err(cmd_err)?;
+    let cmd =
+        SetFixtureClearanceThreshold::new(env.session.world(), setup_name, mm).map_err(cmd_err)?;
     env.session.execute(cmd);
     let effective = fixture_clearance::threshold_of(env.session.world(), setup_name);
     Ok(json!({

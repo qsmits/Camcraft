@@ -126,7 +126,9 @@ pub struct ToolRow {
 pub fn for_setup(world: &World, setup_name: Option<&str>) -> Vec<ToolRow> {
     let order = setup::names(world);
     let want = setup::rank(&order, setup::effective(world, setup_name).as_deref());
-    rows(world, move |op| setup::rank(&order, op.setup.as_deref()) == want)
+    rows(world, move |op| {
+        setup::rank(&order, op.setup.as_deref()) == want
+    })
 }
 
 /// The whole-program roll-up: every operation that posts, setup boundaries
@@ -144,11 +146,7 @@ pub fn setup_minutes(world: &World, setup_name: Option<&str>) -> f64 {
     for r in for_setup(world, setup_name) {
         total += r.minutes;
     }
-    if total.is_finite() {
-        total
-    } else {
-        f64::MAX
-    }
+    if total.is_finite() { total } else { f64::MAX }
 }
 
 /// The shared walk: program order, filtered to one slice, accumulated
@@ -311,7 +309,10 @@ fn deep_reapproach(moves: &[Move], cycles: &[Cycle]) -> (f64, f64) {
     let mut starts: Vec<usize> = cycles.iter().map(|c| c.first_move).collect();
     starts.sort_unstable();
     let (mut mm, mut s) = (0.0f64, 0.0f64);
-    for c in cycles.iter().filter(|c| c.kind == CycleKind::Deep && c.deep.is_none()) {
+    for c in cycles
+        .iter()
+        .filter(|c| c.kind == CycleKind::Deep && c.deep.is_none())
+    {
         let end = starts
             .iter()
             .copied()
@@ -349,9 +350,7 @@ fn deep_reapproach(moves: &[Move], cycles: &[Cycle]) -> (f64, f64) {
 /// the list and the timeline cannot disagree about what a move is.
 fn move_len(m: &Move) -> f64 {
     let dz = m.to.z - m.from.z;
-    let dxy = || {
-        ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2)).sqrt()
-    };
+    let dxy = || ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2)).sqrt();
     match m.arc {
         None => (dxy().powi(2) + dz * dz).sqrt(),
         // XZ / YZ (M11.2 A): `cl`'s in-plane length - the timeline's.

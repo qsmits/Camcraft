@@ -11,9 +11,9 @@ use crate::commands::CreateOperation;
 use crate::geo2d::Point2;
 use crate::operation::{FeatureSel, KindInfo};
 use crate::recognize::{self, Pocket, PocketKind, SlotEnd};
-use crate::script::{fnum, Env};
+use crate::script::{Env, fnum};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 fn pt(p: Point2) -> Value {
     json!([fnum(p.x), fnum(p.y)])
@@ -65,8 +65,12 @@ fn index_of(a: &Map<String, Value>, count: usize) -> Result<Option<usize>, Strin
         None | Some(Value::Null) => Ok(None),
         Some(v) => match v.as_u64() {
             Some(n) if (n as usize) < count => Ok(Some(n as usize)),
-            Some(n) => Err(format!("\"create\" is index {n}, but the model has {count} recognised pocket(s) or slot(s)")),
-            None => Err(format!("\"create\" must be a feature index (a whole number), got {v}")),
+            Some(n) => Err(format!(
+                "\"create\" is index {n}, but the model has {count} recognised pocket(s) or slot(s)"
+            )),
+            None => Err(format!(
+                "\"create\" must be a feature index (a whole number), got {v}"
+            )),
         },
     }
 }
@@ -75,23 +79,34 @@ pub(super) fn detect_pockets(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     let name = req_str(a, "model")?;
     req_model(env, name)?;
     let found = recognize::pockets_of(env.session.world(), name)?;
-    let rows: Vec<Value> = found.iter().enumerate().map(|(i, p)| pocket_view(env.session.world(), name, i, p)).collect();
-    let mut out = json!({ "model": name, "frame": "world", "count": found.len(), "features": rows });
+    let rows: Vec<Value> = found
+        .iter()
+        .enumerate()
+        .map(|(i, p)| pocket_view(env.session.world(), name, i, p))
+        .collect();
+    let mut out =
+        json!({ "model": name, "frame": "world", "count": found.len(), "features": rows });
     let pick = index_of(a, found.len())?;
     let tool = opt_str(a, "tool")?;
     let op_name = opt_str(a, "name")?;
     let Some(i) = pick else {
         if tool.is_some() || op_name.is_some() {
-            return Err("\"tool\" and \"name\" go with \"create\" (the feature index to machine)".into());
+            return Err(
+                "\"tool\" and \"name\" go with \"create\" (the feature index to machine)".into(),
+            );
         }
         return Ok(out);
     };
     let tool = tool.ok_or("\"tool\" is required with \"create\"")?;
-    let p = found.get(i).ok_or_else(|| format!("no recognised feature {i}"))?;
+    let p = found
+        .get(i)
+        .ok_or_else(|| format!("no recognised feature {i}"))?;
     let plan = recognize::plan_operation(env.session.world(), p, tool, op_name)?;
-    let cmd = CreateOperation::new(env.session.world(), &plan.name, tool, plan.src, plan.params).map_err(|e| e.to_string())?;
+    let cmd = CreateOperation::new(env.session.world(), &plan.name, tool, plan.src, plan.params)
+        .map_err(|e| e.to_string())?;
     env.session.execute(cmd);
-    out["created"] = json!({ "operation": plan.name, "kind": plan.label, "feature": i, "status": "never" });
+    out["created"] =
+        json!({ "operation": plan.name, "kind": plan.label, "feature": i, "status": "never" });
     Ok(out)
 }
 

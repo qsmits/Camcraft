@@ -20,7 +20,13 @@ fn quad(f: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) {
     f.push(Triangle::new(a, c, d));
 }
 
-fn cap_poly(f: &mut Vec<Triangle>, outer: &[(f64, f64)], inner: Option<&[(f64, f64)]>, z: f64, up: bool) {
+fn cap_poly(
+    f: &mut Vec<Triangle>,
+    outer: &[(f64, f64)],
+    inner: Option<&[(f64, f64)]>,
+    z: f64,
+    up: bool,
+) {
     let p = |q: (f64, f64)| Point3::new(q.0, q.1, z);
     let mut push = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
         if up {
@@ -118,7 +124,8 @@ pub(super) fn params(top: f64, bottom: f64, stepdown: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -126,7 +133,12 @@ pub(super) fn params(top: f64, bottom: f64, stepdown: f64) -> ContourParams {
     }
 }
 
-fn depth_verify(path: &camcraft_motion::cl::Toolpath, region: &Region, f: &[Triangle], top: f64) -> Vec<Warning> {
+fn depth_verify(
+    path: &camcraft_motion::cl::Toolpath,
+    region: &Region,
+    f: &[Triangle],
+    top: f64,
+) -> Vec<Warning> {
     let tool = ToolGeom {
         radius: 3.0,
         nose_radius: 0.0,
@@ -162,9 +174,15 @@ fn depth_verify(path: &camcraft_motion::cl::Toolpath, region: &Region, f: &[Tria
 fn two_islands_above_a_plate_continue_without_double_cutting_the_deeper_island() {
     let f = two_islands_part();
     let top_reg = slice::slice(&f, 15.0 - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 0.0, 2.0)).expect("whole contour");
+    let path =
+        contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 0.0, 2.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
-    assert_eq!(depth_verify(&path, &top_reg, &f, 15.0), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 15.0),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 
     // Every level 13, 11, 9, 7, 5, 3, 1, 0 must walk Island B (x > 10) exactly once.
     for z in [13.0, 11.0, 9.0, 7.0, 5.0, 3.0, 1.0, 0.0] {
@@ -188,7 +206,9 @@ fn two_islands_above_a_plate_continue_without_double_cutting_the_deeper_island()
     }
     // Lower levels must trace the [-40..0] x [-20..20] plate (x around -43).
     assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 1e-6 && m.to.x < -42.5),
+        path.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && m.to.z < 1e-6 && m.to.x < -42.5),
         "must finish plate down to Z 0"
     );
 }
@@ -197,9 +217,15 @@ fn two_islands_above_a_plate_continue_without_double_cutting_the_deeper_island()
 fn counterbore_narrowing_below_top_z_walks_both_upper_and_lower_bores() {
     let f = counterbore_part();
     let top_reg = slice::slice(&f, 20.0 - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(20.0, 0.0, 4.0)).expect("whole contour");
+    let path =
+        contour_whole_bodies(&top_reg, &f, &[], &params(20.0, 0.0, 4.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
-    assert_eq!(depth_verify(&path, &top_reg, &f, 20.0), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 20.0),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 
     let bore_at = |z: f64| -> Option<f64> {
         path.moves
@@ -230,10 +256,16 @@ fn assert_counterbore_at(path: &camcraft_motion::cl::Toolpath, z: f64, extent: f
         {
             continue;
         }
-        assert!((m.to.x.abs().max(m.to.y.abs()) - extent).abs() < 0.05, "bore envelope at Z {z}: {m:?}");
+        assert!(
+            (m.to.x.abs().max(m.to.y.abs()) - extent).abs() < 0.05,
+            "bore envelope at Z {z}: {m:?}"
+        );
         length += (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
     }
-    assert!((length - 8.0 * extent).abs() < 0.1, "Z {z}: expected one complete bore lap, got {length}");
+    assert!(
+        (length - 8.0 * extent).abs() < 0.1,
+        "Z {z}: expected one complete bore lap, got {length}"
+    );
 }
 
 /// One complete lap of each bore envelope in `extents` at `z`, and nothing else.
@@ -250,7 +282,10 @@ fn assert_bore_laps_at(path: &camcraft_motion::cl::Toolpath, z: f64, extents: &[
         length[k] += (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
     }
     for (e, l) in extents.iter().zip(&length) {
-        assert!((l - 8.0 * e).abs() < 0.1, "Z {z}: expected one lap at extent {e}, got {l}");
+        assert!(
+            (l - 8.0 * e).abs() < 0.1,
+            "Z {z}: expected one lap at extent {e}, got {l}"
+        );
     }
 }
 
@@ -258,7 +293,8 @@ fn assert_bore_laps_at(path: &camcraft_motion::cl::Toolpath, z: f64, extents: &[
 fn counterbore_changing_before_first_cut_level_keeps_lower_bore() {
     let f = counterbore_part();
     let top_reg = slice::slice(&f, 20.0 - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(20.0, 0.0, 12.0)).expect("whole contour");
+    let path =
+        contour_whole_bodies(&top_reg, &f, &[], &params(20.0, 0.0, 12.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
     // The upper bore wall (Z 10..20) gets its floor pass at Z 10 before the
     // band splits at the first flat level; it must not be dropped.
@@ -266,7 +302,12 @@ fn counterbore_changing_before_first_cut_level_keeps_lower_bore() {
     for z in [8.0, 0.0] {
         assert_counterbore_at(&path, z, 7.0);
     }
-    assert_eq!(depth_verify(&path, &top_reg, &f, 20.0), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 20.0),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -275,9 +316,15 @@ fn large_stepdown_keeps_the_upper_island_floor_pass_before_the_plate() {
     let top_reg = slice::slice(&f, 15.0 - 1e-3).expect("top slice");
     // Flat levels are Z 3 and Z 0: Island A (Z 10..15) is not legal at Z 3, so
     // its only pass is the floor pass at Z 10, before the plate band.
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 0.0, 12.0)).expect("whole contour");
+    let path =
+        contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 0.0, 12.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
-    assert_eq!(depth_verify(&path, &top_reg, &f, 15.0), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 15.0),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
     let len_a: f64 = path
         .moves
         .iter()
@@ -291,9 +338,14 @@ fn large_stepdown_keeps_the_upper_island_floor_pass_before_the_plate() {
         .map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y))
         .sum();
     // Offset 20x20 square with r=3 round corners is 4*20 + 2*pi*3 ~= 98.8 mm.
-    assert!((94.0..=102.0).contains(&len_a), "expected one lap around Island A at Z 10, got {len_a:.3}");
     assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 1e-6 && m.to.x < -42.5),
+        (94.0..=102.0).contains(&len_a),
+        "expected one lap around Island A at Z 10, got {len_a:.3}"
+    );
+    assert!(
+        path.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && m.to.z < 1e-6 && m.to.x < -42.5),
         "must finish plate down to Z 0"
     );
 }
@@ -321,25 +373,43 @@ fn middle_step_without_a_flat_level_gets_its_floor_pass() {
     let top_reg = slice::slice(&f, 30.0 - 1e-3).expect("top slice");
     // Flat levels are Z 5 and Z 0. The middle step (Z 10..20) holds no flat
     // level: it must still get one full lap at its floor, Z 10.
-    let path = contour_whole_bodies(&top_reg, &f, &[], &params(30.0, 0.0, 25.0)).expect("whole contour");
+    let path =
+        contour_whole_bodies(&top_reg, &f, &[], &params(30.0, 0.0, 25.0)).expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
     let ext = |x: f64, y: f64| x.abs().max(y.abs());
     let mut len_mid = 0.0;
     for m in &path.moves {
         let at_10 = (m.from.z - 10.0).abs() < 1e-6 && (m.to.z - 10.0).abs() < 1e-6;
-        if m.kind != MoveKind::Feed || !at_10 || ext(m.from.x, m.from.y) < 20.0 || ext(m.to.x, m.to.y) > 35.0 {
+        if m.kind != MoveKind::Feed
+            || !at_10
+            || ext(m.from.x, m.from.y) < 20.0
+            || ext(m.to.x, m.to.y) > 35.0
+        {
             continue;
         }
-        assert!((ext(m.to.x, m.to.y) - 28.0).abs() < 0.05, "middle step envelope at Z 10: {m:?}");
+        assert!(
+            (ext(m.to.x, m.to.y) - 28.0).abs() < 0.05,
+            "middle step envelope at Z 10: {m:?}"
+        );
         len_mid += (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
     }
     // Offset 50x50 square with r=3 round corners is 4*50 + 2*pi*3 ~= 218.8 mm.
-    assert!((len_mid - 218.85).abs() < 2.0, "expected one lap around the middle step at Z 10, got {len_mid:.3}");
     assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 1e-6 && m.to.x < -42.5),
+        (len_mid - 218.85).abs() < 2.0,
+        "expected one lap around the middle step at Z 10, got {len_mid:.3}"
+    );
+    assert!(
+        path.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && m.to.z < 1e-6 && m.to.x < -42.5),
         "must finish the base down to Z 0"
     );
-    assert_eq!(depth_verify(&path, &top_reg, &f, 30.0), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 30.0),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -357,7 +427,8 @@ fn earlier_blind_hole_stop_does_not_hide_later_counterbore_change() {
     cap_poly(&mut f, &hole, None, 14.0, true);
     let bodies = [0..first_end, first_end..f.len()];
     let top_reg = slice::slice(&f, 20.0 - 1e-3).expect("top slice");
-    let path = contour_whole_bodies(&top_reg, &f, &bodies, &params(20.0, 0.0, 4.0)).expect("whole contour");
+    let path = contour_whole_bodies(&top_reg, &f, &bodies, &params(20.0, 0.0, 4.0))
+        .expect("whole contour");
     assert!(path.all_finite() && path.is_chained());
     // #2597: the upper bore lap sweeps only its ring, so the stock core inside
     // it stands to Top Z; the narrower lower bore ring steps down from Top Z
@@ -368,14 +439,23 @@ fn earlier_blind_hole_stop_does_not_hide_later_counterbore_change() {
     for z in [8.0, 4.0, 0.0] {
         assert_counterbore_at(&path, z, 7.0);
     }
-    assert_eq!(depth_verify(&path, &top_reg, &f, 20.0), Vec::new(), "{:?}", path.notes);
+    assert_eq!(
+        depth_verify(&path, &top_reg, &f, 20.0),
+        Vec::new(),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
 fn broken_lower_plane_refuses_rather_than_stopping_silently() {
     let mut f = two_islands_part();
     // Dangling sliver at z [2, 6] breaks slicing inside band 1 without touching band 0.
-    f.push(Triangle::new(Point3::new(0.0, 0.0, 2.0), Point3::new(10.0, 0.0, 2.0), Point3::new(5.0, 5.0, 6.0)));
+    f.push(Triangle::new(
+        Point3::new(0.0, 0.0, 2.0),
+        Point3::new(10.0, 0.0, 2.0),
+        Point3::new(5.0, 5.0, 6.0),
+    ));
     let top_reg = slice::slice(&f, 15.0 - 1e-3).expect("top slice");
     let err = contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 0.0, 4.0))
         .expect_err("must refuse broken lower plane")
@@ -398,5 +478,8 @@ fn broken_vertical_sliver_between_levels_refuses_via_check_unread() {
     let err = contour_whole_bodies(&top_reg, &f, &[], &params(15.0, 0.0, 2.0))
         .expect_err("must refuse unread intermediate vertex flank")
         .to_string();
-    assert!(err.contains("11.000") && err.contains("cannot section deeper"), "{err}");
+    assert!(
+        err.contains("11.000") && err.contains("cannot section deeper"),
+        "{err}"
+    );
 }

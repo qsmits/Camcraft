@@ -108,7 +108,11 @@ pub struct PlateLink {
 /// edge `span` (the symmetric-margin rule), at least one.
 fn count(span: f64, offset: f64, pitch: f64) -> u64 {
     let n = ((span - 2.0 * offset) / pitch + 1e-9).floor();
-    if n.is_finite() && n >= 0.0 { (n as u64).saturating_add(1) } else { 0 }
+    if n.is_finite() && n >= 0.0 {
+        (n as u64).saturating_add(1)
+    } else {
+        0
+    }
 }
 
 impl PlateParams {
@@ -141,12 +145,19 @@ impl PlateParams {
             }
         }
         let r = 0.5 * self.thread_diameter;
-        for (axis, off, span) in [("X", self.offset_x, self.length), ("Y", self.offset_y, self.width)] {
+        for (axis, off, span) in [
+            ("X", self.offset_x, self.length),
+            ("Y", self.offset_y, self.width),
+        ] {
             if off < r {
-                return Err(format!("plate first-hole offset {axis} {off:.3} mm puts the hole over the edge (thread radius {r:.3} mm)"));
+                return Err(format!(
+                    "plate first-hole offset {axis} {off:.3} mm puts the hole over the edge (thread radius {r:.3} mm)"
+                ));
             }
             if 2.0 * off > span {
-                return Err(format!("plate first-hole offset {axis} {off:.3} mm is more than half the plate ({span:.3} mm)"));
+                return Err(format!(
+                    "plate first-hole offset {axis} {off:.3} mm is more than half the plate ({span:.3} mm)"
+                ));
             }
         }
         if self.thread_diameter >= self.pitch_x.min(self.pitch_y) {
@@ -159,24 +170,44 @@ impl PlateParams {
         if self.thread.trim().is_empty() {
             return Err("plate thread needs a name (e.g. 3/8-16, M10)".into());
         }
-        let holes = count(self.length, self.offset_x, self.pitch_x).saturating_mul(count(self.width, self.offset_y, self.pitch_y));
+        let holes = count(self.length, self.offset_x, self.pitch_x).saturating_mul(count(
+            self.width,
+            self.offset_y,
+            self.pitch_y,
+        ));
         if holes > MAX_HOLES {
-            return Err(format!("plate grid has {holes} holes, more than {MAX_HOLES}"));
+            return Err(format!(
+                "plate grid has {holes} holes, more than {MAX_HOLES}"
+            ));
         }
         if let Some(c) = &self.counterbore {
-            for (what, v) in [("counterbore diameter", c.diameter), ("counterbore depth", c.depth)] {
+            for (what, v) in [
+                ("counterbore diameter", c.diameter),
+                ("counterbore depth", c.depth),
+            ] {
                 if !(v.is_finite() && v > 0.0) {
-                    return Err(format!("plate {what} must be a length more than zero (got {v})"));
+                    return Err(format!(
+                        "plate {what} must be a length more than zero (got {v})"
+                    ));
                 }
             }
             if c.diameter <= self.thread_diameter {
-                return Err(format!("plate counterbore diameter {:.3} mm must be wider than the thread {:.3} mm", c.diameter, self.thread_diameter));
+                return Err(format!(
+                    "plate counterbore diameter {:.3} mm must be wider than the thread {:.3} mm",
+                    c.diameter, self.thread_diameter
+                ));
             }
             if c.diameter >= self.pitch_x.min(self.pitch_y) {
-                return Err(format!("plate counterbore diameter {:.3} mm must be smaller than the pitch", c.diameter));
+                return Err(format!(
+                    "plate counterbore diameter {:.3} mm must be smaller than the pitch",
+                    c.diameter
+                ));
             }
             if c.depth >= self.thickness {
-                return Err(format!("plate counterbore depth {:.3} mm must be less than the thickness {:.3} mm", c.depth, self.thickness));
+                return Err(format!(
+                    "plate counterbore depth {:.3} mm must be less than the thickness {:.3} mm",
+                    c.depth, self.thickness
+                ));
             }
         }
         if let Some(d) = &self.dowels {
@@ -194,27 +225,43 @@ impl PlateParams {
             ("dowel diameter", d.diameter),
         ] {
             if !(v.is_finite() && v > 0.0) {
-                return Err(format!("plate {what} must be a length more than zero (got {v})"));
+                return Err(format!(
+                    "plate {what} must be a length more than zero (got {v})"
+                ));
             }
         }
         let r = 0.5 * d.diameter;
-        if d.offset_x < r || d.offset_y < r || 2.0 * d.offset_x > self.length || 2.0 * d.offset_y > self.width {
+        if d.offset_x < r
+            || d.offset_y < r
+            || 2.0 * d.offset_x > self.length
+            || 2.0 * d.offset_y > self.width
+        {
             return Err("plate dowel offset puts the first dowel hole off the plate".into());
         }
         if d.diameter >= d.pitch_x.min(d.pitch_y) {
-            return Err(format!("plate dowel diameter {:.3} mm must be smaller than the dowel pitch", d.diameter));
+            return Err(format!(
+                "plate dowel diameter {:.3} mm must be smaller than the dowel pitch",
+                d.diameter
+            ));
         }
-        let n = count(self.length, d.offset_x, d.pitch_x).saturating_mul(count(self.width, d.offset_y, d.pitch_y));
+        let n = count(self.length, d.offset_x, d.pitch_x)
+            .saturating_mul(count(self.width, d.offset_y, d.pitch_y));
         if n > MAX_HOLES {
-            return Err(format!("plate dowel pattern has {n} holes, more than {MAX_HOLES}"));
+            return Err(format!(
+                "plate dowel pattern has {n} holes, more than {MAX_HOLES}"
+            ));
         }
         // Clear of every tapped hole: the nearest lattice node to each
         // dowel, by rounding, is the only one that can touch it.
         let g = self.grid();
         let clear = 0.5 * (d.diameter + self.thread_diameter);
         for (name, x, y) in self.dowel_grid().map(|g| g.holes()).unwrap_or_default() {
-            let c = ((x - g.x0) / g.pitch_x).round().clamp(0.0, f64::from(g.cols.saturating_sub(1)));
-            let r = ((y - g.y0) / g.pitch_y).round().clamp(0.0, f64::from(g.rows.saturating_sub(1)));
+            let c = ((x - g.x0) / g.pitch_x)
+                .round()
+                .clamp(0.0, f64::from(g.cols.saturating_sub(1)));
+            let r = ((y - g.y0) / g.pitch_y)
+                .round()
+                .clamp(0.0, f64::from(g.rows.saturating_sub(1)));
             let (hx, hy) = g.node(r as u32, c as u32);
             if (x - hx).hypot(y - hy) < clear {
                 return Err(format!(
@@ -264,7 +311,12 @@ impl PlateParams {
     /// The checked plate's grid definition.
     pub fn def(&self) -> Result<PlateDef, String> {
         self.check()?;
-        Ok(PlateDef { params: Some(self.clone()), top_z: 0.0, holes: self.grid(), dowels: self.dowel_grid() })
+        Ok(PlateDef {
+            params: Some(self.clone()),
+            top_z: 0.0,
+            holes: self.grid(),
+            dowels: self.dowel_grid(),
+        })
     }
 
     /// The checked plate's solid slab: x in [0, length], y in [0, width],
@@ -278,7 +330,11 @@ impl PlateParams {
     #[must_use]
     pub fn base_name(&self) -> String {
         let s = self.size.trim();
-        if s.is_empty() { "Fixture plate".to_owned() } else { format!("Plate {s}") }
+        if s.is_empty() {
+            "Fixture plate".to_owned()
+        } else {
+            format!("Plate {s}")
+        }
     }
 }
 
@@ -286,7 +342,11 @@ impl PlateParams {
 #[must_use]
 pub fn slab(l: f64, w: f64, t: f64) -> Vec<Triangle> {
     let p = |i: usize| {
-        Point3::new(if i & 1 == 0 { 0.0 } else { l }, if i & 2 == 0 { 0.0 } else { w }, if i & 4 == 0 { -t } else { 0.0 })
+        Point3::new(
+            if i & 1 == 0 { 0.0 } else { l },
+            if i & 2 == 0 { 0.0 } else { w },
+            if i & 4 == 0 { -t } else { 0.0 },
+        )
     };
     // Each face as a quad (a, b, c, d) counter-clockwise seen from outside.
     let quads = [
@@ -299,7 +359,12 @@ pub fn slab(l: f64, w: f64, t: f64) -> Vec<Triangle> {
     ];
     quads
         .iter()
-        .flat_map(|q| [Triangle::new(p(q[0]), p(q[1]), p(q[2])), Triangle::new(p(q[0]), p(q[2]), p(q[3]))])
+        .flat_map(|q| {
+            [
+                Triangle::new(p(q[0]), p(q[1]), p(q[2])),
+                Triangle::new(p(q[0]), p(q[2]), p(q[3])),
+            ]
+        })
         .collect()
 }
 
@@ -325,6 +390,8 @@ impl PlateDef {
 
     /// The dowel lattice, or why the plate has none.
     pub fn dowel_lattice(&self) -> Result<&Grid, String> {
-        self.dowels.as_ref().ok_or_else(|| "it has no dowel pattern".to_owned())
+        self.dowels
+            .as_ref()
+            .ok_or_else(|| "it has no dowel pattern".to_owned())
     }
 }

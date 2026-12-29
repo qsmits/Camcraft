@@ -13,7 +13,10 @@ pub(super) struct Nums<'a> {
 
 impl<'a> Nums<'a> {
     pub fn new(text: &'a str) -> Self {
-        Nums { s: text.as_bytes(), at: 0 }
+        Nums {
+            s: text.as_bytes(),
+            at: 0,
+        }
     }
 
     fn peek(&self) -> Option<u8> {
@@ -104,13 +107,19 @@ impl<'a> Nums<'a> {
 
     /// The text after the cursor (a unit suffix).
     pub fn tail(&self) -> &'a str {
-        std::str::from_utf8(self.s.get(self.at..).unwrap_or(&[])).unwrap_or("").trim()
+        std::str::from_utf8(self.s.get(self.at..).unwrap_or(&[]))
+            .unwrap_or("")
+            .trim()
     }
 }
 
 /// A finite number, or a named refusal.
 pub(super) fn finite(v: f64, what: &str) -> Result<f64, SvgError> {
-    if v.is_finite() { Ok(v) } else { Err(invalid(format!("{what} is not a finite number"))) }
+    if v.is_finite() {
+        Ok(v)
+    } else {
+        Err(invalid(format!("{what} is not a finite number")))
+    }
 }
 
 /// Every number of a list (`points`, `viewBox`), each finite.
@@ -118,7 +127,9 @@ pub(super) fn list(text: &str, what: &str) -> Result<Vec<f64>, SvgError> {
     let mut nums = Nums::new(text);
     let mut out = Vec::new();
     while !nums.done() {
-        let v = nums.number().ok_or_else(|| invalid(format!("{what} is not a list of numbers")))?;
+        let v = nums
+            .number()
+            .ok_or_else(|| invalid(format!("{what} is not a list of numbers")))?;
         out.push(finite(v, what)?);
         nums.sep();
     }
@@ -157,7 +168,9 @@ impl LenUnit {
 /// A number with an optional unit.
 pub(super) fn length(text: &str, what: &str) -> Result<(f64, LenUnit), SvgError> {
     let mut nums = Nums::new(text);
-    let v = nums.number().ok_or_else(|| invalid(format!("{what} \"{text}\" is not a length")))?;
+    let v = nums
+        .number()
+        .ok_or_else(|| invalid(format!("{what} \"{text}\" is not a length")))?;
     let v = finite(v, what)?;
     let unit = match nums.tail() {
         "" => LenUnit::None,
@@ -168,7 +181,9 @@ pub(super) fn length(text: &str, what: &str) -> Result<(f64, LenUnit), SvgError>
         unit if unit.eq_ignore_ascii_case("pt") => LenUnit::Pt,
         unit if unit.eq_ignore_ascii_case("pc") => LenUnit::Pc,
         "%" => LenUnit::Relative,
-        unit if unit.eq_ignore_ascii_case("em") || unit.eq_ignore_ascii_case("ex") => LenUnit::Relative,
+        unit if unit.eq_ignore_ascii_case("em") || unit.eq_ignore_ascii_case("ex") => {
+            LenUnit::Relative
+        }
         other => return Err(invalid(format!("{what} has the unknown unit \"{other}\""))),
     };
     Ok((v, unit))
@@ -180,7 +195,9 @@ pub(super) fn user_length(text: &str, what: &str) -> Result<f64, SvgError> {
     let (v, unit) = length(text, what)?;
     match unit {
         LenUnit::None | LenUnit::Px => Ok(v),
-        LenUnit::Relative => Err(invalid(format!("{what} \"{text}\" is a percent or font-relative length, which is not supported"))),
+        LenUnit::Relative => Err(invalid(format!(
+            "{what} \"{text}\" is a percent or font-relative length, which is not supported"
+        ))),
         absolute => Ok(v * absolute.mm().unwrap_or(1.0) * 96.0 / 25.4),
     }
 }

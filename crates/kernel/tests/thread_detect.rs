@@ -5,7 +5,6 @@
 //! camcraft_kernel::brep_view.
 //! Provenance: ISO 68-1 profiles swept on a circular helix (thread_util).
 
-mod thread_util;
 #[path = "thread_detect/brep_view.rs"]
 mod brep_view;
 #[path = "thread_detect/ends.rs"]
@@ -14,6 +13,7 @@ mod ends;
 mod fuzz;
 #[path = "thread_detect/refusals.rs"]
 mod refusals;
+mod thread_util;
 
 use camcraft_kernel::CancelToken;
 use camcraft_kernel::thread_detect::{
@@ -66,7 +66,11 @@ fn m6_m8_m10_read_exactly() {
         close(f.top, len, 1e-9, &what);
         assert_eq!(f.axis_dir, [0.0, 0.0, 1.0]);
         assert!(f.axis_origin.iter().all(|c| c.abs() < 1e-9));
-        assert!(f.through && f.ends == [EndKind::Open, EndKind::Open], "{what}: {:?}", f.ends);
+        assert!(
+            f.through && f.ends == [EndKind::Open, EndKind::Open],
+            "{what}: {:?}",
+            f.ends
+        );
         let h = f.helix.expect("a fitted helix");
         close(h.pitch_mm, p, 1e-4, &what);
         close(h.lead_mm, p, 1e-4, &what);
@@ -74,8 +78,16 @@ fn m6_m8_m10_read_exactly() {
         close(h.flank_deg, 60.0, 0.05, &what);
         close(h.root_width_mm, p / 8.0, 2e-3, &what);
         close(h.crest_width_mm, p / 4.0, 2e-3, &what);
-        assert!(h.turns > len / p - 1.5 && h.turns <= len / p + 1e-3, "{what}: {} turns", h.turns);
-        assert!(h.max_residual_mm < 1e-3, "{what}: residual {}", h.max_residual_mm);
+        assert!(
+            h.turns > len / p - 1.5 && h.turns <= len / p + 1e-3,
+            "{what}: {} turns",
+            h.turns
+        );
+        assert!(
+            h.max_residual_mm < 1e-3,
+            "{what}: residual {}",
+            h.max_residual_mm
+        );
         assert_eq!(f.thread_faces, vec![3, 4, 5, 6]);
     }
 }
@@ -107,7 +119,12 @@ fn a_tapered_view_is_named() {
     s.taper = 1.0 / 32.0;
     let f = one(&thread(&s));
     assert!(f.causes.contains(&ThreadCause::Tapered), "{:?}", f.causes);
-    close(f.helix.expect("a fitted helix").pitch_mm, 1.5, 1e-3, "taper pitch");
+    close(
+        f.helix.expect("a fitted helix").pitch_mm,
+        1.5,
+        1e-3,
+        "taper pitch",
+    );
     // The larger root at the top, the smaller crest at the bottom.
     close(f.major_mm, 2.0 * (5.0 + 12.0 / 32.0), 1e-9, "taper major");
     close(f.minor_mm, 10.0 - 1.0825 * 1.5, 1e-9, "taper minor");
@@ -118,7 +135,11 @@ fn a_crest_off_its_surface_is_named() {
     let mut m = thread(&Spec::iso(8.0, 1.25, 16.0));
     // The crest vertices lie 0.03 mm off the declared crest radius.
     let r = (8.0 - 1.0825 * 1.25) / 2.0 - 0.03;
-    m.faces[thread_util::CREST as usize] = FaceKind::Cylinder { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius: r };
+    m.faces[thread_util::CREST as usize] = FaceKind::Cylinder {
+        origin: [0.0; 3],
+        axis: [0.0, 0.0, 1.0],
+        radius: r,
+    };
     assert!(one(&m).causes.contains(&ThreadCause::Tapered));
 }
 
@@ -129,7 +150,11 @@ fn crest_faces_that_disagree_are_named() {
     let mut m = thread(&s);
     let r = (8.0 - 1.0825 * 1.25) / 2.0 + 0.015;
     let last = m.faces.len() - 1;
-    m.faces[last] = FaceKind::Cylinder { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius: r };
+    m.faces[last] = FaceKind::Cylinder {
+        origin: [0.0; 3],
+        axis: [0.0, 0.0, 1.0],
+        radius: r,
+    };
     assert!(one(&m).causes.contains(&ThreadCause::Tapered));
 }
 
@@ -149,7 +174,12 @@ fn a_reversed_axis_reads_the_same() {
 fn a_55_degree_view_is_named() {
     let f = one(&thread(&Spec::iso(8.0, 1.25, 16.0).with_flank_deg(55.0)));
     assert_eq!(f.causes, vec![ThreadCause::FlankAngle]);
-    close(f.helix.expect("a fitted helix").flank_deg, 55.0, 0.1, "flank angle");
+    close(
+        f.helix.expect("a fitted helix").flank_deg,
+        55.0,
+        0.1,
+        "flank angle",
+    );
 }
 
 #[test]
@@ -165,13 +195,28 @@ fn one_crest_face_and_one_per_turn_read_the_same() {
     let mut split = base.clone();
     split.crest_split = true;
     let (a, b) = (one(&thread(&base)), one(&thread(&split)));
-    assert!(b.thread_faces.len() > a.thread_faces.len() + 10, "{:?}", b.thread_faces);
-    for (x, y) in [(a.major_mm, b.major_mm), (a.minor_mm, b.minor_mm), (a.bottom, b.bottom), (a.top, b.top)] {
+    assert!(
+        b.thread_faces.len() > a.thread_faces.len() + 10,
+        "{:?}",
+        b.thread_faces
+    );
+    for (x, y) in [
+        (a.major_mm, b.major_mm),
+        (a.minor_mm, b.minor_mm),
+        (a.bottom, b.bottom),
+        (a.top, b.top),
+    ] {
         close(x, y, 1e-12, "split crest");
     }
-    assert_eq!((a.causes.clone(), a.ends, a.through), (b.causes.clone(), b.ends, b.through));
+    assert_eq!(
+        (a.causes.clone(), a.ends, a.through),
+        (b.causes.clone(), b.ends, b.through)
+    );
     let (ha, hb) = (a.helix.expect("helix a"), b.helix.expect("helix b"));
-    assert_eq!((ha.starts, ha.hand, ha.chains), (hb.starts, hb.hand, hb.chains));
+    assert_eq!(
+        (ha.starts, ha.hand, ha.chains),
+        (hb.starts, hb.hand, hb.chains)
+    );
     close(ha.pitch_mm, hb.pitch_mm, 1e-12, "pitch");
 }
 
@@ -182,7 +227,11 @@ fn a_varying_pitch_is_named() {
         p[2] += 0.002 * p[2] * p[2];
     }
     let f = one(&m);
-    assert!(f.causes.contains(&ThreadCause::PitchNotConstant), "{:?}", f.causes);
+    assert!(
+        f.causes.contains(&ThreadCause::PitchNotConstant),
+        "{:?}",
+        f.causes
+    );
 }
 
 #[test]
@@ -196,5 +245,10 @@ fn vertex_noise_keeps_the_reading() {
     }
     let f = one(&m);
     assert!(f.causes.is_empty(), "{:?}", f.causes);
-    close(f.helix.expect("a fitted helix").pitch_mm, 1.25, 2e-3, "noisy pitch");
+    close(
+        f.helix.expect("a fitted helix").pitch_mm,
+        1.25,
+        2e-3,
+        "noisy pitch",
+    );
 }

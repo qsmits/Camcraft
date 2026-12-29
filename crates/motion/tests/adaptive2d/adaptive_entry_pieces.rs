@@ -29,7 +29,9 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
 }
 
 fn region(loops: Vec<Loop>) -> Region {
-    let Ok(r) = Region::new(loops) else { panic!("fixture region") };
+    let Ok(r) = Region::new(loops) else {
+        panic!("fixture region")
+    };
     r
 }
 
@@ -84,7 +86,11 @@ fn solid_plunges(t: &Toolpath) -> Vec<(f64, f64, f64)> {
 fn entered_by_motion(t: &Toolpath, z: f64, x0: f64, x1: f64) -> bool {
     t.moves.iter().any(|m| {
         let axial = m.from.x == m.to.x && m.from.y == m.to.y;
-        m.kind != MoveKind::Rapid && !axial && (m.to.z - z).abs() < 1e-6 && m.from.z > z + 1e-6 && (x0..=x1).contains(&m.to.x)
+        m.kind != MoveKind::Rapid
+            && !axial
+            && (m.to.z - z).abs() < 1e-6
+            && m.from.z > z + 1e-6
+            && (x0..=x1).contains(&m.to.x)
     })
 }
 
@@ -93,16 +99,27 @@ fn entered_by_motion(t: &Toolpath, z: f64, x0: f64, x1: f64) -> bool {
 fn entered_by_helix(t: &Toolpath, z: f64, x0: f64, x1: f64) -> bool {
     t.moves.windows(2).any(|pair| {
         let (a, b) = (&pair[0], &pair[1]);
-        let (Some(aa), Some(ab)) = (a.arc, b.arc) else { return false };
-        a.kind == MoveKind::Feed && b.kind == MoveKind::Feed
-            && aa.center == ab.center && aa.ccw == ab.ccw && aa.plane == ArcPlane::Xy && ab.plane == ArcPlane::Xy
+        let (Some(aa), Some(ab)) = (a.arc, b.arc) else {
+            return false;
+        };
+        a.kind == MoveKind::Feed
+            && b.kind == MoveKind::Feed
+            && aa.center == ab.center
+            && aa.ccw == ab.ccw
+            && aa.plane == ArcPlane::Xy
+            && ab.plane == ArcPlane::Xy
             && (a.from.x + a.to.x - 2.0 * aa.center.x).abs() < 2e-6
             && (a.from.y + a.to.y - 2.0 * aa.center.y).abs() < 2e-6
-            && a.from.z > a.to.z && b.from.z > b.to.z && (b.to.z - z).abs() < 1e-6
+            && a.from.z > a.to.z
+            && b.from.z > b.to.z
+            && (b.to.z - z).abs() < 1e-6
             && a.to == b.from
-            && (a.from.x - b.to.x).abs() < 1e-6 && (a.from.y - b.to.y).abs() < 1e-6
+            && (a.from.x - b.to.x).abs() < 1e-6
+            && (a.from.y - b.to.y).abs() < 1e-6
             && (a.from.x - aa.center.x).hypot(a.from.y - aa.center.y) > 0.01
-            && [a.from.x, a.to.x, b.to.x, aa.center.x].into_iter().all(|x| (x0..=x1).contains(&x))
+            && [a.from.x, a.to.x, b.to.x, aa.center.x]
+                .into_iter()
+                .all(|x| (x0..=x1).contains(&x))
     })
 }
 
@@ -112,7 +129,9 @@ fn assert_named(t: &Toolpath) {
     for (x, y, z) in solid_plunges(t) {
         let at = format!("({x:.3}, {y:.3})");
         assert!(
-            t.notes.iter().any(|n| n.contains(&at) && n.contains("material")),
+            t.notes
+                .iter()
+                .any(|n| n.contains(&at) && n.contains("material")),
             "a plunge into material at {at} Z {z:.3} with no note naming it; notes: {:#?}",
             t.notes
         );
@@ -123,23 +142,43 @@ fn assert_named(t: &Toolpath) {
 /// each level, none by a plunge into material.
 #[test]
 fn each_piece_of_an_adaptive_pocket_gets_the_helix_at_each_level() {
-    let reg = region(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 80.0, 30.0)]);
+    let reg = region(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 80.0, 30.0),
+    ]);
     let t = cut(&reg, PocketStrategy::Adaptive);
     for z in LEVELS {
-        assert!(entered_by_helix(&t, z, 0.0, 30.0), "piece 1 not entered by a helix at Z {z}");
-        assert!(entered_by_helix(&t, z, 50.0, 80.0), "piece 2 not entered by a helix at Z {z}");
+        assert!(
+            entered_by_helix(&t, z, 0.0, 30.0),
+            "piece 1 not entered by a helix at Z {z}"
+        );
+        assert!(
+            entered_by_helix(&t, z, 50.0, 80.0),
+            "piece 2 not entered by a helix at Z {z}"
+        );
     }
-    assert!(solid_plunges(&t).is_empty(), "plunges into material: {:?}; notes: {:#?}", solid_plunges(&t), t.notes);
+    assert!(
+        solid_plunges(&t).is_empty(),
+        "plunges into material: {:?}; notes: {:#?}",
+        solid_plunges(&t),
+        t.notes
+    );
 }
 
 /// The Offset rings (the HSM plan's fallback) over the same two pockets:
 /// the second pocket's rings are entered by the helix too.
 #[test]
 fn offset_rings_enter_each_piece_by_the_helix() {
-    let reg = region(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 80.0, 30.0)]);
+    let reg = region(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 80.0, 30.0),
+    ]);
     let t = cut(&reg, PocketStrategy::OffsetRings);
     for z in LEVELS {
-        assert!(entered_by_motion(&t, z, 50.0, 80.0), "piece 2 not entered by a helix or ramp at Z {z}");
+        assert!(
+            entered_by_motion(&t, z, 50.0, 80.0),
+            "piece 2 not entered by a helix or ramp at Z {z}"
+        );
     }
     assert_named(&t);
 }
@@ -149,12 +188,22 @@ fn offset_rings_enter_each_piece_by_the_helix() {
 /// entered by motion at each level.
 #[test]
 fn an_outside_channel_and_a_pocket_name_every_plunge_into_material() {
-    let reg = region(vec![rect(0.0, 0.0, 40.0, 40.0), rect(14.0, 14.0, 26.0, 26.0), rect(60.0, 0.0, 85.0, 25.0)]);
+    let reg = region(vec![
+        rect(0.0, 0.0, 40.0, 40.0),
+        rect(14.0, 14.0, 26.0, 26.0),
+        rect(60.0, 0.0, 85.0, 25.0),
+    ]);
     for s in [PocketStrategy::Adaptive, PocketStrategy::OffsetRings] {
         let t = cut(&reg, s);
         for z in LEVELS {
-            assert!(entered_by_motion(&t, z, 0.0, 40.0), "{s:?}: the channel not entered by motion at Z {z}");
-            assert!(entered_by_motion(&t, z, 60.0, 85.0), "{s:?}: the pocket not entered by motion at Z {z}");
+            assert!(
+                entered_by_motion(&t, z, 0.0, 40.0),
+                "{s:?}: the channel not entered by motion at Z {z}"
+            );
+            assert!(
+                entered_by_motion(&t, z, 60.0, 85.0),
+                "{s:?}: the pocket not entered by motion at Z {z}"
+            );
         }
         assert_named(&t);
     }
@@ -164,17 +213,31 @@ fn an_outside_channel_and_a_pocket_name_every_plunge_into_material() {
 /// a helix. Its tiny ring also exceeds the ramp leg budget.
 #[test]
 fn a_tiny_second_piece_names_its_plunge_stand_in_at_each_level() {
-    let reg = region(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 60.1, 10.1)]);
+    let reg = region(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 60.1, 10.1),
+    ]);
     let t = cut(&reg, PocketStrategy::OffsetRings);
     let plunges = solid_plunges(&t);
-    assert!(!plunges.is_empty(), "fixture must reach the solid plunge stand-in");
+    assert!(
+        !plunges.is_empty(),
+        "fixture must reach the solid plunge stand-in"
+    );
     for z in LEVELS {
-        let hits: Vec<_> = plunges.iter().filter(|&&(x, _, pz)| x > 50.0 && (pz - z).abs() < 1e-6).collect();
+        let hits: Vec<_> = plunges
+            .iter()
+            .filter(|&&(x, _, pz)| x > 50.0 && (pz - z).abs() < 1e-6)
+            .collect();
         assert!(!hits.is_empty(), "no solid plunge on piece 2 at Z {z}");
         for &&(x, y, pz) in &hits {
             let site = format!("the pass start ({x:.3}, {y:.3}) at Z {pz:.3} is in material and");
-            assert!(t.notes.iter().any(|n| n.contains(&site) && n.contains("plunged into material")),
-                "no named plunge stand-in for {site}; notes: {:?}", t.notes);
+            assert!(
+                t.notes
+                    .iter()
+                    .any(|n| n.contains(&site) && n.contains("plunged into material")),
+                "no named plunge stand-in for {site}; notes: {:?}",
+                t.notes
+            );
         }
     }
 }
@@ -184,7 +247,10 @@ fn a_tiny_second_piece_names_its_plunge_stand_in_at_each_level() {
 fn corner_blends_keep_named_solid_restarts_at_each_level() {
     // The first piece has corners to blend and room for the asked helix.
     // The separate tiny piece fits the tool, but neither a helix nor a ramp.
-    let reg = region(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 60.1, 10.1)]);
+    let reg = region(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 60.1, 10.1),
+    ]);
     let mut p = params(PocketStrategy::OffsetRings);
     let sharp = pocket(&reg, &p).expect("sharp reference pocket");
     p.blend_turns = true;
@@ -192,27 +258,50 @@ fn corner_blends_keep_named_solid_restarts_at_each_level() {
     assert!(blended.all_finite() && blended.is_chained());
 
     let plunges = solid_plunges(&blended);
-    assert_eq!(plunges, solid_plunges(&sharp), "blending must keep the solid restart sites and depths");
+    assert_eq!(
+        plunges,
+        solid_plunges(&sharp),
+        "blending must keep the solid restart sites and depths"
+    );
     for z in LEVELS {
         // Count only added planar feed arcs, not entry helices or fitted arcs
         // that the sharp reference already had.
-        assert!(blended.moves.iter().any(|m| {
-            m.kind == MoveKind::Feed
-                && m.from.z == z && m.to.z == z
-                && m.arc.is_some_and(|a| a.plane == ArcPlane::Xy)
-                && !sharp.moves.iter().any(|s| s.from == m.from && s.to == m.to && s.arc == m.arc)
-        }), "no added planar corner blend arc at Z {z}");
-        assert!(entered_by_helix(&blended, z, 0.0, 30.0), "first piece lost its helix at Z {z}");
-        assert!(plunges.iter().any(|&(x, y, pz)| {
-            (50.0..60.1).contains(&x) && (0.0..10.1).contains(&y) && (pz - z).abs() < 1e-6
-        }), "no solid restart in the tiny piece at Z {z}");
+        assert!(
+            blended.moves.iter().any(|m| {
+                m.kind == MoveKind::Feed
+                    && m.from.z == z
+                    && m.to.z == z
+                    && m.arc.is_some_and(|a| a.plane == ArcPlane::Xy)
+                    && !sharp
+                        .moves
+                        .iter()
+                        .any(|s| s.from == m.from && s.to == m.to && s.arc == m.arc)
+            }),
+            "no added planar corner blend arc at Z {z}"
+        );
+        assert!(
+            entered_by_helix(&blended, z, 0.0, 30.0),
+            "first piece lost its helix at Z {z}"
+        );
+        assert!(
+            plunges.iter().any(|&(x, y, pz)| {
+                (50.0..60.1).contains(&x) && (0.0..10.1).contains(&y) && (pz - z).abs() < 1e-6
+            }),
+            "no solid restart in the tiny piece at Z {z}"
+        );
     }
     // Check all uncleared axial plunges, not just one representative site.
     // Naming both XY and Z prevents a note at one level hiding another.
     for (x, y, z) in plunges {
         let site = format!("the pass start ({x:.3}, {y:.3}) at Z {z:.3} is in material and");
-        assert!(blended.notes.iter().any(|n| n.contains(&site) && n.contains("plunged into material")),
-            "no named solid restart for {site}; notes: {:?}", blended.notes);
+        assert!(
+            blended
+                .notes
+                .iter()
+                .any(|n| n.contains(&site) && n.contains("plunged into material")),
+            "no named solid restart for {site}; notes: {:?}",
+            blended.notes
+        );
     }
 }
 
@@ -220,14 +309,28 @@ fn corner_blends_keep_named_solid_restarts_at_each_level() {
 /// take the asked helix. The diagnostic names the ramp site and level.
 #[test]
 fn a_narrow_second_piece_names_its_ramp_stand_in_at_each_level() {
-    let reg = region(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 61.0, 11.0)]);
+    let reg = region(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 61.0, 11.0),
+    ]);
     let t = cut(&reg, PocketStrategy::OffsetRings);
     for z in LEVELS {
-        assert!(entered_by_motion(&t, z, 50.0, 61.0), "no ramp on piece 2 at Z {z}");
-        assert!(!entered_by_helix(&t, z, 50.0, 61.0), "narrow piece unexpectedly fits a helix");
+        assert!(
+            entered_by_motion(&t, z, 50.0, 61.0),
+            "no ramp on piece 2 at Z {z}"
+        );
+        assert!(
+            !entered_by_helix(&t, z, 50.0, 61.0),
+            "narrow piece unexpectedly fits a helix"
+        );
         let site = format!("the pass start (56.000, 5.000) at Z {z:.3} is in material and");
-        assert!(t.notes.iter().any(|n| n.contains(&site) && n.contains("ramp along the pass instead")),
-            "no named ramp stand-in for {site}; notes: {:?}", t.notes);
+        assert!(
+            t.notes
+                .iter()
+                .any(|n| n.contains(&site) && n.contains("ramp along the pass instead")),
+            "no named ramp stand-in for {site}; notes: {:?}",
+            t.notes
+        );
     }
     assert!(solid_plunges(&t).is_empty());
 }

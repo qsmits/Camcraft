@@ -27,7 +27,9 @@ impl OpParams {
         h: &mut std::hash::DefaultHasher,
     ) {
         let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
+        let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
+            digest::wh_opt(world, setup, src, h, v)
+        };
         // The kind tag opens the digest (M5.0.2): what was a magic
         // literal at the head of each arm is now the registry row's
         // data - the bytes written are unchanged.
@@ -43,9 +45,12 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                blend_turns, blend_radius,
+                blend_turns,
+                blend_radius,
                 holes,
-                tilt, picks, floor_stock: _
+                tilt,
+                picks,
+                floor_stock: _,
             } => {
                 w(h, *stepover);
                 wh(h, *clearance_z);
@@ -97,17 +102,29 @@ impl OpParams {
                 climb,
                 entry,
                 helix_radius,
-                blend_turns, blend_radius,
+                blend_turns,
+                blend_radius,
                 links: _,
                 tilt,
-                chain_overrides, finish, finish_feed, picks: _, floor_stock: _
+                chain_overrides,
+                finish,
+                finish_feed,
+                picks: _,
+                floor_stock: _,
             } => {
                 w(h, *stock_to_leave);
                 wh(h, *clearance_z);
                 wh(h, *retract_z);
                 wh(h, *top_z);
                 wh(h, *bottom_z);
-                for v in [*stepdown, *feed, *plunge_feed, *tolerance, *tab_width, *tab_height] {
+                for v in [
+                    *stepdown,
+                    *feed,
+                    *plunge_feed,
+                    *tolerance,
+                    *tab_width,
+                    *tab_height,
+                ] {
                     w(h, v);
                 }
                 h.write_u32(*tab_count);
@@ -183,7 +200,9 @@ impl OpParams {
                 optimal_load,
                 blend_turns,
                 tilt,
-                pass_start, picks: _, floor_stock: _
+                pass_start,
+                picks: _,
+                floor_stock: _,
             } => {
                 w(h, *stepover);
                 w(h, *stock_to_leave);
@@ -259,7 +278,8 @@ impl OpParams {
                 troch,
                 rest,
                 tilt,
-                pass_start, picks: _
+                pass_start,
+                picks: _,
             } => {
                 w(h, *stepover);
                 w(h, *stock_to_leave);
@@ -324,7 +344,8 @@ impl OpParams {
             | OpParams::Circular { .. } => self.stamp_mill2d(world, setup, src, h),
             OpParams::Pocket3D { .. }
             | OpParams::Finish3D { .. }
-            | OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => self.stamp_mill3d(world, setup, src, h),
+            | OpParams::Deburr { .. }
+            | OpParams::MultiAxisDeburr { .. } => self.stamp_mill3d(world, setup, src, h),
             OpParams::Contour5D { .. }
             | OpParams::Parallel5D { .. }
             | OpParams::Swarf { .. }
@@ -357,7 +378,10 @@ impl OpParams {
             | OpParams::SinkerBurn { .. }
             | OpParams::SinkerSideBurn { .. }
             | OpParams::SlotUndercut { .. }
-            | OpParams::PlasmaProfile { .. } | OpParams::WaterjetProfile { .. } | OpParams::LaserProfile { .. } | OpParams::CenterPunch { .. } => self.stamp_cutting(world, setup, src, h),
+            | OpParams::PlasmaProfile { .. }
+            | OpParams::WaterjetProfile { .. }
+            | OpParams::LaserProfile { .. }
+            | OpParams::CenterPunch { .. } => self.stamp_cutting(world, setup, src, h),
         }
         self.stamp_links(h);
         self.stamp_picks(h);
@@ -387,14 +411,14 @@ pub(super) fn write_chain_overrides(h: &mut impl Hasher, chain_overrides: &[supe
     }
 }
 
+mod cutting;
 mod digest;
+mod holes;
 mod mill2d;
 mod mill3d;
 mod multiaxis;
 mod multiaxis_pocket;
-mod thread_library;
-mod turning;
-mod holes;
-mod cutting;
 #[cfg(test)]
 mod size_tests;
+mod thread_library;
+mod turning;

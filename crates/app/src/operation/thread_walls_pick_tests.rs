@@ -58,7 +58,11 @@ fn annulus(f: &mut Vec<Triangle>, r0: f64, r1: f64, z: f64, up: bool) {
     for i in 0..N {
         let j = (i + 1) % N;
         for [p, q, r] in [[a[i], b[i], b[j]], [a[i], b[j], a[j]]] {
-            f.push(if up { Triangle::new(at(p), at(q), at(r)) } else { Triangle::new(at(p), at(r), at(q)) });
+            f.push(if up {
+                Triangle::new(at(p), at(q), at(r))
+            } else {
+                Triangle::new(at(p), at(r), at(q))
+            });
         }
     }
 }
@@ -79,20 +83,37 @@ fn threaded_counterbore() -> Arc<[Triangle]> {
 /// The plate with both threads replaced, its mesh then swapped for the counterbored plate.
 fn world() -> (World, History) {
     let (world, mut h) = (new_world(), History::default());
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step");
-    h.execute(&world, ImportModel::new(&path).expect("the plate reads").renamed("part"));
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step");
+    h.execute(
+        &world,
+        ImportModel::new(&path)
+            .expect("the plate reads")
+            .renamed("part"),
+    );
     let e = model::find_by_name(&world, "part").expect("the model");
-    let Read::Record { record, .. } = modeled_threads::read(&world, &e) else { panic!("a record") };
+    let Read::Record { record, .. } = modeled_threads::read(&world, &e) else {
+        panic!("a record")
+    };
     let ids: Vec<u32> = record.threads.iter().map(|t| t.id).collect();
-    EditThreadCallouts::replace(&world, "part", &ids).expect("replaced").run(&mut h, &world);
+    EditThreadCallouts::replace(&world, "part", &ids)
+        .expect("replaced")
+        .run(&mut h, &world);
     // The mesh changes, the callouts stay: restamp the record to the new facets, as a landing does.
     let old = modeled_threads::raw(&world, &e).expect("the record");
     let facets = threaded_counterbore();
     let len = facets.len();
     model::set_facets(&world, &e, facets);
-    let stamp = modeled_threads::ModeledThreads { rev: model::rev_of(&world, &e), len, ..old };
+    let stamp = modeled_threads::ModeledThreads {
+        rev: model::rev_of(&world, &e),
+        len,
+        ..old
+    };
     modeled_threads::put_raw(&world, &e, Some(&stamp));
-    assert!(crate::thread_callouts::of(&world, &e).is_some(), "the callouts stand on the new facets");
+    assert!(
+        crate::thread_callouts::of(&world, &e).is_some(),
+        "the callouts stand on the new facets"
+    );
     (world, h)
 }
 
@@ -101,10 +122,26 @@ fn world() -> (World, History) {
 fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() {
     let (world, mut h) = world();
     let (world, h) = (&world, &mut h);
-    rpc(world, h, "set_stock", json!({ "from_model": "part" }), false);
-    for (kind, tool, name) in [("Drill", "DR-0680", "D"), ("Thread", "TM-0600-P125", "T"), ("Bore", "EM-1000-4FL", "B")] {
+    rpc(
+        world,
+        h,
+        "set_stock",
+        json!({ "from_model": "part" }),
+        false,
+    );
+    for (kind, tool, name) in [
+        ("Drill", "DR-0680", "D"),
+        ("Thread", "TM-0600-P125", "T"),
+        ("Bore", "EM-1000-4FL", "B"),
+    ] {
         rpc(world, h, "add_tool", json!({ "catalog": tool }), false);
-        rpc(world, h, "add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }), false);
+        rpc(
+            world,
+            h,
+            "add_operation",
+            json!({ "kind": kind, "tool": tool, "source": "part", "name": name }),
+            false,
+        );
     }
     let (x, y) = C;
     let picks = [
@@ -114,36 +151,96 @@ fn a_pick_on_a_threaded_counterbore_lists_the_radius_of_its_kind_and_no_other() 
         ("the ring rim", [x + RING, y, 5.0]),
     ];
     // (operation, key of its params, the radius that its rule lists)
-    for (name, key, want) in [("D", "drill", BORE), ("T", "thread", MINOR), ("B", "bore", RING)] {
+    for (name, key, want) in [
+        ("D", "drill", BORE),
+        ("T", "thread", MINOR),
+        ("B", "bore", RING),
+    ] {
         for (what, at) in picks {
-            let out = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": at, "model": "part" }), false);
+            let out = rpc(
+                world,
+                h,
+                "add_picked_hole",
+                json!({ "name": name, "at": at, "model": "part" }),
+                false,
+            );
             assert_eq!(out["added"], json!(true), "{name} {what}: {out}");
             let job = rpc(world, h, "get_job", json!({}), false);
-            let op = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == name)).cloned().expect("the operation");
-            let list = op["params"][key]["holes"].as_array().cloned().unwrap_or_default();
+            let op = job["operations"]
+                .as_array()
+                .and_then(|o| o.iter().find(|o| o["name"] == name))
+                .cloned()
+                .expect("the operation");
+            let list = op["params"][key]["holes"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             assert_eq!(list.len(), 1, "{name} {what}: {list:?}");
             let r = list[0]["radius"].as_f64().expect("a radius");
-            assert!((r - want).abs() < 1e-5, "{name} {what}: listed {r}, its rule lists {want}");
+            assert!(
+                (r - want).abs() < 1e-5,
+                "{name} {what}: listed {r}, its rule lists {want}"
+            );
             if name == "B" {
-                assert!(out.to_string().contains("bored as its own hole"), "{name} {what}: a Bore names its ring: {out}");
+                assert!(
+                    out.to_string().contains("bored as its own hole"),
+                    "{name} {what}: a Bore names its ring: {out}"
+                );
             }
             // The same hole from any wall is one hole: a second pick is refused, a removal on another wall takes it out.
-            let again = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": at }), true);
-            assert!(again.to_string().contains("already in the list"), "{name} {what}: {again}");
-            let gone = rpc(world, h, "remove_picked_hole", json!({ "name": name, "at": picks[(picks.len() + 1) % picks.len()].1, "model": "part" }), false);
+            let again = rpc(
+                world,
+                h,
+                "add_picked_hole",
+                json!({ "name": name, "at": at }),
+                true,
+            );
+            assert!(
+                again.to_string().contains("already in the list"),
+                "{name} {what}: {again}"
+            );
+            let gone = rpc(
+                world,
+                h,
+                "remove_picked_hole",
+                json!({ "name": name, "at": picks[(picks.len() + 1) % picks.len()].1, "model": "part" }),
+                false,
+            );
             assert_eq!(gone["added"], json!(false), "{name} {what}: {gone}");
         }
     }
     // A flat face beyond the ring is no hole, for each kind.
     for name in ["D", "T", "B"] {
-        let why = rpc(world, h, "add_picked_hole", json!({ "name": name, "at": [x + 12.0, y, 5.0] }), true);
-        assert!(why.to_string().contains("on no round Z-axis hole"), "{name}: {why}");
+        let why = rpc(
+            world,
+            h,
+            "add_picked_hole",
+            json!({ "name": name, "at": [x + 12.0, y, 5.0] }),
+            true,
+        );
+        assert!(
+            why.to_string().contains("on no round Z-axis hole"),
+            "{name}: {why}"
+        );
     }
 }
 
 fn rpc(world: &World, h: &mut History, name: &str, args: Value, refused: bool) -> Value {
     let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
-    let reply: Value = serde_json::from_str(&crate::mcp::answer_live(world, h, None, &line).reply.expect("a reply")).expect("json");
-    assert_eq!(reply["result"]["isError"].as_bool(), Some(refused), "{name} {args}: {reply}");
-    if refused { reply["result"]["content"][0]["text"].clone() } else { reply["result"]["structuredContent"].clone() }
+    let reply: Value = serde_json::from_str(
+        &crate::mcp::answer_live(world, h, None, &line)
+            .reply
+            .expect("a reply"),
+    )
+    .expect("json");
+    assert_eq!(
+        reply["result"]["isError"].as_bool(),
+        Some(refused),
+        "{name} {args}: {reply}"
+    );
+    if refused {
+        reply["result"]["content"][0]["text"].clone()
+    } else {
+        reply["result"]["structuredContent"].clone()
+    }
 }

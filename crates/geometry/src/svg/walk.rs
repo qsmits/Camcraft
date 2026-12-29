@@ -8,8 +8,8 @@
 //! layer convention; original implementation.
 
 use super::emit::Sink;
-use super::shapes::{self, Drawn};
 use super::facts::Facts;
+use super::shapes::{self, Drawn};
 use super::sheet;
 use super::transform::Affine;
 use super::xml::{Node, Tree};
@@ -25,14 +25,34 @@ const MAX_ACTIVE_DEPTH: usize = 256;
 /// Never drawn and never noted: definitions and document furniture.
 /// Stylesheets are counted once across the entire tree in `Walk::root`.
 const SILENT: &[&str] = &[
-    "defs", "symbol", "style", "metadata", "title", "desc", "namedview", "linearGradient",
-    "radialGradient", "filter", "RDF", "perspective", "font", "font-face", "cursor",
+    "defs",
+    "symbol",
+    "style",
+    "metadata",
+    "title",
+    "desc",
+    "namedview",
+    "linearGradient",
+    "radialGradient",
+    "filter",
+    "RDF",
+    "perspective",
+    "font",
+    "font-face",
+    "cursor",
 ];
 
 /// Elements that change an attribute or a transform of a shape after the file is read (SMIL
 /// animation, SVG 1.1 chapter 19, and `discard` of SVG 2). They can name their target with
 /// `href`, so one of them at any place in the tree refuses the import.
-const ANIMATION: &[&str] = &["animate", "set", "animateTransform", "animateMotion", "animateColor", "discard"];
+const ANIMATION: &[&str] = &[
+    "animate",
+    "set",
+    "animateTransform",
+    "animateMotion",
+    "animateColor",
+    "discard",
+];
 
 /// Children of a shape or of a `use` that draw nothing and change nothing. A sheet is checked
 /// for the whole tree in `Walk::root`.
@@ -128,7 +148,11 @@ impl<'a> Walk<'a> {
     }
 
     fn note_unsupported_effects(&mut self, facts: &Facts) -> Result<(), SvgError> {
-        let effects = [("clip-path", facts.clip_path), ("mask", facts.mask), ("marker", facts.marker)];
+        let effects = [
+            ("clip-path", facts.clip_path),
+            ("mask", facts.mask),
+            ("marker", facts.marker),
+        ];
         for (attr, present) in effects {
             if present {
                 self.note(attr)?;
@@ -165,9 +189,13 @@ impl<'a> Walk<'a> {
                 )));
             }
             let sheet_link = name == "link"
-                && node.attr("rel").is_some_and(|rel| rel.to_ascii_lowercase().contains("stylesheet"));
+                && node
+                    .attr("rel")
+                    .is_some_and(|rel| rel.to_ascii_lowercase().contains("stylesheet"));
             if sheet_link {
-                return Err(invalid("<link> to an external style sheet is not supported"));
+                return Err(invalid(
+                    "<link> to an external style sheet is not supported",
+                ));
             }
             if name == "style" {
                 sheet::check(&node.text, &mut notes)?;
@@ -182,7 +210,9 @@ impl<'a> Walk<'a> {
         // A `use` can visit the parent again: charge the scan of its children.
         self.charge(node.children.len())?;
         for &child in &node.children {
-            let Some(child) = self.node(child) else { continue };
+            let Some(child) = self.node(child) else {
+                continue;
+            };
             if !DESCRIPTIVE.contains(&child.name.as_str()) {
                 let name: String = child.name.chars().take(40).collect();
                 self.note(&format!("{name} in {parent}"))?;
@@ -216,7 +246,10 @@ impl<'a> Walk<'a> {
         let children = self.node(0).map(|n| n.children.clone()).unwrap_or_default();
         for child in children {
             let layer = self.node(child).filter(|n| n.name == "g").map(|n| {
-                n.attr("inkscape:label").or_else(|| n.attr("id")).unwrap_or(DEFAULT_LAYER).to_owned()
+                n.attr("inkscape:label")
+                    .or_else(|| n.attr("id"))
+                    .unwrap_or(DEFAULT_LAYER)
+                    .to_owned()
             });
             self.sink.layer = layer.unwrap_or_else(|| DEFAULT_LAYER.to_owned());
             self.element(child, root_map, 0, 0)?;
@@ -225,7 +258,13 @@ impl<'a> Walk<'a> {
     }
 
     /// Draw element `index` whose parent maps user space through `parent`.
-    fn element(&mut self, index: usize, parent: Affine, uses: usize, depth: usize) -> Result<(), SvgError> {
+    fn element(
+        &mut self,
+        index: usize,
+        parent: Affine,
+        uses: usize,
+        depth: usize,
+    ) -> Result<(), SvgError> {
         if depth >= MAX_ACTIVE_DEPTH {
             return Err(invalid(format!(
                 "active traversal depth exceeds {MAX_ACTIVE_DEPTH} elements across groups and references"
@@ -238,7 +277,9 @@ impl<'a> Walk<'a> {
             )));
         }
         self.visits += 1;
-        let Some(node) = self.node(index) else { return Ok(()) };
+        let Some(node) = self.node(index) else {
+            return Ok(());
+        };
         let name = node.name.clone();
         if SILENT.contains(&name.as_str()) {
             return Ok(());
@@ -288,12 +329,28 @@ impl<'a> Walk<'a> {
     }
 
     /// A `use` of an element in this file: drawn at its x, y; any other reference is noted.
-    fn reference(&mut self, node: &'a Node, map: Affine, uses: usize, depth: usize) -> Result<(), SvgError> {
-        let href = node.attr("href").or_else(|| node.attr("xlink:href")).unwrap_or("").trim();
-        let target = href.strip_prefix('#').and_then(|id| self.ids.get(id).copied());
-        let Some(target) = target else { return self.note("use") };
+    fn reference(
+        &mut self,
+        node: &'a Node,
+        map: Affine,
+        uses: usize,
+        depth: usize,
+    ) -> Result<(), SvgError> {
+        let href = node
+            .attr("href")
+            .or_else(|| node.attr("xlink:href"))
+            .unwrap_or("")
+            .trim();
+        let target = href
+            .strip_prefix('#')
+            .and_then(|id| self.ids.get(id).copied());
+        let Some(target) = target else {
+            return self.note("use");
+        };
         if uses >= MAX_USE_DEPTH {
-            return Err(invalid(format!("<use> references nest more than {MAX_USE_DEPTH} deep (a reference loop?)")));
+            return Err(invalid(format!(
+                "<use> references nest more than {MAX_USE_DEPTH} deep (a reference loop?)"
+            )));
         }
         let at = Affine::translate(
             super::number::user_length(node.attr("x").unwrap_or("0"), "<use> x")?,
@@ -302,7 +359,9 @@ impl<'a> Walk<'a> {
         let map = map.then(at);
         match self.node(target) {
             // A symbol needs its own viewport, including the dimensions of this use.
-            Some(sym) if sym.name == "symbol" => Err(invalid("<symbol> viewport references are not supported")),
+            Some(sym) if sym.name == "symbol" => {
+                Err(invalid("<symbol> viewport references are not supported"))
+            }
             _ => self.element(target, map, uses + 1, depth + 1),
         }
     }

@@ -14,7 +14,10 @@ use super::probe::{Cutter, Prof};
 /// a pointed tip, an undercut head or a pilot - so the envelope keeps
 /// every hidden top as rest there.
 pub(super) fn reach(c: &Cutter, r: f64) -> Option<f64> {
-    let ball = r.is_finite() && r > 0.0 && (c.radius - r).abs() <= 1e-9 * r.max(1.0) && c.corner_r >= c.radius;
+    let ball = r.is_finite()
+        && r > 0.0
+        && (c.radius - r).abs() <= 1e-9 * r.max(1.0)
+        && c.corner_r >= c.radius;
     if !ball || c.tip_angle != 0.0 || c.undercut.is_some() || c.pilot.is_some() {
         return None;
     }
@@ -83,12 +86,26 @@ mod tests {
 
     #[test]
     fn a_pointed_undercut_or_piloted_cutter_is_not_read() {
-        let pointed = Cutter { tip_angle: 118.0, ..ball(3.0) };
+        let pointed = Cutter {
+            tip_angle: 118.0,
+            ..ball(3.0)
+        };
         assert_eq!(reach(&pointed, 3.0), None, "a pointed tip");
-        let head = Undercut { r: 3.0, height: 12.0, neck_r: 1.5, head: Head::Ball };
-        let lollipop = Cutter { undercut: Some(head), ..ball(3.0) };
+        let head = Undercut {
+            r: 3.0,
+            height: 12.0,
+            neck_r: 1.5,
+            head: Head::Ball,
+        };
+        let lollipop = Cutter {
+            undercut: Some(head),
+            ..ball(3.0)
+        };
         assert_eq!(reach(&lollipop, 3.0), None, "an undercut head");
-        let piloted = Cutter { pilot: Some((1.0, 4.0)), ..ball(3.0) };
+        let piloted = Cutter {
+            pilot: Some((1.0, 4.0)),
+            ..ball(3.0)
+        };
         assert_eq!(reach(&piloted, 3.0), None, "a pilot");
     }
 
@@ -106,11 +123,25 @@ mod tests {
             holder_len: 40.0,
         };
         let neck = vec![
-            HolderBand { above: 12.0, len: 10.0, r: 2.0 },
-            HolderBand { above: 22.0, len: 20.0, r: 3.0 },
+            HolderBand {
+                above: 12.0,
+                len: 10.0,
+                r: 2.0,
+            },
+            HolderBand {
+                above: 22.0,
+                len: 20.0,
+                r: 3.0,
+            },
         ];
-        let stack = HolderStack { neck, ..HolderStack::cylinder(&g) };
-        let necked = Cutter { neck: NeckBands::of(&g, &stack), ..ball(3.0) };
+        let stack = HolderStack {
+            neck,
+            ..HolderStack::cylinder(&g)
+        };
+        let necked = Cutter {
+            neck: NeckBands::of(&g, &stack),
+            ..ball(3.0)
+        };
         assert!(necked.neck.is_some(), "the neck rides with the cutter");
         assert_eq!(reach(&necked, 3.0), Some(12.0));
     }

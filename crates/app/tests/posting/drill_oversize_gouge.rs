@@ -23,10 +23,34 @@ fn holed_plate() -> camcraft_app::geometry::Mesh {
     let mut f = Vec::new();
     for i in 0..4 {
         let j = i + 1;
-        quad(at(j, 2.9, 10.0), at(i, 2.9, 10.0), at(i, 20.0, 10.0), at(j, 20.0, 10.0), &mut f);
-        quad(at(i, 2.9, 0.0), at(j, 2.9, 0.0), at(j, 20.0, 0.0), at(i, 20.0, 0.0), &mut f);
-        quad(at(i, 2.9, 10.0), at(j, 2.9, 10.0), at(j, 2.9, 0.0), at(i, 2.9, 0.0), &mut f);
-        quad(at(j, 20.0, 10.0), at(i, 20.0, 10.0), at(i, 20.0, 0.0), at(j, 20.0, 0.0), &mut f);
+        quad(
+            at(j, 2.9, 10.0),
+            at(i, 2.9, 10.0),
+            at(i, 20.0, 10.0),
+            at(j, 20.0, 10.0),
+            &mut f,
+        );
+        quad(
+            at(i, 2.9, 0.0),
+            at(j, 2.9, 0.0),
+            at(j, 20.0, 0.0),
+            at(i, 20.0, 0.0),
+            &mut f,
+        );
+        quad(
+            at(i, 2.9, 10.0),
+            at(j, 2.9, 10.0),
+            at(j, 2.9, 0.0),
+            at(i, 2.9, 0.0),
+            &mut f,
+        );
+        quad(
+            at(j, 20.0, 10.0),
+            at(i, 20.0, 10.0),
+            at(i, 20.0, 0.0),
+            at(j, 20.0, 0.0),
+            &mut f,
+        );
     }
     camcraft_app::geometry::Mesh::from_facets(f)
 }
@@ -52,7 +76,10 @@ fn an_oversize_drill_states_its_overcut_not_the_plate_height() {
     box_stock(&world, &mut history, 40.0, 40.0, 10.0);
     let mut drill = catalog_tool("DR-0600");
     drill.diameter = 6.2;
-    history.execute(&world, AddTool::new(&world, "DR-0620", drill).expect("tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0620", drill).expect("tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("plate", holed_plate()));
     let cmd = CreateOperation::new(
         &world,
@@ -62,14 +89,32 @@ fn an_oversize_drill_states_its_overcut_not_the_plate_height() {
         drill_params(hole(0.0, 0.0, 2.9, 10.0, 0.0, true), 10.0, 14.0),
     );
     history.execute(&world, cmd.expect("create drill"));
-    history.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Drill1").expect("generate drill"),
+    );
 
     let lines = posting::verification_gate(&world);
-    let line = lines.iter().find(|l| l.contains("gouge:")).unwrap_or_else(|| panic!("the gate convicts: {lines:?}"));
+    let line = lines
+        .iter()
+        .find(|l| l.contains("gouge:"))
+        .unwrap_or_else(|| panic!("the gate convicts: {lines:?}"));
     eprintln!("gate line: {line}");
-    assert!(line.contains("below the model") && line.contains("into the part"), "{line}");
+    assert!(
+        line.contains("below the model") && line.contains("into the part"),
+        "{line}"
+    );
     let w = worst(line);
-    assert!(w > 0.0 && w < 0.5, "the worst is the 0.2 mm reach, not the plate: {line}");
-    assert!(line.contains("a column cut"), "the column's own height is said beside it: {line}");
-    assert!(line.contains("Drill1"), "the op that reaches the worst cell is named: {line}");
+    assert!(
+        w > 0.0 && w < 0.5,
+        "the worst is the 0.2 mm reach, not the plate: {line}"
+    );
+    assert!(
+        line.contains("a column cut"),
+        "the column's own height is said beside it: {line}"
+    );
+    assert!(
+        line.contains("Drill1"),
+        "the op that reaches the worst cell is named: {line}"
+    );
 }

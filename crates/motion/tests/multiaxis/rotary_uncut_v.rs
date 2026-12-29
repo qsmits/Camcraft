@@ -166,10 +166,26 @@ fn an_end_vertices_only_oblique_v_keyway_is_refused() {
     let mut part = Vec::new();
     for j in 0..n {
         let k = (j + 1) % n;
-        part.push(Triangle::new(p(sec0[j], 0.0), p(sec0[k], 0.0), p(sec1[k], 24.0)));
-        part.push(Triangle::new(p(sec0[j], 0.0), p(sec1[k], 24.0), p(sec1[j], 24.0)));
-        part.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), p(sec0[k], 0.0), p(sec0[j], 0.0)));
-        part.push(Triangle::new(Point3::new(0.0, 0.0, 24.0), p(sec1[j], 24.0), p(sec1[k], 24.0)));
+        part.push(Triangle::new(
+            p(sec0[j], 0.0),
+            p(sec0[k], 0.0),
+            p(sec1[k], 24.0),
+        ));
+        part.push(Triangle::new(
+            p(sec0[j], 0.0),
+            p(sec1[k], 24.0),
+            p(sec1[j], 24.0),
+        ));
+        part.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            p(sec0[k], 0.0),
+            p(sec0[j], 0.0),
+        ));
+        part.push(Triangle::new(
+            Point3::new(0.0, 0.0, 24.0),
+            p(sec1[j], 24.0),
+            p(sec1[k], 24.0),
+        ));
     }
     let err = rotary_offset_in(&part, Some(&stock_at(8.0)), &params(8.0), &control())
         .expect_err("stock stands in the oblique end-only V-keyway");
@@ -195,16 +211,48 @@ fn an_end_vertices_only_v_bore_tube_stays_ok() {
     for j in 0..n {
         let k = (j + 1) % n;
         // Outer cylinder (CCW from outside).
-        part.push(Triangle::new(p(outer[j].0, outer[j].1, 0.0), p(outer[k].0, outer[k].1, 0.0), p(outer[k].0, outer[k].1, 24.0)));
-        part.push(Triangle::new(p(outer[j].0, outer[j].1, 0.0), p(outer[k].0, outer[k].1, 24.0), p(outer[j].0, outer[j].1, 24.0)));
+        part.push(Triangle::new(
+            p(outer[j].0, outer[j].1, 0.0),
+            p(outer[k].0, outer[k].1, 0.0),
+            p(outer[k].0, outer[k].1, 24.0),
+        ));
+        part.push(Triangle::new(
+            p(outer[j].0, outer[j].1, 0.0),
+            p(outer[k].0, outer[k].1, 24.0),
+            p(outer[j].0, outer[j].1, 24.0),
+        ));
         // Inner V-bore (inward normal).
-        part.push(Triangle::new(p(inner[j].0, inner[j].1, 0.0), p(inner[k].0, inner[k].1, 24.0), p(inner[k].0, inner[k].1, 0.0)));
-        part.push(Triangle::new(p(inner[j].0, inner[j].1, 0.0), p(inner[j].0, inner[j].1, 24.0), p(inner[k].0, inner[k].1, 24.0)));
+        part.push(Triangle::new(
+            p(inner[j].0, inner[j].1, 0.0),
+            p(inner[k].0, inner[k].1, 24.0),
+            p(inner[k].0, inner[k].1, 0.0),
+        ));
+        part.push(Triangle::new(
+            p(inner[j].0, inner[j].1, 0.0),
+            p(inner[j].0, inner[j].1, 24.0),
+            p(inner[k].0, inner[k].1, 24.0),
+        ));
         // Annular end caps at z=0 and z=24.
-        part.push(Triangle::new(p(inner[j].0, inner[j].1, 0.0), p(outer[k].0, outer[k].1, 0.0), p(outer[j].0, outer[j].1, 0.0)));
-        part.push(Triangle::new(p(inner[j].0, inner[j].1, 0.0), p(inner[k].0, inner[k].1, 0.0), p(outer[k].0, outer[k].1, 0.0)));
-        part.push(Triangle::new(p(inner[j].0, inner[j].1, 24.0), p(outer[j].0, outer[j].1, 24.0), p(outer[k].0, outer[k].1, 24.0)));
-        part.push(Triangle::new(p(inner[j].0, inner[j].1, 24.0), p(outer[k].0, outer[k].1, 24.0), p(inner[k].0, inner[k].1, 24.0)));
+        part.push(Triangle::new(
+            p(inner[j].0, inner[j].1, 0.0),
+            p(outer[k].0, outer[k].1, 0.0),
+            p(outer[j].0, outer[j].1, 0.0),
+        ));
+        part.push(Triangle::new(
+            p(inner[j].0, inner[j].1, 0.0),
+            p(inner[k].0, inner[k].1, 0.0),
+            p(outer[k].0, outer[k].1, 0.0),
+        ));
+        part.push(Triangle::new(
+            p(inner[j].0, inner[j].1, 24.0),
+            p(outer[j].0, outer[j].1, 24.0),
+            p(outer[k].0, outer[k].1, 24.0),
+        ));
+        part.push(Triangle::new(
+            p(inner[j].0, inner[j].1, 24.0),
+            p(outer[k].0, outer[k].1, 24.0),
+            p(inner[k].0, inner[k].1, 24.0),
+        ));
     }
     let path = rotary_offset_in(&part, Some(&stock_at(8.0)), &params(8.0), &control())
         .unwrap_or_else(|e| panic!("covered end-only V-bore is inside r5 outer wall: {e}"));
@@ -245,7 +293,14 @@ fn a_stepped_shaft_windowed_to_its_smaller_plain_section_stays_ok() {
 fn a_stepped_shaft_windowed_flush_at_its_shoulder_stays_ok() {
     let part = revolve(
         16,
-        &[(0.0, -16.0), (6.0, -16.0), (6.0, 4.0), (5.0, 4.0), (5.0, 20.0), (0.0, 20.0)],
+        &[
+            (0.0, -16.0),
+            (6.0, -16.0),
+            (6.0, 4.0),
+            (5.0, 4.0),
+            (5.0, 20.0),
+            (0.0, 20.0),
+        ],
     );
     let mut p = params(6.0);
     p.stock_to_leave = 0.5;
@@ -265,7 +320,11 @@ fn a_stepped_shaft_windowed_flush_at_its_shoulder_stays_ok() {
 fn a_shallow_through_d_flat_that_no_level_cuts_is_refused() {
     use super::rotary_dflat as dflat;
     let part = dflat::dflat_bar(64, -20.0, 20.0, 0.0, 5.8, None);
-    let p = dflat::params(camcraft_motion::machining2d::PocketStrategy::OffsetRings, 2.0, 12.0);
+    let p = dflat::params(
+        camcraft_motion::machining2d::PocketStrategy::OffsetRings,
+        2.0,
+        12.0,
+    );
     let st = dflat::stock(6.5, -20.0, 20.0);
     let err = rotary_offset_in(&part, Some(&st), &p, &dflat::control())
         .expect_err("r5.8 through-flat with D2 leaves stock standing and must refuse");

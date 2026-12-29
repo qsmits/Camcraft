@@ -30,7 +30,7 @@ mod pocket_support;
 
 use common::solid_part::{cap, rect, walls};
 use pocket_support::write_stl;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::mcp::Server;
@@ -56,8 +56,10 @@ fn island_base() -> Mesh {
 fn call(s: &mut Server, id: &mut i64, name: &str, args: Value) -> (bool, Value) {
     *id += 1;
     let reply = s
-        .handle(&json!({ "jsonrpc": "2.0", "id": *id, "method": "tools/call",
-            "params": { "name": name, "arguments": args } }))
+        .handle(
+            &json!({ "jsonrpc": "2.0", "id": *id, "method": "tools/call",
+            "params": { "name": name, "arguments": args } }),
+        )
         .expect("request gets response");
     let res = &reply["result"];
     let is_err = res["isError"] == json!(true);
@@ -87,15 +89,21 @@ fn helix_entry_over_a_single_rectangular_island_posts() {
     // The issue's script mounts its machine and post first, verbatim:
     // grbl-3axis.mch (spindle 1000..24000, the tool's rpm inside
     // range), the Grbl 1.1 post, hardwood as the work material.
-    let mch =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/grbl-3axis.mch");
+    let mch = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/machines/grbl-3axis.mch");
     let steps: [(&str, Value); 10] = [
         ("load_machine", json!({ "path": mch.display().to_string() })),
         ("select_post", json!({ "post": "Grbl 1.1" })),
         ("set_work_material", json!({ "material": "hardwood" })),
-        ("import_model", json!({ "name": "part", "path": stl.display().to_string() })),
+        (
+            "import_model",
+            json!({ "name": "part", "path": stl.display().to_string() }),
+        ),
         ("add_setup", json!({ "name": "Top" })),
-        ("fit_stock", json!({ "sides": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })),
+        (
+            "fit_stock",
+            json!({ "sides": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }),
+        ),
         (
             "set_wcs",
             json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
@@ -137,7 +145,10 @@ fn helix_entry_over_a_single_rectangular_island_posts() {
         .iter()
         .filter(|x| x["blocks_post"] == json!(true))
         .collect();
-    assert!(blocking.is_empty(), "the fallback path verifies clean: {blocking:?}");
+    assert!(
+        blocking.is_empty(),
+        "the fallback path verifies clean: {blocking:?}"
+    );
 
     // The issue's own outcome: the program posts on the issue's post
     // and writes its NC file.

@@ -43,7 +43,10 @@ fn block_with_hole() -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-H, -H), (H, -H), (H, H), (-H, H)];
@@ -63,10 +66,32 @@ fn world() -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", block_with_hole()));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, loc).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"));
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-1000-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"),
+    );
     world
 }
 
@@ -79,9 +104,15 @@ fn floor_face(world: &World) -> FeatureSel {
         .iter()
         .filter(|face| face.normal[2] > 0.99)
         .find(|face| {
-            face.loops.iter().filter(|l| l.kind == feature::LoopKind::Outer).any(|l| {
-                l.verts.iter().filter_map(|&v| f.verts.get(v as usize)).all(|p| (p[2] - FLOOR).abs() < 1e-4)
-            })
+            face.loops
+                .iter()
+                .filter(|l| l.kind == feature::LoopKind::Outer)
+                .any(|l| {
+                    l.verts
+                        .iter()
+                        .filter_map(|&v| f.verts.get(v as usize))
+                        .all(|p| (p[2] - FLOOR).abs() < 1e-4)
+                })
         })
         .expect("the floor face");
     FeatureSel::Face(face.id)
@@ -97,12 +128,15 @@ fn generate(world: &World, src: SrcRef, params: OpParams) -> Toolpath {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     };
     match operation::generate(world, &op, "") {
         Ok((t, w)) => {
             // #3035: the advisory fallback to the rings is not a verify flag.
-            let flagged = w.iter().any(|w| !matches!(w, camcraft_app::verify::Warning::StrategyFallback { .. }));
+            let flagged = w
+                .iter()
+                .any(|w| !matches!(w, camcraft_app::verify::Warning::StrategyFallback { .. }));
             assert!(!flagged, "verify flagged the path: {w:?}");
             t
         }
@@ -111,11 +145,17 @@ fn generate(world: &World, src: SrcRef, params: OpParams) -> Toolpath {
 }
 
 fn hole(world: &World) -> SrcRef {
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: floor_face(world) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: floor_face(world),
+    }])
 }
 
 fn pocket(strategy: PocketStrategy, climb: bool) -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 4.0,
@@ -162,7 +202,8 @@ fn contour(side: Side, climb: bool, lead: Lead, bottom: f64) -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -192,17 +233,27 @@ fn in_solid(q: Point3) -> bool {
     }
     // The tip at `q.z`, the shank up: inside the hole's column the roof
     // is the floor, anywhere else the block's top.
-    let roof = if q.x.abs() + rr > H || q.y.abs() + rr > H { 20.0 } else { FLOOR };
+    let roof = if q.x.abs() + rr > H || q.y.abs() + rr > H {
+        20.0
+    } else {
+        FLOOR
+    };
     q.z < roof - TOL
 }
 
 fn first_in_solid(t: &Toolpath) -> Option<Point3> {
     for m in &t.moves {
         for (a, b) in m.segments3(0.005) {
-            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1).ceil().clamp(1.0, 10_000.0) as usize;
+            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1)
+                .ceil()
+                .clamp(1.0, 10_000.0) as usize;
             for k in 0..=n {
                 let s = k as f64 / n as f64;
-                let q = Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
+                let q = Point3::new(
+                    a.x + (b.x - a.x) * s,
+                    a.y + (b.y - a.y) * s,
+                    a.z + (b.z - a.z) * s,
+                );
                 if in_solid(q) {
                     return Some(q);
                 }
@@ -246,38 +297,79 @@ fn the_2d_pocket_wall_pass_runs_counter_clockwise_under_climb() {
     for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
         for climb in [true, false] {
             let t = generate(&world, hole(&world), pocket(strategy, climb));
-            assert!(first_in_solid(&t).is_none(), "{strategy:?} climb={climb}: the pocket cuts the block");
+            assert!(
+                first_in_solid(&t).is_none(),
+                "{strategy:?} climb={climb}: the pocket cuts the block"
+            );
             // The wall ring is the [-5, 5] centre square.
             let turn = turn_at(&t, FLOOR, 4.99);
             assert_ne!(turn, 0.0, "{strategy:?}: no wall pass at the floor");
-            assert_eq!(turn > 0.0, climb, "{strategy:?} climb={climb}: wall pass swept {turn}");
+            assert_eq!(
+                turn > 0.0,
+                climb,
+                "{strategy:?} climb={climb}: wall pass swept {turn}"
+            );
         }
     }
     for climb in [true, false] {
         let t = generate(&world, hole(&world), adaptive2d(climb));
-        assert!(first_in_solid(&t).is_none(), "Adaptive2D climb={climb}: cuts the block");
+        assert!(
+            first_in_solid(&t).is_none(),
+            "Adaptive2D climb={climb}: cuts the block"
+        );
         let turn = turn_at(&t, FLOOR, 4.99);
         assert_ne!(turn, 0.0, "Adaptive2D: no wall pass at the floor");
-        assert_eq!(turn > 0.0, climb, "Adaptive2D climb={climb}: wall pass swept {turn}");
+        assert_eq!(
+            turn > 0.0,
+            climb,
+            "Adaptive2D climb={climb}: wall pass swept {turn}"
+        );
     }
 }
 
 #[test]
 fn the_2d_contour_runs_clockwise_outside_and_counter_clockwise_in_the_hole_under_climb() {
     let world = world();
-    for lead in [Lead::None, Lead::Arc { radius: 3.0 }, Lead::Tangential { radius: 3.0 }, Lead::Perpendicular { length: 3.0 }] {
+    for lead in [
+        Lead::None,
+        Lead::Arc { radius: 3.0 },
+        Lead::Tangential { radius: 3.0 },
+        Lead::Perpendicular { length: 3.0 },
+    ] {
         for climb in [true, false] {
-            let out = generate(&world, SrcRef::Entity("part".into()), contour(Side::Outside, climb, lead, 0.0));
-            assert!(first_in_solid(&out).is_none(), "outside {lead:?} climb={climb}: gouges the block");
+            let out = generate(
+                &world,
+                SrcRef::Entity("part".into()),
+                contour(Side::Outside, climb, lead, 0.0),
+            );
+            assert!(
+                first_in_solid(&out).is_none(),
+                "outside {lead:?} climb={climb}: gouges the block"
+            );
             let turn = turn_at(&out, 0.0, 24.9);
             assert_ne!(turn, 0.0, "outside: no ring at Z 0");
-            assert_eq!(turn < 0.0, climb, "outside {lead:?} climb={climb}: swept {turn} (climb = CW outside)");
+            assert_eq!(
+                turn < 0.0,
+                climb,
+                "outside {lead:?} climb={climb}: swept {turn} (climb = CW outside)"
+            );
 
-            let bore = generate(&world, hole(&world), contour(Side::Inside, climb, lead, FLOOR));
-            assert!(first_in_solid(&bore).is_none(), "hole {lead:?} climb={climb}: gouges the block");
+            let bore = generate(
+                &world,
+                hole(&world),
+                contour(Side::Inside, climb, lead, FLOOR),
+            );
+            assert!(
+                first_in_solid(&bore).is_none(),
+                "hole {lead:?} climb={climb}: gouges the block"
+            );
             let turn = turn_at(&bore, FLOOR, 4.99);
             assert_ne!(turn, 0.0, "hole: no ring at the floor");
-            assert_eq!(turn > 0.0, climb, "hole {lead:?} climb={climb}: swept {turn} (climb = CCW inside)");
+            assert_eq!(
+                turn > 0.0,
+                climb,
+                "hole {lead:?} climb={climb}: swept {turn} (climb = CCW inside)"
+            );
         }
     }
 }

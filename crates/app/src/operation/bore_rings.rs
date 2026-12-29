@@ -11,10 +11,15 @@ use crate::drilling::{Counterbore, Hole};
 /// sentence per ring taken and one per hole left out, in list order.
 /// Is `c` the ring of the stepped hole `h`: on its axis, over its narrow bore?
 pub(super) fn ring_of(h: &Hole, c: &Counterbore) -> bool {
-    (h.xy.x - c.xy.x).abs() <= 0.05 && (h.xy.y - c.xy.y).abs() <= 0.05 && (h.radius - c.hole_radius).abs() <= 1e-6
+    (h.xy.x - c.xy.x).abs() <= 0.05
+        && (h.xy.y - c.xy.y).abs() <= 0.05
+        && (h.radius - c.hole_radius).abs() <= 1e-6
 }
 
-pub(super) fn take_rings(holes: &mut Vec<Hole>, rings: &[Counterbore]) -> (Vec<String>, Vec<String>) {
+pub(super) fn take_rings(
+    holes: &mut Vec<Hole>,
+    rings: &[Counterbore],
+) -> (Vec<String>, Vec<String>) {
     let (mut taken, mut left) = (Vec::new(), Vec::new());
     let near = ring_of;
     let mut kept = Vec::with_capacity(holes.len());
@@ -61,11 +66,25 @@ mod tests {
     use crate::geo2d::Point2;
 
     fn hole(stepped: bool) -> Hole {
-        Hole { xy: Point2::new(1.0, 2.0), radius: 2.5, entry_z: 10.0, floor_z: 0.0, through: true, stepped }
+        Hole {
+            xy: Point2::new(1.0, 2.0),
+            radius: 2.5,
+            entry_z: 10.0,
+            floor_z: 0.0,
+            through: true,
+            stepped,
+        }
     }
 
     fn ring(at_mouth: bool) -> Counterbore {
-        Counterbore { xy: Point2::new(1.0, 2.0), radius: 4.5, entry_z: 10.0, floor_z: 5.0, hole_radius: 2.5, at_mouth }
+        Counterbore {
+            xy: Point2::new(1.0, 2.0),
+            radius: 4.5,
+            entry_z: 10.0,
+            floor_z: 5.0,
+            hole_radius: 2.5,
+            at_mouth,
+        }
     }
 
     #[test]
@@ -74,7 +93,15 @@ mod tests {
         let (taken, left) = take_rings(&mut holes, &[ring(true)]);
         assert_eq!((taken.len(), left.len()), (1, 0));
         assert_eq!(holes.len(), 2);
-        assert_eq!((holes[1].radius, holes[1].floor_z, holes[1].stepped, holes[1].through), (4.5, 5.0, false, false));
+        assert_eq!(
+            (
+                holes[1].radius,
+                holes[1].floor_z,
+                holes[1].stepped,
+                holes[1].through
+            ),
+            (4.5, 5.0, false, false)
+        );
         assert_eq!(holes[0].radius, 2.5, "a plain hole passes untouched");
     }
 
@@ -86,6 +113,9 @@ mod tests {
         assert!(left[0].contains("does not open at its mouth"), "{left:?}");
         let mut holes = vec![hole(true)];
         let (_, left) = take_rings(&mut holes, &[]);
-        assert!(holes.is_empty() && left[0].contains("could not be read"), "{left:?}");
+        assert!(
+            holes.is_empty() && left[0].contains("could not be read"),
+            "{left:?}"
+        );
     }
 }

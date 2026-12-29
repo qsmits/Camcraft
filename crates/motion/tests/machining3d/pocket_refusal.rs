@@ -7,13 +7,15 @@ use camcraft_motion::machining2d::{GenError, PocketStrategy};
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, pocket3d, pocket3d_offset};
 
 fn boundary() -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(-10.0, -10.0),
-        Point2::new(10.0, -10.0),
-        Point2::new(10.0, 10.0),
-        Point2::new(-10.0, 10.0),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(-10.0, -10.0),
+            Point2::new(10.0, -10.0),
+            Point2::new(10.0, 10.0),
+            Point2::new(-10.0, 10.0),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -25,7 +27,12 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
             [min[2], max[2]][(i >> 2) & 1],
         )
     };
-    let quad = |a, b, c, d| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let quad = |a, b, c, d| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut facets = Vec::new();
     facets.extend(quad(4, 5, 7, 6));
     facets.extend(quad(0, 2, 3, 1));
@@ -60,7 +67,10 @@ fn params() -> Pocket3DParams {
 
 fn assert_refusal(facets: &[Triangle], p: &Pocket3DParams, expected: &str) {
     let region = boundary();
-    for result in [pocket3d(facets, &region, p), pocket3d_offset(facets, &region, p)] {
+    for result in [
+        pocket3d(facets, &region, p),
+        pocket3d_offset(facets, &region, p),
+    ] {
         match result {
             Err(GenError::Empty(message)) => assert_eq!(message, expected),
             other => panic!("expected an empty-pocket refusal, got {other:?}"),
@@ -71,7 +81,11 @@ fn assert_refusal(facets: &[Triangle], p: &Pocket3DParams, expected: &str) {
 #[test]
 fn filled_pocket_names_the_model() {
     let facets = box_facets([-20.0, -20.0, -20.0], [20.0, 20.0, 5.0]);
-    assert_refusal(&facets, &params(), "nothing to cut: the model fills the pocket at every level");
+    assert_refusal(
+        &facets,
+        &params(),
+        "nothing to cut: the model fills the pocket at every level",
+    );
 }
 
 #[test]
@@ -107,7 +121,10 @@ fn a_mask_keeps_the_too_narrow_reason() {
     assert!(reason(&filled, false).contains("the model fills the pocket"));
     // An error of a different kind passes unchanged.
     let other = masked_empty(GenError::Invalid("x".into()), true);
-    assert!(matches!(&other, GenError::Invalid(m) if m == "x"), "{other:?}");
+    assert!(
+        matches!(&other, GenError::Invalid(m) if m == "x"),
+        "{other:?}"
+    );
 }
 
 #[test]
@@ -132,20 +149,44 @@ fn only_air_above_the_model_cut_is_named() {
     use camcraft_motion::machining3d::{NO_LEVEL_ON_MODEL, SKIPPED_LEVELS};
     // The 6 mm strip beside the model, under an 8 mm tool, below Z -5.
     let facets = box_facets([-20.0, -20.0, -20.0], [4.0, 20.0, -5.0]);
-    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    let p = Pocket3DParams {
+        stepdown: 2.0,
+        ..params()
+    };
     let region = boundary();
-    for result in [pocket3d(&facets, &region, &p), pocket3d_offset(&facets, &region, &p)] {
+    for result in [
+        pocket3d(&facets, &region, &p),
+        pocket3d_offset(&facets, &region, &p),
+    ] {
         let path = result.unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
-        let note = path.notes.iter().find(|n| n.starts_with(NO_LEVEL_ON_MODEL)).unwrap_or_else(|| panic!("named: {:?}", path.notes));
+        let note = path
+            .notes
+            .iter()
+            .find(|n| n.starts_with(NO_LEVEL_ON_MODEL))
+            .unwrap_or_else(|| panic!("named: {:?}", path.notes));
         assert!(note.contains("too narrow for the 8 mm tool"), "{note}");
-        assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "{:?}", path.notes);
+        assert!(
+            path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)),
+            "{:?}",
+            path.notes
+        );
     }
     // A strip wide enough beside the model cuts there: no such note.
     let wide = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
-    for result in [pocket3d(&wide, &region, &p), pocket3d_offset(&wide, &region, &p)] {
+    for result in [
+        pocket3d(&wide, &region, &p),
+        pocket3d_offset(&wide, &region, &p),
+    ] {
         let path = result.unwrap_or_else(|e| panic!("a 14 mm strip cuts: {e}"));
-        assert!(path.moves.iter().any(|m| m.to.z < -5.0 - 1e-6), "the levels beside the model cut");
-        assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+        assert!(
+            path.moves.iter().any(|m| m.to.z < -5.0 - 1e-6),
+            "the levels beside the model cut"
+        );
+        assert!(
+            !path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)),
+            "{:?}",
+            path.notes
+        );
     }
 }
 
@@ -161,9 +202,14 @@ fn a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model() {
     // and -8), and a step to Z -9 left of X 4 (a 6 mm strip at Z -10).
     let mut facets = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
     facets.extend(box_facets([-4.0, -20.0, -20.0], [4.0, 20.0, -9.0]));
-    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    let p = Pocket3DParams {
+        stepdown: 2.0,
+        ..params()
+    };
     // The op ahead cleared every column right of X -4 down to Z -9.
-    let Ok(mut grid) = Dexel::block(-12.0, -12.0, 12.0, 12.0, 1.0, 0.5) else { panic!("dexel") };
+    let Ok(mut grid) = Dexel::block(-12.0, -12.0, 12.0, 12.0, 1.0, 0.5) else {
+        panic!("dexel")
+    };
     for iy in 0..grid.ny {
         for ix in 0..grid.nx {
             if grid.x0 + (ix as f64 + 0.5) * grid.cell > -4.0 {
@@ -172,9 +218,18 @@ fn a_level_the_program_ahead_cleared_counts_as_cut_beside_the_model() {
         }
     }
     let cols = Columns::of_grid(&grid);
-    let path = pocket3d_prev(&facets, &boundary(), &p, Some(&cols)).unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
-    assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);
-    assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+    let path = pocket3d_prev(&facets, &boundary(), &p, Some(&cols))
+        .unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
+    assert!(
+        path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)),
+        "Z -10 is named skipped: {:?}",
+        path.notes
+    );
+    assert!(
+        !path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)),
+        "{:?}",
+        path.notes
+    );
 }
 
 /// #6124: a level beside the model whose cuts the "Do not touch" items
@@ -190,7 +245,10 @@ fn a_level_do_not_touch_blocked_does_not_count_as_covered() {
     // strip at Z -10; a protected block fills Z -20 .. -5.5 across the area.
     let mut facets = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
     facets.extend(box_facets([-4.0, -20.0, -20.0], [4.0, 20.0, -9.0]));
-    let p = Pocket3DParams { stepdown: 2.0, ..params() };
+    let p = Pocket3DParams {
+        stepdown: 2.0,
+        ..params()
+    };
     let cutter = Cutter::flat(&ToolGeom {
         radius: 4.0,
         nose_radius: 0.0,
@@ -200,12 +258,33 @@ fn a_level_do_not_touch_blocked_does_not_count_as_covered() {
         holder_radius: 12.0,
         holder_len: 20.0,
     });
-    let item = AvoidItem { label: "shield".into(), tris: box_facets([-12.0, -12.0, -20.0], [12.0, 12.0, -5.5]), edges: vec![] };
-    let spec = AvoidSpec { items: vec![item], cutter, clearance: 0.5 };
-    let path = pocket3d_avoid(&facets, &boundary(), &p, false, false, None, &spec).unwrap_or_else(|e| panic!("the levels above cut: {e}"));
-    assert!(path.notes.iter().any(|n| n.starts_with("Do not touch")), "Z -6 and -8 are blocked: {:?}", path.notes);
-    assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);
-    assert!(path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+    let item = AvoidItem {
+        label: "shield".into(),
+        tris: box_facets([-12.0, -12.0, -20.0], [12.0, 12.0, -5.5]),
+        edges: vec![],
+    };
+    let spec = AvoidSpec {
+        items: vec![item],
+        cutter,
+        clearance: 0.5,
+    };
+    let path = pocket3d_avoid(&facets, &boundary(), &p, false, false, None, &spec)
+        .unwrap_or_else(|e| panic!("the levels above cut: {e}"));
+    assert!(
+        path.notes.iter().any(|n| n.starts_with("Do not touch")),
+        "Z -6 and -8 are blocked: {:?}",
+        path.notes
+    );
+    assert!(
+        path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)),
+        "Z -10 is named skipped: {:?}",
+        path.notes
+    );
+    assert!(
+        path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)),
+        "{:?}",
+        path.notes
+    );
 }
 
 /// #6124: a level the model fills cut nothing, so it does not count as
@@ -218,10 +297,20 @@ fn a_level_the_model_fills_does_not_count_as_covered() {
     // whole boundary up to Z -9 (it fills Z -10).
     let mut facets = box_facets([-20.0, -20.0, -20.0], [4.0, 20.0, -5.0]);
     facets.extend(box_facets([4.0, -20.0, -20.0], [20.0, 20.0, -9.0]));
-    let p = Pocket3DParams { stepdown: 2.0, ..params() };
-    for result in [pocket3d(&facets, &boundary(), &p), pocket3d_offset(&facets, &boundary(), &p)] {
+    let p = Pocket3DParams {
+        stepdown: 2.0,
+        ..params()
+    };
+    for result in [
+        pocket3d(&facets, &boundary(), &p),
+        pocket3d_offset(&facets, &boundary(), &p),
+    ] {
         let path = result.unwrap_or_else(|e| panic!("the levels above the model cut: {e}"));
-        assert!(path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+        assert!(
+            path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)),
+            "{:?}",
+            path.notes
+        );
     }
 }
 
@@ -234,11 +323,28 @@ fn a_level_a_pass_cut_beside_the_model_counts_as_covered() {
     // A 14 mm strip beside the model at Z -6 and -8, a 6 mm strip at Z -10.
     let mut facets = box_facets([-20.0, -20.0, -20.0], [-4.0, 20.0, -5.0]);
     facets.extend(box_facets([-4.0, -20.0, -20.0], [4.0, 20.0, -9.0]));
-    let p = Pocket3DParams { stepdown: 2.0, ..params() };
-    for result in [pocket3d(&facets, &boundary(), &p), pocket3d_offset(&facets, &boundary(), &p)] {
+    let p = Pocket3DParams {
+        stepdown: 2.0,
+        ..params()
+    };
+    for result in [
+        pocket3d(&facets, &boundary(), &p),
+        pocket3d_offset(&facets, &boundary(), &p),
+    ] {
         let path = result.unwrap_or_else(|e| panic!("the levels beside the model cut: {e}"));
-        assert!(path.moves.iter().any(|m| (m.to.z + 8.0).abs() < 1e-6), "Z -8 cuts beside the model");
-        assert!(path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)), "Z -10 is named skipped: {:?}", path.notes);
-        assert!(!path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)), "{:?}", path.notes);
+        assert!(
+            path.moves.iter().any(|m| (m.to.z + 8.0).abs() < 1e-6),
+            "Z -8 cuts beside the model"
+        );
+        assert!(
+            path.notes.iter().any(|n| n.starts_with(SKIPPED_LEVELS)),
+            "Z -10 is named skipped: {:?}",
+            path.notes
+        );
+        assert!(
+            !path.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)),
+            "{:?}",
+            path.notes
+        );
     }
 }

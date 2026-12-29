@@ -16,26 +16,44 @@ const VIEW: Span = ([230.0, 92.0], [990.0, 692.0]);
 
 fn screen(mvp: &[[f32; 4]; 4], r: Span, q: [f64; 3]) -> [f32; 2] {
     let uv = crate::interact::project_uv(mvp, q).expect("in front of the eye");
-    [r.0[0] + uv[0] * (r.1[0] - r.0[0]), r.0[1] + uv[1] * (r.1[1] - r.0[1])]
+    [
+        r.0[0] + uv[0] * (r.1[0] - r.0[0]),
+        r.0[1] + uv[1] * (r.1[1] - r.0[1]),
+    ]
 }
 
 /// Where `q` shows on the screen: drawn into the whole target by `f`, the
 /// pane then shows the `crop` of the target in its rect `pane`.
 fn shown_at(f: &Frame, crop: egui::Rect, pane: Span, q: [f64; 3]) -> [f32; 2] {
     let t = crate::interact::project_uv(&f.mvp, q).expect("in front of the eye");
-    let s = [(t[0] - crop.min.x) / crop.width(), (t[1] - crop.min.y) / crop.height()];
-    [pane.0[0] + s[0] * (pane.1[0] - pane.0[0]), pane.0[1] + s[1] * (pane.1[1] - pane.0[1])]
+    let s = [
+        (t[0] - crop.min.x) / crop.width(),
+        (t[1] - crop.min.y) / crop.height(),
+    ];
+    [
+        pane.0[0] + s[0] * (pane.1[0] - pane.0[0]),
+        pane.0[1] + s[1] * (pane.1[1] - pane.0[1]),
+    ]
 }
 
 /// The distance from `q` to the ray `(o, d)`.
 fn off_ray((o, d): ([f64; 3], [f64; 3]), q: [f64; 3]) -> f64 {
     let v = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
-    let c = [v[1] * d[2] - v[2] * d[1], v[2] * d[0] - v[0] * d[2], v[0] * d[1] - v[1] * d[0]];
+    let c = [
+        v[1] * d[2] - v[2] * d[1],
+        v[2] * d[0] - v[0] * d[2],
+        v[0] * d[1] - v[1] * d[0],
+    ];
     let n = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
     n(c) / n(d).max(1e-12)
 }
 
-const POINTS: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [10.0, -5.0, 3.0], [-12.0, 8.0, -4.0], [18.0, 9.0, 0.0]];
+const POINTS: [[f64; 3]; 4] = [
+    [0.0, 0.0, 0.0],
+    [10.0, -5.0, 3.0],
+    [-12.0, 8.0, -4.0],
+    [18.0, 9.0, 0.0],
+];
 
 fn cam() -> Camera {
     Camera::frame([0.0, 0.0, 0.0], 40.0).toward([0.5, -0.6, 0.62])
@@ -52,10 +70,18 @@ fn the_lens_keeps_the_visible_view_where_it_was() {
     let alone = cam.mvp(aspect);
     let l = lens(VIEW, GROUND).expect("the view is inside the ground");
     let wide = apply(&alone, l);
-    for q in [[0.0, 0.0, 0.0], [10.0, -5.0, 3.0], [-12.0, 8.0, -4.0], [60.0, 0.0, 0.0]] {
+    for q in [
+        [0.0, 0.0, 0.0],
+        [10.0, -5.0, 3.0],
+        [-12.0, 8.0, -4.0],
+        [60.0, 0.0, 0.0],
+    ] {
         let a = screen(&alone, VIEW, q);
         let b = screen(&wide, GROUND, q);
-        assert!((a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01, "{q:?}: {a:?} vs {b:?}");
+        assert!(
+            (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01,
+            "{q:?}: {a:?} vs {b:?}"
+        );
     }
     // Depth and w are the lens's own business no more: untouched.
     for (c, w) in alone.iter().zip(wide.iter()) {
@@ -73,15 +99,27 @@ fn the_frame_takes_the_lens_only_for_a_ground_target() {
     assert!(cut.has_lens());
     let f = frame(&cam, cut, (2560, 1280));
     assert_eq!((f.view, f.origin), ((1520, 1200), (460, 64)));
-    assert_eq!(f.mvp, apply(&cam.mvp(f64::from(760.0_f32 / 600.0)), lens(VIEW, GROUND).expect("lens")));
+    assert_eq!(
+        f.mvp,
+        apply(
+            &cam.mvp(f64::from(760.0_f32 / 600.0)),
+            lens(VIEW, GROUND).expect("lens")
+        )
+    );
     let cut = decide(VIEW, GROUND, (1520, 1200));
     assert!(!cut.has_lens());
     let alone = frame(&cam, cut, (1520, 1200));
     assert_eq!((alone.view, alone.origin), ((1520, 1200), (0, 0)));
     assert_eq!(alone.mvp, cam.mvp(1520.0 / 1200.0));
-    assert_eq!(uv(cut), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)));
+    assert_eq!(
+        uv(cut),
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))
+    );
     assert_eq!(target_points(VIEW, GROUND, [760.0, 600.0]), [1280.0, 640.0]);
-    assert_eq!(target_points(([0.0; 2], [0.0; 2]), GROUND, [760.0, 600.0]), [760.0, 600.0]);
+    assert_eq!(
+        target_points(([0.0; 2], [0.0; 2]), GROUND, [760.0, 600.0]),
+        [760.0, 600.0]
+    );
 }
 
 /// The review's probe (#5354): a ground of 2560 x 1280 px on a device whose
@@ -100,16 +138,30 @@ fn a_ground_wider_than_the_device_limit_keeps_frame_crop_and_pick_together() {
     let want = target_extent(points, 2.0);
     assert_eq!(want, (2560, 1280), "the ground at 2 px per point");
     let extent = limit_extent(want, 2048);
-    assert_eq!(extent, (2048, 1024), "held to the limit with the aspect kept");
+    assert_eq!(
+        extent,
+        (2048, 1024),
+        "held to the limit with the aspect kept"
+    );
     settle(&mut state, extent);
-    assert!(state.view_cut.has_lens(), "the clamped ground target keeps the lens");
+    assert!(
+        state.view_cut.has_lens(),
+        "the clamped ground target keeps the lens"
+    );
     let (f, crop) = (frame_of(&state, extent), crop_of(&state));
     for q in POINTS {
         let seen = shown_at(&f, crop, VIEW, q);
         let ray = crate::interact::ray_at(&state, seen).expect("a ray through the view");
-        assert!(off_ray(ray, q) < 1e-3, "{q:?} is seen at {seen:?}, a click there misses it by {}", off_ray(ray, q));
+        assert!(
+            off_ray(ray, q) < 1e-3,
+            "{q:?} is seen at {seen:?}, a click there misses it by {}",
+            off_ray(ray, q)
+        );
         let pick = screen(&state.cam.mvp(760.0 / 600.0), VIEW, q);
-        assert!((seen[0] - pick[0]).abs() < 0.05 && (seen[1] - pick[1]).abs() < 0.05, "{q:?}: seen {seen:?}, picked {pick:?}");
+        assert!(
+            (seen[0] - pick[0]).abs() < 0.05 && (seen[1] - pick[1]).abs() < 0.05,
+            "{q:?}: seen {seen:?}, picked {pick:?}"
+        );
     }
 }
 
@@ -129,7 +181,10 @@ fn the_resize_frame_shows_the_part_it_drew() {
     assert!(state.view_cut.has_lens());
     // This frame's layout: the window grew taller; the target is still
     // last frame's (its aspect no longer the new ground's).
-    let (view2, ground2): (Span, Span) = (([230.0, 92.0], [990.0, 892.0]), ([0.0, 60.0], [1280.0, 900.0]));
+    let (view2, ground2): (Span, Span) = (
+        ([230.0, 92.0], [990.0, 892.0]),
+        ([0.0, 60.0], [1280.0, 900.0]),
+    );
     state.viewport_rect = view2;
     state.ground_rect = ground2;
     let (f, crop) = (frame_of(&state, extent), crop_of(&state));
@@ -138,7 +193,10 @@ fn the_resize_frame_shows_the_part_it_drew() {
     for q in POINTS {
         let seen = shown_at(&f, crop, view2, q);
         let want = screen(&drawn, view2, q);
-        assert!((seen[0] - want[0]).abs() < 0.05 && (seen[1] - want[1]).abs() < 0.05, "{q:?}: {seen:?} vs {want:?}");
+        assert!(
+            (seen[0] - want[0]).abs() < 0.05 && (seen[1] - want[1]).abs() < 0.05,
+            "{q:?}: {seen:?} vs {want:?}"
+        );
     }
 }
 
@@ -161,11 +219,21 @@ fn no_lens_for_a_degenerate_or_stale_rect() {
     assert_eq!(lens(zero, GROUND), None);
     assert_eq!(lens(VIEW, zero), None);
     assert_eq!(lens(([f32::NAN, 0.0], [10.0, 10.0]), GROUND), None);
-    assert_eq!(lens(([-50.0, 92.0], [990.0, 692.0]), GROUND), None, "outside the ground");
+    assert_eq!(
+        lens(([-50.0, 92.0], [990.0, 692.0]), GROUND),
+        None,
+        "outside the ground"
+    );
     assert_eq!(view_px(zero, GROUND, (100, 100)), None);
     assert!(!decide(zero, GROUND, (1280, 640)).has_lens());
-    assert_eq!(uv(decide(zero, GROUND, (1280, 640))).max, egui::pos2(1.0, 1.0));
-    assert!(!decide(VIEW, GROUND, (0, 0)).has_lens(), "a zero target never takes the lens");
+    assert_eq!(
+        uv(decide(zero, GROUND, (1280, 640))).max,
+        egui::pos2(1.0, 1.0)
+    );
+    assert!(
+        !decide(VIEW, GROUND, (0, 0)).has_lens(),
+        "a zero target never takes the lens"
+    );
 }
 
 /// The view's pixels in the ground's target: in the target, never zero.
@@ -176,5 +244,8 @@ fn the_view_pixels_sit_inside_the_target() {
     let ((x, y), (w, h)) = view_px(VIEW, GROUND, (1, 1)).expect("laid out");
     assert!(x < 1 && y < 1 && w >= 1 && h >= 1);
     let r = uv(decide(VIEW, GROUND, (2560, 1280)));
-    assert!((r.min.x - 230.0 / 1280.0).abs() < 1e-6 && (r.max.y - 632.0 / 640.0).abs() < 1e-6, "{r:?}");
+    assert!(
+        (r.min.x - 230.0 / 1280.0).abs() < 1e-6 && (r.max.y - 632.0 / 640.0).abs() < 1e-6,
+        "{r:?}"
+    );
 }

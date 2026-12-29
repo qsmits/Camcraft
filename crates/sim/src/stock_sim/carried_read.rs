@@ -28,10 +28,10 @@
 //!
 //! Provenance: our own design (#637 design comments, step D's read-back).
 
-use super::carried::{clip_xy, lattice_ok, FieldBody};
+use super::carried::{FieldBody, clip_xy, lattice_ok};
 use super::carry::Body;
 use super::dexel::Dexel;
-use super::field_floor::{shell_extent, ColumnSpan};
+use super::field_floor::{ColumnSpan, shell_extent};
 use crate::geometry::Point3;
 
 impl FieldBody {
@@ -40,10 +40,12 @@ impl FieldBody {
     fn span(&self, x: f64, y: f64) -> Result<Option<(f64, f64)>, String> {
         let f = &self.carried.field;
         match f.column_span(x, y) {
-            ColumnSpan::Material { top, floor } if top.is_finite() && floor.is_finite() => Ok(Some((top, floor))),
-            ColumnSpan::Material { .. } => {
-                Err(format!("the carried stock read a non-finite top or floor at ({x:.4}, {y:.4}) - refused rather than guessed"))
+            ColumnSpan::Material { top, floor } if top.is_finite() && floor.is_finite() => {
+                Ok(Some((top, floor)))
             }
+            ColumnSpan::Material { .. } => Err(format!(
+                "the carried stock read a non-finite top or floor at ({x:.4}, {y:.4}) - refused rather than guessed"
+            )),
             // Nothing stands: beside the stock (no shell on the column),
             // or cut through (the module law).
             ColumnSpan::Empty => match f.shell_crossings(x, y).as_deref().and_then(shell_extent) {
@@ -53,7 +55,9 @@ impl FieldBody {
             ColumnSpan::CutFromBelow => Err(format!(
                 "a bounded tool's cut reached the floor of the carried stock at ({x:.4}, {y:.4}) - an upward read there is not exact, refused rather than guessed"
             )),
-            ColumnSpan::Unreadable => Err(format!("the carried field cannot read its column at ({x:.4}, {y:.4})")),
+            ColumnSpan::Unreadable => Err(format!(
+                "the carried field cannot read its column at ({x:.4}, {y:.4})"
+            )),
         }
     }
 
@@ -66,7 +70,10 @@ impl FieldBody {
         if !lattice_ok(&lat) {
             return Err("the carried lattice is not a finite, non-empty grid".to_owned());
         }
-        let n = lat.nx.checked_mul(lat.ny).ok_or("the carried lattice is too large")?;
+        let n = lat
+            .nx
+            .checked_mul(lat.ny)
+            .ok_or("the carried lattice is too large")?;
         let turn = &self.carried.turn;
         let tz = turn.apply(Point3::new(0.0, 0.0, 0.0)).z;
         let mut top = vec![f64::NEG_INFINITY; n];
@@ -76,11 +83,19 @@ impl FieldBody {
                 let cx = lat.x0 + (jx as f64 + 0.5) * lat.cell;
                 let cy = lat.y0 + (jy as f64 + 0.5) * lat.cell;
                 let q = turn.unapply(Point3::new(cx, cy, 0.0));
-                let Some((t, f)) = self.span(q.x, q.y)? else { continue };
+                let Some((t, f)) = self.span(q.x, q.y)? else {
+                    continue;
+                };
                 // The turn's Z: z' = s z + tz; a flip swaps the two ends.
-                let (mut t, mut f) = if turn.flips() { (tz - f, tz - t) } else { (t + tz, f + tz) };
+                let (mut t, mut f) = if turn.flips() {
+                    (tz - f, tz - t)
+                } else {
+                    (t + tz, f + tz)
+                };
                 for c in &self.ceilings {
-                    let Some(k) = c.grid.col(clip_xy(&c.since, cx, cy)) else { continue };
+                    let Some(k) = c.grid.col(clip_xy(&c.since, cx, cy)) else {
+                        continue;
+                    };
                     let z = c.grid.top_at(k);
                     if !z.is_finite() {
                         continue;
@@ -97,7 +112,11 @@ impl FieldBody {
                 floor[j] = f;
             }
         }
-        let stock_z = top.iter().copied().filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+        let stock_z = top
+            .iter()
+            .copied()
+            .filter(|v| v.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
         let dex = Dexel::from_grid(lat.x0, lat.y0, lat.cell, lat.nx, lat.ny, stock_z, top);
         let mut body = Body::from_parts(dex, floor, self.carried.flipped())?;

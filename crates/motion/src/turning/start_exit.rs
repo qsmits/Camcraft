@@ -68,8 +68,14 @@ pub fn with_picks(
         return Ok(path);
     }
     let refuse = |why: String| GenError::Invalid(format!("{}: {why}", law.kind));
-    if !(law.nose.is_finite() && law.leave.is_finite() && law.tolerance.is_finite()) || law.nose <= 0.0 || law.tolerance <= 0.0 {
-        return Err(refuse("a start or exit point needs a nose radius and a tolerance that are positive sizes".into()));
+    if !(law.nose.is_finite() && law.leave.is_finite() && law.tolerance.is_finite())
+        || law.nose <= 0.0
+        || law.tolerance <= 0.0
+    {
+        return Err(refuse(
+            "a start or exit point needs a nose radius and a tolerance that are positive sizes"
+                .into(),
+        ));
     }
     if !(path.cycles.is_empty() && path.comps.is_empty() && path.threads.is_empty()) {
         return Err(refuse("a start or exit point is not taken on a path with canned cycles or control compensation - clear it".into()));
@@ -82,15 +88,23 @@ pub fn with_picks(
     if let Some(pick) = picks.first(PickRole::Start) {
         let what = "start point";
         let p = bar.in_air(&f, pick, what).map_err(refuse)?;
-        let (Some(first), Some(open)) = (path.moves.iter().position(|m| m.kind == MoveKind::Feed), path.moves.first().copied()) else {
-            return Err(refuse(format!("the path has no pass to start at the {what} - clear it")));
+        let (Some(first), Some(open)) = (
+            path.moves.iter().position(|m| m.kind == MoveKind::Feed),
+            path.moves.first().copied(),
+        ) else {
+            return Err(refuse(format!(
+                "the path has no pass to start at the {what} - clear it"
+            )));
         };
         let cut = path.moves[first];
         // An arc keeps its own start point: the pick feeds to it in a line.
         let end = if cut.arc.is_some() { cut.from } else { cut.to };
         let (a, t) = (f.sr(open.from), f.sr(end));
         if bar.crossed(a, p) {
-            return Err(refuse(format!("the rapid to the {what} {} crosses the stock - move the point or clear it", said(&f, p))));
+            return Err(refuse(format!(
+                "the rapid to the {what} {} crosses the stock - move the point or clear it",
+                said(&f, p)
+            )));
         }
         if part.clearance(p, t) < keep {
             return Err(refuse(format!(
@@ -101,7 +115,21 @@ pub fn with_picks(
             )));
         }
         let at = f.point(p.1, p.0);
-        let mut lead = vec![Move { kind: MoveKind::Rapid, to: at, feed: None, arc: None, ..open }, Move { from: at, to: end, arc: None, ..cut }];
+        let mut lead = vec![
+            Move {
+                kind: MoveKind::Rapid,
+                to: at,
+                feed: None,
+                arc: None,
+                ..open
+            },
+            Move {
+                from: at,
+                to: end,
+                arc: None,
+                ..cut
+            },
+        ];
         if cut.arc.is_some() {
             lead.push(cut);
         }
@@ -111,8 +139,13 @@ pub fn with_picks(
     if let Some(pick) = picks.first(PickRole::Exit) {
         let what = "exit point";
         let p = bar.in_air(&f, pick, what).map_err(refuse)?;
-        let (Some(last), Some(home)) = (path.moves.iter().rposition(|m| m.kind == MoveKind::Feed), path.moves.last().copied()) else {
-            return Err(refuse(format!("the path has no pass to leave at the {what} - clear it")));
+        let (Some(last), Some(home)) = (
+            path.moves.iter().rposition(|m| m.kind == MoveKind::Feed),
+            path.moves.last().copied(),
+        ) else {
+            return Err(refuse(format!(
+                "the path has no pass to leave at the {what} - clear it"
+            )));
         };
         let cut = path.moves[last];
         let (e, h) = (f.sr(cut.to), f.sr(home.to));
@@ -131,18 +164,41 @@ pub fn with_picks(
             )));
         }
         if bar.crossed(p, h) {
-            return Err(refuse(format!("the rapid from the {what} {} crosses the stock - move the point or clear it", said(&f, p))));
+            return Err(refuse(format!(
+                "the rapid from the {what} {} crosses the stock - move the point or clear it",
+                said(&f, p)
+            )));
         }
         let at = f.point(p.1, p.0);
         let feed = cut.feed.or(home.feed);
-        let tail = [Move { kind: MoveKind::Feed, from: cut.to, to: at, feed, arc: None, ..cut }, Move { kind: MoveKind::Rapid, from: at, feed: None, arc: None, ..home }];
+        let tail = [
+            Move {
+                kind: MoveKind::Feed,
+                from: cut.to,
+                to: at,
+                feed,
+                arc: None,
+                ..cut
+            },
+            Move {
+                kind: MoveKind::Rapid,
+                from: at,
+                feed: None,
+                arc: None,
+                ..home
+            },
+        ];
         path.moves.splice(last + 1.., tail);
     }
     Ok(path)
 }
 
 fn leave_word(law: &PickLaw) -> &'static str {
-    if law.leave > 0.0 { " or its stock to leave" } else { "" }
+    if law.leave > 0.0 {
+        " or its stock to leave"
+    } else {
+        ""
+    }
 }
 
 /// The point as the refusals say it: world Z and the radius.
@@ -165,13 +221,24 @@ pub(super) struct Bar {
 }
 
 impl Bar {
-    fn of(facets: &[Triangle], stock: Option<&[Triangle]>, f: &Frame, nose: f64) -> Result<Bar, GenError> {
+    fn of(
+        facets: &[Triangle],
+        stock: Option<&[Triangle]>,
+        f: &Frame,
+        nose: f64,
+    ) -> Result<Bar, GenError> {
         Bar::grown(facets, stock, f, (nose, nose), "the nose radius")
     }
 
     /// The bar grown by `grow.0` in radius and by `grow.1` past its free
     /// end; `by` names the growth in the refusal.
-    pub(super) fn grown(facets: &[Triangle], stock: Option<&[Triangle]>, f: &Frame, grow: (f64, f64), by: &'static str) -> Result<Bar, GenError> {
+    pub(super) fn grown(
+        facets: &[Triangle],
+        stock: Option<&[Triangle]>,
+        f: &Frame,
+        grow: (f64, f64),
+        by: &'static str,
+    ) -> Result<Bar, GenError> {
         let all = || facets.iter().chain(stock.unwrap_or(&[]));
         let mut prof = profile::profile_of(facets, f)?;
         if let Some(s) = stock.filter(|s| !s.is_empty()) {
@@ -179,8 +246,16 @@ impl Bar {
             prof.r_max = prof.r_max.max(sp.r_max);
             prof.z_top = prof.z_top.max(sp.z_top);
         }
-        let s_bot = all().flat_map(|t| [t.a, t.b, t.c]).map(|q| f.sr(q).0).fold(f64::INFINITY, f64::min);
-        Ok(Bar { r: prof.r_max + grow.0, s_top: prof.z_top + grow.1, s_bot, by })
+        let s_bot = all()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .map(|q| f.sr(q).0)
+            .fold(f64::INFINITY, f64::min);
+        Ok(Bar {
+            r: prof.r_max + grow.0,
+            s_top: prof.z_top + grow.1,
+            s_bot,
+            by,
+        })
     }
 
     fn holds(&self, p: Sr) -> bool {
@@ -190,7 +265,9 @@ impl Bar {
     /// The pick in the meridian plane, or its refusal: no Z, or not in air.
     pub(super) fn in_air(&self, f: &Frame, pick: PathPick, what: &str) -> Result<Sr, String> {
         let Some(z) = pick.z else {
-            return Err(format!("the {what} needs a Z - a turning point is a point in the lathe (Z, X) plane; state its Z or clear it"));
+            return Err(format!(
+                "the {what} needs a Z - a turning point is a point in the lathe (Z, X) plane; state its Z or clear it"
+            ));
         };
         let p = f.sr(crate::geometry::Point3::new(pick.xy.x, pick.xy.y, z));
         if !(p.0.is_finite() && p.1.is_finite()) {
@@ -199,7 +276,11 @@ impl Bar {
         if !self.holds(p) {
             return Ok(p);
         }
-        let where_ = if p.0 < self.s_bot { "on the chuck side of the bar, inside its radius" } else { "inside the stock" };
+        let where_ = if p.0 < self.s_bot {
+            "on the chuck side of the bar, inside its radius"
+        } else {
+            "inside the stock"
+        };
         Err(format!(
             "the {what} {} is {where_} - a turning {what} stands in air, outside the bar or past its free end by {}; move it or clear it",
             said(f, p),
@@ -244,7 +325,9 @@ impl Part {
     fn of(facets: &[Triangle], f: &Frame, tol: f64) -> Result<Part, GenError> {
         let pts = profile::silhouette(facets, f, tol * 0.25)?;
         let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) else {
-            return Err(GenError::Empty("the model has no silhouette to turn".into()));
+            return Err(GenError::Empty(
+                "the model has no silhouette to turn".into(),
+            ));
         };
         let mut outline = Vec::with_capacity(pts.len() + 2);
         outline.push((first.0, 0.0));
@@ -262,7 +345,11 @@ impl Part {
                 return false;
             }
             let ds = b.0 - a.0;
-            let r = if ds.abs() <= f64::EPSILON { a.1.max(b.1) } else { a.1 + (b.1 - a.1) * (p.0 - a.0) / ds };
+            let r = if ds.abs() <= f64::EPSILON {
+                a.1.max(b.1)
+            } else {
+                a.1 + (b.1 - a.1) * (p.0 - a.0) / ds
+            };
             p.1 < r
         })
     }
@@ -273,7 +360,10 @@ impl Part {
         if self.holds(a) || self.holds(b) {
             return 0.0;
         }
-        self.outline.windows(2).map(|w| seg_seg(a, b, w[0], w[1])).fold(f64::INFINITY, f64::min)
+        self.outline
+            .windows(2)
+            .map(|w| seg_seg(a, b, w[0], w[1]))
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// Does a feed from the cut's end `e` to `p` lift off the surface? Only
@@ -305,7 +395,11 @@ fn cross(a: Sr, b: Sr) -> f64 {
 fn point_seg(p: Sr, a: Sr, b: Sr) -> f64 {
     let (d, w) = (sub(b, a), sub(p, a));
     let len2 = d.0 * d.0 + d.1 * d.1;
-    let t = if len2 <= 0.0 { 0.0 } else { ((w.0 * d.0 + w.1 * d.1) / len2).clamp(0.0, 1.0) };
+    let t = if len2 <= 0.0 {
+        0.0
+    } else {
+        ((w.0 * d.0 + w.1 * d.1) / len2).clamp(0.0, 1.0)
+    };
     let q = (a.0 + d.0 * t - p.0, a.1 + d.1 * t - p.1);
     (q.0 * q.0 + q.1 * q.1).sqrt()
 }
@@ -318,7 +412,10 @@ fn seg_seg(a: Sr, b: Sr, c: Sr, d: Sr) -> f64 {
     if o1 * o2 < 0.0 && o3 * o4 < 0.0 {
         return 0.0;
     }
-    point_seg(a, c, d).min(point_seg(b, c, d)).min(point_seg(c, a, b)).min(point_seg(d, a, b))
+    point_seg(a, c, d)
+        .min(point_seg(b, c, d))
+        .min(point_seg(c, a, b))
+        .min(point_seg(d, a, b))
 }
 
 #[cfg(test)]

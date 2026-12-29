@@ -21,12 +21,18 @@ mod width;
 
 pub use law::NO_RASTER;
 pub use limit::{
-    BAD_LIMIT_CUT, BAD_LIMIT_INPUT, ExemptRead, FULL_WIDTH_SLOT, LIMIT_TOO_LONG, LIMIT_TOO_MUCH_STOCK, LOAD_OVER, LOAD_PLACE_NOT_A_CORNER, LimitInput,
-    LimitReading, LimitRefusal, MAX_LIMIT_COORD, MAX_LIMIT_READS, load_limit,
+    BAD_LIMIT_CUT, BAD_LIMIT_INPUT, ExemptRead, FULL_WIDTH_SLOT, LIMIT_TOO_LONG,
+    LIMIT_TOO_MUCH_STOCK, LOAD_OVER, LOAD_PLACE_NOT_A_CORNER, LimitInput, LimitReading,
+    LimitRefusal, MAX_LIMIT_COORD, MAX_LIMIT_READS, load_limit,
 };
 pub use links::{LINK_FULL_WIDTH, LINK_OVER, LinkLoad};
-pub use rings::{AT_FLOOR, LOAD_GEOMETRY, LOAD_GEOMETRY_INVALID, NOT_A_RING, NOT_FIXED, TOO_MANY_PASSES};
-pub use stage::{DEFAULT_LIMIT, FRESH_CUT, LOAD_NOT_PLANAR, LoadStage, NO_CONTROL, SET_NOT_KEPT, STOCK_REACH_ELSEWHERE};
+pub use rings::{
+    AT_FLOOR, LOAD_GEOMETRY, LOAD_GEOMETRY_INVALID, NOT_A_RING, NOT_FIXED, TOO_MANY_PASSES,
+};
+pub use stage::{
+    DEFAULT_LIMIT, FRESH_CUT, LOAD_NOT_PLANAR, LoadStage, NO_CONTROL, SET_NOT_KEPT,
+    STOCK_REACH_ELSEWHERE,
+};
 pub use trochoid::{LOOP_LEAVES, LOOPS_NOT_A_CURVE, LOOPS_OVER, NO_ROOM, NOT_MARKED, SHAPE_KEPT};
 
 use crate::frame::{Positive, Spot};
@@ -40,9 +46,11 @@ use crate::{KERNEL_TOL, Loop, Point2};
 pub const PLAN_TOL: f64 = 0.05;
 
 /// Refusal reason: an engagement out of its domain.
-pub const BAD_LOAD: &str = "an engagement ae/D must be a finite number from 0 to 1 (a limit: above 0)";
+pub const BAD_LOAD: &str =
+    "an engagement ae/D must be a finite number from 0 to 1 (a limit: above 0)";
 /// Refusal reason: a trochoid whose pitch is not below its width.
-pub const BAD_TROCHOID: &str = "a trochoid needs a positive width and a positive pitch below the width";
+pub const BAD_TROCHOID: &str =
+    "a trochoid needs a positive width and a positive pitch below the width";
 
 /// A radial engagement ae/D from 0 to 1 (1 is a full-width slot).
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
@@ -50,12 +58,20 @@ pub struct Engagement(f64);
 
 impl Engagement {
     pub fn new(stage: Stage, v: f64) -> Result<Self, Refusal> {
-        if v.is_finite() && (0.0..=1.0).contains(&v) { Ok(Self(v)) } else { Err(Refusal::new(stage, BAD_LOAD)) }
+        if v.is_finite() && (0.0..=1.0).contains(&v) {
+            Ok(Self(v))
+        } else {
+            Err(Refusal::new(stage, BAD_LOAD))
+        }
     }
     /// A limit: an engagement above 0.
     pub fn limit(stage: Stage, v: f64) -> Result<Self, Refusal> {
         let e = Self::new(stage, v)?;
-        if e.0 > 0.0 { Ok(e) } else { Err(Refusal::new(stage, BAD_LOAD)) }
+        if e.0 > 0.0 {
+            Ok(e)
+        } else {
+            Err(Refusal::new(stage, BAD_LOAD))
+        }
     }
     #[must_use]
     pub fn get(self) -> f64 {
@@ -81,7 +97,10 @@ pub struct Trochoid {
 
 impl Trochoid {
     pub fn new(width: f64, pitch: f64) -> Result<Self, Refusal> {
-        let (w, p) = (Positive::new(Stage::Recipe, width), Positive::new(Stage::Recipe, pitch));
+        let (w, p) = (
+            Positive::new(Stage::Recipe, width),
+            Positive::new(Stage::Recipe, pitch),
+        );
         match (w, p) {
             (Ok(w), Ok(p)) if p < w => Ok(Self { width: w, pitch: p }),
             _ => Err(Refusal::new(Stage::Recipe, BAD_TROCHOID)),
@@ -118,7 +137,10 @@ pub struct ConstantLoad {
 
 impl ConstantLoad {
     pub fn new(load: f64, reach: Reach) -> Result<Self, Refusal> {
-        Ok(Self { load: Engagement::limit(Stage::Recipe, load)?, reach })
+        Ok(Self {
+            load: Engagement::limit(Stage::Recipe, load)?,
+            reach,
+        })
     }
     #[must_use]
     pub fn load(&self) -> f64 {
@@ -146,7 +168,10 @@ pub struct Reading {
 
 impl Reading {
     pub fn new(at: Point2, load: f64) -> Result<Self, Refusal> {
-        Ok(Self { at: Spot::new(Stage::Load, at)?, load: Engagement::new(Stage::Load, load)? })
+        Ok(Self {
+            at: Spot::new(Stage::Load, at)?,
+            load: Engagement::new(Stage::Load, load)?,
+        })
     }
     #[must_use]
     pub fn at(&self) -> Point2 {
@@ -170,7 +195,10 @@ impl OverLimit {
         if reason.trim().is_empty() {
             return Err(Refusal::new(Stage::Load, NO_REASON));
         }
-        Ok(Self { reading: Reading::new(at, load)?, reason })
+        Ok(Self {
+            reading: Reading::new(at, load)?,
+            reason,
+        })
     }
     #[must_use]
     pub fn at(&self) -> Point2 {
@@ -197,9 +225,11 @@ pub struct Controlled {
 }
 
 /// Refusal reason: a reading above the limit with no over-limit record (law 6).
-pub const UNNAMED_OVERLOAD: &str = "a cut above the load limit must be named in the over-limit list";
+pub const UNNAMED_OVERLOAD: &str =
+    "a cut above the load limit must be named in the over-limit list";
 /// Refusal reason: an over-limit record that names no reading above the limit.
-pub const STRAY_OVERLOAD: &str = "an over-limit record must name a reading above the limit, at its place and with its load";
+pub const STRAY_OVERLOAD: &str =
+    "an over-limit record must name a reading above the limit, at its place and with its load";
 /// Refusal reason: two over-limit records for one reading.
 pub const DOUBLE_OVERLOAD: &str = "a reading above the limit must be named once";
 
@@ -220,7 +250,10 @@ fn each_named(readings: &[Reading], over: &[OverLimit], limit: f64) -> Result<En
             _ => return Err(Refusal::new(Stage::Load, DOUBLE_OVERLOAD).at(r.at())),
         }
     }
-    if let Some(o) = over.iter().find(|o| !readings.iter().filter(hot).any(|r| same(r, o))) {
+    if let Some(o) = over
+        .iter()
+        .find(|o| !readings.iter().filter(hot).any(|r| same(r, o)))
+    {
         return Err(Refusal::new(Stage::Load, STRAY_OVERLOAD).at(o.at()));
     }
     Ok(limit)
@@ -231,9 +264,19 @@ impl Controlled {
     /// (0, 1], when a reading above `limit x (1 + PLAN_TOL)` is not named
     /// exactly once, or when an over-limit record does not agree with a
     /// reading above the limit (same place and load).
-    pub fn new(set: OrderedSet, readings: Vec<Reading>, over: Vec<OverLimit>, limit: f64) -> Result<Self, Refusal> {
+    pub fn new(
+        set: OrderedSet,
+        readings: Vec<Reading>,
+        over: Vec<OverLimit>,
+        limit: f64,
+    ) -> Result<Self, Refusal> {
         let limit = each_named(&readings, &over, limit)?;
-        Ok(Self { set, readings, over, limit })
+        Ok(Self {
+            set,
+            readings,
+            over,
+            limit,
+        })
     }
     #[must_use]
     pub fn set(&self) -> &OrderedSet {
@@ -269,6 +312,12 @@ pub trait StockRead {
 
 /// A load planner.
 pub trait LoadPlanner {
-    fn control(&self, s: OrderedSet, r: &KernelRegion, stock: &dyn StockRead, lc: &LoadControl, tool_r: f64)
-    -> Result<Verdict<Controlled>, Refusal>;
+    fn control(
+        &self,
+        s: OrderedSet,
+        r: &KernelRegion,
+        stock: &dyn StockRead,
+        lc: &LoadControl,
+        tool_r: f64,
+    ) -> Result<Verdict<Controlled>, Refusal>;
 }

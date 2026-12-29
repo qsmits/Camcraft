@@ -56,11 +56,13 @@ mod waterjet;
 #[path = "start_exit_shared/hole_order.rs"]
 mod hole_order;
 
-use camcraft_app::mcp::Server;
 use camcraft_app::geo2d::Point2;
-use camcraft_app::operation::{Carried, Height, HeightReference, KindInfo, OpParams, OpType, PickCapability};
+use camcraft_app::mcp::Server;
+use camcraft_app::operation::{
+    Carried, Height, HeightReference, KindInfo, OpParams, OpType, PickCapability,
+};
 use camcraft_app::path_picks::PickRole;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 // #3331: the turning kinds' picks, in the lathe (Z, X) plane.
 #[path = "start_exit_shared/turning.rs"]
@@ -81,7 +83,14 @@ fn call(s: &mut Server, name: &str, args: Value) -> (bool, Value) {
 
 fn job() -> Server {
     let mut s = Server::new();
-    assert!(!call(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } })).0);
+    assert!(
+        !call(
+            &mut s,
+            "set_stock",
+            json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } })
+        )
+        .0
+    );
     assert!(!call(&mut s, "add_tool", json!({ "catalog": "EM-1000-4FL" })).0);
     s
 }
@@ -91,19 +100,34 @@ fn chamfer_edit_takes_picks_and_undo_restores_them() {
     let mut s = job();
     let (err, reply) = call(&mut s, "add_tool", json!({ "catalog": "CM-0600-90" }));
     assert!(!err, "{reply}");
-    let (err, reply) = call(&mut s, "add_operation", json!({
-        "kind": "2D Chamfer", "tool": "CM-0600-90", "name": "Bevel"
-    }));
+    let (err, reply) = call(
+        &mut s,
+        "add_operation",
+        json!({
+            "kind": "2D Chamfer", "tool": "CM-0600-90", "name": "Bevel"
+        }),
+    );
     assert!(!err, "{reply}");
-    let (err, reply) = call(&mut s, "edit_operation", json!({
-        "name": "Bevel", "params": { "minimum_cone_radius": 0.25, "picks": { "start": [[17.25, 3.0]] } }
-    }));
+    let (err, reply) = call(
+        &mut s,
+        "edit_operation",
+        json!({
+            "name": "Bevel", "params": { "minimum_cone_radius": 0.25, "picks": { "start": [[17.25, 3.0]] } }
+        }),
+    );
     let message = reply.to_string();
-    assert!(err && message.contains("start point") && message.contains("zero tip offset"), "{message}");
+    assert!(
+        err && message.contains("start point") && message.contains("zero tip offset"),
+        "{message}"
+    );
 
-    let (err, reply) = call(&mut s, "edit_operation", json!({
-        "name": "Bevel", "params": { "picks": { "start": [[17.25, 3.0]], "exit": [[17.25, 3.0]] } }
-    }));
+    let (err, reply) = call(
+        &mut s,
+        "edit_operation",
+        json!({
+            "name": "Bevel", "params": { "picks": { "start": [[17.25, 3.0]], "exit": [[17.25, 3.0]] } }
+        }),
+    );
     assert!(!err, "{reply}");
     let held = |s: &mut Server| call(s, "get_job", json!({})).1.to_string();
     assert!(held(&mut s).contains("17.25"));
@@ -120,16 +144,29 @@ fn a_pick_on_a_kind_that_does_not_take_it_names_the_kind_and_the_reason() {
     let mut s = job();
     // #3325: the Trace and the Circular take their picks now (`trace.rs`, `circular.rs`).
     for (kind, label) in [("2D Pocket", "2D Pocket")] {
-        let (err, r) = call(&mut s, "add_operation", json!({ "kind": kind, "tool": "EM-1000-4FL", "name": "Op" }));
+        let (err, r) = call(
+            &mut s,
+            "add_operation",
+            json!({ "kind": kind, "tool": "EM-1000-4FL", "name": "Op" }),
+        );
         assert!(!err, "{kind}: {r}");
         for (role, what) in [("start", "start point"), ("exit", "exit point")] {
             let patch = json!({ "name": "Op", "params": { "picks": { role: [[35.0, 0.0]] } } });
             let (err, r) = call(&mut s, "edit_operation", patch);
             let text = r.to_string();
             assert!(err, "{kind}: a {what} is refused: {text}");
-            assert!(text.contains(label), "{kind}: the refusal names the kind: {text}");
-            assert!(text.contains(what), "{kind}: the refusal names the pick: {text}");
-            assert!(text.contains("#1448"), "{kind}: the refusal says where the work is tracked: {text}");
+            assert!(
+                text.contains(label),
+                "{kind}: the refusal names the kind: {text}"
+            );
+            assert!(
+                text.contains(what),
+                "{kind}: the refusal names the pick: {text}"
+            );
+            assert!(
+                text.contains("#1448"),
+                "{kind}: the refusal says where the work is tracked: {text}"
+            );
         }
         assert!(!call(&mut s, "delete_operation", json!({ "name": "Op" })).0);
     }
@@ -140,32 +177,81 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
     for k in KindInfo::ALL {
         let cap = k.pick();
         match k.ty {
-            OpType::Contour => assert_eq!(cap, PickCapability::Ring, "the contour takes a ring pick"),
+            OpType::Contour => {
+                assert_eq!(cap, PickCapability::Ring, "the contour takes a ring pick")
+            }
             // #3330: the 5-axis contour seats its waterline rings at the pick.
-            OpType::Contour5D => assert_eq!(cap, PickCapability::Ring, "the 5-axis contour takes a ring pick"),
+            OpType::Contour5D => assert_eq!(
+                cap,
+                PickCapability::Ring,
+                "the 5-axis contour takes a ring pick"
+            ),
             // #3330: the 5-axis parallel starts at a raster corner.
-            OpType::Parallel5D => assert_eq!(cap, PickCapability::Raster, "the 5-axis parallel takes a raster corner"),
+            OpType::Parallel5D => assert_eq!(
+                cap,
+                PickCapability::Raster,
+                "the 5-axis parallel takes a raster corner"
+            ),
             // #3329: the 3D Finish starts at a corner of its Parallel raster.
-            OpType::Finish3D => assert_eq!(cap, PickCapability::Raster, "the 3D finish takes a raster corner"),
+            OpType::Finish3D => assert_eq!(
+                cap,
+                PickCapability::Raster,
+                "the 3D finish takes a raster corner"
+            ),
             // #3329: the Deburr's chain cut first and its chain cut last.
-            OpType::Deburr => assert_eq!(cap, PickCapability::Chain, "the deburr takes an edge chain pick"),
+            OpType::Deburr => assert_eq!(
+                cap,
+                PickCapability::Chain,
+                "the deburr takes an edge chain pick"
+            ),
             // #3325: these closed loops cut first and last.
             OpType::Trace | OpType::Engrave | OpType::Chamfer2D => {
-                assert_eq!(cap, PickCapability::Chain, "{} takes a pick on one of its loops", k.label);
+                assert_eq!(
+                    cap,
+                    PickCapability::Chain,
+                    "{} takes a pick on one of its loops",
+                    k.label
+                );
             }
             // #3329, #3325: the descent place and the end of the last pass.
-            OpType::Pocket3D | OpType::Offset2D | OpType::Circular => assert_eq!(cap, PickCapability::Region, "{} takes a region pick", k.label),
+            OpType::Pocket3D | OpType::Offset2D | OpType::Circular => assert_eq!(
+                cap,
+                PickCapability::Region,
+                "{} takes a region pick",
+                k.label
+            ),
             // #3327: the 2D Adaptive takes a start point; its exit is the next slice.
-            OpType::Adaptive2D => assert_eq!(cap, PickCapability::RegionStart, "the 2D Adaptive takes a start point only"),
-            OpType::WireContour => assert_eq!(cap, PickCapability::Threading, "the wire takes its threading point"),
+            OpType::Adaptive2D => assert_eq!(
+                cap,
+                PickCapability::RegionStart,
+                "the 2D Adaptive takes a start point only"
+            ),
+            OpType::WireContour => assert_eq!(
+                cap,
+                PickCapability::Threading,
+                "the wire takes its threading point"
+            ),
             // #3334: the pierce and the torch-off place on a closed contour.
-            OpType::PlasmaProfile => assert_eq!(cap, PickCapability::Ring, "the plasma profile takes a ring pick"),
+            OpType::PlasmaProfile => assert_eq!(
+                cap,
+                PickCapability::Ring,
+                "the plasma profile takes a ring pick"
+            ),
             // #3983: the pierce and the jet-off place, by the plasma's rules.
-            OpType::WaterjetProfile => assert_eq!(cap, PickCapability::Ring, "the waterjet profile takes a ring pick"),
+            OpType::WaterjetProfile => assert_eq!(
+                cap,
+                PickCapability::Ring,
+                "the waterjet profile takes a ring pick"
+            ),
             // #3326: the Face takes the corner of its first row and the side of its last.
             OpType::Face => assert_eq!(cap, PickCapability::Raster, "the face takes a raster pick"),
             // #3328: the first hole and the last hole of the list.
-            OpType::Drill | OpType::Bore | OpType::Thread => assert_eq!(cap, PickCapability::HoleOrder, "{}: a hole order pick", k.label),
+            OpType::Drill | OpType::Bore | OpType::Thread => assert_eq!(
+                cap,
+                PickCapability::HoleOrder,
+                "{}: a hole order pick",
+                k.label
+            ),
             // #3331 slices 1 to 3: a point in the lathe (Z, X) plane.
             OpType::Facing
             | OpType::ProfileRough
@@ -178,15 +264,33 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             | OpType::Part
             | OpType::FormTurning
             | OpType::BoringTurning => {
-                assert_eq!(cap, PickCapability::Meridian, "{} takes a lathe-plane pick", k.label)
+                assert_eq!(
+                    cap,
+                    PickCapability::Meridian,
+                    "{} takes a lathe-plane pick",
+                    k.label
+                )
             }
             // #3325: both slot kinds take endpoint picks.
             OpType::Slot | OpType::TrochoidalSlot => {
-                assert_eq!(cap, PickCapability::Ends, "{} takes a pick at one of its ends", k.label)
+                assert_eq!(
+                    cap,
+                    PickCapability::Ends,
+                    "{} takes a pick at one of its ends",
+                    k.label
+                )
             }
             // #3333: the orbit ring, and the two ends of the side move.
-            OpType::SinkerBurn => assert_eq!(cap, PickCapability::Ring, "the sinker burn takes a pick on its orbit"),
-            OpType::SinkerSideBurn => assert_eq!(cap, PickCapability::Ends, "the side burn takes an end of its side move"),
+            OpType::SinkerBurn => assert_eq!(
+                cap,
+                PickCapability::Ring,
+                "the sinker burn takes a pick on its orbit"
+            ),
+            OpType::SinkerSideBurn => assert_eq!(
+                cap,
+                PickCapability::Ends,
+                "the side burn takes an end of its side move"
+            ),
             _ => {
                 // #4110: pin refusal text naming hole-order and sinker kinds.
                 let PickCapability::NotTaken(why) = cap else {
@@ -196,13 +300,30 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             }
         }
     }
-    assert!(PickCapability::Ring.takes(PickRole::Start) && PickCapability::Ring.takes(PickRole::Exit));
+    assert!(
+        PickCapability::Ring.takes(PickRole::Start) && PickCapability::Ring.takes(PickRole::Exit)
+    );
     // #3332: the wire takes its exit too.
-    assert!(PickCapability::Threading.takes(PickRole::Start) && PickCapability::Threading.takes(PickRole::Exit));
-    assert!(PickCapability::Meridian.takes(PickRole::Start) && PickCapability::Meridian.takes(PickRole::Exit));
-    assert!(PickCapability::RegionStart.takes(PickRole::Start) && !PickCapability::RegionStart.takes(PickRole::Exit));
-    let probe = KindInfo::ALL.iter().find(|k| k.ty == OpType::Probe).map(KindInfo::pick);
-    assert!(matches!(probe, Some(PickCapability::NotTaken(w)) if w.contains("cuts no path")), "{probe:?}");
+    assert!(
+        PickCapability::Threading.takes(PickRole::Start)
+            && PickCapability::Threading.takes(PickRole::Exit)
+    );
+    assert!(
+        PickCapability::Meridian.takes(PickRole::Start)
+            && PickCapability::Meridian.takes(PickRole::Exit)
+    );
+    assert!(
+        PickCapability::RegionStart.takes(PickRole::Start)
+            && !PickCapability::RegionStart.takes(PickRole::Exit)
+    );
+    let probe = KindInfo::ALL
+        .iter()
+        .find(|k| k.ty == OpType::Probe)
+        .map(KindInfo::pick);
+    assert!(
+        matches!(probe, Some(PickCapability::NotTaken(w)) if w.contains("cuts no path")),
+        "{probe:?}"
+    );
 }
 
 #[test]
@@ -210,8 +331,12 @@ fn path_picks_reads_the_contour_pick_and_the_wire_start() {
     let mut contour = seeded(OpType::Contour);
     assert!(contour.path_picks().is_empty(), "a new contour has no pick");
     if let Some(p) = contour.path_picks_mut() {
-        p.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(35.0, 0.0))];
-        p.exit = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(0.0, 25.0))];
+        p.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+            35.0, 0.0,
+        ))];
+        p.exit = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+            0.0, 25.0,
+        ))];
     }
     let picks = contour.path_picks();
     let start = picks.first(PickRole::Start).expect("the start");
@@ -222,7 +347,9 @@ fn path_picks_reads_the_contour_pick_and_the_wire_start() {
 
     let mut wire = seeded(OpType::WireContour);
     if let OpParams::WireContour(w) = &mut wire {
-        w.picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(4.0, -3.0))];
+        w.picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+            4.0, -3.0,
+        ))];
     }
     let picks = wire.path_picks();
     let start = picks.first(PickRole::Start).expect("the wire start");
@@ -232,7 +359,11 @@ fn path_picks_reads_the_contour_pick_and_the_wire_start() {
     // The list form refuses a second pick by name (one pick per operation so far).
     let mut two = picks.clone();
     two.start.push(start);
-    assert!(two.refusal().is_some_and(|m| m.contains("one start point")), "{:?}", two.refusal());
+    assert!(
+        two.refusal().is_some_and(|m| m.contains("one start point")),
+        "{:?}",
+        two.refusal()
+    );
 }
 
 /// The registry's own seed of `ty`, from neutral carried numbers.
@@ -257,26 +388,37 @@ fn seeded(ty: OpType) -> OpParams {
 #[test]
 fn the_mcp_doors_name_the_pick_fields_and_the_kinds_that_take_them() {
     let mut s = Server::new();
-    let reply = s.handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} })).expect("an answer");
+    let reply = s
+        .handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }))
+        .expect("an answer");
     let edit = reply["result"]["tools"]
         .as_array()
         .and_then(|t| t.iter().find(|t| t["name"] == "edit_operation"))
         .expect("edit_operation")
         .clone();
-    let doc = edit["inputSchema"]["properties"]["params"]["description"].as_str().unwrap_or_default().to_owned();
+    let doc = edit["inputSchema"]["properties"]["params"]["description"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
     for want in ["picks", "2D Contour", "list_operation_types"] {
         assert!(doc.contains(want), "the schema names {want}: {doc}");
     }
     let (err, kinds) = call(&mut s, "list_operation_types", json!({}));
     assert!(!err, "{kinds}");
     let text = kinds.to_string();
-    assert!(text.contains("start_exit"), "each kind says if it takes a pick: {text:.400}");
+    assert!(
+        text.contains("start_exit"),
+        "each kind says if it takes a pick: {text:.400}"
+    );
 }
 
 #[test]
 fn final_turning_kinds_take_start_and_exit_picks() {
     for ty in [OpType::Part, OpType::FormTurning, OpType::BoringTurning] {
-        let kind = KindInfo::ALL.iter().find(|k| k.ty == ty).expect("turning kind");
+        let kind = KindInfo::ALL
+            .iter()
+            .find(|k| k.ty == ty)
+            .expect("turning kind");
         assert_eq!(kind.pick(), PickCapability::Meridian, "{}", kind.label);
     }
 }
@@ -310,10 +452,10 @@ mod engrave;
 mod pocket3d;
 
 // #3325: the 2D Offset takes a start and an exit pick.
-#[path = "start_exit_shared/offset2d.rs"]
-mod offset2d;
 #[path = "start_exit_shared/circular.rs"]
 mod circular;
+#[path = "start_exit_shared/offset2d.rs"]
+mod offset2d;
 
 // #3327: the 2D Adaptive takes a start pick.
 #[path = "start_exit_shared/adaptive2d.rs"]

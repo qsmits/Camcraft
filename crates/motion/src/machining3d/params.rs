@@ -1,10 +1,7 @@
 //! Split from `machining3d.rs` by M5.0.1; structure only.
 
-
-use crate::machining2d::{
-    GenError, PassStart, PocketStrategy,
-};
 use crate::links::Links;
+use crate::machining2d::{GenError, PassStart, PocketStrategy};
 use crate::stock_sim::StockError;
 /// The sim's chord budget for arc moves - the sagitta law's own number,
 /// the same one `Move::chords` is tested at. Finer than the lattice by
@@ -25,7 +22,7 @@ impl From<StockError> for GenError {
 /// `entry` seam in M5.1 H, so the planar pocket can engage its levels
 /// the way the 3-D ladder does; the paths callers always used stay
 /// exactly that.
-pub use crate::entry::{engagement_step, Entry3D};
+pub use crate::entry::{Entry3D, engagement_step};
 
 /// Everything `pocket3d` needs, all numbers resolved (heights are the
 /// operation layer's business, same seam as `machining2d`).
@@ -98,7 +95,9 @@ impl Pocket3DParams {
             return Err(GenError::Invalid("parameters must be finite".into()));
         }
         if self.tool_diameter <= 0.0 || self.stepdown <= 0.0 {
-            return Err(GenError::Invalid("diameter and stepdown must be positive".into()));
+            return Err(GenError::Invalid(
+                "diameter and stepdown must be positive".into(),
+            ));
         }
         if !self.strategy.steps_by_load() && self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
@@ -117,7 +116,9 @@ impl Pocket3DParams {
         // space by the optimal load (`tiling_step`) and the page hides the
         // field, so a stale value left over from Zigzag must not refuse
         // them (#1512).
-        if self.strategy == PocketStrategy::Waterline && self.stepover > self.tool_diameter * 0.5 + 1e-9 {
+        if self.strategy == PocketStrategy::Waterline
+            && self.stepover > self.tool_diameter * 0.5 + 1e-9
+        {
             // Rounded down, so the value in the text is always accepted.
             let most = (self.tool_diameter * 500.0 + 1e-6).floor() * 1e-3;
             return Err(GenError::Invalid(format!(
@@ -135,7 +136,9 @@ impl Pocket3DParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("stock to leave must not be negative".into()));
+            return Err(GenError::Invalid(
+                "stock to leave must not be negative".into(),
+            ));
         }
         // #4739: the tip's corner radius, laid over from the tool.
         let c = self.links.approach.tool_corner;
@@ -148,24 +151,37 @@ impl Pocket3DParams {
         // #4976: the flute length the tip's arc stands in, laid over too.
         let f = self.links.approach.tool_flute;
         if f.is_nan() || f < 0.0 {
-            return Err(GenError::Invalid(format!("the tool's flute length {f} mm must not be negative")));
+            return Err(GenError::Invalid(format!(
+                "the tool's flute length {f} mm must not be negative"
+            )));
         }
         if self.top_z < self.bottom_z {
             return Err(GenError::Invalid("cut top below cut bottom".into()));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::Invalid("clearance plane below the first cut level".into()));
+            return Err(GenError::Invalid(
+                "clearance plane below the first cut level".into(),
+            ));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::Invalid("retract plane sits inside the material".into()));
+            return Err(GenError::Invalid(
+                "retract plane sits inside the material".into(),
+            ));
         }
-        self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        self.links
+            .validate()
+            .map_err(|e| GenError::Invalid(e.into()))?;
         // #4704: the one helix law, capped at the tool radius.
         let cap = Some(self.tool_diameter * 0.5);
-        if let Some(why) = crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
+        if let Some(why) =
+            crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap)
+        {
             return Err(GenError::Invalid(why));
         }
-        if matches!(self.strategy, PocketStrategy::Adaptive | PocketStrategy::OffsetRings) {
+        if matches!(
+            self.strategy,
+            PocketStrategy::Adaptive | PocketStrategy::OffsetRings
+        ) {
             // The law's own bounds: a zero load is a zero step (an
             // infinite ladder), and past half the diameter (90 degrees
             // of contact) the step passes one radius - past where consecutive rings still overlap,

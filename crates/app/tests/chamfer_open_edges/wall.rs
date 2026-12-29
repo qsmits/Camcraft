@@ -23,7 +23,14 @@ const CONE: &str = "CM-0600-90";
 /// shared by two facets.
 fn stepped() -> Mesh {
     let mut f = Vec::new();
-    let lower = [(0.0, 0.0), (20.0, 0.0), (40.0, 0.0), (40.0, 30.0), (20.0, 30.0), (0.0, 30.0)];
+    let lower = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (40.0, 0.0),
+        (40.0, 30.0),
+        (20.0, 30.0),
+        (0.0, 30.0),
+    ];
     walls(&lower, 0.0, 10.0, true, &mut f);
     walls(&rect(20.0, 0.0, 40.0, 30.0), 10.0, 12.0, true, &mut f);
     cap(&rect(0.0, 0.0, 20.0, 30.0), None, 0.0, false, &mut f);
@@ -36,7 +43,14 @@ fn stepped() -> Mesh {
 /// A shelf with a 2 mm riser parallel to its front edge, `gap` mm behind it.
 fn parallel_riser(gap: f64) -> Mesh {
     let mut f = Vec::new();
-    let lower = [(0.0, 0.0), (40.0, 0.0), (40.0, gap), (40.0, 30.0), (0.0, 30.0), (0.0, gap)];
+    let lower = [
+        (0.0, 0.0),
+        (40.0, 0.0),
+        (40.0, gap),
+        (40.0, 30.0),
+        (0.0, 30.0),
+        (0.0, gap),
+    ];
     walls(&lower, 0.0, 10.0, true, &mut f);
     walls(&rect(0.0, gap, 40.0, 30.0), 10.0, 12.0, true, &mut f);
     cap(&rect(0.0, 0.0, 40.0, gap), None, 0.0, false, &mut f);
@@ -56,9 +70,20 @@ fn world_with_mesh(mesh: Mesh) -> World {
     h.execute(&world, ImportModel::from_mesh("part", mesh));
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::FromModel { source: "part".into() }, Default::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "part".into(),
+            },
+            Default::default(),
+        )
+        .expect("stock"),
     );
-    let tool = catalog().into_iter().find(|(name, _)| *name == CONE).map(|(_, tool)| tool).expect("catalog cone");
+    let tool = catalog()
+        .into_iter()
+        .find(|(name, _)| *name == CONE)
+        .map(|(_, tool)| tool)
+        .expect("catalog cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
     world
 }
@@ -116,7 +141,9 @@ fn an_open_chamfer_run_clear_of_the_wall_still_generates() {
     assert!(warnings.is_empty(), "the clear run is clean: {warnings:?}");
     assert_eq!(path.breaks.len(), 1, "one selected edge, one break");
     assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 9.0).abs() < 1e-9),
+        path.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && (m.to.z - 9.0).abs() < 1e-9),
         "the cone rides the corner depth"
     );
 }
@@ -140,7 +167,10 @@ fn a_lifted_open_chamfer_run_that_ends_at_a_wall_still_refuses() {
     let mut o = op(sel("part", front), lifted(), AreaControls::default());
     o.tool = CONE.into();
     let why = match operation::generate(&w, &o, "") {
-        Ok((path, _)) => panic!("the lifted run into the wall generated {} move(s); it must refuse", path.moves.len()),
+        Ok((path, _)) => panic!(
+            "the lifted run into the wall generated {} move(s); it must refuse",
+            path.moves.len()
+        ),
         Err(why) => why.to_string(),
     };
     assert!(why.contains("ends at a wall"), "{why}");
@@ -150,7 +180,9 @@ fn a_lifted_open_chamfer_run_that_ends_at_a_wall_still_refuses() {
     o.tool = CONE.into();
     let (path, _) = operation::generate(&w, &o, "").expect("the lifted run in air generates");
     assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 11.0).abs() < 1e-9),
+        path.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && (m.to.z - 11.0).abs() < 1e-9),
         "the cone rides 2 mm higher"
     );
 }
@@ -179,7 +211,9 @@ fn a_parallel_riser_at_four_mm_still_generates() {
     assert!(warnings.is_empty(), "the clear run is clean: {warnings:?}");
     assert_eq!(path.breaks.len(), 1, "one selected edge, one break");
     assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 9.0).abs() < 1e-9),
+        path.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && (m.to.z - 9.0).abs() < 1e-9),
         "the cone rides the corner depth"
     );
 }

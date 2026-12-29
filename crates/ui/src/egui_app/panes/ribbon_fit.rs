@@ -33,13 +33,25 @@ impl FamilyWidths {
 /// widths, so the row never flickers.
 pub(super) fn shown(families: &[FamilyWidths], more: f32, room: f32) -> Vec<usize> {
     let mut out: Vec<usize> = families.iter().map(|f| f.kinds.len().min(1)).collect();
-    let used = |out: &[usize]| -> f32 { families.iter().zip(out).map(|(f, n)| f.width(*n, more)).sum() };
+    let used = |out: &[usize]| -> f32 {
+        families
+            .iter()
+            .zip(out)
+            .map(|(f, n)| f.width(*n, more))
+            .sum()
+    };
     for all in [false, true] {
         loop {
             let mut grew = false;
             for (i, f) in families.iter().enumerate() {
-                let goal = if all { f.kinds.len() } else { f.first.min(f.kinds.len()) };
-                let Some(now) = out.get(i).copied().filter(|n| *n < goal) else { continue };
+                let goal = if all {
+                    f.kinds.len()
+                } else {
+                    f.first.min(f.kinds.len())
+                };
+                let Some(now) = out.get(i).copied().filter(|n| *n < goal) else {
+                    continue;
+                };
                 // The last kind takes the place of "More", so the step to
                 // all kinds can fit where the step to one more does not.
                 for next in [now + 1, f.kinds.len()] {
@@ -67,14 +79,23 @@ mod tests {
     use super::*;
 
     fn family(kinds: usize, first: usize) -> FamilyWidths {
-        FamilyWidths { kinds: vec![60.0; kinds], first }
+        FamilyWidths {
+            kinds: vec![60.0; kinds],
+            first,
+        }
     }
 
     /// Every width: the row never takes more than its room once the smallest
     /// row fits, and it never leaves room that one more kind could fill.
     #[test]
     fn no_gap_stays_that_a_kind_could_fill() {
-        let row = [family(13, 6), family(3, 3), family(3, 2), family(14, 4), family(1, 1)];
+        let row = [
+            family(13, 6),
+            family(3, 3),
+            family(3, 2),
+            family(14, 4),
+            family(1, 1),
+        ];
         let more = 66.0;
         let used = |n: &[usize]| -> f32 { row.iter().zip(n).map(|(f, n)| f.width(*n, more)).sum() };
         let least = used(&[1, 1, 1, 1, 1]);
@@ -90,11 +111,17 @@ mod tests {
                 if n[i] < row[i].kinds.len() {
                     let mut next = n.clone();
                     next[i] += 1;
-                    assert!(used(&next) > room, "{room}: family {i} could show one more: {n:?}");
+                    assert!(
+                        used(&next) > room,
+                        "{room}: family {i} could show one more: {n:?}"
+                    );
                     // The last kind takes the place of "More": that step too.
                     let mut all = n.clone();
                     all[i] = row[i].kinds.len();
-                    assert!(used(&all) > room, "{room}: family {i} could show all its kinds: {n:?}");
+                    assert!(
+                        used(&all) > room,
+                        "{room}: family {i} could show all its kinds: {n:?}"
+                    );
                 }
             }
         }
@@ -119,9 +146,17 @@ mod tests {
         let row = [family(20, 6), family(20, 3), family(20, 4)];
         for room in 0..1800_u16 {
             let n = shown(&row, 66.0, f32::from(room));
-            let past = n.iter().zip(&row).any(|(n, f)| *n > f.first && *n < f.kinds.len());
+            let past = n
+                .iter()
+                .zip(&row)
+                .any(|(n, f)| *n > f.first && *n < f.kinds.len());
             if past {
-                assert!(n.iter().zip(&row).all(|(n, f)| *n >= f.first.min(f.kinds.len())), "{room}: {n:?}");
+                assert!(
+                    n.iter()
+                        .zip(&row)
+                        .all(|(n, f)| *n >= f.first.min(f.kinds.len())),
+                    "{room}: {n:?}"
+                );
             }
         }
     }

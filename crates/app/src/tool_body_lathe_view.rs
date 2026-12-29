@@ -23,7 +23,11 @@ use crate::tools::ToolKind;
 /// How a landed lathe body re-edits: its facets already stand in the
 /// turning tool frame (+X radial, +Z along the spindle, tip at the
 /// origin), so this placement re-applies to the same facets.
-pub const AS_PLACED: LathePlacement = LathePlacement { radial: [1.0, 0.0, 0.0], along: [0.0, 0.0, 1.0], tip: [0.0, 0.0, 0.0] };
+pub const AS_PLACED: LathePlacement = LathePlacement {
+    radial: [1.0, 0.0, 0.0],
+    along: [0.0, 0.0, 1.0],
+    tip: [0.0, 0.0, 0.0],
+};
 
 /// Which frame a tool kind's body is placed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +57,11 @@ pub fn frame_choice(kind: ToolKind) -> FrameChoice {
 /// landing it: the body placed in the turning tool frame with its
 /// clearance bands, or the refusal by name. (The tool-fit law - the
 /// zone against the tool's own insert size - is the command's.)
-pub fn preview(model: &[Triangle], place: &LathePlacement, zone: Option<InsertZone>) -> Result<ToolBody, String> {
+pub fn preview(
+    model: &[Triangle],
+    place: &LathePlacement,
+    zone: Option<InsertZone>,
+) -> Result<ToolBody, String> {
     let placed = tool_body_lathe::place(model, place)?;
     tool_body_lathe::build("preview", *place, zone, placed)
 }
@@ -65,7 +73,10 @@ pub fn preview(model: &[Triangle], place: &LathePlacement, zone: Option<InsertZo
 /// (`InsertZone::check`) names it.
 #[must_use]
 pub fn zone_of_reaches(toward: [f64; 3], away: [f64; 3]) -> InsertZone {
-    InsertZone { lo: toward.map(|v| -v), hi: away }
+    InsertZone {
+        lo: toward.map(|v| -v),
+        hi: away,
+    }
 }
 
 /// The reaches [`zone_of_reaches`] takes, read back off a zone.

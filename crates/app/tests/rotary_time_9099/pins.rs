@@ -33,14 +33,34 @@ use serde_json::{Value, json};
 fn box_mesh() -> Mesh {
     let pt = Point3::new;
     let p = [
-        pt(0.0, 0.0, 0.0), pt(40.0, 0.0, 0.0), pt(40.0, 40.0, 0.0), pt(0.0, 40.0, 0.0),
-        pt(0.0, 0.0, 10.0), pt(40.0, 0.0, 10.0), pt(40.0, 40.0, 10.0), pt(0.0, 40.0, 10.0),
+        pt(0.0, 0.0, 0.0),
+        pt(40.0, 0.0, 0.0),
+        pt(40.0, 40.0, 0.0),
+        pt(0.0, 40.0, 0.0),
+        pt(0.0, 0.0, 10.0),
+        pt(40.0, 0.0, 10.0),
+        pt(40.0, 40.0, 10.0),
+        pt(0.0, 40.0, 10.0),
     ];
     let idx = [
-        (0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4),
-        (2, 3, 7), (2, 7, 6), (1, 2, 6), (1, 6, 5), (3, 0, 4), (3, 4, 7),
+        (0, 2, 1),
+        (0, 3, 2),
+        (4, 5, 6),
+        (4, 6, 7),
+        (0, 1, 5),
+        (0, 5, 4),
+        (2, 3, 7),
+        (2, 7, 6),
+        (1, 2, 6),
+        (1, 6, 5),
+        (3, 0, 4),
+        (3, 4, 7),
     ];
-    Mesh::from_facets(idx.into_iter().map(|(a, b, c)| Triangle::new(p[a], p[b], p[c])).collect())
+    Mesh::from_facets(
+        idx.into_iter()
+            .map(|(a, b, c)| Triangle::new(p[a], p[b], p[c]))
+            .collect(),
+    )
 }
 
 fn rotary_a_machine(model: &str, feed: Option<f64>, rapid: Option<f64>) -> Machine {
@@ -52,15 +72,29 @@ fn rotary_a_machine(model: &str, feed: Option<f64>, rapid: Option<f64>) -> Machi
         rapid,
         ..AxisLimits::default()
     };
-    Machine { model: model.into(), axes: vec![ax], ..Machine::default() }
+    Machine {
+        model: model.into(),
+        axes: vec![ax],
+        ..Machine::default()
+    }
 }
 
 fn a_turn_90_moves() -> Vec<Move> {
     vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None)
-            .with_axis([0.0, 0.0, 1.0]),
-        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(1.0, 0.0, 10.0), Some(1200.0))
-            .with_axis([0.0, -1.0, 0.0]),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.0, 0.0, 10.0),
+            None,
+        )
+        .with_axis([0.0, 0.0, 1.0]),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(1.0, 0.0, 10.0),
+            Some(1200.0),
+        )
+        .with_axis([0.0, -1.0, 0.0]),
     ]
 }
 
@@ -91,15 +125,47 @@ fn setup_with_current_rotary_op(machine: &Machine) -> (flecs_ecs::prelude::World
     let mut h = History::default();
     camcraft_app::machine::set(&world, "m.mch", Some(machine));
     h.execute(&world, ImportModel::from_mesh("part", box_mesh()));
-    h.execute(&world, ok(CreateSetup::new(&world, Some("S"), None), "setup"));
-    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 };
-    h.execute(&world, ok(SetStock::new(&world, stock, Location::default()), "stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("EM-0600-4FL");
+    h.execute(
+        &world,
+        ok(CreateSetup::new(&world, Some("S"), None), "setup"),
+    );
+    let stock = StockShape::Box {
+        dx: 40.0,
+        dy: 40.0,
+        dz: 10.0,
+    };
+    h.execute(
+        &world,
+        ok(SetStock::new(&world, stock, Location::default()), "stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("EM-0600-4FL");
     h.execute(&world, ok(AddTool::new(&world, "em", tool), "tool"));
-    h.execute(&world, ok(CreateOperation::new(&world, "Op1", "em", SrcRef::Entity("part".into()), face_params()), "op"));
+    h.execute(
+        &world,
+        ok(
+            CreateOperation::new(
+                &world,
+                "Op1",
+                "em",
+                SrcRef::Entity("part".into()),
+                face_params(),
+            ),
+            "op",
+        ),
+    );
     h.execute(&world, ok(GenerateOperation::new(&world, "Op1"), "gen"));
     let e = model::find_by_name(&world, "Op1").expect("Op1");
-    world.entity_from_id(e).set(Toolpath::new(ClPath { moves: a_turn_90_moves(), ..Default::default() }, Vec::new()));
+    world.entity_from_id(e).set(Toolpath::new(
+        ClPath {
+            moves: a_turn_90_moves(),
+            ..Default::default()
+        },
+        Vec::new(),
+    ));
     (world, h)
 }
 
@@ -111,36 +177,75 @@ fn rapid_rate_fallback_when_rotary_states_no_feed() {
     camcraft_app::machine::set(&world, "rapid-only.mch", Some(&m));
     let e = world
         .entity()
-        .set(Toolpath::new(ClPath { moves: a_turn_90_moves(), ..Default::default() }, Vec::new()))
+        .set(Toolpath::new(
+            ClPath {
+                moves: a_turn_90_moves(),
+                ..Default::default()
+            },
+            Vec::new(),
+        ))
         .id();
     let t = op_time::cached(&world, &e).expect("rapid-fallback time");
-    assert!(!t.rotary_rate_missing, "rapid rate satisfies rotary rate lookup: {t:?}");
-    assert!((t.cut_s - 7.5).abs() < 1e-9, "90 deg at rapid 720 deg/min = 7.5 s: {t:?}");
+    assert!(
+        !t.rotary_rate_missing,
+        "rapid rate satisfies rotary rate lookup: {t:?}"
+    );
+    assert!(
+        (t.cut_s - 7.5).abs() < 1e-9,
+        "90 deg at rapid 720 deg/min = 7.5 s: {t:?}"
+    );
 }
 
 #[test]
 fn rapid_move_turning_rotary_adds_no_turn_time_or_missing_note() {
     let world = camcraft_app::world::new_world();
     let moves = vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, 20.0), None)
-            .with_axis([0.0, 0.0, 1.0]),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 20.0),
+            Point3::new(0.0, 0.0, 20.0),
+            None,
+        )
+        .with_axis([0.0, 0.0, 1.0]),
         // Rapid turns A by 90 deg over 10 mm linear (0.1 s rapid; 15 s if wrongly timed as rotary).
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 20.0), Point3::new(10.0, 0.0, 20.0), None)
-            .with_axis([0.0, -1.0, 0.0]),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 20.0),
+            Point3::new(10.0, 0.0, 20.0),
+            None,
+        )
+        .with_axis([0.0, -1.0, 0.0]),
         // Cutting move holds the same axis over 60 mm at 600 mm/min = 6.0 s.
-        Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 20.0), Point3::new(70.0, 0.0, 20.0), Some(600.0))
-            .with_axis([0.0, -1.0, 0.0]),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(10.0, 0.0, 20.0),
+            Point3::new(70.0, 0.0, 20.0),
+            Some(600.0),
+        )
+        .with_axis([0.0, -1.0, 0.0]),
     ];
     let e = world
         .entity()
-        .set(Toolpath::new(ClPath { moves, ..Default::default() }, Vec::new()))
+        .set(Toolpath::new(
+            ClPath {
+                moves,
+                ..Default::default()
+            },
+            Vec::new(),
+        ))
         .id();
 
     let rated = rotary_a_machine("Rated A", Some(360.0), None);
     camcraft_app::machine::set(&world, "rated.mch", Some(&rated));
     let t_rated = op_time::cached(&world, &e).expect("rated rapid turn");
-    assert!((t_rated.rapid_s - 10.0 / RAPID_MM_S).abs() < 1e-9, "rapid adds no turn time: {t_rated:?}");
-    assert!((t_rated.cut_s - 6.0).abs() < 1e-9, "cut holds axis, pure linear 6 s: {t_rated:?}");
+    assert!(
+        (t_rated.rapid_s - 10.0 / RAPID_MM_S).abs() < 1e-9,
+        "rapid adds no turn time: {t_rated:?}"
+    );
+    assert!(
+        (t_rated.cut_s - 6.0).abs() < 1e-9,
+        "cut holds axis, pure linear 6 s: {t_rated:?}"
+    );
     assert!(!t_rated.rotary_rate_missing);
 
     let unrated = rotary_a_machine("Unrated A", None, None);
@@ -148,7 +253,10 @@ fn rapid_move_turning_rotary_adds_no_turn_time_or_missing_note() {
     let t_unrated = op_time::cached(&world, &e).expect("unrated rapid turn");
     assert!((t_unrated.rapid_s - 10.0 / RAPID_MM_S).abs() < 1e-9);
     assert!((t_unrated.cut_s - 6.0).abs() < 1e-9);
-    assert!(!t_unrated.rotary_rate_missing, "rapid turn must not flag missing rate: {t_unrated:?}");
+    assert!(
+        !t_unrated.rotary_rate_missing,
+        "rapid turn must not flag missing rate: {t_unrated:?}"
+    );
 }
 
 #[test]
@@ -163,18 +271,37 @@ fn short_way_from_a350_to_a10() {
     let a350 = [0.0, s10, c10];
     let a10 = [0.0, -s10, c10];
     let moves = vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None)
-            .with_axis(a350),
-        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(0.1, 0.0, 10.0), Some(1200.0))
-            .with_axis(a10),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.0, 0.0, 10.0),
+            None,
+        )
+        .with_axis(a350),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.1, 0.0, 10.0),
+            Some(1200.0),
+        )
+        .with_axis(a10),
     ];
     let e = world
         .entity()
-        .set(Toolpath::new(ClPath { moves, ..Default::default() }, Vec::new()))
+        .set(Toolpath::new(
+            ClPath {
+                moves,
+                ..Default::default()
+            },
+            Vec::new(),
+        ))
         .id();
     let t = op_time::cached(&world, &e).expect("A350->A10 time");
     let want = 60.0 * 20.0 / 360.0;
-    assert!((t.cut_s - want).abs() < 1e-6, "A350->A10 must take 20 deg ({want:.4} s), got {t:?}");
+    assert!(
+        (t.cut_s - want).abs() < 1e-6,
+        "A350->A10 must take 20 deg ({want:.4} s), got {t:?}"
+    );
 }
 
 #[test]
@@ -192,7 +319,9 @@ fn operation_json_carries_est_note_when_rotary_rate_missing() {
     let read_op = |w: &flecs_ecs::prelude::World, hist: &mut History| -> Value {
         let ans = mcp::answer_live(w, hist, None, &req);
         let wire: Value = serde_json::from_str(ans.reply.as_deref().expect("reply")).expect("json");
-        let text = wire["result"]["content"][0]["text"].as_str().expect("tool text");
+        let text = wire["result"]["content"][0]["text"]
+            .as_str()
+            .expect("tool text");
         let job: Value = serde_json::from_str(text).expect("job json");
         job["operations"]
             .as_array()
@@ -204,12 +333,19 @@ fn operation_json_carries_est_note_when_rotary_rate_missing() {
     };
 
     let op_unrated = read_op(&world, &mut h);
-    assert_eq!(op_unrated["est_note"], json!(ROTARY_RATE_MISSING_NOTE), "est_note expected: {op_unrated}");
+    assert_eq!(
+        op_unrated["est_note"],
+        json!(ROTARY_RATE_MISSING_NOTE),
+        "est_note expected: {op_unrated}"
+    );
 
     let rated = rotary_a_machine("Rated A", Some(360.0), None);
     camcraft_app::machine::set(&world, "rated.mch", Some(&rated));
     let op_rated = read_op(&world, &mut h);
-    assert!(op_rated.get("est_note").is_none(), "rated rotary clears est_note: {op_rated}");
+    assert!(
+        op_rated.get("est_note").is_none(),
+        "rated rotary clears est_note: {op_rated}"
+    );
 }
 
 #[test]
@@ -217,7 +353,10 @@ fn setup_sheet_carries_note_when_rotary_rate_missing() {
     let unrated = rotary_a_machine("Unrated A", None, None);
     let (world, _h) = setup_with_current_rotary_op(&unrated);
 
-    let sheet_unrated = ok(setup_sheet::render(&world, Some("S")), "render unrated sheet");
+    let sheet_unrated = ok(
+        setup_sheet::render(&world, Some("S")),
+        "render unrated sheet",
+    );
     assert!(
         sheet_unrated.contains(ROTARY_RATE_MISSING_NOTE),
         "setup sheet must carry missing-rate note:\n{sheet_unrated}"
@@ -237,29 +376,59 @@ fn setup_with_own_machine_uses_its_own_rotary_rate() {
     // Document machine has no rotary rate; Setup2 mounts its own machine with A feed = 720 deg/min.
     let doc_unrated = rotary_a_machine("Doc unrated", None, None);
     let (world, mut h) = setup_with_current_rotary_op(&doc_unrated);
-    h.execute(&world, ok(CreateSetup::new(&world, Some("S2"), None), "setup S2"));
+    h.execute(
+        &world,
+        ok(CreateSetup::new(&world, Some("S2"), None), "setup S2"),
+    );
     let s2_fast = rotary_a_machine("S2 fast", Some(720.0), None);
     h.execute(
         &world,
-        ok(SetSetupMachine::new(&world, "S2", Some(("s2.mch".into(), Some(s2_fast)))), "mount S2"),
+        ok(
+            SetSetupMachine::new(&world, "S2", Some(("s2.mch".into(), Some(s2_fast)))),
+            "mount S2",
+        ),
     );
-    h.execute(&world, ok(ActivateSetup::new(&world, Some("S2")), "activate S2"));
     h.execute(
         &world,
-        ok(CreateOperation::new(&world, "Op2", "em", SrcRef::Entity("part".into()), face_params()), "op2"),
+        ok(ActivateSetup::new(&world, Some("S2")), "activate S2"),
+    );
+    h.execute(
+        &world,
+        ok(
+            CreateOperation::new(
+                &world,
+                "Op2",
+                "em",
+                SrcRef::Entity("part".into()),
+                face_params(),
+            ),
+            "op2",
+        ),
     );
     let e2 = model::find_by_name(&world, "Op2").expect("Op2");
     world.entity_from_id(e2).set(Toolpath::new(
-        ClPath { moves: a_turn_90_moves(), ..Default::default() },
+        ClPath {
+            moves: a_turn_90_moves(),
+            ..Default::default()
+        },
         Vec::new(),
     ));
 
     let e1 = model::find_by_name(&world, "Op1").expect("Op1");
     let t1 = op_time::cached(&world, &e1).expect("S1 time");
     let t2 = op_time::cached(&world, &e2).expect("S2 time");
-    assert!(t1.rotary_rate_missing, "S1 inherits unrated document machine: {t1:?}");
-    assert!(!t2.rotary_rate_missing, "S2 uses its own rated machine: {t2:?}");
-    assert!((t2.cut_s - 7.5).abs() < 1e-9, "S2 90 deg at 720 deg/min = 7.5 s: {t2:?}");
+    assert!(
+        t1.rotary_rate_missing,
+        "S1 inherits unrated document machine: {t1:?}"
+    );
+    assert!(
+        !t2.rotary_rate_missing,
+        "S2 uses its own rated machine: {t2:?}"
+    );
+    assert!(
+        (t2.cut_s - 7.5).abs() < 1e-9,
+        "S2 90 deg at 720 deg/min = 7.5 s: {t2:?}"
+    );
 }
 
 #[test]
@@ -272,17 +441,36 @@ fn memo_key_distinguishes_turns_part_parent_rollover_and_sign_convention() {
         [v[0] / l, v[1] / l, v[2] / l]
     };
     let tilt_moves = vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None)
-            .with_axis(norm([0.1, -0.1, 0.99])),
-        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(0.5, 0.0, 10.0), Some(6000.0))
-            .with_axis(norm([0.6, -0.6, 0.52])),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.0, 0.0, 10.0),
+            None,
+        )
+        .with_axis(norm([0.1, -0.1, 0.99])),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.5, 0.0, 10.0),
+            Some(6000.0),
+        )
+        .with_axis(norm([0.6, -0.6, 0.52])),
     ];
     let e_tilt = world
         .entity()
-        .set(Toolpath::new(ClPath { moves: tilt_moves, ..Default::default() }, Vec::new()))
+        .set(Toolpath::new(
+            ClPath {
+                moves: tilt_moves,
+                ..Default::default()
+            },
+            Vec::new(),
+        ))
         .id();
 
-    let ab_machine = |a_tp: Option<bool>, b_tp: Option<bool>, a_parent: Option<&str>, b_parent: Option<&str>| Machine {
+    let ab_machine = |a_tp: Option<bool>,
+                      b_tp: Option<bool>,
+                      a_parent: Option<&str>,
+                      b_parent: Option<&str>| Machine {
         model: "AB".into(),
         axes: vec![
             AxisLimits {
@@ -333,14 +521,30 @@ fn memo_key_distinguishes_turns_part_parent_rollover_and_sign_convention() {
 
     // 3. Differing ONLY in `rollover`: B crosses +-180 seam (multi-turn unwound vs wrapped jump).
     let b_seam_moves = vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None)
-            .with_axis(norm([0.1, 0.0, -0.995])),
-        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(0.5, 0.0, 10.0), Some(6000.0))
-            .with_axis(norm([-0.1, 0.0, -0.995])),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.0, 0.0, 10.0),
+            None,
+        )
+        .with_axis(norm([0.1, 0.0, -0.995])),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.5, 0.0, 10.0),
+            Some(6000.0),
+        )
+        .with_axis(norm([-0.1, 0.0, -0.995])),
     ];
     let e_seam = world
         .entity()
-        .set(Toolpath::new(ClPath { moves: b_seam_moves, ..Default::default() }, Vec::new()))
+        .set(Toolpath::new(
+            ClPath {
+                moves: b_seam_moves,
+                ..Default::default()
+            },
+            Vec::new(),
+        ))
         .id();
     let mut m_roll_false = ab_machine(Some(true), Some(true), None, Some("A"));
     m_roll_false.axes[1].rollover = Some(false);
@@ -363,20 +567,39 @@ fn memo_key_distinguishes_turns_part_parent_rollover_and_sign_convention() {
     let mut m_table_rh = m_tool_rh.clone();
     m_table_rh.sign_convention = Some(RotarySignConvention::TableRh);
     let sign_moves = vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None)
-            .with_axis(norm([0.2, -0.2, 0.96])),
-        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(0.5, 0.0, 10.0), Some(6000.0))
-            .with_axis(norm([0.3, -0.5, 0.81])),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.0, 0.0, 10.0),
+            None,
+        )
+        .with_axis(norm([0.2, -0.2, 0.96])),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 10.0),
+            Point3::new(0.5, 0.0, 10.0),
+            Some(6000.0),
+        )
+        .with_axis(norm([0.3, -0.5, 0.81])),
     ];
     let e_sign = world
         .entity()
-        .set(Toolpath::new(ClPath { moves: sign_moves, ..Default::default() }, Vec::new()))
+        .set(Toolpath::new(
+            ClPath {
+                moves: sign_moves,
+                ..Default::default()
+            },
+            Vec::new(),
+        ))
         .id();
     camcraft_app::machine::set(&world, "sc1.mch", Some(&m_tool_rh));
     let t_sc1 = op_time::cached(&world, &e_sign).expect("ToolRh time");
     camcraft_app::machine::set(&world, "sc2.mch", Some(&m_table_rh));
     let t_sc2 = op_time::cached(&world, &e_sign).expect("TableRh time");
-    assert!((t_sc1.cut_s - t_sc2.cut_s).abs() > 10.0, "machine sign_convention must invalidate memo: {t_sc1:?} vs {t_sc2:?}");
+    assert!(
+        (t_sc1.cut_s - t_sc2.cut_s).abs() > 10.0,
+        "machine sign_convention must invalidate memo: {t_sc1:?} vs {t_sc2:?}"
+    );
 
     // 4b. Differing ONLY in per-axis `axes[0].sign_convention` (machine-level None).
     let mut m_ax_tool = ab_machine(Some(true), Some(false), None, Some("A"));
@@ -388,5 +611,8 @@ fn memo_key_distinguishes_turns_part_parent_rollover_and_sign_convention() {
     let t_sca1 = op_time::cached(&world, &e_sign).expect("axis ToolRh time");
     camcraft_app::machine::set(&world, "sca2.mch", Some(&m_ax_table));
     let t_sca2 = op_time::cached(&world, &e_sign).expect("axis TableRh time");
-    assert!((t_sca1.cut_s - t_sca2.cut_s).abs() > 10.0, "axis sign_convention must invalidate memo: {t_sca1:?} vs {t_sca2:?}");
+    assert!(
+        (t_sca1.cut_s - t_sca2.cut_s).abs() > 10.0,
+        "axis sign_convention must invalidate memo: {t_sca1:?} vs {t_sca2:?}"
+    );
 }

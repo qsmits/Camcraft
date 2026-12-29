@@ -53,11 +53,7 @@ fn key(p: Point3) -> Key {
 }
 
 fn edge_key(a: Key, b: Key) -> (Key, Key) {
-    if a <= b {
-        (a, b)
-    } else {
-        (b, a)
-    }
+    if a <= b { (a, b) } else { (b, a) }
 }
 
 /// One developed edge of an original facet: its world endpoints' weld
@@ -70,7 +66,11 @@ pub(super) struct DevEdge {
 
 impl DevEdge {
     pub(super) fn new(wa: Point3, wb: Point3, a: Point3, b: Point3) -> Self {
-        DevEdge { world: (key(wa), key(wb)), a, b }
+        DevEdge {
+            world: (key(wa), key(wb)),
+            a,
+            b,
+        }
     }
 }
 
@@ -113,7 +113,10 @@ pub(super) fn seam_columns(cols: &[(f64, f64, f64)], scale: f64) -> Option<usize
     for &(th, v, rho) in cols {
         let a = th.rem_euclid(std::f64::consts::TAU);
         let at = (q(v), q(rho));
-        match columns.iter_mut().find(|(c, _)| (c - a).abs() <= SEAM_TH_TOL) {
+        match columns
+            .iter_mut()
+            .find(|(c, _)| (c - a).abs() <= SEAM_TH_TOL)
+        {
             Some((_, prof)) => prof.push(at),
             None => columns.push((a, vec![at])),
         }
@@ -182,11 +185,16 @@ pub(super) fn seam_edges(edges: &[DevEdge], period: f64) -> SeamEdges {
             continue;
         }
         for (i, e) in f.iter().enumerate() {
-            by.entry(edge_key(e.world.0, e.world.1)).or_default().push(3 * k + i);
+            by.entry(edge_key(e.world.0, e.world.1))
+                .or_default()
+                .push(3 * k + i);
         }
     }
     let tol = 1e-6 * period.abs().max(1.0);
-    let mut out = SeamEdges { cut: Vec::new(), loose: 0 };
+    let mut out = SeamEdges {
+        cut: Vec::new(),
+        loose: 0,
+    };
     // Sorted for a program that does not hang on the hash order.
     let mut pairs: Vec<(&(Key, Key), &Vec<usize>)> = by.iter().collect();
     pairs.sort_by(|x, y| x.0.cmp(y.0));
@@ -195,9 +203,15 @@ pub(super) fn seam_edges(edges: &[DevEdge], period: f64) -> SeamEdges {
             out.loose += 1;
             continue; // open or non-manifold: the slicer says which
         };
-        let (Some(e), Some(f)) = (edges.get(i), edges.get(j)) else { continue };
+        let (Some(e), Some(f)) = (edges.get(i), edges.get(j)) else {
+            continue;
+        };
         // f's points in e's world order.
-        let (fa, fb) = if f.world.0 == e.world.0 { (f.a, f.b) } else { (f.b, f.a) };
+        let (fa, fb) = if f.world.0 == e.world.0 {
+            (f.a, f.b)
+        } else {
+            (f.b, f.a)
+        };
         let (da, db) = (fa.x - e.a.x, fb.x - e.b.x);
         if (da - period).abs() <= tol && (db - period).abs() <= tol {
             out.cut.push(((e.a, e.b), (fa, fb)));

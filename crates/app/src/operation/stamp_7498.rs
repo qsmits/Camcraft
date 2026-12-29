@@ -15,7 +15,10 @@ use super::OpParams;
 
 /// Whether this op runs the 3D ladder's entries.
 pub(super) fn applies(params: &OpParams) -> bool {
-    matches!(params, OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } | OpParams::RotaryOffset { .. })
+    matches!(
+        params,
+        OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } | OpParams::RotaryOffset { .. }
+    )
 }
 
 /// Write the #7498 salt into `h` where [`applies`] holds.
@@ -51,8 +54,18 @@ mod tests {
     fn world() -> flecs_ecs::prelude::World {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
-        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
+            ),
+        );
+        let tool = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "BN-0600")
+            .map(|(_, t)| t)
+            .expect("ball");
         h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
         world
     }
@@ -67,20 +80,38 @@ mod tests {
             SKIP_ENTRY_DESCENT_SALT.with(|c| c.set(false));
             s
         };
-        for kind in [OpType::Pocket3D, OpType::MultiAxisRough, OpType::RotaryOffset] {
+        for kind in [
+            OpType::Pocket3D,
+            OpType::MultiAxisRough,
+            OpType::RotaryOffset,
+        ] {
             let p = seed_params(kind.ordinal());
             assert!(applies(&p), "{kind:?} runs the ladder");
-            assert_ne!(stamp(&p, true), stamp(&p, false), "a {kind:?} cache saved before reads stale");
+            assert_ne!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "a {kind:?} cache saved before reads stale"
+            );
         }
         for kind in [OpType::Pocket, OpType::Contour, OpType::RotaryFlow] {
             let p = seed_params(kind.ordinal());
-            assert_eq!(stamp(&p, true), stamp(&p, false), "a {kind:?} keeps its stamp");
+            assert_eq!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "a {kind:?} keeps its stamp"
+            );
         }
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_7498::write(params, &mut h)"), "stamp_full must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_7498::write(params, &mut h)"),
+            "stamp_full must call the scoped salt"
+        );
     }
 }

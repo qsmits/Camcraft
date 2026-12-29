@@ -99,10 +99,8 @@
 //! entries and links. `OffsetRings` is the ring tiling at the load step
 //! every earlier Adaptive 3-D rough posted, byte for byte.
 
-
 mod coarse_cross;
 mod descent;
-mod ring_feed3d;
 mod descent_place;
 mod descent_retry;
 mod developed_entry;
@@ -111,12 +109,12 @@ mod entry;
 mod feed;
 mod floor_levels;
 mod hsm;
-mod level_side;
 mod ladder;
-mod level_ctx;
 mod level_columns;
+mod level_ctx;
 mod level_exit;
 mod level_seam;
+mod level_side;
 mod open_side;
 mod params;
 mod picked;
@@ -124,6 +122,7 @@ mod predrilled;
 mod reentry;
 mod rest;
 mod rest_standing;
+mod ring_feed3d;
 mod shell;
 mod short_moves;
 mod skin_lift;
@@ -137,24 +136,26 @@ use {entry::*, feed::*, ladder::*, params::*, rest::*};
 #[cfg(test)]
 mod tests;
 
-pub use empty_reason::{masked_empty, MACHINED_AHEAD};
+pub use empty_reason::{MACHINED_AHEAD, masked_empty};
 pub use entry::{
     pocket3d, pocket3d_air_split, pocket3d_avoid, pocket3d_offset, pocket3d_offset_prev,
     pocket3d_offset_with_rest, pocket3d_offset_with_rest_prev, pocket3d_open_avoid,
     pocket3d_open_prev, pocket3d_prev, pocket3d_with_rest, pocket3d_with_rest_prev,
 };
-pub use feed::{engagement_on, optimize_feed, FFO_FLOOR};
-pub use open_side::{open_sides, stock_band, OpenStock, ADAPTIVE_BAND_PER_R, OPEN_SLACK};
+pub use feed::{FFO_FLOOR, engagement_on, optimize_feed};
 pub use hsm::{AIR_ENTRY, NARROW_HELIX, REST_RINGS, SHELL_RINGS};
-pub use reentry::OPEN_SIDE_ENTRY;
-pub use level_side::PASS_START_ADAPTIVE_NOTE;
 pub use level_seam::{LevelSeam, PICK_Z_UNREAD};
 pub(crate) use level_seam::{first_ring_end, last_ring_start, reach as seam_reach, seat_level};
-pub use params::{engagement_step, Entry3D, Pocket3DParams};
+pub use level_side::PASS_START_ADAPTIVE_NOTE;
+pub use open_side::{ADAPTIVE_BAND_PER_R, OPEN_SLACK, OpenStock, open_sides, stock_band};
+pub use params::{Entry3D, Pocket3DParams, engagement_step};
 pub use picked::pocket3d_picked;
-pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};
+pub use predrilled::{
+    PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled,
+};
+pub use reentry::OPEN_SIDE_ENTRY;
 pub use rest::material_above;
-pub use skin_lift::{feed_through_skin, SkinFeeds, SKIN_CLEAR, SKIN_FED};
+pub use skin_lift::{SKIN_CLEAR, SKIN_FED, SkinFeeds, feed_through_skin};
 pub use thin_rest::THIN_REST;
 pub(crate) use tool_fit::name_skips;
 pub use tool_fit::{FIT_STEP, NO_LEVEL_ON_MODEL, SKIPPED_LEVELS, SKIPPED_WORDS};

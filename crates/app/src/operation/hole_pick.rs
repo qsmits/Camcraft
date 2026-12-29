@@ -97,10 +97,18 @@ pub fn on_hole_wall(h: &Hole, at: [f64; 3]) -> bool {
 #[must_use]
 pub fn on_stepped_hole(h: &Hole, c: &Counterbore, at: [f64; 3]) -> bool {
     let [x, y, z] = at;
-    if !(x.is_finite() && y.is_finite() && z.is_finite()) || !h.is_usable() || !h.stepped || !super::bore_rings::ring_of(h, c) {
+    if !(x.is_finite() && y.is_finite() && z.is_finite())
+        || !h.is_usable()
+        || !h.stepped
+        || !super::bore_rings::ring_of(h, c)
+    {
         return false;
     }
-    if !(c.radius.is_finite() && c.radius > h.radius && c.entry_z.is_finite() && c.floor_z.is_finite()) {
+    if !(c.radius.is_finite()
+        && c.radius > h.radius
+        && c.entry_z.is_finite()
+        && c.floor_z.is_finite())
+    {
         return false;
     }
     let (inner, outer) = (wall_tol(h.radius), wall_tol(c.radius));
@@ -110,7 +118,9 @@ pub fn on_stepped_hole(h: &Hole, c: &Counterbore, at: [f64; 3]) -> bool {
 }
 
 fn same_hole(a: &Hole, b: &Hole) -> bool {
-    (a.xy.x - b.xy.x).abs() <= SAME && (a.xy.y - b.xy.y).abs() <= SAME && (a.radius - b.radius).abs() <= SAME
+    (a.xy.x - b.xy.x).abs() <= SAME
+        && (a.xy.y - b.xy.y).abs() <= SAME
+        && (a.radius - b.radius).abs() <= SAME
 }
 
 /// The one hole of `holes` whose wall `at` is on: `Ok(None)` when it is on
@@ -120,8 +130,14 @@ fn the_one(holes: &[Hole], at: [f64; 3], what: &str) -> Result<Option<usize>, St
 }
 
 /// [`the_one`] with the hit test `on`: the one hole that `on` takes.
-fn the_one_by(holes: &[Hole], what: &str, on: impl Fn(&Hole) -> bool) -> Result<Option<usize>, String> {
-    let hits: Vec<usize> = (0..holes.len()).filter(|&i| holes.get(i).is_some_and(&on)).collect();
+fn the_one_by(
+    holes: &[Hole],
+    what: &str,
+    on: impl Fn(&Hole) -> bool,
+) -> Result<Option<usize>, String> {
+    let hits: Vec<usize> = (0..holes.len())
+        .filter(|&i| holes.get(i).is_some_and(&on))
+        .collect();
     match hits.as_slice() {
         [] => Ok(None),
         [one] => Ok(Some(*one)),
@@ -134,15 +150,27 @@ fn the_one_by(holes: &[Hole], what: &str, on: impl Fn(&Hole) -> bool) -> Result<
 
 /// Is the picked entity part of the operation's source? A pick on any
 /// other model (a fixture, a second part) is refused by name.
-fn source_problem(world: &World, setup: Option<&str>, src: &SrcRef, picked: &str) -> Option<String> {
+fn source_problem(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    picked: &str,
+) -> Option<String> {
     let names: Vec<String> = match src {
         SrcRef::Stock => vec![crate::setup::stock_entity_name(world, setup)],
         SrcRef::Entity(n) => vec![n.clone()],
         SrcRef::Selection(items) => items.iter().map(|g| g.entity.clone()).collect(),
     };
     let picked_e = model::find_by_name(world, picked);
-    let hit = names.iter().any(|n| n == picked || (picked_e.is_some() && model::find_by_name(world, n) == picked_e));
-    (!hit).then(|| format!("'{picked}' is not the source of this operation ({}) - pick a hole of its source", names.join(", ")))
+    let hit = names
+        .iter()
+        .any(|n| n == picked || (picked_e.is_some() && model::find_by_name(world, n) == picked_e));
+    (!hit).then(|| {
+        format!(
+            "'{picked}' is not the source of this operation ({}) - pick a hole of its source",
+            names.join(", ")
+        )
+    })
 }
 
 /// The refusal of a pick that a frame cannot hold: the viewport draws and
@@ -152,7 +180,10 @@ fn source_problem(world: &World, setup: Option<&str>, src: &SrcRef, picked: &str
 #[must_use]
 pub fn hole_pick_frame_problem(world: &World, op_setup: Option<&str>) -> Option<String> {
     let active = crate::setup::active(world);
-    let (view, own) = (crate::setup_align::alignment(world, active.as_deref()), crate::setup_align::alignment(world, op_setup));
+    let (view, own) = (
+        crate::setup_align::alignment(world, active.as_deref()),
+        crate::setup_align::alignment(world, op_setup),
+    );
     (view != own).then(|| "the part is aligned differently in the active setup - activate this operation's setup to pick its holes".to_owned())
 }
 
@@ -172,10 +203,20 @@ pub fn pick_hole(
     let label = params.kind().info().label;
     let (list, external) = match params {
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } => (holes, false),
-        OpParams::Thread { holes, external, .. } => (holes, *external),
-        _ => return Err(format!("'{name}' is a {label} operation - only Drill, Bore and Thread keep a hole list")),
+        OpParams::Thread {
+            holes, external, ..
+        } => (holes, *external),
+        _ => {
+            return Err(format!(
+                "'{name}' is a {label} operation - only Drill, Bore and Thread keep a hole list"
+            ));
+        }
     };
-    let (what, one) = if external { ("bosses", "boss") } else { ("holes", "hole") };
+    let (what, one) = if external {
+        ("bosses", "boss")
+    } else {
+        ("holes", "hole")
+    };
     if !at.iter().all(|v| v.is_finite()) {
         return Err(format!("{label}: that pick has no finite position"));
     }
@@ -183,8 +224,9 @@ pub fn pick_hole(
         (SrcRef::Stock, Some(p))
             if action != HolePickAction::Remove
                 && source_problem(world, setup, src, p).is_some()
-                && model::find_by_name(world, p)
-                    .is_some_and(|e| model::is_model(world, &e) && !model::is_fixture(world, &e)) =>
+                && model::find_by_name(world, p).is_some_and(|e| {
+                    model::is_model(world, &e) && !model::is_fixture(world, &e)
+                }) =>
         {
             let next = SrcRef::Entity(p.to_owned());
             (next.clone(), Some(next))
@@ -199,12 +241,21 @@ pub fn pick_hole(
     }
     if let Some(i) = the_one(list, at, what).map_err(|e| format!("{label}: {e}"))? {
         if action == HolePickAction::Add {
-            return Err(format!("{label}: that {} is already in the list as number {}", one, i + 1));
+            return Err(format!(
+                "{label}: that {} is already in the list as number {}",
+                one,
+                i + 1
+            ));
         }
         return remove(params, list, i, label);
     }
-    let nothing_to_remove = || format!("{label}: that pick is on no {one} of the list of '{name}' - nothing to remove");
-    let read = if external { super::bosses_of(world, setup, src) } else { super::holes_of(world, setup, src) };
+    let nothing_to_remove =
+        || format!("{label}: that pick is on no {one} of the list of '{name}' - nothing to remove");
+    let read = if external {
+        super::bosses_of(world, setup, src)
+    } else {
+        super::holes_of(world, setup, src)
+    };
     let found = match read {
         Ok(found) => found,
         Err(_) if action == HolePickAction::Remove => return Err(nothing_to_remove()),
@@ -212,9 +263,17 @@ pub fn pick_hole(
     };
     // #7645: a stepped hole keeps its narrow bore only; its rings let a
     // pick on a counterbore wall, rim or step find it too.
-    let rings = if external { Vec::new() } else { super::counterbores_of(world, setup, src).unwrap_or_default() };
+    let rings = if external {
+        Vec::new()
+    } else {
+        super::counterbores_of(world, setup, src).unwrap_or_default()
+    };
     let on = |h: &Hole| on_hole_wall(h, at) || rings.iter().any(|c| on_stepped_hole(h, c, at));
-    let shape = if external { "upright round boss" } else { "round Z-axis hole" };
+    let shape = if external {
+        "upright round boss"
+    } else {
+        "round Z-axis hole"
+    };
     let Some(i) = the_one_by(&found, what, on).map_err(|e| format!("{label}: {e}"))? else {
         if action == HolePickAction::Remove {
             return Err(nothing_to_remove());
@@ -226,7 +285,8 @@ pub fn pick_hole(
     let Some(hole) = found.get(i).copied() else {
         return Err(format!("{label}: the picked {shape} is gone"));
     };
-    let (hole, ring_note) = as_listed(matches!(params, OpParams::Bore { .. }), hole, &rings, label)?;
+    let (hole, ring_note) =
+        as_listed(matches!(params, OpParams::Bore { .. }), hole, &rings, label)?;
     // #6374: a replaced thread keeps its nominal size, so the list holds that.
     let drawn = hole;
     let mut alone = params.clone();
@@ -234,11 +294,20 @@ pub fn pick_hole(
         *holes = vec![hole];
     }
     crate::thread_callout_ops::take_thread_radii(world, src, setup, &mut alone);
-    let hole = holes_mut(&mut alone).and_then(|h| h.first().copied()).unwrap_or(hole);
-    if let Some(j) = list.iter().position(|h| same_hole(h, &hole) || same_hole(h, &drawn)) {
+    let hole = holes_mut(&mut alone)
+        .and_then(|h| h.first().copied())
+        .unwrap_or(hole);
+    if let Some(j) = list
+        .iter()
+        .position(|h| same_hole(h, &hole) || same_hole(h, &drawn))
+    {
         // The same hole that Add finds, so Remove and Toggle take it out (#6374).
         if action == HolePickAction::Add {
-            return Err(format!("{label}: that {} is already in the list as number {}", one, j + 1));
+            return Err(format!(
+                "{label}: that {} is already in the list as number {}",
+                one,
+                j + 1
+            ));
         }
         return remove(params, list, j, label);
     }
@@ -253,7 +322,12 @@ pub fn pick_hole(
 /// The list entry of a recognised hole: a Bore bores the counterbore ring
 /// that opens at a stepped hole's mouth, as Detect holes does (#6535), and
 /// names that ring; a ring it cannot reach is refused by name (#7645).
-fn as_listed(bore: bool, hole: Hole, rings: &[Counterbore], label: &str) -> Result<(Hole, Vec<String>), String> {
+fn as_listed(
+    bore: bool,
+    hole: Hole,
+    rings: &[Counterbore],
+    label: &str,
+) -> Result<(Hole, Vec<String>), String> {
     if !hole.stepped || !bore {
         return Ok((hole, Vec::new()));
     }
@@ -275,7 +349,14 @@ fn remove(params: &OpParams, list: &[Hole], i: usize, label: &str) -> Result<Pic
     }
     // A start or exit point keeps its hole, or the removal is refused.
     super::hole_pick_order::picks_follow(params, &next, Some(i), label)?;
-    Ok(PickedHole { params: next, hole, added: false, number: i + 1, notes: Vec::new(), new_source: None })
+    Ok(PickedHole {
+        params: next,
+        hole,
+        added: false,
+        number: i + 1,
+        notes: Vec::new(),
+        new_source: None,
+    })
 }
 
 fn add(
@@ -305,12 +386,21 @@ fn add(
     }
     // A new hole nearer a start or exit point would take that point over.
     super::hole_pick_order::picks_follow(params, &next, None, label)?;
-    Ok(PickedHole { params: next, hole, added: true, number, notes, new_source })
+    Ok(PickedHole {
+        params: next,
+        hole,
+        added: true,
+        number,
+        notes,
+        new_source,
+    })
 }
 
 fn holes_mut(params: &mut OpParams) -> Option<&mut Vec<Hole>> {
     match params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => Some(holes),
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread { holes, .. } => Some(holes),
         _ => None,
     }
 }
@@ -321,7 +411,14 @@ mod tests {
     use crate::geo2d::Point2;
 
     fn hole(x: f64, y: f64, r: f64) -> Hole {
-        Hole { xy: Point2::new(x, y), radius: r, entry_z: 0.0, floor_z: -10.0, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(x, y),
+            radius: r,
+            entry_z: 0.0,
+            floor_z: -10.0,
+            through: false,
+            stepped: false,
+        }
     }
 
     #[test]
@@ -329,9 +426,15 @@ mod tests {
         let h = hole(10.0, 5.0, 3.0);
         assert!(on_hole_wall(&h, [13.0, 5.0, -4.0]), "the wall");
         assert!(on_hole_wall(&h, [10.0, 8.0, 0.0]), "the rim at the mouth");
-        assert!(on_hole_wall(&h, [10.0 + 3.0 * 0.981, 5.0, -2.0]), "a chord of a 16-sided wall");
+        assert!(
+            on_hole_wall(&h, [10.0 + 3.0 * 0.981, 5.0, -2.0]),
+            "a chord of a 16-sided wall"
+        );
         assert!(!on_hole_wall(&h, [10.0, 5.0, -10.0]), "the floor centre");
-        assert!(!on_hole_wall(&h, [11.0, 5.0, -10.0]), "inside the circle on the floor");
+        assert!(
+            !on_hole_wall(&h, [11.0, 5.0, -10.0]),
+            "inside the circle on the floor"
+        );
         assert!(!on_hole_wall(&h, [13.0, 5.0, 2.0]), "above the mouth");
         assert!(!on_hole_wall(&h, [20.0, 5.0, -4.0]), "far off");
         assert!(!on_hole_wall(&h, [f64::NAN, 5.0, -4.0]), "not finite");
@@ -340,8 +443,22 @@ mod tests {
     /// #7645: D6.6 through, D11 x 6.5 and D15 x 2 from the top of a 12 mm
     /// plate, as recognition folds it: the narrow bore and the widest ring.
     fn double_counterbore() -> (Hole, Counterbore) {
-        let h = Hole { xy: Point2::new(0.0, 0.0), radius: 3.3, entry_z: 12.0, floor_z: 0.0, through: true, stepped: true };
-        let c = Counterbore { xy: h.xy, radius: 7.5, entry_z: 12.0, floor_z: 10.0, hole_radius: 3.3, at_mouth: true };
+        let h = Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 3.3,
+            entry_z: 12.0,
+            floor_z: 0.0,
+            through: true,
+            stepped: true,
+        };
+        let c = Counterbore {
+            xy: h.xy,
+            radius: 7.5,
+            entry_z: 12.0,
+            floor_z: 10.0,
+            hole_radius: 3.3,
+            at_mouth: true,
+        };
         (h, c)
     }
 
@@ -358,15 +475,36 @@ mod tests {
             assert!(on_stepped_hole(&h, &c, at), "{what}");
         }
         // Before #7645 only the narrow wall was a hit.
-        assert!(!on_hole_wall(&h, [0.0, 5.5, 8.0]), "the D11 wall is off the narrow bore");
-        assert!(!on_stepped_hole(&h, &c, [12.0, 0.0, 12.0]), "the top face beyond the ring");
+        assert!(
+            !on_hole_wall(&h, [0.0, 5.5, 8.0]),
+            "the D11 wall is off the narrow bore"
+        );
+        assert!(
+            !on_stepped_hole(&h, &c, [12.0, 0.0, 12.0]),
+            "the top face beyond the ring"
+        );
         assert!(!on_stepped_hole(&h, &c, [0.0, 0.0, 6.0]), "the axis");
-        assert!(!on_stepped_hole(&h, &c, [5.5, 0.0, 13.0]), "above the mouth");
+        assert!(
+            !on_stepped_hole(&h, &c, [5.5, 0.0, 13.0]),
+            "above the mouth"
+        );
         assert!(!on_stepped_hole(&h, &c, [f64::NAN, 5.5, 8.0]), "not finite");
-        let plain = Hole { stepped: false, ..h };
-        assert!(!on_stepped_hole(&plain, &c, [0.0, 5.5, 8.0]), "a hole that is not stepped has no ring");
-        let other = Counterbore { xy: Point2::new(30.0, 0.0), ..c };
-        assert!(!on_stepped_hole(&h, &other, [0.0, 5.5, 8.0]), "the ring of a different hole");
+        let plain = Hole {
+            stepped: false,
+            ..h
+        };
+        assert!(
+            !on_stepped_hole(&plain, &c, [0.0, 5.5, 8.0]),
+            "a hole that is not stepped has no ring"
+        );
+        let other = Counterbore {
+            xy: Point2::new(30.0, 0.0),
+            ..c
+        };
+        assert!(
+            !on_stepped_hole(&h, &other, [0.0, 5.5, 8.0]),
+            "the ring of a different hole"
+        );
     }
 
     #[test]
@@ -375,9 +513,26 @@ mod tests {
         let (listed, notes) = as_listed(false, h, &[c], "Drill").expect("a Drill takes the hole");
         assert_eq!((listed.radius, notes.len()), (3.3, 0), "{listed:?}");
         let (listed, notes) = as_listed(true, h, &[c], "Bore").expect("a Bore takes the ring");
-        assert_eq!((listed.radius, listed.entry_z, listed.floor_z, listed.stepped), (7.5, 12.0, 10.0, false), "{listed:?}");
-        assert!(notes.first().is_some_and(|n| n.contains("bored as its own hole")), "{notes:?}");
-        let far = Counterbore { at_mouth: false, ..c };
+        assert_eq!(
+            (
+                listed.radius,
+                listed.entry_z,
+                listed.floor_z,
+                listed.stepped
+            ),
+            (7.5, 12.0, 10.0, false),
+            "{listed:?}"
+        );
+        assert!(
+            notes
+                .first()
+                .is_some_and(|n| n.contains("bored as its own hole")),
+            "{notes:?}"
+        );
+        let far = Counterbore {
+            at_mouth: false,
+            ..c
+        };
         let why = as_listed(true, h, &[far], "Bore").expect_err("a ring at the far end");
         assert!(why.contains("does not open at its mouth"), "{why}");
     }

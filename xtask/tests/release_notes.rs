@@ -135,7 +135,17 @@ esac
     }
 
     fn commit(&self, message: &str) {
-        self.git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", message]);
+        self.git(&[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            message,
+        ]);
     }
 
     /// Tags a root commit that shares no history with `main`.
@@ -146,7 +156,14 @@ esac
         self.git(&["checkout", "--quiet", "main"]);
     }
 
-    fn merge_pr_branch(&self, branch: &str, file: &str, content: &str, pr: u32, branch_label: &str) {
+    fn merge_pr_branch(
+        &self,
+        branch: &str,
+        file: &str,
+        content: &str,
+        pr: u32,
+        branch_label: &str,
+    ) {
         self.git(&["checkout", "--quiet", "-b", branch]);
         fs::write(self.root.join(file), content).unwrap();
         self.git(&["add", file]);
@@ -178,7 +195,9 @@ esac
     fn run(&self, args: &[&str], use_real_path: bool) -> Output {
         let path_env = if use_real_path {
             let mut paths = vec![self.bin_dir.clone()];
-            paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+            paths.extend(std::env::split_paths(
+                &std::env::var_os("PATH").unwrap_or_default(),
+            ));
             std::env::join_paths(paths).unwrap()
         } else {
             // Expose only the symlinked git binary so host gh cannot be found.
@@ -230,7 +249,8 @@ fn writes_release_notes_changelog_rows_and_known_issues() {
         "{changelog}"
     );
     assert!(
-        changelog.contains("Merge pull request #102 from mkinney/feat-102 (#43, PR #102) | 0.30.0 |"),
+        changelog
+            .contains("Merge pull request #102 from mkinney/feat-102 (#43, PR #102) | 0.30.0 |"),
         "{changelog}"
     );
     assert!(changelog.contains("Initial shipped feature (#1, PR #10) | 0.29.0 |"));
@@ -238,12 +258,27 @@ fn writes_release_notes_changelog_rows_and_known_issues() {
     let notes = fs::read_to_string(fx.root.join("RELEASE_NOTES.md")).unwrap();
     assert!(notes.starts_with("# CamCraft 0.30.0 (clean-room implementation)"));
     assert!(notes.contains("Released 2026-12-04."), "{notes}");
-    assert!(notes.contains("2 pull request(s) merged since v0.29.0."), "{notes}");
+    assert!(
+        notes.contains("2 pull request(s) merged since v0.29.0."),
+        "{notes}"
+    );
     assert!(notes.contains("- #902 (P1): Known P1 gouge"), "{notes}");
-    assert!(notes.contains("- #903 (P2): Known P2 regression"), "{notes}");
-    assert!(!notes.contains("#900"), "cut-list arg issue should be excluded: {notes}");
-    assert!(!notes.contains("#901"), "cut-list label issue should be excluded: {notes}");
-    assert!(notes.contains("`PROCESS_VERSION` went from 180 to 181"), "{notes}");
+    assert!(
+        notes.contains("- #903 (P2): Known P2 regression"),
+        "{notes}"
+    );
+    assert!(
+        !notes.contains("#900"),
+        "cut-list arg issue should be excluded: {notes}"
+    );
+    assert!(
+        !notes.contains("#901"),
+        "cut-list label issue should be excluded: {notes}"
+    );
+    assert!(
+        notes.contains("`PROCESS_VERSION` went from 180 to 181"),
+        "{notes}"
+    );
     assert!(notes.contains("\n---\n\n# CamCraft 0.29.0"), "{notes}");
 }
 
@@ -281,8 +316,14 @@ fn historical_release_starts_at_its_preceding_tag_with_a_newer_tag_present() {
 
     let (ok, stdout, stderr) = dry_run(&fx, &["--version", "0.30.0", "--to", "v0.30.0"]);
     assert!(ok, "stderr: {stderr}");
-    assert!(stdout.contains("2 pull request(s) merged since v0.29.0."), "{stdout}");
-    assert!(!stdout.contains("v0.31.0") && !stdout.contains("PR #103"), "{stdout}");
+    assert!(
+        stdout.contains("2 pull request(s) merged since v0.29.0."),
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains("v0.31.0") && !stdout.contains("PR #103"),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -293,22 +334,40 @@ fn unrelated_tag_is_skipped_and_bad_ranges_are_refused() {
 
     let (ok, stdout, stderr) = dry_run(&fx, &["--version", "0.31.0"]);
     assert!(ok, "stderr: {stderr}");
-    assert!(stdout.contains("2 pull request(s) merged since v0.29.0."), "{stdout}");
+    assert!(
+        stdout.contains("2 pull request(s) merged since v0.29.0."),
+        "{stdout}"
+    );
 
     let (ok, _, stderr) = dry_run(&fx, &["--version", "0.31.0", "--from", "v0.30.0"]);
     assert!(!ok, "an unrelated range must be refused");
-    assert!(stderr.contains("is unrelated") && !stderr.contains("panicked"), "{stderr}");
+    assert!(
+        stderr.contains("is unrelated") && !stderr.contains("panicked"),
+        "{stderr}"
+    );
 
-    let (ok, _, stderr) = dry_run(&fx, &["--version", "0.31.0", "--from", "HEAD", "--to", "v0.29.0"]);
+    let (ok, _, stderr) = dry_run(
+        &fx,
+        &["--version", "0.31.0", "--from", "HEAD", "--to", "v0.29.0"],
+    );
     assert!(!ok, "a reversed range must be refused");
-    assert!(stderr.contains("is reversed or diverged") && !stderr.contains("panicked"), "{stderr}");
+    assert!(
+        stderr.contains("is reversed or diverged") && !stderr.contains("panicked"),
+        "{stderr}"
+    );
 
     let (ok, _, stderr) = dry_run(&fx, &["--version", "0.31.0", "--from", "no-such-ref"]);
     assert!(!ok, "an unknown ref must be refused");
-    assert!(stderr.contains("--from 'no-such-ref' is not a commit"), "{stderr}");
+    assert!(
+        stderr.contains("--from 'no-such-ref' is not a commit"),
+        "{stderr}"
+    );
 
     // No tag older than 0.29.0 exists: the default start is refused, not guessed.
     let (ok, _, stderr) = dry_run(&fx, &["--version", "0.29.0"]);
     assert!(!ok, "no preceding tag must be refused");
-    assert!(stderr.contains("no vX.Y.0 tag older than 0.29.0"), "{stderr}");
+    assert!(
+        stderr.contains("no vX.Y.0 tag older than 0.29.0"),
+        "{stderr}"
+    );
 }

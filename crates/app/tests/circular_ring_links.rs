@@ -24,16 +24,18 @@ use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::operation::{OpParams, SrcRef};
-use camcraft_app::{posting, project};
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+use camcraft_app::{posting, project};
 
 const TOOL: &str = "EM-0600-4FL";
 const N: usize = 128;
@@ -79,12 +81,23 @@ fn job() -> (World, History) {
 fn job_with_flutes(flute_len: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     tool.flute_len = flute_len;
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("part", holed_block()));
-    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP };
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let stock = StockShape::Box {
+        dx: 40.0,
+        dy: 40.0,
+        dz: TOP,
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("stock"),
+    );
     (world, h)
 }
 
@@ -114,8 +127,15 @@ fn circular(entry: &str, vault: bool, pass_start: Option<&str>) -> OpParams {
 }
 
 fn generated(world: &World, h: &mut History, params: OpParams) -> Toolpath {
-    h.execute(world, CreateOperation::new(world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
-    h.execute(world, GenerateOperation::new(world, "C1").expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "C1", TOOL, SrcRef::Entity("part".into()), params)
+            .expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "C1").expect("generate"),
+    );
     let e = model::find_by_name(world, "C1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the rings were generated");
@@ -127,9 +147,17 @@ fn a_multi_ring_circular_links_its_rings_over_the_stock_and_posts() {
     for entry in ["plunge", "ramp"] {
         let (world, mut h) = job();
         let path = generated(&world, &mut h, circular(entry, false, None));
-        assert!(path.warnings.is_empty(), "{entry}: verification must find nothing: {:?}", path.warnings);
+        assert!(
+            path.warnings.is_empty(),
+            "{entry}: verification must find nothing: {:?}",
+            path.warnings
+        );
         let posted = posting::post_setup_unwritten(&world);
-        assert!(posted.is_ok(), "{entry:?}: the program must post: {:?}", posted.err());
+        assert!(
+            posted.is_ok(),
+            "{entry:?}: the program must post: {:?}",
+            posted.err()
+        );
     }
 }
 
@@ -150,31 +178,61 @@ fn ok(server: &mut Server, name: &str, arguments: Value) -> Value {
 #[test]
 fn mcp_circular_pass_start_is_an_undoable_project_setting() {
     let mut server = Server::new();
-    ok(&mut server, "set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": TOP } }));
+    ok(
+        &mut server,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": TOP } }),
+    );
     ok(&mut server, "add_tool", json!({ "catalog": TOOL }));
     let wire = project::params_to_json(&circular("plunge", false, None));
-    ok(&mut server, "add_operation", json!({ "kind": "Circular", "tool": TOOL, "name": "C1", "params": wire["circular"] }));
+    ok(
+        &mut server,
+        "add_operation",
+        json!({ "kind": "Circular", "tool": TOOL, "name": "C1", "params": wire["circular"] }),
+    );
     let job_start = |s: &mut Server| {
-        ok(s, "get_job", json!({}))["operations"][0]["params"]["circular"].get("pass_start").cloned()
+        ok(s, "get_job", json!({}))["operations"][0]["params"]["circular"]
+            .get("pass_start")
+            .cloned()
     };
     assert_eq!(job_start(&mut server), None, "a new Circular omits Auto");
 
-    let edit = |s: &mut Server, start| call(s, "edit_operation", json!({
-        "name": "C1", "params": { "pass_start": start }
-    }));
+    let edit = |s: &mut Server, start| {
+        call(
+            s,
+            "edit_operation",
+            json!({
+                "name": "C1", "params": { "pass_start": start }
+            }),
+        )
+    };
     let inside = edit(&mut server, "inside");
-    assert!(inside["isError"] == json!(false), "Circular pass_start edit failed: {inside}");
-    assert_eq!(inside["structuredContent"]["params"]["circular"]["pass_start"], json!("inside"));
+    assert!(
+        inside["isError"] == json!(false),
+        "Circular pass_start edit failed: {inside}"
+    );
+    assert_eq!(
+        inside["structuredContent"]["params"]["circular"]["pass_start"],
+        json!("inside")
+    );
     let outside = edit(&mut server, "outside");
     assert_eq!(outside["isError"], json!(false), "{outside}");
     assert_eq!(job_start(&mut server), Some(json!("outside")));
     let bad = edit(&mut server, "sideways");
     assert_eq!(bad["isError"], json!(true), "{bad}");
-    assert_eq!(job_start(&mut server), Some(json!("outside")), "a refused edit leaves the setting alone");
+    assert_eq!(
+        job_start(&mut server),
+        Some(json!("outside")),
+        "a refused edit leaves the setting alone"
+    );
 
     let auto = edit(&mut server, "auto");
     assert_eq!(auto["isError"], json!(false), "{auto}");
-    assert_eq!(job_start(&mut server), None, "explicit Auto returns to the omitted default");
+    assert_eq!(
+        job_start(&mut server),
+        None,
+        "explicit Auto returns to the omitted default"
+    );
     ok(&mut server, "undo", json!({}));
     assert_eq!(job_start(&mut server), Some(json!("outside")));
     ok(&mut server, "undo", json!({}));
@@ -188,16 +246,30 @@ fn circular_pass_start_reopens_from_project_text() {
     for start in [None, Some("auto"), Some("inside"), Some("outside")] {
         let (world, mut h) = job();
         let params = circular("plunge", false, start);
-        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params)
+                .expect("create"),
+        );
         let saved = project::save_text(&world).expect("save");
-        let expected = start.filter(|choice| *choice != "auto").map(|choice| json!(choice));
+        let expected = start
+            .filter(|choice| *choice != "auto")
+            .map(|choice| json!(choice));
         let reopened = new_world();
         project::open(&reopened, &saved).expect("reopen");
         let entity = model::find_by_name(&reopened, "C1").expect("reopened operation");
         let op = model::operation_of(&reopened, &entity).expect("operation definition");
         let readback = project::params_to_json(&op.params);
-        assert_eq!(readback["circular"].get("pass_start"), expected.as_ref(), "{saved}");
-        assert_eq!(saved.contains("\"pass_start\""), expected.is_some(), "{saved}");
+        assert_eq!(
+            readback["circular"].get("pass_start"),
+            expected.as_ref(),
+            "{saved}"
+        );
+        assert_eq!(
+            saved.contains("\"pass_start\""),
+            expected.is_some(),
+            "{saved}"
+        );
     }
 }
 
@@ -220,37 +292,76 @@ struct Pass {
 }
 
 fn passes(moves: &[Move]) -> Vec<Pass> {
-    let arcs: Vec<_> = moves.iter().enumerate().filter(|(_, m)| {
-        m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < EPS
-            && m.arc.is_some_and(|a| a.center.x.hypot(a.center.y) < EPS)
-    }).collect();
+    let arcs: Vec<_> = moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            m.kind == MoveKind::Feed
+                && (m.from.z - m.to.z).abs() < EPS
+                && m.arc.is_some_and(|a| a.center.x.hypot(a.center.y) < EPS)
+        })
+        .collect();
     let (pairs, remainder) = arcs.as_chunks::<2>();
     assert!(remainder.is_empty(), "a ring is missing its second arc");
-    pairs.iter().map(|[(first, a), (last, b)]| {
-        assert_eq!(*last, *first + 1, "the half-turn arcs must be consecutive");
-        assert_eq!(a.to, b.from);
-        assert!((a.from.x - b.to.x).hypot(a.from.y - b.to.y) < EPS, "the cut must close at its own start");
-        assert!((a.from.z - b.to.z).abs() < EPS, "the cut must close at its own depth");
-        assert!(a.arc.unwrap().ccw && b.arc.unwrap().ccw, "climb keeps its direction");
-        assert!((radius(a.from) - radius(a.to)).abs() < EPS, "arcs must stay on their ring");
-        assert!(
-            (a.from.x + a.to.x).hypot(a.from.y + a.to.y) < EPS,
-            "the first arc must reach the opposite side of the ring: {a:?}"
-        );
-        Pass { first: *first, last: *last, radius: radius(a.from), z: a.from.z }
-    }).collect()
+    pairs
+        .iter()
+        .map(|[(first, a), (last, b)]| {
+            assert_eq!(*last, *first + 1, "the half-turn arcs must be consecutive");
+            assert_eq!(a.to, b.from);
+            assert!(
+                (a.from.x - b.to.x).hypot(a.from.y - b.to.y) < EPS,
+                "the cut must close at its own start"
+            );
+            assert!(
+                (a.from.z - b.to.z).abs() < EPS,
+                "the cut must close at its own depth"
+            );
+            assert!(
+                a.arc.unwrap().ccw && b.arc.unwrap().ccw,
+                "climb keeps its direction"
+            );
+            assert!(
+                (radius(a.from) - radius(a.to)).abs() < EPS,
+                "arcs must stay on their ring"
+            );
+            assert!(
+                (a.from.x + a.to.x).hypot(a.from.y + a.to.y) < EPS,
+                "the first arc must reach the opposite side of the ring: {a:?}"
+            );
+            Pass {
+                first: *first,
+                last: *last,
+                radius: radius(a.from),
+                z: a.from.z,
+            }
+        })
+        .collect()
 }
 
 fn assert_clear_transfers(moves: &[Move], passes: &[Pass]) {
-    for w in passes.windows(2).filter(|w| (w[0].radius - w[1].radius).abs() > EPS) {
+    for w in passes
+        .windows(2)
+        .filter(|w| (w[0].radius - w[1].radius).abs() > EPS)
+    {
         let link = &moves[w[0].last + 1..w[1].first];
         let lift = link.first().expect("a lift before moving to the next ring");
         assert_eq!(lift.kind, MoveKind::Rapid);
-        assert!(!lateral(lift) && (lift.to.z - CLEAR).abs() < EPS, "lift straight to clearance: {lift:?}");
-        let traverses: Vec<_> = link.iter().filter(|m| m.kind == MoveKind::Rapid && lateral(m)).collect();
-        assert!(!traverses.is_empty(), "a clearance traverse to the next ring");
         assert!(
-            traverses.iter().all(|m| m.from.z >= CLEAR - EPS && m.to.z >= CLEAR - EPS),
+            !lateral(lift) && (lift.to.z - CLEAR).abs() < EPS,
+            "lift straight to clearance: {lift:?}"
+        );
+        let traverses: Vec<_> = link
+            .iter()
+            .filter(|m| m.kind == MoveKind::Rapid && lateral(m))
+            .collect();
+        assert!(
+            !traverses.is_empty(),
+            "a clearance traverse to the next ring"
+        );
+        assert!(
+            traverses
+                .iter()
+                .all(|m| m.from.z >= CLEAR - EPS && m.to.z >= CLEAR - EPS),
             "every lateral rapid between rings stays over clearance: {traverses:?}"
         );
     }
@@ -265,12 +376,16 @@ fn assert_flat_links(moves: &[Move], passes: &[Pass]) {
         if (w[0].z - w[1].z).abs() < EPS {
             assert!(!link.is_empty(), "a step to the next ring: {w:?}");
             assert!(
-                link.iter().all(|m| m.kind == MoveKind::Feed && (m.from.z - w[0].z).abs() < EPS && (m.to.z - w[0].z).abs() < EPS),
+                link.iter().all(|m| m.kind == MoveKind::Feed
+                    && (m.from.z - w[0].z).abs() < EPS
+                    && (m.to.z - w[0].z).abs() < EPS),
                 "the link between the rings of a level stays at depth: {link:?}"
             );
         } else {
             assert!(
-                link.iter().filter(|m| m.kind == MoveKind::Rapid && lateral(m)).all(|m| m.from.z >= CLEAR - EPS && m.to.z >= CLEAR - EPS),
+                link.iter()
+                    .filter(|m| m.kind == MoveKind::Rapid && lateral(m))
+                    .all(|m| m.from.z >= CLEAR - EPS && m.to.z >= CLEAR - EPS),
                 "every lateral rapid between levels stays over clearance: {link:?}"
             );
         }
@@ -278,14 +393,26 @@ fn assert_flat_links(moves: &[Move], passes: &[Pass]) {
 }
 
 fn assert_first_entry(moves: &[Move], first: &Pass, entry: &str) {
-    let descents: Vec<_> = moves[..first.first].iter()
+    let descents: Vec<_> = moves[..first.first]
+        .iter()
         .filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > EPS)
         .collect();
-    assert!(!descents.is_empty(), "there must be cutting descent into the stock");
+    assert!(
+        !descents.is_empty(),
+        "there must be cutting descent into the stock"
+    );
     match entry {
-        "plunge" => assert!(descents.iter().all(|m| !lateral(m) && m.kind == MoveKind::Plunge), "{descents:?}"),
+        "plunge" => assert!(
+            descents
+                .iter()
+                .all(|m| !lateral(m) && m.kind == MoveKind::Plunge),
+            "{descents:?}"
+        ),
         "ramp" => assert!(descents.iter().any(|m| lateral(m)), "{descents:?}"),
-        "helix" => assert!(descents.iter().any(|m| m.arc.is_some() && lateral(m)), "{descents:?}"),
+        "helix" => assert!(
+            descents.iter().any(|m| m.arc.is_some() && lateral(m)),
+            "{descents:?}"
+        ),
         _ => panic!("unexpected entry in fixture: {entry}"),
     }
 }
@@ -293,12 +420,19 @@ fn assert_first_entry(moves: &[Move], first: &Pass, entry: &str) {
 fn assert_passes(actual: &[Pass], expected: &[(f64, f64)]) {
     assert_eq!(actual.len(), expected.len(), "{actual:?}");
     for (p, &(r, z)) in actual.iter().zip(expected) {
-        assert!((p.radius - r).abs() < EPS && (p.z - z).abs() < EPS, "expected R{r} at Z{z}, found {p:?}");
+        assert!(
+            (p.radius - r).abs() < EPS && (p.z - z).abs() < EPS,
+            "expected R{r} at Z{z}, found {p:?}"
+        );
     }
 }
 
 fn assert_posts(world: &World, path: &Toolpath) {
-    assert!(!path.warnings.iter().any(|w| w.blocks_post()), "verification refused: {:?}", path.warnings);
+    assert!(
+        !path.warnings.iter().any(|w| w.blocks_post()),
+        "verification refused: {:?}",
+        path.warnings
+    );
     let posted = posting::post_setup_unwritten(world).expect("a verified Circular posts");
     assert_eq!(posted.ops, 1);
     assert_eq!(posted.not_judged, None, "the filled stock must be judged");
@@ -317,13 +451,18 @@ fn circular_flat_pass_start_controls_every_ring_for_each_entry() {
             let moves = &t.path.moves;
             let actual = passes(moves);
             // #3755: level-major - each level cuts all its rings in order.
-            let expected: Vec<_> = (0..10).rev()
+            let expected: Vec<_> = (0..10)
+                .rev()
                 .flat_map(|z| radii.into_iter().map(move |r| (r, STEPDOWN * f64::from(z))))
                 .collect();
             assert_passes(&actual, &expected);
             assert_flat_links(moves, &actual);
             assert_first_entry(moves, &actual[0], entry);
-            assert!(!t.warnings.iter().any(|w| w.blocks_post()), "{entry}/{start:?}: {:?}", t.warnings);
+            assert!(
+                !t.warnings.iter().any(|w| w.blocks_post()),
+                "{entry}/{start:?}: {:?}",
+                t.warnings
+            );
             if start == Some("inside") {
                 assert_posts(&world, &t);
             }
@@ -349,16 +488,27 @@ fn circular_vault_inside_cuts_full_ladders_to_the_existing_ring_floors() {
         let moves = &t.path.moves;
         let actual = passes(moves);
         assert_clear_transfers(moves, &actual);
-        let rings: Vec<_> = actual.chunk_by(|a, b| (a.radius - b.radius).abs() < EPS).collect();
+        let rings: Vec<_> = actual
+            .chunk_by(|a, b| (a.radius - b.radius).abs() < EPS)
+            .collect();
         assert_eq!(rings.len(), radii.len(), "{actual:?}");
         for (ring, radius) in rings.into_iter().zip(radii) {
             let first = ring.first().expect("opening pass");
             let last = ring.last().expect("floor pass");
-            assert!((first.radius - radius).abs() < EPS, "expected R{radius}, found {ring:?}");
-            assert!((last.z - bowl_at(radius + 3.0)).abs() < EPS, "the ring must reach its band's floor: {ring:?}");
+            assert!(
+                (first.radius - radius).abs() < EPS,
+                "expected R{radius}, found {ring:?}"
+            );
+            assert!(
+                (last.z - bowl_at(radius + 3.0)).abs() < EPS,
+                "the ring must reach its band's floor: {ring:?}"
+            );
             if start.is_none() || start == Some("inside") {
                 // #9237: Auto and Inside meet uncut stock, so the first pass stays within one stepdown.
-                assert!((0.0..=STEPDOWN + EPS).contains(&(TOP - first.z)), "first cut into uncut stock: {first:?}");
+                assert!(
+                    (0.0..=STEPDOWN + EPS).contains(&(TOP - first.z)),
+                    "first cut into uncut stock: {first:?}"
+                );
             }
             if start.is_none() {
                 let opening = bowl_at((radius + 5.0).min(10.0));
@@ -371,17 +521,27 @@ fn circular_vault_inside_cuts_full_ladders_to_the_existing_ring_floors() {
             }
             for levels in ring.windows(2) {
                 let step = levels[0].z - levels[1].z;
-                assert!(step > EPS && step <= STEPDOWN + EPS, "no skipped level: {levels:?}");
+                assert!(
+                    step > EPS && step <= STEPDOWN + EPS,
+                    "no skipped level: {levels:?}"
+                );
             }
         }
         for m in moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
             for (a, b) in m.segments3(0.001) {
                 for p in [a, b] {
-                    assert!(p.z + EPS >= bowl_at(radius(p) + 3.0), "the cutter disk reaches below the vault: {m:?}");
+                    assert!(
+                        p.z + EPS >= bowl_at(radius(p) + 3.0),
+                        "the cutter disk reaches below the vault: {m:?}"
+                    );
                 }
             }
         }
-        assert!(!t.warnings.iter().any(|w| w.blocks_post()), "{entry}/{start:?}: {:?}", t.warnings);
+        assert!(
+            !t.warnings.iter().any(|w| w.blocks_post()),
+            "{entry}/{start:?}: {:?}",
+            t.warnings
+        );
         if start == Some("inside") && entry == "plunge" {
             assert_posts(&world, &t);
         }
@@ -393,8 +553,14 @@ fn circular_inside_keeps_the_post_closed_on_a_shank_hit() {
     let (world, mut h) = job_with_flutes(15.0);
     let t = generated(&world, &mut h, circular("plunge", false, Some("inside")));
     assert!(
-        t.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::ShankHit { .. })),
-        "the 8 mm shank reaches beyond the outer ring's cut: {:?}", t.warnings
+        t.warnings
+            .iter()
+            .any(|w| matches!(w, camcraft_app::verify::Warning::ShankHit { .. })),
+        "the 8 mm shank reaches beyond the outer ring's cut: {:?}",
+        t.warnings
     );
-    assert!(posting::post_setup_unwritten(&world).is_err(), "the shank hit holds the program");
+    assert!(
+        posting::post_setup_unwritten(&world).is_err(),
+        "the shank hit holds the program"
+    );
 }

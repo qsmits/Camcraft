@@ -7,7 +7,9 @@ use super::field::cell_of;
 use super::field_arc::ArcPiece;
 use super::field_bull::{bull_closed, bull_dist, bull_tie};
 use super::field_lathe::LatheSweep;
-use super::field_solid::{add, dist_pt_para, dot, flat_tie, pose_dist, scale, sub, upright_flat_foot, RevKind};
+use super::field_solid::{
+    RevKind, add, dist_pt_para, dot, flat_tie, pose_dist, scale, sub, upright_flat_foot,
+};
 use super::scan::dist_pt_seg3;
 use crate::geometry::Point3;
 
@@ -34,7 +36,12 @@ pub(crate) enum Sweep {
     Ball { c0: Point3, c1: Point3, r: f64 },
     /// The ball center path swept up the axis by `up` (the shank),
     /// dilated by `r`: a parallelogram's offset, closed form.
-    Shanked { c0: Point3, c1: Point3, up: [f64; 3], r: f64 },
+    Shanked {
+        c0: Point3,
+        c1: Point3,
+        up: [f64; 3],
+        r: f64,
+    },
     /// The Minkowski sum of a tip path and a revolved profile.
     Revolve { a: Point3, b: Point3, kind: RevKind },
     /// One piece of an upright tool's XY arc, swept on the true circle
@@ -130,9 +137,9 @@ impl Sweep {
             Sweep::Lathe(_) | Sweep::Ball { .. } => false,
             Sweep::Shanked { c0, c1, up, .. } => c0.z.min(c1.z) + up[2] >= z,
             Sweep::Revolve { a, b, kind } => match kind {
-                RevKind::Flat { flank, .. } | RevKind::Drill { flank, .. } | RevKind::Bull { flank, .. } => {
-                    a.z.min(b.z) + flank >= z
-                }
+                RevKind::Flat { flank, .. }
+                | RevKind::Drill { flank, .. }
+                | RevKind::Bull { flank, .. } => a.z.min(b.z) + flank >= z,
                 // A dovetail head narrows upward (#1444): bounded.
                 RevKind::Taper { .. } | RevKind::Dove { .. } => false,
             },
@@ -203,7 +210,14 @@ impl Sweep {
                     if let Some((t, h)) = bull_closed(ax, at(*a), d, at(q), *flank) {
                         let foot = add(*a, scale(d, t));
                         let (zl, rho) = (q.z - foot.z, (q.x - foot.x).hypot(q.y - foot.y));
-                        return bull_tie(rho, zl, *r, *corner, h, bull_dist(rho, zl, *r, *corner, h));
+                        return bull_tie(
+                            rho,
+                            zl,
+                            *r,
+                            *corner,
+                            h,
+                            bull_dist(rho, zl, *r, *corner, h),
+                        );
                     }
                 }
                 // Golden section on the convex map t -> phi(q - (a + t*d)).
@@ -249,7 +263,14 @@ fn window_of(sw: &Sweep, cell: f64, cap: f64, ax: [f64; 3]) -> [(i32, i32); 3] {
 }
 
 /// `window_of` for the path `p0`..`p1` of `sw`'s solid.
-fn window_between(sw: &Sweep, p0: Point3, p1: Point3, cell: f64, cap: f64, ax: [f64; 3]) -> [(i32, i32); 3] {
+fn window_between(
+    sw: &Sweep,
+    p0: Point3,
+    p1: Point3,
+    cell: f64,
+    cap: f64,
+    ax: [f64; 3],
+) -> [(i32, i32); 3] {
     let (lat, axial) = sw.reach();
     let span = |lo: f64, hi: f64, u: usize| {
         let e = axial * ax[u];

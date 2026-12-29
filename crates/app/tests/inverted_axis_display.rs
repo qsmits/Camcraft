@@ -20,11 +20,15 @@ use camcraft_app::world::new_world;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    std::fs::read_to_string(repo(rel))
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 fn cps(stem: &str) -> String {
@@ -34,7 +38,8 @@ fn cps(stem: &str) -> String {
 /// The shipped 3-axis machine, stating `letters` inverted the way the
 /// mirror does (`invertedAxes`).
 fn mch(letters: &[&str]) -> serde_json::Value {
-    let mut m: serde_json::Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
+    let mut m: serde_json::Value =
+        serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     if !letters.is_empty()
         && let Some(o) = m.as_object_mut()
     {
@@ -53,10 +58,18 @@ fn mill(inverted: &[&str]) -> Machine {
     let axis = |n: &str| AxisLimits {
         name: n.into(),
         travel: Some((-100.0, 100.0)),
-        direction: if inverted.contains(&n) { AxisDirection::Inverted } else { AxisDirection::Standard },
+        direction: if inverted.contains(&n) {
+            AxisDirection::Inverted
+        } else {
+            AxisDirection::Standard
+        },
         ..Default::default()
     };
-    Machine { model: "Flip 1".into(), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() }
+    Machine {
+        model: "Flip 1".into(),
+        axes: vec![axis("X"), axis("Y"), axis("Z")],
+        ..Default::default()
+    }
 }
 
 fn sheet_for(inverted: &[&str]) -> String {
@@ -76,9 +89,21 @@ fn the_setup_sheet_states_each_inverted_axis() {
         "{sheet}"
     );
     let both = sheet_for(&["X", "Y"]);
-    assert!(both.contains("Machine X+ moves left (inverted axis)"), "{both}");
-    assert!(both.contains("Machine Y+ moves toward the front (inverted axis) - the program is mirrored in Y"), "{both}");
-    assert_eq!(both.matches("(inverted axis)").count(), 2, "one line per axis:\n{both}");
+    assert!(
+        both.contains("Machine X+ moves left (inverted axis)"),
+        "{both}"
+    );
+    assert!(
+        both.contains(
+            "Machine Y+ moves toward the front (inverted axis) - the program is mirrored in Y"
+        ),
+        "{both}"
+    );
+    assert_eq!(
+        both.matches("(inverted axis)").count(),
+        2,
+        "one line per axis:\n{both}"
+    );
 }
 
 #[test]
@@ -87,7 +112,10 @@ fn a_standard_machine_adds_no_sheet_line() {
     assert!(!std_sheet.contains("MACHINE AXES"), "{std_sheet}");
     assert!(!std_sheet.contains("inverted"), "{std_sheet}");
     let none = setup_sheet::render(&new_world(), None).expect("sheet");
-    assert!(!none.contains("MACHINE AXES"), "no machine, no section:\n{none}");
+    assert!(
+        !none.contains("MACHINE AXES"),
+        "no machine, no section:\n{none}"
+    );
     // The section is the only difference an inverted X makes to a sheet.
     let inv = sheet_for(&["X"]);
     let stripped = inv.replace(
@@ -101,16 +129,29 @@ fn a_standard_machine_adds_no_sheet_line() {
 fn the_sheet_reads_the_machine_its_own_setup_mounts() {
     let world = new_world();
     let mut history = History::default();
-    history.execute(&world, LoadMachine::new(&world, "std.mch".into(), Some(mill(&[]))).expect("load"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "std.mch".into(), Some(mill(&[]))).expect("load"),
+    );
     for _ in 0..2 {
         history.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
     }
-    let own = SetSetupMachine::new(&world, "Setup2", Some(("flip.mch".into(), Some(mill(&["X"])))));
+    let own = SetSetupMachine::new(
+        &world,
+        "Setup2",
+        Some(("flip.mch".into(), Some(mill(&["X"])))),
+    );
     history.execute(&world, own.expect("mount"));
     let s1 = setup_sheet::render(&world, Some("Setup1")).expect("sheet 1");
     let s2 = setup_sheet::render(&world, Some("Setup2")).expect("sheet 2");
-    assert!(!s1.contains("MACHINE AXES"), "Setup1 follows the standard document machine:\n{s1}");
-    assert!(s2.contains("Machine X+ moves left (inverted axis)"), "Setup2 mounts the inverted one:\n{s2}");
+    assert!(
+        !s1.contains("MACHINE AXES"),
+        "Setup1 follows the standard document machine:\n{s1}"
+    );
+    assert!(
+        s2.contains("Machine X+ moves left (inverted axis)"),
+        "Setup2 mounts the inverted one:\n{s2}"
+    );
 }
 
 #[test]
@@ -120,18 +161,32 @@ fn the_header_states_the_inverted_axis_for_every_translating_post() {
         let std = engine::run(&cps(stem), &mch(&[]), &probe_stream()).expect("posts");
         let note = "(MACHINE X+ MOVES LEFT - INVERTED AXIS)";
         let at = inv.program.lines().position(|l| l == note);
-        assert!(at.is_some_and(|i| i <= 2), "{stem}: the note rides the header:\n{}", inv.program);
+        assert!(
+            at.is_some_and(|i| i <= 2),
+            "{stem}: the note rides the header:\n{}",
+            inv.program
+        );
         assert_eq!(inv.program.matches(note).count(), 1, "{stem}: once");
-        assert!(!std.program.contains("INVERTED"), "{stem}: a standard machine writes no note");
+        assert!(
+            !std.program.contains("INVERTED"),
+            "{stem}: a standard machine writes no note"
+        );
         let both = engine::run(&cps(stem), &mch(&["X", "Y"]), &probe_stream()).expect("posts");
         assert!(both.program.contains(note), "{stem}");
-        assert!(both.program.contains("(MACHINE Y+ MOVES TOWARD THE FRONT - INVERTED AXIS)"), "{stem}");
+        assert!(
+            both.program
+                .contains("(MACHINE Y+ MOVES TOWARD THE FRONT - INVERTED AXIS)"),
+            "{stem}"
+        );
     }
 }
 
 #[test]
 fn one_wording_table_for_every_display() {
-    assert_eq!(machine::inverted_axis_line("X"), "Machine X+ moves left (inverted axis)");
+    assert_eq!(
+        machine::inverted_axis_line("X"),
+        "Machine X+ moves left (inverted axis)"
+    );
     assert_eq!(machine::inverted_motion("Y"), "toward the front");
     assert_eq!(machine::inverted_motion("Z"), "down");
     assert_eq!(machine::inverted_motion("U"), "the other way");

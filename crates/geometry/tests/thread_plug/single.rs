@@ -2,9 +2,13 @@
 //! locality, restore and an oblique axis.
 
 use camcraft_geometry::geometry::{Point3, Triangle};
-use camcraft_geometry::thread_plug::{expected_volume_change, plug, volume_window, PlugOptions, PlugThread, Plugged};
+use camcraft_geometry::thread_plug::{
+    PlugOptions, PlugThread, Plugged, expected_volume_change, plug, volume_window,
+};
 
-use crate::fixture::{assert_watertight, facets, finds, plug_thread, polygon_area, same_bits, tube, volume};
+use crate::fixture::{
+    assert_watertight, facets, finds, plug_thread, polygon_area, same_bits, tube, volume,
+};
 
 const LEN: f64 = 12.0;
 
@@ -34,22 +38,35 @@ fn check_plug(major: f64, pitch: f64, rb: f64) {
     assert_watertight(&out.facets);
     // The bore wall: every facet square to z has its vertices on rb.
     let n = out.bores[0].1;
-    let wall: Vec<&Triangle> = new_facets(&out).iter().filter(|f| f.normal().z.abs() < 1e-9).collect();
+    let wall: Vec<&Triangle> = new_facets(&out)
+        .iter()
+        .filter(|f| f.normal().z.abs() < 1e-9)
+        .collect();
     assert_eq!(wall.len(), 2 * n, "two facets per bore side");
     for f in &wall {
         for p in [f.a, f.b, f.c] {
-            assert!((radial(p) - rb).abs() < 1e-9, "wall vertex at r {} not {rb}", radial(p));
+            assert!(
+                (radial(p) - rb).abs() < 1e-9,
+                "wall vertex at r {} not {rb}",
+                radial(p)
+            );
         }
     }
     // The exact volume of the result: the outer prism minus the bore prism.
     let expected = (polygon_area(96, major) - polygon_area(n, rb)) * LEN;
     let got = volume(&out.facets);
-    assert!((got - expected).abs() < 1e-6 * expected, "volume {got}, expected {expected}");
+    assert!(
+        (got - expected).abs() < 1e-6 * expected,
+        "volume {got}, expected {expected}"
+    );
     // The change agrees with the analytic net amount of the post-condition.
     let delta = got - volume(&orig);
     let analytic = expected_volume_change(&t);
     let window = volume_window(analytic, &[&t], PlugOptions::default().chord_mm);
-    assert!((delta - analytic).abs() <= window, "change {delta}, analytic {analytic} +/- {window}");
+    assert!(
+        (delta - analytic).abs() <= window,
+        "change {delta}, analytic {analytic} +/- {window}"
+    );
     // Every facet away from the thread is kept, bit for bit.
     for (i, f) in orig.iter().enumerate() {
         let touched = t.thread_facets.contains(&i) || t.end_facets.contains(&i);
@@ -118,7 +135,10 @@ fn oblique_axis_plugs_watertight() {
     let mut t = plug_thread(&m, &f[0], 1, 3.4);
     let (s, c) = (0.5f64, 0.75f64.sqrt());
     let rot = |p: Point3| Point3::new(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
-    let orig: Vec<Triangle> = facets(&m).iter().map(|f| Triangle::new(rot(f.a), rot(f.b), rot(f.c))).collect();
+    let orig: Vec<Triangle> = facets(&m)
+        .iter()
+        .map(|f| Triangle::new(rot(f.a), rot(f.b), rot(f.c)))
+        .collect();
     t.axis_origin = rot(t.axis_origin);
     t.axis_dir = rot(t.axis_dir);
     let out = plug(&orig, &[t], PlugOptions::default()).expect("plugged");

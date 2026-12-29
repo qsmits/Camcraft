@@ -130,7 +130,13 @@ impl ShapeMask {
         precleared: &Region,
         cleared_z: f64,
     ) -> Result<Self, String> {
-        Self::evaluate_on(spec, StartStock { top_z: None, precleared: Some((precleared, cleared_z)) })
+        Self::evaluate_on(
+            spec,
+            StartStock {
+                top_z: None,
+                precleared: Some((precleared, cleared_z)),
+            },
+        )
     }
 
     /// Evaluate the path on the stated stock (#3581).
@@ -159,10 +165,18 @@ impl ShapeMask {
                 }
             }
         }
-        let Swept { swept, out_of_grid_moves, first_out_point, max_cut_width, worst_cut_point, inclined } =
-            sweep_path(&grid, &expected, swept_z, spec.path, r, spec.depth);
+        let Swept {
+            swept,
+            out_of_grid_moves,
+            first_out_point,
+            max_cut_width,
+            worst_cut_point,
+            inclined,
+        } = sweep_path(&grid, &expected, swept_z, spec.path, r, spec.depth);
 
-        let diff_dir = spec.diff_dir.map_or_else(png::default_diff_dir, Path::to_path_buf);
+        let diff_dir = spec
+            .diff_dir
+            .map_or_else(png::default_diff_dir, Path::to_path_buf);
         Ok(Self {
             name: spec.name.to_string(),
             diff_dir,
@@ -224,13 +238,18 @@ impl ShapeMask {
     /// equal widths, the steepest. A level chord (0 deg) is never covered.
     fn worst_inclined(&self, full_width_deg: Option<f64>) -> Option<InclinedCut> {
         let covered = |c: &InclinedCut| {
-            full_width_deg.is_some_and(|deg| c.angle_deg > 0.0 && c.angle_deg <= deg + ANGLE_TOL_DEG)
+            full_width_deg
+                .is_some_and(|deg| c.angle_deg > 0.0 && c.angle_deg <= deg + ANGLE_TOL_DEG)
         };
         let key = |c: &InclinedCut| (c.width, c.angle_deg);
         self.inclined
             .iter()
             .filter(|c| c.width > 0.0 && !covered(c))
-            .max_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|a, b| {
+                key(a)
+                    .partial_cmp(&key(b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .copied()
     }
 
@@ -312,7 +331,8 @@ impl ShapeMask {
 
     pub fn assert_symmetric(&self, sym: Symmetry) {
         let swept_d1 = self.grid.dilate1(&self.swept);
-        let expected_sym_miss = count_symmetry_mismatch(&self.grid, &self.expected, &self.expected_d1, sym);
+        let expected_sym_miss =
+            count_symmetry_mismatch(&self.grid, &self.expected, &self.expected_d1, sym);
         if expected_sym_miss > 0 {
             self.fail_with_png(
                 None,
@@ -323,7 +343,9 @@ impl ShapeMask {
         if swept_sym_miss > 0 {
             self.fail_with_png(
                 None,
-                &format!("swept cut is not symmetric under {sym:?}: {swept_sym_miss} asymmetric cell(s)"),
+                &format!(
+                    "swept cut is not symmetric under {sym:?}: {swept_sym_miss} asymmetric cell(s)"
+                ),
             );
         }
     }
@@ -334,7 +356,10 @@ impl ShapeMask {
         } else {
             match stock.offset_sharp(ext) {
                 Ok(r) => r,
-                Err(e) => panic!("shape_mask '{}': failed to offset stock by {ext}: {e}", self.name),
+                Err(e) => panic!(
+                    "shape_mask '{}': failed to offset stock by {ext}: {e}",
+                    self.name
+                ),
             }
         };
         let allowed_d1 = self.grid.dilate1(&self.grid.rasterize_region(&allowed_reg));
@@ -366,8 +391,15 @@ impl ShapeMask {
             &self.swept,
             cell,
         ) {
-            Ok(p) => panic!("shape_mask '{}': {msg}\ndiff mask PNG written to {}", self.name, p.display()),
-            Err(e) => panic!("shape_mask '{}': {msg}\n(failed to write diff PNG: {e})", self.name),
+            Ok(p) => panic!(
+                "shape_mask '{}': {msg}\ndiff mask PNG written to {}",
+                self.name,
+                p.display()
+            ),
+            Err(e) => panic!(
+                "shape_mask '{}': {msg}\n(failed to write diff PNG: {e})",
+                self.name
+            ),
         }
     }
 }

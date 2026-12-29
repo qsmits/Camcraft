@@ -10,11 +10,11 @@
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::slots::chord_clears;
 
+use super::air_uncross::Kept;
 use super::front::{densify, dist};
 use super::lift_link::{LinkLaw, RAMP_RUN, Return, legs};
 use super::lift_split::Piece;
 use super::lift_swept::Swept;
-use super::air_uncross::Kept;
 use super::raster::Raster;
 
 /// A synthetic lead runs back from a pass start this many ramp runs.
@@ -36,7 +36,12 @@ pub(super) struct Joined {
 /// the tool centre kept in `center`: `None` for the first pass and where
 /// no return is legal (a retract hop). A return over the retract plane
 /// lands only where the passes before it swept (`lift_swept`).
-pub(super) fn air_joins(ras0: &Raster, passes: &[Vec<Point2>], center: &Region, (r, rim, step, bite): Read) -> Joined {
+pub(super) fn air_joins(
+    ras0: &Raster,
+    passes: &[Vec<Point2>],
+    center: &Region,
+    (r, rim, step, bite): Read,
+) -> Joined {
     let mut ras = ras0.clone();
     let mut swept = Swept::new(r);
     let mut links = Vec::new();
@@ -50,15 +55,37 @@ pub(super) fn air_joins(ras0: &Raster, passes: &[Vec<Point2>], center: &Region, 
         kept.add_as(pass, k);
     }
     for (k, pass) in passes.iter().enumerate() {
-        let mut piece = Piece { pts: pass.clone(), lead: lead_of(pass, center), tail: Vec::new(), fine: None };
-        let from = k.checked_sub(1).and_then(|j| passes.get(j)).and_then(|p| p.last()).copied();
+        let mut piece = Piece {
+            pts: pass.clone(),
+            lead: lead_of(pass, center),
+            tail: Vec::new(),
+            fine: None,
+        };
+        let from = k
+            .checked_sub(1)
+            .and_then(|j| passes.get(j))
+            .and_then(|p| p.last())
+            .copied();
         let join = match from {
             Some(a) if pass.len() >= 2 => {
-                let law = LinkLaw { ras: &ras, center, links: &links, swept: &swept, r, rim, step, bite, orbit: (a, 0.0) };
+                let law = LinkLaw {
+                    ras: &ras,
+                    center,
+                    links: &links,
+                    swept: &swept,
+                    r,
+                    rim,
+                    step,
+                    bite,
+                    orbit: (a, 0.0),
+                };
                 // Else the lead re-read on the stock as it stands: where
                 // its end grazes, the graze joins the pass (walked and
                 // read below like any cut) and the return lands on air.
-                law.find(a, &[], &piece, None).or_else(|| law.high(&piece)).or_else(|| grown(&law, a, &mut piece, &mut kept, k)).map(|ret| (legs(a, &ret), ret))
+                law.find(a, &[], &piece, None)
+                    .or_else(|| law.high(&piece))
+                    .or_else(|| grown(&law, a, &mut piece, &mut kept, k))
+                    .map(|ret| (legs(a, &ret), ret))
             }
             _ => None,
         };
@@ -73,7 +100,11 @@ pub(super) fn air_joins(ras0: &Raster, passes: &[Vec<Point2>], center: &Region, 
         swept.cut(&piece.pts);
         out.push(piece.pts);
     }
-    Joined { passes: out, joins, worst }
+    Joined {
+        passes: out,
+        joins,
+        worst,
+    }
 }
 
 /// The late join (`LinkLaw::late`) of pass `k`, on a copy of `piece`:
@@ -95,13 +126,18 @@ fn grown(law: &LinkLaw, a: Point2, piece: &mut Piece, kept: &mut Kept, k: usize)
 /// (empty otherwise). The return law still reads it: its descent must
 /// read no stock.
 fn lead_of(pass: &[Point2], center: &Region) -> Vec<Point2> {
-    let (Some(&p0), Some(&p1)) = (pass.first(), pass.get(1)) else { return Vec::new() };
+    let (Some(&p0), Some(&p1)) = (pass.first(), pass.get(1)) else {
+        return Vec::new();
+    };
     let l = dist(p0, p1);
     if l.is_nan() || l <= 1e-9 {
         return Vec::new();
     }
     let run = LEAD_RUNS * RAMP_RUN;
-    let st = Point2::new(p0.x - (p1.x - p0.x) / l * run, p0.y - (p1.y - p0.y) / l * run);
+    let st = Point2::new(
+        p0.x - (p1.x - p0.x) / l * run,
+        p0.y - (p1.y - p0.y) / l * run,
+    );
     if !(center.contains(st) && chord_clears(center, st, p0)) {
         return Vec::new();
     }

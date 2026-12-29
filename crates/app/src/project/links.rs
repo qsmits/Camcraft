@@ -136,7 +136,11 @@ pub fn links_from_dto(d: Option<&LinksDto>, def: Links) -> Links {
         level: d.level.map_or(def.level, link_of),
         pass: d.pass.map_or(def.pass, link_of),
         max_stay_down: d.max_stay_down.unwrap_or(def.max_stay_down),
-        approach: if d.approach.is_some() { approach_from_dto(d.approach.as_ref()) } else { def.approach },
+        approach: if d.approach.is_some() {
+            approach_from_dto(d.approach.as_ref())
+        } else {
+            def.approach
+        },
     }
 }
 
@@ -147,7 +151,10 @@ pub fn links_from_dto(d: Option<&LinksDto>, def: Links) -> Links {
 #[must_use]
 pub fn contour_links(level_link: LevelLinkDto, ramp_angle: f64, d: Option<&LinksDto>) -> Links {
     let base = match level_link {
-        LevelLinkDto::RetractReenter => Links { ramp_angle, ..Links::PLANAR },
+        LevelLinkDto::RetractReenter => Links {
+            ramp_angle,
+            ..Links::PLANAR
+        },
         LevelLinkDto::StayDownRamp => Links {
             transition: Some(Entry3D::Ramp),
             level: Link::KeepDown,
@@ -173,5 +180,9 @@ pub fn contour_links_dto(l: &Links) -> (LevelLinkDto, f64, Option<LinksDto>) {
         return (LevelLinkDto::StayDownRamp, l.ramp_angle, None);
     }
     let def = Links::PLANAR;
-    (LevelLinkDto::RetractReenter, def.ramp_angle, links_to_dto(l, &def))
+    (
+        LevelLinkDto::RetractReenter,
+        def.ramp_angle,
+        links_to_dto(l, &def),
+    )
 }

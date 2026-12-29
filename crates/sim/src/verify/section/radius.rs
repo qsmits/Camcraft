@@ -27,9 +27,20 @@ impl Radius {
             // a prior tilt. Keep the existing law for the whole path.
             && path.moves.iter().all(|m| m.axis.is_none());
         let cutter = Cutter::judged(cx.tool, cx.cutter);
-        let cone = judged.then(|| cutter.atoms().into_iter().next()).flatten().filter(|atom| matches!(atom.prof, Prof::Cone { .. }));
-        let pilot = judged.then(|| cutter.read_pilot()).flatten().map(|(pr, _)| pr);
-        Self { nominal: cx.tool.radius, top: cx.rim_top_z.unwrap_or(cx.stock_top_z), cone, pilot }
+        let cone = judged
+            .then(|| cutter.atoms().into_iter().next())
+            .flatten()
+            .filter(|atom| matches!(atom.prof, Prof::Cone { .. }));
+        let pilot = judged
+            .then(|| cutter.read_pilot())
+            .flatten()
+            .map(|(pr, _)| pr);
+        Self {
+            nominal: cx.tool.radius,
+            top: cx.rim_top_z.unwrap_or(cx.stock_top_z),
+            cone,
+            pilot,
+        }
     }
 
     /// Whether this move reads at its own cone radius in [`Self::at`]: a
@@ -38,7 +49,9 @@ impl Radius {
     /// excuses loops only while this reads. A pilot (#4990) reads its own
     /// radius, never a cone's.
     pub(super) fn cone_read(&self, m: &Move) -> bool {
-        let (Some(cone), None, true) = (self.cone, self.pilot, axial(m)) else { return false };
+        let (Some(cone), None, true) = (self.cone, self.pilot, axial(m)) else {
+            return false;
+        };
         let depth = self.top - m.from.z.min(m.to.z);
         depth.is_finite() && depth < cone.z1
     }
@@ -47,7 +60,9 @@ impl Radius {
         if let Some(pr) = self.pilot.filter(|_| axial(m)) {
             return pr;
         }
-        let Some(cone) = self.cone.filter(|_| self.cone_read(m)) else { return self.nominal };
+        let Some(cone) = self.cone.filter(|_| self.cone_read(m)) else {
+            return self.nominal;
+        };
         // The deepest endpoint bounds an axial linear move, in either
         // direction. At or above the cone's top, keep the full cylinder.
         let depth = self.top - m.from.z.min(m.to.z);
@@ -78,9 +93,20 @@ mod tests {
             holder_radius: 10.0,
             holder_len: 60.0,
         };
-        let cutter = Cutter { tip_angle: 120.0, ..Cutter::flat(&geometry) };
-        let movement = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 12.0), Point3::new(0.0, 0.0, 11.0), Some(80.0));
-        let path = Toolpath { moves: vec![movement], ..Default::default() };
+        let cutter = Cutter {
+            tip_angle: 120.0,
+            ..Cutter::flat(&geometry)
+        };
+        let movement = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 12.0),
+            Point3::new(0.0, 0.0, 11.0),
+            Some(80.0),
+        );
+        let path = Toolpath {
+            moves: vec![movement],
+            ..Default::default()
+        };
         let region = Region::default();
         let rims = [(Point2::new(0.0, 0.0), 2.5)];
         let context = VerifyContext {
@@ -108,10 +134,26 @@ mod tests {
             holder_radius: 10.0,
             holder_len: 60.0,
         };
-        let cutter = Cutter { pilot: Some((3.0, 3.0)), ..Cutter::flat(&geometry) };
-        let axial = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 12.0), Point3::new(0.0, 0.0, 3.0), Some(80.0));
-        let across = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 3.0), Point3::new(1.0, 0.0, 3.0), Some(80.0));
-        let path = Toolpath { moves: vec![axial, across], ..Default::default() };
+        let cutter = Cutter {
+            pilot: Some((3.0, 3.0)),
+            ..Cutter::flat(&geometry)
+        };
+        let axial = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 12.0),
+            Point3::new(0.0, 0.0, 3.0),
+            Some(80.0),
+        );
+        let across = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 3.0),
+            Point3::new(1.0, 0.0, 3.0),
+            Some(80.0),
+        );
+        let path = Toolpath {
+            moves: vec![axial, across],
+            ..Default::default()
+        };
         let (region, rims) = (Region::default(), [(Point2::new(0.0, 0.0), 3.0)]);
         let context = VerifyContext {
             region: &region,
@@ -124,27 +166,56 @@ mod tests {
         };
         let radius = Radius::new(&path, &context);
         assert_eq!(radius.at(&path.moves[0]), 3.0, "the pilot runs in the hole");
-        assert_eq!(radius.at(&path.moves[1]), 5.5, "a move across the hole keeps the full cutter");
-        assert!(!radius.cone_read(&path.moves[0]), "a pilot is no cone: the countersink exemption (#7129) stays shut");
-        let model = VerifyContext { model: Some(&[]), ..context.clone() };
-        assert_eq!(Radius::new(&path, &model).at(&path.moves[0]), 5.5, "model sections keep their radius law");
+        assert_eq!(
+            radius.at(&path.moves[1]),
+            5.5,
+            "a move across the hole keeps the full cutter"
+        );
+        assert!(
+            !radius.cone_read(&path.moves[0]),
+            "a pilot is no cone: the countersink exemption (#7129) stays shut"
+        );
+        let model = VerifyContext {
+            model: Some(&[]),
+            ..context.clone()
+        };
+        assert_eq!(
+            Radius::new(&path, &model).at(&path.moves[0]),
+            5.5,
+            "model sections keep their radius law"
+        );
     }
 
     #[test]
     fn model_sections_keep_the_nominal_radius() {
-        assert!(radius_at_depth_one(30.0, None, 12.0) < 2.0, "the matching cone clears the pilot without a model");
-        assert_eq!(radius_at_depth_one(30.0, Some(&[]), 12.0), 3.0, "model sections retain their existing radius law");
+        assert!(
+            radius_at_depth_one(30.0, None, 12.0) < 2.0,
+            "the matching cone clears the pilot without a model"
+        );
+        assert_eq!(
+            radius_at_depth_one(30.0, Some(&[]), 12.0),
+            3.0,
+            "model sections retain their existing radius law"
+        );
     }
 
     #[test]
     fn a_short_flute_cone_keeps_the_nominal_radius_at_the_shank() {
-        assert_eq!(radius_at_depth_one(0.5, None, 12.0), 3.0, "the matching shank enters before the programmed depth");
+        assert_eq!(
+            radius_at_depth_one(0.5, None, 12.0),
+            3.0,
+            "the matching shank enters before the programmed depth"
+        );
     }
 
     #[test]
     fn nonfinite_stock_top_keeps_the_nominal_radius() {
         for top in [f64::NAN, f64::INFINITY] {
-            assert_eq!(radius_at_depth_one(30.0, None, top), 3.0, "top {top} cannot prove a reduced cone radius");
+            assert_eq!(
+                radius_at_depth_one(30.0, None, top),
+                3.0,
+                "top {top} cannot prove a reduced cone radius"
+            );
         }
     }
 }

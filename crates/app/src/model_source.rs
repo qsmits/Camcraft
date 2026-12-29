@@ -43,7 +43,9 @@ pub fn linked_models_at(
     let opened = identity(path)?;
     let mut links = Vec::new();
     for (name, entity) in crate::model::model_entities(world) {
-        let Some(source) = of(world, &entity) else { continue };
+        let Some(source) = of(world, &entity) else {
+            continue;
+        };
         let linked = match identity(&resolve(&source, project)) {
             Ok(linked) => linked,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -77,7 +79,11 @@ pub fn set(world: &World, entity: &Entity, src: Option<&ModelSource>) {
 #[must_use]
 pub fn resolve(src: &ModelSource, project: Option<&Path>) -> std::path::PathBuf {
     let p = Path::new(&src.path);
-    match src.base.as_deref().or_else(|| project.and_then(Path::parent)) {
+    match src
+        .base
+        .as_deref()
+        .or_else(|| project.and_then(Path::parent))
+    {
         Some(dir) if p.is_relative() => dir.join(p),
         _ => p.to_path_buf(),
     }
@@ -86,7 +92,11 @@ pub fn resolve(src: &ModelSource, project: Option<&Path>) -> std::path::PathBuf 
 /// The source record for the bytes `data` read from `path`.
 #[must_use]
 pub fn of_bytes(path: &Path, data: &[u8]) -> Option<ModelSource> {
-    digest(data).map(|sha256| ModelSource { path: path.to_string_lossy().into_owned(), sha256, base: None })
+    digest(data).map(|sha256| ModelSource {
+        path: path.to_string_lossy().into_owned(),
+        sha256,
+        base: None,
+    })
 }
 
 /// Read `path` and give its source record. An unreadable file is an error
@@ -106,7 +116,11 @@ pub fn read(path: &Path) -> Result<ModelSource, String> {
             Some(got) => hash.update(got),
         }
     }
-    Ok(ModelSource { path: path.to_string_lossy().into_owned(), sha256: hash.finish_hex(), base: None })
+    Ok(ModelSource {
+        path: path.to_string_lossy().into_owned(),
+        sha256: hash.finish_hex(),
+        base: None,
+    })
 }
 
 /// A browser has no file to read again.
@@ -123,7 +137,10 @@ const READ_CHUNK: usize = 1 << 20;
 /// a project file is corrupt.
 #[must_use]
 pub fn is_digest(text: &str) -> bool {
-    text.len() == DIGEST_LEN && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    text.len() == DIGEST_LEN
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -16,7 +16,9 @@ pub(crate) const NO_FILE_NAME: &str = "(no file name)";
 pub(crate) fn last_component(path: &str) -> String {
     let trimmed = path.trim_end_matches(['/', '\\']);
     let last = trimmed.rsplit(['/', '\\']).next().unwrap_or("");
-    let is_drive = last.len() == 2 && last.ends_with(':') && last.starts_with(|c: char| c.is_ascii_alphabetic());
+    let is_drive = last.len() == 2
+        && last.ends_with(':')
+        && last.starts_with(|c: char| c.is_ascii_alphabetic());
     if last.is_empty() || last == "." || last == ".." || is_drive {
         NO_FILE_NAME.to_owned()
     } else {
@@ -32,11 +34,16 @@ pub(crate) fn file_name_only(path: &std::path::Path) -> String {
 /// Each path in `text` replaced by its last component; all other text as
 /// it was. Line by line; words split at spaces.
 pub(crate) fn scrub_paths(text: &str) -> String {
-    text.split('\n').map(scrub_line).collect::<Vec<_>>().join("\n")
+    text.split('\n')
+        .map(scrub_line)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 const LEAD: &[char] = &['"', '\'', '(', '[', '<', '{', '`'];
-const TRAIL: &[char] = &['"', '\'', ')', ']', '>', '}', '`', ',', ';', ':', '.', '!', '?'];
+const TRAIL: &[char] = &[
+    '"', '\'', ')', ']', '>', '}', '`', ',', ';', ':', '.', '!', '?',
+];
 
 /// A word split into its leading marks, its body and its trailing marks.
 fn split_marks(word: &str) -> (&str, &str, &str) {
@@ -61,7 +68,10 @@ fn starts_path(body: &str) -> bool {
         || body.starts_with("../")
         || body.starts_with(".\\")
         || body.starts_with("..\\")
-        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/'));
+        || (b.len() >= 3
+            && b[0].is_ascii_alphabetic()
+            && b[1] == b':'
+            && (b[2] == b'\\' || b[2] == b'/'));
     rooted || body.contains('\\') || body.matches('/').count() >= 2
 }
 
@@ -83,7 +93,10 @@ fn scrub_line(line: &str) -> String {
         // Two paths on one line merge into the last file name: shorter
         // text, never a directory. The reason after a path (`<path>: not
         // found`) has no separator, so it stays.
-        let end = (i..words.len()).rev().find(|&j| has_separator(words[j])).unwrap_or(i);
+        let end = (i..words.len())
+            .rev()
+            .find(|&j| has_separator(words[j]))
+            .unwrap_or(i);
         let joined = words[i..=end].join(" ");
         let (_, body, trail) = split_marks(&joined[lead.len()..]);
         out.push(format!("{lead}{}{trail}", last_component(body)));
@@ -112,28 +125,64 @@ mod tests {
         for none in ["/", r"\", r"C:\", "C:/", "C:", "..", "../", r"..\", ".", ""] {
             assert_eq!(last_component(none), NO_FILE_NAME, "{none:?}");
         }
-        assert_eq!(file_name_only(std::path::Path::new("/a/b/c.camproj")), "c.camproj");
+        assert_eq!(
+            file_name_only(std::path::Path::new("/a/b/c.camproj")),
+            "c.camproj"
+        );
     }
 
     #[test]
     fn scrub_paths_keeps_only_the_file_name_of_each_path() {
         let cases = [
-            (r"open failed: C:\Users\someone\Documents\secret\part.camproj: not found", "open failed: part.camproj: not found"),
-            ("open failed: /home/someone/secret/part.camproj: not found", "open failed: part.camproj: not found"),
-            (r"saved C:\Users\jane doe\My Parts\part.camproj", "saved part.camproj"),
+            (
+                r"open failed: C:\Users\someone\Documents\secret\part.camproj: not found",
+                "open failed: part.camproj: not found",
+            ),
+            (
+                "open failed: /home/someone/secret/part.camproj: not found",
+                "open failed: part.camproj: not found",
+            ),
+            (
+                r"saved C:\Users\jane doe\My Parts\part.camproj",
+                "saved part.camproj",
+            ),
             ("written to ~/secret/out.nc", "written to out.nc"),
             (r"to \\server\share\someone\lib.json.", "to lib.json."),
-            (r#"wrote "C:/Users/someone/x.json", 3 tools"#, r#"wrote "x.json", 3 tools"#),
-            ("written to /home/someone/a.nc (12 tools)", "written to a.nc (12 tools)"),
+            (
+                r#"wrote "C:/Users/someone/x.json", 3 tools"#,
+                r#"wrote "x.json", 3 tools"#,
+            ),
+            (
+                "written to /home/someone/a.nc (12 tools)",
+                "written to a.nc (12 tools)",
+            ),
             ("feed 1200 mm/min, ok", "feed 1200 mm/min, ok"),
-            ("debug info copied to the clipboard", "debug info copied to the clipboard"),
+            (
+                "debug info copied to the clipboard",
+                "debug info copied to the clipboard",
+            ),
             ("line one\n/home/someone/x.nc", "line one\nx.nc"),
             // Delta review: a mark inside a folder name does not end the path.
-            (r"open failed: C:\Users\jane\OneDrive - Contoso, Ltd\Parts\x.camproj: access denied", "open failed: x.camproj: access denied"),
-            ("saved /home/jane/ACME (old) parts/x.camproj", "saved x.camproj"),
-            (r"saved C:\Users\jane\Shop; north\x.camproj", "saved x.camproj"),
-            (r#"written to /home/jane/"Shop" files/x.nc"#, "written to x.nc"),
-            ("open failed: C:/Users/someone/part.camproj: access denied", "open failed: part.camproj: access denied"),
+            (
+                r"open failed: C:\Users\jane\OneDrive - Contoso, Ltd\Parts\x.camproj: access denied",
+                "open failed: x.camproj: access denied",
+            ),
+            (
+                "saved /home/jane/ACME (old) parts/x.camproj",
+                "saved x.camproj",
+            ),
+            (
+                r"saved C:\Users\jane\Shop; north\x.camproj",
+                "saved x.camproj",
+            ),
+            (
+                r#"written to /home/jane/"Shop" files/x.nc"#,
+                "written to x.nc",
+            ),
+            (
+                "open failed: C:/Users/someone/part.camproj: access denied",
+                "open failed: part.camproj: access denied",
+            ),
         ];
         for (input, want) in cases {
             assert_eq!(scrub_paths(input), want, "{input:?}");

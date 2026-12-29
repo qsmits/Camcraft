@@ -34,7 +34,10 @@ fn mill(min: f64, max: f64) -> String {
 }
 
 fn temp_file(tag: &str, text: &str) -> std::path::PathBuf {
-    let p = std::env::temp_dir().join(format!("camcraft_machine_assign_{tag}_{}.mch", std::process::id()));
+    let p = std::env::temp_dir().join(format!(
+        "camcraft_machine_assign_{tag}_{}.mch",
+        std::process::id()
+    ));
     std::fs::write(&p, text).expect("write the fixture file");
     p
 }
@@ -44,7 +47,10 @@ fn assigning_a_catalogue_machine_does_undoes_and_redoes() {
     let world = new_world();
     let mut history = History::default();
     // Start from the library lathe, so undo has a machine to restore.
-    history.execute(&world, LoadMachine::builtin(&world, "Lathe").expect("library lathe"));
+    history.execute(
+        &world,
+        LoadMachine::builtin(&world, "Lathe").expect("library lathe"),
+    );
     let before = machine::of(&world);
     assert_eq!(before.0, posting::builtin_path("Lathe"));
 
@@ -52,8 +58,15 @@ fn assigning_a_catalogue_machine_does_undoes_and_redoes() {
     let source = MachineSource::File(file.clone());
     let entry = library::MachineEntry::from_file(&file);
     assert!(entry.is_valid(), "{:?}", entry.refusals);
-    assert_eq!(entry.assign_block(&world), None, "a valid, unmounted machine can be assigned");
-    history.execute(&world, LoadMachine::from_catalogue(&world, &source).expect("assigns"));
+    assert_eq!(
+        entry.assign_block(&world),
+        None,
+        "a valid, unmounted machine can be assigned"
+    );
+    history.execute(
+        &world,
+        LoadMachine::from_catalogue(&world, &source).expect("assigns"),
+    );
     let (path, m) = machine::of(&world);
     assert_eq!(path, file.display().to_string());
     assert_eq!(m.as_ref().map(|m| m.model.as_str()), Some("ASSIGN MILL"));
@@ -69,9 +82,17 @@ fn assigning_a_catalogue_machine_does_undoes_and_redoes() {
     );
 
     assert!(history.undo(&world));
-    assert_eq!(machine::of(&world), before, "undo restores the previous machine exactly");
+    assert_eq!(
+        machine::of(&world),
+        before,
+        "undo restores the previous machine exactly"
+    );
     assert!(history.redo(&world));
-    assert_eq!(machine::of(&world).0, file.display().to_string(), "redo assigns it again");
+    assert_eq!(
+        machine::of(&world).0,
+        file.display().to_string(),
+        "redo assigns it again"
+    );
 
     // A built-in entry assigns by its library path, like the Setup pane's picker.
     let mill_name = posting::MACHINES
@@ -93,11 +114,19 @@ fn a_refused_machine_cannot_be_assigned_and_says_why() {
     let before = machine::of(&world);
     let file = temp_file("bad", &mill(10.0, 5.0));
     let entry = library::MachineEntry::from_file(&file);
-    let why = entry.assign_block(&world).expect("a refused file is blocked");
-    assert!(why.contains("X travel: min 10 must be below max 5"), "{why}");
+    let why = entry
+        .assign_block(&world)
+        .expect("a refused file is blocked");
+    assert!(
+        why.contains("X travel: min 10 must be below max 5"),
+        "{why}"
+    );
     match LoadMachine::from_catalogue(&world, &MachineSource::File(file.clone())) {
         Err(CommandError::Invalid(msg)) => {
-            assert!(msg.contains("X travel: min 10 must be below max 5"), "{msg}");
+            assert!(
+                msg.contains("X travel: min 10 must be below max 5"),
+                "{msg}"
+            );
         }
         other => panic!("expected a refusal by name, got {other:?}"),
     }
@@ -114,7 +143,10 @@ fn a_setup_with_its_own_machine_takes_the_catalogue_machine() {
     let mut history = History::default();
     history.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
     let s = setup::active(&world).expect("the new setup is active");
-    history.execute(&world, SetSetupMachine::builtin(&world, &s, "Lathe").expect("own machine"));
+    history.execute(
+        &world,
+        SetSetupMachine::builtin(&world, &s, "Lathe").expect("own machine"),
+    );
     let doc_before = machine::document_of(&world);
     let own_before = machine::of(&world);
     assert_eq!(own_before.0, posting::builtin_path("Lathe"));
@@ -122,18 +154,42 @@ fn a_setup_with_its_own_machine_takes_the_catalogue_machine() {
     let entry = library::MachineEntry::from_file(&file);
     assert_eq!(entry.assign_block(&world), None);
     let source = MachineSource::File(file.clone());
-    history.execute(&world, SetSetupMachine::from_catalogue(&world, &s, &source).expect("assigns"));
-    assert_eq!(machine::of(&world).0, file.display().to_string(), "the setup's machine is the pick");
-    assert!(setup_mount::own_machine(&world, Some(&s)).is_some(), "still its own");
-    assert_eq!(machine::document_of(&world), doc_before, "the document's machine is untouched");
-    assert_eq!(entry.assign_block(&world).as_deref(), Some("it is already this setup's machine"));
+    history.execute(
+        &world,
+        SetSetupMachine::from_catalogue(&world, &s, &source).expect("assigns"),
+    );
+    assert_eq!(
+        machine::of(&world).0,
+        file.display().to_string(),
+        "the setup's machine is the pick"
+    );
+    assert!(
+        setup_mount::own_machine(&world, Some(&s)).is_some(),
+        "still its own"
+    );
+    assert_eq!(
+        machine::document_of(&world),
+        doc_before,
+        "the document's machine is untouched"
+    );
+    assert_eq!(
+        entry.assign_block(&world).as_deref(),
+        Some("it is already this setup's machine")
+    );
     assert!(history.undo(&world));
-    assert_eq!(machine::of(&world), own_before, "undo restores the setup's previous machine");
+    assert_eq!(
+        machine::of(&world),
+        own_before,
+        "undo restores the setup's previous machine"
+    );
     assert_eq!(machine::document_of(&world), doc_before);
     // The refused file is refused at this door too.
     let bad = temp_file("own_bad", &mill(10.0, 5.0));
     let refused = SetSetupMachine::from_catalogue(&world, &s, &MachineSource::File(bad.clone()));
-    assert!(refused.is_err_and(|e| e.to_string().contains("X travel: min 10 must be below max 5")));
+    assert!(refused.is_err_and(|e| {
+        e.to_string()
+            .contains("X travel: min 10 must be below max 5")
+    }));
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(&bad);
 }

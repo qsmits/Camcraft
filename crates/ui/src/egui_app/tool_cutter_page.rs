@@ -35,7 +35,11 @@ pub(super) fn cutter_section(ui: &mut Ui, state: &mut State, exists: bool, u: Un
 fn cutter_controls(ui: &mut Ui, state: &mut State, u: Unit) {
     ui.strong("Cutter profile");
     let landed = state.editor_tool_cutter();
-    ui.label(if landed.is_some() { "In use: a drawn cutter outline" } else { "In use: the cutter from the dimensions" });
+    ui.label(if landed.is_some() {
+        "In use: a drawn cutter outline"
+    } else {
+        "In use: the cutter from the dimensions"
+    });
     let custom = state.tool_cutter_ui.custom;
     ui.horizontal(|ui| {
         if ui
@@ -86,7 +90,14 @@ fn cutter_controls(ui: &mut Ui, state: &mut State, u: Unit) {
 fn cutter_view(ui: &mut Ui, state: &mut State, u: Unit) {
     let custom = state.tool_cutter_ui.custom;
     let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
-    let (insert, remove) = points::show(ui, points::CUTTER, &mut state.tool_cutter_ui.points, u, custom, ink);
+    let (insert, remove) = points::show(
+        ui,
+        points::CUTTER,
+        &mut state.tool_cutter_ui.points,
+        u,
+        custom,
+        ink,
+    );
     if let Some(i) = insert {
         state.insert_cutter_point(i);
     }

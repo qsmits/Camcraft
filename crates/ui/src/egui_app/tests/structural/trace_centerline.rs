@@ -18,7 +18,11 @@ fn open_ride_page(name: &str, kind: OpType) -> Harness<'static, ShellUi> {
     let params = crate::operations::quick_params(kind.ordinal());
     state.pending.extend([
         CommandKind::SetStock {
-            shape: StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 },
+            shape: StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
             pos: [0.0; 3],
             yaw_deg: 0.0,
         },
@@ -52,7 +56,10 @@ fn trace_and_engrave_pages_state_that_the_tool_centre_rides_the_outline() {
         h.run();
         h.get_by_label("Boundary").click();
         h.run_steps(2);
-        assert!(h.state().state.boundary_view.shown, "{label}: Boundary group opened");
+        assert!(
+            h.state().state.boundary_view.shown,
+            "{label}: Boundary group opened"
+        );
         let want = format!("Tool as {label} cuts: its centre rides the outline itself");
         assert!(
             h.query_by_label_contains(&want).is_some(),
@@ -60,7 +67,9 @@ fn trace_and_engrave_pages_state_that_the_tool_centre_rides_the_outline() {
         );
         let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
         assert!(
-            texts.iter().any(|t| t.contains("its centre rides the outline itself")),
+            texts
+                .iter()
+                .any(|t| t.contains("its centre rides the outline itself")),
             "{label}: expected painted centreline note; painted: {texts:?}"
         );
     }

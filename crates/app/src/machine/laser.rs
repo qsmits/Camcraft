@@ -4,10 +4,23 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::waterjet::{check_xy_ops, XyCutter};
+use super::waterjet::{XyCutter, check_xy_ops};
 use super::{Machine, MachineCheck};
 use crate::{operation::Family, tools::ToolKind};
 
-pub(super) fn check_laser_ops(world: &World, machine: &Machine, ops: &[(String, Entity)]) -> Result<MachineCheck, String> {
-    check_xy_ops(world, machine, ops, XyCutter { family: Family::Laser, tool: ToolKind::Laser, word: "laser" })
+pub(super) fn check_laser_ops(
+    world: &World,
+    machine: &Machine,
+    ops: &[(String, Entity)],
+) -> Result<MachineCheck, String> {
+    check_xy_ops(
+        world,
+        machine,
+        ops,
+        XyCutter {
+            family: Family::Laser,
+            tool: ToolKind::Laser,
+            word: "laser",
+        },
+    )
 }

@@ -36,15 +36,25 @@ fn the_search_finds_each_command_of_the_old_menus() {
         .filter(|m| *m != panes::Menu::File)
         .map(|m| format!("{} ›", m.title()))
         .collect();
-    let old = panes::TABLE.iter().filter(|r| r.menu.is_some_and(|m| m != panes::Menu::File));
+    let old = panes::TABLE
+        .iter()
+        .filter(|r| r.menu.is_some_and(|m| m != panes::Menu::File));
     // The menu Operations lists the kinds of the active setup's machine.
-    let kinds = camcraft_app::operation::KindInfo::ALL.iter().enumerate().filter(|(_, k)| k.admits(camcraft_app::machine::Kind::Mill)).map(|(i, k)| (k.label, Cmd::Create(i)));
+    let kinds = camcraft_app::operation::KindInfo::ALL
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| k.admits(camcraft_app::machine::Kind::Mill))
+        .map(|(i, k)| (k.label, Cmd::Create(i)));
     for (name, cmd) in old.map(|r| (r.label, r.cmd)).chain(kinds) {
-        let found = panes::search_hits(st, name).into_iter().find(|x| x.field.is_none() && x.cmd == cmd);
+        let found = panes::search_hits(st, name)
+            .into_iter()
+            .find(|x| x.field.is_none() && x.cmd == cmd);
         match found {
             Some(hit) => {
                 assert!(
-                    removed_menus.iter().all(|prefix| !hit.path.starts_with(prefix)),
+                    removed_menus
+                        .iter()
+                        .all(|prefix| !hit.path.starts_with(prefix)),
                     "{name}: a path to a menu that is not there: {}",
                     hit.path
                 );
@@ -55,7 +65,10 @@ fn the_search_finds_each_command_of_the_old_menus() {
             None => lost.push(name),
         }
     }
-    assert!(saw_multi_axis, "a multi-axis kind on a 3-axis machine shows its section name without a menu prefix");
+    assert!(
+        saw_multi_axis,
+        "a multi-axis kind on a 3-axis machine shows its section name without a menu prefix"
+    );
     assert!(lost.is_empty(), "no way in without the menus: {lost:?}");
 }
 
@@ -64,27 +77,52 @@ fn the_search_finds_each_command_of_the_old_menus() {
 #[test]
 fn the_panel_setups_window_has_the_switches() {
     let mut h = file_only();
-    let hit = panes::search_hits(&h.state().state, "Panels").into_iter().find(|x| x.cmd == Cmd::View).expect("a result");
+    let hit = panes::search_hits(&h.state().state, "Panels")
+        .into_iter()
+        .find(|x| x.cmd == Cmd::View)
+        .expect("a result");
     assert!(panes::search_run(&mut h.state_mut().state, &hit));
     h.run_steps(4);
     for graph in [false, true] {
         h.state_mut().state.debug_op_graph = graph;
         h.run_steps(2);
-        for row in layout::ROWS.into_iter().filter(|r| matches!(r, ViewRow::Panel(_))) {
-            let shown = h.query_by_role_and_label(Role::CheckBox, layout::row_label(row)).is_some();
-            assert_eq!(shown, layout::listed(row, graph), "{}", layout::row_label(row));
+        for row in layout::ROWS
+            .into_iter()
+            .filter(|r| matches!(r, ViewRow::Panel(_)))
+        {
+            let shown = h
+                .query_by_role_and_label(Role::CheckBox, layout::row_label(row))
+                .is_some();
+            assert_eq!(
+                shown,
+                layout::listed(row, graph),
+                "{}",
+                layout::row_label(row)
+            );
         }
     }
     let open = h.state().state.panels_open.get(Panel::AiChat);
     h.get_by_role_and_label(Role::CheckBox, "AI Chat").click();
     h.run_steps(4);
-    assert_ne!(h.state().state.panels_open.get(Panel::AiChat), open, "the row switches the panel");
+    assert_ne!(
+        h.state().state.panels_open.get(Panel::AiChat),
+        open,
+        "the row switches the panel"
+    );
     for folded in [true, false] {
-        h.get_by_role_and_label(Role::CheckBox, panes::RIBBON).click();
+        h.get_by_role_and_label(Role::CheckBox, panes::RIBBON)
+            .click();
         h.run_steps(4);
-        assert_eq!(h.state().state.ribbon_view.folded, folded, "the row folds the ribbon and opens it");
+        assert_eq!(
+            h.state().state.ribbon_view.folded,
+            folded,
+            "the row folds the ribbon and opens it"
+        );
     }
-    assert!(button(&h, "Reset to default") && h.state().state.panel_setups_open, "the window stays open");
+    assert!(
+        button(&h, "Reset to default") && h.state().state.panel_setups_open,
+        "the window stays open"
+    );
 }
 
 /// View > Theme is in Settings, and Help is the Help button.
@@ -92,16 +130,34 @@ fn the_panel_setups_window_has_the_switches() {
 fn the_theme_is_in_settings_and_help_has_its_button() {
     let mut h = file_only();
     let st = &h.state().state;
-    let all: Vec<String> = st.theme_options().into_iter().map(|(label, _)| label).collect();
+    let all: Vec<String> = st
+        .theme_options()
+        .into_iter()
+        .map(|(label, _)| label)
+        .collect();
     for (label, _) in st.theme_door_options() {
-        assert!(all.contains(&label), "{label} is not in the list of Settings");
+        assert!(
+            all.contains(&label),
+            "{label} is not in the list of Settings"
+        );
     }
-    crate::egui_app::settings_window::open_at(&mut h.state_mut().state, crate::egui_app::settings_window::Section::Appearance);
+    crate::egui_app::settings_window::open_at(
+        &mut h.state_mut().state,
+        crate::egui_app::settings_window::Section::Appearance,
+    );
     h.run_steps(4);
-    h.get_by_role_and_label(Role::ComboBox, crate::egui_app::settings_window::COLOR_VISION).click();
+    h.get_by_role_and_label(
+        Role::ComboBox,
+        crate::egui_app::settings_window::COLOR_VISION,
+    )
+    .click();
     h.run_steps(4);
     for mode in camcraft_app::schema::ColorVision::ALL {
-        assert!(h.query_all_by_label(mode.label()).next().is_some(), "{} is in Settings", mode.label());
+        assert!(
+            h.query_all_by_label(mode.label()).next().is_some(),
+            "{} is in Settings",
+            mode.label()
+        );
     }
     let mut h = file_only();
     h.get_by_role_and_label(Role::Button, panes::HELP).click();

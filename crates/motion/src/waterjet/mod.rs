@@ -23,26 +23,26 @@
 mod emit;
 mod path_rules;
 mod plan;
-mod tab_marks;
 mod seat;
+mod tab_marks;
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PathPicks;
 use crate::sheet::rules::PathRules;
-use crate::sheet::{nest, order, ContourFinish, Voice};
+use crate::sheet::{ContourFinish, Voice, nest, order};
 
 pub use path_rules::rules_door;
 
-/// The tabs of a jet cut and the most one operation lays: the shared
-/// sheet tabs (#4585), under the name this module always gave them.
-pub use crate::sheet::tabs::{AutoTabs, SheetTabs as JetTabs, TabOverride, MAX_TABS};
-pub use tab_marks::waterjet_tab_marks;
 /// The sheet lead plan (#4586), read by the jet as the torch reads it
 /// (#5107).
 pub use crate::sheet::lead::LeadStyle;
 pub use crate::sheet::lead_plan::{ContourLead, LeadPlan};
+/// The tabs of a jet cut and the most one operation lays: the shared
+/// sheet tabs (#4585), under the name this module always gave them.
+pub use crate::sheet::tabs::{AutoTabs, MAX_TABS, SheetTabs as JetTabs, TabOverride};
+pub use tab_marks::waterjet_tab_marks;
 
 /// How close (mm) a lit move's kerf may come to the part before the
 /// law refuses it: the offset's round-join flattening and the arc fit,
@@ -125,10 +125,16 @@ impl WaterjetParams {
     pub fn door(&self) -> Result<(), GenError> {
         let bad = |w: String| Err(self.voice.invalid(w));
         if !(self.kerf.is_finite() && self.kerf > 0.0) {
-            return bad(format!("the kerf width must be a positive number (it is {})", self.kerf));
+            return bad(format!(
+                "the kerf width must be a positive number (it is {})",
+                self.kerf
+            ));
         }
         if !(self.feed.is_finite() && self.feed > 0.0) {
-            return bad(format!("the cut feed must be a positive number (it is {})", self.feed));
+            return bad(format!(
+                "the cut feed must be a positive number (it is {})",
+                self.feed
+            ));
         }
         for (name, v) in [
             ("lead-in", self.lead_in),
@@ -143,16 +149,22 @@ impl WaterjetParams {
         if let Some(t) = self.linearize
             && !(t.is_finite() && t > 0.0)
         {
-            return bad(format!("the arc linearization tolerance must be a positive number (it is {t})"));
+            return bad(format!(
+                "the arc linearization tolerance must be a positive number (it is {t})"
+            ));
         }
-        if !(self.clearance_z.is_finite() && self.cut_z.is_finite() && self.clearance_z > self.cut_z) {
+        if !(self.clearance_z.is_finite()
+            && self.cut_z.is_finite()
+            && self.clearance_z > self.cut_z)
+        {
             return bad(format!(
                 "the clearance plane ({}) must stand above the cut plane ({})",
                 self.clearance_z, self.cut_z
             ));
         }
         self.finish.door(self.control_comp, self.voice)?;
-        self.leads.door(self.voice, self.control_comp.then_some(self.kerf * 0.5))?;
+        self.leads
+            .door(self.voice, self.control_comp.then_some(self.kerf * 0.5))?;
         if self.control_comp {
             let r = self.kerf * 0.5;
             for (end, len) in [("in", self.lead_in), ("out", self.lead_out)] {
@@ -176,7 +188,12 @@ impl WaterjetParams {
 /// itself are read from the closed contours by nesting parity (#4802,
 /// said in the notes): each lead and each lit move is judged against
 /// that part, never skipped.
-pub fn waterjet_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &WaterjetParams) -> Result<Toolpath, GenError> {
+pub fn waterjet_profile(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    p: &WaterjetParams,
+) -> Result<Toolpath, GenError> {
     waterjet_profile_on_plate(loops, chains, part, p, None)
 }
 
@@ -211,7 +228,14 @@ pub fn waterjet_profile_picked(
     picks: &PathPicks,
     plate: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
-    waterjet_profile_picked_ruled(loops, chains, part, p, (picks, plate), &PathRules::default())
+    waterjet_profile_picked_ruled(
+        loops,
+        chains,
+        part,
+        p,
+        (picks, plate),
+        &PathRules::default(),
+    )
 }
 
 /// [`waterjet_profile`] under the path rules and action points (#5052):
@@ -238,7 +262,14 @@ pub fn waterjet_profile_on_plate_ruled(
     plate: Option<&Region>,
     rules: &PathRules,
 ) -> Result<Toolpath, GenError> {
-    waterjet_profile_picked_ruled(loops, chains, part, p, (&PathPicks::default(), plate), rules)
+    waterjet_profile_picked_ruled(
+        loops,
+        chains,
+        part,
+        p,
+        (&PathPicks::default(), plate),
+        rules,
+    )
 }
 
 /// The generator's own entry: the start and exit picks (#3983, as
@@ -256,7 +287,10 @@ pub fn waterjet_profile_picked_ruled(
     p.door()?;
     rules_door(rules, p.voice, p.control_comp)?;
     if loops.is_empty() && chains.is_empty() {
-        return Err(GenError::Empty(format!("{}: no contour to cut", p.voice.who)));
+        return Err(GenError::Empty(format!(
+            "{}: no contour to cut",
+            p.voice.who
+        )));
     }
     let contours = nest::contours(loops, chains, part, p.voice)?;
     let order = order::resolve(&contours, &p.leads.order, p.voice)?;

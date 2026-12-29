@@ -50,10 +50,16 @@ pub(super) fn at_axis_top(world: &World, setup: Option<&str>, script: Option<&st
 /// while it declares `rotariesBeforeTraverse`. A user's copy, any other
 /// post, any other machine, and a machine that states no safe Z (the post
 /// then refuses the index) read the strict way, never looser.
-pub(super) fn indexes_trunnion(world: &World, setup: Option<&str>, machine: Option<&Machine>, script: Option<&str>) -> bool {
+pub(super) fn indexes_trunnion(
+    world: &World,
+    setup: Option<&str>,
+    machine: Option<&Machine>,
+    script: Option<&str>,
+) -> bool {
     machine.is_some_and(ab_trunnion)
         && with_script(world, setup, script, |text| {
-            shipped_in(text, SHIPPED_TRUNNION_INDEX_DIGESTS) && super::first_traverse_posed::declares_first(text)
+            shipped_in(text, SHIPPED_TRUNNION_INDEX_DIGESTS)
+                && super::first_traverse_posed::declares_first(text)
         })
 }
 
@@ -73,7 +79,9 @@ fn ab_trunnion(m: &Machine) -> bool {
     let (Some(a), Some(b)) = (named("A"), named("B")) else {
         return false;
     };
-    b.parent.as_deref().is_some_and(|p| p.eq_ignore_ascii_case("A"))
+    b.parent
+        .as_deref()
+        .is_some_and(|p| p.eq_ignore_ascii_case("A"))
         && a.turns_part != Some(false)
         && b.turns_part != Some(false)
         && along(a.axis, 0)
@@ -84,10 +92,16 @@ fn ab_trunnion(m: &Machine) -> bool {
 /// `read` of the script that writes the program: `script` when the caller
 /// posts through a given script, else the setup's mounted post. A post
 /// that is gone or does not load reads `false`.
-fn with_script(world: &World, setup: Option<&str>, script: Option<&str>, read: impl Fn(&str) -> bool) -> bool {
+fn with_script(
+    world: &World,
+    setup: Option<&str>,
+    script: Option<&str>,
+    read: impl Fn(&str) -> bool,
+) -> bool {
     match script {
         Some(text) => read(text),
-        None => crate::posting::script_of(&crate::setup_mount::post_of(world, setup)).is_ok_and(|(_, text)| read(&text)),
+        None => crate::posting::script_of(&crate::setup_mount::post_of(world, setup))
+            .is_ok_and(|(_, text)| read(&text)),
     }
 }
 
@@ -108,7 +122,9 @@ pub(super) fn mounted_script_digest(world: &World, setup: Option<&str>) -> Optio
         return None;
     }
     match crate::posting::script_of(&post) {
-        Ok((path, text)) => Some(super::first_traverse_script_cache::kept_digest(&path, &text)),
+        Ok((path, text)) => Some(super::first_traverse_script_cache::kept_digest(
+            &path, &text,
+        )),
         Err(_) => Some(UNREADABLE_SCRIPT),
     }
 }
@@ -117,7 +133,8 @@ pub(super) fn mounted_script_digest(world: &World, setup: Option<&str>) -> Optio
 /// script does not read. It keeps the cache key defined and moving with the
 /// file's state.
 #[allow(long_running_const_eval)]
-const UNREADABLE_SCRIPT: [u8; 32] = sha256(b"camcraft 8490: the mounted post script is not readable");
+const UNREADABLE_SCRIPT: [u8; 32] =
+    sha256(b"camcraft 8490: the mounted post script is not readable");
 
 /// Whether `text` matches, to the byte, the compile-time SHA-256 digest of a
 /// shipped post that declares `traverseAtAxisTop = true` (`#6078`). Judging
@@ -135,15 +152,19 @@ fn shipped_in(text: &str, digests: &[(&str, usize, [u8; 32])]) -> bool {
         return false;
     }
     let digest = sha256(bytes);
-    digests.iter().any(|(_, len, expected)| *len == bytes.len() && *expected == digest)
+    digests
+        .iter()
+        .any(|(_, len, expected)| *len == bytes.len() && *expected == digest)
 }
 
 /// #5777: each shipped post whose posting tests pin the trunnion index at
 /// every section start ([`indexes_trunnion`]), by registry name, byte
 /// length and compile-time SHA-256 digest.
 #[allow(long_running_const_eval)]
-const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
-    &[compiled_post_digest("Haas", include_bytes!("../../../../assets/posts/haas.cps"))];
+const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] = &[compiled_post_digest(
+    "Haas",
+    include_bytes!("../../../../assets/posts/haas.cps"),
+)];
 
 /// Each shipped post that declares `traverseAtAxisTop = true`, pinned by its
 /// registry name, byte length, and compile-time SHA-256 digest (`#6078`).
@@ -151,25 +172,91 @@ const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
 /// posting test of the real entry order (`docs/decisions/5769-live-first-traverse-recheck.md`).
 /// Pinned against every post in `posting::BUILTINS` by unit test.
 #[allow(long_running_const_eval)]
-const SHIPPED_AXIS_TOP_DIGESTS: &[(&str, usize, [u8; 32])] =
-    &[compiled_post_digest("Heidenhain Klartext", include_bytes!("../../../../assets/posts/heidenhain-klartext.cps"))];
+const SHIPPED_AXIS_TOP_DIGESTS: &[(&str, usize, [u8; 32])] = &[compiled_post_digest(
+    "Heidenhain Klartext",
+    include_bytes!("../../../../assets/posts/heidenhain-klartext.cps"),
+)];
 
 const fn compiled_post_digest(name: &'static str, bytes: &[u8]) -> (&'static str, usize, [u8; 32]) {
     (name, bytes.len(), sha256(bytes))
 }
 
-const SHA256_H0: [u32; 8] =
-    [0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a, 0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19];
+const SHA256_H0: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
 
 const SHA256_K: [u32; 64] = [
-    0x428a_2f98, 0x7137_4491, 0xb5c0_fbcf, 0xe9b5_dba5, 0x3956_c25b, 0x59f1_11f1, 0x923f_82a4, 0xab1c_5ed5,
-    0xd807_aa98, 0x1283_5b01, 0x2431_85be, 0x550c_7dc3, 0x72be_5d74, 0x80de_b1fe, 0x9bdc_06a7, 0xc19b_f174,
-    0xe49b_69c1, 0xefbe_4786, 0x0fc1_9dc6, 0x240c_a1cc, 0x2de9_2c6f, 0x4a74_84aa, 0x5cb0_a9dc, 0x76f9_88da,
-    0x983e_5152, 0xa831_c66d, 0xb003_27c8, 0xbf59_7fc7, 0xc6e0_0bf3, 0xd5a7_9147, 0x06ca_6351, 0x1429_2967,
-    0x27b7_0a85, 0x2e1b_2138, 0x4d2c_6dfc, 0x5338_0d13, 0x650a_7354, 0x766a_0abb, 0x81c2_c92e, 0x9272_2c85,
-    0xa2bf_e8a1, 0xa81a_664b, 0xc24b_8b70, 0xc76c_51a3, 0xd192_e819, 0xd699_0624, 0xf40e_3585, 0x106a_a070,
-    0x19a4_c116, 0x1e37_6c08, 0x2748_774c, 0x34b0_bcb5, 0x391c_0cb3, 0x4ed8_aa4a, 0x5b9c_ca4f, 0x682e_6ff3,
-    0x748f_82ee, 0x78a5_636f, 0x84c8_7814, 0x8cc7_0208, 0x90be_fffa, 0xa450_6ceb, 0xbef9_a3f7, 0xc671_78f2,
+    0x428a_2f98,
+    0x7137_4491,
+    0xb5c0_fbcf,
+    0xe9b5_dba5,
+    0x3956_c25b,
+    0x59f1_11f1,
+    0x923f_82a4,
+    0xab1c_5ed5,
+    0xd807_aa98,
+    0x1283_5b01,
+    0x2431_85be,
+    0x550c_7dc3,
+    0x72be_5d74,
+    0x80de_b1fe,
+    0x9bdc_06a7,
+    0xc19b_f174,
+    0xe49b_69c1,
+    0xefbe_4786,
+    0x0fc1_9dc6,
+    0x240c_a1cc,
+    0x2de9_2c6f,
+    0x4a74_84aa,
+    0x5cb0_a9dc,
+    0x76f9_88da,
+    0x983e_5152,
+    0xa831_c66d,
+    0xb003_27c8,
+    0xbf59_7fc7,
+    0xc6e0_0bf3,
+    0xd5a7_9147,
+    0x06ca_6351,
+    0x1429_2967,
+    0x27b7_0a85,
+    0x2e1b_2138,
+    0x4d2c_6dfc,
+    0x5338_0d13,
+    0x650a_7354,
+    0x766a_0abb,
+    0x81c2_c92e,
+    0x9272_2c85,
+    0xa2bf_e8a1,
+    0xa81a_664b,
+    0xc24b_8b70,
+    0xc76c_51a3,
+    0xd192_e819,
+    0xd699_0624,
+    0xf40e_3585,
+    0x106a_a070,
+    0x19a4_c116,
+    0x1e37_6c08,
+    0x2748_774c,
+    0x34b0_bcb5,
+    0x391c_0cb3,
+    0x4ed8_aa4a,
+    0x5b9c_ca4f,
+    0x682e_6ff3,
+    0x748f_82ee,
+    0x78a5_636f,
+    0x84c8_7814,
+    0x8cc7_0208,
+    0x90be_fffa,
+    0xa450_6ceb,
+    0xbef9_a3f7,
+    0xc671_78f2,
 ];
 
 const fn sha256_compress(mut h: [u32; 8], bytes: &[u8], off: usize) -> [u32; 8] {
@@ -183,7 +270,10 @@ const fn sha256_compress(mut h: [u32; 8], bytes: &[u8], off: usize) -> [u32; 8] 
     while i < 64 {
         let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
         let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-        w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        w[i] = w[i - 16]
+            .wrapping_add(s0)
+            .wrapping_add(w[i - 7])
+            .wrapping_add(s1);
         i += 1;
     }
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
@@ -191,7 +281,11 @@ const fn sha256_compress(mut h: [u32; 8], bytes: &[u8], off: usize) -> [u32; 8] 
     while r < 64 {
         let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
         let ch = (e & f) ^ ((!e) & g);
-        let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA256_K[r]).wrapping_add(w[r]);
+        let t1 = hh
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(SHA256_K[r])
+            .wrapping_add(w[r]);
         let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
         let maj = (a & b) ^ (a & c) ^ (b & c);
         let t2 = s0.wrapping_add(maj);
@@ -288,15 +382,30 @@ fn declares(text: &str) -> bool {
 /// and its holder, holds the path's start. `names` stay beside their
 /// boxes. A start or a radius that is not finite keeps every box (the
 /// strict reading).
-pub(super) fn in_start_column(path: &Toolpath, tool: &Tool, fixtures: &[FixtureBox], names: &[String]) -> (Vec<String>, Vec<FixtureBox>) {
+pub(super) fn in_start_column(
+    path: &Toolpath,
+    tool: &Tool,
+    fixtures: &[FixtureBox],
+    names: &[String],
+) -> (Vec<String>, Vec<FixtureBox>) {
     let widths = [tool.diameter, tool.shank_d, tool.holder_d];
-    let r = if widths.iter().all(|d| d.is_finite()) { widths.iter().fold(0.0_f64, |a, d| a.max(d * 0.5)) } else { f64::INFINITY };
+    let r = if widths.iter().all(|d| d.is_finite()) {
+        widths.iter().fold(0.0_f64, |a, d| a.max(d * 0.5))
+    } else {
+        f64::INFINITY
+    };
     let start = path.start().filter(|p| p.x.is_finite() && p.y.is_finite());
     let inside = |b: &FixtureBox| match start {
-        Some(p) if r.is_finite() => p.x >= b.min.x - r && p.x <= b.max.x + r && p.y >= b.min.y - r && p.y <= b.max.y + r,
+        Some(p) if r.is_finite() => {
+            p.x >= b.min.x - r && p.x <= b.max.x + r && p.y >= b.min.y - r && p.y <= b.max.y + r
+        }
         _ => true,
     };
-    let finite = |b: &FixtureBox| [b.min.x, b.max.x, b.min.y, b.max.y].iter().all(|v| v.is_finite());
+    let finite = |b: &FixtureBox| {
+        [b.min.x, b.max.x, b.min.y, b.max.y]
+            .iter()
+            .all(|v| v.is_finite())
+    };
     fixtures
         .iter()
         .enumerate()
@@ -307,7 +416,9 @@ pub(super) fn in_start_column(path: &Toolpath, tool: &Tool, fixtures: &[FixtureB
 
 #[cfg(test)]
 mod tests {
-    use super::{sha256, shipped, shipped_in, SHIPPED_AXIS_TOP_DIGESTS, SHIPPED_TRUNNION_INDEX_DIGESTS};
+    use super::{
+        SHIPPED_AXIS_TOP_DIGESTS, SHIPPED_TRUNNION_INDEX_DIGESTS, sha256, shipped, shipped_in,
+    };
     use std::collections::HashSet;
     use std::path::Path;
 
@@ -323,8 +434,14 @@ mod tests {
     #[test]
     fn sha256_matches_fips_180_4_vectors() {
         let cases = [
-            ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-            ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            (
+                "",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+            (
+                "abc",
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ),
             (
                 "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
                 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
@@ -335,7 +452,12 @@ mod tests {
             ),
         ];
         for (input, expected) in cases {
-            assert_eq!(hex(sha256(input.as_bytes())), expected, "input len {}", input.len());
+            assert_eq!(
+                hex(sha256(input.as_bytes())),
+                expected,
+                "input len {}",
+                input.len()
+            );
         }
     }
 
@@ -346,21 +468,41 @@ mod tests {
     fn every_shipped_trunnion_index_post_matches_its_compiled_digest() {
         let posts_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
         for (name, _, _) in SHIPPED_TRUNNION_INDEX_DIGESTS {
-            let file = crate::posting::BUILTINS.iter().find(|(b, _)| b == name).map(|(_, f)| f.0);
+            let file = crate::posting::BUILTINS
+                .iter()
+                .find(|(b, _)| b == name)
+                .map(|(_, f)| f.0);
             let file = file.unwrap_or_else(|| panic!("{name} is not in BUILTINS"));
-            let disk = std::fs::read_to_string(posts_dir.join(file)).unwrap_or_else(|e| panic!("read {file}: {e}"));
-            assert!(shipped_in(&disk, SHIPPED_TRUNNION_INDEX_DIGESTS), "{name}: the shipped text matches its digest");
-            assert!(crate::post::dialect::turns_rotaries_first(&disk).unwrap_or(false), "{name} declares rotariesBeforeTraverse");
-            assert!(!shipped_in(&format!("{disk}\n"), SHIPPED_TRUNNION_INDEX_DIGESTS), "{name}: an edited copy does not match");
+            let disk = std::fs::read_to_string(posts_dir.join(file))
+                .unwrap_or_else(|e| panic!("read {file}: {e}"));
+            assert!(
+                shipped_in(&disk, SHIPPED_TRUNNION_INDEX_DIGESTS),
+                "{name}: the shipped text matches its digest"
+            );
+            assert!(
+                crate::post::dialect::turns_rotaries_first(&disk).unwrap_or(false),
+                "{name} declares rotariesBeforeTraverse"
+            );
+            assert!(
+                !shipped_in(&format!("{disk}\n"), SHIPPED_TRUNNION_INDEX_DIGESTS),
+                "{name}: an edited copy does not match"
+            );
         }
     }
 
     #[test]
     fn every_shipped_axis_top_post_matches_its_compiled_digest() {
         let posts_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
-        let names: Vec<&str> = SHIPPED_AXIS_TOP_DIGESTS.iter().map(|(n, _, _)| *n).collect();
+        let names: Vec<&str> = SHIPPED_AXIS_TOP_DIGESTS
+            .iter()
+            .map(|(n, _, _)| *n)
+            .collect();
         let unique: HashSet<&str> = names.iter().copied().collect();
-        assert_eq!(unique.len(), names.len(), "duplicate entries in SHIPPED_AXIS_TOP_DIGESTS");
+        assert_eq!(
+            unique.len(),
+            names.len(),
+            "duplicate entries in SHIPPED_AXIS_TOP_DIGESTS"
+        );
 
         for (name, file) in crate::posting::BUILTINS {
             let disk = std::fs::read_to_string(posts_dir.join(file.0))
@@ -374,14 +516,23 @@ mod tests {
                 file.0
             );
             if listed {
-                assert!(shipped(&disk), "{name}: exact shipped text must match compiled-in digest");
+                assert!(
+                    shipped(&disk),
+                    "{name}: exact shipped text must match compiled-in digest"
+                );
                 let longer = format!("{disk}\n");
-                assert!(!shipped(&longer), "{name}: length-changed copy must not match");
+                assert!(
+                    !shipped(&longer),
+                    "{name}: length-changed copy must not match"
+                );
                 let mut same_len = disk.into_bytes();
                 let last = same_len.len().saturating_sub(1);
                 same_len[last] = if same_len[last] == b' ' { b'\n' } else { b' ' };
                 let same_len = String::from_utf8(same_len).expect("valid ASCII tail flip");
-                assert!(!shipped(&same_len), "{name}: same-length single-byte edit must not match");
+                assert!(
+                    !shipped(&same_len),
+                    "{name}: same-length single-byte edit must not match"
+                );
             }
         }
         for name in unique {

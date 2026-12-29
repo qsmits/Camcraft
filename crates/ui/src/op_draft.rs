@@ -18,28 +18,30 @@ use camcraft_app::{model, open_feeds::OpenFeeds, schema::Operation};
 
 use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 
+#[path = "op_draft_delete.rs"]
+mod delete;
+#[path = "op_draft_esc.rs"]
+mod esc;
 #[path = "op_draft_merge.rs"]
 mod merge;
 #[path = "op_draft_pose.rs"]
 mod pose;
-#[path = "op_draft_esc.rs"]
-mod esc;
-#[path = "op_draft_delete.rs"]
-mod delete;
-#[path = "op_draft_ways.rs"]
-mod ways;
 #[path = "op_draft_runs.rs"]
 mod runs;
-pub(crate) use runs::Mode;
-pub(crate) use esc::NextEsc;
+#[path = "op_draft_ways.rs"]
+mod ways;
 use esc::Discarded;
-#[path = "op_draft_names.rs"]
-mod names;
-#[path = "op_draft_open.rs"] mod open;
+pub(crate) use esc::NextEsc;
+pub(crate) use runs::Mode;
 #[path = "op_draft_hold.rs"]
 mod hold;
+#[path = "op_draft_names.rs"]
+mod names;
+#[path = "op_draft_open.rs"]
+mod open;
 pub(crate) use hold::{leaves_the_caret, needs_the_page};
-pub(crate) use names::Mark; pub use open::Shown;
+pub(crate) use names::Mark;
+pub use open::Shown;
 
 /// Fields edited on the operation page.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +68,9 @@ impl Fields {
             params: op.params.clone(),
             area: op.area.clone(),
             coolant: op.coolant,
-            spindle_rpm: op.spindle_rpm, lost: Lost::default(), open,
+            spindle_rpm: op.spindle_rpm,
+            lost: Lost::default(),
+            open,
         }
     }
 
@@ -76,9 +80,12 @@ impl Fields {
         Fields {
             tool: ui.tool.clone(),
             src: ui.src(),
-            params, open, area: ui.area.clone(),
+            params,
+            open,
+            area: ui.area.clone(),
             coolant: ui.coolant,
-            spindle_rpm: ui.spindle_rpm, lost: ui.lost,
+            spindle_rpm: ui.spindle_rpm,
+            lost: ui.lost,
         }
     }
 
@@ -89,13 +96,15 @@ impl Fields {
         PageEdit {
             src: (self.src != from.src).then(|| self.src.clone()),
             // A new tool seeds its own feeds: the numbers of the page go with it.
-            params: numbers.then(|| self.params.clone()), open: numbers.then_some(self.open),
+            params: numbers.then(|| self.params.clone()),
+            open: numbers.then_some(self.open),
             area: (self.area != from.area).then(|| self.area.clone()),
             coolant: (self.coolant != from.coolant).then_some(self.coolant),
             spindle_rpm: (self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
             // The same thing given again is the answer to a lost one.
             lost: self.lost.without(Lost::again(&from.params, &self.params)),
-            tool, made_on: None,
+            tool,
+            made_on: None,
         }
     }
 }
@@ -120,7 +129,8 @@ pub(crate) struct PageState {
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     pub dropped_places: Option<String>, // pending places that did not follow the part, until then too
-    #[cfg(test)] pub late: usize, // doors that moved the part outside the commands
+    #[cfg(test)]
+    pub late: usize,    // doors that moved the part outside the commands
     /// The operation and the field that the document refused, until its page
     /// marks it.
     pub mark: Option<(String, Mark)>,
@@ -154,36 +164,68 @@ pub(crate) struct PageState {
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {
-    model::find_by_name(&state.world, name).filter(|_| !name.is_empty()).and_then(|e| model::operation_of(&state.world, &e))
+    model::find_by_name(&state.world, name)
+        .filter(|_| !name.is_empty())
+        .and_then(|e| model::operation_of(&state.world, &e))
 }
 
 /// "2 edits", "1 edit".
 fn count(n: usize) -> String {
-    if n == 1 { "1 edit".to_owned() } else { format!("{n} edits") }
+    if n == 1 {
+        "1 edit".to_owned()
+    } else {
+        format!("{n} edits")
+    }
 }
 
 impl State {
     fn history_stamp(&self) -> (u64, Option<u64>, usize) {
-        (self.history.identity(), self.history.top_id(), self.history.done_len())
+        (
+            self.history.identity(),
+            self.history.top_id(),
+            self.history.done_len(),
+        )
     }
 
     /// The label of the operation `name`, as the Browser shows it.
     pub(crate) fn op_label(&self, name: &str) -> String {
-        model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
+        model::find_by_name(&self.world, name).map_or_else(
+            || name.to_owned(),
+            |e| model::operation_label(&self.world, name, &e),
+        )
     }
 
     /// Another tool on the open page, on its stored numbers: the tool's own feeds, and
     /// no speed for a tool that does not spin (`EditOperationLinks` seeds the same).
     fn seed_tool_in_draft(&mut self, tool: &str) {
         let old = std::mem::replace(&mut self.op_ui.tool, tool.to_owned());
-        let Some(t) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) else { return };
+        let Some(t) =
+            model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e))
+        else {
+            return;
+        };
         if !camcraft_app::posting::spins_spindle(t.kind) {
             self.op_ui.spindle_rpm = None;
         }
         let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
         let material = camcraft_app::stock_material::in_force(&self.world, setup.as_deref());
         let document = camcraft_app::cutting::material_of(&self.world);
-        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document).or_else(|| camcraft_app::turn_feed::on_tool_change(&self.world, setup.as_deref(), &self.op_ui.params, self.op_ui.spindle_rpm, &old, &t)) {
+        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(
+            &self.op_ui.params,
+            &t,
+            material,
+            document,
+        )
+        .or_else(|| {
+            camcraft_app::turn_feed::on_tool_change(
+                &self.world,
+                setup.as_deref(),
+                &self.op_ui.params,
+                self.op_ui.spindle_rpm,
+                &old,
+                &t,
+            )
+        }) {
             self.op_ui.params = params;
         }
     }
@@ -192,17 +234,31 @@ impl State {
     /// that the user did not touch takes the new value. A draft without edits
     /// is the operation as it stands.
     pub(crate) fn mirror_operation(&mut self, name: &str, op: &Operation) {
-        let now = self.stored_fields(name).unwrap_or_else(|| Fields::of(op, OpenFeeds::default()));
+        let now = self
+            .stored_fields(name)
+            .unwrap_or_else(|| Fields::of(op, OpenFeeds::default()));
         let same = self.op_ui.name == name;
         if same {
             self.follow_open_page(op);
         }
-        let armed = if same { self.op_ui.picks } else { Default::default() };
+        let armed = if same {
+            self.op_ui.picks
+        } else {
+            Default::default()
+        };
         let role = self.op_ui.start_exit_pick.filter(|_| same);
-        let kept = self.op_ui.base.as_deref().filter(|_| same).and_then(|base| merge::onto(base, &Fields::of_draft(&self.op_ui), &now));
+        let kept = self
+            .op_ui
+            .base
+            .as_deref()
+            .filter(|_| same)
+            .and_then(|base| merge::onto(base, &Fields::of_draft(&self.op_ui), &now));
         let edited = kept.is_some();
         if same && !edited && self.op_ui.base.is_some() && self.has_page_edits_over(&now) {
-            *self.status = format!("the edits of {} are dropped: its kind changed", self.op_label(name));
+            *self.status = format!(
+                "the edits of {} are dropped: its kind changed",
+                self.op_label(name)
+            );
         }
         let old = std::mem::replace(&mut self.op_ui, OpUi::from_op(name, op));
         self.op_ui.picks = armed;
@@ -222,7 +278,9 @@ impl State {
     /// What the page of the open draft changes: the paths of the changed
     /// fields, one for each control. Empty without edits.
     pub(crate) fn page_edits(&self) -> Vec<Mark> {
-        let (Some(base), true) = (self.op_ui.base.as_deref(), self.has_page_edits()) else { return Vec::new() };
+        let (Some(base), true) = (self.op_ui.base.as_deref(), self.has_page_edits()) else {
+            return Vec::new();
+        };
         names::changed(base, &Fields::of_draft(&self.op_ui))
     }
 
@@ -230,9 +288,14 @@ impl State {
     pub(crate) fn has_page_edits(&self) -> bool {
         let ui = &self.op_ui;
         // A draft that was never read from its operation holds no edit.
-        let Some(base) = ui.base.as_deref() else { return false };
+        let Some(base) = ui.base.as_deref() else {
+            return false;
+        };
         // The page cannot edit an absent operation, another one of its name, or another kind.
-        let kind = self.entity_of_draft(ui).and_then(|e| model::operation_of(&self.world, &e)).map(|op| op.params.kind());
+        let kind = self
+            .entity_of_draft(ui)
+            .and_then(|e| model::operation_of(&self.world, &e))
+            .map(|op| op.params.kind());
         kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
     }
 
@@ -246,7 +309,8 @@ impl State {
     /// The draft has edits, and they are for another kind of operation.
     fn has_page_edits_over(&self, now: &Fields) -> bool {
         let mine = Fields::of_draft(&self.op_ui);
-        mine.params.kind() != now.params.kind() && self.op_ui.base.as_deref().is_some_and(|base| *base != mine)
+        mine.params.kind() != now.params.kind()
+            && self.op_ui.base.as_deref().is_some_and(|base| *base != mine)
     }
 
     /// The edits of `draft` over the document as it is now, and how many
@@ -256,10 +320,19 @@ impl State {
         self.follow_draft(draft, &model::operation_of(&self.world, &entity)?);
         let (now, mine) = (self.fields_of(&entity)?, Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
-        let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
+        let target = if *base == now {
+            mine
+        } else {
+            merge::onto(base, &mine, &now)?
+        };
         let edit = target.edit_of(&now);
         let made_on = draft.places.as_ref().map(|p| p.src().clone());
-        (!edit.is_empty()).then(|| (PageEdit { made_on, ..edit }, names::changed(&now, &target).len().max(1)))
+        (!edit.is_empty()).then(|| {
+            (
+                PageEdit { made_on, ..edit },
+                names::changed(&now, &target).len().max(1),
+            )
+        })
     }
 
     /// Queue the edits of the open page before a run that was asked for from a
@@ -267,10 +340,17 @@ impl State {
     /// start, and the page says why.
     pub(crate) fn apply_open_page(&mut self, what: &str) -> bool {
         let mut draft = self.op_ui.clone();
-        let Some((edit, n)) = self.edit_of_draft(&mut draft) else { return true };
+        let Some((edit, n)) = self.edit_of_draft(&mut draft) else {
+            return true;
+        };
         match EditOperationPage::new(&self.world, &draft.name, &edit) {
             Ok(_) => {
-                self.pending.push_back(CommandKind::EditOperationPage { name: draft.name.clone(), edit: Box::new(edit), count: n, draft: Box::new(draft) });
+                self.pending.push_back(CommandKind::EditOperationPage {
+                    name: draft.name.clone(),
+                    edit: Box::new(edit),
+                    count: n,
+                    draft: Box::new(draft),
+                });
                 true
             }
             Err(why) => {
@@ -287,7 +367,9 @@ impl State {
     }
 
     fn land_draft(&mut self, what: &str, mut draft: OpUi) -> bool {
-        let Some((edit, n)) = self.edit_of_draft(&mut draft) else { return true };
+        let Some((edit, n)) = self.edit_of_draft(&mut draft) else {
+            return true;
+        };
         match EditOperationPage::new(&self.world, &draft.name, &edit) {
             Ok(command) => {
                 self.land_page_edit(&draft.name, command, &edit, n);
@@ -301,7 +383,13 @@ impl State {
     }
 
     /// Land a checked page edit as one undo step.
-    fn land_page_edit(&mut self, name: &str, command: EditOperationPage, edit: &PageEdit, n: usize) {
+    fn land_page_edit(
+        &mut self,
+        name: &str,
+        command: EditOperationPage,
+        edit: &PageEdit,
+        n: usize,
+    ) {
         let before = self.stored_fields(name);
         if let Some(note) = command.asks() {
             self.op_page.dropped_places = Some(format!("{}: {note}", self.op_label(name)));
@@ -311,10 +399,17 @@ impl State {
         // also when an undo takes it back later. The page shows what the
         // document wrote, also where its door rewrote the edit (#2599, #3843).
         if self.op_ui.name == name
-            && let Some(now) = self.stored_fields(name) {
+            && let Some(now) = self.stored_fields(name)
+        {
             if let Some(before) = before {
                 let mine = Fields::of_draft(&self.op_ui);
-                self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
+                self.op_ui.take_fields(merge::landed(
+                    self.op_ui.base.as_deref(),
+                    &before,
+                    edit,
+                    &mine,
+                    &now,
+                ));
             }
             self.op_ui.base = Some(Box::new(now));
             self.show_running_feeds();
@@ -328,7 +423,9 @@ impl State {
     /// marked, and one line says why.
     fn refuse_page(&mut self, what: &str, draft: OpUi, edit: &PageEdit, why: &CommandError) {
         let name = draft.name.clone();
-        self.op_page.mark = self.culprit(&draft, edit, why).map(|mark| (name.clone(), mark));
+        self.op_page.mark = self
+            .culprit(&draft, edit, why)
+            .map(|mark| (name.clone(), mark));
         if self.op_ui.name != name || self.pane_target() != UiTarget::Operation(name.clone()) {
             self.op_ui = draft;
             self.land_on(UiTarget::Operation(name.clone()));
@@ -338,8 +435,15 @@ impl State {
         }
         let label = self.op_label(&name);
         let reason = self.refusal_words(&name, why);
-        let what = if what.is_empty() { String::new() } else { format!("{what}: ") };
-        self.refuse(ErrorScope::Operation, format!("{what}the edits of {label} are not applied - {reason}"));
+        let what = if what.is_empty() {
+            String::new()
+        } else {
+            format!("{what}: ")
+        };
+        self.refuse(
+            ErrorScope::Operation,
+            format!("{what}the edits of {label} are not applied - {reason}"),
+        );
     }
 
     /// The control that the document refuses: the one that the refusal names,
@@ -347,14 +451,20 @@ impl State {
     fn culprit(&self, draft: &OpUi, edit: &PageEdit, why: &CommandError) -> Option<Mark> {
         let (now, mine) = (self.stored_fields(&draft.name)?, Fields::of_draft(draft));
         let changed = names::changed(&now, &mine);
-        if let Some(mark) = why.field().and_then(|label| changed.iter().find(|m| m.label == Some(label))) {
+        if let Some(mark) = why
+            .field()
+            .and_then(|label| changed.iter().find(|m| m.label == Some(label)))
+        {
             return Some(mark.clone());
         }
         if changed.len() > 1 {
             for mark in &changed {
-                let Some(without) = merge::without(&now, &mine, &mark.paths) else { continue };
+                let Some(without) = merge::without(&now, &mine, &mark.paths) else {
+                    continue;
+                };
                 let rest = without.edit_of(&now);
-                if rest != *edit && EditOperationPage::new(&self.world, &draft.name, &rest).is_ok() {
+                if rest != *edit && EditOperationPage::new(&self.world, &draft.name, &rest).is_ok()
+                {
                     return Some(mark.clone());
                 }
             }
@@ -368,12 +478,19 @@ impl State {
     /// left in it to apply.
     pub(crate) fn park_left_page(&mut self) {
         let name = &self.op_ui.name;
-        if name.is_empty() || self.pane_target() == UiTarget::Operation(name.clone()) || !self.has_page_edits() {
+        if name.is_empty()
+            || self.pane_target() == UiTarget::Operation(name.clone())
+            || !self.has_page_edits()
+        {
             return;
         }
         // The edits are queued already (Apply, then a click away): they land
         // once, as the queued command.
-        if self.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } if n == name)) {
+        if self
+            .pending
+            .iter()
+            .any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } if n == name))
+        {
             return;
         }
         self.op_page.left.push(self.op_ui.clone());

@@ -14,9 +14,18 @@ fn box_step() -> std::path::PathBuf {
 #[test]
 fn a_flipped_face_is_named_on_the_status_line() {
     let text = std::fs::read_to_string(box_step()).expect("fixture");
-    let (face, bound) = ("#32 = FACE_SURFACE('', (#33), #90, .T.);", "#33 = FACE_BOUND('', #34, .T.);");
-    assert_eq!((text.matches(face).count(), text.matches(bound).count()), (1, 1), "fixture layout changed");
-    let bad = text.replace(face, "#32 = FACE_SURFACE('', (#33), #90, .F.);").replace(bound, "#33 = FACE_BOUND('', #34, .F.);");
+    let (face, bound) = (
+        "#32 = FACE_SURFACE('', (#33), #90, .T.);",
+        "#33 = FACE_BOUND('', #34, .T.);",
+    );
+    assert_eq!(
+        (text.matches(face).count(), text.matches(bound).count()),
+        (1, 1),
+        "fixture layout changed"
+    );
+    let bad = text
+        .replace(face, "#32 = FACE_SURFACE('', (#33), #90, .F.);")
+        .replace(bound, "#33 = FACE_BOUND('', #34, .F.);");
     let dir = std::env::temp_dir().join(format!("camcraft-ui-import-notes-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let (bad_path, good_path) = (dir.join("reversed.step"), dir.join("plain.step"));
@@ -28,10 +37,19 @@ fn a_flipped_face_is_named_on_the_status_line() {
     st.pending.push_back(CommandKind::ImportFile(bad_path));
     st.settle();
     assert!(st.status.starts_with("imported reversed"), "{}", st.status);
-    assert!(st.status.contains("1 face(s) wound against their neighbours were flipped: face #32 ("), "{}", st.status);
+    assert!(
+        st.status
+            .contains("1 face(s) wound against their neighbours were flipped: face #32 ("),
+        "{}",
+        st.status
+    );
     st.pending.push_back(CommandKind::ImportFile(good_path));
     st.settle();
     assert!(st.status.starts_with("imported plain"), "{}", st.status);
-    assert!(!st.status.contains("flipped"), "nothing changed, nothing said: {}", st.status);
+    assert!(
+        !st.status.contains("flipped"),
+        "nothing changed, nothing said: {}",
+        st.status
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

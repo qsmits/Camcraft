@@ -49,7 +49,8 @@ pub(super) fn keep_cut(
         tally.add(t);
     }
     let (entry, lead, lead_off) = seam_leads(&walk, &poly, p, legal, notes);
-    let (entry, lead, lead_off) = extend_leads(entry, lead, lead_off, &walk, &poly, p, legal, notes);
+    let (entry, lead, lead_off) =
+        extend_leads(entry, lead, lead_off, &walk, &poly, p, legal, notes);
     Some((poly, walk, entry, lead, lead_off))
 }
 
@@ -71,10 +72,18 @@ pub(super) fn ride_leads(c: KeepCut, k: usize, n: usize) -> KeepCut {
 
 /// The cuts of the keeps of a tabbed level, in keep order, as its ride
 /// leaves them ([`ride_leads`]); a keep too short to walk is left out.
-pub(super) fn tab_cuts(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal) -> Vec<((f64, f64), Cut)> {
+pub(super) fn tab_cuts(
+    ring: &Ring,
+    keeps: &[(f64, f64)],
+    p: &ContourParams,
+    legal: &Legal,
+) -> Vec<((f64, f64), Cut)> {
     let (mut scratch, mut tally) = (Vec::new(), FilletTally::default());
     let n = keeps.len();
-    let cut = |(k, &ke): (usize, &(f64, f64))| keep_cut(ring, ke, p, legal, &mut scratch, &mut tally).map(|c| (ke, Cut::of(&ride_leads(c, k, n))));
+    let cut = |(k, &ke): (usize, &(f64, f64))| {
+        keep_cut(ring, ke, p, legal, &mut scratch, &mut tally)
+            .map(|c| (ke, Cut::of(&ride_leads(c, k, n))))
+    };
     keeps.iter().enumerate().filter_map(cut).collect()
 }
 
@@ -125,10 +134,16 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
     if !p.picks.tabs.is_empty() {
         // #7882: stated positions are fitted for the whole band at once
         // (`contour_tab_at`); a ring fitted alone stands whole under the tab top.
-        return held(p, "the stated tab positions are fitted with every ring of the band".into());
+        return held(
+            p,
+            "the stated tab positions are fitted with every ring of the band".into(),
+        );
     }
     if n == 0 || !(l > 0.0 && l.is_finite()) {
-        return TabFit { keeps: vec![(0.0, l.max(0.0))], notes: Vec::new() };
+        return TabFit {
+            keeps: vec![(0.0, l.max(0.0))],
+            notes: Vec::new(),
+        };
     }
     if !(need > 0.0 && need.is_finite()) {
         return held(p, "the tab width is not a length".into());
@@ -157,7 +172,13 @@ pub(super) type Window = (f64, f64, f64, f64);
 
 /// The growth rounds of [`fit_tabs`] from the windows `tabs` (#7882: the
 /// stated positions start here too, `contour_tab_at`).
-pub(super) fn grow(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked: bool, legal: &Legal) -> TabFit {
+pub(super) fn grow(
+    ring: &Ring,
+    mut tabs: Vec<Window>,
+    p: &ContourParams,
+    picked: bool,
+    legal: &Legal,
+) -> TabFit {
     let l = ring.len;
     let need = tab_window(p.tab_width, p.tool_diameter);
     let mut worst = None;
@@ -196,7 +217,13 @@ pub(super) fn grow(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked
 /// Each gap between consecutive keeps whose bridge is under `need`:
 /// `(end of the keep before, start of the keep after, deficit)`. `None`
 /// when no keep cuts anything (the windows fill the ring).
-fn short_gaps(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal, need: f64) -> Option<Vec<(f64, f64, f64)>> {
+fn short_gaps(
+    ring: &Ring,
+    keeps: &[(f64, f64)],
+    p: &ContourParams,
+    legal: &Legal,
+    need: f64,
+) -> Option<Vec<(f64, f64, f64)>> {
     let l = ring.len;
     let mut cuts = tab_cuts(ring, keeps, p, legal);
     if cuts.is_empty() {
@@ -235,7 +262,12 @@ impl Cut {
         let walk = flatten(start, walk);
         let end = walk.last().copied().unwrap_or(start);
         let len = walk.windows(2).map(|w| dist(w[0], w[1])).sum();
-        Cut { lead_in: flatten(*entry, lead), walk, lead_out: flatten(end, lead_off), len }
+        Cut {
+            lead_in: flatten(*entry, lead),
+            walk,
+            lead_out: flatten(end, lead_off),
+            len,
+        }
     }
 
     /// The lead-in and the first `reach` of the walk.
@@ -261,8 +293,15 @@ fn prefix(pts: &[Point2], reach: f64) -> Vec<Point2> {
     for w in pts.windows(2) {
         let d = dist(w[0], w[1]);
         if run + d >= reach {
-            let t = if d > 0.0 { ((reach - run) / d).clamp(0.0, 1.0) } else { 0.0 };
-            out.push(Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t));
+            let t = if d > 0.0 {
+                ((reach - run) / d).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            out.push(Point2::new(
+                w[0].x + (w[1].x - w[0].x) * t,
+                w[0].y + (w[1].y - w[0].y) * t,
+            ));
             return out;
         }
         run += d;
@@ -297,16 +336,24 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
 pub(super) fn pt_seg(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ll > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     dist(p, Point2::new(a.x + t * dx, a.y + t * dy))
 }
 
 pub(super) fn seg_seg(p0: Point2, p1: Point2, q0: Point2, q1: Point2) -> f64 {
-    let crossing = orient(p0, p1, q0) * orient(p0, p1, q1) < 0.0 && orient(q0, q1, p0) * orient(q0, q1, p1) < 0.0;
+    let crossing = orient(p0, p1, q0) * orient(p0, p1, q1) < 0.0
+        && orient(q0, q1, p0) * orient(q0, q1, p1) < 0.0;
     if crossing {
         return 0.0;
     }
-    pt_seg(p0, q0, q1).min(pt_seg(p1, q0, q1)).min(pt_seg(q0, p0, p1)).min(pt_seg(q1, p0, p1))
+    pt_seg(p0, q0, q1)
+        .min(pt_seg(p1, q0, q1))
+        .min(pt_seg(q0, p0, p1))
+        .min(pt_seg(q1, p0, p1))
 }
 
 /// The end of the note of a loop whose tabbed levels keep nothing: the loop stands whole under the tab top, so the
@@ -316,7 +363,10 @@ pub const TABS_HELD_NOTE: &str = "the tabbed levels cut nothing on this loop";
 pub(super) fn held(p: &ContourParams, why: String) -> TabFit {
     TabFit {
         keeps: Vec::new(),
-        notes: vec![format!("tabs: {} tabs of {:.3} mm - {why}; {TABS_HELD_NOTE}", p.tab_count, p.tab_width)],
+        notes: vec![format!(
+            "tabs: {} tabs of {:.3} mm - {why}; {TABS_HELD_NOTE}",
+            p.tab_count, p.tab_width
+        )],
     }
 }
 
@@ -333,7 +383,12 @@ pub(super) fn at_seat(ring: &Ring, keep: (f64, f64)) -> bool {
 /// first cut of each tabbed level stays at the pick. A window that grows
 /// over the whole first cut takes the pick into a tab: the level then
 /// starts after that tab, and this note says so.
-fn moved_start(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, picked: bool) -> Option<String> {
+fn moved_start(
+    ring: &Ring,
+    keeps: &[(f64, f64)],
+    p: &ContourParams,
+    picked: bool,
+) -> Option<String> {
     let &first = keeps.first()?;
     if !picked || at_seat(ring, first) {
         return None;
@@ -349,10 +404,20 @@ fn moved_start(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, picked: boo
 /// The windows (tab width, tool diameter, and the room the leads take)
 /// fill the whole loop.
 fn fill(p: &ContourParams) -> TabFit {
-    held(p, "with the tool diameter and the leads they fill the whole loop".into())
+    held(
+        p,
+        "with the tool diameter and the leads they fill the whole loop".into(),
+    )
 }
 
 fn no_fit(p: &ContourParams, at: Option<Point2>) -> TabFit {
-    let at = at.map(|q| format!(" near ({:.3}, {:.3})", q.x, q.y)).unwrap_or_default();
-    held(p, format!("no bridge of the tab width fits{at} (the path turns back on itself there, or the leads reach across the tab)"))
+    let at = at
+        .map(|q| format!(" near ({:.3}, {:.3})", q.x, q.y))
+        .unwrap_or_default();
+    held(
+        p,
+        format!(
+            "no bridge of the tab width fits{at} (the path turns back on itself there, or the leads reach across the tab)"
+        ),
+    )
 }

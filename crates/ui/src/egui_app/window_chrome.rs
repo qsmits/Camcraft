@@ -9,7 +9,9 @@
 //! Provenance: our own; the caption-button hover convention (neutral fill,
 //! red close) is the common desktop one. No vendor material consulted.
 
-use egui::{Align, Id, Layout, Rect, Response, RichText, Sense, Stroke, Ui, WidgetInfo, Role, vec2};
+use egui::{
+    Align, Id, Layout, Rect, Response, RichText, Role, Sense, Stroke, Ui, WidgetInfo, vec2,
+};
 
 use super::theme;
 
@@ -17,11 +19,18 @@ use super::theme;
 /// built-in title bar's own collapse state).
 #[must_use]
 pub fn collapsed(ui: &Ui, id: Id) -> bool {
-    ui.ctx().data(|d| d.get_temp::<bool>(id.with("collapsed"))).unwrap_or(false)
+    ui.ctx()
+        .data(|d| d.get_temp::<bool>(id.with("collapsed")))
+        .unwrap_or(false)
 }
 
 /// One caption button: the hover fill first, then the glyph on top.
-fn caption(ui: &mut Ui, close: bool, label: &str, glyph: impl FnOnce(&Ui, Rect, Stroke)) -> Response {
+fn caption(
+    ui: &mut Ui,
+    close: bool,
+    label: &str,
+    glyph: impl FnOnce(&Ui, Rect, Stroke),
+) -> Response {
     let h = ui.spacing().interact_size.y;
     let (rect, resp) = ui.allocate_exact_size(vec2(h * 1.3, h), Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
@@ -36,7 +45,11 @@ fn caption(ui: &mut Ui, close: bool, label: &str, glyph: impl FnOnce(&Ui, Rect, 
         }
     }
     let side = h * 0.42;
-    glyph(ui, Rect::from_center_size(rect.center(), vec2(side, side)), Stroke::new(1.3, ink));
+    glyph(
+        ui,
+        Rect::from_center_size(rect.center(), vec2(side, side)),
+        Stroke::new(1.3, ink),
+    );
     resp
 }
 
@@ -46,23 +59,36 @@ pub fn title_row(ui: &mut Ui, id: Id, title: &str, open: &mut bool) -> bool {
     let mut folded = collapsed(ui, id);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let arrow = caption(ui, false, if folded { "Expand window" } else { "Collapse window" }, |ui, r, s| {
-            let pts = if folded {
-                vec![r.left_top(), r.right_center(), r.left_bottom()]
+        let arrow = caption(
+            ui,
+            false,
+            if folded {
+                "Expand window"
             } else {
-                vec![r.left_top(), r.right_top(), r.center_bottom()]
-            };
-            ui.painter().add(egui::Shape::convex_polygon(pts, s.color, Stroke::NONE));
-        });
+                "Collapse window"
+            },
+            |ui, r, s| {
+                let pts = if folded {
+                    vec![r.left_top(), r.right_center(), r.left_bottom()]
+                } else {
+                    vec![r.left_top(), r.right_top(), r.center_bottom()]
+                };
+                ui.painter()
+                    .add(egui::Shape::convex_polygon(pts, s.color, Stroke::NONE));
+            },
+        );
         if arrow.clicked() {
             folded = !folded;
-            ui.ctx().data_mut(|d| d.insert_temp(id.with("collapsed"), folded));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(id.with("collapsed"), folded));
         }
         ui.label(RichText::new(title).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let close = caption(ui, true, "Close window", |ui, r, s| {
-                ui.painter().line_segment([r.left_top(), r.right_bottom()], s);
-                ui.painter().line_segment([r.right_top(), r.left_bottom()], s);
+                ui.painter()
+                    .line_segment([r.left_top(), r.right_bottom()], s);
+                ui.painter()
+                    .line_segment([r.right_top(), r.left_bottom()], s);
             });
             if close.clicked() {
                 *open = false;
@@ -109,9 +135,14 @@ pub fn kit_resizable<'a>(
     let margin = t.space_24;
     let most = (screen.size() - vec2(2.0 * margin, 2.0 * margin)).max(min);
     let top = screen.top() + margin;
-    let bottom = clear.filter(|c| c.is_positive()).map_or(screen.bottom(), |c| c.top().min(screen.bottom())) - margin;
+    let bottom = clear
+        .filter(|c| c.is_positive())
+        .map_or(screen.bottom(), |c| c.top().min(screen.bottom()))
+        - margin;
     let size = vec2(default.x.min(most.x), default.y.min(bottom - top)).max(min);
-    let frame = Container::new(ctx, Surface::Window).frame(ctx, t.dialog_body, Side::Right).inner_margin(0.0);
+    let frame = Container::new(ctx, Surface::Window)
+        .frame(ctx, t.dialog_body, Side::Right)
+        .inner_margin(0.0);
     let window = Container::new(ctx, Surface::Window)
         .window(title)
         .id(id)
@@ -126,8 +157,14 @@ pub fn kit_resizable<'a>(
         .fade_in(false)
         .fade_out(false)
         .pivot(egui::Align2::LEFT_TOP)
-        .default_pos(egui::pos2((screen.center().x - size.x / 2.0).max(screen.left()), top));
-    (solidcraft_ui_kit::container::FeatureWindow::new(window, id, frame), frame)
+        .default_pos(egui::pos2(
+            (screen.center().x - size.x / 2.0).max(screen.left()),
+            top,
+        ));
+    (
+        solidcraft_ui_kit::container::FeatureWindow::new(window, id, frame),
+        frame,
+    )
 }
 
 /// The one way to start a modal prompt (#4815): `egui::Modal` with the

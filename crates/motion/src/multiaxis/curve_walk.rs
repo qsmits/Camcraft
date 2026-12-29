@@ -72,14 +72,22 @@ pub(super) type RestFn<'a> = dyn FnMut(Point3, usize) -> Result<(Point3, f64), G
 
 fn rest(law: &mut RestFn, q: Point3, at: usize) -> Result<Rest, GenError> {
     let (dir, h) = law(q, at)?;
-    Ok(Rest { centre: add(q, scale(dir, h)), dir })
+    Ok(Rest {
+        centre: add(q, scale(dir, h)),
+        dir,
+    })
 }
 
 /// The dense centre walk of one chain: `pts` its distinct points (a
 /// ring closes on its own first point, which is NOT repeated here),
 /// `r` the ball radius. Returns the stations in walk order; a ring's
 /// list ends where it began.
-pub(super) fn walk(pts: &[Point3], ring: bool, r: f64, law: &mut RestFn) -> Result<Vec<Rest>, GenError> {
+pub(super) fn walk(
+    pts: &[Point3],
+    ring: bool,
+    r: f64,
+    law: &mut RestFn,
+) -> Result<Vec<Rest>, GenError> {
     let k = pts.len();
     if k < 2 {
         return Ok(Vec::new());
@@ -106,8 +114,16 @@ pub(super) fn walk(pts: &[Point3], ring: bool, r: f64, law: &mut RestFn) -> Resu
         // far enough that the fan reads the edge, not the corner.
         let ta = if vert[ia].1 { 1e-3 } else { 0.0 };
         let tb = if vert[ib].1 { 1.0 - 1e-3 } else { 1.0 };
-        let a = if vert[ia].1 { rest(law, lerp(qa, qb, ta), ia)? } else { vert[ia].0 };
-        let b = if vert[ib].1 { rest(law, lerp(qa, qb, tb), ib)? } else { vert[ib].0 };
+        let a = if vert[ia].1 {
+            rest(law, lerp(qa, qb, ta), ia)?
+        } else {
+            vert[ia].0
+        };
+        let b = if vert[ib].1 {
+            rest(law, lerp(qa, qb, tb), ib)?
+        } else {
+            vert[ib].0
+        };
         // The join into this segment at its start vertex: a convex
         // vertex rolls from the last segment's end rest to this one's
         // start rest; a concave one already ended the last segment
@@ -195,6 +211,9 @@ fn roll(out: &mut Vec<Rest>, q: Point3, a: Rest, b: Rest, r: f64) {
             let v = lerp(ua, ub, t);
             scale(v, 1.0 / len(v).max(1e-300))
         };
-        out.push(Rest { centre: add(q, scale(dir, r)), dir });
+        out.push(Rest {
+            centre: add(q, scale(dir, r)),
+            dir,
+        });
     }
 }

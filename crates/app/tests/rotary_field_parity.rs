@@ -32,14 +32,16 @@ mod radial_law;
 
 use camcraft_app::cl::Move;
 use camcraft_app::geometry::Point3;
-use flecs_ecs::prelude::World;
 use camcraft_app::stock_sim::{
-    rotary_kind_lift, rotary_pose_tol, simulate_document, simulate_rotary_slice, SimOp, FIELD_VERDICT_EPS,
-    ROTARY_VERDICT_REFUSAL,
+    FIELD_VERDICT_EPS, ROTARY_VERDICT_REFUSAL, SimOp, rotary_kind_lift, rotary_pose_tol,
+    simulate_document, simulate_rotary_slice,
 };
 use camcraft_app::stock_view::field_view;
-use common::rotary_bar::{field_stock, params, program, run, world_for, world_for_stated, Kind, BAR_R, CELL, HALF_L, R};
-use radial_law::{law_floor, Floor, RadialLaw, H};
+use common::rotary_bar::{
+    BAR_R, CELL, HALF_L, Kind, R, field_stock, params, program, run, world_for, world_for_stated,
+};
+use flecs_ecs::prelude::World;
+use radial_law::{Floor, H, RadialLaw, law_floor};
 
 /// The verdict-class chord sag at the tool's farthest point.
 const POSE_TOL: f64 = 1e-4;
@@ -47,7 +49,8 @@ const POSE_TOL: f64 = 1e-4;
 /// The uncut stock's top over (x, y), `None` outside its footprint.
 fn uncut_top(lying: bool, x: f64, y: f64) -> Option<f64> {
     if lying {
-        (x.abs() < HALF_L - 1.0 && y.abs() < BAR_R - 2.0 * CELL).then(|| (BAR_R * BAR_R - y * y).sqrt())
+        (x.abs() < HALF_L - 1.0 && y.abs() < BAR_R - 2.0 * CELL)
+            .then(|| (BAR_R * BAR_R - y * y).sqrt())
     } else {
         // The flat end cap is exact over every column inside the
         // stock polygon; the ring's sphere leaves its floor under the
@@ -58,7 +61,11 @@ fn uncut_top(lying: bool, x: f64, y: f64) -> Option<f64> {
 
 /// Whether a probe sits inside the uncut bar, off its tessellated skin.
 fn in_bar(lying: bool, p: Point3) -> bool {
-    let (ax, rho) = if lying { (p.x, p.y.hypot(p.z)) } else { (p.z, p.x.hypot(p.y)) };
+    let (ax, rho) = if lying {
+        (p.x, p.y.hypot(p.z))
+    } else {
+        (p.z, p.x.hypot(p.y))
+    };
     ax.abs() < HALF_L - CELL && rho < BAR_R - CELL && rho > BAR_R - 2.5
 }
 
@@ -80,13 +87,23 @@ fn parity_on(world: &World, lying: bool, label: &str) {
     let per = wall.as_secs_f64() * 1e3 / stats.sub_chords.max(1) as f64;
     println!(
         "{label}: {} moves, {} turning -> {} sub-chords, half-angle {:.3e}, centre sag {:.3e}, wall {:.2?} ({per:.3} ms/sub-chord)",
-        moves.len(), stats.turning_moves, stats.sub_chords, stats.half_angle, stats.center_sag, wall
+        moves.len(),
+        stats.turning_moves,
+        stats.sub_chords,
+        stats.half_angle,
+        stats.center_sag,
+        wall
     );
     assert!(stats.center_sag <= POSE_TOL);
     let oracle = RadialLaw::new(&moves);
     let n = (BAR_R / CELL) as i32 + 1;
-    let (x_lo, x_hi) = if lying { (-(HALF_L / CELL) as i32, (HALF_L / CELL) as i32) } else { (-n, n) };
-    let (mut worst, mut tops, mut flutes, mut standing, mut grazing, mut slivers) = (0.0f64, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let (x_lo, x_hi) = if lying {
+        (-(HALF_L / CELL) as i32, (HALF_L / CELL) as i32)
+    } else {
+        (-n, n)
+    };
+    let (mut worst, mut tops, mut flutes, mut standing, mut grazing, mut slivers) =
+        (0.0f64, 0usize, 0usize, 0usize, 0usize, 0usize);
     for j in -n..=n {
         for i in x_lo..=x_hi {
             let (x, y) = ((i as f64 + 0.5) * CELL, (j as f64 + 0.5) * CELL);
@@ -98,13 +115,19 @@ fn parity_on(world: &World, lying: bool, label: &str) {
             // tessellated crown), never an analytic circle above it.
             let skin = uncut.top(x, y);
             let got = f.top(x, y);
-            assert!(got.is_finite() && skin.is_finite(), "{label}: no top at ({x}, {y})");
+            assert!(
+                got.is_finite() && skin.is_finite(),
+                "{label}: no top at ({x}, {y})"
+            );
             match law_floor(&oracle, x, y, skin) {
                 // Untouched from above by more than the flute's chord
                 // band: the field must leave the column's own top.
                 Floor::Standing(clear) if clear > band => {
                     let e = (got - skin).abs();
-                    assert!(e <= bound, "{label}: standing top at ({x}, {y}): field {got:.7} vs uncut {skin:.7}, |delta| {e:.3e} > {bound:.3e}");
+                    assert!(
+                        e <= bound,
+                        "{label}: standing top at ({x}, {y}): field {got:.7} vs uncut {skin:.7}, |delta| {e:.3e} > {bound:.3e}"
+                    );
                     standing += 1;
                 }
                 Floor::Standing(_) => {}
@@ -123,7 +146,10 @@ fn parity_on(world: &World, lying: bool, label: &str) {
                     let e = (got - want).abs();
                     worst = worst.max(e);
                     tops += 1;
-                    assert!(e <= bound, "{label}: floor top at ({x}, {y}): field {got:.7} vs law {want:.7}, |delta| {e:.3e} > {bound:.3e}");
+                    assert!(
+                        e <= bound,
+                        "{label}: floor top at ({x}, {y}): field {got:.7} vs law {want:.7}, |delta| {e:.3e} > {bound:.3e}"
+                    );
                 }
             }
         }
@@ -136,9 +162,15 @@ fn parity_on(world: &World, lying: bool, label: &str) {
     // marched from above reads the cap or the top ring's floor in the
     // neck's annulus; the sign scan judges the tunnels.
     if lying {
-        assert!(tops > 50, "{label}: the sphere-cut floor must be read, got {tops}");
+        assert!(
+            tops > 50,
+            "{label}: the sphere-cut floor must be read, got {tops}"
+        );
     } else {
-        assert!(tops + standing > 50, "{label}: the cap and the top ring's floor must be read, got {tops} + {standing}");
+        assert!(
+            tops + standing > 50,
+            "{label}: the cap and the top ring's floor must be read, got {tops} + {standing}"
+        );
     }
 
     let (mut checked, mut misses, mut worst_sign) = (0usize, 0usize, 0.0f64);
@@ -146,8 +178,16 @@ fn parity_on(world: &World, lying: bool, label: &str) {
     for k in (-m..=m).step_by(2) {
         for j in -n..=n {
             for i in -n..=n {
-                let (u, v, w) = ((i as f64 + 0.5) * CELL, (j as f64 + 0.5) * CELL, (k as f64 + 0.5) * CELL);
-                let p = if lying { Point3::new(w, u, v) } else { Point3::new(u, v, w) };
+                let (u, v, w) = (
+                    (i as f64 + 0.5) * CELL,
+                    (j as f64 + 0.5) * CELL,
+                    (k as f64 + 0.5) * CELL,
+                );
+                let p = if lying {
+                    Point3::new(w, u, v)
+                } else {
+                    Point3::new(u, v, w)
+                };
                 if !in_bar(lying, p) {
                     continue;
                 }
@@ -164,9 +204,14 @@ fn parity_on(world: &World, lying: bool, label: &str) {
             }
         }
     }
-    println!("{label} sign parity: {checked} cell centres, {misses} misses, worst {worst_sign:.3e} (band {band:.3e})");
+    println!(
+        "{label} sign parity: {checked} cell centres, {misses} misses, worst {worst_sign:.3e} (band {band:.3e})"
+    );
     assert_eq!(misses, 0, "{label}: sign misses off the band");
-    assert!(checked > 500, "{label}: the scan must cover the skin, got {checked}");
+    assert!(
+        checked > 500,
+        "{label}: the scan must cover the skin, got {checked}"
+    );
 }
 
 /// The eye's chord-class cost of a kind's program at the verdict
@@ -274,9 +319,16 @@ fn the_guided_kinds_eye_cost_is_measured() {
 /// refuses the picture with the same words, never a silent chord.
 #[test]
 fn the_column_verdict_refuses_every_rotary_kind_by_name() {
-    for kind in [Kind::Parallel, Kind::Contour, Kind::Offset, Kind::Flow, Kind::Guided] {
+    for kind in [
+        Kind::Parallel,
+        Kind::Contour,
+        Kind::Offset,
+        Kind::Flow,
+        Kind::Guided,
+    ] {
         let world = world_for(kind);
-        let err = simulate_document(&world).expect_err("the column verdict does not judge a rotary program");
+        let err = simulate_document(&world)
+            .expect_err("the column verdict does not judge a rotary program");
         let lift = rotary_kind_lift(&params(kind)).unwrap_or_else(|| panic!("{kind:?} is rotary"));
         let want = match lift {
             Ok(()) => ROTARY_VERDICT_REFUSAL,
@@ -284,7 +336,8 @@ fn the_column_verdict_refuses_every_rotary_kind_by_name() {
         };
         assert!(err.contains(want), "{kind:?}: {err}");
         if let Err(why) = lift {
-            let eye = field_view(&world).expect_err("the eye does not draw an unmeasured rotary kind");
+            let eye =
+                field_view(&world).expect_err("the eye does not draw an unmeasured rotary kind");
             assert!(eye.contains(why), "{kind:?}: {eye}");
         }
     }
@@ -323,7 +376,13 @@ fn a_playback_slice_turns_from_where_the_head_stood() {
     let cell = 1.0;
     let tol = rotary_pose_tol(cell);
     fn op(m: &[Move]) -> SimOp<'_> {
-        SimOp { moves: m, radius: R, ball: true, cone: None, corner: None }
+        SimOp {
+            moves: m,
+            radius: R,
+            ball: true,
+            cone: None,
+            corner: None,
+        }
     }
     let mut whole = field_stock(&world, cell);
     simulate_rotary_slice(&mut whole, &op(&moves), &moves, 0, &ax, tol).expect("whole");
@@ -334,13 +393,18 @@ fn a_playback_slice_turns_from_where_the_head_stood() {
         .expect("a turn past the middle");
     let mut sliced = field_stock(&world, cell);
     simulate_rotary_slice(&mut sliced, &op(&moves[..k]), &moves, 0, &ax, tol).expect("first slice");
-    simulate_rotary_slice(&mut sliced, &op(&moves[k..]), &moves, k, &ax, tol).expect("second slice");
+    simulate_rotary_slice(&mut sliced, &op(&moves[k..]), &moves, k, &ax, tol)
+        .expect("second slice");
     let n = (BAR_R / cell) as i32 + 1;
     let (mut checked, mut cut) = (0usize, 0usize);
     for i in -(HALF_L / cell) as i32..(HALF_L / cell) as i32 {
         for j in -n..=n {
             for k in -n..=n {
-                let p = Point3::new((i as f64 + 0.5) * cell, (j as f64 + 0.5) * cell, (k as f64 + 0.5) * cell);
+                let p = Point3::new(
+                    (i as f64 + 0.5) * cell,
+                    (j as f64 + 0.5) * cell,
+                    (k as f64 + 0.5) * cell,
+                );
                 if !in_bar(true, p) {
                     continue;
                 }
@@ -351,5 +415,8 @@ fn a_playback_slice_turns_from_where_the_head_stood() {
             }
         }
     }
-    assert!(checked > 500 && cut > 20, "fixture: {checked} centres, {cut} cut");
+    assert!(
+        checked > 500 && cut > 20,
+        "fixture: {checked} centres, {cut} cut"
+    );
 }

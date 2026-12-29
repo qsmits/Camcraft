@@ -29,7 +29,13 @@ const C: (f64, f64) = (20.0, 20.0);
 fn part(n: usize, r: f64) -> Vec<Triangle> {
     let hole = circle(C, r, n);
     let mut f = Vec::new();
-    plate(&rect(0.0, 0.0, 40.0, 40.0), Some((&hole, -6.0)), -10.0, 0.0, &mut f);
+    plate(
+        &rect(0.0, 0.0, 40.0, 40.0),
+        Some((&hole, -6.0)),
+        -10.0,
+        0.0,
+        &mut f,
+    );
     f
 }
 
@@ -40,15 +46,28 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// The containment law as the operation layer runs it; `axis` is whether
 /// the op declares the hole.
 fn contain(t: &Toolpath, part: &[Triangle], d: f64, axis: bool) -> Vec<Warning> {
-    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
-    let axes = if axis { vec![HoleAxis::vertical(C.0, C.1)] } else { Vec::new() };
+    let law = SolidLaw {
+        step: 0.25,
+        allow: 0.01,
+        hole_walls: true,
+    };
+    let axes = if axis {
+        vec![HoleAxis::vertical(C.0, C.1)]
+    } else {
+        Vec::new()
+    };
     solid_hits_walled(t, part, &Cutter::flat(&mill(d)), &law, &axes)
 }
 
 fn drill() -> Toolpath {
     Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(C.0, C.1, 5.0), p(C.0, C.1, 1.0), None),
-        Move::new(MoveKind::Plunge, p(C.0, C.1, 1.0), p(C.0, C.1, -3.0), Some(100.0)),
+        Move::new(
+            MoveKind::Plunge,
+            p(C.0, C.1, 1.0),
+            p(C.0, C.1, -3.0),
+            Some(100.0),
+        ),
         Move::new(MoveKind::Rapid, p(C.0, C.1, -3.0), p(C.0, C.1, 5.0), None),
     ])
 }
@@ -62,10 +81,32 @@ fn orbit(pitch: f64) -> Toolpath {
     let half = 0.5 * pitch;
     Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(x0, C.1, 5.0), p(x0, C.1, 1.0), None),
-        Move::new(MoveKind::Plunge, p(x0, C.1, 1.0), p(x0, C.1, z), Some(100.0)),
-        Move::new(MoveKind::Feed, p(x0, C.1, z), p(x1, C.1, z - half), Some(300.0)).with_arc(c, true),
-        Move::new(MoveKind::Feed, p(x1, C.1, z - half), p(x0, C.1, z - pitch), Some(300.0)).with_arc(c, true),
-        Move::new(MoveKind::Rapid, p(x0, C.1, z - pitch), p(x0, C.1, 5.0), None),
+        Move::new(
+            MoveKind::Plunge,
+            p(x0, C.1, 1.0),
+            p(x0, C.1, z),
+            Some(100.0),
+        ),
+        Move::new(
+            MoveKind::Feed,
+            p(x0, C.1, z),
+            p(x1, C.1, z - half),
+            Some(300.0),
+        )
+        .with_arc(c, true),
+        Move::new(
+            MoveKind::Feed,
+            p(x1, C.1, z - half),
+            p(x0, C.1, z - pitch),
+            Some(300.0),
+        )
+        .with_arc(c, true),
+        Move::new(
+            MoveKind::Rapid,
+            p(x0, C.1, z - pitch),
+            p(x0, C.1, 5.0),
+            None,
+        ),
     ])
 }
 
@@ -78,9 +119,18 @@ fn a_coarse_polygon_holes_flats_cut_at_its_corner_circle_convict() {
     for n in [8, 16] {
         let f = part(n, 5.0);
         for axis in [true, false] {
-            assert!(gouged(&contain(&orbit(0.0), &f, 6.0, axis)), "{n}-gon axis {axis}: bore cut its flats silently");
-            assert!(gouged(&contain(&orbit(1.0), &f, 6.0, axis)), "{n}-gon axis {axis}: thread helix cut its flats silently");
-            assert!(gouged(&contain(&drill(), &f, 10.0, axis)), "{n}-gon axis {axis}: drill cut its flats silently");
+            assert!(
+                gouged(&contain(&orbit(0.0), &f, 6.0, axis)),
+                "{n}-gon axis {axis}: bore cut its flats silently"
+            );
+            assert!(
+                gouged(&contain(&orbit(1.0), &f, 6.0, axis)),
+                "{n}-gon axis {axis}: thread helix cut its flats silently"
+            );
+            assert!(
+                gouged(&contain(&drill(), &f, 10.0, axis)),
+                "{n}-gon axis {axis}: drill cut its flats silently"
+            );
         }
     }
 }
@@ -89,9 +139,21 @@ fn a_coarse_polygon_holes_flats_cut_at_its_corner_circle_convict() {
 fn a_full_fidelity_round_hole_stays_clean_for_every_containment_kind() {
     let f = part(96, 5.0);
     for axis in [true, false] {
-        assert_eq!(contain(&drill(), &f, 10.0, axis), Vec::new(), "drill axis {axis}");
-        assert_eq!(contain(&orbit(0.0), &f, 6.0, axis), Vec::new(), "bore axis {axis}");
-        assert_eq!(contain(&orbit(1.0), &f, 6.0, axis), Vec::new(), "thread helix axis {axis}");
+        assert_eq!(
+            contain(&drill(), &f, 10.0, axis),
+            Vec::new(),
+            "drill axis {axis}"
+        );
+        assert_eq!(
+            contain(&orbit(0.0), &f, 6.0, axis),
+            Vec::new(),
+            "bore axis {axis}"
+        );
+        assert_eq!(
+            contain(&orbit(1.0), &f, 6.0, axis),
+            Vec::new(),
+            "thread helix axis {axis}"
+        );
     }
 }
 
@@ -100,9 +162,20 @@ fn a_coarse_round_hole_is_excused_only_on_its_declared_axis() {
     // A 32-gon at r 5 dips 0.024 mm: past the mesh tolerance, so only a
     // declared axis excuses it.
     let f = part(32, 5.0);
-    assert_eq!(contain(&drill(), &f, 10.0, true), Vec::new(), "drill on its axis");
-    assert_eq!(contain(&orbit(0.0), &f, 6.0, true), Vec::new(), "bore on its axis");
-    assert!(gouged(&contain(&drill(), &f, 10.0, false)), "drill with no axis declared");
+    assert_eq!(
+        contain(&drill(), &f, 10.0, true),
+        Vec::new(),
+        "drill on its axis"
+    );
+    assert_eq!(
+        contain(&orbit(0.0), &f, 6.0, true),
+        Vec::new(),
+        "bore on its axis"
+    );
+    assert!(
+        gouged(&contain(&drill(), &f, 10.0, false)),
+        "drill with no axis declared"
+    );
 }
 
 #[test]
@@ -116,5 +189,8 @@ fn a_small_tessellated_round_hole_keeps_its_axis_credit() {
     // drill is clean - and gouges when no axis is declared.
     let f = part(16, 2.0);
     assert_eq!(contain(&drill(), &f, 4.0, true), Vec::new());
-    assert!(gouged(&contain(&drill(), &f, 4.0, false)), "no axis, no credit");
+    assert!(
+        gouged(&contain(&drill(), &f, 4.0, false)),
+        "no axis, no credit"
+    );
 }

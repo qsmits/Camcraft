@@ -39,7 +39,11 @@ fn mv(kind: MoveKind, from: Point3, to: Point3, axis: Option<[f64; 3]>) -> Move 
         kind,
         from,
         to,
-        feed: if kind == MoveKind::Rapid { None } else { Some(500.0) },
+        feed: if kind == MoveKind::Rapid {
+            None
+        } else {
+            Some(500.0)
+        },
         arc: None,
         axis,
     }
@@ -50,10 +54,23 @@ fn mv(kind: MoveKind, from: Point3, to: Point3, axis: Option<[f64; 3]>) -> Move 
 /// swing stays quiet and law (c) is the reading under test.
 fn approach(axis: Option<[f64; 3]>) -> Toolpath {
     let moves = vec![
-        mv(MoveKind::Plunge, Point3::new(0.0, 200.0, 160.0), Point3::new(0.0, 200.0, 0.0), axis),
-        mv(MoveKind::Feed, Point3::new(0.0, 200.0, 0.0), Point3::new(0.0, 0.0, 0.0), axis),
+        mv(
+            MoveKind::Plunge,
+            Point3::new(0.0, 200.0, 160.0),
+            Point3::new(0.0, 200.0, 0.0),
+            axis,
+        ),
+        mv(
+            MoveKind::Feed,
+            Point3::new(0.0, 200.0, 0.0),
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+        ),
     ];
-    Toolpath { moves, ..Toolpath::default() }
+    Toolpath {
+        moves,
+        ..Toolpath::default()
+    }
 }
 
 /// Ball radius 5, shank no wider, holder radius 20 from 30 to 70
@@ -140,7 +157,10 @@ fn a_leaning_holder_that_meets_a_wall_still_collides() {
     let stock = rect(-80.0, -51.0, 80.0, 250.0);
     let w = judge(&approach(Some(lean_away())), &holder(), &region, &stock);
     assert!(
-        w.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. } | Warning::ShankHit { part: false, .. })),
+        w.iter().any(|w| matches!(
+            w,
+            Warning::ShankHit { part: true, .. } | Warning::ShankHit { part: false, .. }
+        )),
         "the cylinder reaches this wall: {w:?}"
     );
 }
@@ -162,7 +182,10 @@ fn a_leaning_shank_wider_than_the_ball_still_rubs_the_wall() {
     let region = rect(-40.0, -5.4, 40.0, 80.0);
     let stock = rect(-40.0, -5.6, 40.0, 80.0);
     let w = judge(&approach(Some(axis)), &tool, &region, &stock);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "the wider shank rubs: {w:?}");
+    assert!(
+        w.iter().any(|w| matches!(w, Warning::ShankHit { .. })),
+        "the wider shank rubs: {w:?}"
+    );
 }
 
 /// An axis with no direction cannot be a cylinder. The column stands,
@@ -185,16 +208,34 @@ fn an_unreadable_axis_names_the_enclosure_and_its_slack() {
         Point3::new(2.0, 0.0, 0.0),
         axis,
     )];
-    let path = Toolpath { moves, ..Toolpath::default() };
+    let path = Toolpath {
+        moves,
+        ..Toolpath::default()
+    };
     let region = rect(-8.0, -8.0, 8.0, 8.0);
     let stock = rect(-40.0, -40.0, 40.0, 40.0);
     let w = judge(&path, &tool, &region, &stock);
-    let enc: Vec<_> = w.iter().filter(|w| matches!(w, Warning::ShankEnclosure { .. })).collect();
-    assert!(!enc.is_empty(), "the column must say it is an enclosure: {w:?}");
-    assert!(w.iter().any(|w| matches!(w, Warning::NonFinite { .. })), "{w:?}");
-    assert!(!w.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "not a silent collision: {w:?}");
+    let enc: Vec<_> = w
+        .iter()
+        .filter(|w| matches!(w, Warning::ShankEnclosure { .. }))
+        .collect();
+    assert!(
+        !enc.is_empty(),
+        "the column must say it is an enclosure: {w:?}"
+    );
+    assert!(
+        w.iter().any(|w| matches!(w, Warning::NonFinite { .. })),
+        "{w:?}"
+    );
+    assert!(
+        !w.iter().any(|w| matches!(w, Warning::ShankHit { .. })),
+        "not a silent collision: {w:?}"
+    );
     let text = enc[0].to_string();
-    assert!(text.contains("enclosure reading") && text.contains("mm past the cylinder"), "{text}");
+    assert!(
+        text.contains("enclosure reading") && text.contains("mm past the cylinder"),
+        "{text}"
+    );
 }
 
 /// A closed, outward prism over the rectangle, from `zb` up to the top
@@ -202,7 +243,9 @@ fn an_unreadable_axis_names_the_enclosure_and_its_slack() {
 fn slab(x: (f64, f64), y: (f64, f64), zb: f64, top: impl Fn(f64) -> f64) -> Vec<Triangle> {
     let b = |px: f64, py: f64| Point3::new(px, py, zb);
     let t = |px: f64, py: f64| Point3::new(px, py, top(py));
-    let quad = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
+    let quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
+        [Triangle::new(a, b, c), Triangle::new(a, c, d)]
+    };
     let ((x0, x1), (y0, y1)) = (x, y);
     [
         quad(b(x0, y0), b(x0, y1), b(x1, y1), b(x1, y0)),
@@ -216,7 +259,8 @@ fn slab(x: (f64, f64), y: (f64, f64), zb: f64, top: impl Fn(f64) -> f64) -> Vec<
 }
 
 fn stock_hit_at(w: &[Warning], mov: usize) -> bool {
-    w.iter().any(|w| matches!(w, Warning::ShankHit { at, part: false, .. } if *at == mov))
+    w.iter()
+        .any(|w| matches!(w, Warning::ShankHit { at, part: false, .. } if *at == mov))
 }
 
 /// #5645 review, probe A. The stock is a closed slab whose top climbs
@@ -232,7 +276,10 @@ fn a_leaning_holder_inside_a_sloped_stock_solid_stays_a_hit() {
     let solid = slab((-80.0, 80.0), (-51.0, 250.0), -100.0, |y| 6.9 - 0.30 * y);
     let path = approach(Some(lean_away()));
     let bare = judge_under(&path, &holder(), &region, &stock, 22.5, 0.0, None);
-    assert!(stock_hit_at(&bare, 1), "the corner cap convicts the feed: {bare:?}");
+    assert!(
+        stock_hit_at(&bare, 1),
+        "the corner cap convicts the feed: {bare:?}"
+    );
     let w = judge_under(&path, &holder(), &region, &stock, 22.5, 0.0, Some(&solid));
     assert!(stock_hit_at(&w, 1), "the rim is inside the solid: {w:?}");
 }
@@ -257,10 +304,23 @@ fn upright_at_a_wall(excess: f64, solid: Option<&[Triangle]>) -> Vec<Warning> {
     let region = rect(-40.0, -20.0, 40.0, 80.0);
     let stock = rect(-40.0, -5.6, 40.0, 80.0);
     let moves = vec![
-        mv(MoveKind::Plunge, Point3::new(0.0, 60.0, 160.0), Point3::new(0.0, 60.0, 0.0), None),
-        mv(MoveKind::Feed, Point3::new(0.0, 60.0, 0.0), Point3::new(0.0, 0.0, 0.0), None),
+        mv(
+            MoveKind::Plunge,
+            Point3::new(0.0, 60.0, 160.0),
+            Point3::new(0.0, 60.0, 0.0),
+            None,
+        ),
+        mv(
+            MoveKind::Feed,
+            Point3::new(0.0, 60.0, 0.0),
+            Point3::new(0.0, 0.0, 0.0),
+            None,
+        ),
     ];
-    let path = Toolpath { moves, ..Toolpath::default() };
+    let path = Toolpath {
+        moves,
+        ..Toolpath::default()
+    };
     judge_under(&path, &wide_shank(), &region, &stock, 12.0, excess, solid)
 }
 
@@ -276,11 +336,20 @@ fn stock_box(top: f64) -> Vec<Triangle> {
 fn an_upright_shank_inside_the_stocks_excess_stays_a_hit() {
     let solid = stock_box(9.5);
     let bare = upright_at_a_wall(0.0, None);
-    assert!(stock_hit_at(&bare, 1), "the corner cap convicts the feed: {bare:?}");
+    assert!(
+        stock_hit_at(&bare, 1),
+        "the corner cap convicts the feed: {bare:?}"
+    );
     let exact = upright_at_a_wall(0.0, Some(&solid));
-    assert!(shank(&exact).is_empty(), "an exact solid under the floor acquits: {exact:?}");
+    assert!(
+        shank(&exact).is_empty(),
+        "an exact solid under the floor acquits: {exact:?}"
+    );
     let coarse = upright_at_a_wall(2.0, Some(&solid));
-    assert!(stock_hit_at(&coarse, 1), "the stock may reach 11.5: {coarse:?}");
+    assert!(
+        stock_hit_at(&coarse, 1),
+        "the stock may reach 11.5: {coarse:?}"
+    );
     let unread = upright_at_a_wall(f64::NAN, Some(&solid));
     assert!(stock_hit_at(&unread, 1), "no excess, no proof: {unread:?}");
 }

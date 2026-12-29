@@ -10,10 +10,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use camcraft_sim::sim_bundle::{load_bundle, write_plan, LengthUnit, PlanOpSource, BUNDLE_SCHEMA};
+use camcraft_sim::sim_bundle::{BUNDLE_SCHEMA, LengthUnit, PlanOpSource, load_bundle, write_plan};
 use flecs_ecs::prelude::World;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::geometry::units::Unit;
 
@@ -45,7 +45,11 @@ pub struct SimJob {
 /// # Errors
 /// Every fact that the job cannot state truthfully, by name; nothing is
 /// written then.
-pub fn export_sim_job(world: &World, setup: Option<&str>, directory: &Path) -> Result<SimJob, String> {
+pub fn export_sim_job(
+    world: &World,
+    setup: Option<&str>,
+    directory: &Path,
+) -> Result<SimJob, String> {
     let target = scope::target(world, setup)?;
     check_destination(directory)?;
     let frame = scope::frame(world, target.as_deref())?;
@@ -57,9 +61,19 @@ pub fn export_sim_job(world: &World, setup: Option<&str>, directory: &Path) -> R
     let fixtures = geometry::workholding(world, target.as_deref())?;
 
     let staging = Staging::new(directory)?;
-    let mut job = write_job(world, &staging.path, &frame, &ops, &tools, &part, &stock, &fixtures)?;
+    let mut job = write_job(
+        world,
+        &staging.path,
+        &frame,
+        &ops,
+        &tools,
+        &part,
+        &stock,
+        &fixtures,
+    )?;
     // The reader of the job judges it before it gets its name.
-    load_bundle(&staging.path).map_err(|e| format!("the job does not load, nothing was written: {e}"))?;
+    load_bundle(&staging.path)
+        .map_err(|e| format!("the job does not load, nothing was written: {e}"))?;
     staging.publish(directory)?;
     job.directory = directory.display().to_string();
     job.setup = target;
@@ -73,10 +87,13 @@ fn check_destination(directory: &Path) -> Result<(), String> {
         Err(e) => Err(format!("could not read {shown}: {e}")),
         Ok(m) if !m.is_dir() => Err(format!("{shown} exists and is not a directory")),
         Ok(_) => {
-            let mut entries = fs::read_dir(directory).map_err(|e| format!("could not read {shown}: {e}"))?;
+            let mut entries =
+                fs::read_dir(directory).map_err(|e| format!("could not read {shown}: {e}"))?;
             match entries.next() {
                 None => Ok(()),
-                Some(_) => Err(format!("{shown} is not empty - give a new or empty directory")),
+                Some(_) => Err(format!(
+                    "{shown} is not empty - give a new or empty directory"
+                )),
             }
         }
     }
@@ -96,7 +113,8 @@ impl Staging {
             .ok_or_else(|| format!("{} does not name a new directory", destination.display()))?;
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = destination.with_file_name(format!(".{name}.tmp-{}-{n}", std::process::id()));
-        fs::create_dir(&path).map_err(|e| format!("could not write {}: {e}", destination.display()))?;
+        fs::create_dir(&path)
+            .map_err(|e| format!("could not write {}: {e}", destination.display()))?;
         Ok(Self { path })
     }
 
@@ -123,7 +141,10 @@ impl Drop for Staging {
         if self.path.is_dir()
             && let Err(e) = fs::remove_dir_all(&self.path)
         {
-            tracing::warn!("sim job: the temporary folder {} stays: {e}", self.path.display());
+            tracing::warn!(
+                "sim job: the temporary folder {} stays: {e}",
+                self.path.display()
+            );
         }
     }
 }
@@ -133,7 +154,8 @@ fn put(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn put_json(dir: &Path, file: &str, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| format!("could not write {file}: {e}"))?;
+    let text =
+        serde_json::to_string_pretty(value).map_err(|e| format!("could not write {file}: {e}"))?;
     put(dir, file, text.as_bytes())
 }
 
@@ -155,7 +177,11 @@ fn write_job(
     }
     .as_str();
     put(dir, "part.stl", part)?;
-    put_json(dir, "tools.json", &json!({ "units": "mm", "source_units": source_units, "tools": tools.entries }))?;
+    put_json(
+        dir,
+        "tools.json",
+        &json!({ "units": "mm", "source_units": source_units, "tools": tools.entries }),
+    )?;
 
     let sources: Vec<PlanOpSource<'_>> = ops
         .iter()
@@ -193,7 +219,8 @@ fn write_job(
     let mut open_workholding = Vec::new();
     let mut listed = Vec::new();
     if !fixtures.is_empty() {
-        fs::create_dir(dir.join("workholding")).map_err(|e| format!("could not write workholding: {e}"))?;
+        fs::create_dir(dir.join("workholding"))
+            .map_err(|e| format!("could not write workholding: {e}"))?;
     }
     for (i, fixture) in fixtures.iter().enumerate() {
         let file = format!("workholding/{:02}.stl", i + 1);
@@ -219,7 +246,8 @@ fn write_job(
         (false, false) => "partial",
     });
     if !fixtures.is_empty() && !modelled {
-        manifest["gaps"] = json!(["the setup has no fixture model; only the machine table is listed"]);
+        manifest["gaps"] =
+            json!(["the setup has no fixture model; only the machine table is listed"]);
     }
 
     let mut wcs_frames = serde_json::Map::new();

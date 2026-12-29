@@ -20,7 +20,9 @@ fn root() -> std::path::PathBuf {
 
 fn read(rel: &str) -> String {
     let p = root().join(rel);
-    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 /// Two milling sections with their own tools: each feeds at F300.
@@ -56,7 +58,11 @@ PARAM ClearancePlane 45.000000
 
 /// The words of a block, its comment dropped.
 fn words(line: &str) -> Vec<&str> {
-    line.split('(').next().unwrap_or("").split_whitespace().collect()
+    line.split('(')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .collect()
 }
 
 /// Each F word comes after a G94 that no G95 cancelled since; returns the
@@ -75,8 +81,13 @@ fn assert_feed_per_minute(program: &str, what: &str) -> usize {
         if ws.contains(&"G17") && ws.contains(&"G94") {
             preambles += 1;
         }
-        let feeds = ws.iter().any(|w| w.len() > 1 && w.starts_with('F') && w[1..].parse::<f64>().is_ok());
-        assert!(!feeds || g94, "{what}: `{line}` feeds before any G94:\n{program}");
+        let feeds = ws
+            .iter()
+            .any(|w| w.len() > 1 && w.starts_with('F') && w[1..].parse::<f64>().is_ok());
+        assert!(
+            !feeds || g94,
+            "{what}: `{line}` feeds before any G94:\n{program}"
+        );
     }
     preambles
 }
@@ -86,14 +97,24 @@ fn every_mazak_section_states_g94_before_its_first_feed() {
     let mch: serde_json::Value =
         serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     let cps = read("assets/posts/mazak.cps");
-    for (what, options) in [("metric", serde_json::Value::Null), ("inch", serde_json::json!({ "Units": "inch" }))] {
+    for (what, options) in [
+        ("metric", serde_json::Value::Null),
+        ("inch", serde_json::json!({ "Units": "inch" })),
+    ] {
         let out = engine::run_with(&cps, &mch, &stream(), &options).expect("mazak posts");
         assert!(
-            out.program.lines().any(|l| words(l) == ["G17", "G90", "G94", "G54", "G40", "G49", "G80"]),
+            out.program
+                .lines()
+                .any(|l| words(l) == ["G17", "G90", "G94", "G54", "G40", "G49", "G80"]),
             "{what}: the preamble states G94 with its modal words:\n{}",
             out.program
         );
-        assert_eq!(assert_feed_per_minute(&out.program, what), 2, "{what}: both sections state G94:\n{}", out.program);
+        assert_eq!(
+            assert_feed_per_minute(&out.program, what),
+            2,
+            "{what}: both sections state G94:\n{}",
+            out.program
+        );
     }
 }
 
@@ -105,7 +126,9 @@ fn every_recorded_mazak_program_feeds_per_minute() {
     for e in std::fs::read_dir(&dir).expect("mazak goldens") {
         let p = e.expect("entry").path();
         if p.extension().is_some_and(|x| x == "nc") {
-            let text = std::fs::read_to_string(&p).expect("golden").replace("\r\n", "\n");
+            let text = std::fs::read_to_string(&p)
+                .expect("golden")
+                .replace("\r\n", "\n");
             assert_feed_per_minute(&text, &p.display().to_string());
             seen += 1;
         }

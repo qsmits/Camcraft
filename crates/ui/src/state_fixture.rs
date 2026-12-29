@@ -34,7 +34,12 @@ impl State {
     /// Who `op`'s fixture warnings strike (`None`: no fixture warning).
     #[must_use]
     pub fn struck_by(&self, op: &str) -> Option<Struck> {
-        Option::clone(&fixture_view::struck_cached(&self.struck_cache, &self.world, self.doc_version, op))
+        Option::clone(&fixture_view::struck_cached(
+            &self.struck_cache,
+            &self.world,
+            self.doc_version,
+            op,
+        ))
     }
 
     /// The fixtures the viewport tints: those the SELECTED op's warnings
@@ -43,7 +48,12 @@ impl State {
     pub fn fixture_highlight(&self) -> Vec<String> {
         self.selected_operation()
             .and_then(|op| self.struck_by(&op))
-            .map(|s| s.fixtures.into_iter().filter(|f| f != MACHINE_TABLE).collect())
+            .map(|s| {
+                s.fixtures
+                    .into_iter()
+                    .filter(|f| f != MACHINE_TABLE)
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -56,10 +66,18 @@ impl State {
         };
         let mut out = Vec::new();
         if !s.fixtures.is_empty() {
-            out.push(format!("Strikes fixture: {} - tinted in the viewport while selected", s.fixtures.join(", ")));
+            out.push(format!(
+                "Strikes fixture: {} - tinted in the viewport while selected",
+                s.fixtures.join(", ")
+            ));
         }
         if !s.unresolved.is_empty() {
-            let mut moves: Vec<String> = s.unresolved.iter().take(LISTED_MOVES).map(usize::to_string).collect();
+            let mut moves: Vec<String> = s
+                .unresolved
+                .iter()
+                .take(LISTED_MOVES)
+                .map(usize::to_string)
+                .collect();
             if s.unresolved.len() > LISTED_MOVES {
                 moves.push(format!("and {} more", s.unresolved.len() - LISTED_MOVES));
             }

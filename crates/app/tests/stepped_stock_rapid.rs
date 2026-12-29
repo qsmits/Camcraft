@@ -27,7 +27,8 @@
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, DeleteEntity, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly,
+    AddTool, CreateOperation, DeleteEntity, GenerateOperation, History, ImportModel, SetStock,
+    SetStockSourceOnly,
 };
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
@@ -60,7 +61,10 @@ fn quad(a: Point3, b: Point3, c: Point3, d: Point3, f: &mut Vec<Triangle>) {
 /// unless `open`: then the boss's two top facets are left out (PR #1098
 /// review) - the walls still stand to Z 30, the shell has a hole.
 fn casting(x0: f64, x1: f64, y0: f64, y1: f64, open: bool) -> Mesh {
-    let slab = cube(Point3::new(-30.0, -30.0, -10.0), Point3::new(30.0, 30.0, MOUTH));
+    let slab = cube(
+        Point3::new(-30.0, -30.0, -10.0),
+        Point3::new(30.0, 30.0, MOUTH),
+    );
     let boss = cube(Point3::new(x0, y0, MOUTH), Point3::new(x1, y1, BOSS));
     let mut f: Vec<Triangle> = slab.facets[0..2].to_vec(); // bottom
     f.extend(slab.facets[4..12].iter().cloned()); // sides
@@ -84,7 +88,10 @@ fn flip(t: &Triangle) -> Triangle {
 /// 20 x 20 blind hole from its top to Z 10.
 fn part() -> Mesh {
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, MOUTH));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, MOUTH),
+    );
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
@@ -93,7 +100,10 @@ fn part() -> Mesh {
         let n = (k + 1) % 4;
         quad(p(o[k]), p(o[n]), p(i[n]), p(i[k]), &mut f);
     }
-    let inner = cube(Point3::new(-10.0, -10.0, FLOOR), Point3::new(10.0, 10.0, MOUTH));
+    let inner = cube(
+        Point3::new(-10.0, -10.0, FLOOR),
+        Point3::new(10.0, 10.0, MOUTH),
+    );
     f.extend(inner.facets[4..12].iter().map(flip));
     f.extend(outer.facets[0..2].iter().cloned());
     f.extend(inner.facets[0..2].iter().map(flip));
@@ -118,7 +128,14 @@ fn bore() -> OpParams {
         plunge_feed: 150.0,
         climb: true,
         tolerance: 0.01,
-        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 8.0, entry_z: MOUTH, floor_z: FLOOR, through: false, stepped: false }],
+        holes: vec![Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 8.0,
+            entry_z: MOUTH,
+            floor_z: FLOOR,
+            through: false,
+            stepped: false,
+        }],
         picks: Default::default(),
     }
 }
@@ -154,15 +171,27 @@ struct Casting {
     replaced: bool,
 }
 
-fn run_on(src: Src, boss: [f64; 4], c: Casting) -> ((usize, Point2, f64), Vec<Warning>, Result<(), String>) {
+fn run_on(
+    src: Src,
+    boss: [f64; 4],
+    c: Casting,
+) -> ((usize, Point2, f64), Vec<Warning>, Result<(), String>) {
     run_op(src, boss, c, bore())
 }
 
-fn run_op(src: Src, boss: [f64; 4], c: Casting, op: OpParams) -> ((usize, Point2, f64), Vec<Warning>, Result<(), String>) {
+fn run_op(
+    src: Src,
+    boss: [f64; 4],
+    c: Casting,
+    op: OpParams,
+) -> ((usize, Point2, f64), Vec<Warning>, Result<(), String>) {
     let world = new_world();
     let mut h = History::default();
     let [x0, x1, y0, y1] = boss;
-    h.execute(&world, ImportModel::from_mesh("casting", casting(x0, x1, y0, y1, c.open)));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("casting", casting(x0, x1, y0, y1, c.open)),
+    );
     if c.coarse.is_some() {
         let e = model::find_by_name(&world, "casting").expect("casting");
         camcraft_app::model_fidelity::set(&world, &e, c.coarse);
@@ -174,33 +203,69 @@ fn run_op(src: Src, boss: [f64; 4], c: Casting, op: OpParams) -> ((usize, Point2
         Src::Part => SrcRef::Entity("part".into()),
         Src::Stock => SrcRef::Stock,
     };
-    let shape = StockShape::FromModel { source: "casting".into() };
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let shape = StockShape::FromModel {
+        source: "casting".into(),
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
     if c.deleted {
-        h.execute(&world, DeleteEntity::new(&world, "casting").expect("delete casting"));
+        h.execute(
+            &world,
+            DeleteEntity::new(&world, "casting").expect("delete casting"),
+        );
         if c.replaced {
-            let other = cube(Point3::new(-30.0, -30.0, -10.0), Point3::new(30.0, 30.0, MOUTH));
+            let other = cube(
+                Point3::new(-30.0, -30.0, -10.0),
+                Point3::new(30.0, 30.0, MOUTH),
+            );
             h.execute(&world, ImportModel::from_mesh("casting", other));
         }
     } else {
-        h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+        h.execute(
+            &world,
+            SetStockSourceOnly::new(&world, true).expect("raw stock only"),
+        );
     }
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, source, op).expect("create op"));
-    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate op"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Op1", TOOL, source, op).expect("create op"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1").expect("generate op"),
+    );
     let e = model::find_by_name(&world, "Op1").expect("op");
     let cache = model::toolpath_of(&world, &e).unwrap_or_else(|| panic!("{src:?}: no toolpath"));
     let moves = &cache.path.moves;
     let entry = moves
         .iter()
-        .position(|m| m.kind == MoveKind::Rapid && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z)
-        .and_then(|i| moves.get(i).map(|m| (i, Point2::new(m.to.x, m.to.y), m.to.z)))
+        .position(|m| {
+            m.kind == MoveKind::Rapid
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+                && m.to.z < m.from.z
+        })
+        .and_then(|i| {
+            moves
+                .get(i)
+                .map(|m| (i, Point2::new(m.to.x, m.to.y), m.to.z))
+        })
         .unwrap_or_else(|| panic!("{src:?}: no entry rapid"));
     // One file per run: the tests run in parallel and repeat a boss.
     static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let out = std::env::temp_dir().join(format!("camcraft-1091-{src:?}-{n}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-1091-{src:?}-{n}-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&out);
     let posted = posting::post_setup(&world, &out).map(|_| ());
     let _ = std::fs::remove_file(&out);
@@ -216,8 +281,16 @@ fn a_dive_over_the_low_part_of_a_stepped_stock_passes_and_posts() {
     // entry rapid to Z 22 ends 2 mm over the stock really under it.
     for src in [Src::Part, Src::Stock] {
         let ((_, _, z), warns, posted) = run(src, FAR);
-        assert!(z > MOUTH && z < BOSS, "{src:?}: the fixture must dive between the two tops, not to Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{src:?}: {warns:?}");
+        assert!(
+            z > MOUTH && z < BOSS,
+            "{src:?}: the fixture must dive between the two tops, not to Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{src:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{src:?}: {posted:?}");
     }
 }
@@ -228,8 +301,16 @@ fn a_boss_over_the_hole_stops_the_rapid_above_it_and_posts() {
     // A dive into a boss the read does not clear stays convicted below.
     for src in [Src::Part, Src::Stock] {
         let ((_, _, z), warns, posted) = run(src, [-12.0, 12.0, -12.0, 12.0]);
-        assert!(z >= BOSS - 1e-6, "{src:?}: the rapid dove under the boss to Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{src:?}: {warns:?}");
+        assert!(
+            z >= BOSS - 1e-6,
+            "{src:?}: the rapid dove under the boss to Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{src:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{src:?}: {posted:?}");
     }
 }
@@ -243,8 +324,16 @@ fn a_boss_in_the_tool_footprint_stops_the_rapid_above_it() {
         let ((_, c, _), _, _) = run(src, FAR);
         let edge = c.x + R - 2.5;
         let ((_, _, z), warns, posted) = run(src, [edge, edge + 10.0, c.y - 5.0, c.y + 5.0]);
-        assert!(z >= BOSS - 1e-6, "{src:?}: the rapid dove under the boss to Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{src:?}: {warns:?}");
+        assert!(
+            z >= BOSS - 1e-6,
+            "{src:?}: the rapid dove under the boss to Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{src:?}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{src:?}: {posted:?}");
     }
 }
@@ -256,11 +345,23 @@ fn an_open_stock_mesh_proves_nothing_and_the_dive_stays_convicted() {
     // must not take a hole in the shell for air. The second boss clips the
     // tool's disc: the slab under the rest of that disc is read, the walls
     // are not.
-    for (src, boss) in [Src::Part, Src::Stock].into_iter().flat_map(|s| [(s, [-12.0, 12.0, -12.0, 12.0]), (s, [1.0, 14.0, -8.0, 8.0])]) {
-        let open = Casting { open: true, ..Casting::default() };
+    for (src, boss) in [Src::Part, Src::Stock]
+        .into_iter()
+        .flat_map(|s| [(s, [-12.0, 12.0, -12.0, 12.0]), (s, [1.0, 14.0, -8.0, 8.0])])
+    {
+        let open = Casting {
+            open: true,
+            ..Casting::default()
+        };
         let ((at, _, z), warns, posted) = run_on(src, boss, open);
-        assert!(z < BOSS, "{src:?}: the fixture must dive under the boss's walls, not to Z {z}");
-        assert!(warns.contains(&Warning::RapidInStock { at }), "{src:?}: the dive into the open boss went unnamed: {warns:?}");
+        assert!(
+            z < BOSS,
+            "{src:?}: the fixture must dive under the boss's walls, not to Z {z}"
+        );
+        assert!(
+            warns.contains(&Warning::RapidInStock { at }),
+            "{src:?}: the dive into the open boss went unnamed: {warns:?}"
+        );
         match posted {
             Ok(()) => panic!("{src:?}: a program diving into the open boss posted"),
             Err(e) => assert!(e.contains("post blocked"), "{src:?}: {e}"),
@@ -273,14 +374,35 @@ fn a_helical_bore_keeps_its_start_above_the_whole_stock() {
     // #9019 changes the rings only. The helix starts above the top of the
     // whole stock, so it posts beside a boss also where the source of the
     // stock is gone and no read of its facets can clear a lower start.
-    for (src, deleted) in [(Src::Part, false), (Src::Part, true), (Src::Stock, false), (Src::Stock, true)] {
+    for (src, deleted) in [
+        (Src::Part, false),
+        (Src::Part, true),
+        (Src::Stock, false),
+        (Src::Stock, true),
+    ] {
         let mut op = bore();
         if let OpParams::Bore { strategy, .. } = &mut op {
             *strategy = camcraft_app::machining2d::BoreStrategy::Helical { spring_pass: false };
         }
-        let ((_, _, z), warns, posted) = run_op(src, FAR, Casting { deleted, ..Casting::default() }, op);
-        assert!((z - (BOSS + 2.0)).abs() < 1e-6, "{src:?}, deleted {deleted}: the helix starts at Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{src:?}, deleted {deleted}: {warns:?}");
+        let ((_, _, z), warns, posted) = run_op(
+            src,
+            FAR,
+            Casting {
+                deleted,
+                ..Casting::default()
+            },
+            op,
+        );
+        assert!(
+            (z - (BOSS + 2.0)).abs() < 1e-6,
+            "{src:?}, deleted {deleted}: the helix starts at Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{src:?}, deleted {deleted}: {warns:?}"
+        );
         assert!(posted.is_ok(), "{src:?}, deleted {deleted}: {posted:?}");
     }
 }
@@ -296,8 +418,16 @@ fn a_raised_rapid_clears_all_the_stock_that_the_tool_sweeps() {
             holes[0].entry_z = 15.0;
         }
         let ((_, _, z), warns, _) = run_op(src, [5.0, 7.0, -3.0, 3.0], Casting::default(), op);
-        assert!((z - (BOSS + 2.0)).abs() < 1e-6, "{src:?}: the rapid stops at Z {z}");
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{src:?}: {warns:?}");
+        assert!(
+            (z - (BOSS + 2.0)).abs() < 1e-6,
+            "{src:?}: the rapid stops at Z {z}"
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{src:?}: {warns:?}"
+        );
     }
 }
 
@@ -314,10 +444,17 @@ fn a_coarse_stock_whose_source_is_gone_is_never_acquitted() {
     // (the exact casting, deleted) is blocked by the rapid law by name
     // (#1336).
     for src in [Src::Part, Src::Stock] {
-        let gone = Casting { coarse: Some(2.5), deleted: true, ..Casting::default() };
+        let gone = Casting {
+            coarse: Some(2.5),
+            deleted: true,
+            ..Casting::default()
+        };
         let ((at, _, z), warns, posted) = run_on(src, FAR, gone);
         assert!(z > MOUTH && z < BOSS, "{src:?}: Z {z}");
-        assert!(warns.contains(&Warning::RapidInStock { at }), "{src:?}: acquitted on an unknown chord: {warns:?}");
+        assert!(
+            warns.contains(&Warning::RapidInStock { at }),
+            "{src:?}: acquitted on an unknown chord: {warns:?}"
+        );
         match posted {
             Ok(()) => panic!("{src:?}: a dive into a coarse stock of unknown chord posted"),
             Err(e) => assert!(
@@ -329,9 +466,15 @@ fn a_coarse_stock_whose_source_is_gone_is_never_acquitted() {
         }
         // The same casting exact and deleted is unknown too: kept, and
         // with no fidelity refusal ahead of it the rapid law blocks.
-        let exact_gone = Casting { deleted: true, ..Casting::default() };
+        let exact_gone = Casting {
+            deleted: true,
+            ..Casting::default()
+        };
         let ((at, _, _), warns, posted) = run_on(src, FAR, exact_gone);
-        assert!(warns.contains(&Warning::RapidInStock { at }), "{src:?}: {warns:?}");
+        assert!(
+            warns.contains(&Warning::RapidInStock { at }),
+            "{src:?}: {warns:?}"
+        );
         match posted {
             Ok(()) => panic!("{src:?}: a dive into an exact stock of unknown source posted"),
             Err(e) => assert!(
@@ -348,11 +491,33 @@ fn a_coarse_stock_whose_source_stands_reads_its_excess() {
     // clearance - convicted; 1 mm of chord - clear (the fidelity gate
     // may still refuse the post on its own grounds).
     for src in [Src::Part, Src::Stock] {
-        let ((at, _, _), warns, posted) = run_on(src, FAR, Casting { coarse: Some(2.5), ..Casting::default() });
-        assert!(warns.contains(&Warning::RapidInStock { at }), "{src:?}: {warns:?}");
+        let ((at, _, _), warns, posted) = run_on(
+            src,
+            FAR,
+            Casting {
+                coarse: Some(2.5),
+                ..Casting::default()
+            },
+        );
+        assert!(
+            warns.contains(&Warning::RapidInStock { at }),
+            "{src:?}: {warns:?}"
+        );
         assert!(posted.is_err(), "{src:?}: posted");
-        let (_, warns, _) = run_on(src, FAR, Casting { coarse: Some(1.0), ..Casting::default() });
-        assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{src:?}: {warns:?}");
+        let (_, warns, _) = run_on(
+            src,
+            FAR,
+            Casting {
+                coarse: Some(1.0),
+                ..Casting::default()
+            },
+        );
+        assert!(
+            !warns
+                .iter()
+                .any(|w| matches!(w, Warning::RapidInStock { .. })),
+            "{src:?}: {warns:?}"
+        );
     }
 }
 
@@ -362,10 +527,18 @@ fn an_exact_model_imported_under_the_old_name_proves_nothing() {
     // imported as "casting". The name resolves, but not to the mesh the
     // stock holds - the chord stays unknown and the dive stays convicted.
     for src in [Src::Part, Src::Stock] {
-        let swapped = Casting { coarse: Some(2.5), deleted: true, replaced: true, ..Casting::default() };
+        let swapped = Casting {
+            coarse: Some(2.5),
+            deleted: true,
+            replaced: true,
+            ..Casting::default()
+        };
         let ((at, _, z), warns, posted) = run_on(src, FAR, swapped);
         assert!(z > MOUTH && z < BOSS, "{src:?}: Z {z}");
-        assert!(warns.contains(&Warning::RapidInStock { at }), "{src:?}: acquitted against a stranger's chord: {warns:?}");
+        assert!(
+            warns.contains(&Warning::RapidInStock { at }),
+            "{src:?}: acquitted against a stranger's chord: {warns:?}"
+        );
         assert!(posted.is_err(), "{src:?}: posted");
     }
 }
@@ -375,13 +548,21 @@ fn an_exact_model_imported_under_the_old_name_proves_nothing() {
 fn stocked(coarse: Option<f64>) -> (flecs_ecs::prelude::World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("casting", casting(18.0, 28.0, -5.0, 5.0, false)));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("casting", casting(18.0, 28.0, -5.0, 5.0, false)),
+    );
     if coarse.is_some() {
         let e = model::find_by_name(&world, "casting").expect("casting");
         camcraft_app::model_fidelity::set(&world, &e, coarse);
     }
-    let shape = StockShape::FromModel { source: "casting".into() };
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let shape = StockShape::FromModel {
+        source: "casting".into(),
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
     (world, h)
 }
 
@@ -395,19 +576,36 @@ fn the_guard_follows_the_mesh_not_the_name() {
     // Moved: the stock moves with it, the mesh and its record are the
     // same - still known.
     let (world, mut h) = stocked(Some(2.5));
-    let to = Location { pos: Point3::new(5.0, 0.0, 0.0), ..Location::default() };
+    let to = Location {
+        pos: Point3::new(5.0, 0.0, 0.0),
+        ..Location::default()
+    };
     h.execute(&world, MoveModel::new(&world, "casting", to).expect("move"));
     assert!(known(&world, None), "a moved source carries the same mesh");
     // Re-imported in place: the copy and the record are traded together.
     let (world, mut h) = stocked(Some(2.5));
     let fresh = casting(18.0, 28.0, -5.0, 6.0, false);
-    h.execute(&world, UpdateModel::new(&world, "casting", fresh).expect("update"));
-    assert!(known(&world, None), "a re-import in place updates the copy with its source");
+    h.execute(
+        &world,
+        UpdateModel::new(&world, "casting", fresh).expect("update"),
+    );
+    assert!(
+        known(&world, None),
+        "a re-import in place updates the copy with its source"
+    );
     // Re-meshed behind the copy's back (no command does this; a raw
     // write stands in for any path that would): not known.
     let (world, _h) = stocked(None);
     let e = model::find_by_name(&world, "casting").expect("casting");
-    let other = cube(Point3::new(-30.0, -30.0, -10.0), Point3::new(30.0, 30.0, MOUTH)).facets;
-    e.entity_view(&world).set(camcraft_app::schema::Facets { tris: other });
-    assert!(!known(&world, None), "a source re-meshed without its copy is not the copy's source");
+    let other = cube(
+        Point3::new(-30.0, -30.0, -10.0),
+        Point3::new(30.0, 30.0, MOUTH),
+    )
+    .facets;
+    e.entity_view(&world)
+        .set(camcraft_app::schema::Facets { tris: other });
+    assert!(
+        !known(&world, None),
+        "a source re-meshed without its copy is not the copy's source"
+    );
 }

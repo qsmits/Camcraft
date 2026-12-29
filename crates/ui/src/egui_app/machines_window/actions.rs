@@ -25,7 +25,10 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
     ui.add_enabled_ui(free, |ui| {
         let r = kit_menu(ui, (host, "new"), "New...", 0.0, |ui| {
             for kind in KINDS {
-                let label = GROUPS.iter().find(|(k, _)| *k == Some(kind)).map_or("", |(_, l)| *l);
+                let label = GROUPS
+                    .iter()
+                    .find(|(k, _)| *k == Some(kind))
+                    .map_or("", |(_, l)| *l);
                 if ui.selectable_label(false, label).clicked() {
                     open = Some(Ok(MachineDraft::blank(kind)));
                 }
@@ -52,8 +55,12 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
         open = Some(MachineDraft::open(src).map_err(|r| r.to_string()));
     }
     let load = match state.browser_refusal_of(&CommandKind::LoadMachineDialog) {
-        None => button(ui, "Load other...").on_hover_text("Load a machine file (.mch) for the active setup").clicked(),
-        Some(why) => button_enabled(ui, false, RichText::new("Load other...")).on_disabled_hover_text(why).clicked(),
+        None => button(ui, "Load other...")
+            .on_hover_text("Load a machine file (.mch) for the active setup")
+            .clicked(),
+        Some(why) => button_enabled(ui, false, RichText::new("Load other..."))
+            .on_disabled_hover_text(why)
+            .clicked(),
     };
     if load {
         state.pending.push_back(CommandKind::LoadMachineDialog);
@@ -64,7 +71,9 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
             p.open_error = None;
             p.editor = Some(MachineFileEditor::new(draft));
         }
-        Some(Err(why)) => p.open_error = Some((source.map_or_else(String::new, |s| s.label()), why)),
+        Some(Err(why)) => {
+            p.open_error = Some((source.map_or_else(String::new, |s| s.label()), why))
+        }
         None => {}
     }
     set_default(ui, state);
@@ -77,8 +86,16 @@ fn set_default(ui: &mut Ui, state: &mut State) {
     let already = id.is_some() && state.session_prefs.library.default_machine == id;
     let ready = id.is_some() && !already;
     let hover = "Mark the selected machine as the default of the library";
-    let why = if already { "It is the default already" } else { "Select a machine first" };
-    if button_enabled(ui, ready, "Set as default").on_hover_text(hover).on_disabled_hover_text(why).clicked() {
+    let why = if already {
+        "It is the default already"
+    } else {
+        "Select a machine first"
+    };
+    if button_enabled(ui, ready, "Set as default")
+        .on_hover_text(hover)
+        .on_disabled_hover_text(why)
+        .clicked()
+    {
         state.session_prefs.library.default_machine = id;
         state.persist_prefs();
     }

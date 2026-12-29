@@ -75,7 +75,10 @@ fn klartext_post_golden_reads_back_into_the_stream_motion() {
     expected.remove(0);
     let all = moves(&p);
     let (retract, got) = all.split_last().expect("moves");
-    assert!(retract.kind == MoveKind::Rapid && near(retract.to.z, 100.0), "{retract:?}");
+    assert!(
+        retract.kind == MoveKind::Rapid && near(retract.to.z, 100.0),
+        "{retract:?}"
+    );
     assert!(got.len() >= expected.len());
     let tail = &got[got.len() - expected.len()..];
     for (m, e) in tail.iter().zip(&expected) {
@@ -118,7 +121,12 @@ fn klartext_post_golden_reads_back_into_the_stream_motion() {
     // Program facts: tool 2 at 3500 rpm on preset 2 (G55), three M0 stops, M2 end.
     // The last section is the final retract (M140 MB MAX) after M5 (#6547): the
     // section before it is the machining.
-    let last = p.sections.iter().rev().find(|s| s.spindle_dir == SpindleDir::Cw).expect("a section");
+    let last = p
+        .sections
+        .iter()
+        .rev()
+        .find(|s| s.spindle_dir == SpindleDir::Cw)
+        .expect("a section");
     assert_eq!(
         (last.tool_number, last.spindle_rpm, last.spindle_dir),
         (Some(2), Some(3500.0), SpindleDir::Cw)

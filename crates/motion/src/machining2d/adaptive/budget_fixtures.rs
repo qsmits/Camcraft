@@ -19,12 +19,16 @@ const MARGIN: f64 = 1.9;
 
 fn rect_loop(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
     let pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
-    let Ok(l) = Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()) else { panic!("fixture loop") };
+    let Ok(l) = Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()) else {
+        panic!("fixture loop")
+    };
     l
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let Ok(r) = Region::new(vec![rect_loop(x0, y0, x1, y1)]) else { panic!("fixture region") };
+    let Ok(r) = Region::new(vec![rect_loop(x0, y0, x1, y1)]) else {
+        panic!("fixture region")
+    };
     r
 }
 
@@ -55,7 +59,9 @@ fn params() -> PocketParams {
 /// The pocket, and the most geometry any growth plan in it spent.
 fn spent(reg: &Region) -> (Toolpath, u64) {
     PEAK.with(|p| p.set(0));
-    let Ok(t) = pocket(reg, &params()) else { panic!("pocket") };
+    let Ok(t) = pocket(reg, &params()) else {
+        panic!("pocket")
+    };
     (t, PEAK.with(|p| p.get()))
 }
 
@@ -72,8 +78,12 @@ fn the_island_trips_lowered_geometry_limits_by_name() {
         rect_loop(24.0, 14.0, 36.0, 26.0),
     ]);
     let Ok(isl) = isl else { panic!("island") };
-    let (Ok(center), seed) = (isl.offset(-r), Point2::new(13.0, 18.0)) else { panic!("center") };
-    let Ok(reach) = center.offset(r) else { panic!("reach") };
+    let (Ok(center), seed) = (isl.offset(-r), Point2::new(13.0, 18.0)) else {
+        panic!("center")
+    };
+    let Ok(reach) = center.offset(r) else {
+        panic!("reach")
+    };
     let spec = AdaptiveSpec {
         r,
         load: DEFAULT_OPTIMAL_LOAD,
@@ -86,11 +96,28 @@ fn the_island_trips_lowered_geometry_limits_by_name() {
         smooth: 2.5,
     };
     let t0 = std::time::Instant::now();
-    let Ok(pl) = plan_within(&reach, &center, &spec, Work::with_limits(20_000, 200.0)) else { panic!("plan") };
-    eprintln!("island at lowered limits: {:.1} s, {:?}", t0.elapsed().as_secs_f64(), pl.refused);
-    let Some(why) = &pl.refused else { panic!("refused: {:?}", pl.notes) };
-    assert!(why.contains("too detailed and its path too long") && why.contains("both limits passed") && why.contains("(limit 20 k)") && why.contains("(limit 0.2 k)"), "{why}");
-    assert!(pl.passes.is_empty() && pl.joins.is_empty(), "a refused plan has no passes: the Offset rings take the area");
+    let Ok(pl) = plan_within(&reach, &center, &spec, Work::with_limits(20_000, 200.0)) else {
+        panic!("plan")
+    };
+    eprintln!(
+        "island at lowered limits: {:.1} s, {:?}",
+        t0.elapsed().as_secs_f64(),
+        pl.refused
+    );
+    let Some(why) = &pl.refused else {
+        panic!("refused: {:?}", pl.notes)
+    };
+    assert!(
+        why.contains("too detailed and its path too long")
+            && why.contains("both limits passed")
+            && why.contains("(limit 20 k)")
+            && why.contains("(limit 0.2 k)"),
+        "{why}"
+    );
+    assert!(
+        pl.passes.is_empty() && pl.joins.is_empty(),
+        "a refused plan has no passes: the Offset rings take the area"
+    );
 }
 
 /// The pockets that grow today keep their plans: each spends at most
@@ -100,11 +127,24 @@ fn the_island_trips_lowered_geometry_limits_by_name() {
 #[test]
 #[ignore = "heavy lane: release --ignored (the 60 x 14 slot and 60 x 22 channel pockets grown whole, ~140 s debug)"]
 fn the_fixtures_that_grow_today_stay_under_the_geometry_budget() {
-    for (name, reg) in [("narrow slot 14x60", rect(0.0, 0.0, 60.0, 14.0)), ("channel 22x60", rect(0.0, 0.0, 60.0, 22.0))] {
+    for (name, reg) in [
+        ("narrow slot 14x60", rect(0.0, 0.0, 60.0, 14.0)),
+        ("channel 22x60", rect(0.0, 0.0, 60.0, 22.0)),
+    ] {
         let (t, peak) = spent(&reg);
-        eprintln!("{name}: {peak} vertices ({:.2} of the budget)", peak as f64 / GEOM_MAX as f64);
+        eprintln!(
+            "{name}: {peak} vertices ({:.2} of the budget)",
+            peak as f64 / GEOM_MAX as f64
+        );
         assert!(peak > 0, "{name} grows");
-        assert!(peak as f64 * MARGIN <= GEOM_MAX as f64, "{name}: {peak} vertices, under {MARGIN}x margin");
-        assert!(!t.notes.iter().any(|n| n.contains("too detailed")), "{name}: {:?}", t.notes);
+        assert!(
+            peak as f64 * MARGIN <= GEOM_MAX as f64,
+            "{name}: {peak} vertices, under {MARGIN}x margin"
+        );
+        assert!(
+            !t.notes.iter().any(|n| n.contains("too detailed")),
+            "{name}: {:?}",
+            t.notes
+        );
     }
 }

@@ -127,10 +127,22 @@ impl NestSummary {
     pub fn of(report: &camcraft_geometry::nesting::NestReport) -> Self {
         let mut parts: BTreeMap<&str, NestPart> = BTreeMap::new();
         for (name, n) in &report.requested_counts {
-            parts.entry(name).or_insert_with(|| NestPart { name: name.clone(), ..NestPart::default() }).requested = *n;
+            parts
+                .entry(name)
+                .or_insert_with(|| NestPart {
+                    name: name.clone(),
+                    ..NestPart::default()
+                })
+                .requested = *n;
         }
         for (name, n) in &report.placed_counts {
-            parts.entry(name).or_insert_with(|| NestPart { name: name.clone(), ..NestPart::default() }).placed = *n;
+            parts
+                .entry(name)
+                .or_insert_with(|| NestPart {
+                    name: name.clone(),
+                    ..NestPart::default()
+                })
+                .placed = *n;
         }
         NestSummary {
             sheet_count: report.sheet_count,
@@ -184,13 +196,21 @@ impl SheetReport {
     /// The operations that have no generated path, in report order.
     #[must_use]
     pub fn not_generated(&self) -> Vec<&str> {
-        self.ops.iter().filter(|o| !o.generated).map(|o| o.name.as_str()).collect()
+        self.ops
+            .iter()
+            .filter(|o| !o.generated)
+            .map(|o| o.name.as_str())
+            .collect()
     }
 
     /// The operations whose path is stale, in report order.
     #[must_use]
     pub fn stale(&self) -> Vec<&str> {
-        self.ops.iter().filter(|o| o.generated && o.stale).map(|o| o.name.as_str()).collect()
+        self.ops
+            .iter()
+            .filter(|o| o.generated && o.stale)
+            .map(|o| o.name.as_str())
+            .collect()
     }
 }
 

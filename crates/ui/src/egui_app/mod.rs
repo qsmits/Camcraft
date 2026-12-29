@@ -37,17 +37,17 @@ pub(crate) mod gpu_select;
 // #4394: the module lives in the UI kit crate; the old path stays.
 pub use camcraft_ui_kit::contrast;
 mod boundary;
-mod pick_button;
+mod browser_open;
+mod debug_info;
+mod donate;
 mod gcode_highlight;
 mod gcode_view;
-mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
+mod pick_button;
 mod report; // #1696: the Report door - the new-issue form window and its screenshot.
 mod report_scrub; // #2744: the shared report names each path by its last component only.
 mod status_alert;
 mod stock_info;
-mod browser_open;
-mod donate;
 // #2384: the Home button and the recent projects start page.
 pub(crate) mod home;
 mod tips;
@@ -65,87 +65,90 @@ pub(crate) mod settings_toolbar;
 mod settings_navigation;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
-pub(crate) mod ui_scale;
-mod update_notice;
-mod machine_page;
-mod tool_list_page;
-mod stock_page;
-mod stock_profiles;
-mod stock_text;
-mod engrave_text;
-mod stock_quick_op;
-mod dxf_units_dialog;
 mod dxf_drop;
+mod dxf_units_dialog;
+mod engrave_text;
+mod machine_page;
 mod op_source;
 mod stock_axis_rows;
+mod stock_page;
+mod stock_profiles;
+mod stock_quick_op;
+mod stock_text;
+mod tool_list_page;
+pub(crate) mod ui_scale;
+mod update_notice;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
-pub mod colorvision; mod colorvision_ground;
+mod app_icon;
+pub mod colorvision;
+mod colorvision_ground;
+pub mod cvd;
+mod finish3d_boundary_row;
+pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
+mod finish3d_stepdown_row;
 pub mod ground_ink;
-pub mod window_chrome;
+mod icons;
+pub(crate) mod layout;
+mod load_field;
+mod op_icons;
+mod pass_start_row;
 pub(crate) mod post_dialog;
 pub(crate) mod post_dialog_tabs;
-pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
+pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_script_options;
 mod program_info;
-pub mod cvd;
-mod app_icon;
-mod icons;
-mod op_icons;
 mod tool_icons;
-pub(crate) mod layout;
-pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
-mod load_field; mod unread_file;
-mod pass_start_row;
-pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
-mod finish3d_boundary_row;
-mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
+mod unread_file;
+pub mod window_chrome;
+pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine. // #1531: the 3D Finish Waterline's stepdown row.
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
-mod machine_edm_editor;
 mod kit_rows;
-pub(crate) mod library_view; // #6570: what the library pages share.
 mod kit_table;
+pub(crate) mod library_view; // #6570: what the library pages share.
+mod machine_edm_editor;
 mod machine_grid;
 mod machine_table;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
-pub(crate) mod post_refusal;
 pub(crate) mod import_failure;
+pub(crate) mod post_refusal;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
-pub(crate) mod issues_card;
 pub(crate) mod error_text; // #867: the one copyable error widget.
+pub(crate) mod issues_card;
 pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
 pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).
+pub(crate) mod approach_page;
+mod face_start_rows;
+mod feeds_page;
+mod hole_pick_row; // #6098: the Geometry tab's Pick holes row.
+mod lead_page;
 pub(crate) mod machine_axis_chain;
 pub(crate) mod machine_file_editor;
-mod feeds_page;
-mod spindle_row;
-pub(crate) mod approach_page;
-mod lead_page;
 mod offset_pick_rows;
-mod start_exit_rows; mod face_start_rows;
-mod hole_pick_row; // #6098: the Geometry tab's Pick holes row.
-mod turning_start_exit_rows;
-mod predrilled_page;
 pub(crate) mod op_tabs;
 mod painted;
+mod predrilled_page;
 mod sim_steps;
+mod spindle_row;
+mod start_exit_rows;
+mod turning_start_exit_rows;
 // #5506: the Simulate playback card at the bottom of the view.
+mod pages;
 pub(crate) mod playback_card;
 pub(crate) mod tree_state;
-mod pages;
 // #739: the WCS page, split out of pages.rs.
-mod wcs_page;
 mod step_budget_row;
+mod wcs_page;
 // #1339: the model page's "Vouch for this mesh" row.
 mod vouch_row;
 // #1094: the stock page's raw-stock-only checkbox.
@@ -184,24 +187,25 @@ pub(crate) mod tool_library_dialog;
 pub(crate) mod tool_preview;
 // #890: the tool editor's per-material cutting data.
 mod tool_cutting_rows;
-mod tool_turning_row;
 mod tool_profile_page;
+mod tool_turning_row;
 // #2007/#3914: what the Properties tool preview draws, with the cutter outline memo.
 mod tool_preview_inputs;
 // #793: the built-in taper holder picker (#3930: the tool library window's assembly group).
 mod tool_holder_picker;
 // #93 slice 2: the Profile tab's drawn cutter, neck and shank.
+mod setup_wcs_pick;
 mod tool_cutter_page;
 mod tool_cutter_params;
-mod setup_wcs_pick;
-mod wcs_footer; mod wcs_lathe_zero;
+mod wcs_footer;
+mod wcs_lathe_zero;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
-mod setup_pages;
 mod guided_setup;
-mod setup_settings_page;
+mod setup_pages;
 mod setup_post_page;
 mod setup_rotary_page;
+mod setup_settings_page;
 // #5465: the WCS origin from the rotary pivot, under the rotary rows.
 mod setup_rotary_pivot;
 // #5465: one stated point's X/Y/Z rows (one command for each drag or typed number).
@@ -209,20 +213,28 @@ mod xyz_rows;
 // #3592: the trunnion-mount rows of a setup's Machine page.
 mod setup_trunnion_page;
 // #509: one fixture's row on the Fixtures page, sized to the pane.
-mod fixture_rows; mod fixture_says; mod fixtures_page;
+mod fixture_rows;
+mod fixture_says;
+mod fixtures_page;
 // #561: the locate-in-fixture mate tools (Fixtures page and Model page).
 mod locate_form;
 // #326: the Setups page's part-alignment control.
 mod setup_align_pick;
 pub(crate) use {setup_align_pick::align_text, tree_menu::play_from};
 // #330: the Setups page's lay-on-a-plane row.
+#[cfg(test)]
+mod fixture_menu_util; // the menu of an item
 mod model_align_row;
-mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
-mod setup_plane_pick;
 mod setup_axis_pick;
-mod setup_commit; mod setup_home; mod setup_home_fit;
-#[cfg(test)] mod fixture_menu_util; // the menu of an item
-pub(crate) mod vise_card; mod vise_facts; pub(crate) use vise_facts::ViseFacts; mod setup_orient_pick;
+mod setup_commit;
+mod setup_home;
+mod setup_home_fit;
+mod setup_plane_pick;
+mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
+pub(crate) mod vise_card;
+mod vise_facts;
+pub(crate) use vise_facts::ViseFacts;
+mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;
 // #701: the Setups page's set-WCS-from-features role row.
@@ -257,9 +269,9 @@ mod probe_page;
 // #670: the Plasma Profile's page.
 mod plasma_page;
 mod plasma_rules_page;
-mod waterjet_page;
 mod sheet_leads_page;
 mod sheet_tabs_page;
+mod waterjet_page;
 // #4081: the Laser Profile's page.
 mod laser_page;
 // #4587: the Center Punch's page.
@@ -271,21 +283,22 @@ mod sinker_page;
 mod sinker_pick_rows;
 mod trochoid_page;
 // #1444: the Slot Undercut kind's fields.
-mod undercut_page;
-mod kind_editors;
-mod deburr_page;
-mod mill2d_more_page;
-mod vcarve_page; mod browser_setup_props;
-mod mill2d_page;
+mod browser_setup_props;
 mod contour_finish_rows;
+mod deburr_page;
+mod kind_editors;
+mod mill2d_more_page;
+mod mill2d_page;
+mod undercut_page;
+mod vcarve_page;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
 // #2884: 2D Adaptive's "Rest machining" group on the Passes tab.
-mod rest_adaptive_page;
 mod mill3d_page;
-mod multiaxis_page;
 mod multiaxis_deburr_page;
+mod multiaxis_page;
 pub(crate) mod op_page;
+mod rest_adaptive_page;
 // #144: macOS Cmd+Q / app-menu Quit routed through the guarded Quit.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod os_quit;
@@ -295,8 +308,8 @@ mod rotary_page;
 mod rotary_guided_page;
 // #8249: the rotary ball kinds' one "keep the cut off the tool's tip" choice.
 mod off_tip;
-mod turning_more_page;
 mod thread_infeed_page;
+mod turning_more_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
 pub(crate) mod kit_prompt;
@@ -308,37 +321,40 @@ mod machine_mode_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.
+mod file_drop;
 mod overwrite_prompt;
 mod panes;
 mod recent_drop;
-mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
 mod setup_file_drop;
 mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
-pub(crate) mod browser_tree;
-pub(crate) mod browser_kit; mod browser_live; mod browser_state;
+pub(crate) mod browser_kit;
 mod browser_kit_fonts;
+mod browser_live;
+mod browser_state;
+pub(crate) mod browser_tree;
 pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.
-mod browser_models;
-mod tree_entry;
-mod browser_pane; pub(crate) mod browser_stock_dims;
-mod tree_menu;
 mod browser_menu;
+mod browser_models;
+mod browser_pane;
+pub(crate) mod browser_stock_dims;
 pub(crate) mod fixture_menu;
 mod model_group_menu;
 mod model_group_page;
+mod tree_entry;
+mod tree_menu;
 // #339 slice 6: the fixture library's Save / Insert dialogs.
-pub(crate) mod fixture_library_dialog;
-pub(crate) mod fixture_vise_dialog;
-pub(crate) mod fixture_plate_dialog;
-mod fixture_plate_rows;
-mod fixture_modvise_rows;
 pub(crate) mod fixture_accessory_dialog;
 mod fixture_accessory_rows;
+pub(crate) mod fixture_library_dialog;
+mod fixture_modvise_rows;
+pub(crate) mod fixture_plate_dialog;
+mod fixture_plate_rows;
 mod fixture_profile_dialog;
 mod fixture_profile_rows;
+pub(crate) mod fixture_vise_dialog;
 pub(crate) mod shell;
 // #31: the winit window, loop and per-frame draw - native only; the
 // browser build keeps `shell` (the shared frame) and refuses `run` below.
@@ -363,31 +379,31 @@ pub mod theme_files;
 // pub(crate) past egui_app: the crate-level law tests read the scene
 // digest straight (the imgui panels' fold checks moved there at M-g), and
 // the view cube's pick law straight.
-pub(crate) mod viewport_hud;
-pub(crate) mod viewport_bar;
 pub(crate) mod display_menu;
 pub(crate) mod move_handles;
+pub(crate) mod nav_input;
+pub(crate) mod nav_presets;
 pub(crate) mod turn_handles;
+pub(crate) mod viewport_bar;
+pub(crate) mod viewport_hud;
 pub(crate) mod viewport_layout;
 pub(crate) mod viewport_touch;
 pub(crate) mod viewport_trackpad;
-pub(crate) mod nav_input;
-pub(crate) mod nav_presets;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.
+pub(crate) mod heights_key;
 pub(crate) mod viewport_hint;
 pub(crate) mod viewport_toolbar;
 pub(crate) mod viewport_toolbar_glyphs;
-pub(crate) mod heights_key;
 // #5505 (revD slice 11): the move-type key card, same place as the heights key.
 pub(crate) mod move_key;
 pub(crate) mod world;
 mod world_verts;
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 pub(crate) mod test_harness;
+#[cfg(test)]
+mod tests;
 // #6203: the egui_app test suites' registry, split out of this file.
 #[cfg(test)]
 mod suites;
@@ -395,22 +411,22 @@ mod suites;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
+mod field_focus_tests;
+#[cfg(test)]
 mod fixture_plate_tests;
 #[cfg(test)]
-mod post_dialog_keys_tests;
-#[cfg(test)]
-mod sinker_machine_tests;
+mod gpu_test_lock;
 #[cfg(test)]
 mod heights_tests;
 #[cfg(test)]
-mod field_focus_tests;
-#[cfg(test)]
-mod thread_hand_tests;
-#[cfg(test)]
-mod gpu_test_lock;
-mod setup_stock_pick;
+mod post_dialog_keys_tests;
 #[cfg(test)]
 mod rest_pocket_tests;
+mod setup_stock_pick;
+#[cfg(test)]
+mod sinker_machine_tests;
+#[cfg(test)]
+mod thread_hand_tests;
 
 mod entry;
 pub use entry::run;

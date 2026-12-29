@@ -94,7 +94,10 @@ fn origins(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
 /// The setups that the stock passes on its way into `user`, which takes it from
 /// the setup before (#9399): each one between an origin of it and `user`.
 pub(crate) fn passed(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
-    origins(world, user, cuts).iter().flat_map(|origin| between(world, origin, user)).collect()
+    origins(world, user, cuts)
+        .iter()
+        .flat_map(|origin| between(world, origin, user))
+        .collect()
 }
 
 /// The line of a block of `mid` that is not in the stock carried from `origin`
@@ -123,9 +126,11 @@ fn lost(world: &World, origin: &str, mid: &str, user: &str) -> Option<String> {
 /// The setups after `origin` and before `user`, the nearest one to `user` first.
 fn between(world: &World, origin: &str, user: &str) -> Vec<String> {
     // Each step goes one setup back, so the first setup ends the walk.
-    std::iter::successors(setup_stock::previous(world, user), |at| setup_stock::previous(world, at))
-        .take_while(|at| at != origin)
-        .collect()
+    std::iter::successors(setup_stock::previous(world, user), |at| {
+        setup_stock::previous(world, at)
+    })
+    .take_while(|at| at != origin)
+    .collect()
 }
 
 /// The setup on whose stock the simulation starts the piece that it has in
@@ -172,8 +177,15 @@ fn goes_under(world: &World, origin: &str, mid: &str, user: &str) -> Result<bool
     let bottom = |s: &str| -> Result<f64, String> {
         let none = || format!("the stock of '{s}' has no geometry");
         let e = setup::stock_entity(world, Some(s)).ok_or_else(none)?;
-        let facets = seen(world, &model::world_facets(world, &e).ok_or_else(none)?, s, user)?;
-        setup_align::bounds(facets.iter().flat_map(|f| [f.a, f.b, f.c])).map(|b| b.min.z).ok_or_else(none)
+        let facets = seen(
+            world,
+            &model::world_facets(world, &e).ok_or_else(none)?,
+            s,
+            user,
+        )?;
+        setup_align::bounds(facets.iter().flat_map(|f| [f.a, f.b, f.c]))
+            .map(|b| b.min.z)
+            .ok_or_else(none)
     };
     let (declared, carried) = (bottom(mid)?, bottom(origin)?);
     if !(declared.is_finite() && carried.is_finite()) {
@@ -186,7 +198,10 @@ fn goes_under(world: &World, origin: &str, mid: &str, user: &str) -> Result<bool
 fn seen(world: &World, facets: &[Triangle], from: &str, to: &str) -> Result<Vec<Triangle>, String> {
     let t = transform_between(world, from, to)?;
     let p = |q: Point3| transform_point(q, t.pos, t.rot);
-    Ok(facets.iter().map(|f| Triangle::new(p(f.a), p(f.b), p(f.c))).collect())
+    Ok(facets
+        .iter()
+        .map(|f| Triangle::new(p(f.a), p(f.b), p(f.c)))
+        .collect())
 }
 
 /// Where the block of `mid` stands outside the stock of `origin`, in words. A
@@ -194,24 +209,43 @@ fn seen(world: &World, facets: &[Triangle], from: &str, to: &str) -> Result<Vec<
 fn past(world: &World, origin: &str, mid: &str, user: &str) -> Result<Option<String>, String> {
     let stock = |s: &str| {
         let e = setup::stock_entity(world, Some(s))?;
-        Some((model::stock_def_of(world, &e)?, model::transform_of(world, &e).unwrap_or_default(), model::world_facets(world, &e)?))
+        Some((
+            model::stock_def_of(world, &e)?,
+            model::transform_of(world, &e).unwrap_or_default(),
+            model::world_facets(world, &e)?,
+        ))
     };
     let of = |s: &str| stock(s).ok_or_else(|| format!("the stock of '{s}' has no geometry"));
     let (shape, at, carried) = of(origin)?;
     let (_, _, declared) = of(mid)?;
-    let points = |facets: &[Triangle]| -> Vec<Point3> { facets.iter().flat_map(|f| [f.a, f.b, f.c]).collect() };
+    let points = |facets: &[Triangle]| -> Vec<Point3> {
+        facets.iter().flat_map(|f| [f.a, f.b, f.c]).collect()
+    };
     let bounds = setup_align::bounds(points(&carried).into_iter()).map(|b| (b.min, b.max));
-    let sides = missing(&points(&seen(world, &declared, mid, origin)?), &shape, at, bounds)?;
+    let sides = missing(
+        &points(&seen(world, &declared, mid, origin)?),
+        &shape,
+        at,
+        bounds,
+    )?;
     if !sides.is_empty() {
-        return Ok(Some(format!("stands past it by {}, seen in '{origin}'", sides.join(", "))));
+        return Ok(Some(format!(
+            "stands past it by {}, seen in '{origin}'",
+            sides.join(", ")
+        )));
     }
     if !matches!(shape, StockShape::FromModel { .. }) {
         return Ok(None);
     }
     let what = format!("has material where it has none, seen in '{user}'");
-    Ok(match crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)? {
-        Past::Nothing => None,
-        Past::Material => Some(what),
-        Past::OuterBox => Some(format!("{what} ({READ_AS_OUTER_BOX})")),
-    })
+    Ok(
+        match crate::rest::stands_past(
+            &seen(world, &declared, mid, user)?,
+            &seen(world, &carried, origin, user)?,
+        )? {
+            Past::Nothing => None,
+            Past::Material => Some(what),
+            Past::OuterBox => Some(format!("{what} ({READ_AS_OUTER_BOX})")),
+        },
+    )
 }

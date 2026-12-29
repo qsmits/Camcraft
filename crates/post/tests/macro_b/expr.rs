@@ -22,7 +22,11 @@ pub trait Vars {
 
 impl Cursor {
     pub fn new(text: &str) -> Self {
-        let b = text.bytes().filter(|c| !c.is_ascii_whitespace()).map(|c| c.to_ascii_uppercase()).collect();
+        let b = text
+            .bytes()
+            .filter(|c| !c.is_ascii_whitespace())
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
         Self { b, i: 0 }
     }
 
@@ -40,7 +44,10 @@ impl Cursor {
 
     /// Consume `k` when the block continues with it.
     pub fn kw(&mut self, k: &str) -> bool {
-        let hit = self.b.get(self.i..).is_some_and(|r| r.starts_with(k.as_bytes()));
+        let hit = self
+            .b
+            .get(self.i..)
+            .is_some_and(|r| r.starts_with(k.as_bytes()));
         if hit {
             self.i += k.len();
         }
@@ -62,7 +69,8 @@ impl Cursor {
             self.i += 1;
         }
         let s = String::from_utf8_lossy(self.b.get(start..self.i).unwrap_or(&[])).into_owned();
-        s.parse::<f64>().map_err(|_| format!("expected a number at {:?}", self.rest()))
+        s.parse::<f64>()
+            .map_err(|_| format!("expected a number at {:?}", self.rest()))
     }
 
     /// A letter address (`G`, `X`, ...), consumed.
@@ -74,7 +82,11 @@ impl Cursor {
 
     /// A variable number after `#`: a literal or a bracketed expression.
     pub fn var_no(&mut self, v: &dyn Vars) -> Result<u32, String> {
-        let n = if self.peek() == Some(b'[') { self.primary(v)? } else { self.num()? };
+        let n = if self.peek() == Some(b'[') {
+            self.primary(v)?
+        } else {
+            self.num()?
+        };
         if n < 0.0 || n.fract() != 0.0 || n > 99_999.0 {
             return Err(format!("#{n} is not a variable number"));
         }

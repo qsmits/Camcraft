@@ -17,7 +17,9 @@ use super::lead_fit::{plan_leads, segs_hold, slack};
 use super::levels::{Cert, Motion};
 use super::ring::dist;
 
-pub(super) use super::contour_entry_arc::{OpenedArc, bore_arc_entry, seg_dist, wall_arc_to, wall_arc_top};
+pub(super) use super::contour_entry_arc::{
+    OpenedArc, bore_arc_entry, seg_dist, wall_arc_to, wall_arc_top,
+};
 
 /// Everything a level's engagement reads, borrowed from `contour`.
 pub(super) struct Engage<'a> {
@@ -59,8 +61,8 @@ pub(super) fn seam_leads(
     }
     let n = poly.len();
     let closed = n > 2 && dist(poly[0], poly[n - 1]) <= 1e-9;
-    let tangential =
-        matches!(p.lead, Lead::Tangential { .. }) && matches!(p.lead_out_shape(), Lead::Tangential { .. });
+    let tangential = matches!(p.lead, Lead::Tangential { .. })
+        && matches!(p.lead_out_shape(), Lead::Tangential { .. });
     if !(closed && tangential && crosses(planned.0, &planned.1, poly[0], &planned.2)) {
         return planned;
     }
@@ -80,7 +82,11 @@ pub(super) fn seam_leads(
     let out = match ccw {
         Some(ccw) if along > 0.0 && rho.is_finite() && rho > 0.0 => {
             let c = Point2::new(s.x + n1.x * rho, s.y + n1.y * rho);
-            vec![Seg::Arc { center: c, ccw, to: e }]
+            vec![Seg::Arc {
+                center: c,
+                ccw,
+                to: e,
+            }]
         }
         _ => Vec::new(),
     };
@@ -160,7 +166,8 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
 /// far end of one closed circle - are contact, not crossing.
 pub(super) fn crosses(a0: Point2, a: &[Seg], b0: Point2, b: &[Seg]) -> bool {
     let (pa, pb) = (flatten(a0, a), flatten(b0, b));
-    pa.windows(2).any(|s| pb.windows(2).any(|t| chords_cross(s[0], s[1], t[0], t[1])))
+    pa.windows(2)
+        .any(|s| pb.windows(2).any(|t| chords_cross(s[0], s[1], t[0], t[1])))
 }
 
 /// Do chords `s0-s1` and `t0-t1` properly cross? Chords touching at a

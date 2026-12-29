@@ -12,9 +12,17 @@ use flecs_ecs::prelude::World;
 /// Setup1 has the small block and no cut. Setup2 has the large block, `plain` and
 /// a Face to Z58 with `count` copies. Setup3 has the small block and the low rapid.
 fn larger_block(probed: bool, plain: bool, count: u32, first_on: bool) -> World {
-    let mut cuts = if plain { top_face("Plain", 59.0) } else { Vec::new() };
+    let mut cuts = if plain {
+        top_face("Plain", 59.0)
+    } else {
+        Vec::new()
+    };
     cuts.extend(top_face("Face1", 58.0));
-    let world = job(vec![hold(OWN, probed, Vec::new()), hold(FULL, false, cuts), hold(OWN, false, low())]);
+    let world = job(vec![
+        hold(OWN, probed, Vec::new()),
+        hold(FULL, false, cuts),
+        hold(OWN, false, low()),
+    ]);
     copied(&world, "Face1", [1.0, 0.0, 0.0], (count, 0.01), first_on);
     world
 }

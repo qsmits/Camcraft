@@ -44,8 +44,10 @@ fn draw(ui: &mut Ui, state: &mut State) {
     let mut pick = current.id;
     row(ui, MOUSE_MAPPING, Some(help), |ui| {
         layout::prop_row_hint(ui, MOUSE_MAPPING, help, |ui| {
-            let rows: Vec<(&'static str, String, Option<&str>)> =
-                NAV_PRESETS.iter().map(|p| (p.id, p.label.to_owned(), Some(p.help))).collect();
+            let rows: Vec<(&'static str, String, Option<&str>)> = NAV_PRESETS
+                .iter()
+                .map(|p| (p.id, p.label.to_owned(), Some(p.help)))
+                .collect();
             let r = layout::kit_choice(ui, "settings-mouse-mapping", &mut pick, &rows, DROP_W);
             layout::name_by_row(ui, r);
         });
@@ -69,7 +71,11 @@ fn wheel_rows(ui: &mut Ui, state: &mut State) {
             let mut speed = state.wheel.wheel_zoom_speed;
             let range = 0.25..=4.0;
             let format = |v: f64| format!("{v:.2}×");
-            let options = solidcraft_ui_kit::Slider { step: Some(0.05), format, ..Default::default() };
+            let options = solidcraft_ui_kit::Slider {
+                step: Some(0.05),
+                format,
+                ..Default::default()
+            };
             let r = solidcraft_ui_kit::slider(ui, &mut speed, range, options);
             let r = layout::name_by_row(ui, r);
             if r.changed() {
@@ -83,7 +89,13 @@ fn wheel_rows(ui: &mut Ui, state: &mut State) {
 }
 
 /// One wheel checkbox, named by its row, on the boolean that `field` names.
-fn check_row(ui: &mut Ui, state: &mut State, label: &str, help: &str, field: fn(&mut WheelPrefs) -> &mut bool) {
+fn check_row(
+    ui: &mut Ui,
+    state: &mut State,
+    label: &str,
+    help: &str,
+    field: fn(&mut WheelPrefs) -> &mut bool,
+) {
     row(ui, label, Some(help), |ui| {
         layout::prop_row_hint(ui, label, help, |ui| {
             let mut on = *field(&mut state.wheel);
@@ -99,7 +111,9 @@ fn check_row(ui: &mut Ui, state: &mut State, label: &str, help: &str, field: fn(
 
 /// Keep the choice. `None` is the default mapping (Restore page defaults).
 pub(crate) fn set(state: &mut State, id: Option<&str>) {
-    state.mouse_mapping = id.filter(|id| nav_presets::preset(Some(id)).id == *id).map(str::to_owned);
+    state.mouse_mapping = id
+        .filter(|id| nav_presets::preset(Some(id)).id == *id)
+        .map(str::to_owned);
     // #7558: the mapping sets the wheel's zoom direction when it is chosen.
     state.wheel.zoom_reverse = nav_presets::preset(state.mouse_mapping.as_deref()).reverse_wheel;
     state.persist_prefs();

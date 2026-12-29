@@ -20,7 +20,11 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
 pub fn point_segment_distance(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -32,7 +36,8 @@ pub fn point_segment_distance(p: Point2, a: Point2, b: Point2) -> f64 {
 pub fn segments_cross(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> bool {
     let (oa, ob) = (orient(b0, b1, a0), orient(b0, b1, a1));
     let (oc, od) = (orient(a0, a1, b0), orient(a0, a1, b1));
-    ((oa > 0.0 && ob < 0.0) || (oa < 0.0 && ob > 0.0)) && ((oc > 0.0 && od < 0.0) || (oc < 0.0 && od > 0.0))
+    ((oa > 0.0 && ob < 0.0) || (oa < 0.0 && ob > 0.0))
+        && ((oc > 0.0 && od < 0.0) || (oc < 0.0 && od > 0.0))
 }
 
 /// The least distance between the closed segments `a0`-`a1` and `b0`-`b1`:
@@ -43,7 +48,9 @@ pub fn segments_cross(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> bool {
 /// apart.
 #[must_use]
 pub fn segment_gap(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> f64 {
-    let finite = [a0, a1, b0, b1].iter().all(|p| p.x.is_finite() && p.y.is_finite());
+    let finite = [a0, a1, b0, b1]
+        .iter()
+        .all(|p| p.x.is_finite() && p.y.is_finite());
     if !finite || segments_cross(a0, a1, b0, b1) {
         return 0.0;
     }
@@ -63,16 +70,44 @@ mod tests {
 
     #[test]
     fn crossing_segments_have_no_gap() {
-        assert_eq!(segment_gap(p(0.0, 0.0), p(2.0, 2.0), p(0.0, 2.0), p(2.0, 0.0)), 0.0);
-        assert!(segments_cross(p(0.0, 0.0), p(2.0, 2.0), p(0.0, 2.0), p(2.0, 0.0)));
+        assert_eq!(
+            segment_gap(p(0.0, 0.0), p(2.0, 2.0), p(0.0, 2.0), p(2.0, 0.0)),
+            0.0
+        );
+        assert!(segments_cross(
+            p(0.0, 0.0),
+            p(2.0, 2.0),
+            p(0.0, 2.0),
+            p(2.0, 0.0)
+        ));
     }
 
     #[test]
     fn a_touch_a_shared_end_and_an_overlap_do_not_cross() {
-        assert!(!segments_cross(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(1.0, 3.0)));
-        assert!(!segments_cross(p(0.0, 0.0), p(2.0, 0.0), p(2.0, 0.0), p(3.0, 1.0)));
-        assert!(!segments_cross(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(3.0, 0.0)));
-        assert!(!segments_cross(p(0.0, 0.0), p(1.0, 0.0), p(2.0, -1.0), p(2.0, 1.0)));
+        assert!(!segments_cross(
+            p(0.0, 0.0),
+            p(2.0, 0.0),
+            p(1.0, 0.0),
+            p(1.0, 3.0)
+        ));
+        assert!(!segments_cross(
+            p(0.0, 0.0),
+            p(2.0, 0.0),
+            p(2.0, 0.0),
+            p(3.0, 1.0)
+        ));
+        assert!(!segments_cross(
+            p(0.0, 0.0),
+            p(2.0, 0.0),
+            p(1.0, 0.0),
+            p(3.0, 0.0)
+        ));
+        assert!(!segments_cross(
+            p(0.0, 0.0),
+            p(1.0, 0.0),
+            p(2.0, -1.0),
+            p(2.0, 1.0)
+        ));
     }
 
     #[test]
@@ -85,14 +120,29 @@ mod tests {
 
     #[test]
     fn a_touch_and_an_overlap_have_no_gap() {
-        assert_eq!(segment_gap(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(1.0, 3.0)), 0.0);
-        assert_eq!(segment_gap(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(3.0, 0.0)), 0.0);
-        assert_eq!(segment_gap(p(0.0, 0.0), p(2.0, 0.0), p(2.0, 0.0), p(3.0, 1.0)), 0.0);
+        assert_eq!(
+            segment_gap(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(1.0, 3.0)),
+            0.0
+        );
+        assert_eq!(
+            segment_gap(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(3.0, 0.0)),
+            0.0
+        );
+        assert_eq!(
+            segment_gap(p(0.0, 0.0), p(2.0, 0.0), p(2.0, 0.0), p(3.0, 1.0)),
+            0.0
+        );
     }
 
     #[test]
     fn a_point_segment_and_a_non_finite_point_are_read() {
-        assert!((point_segment_distance(p(1.0, 1.0), p(0.0, 0.0), p(0.0, 0.0)) - 2f64.sqrt()).abs() < 1e-12);
-        assert_eq!(segment_gap(p(f64::NAN, 0.0), p(1.0, 0.0), p(0.0, 1.0), p(1.0, 1.0)), 0.0);
+        assert!(
+            (point_segment_distance(p(1.0, 1.0), p(0.0, 0.0), p(0.0, 0.0)) - 2f64.sqrt()).abs()
+                < 1e-12
+        );
+        assert_eq!(
+            segment_gap(p(f64::NAN, 0.0), p(1.0, 0.0), p(0.0, 1.0), p(1.0, 1.0)),
+            0.0
+        );
     }
 }

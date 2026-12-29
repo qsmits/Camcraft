@@ -86,7 +86,12 @@ impl ToolBodyUi {
     /// The placement view's orbit, as one value (#3894).
     #[must_use]
     pub fn orbit(&self) -> Orbit {
-        Orbit { yaw: self.yaw, pitch: self.pitch, zoom: self.zoom, pan: self.pan }
+        Orbit {
+            yaw: self.yaw,
+            pitch: self.pitch,
+            zoom: self.zoom,
+            pan: self.pan,
+        }
     }
 
     /// #8275: the draft last mirrored the body `landed` (by identity); a
@@ -110,7 +115,11 @@ pub const ZOOM_MAX: f32 = 5.0;
 #[must_use]
 pub fn clamp_zoom(z: f32, by: f32) -> f32 {
     let next = z + by;
-    if next.is_finite() { next.clamp(ZOOM_MIN, ZOOM_MAX) } else { z.clamp(ZOOM_MIN, ZOOM_MAX) }
+    if next.is_finite() {
+        next.clamp(ZOOM_MIN, ZOOM_MAX)
+    } else {
+        z.clamp(ZOOM_MIN, ZOOM_MAX)
+    }
 }
 
 /// #3894: the orbit of a small model view (the body placement view, the
@@ -197,7 +206,12 @@ impl State {
             return;
         }
         let lathe = self.lathe_draft_for(world.as_ref());
-        let mut d = ToolBodyUi { tool: self.tool_ui.name.clone(), axis: [0.0, 0.0, 1.0], lathe, ..ToolBodyUi::default() };
+        let mut d = ToolBodyUi {
+            tool: self.tool_ui.name.clone(),
+            axis: [0.0, 0.0, 1.0],
+            lathe,
+            ..ToolBodyUi::default()
+        };
         if let Some(b) = world {
             d.pieces = camcraft_app::tool_body_assembly::pieces_of(&b);
             d.source = b.source;
@@ -271,7 +285,12 @@ impl State {
         }
         let key: PreviewKey = (
             d.facets.as_ptr() as usize,
-            [d.axis[0].to_bits(), d.axis[1].to_bits(), d.axis[2].to_bits(), d.offset.to_bits()],
+            [
+                d.axis[0].to_bits(),
+                d.axis[1].to_bits(),
+                d.axis[2].to_bits(),
+                d.offset.to_bits(),
+            ],
         );
         if d.preview.as_ref().is_none_or(|(k, _)| *k != key) {
             d.preview = Some((key, tool_body_view::preview(&d.facets, d.axis, d.offset)));
@@ -306,7 +325,10 @@ impl State {
                     d.align_note = Some("manual placement".into());
                     *self.status = format!(
                         "axis picked: {}",
-                        tool_body_view::axis_label(n).map_or_else(|| format!("({:.3}, {:.3}, {:.3})", n[0], n[1], n[2]), str::to_owned)
+                        tool_body_view::axis_label(n).map_or_else(
+                            || format!("({:.3}, {:.3}, {:.3})", n[0], n[1], n[2]),
+                            str::to_owned
+                        )
                     );
                 }
                 None => *self.status = "axis not picked: that facet has no area".into(),
@@ -333,17 +355,26 @@ impl State {
 
     /// "Apply body": queue the one `SetToolBody` for the draft.
     pub(crate) fn queue_apply_tool_body(&mut self) {
-        self.pending.extend(body_step(&self.tool_body_ui, &self.tool_ui.name));
+        self.pending
+            .extend(body_step(&self.tool_body_ui, &self.tool_ui.name));
     }
 
     /// "Clear body": a landed body is cleared by command (undoable); an
     /// unapplied import is only dropped from the draft.
     pub(crate) fn clear_tool_body(&mut self) {
         if self.editor_tool_body().is_some() {
-            self.pending.push_back(CommandKind::SetToolBody { name: self.tool_ui.name.clone(), body: None });
+            self.pending.push_back(CommandKind::SetToolBody {
+                name: self.tool_ui.name.clone(),
+                body: None,
+            });
         } else {
             let lathe = self.lathe_draft_for(None);
-            self.tool_body_ui = ToolBodyUi { tool: self.tool_ui.name.clone(), axis: [0.0, 0.0, 1.0], lathe, ..ToolBodyUi::default() };
+            self.tool_body_ui = ToolBodyUi {
+                tool: self.tool_ui.name.clone(),
+                axis: [0.0, 0.0, 1.0],
+                lathe,
+                ..ToolBodyUi::default()
+            };
         }
     }
 
@@ -354,15 +385,30 @@ impl State {
         let res = match body {
             None => SetToolBody::new(&self.world, name, None),
             Some(b) if !b.pieces.is_empty() => {
-                let spec = ToolBodySpec { source: b.source, facets: b.facets.to_vec(), axis: b.axis, offset: b.offset };
+                let spec = ToolBodySpec {
+                    source: b.source,
+                    facets: b.facets.to_vec(),
+                    axis: b.axis,
+                    offset: b.offset,
+                };
                 SetToolBody::with_pieces(&self.world, name, spec, b.pieces)
             }
             Some(b) if b.csys.is_empty() => {
-                let spec = ToolBodySpec { source: b.source, facets: b.facets.to_vec(), axis: b.axis, offset: b.offset };
+                let spec = ToolBodySpec {
+                    source: b.source,
+                    facets: b.facets.to_vec(),
+                    axis: b.axis,
+                    offset: b.offset,
+                };
                 SetToolBody::new(&self.world, name, Some(spec))
             }
             Some(b) => {
-                let spec = ToolBodySpec { source: b.source, facets: b.facets.to_vec(), axis: b.axis, offset: b.offset };
+                let spec = ToolBodySpec {
+                    source: b.source,
+                    facets: b.facets.to_vec(),
+                    axis: b.axis,
+                    offset: b.offset,
+                };
                 SetToolBody::new_with_csys(&self.world, name, spec, b.csys)
             }
         };
@@ -391,6 +437,16 @@ pub(crate) fn body_step(d: &ToolBodyUi, name: &str) -> Option<CommandKind> {
     if d.lathe.is_some() {
         return super::tool_body_lathe_ui::lathe_body_step(d, name);
     }
-    let body = BodyDraft { source: d.source.clone(), facets: Arc::clone(&d.facets), axis: d.axis, offset: d.offset, csys: d.csys.clone(), pieces: d.pieces.clone() };
-    Some(CommandKind::SetToolBody { name: name.to_owned(), body: Some(body) })
+    let body = BodyDraft {
+        source: d.source.clone(),
+        facets: Arc::clone(&d.facets),
+        axis: d.axis,
+        offset: d.offset,
+        csys: d.csys.clone(),
+        pieces: d.pieces.clone(),
+    };
+    Some(CommandKind::SetToolBody {
+        name: name.to_owned(),
+        body: Some(body),
+    })
 }

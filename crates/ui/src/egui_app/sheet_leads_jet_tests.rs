@@ -13,8 +13,8 @@ use camcraft_app::model;
 use camcraft_app::operation::{OpParams, OpType, SrcRef};
 use camcraft_app::plasma::{ContourLead, LeadPlan, LeadStyle};
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 
 use super::dialog_tests::page;
 use crate::state::{CommandKind, State, UiTarget};
@@ -42,29 +42,46 @@ fn leads_mut(p: &mut OpParams) -> &mut LeadPlan {
 fn opened(kind: OpType, leads: LeadPlan) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 6.0 },
+        shape: camcraft_app::stock::StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 6.0,
+        },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
     if kind == OpType::LaserProfile {
-        state.pending.push_back(CommandKind::LoadBuiltinMachine("Grbl laser cutter (template)".into()));
+        state.pending.push_back(CommandKind::LoadBuiltinMachine(
+            "Grbl laser cutter (template)".into(),
+        ));
     }
     state.drain_actions();
     if kind == OpType::WaterjetProfile {
         // No waterjet ships built in: mount the blank waterjet draft.
         let text = machine::draft::MachineDraft::blank(machine::Kind::Waterjet).text();
         let jet = machine::parse_mch(&text).expect("the blank waterjet parses");
-        state.history.execute(&state.world, LoadMachine::new(&state.world, "waterjet.mch".into(), Some(jet)).expect("mount"));
+        state.history.execute(
+            &state.world,
+            LoadMachine::new(&state.world, "waterjet.mch".into(), Some(jet)).expect("mount"),
+        );
     }
     let tool = match kind {
         OpType::LaserProfile => camcraft_app::laser_tools::laser_tool(0.2),
         _ => camcraft_app::waterjet_tools::waterjet_tool(0.8),
     };
-    state.history.execute(&state.world, AddTool::new(&state.world, "T", tool).expect("tool"));
+    state.history.execute(
+        &state.world,
+        AddTool::new(&state.world, "T", tool).expect("tool"),
+    );
     let mut params = crate::operations::quick_params(kind.ordinal());
     *leads_mut(&mut params) = leads;
-    state.history.execute(&state.world, CreateOperation::new(&state.world, "Op", "T", SrcRef::Stock, params).expect("operation"));
-    state.pending.push_back(CommandKind::Select(Some("Op".into())));
+    state.history.execute(
+        &state.world,
+        CreateOperation::new(&state.world, "Op", "T", SrcRef::Stock, params).expect("operation"),
+    );
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("Op".into())));
     state.drain_actions();
     state.ui_target = UiTarget::Operation("Op".into());
     state.sync_ops_ui();
@@ -73,7 +90,9 @@ fn opened(kind: OpType, leads: LeadPlan) -> State {
 }
 
 fn live(state: &State) -> LeadPlan {
-    let op = model::find_by_name(&state.world, "Op").and_then(|e| model::operation_of(&state.world, &e)).expect("Op");
+    let op = model::find_by_name(&state.world, "Op")
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .expect("Op");
     leads_of(&op.params).clone()
 }
 
@@ -117,25 +136,57 @@ fn each_jet_and_beam_page_shows_the_lead_plan_rows() {
     for kind in KINDS {
         let mut h = page(opened(kind, LeadPlan::default()));
         h.run();
-        for label in ["Lead-in style", "Lead-out style", "Corner start", "Edge start", "Add lead override", "Add to cut sequence"] {
-            assert!(h.query_by_label(label).is_some(), "{kind:?}: Lead in / Lead out has {label:?}");
+        for label in [
+            "Lead-in style",
+            "Lead-out style",
+            "Corner start",
+            "Edge start",
+            "Add lead override",
+            "Add to cut sequence",
+        ] {
+            assert!(
+                h.query_by_label(label).is_some(),
+                "{kind:?}: Lead in / Lead out has {label:?}"
+            );
         }
-        assert!(h.query_by_label("Lead shape").is_some(), "{kind:?}: the old lead shape row stays");
+        assert!(
+            h.query_by_label("Lead shape").is_some(),
+            "{kind:?}: the old lead shape row stays"
+        );
     }
 }
 
 #[test]
 fn the_edge_start_hint_says_the_post_still_dwells_off_the_plate() {
     // The hint is the hover text of the Edge start row.
-    for (kind, valve) in [(OpType::WaterjetProfile, true), (OpType::LaserProfile, false)] {
+    for (kind, valve) in [
+        (OpType::WaterjetProfile, true),
+        (OpType::LaserProfile, false),
+    ] {
         let mut h = page(opened(kind, LeadPlan::default()));
         h.run();
         h.get_by_role_and_label(Role::Label, "Edge start").hover();
         h.run_steps(30);
-        assert!(h.query_by_label_contains("an edge start leads each outer contour in").is_some(), "{kind:?}: the edge start hint shows");
-        assert!(h.query_by_label_contains("the post still writes its pierce dwell").is_some(), "{kind:?}: the hint says the post dwells");
-        assert_eq!(h.query_by_label_contains("valve and abrasive start").is_some(), valve, "{kind:?}: only the jet starts the abrasive");
-        assert!(h.query_by_label_contains("with no pierce (").is_none(), "{kind:?}: no bare 'no pierce'");
+        assert!(
+            h.query_by_label_contains("an edge start leads each outer contour in")
+                .is_some(),
+            "{kind:?}: the edge start hint shows"
+        );
+        assert!(
+            h.query_by_label_contains("the post still writes its pierce dwell")
+                .is_some(),
+            "{kind:?}: the hint says the post dwells"
+        );
+        assert_eq!(
+            h.query_by_label_contains("valve and abrasive start")
+                .is_some(),
+            valve,
+            "{kind:?}: only the jet starts the abrasive"
+        );
+        assert!(
+            h.query_by_label_contains("with no pierce (").is_none(),
+            "{kind:?}: no bare 'no pierce'"
+        );
     }
 }
 
@@ -148,7 +199,11 @@ fn styles_and_starts_set_through_each_page_apply_and_one_undo_restores_the_plan(
         choose(&mut h, "Lead-out style", "Angled");
         press(&mut h, "Corner start");
         press(&mut h, "Edge start");
-        assert_eq!(live(h.state()), LeadPlan::default(), "{kind:?}: the world waits for Apply");
+        assert_eq!(
+            live(h.state()),
+            LeadPlan::default(),
+            "{kind:?}: the world waits for Apply"
+        );
         apply(&mut h);
         let want = LeadPlan {
             style_in: LeadStyle::Tangent,
@@ -157,9 +212,18 @@ fn styles_and_starts_set_through_each_page_apply_and_one_undo_restores_the_plan(
             edge_start: true,
             ..LeadPlan::default()
         };
-        assert_eq!(live(h.state()), want, "{kind:?}: Apply committed the plan: {}", h.state().status);
+        assert_eq!(
+            live(h.state()),
+            want,
+            "{kind:?}: Apply committed the plan: {}",
+            h.state().status
+        );
         undo(&mut h);
-        assert_eq!(live(h.state()), LeadPlan::default(), "{kind:?}: one undo restores the plan");
+        assert_eq!(
+            live(h.state()),
+            LeadPlan::default(),
+            "{kind:?}: one undo restores the plan"
+        );
     }
 }
 
@@ -172,10 +236,23 @@ fn an_override_added_on_each_page_reaches_the_ops_parameters() {
         choose(&mut h, "Override 1 lead-in style", "Perpendicular");
         choose(&mut h, "Override 1 corner start", "On");
         apply(&mut h);
-        let want = vec![ContourLead { contour: 1, style_in: Some(LeadStyle::Perpendicular), corner_start: Some(true), ..ContourLead::default() }];
-        assert_eq!(live(h.state()).contours, want, "{kind:?}: Apply committed the override: {}", h.state().status);
+        let want = vec![ContourLead {
+            contour: 1,
+            style_in: Some(LeadStyle::Perpendicular),
+            corner_start: Some(true),
+            ..ContourLead::default()
+        }];
+        assert_eq!(
+            live(h.state()).contours,
+            want,
+            "{kind:?}: Apply committed the override: {}",
+            h.state().status
+        );
         undo(&mut h);
-        assert!(live(h.state()).contours.is_empty(), "{kind:?}: one undo removes the override");
+        assert!(
+            live(h.state()).contours.is_empty(),
+            "{kind:?}: one undo removes the override"
+        );
     }
 }
 
@@ -199,9 +276,21 @@ fn a_set_plan_shows_on_each_page_without_changing_the_draft() {
     for kind in KINDS {
         let mut h = page(opened(kind, set.clone()));
         h.run_steps(5);
-        for label in ["Lead-in angle", "Override 1 lead-in angle", "Override 1 contour", "Cut 3"] {
-            assert!(h.query_by_label(label).is_some(), "{kind:?}: the set plan shows {label:?}");
+        for label in [
+            "Lead-in angle",
+            "Override 1 lead-in angle",
+            "Override 1 contour",
+            "Cut 3",
+        ] {
+            assert!(
+                h.query_by_label(label).is_some(),
+                "{kind:?}: the set plan shows {label:?}"
+            );
         }
-        assert_eq!(draft(h.state()), set, "{kind:?}: showing the plan does not change the draft");
+        assert_eq!(
+            draft(h.state()),
+            set,
+            "{kind:?}: showing the plan does not change the draft"
+        );
     }
 }

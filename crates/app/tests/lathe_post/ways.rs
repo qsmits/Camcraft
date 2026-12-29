@@ -19,16 +19,26 @@ fn a_finish_posted_ahead_of_its_rough_is_convicted_with_orientation_1() {
     create(&world, &mut history, "P1", "TN-1600-0R8", finish);
     create(&world, &mut history, "R1", "TN-1600-0R8", rough);
     let e = camcraft_app::model::find_by_name(&world, "P1").expect("op");
-    let warns = camcraft_app::model::toolpath_of(&world, &e).expect("cache").warnings;
+    let warns = camcraft_app::model::toolpath_of(&world, &e)
+        .expect("cache")
+        .warnings;
     assert!(
-        warns.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })),
+        warns
+            .iter()
+            .any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })),
         "the finish ahead of its rough went unnamed: {warns:?}"
     );
-    let out = std::env::temp_dir().join(format!("camcraft-finish-first-q1-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-finish-first-q1-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&out);
     match posting::post_setup(&world, &out) {
         Ok(_) => panic!("a finish ahead of its rough posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains("P1: rapid move"), "refused, but not by the rapid law on P1: {e}"),
+        Err(e) => assert!(
+            e.contains("post blocked") && e.contains("P1: rapid move"),
+            "refused, but not by the rapid law on P1: {e}"
+        ),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }

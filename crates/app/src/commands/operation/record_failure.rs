@@ -28,7 +28,11 @@ pub struct RecordGenerationFailure {
 }
 
 /// Set the stored success stamp of the operation `entity` to `stamp`.
-pub fn set_success_stamp(world: &World, entity: &flecs_ecs::prelude::Entity, stamp: Option<GenStamp>) {
+pub fn set_success_stamp(
+    world: &World,
+    entity: &flecs_ecs::prelude::Entity,
+    stamp: Option<GenStamp>,
+) {
     if let Some(mut op) = model::stored_operation_of(world, entity)
         && op.stamp != stamp
     {
@@ -66,45 +70,76 @@ impl RecordGenerationFailure {
     /// cannot be stamped (`read` is `None`: the stock or the source is
     /// gone) get no record either: nothing could tell later whether it
     /// still applies. The refusal itself is still shown by the caller.
-    pub fn for_inputs(world: &World, name: &str, err: &CommandError, read: Option<GenStamp>) -> Result<Self, CommandError> {
+    pub fn for_inputs(
+        world: &World,
+        name: &str,
+        err: &CommandError,
+        read: Option<GenStamp>,
+    ) -> Result<Self, CommandError> {
         Self::for_target(world, name, err, read, None)
     }
 
     /// #4444 S2: as [`for_inputs`](Self::for_inputs), also refused when
     /// `staged` is not the operation's live entity (it was deleted and
     /// re-created with the same name while the run was out).
-    fn for_target(world: &World, name: &str, err: &CommandError, read: Option<GenStamp>, staged: Option<Entity>) -> Result<Self, CommandError> {
+    fn for_target(
+        world: &World,
+        name: &str,
+        err: &CommandError,
+        read: Option<GenStamp>,
+        staged: Option<Entity>,
+    ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
         if staged.is_some_and(|s| s != entity) {
-            return Err(CommandError::Invalid(format!("'{name}' was re-created while it generated: no failure recorded for the new operation")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' was re-created while it generated: no failure recorded for the new operation"
+            )));
         }
         let op = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let live = operation::op_stamp(world, &op, name);
         if live != read {
-            return Err(CommandError::Invalid(format!("'{name}' changed while it generated: no failure recorded for the new inputs")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' changed while it generated: no failure recorded for the new inputs"
+            )));
         }
         let Some(stamp) = read else {
-            return Err(CommandError::Invalid(format!("'{name}': its inputs are incomplete, so no failure is recorded")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}': its inputs are incomplete, so no failure is recorded"
+            )));
         };
         let next = GenFailure {
             stamp,
             message: reason(err),
             // A spot that is not a finite point is no spot (a file could
             // not hold it): the record keeps the reason without it.
-            at: err.location().map(|p| [p.x, p.y, p.z]).filter(|p| p.iter().all(|c| c.is_finite())),
+            at: err
+                .location()
+                .map(|p| [p.x, p.y, p.z])
+                .filter(|p| p.iter().all(|c| c.is_finite())),
             ahead: operation::rest_op::ahead_not_ready(world, name, &op),
             // #6442: a label that a file cannot hold is no field (the
             // loader refuses it), so the record keeps the reason without it.
-            field: err.field().filter(|f| crate::project::field_ok(f)).map(std::sync::Arc::from),
+            field: err
+                .field()
+                .filter(|f| crate::project::field_ok(f))
+                .map(std::sync::Arc::from),
         };
         let prev = operation::failure_of(world, &entity);
         if prev.as_ref() == Some(&next) && op.stamp.is_none() {
-            return Err(CommandError::Invalid(format!("'{name}' already records this failure")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' already records this failure"
+            )));
         }
-        Ok(Self { name: name.to_string(), entity, prev, prev_stamp: op.stamp, next })
+        Ok(Self {
+            name: name.to_string(),
+            entity,
+            prev,
+            prev_stamp: op.stamp,
+            next,
+        })
     }
 }
 
@@ -117,7 +152,10 @@ pub enum GenRead {
     At(Option<GenStamp>),
     /// #4444 S2: a staged run with its target: the stamp and the entity
     /// that staged (`StagedGeneration::read`).
-    Staged { stamp: Option<GenStamp>, entity: Entity },
+    Staged {
+        stamp: Option<GenStamp>,
+        entity: Entity,
+    },
 }
 
 /// #6876: the one landing of a refused generation for each surface (the
@@ -127,7 +165,13 @@ pub enum GenRead {
 /// gone, already records this failure, or its inputs changed since `read`
 /// (those new inputs are not tried). The caller still shows the refusal.
 /// Returns true when a record was written.
-pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &CommandError, read: GenRead) -> bool {
+pub fn record_refusal(
+    world: &World,
+    history: &mut History,
+    name: &str,
+    err: &CommandError,
+    read: GenRead,
+) -> bool {
     // A proposed stock is a question to the user about the setup, not a
     // verdict on the operation: nothing is recorded on it.
     let proposed = crate::stock_proposal::operation_waits_for_stock(world, name);
@@ -137,7 +181,9 @@ pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &Co
     let record = match read {
         GenRead::Now => RecordGenerationFailure::new(world, name, err),
         GenRead::At(stamp) => RecordGenerationFailure::for_inputs(world, name, err, stamp),
-        GenRead::Staged { stamp, entity } => RecordGenerationFailure::for_target(world, name, err, stamp, Some(entity)),
+        GenRead::Staged { stamp, entity } => {
+            RecordGenerationFailure::for_target(world, name, err, stamp, Some(entity))
+        }
     };
     match record {
         Ok(record) => {
@@ -185,7 +231,9 @@ impl Command for RecordGenerationFailure {
             }
             // Data components are removed by id (the value form is for tags).
             None => {
-                entity.entity_view(world).remove(GenFailure::entity_id(world));
+                entity
+                    .entity_view(world)
+                    .remove(GenFailure::entity_id(world));
             }
         }
         set_success_stamp(world, &entity, self.prev_stamp);

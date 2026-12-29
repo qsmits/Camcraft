@@ -39,7 +39,9 @@ impl Raster {
             return Err(GenError::Empty("nothing to clear".into()));
         };
         if !(h.is_finite() && h > 0.0 && pad.is_finite()) {
-            return Err(GenError::Invalid("planner grid must be finite and positive".into()));
+            return Err(GenError::Invalid(
+                "planner grid must be finite and positive".into(),
+            ));
         }
         let (w, ht) = (hi.x - lo.x + 2.0 * pad, hi.y - lo.y + 2.0 * pad);
         let mut h = h;
@@ -48,7 +50,15 @@ impl Raster {
         }
         let nx = (w / h).ceil().max(1.0) as usize;
         let ny = (ht / h).ceil().max(1.0) as usize;
-        let mut r = Raster { x0: lo.x - pad, y0: lo.y - pad, h, nx, ny, cells: Vec::new(), wall: std::rc::Rc::new(Vec::new()) };
+        let mut r = Raster {
+            x0: lo.x - pad,
+            y0: lo.y - pad,
+            h,
+            nx,
+            ny,
+            cells: Vec::new(),
+            wall: std::rc::Rc::new(Vec::new()),
+        };
         r.cells = r.fill(reg);
         r.wall = std::rc::Rc::new(r.cells.iter().map(|&c| !c).collect());
         Ok(r)
@@ -143,7 +153,9 @@ impl Raster {
         let iy1 = (iy1 as usize).min(self.ny.saturating_sub(1));
         for iy in iy0..=iy1 {
             let y = self.y0 + (iy as f64 + 0.5) * h;
-            let Some((xl, xr)) = capsule_row(a, b, r, y) else { continue };
+            let Some((xl, xr)) = capsule_row(a, b, r, y) else {
+                continue;
+            };
             let i0 = ((xl - self.x0) / h - 0.5).ceil().max(0.0) as usize;
             let i1 = ((xr - self.x0) / h - 0.5).floor();
             if i1 < 0.0 {
@@ -221,17 +233,22 @@ impl Raster {
     pub(super) fn cell_of(&self, p: Point2) -> Option<(usize, usize)> {
         let fx = (p.x - self.x0) / self.h;
         let fy = (p.y - self.y0) / self.h;
-        (fx >= 0.0 && fy >= 0.0 && fx < self.nx as f64 && fy < self.ny as f64).then_some((fx as usize, fy as usize))
+        (fx >= 0.0 && fy >= 0.0 && fx < self.nx as f64 && fy < self.ny as f64)
+            .then_some((fx as usize, fy as usize))
     }
 
     /// The center of cell `i`.
     pub(super) fn center(&self, i: usize) -> Point2 {
-        Point2::new(self.x0 + ((i % self.nx) as f64 + 0.5) * self.h, self.y0 + ((i / self.nx) as f64 + 0.5) * self.h)
+        Point2::new(
+            self.x0 + ((i % self.nx) as f64 + 0.5) * self.h,
+            self.y0 + ((i / self.nx) as f64 + 0.5) * self.h,
+        )
     }
 
     /// Does a cell stand here that `other` has cleared (two cuts compared)?
     pub(super) fn stands_over(&self, other: &Raster) -> bool {
-        self.cells.len() != other.cells.len() || self.cells.iter().zip(&other.cells).any(|(&a, &b)| a && !b)
+        self.cells.len() != other.cells.len()
+            || self.cells.iter().zip(&other.cells).any(|(&a, &b)| a && !b)
     }
 
     /// Material cells standing (the progress yardstick of a round).
@@ -269,7 +286,8 @@ impl Raster {
     }
 
     fn capsule_free(&self, a: Point2, b: Point2, rad: f64, walls: bool) -> bool {
-        if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite() && rad >= 0.0) {
+        if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite() && rad >= 0.0)
+        {
             return false;
         }
         let h = self.h;
@@ -280,7 +298,9 @@ impl Raster {
         }
         for iy in iy0 as usize..=iy1 as usize {
             let y = self.y0 + (iy as f64 + 0.5) * h;
-            let Some((xl, xr)) = capsule_row(a, b, rad, y) else { continue };
+            let Some((xl, xr)) = capsule_row(a, b, rad, y) else {
+                continue;
+            };
             let i0 = ((xl - self.x0) / h - 0.5).ceil();
             let i1 = ((xr - self.x0) / h - 0.5).floor();
             if i1 < i0 {
@@ -290,7 +310,9 @@ impl Raster {
                 return false;
             }
             let row = iy * self.nx;
-            if (i0 as usize..=i1 as usize).any(|ix| self.cells[row + ix] || (walls && self.wall[row + ix])) {
+            if (i0 as usize..=i1 as usize)
+                .any(|ix| self.cells[row + ix] || (walls && self.wall[row + ix]))
+            {
                 return false;
             }
         }
@@ -311,7 +333,11 @@ impl Raster {
             let n = ((len / step).ceil() as usize).clamp(1, 1 << 16);
             for k in 1..=n {
                 let t = k as f64 / n as f64;
-                worst = worst.max(self.engage(Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), dir, rim));
+                worst = worst.max(self.engage(
+                    Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
+                    dir,
+                    rim,
+                ));
             }
         }
         worst

@@ -74,7 +74,16 @@ fn ccw_sweep(c: Point2, a: Point2, b: Point2) -> f64 {
 /// polyline from p0 to p1 inclusive, or `None` when the word has no
 /// tangent (inner tangents need the circles 2 rho apart).
 #[allow(clippy::too_many_arguments)]
-fn csc(p0: Point2, h0: Point2, p1: Point2, h1: Point2, rho: f64, l0: bool, l1: bool, seg: f64) -> Option<Vec<Point2>> {
+fn csc(
+    p0: Point2,
+    h0: Point2,
+    p1: Point2,
+    h1: Point2,
+    rho: f64,
+    l0: bool,
+    l1: bool,
+    seg: f64,
+) -> Option<Vec<Point2>> {
     let side = |h: Point2, l: bool| if l { left(h) } else { Point2::new(h.y, -h.x) };
     let c0 = add(p0, side(h0, l0), rho);
     let c1 = add(p1, side(h1, l1), rho);
@@ -95,8 +104,16 @@ fn csc(p0: Point2, h0: Point2, p1: Point2, h1: Point2, rho: f64, l0: bool, l1: b
     // the heading (the center is to the left), and vice versa.
     let t0 = add(c0, side(h, !l0), rho);
     let t1 = add(c1, side(h, !l1), rho);
-    let s0 = if l0 { ccw_sweep(c0, p0, t0) } else { -ccw_sweep(c0, t0, p0) };
-    let s1 = if l1 { ccw_sweep(c1, t1, p1) } else { -ccw_sweep(c1, p1, t1) };
+    let s0 = if l0 {
+        ccw_sweep(c0, p0, t0)
+    } else {
+        -ccw_sweep(c0, t0, p0)
+    };
+    let s1 = if l1 {
+        ccw_sweep(c1, t1, p1)
+    } else {
+        -ccw_sweep(c1, p1, t1)
+    };
     let mut out = vec![p0];
     out.extend(arc_pts(c0, p0, s0, seg));
     let straight = dist(t0, t1);
@@ -104,7 +121,10 @@ fn csc(p0: Point2, h0: Point2, p1: Point2, h1: Point2, rho: f64, l0: bool, l1: b
     let base = out.last().copied().unwrap_or(t0);
     for j in 1..=k {
         let t = j as f64 / k as f64;
-        out.push(Point2::new(base.x + (t1.x - base.x) * t, base.y + (t1.y - base.y) * t));
+        out.push(Point2::new(
+            base.x + (t1.x - base.x) * t,
+            base.y + (t1.y - base.y) * t,
+        ));
     }
     out.extend(arc_pts(c1, t1, s1, seg));
     if let Some(l) = out.last_mut() {
@@ -140,8 +160,7 @@ pub(super) fn dubins(
         }
     }
     words.sort_by(|a, b| a.0.total_cmp(&b.0));
-    words
-        .into_iter()
-        .map(|(_, w)| w)
-        .find(|w| w.iter().all(|&q| inside(center, q)) && ras.peek(w, rim, step) <= bound * LINK_SLACK)
+    words.into_iter().map(|(_, w)| w).find(|w| {
+        w.iter().all(|&q| inside(center, q)) && ras.peek(w, rim, step) <= bound * LINK_SLACK
+    })
 }

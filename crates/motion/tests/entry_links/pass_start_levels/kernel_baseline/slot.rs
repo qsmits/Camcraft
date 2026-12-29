@@ -33,18 +33,65 @@ fn params() -> SlotParams {
 #[test]
 fn kernel_baseline_slot() {
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(60.0, 0.0));
-    let wide = || SlotParams { width: 18.0, stepover: 3.0, retract_z: Some(2.0), ..params() };
+    let wide = || SlotParams {
+        width: 18.0,
+        stepover: 3.0,
+        retract_z: Some(2.0),
+        ..params()
+    };
     let cases: [(&str, SlotParams); 8] = [
         ("plunge", params()),
-        ("ramp", SlotParams { entry: Entry3D::Ramp, ..params() }),
-        ("conventional", SlotParams { climb: false, ..params() }),
+        (
+            "ramp",
+            SlotParams {
+                entry: Entry3D::Ramp,
+                ..params()
+            },
+        ),
+        (
+            "conventional",
+            SlotParams {
+                climb: false,
+                ..params()
+            },
+        ),
         ("wide", wide()),
-        ("wide_conventional", SlotParams { climb: false, ..wide() }),
-        ("wide_helix", SlotParams { entry: Entry3D::Helix, helix_radius: 2.0, ..wide() }),
-        ("wide_arc", SlotParams { entry: Entry3D::Arc, helix_radius: 2.0, ..wide() }),
-        ("wide_stock_to_leave", SlotParams { stock_to_leave: 0.5, ..wide() }),
+        (
+            "wide_conventional",
+            SlotParams {
+                climb: false,
+                ..wide()
+            },
+        ),
+        (
+            "wide_helix",
+            SlotParams {
+                entry: Entry3D::Helix,
+                helix_radius: 2.0,
+                ..wide()
+            },
+        ),
+        (
+            "wide_arc",
+            SlotParams {
+                entry: Entry3D::Arc,
+                helix_radius: 2.0,
+                ..wide()
+            },
+        ),
+        (
+            "wide_stock_to_leave",
+            SlotParams {
+                stock_to_leave: 0.5,
+                ..wide()
+            },
+        ),
     ];
     for (case, p) in cases {
-        pin("slot", case, &slot(a, b, &p).unwrap_or_else(|e| panic!("{case}: {e}")));
+        pin(
+            "slot",
+            case,
+            &slot(a, b, &p).unwrap_or_else(|e| panic!("{case}: {e}")),
+        );
     }
 }

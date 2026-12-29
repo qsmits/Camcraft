@@ -37,7 +37,7 @@ use camcraft_app::units::Unit;
 
 use super::model::{self, ToolModel};
 use super::side_view;
-use crate::egui_app::tool_model_view::{self as model_view, Part, PartInks, tool_ground, View};
+use crate::egui_app::tool_model_view::{self as model_view, Part, PartInks, View, tool_ground};
 use crate::state::{EditorFace, Orbit, PreviewMode, State};
 
 /// The labels of the two display toggles (#3897).
@@ -87,7 +87,11 @@ pub(super) fn draw_model(ui: &mut Ui, m: &ToolModel, u: Unit, face: &mut EditorF
             model_3d(ui, mesh, parts, bounds, &mut face.orbit, size);
         }
         PreviewMode::Side => {
-            let show = side_view::Show { dims: face.dims, holder: face.holder, flutes: face.flutes };
+            let show = side_view::Show {
+                dims: face.dims,
+                holder: face.holder,
+                flutes: face.flutes,
+            };
             side_view::draw(ui, m, u, size, show);
         }
     }
@@ -146,9 +150,21 @@ pub(crate) fn projects() -> u64 {
 
 /// The screen mesh of `mesh`, projected again only when the mesh, its
 /// parts, the rect, the orbit or the theme's part inks changed.
-fn projected(view: &View, mesh: &Arc<[Triangle]>, parts: &Arc<[Part]>, rect: Rect, orbit: &Orbit) -> Arc<egui::Mesh> {
+fn projected(
+    view: &View,
+    mesh: &Arc<[Triangle]>,
+    parts: &Arc<[Part]>,
+    rect: Rect,
+    orbit: &Orbit,
+) -> Arc<egui::Mesh> {
     let inks = PartInks::current();
-    let key = ProjKey { mesh: Arc::clone(mesh), parts: Arc::clone(parts), rect, orbit: *orbit, inks };
+    let key = ProjKey {
+        mesh: Arc::clone(mesh),
+        parts: Arc::clone(parts),
+        rect,
+        orbit: *orbit,
+        inks,
+    };
     PROJ.with(|p| {
         let mut p = p.borrow_mut();
         if let Some((k, v)) = p.as_ref()
@@ -176,10 +192,25 @@ mod tests {
         let parts: Arc<[Part]> = Arc::from(vec![Part::Flute]);
         let rect = Rect::from_min_size(egui::Pos2::ZERO, Vec2::splat(100.0));
         let inks = PartInks::current();
-        let key = |inks| ProjKey { mesh: Arc::clone(&mesh), parts: Arc::clone(&parts), rect, orbit: Orbit::default(), inks };
-        assert!(key(inks).same(&key(inks)), "the same inputs keep the projection");
-        let new = PartInks { holder: inks.flute, ..inks };
+        let key = |inks| ProjKey {
+            mesh: Arc::clone(&mesh),
+            parts: Arc::clone(&parts),
+            rect,
+            orbit: Orbit::default(),
+            inks,
+        };
+        assert!(
+            key(inks).same(&key(inks)),
+            "the same inputs keep the projection"
+        );
+        let new = PartInks {
+            holder: inks.flute,
+            ..inks
+        };
         assert_ne!(new, inks, "the holder and the flute inks differ");
-        assert!(!key(inks).same(&key(new)), "a new holder ink projects again");
+        assert!(
+            !key(inks).same(&key(new)),
+            "a new holder ink projects again"
+        );
     }
 }

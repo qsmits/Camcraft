@@ -16,7 +16,8 @@ mod sinker_fixture;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetStock, TagFixture,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetStock, TagFixture,
 };
 use camcraft_app::geometry::{Mesh, Point3};
 use camcraft_app::machine::parse_mch;
@@ -27,14 +28,15 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
-use sinker_fixture::{block_with_cavity, burn, quad, GAP};
+use sinker_fixture::{GAP, block_with_cavity, burn, quad};
 
 const DIALECT: &str = include_str!("edm/sinker-iso-dialect.mch");
 const WIDE: &str = "E-10x30";
 
 /// A closed box of steel.
 fn steel(lo: [f64; 3], hi: [f64; 3]) -> Mesh {
-    let p = |x: usize, y: usize, z: usize| Point3::new([lo, hi][x][0], [lo, hi][y][1], [lo, hi][z][2]);
+    let p =
+        |x: usize, y: usize, z: usize| Point3::new([lo, hi][x][0], [lo, hi][y][1], [lo, hi][z][2]);
     let mut f = Vec::new();
     quad(&mut f, p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0));
     quad(&mut f, p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1));
@@ -50,19 +52,55 @@ fn steel(lo: [f64; 3], hi: [f64; 3]) -> Mesh {
 fn doc_with_steel(lo: [f64; 2], hi: [f64; 2]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", block_with_cavity(5.0 + GAP, 15.0 + GAP, 6.0)));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", block_with_cavity(5.0 + GAP, 15.0 + GAP, 6.0)),
+    );
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
     let m = parse_mch(DIALECT).expect("sinker parses");
-    h.execute(&world, LoadMachine::new(&world, "sinker.mch".into(), Some(m)).expect("mount"));
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "sinker.mch".into(), Some(m)).expect("mount"),
+    );
     let wide = camcraft_tools::electrode::electrode_tool(10.0, 30.0, 30.0, 15.0);
-    h.execute(&world, AddTool::new(&world, WIDE, wide).expect("an electrode is a tool"));
-    h.execute(&world, ImportModel::from_mesh("clamp", steel([lo[0], lo[1], 20.0], [hi[0], hi[1], 24.0])));
-    h.execute(&world, TagFixture::new(&world, "clamp", None).expect("tag the steel"));
-    let op = CreateOperation::new(&world, "Burn1", WIDE, SrcRef::Stock, burn(SinkerDatum::WorkTop, 6.0, 14.0));
+    h.execute(
+        &world,
+        AddTool::new(&world, WIDE, wide).expect("an electrode is a tool"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("clamp", steel([lo[0], lo[1], 20.0], [hi[0], hi[1], 24.0])),
+    );
+    h.execute(
+        &world,
+        TagFixture::new(&world, "clamp", None).expect("tag the steel"),
+    );
+    let op = CreateOperation::new(
+        &world,
+        "Burn1",
+        WIDE,
+        SrcRef::Stock,
+        burn(SinkerDatum::WorkTop, 6.0, 14.0),
+    );
     h.execute(&world, op.expect("a sinker burn on a sinker"));
-    h.execute(&world, GenerateOperation::new(&world, "Burn1").expect("generates"));
-    h.execute(&world, SelectPost::new(&world, PostRef::Named("Sinker EDM (ISO)".into())).expect("a registry post"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Burn1").expect("generates"),
+    );
+    h.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Sinker EDM (ISO)".into()))
+            .expect("a registry post"),
+    );
     (world, h)
 }
 
@@ -81,7 +119,9 @@ fn steel_under_the_long_side_of_the_face_blocks_the_post() {
     let gate = posting::fixture_findings(&world).expect("judged");
     assert!(gate.unjudged.is_empty(), "{:?}", gate.unjudged);
     assert!(
-        gate.hits.iter().any(|(op, w)| op == "Burn1" && matches!(w, Warning::FixtureHit { .. })),
+        gate.hits
+            .iter()
+            .any(|(op, w)| op == "Burn1" && matches!(w, Warning::FixtureHit { .. })),
         "the face meets the clamp: {:?}",
         gate.hits
     );

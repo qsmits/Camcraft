@@ -14,14 +14,22 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geometry::{Point3, Triangle, slice};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid};
+use camcraft_motion::machining2d::{
+    ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid,
+};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 pub(crate) const TOP: f64 = 25.0;
 pub(crate) const STEP: f64 = 5.0;
 pub(crate) const R: f64 = 5.0;
-pub(crate) const EACH_ARM: [Option<Entry3D>; 5] = [None, Some(Entry3D::Plunge), Some(Entry3D::Arc), Some(Entry3D::Ramp), Some(Entry3D::Helix)];
+pub(crate) const EACH_ARM: [Option<Entry3D>; 5] = [
+    None,
+    Some(Entry3D::Plunge),
+    Some(Entry3D::Arc),
+    Some(Entry3D::Ramp),
+    Some(Entry3D::Helix),
+];
 
 fn quad(f: &mut Vec<Triangle>, p: [Point3; 4]) {
     f.push(Triangle::new(p[0], p[1], p[2]));
@@ -94,7 +102,11 @@ pub(crate) fn params(height: f64, pass: Link, transition: Option<Entry3D>) -> Co
             level: Link::Clearance,
             pass,
             transition,
-            approach: Approach { center_cutting: true, lead_height: height, ..Approach::DEFAULT },
+            approach: Approach {
+                center_cutting: true,
+                lead_height: height,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
         picks: Default::default(),
@@ -106,7 +118,11 @@ pub(crate) fn params(height: f64, pass: Link, transition: Option<Entry3D>) -> Co
 /// An item far from each cut: the path goes through the "Do not touch" emitter.
 pub(crate) fn far_item() -> AvoidSpec {
     AvoidSpec {
-        items: vec![AvoidItem { label: "clamp".into(), tris: stepped(200.0, 0.0, &[(5.0, TOP)]), edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "clamp".into(),
+            tris: stepped(200.0, 0.0, &[(5.0, TOP)]),
+            edges: vec![],
+        }],
         cutter: Cutter::flat(&ToolGeom {
             radius: R,
             nose_radius: 0.0,
@@ -125,10 +141,14 @@ pub(crate) fn paths(tower_x: f64, base_x: f64, p: &ContourParams) -> [(&'static 
     paths_of(bodies(tower_x, base_x), p)
 }
 
-pub(crate) fn paths_of((f, b): (Vec<Triangle>, [Range<usize>; 2]), p: &ContourParams) -> [(&'static str, Toolpath); 2] {
+pub(crate) fn paths_of(
+    (f, b): (Vec<Triangle>, [Range<usize>; 2]),
+    p: &ContourParams,
+) -> [(&'static str, Toolpath); 2] {
     let top = slice::slice(&f, TOP - 1e-3).unwrap();
     let plain = contour_whole_bodies(&top, &f, &b, p).unwrap();
-    let (avoid, _) = contour_whole_bodies_with_avoid(&top, &f, &b, p, &far_item(), &mut Ok).unwrap();
+    let (avoid, _) =
+        contour_whole_bodies_with_avoid(&top, &f, &b, p, &far_item(), &mut Ok).unwrap();
     [("plain", plain), ("avoid", avoid)]
 }
 
@@ -154,18 +174,28 @@ pub(crate) fn bites_from(t: &Toolpath, stock: f64, from: usize) -> [(f64, String
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
+                let (px, py, pz) = (
+                    a.x + u * (b.x - a.x),
+                    a.y + u * (b.y - a.y),
+                    a.z + u * (b.z - a.z),
+                );
                 if pz >= stock {
                     continue;
                 }
-                let span = |c: f64, o: f64, n: usize| (((c - r - o) / cell).floor().max(0.0) as usize)..((((c + r - o) / cell).ceil() as usize).min(n));
+                let span = |c: f64, o: f64, n: usize| {
+                    (((c - r - o) / cell).floor().max(0.0) as usize)
+                        ..((((c + r - o) / cell).ceil() as usize).min(n))
+                };
                 for j in span(py, y0, ny) {
                     for i in span(px, x0, nx) {
                         let (cx, cy) = (x0 + (i as f64 + 0.5) * cell, y0 + (j as f64 + 0.5) * cell);
                         let h = &mut top[j * nx + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
                             if counts && *h - pz > worst[slot].0 {
-                                worst[slot] = (*h - pz, format!("{:?} at ({px:.2}, {py:.2}, {pz:.2})", m.kind));
+                                worst[slot] = (
+                                    *h - pz,
+                                    format!("{:?} at ({px:.2}, {py:.2}, {pz:.2})", m.kind),
+                                );
                             }
                             *h = pz;
                         }
@@ -179,13 +209,29 @@ pub(crate) fn bites_from(t: &Toolpath, stock: f64, from: usize) -> [(f64, String
 
 pub(crate) fn assert_safe(label: &str, t: &Toolpath) {
     let [feed, rapid] = bites(t, TOP);
-    assert!(feed.0 <= STEP + 1e-3, "{label}: {:.3} mm deep, {}; notes {:?}", feed.0, feed.1, t.notes);
-    assert!(rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}; notes {:?}", rapid.0, rapid.1, t.notes);
+    assert!(
+        feed.0 <= STEP + 1e-3,
+        "{label}: {:.3} mm deep, {}; notes {:?}",
+        feed.0,
+        feed.1,
+        t.notes
+    );
+    assert!(
+        rapid.0 <= 1e-3,
+        "{label}: rapid {:.3} mm into stock, {}; notes {:?}",
+        rapid.0,
+        rapid.1,
+        t.notes
+    );
 }
 
 /// The planes that the dives at the tower stop at.
 fn tower_dives(t: &Toolpath, tower_x: f64) -> Vec<f64> {
-    t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && (m.to.x - tower_x).abs() < 25.0).map(|m| m.to.z).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge && (m.to.x - tower_x).abs() < 25.0)
+        .map(|m| m.to.z)
+        .collect()
 }
 
 /// The rows of the issue: 6.000 and 7.054 mm deep at a stepdown of 5 mm.
@@ -199,7 +245,10 @@ fn a_ring_that_comes_second_in_a_later_band_steps_over_its_ridge() {
                     assert_safe(&label, &t);
                     let dives = tower_dives(&t, -60.0);
                     for z in [20.0, 15.0, 10.0, 5.0, 0.0] {
-                        assert!(dives.iter().any(|d| (d - (z + height)).abs() < 1e-9), "{label}: no dive stops {height} mm over Z{z}: {dives:?}");
+                        assert!(
+                            dives.iter().any(|d| (d - (z + height)).abs() < 1e-9),
+                            "{label}: no dive stops {height} mm over Z{z}: {dives:?}"
+                        );
                     }
                 }
             }
@@ -215,7 +264,10 @@ fn no_transition_lands_on_the_ridge_of_an_earlier_band() {
         for transition in [Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
             for height in [2.0, 4.0] {
                 for (word, t) in paths(-60.0, 30.0, &params(height, pass, Some(transition))) {
-                    assert_safe(&format!("{word} {pass:?} {transition:?} height {height}"), &t);
+                    assert_safe(
+                        &format!("{word} {pass:?} {transition:?} height {height}"),
+                        &t,
+                    );
                 }
             }
         }
@@ -248,7 +300,13 @@ fn a_later_band_leads_in_one_stepdown_at_a_time_under_keep_down() {
             p.links.level = Link::KeepDown;
             for (word, t) in paths(-60.0, 30.0, &p) {
                 assert_safe(&format!("{word} {transition:?} height {height}"), &t);
-                assert!(t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{word} {transition:?}: {:?}", t.notes);
+                assert!(
+                    t.notes
+                        .iter()
+                        .any(|n| n.contains("the depth bands above left stock")),
+                    "{word} {transition:?}: {:?}",
+                    t.notes
+                );
             }
         }
     }
@@ -286,7 +344,10 @@ fn a_ridge_dive_never_meets_more_than_one_stepdown() {
                 p.links.level = Link::KeepDown;
                 p.entry = entry;
                 for (word, t) in paths_of((f.clone(), [0..n, n..all]), &p) {
-                    assert_safe(&format!("{word} {entry:?} {transition:?} height {height}"), &t);
+                    assert_safe(
+                        &format!("{word} {entry:?} {transition:?} height {height}"),
+                        &t,
+                    );
                 }
             }
         }
@@ -319,8 +380,18 @@ fn the_lane_of_a_wall_arc_is_cut_before_the_arc() {
 /// compensation in the control is cut, not refused.
 #[test]
 fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
-    let each = [Compensation::Computer, Compensation::Control, Compensation::Wear];
-    for (compensation, transition) in each.into_iter().flat_map(|c| [(c, None), (c, Some(Entry3D::Plunge)), (c, Some(Entry3D::Arc))]) {
+    let each = [
+        Compensation::Computer,
+        Compensation::Control,
+        Compensation::Wear,
+    ];
+    for (compensation, transition) in each.into_iter().flat_map(|c| {
+        [
+            (c, None),
+            (c, Some(Entry3D::Plunge)),
+            (c, Some(Entry3D::Arc)),
+        ]
+    }) {
         let mut p = params(0.0, Link::Retract, transition);
         p.links.level = Link::Retract;
         p.entry = Entry3D::Arc;
@@ -329,7 +400,13 @@ fn an_arc_over_its_own_cuts_is_not_stepped_and_not_refused() {
         for (word, t) in paths(-60.0, 30.0, &p) {
             let label = format!("{word} {compensation:?} {transition:?}");
             assert_safe(&label, &t);
-            assert!(!t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{label}: {:?}", t.notes);
+            assert!(
+                !t.notes
+                    .iter()
+                    .any(|n| n.contains("the depth bands above left stock")),
+                "{label}: {:?}",
+                t.notes
+            );
         }
     }
 }
@@ -346,13 +423,22 @@ fn a_lane_that_keep_down_left_uncut_is_stepped() {
     p.lead = Lead::Perpendicular { length: 8.0 };
     for (word, t) in paths(-60.0, 30.0, &p) {
         assert_safe(word, &t);
-        assert!(t.notes.iter().any(|n| n.contains("the depth bands above left stock")), "{word}: {:?}", t.notes);
+        assert!(
+            t.notes
+                .iter()
+                .any(|n| n.contains("the depth bands above left stock")),
+            "{word}: {:?}",
+            t.notes
+        );
     }
     p.links.approach.compensation = Compensation::Control;
     let (f, b) = bodies(-60.0, 30.0);
     let top = slice::slice(&f, TOP - 1e-3).unwrap();
     let why = format!("{:?}", contour_whole_bodies(&top, &f, &b, &p).err());
-    assert!(why.contains("control compensation needs Clearance or Retract links"), "{why}");
+    assert!(
+        why.contains("control compensation needs Clearance or Retract links"),
+        "{why}"
+    );
 }
 
 /// The second ring of a later band is entered by the asked Arc. Here the cuts
@@ -387,7 +473,11 @@ fn the_exchanged_bodies_and_no_height_keep_one_stepdown() {
         }
         for (word, t) in paths(-60.0, 30.0, &params(0.0, Link::Clearance, transition)) {
             assert_safe(&format!("{word} height 0 {transition:?}"), &t);
-            assert!(!t.notes.iter().any(|n| n.contains("left a ridge there")), "{word}: {:?}", t.notes);
+            assert!(
+                !t.notes.iter().any(|n| n.contains("left a ridge there")),
+                "{word}: {:?}",
+                t.notes
+            );
         }
     }
 }

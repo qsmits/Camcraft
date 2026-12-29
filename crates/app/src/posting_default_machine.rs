@@ -9,7 +9,7 @@ use flecs_ecs::prelude::{Entity, World};
 use serde_json::Value;
 use std::sync::OnceLock;
 
-use super::files::{default_mch_text, DEFAULT_MCH_FILE};
+use super::files::{DEFAULT_MCH_FILE, default_mch_text};
 
 /// The default machine: a plain 3-axis VMC with flood coolant. For the
 /// readers that only time or show a machine (the sim's traverse clock):
@@ -25,7 +25,8 @@ pub fn default_machine() -> Value {
 /// reads the file again, so a repaired file posts without a restart.
 pub fn default_machine_checked() -> Result<Value, String> {
     static KEPT: KeptMachine = KeptMachine::new();
-    KEPT.get_or_read(default_mch_text).inspect_err(|why| tracing::error!("{why}"))
+    KEPT.get_or_read(default_mch_text)
+        .inspect_err(|why| tracing::error!("{why}"))
 }
 
 /// The cell behind [`default_machine_checked`]: it keeps only a machine
@@ -41,7 +42,10 @@ impl KeptMachine {
     }
 
     /// The kept machine, or a new read through `read` and the check.
-    pub fn get_or_read(&self, read: impl FnOnce() -> Result<String, String>) -> Result<Value, String> {
+    pub fn get_or_read(
+        &self,
+        read: impl FnOnce() -> Result<String, String>,
+    ) -> Result<Value, String> {
         if let Some(v) = self.0.get() {
             return Ok(v.clone());
         }
@@ -66,18 +70,32 @@ impl Default for KeptMachine {
 pub fn parse_default_machine(text: Result<&str, String>) -> Result<Value, String> {
     let file = DEFAULT_MCH_FILE.0;
     let advice = "mount a machine on the setup, or reinstall the file";
-    let text = text.map_err(|why| format!("the default machine file {file} cannot be read ({why}) - {advice}"))?;
+    let text = text.map_err(|why| {
+        format!("the default machine file {file} cannot be read ({why}) - {advice}")
+    })?;
     let v = serde_json::from_str::<Value>(text)
         .map_err(|e| format!("the default machine file {file} is malformed ({e}) - {advice}"))?;
     if !v.is_object() {
-        return Err(format!("the default machine file {file} is malformed (not a machine object) - {advice}"));
+        return Err(format!(
+            "the default machine file {file} is malformed (not a machine object) - {advice}"
+        ));
     }
-    let named = v.get("name").and_then(Value::as_str).is_some_and(|n| !n.trim().is_empty());
+    let named = v
+        .get("name")
+        .and_then(Value::as_str)
+        .is_some_and(|n| !n.trim().is_empty());
     if !named {
-        return Err(format!("the default machine file {file} is malformed (it has no machine name) - {advice}"));
+        return Err(format!(
+            "the default machine file {file} is malformed (it has no machine name) - {advice}"
+        ));
     }
-    if !v.pointer("/kinematics/static").is_some_and(Value::is_object) {
-        return Err(format!("the default machine file {file} is malformed (it has no kinematics.static section) - {advice}"));
+    if !v
+        .pointer("/kinematics/static")
+        .is_some_and(Value::is_object)
+    {
+        return Err(format!(
+            "the default machine file {file} is malformed (it has no kinematics.static section) - {advice}"
+        ));
     }
     Ok(v)
 }
@@ -90,9 +108,15 @@ pub fn parse_default_machine(text: Result<&str, String>) -> Result<Value, String
 /// unstated-limit law - and an unstated limit checks nothing.
 #[must_use]
 pub fn default_limits(v: &Value) -> Machine {
-    let rate = |p: Option<&Value>| p.and_then(Value::as_f64).filter(|x| x.is_finite() && *x > 0.0);
+    let rate = |p: Option<&Value>| {
+        p.and_then(Value::as_f64)
+            .filter(|x| x.is_finite() && *x > 0.0)
+    };
     let head = v.pointer("/kinematics/static/head/spindle");
-    let axes = v.pointer("/kinematics/static/axes").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let axes = v
+        .pointer("/kinematics/static/axes")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
     let axes = axes
         .iter()
         .filter_map(|a| {
@@ -106,7 +130,11 @@ pub fn default_limits(v: &Value) -> Machine {
         })
         .collect();
     Machine {
-        model: v.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
+        model: v
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
         spindle_min: rate(head.and_then(|s| s.get("min"))),
         spindle_max: rate(head.and_then(|s| s.get("max"))),
         axes,
@@ -124,9 +152,18 @@ pub(super) fn default_machine_problems(world: &World) -> Vec<String> {
     if mounts.is_empty() {
         mounts.push(super::mounts::active(world));
     }
-    let bare: Vec<String> = mounts.into_iter().filter(|m| m.machine.1.is_none()).flat_map(|m| m.setups).collect();
-    let Ok(program) = super::program_ops(world) else { return Vec::new() };
-    let ops: Vec<(String, Entity)> = program.into_iter().filter(|(_, e)| super::mounts::member(world, e, &bare)).collect();
+    let bare: Vec<String> = mounts
+        .into_iter()
+        .filter(|m| m.machine.1.is_none())
+        .flat_map(|m| m.setups)
+        .collect();
+    let Ok(program) = super::program_ops(world) else {
+        return Vec::new();
+    };
+    let ops: Vec<(String, Entity)> = program
+        .into_iter()
+        .filter(|(_, e)| super::mounts::member(world, e, &bare))
+        .collect();
     if ops.is_empty() {
         return Vec::new();
     }
@@ -134,10 +171,21 @@ pub(super) fn default_machine_problems(world: &World) -> Vec<String> {
         Ok(v) => v,
         Err(why) => {
             // Name the setups and operations that need the default machine.
-            let named: Vec<&str> = bare.iter().map(String::as_str).filter(|n| !n.is_empty()).collect();
-            let who = if named.is_empty() { "the setup".to_owned() } else { named.join(", ") };
+            let named: Vec<&str> = bare
+                .iter()
+                .map(String::as_str)
+                .filter(|n| !n.is_empty())
+                .collect();
+            let who = if named.is_empty() {
+                "the setup".to_owned()
+            } else {
+                named.join(", ")
+            };
             let operations: Vec<&str> = ops.iter().map(|(name, _)| name.as_str()).collect();
-            return vec![format!("machine of {who} for {}: {why}", operations.join(", "))];
+            return vec![format!(
+                "machine of {who} for {}: {why}",
+                operations.join(", ")
+            )];
         }
     };
     let m = default_limits(&v);
@@ -145,7 +193,11 @@ pub(super) fn default_machine_problems(world: &World) -> Vec<String> {
                   mount a machine on the setup, or change the operation";
     match default_limit_check(world, &m, &ops) {
         Ok(c) if !c.is_ok() => {
-            let more = if c.more > 0 { format!(" (+{} more)", c.more) } else { String::new() };
+            let more = if c.more > 0 {
+                format!(" (+{} more)", c.more)
+            } else {
+                String::new()
+            };
             vec![format!(
                 "default machine {}: {} limit problem(s): {}{more} - {advice}",
                 m.model,
@@ -164,7 +216,11 @@ pub(super) fn default_machine_problems(world: &World) -> Vec<String> {
 /// The same two judgements a mounted machine's check makes, in the same
 /// words. Only these: the default file states no stroke, no tool table
 /// and no rotaries, so nothing else is claimed for it.
-pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, Entity)]) -> Result<MachineCheck, String> {
+pub(super) fn default_limit_check(
+    world: &World,
+    m: &Machine,
+    ops: &[(String, Entity)],
+) -> Result<MachineCheck, String> {
     let mut out = MachineCheck::default();
     let mut say = |s: String| {
         if out.problems.len() < REPORT_CAP {
@@ -174,7 +230,8 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
         }
     };
     for (name, e) in ops {
-        let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        let op =
+            model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
@@ -186,19 +243,29 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
             if let Some(hi) = m.spindle_max
                 && rpm > hi
             {
-                say(format!("{name}: tool {} runs {rpm:.0} rpm, above the machine's {hi:.0} - {}", op.tool, crate::machine::SPINDLE_FIX));
+                say(format!(
+                    "{name}: tool {} runs {rpm:.0} rpm, above the machine's {hi:.0} - {}",
+                    op.tool,
+                    crate::machine::SPINDLE_FIX
+                ));
             }
             if let Some(lo) = m.spindle_min
                 && rpm < lo
             {
-                say(format!("{name}: tool {} runs {rpm:.0} rpm, below the machine's {lo:.0} - {}", op.tool, crate::machine::SPINDLE_FIX));
+                say(format!(
+                    "{name}: tool {} runs {rpm:.0} rpm, below the machine's {lo:.0} - {}",
+                    op.tool,
+                    crate::machine::SPINDLE_FIX
+                ));
             }
         }
-        let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        let cache =
+            model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
         // #6981: each axis against its own share of the feed; a part turned
         // in the spindle, or any lean or C turn in the path, keeps the
         // slowest-axis rule for all of it.
-        let slowest = !crate::machine::feeds_on_slides(world, &op) || crate::machine::path_posed(&cache.path.moves);
+        let slowest = !crate::machine::feeds_on_slides(world, &op)
+            || crate::machine::path_posed(&cache.path.moves);
         for (i, mv) in cache.path.moves.iter().enumerate() {
             if let Some(msg) = crate::machine::feed_problem_in(m, i, mv, slowest) {
                 say(format!("{name}: {msg}"));

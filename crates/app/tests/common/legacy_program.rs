@@ -52,9 +52,18 @@ pub fn with_cycle_feeds(stream: &str) -> String {
     let mut next = feeds.into_iter();
     let mut out = String::with_capacity(stream.len() + 64);
     for line in stream.lines() {
-        let is_marker = line.trim_start().strip_prefix(';').is_some_and(|t| t.trim_start().starts_with("CYCLE"));
-        let has_f = line.split_whitespace().any(|w| w.starts_with('F') && w.len() > 1);
-        let feed = if is_marker { next.next().flatten() } else { None };
+        let is_marker = line
+            .trim_start()
+            .strip_prefix(';')
+            .is_some_and(|t| t.trim_start().starts_with("CYCLE"));
+        let has_f = line
+            .split_whitespace()
+            .any(|w| w.starts_with('F') && w.len() > 1);
+        let feed = if is_marker {
+            next.next().flatten()
+        } else {
+            None
+        };
         match feed {
             Some(f) if !has_f => {
                 let word = format!(" F{}", (f * 1000.0).round() as i64);
@@ -102,11 +111,22 @@ pub fn operation_for(golden: &str) -> Operation {
         rpm,
     };
     match golden {
-        g if g.starts_with("face_") => mill("Face1", "Facing", 1, "10MM 3FL END MILL", 10.0, 4500.0),
-        g if g.starts_with("pocket_") => mill("Pocket1", "Pocket", 3, "8MM 3FL END MILL", 8.0, 5000.0),
+        g if g.starts_with("face_") => {
+            mill("Face1", "Facing", 1, "10MM 3FL END MILL", 10.0, 4500.0)
+        }
+        g if g.starts_with("pocket_") => {
+            mill("Pocket1", "Pocket", 3, "8MM 3FL END MILL", 8.0, 5000.0)
+        }
         "slot_fullwidth_centerline" => mill("Slot1", "Slot", 1, "10MM 3FL END MILL", 10.0, 4500.0),
         g if g.starts_with("slot_") => mill("Slot1", "Slot", 2, "6MM 3FL END MILL", 6.0, 6000.0),
-        g if g.starts_with("trochoid_") => mill("Trochoid1", "Trochoidal slot", 2, "6MM 3FL END MILL", 6.0, 6000.0),
+        g if g.starts_with("trochoid_") => mill(
+            "Trochoid1",
+            "Trochoidal slot",
+            2,
+            "6MM 3FL END MILL",
+            6.0,
+            6000.0,
+        ),
         g if g.starts_with("trace_") => mill("Trace1", "Trace", 2, "6MM 3FL END MILL", 6.0, 6000.0),
         "tap_plate" => Operation {
             name: "Tap1",
@@ -152,7 +172,12 @@ pub fn as_program(golden: &str, stream: &str) -> String {
     let rest: Vec<&str> = lines.collect();
     // #1614: a real section states its clearance plane; the legacy
     // golden's START height is the generator's clearance.
-    if let Some(z) = rest.iter().find_map(|l| l.strip_prefix("START ")).and_then(|w| w.split_whitespace().nth(2)).and_then(|z| z.parse::<f64>().ok()) {
+    if let Some(z) = rest
+        .iter()
+        .find_map(|l| l.strip_prefix("START "))
+        .and_then(|w| w.split_whitespace().nth(2))
+        .and_then(|z| z.parse::<f64>().ok())
+    {
         out.push_str(&format!("PARAM ClearancePlane {}\n", z / 1000.0));
     }
     out.push_str(&with_cycle_feeds(&rest.join("\n")));

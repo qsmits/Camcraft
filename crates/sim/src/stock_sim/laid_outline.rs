@@ -41,7 +41,14 @@ impl LaidBar {
             return None;
         }
         let along = [dx / length, dy / length];
-        Some(Self { start: a, along, length, radius, low: a.z.min(b.z), high: a.z.max(b.z) })
+        Some(Self {
+            start: a,
+            along,
+            length,
+            radius,
+            low: a.z.min(b.z),
+            high: a.z.max(b.z),
+        })
     }
 
     /// The place of `p` across the axis, seen from +Z.
@@ -51,7 +58,8 @@ impl LaidBar {
 
     /// The part of a facet inside the outline of the bar.
     fn inside(&self, f: &Triangle) -> Vec<Point3> {
-        let long = |p: Point3| (p.x - self.start.x) * self.along[0] + (p.y - self.start.y) * self.along[1];
+        let long =
+            |p: Point3| (p.x - self.start.x) * self.along[0] + (p.y - self.start.y) * self.along[1];
         let side = self.radius - EDGE;
         let cut = clip(&[f.a, f.b, f.c], |p| side - self.across(p));
         let cut = clip(&cut, |p| side + self.across(p));
@@ -63,8 +71,13 @@ impl LaidBar {
     /// where the clip to this bar takes nothing of it.
     #[must_use]
     pub fn out_over(&self, body: &[Triangle]) -> f64 {
-        let corners = body.iter().flat_map(|f| self.inside(f)).filter(|p| p.z > self.low);
-        corners.map(|p| self.across(p).hypot(p.z - self.low) - self.radius).fold(0.0, f64::max)
+        let corners = body
+            .iter()
+            .flat_map(|f| self.inside(f))
+            .filter(|p| p.z > self.low);
+        corners
+            .map(|p| self.across(p).hypot(p.z - self.low) - self.radius)
+            .fold(0.0, f64::max)
     }
 
     /// A height that no part of the body over the round top is under; `None`
@@ -72,8 +85,9 @@ impl LaidBar {
     #[must_use]
     pub fn lost_from(&self, body: &[Triangle]) -> Option<f64> {
         let corners = body.iter().flat_map(|f| self.inside(f));
-        let (far, bottom) =
-            corners.fold((0.0_f64, f64::INFINITY), |(far, z), p| (far.max(self.across(p).abs()), z.min(p.z)));
+        let (far, bottom) = corners.fold((0.0_f64, f64::INFINITY), |(far, z), p| {
+            (far.max(self.across(p).abs()), z.min(p.z))
+        });
         let half = (self.radius * self.radius - far * far).max(0.0).sqrt();
         bottom.is_finite().then(|| bottom.max(self.low + half))
     }
@@ -86,7 +100,10 @@ impl LaidBar {
         let mut out = 0.0_f64;
         for f in body {
             let cut = self.inside(f);
-            for p in clip(&cut, |p| p.z - from).into_iter().chain(clip(&cut, |p| from - p.z)) {
+            for p in clip(&cut, |p| p.z - from)
+                .into_iter()
+                .chain(clip(&cut, |p| from - p.z))
+            {
                 let down = self.high - p.z.max(from);
                 if down > 0.0 {
                     out = out.max(self.across(p).hypot(down) - self.radius);
@@ -107,7 +124,11 @@ fn clip(poly: &[Point3], keep: impl Fn(Point3) -> f64) -> Vec<Point3> {
         }
         if (a >= 0.0) != (b >= 0.0) {
             let t = a / (a - b);
-            out.push(Point3::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t));
+            out.push(Point3::new(
+                p.x + (q.x - p.x) * t,
+                p.y + (q.y - p.y) * t,
+                p.z + (q.z - p.z) * t,
+            ));
         }
     }
     out
@@ -130,8 +151,13 @@ mod tests {
     fn block(turn: f64, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Vec<Triangle> {
         let (s, c) = turn.to_radians().sin_cos();
         let p = |q: Point3| Point3::new(q.x * c - q.y * s, q.x * s + q.y * c, q.z);
-        let facets = cube(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1)).facets.to_vec();
-        facets.iter().map(|f| Triangle::new(p(f.a), p(f.b), p(f.c))).collect()
+        let facets = cube(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1))
+            .facets
+            .to_vec();
+        facets
+            .iter()
+            .map(|f| Triangle::new(p(f.a), p(f.b), p(f.c)))
+            .collect()
     }
 
     const TURNS: [f64; 5] = [0.0, 90.0, 180.0, 270.0, 33.0];
@@ -141,14 +167,44 @@ mod tests {
     fn a_block_is_out_over_the_round_top_where_a_corner_is() {
         for turn in TURNS {
             for (what, x, y, z, out) in [
-                ("as wide as the bar", LONG, (-10.0, 10.0), (0.0, 20.0), 4.141),
+                (
+                    "as wide as the bar",
+                    LONG,
+                    (-10.0, 10.0),
+                    (0.0, 20.0),
+                    4.141,
+                ),
                 ("up to the axis", LONG, (-10.0, 10.0), (0.0, 10.0), 0.0),
-                ("wider and longer", (-60.0, 60.0), (-30.0, 30.0), (0.0, 20.0), 4.141),
+                (
+                    "wider and longer",
+                    (-60.0, 60.0),
+                    (-30.0, 30.0),
+                    (0.0, 20.0),
+                    4.141,
+                ),
                 ("narrow, in the round", LONG, (-4.0, 4.0), (0.0, 19.0), 0.0),
-                ("narrow, out of the round", LONG, (-4.0, 4.0), (0.0, 19.5), 0.308),
+                (
+                    "narrow, out of the round",
+                    LONG,
+                    (-4.0, 4.0),
+                    (0.0, 19.5),
+                    0.308,
+                ),
                 ("beside the bar", LONG, (10.0, 20.0), (0.0, 30.0), 0.0),
-                ("past its end", (40.0, 60.0), (-10.0, 10.0), (0.0, 30.0), 0.0),
-                ("a small one over the apex", (-1.0, 1.0), (-1.0, 1.0), (0.0, 21.0), 1.045),
+                (
+                    "past its end",
+                    (40.0, 60.0),
+                    (-10.0, 10.0),
+                    (0.0, 30.0),
+                    0.0,
+                ),
+                (
+                    "a small one over the apex",
+                    (-1.0, 1.0),
+                    (-1.0, 1.0),
+                    (0.0, 21.0),
+                    1.045,
+                ),
             ] {
                 let got = bar(turn).out_over(&block(turn, x, y, z));
                 assert!((got - out).abs() < 1e-3, "{what}, turned {turn}: {got}");
@@ -166,7 +222,8 @@ mod tests {
                 ((12.0, 20.0), (0.0, 30.0), None),
             ] {
                 let got = bar(turn).lost_from(&block(turn, LONG, y, z));
-                let same = got.zip(from).is_some_and(|(a, b)| (a - b).abs() < 1e-3) || (got.is_none() && from.is_none());
+                let same = got.zip(from).is_some_and(|(a, b)| (a - b).abs() < 1e-3)
+                    || (got.is_none() && from.is_none());
                 assert!(same, "{y:?} {z:?}, turned {turn}: {got:?}");
             }
         }
@@ -178,11 +235,39 @@ mod tests {
     fn a_block_is_out_under_the_round_underside_over_a_height() {
         for turn in TURNS {
             for (what, x, y, z, from, out) in [
-                ("from the bottom", LONG, (-10.0, 10.0), (0.0, 30.0), 0.0, 4.141),
+                (
+                    "from the bottom",
+                    LONG,
+                    (-10.0, 10.0),
+                    (0.0, 30.0),
+                    0.0,
+                    4.141,
+                ),
                 ("from the axis", LONG, (-10.0, 10.0), (0.0, 30.0), 10.0, 0.0),
-                ("narrow, from 1 mm", LONG, (-4.0, 4.0), (0.0, 30.0), 1.0, 0.0),
-                ("narrow, from 0.5 mm", LONG, (-4.0, 4.0), (0.0, 30.0), 0.5, 0.308),
-                ("a large block, from 5 mm", (-60.0, 60.0), (-30.0, 30.0), (-5.0, 30.0), 5.0, 1.179),
+                (
+                    "narrow, from 1 mm",
+                    LONG,
+                    (-4.0, 4.0),
+                    (0.0, 30.0),
+                    1.0,
+                    0.0,
+                ),
+                (
+                    "narrow, from 0.5 mm",
+                    LONG,
+                    (-4.0, 4.0),
+                    (0.0, 30.0),
+                    0.5,
+                    0.308,
+                ),
+                (
+                    "a large block, from 5 mm",
+                    (-60.0, 60.0),
+                    (-30.0, 30.0),
+                    (-5.0, 30.0),
+                    5.0,
+                    1.179,
+                ),
             ] {
                 let got = bar(turn).out_under(&block(turn, x, y, z), from);
                 assert!((got - out).abs() < 1e-3, "{what}, turned {turn}: {got}");
@@ -195,7 +280,13 @@ mod tests {
         let up = Point3::new(0.0, 0.0, 80.0);
         assert_eq!(LaidBar::between(Point3::ZERO, up, 10.0), None);
         assert_eq!(LaidBar::between(Point3::ZERO, Point3::ZERO, 10.0), None);
-        assert_eq!(LaidBar::between(Point3::new(f64::NAN, 0.0, 0.0), up, 10.0), None);
-        assert_eq!(LaidBar::between(Point3::ZERO, Point3::new(80.0, 0.0, 0.0), f64::INFINITY), None);
+        assert_eq!(
+            LaidBar::between(Point3::new(f64::NAN, 0.0, 0.0), up, 10.0),
+            None
+        );
+        assert_eq!(
+            LaidBar::between(Point3::ZERO, Point3::new(80.0, 0.0, 0.0), f64::INFINITY),
+            None
+        );
     }
 }

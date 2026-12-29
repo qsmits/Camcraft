@@ -39,7 +39,12 @@ const KIND: OpType = OpType::Contour;
 
 /// The rows of the group that #7529 names: the two fields whose labels the
 /// suggestion's read-outs once repeated, and the two read-outs themselves.
-const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Suggested feed", "Suggested spindle speed"];
+const WANTED: [&str; 4] = [
+    "Feed",
+    "Spindle speed",
+    "Suggested feed",
+    "Suggested spindle speed",
+];
 
 /// The labels of the rows of the group "Tool and cutting data", with the
 /// top of the row each one labels.
@@ -60,8 +65,15 @@ fn row_labels(h: &super::pane_fold::H) -> Vec<(String, f32)> {
             Some((text, r.left(), r.top()))
         })
         .collect();
-    let left = rows.iter().map(|(_, x, _)| *x).fold(f32::INFINITY, f32::min);
-    assert!(left.is_finite(), "the group draws no text at all: {:?}", rows.iter().map(|(t, ..)| t).collect::<Vec<_>>());
+    let left = rows
+        .iter()
+        .map(|(_, x, _)| *x)
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        left.is_finite(),
+        "the group draws no text at all: {:?}",
+        rows.iter().map(|(t, ..)| t).collect::<Vec<_>>()
+    );
     rows.into_iter()
         .filter(|(_, x, _)| (*x - left).abs() < 1.0)
         .map(|(text, _, top)| (text, top))
@@ -74,10 +86,16 @@ fn every_row_label_in_tool_and_cutting_data_is_unique() {
     // #7529: the suggestion rows exist only while the document states a
     // workpiece material - without one the group says why it has no
     // suggestion and draws no such row, and this test would prove nothing.
-    h.state_mut().state.pending.push_back(CommandKind::SetWorkMaterial(Some(WorkMaterial::MildSteel)));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SetWorkMaterial(Some(WorkMaterial::MildSteel)));
     h.run_steps(3);
     let why = camcraft_app::cutting::suggest(&h.state().state.world, "Contour1").err();
-    assert!(why.is_none(), "the pin needs a live suggestion to have the rows in question: {why:?}");
+    assert!(
+        why.is_none(),
+        "the pin needs a live suggestion to have the rows in question: {why:?}"
+    );
     {
         let st = &mut h.state_mut().state;
         st.op_groups.show_only(KIND, SEC_FEEDS);
@@ -122,16 +140,30 @@ fn every_row_label_in_tool_and_cutting_data_is_unique() {
 fn render_row_labels_evidence_7529() {
     use super::{Harness, ShellUi, ThemeRef, UiTarget, Vec2, frame, theme_set};
     let _gpu = crate::headless_gpu::gpu_guard();
-    let Some(out) = std::env::var_os("CAMCRAFT_7529_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_7529_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let tag = std::env::var("CAMCRAFT_7529_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
-        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1060.0)).build_ui_state(frame, ShellUi::seeded());
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1366.0, 1060.0))
+            .build_ui_state(frame, ShellUi::seeded());
         h.run_steps(3);
-        crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+        crate::actions::target(
+            &mut h.state_mut().state,
+            UiTarget::Operation("Contour1".into()),
+        );
         h.run_steps(3);
-        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
-        h.state_mut().state.pending.push_back(CommandKind::SetWorkMaterial(Some(WorkMaterial::MildSteel)));
+        theme_set(
+            &mut h.state_mut().state.session_prefs,
+            &ThemeRef::Named(theme.to_owned()),
+        );
+        h.state_mut()
+            .state
+            .pending
+            .push_back(CommandKind::SetWorkMaterial(Some(WorkMaterial::MildSteel)));
         h.run_steps(3);
         {
             let st = &mut h.state_mut().state;
@@ -139,7 +171,10 @@ fn render_row_labels_evidence_7529() {
             st.op_tab = SEC_FEEDS;
         }
         h.run_steps(6);
-        h.render().expect("render").save(out.join(format!("{tag}_{theme}.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{tag}_{theme}.png")))
+            .expect("save image");
         theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
         h.run_steps(1);
     }

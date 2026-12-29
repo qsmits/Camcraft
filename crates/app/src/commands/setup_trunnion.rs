@@ -37,7 +37,8 @@ impl SetSetupTrunnion {
         pivot: Option<[f64; 3]>,
         datum: Option<WorkDatum>,
     ) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, setup).ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
+        let entity = model::find_by_name(world, setup)
+            .ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
         let prev = entity
             .entity_view(world)
             .try_get::<&SetupDef>(|d| (d.trunnion_pivot, d.work_datum))
@@ -51,7 +52,11 @@ impl SetSetupTrunnion {
                 "setup '{setup}' already states that trunnion pivot and work datum"
             )));
         }
-        Ok(Self { setup: setup.to_owned(), prev, next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev,
+            next,
+        })
     }
 }
 

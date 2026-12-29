@@ -14,7 +14,9 @@ use std::sync::Arc;
 
 use egui::{Rect, ScrollArea, Ui};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Column, StatusTone, Text, catalog_footer, icon_label_button, scope, status_line, text};
+use solidcraft_ui_kit::{
+    Column, StatusTone, Text, catalog_footer, icon_label_button, scope, status_line, text,
+};
 
 use camcraft_app::machine::library::{MachineEntry, MachineSource};
 use camcraft_app::setup;
@@ -69,7 +71,8 @@ impl Gate {
 /// The primary action now: it runs when a machine is selected and
 /// `assign_block` gives no reason.
 pub(crate) fn gate(state: &State) -> Gate {
-    let label = setup::active(&state.world).map_or_else(|| USE_FOR_SETUP.to_owned(), |s| format!("{USE_FOR} {s}"));
+    let label = setup::active(&state.world)
+        .map_or_else(|| USE_FOR_SETUP.to_owned(), |s| format!("{USE_FOR} {s}"));
     let why = match selected(&state.machines_pane) {
         Some(e) => blocked(e, state),
         None => Some(Cow::Borrowed(PICK_FIRST)),
@@ -82,14 +85,22 @@ pub(crate) fn gate(state: &State) -> Gate {
 /// setup's machine" is a state, not a refusal, and stays in words.
 fn blocked(e: &MachineEntry, state: &State) -> Option<Cow<'static, str>> {
     let why = e.assign_block(&state.world)?;
-    Some(if e.is_valid() { Cow::Owned(format!("Cannot assign: {why}")) } else { Cow::Borrowed(CANNOT_ASSIGN) })
+    Some(if e.is_valid() {
+        Cow::Owned(format!("Cannot assign: {why}"))
+    } else {
+        Cow::Borrowed(CANNOT_ASSIGN)
+    })
 }
 
 /// The primary action: the machine that is selected now, judged now.
 pub(crate) fn assign(state: &mut State) {
-    let pick = selected(&state.machines_pane).filter(|e| e.assign_block(&state.world).is_none()).map(|e| e.source.clone());
+    let pick = selected(&state.machines_pane)
+        .filter(|e| e.assign_block(&state.world).is_none())
+        .map(|e| e.source.clone());
     if let Some(source) = pick {
-        state.pending.push_back(CommandKind::UseCatalogueMachine(source));
+        state
+            .pending
+            .push_back(CommandKind::UseCatalogueMachine(source));
     }
 }
 
@@ -102,7 +113,10 @@ pub(crate) fn show(state: &mut State) {
     state.machines_pane.browse.source = start;
     let p = &mut state.machines_pane;
     if p.selected.is_none() {
-        p.selected = p.list.as_ref().and_then(|l| l.iter().position(|e| e.source.mount_path() == p.used.mounted));
+        p.selected = p.list.as_ref().and_then(|l| {
+            l.iter()
+                .position(|e| e.source.mount_path() == p.used.mounted)
+        });
     }
     p.reveal = p.selected;
     if let Some(slot) = selected(p).map(|e| rows::slot_of(e.kind)) {
@@ -119,7 +133,9 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
     let mut refresh = false;
     let mut browse = std::mem::take(&mut state.machines_pane.browse);
     scope(ui, |ui| {
-        library_view::header(ui, host, SEARCH, &SOURCES, &mut browse, |ui| refresh = setup_and_refresh(ui, state, host));
+        library_view::header(ui, host, SEARCH, &SOURCES, &mut browse, |ui| {
+            refresh = setup_and_refresh(ui, state, host)
+        });
         if state.machines_pane.open_error.is_some() {
             status_line(ui, OPEN_FAILED, StatusTone::Error);
         }
@@ -132,15 +148,29 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
     state.machines_pane.browse = browse;
     let top = ui.cursor().top() + Tokens::get().space_4;
     let room = ui.available_rect_before_wrap();
-    let parts = library_view::split(ui, Rect::from_min_max(egui::pos2(room.left(), top), egui::pos2(room.right(), (room.bottom() - foot).max(top))));
+    let parts = library_view::split(
+        ui,
+        Rect::from_min_max(
+            egui::pos2(room.left(), top),
+            egui::pos2(room.right(), (room.bottom() - foot).max(top)),
+        ),
+    );
     let view = rows::view(state);
     drop_hidden(state, &view);
-    library_view::place(ui, "machines-list", parts.list, |ui| scope(ui, |ui| list(ui, state, host, &view, &parts)));
-    library_view::place(ui, "machines-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
+    library_view::place(ui, "machines-list", parts.list, |ui| {
+        scope(ui, |ui| list(ui, state, host, &view, &parts))
+    });
+    library_view::place(ui, "machines-count", parts.count, |ui| {
+        scope(ui, |ui| catalog_footer(ui, &view.count))
+    });
     if state.machines_pane.editor.is_some() {
-        library_view::place(ui, "machines-editor", parts.detail, |ui| editor(ui, state, host));
+        library_view::place(ui, "machines-editor", parts.detail, |ui| {
+            editor(ui, state, host)
+        });
     } else {
-        library_view::place(ui, "machines-detail", parts.detail, |ui| scope(ui, |ui| card(ui, state, &view)));
+        library_view::place(ui, "machines-detail", parts.detail, |ui| {
+            scope(ui, |ui| card(ui, state, &view))
+        });
     }
     if refresh {
         // #2380: read the shipped folders again, then the catalogue.
@@ -151,7 +181,11 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
 
 /// The setup that the window names when it is not the active one.
 fn other_setup(state: &State) -> Option<String> {
-    let name = state.machines_pane.window.as_deref().filter(|n| !n.is_empty())?;
+    let name = state
+        .machines_pane
+        .window
+        .as_deref()
+        .filter(|n| !n.is_empty())?;
     (setup::active(&state.world).as_deref() != Some(name)).then(|| name.to_owned())
 }
 
@@ -161,7 +195,9 @@ fn other_setup(state: &State) -> Option<String> {
 fn drop_hidden(state: &mut State, view: &View) {
     let p = &mut state.machines_pane;
     if let Some(i) = p.selected
-        && !view.row(i).is_some_and(|(slot, _)| p.browse.is_open(slot, view.first))
+        && !view
+            .row(i)
+            .is_some_and(|(slot, _)| p.browse.is_open(slot, view.first))
     {
         p.selected = None;
     }
@@ -171,7 +207,9 @@ fn drop_hidden(state: &mut State, view: &View) {
 /// the list activates that setup, as the window's other page does. Drawn
 /// right to left. Returns whether Refresh was clicked.
 fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
-    let clicked = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the machine files again").clicked();
+    let clicked = icon_label_button(ui, "Refresh", "refresh", true, false)
+        .on_hover_text("Read the machine files again")
+        .clicked();
     if let Some(active) = setup::active(&state.world) {
         let mut pick = None;
         let r = kit_menu(ui, (host, "use-for"), &active, 150.0, |ui| {
@@ -187,38 +225,97 @@ fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
             if state.machines_pane.window.is_some() {
                 state.machines_pane.window = Some(name.clone());
             }
-            state.pending.push_back(CommandKind::ActivateSetup(Some(name)));
+            state
+                .pending
+                .push_back(CommandKind::ActivateSetup(Some(name)));
         }
     }
     clicked
 }
 
 fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library_view::Split) {
-    let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
-    let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(130.0));
-    let axes = head(AXES, "Axes", Column::new("Axes", 0.0).min_content_width(58.0));
-    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
+    let head = |number: usize, label: &'static str, column: Column<'static>| Head {
+        number,
+        label,
+        column,
+    };
+    let name = head(
+        NAME,
+        "Name",
+        Column::new("Name", 1.5).flex().min_content_width(130.0),
+    );
+    let axes = head(
+        AXES,
+        "Axes",
+        Column::new("Axes", 0.0).min_content_width(58.0),
+    );
+    let status = head(
+        STATE,
+        "State",
+        Column::new("State", 0.0).min_content_width(78.0),
+    );
     let star = head(STAR, "Fav", Column::new("Fav", 0.0).min_content_width(40.0));
     // A narrow dock pane has room for the name and the state. The detail
     // card below states the axes.
     let heads = if parts.wide {
-        let units = head(UNITS, "Units", Column::new("Units", 0.0).min_content_width(56.0));
-        vec![star, name, axes, units, head(POST, "Post", Column::new("Post", 1.0).flex().min_content_width(110.0)), status]
+        let units = head(
+            UNITS,
+            "Units",
+            Column::new("Units", 0.0).min_content_width(56.0),
+        );
+        vec![
+            star,
+            name,
+            axes,
+            units,
+            head(
+                POST,
+                "Post",
+                Column::new("Post", 1.0).flex().min_content_width(110.0),
+            ),
+            status,
+        ]
     } else {
         vec![star, name, status]
     };
-    let shown: &[usize] = if parts.wide { &[STAR, NAME, AXES, UNITS, POST, STATE] } else { &[STAR, NAME, STATE] };
+    let shown: &[usize] = if parts.wide {
+        &[STAR, NAME, AXES, UNITS, POST, STATE]
+    } else {
+        &[STAR, NAME, STATE]
+    };
     let p = &mut state.machines_pane;
     let (selected, reveal) = (p.selected, p.reveal.take());
     let mut order = p.browse.order;
     let browse = &mut p.browse;
     let mut hit = Hit::default();
     let empty = (!view.groups.is_empty(), "No machine matches.");
-    let marks = Marks { star: STAR, name: NAME, state: STATE };
-    library_view::table(ui, (host, parts.list), heads, &mut order, empty, |ui, table| {
-        let groups = view.groups.iter().map(|g| ListGroup { slot: g.slot, label: GROUPS.get(g.slot).map_or("", |(_, l)| *l), rows: g.rows.as_slice() });
-        hit = list::rows(ui, table, groups, (browse, view.first), (shown, marks), (selected, reveal));
-    });
+    let marks = Marks {
+        star: STAR,
+        name: NAME,
+        state: STATE,
+    };
+    library_view::table(
+        ui,
+        (host, parts.list),
+        heads,
+        &mut order,
+        empty,
+        |ui, table| {
+            let groups = view.groups.iter().map(|g| ListGroup {
+                slot: g.slot,
+                label: GROUPS.get(g.slot).map_or("", |(_, l)| *l),
+                rows: g.rows.as_slice(),
+            });
+            hit = list::rows(
+                ui,
+                table,
+                groups,
+                (browse, view.first),
+                (shown, marks),
+                (selected, reveal),
+            );
+        },
+    );
     p.browse.order = order;
     if let Some(id) = hit.star.take() {
         marks::toggle(state, &id);
@@ -231,16 +328,24 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
             p.browse.set_open(slot, true);
         }
     }
-    let assign = hit.assign.and_then(|i| p.list.as_ref()?.get(i)).filter(|e| e.assign_block(&state.world).is_none()).map(|e| e.source.clone());
+    let assign = hit
+        .assign
+        .and_then(|i| p.list.as_ref()?.get(i))
+        .filter(|e| e.assign_block(&state.world).is_none())
+        .map(|e| e.source.clone());
     if let Some(source) = assign {
-        state.pending.push_back(CommandKind::UseCatalogueMachine(source));
+        state
+            .pending
+            .push_back(CommandKind::UseCatalogueMachine(source));
     }
 }
 
 /// The detail card: the selected machine, read after the list took its click.
 fn card(ui: &mut Ui, state: &mut State, view: &View) {
     let id = selected(&state.machines_pane).map(|e| e.source.mount_path());
-    let star = id.as_ref().map(|id| state.session_prefs.library.machine_is_favorite(id));
+    let star = id
+        .as_ref()
+        .map(|id| state.session_prefs.library.machine_is_favorite(id));
     let clicked = library_view::card::detail(ui, "machines-detail", star, |ui| {
         let p = &state.machines_pane;
         match selected(p).zip(p.selected.and_then(|i| view.row(i))) {
@@ -263,7 +368,9 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     let pal = crate::egui_app::theme::current();
     // The detail card is away: the reason that shuts "Use for" stays in view,
     // with the name, for the draft is a different machine.
-    if let Some(why) = selected(&state.machines_pane).and_then(|e| Some(format!("{} - {}", e.name, blocked(e, state)?))) {
+    if let Some(why) = selected(&state.machines_pane)
+        .and_then(|e| Some(format!("{} - {}", e.name, blocked(e, state)?)))
+    {
         scope(ui, |ui| status_line(ui, &why, StatusTone::Dim));
     }
     let p = &mut state.machines_pane;
@@ -278,8 +385,14 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
             // #8935: a number belongs to the machine file that it was typed for.
             let name = ed.draft.suggested_name();
             // The window has one draft for all document tabs (`swap_application`).
-            let id = ed.draft.path.as_ref().map_or_else(|| format!("new {name}"), |p| p.display().to_string());
-            crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
+            let id = ed
+                .draft
+                .path
+                .as_ref()
+                .map_or_else(|| format!("new {name}"), |p| p.display().to_string());
+            crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| {
+                file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error)
+            })
         })
         .inner;
     if out.close {
@@ -288,13 +401,21 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     if let Some(saved) = out.saved {
         // A file that the catalogue did not hold is an added one (new,
         // duplicate, save as): it gets its star. A save of a listed file does not.
-        let added = !state.machines_pane.list.as_ref().is_some_and(|l| l.iter().any(|e| matches!(&e.source, MachineSource::File(f) if *f == saved)));
+        let added = !state.machines_pane.list.as_ref().is_some_and(|l| {
+            l.iter()
+                .any(|e| matches!(&e.source, MachineSource::File(f) if *f == saved))
+        });
         if added {
             super::super::machines_pane::star_added(state, &saved.display().to_string());
         }
         // Re-read the catalogue, then select and show the file just written.
-        let list = Arc::new(super::super::machines_pane::catalogue(state, dir.as_deref()));
-        let at = list.iter().position(|e| matches!(&e.source, MachineSource::File(f) if *f == saved));
+        let list = Arc::new(super::super::machines_pane::catalogue(
+            state,
+            dir.as_deref(),
+        ));
+        let at = list
+            .iter()
+            .position(|e| matches!(&e.source, MachineSource::File(f) if *f == saved));
         let p = &mut state.machines_pane;
         p.set_list(list);
         p.selected = at;

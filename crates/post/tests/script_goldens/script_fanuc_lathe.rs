@@ -21,7 +21,7 @@ post_suite!("fanuc-lathe.cps");
 
 use camcraft_post::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{self, cnc, engine, AfterOperation, Dump};
+use camcraft_post::post::{self, AfterOperation, Dump, cnc, engine};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -75,15 +75,24 @@ fn post_live_between(after: AfterOperation) -> String {
         (&b, live),
         (&c, ctx("Face two", 3, "FACE-8", 1500.0)),
     ];
-    let recs: Vec<cnc::Record> = sections.iter().flat_map(|(t, d)| post::dump(t, d)).collect();
+    let recs: Vec<cnc::Record> = sections
+        .iter()
+        .flat_map(|(t, d)| post::dump(t, d))
+        .collect();
     let stream = cnc::serialize(&recs);
     let path = recorded::here().join("machines/millturn-live.mch");
     let text = std::fs::read_to_string(&path).expect("read the test mill-turn");
     let parsed = camcraft_post::machine::parse_mch(&text).expect("parse the test mill-turn");
     let mch = post::machine::mirror(&parsed);
-    let cps = std::fs::read_to_string(recorded::repo().join("assets/posts/fanuc-lathe.cps")).expect("read the script");
+    let cps = std::fs::read_to_string(recorded::repo().join("assets/posts/fanuc-lathe.cps"))
+        .expect("read the script");
     let out = engine::run(&cps, &mch, &stream).expect("the post runs");
-    assert!(out.warnings.is_empty(), "the stream posts clean: {:?}\n{}", out.warnings, out.program);
+    assert!(
+        out.warnings.is_empty(),
+        "the stream posts clean: {:?}\n{}",
+        out.warnings,
+        out.program
+    );
     out.program
 }
 
@@ -92,7 +101,9 @@ fn lines(prog: &str) -> Vec<&str> {
 }
 
 fn at(ls: &[&str], line: &str) -> usize {
-    ls.iter().position(|l| *l == line).unwrap_or_else(|| panic!("no `{line}` block in\n{}", ls.join("\n")))
+    ls.iter()
+        .position(|l| *l == line)
+        .unwrap_or_else(|| panic!("no `{line}` block in\n{}", ls.join("\n")))
 }
 
 /// The asked words sit between the live section's release (live spindle
@@ -104,12 +115,22 @@ fn assert_after_live(after: AfterOperation, words: &[&str]) {
     let spindle_off = at(&ls, "M1004");
     let c_off = at(&ls, "M1002");
     let next = at(&ls, "(OPERATION: Face two - G54)");
-    assert!(spindle_off < c_off, "live spindle stops before C is released:\n{prog}");
+    assert!(
+        spindle_off < c_off,
+        "live spindle stops before C is released:\n{prog}"
+    );
     let mut last = c_off;
     for w in words {
         let i = at(&ls, w);
-        assert!(i > last && i < next, "`{w}` belongs after the live release, before the next section:\n{prog}");
-        assert_eq!(ls.iter().filter(|l| *l == w).count(), 1, "`{w}` is posted once, never carried over:\n{prog}");
+        assert!(
+            i > last && i < next,
+            "`{w}` belongs after the live release, before the next section:\n{prog}"
+        );
+        assert_eq!(
+            ls.iter().filter(|l| *l == w).count(),
+            1,
+            "`{w}` is posted once, never carried over:\n{prog}"
+        );
         last = i;
     }
 }
@@ -137,7 +158,11 @@ fn no_stop_asked_after_a_live_section_posts_no_stop() {
         assert!(!ls.contains(&w), "`{w}` posted with nothing asked:\n{prog}");
     }
     // The program-end home stays the one trip home.
-    assert_eq!(ls.iter().filter(|l| l.starts_with("G28")).count(), 1, "{prog}");
+    assert_eq!(
+        ls.iter().filter(|l| l.starts_with("G28")).count(),
+        1,
+        "{prog}"
+    );
 }
 
 fn c_sense_path() -> Toolpath {
@@ -154,7 +179,8 @@ fn c_sense_path() -> Toolpath {
 }
 
 fn run_with_c_axis(axis: [f64; 3]) -> engine::PostOutput {
-    let text = std::fs::read_to_string(recorded::here().join("machines/millturn-live.mch")).expect("read mch");
+    let text = std::fs::read_to_string(recorded::here().join("machines/millturn-live.mch"))
+        .expect("read mch");
     let mut parsed = camcraft_post::machine::parse_mch(&text).expect("parse mch");
     for a in &mut parsed.axes {
         if a.rotary && a.name.eq_ignore_ascii_case("C") {
@@ -166,7 +192,8 @@ fn run_with_c_axis(axis: [f64; 3]) -> engine::PostOutput {
     let mut d = ctx("Live C sense", 2, "EM-6", 3000.0);
     d.tool_diameter = 6.0;
     let stream = cnc::serialize(&post::dump(&c_sense_path(), &d));
-    let cps = std::fs::read_to_string(recorded::repo().join("assets/posts/fanuc-lathe.cps")).expect("read script");
+    let cps = std::fs::read_to_string(recorded::repo().join("assets/posts/fanuc-lathe.cps"))
+        .expect("read script");
     engine::run(&cps, &mch, &stream).expect("post runs")
 }
 
@@ -174,15 +201,25 @@ fn run_with_c_axis(axis: [f64; 3]) -> engine::PostOutput {
 fn a_minus_z_c_axis_posts_negated_c() {
     let out = run_with_c_axis([0.0, 0.0, -1.0]);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.contains("G01 X20. Z5. C90."), "negated C90 expected:\n{}", out.program);
-    assert!(!out.program.contains("C-90"), "canonical negative C must not post:\n{}", out.program);
+    assert!(
+        out.program.contains("G01 X20. Z5. C90."),
+        "negated C90 expected:\n{}",
+        out.program
+    );
+    assert!(
+        !out.program.contains("C-90"),
+        "canonical negative C must not post:\n{}",
+        out.program
+    );
 }
 
 #[test]
 fn a_non_z_c_axis_refuses_by_name() {
     let out = run_with_c_axis([1.0, 0.0, 0.0]);
     assert!(
-        out.warnings.iter().any(|w| w.contains("C rotary") && w.contains("Z")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("C rotary") && w.contains("Z")),
         "expected named refusal for non-Z C axis: {:?}",
         out.warnings
     );

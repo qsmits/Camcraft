@@ -18,12 +18,14 @@
 //! feed words of the thirteen mill posts, the four lathes and the plasma
 //! post), app::posting (registry, machine library).
 
-use camcraft_app::post::{engine, PostError};
-use serde_json::{json, Value};
+use camcraft_app::post::{PostError, engine};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -57,7 +59,12 @@ const KEEP_FRACTION_MILLS: &[&str] = &[
 /// the fraction (G98) or the per-revolution value (G99) and refuses a
 /// feed under the program's least increment by name. Their `ff()` feeds
 /// the spindle words, not the F word.
-const LATHE_POSTS: &[&str] = &["doosan-puma-lathe", "fanuc-lathe", "haas-lathe", "tormach-lathe"];
+const LATHE_POSTS: &[&str] = &[
+    "doosan-puma-lathe",
+    "fanuc-lathe",
+    "haas-lathe",
+    "tormach-lathe",
+];
 
 /// One mm program per feed family: three feed moves, the two low feeds
 /// of the issue (0.419 and 0.727 mm/min) and one whole feed that must
@@ -119,9 +126,21 @@ fn a_low_mm_feed_posts_as_its_own_value_in_every_keep_fraction_post() {
         let fs = f_words(&out.program);
         let ctx = || format!("{stem}: {:?}\n{}", out.warnings, out.program);
         assert_eq!(fs.len(), 3, "one F word per feed move\n{}", ctx());
-        assert!((fs[0] - 0.419).abs() < 1e-9, "0.419 mm/min must not post as F0\n{}", ctx());
-        assert!((fs[1] - 0.727).abs() < 1e-9, "0.727 mm/min must not post as F0\n{}", ctx());
-        assert!((fs[2] - 600.0).abs() < 1e-9, "the whole feed keeps its value\n{}", ctx());
+        assert!(
+            (fs[0] - 0.419).abs() < 1e-9,
+            "0.419 mm/min must not post as F0\n{}",
+            ctx()
+        );
+        assert!(
+            (fs[1] - 0.727).abs() < 1e-9,
+            "0.727 mm/min must not post as F0\n{}",
+            ctx()
+        );
+        assert!(
+            (fs[2] - 600.0).abs() < 1e-9,
+            "the whole feed keeps its value\n{}",
+            ctx()
+        );
     }
 }
 
@@ -145,8 +164,16 @@ Rapid 10000 10000 15000
     let fs = f_words(&out.program);
     let ctx = || format!("tormach-plasma: {:?}\n{}", out.warnings, out.program);
     assert_eq!(fs.len(), 2, "one F word per lit cut move\n{}", ctx());
-    assert!((fs[0] - 0.419).abs() < 1e-9, "0.419 mm/min must not post as F0\n{}", ctx());
-    assert!((fs[1] - 0.727).abs() < 1e-9, "0.727 mm/min must not post as F0\n{}", ctx());
+    assert!(
+        (fs[0] - 0.419).abs() < 1e-9,
+        "0.419 mm/min must not post as F0\n{}",
+        ctx()
+    );
+    assert!(
+        (fs[1] - 0.727).abs() < 1e-9,
+        "0.727 mm/min must not post as F0\n{}",
+        ctx()
+    );
 }
 
 /// doosan-puma-lathe reads its machine statements from the post
@@ -172,7 +199,12 @@ fn lathe_opts(stem: &str) -> Value {
 
 fn post_lathe(stem: &str, stream: &str) -> Result<engine::PostOutput, PostError> {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    engine::run_with(&cps, &machine("assets/machines/lathe.mch"), stream, &lathe_opts(stem))
+    engine::run_with(
+        &cps,
+        &machine("assets/machines/lathe.mch"),
+        stream,
+        &lathe_opts(stem),
+    )
 }
 
 fn lathe_stream(feed: &str) -> String {

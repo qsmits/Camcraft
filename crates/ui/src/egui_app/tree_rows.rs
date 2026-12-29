@@ -50,10 +50,16 @@ pub enum Kind {
     Op,
     /// A setup node (#343): its radio, filled when it is the active setup
     /// (`None`: the only setup, no choice), and whether its rows show.
-    Setup { radio: Option<bool>, open: bool },
+    Setup {
+        radio: Option<bool>,
+        open: bool,
+    },
 }
 
 /// Rows whose viewport visibility the user can toggle get the eye.
 pub(crate) fn has_eye(kind: Kind) -> bool {
-    matches!(kind, Kind::Model | Kind::ModelGroup(_) | Kind::Fixture | Kind::Op | Kind::Setup { .. })
+    matches!(
+        kind,
+        Kind::Model | Kind::ModelGroup(_) | Kind::Fixture | Kind::Op | Kind::Setup { .. }
+    )
 }

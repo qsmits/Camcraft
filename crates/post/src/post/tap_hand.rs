@@ -22,11 +22,23 @@ pub const PARAM: &str = "TapHand";
 /// script that does not declare `leftHandTapping = true` then refuses
 /// the section by name instead of tapping it right-hand (G84).
 pub fn ask_left(records: &mut Vec<Record>) {
-    if records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == PARAM)) {
+    if records
+        .iter()
+        .any(|r| matches!(r, Record::Param { name, .. } if name == PARAM))
+    {
         return;
     }
-    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
-    records.insert(at, Record::Param { name: PARAM.into(), value: json!("left") });
+    let at = records
+        .iter()
+        .position(|r| matches!(r, Record::Section { begin: true }))
+        .unwrap_or(records.len());
+    records.insert(
+        at,
+        Record::Param {
+            name: PARAM.into(),
+            value: json!("left"),
+        },
+    );
 }
 
 /// True for a `TapHand` value that asks for a left-hand tap. Any value
@@ -41,7 +53,11 @@ pub fn asks_left(value: &serde_json::Value) -> bool {
 /// `leftHandTapping = true`.
 #[must_use]
 pub fn unvoiced(op: &str) -> String {
-    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    let who = if op.is_empty() {
+        String::new()
+    } else {
+        format!("operation {op}: ")
+    };
     format!(
         "{who}is a left-hand tap, but this post script does not declare leftHandTapping - it would \
          tap the thread right-hand (G84); use a post that writes a left-hand tapping cycle (G74)"
@@ -55,10 +71,21 @@ pub fn unvoiced(op: &str) -> String {
 /// turning the cutter backwards under M03. (The lathe's
 /// `SpindleDirection` states a turned thread's hand and is not this.)
 pub fn ask_reverse_spindle(records: &mut Vec<Record>) {
-    let said = records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "MillSpindle"));
+    let said = records
+        .iter()
+        .any(|r| matches!(r, Record::Param { name, .. } if name == "MillSpindle"));
     if said {
         return;
     }
-    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
-    records.insert(at, Record::Param { name: "MillSpindle".into(), value: json!("reverse") });
+    let at = records
+        .iter()
+        .position(|r| matches!(r, Record::Section { begin: true }))
+        .unwrap_or(records.len());
+    records.insert(
+        at,
+        Record::Param {
+            name: "MillSpindle".into(),
+            value: json!("reverse"),
+        },
+    );
 }

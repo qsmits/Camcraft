@@ -34,16 +34,29 @@ fn box_split(lo: [f64; 3], hi: [f64; 3], other: bool) -> Vec<Triangle> {
             if i & 4 == 0 { lo[2] } else { hi[2] },
         )
     };
-    [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
-        .iter()
-        .flat_map(|q| {
-            if other {
-                [Triangle::new(c(q[0]), c(q[1]), c(q[3])), Triangle::new(c(q[1]), c(q[2]), c(q[3]))]
-            } else {
-                [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]
-            }
-        })
-        .collect()
+    [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ]
+    .iter()
+    .flat_map(|q| {
+        if other {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[3])),
+                Triangle::new(c(q[1]), c(q[2]), c(q[3])),
+            ]
+        } else {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
+                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
+            ]
+        }
+    })
+    .collect()
 }
 
 /// Each facet cut into four at its edge midpoints, `n` times over.
@@ -72,21 +85,35 @@ fn turned(tris: &[Triangle], about_x: f64, about_z: f64) -> Vec<Triangle> {
         let (y, z) = (q.y * cx - q.z * sx, q.y * sx + q.z * cx);
         p(q.x * cz - y * sz, q.x * sz + y * cz, z)
     };
-    tris.iter().map(|t| Triangle::new(f(t.a), f(t.b), f(t.c))).collect()
+    tris.iter()
+        .map(|t| Triangle::new(f(t.a), f(t.b), f(t.c)))
+        .collect()
 }
 
 fn moved(tris: &[Triangle], d: [f64; 3]) -> Vec<Triangle> {
     let f = |q: Point3| p(q.x + d[0], q.y + d[1], q.z + d[2]);
-    tris.iter().map(|t| Triangle::new(f(t.a), f(t.b), f(t.c))).collect()
+    tris.iter()
+        .map(|t| Triangle::new(f(t.a), f(t.b), f(t.c)))
+        .collect()
 }
 
 /// The witness of the overlap. The two orders must agree that there is one.
 fn meet(a: &[Triangle], b: &[Triangle]) -> Option<Point3> {
-    let (a, b) = (FixtureMesh::build(a).unwrap(), FixtureMesh::build(b).unwrap());
+    let (a, b) = (
+        FixtureMesh::build(a).unwrap(),
+        FixtureMesh::build(b).unwrap(),
+    );
     let hit = a.overlap(&b, DEPTH);
-    assert_eq!(hit.is_some(), b.overlap(&a, DEPTH).is_some(), "the order of the bodies decides nothing");
+    assert_eq!(
+        hit.is_some(),
+        b.overlap(&a, DEPTH).is_some(),
+        "the order of the bodies decides nothing"
+    );
     if let Some(w) = hit {
-        assert!(a.contains(w) && b.contains(w), "the witness {w:?} is in the two bodies");
+        assert!(
+            a.contains(w) && b.contains(w),
+            "the witness {w:?} is in the two bodies"
+        );
     }
     hit
 }
@@ -94,10 +121,22 @@ fn meet(a: &[Triangle], b: &[Triangle]) -> Option<Point3> {
 /// The bar of each row of the issue lies along X; the test turns it.
 fn pairs() -> [(Vec<Triangle>, Vec<Triangle>); 4] {
     [
-        (cube([-50.0, -10.0, 0.0], [50.0, 10.0, 10.0]), cube([-52.0, -12.0, 0.0], [52.0, 12.0, 12.0])),
-        (cube([-50.0, -10.0, 5.0], [50.0, 10.0, 15.0]), cube([-52.0, -12.0, 0.0], [52.0, 12.0, 20.0])),
-        (cube([-40.0, -10.0, 0.0], [40.0, 10.0, 10.0]), cube([-42.0, -12.0, -1.0], [42.0, 12.0, 11.0])),
-        (cube([-100.0, -5.0, 5.0], [100.0, 5.0, 15.0]), cube([-30.0, -30.0, 0.0], [30.0, 30.0, 20.0])),
+        (
+            cube([-50.0, -10.0, 0.0], [50.0, 10.0, 10.0]),
+            cube([-52.0, -12.0, 0.0], [52.0, 12.0, 12.0]),
+        ),
+        (
+            cube([-50.0, -10.0, 5.0], [50.0, 10.0, 15.0]),
+            cube([-52.0, -12.0, 0.0], [52.0, 12.0, 20.0]),
+        ),
+        (
+            cube([-40.0, -10.0, 0.0], [40.0, 10.0, 10.0]),
+            cube([-42.0, -12.0, -1.0], [42.0, 12.0, 11.0]),
+        ),
+        (
+            cube([-100.0, -5.0, 5.0], [100.0, 5.0, 15.0]),
+            cube([-30.0, -30.0, 0.0], [30.0, 30.0, 20.0]),
+        ),
     ]
 }
 
@@ -110,11 +149,22 @@ fn bars_that_cross_are_found_at_each_angle() {
             // is the other question, and a point of the bar answers it.
             let bar = turned(bar, 0.0, deg);
             let block_mesh = FixtureMesh::build(block).unwrap();
-            let inside = bar.iter().all(|t| [t.a, t.b, t.c].into_iter().all(|q| block_mesh.contains(q)));
-            assert!(meet(&bar, block).is_some() || inside, "row {row} at {deg} degrees");
+            let inside = bar
+                .iter()
+                .all(|t| [t.a, t.b, t.c].into_iter().all(|q| block_mesh.contains(q)));
+            assert!(
+                meet(&bar, block).is_some() || inside,
+                "row {row} at {deg} degrees"
+            );
         }
-        assert!(meet(&turned(bar, 0.0, 90.0), block).is_some(), "row {row}, the turn of the issue");
-        assert!(meet(&turned(bar, 13.0, 77.0), block).is_some(), "row {row}, tilted");
+        assert!(
+            meet(&turned(bar, 0.0, 90.0), block).is_some(),
+            "row {row}, the turn of the issue"
+        );
+        assert!(
+            meet(&turned(bar, 13.0, 77.0), block).is_some(),
+            "row {row}, tilted"
+        );
     }
 }
 
@@ -123,7 +173,10 @@ fn the_number_of_facets_decides_nothing() {
     for (row, (bar, block)) in pairs().iter().enumerate() {
         for (i, j) in [(0, 2), (2, 0), (3, 3)] {
             let (bar, block) = (finer(turned(bar, 0.0, 90.0), i), finer(block.clone(), j));
-            assert!(meet(&bar, &block).is_some(), "row {row}, cut {i} and {j} times");
+            assert!(
+                meet(&bar, &block).is_some(),
+                "row {row}, cut {i} and {j} times"
+            );
         }
     }
 }
@@ -139,7 +192,10 @@ fn an_edge_grid_on_the_other_body_hides_no_overlap() {
 #[test]
 fn an_inside_out_bar_is_found() {
     let (bar, block) = &pairs()[1];
-    let flipped: Vec<_> = turned(bar, 0.0, 90.0).iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect();
+    let flipped: Vec<_> = turned(bar, 0.0, 90.0)
+        .iter()
+        .map(|t| Triangle::new(t.a, t.c, t.b))
+        .collect();
     assert!(meet(&flipped, block).is_some());
 }
 
@@ -157,7 +213,11 @@ fn bodies_that_touch_are_clear() {
         ("far", cube([60.0, 20.0, 20.0], [70.0, 30.0, 30.0])),
     ] {
         for cut in [0, 2] {
-            assert_eq!(meet(&block, &finer(other.clone(), cut)), None, "{name}, cut {cut} times");
+            assert_eq!(
+                meet(&block, &finer(other.clone(), cut)),
+                None,
+                "{name}, cut {cut} times"
+            );
         }
     }
 }
@@ -168,7 +228,10 @@ fn mated_faces_in_float_dust_are_clear_at_each_angle() {
     let strap = cube([-10.0, -50.0, 10.0], [10.0, 50.0, 20.0]);
     for (x, z) in [(0.0, 0.0), (0.0, 33.0), (17.0, 45.0), (71.0, 123.0)] {
         for dust in [-1e-3, -1e-6, -1e-9, 0.0] {
-            let (a, b) = (turned(&block, x, z), turned(&moved(&strap, [0.0, 0.0, dust]), x, z));
+            let (a, b) = (
+                turned(&block, x, z),
+                turned(&moved(&strap, [0.0, 0.0, dust]), x, z),
+            );
             assert_eq!(meet(&a, &b), None, "turned {x} and {z}, {dust} mm deep");
         }
     }
@@ -193,8 +256,15 @@ fn a_body_that_winds_the_other_way_than_its_neighbour_is_found() {
     for (z0, hit) in [(5.0, true), (11.0, true), (12.0, false)] {
         let strap = cube([-7.0, -50.0, z0], [9.0, 50.0, z0 + 10.0]);
         for deg in [0.0, 17.0, 45.0] {
-            for steel in [[plate.clone(), flipped(&strap)].concat(), [flipped(&plate), strap.clone()].concat()] {
-                assert_eq!(meet(&turned(&steel, 0.0, deg), &block).is_some(), hit, "from Z {z0}, turned {deg}");
+            for steel in [
+                [plate.clone(), flipped(&strap)].concat(),
+                [flipped(&plate), strap.clone()].concat(),
+            ] {
+                assert_eq!(
+                    meet(&turned(&steel, 0.0, deg), &block).is_some(),
+                    hit,
+                    "from Z {z0}, turned {deg}"
+                );
             }
         }
     }
@@ -208,12 +278,19 @@ fn only_a_surface_with_nothing_behind_it_is_a_sheet() {
     assert!(has(&twice) && has(&turned(&twice, 13.0, 77.0)));
     // A doubled body beside a sound one, and a fin on a sound one.
     assert!(has(&[twice, moved(&a, [40.0, 0.0, 0.0])].concat()));
-    let fin = [Triangle::new(p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), p(10.0, 0.0, 10.0))];
+    let fin = [Triangle::new(
+        p(10.0, 0.0, 0.0),
+        p(20.0, 0.0, 0.0),
+        p(10.0, 0.0, 10.0),
+    )];
     assert!(has(&[a.clone(), fin.to_vec(), flipped(&fin)].concat()));
     // A wall between two bodies has steel on its two sides: the mirror of a
     // box on its face X 0 has the facets of that face in the other winding.
     let mirror = |q: Point3| p(-q.x, q.y, q.z);
-    let beside: Vec<_> = a.iter().map(|t| Triangle::new(mirror(t.a), mirror(t.c), mirror(t.b))).collect();
+    let beside: Vec<_> = a
+        .iter()
+        .map(|t| Triangle::new(mirror(t.a), mirror(t.c), mirror(t.b)))
+        .collect();
     assert!(!has(&a) && !has(&flipped(&a)) && !has(&[a, beside].concat()));
 }
 
@@ -233,11 +310,20 @@ fn a_second_copy_with_other_facets_is_a_sheet() {
         [hi[0] - d, hi[1] - d, hi[2] - d],
     );
     let smaller = flipped(&cube(lo2, hi2));
-    assert!(has(&[strap, smaller].concat()), "0.001 mm smaller on each side");
+    assert!(
+        has(&[strap, smaller].concat()),
+        "0.001 mm smaller on each side"
+    );
     // The sample stands 0.002 mm off the facet. A closed solid of 0.02 mm
     // still has steel on one side, and so does one of 0.05 mm (#9068).
-    assert!(!has(&cube([0.0, 0.0, 0.0], [20.0, 20.0, 0.02])), "a solid 0.02 mm thick");
-    assert!(!has(&cube([0.0, 0.0, 0.0], [20.0, 20.0, 0.05])), "a solid 0.05 mm thick");
+    assert!(
+        !has(&cube([0.0, 0.0, 0.0], [20.0, 20.0, 0.02])),
+        "a solid 0.02 mm thick"
+    );
+    assert!(
+        !has(&cube([0.0, 0.0, 0.0], [20.0, 20.0, 0.05])),
+        "a solid 0.05 mm thick"
+    );
 }
 
 /// #9146: one facet does not decide for its shell. The steel over the strip
@@ -262,7 +348,10 @@ fn a_shell_is_a_sheet_by_most_of_its_area() {
     let sheet = [cube(lo, hi), flipped(&other_diagonal(lo, hi))].concat();
     let plate = cube([-60.0, -60.0, -10.0], [60.0, 60.0, 5.0]);
     assert!(!has(&plate), "a sound plate");
-    assert!(has(&[plate, sheet].concat()), "a sheet that stands on a plate");
+    assert!(
+        has(&[plate, sheet].concat()),
+        "a sheet that stands on a plate"
+    );
 }
 
 /// #9147: the wall of a closed cavity winds the other way than the outside
@@ -277,17 +366,40 @@ fn a_body_with_a_cavity_is_judged_by_its_steel() {
         let hollow = [outside.clone(), cavity(lo, hi)].concat();
         for (x, z) in [(0.0, 0.0), (13.0, 77.0)] {
             for steel in [turned(&hollow, x, z), flipped(&turned(&hollow, x, z))] {
-                assert!(!FixtureMesh::build(&steel).expect("closed").has_sheet(), "cavity {lo} to {hi}, turned {x} and {z}");
+                assert!(
+                    !FixtureMesh::build(&steel).expect("closed").has_sheet(),
+                    "cavity {lo} to {hi}, turned {x} and {z}"
+                );
             }
         }
     }
     let hollow = [outside, cavity(10.0, 30.0)].concat();
     for (name, other, hit) in [
-        ("through the outside", cube([-5.0, 15.0, 15.0], [5.0, 25.0, 25.0]), true),
-        ("through the wall of the cavity", cube([5.0, 15.0, 15.0], [15.0, 25.0, 25.0]), true),
-        ("through the whole body", cube([-5.0, 15.0, 15.0], [45.0, 25.0, 25.0]), true),
-        ("free in the cavity", cube([12.0, 12.0, 12.0], [28.0, 28.0, 28.0]), false),
-        ("on the floor of the cavity", cube([12.0, 12.0, 10.0], [28.0, 28.0, 28.0]), false),
+        (
+            "through the outside",
+            cube([-5.0, 15.0, 15.0], [5.0, 25.0, 25.0]),
+            true,
+        ),
+        (
+            "through the wall of the cavity",
+            cube([5.0, 15.0, 15.0], [15.0, 25.0, 25.0]),
+            true,
+        ),
+        (
+            "through the whole body",
+            cube([-5.0, 15.0, 15.0], [45.0, 25.0, 25.0]),
+            true,
+        ),
+        (
+            "free in the cavity",
+            cube([12.0, 12.0, 12.0], [28.0, 28.0, 28.0]),
+            false,
+        ),
+        (
+            "on the floor of the cavity",
+            cube([12.0, 12.0, 10.0], [28.0, 28.0, 28.0]),
+            false,
+        ),
     ] {
         for (x, z) in [(0.0, 0.0), (13.0, 77.0)] {
             for steel in [hollow.clone(), flipped(&hollow)] {
@@ -301,7 +413,10 @@ fn a_body_with_a_cavity_is_judged_by_its_steel() {
 #[test]
 fn a_depth_that_is_no_length_finds_nothing() {
     let (bar, block) = &pairs()[1];
-    let (a, b) = (FixtureMesh::build(&turned(bar, 0.0, 90.0)).unwrap(), FixtureMesh::build(block).unwrap());
+    let (a, b) = (
+        FixtureMesh::build(&turned(bar, 0.0, 90.0)).unwrap(),
+        FixtureMesh::build(block).unwrap(),
+    );
     for depth in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(a.overlap(&b, depth), None, "{depth}");
     }

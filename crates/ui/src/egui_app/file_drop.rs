@@ -26,7 +26,10 @@ pub(super) const HINT: &str = "Drop to import model";
 use crate::model_files;
 
 fn label(path: &Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// The one file to import, or the refusal that names why not.
@@ -34,10 +37,15 @@ pub(super) fn classify(paths: &[PathBuf]) -> Result<PathBuf, String> {
     let [path] = paths else {
         return match paths.len() {
             0 => Err(String::from("drop refused: no file was dropped")),
-            n => Err(format!("drop refused: {n} files were dropped; drop one model file at a time")),
+            n => Err(format!(
+                "drop refused: {n} files were dropped; drop one model file at a time"
+            )),
         };
     };
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if !model_files::accepts(&ext) {
         return Err(format!(
             "drop refused: {} is not a model file (read: .{})",
@@ -46,7 +54,10 @@ pub(super) fn classify(paths: &[PathBuf]) -> Result<PathBuf, String> {
         ));
     }
     if !path.is_file() {
-        return Err(format!("drop refused: {} is not a readable file", label(path)));
+        return Err(format!(
+            "drop refused: {} is not a readable file",
+            label(path)
+        ));
     }
     Ok(path.clone())
 }
@@ -74,15 +85,23 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
         let paths: Vec<PathBuf> = files.iter().map(|f| f.path().to_path_buf()).collect();
         match classify(&paths) {
             Ok(path) => state.pending.push_back(CommandKind::ImportFile(path)),
-            Err(msg) => state.fail("Drop", "drop refused", msg.trim_start_matches("drop refused: ")),
+            Err(msg) => state.fail(
+                "Drop",
+                "drop refused",
+                msg.trim_start_matches("drop refused: "),
+            ),
         }
         return;
     }
     let [file] = files.as_slice() else {
-        state.fail("Drop", "drop refused", format!(
-            "{} files were dropped; drop one model file at a time",
-            files.len()
-        ));
+        state.fail(
+            "Drop",
+            "drop refused",
+            format!(
+                "{} files were dropped; drop one model file at a time",
+                files.len()
+            ),
+        );
         return;
     };
     let path = file.path().to_path_buf();
@@ -94,12 +113,19 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
         state.fail("Drop", "drop refused", why.to_string());
         return;
     }
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if !model_files::accepts(&ext) {
-        state.fail("Drop", "drop refused", format!(
-            "{name} is not a model file (read: .{})",
-            model_files::extensions().join(", .")
-        ));
+        state.fail(
+            "Drop",
+            "drop refused",
+            format!(
+                "{name} is not a model file (read: .{})",
+                model_files::extensions().join(", .")
+            ),
+        );
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -108,7 +134,11 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
             Ok(data) => deliver_model_bytes(ui.ctx(), owner, name, Ok(data)),
             Err(why) => state.fail("Drop", "drop refused", why.to_string()),
         },
-        Err(why) => state.fail("Drop", "drop refused", format!("{name} is not a readable file ({why})")),
+        Err(why) => state.fail(
+            "Drop",
+            "drop refused",
+            format!("{name} is not a readable file ({why})"),
+        ),
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -132,10 +162,12 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
 }
 
 fn check_drop_bytes(name: &str, bytes: Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
-    bytes.and_then(|data| match crate::file_pick::too_big(name, data.len() as f64) {
-        Some(why) => Err(why),
-        None => Ok(data),
-    })
+    bytes.and_then(
+        |data| match crate::file_pick::too_big(name, data.len() as f64) {
+            Some(why) => Err(why),
+            None => Ok(data),
+        },
+    )
 }
 
 fn deliver_model_bytes(
@@ -159,7 +191,9 @@ pub(super) fn paint_hint(ui: &Ui, rect: Rect, pal: &super::theme::Tokens) {
         return;
     }
     let painter = ui.painter_at(rect);
-    let inset = pal.window_margin.clamp(0.0, (rect.width().min(rect.height()) * 0.4).max(0.0));
+    let inset = pal
+        .window_margin
+        .clamp(0.0, (rect.width().min(rect.height()) * 0.4).max(0.0));
     let radius = f32::from(pal.radius_window);
     let stroke_w = (pal.font_label / 5.5).clamp(1.0, 6.0);
     let font_px = (pal.font_label * 2.0).max(12.0);
@@ -170,7 +204,13 @@ pub(super) fn paint_hint(ui: &Ui, rect: Rect, pal: &super::theme::Tokens) {
         Stroke::new(stroke_w, pal.overlay_text),
         egui::StrokeKind::Inside,
     );
-    painter.text(rect.center(), Align2::CENTER_CENTER, HINT, FontId::proportional(font_px), pal.overlay_text);
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        HINT,
+        FontId::proportional(font_px),
+        pal.overlay_text,
+    );
 }
 
 #[cfg(test)]
@@ -184,31 +224,56 @@ mod tests {
     #[test]
     fn refusals_name_the_file_and_the_reason() {
         assert!(classify(&[]).is_err());
-        assert!(classify(&[d("a.stl"), d("b.stl")]).expect_err("two").contains("2 files"));
-        assert!(classify(&[d("notes.txt")]).expect_err("ext").contains("notes.txt is not a model file"));
-        assert!(classify(&[d("missing.STEP")]).expect_err("gone").contains("missing.STEP is not a readable file"));
+        assert!(
+            classify(&[d("a.stl"), d("b.stl")])
+                .expect_err("two")
+                .contains("2 files")
+        );
+        assert!(
+            classify(&[d("notes.txt")])
+                .expect_err("ext")
+                .contains("notes.txt is not a model file")
+        );
+        assert!(
+            classify(&[d("missing.STEP")])
+                .expect_err("gone")
+                .contains("missing.STEP is not a readable file")
+        );
     }
 
     #[test]
     fn a_solidcraft_design_drop_queues_the_import() {
         // #1456: `.sc` is a model file; the import refuses a damaged one by name.
-        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/solidcraft_for_beginners.sc");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/models/solidcraft_for_beginners.sc");
         assert_eq!(classify(std::slice::from_ref(&sample)), Ok(sample.clone()));
-        assert!(classify(&[d("gone.SC")]).expect_err("gone").contains("gone.SC is not a readable file"));
-        assert!(classify(&[d("notes.txt")]).expect_err("ext").contains(".sc, .solidcraft)"));
+        assert!(
+            classify(&[d("gone.SC")])
+                .expect_err("gone")
+                .contains("gone.SC is not a readable file")
+        );
+        assert!(
+            classify(&[d("notes.txt")])
+                .expect_err("ext")
+                .contains(".sc, .solidcraft)")
+        );
     }
 
     #[test]
     fn a_solidcraft_extension_drop_uses_the_model_filter_case_insensitively() {
-        let dir = std::env::temp_dir().join(format!("camcraft-drop-solidcraft-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("camcraft-drop-solidcraft-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp directory");
         for name in ["part.solidcraft", "part.SoLiDcRaFt"] {
             let path = dir.join(name);
             std::fs::write(&path, b"placeholder").expect("temp file");
             assert_eq!(classify(std::slice::from_ref(&path)), Ok(path.clone()));
         }
-        assert!(classify(&[d("gone.SOLIDCRAFT")]).expect_err("gone").contains("gone.SOLIDCRAFT is not a readable file"));
+        assert!(
+            classify(&[d("gone.SOLIDCRAFT")])
+                .expect_err("gone")
+                .contains("gone.SOLIDCRAFT is not a readable file")
+        );
         std::fs::remove_dir_all(dir).expect("remove temp directory");
     }
-
 }

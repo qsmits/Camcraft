@@ -32,13 +32,28 @@ pub(super) fn automatic_corners(
     edge_over: [f64; 2],
     climb: bool,
 ) -> Option<(Point2, Point2)> {
-    let nums = [lo.x, lo.y, hi.x, hi.y, tool_diameter, stepover, edge_over[0], edge_over[1]];
+    let nums = [
+        lo.x,
+        lo.y,
+        hi.x,
+        hi.y,
+        tool_diameter,
+        stepover,
+        edge_over[0],
+        edge_over[1],
+    ];
     if !nums.into_iter().all(f64::is_finite) || tool_diameter <= 0.0 || hi.x < lo.x || hi.y < lo.y {
         return None;
     }
     let r = tool_diameter * 0.5;
-    let over = if hi.y - lo.y + edge_over[0] + edge_over[1] > tool_diameter { edge_over } else { [0.0; 2] };
-    let rows = band(lo.y - over[0], hi.y + over[1], r, stepover).ok()?.len();
+    let over = if hi.y - lo.y + edge_over[0] + edge_over[1] > tool_diameter {
+        edge_over
+    } else {
+        [0.0; 2]
+    };
+    let rows = band(lo.y - over[0], hi.y + over[1], r, stepover)
+        .ok()?
+        .len();
     let odd = rows % 2 == 1;
     let start = Point2::new(if climb { lo.x } else { hi.x }, lo.y);
     let exit = Point2::new(if climb != odd { lo.x } else { hi.x }, hi.y);
@@ -97,8 +112,16 @@ pub(super) fn plan(
     if let (Some(_), Some(e)) = (start, exit) {
         let ends_low_x = first_forward != odd;
         if low_x(e) != ends_low_x {
-            let count = if rows == 1 { "1 row".to_owned() } else { format!("{rows} rows") };
-            let side = if odd { "the side across from the start corner" } else { "the start corner's own side" };
+            let count = if rows == 1 {
+                "1 row".to_owned()
+            } else {
+                format!("{rows} rows")
+            };
+            let side = if odd {
+                "the side across from the start corner"
+            } else {
+                "the start corner's own side"
+            };
             return Err(GenError::invalid_at(
                 format!(
                     "Face: the exit point is nearest the other side - a raster of {count} from the start corner ends at {side}; clear the exit point, start at the other corner of the first row, or change the stepover (the row count)"
@@ -113,7 +136,14 @@ pub(super) fn plan(
         }
     }
     let side = |p: Option<Point2>| p.map(|p| (p, low_x(p)));
-    Ok(Raster { up, first_forward, note, xs: (lo.x, hi.x), start: side(start), exit: side(exit) })
+    Ok(Raster {
+        up,
+        first_forward,
+        note,
+        xs: (lo.x, hi.x),
+        start: side(start),
+        exit: side(exit),
+    })
 }
 
 impl Raster {
@@ -160,12 +190,18 @@ impl Raster {
             )
         };
         if let Some((at, low)) = self.start
-            && !pieces.first().and_then(|row| row.first()).is_some_and(|&(x0, _)| low_x(x0) == low)
+            && !pieces
+                .first()
+                .and_then(|row| row.first())
+                .is_some_and(|&(x0, _)| low_x(x0) == low)
         {
             return Err(blocked("start", "first", at));
         }
         if let Some((at, low)) = self.exit
-            && !pieces.last().and_then(|row| row.last()).is_some_and(|&(_, x1)| low_x(x1) == low)
+            && !pieces
+                .last()
+                .and_then(|row| row.last())
+                .is_some_and(|&(_, x1)| low_x(x1) == low)
         {
             return Err(blocked("exit", "last", at));
         }
@@ -179,8 +215,16 @@ impl Raster {
         ys.iter()
             .enumerate()
             .map(|(i, &y)| {
-                let (from, to) = if self.forward(i) { (x_in, x_out) } else { (x_out, x_in) };
-                let led = if self.forward(i) { x_in - lead } else { x_out + lead };
+                let (from, to) = if self.forward(i) {
+                    (x_in, x_out)
+                } else {
+                    (x_out, x_in)
+                };
+                let led = if self.forward(i) {
+                    x_in - lead
+                } else {
+                    x_out + lead
+                };
                 (y, if i == 0 { led } else { from }, to)
             })
             .collect()

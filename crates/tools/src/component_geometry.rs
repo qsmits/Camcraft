@@ -32,9 +32,15 @@ impl core::fmt::Display for GeometryError {
             Self::NonFiniteBase => write!(f, "the body's base height must be a finite number"),
             Self::Body(e) => write!(f, "the body outline is refused: {e}"),
             Self::Holder(e) => write!(f, "the holder is refused: {e}"),
-            Self::UnknownPort(p) => write!(f, "the port '{p}' has no frame, so it cannot have a bore stop"),
+            Self::UnknownPort(p) => write!(
+                f,
+                "the port '{p}' has no frame, so it cannot have a bore stop"
+            ),
             Self::BadStop { port, depth } => {
-                write!(f, "the bore stop of the port '{port}' must be a finite depth more than 0 mm, not {depth}")
+                write!(
+                    f,
+                    "the bore stop of the port '{port}' must be a finite depth more than 0 mm, not {depth}"
+                )
             }
         }
     }
@@ -99,7 +105,12 @@ impl ComponentGeometry {
                 return Err(GeometryError::DuplicatePort(name.clone()));
             }
         }
-        Ok(Self { ports, body, cip, stops: Vec::new() })
+        Ok(Self {
+            ports,
+            body,
+            cip,
+            stops: Vec::new(),
+        })
     }
 
     /// The same geometry with a bore stop on `port`: the shank of a
@@ -112,7 +123,10 @@ impl ComponentGeometry {
             return Err(GeometryError::UnknownPort(port.to_owned()));
         }
         if !depth.is_finite() || depth <= 0.0 {
-            return Err(GeometryError::BadStop { port: port.to_owned(), depth });
+            return Err(GeometryError::BadStop {
+                port: port.to_owned(),
+                depth,
+            });
         }
         self.stops.retain(|(n, _)| n != port);
         self.stops.push((port.to_owned(), depth));
@@ -134,7 +148,11 @@ impl ComponentGeometry {
 
     /// One port on the axis, `depth` mm below the MCS, and an optional
     /// body: a collet, an extension, a plain adapter.
-    pub fn axial(port: &str, depth: f64, body: Option<ComponentBody>) -> Result<Self, GeometryError> {
+    pub fn axial(
+        port: &str,
+        depth: f64,
+        body: Option<ComponentBody>,
+    ) -> Result<Self, GeometryError> {
         let frame = Frame::at_z(-depth).map_err(|_| GeometryError::NonFiniteBase)?;
         Self::new(vec![(port.to_owned(), frame)], body, None)
     }
@@ -147,7 +165,9 @@ impl ComponentGeometry {
     /// states no bore depth, so the port has no bore stop: a solid tool
     /// in it needs a stated stickout, or a stop from [`Self::with_stop`].
     pub fn holder(entry: &HolderEntry, port: &str, gauge_len: f64) -> Result<Self, GeometryError> {
-        let points = entry.points(0.0, gauge_len).map_err(GeometryError::Holder)?;
+        let points = entry
+            .points(0.0, gauge_len)
+            .map_err(GeometryError::Holder)?;
         let body = ComponentBody::new(points, -gauge_len)?;
         Self::axial(port, gauge_len, Some(body))
     }

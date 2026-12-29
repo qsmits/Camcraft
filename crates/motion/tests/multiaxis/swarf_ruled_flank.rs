@@ -17,7 +17,7 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{swarf5d, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, swarf5d};
 
 use super::ruling::STACK;
 use super::swarf_refused::posted_or_refused;
@@ -36,7 +36,11 @@ fn dot(a: V, b: V) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn lerp(a: V, b: V, t: f64) -> V {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+    ]
 }
 fn v(p: Point3) -> V {
     [p.x, p.y, p.z]
@@ -54,8 +58,16 @@ fn blade() -> Vec<Triangle> {
 /// the 170 deg blade of the #6052 review probe).
 pub(crate) fn twisted_blade(twist: f64) -> Vec<Triangle> {
     let (c, s) = (twist.to_radians().cos(), twist.to_radians().sin());
-    let b: [V; 4] = [[-12.0, -3.0, 10.0], [12.0, -3.0, 10.0], [12.0, 3.0, 10.0], [-12.0, 3.0, 10.0]];
-    let t: Vec<V> = b.iter().map(|q| [c * q[0] - s * q[1], s * q[0] + c * q[1], 22.0]).collect();
+    let b: [V; 4] = [
+        [-12.0, -3.0, 10.0],
+        [12.0, -3.0, 10.0],
+        [12.0, 3.0, 10.0],
+        [-12.0, 3.0, 10.0],
+    ];
+    let t: Vec<V> = b
+        .iter()
+        .map(|q| [c * q[0] - s * q[1], s * q[0] + c * q[1], 22.0])
+        .collect();
     let mut f = Vec::new();
     let mut quad = |g: &dyn Fn(f64, f64) -> V, nu: usize, nv: usize| {
         for i in 0..nu {
@@ -72,7 +84,11 @@ pub(crate) fn twisted_blade(twist: f64) -> Vec<Triangle> {
         let nu = if k % 2 == 0 { 16 } else { 4 };
         quad(&|u, w| lerp(lerp(b0, b1, u), lerp(t0, t1, u), w), nu, 8);
     }
-    quad(&|u, w| lerp(lerp(t[0], t[1], u), lerp(t[3], t[2], u), w), 16, 4);
+    quad(
+        &|u, w| lerp(lerp(t[0], t[1], u), lerp(t[3], t[2], u), w),
+        16,
+        4,
+    );
     f
 }
 
@@ -127,14 +143,21 @@ fn tri_dist(q: V, t: &Triangle) -> f64 {
         } else {
             let den = 1.0 / (va + vb + vc);
             let (sv, sw) = (vb * den, vc * den);
-            [a[0] + ab[0] * sv + ac[0] * sw, a[1] + ab[1] * sv + ac[1] * sw, a[2] + ab[2] * sv + ac[2] * sw]
+            [
+                a[0] + ab[0] * sv + ac[0] * sw,
+                a[1] + ab[1] * sv + ac[1] * sw,
+                a[2] + ab[2] * sv + ac[2] * sw,
+            ]
         }
     };
     dot(sub(q, near), sub(q, near)).sqrt()
 }
 
 pub(crate) fn mesh_dist(q: V, facets: &[Triangle]) -> f64 {
-    facets.iter().map(|t| tri_dist(q, t)).fold(f64::INFINITY, f64::min)
+    facets
+        .iter()
+        .map(|t| tri_dist(q, t))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// The deepest point of the flute column from ball centre `c` along
@@ -150,7 +173,11 @@ fn column_low(c: V, a: V, facets: &[Triangle]) -> (f64, f64) {
     let at = |s: f64| {
         let q = [c[0] + a[0] * s, c[1] + a[1] * s, c[2] + a[2] * s];
         let g = |x: f64, lo: f64, hi: f64| (lo - x).max(0.0).max(x - hi);
-        let (gx, gy, gz) = (g(q[0], -12.5, 12.5), g(q[1], -12.5, 12.5), g(q[2], 10.0, 22.0));
+        let (gx, gy, gz) = (
+            g(q[0], -12.5, 12.5),
+            g(q[1], -12.5, 12.5),
+            g(q[2], 10.0, 22.0),
+        );
         let gap = (gx * gx + gy * gy + gz * gz).sqrt();
         if gap >= floor + 1.0 {
             gap
@@ -191,7 +218,9 @@ fn every_posed_swarf_cut_on_a_twisted_blade_is_clear() {
     let mut worst = (f64::INFINITY, 0usize, 0.0);
     let mut posed = 0usize;
     for (i, m) in path.moves.iter().enumerate() {
-        let Some(a) = m.axis.filter(|_| m.kind != MoveKind::Rapid) else { continue };
+        let Some(a) = m.axis.filter(|_| m.kind != MoveKind::Rapid) else {
+            continue;
+        };
         posed += 1;
         let tip = v(m.to);
         let c = [tip[0] + a[0] * R, tip[1] + a[1] * R, tip[2] + a[2] * R];
@@ -213,6 +242,13 @@ fn every_posed_swarf_cut_on_a_twisted_blade_is_clear() {
         path.notes
     );
     // A lower bound, so that a change that drops most poses does not pass.
-    assert!(posed >= 1000, "only {posed} posed swarf cuts on the blade (3646 at #6021)");
-    assert!(bad.is_empty(), "posed swarf cuts with the flank in the part past {TOL} mm: {:?}", &bad[..bad.len().min(10)]);
+    assert!(
+        posed >= 1000,
+        "only {posed} posed swarf cuts on the blade (3646 at #6021)"
+    );
+    assert!(
+        bad.is_empty(),
+        "posed swarf cuts with the flank in the part past {TOL} mm: {:?}",
+        &bad[..bad.len().min(10)]
+    );
 }

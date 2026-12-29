@@ -10,12 +10,12 @@
 //! signed penetration depth via surface distance of deepest interior
 //! support points. Our own code.
 
-use crate::fixture::{FixtureBox, FIXTURE_HIT_TOL};
+use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::geometry::Point3;
 
 use super::bvh::tri_box;
 use super::gjk::{self, Boxed, Support, SweptBand, Tri, V};
-use super::{swept_band, v, FixtureMesh};
+use super::{FixtureMesh, swept_band, v};
 
 /// Iteration cap for GJK distance (matches `gjk::MAX_ITERS`).
 const MAX_ITERS: usize = 48;
@@ -95,15 +95,28 @@ fn point_tri_dist(p: V, tri: &[V; 3]) -> f64 {
 
 /// Distance from a 2D point `(px, py)` to an axis-aligned rectangle.
 fn pt_rect_xy(px: f64, py: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> f64 {
-    let dx = if px < x0 { x0 - px } else if px > x1 { px - x1 } else { 0.0 };
-    let dy = if py < y0 { y0 - py } else if py > y1 { py - y1 } else { 0.0 };
+    let dx = if px < x0 {
+        x0 - px
+    } else if px > x1 {
+        px - x1
+    } else {
+        0.0
+    };
+    let dy = if py < y0 {
+        y0 - py
+    } else if py > y1 {
+        py - y1
+    } else {
+        0.0
+    };
     dx.hypot(dy)
 }
 
 /// Exact distance in XY from segment `a->b` to rectangle `[x0, x1] x [y0, y1]`.
 fn seg_rect_xy(a: [f64; 2], b: [f64; 2], x0: f64, x1: f64, y0: f64, y1: f64) -> f64 {
     // Check endpoints first, then segment against each of the 4 rectangle edges.
-    let mut best = pt_rect_xy(a[0], a[1], x0, x1, y0, y1).min(pt_rect_xy(b[0], b[1], x0, x1, y0, y1));
+    let mut best =
+        pt_rect_xy(a[0], a[1], x0, x1, y0, y1).min(pt_rect_xy(b[0], b[1], x0, x1, y0, y1));
     if best == 0.0 {
         return 0.0;
     }
@@ -142,7 +155,11 @@ fn seg_seg_xy(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> f64 {
 fn pt_seg_xy(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     let (abx, aby) = (b[0] - a[0], b[1] - a[1]);
     let den = abx * abx + aby * aby;
-    let t = if den > 0.0 { (((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / den).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if den > 0.0 {
+        (((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / den).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p[0] - (a[0] + t * abx)).hypot(p[1] - (a[1] + t * aby))
 }
 
@@ -157,12 +174,17 @@ impl FixtureMesh {
         let q = v(p);
         let mut best = f64::INFINITY;
         let mut stack: Vec<(usize, f64)> = Vec::with_capacity(64);
-        stack.push((0, box_dist(q, q, self.bvh.nodes[0].lo, self.bvh.nodes[0].hi)));
+        stack.push((
+            0,
+            box_dist(q, q, self.bvh.nodes[0].lo, self.bvh.nodes[0].hi),
+        ));
         while let Some((ni, lb)) = stack.pop() {
             if lb >= best {
                 continue;
             }
-            let Some(n) = self.bvh.nodes.get(ni) else { continue };
+            let Some(n) = self.bvh.nodes.get(ni) else {
+                continue;
+            };
             if n.count > 0 {
                 let (s, e) = (n.first as usize, n.first as usize + n.count as usize);
                 for &ti in self.bvh.order.get(s..e).unwrap_or(&[]) {
@@ -176,14 +198,30 @@ impl FixtureMesh {
             } else {
                 let l = n.first as usize;
                 let r = l + 1;
-                let dl = self.bvh.nodes.get(l).map_or(f64::INFINITY, |c| box_dist(q, q, c.lo, c.hi));
-                let dr = self.bvh.nodes.get(r).map_or(f64::INFINITY, |c| box_dist(q, q, c.lo, c.hi));
+                let dl = self
+                    .bvh
+                    .nodes
+                    .get(l)
+                    .map_or(f64::INFINITY, |c| box_dist(q, q, c.lo, c.hi));
+                let dr = self
+                    .bvh
+                    .nodes
+                    .get(r)
+                    .map_or(f64::INFINITY, |c| box_dist(q, q, c.lo, c.hi));
                 if dl <= dr {
-                    if dr < best { stack.push((r, dr)); }
-                    if dl < best { stack.push((l, dl)); }
+                    if dr < best {
+                        stack.push((r, dr));
+                    }
+                    if dl < best {
+                        stack.push((l, dl));
+                    }
                 } else {
-                    if dl < best { stack.push((l, dl)); }
-                    if dr < best { stack.push((r, dr)); }
+                    if dl < best {
+                        stack.push((l, dl));
+                    }
+                    if dr < best {
+                        stack.push((r, dr));
+                    }
                 }
             }
         }
@@ -194,7 +232,15 @@ impl FixtureMesh {
     /// closed mesh: positive = clearance, negative = penetration depth.
     /// Returns `None` on non-finite input.
     #[must_use]
-    pub fn band_signed_distance(&self, p0: Point3, p1: Point3, lo: f64, hi: f64, r: f64, pad: f64) -> Option<f64> {
+    pub fn band_signed_distance(
+        &self,
+        p0: Point3,
+        p1: Point3,
+        lo: f64,
+        hi: f64,
+        r: f64,
+        pad: f64,
+    ) -> Option<f64> {
         self.band_signed_distance_along(p0, p1, gjk::UP, lo, hi, r, pad)
     }
 
@@ -221,17 +267,24 @@ impl FixtureMesh {
         let mut best = f64::INFINITY;
         let mut hit_tris: Vec<usize> = Vec::new();
         let mut stack: Vec<(usize, f64)> = Vec::with_capacity(64);
-        stack.push((0, box_dist(blo, bhi, self.bvh.nodes[0].lo, self.bvh.nodes[0].hi)));
+        stack.push((
+            0,
+            box_dist(blo, bhi, self.bvh.nodes[0].lo, self.bvh.nodes[0].hi),
+        ));
         while let Some((ni, lb)) = stack.pop() {
             let prune = best.max(hit_limit);
             if lb > prune {
                 continue;
             }
-            let Some(n) = self.bvh.nodes.get(ni) else { continue };
+            let Some(n) = self.bvh.nodes.get(ni) else {
+                continue;
+            };
             if n.count > 0 {
                 let (s, e) = (n.first as usize, n.first as usize + n.count as usize);
                 for &ti in self.bvh.order.get(s..e).unwrap_or(&[]) {
-                    let Some(tri) = self.tris.get(ti as usize) else { continue };
+                    let Some(tri) = self.tris.get(ti as usize) else {
+                        continue;
+                    };
                     let (tlo, thi) = tri_box(tri);
                     if box_dist(blo, bhi, tlo, thi) > best.max(hit_limit) {
                         continue;
@@ -247,15 +300,31 @@ impl FixtureMesh {
             } else {
                 let l = n.first as usize;
                 let r_idx = l + 1;
-                let dl = self.bvh.nodes.get(l).map_or(f64::INFINITY, |c| box_dist(blo, bhi, c.lo, c.hi));
-                let dr = self.bvh.nodes.get(r_idx).map_or(f64::INFINITY, |c| box_dist(blo, bhi, c.lo, c.hi));
+                let dl = self
+                    .bvh
+                    .nodes
+                    .get(l)
+                    .map_or(f64::INFINITY, |c| box_dist(blo, bhi, c.lo, c.hi));
+                let dr = self
+                    .bvh
+                    .nodes
+                    .get(r_idx)
+                    .map_or(f64::INFINITY, |c| box_dist(blo, bhi, c.lo, c.hi));
                 let prune = best.max(hit_limit);
                 if dl <= dr {
-                    if dr <= prune { stack.push((r_idx, dr)); }
-                    if dl <= prune { stack.push((l, dl)); }
+                    if dr <= prune {
+                        stack.push((r_idx, dr));
+                    }
+                    if dl <= prune {
+                        stack.push((l, dl));
+                    }
                 } else {
-                    if dl <= prune { stack.push((l, dl)); }
-                    if dr <= prune { stack.push((r_idx, dr)); }
+                    if dl <= prune {
+                        stack.push((l, dl));
+                    }
+                    if dr <= prune {
+                        stack.push((r_idx, dr));
+                    }
                 }
             }
         }
@@ -282,7 +351,13 @@ impl FixtureMesh {
         Some(-self.penetration_depth(&band, &hit_tris, best, hit_limit))
     }
 
-    fn penetration_depth(&self, band: &SweptBand, hit_tris: &[usize], best: f64, hit_limit: f64) -> f64 {
+    fn penetration_depth(
+        &self,
+        band: &SweptBand,
+        hit_tris: &[usize],
+        best: f64,
+        hit_limit: f64,
+    ) -> f64 {
         let mut depth = 0.0f64;
         let mut sample = |q: V| {
             let pt = Point3::new(q[0], q[1], q[2]);
@@ -293,7 +368,9 @@ impl FixtureMesh {
         let run = gjk::sub(band.p1, band.p0);
         let run_sq = gjk::dot(run, run);
         for &ti in hit_tris {
-            let Some(&[a, b, c]) = self.tris.get(ti) else { continue };
+            let Some(&[a, b, c]) = self.tris.get(ti) else {
+                continue;
+            };
             let n = gjk::cross(gjk::sub(b, a), gjk::sub(c, a));
             let nl = gjk::dot(n, n).sqrt();
             if !(nl.is_finite() && nl > 1e-12) {
@@ -304,9 +381,21 @@ impl FixtureMesh {
             let da = gjk::dot(neg_n, band.a);
             let perp = gjk::sub(neg_n, gjk::scale(band.a, da));
             let pl = gjk::dot(perp, perp).sqrt();
-            let radial = if pl > 1e-12 && pl.is_finite() { gjk::scale(perp, band.r / pl) } else { [0.0; 3] };
-            let cent = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
-            let t = if run_sq > 1e-24 { (gjk::dot(gjk::sub(cent, band.p0), run) / run_sq).clamp(0.0, 1.0) } else { 0.0 };
+            let radial = if pl > 1e-12 && pl.is_finite() {
+                gjk::scale(perp, band.r / pl)
+            } else {
+                [0.0; 3]
+            };
+            let cent = [
+                (a[0] + b[0] + c[0]) / 3.0,
+                (a[1] + b[1] + c[1]) / 3.0,
+                (a[2] + b[2] + c[2]) / 3.0,
+            ];
+            let t = if run_sq > 1e-24 {
+                (gjk::dot(gjk::sub(cent, band.p0), run) / run_sq).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let seg_pt = gjk::add(band.p0, gjk::scale(run, t));
             let h_proj = gjk::dot(gjk::sub(cent, seg_pt), band.a).clamp(band.lo, band.hi);
             for base in [band.p0, band.p1, seg_pt] {
@@ -350,7 +439,10 @@ pub fn band_signed_distance_box(
     }
     let pad = pad.max(0.0);
     let (m, x) = (v(b.min), v(b.max));
-    let boxed = Boxed { lo: [0, 1, 2].map(|k| m[k].min(x[k])), hi: [0, 1, 2].map(|k| m[k].max(x[k])) };
+    let boxed = Boxed {
+        lo: [0, 1, 2].map(|k| m[k].min(x[k])),
+        hi: [0, 1, 2].map(|k| m[k].max(x[k])),
+    };
     let d = gjk_distance_bounded(&band, &boxed, f64::INFINITY);
     if d > pad + FIXTURE_HIT_TOL {
         return Some((d - pad).max(FIXTURE_HIT_TOL));

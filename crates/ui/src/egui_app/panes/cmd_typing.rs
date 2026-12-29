@@ -9,7 +9,18 @@ impl Cmd {
     /// the operation page: what is saved, posted or generated is what the page
     /// shows, so the field ends first (`op_draft`).
     pub(in crate::egui_app) const fn ends_typing(self) -> bool {
-        matches!(self, Cmd::New | Cmd::Project | Cmd::Save | Cmd::SaveAs | Cmd::Post | Cmd::Run | Cmd::Quit | Cmd::Simulate | Cmd::Deviate)
+        matches!(
+            self,
+            Cmd::New
+                | Cmd::Project
+                | Cmd::Save
+                | Cmd::SaveAs
+                | Cmd::Post
+                | Cmd::Run
+                | Cmd::Quit
+                | Cmd::Simulate
+                | Cmd::Deviate
+        )
     }
 
     /// Whether the command reads the document or leaves the page: pressed

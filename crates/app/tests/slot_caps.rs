@@ -14,7 +14,9 @@
 //! generate), sim::verify (section law b), app::posting.
 
 use camcraft_app::cl::{Move, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining3d::Entry3D;
@@ -49,7 +51,9 @@ fn slot(width: f64) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -66,7 +70,10 @@ fn slot(width: f64) -> OpParams {
 fn slotted_block(width: f64) -> Mesh {
     let (h, caps) = (width * 0.5, 256usize);
     let mut ring: Vec<(f64, f64)> = Vec::with_capacity(2 * caps + 2);
-    for (cx, t0) in [(15.0, -std::f64::consts::FRAC_PI_2), (-15.0, std::f64::consts::FRAC_PI_2)] {
+    for (cx, t0) in [
+        (15.0, -std::f64::consts::FRAC_PI_2),
+        (-15.0, std::f64::consts::FRAC_PI_2),
+    ] {
         for i in 0..=caps {
             let t = t0 + std::f64::consts::PI * i as f64 / caps as f64;
             ring.push((cx + h * t.cos(), h * t.sin()));
@@ -130,13 +137,35 @@ fn job(width: f64, part: bool) -> (World, History) {
     if part {
         h.execute(&world, ImportModel::from_mesh("part", slotted_block(width)));
     }
-    let stock = SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 80.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let src = if part { SrcRef::Entity("part".into()) } else { SrcRef::Stock };
-    h.execute(&world, CreateOperation::new(&world, "Slot1", TOOL, src, slot(width)).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Slot1").expect("generate"));
+    let src = if part {
+        SrcRef::Entity("part".into())
+    } else {
+        SrcRef::Stock
+    };
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Slot1", TOOL, src, slot(width)).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Slot1").expect("generate"),
+    );
     (world, h)
 }
 
@@ -147,11 +176,16 @@ fn cached(world: &World) -> (Toolpath, Vec<Warning>) {
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
+    w.iter()
+        .filter(|w| matches!(w, Warning::Gouge { .. }))
+        .count()
 }
 
 fn nc_path(tag: &str) -> std::path::PathBuf {
-    let p = std::env::temp_dir().join(format!("camcraft-slot-caps-{tag}-{}.nc", std::process::id()));
+    let p = std::env::temp_dir().join(format!(
+        "camcraft-slot-caps-{tag}-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&p);
     p
 }
@@ -204,7 +238,10 @@ fn a_slot_riding_its_round_caps_verifies_clean_and_posts() {
             let (path, warns) = cached(&world);
             assert!(!path.moves.is_empty());
             assert_eq!(gouges(&warns), 0, "width {width}, part {part}: {warns:?}");
-            assert!(!warns.iter().any(Warning::blocks_post), "width {width}, part {part}: {warns:?}");
+            assert!(
+                !warns.iter().any(Warning::blocks_post),
+                "width {width}, part {part}: {warns:?}"
+            );
             let nc = nc_path(&format!("{width}-{part}"));
             posting::post_setup(&world, &nc).expect("a clean slot posts");
             assert!(nc.exists(), "the program is written");
@@ -218,7 +255,11 @@ fn a_slot_driven_past_its_cap_is_still_a_gouge() {
     for width in [6.0, 10.0] {
         let (world, _h) = job(width, false);
         let (path, _) = cached(&world);
-        assert_eq!(gouges(&judge(&world, &path)), 0, "the harness reads the generated path clean");
+        assert_eq!(
+            gouges(&judge(&world, &path)),
+            0,
+            "the harness reads the generated path clean"
+        );
         // Every move pushed 0.05 mm along +X: the far cap is over-cut by
         // 0.05 mm, five times the gouge tolerance.
         let shift = |p: Point3| Point3::new(p.x + 0.05, p.y, p.z);
@@ -235,9 +276,15 @@ fn a_slot_driven_past_its_cap_is_still_a_gouge() {
                 s
             })
             .collect();
-        let pushed = Toolpath { moves, ..path.clone() };
+        let pushed = Toolpath {
+            moves,
+            ..path.clone()
+        };
         let w = judge(&world, &pushed);
-        assert!(gouges(&w) > 0, "width {width}: a 0.05 mm over-cut of the cap convicts: {w:?}");
+        assert!(
+            gouges(&w) > 0,
+            "width {width}: a 0.05 mm over-cut of the cap convicts: {w:?}"
+        );
     }
 }
 
@@ -257,8 +304,14 @@ fn the_stadium_region_hugs_the_true_caps() {
         assert!(region.contains(at(5.0 - 1e-6)), "true arc inside at {t}");
         assert!(!region.contains(at(5.002)), "within 2 um of the arc at {t}");
         let at_a = |rho: f64| Point2::new(-15.0 - rho * c, rho * s);
-        assert!(region.contains(at_a(5.0 - 1e-6)), "true arc inside at {t} (a end)");
-        assert!(!region.contains(at_a(5.002)), "within 2 um of the arc at {t} (a end)");
+        assert!(
+            region.contains(at_a(5.0 - 1e-6)),
+            "true arc inside at {t} (a end)"
+        );
+        assert!(
+            !region.contains(at_a(5.002)),
+            "within 2 um of the arc at {t} (a end)"
+        );
     }
 }
 
@@ -271,7 +324,11 @@ fn the_slot_ladder_starts_one_stepdown_under_the_authored_top() {
     let (world, _h) = job(6.0, false);
     let (path, _) = cached(&world);
     let mut levels: Vec<f64> = Vec::new();
-    for m in path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed) {
+    for m in path
+        .moves
+        .iter()
+        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
+    {
         if levels.last().is_none_or(|z| (z - m.to.z).abs() > 1e-9) {
             levels.push(m.to.z);
         }

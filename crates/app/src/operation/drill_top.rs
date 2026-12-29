@@ -69,7 +69,11 @@ pub(super) fn cut_by(z: Option<f64>, prior: Option<f64>) -> Option<f64> {
 /// each read over its part inside the disk ([`facet_top`]) - on a
 /// drafted top the far vertex does not count (#91 review).
 fn highest(facets: &[Triangle], cx: f64, cy: f64, r: f64) -> Option<f64> {
-    facets.iter().filter(|t| meets_disk(t, cx, cy, r)).map(|t| facet_top(t, cx, cy, r)).reduce(f64::max)
+    facets
+        .iter()
+        .filter(|t| meets_disk(t, cx, cy, r))
+        .map(|t| facet_top(t, cx, cy, r))
+        .reduce(f64::max)
 }
 
 /// The facet's highest Z over the disk: the triangle clipped to the
@@ -100,7 +104,11 @@ pub(super) fn facet_top(t: &Triangle, cx: f64, cy: f64, r: f64) -> f64 {
             }
             if (sp < 0.0 && sq > 0.0) || (sp > 0.0 && sq < 0.0) {
                 let s = sp / (sp - sq);
-                out.push(Point3::new(p.x + s * (q.x - p.x), p.y + s * (q.y - p.y), p.z + s * (q.z - p.z)));
+                out.push(Point3::new(
+                    p.x + s * (q.x - p.x),
+                    p.y + s * (q.y - p.y),
+                    p.z + s * (q.z - p.z),
+                ));
             }
         }
         poly = out;
@@ -109,7 +117,11 @@ pub(super) fn facet_top(t: &Triangle, cx: f64, cy: f64, r: f64) -> f64 {
         }
     }
     let vmax = t.a.z.max(t.b.z).max(t.c.z);
-    poly.iter().map(|p| p.z).reduce(f64::max).filter(|z| z.is_finite()).unwrap_or(vmax)
+    poly.iter()
+        .map(|p| p.z)
+        .reduce(f64::max)
+        .filter(|z| z.is_finite())
+        .unwrap_or(vmax)
 }
 
 /// Issue #91: the cycle rapids straight down onto its R plane, so no
@@ -181,12 +193,20 @@ pub(super) fn r_plane_clear(
 /// segment's line.
 pub(super) fn meets_disk(t: &Triangle, cx: f64, cy: f64, r: f64) -> bool {
     let (u, w) = (t.b - t.a, t.c - t.a);
-    let n = [u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x];
+    let n = [
+        u.y * w.z - u.z * w.y,
+        u.z * w.x - u.x * w.z,
+        u.x * w.y - u.y * w.x,
+    ];
     let area = n[0].hypot(n[1]).hypot(n[2]);
     if area.is_nan() || area <= 1e-12 {
         return false;
     }
-    let v = [(t.a.x - cx, t.a.y - cy), (t.b.x - cx, t.b.y - cy), (t.c.x - cx, t.c.y - cy)];
+    let v = [
+        (t.a.x - cx, t.a.y - cy),
+        (t.b.x - cx, t.b.y - cy),
+        (t.c.x - cx, t.c.y - cy),
+    ];
     if v.iter().any(|(x, y)| !(x.is_finite() && y.is_finite())) {
         return false;
     }

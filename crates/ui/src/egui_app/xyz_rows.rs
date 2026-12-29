@@ -22,14 +22,30 @@ use super::fields::numeric::{Field, UNBOUNDED, add};
 /// `what` names the triple for the fields' accessible names
 /// (`"{what} X"`), `salt` keeps the drafts of two setups apart, and
 /// `help` is each field's hover text.
-pub(super) fn xyz_rows(ui: &mut Ui, u: Unit, what: &str, salt: &str, value: [f64; 3], help: Option<&str>) -> Option<[f64; 3]> {
+pub(super) fn xyz_rows(
+    ui: &mut Ui,
+    u: Unit,
+    what: &str,
+    salt: &str,
+    value: [f64; 3],
+    help: Option<&str>,
+) -> Option<[f64; 3]> {
     let mut out = None;
     for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
         let id = Id::unique(("xyz_rows_draft", what, salt, i));
-        let mut d = ui.data(|m| m.get_temp::<f64>(id)).unwrap_or_else(|| units::to_display(value[i], u));
-        let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
+        let mut d = ui
+            .data(|m| m.get_temp::<f64>(id))
+            .unwrap_or_else(|| units::to_display(value[i], u));
+        let speed = if u == Unit::Millimeters {
+            0.1
+        } else {
+            0.1 / 25.4
+        };
         let suffix = format!(" {}", u.suffix());
-        let field = Field { suffix: &suffix, ..Field::new(speed) };
+        let field = Field {
+            suffix: &suffix,
+            ..Field::new(speed)
+        };
         // The kit row draws the short label; the field keeps the full name.
         let short = what.rsplit(' ').next().unwrap_or(what);
         let label = format!("{}{} {axis}", short[..1].to_uppercase(), &short[1..]);

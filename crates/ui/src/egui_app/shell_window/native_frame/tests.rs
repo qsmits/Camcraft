@@ -14,7 +14,10 @@ fn native_hook_keeps_decorations_until_the_caption_is_drawn() {
         GpuPick::Auto,
     );
     assert_eq!(hook, cfg!(target_os = "windows"));
-    assert!(!attributes.decorations, "the caller's decoration choice is preserved");
+    assert!(
+        !attributes.decorations,
+        "the caller's decoration choice is preserved"
+    );
 }
 
 #[test]
@@ -38,7 +41,11 @@ fn automatic_gl_fallback_uninstalls_only_an_active_hook() {
 #[test]
 fn wndproc_restore_requires_our_current_hook_and_a_valid_saved_address() {
     assert_eq!(owned_previous(20, 20, 10), Some(10));
-    assert_eq!(owned_previous(30, 20, 10), None, "do not replace a later subclass");
+    assert_eq!(
+        owned_previous(30, 20, 10),
+        None,
+        "do not replace a later subclass"
+    );
     assert_eq!(owned_previous(0, 20, 10), None);
     assert_eq!(owned_previous(20, 20, 0), None);
     assert_eq!(owned_previous(20, 20, 20), None);
@@ -75,15 +82,21 @@ fn native_hit_geometry_is_portable_and_prioritizes_corners() {
     assert_eq!(hit(1100.0, 400.0), None);
     assert_eq!(hit(600.0, 750.0), None);
     assert_eq!(hit(500.0, 400.0), None);
-    assert_eq!(super::hit::resize_hit(rect, pos2(600.0, 53.0), f32::NAN), None);
+    assert_eq!(
+        super::hit::resize_hit(rect, pos2(600.0, 53.0), f32::NAN),
+        None
+    );
 }
 
 #[test]
 fn dpi_frame_dimensions_refuse_overflow_and_invalid_sizes_portably() {
-    use camcraft_ui_kit::window_chrome::dpi_scaled_size;
     use super::hit::framed_dimensions;
+    use camcraft_ui_kit::window_chrome::dpi_scaled_size;
     let limit = i32::MAX;
-    assert_eq!(framed_dimensions(Some((limit - 16, limit - 8)), Some((8, 8, 8))), Some((limit, limit)));
+    assert_eq!(
+        framed_dimensions(Some((limit - 16, limit - 8)), Some((8, 8, 8))),
+        Some((limit, limit))
+    );
     assert!(framed_dimensions(Some((limit, 100)), Some((1, 0, 0))).is_none());
     assert!(framed_dimensions(Some((limit - 1, 100)), Some((1, 1, 0))).is_none());
     assert!(framed_dimensions(Some((100, limit)), Some((0, 0, 1))).is_none());
@@ -104,11 +117,17 @@ fn native_caption_has_no_layout_until_published() {
     assert!(caption::title_bar(WINDOW).is_none());
     assert_eq!(caption::hit(WINDOW, 500, 20), CaptionHit::Outside);
     let ctx = egui::Context::default();
-    caption::publish(WINDOW, &ctx, egui::ViewportId::ROOT, 1.0, Some(CaptionLayout {
-        bar: PxRect::new(0, 0, 1000, 40),
-        maximize: Some(PxRect::new(900, 0, 946, 40)),
-        ..CaptionLayout::default()
-    }));
+    caption::publish(
+        WINDOW,
+        &ctx,
+        egui::ViewportId::ROOT,
+        1.0,
+        Some(CaptionLayout {
+            bar: PxRect::new(0, 0, 1000, 40),
+            maximize: Some(PxRect::new(900, 0, 946, 40)),
+            ..CaptionLayout::default()
+        }),
+    );
     assert_eq!(caption::hit(WINDOW, 920, 20), CaptionHit::MaximizeButton);
     caption::closed(WINDOW);
 }
@@ -122,7 +141,10 @@ fn maximized_rect_leaves_one_pixel_at_auto_hide_edges() {
         right: true,
         bottom: true,
     };
-    assert_eq!(super::hit::shrink_for_auto_hide(rect, edges), (1, 1, 1919, 1079));
+    assert_eq!(
+        super::hit::shrink_for_auto_hide(rect, edges),
+        (1, 1, 1919, 1079)
+    );
     assert_eq!(
         super::hit::shrink_for_auto_hide((0, 0, 1, 1), edges),
         (0, 0, 1, 1),
@@ -149,7 +171,10 @@ mod windows {
     fn automatic_windows_start_requests_the_custom_frame() {
         let (attributes, custom) = prepare(WindowAttributes::default(), GpuPick::Auto);
         assert!(custom);
-        assert!(attributes.decorations, "the system bar stays usable without an egui caption");
+        assert!(
+            attributes.decorations,
+            "the system bar stays usable without an egui caption"
+        );
     }
 
     #[test]
@@ -234,5 +259,4 @@ mod windows {
         let pointer = (&mut value as *mut u64) as usize as LPARAM;
         assert!(message_pointer::<u64>(pointer).is_some());
     }
-
 }

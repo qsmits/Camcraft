@@ -23,14 +23,18 @@ use crate::state::{LibraryPage, State, ToolSource};
 pub(crate) const PAGES: [&str; 3] = ["This document", "Library", HOLDERS_PAGE];
 const ADD_HOVER: &str = "Put this tool into the document (one undo step)";
 const APPLY_HOVER: &str = "Write the draft to the tool; the editor stays open";
-const APPLY_HOLDER: &str = "Write the draft to the holder and derive each tool that uses it again (one undo step)";
+const APPLY_HOLDER: &str =
+    "Write the draft to the holder and derive each tool that uses it again (one undo step)";
 const DOCUMENT: usize = 0;
 const LIBRARY: usize = 1;
 const HOLDERS: usize = 2;
 
 /// Whether `face` is a list page on the shared scaffold.
 fn on_shelf(face: &frame::Face, state: &State) -> bool {
-    let plain = state.tool_library.as_ref().is_some_and(|v| v.convert.is_none());
+    let plain = state
+        .tool_library
+        .as_ref()
+        .is_some_and(|v| v.convert.is_none());
     match face {
         frame::Face::List(LibraryPage::Holders, _) => true,
         frame::Face::Tool { .. } | frame::Face::Whole(_) | frame::Face::UserHolder => true,
@@ -52,7 +56,9 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     }
     // A command or a call that waits for a field ends the field: it gives its number to
     // the draft as this frame draws, and the command runs after that.
-    let field = ctx.memory(|m| m.focused()).filter(|f| egui::TextEdit::load_state(ctx, *f).is_some());
+    let field = ctx
+        .memory(|m| m.focused())
+        .filter(|f| egui::TextEdit::load_state(ctx, *f).is_some());
     let waiting = std::mem::take(&mut state.tool_list.waiting);
     let waits = !waiting.is_empty() || !state.op_page.held_calls.is_empty();
     state.tool_list.typing = field.is_some() && !waits;
@@ -62,7 +68,10 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     }
     // The tool editor's draft follows the document before the header and
     // the footer read it (a cheap swap; the rows read it again later).
-    let gone = !state.library_draft_is_new() && state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
+    let gone = !state.library_draft_is_new()
+        && state
+            .with_library_draft(|state, _| !state.tool_ui.exists)
+            .unwrap_or(false);
     if gone {
         state.close_tool_in_library();
     }
@@ -84,10 +93,21 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
     let shelf = on_shelf(face, state);
     let editing = matches!(face, frame::Face::Tool { .. });
     let form = matches!(face, frame::Face::UserHolder);
-    let whole = if let frame::Face::Whole(page) = face { Some(*page) } else { None };
+    let whole = if let frame::Face::Whole(page) = face {
+        Some(*page)
+    } else {
+        None
+    };
     let ends = !face.has_back() || whole.is_some();
-    let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _) | frame::Face::Whole(LibraryPage::Holders));
-    let source = state.tool_library.as_ref().map(|v| v.source).unwrap_or_default();
+    let holders = matches!(
+        face,
+        frame::Face::List(LibraryPage::Holders, _) | frame::Face::Whole(LibraryPage::Holders)
+    );
+    let source = state
+        .tool_library
+        .as_ref()
+        .map(|v| v.source)
+        .unwrap_or_default();
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     let leaves = face.has_back() && clean(state, face) && !typed(ctx);
     let fresh = editing && state.library_draft_is_new();
@@ -97,17 +117,32 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         (frame::APPLY.to_owned(), super::holder_form::gate(state))
     } else if editing {
         (frame::APPLY.to_owned(), super::leave::tool_refusal(state))
-    } else if shelf && !holders && (source == ToolSource::Catalog || state.tool_use().is_some()) { list::gate(state) } else { (String::new(), None) };
+    } else if shelf && !holders && (source == ToolSource::Catalog || state.tool_use().is_some()) {
+        list::gate(state)
+    } else {
+        (String::new(), None)
+    };
     // The window names the operation that it was opened for; its accessible
     // name stays the title row's words.
-    let title = state.tool_use().map_or_else(|| TITLE.to_owned(), |(_, words)| format!("{TITLE} - {words}"));
+    let title = state.tool_use().map_or_else(
+        || TITLE.to_owned(),
+        |(_, words)| format!("{TITLE} - {words}"),
+    );
     let window = Frame {
         id: Id::unique("tool-library"),
         icon: "settings",
         title: &title,
         primary: &primary,
         ready: why.is_none(),
-        close: if fresh { frame::CANCEL } else if editing || form { "" } else if ends { "Close" } else { "" },
+        close: if fresh {
+            frame::CANCEL
+        } else if editing || form {
+            ""
+        } else if ends {
+            "Close"
+        } else {
+            ""
+        },
         large: true,
     };
     let (mut head, mut foot, mut revert) = (None, None, false);
@@ -121,7 +156,9 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
             // is cut in a narrow window, never the button.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if form || (editing && !fresh) {
-                    revert = crate::egui_app::layout::button(ui, frame::REVERT).on_hover_text("Drop the draft; the page stays").clicked();
+                    revert = crate::egui_app::layout::button(ui, frame::REVERT)
+                        .on_hover_text("Drop the draft; the page stays")
+                        .clicked();
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     if let Some(page) = whole {
@@ -130,13 +167,24 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
                             item_menu::reason(ui, why.as_deref());
                         }
                     } else if form {
-                        crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| APPLY_HOLDER.to_owned()));
+                        crate::egui_app::kit_window::primary_hint(ui, || {
+                            why.clone().unwrap_or_else(|| APPLY_HOLDER.to_owned())
+                        });
                         super::holder_form::actions(ui, s);
                     } else if holders {
                         holder_shelf::item_actions(ui, s);
                     } else if shelf {
                         if !primary.is_empty() {
-                            crate::egui_app::kit_window::primary_hint(ui, || why.clone().unwrap_or_else(|| if editing && !fresh { APPLY_HOVER } else { ADD_HOVER }.to_owned()));
+                            crate::egui_app::kit_window::primary_hint(ui, || {
+                                why.clone().unwrap_or_else(|| {
+                                    if editing && !fresh {
+                                        APPLY_HOVER
+                                    } else {
+                                        ADD_HOVER
+                                    }
+                                    .to_owned()
+                                })
+                            });
                         }
                         item_actions::draw(ui, s, source, editing);
                         item_menu::reason(ui, why.as_deref());
@@ -169,7 +217,9 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
 /// Whether leaving `face` loses and writes nothing.
 fn clean(state: &mut State, face: &frame::Face) -> bool {
     match face {
-        frame::Face::Tool { .. } => !state.library_draft_is_new() && state.unapplied_drafts().is_empty(),
+        frame::Face::Tool { .. } => {
+            !state.library_draft_is_new() && state.unapplied_drafts().is_empty()
+        }
         // `act` keeps a changed form of a holder or a component, and says why.
         _ => true,
     }
@@ -179,7 +229,9 @@ fn clean(state: &mut State, face: &frame::Face) -> bool {
 /// typing first (egui takes the focus away before the frame draws).
 fn typed(ctx: &egui::Context) -> bool {
     let id = Id::unique("tool-library-typing");
-    let now = ctx.memory(|m| m.focused()).is_some_and(|f| egui::TextEdit::load_state(ctx, f).is_some());
+    let now = ctx
+        .memory(|m| m.focused())
+        .is_some_and(|f| egui::TextEdit::load_state(ctx, f).is_some());
     ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(id), now))
 }
 
@@ -196,7 +248,12 @@ pub(super) fn host_style(ui: &mut Ui) {
 /// The face and the draft facts that the footer reads.
 fn footer_face(state: &mut State) -> Option<(frame::Face, frame::Draft)> {
     let face = frame::face(state)?;
-    Some((face, frame::Draft { changed: super::component_edit::changed(state) }))
+    Some((
+        face,
+        frame::Draft {
+            changed: super::component_edit::changed(state),
+        },
+    ))
 }
 
 /// The page switch, then the page, in a block `height` tall. Gives what the
@@ -213,11 +270,20 @@ fn faces(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
     v.begin_reasons();
     let face = frame::face(state)?;
     if face.has_back() {
-        let (room, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+        let (room, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), height),
+            egui::Sense::hover(),
+        );
         return place(ui, "tool-library-open", room, |ui| match &face {
-            frame::Face::Tool { .. } => super::tool_editor::page(ui, state).then_some(frame::Ask::Back),
-            frame::Face::UserHolder => super::holder_form::page(ui, state).then_some(frame::Ask::Back),
-            frame::Face::Whole(page) => super::whole::draw(ui, state, *page).then_some(frame::Ask::Back),
+            frame::Face::Tool { .. } => {
+                super::tool_editor::page(ui, state).then_some(frame::Ask::Back)
+            }
+            frame::Face::UserHolder => {
+                super::holder_form::page(ui, state).then_some(frame::Ask::Back)
+            }
+            frame::Face::Whole(page) => {
+                super::whole::draw(ui, state, *page).then_some(frame::Ask::Back)
+            }
             _ => {
                 host_style(ui);
                 editor(ui, state, &face)
@@ -230,16 +296,31 @@ fn faces(ui: &mut Ui, state: &mut State, height: f32) -> Option<frame::Ask> {
         (LibraryPage::Tools, ToolSource::Document) => DOCUMENT,
         (LibraryPage::Tools, _) => LIBRARY,
     };
-    let (changed, under) = library_frame::pages(ui, ("tool-library-pages", "tool_library_page"), &PAGES, &mut at, height);
+    let (changed, under) = library_frame::pages(
+        ui,
+        ("tool-library-pages", "tool_library_page"),
+        &PAGES,
+        &mut at,
+        height,
+    );
     let ask = changed.then_some(match at {
         HOLDERS => frame::Ask::Page(LibraryPage::Holders),
         LIBRARY => frame::Ask::Source(ToolSource::Catalog),
         _ => frame::Ask::Source(ToolSource::Document),
     });
-    let below = Rect::from_min_max(pos2(under.left(), under.top() + Tokens::get().space_12), under.max);
+    let below = Rect::from_min_max(
+        pos2(under.left(), under.top() + Tokens::get().space_12),
+        under.max,
+    );
     if on_shelf(&face, state) {
         let holders = matches!(face, frame::Face::List(LibraryPage::Holders, _));
-        place(ui, "tool-library-list", below, |ui| if holders { holder_shelf::draw(ui, state) } else { list::draw(ui, state) });
+        place(ui, "tool-library-list", below, |ui| {
+            if holders {
+                holder_shelf::draw(ui, state)
+            } else {
+                list::draw(ui, state)
+            }
+        });
         return ask;
     }
     let head = place(ui, "tool-library-editor", below, |ui| {
@@ -256,9 +337,22 @@ fn editor(ui: &mut Ui, state: &mut State, face: &frame::Face) -> Option<frame::A
         ui.set_min_size(size);
         let band = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 4));
         // The convert preview has a heading and a way back of its own.
-        let plain = !face.has_back() && state.tool_library.as_ref().is_some_and(|v| v.convert.is_some());
-        let head = (!plain).then(|| egui::Panel::top("tool_library_head").frame(band).show(ui, |ui| frame::header(ui, face)).inner).flatten();
-        egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| page(ui, state));
+        let plain = !face.has_back()
+            && state
+                .tool_library
+                .as_ref()
+                .is_some_and(|v| v.convert.is_some());
+        let head = (!plain)
+            .then(|| {
+                egui::Panel::top("tool_library_head")
+                    .frame(band)
+                    .show(ui, |ui| frame::header(ui, face))
+                    .inner
+            })
+            .flatten();
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 6)))
+            .show(ui, |ui| page(ui, state));
         head
     })
     .inner

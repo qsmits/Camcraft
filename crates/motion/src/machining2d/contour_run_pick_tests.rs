@@ -3,8 +3,8 @@
 //! that two ends both own is refused by name, and the image test holds at
 //! machine-table coordinates far from the origin.
 
-use super::*;
 use super::super::contour_run_side::contour_open_run;
+use super::*;
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Region};
 use crate::machining2d::{Lead, Side};
@@ -40,13 +40,22 @@ fn params() -> ContourParams {
 }
 
 fn plunge(path: &Toolpath) -> Point2 {
-    let m = path.moves.iter().find(|m| m.kind == MoveKind::Plunge).expect("plunge");
+    let m = path
+        .moves
+        .iter()
+        .find(|m| m.kind == MoveKind::Plunge)
+        .expect("plunge");
     Point2::new(m.to.x, m.to.y)
 }
 
 /// A U whose two ends stand `gap` mm apart, legs 20 mm long.
 fn u_run(gap: f64) -> Vec<Point2> {
-    vec![Point2::new(0.0, 0.0), Point2::new(0.0, -20.0), Point2::new(gap, -20.0), Point2::new(gap, 0.0)]
+    vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(0.0, -20.0),
+        Point2::new(gap, -20.0),
+        Point2::new(gap, 0.0),
+    ]
 }
 
 #[test]
@@ -59,13 +68,20 @@ fn a_centre_ride_takes_its_own_end_when_the_other_end_is_one_offset_away() {
         let automatic = contour_open_run(&u_run(5.0), &p, &|_| Ok(None)).expect("centre ride");
         let start = plunge(&automatic);
         let run = u_run(5.0);
-        let (natural, other) = if dist(start, run[0]) < 1e-9 { (run[0], run[3]) } else { (run[3], run[0]) };
+        let (natural, other) = if dist(start, run[0]) < 1e-9 {
+            (run[0], run[3])
+        } else {
+            (run[3], run[0])
+        };
         assert!(dist(start, natural) < 1e-9, "{start:?}");
         p.picks.start = vec![PathPick::xy(natural)];
-        let picked = contour_open_run(&u_run(5.0), &p, &|_| Ok(None)).expect("the exact start of a centre ride");
+        let picked = contour_open_run(&u_run(5.0), &p, &|_| Ok(None))
+            .expect("the exact start of a centre ride");
         assert_eq!(picked.moves, automatic.moves);
         p.picks.start = vec![PathPick::xy(other)];
-        let e = contour_open_run(&u_run(5.0), &p, &|_| Ok(None)).expect_err("the other end").to_string();
+        let e = contour_open_run(&u_run(5.0), &p, &|_| Ok(None))
+            .expect_err("the other end")
+            .to_string();
         assert!(e.contains("pick that end or clear the start point"), "{e}");
     }
 }
@@ -75,11 +91,17 @@ fn a_start_that_two_source_ends_both_own_is_refused() {
     // Ends 10 mm apart, offset 5 mm inward: the two ends' images meet at
     // (5, 0). The source end of that start is not proved.
     let source = u_run(10.0);
-    let ride = vec![Point2::new(5.0, 0.0), Point2::new(5.0, -15.0), Point2::new(5.0, 0.0)];
+    let ride = vec![
+        Point2::new(5.0, 0.0),
+        Point2::new(5.0, -15.0),
+        Point2::new(5.0, 0.0),
+    ];
     let mut p = params();
     for q in [source[0], source[3]] {
         p.picks.start = vec![PathPick::xy(q)];
-        let e = source_start(&source, &ride, 5.0, &p).expect_err("two owners").to_string();
+        let e = source_start(&source, &ride, 5.0, &p)
+            .expect_err("two owners")
+            .to_string();
         assert!(e.contains("no proved source endpoint mapping"), "{e}");
     }
 }
@@ -103,9 +125,14 @@ fn a_source_pick_far_from_the_origin_is_taken() {
         p.climb = climb;
         let automatic = contour_open_run(&run, &p, &block).expect("automatic");
         let start = plunge(&automatic);
-        let natural = if (start.x - run[0].x).abs() < 1e-6 { run[0] } else { run[1] };
+        let natural = if (start.x - run[0].x).abs() < 1e-6 {
+            run[0]
+        } else {
+            run[1]
+        };
         p.picks.start = vec![PathPick::xy(natural)];
-        let picked = contour_open_run(&run, &p, &block).expect("the natural source end far from the origin");
+        let picked =
+            contour_open_run(&run, &p, &block).expect("the natural source end far from the origin");
         assert_eq!(picked.moves, automatic.moves);
     }
 }

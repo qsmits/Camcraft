@@ -4,14 +4,22 @@ use super::*;
 #[test]
 fn an_unstated_feed_keeps_a_known_modal_feed_and_refuses_an_unknown_one() {
     let out = run(
-        &program("Rapid X 0 Y 0 Z 5000\nFeed X 10000 Y 0 Z 5000 F 300000\nFeed X 20000 Y 0 Z 5000\n"),
+        &program(
+            "Rapid X 0 Y 0 Z 5000\nFeed X 10000 Y 0 Z 5000 F 300000\nFeed X 20000 Y 0 Z 5000\n",
+        ),
         &Value::Null,
     );
     clean(&out);
     let b = bodies(&out.program);
-    let first = b.iter().position(|l| *l == "G1X10.000F300.0").expect("known feed");
+    let first = b
+        .iter()
+        .position(|l| *l == "G1X10.000F300.0")
+        .expect("known feed");
     assert_eq!(b[first + 1], "G1X20.000", "{}", out.program);
-    refused(&program("Rapid X 0 Y 0 Z 5000\nFeed X 10000 Y 0 Z 5000\n"), &["feed"]);
+    refused(
+        &program("Rapid X 0 Y 0 Z 5000\nFeed X 10000 Y 0 Z 5000\n"),
+        &["feed"],
+    );
 }
 
 #[test]
@@ -27,8 +35,15 @@ fn g89_and_ream_boring_expand_to_feed_in_and_feed_out() {
             assert!(!out.program.contains(word), "{}", out.program);
         }
         let b = bodies(&out.program);
-        let floor = b.iter().position(|l| *l == "G1Z-6.000F100.0").expect("feed in");
-        let retract = floor + b[floor..].iter().position(|l| *l == "G1Z2.000").expect("feed out");
+        let floor = b
+            .iter()
+            .position(|l| *l == "G1Z-6.000F100.0")
+            .expect("feed in");
+        let retract = floor
+            + b[floor..]
+                .iter()
+                .position(|l| *l == "G1Z2.000")
+                .expect("feed out");
         assert!(!b[floor..retract].contains(&"M05"), "{}", out.program);
         if dwell > 0 {
             assert!(b[floor..retract].contains(&"G04P500"), "{}", out.program);
@@ -73,8 +88,16 @@ fn coolant_refusals_name_the_operation() {
     let script = read("assets/posts/richauto.cps");
     for (ask, coolants, word) in [
         ("mist", json!([]), "coolant mist is unsupported"),
-        ("flood", json!([{"name": "Mist", "mCode": "M7"}]), "no flood entry"),
-        ("flood", json!([{"name": "Flood", "mCode": "M7"}]), "requires m8"),
+        (
+            "flood",
+            json!([{"name": "Mist", "mCode": "M7"}]),
+            "no flood entry",
+        ),
+        (
+            "flood",
+            json!([{"name": "Flood", "mCode": "M7"}]),
+            "requires m8",
+        ),
         ("flood", json!([{"name": "Flood", "mCode": ""}]), "empty"),
     ] {
         let stream = program(CUT)
@@ -89,7 +112,8 @@ fn coolant_refusals_name_the_operation() {
         assert!(
             out.warnings
                 .iter()
-                .any(|w| w.contains("operation ReviewCoolantOp:") && w.to_ascii_lowercase().contains(word)),
+                .any(|w| w.contains("operation ReviewCoolantOp:")
+                    && w.to_ascii_lowercase().contains(word)),
             "{ask} {coolants}: {:?}",
             out.warnings
         );
@@ -187,7 +211,11 @@ fn vertical_planes_use_incremental_centres_restore_g17_and_full_circle_splits() 
     );
     clean(&out);
     for words in ["G18", "G19", "K0.000I10.000", "J10.000K0.000"] {
-        assert!(out.program.contains(words), "missing {words}: {}", out.program);
+        assert!(
+            out.program.contains(words),
+            "missing {words}: {}",
+            out.program
+        );
     }
     // Verify G17 is restored if a section ends in G18 or G19.
     let g19_end = program(
@@ -197,7 +225,11 @@ fn vertical_planes_use_incremental_centres_restore_g17_and_full_circle_splits() 
     clean(&out_g19);
     let b = bodies(&out_g19.program);
     let g19_pos = b.iter().rposition(|l| l.starts_with("G19")).expect("G19");
-    let g17_restore = g19_pos + b[g19_pos..].iter().position(|l| *l == "G17").expect("G17 restored");
+    let g17_restore = g19_pos
+        + b[g19_pos..]
+            .iter()
+            .position(|l| *l == "G17")
+            .expect("G17 restored");
     let m5_pos = g19_pos + b[g19_pos..].iter().position(|l| *l == "M05").expect("M05");
     assert!(g17_restore < m5_pos, "{}", out_g19.program);
 
@@ -206,8 +238,19 @@ fn vertical_planes_use_incremental_centres_restore_g17_and_full_circle_splits() 
     );
     let out = run(&circle, &Value::Null);
     clean(&out);
-    let arcs: Vec<&str> = bodies(&out.program).into_iter().filter(|l| starts_word(l, "G3")).collect();
-    assert_eq!(arcs, ["G3X-10.000Y0.000Z0.000I-10.000J0.000F800.0", "G3X10.000Y0.000Z0.000I10.000J0.000"], "{}", out.program);
+    let arcs: Vec<&str> = bodies(&out.program)
+        .into_iter()
+        .filter(|l| starts_word(l, "G3"))
+        .collect();
+    assert_eq!(
+        arcs,
+        [
+            "G3X-10.000Y0.000Z0.000I-10.000J0.000F800.0",
+            "G3X10.000Y0.000Z0.000I10.000J0.000"
+        ],
+        "{}",
+        out.program
+    );
 }
 
 #[test]
@@ -310,9 +353,22 @@ fn an_arc_under_the_output_step_is_no_arc_block() {
     );
     clean(&out);
     let b = bodies(&out.program);
-    let arcs: Vec<&str> = b.iter().copied().filter(|l| starts_word(l, "G2") || starts_word(l, "G3")).collect();
-    assert_eq!(arcs, ["G3X10.123Y13.432Z5.400I-8.000J0.000"], "{}", out.program);
-    assert!(b.contains(&"G1Z5.400F180.0"), "the helix posts its Z move:\n{}", out.program);
+    let arcs: Vec<&str> = b
+        .iter()
+        .copied()
+        .filter(|l| starts_word(l, "G2") || starts_word(l, "G3"))
+        .collect();
+    assert_eq!(
+        arcs,
+        ["G3X10.123Y13.432Z5.400I-8.000J0.000"],
+        "{}",
+        out.program
+    );
+    assert!(
+        b.contains(&"G1Z5.400F180.0"),
+        "the helix posts its Z move:\n{}",
+        out.program
+    );
     assert!(!b.iter().any(|l| l.contains("G18")), "{}", out.program);
 
     let out = run(
@@ -325,6 +381,15 @@ fn an_arc_under_the_output_step_is_no_arc_block() {
     );
     clean(&out);
     let b = bodies(&out.program);
-    assert!(!b.iter().any(|l| starts_word(l, "G2") || starts_word(l, "G3")), "{}", out.program);
-    assert!(b.contains(&"G1X10.010F180.0"), "the same-angle arc posts its straight move:\n{}", out.program);
+    assert!(
+        !b.iter()
+            .any(|l| starts_word(l, "G2") || starts_word(l, "G3")),
+        "{}",
+        out.program
+    );
+    assert!(
+        b.contains(&"G1X10.010F180.0"),
+        "the same-angle arc posts its straight move:\n{}",
+        out.program
+    );
 }

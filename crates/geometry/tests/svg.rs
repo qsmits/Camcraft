@@ -59,12 +59,29 @@ fn svg_rectangle_with_a_hole_in_mm_nests_and_flips_y() {
     let data = sketch(text, None);
     assert_eq!(data.units().stated, Units::Known(Unit::Millimeters));
     let chains = data.chains();
-    assert_eq!((chains.closed.len(), chains.open.len(), chains.rejected.len()), (2, 0, 0));
-    let roles: Vec<LoopRole> = chains.closed.iter().map(|c| c.nesting.clone().expect("nesting").role).collect();
-    assert!(roles.contains(&LoopRole::Outer) && roles.contains(&LoopRole::Hole), "{roles:?}");
+    assert_eq!(
+        (
+            chains.closed.len(),
+            chains.open.len(),
+            chains.rejected.len()
+        ),
+        (2, 0, 0)
+    );
+    let roles: Vec<LoopRole> = chains
+        .closed
+        .iter()
+        .map(|c| c.nesting.clone().expect("nesting").role)
+        .collect();
+    assert!(
+        roles.contains(&LoopRole::Outer) && roles.contains(&LoopRole::Hole),
+        "{roles:?}"
+    );
     // Y points down in SVG: the rectangle's top edge (y = 5) lies 45 mm up from the page bottom.
     let (x, y, w, h) = size(&data);
-    assert!(near(x, 10.0, TOL) && near(y, 15.0, TOL) && near(w, 80.0, TOL) && near(h, 30.0, TOL), "{x} {y} {w} {h}");
+    assert!(
+        near(x, 10.0, TOL) && near(y, 15.0, TOL) && near(w, 80.0, TOL) && near(h, 30.0, TOL),
+        "{x} {y} {w} {h}"
+    );
     let circle = data.primitives().iter().find_map(|p| match p.primitive {
         Primitive::Circle { center, radius } => Some((center, radius)),
         _ => None,
@@ -93,11 +110,18 @@ fn svg_inch_and_point_documents_scale_to_mm() {
 #[test]
 fn svg_physical_units_accept_ascii_case_variations() {
     for (upper, lower) in [("MM", "mm"), ("In", "in")] {
-        let upper = format!(r#"<svg width="10{upper}" height="5{upper}"><rect width="1" height="1"/></svg>"#);
-        let lower = format!(r#"<svg width="10{lower}" height="5{lower}"><rect width="1" height="1"/></svg>"#);
+        let upper = format!(
+            r#"<svg width="10{upper}" height="5{upper}"><rect width="1" height="1"/></svg>"#
+        );
+        let lower = format!(
+            r#"<svg width="10{lower}" height="5{lower}"><rect width="1" height="1"/></svg>"#
+        );
         let upper_doc = svg::parse(upper.as_bytes(), None).expect("uppercase unit reads");
         let lower_doc = svg::parse(lower.as_bytes(), None).expect("lowercase unit reads");
-        assert_eq!(upper_doc, lower_doc, "{upper} must preserve the lowercase document units and scale");
+        assert_eq!(
+            upper_doc, lower_doc,
+            "{upper} must preserve the lowercase document units and scale"
+        );
     }
 }
 
@@ -113,16 +137,23 @@ fn svg_without_a_physical_size_is_never_guessed() {
     assert!(near(w, 1016.0, TOL) && near(h, 508.0, TOL), "{w} {h}");
     // A unitless width is not a stated size either.
     let bare = r#"<svg width="40" height="20"><rect width="40" height="20"/></svg>"#;
-    assert_eq!(svg::parse(bare.as_bytes(), None).expect("reads").units, Units::MissingOrUnitless);
+    assert_eq!(
+        svg::parse(bare.as_bytes(), None).expect("reads").units,
+        Units::MissingOrUnitless
+    );
     // A file that states its size refuses a caller's unit by name.
     let sized = r#"<svg width="40mm" height="20mm"><rect width="40" height="20"/></svg>"#;
-    let why = svg::parse(sized.as_bytes(), Some(Unit::Inches)).expect_err("two sizes").to_string();
+    let why = svg::parse(sized.as_bytes(), Some(Unit::Inches))
+        .expect_err("two sizes")
+        .to_string();
     assert!(why.contains("states its size"), "{why}");
 }
 
 #[test]
 fn svg_path_commands_absolute_and_relative_give_the_same_closed_loop() {
-    let page = |d: &str| format!(r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100"><path d="{d}"/></svg>"#);
+    let page = |d: &str| {
+        format!(r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100"><path d="{d}"/></svg>"#)
+    };
     for d in [
         "M10 10 L60 10 L60 40 L10 40 Z",
         "m10,10 l50,0 0,30 -50,0 z",
@@ -132,7 +163,10 @@ fn svg_path_commands_absolute_and_relative_give_the_same_closed_loop() {
         let data = sketch(&page(d), None);
         assert_eq!(data.chains().closed.len(), 1, "{d}");
         let (x, y, w, h) = size(&data);
-        assert!(near(x, 10.0, TOL) && near(y, 60.0, TOL) && near(w, 50.0, TOL) && near(h, 30.0, TOL), "{d}: {x} {y} {w} {h}");
+        assert!(
+            near(x, 10.0, TOL) && near(y, 60.0, TOL) && near(w, 50.0, TOL) && near(h, 30.0, TOL),
+            "{d}: {x} {y} {w} {h}"
+        );
     }
 }
 
@@ -143,7 +177,13 @@ fn svg_beziers_flatten_within_the_chord_tolerance_and_arcs_stay_arcs() {
       <path d="M30 50 A20 20 0 0 1 70 50 A20 20 0 0 1 30 50 Z"/></svg>"#;
     let data = sketch(arcs, None);
     assert_eq!(data.chains().closed.len(), 1);
-    assert!(data.primitives().iter().all(|p| matches!(p.primitive, Primitive::Arc { .. })), "{:?}", data.primitives());
+    assert!(
+        data.primitives()
+            .iter()
+            .all(|p| matches!(p.primitive, Primitive::Arc { .. })),
+        "{:?}",
+        data.primitives()
+    );
     let (_, _, w, h) = size(&data);
     assert!(near(w, 40.0, TOL) && near(h, 40.0, TOL), "{w} {h}");
 
@@ -153,8 +193,17 @@ fn svg_beziers_flatten_within_the_chord_tolerance_and_arcs_stay_arcs() {
       <path d="M10 50 C10 20 40 20 40 50 S70 80 70 50 Q85 20 90 50 T90 90 L10 90 Z"/></svg>"#;
     let data = sketch(curves, None);
     let chains = data.chains();
-    assert_eq!((chains.closed.len(), chains.rejected.len()), (1, 0), "{:?}", chains.rejected);
-    assert!(data.primitives().len() > 20, "the curves are flattened: {}", data.primitives().len());
+    assert_eq!(
+        (chains.closed.len(), chains.rejected.len()),
+        (1, 0),
+        "{:?}",
+        chains.rejected
+    );
+    assert!(
+        data.primitives().len() > 20,
+        "the curves are flattened: {}",
+        data.primitives().len()
+    );
     // The first cubic peaks at y = 27.5 in SVG space (t = 0.5): 72.5 after the flip.
     let top = data.primitives().iter().filter_map(|p| match p.primitive {
         Primitive::Line { start, .. } if start.x <= 40.0 => Some(start.y),
@@ -176,17 +225,30 @@ fn svg_group_transforms_compose_and_an_ellipse_under_shear_is_flattened() {
       </g></svg>"#;
     let data = sketch(text, None);
     let chains = data.chains();
-    assert_eq!((chains.closed.len(), chains.rejected.len()), (3, 0), "{:?}", chains.rejected);
+    assert_eq!(
+        (chains.closed.len(), chains.rejected.len()),
+        (3, 0),
+        "{:?}",
+        chains.rejected
+    );
     // rotate(90) scale(2): the 10 x 5 rectangle becomes 10 wide and 20 tall, left of x = 100.
-    let lines: Vec<_> = data.primitives().iter().filter_map(|p| match p.primitive {
-        Primitive::Line { start, end } => Some((start, end)),
-        _ => None,
-    }).filter(|(s, _)| s.x > 85.0).collect();
+    let lines: Vec<_> = data
+        .primitives()
+        .iter()
+        .filter_map(|p| match p.primitive {
+            Primitive::Line { start, end } => Some((start, end)),
+            _ => None,
+        })
+        .filter(|(s, _)| s.x > 85.0)
+        .collect();
     let xs = lines.iter().flat_map(|(s, e)| [s.x, e.x]);
     let ys = lines.iter().flat_map(|(s, e)| [s.y, e.y]);
     let (x0, x1) = xs.fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
     let (y0, y1) = ys.fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
-    assert!(near(x0, 90.0, TOL) && near(x1, 100.0, TOL) && near(y0, 80.0, TOL) && near(y1, 100.0, TOL), "{x0} {x1} {y0} {y1}");
+    assert!(
+        near(x0, 90.0, TOL) && near(x1, 100.0, TOL) && near(y0, 80.0, TOL) && near(y1, 100.0, TOL),
+        "{x0} {x1} {y0} {y1}"
+    );
     // A uniform scale keeps the circle a circle: radius 8 at (50, 100).
     let circle = data.primitives().iter().find_map(|p| match p.primitive {
         Primitive::Circle { center, radius } => Some((center, radius)),
@@ -212,10 +274,23 @@ fn svg_rounded_rect_polyline_and_hidden_or_unsupported_content() {
     </svg>"##;
     let data = sketch(text, None);
     let chains = data.chains();
-    assert_eq!((chains.closed.len(), chains.open.len(), chains.rejected.len()), (2, 1, 0), "{:?}", chains.rejected);
+    assert_eq!(
+        (
+            chains.closed.len(),
+            chains.open.len(),
+            chains.rejected.len()
+        ),
+        (2, 1, 0),
+        "{:?}",
+        chains.rejected
+    );
     // A top-level group is a layer, named by its Inkscape label.
     assert_eq!(data.layers(), ["Cut".to_owned()]);
-    let arcs = data.primitives().iter().filter(|p| matches!(p.primitive, Primitive::Arc { .. })).count();
+    let arcs = data
+        .primitives()
+        .iter()
+        .filter(|p| matches!(p.primitive, Primitive::Arc { .. }))
+        .count();
     assert_eq!(arcs, 4, "rx = ry corners are circular arcs");
     let skipped = &data.summary().skipped;
     for kind in ["text", "image", "use", "hidden"] {
@@ -230,8 +305,16 @@ fn svg_root_display_none_skips_all_descendants_and_reports_hidden_content() {
             r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100" {attr}><rect width="20" height="20"/></svg>"#
         );
         let doc = svg::parse(text.as_bytes(), None).expect("hidden root reads");
-        assert!(doc.primitives.is_empty(), "{attr}: hidden root must emit no geometry");
-        assert_eq!(doc.summary.skipped.get("hidden"), Some(&1), "{attr}: {:?}", doc.summary.skipped);
+        assert!(
+            doc.primitives.is_empty(),
+            "{attr}: hidden root must emit no geometry"
+        );
+        assert_eq!(
+            doc.summary.skipped.get("hidden"),
+            Some(&1),
+            "{attr}: {:?}",
+            doc.summary.skipped
+        );
     }
 }
 
@@ -243,13 +326,22 @@ fn svg_root_clipping_and_masking_are_reported_as_unsupported() {
         );
         let doc = svg::parse(text.as_bytes(), None).expect("unsupported root attribute reads");
         assert_eq!(doc.primitives.len(), 4);
-        assert_eq!(doc.summary.skipped.get(attr), Some(&1), "{attr}: {:?}", doc.summary.skipped);
+        assert_eq!(
+            doc.summary.skipped.get(attr),
+            Some(&1),
+            "{attr}: {:?}",
+            doc.summary.skipped
+        );
     }
 }
 
 fn assert_inline_effects_are_reported(element: &str) {
     for property in ["clip-path", "mask"] {
-        let escaped = if property == "clip-path" { r"clip-\70 ath" } else { r"m\61 sk" };
+        let escaped = if property == "clip-path" {
+            r"clip-\70 ath"
+        } else {
+            r"m\61 sk"
+        };
         for style in [
             format!("{property}:url(#c)"),
             format!("/* effect */{property}:/* ref */url(#c)"),
@@ -315,7 +407,12 @@ fn svg_stylesheets_inside_defs_and_tree_are_counted_as_skipped() {
     // A sheet of paint rules is counted. A rule that can hide or move a shape is refused:
     // `svg/tree_rules.rs` pins that.
     let doc = svg::parse(in_defs.as_bytes(), None).expect("stylesheet in defs reads");
-    assert_eq!(doc.summary.skipped.get("style"), Some(&1), "{:?}", doc.summary.skipped);
+    assert_eq!(
+        doc.summary.skipped.get("style"),
+        Some(&1),
+        "{:?}",
+        doc.summary.skipped
+    );
     assert_eq!(doc.summary.skipped.len(), 1, "{:?}", doc.summary.skipped);
 
     let nested_and_used = r##"<svg width="100mm" height="100mm" viewBox="0 0 100 100">
@@ -329,7 +426,12 @@ fn svg_stylesheets_inside_defs_and_tree_are_counted_as_skipped() {
     </svg>"##;
     let doc = svg::parse(nested_and_used.as_bytes(), None).expect("nested stylesheets read");
     assert_eq!(doc.primitives.len(), 8);
-    assert_eq!(doc.summary.skipped.get("style"), Some(&3), "{:?}", doc.summary.skipped);
+    assert_eq!(
+        doc.summary.skipped.get("style"),
+        Some(&3),
+        "{:?}",
+        doc.summary.skipped
+    );
     assert_eq!(doc.summary.skipped.len(), 1, "{:?}", doc.summary.skipped);
 }
 
@@ -340,7 +442,12 @@ fn svg_bunched_curve_vertices_merge_so_no_piece_is_shorter_than_the_join_toleran
     let text = r#"<svg width="20mm" height="20mm" viewBox="0 0 20 20"><path d="M0 0 C0 0 0 0 10 0 L10 10 L0 10 Z"/></svg>"#;
     let data = sketch(text, None);
     let chains = data.chains();
-    assert_eq!((chains.closed.len(), chains.rejected.len()), (1, 0), "{:?}", chains.rejected);
+    assert_eq!(
+        (chains.closed.len(), chains.rejected.len()),
+        (1, 0),
+        "{:?}",
+        chains.rejected
+    );
 }
 
 #[test]
@@ -349,7 +456,12 @@ fn svg_flags_and_numbers_in_compact_path_syntax() {
     let text = r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100">
       <path d="M10,50a20,20 0 0110,0l10-5l.5.5L30.5,70L10,70z"/></svg>"#;
     let data = sketch(text, None);
-    assert_eq!(data.chains().closed.len(), 1, "{:?}", data.chains().rejected);
+    assert_eq!(
+        data.chains().closed.len(),
+        1,
+        "{:?}",
+        data.chains().rejected
+    );
 }
 
 #[test]
@@ -363,8 +475,13 @@ fn svg_cusp_beziers_with_a_retracted_handle_import_within_the_chord_bound() {
         [100.0, 0.0, 100.0, 100.0, 100.0, 100.0],
     ];
     for c in cusps {
-        let d = format!("M0 0 C{} {} {} {} {} {}", c[0], c[1], c[2], c[3], c[4], c[5]);
-        let text = format!(r#"<svg width="120mm" height="120mm" viewBox="-10 -10 120 120"><path d="{d}"/></svg>"#);
+        let d = format!(
+            "M0 0 C{} {} {} {} {} {}",
+            c[0], c[1], c[2], c[3], c[4], c[5]
+        );
+        let text = format!(
+            r#"<svg width="120mm" height="120mm" viewBox="-10 -10 120 120"><path d="{d}"/></svg>"#
+        );
         let doc = svg::parse(text.as_bytes(), None).unwrap_or_else(|e| panic!("{d}: {e}"));
         let lines: Vec<_> = doc
             .primitives
@@ -380,7 +497,8 @@ fn svg_cusp_beziers_with_a_retracted_handle_import_within_the_chord_bound() {
                 .iter()
                 .map(|&(a, b)| {
                     let (dx, dy) = (b.x - a.x, b.y - a.y);
-                    let t = (((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                    let t =
+                        (((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
                     (x - a.x - t * dx).hypot(y - a.y - t * dy)
                 })
                 .fold(f64::MAX, f64::min)
@@ -396,6 +514,9 @@ fn svg_cusp_beziers_with_a_retracted_handle_import_within_the_chord_bound() {
                 gap(x + 10.0, 110.0 - y)
             })
             .fold(0.0, f64::max);
-        assert!(worst <= svg::CHORD_TOLERANCE_MM, "{d}: {worst} mm from the curve");
+        assert!(
+            worst <= svg::CHORD_TOLERANCE_MM,
+            "{d}: {worst} mm from the curve"
+        );
     }
 }

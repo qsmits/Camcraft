@@ -21,7 +21,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::gaplink::straight_ok;
 use super::grid::SupSet;
-use super::params::{chord_budget, Finish3DParams};
+use super::params::{Finish3DParams, chord_budget};
 use super::support::{ball_clear, build_sups};
 
 /// Remaining-stock queries along a 3D finish path.
@@ -82,7 +82,15 @@ pub fn certify_links(
     }
     let r = p.tool_diameter * 0.5;
     let sups = build_sups(facets, r);
-    let env = LinkEnv { r, chord: chord_budget(p), p, sups: &sups, stock, clip, plunge_height };
+    let env = LinkEnv {
+        r,
+        chord: chord_budget(p),
+        p,
+        sups: &sups,
+        stock,
+        clip,
+        plunge_height,
+    };
     let mut out = Vec::with_capacity(moves.len());
     let mut in_cut = false;
     let mut i = 0usize;
@@ -129,7 +137,15 @@ pub fn certify_links(
 }
 
 fn plain_move(kind: MoveKind, from: Point3, to: Point3, feed: Option<f64>) -> Move {
-    Move { rotary: None, kind, from, to, feed, arc: None, axis: None }
+    Move {
+        rotary: None,
+        kind,
+        from,
+        to,
+        feed,
+        arc: None,
+        axis: None,
+    }
 }
 
 fn is_plain(m: &Move) -> bool {
@@ -159,7 +175,9 @@ fn parse_hop_block(moves: &[Move], i: usize) -> Option<(usize, bool)> {
     if is_plain(&moves[j])
         && moves[j].kind == MoveKind::Feed
         && is_vertical_up(&moves[j])
-        && moves.get(j + 1).is_some_and(|n| is_plain(n) && n.kind == MoveKind::Rapid)
+        && moves
+            .get(j + 1)
+            .is_some_and(|n| is_plain(n) && n.kind == MoveKind::Rapid)
     {
         j += 1;
     }
@@ -190,7 +208,12 @@ fn emit_plunge(out: &mut Vec<Move>, from: Point3, to: Point3, env: &LinkEnv<'_>)
         out.push(plain_move(MoveKind::Rapid, from, mid, None));
     }
     if feed_z - to.z > 1e-9 {
-        out.push(plain_move(MoveKind::Plunge, mid, to, Some(env.p.plunge_feed)));
+        out.push(plain_move(
+            MoveKind::Plunge,
+            mid,
+            to,
+            Some(env.p.plunge_feed),
+        ));
     }
 }
 
@@ -297,7 +320,12 @@ fn try_surface_link(a: Point3, b: Point3, env: &LinkEnv<'_>) -> Option<Vec<Move>
     let mut out = Vec::with_capacity(refined.len().saturating_sub(1));
     for w in refined.windows(2) {
         if (w[1] - w[0]).dot(w[1] - w[0]) > 1e-18 {
-            out.push(plain_move(MoveKind::Feed, w[0], w[1], Some(segment_feed(w[0], w[1], p))));
+            out.push(plain_move(
+                MoveKind::Feed,
+                w[0],
+                w[1],
+                Some(segment_feed(w[0], w[1], p)),
+            ));
         }
     }
     (!out.is_empty()).then_some(out)
@@ -308,7 +336,11 @@ fn try_surface_link(a: Point3, b: Point3, env: &LinkEnv<'_>) -> Option<Vec<Move>
 /// rode over standing stock and goes down into it. It never speeds the link up.
 fn segment_feed(from: Point3, to: Point3, p: &Finish3DParams) -> f64 {
     let run = (to.x - from.x).hypot(to.y - from.y);
-    if from.z - to.z > run + 1e-9 { p.feed.min(p.plunge_feed) } else { p.feed }
+    if from.z - to.z > run + 1e-9 {
+        p.feed.min(p.plunge_feed)
+    } else {
+        p.feed
+    }
 }
 
 fn refine_surface_polyline(
@@ -356,14 +388,7 @@ fn refine_surface_polyline(
 
 /// Exact vertical drop tip height at `(x, y)` clearing all facets
 /// in `sups` (both shallow and steep) within `[lo_tip, hi_tip]`.
-fn ball_drop_tip_z(
-    x: f64,
-    y: f64,
-    r: f64,
-    lo_tip: f64,
-    hi_tip: f64,
-    sups: &SupSet,
-) -> Option<f64> {
+fn ball_drop_tip_z(x: f64, y: f64, r: f64, lo_tip: f64, hi_tip: f64, sups: &SupSet) -> Option<f64> {
     if !lo_tip.is_finite() || !hi_tip.is_finite() || lo_tip > hi_tip {
         return None;
     }

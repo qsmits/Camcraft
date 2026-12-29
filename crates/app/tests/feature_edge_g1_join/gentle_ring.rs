@@ -31,8 +31,16 @@ pub fn gentle_ring(n: usize, camber: f64) -> Vec<Triangle> {
         let (nx, ny) = (c1[1] - c0[1], c0[0] - c1[0]);
         let l = (nx * nx + ny * ny).sqrt();
         let edge = v <= 0.0 || v >= 1.0 || t <= 0.0 || t >= 1.0;
-        let bulge = if edge { 0.0 } else { camber * (pi * v).sin() * (pi * t).sin() / l };
-        let base = if v >= 1.0 { c1 } else { [c0[0] + (c1[0] - c0[0]) * v, c0[1] + (c1[1] - c0[1]) * v] };
+        let bulge = if edge {
+            0.0
+        } else {
+            camber * (pi * v).sin() * (pi * t).sin() / l
+        };
+        let base = if v >= 1.0 {
+            c1
+        } else {
+            [c0[0] + (c1[0] - c0[0]) * v, c0[1] + (c1[1] - c0[1]) * v]
+        };
         let (x, y) = (base[0] + nx * bulge, base[1] + ny * bulge);
         let (s, c) = (25.0f64.to_radians() * t).sin_cos();
         [x * c - y * s, x * s + y * c, h * t]
@@ -56,10 +64,20 @@ pub fn gentle_ring(n: usize, camber: f64) -> Vec<Triangle> {
         // The strips along both corners: a chord, a near point at its middle.
         for (edge, near) in [(0.0, d), (1.0, 1.0 - d)] {
             for j in 0..m {
-                out.push(face(k, (edge, rows[j]), (edge, rows[j + 1]), (near, half[j + 1])));
+                out.push(face(
+                    k,
+                    (edge, rows[j]),
+                    (edge, rows[j + 1]),
+                    (near, half[j + 1]),
+                ));
             }
             for j in 0..=m {
-                out.push(face(k, (edge, rows[j]), (near, half[j]), (near, half[j + 1])));
+                out.push(face(
+                    k,
+                    (edge, rows[j]),
+                    (near, half[j]),
+                    (near, half[j + 1]),
+                ));
             }
         }
         for w in cols.windows(2) {
@@ -85,7 +103,11 @@ pub fn ring_faces(n: usize) -> Vec<u32> {
     (0..n * 126)
         .map(|i| {
             let local = i % 126;
-            if local < 110 { (i / 126) as u32 } else { (n + (local - 110) % 2) as u32 }
+            if local < 110 {
+                (i / 126) as u32
+            } else {
+                (n + (local - 110) % 2) as u32
+            }
         })
         .collect()
 }

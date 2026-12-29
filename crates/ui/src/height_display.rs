@@ -29,7 +29,12 @@ pub(crate) fn point(frame: Option<&TiltedFrame>, x: f64, y: f64, z: f64) -> Poin
 /// Stock reach in the plane XY. Untilting keeps the shipped bounds.
 pub(crate) fn bounds(state: &State) -> Option<Aabb> {
     let setup = crate::interact::shown_setup(state);
-    crate::height_memo::bounds(&state.world, setup.as_deref(), state.op_ui.params.tilt(), || bounds_fresh(state))
+    crate::height_memo::bounds(
+        &state.world,
+        setup.as_deref(),
+        state.op_ui.params.tilt(),
+        || bounds_fresh(state),
+    )
 }
 
 fn bounds_fresh(state: &State) -> Option<Aabb> {
@@ -54,5 +59,9 @@ pub(crate) fn value_with_unit(state: &State, z: f64) -> String {
         None => (z, ""),
     };
     let unit = state.units();
-    format!("{} {}{suffix}", camcraft_app::units::len(z, unit, 2), unit.suffix())
+    format!(
+        "{} {}{suffix}",
+        camcraft_app::units::len(z, unit, 2),
+        unit.suffix()
+    )
 }

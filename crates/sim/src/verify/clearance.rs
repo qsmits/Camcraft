@@ -12,9 +12,9 @@
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::fixture::FixtureBox;
-use crate::fixture_mesh::{band_signed_distance_box, FixtureMesh};
+use crate::fixture_mesh::{FixtureMesh, band_signed_distance_box};
 
-use super::mesh_steel::{chords, SteelBand};
+use super::mesh_steel::{SteelBand, chords};
 use super::posed_steel::{turn_about, upright_turn};
 use super::rotary::RotaryAxis;
 use super::types::FixturePart;
@@ -120,7 +120,11 @@ pub fn path_clearance_to_fixture(
     if path.moves.is_empty() || stack.is_empty() {
         return None;
     }
-    let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
+    let tol = if chord_tol.is_finite() && chord_tol > 0.0 {
+        chord_tol
+    } else {
+        0.01
+    };
     let used_mesh = fixture_mesh.is_some();
 
     let mut cutter: Option<PartClearance> = None;
@@ -203,14 +207,30 @@ pub fn path_clearance_to_fixture(
                     None => (p0, p1),
                 };
                 let dist = match fixture_mesh {
-                    Some(mesh) => mesh.band_signed_distance_along(ep0, ep1, ax_vec, b.lo, b.hi, b.r, pad),
-                    None => band_signed_distance_box(ep0, ep1, ax_vec, b.lo, b.hi, b.r, fixture_box, pad),
+                    Some(mesh) => {
+                        mesh.band_signed_distance_along(ep0, ep1, ax_vec, b.lo, b.hi, b.r, pad)
+                    }
+                    None => band_signed_distance_box(
+                        ep0,
+                        ep1,
+                        ax_vec,
+                        b.lo,
+                        b.hi,
+                        b.r,
+                        fixture_box,
+                        pad,
+                    ),
                 };
                 let Some(d) = dist else {
                     move_unjudged = true;
                     continue;
                 };
-                let cand = PartClearance { distance_mm: d, move_index: i, hole, position: pos };
+                let cand = PartClearance {
+                    distance_mm: d,
+                    move_index: i,
+                    hole,
+                    position: pos,
+                };
                 let reported_part = if m.kind == MoveKind::Rapid && b.part == FixturePart::Flute {
                     FixturePart::Rapid
                 } else {
@@ -228,7 +248,10 @@ pub fn path_clearance_to_fixture(
                 if let Some(h) = hole
                     && let Some(slot) = hole_acc.get_mut(h - 1)
                 {
-                    let xy = path.cycles.get(h - 1).map_or([pos[0], pos[1]], |c| [c.xy.x, c.xy.y]);
+                    let xy = path
+                        .cycles
+                        .get(h - 1)
+                        .map_or([pos[0], pos[1]], |c| [c.xy.x, c.xy.y]);
                     let entry = slot.get_or_insert(HoleClearance {
                         hole: h,
                         xy,
@@ -246,7 +269,9 @@ pub fn path_clearance_to_fixture(
                         entry.part = reported_part;
                     }
                     match b.part {
-                        FixturePart::Flute | FixturePart::Rapid => update_opt_min(&mut entry.cutter_mm, d),
+                        FixturePart::Flute | FixturePart::Rapid => {
+                            update_opt_min(&mut entry.cutter_mm, d)
+                        }
                         FixturePart::Shank => update_opt_min(&mut entry.shank_mm, d),
                         FixturePart::Holder => update_opt_min(&mut entry.holder_mm, d),
                         FixturePart::Spindle => update_opt_min(&mut entry.spindle_mm, d),

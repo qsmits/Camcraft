@@ -14,7 +14,10 @@ pub(super) struct Shown {
 }
 
 pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
-    let revision = (state.history.revision().get(), camcraft_app::operation::display_revision(&state.world));
+    let revision = (
+        state.history.revision().get(),
+        camcraft_app::operation::display_revision(&state.world),
+    );
     let cache = &state.frame_cache.paths;
     if let Some(old) = &lock(cache).shown
         && old.revision == revision
@@ -26,8 +29,13 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
         return Arc::clone(&old.paths);
     }
     let _span = crate::frame_cost::span("view/paths.build");
-    let paths = Arc::new(camcraft_app::setup::operation_order(&state.world)
-        .into_iter().filter(|(name, e)| path_shown(state, name, e)).map(|(_, e)| e).collect());
+    let paths = Arc::new(
+        camcraft_app::setup::operation_order(&state.world)
+            .into_iter()
+            .filter(|(name, e)| path_shown(state, name, e))
+            .map(|(_, e)| e)
+            .collect(),
+    );
     lock(cache).shown = Some(Shown {
         revision,
         selection: state.selection().clone(),
@@ -44,15 +52,24 @@ pub(crate) fn shown_paths(state: &State) -> Arc<Vec<Entity>> {
 /// selection; to suppress is a command, so the revision moves with it.
 pub(crate) fn has_paths(state: &State) -> bool {
     use camcraft_app::model;
-    let revision = (state.history.revision().get(), camcraft_app::operation::display_revision(&state.world));
+    let revision = (
+        state.history.revision().get(),
+        camcraft_app::operation::display_revision(&state.world),
+    );
     let cache = &state.frame_cache.paths;
-    if let Some((was, answer)) = lock(cache).has_paths && was == revision {
+    if let Some((was, answer)) = lock(cache).has_paths
+        && was == revision
+    {
         return answer;
     }
     let _span = crate::frame_cost::span("view/has_paths.build");
-    let any = model::named_entities(&state.world).into_iter()
+    let any = model::named_entities(&state.world)
+        .into_iter()
         .filter(|(_, e)| model::is_operation(&state.world, e))
-        .any(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, &e) && model::has_toolpath(&state.world, &e));
+        .any(|(_, e)| {
+            !camcraft_app::active_program::is_suppressed(&state.world, &e)
+                && model::has_toolpath(&state.world, &e)
+        });
     lock(cache).has_paths = Some((revision, any));
     any
 }

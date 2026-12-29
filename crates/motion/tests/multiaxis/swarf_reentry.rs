@@ -20,7 +20,7 @@
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::link_swings;
-use camcraft_motion::plunge_law::{audit_as, first_solid_plunge, first_solid_plunge_as, Solid};
+use camcraft_motion::plunge_law::{Solid, audit_as, first_solid_plunge, first_solid_plunge_as};
 
 const R: f64 = 3.0;
 const CLEARANCE: f64 = 25.0;
@@ -36,13 +36,20 @@ fn linked() -> Toolpath {
     let t = 25f64.to_radians();
     let (pa, pb) = ([-t.sin(), 0.0, t.cos()], [t.sin(), 0.0, t.cos()]);
     let tip = |cx: f64, a: [f64; 3]| p(cx - R * a[0], -R * a[1], R - R * a[2]);
-    let cut = |from: Point3, to: Point3, a: [f64; 3]| Move::new(MoveKind::Feed, from, to, Some(500.0)).with_axis(a);
+    let cut = |from: Point3, to: Point3, a: [f64; 3]| {
+        Move::new(MoveKind::Feed, from, to, Some(500.0)).with_axis(a)
+    };
     let path = Toolpath::new(vec![
         cut(tip(-4.0, pa), tip(0.0, pa), pa),
         cut(tip(0.0, pa), tip(4.0, pb), pb),
     ]);
-    let floor = vec![Triangle::new(p(-50.0, -50.0, 0.0), p(50.0, -50.0, 0.0), p(0.0, 50.0, 0.0))];
-    let (linked, links) = link_swings(&path, &floor, R, CLEARANCE, 100.0).expect("the link law takes the turn to air");
+    let floor = vec![Triangle::new(
+        p(-50.0, -50.0, 0.0),
+        p(50.0, -50.0, 0.0),
+        p(0.0, 50.0, 0.0),
+    )];
+    let (linked, links) = link_swings(&path, &floor, R, CLEARANCE, 100.0)
+        .expect("the link law takes the turn to air");
     assert_eq!(links, 1, "one hand-off past the threshold");
     linked
 }
@@ -50,8 +57,15 @@ fn linked() -> Toolpath {
 #[test]
 fn a_near_vertical_reentry_into_the_cut_sphere_is_no_plunge_for_a_ball() {
     let path = linked();
-    let solid = Solid { top: 10.0, footprint: None };
-    let plunge = path.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("the re-entry plunge");
+    let solid = Solid {
+        top: 10.0,
+        footprint: None,
+    };
+    let plunge = path
+        .moves
+        .iter()
+        .position(|m| m.kind == MoveKind::Plunge)
+        .expect("the re-entry plunge");
     // The tip column convicts the re-entry (the false refusal #17 owed).
     let column = first_solid_plunge(&path, R, &solid);
     let at = path.moves[plunge].to;
@@ -60,27 +74,47 @@ fn a_near_vertical_reentry_into_the_cut_sphere_is_no_plunge_for_a_ball() {
         "the tip-column reading convicts the re-entry: {column:?}"
     );
     // The ball reads the sphere the last cut emptied: acquitted.
-    assert_eq!(first_solid_plunge_as(&path, R, &solid, true), None, "the ball re-enters cut material");
+    assert_eq!(
+        first_solid_plunge_as(&path, R, &solid, true),
+        None,
+        "the ball re-enters cut material"
+    );
     assert!(audit_as(&path, false, R, &solid, true, "swarf").is_ok());
     // A non-ball tool keeps the column reading verbatim.
     assert_eq!(first_solid_plunge_as(&path, R, &solid, false), column);
-    assert!(audit_as(&path, false, R, &solid, false, "swarf").is_err(), "a flat tool is refused by name");
+    assert!(
+        audit_as(&path, false, R, &solid, false, "swarf").is_err(),
+        "a flat tool is refused by name"
+    );
 }
 
 #[test]
 fn a_reentry_that_misses_the_cut_sphere_is_still_a_plunge() {
-    let solid = Solid { top: 10.0, footprint: None };
+    let solid = Solid {
+        top: 10.0,
+        footprint: None,
+    };
     // The plunge lands one millimetre past the centre the cut finished
     // on: fresh material under the core.
     let mut off = linked();
-    let k = off.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("the re-entry plunge");
+    let k = off
+        .moves
+        .iter()
+        .position(|m| m.kind == MoveKind::Plunge)
+        .expect("the re-entry plunge");
     off.moves[k].to.x += 1.0;
     off.moves[k + 1].from.x += 1.0;
-    assert!(first_solid_plunge_as(&off, R, &solid, true).is_some(), "a miss of the sphere convicts");
+    assert!(
+        first_solid_plunge_as(&off, R, &solid, true).is_some(),
+        "a miss of the sphere convicts"
+    );
     // The plunge starts somewhere its retract never went: the ball's
     // way down is not the way it came up.
     let mut wide = linked();
     wide.moves[k].from.y += 2.0;
     wide.moves[k - 1].to.y += 2.0;
-    assert!(first_solid_plunge_as(&wide, R, &solid, true).is_some(), "an unretraced descent convicts");
+    assert!(
+        first_solid_plunge_as(&wide, R, &solid, true).is_some(),
+        "an unretraced descent convicts"
+    );
 }

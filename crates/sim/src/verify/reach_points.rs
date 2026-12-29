@@ -20,7 +20,11 @@ const MAX_SAMPLES: usize = 1 << 20;
 /// of [`super::laws::law_points`] already have. Infinite (the end point alone, as
 /// ever) when there is no positive radius to tie it to.
 pub(super) fn reach_step(r: f64, bands: &[(f64, f64, f64)], chord_tol: f64) -> f64 {
-    let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
+    let tol = if chord_tol.is_finite() && chord_tol > 0.0 {
+        chord_tol
+    } else {
+        0.01
+    };
     let narrow = bands
         .iter()
         .filter(|b| b.1 > 0.0 && b.2 > 0.0)
@@ -55,7 +59,12 @@ pub(super) fn reach_points(m: &Move, chord_tol: f64, step: f64) -> Vec<(Point2, 
     if m.arc.is_some() {
         let at = |p: Point3| (Point2::new(p.x, p.y), p.z);
         let chords = m.segments3(chord_tol);
-        return chords.first().map(|&(a, _)| at(a)).into_iter().chain(chords.iter().map(|&(_, b)| at(b))).collect();
+        return chords
+            .first()
+            .map(|&(a, _)| at(a))
+            .into_iter()
+            .chain(chords.iter().map(|&(_, b)| at(b)))
+            .collect();
     }
     let end = (Point2::new(m.to.x, m.to.y), m.to.z);
     let (dx, dy, dz) = (m.to.x - m.from.x, m.to.y - m.from.y, m.to.z - m.from.z);
@@ -69,7 +78,10 @@ pub(super) fn reach_points(m: &Move, chord_tol: f64, step: f64) -> Vec<(Point2, 
     let mut pts = Vec::with_capacity(n);
     for k in 1..n {
         let t = k as f64 / n as f64;
-        pts.push((Point2::new(m.from.x + dx * t, m.from.y + dy * t), m.from.z + dz * t));
+        pts.push((
+            Point2::new(m.from.x + dx * t, m.from.y + dy * t),
+            m.from.z + dz * t,
+        ));
     }
     pts.push(end);
     pts
@@ -92,10 +104,7 @@ pub(super) fn reach_cut(m: &Move, i: usize, p: Point2, z: f64) -> (usize, Option
         let span = m.from.z.max(z);
         (
             i,
-            Some([
-                (Point2::new(m.from.x, m.from.y), p, span, i),
-                (p, p, z, i),
-            ]),
+            Some([(Point2::new(m.from.x, m.from.y), p, span, i), (p, p, z, i)]),
         )
     }
 }
@@ -107,17 +116,31 @@ mod tests {
     use crate::geometry::Point3;
 
     fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(a.0, a.1, a.2), Point3::new(b.0, b.1, b.2), Some(500.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a.0, a.1, a.2),
+            Point3::new(b.0, b.1, b.2),
+            Some(500.0),
+        )
     }
 
     #[test]
     fn a_short_move_is_its_end_alone() {
         let m = feed((0.0, 0.0, 0.0), (1.0, 0.0, -1.0));
-        assert_eq!(reach_points(&m, 0.01, 1.0), vec![(Point2::new(1.0, 0.0), -1.0)]);
-        assert_eq!(reach_points(&m, 0.01, f64::INFINITY), vec![(Point2::new(1.0, 0.0), -1.0)]);
+        assert_eq!(
+            reach_points(&m, 0.01, 1.0),
+            vec![(Point2::new(1.0, 0.0), -1.0)]
+        );
+        assert_eq!(
+            reach_points(&m, 0.01, f64::INFINITY),
+            vec![(Point2::new(1.0, 0.0), -1.0)]
+        );
         // A plunge has no XY length.
         let plunge = feed((0.0, 0.0, 5.0), (0.0, 0.0, -5.0));
-        assert_eq!(reach_points(&plunge, 0.01, 0.1), vec![(Point2::new(0.0, 0.0), -5.0)]);
+        assert_eq!(
+            reach_points(&plunge, 0.01, 0.1),
+            vec![(Point2::new(0.0, 0.0), -5.0)]
+        );
     }
 
     #[test]
@@ -159,7 +182,9 @@ mod tests {
     #[test]
     fn an_arc_is_read_at_its_own_z_from_its_start_to_its_end() {
         use super::super::laws::law_points;
-        let helix = |z0: f64, z1: f64| feed((10.0, 0.0, z0), (-10.0, 0.0, z1)).with_arc(Point2::new(0.0, 0.0), true);
+        let helix = |z0: f64, z1: f64| {
+            feed((10.0, 0.0, z0), (-10.0, 0.0, z1)).with_arc(Point2::new(0.0, 0.0), true)
+        };
         // A half-turn of radius 10 that climbs 6: its points are the law points, and Z rides the sweep.
         let m = helix(2.0, 8.0);
         let pts = reach_points(&m, 0.01, 1.0);
@@ -190,6 +215,9 @@ mod tests {
         assert_eq!(reach_step(0.5, &[], 10.0), 0.5);
         // Nothing to tie it to: the end point alone.
         assert_eq!(reach_step(0.0, &[], 0.01), f64::INFINITY);
-        assert_eq!(reach_step(f64::NAN, &[(1.0, f64::NAN, 1.0)], 0.01), f64::INFINITY);
+        assert_eq!(
+            reach_step(f64::NAN, &[(1.0, f64::NAN, 1.0)], 0.01),
+            f64::INFINITY
+        );
     }
 }

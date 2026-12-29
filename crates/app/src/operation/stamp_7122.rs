@@ -13,7 +13,13 @@ use super::OpParams;
 
 /// Whether this op runs a rest leg after a coarse leg of its own.
 pub(super) fn applies(params: &OpParams) -> bool {
-    matches!(params, OpParams::Pocket3D { rest_rough: true, .. })
+    matches!(
+        params,
+        OpParams::Pocket3D {
+            rest_rough: true,
+            ..
+        }
+    )
 }
 
 /// Write the #7122 salt into `h` where [`applies`] holds.
@@ -42,9 +48,13 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::commands::{
+        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+    };
     use crate::geometry::{Point3, cube};
-    use crate::operation::{Height, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
+    use crate::operation::{
+        Height, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of,
+    };
     use crate::stock::StockShape;
 
     const TOOL: &str = "EM-1000-4FL";
@@ -52,10 +62,30 @@ mod tests {
     fn world() -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0))));
-        let stock = StockShape::Box { dx: 50.0, dy: 50.0, dz: 12.0 };
-        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(
+                    Point3::new(-10.0, -10.0, 0.0),
+                    Point3::new(10.0, 10.0, 10.0),
+                ),
+            ),
+        );
+        let stock = StockShape::Box {
+            dx: 50.0,
+            dy: 50.0,
+            dz: 12.0,
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, stock, Default::default()).expect("stock"),
+        );
+        let tool = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         (world, h)
     }
@@ -63,7 +93,15 @@ mod tests {
     /// The seed of a 3D Pocket over the part, with or without its rest leg.
     fn pocket(rest: bool) -> OpParams {
         let mut p = seed_params(OpType::Pocket3D.ordinal());
-        let OpParams::Pocket3D { rest_rough, top_z, bottom_z, clearance_z, stepdown, .. } = &mut p else {
+        let OpParams::Pocket3D {
+            rest_rough,
+            top_z,
+            bottom_z,
+            clearance_z,
+            stepdown,
+            ..
+        } = &mut p
+        else {
             unreachable!("the seed of a 3D Pocket");
         };
         *rest_rough = rest;
@@ -79,7 +117,9 @@ mod tests {
         let part = SrcRef::Entity("part".into());
         let at = |before: bool| {
             SKIP_COARSE_LEG_SALT.with(|c| c.set(before));
-            let s = current_stamp(world, TOOL, &part, p, name, None).expect("digest").0;
+            let s = current_stamp(world, TOOL, &part, p, name, None)
+                .expect("digest")
+                .0;
             SKIP_COARSE_LEG_SALT.with(|c| c.set(false));
             s
         };
@@ -90,10 +130,18 @@ mod tests {
     fn only_a_3d_pocket_with_a_rest_leg_reads_stale() {
         let (world, _) = world();
         let (now, old) = stamps(&world, "Op", &pocket(true));
-        assert_ne!(now, old, "a rest-rough 3D Pocket cache made before must read stale");
+        assert_ne!(
+            now, old,
+            "a rest-rough 3D Pocket cache made before must read stale"
+        );
         let (now, old) = stamps(&world, "Op", &pocket(false));
         assert_eq!(now, old, "a 3D Pocket without a rest leg keeps its stamp");
-        for kind in [OpType::Pocket, OpType::Contour, OpType::MultiAxisRough, OpType::RotaryOffset] {
+        for kind in [
+            OpType::Pocket,
+            OpType::Contour,
+            OpType::MultiAxisRough,
+            OpType::RotaryOffset,
+        ] {
             let p = seed_params(kind.ordinal());
             assert!(!applies(&p), "{kind:?} runs no rest leg");
             let (now, old) = stamps(&world, "Op", &p);
@@ -104,32 +152,62 @@ mod tests {
     #[test]
     fn a_rest_rough_cache_saved_before_7122_loads_stale_and_refuses_to_post() {
         let (world, mut h) = world();
-        h.execute(&world, CreateOperation::new(&world, "P1", TOOL, SrcRef::Entity("part".into()), pocket(true)).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(
+                &world,
+                "P1",
+                TOOL,
+                SrcRef::Entity("part".into()),
+                pocket(true),
+            )
+            .expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "P1").expect("generate"),
+        );
         let e = crate::model::find_by_name(&world, "P1").expect("op entity");
         assert_eq!(status_of(&world, &e), OpStatus::Ok, "a fresh cache");
         let op = crate::model::operation_of(&world, &e).expect("op");
         let (now, old) = stamps(&world, "P1", &op.params);
-        assert_eq!(op.stamp.expect("generated stamp").0, now, "the stamp of the cache");
+        assert_eq!(
+            op.stamp.expect("generated stamp").0,
+            now,
+            "the stamp of the cache"
+        );
         assert_ne!(now, old, "the #7122 salt must change the stamp");
 
-        let path = std::env::temp_dir().join(format!("camcraft-7122-pre-salt-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-7122-pre-salt-{}.camproj",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&path);
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read saved project");
         let from = format!("\"stamp\": {now}");
         assert_eq!(text.matches(&from).count(), 1, "one stamp on P1");
-        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite stamp");
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}")))
+            .expect("rewrite stamp");
 
         let back = crate::world::new_world();
         crate::project::load(&back, &path).expect("load pre-#7122 project");
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, "P1").expect("reloaded op");
-        assert_eq!(status_of(&back, &e), OpStatus::Stale, "a saved pre-#7122 cache must read Stale");
-        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache must refuse to post");
+        assert_eq!(
+            status_of(&back, &e),
+            OpStatus::Stale,
+            "a saved pre-#7122 cache must read Stale"
+        );
+        let err = crate::posting::post_setup_unwritten(&back)
+            .map(|_| ())
+            .expect_err("a stale cache must refuse to post");
         assert!(err.contains("P1: inputs moved since generation"), "{err}");
 
-        History::default().execute(&back, GenerateOperation::new(&back, "P1").expect("regenerate"));
+        History::default().execute(
+            &back,
+            GenerateOperation::new(&back, "P1").expect("regenerate"),
+        );
         assert_eq!(status_of(&back, &e), OpStatus::Ok);
     }
 }

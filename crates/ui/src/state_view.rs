@@ -74,7 +74,9 @@ impl State {
     /// Write the view file now; the refusal when it cannot be written
     /// (#5957: the Settings window's Apply and OK name it).
     pub(super) fn save_view(&self) -> Result<(), String> {
-        let Some(path) = &self.view_store else { return Ok(()) };
+        let Some(path) = &self.view_store else {
+            return Ok(());
+        };
         let prefs = view::ViewPrefs {
             show_gizmo_names: self.show_gizmo_names,
             display: self.display.key().to_owned(),
@@ -93,7 +95,10 @@ impl State {
     /// and the scene read them.
     #[must_use]
     pub fn effects(&self) -> crate::draw_list::Effects {
-        crate::draw_list::Effects { ground_shadow: self.ground_shadow, ambient_occlusion: self.ambient_occlusion }
+        crate::draw_list::Effects {
+            ground_shadow: self.ground_shadow,
+            ambient_occlusion: self.ambient_occlusion,
+        }
     }
 
     /// #2958: choose the overlay line width; kept at once.
@@ -123,7 +128,10 @@ impl State {
         if !self.samples_offered.contains(&next.samples()) {
             self.refuse(
                 super::ErrorScope::Setup,
-                format!("anti-aliasing {} not selected: this graphics device does not offer it", next.word()),
+                format!(
+                    "anti-aliasing {} not selected: this graphics device does not offer it",
+                    next.word()
+                ),
             );
             return;
         }

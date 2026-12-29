@@ -29,12 +29,22 @@ pub(crate) fn arm_circle(state: &mut State) {
 
 /// What a circle-centre click takes: feature edges, one run (an arc or a
 /// whole round rim) per click.
-pub(crate) const CIRCLE_ASK: Ask = Ask { kinds: PickKinds::EDGES, unit: EdgeUnit::Run };
+pub(crate) const CIRCLE_ASK: Ask = Ask {
+    kinds: PickKinds::EDGES,
+    unit: EdgeUnit::Run,
+};
 
 /// What a click beside the anchor markers takes (#1502): the part's own
 /// corners (feature points) and the centres of its round edges, one run
 /// per click - the same point set the three-points pick offers (#692).
-pub(crate) const ANCHOR_ASK: Ask = Ask { kinds: PickKinds { points: true, centres: true, ..PickKinds::POINTS }, unit: EdgeUnit::Run };
+pub(crate) const ANCHOR_ASK: Ask = Ask {
+    kinds: PickKinds {
+        points: true,
+        centres: true,
+        ..PickKinds::POINTS
+    },
+    unit: EdgeUnit::Run,
+};
 
 /// Anchor-marker hit radius, logical px.
 const MARKER_PX: f32 = 12.0;
@@ -49,7 +59,12 @@ pub(crate) fn take_click(state: &mut State, p: [f32; 2]) -> bool {
     // The commands before it in the queue can change the setup or the document.
     let place: Vec<CommandKind> = state.pending.drain(from..).collect();
     let on = zero_of(state);
-    state.pending.extend(place.into_iter().map(|place| CommandKind::PickedZero { on: on.clone(), place: Box::new(place) }));
+    state
+        .pending
+        .extend(place.into_iter().map(|place| CommandKind::PickedZero {
+            on: on.clone(),
+            place: Box::new(place),
+        }));
     took
 }
 
@@ -57,14 +72,21 @@ pub(crate) fn take_click(state: &mut State, p: [f32; 2]) -> bool {
 pub(crate) type ZeroOf = (String, Option<String>);
 
 fn zero_of(state: &State) -> ZeroOf {
-    (state.document_key(), camcraft_app::setup::active(&state.world))
+    (
+        state.document_key(),
+        camcraft_app::setup::active(&state.world),
+    )
 }
 
 impl CommandKind {
     /// A click of the Origin page as the command that it places.
     #[cfg(test)]
     pub(crate) fn placed(&self) -> &Self {
-        if let CommandKind::PickedZero { place, .. } = self { place } else { self }
+        if let CommandKind::PickedZero { place, .. } = self {
+            place
+        } else {
+            self
+        }
     }
 }
 
@@ -102,8 +124,13 @@ fn click(state: &mut State, p: [f32; 2]) -> bool {
 /// undoable commands the markers and the circle pick use. A click on
 /// neither is left to the pick mode (`false`).
 fn part_point_click(state: &mut State, p: [f32; 2]) -> bool {
-    let Some((found, Some(feature))) = feature_at(state, p, ANCHOR_ASK) else { return false };
-    let pick = GeoSel { entity: found.entity, feature };
+    let Some((found, Some(feature))) = feature_at(state, p, ANCHOR_ASK) else {
+        return false;
+    };
+    let pick = GeoSel {
+        entity: found.entity,
+        feature,
+    };
     match pick.feature {
         FeatureSel::Vertex(_) => queue_vertex(state, &pick),
         FeatureSel::Chain(_) => queue_circle(state, pick),
@@ -128,10 +155,19 @@ fn circle_click(state: &mut State, p: [f32; 2]) {
         return;
     };
     let Some(feature) = sel else {
-        *state.status = format!("the pick on '{}' names no edge - try beside it", found.entity);
+        *state.status = format!(
+            "the pick on '{}' names no edge - try beside it",
+            found.entity
+        );
         return;
     };
-    queue_circle(state, GeoSel { entity: found.entity, feature });
+    queue_circle(
+        state,
+        GeoSel {
+            entity: found.entity,
+            feature,
+        },
+    );
 }
 
 /// Queue the origin onto a picked corner at the pane's angles; a vertex

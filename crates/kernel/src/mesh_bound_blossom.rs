@@ -114,7 +114,11 @@ fn lerp4(x: [f64; 4], y: [f64; 4], t: f64) -> [f64; 4] {
 }
 
 fn safe_ratio(num: f64, den: f64) -> f64 {
-    if den > 0.0 { (num / den).clamp(0.0, 1.0) } else { 0.0 }
+    if den > 0.0 {
+        (num / den).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// Clamps and pads `[wa, wb]` within span `[k_lo, k_hi]` to at least `1e-3`
@@ -150,7 +154,14 @@ pub(crate) fn safe_sub_interval(
 }
 
 /// Restricts one univariate B-spline span `s` onto Bezier control points over `[a, b]`.
-pub(crate) fn blossom_restrict_1d(knots: &[f64], p: usize, s: usize, work: &mut [[f64; 4]], a: f64, b: f64) {
+pub(crate) fn blossom_restrict_1d(
+    knots: &[f64],
+    p: usize,
+    s: usize,
+    work: &mut [[f64; 4]],
+    a: f64,
+    b: f64,
+) {
     let mut left = [[0.0_f64; 4]; W];
     left[p] = work[p];
     for r in 1..=p {
@@ -176,7 +187,10 @@ pub(crate) fn cart(h: [f64; 4]) -> Option<(P3, f64)> {
         .then(|| ([h[0] / h[3], h[1] / h[3], h[2] / h[3]], h[3]))
 }
 
-pub(crate) fn span_box_stats(count: usize, mut at: impl FnMut(usize) -> [f64; 4]) -> Option<(P3, f64, f64, bool)> {
+pub(crate) fn span_box_stats(
+    count: usize,
+    mut at: impl FnMut(usize) -> [f64; 4],
+) -> Option<(P3, f64, f64, bool)> {
     if count == 0 {
         return None;
     }
@@ -203,7 +217,12 @@ pub(crate) fn span_box_stats(count: usize, mut at: impl FnMut(usize) -> [f64; 4]
 }
 
 pub(crate) fn h_shift(h: [f64; 4], p0: P3) -> [f64; 4] {
-    [h[0] - p0[0] * h[3], h[1] - p0[1] * h[3], h[2] - p0[2] * h[3], h[3]]
+    [
+        h[0] - p0[0] * h[3],
+        h[1] - p0[1] * h[3],
+        h[2] - p0[2] * h[3],
+        h[3],
+    ]
 }
 
 pub(crate) fn h_diff(a: [f64; 4], b: [f64; 4], s: f64) -> [f64; 4] {
@@ -224,10 +243,30 @@ pub(crate) fn jump_bound(
     other_indices: &[usize],
     other_step: usize,
 ) -> Option<f64> {
-    let &SplineDir { ctrl, stride, knots, p, n } = dir;
+    let &SplineDir {
+        ctrl,
+        stride,
+        knots,
+        p,
+        n,
+    } = dir;
     let (ip, icl, icr, inx, dl, dr) = match kink {
-        Some(s) => (s - 2, s - 1, s - 1, s, *knots.get(s)? - *knots.get(s - 1)?, *knots.get(s + p)? - *knots.get(s)?),
-        None => (n - 2, n - 1, 0, 1, knots[n] - knots[n - 1], knots[p + 1] - knots[p]),
+        Some(s) => (
+            s - 2,
+            s - 1,
+            s - 1,
+            s,
+            *knots.get(s)? - *knots.get(s - 1)?,
+            *knots.get(s + p)? - *knots.get(s)?,
+        ),
+        None => (
+            n - 2,
+            n - 1,
+            0,
+            1,
+            knots[n] - knots[n - 1],
+            knots[p + 1] - knots[p],
+        ),
     };
     if !(dl > 0.0 && dr > 0.0) {
         return None;
@@ -253,7 +292,10 @@ pub(crate) fn jump_bound(
                 hi[d] = hi[d].max(q[d]);
             }
         }
-        d_max = d_max.max(norm(sub(scale(sub(pn, pr), pf * wn / dr), scale(sub(pl, pp), pf * wp / dl))));
+        d_max = d_max.max(norm(sub(
+            scale(sub(pn, pr), pf * wn / dr),
+            scale(sub(pl, pp), pf * wp / dl),
+        )));
         dw_sum = dw_sum.max((pf * (wn - wr) / dr).abs() + (pf * (wl - wp) / dl).abs());
     }
     let mid = [0, 1, 2].map(|d| 0.5 * (lo[d] + hi[d]));

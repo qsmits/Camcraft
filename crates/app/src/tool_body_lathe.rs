@@ -32,7 +32,7 @@ use camcraft_tools::lathe_insert_zone::{InsertZone, MAX_INSERT_REACH};
 
 use crate::geometry::{Point3, Triangle};
 use crate::schema::ToolBody;
-use crate::tool_body::{body_of, BodyFrame, LATHE_HELD};
+use crate::tool_body::{BodyFrame, LATHE_HELD, body_of};
 use crate::tools::{Tool, ToolKind};
 
 /// The informational note a turning op carries when its tool has no
@@ -43,13 +43,21 @@ pub const HOLDER_NOTE: &str = "holder not judged - the turning tool carries no m
 pub fn place(model: &[Triangle], place: &LathePlacement) -> Result<Vec<Triangle>, String> {
     let tris: Vec<[[f64; 3]; 3]> = model.iter().map(tri).collect();
     let placed = place.place(&tris).map_err(|e| e.to_string())?;
-    Ok(placed.iter().map(|t| Triangle::new(pt(t[0]), pt(t[1]), pt(t[2]))).collect())
+    Ok(placed
+        .iter()
+        .map(|t| Triangle::new(pt(t[0]), pt(t[1]), pt(t[2])))
+        .collect())
 }
 
 /// A lathe body built from facets already placed in the turning tool
 /// frame: its clearance bands derived (less its insert zone, #396),
 /// refused by name when the mesh is no lathe body or the zone no zone.
-pub fn build(source: &str, place: LathePlacement, zone: Option<InsertZone>, placed: Vec<Triangle>) -> Result<ToolBody, String> {
+pub fn build(
+    source: &str,
+    place: LathePlacement,
+    zone: Option<InsertZone>,
+    placed: Vec<Triangle>,
+) -> Result<ToolBody, String> {
     build_padded(source, place, zone, placed, 0.0)
 }
 
@@ -64,30 +72,52 @@ pub fn build_padded(
     pad: f64,
 ) -> Result<ToolBody, String> {
     if !(pad.is_finite() && pad >= 0.0) {
-        return Err(format!("the lathe body's pad ({pad} mm) must be a finite number of 0 or more"));
+        return Err(format!(
+            "the lathe body's pad ({pad} mm) must be a finite number of 0 or more"
+        ));
     }
     place.basis().map_err(|e| e.to_string())?;
     if let Some(z) = &zone {
         z.check([MAX_INSERT_REACH; 3]).map_err(|e| e.to_string())?;
     }
     let tris: Vec<[[f64; 3]; 3]> = placed.iter().map(tri).collect();
-    let clearance = LatheClearance::of_zoned(&tris, zone.as_ref()).map_err(|e| e.to_string())?.padded(pad);
+    let clearance = LatheClearance::of_zoned(&tris, zone.as_ref())
+        .map_err(|e| e.to_string())?
+        .padded(pad);
     let facets: Arc<[Triangle]> = Arc::from(placed);
     let pieces = vec![crate::tool_body_assembly::BodyPiece {
         source: source.to_owned(),
         facets: Arc::clone(&facets),
         csys: Vec::new(),
     }];
-    Ok(ToolBody { source: source.to_owned(), facets, frame: BodyFrame::Lathe { place, zone, clearance: Arc::new(clearance), pad }, spun: None, machine_default: false, library: None, pieces })
+    Ok(ToolBody {
+        source: source.to_owned(),
+        facets,
+        frame: BodyFrame::Lathe {
+            place,
+            zone,
+            clearance: Arc::new(clearance),
+            pad,
+        },
+        spun: None,
+        machine_default: false,
+        library: None,
+        pieces,
+    })
 }
 
 /// Can `tool` carry a lathe body (with insert zone `zone`)? Only a
 /// lathe steel can, and only with a zone one of its inserts could fill.
 pub fn fits(tool: &Tool, zone: Option<&InsertZone>) -> Result<(), String> {
     if !(LATHE_HELD.contains(&tool.kind) || tool.kind == ToolKind::Bore) {
-        return Err(format!("a {} is no lathe steel - a lathe-frame body needs a turning, grooving, threading or form insert or a boring bar", tool.kind));
+        return Err(format!(
+            "a {} is no lathe steel - a lathe-frame body needs a turning, grooving, threading or form insert or a boring bar",
+            tool.kind
+        ));
     }
-    zone.map_or(Ok(()), |z| z.check(zone_cap(tool)).map_err(|e| e.to_string()))
+    zone.map_or(Ok(()), |z| {
+        z.check(zone_cap(tool)).map_err(|e| e.to_string())
+    })
 }
 
 /// How far from the tip, per axis (x radial, y normal, z along the
@@ -97,7 +127,11 @@ pub fn fits(tool: &Tool, zone: Option<&InsertZone>) -> Result<(), String> {
 /// the band). A thread insert's laydown plate is wider than its V, so
 /// it takes the body size. `InsertZone::check` holds each to 25.4 mm.
 fn zone_cap(tool: &Tool) -> [f64; 3] {
-    let body = if tool.diameter.is_finite() { tool.diameter.max(0.0) } else { 0.0 };
+    let body = if tool.diameter.is_finite() {
+        tool.diameter.max(0.0)
+    } else {
+        0.0
+    };
     let z = match tool.kind {
         ToolKind::Groove | ToolKind::Form => body.min(tool.width.max(0.0) * 0.5),
         _ => body,
@@ -115,7 +149,11 @@ pub fn clearance_of(world: &World, entity: &Entity) -> Option<Arc<LatheClearance
 }
 
 fn tri(t: &Triangle) -> [[f64; 3]; 3] {
-    [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]]
+    [
+        [t.a.x, t.a.y, t.a.z],
+        [t.b.x, t.b.y, t.b.z],
+        [t.c.x, t.c.y, t.c.z],
+    ]
 }
 
 fn pt(p: [f64; 3]) -> Point3 {

@@ -6,7 +6,7 @@
 use super::*;
 use crate::cl::{Move, MoveKind};
 use crate::finishing3d::closest_pt_tri;
-use crate::geometry::{cube, Point3, Triangle};
+use crate::geometry::{Point3, Triangle, cube};
 
 use super::super::rotary_flow_set::pass_count;
 use super::super::rotary_flow_unwrap::Unwrapped;
@@ -59,7 +59,9 @@ fn ball(d: f64) -> Tool {
 }
 
 fn boxy() -> Vec<Triangle> {
-    cube(Point3::ZERO, Point3::new(40.0, 40.0, 15.0)).facets.to_vec()
+    cube(Point3::ZERO, Point3::new(40.0, 40.0, 15.0))
+        .facets
+        .to_vec()
 }
 
 /// The stated axis of the box fixture: world Z through the top face.
@@ -82,7 +84,8 @@ fn params<'a>(tool: &'a Tool) -> RotaryFlowParams<'a> {
         climb: true,
         link_style: RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
-        pass_lead: Default::default(), lean_about_axis: false,
+        pass_lead: Default::default(),
+        lean_about_axis: false,
     }
 }
 
@@ -172,7 +175,8 @@ fn a_chain_set_that_doubles_back_is_refused_by_name() {
     .unwrap_err();
     let msg = format!("{e}");
     assert!(
-        msg.contains("advance in opposite directions") && msg.contains("pick the guide chains in band order"),
+        msg.contains("advance in opposite directions")
+            && msg.contains("pick the guide chains in band order"),
         "{msg}"
     );
 }
@@ -180,8 +184,14 @@ fn a_chain_set_that_doubles_back_is_refused_by_name() {
 #[test]
 fn an_empty_model_is_refused_by_name() {
     let t = ball(6.0);
-    let e = rotary_flow(&[front(), inner()], &[], &axis(), &params(&t), &AxisControl::default())
-        .unwrap_err();
+    let e = rotary_flow(
+        &[front(), inner()],
+        &[],
+        &axis(),
+        &params(&t),
+        &AxisControl::default(),
+    )
+    .unwrap_err();
     assert!(format!("{e}").contains("no model"), "{e}");
 }
 
@@ -197,14 +207,21 @@ fn an_off_model_chain_is_refused_by_name_at_its_spot() {
         &AxisControl::default(),
     )
     .unwrap_err();
-    assert!(format!("{e}").contains("stands off the model surface"), "{e}");
+    assert!(
+        format!("{e}").contains("stands off the model surface"),
+        "{e}"
+    );
     assert_eq!(e.location(), Some(p3(5.0, 0.0, 40.0)));
 }
 
 #[test]
 fn a_chain_point_on_the_axis_line_is_refused_by_name() {
     let t = ball(6.0);
-    let through = vec![p3(5.0, 0.0, 15.0), p3(20.0, 20.0, 15.0), p3(35.0, 0.0, 15.0)];
+    let through = vec![
+        p3(5.0, 0.0, 15.0),
+        p3(20.0, 20.0, 15.0),
+        p3(35.0, 0.0, 15.0),
+    ];
     let e = rotary_flow(
         &[through, inner()],
         &boxy(),
@@ -213,7 +230,10 @@ fn a_chain_point_on_the_axis_line_is_refused_by_name() {
         &AxisControl::default(),
     )
     .unwrap_err();
-    assert!(format!("{e}").contains("stands on the rotation axis line"), "{e}");
+    assert!(
+        format!("{e}").contains("stands on the rotation axis line"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -284,8 +304,14 @@ fn a_clearance_below_the_work_is_refused_by_name() {
     let t = ball(6.0);
     let mut q = params(&t);
     q.clearance = 20.0; // the box corner stands 28.28 mm out
-    let e = rotary_flow(&[front(), inner()], &boxy(), &axis(), &q, &AxisControl::default())
-        .unwrap_err();
+    let e = rotary_flow(
+        &[front(), inner()],
+        &boxy(),
+        &axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap_err();
     assert!(format!("{e}").contains("does not clear"), "{e}");
 }
 
@@ -325,32 +351,27 @@ fn digest(path: &Toolpath) -> u64 {
     };
     for m in &path.moves {
         eat(format!("{:?}", m.kind).as_str());
-        eat(
-            format!(
-                "{:.6}|{:.6}|{:.6}",
-                lattice(m.from.x),
-                lattice(m.from.y),
-                lattice(m.from.z)
-            )
-            .as_str(),
-        );
-        eat(
-            format!(
-                "{:.6}|{:.6}|{:.6}",
-                lattice(m.to.x),
-                lattice(m.to.y),
-                lattice(m.to.z)
-            )
-            .as_str(),
-        );
+        eat(format!(
+            "{:.6}|{:.6}|{:.6}",
+            lattice(m.from.x),
+            lattice(m.from.y),
+            lattice(m.from.z)
+        )
+        .as_str());
+        eat(format!(
+            "{:.6}|{:.6}|{:.6}",
+            lattice(m.to.x),
+            lattice(m.to.y),
+            lattice(m.to.z)
+        )
+        .as_str());
         eat(format!("{:?}", m.feed.map(lattice)).as_str());
-        eat(
-            format!(
-                "{:?}",
-                m.axis.map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])
-            )
-            .as_str(),
-        );
+        eat(format!(
+            "{:?}",
+            m.axis
+                .map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])
+        )
+        .as_str());
         eat(format!("{:?}", m.rotary.map(lattice)).as_str());
     }
     for n in &path.notes {
@@ -403,8 +424,14 @@ fn a_model_with_a_non_finite_facet_is_refused_by_name() {
         p3(0.0, f64::NAN, 0.0),
         p3(0.0, 0.0, f64::NAN),
     ));
-    let e = rotary_flow(&[front(), inner()], &facets, &axis(), &params(&t), &AxisControl::default())
-        .unwrap_err();
+    let e = rotary_flow(
+        &[front(), inner()],
+        &facets,
+        &axis(),
+        &params(&t),
+        &AxisControl::default(),
+    )
+    .unwrap_err();
     let want = format!("model facet {} carries a non-finite vertex", facets.len());
     assert!(format!("{e}").contains(&want), "{e}");
 }
@@ -413,7 +440,7 @@ fn a_model_with_a_non_finite_facet_is_refused_by_name() {
 fn the_push_out_march_refuses_a_radius_that_cannot_advance() {
     // At a 1e16 mm radius a quarter-radius step is lost in the float
     // spacing: the march must stop by name, not repeat forever.
-    use super::super::rotary_flow_pass::{ball_center, boxes_of, PushFail};
+    use super::super::rotary_flow_pass::{PushFail, ball_center, boxes_of};
     use super::super::rotary_flow_unwrap::basis;
     let ax = Axis {
         origin: Point3::ZERO,
@@ -421,14 +448,34 @@ fn the_push_out_march_refuses_a_radius_that_cannot_advance() {
     };
     let b = basis(&ax).unwrap();
     let x = 1e16;
-    let facets = vec![Triangle::new(p3(x, -1.0, 0.0), p3(x, 1.0, 0.0), p3(x, 0.0, 1.0))];
+    let facets = vec![Triangle::new(
+        p3(x, -1.0, 0.0),
+        p3(x, 1.0, 0.0),
+        p3(x, 0.0, 1.0),
+    )];
     let boxes = boxes_of(&facets);
     let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01, None);
     assert_eq!(got, Err(PushFail::Precision));
     // A station at a sane radius still marches and clears.
-    let near = vec![Triangle::new(p3(20.0, -1.0, 0.0), p3(20.0, 1.0, 0.0), p3(20.0, 0.0, 1.0))];
+    let near = vec![Triangle::new(
+        p3(20.0, -1.0, 0.0),
+        p3(20.0, 1.0, 0.0),
+        p3(20.0, 0.0, 1.0),
+    )];
     let nb = boxes_of(&near);
-    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01, None).unwrap();
+    let c = ball_center(
+        &ax,
+        &b,
+        &near,
+        &nb,
+        -std::f64::consts::FRAC_PI_2,
+        0.3,
+        20.0,
+        1.0,
+        0.01,
+        None,
+    )
+    .unwrap();
     assert!(c.x > 21.0 && c.x < 21.1, "{c:?}");
 }
 
@@ -452,7 +499,11 @@ fn a_small_band_poses_clears_and_opens_at_clearance() {
     let m0 = &path.moves[0];
     assert!(m0.kind == MoveKind::Rapid && m0.from == m0.to, "{m0:?}");
     let a0 = m0.axis.expect("the opening record states a pose");
-    let c0 = p3(m0.to.x + a0[0] * 3.0, m0.to.y + a0[1] * 3.0, m0.to.z + a0[2] * 3.0);
+    let c0 = p3(
+        m0.to.x + a0[0] * 3.0,
+        m0.to.y + a0[1] * 3.0,
+        m0.to.z + a0[2] * 3.0,
+    );
     let d = c0 - axis().origin;
     let s = d.dot(axis().dir);
     let w = d - p3(0.0, 0.0, s);
@@ -463,7 +514,11 @@ fn a_small_band_poses_clears_and_opens_at_clearance() {
     // The pin: every cut station's ball keeps its radius off the part.
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let a = m.axis.expect("a cut station poses");
-        let c = p3(m.to.x + a[0] * 3.0, m.to.y + a[1] * 3.0, m.to.z + a[2] * 3.0);
+        let c = p3(
+            m.to.x + a[0] * 3.0,
+            m.to.y + a[1] * 3.0,
+            m.to.z + a[2] * 3.0,
+        );
         for f in &facets {
             let d = c - closest_pt_tri(c, &[f.a, f.b, f.c]);
             assert!(
@@ -490,24 +545,64 @@ fn the_spiral_link_never_leaves_the_cut_inside_a_band() {
     let t = ball(6.0);
     let mut q = params(&t);
     q.link_style = RotaryLinkStyle::Spiral;
-    let path = rotary_flow(&[front(), inner()], &facets, &axis(), &q, &AxisControl::default())
-        .unwrap();
+    let path = rotary_flow(
+        &[front(), inner()],
+        &facets,
+        &axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     assert!(path.is_chained() && path.all_finite());
-    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
-    assert_eq!(plunges, 1, "the spiral band hopped between passes: {:?}", path.notes);
-    assert_eq!(rapids, 1, "the spiral band indexed between passes: {:?}", path.notes);
+    let plunges = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    let rapids = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .count();
+    assert_eq!(
+        plunges, 1,
+        "the spiral band hopped between passes: {:?}",
+        path.notes
+    );
+    assert_eq!(
+        rapids, 1,
+        "the spiral band indexed between passes: {:?}",
+        path.notes
+    );
     // The control: the same band with Lift hops at every pass.
-    let lifted = rotary_flow(&[front(), inner()], &facets, &axis(), &params(&t), &AxisControl::default())
-        .unwrap();
-    let lifted_plunges = lifted.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    assert!(lifted_plunges > 1, "the Lift control did not hop: {:?}", lifted.notes);
+    let lifted = rotary_flow(
+        &[front(), inner()],
+        &facets,
+        &axis(),
+        &params(&t),
+        &AxisControl::default(),
+    )
+    .unwrap();
+    let lifted_plunges = lifted
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    assert!(
+        lifted_plunges > 1,
+        "the Lift control did not hop: {:?}",
+        lifted.notes
+    );
     // Every cut station still keeps its radius off the part, and the
     // swept-ball guard proved the whole program (the kernel's own
     // prove_path ran before this read).
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let a = m.axis.expect("a cut station poses");
-        let c = p3(m.to.x + a[0] * 3.0, m.to.y + a[1] * 3.0, m.to.z + a[2] * 3.0);
+        let c = p3(
+            m.to.x + a[0] * 3.0,
+            m.to.y + a[1] * 3.0,
+            m.to.z + a[2] * 3.0,
+        );
         for f in &facets {
             let d = c - closest_pt_tri(c, &[f.a, f.b, f.c]);
             assert!(
@@ -529,15 +624,25 @@ fn the_spiral_seam_connects_pass_end_to_next_pass_start() {
     let t = ball(6.0);
     let mut q = params(&t);
     q.link_style = RotaryLinkStyle::Spiral;
-    let path = rotary_flow(&[front(), inner()], &facets, &axis(), &q, &AxisControl::default())
-        .unwrap();
+    let path = rotary_flow(
+        &[front(), inner()],
+        &facets,
+        &axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     // The last move is the exit's feed out to clearance (#6323), no cut.
     let centers: Vec<Point3> = path.moves[..path.moves.len() - 1]
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid)
         .filter_map(|m| {
             let a = m.axis?;
-            Some(p3(m.to.x + a[0] * 3.0, m.to.y + a[1] * 3.0, m.to.z + a[2] * 3.0))
+            Some(p3(
+                m.to.x + a[0] * 3.0,
+                m.to.y + a[1] * 3.0,
+                m.to.z + a[2] * 3.0,
+            ))
         })
         .collect();
     // The box band divides its 5 mm width at a 2 mm stepover: 4
@@ -551,7 +656,11 @@ fn the_spiral_seam_connects_pass_end_to_next_pass_start() {
             "a seam teleported the cut: {w:?}"
         );
     }
-    assert!(centers.len() >= 8, "the band stated {} stations", centers.len());
+    assert!(
+        centers.len() >= 8,
+        "the band stated {} stations",
+        centers.len()
+    );
 }
 
 #[test]
@@ -561,9 +670,9 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // within five radii, while the seam's endpoints stand clear) is
     // refused by name at the station's own spot - the caller then
     // takes the hop and the notes say so.
+    use super::super::radial_drop::RadialDrop;
     use super::super::rotary_flow_ramp::flow_ramp;
     use super::super::rotary_flow_unwrap::basis;
-    use super::super::radial_drop::RadialDrop;
     let ax = Axis {
         origin: Point3::ZERO,
         dir: p3(0.0, 0.0, 1.0),
@@ -593,9 +702,11 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     let facets = slab(0.3);
     let boxes = boxes_of(&facets);
     let drop = RadialDrop::new(&facets, &ax, 0.1).expect("a valid kernel");
-    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop)
-        .err()
-        .expect("the blocked seam is refused by name");
+    let e = flow_ramp(
+        &ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop,
+    )
+    .err()
+    .expect("the blocked seam is refused by name");
     let msg = format!("{e}");
     assert!(msg.contains("spiral seam"), "{msg}");
     assert!(e.location().is_some(), "the refusal names its spot: {msg}");
@@ -603,8 +714,15 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     let open = slab(2.0);
     let boxes = boxes_of(&open);
     let drop = RadialDrop::new(&open, &ax, 0.1).expect("a valid kernel");
-    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop).unwrap();
-    assert!(got.centers.len() >= 2, "the clear seam held {} stations", got.centers.len());
+    let got = flow_ramp(
+        &ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop,
+    )
+    .unwrap();
+    assert!(
+        got.centers.len() >= 2,
+        "the clear seam held {} stations",
+        got.centers.len()
+    );
 }
 
 // #5273: the miter-cut cylinder. The angled end plane is the only face
@@ -658,11 +776,18 @@ fn a_miter_cut_cylinder_generates_its_band() {
     let mut p = params(&t);
     p.stepover = Some(1.0);
     let facets = mitered_tube(10.0, 40.0, 16);
-    let ax = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
+    let ax = Axis {
+        origin: p3(0.0, 0.0, 0.0),
+        dir: p3(1.0, 0.0, 0.0),
+    };
     let chain = wall_helix(10.0, 2.0, 20.0, 16);
     let path = rotary_flow(&[chain], &facets, &ax, &p, &AxisControl::default())
         .expect("the miter-cut cylinder is a legal rotary part");
-    assert!(path.moves.len() > 4, "the band emitted {} moves", path.moves.len());
+    assert!(
+        path.moves.len() > 4,
+        "the band emitted {} moves",
+        path.moves.len()
+    );
 }
 
 #[test]
@@ -672,10 +797,16 @@ fn the_guard_still_refuses_a_move_that_sweeps_the_angled_end() {
     let facets = mitered_tube(10.0, 40.0, 16);
     let boxes = boxes_of(&facets);
     let path = Toolpath {
-        moves: vec![Move::new(MoveKind::Feed, p3(44.0, 8.0, 1.0), p3(30.0, 8.0, 1.0), Some(500.0))],
+        moves: vec![Move::new(
+            MoveKind::Feed,
+            p3(44.0, 8.0, 1.0),
+            p3(30.0, 8.0, 1.0),
+            Some(500.0),
+        )],
         ..Default::default()
     };
-    let e = prove_path("Rotary Flow", &path, &facets, &boxes, 6.0, 0.01).expect_err("the sweep crosses the angled face");
+    let e = prove_path("Rotary Flow", &path, &facets, &boxes, 6.0, 0.01)
+        .expect_err("the sweep crosses the angled face");
     let msg = format!("{e}");
     assert!(msg.contains("sweeps the ball"), "{msg}");
     assert!(e.location().is_some(), "the refusal names its spot: {msg}");
@@ -697,9 +828,18 @@ fn an_axis_normal_band_with_no_cut_sense_is_refused_by_name() {
     for climb in [true, false] {
         let mut q = params(&t);
         q.climb = climb;
-        let e = rotary_flow(&[top_edge.clone(), top_inner.clone()], &boxy(), &axis(), &q, &AxisControl::default())
-            .unwrap_err();
-        assert!(format!("{e}").contains("pass 1 of band 1 states no cut sense"), "{e}");
+        let e = rotary_flow(
+            &[top_edge.clone(), top_inner.clone()],
+            &boxy(),
+            &axis(),
+            &q,
+            &AxisControl::default(),
+        )
+        .unwrap_err();
+        assert!(
+            format!("{e}").contains("pass 1 of band 1 states no cut sense"),
+            "{e}"
+        );
         assert!(e.location().is_some(), "the refusal names no station");
     }
 }

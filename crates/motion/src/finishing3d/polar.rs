@@ -5,12 +5,15 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::params::{Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
-use super::support::{build_sups, plunge_support, plunge_support_grad};
-use super::march::{emit_runs, march_curve, march_curve_blind};
 use super::grid::SupSet;
+use super::march::{emit_runs, march_curve, march_curve_blind};
+use super::params::{
+    Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover,
+    validate,
+};
 use super::raster::rings_and_tail;
 use super::raster_guard::placement_guard;
+use super::support::{build_sups, plunge_support, plunge_support_grad};
 /// Radial finishing (M2.2d): `N = ceil(PI·R/s)` CHORDS through the
 /// shallow terrain's footprint center, each rotated `PI/N` from the
 /// last - so arc spacing at the rim meets the cos-law stepover, and
@@ -33,7 +36,9 @@ pub fn radial(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
         let step = p.stepover.unwrap_or(scallop_stepover(r, p.tolerance) * mz);
         let rad = radius + step;
         const MAX_CHORDS: f64 = 8192.0;
-        let n = (std::f64::consts::FRAC_PI_2 * 2.0 * rad / step).ceil().max(1.0);
+        let n = (std::f64::consts::FRAC_PI_2 * 2.0 * rad / step)
+            .ceil()
+            .max(1.0);
         placement_guard(step, n, "radial", MAX_CHORDS)?;
         let delta0 = scallop_stepdown(r, p.tolerance).max(1e-6);
         let trimmed = std::cell::Cell::new(0usize);
@@ -251,15 +256,20 @@ pub fn morphed_spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpat
             rr = (rr - loc * dth / std::f64::consts::TAU).max(0.0);
             tab.push((th, rr));
         }
-        placement_guard(step, th / std::f64::consts::TAU, "morphed spiral", MAX_TURNS)?;
+        placement_guard(
+            step,
+            th / std::f64::consts::TAU,
+            "morphed spiral",
+            MAX_TURNS,
+        )?;
         let th_end = th;
         let r_of = |t: f64| -> f64 {
             // Piecewise linear in theta between the anchors; the
             // table is dense (sixteen per turn) and the march
             // bisects its chords anyway.
-            let i = match tab.binary_search_by(|&(a, _)| {
-                a.partial_cmp(&t).unwrap_or(std::cmp::Ordering::Less)
-            }) {
+            let i = match tab
+                .binary_search_by(|&(a, _)| a.partial_cmp(&t).unwrap_or(std::cmp::Ordering::Less))
+            {
                 Ok(i) => i,
                 Err(0) => 0,
                 Err(i) => i - 1,
@@ -355,8 +365,12 @@ impl HoleCount {
 /// when every facet is steep: the rings alone carry the model,
 /// exactly as the raster answers to that case.
 pub(super) fn shallow_footprint(sups: &SupSet) -> Option<(Point2, f64, f64)> {
-    let (mut x0, mut x1, mut y0, mut y1) =
-        (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut x1, mut y0, mut y1) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
     let mut mz = 1.0f64;
     for s in sups.iter().filter(|s| s.shallow) {
         x0 = x0.min(s.xmin);

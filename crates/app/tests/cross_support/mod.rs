@@ -12,11 +12,13 @@ pub use std::path::PathBuf;
 
 pub use flecs_ecs::prelude::World;
 
+pub use camcraft_app::cl::MoveKind;
 pub use camcraft_app::commands::{
     AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
     LoadMachine, SetStock,
 };
 pub use camcraft_app::drilling::CrossHole;
+pub use camcraft_app::drilling::CycleChoice;
 pub use camcraft_app::geo2d::Point2;
 pub use camcraft_app::geometry::{Mesh, Point3, Triangle};
 pub use camcraft_app::machine::Machine;
@@ -25,10 +27,8 @@ pub use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 pub use camcraft_app::project;
 pub use camcraft_app::schema::{Location, Operation};
 pub use camcraft_app::stock::StockShape;
-pub use camcraft_app::tools::{catalog, Tool};
+pub use camcraft_app::tools::{Tool, catalog};
 pub use camcraft_app::world::new_world;
-pub use camcraft_app::cl::MoveKind;
-pub use camcraft_app::drilling::CycleChoice;
 
 pub const TAU: f64 = std::f64::consts::TAU;
 
@@ -94,7 +94,14 @@ pub fn circle_cw(cu: f64, cv: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
     c
 }
 
-pub fn wall_ring(along: usize, u: usize, v: usize, poly: &[(f64, f64)], s0: f64, s1: f64) -> Vec<Triangle> {
+pub fn wall_ring(
+    along: usize,
+    u: usize,
+    v: usize,
+    poly: &[(f64, f64)],
+    s0: f64,
+    s1: f64,
+) -> Vec<Triangle> {
     let (s0, s1) = if matches!((u, v, along), (0, 1, 2) | (1, 2, 0) | (2, 0, 1)) {
         (s0, s1)
     } else {
@@ -114,7 +121,16 @@ pub fn wall_ring(along: usize, u: usize, v: usize, poly: &[(f64, f64)], s0: f64,
 }
 
 #[allow(clippy::too_many_arguments)] // the frame-permutation builders: one slot per axis, every call site fills all eight
-pub fn disc(along: usize, u: usize, v: usize, cu: f64, cv: f64, r: f64, n: usize, s: f64) -> Vec<Triangle> {
+pub fn disc(
+    along: usize,
+    u: usize,
+    v: usize,
+    cu: f64,
+    cv: f64,
+    r: f64,
+    n: usize,
+    s: f64,
+) -> Vec<Triangle> {
     let p = circle(cu, cv, r, n);
     let ctr = sp(along, u, v, s, cu, cv);
     (0..n)
@@ -175,27 +191,78 @@ pub fn radial_bar() -> Vec<Triangle> {
     let p = Point3::new;
     let mut t = Vec::new();
     // The four prismatic faces, band by band on the x-caps.
-    t.extend(quad(p(-15.0, 5.0, -15.0), p(-15.0, 5.0, 15.0), p(15.0, 5.0, 15.0), p(15.0, 5.0, -15.0)));
-    t.extend(quad(p(-15.0, -5.0, -15.0), p(15.0, -5.0, -15.0), p(15.0, -5.0, 15.0), p(-15.0, -5.0, 15.0)));
-    t.extend(quad(p(-15.0, -5.0, 15.0), p(15.0, -5.0, 15.0), p(15.0, 5.0, 15.0), p(-15.0, 5.0, 15.0)));
-    t.extend(quad(p(-15.0, -5.0, -15.0), p(-15.0, 5.0, -15.0), p(15.0, 5.0, -15.0), p(15.0, -5.0, -15.0)));
+    t.extend(quad(
+        p(-15.0, 5.0, -15.0),
+        p(-15.0, 5.0, 15.0),
+        p(15.0, 5.0, 15.0),
+        p(15.0, 5.0, -15.0),
+    ));
+    t.extend(quad(
+        p(-15.0, -5.0, -15.0),
+        p(15.0, -5.0, -15.0),
+        p(15.0, -5.0, 15.0),
+        p(-15.0, -5.0, 15.0),
+    ));
+    t.extend(quad(
+        p(-15.0, -5.0, 15.0),
+        p(15.0, -5.0, 15.0),
+        p(15.0, 5.0, 15.0),
+        p(-15.0, 5.0, 15.0),
+    ));
+    t.extend(quad(
+        p(-15.0, -5.0, -15.0),
+        p(-15.0, 5.0, -15.0),
+        p(15.0, 5.0, -15.0),
+        p(15.0, -5.0, -15.0),
+    ));
     // -X face: punched once in the through hole's band, solid
     // across everything else (the blind hole never reaches it).
-    t.extend(quad(p(-15.0, -5.0, -5.0), p(-15.0, -5.0, 15.0), p(-15.0, 5.0, 15.0), p(-15.0, 5.0, -5.0)));
+    t.extend(quad(
+        p(-15.0, -5.0, -5.0),
+        p(-15.0, -5.0, 15.0),
+        p(-15.0, 5.0, 15.0),
+        p(-15.0, 5.0, -5.0),
+    ));
     t.extend(annulus(0, 1, 2, 0.0, -10.0, 5.0, 5.0, 2.0, 24, -15.0));
     // +X face: punched where each hole meets it, solid between.
     t.extend(annulus(0, 1, 2, 0.0, 10.0, 5.0, 5.0, 2.0, 24, 15.0));
     t.extend(annulus(0, 1, 2, 0.0, -10.0, 5.0, 5.0, 2.0, 24, 15.0));
-    t.extend(quad(p(15.0, -5.0, -5.0), p(15.0, 5.0, -5.0), p(15.0, 5.0, 5.0), p(15.0, -5.0, 5.0)));
+    t.extend(quad(
+        p(15.0, -5.0, -5.0),
+        p(15.0, 5.0, -5.0),
+        p(15.0, 5.0, 5.0),
+        p(15.0, -5.0, 5.0),
+    ));
     // The bores: blind wall + floor, through wall.
-    t.extend(wall_ring(0, 1, 2, &circle_cw(0.0, 10.0, 2.0, 24), 5.0, 15.0));
+    t.extend(wall_ring(
+        0,
+        1,
+        2,
+        &circle_cw(0.0, 10.0, 2.0, 24),
+        5.0,
+        15.0,
+    ));
     t.extend(disc(0, 1, 2, 0.0, 10.0, 2.0, 24, 5.0));
-    t.extend(wall_ring(0, 1, 2, &circle_cw(0.0, -10.0, 2.0, 24), -15.0, 15.0));
+    t.extend(wall_ring(
+        0,
+        1,
+        2,
+        &circle_cw(0.0, -10.0, 2.0, 24),
+        -15.0,
+        15.0,
+    ));
     t
 }
 
 pub fn cross(origin: Point3, dir: Point3, radius: f64, floor_d: f64, through: bool) -> CrossHole {
-    CrossHole { origin, dir, radius, entry_d: 0.0, floor_d, through }
+    CrossHole {
+        origin,
+        dir,
+        radius,
+        entry_d: 0.0,
+        floor_d,
+        through,
+    }
 }
 
 pub fn nx() -> Point3 {
@@ -229,20 +296,40 @@ pub fn cross_params(cross: Vec<CrossHole>, bottom_z: Option<Height>) -> OpParams
         plunge_feed: 80.0,
         holes: vec![],
         cross,
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
 pub fn cross_world(word: &str) -> (World, History) {
-    cross_world_on(word, StockShape::Box { dx: 44.0, dy: 44.0, dz: 44.0 }, Location::default())
+    cross_world_on(
+        word,
+        StockShape::Box {
+            dx: 44.0,
+            dy: 44.0,
+            dz: 44.0,
+        },
+        Location::default(),
+    )
 }
 
 /// The bar's own envelope as raw stock: X [-15, 15], Y [-5, 5],
 /// Z [-15, 15] - a turned blank finished on its faces, so the
 /// kernel's part-measured standoffs are the stock's too (#79).
 pub fn bar_stock_world(word: &str) -> (World, History) {
-    let at = Location { pos: Point3::new(0.0, 0.0, -15.0), ..Location::default() };
-    cross_world_on(word, StockShape::Box { dx: 30.0, dy: 10.0, dz: 30.0 }, at)
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -15.0),
+        ..Location::default()
+    };
+    cross_world_on(
+        word,
+        StockShape::Box {
+            dx: 30.0,
+            dy: 10.0,
+            dz: 30.0,
+        },
+        at,
+    )
 }
 
 pub fn cross_world_on(word: &str, stock: StockShape, at: Location) -> (World, History) {
@@ -257,8 +344,14 @@ pub fn cross_world_on(word: &str, stock: StockShape, at: Location) -> (World, Hi
     // past the catalog jobber's 12 mm flute, a real shank collision.
     let mut drill = catalog_tool("DR-0400");
     drill.flute_len = 50.0;
-    history.execute(&world, AddTool::new(&world, "DR-0400", drill).expect("long-series drill"));
-    history.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(radial_bar())));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0400", drill).expect("long-series drill"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(radial_bar())),
+    );
     (world, history)
 }
 
@@ -268,7 +361,10 @@ pub fn create(world: &World, history: &mut History, name: &str, params: OpParams
         CreateOperation::new(world, name, "DR-0400", SrcRef::Entity("bar".into()), params)
             .expect("create"),
     );
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 /// Max hypot over the bar's vertices - the silhouette radius the

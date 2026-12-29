@@ -49,7 +49,8 @@ pub(in crate::egui_app) fn set_open_fixed(ui: &Ui, base: egui::Id, title: Option
 /// Whether the open family menu was opened by its "More" button: it then
 /// hangs under that button, not under the caption (view state).
 pub(super) fn opened_at_more(ui: &Ui, base: egui::Id) -> bool {
-    ui.data(|d| d.get_temp::<bool>(base.with("menu-at-more"))).unwrap_or(false)
+    ui.data(|d| d.get_temp::<bool>(base.with("menu-at-more")))
+        .unwrap_or(false)
 }
 
 /// The egui memory key of the open group menu's rows (tests read it).
@@ -58,7 +59,10 @@ pub(in crate::egui_app) const DROP_KEY: &str = "camcraft.ribbon.drop";
 
 /// The menu that is open now, if one is.
 pub(super) fn open_menu(ui: &Ui, state: &State, base: egui::Id) -> Option<MenuKey> {
-    state.ribbon_more.map(MenuKey::Section).or_else(|| open_fixed(ui, base).map(MenuKey::Fixed))
+    state
+        .ribbon_more
+        .map(MenuKey::Section)
+        .or_else(|| open_fixed(ui, base).map(MenuKey::Fixed))
 }
 
 /// The open group menu (#5889: every group's label opens all its
@@ -88,7 +92,10 @@ pub(super) fn group_menus(
     let Some(key) = open_menu(ui, state, base) else {
         return;
     };
-    let Some(drop) = drawn.group_of(key).and_then(|g| drop_of(g, panel, pal, opened_at_more(ui, base))) else {
+    let Some(drop) = drawn
+        .group_of(key)
+        .and_then(|g| drop_of(g, panel, pal, opened_at_more(ui, base)))
+    else {
         return;
     };
     #[cfg(test)]
@@ -119,7 +126,10 @@ pub(super) fn generate_menu(ui: &Ui, state: &mut State, half: &egui::Response) {
         return;
     }
     let mut rows = Rows::default();
-    let items: Vec<_> = super::row_plan::GENERATE_MENU.iter().map(|c| cmd_item(&mut rows, state, *c, None)).collect();
+    let items: Vec<_> = super::row_plan::GENERATE_MENU
+        .iter()
+        .map(|c| cmd_item(&mut rows, state, *c, None))
+        .collect();
     let out = solidcraft_ui_kit::Menu::button_items_output(half, &items);
     rows.run(ui, state, &out);
 }
@@ -142,7 +152,14 @@ pub(super) fn toggle_menu(ui: &Ui, state: &mut State, base: egui::Id, key: MenuK
 }
 
 /// Run what the row reports: a command, a pin, a group menu.
-pub(super) fn act(ui: &Ui, state: &mut State, base: egui::Id, plan: &[Group], drawn: &RowDrawn, actions: Vec<kit::Action>) {
+pub(super) fn act(
+    ui: &Ui,
+    state: &mut State,
+    base: egui::Id,
+    plan: &[Group],
+    drawn: &RowDrawn,
+    actions: Vec<kit::Action>,
+) {
     for a in actions {
         match a {
             kit::Action::Run { id, .. } => match cmd_of(plan, &id) {
@@ -161,10 +178,14 @@ pub(super) fn act(ui: &Ui, state: &mut State, base: egui::Id, plan: &[Group], dr
                     toggle_pin(state, i);
                 }
             }
-            kit::Action::Section { group } | kit::Action::Open { group } => match drawn.groups.get(group).map(|g| g.key) {
-                Some(key) => toggle_menu(ui, state, base, key, false),
-                None => diag_warn!("ribbon: the kit named group {group}, which the plan does not hold"),
-            },
+            kit::Action::Section { group } | kit::Action::Open { group } => {
+                match drawn.groups.get(group).map(|g| g.key) {
+                    Some(key) => toggle_menu(ui, state, base, key, false),
+                    None => diag_warn!(
+                        "ribbon: the kit named group {group}, which the plan does not hold"
+                    ),
+                }
+            }
             // Pins stay a document command with the right-click (#5889 Q8).
             kit::Action::Drop { .. } => {}
         }

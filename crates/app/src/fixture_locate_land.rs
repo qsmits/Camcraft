@@ -36,7 +36,11 @@ fn dot(a: V, b: V) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 fn norm(a: V) -> f64 {
     dot(a, a).sqrt()
@@ -49,20 +53,35 @@ fn area2(t: &Triangle) -> V {
 /// A stock locate lands only where the followed stock meets every mate.
 /// `stocks` are the moved stock bodies (setup frame) of the part write;
 /// the rigid carry of the stock by the plan is where the mates put it.
-pub fn stock_lands(world: &World, spec: &LocateSpec, plan: &Plan, stocks: &[(String, Vec<Triangle>)]) -> Result<(), String> {
+pub fn stock_lands(
+    world: &World,
+    spec: &LocateSpec,
+    plan: &Plan,
+    stocks: &[(String, Vec<Triangle>)],
+) -> Result<(), String> {
     let name = crate::setup::stock_entity_name(world, plan.setup.as_deref());
     let carried = stock_carried(world, plan);
-    let want = carried.iter().find(|(n, _)| *n == name).map(|(_, t)| t.as_slice());
-    let got = stocks.iter().find(|(n, _)| *n == name).map(|(_, t)| t.as_slice());
-    let not_following =
-        || format!("the stock '{name}' does not follow the part - set the stock round the part, or locate the part");
+    let want = carried
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t.as_slice());
+    let got = stocks
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t.as_slice());
+    let not_following = || {
+        format!(
+            "the stock '{name}' does not follow the part - set the stock round the part, or locate the part"
+        )
+    };
     let (Some(want), Some(got)) = (want, got) else {
         return Err(not_following());
     };
     let (Some(wb), Some(gb)) = (box_of(want), box_of(got)) else {
         return Err(not_following());
     };
-    let off = (0..3).any(|k| (wb.0[k] - gb.0[k]).abs() > LEN_TOL_MM || (wb.1[k] - gb.1[k]).abs() > LEN_TOL_MM);
+    let off = (0..3)
+        .any(|k| (wb.0[k] - gb.0[k]).abs() > LEN_TOL_MM || (wb.1[k] - gb.1[k]).abs() > LEN_TOL_MM);
     if off {
         return Err(format!(
             "the stock '{name}' stays square round the part and would not land on the mates - locate it without a turn, or locate the part"
@@ -70,7 +89,11 @@ pub fn stock_lands(world: &World, spec: &LocateSpec, plan: &Plan, stocks: &[(Str
     }
     // A rigid carry (a stock that does not re-fit) lands by construction.
     let same = want.len() == got.len()
-        && want.iter().zip(got).all(|(a, b)| [(a.a, b.a), (a.b, b.b), (a.c, b.c)].into_iter().all(|(p, q)| norm(sub(v(p), v(q))) <= LEN_TOL_MM));
+        && want.iter().zip(got).all(|(a, b)| {
+            [(a.a, b.a), (a.b, b.b), (a.c, b.c)]
+                .into_iter()
+                .all(|(p, q)| norm(sub(v(p), v(q))) <= LEN_TOL_MM)
+        });
     if same {
         return Ok(());
     }
@@ -88,8 +111,16 @@ pub fn stock_lands(world: &World, spec: &LocateSpec, plan: &Plan, stocks: &[(Str
         };
         match &m.part.feature {
             FeatureSel::Face(fid) => {
-                let f = features.faces.iter().find(|f| f.id == *fid).ok_or_else(|| gone(world, &m.part))?;
-                let face: Vec<Triangle> = f.facets.iter().filter_map(|&i| want.get(i as usize).copied()).collect();
+                let f = features
+                    .faces
+                    .iter()
+                    .find(|f| f.id == *fid)
+                    .ok_or_else(|| gone(world, &m.part))?;
+                let face: Vec<Triangle> = f
+                    .facets
+                    .iter()
+                    .filter_map(|&i| want.get(i as usize).copied())
+                    .collect();
                 if face.len() != f.facets.len() {
                     return Err(gone(world, &m.part));
                 }
@@ -103,7 +134,10 @@ pub fn stock_lands(world: &World, spec: &LocateSpec, plan: &Plan, stocks: &[(Str
                     .map(|q| transform_point(Point3::new(q[0], q[1], q[2]), pose.pos, pose.rot))
                     .map(|q| v(transform_point(q, plan.delta.pos, plan.delta.rot)))
                     .ok_or_else(|| gone(world, &m.part))?;
-                let corner = got.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| norm(sub(v(q), p)) <= LEN_TOL_MM);
+                let corner = got
+                    .iter()
+                    .flat_map(|t| [t.a, t.b, t.c])
+                    .any(|q| norm(sub(v(q), p)) <= LEN_TOL_MM);
                 if !corner {
                     return Err(missed("would not touch"));
                 }
@@ -130,9 +164,17 @@ fn gone(world: &World, g: &GeoSel) -> String {
 /// centres. Both bodies come from one mesher, so a facet's winding says
 /// which way it faces.
 fn face_lands(face: &[Triangle], got: &[Triangle]) -> bool {
-    let sum = face.iter().map(area2).fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-    let (len, area) = (norm(sum), face.iter().map(|t| 0.5 * norm(area2(t))).sum::<f64>());
-    let Some(first) = face.first() else { return false };
+    let sum = face
+        .iter()
+        .map(area2)
+        .fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+    let (len, area) = (
+        norm(sum),
+        face.iter().map(|t| 0.5 * norm(area2(t))).sum::<f64>(),
+    );
+    let Some(first) = face.first() else {
+        return false;
+    };
     if !(len.is_finite() && len > 0.0 && area > 0.0) {
         return false;
     }
@@ -141,7 +183,11 @@ fn face_lands(face: &[Triangle], got: &[Triangle]) -> bool {
     let d = |p: Point3| dot(sub(v(p), at), n);
     let on: Vec<&Triangle> = got
         .iter()
-        .filter(|t| [t.a, t.b, t.c].into_iter().all(|p| d(p).abs() <= LEN_TOL_MM))
+        .filter(|t| {
+            [t.a, t.b, t.c]
+                .into_iter()
+                .all(|p| d(p).abs() <= LEN_TOL_MM)
+        })
         .filter(|t| {
             let a = area2(t);
             let l = norm(a);
@@ -153,7 +199,11 @@ fn face_lands(face: &[Triangle], got: &[Triangle]) -> bool {
         return false;
     }
     face.iter().all(|t| {
-        let c = [(t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0];
+        let c = [
+            (t.a.x + t.b.x + t.c.x) / 3.0,
+            (t.a.y + t.b.y + t.c.y) / 3.0,
+            (t.a.z + t.b.z + t.c.z) / 3.0,
+        ];
         on.iter().any(|g| inside(g, c))
     })
 }
@@ -167,7 +217,9 @@ fn inside(t: &Triangle, p: V) -> bool {
         return false;
     }
     let tol = LEN_TOL_MM * nn.sqrt();
-    [(a, b), (b, c), (c, a)].into_iter().all(|(s, e)| dot(cross(sub(e, s), sub(p, s)), n) >= -tol * norm(sub(e, s)))
+    [(a, b), (b, c), (c, a)]
+        .into_iter()
+        .all(|(s, e)| dot(cross(sub(e, s), sub(p, s)), n) >= -tol * norm(sub(e, s)))
 }
 
 /// The (min, max) box of a body; `None` when empty or not finite.

@@ -16,7 +16,11 @@ use crate::machining2d::GenError;
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - a.x - dx * t).hypot(p.y - a.y - dy * t)
 }
 
@@ -48,7 +52,10 @@ fn dp(pts: &[Point2], tol: f64) -> Vec<Point2> {
             stack.push((at, j));
         }
     }
-    pts.iter().zip(keep).filter_map(|(p, k)| k.then_some(*p)).collect()
+    pts.iter()
+        .zip(keep)
+        .filter_map(|(p, k)| k.then_some(*p))
+        .collect()
 }
 
 /// Simplify one closed ring: split at its first vertex and the vertex
@@ -98,10 +105,17 @@ pub(super) fn smooth_walk(pts: &mut [Point2], center: &Region, max_deg: f64, pas
             if (ux * wx + uy * wy) / (lu * lw) >= cos_max {
                 continue;
             }
-            let m = Point2::new(0.5 * v.x + 0.25 * (p.x + q.x), 0.5 * v.y + 0.25 * (p.y + q.y));
+            let m = Point2::new(
+                0.5 * v.x + 0.25 * (p.x + q.x),
+                0.5 * v.y + 0.25 * (p.y + q.y),
+            );
             // A kink turning toward the wall smooths onto the wall: the
             // midpoint is pulled back to the boundary, never past it.
-            let m = if center.contains(m) { m } else { super::loops::nearest_on_boundary(center, m) };
+            let m = if center.contains(m) {
+                m
+            } else {
+                super::loops::nearest_on_boundary(center, m)
+            };
             if (m.x - v.x).hypot(m.y - v.y) > 1e-9 {
                 pts[i] = m;
                 moved = true;

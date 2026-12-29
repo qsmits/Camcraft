@@ -18,11 +18,17 @@ pub(crate) fn classify(
 ) -> ([EndKind; 2], Vec<u32>) {
     let mut end_faces = std::collections::BTreeSet::new();
     for &f in g.lo.iter().chain(g.hi.iter()).chain(g.flanks.iter()) {
-        end_faces.extend(neighbours(input, mesh, f).into_iter().filter(|&n| !g.holds(n)));
+        end_faces.extend(
+            neighbours(input, mesh, f)
+                .into_iter()
+                .filter(|&n| !g.holds(n)),
+        );
     }
     let mut ends: [Option<EndKind>; 2] = [None, None];
     for &e in &end_faces {
-        let s: Vec<f64> = face_points(input, mesh, e).map(|p| radial(p, g.origin, g.dir).1).collect();
+        let s: Vec<f64> = face_points(input, mesh, e)
+            .map(|p| radial(p, g.origin, g.dir).1)
+            .collect();
         if s.is_empty() {
             continue;
         }
@@ -32,13 +38,18 @@ pub(crate) fn classify(
         ends[side] = Some(ends[side].map_or(kind, |k| k.max(kind)));
     }
     (
-        [ends[0].unwrap_or(EndKind::Missing), ends[1].unwrap_or(EndKind::Missing)],
+        [
+            ends[0].unwrap_or(EndKind::Missing),
+            ends[1].unwrap_or(EndKind::Missing),
+        ],
         end_faces.into_iter().collect(),
     )
 }
 
 fn kind_of(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group, e: u32, crest_r: f64) -> EndKind {
-    let Some(face) = input.faces.get(e as usize) else { return EndKind::General };
+    let Some(face) = input.faces.get(e as usize) else {
+        return EndKind::General;
+    };
     let below = crest_r - END_BELOW_CREST_MM;
     match face {
         FaceKind::Plane { origin, normal } => {
@@ -48,7 +59,10 @@ fn kind_of(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group, e: u32, crest_r
                 return EndKind::General;
             }
             // Where the axis pierces the plane.
-            let q = add(g.origin, scale(g.dir, dot(sub(*origin, g.origin), n) / along));
+            let q = add(
+                g.origin,
+                scale(g.dir, dot(sub(*origin, g.origin), n) / along),
+            );
             if covers(input, mesh, e, q) {
                 return EndKind::Floor;
             }
@@ -59,12 +73,22 @@ fn kind_of(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group, e: u32, crest_r
                         && radius_at(k, g.origin, g.dir, 0.0).is_some_and(|r| r < below)
                 })
             });
-            if narrower { EndKind::StepToBore } else { EndKind::Open }
+            if narrower {
+                EndKind::StepToBore
+            } else {
+                EndKind::Open
+            }
         }
         FaceKind::Cylinder { .. } if coaxial(face, g.origin, g.dir) => EndKind::Bore,
         FaceKind::Cone { .. } if coaxial(face, g.origin, g.dir) => {
-            let inner = face_points(input, mesh, e).map(|p| radial(p, g.origin, g.dir).0).fold(f64::INFINITY, f64::min);
-            if inner < below { EndKind::DrillPoint } else { EndKind::Chamfer }
+            let inner = face_points(input, mesh, e)
+                .map(|p| radial(p, g.origin, g.dir).0)
+                .fold(f64::INFINITY, f64::min);
+            if inner < below {
+                EndKind::DrillPoint
+            } else {
+                EndKind::Chamfer
+            }
         }
         _ => EndKind::General,
     }
@@ -72,11 +96,18 @@ fn kind_of(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group, e: u32, crest_r
 
 /// Whether a triangle of face `e` holds the point `q` of its plane.
 fn covers(input: &ThreadInput<'_>, mesh: &MeshIndex, e: u32, q: P3) -> bool {
-    let Some(tris) = mesh.face_tris.get(e as usize) else { return false };
-    tris.iter().filter_map(|&t| input.triangles.get(t as usize)).any(|tri| {
-        let p: Vec<P3> = tri.iter().filter_map(|&v| input.positions.get(v as usize).copied()).collect();
-        p.len() == 3 && inside(p[0], p[1], p[2], q)
-    })
+    let Some(tris) = mesh.face_tris.get(e as usize) else {
+        return false;
+    };
+    tris.iter()
+        .filter_map(|&t| input.triangles.get(t as usize))
+        .any(|tri| {
+            let p: Vec<P3> = tri
+                .iter()
+                .filter_map(|&v| input.positions.get(v as usize).copied())
+                .collect();
+            p.len() == 3 && inside(p[0], p[1], p[2], q)
+        })
 }
 
 /// Barycentric test of `q` against the triangle `abc` (q in its plane).
@@ -103,6 +134,9 @@ mod tests {
         assert!(inside(a, b, c, [0.2, 0.2, 0.0]));
         assert!(!inside(a, b, c, [0.8, 0.8, 0.0]));
         assert!(!inside(a, b, c, [-0.1, 0.2, 0.0]));
-        assert!(!inside(a, a, a, [0.0, 0.0, 0.0]), "a degenerate triangle holds nothing");
+        assert!(
+            !inside(a, a, a, [0.0, 0.0, 0.0]),
+            "a degenerate triangle holds nothing"
+        );
     }
 }

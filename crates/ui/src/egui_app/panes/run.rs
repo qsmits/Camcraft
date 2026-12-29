@@ -33,12 +33,18 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::Setups => {
             // A document that names no setup has a page too (`""`).
             let active = camcraft_app::setup::active(&state.world).unwrap_or_default();
-            actions::target(state, UiTarget::SetupNode(active, crate::state::SetupPage::Settings));
+            actions::target(
+                state,
+                UiTarget::SetupNode(active, crate::state::SetupPage::Settings),
+            );
         }
         // The setup's row, and the setup itself, as a click in the Browser does.
         Cmd::Activate(n) => {
             if let Some(name) = super::cmd::setup_named(state, n) {
-                state.show_in(&name, UiTarget::SetupNode(name.clone(), crate::state::SetupPage::Settings));
+                state.show_in(
+                    &name,
+                    UiTarget::SetupNode(name.clone(), crate::state::SetupPage::Settings),
+                );
             }
         }
         Cmd::Stock => actions::target(state, UiTarget::Stock),
@@ -80,7 +86,10 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         // View > Panels and View > Theme are submenus; from the command
         // search they open the windows that have the same choices.
         Cmd::View => state.panel_setups_open = true,
-        Cmd::Theme => crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance),
+        Cmd::Theme => crate::egui_app::settings_window::open_at(
+            state,
+            crate::egui_app::settings_window::Section::Appearance,
+        ),
         Cmd::Copy => {
             if let Some(name) = state.selected_operation() {
                 actions::copy_operation(state, &name);

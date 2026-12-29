@@ -15,12 +15,12 @@ use egui::Ui;
 
 use super::layout;
 use super::settings_rows::block;
-use solidcraft_ui_kit::{Segments, checkbox, segmented as segments_kit};
 use super::settings_window::{
     ADAPTER, ANTIALIAS, BACKEND, LINE_WIDTH, SAMPLES, antialias_refusal, device_of, samples_line,
 };
 use crate::display_quality::QualityPreset;
 use crate::state::State;
+use solidcraft_ui_kit::{Segments, checkbox, segmented as segments_kit};
 
 pub(crate) const GROUND_SHADOW: &str = "Ground shadow";
 pub(crate) const AMBIENT_OCCLUSION: &str = "Ambient occlusion";
@@ -29,17 +29,22 @@ pub(crate) const PRESET: &str = "Preset";
 /// The line width segments, as `line_label` words them (a test pins it).
 pub(crate) const LINE_NAMES: [&str; 4] = ["1 pt", "1.5 pt", "2 pt", "3 pt"];
 
-pub(crate) const NOT_IN_WIREFRAME: &str = "The wireframe modes do not draw this. Select a shaded mode.";
+pub(crate) const NOT_IN_WIREFRAME: &str =
+    "The wireframe modes do not draw this. Select a shaded mode.";
 
 /// #2958: the overlay line width and the anti-aliasing. Each pick goes
 /// through its `State` method (which also refuses an unoffered count).
 /// #5957: the choices are the kit's segments on the kit's block.
 pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let help = "The width of toolpaths, height planes, outlines and axes.";
-    let mut at = LineWidth::ALL.iter().position(|&w| w == state.line_width).unwrap_or(usize::MAX);
+    let mut at = LineWidth::ALL
+        .iter()
+        .position(|&w| w == state.line_width)
+        .unwrap_or(usize::MAX);
     let before = at;
-    if block(ui, LINE_WIDTH, Some(help), |ui| segments(ui, &mut at, &LINE_NAMES, Segments::default()))
-        && at != before
+    if block(ui, LINE_WIDTH, Some(help), |ui| {
+        segments(ui, &mut at, &LINE_NAMES, Segments::default())
+    }) && at != before
         && let Some(&w) = LineWidth::ALL.get(at)
     {
         state.select_line_width(w);
@@ -49,11 +54,19 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let why = Antialias::ALL.map(|a| antialias_refusal(state, a));
     let why_ref = why.each_ref().map(Option::as_deref);
     let enabled = why.each_ref().map(Option::is_none);
-    let mut at = Antialias::ALL.iter().position(|&a| a == state.antialias).unwrap_or(usize::MAX);
+    let mut at = Antialias::ALL
+        .iter()
+        .position(|&a| a == state.antialias)
+        .unwrap_or(usize::MAX);
     let before = at;
-    let config = Segments { enabled: &enabled, disabled_reasons: &why_ref, ..Segments::default() };
-    if block(ui, ANTIALIAS, Some(help), |ui| segments(ui, &mut at, &words, config))
-        && at != before
+    let config = Segments {
+        enabled: &enabled,
+        disabled_reasons: &why_ref,
+        ..Segments::default()
+    };
+    if block(ui, ANTIALIAS, Some(help), |ui| {
+        segments(ui, &mut at, &words, config)
+    }) && at != before
         && let Some(&a) = Antialias::ALL.get(at)
     {
         state.select_antialias(a);
@@ -97,7 +110,9 @@ pub(crate) fn device(ui: &mut Ui, state: &State) {
     block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
     block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
     let help = "The anti-aliasing sample counts that this device offers.";
-    block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
+    block(ui, SAMPLES, Some(help), |ui| {
+        named(SAMPLES, ui, &samples_line(&state.samples_offered))
+    });
     layout::hint(ui, "Read-only: the device is chosen when CamCraft starts.");
 }
 
@@ -113,10 +128,14 @@ pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
     let help = "Performance draws fastest. Quality turns on the ground shadow and the ambient occlusion. A large model can draw more slowly with Quality. One switch changed by hand leaves no preset chosen.";
     let names = QualityPreset::ALL.map(|p| p.label());
     let active = QualityPreset::active(state.effects());
-    let mut at = QualityPreset::ALL.iter().position(|&p| Some(p) == active).unwrap_or(usize::MAX);
+    let mut at = QualityPreset::ALL
+        .iter()
+        .position(|&p| Some(p) == active)
+        .unwrap_or(usize::MAX);
     let before = at;
-    if block(ui, PRESET, Some(help), |ui| segments(ui, &mut at, &names, Segments::default()))
-        && at != before
+    if block(ui, PRESET, Some(help), |ui| {
+        segments(ui, &mut at, &names, Segments::default())
+    }) && at != before
         && let Some(&preset) = QualityPreset::ALL.get(at)
     {
         preset.apply(state);
@@ -138,7 +157,10 @@ pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
 /// One kit check box. `help` is the hover of the box; a
 /// disabled row says `NOT_IN_WIREFRAME`. Returns whether the value changed.
 fn switch_row(ui: &mut Ui, label: &str, value: &mut bool, help: &str) -> bool {
-    checkbox(ui, label, value).on_hover_text(help).on_disabled_hover_text(NOT_IN_WIREFRAME).changed()
+    checkbox(ui, label, value)
+        .on_hover_text(help)
+        .on_disabled_hover_text(NOT_IN_WIREFRAME)
+        .changed()
 }
 
 /// The kit's segments; true when a segment was picked. #7695 (review): the
@@ -146,5 +168,15 @@ fn switch_row(ui: &mut Ui, label: &str, value: &mut bool, help: &str) -> bool {
 /// row - the field listed after `..config` wins, so no caller overrides it.
 fn segments(ui: &mut Ui, at: &mut usize, names: &[&str], config: Segments<'_>) -> bool {
     let primary = layout::choice_primary(ui, config.enabled.get(*at).copied().unwrap_or(true));
-    segments_kit(ui, at, names, Segments { intrinsic: true, compact: true, primary, ..config })
+    segments_kit(
+        ui,
+        at,
+        names,
+        Segments {
+            intrinsic: true,
+            compact: true,
+            primary,
+            ..config
+        },
+    )
 }

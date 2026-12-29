@@ -62,7 +62,9 @@ pub fn follows_slopes(p: &OpParams) -> bool {
 /// of 0 stand upright (`is_vertical`) and keep their X/Y suggestion.
 #[must_use]
 pub fn is_tilted(p: &OpParams) -> bool {
-    p.tilt().and_then(|t| t.frame()).is_some_and(|f| !crate::cl::is_vertical(&f.axis))
+    p.tilt()
+        .and_then(|t| t.frame())
+        .is_some_and(|f| !crate::cl::is_vertical(&f.axis))
 }
 
 /// Hold the suggested feed of an operation that [`follows_slopes`] or
@@ -83,7 +85,8 @@ pub fn hold_to_driven_axes(s: &mut Suggestion, p: &OpParams, machine: Option<&Ma
     };
     let feed = s.feed;
     if feed > ceil {
-        s.notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
+        s.notes
+            .push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
         s.notes.push(reason.into());
         s.feed = ceil.floor();
     }
@@ -97,7 +100,12 @@ pub fn hold_to_driven_axes(s: &mut Suggestion, p: &OpParams, machine: Option<&Ma
 pub fn judged_machine(world: &World, setup: Option<&str>) -> (Option<Machine>, bool) {
     match crate::machine::of_setup(world, setup).1 {
         Some(m) => (Some(m), false),
-        None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
+        None => (
+            crate::posting::default_machine_checked()
+                .ok()
+                .map(|v| crate::posting::default_limits(&v)),
+            true,
+        ),
     }
 }
 
@@ -149,7 +157,10 @@ impl Limits {
     #[must_use]
     pub fn with_tool_chip_load(self, stated: Option<f64>) -> Limits {
         let max_chip_load = stated.map(|v| if v.is_finite() && v > 0.0 { v } else { 0.0 });
-        Limits { max_chip_load, ..self }
+        Limits {
+            max_chip_load,
+            ..self
+        }
     }
 }
 
@@ -201,14 +212,26 @@ mod tests {
         assert_eq!(lim.max_chip_load, Some(0.05));
         // The machine's own limits stay as they were.
         assert_eq!((lim.max_rpm, lim.max_feed), (Some(12_000.0), Some(5_000.0)));
-        assert_eq!(Limits::of(Some(&m)).with_tool_chip_load(None), Limits::of(Some(&m)));
-        assert_eq!(Limits::of(None).with_tool_chip_load(None), Limits::default());
+        assert_eq!(
+            Limits::of(Some(&m)).with_tool_chip_load(None),
+            Limits::of(Some(&m))
+        );
+        assert_eq!(
+            Limits::of(None).with_tool_chip_load(None),
+            Limits::default()
+        );
     }
 
     #[test]
     fn an_unusable_stated_chip_load_fails_closed() {
         for bad in [f64::NAN, f64::INFINITY, 0.0, -0.05] {
-            assert_eq!(Limits::default().with_tool_chip_load(Some(bad)).max_chip_load, Some(0.0), "{bad}");
+            assert_eq!(
+                Limits::default()
+                    .with_tool_chip_load(Some(bad))
+                    .max_chip_load,
+                Some(0.0),
+                "{bad}"
+            );
         }
     }
 }

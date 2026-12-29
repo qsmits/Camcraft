@@ -45,7 +45,9 @@ pub(super) fn rotary_letter(
     }
     let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     if !(len.is_finite() && len > 1e-12) {
-        return Err(GenError::Invalid(format!("{kind}: the fitted rotary axis states no direction")));
+        return Err(GenError::Invalid(format!(
+            "{kind}: the fitted rotary axis states no direction"
+        )));
     }
     let hit = stated.iter().find(|a| {
         a.axis.is_some_and(|v| {
@@ -61,7 +63,11 @@ pub(super) fn rotary_letter(
             dir[0] / len,
             dir[1] / len,
             dir[2] / len,
-            if names.is_empty() { "none".to_owned() } else { names.join(", ") }
+            if names.is_empty() {
+                "none".to_owned()
+            } else {
+                names.join(", ")
+            }
         )));
     };
     Ok(ax.name.chars().next().map(|c| c.to_ascii_uppercase()))
@@ -139,7 +145,10 @@ pub(super) fn stamp_spindle_c(
 /// The spindle line that C turns the part about: the fitted line `ax`'s
 /// X/Y where it crosses z = 0. Refused by name when the line does not
 /// stand along world Z (#3096: the live-tool traverse reads it too).
-pub(super) fn c_center(ax: &crate::multiaxis::axis::Axis, kind: &str) -> Result<[f64; 2], GenError> {
+pub(super) fn c_center(
+    ax: &crate::multiaxis::axis::Axis,
+    kind: &str,
+) -> Result<[f64; 2], GenError> {
     let d = ax.dir;
     let len = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
     if !(len > 1e-12 && (d.z / len).abs() >= SAME_LINE) {
@@ -163,8 +172,13 @@ fn stamp_c_about(
     kind: &str,
 ) -> Result<crate::cl::Toolpath, GenError> {
     let center = c_center(&ax, kind)?;
-    let tol = if tol.is_finite() && tol > 0.0 { tol } else { crate::machining2d::ARC_FIT_TOL };
-    let stamped = crate::cl::stamp_c(path, center, tol).map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
+    let tol = if tol.is_finite() && tol > 0.0 {
+        tol
+    } else {
+        crate::machining2d::ARC_FIT_TOL
+    };
+    let stamped = crate::cl::stamp_c(path, center, tol)
+        .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
     let Some(c_ax) = c_axis(machine) else {
         return Ok(stamped);
     };
@@ -175,14 +189,24 @@ fn stamp_c_about(
     let Some((mach_lo, mach_hi)) = c_ax.travel else {
         return Ok(stamped);
     };
-    let (lo, hi) = if sign < 0.0 { (-mach_hi, -mach_lo) } else { (mach_lo, mach_hi) };
+    let (lo, hi) = if sign < 0.0 {
+        (-mach_hi, -mach_lo)
+    } else {
+        (mach_lo, mach_hi)
+    };
     if !matches!(unwind, Unwind::NoProof) {
         // #2828: Rotary Flow links on the retract cylinder, so its
         // rewinds orbit there; Rotary Contour links over the axial
         // plane, and a path whose only clear point is radial is
         // refused by name through the law's own words.
-        let unwound = crate::cl::unwind_c(&stamped, center, (lo, hi), tol, matches!(unwind, Unwind::Radial))
-            .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
+        let unwound = crate::cl::unwind_c(
+            &stamped,
+            center,
+            (lo, hi),
+            tol,
+            matches!(unwind, Unwind::Radial),
+        )
+        .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
         // #906: a rewind orbit is C-turning rapids, capped only by the
         // C rate the machine states. None stated: refuse the rewind by
         // name rather than post it at an uncapped feed. (Shifting the
@@ -203,9 +227,15 @@ fn stamp_c_about(
         .moves
         .iter()
         .filter_map(|m| m.rotary)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c), h.max(c)));
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| {
+            (l.min(c), h.max(c))
+        });
     if c_lo < lo - 1e-9 || c_hi > hi + 1e-9 {
-        let (word_lo, word_hi) = if sign < 0.0 { (-c_hi, -c_lo) } else { (c_lo, c_hi) };
+        let (word_lo, word_hi) = if sign < 0.0 {
+            (-c_hi, -c_lo)
+        } else {
+            (c_lo, c_hi)
+        };
         return Err(GenError::Invalid(format!(
             "{kind}: the path turns C over {word_lo:.3}..{word_hi:.3} deg, past the machine's C travel {mach_lo:.3}..{mach_hi:.3}; unwinding C at links is proven for Rotary Contour over the axial plane and for Rotary Flow on the retract cylinder only, so {kind} is refused where it would need a rewind"
         )));
@@ -216,7 +246,10 @@ fn stamp_c_about(
 /// The rotary named C on the mounted machine (the same axis
 /// `machine::check`'s C letter gate reads), or None.
 fn c_axis(machine: Option<&(String, Vec<AxisLimits>)>) -> Option<&AxisLimits> {
-    machine?.1.iter().find(|a| a.rotary && a.name.eq_ignore_ascii_case("C"))
+    machine?
+        .1
+        .iter()
+        .find(|a| a.rotary && a.name.eq_ignore_ascii_case("C"))
 }
 
 /// The mounted machine's stated C travel (deg), or None - the
@@ -225,16 +258,20 @@ fn c_axis(machine: Option<&(String, Vec<AxisLimits>)>) -> Option<&AxisLimits> {
 /// so a machine whose C travel is limited is refused before a move is
 /// planned.
 pub(super) fn c_travel(machine: Option<&(String, Vec<AxisLimits>)>) -> Option<(f64, f64)> {
-    c_axis(machine).and_then(|a| a.travel).filter(|(lo, hi)| {
-        lo.is_finite() && hi.is_finite() && lo < hi
-    })
+    c_axis(machine)
+        .and_then(|a| a.travel)
+        .filter(|(lo, hi)| lo.is_finite() && hi.is_finite() && lo < hi)
 }
 
 /// True when the mounted machine's rotary named C states a rate -
 /// its feed or its rapid (deg/min), as the lathe post caps by (#906).
 fn c_rated(machine: Option<&(String, Vec<AxisLimits>)>) -> bool {
     let rated = |r: Option<f64>| r.is_some_and(|v| v.is_finite() && v > 0.0);
-    machine.is_some_and(|m| m.1.iter().any(|a| a.rotary && a.name.eq_ignore_ascii_case("C") && (rated(a.feed) || rated(a.rapid))))
+    machine.is_some_and(|m| {
+        m.1.iter().any(|a| {
+            a.rotary && a.name.eq_ignore_ascii_case("C") && (rated(a.feed) || rated(a.rapid))
+        })
+    })
 }
 
 #[cfg(test)]

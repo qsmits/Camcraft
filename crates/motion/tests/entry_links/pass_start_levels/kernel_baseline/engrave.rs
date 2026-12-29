@@ -10,12 +10,30 @@ use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 fn box_facets(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
-        .into_iter()
-        .flatten()
-        .collect()
+    let v = |i: usize| {
+        Point3::new(
+            [lo[0], hi[0]][i & 1],
+            [lo[1], hi[1]][(i >> 1) & 1],
+            [lo[2], hi[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn cutter() -> Cutter {
@@ -46,7 +64,10 @@ pub(super) fn trace_params() -> TraceParams {
 
 #[test]
 fn kernel_baseline_engrave() {
-    let reg = region(vec![rect(-28.0, -12.0, -12.0, 12.0), rect(12.0, -12.0, 28.0, 12.0)]);
+    let reg = region(vec![
+        rect(-28.0, -12.0, -12.0, 12.0),
+        rect(12.0, -12.0, 28.0, 12.0),
+    ]);
     let tower = AvoidSpec {
         items: vec![AvoidItem {
             label: "tower".into(),
@@ -56,11 +77,24 @@ fn kernel_baseline_engrave() {
         cutter: cutter(),
         clearance: 1.0,
     };
-    let empty = AvoidSpec { items: vec![], cutter: cutter(), clearance: 0.0 };
-    let conventional = TraceParams { climb: false, ..trace_params() };
-    for (case, spec, p) in
-        [("avoid_climb", &tower, trace_params()), ("avoid_conventional", &tower, conventional), ("avoid_empty", &empty, trace_params())]
-    {
-        pin("engrave", case, &trace_avoid(&reg, &p, spec).unwrap_or_else(|e| panic!("{case}: {e}")));
+    let empty = AvoidSpec {
+        items: vec![],
+        cutter: cutter(),
+        clearance: 0.0,
+    };
+    let conventional = TraceParams {
+        climb: false,
+        ..trace_params()
+    };
+    for (case, spec, p) in [
+        ("avoid_climb", &tower, trace_params()),
+        ("avoid_conventional", &tower, conventional),
+        ("avoid_empty", &empty, trace_params()),
+    ] {
+        pin(
+            "engrave",
+            case,
+            &trace_avoid(&reg, &p, spec).unwrap_or_else(|e| panic!("{case}: {e}")),
+        );
     }
 }

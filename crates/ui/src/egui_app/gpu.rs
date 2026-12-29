@@ -67,7 +67,9 @@ fn flag_value(args: &[String], flag: &str) -> Option<Option<String>> {
         if a == flag {
             Some(args.get(i + 1).cloned())
         } else {
-            a.strip_prefix(flag).and_then(|rest| rest.strip_prefix('=')).map(|v| Some(v.to_owned()))
+            a.strip_prefix(flag)
+                .and_then(|rest| rest.strip_prefix('='))
+                .map(|v| Some(v.to_owned()))
         }
     })
 }
@@ -82,10 +84,15 @@ pub fn adapter_from(args: &[String], env: Option<&str>) -> Result<Option<String>
     if let Some(v) = flag_value(args, "--gpu") {
         return match v.as_deref().map(str::trim) {
             Some(v) if !v.is_empty() && !v.starts_with("--") => Ok(Some(v.to_owned())),
-            _ => Err("--gpu needs an adapter name (a part of it is enough, e.g. --gpu quadro)".into()),
+            _ => Err(
+                "--gpu needs an adapter name (a part of it is enough, e.g. --gpu quadro)".into(),
+            ),
         };
     }
-    Ok(env.map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned))
+    Ok(env
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned))
 }
 
 /// The honest fallback chain: (label, backend mask) pairs tried in order.
@@ -126,7 +133,11 @@ impl GpuInfo {
 pub fn describe(adapter: &wgpu::Adapter) -> GpuInfo {
     let a = adapter.get_info();
     let tier1 = matches!(a.backend, wgpu::Backend::Gl);
-    GpuInfo { adapter: a.name, backend: backend_name(a.backend), tier1 }
+    GpuInfo {
+        adapter: a.name,
+        backend: backend_name(a.backend),
+        tier1,
+    }
 }
 
 #[cfg(test)]
@@ -198,22 +209,60 @@ mod tests {
 
     #[test]
     fn adapter_choice_flag_then_env() {
-        assert_eq!(adapter_from(&argv(&["--gpu", "Quadro"]), Some("intel")).unwrap().as_deref(), Some("Quadro"));
-        assert_eq!(adapter_from(&[], Some(" intel ")).unwrap().as_deref(), Some("intel"));
+        assert_eq!(
+            adapter_from(&argv(&["--gpu", "Quadro"]), Some("intel"))
+                .unwrap()
+                .as_deref(),
+            Some("Quadro")
+        );
+        assert_eq!(
+            adapter_from(&[], Some(" intel ")).unwrap().as_deref(),
+            Some("intel")
+        );
         assert_eq!(adapter_from(&[], Some("  ")).unwrap(), None);
-        assert_eq!(adapter_from(&argv(&["--gpu-backend", "dx12"]), None).unwrap(), None);
-        assert!(adapter_from(&argv(&["--gpu"]), None).unwrap_err().contains("needs an adapter name"));
+        assert_eq!(
+            adapter_from(&argv(&["--gpu-backend", "dx12"]), None).unwrap(),
+            None
+        );
+        assert!(
+            adapter_from(&argv(&["--gpu"]), None)
+                .unwrap_err()
+                .contains("needs an adapter name")
+        );
         assert!(adapter_from(&argv(&["--gpu", "--headless"]), None).is_err());
     }
 
     #[test]
     fn equals_form_flags_are_parsed() {
-        assert_eq!(adapter_from(&argv(&["--gpu=quadro"]), Some("intel")).unwrap().as_deref(), Some("quadro"));
-        assert!(adapter_from(&argv(&["--gpu="]), None).unwrap_err().contains("needs an adapter name"));
-        assert_eq!(adapter_from(&argv(&["--gpu-backend=dx12"]), None).unwrap(), None);
-        assert_eq!(pick_from(&argv(&["--gpu-backend=vulkan"]), Some("dx12")).unwrap(), GpuPick::Prefer(wgpu::Backend::Vulkan));
-        assert!(pick_from(&argv(&["--gpu-backend="]), None).unwrap_err().contains("needs a value"));
-        assert!(pick_from(&argv(&["--gpu-backend=webgpu"]), None).unwrap_err().contains("webgpu"));
+        assert_eq!(
+            adapter_from(&argv(&["--gpu=quadro"]), Some("intel"))
+                .unwrap()
+                .as_deref(),
+            Some("quadro")
+        );
+        assert!(
+            adapter_from(&argv(&["--gpu="]), None)
+                .unwrap_err()
+                .contains("needs an adapter name")
+        );
+        assert_eq!(
+            adapter_from(&argv(&["--gpu-backend=dx12"]), None).unwrap(),
+            None
+        );
+        assert_eq!(
+            pick_from(&argv(&["--gpu-backend=vulkan"]), Some("dx12")).unwrap(),
+            GpuPick::Prefer(wgpu::Backend::Vulkan)
+        );
+        assert!(
+            pick_from(&argv(&["--gpu-backend="]), None)
+                .unwrap_err()
+                .contains("needs a value")
+        );
+        assert!(
+            pick_from(&argv(&["--gpu-backend=webgpu"]), None)
+                .unwrap_err()
+                .contains("webgpu")
+        );
     }
 
     #[test]
@@ -221,8 +270,7 @@ mod tests {
         let _gpu = crate::egui_app::gpu_test_lock::gpu_guard(); // #3589
         // The real instance here; machines without a GPU adapter skip -
         // an honest CI note, not a silent pass.
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let options = wgpu::RequestAdapterOptions::default();
         let adapter = match pollster::block_on(instance.request_adapter(&options)) {
             Ok(a) => a,
@@ -240,5 +288,4 @@ mod tests {
         );
         println!("{}", info.log_line());
     }
-
 }

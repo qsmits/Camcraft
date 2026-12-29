@@ -16,13 +16,13 @@ use crate::cl::ContourRole;
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::GenError;
 
-use super::corner_room::{run_clear, sample_line, MAX_SAMPLES, STEP};
+use super::Voice;
+use super::corner_room::{MAX_SAMPLES, STEP, run_clear, sample_line};
 use super::laws::FIT_TOL;
-use super::lead::{cross, ride, Piece, LEAD_TRIES};
+use super::lead::{LEAD_TRIES, Piece, cross, ride};
 use super::nest::Contour;
 use super::ring::{along, dist, unit};
 use super::rules_apply::piece_len;
-use super::Voice;
 
 pub use super::corner_finish::{ContourFinish, CornerLoops, LoopShape};
 
@@ -86,7 +86,12 @@ fn finite_loop(x: Point2, pieces: &[Piece], samples: &[Point2]) -> bool {
 /// join of the loop laid before it ends: two loops never share a stretch
 /// of the walk. A kerf ring of the offset never seats two joins so; the
 /// guard holds for a walk that does.
-pub(super) fn disjoint(mut cuts: Vec<Cut>, notes: &mut Vec<String>, short: &str, label: &str) -> Vec<Cut> {
+pub(super) fn disjoint(
+    mut cuts: Vec<Cut>,
+    notes: &mut Vec<String>,
+    short: &str,
+    label: &str,
+) -> Vec<Cut> {
     cuts.sort_by(|p, q| p.a.total_cmp(&q.a));
     let mut reached = 0.0f64;
     let mut kept = Vec::with_capacity(cuts.len());
@@ -111,7 +116,11 @@ fn locate(walk: &[Point2], p: Point2) -> Option<f64> {
     for (i, w) in walk.windows(2).enumerate() {
         let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 { (((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if dd > 0.0 {
+            (((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let d = dist(p, Point2::new(w[0].x + t * dx, w[0].y + t * dy));
         if d < best.0 {
             best = (d, i as f64 + t);
@@ -154,7 +163,11 @@ fn shape(k: Corner, x: Point2, l: f64, shape: LoopShape) -> (Vec<Piece>, Vec<Poi
         // stands no more than FIT_TOL off them (#5450: the room test
         // runs on the chords, as the kerf law does).
         let by_len = (rho * sweep.abs()) / STEP;
-        let by_sag = if rho > FIT_TOL { sweep.abs() / (2.0 * (1.0 - FIT_TOL / rho).acos()) } else { 0.0 };
+        let by_sag = if rho > FIT_TOL {
+            sweep.abs() / (2.0 * (1.0 - FIT_TOL / rho).acos())
+        } else {
+            0.0
+        };
         let need = by_len.max(by_sag).ceil();
         dense &= need <= MAX_SAMPLES;
         let n = need.clamp(8.0, MAX_SAMPLES) as u32;
@@ -162,8 +175,16 @@ fn shape(k: Corner, x: Point2, l: f64, shape: LoopShape) -> (Vec<Piece>, Vec<Poi
             let t = a0 + sweep * f64::from(j) / f64::from(n);
             Point2::new(c.x + rho * t.cos(), c.y + rho * t.sin())
         }));
-        pieces.push(Piece::Arc { to: mid, center: c, ccw });
-        pieces.push(Piece::Arc { to: p2, center: c, ccw });
+        pieces.push(Piece::Arc {
+            to: mid,
+            center: c,
+            ccw,
+        });
+        pieces.push(Piece::Arc {
+            to: p2,
+            center: c,
+            ccw,
+        });
     } else {
         dense &= sample_line(p1, p2, &mut samples);
         pieces.push(Piece::Line(p2));
@@ -195,7 +216,10 @@ fn on_walk(walk: &[Point2], pos: f64) -> (Point2, f64) {
     let (Some(&p), Some(&q)) = (walk.get(i), walk.get(i + 1)) else {
         return (walk.first().copied().unwrap_or(Point2::new(0.0, 0.0)), 0.0);
     };
-    (add(p, Point2::new(q.x - p.x, q.y - p.y), t), upto + dist(p, q) * t)
+    (
+        add(p, Point2::new(q.x - p.x, q.y - p.y), t),
+        upto + dist(p, q) * t,
+    )
 }
 
 /// The arc length of `pieces` laid on from `at`; `at` moves to their end.
@@ -215,7 +239,12 @@ fn laid_len(at: &mut Point2, pieces: &[Piece]) -> f64 {
 /// in the scrap is halved, said in the notes, and refused by name when
 /// even the shortest try would carry the kerf onto the part or a
 /// neighbour part. With no loops asked this is the plain ride.
-pub fn ride_looped(walk: &[Point2], loops: Option<&CornerLoops>, seat: Seat<'_>, notes: &mut Vec<String>) -> Result<Vec<Piece>, GenError> {
+pub fn ride_looped(
+    walk: &[Point2],
+    loops: Option<&CornerLoops>,
+    seat: Seat<'_>,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Piece>, GenError> {
     ride_looped_spans(walk, loops, seat, notes).map(|(pieces, _)| pieces)
 }
 
@@ -229,11 +258,24 @@ pub fn ride_looped_spans(
     let Some(loops) = loops else {
         return Ok((ride(walk), Vec::new()));
     };
-    let Seat { c, r, ccw, forbidden, voice, label } = seat;
+    let Seat {
+        c,
+        r,
+        ccw,
+        forbidden,
+        voice,
+        label,
+    } = seat;
     let short = voice.short;
     let inner = c.role == ContourRole::Inner;
     let n = c.pts.len();
-    let nom = |i: usize| if ccw { c.pts[i % n] } else { c.pts[(2 * n - 1 - i % n) % n] };
+    let nom = |i: usize| {
+        if ccw {
+            c.pts[i % n]
+        } else {
+            c.pts[(2 * n - 1 - i % n) % n]
+        }
+    };
     let mut cuts: Vec<Cut> = Vec::new();
     for i in 0..n {
         let (u, v, w) = (nom(i + n - 1), nom(i), nom(i + 1));
@@ -243,7 +285,13 @@ pub fn ride_looped_spans(
         let (e1, e2) = (unit(u, v), unit(v, w));
         // The waste side: a hole's waste is its interior, an outline's
         // its exterior; a CCW walk has its ring's interior on the left.
-        let waste = |t: Point2| if inner == ccw { Point2::new(-t.y, t.x) } else { Point2::new(t.y, -t.x) };
+        let waste = |t: Point2| {
+            if inner == ccw {
+                Point2::new(-t.y, t.x)
+            } else {
+                Point2::new(t.y, -t.x)
+            }
+        };
         let (n1, n2) = (waste(e1), waste(e2));
         let turn = (e1.x * e2.x + e1.y * e2.y).clamp(-1.0, 1.0).acos();
         // An outside corner turns the travel away from the waste.
@@ -262,7 +310,10 @@ pub fn ride_looped_spans(
         // The round join the loop replaces: on the walk from `a` to
         // `b`, every vertex between them a kerf radius from the corner.
         let seated = locate(walk, a).zip(locate(walk, b)).filter(|(pa, pb)| {
-            pa < pb && walk.iter().enumerate().all(|(j, q)| (j as f64) <= *pa || (j as f64) >= *pb || (dist(*q, v) - r).abs() <= ON_RING)
+            pa < pb
+                && walk.iter().enumerate().all(|(j, q)| {
+                    (j as f64) <= *pa || (j as f64) >= *pb || (dist(*q, v) - r).abs() <= ON_RING
+                })
         });
         let Some((pa, pb)) = seated else {
             notes.push(format!(
@@ -311,15 +362,27 @@ pub fn ride_looped_spans(
             )));
         };
         if l < loops.size {
-            let why = if stated_untested { "is too long to test for room" } else { "found no room in the scrap" };
+            let why = if stated_untested {
+                "is too long to test for room"
+            } else {
+                "found no room in the scrap"
+            };
             notes.push(format!("{short}: {label} corner loop at {at} shortened to {l:.3} mm - the stated {:.3} mm {why}", loops.size));
         }
-        cuts.push(Cut { a: pa, b: pb, x, pieces });
+        cuts.push(Cut {
+            a: pa,
+            b: pb,
+            x,
+            pieces,
+        });
     }
     let mut out: Vec<Piece> = Vec::new();
     let mut detours: Vec<Detour> = Vec::new();
     // The arc length of `out`, from the start of the walk, and its end.
-    let (mut arc, mut end) = (0.0f64, walk.first().copied().unwrap_or(Point2::new(0.0, 0.0)));
+    let (mut arc, mut end) = (
+        0.0f64,
+        walk.first().copied().unwrap_or(Point2::new(0.0, 0.0)),
+    );
     let mut laid = 0usize;
     let mut reach = 0.0f64;
     // The ride so far stands on `cur`; `next` is the first walk vertex
@@ -352,7 +415,11 @@ pub fn ride_looped_spans(
         }
         arc += laid_len(&mut end, &cut.pieces);
         let to = arc + dist(cut.x, jb);
-        detours.push(Detour { from, to, extra: (to - from) - (wb - wa) });
+        detours.push(Detour {
+            from,
+            to,
+            extra: (to - from) - (wb - wa),
+        });
         out.extend(cut.pieces);
         cur = Some(cut.x);
         next = cut.b.floor() as usize + 1;
@@ -378,7 +445,12 @@ pub fn ride_looped_spans(
 /// as the points after its start (empty for no overcut). An overcut
 /// longer than the lap is refused by name - it would be cut short with
 /// no word.
-pub fn overcut_tail(walk: &[Point2], overcut: f64, v: Voice, label: &str) -> Result<Vec<Point2>, GenError> {
+pub fn overcut_tail(
+    walk: &[Point2],
+    overcut: f64,
+    v: Voice,
+    label: &str,
+) -> Result<Vec<Point2>, GenError> {
     if overcut <= 0.0 {
         return Ok(Vec::new());
     }

@@ -16,12 +16,15 @@ use camcraft_geometry::geo2d::GeoError;
 
 /// Refusal reason: an open chain, which encloses no area and so has no
 /// inside or outside.
-pub const OPEN_NEEDS_SIDE: &str = "an open chain encloses no area, so it has no inside or outside material side";
+pub const OPEN_NEEDS_SIDE: &str =
+    "an open chain encloses no area, so it has no inside or outside material side";
 /// Refusal reason: a stock to leave that is not finite, or that cancels
 /// the tool radius.
-pub const BAD_LEAVE: &str = "the stock to leave must be a finite number greater than minus the tool radius";
+pub const BAD_LEAVE: &str =
+    "the stock to leave must be a finite number greater than minus the tool radius";
 /// Refusal reason: an Outside material side with no stock to bound it.
-pub const NEEDS_STOCK: &str = "an Outside material side needs the stock: the area outside the selection has no limit";
+pub const NEEDS_STOCK: &str =
+    "an Outside material side needs the stock: the area outside the selection has no limit";
 /// Refusal reason: a selection that does not meet the stock.
 pub const OFF_STOCK: &str = "the selection is outside the stock: there is no material to cut";
 /// Refusal reason: a material side with no area (an Outside selection
@@ -45,7 +48,9 @@ fn geo<T>(r: Result<T, GeoError>) -> Result<T, Refusal> {
 fn on_outline(r: &Region, p: Point2, tol: f64) -> bool {
     r.loops().iter().any(|l| {
         let pts = l.points();
-        pts.iter().zip(pts.iter().cycle().skip(1)).any(|(a, b)| seg_dist(p, *a, *b) <= tol)
+        pts.iter()
+            .zip(pts.iter().cycle().skip(1))
+            .any(|(a, b)| seg_dist(p, *a, *b) <= tol)
     })
 }
 
@@ -65,7 +70,11 @@ fn on_stock_outline(l: &Loop, s: &Region) -> bool {
 /// (#7775): the loop runs along the stock there, not along the part. Where
 /// a loop changes between the two, it has a vertex.
 pub(crate) fn wall_on_stock(walls: &[Loop], s: &Region) -> Option<Point2> {
-    walls.iter().flat_map(|l| l.points()).copied().find(|q| on_outline(s, *q, ON_STOCK_TOL))
+    walls
+        .iter()
+        .flat_map(|l| l.points())
+        .copied()
+        .find(|q| on_outline(s, *q, ON_STOCK_TOL))
 }
 
 /// True when the region has an area above the kernel tolerance.
@@ -77,7 +86,11 @@ fn has_area(r: &Region) -> bool {
 /// The area that the closed chains of `sel` enclose. Nested chains are
 /// holes; chains that do not nest add up.
 pub(crate) fn enclosed(sel: &Selection) -> Result<Region, Refusal> {
-    let loops: Vec<Loop> = sel.chains().iter().map(|c| geo(Loop::new(c.points().to_vec()))).collect::<Result<_, _>>()?;
+    let loops: Vec<Loop> = sel
+        .chains()
+        .iter()
+        .map(|c| geo(Loop::new(c.points().to_vec())))
+        .collect::<Result<_, _>>()?;
     geo(Region::new(loops))
 }
 
@@ -108,7 +121,8 @@ pub fn region(
     leave: f64,
 ) -> Result<KernelRegion, Refusal> {
     if let Some(c) = sel.first_open() {
-        let r = Refusal::new(Stage::Region, OPEN_NEEDS_SIDE).fix("pick a closed chain, or join the points back to the first one");
+        let r = Refusal::new(Stage::Region, OPEN_NEEDS_SIDE)
+            .fix("pick a closed chain, or join the points back to the first one");
         return Err(match c.points().first() {
             Some(p) => r.at(*p),
             None => r,
@@ -123,19 +137,27 @@ pub fn region(
     if !has_area(&area) {
         return Err(Refusal::new(Stage::Region, EMPTY_MATERIAL));
     }
-    let keep = if bounds.keep_out().is_empty() { Region::empty() } else { geo(bounds.keep_out().offset(r))? };
+    let keep = if bounds.keep_out().is_empty() {
+        Region::empty()
+    } else {
+        geo(bounds.keep_out().offset(r))?
+    };
     let stock = bounds.stock();
     if let Some(s) = stock
         && !has_area(&geo(area.intersect(s))?)
     {
-        return Err(Refusal::new(Stage::Region, OFF_STOCK).fix("pick a selection that meets the stock"));
+        return Err(
+            Refusal::new(Stage::Region, OFF_STOCK).fix("pick a selection that meets the stock")
+        );
     }
     let mut part_zone = Region::empty();
     let (center, air) = match material {
         MaterialSide::Inside => (geo(area.offset(-d))?, Region::empty()),
         MaterialSide::Outside => {
             let Some(s) = stock.filter(|s| has_area(s)) else {
-                return Err(Refusal::new(Stage::Region, NEEDS_STOCK).fix("define the stock of the setup"));
+                return Err(
+                    Refusal::new(Stage::Region, NEEDS_STOCK).fix("define the stock of the setup")
+                );
             };
             if !has_area(&geo(s.difference(&area))?) {
                 return Err(Refusal::new(Stage::Region, EMPTY_MATERIAL));
@@ -147,9 +169,14 @@ pub fn region(
             (geo(s.difference(&part_zone))?, air)
         }
     };
-    let center = if keep.is_empty() { center } else { geo(center.difference(&keep))? };
+    let center = if keep.is_empty() {
+        center
+    } else {
+        geo(center.difference(&keep))?
+    };
     if !has_area(&center) {
-        return Err(Refusal::new(Stage::Region, crate::region::EMPTY_CENTER).fix("use a smaller tool or a larger selection"));
+        return Err(Refusal::new(Stage::Region, crate::region::EMPTY_CENTER)
+            .fix("use a smaller tool or a larger selection"));
     }
     // #4407: a centre that the booleans give with a loop against its
     // nesting is refused by `PlanarRegion::new` (NOT_ORIENTED). It is not
@@ -160,8 +187,14 @@ pub fn region(
             (MaterialSide::Outside, Some(s)) => on_stock_outline(l, s),
             _ => false,
         };
-        if on_stock { edge.push(l.clone()) } else { walls.push(l.clone()) }
+        if on_stock {
+            edge.push(l.clone())
+        } else {
+            walls.push(l.clone())
+        }
     }
     let keep_out = bounds.keep_out().clone();
-    PlanarRegion::new(plane, center, material, walls, edge, air, keep_out, tool)?.with_part_zone(part_zone).map(KernelRegion::Planar)
+    PlanarRegion::new(plane, center, material, walls, edge, air, keep_out, tool)?
+        .with_part_zone(part_zone)
+        .map(KernelRegion::Planar)
 }

@@ -17,8 +17,16 @@ use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, crossed_pa
 
 fn region(c: Point2) -> Region {
     let sq = |x, y| Point2::new(c.x + x, c.y + y);
-    Region::new(vec![Loop::new(vec![sq(-12.0, -12.0), sq(12.0, -12.0), sq(12.0, 12.0), sq(-12.0, 12.0)]).unwrap()])
-        .unwrap()
+    Region::new(vec![
+        Loop::new(vec![
+            sq(-12.0, -12.0),
+            sq(12.0, -12.0),
+            sq(12.0, 12.0),
+            sq(-12.0, 12.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap()
 }
 
 /// The job of #2898 with the helix entry of #3109: R10, a Ø6 cutter,
@@ -47,8 +55,12 @@ fn params(center: Point2, climb: bool, stepover: f64, helix_radius: f64) -> Circ
 }
 
 fn path(p: &CircularParams) -> Toolpath {
-    circular(&region(p.center), p)
-        .unwrap_or_else(|e| panic!("stepover {} helix {} climb {}: {e:?}", p.stepover, p.helix_radius, p.climb))
+    circular(&region(p.center), p).unwrap_or_else(|e| {
+        panic!(
+            "stepover {} helix {} climb {}: {e:?}",
+            p.stepover, p.helix_radius, p.climb
+        )
+    })
 }
 
 /// The issue's repro: no feed pair crosses at a shared depth, in both
@@ -81,12 +93,21 @@ fn a_wide_helix_has_no_second_helix_to_cross() {
     let c = Point2::new(30.0, 30.0);
     for climb in [true, false] {
         let wide = path(&params(c, climb, 3.0, 3.0));
-        assert!(crossed_pairs(&wide, 0.01).is_empty(), "climb {climb}: the wide helix crosses nothing");
+        assert!(
+            crossed_pairs(&wide, 0.01).is_empty(),
+            "climb {climb}: the wide helix crosses nothing"
+        );
         for (stepover, helix) in [(2.0, 1.5), (3.0, 1.0), (1.5, 2.0), (0.25, 0.1)] {
             let p = params(c, climb, stepover, helix);
             match circular(&region(c), &p) {
-                Ok(t) => assert!(crossed_pairs(&t, 0.01).is_empty(), "stepover {stepover} helix {helix}"),
-                Err(e) => assert!(format!("{e:?}").contains("helix entry: the descent"), "{stepover}/{helix}: {e:?}"),
+                Ok(t) => assert!(
+                    crossed_pairs(&t, 0.01).is_empty(),
+                    "stepover {stepover} helix {helix}"
+                ),
+                Err(e) => assert!(
+                    format!("{e:?}").contains("helix entry: the descent"),
+                    "{stepover}/{helix}: {e:?}"
+                ),
             }
         }
     }
@@ -155,8 +176,10 @@ fn the_issue_job_verifies_without_crossings() {
         };
         // The rapids between rings through stock are #2898's (the ring
         // links); they stood there before #3109 and are not read here.
-        let w: Vec<Warning> =
-            verify(&t, &cx).into_iter().filter(|x| !matches!(x, Warning::RapidInStock { .. })).collect();
+        let w: Vec<Warning> = verify(&t, &cx)
+            .into_iter()
+            .filter(|x| !matches!(x, Warning::RapidInStock { .. }))
+            .collect();
         assert!(w.is_empty(), "climb {climb}: {w:?}");
     }
 }

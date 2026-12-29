@@ -27,9 +27,17 @@ fn low_body() -> Held {
 fn a_carried_setup_grid_starts_every_column_at_the_stock_bound() {
     let turn = CarryTurn::from_matrix(QUARTER_Z, [5.0, -2.0, 0.0]).expect("a quarter turn");
     let out = box_on_lattice(low_body(), [&turn].into_iter(), 20.0).expect("a readable carry");
-    assert_eq!((out.nx, out.ny), (3, 6), "the quarter turn swaps the lattice");
+    assert_eq!(
+        (out.nx, out.ny),
+        (3, 6),
+        "the quarter turn swaps the lattice"
+    );
     for k in 0..out.nx * out.ny {
-        assert_eq!(out.top_at(k), 20.0, "column {k} starts at the bound, not at its sampled top");
+        assert_eq!(
+            out.top_at(k),
+            20.0,
+            "column {k} starts at the bound, not at its sampled top"
+        );
     }
     for k in [0, out.nx - 1, out.nx * (out.ny - 1), out.nx * out.ny - 1] {
         assert_eq!(out.top_at(k), 20.0, "corner column {k} too");
@@ -40,12 +48,28 @@ fn a_carried_setup_grid_starts_every_column_at_the_stock_bound() {
 fn the_bound_is_carried_through_each_turn() {
     let bound = Some((Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 20.0, 5.0)));
     let none: [&CarryTurn; 0] = [];
-    assert_eq!(carried_top(bound, none.into_iter()), Some(5.0), "no turn: the box top");
+    assert_eq!(
+        carried_top(bound, none.into_iter()),
+        Some(5.0),
+        "no turn: the box top"
+    );
     let quarter = CarryTurn::from_matrix(QUARTER_Z, [0.0, 0.0, 3.0]).expect("a quarter turn");
-    assert_eq!(carried_top(bound, [&quarter].into_iter()), Some(8.0), "a turn about Z keeps the height, plus its shift");
+    assert_eq!(
+        carried_top(bound, [&quarter].into_iter()),
+        Some(8.0),
+        "a turn about Z keeps the height, plus its shift"
+    );
     let side = CarryTurn::from_matrix(SIDE_X, [0.0, 0.0, 0.0]).expect("a side turn");
-    assert_eq!(carried_top(bound, [&side].into_iter()), Some(20.0), "a part stood on its side: the old Y span is the new height");
-    assert_eq!(carried_top(bound, [&side, &side].into_iter()), Some(0.0), "upside down: the old floor is the new top");
+    assert_eq!(
+        carried_top(bound, [&side].into_iter()),
+        Some(20.0),
+        "a part stood on its side: the old Y span is the new height"
+    );
+    assert_eq!(
+        carried_top(bound, [&side, &side].into_iter()),
+        Some(0.0),
+        "upside down: the old floor is the new top"
+    );
 }
 
 #[test]

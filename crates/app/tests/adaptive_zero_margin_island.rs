@@ -22,7 +22,7 @@ mod pocket_support;
 use area_support::*;
 use common::solid_part::{cap, rect, walls};
 use pocket_support::{rounded_rect, write_stl};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::mcp::Server;
@@ -49,7 +49,12 @@ fn call(s: &mut Server, id: &mut i64, name: &str, args: Value) -> Value {
         "params": { "name": name, "arguments": args } });
     let reply = s.handle(&msg).expect("request gets response");
     let res = &reply["result"];
-    assert_ne!(res["isError"], json!(true), "{name} refused: {}", res["content"][0]["text"]);
+    assert_ne!(
+        res["isError"],
+        json!(true),
+        "{name} refused: {}",
+        res["content"][0]["text"]
+    );
     res["structuredContent"].clone()
 }
 
@@ -62,8 +67,18 @@ fn setup_mcp(tag: &str) -> (Server, i64, std::path::PathBuf) {
     let mut s = Server::new();
     let mut id = 0;
     let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
-    call(&mut s, &mut id, "import_model", json!({ "name": "flange", "path": stl.display().to_string() }));
-    call(&mut s, &mut id, "set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 15.0 } }));
+    call(
+        &mut s,
+        &mut id,
+        "import_model",
+        json!({ "name": "flange", "path": stl.display().to_string() }),
+    );
+    call(
+        &mut s,
+        &mut id,
+        "set_stock",
+        json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 15.0 } }),
+    );
     call(&mut s, &mut id, "add_tool", json!({ "catalog": TOOL }));
     (s, id, dir)
 }
@@ -101,8 +116,12 @@ fn dist_to_island(x: f64, y: f64) -> f64 {
 /// The verify findings other than the advisory Adaptive fallback to the
 /// Offset rings (#3035): what "verify is clean" means here.
 fn binding(ver: &Value) -> Vec<&Value> {
-    let all = ver["findings"].as_array().expect("verify lists its findings");
-    all.iter().filter(|x| x["kind"] != json!("strategy_fallback")).collect()
+    let all = ver["findings"]
+        .as_array()
+        .expect("verify lists its findings");
+    all.iter()
+        .filter(|x| x["kind"] != json!("strategy_fallback"))
+        .collect()
 }
 
 #[test]
@@ -114,20 +133,33 @@ fn zero_margin_adaptive_around_island_names_uncut_stock_corners() {
     assert_eq!(ver["ok"], json!(true), "{ver}");
     assert_eq!(binding(&ver), Vec::<&Value>::new(), "{ver}");
 
-    let rendered = call(&mut s, &mut id, "render_stock", json!({ "width": 160, "height": 120 }));
+    let rendered = call(
+        &mut s,
+        &mut id,
+        "render_stock",
+        json!({ "width": 160, "height": 120 }),
+    );
     assert!(
         rendered["rest"]["max"].as_f64().is_some_and(|v| v > 4.0),
         "default keeps tool inside stock corners: {rendered}"
     );
 
-    let gen_notes = generated["generated"][0]["notes"].as_array().expect("generate exposes op notes");
+    let gen_notes = generated["generated"][0]["notes"]
+        .as_array()
+        .expect("generate exposes op notes");
     assert!(
-        gen_notes.iter().any(|n| n.as_str().is_some_and(|t| t.contains("corner") && t.contains("10.000 mm tool"))),
+        gen_notes.iter().any(|n| n
+            .as_str()
+            .is_some_and(|t| t.contains("corner") && t.contains("10.000 mm tool"))),
         "generate notes missing corner warning: {generated}"
     );
-    let ver_notes = ver["operations"][0]["notes"].as_array().expect("verify exposes op notes");
+    let ver_notes = ver["operations"][0]["notes"]
+        .as_array()
+        .expect("verify exposes op notes");
     assert!(
-        ver_notes.iter().any(|n| n.as_str().is_some_and(|t| t.contains("corner"))),
+        ver_notes
+            .iter()
+            .any(|n| n.as_str().is_some_and(|t| t.contains("corner"))),
         "verify notes missing corner warning: {ver}"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -145,26 +177,49 @@ fn check_extension_clears_corners(tag: &str, source: &str) {
     let generated = call(&mut s, &mut id, "generate", json!({}));
     let ver = call(&mut s, &mut id, "verify", json!({}));
     assert_eq!(ver["ok"], json!(true), "{tag}: verify must be clean: {ver}");
-    assert_eq!(binding(&ver), Vec::<&Value>::new(), "{tag}: no findings: {ver}");
+    assert_eq!(
+        binding(&ver),
+        Vec::<&Value>::new(),
+        "{tag}: no findings: {ver}"
+    );
 
     // Extension cleared all stock corners: no corner/narrow-band note emitted.
     if let Some(notes) = generated["generated"][0]["notes"].as_array() {
         assert!(
-            notes.iter().all(|n| n.as_str().is_none_or(|t| !t.contains("corner") && !t.contains("narrower"))),
+            notes.iter().all(|n| n
+                .as_str()
+                .is_none_or(|t| !t.contains("corner") && !t.contains("narrower"))),
             "{tag}: unexpected unreached note: {notes:?}"
         );
     }
 
-    let rendered = call(&mut s, &mut id, "render_stock", json!({ "width": 160, "height": 120 }));
-    assert_eq!(rendered["gouge"]["cells"], json!(0), "{tag}: zero gouge cells: {rendered}");
+    let rendered = call(
+        &mut s,
+        &mut id,
+        "render_stock",
+        json!({ "width": 160, "height": 120 }),
+    );
+    assert_eq!(
+        rendered["gouge"]["cells"],
+        json!(0),
+        "{tag}: zero gouge cells: {rendered}"
+    );
     assert!(
         rendered["rest"]["max"].as_f64().is_some_and(|v| v < 0.05),
         "{tag}: corners cleared to floor: {rendered}"
     );
 
     let nc = dir.join("out.nc");
-    let posted = call(&mut s, &mut id, "post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-    assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{tag}: {posted}");
+    let posted = call(
+        &mut s,
+        &mut id,
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
+    assert!(
+        posted["lines"].as_u64().is_some_and(|n| n > 0),
+        "{tag}: {posted}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -188,32 +243,75 @@ fn extension_with_top_allowance_keeps_island_untouched_and_clears_corners() {
     h.execute(&world, ImportModel::from_mesh("flange", island_on_plate()));
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 60.0, dz: 17.0 }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 100.0,
+                dy: 60.0,
+                dz: 17.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
 
     let mut params = operation::retype_params(&pocket(15.0, 10.0), OpType::Adaptive2D.ordinal());
-    if let OpParams::Adaptive2D { top_z, bottom_z, stepdown, .. } = &mut params {
+    if let OpParams::Adaptive2D {
+        top_z,
+        bottom_z,
+        stepdown,
+        ..
+    } = &mut params
+    {
         *top_z = Height::fixed(15.0);
         *bottom_z = Height::fixed(10.0);
         *stepdown = 5.0;
     }
-    let area = AreaControls { extension: 6.0, ..Default::default() };
-    h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, SrcRef::Entity("flange".into()), params.clone()).expect("create"));
-    h.execute(&world, EditOperationParams::with_area(&world, "Rough", params, area).expect("area"));
-    h.execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "Rough").expect("generate"));
+    let area = AreaControls {
+        extension: 6.0,
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Rough",
+            TOOL,
+            SrcRef::Entity("flange".into()),
+            params.clone(),
+        )
+        .expect("create"),
+    );
+    h.execute(
+        &world,
+        EditOperationParams::with_area(&world, "Rough", params, area).expect("area"),
+    );
+    h.execute(
+        &world,
+        camcraft_app::commands::GenerateOperation::new(&world, "Rough").expect("generate"),
+    );
 
     let op_e = model::find_by_name(&world, "Rough").expect("op");
     let tp = model::toolpath_of(&world, &op_e).expect("cached");
     // #3035: only the advisory fallback to the rings.
     assert!(
-        tp.warnings.iter().all(|w| matches!(w, camcraft_app::verify::Warning::StrategyFallback { .. })),
+        tp.warnings
+            .iter()
+            .all(|w| matches!(w, camcraft_app::verify::Warning::StrategyFallback { .. })),
         "verify must be clean: {:?}",
         tp.warnings
     );
     assert!(
-        tp.path.notes.iter().all(|n| !n.contains("corner") && !n.contains("narrower")),
+        tp.path
+            .notes
+            .iter()
+            .all(|n| !n.contains("corner") && !n.contains("narrower")),
         "extension cleared corners: {:?}",
         tp.path.notes
     );
@@ -228,7 +326,10 @@ fn extension_with_top_allowance_keeps_island_untouched_and_clears_corners() {
                     let x = a.x + (b.x - a.x) * t;
                     let y = a.y + (b.y - a.y) * t;
                     let d = dist_to_island(x, y);
-                    assert!(d >= R - chord_sag - 0.05, "cutter entered island at ({x:.2}, {y:.2}), d={d:.3}");
+                    assert!(
+                        d >= R - chord_sag - 0.05,
+                        "cutter entered island at ({x:.2}, {y:.2}), d={d:.3}"
+                    );
                 }
             }
         }

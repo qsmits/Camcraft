@@ -11,7 +11,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::links::{Approach, Compensation, Links};
 use camcraft_app::machining2d::{Lead, Side};
@@ -26,7 +28,11 @@ use camcraft_app::tools::{TaperTip, Tool, catalog};
 const EM: &str = "EM-0600-4FL";
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).unwrap_or_else(|| panic!("catalog {name}"))
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .unwrap_or_else(|| panic!("catalog {name}"))
 }
 
 fn contour(comp: Compensation) -> OpParams {
@@ -51,7 +57,13 @@ fn contour(comp: Compensation) -> OpParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links { approach: Approach { compensation: comp, ..Approach::DEFAULT }, ..Links::PLANAR },
+        links: Links {
+            approach: Approach {
+                compensation: comp,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
@@ -66,15 +78,41 @@ fn contour(comp: Compensation) -> OpParams {
 fn world_cut_with(comp: Compensation, tool: Tool) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 5.0 }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 5.0,
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("box stock"));
-    h.execute(&world, AddTool::new(&world, EM, catalog_tool(EM)).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let op = CreateOperation::new(&world, "Contour1", EM, SrcRef::Entity("part".into()), contour(comp));
+    h.execute(
+        &world,
+        AddTool::new(&world, EM, catalog_tool(EM)).expect("tool"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let op = CreateOperation::new(
+        &world,
+        "Contour1",
+        EM,
+        SrcRef::Entity("part".into()),
+        contour(comp),
+    );
     h.execute(&world, op.expect("create contour"));
-    h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Contour1").expect("generate"),
+    );
     let op = model::find_by_name(&world, "Contour1").expect("op");
-    assert!(model::toolpath_of(&world, &op).is_some_and(|c| !c.path.moves.is_empty()), "{comp:?}: generated");
+    assert!(
+        model::toolpath_of(&world, &op).is_some_and(|c| !c.path.moves.is_empty()),
+        "{comp:?}: generated"
+    );
     let e = model::find_by_name(&world, EM).expect("tool entity");
     e.entity_view(&world).set(ToolDef { tool, number: None });
     world
@@ -95,8 +133,22 @@ fn post_err(world: &World, tag: &str) -> String {
 fn tipped() -> [(&'static str, Tool); 3] {
     let sharp = catalog_tool("CM-0600-90");
     [
-        ("flat tip", Tool { tip_form: TaperTip::Flat, tip_diameter: 1.0, ..sharp.clone() }),
-        ("ball tip", Tool { tip_form: TaperTip::Ball, corner_r: 0.5, ..sharp }),
+        (
+            "flat tip",
+            Tool {
+                tip_form: TaperTip::Flat,
+                tip_diameter: 1.0,
+                ..sharp.clone()
+            },
+        ),
+        (
+            "ball tip",
+            Tool {
+                tip_form: TaperTip::Ball,
+                corner_r: 0.5,
+                ..sharp
+            },
+        ),
         ("is a form mill", catalog_tool("FM-RO-R6")),
     ]
 }
@@ -106,8 +158,14 @@ fn control_compensation_with_a_tip_formed_tool_is_refused_by_name_before_the_pos
     for (what, tool) in tipped() {
         let world = world_cut_with(Compensation::Control, tool);
         let err = post_err(&world, "control");
-        assert!(err.contains(&format!("Contour1's tool '{EM}'")) && err.contains(what), "{what}: {err}");
-        assert!(err.contains("control cutter compensation applies one radius from the tool table"), "{what}: {err}");
+        assert!(
+            err.contains(&format!("Contour1's tool '{EM}'")) && err.contains(what),
+            "{what}: {err}"
+        );
+        assert!(
+            err.contains("control cutter compensation applies one radius from the tool table"),
+            "{what}: {err}"
+        );
         assert!(err.contains("fix the tool before posting"), "{what}: {err}");
     }
 }
@@ -120,6 +178,9 @@ fn wear_compensation_meets_no_compensation_refusal() {
         // Still refused - a 2D Contour cuts with a flat mill - but never
         // for the compensation.
         assert!(!err.contains("cutter compensation"), "{what}: {err}");
-        assert!(err.contains(&format!("Contour1's tool '{EM}'")), "{what}: {err}");
+        assert!(
+            err.contains(&format!("Contour1's tool '{EM}'")),
+            "{what}: {err}"
+        );
     }
 }

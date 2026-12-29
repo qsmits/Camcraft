@@ -40,23 +40,29 @@ pub(super) fn helix_onto(
     leg: Point2,
     from: f64,
 ) -> Option<(Point2, Option<Point2>)> {
-    let Engage { p, center, prior, .. } = *eng;
+    let Engage {
+        p, center, prior, ..
+    } = *eng;
     let a = &p.links.approach;
     let BoreStep { e2, z, tz, .. } = *s;
     for r in a.helix_radii(p.helix_radius) {
         let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
             continue;
         };
-        let at_e = std::iter::once(e2).chain(along.iter().copied()).flat_map(|q| {
-            (0..8).filter_map(move |k| {
-                let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
-                let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
-                disc_clears(center, c, r + 1e-3).then_some((q, c))
-            })
-        });
+        let at_e = std::iter::once(e2)
+            .chain(along.iter().copied())
+            .flat_map(|q| {
+                (0..8).filter_map(move |k| {
+                    let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
+                    let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
+                    disc_clears(center, c, r + 1e-3).then_some((q, c))
+                })
+            });
         // #7158: an earlier band's own orbit, where it still fits: the
         // same circle descends through the column that band cleared.
-        let earlier = earlier_orbits(prior, r).into_iter().filter(|&(_, c)| disc_clears(center, c, r + 1e-3));
+        let earlier = earlier_orbits(prior, r)
+            .into_iter()
+            .filter(|&(_, c)| disc_clears(center, c, r + 1e-3));
         let room = std::iter::once_with(|| {
             dive_room(center, r + 1e-3).map(|c| {
                 let d = Point2::new(c.x - r, c.y);
@@ -71,7 +77,11 @@ pub(super) fn helix_onto(
         let crosses = |&(d, c): &(Point2, Point2)| orbit_crosses(d, c, top, p.bottom_z, prior);
         let mut sites = at_e.chain(earlier).chain(room).peekable();
         let first = sites.peek().copied();
-        let placed = if prior.is_empty() { first } else { sites.find(|s| !crosses(s)).or(first) };
+        let placed = if prior.is_empty() {
+            first
+        } else {
+            sites.find(|s| !crosses(s)).or(first)
+        };
         if let Some((d, c)) = placed {
             // #9163: turns are a whole number, so the real drop of one turn is
             // not the same on each level. Over the floor of a turn that drops
@@ -80,9 +90,14 @@ pub(super) fn helix_onto(
             // cuts no deeper). That is over one stepdown only where
             // `up > own > stepdown`; a turn of one stepdown is safe there.
             let own = (from - z) / t;
-            let steep = own > p.stepdown + 1e-6 && floor_drop(b.moves(), prior, d, c, z).is_some_and(|up| up > own + 1e-6);
+            let steep = own > p.stepdown + 1e-6
+                && floor_drop(b.moves(), prior, d, c, z).is_some_and(|up| up > own + 1e-6);
             let pitch = if steep { p.stepdown } else { pitch_of(r) };
-            let Some(turns) = (if steep { helix_turns(from - z, r, pitch) } else { Some(t) }) else {
+            let Some(turns) = (if steep {
+                helix_turns(from - z, r, pitch)
+            } else {
+                Some(t)
+            }) else {
                 continue;
             };
             if leg.x != d.x || leg.y != d.y {
@@ -92,7 +107,22 @@ pub(super) fn helix_onto(
                 b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
             }
             b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-            return Some((d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch })));
+            return Some((
+                d,
+                helix_with_link(
+                    b,
+                    eng,
+                    s,
+                    lvl,
+                    &Orbit {
+                        start: d,
+                        center: c,
+                        from,
+                        turns,
+                        pitch,
+                    },
+                ),
+            ));
         }
     }
     None
@@ -101,15 +131,27 @@ pub(super) fn helix_onto(
 /// The drop of one turn of the last helix that landed over `z` on the orbit
 /// about `c` through `d` (#9163): the slope of the floor that the next helix
 /// on this orbit meets. `None` where no level above flew the orbit.
-pub(super) fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z: f64) -> Option<f64> {
+pub(super) fn floor_drop(
+    done: &[Move],
+    prior: &[Move],
+    d: Point2,
+    c: Point2,
+    z: f64,
+) -> Option<f64> {
     let lands = |m: &&Move| {
         m.kind == MoveKind::Feed
             && m.to.z < m.from.z
             && m.to.z > z
             && dist(Point2::new(m.to.x, m.to.y), d) <= 1e-6
-            && m.arc.as_ref().is_some_and(|a| dist(Point2::new(a.center.x, a.center.y), c) <= 1e-6)
+            && m.arc
+                .as_ref()
+                .is_some_and(|a| dist(Point2::new(a.center.x, a.center.y), c) <= 1e-6)
     };
-    let last = done.iter().chain(prior).filter(lands).min_by(|a, b| a.to.z.total_cmp(&b.to.z))?;
+    let last = done
+        .iter()
+        .chain(prior)
+        .filter(lands)
+        .min_by(|a, b| a.to.z.total_cmp(&b.to.z))?;
     // A turn is two arcs of one drop (`entry::helix_closed`).
     Some(2.0 * (last.from.z - last.to.z))
 }
@@ -121,7 +163,11 @@ pub(super) fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z:
 fn orbit_crosses(d: Point2, c: Point2, top: f64, bottom: f64, prior: &[Move]) -> bool {
     let mut orbit = PathBuilder::new(Point3::new(d.x, d.y, top));
     helix_closed(&mut orbit, d, c, top, bottom, 1.0, 1.0, true);
-    orbit.moves().iter().flat_map(|m| m.chords(ARC_FIT_TOL)).any(|(a0, a1)| seg_crosses_prior(a0, a1, top, bottom, prior))
+    orbit
+        .moves()
+        .iter()
+        .flat_map(|m| m.chords(ARC_FIT_TOL))
+        .any(|(a0, a1)| seg_crosses_prior(a0, a1, top, bottom, prior))
 }
 
 /// The helix orbits of `prior` of radius `r` (#7158): `(start, center)`
@@ -130,10 +176,17 @@ fn orbit_crosses(d: Point2, c: Point2, top: f64, bottom: f64, prior: &[Move]) ->
 fn earlier_orbits(prior: &[Move], r: f64) -> Vec<(Point2, Point2)> {
     let mut out: Vec<(Point2, Point2)> = Vec::new();
     for mv in prior {
-        let Some(arc) = mv.arc.as_ref().filter(|_| mv.kind == MoveKind::Feed && mv.to.z < mv.from.z) else {
+        let Some(arc) = mv
+            .arc
+            .as_ref()
+            .filter(|_| mv.kind == MoveKind::Feed && mv.to.z < mv.from.z)
+        else {
             continue;
         };
-        let (d, c) = (Point2::new(mv.from.x, mv.from.y), Point2::new(arc.center.x, arc.center.y));
+        let (d, c) = (
+            Point2::new(mv.from.x, mv.from.y),
+            Point2::new(arc.center.x, arc.center.y),
+        );
         if (dist(d, c) - r).abs() <= 1e-6 && !out.iter().any(|&(e, f)| e == d && f == c) {
             out.push((d, c));
         }

@@ -23,8 +23,8 @@ use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::fixture_mesh::MeshedFixture;
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::verify::{
-    bands_vs_workholding, mesh_refined, rapids_vs_workholding, steel_stack, FixturePart, MeshSteel, SteelBand,
-    ToolGeom, Warning, Workholding,
+    FixturePart, MeshSteel, SteelBand, ToolGeom, Warning, Workholding, bands_vs_workholding,
+    mesh_refined, rapids_vs_workholding, steel_stack,
 };
 use camcraft_tools::holder_profile::HolderStack;
 
@@ -49,12 +49,28 @@ fn tool() -> ToolGeom {
 /// A closed, outward box: 12 facets sharing 8 exact corners.
 fn cube(lo: Point3, hi: Point3) -> Vec<Triangle> {
     let c = |i: usize| {
-        p(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })
+        p(
+            if i & 1 == 0 { lo.x } else { hi.x },
+            if i & 2 == 0 { lo.y } else { hi.y },
+            if i & 4 == 0 { lo.z } else { hi.z },
+        )
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
     quads
         .iter()
-        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
+        .flat_map(|q| {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
+                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
+            ]
+        })
         .collect()
 }
 
@@ -67,7 +83,11 @@ fn turned(tris: &[Triangle], k: [f64; 3], deg: f64, d: Point3) -> Vec<Triangle> 
     let (s, c) = deg.to_radians().sin_cos();
     let f = |v: Point3| {
         let w = [v.x, v.y, v.z];
-        let kx = [k[1] * w[2] - k[2] * w[1], k[2] * w[0] - k[0] * w[2], k[0] * w[1] - k[1] * w[0]];
+        let kx = [
+            k[1] * w[2] - k[2] * w[1],
+            k[2] * w[0] - k[0] * w[2],
+            k[0] * w[1] - k[1] * w[0],
+        ];
         let e = (k[0] * w[0] + k[1] * w[1] + k[2] * w[2]) * (1.0 - c);
         p(
             w[0] * c + kx[0] * s + k[0] * e + d.x,
@@ -75,7 +95,9 @@ fn turned(tris: &[Triangle], k: [f64; 3], deg: f64, d: Point3) -> Vec<Triangle> 
             w[2] * c + kx[2] * s + k[2] * e + d.z,
         )
     };
-    tris.iter().map(|t| Triangle::new(f(t.a), f(t.b), f(t.c))).collect()
+    tris.iter()
+        .map(|t| Triangle::new(f(t.a), f(t.b), f(t.c)))
+        .collect()
 }
 
 /// The exact AABB of the vertices - what `entity_world_aabb` reports.
@@ -101,14 +123,28 @@ fn stack(t: &ToolGeom) -> Vec<SteelBand> {
 /// the app's own composition (`posting::fixture_problems`).
 fn judge(path: &Toolpath, f: &MeshedFixture) -> (Vec<Warning>, Vec<Warning>) {
     let boxes = [f.aabb];
-    let wh = Workholding { a_turn_short: false, turning: &boxes, fixed: &[], axis: None , chain: None};
+    let wh = Workholding {
+        a_turn_short: false,
+        turning: &boxes,
+        fixed: &[],
+        axis: None,
+        chain: None,
+    };
     let t = tool();
     let st = stack(&t);
-    let steel = MeshSteel { fixtures: std::slice::from_ref(f), stack: &st, chord_tol: 0.01 };
+    let steel = MeshSteel {
+        fixtures: std::slice::from_ref(f),
+        stack: &st,
+        chord_tol: 0.01,
+    };
     let mut boxed = bands_vs_workholding(path, &t, &wh, None, 0.01);
     boxed.extend(rapids_vs_workholding(path, &t, &wh, None));
-    let mut meshed = mesh_refined(path, &wh, &steel, false, |w| bands_vs_workholding(path, &t, w, None, 0.01));
-    meshed.extend(mesh_refined(path, &wh, &steel, true, |w| rapids_vs_workholding(path, &t, w, None)));
+    let mut meshed = mesh_refined(path, &wh, &steel, false, |w| {
+        bands_vs_workholding(path, &t, w, None, 0.01)
+    });
+    meshed.extend(mesh_refined(path, &wh, &steel, true, |w| {
+        rapids_vs_workholding(path, &t, w, None)
+    }));
     (boxed, meshed)
 }
 
@@ -132,10 +168,13 @@ fn feed(a: Point3, b: Point3) -> Move {
 /// straight move? (A facet met, or a band standing inside the solid.)
 fn penetrates(f: &MeshedFixture, m: &Move, d: f64) -> bool {
     let Ok(mesh) = f.mesh() else { return false };
-    stack(&tool()).iter().filter(|b| b.hi - b.lo > 2.0 * d && b.r > d).any(|b| {
-        mesh.band_meets(m.from, m.to, b.lo + d, b.hi - d, b.r - d, 0.0)
-            || mesh.contains(p(m.from.x, m.from.y, m.from.z + 0.5 * (b.lo + b.hi)))
-    })
+    stack(&tool())
+        .iter()
+        .filter(|b| b.hi - b.lo > 2.0 * d && b.r > d)
+        .any(|b| {
+            mesh.band_meets(m.from, m.to, b.lo + d, b.hi - d, b.r - d, 0.0)
+                || mesh.contains(p(m.from.x, m.from.y, m.from.z + 0.5 * (b.lo + b.hi)))
+        })
 }
 
 #[test]
@@ -151,7 +190,10 @@ fn a_mesh_top_face_keeps_the_strict_dip_and_a_dip_convicts() {
     let (boxed, meshed) = judge(&path, &f);
     for (i, m) in path.moves.iter().enumerate().take(3) {
         assert_eq!(hit_at(&boxed, i), None, "flush is silent ({i}): {boxed:?}");
-        assert!(!penetrates(&f, m, 1e-6), "and the mesh agrees nothing goes in ({i})");
+        assert!(
+            !penetrates(&f, m, 1e-6),
+            "and the mesh agrees nothing goes in ({i})"
+        );
     }
     assert_eq!(hit_at(&meshed, 3), Some(FixturePart::Rapid), "{meshed:?}");
     assert_eq!(hit_at(&meshed, 4), Some(FixturePart::Flute), "{meshed:?}");
@@ -165,7 +207,12 @@ fn a_rotated_fixtures_top_edge_is_its_boxs_top() {
     // the turned vertices). Riding that plane is flush with the edge;
     // a thousandth below it crosses the edge and convicts through the
     // box - the mesh confirms.
-    let base = turned(&cube(p(-20.0, -10.0, -10.0), p(20.0, 10.0, 10.0)), [1.0, 0.0, 0.0], 45.0, p(0.0, 0.0, 0.0));
+    let base = turned(
+        &cube(p(-20.0, -10.0, -10.0), p(20.0, 10.0, 10.0)),
+        [1.0, 0.0, 0.0],
+        45.0,
+        p(0.0, 0.0, 0.0),
+    );
     let f = fixture(turned(&base, [0.0, 0.0, 1.0], 30.0, p(0.0, 0.0, 30.0)));
     let top = f.aabb.max.z;
     let path = Toolpath::new(vec![
@@ -244,7 +291,9 @@ impl Rng {
         a + (b - a) * self.next()
     }
     fn pick(&mut self, v: &[f64]) -> f64 {
-        v.get((self.next() * v.len() as f64) as usize).copied().unwrap_or(0.0)
+        v.get((self.next() * v.len() as f64) as usize)
+            .copied()
+            .unwrap_or(0.0)
     }
 }
 
@@ -257,9 +306,19 @@ fn no_straight_move_the_box_laws_clear_penetrates_the_mesh() {
     // under a bottom) - with jitter of a thousandth either way.
     let t = tool();
     let shapes = [
-        turned(&cube(p(-20.0, -10.0, -10.0), p(20.0, 10.0, 10.0)), [1.0, 0.0, 0.0], 45.0, p(0.0, 0.0, 30.0)),
+        turned(
+            &cube(p(-20.0, -10.0, -10.0), p(20.0, 10.0, 10.0)),
+            [1.0, 0.0, 0.0],
+            45.0,
+            p(0.0, 0.0, 30.0),
+        ),
         clamp(),
-        turned(&cube(p(-15.0, -15.0, -8.0), p(15.0, 15.0, 8.0)), [1.0, 2.0, 3.0], 37.0, p(5.0, -5.0, 40.0)),
+        turned(
+            &cube(p(-15.0, -15.0, -8.0), p(15.0, 15.0, 8.0)),
+            [1.0, 2.0, 3.0],
+            37.0,
+            p(5.0, -5.0, 40.0),
+        ),
     ];
     let tops: Vec<f64> = stack(&t).iter().flat_map(|b| [b.lo, b.hi]).collect();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
@@ -271,30 +330,52 @@ fn no_straight_move_the_box_laws_clear_penetrates_the_mesh() {
         planes.extend(zs.iter().flat_map(|z| tops.iter().map(move |h| z - h)));
         for _ in 0..4000 {
             let z = |rng: &mut Rng| {
-                let base = if rng.next() < 0.8 { rng.pick(&planes) } else { rng.range(-100.0, 120.0) };
+                let base = if rng.next() < 0.8 {
+                    rng.pick(&planes)
+                } else {
+                    rng.range(-100.0, 120.0)
+                };
                 base + rng.pick(&[0.0, 0.0, 0.0, 1e-3, -1e-3])
             };
-            let (z0, x0, y0) = (z(&mut rng), rng.range(-110.0, 110.0), rng.range(-60.0, 60.0));
+            let (z0, x0, y0) = (
+                z(&mut rng),
+                rng.range(-110.0, 110.0),
+                rng.range(-60.0, 60.0),
+            );
             let to = match (rng.next() * 3.0) as u8 {
                 0 => p(x0, y0, z(&mut rng)), // plunge or retract
                 1 => p(rng.range(-110.0, 110.0), rng.range(-60.0, 60.0), z0), // level
-                _ => p(rng.range(-110.0, 110.0), rng.range(-60.0, 60.0), z(&mut rng)), // ramp
+                _ => p(
+                    rng.range(-110.0, 110.0),
+                    rng.range(-60.0, 60.0),
+                    z(&mut rng),
+                ), // ramp
             };
             let from = p(x0, y0, z0);
-            let m = if rng.next() < 0.5 { rapid(from, to) } else { feed(from, to) };
+            let m = if rng.next() < 0.5 {
+                rapid(from, to)
+            } else {
+                feed(from, to)
+            };
             let path = Toolpath::new(vec![m]);
             let (boxed, meshed) = judge(&path, &f);
             total += 1;
             if boxed.is_empty() {
                 silent += 1;
                 assert!(meshed.is_empty(), "the mesh never adds a hit: {m:?}");
-                assert!(!penetrates(&f, &m, 1e-6), "box laws silent, mesh penetrated: {m:?}");
+                assert!(
+                    !penetrates(&f, &m, 1e-6),
+                    "box laws silent, mesh penetrated: {m:?}"
+                );
                 flush += usize::from(penetrates(&f, &m, -1e-6));
             }
         }
     }
     assert_eq!(total, 12_000);
-    assert!(silent > 1000, "the sweep must exercise the silences: {silent}");
+    assert!(
+        silent > 1000,
+        "the sweep must exercise the silences: {silent}"
+    );
     eprintln!("silent {silent} flush {flush}");
     assert!(flush > 50, "and flush contact among them: {flush}");
 }

@@ -19,9 +19,34 @@ const TOOL: &str = "EM-1000-4FL";
 fn world() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 20.0))));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 32.0, dy: 32.0, dz: 22.0 }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-15.0, -15.0, 0.0),
+                Point3::new(15.0, 15.0, 20.0),
+            ),
+        ),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 32.0,
+                dy: 32.0,
+                dz: 22.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }
@@ -111,9 +136,15 @@ fn the_6124_salt_moves_whole_model_3d_pocket_and_multi_axis_rough_stamps_only() 
     let world = world();
     let part = SrcRef::Entity("part".into());
     let (now, old) = now_and_before(&world, &part, &pocket3d());
-    assert_ne!(now, old, "a whole-model 3D Pocket cache saved before reads Stale");
+    assert_ne!(
+        now, old,
+        "a whole-model 3D Pocket cache saved before reads Stale"
+    );
     let (now, old) = now_and_before(&world, &part, &multi_axis_rough());
-    assert_ne!(now, old, "a whole-model Multi-Axis Rough cache saved before reads Stale");
+    assert_ne!(
+        now, old,
+        "a whole-model Multi-Axis Rough cache saved before reads Stale"
+    );
     let (now, old) = now_and_before(&world, &SrcRef::Stock, &pocket3d());
     assert_eq!(now, old, "a 3D Pocket on the stock keeps its stamp");
     let (now, old) = now_and_before(&world, &SrcRef::Stock, &face());

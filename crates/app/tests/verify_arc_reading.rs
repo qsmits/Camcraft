@@ -97,7 +97,9 @@ fn arc(c: Point2, rad: f64, a0: f64, a1: f64) -> Toolpath {
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
+    w.iter()
+        .filter(|w| matches!(w, Warning::Gouge { .. }))
+        .count()
 }
 
 /// The verdict floor: the cutter centre must stand at least this far off
@@ -137,16 +139,30 @@ fn a_nominal_arc_round_a_convex_wall_passes_where_the_old_chords_convicted_it() 
     let rad = 34.998;
     let t = arc(p2(0.0, 0.0), rad, 10f64.to_radians(), 100f64.to_radians());
     let wall_floor = 30.0 + RC - TOL; // the least centre radius the floor allows
-    assert!(rad >= wall_floor, "the arc honours the verdict: clearance {}", rad - 30.0);
+    assert!(
+        rad >= wall_floor,
+        "the arc honours the verdict: clearance {}",
+        rad - 30.0
+    );
     // The old reading (inscribed chords at the whole tolerance) stood up
     // to 10 um inside the arc, toward the island: past the floor.
     let old = least_radius(&t.moves[0], TOL);
-    assert!(old < wall_floor, "the old chords read the arc inside the floor: {old} vs {wall_floor}");
+    assert!(
+        old < wall_floor,
+        "the old chords read the arc inside the floor: {old} vs {wall_floor}"
+    );
     // The quarter reading stays within 2.5 um of the arc: above it.
     let new = least_radius(&t.moves[0], TOL * 0.25);
-    assert!(new >= wall_floor && rad - new <= TOL * 0.25 + 1e-9, "the quarter reading hugs the arc: {new}");
+    assert!(
+        new >= wall_floor && rad - new <= TOL * 0.25 + 1e-9,
+        "the quarter reading hugs the arc: {new}"
+    );
     // And the law's verdict follows the correct reading: silent.
-    assert_eq!(verify(&t, &ctx(&island_region(), &tool_r(RC))), Vec::new(), "a nominal arc is no gouge");
+    assert_eq!(
+        verify(&t, &ctx(&island_region(), &tool_r(RC))),
+        Vec::new(),
+        "a nominal arc is no gouge"
+    );
 }
 
 #[test]
@@ -157,7 +173,10 @@ fn an_arc_cut_past_the_floor_round_a_convex_wall_is_convicted() {
     let rad = 34.975;
     let t = arc(p2(0.0, 0.0), rad, 10f64.to_radians(), 100f64.to_radians());
     assert!(rad - 30.0 < RC - TOL);
-    assert!(least_radius(&t.moves[0], TOL) - 30.0 < RC - TOL, "the old reading convicted it too");
+    assert!(
+        least_radius(&t.moves[0], TOL) - 30.0 < RC - TOL,
+        "the old reading convicted it too"
+    );
     let w = verify(&t, &ctx(&island_region(), &tool_r(RC)));
     assert_eq!(w, vec![Warning::Gouge { at: 0 }]);
 }
@@ -192,9 +211,17 @@ fn an_arc_bowing_past_the_floor_into_a_straight_wall_is_convicted_where_the_old_
     let (rad, apex) = (20.0, 16.015);
     let c = p2(20.0, apex - rad);
     let half = 0.155;
-    let t = arc(c, rad, std::f64::consts::FRAC_PI_2 - half, std::f64::consts::FRAC_PI_2 + half);
+    let t = arc(
+        c,
+        rad,
+        std::f64::consts::FRAC_PI_2 - half,
+        std::f64::consts::FRAC_PI_2 + half,
+    );
     let true_clearance = 20.0 - apex;
-    assert!(true_clearance < floor(), "the arc really cuts past the floor: {true_clearance}");
+    assert!(
+        true_clearance < floor(),
+        "the arc really cuts past the floor: {true_clearance}"
+    );
     let highest = |tol: f64| {
         t.moves[0]
             .chords(tol)
@@ -202,8 +229,16 @@ fn an_arc_bowing_past_the_floor_into_a_straight_wall_is_convicted_where_the_old_
             .flat_map(|&(a, b)| [a.y, b.y])
             .fold(f64::NEG_INFINITY, f64::max)
     };
-    assert!(20.0 - highest(TOL) >= floor(), "the old chords hid it: read {}", 20.0 - highest(TOL));
-    assert!(20.0 - highest(TOL * 0.25) < floor(), "the quarter reading sees it: {}", 20.0 - highest(TOL * 0.25));
+    assert!(
+        20.0 - highest(TOL) >= floor(),
+        "the old chords hid it: read {}",
+        20.0 - highest(TOL)
+    );
+    assert!(
+        20.0 - highest(TOL * 0.25) < floor(),
+        "the quarter reading sees it: {}",
+        20.0 - highest(TOL * 0.25)
+    );
     let w = verify(&t, &ctx(&region, &tool()));
     assert_eq!(gouges(&w), 1, "{w:?}");
     assert_eq!(w, vec![Warning::Gouge { at: 0 }]);
@@ -227,10 +262,19 @@ fn the_quarter_reading_is_never_coarser_than_the_old_one_at_any_radius() {
                 .fold(0.0f64, f64::max)
         };
         let (old, new) = (m.chords(TOL).len(), m.chords(TOL * 0.25).len());
-        assert!(new >= old, "r = {rad}: {new} chords at the quarter reading, {old} at the old one");
-        assert!(sag(TOL * 0.25) <= sag(TOL) + 1e-12, "r = {rad}: the quarter reading is coarser");
+        assert!(
+            new >= old,
+            "r = {rad}: {new} chords at the quarter reading, {old} at the old one"
+        );
+        assert!(
+            sag(TOL * 0.25) <= sag(TOL) + 1e-12,
+            "r = {rad}: the quarter reading is coarser"
+        );
         if rad <= 500.0 {
-            assert!(sag(TOL * 0.25) <= TOL * 0.25 + 1e-9, "r = {rad}: within its 2.5 um below the clamp");
+            assert!(
+                sag(TOL * 0.25) <= TOL * 0.25 + 1e-9,
+                "r = {rad}: within its 2.5 um below the clamp"
+            );
         }
     }
 }
@@ -249,20 +293,35 @@ fn boundary_mode_keeps_the_old_joints_so_a_sharp_vertex_on_one_stays_convicted()
     let t = arc(p2(0.0, 0.0), rad, 0.0, sweep);
     let m = &t.moves[0];
     let (old, new) = (m.chords(TOL), m.chords(TOL * 0.25));
-    assert_eq!((old.len(), new.len()), (3, 5), "the case needs 3 old chords and 5 new ones");
+    assert_eq!(
+        (old.len(), new.len()),
+        (3, 5),
+        "the case needs 3 old chords and 5 new ones"
+    );
     // The old joint at 0.016 rad, and no new joint near it.
     let a = sweep / 3.0;
     let joint = p2(rad * a.cos(), rad * a.sin());
     let near = |p: Point2| (p.x - joint.x).hypot(p.y - joint.y) < 1e-6;
-    assert!(old.iter().any(|&(_, b)| near(b)), "an old joint stands at {a} rad");
-    assert!(!new.iter().any(|&(x, y)| near(x) || near(y)), "no new joint stands there");
+    assert!(
+        old.iter().any(|&(_, b)| near(b)),
+        "an old joint stands at {a} rad"
+    );
+    assert!(
+        !new.iter().any(|&(x, y)| near(x) || near(y)),
+        "no new joint stands there"
+    );
     let (ux, uy) = (a.cos(), a.sin()); // outward from the arc at the joint
     let (tx, ty) = (-uy, ux); // along the arc
     // A sharp island vertex `d` outside the old joint, its sides opening
     // away from the arc (half-angle ~14 deg), in a pocket far from the arc.
     let region_at = |d: f64| {
         let v = p2(joint.x + ux * d, joint.y + uy * d);
-        let side = |s: f64| p2(v.x + ux * 20.0 + tx * 5.0 * s, v.y + uy * 20.0 + ty * 5.0 * s);
+        let side = |s: f64| {
+            p2(
+                v.x + ux * 20.0 + tx * 5.0 * s,
+                v.y + uy * 20.0 + ty * 5.0 * s,
+            )
+        };
         let island = Loop::new(vec![v, side(1.0), side(-1.0)]).expect("island");
         Region::new(vec![rect(150.0, -50.0, 260.0, 60.0), island]).expect("region")
     };
@@ -275,7 +334,11 @@ fn boundary_mode_keeps_the_old_joints_so_a_sharp_vertex_on_one_stays_convicted()
     // 50, 40 and 10 um past the floor: convicted, as the old reading did.
     for d in [3.94, 3.95, 3.98] {
         assert!(d < floor());
-        assert_eq!(boundary(&region_at(d)), vec![Warning::Gouge { at: 0 }], "clearance {d}");
+        assert_eq!(
+            boundary(&region_at(d)),
+            vec![Warning::Gouge { at: 0 }],
+            "clearance {d}"
+        );
     }
     // Just outside the floor: clean.
     for d in [3.995, 4.0] {
@@ -302,7 +365,12 @@ fn boundary_mode_judges_the_union_joints_against_the_tightened_floor() {
     let (tx, ty) = (-uy, ux);
     let region_at = |d: f64| {
         let v = p2(joint.x + ux * d, joint.y + uy * d);
-        let side = |s: f64| p2(v.x + ux * 20.0 + tx * 5.0 * s, v.y + uy * 20.0 + ty * 5.0 * s);
+        let side = |s: f64| {
+            p2(
+                v.x + ux * 20.0 + tx * 5.0 * s,
+                v.y + uy * 20.0 + ty * 5.0 * s,
+            )
+        };
         let island = Loop::new(vec![v, side(1.0), side(-1.0)]).expect("island");
         Region::new(vec![rect(150.0, -50.0, 260.0, 60.0), island]).expect("region")
     };
@@ -322,22 +390,44 @@ fn boundary_mode_judges_the_union_joints_against_the_tightened_floor() {
     // excess - at the old joint, so the union reading is what found it.
     for d in [3.991, 3.993, 3.995] {
         assert!(d >= floor() && d < tight);
-        assert_eq!(boundary(&region_at(d), 0.0), Vec::new(), "full fidelity, clearance {d}");
-        assert_eq!(boundary(&region_at(d), excess), vec![Warning::Gouge { at: 0 }], "coarse model, clearance {d}");
+        assert_eq!(
+            boundary(&region_at(d), 0.0),
+            Vec::new(),
+            "full fidelity, clearance {d}"
+        );
+        assert_eq!(
+            boundary(&region_at(d), excess),
+            vec![Warning::Gouge { at: 0 }],
+            "coarse model, clearance {d}"
+        );
     }
     // Inside the plain floor: convicted either way (the #689 verdict).
-    assert_eq!(boundary(&region_at(3.98), 0.0), vec![Warning::Gouge { at: 0 }]);
-    assert_eq!(boundary(&region_at(3.98), excess), vec![Warning::Gouge { at: 0 }]);
+    assert_eq!(
+        boundary(&region_at(3.98), 0.0),
+        vec![Warning::Gouge { at: 0 }]
+    );
+    assert_eq!(
+        boundary(&region_at(3.98), excess),
+        vec![Warning::Gouge { at: 0 }]
+    );
     // Outside the tightened floor: clean either way - the tightening is
     // not a blanket conviction, and the reading added no false gouge.
     for d in [3.997, 4.0] {
         assert!(d >= tight);
         assert_eq!(boundary(&region_at(d), 0.0), Vec::new(), "clearance {d}");
-        assert_eq!(boundary(&region_at(d), excess), Vec::new(), "coarse model, clearance {d}");
+        assert_eq!(
+            boundary(&region_at(d), excess),
+            Vec::new(),
+            "coarse model, clearance {d}"
+        );
     }
     // An excess that uses the whole tolerance reads untightened (the
     // program gate refuses instead): the full-fidelity verdicts exactly.
     for d in [3.98, 3.993, 4.0] {
-        assert_eq!(boundary(&region_at(d), 0.02), boundary(&region_at(d), 0.0), "clearance {d}");
+        assert_eq!(
+            boundary(&region_at(d), 0.02),
+            boundary(&region_at(d), 0.0),
+            "clearance {d}"
+        );
     }
 }

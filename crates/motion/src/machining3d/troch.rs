@@ -29,11 +29,11 @@ use crate::cl::{PathBuilder, Toolpath};
 use crate::entry::disc_clears;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
-use crate::stock_sim::Columns;
 use crate::machining2d::{
-    AdaptiveMethod, AdaptiveTrochParams, DEFAULT_MAX_ENGAGEMENT, GenError, PocketParams, PocketStrategy, TrochLevel, WHO_3D,
-    plan_troch_level, troch_refusal_text,
+    AdaptiveMethod, AdaptiveTrochParams, DEFAULT_MAX_ENGAGEMENT, GenError, PocketParams,
+    PocketStrategy, TrochLevel, WHO_3D, plan_troch_level, troch_refusal_text,
 };
+use crate::stock_sim::Columns;
 
 /// Said once per path cut by the method.
 pub const TROCH_SETTINGS: &str = "3D Adaptive (Trochoidal): the loops enter by their own bore helix and link over the retract plane - the Entry, level link and pass link settings are not read on a trochoidal level";
@@ -59,7 +59,12 @@ pub fn pocket3d_trochoidal(
         true => run_rest_with(facets, footprint, p, false, mask, av, method).map(|(t, _)| t),
     }?;
     if let Some(a) = av {
-        let _ = camcraft_sim::verify::elevate_rapid_links(&mut path, a, None, camcraft_sim::verify::AVOID_PAD);
+        let _ = camcraft_sim::verify::elevate_rapid_links(
+            &mut path,
+            a,
+            None,
+            camcraft_sim::verify::AVOID_PAD,
+        );
     }
     Ok(path)
 }
@@ -80,9 +85,13 @@ impl Run {
     /// `plain`: the coarse planar ladder - no rest pass, shell or wrap.
     pub(super) fn new(method: AdaptiveMethod, p: &Pocket3DParams, plain: bool) -> Self {
         let ap = &p.links.approach;
-        let stock_top = ap.entry_top(p.top_z).max(ap.stock_top.filter(|s| s.is_finite()).unwrap_or(p.top_z));
+        let stock_top = ap
+            .entry_top(p.top_z)
+            .max(ap.stock_top.filter(|s| s.is_finite()).unwrap_or(p.top_z));
         Self {
-            on: plain && method == AdaptiveMethod::Trochoidal && p.strategy == PocketStrategy::Adaptive,
+            on: plain
+                && method == AdaptiveMethod::Trochoidal
+                && p.strategy == PocketStrategy::Adaptive,
             cleared: Vec::new(),
             stock_top,
             levels: 0,
@@ -101,7 +110,14 @@ impl Run {
     /// `Ok(false)`: the method is off, or it refused the level - said,
     /// with its Z - and the caller's plan cuts it. Nothing is posted on
     /// a refusal: the level is built on a copy of the path.
-    pub(super) fn level(&mut self, b: &mut PathBuilder, center: &Region, p: &Pocket3DParams, z: f64, hop_z: f64) -> Result<bool, GenError> {
+    pub(super) fn level(
+        &mut self,
+        b: &mut PathBuilder,
+        center: &Region,
+        p: &Pocket3DParams,
+        z: f64,
+        hop_z: f64,
+    ) -> Result<bool, GenError> {
         if !self.on {
             return Ok(false);
         }
@@ -125,14 +141,21 @@ impl Run {
             blend_turns: false,
             links: p.links,
         };
-        let cleared = |c: Point2, rad: f64| self.cleared.iter().rev().find(|(_, reg)| disc_clears(reg, c, rad)).map(|(zk, _)| *zk);
-        let attempt = plan_troch_level(center, &pp, &AdaptiveTrochParams::default()).and_then(|lvl| {
-            let mut trial = b.clone();
-            let n0 = trial.moves_len();
-            lvl.emit(&mut trial, &pp, z, hop_z, self.stock_top, &cleared)?;
-            TrochLevel::check(trial.moves(), n0, center)?;
-            Ok((lvl, trial))
-        });
+        let cleared = |c: Point2, rad: f64| {
+            self.cleared
+                .iter()
+                .rev()
+                .find(|(_, reg)| disc_clears(reg, c, rad))
+                .map(|(zk, _)| *zk)
+        };
+        let attempt =
+            plan_troch_level(center, &pp, &AdaptiveTrochParams::default()).and_then(|lvl| {
+                let mut trial = b.clone();
+                let n0 = trial.moves_len();
+                lvl.emit(&mut trial, &pp, z, hop_z, self.stock_top, &cleared)?;
+                TrochLevel::check(trial.moves(), n0, center)?;
+                Ok((lvl, trial))
+            });
         match attempt {
             Ok((lvl, trial)) => {
                 *b = trial;
@@ -158,8 +181,12 @@ impl Run {
             Err(GenError::Geo(e)) => Err(GenError::Geo(e)),
             Err(e) => {
                 let why = troch_refusal_text(&e);
-                let why = why.strip_prefix(WHO_3D).map_or(why.as_str(), |w| w.trim_start_matches(':').trim_start());
-                b.note(format!("{WHO_3D}: {why} - the Spiral plan cuts the level at Z {z:.3} instead"));
+                let why = why
+                    .strip_prefix(WHO_3D)
+                    .map_or(why.as_str(), |w| w.trim_start_matches(':').trim_start());
+                b.note(format!(
+                    "{WHO_3D}: {why} - the Spiral plan cuts the level at Z {z:.3} instead"
+                ));
                 self.fell += 1;
                 Ok(false)
             }

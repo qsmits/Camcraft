@@ -6,8 +6,8 @@
 //!
 //! Provenance: our own document law; no vendor material.
 
-use camcraft_app::stock_proposal::{self, Fitted};
 use camcraft_app::setup;
+use camcraft_app::stock_proposal::{self, Fitted};
 
 use crate::state::State;
 
@@ -23,8 +23,12 @@ impl State {
     /// At the end of a frame: the same for a change that no command of the
     /// window brought, with the origins that went along named (#8281).
     pub(crate) fn follow_with_proposed_stock_and_tell(&mut self) {
-        if self.follow.proposals.version != Some(self.doc_version) || self.follow.proposals.document != self.history.identity() {
-            self.tell_moved_origins(&camcraft_app::wcs_origin_watch::OriginWatch::take(&self.world));
+        if self.follow.proposals.version != Some(self.doc_version)
+            || self.follow.proposals.document != self.history.identity()
+        {
+            self.tell_moved_origins(&camcraft_app::wcs_origin_watch::OriginWatch::take(
+                &self.world,
+            ));
         }
     }
 
@@ -32,13 +36,23 @@ impl State {
     /// parts again when they moved. Runs only when the document changed.
     pub(crate) fn follow_with_proposed_stock(&mut self) {
         let document = self.history.identity();
-        if self.follow.proposals.version == Some(self.doc_version) && self.follow.proposals.document == document {
+        if self.follow.proposals.version == Some(self.doc_version)
+            && self.follow.proposals.document == document
+        {
             return;
         }
         let last = std::mem::take(&mut self.follow.proposals);
-        let known = if last.document == document { last.fitted } else { Vec::new() };
+        let known = if last.document == document {
+            last.fitted
+        } else {
+            Vec::new()
+        };
         let names = setup::names(&self.world);
-        let names = if names.is_empty() { vec![String::new()] } else { names };
+        let names = if names.is_empty() {
+            vec![String::new()]
+        } else {
+            names
+        };
         let mut moved = false;
         let mut fitted = Vec::new();
         for name in names {
@@ -48,14 +62,19 @@ impl State {
                 moved |= stock_proposal::follow(&self.world, ctx, before);
             }
             // No part at the moment: the room is kept for the next one.
-            let now = stock_proposal::fitted(&self.world, ctx).or(before.filter(|_| stock_proposal::of_setup(&self.world, ctx)));
+            let now = stock_proposal::fitted(&self.world, ctx)
+                .or(before.filter(|_| stock_proposal::of_setup(&self.world, ctx)));
             fitted.extend(now.map(|f| (name, f)));
         }
         if moved {
             // The page, the view and the caches read the new block.
             self.doc_version += 1;
         }
-        self.follow.proposals = ProposalsSeen { document, version: Some(self.doc_version), fitted };
+        self.follow.proposals = ProposalsSeen {
+            document,
+            version: Some(self.doc_version),
+            fitted,
+        };
     }
 }
 

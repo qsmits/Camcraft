@@ -22,7 +22,7 @@
 //! own: `StockZBottom` stays the controller-identity law of #1666's
 //! Klartext blank, so no other post's input moves.
 
-use crate::geometry::{transform_point, Point3};
+use crate::geometry::{Point3, transform_point};
 use crate::model;
 use crate::post::cnc::Record;
 use crate::setup_stock::StockSource;
@@ -46,11 +46,21 @@ fn kind_of(world: &World, setup: Option<&str>) -> Option<(&'static str, Option<f
     let e = crate::setup::stock_entity(world, setup)?;
     let shape = model::stock_def_of(world, &e)?;
     let rot = model::transform_of(world, &e).unwrap_or_default().rot;
-    let axis = |x: f64, y: f64, z: f64| world_axis(transform_point(Point3::new(x, y, z), Point3::ZERO, rot));
+    let axis = |x: f64, y: f64, z: f64| {
+        world_axis(transform_point(Point3::new(x, y, z), Point3::ZERO, rot))
+    };
     Some(match shape {
         StockShape::Box { .. } => {
-            let (a, b, c) = (axis(1.0, 0.0, 0.0), axis(0.0, 1.0, 0.0), axis(0.0, 0.0, 1.0));
-            if a.is_some() && b.is_some() && c.is_some() { ("box", None) } else { ("rotated", None) }
+            let (a, b, c) = (
+                axis(1.0, 0.0, 0.0),
+                axis(0.0, 1.0, 0.0),
+                axis(0.0, 0.0, 1.0),
+            );
+            if a.is_some() && b.is_some() && c.is_some() {
+                ("box", None)
+            } else {
+                ("rotated", None)
+            }
         }
         StockShape::Cylinder { diameter, .. } => match axis(0.0, 0.0, 1.0) {
             Some(0) => ("cylinder-x", Some(diameter)),
@@ -66,18 +76,33 @@ fn kind_of(world: &World, setup: Option<&str>) -> Option<(&'static str, Option<f
 /// setup has a stock and the stream states its box. Any other stream is
 /// unchanged.
 pub(super) fn insert(world: &World, setup: Option<&str>, records: &mut Vec<Record>) {
-    let Some(at) = records.iter().position(|r| matches!(r, Record::Param { name, .. } if name == "StockZTop")) else {
+    let Some(at) = records
+        .iter()
+        .position(|r| matches!(r, Record::Param { name, .. } if name == "StockZTop"))
+    else {
         return;
     };
-    let (Some((kind, diameter)), Some(bounds)) = (kind_of(world, setup), crate::setup_stock::effective_stock_aabb(world, setup)) else {
+    let (Some((kind, diameter)), Some(bounds)) = (
+        kind_of(world, setup),
+        crate::setup_stock::effective_stock_aabb(world, setup),
+    ) else {
         return;
     };
     let mut add = vec![
-        Record::Param { name: "StockShape".into(), value: json!(kind) },
-        Record::Param { name: "StockShapeBottom".into(), value: json!(bounds.min.z) },
+        Record::Param {
+            name: "StockShape".into(),
+            value: json!(kind),
+        },
+        Record::Param {
+            name: "StockShapeBottom".into(),
+            value: json!(bounds.min.z),
+        },
     ];
     if let Some(d) = diameter.filter(|d| d.is_finite() && *d > 0.0) {
-        add.push(Record::Param { name: "StockShapeDiameter".into(), value: json!(d) });
+        add.push(Record::Param {
+            name: "StockShapeDiameter".into(),
+            value: json!(d),
+        });
     }
     let tail = records.split_off(at + 1);
     records.extend(add);

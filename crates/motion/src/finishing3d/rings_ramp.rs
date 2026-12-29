@@ -103,7 +103,13 @@ fn facet_aabb_overlaps(f: &Triangle, bounds: [f64; 6]) -> bool {
 
 /// Does a straight center move from `a` to `b` keep the ball clear of
 /// every facet to within `tol` of its radius?
-pub(in super::super) fn leg_clears(facets: &[Triangle], a: Point3, b: Point3, r: f64, tol: f64) -> bool {
+pub(in super::super) fn leg_clears(
+    facets: &[Triangle],
+    a: Point3,
+    b: Point3,
+    r: f64,
+    tol: f64,
+) -> bool {
     let limit = r - tol;
     let bounds = [
         a.x.min(b.x) - r,
@@ -166,16 +172,26 @@ pub(super) enum PlanError {
 }
 
 fn too_short(closed: bool, msg: &'static str) -> PlanError {
-    if closed { PlanError::Refused(msg.into()) } else { PlanError::RunTooShort }
+    if closed {
+        PlanError::Refused(msg.into())
+    } else {
+        PlanError::RunTooShort
+    }
 }
 
 fn fmt_angle(a: f64) -> String {
     if a == 0.0 || a.abs() >= 0.1 {
         format!("{a:.1}")
     } else if a.abs() >= 0.001 {
-        format!("{a:.4}").trim_end_matches('0').trim_end_matches('.').to_string()
+        format!("{a:.4}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
     } else {
-        format!("{a:.6}").trim_end_matches('0').trim_end_matches('.').to_string()
+        format!("{a:.6}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
     }
 }
 
@@ -210,11 +226,19 @@ impl SkippedRuns {
         self.runs.first().map(|(z, _)| *z)
     }
 
-    pub(super) fn guard_plunge(&self, b: &mut PathBuilder, entry: Point2, z_tip: f64, margin: f64) -> bool {
+    pub(super) fn guard_plunge(
+        &self,
+        b: &mut PathBuilder,
+        entry: Point2,
+        z_tip: f64,
+        margin: f64,
+    ) -> bool {
         let m2 = margin * margin;
         let hit = self.runs.iter().find(|(skip_z, poly)| {
             z_tip < skip_z - 1e-6
-                && (poly.windows(2).any(|w| dist2_pt_seg2(entry, w[0], w[1]) <= m2)
+                && (poly
+                    .windows(2)
+                    .any(|w| dist2_pt_seg2(entry, w[0], w[1]) <= m2)
                     || poly.first().is_some_and(|p| dist2_pt2(entry, *p) <= m2))
         });
         if let Some((skip_z, _)) = hit {
@@ -226,9 +250,17 @@ impl SkippedRuns {
         false
     }
 
-    pub(super) fn guard_normal(&self, b: &mut PathBuilder, plan: &RampEntry, r: f64, tol: f64) -> bool {
+    pub(super) fn guard_normal(
+        &self,
+        b: &mut PathBuilder,
+        plan: &RampEntry,
+        r: f64,
+        tol: f64,
+    ) -> bool {
         match plan {
-            RampEntry::Normal { cs, .. } => self.guard_plunge(b, Point2::new(cs.x, cs.y), cs.z - r, 2.0 * r + tol),
+            RampEntry::Normal { cs, .. } => {
+                self.guard_plunge(b, Point2::new(cs.x, cs.y), cs.z - r, 2.0 * r + tol)
+            }
             _ => false,
         }
     }
@@ -286,7 +318,9 @@ pub(super) fn plan_entry(
     let entry = poly[0];
     let c = Point3::new(entry.x, entry.y, z_tip + r);
     let Some((n, along)) = contact_normal(facets, c) else {
-        return Err(PlanError::Refused("no contact direction at the ring entry".into()));
+        return Err(PlanError::Refused(
+            "no contact direction at the ring entry".into(),
+        ));
     };
     let tilt = (n.x * n.x + n.y * n.y).sqrt();
     if n.z < DOWNWARD_NZ {
@@ -300,7 +334,8 @@ pub(super) fn plan_entry(
                 "the contact sits on an open edge rather than a wall; no ramp entry can lift off it".into(),
             ));
         }
-        return along::plan(facets, poly, closed, z_tip, r, p, approach_z_at, cut).map(RampEntry::AlongRing);
+        return along::plan(facets, poly, closed, z_tip, r, p, approach_z_at, cut)
+            .map(RampEntry::AlongRing);
     }
     if tilt < SPLIT_MZ {
         return Ok(RampEntry::Gentle);
@@ -308,10 +343,20 @@ pub(super) fn plan_entry(
     let cs = Point3::new(c.x + r * n.x, c.y + r * n.y, c.z + r * n.z);
     let approach_z = approach_z_at(cs.x, cs.y);
     if cs.z > approach_z + r {
-        return Err(PlanError::Refused("the ramp start sits above the approach plane".into()));
+        return Err(PlanError::Refused(
+            "the ramp start sits above the approach plane".into(),
+        ));
     }
-    if !leg_clears(facets, Point3::new(cs.x, cs.y, approach_z + r), cs, r, p.tolerance) {
-        return Err(PlanError::Refused("the vertical approach bites the wall".into()));
+    if !leg_clears(
+        facets,
+        Point3::new(cs.x, cs.y, approach_z + r),
+        cs,
+        r,
+        p.tolerance,
+    ) {
+        return Err(PlanError::Refused(
+            "the vertical approach bites the wall".into(),
+        ));
     }
     if !leg_clears(facets, cs, c, r, p.tolerance) {
         return Err(PlanError::Refused("the diagonal bites the wall".into()));
@@ -339,7 +384,11 @@ pub(super) fn emit_entry(
             b.push(MoveKind::Rapid, Point3::new(x, y, approach_z), None);
         }
         Some(_) => {
-            b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, approach_z), Some(p.feed));
+            b.push(
+                MoveKind::Feed,
+                Point3::new(cur.x, cur.y, approach_z),
+                Some(p.feed),
+            );
             b.push(MoveKind::Rapid, Point3::new(x, y, approach_z), None);
         }
     };
@@ -387,7 +436,10 @@ mod tests {
         // Above skipped level: must allow (kills removing z_tip < skip_z check).
         assert!(!s.guard_plunge(&mut b, Point2::new(5.0, 0.0), 5.1, margin));
         // Certified Normal entry whose vertical plunge lands below skip_z within margin.
-        let plan = RampEntry::Normal { cs: Point3::new(5.0, 1.5 * r, 4.0 + r), approach_z: 10.0 };
+        let plan = RampEntry::Normal {
+            cs: Point3::new(5.0, 1.5 * r, 4.0 + r),
+            approach_z: 10.0,
+        };
         assert!(s.guard_normal(&mut b, &plan, r, tol));
     }
 }

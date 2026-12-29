@@ -21,32 +21,44 @@ pub fn parse_calls(provider: Provider, response: &Value) -> Result<Vec<ToolCall>
     let blocks = match provider {
         Provider::Anthropic => array(&response["content"], "content")?,
         Provider::OpenAiResponses => array(&response["output"], "output")?,
-        Provider::OpenAiChat => array(&response["choices"][0]["message"]["tool_calls"], "tool_calls")?,
+        Provider::OpenAiChat => array(
+            &response["choices"][0]["message"]["tool_calls"],
+            "tool_calls",
+        )?,
         Provider::Gemini => array(&response["candidates"][0]["content"]["parts"], "parts")?,
     };
     let mut calls: Vec<ToolCall> = Vec::new();
     for block in blocks {
         let (raw, id_key, args_key, encoded) = match provider {
             Provider::Anthropic if block["type"] == "tool_use" => (block, "id", "input", false),
-            Provider::OpenAiResponses if block["type"] == "function_call" => (block, "call_id", "arguments", true),
+            Provider::OpenAiResponses if block["type"] == "function_call" => {
+                (block, "call_id", "arguments", true)
+            }
             Provider::OpenAiChat => {
                 if block["type"] != "function" {
                     return Err("tool_calls.type must be function".into());
                 }
                 (&block["function"], "id", "arguments", true)
             }
-            Provider::Gemini if block.get("functionCall").is_some() => (&block["functionCall"], "id", "args", false),
+            Provider::Gemini if block.get("functionCall").is_some() => {
+                (&block["functionCall"], "id", "args", false)
+            }
             _ => continue,
         };
         let name = string(raw, "name")?;
-        let id_source = if provider == Provider::OpenAiChat { block } else { raw };
+        let id_source = if provider == Provider::OpenAiChat {
+            block
+        } else {
+            raw
+        };
         let id = if provider == Provider::Gemini && id_source.get(id_key).is_none() {
             String::new()
         } else {
             string(id_source, id_key)?.to_owned()
         };
         let arguments = if encoded {
-            serde_json::from_str(string(raw, args_key)?).map_err(|e| format!("{name}.{args_key}: {e}"))?
+            serde_json::from_str(string(raw, args_key)?)
+                .map_err(|e| format!("{name}.{args_key}: {e}"))?
         } else if provider == Provider::Gemini {
             raw.get(args_key).cloned().unwrap_or_else(|| json!({}))
         } else {
@@ -92,7 +104,9 @@ pub fn tool_result(provider: Provider, call: &ToolCall, result: &Value) -> Value
         Provider::Anthropic => json!({"type":"tool_result","tool_use_id":call.id,
             "content":content,"is_error":result["isError"].as_bool().unwrap_or(false)}),
         Provider::OpenAiChat => json!({"role":"tool","tool_call_id":call.id,"content":content}),
-        Provider::OpenAiResponses => json!({"type":"function_call_output","call_id":call.id,"output":content}),
+        Provider::OpenAiResponses => {
+            json!({"type":"function_call_output","call_id":call.id,"output":content})
+        }
         Provider::Gemini => {
             let mut response = json!({"name":call.name,"response":result});
             if !call.id.is_empty() {

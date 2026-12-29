@@ -10,10 +10,10 @@
 mod area_support;
 mod common;
 // #4735: an open run that ends at a wall is refused by name.
-#[path = "chamfer_open_edges/wall.rs"]
-mod wall;
 #[path = "chamfer_open_edges/picks.rs"]
 mod picks;
+#[path = "chamfer_open_edges/wall.rs"]
+mod wall;
 // #5621: Top Z above the picked edge reads the wall under that edge.
 #[path = "chamfer_open_edges/lifted.rs"]
 mod lifted;
@@ -23,18 +23,18 @@ mod fidelity_refusal;
 // #6594 S3a: the one ride that the refusal lets through.
 #[path = "chamfer_open_edges/exact_ride.rs"]
 mod exact_ride;
+#[path = "chamfer_open_edges/exact_ride_arcs.rs"]
+mod exact_ride_arcs;
 #[path = "chamfer_open_edges/exact_ride_doors.rs"]
 mod exact_ride_doors;
 #[path = "chamfer_open_edges/exact_ride_loops.rs"]
 mod exact_ride_loops;
-#[path = "chamfer_open_edges/exact_ride_posts.rs"]
-mod exact_ride_posts;
-#[path = "chamfer_open_edges/exact_ride_plate.rs"]
-mod exact_ride_plate;
-#[path = "chamfer_open_edges/exact_ride_arcs.rs"]
-mod exact_ride_arcs;
 #[path = "chamfer_open_edges/exact_ride_machines.rs"]
 mod exact_ride_machines;
+#[path = "chamfer_open_edges/exact_ride_plate.rs"]
+mod exact_ride_plate;
+#[path = "chamfer_open_edges/exact_ride_posts.rs"]
+mod exact_ride_posts;
 // #7888: the note of a ride in a program of several files.
 #[path = "chamfer_open_edges/exact_ride_files.rs"]
 mod exact_ride_files;
@@ -196,8 +196,7 @@ fn a_selected_open_edge_offsets_by_the_minimum_radius() {
         .filter(|m| m.kind == MoveKind::Feed && (m.to.z - 7.0).abs() < 1e-9)
         .collect();
     assert!(
-        tip.iter()
-            .any(|m| (m.to.y - 22.0).abs() < 1e-9),
+        tip.iter().any(|m| (m.to.y - 22.0).abs() < 1e-9),
         "the axis is 2 mm beyond the selected north wall: {tip:?}"
     );
     assert!(
@@ -281,10 +280,7 @@ fn open_chamfer_runs_with_boundary_area_settings_refuse_by_name() {
     );
     o.tool = CONE.into();
     let why = run(&w, &o).expect_err("Boundary settings cannot shape open chamfer runs");
-    assert!(
-        why.contains("Boundary settings shape an area"),
-        "{why}"
-    );
+    assert!(why.contains("Boundary settings shape an area"), "{why}");
     assert!(why.contains("open chamfer runs"), "{why}");
     assert!(why.contains("reset them"), "{why}");
 }
@@ -330,6 +326,9 @@ fn partial_loop_pick_notes_sharp_edges_in_plain_english() {
     assert!(note.contains("X0.000 Y-20.000"), "{note}");
     assert!(note.contains("X-20.000 Y0.000"), "{note}");
     for gcode in ["G0", "G1", "G2", "G3", "M3", "M5"] {
-        assert!(!note.contains(gcode), "note must have no G-code terms ({gcode}): {note}");
+        assert!(
+            !note.contains(gcode),
+            "note must have no G-code terms ({gcode}): {note}"
+        );
     }
 }

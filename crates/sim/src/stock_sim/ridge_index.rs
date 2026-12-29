@@ -101,27 +101,49 @@ fn bucket(v: f64, o: f64, size: f64, n: usize) -> usize {
 
 impl Grid {
     /// The bucket ranges of each grown box on a grid of `size`.
-    fn ranges(grown: &[Box2], ox: f64, oy: f64, size: f64, nx: usize, ny: usize) -> impl Iterator<Item = [usize; 4]> + '_ {
+    fn ranges(
+        grown: &[Box2],
+        ox: f64,
+        oy: f64,
+        size: f64,
+        nx: usize,
+        ny: usize,
+    ) -> impl Iterator<Item = [usize; 4]> + '_ {
         grown.iter().map(move |&(x0, x1, y0, y1)| {
-            [bucket(x0, ox, size, nx), bucket(x1, ox, size, nx), bucket(y0, oy, size, ny), bucket(y1, oy, size, ny)]
+            [
+                bucket(x0, ox, size, nx),
+                bucket(x1, ox, size, nx),
+                bucket(y0, oy, size, ny),
+                bucket(y1, oy, size, ny),
+            ]
         })
     }
 
     /// The grid over `grown`, or None when it cannot be laid out.
     fn new(grown: &[Box2], mut size: f64) -> Option<Grid> {
-        let (mut ox, mut oy, mut ex, mut ey) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut ox, mut oy, mut ex, mut ey) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for &(x0, x1, y0, y1) in grown {
             (ox, ex, oy, ey) = (ox.min(x0), ex.max(x1), oy.min(y0), ey.max(y1));
         }
-        let cap = SLOTS_PER_SEG.saturating_mul(grown.len() as u64).saturating_add(SLOTS_FLOOR);
+        let cap = SLOTS_PER_SEG
+            .saturating_mul(grown.len() as u64)
+            .saturating_add(SLOTS_FLOOR);
         loop {
             if !(size.is_finite() && size > 0.0) {
                 return None;
             }
-            let axis = |span: f64| (((span / size).floor().min(MAX_AXIS as f64)) as usize).saturating_add(1);
+            let axis = |span: f64| {
+                (((span / size).floor().min(MAX_AXIS as f64)) as usize).saturating_add(1)
+            };
             let (nx, ny) = (axis(ex - ox), axis(ey - oy));
             let slots = Self::ranges(grown, ox, oy, size, nx, ny).fold(0u64, |s, [a, b, c, d]| {
-                let w = (b.saturating_sub(a) as u64 + 1).saturating_mul(d.saturating_sub(c) as u64 + 1);
+                let w =
+                    (b.saturating_sub(a) as u64 + 1).saturating_mul(d.saturating_sub(c) as u64 + 1);
                 s.saturating_add(w)
             });
             if slots > cap && (nx > 1 || ny > 1) {
@@ -152,13 +174,22 @@ impl Grid {
                     }
                 }
             }
-            return Some(Grid { ox, oy, size, nx, ny, start, items });
+            return Some(Grid {
+                ox,
+                oy,
+                size,
+                nx,
+                ny,
+                start,
+                items,
+            });
         }
     }
 
     /// The list of the bucket that holds `(x, y)`.
     fn listed(&self, x: f64, y: f64) -> Option<&[u32]> {
-        let k = bucket(x, self.ox, self.size, self.nx) + bucket(y, self.oy, self.size, self.ny) * self.nx;
+        let k = bucket(x, self.ox, self.size, self.nx)
+            + bucket(y, self.oy, self.size, self.ny) * self.nx;
         self.items.get(*self.start.get(k)?..*self.start.get(k + 1)?)
     }
 }
@@ -175,7 +206,12 @@ pub(super) struct SegIndex {
 impl SegIndex {
     /// The full loop: every segment for every point.
     pub(super) fn all(n: usize) -> SegIndex {
-        SegIndex { n, grid: None, asked: Cell::new(0), looked: Cell::new(0) }
+        SegIndex {
+            n,
+            grid: None,
+            asked: Cell::new(0),
+            looked: Cell::new(0),
+        }
     }
 
     /// The index for readers whose box tests grow each box by one of
@@ -192,18 +228,34 @@ impl SegIndex {
             return Self::all(n);
         }
         let pad = grows.iter().fold(0.0f64, |p, &g| p.max(g));
-        let grown: Vec<Box2> = boxes.iter().map(|&(x0, x1, y0, y1)| (x0 - pad, x1 + pad, y0 - pad, y1 + pad)).collect();
-        if grown.iter().any(|&(x0, x1, y0, y1)| !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite())) {
+        let grown: Vec<Box2> = boxes
+            .iter()
+            .map(|&(x0, x1, y0, y1)| (x0 - pad, x1 + pad, y0 - pad, y1 + pad))
+            .collect();
+        if grown.iter().any(|&(x0, x1, y0, y1)| {
+            !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite())
+        }) {
             return Self::all(n);
         }
         let size = {
-            let (mut ox, mut oy, mut ex, mut ey) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+            let (mut ox, mut oy, mut ex, mut ey) = (
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            );
             for &(x0, x1, y0, y1) in &grown {
                 (ox, ex, oy, ey) = (ox.min(x0), ex.max(x1), oy.min(y0), ey.max(y1));
             }
-            size.max((ex - ox) / MAX_AXIS as f64).max((ey - oy) / MAX_AXIS as f64)
+            size.max((ex - ox) / MAX_AXIS as f64)
+                .max((ey - oy) / MAX_AXIS as f64)
         };
-        SegIndex { n, grid: Grid::new(&grown, size), asked: Cell::new(0), looked: Cell::new(0) }
+        SegIndex {
+            n,
+            grid: Grid::new(&grown, size),
+            asked: Cell::new(0),
+            looked: Cell::new(0),
+        }
     }
 
     /// The segments whose box test `q` may pass, in ascending index.
@@ -214,7 +266,8 @@ impl SegIndex {
         };
         let near = listed.map_or(Near::All(0..self.n), |l| Near::Listed(l.iter()));
         self.asked.set(self.asked.get().saturating_add(1));
-        self.looked.set(self.looked.get().saturating_add(near.remaining() as u64));
+        self.looked
+            .set(self.looked.get().saturating_add(near.remaining() as u64));
         near
     }
 

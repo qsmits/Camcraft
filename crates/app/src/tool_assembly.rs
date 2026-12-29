@@ -26,16 +26,16 @@
 use flecs_ecs::core::{EntityViewGet, WorldGet}; // try_get is not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
-use camcraft_tools::lathe_assembly::{ResolvedLathe, without_bar_overhangs};
 /// #3643: a bar or adapter in a bore of a lathe stack, as resolved.
 pub use camcraft_tools::lathe_assembly::{BoreSeat, seat_warnings};
+use camcraft_tools::lathe_assembly::{ResolvedLathe, without_bar_overhangs};
 use camcraft_tools::milling_cutter;
-use camcraft_tools::tool_assembly::{resolve, AssemblyNode};
 /// #3898: how a link sits on its parent, for the callers outside this crate.
 pub use camcraft_tools::tool_assembly::Mount;
+use camcraft_tools::tool_assembly::{AssemblyNode, resolve};
 
 use crate::schema::{AssemblyLink, DocumentComponent, DocumentComponents, ToolAssembly, ToolBody};
-use crate::tool_body::{build_spun, BodyFrame, LATHE_HELD};
+use crate::tool_body::{BodyFrame, LATHE_HELD, build_spun};
 use crate::tools::{Tool, ToolKind};
 
 #[path = "tool_assembly_lathe.rs"]
@@ -47,13 +47,17 @@ pub const ASSEMBLY_SOURCE: &str = "tool assembly";
 /// The document's component rows, in table order.
 #[must_use]
 pub fn components(world: &World) -> Vec<DocumentComponent> {
-    world.try_get::<&DocumentComponents>(|t| t.0.clone()).unwrap_or_default()
+    world
+        .try_get::<&DocumentComponents>(|t| t.0.clone())
+        .unwrap_or_default()
 }
 
 /// The row of component `id`, if the document holds it.
 #[must_use]
 pub fn component(world: &World, id: &str) -> Option<DocumentComponent> {
-    components(world).into_iter().find(|r| r.component.id() == id.trim())
+    components(world)
+        .into_iter()
+        .find(|r| r.component.id() == id.trim())
 }
 
 /// Replace the table - the one writer, for the component commands and
@@ -65,7 +69,9 @@ pub fn table_set(world: &World, rows: Vec<DocumentComponent>) {
 /// The component stack of a tool entity, if it has one.
 #[must_use]
 pub fn assembly_of(world: &World, entity: &Entity) -> Option<ToolAssembly> {
-    entity.entity_view(world).try_get::<&ToolAssembly>(|a| a.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&ToolAssembly>(|a| a.clone())
 }
 
 /// Land (`Some`) or clear (`None`) a tool's stack - the one writer.
@@ -89,7 +95,9 @@ pub fn users_of(world: &World, id: &str) -> Vec<String> {
     crate::model::named_entities(world)
         .into_iter()
         .filter(|(_, e)| crate::model::is_tool(world, e))
-        .filter(|(_, e)| assembly_of(world, e).is_some_and(|a| a.0.iter().any(|l| l.component == id)))
+        .filter(|(_, e)| {
+            assembly_of(world, e).is_some_and(|a| a.0.iter().any(|l| l.component == id))
+        })
         .map(|(n, _)| n)
         .collect()
 }
@@ -114,7 +122,12 @@ pub struct Derived {
 /// A lathe-held tool goes to the lathe resolver. Refused by name: a
 /// component the table does not hold, each resolver refusal, a lathe
 /// body in a spindle stack, and a united body that cannot be drawn.
-pub fn derive(name: &str, current: &Tool, links: &[AssemblyLink], table: &[DocumentComponent]) -> Result<Derived, String> {
+pub fn derive(
+    name: &str,
+    current: &Tool,
+    links: &[AssemblyLink],
+    table: &[DocumentComponent],
+) -> Result<Derived, String> {
     let (nodes, rows) = nodes_of(name, links, table)?;
     if LATHE_HELD.contains(&current.kind) {
         return lathe::derive(name, current, nodes, &rows);
@@ -129,7 +142,14 @@ pub fn derive(name: &str, current: &Tool, links: &[AssemblyLink], table: &[Docum
     let r = resolve(&nodes).map_err(|e| format!("tool '{name}': assembly: {e}"))?;
     let tool = match r.tool {
         Some(solid) => solid,
-        None => cut_with_insert(name, current, &nodes, &rows, r.cutting.diameter, r.cutting.corner_r)?,
+        None => cut_with_insert(
+            name,
+            current,
+            &nodes,
+            &rows,
+            r.cutting.diameter,
+            r.cutting.corner_r,
+        )?,
     };
     let body = match r.body {
         None => None,
@@ -148,7 +168,12 @@ pub fn derive(name: &str, current: &Tool, links: &[AssemblyLink], table: &[Docum
             Some(body)
         }
     };
-    Ok(Derived { tool, body, gauge_len: r.gauge_len, seats: Vec::new() })
+    Ok(Derived {
+        tool,
+        body,
+        gauge_len: r.gauge_len,
+        seats: Vec::new(),
+    })
 }
 
 /// The nodes of `links` over `table` and their rows, in link order.
@@ -167,7 +192,11 @@ fn nodes_of<'a>(
                 link.component
             ));
         };
-        nodes.push(AssemblyNode { component: row.component.clone(), geometry: row.geometry.clone(), mount: link.mount.clone() });
+        nodes.push(AssemblyNode {
+            component: row.component.clone(),
+            geometry: row.geometry.clone(),
+            mount: link.mount.clone(),
+        });
         rows.push(row);
     }
     Ok((nodes, rows))
@@ -197,7 +226,9 @@ pub fn lathe_resolved(
 /// row the table does not hold states none here.
 #[must_use]
 pub fn states_bar_overhang(world: &World, entity: &Entity) -> bool {
-    let Some(stack) = assembly_of(world, entity) else { return false };
+    let Some(stack) = assembly_of(world, entity) else {
+        return false;
+    };
     let table = components(world);
     nodes_of("", &stack.0, &table).is_ok_and(|(nodes, _)| without_bar_overhangs(&nodes).1)
 }
@@ -223,17 +254,32 @@ fn cut_with_insert(
     let at = mounted_inserts.first().map(|(i, _)| *i);
     let mut base = current.clone();
     let mut insert_grade = None;
-    if let Some(run) = at.and_then(|i| rows.get(i)).and_then(|r| r.running.as_ref()) {
+    if let Some(run) = at
+        .and_then(|i| rows.get(i))
+        .and_then(|r| r.running.as_ref())
+    {
         base.tool_material = run.tool_material;
         base.cutting = run.cutting.clone();
         insert_grade.clone_from(&run.insert_grade);
     }
-    let parent = at.and_then(|i| nodes[i].mount.as_ref()).and_then(|m| rows.get(m.parent).map(|r| (m.parent, *r)));
+    let parent = at
+        .and_then(|i| nodes[i].mount.as_ref())
+        .and_then(|m| rows.get(m.parent).map(|r| (m.parent, *r)));
     let (Some(i), Some((p, body))) = (at, parent) else {
-        return Ok(Tool { diameter, corner_r, indexable: None, ..base });
+        return Ok(Tool {
+            diameter,
+            corner_r,
+            indexable: None,
+            ..base
+        });
     };
     let Some(spec) = &body.milling else {
-        return Ok(Tool { diameter, corner_r, indexable: None, ..base });
+        return Ok(Tool {
+            diameter,
+            corner_r,
+            indexable: None,
+            ..base
+        });
     };
     let refused = |e: milling_cutter::MillingError| format!("tool '{name}': {e}");
     let cutter = if mounted_inserts.len() == 1 {
@@ -242,11 +288,16 @@ fn cut_with_insert(
         let mut overrides = Vec::with_capacity(mounted_inserts.len());
         for &(idx, port) in &mounted_inserts {
             let Some(port) = port else {
-                return Err(format!("tool '{name}': every mounted insert on a multi-seat cutter needs a seat port"));
+                return Err(format!(
+                    "tool '{name}': every mounted insert on a multi-seat cutter needs a seat port"
+                ));
             };
             overrides.push((port.to_owned(), Some(&nodes[idx].component)));
         }
-        let assignment = milling_cutter::SeatAssignment { group_insert: None, overrides };
+        let assignment = milling_cutter::SeatAssignment {
+            group_insert: None,
+            overrides,
+        };
         milling_cutter::derive_seats(&nodes[p].component, spec, &assignment).map_err(refused)?
     };
     let mut derived = cutter.assembled(&base, nodes).map_err(refused)?;

@@ -15,7 +15,7 @@
 //! superset: a chord legal at the deepest cut plane is legal at every
 //! plane above) live where each ladder proves them.
 
-use crate::cl::{lattice, MoveKind, PathBuilder};
+use crate::cl::{MoveKind, PathBuilder, lattice};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::chord_crosses_path;
@@ -115,7 +115,10 @@ fn helix_through(
         return;
     }
     let half_turns = ((turns * 2.0).ceil() as u32).max(2);
-    let far = Point2::new(lattice(2.0 * center.x - xy.x), lattice(2.0 * center.y - xy.y));
+    let far = Point2::new(
+        lattice(2.0 * center.x - xy.x),
+        lattice(2.0 * center.y - xy.y),
+    );
     for h in 0..half_turns {
         let frac = f64::from(h + 1) / f64::from(half_turns);
         let last = h + 1 == half_turns;
@@ -130,8 +133,20 @@ fn helix_through(
         };
         // Alternating far/near point of the circle; even counts close on
         // xy at the last leg.
-        let q = if h % 2 == 0 { far } else if last { xy } else { near };
-        b.push_arc(MoveKind::Feed, Point3::new(q.x, q.y, tz), Some(feed), center, ccw);
+        let q = if h % 2 == 0 {
+            far
+        } else if last {
+            xy
+        } else {
+            near
+        };
+        b.push_arc(
+            MoveKind::Feed,
+            Point3::new(q.x, q.y, tz),
+            Some(feed),
+            center,
+            ccw,
+        );
     }
 }
 
@@ -151,17 +166,25 @@ pub(crate) fn disc_clears(region: &Region, c: Point2, margin: f64) -> bool {
 /// instead (contour, slot, bore). `None` is a clean pass; `Some` is the
 /// refusal text. Our own law, from the Prime Directive.
 #[must_use]
-pub fn helix_radius_refusal(entry: Entry3D, links: &crate::links::Links, radius: f64, cap: Option<f64>) -> Option<String> {
+pub fn helix_radius_refusal(
+    entry: Entry3D,
+    links: &crate::links::Links,
+    radius: f64,
+    cap: Option<f64>,
+) -> Option<String> {
     if entry != Entry3D::Helix && links.transition != Some(Entry3D::Helix) {
         return None;
     }
-    let bound = cap.map_or(String::new(), |c| format!(" and at most the tool radius {c} mm"));
+    let bound = cap.map_or(String::new(), |c| {
+        format!(" and at most the tool radius {c} mm")
+    });
     if !(radius.is_finite() && radius > 0.0) {
         return Some(format!(
             "helix radius must be positive{bound} (got {radius} mm): a helix of radius 0 is an axial plunge"
         ));
     }
-    cap.filter(|&c| radius > c).map(|_| format!("helix radius must be positive{bound} (got {radius} mm)"))
+    cap.filter(|&c| radius > c)
+        .map(|_| format!("helix radius must be positive{bound} (got {radius} mm)"))
 }
 
 /// The engagement law, in one line of trigonometry: a pass that bites
@@ -299,14 +322,24 @@ mod tests {
         let z0 = -0.30_f64;
         let z1 = z0 - 0.15;
         let z2 = z1 - 0.15;
-        assert_ne!((z1 * 1e6).round() / 1e6, z1, "expected 1-ULP difference at -0.45");
+        assert_ne!(
+            (z1 * 1e6).round() / 1e6,
+            z1,
+            "expected 1-ULP difference at -0.45"
+        );
 
         let start = Point2::new(10.5, 0.0);
         let center = Point2::new(12.0, 0.0);
         let mut b = PathBuilder::new(Point3::new(start.x, start.y, z0));
         helix_about(&mut b, start, center, z0, z1, 1.0, 500.0, true);
         // First level cut arc at z1
-        b.push_arc(MoveKind::Feed, Point3::new(12.75, -1.30, z1), Some(500.0), center, true);
+        b.push_arc(
+            MoveKind::Feed,
+            Point3::new(12.75, -1.30, z1),
+            Some(500.0),
+            center,
+            true,
+        );
         // Next level helix descending from z1 to z2 at the same entry center
         b.push(MoveKind::Rapid, Point3::new(start.x, start.y, z1), None);
         helix_about(&mut b, start, center, z1, z2, 1.0, 500.0, true);
@@ -321,17 +354,34 @@ mod tests {
     fn a_start_off_the_lattice_gives_one_circle_for_each_count_of_turns() {
         let center = Point2::new(12.0, 5.0);
         for off in [-4.9e-7, -1e-7, 2e-9, 2.5e-7, 4.9e-7] {
-            for start in [Point2::new(8.5, 5.0 + off), Point2::new(8.5 + off, 5.0), Point2::new(8.5 + off, 5.0 - off)] {
+            for start in [
+                Point2::new(8.5, 5.0 + off),
+                Point2::new(8.5 + off, 5.0),
+                Point2::new(8.5 + off, 5.0 - off),
+            ] {
                 let mut b = PathBuilder::new(Point3::new(start.x, start.y, 5.0));
                 helix_closed(&mut b, start, center, 5.0, -2.0, 1.0, 500.0, true);
                 b.push(MoveKind::Rapid, Point3::new(start.x, start.y, 3.0), None);
                 helix_closed(&mut b, start, center, 3.0, -4.0, 2.0, 500.0, true);
                 let path = b.finish();
-                let near: Vec<_> = path.moves.iter().filter(|m| m.arc.is_some()).skip(1).step_by(2).map(|m| m.to).collect();
+                let near: Vec<_> = path
+                    .moves
+                    .iter()
+                    .filter(|m| m.arc.is_some())
+                    .skip(1)
+                    .step_by(2)
+                    .map(|m| m.to)
+                    .collect();
                 assert_eq!(near.len(), 3, "one turn, then two");
-                assert!(near.iter().all(|q| q.x == start.x && q.y == start.y), "{off:e}: each turn closes on the start");
+                assert!(
+                    near.iter().all(|q| q.x == start.x && q.y == start.y),
+                    "{off:e}: each turn closes on the start"
+                );
                 let c = crossed_pairs(&path, 0.01);
-                assert!(c.is_empty(), "{off:e}: the same circle does not cross itself: {c:?}");
+                assert!(
+                    c.is_empty(),
+                    "{off:e}: the same circle does not cross itself: {c:?}"
+                );
             }
         }
     }

@@ -20,15 +20,16 @@ use super::contour_comp;
 use super::contour_depth::{Ladder, PlaneScope, ladder, unread_error};
 use super::contour_entry::say;
 use super::contour_params::{ContourParams, Side};
+use super::contour_part_gap::say_part_gaps;
 use super::contour_start::{self, Picked};
 use super::contour_step::Said;
 use super::contour_whole_fence::{Planned, Sink, WholePlan, flush};
-use super::contour_whole_say::{
-    band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at, note_rings_without_floor,
-};
-use super::contour_part_gap::say_part_gaps;
 use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{plan_band, reach_up};
+use super::contour_whole_say::{
+    band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at,
+    note_rings_without_floor,
+};
 use super::contour_whole_slice::{next_region, whole_region_at};
 use super::face::GenError;
 use super::fillet_tally::FilletTally;
@@ -43,7 +44,10 @@ pub(super) fn check_unread(
 ) -> Result<(), GenError> {
     for (li, why) in lad.unread.iter().enumerate() {
         let Some(why) = why else { continue };
-        let k = remaining.iter().position(|z| !lad.walks(li, *z)).unwrap_or(0);
+        let k = remaining
+            .iter()
+            .position(|z| !lad.walks(li, *z))
+            .unwrap_or(0);
         let z_bad = remaining.get(k).copied().unwrap_or(p.bottom_z);
         let skipped: Vec<String> = remaining[k..].iter().map(|z| format!("{z:.3}")).collect();
         let last = lad.ring(li).last().copied();
@@ -103,7 +107,12 @@ pub(super) fn first_split(
             .count();
         let next = whole_region_at(part, bodies, z_k - floor_leave, z_k)?;
         let d = p.tool_diameter * 0.5 + p.stock_to_leave;
-        let next_holes = next.offset(d)?.loops().iter().filter(|l| !l.is_ccw()).count();
+        let next_holes = next
+            .offset(d)?
+            .loops()
+            .iter()
+            .filter(|l| !l.is_ccw())
+            .count();
         if next_holes > active_holes {
             hole_stop = Some(k);
             break;
@@ -119,12 +128,21 @@ pub(super) fn trim_ladder(lad: &Ladder, z_cut: f64) -> Ladder {
     let per_ring: Vec<Vec<f64>> = lad
         .per_ring
         .iter()
-        .map(|zs| zs.iter().copied().filter(|&z| z > z_cut + SAME_LEVEL).collect())
+        .map(|zs| {
+            zs.iter()
+                .copied()
+                .filter(|&z| z > z_cut + SAME_LEVEL)
+                .collect()
+        })
         .collect();
     let mut zs: Vec<f64> = per_ring.iter().flatten().copied().collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| a.to_bits() == b.to_bits());
-    Ladder { zs, per_ring, unread: lad.unread.clone() }
+    Ladder {
+        zs,
+        per_ring,
+        unread: lad.unread.clone(),
+    }
 }
 
 pub(super) fn stopped(msg: String, b: PathBuilder) -> GenError {
@@ -200,7 +218,10 @@ pub(super) fn plan_whole(
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<WholePlan, GenError> {
     let _plane_budget = PlaneScope::enter(); // one plane budget for the whole generate (#6534)
-    let fp = &ContourParams { stock_to_leave: floor_leave, ..p.clone() };
+    let fp = &ContourParams {
+        stock_to_leave: floor_leave,
+        ..p.clone()
+    };
     fp.validate()?;
     p.validate()?;
     contour_comp::door(p)?;
@@ -229,22 +250,52 @@ pub(super) fn plan_whole(
     let mut planned: Vec<Planned> = Vec::new();
     macro_rules! flush_planned {
         () => {
-            flush(&mut b, &mut planned, p, &mut Sink { said: &mut said, lead_notes: &mut lead_notes, tally: &mut tally })?
+            flush(
+                &mut b,
+                &mut planned,
+                p,
+                &mut Sink {
+                    said: &mut said,
+                    lead_notes: &mut lead_notes,
+                    tally: &mut tally,
+                },
+            )?
         };
     }
 
     let mut mid = false;
-    let max_bands = flat.len().saturating_mul(2).saturating_add(part.len().saturating_mul(3)).saturating_add(2);
+    let max_bands = flat
+        .len()
+        .saturating_mul(2)
+        .saturating_add(part.len().saturating_mul(3))
+        .saturating_add(2);
     let mut band_idx = 0usize;
     while !remaining.is_empty() && band_idx <= max_bands {
         let last_z = remaining[remaining.len() - 1];
         let band = prepare_band(&current_region, p)?;
         let refs: Vec<&crate::geo2d::Loop> = band.loops.iter().collect();
-        let pick = match_pick(contour_start::pick_ring(&refs, p), &mut pick_matched, &mut deferred_pick)?;
-        let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;
+        let pick = match_pick(
+            contour_start::pick_ring(&refs, p),
+            &mut pick_matched,
+            &mut deferred_pick,
+        )?;
+        let exit = match_pick(
+            contour_start::pick_exit(&refs, p),
+            &mut exit_matched,
+            &mut deferred_exit,
+        )?;
 
         let mut ring_notes = Vec::new();
-        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, floor_leave, &mut ring_notes)?;
+        let lad = ladder(
+            &band.plan,
+            part,
+            bodies,
+            remaining,
+            ceiling,
+            r,
+            floor_leave,
+            &mut ring_notes,
+        )?;
         if check_unread(&lad, remaining, p, &b).is_err() {
             flush_planned!();
             check_unread(&lad, remaining, p, &b)?;
@@ -254,7 +305,11 @@ pub(super) fn plan_whole(
 
         // An intermediate band (the outline changed between the last cut level
         // and the next flat level) cuts only its floor passes above that level.
-        let split = if mid { Some(0) } else { first_split(&band, &lad, remaining, part, bodies, p, floor_leave)? };
+        let split = if mid {
+            Some(0)
+        } else {
+            first_split(&band, &lad, remaining, part, bodies, p, floor_leave)?
+        };
         match split {
             Some(0) if mid || (band_idx == 0 && !used_fallback) => {
                 // A ring can still have floor passes above the next flat level
@@ -264,7 +319,14 @@ pub(super) fn plan_whole(
                 let emitted = trimmed.zs.last().is_some_and(|&z| z < ceiling - SAME_LEVEL);
                 let mut kept = None;
                 if emitted {
-                    note_rings_without_floor(&band, &lad, &trimmed, remaining[0], ceiling, &mut lead_notes);
+                    note_rings_without_floor(
+                        &band,
+                        &lad,
+                        &trimmed,
+                        remaining[0],
+                        ceiling,
+                        &mut lead_notes,
+                    );
                     walked.push(current_region.clone());
                     ceiling = trimmed.zs.last().copied().unwrap_or(ceiling);
                     kept = Some((band, lad, trimmed, pick, exit));
@@ -272,13 +334,31 @@ pub(super) fn plan_whole(
                     say(&mut lead_notes, no_floor_between(remaining[0], ceiling));
                 }
                 used_fallback = true;
-                let (raw, next_mid) = next_region(part, bodies, fp, ceiling, remaining[0], emitted)?;
+                let (raw, next_mid) =
+                    next_region(part, bodies, fp, ceiling, remaining[0], emitted)?;
                 mid = next_mid;
                 current_region = area_at(raw)?;
                 if let Some((band, lad, trimmed, pick, exit)) = kept {
                     let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
-                    forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut lead_notes);
-                    plan_band(&mut planned, &mut cover, Planned { band, lad: trimmed, pick, exit }, r)?;
+                    forward_band_notes(
+                        &band,
+                        &lad,
+                        last_z,
+                        Some(bores.as_slice()),
+                        ring_notes,
+                        &mut lead_notes,
+                    );
+                    plan_band(
+                        &mut planned,
+                        &mut cover,
+                        Planned {
+                            band,
+                            lad: trimmed,
+                            pick,
+                            exit,
+                        },
+                        r,
+                    )?;
                 }
             }
             Some(0) => {
@@ -308,19 +388,56 @@ pub(super) fn plan_whole(
                 current_region = match area_at(raw) {
                     Ok(r) => r,
                     Err(e) => {
-                        forward_band_notes(&band, &lad, last_z, Some(&[][..]), ring_notes, &mut lead_notes);
-                        planned.push(Planned { band, lad: trimmed, pick, exit });
+                        forward_band_notes(
+                            &band,
+                            &lad,
+                            last_z,
+                            Some(&[][..]),
+                            ring_notes,
+                            &mut lead_notes,
+                        );
+                        planned.push(Planned {
+                            band,
+                            lad: trimmed,
+                            pick,
+                            exit,
+                        });
                         flush_planned!();
-                        return Err(stopped(no_region_at(ceiling, p.bottom_z, remaining[0], &e), b));
+                        return Err(stopped(
+                            no_region_at(ceiling, p.bottom_z, remaining[0], &e),
+                            b,
+                        ));
                     }
                 };
                 let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
-                forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut lead_notes);
-                plan_band(&mut planned, &mut cover, Planned { band, lad: trimmed, pick, exit }, r)?;
+                forward_band_notes(
+                    &band,
+                    &lad,
+                    last_z,
+                    Some(bores.as_slice()),
+                    ring_notes,
+                    &mut lead_notes,
+                );
+                plan_band(
+                    &mut planned,
+                    &mut cover,
+                    Planned {
+                        band,
+                        lad: trimmed,
+                        pick,
+                        exit,
+                    },
+                    r,
+                )?;
             }
             None => {
                 forward_band_notes(&band, &lad, last_z, None, ring_notes, &mut lead_notes);
-                planned.push(Planned { band, lad, pick, exit });
+                planned.push(Planned {
+                    band,
+                    lad,
+                    pick,
+                    exit,
+                });
                 walked.push(current_region);
                 remaining = &[];
                 break;
@@ -333,6 +450,16 @@ pub(super) fn plan_whole(
         return Err(stopped(band_limit(ceiling, p.bottom_z, z), b));
     }
     // The pick refusals come after the emit, as before #4308.
-    let pending = deferred_pick.filter(|_| !pick_matched).or(deferred_exit.filter(|_| !exit_matched));
-    Ok(WholePlan { b, planned, walked, said, tally, lead_notes, pending })
+    let pending = deferred_pick
+        .filter(|_| !pick_matched)
+        .or(deferred_exit.filter(|_| !exit_matched));
+    Ok(WholePlan {
+        b,
+        planned,
+        walked,
+        said,
+        tally,
+        lead_notes,
+        pending,
+    })
 }

@@ -33,7 +33,11 @@ pub struct Span(Option<(&'static str, Instant)>);
 
 /// Open a span named `name` (a `'static` `phase/piece` string).
 pub fn span(name: &'static str) -> Span {
-    if ON.with(Cell::get) { Span(Some((name, Instant::now()))) } else { Span(None) }
+    if ON.with(Cell::get) {
+        Span(Some((name, Instant::now())))
+    } else {
+        Span(None)
+    }
 }
 
 /// Run `f` inside a span named `name`.
@@ -44,7 +48,9 @@ pub fn time<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
 
 impl Drop for Span {
     fn drop(&mut self) {
-        let Some((name, start)) = self.0.take() else { return };
+        let Some((name, start)) = self.0.take() else {
+            return;
+        };
         let took = start.elapsed();
         COSTS.with(|c| {
             let mut c = c.borrow_mut();
@@ -52,7 +58,11 @@ impl Drop for Span {
                 cost.count = cost.count.saturating_add(1);
                 cost.total = cost.total.saturating_add(took);
             } else {
-                c.push(Cost { name, count: 1, total: took });
+                c.push(Cost {
+                    name,
+                    count: 1,
+                    total: took,
+                });
             }
         });
     }

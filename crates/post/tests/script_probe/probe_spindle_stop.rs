@@ -18,10 +18,10 @@
 use camcraft_post::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geometry::Point3;
 use camcraft_post::machine::Kind;
-use camcraft_post::post::dialect::{declared_serves, work_voice, WorkVoice};
-use camcraft_post::post::js::Script;
 use camcraft_post::post::cnc::Record;
-use camcraft_post::post::{cnc, dump, engine, Dump};
+use camcraft_post::post::dialect::{WorkVoice, declared_serves, work_voice};
+use camcraft_post::post::js::Script;
+use camcraft_post::post::{Dump, cnc, dump, engine};
 use std::path::Path;
 
 /// Every mill post's spindle-stop word: M5 in each dialect (Mazak too
@@ -32,8 +32,10 @@ const STOP: &str = "M5";
 /// of their refusal: pinned as refusing, not skipped. Heidenhain Klartext
 /// defines only cutting tool kinds; RichAuto's DSP starts the spindle in
 /// every section (#1914), so a 0 rpm section is an invalid speed.
-const REFUSES_PROBING: &[(&str, &str)] =
-    &[("heidenhain-klartext", "unsupported tool kind touch probe"), ("richauto", "invalid spindle rpm")];
+const REFUSES_PROBING: &[(&str, &str)] = &[
+    ("heidenhain-klartext", "unsupported tool kind touch probe"),
+    ("richauto", "invalid spindle rpm"),
+];
 
 /// Whether `stem` is pinned as refusing a probe section.
 fn refuses(stem: &str) -> bool {
@@ -54,7 +56,8 @@ fn machine_for(stem: &str) -> serde_json::Value {
 /// Post `sections` probe (rpm 0) or cutting sections through `stem`.
 fn run(stem: &str, rpm: f64, sections: usize) -> engine::PostOutput {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    engine::run(&cps, &machine_for(stem), &probe_stream(rpm, sections)).unwrap_or_else(|e| panic!("{stem}: must post: {e}"))
+    engine::run(&cps, &machine_for(stem), &probe_stream(rpm, sections))
+        .unwrap_or_else(|e| panic!("{stem}: must post: {e}"))
 }
 
 /// #6552: every built-in mill post, read off `assets/posts/*.cps` by its
@@ -73,7 +76,8 @@ fn mill_posts() -> Vec<String> {
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
         .filter_map(|e| {
             let p = e.expect("posts dir entry").path();
-            (p.extension().is_some_and(|x| x == "cps")).then(|| p.file_stem().expect("stem").to_string_lossy().into_owned())
+            (p.extension().is_some_and(|x| x == "cps"))
+                .then(|| p.file_stem().expect("stem").to_string_lossy().into_owned())
         })
         .collect();
     stems.sort();
@@ -95,19 +99,27 @@ const KIND_BY_NAME: &[(&str, Kind)] = &[("tormach-plasma", Kind::Plasma)];
 fn is_mill_post(stem: &str, cps: &str) -> bool {
     if let Some(&(_, kind)) = KIND_BY_NAME.iter().find(|(s, _)| *s == stem) {
         let stated = declared_serves(cps).unwrap_or_else(|e| panic!("{stem}: serves: {e}"));
-        assert!(stated.is_none(), "{stem} states serves {stated:?}: drop it from KIND_BY_NAME");
+        assert!(
+            stated.is_none(),
+            "{stem} states serves {stated:?}: drop it from KIND_BY_NAME"
+        );
         return kind == Kind::Mill;
     }
     if let Some(kinds) = declared_serves(cps).unwrap_or_else(|e| panic!("{stem}: serves: {e}")) {
         return kinds.contains(&Kind::Mill);
     }
-    if Script::load(cps).unwrap_or_else(|e| panic!("{stem}: {e}")).voices_wire_edm() {
+    if Script::load(cps)
+        .unwrap_or_else(|e| panic!("{stem}: {e}"))
+        .voices_wire_edm()
+    {
         return false;
     }
     match work_voice(cps).unwrap_or_else(|e| panic!("{stem}: capabilities: {e}")) {
         WorkVoice::ToolSpindle => true,
         WorkVoice::WorkSpindle => false,
-        WorkVoice::Undeclared => panic!("{stem}: the manifest states no kind (serves, wireEdm or capabilities)"),
+        WorkVoice::Undeclared => {
+            panic!("{stem}: the manifest states no kind (serves, wireEdm or capabilities)")
+        }
     }
 }
 
@@ -116,30 +128,69 @@ fn the_derived_list_holds_every_known_mill_post_and_no_other_kind() {
     let posts = mill_posts();
     // The posts of the #574 list and the ones #6552 found unchecked.
     for stem in [
-        "fanuc", "haas", "tormach", "sinumerik", "heidenhain", "mazak", "doosan-dnm", "linuxcnc", "mach3", "mach4",
-        "carvera", "grbl", "grblhal", "fluidnc", "tinyg", "sinumerik-810m", "heidenhain-klartext", "richauto",
+        "fanuc",
+        "haas",
+        "tormach",
+        "sinumerik",
+        "heidenhain",
+        "mazak",
+        "doosan-dnm",
+        "linuxcnc",
+        "mach3",
+        "mach4",
+        "carvera",
+        "grbl",
+        "grblhal",
+        "fluidnc",
+        "tinyg",
+        "sinumerik-810m",
+        "heidenhain-klartext",
+        "richauto",
     ] {
-        assert!(posts.iter().any(|p| p == stem), "{stem} is a mill post, missing from {posts:?}");
+        assert!(
+            posts.iter().any(|p| p == stem),
+            "{stem} is a mill post, missing from {posts:?}"
+        );
     }
     // Lathe, plasma, laser, wire / sinker EDM and waterjet posts probe nothing.
     for stem in [
-        "fanuc-lathe", "tormach-lathe", "tormach-plasma", "grbl-laser", "wire-iso", "sodick-wire", "sodick-ln2w",
-        "agie-native", "g-edm", "sinker-iso", "waterjet-iso",
+        "fanuc-lathe",
+        "tormach-lathe",
+        "tormach-plasma",
+        "grbl-laser",
+        "wire-iso",
+        "sodick-wire",
+        "sodick-ln2w",
+        "agie-native",
+        "g-edm",
+        "sinker-iso",
+        "waterjet-iso",
     ] {
-        assert!(!posts.iter().any(|p| p == stem), "{stem} is no mill post: {posts:?}");
+        assert!(
+            !posts.iter().any(|p| p == stem),
+            "{stem} is no mill post: {posts:?}"
+        );
     }
     for (stem, _) in KIND_BY_NAME {
-        let cps = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../assets/posts/{stem}.cps"));
+        let cps =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../assets/posts/{stem}.cps"));
         assert!(cps.exists(), "{stem}: KIND_BY_NAME names no shipped post");
     }
     for (stem, _) in REFUSES_PROBING {
-        assert!(posts.iter().any(|p| p == stem), "{stem}: a refusing post must be a mill post");
+        assert!(
+            posts.iter().any(|p| p == stem),
+            "{stem}: a refusing post must be a mill post"
+        );
     }
 }
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
-    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
+    std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 /// A plain approach, and one feed for a cutting section: enough for a
@@ -161,7 +212,8 @@ const TOOL: u32 = 9;
 
 /// A tool-change word for [`TOOL`] in any dialect: `T9`, Fanuc's `T09`.
 fn is_tool_word(w: &str) -> bool {
-    w.strip_prefix('T').is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()) && n.parse() == Ok(TOOL))
+    w.strip_prefix('T')
+        .is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()) && n.parse() == Ok(TOOL))
 }
 
 fn post(stem: &str, rpm: f64) -> String {
@@ -183,7 +235,11 @@ fn probe_stream(rpm: f64, sections: usize) -> String {
         // A touch probe states its kind (posting.rs does): Tormach exempts
         // a 0-rpm section from the spindle refusal only for a probe (#1357).
         // Klartext refuses an unstated kind, so a cutter states its own.
-        tool_kind: if rpm > 0.0 { "flat end mill" } else { "touch probe" },
+        tool_kind: if rpm > 0.0 {
+            "flat end mill"
+        } else {
+            "touch probe"
+        },
         tool_diameter: 4.0,
         rpm,
         clearance_z: 50.0,
@@ -201,7 +257,9 @@ fn words(line: &str) -> Vec<String> {
     }
     line.split_whitespace()
         .map(|w| w.trim_end_matches('*').to_string())
-        .filter(|w| !(w.starts_with('N') && w.len() > 1 && w[1..].chars().all(|c| c.is_ascii_digit())))
+        .filter(|w| {
+            !(w.starts_with('N') && w.len() > 1 && w[1..].chars().all(|c| c.is_ascii_digit()))
+        })
         .collect()
 }
 
@@ -210,7 +268,8 @@ fn is_motion(ws: &[String]) -> bool {
     ws.iter().any(|w| {
         let mut c = w.chars();
         matches!(c.next(), Some('X' | 'Y' | 'Z'))
-            && c.next().is_some_and(|d| d.is_ascii_digit() || matches!(d, '-' | '+' | '.'))
+            && c.next()
+                .is_some_and(|d| d.is_ascii_digit() || matches!(d, '-' | '+' | '.'))
     })
 }
 
@@ -246,23 +305,43 @@ fn probe_fault(stem: &str) -> Option<String> {
     let cps = read(&format!("assets/posts/{stem}.cps"));
     let out = match engine::run(&cps, &machine_for(stem), &probe_stream(0.0, 1)) {
         Ok(o) if o.warnings.is_empty() => o.program,
-        Ok(o) => return Some(format!("{stem}: warns on the probe section (pin it in REFUSES_PROBING if meant): {:?}", o.warnings)),
-        Err(e) => return Some(format!("{stem}: refuses the probe section (pin it in REFUSES_PROBING if meant): {e}")),
+        Ok(o) => {
+            return Some(format!(
+                "{stem}: warns on the probe section (pin it in REFUSES_PROBING if meant): {:?}",
+                o.warnings
+            ));
+        }
+        Err(e) => {
+            return Some(format!(
+                "{stem}: refuses the probe section (pin it in REFUSES_PROBING if meant): {e}"
+            ));
+        }
     };
     let lines: Vec<Vec<String>> = out.lines().map(words).collect();
     let (anchor, first) = preamble_span(stem, &lines);
     let Some(at) = (anchor + 1..first).find(|&i| lines[i].iter().any(|w| w == STOP)) else {
-        return Some(format!("{stem}: no {STOP} between the tool change and the first move:\n{out}"));
+        return Some(format!(
+            "{stem}: no {STOP} between the tool change and the first move:\n{out}"
+        ));
     };
     // Nothing starts the spindle again after the stop.
-    let restart = (at + 1..first).any(|i| lines[i].iter().any(|w| matches!(w.as_str(), "M3" | "M03")));
+    let restart =
+        (at + 1..first).any(|i| lines[i].iter().any(|w| matches!(w.as_str(), "M3" | "M03")));
     restart.then(|| format!("{stem}: the spindle restarts after {STOP}:\n{out}"))
 }
 
 #[test]
 fn a_probe_section_stops_its_spindle_after_the_tool_change_on_every_mill_post() {
-    let faults: Vec<String> = probing_posts().iter().filter_map(|stem| probe_fault(stem)).collect();
-    assert!(faults.is_empty(), "{} post(s) wrong:\n{}", faults.len(), faults.join("\n"));
+    let faults: Vec<String> = probing_posts()
+        .iter()
+        .filter_map(|stem| probe_fault(stem))
+        .collect();
+    assert!(
+        faults.is_empty(),
+        "{} post(s) wrong:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
 }
 
 /// #6552: a post that refuses probing is pinned by name with its
@@ -277,7 +356,10 @@ fn a_mill_post_that_refuses_probing_refuses_it_by_name() {
             Ok(o) => o.warnings.join("; "),
             Err(e) => e.to_string(),
         };
-        assert!(why_not.contains(why), "{stem}: refuses a probe section with {why:?}, got {why_not:?}");
+        assert!(
+            why_not.contains(why),
+            "{stem}: refuses a probe section with {why:?}, got {why_not:?}"
+        );
     }
 }
 
@@ -288,7 +370,10 @@ fn a_cutting_section_states_no_spindle_stop_before_its_first_move() {
         let lines: Vec<Vec<String>> = out.lines().map(words).collect();
         let (anchor, first) = preamble_span(&stem, &lines);
         let stray = (anchor + 1..first).any(|i| lines[i].iter().any(|w| w == STOP));
-        assert!(!stray, "{stem}: a cutting section posts {STOP} before its first move:\n{out}");
+        assert!(
+            !stray,
+            "{stem}: a cutting section posts {STOP} before its first move:\n{out}"
+        );
     }
 }
 
@@ -304,21 +389,32 @@ fn a_same_tool_probe_section_stops_its_spindle_before_its_first_move() {
         let out = post_sections(&stem, 0.0, 2);
         // The second section opens at its operation note (`Probe1`).
         let raw: Vec<&str> = out.lines().collect();
-        let opens: Vec<usize> = (0..raw.len()).filter(|&i| raw[i].to_uppercase().contains("PROBE1")).collect();
+        let opens: Vec<usize> = (0..raw.len())
+            .filter(|&i| raw[i].to_uppercase().contains("PROBE1"))
+            .collect();
         assert!(opens.len() >= 2, "{stem}: two operation notes:\n{out}");
         let lines: Vec<Vec<String>> = raw.iter().map(|l| words(l)).collect();
         // A post that changes the tool again (its lift before the change
         // allowed, #6525) is held from that change, else from the note.
         let start = opens[opens.len() - 1];
-        let anchor = (start..lines.len()).find(|&i| lines[i].iter().any(|w| is_tool_word(w))).unwrap_or(start);
+        let anchor = (start..lines.len())
+            .find(|&i| lines[i].iter().any(|w| is_tool_word(w)))
+            .unwrap_or(start);
         let first = (anchor + 1..lines.len())
             .find(|&i| is_motion(&lines[i]))
             .unwrap_or_else(|| panic!("{stem}: no motion in the second section:\n{out}"));
         if !(anchor..first).any(|i| lines[i].iter().any(|w| w == STOP)) {
-            faults.push(format!("{stem}: the second probe section moves before its {STOP}:\n{out}"));
+            faults.push(format!(
+                "{stem}: the second probe section moves before its {STOP}:\n{out}"
+            ));
         }
     }
-    assert!(faults.is_empty(), "{} post(s) wrong:\n{}", faults.len(), faults.join("\n"));
+    assert!(
+        faults.is_empty(),
+        "{} post(s) wrong:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
 }
 
 /// #6552 review: a probe section that carries no `TOOL` record (a
@@ -333,19 +429,35 @@ fn a_same_tool_probe_section_stops_its_spindle_before_its_first_move() {
 fn a_sinumerik_810m_probe_section_without_a_tool_record_states_its_stop() {
     let stem = "sinumerik-810m";
     let one = cnc::parse(&probe_stream(0.0, 1)).expect("probe stream");
-    let bare: Vec<Record> = one.iter().filter(|r| !matches!(r, Record::Tool { .. })).cloned().collect();
-    assert!(bare.len() < one.len(), "the probe stream carries a TOOL record");
+    let bare: Vec<Record> = one
+        .iter()
+        .filter(|r| !matches!(r, Record::Tool { .. }))
+        .cloned()
+        .collect();
+    assert!(
+        bare.len() < one.len(),
+        "the probe stream carries a TOOL record"
+    );
     let stream = cnc::serialize(&one.iter().cloned().chain(bare).collect::<Vec<_>>());
-    let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &machine_for(stem), &stream)
-        .unwrap_or_else(|e| panic!("{stem}: must post: {e}"));
+    let out = engine::run(
+        &read(&format!("assets/posts/{stem}.cps")),
+        &machine_for(stem),
+        &stream,
+    )
+    .unwrap_or_else(|e| panic!("{stem}: must post: {e}"));
     assert!(out.warnings.is_empty(), "{stem}: warns: {:?}", out.warnings);
     let out = out.program;
     let raw: Vec<&str> = out.lines().collect();
-    let opens: Vec<usize> = (0..raw.len()).filter(|&i| raw[i].to_uppercase().contains("PROBE1")).collect();
+    let opens: Vec<usize> = (0..raw.len())
+        .filter(|&i| raw[i].to_uppercase().contains("PROBE1"))
+        .collect();
     assert!(opens.len() >= 2, "{stem}: two operation notes:\n{out}");
     let lines: Vec<Vec<String>> = raw.iter().map(|l| words(l)).collect();
     let start = opens[opens.len() - 1];
-    assert!(!(start..lines.len()).any(|i| lines[i].iter().any(|w| is_tool_word(w))), "{stem}: no tool change:\n{out}");
+    assert!(
+        !(start..lines.len()).any(|i| lines[i].iter().any(|w| is_tool_word(w))),
+        "{stem}: no tool change:\n{out}"
+    );
     let first = (start + 1..lines.len())
         .find(|&i| is_motion(&lines[i]))
         .unwrap_or_else(|| panic!("{stem}: no motion in the second section:\n{out}"));

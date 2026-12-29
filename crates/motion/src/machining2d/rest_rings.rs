@@ -30,7 +30,11 @@ pub(super) fn rest_passes(
 ) -> Result<(Vec<Vec<Point2>>, Region), GenError> {
     let r = tool_diameter * 0.5;
     let raw_zone = plan.rest.offset(r + REST_REACH * 0.5)?;
-    let cut_zone = if raw_zone.is_empty() { plan.center.clone() } else { raw_zone };
+    let cut_zone = if raw_zone.is_empty() {
+        plan.center.clone()
+    } else {
+        raw_zone
+    };
     let cut_center_raw = cut_zone.intersect(&plan.center)?;
     let cut_center = if cut_center_raw.is_empty() {
         plan.center.clone()
@@ -41,7 +45,11 @@ pub(super) fn rest_passes(
     let mut pieces: Vec<Piece> = Vec::new();
     for (k, pts) in ring_family(&plan.center, stepover, climb)? {
         for (clipped, closed) in clip_loop(&pts, &cut_zone) {
-            pieces.push(Piece { k, pts: clipped, closed });
+            pieces.push(Piece {
+                k,
+                pts: clipped,
+                closed,
+            });
         }
     }
     if pieces.is_empty() {

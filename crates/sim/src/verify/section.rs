@@ -53,7 +53,14 @@ const ARC_READ_SHARE: f64 = 0.25;
 pub(super) fn judged(mode: Mode) -> bool {
     !matches!(
         mode,
-        Mode::Engrave | Mode::Carve | Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Cone | Mode::Rotary | Mode::Undercut
+        Mode::Engrave
+            | Mode::Carve
+            | Mode::Envelope
+            | Mode::Revolve
+            | Mode::Radial
+            | Mode::Cone
+            | Mode::Rotary
+            | Mode::Undercut
     )
 }
 
@@ -89,7 +96,13 @@ pub(super) fn tangency(
     let rims: Vec<&Loop> = cx.region.loops().iter().filter(|l| cx.is_rim(l)).collect();
     let leave = (-cx.stock_to_leave).max(0.0);
     let radius = radius::Radius::new(path, cx);
-    let zones = super::corner_relief::valid_zones(cx.corner_reliefs, r, cx.stock_to_leave, cx.gouge_tol, cx.stock);
+    let zones = super::corner_relief::valid_zones(
+        cx.corner_reliefs,
+        r,
+        cx.stock_to_leave,
+        cx.gouge_tol,
+        cx.stock,
+    );
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
@@ -99,9 +112,14 @@ pub(super) fn tangency(
         // region traces wholly inside a finished countersink mouth
         // (`cone::exempt`). A zero floor reads them never-near.
         let exempt = cone::exempt(cx, &radius, m, r, &rims);
-        let (tight, plain) = ((r - leave - cx.tightened(cx.gouge_tol)).max(0.0), (r - leave - cx.gouge_tol).max(0.0));
+        let (tight, plain) = (
+            (r - leave - cx.tightened(cx.gouge_tol)).max(0.0),
+            (r - leave - cx.gouge_tol).max(0.0),
+        );
         let floor_of = |l: &Loop| cone::floor_of(l, &exempt, &rims, plain, tight);
-        let section = cx.model.map(|f| rest.islands_at(f, m.from.z.min(m.to.z) + lift, i));
+        let section = cx
+            .model
+            .map(|f| rest.islands_at(f, m.from.z.min(m.to.z) + lift, i));
         if let Some(None) = section {
             return; // #7677: stand down for the path; Rest records the failed slice
         }
@@ -110,11 +128,29 @@ pub(super) fn tangency(
             let a = Point2::new(m.from.x, m.from.y);
             let b = Point2::new(m.to.x, m.to.y);
             let z_min = m.from.z.min(m.to.z);
-            zones.iter().any(|rc| super::corner_relief::move_on_zone(a, b, z_min, m.from.z.max(m.to.z), r, cx.gouge_tol, rc))
+            zones.iter().any(|rc| {
+                super::corner_relief::move_on_zone(
+                    a,
+                    b,
+                    z_min,
+                    m.from.z.max(m.to.z),
+                    r,
+                    cx.gouge_tol,
+                    rc,
+                )
+            })
         };
         let chords = segments(m, cx.mode, chord_tol, cx.stock_top_z + cx.z_tol);
-        let mut ends = chords.first().map(|c| c.0).into_iter().chain(chords.iter().map(|c| c.1));
-        if !on_relief && section.as_ref().is_some_and(|s| ends.any(|p| s.contains(p))) {
+        let mut ends = chords
+            .first()
+            .map(|c| c.0)
+            .into_iter()
+            .chain(chords.iter().map(|c| c.1));
+        if !on_relief
+            && section
+                .as_ref()
+                .is_some_and(|s| ends.any(|p| s.contains(p)))
+        {
             warns.push(Warning::Gouge { at: i });
             continue;
         }
@@ -132,14 +168,18 @@ pub(super) fn tangency(
         let boundary_with_model = cx.mode == Mode::Boundary && cx.model.is_some();
         let near_chords = |(p, q, l): (Point2, Point2, &Loop)| {
             let floor = floor_of(l);
-            chords.iter().any(|&(a, b)| dist2_segs(a, b, p, q) < floor * floor)
+            chords
+                .iter()
+                .any(|&(a, b)| dist2_segs(a, b, p, q) < floor * floor)
         };
         // #3831: the cheap distance test first; both are pure, so no verdict moves.
         let region_gouged = edges(cx.region).any(|e| {
             near_chords(e)
-                && (!boundary_with_model || section.as_ref().is_some_and(|s| edge_is_wall(e.0, e.1, s)))
+                && (!boundary_with_model
+                    || section.as_ref().is_some_and(|s| edge_is_wall(e.0, e.1, s)))
         });
-        let section_gouged = !on_relief && section.as_ref().is_some_and(|s| edges(s).any(near_chords));
+        let section_gouged =
+            !on_relief && section.as_ref().is_some_and(|s| edges(s).any(near_chords));
         let gouged = region_gouged || section_gouged;
         // The whole-move wall reading (#43, XY arcs since #905, XZ / YZ
         // arcs since #946): every move along its whole XY trace, so a
@@ -147,7 +187,13 @@ pub(super) fn tangency(
         // missed.
         let walled = !gouged
             && cx.mode == Mode::Boundary
-            && wall_gouge(&Trace::of(m), cx.region, section.as_ref(), cx.model.is_some(), &floor_of);
+            && wall_gouge(
+                &Trace::of(m),
+                cx.region,
+                section.as_ref(),
+                cx.model.is_some(),
+                &floor_of,
+            );
         if gouged || walled {
             warns.push(Warning::Gouge { at: i });
         }
@@ -270,7 +316,10 @@ fn segments(m: &Move, mode: Mode, chord_tol: f64, wall_top: f64) -> Vec<(Point2,
     // z is linear in the move's parameter, chords run from -> to in
     // order, so the crossing is a fraction of the summed chord length.
     let t = ((wall_top - z0) / (z1 - z0)).clamp(0.0, 1.0);
-    let lens: Vec<f64> = chords.iter().map(|&(a, b)| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()).collect();
+    let lens: Vec<f64> = chords
+        .iter()
+        .map(|&(a, b)| ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt())
+        .collect();
     let total: f64 = lens.iter().sum();
     if total.is_nan() || total <= 0.0 {
         return chords;
@@ -283,7 +332,11 @@ fn segments(m: &Move, mode: Mode, chord_tol: f64, wall_top: f64) -> Vec<(Point2,
         let (s0, s1) = (acc, acc + len);
         acc = s1;
         let lerp = |s: f64| {
-            let u = if len > 0.0 { ((s - s0) / len).clamp(0.0, 1.0) } else { 0.0 };
+            let u = if len > 0.0 {
+                ((s - s0) / len).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             Point2::new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
         };
         if descending {
@@ -372,35 +425,99 @@ mod tests {
     fn tangency_excuses_open_rim_with_model_and_convicts_wall_below_top() {
         use crate::geometry::{Point3, cube};
         // Plate z 0..10 (outer wall below model top z 15) + boss z 10..15.
-        let mut model = cube(Point3::new(-20.0, -30.0, 0.0), Point3::new(20.0, 30.0, 10.0)).facets.to_vec();
-        model.extend(cube(Point3::new(5.0, -10.0, 10.0), Point3::new(15.0, 10.0, 15.0)).facets.iter().cloned());
-        let region = Region::new(vec![Loop::new(vec![
-            Point2::new(-20.0, -30.0), Point2::new(20.0, -30.0),
-            Point2::new(20.0, 30.0), Point2::new(-20.0, 30.0),
-        ]).unwrap()]).unwrap();
+        let mut model = cube(
+            Point3::new(-20.0, -30.0, 0.0),
+            Point3::new(20.0, 30.0, 10.0),
+        )
+        .facets
+        .to_vec();
+        model.extend(
+            cube(Point3::new(5.0, -10.0, 10.0), Point3::new(15.0, 10.0, 15.0))
+                .facets
+                .iter()
+                .cloned(),
+        );
+        let region = Region::new(vec![
+            Loop::new(vec![
+                Point2::new(-20.0, -30.0),
+                Point2::new(20.0, -30.0),
+                Point2::new(20.0, 30.0),
+                Point2::new(-20.0, 30.0),
+            ])
+            .unwrap(),
+        ])
+        .unwrap();
         let tool = super::super::types::ToolGeom {
-            radius: 5.0, nose_radius: 0.0, flute_len: 20.0,
-            shank_radius: 5.0, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0,
+            radius: 5.0,
+            nose_radius: 0.0,
+            flute_len: 20.0,
+            shank_radius: 5.0,
+            shank_len: 30.0,
+            holder_radius: 16.0,
+            holder_len: 40.0,
         };
         let cx = VerifyContext {
-            region: &region, model: Some(&model), tool: &tool, mode: Mode::Boundary,
-            stock_top_z: 15.0, clearance_z: 30.0, gouge_tol: 0.01, z_tol: 1e-6, ..Default::default()
+            region: &region,
+            model: Some(&model),
+            tool: &tool,
+            mode: Mode::Boundary,
+            stock_top_z: 15.0,
+            clearance_z: 30.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            ..Default::default()
         };
         let run = |moves: Vec<Move>| {
-            let path = Toolpath { moves, ..Toolpath::default() };
+            let path = Toolpath {
+                moves,
+                ..Toolpath::default()
+            };
             let mut warns = Vec::new();
-            tangency(&path, &cx, &Rest::new(&path, &cx, cx.gouge_tol, &[]), 0.0, cx.gouge_tol, &mut warns);
+            tangency(
+                &path,
+                &cx,
+                &Rest::new(&path, &cx, cx.gouge_tol, &[]),
+                0.0,
+                cx.gouge_tol,
+                &mut warns,
+            );
             warns
         };
         // At z 10, (-18.227, -5) is 1.773 mm inside the open x = -20 rim: clean.
-        assert_eq!(run(vec![
-            Move::new(MoveKind::Plunge, Point3::new(-18.227, -5.0, 30.0), Point3::new(-18.227, -5.0, 10.0), Some(100.0)),
-            Move::new(MoveKind::Feed, Point3::new(-25.0, -5.0, 10.0), Point3::new(-18.227, -5.0, 10.0), Some(500.0)),
-        ]), Vec::new());
+        assert_eq!(
+            run(vec![
+                Move::new(
+                    MoveKind::Plunge,
+                    Point3::new(-18.227, -5.0, 30.0),
+                    Point3::new(-18.227, -5.0, 10.0),
+                    Some(100.0)
+                ),
+                Move::new(
+                    MoveKind::Feed,
+                    Point3::new(-25.0, -5.0, 10.0),
+                    Point3::new(-18.227, -5.0, 10.0),
+                    Some(500.0)
+                ),
+            ]),
+            Vec::new()
+        );
         // At z 8 (below z 10 wall top, below z 15 model top), x = -24.95 is 4.95 mm from wall: gouge.
-        assert_eq!(run(vec![
-            Move::new(MoveKind::Plunge, Point3::new(-24.95, -5.0, 30.0), Point3::new(-24.95, -5.0, 8.0), Some(100.0)),
-            Move::new(MoveKind::Feed, Point3::new(-24.95, -5.0, 8.0), Point3::new(-24.95, 5.0, 8.0), Some(500.0)),
-        ]), vec![Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }]);
+        assert_eq!(
+            run(vec![
+                Move::new(
+                    MoveKind::Plunge,
+                    Point3::new(-24.95, -5.0, 30.0),
+                    Point3::new(-24.95, -5.0, 8.0),
+                    Some(100.0)
+                ),
+                Move::new(
+                    MoveKind::Feed,
+                    Point3::new(-24.95, -5.0, 8.0),
+                    Point3::new(-24.95, 5.0, 8.0),
+                    Some(500.0)
+                ),
+            ]),
+            vec![Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }]
+        );
     }
 }

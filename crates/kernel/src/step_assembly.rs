@@ -63,7 +63,9 @@ impl AssemblyPath {
     /// Whether a level of the path has `name` as its product name or as its
     /// instance name: the body is in that subassembly.
     pub fn names(&self, name: &str) -> bool {
-        self.levels.iter().any(|l| l.product == name || (l.occurrence.is_some() && l.instance == name))
+        self.levels
+            .iter()
+            .any(|l| l.product == name || (l.occurrence.is_some() && l.instance == name))
     }
 }
 
@@ -75,7 +77,9 @@ pub enum NoAssemblyPath {
     #[error("no assembly path: no product of the file lists this body")]
     NoProduct,
     /// The body is placed by a mapped item of another product's shape.
-    #[error("no assembly path: the body is placed by a mapped item of another product's shape, and mapped-item assemblies are not read into paths")]
+    #[error(
+        "no assembly path: the body is placed by a mapped item of another product's shape, and mapped-item assemblies are not read into paths"
+    )]
     MappedAssembly,
     /// The file's product structure is not read; the reason says why.
     #[error("no assembly path: the file's assembly structure is not read ({0})")]
@@ -124,7 +128,10 @@ const USAGE_KINDS: [&str; 6] = [
 impl StepAssembly {
     /// The paths of the file `ex`, from its product structure as
     /// `solidcore_record::step::product::read` gave it.
-    pub(crate) fn from_structure(ex: &Exchange, structure: &Result<ProductStructure, String>) -> Self {
+    pub(crate) fn from_structure(
+        ex: &Exchange,
+        structure: &Result<ProductStructure, String>,
+    ) -> Self {
         let structure = match structure {
             Ok(s) => s,
             Err(e) => return Self::unread(e.clone()),
@@ -133,7 +140,11 @@ impl StepAssembly {
         for rep in &structure.representations {
             for item in &rep.items {
                 if matches!(item.kind, ItemKind::Body(_)) {
-                    out.bodies.entry(item.entity).or_default().name.clone_from(&item.name);
+                    out.bodies
+                        .entry(item.entity)
+                        .or_default()
+                        .name
+                        .clone_from(&item.name);
                 }
             }
         }
@@ -150,7 +161,10 @@ impl StepAssembly {
     }
 
     fn unread(why: String) -> Self {
-        Self { unread: Some(why), ..Self::default() }
+        Self {
+            unread: Some(why),
+            ..Self::default()
+        }
     }
 
     /// One node for each instance of the expanded tree that the next-level
@@ -168,7 +182,10 @@ impl StepAssembly {
             let (instance, occurrence, parent) = match (inst.occurrence, inst.parent) {
                 (None, _) => (String::new(), None, None),
                 (Some(o), parent) => {
-                    let occ = s.occurrences.get(o).ok_or_else(|| format!("occurrence {o} is missing"))?;
+                    let occ = s
+                        .occurrences
+                        .get(o)
+                        .ok_or_else(|| format!("occurrence {o} is missing"))?;
                     let above = parent.and_then(|p| node_of.get(p).copied().flatten());
                     if occ.kind == OccurrenceKind::SpecifiedHigherUsage || above.is_none() {
                         node_of.push(None);
@@ -178,8 +195,18 @@ impl StepAssembly {
                 }
             };
             node_of.push(Some(self.nodes.len()));
-            self.instances.entry(inst.definition).or_default().push(self.nodes.len());
-            self.nodes.push(Node { level: AssemblyLevel { product: product.name.clone(), instance, occurrence }, parent });
+            self.instances
+                .entry(inst.definition)
+                .or_default()
+                .push(self.nodes.len());
+            self.nodes.push(Node {
+                level: AssemblyLevel {
+                    product: product.name.clone(),
+                    instance,
+                    occurrence,
+                },
+                parent,
+            });
         }
         Ok(())
     }
@@ -212,13 +239,23 @@ impl StepAssembly {
             let mut seen = own.clone();
             let mut stack: Vec<usize> = own.iter().copied().collect();
             while let Some(rep) = stack.pop() {
-                for item in s.representations.get(rep).map_or(&[][..], |r| r.items.as_slice()) {
+                for item in s
+                    .representations
+                    .get(rep)
+                    .map_or(&[][..], |r| r.items.as_slice())
+                {
                     match &item.kind {
                         ItemKind::Body(_) => {
-                            self.bodies.entry(item.entity).or_default().definitions.insert(definition);
+                            self.bodies
+                                .entry(item.entity)
+                                .or_default()
+                                .definitions
+                                .insert(definition);
                         }
                         ItemKind::Mapped { map, .. } => {
-                            let Some(map) = s.maps.get(*map) else { continue };
+                            let Some(map) = s.maps.get(*map) else {
+                                continue;
+                            };
                             if own.contains(&map.representation) {
                                 continue;
                             }
@@ -239,11 +276,21 @@ impl StepAssembly {
             if !seen.insert(rep) {
                 continue;
             }
-            for item in s.representations.get(rep).map_or(&[][..], |r| r.items.as_slice()) {
+            for item in s
+                .representations
+                .get(rep)
+                .map_or(&[][..], |r| r.items.as_slice())
+            {
                 match &item.kind {
                     ItemKind::Body(_) => self.bodies.entry(item.entity).or_default().mapped = true,
                     ItemKind::Mapped { map, .. } => {
-                        foreign.extend(s.maps.get(*map).map(|m| shape(&[m.representation])).into_iter().flatten());
+                        foreign.extend(
+                            s.maps
+                                .get(*map)
+                                .map(|m| shape(&[m.representation]))
+                                .into_iter()
+                                .flatten(),
+                        );
                     }
                     ItemKind::Other(_) => {}
                 }
@@ -269,8 +316,13 @@ impl StepAssembly {
         if body.mapped {
             return Err(NoAssemblyPath::MappedAssembly);
         }
-        let mut leaves: Vec<usize> =
-            body.definitions.iter().filter_map(|d| self.instances.get(d)).flatten().copied().collect();
+        let mut leaves: Vec<usize> = body
+            .definitions
+            .iter()
+            .filter_map(|d| self.instances.get(d))
+            .flatten()
+            .copied()
+            .collect();
         leaves.sort_unstable();
         if leaves.is_empty() {
             return Err(NoAssemblyPath::NoProduct);
@@ -296,7 +348,15 @@ impl StepAssembly {
 fn untaken_occurrence(ex: &Exchange, s: &ProductStructure) -> Option<String> {
     let taken: BTreeSet<u64> = s.occurrences.iter().map(|o| o.entity).collect();
     ex.entities.iter().find_map(|(id, e)| {
-        let kind = e.records.iter().find(|r| USAGE_KINDS.contains(&r.name.as_str()))?;
-        (!taken.contains(id)).then(|| format!("#{id} is a {} that the reader does not take as an occurrence", kind.name))
+        let kind = e
+            .records
+            .iter()
+            .find(|r| USAGE_KINDS.contains(&r.name.as_str()))?;
+        (!taken.contains(id)).then(|| {
+            format!(
+                "#{id} is a {} that the reader does not take as an occurrence",
+                kind.name
+            )
+        })
     })
 }

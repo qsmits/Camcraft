@@ -42,7 +42,8 @@ pub fn elevate_rapid_links(
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0, lost: Vec::new(),
+            skipped: 0,
+            lost: Vec::new(),
         };
         let hits = match padded.hits_named(&seg_only, AVOID_VERIFY_TOL) {
             Ok(h) => h,
@@ -82,12 +83,18 @@ pub fn elevate_rapid_links(
             out.push(*m);
             continue;
         }
-        let z_safe = z_ceiling.map_or(z_req + AVOID_LINK_GAP, |c| (z_req + AVOID_LINK_GAP).min(c)).max(z_hi);
+        let z_safe = z_ceiling
+            .map_or(z_req + AVOID_LINK_GAP, |c| (z_req + AVOID_LINK_GAP).min(c))
+            .max(z_hi);
         let mut cand = Vec::with_capacity(3);
         let p_up = Point3::new(m.from.x, m.from.y, z_safe);
         let p_across = Point3::new(m.to.x, m.to.y, z_safe);
         if m.from.z < z_safe - 1e-9 {
-            cand.push(Move { from: m.from, to: p_up, ..*m });
+            cand.push(Move {
+                from: m.from,
+                to: p_up,
+                ..*m
+            });
         }
         cand.push(Move {
             from: if cand.is_empty() { m.from } else { p_up },
@@ -95,9 +102,16 @@ pub fn elevate_rapid_links(
             ..*m
         });
         if m.to.z < z_safe - 1e-9 {
-            cand.push(Move { from: p_across, to: m.to, ..*m });
+            cand.push(Move {
+                from: p_across,
+                to: m.to,
+                ..*m
+            });
         }
-        let cand_path = Toolpath { moves: cand.clone(), ..seg_only };
+        let cand_path = Toolpath {
+            moves: cand.clone(),
+            ..seg_only
+        };
         match avoid.hits_named(&cand_path, AVOID_VERIFY_TOL) {
             Ok(ch) if ch.is_empty() => out.extend(cand),
             Ok(_) => {

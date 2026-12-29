@@ -33,6 +33,7 @@ use crate::finishing3d::{self, Finish3DParams};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
+use super::avoid::Shank;
 use super::entry_ramp;
 use super::ruling;
 use super::stamp::stamp_axes_twisted;
@@ -41,7 +42,6 @@ use super::stamp_link::{guard_turns, link_swings};
 use super::stamp_rapid::lift_turns;
 use super::stamp_slide::slide_links;
 use super::stamp_split::split_turns;
-use super::avoid::Shank;
 use super::tilt::AxisControl;
 
 /// The swarf close: the stamp's poses, every hand-off that turns past
@@ -59,9 +59,19 @@ fn pose_and_link(
     stack: &Shank,
 ) -> Result<Toolpath, GenError> {
     let (led, said) = lead_in(base, facets, r, p);
-    let posed = stamp_axes_twisted(&led, facets, r, c, Point3::new(f.ux, f.uy, 0.0), &f.ruled, &f.twist, p.tolerance)?;
+    let posed = stamp_axes_twisted(
+        &led,
+        facets,
+        r,
+        c,
+        Point3::new(f.ux, f.uy, 0.0),
+        &f.ruled,
+        &f.twist,
+        p.tolerance,
+    )?;
     // #1015: the link laws judge a posed world path; it rides their refusals.
-    let (linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed).map_err(|e| e.with_ghost(&posed))?;
+    let (linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed)
+        .map_err(|e| e.with_ghost(&posed))?;
     // #6265: a link not proved for its whole length leaves along the
     // tool's own axis where that route is proved.
     let (linked, slides) = slide_links(&linked, facets, r, p.tolerance, stack, p.plunge_feed);
@@ -79,13 +89,19 @@ fn pose_and_link(
     guard_between(&linked, facets, r, p.tolerance, stack).map_err(|e| e.with_ghost(&linked))?;
     linked.notes.extend(said);
     if slides > 0 {
-        linked.notes.push(format!("swarf: {slides} link(s) leave and re-enter along the tool's own axis"));
+        linked.notes.push(format!(
+            "swarf: {slides} link(s) leave and re-enter along the tool's own axis"
+        ));
     }
     if splits > 0 {
-        linked.notes.push(format!("swarf: {splits} cut(s) given a station where the pose turns, to hold the tolerance"));
+        linked.notes.push(format!(
+            "swarf: {splits} cut(s) given a station where the pose turns, to hold the tolerance"
+        ));
     }
     if lifts > 0 {
-        linked.notes.push(format!("swarf: {lifts} rapid pose turn(s) lifted over the part by the tool's reach"));
+        linked.notes.push(format!(
+            "swarf: {lifts} rapid pose turn(s) lifted over the part by the tool's reach"
+        ));
     }
     linked.notes.extend(twist_note(f, r, p));
     if links > 0 {
@@ -124,13 +140,29 @@ fn twist_note(f: &ruling::Field, r: f64, p: &Finish3DParams) -> Option<String> {
 /// the part ([`entry_ramp::lead_first_entry`]); the stamp then poses
 /// it with the cut it lands into. With no proof the drop stays and the
 /// guard judges it. Off, the plan is untouched (byte-identical).
-fn lead_in(base: &Toolpath, facets: &[Triangle], r: f64, p: &Finish3DParams) -> (Toolpath, Option<String>) {
+fn lead_in(
+    base: &Toolpath,
+    facets: &[Triangle],
+    r: f64,
+    p: &Finish3DParams,
+) -> (Toolpath, Option<String>) {
     if !p.entry_ramp {
         return (base.clone(), None);
     }
-    let (led, ok) = entry_ramp::lead_first_entry(base, facets, r, p.top_z, p.ramp_angle, p.tolerance, p.plunge_feed);
+    let (led, ok) = entry_ramp::lead_first_entry(
+        base,
+        facets,
+        r,
+        p.top_z,
+        p.ramp_angle,
+        p.tolerance,
+        p.plunge_feed,
+    );
     let said = Some(if ok {
-        format!("swarf: the first raster entry ramps in down the line's tangent at {:.0} deg from the Top of Part Z", p.ramp_angle.min(45.0))
+        format!(
+            "swarf: the first raster entry ramps in down the line's tangent at {:.0} deg from the Top of Part Z",
+            p.ramp_angle.min(45.0)
+        )
     } else {
         "swarf: the first raster entry has no proved room to ramp (part behind the line's start) - it drops straight".into()
     });
@@ -200,12 +232,16 @@ mod tests {
         if n.y * a.y + n.z * a.z < 0.0 {
             n = p(-n.x, -n.y, -n.z); // outward from the tube axis
         }
-        let q0 = p((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0);
+        let q0 = p(
+            (a.x + b.x + c.x) / 3.0,
+            (a.y + b.y + c.y) / 3.0,
+            (a.z + b.z + c.z) / 3.0,
+        );
         let facets = vec![Triangle::new(a, b, c)];
         // The stamp reads upright-ball TIPS: the tangent centres r
         // down Z (the pivot law re-derives each posed tip from them).
-        let centers = [-2.0, 0.0, 2.0]
-            .map(|t| p(q0.x + t + r * n.x, q0.y + r * n.y, q0.z + r * n.z - r));
+        let centers =
+            [-2.0, 0.0, 2.0].map(|t| p(q0.x + t + r * n.x, q0.y + r * n.y, q0.z + r * n.z - r));
         let path = Toolpath::new(
             centers
                 .windows(2)
@@ -213,12 +249,23 @@ mod tests {
                 .collect(),
         );
         let xhat = p(1.0, 0.0, 0.0);
-        let posed = stamp_axes_ruled(&path, &facets, r, &AxisControl::default(), xhat, &[true], 0.05)
-            .unwrap();
+        let posed = stamp_axes_ruled(
+            &path,
+            &facets,
+            r,
+            &AxisControl::default(),
+            xhat,
+            &[true],
+            0.05,
+        )
+        .unwrap();
         for m in &posed.moves {
             let a = m.axis.expect("a tangent ladder on a ruled facet poses");
             let av = p(a[0], a[1], a[2]);
-            assert!(angle_between(av, xhat) < 1e-9, "the ruled pose left the ruling: {a:?}");
+            assert!(
+                angle_between(av, xhat) < 1e-9,
+                "the ruled pose left the ruling: {a:?}"
+            );
         }
         let c15 = AxisControl {
             lead_deg: 15.0,

@@ -65,7 +65,10 @@ pub(crate) struct Identity {
 
 impl Default for Identity {
     fn default() -> Self {
-        Self { held: Vec::new(), rest: FNV_OFFSET }
+        Self {
+            held: Vec::new(),
+            rest: FNV_OFFSET,
+        }
     }
 }
 
@@ -92,7 +95,11 @@ impl Identity {
             out.push("the hash of the unshared lists".to_owned());
         }
         if self.held.len() != other.held.len() {
-            out.push(format!("{} vs {} held lists", self.held.len(), other.held.len()));
+            out.push(format!(
+                "{} vs {} held lists",
+                self.held.len(),
+                other.held.len()
+            ));
         }
         for (i, (a, b)) in self.held.iter().zip(&other.held).enumerate() {
             if !a.same(b) {
@@ -139,13 +146,23 @@ impl Identity {
             // part's vertices after the clone must drop its `sources` entry;
             // `each_held_part_equals_its_source_in_full` pins the invariant.
             match src {
-                Some(s) if s.len() == p.verts.len() && s.first() == p.verts.first() && s.last() == p.verts.last() => {
+                Some(s)
+                    if s.len() == p.verts.len()
+                        && s.first() == p.verts.first()
+                        && s.last() == p.verts.last() =>
+                {
                     self.hold(Held::Verts(Arc::clone(s)));
                 }
-                _ => p.verts.iter().flatten().for_each(|f| self.eat(u64::from(f.to_bits()))),
+                _ => p
+                    .verts
+                    .iter()
+                    .flatten()
+                    .for_each(|f| self.eat(u64::from(f.to_bits()))),
             }
             self.eat(p.classes.len() as u64);
-            p.classes.iter().for_each(|f| self.eat(u64::from(f.to_bits())));
+            p.classes
+                .iter()
+                .for_each(|f| self.eat(u64::from(f.to_bits())));
             // #6582: the source faces change the wire: held, never walked.
             if let Some(s) = &p.source {
                 self.hold(Held::Source(s.clone()));
@@ -260,7 +277,8 @@ impl SceneGate {
     /// move costs the overlay and never the document.
     #[must_use]
     pub(crate) fn changed(&mut self, scene: &Scene) -> Changed {
-        let id = crate::frame_cost::time("scene/gate.identity.document", || document_identity(scene));
+        let id =
+            crate::frame_cost::time("scene/gate.identity.document", || document_identity(scene));
         let document = self.document.changed(id, || {
             crate::frame_cost::time("scene/gate.digest.document", || scene.digest_document())
         });

@@ -4,12 +4,12 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::turning::profile::Frame;
 use crate::verify::Warning;
 
+use super::OpParams;
 use super::drill_prior::PriorCell;
 use super::kinds::Section;
-use super::turning_credit::{pilots, Pilot};
+use super::turning_credit::{Pilot, pilots};
 use super::turning_outline::Revolved;
-use super::turning_rapids::{faced_end, kerf_of, seg_dist, spread, Meridian, SignedMeridian};
-use super::OpParams;
+use super::turning_rapids::{Meridian, SignedMeridian, faced_end, kerf_of, seg_dist, spread};
 
 /// The sampling pitch along a feed and up the bar (mm).
 const STEP: f64 = 0.5;
@@ -46,20 +46,42 @@ struct Scene<'a> {
 /// instant (the nose's sweep - its own cut is never judged here). A
 /// body in the part, or in stock still standing, is a
 /// [`Warning::ShankHit`] on that move, which holds the post.
-pub(super) fn judge_bar_feeds(params: &OpParams, path: &Toolpath, cx: &Meridian, prior: &mut PriorCell, warns: &mut Vec<Warning>) {
+pub(super) fn judge_bar_feeds(
+    params: &OpParams,
+    path: &Toolpath,
+    cx: &Meridian,
+    prior: &mut PriorCell,
+    warns: &mut Vec<Warning>,
+) {
     if params.kind().info().section != Section::Turning {
         return;
     }
-    let Some(bar) = cx.body.filter(|q| [q.head_d, q.shank_d, q.flute_len, q.shank_len].iter().all(|v| v.is_finite())) else {
+    let Some(bar) = cx.body.filter(|q| {
+        [q.head_d, q.shank_d, q.flute_len, q.shank_len]
+            .iter()
+            .all(|v| v.is_finite())
+    }) else {
         return;
     };
-    let Ok(frame) = Frame::about(cx.part) else { return };
-    let Some(part) = Revolved::of(cx.part, &frame) else { return };
+    let Ok(frame) = Frame::about(cx.part) else {
+        return;
+    };
+    let Some(part) = Revolved::of(cx.part, &frame) else {
+        return;
+    };
     let sm = SignedMeridian::of(&frame, path);
     // An unreadable stock still leaves the part to judge against.
     let stock = cx.stock.and_then(|s| Revolved::of(s, &frame));
-    let rn = if cx.nose.is_finite() && cx.nose > 0.0 { cx.nose } else { 0.0 };
-    let margin = if cx.margin.is_finite() { cx.margin.max(0.0) } else { 0.0 };
+    let rn = if cx.nose.is_finite() && cx.nose > 0.0 {
+        cx.nose
+    } else {
+        0.0
+    };
+    let margin = if cx.margin.is_finite() {
+        cx.margin.max(0.0)
+    } else {
+        0.0
+    };
     let cutting = |m: &crate::cl::Move| m.kind != MoveKind::Rapid;
     let scene = Scene {
         part,
@@ -67,9 +89,24 @@ pub(super) fn judge_bar_feeds(params: &OpParams, path: &Toolpath, cx: &Meridian,
         ahead: cx
             .ahead
             .iter()
-            .flat_map(|a| a.moves.iter().filter(|m| cutting(m)).filter_map(|m| kerf_of(m, &sm, cx.z_tol).map(|pq| (pq, a.nose + margin))))
+            .flat_map(|a| {
+                a.moves
+                    .iter()
+                    .filter(|m| cutting(m))
+                    .filter_map(|m| kerf_of(m, &sm, cx.z_tol).map(|pq| (pq, a.nose + margin)))
+            })
             .collect(),
-        own: path.moves.iter().map(|m| if cutting(m) { kerf_of(m, &sm, cx.z_tol) } else { None }).collect(),
+        own: path
+            .moves
+            .iter()
+            .map(|m| {
+                if cutting(m) {
+                    kerf_of(m, &sm, cx.z_tol)
+                } else {
+                    None
+                }
+            })
+            .collect(),
         pilots: pilots(cx.drills, &sm),
         reach: rn + margin,
         margin,
@@ -84,7 +121,10 @@ pub(super) fn judge_bar_feeds(params: &OpParams, path: &Toolpath, cx: &Meridian,
             return Vec::new();
         }
         let mid = (lo + hi) * 0.5;
-        spread((hi - lo) * 0.5).chain(std::iter::once(0.0)).map(|k| mid + k).collect()
+        spread((hi - lo) * 0.5)
+            .chain(std::iter::once(0.0))
+            .map(|k| mid + k)
+            .collect()
     };
     let pieces = [(0.0, lf, across(head)), (lf, lf + ls, across(shank))];
     let mut cap: Option<Option<f64>> = None; // the faced end, read once
@@ -92,7 +132,10 @@ pub(super) fn judge_bar_feeds(params: &OpParams, path: &Toolpath, cx: &Meridian,
         if !cutting(m) || !sm.in_plane(m.from, cx.z_tol) || !sm.in_plane(m.to, cx.z_tol) {
             continue;
         }
-        if warns.iter().any(|w| matches!(*w, Warning::ShankHit { at, .. } if at == i)) {
+        if warns
+            .iter()
+            .any(|w| matches!(*w, Warning::ShankHit { at, .. } if at == i))
+        {
             continue; // named already: one word per move
         }
         let (a, b) = (sm.sr(m.from), sm.sr(m.to));
@@ -101,12 +144,21 @@ pub(super) fn judge_bar_feeds(params: &OpParams, path: &Toolpath, cx: &Meridian,
             // simulation: the part is never faced away.
             Some(false) => {
                 let c = *cap.get_or_insert_with(|| faced_end(prior, &frame, &sm, cx));
-                if c.is_some() { rubs(a, b, i, &pieces, &scene, c) } else { Some(false) }
+                if c.is_some() {
+                    rubs(a, b, i, &pieces, &scene, c)
+                } else {
+                    Some(false)
+                }
             }
             v => v,
         };
         if let Some(part) = verdict {
-            warns.push(Warning::ShankHit { at: i, part, point: None, short_mm: 0.0 });
+            warns.push(Warning::ShankHit {
+                at: i,
+                part,
+                point: None,
+                short_mm: 0.0,
+            });
         }
     }
 }
@@ -114,7 +166,14 @@ pub(super) fn judge_bar_feeds(params: &OpParams, path: &Toolpath, cx: &Meridian,
 /// Does the bar's body, its nose riding `a` -> `b` (move `i`), meet
 /// material? `Some(true)` the part, `Some(false)` stock only, `None`
 /// air throughout. `cap` is the station the program ahead faced to.
-fn rubs(a: (f64, f64), b: (f64, f64), i: usize, pieces: &[(f64, f64, Vec<f64>); 2], sc: &Scene, cap: Option<f64>) -> Option<bool> {
+fn rubs(
+    a: (f64, f64),
+    b: (f64, f64),
+    i: usize,
+    pieces: &[(f64, f64, Vec<f64>); 2],
+    sc: &Scene,
+    cap: Option<f64>,
+) -> Option<bool> {
     let len = (b.0 - a.0).hypot(b.1 - a.1);
     if !len.is_finite() {
         return None;
@@ -177,12 +236,19 @@ fn material(s: f64, rho: f64, sc: &Scene, cap: Option<f64>) -> Option<bool> {
 /// (from `start`)? This path's earlier feeds, this feed up to `now`,
 /// the turning ops and drills ahead.
 fn cut(s: f64, rho: f64, i: usize, start: (f64, f64), now: (f64, f64), sc: &Scene) -> bool {
-    let near = |p: (f64, f64), q: (f64, f64), reach: f64| seg_dist((s, rho), p, q) <= reach || seg_dist((s, -rho), p, q) <= reach;
+    let near = |p: (f64, f64), q: (f64, f64), reach: f64| {
+        seg_dist((s, rho), p, q) <= reach || seg_dist((s, -rho), p, q) <= reach
+    };
     // This feed's own trail credits only when its kerf is a straight
     // or spindle-turn sweep (#146 review N1): an arc's chord is not.
     let mine = sc.own.get(i).is_some_and(Option::is_some);
     sc.pilots.iter().any(|p| p.removed(s, rho.abs()))
         || (mine && near(start, now, sc.reach))
-        || sc.own.iter().take(i).flatten().any(|&(p, q)| near(p, q, sc.reach))
+        || sc
+            .own
+            .iter()
+            .take(i)
+            .flatten()
+            .any(|&(p, q)| near(p, q, sc.reach))
         || sc.ahead.iter().any(|&((p, q), reach)| near(p, q, reach))
 }

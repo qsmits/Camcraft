@@ -80,8 +80,16 @@ pub struct InPlaneAxes {
 /// picks along their axes. Every refusal names what to re-pick.
 pub fn in_plane_turn_deg(world: &World, setup: &str, axes: &InPlaneAxes) -> Result<f64, String> {
     let held = setup_align::stored(world, setup).unwrap_or_default();
-    let uy = axes.y.as_ref().map(|p| in_plane(world, held, p, InPlaneAxis::Y)).transpose()?;
-    let ux = axes.x.as_ref().map(|p| in_plane(world, held, p, InPlaneAxis::X)).transpose()?;
+    let uy = axes
+        .y
+        .as_ref()
+        .map(|p| in_plane(world, held, p, InPlaneAxis::Y))
+        .transpose()?;
+    let ux = axes
+        .x
+        .as_ref()
+        .map(|p| in_plane(world, held, p, InPlaneAxis::X))
+        .transpose()?;
     if let (Some(y), Some(x)) = (uy, ux) {
         let s = y[0] * x[1] - y[1] * x[0];
         if s.abs() < MIN_AXES_ANGLE_DEG.to_radians().sin() {
@@ -90,11 +98,16 @@ pub fn in_plane_turn_deg(world: &World, setup: &str, axes: &InPlaneAxes) -> Resu
         // Right-handed with Z up: X = Y x Z = (y.y, -y.x), i.e. Y runs
         // counter-clockwise from X - the cross X x Y must point up.
         if s > 0.0 {
-            return Err("the +X and +Y picks make a left-handed frame (X = Y x Z) - flip one of them".into());
+            return Err(
+                "the +X and +Y picks make a left-handed frame (X = Y x Z) - flip one of them"
+                    .into(),
+            );
         }
     }
     let angle = match (uy, ux, axes.primary) {
-        (Some(y), Some(_), InPlaneAxis::Y) | (Some(y), None, _) => 90.0 - y[1].atan2(y[0]).to_degrees(),
+        (Some(y), Some(_), InPlaneAxis::Y) | (Some(y), None, _) => {
+            90.0 - y[1].atan2(y[0]).to_degrees()
+        }
         (_, Some(x), _) => -x[1].atan2(x[0]).to_degrees(),
         (None, None, _) => return Err("pick a straight edge or two points for +Y or +X".into()),
     };
@@ -120,11 +133,16 @@ pub fn in_plane_turn_deg(world: &World, setup: &str, axes: &InPlaneAxes) -> Resu
 pub fn turn_in_plane(world: &World, setup: &str, axes: &InPlaneAxes) -> Result<Location, String> {
     let deg = in_plane_turn_deg(world, setup, axes)?;
     let held = setup_align::stored(world, setup).unwrap_or_default();
-    let rot = setup_align::axis_quat(2, deg).ok_or("the picks do not make a finite turn - re-pick them")?;
-    let c = setup_align::part_centre(world).ok_or("there is no part to align - import a model first")?;
+    let rot = setup_align::axis_quat(2, deg)
+        .ok_or("the picks do not make a finite turn - re-pick them")?;
+    let c = setup_align::part_centre(world)
+        .ok_or("there is no part to align - import a model first")?;
     let c = transform_point(c, held.pos, held.rot);
     let rc = quat_rotate_point(rot, c);
-    let turn = Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot };
+    let turn = Location {
+        pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z),
+        rot,
+    };
     let out = setup_align::compose(turn, held);
     // Prove the landing: the primary pick runs along its axis now.
     let primary = match (&axes.y, &axes.x, axes.primary) {
@@ -134,13 +152,20 @@ pub fn turn_in_plane(world: &World, setup: &str, axes: &InPlaneAxes) -> Result<L
     };
     if let Some((p, axis)) = primary {
         let d = in_plane(world, out, p, axis)?;
-        let want = if axis == InPlaneAxis::Y { [0.0, 1.0] } else { [1.0, 0.0] };
+        let want = if axis == InPlaneAxis::Y {
+            [0.0, 1.0]
+        } else {
+            [1.0, 0.0]
+        };
         let miss = d[0] * want[1] - d[1] * want[0];
         if !(d[0] * want[0] + d[1] * want[1] > 0.0 && miss.abs() <= LAND_TOL) {
             return Err("the picks do not make a usable turn - re-pick them".into());
         }
     }
-    let finite = [out.pos.x, out.pos.y, out.pos.z].iter().chain(&out.rot).all(|v| v.is_finite());
+    let finite = [out.pos.x, out.pos.y, out.pos.z]
+        .iter()
+        .chain(&out.rot)
+        .all(|v| v.is_finite());
     if !finite {
         return Err("the picks do not make a finite turn - re-pick them".into());
     }
@@ -169,12 +194,18 @@ pub fn align_from_axes(world: &World, setup: &str, axes: &InPlaneAxes) -> Result
     let held = setup_align::stored(world, setup).unwrap_or_default();
     let dy = dir_through(world, held.rot, y, InPlaneAxis::Y)?;
     let dx = dir_through(world, held.rot, x, InPlaneAxis::X)?;
-    let (p, s) = if axes.primary == InPlaneAxis::Y { (dy, dx) } else { (dx, dy) };
+    let (p, s) = if axes.primary == InPlaneAxis::Y {
+        (dy, dx)
+    } else {
+        (dx, dy)
+    };
     // The picks must cross: running along each other, either sense,
     // leaves no frame to read.
     let along = dot(p, s);
     if along.abs() > MIN_AXES_ANGLE_DEG.to_radians().cos() {
-        return Err("the +X and +Y picks run (nearly) along each other - pick directions that cross".into());
+        return Err(
+            "the +X and +Y picks run (nearly) along each other - pick directions that cross".into(),
+        );
     }
     // The secondary, made square to the primary. The primary lands
     // exactly; the secondary lands within the skew it came with
@@ -187,9 +218,14 @@ pub fn align_from_axes(world: &World, setup: &str, axes: &InPlaneAxes) -> Result
     let s2 = scale(s2, 1.0 / l2);
     // The picked frame, columns in axis order; their cross closes it
     // right-handed. +Z lands where the right-hand rule puts it.
-    let (colx, coly) = if axes.primary == InPlaneAxis::Y { (s2, p) } else { (p, s2) };
+    let (colx, coly) = if axes.primary == InPlaneAxis::Y {
+        (s2, p)
+    } else {
+        (p, s2)
+    };
     let colz = cross(colx, coly);
-    let q = quat_from_axes(colx, coly, colz).ok_or("the picks do not make a finite frame - re-pick them")?;
+    let q = quat_from_axes(colx, coly, colz)
+        .ok_or("the picks do not make a finite frame - re-pick them")?;
     // The rotation that takes the picked frame onto the world axes.
     let rot = quat_conjugate(q);
     // #1347: picks the held alignment already lands make no turn - the
@@ -202,10 +238,14 @@ pub fn align_from_axes(world: &World, setup: &str, axes: &InPlaneAxes) -> Result
     } else {
         // Turn about the centre of the parts' bounds, as the setup holds
         // them, so the part stays on its spot of the table.
-        let c = setup_align::part_centre(world).ok_or("there is no part to align - import a model first")?;
+        let c = setup_align::part_centre(world)
+            .ok_or("there is no part to align - import a model first")?;
         let c = transform_point(c, held.pos, held.rot);
         let rc = quat_rotate_point(rot, c);
-        let turn = Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot };
+        let turn = Location {
+            pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z),
+            rot,
+        };
         setup_align::compose(turn, held)
     };
     // Prove the landing before the command stores anything: through
@@ -214,7 +254,11 @@ pub fn align_from_axes(world: &World, setup: &str, axes: &InPlaneAxes) -> Result
     // frame.
     let ly = dir_through(world, out.rot, y, InPlaneAxis::Y)?;
     let lx = dir_through(world, out.rot, x, InPlaneAxis::X)?;
-    let (lp, ls) = if axes.primary == InPlaneAxis::Y { (ly, lx) } else { (lx, ly) };
+    let (lp, ls) = if axes.primary == InPlaneAxis::Y {
+        (ly, lx)
+    } else {
+        (lx, ly)
+    };
     let (want_p, want_s) = if axes.primary == InPlaneAxis::Y {
         ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0])
     } else {
@@ -224,7 +268,10 @@ pub fn align_from_axes(world: &World, setup: &str, axes: &InPlaneAxes) -> Result
     if miss(lp, want_p) > LAND_TOL || miss(ls, want_s) > along.abs() + LAND_TOL {
         return Err("the picks do not make a usable frame - re-pick them".into());
     }
-    let finite = [out.pos.x, out.pos.y, out.pos.z].iter().chain(&out.rot).all(|v| v.is_finite());
+    let finite = [out.pos.x, out.pos.y, out.pos.z]
+        .iter()
+        .chain(&out.rot)
+        .all(|v| v.is_finite());
     if !finite {
         return Err("the picks do not make a finite alignment - re-pick them".into());
     }
@@ -242,12 +289,21 @@ fn is_no_turn(rot: [f64; 4]) -> bool {
 /// One axis pick's direction (unit, the flip honored), read through
 /// the rotation `rot` - the setup's held alignment while the frame is
 /// built, the resulting alignment while the landing is proved.
-fn dir_through(world: &World, rot: [f64; 4], pick: &AxisPick, axis: InPlaneAxis) -> Result<[f64; 3], String> {
+fn dir_through(
+    world: &World,
+    rot: [f64; 4],
+    pick: &AxisPick,
+    axis: InPlaneAxis,
+) -> Result<[f64; 3], String> {
     let name = axis.label();
     let (a, b) = ends(world, pick, name)?;
     let d = sub(b, a);
     let d = quat_rotate_point(rot, Point3::new(d[0], d[1], d[2]));
-    let d = if pick.flip { [-d.x, -d.y, -d.z] } else { [d.x, d.y, d.z] };
+    let d = if pick.flip {
+        [-d.x, -d.y, -d.z]
+    } else {
+        [d.x, d.y, d.z]
+    };
     let len = norm(d);
     if !len.is_finite() || len <= 0.0 {
         return Err(format!("the {name} pick has no length - re-pick it"));
@@ -257,12 +313,21 @@ fn dir_through(world: &World, rot: [f64; 4], pick: &AxisPick, axis: InPlaneAxis)
 
 /// One axis's pick as a unit direction in the work plane ([x, y]),
 /// read through the alignment `held` (document frame -> setup frame).
-fn in_plane(world: &World, held: Location, pick: &AxisPick, axis: InPlaneAxis) -> Result<[f64; 2], String> {
+fn in_plane(
+    world: &World,
+    held: Location,
+    pick: &AxisPick,
+    axis: InPlaneAxis,
+) -> Result<[f64; 2], String> {
     let name = axis.label();
     let (a, b) = ends(world, pick, name)?;
     let d = sub(b, a);
     let d = quat_rotate_point(held.rot, Point3::new(d[0], d[1], d[2]));
-    let d = if pick.flip { [-d.x, -d.y, -d.z] } else { [d.x, d.y, d.z] };
+    let d = if pick.flip {
+        [-d.x, -d.y, -d.z]
+    } else {
+        [d.x, d.y, d.z]
+    };
     let len = norm(d);
     let flat = d[0].hypot(d[1]);
     if !(len.is_finite() && flat.is_finite()) || len <= 0.0 {
@@ -283,7 +348,10 @@ fn ends(world: &World, pick: &AxisPick, name: &str) -> Result<([f64; 3], [f64; 3
     for g in &pick.picks {
         let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
         if !setup_align::is_part(world, &e) {
-            return Err(format!("'{}' is not the part - pick an edge or points of the model for {name}", g.entity));
+            return Err(format!(
+                "'{}' is not the part - pick an edge or points of the model for {name}",
+                g.entity
+            ));
         }
         if matches!(g.feature, FeatureSel::Face(_) | FeatureSel::Patch(_)) {
             return Err(format!(
@@ -295,7 +363,9 @@ fn ends(world: &World, pick: &AxisPick, name: &str) -> Result<([f64; 3], [f64; 3
     let role = format!("for {name}");
     match pick.picks.as_slice() {
         [] => Err(format!("pick a straight edge or two points for {name}")),
-        [g] if matches!(g.feature, FeatureSel::Chain(_)) => straight_edge(world, g, model::transform_of, &role),
+        [g] if matches!(g.feature, FeatureSel::Chain(_)) => {
+            straight_edge(world, g, model::transform_of, &role)
+        }
         [g] => Err(format!(
             "{} is one point - pick a second point for {name}, or a straight edge",
             super::geo_label(world, g)
@@ -304,14 +374,18 @@ fn ends(world: &World, pick: &AxisPick, name: &str) -> Result<([f64; 3], [f64; 3
         [p, q] => {
             let pt = |g: &GeoSel| {
                 point(world, g).map_err(|why| match g.feature {
-                    FeatureSel::Chain(_) => format!("pick one straight edge, or two points, for {name}: {why}"),
+                    FeatureSel::Chain(_) => {
+                        format!("pick one straight edge, or two points, for {name}: {why}")
+                    }
                     _ => why,
                 })
             };
             let (a, b) = (pt(p)?, pt(q)?);
             let gap = norm(sub(b, a));
             if p == q || !gap.is_finite() || gap <= COINCIDENT_MM {
-                return Err(format!("the two points for {name} coincide - pick two points apart"));
+                return Err(format!(
+                    "the two points for {name} coincide - pick two points apart"
+                ));
             }
             Ok((a, b))
         }
@@ -352,12 +426,18 @@ pub(super) fn point(world: &World, g: &GeoSel) -> Result<[f64; 3], String> {
     let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
     let features = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
     let vi = feature::resolve_vertex(&features, id).ok_or_else(|| gone(world, g))?;
-    let v = features.verts.get(vi as usize).ok_or_else(|| gone(world, g))?;
+    let v = features
+        .verts
+        .get(vi as usize)
+        .ok_or_else(|| gone(world, g))?;
     let loc = model::transform_of(world, &e).unwrap_or_default();
     let w = transform_point(Point3::new(v[0], v[1], v[2]), loc.pos, loc.rot);
     let out = [w.x, w.y, w.z];
     if !out.iter().all(|c| c.is_finite()) {
-        return Err(format!("{} is not a finite point - re-pick it", super::geo_label(world, g)));
+        return Err(format!(
+            "{} is not a finite point - re-pick it",
+            super::geo_label(world, g)
+        ));
     }
     Ok(out)
 }

@@ -2,11 +2,11 @@
 //! status word and its failure (#4480, #5172). Moved out of `api.rs`;
 //! callers keep `api::op_view`. Provenance: our own JSON views.
 
-use super::{inventory, Env};
+use super::{Env, inventory};
 use crate::model;
 use crate::operation::OpStatus;
 use flecs_ecs::prelude::Entity;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Every operation of the document, in program order.
 pub(crate) fn ops_view(env: &Env) -> Value {
@@ -43,17 +43,22 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
         // one named line per group of the same kind (the spot and the
         // cause where the law read them), the group's size spelled after
         // it - not one bare line per convicted move.
-        let warns: Vec<String> = crate::warned_moves::fold_warnings_located(&crate::operation::first_traverse_entity_warnings(env.session.world(), entity))
-            .into_iter()
-            .map(|(line, _)| line)
-            .collect();
+        let warns: Vec<String> = crate::warned_moves::fold_warnings_located(
+            &crate::operation::first_traverse_entity_warnings(env.session.world(), entity),
+        )
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect();
         row["warnings"] = json!(warns);
         let review = crate::commands::turn_places::review_notes(env.session.world(), entity);
         if !review.is_empty() {
             row["needs_review"] = json!(review);
         }
     }
-    if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
+    if let Some(notes) = tp
+        .filter(|t| !t.path.notes.is_empty())
+        .map(|t| t.path.notes)
+    {
         row["notes"] = json!(notes);
     }
     crate::posting::planner_fields(env.session.world(), entity, &mut row);
@@ -67,7 +72,11 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
 /// #4480: why a failed operation failed (`message`, and the spot `at` or
 /// null), for every operation row of MCP and the scripts; `None` unless
 /// the status is Failed, so the key is absent otherwise.
-pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus) -> Option<Value> {
+pub(crate) fn failure_view(
+    world: &flecs_ecs::prelude::World,
+    entity: &Entity,
+    status: OpStatus,
+) -> Option<Value> {
     if status != OpStatus::Failed {
         return None;
     }
@@ -78,7 +87,12 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
 /// lost-coverage notes in `lost_coverage` (#7072). Either one changes `ok`
 /// to `incomplete`. A post refusal keeps its own status word (#6123). Each
 /// other row stays as it is (both keys absent).
-pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
+pub(crate) fn mark_incomplete(
+    world: &flecs_ecs::prelude::World,
+    entity: &Entity,
+    status: OpStatus,
+    row: &mut Value,
+) {
     if status != OpStatus::Ok {
         return;
     }

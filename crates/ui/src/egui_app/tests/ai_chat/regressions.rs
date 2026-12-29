@@ -142,7 +142,11 @@ fn new_document_parks_the_running_chat_and_drops_its_call_in_the_new_tab() {
         "queued old-document call must not edit New"
     );
     assert!(!st.ai_chat.is_running(), "the new tab has no active worker");
-    assert_eq!(st.document_count(), 2, "the old chat remains in its parked tab");
+    assert_eq!(
+        st.document_count(),
+        2,
+        "the old chat remains in its parked tab"
+    );
     let (req, _) = camcraft_app::mcp::Request::pair("stale");
     assert!(
         old_sender.send(req).is_ok(),
@@ -160,11 +164,22 @@ fn opening_the_same_document_activates_it_without_replacing_the_chat() {
     queue_tool(&mut st);
     let old_sender = st.ai_mcp_tx.clone();
     st.run(CommandKind::OpenProjectFile(path.clone()));
-    assert!(st.status.starts_with("project is already open"), "{}", st.status);
+    assert!(
+        st.status.starts_with("project is already open"),
+        "{}",
+        st.status
+    );
     assert_eq!(st.document_count(), 1, "a duplicate Open creates no tab");
     crate::mcp_host::pump(&mut st);
-    assert_eq!(st.history.done_len(), 1, "the existing document still owns its call");
-    assert!(st.ai_chat.is_running(), "the duplicate Open leaves the chat live");
+    assert_eq!(
+        st.history.done_len(),
+        1,
+        "the existing document still owns its call"
+    );
+    assert!(
+        st.ai_chat.is_running(),
+        "the duplicate Open leaves the chat live"
+    );
     let (req, _) = camcraft_app::mcp::Request::pair("stale");
     assert!(
         old_sender.send(req).is_ok(),

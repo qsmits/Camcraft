@@ -9,7 +9,7 @@
 //!
 //! Gate map: covers post::engine (line_map, blocks), post::trunnion_ik.
 
-use crate::ab_trunnion_pass::{trunnion, HAAS};
+use crate::ab_trunnion_pass::{HAAS, trunnion};
 use crate::ac_trunnion_pass::POINTS;
 use camcraft_post::post::cnc::{self, Record};
 use camcraft_post::post::engine;
@@ -21,7 +21,15 @@ use serde_json::json;
 fn a_line_names_its_own_record_after_a_move_the_pass_did_not_post() {
     let w = |p: &([f64; 3], [f64; 3])| {
         let m = |v: f64| (v * 1000.0).round() as i64;
-        format!("X {} Y {} Z {} A {} B {} C {}", m(p.0[0]), m(p.0[1]), m(p.0[2]), m(p.1[0]), m(p.1[1]), m(p.1[2]))
+        format!(
+            "X {} Y {} Z {} A {} B {} C {}",
+            m(p.0[0]),
+            m(p.0[1]),
+            m(p.0[2]),
+            m(p.1[0]),
+            m(p.1[1]),
+            m(p.1[2])
+        )
     };
     let [p0, p1, p2, p3] = POINTS;
     let text = format!(
@@ -34,12 +42,52 @@ fn a_line_names_its_own_record_after_a_move_the_pass_did_not_post() {
         w(&p3)
     );
     let records = cnc::parse(&text).expect("parses");
-    let last_move = records.iter().rposition(|r| matches!(r, Record::Move(_))).expect("a move");
-    let out = engine::run_with(HAAS, &trunnion("B", "tool_rh"), &text, &json!({ "Units": "mm" })).expect("posts");
-    let feeds = |l: &str| l.split('(').next().unwrap_or("").split_whitespace().any(|t| t == "G1");
-    let line = out.program.lines().enumerate().filter(|(_, l)| feeds(l)).map(|(i, _)| i).last().expect("a G1");
-    let named = out.line_map.iter().find(|m| m.line == line).and_then(|m| m.record);
-    assert_eq!(named, Some(last_move), "the last G1 (line {line}) is the stream's record {last_move}\n{}", out.program);
-    let traced = out.blocks.iter().find(|b| b.first <= line && line < b.last).and_then(|b| b.record);
-    assert_eq!(traced, Some(last_move), "and the trace's block says the same\n{}", out.program);
+    let last_move = records
+        .iter()
+        .rposition(|r| matches!(r, Record::Move(_)))
+        .expect("a move");
+    let out = engine::run_with(
+        HAAS,
+        &trunnion("B", "tool_rh"),
+        &text,
+        &json!({ "Units": "mm" }),
+    )
+    .expect("posts");
+    let feeds = |l: &str| {
+        l.split('(')
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .any(|t| t == "G1")
+    };
+    let line = out
+        .program
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| feeds(l))
+        .map(|(i, _)| i)
+        .last()
+        .expect("a G1");
+    let named = out
+        .line_map
+        .iter()
+        .find(|m| m.line == line)
+        .and_then(|m| m.record);
+    assert_eq!(
+        named,
+        Some(last_move),
+        "the last G1 (line {line}) is the stream's record {last_move}\n{}",
+        out.program
+    );
+    let traced = out
+        .blocks
+        .iter()
+        .find(|b| b.first <= line && line < b.last)
+        .and_then(|b| b.record);
+    assert_eq!(
+        traced,
+        Some(last_move),
+        "and the trace's block says the same\n{}",
+        out.program
+    );
 }

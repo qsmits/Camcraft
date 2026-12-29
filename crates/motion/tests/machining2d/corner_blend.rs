@@ -12,8 +12,8 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::machining2d::{
-    contour, contour_along_chain, fillet_corners, fillet_floor, pocket, ContourParams, Lead,
-    Legal, PocketParams, PocketStrategy, Seg, Side, MIN_BLEND_RADIUS,
+    ContourParams, Lead, Legal, MIN_BLEND_RADIUS, PocketParams, PocketStrategy, Seg, Side, contour,
+    contour_along_chain, fillet_corners, fillet_floor, pocket,
 };
 
 fn poly(pts: &[(f64, f64)]) -> Loop {
@@ -39,11 +39,19 @@ fn l_boss() -> Region {
 
 /// 40x30 plate with a 16x12 rectangular through hole.
 fn plate_with_hole() -> Region {
-    Region::new(vec![rect(0.0, 0.0, 40.0, 30.0), rect(12.0, 9.0, 28.0, 21.0)]).unwrap()
+    Region::new(vec![
+        rect(0.0, 0.0, 40.0, 30.0),
+        rect(12.0, 9.0, 28.0, 21.0),
+    ])
+    .unwrap()
 }
 
 fn square_with_island() -> Region {
-    Region::new(vec![rect(0.0, 0.0, 30.0, 30.0), rect(10.0, 10.0, 20.0, 20.0)]).unwrap()
+    Region::new(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(10.0, 10.0, 20.0, 20.0),
+    ])
+    .unwrap()
 }
 
 fn cp(side: Side, climb: bool, blend: bool) -> ContourParams {
@@ -66,7 +74,8 @@ fn cp(side: Side, climb: bool, blend: bool) -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: blend, blend_radius: None,
+        blend_turns: blend,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -142,7 +151,11 @@ fn samples(m: &Move) -> Vec<Point2> {
             let s = (a.y - c.y).atan2(a.x - c.x);
             let e = (b.y - c.y).atan2(b.x - c.x);
             let tau = std::f64::consts::TAU;
-            let sweep = if arc.ccw { (e - s).rem_euclid(tau) } else { (s - e).rem_euclid(tau) };
+            let sweep = if arc.ccw {
+                (e - s).rem_euclid(tau)
+            } else {
+                (s - e).rem_euclid(tau)
+            };
             let n = 256;
             (0..=n)
                 .map(|k| {
@@ -186,13 +199,21 @@ fn tangent(m: &Move, start: bool) -> (f64, f64) {
 
 fn is_new_arc(m: &Move, sharp: &Toolpath) -> bool {
     m.arc.is_some()
-        && !sharp.moves.iter().any(|s| s.arc == m.arc && s.to == m.to && s.from == m.from)
+        && !sharp
+            .moves
+            .iter()
+            .any(|s| s.arc == m.arc && s.to == m.to && s.from == m.from)
 }
 
 /// Every arc the blend added: tangent to both neighbours (the center
 /// rides the 1 um lattice, so the angle budget is micro-radians per mm
 /// of radius) and radius in [floor, r].
-fn assert_fillets_tangent_and_bounded(blended: &Toolpath, sharp: &Toolpath, r: f64, tol: f64) -> usize {
+fn assert_fillets_tangent_and_bounded(
+    blended: &Toolpath,
+    sharp: &Toolpath,
+    r: f64,
+    tol: f64,
+) -> usize {
     let mut n = 0;
     for (i, m) in blended.moves.iter().enumerate() {
         if !is_new_arc(m, sharp) {
@@ -201,22 +222,38 @@ fn assert_fillets_tangent_and_bounded(blended: &Toolpath, sharp: &Toolpath, r: f
         n += 1;
         let Some(arc) = m.arc else { continue };
         let rho = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
-        assert!(rho <= r + 1e-6, "fillet radius {rho} over the tool radius {r}");
-        assert!(rho >= fillet_floor(tol) - 1e-6, "fillet radius {rho} under the floor");
+        assert!(
+            rho <= r + 1e-6,
+            "fillet radius {rho} over the tool radius {r}"
+        );
+        assert!(
+            rho >= fillet_floor(tol) - 1e-6,
+            "fillet radius {rho} under the floor"
+        );
         let budget = 2e-6 / rho + 1e-9;
         let before = &blended.moves[i - 1];
         let after = &blended.moves[i + 1];
-        for (u, w) in [(tangent(before, false), tangent(m, true)), (tangent(m, false), tangent(after, true))] {
+        for (u, w) in [
+            (tangent(before, false), tangent(m, true)),
+            (tangent(m, false), tangent(after, true)),
+        ] {
             let cross = u.0 * w.1 - u.1 * w.0;
             let dot = u.0 * w.0 + u.1 * w.1;
-            assert!(dot > 0.0 && cross.abs() <= budget, "kink {cross} at a fillet end (move {i})");
+            assert!(
+                dot > 0.0 && cross.abs() <= budget,
+                "kink {cross} at a fillet end (move {i})"
+            );
         }
     }
     n
 }
 
 fn notes_with(t: &Toolpath, word: &str) -> Vec<String> {
-    t.notes.iter().filter(|n| n.contains(word)).cloned().collect()
+    t.notes
+        .iter()
+        .filter(|n| n.contains(word))
+        .cloned()
+        .collect()
 }
 
 /// The `up to X mm` figure of the rounding note.
@@ -224,55 +261,103 @@ fn stated_rest(t: &Toolpath) -> f64 {
     let n = notes_with(t, "rounded");
     let s = n.first().expect("a rounding note");
     let after = s.split("up to ").nth(1).expect("rest figure");
-    after.split(' ').next().and_then(|v| v.parse().ok()).expect("number")
+    after
+        .split(' ')
+        .next()
+        .and_then(|v| v.parse().ok())
+        .expect("number")
 }
 
 // ---- the pure fillet -----------------------------------------------------
 
 fn open_legal(region: &Region) -> Legal<'_> {
-    Legal { region, inside: true, air_left: None }
+    Legal {
+        region,
+        inside: true,
+        air_left: None,
+    }
 }
 
 #[test]
 fn a_right_angle_rounds_tangent_on_both_legs() {
     let room = Region::new(vec![rect(-50.0, -50.0, 50.0, 50.0)]).unwrap();
-    let walk = vec![Seg::Line(vec![Point2::new(20.0, 0.0), Point2::new(20.0, 20.0)])];
+    let walk = vec![Seg::Line(vec![
+        Point2::new(20.0, 0.0),
+        Point2::new(20.0, 20.0),
+    ])];
     let (out, t) = fillet_corners(&walk, Point2::new(0.0, 0.0), 5.0, 0.01, &open_legal(&room));
     assert_eq!((t.corners, t.rounded), (1, 1), "{t:?}");
     assert_eq!(
         out,
         vec![
             Seg::Line(vec![Point2::new(15.0, 0.0)]),
-            Seg::Arc { center: Point2::new(15.0, 5.0), ccw: true, to: Point2::new(20.0, 5.0) },
+            Seg::Arc {
+                center: Point2::new(15.0, 5.0),
+                ccw: true,
+                to: Point2::new(20.0, 5.0)
+            },
             Seg::Line(vec![Point2::new(20.0, 20.0)]),
         ]
     );
     // e = rho (sec 45 - 1): the stated rest is the bisector offset.
-    assert!((t.max_rest - 5.0 * (2f64.sqrt() - 1.0)).abs() < 1e-12, "{}", t.max_rest);
+    assert!(
+        (t.max_rest - 5.0 * (2f64.sqrt() - 1.0)).abs() < 1e-12,
+        "{}",
+        t.max_rest
+    );
 }
 
 #[test]
 fn the_radius_is_bounded_by_tool_legs_and_tolerance() {
     let room = Region::new(vec![rect(-50.0, -50.0, 50.0, 50.0)]).unwrap();
-    let corner = |leg: f64| vec![Seg::Line(vec![Point2::new(leg, 0.0), Point2::new(leg, leg)])];
+    let corner = |leg: f64| {
+        vec![Seg::Line(vec![
+            Point2::new(leg, 0.0),
+            Point2::new(leg, leg),
+        ])]
+    };
     let radius = |out: &[Seg]| match out.get(1) {
         Some(Seg::Arc { center, to, .. }) => (to.x - center.x).hypot(to.y - center.y),
         _ => 0.0,
     };
     // Tool bound: legs of 40 would allow 20, the tool says 3.
-    let (out, _) = fillet_corners(&corner(40.0), Point2::new(0.0, 0.0), 3.0, 0.01, &open_legal(&room));
+    let (out, _) = fillet_corners(
+        &corner(40.0),
+        Point2::new(0.0, 0.0),
+        3.0,
+        0.01,
+        &open_legal(&room),
+    );
     assert!((radius(&out) - 3.0).abs() < 1e-12);
     // Leg bound: t = rho tan(45) <= leg/2.
-    let (out, _) = fillet_corners(&corner(4.0), Point2::new(0.0, 0.0), 3.0, 0.01, &open_legal(&room));
+    let (out, _) = fillet_corners(
+        &corner(4.0),
+        Point2::new(0.0, 0.0),
+        3.0,
+        0.01,
+        &open_legal(&room),
+    );
     assert!((radius(&out) - 2.0).abs() < 1e-12);
     // Tolerance bound: legs of 0.03 leave 0.015, under a 0.02 tolerance.
-    let (out, t) = fillet_corners(&corner(0.03), Point2::new(0.0, 0.0), 3.0, 0.02, &open_legal(&room));
+    let (out, t) = fillet_corners(
+        &corner(0.03),
+        Point2::new(0.0, 0.0),
+        3.0,
+        0.02,
+        &open_legal(&room),
+    );
     assert_eq!((t.rounded, t.tiny), (0, 1));
     assert_eq!(out, corner(0.03), "a refused walk comes back verbatim");
     // Resolution bound: the floor never drops under MIN_BLEND_RADIUS.
     assert_eq!(fillet_floor(1e-6), MIN_BLEND_RADIUS);
     assert_eq!(fillet_floor(f64::NAN), MIN_BLEND_RADIUS);
-    let (_, t) = fillet_corners(&corner(0.015), Point2::new(0.0, 0.0), 3.0, 1e-6, &open_legal(&room));
+    let (_, t) = fillet_corners(
+        &corner(0.015),
+        Point2::new(0.0, 0.0),
+        3.0,
+        1e-6,
+        &open_legal(&room),
+    );
     assert_eq!(t.tiny, 1);
 }
 
@@ -283,7 +368,12 @@ fn degenerate_walks_round_nothing_and_never_panic() {
     let o = Point2::new(0.0, 0.0);
     // Empty and single-point walks.
     assert_eq!(fillet_corners(&[], o, 3.0, 0.01, &l).1.corners, 0);
-    assert_eq!(fillet_corners(&[Seg::Line(vec![o])], o, 3.0, 0.01, &l).1.corners, 0);
+    assert_eq!(
+        fillet_corners(&[Seg::Line(vec![o])], o, 3.0, 0.01, &l)
+            .1
+            .corners,
+        0
+    );
     // Zero-length pieces between real legs: still one corner, rounded.
     let dup = vec![Seg::Line(vec![
         Point2::new(10.0, 0.0),
@@ -293,16 +383,25 @@ fn degenerate_walks_round_nothing_and_never_panic() {
     ])];
     assert_eq!(fillet_corners(&dup, o, 3.0, 0.01, &l).1.rounded, 1);
     // Collinear: no corner at all, the walk verbatim.
-    let line = vec![Seg::Line(vec![Point2::new(5.0, 0.0), Point2::new(10.0, 0.0)])];
+    let line = vec![Seg::Line(vec![
+        Point2::new(5.0, 0.0),
+        Point2::new(10.0, 0.0),
+    ])];
     let (out, t) = fillet_corners(&line, o, 3.0, 0.01, &l);
     assert_eq!((t.corners, out), (0, line));
     // A 180 degree reversal: named, sharp.
-    let back = vec![Seg::Line(vec![Point2::new(10.0, 0.0), Point2::new(2.0, 0.0)])];
+    let back = vec![Seg::Line(vec![
+        Point2::new(10.0, 0.0),
+        Point2::new(2.0, 0.0),
+    ])];
     let (out, t) = fillet_corners(&back, o, 3.0, 0.01, &l);
     assert_eq!((t.corners, t.reversal, t.rounded), (1, 1, 0));
     assert_eq!(out, back);
     // Non-finite and non-positive radii round nothing.
-    let corner = vec![Seg::Line(vec![Point2::new(10.0, 0.0), Point2::new(10.0, 10.0)])];
+    let corner = vec![Seg::Line(vec![
+        Point2::new(10.0, 0.0),
+        Point2::new(10.0, 10.0),
+    ])];
     for r in [f64::NAN, f64::INFINITY, -1.0, 0.0] {
         let (out, t) = fillet_corners(&corner, o, r, 0.01, &l);
         assert_eq!((t.rounded, t.tiny), (0, 1), "r = {r}");
@@ -311,12 +410,19 @@ fn degenerate_walks_round_nothing_and_never_panic() {
     // A curved neighbour: counted, sharp.
     let curved = vec![
         Seg::Line(vec![Point2::new(10.0, 0.0)]),
-        Seg::Arc { center: Point2::new(10.0, 5.0), ccw: false, to: Point2::new(10.0, 10.0) },
+        Seg::Arc {
+            center: Point2::new(10.0, 5.0),
+            ccw: false,
+            to: Point2::new(10.0, 10.0),
+        },
     ];
     let (_, t) = fillet_corners(&curved, o, 3.0, 0.01, &l);
     assert_eq!((t.curved, t.rounded), (1, 0), "{t:?}");
     // Non-finite points never become arcs.
-    let nan = vec![Seg::Line(vec![Point2::new(f64::NAN, 0.0), Point2::new(10.0, 10.0)])];
+    let nan = vec![Seg::Line(vec![
+        Point2::new(f64::NAN, 0.0),
+        Point2::new(10.0, 10.0),
+    ])];
     assert_eq!(fillet_corners(&nan, o, 3.0, 0.01, &l).1.rounded, 0);
 }
 
@@ -324,8 +430,15 @@ fn degenerate_walks_round_nothing_and_never_panic() {
 fn a_turn_toward_the_part_stays_sharp_and_is_named() {
     let room = Region::new(vec![rect(-50.0, -50.0, 50.0, 50.0)]).unwrap();
     // A left turn while the air is on the right: the part is inside it.
-    let legal = Legal { region: &room, inside: true, air_left: Some(false) };
-    let walk = vec![Seg::Line(vec![Point2::new(20.0, 0.0), Point2::new(20.0, 20.0)])];
+    let legal = Legal {
+        region: &room,
+        inside: true,
+        air_left: Some(false),
+    };
+    let walk = vec![Seg::Line(vec![
+        Point2::new(20.0, 0.0),
+        Point2::new(20.0, 20.0),
+    ])];
     let (out, t) = fillet_corners(&walk, Point2::new(0.0, 0.0), 5.0, 0.01, &legal);
     assert_eq!((t.toward_part, t.rounded), (1, 0));
     assert_eq!(out, walk);
@@ -337,11 +450,16 @@ fn an_island_in_the_corner_shrinks_or_blocks_the_arc() {
     // A 0.4 mm island standing 1 mm inside the corner's bisector.
     let isl = rect(18.6, 0.6, 19.0, 1.0);
     let room = Region::new(vec![rect(-50.0, -50.0, 50.0, 50.0), isl]).unwrap();
-    let walk = vec![Seg::Line(vec![Point2::new(20.0, 0.0), Point2::new(20.0, 20.0)])];
+    let walk = vec![Seg::Line(vec![
+        Point2::new(20.0, 0.0),
+        Point2::new(20.0, 20.0),
+    ])];
     let (out, t) = fillet_corners(&walk, Point2::new(0.0, 0.0), 5.0, 0.01, &open_legal(&room));
     assert_eq!(t.corners, 1);
     if t.rounded == 1 {
-        let Some(Seg::Arc { center, to, .. }) = out.get(1) else { panic!("{out:?}") };
+        let Some(Seg::Arc { center, to, .. }) = out.get(1) else {
+            panic!("{out:?}")
+        };
         let rho = (to.x - center.x).hypot(to.y - center.y);
         assert!(rho < 5.0, "a shrunk radius, never the blocked one: {rho}");
         // The corner triangle V T1 T2 that holds the arc - the points
@@ -376,7 +494,12 @@ fn an_outside_l_boss_rounds_its_concave_corner_off_the_part() {
         let added = assert_fillets_tangent_and_bounded(&blended, &sharp, 3.0, 0.01);
         assert_eq!(added, 2, "climb {climb}");
         assert_eq!(blended.arc_count(), sharp.arc_count() + 2);
-        assert_eq!(notes_with(&blended, "rounded").len(), 1, "{:?}", blended.notes);
+        assert_eq!(
+            notes_with(&blended, "rounded").len(),
+            1,
+            "{:?}",
+            blended.notes
+        );
         assert!(blended.is_chained() && blended.all_finite());
         for z in [-2.0, -4.0] {
             let d_sharp = min_to_part(&sharp, z, &region);
@@ -400,8 +523,20 @@ fn a_bore_rounds_its_corners_and_states_the_rest_it_leaves() {
     let added = assert_fillets_tangent_and_bounded(&blended, &sharp, 3.0, 0.01);
     // Two levels (-2, -4; #2004: no air level at Top Z 0).
     assert_eq!(added, 6, "{:?}", blended.notes);
-    assert_eq!(notes_with(&blended, "6 of 8 walked corner(s) rounded").len(), 1, "{:?}", blended.notes);
-    assert_eq!(notes_with(&blended, "2 of 8 walked corner(s) kept sharp - the walk starts").len(), 1);
+    assert_eq!(
+        notes_with(&blended, "6 of 8 walked corner(s) rounded").len(),
+        1,
+        "{:?}",
+        blended.notes
+    );
+    assert_eq!(
+        notes_with(
+            &blended,
+            "2 of 8 walked corner(s) kept sharp - the walk starts"
+        )
+        .len(),
+        1
+    );
     let rest = stated_rest(&blended);
     // Measurable: every sharp corner point of the walk stands exactly the
     // stated rest from the blended path (to the note's 4 decimals), and
@@ -411,10 +546,16 @@ fn a_bore_rounds_its_corners_and_states_the_rest_it_leaves() {
     let mut worst: f64 = 0.0;
     for m in cuts(&sharp, z) {
         let v = Point2::new(m.to.x, m.to.y);
-        let d = blend_pts.iter().map(|q| (q.x - v.x).hypot(q.y - v.y)).fold(f64::INFINITY, f64::min);
+        let d = blend_pts
+            .iter()
+            .map(|q| (q.x - v.x).hypot(q.y - v.y))
+            .fold(f64::INFINITY, f64::min);
         worst = worst.max(d);
     }
-    assert!((worst - rest).abs() < 2e-3, "measured {worst}, stated {rest}");
+    assert!(
+        (worst - rest).abs() < 2e-3,
+        "measured {worst}, stated {rest}"
+    );
     // Never closer to the wall than the sharp walk: the bore's wall is
     // the hole outline.
     for z in [-2.0, -4.0] {
@@ -452,7 +593,11 @@ fn nothing_to_round_leaves_the_contour_untouched() {
 
 #[test]
 fn an_open_run_says_its_corners_stay_sharp() {
-    let run = [Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 10.0)];
+    let run = [
+        Point2::new(0.0, 0.0),
+        Point2::new(10.0, 0.0),
+        Point2::new(10.0, 10.0),
+    ];
     let sharp = contour_along_chain(&run, &cp(Side::Auto, true, false)).unwrap();
     let blended = contour_along_chain(&run, &cp(Side::Auto, true, true)).unwrap();
     assert_eq!(sharp.moves, blended.moves);
@@ -476,16 +621,31 @@ fn zigzag_links_round_inside_the_cleared_floor() {
         .moves
         .iter()
         .filter(|m| is_new_arc(m, &sharp))
-        .filter_map(|m| m.arc.map(|a| (m.from.x - a.center.x).hypot(m.from.y - a.center.y)))
+        .filter_map(|m| {
+            m.arc
+                .map(|a| (m.from.x - a.center.x).hypot(m.from.y - a.center.y))
+        })
         .collect();
     assert!(radii.iter().all(|r| *r <= 1.5 + 1e-6), "{radii:?}");
-    assert!(radii.iter().filter(|r| (**r - 1.5).abs() < 1e-6).count() >= radii.len() / 2, "{radii:?}");
+    assert!(
+        radii.iter().filter(|r| (**r - 1.5).abs() < 1e-6).count() >= radii.len() / 2,
+        "{radii:?}"
+    );
     // Lifts, plunges and pass starts never moved.
-    let plunges = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to).collect::<Vec<_>>();
+    let plunges = |t: &Toolpath| {
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .map(|m| m.to)
+            .collect::<Vec<_>>()
+    };
     assert_eq!(plunges(&sharp), plunges(&blended));
     for z in [0.0, -2.0, -4.0] {
         let d = min_to_part(&blended, z, &region);
-        assert!(d >= min_to_part(&sharp, z, &region) - 1e-6 && d >= 4.0 - 1e-6, "gouge: {d}");
+        assert!(
+            d >= min_to_part(&sharp, z, &region) - 1e-6 && d >= 4.0 - 1e-6,
+            "gouge: {d}"
+        );
     }
     assert!(stated_rest(&blended) > 0.0);
 }
@@ -501,11 +661,17 @@ fn island_pockets_hold_the_gouge_law_for_both_strategies() {
         for z in [0.0, -2.0, -4.0] {
             let d_sharp = min_to_part(&sharp, z, &region);
             let d_blend = min_to_part(&blended, z, &region);
-            assert!(d_blend >= d_sharp - 1e-6, "{strategy:?} gouge: {d_blend} < {d_sharp}");
+            assert!(
+                d_blend >= d_sharp - 1e-6,
+                "{strategy:?} gouge: {d_blend} < {d_sharp}"
+            );
         }
         // Whatever the law refused is named, and the counts add up.
         for n in &blended.notes {
-            assert!(n.starts_with("turn blends:") || n.starts_with("entry:"), "{n}");
+            assert!(
+                n.starts_with("turn blends:") || n.starts_with("entry:"),
+                "{n}"
+            );
         }
     }
 }
@@ -525,7 +691,9 @@ fn blends_off_say_nothing() {
 fn star_shapes_never_panic_and_never_gouge() {
     let mut seed: u64 = 0x5eed_ba11;
     let mut next = move || {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((seed >> 11) as f64) / ((1u64 << 53) as f64)
     };
     for case in 0..12 {
@@ -548,8 +716,14 @@ fn star_shapes_never_panic_and_never_gouge() {
                 };
                 assert!(blended.is_chained() && blended.all_finite());
                 for z in [0.0, -2.0, -4.0] {
-                    let (ds, db) = (min_to_part(&sharp, z, &region), min_to_part(&blended, z, &region));
-                    assert!(db >= ds - 1e-6, "case {case} {side:?} climb {climb}: {db} < {ds}");
+                    let (ds, db) = (
+                        min_to_part(&sharp, z, &region),
+                        min_to_part(&blended, z, &region),
+                    );
+                    assert!(
+                        db >= ds - 1e-6,
+                        "case {case} {side:?} climb {climb}: {db} < {ds}"
+                    );
                 }
             }
         }
@@ -558,7 +732,10 @@ fn star_shapes_never_panic_and_never_gouge() {
             pocket(&region, &pp(PocketStrategy::Zigzag, true)),
         ) {
             for z in [0.0, -2.0, -4.0] {
-                let (ds, db) = (min_to_part(&sharp, z, &region), min_to_part(&blended, z, &region));
+                let (ds, db) = (
+                    min_to_part(&sharp, z, &region),
+                    min_to_part(&blended, z, &region),
+                );
                 assert!(db >= ds - 1e-6, "case {case} pocket: {db} < {ds}");
             }
         }

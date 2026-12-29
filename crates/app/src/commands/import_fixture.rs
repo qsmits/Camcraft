@@ -43,10 +43,16 @@ impl ImportFixture {
     /// (`None` = the implicit first setup). A name that already carries a
     /// model updates it (M3.1) and marks it; setup furniture under the
     /// name is refused by `UpdateModel` itself.
-    pub fn new(world: &World, import: ImportModel, setup_name: Option<&str>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        import: ImportModel,
+        setup_name: Option<&str>,
+    ) -> Result<Self, CommandError> {
         let name = import.name().to_string();
         if name == MACHINE_TABLE {
-            return Err(CommandError::Invalid("'Machine/Table' names the derived machine table".into()));
+            return Err(CommandError::Invalid(
+                "'Machine/Table' names the derived machine table".into(),
+            ));
         }
         if let Some(s) = setup_name
             && !setup::exists(world, s)
@@ -65,7 +71,10 @@ impl ImportFixture {
         let prev = existing.as_ref().and_then(|e| fixture::def_of(world, e));
         // #8877: the marker moves a model in a setup that holds the part turned.
         // The update writes picks of its own, so the two do not go in one step.
-        if existing.is_some() && prev.is_none() && !super::turn_places::Changes::tag(world, &name, true)?.is_empty() {
+        if existing.is_some()
+            && prev.is_none()
+            && !super::turn_places::Changes::tag(world, &name, true)?.is_empty()
+        {
             return Err(CommandError::Invalid(format!(
                 "an operation cuts '{name}' in a setup that holds the part turned: mark '{name}' as a fixture first, then import it again"
             )));
@@ -109,7 +118,10 @@ impl ImportFixture {
                 gap_word: None,
                 hangs: None,
                 fitted: None,
-                plate: crate::plate::PlateLink { plate: None, mount: prev.as_ref().and_then(|d| d.plate.mount.clone()) },
+                plate: crate::plate::PlateLink {
+                    plate: None,
+                    mount: prev.as_ref().and_then(|d| d.plate.mount.clone()),
+                },
             },
             riders,
             prev,
@@ -153,7 +165,9 @@ impl Command for ImportFixture {
                     entity.entity_view(world).set(def.clone());
                 }
                 None => {
-                    let _ = entity.entity_view(world).remove(world.component::<FixtureDef>());
+                    let _ = entity
+                        .entity_view(world)
+                        .remove(world.component::<FixtureDef>());
                 }
             }
         }

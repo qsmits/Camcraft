@@ -10,11 +10,11 @@
 //! `HAND right|left` (#629) states the thread's hand; a record without
 //! it is refused by name.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use super::cnc::Record;
-use super::js::{is_true, Script};
+use super::js::{Script, is_true};
 use crate::cl::ThreadHand;
 
 /// One threading-cycle record. Points and lengths are millimeters
@@ -151,7 +151,11 @@ impl ThreadRec {
             if self.repeat_each_depth { " REP 1" } else { "" },
             if self.chip_break_dips { " DIP 1" } else { "" },
             if self.start_in_air { " AIR 1" } else { "" },
-            if self.taper != 0.0 { format!(" TAPER {:.6}", self.taper) } else { String::new() },
+            if self.taper != 0.0 {
+                format!(" TAPER {:.6}", self.taper)
+            } else {
+                String::new()
+            },
         )
     }
 
@@ -160,7 +164,10 @@ impl ThreadRec {
     pub fn label(&self) -> String {
         format!(
             "thread cycle · {}-hand · lead {:.4} · Z {:.3} → {:.3}",
-            self.hand.word(), self.lead, self.start[2], self.end[2]
+            self.hand.word(),
+            self.lead,
+            self.start[2],
+            self.end[2]
         )
     }
 }
@@ -173,8 +180,8 @@ impl ThreadRec {
 /// is a thread cut to the wrong depth.
 pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadRec>, String> {
     const KEYS: [&str; 21] = [
-        "X", "Y", "Z", "EX", "EY", "EZ", "MAJOR", "MINOR", "LEAD", "HEIGHT", "FIRST", "MIN", "FINISH", "ANGLE",
-        "SPRING", "PULLOUT", "ALT", "REP", "DIP", "AIR", "TAPER",
+        "X", "Y", "Z", "EX", "EY", "EZ", "MAJOR", "MINOR", "LEAD", "HEIGHT", "FIRST", "MIN",
+        "FINISH", "ANGLE", "SPRING", "PULLOUT", "ALT", "REP", "DIP", "AIR", "TAPER",
     ];
     let mut seen: BTreeMap<&str, f64> = BTreeMap::new();
     let mut hand: Option<ThreadHand> = None;
@@ -189,7 +196,8 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
         first = false;
         if k == "HAND" {
             let v = it.next().ok_or("THREAD HAND needs a value")?;
-            let h = ThreadHand::from_word(v).ok_or_else(|| format!("THREAD HAND {v:?} is not right or left"))?;
+            let h = ThreadHand::from_word(v)
+                .ok_or_else(|| format!("THREAD HAND {v:?} is not right or left"))?;
             if hand.replace(h).is_some() {
                 return Err("THREAD HAND given twice".into());
             }
@@ -198,7 +206,9 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
         let Some(key) = KEYS.iter().find(|&&c| c == k) else {
             return Err(format!("THREAD: unknown word {k:?}"));
         };
-        let v = it.next().ok_or_else(|| format!("THREAD {k} needs a value"))?;
+        let v = it
+            .next()
+            .ok_or_else(|| format!("THREAD {k} needs a value"))?;
         let n = v
             .parse::<f64>()
             .ok()
@@ -208,7 +218,11 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
             return Err(format!("THREAD {k} given twice"));
         }
     }
-    let get = |k: &str| seen.get(k).copied().ok_or_else(|| format!("THREAD needs {k}"));
+    let get = |k: &str| {
+        seen.get(k)
+            .copied()
+            .ok_or_else(|| format!("THREAD needs {k}"))
+    };
     let um = |k: &str| get(k).map(|v| v / 1000.0);
     // The hand is never guessed (#629): a record without it would
     // post its cycle under whichever spindle sense the script assumed.
@@ -229,7 +243,9 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
     let start_in_air = flag("AIR")?;
     let taper = seen.get("TAPER").copied().unwrap_or(0.0);
     if taper.abs() >= 1.0 {
-        return Err(format!("THREAD TAPER {taper} is past a diameter change as large as the thread's travel"));
+        return Err(format!(
+            "THREAD TAPER {taper} is past a diameter change as large as the thread's travel"
+        ));
     }
     Ok(Some(ThreadRec {
         start: [um("X")?, um("Y")?, um("Z")?],
@@ -260,7 +276,11 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
 /// or would restart the thread mid-pass - a gouge either way.
 #[must_use]
 pub fn dips_unvoiced(op: &str) -> String {
-    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    let who = if op.is_empty() {
+        String::new()
+    } else {
+        format!("operation {op}: ")
+    };
     format!(
         "{who}carries chip-break dips inside its thread passes, but this post script does not \
          declare continuousThreading (a cited continuous G32 chain) - turn the dips off or use a \
@@ -276,7 +296,11 @@ pub const TAPER_PARAM: &str = "TaperThread";
 /// and a straight thread in its place is the wrong part.
 #[must_use]
 pub fn taper_unvoiced(op: &str) -> String {
-    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    let who = if op.is_empty() {
+        String::new()
+    } else {
+        format!("operation {op}: ")
+    };
     format!(
         "{who}cuts a tapered thread, but this post script does not declare taperThreading (it has \
          no taper word for its control) - it would not cut the taper; set the taper to 0 or use a \
@@ -291,10 +315,16 @@ pub fn taper_unvoiced(op: &str) -> String {
 pub(super) fn section_params(threads: &[crate::cl::ThreadCycle]) -> Vec<Record> {
     let mut out = Vec::new();
     if threads.iter().any(|r| r.chip_break_dips) {
-        out.push(Record::Param { name: "ChipBreakDips".into(), value: json!(1.0) });
+        out.push(Record::Param {
+            name: "ChipBreakDips".into(),
+            value: json!(1.0),
+        });
     }
     if threads.iter().any(|r| r.taper != 0.0) {
-        out.push(Record::Param { name: TAPER_PARAM.into(), value: json!(1.0) });
+        out.push(Record::Param {
+            name: TAPER_PARAM.into(),
+            value: json!(1.0),
+        });
     }
     out
 }
@@ -303,8 +333,15 @@ pub(super) fn section_params(threads: &[crate::cl::ThreadCycle]) -> Vec<Record> 
 /// that does not declare it (`continuousThreading` for chip-break
 /// dips, `taperThreading` for a taper - never a straight thread in
 /// its place), or None.
-pub(super) fn unvoiced(name: &str, s: &mut Script, base: &BTreeMap<String, Value>) -> Option<String> {
-    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+pub(super) fn unvoiced(
+    name: &str,
+    s: &mut Script,
+    base: &BTreeMap<String, Value>,
+) -> Option<String> {
+    let op = base
+        .get("OperationName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if name == "ChipBreakDips" && !s.voices_continuous_threading() {
         return Some(dips_unvoiced(op));
     }
@@ -312,7 +349,8 @@ pub(super) fn unvoiced(name: &str, s: &mut Script, base: &BTreeMap<String, Value
 }
 
 fn taper_voiced(s: &mut Script) -> bool {
-    s.eval_src("typeof taperThreading !== 'undefined' && taperThreading === true").is_ok_and(|v| is_true(&v))
+    s.eval_src("typeof taperThreading !== 'undefined' && taperThreading === true")
+        .is_ok_and(|v| is_true(&v))
 }
 
 /// The taper law of a program (#5565): a tapered thread through a script
@@ -328,7 +366,13 @@ pub(super) struct TaperLaw {
 impl TaperLaw {
     /// A section parameter: [`unvoiced`]'s refusal, a taper's once per
     /// operation.
-    pub(super) fn param(&mut self, name: &str, s: &mut Script, base: &BTreeMap<String, Value>, w: &mut Vec<String>) {
+    pub(super) fn param(
+        &mut self,
+        name: &str,
+        s: &mut Script,
+        base: &BTreeMap<String, Value>,
+        w: &mut Vec<String>,
+    ) {
         if let Some(why) = unvoiced(name, s, base)
             && (name != TAPER_PARAM || self.first(base))
         {
@@ -349,13 +393,21 @@ impl TaperLaw {
             return false;
         }
         if self.first(base) {
-            w.push(taper_unvoiced(base.get("OperationName").and_then(Value::as_str).unwrap_or("")));
+            w.push(taper_unvoiced(
+                base.get("OperationName")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            ));
         }
         true
     }
 
     fn first(&mut self, base: &BTreeMap<String, Value>) -> bool {
-        let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("").to_string();
+        let op = base
+            .get("OperationName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let first = !self.refused.contains(&op);
         if first {
             self.refused.push(op);

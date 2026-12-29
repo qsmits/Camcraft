@@ -3,7 +3,7 @@
 //! Provenance: our own tests of `tests/scratch_support`.
 //! Covers the test helper `tests/scratch_support` (RunRoot, sweep).
 
-use super::scratch::{sweep, RunRoot, Scratch, SETTLE};
+use super::scratch::{RunRoot, SETTLE, Scratch, sweep};
 use super::scratch_pins::lock_of;
 use std::fs;
 use std::time::Duration;
@@ -21,15 +21,31 @@ fn a_root_that_cannot_be_removed_stays_findable_for_a_later_sweep() {
 
     drop(root);
     assert!(dir.is_file(), "the cleanup failed");
-    assert!(lock_of(&dir).is_file(), "what stays keeps its lock file: the sweep finds a root only by it");
-    assert!(sweep(base, Duration::ZERO).is_empty(), "a sweep that fails too reports nothing");
-    assert!(lock_of(&dir).is_file(), "and keeps the lock file for the next one");
+    assert!(
+        lock_of(&dir).is_file(),
+        "what stays keeps its lock file: the sweep finds a root only by it"
+    );
+    assert!(
+        sweep(base, Duration::ZERO).is_empty(),
+        "a sweep that fails too reports nothing"
+    );
+    assert!(
+        lock_of(&dir).is_file(),
+        "and keeps the lock file for the next one"
+    );
 
     fs::remove_file(&dir).expect("clear the way");
     fs::create_dir(&dir).expect("the leftover folder");
     fs::write(dir.join("job.nc"), "G0").expect("a file in it");
-    assert!(sweep(base, SETTLE).is_empty(), "the settle time still holds");
-    assert_eq!(sweep(base, Duration::ZERO), std::slice::from_ref(&dir), "a later sweep removes it");
+    assert!(
+        sweep(base, SETTLE).is_empty(),
+        "the settle time still holds"
+    );
+    assert_eq!(
+        sweep(base, Duration::ZERO),
+        std::slice::from_ref(&dir),
+        "a later sweep removes it"
+    );
     assert!(!dir.exists() && !lock_of(&dir).exists(), "nothing stays");
 }
 
@@ -63,9 +79,21 @@ fn a_root_with_a_permission_denied_folder_is_swept_later() {
     let enforced = fs::write(denied.join("probe"), "").is_err();
 
     drop(root);
-    assert_eq!(dir.is_dir(), enforced, "the folder stays only where the permission is enforced");
-    assert_eq!(lock_of(&dir).is_file(), enforced, "the lock file stays with the folder, and only with it");
+    assert_eq!(
+        dir.is_dir(),
+        enforced,
+        "the folder stays only where the permission is enforced"
+    );
+    assert_eq!(
+        lock_of(&dir).is_file(),
+        enforced,
+        "the lock file stays with the folder, and only with it"
+    );
     drop(unlock);
-    assert_eq!(sweep(base, Duration::ZERO).len(), usize::from(enforced), "a later sweep removes what stayed");
+    assert_eq!(
+        sweep(base, Duration::ZERO).len(),
+        usize::from(enforced),
+        "a later sweep removes what stayed"
+    );
     assert!(!dir.exists() && !lock_of(&dir).exists(), "nothing stays");
 }

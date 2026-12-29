@@ -18,8 +18,8 @@ use super::face::GenError;
 use super::level_flanks::{Material, full_width_at};
 use super::pass_start::StartSide;
 use super::pocket_hsm::components;
-use super::ring_links::{RingLinks, edge_route};
 use super::ring::dist;
+use super::ring_links::{RingLinks, edge_route};
 use super::slots::chord_clears;
 use super::waterscan::chord_crosses_path;
 use crate::links::Links;
@@ -69,7 +69,8 @@ impl Cut {
 
     /// Is `q` within `d` of this walk?
     pub(super) fn near(&self, q: Point2, d: f64) -> bool {
-        if q.x < self.lo.x - d || q.x > self.hi.x + d || q.y < self.lo.y - d || q.y > self.hi.y + d {
+        if q.x < self.lo.x - d || q.x > self.hi.x + d || q.y < self.lo.y - d || q.y > self.hi.y + d
+        {
             return false;
         }
         match self.pts.as_slice() {
@@ -81,9 +82,17 @@ impl Cut {
 
 /// Order `pieces` into passes over `center` for a tool of radius
 /// `tool_r`, with the warnings `side` owes and `links`'s stay-down limit.
-pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &StartSide, links: &Links) -> Result<LevelPlan, GenError> {
+pub(super) fn order(
+    pieces: Vec<Piece>,
+    center: &Region,
+    tool_r: f64,
+    side: &StartSide,
+    links: &Links,
+) -> Result<LevelPlan, GenError> {
     if !(tool_r.is_finite() && tool_r > 0.0) {
-        return Err(GenError::Invalid("the tool radius must be positive and finite".into()));
+        return Err(GenError::Invalid(
+            "the tool radius must be positive and finite".into(),
+        ));
     }
     let comps = components(center)?;
     let mut groups: Vec<Vec<Piece>> = (0..comps.len().max(1)).map(|_| Vec::new()).collect();
@@ -114,7 +123,9 @@ pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &Sta
         if p.core {
         } else if p.level == 0 {
             wall_first = wall_first || on_wall(&p.pts, side.stock.as_ref(), tool_r, step);
-        } else if let Some(at) = full_width_at(&samples(&p.pts, step), &material, tool_r, |q, d| done.iter().rev().any(|c| c.near(q, d))) {
+        } else if let Some(at) = full_width_at(&samples(&p.pts, step), &material, tool_r, |q, d| {
+            done.iter().rev().any(|c| c.near(q, d))
+        }) {
             narrow = Some(narrow.map_or((1, at), |(n, first)| (n + 1, first)));
         }
         let join = match (cur.last(), p.pts.first()) {
@@ -125,12 +136,18 @@ pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &Sta
                 Some((e, s, Vec::new()))
             }
             (Some(&e), Some(&s)) => air.and_then(|_| {
-                let walks: Vec<&[Point2]> = planned.iter().copied().chain(done.iter().map(|c| c.pts.as_slice())).collect();
+                let walks: Vec<&[Point2]> = planned
+                    .iter()
+                    .copied()
+                    .chain(done.iter().map(|c| c.pts.as_slice()))
+                    .collect();
                 let mut via = edge_route(e, s, center, reach, &walks, |a, b| {
                     links.within_stay_down(dist(a, b))
                         && linkable(a, b, center, &planned, &done, reach, step, air)
-                        && full_width_at(&samples(&[a, b], step), &material, tool_r, |q, d| done.iter().rev().any(|c| c.near(q, d)))
-                            .is_none()
+                        && full_width_at(&samples(&[a, b], step), &material, tool_r, |q, d| {
+                            done.iter().rev().any(|c| c.near(q, d))
+                        })
+                        .is_none()
                 })?;
                 let mut check = Vec::with_capacity(via.len() + 1);
                 check.push(e);
@@ -138,8 +155,10 @@ pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &Sta
                 if !links.within_stay_down(walk_len(&check)) {
                     return None;
                 }
-                if full_width_at(&samples(&check, step), &material, tool_r, |q, d| done.iter().rev().any(|c| c.near(q, d)))
-                    .is_some()
+                if full_width_at(&samples(&check, step), &material, tool_r, |q, d| {
+                    done.iter().rev().any(|c| c.near(q, d))
+                })
+                .is_some()
                 {
                     return None;
                 }
@@ -166,7 +185,9 @@ pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &Sta
                     passes.push(std::mem::take(&mut cur));
                 }
                 let lead = match p.pts.first() {
-                    Some(&s) if p.level > 0 => lead_in(s, center, &planned, &done, reach, step, air, links),
+                    Some(&s) if p.level > 0 => {
+                        lead_in(s, center, &planned, &done, reach, step, air, links)
+                    }
                     _ => None,
                 };
                 if let (Some(q), Some(&s)) = (lead, p.pts.first()) {
@@ -209,7 +230,11 @@ fn comp_of(pts: &[Point2], comps: &[Region]) -> usize {
         if c.contains(m) {
             0.0
         } else {
-            c.loops().iter().flat_map(|l| ring_segs(l.points())).map(|(a, b)| seg_dist(m, a, b)).fold(f64::INFINITY, f64::min)
+            c.loops()
+                .iter()
+                .flat_map(|l| ring_segs(l.points()))
+                .map(|(a, b)| seg_dist(m, a, b))
+                .fold(f64::INFINITY, f64::min)
         }
     };
     comps
@@ -233,14 +258,18 @@ fn sequence(groups: Vec<Vec<Piece>>) -> Vec<Piece> {
             loop {
                 let mut best: Option<(f64, usize, usize)> = None;
                 for (k, slot) in left.iter().enumerate() {
-                    let Some(p) = slot.as_ref().filter(|p| p.level == lev) else { continue };
+                    let Some(p) = slot.as_ref().filter(|p| p.level == lev) else {
+                        continue;
+                    };
                     let (d, v) = pos.map_or((0.0, 0), |at| entry_of(p, at));
                     if best.is_none_or(|b| d < b.0) {
                         best = Some((d, k, v));
                     }
                 }
                 let Some((_, k, v)) = best else { break };
-                let Some(mut p) = left.get_mut(k).and_then(Option::take) else { break };
+                let Some(mut p) = left.get_mut(k).and_then(Option::take) else {
+                    break;
+                };
                 if p.closed && v < p.pts.len() {
                     p.pts.rotate_left(v);
                     if let Some(&f) = p.pts.first() {
@@ -265,7 +294,9 @@ fn entry_of(p: &Piece, at: Point2) -> (f64, usize) {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap_or((f64::INFINITY, 0))
     } else {
-        p.pts.first().map_or((f64::INFINITY, 0), |&q| (dist(at, q), 0))
+        p.pts
+            .first()
+            .map_or((f64::INFINITY, 0), |&q| (dist(at, q), 0))
     }
 }
 
@@ -274,14 +305,25 @@ fn entry_of(p: &Piece, at: Point2) -> (f64, usize) {
 /// every sample (the centre within `reach` of a walk already cut) - or,
 /// round a part (#3747), through air.
 #[allow(clippy::too_many_arguments)]
-fn linkable(e: Point2, s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reach: f64, step: f64, air: Option<&RingLinks>) -> bool {
+fn linkable(
+    e: Point2,
+    s: Point2,
+    center: &Region,
+    planned: &[&[Point2]],
+    done: &[Cut],
+    reach: f64,
+    step: f64,
+    air: Option<&RingLinks>,
+) -> bool {
     if e == s {
         return true;
     }
     chord_clears(center, e, s)
         && !planned.iter().any(|w| chord_crosses_path(e, s, w, false))
         && !done.iter().any(|c| chord_crosses_path(e, s, &c.pts, false))
-        && samples(&[e, s], step).iter().all(|&q| air.is_some_and(|a| a.in_air(q)) || done.iter().rev().any(|c| c.near(q, reach)))
+        && samples(&[e, s], step).iter().all(|&q| {
+            air.is_some_and(|a| a.in_air(q)) || done.iter().rev().any(|c| c.near(q, reach))
+        })
 }
 
 fn walk_len(pts: &[Point2]) -> f64 {
@@ -293,7 +335,16 @@ fn walk_len(pts: &[Point2]) -> f64 {
 /// from it to `s` obeys the join law: the pass then starts on cut floor,
 /// its column cleared.
 #[allow(clippy::too_many_arguments)]
-fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reach: f64, step: f64, air: Option<&RingLinks>, links: &Links) -> Option<Point2> {
+fn lead_in(
+    s: Point2,
+    center: &Region,
+    planned: &[&[Point2]],
+    done: &[Cut],
+    reach: f64,
+    step: f64,
+    air: Option<&RingLinks>,
+    links: &Links,
+) -> Option<Point2> {
     let mut near: Vec<(f64, Point2)> = done
         .iter()
         .filter(|c| c.near(s, reach))
@@ -301,7 +352,10 @@ fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reac
         .filter(|(d, _)| *d <= reach && *d > 0.0)
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    near.into_iter().take(8).map(|(_, q)| q).find(|&q| links.within_stay_down(dist(q, s)) && linkable(q, s, center, planned, done, reach, step, air))
+    near.into_iter().take(8).map(|(_, q)| q).find(|&q| {
+        links.within_stay_down(dist(q, s))
+            && linkable(q, s, center, planned, done, reach, step, air)
+    })
 }
 
 /// A `Loop` closes implicitly; sample that last-to-first edge too.
@@ -320,7 +374,9 @@ pub(super) fn on_wall_loop(ring: &Loop, stock: Option<&Region>, tool_r: f64, ste
 /// An open or explicitly closed piece keeps exactly its own walk.
 pub(super) fn on_wall(pts: &[Point2], stock: Option<&Region>, tool_r: f64, step: f64) -> bool {
     let Some(s) = stock else { return true };
-    samples(pts, step).iter().any(|&q| s.contains(q) && edge_dist(q, s) >= 0.9 * tool_r)
+    samples(pts, step)
+        .iter()
+        .any(|&q| s.contains(q) && edge_dist(q, s) >= 0.9 * tool_r)
 }
 
 /// Points along the walk `pts` no farther apart than `step`, both ends
@@ -331,14 +387,21 @@ pub(super) fn samples(pts: &[Point2], step: f64) -> Vec<Point2> {
         let n = (dist(w[0], w[1]) / step).ceil().clamp(1.0, 1e5) as usize;
         for k in 1..=n {
             let t = k as f64 / n as f64;
-            out.push(Point2::new(w[0].x + t * (w[1].x - w[0].x), w[0].y + t * (w[1].y - w[0].y)));
+            out.push(Point2::new(
+                w[0].x + t * (w[1].x - w[0].x),
+                w[0].y + t * (w[1].y - w[0].y),
+            ));
         }
     }
     out
 }
 
 fn edge_dist(q: Point2, r: &Region) -> f64 {
-    r.loops().iter().flat_map(|l| ring_segs(l.points())).map(|(a, b)| seg_dist(q, a, b)).fold(f64::INFINITY, f64::min)
+    r.loops()
+        .iter()
+        .flat_map(|l| ring_segs(l.points()))
+        .map(|(a, b)| seg_dist(q, a, b))
+        .fold(f64::INFINITY, f64::min)
 }
 
 fn ring_segs(p: &[Point2]) -> impl Iterator<Item = (Point2, Point2)> + '_ {
@@ -348,6 +411,10 @@ fn ring_segs(p: &[Point2]) -> impl Iterator<Item = (Point2, Point2)> + '_ {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 && dd.is_finite() { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 && dd.is_finite() {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }

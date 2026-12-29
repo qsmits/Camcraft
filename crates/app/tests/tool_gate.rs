@@ -22,10 +22,10 @@ use camcraft_app::commands::{
 };
 use camcraft_app::machine::Machine;
 use camcraft_app::model;
-use camcraft_app::operation::{tool_gate, Height, OpParams, OpType, SrcRef};
+use camcraft_app::operation::{Height, OpParams, OpType, SrcRef, tool_gate};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool, ToolKind};
+use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -41,8 +41,15 @@ fn catalog_tool(name: &str) -> Tool {
 fn world_with(machine: Option<&str>, tools: &[&str]) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 };
-    history.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let stock = StockShape::Box {
+        dx: 40.0,
+        dy: 40.0,
+        dz: 20.0,
+    };
+    history.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("stock"),
+    );
     if let Some(word) = machine {
         let m = Machine {
             model: format!("TestBench {word}"),
@@ -53,14 +60,20 @@ fn world_with(machine: Option<&str>, tools: &[&str]) -> (World, History) {
         history.execute(&world, cmd.expect("machine"));
     }
     for t in tools {
-        history.execute(&world, AddTool::new(&world, t, catalog_tool(t)).expect("tool"));
+        history.execute(
+            &world,
+            AddTool::new(&world, t, catalog_tool(t)).expect("tool"),
+        );
     }
     (world, history)
 }
 
 fn face() -> OpParams {
-    OpParams::Face { floor_stock: 0.0, holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -97,15 +110,33 @@ fn refusal(r: Result<CreateOperation, camcraft_app::commands::CommandError>) -> 
 fn an_end_mill_cannot_create_a_groove() {
     // The hand-test case: a lathe whose only tool is an end mill.
     let (world, _h) = world_with(Some("lathe"), &["EM-0400-2FL"]);
-    let msg = refusal(CreateOperation::new(&world, "G1", "EM-0400-2FL", SrcRef::Stock, groove()));
-    assert!(msg.contains("No grooving blade in the setup's tools"), "{msg}");
-    assert!(model::find_by_name(&world, "G1").is_none(), "refused before any entity exists");
+    let msg = refusal(CreateOperation::new(
+        &world,
+        "G1",
+        "EM-0400-2FL",
+        SrcRef::Stock,
+        groove(),
+    ));
+    assert!(
+        msg.contains("No grooving blade in the setup's tools"),
+        "{msg}"
+    );
+    assert!(
+        model::find_by_name(&world, "G1").is_none(),
+        "refused before any entity exists"
+    );
 }
 
 #[test]
 fn an_end_mill_beside_a_blade_is_refused_by_name() {
     let (world, mut h) = world_with(Some("lathe"), &["EM-0400-2FL", "GT-0200"]);
-    let msg = refusal(CreateOperation::new(&world, "G1", "EM-0400-2FL", SrcRef::Stock, groove()));
+    let msg = refusal(CreateOperation::new(
+        &world,
+        "G1",
+        "EM-0400-2FL",
+        SrcRef::Stock,
+        groove(),
+    ));
     assert!(msg.contains("'EM-0400-2FL' is a flat end mill"), "{msg}");
     assert!(msg.contains("grooving blade"), "{msg}");
     let ok = CreateOperation::new(&world, "G1", "GT-0200", SrcRef::Stock, groove());
@@ -116,11 +147,32 @@ fn an_end_mill_beside_a_blade_is_refused_by_name() {
 fn a_groove_blade_cannot_create_a_milling_op() {
     // The mirror edge, and the setup's own name once one is declared.
     let (world, mut h) = world_with(Some("mill-turn"), &["GT-0200"]);
-    let msg = refusal(CreateOperation::new(&world, "F1", "GT-0200", SrcRef::Stock, face()));
-    assert!(msg.contains("No flat end mill or bull-nose in the setup's tools"), "{msg}");
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    let msg = refusal(CreateOperation::new(&world, "F1", "GT-0200", SrcRef::Stock, face()));
-    assert!(msg.contains("No flat end mill or bull-nose in Setup1's tools"), "{msg}");
+    let msg = refusal(CreateOperation::new(
+        &world,
+        "F1",
+        "GT-0200",
+        SrcRef::Stock,
+        face(),
+    ));
+    assert!(
+        msg.contains("No flat end mill or bull-nose in the setup's tools"),
+        "{msg}"
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
+    );
+    let msg = refusal(CreateOperation::new(
+        &world,
+        "F1",
+        "GT-0200",
+        SrcRef::Stock,
+        face(),
+    ));
+    assert!(
+        msg.contains("No flat end mill or bull-nose in Setup1's tools"),
+        "{msg}"
+    );
     assert!(model::find_by_name(&world, "F1").is_none());
 }
 
@@ -130,9 +182,15 @@ fn the_query_agrees_with_the_door() {
     let pocket = OpType::Pocket.info();
     assert!(tool_gate::fitting_tools(&world, pocket).is_empty());
     let why = tool_gate::create_refusal(&world, pocket).expect("no mill on the rack");
-    assert!(why.starts_with("No flat end mill or bull-nose in the setup's tools"), "{why}");
+    assert!(
+        why.starts_with("No flat end mill or bull-nose in the setup's tools"),
+        "{why}"
+    );
     let drill = OpType::Drill.info();
-    assert_eq!(tool_gate::fitting_tools(&world, drill), vec![String::from("DR-0400")]);
+    assert_eq!(
+        tool_gate::fitting_tools(&world, drill),
+        vec![String::from("DR-0400")]
+    );
     assert!(tool_gate::create_refusal(&world, drill).is_none());
     assert_eq!(
         tool_gate::kinds_phrase(drill.tool_kinds),
@@ -149,7 +207,10 @@ fn a_tool_retarget_meets_the_same_wall() {
         panic!("a drill cannot face");
     };
     let msg = err.to_string();
-    assert!(msg.contains("'DR-0400' is a drill") && msg.contains("Face"), "{msg}");
+    assert!(
+        msg.contains("'DR-0400' is a drill") && msg.contains("Face"),
+        "{msg}"
+    );
     // Naming the tool the op already holds is no reassignment.
     EditOperationLinks::new(&world, "F1", Some("EM-0400-2FL"), Some(SrcRef::Stock))
         .expect("a same-tool link edit is not gated");
@@ -186,9 +247,15 @@ fn change_tool_refuses_a_retype_that_strands_an_op() {
     // A kind-keeping edit (a re-ground diameter) is never gated.
     let mut wider = catalog_tool("EM-0400-2FL");
     wider.diameter += 1.0;
-    h.execute(&world, ChangeTool::new(&world, "EM-0400-2FL", wider).expect("same kind"));
+    h.execute(
+        &world,
+        ChangeTool::new(&world, "EM-0400-2FL", wider).expect("same kind"),
+    );
     // An unreferenced tool may become anything.
-    h.execute(&world, AddTool::new(&world, "Spare", catalog_tool("EM-0600-4FL")).expect("add"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "Spare", catalog_tool("EM-0600-4FL")).expect("add"),
+    );
     ChangeTool::new(&world, "Spare", blade).expect("nothing rides Spare");
 }
 
@@ -201,7 +268,8 @@ fn the_refusal_names_a_fitting_catalog_entry() {
     let (world, _h) = world_with(None, &[]);
     let cat = catalog();
     for info in camcraft_app::operation::KindInfo::ALL {
-        let why = tool_gate::create_refusal(&world, info).expect("an empty rack refuses every kind that mounts a tool");
+        let why = tool_gate::create_refusal(&world, info)
+            .expect("an empty rack refuses every kind that mounts a tool");
         assert!(why.starts_with("No "), "{why}");
         let named = why
             .split_once(" - add '")
@@ -212,7 +280,11 @@ fn the_refusal_names_a_fitting_catalog_entry() {
             .iter()
             .find(|(n, _)| *n == named)
             .unwrap_or_else(|| panic!("{named} is not a catalog entry"));
-        assert!(info.accepts(tool.kind), "{}: {named} cannot cut it", info.label);
+        assert!(
+            info.accepts(tool.kind),
+            "{}: {named} cannot cut it",
+            info.label
+        );
         assert!(why.ends_with("from the catalog?"), "{why}");
     }
     for (ty, want) in [
@@ -220,18 +292,27 @@ fn the_refusal_names_a_fitting_catalog_entry() {
         (OpType::Thread, "'TM-0600-P125' (6 mm thread mill)"),
         (OpType::BoringTurning, "'BR-1000' (10 mm boring bar)"),
         (OpType::GrooveFinish, "'GT-0300' (3 mm grooving blade)"),
-        (OpType::Threading, "'TD-1732-60' (1.732 mm threading insert)"),
+        (
+            OpType::Threading,
+            "'TD-1732-60' (1.732 mm threading insert)",
+        ),
         (OpType::Facing, "'TN-1600-0R8' (16 mm turning insert)"),
         (OpType::Pocket, "'EM-0600-4FL' (6 mm flat end mill)"),
         (OpType::Finish3D, "'BN-0600' (6 mm ball-nose)"),
         (OpType::FormTurning, "'FG-0600-04' (4 mm form gauge)"),
         (OpType::WireContour, "'EDM-W025' (0.25 mm wire)"),
-        (OpType::WaterjetProfile, "'WJ-KERF-080' (0.8 mm waterjet nozzle)"),
+        (
+            OpType::WaterjetProfile,
+            "'WJ-KERF-080' (0.8 mm waterjet nozzle)",
+        ),
         (OpType::LaserProfile, "'LZ-KERF-020' (0.2 mm laser head)"),
         (OpType::SlotUndercut, "'TS-2000-0600' (20 mm T-slot cutter)"),
     ] {
         let why = tool_gate::create_refusal(&world, ty.info()).expect("empty rack");
-        assert!(why.contains(&format!("add {want} from the catalog?")), "{why}");
+        assert!(
+            why.contains(&format!("add {want} from the catalog?")),
+            "{why}"
+        );
     }
 }
 
@@ -239,16 +320,26 @@ fn the_refusal_names_a_fitting_catalog_entry() {
 /// nothing - the refusal never names a tool that cannot cut the op.
 #[test]
 fn no_catalog_entry_of_the_kind_means_no_hint() {
-    let no_blades: Vec<(&str, Tool)> =
-        catalog().into_iter().filter(|(_, t)| t.kind != ToolKind::Groove).collect();
+    let no_blades: Vec<(&str, Tool)> = catalog()
+        .into_iter()
+        .filter(|(_, t)| t.kind != ToolKind::Groove)
+        .collect();
     let blade = OpType::GrooveFinish.info().tool_kinds;
     assert_eq!(tool_gate::catalog_suggestion(&no_blades, blade), None);
-    assert_eq!(tool_gate::catalog_suggestion(&[], OpType::Drill.info().tool_kinds), None);
+    assert_eq!(
+        tool_gate::catalog_suggestion(&[], OpType::Drill.info().tool_kinds),
+        None
+    );
     // A family's later kind still answers when its first is missing.
-    let no_drills: Vec<(&str, Tool)> =
-        catalog().into_iter().filter(|(_, t)| t.kind != ToolKind::Drill).collect();
+    let no_drills: Vec<(&str, Tool)> = catalog()
+        .into_iter()
+        .filter(|(_, t)| t.kind != ToolKind::Drill)
+        .collect();
     let hint = tool_gate::catalog_suggestion(&no_drills, OpType::Drill.info().tool_kinds);
-    assert_eq!(hint.as_deref(), Some("add 'TAP-M6' (6 mm tap) from the catalog?"));
+    assert_eq!(
+        hint.as_deref(),
+        Some("add 'TAP-M6' (6 mm tap) from the catalog?")
+    );
 }
 
 /// #3170: two entries of one kind at the same size tie; the lower name
@@ -257,12 +348,19 @@ fn no_catalog_entry_of_the_kind_means_no_hint() {
 #[test]
 fn a_size_tie_picks_by_name_not_file_order() {
     let named = |hint: Option<String>| {
-        hint.and_then(|h| h.split('\'').nth(1).map(str::to_owned)).unwrap_or_default()
+        hint.and_then(|h| h.split('\'').nth(1).map(str::to_owned))
+            .unwrap_or_default()
     };
     let pair = |a: &'static str, b: &'static str| vec![(a, catalog_tool(a)), (b, catalog_tool(b))];
     let ball = [ToolKind::BallNose];
-    for order in [pair("Router ball nose 6 mm", "BN-0600"), pair("BN-0600", "Router ball nose 6 mm")] {
-        assert_eq!(named(tool_gate::catalog_suggestion(&order, &ball)), "BN-0600");
+    for order in [
+        pair("Router ball nose 6 mm", "BN-0600"),
+        pair("BN-0600", "Router ball nose 6 mm"),
+    ] {
+        assert_eq!(
+            named(tool_gate::catalog_suggestion(&order, &ball)),
+            "BN-0600"
+        );
     }
     let mut reversed = catalog();
     reversed.reverse();
@@ -271,7 +369,10 @@ fn a_size_tie_picks_by_name_not_file_order() {
         (&[ToolKind::EndMill][..], "EM-0600-4FL"),
         (&[ToolKind::Taper][..], "CM-0600-90"),
     ] {
-        assert_eq!(named(tool_gate::catalog_suggestion(&catalog(), kinds)), want);
+        assert_eq!(
+            named(tool_gate::catalog_suggestion(&catalog(), kinds)),
+            want
+        );
         assert_eq!(named(tool_gate::catalog_suggestion(&reversed, kinds)), want);
     }
 }

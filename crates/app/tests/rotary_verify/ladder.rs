@@ -23,19 +23,30 @@ pub fn ladder_peels(moves: &[Move], bar_r: f64, last_r: f64, cap: usize, tag: &s
         if levels.last().is_none_or(|l| (l.0 - r1).abs() > 0.01) {
             levels.push((r1, BTreeMap::new()));
         }
-        let Some((_, laps)) = levels.last_mut() else { continue };
+        let Some((_, laps)) = levels.last_mut() else {
+            continue;
+        };
         *laps.entry((z1 * 1e3).round() as i64).or_default() += dang(a1, a0).abs();
     }
     for (r, laps) in &levels {
         let most = laps.values().fold(0.0f64, |a, &b| a.max(b)) / TAU;
         let least = laps.values().fold(f64::INFINITY, |a, &b| a.min(b)) / TAU;
-        eprintln!("ROTARY OFFSET | {tag} | r{r:.3} | {} stations | {least:.3}..{most:.3} laps", laps.len());
+        eprintln!(
+            "ROTARY OFFSET | {tag} | r{r:.3} | {} stations | {least:.3}..{most:.3} laps",
+            laps.len()
+        );
         // M13.8: one lap clears a level over the part (r6 and its 0.5 leave).
         // A level that meets the part keeps the seam copy: two laps at most.
         let want = if *r > 6.5 + 1e-6 { 1.0 } else { 2.0 };
-        assert!(most > 0.99 && most < want + 0.03, "{tag}: r{r:.3} sweeps a station {most:.3} times, not {want}");
+        assert!(
+            most > 0.99 && most < want + 0.03,
+            "{tag}: r{r:.3} sweeps a station {most:.3} times, not {want}"
+        );
         // Each station of a level is swept one full lap at least: no uncut arc.
-        assert!(least > 0.99, "{tag}: r{r:.3} sweeps a station only {least:.3} times");
+        assert!(
+            least > 0.99,
+            "{tag}: r{r:.3} sweeps a station only {least:.3} times"
+        );
     }
     // The tip of an air level is on the skin or over it. #5009: one is left.
     let air = levels.iter().take_while(|l| l.0 > bar_r - 1e-3).count();
@@ -43,9 +54,19 @@ pub fn ladder_peels(moves: &[Move], bar_r: f64, last_r: f64, cap: usize, tag: &s
     let mut above = bar_r;
     assert!(levels.len() > air, "{tag}: no level cuts the bar");
     for (r, _) in &levels[air..] {
-        assert!((above - r - 0.5).abs() < 1e-3, "{tag}: r{r:.3} is not one stepdown under r{above:.3}");
+        assert!(
+            (above - r - 0.5).abs() < 1e-3,
+            "{tag}: r{r:.3} is not one stepdown under r{above:.3}"
+        );
         above = *r;
     }
-    assert!((above - last_r).abs() < 1e-3, "{tag}: the ladder ends at r{above:.3}, not r{last_r:.3}");
-    assert!(moves.len() < cap, "{tag}: {} moves, over the bound of {cap}", moves.len());
+    assert!(
+        (above - last_r).abs() < 1e-3,
+        "{tag}: the ladder ends at r{above:.3}, not r{last_r:.3}"
+    );
+    assert!(
+        moves.len() < cap,
+        "{tag}: {} moves, over the bound of {cap}",
+        moves.len()
+    );
 }

@@ -2,7 +2,7 @@
 //! reach (a tool fed along the axis passes no wall narrower than the walls it came through), for #5186.
 
 use super::cylinder::{cmp64, hypot};
-use super::recognize::{Found, FIT_TOL, MERGE_DXY};
+use super::recognize::{FIT_TOL, Found, MERGE_DXY};
 
 /// Where each coaxial wall component goes after the cavity split.
 pub(super) struct Runs {

@@ -21,11 +21,11 @@
 //! Gate map (M4.4): covers camcraft_motion::multiaxis (swarf, stamp_slide, stamp_split, stamp_between, stamp_rapid).
 //! Lane shape (M4.4): seconds.
 
-use camcraft_motion::cl::{is_vertical, MoveKind, Toolpath};
+use camcraft_motion::cl::{MoveKind, Toolpath, is_vertical};
 use camcraft_motion::geometry::Point3;
 use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced};
 
-use super::ruling::{control, finish, tube_about, STACK};
+use super::ruling::{STACK, control, finish, tube_about};
 use super::swarf_rapids::{column_low, tips, tube_gap};
 
 const R: f64 = 3.0;
@@ -38,12 +38,18 @@ const CHORD: f64 = 0.06;
 const REACH: f64 = 67.0;
 
 fn slerp(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    let th = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0).acos();
+    let th = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
+        .clamp(-1.0, 1.0)
+        .acos();
     if th < 1e-9 {
         return a;
     }
     let (w0, w1) = (((1.0 - t) * th).sin() / th.sin(), (t * th).sin() / th.sin());
-    [w0 * a[0] + w1 * b[0], w0 * a[1] + w1 * b[1], w0 * a[2] + w1 * b[2]]
+    [
+        w0 * a[0] + w1 * b[0],
+        w0 * a[1] + w1 * b[1],
+        w0 * a[2] + w1 * b[2],
+    ]
 }
 
 /// The least gap of the flute's column of a leaning cut, 17 points along it.
@@ -51,7 +57,11 @@ fn cut_low(from: Point3, a0: [f64; 3], to: Point3, a1: [f64; 3]) -> f64 {
     let mut low = f64::INFINITY;
     for k in 0..=16 {
         let t = k as f64 / 16.0;
-        let tip = Point3::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t);
+        let tip = Point3::new(
+            from.x + (to.x - from.x) * t,
+            from.y + (to.y - from.y) * t,
+            from.z + (to.z - from.z) * t,
+        );
         low = low.min(column_low(&[tip], slerp(a0, a1, t)));
     }
     low
@@ -72,13 +82,28 @@ fn read(path: &Toolpath, what: &str) {
         assert!(m.arc.is_none(), "{what}: move {i} is a leaning arc");
         if m.kind != MoveKind::Rapid {
             let low = cut_low(m.from, a0, m.to, a1);
-            assert!(low >= floor - CHORD, "{what}: cut {i} ({:?}) stands {:.4} in", m.kind, floor - low);
+            assert!(
+                low >= floor - CHORD,
+                "{what}: cut {i} ({:?}) stands {:.4} in",
+                m.kind,
+                floor - low
+            );
         } else if a0 == a1 {
             let low = column_low(&tips(m.from, m.to), a0);
-            assert!(low >= floor - CHORD, "{what}: rapid {i} stands {:.4} in", floor - low);
+            assert!(
+                low >= floor - CHORD,
+                "{what}: rapid {i} stands {:.4} in",
+                floor - low
+            );
         } else {
-            let low = tips(m.from, m.to).into_iter().map(tube_gap).fold(f64::INFINITY, f64::min);
-            assert!(low >= REACH - TOL - CHORD, "{what}: turn {i} stands {low:.3} off the tube, within the reach");
+            let low = tips(m.from, m.to)
+                .into_iter()
+                .map(tube_gap)
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                low >= REACH - TOL - CHORD,
+                "{what}: turn {i} stands {low:.3} off the tube, within the reach"
+            );
         }
     }
     assert!(leaned > 100, "{what}: only {leaned} leaning moves");
@@ -88,14 +113,26 @@ fn read(path: &Toolpath, what: &str) {
 fn the_open_tube_posts_under_the_swept_flank_guard() {
     let tube = tube_about(32, 8, RADIUS, HALF);
     let p = finish(11.0, -11.0);
-    for (lead, lag, clamp) in [(15.0, 0.0, None), (15.0, 10.0, Some(45.0)), (0.0, 0.0, None)] {
+    for (lead, lag, clamp) in [
+        (15.0, 0.0, None),
+        (15.0, 10.0, Some(45.0)),
+        (0.0, 0.0, None),
+    ] {
         let what = format!("lead {lead} lag {lag} clamp {clamp:?}");
         let path = match swarf5d(&tube, &p, &control(lead, lag, clamp), &STACK) {
             Ok(path) => path,
             Err(e) => panic!("{what}: the open tube is refused: {e:?}"),
         };
-        assert!(path.notes.iter().any(|n| n.contains("along the tool's own axis")), "{what}: no axial link said");
-        assert!(path.notes.iter().any(|n| n.contains("given a station")), "{what}: no station split said");
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains("along the tool's own axis")),
+            "{what}: no axial link said"
+        );
+        assert!(
+            path.notes.iter().any(|n| n.contains("given a station")),
+            "{what}: no station split said"
+        );
         read(&path, &what);
     }
 }

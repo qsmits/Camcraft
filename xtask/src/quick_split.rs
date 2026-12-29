@@ -15,14 +15,20 @@ pub struct Part {
 }
 
 fn owner(name: &str, stems: &[String]) -> Option<usize> {
-    stems.iter().position(|s| name.strip_prefix(PREFIX).and_then(|r| r.strip_prefix(s.as_str())).is_some_and(|r| r.starts_with("::")))
+    stems.iter().position(|s| {
+        name.strip_prefix(PREFIX)
+            .and_then(|r| r.strip_prefix(s.as_str()))
+            .is_some_and(|r| r.starts_with("::"))
+    })
 }
 
 /// One libtest result in a log line, also when uncaptured output with no newline is in front of it.
 fn result_of(line: &str) -> Option<(&str, &str)> {
     let at = line.find("test ")?;
     let (name, result) = line[at + 5..].split_once(" ... ")?;
-    let result = ["ok", "FAILED", "ignored"].into_iter().find(|r| result.starts_with(r))?;
+    let result = ["ok", "FAILED", "ignored"]
+        .into_iter()
+        .find(|r| result.starts_with(r))?;
     (!name.contains(' ') && !name.is_empty()).then_some((name, result))
 }
 
@@ -30,12 +36,16 @@ fn result_of(line: &str) -> Option<(&str, &str)> {
 fn totals(text: &str) -> Option<(usize, usize, usize)> {
     let mut sum: Option<(usize, usize, usize)> = None;
     for line in text.lines() {
-        let Some(at) = line.find("test result: ") else { continue };
+        let Some(at) = line.find("test result: ") else {
+            continue;
+        };
         let n = |word: &str| -> Option<usize> {
             let end = line.find(word)?;
             line[at..end].trim_end().rsplit(' ').next()?.parse().ok()
         };
-        let (Some(p), Some(f), Some(i)) = (n(" passed;"), n(" failed;"), n(" ignored;")) else { return None };
+        let (Some(p), Some(f), Some(i)) = (n(" passed;"), n(" failed;"), n(" ignored;")) else {
+            return None;
+        };
         let t = sum.get_or_insert((0, 0, 0));
         *t = (t.0 + p, t.1 + f, t.2 + i);
     }
@@ -64,10 +74,15 @@ pub fn split(text: &str, code: i32, stalled: bool, head: &str, stems: &[String])
             _ => c.2 += 1,
         }
     }
-    let summed = counts.iter().fold((0, 0, 0), |t, c| (t.0 + c.0, t.1 + c.1, t.2 + c.2));
+    let summed = counts
+        .iter()
+        .fold((0, 0, 0), |t, c| (t.0 + c.0, t.1 + c.1, t.2 + c.2));
     let total = totals(text);
     let whole = !stalled && !stray && total == Some(summed) && (code == 0) == (summed.1 == 0);
-    let running: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("Running ")).collect();
+    let running: Vec<&str> = text
+        .lines()
+        .filter(|l| l.trim_start().starts_with("Running "))
+        .collect();
     (0..stems.len())
         .map(|k| {
             let (p, f, i) = counts[k];
@@ -102,7 +117,10 @@ pub fn split(text: &str, code: i32, stalled: bool, head: &str, stems: &[String])
 fn only(text: &str, k: usize, stems: &[String], summary: &str) -> String {
     let (mut out, mut block, mut mine) = (Vec::new(), false, false);
     for line in text.lines() {
-        if let Some(name) = line.strip_prefix("---- ").and_then(|r| r.strip_suffix(" stdout ----")) {
+        if let Some(name) = line
+            .strip_prefix("---- ")
+            .and_then(|r| r.strip_suffix(" stdout ----"))
+        {
             (block, mine) = (true, owner(name, stems).is_none_or(|o| o == k));
         } else if block && (line == "failures:" || line.contains("test result:")) {
             block = false;
@@ -116,10 +134,14 @@ fn only(text: &str, k: usize, stems: &[String], summary: &str) -> String {
             if owner(name, stems) == Some(k) {
                 out.push(format!("test {name} ... {result}"));
             }
-        } else if line.strip_prefix("    ").or_else(|| line.strip_prefix("test ")).and_then(|r| owner(r.split(' ').next().unwrap_or(""), stems)).is_none_or(|o| o == k) {
+        } else if line
+            .strip_prefix("    ")
+            .or_else(|| line.strip_prefix("test "))
+            .and_then(|r| owner(r.split(' ').next().unwrap_or(""), stems))
+            .is_none_or(|o| o == k)
+        {
             out.push(line.to_string());
         }
     }
     out.join("\n") + "\n"
 }
-

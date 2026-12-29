@@ -77,7 +77,12 @@ fn is_sleeve(c: &ToolComponent) -> bool {
 fn port_of(parent: &AssemblyNode, m: &Mount) -> String {
     match &m.port {
         Some(p) => p.clone(),
-        None => parent.component.ports().first().map(|p| (*p).to_owned()).unwrap_or_default(),
+        None => parent
+            .component
+            .ports()
+            .first()
+            .map(|p| (*p).to_owned())
+            .unwrap_or_default(),
     }
 }
 
@@ -93,15 +98,24 @@ pub fn shank_of(nodes: &[AssemblyNode]) -> Result<LatheShank, LatheAssemblyError
         return Err(LatheAssemblyError::Assembly(AssemblyError::NoRoot));
     };
     let name = || root.component.name().to_owned();
-    let bar = LatheShank { station: LatheStation::AXIAL_SHANK, outside: false };
+    let bar = LatheShank {
+        station: LatheStation::AXIAL_SHANK,
+        outside: false,
+    };
     if is_sleeve(&root.component) {
         let ports = root.geometry.ports();
-        for m in nodes.iter().filter_map(|n| n.mount.as_ref()).filter(|m| m.parent == at) {
+        for m in nodes
+            .iter()
+            .filter_map(|n| n.mount.as_ref())
+            .filter(|m| m.parent == at)
+        {
             let port = port_of(root, m);
             // A port with no frame is not judged here: the spindle chain
             // (`placed`, in `resolve_lathe`) refuses that mount by name
             // (`AssemblyError::MissingFrame`).
-            let Some((_, f)) = ports.iter().find(|(p, _)| *p == port) else { continue };
+            let Some((_, f)) = ports.iter().find(|(p, _)| *p == port) else {
+                continue;
+            };
             if f.z()[2] < 1.0 - BORE_AXIS_TOL {
                 return Err(LatheAssemblyError::OffAxisBore { name: name(), port });
             }
@@ -109,11 +123,17 @@ pub fn shank_of(nodes: &[AssemblyNode]) -> Result<LatheShank, LatheAssemblyError
         return Ok(bar);
     }
     match root.component.mcs() {
-        Some(ConnectionCode::RectShank { .. }) => Ok(LatheShank { station: LatheStation::RADIAL_SHANK, outside: true }),
+        Some(ConnectionCode::RectShank { .. }) => Ok(LatheShank {
+            station: LatheStation::RADIAL_SHANK,
+            outside: true,
+        }),
         Some(ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. }) => Ok(bar),
         other => {
             let coupling = other.map_or_else(|| "none".to_owned(), ToString::to_string);
-            Err(LatheAssemblyError::NeedOrientation { name: name(), coupling })
+            Err(LatheAssemblyError::NeedOrientation {
+                name: name(),
+                coupling,
+            })
         }
     }
 }
@@ -123,14 +143,20 @@ pub fn shank_of(nodes: &[AssemblyNode]) -> Result<LatheShank, LatheAssemblyError
 fn has_bore(c: &ToolComponent) -> bool {
     matches!(
         c.kind(),
-        ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. }, .. }
+        ComponentKind::AdaptiveItem {
+            csw: ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. },
+            ..
+        }
     )
 }
 
 /// A component on a round or Weldon shank (a boring bar, a round-shank
 /// adapter): as the root it is a boring-bar station along the spindle.
 fn has_round_shank(c: &ToolComponent) -> bool {
-    matches!(c.mcs(), Some(ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. }))
+    matches!(
+        c.mcs(),
+        Some(ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. })
+    )
 }
 
 /// A bar or an adapter seated in a bore: its index, the index of the
@@ -153,15 +179,22 @@ pub(super) struct Seat {
 /// sleeve's axis is refused by name here too, also when the orientation
 /// is stated (then [`shank_of`] does not run). A stack with no bore
 /// comes back as it is.
-pub(super) fn seated(nodes: &[AssemblyNode]) -> Result<(Vec<AssemblyNode>, Vec<Seat>), LatheAssemblyError> {
+pub(super) fn seated(
+    nodes: &[AssemblyNode],
+) -> Result<(Vec<AssemblyNode>, Vec<Seat>), LatheAssemblyError> {
     let mut out = nodes.to_vec();
     let mut seats: Vec<Seat> = Vec::new();
     for (child, n) in nodes.iter().enumerate() {
         let Some(m) = n.mount.as_ref() else { continue };
         // A bad parent index: the spindle chain refuses it by name.
-        let Some(holder) = nodes.get(m.parent) else { continue };
+        let Some(holder) = nodes.get(m.parent) else {
+            continue;
+        };
         if !has_bore(&holder.component)
-            || matches!(n.component.kind(), ComponentKind::CuttingItem(CuttingItem::Solid { .. }))
+            || matches!(
+                n.component.kind(),
+                ComponentKind::CuttingItem(CuttingItem::Solid { .. })
+            )
         {
             continue; // no bore, or a solid shank: the spindle chain seats it on the stop
         }
@@ -176,28 +209,66 @@ pub(super) fn seated(nodes: &[AssemblyNode]) -> Result<(Vec<AssemblyNode>, Vec<S
             && !p.is_finite()
         {
             let name = n.component.name().to_owned();
-            return Err(LatheAssemblyError::Assembly(AssemblyError::NonFinite { name, what: "projection_mm" }));
+            return Err(LatheAssemblyError::Assembly(AssemblyError::NonFinite {
+                name,
+                what: "projection_mm",
+            }));
         }
         // A port with no frame: the spindle chain refuses it by name.
-        let Some(nose) = holder.geometry.port(&port).copied() else { continue };
-        if holder.mount.is_none() && is_sleeve(&holder.component) && nose.z()[2] < 1.0 - BORE_AXIS_TOL {
-            return Err(LatheAssemblyError::OffAxisBore { name: holder.component.name().to_owned(), port });
+        let Some(nose) = holder.geometry.port(&port).copied() else {
+            continue;
+        };
+        if holder.mount.is_none()
+            && is_sleeve(&holder.component)
+            && nose.z()[2] < 1.0 - BORE_AXIS_TOL
+        {
+            return Err(LatheAssemblyError::OffAxisBore {
+                name: holder.component.name().to_owned(),
+                port,
+            });
         }
         if let Some(p) = m.projection_mm {
             if p <= 0.0 {
-                return Err(overhang::refused(nodes, child, m.parent, &port, p, overhang::NOT_POSITIVE));
+                return Err(overhang::refused(
+                    nodes,
+                    child,
+                    m.parent,
+                    &port,
+                    p,
+                    overhang::NOT_POSITIVE,
+                ));
             }
-            seats.push(Seat { child, parent: m.parent, port, nose, overhang: Some(p) });
+            seats.push(Seat {
+                child,
+                parent: m.parent,
+                port,
+                nose,
+                overhang: Some(p),
+            });
             continue;
         }
-        let Some(stop) = holder.geometry.stop(&port) else { return Err(refuse(NO_STOP)) };
+        let Some(stop) = holder.geometry.stop(&port) else {
+            return Err(refuse(NO_STOP));
+        };
         if !seats.iter().any(|s| s.parent == m.parent && s.port == port) {
-            let moved = out[m.parent].geometry.port_moved(&port, stop).map_err(|err| {
-                LatheAssemblyError::Assembly(AssemblyError::BadFrame { name: holder.component.name().to_owned(), err })
-            })?;
+            let moved = out[m.parent]
+                .geometry
+                .port_moved(&port, stop)
+                .map_err(|err| {
+                    LatheAssemblyError::Assembly(AssemblyError::BadFrame {
+                        name: holder.component.name().to_owned(),
+                        err,
+                    })
+                })?;
             out[m.parent].geometry = moved;
         }
-        seats.push(Seat { child, parent: m.parent, port, nose, overhang: None });
+        seats.push(Seat {
+            child,
+            parent: m.parent,
+            port,
+            nose,
+            overhang: None,
+        });
     }
     Ok((out, seats))
 }
@@ -215,7 +286,9 @@ pub(super) fn check_seated(
     cut: usize,
     cip: &Frame,
 ) -> Result<(), LatheAssemblyError> {
-    let Some(at) = nodes.iter().position(|n| n.mount.is_none()) else { return Ok(()) };
+    let Some(at) = nodes.iter().position(|n| n.mount.is_none()) else {
+        return Ok(());
+    };
     let root = || nodes[at].component.name().to_owned();
     if let Some(m) = &nodes[cut].mount
         && (is_sleeve(&nodes[at].component)
@@ -224,15 +297,29 @@ pub(super) fn check_seated(
         && let Some(f) = frames.get(m.parent)
         && f.z()[2] < 1.0 - BORE_AXIS_TOL
     {
-        return Err(LatheAssemblyError::OffAxisBar { name: nodes[m.parent].component.name().to_owned(), root: root() });
+        return Err(LatheAssemblyError::OffAxisBar {
+            name: nodes[m.parent].component.name().to_owned(),
+            root: root(),
+        });
     }
     for s in seats.iter().filter(|s| descends(nodes, cut, s.child)) {
-        let Some(pf) = frames.get(s.parent) else { continue };
-        let (o, z, c) = (pf.map_point(s.nose.origin()), pf.map_dir(s.nose.z()), cip.origin());
+        let Some(pf) = frames.get(s.parent) else {
+            continue;
+        };
+        let (o, z, c) = (
+            pf.map_point(s.nose.origin()),
+            pf.map_dir(s.nose.z()),
+            cip.origin(),
+        );
         if (0..3).map(|k| (c[k] - o[k]) * z[k]).sum::<f64>() >= 0.0 {
             let name = nodes[s.child].component.name().to_owned();
             let holder = nodes[s.parent].component.name().to_owned();
-            return Err(LatheAssemblyError::SleeveSeat { name, holder, port: s.port.clone(), why: TOO_DEEP });
+            return Err(LatheAssemblyError::SleeveSeat {
+                name,
+                holder,
+                port: s.port.clone(),
+                why: TOO_DEEP,
+            });
         }
     }
     Ok(())
@@ -259,7 +346,9 @@ pub(super) fn check_side(
     (radial, along): ([f64; 3], [f64; 3]),
     q: u8,
 ) -> Result<(), LatheAssemblyError> {
-    let Some((ox, _)) = crate::orientation::tip_offset(q) else { return Err(LatheAssemblyError::Orientation { q }) };
+    let Some((ox, _)) = crate::orientation::tip_offset(q) else {
+        return Err(LatheAssemblyError::Orientation { q });
+    };
     if ox == 0.0 {
         return Ok(());
     }
@@ -268,7 +357,9 @@ pub(super) fn check_side(
     let mut axes: Vec<([f64; 3], [f64; 3], usize)> = Vec::new();
     let mut k = cut;
     for _ in 0..=nodes.len() {
-        let Some(m) = nodes.get(k).and_then(|n| n.mount.as_ref()) else { break };
+        let Some(m) = nodes.get(k).and_then(|n| n.mount.as_ref()) else {
+            break;
+        };
         if let Some(s) = seats.iter().find(|s| s.child == k)
             && let Some(pf) = frames.get(s.parent)
         {

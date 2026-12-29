@@ -50,7 +50,10 @@ fn reverse_zoom_flips_the_wheel() {
     let d0 = h.state().state.cam.dist;
     wheel(&mut h, |w| w.zoom_reverse = true);
     notch(&mut h, 1.0, Modifiers::NONE);
-    assert!(h.state().state.cam.dist > d0, "reversed: one notch in moves the camera out");
+    assert!(
+        h.state().state.cam.dist > d0,
+        "reversed: one notch in moves the camera out"
+    );
 }
 
 #[test]
@@ -65,7 +68,10 @@ fn wheel_speed_scales_the_step() {
     }
     let (a1, a2) = (1.0 - ratios[0], 1.0 - ratios[1]);
     assert!(a1 > 0.0, "speed 1.0 zooms in: {ratios:?}");
-    assert!(a2 > 1.5 * a1, "speed 2.0 zooms in by a larger factor: {ratios:?}");
+    assert!(
+        a2 > 1.5 * a1,
+        "speed 2.0 zooms in by a larger factor: {ratios:?}"
+    );
 }
 
 #[test]
@@ -86,8 +92,14 @@ fn zoom_to_cursor_off_zooms_about_the_view_centre() {
         notch(&mut centre, 1.0, Modifiers::NONE);
         let (d_centre, _) = cam_of(&centre);
 
-        assert_eq!(t_away, t0, "{mode:?}: the target stays when the notch is away from the centre");
-        assert!((d_away - d_centre).abs() < 1e-9 && d_away < d0, "{mode:?}: same dist as the centre notch: {d_away} vs {d_centre}");
+        assert_eq!(
+            t_away, t0,
+            "{mode:?}: the target stays when the notch is away from the centre"
+        );
+        assert!(
+            (d_away - d_centre).abs() < 1e-9 && d_away < d0,
+            "{mode:?}: same dist as the centre notch: {d_away} vs {d_centre}"
+        );
     }
 }
 
@@ -108,7 +120,11 @@ fn smooth_wheel_zoom_off_applies_the_notch_in_one_frame() {
     h.run();
     let d1 = h.state().state.cam.dist;
     assert!(d1 < d0, "the notch zooms in on its first frame");
-    assert!((d1 - expected.dist).abs() < 1e-9, "one notch is the exact zoom factor: {d1} vs {}", expected.dist);
+    assert!(
+        (d1 - expected.dist).abs() < 1e-9,
+        "one notch is the exact zoom factor: {d1} vs {}",
+        expected.dist
+    );
 }
 
 #[test]
@@ -128,8 +144,14 @@ fn ctrl_wheel_is_not_zoomed_twice_with_smooth_off() {
     off.run_steps(30);
     let without_smooth = d0 - off.state().state.cam.dist;
 
-    assert!(with_smooth > 0.0, "a Ctrl+wheel notch zooms in with smooth on");
-    assert!((with_smooth - without_smooth).abs() < 1e-6 * d0, "same amount: {with_smooth} vs {without_smooth}");
+    assert!(
+        with_smooth > 0.0,
+        "a Ctrl+wheel notch zooms in with smooth on"
+    );
+    assert!(
+        (with_smooth - without_smooth).abs() < 1e-6 * d0,
+        "same amount: {with_smooth} vs {without_smooth}"
+    );
 }
 
 /// A trackpad pinch (`Event::Zoom`) at the pointer, then two frames.
@@ -146,12 +168,18 @@ fn reverse_zoom_flips_the_pinch() {
     let d0 = out.state().state.cam.dist;
     wheel(&mut out, |w| w.zoom_reverse = true);
     pinch(&mut out, 1.2);
-    assert!(out.state().state.cam.dist > d0, "reversed: spreading the fingers zooms out");
+    assert!(
+        out.state().state.cam.dist > d0,
+        "reversed: spreading the fingers zooms out"
+    );
 
     let mut plain = shell_harness();
     set_pos(&mut plain, c);
     pinch(&mut plain, 1.2);
-    assert!(plain.state().state.cam.dist < d0, "default: spreading the fingers zooms in");
+    assert!(
+        plain.state().state.cam.dist < d0,
+        "default: spreading the fingers zooms in"
+    );
 }
 
 #[test]
@@ -174,12 +202,22 @@ fn reverse_zoom_flips_drag_zoom_and_cancels_creo() {
         h.state_mut().state.mouse_mapping = Some(id.to_owned());
         wheel(&mut h, |w| w.zoom_reverse = reverse);
         let d0 = h.state().state.cam.dist;
-        nav_input::drag(&mut h.state_mut().state, DragMode::Zoom, egui::vec2(0.0, 20.0));
+        nav_input::drag(
+            &mut h.state_mut().state,
+            DragMode::Zoom,
+            egui::vec2(0.0, 20.0),
+        );
         h.state().state.cam.dist - d0
     };
     let plain = drag_down("camcraft", false);
-    assert!(drag_down("camcraft", true) * plain < 0.0, "reverse flips the drag zoom");
-    assert!((drag_down("creo", true) - plain).abs() < 1e-9, "Creo with reverse on drags like the default: {plain}");
+    assert!(
+        drag_down("camcraft", true) * plain < 0.0,
+        "reverse flips the drag zoom"
+    );
+    assert!(
+        (drag_down("creo", true) - plain).abs() < 1e-9,
+        "Creo with reverse on drags like the default: {plain}"
+    );
 }
 
 #[test]
@@ -190,7 +228,10 @@ fn default_wheel_settings_keep_todays_behaviour() {
     set_pos(&mut h, p);
     let (d0, _) = cam_of(&h);
     let st = &h.state().state;
-    let [[x0, y0], [x1, y1]] = [[st.viewport_rect.0[0], st.viewport_rect.0[1]], [st.viewport_rect.1[0], st.viewport_rect.1[1]]];
+    let [[x0, y0], [x1, y1]] = [
+        [st.viewport_rect.0[0], st.viewport_rect.0[1]],
+        [st.viewport_rect.1[0], st.viewport_rect.1[1]],
+    ];
     let (w, hgt) = (x1 - x0, y1 - y0);
     let ndc = [(p.x - x0) / w * 2.0 - 1.0, 1.0 - (p.y - y0) / hgt * 2.0];
     let mut expected = st.cam;
@@ -199,9 +240,17 @@ fn default_wheel_settings_keep_todays_behaviour() {
     h.run_steps(30);
     let (d1, t1) = cam_of(&h);
     assert!(d1 < d0, "a notch zooms in");
-    assert!((d1 - expected.dist).abs() < 1e-2 * d0, "same dist as one dolly step: {d1} vs {}", expected.dist);
+    assert!(
+        (d1 - expected.dist).abs() < 1e-2 * d0,
+        "same dist as one dolly step: {d1} vs {}",
+        expected.dist
+    );
     for (a, b) in t1.iter().zip(expected.target) {
-        assert!((a - b).abs() < 1e-2 * d0.max(1.0), "same target as one dolly step: {t1:?} vs {:?}", expected.target);
+        assert!(
+            (a - b).abs() < 1e-2 * d0.max(1.0),
+            "same target as one dolly step: {t1:?} vs {:?}",
+            expected.target
+        );
     }
 }
 
@@ -220,10 +269,17 @@ fn ctrl_wheel_lines_are_left_out_of_the_smooth_off_sum() {
     let ctx = egui::Context::default();
     ctx.begin_pass(egui::RawInput {
         // On macOS the Ctrl key alone sets `ctrl` and not `command`.
-        events: vec![wheel_ev(1.0, Modifiers::COMMAND), wheel_ev(4.0, Modifiers::CTRL), wheel_ev(2.0, Modifiers::NONE)],
+        events: vec![
+            wheel_ev(1.0, Modifiers::COMMAND),
+            wheel_ev(4.0, Modifiers::CTRL),
+            wheel_ev(2.0, Modifiers::NONE),
+        ],
         ..Default::default()
     });
-    let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
+    let off = WheelPrefs {
+        smooth_wheel_zoom: false,
+        ..WheelPrefs::default()
+    };
     let steps = wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
     let mut out = ctx.end_pass();
     out.textures_delta.clear();
@@ -244,7 +300,11 @@ fn pinch_ratio(speed: f32, reverse: bool, factor: f32) -> f64 {
 
 #[test]
 fn wheel_speed_does_not_change_the_pinch() {
-    assert_eq!(pinch_ratio(1.0, false, 1.2), pinch_ratio(4.0, false, 1.2), "the speed is for the wheel only");
+    assert_eq!(
+        pinch_ratio(1.0, false, 1.2),
+        pinch_ratio(4.0, false, 1.2),
+        "the speed is for the wheel only"
+    );
 }
 
 #[test]
@@ -253,10 +313,18 @@ fn wheel_speed_does_not_change_drag_zoom() {
         let mut h = shell_harness();
         wheel(&mut h, |w| w.wheel_zoom_speed = speed);
         let d0 = h.state().state.cam.dist;
-        nav_input::drag(&mut h.state_mut().state, DragMode::Zoom, egui::vec2(0.0, 20.0));
+        nav_input::drag(
+            &mut h.state_mut().state,
+            DragMode::Zoom,
+            egui::vec2(0.0, 20.0),
+        );
         h.state().state.cam.dist / d0
     };
-    assert_eq!(drag_ratio(1.0), drag_ratio(4.0), "the speed is for the wheel only");
+    assert_eq!(
+        drag_ratio(1.0),
+        drag_ratio(4.0),
+        "the speed is for the wheel only"
+    );
 }
 
 /// Two fingers that start at `c -/+ 35` px and spread to `c -/+ 40` px
@@ -275,13 +343,24 @@ fn touch_spread(h: &mut Harness<'static, ShellUi>, c: egui::Pos2) {
     h.input_mut().events.extend([
         touch(1, egui::TouchPhase::Start, a),
         Event::PointerMoved(a),
-        Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+        Event::PointerButton {
+            pos: a,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
     ]);
     h.run();
-    h.input_mut().events.push(touch(2, egui::TouchPhase::Start, b));
+    h.input_mut()
+        .events
+        .push(touch(2, egui::TouchPhase::Start, b));
     h.run();
     let (a2, b2) = (c + egui::vec2(-40.0, 0.0), c + egui::vec2(40.0, 0.0));
-    h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, a2), Event::PointerMoved(a2), touch(2, egui::TouchPhase::Move, b2)]);
+    h.input_mut().events.extend([
+        touch(1, egui::TouchPhase::Move, a2),
+        Event::PointerMoved(a2),
+        touch(2, egui::TouchPhase::Move, b2),
+    ]);
     h.run();
     h.run_steps(2);
 }
@@ -302,13 +381,23 @@ fn touch_ratio(speed: f32, reverse: bool) -> f64 {
 
 #[test]
 fn wheel_speed_does_not_change_the_touch_pinch() {
-    assert_eq!(touch_ratio(1.0, false), touch_ratio(4.0, false), "the speed is for the wheel only");
+    assert_eq!(
+        touch_ratio(1.0, false),
+        touch_ratio(4.0, false),
+        "the speed is for the wheel only"
+    );
 }
 
 #[test]
 fn reverse_zoom_flips_the_touch_pinch() {
-    assert!(touch_ratio(1.0, false) < 1.0, "a spread zooms in by default");
-    assert!(touch_ratio(1.0, true) > 1.0, "a spread zooms out with reverse on");
+    assert!(
+        touch_ratio(1.0, false) < 1.0,
+        "a spread zooms in by default"
+    );
+    assert!(
+        touch_ratio(1.0, true) > 1.0,
+        "a spread zooms out with reverse on"
+    );
 }
 
 #[test]
@@ -324,7 +413,10 @@ fn reverse_zoom_flips_ctrl_wheel() {
         h.state().state.cam.dist / d0
     };
     assert!(ctrl_ratio(false) < 1.0, "Ctrl+wheel up zooms in by default");
-    assert!(ctrl_ratio(true) > 1.0, "Ctrl+wheel up zooms out with reverse on");
+    assert!(
+        ctrl_ratio(true) > 1.0,
+        "Ctrl+wheel up zooms out with reverse on"
+    );
 }
 
 #[test]
@@ -340,7 +432,10 @@ fn smooth_off_ignores_point_wheel_events() {
         }],
         ..Default::default()
     });
-    let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
+    let off = WheelPrefs {
+        smooth_wheel_zoom: false,
+        ..WheelPrefs::default()
+    };
     let steps = wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
     let mut out = ctx.end_pass();
     out.textures_delta.clear();

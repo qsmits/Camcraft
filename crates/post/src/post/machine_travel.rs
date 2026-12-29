@@ -8,13 +8,18 @@
 //! axis that states none is `null`.
 
 use crate::machine::parse_mch;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 const LETTERS: [&str; 3] = ["X", "Y", "Z"];
 
 fn pair(v: Option<&Value>) -> Value {
-    let Some(a) = v.and_then(Value::as_array) else { return Value::Null };
-    match (a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)) {
+    let Some(a) = v.and_then(Value::as_array) else {
+        return Value::Null;
+    };
+    match (
+        a.first().and_then(Value::as_f64),
+        a.get(1).and_then(Value::as_f64),
+    ) {
         (Some(lo), Some(hi)) if lo.is_finite() && hi.is_finite() && lo <= hi => json!([lo, hi]),
         _ => Value::Null,
     }
@@ -29,16 +34,27 @@ pub fn linear(m: &Value) -> Value {
     for l in LETTERS {
         out.insert(l.to_owned(), Value::Null);
     }
-    if let Some(axes) = m.pointer("/kinematics/static/axes").and_then(Value::as_array) {
+    if let Some(axes) = m
+        .pointer("/kinematics/static/axes")
+        .and_then(Value::as_array)
+    {
         for a in axes {
-            if let Some(l) = a.get("letter").and_then(Value::as_str).filter(|l| LETTERS.contains(l)) {
+            if let Some(l) = a
+                .get("letter")
+                .and_then(Value::as_str)
+                .filter(|l| LETTERS.contains(l))
+            {
                 out.insert(l.to_owned(), pair(a.get("travel")));
             }
         }
     } else if m.pointer("/kinematics/default/parts").is_some()
         && let Ok(parsed) = parse_mch(&m.to_string())
     {
-        for a in parsed.axes.iter().filter(|a| !a.rotary && LETTERS.contains(&a.name.as_str())) {
+        for a in parsed
+            .axes
+            .iter()
+            .filter(|a| !a.rotary && LETTERS.contains(&a.name.as_str()))
+        {
             if let Some((lo, hi)) = a.travel {
                 out.insert(a.name.clone(), pair(Some(&json!([lo, hi]))));
             }
@@ -53,17 +69,32 @@ pub fn linear(m: &Value) -> Value {
 /// same two doors as [`linear`].
 #[must_use]
 pub fn linear_feeds(m: &Value) -> Value {
-    let raw = (m.pointer("/kinematics/static/axes").is_none() && m.pointer("/kinematics/default/parts").is_some())
-        .then(|| parse_mch(&m.to_string()).ok())
-        .flatten();
+    let raw = (m.pointer("/kinematics/static/axes").is_none()
+        && m.pointer("/kinematics/default/parts").is_some())
+    .then(|| parse_mch(&m.to_string()).ok())
+    .flatten();
     let stated = |l: &str| match &raw {
-        Some(parsed) => parsed.axes.iter().find(|a| !a.rotary && a.name == l).and_then(|a| a.feed),
+        Some(parsed) => parsed
+            .axes
+            .iter()
+            .find(|a| !a.rotary && a.name == l)
+            .and_then(|a| a.feed),
         None => {
-            let axes = m.pointer("/kinematics/static/axes").and_then(Value::as_array)?;
-            axes.iter().find(|a| a.get("letter").and_then(Value::as_str) == Some(l))?.pointer("/speeds/normal")?.as_f64()
+            let axes = m
+                .pointer("/kinematics/static/axes")
+                .and_then(Value::as_array)?;
+            axes.iter()
+                .find(|a| a.get("letter").and_then(Value::as_str) == Some(l))?
+                .pointer("/speeds/normal")?
+                .as_f64()
         }
     };
-    let feeds = LETTERS.map(|l| (l.to_owned(), json!(stated(l).filter(|f| f.is_finite() && *f > 0.0))));
+    let feeds = LETTERS.map(|l| {
+        (
+            l.to_owned(),
+            json!(stated(l).filter(|f| f.is_finite() && *f > 0.0)),
+        )
+    });
     Value::Object(feeds.into_iter().collect())
 }
 
@@ -80,8 +111,17 @@ mod tests {
         let mirrored = |t: &str| super::super::machine::mirror(&parse_mch(t).expect("a machine"));
         assert_eq!(linear_feeds(&raw), want);
         assert_eq!(linear_feeds(&mirrored(text)), want);
-        let unstated = text.replace(r#""Z": { "coordinate": 2, "max_normal_speed": 1500.0,"#, r#""Z": { "coordinate": 2,"#);
-        assert_eq!(linear_feeds(&mirrored(&unstated)), json!({ "X": 4000.0, "Y": 4000.0, "Z": null }));
-        assert_eq!(linear_feeds(&json!({})), json!({ "X": null, "Y": null, "Z": null }));
+        let unstated = text.replace(
+            r#""Z": { "coordinate": 2, "max_normal_speed": 1500.0,"#,
+            r#""Z": { "coordinate": 2,"#,
+        );
+        assert_eq!(
+            linear_feeds(&mirrored(&unstated)),
+            json!({ "X": 4000.0, "Y": 4000.0, "Z": null })
+        );
+        assert_eq!(
+            linear_feeds(&json!({})),
+            json!({ "X": null, "Y": null, "Z": null })
+        );
     }
 }

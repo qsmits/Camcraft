@@ -47,9 +47,15 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     // #8143: a pair over the chip table is a warning of the operation (Review), and above twice the limit it stops the post.
     let chip = crate::chip_pair::of_entity(world, entity).map(|f| f.factor);
     PostHold {
-        warnings: warns.len() + usize::from(chip.is_some()) + usize::from(crate::tool_body::drill_chuck::side_load(world, entity)),
-        blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
-        flute_notes: warns.iter().filter(|w| matches!(w, crate::verify::Warning::FluteShort { .. })).count(),
+        warnings: warns.len()
+            + usize::from(chip.is_some())
+            + usize::from(crate::tool_body::drill_chuck::side_load(world, entity)),
+        blocking: warns.iter().filter(|w| w.blocks_post()).count()
+            + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
+        flute_notes: warns
+            .iter()
+            .filter(|w| matches!(w, crate::verify::Warning::FluteShort { .. }))
+            .count(),
         // #7774: a V2 path holds the post like a review note.
         review: crate::commands::turn_places::review_notes(world, entity).len()
             + usize::from(crate::posting::is_experimental(world, entity)),
@@ -78,12 +84,22 @@ pub struct HoldInputs {
 #[must_use]
 pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let view = entity.entity_view(world);
-    let (stamp, suppressed, setup) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed, o.setup.clone())).unwrap_or_default();
-    let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0)
+    let (stamp, suppressed, setup) = view
+        .try_get::<&Operation>(|o| (o.stamp, o.suppressed, o.setup.clone()))
+        .unwrap_or_default();
+    let review = view
+        .try_get::<&OperationMeta>(|m| m.needs_review.len())
+        .unwrap_or(0)
         + usize::from(crate::commands::turn_places::waits(world, entity)); // #8412: a change of its folder
-    let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
+    let (moves, cached) =
+        model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len()))
+            .unwrap_or((0, 0));
     HoldInputs {
-        stamp, suppressed, review, moves, cached,
+        stamp,
+        suppressed,
+        review,
+        moves,
+        cached,
         post_digest: super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()),
         first_traverse_revision: super::first_traverse_live::cache_revision(world),
     }

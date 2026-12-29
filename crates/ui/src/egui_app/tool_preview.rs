@@ -27,17 +27,33 @@ fn note_ink() -> Color32 {
 /// #2007: `steel` replaces the cutter, neck and shank outline - the drawn
 /// cutter of the Profile tab, while it validates. It does not hold the
 /// holder, so it comes with the holder as `body` bands.
-pub(super) fn draw(ui: &mut Ui, t: &tools::Tool, u: Unit, body: Option<&[(f64, f64, f64)]>, steel: Option<&[(f64, f64)]>, wide: bool) {
-    draw_scaled(ui, t.diameter, u, wide, |painter, rect| paint(painter, rect, t, body, steel));
+pub(super) fn draw(
+    ui: &mut Ui,
+    t: &tools::Tool,
+    u: Unit,
+    body: Option<&[(f64, f64, f64)]>,
+    steel: Option<&[(f64, f64)]>,
+    wide: bool,
+) {
+    draw_scaled(ui, t.diameter, u, wide, |painter, rect| {
+        paint(painter, rect, t, body, steel)
+    });
 }
 
 fn draw_scaled(
-    ui: &mut Ui, diameter: f64, u: Unit, wide: bool,
+    ui: &mut Ui,
+    diameter: f64,
+    u: Unit,
+    wide: bool,
     paint: impl FnOnce(&egui::Painter, egui::Rect) -> Option<Scale>,
 ) {
     const SIDE: f32 = 260.0;
     let (resp, painter) = ui.allocate_painter(
-        Vec2::splat(if wide { SIDE } else { ui.available_width().clamp(1.0, SIDE) }),
+        Vec2::splat(if wide {
+            SIDE
+        } else {
+            ui.available_width().clamp(1.0, SIDE)
+        }),
         Sense::hover(),
     );
     let rect = resp.rect;
@@ -62,7 +78,15 @@ fn draw_scaled(
 
 fn outline_of(t: &tools::Tool, modelled_holder: bool) -> Vec<(f64, f64)> {
     // A modelled body replaces the parameter holder.
-    let plain = if modelled_holder { tools::Tool { holder_len: 0.0, ..t.clone() }.profile() } else { t.profile() };
+    let plain = if modelled_holder {
+        tools::Tool {
+            holder_len: 0.0,
+            ..t.clone()
+        }
+        .profile()
+    } else {
+        t.profile()
+    };
     // #4452: the thread teeth are display only, inside the crest cylinder.
     super::tool_library_dialog::thread_form::toothed(t, &plain).unwrap_or(plain)
 }
@@ -81,7 +105,10 @@ pub(super) struct Scale {
 impl Scale {
     /// The screen point of model height `z` at radius `r` (negative: left).
     pub(super) fn at(&self, z: f64, r: f64) -> Pos2 {
-        Pos2::new(self.axis_x + (r as f32 * self.scale), self.base_y - (z as f32 * self.scale))
+        Pos2::new(
+            self.axis_x + (r as f32 * self.scale),
+            self.base_y - (z as f32 * self.scale),
+        )
     }
 }
 
@@ -103,7 +130,14 @@ pub(super) fn paint(
         }
     };
     let bands = body.unwrap_or_default();
-    paint_outline(painter, rect, t, outline, bands, outline_extent(outline, bands))
+    paint_outline(
+        painter,
+        rect,
+        t,
+        outline,
+        bands,
+        outline_extent(outline, bands),
+    )
 }
 
 /// #371: the body's bands also set the scale when present.
@@ -213,11 +247,13 @@ fn paint_outline(
     for &(z, r) in outline.iter().filter(|q| q.1 > 0.0).rev() {
         pts.push(at(z, -r));
     }
-    painter.add(Shape::closed_line(
-        pts,
-        Stroke::new(1.0, pal.tool_edge),
-    ));
-    Some(Scale { axis_x, base_y, scale, z_max })
+    painter.add(Shape::closed_line(pts, Stroke::new(1.0, pal.tool_edge)));
+    Some(Scale {
+        axis_x,
+        base_y,
+        scale,
+        z_max,
+    })
 }
 
 /// The name main's preview tests (#2005) call: the full-width editor preview.

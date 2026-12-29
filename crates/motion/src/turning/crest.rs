@@ -12,7 +12,7 @@
 //! (`revolve.rs`) and the taper line of `thread_taper.rs`; no outside
 //! source.
 
-use super::revolve::{span_max, Segs};
+use super::revolve::{Segs, span_max};
 
 /// The crest the scan clips form floors to and measures a missing
 /// pass against.
@@ -28,7 +28,11 @@ pub(crate) struct Crest {
 impl Crest {
     /// `crest` is the caller's blank level (None: the window's span),
     /// `slope` the tapered blank's lean.
-    pub(crate) fn new(sg: &Segs, window: Option<(f64, f64)>, (crest, slope): (Option<f64>, f64)) -> Self {
+    pub(crate) fn new(
+        sg: &Segs,
+        window: Option<(f64, f64)>,
+        (crest, slope): (Option<f64>, f64),
+    ) -> Self {
         let top = window.map(|(w0, w1)| span_max(sg, w0, w1)).unwrap_or(0.0);
         let level = match window {
             Some((w0, w1)) if slope != 0.0 => tilted_top(sg, w0, w1, slope),
@@ -39,13 +43,21 @@ impl Crest {
 
     /// The cap a form floor at station `s` is clipped to.
     pub(crate) fn cap(&self, s: f64) -> f64 {
-        if self.slope == 0.0 { self.level } else { self.level + self.slope * s }
+        if self.slope == 0.0 {
+            self.level
+        } else {
+            self.level + self.slope * s
+        }
     }
 
     /// The height a floor no band reached rests from at station `s`:
     /// the window shell when level, the tilted crest when tapered.
     pub(crate) fn rest(&self, s: f64) -> f64 {
-        if self.slope == 0.0 { self.top } else { self.cap(s) }
+        if self.slope == 0.0 {
+            self.top
+        } else {
+            self.cap(s)
+        }
     }
 }
 
@@ -57,8 +69,14 @@ fn tilted_top(sg: &Segs, lo: f64, hi: f64, k: f64) -> f64 {
     for &(s0, s1, a, b) in sg {
         let (x0, x1) = (s0.max(lo), s1.min(hi));
         if x1 >= x0 {
-            top = top.max(a + b * (x0 - s0) - k * x0).max(a + b * (x1 - s0) - k * x1);
+            top = top
+                .max(a + b * (x0 - s0) - k * x0)
+                .max(a + b * (x1 - s0) - k * x1);
         }
     }
-    if top.is_finite() { top } else { span_max(sg, lo, hi) - k * hi }
+    if top.is_finite() {
+        top
+    } else {
+        span_max(sg, lo, hi) - k * hi
+    }
 }

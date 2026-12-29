@@ -13,7 +13,13 @@ use crate::plasma::{PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED, plasma_profil
 use crate::waterjet::{LeadShape, OpenSide};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
+    Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ])
+    .unwrap()
 }
 
 fn feed_move(from: Point2, to: Point2) -> Move {
@@ -36,7 +42,12 @@ fn kerf_law_refuses_a_thin_forbidden_strip_between_quarter_mm_samples() {
         moves: vec![feed_move(Point2::new(0.0, 0.0), Point2::new(10.0, 0.0))],
         ..Default::default()
     };
-    let spans = [Lit { contour: 0, role: ContourRole::Outer, on: 0, off: 0 }];
+    let spans = [Lit {
+        contour: 0,
+        role: ContourRole::Outer,
+        on: 0,
+        off: 0,
+    }];
     let forbidden = Region::new(vec![rect(5.095, -0.5, 5.155, 0.5)]).unwrap();
     let err = kerf_law(&path, &spans, &forbidden, Voice::LASER)
         .expect_err("kerf_law must refuse a chord crossing a thin forbidden strip")
@@ -47,7 +58,12 @@ fn kerf_law_refuses_a_thin_forbidden_strip_between_quarter_mm_samples() {
 #[test]
 fn kerf_law_accepts_clear_and_grazing_chords_and_refuses_interior_chords() {
     let forbidden = Region::new(vec![rect(2.0, 2.0, 4.0, 4.0)]).unwrap();
-    let spans = [Lit { contour: 0, role: ContourRole::Outer, on: 0, off: 0 }];
+    let spans = [Lit {
+        contour: 0,
+        role: ContourRole::Outer,
+        on: 0,
+        off: 0,
+    }];
 
     let clear = Toolpath {
         moves: vec![feed_move(Point2::new(0.0, 1.0), Point2::new(6.0, 1.0))],
@@ -67,7 +83,9 @@ fn kerf_law_accepts_clear_and_grazing_chords_and_refuses_interior_chords() {
         moves: vec![feed_move(Point2::new(2.5, 2.5), Point2::new(3.5, 3.5))],
         ..Default::default()
     };
-    let err = kerf_law(&inside, &spans, &forbidden, Voice::PLASMA).unwrap_err().to_string();
+    let err = kerf_law(&inside, &spans, &forbidden, Voice::PLASMA)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("would carry the kerf into the part"), "{err}");
 
     // Non-finite coordinates fail closed.
@@ -111,7 +129,10 @@ fn fine_kerf_laser_and_plasma_refuse_a_thin_neighbour_between_quarter_mm_samples
     let err = laser_profile(std::slice::from_ref(&main), &[], &part, &laser_p)
         .expect_err("fine-kerf laser cut must refuse crossing a thin neighbour")
         .to_string();
-    assert!(err.contains("laser profile:") && err.contains("would carry the kerf into the part"), "{err}");
+    assert!(
+        err.contains("laser profile:") && err.contains("would carry the kerf into the part"),
+        "{err}"
+    );
 
     let plasma_p = PlasmaParams {
         kerf: 0.2,
@@ -139,7 +160,10 @@ fn fine_kerf_laser_and_plasma_refuse_a_thin_neighbour_between_quarter_mm_samples
     let err = plasma_profile(&[main], &[], &part, &plasma_p)
         .expect_err("fine-kerf plasma cut must refuse crossing a thin neighbour")
         .to_string();
-    assert!(err.contains("plasma profile:") && err.contains("would carry the kerf into the part"), "{err}");
+    assert!(
+        err.contains("plasma profile:") && err.contains("would carry the kerf into the part"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -160,8 +184,16 @@ fn kerf_law_refuses_an_arc_chord_crossing_a_thin_forbidden_strip() {
         axis: None,
         rotary: None,
     };
-    let path = Toolpath { moves: vec![arc_move], ..Default::default() };
-    let spans = [Lit { contour: 0, role: ContourRole::Outer, on: 0, off: 0 }];
+    let path = Toolpath {
+        moves: vec![arc_move],
+        ..Default::default()
+    };
+    let spans = [Lit {
+        contour: 0,
+        role: ContourRole::Outer,
+        on: 0,
+        off: 0,
+    }];
     let strip = Loop::new(vec![
         Point2::new(6.8, 6.84),
         Point2::new(7.4, 7.44),

@@ -32,7 +32,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::{Location, Operation};
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -79,7 +79,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..SEGS {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -97,7 +102,14 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
 /// the top face at z = 20 down to a floor at z = 10, the bar's far
 /// end at z = -20.
 fn bored() -> Mesh {
-    revolve(&[(0.0, END), (BLANK, END), (BLANK, TOP), (BORE, TOP), (BORE, FLOOR), (0.0, FLOOR)])
+    revolve(&[
+        (0.0, END),
+        (BLANK, END),
+        (BLANK, TOP),
+        (BORE, TOP),
+        (BORE, FLOOR),
+        (0.0, FLOOR),
+    ])
 }
 
 /// The plain bar: no hole for a drill to answer to.
@@ -130,14 +142,28 @@ fn lathe_world_with(bar: Mesh) -> (World, History) {
             // The bar's own envelope, z END..TOP (issue #91: the old box
             // stood z 0..44, its top 24 mm over the hole's R plane - the
             // drill's rapid down to R crossed declared stock).
-            camcraft_app::stock::StockShape::Box { dx: 24.0, dy: 24.0, dz: TOP - END },
-            Location { pos: Point3::new(0.0, 0.0, END), ..Default::default() },
+            camcraft_app::stock::StockShape::Box {
+                dx: 24.0,
+                dy: 24.0,
+                dz: TOP - END,
+            },
+            Location {
+                pos: Point3::new(0.0, 0.0, END),
+                ..Default::default()
+            },
         )
         .expect("box stock"),
     );
     let cmd = LoadMachine::new(&world, "lathe.mch".into(), Some(machine("lathe")));
     history.execute(&world, cmd.expect("lathe"));
-    history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        camcraft_app::commands::SelectPost::new(
+            &world,
+            camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
+        )
+        .expect("lathe post"),
+    );
     add_tool(&world, &mut history, "DR-0400");
     add_tool(&world, &mut history, "EM-0400-2FL");
     history.execute(&world, ImportModel::from_mesh("bar", bar));
@@ -145,7 +171,14 @@ fn lathe_world_with(bar: Mesh) -> (World, History) {
 }
 
 fn hole(x: f64, y: f64, radius: f64) -> Hole {
-    Hole { xy: Point2::new(x, y), radius, entry_z: TOP, floor_z: FLOOR, through: false, stepped: false }
+    Hole {
+        xy: Point2::new(x, y),
+        radius,
+        entry_z: TOP,
+        floor_z: FLOOR,
+        through: false,
+        stepped: false,
+    }
 }
 
 fn axial_params(holes: Vec<Hole>, bottom_z: Option<Height>) -> OpParams {
@@ -163,7 +196,8 @@ fn axial_params(holes: Vec<Hole>, bottom_z: Option<Height>) -> OpParams {
         plunge_feed: 80.0,
         holes,
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
@@ -177,7 +211,8 @@ fn op(src: &str, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     }
 }
 
@@ -187,7 +222,10 @@ fn create(world: &World, history: &mut History, name: &str, params: OpParams) {
         CreateOperation::new(world, name, "DR-0400", SrcRef::Entity("bar".into()), params)
             .expect("create"),
     );
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 fn tmp_nc(tag: &str) -> std::path::PathBuf {
@@ -200,23 +238,55 @@ fn tmp_nc(tag: &str) -> std::path::PathBuf {
 #[test]
 fn an_axial_drill_runs_clean_on_the_lathe_and_posts_its_cycle() {
     let (world, mut history) = lathe_world();
-    create(&world, &mut history, "AX1", axial_params(vec![hole(0.0, 0.0, BORE)], None));
+    create(
+        &world,
+        &mut history,
+        "AX1",
+        axial_params(vec![hole(0.0, 0.0, BORE)], None),
+    );
     let c = cache(&world, "AX1").expect("cached");
-    assert_eq!(status(&world, "AX1"), OpStatus::Ok, "the meridian verdict is silent: {:?}", c.warnings);
-    assert!(c.warnings.is_empty(), "a matched axial drill reported: {:?}", c.warnings);
+    assert_eq!(
+        status(&world, "AX1"),
+        OpStatus::Ok,
+        "the meridian verdict is silent: {:?}",
+        c.warnings
+    );
+    assert!(
+        c.warnings.is_empty(),
+        "a matched axial drill reported: {:?}",
+        c.warnings
+    );
     let t = c.path;
     assert_eq!(t.cycles.len(), 1, "one cycle record for the one hole");
-    assert!(t.moves.iter().all(|m| m.to.x.abs() < 1e-9 && m.to.y.abs() < 1e-9), "every move on the spindle axis");
-    let tip = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::MAX, f64::min);
-    assert!((tip - FLOOR).abs() < 1e-9, "the tip reaches the modeled floor: {tip}");
-    assert!(t.moves.iter().all(|m| m.axis.is_none()), "the turret's drill never leans");
+    assert!(
+        t.moves
+            .iter()
+            .all(|m| m.to.x.abs() < 1e-9 && m.to.y.abs() < 1e-9),
+        "every move on the spindle axis"
+    );
+    let tip = t
+        .moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .map(|m| m.to.z)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        (tip - FLOOR).abs() < 1e-9,
+        "the tip reaches the modeled floor: {tip}"
+    );
+    assert!(
+        t.moves.iter().all(|m| m.axis.is_none()),
+        "the turret's drill never leans"
+    );
 
     let nc = tmp_nc("clean");
     posting::post_setup(&world, &nc).expect("a clean lathe hole posts");
     let text = std::fs::read_to_string(&nc).expect("written");
     let _ = std::fs::remove_file(&nc);
     assert!(
-        ["G81", "G82", "G83", "G73"].iter().any(|w| text.contains(w)),
+        ["G81", "G82", "G83", "G73"]
+            .iter()
+            .any(|w| text.contains(w)),
         "the cycle word posted (the mill dialect's, M13.5 limit): {text}"
     );
 }
@@ -224,8 +294,14 @@ fn an_axial_drill_runs_clean_on_the_lathe_and_posts_its_cycle() {
 #[test]
 fn the_family_door_admits_the_drill_on_a_lathe_and_no_other_mill_kind() {
     let (world, _h) = lathe_world();
-    CreateOperation::new(&world, "AX", "DR-0400", SrcRef::Entity("bar".into()), axial_params(vec![hole(0.0, 0.0, BORE)], None))
-        .expect("the lathe's own hole enters");
+    CreateOperation::new(
+        &world,
+        "AX",
+        "DR-0400",
+        SrcRef::Entity("bar".into()),
+        axial_params(vec![hole(0.0, 0.0, BORE)], None),
+    )
+    .expect("the lathe's own hole enters");
     let carried = operation::Carried {
         feed: 150.0,
         plunge: 80.0,
@@ -239,7 +315,13 @@ fn the_family_door_admits_the_drill_on_a_lathe_and_no_other_mill_kind() {
         tilt: None,
     };
     let pocket = (operation::KindInfo::ALL[operation::OpType::Pocket.ordinal()].seed)(&carried);
-    let e = match CreateOperation::new(&world, "PK", "EM-0400-2FL", SrcRef::Entity("bar".into()), pocket) {
+    let e = match CreateOperation::new(
+        &world,
+        "PK",
+        "EM-0400-2FL",
+        SrcRef::Entity("bar".into()),
+        pocket,
+    ) {
         Ok(_) => panic!("a pocket is milling work; the lathe must refuse it"),
         Err(e) => e,
     };
@@ -249,12 +331,19 @@ fn the_family_door_admits_the_drill_on_a_lathe_and_no_other_mill_kind() {
 #[test]
 fn an_off_axis_hole_refuses_by_name() {
     let (world, _h) = lathe_world();
-    let e = operation::generate(&world, &op("bar", axial_params(vec![hole(3.0, 0.0, BORE)], None)), "")
-        .expect_err("the turret drills on the axis only");
+    let e = operation::generate(
+        &world,
+        &op("bar", axial_params(vec![hole(3.0, 0.0, BORE)], None)),
+        "",
+    )
+    .expect_err("the turret drills on the axis only");
     assert!(format!("{e}").contains("off the spindle axis"), "{e}");
     // #677: the refusal marks the off-axis hole's mouth.
     let at = e.location();
-    assert!(at.is_some_and(|p| p.x == 3.0 && p.y == 0.0 && p.z.is_finite()), "marks the hole at (3, 0): {at:?}");
+    assert!(
+        at.is_some_and(|p| p.x == 3.0 && p.y == 0.0 && p.z.is_finite()),
+        "marks the hole at (3, 0): {at:?}"
+    );
 }
 
 /// #3328: the axial holes share the spindle axis, so an XY pick cannot
@@ -264,10 +353,16 @@ fn a_start_or_exit_pick_on_the_axial_hole_refuses_by_name() {
     let (world, _h) = lathe_world();
     let mut params = axial_params(vec![hole(0.0, 0.0, BORE)], None);
     if let Some(picks) = params.path_picks_mut() {
-        picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(0.0, 0.0))];
+        picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+            0.0, 0.0,
+        ))];
     }
-    let e = operation::generate(&world, &op("bar", params), "").expect_err("the lathe's axial hole takes no pick");
-    assert!(format!("{e}").contains("not taken on a lathe's axial hole"), "{e}");
+    let e = operation::generate(&world, &op("bar", params), "")
+        .expect_err("the lathe's axial hole takes no pick");
+    assert!(
+        format!("{e}").contains("not taken on a lathe's axial hole"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -275,7 +370,10 @@ fn a_hole_past_the_bar_end_refuses_by_name() {
     let (world, _h) = lathe_world();
     let e = operation::generate(
         &world,
-        &op("bar", axial_params(vec![hole(0.0, 0.0, BORE)], Some(Height::fixed(END - 5.0)))),
+        &op(
+            "bar",
+            axial_params(vec![hole(0.0, 0.0, BORE)], Some(Height::fixed(END - 5.0))),
+        ),
         "",
     )
     .expect_err("the drill would leave through the chuck side");
@@ -287,8 +385,12 @@ fn a_hole_past_the_bar_end_refuses_by_name() {
 #[test]
 fn a_drill_wider_than_the_bore_refuses_by_name() {
     let (world, _h) = lathe_world();
-    let e = operation::generate(&world, &op("bar", axial_params(vec![hole(0.0, 0.0, 1.5)], None)), "")
-        .expect_err("a 4 mm drill cannot make a 3 mm bore");
+    let e = operation::generate(
+        &world,
+        &op("bar", axial_params(vec![hole(0.0, 0.0, 1.5)], None)),
+        "",
+    )
+    .expect_err("a 4 mm drill cannot make a 3 mm bore");
     assert!(format!("{e}").contains("wider drill"), "{e}");
 }
 
@@ -298,18 +400,36 @@ fn recognition_sees_the_axial_bore_for_the_auto_fill() {
     let found = operation::holes_of(&world, None, &SrcRef::Entity("bar".into())).expect("read");
     assert_eq!(found.len(), 1, "one hole on the axis: {found:?}");
     let h = found[0];
-    assert!(h.xy.x.abs() < 0.05 && h.xy.y.abs() < 0.05, "on the axis: {:?}", h.xy);
-    assert!((h.radius - BORE).abs() < 0.05, "the bore's radius: {}", h.radius);
-    assert!((h.floor_z - FLOOR).abs() < 0.05 && !h.through, "blind to the modeled floor: {h:?}");
+    assert!(
+        h.xy.x.abs() < 0.05 && h.xy.y.abs() < 0.05,
+        "on the axis: {:?}",
+        h.xy
+    );
+    assert!(
+        (h.radius - BORE).abs() < 0.05,
+        "the bore's radius: {}",
+        h.radius
+    );
+    assert!(
+        (h.floor_z - FLOOR).abs() < 0.05 && !h.through,
+        "blind to the modeled floor: {h:?}"
+    );
 }
 
 #[test]
 fn a_drill_where_the_model_has_no_hole_is_convicted() {
     let (world, mut history) = lathe_world_with(plain());
-    create(&world, &mut history, "AXP", axial_params(vec![hole(0.0, 0.0, BORE)], None));
+    create(
+        &world,
+        &mut history,
+        "AXP",
+        axial_params(vec![hole(0.0, 0.0, BORE)], None),
+    );
     let c = cache(&world, "AXP").expect("cached");
     assert!(
-        c.warnings.iter().any(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. }) && w.blocks_post()),
+        c.warnings
+            .iter()
+            .any(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. }) && w.blocks_post()),
         "a hole the model does not have is convicted, never silent: {:?}",
         c.warnings
     );
@@ -320,7 +440,12 @@ fn a_drill_where_the_model_has_no_hole_is_convicted() {
 /// spot drill is refused by name, as on a mill.
 #[test]
 fn an_axial_spot_stops_at_its_dimple_and_a_spot_drill_never_drills_the_bore() {
-    let spot = Tool { kind: camcraft_app::tools::ToolKind::SpotDrill, tip_angle: 90.0, flute_len: 8.0, ..catalog_tool("DR-0400") };
+    let spot = Tool {
+        kind: camcraft_app::tools::ToolKind::SpotDrill,
+        tip_angle: 90.0,
+        flute_len: 8.0,
+        ..catalog_tool("DR-0400")
+    };
     let to = CycleChoice::spot_to(3.0).expect("a mouth");
     let with = |cycle: CycleChoice| {
         let mut p = axial_params(vec![hole(0.0, 0.0, BORE)], None);
@@ -330,31 +455,73 @@ fn an_axial_spot_stops_at_its_dimple_and_a_spot_drill_never_drills_the_bore() {
         p
     };
     let point = 1.5 / 59.0_f64.to_radians().tan();
-    for (tool, cycle, want) in [("SPOT", CycleChoice::Spot, TOP - 2.0), ("SPOT", to, TOP - 1.5), ("DR-0400", to, TOP - point)] {
+    for (tool, cycle, want) in [
+        ("SPOT", CycleChoice::Spot, TOP - 2.0),
+        ("SPOT", to, TOP - 1.5),
+        ("DR-0400", to, TOP - point),
+    ] {
         let (world, mut history) = lathe_world();
-        history.execute(&world, AddTool::new(&world, "SPOT", spot.clone()).expect("spot drill"));
+        history.execute(
+            &world,
+            AddTool::new(&world, "SPOT", spot.clone()).expect("spot drill"),
+        );
         let src = SrcRef::Entity("bar".into());
-        history.execute(&world, CreateOperation::new(&world, "AXS", tool, src, with(cycle)).expect("create"));
-        history.execute(&world, GenerateOperation::new(&world, "AXS").expect("generate"));
+        history.execute(
+            &world,
+            CreateOperation::new(&world, "AXS", tool, src, with(cycle)).expect("create"),
+        );
+        history.execute(
+            &world,
+            GenerateOperation::new(&world, "AXS").expect("generate"),
+        );
         let c = cache(&world, "AXS").expect("cached");
-        assert_eq!(status(&world, "AXS"), OpStatus::Ok, "{tool} {cycle:?}: {:?}", c.warnings);
+        assert_eq!(
+            status(&world, "AXS"),
+            OpStatus::Ok,
+            "{tool} {cycle:?}: {:?}",
+            c.warnings
+        );
         assert!(c.warnings.is_empty(), "{tool} {cycle:?}: {:?}", c.warnings);
         assert_eq!(c.path.cycles.len(), 1, "{tool} {cycle:?}");
-        assert_eq!(c.path.cycles[0].kind, camcraft_app::cl::CycleKind::Spot, "{tool} {cycle:?}");
+        assert_eq!(
+            c.path.cycles[0].kind,
+            camcraft_app::cl::CycleKind::Spot,
+            "{tool} {cycle:?}"
+        );
         let tip = c.path.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
-        assert!((tip - want).abs() < 1e-5, "{tool} {cycle:?}: the tip stops at {want}: {tip}");
+        assert!(
+            (tip - want).abs() < 1e-5,
+            "{tool} {cycle:?}: the tip stops at {want}: {tip}"
+        );
         let nc = tmp_nc("spot");
         posting::post_setup(&world, &nc).unwrap_or_else(|e| panic!("{tool} {cycle:?} posts: {e}"));
         let text = std::fs::read_to_string(&nc).expect("written");
         let _ = std::fs::remove_file(&nc);
         // The lathe's face cycle: one feed (no Q peck) to the dimple's Z.
-        let block = text.lines().find(|l| l.contains("G83 Z")).unwrap_or_else(|| panic!("{tool} {cycle:?}: no face cycle:\n{text}"));
-        let z: f64 = block.split_whitespace().find_map(|w| w.strip_prefix('Z')).and_then(|w| w.parse().ok()).expect("a Z word");
-        assert!((z - want).abs() < 1e-3 && !block.contains('Q'), "{tool} {cycle:?}: {block} does not stop at {want}");
+        let block = text
+            .lines()
+            .find(|l| l.contains("G83 Z"))
+            .unwrap_or_else(|| panic!("{tool} {cycle:?}: no face cycle:\n{text}"));
+        let z: f64 = block
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix('Z'))
+            .and_then(|w| w.parse().ok())
+            .expect("a Z word");
+        assert!(
+            (z - want).abs() < 1e-3 && !block.contains('Q'),
+            "{tool} {cycle:?}: {block} does not stop at {want}"
+        );
     }
     let (world, mut history) = lathe_world();
-    history.execute(&world, AddTool::new(&world, "SPOT", spot).expect("spot drill"));
-    let auto = Operation { tool: "SPOT".into(), ..op("bar", with(CycleChoice::Auto)) };
-    let e = operation::generate(&world, &auto, "").expect_err("a spot drill does not drill the bore");
+    history.execute(
+        &world,
+        AddTool::new(&world, "SPOT", spot).expect("spot drill"),
+    );
+    let auto = Operation {
+        tool: "SPOT".into(),
+        ..op("bar", with(CycleChoice::Auto))
+    };
+    let e =
+        operation::generate(&world, &auto, "").expect_err("a spot drill does not drill the bore");
     assert!(format!("{e}").contains("a spot drill only spots"), "{e}");
 }

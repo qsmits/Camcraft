@@ -12,8 +12,8 @@
 use serde_json::{Map, Value, json};
 
 use super::component_library_tools::{
-    full_library, kind_word, library_dto, library_path, library_prop, parse_component, row_json, status_json,
-    user_library,
+    full_library, kind_word, library_dto, library_path, library_prop, parse_component, row_json,
+    status_json, user_library,
 };
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{Tool, opt_str, req_str};
@@ -54,8 +54,7 @@ pub(super) const TOOLS: &[Tool] = &[
     },
 ];
 
-const MESH_STATED: &str =
-    "\"component\" states a new mesh record - only set_tool_component_mesh writes one, and an edit of the body drops it";
+const MESH_STATED: &str = "\"component\" states a new mesh record - only set_tool_component_mesh writes one, and an edit of the body drops it";
 
 /// Every component, assembly and component library row (#3647).
 pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
@@ -92,7 +91,10 @@ fn s_upsert() -> Value {
 }
 
 fn s_id() -> Value {
-    obj(json!({ "id": { "type": "string", "description": "The document component's id." } }), &["id"])
+    obj(
+        json!({ "id": { "type": "string", "description": "The document component's id." } }),
+        &["id"],
+    )
 }
 
 fn s_sync() -> Value {
@@ -113,7 +115,11 @@ struct Row {
     json: Value,
 }
 
-fn word<'a>(a: &'a Map<String, Value>, key: &str, words: &[&str]) -> Result<Option<&'a str>, String> {
+fn word<'a>(
+    a: &'a Map<String, Value>,
+    key: &str,
+    words: &[&str],
+) -> Result<Option<&'a str>, String> {
     match opt_str(a, key)? {
         None => Ok(None),
         Some(w) if words.contains(&w) => Ok(Some(w)),
@@ -130,7 +136,11 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     // The user library is read when its rows are listed, or when a
     // compatibility query names a component the document does not hold.
     let in_doc = target_id.is_some_and(|id| table.iter().any(|r| r.component.id() == id));
-    let user = if wants("user") || (target_id.is_some() && !in_doc) { Some(user_library(a)?) } else { None };
+    let user = if wants("user") || (target_id.is_some() && !in_doc) {
+        Some(user_library(a)?)
+    } else {
+        None
+    };
     let sync_lib = match &user {
         Some(u) => Ok(component_library::with_builtins(u.clone())),
         None if table.iter().any(|r| r.library_ref.is_some()) => full_library(a),
@@ -141,13 +151,25 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     for r in table {
         let mut json = row_json("document", &component_to_dto(&r), &r.component);
         json["sync_status"] = status_json(&r, &sync_lib);
-        rows.push(Row { scope: "document", component: r.component, json });
+        rows.push(Row {
+            scope: "document",
+            component: r.component,
+            json,
+        });
     }
     for e in user.iter().flatten() {
-        rows.push(Row { scope: "user", json: row_json("user", &library_dto(e), &e.component), component: e.component.clone() });
+        rows.push(Row {
+            scope: "user",
+            json: row_json("user", &library_dto(e), &e.component),
+            component: e.component.clone(),
+        });
     }
     for e in component_library::builtins() {
-        rows.push(Row { scope: "builtin", json: row_json("builtin", &library_dto(&e), &e.component), component: e.component });
+        rows.push(Row {
+            scope: "builtin",
+            json: row_json("builtin", &library_dto(&e), &e.component),
+            component: e.component,
+        });
     }
 
     let target = match target_id {
@@ -156,7 +178,9 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
             rows.iter()
                 .find(|r| r.component.id() == id)
                 .map(|r| (r.scope, r.component.clone()))
-                .ok_or_else(|| format!("no tool component '{id}' in the document or the component library"))?,
+                .ok_or_else(|| {
+                    format!("no tool component '{id}' in the document or the component library")
+                })?,
         ),
     };
 
@@ -170,7 +194,11 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
                 .into_iter()
                 .map(|f| json!({ "as": "parent", "port": f.port }))
                 .collect();
-            fits.extend(compatible_children(t, [&r.component]).into_iter().map(|f| json!({ "as": "child", "port": f.port })));
+            fits.extend(
+                compatible_children(t, [&r.component])
+                    .into_iter()
+                    .map(|f| json!({ "as": "child", "port": f.port })),
+            );
             if fits.is_empty() {
                 continue;
             }
@@ -192,7 +220,11 @@ pub(super) fn document_row(env: &Env, a: &Map<String, Value>, id: &str) -> Value
     match ta::component(env.session.world(), id) {
         Some(r) => {
             let mut json = row_json("document", &component_to_dto(&r), &r.component);
-            let library = if r.library_ref.is_some() { full_library(a) } else { Ok(Vec::new()) };
+            let library = if r.library_ref.is_some() {
+                full_library(a)
+            } else {
+                Ok(Vec::new())
+            };
             json["sync_status"] = status_json(&r, &library);
             json
         }

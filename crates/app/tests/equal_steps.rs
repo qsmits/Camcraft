@@ -12,7 +12,9 @@
 //! (edit).
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock,
+};
 use camcraft_app::links::{Approach, Links};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
@@ -23,7 +25,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 use flecs_ecs::prelude::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[path = "equal_steps/four_ops.rs"]
 mod four_ops;
@@ -56,7 +58,14 @@ fn contour_op(equal: bool) -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
-        links: Links { approach: Approach { equal_steps: equal, ..Approach::DEFAULT }, ..Links::PLANAR }, picks: Default::default(),
+        links: Links {
+            approach: Approach {
+                equal_steps: equal,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
+        picks: Default::default(),
     }
 }
 
@@ -64,23 +73,51 @@ fn contour_op(equal: bool) -> OpParams {
 fn job() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-1000-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
     (world, h)
 }
 
 fn mode_of(world: &World) -> bool {
     let e = model::find_by_name(world, "Op1").expect("op");
-    model::operation_of(world, &e).expect("op").params.links().expect("links").approach.equal_steps
+    model::operation_of(world, &e)
+        .expect("op")
+        .params
+        .links()
+        .expect("links")
+        .approach
+        .equal_steps
 }
 
 #[test]
 fn edit_sets_equal_steps_and_undo_restores_the_remainder_ladder() {
     let (world, mut h) = job();
-    h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(false)).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(false)).expect("create"),
+    );
     assert!(!mode_of(&world), "the default is the remainder ladder");
-    h.execute(&world, EditOperationParams::new(&world, "Op1", contour_op(true)).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "Op1", contour_op(true)).expect("edit"),
+    );
     assert!(mode_of(&world));
     h.undo(&world);
     assert!(!mode_of(&world));
@@ -92,11 +129,22 @@ fn edit_sets_equal_steps_and_undo_restores_the_remainder_ladder() {
 fn the_project_file_writes_equal_steps_only_when_on_and_reads_it_back() {
     for equal in [false, true] {
         let (world, mut h) = job();
-        h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(equal)).expect("create"));
-        let path = std::env::temp_dir().join(format!("camcraft-equal-steps-{equal}-{}.camproj", std::process::id()));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(equal))
+                .expect("create"),
+        );
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-equal-steps-{equal}-{}.camproj",
+            std::process::id()
+        ));
         project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read");
-        assert_eq!(text.contains("\"equal_steps\""), equal, "the key only when on");
+        assert_eq!(
+            text.contains("\"equal_steps\""),
+            equal,
+            "the key only when on"
+        );
         let back = new_world();
         project::load(&back, &path).expect("load");
         let _ = std::fs::remove_file(&path);
@@ -107,7 +155,9 @@ fn the_project_file_writes_equal_steps_only_when_on_and_reads_it_back() {
 #[test]
 fn the_stamp_tells_the_two_ladders_apart() {
     let (world, _h) = job();
-    let stamp = |equal: bool| operation::current_stamp(&world, "T", &SrcRef::Stock, &contour_op(equal), "X", None);
+    let stamp = |equal: bool| {
+        operation::current_stamp(&world, "T", &SrcRef::Stock, &contour_op(equal), "X", None)
+    };
     assert!(stamp(false).is_some());
     assert_ne!(stamp(true), stamp(false));
     // An approach that is not the default hashes its fields: the mode is
@@ -134,8 +184,14 @@ fn the_region_law_reads_the_stepdown_of_the_ladder_mode() {
 /// The steps between the planes the generated path cuts at, top down.
 fn steps(equal: bool) -> Vec<f64> {
     let (world, mut h) = job();
-    h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(equal)).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(equal)).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Op1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "Op1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     let mut zs: Vec<f64> = tp
@@ -147,7 +203,12 @@ fn steps(equal: bool) -> Vec<f64> {
         .collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    assert_eq!(zs.len(), 2, "two levels, none at Top Z: {zs:?} ({:?})", tp.path.notes);
+    assert_eq!(
+        zs.len(),
+        2,
+        "two levels, none at Top Z: {zs:?} ({:?})",
+        tp.path.notes
+    );
     vec![zs[0] - zs[1], zs[1]]
 }
 
@@ -155,9 +216,18 @@ fn steps(equal: bool) -> Vec<f64> {
 fn the_generated_contour_cuts_the_levels_of_its_mode() {
     let rem = steps(false);
     let eq = steps(true);
-    assert!((rem[0] - 4.0).abs() < 1e-6, "the remainder ladder ends on a 4 mm step: {rem:?}");
-    assert!((eq[0] - 4.5).abs() < 1e-6, "the equal ladder ends on a 4.5 mm step: {eq:?}");
-    assert!((rem[1] - eq[1]).abs() < 1e-9, "the two modes end at Bottom Z: {rem:?} {eq:?}");
+    assert!(
+        (rem[0] - 4.0).abs() < 1e-6,
+        "the remainder ladder ends on a 4 mm step: {rem:?}"
+    );
+    assert!(
+        (eq[0] - 4.5).abs() < 1e-6,
+        "the equal ladder ends on a 4.5 mm step: {eq:?}"
+    );
+    assert!(
+        (rem[1] - eq[1]).abs() < 1e-9,
+        "the two modes end at Bottom Z: {rem:?} {eq:?}"
+    );
 }
 
 fn mcp(s: &mut Server, name: &str, args: Value) -> (bool, Value) {
@@ -170,15 +240,33 @@ fn mcp(s: &mut Server, name: &str, args: Value) -> (bool, Value) {
 #[test]
 fn mcp_edit_operation_reaches_equal_steps() {
     let mut s = Server::new();
-    assert!(!mcp(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } })).0);
+    assert!(
+        !mcp(
+            &mut s,
+            "set_stock",
+            json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } })
+        )
+        .0
+    );
     assert!(!mcp(&mut s, "add_tool", json!({ "catalog": "EM-1000-4FL" })).0);
     for kind in ["Contour", "Pocket"] {
-        let (err, r) = mcp(&mut s, "add_operation", json!({ "kind": kind, "tool": "EM-1000-4FL", "name": kind }));
+        let (err, r) = mcp(
+            &mut s,
+            "add_operation",
+            json!({ "kind": kind, "tool": "EM-1000-4FL", "name": kind }),
+        );
         assert!(!err, "{r}");
-        assert!(!r.to_string().contains("equal_steps"), "{kind}: a new operation has the remainder ladder: {r}");
-        let patch = json!({ "name": kind, "params": { "links": { "approach": { "equal_steps": true } } } });
+        assert!(
+            !r.to_string().contains("equal_steps"),
+            "{kind}: a new operation has the remainder ladder: {r}"
+        );
+        let patch =
+            json!({ "name": kind, "params": { "links": { "approach": { "equal_steps": true } } } });
         let (err, r) = mcp(&mut s, "edit_operation", patch);
         assert!(!err, "{kind}: the patch is taken: {r}");
-        assert!(r.to_string().contains("equal_steps"), "{kind}: the edited params carry it: {r}");
+        assert!(
+            r.to_string().contains("equal_steps"),
+            "{kind}: the edited params carry it: {r}"
+        );
     }
 }

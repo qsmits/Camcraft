@@ -15,13 +15,15 @@
 
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{self, cnc, engine, Dump};
+use camcraft_post::post::{self, Dump, cnc, engine};
 use std::path::Path;
 
 const UNKNOWN_A_OR_B: &str = "from an angle the post does not know";
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -70,15 +72,37 @@ fn leaning_path(opening: Option<[f64; 3]>) -> Toolpath {
         None => m,
     };
     Toolpath::new(vec![
-        up(Move::new(MoveKind::Rapid, p(0.0, 0.0, 50.0), p(0.0, 0.0, 20.0), None)),
-        up(Move::new(MoveKind::Rapid, p(0.0, 0.0, 20.0), p(0.0, 0.0, 5.0), None)),
-        up(Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(0.0, 0.0, 0.0), Some(300.0))),
-        Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), Some(500.0)).with_axis([s, 0.0, c]),
+        up(Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 50.0),
+            p(0.0, 0.0, 20.0),
+            None,
+        )),
+        up(Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 20.0),
+            p(0.0, 0.0, 5.0),
+            None,
+        )),
+        up(Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 5.0),
+            p(0.0, 0.0, 0.0),
+            Some(300.0),
+        )),
+        Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 0.0),
+            p(10.0, 0.0, 0.0),
+            Some(500.0),
+        )
+        .with_axis([s, 0.0, c]),
     ])
 }
 
 fn post_fanuc(stream: &str) -> engine::PostOutput {
-    engine::run(&read("assets/posts/fanuc.cps"), &rated_head(), stream).expect("the stream posts or refuses by warning")
+    engine::run(&read("assets/posts/fanuc.cps"), &rated_head(), stream)
+        .expect("the stream posts or refuses by warning")
 }
 
 /// The index of the first program line that holds `word` as a word.
@@ -88,7 +112,9 @@ fn line_of(program: &str, pred: impl Fn(&str) -> bool) -> Option<usize> {
 
 fn has_word(line: &str, letter: char, value: f64) -> bool {
     line.split_whitespace().any(|w| {
-        w.strip_prefix(letter).and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| (v - value).abs() < 1e-6)
+        w.strip_prefix(letter)
+            .and_then(|v| v.parse::<f64>().ok())
+            .is_some_and(|v| (v - value).abs() < 1e-6)
     })
 }
 
@@ -96,20 +122,38 @@ fn has_word(line: &str, letter: char, value: f64) -> bool {
 fn a_leaning_stream_commands_zero_angles_on_its_first_upright_move() {
     let stream = dump_of(&leaning_path(Some([0.0, 0.0, 1.0])));
     let out = post_fanuc(&stream);
-    assert!(out.warnings.is_empty(), "no refusal: {:?}\n{}", out.warnings, out.program);
+    assert!(
+        out.warnings.is_empty(),
+        "no refusal: {:?}\n{}",
+        out.warnings,
+        out.program
+    );
     let prog = &out.program;
     let zero = line_of(prog, |l| has_word(l, 'A', 0.0) && has_word(l, 'B', 0.0))
         .unwrap_or_else(|| panic!("the opening states A0 B0:\n{prog}"));
-    let lean = line_of(prog, |l| has_word(l, 'B', 20.0)).unwrap_or_else(|| panic!("the lean posts:\n{prog}"));
-    assert!(zero < lean, "the zero angles come before the first tilted feed:\n{prog}");
-    let zl = prog.lines().nth(zero).unwrap_or_default();
-    assert!(zl.starts_with("G00"), "the zero angles ride a rapid positioning move: {zl}\n{prog}");
+    let lean = line_of(prog, |l| has_word(l, 'B', 20.0))
+        .unwrap_or_else(|| panic!("the lean posts:\n{prog}"));
     assert!(
-        prog.lines().take(zero).any(|l| l.starts_with("G00") && has_word(l, 'Z', 20.0)),
+        zero < lean,
+        "the zero angles come before the first tilted feed:\n{prog}"
+    );
+    let zl = prog.lines().nth(zero).unwrap_or_default();
+    assert!(
+        zl.starts_with("G00"),
+        "the zero angles ride a rapid positioning move: {zl}\n{prog}"
+    );
+    assert!(
+        prog.lines()
+            .take(zero)
+            .any(|l| l.starts_with("G00") && has_word(l, 'Z', 20.0)),
         "the tool stands at the clearance before the rotaries move:\n{prog}"
     );
     assert!(
-        !prog.lines().skip(zero).take(lean - zero).any(|l| l.starts_with("G01") && (has_word(l, 'A', 0.0) || l.contains('B'))),
+        !prog
+            .lines()
+            .skip(zero)
+            .take(lean - zero)
+            .any(|l| l.starts_with("G01") && (has_word(l, 'A', 0.0) || l.contains('B'))),
         "no feed between the zero and the lean turns a rotary:\n{prog}"
     );
 }
@@ -120,7 +164,10 @@ fn a_stream_with_no_pose_before_its_first_tilted_feed_still_refuses() {
     // not know A or B when the tilted feed is capped - it refuses.
     for (what, path) in [
         ("prismatic opening", leaning_path(None)),
-        ("feed first", Toolpath::new(vec![leaning_path(None).moves[3]])),
+        (
+            "feed first",
+            Toolpath::new(vec![leaning_path(None).moves[3]]),
+        ),
     ] {
         let out = post_fanuc(&dump_of(&path));
         assert!(

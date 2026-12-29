@@ -40,12 +40,20 @@ impl DReading {
     pub fn radii(self, tools: &[(u32, f64)]) -> CutterRadii {
         let table: Vec<(u32, f64)> = tools
             .iter()
-            .map(|&(t, r)| (t, match self {
-                Self::Radius => r,
-                Self::Wear => 0.0,
-            }))
+            .map(|&(t, r)| {
+                (
+                    t,
+                    match self {
+                        Self::Radius => r,
+                        Self::Wear => 0.0,
+                    },
+                )
+            })
             .collect();
-        CutterRadii { d_registers: table.clone(), tool_radii: table }
+        CutterRadii {
+            d_registers: table.clone(),
+            tool_radii: table,
+        }
     }
 }
 
@@ -60,8 +68,14 @@ pub fn check_span_tools(program: &ParsedProgram, tools: &[(u32, f64)]) -> Result
         for span in &s.toolpath.comps {
             let line = s.move_lines.get(span.first).copied().unwrap_or_default();
             let refuse = |message: String| GcodeError::CutterComp { line, message };
-            let t = s.tool_number.ok_or_else(|| refuse("a compensated contour is cut with no tool call (T word)".into()))?;
-            let r = tools.iter().find(|(n, _)| *n == t).map(|(_, r)| *r).ok_or_else(|| refuse(format!("no radius is known for T{t}")))?;
+            let t = s.tool_number.ok_or_else(|| {
+                refuse("a compensated contour is cut with no tool call (T word)".into())
+            })?;
+            let r = tools
+                .iter()
+                .find(|(n, _)| *n == t)
+                .map(|(_, r)| *r)
+                .ok_or_else(|| refuse(format!("no radius is known for T{t}")))?;
             if (span.radius - r).abs() > 1e-9 {
                 return Err(refuse(format!(
                     "the contour is offset by {} mm, but the cutting tool T{t} has radius {r} mm: under the stated reading D<n> holds the radius of T<n>, so the D word names a different tool",

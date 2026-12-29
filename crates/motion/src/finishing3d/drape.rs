@@ -38,11 +38,11 @@ use crate::cl::PathBuilder;
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 
-use super::crease::{chain, vkey, vkey_scale, Seg};
+use super::crease::{Seg, chain, vkey, vkey_scale};
+use super::grid::SupSet;
 use super::march::emit_runs;
 use super::params::{Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown};
 use super::shadow::march_loop;
-use super::grid::SupSet;
 use super::support::plunge_support;
 
 /// The model's boundary, welded and chained: closed 3D loops (each
@@ -65,7 +65,11 @@ pub(super) fn boundary_loops(facets: &[Triangle]) -> (Vec<Vec<Point2>>, usize) {
     for f in facets {
         let k = [key(f.a), key(f.b), key(f.c)];
         for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-            let pair = if k[a] <= k[b] { (k[a], k[b]) } else { (k[b], k[a]) };
+            let pair = if k[a] <= k[b] {
+                (k[a], k[b])
+            } else {
+                (k[b], k[a])
+            };
             *edge_faces.entry(pair).or_default() += 1;
         }
     }
@@ -75,14 +79,15 @@ pub(super) fn boundary_loops(facets: &[Triangle]) -> (Vec<Vec<Point2>>, usize) {
     let mut segs: Vec<Seg> = Vec::new();
     for f in facets {
         let (ka, kb, kc) = (key(f.a), key(f.b), key(f.c));
-        for (p, q, k0, k1) in [
-            (f.a, f.b, ka, kb),
-            (f.b, f.c, kb, kc),
-            (f.c, f.a, kc, ka),
-        ] {
+        for (p, q, k0, k1) in [(f.a, f.b, ka, kb), (f.b, f.c, kb, kc), (f.c, f.a, kc, ka)] {
             let pair = if k0 <= k1 { (k0, k1) } else { (k1, k0) };
             if edge_faces.get(&pair).copied() == Some(1) {
-                segs.push(Seg { c0: p, c1: q, k0, k1 });
+                segs.push(Seg {
+                    c0: p,
+                    c1: q,
+                    k0,
+                    k1,
+                });
             }
         }
     }
@@ -103,10 +108,11 @@ pub(super) fn boundary_loops(facets: &[Triangle]) -> (Vec<Vec<Point2>>, usize) {
         cracks += 1;
     }
     loops.sort_by(|a, b| {
-        xy_area(b)
-            .abs()
-            .total_cmp(&xy_area(a).abs())
-            .then_with(|| a[0].x.total_cmp(&b[0].x).then_with(|| a[0].y.total_cmp(&b[0].y)))
+        xy_area(b).abs().total_cmp(&xy_area(a).abs()).then_with(|| {
+            a[0].x
+                .total_cmp(&b[0].x)
+                .then_with(|| a[0].y.total_cmp(&b[0].y))
+        })
     });
     (loops, cracks)
 }

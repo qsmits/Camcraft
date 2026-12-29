@@ -135,10 +135,7 @@ fn two_fingers_pan_without_orbit_or_selection() {
         !h.state().state.history.is_dirty(),
         "touch navigation never reaches history"
     );
-    assert_eq!(
-        h.state().state.selected_names(),
-        selected
-    );
+    assert_eq!(h.state().state.selected_names(), selected);
 }
 
 #[test]
@@ -214,7 +211,10 @@ fn touchscreen_ownership_suppresses_synthesized_trackpad_scroll() {
         c + egui::vec2(-5.0, 20.0),
         c + egui::vec2(55.0, 20.0),
     );
-    let want = (expected.state().state.cam.target, expected.state().state.cam.dist);
+    let want = (
+        expected.state().state.cam.target,
+        expected.state().state.cam.dist,
+    );
 
     let mut actual = shell_harness();
     let c = vp_center(actual.state());

@@ -8,7 +8,7 @@
 //! Gate map (M4.4): covers camcraft_motion::finishing3d (depth window law).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{corner, geodesic, pencil, Finish3DParams, FinishPattern};
+use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, corner, geodesic, pencil};
 use camcraft_motion::geometry::{Point3, Triangle};
 
 const BOTTOM: f64 = 5.0;
@@ -47,9 +47,24 @@ fn params(pattern: FinishPattern, stepover: Option<f64>) -> Finish3DParams {
 /// A floor at `z` (sky +z) and a wall at y = 0 (sky +y) that meet in a
 /// 90 degree crease along x from 0 to 20.
 fn crease(z: f64) -> Vec<Triangle> {
-    let quad = |p: [Point3; 4]| vec![Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
-    let mut f = quad([p3(0.0, 0.0, z), p3(20.0, 0.0, z), p3(20.0, 20.0, z), p3(0.0, 20.0, z)]);
-    f.extend(quad([p3(0.0, 0.0, z), p3(0.0, 0.0, z + 20.0), p3(20.0, 0.0, z + 20.0), p3(20.0, 0.0, z)]));
+    let quad = |p: [Point3; 4]| {
+        vec![
+            Triangle::new(p[0], p[1], p[2]),
+            Triangle::new(p[0], p[2], p[3]),
+        ]
+    };
+    let mut f = quad([
+        p3(0.0, 0.0, z),
+        p3(20.0, 0.0, z),
+        p3(20.0, 20.0, z),
+        p3(0.0, 20.0, z),
+    ]);
+    f.extend(quad([
+        p3(0.0, 0.0, z),
+        p3(0.0, 0.0, z + 20.0),
+        p3(20.0, 0.0, z + 20.0),
+        p3(20.0, 0.0, z),
+    ]));
     f
 }
 
@@ -60,7 +75,12 @@ fn pad(z: f64) -> Vec<Triangle> {
     for i in 0..20 {
         for j in 0..20 {
             let (x, y) = (f64::from(i), f64::from(j));
-            let (a, b, c, d) = (p3(x, y, z), p3(x + 1.0, y, z), p3(x + 1.0, y + 1.0, z), p3(x, y + 1.0, z));
+            let (a, b, c, d) = (
+                p3(x, y, z),
+                p3(x + 1.0, y, z),
+                p3(x + 1.0, y + 1.0, z),
+                p3(x, y + 1.0, z),
+            );
             f.push(Triangle::new(a, b, c));
             f.push(Triangle::new(a, c, d));
         }
@@ -93,7 +113,10 @@ fn tip_span(t: &Toolpath) -> Option<(f64, f64)> {
 fn assert_keeps_floor(what: &str, got: Result<Toolpath, impl std::fmt::Debug>) {
     let Ok(t) = got else { return };
     if let Some((lo, _)) = tip_span(&t) {
-        assert!(lo >= BOTTOM - 1e-9, "{what}: deepest tip at z {lo}, below the programmed bottom {BOTTOM}");
+        assert!(
+            lo >= BOTTOM - 1e-9,
+            "{what}: deepest tip at z {lo}, below the programmed bottom {BOTTOM}"
+        );
     }
 }
 
@@ -101,7 +124,10 @@ fn assert_keeps_floor(what: &str, got: Result<Toolpath, impl std::fmt::Debug>) {
 fn assert_keeps_top(what: &str, got: Result<Toolpath, impl std::fmt::Debug>) {
     let Ok(t) = got else { return };
     if let Some((_, hi)) = tip_span(&t) {
-        assert!(hi <= TOP + TOL + 1e-9, "{what}: highest tip at z {hi}, above Top {TOP} + tol {TOL}");
+        assert!(
+            hi <= TOP + TOL + 1e-9,
+            "{what}: highest tip at z {hi}, above Top {TOP} + tol {TOL}"
+        );
     }
 }
 
@@ -109,25 +135,40 @@ fn assert_keeps_top(what: &str, got: Result<Toolpath, impl std::fmt::Debug>) {
 fn av_f5_corner_below_bottom_z() {
     // The audit's case (#4653 F5): the crease is 0.15 mm under Bottom,
     // inside the 0.2 mm tolerance. No tip may follow it down.
-    assert_keeps_floor("corner", corner(&crease(4.85), &params(FinishPattern::Corner, None)));
+    assert_keeps_floor(
+        "corner",
+        corner(&crease(4.85), &params(FinishPattern::Corner, None)),
+    );
 }
 
 #[test]
 fn pencil_below_bottom_z() {
     // Pencil shares the resting law with Corner: the same floor.
-    assert_keeps_floor("pencil", pencil(&crease(4.85), &params(FinishPattern::Pencil, None)));
+    assert_keeps_floor(
+        "pencil",
+        pencil(&crease(4.85), &params(FinishPattern::Pencil, None)),
+    );
 }
 
 #[test]
 fn av_f6_geodesic_below_bottom_z() {
     // The audit's case (#4653 F6): a pad 0.15 mm under Bottom.
-    assert_keeps_floor("geodesic", geodesic(&pad(4.85), &params(FinishPattern::Geodesic, Some(1.0))));
+    assert_keeps_floor(
+        "geodesic",
+        geodesic(&pad(4.85), &params(FinishPattern::Geodesic, Some(1.0))),
+    );
 }
 
 #[test]
 fn geodesic_above_top_z() {
     // The Top rule (#4973): a pad 0.1 mm past Top + tolerance.
-    assert_keeps_top("geodesic", geodesic(&pad(TOP + TOL + 0.1), &params(FinishPattern::Geodesic, Some(1.0))));
+    assert_keeps_top(
+        "geodesic",
+        geodesic(
+            &pad(TOP + TOL + 0.1),
+            &params(FinishPattern::Geodesic, Some(1.0)),
+        ),
+    );
 }
 
 #[test]
@@ -143,14 +184,22 @@ fn corner_and_pencil_above_top_z() {
 fn a_crease_on_bottom_still_cuts() {
     // The control: a crease exactly on Bottom is inside the window and
     // keeps its pass, its tips exactly on the floor.
-    let t = corner(&crease(BOTTOM), &params(FinishPattern::Corner, None)).expect("crease on the floor");
+    let t =
+        corner(&crease(BOTTOM), &params(FinishPattern::Corner, None)).expect("crease on the floor");
     let (lo, _) = tip_span(&t).expect("the crease on the floor cuts");
-    assert!((lo - BOTTOM).abs() < 1e-9, "deepest tip at z {lo}, want {BOTTOM}");
+    assert!(
+        (lo - BOTTOM).abs() < 1e-9,
+        "deepest tip at z {lo}, want {BOTTOM}"
+    );
 }
 
 #[test]
 fn a_pad_on_bottom_still_cuts() {
-    let t = geodesic(&pad(BOTTOM), &params(FinishPattern::Geodesic, Some(1.0))).expect("pad on the floor");
+    let t = geodesic(&pad(BOTTOM), &params(FinishPattern::Geodesic, Some(1.0)))
+        .expect("pad on the floor");
     let (lo, hi) = tip_span(&t).expect("the pad on the floor cuts");
-    assert!((lo - BOTTOM).abs() < 1e-9 && (hi - BOTTOM).abs() < 1e-9, "tips span z {lo}..{hi}, want {BOTTOM}");
+    assert!(
+        (lo - BOTTOM).abs() < 1e-9 && (hi - BOTTOM).abs() < 1e-9,
+        "tips span z {lo}..{hi}, want {BOTTOM}"
+    );
 }

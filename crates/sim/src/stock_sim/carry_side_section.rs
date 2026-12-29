@@ -37,11 +37,25 @@ impl Cut {
     /// ray running in the piece's floor plane (every point of it is the
     /// same hair outside) before its budget is spent. `None` for any other
     /// cut, which keeps the bisection.
-    pub(super) fn level_flat_keep(&self, span: Span, p: Point3, direction: [f64; 3]) -> Option<Vec<Span>> {
-        let Shape::Sweep(s) = &self.shape else { return None };
-        let Sweep::Arc(piece) = s.as_ref() else { return None };
+    pub(super) fn level_flat_keep(
+        &self,
+        span: Span,
+        p: Point3,
+        direction: [f64; 3],
+    ) -> Option<Vec<Span>> {
+        let Shape::Sweep(s) = &self.shape else {
+            return None;
+        };
+        let Sweep::Arc(piece) = s.as_ref() else {
+            return None;
+        };
         let section = LevelFlatArc::of(piece)?;
-        Some(section.chord(p, direction).into_iter().fold(vec![span], minus))
+        Some(
+            section
+                .chord(p, direction)
+                .into_iter()
+                .fold(vec![span], minus),
+        )
     }
 }
 
@@ -49,7 +63,9 @@ impl LevelFlatArc {
     /// The section of one arc piece: its own arc, the tool disc, the floor
     /// and the flank top. `None` for a helical piece or another tool.
     fn of(piece: &ArcPiece) -> Option<LevelFlatArc> {
-        let ArcKind::Rev(RevKind::Flat { r, flank }) = &piece.kind else { return None };
+        let ArcKind::Rev(RevKind::Flat { r, flank }) = &piece.kind else {
+            return None;
+        };
         if !piece.level() || !(*r > 0.0 && r.is_finite() && flank.is_finite()) {
             return None;
         }
@@ -63,7 +79,12 @@ impl LevelFlatArc {
             from: piece.p0,
             to: piece.p1,
         };
-        Some(LevelFlatArc { sweep, r: *r, floor: piece.z0, flank: *flank })
+        Some(LevelFlatArc {
+            sweep,
+            r: *r,
+            floor: piece.z0,
+            flank: *flank,
+        })
     }
 
     /// Removal along the level ray `p + t d` (`d` level and unit, in the
@@ -74,7 +95,10 @@ impl LevelFlatArc {
         if !self.between(p.z) {
             return Vec::new();
         }
-        let mut parts: Vec<Span> = [self.sweep.from, self.sweep.to].into_iter().filter_map(|c| self.disc(c, p, d)).collect();
+        let mut parts: Vec<Span> = [self.sweep.from, self.sweep.to]
+            .into_iter()
+            .filter_map(|c| self.disc(c, p, d))
+            .collect();
         parts.extend(self.ring(p, d));
         merged(parts)
     }
@@ -122,9 +146,17 @@ impl LevelFlatArc {
         let inside = |t: f64| {
             let (qx, qy) = (p.x + t * d[0] - sw.ox, p.y + t * d[1] - sw.oy);
             let rho = qx.hypot(qy);
-            rho > 0.0 && (rho - sw.rad).abs() <= r && (sw.dir * (qy.atan2(qx) - sw.a0)).rem_euclid(TAU) <= sw.span
+            rho > 0.0
+                && (rho - sw.rad).abs() <= r
+                && (sw.dir * (qy.atan2(qx) - sw.a0)).rem_euclid(TAU) <= sw.span
         };
-        merged(marks.windows(2).filter(|w| w[1] > w[0] && inside((w[0] + w[1]) * 0.5)).map(|w| (w[0], w[1])).collect())
+        merged(
+            marks
+                .windows(2)
+                .filter(|w| w[1] > w[0] && inside((w[0] + w[1]) * 0.5))
+                .map(|w| (w[0], w[1]))
+                .collect(),
+        )
     }
 }
 
@@ -148,7 +180,12 @@ fn merged(mut parts: Vec<Span>) -> Vec<Span> {
 
 fn shared(a: &[Span], b: &[Span]) -> Vec<Span> {
     a.iter()
-        .flat_map(|&(lo, hi)| b.iter().filter_map(move |&(l, h)| { let s = (lo.max(l), hi.min(h)); (s.0 < s.1).then_some(s) }))
+        .flat_map(|&(lo, hi)| {
+            b.iter().filter_map(move |&(l, h)| {
+                let s = (lo.max(l), hi.min(h));
+                (s.0 < s.1).then_some(s)
+            })
+        })
         .collect()
 }
 
@@ -172,7 +209,12 @@ fn ray_axis(cut: &Cut) -> Option<usize> {
 /// the rectangle it spans over the region is proven inside the section:
 /// the capsule's corners for a line, the arc sweep's rectangle test for
 /// an XY arc (the whole move's arc: its pieces together remove it).
-pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offsets: &[(f64, f64)]) -> Option<Span> {
+pub(super) fn side_uniform_remove(
+    cut: &Cut,
+    x: (f64, f64),
+    y: (f64, f64),
+    offsets: &[(f64, f64)],
+) -> Option<Span> {
     let w_ax = ray_axis(cut)?;
     let m = &cut.profile.motion;
     let r = cut.profile.radius;
@@ -182,10 +224,17 @@ pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offse
     let arc = match m.arc {
         None => None,
         Some(a) if a.plane.is_xy() => {
-            let Shape::Sweep(s) = &cut.shape else { return None };
-            let Sweep::Arc(piece) = s.as_ref() else { return None };
+            let Shape::Sweep(s) = &cut.shape else {
+                return None;
+            };
+            let Sweep::Arc(piece) = s.as_ref() else {
+                return None;
+            };
             let own = LevelFlatArc::of(piece)?;
-            Some(LevelFlatArc { sweep: ArcSweep::of(m, a)?, ..own })
+            Some(LevelFlatArc {
+                sweep: ArcSweep::of(m, a)?,
+                ..own
+            })
         }
         Some(_) => return None,
     };
@@ -193,8 +242,18 @@ pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offse
     if !reachable(cut, w_ax, arc.as_ref(), x, y, offsets) {
         return None;
     }
-    let dw = if w_ax == 0 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
-    let at = |w: f64, h: f64, z: f64| if w_ax == 0 { Point3::new(w, h, z) } else { Point3::new(h, w, z) };
+    let dw = if w_ax == 0 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let at = |w: f64, h: f64, z: f64| {
+        if w_ax == 0 {
+            Point3::new(w, h, z)
+        } else {
+            Point3::new(h, w, z)
+        }
+    };
     let holds = |w: Span, h: Span| {
         let (a, b) = (at(w.0, h.0, 0.0), at(w.1, h.1, 0.0));
         let (rx, ry) = ((a.x.min(b.x), a.x.max(b.x)), (a.y.min(b.y), a.y.max(b.y)));
@@ -207,8 +266,16 @@ pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offse
     };
     let mut best: Option<Span> = None;
     for &(dx, dy) in offsets {
-        let (mut h, mut z) = ((f64::INFINITY, f64::NEG_INFINITY), (f64::INFINITY, f64::NEG_INFINITY));
-        for (px, py) in [(x.0 + dx, y.0 + dy), (x.1 + dx, y.0 + dy), (x.0 + dx, y.1 + dy), (x.1 + dx, y.1 + dy)] {
+        let (mut h, mut z) = (
+            (f64::INFINITY, f64::NEG_INFINITY),
+            (f64::INFINITY, f64::NEG_INFINITY),
+        );
+        for (px, py) in [
+            (x.0 + dx, y.0 + dy),
+            (x.1 + dx, y.0 + dy),
+            (x.0 + dx, y.1 + dy),
+            (x.1 + dx, y.1 + dy),
+        ] {
             let q = cut.frame.back(Point3::new(px, py, 0.0));
             let qh = if w_ax == 0 { q.y } else { q.x };
             h = (h.0.min(qh), h.1.max(qh));
@@ -234,7 +301,10 @@ pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offse
                 found.extend(shared(&a.ring(lines[0], dw), &a.ring(lines[1], dw)));
             }
             None => {
-                if let (Some(p), Some(q)) = (capsule(m.from, m.to, lines[0], dw, r), capsule(m.from, m.to, lines[1], dw, r)) {
+                if let (Some(p), Some(q)) = (
+                    capsule(m.from, m.to, lines[0], dw, r),
+                    capsule(m.from, m.to, lines[1], dw, r),
+                ) {
                     found.push((p.0.max(q.0), p.1.min(q.1)));
                 }
             }
@@ -258,11 +328,24 @@ pub(super) fn side_uniform_remove(cut: &Cut, x: (f64, f64), y: (f64, f64), offse
 /// for an arc). An offset moves the region at most its own length, in
 /// the cut's frame as in the world. Most cuts beside a region fail it,
 /// so the chords and rectangle tests run only where they can succeed.
-fn reachable(cut: &Cut, w_ax: usize, arc: Option<&LevelFlatArc>, x: Span, y: Span, offsets: &[(f64, f64)]) -> bool {
+fn reachable(
+    cut: &Cut,
+    w_ax: usize,
+    arc: Option<&LevelFlatArc>,
+    x: Span,
+    y: Span,
+    offsets: &[(f64, f64)],
+) -> bool {
     let m = &cut.profile.motion;
     let r = cut.profile.radius;
-    let reach = offsets.iter().fold(0.0f64, |a, &(dx, dy)| a.max(dx.hypot(dy))) + 1e-9;
-    let (mut h, mut z) = ((f64::INFINITY, f64::NEG_INFINITY), (f64::INFINITY, f64::NEG_INFINITY));
+    let reach = offsets
+        .iter()
+        .fold(0.0f64, |a, &(dx, dy)| a.max(dx.hypot(dy)))
+        + 1e-9;
+    let (mut h, mut z) = (
+        (f64::INFINITY, f64::NEG_INFINITY),
+        (f64::INFINITY, f64::NEG_INFINITY),
+    );
     for (px, py) in [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)] {
         let q = cut.frame.back(Point3::new(px, py, 0.0));
         let qh = if w_ax == 0 { q.y } else { q.x };
@@ -272,7 +355,11 @@ fn reachable(cut: &Cut, w_ax: usize, arc: Option<&LevelFlatArc>, x: Span, y: Spa
     let band = match arc {
         Some(a) => {
             let (x0, x1, y0, y1) = a.sweep.bbox();
-            if w_ax == 0 { (y0 - r, y1 + r) } else { (x0 - r, x1 + r) }
+            if w_ax == 0 {
+                (y0 - r, y1 + r)
+            } else {
+                (x0 - r, x1 + r)
+            }
         }
         None if w_ax == 0 => (m.from.y.min(m.to.y) - r, m.from.y.max(m.to.y) + r),
         None => (m.from.x.min(m.to.x) - r, m.from.x.max(m.to.x) + r),
@@ -289,7 +376,10 @@ fn reachable(cut: &Cut, w_ax: usize, arc: Option<&LevelFlatArc>, x: Span, y: Spa
 /// count: an end far off splits nothing.
 pub(super) fn side_junction(h: &History, x: (f64, f64), y: (f64, f64)) -> Option<(bool, f64)> {
     let (cx, cy) = ((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5);
-    let (sx, sy) = ((x.1 - x.0).max(f64::MIN_POSITIVE), (y.1 - y.0).max(f64::MIN_POSITIVE));
+    let (sx, sy) = (
+        (x.1 - x.0).max(f64::MIN_POSITIVE),
+        (y.1 - y.0).max(f64::MIN_POSITIVE),
+    );
     let mut best: Option<(f64, bool, f64)> = None;
     for cut in &h.cuts {
         if cut.frame.q[2][2] != 0.0 || ray_axis(cut).is_none() {
@@ -302,7 +392,10 @@ pub(super) fn side_junction(h: &History, x: (f64, f64), y: (f64, f64)) -> Option
         let m = &cut.profile.motion;
         for e in [m.from, m.to] {
             let p = cut.frame.apply(e);
-            for (along_x, c, lo, hi, mid, size) in [(true, p.x, x.0, x.1, cx, sx), (false, p.y, y.0, y.1, cy, sy)] {
+            for (along_x, c, lo, hi, mid, size) in [
+                (true, p.x, x.0, x.1, cx, sx),
+                (false, p.y, y.0, y.1, cy, sy),
+            ] {
                 if c > lo && c < hi {
                     let off = (c - mid).abs() / size;
                     if best.is_none_or(|b| off < b.0) {

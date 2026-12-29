@@ -65,7 +65,8 @@ pub(super) fn gather_runs(
     world: &World,
     setup: Option<&str>,
     items: &[GeoSel],
-    frame: Option<&crate::cl::TiltedFrame>, exact: &super::exact_loop::ExactChains,
+    frame: Option<&crate::cl::TiltedFrame>,
+    exact: &super::exact_loop::ExactChains,
 ) -> Vec<Run> {
     let opframe = OpFrame::new(setup.map(str::to_owned), None);
     let mut runs: Vec<Run> = Vec::new();
@@ -95,9 +96,15 @@ pub(super) fn gather_runs(
             continue;
         }
         let loc = opframe.pose_in_setup(world, &entity).unwrap_or_default();
-        let local: Vec<Point3> = exact.points(&g.entity, &features, &c)
+        let local: Vec<Point3> = exact
+            .points(&g.entity, &features, &c)
             .iter()
-            .map(|p| plane_local(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
+            .map(|p| {
+                plane_local(
+                    transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot),
+                    frame,
+                )
+            })
             .collect();
         let pts: Vec<Point2> = local.iter().map(|l| Point2::new(l.x, l.y)).collect();
         let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) else {
@@ -151,7 +158,8 @@ pub(super) fn stitch_open_runs(
     world: &World,
     setup: Option<&str>,
     items: &[GeoSel],
-    frame: Option<&crate::cl::TiltedFrame>, exact: &super::exact_loop::ExactChains,
+    frame: Option<&crate::cl::TiltedFrame>,
+    exact: &super::exact_loop::ExactChains,
 ) -> Result<Stitched, GenError> {
     let runs = gather_runs(world, setup, items, frame, exact);
     // Each committed ring carries the count of runs that spelled it, so
@@ -168,7 +176,11 @@ pub(super) fn stitch_open_runs(
             continue;
         };
         let pts = compose_ring(&runs, &seq, rings.len(), &mut consumed);
-        rings.push((format!("{STITCHED_RIM} '{}'", runs[s].entity), pts, seq.len()));
+        rings.push((
+            format!("{STITCHED_RIM} '{}'", runs[s].entity),
+            pts,
+            seq.len(),
+        ));
     }
     stitch_across(&runs, &mut rings, &mut consumed)?;
     Ok((rings, consumed))
@@ -390,7 +402,8 @@ pub(super) fn stitch(mut a: Toolpath, mut b: Toolpath) -> Toolpath {
         c.last += base;
         a.comps.push(c);
     }
-    a.skipped = a.skipped.saturating_add(b.skipped); a.take_lost(b.lost); // #7072: both marks ride the join
+    a.skipped = a.skipped.saturating_add(b.skipped);
+    a.take_lost(b.lost); // #7072: both marks ride the join
     a
 }
 

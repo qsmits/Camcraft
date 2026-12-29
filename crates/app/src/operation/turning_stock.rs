@@ -2,8 +2,8 @@
 
 use crate::cl::Toolpath;
 use crate::geometry::Triangle;
-use crate::turning::profile::{profile_of, Frame};
 use crate::turning::StockEnv;
+use crate::turning::profile::{Frame, profile_of};
 
 use super::OpParams;
 
@@ -34,7 +34,11 @@ fn reads_stock(params: &OpParams) -> bool {
 /// carries when no stock could be read (the part-based approach then
 /// stands, as it did before #130). Kinds that do not read the stock
 /// get neither.
-pub(super) fn read(params: &OpParams, part: &[Triangle], stock: Option<&[Triangle]>) -> (Option<StockEnv>, Option<String>) {
+pub(super) fn read(
+    params: &OpParams,
+    part: &[Triangle],
+    stock: Option<&[Triangle]>,
+) -> (Option<StockEnv>, Option<String>) {
     if !reads_stock(params) {
         return (None, None);
     }
@@ -46,8 +50,17 @@ pub(super) fn read(params: &OpParams, part: &[Triangle], stock: Option<&[Triangl
         let r = sp.r_max;
         // #3452: and its near end, so a part-off kerf past the part's
         // end can tell bar from air.
-        let s_bot = s.iter().flat_map(|t| [t.a, t.b, t.c]).map(|q| f.sr(q).0).fold(f64::INFINITY, f64::min);
-        (r.is_finite() && r > 0.0).then_some(StockEnv { r_out: r, clearance: STOCK_CLEARANCE, s_top: sp.z_top, s_bot })
+        let s_bot = s
+            .iter()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .map(|q| f.sr(q).0)
+            .fold(f64::INFINITY, f64::min);
+        (r.is_finite() && r > 0.0).then_some(StockEnv {
+            r_out: r,
+            clearance: STOCK_CLEARANCE,
+            s_top: sp.z_top,
+            s_bot,
+        })
     });
     match env {
         Some(e) => (Some(e), None),

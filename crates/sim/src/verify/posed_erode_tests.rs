@@ -12,11 +12,20 @@ const R: f64 = 3.0;
 const FL: f64 = 15.0;
 
 fn bull(cr: f64) -> Vec<Atom> {
-    let a = |z0, z1, prof| Atom { z0, z1, prof, cap: false, seat: false };
+    let a = |z0, z1, prof| Atom {
+        z0,
+        z1,
+        prof,
+        cap: false,
+        seat: false,
+    };
     if cr == 0.0 {
         return vec![a(0.0, FL, Prof::Flat(R))];
     }
-    vec![a(0.0, cr, Prof::Bull { flat: R - cr, cr }), a(cr, FL, Prof::Flat(R))]
+    vec![
+        a(0.0, cr, Prof::Bull { flat: R - cr, cr }),
+        a(cr, FL, Prof::Flat(R)),
+    ]
 }
 
 /// The stack's radius at `w`: none under the tip, the top's over the top
@@ -27,7 +36,11 @@ fn rho_of(stack: &[Atom], w: f64) -> f64 {
     }
     let top = stack.iter().map(|t| t.z1).fold(0.0, f64::max);
     let w = w.min(top);
-    stack.iter().filter(|t| t.z0 <= w && w <= t.z1).map(|t| t.rho(w)).fold(f64::NEG_INFINITY, f64::max)
+    stack
+        .iter()
+        .filter(|t| t.z0 <= w && w <= t.z1)
+        .map(|t| t.rho(w))
+        .fold(f64::NEG_INFINITY, f64::max)
 }
 
 /// The definition: the largest radius at height `z` whose ball of radius
@@ -47,15 +60,23 @@ fn the_core_is_the_stack_eroded_by_a_ball() {
     for cr in [0.0, 0.5, 1.0, 3.0] {
         let stack = bull(cr);
         for a in [0.005, 0.05, 0.3, 0.5, 0.999, 1.0, 1.7] {
-            let Some(core) = eroded(&stack, a) else { panic!("cr {cr} a {a}: a flat or bull stack erodes") };
+            let Some(core) = eroded(&stack, a) else {
+                panic!("cr {cr} a {a}: a flat or bull stack erodes")
+            };
             // Under `a` the ball leaves the tip: no core.
-            assert!(core.iter().all(|t| t.z0 >= a - 1e-12), "cr {cr} a {a}: {core:?}");
+            assert!(
+                core.iter().all(|t| t.z0 >= a - 1e-12),
+                "cr {cr} a {a}: {core:?}"
+            );
             for k in 0..=400 {
                 let z = a + (FL - a) * k as f64 / 400.0;
                 let want = brute(&stack, a, z);
                 let got = rho_of(&core, z);
                 // The brute minimum samples h: it reads at most a hair over.
-                assert!((got - want).abs() <= 2e-4 * a.max(0.05), "cr {cr} a {a} z {z}: core {got}, ball {want}");
+                assert!(
+                    (got - want).abs() <= 2e-4 * a.max(0.05),
+                    "cr {cr} a {a} z {z}: core {got}, ball {want}"
+                );
             }
         }
     }
@@ -65,13 +86,24 @@ fn the_core_is_the_stack_eroded_by_a_ball() {
 fn a_flute_that_ends_at_the_top_of_its_corner_is_eroded_exactly() {
     // `top == cr`: one Bull atom, its top the vertical flank's start.
     for cr in [0.5, 1.0, 3.0] {
-        let stack = vec![Atom { z0: 0.0, z1: cr, prof: Prof::Bull { flat: R - cr, cr }, cap: false, seat: false }];
+        let stack = vec![Atom {
+            z0: 0.0,
+            z1: cr,
+            prof: Prof::Bull { flat: R - cr, cr },
+            cap: false,
+            seat: false,
+        }];
         for a in [0.005, 0.2, 0.49] {
-            let Some(core) = eroded(&stack, a) else { panic!("cr {cr} a {a}: a whole corner erodes") };
+            let Some(core) = eroded(&stack, a) else {
+                panic!("cr {cr} a {a}: a whole corner erodes")
+            };
             for k in 0..=200 {
                 let z = a + (cr - a) * k as f64 / 200.0;
                 let (got, want) = (rho_of(&core, z), brute(&stack, a, z));
-                assert!((got - want).abs() <= 2e-4 * a.max(0.05), "cr {cr} a {a} z {z}: core {got}, ball {want}");
+                assert!(
+                    (got - want).abs() <= 2e-4 * a.max(0.05),
+                    "cr {cr} a {a} z {z}: core {got}, ball {want}"
+                );
             }
         }
     }
@@ -83,23 +115,51 @@ fn the_core_is_never_wider_than_the_radial_reading_allows() {
     // a facet clear of the old radial reading is clear of the core too.
     let stack = bull(1.0);
     for a in [0.005, 0.3, 1.2] {
-        let Some(core) = eroded(&stack, a) else { panic!("erodes") };
+        let Some(core) = eroded(&stack, a) else {
+            panic!("erodes")
+        };
         for k in 0..=300 {
             let z = a + (FL - a) * k as f64 / 300.0;
-            assert!(rho_of(&core, z) <= rho_of(&stack, z) - a + 1e-12, "a {a} z {z}");
+            assert!(
+                rho_of(&core, z) <= rho_of(&stack, z) - a + 1e-12,
+                "a {a} z {z}"
+            );
         }
     }
 }
 
 #[test]
 fn a_stack_the_law_does_not_erode_keeps_the_radial_reading() {
-    let at = |z0, z1, prof, seat| Atom { z0, z1, prof, cap: false, seat };
-    let pilot = vec![at(0.0, 2.0, Prof::Flat(1.0), false), at(2.0, FL, Prof::Flat(R), true)];
-    let cone = vec![at(0.0, 2.0, Prof::Cone { k: 1.5, r: R }, false), at(2.0, FL, Prof::Flat(R), false)];
-    let shank = vec![at(0.0, FL, Prof::Flat(R), false), at(FL, FL + 10.0, Prof::Flat(2.0), false)];
+    let at = |z0, z1, prof, seat| Atom {
+        z0,
+        z1,
+        prof,
+        cap: false,
+        seat,
+    };
+    let pilot = vec![
+        at(0.0, 2.0, Prof::Flat(1.0), false),
+        at(2.0, FL, Prof::Flat(R), true),
+    ];
+    let cone = vec![
+        at(0.0, 2.0, Prof::Cone { k: 1.5, r: R }, false),
+        at(2.0, FL, Prof::Flat(R), false),
+    ];
+    let shank = vec![
+        at(0.0, FL, Prof::Flat(R), false),
+        at(FL, FL + 10.0, Prof::Flat(2.0), false),
+    ];
     // #8190 review: a flute that ends inside its corner (a round insert,
     // corner 6 on flute 5) ends on a sharp rim; no core for it.
-    let short = vec![at(0.0, 5.0, Prof::Bull { flat: 10.0, cr: 6.0 }, false)];
+    let short = vec![at(
+        0.0,
+        5.0,
+        Prof::Bull {
+            flat: 10.0,
+            cr: 6.0,
+        },
+        false,
+    )];
     let stub = vec![at(0.0, 1.0, Prof::Bull { flat: 1.0, cr: 5.0 }, false)];
     for s in [&pilot, &cone, &shank, &short, &stub] {
         assert!(eroded(s, 0.01).is_none(), "{s:?}");
@@ -118,10 +178,22 @@ fn solid_box(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
             if i & 4 == 0 { lo[2] } else { hi[2] },
         )
     };
-    let quads = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+    let quads = [
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+    ];
     quads
         .iter()
-        .flat_map(|q| [Triangle::new(p(q[0]), p(q[1]), p(q[2])), Triangle::new(p(q[0]), p(q[2]), p(q[3]))])
+        .flat_map(|q| {
+            [
+                Triangle::new(p(q[0]), p(q[1]), p(q[2])),
+                Triangle::new(p(q[0]), p(q[2]), p(q[3])),
+            ]
+        })
         .collect()
 }
 
@@ -130,15 +202,35 @@ fn a_stack_without_a_core_still_reads_a_leaning_gouge() {
     // A pilot under a counterbore face leans 20 deg about X over a plate
     // 0.2 mm above its lowest rim: no core describes it, and the radial
     // reading it keeps reads the cut.
-    let at = |z0, z1, prof, seat| Atom { z0, z1, prof, cap: false, seat };
-    let pilot = vec![at(0.0, 2.0, Prof::Flat(1.0), false), at(2.0, FL, Prof::Flat(R), true)];
+    let at = |z0, z1, prof, seat| Atom {
+        z0,
+        z1,
+        prof,
+        cap: false,
+        seat,
+    };
+    let pilot = vec![
+        at(0.0, 2.0, Prof::Flat(1.0), false),
+        at(2.0, FL, Prof::Flat(R), true),
+    ];
     let t = 20f64.to_radians();
     let axis = Some([0.0, t.sin(), t.cos()]);
     // The pilot's rim dips 1.0 sin 20 under the tip.
     let top = -(t.sin()) + 0.2;
     let facets = solid_box([-30.0, -30.0, -10.0], [30.0, 30.0, top]);
-    let Some(mut model) = SolidIndex::build(&facets) else { panic!("index") };
-    let m = Move::new(MoveKind::Feed, Point3::new(-2.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), Some(1000.0));
+    let Some(mut model) = SolidIndex::build(&facets) else {
+        panic!("index")
+    };
+    let m = Move::new(
+        MoveKind::Feed,
+        Point3::new(-2.0, 0.0, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+        Some(1000.0),
+    );
     let got = super::super::posed_gouge::leaning_hits(&mut model, &m, axis, axis, &pilot, 0.05);
-    assert_eq!(got, Ok(true), "the leaning pilot cuts the plate 0.2 mm deep");
+    assert_eq!(
+        got,
+        Ok(true),
+        "the leaning pilot cuts the plate 0.2 mm deep"
+    );
 }

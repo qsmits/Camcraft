@@ -84,7 +84,11 @@ pub struct TrochoidalPlan {
 /// spiral, not here.
 fn cap_of(rc: &TrochoidalRecipe<'_>) -> Result<f64, Refusal> {
     let cap = rc.cap.unwrap_or(CAP_DIAMETERS * 2.0 * rc.tool.radius());
-    let helix = rc.entry.material().helix_radius().unwrap_or(0.5 * rc.tool.radius());
+    let helix = rc
+        .entry
+        .material()
+        .helix_radius()
+        .unwrap_or(0.5 * rc.tool.radius());
     if !cap.is_finite() || cap <= helix || cap + rc.step >= MAX_DIST_COORD {
         return Err(Refusal::new(Stage::Recipe, RECIPE_BAD_CAP).fix("use a cap larger than the helix radius (2.5 x the tool diameter is the default), or type a smaller helix diameter"));
     }
@@ -96,19 +100,32 @@ fn cap_of(rc: &TrochoidalRecipe<'_>) -> Result<f64, Refusal> {
 /// field (1a) with the cap, the opening spiral (2), the helix entry (6), the
 /// distance field (1b) from the first front `cap + step`, the branch order
 /// (4) and the hairpin strokes (3h).
-pub fn trochoidal_recipe(rc: &TrochoidalRecipe<'_>) -> Result<Verdict<TrochoidalPlan>, RecipeRefusal> {
+pub fn trochoidal_recipe(
+    rc: &TrochoidalRecipe<'_>,
+) -> Result<Verdict<TrochoidalPlan>, RecipeRefusal> {
     if rc.engine != PlannerEngine::New {
-        return Err(Refusal::new(Stage::Recipe, RECIPE_PLANNER_OLD).fix("set CAMCRAFT_PLANNER=new to run the kernel recipe").into());
+        return Err(Refusal::new(Stage::Recipe, RECIPE_PLANNER_OLD)
+            .fix("set CAMCRAFT_PLANNER=new to run the kernel recipe")
+            .into());
     }
     if rc.step > 2.0 * rc.tool.radius() {
-        return Err(Refusal::new(Stage::Recipe, STEP_ABOVE_DIAMETER).fix("use a stepover of the tool diameter or less").into());
+        return Err(Refusal::new(Stage::Recipe, STEP_ABOVE_DIAMETER)
+            .fix("use a stepover of the tool diameter or less")
+            .into());
     }
     let cap = cap_of(rc)?;
     let spiral_in = SpiralInput::new(rc.step, rc.start, rc.tol)?;
     let field_in = FieldInput::new(Some(cap), rc.corner_round, OPENING_RAYS, rc.step, rc.tol)?;
     let dist_in = DistInput::new(rc.step, cap + rc.step, rc.tol)?;
     let hairpin_in = HairpinInput::new(rc.step, rc.tol)?;
-    let clearing = region(rc.selection, MaterialSide::Inside, rc.bounds, rc.plane, rc.tool, rc.leave)?;
+    let clearing = region(
+        rc.selection,
+        MaterialSide::Inside,
+        rc.bounds,
+        rc.plane,
+        rc.tool,
+        rc.leave,
+    )?;
     let s = seed(&clearing, rc.entry)?;
     let mut c = Carry::default();
     let field = c.take(Stage::Boundary, boundary_field(&clearing, &s, &field_in)?)?;
@@ -120,13 +137,28 @@ pub fn trochoidal_recipe(rc: &TrochoidalRecipe<'_>) -> Result<Verdict<Trochoidal
         Err(e) => return Err(e.into()),
     };
     let opening = c.take(Stage::Guide, guided)?;
-    let entry = c.take(Stage::Entry, rc.entry_stage.entry(&first_cut(&opening)?, &clearing, &Region::empty(), rc.entry)?)?;
+    let entry = c.take(
+        Stage::Entry,
+        rc.entry_stage
+            .entry(&first_cut(&opening)?, &clearing, &Region::empty(), rc.entry)?,
+    )?;
     centred(&entry, s.at())?;
     let distance = c.take(Stage::Distance, distance_field(&clearing, &s, &dist_in)?)?;
     let order = c.take(Stage::Order, branch_order(&distance)?)?;
-    let strokes = c.take(Stage::Hairpin, hairpin(&clearing, &distance, &order, &hairpin_in)?)?;
+    let strokes = c.take(
+        Stage::Hairpin,
+        hairpin(&clearing, &distance, &order, &hairpin_in)?,
+    )?;
     c.note(Note::new(Stage::Recipe, NOT_PLANNED)?);
-    c.close(TrochoidalPlan { seed: s, field, opening, entry, distance, order, strokes })
+    c.close(TrochoidalPlan {
+        seed: s,
+        field,
+        opening,
+        entry,
+        distance,
+        order,
+        strokes,
+    })
 }
 
 /// What the plan does not hold (`docs/decisions/4895-b5-trochoidal-recipe.md`).

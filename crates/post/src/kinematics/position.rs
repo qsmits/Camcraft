@@ -50,7 +50,11 @@ pub fn head_tip_offset(chain: &RotaryChain, phi: [f64; 2], tool_length: f64) -> 
         return [0.0; 3];
     }
     let s = chain.spindle_axis;
-    let mut x = [-tool_length * s[0], -tool_length * s[1], -tool_length * s[2]];
+    let mut x = [
+        -tool_length * s[0],
+        -tool_length * s[1],
+        -tool_length * s[2],
+    ];
     for &i in heads.iter().rev() {
         let r = &chain.rotaries[i];
         x = turn_about(r.axis, r.point, phi[i], x);
@@ -60,14 +64,30 @@ pub fn head_tip_offset(chain: &RotaryChain, phi: [f64; 2], tool_length: f64) -> 
 
 /// Machine X/Y/Z (minus the work datum) that put the tool tip on part point `tip`.
 #[must_use]
-pub fn machine_xyz(chain: &RotaryChain, phi: [f64; 2], tip: [f64; 3], tool_length: f64) -> [f64; 3] {
+pub fn machine_xyz(
+    chain: &RotaryChain,
+    phi: [f64; 2],
+    tip: [f64; 3],
+    tool_length: f64,
+) -> [f64; 3] {
     let p = table_point(chain, phi, tip);
-    sub(sub(p, head_tip_offset(chain, phi, tool_length)), chain.work_datum)
+    sub(
+        sub(p, head_tip_offset(chain, phi, tool_length)),
+        chain.work_datum,
+    )
 }
 
 /// The part-frame tool tip for machine X/Y/Z (minus the work datum) and rotations `phi`.
 #[must_use]
-pub fn tip_from_xyz(chain: &RotaryChain, phi: [f64; 2], xyz: [f64; 3], tool_length: f64) -> [f64; 3] {
-    let p = add(add(xyz, chain.work_datum), head_tip_offset(chain, phi, tool_length));
+pub fn tip_from_xyz(
+    chain: &RotaryChain,
+    phi: [f64; 2],
+    xyz: [f64; 3],
+    tool_length: f64,
+) -> [f64; 3] {
+    let p = add(
+        add(xyz, chain.work_datum),
+        head_tip_offset(chain, phi, tool_length),
+    );
     part_point(chain, phi, p)
 }

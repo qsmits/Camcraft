@@ -22,7 +22,7 @@ mod status_word;
 
 use camcraft_app::mcp::Server;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn tmp_dir(tag: &str) -> PathBuf {
@@ -37,7 +37,14 @@ fn tmp_dir(tag: &str) -> PathBuf {
 /// (-40,25), extruded y -30..30 - a 25 mm riser over x -40..10 and a
 /// step at z 15 over x 10..40. ASCII STL, wound outward.
 fn write_l_block(path: &Path) {
-    let prof = [(-40.0, 0.0), (40.0, 0.0), (40.0, 15.0), (10.0, 15.0), (10.0, 25.0), (-40.0, 25.0)];
+    let prof = [
+        (-40.0, 0.0),
+        (40.0, 0.0),
+        (40.0, 15.0),
+        (10.0, 15.0),
+        (10.0, 25.0),
+        (-40.0, 25.0),
+    ];
     let at = |i: usize, y: f64| -> [f64; 3] { [prof[i].0, y, prof[i].1] };
     let (yf, yb) = (-30.0, 30.0);
     let mut tris: Vec<[[f64; 3]; 3]> = Vec::new();
@@ -71,7 +78,11 @@ fn call(server: &mut Server, id: &mut i64, name: &str, args: Value) -> (bool, Va
     let reply = server.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
     let is_err = result["isError"] == json!(true);
-    let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+    let body = if is_err {
+        result["content"][0]["text"].clone()
+    } else {
+        result["structuredContent"].clone()
+    };
     (is_err, body)
 }
 
@@ -92,9 +103,24 @@ fn contour_job(tag: &str) -> Value {
     let init = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize",
         "params": { "protocolVersion": "2025-06-18" } });
     let _ = s.handle(&init);
-    ok(&mut s, &mut id, "import_model", json!({ "path": stl.display().to_string(), "name": "StepBlock" }));
-    ok(&mut s, &mut id, "set_stock", json!({ "box": { "dx": 90.0, "dy": 70.0, "dz": 28.0 } }));
-    ok(&mut s, &mut id, "add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    ok(
+        &mut s,
+        &mut id,
+        "import_model",
+        json!({ "path": stl.display().to_string(), "name": "StepBlock" }),
+    );
+    ok(
+        &mut s,
+        &mut id,
+        "set_stock",
+        json!({ "box": { "dx": 90.0, "dy": 70.0, "dz": 28.0 } }),
+    );
+    ok(
+        &mut s,
+        &mut id,
+        "add_tool",
+        json!({ "catalog": "EM-0600-4FL" }),
+    );
     let add = json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "Contour1", "source": "StepBlock" });
     ok(&mut s, &mut id, "add_operation", add);
     let generated = ok(&mut s, &mut id, "generate", json!({}));

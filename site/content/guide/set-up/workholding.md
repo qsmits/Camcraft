@@ -202,7 +202,14 @@ change the size or the place of the stock later. If a vise, parallels, a plate, 
 block or a chuck then stands off the stock or in it, the Issues card says which
 one and by how much, and the post is held. Press **Put the part in the vise**
 (for other fixtures **Seat on the stock**), or **Part hangs here** if nothing
-carries the part and the jaws hold it. When the stock moved right out of the only vise or off the only block, the row gives the
+carries the part and the jaws hold it. The plate or the riser that a vise stands
+on goes up or down with the vise, and a vise that is bolted to a plate keeps its
+hole when it changes its height. The status line names each fixture that moved.
+The plate stays when a fixture on it is at the stock too, when it would come into
+another fixture, when it would go up by more than was cut off under the part
+(10 mm or less is always permitted), or when it must go down and the machine
+states no table. The status line then says why, and which gap is left: correct
+the heights before you post. When the stock moved right out of the only vise or off the only block, the row gives the
 distance: fit the fixture to the stock again, or move it there. A chuck that
 cannot close on the new stock, as on a rectangular block, holds the post too:
 use a chuck or a stock that fits, or show the real jaws with an imported fixture. The seat

@@ -42,16 +42,31 @@ pub struct SmoothingBlock {
 ///
 /// The block must hold the smoothing words only: `P`, `Q` and `R` have other meanings beside a
 /// motion or a cycle code, and the reader does not guess which code owns them.
-pub fn smoothing_block(parsed: &ParsedLine, control: SmoothingWord) -> Result<Option<SmoothingBlock>, GcodeError> {
+pub fn smoothing_block(
+    parsed: &ParsedLine,
+    control: SmoothingWord,
+) -> Result<Option<SmoothingBlock>, GcodeError> {
     let code = match control {
         SmoothingWord::None => return Ok(None),
         SmoothingWord::G187 => (187, None),
         SmoothingWord::G5p1 => (5, Some(1)),
     };
-    let is_code = |w: &Word| w.letter == 'G' && w.code.as_ref().is_some_and(|c| (c.major, c.minor) == code);
-    let Some(at) = parsed.words.iter().position(is_code) else { return Ok(None) };
-    let text = parsed.words.iter().map(|w| w.raw.as_str()).collect::<Vec<_>>().join(" ");
-    let refuse = |reason: String| GcodeError::UnsupportedCode { line: parsed.line, code: text.clone(), reason };
+    let is_code =
+        |w: &Word| w.letter == 'G' && w.code.as_ref().is_some_and(|c| (c.major, c.minor) == code);
+    let Some(at) = parsed.words.iter().position(is_code) else {
+        return Ok(None);
+    };
+    let text = parsed
+        .words
+        .iter()
+        .map(|w| w.raw.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let refuse = |reason: String| GcodeError::UnsupportedCode {
+        line: parsed.line,
+        code: text.clone(),
+        reason,
+    };
 
     let (mut p, mut q, mut r, mut e) = (None, None, None, None);
     for (i, w) in parsed.words.iter().enumerate() {
@@ -63,7 +78,12 @@ pub fn smoothing_block(parsed: &ParsedLine, control: SmoothingWord) -> Result<Op
             (SmoothingWord::G187, 'E') => &mut e,
             (SmoothingWord::G5p1, 'Q') => &mut q,
             (SmoothingWord::G5p1, 'R') => &mut r,
-            _ => return Err(refuse(format!("{} is not read beside a corner smoothing code; write the smoothing on its own block", w.raw))),
+            _ => {
+                return Err(refuse(format!(
+                    "{} is not read beside a corner smoothing code; write the smoothing on its own block",
+                    w.raw
+                )));
+            }
         };
         if slot.replace(w.value).is_some() {
             return Err(refuse(format!("duplicate '{}' word on block", w.letter)));
@@ -91,7 +111,12 @@ fn check_g5p1(q: Option<f64>, r: Option<f64>) -> Result<(), String> {
     let on = match q {
         Some(1.0) => true,
         Some(0.0) => false,
-        Some(_) => return Err("only G5.1 Q1 and G5.1 Q0 are read; another Q can change the path itself".to_owned()),
+        Some(_) => {
+            return Err(
+                "only G5.1 Q1 and G5.1 Q0 are read; another Q can change the path itself"
+                    .to_owned(),
+            );
+        }
         None => return Err("G5.1 needs a Q word (Q1 on, Q0 off)".to_owned()),
     };
     match r {
@@ -107,16 +132,31 @@ impl Interpreter<'_> {
     ///
     /// Exact stop (`G61`) stays in force until the program ends it: a smoothing word does not
     /// cancel it. A `G64` after the smoothing word states its own tolerance or none.
-    pub(crate) fn apply_smoothing(&mut self, line: usize, s: &SmoothingBlock) -> Result<(), GcodeError> {
+    pub(crate) fn apply_smoothing(
+        &mut self,
+        line: usize,
+        s: &SmoothingBlock,
+    ) -> Result<(), GcodeError> {
         let tolerance_mm = match s.tolerance {
             // Adding zero makes `E-0` a plain zero.
-            Some(e) => Some(check_len(line, "G187 E corner rounding", from_display(e, self.require_unit(line)?) + 0.0)?),
+            Some(e) => Some(check_len(
+                line,
+                "G187 E corner rounding",
+                from_display(e, self.require_unit(line)?) + 0.0,
+            )?),
             None => None,
         };
-        self.smoothing.push(SmoothingEvent { line, block: s.text.clone(), tolerance_mm });
+        self.smoothing.push(SmoothingEvent {
+            line,
+            block: s.text.clone(),
+            tolerance_mm,
+        });
         if self.modal.path_control != PathControlMode::ExactStop {
             self.modal.path_control = PathControlMode::Continuous { tolerance_mm };
-            self.path_tolerances.push(PathToleranceEvent { line, mode: self.modal.path_control });
+            self.path_tolerances.push(PathToleranceEvent {
+                line,
+                mode: self.modal.path_control,
+            });
         }
         Ok(())
     }

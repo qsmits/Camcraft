@@ -35,15 +35,27 @@ pub(super) fn insert(params: &OpParams, tool: &Tool, records: &mut Vec<Record>) 
     let mut add = Vec::new();
     let id = sb.condition.trim();
     if !id.is_empty() {
-        add.push(Record::Param { name: "SinkerCondition".into(), value: json!(id) });
+        add.push(Record::Param {
+            name: "SinkerCondition".into(),
+            value: json!(id),
+        });
     }
     if tool.shank_len.is_finite() && tool.shank_len >= 0.0 {
-        add.push(Record::Param { name: "ElectrodePickup".into(), value: json!(tool.shank_len) });
+        add.push(Record::Param {
+            name: "ElectrodePickup".into(),
+            value: json!(tool.shank_len),
+        });
     }
     if let Some(o) = &sb.orbit {
-        add.push(Record::Param { name: "EdmOrbit".into(), value: json!(o.kind.word()) });
+        add.push(Record::Param {
+            name: "EdmOrbit".into(),
+            value: json!(o.kind.word()),
+        });
         if o.radius.is_finite() {
-            add.push(Record::Param { name: "EdmOrbitRadius".into(), value: json!(o.radius) });
+            add.push(Record::Param {
+                name: "EdmOrbitRadius".into(),
+                value: json!(o.radius),
+            });
         }
     }
     let at = records

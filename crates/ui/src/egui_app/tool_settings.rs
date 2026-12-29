@@ -6,8 +6,8 @@
 //! Provenance: our own tool editor extracted from pages.rs, retaining its
 //! commands. No vendor material involved.
 
-use crate::egui_app::layout::button;
 use crate::actions;
+use crate::egui_app::layout::button;
 use crate::state::{CommandKind, State};
 use camcraft_app::model;
 use egui::Ui;
@@ -73,7 +73,14 @@ fn preview(ui: &mut Ui, state: &mut State) {
     // through `preview_inputs`. #2397: the Body / Profile tabs and the
     // shape editor live in their own window ("Edit tool shape").
     let (body, steel) = super::tool_preview_inputs::preview_inputs(state, exists);
-    super::tool_preview::draw(ui, &preview_tool, u, body.as_deref(), steel.as_deref(), false);
+    super::tool_preview::draw(
+        ui,
+        &preview_tool,
+        u,
+        body.as_deref(),
+        steel.as_deref(),
+        false,
+    );
 }
 
 /// The fixed bottom row (#2007): a refusal's word (#6300: the reason is a row
@@ -108,9 +115,7 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
     {
         state.tool_ui.tip_angle = 118.0;
     }
-    if state.tool_ui.kind == 4
-        && (state.tool_ui.pitch.is_nan() || state.tool_ui.pitch <= 0.0)
-    {
+    if state.tool_ui.kind == 4 && (state.tool_ui.pitch.is_nan() || state.tool_ui.pitch <= 0.0) {
         state.tool_ui.pitch = 1.0;
     }
     if state.tool_ui.kind == 6
@@ -152,8 +157,7 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
     // The chamfer mill (M2.4 B): the shop's 90 - the supplement of the
     // 45-degree face the catalog's chamfer seed stands at.
     if state.tool_ui.kind == 10
-        && (state.tool_ui.tip_angle.is_nan()
-            || !(0.0..180.0).contains(&state.tool_ui.tip_angle))
+        && (state.tool_ui.tip_angle.is_nan() || !(0.0..180.0).contains(&state.tool_ui.tip_angle))
     {
         state.tool_ui.tip_angle = 90.0;
     }
@@ -190,7 +194,9 @@ pub(super) fn seed_kind(state: &mut State, before: usize) {
         {
             state.tool_ui.diameter = 0.25;
         }
-        if state.tool_ui.shank_d.is_nan() || state.tool_ui.shank_d > camcraft_app::wire_tools::MAX_WIRE_MM {
+        if state.tool_ui.shank_d.is_nan()
+            || state.tool_ui.shank_d > camcraft_app::wire_tools::MAX_WIRE_MM
+        {
             state.tool_ui.shank_d = state.tool_ui.diameter;
         }
         if !exists
@@ -218,7 +224,16 @@ pub(super) fn number_if_changed(state: &State, name: &str) -> Option<CommandKind
     let changed = if have.is_some() {
         want != have
     } else {
-        want.is_some() && want != camcraft_app::tool_numbers::next_free_for(&state.world, name, state.tool_ui.tool_kind())
+        want.is_some()
+            && want
+                != camcraft_app::tool_numbers::next_free_for(
+                    &state.world,
+                    name,
+                    state.tool_ui.tool_kind(),
+                )
     };
-    changed.then(|| CommandKind::SetToolNumber { name: name.to_owned(), number: want })
+    changed.then(|| CommandKind::SetToolNumber {
+        name: name.to_owned(),
+        number: want,
+    })
 }

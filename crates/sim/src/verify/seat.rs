@@ -56,8 +56,16 @@ pub fn undersides(facets: &[Triangle]) -> Option<Vec<Triangle>> {
         let mut under_at = |w: [f64; 3]| {
             [
                 w,
-                [w[0] * 0.999 + 0.0007, w[1] * 0.999 + 0.0002, w[2] * 0.999 + 0.0001],
-                [w[0] * 0.999 + 0.0002, w[1] * 0.999 + 0.0007, w[2] * 0.999 + 0.0001],
+                [
+                    w[0] * 0.999 + 0.0007,
+                    w[1] * 0.999 + 0.0002,
+                    w[2] * 0.999 + 0.0001,
+                ],
+                [
+                    w[0] * 0.999 + 0.0002,
+                    w[1] * 0.999 + 0.0007,
+                    w[2] * 0.999 + 0.0001,
+                ],
             ]
             .into_iter()
             .find_map(|[w0, w1, w2]| {
@@ -65,7 +73,8 @@ pub fn undersides(facets: &[Triangle]) -> Option<Vec<Triangle>> {
                 let col = index.column(s.x, s.y)?;
                 // Parity of the crossings above a height: odd is inside.
                 let inside = |h: f64| col.iter().filter(|(cz, _)| *cz > h).count() % 2 == 1;
-                s.z.is_finite().then(|| inside(s.z + PROBE) && !inside(s.z - PROBE))
+                s.z.is_finite()
+                    .then(|| inside(s.z + PROBE) && !inside(s.z - PROBE))
             })
             .unwrap_or(true)
         };
@@ -140,7 +149,12 @@ mod tests {
         // A boss standing on a block: its bottom face lies on the
         // block's top, material on both sides.
         let mut part = cube(p(0.0, 0.0, 0.0), p(40.0, 40.0, 10.0)).facets.to_vec();
-        part.extend(cube(p(30.0, 0.0, 10.0), p(40.0, 40.0, 15.0)).facets.iter().copied());
+        part.extend(
+            cube(p(30.0, 0.0, 10.0), p(40.0, 40.0, 15.0))
+                .facets
+                .iter()
+                .copied(),
+        );
         assert_eq!(zs(&undersides(&part).expect("read")), vec![0.0, 0.0]);
     }
 
@@ -148,10 +162,25 @@ mod tests {
     fn the_roof_of_a_void_is_an_underside() {
         // A bridge: two feet and a deck over a tunnel along Y.
         let mut part = cube(p(0.0, 0.0, 0.0), p(10.0, 20.0, 6.0)).facets.to_vec();
-        part.extend(cube(p(30.0, 0.0, 0.0), p(40.0, 20.0, 6.0)).facets.iter().copied());
-        part.extend(cube(p(0.0, 0.0, 6.0), p(40.0, 20.0, 8.0)).facets.iter().copied());
+        part.extend(
+            cube(p(30.0, 0.0, 0.0), p(40.0, 20.0, 6.0))
+                .facets
+                .iter()
+                .copied(),
+        );
+        part.extend(
+            cube(p(0.0, 0.0, 6.0), p(40.0, 20.0, 8.0))
+                .facets
+                .iter()
+                .copied(),
+        );
         let u = undersides(&part).expect("read");
-        assert!(u.iter().any(|t| t.a.z == 6.0 && t.b.z == 6.0 && t.c.z == 6.0), "the deck's underside over the tunnel: {:?}", zs(&u));
+        assert!(
+            u.iter()
+                .any(|t| t.a.z == 6.0 && t.b.z == 6.0 && t.c.z == 6.0),
+            "the deck's underside over the tunnel: {:?}",
+            zs(&u)
+        );
         assert!(u.iter().all(|t| t.a.z <= 6.0), "no top face: {:?}", zs(&u));
     }
 
@@ -160,7 +189,10 @@ mod tests {
         let block = cube(p(0.0, 0.0, 0.0), p(20.0, 20.0, 10.0)).facets.to_vec();
         let skin = seat_skin(&block, 0.2).expect("read");
         assert_eq!(skin.len(), 16);
-        let top = skin.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
+        let top = skin
+            .iter()
+            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+            .fold(f64::NEG_INFINITY, f64::max);
         assert_eq!(top, 0.2);
         for none in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             assert!(seat_skin(&block, none).expect("read").is_empty(), "{none}");
@@ -174,7 +206,13 @@ mod tests {
         assert!(undersides(&block).is_none() && seat_skin(&block, 0.2).is_none());
     }
 
-    fn closed_staggered_cyl(r: f64, h: f64, tilt_deg: f64, rings: usize, segs: usize) -> Vec<Triangle> {
+    fn closed_staggered_cyl(
+        r: f64,
+        h: f64,
+        tilt_deg: f64,
+        rings: usize,
+        segs: usize,
+    ) -> Vec<Triangle> {
         let slope = tilt_deg.to_radians().tan();
         let pt = |idx: f64, z: f64| {
             let th = std::f64::consts::TAU * idx.rem_euclid(segs as f64) / segs as f64;
@@ -182,20 +220,36 @@ mod tests {
         };
         let mut tris = Vec::new();
         for ring in 0..rings {
-            let (z0, z1) = (h * ring as f64 / rings as f64, h * (ring + 1) as f64 / rings as f64);
+            let (z0, z1) = (
+                h * ring as f64 / rings as f64,
+                h * (ring + 1) as f64 / rings as f64,
+            );
             let off = if ring % 2 == 0 { 0.0 } else { 0.5 };
             for s in 0..segs {
                 let i0 = s as f64 + off;
-                let (b0, b1, t0, t1) = (pt(i0, z0), pt(i0 + 1.0, z0), pt(i0 + 0.5, z1), pt(i0 + 1.5, z1));
+                let (b0, b1, t0, t1) = (
+                    pt(i0, z0),
+                    pt(i0 + 1.0, z0),
+                    pt(i0 + 0.5, z1),
+                    pt(i0 + 1.5, z1),
+                );
                 tris.push(Triangle::new(b0, b1, t0));
                 tris.push(Triangle::new(b1, t1, t0));
             }
         }
         let top_off = if rings.is_multiple_of(2) { 0.0 } else { 0.5 };
         for s in 0..segs {
-            tris.push(Triangle::new(p(0.0, 0.0, 0.0), pt((s + 1) as f64, 0.0), pt(s as f64, 0.0)));
+            tris.push(Triangle::new(
+                p(0.0, 0.0, 0.0),
+                pt((s + 1) as f64, 0.0),
+                pt(s as f64, 0.0),
+            ));
             let i0 = s as f64 + top_off;
-            tris.push(Triangle::new(p(0.0, h * slope, h), pt(i0, h), pt(i0 + 1.0, h)));
+            tris.push(Triangle::new(
+                p(0.0, h * slope, h),
+                pt(i0, h),
+                pt(i0 + 1.0, h),
+            ));
         }
         tris
     }
@@ -207,14 +261,26 @@ mod tests {
         // facets at Z = 0 may be undersides; all wall chord slivers must be skipped.
         let cyl = closed_staggered_cyl(10.0, 10.0, 0.0, 20, 72);
         let u = undersides(&cyl).expect("read");
-        assert_eq!(u.len(), 72, "only the 72 bottom-cap facets are undersides, got {}", u.len());
+        assert_eq!(
+            u.len(),
+            72,
+            "only the 72 bottom-cap facets are undersides, got {}",
+            u.len()
+        );
         assert!(u.iter().all(|t| (t.a.z + t.b.z + t.c.z) / 3.0 == 0.0));
 
         // Counter-test: a real steep overhang (~85 deg, 0.5 mm run >= 0.02 mm) stays an underside.
         let mut with_real = cube(p(0.0, 0.0, 0.0), p(20.0, 20.0, 10.0)).facets.to_vec();
-        with_real.push(Triangle::new(p(5.0, 19.5, 9.0), p(15.0, 19.5, 9.0), p(10.0, 20.0, 3.0)));
+        with_real.push(Triangle::new(
+            p(5.0, 19.5, 9.0),
+            p(15.0, 19.5, 9.0),
+            p(10.0, 20.0, 3.0),
+        ));
         let u2 = undersides(&with_real).expect("read");
-        assert!(u2.iter().any(|t| ((t.a.z + t.b.z + t.c.z) / 3.0 - 7.0).abs() < 1e-6));
+        assert!(
+            u2.iter()
+                .any(|t| ((t.a.z + t.b.z + t.c.z) / 3.0 - 7.0).abs() < 1e-6)
+        );
     }
 
     #[test]
@@ -224,7 +290,10 @@ mod tests {
         };
         let leaning_area = |facets: &[Triangle]| -> (usize, f64) {
             let u = undersides(facets).expect("read");
-            let l: Vec<&Triangle> = u.iter().filter(|t| (t.a.z + t.b.z + t.c.z) / 3.0 > 1e-9).collect();
+            let l: Vec<&Triangle> = u
+                .iter()
+                .filter(|t| (t.a.z + t.b.z + t.c.z) / 3.0 > 1e-9)
+                .collect();
             (l.len(), l.iter().map(|t| xy_area(t)).sum())
         };
         let build_block = |n: usize, t_junc: bool, z_gap: f64| -> Vec<Triangle> {
@@ -234,14 +303,36 @@ mod tests {
                 t.push(Triangle::new(a, b, c));
                 t.push(Triangle::new(a, c, d));
             };
-            quad(p(0.0, 0.0, 0.0), p(0.0, 10.0, 0.0), p(w, 10.0, 0.0), p(w, 0.0, 0.0));
-            quad(p(0.0, 0.0, h), p(w, 0.0, h), p(w, 10.0 + run, h), p(0.0, 10.0 + run, h));
-            quad(p(0.0, 0.0, 0.0), p(w, 0.0, 0.0), p(w, 0.0, h), p(0.0, 0.0, h));
+            quad(
+                p(0.0, 0.0, 0.0),
+                p(0.0, 10.0, 0.0),
+                p(w, 10.0, 0.0),
+                p(w, 0.0, 0.0),
+            );
+            quad(
+                p(0.0, 0.0, h),
+                p(w, 0.0, h),
+                p(w, 10.0 + run, h),
+                p(0.0, 10.0 + run, h),
+            );
+            quad(
+                p(0.0, 0.0, 0.0),
+                p(w, 0.0, 0.0),
+                p(w, 0.0, h),
+                p(0.0, 0.0, h),
+            );
             for i in 0..n {
                 let at = |k: usize| (10.0 + run * k as f64 / n as f64, h * k as f64 / n as f64);
                 let ((y0, mut z0), (y1, mut z1)) = (at(i), at(i + 1));
-                if i % 2 == 1 { z0 += z_gap; z1 += z_gap; }
-                let cols = if t_junc { if i % 2 == 0 { 3 } else { 4 } } else { 1 };
+                if i % 2 == 1 {
+                    z0 += z_gap;
+                    z1 += z_gap;
+                }
+                let cols = if t_junc {
+                    if i % 2 == 0 { 3 } else { 4 }
+                } else {
+                    1
+                };
                 for c in 0..cols {
                     let (xa, xb) = (w * c as f64 / cols as f64, w * (c + 1) as f64 / cols as f64);
                     quad(p(xa, y0, z0), p(xa, y1, z1), p(xb, y1, z1), p(xb, y0, z0));
@@ -265,20 +356,44 @@ mod tests {
             iv.push(Triangle::new(a, c, d));
         };
         for i in 0..40 {
-            q(p(0.0, y, z), p(0.0, y + 0.015, z + 0.2), p(20.0, y + 0.015, z + 0.2), p(20.0, y, z));
-            y += 0.015; z += 0.2;
+            q(
+                p(0.0, y, z),
+                p(0.0, y + 0.015, z + 0.2),
+                p(20.0, y + 0.015, z + 0.2),
+                p(20.0, y, z),
+            );
+            y += 0.015;
+            z += 0.2;
             if i + 1 < 40 {
-                q(p(0.0, y, z), p(0.0, y, z + 0.05), p(20.0, y, z + 0.05), p(20.0, y, z));
+                q(
+                    p(0.0, y, z),
+                    p(0.0, y, z + 0.05),
+                    p(20.0, y, z + 0.05),
+                    p(20.0, y, z),
+                );
                 z += 0.05;
             }
         }
-        q(p(0.0, 0.0, 0.0), p(0.0, 10.0, 0.0), p(20.0, 10.0, 0.0), p(20.0, 0.0, 0.0));
+        q(
+            p(0.0, 0.0, 0.0),
+            p(0.0, 10.0, 0.0),
+            p(20.0, 10.0, 0.0),
+            p(20.0, 0.0, 0.0),
+        );
         q(p(0.0, 0.0, z), p(20.0, 0.0, z), p(20.0, y, z), p(0.0, y, z));
-        q(p(0.0, 0.0, 0.0), p(20.0, 0.0, 0.0), p(20.0, 0.0, z), p(0.0, 0.0, z));
+        q(
+            p(0.0, 0.0, 0.0),
+            p(20.0, 0.0, 0.0),
+            p(20.0, 0.0, z),
+            p(0.0, 0.0, z),
+        );
         assert!((leaning_area(&iv).1 - 12.0).abs() < 1e-6);
 
         // Tilted closed cylinder (2 deg, 50 staggered rings, 72 segments): ~0.40 mm overhang.
         let (_, tilt_area) = leaning_area(&closed_staggered_cyl(10.0, 11.43, 2.0, 50, 72));
-        assert!(tilt_area > 7.0, "tilted cylinder leaning underside must be preserved, got {tilt_area}");
+        assert!(
+            tilt_area > 7.0,
+            "tilted cylinder leaning underside must be preserved, got {tilt_area}"
+        );
     }
 }

@@ -1,5 +1,3 @@
-
-
 use super::*;
 
 mod kind_door;
@@ -18,7 +16,9 @@ pub fn stitched_rings(world: &World, items: &[GeoSel]) -> Vec<Option<usize>> {
     // M13.11) owns no ring: every chip reads "stitched nothing", and
     // the refusal itself is the account's to quote.
     let setup = crate::setup::active(world);
-    let Ok((_, consumed)) = stitch_open_runs(world, setup.as_deref(), items, None, &Default::default()) else {
+    let Ok((_, consumed)) =
+        stitch_open_runs(world, setup.as_deref(), items, None, &Default::default())
+    else {
         return vec![None; items.len()];
     };
     let mut out: Vec<Option<usize>> = vec![None; items.len()];
@@ -113,7 +113,9 @@ pub fn selection_refusal(
         return super::area_sketch::account(world, src, params).1;
     }
     let facing_face = matches!(params, OpParams::Face { .. })
-        && items.iter().any(|g| matches!(g.feature, FeatureSel::Face(_)));
+        && items
+            .iter()
+            .any(|g| matches!(g.feature, FeatureSel::Face(_)));
     if !(pocket_family(params) || facing_face) || items.is_empty() {
         return None;
     }
@@ -158,7 +160,8 @@ pub(super) fn door_refusal(params: &OpParams, err: GenError) -> Option<String> {
         _ => return None,
     };
     let door = (pocket_family(params) && msg.contains(LINE_FROM_ABOVE))
-        || (matches!(params, OpParams::Face { .. }) && msg.contains("is not horizontal - a facing pass needs a floor"));
+        || (matches!(params, OpParams::Face { .. })
+            && msg.contains("is not horizontal - a facing pass needs a floor"));
     door.then_some(msg)
 }
 
@@ -194,20 +197,26 @@ pub(super) fn facet_shadow(facets: &[Triangle]) -> Option<Region> {
     let loops: Vec<Loop> = facets
         .iter()
         .filter_map(|t| {
-            let (a, b, c) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
+            let (a, b, c) = (
+                Point2::new(t.a.x, t.a.y),
+                Point2::new(t.b.x, t.b.y),
+                Point2::new(t.c.x, t.c.y),
+            );
             let l = Loop::new(vec![a, b, c]).ok()?;
             if l.area().abs() <= DEGENERATE_AREA {
                 return None;
             }
-            if l.is_ccw() { Some(l) } else { Loop::new(vec![a, c, b]).ok() }
+            if l.is_ccw() {
+                Some(l)
+            } else {
+                Loop::new(vec![a, c, b]).ok()
+            }
         })
         .collect();
     if loops.is_empty() {
         return None;
     }
-    Region::union_all(loops)
-        .ok()
-        .filter(|r| !r.is_empty())
+    Region::union_all(loops).ok().filter(|r| !r.is_empty())
 }
 
 /// The first point and edge index where ray `o + t·d` (t > 0) hits a
@@ -306,7 +315,10 @@ mod tests {
             retract: Height::fixed(5.0),
             tilt: None,
         };
-        let row = KindInfo::ALL.iter().find(|r| r.ty == ty).expect("a catalog row");
+        let row = KindInfo::ALL
+            .iter()
+            .find(|r| r.ty == ty)
+            .expect("a catalog row");
         (row.seed)(&c)
     }
 
@@ -315,21 +327,39 @@ mod tests {
         // #871: the pick reads the door's words; a ghost-carrying refusal
         // with the same words is the same door, its ghost and spot dropped.
         let built = Toolpath {
-            moves: vec![Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(5.0, 0.0, 0.0), Some(500.0))],
+            moves: vec![Move::new(
+                MoveKind::Feed,
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(5.0, 0.0, 0.0),
+                Some(500.0),
+            )],
             ..Toolpath::default()
         };
         let msg = format!("the pick {LINE_FROM_ABOVE}");
         let pocket = seeded(OpType::Pocket);
         let plain = door_refusal(&pocket, GenError::Invalid(msg.clone()));
         assert_eq!(plain.as_deref(), Some(msg.as_str()));
-        let ghosted = GenError::invalid_at(msg.clone(), Point3::new(1.0, 2.0, 3.0)).with_ghost(&built);
+        let ghosted =
+            GenError::invalid_at(msg.clone(), Point3::new(1.0, 2.0, 3.0)).with_ghost(&built);
         assert!(ghosted.ghost().is_some());
         assert_eq!(door_refusal(&pocket, ghosted), plain);
         // Not a door's words, or not the door's kind: still no door.
-        assert_eq!(door_refusal(&pocket, GenError::Invalid("other".into()).with_ghost(&built)), None);
+        assert_eq!(
+            door_refusal(
+                &pocket,
+                GenError::Invalid("other".into()).with_ghost(&built)
+            ),
+            None
+        );
         let face = seeded(OpType::Face);
         let floor = "face 3 is not horizontal - a facing pass needs a floor".to_string();
-        assert_eq!(door_refusal(&face, GenError::Invalid(floor.clone()).with_ghost(&built)), Some(floor));
-        assert_eq!(door_refusal(&face, GenError::Invalid(msg).with_ghost(&built)), None);
+        assert_eq!(
+            door_refusal(&face, GenError::Invalid(floor.clone()).with_ghost(&built)),
+            Some(floor)
+        );
+        assert_eq!(
+            door_refusal(&face, GenError::Invalid(msg).with_ghost(&built)),
+            None
+        );
     }
 }

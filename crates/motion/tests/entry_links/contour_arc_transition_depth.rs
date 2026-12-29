@@ -56,7 +56,10 @@ fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> C
         links: Links {
             level,
             transition,
-            approach: Approach { center_cutting: true, ..Approach::DEFAULT },
+            approach: Approach {
+                center_cutting: true,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
         picks: Default::default(),
@@ -69,7 +72,13 @@ fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> C
 /// on a `cell` mm Z-buffer height grid initialized at `top_z`, optionally
 /// recording `worst` only starting at move index `from_move` (so prior moves
 /// still update `z_buf`).
-fn max_axial_engagement_from(t: &Toolpath, top_z: f64, tool_r: f64, cell: f64, from_move: usize) -> (f64, usize, f64, MoveKind) {
+fn max_axial_engagement_from(
+    t: &Toolpath,
+    top_z: f64,
+    tool_r: f64,
+    cell: f64,
+    from_move: usize,
+) -> (f64, usize, f64, MoveKind) {
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
@@ -143,12 +152,21 @@ fn first_level_end(t: &Toolpath, first_z: f64) -> usize {
     0
 }
 
-fn assert_within_stepdown_after_first_level(label: &str, t: &Toolpath, top_z: f64, p: &ContourParams) {
-    assert!(t.is_chained() && t.all_finite(), "{label}: path must chain cleanly");
+fn assert_within_stepdown_after_first_level(
+    label: &str,
+    t: &Toolpath,
+    top_z: f64,
+    p: &ContourParams,
+) {
+    assert!(
+        t.is_chained() && t.all_finite(),
+        "{label}: path must chain cleanly"
+    );
     let first_z = p.top_z - p.stepdown;
     let from_move = first_level_end(t, first_z);
     assert!(from_move > 0, "{label}: expected a lift after first level");
-    let (bite, idx, pz, kind) = max_axial_engagement_from(t, top_z, p.tool_diameter * 0.5, 0.5, from_move);
+    let (bite, idx, pz, kind) =
+        max_axial_engagement_from(t, top_z, p.tool_diameter * 0.5, 0.5, from_move);
     assert!(
         bite <= p.stepdown + 1e-3,
         "{label}: move {idx} ({kind:?} to Z {pz:.3}) cut {bite:.3} mm deep (> stepdown {}); notes: {:?}",
@@ -158,8 +176,12 @@ fn assert_within_stepdown_after_first_level(label: &str, t: &Toolpath, top_z: f6
 }
 
 fn assert_within_stepdown(label: &str, t: &Toolpath, p: &ContourParams) {
-    assert!(t.is_chained() && t.all_finite(), "{label}: path must chain cleanly");
-    let (bite, idx, pz, kind) = max_axial_engagement_from(t, p.top_z, p.tool_diameter * 0.5, 0.5, 0);
+    assert!(
+        t.is_chained() && t.all_finite(),
+        "{label}: path must chain cleanly"
+    );
+    let (bite, idx, pz, kind) =
+        max_axial_engagement_from(t, p.top_z, p.tool_diameter * 0.5, 0.5, 0);
     assert!(
         bite <= p.stepdown + 1e-3,
         "{label}: move {idx} ({kind:?} to Z {pz:.3}) cut {bite:.3} mm deep (> stepdown {}); notes: {:?}",
@@ -188,11 +210,34 @@ fn plunge_entry_with_arc_transition_never_cuts_deeper_than_one_stepdown() {
 #[test]
 fn avoid_contour_with_plunge_entry_and_arc_transition_stays_within_stepdown() {
     let part = square(0.0, 0.0, 60.0, 60.0);
-    let v = |i: usize| Point3::new([10.0, 20.0][i & 1], [10.0, 20.0][(i >> 1) & 1], [20.0, 42.0][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    let tris = [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat();
+    let v = |i: usize| {
+        Point3::new(
+            [10.0, 20.0][i & 1],
+            [10.0, 20.0][(i >> 1) & 1],
+            [20.0, 42.0][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    let tris = [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .concat();
     let avoid = AvoidSpec {
-        items: vec![AvoidItem { label: "island".into(), tris, edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "island".into(),
+            tris,
+            edges: vec![],
+        }],
         cutter: Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
@@ -228,7 +273,9 @@ fn inside_plunge_entry_with_arc_transition_never_cuts_deeper_than_one_stepdown()
                             p.links.approach.plunge_height = plunge_height;
                             let t = contour(&bore, &p).expect("inside contour");
                             assert_within_stepdown(
-                                &format!("inside {entry:?} {level:?} sd={stepdown} sw={arc_sweep} ar={arc_radius} ph={plunge_height}"),
+                                &format!(
+                                    "inside {entry:?} {level:?} sd={stepdown} sw={arc_sweep} ar={arc_radius} ph={plunge_height}"
+                                ),
                                 &t,
                                 &p,
                             );
@@ -255,7 +302,9 @@ fn outside_arc_transition_sweep_and_stepdown_matrix_stays_within_stepdown() {
                         p.links.approach.arc_radius = arc_radius;
                         let t = contour(&part, &p).expect("outside contour");
                         assert_within_stepdown(
-                            &format!("outside {entry:?} {level:?} sd={stepdown} sw={arc_sweep} ar={arc_radius}"),
+                            &format!(
+                                "outside {entry:?} {level:?} sd={stepdown} sw={arc_sweep} ar={arc_radius}"
+                            ),
                             &t,
                             &p,
                         );
@@ -271,7 +320,9 @@ fn non_centre_cutting_ramp_with_arc_transition_refuses_by_name() {
     let part = square(0.0, 0.0, 60.0, 60.0);
     let mut p = contour_params(Entry3D::Ramp, Link::Clearance, Some(Entry3D::Arc));
     p.links.approach.center_cutting = false;
-    let err = contour(&part, &p).expect_err("non-centre-cutting plunge at arc start must refuse").to_string();
+    let err = contour(&part, &p)
+        .expect_err("non-centre-cutting plunge at arc start must refuse")
+        .to_string();
     assert!(err.contains(CENTER_CUT_REFUSAL), "{err}");
 }
 
@@ -283,7 +334,12 @@ fn wall_arc_pre_steps_at_most_one_stepdown_through_carried_stock() {
     p.clearance_z = 56.5;
     p.retract_z = 51.5;
     let t = contour(&part, &p).expect("carried stock wall contour");
-    assert_within_stepdown_after_first_level("wall carried stock", &t, p.links.approach.entry_top(p.top_z), &p);
+    assert_within_stepdown_after_first_level(
+        "wall carried stock",
+        &t,
+        p.links.approach.entry_top(p.top_z),
+        &p,
+    );
 }
 
 #[test]
@@ -296,7 +352,12 @@ fn bore_arc_pre_steps_at_most_one_stepdown_through_carried_stock() {
     p.clearance_z = 56.5;
     p.retract_z = 51.5;
     let t = contour(&bore, &p).expect("carried stock bore contour");
-    assert_within_stepdown_after_first_level("bore carried stock", &t, p.links.approach.entry_top(p.top_z), &p);
+    assert_within_stepdown_after_first_level(
+        "bore carried stock",
+        &t,
+        p.links.approach.entry_top(p.top_z),
+        &p,
+    );
 }
 
 #[test]
@@ -307,11 +368,34 @@ fn wall_arc_keeps_shorter_lower_level_lane_open_without_extra_pre_steps() {
     // level 1 (h=4.0) halves nominal R=6.0 to R=4.0 (lead 4.0); level 2
     // (h=1.0) fits R=6.0 with shorter lead 3.317 < 4.0, so no pre-step is
     // emitted on level 2.
-    let v = |i: usize| Point3::new([20.0, 40.0][i & 1], [-25.0, -15.25][(i >> 1) & 1], [20.0, 42.0][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    let tris = [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat();
+    let v = |i: usize| {
+        Point3::new(
+            [20.0, 40.0][i & 1],
+            [-25.0, -15.25][(i >> 1) & 1],
+            [20.0, 42.0][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    let tris = [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .concat();
     let avoid = AvoidSpec {
-        items: vec![AvoidItem { label: "island".into(), tris, edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "island".into(),
+            tris,
+            edges: vec![],
+        }],
         cutter: Cutter::flat(&ToolGeom {
             radius: 3.0,
             nose_radius: 0.0,
@@ -327,15 +411,25 @@ fn wall_arc_keeps_shorter_lower_level_lane_open_without_extra_pre_steps() {
     p.lead = Lead::Perpendicular { length: 5.0 };
     p.bottom_z = 27.5; // levels 32.5, 28.5, 27.5 (h2 = 1.0)
     p.links.approach.arc_radius = 6.0;
-    p.picks = PathPicks { start: vec![PathPick::xy(Point2::new(30.0, 0.0))], ..Default::default() };
+    p.picks = PathPicks {
+        start: vec![PathPick::xy(Point2::new(30.0, 0.0))],
+        ..Default::default()
+    };
     let t = contour_avoid(&part, &p, &avoid).expect("avoid contour with shorter lower arc");
     assert_within_stepdown("shorter lower wall arc", &t, &p);
     assert!(
-        !t.notes.iter().any(|n| n.contains("trimmed blocked") || n.contains("no arc fits")),
+        !t.notes
+            .iter()
+            .any(|n| n.contains("trimmed blocked") || n.contains("no arc fits")),
         "expected unclipped ring and fitted wall arcs: notes={:?}",
         t.notes
     );
-    let plunge_zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to.z).collect();
+    let plunge_zs: Vec<f64> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| m.to.z)
+        .collect();
     assert_eq!(
         plunge_zs,
         vec![36.5, 32.5, 28.5],

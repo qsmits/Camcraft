@@ -7,7 +7,9 @@
 use crate::component::{ComponentKind, CuttingItem};
 use crate::component_geometry::ComponentGeometry;
 use crate::connection_code::ConnectionCode;
-use crate::lathe_assembly::{BoreSeat, LatheAssemblyError, LatheNode, LatheStation, without_bar_overhangs};
+use crate::lathe_assembly::{
+    BoreSeat, LatheAssemblyError, LatheNode, LatheStation, without_bar_overhangs,
+};
 use crate::lathe_assembly_chain_tests::{adapter, on_adapter};
 use crate::lathe_assembly_side_tests::head_off_axis;
 use crate::lathe_assembly_sleeve_tests::{bar_in_sleeve, bar_on_stop};
@@ -41,11 +43,17 @@ fn bare(mut nodes: Vec<LatheNode>) -> Vec<LatheNode> {
 }
 
 fn z_hi(nodes: &[LatheNode], q: Option<u8>) -> f64 {
-    ok(nodes, AXIAL, q).clearance.unwrap_or_else(|| panic!("no clearance")).z_hi()
+    ok(nodes, AXIAL, q)
+        .clearance
+        .unwrap_or_else(|| panic!("no clearance"))
+        .z_hi()
 }
 
 fn seat_of(seats: &[BoreSeat], child: usize) -> &BoreSeat {
-    seats.iter().find(|s| s.child == child).unwrap_or_else(|| panic!("no seat for node {child}: {seats:?}"))
+    seats
+        .iter()
+        .find(|s| s.child == child)
+        .unwrap_or_else(|| panic!("no seat for node {child}: {seats:?}"))
 }
 
 fn overhang_refusal(e: &LatheAssemblyError, child: &str, holder_name: &str, part: &str) {
@@ -56,7 +64,9 @@ fn overhang_refusal(e: &LatheAssemblyError, child: &str, holder_name: &str, part
     );
     let text = e.to_string();
     assert!(
-        text.contains(&format!("'{child}'")) && text.contains(&format!("'{holder_name}'")) && text.contains("'CSW'"),
+        text.contains(&format!("'{child}'"))
+            && text.contains(&format!("'{holder_name}'"))
+            && text.contains("'CSW'"),
         "{text}"
     );
 }
@@ -70,21 +80,39 @@ fn a_stated_overhang_seats_the_bar_at_that_distance_from_the_nose_face() {
     for q in [None, Some(3)] {
         let stop = ok(&bar_in_sleeve(0.0), AXIAL, q);
         let r = ok(&over(151.0, Some(50.0)), AXIAL, q);
-        assert!(near(r.placement.tip, stop.placement.tip), "{:?}", r.placement.tip);
+        assert!(
+            near(r.placement.tip, stop.placement.tip),
+            "{:?}",
+            r.placement.tip
+        );
         assert_eq!((r.clearance, r.params.orientation), (stop.clearance, 3));
         assert!((z_hi(&over(151.0, Some(50.0)), q) - 210.2).abs() < 1e-6);
         let r = ok(&over(171.0, Some(50.0)), AXIAL, q);
-        assert!(near(r.placement.tip, [16.2, 0.0, -230.2]), "{:?}", r.placement.tip);
+        assert!(
+            near(r.placement.tip, [16.2, 0.0, -230.2]),
+            "{:?}",
+            r.placement.tip
+        );
         assert!((z_hi(&over(171.0, Some(50.0)), q) - 230.2).abs() < 1e-6);
         let s = seat_of(&r.seats, 1);
         assert_eq!((s.holder, s.port.as_str(), s.stated), (0, "CSW", true));
-        assert!((s.overhang_mm - 171.0).abs() < 1e-9 && (s.in_bore_mm - 30.0).abs() < 1e-9, "{s:?}");
+        assert!(
+            (s.overhang_mm - 171.0).abs() < 1e-9 && (s.in_bore_mm - 30.0).abs() < 1e-9,
+            "{s:?}"
+        );
         let r = ok(&over(161.0, None), AXIAL, q);
-        assert!(near(r.placement.tip, [16.2, 0.0, -220.2]), "{:?}", r.placement.tip);
+        assert!(
+            near(r.placement.tip, [16.2, 0.0, -220.2]),
+            "{:?}",
+            r.placement.tip
+        );
         assert_eq!(r.params.orientation, 3);
         // The stop seat reports its overhang too, not stated.
         let s = seat_of(&stop.seats, 1);
-        assert!(!s.stated && (s.overhang_mm - 151.0).abs() < 1e-9 && (s.in_bore_mm - 50.0).abs() < 1e-9, "{s:?}");
+        assert!(
+            !s.stated && (s.overhang_mm - 151.0).abs() < 1e-9 && (s.in_bore_mm - 50.0).abs() < 1e-9,
+            "{s:?}"
+        );
     }
 }
 
@@ -100,8 +128,16 @@ fn a_stated_overhang_is_never_ignored() {
             let nodes = over(p, Some(50.0));
             let r = ok(&nodes, AXIAL, q);
             let tip = -(60.0 + p) + 0.8;
-            assert!(near(r.placement.tip, [16.2, 0.0, tip]), "{p}: {:?}", r.placement.tip);
-            assert!((z_hi(&nodes, q) - (60.0 + p - 0.8)).abs() < 1e-6, "{p}: {}", z_hi(&nodes, q));
+            assert!(
+                near(r.placement.tip, [16.2, 0.0, tip]),
+                "{p}: {:?}",
+                r.placement.tip
+            );
+            assert!(
+                (z_hi(&nodes, q) - (60.0 + p - 0.8)).abs() < 1e-6,
+                "{p}: {}",
+                z_hi(&nodes, q)
+            );
             assert!((seat_of(&r.seats, 1).overhang_mm - p).abs() < 1e-9);
         }
     }
@@ -127,7 +163,11 @@ fn a_degenerate_overhang_is_refused_by_name() {
     for (p, stop, part) in cases {
         for bodies in [true, false] {
             for q in [None, Some(3)] {
-                let nodes = if bodies { over(p, stop) } else { bare(over(p, stop)) };
+                let nodes = if bodies {
+                    over(p, stop)
+                } else {
+                    bare(over(p, stop))
+                };
                 let e = refused(&nodes, AXIAL, q);
                 overhang_refusal(&e, "S25 bar", "VDI40 sleeve", part);
                 assert!(e.to_string().contains(&format!("{p:.3} mm")), "{e}");
@@ -141,7 +181,10 @@ fn a_degenerate_overhang_is_refused_by_name() {
                 matches!(e, LatheAssemblyError::Assembly(AssemblyError::NonFinite { ref name, what: "projection_mm" }) if name == "S25 bar"),
                 "{e}"
             );
-            assert!(e.to_string().contains("S25 bar") && !e.to_string().contains("VDI40 sleeve"), "{e}");
+            assert!(
+                e.to_string().contains("S25 bar") && !e.to_string().contains("VDI40 sleeve"),
+                "{e}"
+            );
         }
     }
 }
@@ -160,7 +203,13 @@ fn an_overhang_on_an_adapter_and_on_its_bar_is_solved_innermost_first() {
     let cases: [Level; 3] = [
         (Some(175.0), None, -224.2, [175.0, 26.0], [165.0, 50.0]),
         (None, Some(170.0), -229.2, [171.0, 30.0], [170.0, 41.0]),
-        (Some(175.0), Some(170.0), -229.2, [175.0, 26.0], [170.0, 45.0]),
+        (
+            Some(175.0),
+            Some(170.0),
+            -229.2,
+            [175.0, 26.0],
+            [170.0, 45.0],
+        ),
     ];
     for (bar, adp, tip, want_bar, want_adp) in cases {
         let mut nodes = stack();
@@ -172,11 +221,19 @@ fn an_overhang_on_an_adapter_and_on_its_bar_is_solved_innermost_first() {
         }
         for q in [None, Some(3)] {
             let r = ok(&nodes, AXIAL, q);
-            assert!(near(r.placement.tip, [16.2, 0.0, tip]), "{bar:?} {adp:?}: {:?}", r.placement.tip);
-            for (child, want, said) in [(1, want_bar, bar.is_some()), (3, want_adp, adp.is_some())] {
+            assert!(
+                near(r.placement.tip, [16.2, 0.0, tip]),
+                "{bar:?} {adp:?}: {:?}",
+                r.placement.tip
+            );
+            for (child, want, said) in [(1, want_bar, bar.is_some()), (3, want_adp, adp.is_some())]
+            {
                 let s = seat_of(&r.seats, child);
                 assert_eq!(s.stated, said, "{s:?}");
-                assert!((s.overhang_mm - want[0]).abs() < 1e-9 && (s.in_bore_mm - want[1]).abs() < 1e-9, "{s:?}");
+                assert!(
+                    (s.overhang_mm - want[0]).abs() < 1e-9 && (s.in_bore_mm - want[1]).abs() < 1e-9,
+                    "{s:?}"
+                );
             }
         }
     }
@@ -195,7 +252,10 @@ fn an_overhang_on_a_coupling_that_is_no_bore_stays_refused_by_the_chain() {
     );
     // The KM bar itself in the sleeve's bore takes an overhang.
     let r = ok(&stated(head_off_axis(0.0), 1, 151.0), AXIAL, Some(3));
-    assert!(near(r.placement.tip, ok(&head_off_axis(0.0), AXIAL, Some(3)).placement.tip));
+    assert!(near(
+        r.placement.tip,
+        ok(&head_off_axis(0.0), AXIAL, Some(3)).placement.tip
+    ));
 }
 
 /// Plan test 6: the existing checks judge the overhung bar on the final
@@ -207,15 +267,27 @@ fn the_existing_checks_judge_the_overhung_bar() {
     let turned = |deg: f64| stated(bar_on_stop(deg, Some(50.0)), 1, 175.0);
     for q in [None, Some(3)] {
         let e = refused(&turned(5.0), AXIAL, q);
-        assert!(matches!(e, LatheAssemblyError::OffCentre { ref name, .. } if name == "CNMG120408"), "{e}");
+        assert!(
+            matches!(e, LatheAssemblyError::OffCentre { ref name, .. } if name == "CNMG120408"),
+            "{e}"
+        );
         let e = refused(&bare(turned(180.0)), AXIAL, q);
-        assert!(matches!(e, LatheAssemblyError::CutSide { ref bar, .. } if bar == "S25 bar"), "{e}");
+        assert!(
+            matches!(e, LatheAssemblyError::CutSide { ref bar, .. } if bar == "S25 bar"),
+            "{e}"
+        );
         let e = refused(&turned(180.0), AXIAL, q);
-        assert!(matches!(e, LatheAssemblyError::BodyPastEdge { ref name, .. } if name == "S25 bar"), "{e}");
+        assert!(
+            matches!(e, LatheAssemblyError::BodyPastEdge { ref name, .. } if name == "S25 bar"),
+            "{e}"
+        );
         let mut no_sleeve = turned(0.0);
         no_sleeve[0].body = None;
         let e = refused(&no_sleeve, AXIAL, q);
-        assert!(matches!(e, LatheAssemblyError::NoBody { ref name } if name == "VDI40 sleeve"), "{e}");
+        assert!(
+            matches!(e, LatheAssemblyError::NoBody { ref name } if name == "VDI40 sleeve"),
+            "{e}"
+        );
     }
 }
 
@@ -229,21 +301,41 @@ fn a_solid_tool_in_the_bore_keeps_the_spindle_stickout() {
         .map(|(_, t)| t)
         .find(|t| t.kind == ToolKind::EndMill)
         .unwrap_or_else(|| panic!("the catalog has no end mill"));
-    let tool = crate::tools::Tool { diameter: 25.0, shank_d: 25.0, shank_len: 120.0, ..mill };
+    let tool = crate::tools::Tool {
+        diameter: 25.0,
+        shank_d: 25.0,
+        shank_len: 120.0,
+        ..mill
+    };
     let len = tool.flute_len + tool.shank_len;
     let solid = made(
         "end mill",
-        ComponentKind::CuttingItem(CuttingItem::Solid { tool: Box::new(tool), mcs: ConnectionCode::Cylindrical { d: 25.0 } }),
+        ComponentKind::CuttingItem(CuttingItem::Solid {
+            tool: Box::new(tool),
+            mcs: ConnectionCode::Cylindrical { d: 25.0 },
+        }),
     );
     let sleeve = bar_in_sleeve(0.0).swap_remove(0);
     let stack = |p: f64| {
-        let mount = Some(Mount { projection_mm: Some(p), ..on(0).unwrap_or_else(|| unreachable!()) });
-        vec![LatheNode { body: None, ..sleeve.clone() }, node(solid.clone(), ComponentGeometry::default(), mount, None)]
+        let mount = Some(Mount {
+            projection_mm: Some(p),
+            ..on(0).unwrap_or_else(|| unreachable!())
+        });
+        vec![
+            LatheNode {
+                body: None,
+                ..sleeve.clone()
+            },
+            node(solid.clone(), ComponentGeometry::default(), mount, None),
+        ]
     };
     // 10 mm of shank in the bore: the chain places it, the lathe resolver
     // then names the cutting item that is no insert.
     let e = refused(&stack(len - 10.0), AXIAL, Some(3));
-    assert!(matches!(e, LatheAssemblyError::NotInsert { ref name } if name == "end mill"), "{e}");
+    assert!(
+        matches!(e, LatheAssemblyError::NotInsert { ref name } if name == "end mill"),
+        "{e}"
+    );
     let e = refused(&stack(len - 60.0), AXIAL, Some(3));
     assert!(
         matches!(e, LatheAssemblyError::Assembly(AssemblyError::Stickout { ref name, why }) if name == "end mill" && why.contains("past the bore stop")),
@@ -252,9 +344,18 @@ fn a_solid_tool_in_the_bore_keeps_the_spindle_stickout() {
     let plain: Vec<AssemblyNode> = stack(len - 10.0).into_iter().map(|n| n.node).collect();
     let (kept, cleared) = without_bar_overhangs(&plain);
     assert!(!cleared && kept == plain);
-    let bar: Vec<AssemblyNode> = over(160.0, Some(50.0)).into_iter().map(|n| n.node).collect();
+    let bar: Vec<AssemblyNode> = over(160.0, Some(50.0))
+        .into_iter()
+        .map(|n| n.node)
+        .collect();
     let (out, cleared) = without_bar_overhangs(&bar);
-    assert!(cleared && out[1].mount.as_ref().is_some_and(|m| m.projection_mm.is_none()));
+    assert!(
+        cleared
+            && out[1]
+                .mount
+                .as_ref()
+                .is_some_and(|m| m.projection_mm.is_none())
+    );
 }
 
 /// Plan test 15, as the code allows it: a stack cannot branch (a coupling
@@ -265,13 +366,28 @@ fn a_solid_tool_in_the_bore_keeps_the_spindle_stickout() {
 #[test]
 fn a_stack_cannot_branch_so_every_bore_seat_is_on_the_cutters_path() {
     let mut nodes = stated(bare(bar_in_sleeve(0.0)), 1, 160.0);
-    let kind = ComponentKind::AdaptiveItem { mcs: ConnectionCode::Cylindrical { d: 20.0 }, csw: ConnectionCode::Cylindrical { d: 16.0 } };
-    nodes.push(node(made("D16 adapter", kind), ComponentGeometry::default(), on(1), None));
+    let kind = ComponentKind::AdaptiveItem {
+        mcs: ConnectionCode::Cylindrical { d: 20.0 },
+        csw: ConnectionCode::Cylindrical { d: 16.0 },
+    };
+    nodes.push(node(
+        made("D16 adapter", kind),
+        ComponentGeometry::default(),
+        on(1),
+        None,
+    ));
     let e = refused(&stated(nodes, 3, 20.0), AXIAL, Some(3));
-    assert!(matches!(e, LatheAssemblyError::Assembly(AssemblyError::Fit(_))), "{e}");
+    assert!(
+        matches!(e, LatheAssemblyError::Assembly(AssemblyError::Fit(_))),
+        "{e}"
+    );
     // The stop seats of a chain all resolve and all report.
     let (z, x) = ALONG;
-    let r = ok(&on_adapter(adapter(z, x, Some(30.0)), 0.0, 0.0), AXIAL, None);
+    let r = ok(
+        &on_adapter(adapter(z, x, Some(30.0)), 0.0, 0.0),
+        AXIAL,
+        None,
+    );
     assert_eq!(r.seats.len(), 2);
     assert!(r.seats.iter().all(|s| !s.stated));
 }

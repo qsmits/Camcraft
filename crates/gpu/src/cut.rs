@@ -118,12 +118,18 @@ impl CutGrid {
     /// The number of texels, or why the lattice is refused.
     pub fn texels(&self) -> Result<usize, String> {
         if !(self.cell.is_finite() && self.cell > 0.0 && self.cap.is_finite() && self.cap > 0.0) {
-            return Err(bad(format!("the cell {} and cap {} must be positive finite numbers", self.cell, self.cap)));
+            return Err(bad(format!(
+                "the cell {} and cap {} must be positive finite numbers",
+                self.cell, self.cap
+            )));
         }
         let [x, y, z] = self.dims.map(|d| d as usize);
         match x.checked_mul(y).and_then(|n| n.checked_mul(z)) {
             Some(n) if n > 0 && n <= MAX_CUT_TEXELS => Ok(n),
-            _ => Err(bad(format!("the lattice dims {:?} are empty or over the {MAX_CUT_TEXELS} texel budget", self.dims))),
+            _ => Err(bad(format!(
+                "the lattice dims {:?} are empty or over the {MAX_CUT_TEXELS} texel budget",
+                self.dims
+            ))),
         }
     }
 
@@ -137,38 +143,67 @@ impl CutGrid {
 impl CutItem {
     fn check(&self, n: usize, dims: [u32; 3]) -> Result<(), String> {
         let coords = self.a.iter().chain(self.b.iter());
-        if !coords.clone().all(|v| v.is_finite() && v.abs() <= MAX_CUT_COORD) {
-            return Err(bad(format!("item {n} has a chord endpoint that is not finite or past {MAX_CUT_COORD} mm")));
+        if !coords
+            .clone()
+            .all(|v| v.is_finite() && v.abs() <= MAX_CUT_COORD)
+        {
+            return Err(bad(format!(
+                "item {n} has a chord endpoint that is not finite or past {MAX_CUT_COORD} mm"
+            )));
         }
         let size_ok = |v: f32| v.is_finite() && v <= MAX_CUT_COORD;
         // a turning item's `r` is its footprint's dilation: a sharp blade
         // or a thread has none
         let r_ok = self.r > 0.0 || (self.kind == KIND_LATHE && self.r == 0.0);
         if !(size_ok(self.r) && r_ok && size_ok(self.flank) && self.flank >= 0.0) {
-            return Err(bad(format!("item {n} has the radius {} and flank {}: not a tool size", self.r, self.flank)));
+            return Err(bad(format!(
+                "item {n} has the radius {} and flank {}: not a tool size",
+                self.r, self.flank
+            )));
         }
         if !(size_ok(self.margin) && self.margin >= 0.0) {
-            return Err(bad(format!("item {n} has the margin {}: not a finite non-negative value", self.margin)));
+            return Err(bad(format!(
+                "item {n} has the margin {}: not a finite non-negative value",
+                self.margin
+            )));
         }
-        let extra_ok = [self.cot, self.corner, self.shank].iter().all(|v| size_ok(*v) && *v >= 0.0);
+        let extra_ok = [self.cot, self.corner, self.shank]
+            .iter()
+            .all(|v| size_ok(*v) && *v >= 0.0);
         if !extra_ok {
-            return Err(bad(format!("item {n} has the cot {}, corner {} and shank {}: not tool sizes", self.cot, self.corner, self.shank)));
+            return Err(bad(format!(
+                "item {n} has the cot {}, corner {} and shank {}: not tool sizes",
+                self.cot, self.corner, self.shank
+            )));
         }
         let len2: f32 = self.axis.iter().map(|v| v * v).sum();
         if !(self.axis.iter().all(|v| v.is_finite()) && (len2 - 1.0).abs() <= 1e-5) {
-            return Err(bad(format!("item {n} has the axis {:?}: not a unit direction", self.axis)));
+            return Err(bad(format!(
+                "item {n} has the axis {:?}: not a unit direction",
+                self.axis
+            )));
         }
         match self.kind {
-            KIND_FLAT if self.flank <= 0.0 => return Err(bad(format!("item {n} is a flat end mill with no flank"))),
-            KIND_TAPER | KIND_DRILL if self.cot <= 0.0 => return Err(bad(format!("item {n} is a taper or drill with no cone"))),
-            KIND_DRILL if self.flank <= 0.0 => return Err(bad(format!("item {n} is a drill with no flute"))),
-            KIND_BULL if !(self.corner > 0.0 && self.corner <= self.r && self.corner <= self.flank) => {
+            KIND_FLAT if self.flank <= 0.0 => {
+                return Err(bad(format!("item {n} is a flat end mill with no flank")));
+            }
+            KIND_TAPER | KIND_DRILL if self.cot <= 0.0 => {
+                return Err(bad(format!("item {n} is a taper or drill with no cone")));
+            }
+            KIND_DRILL if self.flank <= 0.0 => {
+                return Err(bad(format!("item {n} is a drill with no flute")));
+            }
+            KIND_BULL
+                if !(self.corner > 0.0 && self.corner <= self.r && self.corner <= self.flank) =>
+            {
                 return Err(bad(format!(
                     "item {n} is a bull nose whose corner {} does not fit its radius {} and flank {}",
                     self.corner, self.r, self.flank
                 )));
             }
-            KIND_SHANKED if self.shank <= 0.0 => return Err(bad(format!("item {n} is a shanked ball with no shank"))),
+            KIND_SHANKED if self.shank <= 0.0 => {
+                return Err(bad(format!("item {n} is a shanked ball with no shank")));
+            }
             // the rules of `field_solid::tool_kind`: the corner arc ends
             // under the flank's top, and the head's top radius, its corner
             // arc included (a rounded head is wider at the top than the
@@ -176,8 +211,12 @@ impl CutItem {
             KIND_DOVE
                 if !(self.flank > 0.0
                     && self.corner <= self.r
-                    && self.corner * (1.0 + self.cot / 1.0_f32.hypot(self.cot)) <= self.flank + 1e-6
-                    && self.r - self.corner + self.corner * (1.0_f32.hypot(self.cot) + self.cot) - self.flank * self.cot > 0.0) =>
+                    && self.corner * (1.0 + self.cot / 1.0_f32.hypot(self.cot))
+                        <= self.flank + 1e-6
+                    && self.r - self.corner
+                        + self.corner * (1.0_f32.hypot(self.cot) + self.cot)
+                        - self.flank * self.cot
+                        > 0.0) =>
             {
                 return Err(bad(format!(
                     "item {n} is a dovetail of radius {}, slope {}, corner {} and flank {}: not a head that narrows to a top",
@@ -186,25 +225,38 @@ impl CutItem {
             }
             KIND_LATHE
                 if !((1..=CUT_HULL_MAX as u32).contains(&self.hull_n)
-                    && self.hull.iter().flatten().all(|v| v.is_finite() && v.abs() <= MAX_CUT_COORD)) =>
+                    && self
+                        .hull
+                        .iter()
+                        .flatten()
+                        .all(|v| v.is_finite() && v.abs() <= MAX_CUT_COORD)) =>
             {
                 return Err(bad(format!(
                     "item {n} is a turning chord with {} hull vertices: not 1 to {CUT_HULL_MAX} finite points",
                     self.hull_n
                 )));
             }
-            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED | KIND_DOVE | KIND_LATHE => {}
-            k => return Err(bad(format!("item {n} has the tool code {k}: not a tool the kernel cuts"))),
+            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED
+            | KIND_DOVE | KIND_LATHE => {}
+            k => {
+                return Err(bad(format!(
+                    "item {n} has the tool code {k}: not a tool the kernel cuts"
+                )));
+            }
         }
         for (a, dim) in dims.into_iter().enumerate() {
             let (lo, hi) = (self.lo[a], self.hi[a]);
             if lo > hi || hi >= CUT_BRICK {
-                return Err(bad(format!("item {n} has the cells {lo}..={hi} on axis {a}: not inside one brick")));
+                return Err(bad(format!(
+                    "item {n} has the cells {lo}..={hi} on axis {a}: not inside one brick"
+                )));
             }
             let first = i64::from(self.base[a]) + i64::from(lo);
             let last = i64::from(self.base[a]) + i64::from(hi);
             if first < 0 || last >= i64::from(dim) {
-                return Err(bad(format!("item {n} reaches the cells {first}..={last} on axis {a}, outside the lattice")));
+                return Err(bad(format!(
+                    "item {n} reaches the cells {first}..={last} on axis {a}, outside the lattice"
+                )));
             }
         }
         Ok(())
@@ -216,7 +268,10 @@ impl CutInput {
     pub fn check(&self) -> Result<usize, String> {
         let n = self.grid.texels()?;
         if u32::try_from(self.items.len()).is_err() {
-            return Err(bad(format!("{} items do not fit one batch", self.items.len())));
+            return Err(bad(format!(
+                "{} items do not fit one batch",
+                self.items.len()
+            )));
         }
         for (i, it) in self.items.iter().enumerate() {
             it.check(i, self.grid.dims)?;
@@ -263,7 +318,8 @@ pub fn cell_cut(it: &CutItem, l: [u32; 3], grid: &CutGrid) -> Option<f32> {
 pub fn cut_cpu(input: &CutInput) -> Result<Vec<f32>, String> {
     let n = input.check()?;
     let mut keys = Vec::new();
-    keys.try_reserve_exact(n).map_err(|e| bad(format!("no memory for {n} texels: {e}")))?;
+    keys.try_reserve_exact(n)
+        .map_err(|e| bad(format!("no memory for {n} texels: {e}")))?;
     keys.resize(n, input.grid.floor_key());
     fold(input, keys)
 }
@@ -276,7 +332,8 @@ pub fn cut_cpu_onto(input: &CutInput, base: &[f32]) -> Result<Vec<f32>, String> 
     let n = input.check()?;
     check_base(base, n)?;
     let mut keys = Vec::new();
-    keys.try_reserve_exact(n).map_err(|e| bad(format!("no memory for {n} texels: {e}")))?;
+    keys.try_reserve_exact(n)
+        .map_err(|e| bad(format!("no memory for {n} texels: {e}")))?;
     keys.extend(base.iter().map(|v| ordered_bits(*v)));
     fold(input, keys)
 }
@@ -285,7 +342,10 @@ pub fn cut_cpu_onto(input: &CutInput, base: &[f32]) -> Result<Vec<f32>, String> 
 /// key order of a NaN is not a cut depth).
 pub(crate) fn check_base(base: &[f32], n: usize) -> Result<(), String> {
     if base.len() != n {
-        return Err(bad(format!("the base layer has {} texels, the lattice {n}", base.len())));
+        return Err(bad(format!(
+            "the base layer has {} texels, the lattice {n}",
+            base.len()
+        )));
     }
     match base.iter().position(|v| !v.is_finite()) {
         Some(at) => Err(bad(format!("the base layer texel {at} is not finite"))),
@@ -320,11 +380,19 @@ fn fold(input: &CutInput, mut keys: Vec<u32>) -> Result<Vec<f32>, String> {
 #[must_use]
 pub fn ordered_bits(v: f32) -> u32 {
     let b = v.to_bits();
-    if b & 0x8000_0000 != 0 { !b } else { b | 0x8000_0000 }
+    if b & 0x8000_0000 != 0 {
+        !b
+    } else {
+        b | 0x8000_0000
+    }
 }
 
 /// The inverse of [`ordered_bits`].
 #[must_use]
 pub fn from_ordered_bits(u: u32) -> f32 {
-    if u & 0x8000_0000 != 0 { f32::from_bits(u & 0x7fff_ffff) } else { f32::from_bits(!u) }
+    if u & 0x8000_0000 != 0 {
+        f32::from_bits(u & 0x7fff_ffff)
+    } else {
+        f32::from_bits(!u)
+    }
 }

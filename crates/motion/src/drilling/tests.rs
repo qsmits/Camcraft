@@ -1,11 +1,11 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
+use super::*;
 use crate::cl::{Cycle, CycleKind, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
-use super::*;
 
 /// Vertical walls of an XY ring, z in [z0, z1]. Ring order decides
 /// the facing: CCW rings face outward (a plate, a boss), CW rings
@@ -54,7 +54,8 @@ pub(super) fn drill_tool(d: f64) -> Tool {
         shank_len: 40.0,
         holder_d: 44.0,
         holder_len: 35.0,
-        material_group: "aluminum".into(), center_cutting: true,
+        material_group: "aluminum".into(),
+        center_cutting: true,
         rpm: 10_000.0,
         feed: 120.0,
         tool_material: None,
@@ -102,7 +103,8 @@ pub(super) fn params<'a>(tool: &'a Tool, holes: &'a [Hole]) -> CycleParams<'a> {
         feed: 500.0,
         plunge_feed: 100.0,
         tool,
-        holes, deep: None,
+        holes,
+        deep: None,
     }
 }
 
@@ -133,9 +135,17 @@ fn agreement_moves_and_cycles_describe_the_same_holes() {
             .take_while(|m| (m.to.x - c.xy.x).abs() < 1e-9 && (m.to.y - c.xy.y).abs() < 1e-9)
             .collect();
         assert!(!on_hole.is_empty(), "cycle {i} has no moves at its XY");
-        assert_ne!(on_hole[0].kind, MoveKind::Rapid, "cycle must open with a cut");
+        assert_ne!(
+            on_hole[0].kind,
+            MoveKind::Rapid,
+            "cycle must open with a cut"
+        );
         let deepest = on_hole.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-        assert!((deepest - c.bottom_z).abs() < 1e-9, "cycle {i}: {deepest} vs {}", c.bottom_z);
+        assert!(
+            (deepest - c.bottom_z).abs() < 1e-9,
+            "cycle {i}: {deepest} vs {}",
+            c.bottom_z
+        );
         assert!((c.entry_z - 10.0).abs() < 1e-9);
     }
 }
@@ -211,11 +221,18 @@ fn tap_feeds_at_pitch_times_rpm_both_ways() {
         .take_while(|m| m.kind == MoveKind::Feed)
         .collect();
     assert_eq!(cut.len(), 2, "down and out, both feeds");
-    assert!(cut.iter().all(|m| m.feed == Some(500.0)), "{:?}", cut.iter().map(|m| m.feed).collect::<Vec<_>>());
+    assert!(
+        cut.iter().all(|m| m.feed == Some(500.0)),
+        "{:?}",
+        cut.iter().map(|m| m.feed).collect::<Vec<_>>()
+    );
     // A pitchless tap cannot have its feed derived: refuse.
     tool.pitch = 0.0;
     assert!(
-        matches!(drill(&params(&tool, &[hole((10.0, 10.0), 3.0, 10.0, 8.0, false)])), Err(GenError::Invalid(_))),
+        matches!(
+            drill(&params(&tool, &[hole((10.0, 10.0), 3.0, 10.0, 8.0, false)])),
+            Err(GenError::Invalid(_))
+        ),
         "tap with no pitch must error"
     );
 }
@@ -236,7 +253,11 @@ fn bore_backbore_and_spot_shapes() {
     p.cycle = CycleChoice::BackBore;
     let t = drill(&p).unwrap();
     let g = &t.moves[one(&t).first_move..];
-    assert!(g.iter().any(|m| m.kind == MoveKind::Feed && m.to.z > m.from.z), "back-bore retracts on a feed");
+    assert!(
+        g.iter()
+            .any(|m| m.kind == MoveKind::Feed && m.to.z > m.from.z),
+        "back-bore retracts on a feed"
+    );
 
     let emt = drill_tool(4.0);
     let mut p = params(&emt, &hs);
@@ -252,7 +273,10 @@ fn bore_backbore_and_spot_shapes() {
     let mut p2 = params(&emt, &shallower);
     p2.cycle = CycleChoice::Spot;
     let t2 = drill(&p2).unwrap();
-    assert!((one(&t2).bottom_z - 9.0).abs() < 1e-9, "spot stops at the floor");
+    assert!(
+        (one(&t2).bottom_z - 9.0).abs() < 1e-9,
+        "spot stops at the floor"
+    );
 }
 
 #[test]
@@ -267,7 +291,10 @@ fn spot_dims_the_mouth_under_the_r_plane() {
     p.cycle = CycleChoice::Spot;
     let t = drill(&p).unwrap();
     let c = one(&t);
-    assert!((c.bottom_z - 4.0).abs() < 1e-9, "2.0 below the mouth at 6.0");
+    assert!(
+        (c.bottom_z - 4.0).abs() < 1e-9,
+        "2.0 below the mouth at 6.0"
+    );
 }
 
 #[test]
@@ -312,7 +339,10 @@ fn drill_point_length_respects_tip_angle_and_refuses_bad_angles() {
 #[test]
 fn depth_override_applies_to_every_hole() {
     let tool = drill_tool(4.0);
-    let holes = vec![hole((5.0, 5.0), 2.0, 10.0, 8.0, false), hole((15.0, 5.0), 2.0, 10.0, 2.0, false)];
+    let holes = vec![
+        hole((5.0, 5.0), 2.0, 10.0, 8.0, false),
+        hole((15.0, 5.0), 2.0, 10.0, 2.0, false),
+    ];
     let mut p = params(&tool, &holes);
     p.bottom_z = Some(-1.0);
     let t = drill(&p).unwrap();
@@ -322,15 +352,24 @@ fn depth_override_applies_to_every_hole() {
     p.bottom_z = Some(10.0);
     let e = drill(&p).expect_err("refused");
     assert!(matches!(e, GenError::At { .. }), "{e:?}");
-    assert_eq!(e.location(), Some(crate::geometry::Point3::new(5.0, 5.0, 10.0)));
+    assert_eq!(
+        e.location(),
+        Some(crate::geometry::Point3::new(5.0, 5.0, 10.0))
+    );
 }
 
 #[test]
 fn empty_and_malformed_lists_error_never_panic() {
     let tool = drill_tool(4.0);
-    assert!(matches!(drill(&params(&tool, &[])), Err(GenError::Empty(_))));
     assert!(matches!(
-        drill(&params(&tool, &[hole((10.0, 10.0), 2.0, f64::NAN, 8.0, false)])),
+        drill(&params(&tool, &[])),
+        Err(GenError::Empty(_))
+    ));
+    assert!(matches!(
+        drill(&params(
+            &tool,
+            &[hole((10.0, 10.0), 2.0, f64::NAN, 8.0, false)]
+        )),
         Err(GenError::Invalid(_))
     ));
     assert!(matches!(
@@ -350,7 +389,10 @@ fn chain_stays_contiguous_over_many_holes() {
     assert_eq!(t.cycles.len(), 20);
     let mut prev = 0;
     for c in &t.cycles {
-        assert!(c.first_move >= prev, "cycle groups must be ordered and disjoint");
+        assert!(
+            c.first_move >= prev,
+            "cycle groups must be ordered and disjoint"
+        );
         prev = c.first_move;
     }
 }

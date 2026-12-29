@@ -5,7 +5,10 @@
 //! program, in whole millimetres.
 
 use camcraft_app::commands::turn_places::Lost;
-use camcraft_app::commands::{AlignPartToSetup, Command, ImportDxf, ImportModel, MoveChainsToLayer, MoveModel, MoveSketch, UpdateModel};
+use camcraft_app::commands::{
+    AlignPartToSetup, Command, ImportDxf, ImportModel, MoveChainsToLayer, MoveModel, MoveSketch,
+    UpdateModel,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::operation::{OpParams, OpType, SrcRef, Tilt};
@@ -26,33 +29,67 @@ fn src(name: &str) -> SrcRef {
 /// A slot from X5 to X20 on `source`; two plates and a profile at the origin.
 pub(super) fn bench(source: &str) -> State {
     let mut st = milled(OpType::Slot);
-    st.execute_edit(ImportModel::from_mesh("B", Mesh::from_facets(cube(Point3::new(-30.0, -15.0, -5.0), Point3::new(30.0, 15.0, 2.0)).facets.to_vec())));
-    st.execute_edit(ImportDxf::from_bytes(&st.world, Some("Setup1"), "P.dxf", DXF.as_bytes(), &Default::default()).unwrap());
+    st.execute_edit(ImportModel::from_mesh(
+        "B",
+        Mesh::from_facets(
+            cube(
+                Point3::new(-30.0, -15.0, -5.0),
+                Point3::new(30.0, 15.0, 2.0),
+            )
+            .facets
+            .to_vec(),
+        ),
+    ));
+    st.execute_edit(
+        ImportDxf::from_bytes(
+            &st.world,
+            Some("Setup1"),
+            "P.dxf",
+            DXF.as_bytes(),
+            &Default::default(),
+        )
+        .unwrap(),
+    );
     let mut params = live(&st, "Cut").params;
     put(&mut params, [5.0, 0.0, 20.0, 0.0]);
-    st.run(CommandKind::EditOperationParams { name: "Cut".into(), params });
+    st.run(CommandKind::EditOperationParams {
+        name: "Cut".into(),
+        params,
+    });
     open(&mut st, "Cut");
     st.op_ui.set_src(&src(source));
     st.apply_operation_params("Cut");
     st.drain_actions();
     st.sync_ops_ui();
-    assert_eq!((live(&st, "Cut").src, ends(&live(&st, "Cut").params)), (src(source), [5.0, 0.0, 20.0, 0.0]), "{}", *st.status);
+    assert_eq!(
+        (live(&st, "Cut").src, ends(&live(&st, "Cut").params)),
+        (src(source), [5.0, 0.0, 20.0, 0.0]),
+        "{}",
+        *st.status
+    );
     st.history.clear();
     st
 }
 
 pub(super) fn put(params: &mut OpParams, to: [f64; 4]) {
-    let OpParams::Slot { a, b, .. } = params else { panic!("a slot") };
+    let OpParams::Slot { a, b, .. } = params else {
+        panic!("a slot")
+    };
     (*a, *b) = (Point2::new(to[0], to[1]), Point2::new(to[2], to[3]));
 }
 
 pub(super) fn ends(params: &OpParams) -> [f64; 4] {
-    let OpParams::Slot { a, b, .. } = params else { panic!("a slot") };
+    let OpParams::Slot { a, b, .. } = params else {
+        panic!("a slot")
+    };
     [a.x, a.y, b.x, b.y]
 }
 
 fn near(got: [f64; 4], want: [f64; 4], what: &str) {
-    assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6), "{what}: must be {want:?}, is {got:?}");
+    assert!(
+        got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6),
+        "{what}: must be {want:?}, is {got:?}"
+    );
 }
 
 /// One command, with the first and the last step of the commands round it.
@@ -66,7 +103,10 @@ fn place(st: &mut State, name: &str, (x, y): (f64, f64)) {
     if name == "P" {
         command(st, MoveSketch::new(&st.world, name, x, y, 0.0).unwrap());
     } else {
-        let to = Location { pos: Point3::new(x, y, 0.0), ..Default::default() };
+        let to = Location {
+            pos: Point3::new(x, y, 0.0),
+            ..Default::default()
+        };
         command(st, MoveModel::new(&st.world, name, to).unwrap());
     }
 }
@@ -82,7 +122,11 @@ fn both_ends_of_a_pending_slot_go_with_the_profile() {
     near(ends(&st.op_ui.params), [15.0, 0.0, 35.0, 0.0], "page");
     st.apply_operation_params("Cut");
     st.drain_actions();
-    near(ends(&live(&st, "Cut").params), [15.0, 0.0, 35.0, 0.0], "stored");
+    near(
+        ends(&live(&st, "Cut").params),
+        [15.0, 0.0, 35.0, 0.0],
+        "stored",
+    );
 }
 
 #[test]
@@ -100,19 +144,35 @@ fn a_page_follows_the_source_that_it_shows() {
     st.apply_operation_params("Cut");
     st.drain_actions();
     assert_eq!(live(&st, "Cut").src, src("B"));
-    near(ends(&live(&st, "Cut").params), [-5.0, 0.0, 5.0, 0.0], "stored");
+    near(
+        ends(&live(&st, "Cut").params),
+        [-5.0, 0.0, 5.0, 0.0],
+        "stored",
+    );
 }
 
 /// Each tool that is not on the list of the read-only ones waits, also one that
 /// nobody knows; so a new mover cannot be missing.
 #[test]
 fn a_tool_that_can_change_the_document_waits_for_a_typed_number() {
-    for (tool, waits) in [("face_to_size", true), ("import_model", true), ("repair_model", true), ("set_vise", true), ("a_tool_of_tomorrow", true), ("get_job", false), ("list_features", false)] {
+    for (tool, waits) in [
+        ("face_to_size", true),
+        ("import_model", true),
+        ("repair_model", true),
+        ("set_vise", true),
+        ("a_tool_of_tomorrow", true),
+        ("get_job", false),
+        ("list_features", false),
+    ] {
         let mut st = bench("Plate");
         (st.op_page.typing, st.op_page.typing_here) = (true, true);
         let answer = ask(&mut st, tool, serde_json::json!({}));
         st.drain_actions();
-        assert_eq!((answer.try_recv().is_err(), st.op_page.end_typing), (waits, waits), "{tool}");
+        assert_eq!(
+            (answer.try_recv().is_err(), st.op_page.end_typing),
+            (waits, waits),
+            "{tool}"
+        );
     }
 }
 
@@ -122,15 +182,25 @@ fn a_tool_that_can_change_the_document_waits_for_a_typed_number() {
 fn a_plane_that_comes_back_takes_the_pending_places_back() {
     let mut st = milled(OpType::Slot);
     let mut params = live(&st, "Cut").params;
-    *params.tilt_slot().unwrap() = Some(Tilt { a_deg: 0.0, b_deg: 0.0, origin: [10.0, 0.0, 0.0], basis_version: 1 });
-    st.run(CommandKind::EditOperationParams { name: "Cut".into(), params: params.clone() });
+    *params.tilt_slot().unwrap() = Some(Tilt {
+        a_deg: 0.0,
+        b_deg: 0.0,
+        origin: [10.0, 0.0, 0.0],
+        basis_version: 1,
+    });
+    st.run(CommandKind::EditOperationParams {
+        name: "Cut".into(),
+        params: params.clone(),
+    });
     open(&mut st, "Cut");
     *st.op_ui.params.tilt_slot().unwrap() = None;
     st.apply_operation_params("Cut");
     st.drain_actions();
     st.sync_ops_ui();
     assert!(live(&st, "Cut").params.tilt().is_none(), "{}", *st.status);
-    let OpParams::Slot { b, plunge_feed, .. } = &mut st.op_ui.params else { panic!("a slot") };
+    let OpParams::Slot { b, plunge_feed, .. } = &mut st.op_ui.params else {
+        panic!("a slot")
+    };
     (*b, *plunge_feed) = (Point2::new(20.0, 6.0), 137.0);
     st.pending.push_back(CommandKind::Undo);
     st.drain_actions();
@@ -138,7 +208,9 @@ fn a_plane_that_comes_back_takes_the_pending_places_back() {
     st.sync_ops_ui();
     assert_eq!(st.op_ui.params.tilt(), params.tilt());
     near(ends(&st.op_ui.params), ends(&params), "page");
-    let OpParams::Slot { plunge_feed, .. } = &st.op_ui.params else { panic!("a slot") };
+    let OpParams::Slot { plunge_feed, .. } = &st.op_ui.params else {
+        panic!("a slot")
+    };
     assert_eq!(*plunge_feed, 137.0, "a feed is no place");
 }
 
@@ -160,14 +232,39 @@ fn a_layer_without_an_outline_changes_no_place() {
 /// Another drawing in the place of a profile: two outlines, the lower one from
 /// X-30 to `right`, and the upper one from X-30 to `beside`.
 fn redraw(st: &mut State, right: i32, beside: i32) {
-    let square = |x: i32, y: i32| format!("0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n-30\n20\n{}\n10\n{x}\n20\n{}\n10\n{x}\n20\n{}\n10\n-30\n20\n{}\n", y - 15, y - 15, y + 15, y + 15);
-    let dxf = format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}0\nENDSEC\n0\nEOF\n", square(right, 0), square(beside, 40));
+    let square = |x: i32, y: i32| {
+        format!(
+            "0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n-30\n20\n{}\n10\n{x}\n20\n{}\n10\n{x}\n20\n{}\n10\n-30\n20\n{}\n",
+            y - 15,
+            y - 15,
+            y + 15,
+            y + 15
+        )
+    };
+    let dxf = format!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}0\nENDSEC\n0\nEOF\n",
+        square(right, 0),
+        square(beside, 40)
+    );
     let mut other = milled(OpType::Slot);
-    other.execute_edit(ImportDxf::from_bytes(&other.world, Some("Setup1"), "N.dxf", dxf.as_bytes(), &Default::default()).unwrap());
-    let data = camcraft_app::sketch::find(&other.world, "N").unwrap().1.data;
+    other.execute_edit(
+        ImportDxf::from_bytes(
+            &other.world,
+            Some("Setup1"),
+            "N.dxf",
+            dxf.as_bytes(),
+            &Default::default(),
+        )
+        .unwrap(),
+    );
+    let data = camcraft_app::sketch::find(&other.world, "N")
+        .unwrap()
+        .1
+        .data;
     st.page_before_commands();
     let (e, sketch) = camcraft_app::sketch::find(&st.world, "P").unwrap();
-    e.entity_view(&st.world).set(camcraft_app::schema::Sketch { data, ..sketch });
+    e.entity_view(&st.world)
+        .set(camcraft_app::schema::Sketch { data, ..sketch });
     st.doc_version += 1;
     st.page_to_the_part();
 }
@@ -181,11 +278,21 @@ fn an_outline_counts_by_its_lines_and_only_where_the_place_is() {
     st.sync_ops_ui();
     put(&mut st.op_ui.params, [5.0, 0.0, 25.0, 0.0]);
     let stays = |st: &State, what: &str| {
-        assert!(!st.status.contains("could not follow"), "{what}: {}", *st.status);
+        assert!(
+            !st.status.contains("could not follow"),
+            "{what}: {}",
+            *st.status
+        );
         near(ends(&st.op_ui.params), [5.0, 0.0, 25.0, 0.0], what);
     };
     for n in [1, 0] {
-        let id = camcraft_app::sketch::find(&st.world, "P").unwrap().1.data.chains().closed[n].id;
+        let id = camcraft_app::sketch::find(&st.world, "P")
+            .unwrap()
+            .1
+            .data
+            .chains()
+            .closed[n]
+            .id;
         let layer = MoveChainsToLayer::new(&st.world, "P", &[id], "marks").unwrap();
         command(&mut st, layer);
         stays(&st, "another layer");
@@ -197,17 +304,30 @@ fn an_outline_counts_by_its_lines_and_only_where_the_place_is() {
     redraw(&mut st, 25, 50);
     assert!(st.status.contains("could not follow"), "{}", *st.status);
     near(ends(&st.op_ui.params), [5.0, 0.0, 20.0, 0.0], "page");
-    assert!(st.has_page_edits(), "the loss is an edit, so no way out goes past it");
+    assert!(
+        st.has_page_edits(),
+        "the loss is an edit, so no way out goes past it"
+    );
     st.generate_operation("Cut");
     st.settle();
-    let notes = |st: &State| camcraft_app::model::operation_meta_of(&st.world, &camcraft_app::model::find_by_name(&st.world, "Cut").unwrap()).needs_review;
+    let notes = |st: &State| {
+        camcraft_app::model::operation_meta_of(
+            &st.world,
+            &camcraft_app::model::find_by_name(&st.world, "Cut").unwrap(),
+        )
+        .needs_review
+    };
     assert_eq!(notes(&st), [Lost::NOTES[4]]);
     assert!(camcraft_app::posting::post_setup_unwritten(&st.world).is_err());
     // New ends are the answer.
     put(&mut st.op_ui.params, [5.0, 0.0, 22.0, 0.0]);
     st.apply_operation_params("Cut");
     st.drain_actions();
-    assert!(notes(&st).is_empty() && !st.has_page_edits(), "{:?}", notes(&st));
+    assert!(
+        notes(&st).is_empty() && !st.has_page_edits(),
+        "{:?}",
+        notes(&st)
+    );
 }
 
 /// The page says "1 edit" for one end, also after turns that leave a hair in the
@@ -218,7 +338,11 @@ fn a_turn_makes_no_second_edit() {
     put(&mut st.op_ui.params, [5.0, 0.0, 25.0, 0.0]);
     let edits = st.page_edits().len();
     for deg in [30.0, 50.0, 7.0, 133.0] {
-        st.run(CommandKind::TurnPart { setup: "Setup1".into(), angles: [0.0, 0.0, deg], pivot: TurnPivot::PartCentre });
+        st.run(CommandKind::TurnPart {
+            setup: "Setup1".into(),
+            angles: [0.0, 0.0, deg],
+            pivot: TurnPivot::PartCentre,
+        });
         assert_eq!(st.page_edits().len(), edits, "{deg}");
         st.sync_ops_ui();
         assert_eq!(st.page_edits().len(), edits, "{deg}");
@@ -232,9 +356,15 @@ fn a_turn_makes_no_second_edit() {
 fn a_door_outside_the_commands_is_caught_up() {
     let mut st = bench("Plate");
     put(&mut st.op_ui.params, [5.0, 0.0, 25.0, 0.0]);
-    st.execute_edit(AlignPartToSetup::turn_by(&st.world, "Setup1", [0.0, 0.0, 180.0], TurnPivot::WcsOrigin).unwrap());
+    st.execute_edit(
+        AlignPartToSetup::turn_by(&st.world, "Setup1", [0.0, 0.0, 180.0], TurnPivot::WcsOrigin)
+            .unwrap(),
+    );
     st.drain_actions();
-    assert_eq!(st.op_page.late, 1, "the doors outside the commands are counted");
+    assert_eq!(
+        st.op_page.late, 1,
+        "the doors outside the commands are counted"
+    );
     near(ends(&st.op_ui.params), [-5.0, 0.0, -25.0, 0.0], "page");
 }
 
@@ -257,8 +387,27 @@ fn posts_or_waits(st: &mut State, e: [f64; 4], what: &str) -> bool {
     let posted = camcraft_app::posting::post_setup_unwritten(&st.world);
     if let Ok(p) = &posted {
         let at = nc_points(&p.program);
-        let reach = |f: fn(f64, f64) -> f64, i: usize| at.iter().map(|p| if i == 0 { p.0 } else { p.1 }).reduce(f).unwrap();
-        near([reach(f64::min, 0), reach(f64::min, 1), reach(f64::max, 0), reach(f64::max, 1)], [e[0].min(e[2]) - 2.0, e[1] - 2.0, e[0].max(e[2]) + 2.0, e[1] + 2.0], what);
+        let reach = |f: fn(f64, f64) -> f64, i: usize| {
+            at.iter()
+                .map(|p| if i == 0 { p.0 } else { p.1 })
+                .reduce(f)
+                .unwrap()
+        };
+        near(
+            [
+                reach(f64::min, 0),
+                reach(f64::min, 1),
+                reach(f64::max, 0),
+                reach(f64::max, 1),
+            ],
+            [
+                e[0].min(e[2]) - 2.0,
+                e[1] - 2.0,
+                e[0].max(e[2]) + 2.0,
+                e[1] + 2.0,
+            ],
+            what,
+        );
     }
     posted.is_ok()
 }
@@ -278,10 +427,15 @@ fn chains_of_sources_and_moves() {
             x ^= x << 5;
             x as usize % n
         };
-        let mut doc = Doc { at: [(0.0, 0.0); 3], src: roll(3), ends: [5.0, 0.0, 20.0, 0.0] };
+        let mut doc = Doc {
+            at: [(0.0, 0.0); 3],
+            src: roll(3),
+            ends: [5.0, 0.0, 20.0, 0.0],
+        };
         let mut st = bench(SOURCES[doc.src]);
         // `owner`: the source on which the ends of the page were typed.
-        let (mut page_src, mut page_ends, mut owner): (Option<usize>, Option<[f64; 4]>, usize) = (None, None, doc.src);
+        let (mut page_src, mut page_ends, mut owner): (Option<usize>, Option<[f64; 4]>, usize) =
+            (None, None, doc.src);
         let (mut done, mut undone): (Vec<Doc>, Vec<Doc>) = (Vec::new(), Vec::new());
         let (mut applied, mut said) = (false, Vec::new());
         for step in 0..16 {
@@ -310,7 +464,12 @@ fn chains_of_sources_and_moves() {
                 4 => {
                     // One end; both when an Undo can bring other ends back.
                     let shown = page_ends.unwrap_or(doc.ends);
-                    let new = [if applied { shown[0] + 0.25 } else { shown[0] }, shown[1], shown[2] + 0.5 + f64::from(step), shown[3]];
+                    let new = [
+                        if applied { shown[0] + 0.25 } else { shown[0] },
+                        shown[1],
+                        shown[2] + 0.5 + f64::from(step),
+                        shown[3],
+                    ];
                     said.push(format!("ends {new:?}"));
                     put(&mut st.op_ui.params, new);
                     page_ends = Some(new);
@@ -329,8 +488,15 @@ fn chains_of_sources_and_moves() {
                 8 => {
                     said.push("another layer".into());
                     layer += 1;
-                    let id = camcraft_app::sketch::find(&st.world, "P").unwrap().1.data.chains().closed[0].id;
-                    let c = MoveChainsToLayer::new(&st.world, "P", &[id], &format!("L{layer}")).unwrap();
+                    let id = camcraft_app::sketch::find(&st.world, "P")
+                        .unwrap()
+                        .1
+                        .data
+                        .chains()
+                        .closed[0]
+                        .id;
+                    let c = MoveChainsToLayer::new(&st.world, "P", &[id], &format!("L{layer}"))
+                        .unwrap();
                     command(&mut st, c);
                     done.push(before);
                     undone.clear();
@@ -340,9 +506,16 @@ fn chains_of_sources_and_moves() {
                     let n = roll(2);
                     said.push(format!("new version of {}", SOURCES[n]));
                     layer += 1;
-                    let pad = cube(Point3::new(-28.0, -13.0, -6.0 - f64::from(layer) * 0.01), Point3::new(-26.0, -11.0, -5.0));
-                    let plate = cube(Point3::new(-30.0, -15.0, -5.0), Point3::new(30.0, 15.0, 2.0));
-                    let mesh = Mesh::from_facets([plate.facets.to_vec(), pad.facets.to_vec()].concat());
+                    let pad = cube(
+                        Point3::new(-28.0, -13.0, -6.0 - f64::from(layer) * 0.01),
+                        Point3::new(-26.0, -11.0, -5.0),
+                    );
+                    let plate = cube(
+                        Point3::new(-30.0, -15.0, -5.0),
+                        Point3::new(30.0, 15.0, 2.0),
+                    );
+                    let mesh =
+                        Mesh::from_facets([plate.facets.to_vec(), pad.facets.to_vec()].concat());
                     let c = UpdateModel::new(&st.world, SOURCES[n], mesh).unwrap();
                     command(&mut st, c);
                     done.push(before);
@@ -364,7 +537,10 @@ fn chains_of_sources_and_moves() {
             }
             // The page's own ends go with the source on which they were typed.
             if let Some(e) = &mut page_ends {
-                let by = (doc.at[owner].0 - before.at[owner].0, doc.at[owner].1 - before.at[owner].1);
+                let by = (
+                    doc.at[owner].0 - before.at[owner].0,
+                    doc.at[owner].1 - before.at[owner].1,
+                );
                 *e = moved(*e, by);
                 pending_moves[owner] += usize::from(by != (0.0, 0.0));
             }
@@ -375,9 +551,20 @@ fn chains_of_sources_and_moves() {
             let what = format!("seed {seed}: {said:?}: {}", *st.status);
             assert_eq!(st.history.done_len(), done.len(), "{what}");
             let stored = live(&st, "Cut");
-            assert_eq!((stored.src, st.op_ui.src()), (src(SOURCES[doc.src]), src(SOURCES[page_src.unwrap_or(doc.src)])), "{what}");
+            assert_eq!(
+                (stored.src, st.op_ui.src()),
+                (
+                    src(SOURCES[doc.src]),
+                    src(SOURCES[page_src.unwrap_or(doc.src)])
+                ),
+                "{what}"
+            );
             near(ends(&stored.params), doc.ends, &format!("stored, {what}"));
-            near(ends(&st.op_ui.params), page_ends.unwrap_or(doc.ends), &format!("page, {what}"));
+            near(
+                ends(&st.op_ui.params),
+                page_ends.unwrap_or(doc.ends),
+                &format!("page, {what}"),
+            );
             if said.last().is_some_and(|s| s == "apply") {
                 programs += usize::from(posts_or_waits(&mut st, doc.ends, &what));
                 st.run(CommandKind::Undo);
@@ -386,5 +573,8 @@ fn chains_of_sources_and_moves() {
             }
         }
     }
-    assert!(pending_moves.iter().all(|n| *n > 5) && programs > 5, "each source moves under pending ends: {pending_moves:?}, {programs}");
+    assert!(
+        pending_moves.iter().all(|n| *n > 5) && programs > 5,
+        "each source moves under pending ends: {pending_moves:?}, {programs}"
+    );
 }

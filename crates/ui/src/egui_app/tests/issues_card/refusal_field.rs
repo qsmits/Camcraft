@@ -9,7 +9,7 @@
 
 use egui_kittest::kittest::Queryable;
 
-use super::super::pane_fold::{seeded, H};
+use super::super::pane_fold::{H, seeded};
 use super::*;
 use crate::egui_app::layout::field_find;
 use crate::egui_app::op_tabs::SEC_GEO;
@@ -30,7 +30,10 @@ fn refused(err: CommandError) -> H {
 }
 
 fn field_error() -> CommandError {
-    CommandError::MachiningField { msg: "Contour1: the side is undecided".into(), field: "Side" }
+    CommandError::MachiningField {
+        msg: "Contour1: the side is undecided".into(),
+        field: "Side",
+    }
 }
 
 fn draft(h: &H) -> String {
@@ -40,7 +43,10 @@ fn draft(h: &H) -> String {
 #[test]
 fn a_refusal_that_names_its_field_gives_its_field_button_not_regenerate() {
     let h = refused(field_error());
-    let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
+    let failed: Vec<_> = rows_of(&h)
+        .into_iter()
+        .filter(|r| r.level == Level::Failed)
+        .collect();
     assert_eq!(failed.len(), 1, "one failed row: {failed:?}");
     assert_eq!(failed[0].fix, Fix::Field("Contour1".into(), "Side"));
     assert_eq!(failed[0].fix.label(), "Open Side");
@@ -48,8 +54,13 @@ fn a_refusal_that_names_its_field_gives_its_field_button_not_regenerate() {
 
 #[test]
 fn a_refusal_without_a_field_opens_the_operation() {
-    let h = refused(CommandError::Machining("Contour1: the test refuses it".into()));
-    let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
+    let h = refused(CommandError::Machining(
+        "Contour1: the test refuses it".into(),
+    ));
+    let failed: Vec<_> = rows_of(&h)
+        .into_iter()
+        .filter(|r| r.level == Level::Failed)
+        .collect();
     assert_eq!(failed.len(), 1, "{failed:?}");
     assert_eq!(failed[0].fix, Fix::Open("Contour1".into()));
 }
@@ -59,9 +70,13 @@ fn a_refusal_without_a_field_opens_the_operation() {
 fn elsewhere(h: &mut H) {
     let st = &mut h.state_mut().state;
     crate::actions::target(st, crate::state::UiTarget::Wcs);
-    st.pending.push_back(crate::state::CommandKind::Select(None));
+    st.pending
+        .push_back(crate::state::CommandKind::Select(None));
     h.run_steps(3);
-    assert!(h.state().state.selected_names().is_empty(), "the start selects nothing");
+    assert!(
+        h.state().state.selected_names().is_empty(),
+        "the start selects nothing"
+    );
 }
 
 /// Click Open Side; return how many requests a row took.
@@ -80,19 +95,45 @@ fn show_field_opens_the_operation_at_the_side_row_and_writes_nothing() {
     elsewhere(&mut h);
     let done = h.state().state.history.done_len();
     h.state_mut().state.op_tab = 3; // elsewhere: the click must bring Geometry
-    assert_eq!(click_show_field(&mut h), 1, "the Side row itself took the request");
+    assert_eq!(
+        click_show_field(&mut h),
+        1,
+        "the Side row itself took the request"
+    );
     let st = &h.state().state;
-    assert_eq!(st.selected_names(), vec!["Contour1".to_owned()], "the operation is selected");
-    assert!(matches!(st.pane_target(), crate::state::UiTarget::Operation(n) if n == "Contour1"), "the operation is open");
+    assert_eq!(
+        st.selected_names(),
+        vec!["Contour1".to_owned()],
+        "the operation is selected"
+    );
+    assert!(
+        matches!(st.pane_target(), crate::state::UiTarget::Operation(n) if n == "Contour1"),
+        "the operation is open"
+    );
     assert_eq!(st.op_tab, SEC_GEO, "the section of the field is open");
-    assert_eq!(st.history.done_len(), done, "no undo step: selecting is not on the timeline");
+    assert_eq!(
+        st.history.done_len(),
+        done,
+        "no undo step: selecting is not on the timeline"
+    );
     assert!(st.pending.is_empty(), "no command is left queued");
     assert_eq!(field_find::open_requests(&h.ctx), 0, "no request is left");
-    assert_eq!(crate::egui_app::issues_card::refusal_field::open_wants(&h.ctx), 0, "no click waits");
+    assert_eq!(
+        crate::egui_app::issues_card::refusal_field::open_wants(&h.ctx),
+        0,
+        "no click waits"
+    );
     let w = &st.world;
     let e = model::find_by_name(w, "Contour1").expect("op");
-    assert_eq!(format!("{:?}", model::operation_of(w, &e).expect("op").params), draft(&h), "the draft equals the stored operation");
-    assert!(camcraft_app::operation::failure_of(w, &e).is_some(), "the record stays until the inputs change");
+    assert_eq!(
+        format!("{:?}", model::operation_of(w, &e).expect("op").params),
+        draft(&h),
+        "the draft equals the stored operation"
+    );
+    assert!(
+        camcraft_app::operation::failure_of(w, &e).is_some(),
+        "the record stays until the inputs change"
+    );
 }
 
 /// The row that the click opens has the mark; a change of the document takes
@@ -104,10 +145,17 @@ fn show_field_marks_the_side_row_until_the_document_changes() {
     open_card(&mut h);
     let _ = field_mark::drawn();
     assert_eq!(click_show_field(&mut h), 1);
-    assert_eq!((field_mark::count(&h.ctx), field_mark::drawn()), (1, Some("Side")));
+    assert_eq!(
+        (field_mark::count(&h.ctx), field_mark::drawn()),
+        (1, Some("Side"))
+    );
     h.state_mut().state.doc_version += 1;
     h.run_steps(3);
-    assert_eq!(field_mark::count(&h.ctx), 0, "the mark goes with the document's revision");
+    assert_eq!(
+        field_mark::count(&h.ctx),
+        0,
+        "the mark goes with the document's revision"
+    );
 }
 
 /// A folded Properties pane opens, and the row still takes the request.
@@ -118,7 +166,10 @@ fn show_field_opens_a_folded_properties_pane() {
     assert!(h.state_mut().dock.fold(&Tab::Properties));
     h.run_steps(2);
     assert_eq!(click_show_field(&mut h), 1, "the Side row took the request");
-    assert!(!h.state().dock.is_folded(&Tab::Properties), "the pane opened");
+    assert!(
+        !h.state().dock.is_folded(&Tab::Properties),
+        "the pane opened"
+    );
 }
 
 /// The Geometry group opens also when `op_tab` already names it but the
@@ -133,9 +184,15 @@ fn show_field_opens_a_folded_geometry_group() {
         st.op_groups.set_open(OpType::Contour, SEC_GEO, false);
     }
     h.run_steps(3);
-    assert!(!h.state().state.op_groups.is_open(OpType::Contour, SEC_GEO), "the start: Geometry folded");
+    assert!(
+        !h.state().state.op_groups.is_open(OpType::Contour, SEC_GEO),
+        "the start: Geometry folded"
+    );
     assert_eq!(click_show_field(&mut h), 1, "the Side row took the request");
-    assert!(h.state().state.op_groups.is_open(OpType::Contour, SEC_GEO), "the group opened");
+    assert!(
+        h.state().state.op_groups.is_open(OpType::Contour, SEC_GEO),
+        "the group opened"
+    );
 }
 
 /// A loaded key that the page of this kind does not draw opens the operation:
@@ -151,7 +208,10 @@ fn a_key_without_a_row_on_this_kind_opens_the_operation() {
         e.entity_view(&st.world).set(f);
     }
     h.run_steps(2);
-    let failed: Vec<_> = rows_of(&h).into_iter().filter(|r| r.level == Level::Failed).collect();
+    let failed: Vec<_> = rows_of(&h)
+        .into_iter()
+        .filter(|r| r.level == Level::Failed)
+        .collect();
     assert_eq!(failed.len(), 1, "{failed:?}");
     assert_eq!(failed[0].fix, Fix::Open("Contour1".into()));
 }
@@ -221,16 +281,34 @@ fn show_field_without_a_spot_leaves_the_camera() {
 #[test]
 fn the_chamfer_page_draws_the_side_row() {
     let mut h = seeded();
-    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("Contour1".into()));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        crate::state::UiTarget::Operation("Contour1".into()),
+    );
     h.run_steps(4);
-    let k = KindInfo::ALL.iter().position(|k| k.ty == OpType::Chamfer2D).expect("the kind");
+    let k = KindInfo::ALL
+        .iter()
+        .position(|k| k.ty == OpType::Chamfer2D)
+        .expect("the kind");
     {
         let st = &mut h.state_mut().state;
         st.op_ui.params = crate::operations::retype(&st.op_ui.params, k);
         st.op_tab = SEC_GEO;
     }
     h.run_steps(4);
-    assert_eq!(h.state().state.op_ui.params.kind(), OpType::Chamfer2D, "the draft is a Chamfer");
-    assert!(h.query_all_by_label_contains("Chamfer width").next().is_some(), "the page is the Chamfer page");
-    assert!(h.query_all_by_label_contains("Side").next().is_some(), "the Chamfer page draws the Side row");
+    assert_eq!(
+        h.state().state.op_ui.params.kind(),
+        OpType::Chamfer2D,
+        "the draft is a Chamfer"
+    );
+    assert!(
+        h.query_all_by_label_contains("Chamfer width")
+            .next()
+            .is_some(),
+        "the page is the Chamfer page"
+    );
+    assert!(
+        h.query_all_by_label_contains("Side").next().is_some(),
+        "the Chamfer page draws the Side row"
+    );
 }

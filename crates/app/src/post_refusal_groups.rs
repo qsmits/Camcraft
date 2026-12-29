@@ -41,7 +41,9 @@ pub fn warning_list(warnings: &[String]) -> String {
     }
     if rest.0 > 0 {
         let (more, findings) = rest;
-        shown.push_str(&format!("; and {more} more group(s) with {findings} warning(s)"));
+        shown.push_str(&format!(
+            "; and {more} more group(s) with {findings} warning(s)"
+        ));
     }
     format!(
         "{count} warning(s) in {} group(s), the largest first (preview_post lists each warning, verify each finding): {shown}",
@@ -72,7 +74,12 @@ fn groups(warnings: &[String]) -> Vec<Group<'_>> {
             _ => false,
         });
         let index = found.unwrap_or_else(|| {
-            groups.push(Group { first: line, around, moves: Vec::new(), findings: 0 });
+            groups.push(Group {
+                first: line,
+                around,
+                moves: Vec::new(),
+                findings: 0,
+            });
             groups.len() - 1
         });
         let group = &mut groups[index];
@@ -93,8 +100,14 @@ fn move_index(line: &str) -> Option<(&str, usize, &str)> {
     while let Some(found) = line[from..].find("move ") {
         let start = from + found;
         let digits_at = start + "move ".len();
-        let digits = line[digits_at..].bytes().take_while(u8::is_ascii_digit).count();
-        let word_start = line[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+        let digits = line[digits_at..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let word_start = line[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
         if digits > 0 && word_start {
             let end = digits_at + digits;
             if let Ok(at) = line[digits_at..end].parse::<usize>() {
@@ -151,7 +164,11 @@ impl Group<'_> {
 /// run (a `message()` of the post, a `WARN` record), so the reason the
 /// post gave is not lost.
 pub(crate) fn block_swallowed(scope: &str, out: &crate::post::engine::PostOutput) -> String {
-    let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    let where_ = if scope.is_empty() {
+        String::new()
+    } else {
+        format!("{scope}: ")
+    };
     let reasons: Vec<String> = (0..out.warnings.len())
         .filter(|&i| !crate::post::swallow::is_swallowed_warning(&out.warnings[i]))
         .map(|i| out.format_warning(i))
@@ -178,7 +195,11 @@ pub(crate) fn run_refusing_swallowed<'a>(
     options: &serde_json::Value,
     id: &crate::post::ProgramId,
 ) -> Result<crate::post::engine::PostOutput, Refusal> {
-    let prefix = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    let prefix = if scope.is_empty() {
+        String::new()
+    } else {
+        format!("{scope}: ")
+    };
     let out = crate::post::engine::run_program_with(cps, mch, stream, options, id)
         .map_err(|e| format!("{prefix}post engine: {}", e.shown()))?;
     if out.swallowed > 0 {
@@ -199,5 +220,9 @@ fn ranges(moves: &[usize]) -> String {
     if runs.len() <= RANGES_SHOWN {
         return runs.join(", ");
     }
-    format!("{} and {} more range(s)", runs[..RANGES_SHOWN].join(", "), runs.len() - RANGES_SHOWN)
+    format!(
+        "{} and {} more range(s)",
+        runs[..RANGES_SHOWN].join(", "),
+        runs.len() - RANGES_SHOWN
+    )
 }

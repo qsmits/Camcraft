@@ -38,7 +38,10 @@ impl Held {
         } else {
             (facets - self.lo) % 2
         };
-        Self { lo, hi: self.hi + facets }
+        Self {
+            lo,
+            hi: self.hi + facets,
+        }
     }
 
     /// The counts behind all of `walls`, from the one with the largest distance on.
@@ -48,7 +51,9 @@ impl Held {
     #[must_use]
     pub fn past_all(self, mut walls: Vec<(f64, &Triangle)>, tol: f64) -> Self {
         walls.sort_by(|(a, _), (b, _)| b.total_cmp(a));
-        let same = |(a, t): &(f64, &Triangle), (b, u): &(f64, &Triangle)| a - b <= tol && parallel(u, t.normal());
+        let same = |(a, t): &(f64, &Triangle), (b, u): &(f64, &Triangle)| {
+            a - b <= tol && parallel(u, t.normal())
+        };
         let mut held = self;
         let mut rest = walls.as_slice();
         while let Some(wall) = rest.first() {
@@ -63,7 +68,10 @@ impl Held {
     /// only when a way missed a facet, and then the two say nothing.
     #[must_use]
     pub fn and(self, other: Self) -> Option<Self> {
-        (self.lo % 2 == other.lo % 2).then(|| Self { lo: self.lo.max(other.lo), hi: self.hi.min(other.hi) })
+        (self.lo % 2 == other.lo % 2).then(|| Self {
+            lo: self.lo.max(other.lo),
+            hi: self.hi.min(other.hi),
+        })
     }
 
     #[must_use]
@@ -77,7 +85,13 @@ impl Held {
 /// within `tol` of the way; more facets do not change the answer. Facets not more
 /// than `one_place` apart are at one place. `None` if the way passes within `tol`
 /// of an edge.
-pub fn held_along<'a>(facets: impl Iterator<Item = &'a Triangle>, o: Point3, d: Point3, tol: f64, one_place: f64) -> Option<Held> {
+pub fn held_along<'a>(
+    facets: impl Iterator<Item = &'a Triangle>,
+    o: Point3,
+    d: Point3,
+    tol: f64,
+    one_place: f64,
+) -> Option<Held> {
     let mut walls: Vec<(f64, &Triangle)> = Vec::new();
     for t in facets {
         match meet(t, o, d, tol) {
@@ -99,7 +113,11 @@ pub fn parallel(t: &Triangle, n: Point3) -> bool {
 /// Two unit vectors square to the unit vector `d` and to each other.
 #[must_use]
 pub fn square_to(d: Point3) -> (Point3, Point3) {
-    let flat = if d.x.abs() < 0.6 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
+    let flat = if d.x.abs() < 0.6 {
+        Point3::new(1.0, 0.0, 0.0)
+    } else {
+        Point3::new(0.0, 1.0, 0.0)
+    };
     let u = d.cross(flat);
     let len = u.dot(u).sqrt();
     let u = Point3::new(u.x / len, u.y / len, u.z / len);
@@ -127,10 +145,18 @@ pub fn meet(t: &Triangle, o: Point3, d: Point3, tol: f64) -> Option<Meet> {
     // The place on the line, kept between the corners: a steep facet that the
     // line passes beside has its plane far off.
     let ends = v.map(|q| q.dot(d));
-    let (lo, hi) = ends.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| (lo.min(*a), hi.max(*a)));
+    let (lo, hi) = ends
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| {
+            (lo.min(*a), hi.max(*a))
+        });
     let plane = (v[1] - v[0]).cross(v[2] - v[0]);
     let at = plane.dot(v[0]) / plane.dot(d);
-    let at = if at.is_finite() { at.max(lo).min(hi) } else { hi };
+    let at = if at.is_finite() {
+        at.max(lo).min(hi)
+    } else {
+        hi
+    };
     Some(Meet { at, lo, hi, near })
 }
 
@@ -144,7 +170,11 @@ fn holds_zero(p: [(f64, f64); 3], tol: f64) -> Option<bool> {
     let near = sides.iter().any(|(a, b)| {
         let e = (b.0 - a.0, b.1 - a.1);
         let len2 = e.0 * e.0 + e.1 * e.1;
-        let k = if len2 > 0.0 { (-(a.0 * e.0 + a.1 * e.1) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        let k = if len2 > 0.0 {
+            (-(a.0 * e.0 + a.1 * e.1) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let off = (a.0 + e.0 * k, a.1 + e.1 * k);
         off.0 * off.0 + off.1 * off.1 <= tol * tol
     });

@@ -15,9 +15,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use boa_engine::Source;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use super::{arg_str, boot, engine_text, only_keys, outcome, Env, ScriptOutcome, Verb};
+use super::{Env, ScriptOutcome, Verb, arg_str, boot, engine_text, only_keys, outcome};
 use crate::mcp::link_client::Session;
 
 /// Run one job script with its verbs on the window of `session`.
@@ -62,9 +62,18 @@ pub(crate) fn verb(env: &mut Env, verb: &Verb, args: Vec<Value>) -> Result<Value
     }
     // #8281: the window moved the origin and names its from and to there;
     // this run's log names the origin too.
-    let moved: Vec<String> = answers.iter().filter_map(|a| a["origins_moved"].as_array()).flatten().filter_map(|w| w.as_str().map(str::to_owned)).collect();
+    let moved: Vec<String> = answers
+        .iter()
+        .filter_map(|a| a["origins_moved"].as_array())
+        .flatten()
+        .filter_map(|w| w.as_str().map(str::to_owned))
+        .collect();
     if !moved.is_empty() {
-        env.logs.push(format!("cam.{}: {} moved with the stock in the window (the window names from and to)", verb.name, moved.join(", ")));
+        env.logs.push(format!(
+            "cam.{}: {} moved with the stock in the window (the window names from and to)",
+            verb.name,
+            moved.join(", ")
+        ));
     }
     Ok(join(verb.name, answers))
 }
@@ -72,7 +81,9 @@ pub(crate) fn verb(env: &mut Env, verb: &Verb, args: Vec<Value>) -> Result<Value
 /// One tool call on the window: its answer, or its refusal text and the
 /// findings that came with it (#5859).
 fn remote(session: &mut Session, tool: &str, args: &Value) -> Result<Value, (String, Vec<Value>)> {
-    let result = session.call(tool, args).map_err(|e| (e.to_string(), Vec::new()))?;
+    let result = session
+        .call(tool, args)
+        .map_err(|e| (e.to_string(), Vec::new()))?;
     let text = result["content"]
         .as_array()
         .into_iter()
@@ -81,10 +92,16 @@ fn remote(session: &mut Session, tool: &str, args: &Value) -> Result<Value, (Str
         .collect::<Vec<_>>()
         .join("\n");
     if result["isError"] == Value::Bool(true) {
-        let findings = result["structuredContent"]["findings"].as_array().cloned().unwrap_or_default();
+        let findings = result["structuredContent"]["findings"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         return Err((text, findings));
     }
-    Ok(result.get("structuredContent").cloned().unwrap_or(Value::String(text)))
+    Ok(result
+        .get("structuredContent")
+        .cloned()
+        .unwrap_or(Value::String(text)))
 }
 
 /// The answers of a verb's tool calls as the verb's one answer.
@@ -92,7 +109,12 @@ fn join(name: &str, answers: Vec<Value>) -> Value {
     if name == "generate" {
         let ops: Vec<Value> = answers
             .into_iter()
-            .flat_map(|a| a.get("generated").and_then(Value::as_array).cloned().unwrap_or_default())
+            .flat_map(|a| {
+                a.get("generated")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default()
+            })
             .collect();
         return Value::Array(ops);
     }
@@ -160,17 +182,26 @@ open the file in the window (File > Open)"
 /// `cam.post({to, cps?})` as the `post` tool; `program` and `options`
 /// have no argument there, so they are refused by name.
 fn post(args: &[Value]) -> Result<Vec<(String, Value)>, String> {
-    let opts = only_keys(args.first().unwrap_or(&Value::Null), &["to", "cps", "program", "options"])?;
+    let opts = only_keys(
+        args.first().unwrap_or(&Value::Null),
+        &["to", "cps", "program", "options"],
+    )?;
     for key in ["program", "options"] {
         if opts.get(key).is_some_and(|v| !v.is_null()) {
-            return Err(format!("\"{key}\" is not available on a window: the window's post tool takes only to and cps"));
+            return Err(format!(
+                "\"{key}\" is not available on a window: the window's post tool takes only to and cps"
+            ));
         }
     }
     let mut a = Map::new();
     match opts.get("to") {
         Some(Value::String(s)) => a.insert("output".to_owned(), json!(s)),
         Some(_) => return Err("\"to\" must be a path string".into()),
-        None => return Err("a \"to\" path is required - a program that exists nowhere is not a result".into()),
+        None => {
+            return Err(
+                "a \"to\" path is required - a program that exists nowhere is not a result".into(),
+            );
+        }
     };
     match opts.get("cps") {
         None | Some(Value::Null) => {}
@@ -185,7 +216,12 @@ fn post(args: &[Value]) -> Result<Vec<(String, Value)>, String> {
 /// Positional arguments as named tool arguments; a null is left out.
 fn positional(args: &[Value], keys: &[&str]) -> Result<Map<String, Value>, String> {
     if args.len() > keys.len() {
-        return Err(format!("takes at most {} argument(s) ({}), got {}", keys.len(), keys.join(", "), args.len()));
+        return Err(format!(
+            "takes at most {} argument(s) ({}), got {}",
+            keys.len(),
+            keys.join(", "),
+            args.len()
+        ));
     }
     Ok(keys
         .iter()
@@ -198,14 +234,20 @@ fn positional(args: &[Value], keys: &[&str]) -> Result<Map<String, Value>, Strin
 /// `(first, options?)`: the options object with `first` under `key`.
 fn with_options(args: &[Value], key: &str) -> Result<Value, String> {
     if args.len() > 2 {
-        return Err(format!("takes a {key} and one options object, got {} arguments", args.len()));
+        return Err(format!(
+            "takes a {key} and one options object, got {} arguments",
+            args.len()
+        ));
     }
     let mut a = match args.get(1) {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(m)) => m.clone(),
         Some(_) => return Err("an options object was expected".into()),
     };
-    a.insert(key.to_owned(), json!(arg_str(args, 0, &format!("a {key}"))?));
+    a.insert(
+        key.to_owned(),
+        json!(arg_str(args, 0, &format!("a {key}"))?),
+    );
     Ok(Value::Object(a))
 }
 

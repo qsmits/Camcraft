@@ -21,8 +21,8 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    profile_finish, profile_offset, profile_rough, silhouette, ProfileFinishParams,
-    ProfileRoughParams,
+    ProfileFinishParams, ProfileRoughParams, profile_finish, profile_offset, profile_rough,
+    silhouette,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -43,7 +43,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -61,7 +66,17 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
 /// capped both ends. Its shoulder at z 2 is the case a global sort
 /// would break - the step face is a DESCENDING vertical pair there.
 fn bar() -> Vec<Triangle> {
-    revolve(16, &[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)])
+    revolve(
+        16,
+        &[
+            (0.0, -16.0),
+            (6.0, -16.0),
+            (6.0, 2.0),
+            (5.0, 2.0),
+            (5.0, 16.0),
+            (0.0, 16.0),
+        ],
+    )
 }
 
 /// A flange over a long neck: r 6 to z 2, then r 3 to z 20. The
@@ -69,7 +84,17 @@ fn bar() -> Vec<Triangle> {
 /// fit's isotropy gate, and the 3.0 of standing shell below the
 /// flange forces a real multi-rung roughing ladder.
 fn flange() -> Vec<Triangle> {
-    revolve(16, &[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.0, 2.0), (3.0, 20.0), (0.0, 20.0)])
+    revolve(
+        16,
+        &[
+            (0.0, -16.0),
+            (6.0, -16.0),
+            (6.0, 2.0),
+            (3.0, 2.0),
+            (3.0, 20.0),
+            (0.0, 20.0),
+        ],
+    )
 }
 
 /// A narrow groove in a long wall: 1.0 wide, 2.0 deep, stations
@@ -183,7 +208,10 @@ fn the_ride_stands_on_the_nose_everywhere() {
     let cl = profile_offset(&pts, NOSE, TOL, -16.0, 16.0).expect("a ride");
     for &(s, r) in &cl {
         let d = dist_to(s, r, &pts);
-        assert!((d - NOSE).abs() < 1e-6, "ride at station {s} floats or bites: dist {d}");
+        assert!(
+            (d - NOSE).abs() < 1e-6,
+            "ride at station {s} floats or bites: dist {d}"
+        );
     }
     // On the wall it rides at 6 + nose, on the neck at 5 + nose:
     // the offsets a finish pass must leave as its own signature.
@@ -204,11 +232,17 @@ fn a_narrow_groove_bridges_itself() {
         if s > -4.2 && s < -2.8 {
             // Inside the groove's reach band the ball stands on the
             // LIPS' circles, never on the floor's claim.
-            assert!(r > 6.5, "the nose dove into a 1.0-wide groove at {s} (r {r})");
+            assert!(
+                r > 6.5,
+                "the nose dove into a 1.0-wide groove at {s} (r {r})"
+            );
         }
     }
     for &(s, r) in &cl {
-        assert!((dist_to(s, r, &pts) - NOSE).abs() < 1e-6, "grooved ride strayed at {s}");
+        assert!(
+            (dist_to(s, r, &pts) - NOSE).abs() < 1e-6,
+            "grooved ride strayed at {s}"
+        );
     }
 }
 
@@ -243,18 +277,28 @@ fn the_finish_rides_once_and_leads_radially() {
         feeds += 1;
         let (a, b) = (sr(&f, m.from), sr(&f, m.to));
         if (a.0 - b.0).abs() < 1e-9 && a.1 > sky + 1e-3 {
-            assert_eq!(m.feed, Some(60.0), "the radial lead-in is a plunge, not a traverse");
+            assert_eq!(
+                m.feed,
+                Some(60.0),
+                "the radial lead-in is a plunge, not a traverse"
+            );
             plunges += 1;
         } else {
             assert_eq!(m.feed, Some(120.0), "in-cut motion at the traverse feed");
-            assert!(b.0 >= a.0 - 1e-9, "the ride walks ascending: {a:?} -> {b:?}");
+            assert!(
+                b.0 >= a.0 - 1e-9,
+                "the ride walks ascending: {a:?} -> {b:?}"
+            );
         }
     }
     assert_eq!(plunges, 1, "one ride: one radial lead-in");
     assert!(feeds > 20, "a whole bar in one ride is a lot of traverse");
     let last = t.moves.last().expect("a path ends");
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!(last.to.z > 23.0, "the program goes home above the rapids plane");
+    assert!(
+        last.to.z > 23.0,
+        "the program goes home above the rapids plane"
+    );
 }
 
 #[test]
@@ -294,7 +338,9 @@ fn the_rough_ladder_leaves_a_constant_stock() {
         if (a.0 - b.0).abs() < 1e-9 && a.1 > sky + 1e-3 {
             rung_top.push(0.0f64); // a plunge: the next rung begins
         }
-        let tail = rung_top.last_mut().expect("a rung begins before its first cut");
+        let tail = rung_top
+            .last_mut()
+            .expect("a rung begins before its first cut");
         *tail = tail.max(b.1);
         let d = dist_to(b.0, b.1, &pts);
         assert!(
@@ -310,7 +356,10 @@ fn the_rough_ladder_leaves_a_constant_stock() {
         rung_top.windows(2).all(|w| w[0] >= w[1] - 1e-9),
         "ladder order broke (must start outermost): {rung_top:?}"
     );
-    assert!(leave_touched, "the ladder's deepest rung must ride at exactly nose + leave");
+    assert!(
+        leave_touched,
+        "the ladder's deepest rung must ride at exactly nose + leave"
+    );
 }
 
 #[test]
@@ -360,7 +409,10 @@ fn every_refusal_names_itself() {
     // A nan number, and no facets at all.
     let mut p = fin;
     p.top_z = f64::NAN;
-    assert!(profile_finish(&bar(), &p).is_err(), "a nan height is refused");
+    assert!(
+        profile_finish(&bar(), &p).is_err(),
+        "a nan height is refused"
+    );
     assert!(profile_finish(&[], &fin).is_err(), "no facets to turn");
 
     // The lying axis: profile::Frame::about's own refusal, reached
@@ -391,7 +443,10 @@ fn every_refusal_names_itself() {
     let err = profile_rough(&flange(), &r).expect_err("1.7 > 2*0.8");
     assert!(format!("{err:?}").contains("stepdown"), "{err:?}");
     r.stepdown = 1.6;
-    assert!(profile_rough(&flange(), &r).is_ok(), "2r is the last lawful infeed");
+    assert!(
+        profile_rough(&flange(), &r).is_ok(),
+        "2r is the last lawful infeed"
+    );
     r.stepdown = 0.8;
     r.stock_to_leave = -0.1;
     let err = profile_rough(&flange(), &r).expect_err("negative leave");
@@ -425,5 +480,8 @@ fn two_bars_are_not_one_profile() {
         },
     )
     .expect_err("a gapped model is not a bar");
-    assert!(format!("{err:?}").contains("not one continuous turned body"), "{err:?}");
+    assert!(
+        format!("{err:?}").contains("not one continuous turned body"),
+        "{err:?}"
+    );
 }

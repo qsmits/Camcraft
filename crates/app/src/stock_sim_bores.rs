@@ -18,14 +18,30 @@ fn through_bores(facets: &[Triangle]) -> Vec<ThroughBore> {
     holes
         .into_iter()
         .filter(|h| h.through)
-        .map(|h| ThroughBore { x: h.xy.x, y: h.xy.y, r: h.radius, z_lo: h.floor_z, z_hi: h.entry_z })
+        .map(|h| ThroughBore {
+            x: h.xy.x,
+            y: h.xy.y,
+            r: h.radius,
+            z_lo: h.floor_z,
+            z_hi: h.entry_z,
+        })
         .collect()
 }
 
 /// Credit the chord band on the same lattice and model face that were judged.
-pub(super) fn credit_face(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], credited: &mut Credits) {
+pub(super) fn credit_face(
+    dev: &mut Deviation,
+    dex: &Dexel,
+    facets: &[Triangle],
+    credited: &mut Credits,
+) {
     if dev.gouge_cells > 0 {
-        credited.extend(credit_through_bores(dev, dex, facets, &through_bores(facets)));
+        credited.extend(credit_through_bores(
+            dev,
+            dex,
+            facets,
+            &through_bores(facets),
+        ));
     }
 }
 

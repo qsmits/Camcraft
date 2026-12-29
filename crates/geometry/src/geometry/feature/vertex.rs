@@ -40,14 +40,18 @@ pub fn corner_verts(features: &Features) -> Vec<u32> {
 /// The corner index whose id is `id`, if the vertex is still in the model.
 #[must_use]
 pub fn resolve_vertex(features: &Features, id: VertexId) -> Option<u32> {
-    corner_verts(features).into_iter().find(|&vi| vertex_id(features, vi) == Some(id))
+    corner_verts(features)
+        .into_iter()
+        .find(|&vi| vertex_id(features, vi) == Some(id))
 }
 
 /// Every corner's id, ascending - the revision check's binary-search set.
 #[must_use]
 pub fn vertex_ids(features: &Features) -> Vec<VertexId> {
-    let mut ids: Vec<VertexId> =
-        corner_verts(features).into_iter().filter_map(|vi| vertex_id(features, vi)).collect();
+    let mut ids: Vec<VertexId> = corner_verts(features)
+        .into_iter()
+        .filter_map(|vi| vertex_id(features, vi))
+        .collect();
     ids.sort_unstable();
     ids.dedup();
     ids

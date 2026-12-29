@@ -18,7 +18,7 @@ use camcraft_motion::cl::{ArcPlane, MoveKind, PathBuilder, Toolpath};
 use camcraft_motion::entry_arc::arc_lead_swept;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::Point3;
-use camcraft_motion::machining2d::{fillet_corners, Legal, Seg, MIN_BLEND_RADIUS};
+use camcraft_motion::machining2d::{Legal, MIN_BLEND_RADIUS, Seg, fillet_corners};
 
 fn p(x: f64, y: f64) -> Point2 {
     Point2::new(x, y)
@@ -43,8 +43,16 @@ fn posted(walk: &[Seg], start: Point2, z: f64) -> Toolpath {
     let mut b = PathBuilder::new(Point3::new(start.x, start.y, z));
     for s in walk {
         match s {
-            Seg::Line(qs) => qs.iter().for_each(|q| b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(500.0))),
-            Seg::Arc { center, ccw, to } => b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(500.0), *center, *ccw),
+            Seg::Line(qs) => qs
+                .iter()
+                .for_each(|q| b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(500.0))),
+            Seg::Arc { center, ccw, to } => b.push_arc(
+                MoveKind::Feed,
+                Point3::new(to.x, to.y, z),
+                Some(500.0),
+                *center,
+                *ccw,
+            ),
         }
     }
     b.finish()
@@ -54,19 +62,44 @@ fn posted(walk: &[Seg], start: Point2, z: f64) -> Toolpath {
 /// `MIN_BLEND_RADIUS`, is an arc of about 0.1 um of chord (#3463).
 #[test]
 fn a_fillet_at_its_radius_floor_leaves_the_builder_no_sub_micrometre_arc() {
-    let room = Region::new(vec![Loop::new(vec![p(-100.0, -100.0), p(100.0, -100.0), p(100.0, 100.0), p(-100.0, 100.0)]).expect("loop")])
-        .expect("region");
-    let legal = Legal { region: &room, inside: true, air_left: None };
+    let room = Region::new(vec![
+        Loop::new(vec![
+            p(-100.0, -100.0),
+            p(100.0, -100.0),
+            p(100.0, 100.0),
+            p(-100.0, 100.0),
+        ])
+        .expect("loop"),
+    ])
+    .expect("region");
+    let legal = Legal {
+        region: &room,
+        inside: true,
+        air_left: None,
+    };
     let turn = 0.6_f64.to_radians();
     let start = p(0.0, 0.0);
-    let walk = vec![Seg::Line(vec![p(10.0, 0.0), p(10.0 + 10.0 * turn.cos(), 10.0 * turn.sin())])];
+    let walk = vec![Seg::Line(vec![
+        p(10.0, 0.0),
+        p(10.0 + 10.0 * turn.cos(), 10.0 * turn.sin()),
+    ])];
     let (out, _) = fillet_corners(&walk, start, MIN_BLEND_RADIUS, 0.001, &legal);
-    assert!(out.iter().any(|s| matches!(s, Seg::Arc { .. })), "the fixture rounds the corner: {out:?}");
+    assert!(
+        out.iter().any(|s| matches!(s, Seg::Arc { .. })),
+        "the fixture rounds the corner: {out:?}"
+    );
     let t = posted(&out, start, -1.0);
     let short: Vec<f64> = arc_chords(&t).into_iter().filter(|c| *c < 0.001).collect();
-    assert!(short.is_empty(), "#3463: the fillet posts arcs under one micrometre: {short:?}");
+    assert!(
+        short.is_empty(),
+        "#3463: the fillet posts arcs under one micrometre: {short:?}"
+    );
     assert!(t.is_chained());
-    assert_eq!(t.end().map(|e| (e.x, e.y)), Some((10.0 + 10.0 * turn.cos(), 10.0 * turn.sin())), "the walk still ends where it did");
+    assert_eq!(
+        t.end().map(|e| (e.x, e.y)),
+        Some((10.0 + 10.0 * turn.cos(), 10.0 * turn.sin())),
+        "the walk still ends where it did"
+    );
 }
 
 /// The vertical arc lead under a tiny sweep cap: R0.5 through 1.8e-3 rad
@@ -84,10 +117,24 @@ fn a_sweep_capped_arc_lead_under_one_micrometre_leaves_the_builder_no_arc() {
     let ang = |q: Point3| (q.x - cx).atan2(q.z - cz);
     let ccw = (ang(end) - ang(start)).rem_euclid(std::f64::consts::TAU) < std::f64::consts::PI;
     let chord = (end.x - start.x).hypot(end.z - start.z);
-    assert!(chord > 0.0 && chord < 0.001, "the fixture states a sub-micrometre lead: {chord} mm");
+    assert!(
+        chord > 0.0 && chord < 0.001,
+        "the fixture states a sub-micrometre lead: {chord} mm"
+    );
     let mut b = PathBuilder::new(start);
-    b.push_arc_in(MoveKind::Feed, end, Some(500.0), p(cx, cz), ccw, ArcPlane::Xz);
+    b.push_arc_in(
+        MoveKind::Feed,
+        end,
+        Some(500.0),
+        p(cx, cz),
+        ccw,
+        ArcPlane::Xz,
+    );
     let t = b.finish();
-    assert!(arc_chords(&t).is_empty(), "#3463: the lead posts an arc of {chord} mm: {:?}", t.moves);
+    assert!(
+        arc_chords(&t).is_empty(),
+        "#3463: the lead posts an arc of {chord} mm: {:?}",
+        t.moves
+    );
     assert_eq!(t.end(), Some(end), "the lead still ends on the pass entry");
 }

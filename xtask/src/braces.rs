@@ -97,7 +97,10 @@ pub fn code(line: &str, st: &mut Lex) -> String {
         }
         i += 1;
     }
-    c.iter().zip(keep).map(|(&ch, k)| if k { ch } else { ' ' }).collect()
+    c.iter()
+        .zip(keep)
+        .map(|(&ch, k)| if k { ch } else { ' ' })
+        .collect()
 }
 
 #[cfg(test)]

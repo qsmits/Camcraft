@@ -24,7 +24,13 @@ pub(super) fn rows(
         .into_iter()
         // docs/decisions/343 (owner, 22 Dec): a fixture stands under its setup's Fixtures row only;
         // one whose setup is gone has no such row and stands here.
-        .filter(|(name, e)| if model::is_fixture(&state.world, e) { !held(name) } else { model_group::group_of_model(&state.world, name).is_none() })
+        .filter(|(name, e)| {
+            if model::is_fixture(&state.world, e) {
+                !held(name)
+            } else {
+                model_group::group_of_model(&state.world, name).is_none()
+            }
+        })
         .collect();
     let profiles = profiles(state);
     if groups.is_empty() && ungrouped.is_empty() && profiles.is_empty() {
@@ -43,7 +49,11 @@ pub(super) fn rows(
     }
     for (key, def) in groups {
         let expanded = state.model_group_expanded(&key);
-        let hidden = state.model_groups.hidden_model_groups.iter().any(|name| name == &key);
+        let hidden = state
+            .model_groups
+            .hidden_model_groups
+            .iter()
+            .any(|name| name == &key);
         let mut suffix = count(def.members.len(), "model");
         if hidden {
             if !suffix.is_empty() {
@@ -94,7 +104,8 @@ pub(super) fn rows(
     for (name, entity) in ungrouped {
         let selected = state.selection().is_selected(&state.world, &entity);
         let hidden = state.model_hidden_in_view(&name);
-        let (suffix, kind, icon) = model_row_marks(model::is_fixture(&state.world, &entity), hidden);
+        let (suffix, kind, icon) =
+            model_row_marks(model::is_fixture(&state.world, &entity), hidden);
         let selected = matches!(target, UiTarget::Model(n) if *n == name) || selected;
         push_row(
             rows,
@@ -111,9 +122,26 @@ pub(super) fn rows(
     }
     for (setup, name) in profiles {
         let hidden = state.hidden_models.contains(&name);
-        let selected = model::find_by_name(&state.world, &name).is_some_and(|e| state.selection().is_selected(&state.world, &e));
-        let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
-        push_row(rows, leaves, name.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, 1, Leaf::Sketch(setup, name));
+        let selected = model::find_by_name(&state.world, &name)
+            .is_some_and(|e| state.selection().is_selected(&state.world, &e));
+        let suffix = if hidden {
+            "Profile (hidden)"
+        } else {
+            "Profile"
+        }
+        .to_owned();
+        push_row(
+            rows,
+            leaves,
+            name.clone(),
+            suffix,
+            tree_rows::Kind::Model,
+            Some(Icon::Contour),
+            selected,
+            hidden,
+            1,
+            Leaf::Sketch(setup, name),
+        );
     }
 }
 
@@ -122,7 +150,11 @@ fn held_by_a_setup(state: &State) -> Vec<String> {
     let w = &state.world;
     let names = setup::names(w);
     let of = |ctx: Option<&str>| fixture::tagged(w, ctx).into_iter().map(|(name, _)| name);
-    if names.is_empty() { of(None).collect() } else { names.iter().flat_map(|n| of(Some(n))).collect() }
+    if names.is_empty() {
+        of(None).collect()
+    } else {
+        names.iter().flat_map(|n| of(Some(n))).collect()
+    }
 }
 
 /// The profiles placed on a stock, each with its setup (`""` - the implicit one).
@@ -131,7 +163,13 @@ fn profiles(state: &State) -> Vec<(String, String)> {
     let names = setup::names(w);
     let of = |ctx: Option<&str>| {
         let setup = ctx.unwrap_or_default().to_owned();
-        sketch::placed_in(w, ctx).into_iter().map(move |name| (setup.clone(), name))
+        sketch::placed_in(w, ctx)
+            .into_iter()
+            .map(move |name| (setup.clone(), name))
     };
-    if names.is_empty() { of(None).collect() } else { names.iter().flat_map(|n| of(Some(n))).collect() }
+    if names.is_empty() {
+        of(None).collect()
+    } else {
+        names.iter().flat_map(|n| of(Some(n))).collect()
+    }
 }

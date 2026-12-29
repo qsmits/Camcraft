@@ -102,7 +102,11 @@ pub fn assign(tools: Vec<(String, Option<u32>)>) -> Result<Vec<(String, u32)>, S
 /// The number the named tool posts as, if it is a tool.
 #[must_use]
 pub fn number_of(world: &World, tool: &str) -> Option<u32> {
-    numbers(world).ok()?.into_iter().find(|(n, _)| n == tool).map(|(_, t)| t)
+    numbers(world)
+        .ok()?
+        .into_iter()
+        .find(|(n, _)| n == tool)
+        .map(|(_, t)| t)
 }
 
 /// The clash law for one program: among the tools it uses (`used`, names,
@@ -120,7 +124,10 @@ pub fn clash(world: &World, used: &[String]) -> Option<String> {
         let Some((_, number)) = all.iter().find(|(n, _)| n == name) else {
             continue; // not a tool: the post names that refusal itself
         };
-        if let Some((other, _)) = seen.iter().find(|(o, t)| *t == *number && *o != name.as_str()) {
+        if let Some((other, _)) = seen
+            .iter()
+            .find(|(o, t)| *t == *number && *o != name.as_str())
+        {
             return Some(format!(
                 "tools '{other}' and '{name}' would both post as T{number} - give one of them its own tool number"
             ));
@@ -141,18 +148,27 @@ pub fn clash(world: &World, used: &[String]) -> Option<String> {
 /// one machine refuses with the exact #221 message; a multi-machine one
 /// prefixes the mount it found the clash on.
 #[must_use]
-pub fn clash_per_machine(world: &World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> Option<String> {
+pub fn clash_per_machine(
+    world: &World,
+    ops: &[(String, flecs_ecs::prelude::Entity)],
+) -> Option<String> {
     if let Some(why) = crate::tool_reservations::program_refusal(world, ops) {
         return Some(why);
     }
     let mounts = crate::setup_mount::program_mounts(world, false);
     let setup_of = |e: &flecs_ecs::prelude::Entity| {
         model::operation_of(world, e).map(|op| {
-            (crate::setup::effective(world, op.setup.as_deref()).unwrap_or_default(), op.tool)
+            (
+                crate::setup::effective(world, op.setup.as_deref()).unwrap_or_default(),
+                op.tool,
+            )
         })
     };
     if mounts.len() <= 1 {
-        let used: Vec<String> = ops.iter().filter_map(|(_, e)| setup_of(e).map(|(_, t)| t)).collect();
+        let used: Vec<String> = ops
+            .iter()
+            .filter_map(|(_, e)| setup_of(e).map(|(_, t)| t))
+            .collect();
         return clash(world, &used);
     }
     for m in &mounts {

@@ -28,15 +28,22 @@ pub fn snap_turn(a: f64) -> f64 {
 /// the right one, both clipped to `reach`, plus the chain's end-to-end
 /// direction. The chain runs on straight past each end along its end
 /// tangent - the textbook way to let an open curve split a plane.
-pub fn sides_of_chain(pts: &[Point2], reach: &Region) -> Result<(Region, Region, f64), BoundaryError> {
+pub fn sides_of_chain(
+    pts: &[Point2],
+    reach: &Region,
+) -> Result<(Region, Region, f64), BoundaryError> {
     let mut p: Vec<Point2> = Vec::with_capacity(pts.len());
     for q in pts {
-        if p.last().is_none_or(|l: &Point2| (l.x - q.x).hypot(l.y - q.y) > 1e-9) {
+        if p.last()
+            .is_none_or(|l: &Point2| (l.x - q.x).hypot(l.y - q.y) > 1e-9)
+        {
             p.push(*q);
         }
     }
     let (Some(&first), Some(&last)) = (p.first(), p.last()) else {
-        return Err(BoundaryError::Invalid("the open boundary holds no points - re-pick it".into()));
+        return Err(BoundaryError::Invalid(
+            "the open boundary holds no points - re-pick it".into(),
+        ));
     };
     if p.len() < 2 {
         return Err(BoundaryError::Invalid(
@@ -72,7 +79,11 @@ pub fn sides_of_chain(pts: &[Point2], reach: &Region) -> Result<(Region, Region,
     let side = |ccw: bool| -> Result<Region, BoundaryError> {
         // From the end's angle back to the start's, the long way round
         // the side we close.
-        let mut sweep = if ccw { (ts - te).rem_euclid(tau) } else { -(te - ts).rem_euclid(tau) };
+        let mut sweep = if ccw {
+            (ts - te).rem_euclid(tau)
+        } else {
+            -(te - ts).rem_euclid(tau)
+        };
         if sweep.abs() < 1e-6 {
             sweep = if ccw { tau } else { -tau };
         }
@@ -83,7 +94,10 @@ pub fn sides_of_chain(pts: &[Point2], reach: &Region) -> Result<(Region, Region,
         let steps = 128;
         for k in 0..=steps {
             let t = te + sweep * f64::from(k) / f64::from(steps);
-            ring.push(Point2::new(c.x + 3.0 * big * t.cos(), c.y + 3.0 * big * t.sin()));
+            ring.push(Point2::new(
+                c.x + 3.0 * big * t.cos(),
+                c.y + 3.0 * big * t.sin(),
+            ));
         }
         let lp = Loop::new(ring)?;
         let half = Region::new(vec![lp]).map_err(|_| {

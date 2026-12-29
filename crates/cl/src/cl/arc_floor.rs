@@ -48,9 +48,12 @@ fn on_one_ray(s: (i64, i64), e: (i64, i64), c: (i64, i64)) -> bool {
     if (su == 0 && sv == 0) || (eu == 0 && ev == 0) {
         return true;
     }
-    let (Some(a), Some(b), Some(p), Some(q)) =
-        (su.checked_mul(ev), sv.checked_mul(eu), su.checked_mul(eu), sv.checked_mul(ev))
-    else {
+    let (Some(a), Some(b), Some(p), Some(q)) = (
+        su.checked_mul(ev),
+        sv.checked_mul(eu),
+        su.checked_mul(eu),
+        sv.checked_mul(ev),
+    ) else {
         return false;
     };
     a == b && p.checked_add(q).is_some_and(|dot| dot > 0)
@@ -67,7 +70,13 @@ struct InPlane {
     sweep: f64,
 }
 
-fn in_plane(from: [f64; 3], to: [f64; 3], center: (f64, f64), ccw: bool, plane: ArcPlane) -> Option<InPlane> {
+fn in_plane(
+    from: [f64; 3],
+    to: [f64; 3],
+    center: (f64, f64),
+    ccw: bool,
+    plane: ArcPlane,
+) -> Option<InPlane> {
     // The centre pair is in word order: I J, I K, J K.
     let (u, v, cu, cv) = match plane {
         ArcPlane::Xy => (0, 1, center.0, center.1),
@@ -84,7 +93,12 @@ fn in_plane(from: [f64; 3], to: [f64; 3], center: (f64, f64), ccw: bool, plane: 
     if sweep < 0.0 {
         sweep += std::f64::consts::TAU;
     }
-    Some(InPlane { s: (from[u], from[v]), e: (to[u], to[v]), c: (cu, cv), sweep })
+    Some(InPlane {
+        s: (from[u], from[v]),
+        e: (to[u], to[v]),
+        c: (cu, cv),
+        sweep,
+    })
 }
 
 fn lattice_short(a: &InPlane) -> bool {
@@ -104,7 +118,13 @@ fn lattice_short(a: &InPlane) -> bool {
 /// in-plane ends round to the same micrometre, or to two points on one
 /// ray from the rounded centre. A non-finite value or a full turn stated
 /// as one record is never changed.
-pub fn short_arc_on_lattice(from: [f64; 3], to: [f64; 3], center: (f64, f64), ccw: bool, plane: ArcPlane) -> bool {
+pub fn short_arc_on_lattice(
+    from: [f64; 3],
+    to: [f64; 3],
+    center: (f64, f64),
+    ccw: bool,
+    plane: ArcPlane,
+) -> bool {
     in_plane(from, to, center, ccw, plane).is_some_and(|a| lattice_short(&a))
 }
 
@@ -113,7 +133,13 @@ pub fn short_arc_on_lattice(from: [f64; 3], to: [f64; 3], center: (f64, f64), cc
 /// Such an arc is the straight move to its end: no output format can show
 /// it, and the `.cl` and `.cnc` readers would read its rounded record as a
 /// full turn. `center` is in the word order of `plane`.
-pub fn arc_under_floor(from: Point3, to: Point3, center: Point2, ccw: bool, plane: ArcPlane) -> bool {
+pub fn arc_under_floor(
+    from: Point3,
+    to: Point3,
+    center: Point2,
+    ccw: bool,
+    plane: ArcPlane,
+) -> bool {
     let p = |q: Point3| [q.x, q.y, q.z];
     let Some(a) = in_plane(p(from), p(to), (center.x, center.y), ccw, plane) else {
         return false;
@@ -127,5 +153,6 @@ pub fn arc_under_floor(from: Point3, to: Point3, center: Point2, ccw: bool, plan
 
 /// [`arc_under_floor`] for a move: false for a move with no arc.
 pub fn move_under_floor(m: &Move) -> bool {
-    m.arc.is_some_and(|a| arc_under_floor(m.from, m.to, a.center, a.ccw, a.plane))
+    m.arc
+        .is_some_and(|a| arc_under_floor(m.from, m.to, a.center, a.ccw, a.plane))
 }

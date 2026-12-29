@@ -10,8 +10,8 @@ use flecs_ecs::prelude::World;
 use serde_json::Value;
 
 use super::transport::{
-    ChatTransport, ProviderPreset, ScreenshotAttachment, SelectionSnapshot,
-    check_offline_policy, default_presets, encode_base64,
+    ChatTransport, ProviderPreset, ScreenshotAttachment, SelectionSnapshot, check_offline_policy,
+    default_presets, encode_base64,
 };
 use super::turn::{ChatTurn, TurnStatus, build_turn_messages};
 use super::worker::{
@@ -102,7 +102,8 @@ impl AiChatState {
     }
 
     pub(crate) fn selected_preset_index(&self) -> usize {
-        self.selected_preset.min(self.presets.len().saturating_sub(1))
+        self.selected_preset
+            .min(self.presets.len().saturating_sub(1))
     }
 
     pub(crate) fn selected_preset(&self) -> &ProviderPreset {
@@ -201,13 +202,10 @@ impl AiChatState {
 
         let turn_id = self.next_turn_id;
         self.next_turn_id += 1;
-        let initial_messages = build_turn_messages(&self.turns, &prompt, selection.clone(), screenshot.clone());
+        let initial_messages =
+            build_turn_messages(&self.turns, &prompt, selection.clone(), screenshot.clone());
         self.turns.push(ChatTurn::running(
-            turn_id,
-            prompt,
-            history,
-            selection,
-            screenshot,
+            turn_id, prompt, history, selection, screenshot,
         ));
 
         let model = if self.model_input.trim().is_empty() {

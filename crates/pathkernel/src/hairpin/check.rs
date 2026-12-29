@@ -21,7 +21,11 @@ pub(super) enum Found {
 fn meets(a: &Arc2, p0: Point2, p1: Point2, out: &mut Vec<f64>) {
     let (c, r) = (a.centre(), a.radius());
     let (dx, dy, fx, fy) = (p1.x - p0.x, p1.y - p0.y, p0.x - c.x, p0.y - c.y);
-    let (qa, qb, qc) = (dx * dx + dy * dy, fx * dx + fy * dy, fx * fx + fy * fy - r * r);
+    let (qa, qb, qc) = (
+        dx * dx + dy * dy,
+        fx * dx + fy * dy,
+        fx * fx + fy * fy - r * r,
+    );
     let disc = qb * qb - qa * qc;
     if qa <= 0.0 || disc < 0.0 || !disc.is_finite() {
         return;
@@ -33,7 +37,11 @@ fn meets(a: &Arc2, p0: Point2, p1: Point2, out: &mut Vec<f64>) {
             continue;
         }
         let ang = (p0.y + t * dy - c.y).atan2(p0.x + t * dx - c.x);
-        let delta = if a.sweep() >= 0.0 { (ang - a.start()).rem_euclid(TAU) } else { (a.start() - ang).rem_euclid(TAU) };
+        let delta = if a.sweep() >= 0.0 {
+            (ang - a.start()).rem_euclid(TAU)
+        } else {
+            (a.start() - ang).rem_euclid(TAU)
+        };
         let u = delta / a.sweep().abs();
         if u > 0.0 && u < 1.0 {
             out.push(u);
@@ -51,7 +59,10 @@ fn leaves(area: &Region, a: &Arc2) -> Option<Point2> {
         }
     }
     cuts.sort_by(f64::total_cmp);
-    cuts.windows(2).filter(|w| w[1] - w[0] > 1.0e-12).map(|w| a.point((w[0] + w[1]) / 2.0)).find(|q| !in_area(area, *q))
+    cuts.windows(2)
+        .filter(|w| w[1] - w[0] > 1.0e-12)
+        .map(|w| a.point((w[0] + w[1]) / 2.0))
+        .find(|q| !in_area(area, *q))
 }
 
 /// The number of cells of an arc: each at most [`CHECK_STEP`] long.
@@ -60,7 +71,13 @@ fn cells(a: &Arc2) -> usize {
 }
 
 /// The first point of `a` outside the region (exact), or with g above `bound + tol` (or no g). g is checked at the middle of each cell: the field has no stable g on a shadow ray, where two pieces of a front join (a path that grazes a wall vertex), and a front piece ends there.
-pub(super) fn arc(area: &Region, field: &DistanceField, a: &Arc2, bound: f64, tol: f64) -> Option<Found> {
+pub(super) fn arc(
+    area: &Region,
+    field: &DistanceField,
+    a: &Arc2,
+    bound: f64,
+    tol: f64,
+) -> Option<Found> {
     for q in [a.point(0.0), a.point(1.0)] {
         if !in_area(area, q) {
             return Some(Found::Leaves(q));
@@ -83,10 +100,29 @@ pub(super) fn arc(area: &Region, field: &DistanceField, a: &Arc2, bound: f64, to
 }
 
 /// The first finding over the moves except the cuts (the front is checked whole before the fit); the biarc is held to `next` (the front it joins), the others to `rho`.
-pub(super) fn moves(area: &Region, field: &DistanceField, ms: &[Move], rho: f64, next: f64, tol: f64) -> Option<Found> {
+pub(super) fn moves(
+    area: &Region,
+    field: &DistanceField,
+    ms: &[Move],
+    rho: f64,
+    next: f64,
+    tol: f64,
+) -> Option<Found> {
     ms.iter()
         .filter(|m| m.kind() != super::MoveKind::Cut)
-        .find_map(|m| arc(area, field, m.arc(), if m.kind() == super::MoveKind::Biarc { next } else { rho }, tol))
+        .find_map(|m| {
+            arc(
+                area,
+                field,
+                m.arc(),
+                if m.kind() == super::MoveKind::Biarc {
+                    next
+                } else {
+                    rho
+                },
+                tol,
+            )
+        })
 }
 
 #[cfg(test)]
@@ -97,18 +133,41 @@ mod tests {
 
     /// A square 0 to 40 with a square island 16 to 24.
     fn area() -> Region {
-        let square = |a: f64, b: f64| Loop::new(vec![Point2::new(a, a), Point2::new(b, a), Point2::new(b, b), Point2::new(a, b)]).unwrap();
+        let square = |a: f64, b: f64| {
+            Loop::new(vec![
+                Point2::new(a, a),
+                Point2::new(b, a),
+                Point2::new(b, b),
+                Point2::new(a, b),
+            ])
+            .unwrap()
+        };
         Region::new(vec![square(0.0, 40.0), square(16.0, 24.0)]).unwrap()
     }
 
     /// The arcs: the centre, the radius, the start and the sweep in degrees, the vertex, and a point of the arc in the island (degrees).
     fn arcs() -> [(Arc2, Point2, f64); 2] {
-        let a = |cx: f64, cy: f64, r: f64, start: f64, sweep: f64| Arc2::new(Point2::new(cx, cy), r, start.to_radians(), sweep.to_radians());
+        let a = |cx: f64, cy: f64, r: f64, start: f64, sweep: f64| {
+            Arc2::new(
+                Point2::new(cx, cy),
+                r,
+                start.to_radians(),
+                sweep.to_radians(),
+            )
+        };
         [
             // Into the left edge by 0.97 mm.
-            (a(11.2, 19.2, 5.768882040742383, -125.0, 190.0), Point2::new(16.0, 16.0), 0.0),
+            (
+                a(11.2, 19.2, 5.768882040742383, -125.0, 190.0),
+                Point2::new(16.0, 16.0),
+                0.0,
+            ),
             // Across the island, 5.3 mm above its lower edge.
-            (a(16.8, 13.8, 7.528612089887484, -100.0, 236.0), Point2::new(24.0, 16.0), 60.0),
+            (
+                a(16.8, 13.8, 7.528612089887484, -100.0, 236.0),
+                Point2::new(24.0, 16.0),
+                60.0,
+            ),
         ]
     }
 
@@ -116,12 +175,22 @@ mod tests {
     fn an_arc_into_an_island_at_a_vertex_leaves_the_region() {
         let area = area();
         for (a, v, deg) in arcs() {
-            assert!(area.loops().iter().any(|l| l.points().contains(&v)), "the region keeps the vertex {v:?}");
-            assert!(in_area(&area, a.point(0.0)) && in_area(&area, a.point(1.0)), "the two ends are in the clear");
+            assert!(
+                area.loops().iter().any(|l| l.points().contains(&v)),
+                "the region keeps the vertex {v:?}"
+            );
+            assert!(
+                in_area(&area, a.point(0.0)) && in_area(&area, a.point(1.0)),
+                "the two ends are in the clear"
+            );
             let inside = a.point((deg.to_radians() - a.start()) / a.sweep());
-            assert!(!in_area(&area, inside), "the arc goes through the island at {inside:?}");
+            assert!(
+                !in_area(&area, inside),
+                "the arc goes through the island at {inside:?}"
+            );
             for run in [a, a.reversed()] {
-                let q = leaves(&area, &run).unwrap_or_else(|| panic!("the arc through {v:?} is not found outside"));
+                let q = leaves(&area, &run)
+                    .unwrap_or_else(|| panic!("the arc through {v:?} is not found outside"));
                 assert!(!in_area(&area, q));
             }
         }
@@ -135,10 +204,18 @@ mod tests {
             let mut edges = 0;
             for l in area.loops() {
                 let pts = l.points();
-                for (p0, p1) in pts.iter().zip(pts.iter().cycle().skip(1)).filter(|(p0, p1)| **p0 == v || **p1 == v) {
+                for (p0, p1) in pts
+                    .iter()
+                    .zip(pts.iter().cycle().skip(1))
+                    .filter(|(p0, p1)| **p0 == v || **p1 == v)
+                {
                     let mut out = Vec::new();
                     meets(&a, *p0, *p1, &mut out);
-                    assert_eq!(out.iter().filter(|u| at_v(u)).count(), 1, "the edge {p0:?} to {p1:?} keeps the crossing at {v:?}: {out:?}");
+                    assert_eq!(
+                        out.iter().filter(|u| at_v(u)).count(),
+                        1,
+                        "the edge {p0:?} to {p1:?} keeps the crossing at {v:?}: {out:?}"
+                    );
                     edges += 1;
                 }
             }

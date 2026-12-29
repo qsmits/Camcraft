@@ -144,7 +144,13 @@ fn strip(line: &str) -> String {
 /// not model.
 pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
     let sign = |i: usize| if flip[i] { -1.0 } else { 1.0 };
-    let phys = |c: [f64; 3]| [sign(0) * c[0] + ORIGIN[0], sign(1) * c[1] + ORIGIN[1], sign(2) * c[2] + ORIGIN[2]];
+    let phys = |c: [f64; 3]| {
+        [
+            sign(0) * c[0] + ORIGIN[0],
+            sign(1) * c[1] + ORIGIN[1],
+            sign(2) * c[2] + ORIGIN[2],
+        ]
+    };
     let mut b = Builder::default();
     let mut pos: [Option<f64>; 3] = [None; 3];
     let (mut motion, mut plane) = (0u32, 17u8);
@@ -163,7 +169,10 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
         let mut m99 = false;
         for w in line.split_whitespace() {
             if let Some((name, value)) = w.split_once('=') {
-                if let (Some(n), Ok(v)) = (name.strip_prefix('Q').and_then(|n| n.parse::<u32>().ok()), value.parse::<f64>()) {
+                if let (Some(n), Ok(v)) = (
+                    name.strip_prefix('Q').and_then(|n| n.parse::<u32>().ok()),
+                    value.parse::<f64>(),
+                ) {
                     q.insert(n, v);
                 }
                 continue;
@@ -178,7 +187,11 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
                 words.push((l, v));
             }
         }
-        let gs: Vec<u32> = words.iter().filter(|(l, _)| *l == 'G').map(|(_, v)| (v * 10.0).round() as u32).collect();
+        let gs: Vec<u32> = words
+            .iter()
+            .filter(|(l, _)| *l == 'G')
+            .map(|(_, v)| (v * 10.0).round() as u32)
+            .collect();
         let home = gs.iter().any(|g| [280, 300, 530].contains(g));
         for g in &gs {
             // Heidenhain: G2xx is a cycle definition or a preset.
@@ -187,7 +200,11 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
             let home_inc = home && *g == 910;
             // Heidenhain: G12/G13 polar arcs and G91 (only for the helix).
             let polar = d.heidenhain && [120, 130, 910].contains(g);
-            assert!(KNOWN_G.contains(g) || cycle_def || home_inc || polar, "G{} is not modelled: {raw}", f64::from(*g) / 10.0);
+            assert!(
+                KNOWN_G.contains(g) || cycle_def || home_inc || polar,
+                "G{} is not modelled: {raw}",
+                f64::from(*g) / 10.0
+            );
         }
         let get = |l: char| words.iter().find(|(c, _)| *c == l).map(|(_, v)| *v);
         if home {
@@ -218,7 +235,9 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
                 190 => plane = 19,
                 410 | 420 => comp = Some(*g),
                 800 => cycle = None,
-                730 | 810 | 820 | 830 | 850 | 860 | 890 => cycle = Some(cycle.unwrap_or((None, None))),
+                730 | 810 | 820 | 830 | 850 | 860 | 890 => {
+                    cycle = Some(cycle.unwrap_or((None, None)))
+                }
                 _ => {}
             }
         }
@@ -232,8 +251,12 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
         }
         if d.heidenhain && (inc || motion == 120 || motion == 130) {
             // #4095: `G12/G13 G91 H.. Z..` about the pole; nothing else.
-            assert!(inc && (motion == 120 || motion == 130) && x.is_none() && y.is_none(), "only the G91 polar helix is modelled: {raw}");
-            let from = pos.map(|v| v.unwrap_or_else(|| panic!("a helix from an unknown position: {raw}")));
+            assert!(
+                inc && (motion == 120 || motion == 130) && x.is_none() && y.is_none(),
+                "only the G91 polar helix is modelled: {raw}"
+            );
+            let from =
+                pos.map(|v| v.unwrap_or_else(|| panic!("a helix from an unknown position: {raw}")));
             let pole = centre.unwrap_or_else(|| panic!("a polar helix with no pole: {raw}"));
             let h = get('H').unwrap_or_else(|| panic!("a polar helix with no H: {raw}"));
             let pts = polar_helix(from, pole, h, z.unwrap_or(0.0), motion == 130);
@@ -249,8 +272,12 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
             // A hole: X Y here, cut from the retract plane to the bottom.
             *bottom = z.or(*bottom);
             *retract = get('R').or(*retract);
-            let hx = x.or(pos[0]).unwrap_or_else(|| panic!("a hole with no X: {raw}"));
-            let hy = y.or(pos[1]).unwrap_or_else(|| panic!("a hole with no Y: {raw}"));
+            let hx = x
+                .or(pos[0])
+                .unwrap_or_else(|| panic!("a hole with no X: {raw}"));
+            let hy = y
+                .or(pos[1])
+                .unwrap_or_else(|| panic!("a hole with no Y: {raw}"));
             let (zb, zr) = match (*bottom, *retract) {
                 (Some(zb), Some(zr)) => (zb, zr),
                 _ => panic!("a canned cycle with no Z or R: {raw}"),
@@ -266,9 +293,12 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
             if m99 {
                 // Heidenhain: the positioning block calls the defined
                 // cycle once - from this Z down to surface + depth.
-                let known = |k: usize| end[k].unwrap_or_else(|| panic!("a cycle call at an unknown position: {raw}"));
+                let known = |k: usize| {
+                    end[k].unwrap_or_else(|| panic!("a cycle call at an unknown position: {raw}"))
+                };
                 let at = [known(0), known(1), known(2)];
-                let zb = q.get(&203).copied().unwrap_or(f64::NAN) + q.get(&201).copied().unwrap_or(f64::NAN);
+                let zb = q.get(&203).copied().unwrap_or(f64::NAN)
+                    + q.get(&201).copied().unwrap_or(f64::NAN);
                 assert!(zb.is_finite(), "M99 without a G200 definition: {raw}");
                 b.cutting = false;
                 b.cut(phys(at), vec![phys([at[0], at[1], zb])]);
@@ -282,7 +312,9 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
             continue;
         }
         let known = |p: [Option<f64>; 3], what: &str| -> [f64; 3] {
-            [0, 1, 2].map(|k| p[k].unwrap_or_else(|| panic!("a cut with an unknown {what} position: {raw}")))
+            [0, 1, 2].map(|k| {
+                p[k].unwrap_or_else(|| panic!("a cut with an unknown {what} position: {raw}"))
+            })
         };
         let (from, to) = (known(pos, "start"), known(end, "end"));
         if let Some(g) = comp {
@@ -293,23 +325,39 @@ pub fn controller_trace(program: &str, flip: [bool; 3], d: Dialect) -> Trace {
             let dv = [to[0] - from[0], to[1] - from[1]];
             let left = [-dv[1], dv[0]];
             let off = if g == 410 { left } else { [-left[0], -left[1]] };
-            let (dp, op) = ([sign(0) * dv[0], sign(1) * dv[1]], [sign(0) * off[0], sign(1) * off[1]]);
-            let side = if dp[0] * op[1] - dp[1] * op[0] > 0.0 { CompSide::Left } else { CompSide::Right };
+            let (dp, op) = (
+                [sign(0) * dv[0], sign(1) * dv[1]],
+                [sign(0) * off[0], sign(1) * off[1]],
+            );
+            let side = if dp[0] * op[1] - dp[1] * op[0] > 0.0 {
+                CompSide::Left
+            } else {
+                CompSide::Right
+            };
             b.t.engages.push((b.run(), side));
         }
         let pts: Vec<[f64; 3]> = match motion {
             20 | 30 => {
                 if d.heidenhain {
-                    assert_eq!(from[2], to[2], "a Heidenhain helix requires polar interpolation: {raw}");
+                    assert_eq!(
+                        from[2], to[2],
+                        "a Heidenhain helix requires polar interpolation: {raw}"
+                    );
                 }
                 let c = if let Some(r) = get('R') {
                     radius_centre(from, to, r, plane, motion == 30)
                 } else if d.heidenhain {
-                    let (i, j) = centre.take().unwrap_or_else(|| panic!("an arc with no centre block: {raw}"));
+                    let (i, j) = centre
+                        .take()
+                        .unwrap_or_else(|| panic!("an arc with no centre block: {raw}"));
                     assert_eq!(plane, 17, "a Heidenhain arc is in the main plane: {raw}");
                     [i, j, from[2]]
                 } else {
-                    let (i, j, k) = (get('I').unwrap_or(0.0), get('J').unwrap_or(0.0), get('K').unwrap_or(0.0));
+                    let (i, j, k) = (
+                        get('I').unwrap_or(0.0),
+                        get('J').unwrap_or(0.0),
+                        get('K').unwrap_or(0.0),
+                    );
                     [from[0] + i, from[1] + j, from[2] + k]
                 };
                 arc_dense(from, to, c, plane, motion == 30)
@@ -331,8 +379,16 @@ fn at(run: &[[f64; 3]], lens: &[f64], s: f64) -> [f64; 3] {
     let k = lens.partition_point(|l| *l < s).clamp(1, run.len() - 1);
     let (a, b) = (run[k - 1], run[k]);
     let seg = lens[k] - lens[k - 1];
-    let t = if seg > 1e-12 { ((s - lens[k - 1]) / seg).clamp(0.0, 1.0) } else { 1.0 };
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+    let t = if seg > 1e-12 {
+        ((s - lens[k - 1]) / seg).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+    ]
 }
 
 fn lengths(run: &[[f64; 3]]) -> Vec<f64> {
@@ -354,20 +410,40 @@ pub fn assert_same_trace(want: &Trace, got: &Trace, tol: f64, what: &str) {
         assert!(a.len() >= 2 && b.len() >= 2, "{what}: run {n} is empty");
         let (la, lb) = (lengths(a), lengths(b));
         let (ta, tb) = (la[la.len() - 1], lb[lb.len() - 1]);
-        assert!((ta - tb).abs() <= tol.max(ta * 1e-3), "{what}: run {n} length: CAM {ta:.4} vs machine {tb:.4}");
+        assert!(
+            (ta - tb).abs() <= tol.max(ta * 1e-3),
+            "{what}: run {n} length: CAM {ta:.4} vs machine {tb:.4}"
+        );
         let steps = ((ta / 0.2).ceil() as usize).max(4);
         for k in 0..=steps {
             let f = k as f64 / steps as f64;
             let (p, m) = (at(a, &la, ta * f), at(b, &lb, tb * f));
             let dd = dist(p, m);
-            assert!(dd <= tol, "{what}: run {n} strays {dd:.4} mm at {:.0}%: CAM {p:?} vs machine {m:?}", f * 100.0);
+            assert!(
+                dd <= tol,
+                "{what}: run {n} strays {dd:.4} mm at {:.0}%: CAM {p:?} vs machine {m:?}",
+                f * 100.0
+            );
         }
     }
-    assert_eq!(want.engages, got.engages, "{what}: compensation side by cut run");
+    assert_eq!(
+        want.engages, got.engages,
+        "{what}: compensation side by cut run"
+    );
     assert!(!got.rapids.is_empty(), "{what}: the program has rapids");
-    let visited: Vec<[f64; 3]> = want.rapids.iter().copied().chain(want.cuts.iter().flatten().copied()).collect();
+    let visited: Vec<[f64; 3]> = want
+        .rapids
+        .iter()
+        .copied()
+        .chain(want.cuts.iter().flatten().copied())
+        .collect();
     for r in &got.rapids {
-        let near = visited.iter().any(|p| (p[0] - r[0]).abs() <= tol && (p[1] - r[1]).abs() <= tol);
-        assert!(near, "{what}: a rapid ends at {r:?}, over an X Y that the CAM path never visits");
+        let near = visited
+            .iter()
+            .any(|p| (p[0] - r[0]).abs() <= tol && (p[1] - r[1]).abs() <= tol);
+        assert!(
+            near,
+            "{what}: a rapid ends at {r:?}, over an X Y that the CAM path never visits"
+        );
     }
 }

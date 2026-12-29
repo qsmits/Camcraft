@@ -5,7 +5,7 @@
 //! `cutting` module already states; the CLI shape is ours.
 
 use camcraft_tools::cutting::{feed_for, rpm_for};
-use camcraft_tools::tools::{catalog, ToolMaterial, WorkMaterial};
+use camcraft_tools::tools::{ToolMaterial, WorkMaterial, catalog};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -132,7 +132,10 @@ fn log_init() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("CAMCRAFT_LOG")
         .or_else(|_| tracing_subscriber::EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .try_init();
 }
 
 #[cfg(test)]
@@ -145,9 +148,18 @@ mod tests {
             for bad in ["0", "-0", "-4", "NaN", "inf", "-inf", "1e-320"] {
                 let err = format_speeds("brass", tool, bad, "3")
                     .expect_err("non-positive or non-finite diameter must be refused");
-                assert!(err.contains(label), "{tool}/{bad}: missing tool label: {err}");
-                assert!(err.contains("diameter"), "{tool}/{bad}: missing diameter word: {err}");
-                assert!(err.contains(bad), "{tool}/{bad}: missing diameter value: {err}");
+                assert!(
+                    err.contains(label),
+                    "{tool}/{bad}: missing tool label: {err}"
+                );
+                assert!(
+                    err.contains("diameter"),
+                    "{tool}/{bad}: missing diameter word: {err}"
+                );
+                assert!(
+                    err.contains(bad),
+                    "{tool}/{bad}: missing diameter value: {err}"
+                );
             }
         }
     }
@@ -155,7 +167,10 @@ mod tests {
     #[test]
     fn speeds_keeps_valid_diameter_unchanged() {
         let out = format_speeds("aluminium_6061", "carbide", "10", "3").expect("valid diameter");
-        assert!(out.contains("material: aluminium_6061 / Carbide\n"), "{out}");
+        assert!(
+            out.contains("material: aluminium_6061 / Carbide\n"),
+            "{out}"
+        );
         assert!(out.contains("rpm: 7958.."), "{out}");
     }
 }

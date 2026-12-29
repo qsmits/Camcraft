@@ -24,7 +24,13 @@ use camcraft_motion::stock_sim::{Backend, Stock};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
+    Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ])
+    .unwrap()
 }
 
 fn round(r: f64) -> Region {
@@ -38,10 +44,28 @@ fn round(r: f64) -> Region {
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let v = |i: usize| {
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut t = Vec::with_capacity(12);
-    for q in [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)] {
+    for q in [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ] {
         t.extend(q);
     }
     t
@@ -58,10 +82,25 @@ fn slab_with_boss() -> Vec<Triangle> {
 }
 
 fn tool(r: f64) -> ToolGeom {
-    ToolGeom { radius: r, nose_radius: 0.0, flute_len: 30.0, shank_radius: r, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 }
+    ToolGeom {
+        radius: r,
+        nose_radius: 0.0,
+        flute_len: 30.0,
+        shank_radius: r,
+        shank_len: 40.0,
+        holder_radius: 20.0,
+        holder_len: 60.0,
+    }
 }
 
-fn check(t: &Toolpath, region: &Region, model: Option<&[Triangle]>, mode: Mode, r: f64, clearance_z: f64) -> Vec<Warning> {
+fn check(
+    t: &Toolpath,
+    region: &Region,
+    model: Option<&[Triangle]>,
+    mode: Mode,
+    r: f64,
+    clearance_z: f64,
+) -> Vec<Warning> {
     let tool = tool(r);
     let cx = VerifyContext {
         region,
@@ -93,9 +132,20 @@ fn check(t: &Toolpath, region: &Region, model: Option<&[Triangle]>, mode: Mode, 
 fn descents_per_level(t: &Toolpath, region: &Region, d: f64) -> Vec<(f64, usize, usize)> {
     let (lo, hi) = region.bounds().expect("bounds");
     let top = DEFAULT_PLUNGE_HEIGHT * 0.5;
-    let mut dex = Stock::block(Backend::Column, lo.x - d, lo.y - d, hi.x + d, hi.y + d, top, d / 40.0).expect("stock");
+    let mut dex = Stock::block(
+        Backend::Column,
+        lo.x - d,
+        lo.y - d,
+        hi.x + d,
+        hi.y + d,
+        top,
+        d / 40.0,
+    )
+    .expect("stock");
     let spec = QualitySpec::new(d);
-    let planar = |m: &camcraft_motion::cl::Move| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9;
+    let planar = |m: &camcraft_motion::cl::Move| {
+        m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9
+    };
     // Each level's first and last planar cut.
     let mut cuts: Vec<(f64, usize, usize)> = Vec::new();
     for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| planar(m)) {
@@ -105,7 +155,18 @@ fn descents_per_level(t: &Toolpath, region: &Region, d: f64) -> Vec<(f64, usize,
         }
     }
     let count = |dex: &mut Stock, a: usize, b: usize| {
-        let piece = Toolpath { moves: t.moves[a..b].to_vec(), cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let piece = Toolpath {
+            moves: t.moves[a..b].to_vec(),
+            cycles: Vec::new(),
+            notes: Vec::new(),
+            comps: Vec::new(),
+            threads: Vec::new(),
+            probes: Vec::new(),
+            breaks: Vec::new(),
+            plasma: None,
+            skipped: 0,
+            lost: Vec::new(),
+        };
         measure(&piece, dex, &spec).unwrap().descents
     };
     let mut out = Vec::new();
@@ -150,8 +211,21 @@ fn the_3d_ladder_descends_into_each_level_once() {
             for entry in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Arc, Entry3D::Plunge] {
                 for (ln, links) in [
                     ("rough3d", Links::ROUGH3D),
-                    ("retract", Links { pass: Link::Retract, level: Link::Retract, ..Links::ROUGH3D }),
-                    ("keep down", Links { level: Link::KeepDown, ..Links::ROUGH3D }),
+                    (
+                        "retract",
+                        Links {
+                            pass: Link::Retract,
+                            level: Link::Retract,
+                            ..Links::ROUGH3D
+                        },
+                    ),
+                    (
+                        "keep down",
+                        Links {
+                            level: Link::KeepDown,
+                            ..Links::ROUGH3D
+                        },
+                    ),
                 ] {
                     let what = format!("{fname} {strategy:?} {entry:?} {ln}");
                     let t = pocket3d(&facets, &footprint, &p3(entry, strategy, links)).expect("3d");
@@ -163,7 +237,10 @@ fn the_3d_ladder_descends_into_each_level_once() {
                     }
                     for (z, n, _) in &per {
                         if *n != 1 {
-                            bad.push(format!("{what}: level {z}: {n} descents into stock on the entry ({:?})", t.notes));
+                            bad.push(format!(
+                                "{what}: level {z}: {n} descents into stock on the entry ({:?})",
+                                t.notes
+                            ));
                         }
                     }
                 }
@@ -193,7 +270,8 @@ fn bore(entry: Entry3D, lead: Lead, links: Links) -> ContourParams {
         tab_height: 0.0,
         entry,
         helix_radius: 1.5,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links,
         picks: Default::default(),
         stock_footprint: None,
@@ -205,12 +283,29 @@ fn bore(entry: Entry3D, lead: Lead, links: Links) -> ContourParams {
 fn the_bore_contour_descends_into_each_level_once() {
     let hole = round(10.0);
     let mut bad = Vec::new();
-    for (lname, lead) in [("none", Lead::None), ("arc", Lead::Arc { radius: 2.0 }), ("linear", Lead::Linear { length: 2.0 })] {
+    for (lname, lead) in [
+        ("none", Lead::None),
+        ("arc", Lead::Arc { radius: 2.0 }),
+        ("linear", Lead::Linear { length: 2.0 }),
+    ] {
         for entry in [Entry3D::Helix, Entry3D::Plunge, Entry3D::Ramp, Entry3D::Arc] {
             for (ln, links) in [
                 ("planar", Links::PLANAR),
-                ("retract", Links { level: Link::Retract, ..Links::PLANAR }),
-                ("helix transition", Links { transition: Some(Entry3D::Helix), helix_pitch: 1.0, ..Links::PLANAR }),
+                (
+                    "retract",
+                    Links {
+                        level: Link::Retract,
+                        ..Links::PLANAR
+                    },
+                ),
+                (
+                    "helix transition",
+                    Links {
+                        transition: Some(Entry3D::Helix),
+                        helix_pitch: 1.0,
+                        ..Links::PLANAR
+                    },
+                ),
             ] {
                 let what = format!("bore lead {lname} {entry:?} {ln}");
                 let t = contour(&hole, &bore(entry, lead, links)).expect("bore contour");
@@ -223,11 +318,17 @@ fn the_bore_contour_descends_into_each_level_once() {
                 let named = t.notes.iter().any(|n| n.contains("second dive"));
                 for (z, n, _) in &per {
                     if *n != 1 {
-                        bad.push(format!("{what}: level {z}: {n} descents into stock on the entry ({:?})", t.notes));
+                        bad.push(format!(
+                            "{what}: level {z}: {n} descents into stock on the entry ({:?})",
+                            t.notes
+                        ));
                     }
                 }
                 if named {
-                    bad.push(format!("{what}: a second dive where the ring has room: {:?}", t.notes));
+                    bad.push(format!(
+                        "{what}: a second dive where the ring has room: {:?}",
+                        t.notes
+                    ));
                 }
             }
         }
@@ -245,10 +346,29 @@ fn the_linear_lead_bore_lands_its_one_descent_on_the_lead_start() {
     let hole = round(10.0);
     let p = bore(Entry3D::Helix, Lead::Linear { length: 2.0 }, Links::PLANAR);
     let t = contour(&hole, &p).expect("bore contour");
-    assert!(!t.notes.iter().any(|n| n.contains("second dive")), "{:?}", t.notes);
-    let links = Links { approach: Approach { center_cutting: false, ..Links::PLANAR.approach }, ..Links::PLANAR };
-    match contour(&hole, &bore(Entry3D::Helix, Lead::Linear { length: 2.0 }, links)) {
-        Ok(t) => assert!(!t.moves.iter().any(|m| m.kind == MoveKind::Plunge && m.to.z < 0.0), "{:?}", t.notes),
+    assert!(
+        !t.notes.iter().any(|n| n.contains("second dive")),
+        "{:?}",
+        t.notes
+    );
+    let links = Links {
+        approach: Approach {
+            center_cutting: false,
+            ..Links::PLANAR.approach
+        },
+        ..Links::PLANAR
+    };
+    match contour(
+        &hole,
+        &bore(Entry3D::Helix, Lead::Linear { length: 2.0 }, links),
+    ) {
+        Ok(t) => assert!(
+            !t.moves
+                .iter()
+                .any(|m| m.kind == MoveKind::Plunge && m.to.z < 0.0),
+            "{:?}",
+            t.notes
+        ),
         Err(e) => assert!(format!("{e:?}").contains(CENTER_CUT_REFUSAL), "{e:?}"),
     }
 }
@@ -264,12 +384,29 @@ fn the_bore_contour_under_carried_stock_never_rapids_into_it() {
     const CARRIED: f64 = 5.0;
     let hole = round(10.0);
     let mut bad = Vec::new();
-    for (lname, lead) in [("none", Lead::None), ("arc", Lead::Arc { radius: 2.0 }), ("linear", Lead::Linear { length: 2.0 })] {
+    for (lname, lead) in [
+        ("none", Lead::None),
+        ("arc", Lead::Arc { radius: 2.0 }),
+        ("linear", Lead::Linear { length: 2.0 }),
+    ] {
         for entry in [Entry3D::Helix, Entry3D::Plunge, Entry3D::Ramp, Entry3D::Arc] {
             for (ln, links) in [
                 ("planar", Links::PLANAR),
-                ("retract", Links { level: Link::Retract, ..Links::PLANAR }),
-                ("helix transition", Links { transition: Some(Entry3D::Helix), helix_pitch: 1.0, ..Links::PLANAR }),
+                (
+                    "retract",
+                    Links {
+                        level: Link::Retract,
+                        ..Links::PLANAR
+                    },
+                ),
+                (
+                    "helix transition",
+                    Links {
+                        transition: Some(Entry3D::Helix),
+                        helix_pitch: 1.0,
+                        ..Links::PLANAR
+                    },
+                ),
             ] {
                 let mut links = links;
                 links.approach.material_top = Some(CARRIED);
@@ -299,7 +436,11 @@ fn the_bore_contour_under_carried_stock_never_rapids_into_it() {
                     bad.push(format!("{what}: verify {w:?}"));
                 }
                 // The stock over Top Z is cut: the first level is Top Z.
-                let first = t.moves.iter().find(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9).map(|m| m.to.z);
+                let first = t
+                    .moves
+                    .iter()
+                    .find(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9)
+                    .map(|m| m.to.z);
                 if first != Some(0.0) {
                     bad.push(format!("{what}: first level {first:?}, not Top Z 0"));
                 }

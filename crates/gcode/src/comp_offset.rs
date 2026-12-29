@@ -56,7 +56,11 @@ impl Element {
     }
 
     fn at(&self, from: V, to: V, z0: f64, z1: f64) -> Element {
-        Element { from: Point3::new(from.0, from.1, z0), to: Point3::new(to.0, to.1, z1), ..*self }
+        Element {
+            from: Point3::new(from.0, from.1, z0),
+            to: Point3::new(to.0, to.1, z1),
+            ..*self
+        }
     }
 }
 
@@ -106,9 +110,17 @@ fn gouge(line: usize, message: String) -> GcodeError {
 /// The offset of one programmed XY element.
 #[derive(Clone, Copy, Debug)]
 enum Geo {
-    Line { d: V },
+    Line {
+        d: V,
+    },
     /// Centre, offset radius, sense, start angle and sweep (> 0) of the programmed arc.
-    Arc { c: V, r: f64, ccw: bool, a0: f64, sweep: f64 },
+    Arc {
+        c: V,
+        r: f64,
+        ccw: bool,
+        a0: f64,
+        sweep: f64,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -131,7 +143,14 @@ impl Offset {
         let Some((c, ccw)) = e.arc else {
             let d = unit(sub(p1, p0));
             let n = mul(left(d), s * r);
-            return Ok(Offset { geo: Geo::Line { d }, start: add(p0, n), end: add(p1, n), ts: d, te: d, k: 0.0 });
+            return Ok(Offset {
+                geo: Geo::Line { d },
+                start: add(p0, n),
+                end: add(p1, n),
+                ts: d,
+                te: d,
+                k: 0.0,
+            });
         };
         let c = (c.x, c.y);
         let (big_r, end_r) = (len(sub(p0, c)), len(sub(p1, c)));
@@ -157,9 +176,19 @@ impl Offset {
         let a1 = u1.1.atan2(u1.0);
         let raw = if ccw { a1 - a0 } else { a0 - a1 };
         let sweep = raw.rem_euclid(std::f64::consts::TAU);
-        let sweep = if sweep <= 0.0 { std::f64::consts::TAU } else { sweep };
+        let sweep = if sweep <= 0.0 {
+            std::f64::consts::TAU
+        } else {
+            sweep
+        };
         Ok(Offset {
-            geo: Geo::Arc { c, r: off_r, ccw, a0, sweep },
+            geo: Geo::Arc {
+                c,
+                r: off_r,
+                ccw,
+                a0,
+                sweep,
+            },
             start: add(c, mul(u0, off_r)),
             end: add(c, mul(u1, off_end)),
             ts: tangent(p0),
@@ -172,12 +201,19 @@ impl Offset {
     fn param(&self, p: V) -> f64 {
         match self.geo {
             Geo::Line { d } => dot(sub(p, self.start), d),
-            Geo::Arc { c, r, ccw, a0, sweep } => {
+            Geo::Arc {
+                c,
+                r,
+                ccw,
+                a0,
+                sweep,
+            } => {
                 let q = sub(p, c);
                 let a = q.1.atan2(q.0);
                 let signed = if ccw { a - a0 } else { a0 - a };
                 let half = sweep / 2.0;
-                let x = (signed - half + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+                let x = (signed - half + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+                    - std::f64::consts::PI;
                 (x + half) * r
             }
         }
@@ -205,7 +241,9 @@ fn meet_points(a: &Offset, b: &Offset) -> Vec<V> {
         }
         (Geo::Line { d }, Geo::Arc { c, r, .. }) => line_circle(a.start, d, c, r),
         (Geo::Arc { c, r, .. }, Geo::Line { d }) => line_circle(b.start, d, c, r),
-        (Geo::Arc { c: c1, r: r1, .. }, Geo::Arc { c: c2, r: r2, .. }) => circle_circle(c1, r1, c2, r2),
+        (Geo::Arc { c: c1, r: r1, .. }, Geo::Arc { c: c2, r: r2, .. }) => {
+            circle_circle(c1, r1, c2, r2)
+        }
     }
 }
 
@@ -250,7 +288,13 @@ fn turn_left(a: &Offset, b: &Offset) -> Option<bool> {
 }
 
 /// The corner between two consecutive XY elements that meet at `at`.
-fn corner(side: CompSide, a: &Offset, b: &Offset, at: V, lines: (usize, usize)) -> Result<Corner, GcodeError> {
+fn corner(
+    side: CompSide,
+    a: &Offset,
+    b: &Offset,
+    at: V,
+    lines: (usize, usize),
+) -> Result<Corner, GcodeError> {
     if cross(a.te, b.ts).atan2(dot(a.te, b.ts)).abs() <= TANGENT_EPS {
         return Ok((a.end, None, b.start));
     }
@@ -262,9 +306,19 @@ fn corner(side: CompSide, a: &Offset, b: &Offset, at: V, lines: (usize, usize)) 
     let off_either = |p: &V| a.param(*p) > a.length() + MEET_TOL || b.param(*p) < -MEET_TOL;
     let x = meet_points(a, b)
         .into_iter()
-        .min_by(|p, q| off_either(p).cmp(&off_either(q)).then(len(sub(*p, at)).total_cmp(&len(sub(*q, at)))))
+        .min_by(|p, q| {
+            off_either(p)
+                .cmp(&off_either(q))
+                .then(len(sub(*p, at)).total_cmp(&len(sub(*q, at))))
+        })
         .ok_or_else(|| {
-            gouge(lines.1, format!("the offset paths of lines {} and {} do not meet on the inside corner (gouge)", lines.0, lines.1))
+            gouge(
+                lines.1,
+                format!(
+                    "the offset paths of lines {} and {} do not meet on the inside corner (gouge)",
+                    lines.0, lines.1
+                ),
+            )
         })?;
     Ok((x, None, x))
 }
@@ -275,11 +329,24 @@ fn corner(side: CompSide, a: &Offset, b: &Offset, at: V, lines: (usize, usize)) 
 /// # Errors
 /// Refuses by line an engage or cancel shorter than the radius, a span with no XY contour,
 /// an inside arc not larger than the radius, and an offset element that reverses (gouge).
-pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element], cancel: Option<&Element>) -> Result<Vec<Element>, GcodeError> {
-    for (e, code) in std::iter::once((engage, side_code(side))).chain(cancel.into_iter().map(|c| (c, "G40"))) {
+pub(crate) fn expand(
+    side: CompSide,
+    r: f64,
+    engage: &Element,
+    body: &[Element],
+    cancel: Option<&Element>,
+) -> Result<Vec<Element>, GcodeError> {
+    for (e, code) in
+        std::iter::once((engage, side_code(side))).chain(cancel.into_iter().map(|c| (c, "G40")))
+    {
         let l = len(sub(xy(e.to), xy(e.from)));
         if l < r - REVERSE_EPS {
-            return Err(gouge(e.line, format!("the {code} block moves {l} mm in XY, shorter than the cutter radius {r} mm")));
+            return Err(gouge(
+                e.line,
+                format!(
+                    "the {code} block moves {l} mm in XY, shorter than the cutter radius {r} mm"
+                ),
+            ));
         }
     }
     let offsets: Vec<(usize, Offset)> = body
@@ -289,10 +356,21 @@ pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element],
         .map(|(i, e)| Offset::of(e, side, r).map(|o| (i, o)))
         .collect::<Result<_, _>>()?;
     let Some(&(first, first_off)) = offsets.first() else {
-        return Err(gouge(cancel.map_or(engage.line, |c| c.line), format!("no contour block with XY motion between the {} block on line {} and the G40 block", side_code(side), engage.line)));
+        return Err(gouge(
+            cancel.map_or(engage.line, |c| c.line),
+            format!(
+                "no contour block with XY motion between the {} block on line {} and the G40 block",
+                side_code(side),
+                engage.line
+            ),
+        ));
     };
     if r <= 0.0 {
-        return Ok(std::iter::once(engage).chain(body).chain(cancel).copied().collect());
+        return Ok(std::iter::once(engage)
+            .chain(body)
+            .chain(cancel)
+            .copied()
+            .collect());
     }
     let mut out = Vec::with_capacity(body.len() * 2 + 2);
     let mut at = first_off.start;
@@ -313,12 +391,17 @@ pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element],
         if off.param(end) < off.param(at) - REVERSE_EPS {
             return Err(gouge(
                 e.line,
-                format!("the segment is too short for the cutter radius {r} mm: the offset path reverses here (gouge)"),
+                format!(
+                    "the segment is too short for the cutter radius {r} mm: the offset path reverses here (gouge)"
+                ),
             ));
         }
         out.push(e.at(at, end, e.from.z, e.to.z));
         if let Some((c, ccw)) = join {
-            let arc = Element { arc: Some((Point2::new(c.0, c.1), ccw)), ..e.at(end, next_start, e.to.z, e.to.z) };
+            let arc = Element {
+                arc: Some((Point2::new(c.0, c.1), ccw)),
+                ..e.at(end, next_start, e.to.z, e.to.z)
+            };
             out.push(arc);
         }
         let stop = next.map_or(body.len(), |&(j, _)| j);

@@ -32,8 +32,7 @@ pub enum PassStart {
 /// The note of a Zigzag plan with Inside or Outside (#3354): rows sweep
 /// across the area and have no inside or outside, so the choice is not
 /// used - said by name, never dropped silently.
-pub const PASS_START_ZIGZAG_NOTE: &str =
-    "Pass starts at: Zigzag rows have no inside or outside order; the choice is used only by the ring strategies (Waterline, Offset rings)";
+pub const PASS_START_ZIGZAG_NOTE: &str = "Pass starts at: Zigzag rows have no inside or outside order; the choice is used only by the ring strategies (Waterline, Offset rings)";
 
 /// The note of a rest pocket with Inside or Outside (#3354): rest
 /// machining walks its own rest areas, not the pocket's rings.
@@ -108,7 +107,11 @@ pub struct StartSide {
 
 impl From<PassStart> for StartSide {
     fn from(start: PassStart) -> Self {
-        StartSide { start, stock: None, around_part: false }
+        StartSide {
+            start,
+            stock: None,
+            around_part: false,
+        }
     }
 }
 
@@ -203,7 +206,9 @@ pub fn pass_start_fallbacks(notes: &[String]) -> usize {
 #[must_use]
 pub fn uncounted(note: String) -> String {
     match note.strip_suffix(&format!("{RINGS_FALLBACK}{PASS_START_FALLBACK_TAIL}")) {
-        Some(head) if note.contains(PASS_START_NOTE) => format!("{head}, so the Offset rings keep the Auto order"),
+        Some(head) if note.contains(PASS_START_NOTE) => {
+            format!("{head}, so the Offset rings keep the Auto order")
+        }
         _ => note,
     }
 }
@@ -224,7 +229,9 @@ pub(super) fn add_level_notes(notes: &mut Vec<String>, level: Vec<String>, z: f6
 
 #[cfg(test)]
 mod tests {
-    use super::{PASS_START_NOTE, PassStart, StartSide, add_level_notes, pass_start_fallbacks, uncounted};
+    use super::{
+        PASS_START_NOTE, PassStart, StartSide, add_level_notes, pass_start_fallbacks, uncounted,
+    };
     use crate::machining2d::rings_fallbacks;
 
     /// #3622 pin (moved to #3754): two levels with the same uncut area
@@ -239,9 +246,17 @@ mod tests {
             add_level_notes(&mut notes, vec![wall.clone(), side.fallback_note(3.2)], z);
         }
         assert_eq!(rings_fallbacks(&notes), 2, "{notes:?}");
-        assert_eq!(pass_start_fallbacks(&notes), 2, "the cause is the pass start on each level: {notes:?}");
+        assert_eq!(
+            pass_start_fallbacks(&notes),
+            2,
+            "the cause is the pass start on each level: {notes:?}"
+        );
         assert_eq!(notes.iter().filter(|n| **n == wall).count(), 1, "{notes:?}");
-        assert!(notes.iter().any(|n| n.starts_with("Z -2.500: ")) && notes.iter().any(|n| n.starts_with("Z -5.000: ")), "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n.starts_with("Z -2.500: "))
+                && notes.iter().any(|n| n.starts_with("Z -5.000: ")),
+            "{notes:?}"
+        );
     }
 
     /// #3622: the guard's note of an area that an Adaptive note counts
@@ -249,10 +264,21 @@ mod tests {
     #[test]
     fn an_uncounted_guard_note_keeps_its_words_and_counts_none() {
         let note = uncounted(StartSide::from(PassStart::Inside).fallback_note(12.3));
-        assert!(note.starts_with(PASS_START_NOTE) && note.contains("12.3 mm2") && note.ends_with("the Auto order"), "{note}");
+        assert!(
+            note.starts_with(PASS_START_NOTE)
+                && note.contains("12.3 mm2")
+                && note.ends_with("the Auto order"),
+            "{note}"
+        );
         assert_eq!(rings_fallbacks(std::slice::from_ref(&note)), 0, "{note}");
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&note)), 0, "{note}");
-        let wall = StartSide::from(PassStart::Inside).wall_first_note().unwrap_or_default();
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&note)),
+            0,
+            "{note}"
+        );
+        let wall = StartSide::from(PassStart::Inside)
+            .wall_first_note()
+            .unwrap_or_default();
         assert_eq!(uncounted(wall.clone()), wall);
     }
 
@@ -268,26 +294,55 @@ mod tests {
         assert_eq!(rings_fallbacks(std::slice::from_ref(&note)), 1, "{note}");
         // #3542: the guard's note is a pass-start fallback; an Adaptive
         // note with a pass start ("adaptive: Pass starts at ...") is not.
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&note)), 1, "{note}");
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&note)),
+            1,
+            "{note}"
+        );
         let adaptive = "adaptive: Pass starts at Outside - the HSM plan failed - Offset rings cut the pocket in that order instead".to_owned();
-        assert_eq!(rings_fallbacks(std::slice::from_ref(&adaptive)), 1, "{adaptive}");
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&adaptive)), 0, "{adaptive}");
+        assert_eq!(
+            rings_fallbacks(std::slice::from_ref(&adaptive)),
+            1,
+            "{adaptive}"
+        );
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&adaptive)),
+            0,
+            "{adaptive}"
+        );
         let adaptive_this_area = format!(
             "adaptive: Pass starts at Outside - the HSM plan failed{}this area in the Auto order instead",
             super::RINGS_FALLBACK
         );
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&adaptive_this_area)), 0, "{adaptive_this_area}");
-        let plain = "adaptive: the HSM plan failed - Offset rings cut level at Z 1.00 instead".to_owned();
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&plain)), 0, "{plain}");
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&adaptive_this_area)),
+            0,
+            "{adaptive_this_area}"
+        );
+        let plain =
+            "adaptive: the HSM plan failed - Offset rings cut level at Z 1.00 instead".to_owned();
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&plain)),
+            0,
+            "{plain}"
+        );
         // The 3D pocket note carries its level first (`level_side`): still
         // a pass-start fallback, and still one ring fallback.
         let level = format!("Z 1.000: {note}");
         assert_eq!(rings_fallbacks(std::slice::from_ref(&level)), 1, "{level}");
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&level)), 1, "{level}");
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&level)),
+            1,
+            "{level}"
+        );
         let wall = side.wall_first_note().unwrap_or_default();
         assert_eq!(rings_fallbacks(std::slice::from_ref(&wall)), 0, "{wall}");
         let narrow = side.narrow_note(1, 0.0, 0.0);
-        assert_eq!(rings_fallbacks(std::slice::from_ref(&narrow)), 0, "{narrow}");
+        assert_eq!(
+            rings_fallbacks(std::slice::from_ref(&narrow)),
+            0,
+            "{narrow}"
+        );
         let core = StartSide::from(PassStart::Inside).core_note(1);
         assert_eq!(rings_fallbacks(std::slice::from_ref(&core)), 0, "{core}");
     }
@@ -300,21 +355,47 @@ mod tests {
     #[test]
     fn the_fallback_note_counts_once_as_the_pass_start_cause() {
         let note = StartSide::from(PassStart::Outside).fallback_note(1.0);
-        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&note)), 1, "{note}");
-        assert_eq!(pass_start_fallbacks(&[note.clone(), note]), 2, "two notes count two");
+        assert_eq!(
+            pass_start_fallbacks(std::slice::from_ref(&note)),
+            1,
+            "{note}"
+        );
+        assert_eq!(
+            pass_start_fallbacks(&[note.clone(), note]),
+            2,
+            "two notes count two"
+        );
     }
 
     #[test]
     fn auto_says_nothing_and_each_wall_case_is_named() {
         assert_eq!(PassStart::default(), PassStart::Auto);
         assert_eq!(StartSide::from(PassStart::Auto).wall_first_note(), None);
-        let out = StartSide::from(PassStart::Outside).wall_first_note().unwrap_or_default();
-        assert!(out.starts_with(PASS_START_NOTE) && out.contains("outer edge"), "{out}");
-        let part = StartSide { start: PassStart::Inside, stock: None, around_part: true };
-        assert!(part.wall_first_note().is_some_and(|n| n.contains("part wall")));
-        let island = StartSide::from(PassStart::Inside).wall_first_note().unwrap_or_default();
+        let out = StartSide::from(PassStart::Outside)
+            .wall_first_note()
+            .unwrap_or_default();
+        assert!(
+            out.starts_with(PASS_START_NOTE) && out.contains("outer edge"),
+            "{out}"
+        );
+        let part = StartSide {
+            start: PassStart::Inside,
+            stock: None,
+            around_part: true,
+        };
+        assert!(
+            part.wall_first_note()
+                .is_some_and(|n| n.contains("part wall"))
+        );
+        let island = StartSide::from(PassStart::Inside)
+            .wall_first_note()
+            .unwrap_or_default();
         assert!(island.contains("island wall"), "{island}");
         let narrow = StartSide::from(PassStart::Outside).narrow_note(2, 1.0, -2.5);
-        assert!(narrow.starts_with("Pass start Outside: 2 cut(s)") && narrow.contains("X 1.000, Y -2.500"), "{narrow}");
+        assert!(
+            narrow.starts_with("Pass start Outside: 2 cut(s)")
+                && narrow.contains("X 1.000, Y -2.500"),
+            "{narrow}"
+        );
     }
 }

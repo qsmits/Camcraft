@@ -5,7 +5,9 @@
 use flecs_ecs::prelude::World;
 
 use crate::drilling::{Hole, THROUGH_CLEAR};
-use crate::machining2d::{BoreStrategy, bore_leaves_core, helix_leaves_core, max_bore_diameter, max_helix_bore_diameter};
+use crate::machining2d::{
+    BoreStrategy, bore_leaves_core, helix_leaves_core, max_bore_diameter, max_helix_bore_diameter,
+};
 use crate::model;
 use crate::operation::OpParams;
 
@@ -26,17 +28,38 @@ pub struct DetectedHoles {
 /// A Bore op's freshly detected list, cut to the holes its ring plan
 /// clears; every other kind passes untouched. All holes too wide is a
 /// refusal naming each one - an empty Bore op is never stored.
-pub(super) fn skip_unborable(world: &World, name: &str, params: &mut OpParams) -> Result<Vec<String>, String> {
-    let OpParams::Bore { holes, stock_to_leave, break_through, strategy, .. } = params else {
+pub(super) fn skip_unborable(
+    world: &World,
+    name: &str,
+    params: &mut OpParams,
+) -> Result<Vec<String>, String> {
+    let OpParams::Bore {
+        holes,
+        stock_to_leave,
+        break_through,
+        strategy,
+        ..
+    } = params
+    else {
         return Ok(Vec::new());
     };
     let Some((d, corner)) = op_tool_size(world, name) else {
         return Ok(Vec::new());
     };
     let helical = *strategy != BoreStrategy::Rings;
-    let skipped = keep_borable(holes, d, corner, *stock_to_leave, break_through.unwrap_or(THROUGH_CLEAR), helical);
+    let skipped = keep_borable(
+        holes,
+        d,
+        corner,
+        *stock_to_leave,
+        break_through.unwrap_or(THROUGH_CLEAR),
+        helical,
+    );
     if holes.is_empty() {
-        return Err(format!("no hole this Bore op can make: {}", skipped.join("; ")));
+        return Err(format!(
+            "no hole this Bore op can make: {}",
+            skipped.join("; ")
+        ));
     }
     Ok(skipped)
 }
@@ -53,7 +76,14 @@ fn op_tool_size(world: &World, name: &str) -> Option<(f64, f64)> {
 /// Keep holes whose floor band and radial ring count the kernel supports,
 /// or (`helical`, #2830) whose floor one helix clears to the centre.
 /// Invalid tool values stay for the named generator validation doors.
-pub(super) fn keep_borable(holes: &mut Vec<Hole>, tool_diameter: f64, corner: f64, leave: f64, run: f64, helical: bool) -> Vec<String> {
+pub(super) fn keep_borable(
+    holes: &mut Vec<Hole>,
+    tool_diameter: f64,
+    corner: f64,
+    leave: f64,
+    run: f64,
+    helical: bool,
+) -> Vec<String> {
     let sane = tool_diameter.is_finite()
         && tool_diameter > 0.0
         && corner.is_finite()
@@ -134,7 +164,14 @@ mod tests {
     use crate::geo2d::Point2;
 
     fn hole(dia: f64, through: bool) -> Hole {
-        Hole { xy: Point2::new(5.0, -3.0), radius: dia * 0.5, entry_z: 0.0, floor_z: -4.0, through, stepped: false }
+        Hole {
+            xy: Point2::new(5.0, -3.0),
+            radius: dia * 0.5,
+            entry_z: 0.0,
+            floor_z: -4.0,
+            through,
+            stepped: false,
+        }
     }
 
     #[test]
@@ -173,7 +210,10 @@ mod tests {
         let skipped = keep_borable(&mut holes, 6.0, 0.0, 0.0, THROUGH_CLEAR, true);
         assert_eq!(holes.len(), 2);
         assert_eq!(skipped.len(), 1);
-        assert!(skipped[0].contains("14.000 mm hole") && skipped[0].contains("12.000 mm one helix"), "{skipped:?}");
+        assert!(
+            skipped[0].contains("14.000 mm hole") && skipped[0].contains("12.000 mm one helix"),
+            "{skipped:?}"
+        );
         assert!(skipped[0].contains("Rings strategy"), "{skipped:?}");
     }
 
@@ -206,8 +246,14 @@ mod tests {
             assert_eq!(holes.len(), 1, "{dia} {leave}");
             assert!((holes[0].radius * 2.0 - (dia + 0.002)).abs() < 1e-9);
             assert_eq!(skipped.len(), 1);
-            assert!(skipped[0].contains(&format!("use a tool smaller than {fit} mm")), "{skipped:?}");
-            assert!(!skipped[0].contains("larger tool") && !skipped[0].contains("4096"), "{skipped:?}");
+            assert!(
+                skipped[0].contains(&format!("use a tool smaller than {fit} mm")),
+                "{skipped:?}"
+            );
+            assert!(
+                !skipped[0].contains("larger tool") && !skipped[0].contains("4096"),
+                "{skipped:?}"
+            );
         }
     }
 
@@ -218,8 +264,14 @@ mod tests {
         let skipped = keep_borable(&mut holes, 1.0, 0.0, 1.0, THROUGH_CLEAR, false);
         assert!(holes.is_empty());
         assert_eq!(skipped.len(), 1);
-        assert!(skipped[0].contains("the 2.000 mm hole") && skipped[0].contains("a 1.000 mm tool"), "{skipped:?}");
-        assert!(skipped[0].contains("lower the stock to leave"), "{skipped:?}");
+        assert!(
+            skipped[0].contains("the 2.000 mm hole") && skipped[0].contains("a 1.000 mm tool"),
+            "{skipped:?}"
+        );
+        assert!(
+            skipped[0].contains("lower the stock to leave"),
+            "{skipped:?}"
+        );
         assert!(!skipped[0].contains("smaller than"), "{skipped:?}");
     }
 
@@ -230,6 +282,9 @@ mod tests {
         let mut holes = vec![hole(limit + 0.02, false)];
         let skipped = keep_borable(&mut holes, 4.0, 0.0, 0.5, THROUGH_CLEAR, false);
         assert_eq!(skipped.len(), 1);
-        assert!(skipped[0].contains("4096") && !skipped[0].contains("does not fit"), "{skipped:?}");
+        assert!(
+            skipped[0].contains("4096") && !skipped[0].contains("does not fit"),
+            "{skipped:?}"
+        );
     }
 }

@@ -12,7 +12,10 @@ use super::*;
 /// does not, at any level.
 fn plate_with_slot() -> Mesh {
     let mut facets = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     facets.extend(outer.facets[0..2].iter().cloned());
     facets.extend(outer.facets[4..12].iter().cloned());
     let inner = cube(Point3::new(-3.0, -10.0, 10.0), Point3::new(3.0, 10.0, 20.0));
@@ -35,8 +38,15 @@ fn slot_world() -> (World, History) {
     let mut history = History::default();
     add_tool(&world, &mut history, "EM-0400-2FL");
     add_tool(&world, &mut history, "EM-0800-4FL");
-    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 };
-    history.execute(&world, SetStock::new(&world, stock, Location::default()).expect("box stock"));
+    let stock = StockShape::Box {
+        dx: 40.0,
+        dy: 40.0,
+        dz: 20.0,
+    };
+    history.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("box stock"),
+    );
     history.execute(&world, ImportModel::from_mesh("plate", plate_with_slot()));
     (world, history)
 }
@@ -47,10 +57,14 @@ fn create_with(world: &World, history: &mut History, name: &str, tool: &str, par
 }
 
 fn refusal(world: &World, name: &str) -> String {
-    let op = model::operation_of(world, &model::find_by_name(world, name).expect("entity")).expect("operation");
+    let op = model::operation_of(world, &model::find_by_name(world, name).expect("entity"))
+        .expect("operation");
     match operation::generate(world, &op, name) {
         Err(GenError::Empty(m)) => m,
-        other => panic!("expected a nothing-to-machine refusal, got {:?}", other.map(|(p, _)| p.moves.len())),
+        other => panic!(
+            "expected a nothing-to-machine refusal, got {:?}",
+            other.map(|(p, _)| p.moves.len())
+        ),
     }
 }
 
@@ -58,7 +72,9 @@ fn refusal(world: &World, name: &str) -> String {
 fn a_masked_pocket_too_narrow_for_its_tool_says_so() {
     let (world, mut history) = slot_world();
     let mut small = pocket(12.0);
-    let OpParams::Pocket3D { stepover, .. } = &mut small else { unreachable!() };
+    let OpParams::Pocket3D { stepover, .. } = &mut small else {
+        unreachable!()
+    };
     *stepover = 2.0;
     create_with(&world, &mut history, "A", "EM-0400-2FL", small);
     create_with(&world, &mut history, "B", "EM-0800-4FL", pocket(10.0));

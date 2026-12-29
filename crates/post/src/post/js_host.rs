@@ -296,7 +296,12 @@ pub struct ProgramId {
 
 impl Default for ProgramId {
     fn default() -> Self {
-        Self { number: 1, numbered: false, comment: String::new(), notes: Vec::new() }
+        Self {
+            number: 1,
+            numbered: false,
+            comment: String::new(),
+            notes: Vec::new(),
+        }
     }
 }
 
@@ -315,12 +320,22 @@ impl OutputBudget {
     pub fn new(records: usize, operation: &str) -> Self {
         // Sixteen output lines per input record plus header/footer space.
         // u32::MAX keeps the JS counter exact on all supported host widths.
-        let max = records.saturating_mul(16).saturating_add(1024)
-            .max(super::js::MAX_OUTPUT_LINES).min(u32::MAX as usize);
+        let max = records
+            .saturating_mul(16)
+            .saturating_add(1024)
+            .max(super::js::MAX_OUTPUT_LINES)
+            .min(u32::MAX as usize);
         let max_bytes = records
             .saturating_mul(2048)
             .clamp(MAX_OUTPUT_MIN_BYTES, MAX_OUTPUT_CAP_BYTES);
-        Self { max, max_bytes, operation: operation.to_owned(), reached: None, violation: None, watch: None }
+        Self {
+            max,
+            max_bytes,
+            operation: operation.to_owned(),
+            reached: None,
+            violation: None,
+            watch: None,
+        }
     }
 
     pub fn check(&mut self, ctx: &mut boa_engine::Context) -> Result<(), super::PostError> {
@@ -328,7 +343,10 @@ impl OutputBudget {
         if let Some(why) = &self.violation {
             return Err(super::PostError::Script(why.clone()));
         }
-        let v = ctx.eval(boa_engine::Source::from_bytes(b"_outputViolation || _messageViolation"))
+        let v = ctx
+            .eval(boa_engine::Source::from_bytes(
+                b"_outputViolation || _messageViolation",
+            ))
             .map_err(|e| super::PostError::Script(format!("{e}")))?;
         if let Some(s) = v.as_string() {
             let msg = s.to_std_string_escaped();
@@ -336,9 +354,12 @@ impl OutputBudget {
             return Err(super::PostError::Script(msg));
         }
         if self.reached.is_none() {
-            let count = ctx.eval(boa_engine::Source::from_bytes(b"_outputLimitReached"))
+            let count = ctx
+                .eval(boa_engine::Source::from_bytes(b"_outputLimitReached"))
                 .map_err(|e| super::PostError::Script(format!("{e}")))?
-                .as_number().map(|n| n.max(0.0) as usize).unwrap_or(0);
+                .as_number()
+                .map(|n| n.max(0.0) as usize)
+                .unwrap_or(0);
             return self.check_count(count);
         }
         self.check_count(0)
@@ -359,41 +380,73 @@ impl OutputBudget {
 
     pub fn out_len(&mut self, ctx: &mut boa_engine::Context) -> Result<usize, super::PostError> {
         self.check(ctx)?;
-        let result = ctx.eval(boa_engine::Source::from_bytes(b"(_flushLine(), OUT.length)"));
+        let result = ctx.eval(boa_engine::Source::from_bytes(
+            b"(_flushLine(), OUT.length)",
+        ));
         if result.is_err() {
             self.check(ctx)?;
         }
-        let len = result.map_err(|e| super::PostError::Script(format!("{e}")))?
-            .as_number().map(|n| n.max(0.0) as usize).unwrap_or(0);
+        let len = result
+            .map_err(|e| super::PostError::Script(format!("{e}")))?
+            .as_number()
+            .map(|n| n.max(0.0) as usize)
+            .unwrap_or(0);
         self.check_count(len)?;
         Ok(len)
     }
 
-    pub fn drain_verified(&mut self, ctx: &mut boa_engine::Context) -> Result<(Vec<String>, Vec<String>), super::PostError> {
+    pub fn drain_verified(
+        &mut self,
+        ctx: &mut boa_engine::Context,
+    ) -> Result<(Vec<String>, Vec<String>), super::PostError> {
         self.out_len(ctx)?;
         let out = pull(ctx, "OUT")?;
         self.check_count(out.len())?;
-        super::js::limits::check_bytes("post output", &out, MAX_LINE_BYTES, self.max_bytes, Some(&self.operation))?;
+        super::js::limits::check_bytes(
+            "post output",
+            &out,
+            MAX_LINE_BYTES,
+            self.max_bytes,
+            Some(&self.operation),
+        )?;
         let msgs = pull(ctx, "MESSAGES")?;
         if msgs.len() > MAX_MESSAGES {
-            return Err(super::PostError::Script(format!("post message limit exceeded: count limit {MAX_MESSAGES}, reached {}", msgs.len())));
+            return Err(super::PostError::Script(format!(
+                "post message limit exceeded: count limit {MAX_MESSAGES}, reached {}",
+                msgs.len()
+            )));
         }
-        super::js::limits::check_bytes("post message", &msgs, MAX_MESSAGE_BYTES, MAX_MESSAGE_TOTAL_BYTES, None)?;
+        super::js::limits::check_bytes(
+            "post message",
+            &msgs,
+            MAX_MESSAGE_BYTES,
+            MAX_MESSAGE_TOTAL_BYTES,
+            None,
+        )?;
         Ok((out, msgs))
     }
 }
 
 /// Pull a host buffer after the caller checks and flushes its output budget.
-pub(crate) fn pull(ctx: &mut boa_engine::Context, global: &str) -> Result<Vec<String>, super::PostError> {
-    let v = ctx.eval(boa_engine::Source::from_bytes(global.as_bytes()))
+pub(crate) fn pull(
+    ctx: &mut boa_engine::Context,
+    global: &str,
+) -> Result<Vec<String>, super::PostError> {
+    let v = ctx
+        .eval(boa_engine::Source::from_bytes(global.as_bytes()))
         .map_err(|e| super::PostError::Script(format!("{e}")))?;
-    let j = v.to_json(ctx).map_err(|e| super::PostError::Script(format!("{e}")))?
+    let j = v
+        .to_json(ctx)
+        .map_err(|e| super::PostError::Script(format!("{e}")))?
         .unwrap_or(serde_json::Value::Array(vec![]));
     Ok(match j {
-        serde_json::Value::Array(items) => items.iter().map(|v| match v {
-            serde_json::Value::String(s) => s.clone(),
-            other => other.to_string(),
-        }).collect(),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .map(|v| match v {
+                serde_json::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            })
+            .collect(),
         _ => Vec::new(),
     })
 }

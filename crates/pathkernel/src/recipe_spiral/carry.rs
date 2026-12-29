@@ -50,19 +50,28 @@ impl From<Refusal> for RecipeRefusal {
 
 impl From<SeedRefusal> for RecipeRefusal {
     fn from(e: SeedRefusal) -> Self {
-        Self { refusal: e.refusal().clone(), text: e.text() }
+        Self {
+            refusal: e.refusal().clone(),
+            text: e.text(),
+        }
     }
 }
 
 impl From<LimitRefusal> for RecipeRefusal {
     fn from(e: LimitRefusal) -> Self {
-        Self { refusal: e.refusal().clone(), text: e.text() }
+        Self {
+            refusal: e.refusal().clone(),
+            text: e.text(),
+        }
     }
 }
 
 impl From<FinishRefusal> for RecipeRefusal {
     fn from(e: FinishRefusal) -> Self {
-        Self { refusal: e.refusal().clone(), text: e.text() }
+        Self {
+            refusal: e.refusal().clone(),
+            text: e.text(),
+        }
     }
 }
 
@@ -80,7 +89,11 @@ impl Carry {
     /// kept. A refused verdict refuses the recipe.
     pub(crate) fn take<T>(&mut self, stage: Stage, v: Verdict<T>) -> Result<T, RecipeRefusal> {
         match v {
-            Verdict::Done { out, fallbacks, notes } => {
+            Verdict::Done {
+                out,
+                fallbacks,
+                notes,
+            } => {
                 self.fallbacks.extend(fallbacks);
                 self.notes.extend(notes);
                 Ok(out)
@@ -105,12 +118,28 @@ impl Carry {
     /// the fallbacks of an incomplete plan become notes, so none is lost.
     pub(crate) fn close<T>(self, out: T) -> Result<Verdict<T>, RecipeRefusal> {
         let Some(stage) = self.gap_stage else {
-            return Ok(Verdict::Done { out, fallbacks: self.fallbacks, notes: self.notes });
+            return Ok(Verdict::Done {
+                out,
+                fallbacks: self.fallbacks,
+                notes: self.notes,
+            });
         };
         let mut notes = self.notes;
         for f in &self.fallbacks {
-            notes.push(Note::new(f.stage(), format!("fallback: asked {}, used {} - {}", f.asked(), f.used(), f.reason()))?);
+            notes.push(Note::new(
+                f.stage(),
+                format!(
+                    "fallback: asked {}, used {} - {}",
+                    f.asked(),
+                    f.used(),
+                    f.reason()
+                ),
+            )?);
         }
-        Ok(Verdict::Incomplete { out, gaps: Gaps::new(stage, self.gaps)?, notes })
+        Ok(Verdict::Incomplete {
+            out,
+            gaps: Gaps::new(stage, self.gaps)?,
+            notes,
+        })
     }
 }

@@ -16,11 +16,11 @@ use crate::geo2d::{ARC_TOL, Loop, Point2, Region, RingClip};
 
 use super::face::GenError;
 use super::level_order::{Piece, WALL, on_wall_loop};
-use super::pass_start::{PassStart, StartSide};
-use super::ring_fill::{RING, clean_walk};
 use super::level_rings::push;
-use super::ring::dist;
+use super::pass_start::{PassStart, StartSide};
 use super::pocket_strategy::PocketStrategy;
+use super::ring::dist;
+use super::ring_fill::{RING, clean_walk};
 
 /// The pieces of one part's ring set, from the part out (the Inside
 /// walk), turned into the Outside walk of the same set: each piece runs
@@ -30,7 +30,12 @@ use super::pocket_strategy::PocketStrategy;
 /// `top + RING - l`, and the part wall is cut last. Core pieces (a part
 /// with no hole) keep their own order.
 pub(super) fn mirror(pieces: &mut [Piece]) {
-    let max = pieces.iter().filter(|p| !p.core && p.level != WALL).map(|p| p.level).max().unwrap_or(0);
+    let max = pieces
+        .iter()
+        .filter(|p| !p.core && p.level != WALL)
+        .map(|p| p.level)
+        .max()
+        .unwrap_or(0);
     let top = max.div_ceil(RING).saturating_mul(RING);
     for p in pieces.iter_mut().filter(|p| !p.core) {
         p.pts.reverse();
@@ -48,7 +53,12 @@ pub(super) fn mirror(pieces: &mut [Piece]) {
 /// round (an Outside start there owes no wall-first cut), else Inside.
 /// A pocket (not round a part) is [`resolve_pocket`]. Every other case
 /// (a row strategy, a side already chosen) is returned as it is.
-pub(super) fn resolve(center: &Region, strategy: PocketStrategy, tool_r: f64, side: &StartSide) -> Result<StartSide, GenError> {
+pub(super) fn resolve(
+    center: &Region,
+    strategy: PocketStrategy,
+    tool_r: f64,
+    side: &StartSide,
+) -> Result<StartSide, GenError> {
     if strategy == PocketStrategy::Adaptive {
         return Ok(side.clone());
     }
@@ -63,8 +73,15 @@ pub(super) fn resolve(center: &Region, strategy: PocketStrategy, tool_r: f64, si
         Some(stock) => in_air(center, stock, tool_r)?,
         None => false,
     };
-    let start = if open { PassStart::Outside } else { PassStart::Inside };
-    Ok(StartSide { start, ..side.clone() })
+    let start = if open {
+        PassStart::Outside
+    } else {
+        PassStart::Inside
+    };
+    Ok(StartSide {
+        start,
+        ..side.clone()
+    })
 }
 
 /// #5608: Auto on a pocket whose stock footprint is known. When the
@@ -75,8 +92,16 @@ pub(super) fn resolve(center: &Region, strategy: PocketStrategy, tool_r: f64, si
 /// footprint kept (its start rings read as open air, not as a wall).
 /// Every other pocket keeps the core-first Auto, byte for byte (the
 /// footprint dropped, as before).
-fn resolve_pocket(center: &Region, strategy: PocketStrategy, tool_r: f64, side: &StartSide) -> Result<StartSide, GenError> {
-    let rings = matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings);
+fn resolve_pocket(
+    center: &Region,
+    strategy: PocketStrategy,
+    tool_r: f64,
+    side: &StartSide,
+) -> Result<StartSide, GenError> {
+    let rings = matches!(
+        strategy,
+        PocketStrategy::Waterline | PocketStrategy::OffsetRings
+    );
     let island = center.loops().iter().any(|l| !l.is_ccw());
     if let Some(stock) = side.stock.as_ref()
         && rings
@@ -84,7 +109,11 @@ fn resolve_pocket(center: &Region, strategy: PocketStrategy, tool_r: f64, side: 
     {
         check_radius(tool_r)?;
         if in_air(center, stock, tool_r)? {
-            return Ok(StartSide { start: PassStart::Outside, stock: Some(stock.clone()), around_part: false });
+            return Ok(StartSide {
+                start: PassStart::Outside,
+                stock: Some(stock.clone()),
+                around_part: false,
+            });
         }
     }
     Ok(StartSide::from(PassStart::Auto))
@@ -94,7 +123,9 @@ fn check_radius(tool_r: f64) -> Result<(), GenError> {
     if tool_r.is_finite() && tool_r > 0.0 {
         Ok(())
     } else {
-        Err(GenError::Invalid("the tool radius must be positive and finite".into()))
+        Err(GenError::Invalid(
+            "the tool radius must be positive and finite".into(),
+        ))
     }
 }
 
@@ -112,7 +143,12 @@ fn in_air(center: &Region, stock: &Region, tool_r: f64) -> Result<bool, GenError
 /// Does [`resolve`] choose a side for `side` (Auto round a part, a ring
 /// strategy)?
 pub(super) fn resolves(strategy: PocketStrategy, side: &StartSide) -> bool {
-    side.start == PassStart::Auto && side.around_part && matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings)
+    side.start == PassStart::Auto
+        && side.around_part
+        && matches!(
+            strategy,
+            PocketStrategy::Waterline | PocketStrategy::OffsetRings
+        )
 }
 
 /// The counter-clockwise loops of `region` that no other one encloses:
@@ -121,7 +157,9 @@ fn outer_loops(region: &Region) -> Result<Vec<&Loop>, GenError> {
     let ccw: Vec<&Loop> = region.loops().iter().filter(|l| l.is_ccw()).collect();
     let mut out = Vec::new();
     for (i, l) in ccw.iter().enumerate() {
-        let Some(&p) = l.points().first() else { continue };
+        let Some(&p) = l.points().first() else {
+            continue;
+        };
         let mut nested = false;
         for (k, o) in ccw.iter().enumerate() {
             if k != i && Region::new(vec![(*o).clone()])?.contains(p) {
@@ -148,7 +186,14 @@ pub(super) fn share_ends(out: &mut [Piece]) {
     let ends: Vec<Point2> = out
         .iter()
         .filter(|p| !p.closed && p.level != 0 && p.level != WALL)
-        .flat_map(|p| p.pts.first().into_iter().chain(p.pts.last()).copied().collect::<Vec<_>>())
+        .flat_map(|p| {
+            p.pts
+                .first()
+                .into_iter()
+                .chain(p.pts.last())
+                .copied()
+                .collect::<Vec<_>>()
+        })
         .collect();
     for p in out.iter_mut().filter(|p| p.level == 0 || p.level == WALL) {
         for &e in &ends {
@@ -201,7 +246,11 @@ fn share(p: &mut Piece, e: Point2) {
 fn foot(e: Point2, a: Point2, b: Point2) -> (f64, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 && dd.is_finite() { (((e.x - a.x) * dx + (e.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 && dd.is_finite() {
+        (((e.x - a.x) * dx + (e.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (t, dist(e, Point2::new(a.x + t * dx, a.y + t * dy)))
 }
 
@@ -211,15 +260,28 @@ fn foot(e: Point2, a: Point2, b: Point2) -> (f64, f64) {
 pub(super) fn sides_exact(c: &Region, climb: bool, out: &mut Vec<Piece>) {
     for l in c.loops() {
         let rev = if l.is_ccw() { !climb } else { climb };
-        let pts: Vec<Point2> = if rev { l.points().iter().rev().copied().collect() } else { l.points().to_vec() };
-        push(out, if l.is_ccw() { WALL } else { 0 }, &pts, RingClip::Whole);
+        let pts: Vec<Point2> = if rev {
+            l.points().iter().rev().copied().collect()
+        } else {
+            l.points().to_vec()
+        };
+        push(
+            out,
+            if l.is_ccw() { WALL } else { 0 },
+            &pts,
+            RingClip::Whole,
+        );
     }
 }
 
 /// #5445: the cutter-centre area whose disc reaches the stock of an
 /// `around_part` plan, keeping the `2 * ARC_TOL` air-entry skin.
 fn stock_reach(side: &StartSide, tool_r: f64) -> Result<Option<Region>, GenError> {
-    let Some(stock) = side.stock.as_ref().filter(|s| side.around_part && !s.is_empty()) else {
+    let Some(stock) = side
+        .stock
+        .as_ref()
+        .filter(|s| side.around_part && !s.is_empty())
+    else {
         return Ok(None);
     };
     Ok(Some(stock.offset(tool_r + 2.0 * ARC_TOL)?))
@@ -227,9 +289,15 @@ fn stock_reach(side: &StartSide, tool_r: f64) -> Result<Option<Region>, GenError
 
 /// #5445: returns the intersection of `center` with `stock_reach` when
 /// `center` extends past it (`unswept` then checks only what reaches stock).
-pub(super) fn reach_check_area(center: &Region, side: &StartSide, tool_r: f64) -> Result<Region, GenError> {
+pub(super) fn reach_check_area(
+    center: &Region,
+    side: &StartSide,
+    tool_r: f64,
+) -> Result<Region, GenError> {
     match stock_reach(side, tool_r)? {
-        Some(reach) if !center.difference(&reach.offset(ARC_TOL)?)?.is_empty() => Ok(center.intersect(&reach)?),
+        Some(reach) if !center.difference(&reach.offset(ARC_TOL)?)?.is_empty() => {
+            Ok(center.intersect(&reach)?)
+        }
         _ => Ok(center.clone()),
     }
 }
@@ -271,7 +339,12 @@ pub(super) fn trim_outside_stock(
             let pts = clean_walk(pts, false);
             let len: f64 = pts.windows(2).map(|w| dist(w[0], w[1])).sum();
             if pts.len() >= 2 && len >= min_piece {
-                kept.push(Piece { level: p.level, pts, closed: false, core: false });
+                kept.push(Piece {
+                    level: p.level,
+                    pts,
+                    closed: false,
+                    core: false,
+                });
             }
         }
     }
@@ -290,10 +363,12 @@ pub(super) fn normal(p: &Piece) -> (bool, Vec<Point2>) {
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();
         }
-        let area: f64 = (0..pts.len()).map(|i| {
-            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-            a.x * b.y - b.x * a.y
-        }).sum();
+        let area: f64 = (0..pts.len())
+            .map(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+                a.x * b.y - b.x * a.y
+            })
+            .sum();
         if area < 0.0 {
             pts.reverse();
         }

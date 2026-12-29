@@ -15,11 +15,11 @@ use camcraft_app::commands::{LatheBodySpec, SetToolBody};
 use camcraft_app::geometry::Triangle;
 use camcraft_app::lathe_holder::LathePlacement;
 use camcraft_app::lathe_insert_zone::InsertZone;
+use camcraft_app::model;
 use camcraft_app::schema::ToolBody;
 use camcraft_app::tool_body::BodyFrame;
 use camcraft_app::tool_body_lathe_view::{self, AS_PLACED, FrameChoice};
 use camcraft_app::tool_body_view::{self, BodyPick, LoadedBody};
-use camcraft_app::model;
 
 use super::tool_body_ui::BodyPickMode;
 use super::{CommandKind, ErrorScope, State};
@@ -45,7 +45,13 @@ type LatheKey = (usize, [u64; 16]);
 
 impl Default for LatheDraft {
     fn default() -> Self {
-        Self { place: AS_PLACED, zone_on: false, zone_toward: [0.0; 3], zone_away: [0.0; 3], preview: None }
+        Self {
+            place: AS_PLACED,
+            zone_on: false,
+            zone_toward: [0.0; 3],
+            zone_away: [0.0; 3],
+            preview: None,
+        }
     }
 }
 
@@ -53,20 +59,33 @@ impl LatheDraft {
     /// The insert zone the draft states, if it states one.
     #[must_use]
     pub fn zone(&self) -> Option<InsertZone> {
-        self.zone_on.then(|| tool_body_lathe_view::zone_of_reaches(self.zone_toward, self.zone_away))
+        self.zone_on
+            .then(|| tool_body_lathe_view::zone_of_reaches(self.zone_toward, self.zone_away))
     }
 
     /// The draft a landed lathe body re-edits with: its facets already
     /// stand in the turning tool frame, its zone as it landed.
     fn of_landed(zone: Option<&InsertZone>) -> Self {
-        let (zone_toward, zone_away) = zone.map_or(([0.0; 3], [0.0; 3]), tool_body_lathe_view::reaches_of_zone);
-        Self { zone_on: zone.is_some(), zone_toward, zone_away, ..Self::default() }
+        let (zone_toward, zone_away) =
+            zone.map_or(([0.0; 3], [0.0; 3]), tool_body_lathe_view::reaches_of_zone);
+        Self {
+            zone_on: zone.is_some(),
+            zone_toward,
+            zone_away,
+            ..Self::default()
+        }
     }
 
     fn key(&self, facets: &Arc<[Triangle]>) -> LatheKey {
         let p = &self.place;
         let mut words = [0u64; 16];
-        let nums = p.radial.iter().chain(&p.along).chain(&p.tip).chain(&self.zone_toward).chain(&self.zone_away);
+        let nums = p
+            .radial
+            .iter()
+            .chain(&p.along)
+            .chain(&p.tip)
+            .chain(&self.zone_toward)
+            .chain(&self.zone_away);
         for (w, v) in words.iter_mut().zip(nums) {
             *w = v.to_bits();
         }
@@ -104,7 +123,9 @@ impl State {
     pub(crate) fn editor_body_frames(&self) -> FrameChoice {
         model::find_by_name(&self.world, &self.tool_ui.name)
             .and_then(|e| model::tool_of(&self.world, &e))
-            .map_or(FrameChoice::Spindle, |t| tool_body_lathe_view::frame_choice(t.kind))
+            .map_or(FrameChoice::Spindle, |t| {
+                tool_body_lathe_view::frame_choice(t.kind)
+            })
     }
 
     /// The lathe draft a re-mirror starts from: a lathe steel always
@@ -135,7 +156,9 @@ impl State {
     /// A boring bar's frame switch: place the draft in the turning tool
     /// frame (`true`) or along the spindle axis. Draft state only.
     pub(crate) fn set_body_draft_frame(&mut self, lathe: bool) {
-        if self.editor_body_frames() != FrameChoice::Either || self.tool_body_ui.lathe.is_some() == lathe {
+        if self.editor_body_frames() != FrameChoice::Either
+            || self.tool_body_ui.lathe.is_some() == lathe
+        {
             return;
         }
         self.tool_body_ui.lathe = lathe.then(LatheDraft::default);
@@ -171,7 +194,10 @@ impl State {
         let l = d.lathe.as_mut()?;
         let key = l.key(&facets);
         if l.preview.as_ref().is_none_or(|(k, _)| *k != key) {
-            l.preview = Some((key, tool_body_lathe_view::preview(&facets, &l.place, l.zone())));
+            l.preview = Some((
+                key,
+                tool_body_lathe_view::preview(&facets, &l.place, l.zone()),
+            ));
         }
         l.preview.as_ref().map(|(_, r)| r)
     }
@@ -182,9 +208,14 @@ impl State {
         let mode = self.tool_body_ui.pick;
         self.tool_body_ui.pick = BodyPickMode::Off;
         let u = self.units();
-        let Some(l) = self.tool_body_ui.lathe.as_mut() else { return };
+        let Some(l) = self.tool_body_ui.lathe.as_mut() else {
+            return;
+        };
         let named = |n: [f64; 3]| {
-            tool_body_view::axis_label(n).map_or_else(|| format!("({:.3}, {:.3}, {:.3})", n[0], n[1], n[2]), str::to_owned)
+            tool_body_view::axis_label(n).map_or_else(
+                || format!("({:.3}, {:.3}, {:.3})", n[0], n[1], n[2]),
+                str::to_owned,
+            )
         };
         *self.status = match (mode, hit.normal) {
             (BodyPickMode::Off | BodyPickMode::Axis, _) => return,
@@ -201,14 +232,21 @@ impl State {
                 l.place.along = n;
                 format!("spindle direction picked: {}", named(n))
             }
-            (BodyPickMode::Radial | BodyPickMode::Along, None) => "direction not picked: that facet has no area".into(),
+            (BodyPickMode::Radial | BodyPickMode::Along, None) => {
+                "direction not picked: that facet has no area".into()
+            }
         };
     }
 
     /// The command handler: place, band and fit now; a refusal lands on
     /// the Tool pane by name and the draft stays for correction.
     pub(crate) fn run_set_lathe_tool_body(&mut self, name: &str, body: LatheBodyDraft) {
-        let spec = LatheBodySpec { source: body.source, facets: body.facets.to_vec(), place: body.place, zone: body.zone };
+        let spec = LatheBodySpec {
+            source: body.source,
+            facets: body.facets.to_vec(),
+            place: body.place,
+            zone: body.zone,
+        };
         let res = if !body.pieces.is_empty() {
             SetToolBody::lathe_with_pieces(&self.world, name, spec, body.pieces)
         } else if body.csys.is_empty() {
@@ -235,6 +273,16 @@ pub(crate) fn lathe_body_step(d: &super::ToolBodyUi, name: &str) -> Option<Comma
     if d.facets.is_empty() {
         return None;
     }
-    let body = LatheBodyDraft { source: d.source.clone(), facets: Arc::clone(&d.facets), place: l.place, zone: l.zone(), csys: d.csys.clone(), pieces: d.pieces.clone() };
-    Some(CommandKind::SetLatheToolBody { name: name.to_owned(), body })
+    let body = LatheBodyDraft {
+        source: d.source.clone(),
+        facets: Arc::clone(&d.facets),
+        place: l.place,
+        zone: l.zone(),
+        csys: d.csys.clone(),
+        pieces: d.pieces.clone(),
+    };
+    Some(CommandKind::SetLatheToolBody {
+        name: name.to_owned(),
+        body,
+    })
 }

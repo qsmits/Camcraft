@@ -26,7 +26,7 @@
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::multiaxis::{ruling, swarf5d, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, ruling, swarf5d};
 
 use super::ruling::STACK;
 use super::swarf_twisted_sweep::{sweep, sweep_between};
@@ -68,7 +68,13 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
 /// turned `turn_deg` about Z at `Z0 + height`, joined by straight
 /// rulings, with a flat cap. Returns the facets and, per facet, the
 /// exact ruling through its centroid (`None` on the cap).
-fn blade(hx: f64, hy: f64, height: f64, turn_deg: f64, step: f64) -> (Vec<Triangle>, Vec<Option<Point3>>) {
+fn blade(
+    hx: f64,
+    hy: f64,
+    height: f64,
+    turn_deg: f64,
+    step: f64,
+) -> (Vec<Triangle>, Vec<Option<Point3>>) {
     let (sn, cs) = turn_deg.to_radians().sin_cos();
     let corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
     let top = |x: f64, y: f64| (cs * x - sn * y, sn * x + cs * y);
@@ -100,9 +106,15 @@ fn blade(hx: f64, hy: f64, height: f64, turn_deg: f64, step: f64) -> (Vec<Triang
             }
         }
     }
-    let (nx, ny) = ((2.0 * hx / step).ceil().max(2.0) as usize, (2.0 * hy / step).ceil().max(2.0) as usize);
+    let (nx, ny) = (
+        (2.0 * hx / step).ceil().max(2.0) as usize,
+        (2.0 * hy / step).ceil().max(2.0) as usize,
+    );
     let cap = |i: usize, j: usize| {
-        let (x, y) = top(-hx + 2.0 * hx * i as f64 / nx as f64, -hy + 2.0 * hy * j as f64 / ny as f64);
+        let (x, y) = top(
+            -hx + 2.0 * hx * i as f64 / nx as f64,
+            -hy + 2.0 * hy * j as f64 / ny as f64,
+        );
         p3(x, y, Z0 + height)
     };
     for i in 0..nx {
@@ -120,7 +132,9 @@ fn blade(hx: f64, hy: f64, height: f64, turn_deg: f64, step: f64) -> (Vec<Triang
 fn err_text(e: GenError) -> String {
     match e {
         GenError::Invalid(s) | GenError::Empty(s) | GenError::Model(s) => s,
-        GenError::At { msg, .. } | GenError::Ghosted { msg, .. } | GenError::Field { msg, .. } => msg,
+        GenError::At { msg, .. } | GenError::Ghosted { msg, .. } | GenError::Field { msg, .. } => {
+            msg
+        }
         GenError::Geo(g) => g.to_string(),
         GenError::Cancelled => GenError::Cancelled.to_string(),
     }
@@ -136,7 +150,11 @@ pub(super) fn deg_between(a: Point3, b: Point3) -> f64 {
 fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
     let v = |j: usize, i: usize| {
         let th = std::f64::consts::TAU * j as f64 / n_circ as f64;
-        p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())
+        p3(
+            -x_len + 2.0 * x_len * i as f64 / n_x as f64,
+            radius * th.cos(),
+            radius * th.sin(),
+        )
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -154,7 +172,10 @@ fn a_twisted_blade_reads_the_ruling_that_stands_with_each_side() {
     let (facets, exact) = blade(30.0, 3.0, 40.0, 30.0, 2.0);
     let f = ruling::analyze(&facets).expect("a blade with straight rulings is a ruled surface");
     assert_eq!(f.twist.len(), facets.len(), "one twisted verdict per facet");
-    assert!(f.ruled.iter().all(|&b| !b), "a saddle facet claimed a developable ruling");
+    assert!(
+        f.ruled.iter().all(|&b| !b),
+        "a saddle facet claimed a developable ruling"
+    );
     let (mut sides, mut held, mut worst) = (0usize, 0usize, 0.0f64);
     for (tw, ex) in f.twist.iter().zip(&exact) {
         let Some(ex) = ex else {
@@ -167,17 +188,26 @@ fn a_twisted_blade_reads_the_ruling_that_stands_with_each_side() {
         assert!(d[2] > 0.0, "a standing ruling points up, got {d:?}");
         worst = worst.max(deg_between(p3(d[0], d[1], d[2]), *ex));
     }
-    assert!(held * 10 >= sides * 8, "only {held}/{sides} side facets hold the ruling");
-    assert!(worst < 8.0, "a read ruling stands {worst:.1} deg off the true one");
+    assert!(
+        held * 10 >= sides * 8,
+        "only {held}/{sides} side facets hold the ruling"
+    );
+    assert!(
+        worst < 8.0,
+        "a read ruling stands {worst:.1} deg off the true one"
+    );
     // The middle of a long side: the normal turns 30 deg over 60 mm of
     // the level line, and by the same Gaussian curvature about the
     // standing one - a rate near 0.5 deg/mm, and a flank error that a
     // 0.05 mm tolerance cannot carry over the blade's height.
     let rate = f.twist_rate.to_degrees();
     assert!((0.2..1.2).contains(&rate), "twist rate {rate:.3} deg/mm");
-    assert!(f.flank_error(R, 40.0) > TOL, "flank error {}", f.flank_error(R, 40.0));
+    assert!(
+        f.flank_error(R, 40.0) > TOL,
+        "flank error {}",
+        f.flank_error(R, 40.0)
+    );
 }
-
 
 #[test]
 fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
@@ -185,14 +215,20 @@ fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
     // turn over half the height, so twice the twist rate.
     let (facets, exact) = blade(15.0, 3.0, 20.0, 30.0, 1.5);
     let p = finish(Z0 + 20.0, Z0);
-    let c = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+    let c = AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: Some(60.0),
+    };
     let got = match swarf5d(&facets, &p, &c, &STACK) {
         Ok(t) => t,
         Err(e) => panic!("the twisted blade was refused: {}", err_text(e)),
     };
     assert!(got.all_finite());
     assert!(
-        got.notes.iter().any(|n| n.contains("twisted") && n.contains("deg/mm")),
+        got.notes
+            .iter()
+            .any(|n| n.contains("twisted") && n.contains("deg/mm")),
         "the twist was not said: {:?}",
         got.notes
     );
@@ -201,8 +237,17 @@ fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
         "posed {}, swept {}, on the ruling {}, deepest flank {:.4} mm, notes {:?}",
         s.posed, s.swept, s.on_ruling, s.deepest, got.notes
     );
-    assert!(s.posed > 200, "only {} posed cuts over a whole blade", s.posed);
-    assert!(s.on_ruling * 10 > s.swept * 8, "only {} of {} swept poses lie with the ruling", s.on_ruling, s.swept);
+    assert!(
+        s.posed > 200,
+        "only {} posed cuts over a whole blade",
+        s.posed
+    );
+    assert!(
+        s.on_ruling * 10 > s.swept * 8,
+        "only {} of {} swept poses lie with the ruling",
+        s.on_ruling,
+        s.swept
+    );
     // Between the move ends (#6232 on this blade): two proved end poses
     // say nothing of the poses the control holds on the way. With the
     // stations alone proved, the guard refused this blade: an entry
@@ -212,9 +257,19 @@ fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
     // way to each pose; this reads the posted program itself, over the
     // blade's height and a ball above it.
     let b = sweep_between(&facets, &got, TOL, 5, 24.0);
-    eprintln!("between the ends: swept {}, widest turn {:.1} deg, deepest flank {:.4} mm", b.swept, b.widest, b.deepest);
-    assert!(b.swept > 100, "only {} posed cuts swept between their ends", b.swept);
-    assert!(b.widest > 1.0, "no swept cut turns its pose: the sweep between the ends read nothing");
+    eprintln!(
+        "between the ends: swept {}, widest turn {:.1} deg, deepest flank {:.4} mm",
+        b.swept, b.widest, b.deepest
+    );
+    assert!(
+        b.swept > 100,
+        "only {} posed cuts swept between their ends",
+        b.swept
+    );
+    assert!(
+        b.widest > 1.0,
+        "no swept cut turns its pose: the sweep between the ends read nothing"
+    );
 }
 
 #[test]
@@ -226,11 +281,21 @@ fn a_twist_too_fast_for_the_flank_refuses_by_name() {
     // posed, and the refusal says where and why.
     let (facets, _) = blade(15.0, 3.0, 20.0, 60.0, 1.5);
     let f = ruling::analyze(&facets).expect("a blade with straight rulings is a ruled surface");
-    assert!(f.twist.iter().flatten().count() * 10 > facets.len() * 8, "the field read no twisted ruling");
-    assert!(f.flank_error(R, 20.0) > 10.0 * TOL, "flank error {}", f.flank_error(R, 20.0));
+    assert!(
+        f.twist.iter().flatten().count() * 10 > facets.len() * 8,
+        "the field read no twisted ruling"
+    );
+    assert!(
+        f.flank_error(R, 20.0) > 10.0 * TOL,
+        "flank error {}",
+        f.flank_error(R, 20.0)
+    );
     let p = finish(Z0 + 20.0, Z0);
     match swarf5d(&facets, &p, &AxisControl::default(), &STACK) {
-        Ok(t) => panic!("a flank that cannot lie on this blade was posed ({} moves)", t.moves.len()),
+        Ok(t) => panic!(
+            "a flank that cannot lie on this blade was posed ({} moves)",
+            t.moves.len()
+        ),
         Err(e) => {
             let s = err_text(e);
             assert!(
@@ -246,7 +311,13 @@ fn a_developable_blade_holds_no_twisted_ruling() {
     // The tube of the ruling suite: one principal curvature vanishes,
     // the field is the developable one, as before - the twisted law
     // claims nothing on it.
-    let f = ruling::analyze(&tube_about(32, 8, 12.0, 30.0)).expect("a tube about X is a ruled surface");
-    assert!((f.ux - 1.0).abs() < 1e-9 && f.uy.abs() < 1e-9, "got ({}, {})", f.ux, f.uy);
+    let f =
+        ruling::analyze(&tube_about(32, 8, 12.0, 30.0)).expect("a tube about X is a ruled surface");
+    assert!(
+        (f.ux - 1.0).abs() < 1e-9 && f.uy.abs() < 1e-9,
+        "got ({}, {})",
+        f.ux,
+        f.uy
+    );
     assert!(f.twist.is_empty() && f.twist_rate == 0.0 && f.flank_error(R, 40.0) == 0.0);
 }

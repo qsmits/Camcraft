@@ -29,7 +29,8 @@ use camcraft_app::verify::Warning;
 const OP: &str = "Op1Contour";
 
 fn old_law_document() -> flecs_ecs::prelude::World {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stale_rapid_law/rapid_law_v2_cache.camproj");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/stale_rapid_law/rapid_law_v2_cache.camproj");
     let world = camcraft_app::world::new_world();
     camcraft_app::project::load(&world, &path).expect("the recorded project loads");
     world
@@ -43,14 +44,24 @@ fn a_cache_judged_under_the_old_rapid_law_reads_stale_and_holds_the_post() {
     // Z 10 stock, and no verdict on it.
     let tp = model::toolpath_of(&world, &e).expect("the cache rides the file");
     let first = &tp.path.moves[0];
-    assert!(first.kind == MoveKind::Rapid && first.from.z == 8.0 && first.to.z == 8.0, "{first:?}");
-    assert!(tp.warnings.is_empty(), "the fixture must hold the old law's clear verdict: {:?}", tp.warnings);
+    assert!(
+        first.kind == MoveKind::Rapid && first.from.z == 8.0 && first.to.z == 8.0,
+        "{first:?}"
+    );
+    assert!(
+        tp.warnings.is_empty(),
+        "the fixture must hold the old law's clear verdict: {:?}",
+        tp.warnings
+    );
     // The salt moved, so the old cache is not fresh.
     assert_eq!(operation::status_of(&world, &e), OpStatus::Stale);
     // The post refuses it by name, says to regenerate, and writes nothing.
     let err = posting::post_setup_unwritten(&world).expect_err("an old-law cache must not post");
     assert!(err.contains(OP) && err.contains("regenerate"), "{err}");
-    let out = std::env::temp_dir().join(format!("camcraft-stale-rapid-law-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-stale-rapid-law-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&out);
     assert!(posting::post_setup(&world, &out).is_err());
     assert!(!out.exists(), "a refused post writes nothing");
@@ -60,7 +71,10 @@ fn a_cache_judged_under_the_old_rapid_law_reads_stale_and_holds_the_post() {
 fn regenerating_the_old_cache_judges_it_under_the_new_law() {
     let world = old_law_document();
     let mut history = History::default();
-    history.execute(&world, GenerateOperation::new(&world, OP).expect("regenerate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, OP).expect("regenerate"),
+    );
     let e = model::find_by_name(&world, OP).expect("op");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
     let tp = model::toolpath_of(&world, &e).expect("path");
@@ -71,12 +85,24 @@ fn regenerating_the_old_cache_judges_it_under_the_new_law() {
     // top Z 10 - by the first-traverse law: the machine comes to that
     // plane from an X/Y it does not know.
     assert!(
-        tp.warnings.contains(&Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false }),
+        tp.warnings.contains(&Warning::FirstTraverseLow {
+            at: 0,
+            height_mm: 8.0,
+            top_mm: 10.0,
+            fixture: false,
+            tilted: false
+        }),
         "the traverse at the plane is convicted now: {:?}",
         tp.warnings
     );
-    let err = posting::post_setup_unwritten(&world).expect_err("the convicted program must not post");
-    assert!(err.contains(OP) && err.contains("under the stock top at Z10.000") && err.contains("raise the clearance height above Z10.000"), "{err}");
+    let err =
+        posting::post_setup_unwritten(&world).expect_err("the convicted program must not post");
+    assert!(
+        err.contains(OP)
+            && err.contains("under the stock top at Z10.000")
+            && err.contains("raise the clearance height above Z10.000"),
+        "{err}"
+    );
 }
 
 // #6387: the edit state of an operation agrees with the freshness gate.

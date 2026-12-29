@@ -23,7 +23,10 @@ pub(in crate::egui_app) fn browser_refusal(c: Cmd, state: &State) -> Option<&'st
         Cmd::Post => CommandKind::PostProgramDialog,
         _ => return None,
     };
-    crate::browser_files::refusal(&action, camcraft_app::posting::post_options(&state.world).per_op)
+    crate::browser_files::refusal(
+        &action,
+        camcraft_app::posting::post_options(&state.world).per_op,
+    )
 }
 
 pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
@@ -117,7 +120,18 @@ fn gate_note(c: Cmd, state: &State) -> Option<String> {
         Some(k) => {
             let f = k.family();
             let (fword, mword) = (f.work(), f.machine());
-            let or_mt = if matches!(f, camcraft_app::operation::Family::Plasma | camcraft_app::operation::Family::WireEdm | camcraft_app::operation::Family::Sinker | camcraft_app::operation::Family::Waterjet | camcraft_app::operation::Family::Laser) { "" } else { " or a mill-turn" };
+            let or_mt = if matches!(
+                f,
+                camcraft_app::operation::Family::Plasma
+                    | camcraft_app::operation::Family::WireEdm
+                    | camcraft_app::operation::Family::Sinker
+                    | camcraft_app::operation::Family::Waterjet
+                    | camcraft_app::operation::Family::Laser
+            ) {
+                ""
+            } else {
+                " or a mill-turn"
+            };
             Some(format!(
                 "cannot add a {} operation: {fword} operations do not drive the document's {} - mount a {mword}{or_mt} (Setup > Machine)",
                 k.label,
@@ -128,7 +142,9 @@ fn gate_note(c: Cmd, state: &State) -> Option<String> {
             "cannot add an operation: no stock in the setup - set up stock first (Setup > Stock)",
         )),
         None => tool_law_note(i, state).map(|r| {
-            let label = camcraft_app::operation::KindInfo::ALL.get(i).map_or("", |k| k.label);
+            let label = camcraft_app::operation::KindInfo::ALL
+                .get(i)
+                .map_or("", |k| k.label);
             format!("cannot add a {label} operation: {r}")
         }),
     }
@@ -169,7 +185,10 @@ pub(in crate::egui_app) fn gate_route(c: Cmd, state: &State) -> Option<GateRoute
         return Some(GateRoute::Tools);
     }
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
-    if camcraft_app::operation::KindInfo::ALL.get(i).is_some_and(|k| !k.admits(machine)) {
+    if camcraft_app::operation::KindInfo::ALL
+        .get(i)
+        .is_some_and(|k| !k.admits(machine))
+    {
         return Some(GateRoute::Machine);
     }
     if !has_stock(state) {
@@ -182,7 +201,9 @@ pub(in crate::egui_app) fn gate_route(c: Cmd, state: &State) -> Option<GateRoute
 /// line and open the page or window where the user can fix the refusal.
 /// View state only.
 pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
-    let Some(why) = gate_note(c, state) else { return };
+    let Some(why) = gate_note(c, state) else {
+        return;
+    };
     match gate_route(c, state) {
         Some(GateRoute::Tools) => {
             // Flow v2 slice 38 (#7636): the library opens for the operation;
@@ -191,8 +212,11 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
             match c {
                 // The library is the answer, not an error: say what to do in it.
                 Cmd::Create(i) if has_stock(state) => {
-                    let kind = camcraft_app::operation::KindInfo::ALL.get(i).map_or("operation", |k| k.label);
-                    *state.status = format!("Choose a tool for the new {kind} - opened the tool library");
+                    let kind = camcraft_app::operation::KindInfo::ALL
+                        .get(i)
+                        .map_or("operation", |k| k.label);
+                    *state.status =
+                        format!("Choose a tool for the new {kind} - opened the tool library");
                     // Last: an open editor that cannot be left says its own reason.
                     state.choose_tool_for(crate::state::ToolUse::New(i));
                     return;
@@ -223,7 +247,9 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
 /// The empty-rack gate of a Create cell - waived for a kind that
 /// mounts no library tool (the wire EDM's wire is the machine's, #535).
 pub(super) fn no_tool_for(i: usize, state: &State) -> bool {
-    let needs = camcraft_app::operation::KindInfo::ALL.get(i).is_none_or(|k| k.mounts_tool());
+    let needs = camcraft_app::operation::KindInfo::ALL
+        .get(i)
+        .is_none_or(|k| k.mounts_tool());
     needs && state.tool_names().is_empty()
 }
 
@@ -246,7 +272,8 @@ pub(in crate::egui_app) fn toggled(c: Cmd, state: &State) -> bool {
         Cmd::Deviate => state.program_sim.is_some(),
         // The button of the open list stands pressed.
         Cmd::More(s) => state.ribbon_more == Some(s),
-        Cmd::Activate(n) => super::cmd::setup_named(state, n).is_some_and(|name| camcraft_app::setup::active(&state.world) == Some(name)),
+        Cmd::Activate(n) => super::cmd::setup_named(state, n)
+            .is_some_and(|name| camcraft_app::setup::active(&state.world) == Some(name)),
         _ => false,
     }
 }
@@ -295,6 +322,13 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         // what the cell shows IS the judged stock.
         Cmd::Deviate => Some(Icon::Stock),
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
-        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Measure | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
+        Cmd::Copy
+        | Cmd::Paste
+        | Cmd::Quit
+        | Cmd::Projection
+        | Cmd::Measure
+        | Cmd::Settings
+        | Cmd::ApplyCutRecipe
+        | Cmd::Nav(_) => None,
     }
 }

@@ -16,26 +16,36 @@ fn click_tree_control(kind: tree_rows::Kind, control: &str, ix: usize) -> Vec<Ac
     let rows: Vec<_> = (0..3)
         .map(|ix| tree_rows::Row {
             label: format!("Row {ix}"),
-            suffix: String::new(), subtitle: String::new(),
+            suffix: String::new(),
+            subtitle: String::new(),
             kind,
             icon: None,
-            state: None, live: None, mark: None,
+            state: None,
+            live: None,
+            mark: None,
             selected: false,
             hidden: false,
             depth: 1,
         })
         .collect();
     let leaves: Vec<Leaf> = (0..3).map(|ix| Leaf::Setup(format!("Row {ix}"))).collect();
-    let key = browser_kit::keys(&rows, &leaves).get(ix).cloned().expect("row key");
-    let mut h = Harness::builder().with_size(Vec2::new(320.0, 200.0)).build_ui_state(
-        move |ui, (browser, acts): &mut (BrowserState, Vec<Act>)| {
-            let (_, next) = browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), None);
-            acts.extend(next);
-        },
-        (BrowserState::default(), Vec::new()),
-    );
+    let key = browser_kit::keys(&rows, &leaves)
+        .get(ix)
+        .cloned()
+        .expect("row key");
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(320.0, 200.0))
+        .build_ui_state(
+            move |ui, (browser, acts): &mut (BrowserState, Vec<Act>)| {
+                let (_, next) =
+                    browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), None);
+                acts.extend(next);
+            },
+            (BrowserState::default(), Vec::new()),
+        );
     h.run_steps(2);
-    let pos = solidcraft_ui_registry::handle_at(&format!("{control}:{key}")).expect("the kit publishes the control");
+    let pos = solidcraft_ui_registry::handle_at(&format!("{control}:{key}"))
+        .expect("the kit publishes the control");
     h.input_mut().events.push(Event::PointerMoved(pos));
     h.run_steps(2);
     for pressed in [true, false] {
@@ -54,14 +64,29 @@ fn click_tree_control(kind: tree_rows::Kind, control: &str, ix: usize) -> Vec<Ac
 fn large_tree_eye_clicks_stay_in_their_rows() {
     for ix in 0..3 {
         let acts = click_tree_control(tree_rows::Kind::Op, "eye", ix);
-        assert_eq!(acts, vec![Act::Eye(ix)], "the eye click belongs to row {ix} and does not also click it");
+        assert_eq!(
+            acts,
+            vec![Act::Eye(ix)],
+            "the eye click belongs to row {ix} and does not also click it"
+        );
     }
 }
 
 #[test]
 fn large_tree_setup_radio_clicks_stay_in_their_rows() {
     for ix in 0..3 {
-        let acts = click_tree_control(tree_rows::Kind::Setup { radio: Some(false), open: true }, "radio", ix);
-        assert_eq!(acts, vec![Act::Activate(ix)], "the radio click belongs to row {ix}");
+        let acts = click_tree_control(
+            tree_rows::Kind::Setup {
+                radio: Some(false),
+                open: true,
+            },
+            "radio",
+            ix,
+        );
+        assert_eq!(
+            acts,
+            vec![Act::Activate(ix)],
+            "the radio click belongs to row {ix}"
+        );
     }
 }

@@ -36,8 +36,14 @@ pub(super) fn radial(loop_pts: &[Point2], s: Point2) -> Option<Vec<f64>> {
     }
     // Orientation: CCW about s (positive cross on every edge).
     let cross = |a: Point2, b: Point2| (a.x - s.x) * (b.y - s.y) - (a.y - s.y) * (b.x - s.x);
-    let total: f64 = (0..n).map(|i| cross(loop_pts[i], loop_pts[(i + 1) % n])).sum();
-    let pts: Vec<Point2> = if total >= 0.0 { loop_pts.to_vec() } else { loop_pts.iter().rev().copied().collect() };
+    let total: f64 = (0..n)
+        .map(|i| cross(loop_pts[i], loop_pts[(i + 1) % n]))
+        .sum();
+    let pts: Vec<Point2> = if total >= 0.0 {
+        loop_pts.to_vec()
+    } else {
+        loop_pts.iter().rev().copied().collect()
+    };
     for i in 0..n {
         let (a, b) = (pts[i], pts[(i + 1) % n]);
         let len = (b.x - a.x).hypot(b.y - a.y);
@@ -47,7 +53,11 @@ pub(super) fn radial(loop_pts: &[Point2], s: Point2) -> Option<Vec<f64>> {
             return None;
         }
     }
-    let ang = |p: Point2| (p.y - s.y).atan2(p.x - s.x).rem_euclid(std::f64::consts::TAU);
+    let ang = |p: Point2| {
+        (p.y - s.y)
+            .atan2(p.x - s.x)
+            .rem_euclid(std::f64::consts::TAU)
+    };
     // Start at the vertex with the least angle; unwrap ascending.
     let k0 = (0..n).min_by(|&i, &j| ang(pts[i]).total_cmp(&ang(pts[j])))?;
     let mut a: Vec<(f64, Point2)> = Vec::with_capacity(n + 1);
@@ -115,7 +125,12 @@ fn denoised(pts: &[Point2]) -> Vec<Point2> {
             out.push(p);
         }
     }
-    while out.len() > 1 && out.first().zip(out.last()).is_some_and(|(&a, &b)| near(a, b)) {
+    while out.len() > 1
+        && out
+            .first()
+            .zip(out.last())
+            .is_some_and(|(&a, &b)| near(a, b))
+    {
         out.pop();
     }
     out
@@ -147,7 +162,12 @@ impl Star {
     /// entry orbit (`orbit`: center, radius) in its kernel - so every
     /// ring blended between the orbit and the row stays inside the
     /// area; `None` when even the first row fails.
-    pub(super) fn new(center: &Region, pole: Point2, radii: &[f64], orbit: (Point2, f64)) -> Result<Option<Star>, GenError> {
+    pub(super) fn new(
+        center: &Region,
+        pole: Point2,
+        radii: &[f64],
+        orbit: (Point2, f64),
+    ) -> Result<Option<Star>, GenError> {
         if center.loops().len() != 1 {
             return Ok(None);
         }
@@ -156,7 +176,8 @@ impl Star {
             let opened = center.offset(-rho)?.offset(rho)?;
             let [l] = opened.loops() else { break };
             let pts = denoised(l.points());
-            if !(disc_in_kernel(&pts, orbit.0, orbit.1 + 1e-3) && disc_in_kernel(&pts, pole, 1e-3)) {
+            if !(disc_in_kernel(&pts, orbit.0, orbit.1 + 1e-3) && disc_in_kernel(&pts, pole, 1e-3))
+            {
                 break;
             }
             let Some(row) = radial(&pts, pole) else { break };
@@ -177,12 +198,16 @@ impl Star {
 
     /// Shortest ray of the final row.
     pub(super) fn shortest(&self) -> f64 {
-        self.rows.first().map_or(0.0, |r| r.1.iter().copied().fold(f64::INFINITY, f64::min))
+        self.rows
+            .first()
+            .map_or(0.0, |r| r.1.iter().copied().fold(f64::INFINITY, f64::min))
     }
 
     /// Longest ray of the final row.
     pub(super) fn reach(&self) -> f64 {
-        self.rows.first().map_or(0.0, |r| r.1.iter().copied().fold(0.0, f64::max))
+        self.rows
+            .first()
+            .map_or(0.0, |r| r.1.iter().copied().fold(0.0, f64::max))
     }
 
     /// Radial distance at angle `th` of the opening by `rho` (rows
@@ -199,7 +224,11 @@ impl Star {
             (n - 1, n - 1, 0.0)
         } else {
             let (r0, r1) = (self.rows[k - 1].0, self.rows[k].0);
-            (k - 1, k, ((rho - r0) / (r1 - r0).max(1e-12)).clamp(0.0, 1.0))
+            (
+                k - 1,
+                k,
+                ((rho - r0) / (r1 - r0).max(1e-12)).clamp(0.0, 1.0),
+            )
         };
         let f = th.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * ANGLES as f64;
         let j0 = (f.floor() as usize) % ANGLES;
@@ -220,13 +249,19 @@ impl Star {
 /// erosion and opening, Serra (1982); the threshold is ours.
 pub(super) fn wide_enough(center: &Region, half: f64) -> Result<bool, GenError> {
     let eroded = center.offset(-half)?;
-    let [l] = eroded.loops() else { return Ok(false) };
+    let [l] = eroded.loops() else {
+        return Ok(false);
+    };
     if l.area() <= 0.0 {
         return Ok(false);
     }
     let opened = eroded.offset(half)?;
     let far = |v: Point2| !opened.contains(v) && super::loops::boundary_dist(&opened, v) > half;
-    Ok(!center.loops().iter().flat_map(|l| l.points().iter()).any(|&v| far(v)))
+    Ok(!center
+        .loops()
+        .iter()
+        .flat_map(|l| l.points().iter())
+        .any(|&v| far(v)))
 }
 
 /// The star cell's width law: [`wide_enough`] at half this many radii
@@ -236,7 +271,10 @@ pub(super) const STAR_WIDTH_PER_R: f64 = 2.8;
 /// The star cell the morph spiral runs over, when the whole center area
 /// is one, seen from the seed, and wide enough ([`wide_enough`]);
 /// `None` sends the plan to the growth rings or the engagement fronts.
-pub(super) fn star_cell(center: &Region, s: &super::AdaptiveSpec) -> Result<Option<Star>, GenError> {
+pub(super) fn star_cell(
+    center: &Region,
+    s: &super::AdaptiveSpec,
+) -> Result<Option<Star>, GenError> {
     let rho_c = corner_radius(center, s.r);
     let radii: Vec<f64> = (0..12).map(|k| rho_c * 1.6f64.powi(k)).collect();
     let orbit = (s.seed, orbit_radius(s));
@@ -261,5 +299,9 @@ pub(crate) fn corner_radius(center: &Region, r: f64) -> f64 {
 /// The radius of the entry's orbit: the helix's, or a hair out of a
 /// tool-size bore.
 pub(super) fn orbit_radius(s: &super::AdaptiveSpec) -> f64 {
-    if s.helix_r > 1e-6 { s.helix_r } else { (0.05 * s.r).min(s.bore.max(1e-3)) }
+    if s.helix_r > 1e-6 {
+        s.helix_r
+    } else {
+        (0.05 * s.r).min(s.bore.max(1e-3))
+    }
 }

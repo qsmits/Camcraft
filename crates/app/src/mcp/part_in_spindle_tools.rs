@@ -12,7 +12,7 @@ use crate::commands::{SetPartInSpindle, SetTableStation};
 use crate::part_in_spindle::{ApproachSide, Holding, SpindleDir, TableStation};
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -31,19 +31,27 @@ pub(super) const TOOLS: &[Tool] = &[
 
 /// The record as `get_job` and the tools show it (`null`: no mode).
 pub(super) fn view(world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Value {
-    crate::part_in_spindle::of(world, setup).and_then(|p| serde_json::to_value(p).ok()).unwrap_or(Value::Null)
+    crate::part_in_spindle::of(world, setup)
+        .and_then(|p| serde_json::to_value(p).ok())
+        .unwrap_or(Value::Null)
 }
 
 fn num(a: &Map<String, Value>, key: &str) -> Result<f64, String> {
-    a.get(key).and_then(Value::as_f64).ok_or_else(|| format!("\"{key}\" is required (a number)"))
+    a.get(key)
+        .and_then(Value::as_f64)
+        .ok_or_else(|| format!("\"{key}\" is required (a number)"))
 }
 
 fn set_part_in_spindle(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (the mode belongs to a setup)")?;
+    let name = setup_or_active(env, a)?
+        .ok_or("no setup is declared - add_setup first (the mode belongs to a setup)")?;
     let holding = if a.get("enabled") == Some(&Value::Bool(false)) {
         None
     } else {
-        let h = a.get("h_register").and_then(Value::as_u64).ok_or("\"h_register\" is required (a whole number)")?;
+        let h = a
+            .get("h_register")
+            .and_then(Value::as_u64)
+            .ok_or("\"h_register\" is required (a whole number)")?;
         Some(Holding {
             h_register: u32::try_from(h).map_err(|_| format!("\"h_register\" {h} is too large"))?,
             stick_out: num(a, "stick_out")?,
@@ -57,18 +65,34 @@ fn set_part_in_spindle(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
 
 fn set_table_station(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first")?;
-    let tool = a.get("tool").and_then(Value::as_str).ok_or("\"tool\" is required (a tool name)")?;
+    let tool = a
+        .get("tool")
+        .and_then(Value::as_str)
+        .ok_or("\"tool\" is required (a tool name)")?;
     let cmd = if a.get("remove") == Some(&Value::Bool(true)) {
         SetTableStation::remove(env.session.world(), &name, tool)
     } else {
-        let off = a.get("work_offset").and_then(Value::as_u64).ok_or("\"work_offset\" is required (1-based)")?;
+        let off = a
+            .get("work_offset")
+            .and_then(Value::as_u64)
+            .ok_or("\"work_offset\" is required (1-based)")?;
         let word = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or_default();
         let side = ApproachSide::from_word(word("side"))
             .ok_or_else(|| format!("\"side\" must be -X or +X, got {:?}", a.get("side")))?;
         let spindle = SpindleDir::from_word(word("spindle"))
             .ok_or_else(|| format!("\"spindle\" must be M3 or M4, got {:?}", a.get("spindle")))?;
-        let work_offset = usize::try_from(off).map_err(|_| format!("\"work_offset\" {off} is too large"))?;
-        SetTableStation::put(env.session.world(), &name, TableStation { tool: tool.to_owned(), work_offset, side, spindle })
+        let work_offset =
+            usize::try_from(off).map_err(|_| format!("\"work_offset\" {off} is too large"))?;
+        SetTableStation::put(
+            env.session.world(),
+            &name,
+            TableStation {
+                tool: tool.to_owned(),
+                work_offset,
+                side,
+                spindle,
+            },
+        )
     }
     .map_err(cmd_err)?;
     env.session.execute(cmd);

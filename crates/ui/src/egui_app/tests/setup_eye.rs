@@ -4,10 +4,10 @@
 //! display only: what posts is the same list with the eye on or off.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
-use super::*;
-use camcraft_app::setup;
 use super::super::browser_pane;
 use super::super::browser_tree::Leaf;
+use super::*;
+use camcraft_app::setup;
 
 fn run(state: &mut State, k: CommandKind) {
     state.pending.push_back(k);
@@ -18,16 +18,31 @@ fn run(state: &mut State, k: CommandKind) {
 fn two_setups() -> ShellUi {
     let mut shell = ShellUi::seeded();
     let state = &mut shell.state;
-    run(state, CommandKind::CreateSetup { name: None, datum_from: None });
+    run(
+        state,
+        CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        },
+    );
     run(state, CommandKind::GenerateOperation("Contour1".into()));
-    run(state, CommandKind::CreateSetup { name: None, datum_from: None });
+    run(
+        state,
+        CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        },
+    );
     state.show_all_toolpaths();
     shell
 }
 
 fn setup_row(state: &State, name: &str) -> (bool, usize) {
     let (rows, leaves) = panes::browser_rows(state);
-    let ix = leaves.iter().position(|l| *l == Leaf::Setup(name.to_owned())).expect("setup row");
+    let ix = leaves
+        .iter()
+        .position(|l| *l == Leaf::Setup(name.to_owned()))
+        .expect("setup row");
     (rows[ix].hidden, ix)
 }
 
@@ -35,23 +50,42 @@ fn setup_row(state: &State, name: &str) -> (bool, usize) {
 fn a_setup_row_wears_an_eye_and_only_the_active_setup_is_shown() {
     let shell = two_setups();
     let state = &shell.state;
-    assert!(tree_rows::has_eye(tree_rows::Kind::Setup { radio: None, open: true }));
-    assert!(tree_rows::has_eye(tree_rows::Kind::Setup { radio: Some(false), open: true }));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Setup {
+        radio: None,
+        open: true
+    }));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Setup {
+        radio: Some(false),
+        open: true
+    }));
     assert!(!setup_row(state, "Setup2").0, "the active setup is shown");
-    assert!(setup_row(state, "Setup1").0, "another setup is hidden by default");
+    assert!(
+        setup_row(state, "Setup1").0,
+        "another setup is hidden by default"
+    );
 }
 
 #[test]
 fn the_eye_shows_another_setups_paths_without_activating_it() {
     let mut shell = two_setups();
     let state = &mut shell.state;
-    assert!(interact::toolpath_lines(state).is_empty(), "Setup1's path is not drawn while Setup2 is active");
+    assert!(
+        interact::toolpath_lines(state).is_empty(),
+        "Setup1's path is not drawn while Setup2 is active"
+    );
     let (_, ix) = setup_row(state, "Setup1");
     let (_, leaves) = panes::browser_rows(state);
     browser_pane::eye(state, &leaves[ix]);
     assert!(!setup_row(state, "Setup1").0);
-    assert!(!interact::toolpath_lines(state).is_empty(), "the eye turned Setup1's path on");
-    assert_eq!(setup::active(&state.world).as_deref(), Some("Setup2"), "the eye never activates");
+    assert!(
+        !interact::toolpath_lines(state).is_empty(),
+        "the eye turned Setup1's path on"
+    );
+    assert_eq!(
+        setup::active(&state.world).as_deref(),
+        Some("Setup2"),
+        "the eye never activates"
+    );
     browser_pane::eye(state, &leaves[ix]);
     assert!(interact::toolpath_lines(state).is_empty(), "off again");
 }
@@ -64,7 +98,10 @@ fn activating_a_setup_draws_it_and_the_active_setups_eye_does_nothing() {
     assert!(!interact::toolpath_lines(state).is_empty());
     assert!(!setup_row(state, "Setup1").0);
     state.toggle_setup_display("Setup1");
-    assert!(state.shown_setups.is_empty(), "the active setup's eye is a no-op");
+    assert!(
+        state.shown_setups.is_empty(),
+        "the active setup's eye is a no-op"
+    );
     assert!(!interact::toolpath_lines(state).is_empty());
 }
 
@@ -88,8 +125,17 @@ fn hiding_a_setup_never_changes_what_posts() {
             .map(|v| v.into_iter().map(|(n, _)| n).collect::<Vec<_>>())
     };
     let hidden = ops(state);
-    assert_eq!(hidden.as_ref().map(|v| v.contains(&"Contour1".to_owned())), Ok(true), "Setup1's op posts while hidden");
+    assert_eq!(
+        hidden.as_ref().map(|v| v.contains(&"Contour1".to_owned())),
+        Ok(true),
+        "Setup1's op posts while hidden"
+    );
     state.toggle_setup_display("Setup1");
     assert_eq!(ops(state), hidden, "the eye is display only");
-    assert!(model::find_by_name(&state.world, "Contour1").and_then(|e| model::toolpath_of(&state.world, &e)).is_some(), "the cached path stays");
+    assert!(
+        model::find_by_name(&state.world, "Contour1")
+            .and_then(|e| model::toolpath_of(&state.world, &e))
+            .is_some(),
+        "the cached path stays"
+    );
 }

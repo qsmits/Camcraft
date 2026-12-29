@@ -26,9 +26,9 @@ use super::pass_start::{PassStart, StartSide};
 use super::pocket::PocketParams;
 use super::pocket_plan::plan_passes;
 use super::pocket_strategy::PocketStrategy;
+use super::ring::dist;
 use super::ring_fill::{Band, RING, clean_walk, closed_walk, fills};
 use super::ring_side::{mirror, reach_check_area, share_ends, sides_exact, trim_outside_stock};
-use super::ring::dist;
 
 /// How far (mm) the area's own boundary may stand from the start side
 /// and still be read as on it: `4 * geo2d::ARC_TOL` (20 um at the 5 um
@@ -57,7 +57,15 @@ pub(super) fn ring_plan(
     side: &StartSide,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
     let off = p.tool_diameter * 0.5 + p.stock_to_leave;
-    side_plan(region, center, (off, p.tool_diameter * 0.5), (p.tiling_step(), p.climb), strategy, side, &p.links)
+    side_plan(
+        region,
+        center,
+        (off, p.tool_diameter * 0.5),
+        (p.tiling_step(), p.climb),
+        strategy,
+        side,
+        &p.links,
+    )
 }
 
 /// The 3-D rough's level (#3361): [`ring_plan`] over a cutter-centre
@@ -72,7 +80,15 @@ pub fn level_ring_plan(
     strategy: PocketStrategy,
     side: &StartSide,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
-    level_ring_plan_links(center, tool_r, step, climb, strategy, side, &crate::links::Links::PLANAR)
+    level_ring_plan_links(
+        center,
+        tool_r,
+        step,
+        climb,
+        strategy,
+        side,
+        &crate::links::Links::PLANAR,
+    )
 }
 
 /// [`level_ring_plan`] with `links`'s stay-down limit applied to the
@@ -86,7 +102,15 @@ pub fn level_ring_plan_links(
     side: &StartSide,
     links: &crate::links::Links,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
-    side_plan(center, center, (0.0, tool_r), (step, climb), strategy, side, links)
+    side_plan(
+        center,
+        center,
+        (0.0, tool_r),
+        (step, climb),
+        strategy,
+        side,
+        links,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -99,7 +123,10 @@ fn side_plan(
     side: &StartSide,
     links: &crate::links::Links,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
-    let rings = matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings | PocketStrategy::Adaptive);
+    let rings = matches!(
+        strategy,
+        PocketStrategy::Waterline | PocketStrategy::OffsetRings | PocketStrategy::Adaptive
+    );
     if side.start != PassStart::Auto
         && rings
         && let Some(pieces) = level_pieces(region, center, off, step, climb, side, tool_r)?
@@ -155,7 +182,9 @@ pub(super) fn level_pieces(
         return Err(GenError::Empty("empty pocket region".into()));
     };
     if !(step.is_finite() && step > 0.0 && off.is_finite()) {
-        return Err(GenError::Invalid("the ring step must be positive and finite".into()));
+        return Err(GenError::Invalid(
+            "the ring step must be positive and finite".into(),
+        ));
     }
     if start == PassStart::Auto {
         return Ok(None);
@@ -168,7 +197,13 @@ pub(super) fn level_pieces(
         if c.is_empty() {
             continue;
         }
-        let filled = Region::new(part.loops().iter().filter(|l| l.is_ccw()).cloned().collect())?;
+        let filled = Region::new(
+            part.loops()
+                .iter()
+                .filter(|l| l.is_ccw())
+                .cloned()
+                .collect(),
+        )?;
         let holes = filled.difference(&part)?;
         let has_holes = holes.area().abs() > 1e-9;
         let from_holes = start == PassStart::Inside || (around && has_holes);
@@ -201,7 +236,15 @@ pub(super) fn level_pieces(
                 }
             }
             if side.around_part {
-                let fill = Band { c: &c, hc: &hc, stock: side.stock.as_ref(), j: 0, step, tool_r, climb };
+                let fill = Band {
+                    c: &c,
+                    hc: &hc,
+                    stock: side.stock.as_ref(),
+                    j: 0,
+                    step,
+                    tool_r,
+                    climb,
+                };
                 add_fills(&mut out, first, &fill, last)?;
                 trim_outside_stock(&mut out, first, &c, side, tool_r, MIN_PIECE)?;
             }
@@ -212,7 +255,11 @@ pub(super) fn level_pieces(
         } else {
             started = true;
             // The distance from the outer edge: the filled part eroded.
-            let fc = if off == 0.0 { filled } else { filled.offset(-off)? };
+            let fc = if off == 0.0 {
+                filled
+            } else {
+                filled.offset(-off)?
+            };
             sides(&c, &fc.offset(-SIDE_EPS)?, false, climb, &mut out)?;
             let mut done = false;
             for j in 1..=cap {
@@ -227,7 +274,9 @@ pub(super) fn level_pieces(
             done
         };
         if !ok {
-            return Err(GenError::Invalid("pass start rings did not converge; check the stepover".into()));
+            return Err(GenError::Invalid(
+                "pass start rings did not converge; check the stepover".into(),
+            ));
         }
     }
     if !started {
@@ -238,17 +287,36 @@ pub(super) fn level_pieces(
 }
 
 /// The fills (#3788) of each band of one part's rings, `out[first..]`.
-fn add_fills(out: &mut Vec<Piece>, first: usize, band: &Band<'_>, last: u32) -> Result<(), GenError> {
+fn add_fills(
+    out: &mut Vec<Piece>,
+    first: usize,
+    band: &Band<'_>,
+    last: u32,
+) -> Result<(), GenError> {
     let walks = |out: &[Piece], lev: u32| -> Vec<Vec<Point2>> {
-        out.iter().skip(first).filter(|p| !p.core && p.level == lev).map(closed_walk).collect()
+        out.iter()
+            .skip(first)
+            .filter(|p| !p.core && p.level == lev)
+            .map(closed_walk)
+            .collect()
     };
     let material = Material::new(band.c, band.stock, band.tool_r)?;
     let part_wall: Vec<Cut> = walks(out, 0).into_iter().map(Cut::new).collect();
     let outer_edge: Vec<Cut> = walks(out, WALL).into_iter().map(Cut::new).collect();
     let mut add = Vec::new();
     for j in 1..=last {
-        let (inner, outer) = (walks(out, RING.saturating_mul(j - 1)), walks(out, RING.saturating_mul(j)));
-        add.extend(fills(&Band { j, ..*band }, &material, &part_wall, &outer_edge, &inner, &outer)?);
+        let (inner, outer) = (
+            walks(out, RING.saturating_mul(j - 1)),
+            walks(out, RING.saturating_mul(j)),
+        );
+        add.extend(fills(
+            &Band { j, ..*band },
+            &material,
+            &part_wall,
+            &outer_edge,
+            &inner,
+            &outer,
+        )?);
     }
     out.extend(add);
     Ok(())
@@ -264,14 +332,18 @@ fn material_parts(region: &Region) -> Result<Vec<Region>, GenError> {
     for (i, o) in loops.iter().enumerate().filter(|(_, l)| l.is_ccw()) {
         let mut own = vec![o.clone()];
         for h in loops.iter().filter(|l| !l.is_ccw()) {
-            let Some(&p) = h.points().first() else { continue };
+            let Some(&p) = h.points().first() else {
+                continue;
+            };
             if !inside(o, p)? {
                 continue;
             }
             // A hole inside a nearer outer loop (itself inside `o`) is that one's.
             let mut nearer = false;
             for (k, o2) in loops.iter().enumerate().filter(|(_, l)| l.is_ccw()) {
-                let Some(&q) = o2.points().first() else { continue };
+                let Some(&q) = o2.points().first() else {
+                    continue;
+                };
                 if k != i && inside(o, q)? && inside(o2, p)? {
                     nearer = true;
                     break;
@@ -288,13 +360,28 @@ fn material_parts(region: &Region) -> Result<Vec<Region>, GenError> {
 
 /// A part with no hole to start Inside from: its rings core first, as
 /// Auto cuts them (whole rings, walked like Auto's), marked as such.
-fn core_first(c: &Region, step: f64, climb: bool, cap: u32, out: &mut Vec<Piece>) -> Result<bool, GenError> {
+fn core_first(
+    c: &Region,
+    step: f64,
+    climb: bool,
+    cap: u32,
+    out: &mut Vec<Piece>,
+) -> Result<bool, GenError> {
     let mut rings: Vec<(u32, Vec<Point2>)> = Vec::new();
     for k in 0..=cap {
-        let ring = if k == 0 { c.clone() } else { c.offset(-f64::from(k) * step)? };
+        let ring = if k == 0 {
+            c.clone()
+        } else {
+            c.offset(-f64::from(k) * step)?
+        };
         if ring.is_empty() {
             for (j, pts) in rings {
-                out.push(Piece { level: 1 + k - j, pts, closed: true, core: true });
+                out.push(Piece {
+                    level: 1 + k - j,
+                    pts,
+                    closed: true,
+                    core: true,
+                });
             }
             return Ok(true);
         }
@@ -314,7 +401,13 @@ fn core_first(c: &Region, step: f64, climb: bool, cap: u32, out: &mut Vec<Piece>
 /// outside it for Outside): ring 0 on the start side, the walls (level
 /// [`WALL`]) elsewhere. The area lies on the left of its loops, and it
 /// is the uncut side of ring 0 and the cut side of a wall.
-pub(super) fn sides(center: &Region, start_side: &Region, start_inside: bool, climb: bool, out: &mut Vec<Piece>) -> Result<(), GenError> {
+pub(super) fn sides(
+    center: &Region,
+    start_side: &Region,
+    start_inside: bool,
+    climb: bool,
+    out: &mut Vec<Piece>,
+) -> Result<(), GenError> {
     for l in center.loops() {
         let ring = walk(l.points(), climb);
         push(out, 0, &ring, start_side.clip_ring(&ring, start_inside)?);
@@ -322,7 +415,9 @@ pub(super) fn sides(center: &Region, start_side: &Region, start_inside: bool, cl
         // ring 0 both carry the very same point.
         let back = walk(&ring, true);
         let wall = match start_side.clip_ring(&ring, !start_inside)? {
-            RingClip::Pieces(ps) => RingClip::Pieces(ps.into_iter().rev().map(|p| walk(&p, true)).collect()),
+            RingClip::Pieces(ps) => {
+                RingClip::Pieces(ps.into_iter().rev().map(|p| walk(&p, true)).collect())
+            }
             whole => whole,
         };
         push(out, WALL, &back, wall);
@@ -332,7 +427,13 @@ pub(super) fn sides(center: &Region, start_side: &Region, start_inside: bool, cl
 
 /// Ring `level`: the loops of `g` clipped to `center`, reversed when
 /// `reverse`.
-fn curves(center: &Region, g: &Region, level: u32, reverse: bool, out: &mut Vec<Piece>) -> Result<(), GenError> {
+fn curves(
+    center: &Region,
+    g: &Region,
+    level: u32,
+    reverse: bool,
+    out: &mut Vec<Piece>,
+) -> Result<(), GenError> {
     for l in g.loops() {
         let ring = walk(l.points(), reverse);
         push(out, level, &ring, center.clip_ring(&ring, true)?);
@@ -341,7 +442,11 @@ fn curves(center: &Region, g: &Region, level: u32, reverse: bool, out: &mut Vec<
 }
 
 fn walk(pts: &[Point2], reverse: bool) -> Vec<Point2> {
-    if reverse { pts.iter().rev().copied().collect() } else { pts.to_vec() }
+    if reverse {
+        pts.iter().rev().copied().collect()
+    } else {
+        pts.to_vec()
+    }
 }
 
 pub(super) fn push(out: &mut Vec<Piece>, level: u32, ring: &[Point2], clip: RingClip) {
@@ -350,7 +455,12 @@ pub(super) fn push(out: &mut Vec<Piece>, level: u32, ring: &[Point2], clip: Ring
             let pts = clean_walk(ring.to_vec(), true);
             let len: f64 = pts.windows(2).map(|w| dist(w[0], w[1])).sum();
             if pts.len() >= 3 || (pts.len() == 2 && len >= MIN_PIECE) {
-                out.push(Piece { level, pts, closed: true, core: false });
+                out.push(Piece {
+                    level,
+                    pts,
+                    closed: true,
+                    core: false,
+                });
             }
         }
         RingClip::Pieces(ps) => {
@@ -358,7 +468,12 @@ pub(super) fn push(out: &mut Vec<Piece>, level: u32, ring: &[Point2], clip: Ring
                 let pts = clean_walk(pts, false);
                 let len: f64 = pts.windows(2).map(|w| dist(w[0], w[1])).sum();
                 if pts.len() >= 2 && len >= MIN_PIECE {
-                    out.push(Piece { level, pts, closed: false, core: false });
+                    out.push(Piece {
+                        level,
+                        pts,
+                        closed: false,
+                        core: false,
+                    });
                 }
             }
         }
@@ -371,11 +486,12 @@ mod guard_tests {
     use crate::geo2d::{Loop, Point2, Region};
 
     fn circle(r: f64) -> Vec<Point2> {
-        (0..128).map(|k| {
-            let a = f64::from(k) * std::f64::consts::TAU / 128.0;
-            Point2::new(r * a.cos(), r * a.sin())
-        })
-        .collect()
+        (0..128)
+            .map(|k| {
+                let a = f64::from(k) * std::f64::consts::TAU / 128.0;
+                Point2::new(r * a.cos(), r * a.sin())
+            })
+            .collect()
     }
 
     /// The completeness guard reads a standing column, never a sliver: a
@@ -383,17 +499,31 @@ mod guard_tests {
     /// rings 4 mm apart down to the middle leave nothing.
     #[test]
     fn the_guard_reads_a_standing_core_and_passes_a_whole_plan() {
-        let Ok(l) = Loop::new(circle(10.0)) else { panic!("loop") };
-        let Ok(disc) = Region::new(vec![l]) else { panic!("disc") };
+        let Ok(l) = Loop::new(circle(10.0)) else {
+            panic!("loop")
+        };
+        let Ok(disc) = Region::new(vec![l]) else {
+            panic!("disc")
+        };
         let ring = |r: f64| {
             let mut c = circle(r);
             c.push(c[0]);
             c
         };
-        let Ok(lone) = unswept(&disc, &[ring(10.0)], 4.0) else { panic!("unswept") };
-        assert!(lone > 100.0 && lone < 114.0, "the core of radius 6 stands: {lone}");
-        let Ok(whole) = unswept(&disc, &[ring(10.0), ring(6.0), ring(2.0)], 4.0) else { panic!("unswept") };
+        let Ok(lone) = unswept(&disc, &[ring(10.0)], 4.0) else {
+            panic!("unswept")
+        };
+        assert!(
+            lone > 100.0 && lone < 114.0,
+            "the core of radius 6 stands: {lone}"
+        );
+        let Ok(whole) = unswept(&disc, &[ring(10.0), ring(6.0), ring(2.0)], 4.0) else {
+            panic!("unswept")
+        };
         assert!(whole <= LEFT_TOL, "a whole plan: {whole}");
-        assert!(unswept(&disc, &[vec![Point2::new(f64::NAN, 0.0)]], 4.0).is_err(), "NaN is refused");
+        assert!(
+            unswept(&disc, &[vec![Point2::new(f64::NAN, 0.0)]], 4.0).is_err(),
+            "NaN is refused"
+        );
     }
 }

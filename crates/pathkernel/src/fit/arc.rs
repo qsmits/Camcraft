@@ -80,7 +80,13 @@ impl FitArc {
     pub fn point(&self, t: f64) -> (Point2, f64) {
         let t = t.clamp(0.0, 1.0);
         let a = self.start + self.sweep * t;
-        (Point2::new(self.centre.x + self.radius * a.cos(), self.centre.y + self.radius * a.sin()), self.z0 + (self.z1 - self.z0) * t)
+        (
+            Point2::new(
+                self.centre.x + self.radius * a.cos(),
+                self.centre.y + self.radius * a.sin(),
+            ),
+            self.z0 + (self.z1 - self.z0) * t,
+        )
     }
     /// The unit direction of motion at the fraction `t` of the sweep.
     pub(super) fn tangent(&self, t: f64) -> Point2 {
@@ -129,7 +135,9 @@ pub(super) fn try_run(run: &[(Point2, f64)]) -> Try {
         return Try::Off;
     }
     let (a, m, b) = (run[0].0, run[n / 2].0, run[n - 1].0);
-    let Some(c) = centre3(a, m, b) else { return Try::Straight };
+    let Some(c) = centre3(a, m, b) else {
+        return Try::Straight;
+    };
     let ccw = (m.x - a.x) * (b.y - m.y) - (m.y - a.y) * (b.x - m.x) > 0.0;
     let r = (a.x - c.x).hypot(a.y - c.y);
     let ang = |p: Point2| (p.y - c.y).atan2(p.x - c.x);
@@ -159,5 +167,14 @@ pub(super) fn try_run(run: &[(Point2, f64)]) -> Try {
         return Try::Off;
     }
     let sweep = if ccw { total } else { -total };
-    Try::Fits(FitArc { from: a, to: b, centre: c, radius: r, start, sweep, z0, z1 })
+    Try::Fits(FitArc {
+        from: a,
+        to: b,
+        centre: c,
+        radius: r,
+        start,
+        sweep,
+        z0,
+        z1,
+    })
 }

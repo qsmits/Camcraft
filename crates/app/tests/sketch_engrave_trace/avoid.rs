@@ -23,7 +23,11 @@ fn do_not_touch_refuses_a_sketch_stroke_that_passes_too_near_a_protected_face() 
 
         // Without protection the stroke cuts and nothing blocks.
         let free = generated(&world, &mut history);
-        assert!(free.warnings.iter().all(|w| !w.blocks_post()), "{kind:?}: {:?}", free.warnings);
+        assert!(
+            free.warnings.iter().all(|w| !w.blocks_post()),
+            "{kind:?}: {:?}",
+            free.warnings
+        );
         assert!(
             free.path.moves.iter().any(|m| (m.from.x - 7.0).abs() < 1e-6
                 && (m.to.x - 7.0).abs() < 1e-6
@@ -40,16 +44,29 @@ fn do_not_touch_refuses_a_sketch_stroke_that_passes_too_near_a_protected_face() 
         let picks = features
             .faces
             .iter()
-            .map(|f| GeoSel { entity: GUARD.into(), feature: FeatureSel::Face(f.id) })
+            .map(|f| GeoSel {
+                entity: GUARD.into(),
+                feature: FeatureSel::Face(f.id),
+            })
             .collect();
-        let dnt = DoNotTouch { clearance: 1.0, picks };
-        history.execute(&world, SetOperationDoNotTouch::new(&world, OP, dnt).expect("protect the guard"));
+        let dnt = DoNotTouch {
+            clearance: 1.0,
+            picks,
+        };
+        history.execute(
+            &world,
+            SetOperationDoNotTouch::new(&world, OP, dnt).expect("protect the guard"),
+        );
         let why = GenerateOperation::new(&world, OP)
             .err()
             .expect("a protected guard beside a sketch stroke must refuse")
             .to_string();
-        assert!(why.contains("Do not touch") && why.contains(GUARD), "{kind:?}: {why}");
-        let err = posting::post_setup_unwritten(&world).expect_err("a protected guard blocks posting");
+        assert!(
+            why.contains("Do not touch") && why.contains(GUARD),
+            "{kind:?}: {why}"
+        );
+        let err =
+            posting::post_setup_unwritten(&world).expect_err("a protected guard blocks posting");
         assert!(err.contains(OP), "{kind:?}: {err}");
     }
 }

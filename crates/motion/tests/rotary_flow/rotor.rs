@@ -11,7 +11,7 @@
 //! band.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
 use crate::fixture::*;
 
@@ -38,7 +38,11 @@ fn a_rotor_floor_band_flows_multi_turn_without_gouge() {
         .iter()
         .filter(|m| m.kind == MoveKind::Plunge)
         .count();
-    assert_eq!(plunges, 6, "the band did not divide into 6 passes: {:?}", path.notes);
+    assert_eq!(
+        plunges, 6,
+        "the band did not divide into 6 passes: {:?}",
+        path.notes
+    );
     assert!(
         path.notes.iter().any(|n| n.contains("6 flow passes")),
         "the notes do not state the band: {:?}",
@@ -95,21 +99,38 @@ fn a_pair_straddling_the_branch_aligns_by_a_whole_turn() {
         let facets = ruled_band(wb, n, 0.0);
         let chains = band_pair(wb, n, 0.0);
         let tool = ball(2.0);
-        rotary_flow(&chains, &facets, &stated_axis(), &params(&tool, Some(step)), &AxisControl::default())
-            .unwrap()
+        rotary_flow(
+            &chains,
+            &facets,
+            &stated_axis(),
+            &params(&tool, Some(step)),
+            &AxisControl::default(),
+        )
+        .unwrap()
     };
     let straddle = {
         let phase = 4.5; // B's raw azimuth crosses the kernel basis' own branch
         let facets = ruled_band(wb, n, phase);
         let chains = band_pair(wb, n, phase);
         let tool = ball(2.0);
-        let path = rotary_flow(&chains, &facets, &stated_axis(), &params(&tool, Some(step)), &AxisControl::default())
-            .unwrap();
+        let path = rotary_flow(
+            &chains,
+            &facets,
+            &stated_axis(),
+            &params(&tool, Some(step)),
+            &AxisControl::default(),
+        )
+        .unwrap();
         no_gouge(&path, &facets, 1.0);
         no_swept_gouge(&path, &facets, 1.0);
         path
     };
-    let count = |p: &Toolpath| p.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    let count = |p: &Toolpath| {
+        p.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .count()
+    };
     assert_eq!(count(&straight), want, "the straight band divided wrong");
     assert_eq!(
         count(&straddle),
@@ -118,7 +139,10 @@ fn a_pair_straddling_the_branch_aligns_by_a_whole_turn() {
         count(&straddle)
     );
     assert!(
-        straddle.notes.iter().any(|n| n.contains("of whole-turn alignment")),
+        straddle
+            .notes
+            .iter()
+            .any(|n| n.contains("of whole-turn alignment")),
         "the notes do not state the alignment: {:?}",
         straddle.notes
     );
@@ -137,7 +161,14 @@ fn the_spiral_link_flows_the_groove_without_a_hop() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+    let path = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
     // THIS fixture must SPIRAL: the groove's straight diagonal seam
@@ -156,7 +187,10 @@ fn the_spiral_link_flows_the_groove_without_a_hop() {
         path.notes
     );
     assert!(
-        !path.notes.iter().any(|n| n.contains("takes the retract hop")),
+        !path
+            .notes
+            .iter()
+            .any(|n| n.contains("takes the retract hop")),
         "the spiral groove fell back to the hop without a change to the fixture: {:?}",
         path.notes
     );
@@ -184,7 +218,14 @@ fn the_rotor_envelope_stays_gouge_free_on_the_spiral_lap() {
     let tool = ball(2.0);
     let mut q = params(&tool, None);
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+    let path = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
     // The scallop verdict: the pass count is the scallop law's own -
@@ -194,7 +235,9 @@ fn the_rotor_envelope_stays_gouge_free_on_the_spiral_lap() {
     let step = (8.0 * 1.0 * 0.05f64).sqrt();
     let want = (W_V / step).ceil() as usize + 1;
     assert!(
-        path.notes.iter().any(|n| n.contains(&format!("{want} flow passes"))),
+        path.notes
+            .iter()
+            .any(|n| n.contains(&format!("{want} flow passes"))),
         "the scallop law did not author the spiral's pitch: {:?}",
         path.notes
     );
@@ -210,7 +253,14 @@ fn climb_reverses_each_pass() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(1.0));
     q.climb = false;
-    let back = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+    let back = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     let fwd = rotary_flow(
         &chains,
         &facets,

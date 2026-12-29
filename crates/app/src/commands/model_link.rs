@@ -25,8 +25,13 @@ impl SetModelSource {
     /// refused by name.
     pub fn link(world: &World, name: &str, path: &Path) -> Result<Self, CommandError> {
         let prev = Self::model_source(world, name)?;
-        let source = crate::model_source::read(path).map_err(|e| CommandError::Invalid(format!("cannot link '{name}': {e}")))?;
-        Ok(SetModelSource { name: name.to_string(), source: Some(source), prev })
+        let source = crate::model_source::read(path)
+            .map_err(|e| CommandError::Invalid(format!("cannot link '{name}': {e}")))?;
+        Ok(SetModelSource {
+            name: name.to_string(),
+            source: Some(source),
+            prev,
+        })
     }
 
     /// Unlink model `name`: its file is no longer checked. A model that is
@@ -34,14 +39,21 @@ impl SetModelSource {
     pub fn unlink(world: &World, name: &str) -> Result<Self, CommandError> {
         let prev = Self::model_source(world, name)?;
         if prev.is_none() {
-            return Err(CommandError::Invalid(format!("'{name}' is not linked to a file")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is not linked to a file"
+            )));
         }
-        Ok(SetModelSource { name: name.to_string(), source: None, prev })
+        Ok(SetModelSource {
+            name: name.to_string(),
+            source: None,
+            prev,
+        })
     }
 
     /// The source of model `name` as it stands.
     fn model_source(world: &World, name: &str) -> Result<Option<ModelSource>, CommandError> {
-        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_string()))?;
+        let entity = model::find_by_name(world, name)
+            .ok_or_else(|| CommandError::NotFound(name.to_string()))?;
         if !model::is_model(world, &entity) {
             return Err(CommandError::Invalid(format!("'{name}' is not a model")));
         }

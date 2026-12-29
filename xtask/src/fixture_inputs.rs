@@ -74,7 +74,8 @@ pub fn map(
     // A plain text path scan is conservative. It does not try to interpret test I/O.
     let quoted = scan::re(r#""([^"\r\n]+)""#)?;
     // A manifest-directory concat suffix starts with `/`, but remains crate-relative.
-    let manifest_prefix = scan::re(r#"concat!\s*\(\s*env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*"[/\\]"#)?;
+    let manifest_prefix =
+        scan::re(r#"concat!\s*\(\s*env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*"[/\\]"#)?;
     for dir in ALL_CRATES {
         let crate_root = root.join("crates").join(dir);
         let mut targets: Vec<_> = scan::binaries(root, dir)

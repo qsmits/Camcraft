@@ -149,11 +149,24 @@ fn run_catalog_screenshots(pdf: bool) {
     let init = Command::new("git").arg("init").arg(&root).output().unwrap();
     assert!(init.status.success(), "git init: {init:?}");
     let remote = scratch.0.join("images.git");
-    assert!(Command::new("git")
-        .args(["init", "--bare"]).arg(&remote).status().unwrap().success());
-    assert!(Command::new("git")
-        .arg("-C").arg(&root).args(["remote", "add", "origin"])
-        .arg(&remote).status().unwrap().success());
+    assert!(
+        Command::new("git")
+            .args(["init", "--bare"])
+            .arg(&remote)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["remote", "add", "origin"])
+            .arg(&remote)
+            .status()
+            .unwrap()
+            .success()
+    );
 
     // Stand in for cargo's renderer subprocess, including its crates/ui CWD.
     // A PNG's bytes are opaque to the collection and images-only commit steps.
@@ -265,7 +278,10 @@ done
         let image = Command::new("git")
             .arg("-C")
             .arg(&root)
-            .args(["show", &format!("pr-screenshots:catalog/2d/first-part/{name}.png")])
+            .args([
+                "show",
+                &format!("pr-screenshots:catalog/2d/first-part/{name}.png"),
+            ])
             .output()
             .unwrap();
         assert!(image.status.success(), "missing operation image {name}");
@@ -301,11 +317,20 @@ done
         );
     }
     let published = Command::new("git")
-        .arg("-C").arg(&remote)
+        .arg("-C")
+        .arg(&remote)
         .args(["ls-tree", "-r", "--name-only", "pr-screenshots"])
-        .output().unwrap();
-    assert!(published.status.success(), "images branch must be published: {published:?}");
+        .output()
+        .unwrap();
+    assert!(
+        published.status.success(),
+        "images branch must be published: {published:?}"
+    );
     let paths = String::from_utf8(published.stdout).unwrap();
     assert_eq!(paths.lines().count(), 5);
-    assert!(paths.lines().all(|p| p.starts_with("catalog/2d/first-part/") && p.ends_with(".png")));
+    assert!(
+        paths
+            .lines()
+            .all(|p| p.starts_with("catalog/2d/first-part/") && p.ends_with(".png"))
+    );
 }

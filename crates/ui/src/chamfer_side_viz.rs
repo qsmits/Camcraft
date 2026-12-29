@@ -13,9 +13,9 @@
 
 use std::sync::Arc;
 
-use camcraft_app::model;
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::machining2d::Side;
+use camcraft_app::model;
 use camcraft_app::operation::{self, GeoSel, OpParams, SrcRef};
 use camcraft_app::schema::Operation;
 use flecs_ecs::prelude::*;
@@ -45,7 +45,14 @@ pub(crate) struct SideSlot {
 
 /// Whether the open operation is a 2D Chamfer on Side Auto.
 fn auto_chamfer(state: &State) -> bool {
-    !state.op_ui.name.is_empty() && matches!(&state.op_ui.params, OpParams::Chamfer2D { side: Side::Auto, .. })
+    !state.op_ui.name.is_empty()
+        && matches!(
+            &state.op_ui.params,
+            OpParams::Chamfer2D {
+                side: Side::Auto,
+                ..
+            }
+        )
 }
 
 /// The verdict to draw for the rings `drawn`: only when they are the open
@@ -57,13 +64,19 @@ fn verdict(state: &State, drawn: &[GeoSel]) -> Option<bool> {
     // them, borrowed in place: no clone of the operation (#6382 review).
     let e = model::find_by_name(&state.world, &state.op_ui.name)?;
     let _s = crate::frame_cost::span("ui/viewport.chamfer_side.verdict");
-    e.entity_view(&state.world).try_get::<&Operation>(|op| {
-        if !matches!(&op.src, SrcRef::Selection(items) if items.as_slice() == drawn) {
-            return None;
-        }
-        operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, &state.op_ui.params)
-    })
-    .flatten()
+    e.entity_view(&state.world)
+        .try_get::<&Operation>(|op| {
+            if !matches!(&op.src, SrcRef::Selection(items) if items.as_slice() == drawn) {
+                return None;
+            }
+            operation::contour_auto_side(
+                &state.world,
+                op.setup.as_deref(),
+                &op.src,
+                &state.op_ui.params,
+            )
+        })
+        .flatten()
 }
 
 /// The arrows of every flat closed ring of `hl`: the shaft and two head
@@ -80,11 +93,16 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool, region: &Region) -> V
         let pts = &poly.pts;
         // A side mark that cannot be told from its XY shadow is worse than
         // none: only a horizontal ring draws (a tilted one draws nothing).
-        if pts.iter().any(|p| !p[2].is_finite() || (p[2] - pts[0][2]).abs() > FLAT_EPS) {
+        if pts
+            .iter()
+            .any(|p| !p[2].is_finite() || (p[2] - pts[0][2]).abs() > FLAT_EPS)
+        {
             continue;
         }
         let n = pts.len();
-        let perim: f64 = (0..n).map(|i| (pts[(i + 1) % n][0] - pts[i][0]).hypot(pts[(i + 1) % n][1] - pts[i][1])).sum();
+        let perim: f64 = (0..n)
+            .map(|i| (pts[(i + 1) % n][0] - pts[i][0]).hypot(pts[(i + 1) % n][1] - pts[i][1]))
+            .sum();
         if !(perim.is_finite() && perim > 1e-9) {
             continue;
         }
@@ -99,9 +117,15 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool, region: &Region) -> V
                 continue;
             }
             let left = [-dy / l, dx / l];
-            let m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
-            let in_left = region.contains(Point2::new(m[0] + left[0] * probe, m[1] + left[1] * probe));
-            let in_right = region.contains(Point2::new(m[0] - left[0] * probe, m[1] - left[1] * probe));
+            let m = [
+                (a[0] + b[0]) * 0.5,
+                (a[1] + b[1]) * 0.5,
+                (a[2] + b[2]) * 0.5,
+            ];
+            let in_left =
+                region.contains(Point2::new(m[0] + left[0] * probe, m[1] + left[1] * probe));
+            let in_right =
+                region.contains(Point2::new(m[0] - left[0] * probe, m[1] - left[1] * probe));
             if in_left == in_right {
                 continue;
             }
@@ -113,7 +137,10 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool, region: &Region) -> V
             for turn in [2.6_f64, -2.6] {
                 let (c, si) = (turn.cos(), turn.sin());
                 let h = [dir[0] * c - dir[1] * si, dir[0] * si + dir[1] * c];
-                out.push((tip, [tip[0] + h[0] * len * 0.35, tip[1] + h[1] * len * 0.35, m[2]]));
+                out.push((
+                    tip,
+                    [tip[0] + h[0] * len * 0.35, tip[1] + h[1] * len * 0.35, m[2]],
+                ));
             }
         }
     }
@@ -122,13 +149,22 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool, region: &Region) -> V
 
 /// The slot's strokes for `(hl, inside)`: the held ones when the key is
 /// unchanged, else a rebuild stored under the new key.
-fn cached(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool, region: impl FnOnce() -> Option<Region>) -> Arc<Vec<Stroke3>> {
+fn cached(
+    slot: &mut SideSlot,
+    hl: &ResolvedHighlights,
+    inside: bool,
+    region: impl FnOnce() -> Option<Region>,
+) -> Arc<Vec<Stroke3>> {
     let key = (hl.id, inside);
     if slot.key == Some(key) {
         return Arc::clone(&slot.strokes);
     }
     let built = Arc::new(region().map(|r| build(hl, inside, &r)).unwrap_or_default());
-    *slot = SideSlot { key: Some(key), strokes: Arc::clone(&built), builds: slot.builds.saturating_add(1) };
+    *slot = SideSlot {
+        key: Some(key),
+        strokes: Arc::clone(&built),
+        builds: slot.builds.saturating_add(1),
+    };
     built
 }
 
@@ -140,7 +176,10 @@ pub(crate) fn ring_region(hl: &ResolvedHighlights) -> Region {
         .polylines
         .iter()
         .filter(|p| p.closed && p.pts.len() >= 3)
-        .filter_map(|p| camcraft_app::geo2d::Loop::new(p.pts.iter().map(|q| Point2::new(q[0], q[1])).collect()).ok())
+        .filter_map(|p| {
+            camcraft_app::geo2d::Loop::new(p.pts.iter().map(|q| Point2::new(q[0], q[1])).collect())
+                .ok()
+        })
         .collect();
     Region::new(loops).unwrap_or_default()
 }
@@ -151,7 +190,11 @@ pub(crate) fn build_of(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
 }
 
 #[cfg(test)]
-pub(crate) fn cached_of(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool) -> Arc<Vec<Stroke3>> {
+pub(crate) fn cached_of(
+    slot: &mut SideSlot,
+    hl: &ResolvedHighlights,
+    inside: bool,
+) -> Arc<Vec<Stroke3>> {
     cached(slot, hl, inside, || Some(ring_region(hl)))
 }
 
@@ -176,7 +219,12 @@ fn current(state: &State) -> Option<Arc<Vec<Stroke3>>> {
         let e = model::find_by_name(&state.world, &state.op_ui.name)?;
         e.entity_view(&state.world)
             .try_get::<&Operation>(|op| match &op.src {
-                SrcRef::Selection(items) => operation::selection_side::region(&state.world, op.setup.as_deref(), items, &state.op_ui.params),
+                SrcRef::Selection(items) => operation::selection_side::region(
+                    &state.world,
+                    op.setup.as_deref(),
+                    items,
+                    &state.op_ui.params,
+                ),
                 _ => None,
             })
             .flatten()
@@ -188,7 +236,11 @@ fn current(state: &State) -> Option<Arc<Vec<Stroke3>>> {
 /// ink as the Boundary group's machined-side arrows. A still frame builds
 /// no arrows and clones no operation; the verdict is the selection memo's
 /// hit, the same one the properties note reads each frame.
-pub(crate) fn for_each_mark(state: &State, aspect: f64, mut f: impl FnMut([f32; 2], [f32; 2], [f32; 3])) {
+pub(crate) fn for_each_mark(
+    state: &State,
+    aspect: f64,
+    mut f: impl FnMut([f32; 2], [f32; 2], [f32; 3]),
+) {
     let Some(strokes) = current(state).filter(|s| !s.is_empty()) else {
         return;
     };

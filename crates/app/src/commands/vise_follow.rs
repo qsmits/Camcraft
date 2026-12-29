@@ -36,7 +36,9 @@ impl StockInVise {
     #[must_use]
     pub fn new(world: &World, setup: Option<&str>, stock: impl Command + 'static) -> Self {
         let (mut stayed, mut held) = (Vec::new(), Vec::new());
-        let fitted = placed_in(world, setup).into_iter().filter(|v| v.def.fitted.is_some() && Fit::stands(world, &v.name));
+        let fitted = placed_in(world, setup)
+            .into_iter()
+            .filter(|v| v.def.fitted.is_some() && Fit::stands(world, &v.name));
         let mut fitted: Vec<String> = fitted.map(|v| v.name).collect();
         if !fitted.is_empty()
             && let Ok(Some(before)) = held_stock::standing(world, setup)
@@ -57,12 +59,23 @@ impl StockInVise {
         }
         let (mut steps, closed, moved) = Self::follow(world, setup, &stock, held, &mut stayed);
         steps.insert(0, Box::new(stock));
-        Self { batch: BatchCommand::new("change the stock", steps), closed, stayed, moved }
+        Self {
+            batch: BatchCommand::new("change the stock", steps),
+            closed,
+            stayed,
+            moved,
+        }
     }
 
     /// The steps of the vises that can go with `stock`, all together. The one at fault
     /// stays, and the others are tried again without it.
-    fn follow(world: &World, setup: Option<&str>, stock: &dyn Command, mut held: Vec<Holding>, stayed: &mut Vec<(String, String)>) -> (Vec<Box<dyn Command>>, Vec<Closed>, Vec<String>) {
+    fn follow(
+        world: &World,
+        setup: Option<&str>,
+        stock: &dyn Command,
+        mut held: Vec<Holding>,
+        stayed: &mut Vec<(String, String)>,
+    ) -> (Vec<Box<dyn Command>>, Vec<Closed>, Vec<String>) {
         while !held.is_empty() {
             let mut r = Rehearsal::of(world, setup);
             stock.apply(r.world());

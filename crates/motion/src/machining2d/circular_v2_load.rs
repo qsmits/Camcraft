@@ -44,8 +44,13 @@ struct Opened {
 
 impl StockRead for Opened {
     fn material_at(&self, q: Point2) -> Option<bool> {
-        let in_last = self.last.iter().any(|h| (q.y >= 0.0) == h.upper && (q.x - h.cx).hypot(q.y) <= h.rad + self.r);
-        let gone = in_last || (q.x - self.entry.0.x).hypot(q.y - self.entry.0.y) <= self.entry.1 || (q.x - self.at).hypot(q.y) <= self.r;
+        let in_last = self
+            .last
+            .iter()
+            .any(|h| (q.y >= 0.0) == h.upper && (q.x - h.cx).hypot(q.y) <= h.rad + self.r);
+        let gone = in_last
+            || (q.x - self.entry.0.x).hypot(q.y - self.entry.0.y) <= self.entry.1
+            || (q.x - self.at).hypot(q.y) <= self.r;
         Some(!gone)
     }
     fn boundary(&self) -> Vec<&Loop> {
@@ -56,14 +61,20 @@ impl StockRead for Opened {
 /// The parts of the half circle `k` that are read: its start, its middle and its end, or all of it when it is short.
 fn parts(t: &Track, k: usize, r: f64) -> Vec<Vec<Point2>> {
     let pts = t.points(k);
-    let length = t.halves().nth(k).map_or(0.0, |h| std::f64::consts::PI * h.rad);
+    let length = t
+        .halves()
+        .nth(k)
+        .map_or(0.0, |h| std::f64::consts::PI * h.rad);
     let share = PART * r / length;
     if share.is_nan() || share >= 0.33 {
         return vec![pts];
     }
     let n = pts.len() - 1;
     let m = ((share * n as f64).ceil() as usize).max(2);
-    [0, (n - m) / 2, n - m].iter().map(|&a| pts.iter().skip(a).take(m + 1).copied().collect()).collect()
+    [0, (n - m) / 2, n - m]
+        .iter()
+        .map(|&a| pts.iter().skip(a).take(m + 1).copied().collect())
+        .collect()
 }
 
 /// The load stage on the final radii: no place of the level takes more than the stepover. The stage does not see
@@ -76,10 +87,18 @@ fn parts(t: &Track, k: usize, r: f64) -> Vec<Vec<Point2>> {
 /// `gap^2 / 8 (1 / r + 1 / rho)` stays that the cutter does take, so each width reads that much too high. The limit gets
 /// that height and no more; the 5 percent of the stage itself covers the pieces that it reads the stock in.
 /// None in a hole too small for one such turn.
-pub(super) fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Start) -> Result<Option<Read>, GenError> {
+pub(super) fn load(
+    t: &Track,
+    area: &KernelRegion,
+    r: f64,
+    step: f64,
+    start: Start,
+) -> Result<Option<Read>, GenError> {
     let long = |rad: f64| std::f64::consts::PI * rad >= 2.0 * r;
     let r0 = t.xs.first().copied().unwrap_or(0.0);
-    let Some(turn) = (0..=t.turns).find(|k| long(r0 + *k as f64 * t.pitch)) else { return Ok(None) };
+    let Some(turn) = (0..=t.turns).find(|k| long(r0 + *k as f64 * t.pitch)) else {
+        return Ok(None);
+    };
     let (from, end) = (2 * turn, t.onto + 2);
     let gap = r / 8.0;
     let scallop = gap * gap / 8.0 * (1.0 / r + 1.0 / (r0 + turn as f64 * t.pitch));
@@ -91,7 +110,12 @@ pub(super) fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Sta
             Start::Plunge => (Point2::new(r0, 0.0), r),
             Start::Helix(h) => (Point2::new(0.0, 0.0), r + h),
         };
-        let stock = Opened { r, entry, last: halves.get(k.saturating_sub(2)..k).unwrap_or(&[]).to_vec(), at: t.xs.get(k).copied().unwrap_or(r0) };
+        let stock = Opened {
+            r,
+            entry,
+            last: halves.get(k.saturating_sub(2)..k).unwrap_or(&[]).to_vec(),
+            at: t.xs.get(k).copied().unwrap_or(r0),
+        };
         match load_limit(area, &stock, &input, &[line]) {
             Ok(Verdict::Done { out, fallbacks, .. }) if fallbacks.is_empty() => {
                 widest = widest.max(out.worst);
@@ -115,5 +139,8 @@ pub(super) fn load(t: &Track, area: &KernelRegion, r: f64, step: f64, start: Sta
             }
         }
     }
-    Ok(Some(Read { widest, within: scallop + 0.5 * PLAN_TOL * (step + scallop) }))
+    Ok(Some(Read {
+        widest,
+        within: scallop + 0.5 * PLAN_TOL * (step + scallop),
+    }))
 }

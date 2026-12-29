@@ -9,13 +9,13 @@
 //! the merge-patch rule is RFC 7396.
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{opt_str, Tool};
+use super::tools::{Tool, opt_str};
 use crate::commands::{LoadMachine, SetSetupMachine};
 use crate::machine::{self, Machine};
 use crate::script::Env;
 use crate::setup;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "edit_machine",
@@ -50,14 +50,22 @@ fn merge(base: &mut Value, patch: &Value) {
 fn lost_key(patch: &Value, kept: &Value, path: &str) -> Option<String> {
     match (patch, kept) {
         (Value::Object(p), Value::Object(k)) => p.iter().find_map(|(key, v)| {
-            let here = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
+            let here = if path.is_empty() {
+                key.clone()
+            } else {
+                format!("{path}.{key}")
+            };
             match k.get(key) {
                 Some(kv) => lost_key(v, kv, &here),
                 None if v.is_null() || v.as_array().is_some_and(Vec::is_empty) => None,
                 None => Some(here),
             }
         }),
-        (Value::Array(p), Value::Array(k)) => p.iter().zip(k).enumerate().find_map(|(i, (pv, kv))| lost_key(pv, kv, &format!("{path}[{i}]"))),
+        (Value::Array(p), Value::Array(k)) => p
+            .iter()
+            .zip(k)
+            .enumerate()
+            .find_map(|(i, (pv, kv))| lost_key(pv, kv, &format!("{path}[{i}]"))),
         (Value::Object(_), _) => Some(path.to_owned()),
         _ => None,
     }
@@ -65,7 +73,8 @@ fn lost_key(patch: &Value, kept: &Value, path: &str) -> Option<String> {
 
 /// The MCP definition uses the same `edm.codes` path as machine files.
 pub(super) fn definition(machine: &Machine) -> Result<Value, String> {
-    let mut value = serde_json::to_value(machine).map_err(|e| format!("machine unreadable: {e}"))?;
+    let mut value =
+        serde_json::to_value(machine).map_err(|e| format!("machine unreadable: {e}"))?;
     if let Some(codes) = value.as_object_mut().and_then(|m| m.remove("edm_codes")) {
         if !value["edm"].is_object() {
             value["edm"] = json!({});
@@ -77,16 +86,25 @@ pub(super) fn definition(machine: &Machine) -> Result<Value, String> {
 
 /// Convert only the MCP view; embedded project machines keep their schema.
 fn from_definition(mut value: Value) -> Result<Machine, String> {
-    let codes = value.get_mut("edm").and_then(Value::as_object_mut).and_then(|e| e.remove("codes"));
+    let codes = value
+        .get_mut("edm")
+        .and_then(Value::as_object_mut)
+        .and_then(|e| e.remove("codes"));
     if let Some(codes) = codes {
-        let entries = codes.as_object().ok_or("patch refused: edm.codes must be an object")?;
+        let entries = codes
+            .as_object()
+            .ok_or("patch refused: edm.codes must be an object")?;
         for (name, text) in entries {
             let Some(text) = text.as_str() else {
-                return Err(format!("patch refused: edm.codes.{name} must be control text"));
+                return Err(format!(
+                    "patch refused: edm.codes.{name} must be control text"
+                ));
             };
             let entry = std::iter::once((name.clone(), text.to_owned())).collect();
             if !crate::machine::edm_codes::codes_sane(&entry) {
-                return Err(format!("patch refused: edm.codes.{name}: use a lowercase code name and nonblank printable ASCII text of at most 64 characters without parentheses"));
+                return Err(format!(
+                    "patch refused: edm.codes.{name}: use a lowercase code name and nonblank printable ASCII text of at most 64 characters without parentheses"
+                ));
             }
         }
         value["edm_codes"] = codes;
@@ -95,7 +113,10 @@ fn from_definition(mut value: Value) -> Result<Machine, String> {
 }
 
 fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let patch = a.get("patch").filter(|p| p.is_object()).ok_or("\"patch\" must be a JSON object")?;
+    let patch = a
+        .get("patch")
+        .filter(|p| p.is_object())
+        .ok_or("\"patch\" must be a JSON object")?;
     if patch.get("edm_codes").is_some() {
         return Err("patch refused: unknown key 'edm_codes'; use edm.codes (see get_job machine.definition)".into());
     }
@@ -103,18 +124,24 @@ fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let target = match opt_str(a, "setup")? {
         Some(s) if !setup::exists(w, s) => return Err(format!("no setup named '{s}'")),
         Some(s) if crate::setup_mount::own_machine(w, Some(s)).is_none() => {
-            return Err(format!("setup '{s}' follows the document's machine; edit that (omit setup) or give it its own first"));
+            return Err(format!(
+                "setup '{s}' follows the document's machine; edit that (omit setup) or give it its own first"
+            ));
         }
         s => s,
     };
     let (path, mounted) = machine::of_setup(w, target);
-    let Some(mounted) = mounted else { return Err("no machine is mounted - load_machine first".into()) };
+    let Some(mounted) = mounted else {
+        return Err("no machine is mounted - load_machine first".into());
+    };
     let mut value = definition(&mounted)?;
     merge(&mut value, patch);
     let next = from_definition(value)?;
     let kept = definition(&next)?;
     if let Some(k) = lost_key(patch, &kept, "") {
-        return Err(format!("patch refused: unknown key '{k}' (see get_job machine.definition for the keys)"));
+        return Err(format!(
+            "patch refused: unknown key '{k}' (see get_job machine.definition for the keys)"
+        ));
     }
     if let Some(r) = next.edm.as_ref().and_then(|e| e.refusal()) {
         return Err(format!("patch refused: {r}"));
@@ -125,16 +152,23 @@ fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(t) = next.path_tolerance
         && (!t.is_finite() || t <= 0.0)
     {
-        return Err(format!("patch refused: controller.path_tolerance must be a length above 0, not {t}"));
+        return Err(format!(
+            "patch refused: controller.path_tolerance must be a length above 0, not {t}"
+        ));
     }
     let k = machine::kind(Some(&next));
     // A kind edit cannot establish a work spindle; load its machine definition instead.
     let turning = |kind| matches!(kind, machine::Kind::Lathe | machine::Kind::MillTurn);
     if turning(k) && !turning(machine::kind(Some(&mounted))) {
-        return Err(format!("patch refused: kind: machine '{}' has no established turning capability; load a turning machine file instead", mounted.model));
+        return Err(format!(
+            "patch refused: kind: machine '{}' has no established turning capability; load a turning machine file instead",
+            mounted.model
+        ));
     }
     if next.edm.as_ref().is_some_and(|e| !e.fits(k)) {
-        return Err(format!("patch refused: edm: states a key this machine kind ({k:?}) does not take (a wire states no sinker key, a sinker no wire key, other kinds no edm section)"));
+        return Err(format!(
+            "patch refused: edm: states a key this machine kind ({k:?}) does not take (a wire states no sinker key, a sinker no wire key, other kinds no edm section)"
+        ));
     }
     if next == mounted {
         return Err("patch changes nothing".into());

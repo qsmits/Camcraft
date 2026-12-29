@@ -26,7 +26,12 @@ fn cut(p: &ContourParams, x: f64, y: f64) -> Toolpath {
 /// the boss and the leads around it.
 fn around() -> impl Iterator<Item = (f64, f64)> {
     let row = (0..11).map(|k| (-1.0 + f64::from(k), -21.0));
-    row.chain((0..121).map(|k| (-22.0 + 4.0 * f64::from(k / 11), -22.0 + 4.0 * f64::from(k % 11))))
+    row.chain((0..121).map(|k| {
+        (
+            -22.0 + 4.0 * f64::from(k / 11),
+            -22.0 + 4.0 * f64::from(k % 11),
+        )
+    }))
 }
 
 #[test]
@@ -36,7 +41,9 @@ fn the_lead_out_of_a_level_that_stays_down_cuts_one_stepdown() {
             let t = cut(&boss(entry, level), 5.0, -21.0);
             assert_safe(&t, STEP, &format!("{entry:?}, {level:?}"));
             assert!(
-                t.notes.iter().any(|n| n.contains("its start is cut one stepdown at a time")),
+                t.notes
+                    .iter()
+                    .any(|n| n.contains("its start is cut one stepdown at a time")),
                 "{entry:?}, {level:?}: the extra pass is named: {:?}",
                 t.notes
             );
@@ -64,14 +71,21 @@ fn a_conventional_lead_out_on_a_new_line_cuts_one_stepdown() {
 
 #[test]
 fn a_box_at_any_place_never_makes_a_kept_down_level_cut_two_stepdowns() {
-    let cases = ENTRIES.map(|entry| [(entry, true), (entry, false)]).concat();
+    let cases = ENTRIES
+        .map(|entry| [(entry, true), (entry, false)])
+        .concat();
     std::thread::scope(|s| {
         let runs: Vec<_> = cases
             .into_iter()
             .map(|(entry, climb)| {
                 let sweep = move || -> Vec<String> {
-                    let p = ContourParams { climb, ..boss(entry, Link::KeepDown) };
-                    let run = |(x, y)| fault(&cut(&p, x, y), STEP).map(|why| format!("({x}, {y}): {why}"));
+                    let p = ContourParams {
+                        climb,
+                        ..boss(entry, Link::KeepDown)
+                    };
+                    let run = |(x, y)| {
+                        fault(&cut(&p, x, y), STEP).map(|why| format!("({x}, {y}): {why}"))
+                    };
                     around().filter_map(run).collect()
                 };
                 (entry, climb, s.spawn(sweep))
@@ -79,7 +93,12 @@ fn a_box_at_any_place_never_makes_a_kept_down_level_cut_two_stepdowns() {
             .collect();
         for (entry, climb, run) in runs {
             let bad = run.join().expect("the sweep ran");
-            assert!(bad.is_empty(), "{entry:?}, climb {climb}: {} places\n{}", bad.len(), bad.join("\n"));
+            assert!(
+                bad.is_empty(),
+                "{entry:?}, climb {climb}: {} places\n{}",
+                bad.len(),
+                bad.join("\n")
+            );
         }
     });
 }
@@ -94,6 +113,11 @@ fn a_level_whose_lead_out_keeps_its_line_still_stays_down() {
         let far = cut(&p, 30.0, 30.0);
         let rapids = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
         assert_safe(&far, STEP, &format!("{entry:?}, far box"));
-        assert_eq!(rapids(&far), rapids(&free), "{entry:?}: no new lift: {:?}", far.notes);
+        assert_eq!(
+            rapids(&far),
+            rapids(&free),
+            "{entry:?}: no new lift: {:?}",
+            far.notes
+        );
     }
 }

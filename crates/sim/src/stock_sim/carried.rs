@@ -69,13 +69,24 @@ pub struct FieldBody {
 
 /// Is `lat` a finite, non-empty lattice?
 pub(super) fn lattice_ok(lat: &Lattice) -> bool {
-    lat.x0.is_finite() && lat.y0.is_finite() && lat.cell.is_finite() && lat.cell > 0.0 && lat.nx > 0 && lat.ny > 0
+    lat.x0.is_finite()
+        && lat.y0.is_finite()
+        && lat.cell.is_finite()
+        && lat.cell > 0.0
+        && lat.nx > 0
+        && lat.ny > 0
 }
 
 /// The lattice of a column grid.
 #[must_use]
 pub fn lattice_of_grid(d: &Dexel) -> Lattice {
-    Lattice { x0: d.x0, y0: d.y0, cell: d.cell, nx: d.nx, ny: d.ny }
+    Lattice {
+        x0: d.x0,
+        y0: d.y0,
+        cell: d.cell,
+        nx: d.nx,
+        ny: d.ny,
+    }
 }
 
 /// `lat` seen through `turn`: the image lattice `Body::carry` re-indexes
@@ -83,15 +94,30 @@ pub fn lattice_of_grid(d: &Dexel) -> Lattice {
 /// taken, the counts swapped by a quarter turn).
 pub(super) fn image(lat: &Lattice, turn: &LatticeTurn) -> Lattice {
     let (w, h) = (lat.nx as f64 * lat.cell, lat.ny as f64 * lat.cell);
-    let corners = [(lat.x0, lat.y0), (lat.x0 + w, lat.y0), (lat.x0, lat.y0 + h), (lat.x0 + w, lat.y0 + h)];
+    let corners = [
+        (lat.x0, lat.y0),
+        (lat.x0 + w, lat.y0),
+        (lat.x0, lat.y0 + h),
+        (lat.x0 + w, lat.y0 + h),
+    ];
     let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
     for (x, y) in corners {
         let p = turn.apply(Point3::new(x, y, 0.0));
         x0 = x0.min(p.x);
         y0 = y0.min(p.y);
     }
-    let (nx, ny) = if turn.swaps_xy() { (lat.ny, lat.nx) } else { (lat.nx, lat.ny) };
-    Lattice { x0, y0, cell: lat.cell, nx, ny }
+    let (nx, ny) = if turn.swaps_xy() {
+        (lat.ny, lat.nx)
+    } else {
+        (lat.nx, lat.ny)
+    };
+    Lattice {
+        x0,
+        y0,
+        cell: lat.cell,
+        nx,
+        ny,
+    }
 }
 
 /// The column clip (#317, M3.2 A): inside `grid` (the entered setup's
@@ -99,7 +125,9 @@ pub(super) fn image(lat: &Lattice, turn: &LatticeTurn) -> Lattice {
 /// stock's top; outside it, and over its air, what stands is untouched.
 pub fn clip_columns_under(dex: &mut Dexel, grid: &Dexel) {
     let mut history = dex.history.as_deref().cloned();
-    if let Some(h) = &mut history { h.clip(grid); }
+    if let Some(h) = &mut history {
+        h.clip(grid);
+    }
     for iy in 0..dex.ny {
         for ix in 0..dex.nx {
             let q = dex.center(ix, iy);
@@ -118,10 +146,15 @@ impl FieldBody {
     /// the origin, so verdict columns sit on cell centres) at `lat`.
     fn view(lat: &Lattice) -> Result<LatticeTurn, StockError> {
         if !lattice_ok(lat) {
-            return Err(StockError::Invalid("the carried lattice is not a finite, non-empty grid".into()));
+            return Err(StockError::Invalid(
+                "the carried lattice is not a finite, non-empty grid".into(),
+            ));
         }
-        LatticeTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [lat.x0, lat.y0, 0.0])
-            .map_err(StockError::Invalid)
+        LatticeTurn::from_matrix(
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            [lat.x0, lat.y0, 0.0],
+        )
+        .map_err(StockError::Invalid)
     }
 
     /// A block stock covering the whole of `lat`, from `floor` up to
@@ -134,11 +167,23 @@ impl FieldBody {
     pub fn block(lat: Lattice, floor: f64, top: f64, band: u32) -> Result<Self, StockError> {
         let turn = Self::view(&lat)?;
         if !(floor.is_finite() && top.is_finite() && floor < top) {
-            return Err(StockError::Invalid("the carried block needs a finite floor below a finite top".into()));
+            return Err(StockError::Invalid(
+                "the carried block needs a finite floor below a finite top".into(),
+            ));
         }
         let (w, h) = (lat.nx as f64 * lat.cell, lat.ny as f64 * lat.cell);
-        let field = SdfField::from_box(Point3::new(0.0, 0.0, floor), Point3::new(w, h, top), lat.cell, band)?;
-        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank: None })
+        let field = SdfField::from_box(
+            Point3::new(0.0, 0.0, floor),
+            Point3::new(w, h, top),
+            lat.cell,
+            band,
+        )?;
+        Ok(FieldBody {
+            carried: CarriedField::new(field, turn),
+            lat,
+            ceilings: Vec::new(),
+            blank: None,
+        })
     }
 
     /// A stock that is a closed mesh (`facets` in the frame of `lat`). Its
@@ -151,10 +196,18 @@ impl FieldBody {
     pub fn mesh(lat: Lattice, facets: &[Triangle], band: u32) -> Result<Self, StockError> {
         let turn = Self::view(&lat)?;
         let back = |p: Point3| Point3::new(p.x - lat.x0, p.y - lat.y0, p.z);
-        let own: Vec<Triangle> = facets.iter().map(|t| Triangle::new(back(t.a), back(t.b), back(t.c))).collect();
+        let own: Vec<Triangle> = facets
+            .iter()
+            .map(|t| Triangle::new(back(t.a), back(t.b), back(t.c)))
+            .collect();
         let field = SdfField::from_mesh(&own, lat.cell, band)?;
         let blank = super::carry_bounds::mesh_blank(facets);
-        Ok(FieldBody { carried: CarriedField::new(field, turn), lat, ceilings: Vec::new(), blank })
+        Ok(FieldBody {
+            carried: CarriedField::new(field, turn),
+            lat,
+            ceilings: Vec::new(),
+            blank,
+        })
     }
 
     /// The lattice the verdict columns stand on, in the current frame.
@@ -179,8 +232,20 @@ impl FieldBody {
         let lat = image(&self.lat, turn);
         // #8289: the blank rides the carry like the lattice does.
         let blank = self.blank.map(|b| super::carry_bounds::image_box(b, turn));
-        let ceilings = self.ceilings.into_iter().map(|c| Ceiling { grid: c.grid, since: c.since.then(*turn) }).collect();
-        FieldBody { carried: self.carried.then(*turn), lat, ceilings, blank }
+        let ceilings = self
+            .ceilings
+            .into_iter()
+            .map(|c| Ceiling {
+                grid: c.grid,
+                since: c.since.then(*turn),
+            })
+            .collect();
+        FieldBody {
+            carried: self.carried.then(*turn),
+            lat,
+            ceilings,
+            blank,
+        }
     }
 
     /// Clip under the entered setup's own stock `grid` (current frame):
@@ -191,7 +256,10 @@ impl FieldBody {
     /// every later cut, and a later flip turns the ceiling into a floor
     /// bound.
     pub fn clip_under(&mut self, grid: &Dexel) {
-        self.ceilings.push(Ceiling { grid: grid.clone(), since: LatticeTurn::IDENTITY });
+        self.ceilings.push(Ceiling {
+            grid: grid.clone(),
+            since: LatticeTurn::IDENTITY,
+        });
     }
 
     /// Cut a program stated in the current frame (`CarriedField::simulate`).
@@ -249,10 +317,18 @@ impl CarriedStock {
                     let mut read = h.read(b.floor_judged()).map_err(StockError::Invalid)?;
                     read.memory = std::mem::take(&mut b.memory);
                     *b = read;
-                } else { b.dex = dex; }
+                } else {
+                    b.dex = dex;
+                }
                 Ok(())
             }
-            CarriedStock::Field(f) => if drill { f.simulate_drill(ops) } else { f.simulate(ops) },
+            CarriedStock::Field(f) => {
+                if drill {
+                    f.simulate_drill(ops)
+                } else {
+                    f.simulate(ops)
+                }
+            }
         }
     }
 

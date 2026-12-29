@@ -68,7 +68,11 @@ pub(super) fn sweep_path(
             if !grid.segment_in_bounds(p2a, p2b, r) {
                 out.out_of_grid_moves += 1;
                 if out.first_out_point.is_none() {
-                    out.first_out_point = Some(if grid.cell_of(p2a).is_none() { p2a } else { p2b });
+                    out.first_out_point = Some(if grid.cell_of(p2a).is_none() {
+                        p2a
+                    } else {
+                        p2b
+                    });
                 }
             }
             let clipped = depth.clip(pa, pb);
@@ -82,7 +86,11 @@ pub(super) fn sweep_path(
                 for s in 1..=steps {
                     let t = s as f64 / steps as f64;
                     let cur = Point2::new(p2a.x + dir.0 * t, p2a.y + dir.1 * t);
-                    let z = if planar { level } else { pa.z + t * (pb.z - pa.z) };
+                    let z = if planar {
+                        level
+                    } else {
+                        pa.z + t * (pb.z - pa.z)
+                    };
                     let tan = move_tangent(mv.arc, cur, dir);
                     let w = grid.contact_width(cur, tan, z, r, expected, &swept_z);
                     if planar && w > out.max_cut_width {
@@ -95,14 +103,28 @@ pub(super) fn sweep_path(
                     // Record the lowest actual cutter depth at each covered cell, not
                     // the segment endpoint depth across its entire XY footprint.
                     let in_depth = planar && clipped.is_some();
-                    grid.sweep_capsule((prev.0, cur), r, (prev.1, z), in_depth, &mut out.swept, &mut swept_z);
+                    grid.sweep_capsule(
+                        (prev.0, cur),
+                        r,
+                        (prev.1, z),
+                        in_depth,
+                        &mut out.swept,
+                        &mut swept_z,
+                    );
                     prev = (cur, z);
                 }
             } else {
                 if pb.z < pa.z {
                     widest.0 = grid.plunge_width(p2b, pb.z, r, expected, &swept_z);
                 }
-                grid.sweep_capsule((p2a, p2b), r, (pa.z, pb.z), false, &mut out.swept, &mut swept_z);
+                grid.sweep_capsule(
+                    (p2a, p2b),
+                    r,
+                    (pa.z, pb.z),
+                    false,
+                    &mut out.swept,
+                    &mut swept_z,
+                );
             }
             // A stepped planar chord marked its cut cells above; every other chord
             // (a zero-length planar one too, as before #3581) marks its clipped part.
@@ -118,7 +140,10 @@ pub(super) fn sweep_path(
             out.inclined.push(InclinedCut {
                 move_index,
                 width: widest.0,
-                angle_deg: (pb.z - pa.z).abs().atan2(run_length(mv, p2a, len)).to_degrees(),
+                angle_deg: (pb.z - pa.z)
+                    .abs()
+                    .atan2(run_length(mv, p2a, len))
+                    .to_degrees(),
                 at: widest.1,
                 z: widest.2,
             });

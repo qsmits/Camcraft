@@ -62,11 +62,22 @@ pub(super) fn tab_ride(
         tab_window_dive(b, p, e2, hop_z, lead_top, uncut);
         return;
     }
-    b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, ride), Some(p.feed));
+    b.push(
+        MoveKind::Feed,
+        Point3::new(cur.x, cur.y, ride),
+        Some(p.feed),
+    );
     let over = ring.arc_between(from, from + (to - from).rem_euclid(ring.len));
-    push_segs(b, &fit_arcs_sided(&over, p.tolerance, air_left), ride, p.feed);
+    push_segs(
+        b,
+        &fit_arcs_sided(&over, p.tolerance, air_left),
+        ride,
+        p.feed,
+    );
     b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, ride), Some(p.feed));
     guard(b, p, e2, z, p.entry_top(), "the dive after a tab");
     let pf = p.plunge_feed;
-    super::contour_peck::dive(b, p, e2, z, uncut, top, pf, |b, d| plunge_contour(b, p, e2, d, pf));
+    super::contour_peck::dive(b, p, e2, z, uncut, top, pf, |b, d| {
+        plunge_contour(b, p, e2, d, pf)
+    });
 }

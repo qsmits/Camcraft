@@ -72,22 +72,38 @@ impl BoxSteel {
 
 /// The `[u, v, w]` spans of facet `t` clipped to the closed rectangle in `(u_ax, v_ax)`,
 /// or `None` when it misses it.
-fn clipped_range(t: &[V; 3], axes: (usize, usize, usize), u: (f64, f64), v: (f64, f64)) -> Option<[(f64, f64); 3]> {
+fn clipped_range(
+    t: &[V; 3],
+    axes: (usize, usize, usize),
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<[(f64, f64); 3]> {
     let (u_ax, v_ax, w_ax) = axes;
     let mut poly: Vec<V> = t.to_vec();
-    let planes: [(usize, f64, f64); 4] = [(u_ax, u.0, 1.0), (u_ax, u.1, -1.0), (v_ax, v.0, 1.0), (v_ax, v.1, -1.0)];
+    let planes: [(usize, f64, f64); 4] = [
+        (u_ax, u.0, 1.0),
+        (u_ax, u.1, -1.0),
+        (v_ax, v.0, 1.0),
+        (v_ax, v.1, -1.0),
+    ];
     for (axis, at, sign) in planes {
         let mut next: Vec<V> = Vec::with_capacity(poly.len() + 1);
         let n = poly.len();
         for i in 0..n {
-            let (Some(&p), Some(&q)) = (poly.get(i), poly.get((i + 1) % n)) else { continue };
+            let (Some(&p), Some(&q)) = (poly.get(i), poly.get((i + 1) % n)) else {
+                continue;
+            };
             let (dp, dq) = (sign * (p[axis] - at), sign * (q[axis] - at));
             if dp >= 0.0 {
                 next.push(p);
             }
             if (dp >= 0.0) != (dq >= 0.0) {
                 let s = dp / (dp - dq);
-                next.push([p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1]), p[2] + s * (q[2] - p[2])]);
+                next.push([
+                    p[0] + s * (q[0] - p[0]),
+                    p[1] + s * (q[1] - p[1]),
+                    p[2] + s * (q[2] - p[2]),
+                ]);
             }
         }
         if next.is_empty() {
@@ -105,7 +121,10 @@ fn clipped_range(t: &[V; 3], axes: (usize, usize, usize), u: (f64, f64), v: (f64
     // A clip that is not finite (a NaN through a degenerate edge) meets
     // the rectangle somewhere unknown: it spans every W, so the slab
     // reads as steel - never as a miss that could clear it.
-    if !(sw.0.is_finite() && sw.1.is_finite() && poly.iter().all(|p| p.iter().all(|v| v.is_finite()))) {
+    if !(sw.0.is_finite()
+        && sw.1.is_finite()
+        && poly.iter().all(|p| p.iter().all(|v| v.is_finite())))
+    {
         return Some([(u.0, u.1), (v.0, v.1), (f64::NEG_INFINITY, f64::INFINITY)]);
     }
     Some([su, sv, sw])
@@ -124,7 +143,12 @@ impl FixtureMesh {
         cap: usize,
         budget: &mut u64,
     ) -> Option<Option<Vec<usize>>> {
-        if !(x.0.is_finite() && x.1.is_finite() && y.0.is_finite() && y.1.is_finite() && extra_pad.is_finite()) {
+        if !(x.0.is_finite()
+            && x.1.is_finite()
+            && y.0.is_finite()
+            && y.1.is_finite()
+            && extra_pad.is_finite())
+        {
             return None;
         }
         let pad = self.pad + extra_pad.max(0.0);
@@ -132,7 +156,12 @@ impl FixtureMesh {
         let mut unread = false;
         let mut over_cap = false;
         self.bvh.walk(
-            |n| n.lo[0] - pad <= x.1 && x.0 <= n.hi[0] + pad && n.lo[1] - pad <= y.1 && y.0 <= n.hi[1] + pad,
+            |n| {
+                n.lo[0] - pad <= x.1
+                    && x.0 <= n.hi[0] + pad
+                    && n.lo[1] - pad <= y.1
+                    && y.0 <= n.hi[1] + pad
+            },
             |t| {
                 let Some(left) = budget.checked_sub(1) else {
                     unread = true;
@@ -144,7 +173,11 @@ impl FixtureMesh {
                     return true;
                 };
                 let (tlo, thi) = tri_box(tri);
-                if tlo[0] - pad <= x.1 && x.0 <= thi[0] + pad && tlo[1] - pad <= y.1 && y.0 <= thi[1] + pad {
+                if tlo[0] - pad <= x.1
+                    && x.0 <= thi[0] + pad
+                    && tlo[1] - pad <= y.1
+                    && y.0 <= thi[1] + pad
+                {
                     out.push(t);
                     if out.len() > cap {
                         over_cap = true;
@@ -175,7 +208,8 @@ impl FixtureMesh {
         tol: f64,
         budget: &mut u64,
     ) -> BoxSteel {
-        self.steel_in_axis_box_uv(tris, bounds, tol_axis, tol, budget).0
+        self.steel_in_axis_box_uv(tris, bounds, tol_axis, tol, budget)
+            .0
     }
 
     /// Like [`Self::steel_in_axis_box`], also returning the `(u_ax, v_ax)`
@@ -189,9 +223,20 @@ impl FixtureMesh {
         tol: f64,
         budget: &mut u64,
     ) -> (BoxSteel, [(f64, f64); 2]) {
-        let full_uv = [bounds.get((tol_axis + 1) % 3).copied().unwrap_or((0.0, 0.0)), bounds.get((tol_axis + 2) % 3).copied().unwrap_or((0.0, 0.0))];
+        let full_uv = [
+            bounds
+                .get((tol_axis + 1) % 3)
+                .copied()
+                .unwrap_or((0.0, 0.0)),
+            bounds
+                .get((tol_axis + 2) % 3)
+                .copied()
+                .unwrap_or((0.0, 0.0)),
+        ];
         if tol_axis > 2
-            || !bounds.iter().all(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
+            || !bounds
+                .iter()
+                .all(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
             || !(tol.is_finite() && tol >= 0.0)
         {
             return (BoxSteel::Unread, full_uv);
@@ -204,7 +249,12 @@ impl FixtureMesh {
         }
         let pad = self.pad;
         let (mut wmin, mut wmax) = (f64::INFINITY, f64::NEG_INFINITY);
-        let (mut hu0, mut hu1, mut hv0, mut hv1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+        let (mut hu0, mut hu1, mut hv0, mut hv1) = (
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        );
         let (mut any, mut hit, mut unread) = (false, false, false);
         let mut check_tri = |t: usize| -> bool {
             let Some(left) = budget.checked_sub(1) else {
@@ -262,12 +312,17 @@ impl FixtureMesh {
             return (BoxSteel::Unread, [u, v]);
         }
         if hit {
-            return (BoxSteel::Boundary(depth), [(hu0.max(u.0), hu1.min(u.1)), (hv0.max(v.0), hv1.min(v.1))]);
+            return (
+                BoxSteel::Boundary(depth),
+                [(hu0.max(u.0), hu1.min(u.1)), (hv0.max(v.0), hv1.min(v.1))],
+            );
         }
         let (cu, cv, cw) = ((u.0 + u.1) * 0.5, (v.0 + v.1) * 0.5, (a + b) * 0.5);
         let kind = match line_along(self, tris, (u_ax, v_ax, w_ax), cu, cv, budget) {
             None => BoxSteel::Unread,
-            Some(spans) if spans.iter().any(|&(s0, s1)| s0 <= cw && cw <= s1) => BoxSteel::WhollyInside(depth),
+            Some(spans) if spans.iter().any(|&(s0, s1)| s0 <= cw && cw <= s1) => {
+                BoxSteel::WhollyInside(depth)
+            }
             Some(_) => BoxSteel::Clear,
         };
         (kind, [u, v])
@@ -279,7 +334,15 @@ impl FixtureMesh {
     /// visited takes one; when it runs out the box is
     /// [`PrismReading::Unread`].
     #[must_use]
-    pub fn steel_in_prism(&self, x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: f64, budget: &mut u64) -> PrismReading {
-        self.steel_in_axis_box(None, [x, y, z], 2, tol, budget).into_reading()
+    pub fn steel_in_prism(
+        &self,
+        x: (f64, f64),
+        y: (f64, f64),
+        z: (f64, f64),
+        tol: f64,
+        budget: &mut u64,
+    ) -> PrismReading {
+        self.steel_in_axis_box(None, [x, y, z], 2, tol, budget)
+            .into_reading()
     }
 }

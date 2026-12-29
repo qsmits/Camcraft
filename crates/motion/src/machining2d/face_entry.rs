@@ -15,7 +15,7 @@
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
-use crate::plunge_law::{disc_overlaps, first_solid_plunge, Solid};
+use crate::plunge_law::{Solid, disc_overlaps, first_solid_plunge};
 
 /// How far the tool disc stands clear of the stock outline at an air
 /// plunge (mm) - a small allowance for stock that is not quite where
@@ -50,13 +50,18 @@ pub fn air_lead(
         return Err("the tool radius is not usable".into());
     }
     let Some(reach) = reach(solid, tool_r) else {
-        return Err("the stock outline is unknown, so no point beside it is known to be air".into());
+        return Err(
+            "the stock outline is unknown, so no point beside it is known to be air".into(),
+        );
     };
     // The row the plunge enters: the first XY feed after it.
-    let at = path.moves.iter().position(|m| {
-        m.kind == MoveKind::Plunge && (m.to.x - xy.x).hypot(m.to.y - xy.y) < 1e-9
-    });
-    let row = at.and_then(|i| path.moves.get(i + 1)).filter(|m| m.kind == MoveKind::Feed);
+    let at = path
+        .moves
+        .iter()
+        .position(|m| m.kind == MoveKind::Plunge && (m.to.x - xy.x).hypot(m.to.y - xy.y) < 1e-9);
+    let row = at
+        .and_then(|i| path.moves.get(i + 1))
+        .filter(|m| m.kind == MoveKind::Feed);
     let Some(row) = row else {
         return Err("the entry has no row to run back along".into());
     };
@@ -69,8 +74,13 @@ pub fn air_lead(
     let along = |s: f64| Point2::new(xy.x + back.x * s, xy.y + back.y * s);
     let h = (tool_r * 0.25).clamp(0.05, 1.0);
     let steps = (reach / h).ceil().min(1e6) as usize;
-    let Some(s) = (1..=steps).map(|k| k as f64 * h).find(|&s| !solid.under(along(s), tool_r + AIR_MARGIN)) else {
-        return Err(format!("no point within {reach:.1} mm back along the first row clears the stock"));
+    let Some(s) = (1..=steps)
+        .map(|k| k as f64 * h)
+        .find(|&s| !solid.under(along(s), tool_r + AIR_MARGIN))
+    else {
+        return Err(format!(
+            "no point within {reach:.1} mm back along the first row clears the stock"
+        ));
     };
     // The swept run-on, sampled at `h` and read with the disc grown by
     // `h` - so no sliver between samples escapes the check. The original
@@ -78,8 +88,13 @@ pub fn air_lead(
     let samples = (s / h).ceil() as usize;
     for k in 1..=samples {
         let p = along((k as f64 * h).min(s));
-        if let Some((label, _)) = blocked.iter().find(|(_, z)| disc_overlaps(z, p, tool_r + h)) {
-            return Err(format!("the run-on to air along the first row crosses {label}"));
+        if let Some((label, _)) = blocked
+            .iter()
+            .find(|(_, z)| disc_overlaps(z, p, tool_r + h))
+        {
+            return Err(format!(
+                "the run-on to air along the first row crosses {label}"
+            ));
         }
     }
     Ok(Some(s))

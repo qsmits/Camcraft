@@ -33,24 +33,35 @@ fn cps() -> String {
 }
 
 fn doc_units(m: &Value) -> Value {
-    let inch = m.get("units").and_then(Value::as_str).is_some_and(|u| u.starts_with("inch"));
+    let inch = m
+        .get("units")
+        .and_then(Value::as_str)
+        .is_some_and(|u| u.starts_with("inch"));
     json!({ "Units": if inch { "inch" } else { "mm" } })
 }
 
 fn post(text: &str, stream: &str) -> String {
     let m = machine::mirror(&parse_mch(text).unwrap_or_else(|e| panic!("parses: {e}")));
-    let out = engine::run_with(&cps(), &m, stream, &doc_units(&m)).unwrap_or_else(|e| panic!("posts: {e}"));
-    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+    let out = engine::run_with(&cps(), &m, stream, &doc_units(&m))
+        .unwrap_or_else(|e| panic!("posts: {e}"));
+    assert!(
+        out.warnings.is_empty(),
+        "{:?}\n{}",
+        out.warnings,
+        out.program
+    );
     out.program
 }
 
 fn tormach_mills() -> Vec<(&'static str, &'static str)> {
-    let mills: Vec<_> = camcraft_app::posting::shipped_machines().expect("the shipped machines read")
+    let mills: Vec<_> = camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
         .iter()
         .copied()
         .filter(|(name, text)| {
             name.starts_with("Tormach")
-                && parse_mch(text).is_ok_and(|m| matches!(kind(Some(&m)), Kind::Mill | Kind::MillTurn))
+                && parse_mch(text)
+                    .is_ok_and(|m| matches!(kind(Some(&m)), Kind::Mill | Kind::MillTurn))
         })
         .collect();
     assert!(mills.len() >= 2, "the shipped Tormach mills: {mills:?}");
@@ -60,8 +71,10 @@ fn tormach_mills() -> Vec<(&'static str, &'static str)> {
 /// A line that moves the machine in X, Y or A (a G53 lift moves Z only).
 fn moves_sideways(l: &str) -> bool {
     let w: Vec<&str> = l.split_whitespace().collect();
-    w.first().is_some_and(|g| ["G0", "G1", "G2", "G3"].contains(g))
-        && w.iter().any(|x| x.starts_with('X') || x.starts_with('Y') || x.starts_with('A'))
+    w.first()
+        .is_some_and(|g| ["G0", "G1", "G2", "G3"].contains(g))
+        && w.iter()
+            .any(|x| x.starts_with('X') || x.starts_with('Y') || x.starts_with('A'))
 }
 
 /// For each `T.. M6`: the line after its `G43 H..` is the lift `want`,
@@ -69,7 +82,9 @@ fn moves_sideways(l: &str) -> bool {
 /// Returns the index of each lift.
 fn lifts_after_tool_changes(nc: &str, want: &str, what: &str) -> Vec<usize> {
     let lines: Vec<&str> = nc.lines().collect();
-    let changes: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].ends_with(" M6")).collect();
+    let changes: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].ends_with(" M6"))
+        .collect();
     assert!(!changes.is_empty(), "{what}: no tool change\n{nc}");
     changes
         .into_iter()
@@ -79,7 +94,12 @@ fn lifts_after_tool_changes(nc: &str, want: &str, what: &str) -> Vec<usize> {
                 "{what}: G43 after {}\n{nc}",
                 lines[i]
             );
-            assert_eq!(lines.get(i + 2).copied(), Some(want), "{what}: Z up after the G43 of {}\n{nc}", lines[i]);
+            assert_eq!(
+                lines.get(i + 2).copied(),
+                Some(want),
+                "{what}: Z up after the G43 of {}\n{nc}",
+                lines[i]
+            );
             i + 2
         })
         .collect()
@@ -97,14 +117,20 @@ fn every_tormach_mill_tool_change_lifts_z_before_moving_xy() {
         assert_eq!(lifts.len(), 2, "{name}\n{nc}");
         for at in lifts {
             // The G30 still precedes the tool change (PathPilot's convention).
-            assert!(lines[..at].iter().rev().take(6).any(|l| *l == "G30"), "{name}: G30 kept\n{nc}");
+            assert!(
+                lines[..at].iter().rev().take(6).any(|l| *l == "G30"),
+                "{name}: G30 kept\n{nc}"
+            );
             // The section's first sideways move comes after the lift.
             let next = lines[at..].iter().position(|l| moves_sideways(l));
             assert!(next.is_some(), "{name}: the section moves\n{nc}");
         }
         // Between each G30 and the next sideways move there is a lift.
         for (g, _) in lines.iter().enumerate().filter(|(_, l)| **l == "G30") {
-            let end = lines[g..].iter().position(|l| moves_sideways(l)).map_or(lines.len(), |p| g + p);
+            let end = lines[g..]
+                .iter()
+                .position(|l| moves_sideways(l))
+                .map_or(lines.len(), |p| g + p);
             assert!(
                 lines[g + 1..end].iter().any(|l| l.starts_with("G53 G0 Z")),
                 "{name}: no Z lift between the G30 at line {} and the next X/Y move\n{nc}",
@@ -122,24 +148,41 @@ fn a_stated_safe_z_is_the_lift_after_the_tool_change() {
     let stated = text.replacen("\"safe_retract\": 0.0", "\"safe_retract\": 2.0", 1);
     assert_ne!(stated, text, "{name} states safe_retract 0.0");
     let nc = post(&stated, STREAM);
-    assert_eq!(lifts_after_tool_changes(&nc, "G53 G0 Z2", name).len(), 2, "{name}\n{nc}");
+    assert_eq!(
+        lifts_after_tool_changes(&nc, "G53 G0 Z2", name).len(),
+        2,
+        "{name}\n{nc}"
+    );
 }
 
 /// On the 4th-axis machine the lift after the tool change comes before
 /// the section's A index as well as before its X/Y.
 #[test]
 fn a_fourth_axis_section_lifts_z_before_the_a_index() {
-    let (name, text) = camcraft_app::posting::shipped_machines().expect("the shipped machines read")
+    let (name, text) = camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
         .iter()
         .copied()
         .find(|(n, _)| *n == "Tormach 770MX + microARC 4")
         .unwrap_or_else(|| panic!("the microARC 4 machine ships"));
     let nc = post(text, INDEXED);
     let lines: Vec<&str> = nc.lines().collect();
-    let a = lines.iter().position(|l| *l == "G0 A90").unwrap_or_else(|| panic!("{name}: the job indexes\n{nc}"));
+    let a = lines
+        .iter()
+        .position(|l| *l == "G0 A90")
+        .unwrap_or_else(|| panic!("{name}: the job indexes\n{nc}"));
     let lifts = lifts_after_tool_changes(&nc, "G53 G0 Z0", name);
     assert_eq!(lifts.len(), 1, "{name}\n{nc}");
-    assert!(lifts[0] < a, "{name}: the lift after G43 comes before the A index\n{nc}");
-    let first_sideways = lines.iter().position(|l| moves_sideways(l)).unwrap_or(lines.len());
-    assert_eq!(first_sideways, a, "{name}: A is the first sideways move\n{nc}");
+    assert!(
+        lifts[0] < a,
+        "{name}: the lift after G43 comes before the A index\n{nc}"
+    );
+    let first_sideways = lines
+        .iter()
+        .position(|l| moves_sideways(l))
+        .unwrap_or(lines.len());
+    assert_eq!(
+        first_sideways, a,
+        "{name}: A is the first sideways move\n{nc}"
+    );
 }

@@ -6,7 +6,12 @@ use super::*;
 
 /// Writes the setup-frame inputs of `params` into `h`, in the order that
 /// `stamp_full` wrote them before the move: no stamp moves.
-pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(super) fn write(
+    world: &World,
+    setup: Option<&str>,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #326: the setup's part alignment is a moved input for every op of
     // the setup (the parts it machines, verifies against or measures
@@ -14,14 +19,18 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     // as-modelled setup changes.
     if let Some(a) = crate::setup_align::alignment(world, setup) {
         h.write(b"part-alignment");
-        for v in [a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3]] {
+        for v in [
+            a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3],
+        ] {
             w(h, v);
         }
     }
     // #320: a picked stock source is a moved input for every op of the
     // setup (the material it machines). Written only once picked, so no
     // stamp of an untouched setup changes.
-    if let Some(src) = crate::setup::effective(world, setup).and_then(|s| crate::setup_stock::stored(world, &s)) {
+    if let Some(src) =
+        crate::setup::effective(world, setup).and_then(|s| crate::setup_stock::stored(world, &s))
+    {
         h.write(b"stock-source");
         h.write(src.word().as_bytes());
     }
@@ -57,7 +66,9 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
     // the refusal, never a silent axis.
     if matches!(
         params,
-        OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
+        OpParams::RotaryContour { .. }
+            | OpParams::RotaryParallel { .. }
+            | OpParams::RotaryOffset { .. }
             | OpParams::RotaryFlow { .. }
             | OpParams::RotaryGuided { .. }
     ) {
@@ -65,7 +76,9 @@ pub(super) fn write(world: &World, setup: Option<&str>, params: &OpParams, h: &m
             Some(Ok(lines)) => {
                 h.write(b"rotary-stated-axis");
                 for (_, l) in &lines {
-                    for v in [l.origin.x, l.origin.y, l.origin.z, l.dir.x, l.dir.y, l.dir.z] {
+                    for v in [
+                        l.origin.x, l.origin.y, l.origin.z, l.dir.x, l.dir.y, l.dir.z,
+                    ] {
                         w(h, v);
                     }
                 }

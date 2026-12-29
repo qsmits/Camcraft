@@ -28,7 +28,11 @@ pub(super) struct Welder {
 impl Welder {
     /// A welder that joins corners within `tol`, mm.
     pub(super) fn with(tol: f64) -> Self {
-        Welder { tol, cells: HashMap::new(), pts: Vec::new() }
+        Welder {
+            tol,
+            cells: HashMap::new(),
+            pts: Vec::new(),
+        }
     }
 
     /// The id of `p`, `None` for a non-finite or absurd coordinate (never
@@ -43,10 +47,18 @@ impl Welder {
         for dx in -1..=1_i64 {
             for dy in -1..=1_i64 {
                 for dz in -1..=1_i64 {
-                    let k = (c.0.saturating_add(dx), c.1.saturating_add(dy), c.2.saturating_add(dz));
-                    let Some(ids) = self.cells.get(&k) else { continue };
+                    let k = (
+                        c.0.saturating_add(dx),
+                        c.1.saturating_add(dy),
+                        c.2.saturating_add(dz),
+                    );
+                    let Some(ids) = self.cells.get(&k) else {
+                        continue;
+                    };
                     for &id in ids {
-                        let Some(q) = self.pts.get(id as usize) else { continue };
+                        let Some(q) = self.pts.get(id as usize) else {
+                            continue;
+                        };
                         let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
                         if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= tol2 {
                             return Some(id);
@@ -62,7 +74,11 @@ impl Welder {
     }
 
     pub(super) fn corners(&mut self, t: &Triangle) -> Option<[u32; 3]> {
-        Some([self.id([t.a.x, t.a.y, t.a.z])?, self.id([t.b.x, t.b.y, t.b.z])?, self.id([t.c.x, t.c.y, t.c.z])?])
+        Some([
+            self.id([t.a.x, t.a.y, t.a.z])?,
+            self.id([t.b.x, t.b.y, t.b.z])?,
+            self.id([t.c.x, t.c.y, t.c.z])?,
+        ])
     }
 }
 

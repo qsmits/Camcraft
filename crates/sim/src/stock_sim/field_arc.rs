@@ -39,9 +39,9 @@
 //! - **Only upright mill tools.** A tilted pose and the lathe's
 //!   revolved footprint keep their chords (`field_cut`).
 
-use super::dexel_arc::{piece_min, ArcSweep, SAMPLES};
+use super::dexel_arc::{ArcSweep, SAMPLES, piece_min};
 use super::field_bull::{bull_dist, bull_tie};
-use super::field_solid::{flat_tie, pose_dist, RevKind, ToolKind};
+use super::field_solid::{RevKind, ToolKind, flat_tie, pose_dist};
 use super::field_sweep::Sweep;
 use super::scan::dist_pt_seg3;
 
@@ -64,18 +64,38 @@ impl ArcKind {
     fn copy(&self) -> ArcKind {
         match self {
             ArcKind::Ball { r } => ArcKind::Ball { r: *r },
-            ArcKind::Shanked { r, shank } => ArcKind::Shanked { r: *r, shank: *shank },
-            ArcKind::Rev(RevKind::Flat { r, flank }) => ArcKind::Rev(RevKind::Flat { r: *r, flank: *flank }),
-            ArcKind::Rev(RevKind::Taper { r, cot }) => ArcKind::Rev(RevKind::Taper { r: *r, cot: *cot }),
-            ArcKind::Rev(RevKind::Drill { r, cot, flank }) => {
-                ArcKind::Rev(RevKind::Drill { r: *r, cot: *cot, flank: *flank })
+            ArcKind::Shanked { r, shank } => ArcKind::Shanked {
+                r: *r,
+                shank: *shank,
+            },
+            ArcKind::Rev(RevKind::Flat { r, flank }) => ArcKind::Rev(RevKind::Flat {
+                r: *r,
+                flank: *flank,
+            }),
+            ArcKind::Rev(RevKind::Taper { r, cot }) => {
+                ArcKind::Rev(RevKind::Taper { r: *r, cot: *cot })
             }
-            ArcKind::Rev(RevKind::Bull { r, corner, flank }) => {
-                ArcKind::Rev(RevKind::Bull { r: *r, corner: *corner, flank: *flank })
-            }
-            ArcKind::Rev(RevKind::Dove { r, cot, corner, flank }) => {
-                ArcKind::Rev(RevKind::Dove { r: *r, cot: *cot, corner: *corner, flank: *flank })
-            }
+            ArcKind::Rev(RevKind::Drill { r, cot, flank }) => ArcKind::Rev(RevKind::Drill {
+                r: *r,
+                cot: *cot,
+                flank: *flank,
+            }),
+            ArcKind::Rev(RevKind::Bull { r, corner, flank }) => ArcKind::Rev(RevKind::Bull {
+                r: *r,
+                corner: *corner,
+                flank: *flank,
+            }),
+            ArcKind::Rev(RevKind::Dove {
+                r,
+                cot,
+                corner,
+                flank,
+            }) => ArcKind::Rev(RevKind::Dove {
+                r: *r,
+                cot: *cot,
+                corner: *corner,
+                flank: *flank,
+            }),
         }
     }
 }
@@ -123,7 +143,13 @@ impl ArcPiece {
     pub(crate) fn split(&self, k: usize) -> Vec<ArcPiece> {
         let k = k.max(1);
         let step = self.span / k as f64;
-        let z = |j: usize| if j == k { self.z1 } else { self.z0 + (self.z1 - self.z0) * (j as f64 / k as f64) };
+        let z = |j: usize| {
+            if j == k {
+                self.z1
+            } else {
+                self.z0 + (self.z1 - self.z0) * (j as f64 / k as f64)
+            }
+        };
         (0..k)
             .map(|j| {
                 let mut piece = ArcPiece {
@@ -189,7 +215,14 @@ impl ArcPiece {
             ArcKind::Rev(k @ RevKind::Flat { .. }) => flat_tie(a, q, k, v),
             ArcKind::Rev(RevKind::Bull { r, corner, flank }) => {
                 let (rho, zl) = ((q.x - a.x).hypot(q.y - a.y), q.z - a.z);
-                bull_tie(rho, zl, *r, *corner, *flank, bull_dist(rho, zl, *r, *corner, *flank))
+                bull_tie(
+                    rho,
+                    zl,
+                    *r,
+                    *corner,
+                    *flank,
+                    bull_dist(rho, zl, *r, *corner, *flank),
+                )
             }
             _ => v,
         }
@@ -241,7 +274,9 @@ impl ArcPiece {
     /// `z` from the lowest anchor; a ball or taper piece is bounded.
     pub(crate) fn spans_above(&self, z: f64) -> bool {
         match &self.kind {
-            ArcKind::Ball { .. } | ArcKind::Rev(RevKind::Taper { .. }) | ArcKind::Rev(RevKind::Dove { .. }) => false,
+            ArcKind::Ball { .. }
+            | ArcKind::Rev(RevKind::Taper { .. })
+            | ArcKind::Rev(RevKind::Dove { .. }) => false,
             _ => self.z0.min(self.z1) + self.tool_reach().1 >= z,
         }
     }
@@ -255,7 +290,10 @@ impl ArcPiece {
     /// A lower bound of `dist`: the chord's stadium, shrunk by how far
     /// the arc can stand from its chord.
     pub(crate) fn stadium(&self, q: Point3) -> f64 {
-        dist_pt_seg3(q.x, q.y, q.z, self.p0, self.p1) - self.sag - (self.z1 - self.z0).abs() - self.extent()
+        dist_pt_seg3(q.x, q.y, q.z, self.p0, self.p1)
+            - self.sag
+            - (self.z1 - self.z0).abs()
+            - self.extent()
     }
 
     /// How far `dist` may sit above the truth: zero when level (closed
@@ -274,7 +312,11 @@ impl ArcPiece {
 /// sits within its chord's sagitta band. `None` for a budget that
 /// reads as no piece at all.
 fn piece_steps(sw: &ArcSweep, chord_tol: f64) -> Option<(usize, f64)> {
-    let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
+    let tol = if chord_tol.is_finite() && chord_tol > 0.0 {
+        chord_tol
+    } else {
+        0.01
+    };
     let budget = (2.0 * (1.0 - (tol / sw.rad).clamp(-1.0, 1.0)).acos()).min(FRAC_PI_2);
     if budget.is_nan() || budget <= 0.0 {
         return None;
@@ -301,18 +343,38 @@ fn piece_steps(sw: &ArcSweep, chord_tol: f64) -> Option<(usize, f64)> {
 /// true arc. The end stations of a radius off by rounding are left
 /// out: leaving out a pose only removes less. `None` for a degenerate
 /// arc (`ArcSweep::of`) or a budget with no piece.
-pub(crate) fn arc_twin_chords(m: &Move, arc: ArcMove, chord_tol: f64) -> Option<Vec<(Point3, Point3, f64)>> {
+pub(crate) fn arc_twin_chords(
+    m: &Move,
+    arc: ArcMove,
+    chord_tol: f64,
+) -> Option<Vec<(Point3, Point3, f64)>> {
     let sw = ArcSweep::of(m, arc)?;
     let (n, step) = piece_steps(&sw, chord_tol)?;
     let at = |t: f64, z: f64| {
         let b = sw.a0 + sw.dir * t;
         Point3::new(sw.ox + sw.rad * b.cos(), sw.oy + sw.rad * b.sin(), z)
     };
-    let z = |j: usize| if j == n { sw.to.z } else { sw.from.z + (sw.to.z - sw.from.z) * (j as f64 / n as f64) };
+    let z = |j: usize| {
+        if j == n {
+            sw.to.z
+        } else {
+            sw.from.z + (sw.to.z - sw.from.z) * (j as f64 / n as f64)
+        }
+    };
     let half = step * 0.5;
     let extra = sw.rad * ((1.0 - half.cos()) + (half - half.sin()));
-    let out: Vec<_> = (0..n).map(|j| (at(step * j as f64, z(j)), at(step * (j + 1) as f64, z(j + 1)), extra)).collect();
-    out.iter().all(|(a, b, e)| a.is_finite() && b.is_finite() && e.is_finite()).then_some(out)
+    let out: Vec<_> = (0..n)
+        .map(|j| {
+            (
+                at(step * j as f64, z(j)),
+                at(step * (j + 1) as f64, z(j + 1)),
+                extra,
+            )
+        })
+        .collect();
+    out.iter()
+        .all(|(a, b, e)| a.is_finite() && b.is_finite() && e.is_finite())
+        .then_some(out)
 }
 
 /// The swept solids of an upright tool on the XY arc of `m`: its
@@ -320,7 +382,12 @@ pub(crate) fn arc_twin_chords(m: &Move, arc: ArcMove, chord_tol: f64) -> Option<
 /// arc's by rounding (`dexel_arc`'s end discs). `None` sends the move
 /// back to chords: a lathe tool, or a degenerate arc `arc_chords`
 /// reads as one straight chord.
-pub(crate) fn arc_sweeps(m: &Move, arc: ArcMove, kind: &ToolKind, chord_tol: f64) -> Option<Vec<Sweep>> {
+pub(crate) fn arc_sweeps(
+    m: &Move,
+    arc: ArcMove,
+    kind: &ToolKind,
+    chord_tol: f64,
+) -> Option<Vec<Sweep>> {
     let sw = ArcSweep::of(m, arc)?;
     let (lift, proto) = arc_kind(kind)?;
     let mk = || proto.copy();
@@ -337,7 +404,11 @@ pub(crate) fn arc_sweeps(m: &Move, arc: ArcMove, kind: &ToolKind, chord_tol: f64
             dir: sw.dir,
             span: step,
             z0: za + (zb - za) * (t0 / sw.span),
-            z1: if j + 1 == n { zb } else { za + (zb - za) * (t1 / sw.span) },
+            z1: if j + 1 == n {
+                zb
+            } else {
+                za + (zb - za) * (t1 / sw.span)
+            },
             sag: sw.rad * (1.0 - (step * 0.5).cos()),
             p0: Point3::new(0.0, 0.0, 0.0),
             p1: Point3::new(0.0, 0.0, 0.0),
@@ -353,7 +424,12 @@ pub(crate) fn arc_sweeps(m: &Move, arc: ArcMove, kind: &ToolKind, chord_tol: f64
             let a = Point3::new(p.x, p.y, p.z + lift);
             out.push(match mk() {
                 ArcKind::Ball { r } => Sweep::Ball { c0: a, c1: a, r },
-                ArcKind::Shanked { r, shank } => Sweep::Shanked { c0: a, c1: a, up: [0.0, 0.0, shank], r },
+                ArcKind::Shanked { r, shank } => Sweep::Shanked {
+                    c0: a,
+                    c1: a,
+                    up: [0.0, 0.0, shank],
+                    r,
+                },
                 ArcKind::Rev(kind) => Sweep::Revolve { a, b: a, kind },
             });
         }
@@ -366,15 +442,51 @@ pub(crate) fn arc_sweeps(m: &Move, arc: ArcMove, kind: &ToolKind, chord_tol: f64
 fn arc_kind(kind: &ToolKind) -> Option<(f64, ArcKind)> {
     Some(match kind {
         ToolKind::Ball(r) => (*r, ArcKind::Ball { r: *r }),
-        ToolKind::Shanked { r, shank } => (*r, ArcKind::Shanked { r: *r, shank: *shank }),
-        ToolKind::Flat { r, flank } => (0.0, ArcKind::Rev(RevKind::Flat { r: *r, flank: *flank })),
+        ToolKind::Shanked { r, shank } => (
+            *r,
+            ArcKind::Shanked {
+                r: *r,
+                shank: *shank,
+            },
+        ),
+        ToolKind::Flat { r, flank } => (
+            0.0,
+            ArcKind::Rev(RevKind::Flat {
+                r: *r,
+                flank: *flank,
+            }),
+        ),
         ToolKind::Taper { r, cot } => (0.0, ArcKind::Rev(RevKind::Taper { r: *r, cot: *cot })),
-        ToolKind::Drill { r, cot, flank } => (0.0, ArcKind::Rev(RevKind::Drill { r: *r, cot: *cot, flank: *flank })),
-        ToolKind::Bull { r, corner, flank } => (0.0, ArcKind::Rev(RevKind::Bull { r: *r, corner: *corner, flank: *flank })),
-        ToolKind::Dove { r, cot, corner, flank } => {
-            (0.0, ArcKind::Rev(RevKind::Dove { r: *r, cot: *cot, corner: *corner, flank: *flank }))
-        }
+        ToolKind::Drill { r, cot, flank } => (
+            0.0,
+            ArcKind::Rev(RevKind::Drill {
+                r: *r,
+                cot: *cot,
+                flank: *flank,
+            }),
+        ),
+        ToolKind::Bull { r, corner, flank } => (
+            0.0,
+            ArcKind::Rev(RevKind::Bull {
+                r: *r,
+                corner: *corner,
+                flank: *flank,
+            }),
+        ),
+        ToolKind::Dove {
+            r,
+            cot,
+            corner,
+            flank,
+        } => (
+            0.0,
+            ArcKind::Rev(RevKind::Dove {
+                r: *r,
+                cot: *cot,
+                corner: *corner,
+                flank: *flank,
+            }),
+        ),
         ToolKind::Lathe { .. } => return None,
     })
 }
-

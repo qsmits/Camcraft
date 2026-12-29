@@ -5,7 +5,8 @@
 
 #[test]
 fn guide_3d_posts_an_nc_program() {
-    let proj = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/guide-3d.camproj");
+    let proj = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/guide-3d.camproj");
     assert!(proj.is_file(), "missing {}", proj.display());
     let out = std::env::temp_dir().join(format!("guide-3d-7769-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);

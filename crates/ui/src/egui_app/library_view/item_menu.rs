@@ -21,11 +21,19 @@ pub(crate) fn entry(ui: &mut Ui, label: &str, why: Option<&str>) -> bool {
 /// left slot. It is drawn whole or not at all: on a narrow window the hover
 /// of the action still says it.
 pub(crate) fn reason(ui: &mut Ui, why: Option<&str>) {
-    let Some(why) = why.filter(|w| !w.is_empty()) else { return };
+    let Some(why) = why.filter(|w| !w.is_empty()) else {
+        return;
+    };
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let width = ui.painter().layout_no_wrap(why.to_owned(), font, egui::Color32::PLACEHOLDER).size().x;
+    let width = ui
+        .painter()
+        .layout_no_wrap(why.to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x;
     if width + 2.0 * ui.spacing().item_spacing.x > ui.available_width() {
         return;
     }
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| text(ui, why, Text::Inline));
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        text(ui, why, Text::Inline)
+    });
 }

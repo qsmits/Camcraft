@@ -44,11 +44,30 @@ fn tmp(tag: &str, ext: &str) -> PathBuf {
 fn fixture_proj() -> World {
     let world = new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
-    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
-    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"),
+    );
+    let params = OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -79,10 +98,16 @@ fn code(o: &Output) -> i32 {
 fn help_and_version_stand_up() {
     let o = cli_str(&["help"]);
     assert_eq!(code(&o), 0);
-    assert!(String::from_utf8_lossy(&o.stdout).contains("USAGE"), "help shows the shape");
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("USAGE"),
+        "help shows the shape"
+    );
     let o = cli_str(&["version"]);
     assert_eq!(code(&o), 0);
-    assert!(String::from_utf8_lossy(&o.stdout).contains("camcraft-cli"), "version names itself");
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("camcraft-cli"),
+        "version names itself"
+    );
 }
 
 #[test]
@@ -92,7 +117,10 @@ fn no_command_and_strangers_refuse_with_a_two() {
     assert_eq!(code(&o), 2);
     let o = cli_str(&["frobnicate"]);
     assert_eq!(code(&o), 2);
-    assert!(String::from_utf8_lossy(&o.stderr).contains("frobnicate"), "refusals name what they met");
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("frobnicate"),
+        "refusals name what they met"
+    );
     let o = cli_str(&["script", "job.camproj"]);
     assert_eq!(code(&o), 2);
     let o = cli_str(&["process", "project.js"]);
@@ -108,7 +136,11 @@ fn a_script_lane_prints_logs_then_the_answer() {
     let o = cli_str(&["script", job.to_str().unwrap()]);
     assert_eq!(code(&o), 0, "{:?}", String::from_utf8_lossy(&o.stderr));
     let out = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(out.trim().lines().collect::<Vec<_>>(), ["one", "3"], "logs, then the parked answer");
+    assert_eq!(
+        out.trim().lines().collect::<Vec<_>>(),
+        ["one", "3"],
+        "logs, then the parked answer"
+    );
 }
 
 #[test]
@@ -117,7 +149,10 @@ fn a_refused_script_exits_one_with_the_line_on_stderr() {
     std::fs::write(&job, "cam.operations(\"extra\")").expect("write job");
     let o = cli_str(&["script", job.to_str().unwrap()]);
     assert_eq!(code(&o), 1);
-    assert!(String::from_utf8_lossy(&o.stderr).contains("operations:"), "the refusal reaches stderr by verb");
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("operations:"),
+        "the refusal reaches stderr by verb"
+    );
 }
 
 #[test]
@@ -126,12 +161,23 @@ fn process_lane_loads_generates_and_posts_the_project() {
     let world = fixture_proj();
     project::save(&world, &proj).expect("save fixture");
     let nc = tmp("proc", "nc");
-    let o = cli_str(&["process", proj.to_str().unwrap(), "-o", nc.to_str().unwrap()]);
+    let o = cli_str(&[
+        "process",
+        proj.to_str().unwrap(),
+        "-o",
+        nc.to_str().unwrap(),
+    ]);
     assert_eq!(code(&o), 0, "{:?}", String::from_utf8_lossy(&o.stderr));
     assert!(nc.exists(), "the -o lane posts");
     let text = String::from_utf8_lossy(&o.stdout);
-    assert!(text.contains("\"ok\":true"), "verify's answer is on stdout: {text}");
-    assert!(text.contains("\"status\":\"ok\""), "the report speaks a fresh op: {text}");
+    assert!(
+        text.contains("\"ok\":true"),
+        "verify's answer is on stdout: {text}"
+    );
+    assert!(
+        text.contains("\"status\":\"ok\""),
+        "the report speaks a fresh op: {text}"
+    );
 }
 
 #[test]
@@ -142,10 +188,20 @@ fn process_lane_without_o_judges_rather_than_writes() {
     let o = cli_str(&["process", proj.to_str().unwrap()]);
     assert_eq!(code(&o), 0, "a fresh-after-generate job stands");
     let text = String::from_utf8_lossy(&o.stdout);
-    assert!(text.contains("\"gate\""), "the answer is the verify report: {text}");
+    assert!(
+        text.contains("\"gate\""),
+        "the answer is the verify report: {text}"
+    );
     // A named post rides the same door: --cps is a post option, not a CLI flag.
     let nc = tmp("judge-haas", "nc");
-    let o = cli_str(&["process", proj.to_str().unwrap(), "-o", nc.to_str().unwrap(), "--cps", "Haas"]);
+    let o = cli_str(&[
+        "process",
+        proj.to_str().unwrap(),
+        "-o",
+        nc.to_str().unwrap(),
+        "--cps",
+        "Haas",
+    ]);
     assert_eq!(code(&o), 0, "{:?}", String::from_utf8_lossy(&o.stderr));
     assert!(nc.exists());
 }
@@ -158,11 +214,20 @@ fn a_post_that_refuses_exits_one_and_says_why() {
     // A directory that is not there: the post verb refuses, the
     // script stops on the Error, and no verify answer prints.
     let nc = tmp("refuse", "no-such-dir").join("out.nc");
-    let o = cli_str(&["process", proj.to_str().unwrap(), "-o", nc.to_str().unwrap()]);
+    let o = cli_str(&[
+        "process",
+        proj.to_str().unwrap(),
+        "-o",
+        nc.to_str().unwrap(),
+    ]);
     assert_eq!(code(&o), 1);
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("post:"), "the verb names itself: {err}");
-    assert!(!o.stdout.contains(&b'{'), "a stopped script parks no answer: {}", String::from_utf8_lossy(&o.stdout));
+    assert!(
+        !o.stdout.contains(&b'{'),
+        "a stopped script parks no answer: {}",
+        String::from_utf8_lossy(&o.stdout)
+    );
 }
 
 /// Spawns the CLI with `stdin` piped in: a lane that starts serving
@@ -217,15 +282,24 @@ fn every_subcommand_answers_help_and_names_its_flags() {
     // added there is checked here with no edit to this test.
     for (cmd, usage) in camcraft_app::cli::HELP_LANES {
         let names = listed_names(usage);
-        assert!(names.contains(&"--help".to_string()), "{cmd} usage lists --help");
+        assert!(
+            names.contains(&"--help".to_string()),
+            "{cmd} usage lists --help"
+        );
         for flag in ["--help", "-h"] {
             let o = cli_str(&[cmd, flag]);
             let text = String::from_utf8_lossy(&o.stdout);
             assert_eq!(code(&o), 0, "{cmd} {flag} exits 0: {text}");
-            assert!(text.contains(&format!("camcraft-cli {cmd}")), "{cmd} {flag} names its command: {text}");
+            assert!(
+                text.contains(&format!("camcraft-cli {cmd}")),
+                "{cmd} {flag} names its command: {text}"
+            );
             assert_eq!(text, usage, "{cmd} {flag} prints the lane's usage");
             for name in &names {
-                assert!(text.contains(name.as_str()), "{cmd} {flag} names {name}: {text}");
+                assert!(
+                    text.contains(name.as_str()),
+                    "{cmd} {flag} names {name}: {text}"
+                );
             }
             assert!(o.stderr.is_empty(), "{cmd} {flag} is quiet on stderr");
         }
@@ -265,7 +339,10 @@ fn help_flag_answers_anywhere_in_the_argv() {
     // The project does not exist: the help answer must not read it.
     let o = cli_str(&["process", "/no/such/project.camproj", "--help"]);
     assert_eq!(code(&o), 0);
-    assert!(String::from_utf8_lossy(&o.stdout).contains("--cps"), "process help names --cps");
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("--cps"),
+        "process help names --cps"
+    );
 }
 
 #[test]
@@ -275,11 +352,17 @@ fn mcp_help_does_not_start_the_server() {
     let o = cli_with_stdin(&["mcp", "--help"], init);
     assert_eq!(code(&o), 0);
     let text = String::from_utf8_lossy(&o.stdout);
-    assert!(!text.contains("jsonrpc"), "help must not speak the protocol: {text}");
+    assert!(
+        !text.contains("jsonrpc"),
+        "help must not speak the protocol: {text}"
+    );
     assert!(text.contains("--connect"), "mcp help names --connect");
     // Control: the same line, no help, is answered - so the check above can fail.
     let served = cli_with_stdin(&["mcp"], init);
-    assert!(String::from_utf8_lossy(&served.stdout).contains("jsonrpc"), "a plain mcp answers the line");
+    assert!(
+        String::from_utf8_lossy(&served.stdout).contains("jsonrpc"),
+        "a plain mcp answers the line"
+    );
 }
 
 #[test]
@@ -288,7 +371,10 @@ fn unknown_flags_still_refuse_with_a_two_and_help_lists_per_command() {
     assert_eq!(code(&cli_str(&["script", "--bogus"])), 2);
     assert_eq!(code(&cli_str(&["mcp", "--bogus"])), 2);
     let o = cli_str(&["help"]);
-    assert!(String::from_utf8_lossy(&o.stdout).contains("<command> --help"), "top-level help points at per-command help");
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("<command> --help"),
+        "top-level help points at per-command help"
+    );
 }
 
 #[test]
@@ -313,7 +399,11 @@ fn skill_dir(tag: &str) -> PathBuf {
 /// `camcraft-cli --skill ...` in `cwd`, with HOME/USERPROFILE at `home`.
 fn skill_cli(cwd: &std::path::Path, home: &std::path::Path, args: &[&str]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_camcraft-cli"));
-    cmd.arg("--skill").args(args).current_dir(cwd).env("HOME", home).env("USERPROFILE", home);
+    cmd.arg("--skill")
+        .args(args)
+        .current_dir(cwd)
+        .env("HOME", home)
+        .env("USERPROFILE", home);
     cmd.output().expect("the CLI binary runs")
 }
 
@@ -326,12 +416,26 @@ fn skill_folder_target_writes_skill_md_into_the_given_folder() {
     let d = skill_dir("folder");
     let out = d.join("my-skills");
     std::fs::create_dir(d.join("subdir")).unwrap();
-    let o = skill_cli(&d, &d, &["folder", "install", "--dir", "./subdir/../my-skills"]);
+    let o = skill_cli(
+        &d,
+        &d,
+        &["folder", "install", "--dir", "./subdir/../my-skills"],
+    );
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     let text = read(out.join("SKILL.md"));
-    assert!(text.starts_with("---\nname: camcraft-cli\ndescription: \""), "a SKILL.md header: {text}");
-    assert!(text.contains("## Command reference"), "the help text rides along");
-    assert_eq!(code(&skill_cli(&d, &d, &["folder", "install"])), 2, "folder needs --dir");
+    assert!(
+        text.starts_with("---\nname: camcraft-cli\ndescription: \""),
+        "a SKILL.md header: {text}"
+    );
+    assert!(
+        text.contains("## Command reference"),
+        "the help text rides along"
+    );
+    assert_eq!(
+        code(&skill_cli(&d, &d, &["folder", "install"])),
+        2,
+        "folder needs --dir"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -342,10 +446,17 @@ fn skill_claude_target_writes_the_project_skill_or_with_user_the_home_skill() {
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     let text = read(proj.join(".claude/skills/camcraft-cli/SKILL.md"));
     assert!(text.starts_with("---\nname: camcraft-cli\n"), "{text}");
-    assert!(!home.join(".claude").exists(), "the project scope writes nothing in the home folder");
+    assert!(
+        !home.join(".claude").exists(),
+        "the project scope writes nothing in the home folder"
+    );
     let o = skill_cli(&proj, &home, &["claude", "install", "--user"]);
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(read(home.join(".claude/skills/camcraft-cli/SKILL.md")), text, "one text for both scopes");
+    assert_eq!(
+        read(home.join(".claude/skills/camcraft-cli/SKILL.md")),
+        text,
+        "one text for both scopes"
+    );
     for d in [proj, home] {
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -358,9 +469,20 @@ fn skill_copilot_target_writes_an_instructions_file_for_all_paths() {
     assert_eq!(code(&o), 0, "{}", String::from_utf8_lossy(&o.stderr));
     let text = read(d.join(".github/instructions/camcraft-cli.instructions.md"));
     assert!(text.starts_with("---\napplyTo: \"**\"\n---\n"), "{text}");
-    assert!(!d.join(".github/copilot-instructions.md").exists(), "the user's own file is not touched");
-    assert_eq!(code(&skill_cli(&d, &d, &["copilot", "install", "--user"])), 2, "--user is claude only");
-    assert_eq!(code(&skill_cli(&d, &d, &["cursor", "install"])), 2, "an unknown target refuses");
+    assert!(
+        !d.join(".github/copilot-instructions.md").exists(),
+        "the user's own file is not touched"
+    );
+    assert_eq!(
+        code(&skill_cli(&d, &d, &["copilot", "install", "--user"])),
+        2,
+        "--user is claude only"
+    );
+    assert_eq!(
+        code(&skill_cli(&d, &d, &["cursor", "install"])),
+        2,
+        "an unknown target refuses"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -372,10 +494,23 @@ fn skill_install_never_replaces_a_file_without_force() {
     std::fs::write(&file, "the user's own text").unwrap();
     let o = skill_cli(&d, &d, &["claude", "install"]);
     assert_eq!(code(&o), 1, "an existing file refuses");
-    assert!(String::from_utf8_lossy(&o.stderr).contains("--force"), "the refusal names the way out");
-    assert_eq!(read(file.clone()), "the user's own text", "nothing was written");
-    assert_eq!(code(&skill_cli(&d, &d, &["claude", "install", "--force"])), 0);
-    assert!(read(file).contains("## Command reference"), "--force replaces it");
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("--force"),
+        "the refusal names the way out"
+    );
+    assert_eq!(
+        read(file.clone()),
+        "the user's own text",
+        "nothing was written"
+    );
+    assert_eq!(
+        code(&skill_cli(&d, &d, &["claude", "install", "--force"])),
+        0
+    );
+    assert!(
+        read(file).contains("## Command reference"),
+        "--force replaces it"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -387,7 +522,10 @@ fn skill_install_refuses_to_replace_a_directory_with_force() {
     let o = skill_cli(&d, &d, &["folder", "install", "--dir", ".", "--force"]);
     let diagnostic = String::from_utf8_lossy(&o.stderr);
     assert_eq!(code(&o), 1, "{diagnostic}");
-    assert!(diagnostic.contains("only regular files can be replaced"), "{diagnostic}");
+    assert!(
+        diagnostic.contains("only regular files can be replaced"),
+        "{diagnostic}"
+    );
     assert!(directory.is_dir());
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -398,13 +536,26 @@ fn skill_text_names_every_cli_lane_and_no_other() {
     // and each `camcraft-cli <word>` it names is a lane that exists.
     let text = camcraft_app::cli_skill::Target::Claude.content();
     for (lane, _) in camcraft_app::cli::HELP_LANES {
-        assert!(text.contains(&format!("camcraft-cli {lane}")), "the skill names {lane}");
+        assert!(
+            text.contains(&format!("camcraft-cli {lane}")),
+            "the skill names {lane}"
+        );
     }
-    let known: Vec<&str> = camcraft_app::cli::HELP_LANES.iter().map(|(n, _)| *n).chain(["help", "version"]).collect();
+    let known: Vec<&str> = camcraft_app::cli::HELP_LANES
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(["help", "version"])
+        .collect();
     for rest in text.split("camcraft-cli ").skip(1) {
-        let word = rest.split(|c: char| c.is_whitespace() || c == '`').next().unwrap_or("");
+        let word = rest
+            .split(|c: char| c.is_whitespace() || c == '`')
+            .next()
+            .unwrap_or("");
         if word.starts_with(|c: char| c.is_ascii_lowercase()) || word.starts_with("--") {
-            assert!(known.contains(&word), "the skill names a lane that does not exist: {word:?}");
+            assert!(
+                known.contains(&word),
+                "the skill names a lane that does not exist: {word:?}"
+            );
         }
     }
 }

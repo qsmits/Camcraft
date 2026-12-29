@@ -6,7 +6,7 @@
 //! Provenance: our own words over this project's probe parameters and
 //! general touch-probe practice (work offset set vs. measure and report).
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// What `set_wcs` does, its default and how to measure only.
 const SET_WCS: &str = "The work offset that the found position writes: 0..5 = G54..G59 (0 = G54), written by the post as a G10 work-offset set. A new Probe operation defaults to 0, so it moves G54 unless told otherwise. null = measure only: no work offset is written; the program reports the deviation and stops for the operator. Send \"set_wcs\": null in add_operation or edit_operation params to measure only. -1 is not a value here.";

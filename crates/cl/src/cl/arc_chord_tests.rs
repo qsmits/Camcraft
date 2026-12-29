@@ -14,7 +14,11 @@ fn pt(x: f64, y: f64) -> Point2 {
 }
 
 fn ccw_xy(center: Point2) -> ArcMove {
-    ArcMove { center, ccw: true, plane: ArcPlane::Xy }
+    ArcMove {
+        center,
+        ccw: true,
+        plane: ArcPlane::Xy,
+    }
 }
 
 /// The sagitta step of a circle of radius `r`: r(1 - cos(step/2)) = tol.
@@ -32,7 +36,11 @@ fn sweep() -> f64 {
 fn dist_to_segment(q: Point2, a: Point2, b: Point2) -> f64 {
     let (ux, uy) = (b.x - a.x, b.y - a.y);
     let len2 = ux * ux + uy * uy;
-    let t = if len2 > 0.0 { (((q.x - a.x) * ux + (q.y - a.y) * uy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((q.x - a.x) * ux + (q.y - a.y) * uy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (q.x - a.x - t * ux).hypot(q.y - a.y - t * uy)
 }
 
@@ -80,7 +88,12 @@ fn a_lattice_step_of_radius_change_keeps_the_spiral_bound() {
     // A micron is not float noise: the spiral bound still applies.
     let d = sweep();
     let rb = R + 1e-6;
-    let cs = arc_chords(pt(R, 0.0), pt(rb * d.cos(), rb * d.sin()), ccw_xy(pt(0.0, 0.0)), TOL);
+    let cs = arc_chords(
+        pt(R, 0.0),
+        pt(rb * d.cos(), rb * d.sin()),
+        ccw_xy(pt(0.0, 0.0)),
+        TOL,
+    );
     assert_eq!(cs.len(), K + 1);
     let worst = worst_chord_error(&cs, R, rb, d);
     assert!(worst <= TOL, "chord error {worst} over tol {TOL}");
@@ -90,10 +103,19 @@ fn a_lattice_step_of_radius_change_keeps_the_spiral_bound() {
 fn a_real_spiral_stays_inside_the_tolerance() {
     let d = sweep();
     for rb in [5.5, 2.0, 20.0] {
-        let cs = arc_chords(pt(R, 0.0), pt(rb * d.cos(), rb * d.sin()), ccw_xy(pt(0.0, 0.0)), TOL);
+        let cs = arc_chords(
+            pt(R, 0.0),
+            pt(rb * d.cos(), rb * d.sin()),
+            ccw_xy(pt(0.0, 0.0)),
+            TOL,
+        );
         let r = R.max(rb);
         let bound = (8.0 * TOL / r.hypot(2.0 * (rb - R).abs() / d)).sqrt();
-        assert!(cs.len() as f64 >= d / bound - 1e-6, "rb {rb}: {} chords", cs.len());
+        assert!(
+            cs.len() as f64 >= d / bound - 1e-6,
+            "rb {rb}: {} chords",
+            cs.len()
+        );
         let worst = worst_chord_error(&cs, R, rb, d);
         assert!(worst <= TOL, "rb {rb}: chord error {worst} over tol {TOL}");
     }

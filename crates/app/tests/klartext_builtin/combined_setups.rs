@@ -17,14 +17,21 @@ use camcraft_app::schema::{BetweenSetups, PostOptions};
 
 use super::flipped_setup::two_setups;
 
-const SPLIT: &str = "choose One file per setup under Between setups, so that each setup posts as its own program";
+const SPLIT: &str =
+    "choose One file per setup under Between setups, so that each setup posts as its own program";
 
 /// The refusal of the flipped two-setup job posted as one program with the
 /// `between` choice; it asserts that no file is written.
 fn refusal(between: BetweenSetups, tag: &str) -> String {
     let world = two_setups(true);
-    let next = PostOptions { between_setups: between, ..posting::post_options(&world) };
-    History::default().execute(&world, SetPostOptions::new(&world, next).expect("between setups"));
+    let next = PostOptions {
+        between_setups: between,
+        ..posting::post_options(&world)
+    };
+    History::default().execute(
+        &world,
+        SetPostOptions::new(&world, next).expect("between setups"),
+    );
     let dir = std::env::temp_dir().join(format!("camcraft-7048-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
@@ -32,7 +39,10 @@ fn refusal(between: BetweenSetups, tag: &str) -> String {
     let written = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
     let _ = std::fs::remove_dir_all(&dir);
     let e = match out {
-        Ok(files) => panic!("{tag}: two setups must not post as one Klartext program: {:?}", files.iter().map(|f| &f.posted.program).collect::<Vec<_>>()),
+        Ok(files) => panic!(
+            "{tag}: two setups must not post as one Klartext program: {:?}",
+            files.iter().map(|f| &f.posted.program).collect::<Vec<_>>()
+        ),
         Err(e) => e,
     };
     assert_eq!(written, 0, "{tag}: a refused post writes no file");
@@ -43,9 +53,17 @@ fn refusal(between: BetweenSetups, tag: &str) -> String {
 fn the_default_pause_between_two_klartext_setups_is_refused_with_the_split_option() {
     // The issue's path: the default choice, not a chosen one.
     assert_eq!(BetweenSetups::default(), BetweenSetups::Pause);
-    for (between, tag) in [(BetweenSetups::Pause, "pause"), (BetweenSetups::OptionalStop, "optional")] {
+    for (between, tag) in [
+        (BetweenSetups::Pause, "pause"),
+        (BetweenSetups::OptionalStop, "optional"),
+    ] {
         let e = refusal(between, tag);
-        assert!(e.contains(&format!("setup Setup2 follows, and this program cannot hold its re-clamp stop - {SPLIT}")), "{tag}: {e}");
+        assert!(
+            e.contains(&format!(
+                "setup Setup2 follows, and this program cannot hold its re-clamp stop - {SPLIT}"
+            )),
+            "{tag}: {e}"
+        );
         assert!(!e.contains("unsupported parameter"), "{tag}: {e}");
     }
 }
@@ -53,5 +71,10 @@ fn the_default_pause_between_two_klartext_setups_is_refused_with_the_split_optio
 #[test]
 fn running_straight_on_into_a_second_klartext_setup_names_the_split_option() {
     let e = refusal(BetweenSetups::Continue, "continue");
-    assert!(e.contains(&format!("one program requires one setup, blank and preset; setup Setup2 follows - {SPLIT}")), "{e}");
+    assert!(
+        e.contains(&format!(
+            "one program requires one setup, blank and preset; setup Setup2 follows - {SPLIT}"
+        )),
+        "{e}"
+    );
 }

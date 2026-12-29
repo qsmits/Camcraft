@@ -127,7 +127,12 @@ pub fn measure(path: &Toolpath, spec: &Spec) -> Result<Readings, String> {
     out.worst_deg = walk.worst_deg;
     out.full_width = walk.full_width;
     out.asked_entry = spec.asked_entry;
-    out.fallbacks = path.notes.iter().filter(|n| is_fallback(n)).cloned().collect();
+    out.fallbacks = path
+        .notes
+        .iter()
+        .filter(|n| is_fallback(n))
+        .cloned()
+        .collect();
     Ok(out)
 }
 

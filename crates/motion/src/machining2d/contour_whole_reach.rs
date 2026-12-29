@@ -41,15 +41,27 @@ pub(super) fn band_sweep(center: &Region, r: f64) -> Result<Region, GenError> {
 /// `cover` grown by the sweep of each ring of `band` that keeps a level in
 /// the emitted ladder `kept` (#2674). A ring that `trim_ladder` left with no
 /// level cuts nothing in this band, so its sweep is not claimed as cut.
-pub(super) fn grow_cover(cover: &Region, band: &PreparedBand, kept: &Ladder, r: f64) -> Result<Region, GenError> {
-    let rings: Vec<_> = (0..band.loops.len()).filter(|&li| !kept.ring(li).is_empty()).collect();
+pub(super) fn grow_cover(
+    cover: &Region,
+    band: &PreparedBand,
+    kept: &Ladder,
+    r: f64,
+) -> Result<Region, GenError> {
+    let rings: Vec<_> = (0..band.loops.len())
+        .filter(|&li| !kept.ring(li).is_empty())
+        .collect();
     if rings.is_empty() {
         return Ok(cover.clone());
     }
     let cut = if rings.len() == band.loops.len() {
         band.center.clone()
     } else {
-        Region::new(rings.iter().filter_map(|&li| band.loops.get(li).cloned()).collect())?
+        Region::new(
+            rings
+                .iter()
+                .filter_map(|&li| band.loops.get(li).cloned())
+                .collect(),
+        )?
     };
     Ok(cover.union(&band_sweep(&cut, r)?)?)
 }
@@ -57,7 +69,12 @@ pub(super) fn grow_cover(cover: &Region, band: &PreparedBand, kept: &Ladder, r: 
 /// Plans `entry` and grows `cover` by the rings its ladder cuts (#2674).
 /// The cover is read from the very ladder that is emitted, so no call site
 /// can claim the sweep of a ring that the trim left with no level.
-pub(super) fn plan_band(planned: &mut Vec<Planned>, cover: &mut Region, entry: Planned, r: f64) -> Result<(), GenError> {
+pub(super) fn plan_band(
+    planned: &mut Vec<Planned>,
+    cover: &mut Region,
+    entry: Planned,
+    r: f64,
+) -> Result<(), GenError> {
     *cover = grow_cover(cover, &entry.band, &entry.lad, r)?;
     planned.push(entry);
     Ok(())
@@ -78,7 +95,11 @@ fn upper_levels(flat: &[f64], first: f64, over: bool, p: &ContourParams) -> Vec<
     let above = |z: f64| z > first + SAME_LEVEL;
     let stock = p.links.approach.stock_top.filter(|_| over);
     let Some(stock) = stock else {
-        return flat.iter().copied().filter(|&z| above(z) && z < p.top_z - SAME_LEVEL).collect();
+        return flat
+            .iter()
+            .copied()
+            .filter(|&z| above(z) && z < p.top_z - SAME_LEVEL)
+            .collect();
     };
     if stock - p.top_z >= p.stepdown - SAME_LEVEL {
         return flat.iter().copied().filter(|&z| above(z)).collect();
@@ -111,18 +132,30 @@ pub(super) fn reach_up(
     }
     let r = p.tool_diameter * 0.5;
     let mut per_ring = lad.per_ring.clone();
-    let over = stock_over(p.top_z, p.links.approach.stock_top, (p.top_z - p.bottom_z) * 1e-9);
+    let over = stock_over(
+        p.top_z,
+        p.links.approach.stock_top,
+        (p.top_z - p.bottom_z) * 1e-9,
+    );
     let mut stock = p.stock_solid.as_ref().map(StockLevels::new);
     for (li, l) in band.loops.iter().enumerate() {
-        let Some(&first) = lad.ring(li).first() else { continue };
+        let Some(&first) = lad.ring(li).first() else {
+            continue;
+        };
         let upper = upper_levels(flat, first, over, p);
-        let Some(ring) = band.plan.get(li) else { continue };
+        let Some(ring) = band.plan.get(li) else {
+            continue;
+        };
         if upper.is_empty() {
             continue;
         }
         let disk = Region::new(vec![l.clone()])?;
         let sweep = disk.offset(r)?.difference(&disk.offset(-r)?)?;
-        if sweep.difference(cover)?.offset(-FRESH_HALF_WIDTH)?.is_empty() {
+        if sweep
+            .difference(cover)?
+            .offset(-FRESH_HALF_WIDTH)?
+            .is_empty()
+        {
             continue;
         }
         // #2658: with the stock known, from the first level where it stands in reach.
@@ -134,7 +167,16 @@ pub(super) fn reach_up(
             continue;
         }
         let mut why = Vec::new();
-        let up = ladder(std::slice::from_ref(ring), part, bodies, &upper, p.top_z, r, p.stock_to_leave, &mut why)?;
+        let up = ladder(
+            std::slice::from_ref(ring),
+            part,
+            bodies,
+            &upper,
+            p.top_z,
+            r,
+            p.stock_to_leave,
+            &mut why,
+        )?;
         let unread = up.unread.first().cloned().flatten();
         if let Some(reason) = unread {
             let at = l.points().first().map_or((0.0, 0.0), |q| (q.x, q.y));
@@ -172,7 +214,11 @@ pub(super) fn reach_up(
     let mut zs: Vec<f64> = per_ring.iter().flatten().copied().collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| a.to_bits() == b.to_bits());
-    Ok(Ladder { zs, per_ring, unread: lad.unread })
+    Ok(Ladder {
+        zs,
+        per_ring,
+        unread: lad.unread,
+    })
 }
 
 #[cfg(test)]
@@ -231,18 +277,37 @@ mod tests {
     #[test]
     fn a_ring_trimmed_away_adds_nothing_to_the_cover() {
         let p = params();
-        let region = rect_region(-30.0, -10.0, -10.0, 10.0).union(&rect_region(10.0, -5.0, 20.0, 5.0)).expect("two");
+        let region = rect_region(-30.0, -10.0, -10.0, 10.0)
+            .union(&rect_region(10.0, -5.0, 20.0, 5.0))
+            .expect("two");
         let band = prepare_band(&region, &p).expect("band");
         assert_eq!(band.loops.len(), 2);
         // Ring 0 is the larger island (its center ring at x = -33),
         // ring 1 the smaller one (x = 23); only ring 0 keeps a level.
-        let kept = Ladder { zs: vec![10.0], per_ring: vec![vec![10.0], vec![]], unread: vec![None, None] };
+        let kept = Ladder {
+            zs: vec![10.0],
+            per_ring: vec![vec![10.0], vec![]],
+            unread: vec![None, None],
+        };
         let cover = grow_cover(&Region::empty(), &band, &kept, 3.0).expect("cover");
-        assert!(cover.contains(Point2::new(-33.0, 0.0)), "the kept ring's sweep is cut");
-        assert!(!cover.contains(Point2::new(23.0, 0.0)), "the trimmed ring's sweep is not cut");
-        let all = Ladder { zs: vec![10.0], per_ring: vec![vec![10.0], vec![10.0]], unread: vec![None, None] };
+        assert!(
+            cover.contains(Point2::new(-33.0, 0.0)),
+            "the kept ring's sweep is cut"
+        );
+        assert!(
+            !cover.contains(Point2::new(23.0, 0.0)),
+            "the trimmed ring's sweep is not cut"
+        );
+        let all = Ladder {
+            zs: vec![10.0],
+            per_ring: vec![vec![10.0], vec![10.0]],
+            unread: vec![None, None],
+        };
         let both = grow_cover(&cover, &band, &all, 3.0).expect("cover");
-        assert!(both.contains(Point2::new(23.0, 0.0)), "a ring with a level is cut");
+        assert!(
+            both.contains(Point2::new(23.0, 0.0)),
+            "a ring with a level is cut"
+        );
     }
 
     #[test]
@@ -260,7 +325,9 @@ mod tests {
 
         // Closed lower plate plus an open vertical triangle across upper level Z 12.
         let mut facets: Vec<Triangle> =
-            cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0)).facets.to_vec();
+            cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0))
+                .facets
+                .to_vec();
         let first_end = facets.len();
         facets.push(Triangle::new(
             Point3::new(0.0, 0.0, 11.5),
@@ -271,9 +338,15 @@ mod tests {
 
         let err = reach_up(&band, lad, &cover, &flat, &facets, &bodies, &p)
             .expect_err("unreadable upper level must refuse");
-        assert!(matches!(err, GenError::Model(_)), "expected GenError::Model, got {err:?}");
+        assert!(
+            matches!(err, GenError::Model(_)),
+            "expected GenError::Model, got {err:?}"
+        );
         let msg = err.to_string();
-        assert!(msg.contains("cannot section") && msg.contains("12.000"), "{msg}");
+        assert!(
+            msg.contains("cannot section") && msg.contains("12.000"),
+            "{msg}"
+        );
         assert!(
             !msg.contains("solid below")
                 && !msg.contains("meets the part")
@@ -290,23 +363,49 @@ mod tests {
         let outer = rect_region(-20.0, -20.0, 20.0, 20.0);
         let cover = band_sweep(&rect_region(-10.0, -10.0, 10.0, 10.0), 3.0).expect("cover");
         let flat = [12.0, 9.0, 6.0, 3.0, 0.0];
-        let lad = || Ladder { zs: vec![6.0, 3.0, 0.0], per_ring: vec![vec![6.0, 3.0, 0.0]], unread: vec![None] };
+        let lad = || Ladder {
+            zs: vec![6.0, 3.0, 0.0],
+            per_ring: vec![vec![6.0, 3.0, 0.0]],
+            unread: vec![None],
+        };
         let mut facets: Vec<Triangle> =
-            cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0)).facets.to_vec();
+            cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0))
+                .facets
+                .to_vec();
         let first_end = facets.len();
-        facets.push(Triangle::new(Point3::new(0.0, 0.0, 11.5), Point3::new(2.0, 0.0, 11.5), Point3::new(1.0, 0.0, 12.5)));
+        facets.push(Triangle::new(
+            Point3::new(0.0, 0.0, 11.5),
+            Point3::new(2.0, 0.0, 11.5),
+            Point3::new(1.0, 0.0, 12.5),
+        ));
         let bodies = [0..first_end, first_end..facets.len()];
         let block = |z1: f64| {
-            StockSolid::new(cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, z1)).facets.to_vec(), 0.0)
+            StockSolid::new(
+                cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, z1))
+                    .facets
+                    .to_vec(),
+                0.0,
+            )
         };
-        let tall = ContourParams { stock_solid: block(15.0), ..params() };
+        let tall = ContourParams {
+            stock_solid: block(15.0),
+            ..params()
+        };
         let band = prepare_band(&outer, &tall).expect("band");
-        let err = reach_up(&band, lad(), &cover, &flat, &facets, &bodies, &tall).expect_err("stock to Top Z");
-        assert!(err.to_string().contains("cannot section") && err.to_string().contains("12.000"), "{err}");
+        let err = reach_up(&band, lad(), &cover, &flat, &facets, &bodies, &tall)
+            .expect_err("stock to Top Z");
+        assert!(
+            err.to_string().contains("cannot section") && err.to_string().contains("12.000"),
+            "{err}"
+        );
         // A block to Z 8: no stock over Z 9 or Z 12, so the ring starts at Z 6
         // with its own ladder and the unread Z 12 is not cut.
-        let low = ContourParams { stock_solid: block(8.0), ..params() };
-        let lad_low = reach_up(&band, lad(), &cover, &flat, &facets, &bodies, &low).expect("no level over the stock");
+        let low = ContourParams {
+            stock_solid: block(8.0),
+            ..params()
+        };
+        let lad_low = reach_up(&band, lad(), &cover, &flat, &facets, &bodies, &low)
+            .expect("no level over the stock");
         assert_eq!(lad_low.per_ring, vec![vec![6.0, 3.0, 0.0]]);
     }
 }

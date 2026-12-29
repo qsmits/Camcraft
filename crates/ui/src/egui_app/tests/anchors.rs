@@ -23,8 +23,16 @@ pub(super) fn chrome_point(h: &Harness<'static, ShellUi>, avoid: &[egui::Rect]) 
     let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
     let vp = egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
     let s = h.ctx.content_rect().shrink(1.0);
-    let corners = [s.left_top(), s.right_top(), s.left_bottom(), s.right_bottom()];
-    match corners.into_iter().find(|p| !vp.contains(*p) && !avoid.iter().any(|r| r.contains(*p))) {
+    let corners = [
+        s.left_top(),
+        s.right_top(),
+        s.left_bottom(),
+        s.right_bottom(),
+    ];
+    match corners
+        .into_iter()
+        .find(|p| !vp.contains(*p) && !avoid.iter().any(|r| r.contains(*p)))
+    {
         Some(p) => p,
         None => panic!("every screen corner is inside the viewport {vp:?} or {avoid:?}"),
     }

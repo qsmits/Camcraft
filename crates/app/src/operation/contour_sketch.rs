@@ -81,7 +81,8 @@ impl SketchContourPlan {
 /// True when `params` is a `2D Contour` and `src` names at least one DXF sketch profile.
 #[must_use]
 pub(crate) fn is_sketch_contour(world: &World, src: &SrcRef, params: &OpParams) -> bool {
-    matches!(params, OpParams::Contour { .. }) && !crate::sketch_model::source_profiles(world, src).is_empty()
+    matches!(params, OpParams::Contour { .. })
+        && !crate::sketch_model::source_profiles(world, src).is_empty()
 }
 
 pub(super) fn resolve_plan(
@@ -100,7 +101,11 @@ pub(super) fn resolve_plan(
         return Err(GenError::Invalid("not a 2D Contour operation".into()));
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
-    super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Contour(chain_overrides))?;
+    super::dxf_outline::refuse_broken_outline(
+        world,
+        src,
+        super::dxf_outline::Cut::Contour(chain_overrides),
+    )?;
     let items = collect_chains(world, src, *tolerance, *side, *climb, chain_overrides)?;
     let mut region_loops = Vec::new();
     let mut closed_outer = 0usize;
@@ -125,7 +130,11 @@ pub(super) fn resolve_plan(
     })
 }
 
-pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_name: &str) -> Result<(), GenError> {
+pub(super) fn validate_plan(
+    plan: &SketchContourPlan,
+    control_comp: bool,
+    comp_name: &str,
+) -> Result<(), GenError> {
     for item in &plan.items {
         if let Some(why) = &item.open_side_err {
             return Err(GenError::Invalid(why.clone()));
@@ -154,12 +163,16 @@ pub(super) fn account(
 ) -> (Vec<String>, Option<String>, Option<bool>) {
     match resolve_plan(world, src, params) {
         Ok(plan) => {
-            let comp = params.links().is_some_and(|l| l.approach.compensation.in_control());
+            let comp = params
+                .links()
+                .is_some_and(|l| l.approach.compensation.in_control());
             let label = params
                 .links()
                 .map(|l| l.approach.compensation.label())
                 .unwrap_or("Control");
-            let refusal = validate_plan(&plan, comp, label).err().map(|e| e.to_string());
+            let refusal = validate_plan(&plan, comp, label)
+                .err()
+                .map(|e| e.to_string());
             let inside = uniform_inside(&plan);
             (plan.notes, refusal, inside)
         }
@@ -209,7 +222,10 @@ fn note_skip(path: &mut Toolpath, skips: &mut Vec<String>, note: String) {
     append_notes(skips, vec![note]);
 }
 
-pub(super) fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::AvoidSpec>) -> bool {
+pub(super) fn is_avoid_empty_room(
+    err: &GenError,
+    avoid: Option<&crate::verify::AvoidSpec>,
+) -> bool {
     avoid.is_some_and(|s| !s.is_empty())
         && matches!(
             err,
@@ -236,7 +252,10 @@ pub(super) fn generate_plan(
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
     machining2d::tab_positions_not_here(cp, "on a DXF sketch source")?; // #7882: slice 2
-    if !cp.picks.start.is_empty() && plan.items.iter().any(|item| !item.closed) && plan.items.len() != 1 {
+    if !cp.picks.start.is_empty()
+        && plan.items.iter().any(|item| !item.closed)
+        && plan.items.len() != 1
+    {
         return Err(GenError::Invalid(
             "start point: a picked start on an open sketch chain requires exactly one sketch chain; \
              select one chain or clear the start point".into(),
@@ -259,7 +278,10 @@ pub(super) fn generate_plan(
         )));
     }
 
-    let walls = super::contour_sketch_open::sided_walls(&plan.items, cp.tool_diameter * 0.5 + cp.stock_to_leave)?;
+    let walls = super::contour_sketch_open::sided_walls(
+        &plan.items,
+        cp.tool_diameter * 0.5 + cp.stock_to_leave,
+    )?;
     let closed_items: Vec<&ResolvedSketchChain> = plan.items.iter().filter(|i| i.closed).collect();
     let verify_region = if plan.region_loops.is_empty() {
         Region::empty()
@@ -287,25 +309,38 @@ pub(super) fn generate_plan(
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
             match machining2d::closed_contour(&reg, &g_cp, spec_opt) {
                 Ok(mut sub) => {
-                    if let Some(m) = carried_top(&super::contour_travel::reach(&reg, false, d, &sub), &sub) {
+                    if let Some(m) =
+                        carried_top(&super::contour_travel::reach(&reg, false, d, &sub), &sub)
+                    {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
                         sub = machining2d::closed_contour(&reg, &g_cp, spec_opt)?;
                     }
-                    let only = closed_items.first().copied().filter(|_| closed_items.len() == 1);
+                    let only = closed_items
+                        .first()
+                        .copied()
+                        .filter(|_| closed_items.len() == 1);
                     super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
                         .map_err(|error| error.after_moves(&path.moves))?;
                     let notes = std::mem::take(&mut sub.notes);
-                    path = if path.moves.is_empty() { sub } else { stitch(path, sub) };
+                    path = if path.moves.is_empty() {
+                        sub
+                    } else {
+                        stitch(path, sub)
+                    };
                     append_notes(&mut path.notes, notes);
                 }
                 Err(e) if !plan.open_chains().is_empty() && is_avoid_empty_room(&e, spec_opt) => {
                     blocked_err.get_or_insert(e);
                     if let Some(spec) = spec_opt {
-                        note_skip(&mut path, &mut skips, format!(
-                            "Do not touch ({}): skipped closed sketch loops blocked on every level",
-                            spec.names_list()
-                        ));
+                        note_skip(
+                            &mut path,
+                            &mut skips,
+                            format!(
+                                "Do not touch ({}): skipped closed sketch loops blocked on every level",
+                                spec.names_list()
+                            ),
+                        );
                     }
                 }
                 Err(e) => return Err(e),
@@ -315,12 +350,43 @@ pub(super) fn generate_plan(
             let mut ordered = closed_items;
             ordered.sort_by_key(|c| usize::from(c.eff_side != Some(Side::Inside)));
             let area_ctx = area.take();
-            let sides: Vec<Side> = ordered.iter().map(|i| i.eff_side.unwrap_or(match op_side { Side::Inside => Side::Inside, _ => Side::Outside })).collect();
-            let chains: Vec<machining2d::ClosedChain<'_>> = ordered.iter().zip(&sides).map(|(i, &side)| machining2d::ClosedChain { pts: &i.pts, side, climb: i.eff_climb }).collect();
-            let area_of = |raw: Region, side: Side| apply_area_controls(raw, area_ctx.clone().map(|mut c| { c.contour_side(side == Side::Inside); c }).as_ref());
+            let sides: Vec<Side> = ordered
+                .iter()
+                .map(|i| {
+                    i.eff_side.unwrap_or(match op_side {
+                        Side::Inside => Side::Inside,
+                        _ => Side::Outside,
+                    })
+                })
+                .collect();
+            let chains: Vec<machining2d::ClosedChain<'_>> = ordered
+                .iter()
+                .zip(&sides)
+                .map(|(i, &side)| machining2d::ClosedChain {
+                    pts: &i.pts,
+                    side,
+                    climb: i.eff_climb,
+                })
+                .collect();
+            let area_of = |raw: Region, side: Side| {
+                apply_area_controls(
+                    raw,
+                    area_ctx
+                        .clone()
+                        .map(|mut c| {
+                            c.contour_side(side == Side::Inside);
+                            c
+                        })
+                        .as_ref(),
+                )
+            };
             let passes = machining2d::closed_first_passes(&chains, cp, spec_opt, area_of)?;
             for ((item, eff_side), pass) in ordered.into_iter().zip(sides).zip(passes) {
-                let machining2d::FirstPass { region: reg, params: mut c_cp, first } = pass?;
+                let machining2d::FirstPass {
+                    region: reg,
+                    params: mut c_cp,
+                    first,
+                } = pass?;
                 match first {
                     Ok(mut sub) => {
                         if let Some(m) = carried_top(
@@ -331,19 +397,33 @@ pub(super) fn generate_plan(
                             max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
                             sub = machining2d::closed_contour(&reg, &c_cp, spec_opt)?;
                         }
-                        super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
-                            .map_err(|error| error.after_moves(&path.moves))?;
+                        super::contour_sketch_open::check_closed_path(
+                            &walls,
+                            Some(item),
+                            &sub,
+                            &c_cp,
+                        )
+                        .map_err(|error| error.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut sub.notes);
-                        path = if path.moves.is_empty() { sub } else { stitch(path, sub) };
+                        path = if path.moves.is_empty() {
+                            sub
+                        } else {
+                            stitch(path, sub)
+                        };
                         append_notes(&mut path.notes, notes);
                     }
                     Err(e) if multi_items && is_avoid_empty_room(&e, spec_opt) => {
                         blocked_err.get_or_insert(e);
                         if let Some(spec) = spec_opt {
-                            note_skip(&mut path, &mut skips, format!(
-                                "Do not touch ({}): skipped blocked sketch chain {}",
-                                spec.names_list(), item.label
-                            ));
+                            note_skip(
+                                &mut path,
+                                &mut skips,
+                                format!(
+                                    "Do not touch ({}): skipped blocked sketch chain {}",
+                                    spec.names_list(),
+                                    item.label
+                                ),
+                            );
                         }
                     }
                     Err(e) => return Err(e),
@@ -360,22 +440,33 @@ pub(super) fn generate_plan(
                 super::contour_sketch_open::check_unset_path(&walls, item, &next, cp)
                     .map_err(|error| error.after_moves(&path.moves))?;
                 let notes = next.notes.clone();
-                path = if path.moves.is_empty() { next } else { stitch(path, next) };
+                path = if path.moves.is_empty() {
+                    next
+                } else {
+                    stitch(path, next)
+                };
                 append_notes(&mut path.notes, notes);
             }
             Err(e) if multi_items && is_avoid_empty_room(&e, spec_opt) => {
                 blocked_err.get_or_insert_with(|| super::contour_sketch_open::label_sided(item, e));
                 if let Some(spec) = spec_opt {
-                    note_skip(&mut path, &mut skips, format!(
-                        "Do not touch ({}): skipped blocked open sketch chain {}",
-                        spec.names_list(), item.label
-                    ));
+                    note_skip(
+                        &mut path,
+                        &mut skips,
+                        format!(
+                            "Do not touch ({}): skipped blocked open sketch chain {}",
+                            spec.names_list(),
+                            item.label
+                        ),
+                    );
                 }
             }
             Err(e) => {
                 let e = if is_avoid_empty_room(&e, spec_opt) {
                     super::contour_sketch_open::label_sided(item, e)
-                } else { e };
+                } else {
+                    e
+                };
                 return Err(e.after_moves(&path.moves));
             }
         }

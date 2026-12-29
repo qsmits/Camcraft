@@ -9,11 +9,19 @@ use super::tiles::{TILE, Tile};
 
 /// `b` over `a` where it is higher; a height that is not a number is unknown and stays so.
 fn higher(a: f64, b: f64) -> f64 {
-    if b > a || (b.is_nan() && !a.is_nan()) { b } else { a }
+    if b > a || (b.is_nan() && !a.is_nan()) {
+        b
+    } else {
+        a
+    }
 }
 
 fn lower(a: f64, b: f64) -> f64 {
-    if b < a || (b.is_nan() && !a.is_nan()) { b } else { a }
+    if b < a || (b.is_nan() && !a.is_nan()) {
+        b
+    } else {
+        a
+    }
 }
 
 impl Dexel {
@@ -51,7 +59,9 @@ impl Dexel {
                         Some(Tile::Uniform(z)) => Box::new([z; TILE * TILE]),
                         None => Box::new([own_z; TILE * TILE]),
                     };
-                    out.iter_mut().zip(cells.iter()).for_each(|(a, b)| *a = pick(*a, *b));
+                    out.iter_mut()
+                        .zip(cells.iter())
+                        .for_each(|(a, b)| *a = pick(*a, *b));
                     *slot = Some(Tile::Cut(out));
                     continue;
                 }
@@ -72,13 +82,19 @@ impl Dexel {
 
     /// Takes away each column that is no part of `keep`: the x and the y of its centre decide, one by one.
     pub fn keep_columns(&mut self, keep_x: impl Fn(f64) -> bool, keep_y: impl Fn(f64) -> bool) {
-        let xs: Vec<bool> = (0..self.nx).map(|ix| keep_x(self.center(ix, 0).x)).collect();
-        let ys: Vec<bool> = (0..self.ny).map(|iy| keep_y(self.center(0, iy).y)).collect();
+        let xs: Vec<bool> = (0..self.nx)
+            .map(|ix| keep_x(self.center(ix, 0).x))
+            .collect();
+        let ys: Vec<bool> = (0..self.ny)
+            .map(|iy| keep_y(self.center(0, iy).y))
+            .collect();
         self.history = None;
         let (across, stock_z) = (self.nx.div_ceil(TILE), self.stock_z);
         for (t, slot) in self.tiles.iter_mut().enumerate() {
             let (tx, ty) = (t % across, t / across);
-            let part = |all: &[bool], at: usize| -> Vec<bool> { all.iter().skip(at * TILE).take(TILE).copied().collect() };
+            let part = |all: &[bool], at: usize| -> Vec<bool> {
+                all.iter().skip(at * TILE).take(TILE).copied().collect()
+            };
             let (xs, ys) = (part(&xs, tx), part(&ys, ty));
             if xs.iter().chain(&ys).all(|k| *k) {
                 continue;

@@ -45,10 +45,10 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::radial::RadialHeights;
-use super::retip::{along, radial_at, UP};
-use super::rotary_parallel_shaped_refuse::{no_as, refuse};
-pub use super::rotary_parallel_shaped_refuse::ShapedOptions;
+use super::retip::{UP, along, radial_at};
 use super::rotary_parallel_shaped_march::RADIAL;
+pub use super::rotary_parallel_shaped_refuse::ShapedOptions;
+use super::rotary_parallel_shaped_refuse::{no_as, refuse};
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
 use super::rotary_shaped_geom::{dist, lerp, p3, part_rho, perp};
 use super::tilt::AxisControl;
@@ -85,16 +85,34 @@ pub fn rotary_parallel_shaped(
     (cut, o): (&ShapedCutter, ShapedOptions),
 ) -> Result<Toolpath, GenError> {
     if (cut.radius - p.tool_diameter * 0.5).abs() > 1e-9 {
-        return Err(GenError::Invalid(format!("{KIND}: the cutter radius {} is not the planned tool's", cut.radius)));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the cutter radius {} is not the planned tool's",
+            cut.radius
+        )));
     }
     refuse(cut, facets, stock, picked, &ax, p, c, (&radial, &o))?;
-    let budget = p.chord_tolerance.filter(|t| t.is_finite() && *t > 0.0).unwrap_or(0.25 * p.tolerance);
+    let budget = p
+        .chord_tolerance
+        .filter(|t| t.is_finite() && *t > 0.0)
+        .unwrap_or(0.25 * p.tolerance);
     if !(budget.is_finite() && budget > 0.0) {
-        return Err(GenError::Invalid(format!("{KIND}: the chord budget {budget} is not a positive length")));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the chord budget {budget} is not a positive length"
+        )));
     }
     let ball = super::rotary_parallel_over_stated(facets, stock, None, ax, p, c, radial)?;
     let drop = ShapedDrop::new(facets, &ax, cut)?;
-    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: proof_depth(cut, p.tolerance, budget), kind: KIND, law: None };
+    let seat = Seat {
+        drop: &drop,
+        ax: &ax,
+        r: cut.radius,
+        budget,
+        cut,
+        rho: part_rho(facets, &ax),
+        depth: proof_depth(cut, p.tolerance, budget),
+        kind: KIND,
+        law: None,
+    };
     let mut out = seat.path(&ball)?;
     // A turn past the letters' pole is cut there, so the controller walks
     // the circle the seat proved (#8171, `rotary_shaped_letters`).
@@ -141,7 +159,12 @@ struct Pt {
 impl Pt {
     /// The ball program's own point: its tip, not seated.
     fn ball(tip: Point3, pose: Point3, r: f64) -> Self {
-        Pt { c: along(tip, [pose.x, pose.y, pose.z], r), tip, pose, contact: false }
+        Pt {
+            c: along(tip, [pose.x, pose.y, pose.z], r),
+            tip,
+            pose,
+            contact: false,
+        }
     }
 }
 
@@ -176,9 +199,16 @@ impl Seat<'_> {
     /// The pose at the ball centre `c` - the radial, or the kind's law -
     /// refused on the axis line.
     fn radial(&self, i: usize, c: Point3) -> Result<Point3, GenError> {
-        self.law.map_or_else(|| radial_at(self.ax, c), |law| law(c)).map(p3).ok_or_else(|| {
-            GenError::Invalid(format!("{} with {}: move {i} stands on the rotation axis, where no radial exists", self.kind, self.cut.name()))
-        })
+        self.law
+            .map_or_else(|| radial_at(self.ax, c), |law| law(c))
+            .map(p3)
+            .ok_or_else(|| {
+                GenError::Invalid(format!(
+                    "{} with {}: move {i} stands on the rotation axis, where no radial exists",
+                    self.kind,
+                    self.cut.name()
+                ))
+            })
     }
 
     /// The point seated for the ball centre `c`: the ball's tip on the
@@ -188,7 +218,12 @@ impl Seat<'_> {
         let ball_tip = along(c, [n.x, n.y, n.z], -self.r);
         let lift = self.drop.lift_over(ball_tip, n, -self.budget)?;
         let t = lift.map_or(0.0, |l| l.max(0.0));
-        Ok(Pt { c, tip: along(ball_tip, [n.x, n.y, n.z], t), pose: n, contact: lift.is_some() })
+        Ok(Pt {
+            c,
+            tip: along(ball_tip, [n.x, n.y, n.z], t),
+            pose: n,
+            contact: lift.is_some(),
+        })
     }
 
     /// The seated program of the posed ball program `ball`. Where a move
@@ -207,7 +242,9 @@ impl Seat<'_> {
             let parts = crate::parallel::map_parts(block, |&i| {
                 crate::cancel::check()?;
                 let m = &ball.moves[i];
-                let from = i.checked_sub(1).map_or_else(|| Pt::ball(m.from, ball_pose(m), self.r), |k| ends[k]);
+                let from = i
+                    .checked_sub(1)
+                    .map_or_else(|| Pt::ball(m.from, ball_pose(m), self.r), |k| ends[k]);
                 self.along(i, m, from, ends[i])
             })?;
             for (&i, pts) in block.iter().zip(parts) {
@@ -220,19 +257,31 @@ impl Seat<'_> {
                 // A point at the same tip with a new pose is a turn in
                 // place, proved as such: it is kept as a move of its own,
                 // or the next move would turn while it travels, unproved.
-                let mut held = moves.last().and_then(|l| l.axis).map_or_else(|| ball_pose(&m), p3);
+                let mut held = moves
+                    .last()
+                    .and_then(|l| l.axis)
+                    .map_or_else(|| ball_pose(&m), p3);
                 for q in pts {
                     let still = dist(q.tip, from) <= 1e-12;
                     if still && dist(q.pose, held) <= RADIAL {
                         continue;
                     }
                     let to = if still { from } else { q.tip };
-                    moves.push(Move { from, to, axis: Some([q.pose.x, q.pose.y, q.pose.z]), ..m });
+                    moves.push(Move {
+                        from,
+                        to,
+                        axis: Some([q.pose.x, q.pose.y, q.pose.z]),
+                        ..m
+                    });
                     (from, held) = (to, q.pose);
                 }
             }
             if moves.len() > MAX_MOVES {
-                return Err(GenError::Invalid(format!("{} with {}: the seated program passes {MAX_MOVES} moves", self.kind, self.cut.name())));
+                return Err(GenError::Invalid(format!(
+                    "{} with {}: the seated program passes {MAX_MOVES} moves",
+                    self.kind,
+                    self.cut.name()
+                )));
             }
         }
         let mut out = ball.clone();
@@ -244,14 +293,22 @@ impl Seat<'_> {
     /// seat of its ball centre.
     fn end(&self, i: usize, m: &Move) -> Result<Pt, GenError> {
         if m.arc.is_some() {
-            return Err(GenError::Invalid(format!("{}: move {i} is an arc - the posed ball program states chords only", self.kind)));
+            return Err(GenError::Invalid(format!(
+                "{}: move {i} is an arc - the posed ball program states chords only",
+                self.kind
+            )));
         }
         let own = Pt::ball(m.to, ball_pose(m), self.r);
         if m.kind == MoveKind::Rapid {
             return Ok(own);
         }
         if dist(own.pose, self.radial(i, own.c)?) > RADIAL {
-            return Err(no_as(self.kind, self.cut, "a cut pose off the radial", "set lead and lag to 0"));
+            return Err(no_as(
+                self.kind,
+                self.cut,
+                "a cut pose off the radial",
+                "set lead and lag to 0",
+            ));
         }
         self.at(i, own.c)
     }
@@ -267,11 +324,28 @@ impl Seat<'_> {
         // Along one radial (a plunge, a lift) every point over the seat
         // is clear: no split ahead of the chord check.
         let (d, pose) = (last.c - start.c, last.pose);
-        let along_ray = dist(d, Point3::new(pose.x * d.dot(pose), pose.y * d.dot(pose), pose.z * d.dot(pose))) <= 1e-9;
-        let n = if along_ray { 1 } else { (dist(start.c, last.c) / (0.5 * self.r)).ceil().clamp(1.0, 1e6) as usize };
+        let along_ray = dist(
+            d,
+            Point3::new(
+                pose.x * d.dot(pose),
+                pose.y * d.dot(pose),
+                pose.z * d.dot(pose),
+            ),
+        ) <= 1e-9;
+        let n = if along_ray {
+            1
+        } else {
+            (dist(start.c, last.c) / (0.5 * self.r))
+                .ceil()
+                .clamp(1.0, 1e6) as usize
+        };
         let mut a = start;
         for k in 1..=n {
-            let b = if k == n { last } else { self.at(i, lerp(start.c, last.c, k as f64 / n as f64))? };
+            let b = if k == n {
+                last
+            } else {
+                self.at(i, lerp(start.c, last.c, k as f64 / n as f64))?
+            };
             self.piece(i, a, b, 0, &mut pts)?;
             a = b;
         }
@@ -306,9 +380,19 @@ impl Seat<'_> {
         // rolled over an end face) stands at a negative one.
         let height = |p: Pt| perp(self.ax, p.tip).dot(p.pose);
         let rise = height(b) - height(a);
-        let up = |p: Pt, by: f64| Pt { tip: along(p.tip, [p.pose.x, p.pose.y, p.pose.z], by), contact: false, ..p };
-        let (corner, leg) = if rise >= 0.0 { (up(a, rise), (up(a, rise), b)) } else { (up(b, -rise), (a, up(b, -rise))) };
-        if !rise.is_finite() || !self.march((leg.0.tip, leg.0.pose), (leg.1.tip, leg.1.pose), 0.0)? {
+        let up = |p: Pt, by: f64| Pt {
+            tip: along(p.tip, [p.pose.x, p.pose.y, p.pose.z], by),
+            contact: false,
+            ..p
+        };
+        let (corner, leg) = if rise >= 0.0 {
+            (up(a, rise), (up(a, rise), b))
+        } else {
+            (up(b, -rise), (a, up(b, -rise)))
+        };
+        if !rise.is_finite()
+            || !self.march((leg.0.tip, leg.0.pose), (leg.1.tip, leg.1.pose), 0.0)?
+        {
             let at = lerp(a.tip, b.tip, 0.5);
             return Err(GenError::Invalid(format!(
                 "{} with {}: move {i} cannot be followed within the {:.4} mm chord budget near ({:.3}, {:.3}, {:.3})",
@@ -329,12 +413,28 @@ impl Seat<'_> {
     /// to `pose`) unless it is proved clear of the part: along one radial
     /// between two clear ends, or the real cutter at each sample grown by
     /// the step to the next.
-    fn clear_rapid(&self, i: usize, start: &Pt, (to, pose): (Point3, Point3)) -> Result<(), GenError> {
+    fn clear_rapid(
+        &self,
+        i: usize,
+        start: &Pt,
+        (to, pose): (Point3, Point3),
+    ) -> Result<(), GenError> {
         // Along one radial, between two clear ends: every height over a
         // seat is clear (a lift off the part, an approach to it).
         let d = to - start.tip;
-        let on_ray = dist(start.pose, pose) <= RADIAL && dist(d, Point3::new(pose.x * d.dot(pose), pose.y * d.dot(pose), pose.z * d.dot(pose))) <= 1e-9;
-        if on_ray && self.drop.clear_by(start.tip, pose, 0.0)? && self.drop.clear_by(to, pose, 0.0)? {
+        let on_ray = dist(start.pose, pose) <= RADIAL
+            && dist(
+                d,
+                Point3::new(
+                    pose.x * d.dot(pose),
+                    pose.y * d.dot(pose),
+                    pose.z * d.dot(pose),
+                ),
+            ) <= 1e-9;
+        if on_ray
+            && self.drop.clear_by(start.tip, pose, 0.0)?
+            && self.drop.clear_by(to, pose, 0.0)?
+        {
             return Ok(());
         }
         if self.march((start.tip, start.pose), (to, pose), self.depth)? {

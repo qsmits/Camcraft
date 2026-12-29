@@ -2,8 +2,8 @@
 //! one tool radius off it on the side without material, and a run with
 //! no clear air side is refused by name.
 
-use super::*;
 use super::super::contour_chain::contour_along_chain;
+use super::*;
 use crate::cl::MoveKind;
 use crate::geo2d::Loop;
 use crate::machining2d::{Lead, Side};
@@ -28,7 +28,8 @@ fn params() -> ContourParams {
         tab_height: 0.0,
         entry: crate::entry::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: crate::links::Links::PLANAR,
         picks: crate::path_picks::PathPicks::default(),
         stock_footprint: None,
@@ -37,8 +38,13 @@ fn params() -> ContourParams {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)])
-        .expect("rect")
+    Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ])
+    .expect("rect")
 }
 
 /// A 40 x 40 block centred at the origin, the same at every height.
@@ -51,11 +57,19 @@ fn north() -> Vec<Point2> {
 }
 
 fn feeds(path: &Toolpath) -> Vec<crate::geometry::Point3> {
-    path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to).collect()
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to)
+        .collect()
 }
 
 fn plunges(path: &Toolpath) -> Vec<crate::geometry::Point3> {
-    path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to).collect()
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| m.to)
+        .collect()
 }
 
 #[test]
@@ -68,7 +82,10 @@ fn an_open_chain_accepts_a_start_pick_at_its_natural_end() {
         let start = if climb { run[0] } else { run[1] };
         p.picks.start = vec![crate::path_picks::PathPick::xy(start)];
         let picked = contour_along_chain(&run, &p).expect("natural end is a valid start");
-        assert_eq!(picked.moves, automatic.moves, "pick preserves the natural cut and climb");
+        assert_eq!(
+            picked.moves, automatic.moves,
+            "pick preserves the natural cut and climb"
+        );
     }
 }
 
@@ -85,9 +102,14 @@ fn a_natural_end_pick_keeps_the_lead_on_every_level() {
         let picked = contour_along_chain(&run, &p).expect("picked lead");
         assert_eq!(picked.moves, automatic.moves);
         for z in p.levels().expect("levels") {
-            assert!(picked.moves.iter().any(|m| m.kind == MoveKind::Feed
-                && m.to.x == start.x && m.to.y == start.y && m.to.z == z
-                && (m.from.x != start.x || m.from.y != start.y)), "lead lands at {start:?}, z={z}");
+            assert!(
+                picked.moves.iter().any(|m| m.kind == MoveKind::Feed
+                    && m.to.x == start.x
+                    && m.to.y == start.y
+                    && m.to.z == z
+                    && (m.from.x != start.x || m.from.y != start.y)),
+                "lead lands at {start:?}, z={z}"
+            );
         }
     }
 }
@@ -98,12 +120,23 @@ fn an_open_chain_refuses_starts_other_than_its_exact_natural_end() {
     for climb in [true, false] {
         let mut p = params();
         p.climb = climb;
-        let (start, wrong_end) = if climb { (run[0], run[1]) } else { (run[1], run[0]) };
-        for q in [wrong_end, Point2::new(10.0, 0.0), Point2::new(start.x, 1e-12)] {
+        let (start, wrong_end) = if climb {
+            (run[0], run[1])
+        } else {
+            (run[1], run[0])
+        };
+        for q in [
+            wrong_end,
+            Point2::new(10.0, 0.0),
+            Point2::new(start.x, 1e-12),
+        ] {
             p.picks.start = vec![crate::path_picks::PathPick::xy(q)];
             let e = contour_along_chain(&run, &p).expect_err("must not reverse or project");
             let msg = e.to_string();
-            assert!(msg.contains("start point") && msg.contains("endpoint chosen by climb"), "{msg}");
+            assert!(
+                msg.contains("start point") && msg.contains("endpoint chosen by climb"),
+                "{msg}"
+            );
         }
         p.picks.start = vec![crate::path_picks::PathPick::xy(start)];
         p.picks.exit = vec![crate::path_picks::PathPick::xy(wrong_end)];
@@ -121,17 +154,44 @@ fn an_offset_part_run_takes_a_start_pick_on_its_natural_source_end() {
         let cutter = plunges(&automatic)[0];
         // The natural end is the source end that the cutter start stands beside.
         let ends = north();
-        let (natural, other) = if (cutter.x - ends[0].x).abs() < 1e-6 { (ends[0], ends[1]) } else { (ends[1], ends[0]) };
-        assert!((cutter.x - natural.x).abs() < 1e-6 && (cutter.y - natural.y - 5.0).abs() < 1e-6, "{cutter:?}");
+        let (natural, other) = if (cutter.x - ends[0].x).abs() < 1e-6 {
+            (ends[0], ends[1])
+        } else {
+            (ends[1], ends[0])
+        };
+        assert!(
+            (cutter.x - natural.x).abs() < 1e-6 && (cutter.y - natural.y - 5.0).abs() < 1e-6,
+            "{cutter:?}"
+        );
         p.picks.start = vec![crate::path_picks::PathPick::xy(natural)];
-        let picked = contour_open_run(&north(), &p, &block).expect("the natural source end is a proved start");
-        assert_eq!(picked.moves, automatic.moves, "the pick keeps the natural cut and climb");
-        assert!(picked.notes.iter().any(|n| n.starts_with("start point") && n.contains("5.000 mm")), "{:?}", picked.notes);
-        for q in [other, Point2::new(0.0, 20.0), Point2::new(cutter.x, cutter.y)] {
+        let picked = contour_open_run(&north(), &p, &block)
+            .expect("the natural source end is a proved start");
+        assert_eq!(
+            picked.moves, automatic.moves,
+            "the pick keeps the natural cut and climb"
+        );
+        assert!(
+            picked
+                .notes
+                .iter()
+                .any(|n| n.starts_with("start point") && n.contains("5.000 mm")),
+            "{:?}",
+            picked.notes
+        );
+        for q in [
+            other,
+            Point2::new(0.0, 20.0),
+            Point2::new(cutter.x, cutter.y),
+        ] {
             p.picks.start = vec![crate::path_picks::PathPick::xy(q)];
-            let e = contour_open_run(&north(), &p, &block).expect_err("no reverse, no projection, no cutter frame");
+            let e = contour_open_run(&north(), &p, &block)
+                .expect_err("no reverse, no projection, no cutter frame");
             let msg = e.to_string();
-            assert!(msg.contains("start point") && msg.contains("pick that end or clear the start point"), "{msg}");
+            assert!(
+                msg.contains("start point")
+                    && msg.contains("pick that end or clear the start point"),
+                "{msg}"
+            );
         }
     }
     // No material beside the run: the tool centre rides the line, and the
@@ -143,7 +203,11 @@ fn an_offset_part_run_takes_a_start_pick_on_its_natural_source_end() {
     assert_eq!(picked.moves, automatic.moves);
     p.picks.start = vec![crate::path_picks::PathPick::xy(north()[1])];
     let e = contour_open_run(&north(), &p, &|_| Ok(None)).expect_err("the other end");
-    assert!(e.to_string().contains("pick that end or clear the start point"), "{e}");
+    assert!(
+        e.to_string()
+            .contains("pick that end or clear the start point"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -158,9 +222,18 @@ fn an_open_edge_is_cut_one_radius_off_on_its_air_side() {
         // every level dives at the west end and leaves at the east end.
         let dives = plunges(&path);
         assert!(!dives.is_empty());
-        assert!(dives.iter().all(|q| (q.x + 20.0).abs() < 1e-3 && (q.y - 25.0).abs() < 1e-3), "{dives:?}");
+        assert!(
+            dives
+                .iter()
+                .all(|q| (q.x + 20.0).abs() < 1e-3 && (q.y - 25.0).abs() < 1e-3),
+            "{dives:?}"
+        );
         assert!(f.iter().any(|q| (q.x - 20.0).abs() < 1e-3));
-        assert!(path.notes.iter().any(|n| n.contains("air side")), "{:?}", path.notes);
+        assert!(
+            path.notes.iter().any(|n| n.contains("air side")),
+            "{:?}",
+            path.notes
+        );
     }
 }
 
@@ -180,7 +253,10 @@ fn conventional_travels_the_air_side_the_other_way() {
     let f = feeds(&path);
     assert!(f.iter().all(|q| (q.y - 25.0).abs() < 1e-3));
     let dives = plunges(&path);
-    assert!(dives.iter().all(|q| (q.x - 20.0).abs() < 1e-3), "conventional dives at the east end: {dives:?}");
+    assert!(
+        dives.iter().all(|q| (q.x - 20.0).abs() < 1e-3),
+        "conventional dives at the east end: {dives:?}"
+    );
 }
 
 #[test]
@@ -194,7 +270,11 @@ fn a_run_with_material_on_both_sides_is_refused() {
 fn a_run_whose_sides_change_between_levels_is_refused() {
     // Above Z 5 the block lies south of the edge, below it north.
     let flips = |z: f64| -> Result<Option<Region>, GenError> {
-        let l = if z > 5.0 { rect(-20.0, -20.0, 20.0, 20.0) } else { rect(-20.0, 20.0, 20.0, 60.0) };
+        let l = if z > 5.0 {
+            rect(-20.0, -20.0, 20.0, 20.0)
+        } else {
+            rect(-20.0, 20.0, 20.0, 60.0)
+        };
         Ok(Some(Region::new(vec![l])?))
     };
     let mut p = params();
@@ -208,7 +288,10 @@ fn a_run_that_ends_at_a_wall_is_refused() {
     // A wall rises past the east end of the edge: the tool beside the
     // edge would cut into it.
     let walled = |_z: f64| -> Result<Option<Region>, GenError> {
-        Ok(Some(Region::new(vec![rect(-20.0, -20.0, 20.0, 20.0)])?.union(&Region::new(vec![rect(20.0, 20.0, 30.0, 40.0)])?)?))
+        Ok(Some(
+            Region::new(vec![rect(-20.0, -20.0, 20.0, 20.0)])?
+                .union(&Region::new(vec![rect(20.0, 20.0, 30.0, 40.0)])?)?,
+        ))
     };
     let e = contour_open_run(&north(), &params(), &walled).expect_err("wall at the end");
     assert!(e.to_string().contains("cuts the part"), "{e}");
@@ -248,7 +331,11 @@ fn a_run_with_no_material_beside_it_rides_its_line() {
     let none = |_z: f64| -> Result<Option<Region>, GenError> { Ok(None) };
     let path = contour_open_run(&north(), &params(), &none).expect("air");
     assert!(feeds(&path).iter().all(|q| (q.y - 20.0).abs() < 1e-9));
-    assert!(path.notes.iter().any(|n| n.contains("no part material")), "{:?}", path.notes);
+    assert!(
+        path.notes.iter().any(|n| n.contains("no part material")),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]

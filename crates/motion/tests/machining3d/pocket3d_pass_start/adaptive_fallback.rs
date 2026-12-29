@@ -58,7 +58,10 @@ fn channel_model() -> Vec<Triangle> {
     let (z0, z1) = (-5.0, 20.0);
     let mid = Point2::new(0.0, 0.0);
     for k in 0..SIDES {
-        let (a, b) = (on_circle(RI, k, SIDES), on_circle(RI, (k + 1) % SIDES, SIDES));
+        let (a, b) = (
+            on_circle(RI, k, SIDES),
+            on_circle(RI, (k + 1) % SIDES, SIDES),
+        );
         f.push(Triangle::new(at(a, z0), at(b, z0), at(b, z1)));
         f.push(Triangle::new(at(a, z0), at(b, z1), at(a, z1)));
         f.push(Triangle::new(at(mid, z1), at(a, z1), at(b, z1)));
@@ -95,7 +98,9 @@ fn from_island(q: Point3) -> f64 {
 fn cuts_at(t: &Toolpath, z: f64) -> Vec<Point3> {
     t.moves
         .iter()
-        .filter(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6 && (m.from.z - z).abs() < 1e-6)
+        .filter(|m| {
+            m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6 && (m.from.z - z).abs() < 1e-6
+        })
         .map(|m| m.to)
         .collect()
 }
@@ -107,13 +112,20 @@ fn golden(name: &str, t: &Toolpath) {
     for n in &t.notes {
         text.push_str(&format!("; note: {}\n", n.replace('\n', " ")));
     }
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&file, text).expect("cannot write the golden file");
         return;
     }
-    let want = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("cannot read golden {}: {e}", file.display()));
-    assert!(want.replace("\r\n", "\n") == text, "golden {} moved: the output of the Adaptive ring fallback changed", file.display());
+    let want = std::fs::read_to_string(&file)
+        .unwrap_or_else(|e| panic!("cannot read golden {}: {e}", file.display()));
+    assert!(
+        want.replace("\r\n", "\n") == text,
+        "golden {} moved: the output of the Adaptive ring fallback changed",
+        file.display()
+    );
 }
 
 /// Equivalence pin: with Auto, the Adaptive ring fallback posts the CL
@@ -122,7 +134,12 @@ fn golden(name: &str, t: &Toolpath) {
 #[test]
 fn an_auto_adaptive_ring_fallback_is_unchanged() {
     let t = cut(PassStart::Auto);
-    assert_eq!(rings_fallbacks(&t.notes), LEVELS.len(), "each level falls back to the rings: {:?}", t.notes);
+    assert_eq!(
+        rings_fallbacks(&t.notes),
+        LEVELS.len(),
+        "each level falls back to the rings: {:?}",
+        t.notes
+    );
     golden("pocket3d_adaptive_channel_auto.cl", &t);
 }
 
@@ -134,27 +151,67 @@ fn an_auto_adaptive_ring_fallback_is_unchanged() {
 fn an_adaptive_ring_fallback_follows_the_start_side_on_each_level() {
     let auto = cut(PassStart::Auto);
     for start in [PassStart::Auto, PassStart::Outside, PassStart::Inside] {
-        let t = if start == PassStart::Auto { auto.clone() } else { cut(start) };
-        assert_eq!(rings_fallbacks(&t.notes), LEVELS.len(), "{start:?}: each level counts one time: {:?}", t.notes);
+        let t = if start == PassStart::Auto {
+            auto.clone()
+        } else {
+            cut(start)
+        };
+        assert_eq!(
+            rings_fallbacks(&t.notes),
+            LEVELS.len(),
+            "{start:?}: each level counts one time: {:?}",
+            t.notes
+        );
         for z in LEVELS {
             let cuts = cuts_at(&t, z);
-            assert!(cuts.len() > 10, "{start:?} Z {z}: the level cuts: {}", cuts.len());
+            assert!(
+                cuts.len() > 10,
+                "{start:?} Z {z}: the level cuts: {}",
+                cuts.len()
+            );
             for &q in &cuts {
-                assert!(from_wall(q) >= -ARC_FLAT, "{start:?} Z {z}: cut {q:?} is past the wall ring");
-                assert!(from_island(q) >= TR - ARC_FLAT, "{start:?} Z {z}: cut {q:?} is inside the island ring");
+                assert!(
+                    from_wall(q) >= -ARC_FLAT,
+                    "{start:?} Z {z}: cut {q:?} is past the wall ring"
+                );
+                assert!(
+                    from_island(q) >= TR - ARC_FLAT,
+                    "{start:?} Z {z}: cut {q:?} is inside the island ring"
+                );
             }
             let first = cuts[0];
             match start {
                 PassStart::Auto => continue,
-                PassStart::Outside => assert!(from_wall(first) < 0.05, "Z {z}: Outside starts on the wall ring, not {} mm inside it", from_wall(first)),
-                PassStart::Inside => assert!((from_island(first) - TR).abs() < 0.05, "Z {z}: Inside starts on the island ring, not {} mm from the island", from_island(first)),
+                PassStart::Outside => assert!(
+                    from_wall(first) < 0.05,
+                    "Z {z}: Outside starts on the wall ring, not {} mm inside it",
+                    from_wall(first)
+                ),
+                PassStart::Inside => assert!(
+                    (from_island(first) - TR).abs() < 0.05,
+                    "Z {z}: Inside starts on the island ring, not {} mm from the island",
+                    from_island(first)
+                ),
             }
             let said = format!("Z {z:.3}: Pass start {}: ", start.label());
-            assert!(t.notes.iter().any(|n| n.starts_with(&said)), "{start:?}: the order is said for the level at Z {z}: {:?}", t.notes);
+            assert!(
+                t.notes.iter().any(|n| n.starts_with(&said)),
+                "{start:?}: the order is said for the level at Z {z}: {:?}",
+                t.notes
+            );
         }
         if start != PassStart::Auto {
-            assert!(t.moves != auto.moves, "{start:?}: the path is the Auto path, move for move");
-            golden(&format!("pocket3d_adaptive_channel_{}.cl", start.label().to_lowercase()), &t);
+            assert!(
+                t.moves != auto.moves,
+                "{start:?}: the path is the Auto path, move for move"
+            );
+            golden(
+                &format!(
+                    "pocket3d_adaptive_channel_{}.cl",
+                    start.label().to_lowercase()
+                ),
+                &t,
+            );
         }
     }
 }

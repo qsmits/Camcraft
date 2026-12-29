@@ -18,8 +18,8 @@
 //! reference contract every script in `assets/posts` already states;
 //! the C statement is issue #33's). No vendor material consulted.
 
-use super::js::Script;
 use super::PostError;
+use super::js::Script;
 use crate::cl::Toolpath;
 
 /// The `capabilities` bit a turning dialect declares.
@@ -85,7 +85,10 @@ pub struct ScriptVoice {
 
 impl ScriptVoice {
     /// A script that cannot be read: the stricter reading of each fact.
-    pub const UNREADABLE: Self = Self { work: WorkVoice::Undeclared, tip_control: false };
+    pub const UNREADABLE: Self = Self {
+        work: WorkVoice::Undeclared,
+        tip_control: false,
+    };
 }
 
 /// The [`ScriptVoice`] the script's manifest declares.
@@ -96,7 +99,10 @@ pub fn script_voice(cps: &str) -> Result<ScriptVoice, PostError> {
     let mut s = Script::load(cps)?;
     let work = work_voice_from(&mut s)?;
     let tip = s.eval_src("typeof toolTipControl !== \"undefined\" && toolTipControl === true")?;
-    Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true) })
+    Ok(ScriptVoice {
+        work,
+        tip_control: tip.as_boolean() == Some(true),
+    })
 }
 
 /// The machine kinds a script's manifest states it serves (#1266):
@@ -112,12 +118,16 @@ pub fn declared_serves(cps: &str) -> Result<Option<Vec<crate::machine::Kind>>, P
 }
 
 /// Read `serves` from an already-loaded [`Script`].
-pub fn declared_serves_from(s: &mut Script) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
+pub fn declared_serves_from(
+    s: &mut Script,
+) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
     let Some(words) = s.words_global("serves")? else {
         return Ok(None);
     };
     if words.is_empty() {
-        return Err(PostError::Script("serves is empty: list the machine kinds the script serves".into()));
+        return Err(PostError::Script(
+            "serves is empty: list the machine kinds the script serves".into(),
+        ));
     }
     let mut kinds = Vec::new();
     for w in &words {
@@ -156,7 +166,9 @@ pub fn voices_wcs_rotation(cps: &str) -> Result<bool, PostError> {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn turns_rotaries_first(cps: &str) -> Result<bool, PostError> {
-    let v = Script::load(cps)?.eval_src("typeof rotariesBeforeTraverse !== \"undefined\" && rotariesBeforeTraverse === true")?;
+    let v = Script::load(cps)?.eval_src(
+        "typeof rotariesBeforeTraverse !== \"undefined\" && rotariesBeforeTraverse === true",
+    )?;
     Ok(v.as_boolean() == Some(true))
 }
 
@@ -184,7 +196,8 @@ pub fn runs_trunnion_pass(cps: &str) -> Result<bool, PostError> {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn traverses_at_axis_top(cps: &str) -> Result<bool, PostError> {
-    let v = Script::load(cps)?.eval_src("typeof traverseAtAxisTop !== \"undefined\" && traverseAtAxisTop === true")?;
+    let v = Script::load(cps)?
+        .eval_src("typeof traverseAtAxisTop !== \"undefined\" && traverseAtAxisTop === true")?;
     Ok(v.as_boolean() == Some(true))
 }
 
@@ -217,9 +230,18 @@ mod tests {
     fn serves_is_read_from_the_manifest() {
         use crate::machine::Kind;
         assert_eq!(declared_serves("x = 1;").ok(), Some(None));
-        assert_eq!(declared_serves("serves = [\"plasma\"];").ok(), Some(Some(vec![Kind::Plasma])));
-        assert_eq!(declared_serves("serves = \"Mill-Turn\";").ok(), Some(Some(vec![Kind::MillTurn])));
-        assert_eq!(declared_serves("serves = [\"mill\", \"plasma\"];").ok(), Some(Some(vec![Kind::Mill, Kind::Plasma])));
+        assert_eq!(
+            declared_serves("serves = [\"plasma\"];").ok(),
+            Some(Some(vec![Kind::Plasma]))
+        );
+        assert_eq!(
+            declared_serves("serves = \"Mill-Turn\";").ok(),
+            Some(Some(vec![Kind::MillTurn]))
+        );
+        assert_eq!(
+            declared_serves("serves = [\"mill\", \"plasma\"];").ok(),
+            Some(Some(vec![Kind::Mill, Kind::Plasma]))
+        );
         assert!(declared_serves("serves = [];").is_err());
         assert!(declared_serves("serves = [\"plazma\"];").is_err());
         assert!(declared_serves("serves = ;").is_err());
@@ -240,7 +262,10 @@ mod tests {
         ] {
             assert_eq!(speaks_turning(text).expect("loads"), want, "{text}");
         }
-        assert!(speaks_turning("capabilities = ;").is_err(), "a script that does not parse refuses");
+        assert!(
+            speaks_turning("capabilities = ;").is_err(),
+            "a script that does not parse refuses"
+        );
     }
 
     #[test]
@@ -258,11 +283,28 @@ mod tests {
             assert_eq!(work_voice(text).expect("loads"), want, "{text}");
         }
         let shipped = |cps: &str| work_voice(cps).expect("a shipped post loads");
-        assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc-lathe.cps")), WorkVoice::WorkSpindle);
-        assert_eq!(shipped(include_str!("../../../../assets/posts/haas-lathe.cps")), WorkVoice::WorkSpindle);
-        assert_eq!(shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")), WorkVoice::WorkSpindle);
-        assert_eq!(shipped(include_str!("../../../../assets/posts/doosan-puma-lathe.cps")), WorkVoice::WorkSpindle);
-        assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc.cps")), WorkVoice::ToolSpindle);
+        assert_eq!(
+            shipped(include_str!("../../../../assets/posts/fanuc-lathe.cps")),
+            WorkVoice::WorkSpindle
+        );
+        assert_eq!(
+            shipped(include_str!("../../../../assets/posts/haas-lathe.cps")),
+            WorkVoice::WorkSpindle
+        );
+        assert_eq!(
+            shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")),
+            WorkVoice::WorkSpindle
+        );
+        assert_eq!(
+            shipped(include_str!(
+                "../../../../assets/posts/doosan-puma-lathe.cps"
+            )),
+            WorkVoice::WorkSpindle
+        );
+        assert_eq!(
+            shipped(include_str!("../../../../assets/posts/fanuc.cps")),
+            WorkVoice::ToolSpindle
+        );
     }
 
     #[test]
@@ -274,10 +316,20 @@ mod tests {
             ("toolTipControl = 1;", false),
             ("// toolTipControl = true; G43.4\ncapabilities = 1;", false),
         ] {
-            assert_eq!(script_voice(text).expect("loads").tip_control, want, "{text}");
+            assert_eq!(
+                script_voice(text).expect("loads").tip_control,
+                want,
+                "{text}"
+            );
         }
-        assert_eq!(script_voice("capabilities = 1;").expect("loads").work, WorkVoice::ToolSpindle);
-        assert!(script_voice("toolTipControl = ;").is_err(), "a script that does not parse refuses");
+        assert_eq!(
+            script_voice("capabilities = 1;").expect("loads").work,
+            WorkVoice::ToolSpindle
+        );
+        assert!(
+            script_voice("toolTipControl = ;").is_err(),
+            "a script that does not parse refuses"
+        );
     }
 
     /// #9837: a shipped post declares tool tip control exactly when it
@@ -291,9 +343,15 @@ mod tests {
             if path.extension().is_none_or(|e| e != "cps") {
                 continue;
             }
-            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let name = path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             let cps = std::fs::read_to_string(&path).expect("text");
-            let tip = script_voice(&cps).expect("a shipped post loads").tip_control;
+            let tip = script_voice(&cps)
+                .expect("a shipped post loads")
+                .tip_control;
             assert_eq!(tip, cps.contains("block([\"G43.4\""), "{name}");
             if tip {
                 declared.push(name);
@@ -305,7 +363,12 @@ mod tests {
 
     #[test]
     fn a_path_is_live_tool_work_only_when_a_move_states_c() {
-        let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Some(100.0));
+        let m = Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Some(100.0),
+        );
         assert!(!states_live_tool(&Toolpath::new(vec![m])));
         let mut c = m;
         c.rotary = Some(0.0);

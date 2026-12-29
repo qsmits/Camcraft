@@ -13,8 +13,12 @@ fn ready_result_does_not_beat_a_real_cancel_click() {
     drop(gate);
     h.state().state.post_jobs.wait_checked();
     h.run_steps(2);
-    assert_eq!(std::fs::read_to_string(dir.nc()).unwrap(), "OLD",
-        "queued Cancel click lost to landing; status={}", h.state().state.status);
+    assert_eq!(
+        std::fs::read_to_string(dir.nc()).unwrap(),
+        "OLD",
+        "queued Cancel click lost to landing; status={}",
+        h.state().state.status
+    );
 }
 
 #[test]
@@ -27,8 +31,12 @@ fn accepted_quit_does_not_publish() {
     crate::actions::quit(st);
     st.drain_actions();
     assert!(st.request_quit, "the native close command was accepted");
-    assert_eq!(std::fs::read_to_string(dir.nc()).unwrap(), "OLD",
-        "post landed after Quit was accepted; status={}", st.status);
+    assert_eq!(
+        std::fs::read_to_string(dir.nc()).unwrap(),
+        "OLD",
+        "post landed after Quit was accepted; status={}",
+        st.status
+    );
 }
 
 #[test]
@@ -38,8 +46,10 @@ fn an_external_post_file_removed_before_landing_invalidates_the_result() {
     std::fs::write(&script, posting::builtin_post_text("Fanuc").unwrap()).unwrap();
     let st = &mut h.state_mut().state;
     let cmd = camcraft_app::commands::SelectPost::new(
-        &st.world, camcraft_app::schema::PostRef::File(script.to_string_lossy().into_owned()),
-    ).unwrap();
+        &st.world,
+        camcraft_app::schema::PostRef::File(script.to_string_lossy().into_owned()),
+    )
+    .unwrap();
     st.history.execute(&st.world, cmd);
     drop(held(&mut h, &dir));
     let st = &mut h.state_mut().state;
@@ -48,8 +58,12 @@ fn an_external_post_file_removed_before_landing_invalidates_the_result() {
     let sync = posting::post_mounts(&st.world, &dir.0.join("sync.nc")).unwrap_err();
     eprintln!("synchronous verdict after removal: {sync}");
     st.drain_actions();
-    assert_eq!(std::fs::read_to_string(dir.nc()).unwrap(), "OLD",
-        "posted with a removed script; status={}", st.status);
+    assert_eq!(
+        std::fs::read_to_string(dir.nc()).unwrap(),
+        "OLD",
+        "posted with a removed script; status={}",
+        st.status
+    );
 }
 
 #[test]
@@ -77,7 +91,10 @@ fn stale_dialog_post_returns_the_dialog() {
     dialog.file_name = "bracket.nc".to_owned();
     st.post_dialog = Some(dialog);
     st.pending.push_back(CommandKind::ApplyPostDialog {
-        edit: Default::default(), post_path: Some(dir.nc()), per_op_dir: None, program_prefix: None,
+        edit: Default::default(),
+        post_path: Some(dir.nc()),
+        per_op_dir: None,
+        program_prefix: None,
     });
     st.drain_actions();
     assert!(st.post_jobs.busy() && st.post_dialog.is_none());
@@ -87,19 +104,31 @@ fn stale_dialog_post_returns_the_dialog() {
     let refusal = st.post_refusal.as_ref().unwrap();
     assert_eq!(refusal.path, dir.nc());
     assert_eq!(refusal.reason, STALE);
-    assert!(st.post_dialog.as_ref().is_some_and(|d| d.error.is_some() && d.file_name == "bracket.nc"),
-        "stale refusal lost its original dialog, status={}", st.status);
+    assert!(
+        st.post_dialog
+            .as_ref()
+            .is_some_and(|d| d.error.is_some() && d.file_name == "bracket.nc"),
+        "stale refusal lost its original dialog, status={}",
+        st.status
+    );
 }
 
 #[test]
 fn undo_redo_and_generation_landing_invalidate_the_post() {
     for generation in [false, true] {
-        let (mut h, dir) = (postable(), Folder::new(&format!("review-history-{generation}")));
+        let (mut h, dir) = (
+            postable(),
+            Folder::new(&format!("review-history-{generation}")),
+        );
         let gate = held(&mut h, &dir);
         let st = &mut h.state_mut().state;
         if generation {
             let outcome = camcraft_app::commands::GenerateOperation::new(&st.world, "Contour1");
-            assert!(outcome.is_ok(), "{outcome:?}", outcome = outcome.as_ref().err());
+            assert!(
+                outcome.is_ok(),
+                "{outcome:?}",
+                outcome = outcome.as_ref().err()
+            );
             let (send, receive) = mpsc::channel();
             st.gen_jobs.run_with("Contour1", receive);
             assert!(send.send(outcome).is_ok());
@@ -125,8 +154,11 @@ fn a_post_uses_the_valid_cache_while_a_generation_is_running() {
     st.drain_actions();
     assert!(st.gen_jobs.busy());
     drop(send);
-    assert!(std::fs::read_to_string(dir.nc()).unwrap().contains("M30"),
-        "main permits posting a valid cache while a generation is outstanding: {}", st.status);
+    assert!(
+        std::fs::read_to_string(dir.nc()).unwrap().contains("M30"),
+        "main permits posting a valid cache while a generation is outstanding: {}",
+        st.status
+    );
 }
 
 #[test]
@@ -134,10 +166,14 @@ fn worker_poison_returns_a_visible_refusal() {
     let (mut h, dir) = (postable(), Folder::new("review-poison"));
     let lock = Arc::new(std::sync::Mutex::new(()));
     let poison = Arc::clone(&lock);
-    assert!(std::thread::spawn(move || {
-        let _guard = poison.lock().unwrap();
-        panic!("probe poison");
-    }).join().is_err());
+    assert!(
+        std::thread::spawn(move || {
+            let _guard = poison.lock().unwrap();
+            panic!("probe poison");
+        })
+        .join()
+        .is_err()
+    );
     std::fs::write(dir.nc(), "OLD").unwrap();
     h.state_mut().state.post_jobs.before = Some(Box::new(move || {
         let _guard = lock.lock().unwrap();
@@ -145,7 +181,10 @@ fn worker_poison_returns_a_visible_refusal() {
     press(&mut h, &dir.nc());
     let st = &mut h.state_mut().state;
     st.settle();
-    assert_eq!(st.post_refusal.as_ref().map(|r| r.reason.as_str()), Some(posting::job::STOPPED));
+    assert_eq!(
+        st.post_refusal.as_ref().map(|r| r.reason.as_str()),
+        Some(posting::job::STOPPED)
+    );
     assert_old(&dir);
 }
 
@@ -160,7 +199,8 @@ fn an_open_project_cancels_even_a_completed_post() {
     let blank = camcraft_app::world::blank_document();
     std::fs::write(&path, camcraft_app::project::save_text(&blank).unwrap()).unwrap();
     st.discard_confirmed = true;
-    st.pending.push_back(CommandKind::OpenProjectFile(path.clone()));
+    st.pending
+        .push_back(CommandKind::OpenProjectFile(path.clone()));
     st.drain_actions();
     assert_eq!(st.project_path.as_ref(), Some(&path), "{}", st.status);
     assert!(!st.post_jobs.busy());
@@ -186,8 +226,12 @@ fn a_redirected_destination_is_not_overwritten() {
     std::os::unix::fs::symlink(&other, dir.nc()).unwrap();
     st.drain_actions();
     assert_eq!(std::fs::read_to_string(&first).unwrap(), "APPROVED");
-    assert_eq!(std::fs::read_to_string(&other).unwrap(), "DIFFERENT",
-        "the destination was redirected between press and publish; status={}", st.status);
+    assert_eq!(
+        std::fs::read_to_string(&other).unwrap(),
+        "DIFFERENT",
+        "the destination was redirected between press and publish; status={}",
+        st.status
+    );
 }
 
 #[test]
@@ -212,7 +256,9 @@ fn confirming_unsaved_quit_retires_running_and_queued_posts() {
         } else {
             st.post_jobs.wait_checked();
         }
-        st.pending.push_back(CommandKind::ResolveUnsaved(crate::unsaved::UnsavedChoice::DontSave));
+        st.pending.push_back(CommandKind::ResolveUnsaved(
+            crate::unsaved::UnsavedChoice::DontSave,
+        ));
         st.drain_actions();
         assert!(st.request_quit && !st.post_jobs.busy());
         assert_old(&dir);
@@ -229,13 +275,25 @@ fn a_compact_post_card_shows_the_file_name() {
     h.run_steps(4);
     fn shows_full_name(shape: &egui::Shape) -> bool {
         match shape {
-            egui::Shape::Text(text) => text.galley.text() == "Posting bracket.nc" && !text.galley.elided,
+            egui::Shape::Text(text) => {
+                text.galley.text() == "Posting bracket.nc" && !text.galley.elided
+            }
             egui::Shape::Vec(shapes) => shapes.iter().any(shows_full_name),
             _ => false,
         }
     }
-    assert!(h.output().shapes.iter().any(|item| shows_full_name(&item.shape)));
-    assert!(h.query_all_by_role(egui::accesskit::Role::ProgressIndicator).next().is_some(), "and its meter");
+    assert!(
+        h.output()
+            .shapes
+            .iter()
+            .any(|item| shows_full_name(&item.shape))
+    );
+    assert!(
+        h.query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+            .next()
+            .is_some(),
+        "and its meter"
+    );
     h.get_by_label(CANCEL_POST);
     h.state_mut().state.cancel_post();
     drop(gate);
@@ -295,7 +353,10 @@ fn the_native_timer_disarms_after_landing_without_an_occlusion_event() {
     let (next, _) = timer(next.unwrap(), false);
     let settled = next.unwrap();
     assert_eq!(timer(settled, false), (None, false));
-    assert_eq!(timer(settled + std::time::Duration::from_secs(1), false), (None, false));
+    assert_eq!(
+        timer(settled + std::time::Duration::from_secs(1), false),
+        (None, false)
+    );
 }
 
 #[test]
@@ -323,7 +384,10 @@ fn a_cancel_press_wins_in_the_native_timer() {
     state.post_jobs.wait_checked();
 
     let press = |pos| egui::Event::PointerButton {
-        pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE,
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
     };
     let mut away = vec![press(egui::pos2(1.0, 1.0))];
     state.advance_post_without_draw_test(&ctx, &mut away);
@@ -351,7 +415,11 @@ fn a_focused_cancel_button_takes_space_and_enter_in_the_native_timer() {
         state.advance_post_without_draw_test(&ctx, &mut Vec::new());
         assert!(state.post_jobs.busy());
         let mut events = vec![egui::Event::Key {
-            key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE,
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
         }];
         state.advance_post_without_draw_test(&ctx, &mut events);
         assert!(events.is_empty() && !state.post_jobs.busy());
@@ -365,7 +433,9 @@ fn a_pending_post_arms_the_native_timer_without_a_redraw() {
     let (mut h, dir) = (postable(), Folder::new("timer-pending"));
     let gate = hold(&mut h);
     let state = &mut h.state_mut().state;
-    state.pending.push_back(CommandKind::PostProgramFile(dir.nc()));
+    state
+        .pending
+        .push_back(CommandKind::PostProgramFile(dir.nc()));
     let mut timer = std::mem::take(state).post_timer_test_shell(true);
     let (deadline, busy) = timer(std::time::Instant::now(), false);
     assert!(!busy);
@@ -381,7 +451,10 @@ fn a_tool_view_follows_a_rename_drained_by_the_native_timer() {
     let from = state.tool_names().into_iter().next().unwrap();
     let to = format!("{from} renamed");
     state.ui_target = crate::state::UiTarget::Tool(from.clone());
-    state.pending.push_back(CommandKind::RenameTool { from, to: to.clone() });
+    state.pending.push_back(CommandKind::RenameTool {
+        from,
+        to: to.clone(),
+    });
     state.advance_post_without_draw_test(&ctx, &mut Vec::new());
     assert!(matches!(&state.ui_target, crate::state::UiTarget::Tool(name) if *name == to));
     assert_old(&dir);

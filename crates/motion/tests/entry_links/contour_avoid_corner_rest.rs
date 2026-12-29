@@ -70,7 +70,11 @@ fn params(bottom_z: f64) -> ContourParams {
         helix_radius: 1.0,
         blend_turns: true,
         blend_radius: None,
-        links: Links { level: Link::KeepDown, transition: Some(Entry3D::Arc), ..Links::PLANAR },
+        links: Links {
+            level: Link::KeepDown,
+            transition: Some(Entry3D::Arc),
+            ..Links::PLANAR
+        },
         picks: PathPicks::default(),
         stock_footprint: None,
         stock_solid: None,
@@ -79,9 +83,30 @@ fn params(bottom_z: f64) -> ContourParams {
 
 /// A box X9 to X13, Y-2 to Y2, from Z10 to `top`, clearance 1 mm.
 fn item(top: f64) -> AvoidSpec {
-    let v = |i: usize| Point3::new([9.0, 13.0][i & 1], [-2.0, 2.0][(i >> 1) & 1], [10.0, top][(i >> 2) & 1]);
-    let faces = [[4, 5, 7, 6], [0, 2, 3, 1], [0, 1, 5, 4], [2, 6, 7, 3], [1, 3, 7, 5], [2, 0, 4, 6]];
-    let tris = faces.iter().flat_map(|&[a, b, c, d]| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]).collect();
+    let v = |i: usize| {
+        Point3::new(
+            [9.0, 13.0][i & 1],
+            [-2.0, 2.0][(i >> 1) & 1],
+            [10.0, top][(i >> 2) & 1],
+        )
+    };
+    let faces = [
+        [4, 5, 7, 6],
+        [0, 2, 3, 1],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [1, 3, 7, 5],
+        [2, 0, 4, 6],
+    ];
+    let tris = faces
+        .iter()
+        .flat_map(|&[a, b, c, d]| {
+            [
+                Triangle::new(v(a), v(b), v(c)),
+                Triangle::new(v(a), v(c), v(d)),
+            ]
+        })
+        .collect();
     let cutter = Cutter::flat(&ToolGeom {
         radius: R,
         nose_radius: 0.0,
@@ -91,7 +116,15 @@ fn item(top: f64) -> AvoidSpec {
         holder_radius: 14.0,
         holder_len: 20.0,
     });
-    AvoidSpec { items: vec![AvoidItem { label: "item".into(), tris, edges: vec![] }], cutter, clearance: 1.0 }
+    AvoidSpec {
+        items: vec![AvoidItem {
+            label: "item".into(),
+            tris,
+            edges: vec![],
+        }],
+        cutter,
+        clearance: 1.0,
+    }
 }
 
 /// Deepest axial engagement of any feed and its move. A move meets the
@@ -101,13 +134,22 @@ fn deepest(t: &Toolpath) -> (f64, usize) {
     let at = |i: usize| -HALF + (i as f64 + 0.5) * CELL;
     let mut h = vec![TOP; n * n];
     let mut worst = (0.0_f64, 0usize);
-    for (k, m) in t.moves.iter().enumerate().filter(|(_, m)| m.kind != MoveKind::Rapid) {
+    for (k, m) in t
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.kind != MoveKind::Rapid)
+    {
         let mut cut: Vec<(usize, f64, bool)> = Vec::new();
         for (a, b) in m.segments3(0.002) {
             let steps = ((b.x - a.x).hypot(b.y - a.y) / 0.05).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let f = s as f64 / steps as f64;
-                let (x, y, z) = (a.x + f * (b.x - a.x), a.y + f * (b.y - a.y), a.z + f * (b.z - a.z));
+                let (x, y, z) = (
+                    a.x + f * (b.x - a.x),
+                    a.y + f * (b.y - a.y),
+                    a.z + f * (b.z - a.z),
+                );
                 let span = |c: f64| {
                     let lo = ((c - R + HALF) / CELL).floor().max(0.0) as usize;
                     lo..(((c + R + HALF) / CELL).ceil().max(0.0) as usize).min(n)
@@ -136,7 +178,8 @@ fn deepest(t: &Toolpath) -> (f64, usize) {
 #[test]
 fn a_sharp_corner_below_a_rounded_one_cuts_no_deeper_than_the_stepdown() {
     for (top, bottom) in [(30.0, 25.4), (30.0, 22.0), (25.0, 25.4), (25.0, 22.0)] {
-        let t = contour_avoid(&outline(), &params(bottom), &item(top)).expect("the input of issue #8864");
+        let t = contour_avoid(&outline(), &params(bottom), &item(top))
+            .expect("the input of issue #8864");
         assert!(t.is_chained() && t.all_finite(), "the motion is kept");
         let (depth, k) = deepest(&t);
         let m = &t.moves[k];
@@ -163,12 +206,21 @@ fn a_curved_wall_beside_an_item_takes_one_pass_for_each_level() {
             Point2::new(15.0 * a.cos(), 15.0 * a.sin())
         });
         for top in [40.0, 31.0, 25.0] {
-            let t = contour_avoid(&region(points.clone().collect()), &params(22.0), &item(top)).expect("a round pocket");
+            let t = contour_avoid(&region(points.clone().collect()), &params(22.0), &item(top))
+                .expect("a round pocket");
             let mut levels = std::collections::BTreeSet::new();
-            for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
+            for m in t
+                .moves
+                .iter()
+                .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z)
+            {
                 levels.insert((m.to.z * 1000.0).round() as i64);
             }
-            assert_eq!(levels.into_iter().collect::<Vec<_>>(), [22000, 24500, 28500, 32500], "{n} points, item top Z {top}");
+            assert_eq!(
+                levels.into_iter().collect::<Vec<_>>(),
+                [22000, 24500, 28500, 32500],
+                "{n} points, item top Z {top}"
+            );
         }
     }
 }

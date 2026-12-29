@@ -29,12 +29,20 @@ pub struct ContourFinishDto {
 
 impl From<ContourFinish> for ContourFinishDto {
     fn from(f: ContourFinish) -> Self {
-        ContourFinishDto { allowance: f.allowance, passes: f.passes, spring_passes: f.spring_passes }
+        ContourFinishDto {
+            allowance: f.allowance,
+            passes: f.passes,
+            spring_passes: f.spring_passes,
+        }
     }
 }
 
 impl From<ContourFinishDto> for ContourFinish {
     fn from(d: ContourFinishDto) -> Self {
-        ContourFinish { allowance: d.allowance, passes: d.passes, spring_passes: d.spring_passes }
+        ContourFinish {
+            allowance: d.allowance,
+            passes: d.passes,
+            spring_passes: d.spring_passes,
+        }
     }
 }

@@ -27,7 +27,10 @@ pub struct ToolCatalog {
 }
 
 fn clean(s: &Option<String>) -> Option<String> {
-    s.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned)
+    s.as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
 }
 
 impl ToolCatalog {
@@ -70,19 +73,25 @@ impl ToolCatalog {
                 return Some(format!("{what} is longer than {max} characters"));
             }
             // A note may span lines; the short fields may not.
-            if s.chars().any(|c| c.is_control() && !(what == "notes" && c == '\n')) {
+            if s.chars()
+                .any(|c| c.is_control() && !(what == "notes" && c == '\n'))
+            {
                 return Some(format!("{what} holds a control character"));
             }
         }
         if let Some(h) = self.helix_deg
             && !(h.is_finite() && (0.0..=90.0).contains(&h))
         {
-            return Some(format!("helix angle must be 0 to 90 degrees (it states {h})"));
+            return Some(format!(
+                "helix angle must be 0 to 90 degrees (it states {h})"
+            ));
         }
         if let Some(a) = self.max_ramp_deg
             && !(a.is_finite() && a > 0.0 && a <= 90.0)
         {
-            return Some(format!("maximum ramp angle must be above 0 and at most 90 degrees (it states {a})"));
+            return Some(format!(
+                "maximum ramp angle must be above 0 and at most 90 degrees (it states {a})"
+            ));
         }
         None
     }
@@ -106,19 +115,72 @@ mod tests {
         assert_eq!(n.refusal(), None);
         assert!(c.refusal().is_some(), "untrimmed text is refused");
         for h in [-1.0, 90.5, f64::NAN, f64::INFINITY] {
-            assert!(ToolCatalog { helix_deg: Some(h), ..n.clone() }.refusal().is_some(), "{h}");
+            assert!(
+                ToolCatalog {
+                    helix_deg: Some(h),
+                    ..n.clone()
+                }
+                .refusal()
+                .is_some(),
+                "{h}"
+            );
         }
         // #5447: a ramp limit is a real angle above flat, at most a plunge.
         for a in [0.0, -1.0, 90.5, f64::NAN, f64::INFINITY] {
-            assert!(ToolCatalog { max_ramp_deg: Some(a), ..n.clone() }.refusal().is_some(), "{a}");
+            assert!(
+                ToolCatalog {
+                    max_ramp_deg: Some(a),
+                    ..n.clone()
+                }
+                .refusal()
+                .is_some(),
+                "{a}"
+            );
         }
         for a in [0.5, 5.0, 90.0] {
-            assert_eq!(ToolCatalog { max_ramp_deg: Some(a), ..n.clone() }.refusal(), None, "{a}");
+            assert_eq!(
+                ToolCatalog {
+                    max_ramp_deg: Some(a),
+                    ..n.clone()
+                }
+                .refusal(),
+                None,
+                "{a}"
+            );
         }
-        assert_eq!(ToolCatalog { max_ramp_deg: Some(6.5), ..ToolCatalog::default() }.normalized().max_ramp_deg, Some(6.5));
+        assert_eq!(
+            ToolCatalog {
+                max_ramp_deg: Some(6.5),
+                ..ToolCatalog::default()
+            }
+            .normalized()
+            .max_ramp_deg,
+            Some(6.5)
+        );
         let long = Some("x".repeat(MAX_SHORT + 1));
-        assert!(ToolCatalog { coating: long, ..n.clone() }.refusal().is_some());
-        assert!(ToolCatalog { vendor: Some("a\tb".into()), ..n.clone() }.refusal().is_some());
-        assert_eq!(ToolCatalog { notes: Some("a\nb".into()), ..n }.refusal(), None);
+        assert!(
+            ToolCatalog {
+                coating: long,
+                ..n.clone()
+            }
+            .refusal()
+            .is_some()
+        );
+        assert!(
+            ToolCatalog {
+                vendor: Some("a\tb".into()),
+                ..n.clone()
+            }
+            .refusal()
+            .is_some()
+        );
+        assert_eq!(
+            ToolCatalog {
+                notes: Some("a\nb".into()),
+                ..n
+            }
+            .refusal(),
+            None
+        );
     }
 }

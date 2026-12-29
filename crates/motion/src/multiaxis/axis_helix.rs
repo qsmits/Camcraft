@@ -23,7 +23,7 @@
 
 use crate::geometry::{Point3, Triangle};
 
-use super::axis::{data_of, line, moment, Axis, Datum};
+use super::axis::{Axis, Datum, data_of, line, moment};
 use super::axis_point::{skip_budget, widest_skip};
 use super::linalg::sym_eigen;
 
@@ -107,10 +107,13 @@ fn about(data: &[Datum], u: Point3, a_total: f64) -> Option<(f64, Helix)> {
     hs.sort_by(|x, y| x.0.total_cmp(&y.0));
     let half = 0.5 * hs.iter().map(|x| x.1).sum::<f64>();
     let mut acc = 0.0;
-    let h0 = hs.iter().find(|x| {
-        acc += x.1;
-        acc >= half
-    })?.0;
+    let h0 = hs
+        .iter()
+        .find(|x| {
+            acc += x.1;
+            acc >= half
+        })?
+        .0;
     let band = H_BAND * h0.abs();
     let agree: Vec<&(f64, f64, Point3)> = hs.iter().filter(|x| (x.0 - h0).abs() <= band).collect();
     let a_agree: f64 = agree.iter().map(|x| x.1).sum();
@@ -129,5 +132,7 @@ fn about(data: &[Datum], u: Point3, a_total: f64) -> Option<(f64, Helix)> {
         return None;
     }
     let pitch = std::f64::consts::TAU * h_mean;
-    pitch.is_finite().then_some((a_agree / a_incl, Helix { axis: ax, pitch }))
+    pitch
+        .is_finite()
+        .then_some((a_agree / a_incl, Helix { axis: ax, pitch }))
 }

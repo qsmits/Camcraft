@@ -8,18 +8,37 @@ fn the_planner_stock_reads_a_side_cut_as_the_yardstick_does() {
     // A channel, then a parallel pass 2 mm beside it: the planner's
     // stock reads the angle the measuring stock's law gives a straight
     // wall at that width on the same rim (`quality::rim_for`).
-    let Ok(sq) = Region::square(60.0) else { panic!("square") };
-    let Ok(mut ras) = Raster::from_region(&sq, 0.1, 0.0) else { panic!("ras") };
+    let Ok(sq) = Region::square(60.0) else {
+        panic!("square")
+    };
+    let Ok(mut ras) = Raster::from_region(&sq, 0.1, 0.0) else {
+        panic!("ras")
+    };
     let rim = crate::quality::rim_for(10.0, 0.1);
-    ras.walk(&[Point2::new(5.0, 30.0), Point2::new(55.0, 30.0)], 5.0, rim, 0.625);
-    let (deg, at) = ras.walk(&[Point2::new(5.0, 32.0), Point2::new(40.0, 32.0)], 5.0, rim, 0.625);
+    ras.walk(
+        &[Point2::new(5.0, 30.0), Point2::new(55.0, 30.0)],
+        5.0,
+        rim,
+        0.625,
+    );
+    let (deg, at) = ras.walk(
+        &[Point2::new(5.0, 32.0), Point2::new(40.0, 32.0)],
+        5.0,
+        rim,
+        0.625,
+    );
     let want = crate::load::deg_at_rim(0.2, 10.0, rim);
-    assert!((deg - want).abs() < 3.0, "a 2 mm side cut reads {deg} at {at:?}, want {want}");
+    assert!(
+        (deg - want).abs() < 3.0,
+        "a 2 mm side cut reads {deg} at {at:?}, want {want}"
+    );
 }
 
 #[test]
 fn a_degenerate_spec_is_refused_not_planned() {
-    let Ok(sq) = Region::square(30.0) else { panic!("square") };
+    let Ok(sq) = Region::square(30.0) else {
+        panic!("square")
+    };
     let spec = AdaptiveSpec {
         r: 0.0,
         load: 0.1,
@@ -37,11 +56,24 @@ fn a_degenerate_spec_is_refused_not_planned() {
 /// The 60 x 14 slot (1.4 D wide; `dy` wider) as `pocket_hsm` plans it:
 /// the center area, what the cutter standing in it can reach, its plan.
 fn slot_plan(dy: f64) -> (Region, Region, AdaptivePlan) {
-    let pts = vec![Point2::new(0.0, 0.0), Point2::new(60.0, 0.0), Point2::new(60.0, 14.0 + dy), Point2::new(0.0, 14.0 + dy)];
-    let (Ok(l), r) = (crate::geo2d::Loop::new(pts), 5.0) else { panic!("loop") };
-    let Ok(slot) = Region::new(vec![l]) else { panic!("slot") };
-    let (Ok(center), r) = (slot.offset(-r), r) else { panic!("center") };
-    let Ok(reach) = center.offset(r) else { panic!("reach") };
+    let pts = vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(60.0, 0.0),
+        Point2::new(60.0, 14.0 + dy),
+        Point2::new(0.0, 14.0 + dy),
+    ];
+    let (Ok(l), r) = (crate::geo2d::Loop::new(pts), 5.0) else {
+        panic!("loop")
+    };
+    let Ok(slot) = Region::new(vec![l]) else {
+        panic!("slot")
+    };
+    let (Ok(center), r) = (slot.offset(-r), r) else {
+        panic!("center")
+    };
+    let Ok(reach) = center.offset(r) else {
+        panic!("reach")
+    };
     let seed = Point2::new(30.0, 7.0);
     let spec = AdaptiveSpec {
         r,
@@ -54,7 +86,9 @@ fn slot_plan(dy: f64) -> (Region, Region, AdaptivePlan) {
         helix_r: 1.2,
         smooth: 2.5,
     };
-    let Ok(pl) = plan(&reach, &center, &spec) else { panic!("plan") };
+    let Ok(pl) = plan(&reach, &center, &spec) else {
+        panic!("plan")
+    };
     (center, reach, pl)
 }
 
@@ -63,11 +97,34 @@ fn slot_plan(dy: f64) -> (Region, Region, AdaptivePlan) {
 /// the load held - no overload named, the lifted plan not dropped for the
 /// bare spiral - and nothing but grid crumbs left.
 fn assert_lifted_within_the_load(what: &str, reach: &Region, pl: &AdaptivePlan) {
-    assert!(pl.passes.len() > 1 && pl.joins.len() == pl.passes.len(), "{what}: lifted pieces: {:?}", pl.notes);
-    assert!(pl.joins.iter().skip(1).filter(|j| j.is_some()).count() * 10 >= 9 * (pl.passes.len() - 1), "{what}: returns lifted: {:?}", pl.notes);
-    assert!(first_crossing(&pl.passes).is_none(), "{what}: {:?}", pl.notes);
-    assert!(!pl.notes.iter().any(|n| n.contains("exceeds") || n.contains("overload") || n.contains("posted as planned")), "{what}: {:?}", pl.notes);
-    assert!(pl.rest < crate::machining2d::pocket_hsm::HSM_REST_MAX * reach.area(), "{what}: rest {} {:?}", pl.rest, pl.notes);
+    assert!(
+        pl.passes.len() > 1 && pl.joins.len() == pl.passes.len(),
+        "{what}: lifted pieces: {:?}",
+        pl.notes
+    );
+    assert!(
+        pl.joins.iter().skip(1).filter(|j| j.is_some()).count() * 10 >= 9 * (pl.passes.len() - 1),
+        "{what}: returns lifted: {:?}",
+        pl.notes
+    );
+    assert!(
+        first_crossing(&pl.passes).is_none(),
+        "{what}: {:?}",
+        pl.notes
+    );
+    assert!(
+        !pl.notes.iter().any(|n| n.contains("exceeds")
+            || n.contains("overload")
+            || n.contains("posted as planned")),
+        "{what}: {:?}",
+        pl.notes
+    );
+    assert!(
+        pl.rest < crate::machining2d::pocket_hsm::HSM_REST_MAX * reach.area(),
+        "{what}: rest {} {:?}",
+        pl.rest,
+        pl.notes
+    );
 }
 
 /// Round 3: a 60 x 14 slot (1.4 D wide) is no star cell from its middle; it
@@ -80,10 +137,15 @@ fn a_channel_is_grown_as_one_spiral_that_never_crosses() {
     let (center, reach, pl) = slot_plan(0.0);
     // Issue #850: it spends ~246 k of the 600 k geometry budget.
     let peak = budget::PEAK.with(|p| p.get());
-    assert!(peak > 0 && peak as f64 * 1.9 <= budget::GEOM_MAX as f64, "{peak} vertices");
+    assert!(
+        peak > 0 && peak as f64 * 1.9 <= budget::GEOM_MAX as f64,
+        "{peak} vertices"
+    );
     assert_lifted_within_the_load("the slot", &reach, &pl);
     // Every point stays in the center area (the walls are never cut).
-    let Ok(grown) = center.offset(1e-3) else { panic!("grown") };
+    let Ok(grown) = center.offset(1e-3) else {
+        panic!("grown")
+    };
     assert!(pl.passes.iter().flatten().all(|&q| grown.contains(q)));
 }
 
@@ -130,59 +192,95 @@ fn the_slot_keeps_its_verdict_under_sub_micron_perturbations() {
 
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +8 nm)"]
-fn the_slot_opening_8nm_keeps_its_verdict() { check_slot_opening(8.0); }
+fn the_slot_opening_8nm_keeps_its_verdict() {
+    check_slot_opening(8.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +16 nm)"]
-fn the_slot_opening_16nm_keeps_its_verdict() { check_slot_opening(16.0); }
+fn the_slot_opening_16nm_keeps_its_verdict() {
+    check_slot_opening(16.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +24 nm)"]
-fn the_slot_opening_24nm_keeps_its_verdict() { check_slot_opening(24.0); }
+fn the_slot_opening_24nm_keeps_its_verdict() {
+    check_slot_opening(24.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +32 nm)"]
-fn the_slot_opening_32nm_keeps_its_verdict() { check_slot_opening(32.0); }
+fn the_slot_opening_32nm_keeps_its_verdict() {
+    check_slot_opening(32.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +48 nm)"]
-fn the_slot_opening_48nm_keeps_its_verdict() { check_slot_opening(48.0); }
+fn the_slot_opening_48nm_keeps_its_verdict() {
+    check_slot_opening(48.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +62 nm)"]
-fn the_slot_opening_62nm_keeps_its_verdict() { check_slot_opening(62.0); }
+fn the_slot_opening_62nm_keeps_its_verdict() {
+    check_slot_opening(62.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +90 nm)"]
-fn the_slot_opening_90nm_keeps_its_verdict() { check_slot_opening(90.0); }
+fn the_slot_opening_90nm_keeps_its_verdict() {
+    check_slot_opening(90.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +125 nm)"]
-fn the_slot_opening_125nm_keeps_its_verdict() { check_slot_opening(125.0); }
+fn the_slot_opening_125nm_keeps_its_verdict() {
+    check_slot_opening(125.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot opening +250 nm)"]
-fn the_slot_opening_250nm_keeps_its_verdict() { check_slot_opening(250.0); }
+fn the_slot_opening_250nm_keeps_its_verdict() {
+    check_slot_opening(250.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width -250 nm)"]
-fn the_slot_width_m250nm_keeps_its_verdict() { check_slot_width(-250.0); }
+fn the_slot_width_m250nm_keeps_its_verdict() {
+    check_slot_width(-250.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width -62 nm)"]
-fn the_slot_width_m62nm_keeps_its_verdict() { check_slot_width(-62.0); }
+fn the_slot_width_m62nm_keeps_its_verdict() {
+    check_slot_width(-62.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width -32 nm)"]
-fn the_slot_width_m32nm_keeps_its_verdict() { check_slot_width(-32.0); }
+fn the_slot_width_m32nm_keeps_its_verdict() {
+    check_slot_width(-32.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width -8 nm)"]
-fn the_slot_width_m8nm_keeps_its_verdict() { check_slot_width(-8.0); }
+fn the_slot_width_m8nm_keeps_its_verdict() {
+    check_slot_width(-8.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width +8 nm)"]
-fn the_slot_width_p8nm_keeps_its_verdict() { check_slot_width(8.0); }
+fn the_slot_width_p8nm_keeps_its_verdict() {
+    check_slot_width(8.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width +32 nm)"]
-fn the_slot_width_p32nm_keeps_its_verdict() { check_slot_width(32.0); }
+fn the_slot_width_p32nm_keeps_its_verdict() {
+    check_slot_width(32.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width +62 nm)"]
-fn the_slot_width_p62nm_keeps_its_verdict() { check_slot_width(62.0); }
+fn the_slot_width_p62nm_keeps_its_verdict() {
+    check_slot_width(62.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width +250 nm)"]
-fn the_slot_width_p250nm_keeps_its_verdict() { check_slot_width(250.0); }
+fn the_slot_width_p250nm_keeps_its_verdict() {
+    check_slot_width(250.0);
+}
 #[test]
 #[ignore = "heavy lane: release --ignored (slot width +510 nm)"]
-fn the_slot_width_p510nm_keeps_its_verdict() { check_slot_width(510.0); }
+fn the_slot_width_p510nm_keeps_its_verdict() {
+    check_slot_width(510.0);
+}
 
 /// The light twin of the sweep above (#2569): one row of each kind, both
 /// rows that dropped the lifted plan before the #982 fix. It runs at
@@ -194,7 +292,8 @@ fn the_slot_keeps_its_verdict_under_sub_micron_perturbations_light() {
     let (reach, pl) = perturbed_slot(180.0 * 1e-6, 0.0);
     assert_lifted_within_the_load("the opening 180 nm deeper", &reach, &pl);
     let (reach, pl) = perturbed_slot(0.0, -125.0 * 1e-6);
-    assert_lifted_within_the_load("the slot -125 nm wider", &reach, &pl);}
+    assert_lifted_within_the_load("the slot -125 nm wider", &reach, &pl);
+}
 
 /// Issue #4010: the center area the Z 15 level of the user's
 /// `Milling-test.step` bore hands the planner after the solidcore bump of
@@ -212,9 +311,15 @@ fn bore_z15() -> (Region, Region, AdaptiveSpec) {
         })
         .collect();
     assert_eq!(pts.len(), 328, "the Z 15 center outline");
-    let (Ok(l), r) = (crate::geo2d::Loop::new(pts), 5.0) else { panic!("fixture loop") };
-    let Ok(center) = Region::new(vec![l]) else { panic!("fixture region") };
-    let Ok(reach) = center.offset(r) else { panic!("reach") };
+    let (Ok(l), r) = (crate::geo2d::Loop::new(pts), 5.0) else {
+        panic!("fixture loop")
+    };
+    let Ok(center) = Region::new(vec![l]) else {
+        panic!("fixture region")
+    };
+    let Ok(reach) = center.offset(r) else {
+        panic!("reach")
+    };
     let seed = Point2::new(0.0012, 0.0012);
     let spec = AdaptiveSpec {
         r,
@@ -238,8 +343,13 @@ fn bore_z15() -> (Region, Region, AdaptiveSpec) {
 #[test]
 fn the_users_z15_bore_is_one_star_cell() {
     let (center, _, spec) = bore_z15();
-    let Ok(cell) = star::star_cell(&center, &spec) else { panic!("star cell") };
-    assert!(cell.is_some(), "the bore's disc is a star cell from its middle");
+    let Ok(cell) = star::star_cell(&center, &spec) else {
+        panic!("star cell")
+    };
+    assert!(
+        cell.is_some(),
+        "the bore's disc is a star cell from its middle"
+    );
 }
 
 /// Issue #7376: control 2 of #4895 - the T pocket in a 100 x 100 square
@@ -259,16 +369,24 @@ fn control2_t_center() -> (Region, AdaptiveSpec) {
         Point2::new(15.0, 20.0),
         Point2::new(50.0, 20.0),
     ];
-    let Ok(l) = crate::geo2d::Loop::new(outline) else { panic!("the T outline") };
-    let Ok(pocket) = Region::new(vec![l]) else { panic!("the T pocket") };
-    let Ok(center) = pocket.offset(-r) else { panic!("the T's tool-centre area") };
+    let Ok(l) = crate::geo2d::Loop::new(outline) else {
+        panic!("the T outline")
+    };
+    let Ok(pocket) = Region::new(vec![l]) else {
+        panic!("the T pocket")
+    };
+    let Ok(center) = pocket.offset(-r) else {
+        panic!("the T's tool-centre area")
+    };
     // `pocket_hsm::choose_entry`: the kernel spot the morph spiral wants
     // its entry at, with the helix's own radius as the margin.
     let margin = helix_r + 0.02;
     let Ok(pick) = preferred_seed(&center, corner_radius(&center, r), margin) else {
         panic!("the seed search")
     };
-    let Some(seed) = pick else { panic!("the T's kernel has no seed") };
+    let Some(seed) = pick else {
+        panic!("the T's kernel has no seed")
+    };
     let spec = AdaptiveSpec {
         r,
         load: 0.2,
@@ -310,7 +428,9 @@ fn the_control_2_t_pocket_is_a_star_cell() {
         matches!(star::wide_enough(&center, half), Ok(true)),
         "the width law at {half:.2} mm refuses the T's centre area"
     );
-    let Ok(cell) = star::star_cell(&center, &spec) else { panic!("star cell") };
+    let Ok(cell) = star::star_cell(&center, &spec) else {
+        panic!("star cell")
+    };
     let Some(cell) = cell else {
         panic!(
             "no star cell from the seed ({:.3}, {:.3}): the width law passed, so the rows of `Star::new` refuse it",
@@ -335,11 +455,23 @@ fn the_control_2_t_pocket_is_a_star_cell() {
     let Ok(opened) = center.offset(-fifth).and_then(|e| e.offset(fifth)) else {
         panic!("the fifth ladder opening at {fifth:.4} mm")
     };
-    assert_eq!(opened.loops().len(), 1, "the fifth ladder opening at {fifth:.4} mm is not one loop");
-    let Ok(alone) = star::Star::new(&center, spec.seed, &[fifth], (spec.seed, star::orbit_radius(&spec))) else {
+    assert_eq!(
+        opened.loops().len(),
+        1,
+        "the fifth ladder opening at {fifth:.4} mm is not one loop"
+    );
+    let Ok(alone) = star::Star::new(
+        &center,
+        spec.seed,
+        &[fifth],
+        (spec.seed, star::orbit_radius(&spec)),
+    ) else {
         panic!("the fifth ladder radius {fifth:.4} mm")
     };
-    assert!(alone.is_none(), "the fifth ladder radius {fifth:.4} mm is a row, so the star grew past four");
+    assert!(
+        alone.is_none(),
+        "the fifth ladder radius {fifth:.4} mm is a row, so the star grew past four"
+    );
     // The rows carry the whole T, not a sliver of it: from the seed the
     // bar's ends are 46 mm out, the stem's floor 77 mm down, the bar's
     // top 15 mm up.
@@ -359,9 +491,25 @@ fn the_control_2_t_pocket_is_a_star_cell() {
 #[test]
 fn the_users_z15_bore_plans_the_short_spiral() {
     let (center, reach, spec) = bore_z15();
-    let Ok(pl) = plan(&reach, &center, &spec) else { panic!("plan") };
-    let len: f64 = pl.passes.iter().flat_map(|w| w.windows(2)).map(|s| (s[1].x - s[0].x).hypot(s[1].y - s[0].y)).sum();
-    assert!(len < 500.0, "the bore's walk is {len:.2} mm: {:?}", pl.notes);
+    let Ok(pl) = plan(&reach, &center, &spec) else {
+        panic!("plan")
+    };
+    let len: f64 = pl
+        .passes
+        .iter()
+        .flat_map(|w| w.windows(2))
+        .map(|s| (s[1].x - s[0].x).hypot(s[1].y - s[0].y))
+        .sum();
+    assert!(
+        len < 500.0,
+        "the bore's walk is {len:.2} mm: {:?}",
+        pl.notes
+    );
     assert!(first_crossing(&pl.passes).is_none(), "{:?}", pl.notes);
-    assert!(pl.rest < crate::machining2d::pocket_hsm::HSM_REST_MAX * reach.area(), "rest {} {:?}", pl.rest, pl.notes);
+    assert!(
+        pl.rest < crate::machining2d::pocket_hsm::HSM_REST_MAX * reach.area(),
+        "rest {} {:?}",
+        pl.rest,
+        pl.notes
+    );
 }

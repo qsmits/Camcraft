@@ -12,8 +12,8 @@
 use camcraft_motion::cl::ThreadHand;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::{
-    thread_planned_with_form_in, thread_warnings, thread_warnings_with_form, InfeedMethod,
-    ThreadInfeed, ThreadParams, ThreadToolForm,
+    InfeedMethod, ThreadInfeed, ThreadParams, ThreadToolForm, thread_planned_with_form_in,
+    thread_warnings, thread_warnings_with_form,
 };
 use camcraft_motion::verify::Warning;
 
@@ -33,7 +33,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..24 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -129,13 +134,22 @@ fn groove_blade_cuts_20mm_lead_oil_groove_and_verifies_clean() {
     let path = thread_planned_with_form_in(&bar, &p, form, &ThreadInfeed::default(), None)
         .expect("3 mm groove blade cuts 20 mm lead oil groove");
     assert_eq!(path.threads.len(), 1, "one single-start thread cycle");
-    assert!((path.threads[0].lead - LEAD).abs() < 1e-6, "lead is 20 mm: {}", path.threads[0].lead);
+    assert!(
+        (path.threads[0].lead - LEAD).abs() < 1e-6,
+        "lead is 20 mm: {}",
+        path.threads[0].lead
+    );
     let warns = thread_warnings_with_form(&bar, &path, WIDTH, form, TOL);
-    assert!(warns.is_empty(), "groove form verdict must be clean: {warns:?}");
+    assert!(
+        warns.is_empty(),
+        "groove form verdict must be clean: {warns:?}"
+    );
     // A 60-degree V verdict on the same flat groove would see rest on the corners.
     let v_warns = thread_warnings(&bar, &path, WIDTH, 60.0, TOL);
     assert!(
-        v_warns.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 0.5)),
+        v_warns
+            .iter()
+            .any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 0.5)),
         "V-form verdict differs from flat groove blade: {v_warns:?}"
     );
 }
@@ -145,15 +159,25 @@ fn multi_start_coarse_lead_oil_groove_with_groove_blade() {
     let bar = flat_groove_bar(WIDTH, DEPTH, &[10.0, 20.0, 30.0, 40.0]);
     let p = params(10.0, DEPTH, WIDTH, 45.0, 5.0);
     let form = ThreadToolForm::GrooveBlade { corner_r: 0.0 };
-    let plan = ThreadInfeed { starts: 2, ..ThreadInfeed::default() };
+    let plan = ThreadInfeed {
+        starts: 2,
+        ..ThreadInfeed::default()
+    };
     let path = thread_planned_with_form_in(&bar, &p, form, &plan, None)
         .expect("2-start 20 mm lead oil groove generates");
     assert_eq!(path.threads.len(), 2, "two starts recorded");
     for rec in &path.threads {
-        assert!((rec.lead - 20.0).abs() < 1e-6, "each start carries 20 mm lead: {}", rec.lead);
+        assert!(
+            (rec.lead - 20.0).abs() < 1e-6,
+            "each start carries 20 mm lead: {}",
+            rec.lead
+        );
     }
     let warns = thread_warnings_with_form(&bar, &path, WIDTH, form, TOL);
-    assert!(warns.is_empty(), "multi-start oil groove verdict must be clean: {warns:?}");
+    assert!(
+        warns.is_empty(),
+        "multi-start oil groove verdict must be clean: {warns:?}"
+    );
 }
 
 #[test]
@@ -165,11 +189,22 @@ fn corner_radiused_groove_blade_uses_real_corner_form() {
     let path = thread_planned_with_form_in(&bar, &p, form, &ThreadInfeed::default(), None)
         .expect("full-radius 3 mm groove blade generates");
     let warns = thread_warnings_with_form(&bar, &path, WIDTH, form, TOL);
-    assert!(warns.is_empty(), "full-radius groove blade matches rounded groove: {warns:?}");
-    // A sharp flat blade of the same width gouges the rounded groove's walls.
-    let flat_warns = thread_warnings_with_form(&bar, &path, WIDTH, ThreadToolForm::GrooveBlade { corner_r: 0.0 }, TOL);
     assert!(
-        flat_warns.iter().any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 0.2)),
+        warns.is_empty(),
+        "full-radius groove blade matches rounded groove: {warns:?}"
+    );
+    // A sharp flat blade of the same width gouges the rounded groove's walls.
+    let flat_warns = thread_warnings_with_form(
+        &bar,
+        &path,
+        WIDTH,
+        ThreadToolForm::GrooveBlade { corner_r: 0.0 },
+        TOL,
+    );
+    assert!(
+        flat_warns
+            .iter()
+            .any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 0.2)),
         "flat blade must detect gouge on rounded groove: {flat_warns:?}"
     );
 }
@@ -183,7 +218,9 @@ fn groove_blade_gouges_narrower_or_v_groove() {
         .expect("path generates; verdict catches the gouge");
     let warns = thread_warnings_with_form(&narrow, &path, WIDTH, form, TOL);
     assert!(
-        warns.iter().any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 1.0)),
+        warns
+            .iter()
+            .any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 1.0)),
         "3 mm blade must gouge a 1.5 mm groove: {warns:?}"
     );
 
@@ -192,7 +229,9 @@ fn groove_blade_gouges_narrower_or_v_groove() {
         .expect("path generates; verdict catches the V-wall gouge");
     let v_warns = thread_warnings_with_form(&v_bar, &v_path, WIDTH, form, TOL);
     assert!(
-        v_warns.iter().any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 1.0)),
+        v_warns
+            .iter()
+            .any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 1.0)),
         "3 mm flat blade must gouge a 60-degree V groove: {v_warns:?}"
     );
 }
@@ -203,22 +242,41 @@ fn groove_blade_refuses_flank_infeed_oversize_width_and_bad_corner() {
     let form = ThreadToolForm::GrooveBlade { corner_r: 0.0 };
     let p = params(LEAD, DEPTH, WIDTH, 55.0, 5.0);
 
-    let flank = ThreadInfeed { method: InfeedMethod::Flank, flank_angle: 29.5, ..ThreadInfeed::default() };
-    let err = thread_planned_with_form_in(&bar, &p, form, &flank, None).unwrap_err().to_string();
-    assert!(err.contains("radial infeed"), "flank infeed refused for groove blade: {err}");
+    let flank = ThreadInfeed {
+        method: InfeedMethod::Flank,
+        flank_angle: 29.5,
+        ..ThreadInfeed::default()
+    };
+    let err = thread_planned_with_form_in(&bar, &p, form, &flank, None)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("radial infeed"),
+        "flank infeed refused for groove blade: {err}"
+    );
 
     let tight = params(2.5, DEPTH, WIDTH, 55.0, 5.0);
-    let err = thread_planned_with_form_in(&bar, &tight, form, &ThreadInfeed::default(), None).unwrap_err().to_string();
-    assert!(err.contains("grooving blade") && err.contains("pitch"), "blade wider than pitch refused: {err}");
+    let err = thread_planned_with_form_in(&bar, &tight, form, &ThreadInfeed::default(), None)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("grooving blade") && err.contains("pitch"),
+        "blade wider than pitch refused: {err}"
+    );
 
     let bad_corner = ThreadToolForm::GrooveBlade { corner_r: 2.0 };
-    let err = thread_planned_with_form_in(&bar, &p, bad_corner, &ThreadInfeed::default(), None).unwrap_err().to_string();
-    assert!(err.contains("corner radius"), "oversize corner radius refused: {err}");
+    let err = thread_planned_with_form_in(&bar, &p, bad_corner, &ThreadInfeed::default(), None)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("corner radius"),
+        "oversize corner radius refused: {err}"
+    );
 }
 
 #[test]
 fn blade_corner_scan_catches_interior_chord_gouge() {
-    use camcraft_motion::turning::revolve::{lattice, scan, BandMove, Floor};
+    use camcraft_motion::turning::revolve::{BandMove, Floor, lattice, scan};
     let pts = vec![(0.0, 5.0), (0.875, 5.169_281_086), (1.0, 5.5)];
     let sg = vec![
         (0.0, 0.875, 5.0, (5.169_281_086 - 5.0) / 0.875),
@@ -229,7 +287,10 @@ fn blade_corner_scan_catches_interior_chord_gouge() {
         b: 0.0,
         tip: 5.0,
         at: 0,
-        floor: Floor::BladeCorner { flat_half: 0.5, corner_r: 0.5 },
+        floor: Floor::BladeCorner {
+            flat_half: 0.5,
+            corner_r: 0.5,
+        },
         half: 1.0,
     };
     let (win, lat) = lattice(&pts, &[mv]);
@@ -238,10 +299,17 @@ fn blade_corner_scan_catches_interior_chord_gouge() {
         b: 0.0,
         tip: 5.0,
         at: 0,
-        floor: Floor::BladeCorner { flat_half: 0.5, corner_r: 0.5 },
+        floor: Floor::BladeCorner {
+            flat_half: 0.5,
+            corner_r: 0.5,
+        },
         half: 1.0,
     };
     let (gouge, _rest) = scan(&sg, &[mv], win, &lat, (0.10, 0.10), 0.0, true, (None, 0.0));
     let g = gouge.expect("interior arc gouge past 0.10 tol must be caught");
-    assert!(g.mm > 0.10, "expected the interior peak above 0.10, got {}", g.mm);
+    assert!(
+        g.mm > 0.10,
+        "expected the interior peak above 0.10, got {}",
+        g.mm
+    );
 }

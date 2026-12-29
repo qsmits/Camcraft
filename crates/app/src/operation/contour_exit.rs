@@ -17,7 +17,13 @@ pub const EXIT_STOCK_NOTE: &str = "Exit into stock:";
 /// disc stands under stock above `top`: the declared stock there, lowered
 /// by the program ahead (`prior`). A disc that cannot be read says nothing
 /// here (the move laws still judge the path).
-pub(super) fn note(path: &mut Toolpath, top: Option<f64>, stock: &[Triangle], prior: Option<&Dexel>, tool_r: f64) {
+pub(super) fn note(
+    path: &mut Toolpath,
+    top: Option<f64>,
+    stock: &[Triangle],
+    prior: Option<&Dexel>,
+    tool_r: f64,
+) {
     let Some(top) = top.filter(|z| z.is_finite()) else {
         return;
     };

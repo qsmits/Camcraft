@@ -29,7 +29,9 @@ pub struct Twin {
 /// True when one of the attribute lines of a test is an ignore whose reason starts with `mark`.
 fn ignored_as(lines: &[&str], t: &scan::TestFn, mark: &str) -> bool {
     let want = format!("#[ignore = \"{mark}");
-    lines[t.start.saturating_sub(1)..t.end.min(lines.len())].iter().any(|l| l.trim().starts_with(&want))
+    lines[t.start.saturating_sub(1)..t.end.min(lines.len())]
+        .iter()
+        .any(|l| l.trim().starts_with(&want))
 }
 
 /// The light twins of one source text. A twin is refused by name when its name does not end in
@@ -44,16 +46,26 @@ pub fn parse(text: &str, dir: &str, target: &str, file: &str) -> Result<Vec<Twin
     let mut out = Vec::new();
     for t in fns.iter().filter(|t| ignored_as(&lines, t, MARK)) {
         let Some(full) = t.name.strip_suffix(SUFFIX).filter(|f| !f.is_empty()) else {
-            return Err(format!("light twin {} in {file}: its name must be <full test>{SUFFIX}", t.name));
+            return Err(format!(
+                "light twin {} in {file}: its name must be <full test>{SUFFIX}",
+                t.name
+            ));
         };
-        let has_full = fns.iter().any(|f| f.name == full && f.ignored && !ignored_as(&lines, f, MARK));
+        let has_full = fns
+            .iter()
+            .any(|f| f.name == full && f.ignored && !ignored_as(&lines, f, MARK));
         if !has_full {
             return Err(format!(
                 "light twin {} in {file}: the file has no #[ignore]d full test {full} (the full test stays in the heavy lane, next to its twin)",
                 t.name
             ));
         }
-        out.push(Twin { dir: dir.into(), target: target.into(), test: t.name.clone(), file: file.into() });
+        out.push(Twin {
+            dir: dir.into(),
+            target: target.into(),
+            test: t.name.clone(),
+            file: file.into(),
+        });
     }
     Ok(out)
 }
@@ -70,17 +82,28 @@ pub fn discover(root: &Path) -> Result<Vec<Twin>, String> {
                 if !text.contains(MARK) {
                     continue;
                 }
-                let rel = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+                let rel = file
+                    .strip_prefix(root)
+                    .unwrap_or(&file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 let target = if tree == "src" {
                     "lib".to_string()
                 } else {
-                    let first = file.strip_prefix(&base).ok().and_then(|p| p.components().next());
-                    let first = first.map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
+                    let first = file
+                        .strip_prefix(&base)
+                        .ok()
+                        .and_then(|p| p.components().next());
+                    let first = first
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .unwrap_or_default();
                     first.trim_end_matches(".rs").to_string()
                 };
                 let twins = parse(&text, dir, &target, &rel)?;
                 if !twins.is_empty() && tree == "tests" && !bins.contains(&target) {
-                    return Err(format!("light twin in {rel}: {target} is not a test binary of camcraft-{dir}"));
+                    return Err(format!(
+                        "light twin in {rel}: {target} is not a test binary of camcraft-{dir}"
+                    ));
                 }
                 out.extend(twins);
             }
@@ -94,7 +117,10 @@ pub fn discover(root: &Path) -> Result<Vec<Twin>, String> {
 pub fn plan(root: &Path) -> Result<Plan, String> {
     let twins = discover(root)?;
     if twins.is_empty() {
-        return Err(format!("gate light: no test with the ignore reason \"{MARK}: ...\" in crates/{{{}}}", plan::HEAVY_CRATES.join(",")));
+        return Err(format!(
+            "gate light: no test with the ignore reason \"{MARK}: ...\" in crates/{{{}}}",
+            plan::HEAVY_CRATES.join(",")
+        ));
     }
     let mut out = Plan::default();
     out.notes.push(format!(
@@ -107,8 +133,16 @@ pub fn plan(root: &Path) -> Result<Plan, String> {
             targets.push((&t.dir, &t.target));
         }
     }
-    let mut build: Vec<String> = vec!["test".into(), "--release".into(), "-j".into(), plan::J.into()];
-    for d in plan::HEAVY_CRATES.iter().filter(|d| targets.iter().any(|(dir, _)| dir == *d)) {
+    let mut build: Vec<String> = vec![
+        "test".into(),
+        "--release".into(),
+        "-j".into(),
+        plan::J.into(),
+    ];
+    for d in plan::HEAVY_CRATES
+        .iter()
+        .filter(|d| targets.iter().any(|(dir, _)| dir == *d))
+    {
         build.push("-p".into());
         build.push(plan::pkg(d));
     }
@@ -116,14 +150,28 @@ pub fn plan(root: &Path) -> Result<Plan, String> {
     out.steps.push(Step::new(BUILD, &[], "").with(&build));
     for (dir, target) in targets {
         let p = plan::pkg(dir);
-        let mut args = vec!["test", "--release", "-j", plan::J, "-p", &p, "--no-fail-fast"];
+        let mut args = vec![
+            "test",
+            "--release",
+            "-j",
+            plan::J,
+            "-p",
+            &p,
+            "--no-fail-fast",
+        ];
         match target {
             "lib" => args.push("--lib"),
             bin => args.extend(["--test", bin]),
         }
         args.extend(["--", plan::T, "--ignored"]);
-        args.extend(twins.iter().filter(|t| t.dir == dir && t.target == target).map(|t| t.test.as_str()));
-        out.steps.push(Step::new(format!("{dir} light: {target}"), &args, ""));
+        args.extend(
+            twins
+                .iter()
+                .filter(|t| t.dir == dir && t.target == target)
+                .map(|t| t.test.as_str()),
+        );
+        out.steps
+            .push(Step::new(format!("{dir} light: {target}"), &args, ""));
     }
     Ok(out)
 }
@@ -138,8 +186,14 @@ pub fn rerun_note(failed: &[String]) -> Vec<String> {
         "== light lane RED - write a note on the PR that names these steps. Run the full heavy lane of each one locally, in release:".to_string(),
     ];
     for name in failed {
-        let heavy = if name == BUILD { "heavy build".to_string() } else { name.replacen(" light: ", " heavy: ", 1) };
-        out.push(format!("  {name}: cargo xtask gate release --only \"{heavy}\""));
+        let heavy = if name == BUILD {
+            "heavy build".to_string()
+        } else {
+            name.replacen(" light: ", " heavy: ", 1)
+        };
+        out.push(format!(
+            "  {name}: cargo xtask gate release --only \"{heavy}\""
+        ));
     }
     out.push("  The full steps must pass before the next cut gate. A local run does not replace the cut gate.".to_string());
     out

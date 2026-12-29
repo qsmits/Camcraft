@@ -120,10 +120,8 @@ fn run_guide_renderer_hook(root: &Path, out_dir: &Path) -> Result<(), String> {
     }
     let guide_out = out_dir.join("guide");
     let proj_out = std::env::temp_dir().join(format!("xtask-guide-projs-{}", std::process::id()));
-    fs::create_dir_all(&guide_out)
-        .map_err(|e| format!("create {}: {e}", guide_out.display()))?;
-    fs::create_dir_all(&proj_out)
-        .map_err(|e| format!("create {}: {e}", proj_out.display()))?;
+    fs::create_dir_all(&guide_out).map_err(|e| format!("create {}: {e}", guide_out.display()))?;
+    fs::create_dir_all(&proj_out).map_err(|e| format!("create {}: {e}", proj_out.display()))?;
     let mut cmd = Command::new(exec::cargo());
     cmd.current_dir(root.join("crates").join("ui"))
         .env("CAMCRAFT_GUIDE_IMAGES_OUT", &guide_out)
@@ -198,10 +196,7 @@ pub(crate) fn collect_pngs(
 
 pub fn validate_screenshots_branch(root: &Path, branch: &str) -> Result<(), String> {
     let b = branch.trim();
-    if b.is_empty()
-        || b.starts_with('-')
-        || b.contains("..")
-        || b.chars().any(char::is_whitespace)
+    if b.is_empty() || b.starts_with('-') || b.contains("..") || b.chars().any(char::is_whitespace)
     {
         return Err(format!("invalid screenshots branch name '{branch}'"));
     }
@@ -227,7 +222,10 @@ pub fn validate_screenshots_branch(root: &Path, branch: &str) -> Result<(), Stri
         .success();
     if exists {
         let top = exec::git(root, &["ls-tree", "--name-only", &ref_name])?;
-        if top.lines().any(|l| matches!(l.trim(), "Cargo.toml" | "crates" | "AGENTS.md")) {
+        if top
+            .lines()
+            .any(|l| matches!(l.trim(), "Cargo.toml" | "crates" | "AGENTS.md"))
+        {
             return Err(format!(
                 "branch '{b}' holds product source files; choose an images-only branch"
             ));
@@ -309,7 +307,9 @@ fn run_git_idx(root: &Path, idx: &Path, args: &[&str]) -> Result<String, String>
 }
 
 pub fn ensure_outside_tree(root: &Path, path: &Path, flag: &str) -> Result<(), String> {
-    let root_canon = root.canonicalize().map_err(|e| format!("canonicalize {}: {e}", root.display()))?;
+    let root_canon = root
+        .canonicalize()
+        .map_err(|e| format!("canonicalize {}: {e}", root.display()))?;
     let resolved = resolve_approx(path)?;
     if resolved == root_canon || resolved.starts_with(&root_canon) {
         return Err(format!(

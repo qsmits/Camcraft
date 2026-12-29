@@ -9,23 +9,48 @@
 
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::machine::{AxisLimits, Machine, MachineCheck, SourceLocation, feed_problem_in, path_posed};
+use camcraft_post::machine::{
+    AxisLimits, Machine, MachineCheck, SourceLocation, feed_problem_in, path_posed,
+};
 
 fn router(x: f64, y: f64, z: f64) -> Machine {
-    let ax = |n: &str, f: f64| AxisLimits { name: n.into(), feed: Some(f), ..Default::default() };
-    Machine { model: "Router".into(), axes: vec![ax("X", x), ax("Y", y), ax("Z", z)], ..Default::default() }
+    let ax = |n: &str, f: f64| AxisLimits {
+        name: n.into(),
+        feed: Some(f),
+        ..Default::default()
+    };
+    Machine {
+        model: "Router".into(),
+        axes: vec![ax("X", x), ax("Y", y), ax("Z", z)],
+        ..Default::default()
+    }
 }
 
 fn mv(from: [f64; 3], to: [f64; 3], feed: f64, axis: Option<[f64; 3]>) -> Move {
-    let mut m = Move::new(MoveKind::Feed, Point3::new(from[0], from[1], from[2]), Point3::new(to[0], to[1], to[2]), Some(feed));
+    let mut m = Move::new(
+        MoveKind::Feed,
+        Point3::new(from[0], from[1], from[2]),
+        Point3::new(to[0], to[1], to[2]),
+        Some(feed),
+    );
     m.axis = axis;
     m
 }
 
 fn feed_findings(m: &Machine, p: &Toolpath) -> Vec<String> {
     let mut out = MachineCheck::default();
-    out.check_path(m, Some(SourceLocation::Operation("Op")), p, [0.0; 3], [false; 3], false);
-    out.problems.into_iter().filter(|s| s.contains("feeds")).collect()
+    out.check_path(
+        m,
+        Some(SourceLocation::Operation("Op")),
+        p,
+        [0.0; 3],
+        [false; 3],
+        false,
+    );
+    out.problems
+        .into_iter()
+        .filter(|s| s.contains("feeds"))
+        .collect()
 }
 
 /// Move 0 tilted 20 degrees about X, move 1 turns
@@ -38,10 +63,18 @@ fn a_move_that_turns_back_upright_keeps_the_slowest_axis_rule() {
     let (s, c) = (20f64.to_radians().sin(), 20f64.to_radians().cos());
     let p = Toolpath::new(vec![
         mv([0.0, 0.0, 0.0], [5.0, 0.0, 0.0], 1000.0, Some([0.0, -s, c])),
-        mv([5.0, 0.0, 0.0], [15.0, 0.0, 1.0], 3000.0, Some([0.0, 0.0, 1.0])),
+        mv(
+            [5.0, 0.0, 0.0],
+            [15.0, 0.0, 1.0],
+            3000.0,
+            Some([0.0, 0.0, 1.0]),
+        ),
     ]);
     assert!(path_posed(&p.moves));
-    assert_eq!(feed_findings(&m, &p), ["Op: move 1 feeds 3000 mm/min, Z tops out at 1500"]);
+    assert_eq!(
+        feed_findings(&m, &p),
+        ["Op: move 1 feeds 3000 mm/min, Z tops out at 1500"]
+    );
     // The same upright move in a path with no lean is judged per axis.
     let upright = Toolpath::new(vec![p.moves[1]]);
     assert!(!path_posed(&upright.moves));
@@ -61,9 +94,16 @@ fn an_upright_move_in_a_leaning_path_keeps_the_slowest_axis_rule() {
         feed_problem_in(&m, 4, &xy, true).as_deref(),
         Some("move 4 feeds 2900 mm/min, Y tops out at 2100")
     );
-    assert_eq!(feed_problem_in(&m, 4, &xy, false), None, "alone it is per axis");
+    assert_eq!(
+        feed_problem_in(&m, 4, &xy, false),
+        None,
+        "alone it is per axis"
+    );
     let p = Toolpath::new(vec![mv([0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 500.0, lean), xy]);
-    assert_eq!(feed_findings(&m, &p), ["Op: move 1 feeds 2900 mm/min, Y tops out at 2100"]);
+    assert_eq!(
+        feed_findings(&m, &p),
+        ["Op: move 1 feeds 2900 mm/min, Y tops out at 2100"]
+    );
 }
 
 /// Indexed sides: every move upright in the setup frame, so the
@@ -73,7 +113,12 @@ fn an_all_upright_path_keeps_the_per_axis_rule() {
     let m = router(4000.0, 4000.0, 1500.0);
     let p = Toolpath::new(vec![
         mv([0.0, 0.0, 0.0], [10.0, 0.0, -1.0], 4000.0, None),
-        mv([10.0, 0.0, -1.0], [20.0, 0.0, -2.0], 4000.0, Some([0.0, 0.0, 1.0])),
+        mv(
+            [10.0, 0.0, -1.0],
+            [20.0, 0.0, -2.0],
+            4000.0,
+            Some([0.0, 0.0, 1.0]),
+        ),
     ]);
     assert!(!path_posed(&p.moves));
     assert!(feed_findings(&m, &p).is_empty());

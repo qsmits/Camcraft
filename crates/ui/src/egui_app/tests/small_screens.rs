@@ -45,7 +45,10 @@ fn open(h: &mut H, page: Page) {
         Page::Contour => UiTarget::Operation("Contour1".into()),
         Page::Drill => {
             rack(st, &["DR-0400"]);
-            let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == "Drill").expect("the Drill kind");
+            let index = camcraft_app::operation::ALL_LABELS
+                .iter()
+                .position(|s| *s == "Drill")
+                .expect("the Drill kind");
             st.pending.push_back(CommandKind::CreateOperation {
                 name: "Drill1".into(),
                 tool: "DR-0400".into(),
@@ -76,7 +79,11 @@ const CONTROLS: [Role; 10] = [
 /// The Properties card and its body, as the last frame laid them out.
 fn card(h: &H) -> (egui::Rect, egui::Rect) {
     let ws = &h.state().dock;
-    (ws.rect_of(&Tab::Properties).expect("Properties is laid out"), ws.body_of(&Tab::Properties).expect("its body"))
+    (
+        ws.rect_of(&Tab::Properties)
+            .expect("Properties is laid out"),
+        ws.body_of(&Tab::Properties).expect("its body"),
+    )
 }
 
 /// Each control of the card's body: its id, role, name and rect.
@@ -85,12 +92,22 @@ fn controls(h: &H) -> Vec<(NodeId, Role, String, egui::Rect)> {
     h.query_all_by(|n| CONTROLS.contains(&n.role()))
         .map(|n| {
             let a = n.accesskit_node();
-            (a.locate().0, a.role(), a.label().unwrap_or_default(), n.rect())
+            (
+                a.locate().0,
+                a.role(),
+                a.label().unwrap_or_default(),
+                n.rect(),
+            )
         })
-        .filter(|(.., r)| r.is_positive() && card.x_range().contains(r.center().x) && r.top() >= body.top() - 0.5)
+        .filter(|(.., r)| {
+            r.is_positive() && card.x_range().contains(r.center().x) && r.top() >= body.top() - 0.5
+        })
         // A control drawn whole outside the card (the status strip under
         // it) is not the card's: the card's own rows out of view are cut.
-        .filter(|(id, .., r)| card.expand(0.5).contains_rect(*r) || widget(h, *id).is_none_or(|(r, seen)| !whole(r, seen)))
+        .filter(|(id, .., r)| {
+            card.expand(0.5).contains_rect(*r)
+                || widget(h, *id).is_none_or(|(r, seen)| !whole(r, seen))
+        })
         .collect()
 }
 
@@ -117,11 +134,23 @@ fn whole(rect: egui::Rect, seen: egui::Rect) -> bool {
 /// the content's right edge).
 fn visible_bar(h: &H, all: &[(NodeId, Role, String, egui::Rect)]) -> Option<egui::Rect> {
     let (card, body) = card(h);
-    let seen: Vec<egui::Rect> = all.iter().filter_map(|(id, ..)| widget(h, *id)).map(|(_, s)| s).filter(|s| s.is_positive()).collect();
+    let seen: Vec<egui::Rect> = all
+        .iter()
+        .filter_map(|(id, ..)| widget(h, *id))
+        .map(|(_, s)| s)
+        .filter(|s| s.is_positive())
+        .collect();
     h.query_all_by(|n| n.role() == Role::ScrollBar)
         .map(|n| n.rect())
-        .filter(|r| r.height() > r.width() && card.expand(0.5).contains_rect(*r) && r.top() >= body.top() - 0.5)
-        .find(|bar| seen.iter().all(|s| s.right() <= bar.left() + 0.5 || !s.y_range().intersects(bar.y_range())))
+        .filter(|r| {
+            r.height() > r.width()
+                && card.expand(0.5).contains_rect(*r)
+                && r.top() >= body.top() - 0.5
+        })
+        .find(|bar| {
+            seen.iter()
+                .all(|s| s.right() <= bar.left() + 0.5 || !s.y_range().intersects(bar.y_range()))
+        })
 }
 
 /// Finding 1: at both laptop sizes, each control of the Stock, Contour,
@@ -135,10 +164,18 @@ fn every_properties_control_scrolls_into_the_visible_card_body() {
             let mut h = window(w, ht);
             open(&mut h, page);
             let all = controls(&h);
-            assert!(all.len() > 3, "{page:?} at {w}x{ht}: the card shows its controls: {all:?}");
-            let clipped = all.iter().find(|(id, ..)| widget(&h, *id).is_some_and(|(r, seen)| !whole(r, seen)));
+            assert!(
+                all.len() > 3,
+                "{page:?} at {w}x{ht}: the card shows its controls: {all:?}"
+            );
+            let clipped = all
+                .iter()
+                .find(|(id, ..)| widget(&h, *id).is_some_and(|(r, seen)| !whole(r, seen)));
             if let Some((_, role, name, r)) = clipped {
-                let bars: Vec<egui::Rect> = h.query_all_by(|n| n.role() == Role::ScrollBar).map(|n| n.rect()).collect();
+                let bars: Vec<egui::Rect> = h
+                    .query_all_by(|n| n.role() == Role::ScrollBar)
+                    .map(|n| n.rect())
+                    .collect();
                 assert!(
                     visible_bar(&h, &all).is_some(),
                     "{page:?} at {w}x{ht}: the page does not fit ({role:?} {name:?} at {r:?} is cut) and shows no scroll bar; card {:?}, scroll bar nodes {bars:?}",
@@ -146,15 +183,21 @@ fn every_properties_control_scrolls_into_the_visible_card_body() {
                 );
             }
             for (id, role, name, _) in &all {
-                let Some(node) = h.query_by(|n| n.locate().0 == *id) else { continue };
+                let Some(node) = h.query_by(|n| n.locate().0 == *id) else {
+                    continue;
+                };
                 node.scroll_to_me();
                 h.run_steps(3);
                 let (_, body) = card(&h);
-                let Some((rect, seen)) = widget(&h, *id) else { continue };
+                let Some((rect, seen)) = widget(&h, *id) else {
+                    continue;
+                };
                 assert!(
                     whole(rect, seen) && body.expand(0.5).contains_rect(rect),
                     "{page:?} at {w}x{ht}: {role:?} {name:?} at {rect:?} is not whole in the visible body {body:?} (visible part {seen:?}; scroll bars {:?})",
-                    h.query_all_by(|n| n.role() == Role::ScrollBar).map(|n| n.rect()).collect::<Vec<_>>()
+                    h.query_all_by(|n| n.role() == Role::ScrollBar)
+                        .map(|n| n.rect())
+                        .collect::<Vec<_>>()
                 );
             }
         }
@@ -169,16 +212,31 @@ fn the_display_strip_stays_in_a_narrow_view() {
     let _g = snapshot_guard();
     let h = window(1024.0, 640.0);
     let sh = h.state();
-    assert!(sh.dock.is_shown(&Tab::Browser) && sh.dock.is_shown(&Tab::Properties), "both cards are open");
+    assert!(
+        sh.dock.is_shown(&Tab::Browser) && sh.dock.is_shown(&Tab::Properties),
+        "both cards are open"
+    );
     let (v0, v1) = sh.state.viewport_rect;
     let view = egui::Rect::from_min_max(egui::pos2(v0[0], v0[1]), egui::pos2(v1[0], v1[1]));
     let pill = h
         .query_by_label(viewport_bar::PILL_LABEL)
-        .unwrap_or_else(|| panic!("no Display strip in the {:.0} pt wide view {view:?}", view.width()))
+        .unwrap_or_else(|| {
+            panic!(
+                "no Display strip in the {:.0} pt wide view {view:?}",
+                view.width()
+            )
+        })
         .rect();
-    assert!(view.expand(0.5).contains_rect(pill), "the strip {pill:?} stands in the view {view:?}");
+    assert!(
+        view.expand(0.5).contains_rect(pill),
+        "the strip {pill:?} stands in the view {view:?}"
+    );
     let all = crate::egui_app::viewport_toolbar::default_bar();
-    let shown: &[_] = if viewport_bar::is_compact(view) { &all[..1] } else { &all };
+    let shown: &[_] = if viewport_bar::is_compact(view) {
+        &all[..1]
+    } else {
+        &all
+    };
     for &kind in shown {
         let label = viewport_bar::label(kind);
         let b = h

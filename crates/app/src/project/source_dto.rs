@@ -19,25 +19,36 @@ pub struct SourceDto {
 impl SourceDto {
     #[must_use]
     pub fn of(source: &ModelSource) -> Self {
-        SourceDto { path: source.path.clone(), sha256: source.sha256.clone() }
+        SourceDto {
+            path: source.path.clone(),
+            sha256: source.sha256.clone(),
+        }
     }
 
     #[must_use]
     pub fn to_source(&self) -> ModelSource {
-        ModelSource { path: self.path.clone(), sha256: self.sha256.clone(), base: None }
+        ModelSource {
+            path: self.path.clone(),
+            sha256: self.sha256.clone(),
+            base: None,
+        }
     }
 
     /// A source row is a model's, names a file, and holds a SHA-256 digest
     /// in lowercase hex. Anything else is a corrupt file.
     pub fn check(&self, owner: &str, is_model: bool) -> Result<(), String> {
         if !is_model {
-            return Err(format!("'{owner}' records a source file but is not a model"));
+            return Err(format!(
+                "'{owner}' records a source file but is not a model"
+            ));
         }
         if self.path.trim().is_empty() {
             return Err(format!("'{owner}' records a source with no file path"));
         }
         if !crate::model_source::is_digest(&self.sha256) {
-            return Err(format!("'{owner}' records a source whose sha256 is not 64 lowercase hex digits"));
+            return Err(format!(
+                "'{owner}' records a source whose sha256 is not 64 lowercase hex digits"
+            ));
         }
         Ok(())
     }

@@ -24,8 +24,18 @@ fn tnc640(nc: &str) -> String {
 
 /// Each TNC 640 release that the resolver knows.
 const RELEASES: [&str; 12] = [
-    "340590-01", "340590-02", "340594-04", "340595-05", "340595-06", "340595-07",
-    "340595-08", "340595-09", "340595-10", "340595-11", "340595-16", "340595-18",
+    "340590-01",
+    "340590-02",
+    "340594-04",
+    "340595-05",
+    "340595-06",
+    "340595-07",
+    "340595-08",
+    "340595-09",
+    "340595-10",
+    "340595-11",
+    "340595-16",
+    "340595-18",
 ];
 
 /// The contour program (no cycle) is the Picomax program on each TNC 640
@@ -40,7 +50,11 @@ fn each_tnc640_release_posts_the_contour_as_the_picomax() {
         if release >= 8 {
             assert!(got.contains("CYCL DEF 247 PRESETTING ~"), "{nc}: {got}");
             assert!(!got.contains("DATUM SETTING"), "{nc}: {got}");
-            assert_eq!(got.replace("247 PRESETTING", "247 DATUM SETTING"), want, "{nc}");
+            assert_eq!(
+                got.replace("247 PRESETTING", "247 DATUM SETTING"),
+                want,
+                "{nc}"
+            );
         } else {
             assert_eq!(got, want, "{nc}: the output differs from the Picomax");
         }
@@ -51,7 +65,8 @@ fn each_tnc640_release_posts_the_contour_as_the_picomax() {
 /// cycle 9 (the release's newer form FUNCTION DWELL is not written).
 #[test]
 fn tnc640_07_writes_the_old_cycle_names_golden() {
-    let nc = post(&tnc640("340595-07"), CYCLES, &Value::Null).expect("TNC 640 -07 posts the cycles");
+    let nc =
+        post(&tnc640("340595-07"), CYCLES, &Value::Null).expect("TNC 640 -07 posts the cycles");
     recorded::compare(SCRIPT, "tnc640_34059x_07_cycles", "nc", &nc);
     for text in [
         "CYCL DEF 247 DATUM SETTING ~",
@@ -72,7 +87,8 @@ fn tnc640_07_writes_the_old_cycle_names_golden() {
 /// 34059x-18: the new name texts, Q395 in cycle 200, the DEEP dwell as cycle 9.
 #[test]
 fn tnc640_18_writes_the_new_cycle_names_golden() {
-    let nc = post(&tnc640("340595-18"), CYCLES, &Value::Null).expect("TNC 640 -18 posts the cycles");
+    let nc =
+        post(&tnc640("340595-18"), CYCLES, &Value::Null).expect("TNC 640 -18 posts the cycles");
     recorded::compare(SCRIPT, "tnc640_34059x_18_cycles", "nc", &nc);
     for text in [
         "CYCL DEF 247 PRESETTING ~",
@@ -114,8 +130,12 @@ fn tnc640_09_and_10_refuse_a_tapping_cycle_by_name() {
             why.contains(&format!("controller profile {profile} (NC 340595-{}) does not confirm the name text of cycle 207", &nc[7..9])),
             "{nc}: {why}"
         );
-        let contour = post(&tnc640(nc), STREAM, &Value::Null).unwrap_or_else(|e| panic!("{nc}: {e}"));
-        assert!(contour.contains("CYCL DEF 247 PRESETTING ~"), "{nc}: {contour}");
+        let contour =
+            post(&tnc640(nc), STREAM, &Value::Null).unwrap_or_else(|e| panic!("{nc}: {e}"));
+        assert!(
+            contour.contains("CYCL DEF 247 PRESETTING ~"),
+            "{nc}: {contour}"
+        );
     }
 }
 
@@ -124,14 +144,36 @@ fn tnc640_09_and_10_refuse_a_tapping_cycle_by_name() {
 #[test]
 fn tnc640_smoothing_follows_the_flags() {
     let smooth = |tol: &str, mode: &str| {
-        STREAM.replacen("TOOL 2 FLAT-6", &format!("PARAM Smoothing {tol}\nPARAM SmoothingMode {mode}\nTOOL 2 FLAT-6"), 1)
+        STREAM.replacen(
+            "TOOL 2 FLAT-6",
+            &format!("PARAM Smoothing {tol}\nPARAM SmoothingMode {mode}\nTOOL 2 FLAT-6"),
+            1,
+        )
     };
-    let nc = post(&tnc640("340595-18"), &smooth("0.1", "rough"), &Value::Null).expect("rough posts");
-    assert!(nc.lines().any(|l| l.ends_with(" CYCL DEF 32.2 HSC-MODE:1 TA0")), "{nc}");
-    let why = post(&tnc640("340595-18"), &smooth("10.001", "finish"), &Value::Null).expect_err("T > 10 mm");
+    let nc =
+        post(&tnc640("340595-18"), &smooth("0.1", "rough"), &Value::Null).expect("rough posts");
+    assert!(
+        nc.lines()
+            .any(|l| l.ends_with(" CYCL DEF 32.2 HSC-MODE:1 TA0")),
+        "{nc}"
+    );
+    let why = post(
+        &tnc640("340595-18"),
+        &smooth("10.001", "finish"),
+        &Value::Null,
+    )
+    .expect_err("T > 10 mm");
     assert!(why.contains("smoothing tolerance T10.001 mm is above the largest T of controller profile tnc640-d (10 mm)"), "{why}");
-    let wide = post(&tnc640("340595-06"), &smooth("10.001", "finish"), &Value::Null).expect("-06 takes T > 10 mm");
-    assert!(wide.lines().any(|l| l.ends_with(" CYCL DEF 32.1 T10.001")), "{wide}");
+    let wide = post(
+        &tnc640("340595-06"),
+        &smooth("10.001", "finish"),
+        &Value::Null,
+    )
+    .expect("-06 takes T > 10 mm");
+    assert!(
+        wide.lines().any(|l| l.ends_with(" CYCL DEF 32.1 T10.001")),
+        "{wide}"
+    );
 }
 
 /// Each control that step 3b does not serve is refused by name.
@@ -163,5 +205,8 @@ fn a_tnc640_with_a_tool_changer_is_refused_by_name() {
     let mut m: Value = serde_json::from_str(&tnc640("340595-18")).unwrap();
     m["tooling"]["tool_change"] = "changer".into();
     let why = post(&m.to_string(), STREAM, &Value::Null).expect_err("a tool changer");
-    assert!(why.contains("requires the manual-retract-top tool change configuration"), "{why}");
+    assert!(
+        why.contains("requires the manual-retract-top tool change configuration"),
+        "{why}"
+    );
 }

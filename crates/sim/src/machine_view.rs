@@ -70,7 +70,11 @@ pub fn turn_point(origin: [f64; 3], dir: [f64; 3], p: [f64; 3], t: f64) -> [f64;
     let Some(d) = unit(dir) else { return p };
     let w = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
     let (s, c) = t.sin_cos();
-    let k = [d[1] * w[2] - d[2] * w[1], d[2] * w[0] - d[0] * w[2], d[0] * w[1] - d[1] * w[0]];
+    let k = [
+        d[1] * w[2] - d[2] * w[1],
+        d[2] * w[0] - d[0] * w[2],
+        d[0] * w[1] - d[1] * w[0],
+    ];
     let e = (d[0] * w[0] + d[1] * w[1] + d[2] * w[2]) * (1.0 - c);
     [
         origin[0] + w[0] * c + k[0] * s + d[0] * e,
@@ -130,7 +134,10 @@ pub fn play_turn(sc: &crate::sim::Script, t: f64) -> Option<PlayTurn> {
     };
     let pi = std::f64::consts::PI;
     let d = (t1 - t0 + pi).rem_euclid(std::f64::consts::TAU) - pi;
-    Some(PlayTurn::Turned { work, angle: t0 + d * g })
+    Some(PlayTurn::Turned {
+        work,
+        angle: t0 + d * g,
+    })
 }
 
 /// The segment at `t` and its rotary-clock fraction, as `Script::at`
@@ -151,7 +158,11 @@ fn seg_at(sc: &crate::sim::Script, t: f64) -> Option<(&crate::sim::Seg, f64)> {
     if local >= s.secs {
         return Some((s, 1.0));
     }
-    let f = if s.secs > 0.0 { (local / s.secs).clamp(0.0, 1.0) } else { 1.0 };
+    let f = if s.secs > 0.0 {
+        (local / s.secs).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     Some((s, crate::sim::leg_frac(s.rl, f, s.secs)))
 }
 
@@ -159,7 +170,10 @@ fn seg_at(sc: &crate::sim::Script, t: f64) -> Option<(&crate::sim::Seg, f64)> {
 /// upright - the machine turns the work, not the head.
 #[must_use]
 pub fn turned_tool(tip: [f64; 3], work: &WorkTurn, angle: f64) -> ([f64; 3], [f64; 3]) {
-    (turn_point(work.origin, work.dir, tip, angle), [0.0, 0.0, 1.0])
+    (
+        turn_point(work.origin, work.dir, tip, angle),
+        [0.0, 0.0, 1.0],
+    )
 }
 
 /// The work-side vertices (`[x, y, z]`, display space) turned by `t`
@@ -184,7 +198,11 @@ pub fn turn_verts(verts: &mut [[f32; 3]], origin: [f64; 3], dir: [f64; 3], t: f6
     for v in verts.iter_mut() {
         let w = [v[0] - o[0], v[1] - o[1], v[2] - o[2]];
         let kv = k(w);
-        *v = [o[0] + w[0] * c as f32 + kv[0] * s as f32 + d[0] as f32 * e(w), o[1] + w[1] * c as f32 + kv[1] * s as f32 + d[1] as f32 * e(w), o[2] + w[2] * c as f32 + kv[2] * s as f32 + d[2] as f32 * e(w)];
+        *v = [
+            o[0] + w[0] * c as f32 + kv[0] * s as f32 + d[0] as f32 * e(w),
+            o[1] + w[1] * c as f32 + kv[1] * s as f32 + d[1] as f32 * e(w),
+            o[2] + w[2] * c as f32 + kv[2] * s as f32 + d[2] as f32 * e(w),
+        ];
     }
 }
 

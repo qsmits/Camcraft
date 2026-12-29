@@ -13,7 +13,9 @@
 use super::common::solid_part::{cap, circle, rect, walls};
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::Mesh;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{OpParams, SrcRef};
@@ -36,18 +38,40 @@ fn vault(y: f64, start: &str, helix: f64, stepdown: f64) -> Result<Toolpath, Str
 }
 
 /// [`vault_over`] with the 4 mm stepover of the issue.
-fn vault_by(entry: &str, center_cutting: bool, y: f64, start: &str, helix: f64, stepdown: f64) -> Result<Toolpath, String> {
+fn vault_by(
+    entry: &str,
+    center_cutting: bool,
+    y: f64,
+    start: &str,
+    helix: f64,
+    stepdown: f64,
+) -> Result<Toolpath, String> {
     vault_over((4.0, 0.0), entry, center_cutting, y, start, helix, stepdown)
 }
 
 /// The cached path of the vault of the issue about (0, `y`), after the job
 /// posted, or the refusal of its generation. An entry `<name>+<link>` also has
 /// that transition, and `=keep` at its end the Keep down level link. `over` is the height of the stock above Top Z.
-fn vault_over((stepover, over): (f64, f64), entry: &str, center_cutting: bool, y: f64, start: &str, helix: f64, stepdown: f64) -> Result<Toolpath, String> {
+fn vault_over(
+    (stepover, over): (f64, f64),
+    entry: &str,
+    center_cutting: bool,
+    y: f64,
+    start: &str,
+    helix: f64,
+    stepdown: f64,
+) -> Result<Toolpath, String> {
     let keep = entry.ends_with("=keep");
     let entry = entry.trim_end_matches("=keep");
     let (entry, link) = entry.split_once('+').map_or((entry, None), |(e, l)| {
-        (e, Some(if l == "helix" { Entry3D::Helix } else { Entry3D::Plunge }))
+        (
+            e,
+            Some(if l == "helix" {
+                Entry3D::Helix
+            } else {
+                Entry3D::Plunge
+            }),
+        )
     });
     let world = new_world();
     let mut h = History::default();
@@ -58,10 +82,32 @@ fn vault_over((stepover, over): (f64, f64), entry: &str, center_cutting: bool, y
     cap(&o, Some(&i), 0.0, false, &mut f);
     cap(&o, Some(&i), TOP, true, &mut f);
     h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
-    let shape = StockShape::Box { dx: 2.0 * HALF, dy: 2.0 * HALF, dz: TOP + over };
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
-    h.execute(&world, AddTool::new(&world, TOOL, Tool { center_cutting, ..tool }).expect("tool"));
+    let shape = StockShape::Box {
+        dx: 2.0 * HALF,
+        dy: 2.0 * HALF,
+        dz: TOP + over,
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            TOOL,
+            Tool {
+                center_cutting,
+                ..tool
+            },
+        )
+        .expect("tool"),
+    );
     let mut op = project::params_from_json(&serde_json::json!({ "circular": {
         "center": [0.0, y], "radius": 20.0, "vault": true, "pass_start": start,
         "stepover": stepover, "stock_to_leave": 0.0, "clearance_z": 35.0,
@@ -77,7 +123,11 @@ fn vault_over((stepover, over): (f64, f64), entry: &str, center_cutting: bool, y
             links.level = Link::KeepDown;
         }
     }
-    h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), op).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), op)
+            .expect("create"),
+    );
     let generate = GenerateOperation::new(&world, "C1").map_err(|e| e.to_string())?;
     h.execute(&world, generate);
     posting::post_setup_unwritten(&world).expect("the job posts");
@@ -97,20 +147,30 @@ fn deepest_from(t: &Toolpath, stock: f64) -> f64 {
     let n = (2.0 * HALF / cell) as usize;
     let mut top = vec![stock; n * n];
     let mut worst = 0.0_f64;
-    let span = |c: f64| (((c - r + HALF) / cell).floor().max(0.0) as usize)..(((c + r + HALF) / cell).ceil().max(0.0) as usize).min(n);
+    let span = |c: f64| {
+        (((c - r + HALF) / cell).floor().max(0.0) as usize)
+            ..(((c + r + HALF) / cell).ceil().max(0.0) as usize).min(n)
+    };
     for m in t.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         for (a, b) in m.segments3(0.001) {
             let len = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
+                let (px, py, pz) = (
+                    a.x + u * (b.x - a.x),
+                    a.y + u * (b.y - a.y),
+                    a.z + u * (b.z - a.z),
+                );
                 if pz >= stock {
                     continue;
                 }
                 for j in span(py) {
                     for i in span(px) {
-                        let (cx, cy) = ((i as f64 + 0.5) * cell - HALF, (j as f64 + 0.5) * cell - HALF);
+                        let (cx, cy) = (
+                            (i as f64 + 0.5) * cell - HALF,
+                            (j as f64 + 0.5) * cell - HALF,
+                        );
                         let h = &mut top[j * n + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
                             worst = worst.max(*h - pz);
@@ -128,14 +188,22 @@ fn deepest_from(t: &Toolpath, stock: f64) -> f64 {
 #[test]
 fn a_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     let off = 10.0 / 3.0;
-    for (y, start, helix, stepdown) in
-        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 2.0), (off, "outside", 3.0, 3.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
-    {
+    for (y, start, helix, stepdown) in [
+        (off, "outside", 2.5, 2.0),
+        (off, "outside", 3.0, 2.0),
+        (off, "outside", 3.0, 3.0),
+        (off, "inside", 3.0, 2.0),
+        (0.0, "outside", 3.0, 2.0),
+    ] {
         let label = format!("center Y {y:.3}, {start}, helix {helix}, stepdown {stepdown}");
         let t = vault(y, start, helix, stepdown).unwrap_or_else(|e| panic!("{label}: {e}"));
         let d = deepest(&t);
         assert!(d > 1.0, "{label}: the path cuts the stock");
-        assert!(d <= stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
+        assert!(
+            d <= stepdown + 1e-3,
+            "{label}: {d:.3} mm deep; notes {:?}",
+            t.path.notes
+        );
     }
 }
 
@@ -144,11 +212,23 @@ fn a_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
 #[test]
 fn the_helix_in_the_place_of_an_arc_entry_cuts_one_stepdown() {
     for helix in [2.0, 3.0] {
-        let t = vault_by("arc", false, 10.0 / 3.0, "outside", helix, 2.0).unwrap_or_else(|e| panic!("helix {helix}: {e}"));
-        assert!(t.path.notes.iter().any(|n| n.contains("helix entry instead")), "helix {helix}: {:?}", t.path.notes);
+        let t = vault_by("arc", false, 10.0 / 3.0, "outside", helix, 2.0)
+            .unwrap_or_else(|e| panic!("helix {helix}: {e}"));
+        assert!(
+            t.path
+                .notes
+                .iter()
+                .any(|n| n.contains("helix entry instead")),
+            "helix {helix}: {:?}",
+            t.path.notes
+        );
         let d = deepest(&t);
         assert!(d > 1.0, "helix {helix}: the path cuts the stock");
-        assert!(d <= 2.0 + 1e-3, "helix {helix}: {d:.3} mm deep; notes {:?}", t.path.notes);
+        assert!(
+            d <= 2.0 + 1e-3,
+            "helix {helix}: {d:.3} mm deep; notes {:?}",
+            t.path.notes
+        );
     }
 }
 
@@ -156,8 +236,13 @@ fn the_helix_in_the_place_of_an_arc_entry_cuts_one_stepdown() {
 /// the ramp in its place crosses the helix of the ring around it.
 #[test]
 fn the_vault_whose_inner_ring_stands_down_to_a_ramp_is_refused_by_name() {
-    let why = vault(10.0 / 3.0, "outside", 4.0, 3.0).map(|t| deepest(&t)).expect_err("refused");
-    assert!(why.contains("crosses the descent of an earlier ring"), "{why}");
+    let why = vault(10.0 / 3.0, "outside", 4.0, 3.0)
+        .map(|t| deepest(&t))
+        .expect_err("refused");
+    assert!(
+        why.contains("crosses the descent of an earlier ring"),
+        "{why}"
+    );
 }
 
 /// How far the rim of the tool goes below the bowl on a feed: the paraboloid
@@ -168,7 +253,11 @@ fn below_bowl(t: &Toolpath, y: f64) -> f64 {
         for (a, b) in m.segments3(0.001) {
             for s in 0..=20 {
                 let u = f64::from(s) / 20.0;
-                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
+                let (px, py, pz) = (
+                    a.x + u * (b.x - a.x),
+                    a.y + u * (b.y - a.y),
+                    a.z + u * (b.z - a.z),
+                );
                 let rim = ((px.hypot(py - y) + R) / 20.0).min(1.0);
                 worst = worst.max(8.0 + 12.0 * rim * rim - pz);
             }
@@ -183,15 +272,28 @@ fn below_bowl(t: &Toolpath, y: f64) -> f64 {
 #[test]
 fn the_helix_of_an_auto_vault_stays_in_its_ring() {
     let off = 10.0 / 3.0;
-    for (y, entry, helix) in
-        [(0.0, "helix", 1.0), (0.0, "helix", 2.0), (off, "helix", 1.0), (0.0, "arc", 1.0), (0.0, "plunge+helix", 2.0)]
-    {
+    for (y, entry, helix) in [
+        (0.0, "helix", 1.0),
+        (0.0, "helix", 2.0),
+        (off, "helix", 1.0),
+        (0.0, "arc", 1.0),
+        (0.0, "plunge+helix", 2.0),
+    ] {
         let label = format!("center Y {y:.3}, {entry}, helix {helix}");
-        let t = vault_by(entry, true, y, "auto", helix, 2.0).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let t =
+            vault_by(entry, true, y, "auto", helix, 2.0).unwrap_or_else(|e| panic!("{label}: {e}"));
         let (d, g) = (deepest(&t), below_bowl(&t, y));
         assert!(d > 1.0, "{label}: the path cuts the stock");
-        assert!(d <= 2.0 + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
-        assert!(g <= 2e-3, "{label}: {g:.3} mm below the bowl; notes {:?}", t.path.notes);
+        assert!(
+            d <= 2.0 + 1e-3,
+            "{label}: {d:.3} mm deep; notes {:?}",
+            t.path.notes
+        );
+        assert!(
+            g <= 2e-3,
+            "{label}: {g:.3} mm below the bowl; notes {:?}",
+            t.path.notes
+        );
     }
 }
 
@@ -200,7 +302,9 @@ fn the_helix_of_an_auto_vault_stays_in_its_ring() {
 /// 3.114 mm below the bowl. No helix fits in that ring, so the job is refused.
 #[test]
 fn an_auto_vault_ring_with_no_room_for_the_stand_in_helix_is_refused_by_name() {
-    let why = vault_over((4.99, 0.0), "ramp", false, 0.0, "auto", 4.0, 2.0).map(|t| deepest(&t)).expect_err("refused");
+    let why = vault_over((4.99, 0.0), "ramp", false, 0.0, "auto", 4.0, 2.0)
+        .map(|t| deepest(&t))
+        .expect_err("refused");
     assert!(why.contains("not centre-cutting"), "{why}");
     assert!(why.contains("no helix or ramp fits"), "{why}");
 }
@@ -222,19 +326,45 @@ fn an_auto_vault_steps_each_ring_down_through_stock_above_top_z() {
         ("arc", true, 4.0, 6.0, 1.0, 2.0),
         ("arc", false, 4.5, 3.0, 4.0, 3.0),
     ] {
-        let label = format!("{entry}, stepover {so}, {over} mm over Top Z, helix {helix}, stepdown {stepdown}");
-        let t = vault_over((so, over), entry, center_cutting, 0.0, "auto", helix, stepdown)
-            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let label = format!(
+            "{entry}, stepover {so}, {over} mm over Top Z, helix {helix}, stepdown {stepdown}"
+        );
+        let t = vault_over(
+            (so, over),
+            entry,
+            center_cutting,
+            0.0,
+            "auto",
+            helix,
+            stepdown,
+        )
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
         let (d, g) = (deepest_from(&t, TOP + over), below_bowl(&t, 0.0));
         assert!(d > 0.9, "{label}: the path cuts the stock");
-        assert!(d <= stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
-        assert!(g <= 2e-3, "{label}: {g:.3} mm below the bowl; notes {:?}", t.path.notes);
+        assert!(
+            d <= stepdown + 1e-3,
+            "{label}: {d:.3} mm deep; notes {:?}",
+            t.path.notes
+        );
+        assert!(
+            g <= 2e-3,
+            "{label}: {g:.3} mm below the bowl; notes {:?}",
+            t.path.notes
+        );
         let first = format!("the first level engages {:.3} mm", over.min(stepdown));
-        assert!(t.path.notes.iter().any(|n| n.contains(&first)), "{label}: {:?}", t.path.notes);
+        assert!(
+            t.path.notes.iter().any(|n| n.contains(&first)),
+            "{label}: {:?}",
+            t.path.notes
+        );
         // The ramp starts over that stock too. From Top Z it had no height to
         // ramp down, and an axial dive stood in for it on each ring.
         let dives = t.path.notes.iter().any(|n| n.contains("too short to ramp"));
-        assert!(entry != "ramp" || so > 4.0 || !dives, "{label}: {:?}", t.path.notes);
+        assert!(
+            entry != "ramp" || so > 4.0 || !dives,
+            "{label}: {:?}",
+            t.path.notes
+        );
     }
 }
 
@@ -252,12 +382,26 @@ fn a_helix_under_the_first_level_of_an_auto_vault_ring_starts_over_the_core() {
         ("ramp+plunge", false, 4.0, 0.0, 1.0, 3.0),
         ("ramp+plunge", false, 5.0, 0.0, 4.0, 2.0),
     ] {
-        let label = format!("{entry}, stepover {so}, {over} mm over Top Z, helix {helix}, stepdown {stepdown}");
-        let t = vault_over((so, over), entry, center_cutting, 0.0, "auto", helix, stepdown)
-            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let label = format!(
+            "{entry}, stepover {so}, {over} mm over Top Z, helix {helix}, stepdown {stepdown}"
+        );
+        let t = vault_over(
+            (so, over),
+            entry,
+            center_cutting,
+            0.0,
+            "auto",
+            helix,
+            stepdown,
+        )
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
         let d = deepest_from(&t, TOP + over);
         assert!(d > 1.0, "{label}: the path cuts the stock");
-        assert!(d <= stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
+        assert!(
+            d <= stepdown + 1e-3,
+            "{label}: {d:.3} mm deep; notes {:?}",
+            t.path.notes
+        );
     }
 }
 
@@ -276,12 +420,28 @@ fn a_keep_down_link_of_an_auto_vault_lifts_for_a_helix_transition() {
         ("ramp=keep", true, 4.0, 1.0, 2.0, false),
     ] {
         let label = format!("{entry}, stepover {so}, helix {helix}, stepdown {stepdown}");
-        let t = vault_over((so, 0.0), entry, center_cutting, 0.0, "auto", helix, stepdown)
-            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let t = vault_over(
+            (so, 0.0),
+            entry,
+            center_cutting,
+            0.0,
+            "auto",
+            helix,
+            stepdown,
+        )
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
         let d = deepest(&t);
         assert!(d > 1.0, "{label}: the path cuts the stock");
-        assert!(d <= stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
-        let said = t.path.notes.iter().any(|n| n.contains("Keep down level link of this vault lifts"));
+        assert!(
+            d <= stepdown + 1e-3,
+            "{label}: {d:.3} mm deep; notes {:?}",
+            t.path.notes
+        );
+        let said = t
+            .path
+            .notes
+            .iter()
+            .any(|n| n.contains("Keep down level link of this vault lifts"));
         assert_eq!(said, lifts, "{label}: {:?}", t.path.notes);
     }
 }
@@ -297,7 +457,9 @@ fn an_auto_vault_whose_transition_helices_cross_is_refused_by_name_or_cuts_one_s
     for so in [4.0, 3.0, 2.0] {
         for entry in ["ramp+helix", "arc+helix=keep"] {
             let label = format!("{entry}, stepover {so}");
-            match vault_over((so, 0.0), entry, true, 0.0, "auto", 4.0, stepdown).map(|t| deepest(&t)) {
+            match vault_over((so, 0.0), entry, true, 0.0, "auto", 4.0, stepdown)
+                .map(|t| deepest(&t))
+            {
                 Ok(d) => {
                     println!("{label}: {d:.3} mm deep");
                     if d <= 1.0 || d > stepdown + 1e-3 {

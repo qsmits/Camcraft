@@ -60,7 +60,12 @@ fn slot(a: (f64, f64), b: (f64, f64), tilt: Option<Tilt>) -> OpParams {
 }
 
 fn tilt(basis_version: u8, a_deg: f64, b_deg: f64) -> Option<Tilt> {
-    Some(Tilt { basis_version, a_deg, b_deg, origin: [0.0; 3] })
+    Some(Tilt {
+        basis_version,
+        a_deg,
+        b_deg,
+        origin: [0.0; 3],
+    })
 }
 
 /// The slot that the user drew, in plane coordinates.
@@ -71,21 +76,34 @@ const DRAWN: ((f64, f64), (f64, f64)) = ((10.0, 0.0), (30.0, 0.0));
 fn bar_world() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"));
+    h.execute(
+        &world,
+        LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"),
+    );
     h.execute(
         &world,
         SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
     );
     let stock = SetStock::new(
         &world,
-        StockShape::Box { dx: 60.0, dy: 50.0, dz: 50.0 },
-        Location { pos: Point3::new(20.0, 0.0, -25.0), ..Location::default() },
+        StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 50.0,
+        },
+        Location {
+            pos: Point3::new(20.0, 0.0, -25.0),
+            ..Location::default()
+        },
     )
     .expect("stock");
     h.execute(&world, stock);
     // #5455: the bar is centred on the A line, so the WCS origin is on the pivot.
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
+    h.execute(
+        &world,
+        SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"),
+    );
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
     t.diameter = 6.0;
     t.shank_d = 6.0;
@@ -97,13 +115,19 @@ fn bar_world() -> (World, History) {
 }
 
 fn create(world: &World, h: &mut History, name: &str, params: OpParams) {
-    h.execute(world, CreateOperation::new(world, name, TOOL, SrcRef::Stock, params).expect(name));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, TOOL, SrcRef::Stock, params).expect(name),
+    );
 }
 
 fn generate_all(world: &World) {
     let mut h = History::default();
     for (name, _) in camcraft_app::setup::operation_order(world) {
-        h.execute(world, GenerateOperation::new(world, &name).expect("generate"));
+        h.execute(
+            world,
+            GenerateOperation::new(world, &name).expect("generate"),
+        );
     }
 }
 
@@ -117,7 +141,9 @@ fn with_legacy_tilt(text: &str, basis: Option<u8>, a_deg: f64, b_deg: f64) -> St
         .iter_mut()
         .find(|e| e["name"] == "Legacy")
         .expect("legacy operation");
-    let tilt = entity["operation"]["params"]["slot"]["tilt"].as_object_mut().expect("tilt");
+    let tilt = entity["operation"]["params"]["slot"]["tilt"]
+        .as_object_mut()
+        .expect("tilt");
     match basis {
         None => {
             tilt.remove("basis_version");
@@ -141,20 +167,29 @@ fn opened(text: &str) -> World {
 /// preview draws.
 fn feed_points(world: &World, name: &str) -> Vec<Point3> {
     let entity = model::find_by_name(world, name).expect(name);
-    let path = model::toolpath_of(world, &entity).expect("generated toolpath").path;
-    path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to).collect()
+    let path = model::toolpath_of(world, &entity)
+        .expect("generated toolpath")
+        .path;
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to)
+        .collect()
 }
 
 fn same_points(a: &[Point3], b: &[Point3]) -> bool {
     a.len() == b.len()
-        && a.iter().zip(b).all(|(p, q)| (p.x - q.x).abs() < 1e-6 && (p.y - q.y).abs() < 1e-6 && (p.z - q.z).abs() < 1e-6)
+        && a.iter().zip(b).all(|(p, q)| {
+            (p.x - q.x).abs() < 1e-6 && (p.y - q.y).abs() < 1e-6 && (p.z - q.z).abs() < 1e-6
+        })
 }
 
 /// The modal machine (X, Y) at each G1 line of each operation section.
 fn posted_xy(world: &World) -> Vec<(String, Vec<(String, String)>)> {
     // #8377: a folder of this call's own; two tests of one process call this.
     let dir = tempfile::tempdir().expect("temp dir");
-    let posted = posting::post_setup(world, &dir.path().join("post.nc")).expect("posts on microARC 4");
+    let posted =
+        posting::post_setup(world, &dir.path().join("post.nc")).expect("posts on microARC 4");
     posted
         .program
         .split("(OPERATION: ")
@@ -180,8 +215,15 @@ fn posted_xy(world: &World) -> Vec<(String, Vec<(String, String)>)> {
         .collect()
 }
 
-fn section<'a>(sections: &'a [(String, Vec<(String, String)>)], name: &str) -> &'a [(String, String)] {
-    sections.iter().find(|(n, _)| n == name).map(|(_, f)| f.as_slice()).unwrap_or_default()
+fn section<'a>(
+    sections: &'a [(String, Vec<(String, String)>)],
+    name: &str,
+) -> &'a [(String, String)] {
+    sections
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, f)| f.as_slice())
+        .unwrap_or_default()
 }
 
 fn xy(x: &str, y: &str) -> (String, String) {
@@ -196,26 +238,53 @@ fn xy(x: &str, y: &str) -> (String, String) {
 #[test]
 fn a_basis0_a0_b180_file_posts_the_turned_plane_that_its_preview_shows() {
     let (world, mut h) = bar_world();
-    create(&world, &mut h, "Legacy", slot(DRAWN.0, DRAWN.1, tilt(1, 90.0, 0.0)));
-    create(&world, &mut h, "Current", slot(DRAWN.0, DRAWN.1, tilt(1, 0.0, 180.0)));
-    create(&world, &mut h, "Twin", slot((0.0, -10.0), (0.0, -30.0), tilt(1, 0.0, 180.0)));
+    create(
+        &world,
+        &mut h,
+        "Legacy",
+        slot(DRAWN.0, DRAWN.1, tilt(1, 90.0, 0.0)),
+    );
+    create(
+        &world,
+        &mut h,
+        "Current",
+        slot(DRAWN.0, DRAWN.1, tilt(1, 0.0, 180.0)),
+    );
+    create(
+        &world,
+        &mut h,
+        "Twin",
+        slot((0.0, -10.0), (0.0, -30.0), tilt(1, 0.0, 180.0)),
+    );
     // The file a #2599 build saved after the edit A90 -> A0 B180.
     let saved = project::save_text(&world).expect("save");
     let world = opened(&with_legacy_tilt(&saved, Some(0), 0.0, 180.0));
     let entity = model::find_by_name(&world, "Legacy").expect("legacy operation");
-    let t = model::operation_of(&world, &entity).expect("definition").params.tilt().expect("tilt");
-    assert_eq!((t.basis_version, t.a_deg, t.b_deg), (0, 0.0, 180.0), "the load keeps the saved basis");
+    let t = model::operation_of(&world, &entity)
+        .expect("definition")
+        .params
+        .tilt()
+        .expect("tilt");
+    assert_eq!(
+        (t.basis_version, t.a_deg, t.b_deg),
+        (0, 0.0, 180.0),
+        "the load keeps the saved basis"
+    );
     generate_all(&world);
 
     let legacy = feed_points(&world, "Legacy");
     let current = feed_points(&world, "Current");
     assert!(!legacy.is_empty(), "the legacy slot generates");
     assert!(
-        legacy.iter().all(|p| p.x.abs() < 1e-6 && (10.0 - 1e-6..=30.0 + 1e-6).contains(&p.y)),
+        legacy
+            .iter()
+            .all(|p| p.x.abs() < 1e-6 && (10.0 - 1e-6..=30.0 + 1e-6).contains(&p.y)),
         "basis 0 puts the slot along world Y at X0: {legacy:?}"
     );
     assert!(
-        current.iter().all(|p| p.y.abs() < 1e-6 && (10.0 - 1e-6..=30.0 + 1e-6).contains(&p.x)),
+        current
+            .iter()
+            .all(|p| p.y.abs() < 1e-6 && (10.0 - 1e-6..=30.0 + 1e-6).contains(&p.x)),
         "basis 1 puts the slot along world X at Y0: {current:?}"
     );
     assert!(
@@ -248,7 +317,12 @@ fn a_basis0_a0_b180_file_posts_the_turned_plane_that_its_preview_shows() {
 #[test]
 fn an_edited_basis0_file_is_the_same_file_as_a_legal_unedited_one() {
     let (world, mut h) = bar_world();
-    create(&world, &mut h, "Legacy", slot(DRAWN.0, DRAWN.1, tilt(1, 90.0, 0.0)));
+    create(
+        &world,
+        &mut h,
+        "Legacy",
+        slot(DRAWN.0, DRAWN.1, tilt(1, 90.0, 0.0)),
+    );
     let saved = project::save_text(&world).expect("save");
     // Legal: a pre-#2133 file (no key) whose tilt was always A0 B180.
     let legal = opened(&with_legacy_tilt(&saved, None, 0.0, 180.0));
@@ -261,11 +335,20 @@ fn an_edited_basis0_file_is_the_same_file_as_a_legal_unedited_one() {
     let edited_text = project::save_text(&edited).expect("save edited");
     let file: Value = serde_json::from_str(&legal_text).expect("json");
     let states_zero = file["entities"].as_array().is_some_and(|es| {
-        es.iter().any(|e| e["name"] == "Legacy" && e["operation"]["params"]["slot"]["tilt"]["basis_version"] == 0)
+        es.iter().any(|e| {
+            e["name"] == "Legacy" && e["operation"]["params"]["slot"]["tilt"]["basis_version"] == 0
+        })
     });
     assert!(states_zero, "the save states basis 0");
-    assert_eq!(legal_text, edited_text, "no field tells the edited file from the legal one");
-    assert_eq!(posted_xy(&legal), posted_xy(&edited), "and the two post the same program");
+    assert_eq!(
+        legal_text, edited_text,
+        "no field tells the edited file from the legal one"
+    );
+    assert_eq!(
+        posted_xy(&legal),
+        posted_xy(&edited),
+        "and the two post the same program"
+    );
 }
 
 /// #8377: the two tests above once posted to one temp name. A folder now
@@ -275,9 +358,17 @@ fn posted_xy_posts_to_a_file_that_no_other_test_names() {
     let shared = std::env::temp_dir().join(format!("camcraft_2739_{}.nc", std::process::id()));
     std::fs::create_dir_all(&shared).expect("hold the old shared name");
     let (world, mut h) = bar_world();
-    create(&world, &mut h, "Current", slot(DRAWN.0, DRAWN.1, tilt(1, 0.0, 180.0)));
+    create(
+        &world,
+        &mut h,
+        "Current",
+        slot(DRAWN.0, DRAWN.1, tilt(1, 0.0, 180.0)),
+    );
     generate_all(&world);
     let sections = posted_xy(&world);
-    assert_eq!(section(&sections, "Current"), &[xy("10", "0"), xy("30", "0")][..]);
+    assert_eq!(
+        section(&sections, "Current"),
+        &[xy("10", "0"), xy("30", "0")][..]
+    );
     let _ = std::fs::remove_dir(&shared);
 }

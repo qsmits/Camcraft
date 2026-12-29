@@ -80,10 +80,17 @@ pub fn acquit_kerf_by_stock_top(
     warns: &mut Vec<Warning>,
 ) {
     let e = cx.model_excess;
-    if solids.is_empty() || !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shell(s)) {
+    if solids.is_empty()
+        || !z_tol.is_finite()
+        || !e.is_finite()
+        || !solids.iter().all(|s| closed_shell(s))
+    {
         return;
     }
-    if !warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })) {
+    if !warns
+        .iter()
+        .any(|w| matches!(w, Warning::ShankHit { part: false, .. }))
+    {
         return;
     }
     let kerf = kerf_bands(cx);
@@ -91,10 +98,17 @@ pub fn acquit_kerf_by_stock_top(
     let r = cx.tool.radius;
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     // The bands law (c) judges upright: a length, and wider than the cutter.
-    let wide: Vec<(f64, f64, f64)> =
-        cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
+    let wide: Vec<(f64, f64, f64)> = cutter
+        .shank_bands()
+        .into_iter()
+        .chain(cutter.holder_bands())
+        .filter(|b| b.2 > 0.0 && b.1 > r)
+        .collect();
     let (chord_tol, grow) = (cx.gouge_tol, cx.band_growth().max(e));
-    let (kerf_step, wide_step) = (reach_step(r, &kerf, chord_tol), reach_step(r, &wide, chord_tol));
+    let (kerf_step, wide_step) = (
+        reach_step(r, &kerf, chord_tol),
+        reach_step(r, &wide, chord_tol),
+    );
     let rest = Rest::new(path, cx, chord_tol, bodies);
     // #7492: the solids' facets near each column, built at the first ask.
     let grid = std::cell::OnceCell::new();
@@ -110,29 +124,55 @@ pub fn acquit_kerf_by_stock_top(
             && !path.cycles.iter().any(|c| c.first_move == at)
     };
     warns.retain(|w| {
-        let Warning::ShankHit { at, part: false, .. } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::ShankHit {
+            at, part: false, ..
+        } = *w
+        else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) {
             return true;
         }
-        let left = Left { rest: &rest, path, cutter: &cutter, at, tol: cx.tightened(cx.gouge_tol) };
+        let left = Left {
+            rest: &rest,
+            path,
+            cutter: &cutter,
+            at,
+            tol: cx.tightened(cx.gouge_tol),
+        };
         let own = |q: Point2, h: f64| left.stands(q, cx.stock_top_z, h);
         let in_stock = |q: Point2| rest.in_stock(q);
-        let whole = buried(m, cx, &kerf, (chord_tol, kerf_step), &|q, h| left.stands_if_cut_whole(q, h), &in_stock);
+        let whole = buried(
+            m,
+            cx,
+            &kerf,
+            (chord_tol, kerf_step),
+            &|q, h| left.stands_if_cut_whole(q, h),
+            &in_stock,
+        );
         let by_the_flutes = || buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock);
-        if !(whole || plain(at, m) && (!wide.is_empty() || by_the_flutes())) || rest.failed_slice().is_some() {
+        if !(whole || plain(at, m) && (!wide.is_empty() || by_the_flutes()))
+            || rest.failed_slice().is_some()
+        {
             return true; // neither law (c4)'s word nor law (c)'s, or a slice failed
         }
-        let capped = |q: Point2, h: f64| own(q, h) && left.stands(q, cx.stock_top_z.min(solid_top(q)), h);
+        let capped =
+            |q: Point2, h: f64| own(q, h) && left.stands(q, cx.stock_top_z.min(solid_top(q)), h);
         if buried(m, cx, &kerf, (chord_tol, kerf_step), &capped, &in_stock) {
             return true; // the solids bear it out
         }
         // The word may be law (c)'s too: its bands end above the solids, or it stands. Law
         // (c) reads an arc at its end's Z; a helix is asked at its own heights as well.
-        !reach_points(m, chord_tol, wide_step).into_iter().chain(arc_heights(m, chord_tol)).all(|(p, z)| {
-            wide.iter().all(|&(above, band_r, _)| {
-                top_under(p, band_r + grow).is_none_or(|top| z + above >= top + e - z_tol)
+        !reach_points(m, chord_tol, wide_step)
+            .into_iter()
+            .chain(arc_heights(m, chord_tol))
+            .all(|(p, z)| {
+                wide.iter().all(|&(above, band_r, _)| {
+                    top_under(p, band_r + grow).is_none_or(|top| z + above >= top + e - z_tol)
+                })
             })
-        })
     });
 }

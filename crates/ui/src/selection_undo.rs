@@ -79,7 +79,11 @@ impl State {
         self.select(mem.prev.as_deref());
         // The earlier clicks of `op` may still be selected: retired, so the
         // Undo that removes `op` still finds them (#6929).
-        self.selection_undo = Some(SelectionUndo { set: mem.prev.clone(), live: false, ..mem });
+        self.selection_undo = Some(SelectionUndo {
+            set: mem.prev.clone(),
+            live: false,
+            ..mem
+        });
         self.clear_pick_highlight();
         *self.status = String::from("undo selection");
         true
@@ -87,7 +91,9 @@ impl State {
 
     /// The operation of the click memory is in the document (#6929).
     pub(crate) fn click_op_exists(&self) -> bool {
-        self.selection_undo.as_ref().is_some_and(|m| model::find_by_name(&self.world, &m.op).is_some())
+        self.selection_undo
+            .as_ref()
+            .is_some_and(|m| model::find_by_name(&self.world, &m.op).is_some())
     }
 
     /// After an Undo (#6929): when it removed the operation of the click

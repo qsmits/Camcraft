@@ -51,9 +51,15 @@ pub struct Confined {
 /// boundary, nothing left inside it, and a ring kept whole whose material
 /// side would change because a ring around it was cut open (a hole kept
 /// while its outline is cut open).
-pub fn confine_to_limit(rings: &Region, runs: &[Vec<Point2>], limit: &Region) -> Result<Confined, GenError> {
+pub fn confine_to_limit(
+    rings: &Region,
+    runs: &[Vec<Point2>],
+    limit: &Region,
+) -> Result<Confined, GenError> {
     if limit.is_empty() || limit.area().abs() <= 0.0 {
-        return Err(GenError::Invalid("the Limit boundary encloses no area - pick a closed ring or face".into()));
+        return Err(GenError::Invalid(
+            "the Limit boundary encloses no area - pick a closed ring or face".into(),
+        ));
     }
     let limit = &limit.offset_sharp(ON_LIMIT)?;
     let mut kept: Vec<Loop> = Vec::new();
@@ -78,14 +84,20 @@ pub fn confine_to_limit(rings: &Region, runs: &[Vec<Point2>], limit: &Region) ->
     let mut runs_cut = 0usize;
     for r in runs {
         let pieces = limit.clip_polyline(r, true)?;
-        let whole = pieces.len() == 1 && pieces[0].first() == r.first() && pieces[0].last() == r.last();
+        let whole =
+            pieces.len() == 1 && pieces[0].first() == r.first() && pieces[0].last() == r.last();
         if !whole {
             runs_cut += 1;
         }
         out.extend(pieces.into_iter().filter(|p| long_enough(p)));
     }
     if opened == 0 && dropped == 0 && runs_cut == 0 {
-        return Ok(Confined { rings: rings.clone(), runs: out, opened: 0, note: None });
+        return Ok(Confined {
+            rings: rings.clone(),
+            runs: out,
+            opened: 0,
+            note: None,
+        });
     }
     let kept_region = if opened == 0 && dropped == 0 {
         rings.clone()
@@ -118,12 +130,24 @@ pub fn confine_to_limit(rings: &Region, runs: &[Vec<Point2>], limit: &Region) ->
     if runs_cut > 0 {
         said.push(format!("{runs_cut} open run(s) trimmed to it"));
     }
-    let note = Some(format!("contour: the Limit boundary keeps the cut inside it - {}", said.join("; ")));
-    Ok(Confined { rings: kept_region, runs: out, opened, note })
+    let note = Some(format!(
+        "contour: the Limit boundary keeps the cut inside it - {}",
+        said.join("; ")
+    ));
+    Ok(Confined {
+        rings: kept_region,
+        runs: out,
+        opened,
+        note,
+    })
 }
 
 fn long_enough(p: &[Point2]) -> bool {
-    p.len() >= 2 && p.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum::<f64>() > MIN_STRETCH
+    p.len() >= 2
+        && p.windows(2)
+            .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+            .sum::<f64>()
+            > MIN_STRETCH
 }
 
 /// A ring kept whole must keep its material on the side it had in the
@@ -144,7 +168,10 @@ fn same_side(l: &Loop, full: &Region, kept: &Region) -> Result<(), GenError> {
     }
     let m = Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
     let (nx, ny) = (-(b.y - a.y) / len * PROBE, (b.x - a.x) / len * PROBE);
-    for q in [Point2::new(m.x + nx, m.y + ny), Point2::new(m.x - nx, m.y - ny)] {
+    for q in [
+        Point2::new(m.x + nx, m.y + ny),
+        Point2::new(m.x - nx, m.y - ny),
+    ] {
         if full.contains(q) != kept.contains(q) {
             return Err(GenError::invalid_at(
                 format!(

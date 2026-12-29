@@ -11,14 +11,15 @@
 //!   the clearing region ([`SEED_OUTSIDE`]); the helix disc of radius r0
 //!   about S is inside the clearing region ([`SEED_NO_ROOM`]).
 
-use super::room::planar;
 use super::EntryChoice;
+use super::room::planar;
 use crate::region::{KernelRegion, PlanarRegion};
 use crate::verdict::{Note, Refusal, Stage};
 use crate::{KERNEL_TOL, Point2, Region};
 
 /// Refusal reason: S is not inside the clearing region.
-pub const SEED_OUTSIDE: &str = "the entry point is not inside the clearing region (the area of the tool centre on this level)";
+pub const SEED_OUTSIDE: &str =
+    "the entry point is not inside the clearing region (the area of the tool centre on this level)";
 /// Refusal reason: the helix disc about S does not fit in the clearing region.
 pub const SEED_NO_ROOM: &str = "the helix disc about the entry point does not fit in the clearing region: a wall is nearer than the helix radius";
 /// Refusal reason: the helix about S, with the tool on it, crosses a keep-out area.
@@ -111,12 +112,22 @@ struct Found {
 
 impl SeedRefusal {
     fn new(refusal: Refusal) -> Self {
-        Self(Box::new(Found { refusal, point: None, distance: None, move_by: None }))
+        Self(Box::new(Found {
+            refusal,
+            point: None,
+            distance: None,
+            move_by: None,
+        }))
     }
     fn found(refusal: Refusal, point: Point2, distance: f64, move_by: Option<f64>) -> Self {
         let distance = distance.is_finite().then_some(distance);
         let move_by = move_by.filter(|m| m.is_finite()).map(|m| m.max(0.0));
-        Self(Box::new(Found { refusal, point: Some(point), distance, move_by }))
+        Self(Box::new(Found {
+            refusal,
+            point: Some(point),
+            distance,
+            move_by,
+        }))
     }
     #[must_use]
     pub fn refusal(&self) -> &Refusal {
@@ -177,7 +188,10 @@ impl From<SeedRefusal> for Refusal {
 /// the tool radius, as the helix entry).
 pub fn seed(r: &KernelRegion, choice: &EntryChoice) -> Result<Seed, SeedRefusal> {
     let p = planar(r).map_err(SeedRefusal::new)?;
-    let r0 = choice.material().helix_radius().unwrap_or(0.5 * p.tool().radius());
+    let r0 = choice
+        .material()
+        .helix_radius()
+        .unwrap_or(0.5 * p.tool().radius());
     match choice.pick() {
         Some(at) => check(p, at, r0, None),
         None => {
@@ -190,7 +204,12 @@ pub fn seed(r: &KernelRegion, choice: &EntryChoice) -> Result<Seed, SeedRefusal>
 /// The check of S (3.3), one for a pick and a computed S (`tolerance` is
 /// `Some` for a computed one). The order names the cause that the user can
 /// fix: the keep-out first (a pick inside it is outside the region too).
-fn check(p: &PlanarRegion, at: Point2, r0: f64, tolerance: Option<f64>) -> Result<Seed, SeedRefusal> {
+fn check(
+    p: &PlanarRegion,
+    at: Point2,
+    r0: f64,
+    tolerance: Option<f64>,
+) -> Result<Seed, SeedRefusal> {
     let r = p.tool().radius();
     let (mut gap, near_keep) = nearest(p.keep_out(), at);
     if p.keep_out().contains(at) {
@@ -206,20 +225,32 @@ fn check(p: &PlanarRegion, at: Point2, r0: f64, tolerance: Option<f64>) -> Resul
         return Err(SeedRefusal::found(why, at, wall, Some(wall + r0)));
     }
     if wall < r0 {
-        let why = Refusal::new(Stage::Entry, SEED_NO_ROOM).at(near_wall.unwrap_or(at)).fix("move the entry point away from the wall, or type a smaller helix diameter");
+        let why = Refusal::new(Stage::Entry, SEED_NO_ROOM)
+            .at(near_wall.unwrap_or(at))
+            .fix("move the entry point away from the wall, or type a smaller helix diameter");
         let move_by = tolerance.is_none().then_some(r0 - wall);
         return Err(SeedRefusal::found(why, at, wall, move_by));
     }
     let clearance = wall.min(gap - r);
     let text = match tolerance {
-        None => format!("entry point picked at X{:.4} Y{:.4} (room {clearance:.4} for the helix radius {r0:.4})", at.x, at.y),
+        None => format!(
+            "entry point picked at X{:.4} Y{:.4} (room {clearance:.4} for the helix radius {r0:.4})",
+            at.x, at.y
+        ),
         Some(t) => format!(
             "entry point computed at X{:.4} Y{:.4}: the centre of the largest inscribed circle of the clearing region within {t:.4} (room {clearance:.4} for the helix radius {r0:.4})",
             at.x, at.y
         ),
     };
     let note = Note::new(Stage::Entry, text).map_err(SeedRefusal::new)?;
-    Ok(Seed { at, picked: tolerance.is_none(), r0, clearance, tolerance: tolerance.unwrap_or(0.0), note })
+    Ok(Seed {
+        at,
+        picked: tolerance.is_none(),
+        r0,
+        clearance,
+        tolerance: tolerance.unwrap_or(0.0),
+        note,
+    })
 }
 
 /// The distance from `at` to the edges of `area` and the nearest point of
@@ -245,7 +276,11 @@ fn nearest(area: &Region, at: Point2) -> (f64, Option<Point2>) {
 fn foot(p: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Point2::new(a.x + t * dx, a.y + t * dy)
 }
 
@@ -258,7 +293,11 @@ fn room(p: &PlanarRegion, at: Point2) -> f64 {
     let wall = nearest(p.center(), at).0;
     let wall = if p.center().contains(at) { wall } else { -wall };
     let keep = nearest(p.keep_out(), at).0;
-    let keep = if p.keep_out().contains(at) { -keep } else { keep };
+    let keep = if p.keep_out().contains(at) {
+        -keep
+    } else {
+        keep
+    };
     wall.min(keep - p.tool().radius())
 }
 
@@ -275,7 +314,12 @@ struct Cell {
 impl Cell {
     fn new(p: &PlanarRegion, c: Point2, h: f64) -> Self {
         let room = room(p, c);
-        Self { c, h, room, bound: room + h * std::f64::consts::SQRT_2 }
+        Self {
+            c,
+            h,
+            room,
+            bound: room + h * std::f64::consts::SQRT_2,
+        }
     }
 }
 
@@ -293,7 +337,10 @@ impl PartialOrd for Cell {
 impl Ord for Cell {
     /// The larger bound first; then the lower X, the lower Y (a total, pure order).
     fn cmp(&self, o: &Self) -> std::cmp::Ordering {
-        self.bound.total_cmp(&o.bound).then(o.c.x.total_cmp(&self.c.x)).then(o.c.y.total_cmp(&self.c.y))
+        self.bound
+            .total_cmp(&o.bound)
+            .then(o.c.x.total_cmp(&self.c.x))
+            .then(o.c.y.total_cmp(&self.c.y))
     }
 }
 
@@ -305,19 +352,29 @@ impl Ord for Cell {
 /// or that none fits within its work limit ([`SEED_TOO_LARGE`]); with a
 /// fitting point found, it gives the gap that it proved.
 fn computed(p: &PlanarRegion, r0: f64) -> Result<(Point2, f64), SeedRefusal> {
-    let edges: usize = p.center().loops().iter().chain(p.keep_out().loops()).map(|l| l.points().len()).sum();
-    let too_large = || SeedRefusal::new(Refusal::new(Stage::Entry, SEED_TOO_LARGE).fix("pick the entry point"));
+    let edges: usize = p
+        .center()
+        .loops()
+        .iter()
+        .chain(p.keep_out().loops())
+        .map(|l| l.points().len())
+        .sum();
+    let too_large =
+        || SeedRefusal::new(Refusal::new(Stage::Entry, SEED_TOO_LARGE).fix("pick the entry point"));
     if edges > MAX_SEED_EDGES {
         return Err(too_large());
     }
     let no_room = |at: Option<Point2>, best: f64| {
-        let why = Refusal::new(Stage::Entry, SEED_NO_ROOM).fix("type a smaller helix diameter, or pre-drill a hole");
+        let why = Refusal::new(Stage::Entry, SEED_NO_ROOM)
+            .fix("type a smaller helix diameter, or pre-drill a hole");
         match at {
             Some(at) => SeedRefusal::found(why.at(at), at, best.max(0.0), None),
             None => SeedRefusal::new(why),
         }
     };
-    let Some((lo, hi)) = p.center().bounds() else { return Err(no_room(None, 0.0)) };
+    let Some((lo, hi)) = p.center().bounds() else {
+        return Err(no_room(None, 0.0));
+    };
     let (w, ht) = (hi.x - lo.x, hi.y - lo.y);
     let side = w.min(ht);
     if !(w.is_finite() && ht.is_finite() && side > KERNEL_TOL) {
@@ -339,7 +396,10 @@ fn computed(p: &PlanarRegion, r0: f64) -> Result<(Point2, f64), SeedRefusal> {
     // `nx`, `ny` are whole numbers with `nx * ny * cost <= MAX_SEED_WORK`: the casts are exact.
     for i in 0..nx as u64 {
         for j in 0..ny as u64 {
-            let c = Point2::new(lo.x + (2 * i + 1) as f64 * h0, lo.y + (2 * j + 1) as f64 * h0);
+            let c = Point2::new(
+                lo.x + (2 * i + 1) as f64 * h0,
+                lo.y + (2 * j + 1) as f64 * h0,
+            );
             let cell = Cell::new(p, c, h0);
             if cell.room > best.room {
                 best = cell;

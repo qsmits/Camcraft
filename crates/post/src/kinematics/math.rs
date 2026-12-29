@@ -52,7 +52,10 @@ pub(crate) fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
     ]
 }
 
-pub(crate) fn ensure_finite_scalar(value: f64, field: &'static str) -> Result<f64, KinematicsError> {
+pub(crate) fn ensure_finite_scalar(
+    value: f64,
+    field: &'static str,
+) -> Result<f64, KinematicsError> {
     if value.is_finite() {
         Ok(value)
     } else {
@@ -158,10 +161,7 @@ pub fn validate_trunnion(cfg: &AcTrunnionConfig) -> Result<ValidatedTrunnion, Ki
     }
     if norm(cross(a_unit, spindle_unit)) < PARALLEL_SIN_TOL {
         return Err(KinematicsError::InvalidConfig {
-            message: format!(
-                "axis {} and spindle axis cannot be parallel",
-                cfg.a.name
-            ),
+            message: format!("axis {} and spindle axis cannot be parallel", cfg.a.name),
         });
     }
 
@@ -220,7 +220,10 @@ fn validate_rotary_axis(
     }
     if !axis.axis[0].is_finite() || !axis.axis[1].is_finite() || !axis.axis[2].is_finite() {
         return Err(KinematicsError::InvalidConfig {
-            message: format!("axis {} direction vector contains non-finite values", axis.name),
+            message: format!(
+                "axis {} direction vector contains non-finite values",
+                axis.name
+            ),
         });
     }
     let n = norm(axis.axis);
@@ -242,7 +245,10 @@ fn validate_rotary_axis(
         }
         if lo > hi {
             return Err(KinematicsError::InvalidConfig {
-                message: format!("axis {} travel bounds are inverted ({lo} > {hi})", axis.name),
+                message: format!(
+                    "axis {} travel bounds are inverted ({lo} > {hi})",
+                    axis.name
+                ),
             });
         }
     }
@@ -270,7 +276,10 @@ pub(crate) fn forward_machine_validated(
     let xyz = sub(p_mach, v.work_datum);
 
     let axis_after_c = rodrigues(v.c_unit, phi_c, u);
-    let axis_mach = normalize_finite(rodrigues(v.a_unit, phi_a, axis_after_c), "machine tool axis")?;
+    let axis_mach = normalize_finite(
+        rodrigues(v.a_unit, phi_a, axis_after_c),
+        "machine tool axis",
+    )?;
 
     Ok((
         MachinePose {

@@ -17,7 +17,10 @@ const STAMP_BEFORE_5781: u64 = 2_031_020_164_660_549_542;
 
 fn op(file: &mut Value) -> &mut Value {
     let entities = file["entities"].as_array_mut().expect("entities");
-    let e = entities.iter_mut().find(|e| e["name"] == "P1").expect("P1 is saved");
+    let e = entities
+        .iter_mut()
+        .find(|e| e["name"] == "P1")
+        .expect("P1 is saved");
     &mut e["operation"]
 }
 
@@ -58,27 +61,59 @@ fn a_cache_saved_before_the_fix_must_be_generated_again_before_it_posts() {
     let reopened = new_world();
     camcraft_app::project::open(&reopened, &file.to_string()).expect("the old project opens");
     let at = first_floor_plunge(&reopened);
-    assert!(near(at, 0.0, 4.0), "the old cache plunges at the turned place X0 Y4: {at:?}");
+    assert!(
+        near(at, 0.0, 4.0),
+        "the old cache plunges at the turned place X0 Y4: {at:?}"
+    );
     let e = model::find_by_name(&reopened, "P1").expect("op");
     let status = camcraft_app::operation::status_of(&reopened, &e);
     let nc = std::env::temp_dir().join(format!("camcraft-typed-reopen-{}.nc", std::process::id()));
     let posted = posting::post_script(&reopened, &nc, FANUC).map(|p| p.program);
     let _ = std::fs::remove_file(&nc);
-    let plunge = posted.as_ref().ok().and_then(|t| t.lines().map(str::trim).find(|l| l.contains("Z-8. F200.")));
-    assert_eq!(status, OpStatus::Stale, "the old cache must read Stale; it posts {plunge:?}");
-    assert_ne!(fresh, Value::from(STAMP_BEFORE_5781), "the fix moves the stamp of the fixture");
+    let plunge = posted
+        .as_ref()
+        .ok()
+        .and_then(|t| t.lines().map(str::trim).find(|l| l.contains("Z-8. F200.")));
+    assert_eq!(
+        status,
+        OpStatus::Stale,
+        "the old cache must read Stale; it posts {plunge:?}"
+    );
+    assert_ne!(
+        fresh,
+        Value::from(STAMP_BEFORE_5781),
+        "the fix moves the stamp of the fixture"
+    );
     let why = posted.expect_err("a stale cache never posts");
     assert!(why.contains("P1") && why.contains("regenerate"), "{why}");
 
     let mut h = History::default();
     let t = generate(&reopened, &mut h, "P1");
-    assert_eq!(camcraft_app::operation::status_of(&reopened, &e), OpStatus::Ok);
-    assert!(noted(&t, "down the pre-drilled hole at (4.000, 0.000)"), "{:?}", t.notes);
+    assert_eq!(
+        camcraft_app::operation::status_of(&reopened, &e),
+        OpStatus::Ok
+    );
+    assert!(
+        noted(&t, "down the pre-drilled hole at (4.000, 0.000)"),
+        "{:?}",
+        t.notes
+    );
     let at = first_floor_plunge(&reopened);
-    assert!(near(at, 4.0, 0.0), "generated again, the hole is world X4 Y0: {at:?}");
-    let text = posting::post_script(&reopened, &nc, FANUC).map(|p| p.program).unwrap_or_else(|e| panic!("posts: {e}"));
+    assert!(
+        near(at, 4.0, 0.0),
+        "generated again, the hole is world X4 Y0: {at:?}"
+    );
+    let text = posting::post_script(&reopened, &nc, FANUC)
+        .map(|p| p.program)
+        .unwrap_or_else(|e| panic!("posts: {e}"));
     let _ = std::fs::remove_file(&nc);
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
-    assert!(lines.contains(&"G01 X4. Y0. Z-8. F200."), "the plunge posts at X4 Y0\n{text}");
-    assert!(!lines.contains(&"G01 X0. Y4. Z-8. F200."), "never at the turned place\n{text}");
+    assert!(
+        lines.contains(&"G01 X4. Y0. Z-8. F200."),
+        "the plunge posts at X4 Y0\n{text}"
+    );
+    assert!(
+        !lines.contains(&"G01 X0. Y4. Z-8. F200."),
+        "never at the turned place\n{text}"
+    );
 }

@@ -17,8 +17,8 @@ use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    chamfer, multi_pass, profile_finish, profile_rough, taper, ChamferParams, MultiPassParams,
-    ProfileFinishParams, ProfileRoughParams, TaperParams,
+    ChamferParams, MultiPassParams, ProfileFinishParams, ProfileRoughParams, TaperParams, chamfer,
+    multi_pass, profile_finish, profile_rough, taper,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -39,7 +39,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -56,12 +61,24 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
 /// r 10 wall, chamfered at the bottom end: the face runs from
 /// (r 10, z -14) to (r 8, z -16) - a true 45-degree, width-2 cone.
 fn chamfered() -> Vec<Triangle> {
-    revolve(16, &[(0.0, -16.0), (8.0, -16.0), (10.0, -14.0), (10.0, 40.0), (0.0, 40.0)])
+    revolve(
+        16,
+        &[
+            (0.0, -16.0),
+            (8.0, -16.0),
+            (10.0, -14.0),
+            (10.0, 40.0),
+            (0.0, 40.0),
+        ],
+    )
 }
 
 /// The same bar with no chamfer at all: a square corner at z -16.
 fn wall() -> Vec<Triangle> {
-    revolve(16, &[(0.0, -16.0), (10.0, -16.0), (10.0, 40.0), (0.0, 40.0)])
+    revolve(
+        16,
+        &[(0.0, -16.0), (10.0, -16.0), (10.0, 40.0), (0.0, 40.0)],
+    )
 }
 
 /// A full taper: r 10 at z -16 to r 8 at z 40 (dia 20 to 16).
@@ -73,7 +90,17 @@ fn tapered() -> Vec<Triangle> {
 /// to z 16. Its 1.0 of standing shell gives the multi-pass ladder
 /// a small but real rung count at the seed stepdown.
 fn stepped() -> Vec<Triangle> {
-    revolve(16, &[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)])
+    revolve(
+        16,
+        &[
+            (0.0, -16.0),
+            (6.0, -16.0),
+            (6.0, 2.0),
+            (5.0, 2.0),
+            (5.0, 16.0),
+            (0.0, 16.0),
+        ],
+    )
 }
 
 fn sr(f: &Frame, q: Point3) -> (f64, f64) {
@@ -124,7 +151,10 @@ fn mp(passes: u32, stepdown: f64, stock: f64) -> MultiPassParams {
 
 /// The feeds of a path: every non-rapid move.
 fn feeds(t: &camcraft_motion::cl::Toolpath) -> Vec<&camcraft_motion::cl::Move> {
-    t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .collect()
 }
 
 // ------------------------------------------------------------ chamfer
@@ -222,7 +252,10 @@ fn the_authored_diameters_ride_their_cone() {
     let (s0, r0) = sr(&f, fs[0].to);
     let (s1, r1) = sr(&f, fs[fs.len() - 1].to);
     assert!(s0 < s1, "the ride walks bottom-up: {s0} then {s1}");
-    assert!((r0 - (10.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "start: {r0}");
+    assert!(
+        (r0 - (10.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9,
+        "start: {r0}"
+    );
     assert!((r1 - (8.0 + NOSE)).abs() <= 2.0 * TOL + 1e-9, "end: {r1}");
 }
 
@@ -238,7 +271,10 @@ fn a_straight_taper_is_allowed_and_rides() {
 fn a_cone_the_model_does_not_have_refuses() {
     let e = taper(&wall(), &tp(20.0, 16.0)).expect_err("the wall has no cone");
     let m = format!("{e:?}");
-    assert!(m.contains("not the authored cone") && m.contains("MODELED taper"), "{m}");
+    assert!(
+        m.contains("not the authored cone") && m.contains("MODELED taper"),
+        "{m}"
+    );
 }
 
 #[test]
@@ -350,17 +386,23 @@ fn the_ladder_doors_are_the_profile_roughs() {
 fn the_setup_doors_answer_through_all_three() {
     // A point nose, an empty window: prof::setup's law, one door
     // for every kind that stands on it.
-    let e = chamfer(&wall(), &ChamferParams {
-        nose_radius: 0.0,
-        ..ch(45.0, -16.0, -14.0)
-    })
+    let e = chamfer(
+        &wall(),
+        &ChamferParams {
+            nose_radius: 0.0,
+            ..ch(45.0, -16.0, -14.0)
+        },
+    )
     .expect_err("a point cannot ride");
     assert!(format!("{e:?}").contains("an arc, not a line"), "{e:?}");
-    let e = taper(&wall(), &TaperParams {
-        bottom_z: 40.0,
-        top_z: -16.0,
-        ..tp(20.0, 20.0)
-    })
+    let e = taper(
+        &wall(),
+        &TaperParams {
+            bottom_z: 40.0,
+            top_z: -16.0,
+            ..tp(20.0, 20.0)
+        },
+    )
     .expect_err("an upside-down window");
     assert!(format!("{e:?}").contains("nothing to turn"), "{e:?}");
 }

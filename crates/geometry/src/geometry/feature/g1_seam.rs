@@ -82,12 +82,22 @@ pub struct SourceSides {
 /// face leaves its crease out (no line, so no join). The pick graph and
 /// the re-import follow both build their chains on this one list.
 #[must_use]
-pub fn source_sides(features: &Features, pickable: &[u32], face_of: impl Fn(usize) -> Option<u32>) -> Vec<SourceSides> {
+pub fn source_sides(
+    features: &Features,
+    pickable: &[u32],
+    face_of: impl Fn(usize) -> Option<u32>,
+) -> Vec<SourceSides> {
     let side = |ei: u32| -> Option<SourceSides> {
         let e = features.edges.get(ei as usize)?;
         in_patch(features, e)?;
-        let (a, b) = (face_of(e.facets[0] as usize)?, face_of(e.facets[1] as usize)?);
-        Some(SourceSides { edge: ei, faces: (a.min(b), a.max(b)) })
+        let (a, b) = (
+            face_of(e.facets[0] as usize)?,
+            face_of(e.facets[1] as usize)?,
+        );
+        Some(SourceSides {
+            edge: ei,
+            faces: (a.min(b), a.max(b)),
+        })
     };
     pickable.iter().filter_map(|&ei| side(ei)).collect()
 }
@@ -106,12 +116,21 @@ fn in_patch(features: &Features, e: &TopEdge) -> Option<u32> {
 /// partition the two source faces. Without a partition only a sharp crease
 /// ([`TopEdge::sharp`]) has one; with a partition a listed crease has one
 /// when it is sharp or separates two source faces. `None` for any other edge.
-fn inner_key(features: &Features, sides: Option<&[SourceSides]>, i: u32, e: &TopEdge) -> Option<(u32, Option<(u32, u32)>)> {
+fn inner_key(
+    features: &Features,
+    sides: Option<&[SourceSides]>,
+    i: u32,
+    e: &TopEdge,
+) -> Option<(u32, Option<(u32, u32)>)> {
     let p = in_patch(features, e)?;
     let Some(list) = sides else {
         return e.sharp.then_some((p, None));
     };
-    let s = list.binary_search_by_key(&i, |s| s.edge).ok().and_then(|k| list.get(k))?.faces;
+    let s = list
+        .binary_search_by_key(&i, |s| s.edge)
+        .ok()
+        .and_then(|k| list.get(k))?
+        .faces;
     (e.sharp || s.0 != s.1).then_some((p, Some(s)))
 }
 
@@ -121,15 +140,25 @@ fn inner_key(features: &Features, sides: Option<&[SourceSides]>, i: u32, e: &Top
 /// faces. Conservative: a degenerate edge, or a sharp crease the list
 /// misses, counts, so it can only block a join.
 fn is_line(features: &Features, sides: Option<&[SourceSides]>, i: u32, e: &TopEdge) -> bool {
-    e.kind != EdgeKind::Crease || patch_pair(features, e).is_some() || e.sharp || inner_key(features, sides, i, e).is_some()
+    e.kind != EdgeKind::Crease
+        || patch_pair(features, e).is_some()
+        || e.sharp
+        || inner_key(features, sides, i, e).is_some()
 }
 
 /// Do `a` and `b` bound the same sides: one patch pair, or one patch with
 /// the same source faces on both sides?
-fn same_sides(features: &Features, sides: Option<&[SourceSides]>, (ia, a): (u32, &TopEdge), (ib, b): (u32, &TopEdge)) -> bool {
+fn same_sides(
+    features: &Features,
+    sides: Option<&[SourceSides]>,
+    (ia, a): (u32, &TopEdge),
+    (ib, b): (u32, &TopEdge),
+) -> bool {
     match (patch_pair(features, a), patch_pair(features, b)) {
         (Some(pa), Some(pb)) => pa == pb,
-        (None, None) => matches!((inner_key(features, sides, ia, a), inner_key(features, sides, ib, b)), (Some(x), Some(y)) if x == y),
+        (None, None) => {
+            matches!((inner_key(features, sides, ia, a), inner_key(features, sides, ib, b)), (Some(x), Some(y)) if x == y)
+        }
         _ => false,
     }
 }
@@ -149,7 +178,12 @@ pub(super) fn inner_lines(features: &Features, sides: Option<&[SourceSides]>) ->
     let sides = sorted(sides);
     (0..features.edges.len())
         .filter_map(|i| u32::try_from(i).ok())
-        .filter(|&i| features.edges.get(i as usize).is_some_and(|e| inner_key(features, sides, i, e).is_some()))
+        .filter(|&i| {
+            features
+                .edges
+                .get(i as usize)
+                .is_some_and(|e| inner_key(features, sides, i, e).is_some())
+        })
         .collect()
 }
 
@@ -166,18 +200,27 @@ pub(super) fn seam_joins(
     let cos_max = CHAIN_TANGENT_DEG.to_radians().cos();
     let mut out = Vec::new();
     for (v, list) in incident {
-        let mut lines = list.iter().copied().filter(|&i| features.edges.get(i as usize).is_some_and(|e| is_line(features, sides, i, e)));
+        let mut lines = list.iter().copied().filter(|&i| {
+            features
+                .edges
+                .get(i as usize)
+                .is_some_and(|e| is_line(features, sides, i, e))
+        });
         let (Some(ia), Some(ib), None) = (lines.next(), lines.next(), lines.next()) else {
             continue;
         };
-        let (Some(ea), Some(eb)) = (features.edges.get(ia as usize), features.edges.get(ib as usize)) else {
+        let (Some(ea), Some(eb)) = (
+            features.edges.get(ia as usize),
+            features.edges.get(ib as usize),
+        ) else {
             continue;
         };
         if !same_sides(features, sides, (ia, ea), (ib, eb)) {
             continue;
         }
         let pos = |i: u32| lattice.get(i as usize).copied();
-        if let (Some(q), Some(pa), Some(pb)) = (pos(*v), pos(other_end(ea, *v)), pos(other_end(eb, *v)))
+        if let (Some(q), Some(pa), Some(pb)) =
+            (pos(*v), pos(other_end(ea, *v)), pos(other_end(eb, *v)))
             && tangent_at(q, pa, pb, cos_max)
         {
             out.push((*v, ia, ib));
@@ -201,12 +244,23 @@ mod tests {
 
     /// A two-facet crease from `a` to `b` whose facets are `f0`, `f1`.
     fn crease(a: u32, b: u32, f0: u32, f1: u32, sharp: bool) -> TopEdge {
-        TopEdge { a, b, kind: EdgeKind::Crease, facets: [f0, f1, 0], n_facets: 2, sharp }
+        TopEdge {
+            a,
+            b,
+            kind: EdgeKind::Crease,
+            facets: [f0, f1, 0],
+            n_facets: 2,
+            sharp,
+        }
     }
 
     /// Features with these edges; facets 0..4 are patch 0, 4..8 patch 1.
     fn features(edges: Vec<TopEdge>) -> Features {
-        Features { facet_patch: vec![0, 0, 0, 0, 1, 1, 1, 1], edges, ..Features::default() }
+        Features {
+            facet_patch: vec![0, 0, 0, 0, 1, 1, 1, 1],
+            edges,
+            ..Features::default()
+        }
     }
 
     fn joins(f: &Features) -> Vec<(u32, u32, u32)> {
@@ -226,7 +280,11 @@ mod tests {
 
     /// The source sides of edges `0..`, in order: `faces[i]` for edge `i`.
     fn sides(faces: &[(u32, u32)]) -> Vec<SourceSides> {
-        faces.iter().zip(0u32..).map(|(&faces, edge)| SourceSides { edge, faces }).collect()
+        faces
+            .iter()
+            .zip(0u32..)
+            .map(|(&faces, edge)| SourceSides { edge, faces })
+            .collect()
     }
 
     /// #6930: a shallow crease (no piece is sharp) that two source faces
@@ -234,7 +292,10 @@ mod tests {
     #[test]
     fn two_shallow_source_pieces_inside_one_patch_join() {
         let f = features(vec![crease(0, 1, 0, 1, false), crease(1, 2, 2, 3, false)]);
-        assert_eq!(joins_in(&f, Some(&sides(&[(3, 7), (3, 7)]))), vec![(1, 0, 1)]);
+        assert_eq!(
+            joins_in(&f, Some(&sides(&[(3, 7), (3, 7)]))),
+            vec![(1, 0, 1)]
+        );
         // Without the partition the same pieces are no lines (and no picks).
         assert!(joins(&f).is_empty());
     }
@@ -243,7 +304,10 @@ mod tests {
     fn a_sharp_piece_joins_a_shallow_piece_of_the_same_source_faces() {
         // The issue's ring: the bend passes the weld limit mid-height only.
         let f = features(vec![crease(0, 1, 0, 1, true), crease(1, 2, 2, 3, false)]);
-        assert_eq!(joins_in(&f, Some(&sides(&[(3, 7), (3, 7)]))), vec![(1, 0, 1)]);
+        assert_eq!(
+            joins_in(&f, Some(&sides(&[(3, 7), (3, 7)]))),
+            vec![(1, 0, 1)]
+        );
     }
 
     #[test]
@@ -262,10 +326,18 @@ mod tests {
 
     #[test]
     fn a_third_source_line_keeps_the_vertex_a_corner() {
-        let f = features(vec![crease(0, 1, 0, 1, false), crease(1, 2, 2, 3, false), crease(1, 9, 0, 2, false)]);
+        let f = features(vec![
+            crease(0, 1, 0, 1, false),
+            crease(1, 2, 2, 3, false),
+            crease(1, 9, 0, 2, false),
+        ]);
         assert!(joins_in(&f, Some(&sides(&[(3, 7), (3, 7), (7, 8)]))).is_empty());
         // A sharp branch the list misses still counts as a line.
-        let f = features(vec![crease(0, 1, 0, 1, false), crease(1, 2, 2, 3, false), crease(1, 9, 0, 2, true)]);
+        let f = features(vec![
+            crease(0, 1, 0, 1, false),
+            crease(1, 2, 2, 3, false),
+            crease(1, 9, 0, 2, true),
+        ]);
         assert!(joins_in(&f, Some(&sides(&[(3, 7), (3, 7)]))).is_empty());
     }
 
@@ -284,9 +356,28 @@ mod tests {
         assert!(joins_in(&f, Some(&[])).is_empty());
         let mut l = sides(&[(3, 7), (3, 7)]);
         l.reverse();
-        assert!(joins_in(&f, Some(&l)).is_empty(), "an unsorted list is no list");
-        let dup = [SourceSides { edge: 0, faces: (3, 7) }, SourceSides { edge: 0, faces: (3, 7) }, SourceSides { edge: 1, faces: (3, 7) }];
-        assert!(joins_in(&f, Some(&dup)).is_empty(), "a repeated edge is no list");
+        assert!(
+            joins_in(&f, Some(&l)).is_empty(),
+            "an unsorted list is no list"
+        );
+        let dup = [
+            SourceSides {
+                edge: 0,
+                faces: (3, 7),
+            },
+            SourceSides {
+                edge: 0,
+                faces: (3, 7),
+            },
+            SourceSides {
+                edge: 1,
+                faces: (3, 7),
+            },
+        ];
+        assert!(
+            joins_in(&f, Some(&dup)).is_empty(),
+            "a repeated edge is no list"
+        );
     }
 
     #[test]
@@ -312,7 +403,11 @@ mod tests {
     #[test]
     fn a_third_sharp_line_keeps_the_vertex_a_corner() {
         // Point 9 is off the line: a branch of one more sharp crease.
-        let f = features(vec![crease(0, 1, 0, 1, true), crease(1, 2, 2, 3, true), crease(1, 9, 0, 2, true)]);
+        let f = features(vec![
+            crease(0, 1, 0, 1, true),
+            crease(1, 2, 2, 3, true),
+            crease(1, 9, 0, 2, true),
+        ]);
         assert!(joins(&f).is_empty());
     }
 
@@ -342,7 +437,10 @@ mod tests {
         assert!(joins(&f).is_empty());
         let f = features(vec![crease(0, 1, 0, 1, true), crease(1, 77, 2, 3, true)]);
         assert!(joins(&f).is_empty());
-        let mut bad = Features { facet_patch: vec![u32::MAX; 4], ..Features::default() };
+        let mut bad = Features {
+            facet_patch: vec![u32::MAX; 4],
+            ..Features::default()
+        };
         bad.edges = vec![crease(0, 1, 0, 1, true), crease(1, 2, 2, 3, true)];
         assert!(joins(&bad).is_empty());
     }

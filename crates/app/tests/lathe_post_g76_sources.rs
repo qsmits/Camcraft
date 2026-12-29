@@ -45,7 +45,10 @@ fn flank_area() -> ThreadInfeed {
 /// The Z word of the first line of `text` that starts with `head` and
 /// contains `marker`.
 fn z_of(text: &str, head: &str, marker: &str) -> f64 {
-    let line = text.lines().find(|l| l.starts_with(head) && l.contains(marker)).expect("the block");
+    let line = text
+        .lines()
+        .find(|l| l.starts_with(head) && l.contains(marker))
+        .expect("the block");
     line.split_whitespace()
         .find_map(|w| w.strip_prefix('Z'))
         .and_then(|z| z.parse::<f64>().ok())
@@ -55,9 +58,15 @@ fn z_of(text: &str, head: &str, marker: &str) -> f64 {
 /// The positioning Z right before the cycle: the start point A.
 fn start_z(text: &str) -> f64 {
     let lines: Vec<&str> = text.lines().collect();
-    let at = lines.iter().position(|l| l.starts_with("G76")).expect("a G76 block");
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("G76"))
+        .expect("a G76 block");
     let before = lines.get(at.wrapping_sub(1)).copied().unwrap_or_default();
-    assert!(before.starts_with("G00"), "the cycle is not entered from a G00: {before}\n{text}");
+    assert!(
+        before.starts_with("G00"),
+        "the cycle is not entered from a G00: {before}\n{text}"
+    );
     z_of(before, "G00", "Z")
 }
 
@@ -72,10 +81,16 @@ fn each_pass_starts_on_the_crest_flank_line_along_the_travel() {
     // A: the posted start point is the record's start, the station where
     // a zero-depth pass on the flank line would start (point B's Z).
     let a_z = start_z(&text);
-    assert!((a_z - z0).abs() < 1e-3, "G00 Z{a_z} vs the record start {z0}\n{text}");
+    assert!(
+        (a_z - z0).abs() < 1e-3,
+        "G00 Z{a_z} vs the record start {z0}\n{text}"
+    );
     // The travel runs from A toward the posted end Z (-Z here).
     let end_z = z_of(&text, "G76", "F");
-    assert!(end_z < a_z, "the cycle runs toward -Z: A {a_z}, end {end_z}");
+    assert!(
+        end_z < a_z,
+        "the cycle runs toward -Z: A {a_z}, end {end_z}"
+    );
     // Each deeper pass starts further along that travel, depth x tan(a/2)
     // from A: the leading flank cuts (single-edge infeed).
     for w in passes.windows(2) {
@@ -85,7 +100,10 @@ fn each_pass_starts_on_the_crest_flank_line_along_the_travel() {
         }
     }
     let (z_root, _) = passes.last().copied().expect("passes");
-    assert!((z_root - (z0 - k * tan)).abs() < 1e-3, "the root pass starts k*tan(a/2) from A: {passes:?}");
+    assert!(
+        (z_root - (z0 - k * tan)).abs() < 1e-3,
+        "the root pass starts k*tan(a/2) from A: {passes:?}"
+    );
     same_ladder(&world, &text);
 }
 
@@ -101,9 +119,15 @@ fn every_pass_runs_to_the_posted_end_z_inside_the_root_pass() {
     let (passes, _) = laid(&world);
     assert_eq!(ends.len(), passes.len(), "one end for each pass: {ends:?}");
     // The posted end point D is the record's end: the root pass's end.
-    assert!((end_z - record_end).abs() < 1e-3, "G76 Z{end_z} vs the record end {record_end}");
+    assert!(
+        (end_z - record_end).abs() < 1e-3,
+        "G76 Z{end_z} vs the record end {record_end}"
+    );
     let last = ends.last().copied().expect("ends");
-    assert!((last - end_z).abs() < 1e-3, "the root pass ends at D: {ends:?}");
+    assert!(
+        (last - end_z).abs() < 1e-3,
+        "the root pass ends at D: {ends:?}"
+    );
     // The control runs EVERY pass to D. The kernel lays a shallower pass
     // short of D by (k - depth) x tan(a/2): the control's extra length is
     // that much, at that depth, inside the groove the root pass cuts to
@@ -111,7 +135,10 @@ fn every_pass_runs_to_the_posted_end_z_inside_the_root_pass() {
     // docs/decisions/1896-thread-pass-ends.md.
     for (end, (_, depth)) in ends.iter().zip(&passes) {
         let short = (k - depth) * tan;
-        assert!((end - (end_z + short)).abs() < 1e-3, "pass at {depth}: ends {end}, D {end_z}, short {short}");
+        assert!(
+            (end - (end_z + short)).abs() < 1e-3,
+            "pass at {depth}: ends {end}, D {end_z}, short {short}"
+        );
         assert!(*end >= end_z - 1e-3, "a pass ends past D: {ends:?}");
     }
 }
@@ -136,7 +163,11 @@ fn the_minimum_depth_clamps_the_cut_of_one_pass() {
     // last one may stop at k - d).
     for n in 1..rough {
         let cut = depths[n] - depths[n - 1];
-        assert!(cut >= dmin - 1e-3 || (depths[n] - (k - d)).abs() < 1e-3, "pass {}: cut {cut} < {dmin}: {depths:?}", n + 1);
+        assert!(
+            cut >= dmin - 1e-3 || (depths[n] - (k - d)).abs() < 1e-3,
+            "pass {}: cut {cut} < {dmin}: {depths:?}",
+            n + 1
+        );
     }
     // The other reading - clamp against the UNCLAMPED rung before,
     // dd*sqrt(n-1) + dmin - gives a different ladder, so this pin tells
@@ -144,15 +175,23 @@ fn the_minimum_depth_clamps_the_cut_of_one_pass() {
     let mut other = Vec::new();
     for n in 1.. {
         let nf = n as f64;
-        let next = (dd * nf.sqrt()).max(if n == 1 { 0.0 } else { dd * (nf - 1.0).sqrt() + dmin });
+        let next = (dd * nf.sqrt()).max(if n == 1 {
+            0.0
+        } else {
+            dd * (nf - 1.0).sqrt() + dmin
+        });
         if next >= k - d - 1e-9 {
             other.push(k - d);
             break;
         }
         other.push(next);
     }
-    let differs = other.len() != rough || other.iter().zip(&depths).any(|(o, w)| (o - w).abs() > 1e-3);
-    assert!(differs, "the two readings agree here, the pin is blind: {other:?}");
+    let differs =
+        other.len() != rough || other.iter().zip(&depths).any(|(o, w)| (o - w).abs() > 1e-3);
+    assert!(
+        differs,
+        "the two readings agree here, the pin is blind: {other:?}"
+    );
     let (want, _) = control_depths(&text);
     assert_eq!(want.len(), depths.len(), "{want:?} vs {depths:?}");
 }

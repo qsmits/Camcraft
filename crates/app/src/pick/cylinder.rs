@@ -30,7 +30,9 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::{Point3, Triangle, feature, quat_conjugate, quat_mul, quat_rotate_point, transform_point};
+use crate::geometry::{
+    Point3, Triangle, feature, quat_conjugate, quat_mul, quat_rotate_point, transform_point,
+};
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 use crate::pick::align::{cross, norm, quat_from_axes, scale, sub};
@@ -117,7 +119,8 @@ pub fn align_from_cylinder(
         }
     }
     let (colx, coly, colz) = frame_cols(d, fill, target);
-    let q = quat_from_axes(colx, coly, colz).ok_or("the wall does not make a usable frame - re-pick it")?;
+    let q = quat_from_axes(colx, coly, colz)
+        .ok_or("the wall does not make a usable frame - re-pick it")?;
     let rot = quat_conjugate(q);
     // The typed angle, about the world axis it landed on, after the
     // landing: the landed axis stays put, the rest swings by it.
@@ -133,7 +136,10 @@ pub fn align_from_cylinder(
     if min.iter().chain(&max).any(|v| !v.is_finite())
         || min.iter().zip(&max).any(|(lo, hi)| lo > hi)
     {
-        return Err(format!("'{}' has no finite model bounds - re-pick it", pick.entity));
+        return Err(format!(
+            "'{}' has no finite model bounds - re-pick it",
+            pick.entity
+        ));
     }
     let c = Point3::new(
         0.5 * bounds.min.x + 0.5 * bounds.max.x,
@@ -142,7 +148,10 @@ pub fn align_from_cylinder(
     );
     let c = transform_point(c, held.pos, held.rot);
     let rc = quat_rotate_point(rot, c);
-    let turn = Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot };
+    let turn = Location {
+        pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z),
+        rot,
+    };
     let out = setup_align::compose(turn, held);
     // Prove the landing before the command stores anything: through
     // the new alignment the wall's axis runs along the chosen world
@@ -153,7 +162,10 @@ pub fn align_from_cylinder(
     if miss > LAND_TOL {
         return Err("the wall does not make a usable frame - re-pick it".into());
     }
-    let finite = [out.pos.x, out.pos.y, out.pos.z].iter().chain(&out.rot).all(|v| v.is_finite());
+    let finite = [out.pos.x, out.pos.y, out.pos.z]
+        .iter()
+        .chain(&out.rot)
+        .all(|v| v.is_finite());
     if !finite {
         return Err("the wall does not make a finite alignment - re-pick it".into());
     }
@@ -178,7 +190,9 @@ pub(super) fn axis_through(world: &World, rot: [f64; 4], g: &GeoSel) -> Result<[
             label()
         ));
     };
-    let _patch = feature::patches(&features).into_iter().find(|p| p.id == pid);
+    let _patch = feature::patches(&features)
+        .into_iter()
+        .find(|p| p.id == pid);
     if _patch.is_none() {
         return Err(format!(
             "{} is no longer in the model - re-pick it",
@@ -188,7 +202,11 @@ pub(super) fn axis_through(world: &World, rot: [f64; 4], g: &GeoSel) -> Result<[
     let patch_faces: Vec<_> = _patch.into_iter().flat_map(|p| p.faces.clone()).collect();
     // The wall's facet normals, in the model's own frame.
     let mut normals: Vec<[f64; 3]> = Vec::new();
-    for face in features.faces.iter().filter(|f| patch_faces.contains(&f.id)) {
+    for face in features
+        .faces
+        .iter()
+        .filter(|f| patch_faces.contains(&f.id))
+    {
         for &i in &face.facets {
             if let Some(t) = tris.get(i as usize)
                 && let Some(n) = unit_normal(t)
@@ -197,7 +215,9 @@ pub(super) fn axis_through(world: &World, rot: [f64; 4], g: &GeoSel) -> Result<[
             }
         }
     }
-    let first = *normals.first().ok_or("the picked wall has no area - re-pick it")?;
+    let first = *normals
+        .first()
+        .ok_or("the picked wall has no area - re-pick it")?;
     // The wall normal most perpendicular to the first: their cross is
     // exactly along the axis (both are perpendicular to it), and the
     // widest choice keeps the cross well away from zero.
@@ -256,7 +276,11 @@ fn frame_cols(d: [f64; 3], fill: [f64; 3], target: TargetAxis) -> ([f64; 3], [f6
     let along = fill[0] * d[0] + fill[1] * d[1] + fill[2] * d[2];
     let f = sub(fill, scale(d, along));
     let l = norm(f);
-    let f = if l.is_finite() && l > 0.0 { scale(f, 1.0 / l) } else { [1.0, 0.0, 0.0] };
+    let f = if l.is_finite() && l > 0.0 {
+        scale(f, 1.0 / l)
+    } else {
+        [1.0, 0.0, 0.0]
+    };
     match target.slot() {
         0 => (d, f, cross(d, f)),
         1 => (f, d, cross(f, d)),

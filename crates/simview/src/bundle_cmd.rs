@@ -7,7 +7,7 @@ use std::path::Path;
 
 use camcraft_sim::sim_bundle::load_bundle;
 
-use crate::{die, EXIT_NOT_JUDGED, EXIT_OK};
+use crate::{EXIT_NOT_JUDGED, EXIT_OK, die};
 
 const USAGE: &str = "\
 camcraft-sim --bundle <dir> - load an open camcraft.sim-bundle.v1 directory

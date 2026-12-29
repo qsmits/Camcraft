@@ -3,7 +3,7 @@
 //! (docs/decisions/3919-standard-holders-3.md); an ER50 nut wider than
 //! its flange is drawn whole, down to the flange.
 
-use super::super::{find, library, Clamp, HolderEntry, LibraryError, ER50};
+use super::super::{Clamp, ER50, HolderEntry, LibraryError, find, library};
 use super::*;
 use crate::spun::SpunProfile;
 
@@ -12,20 +12,43 @@ fn entry(name: &str) -> HolderEntry {
 }
 
 fn zr(e: &HolderEntry, nose: f64, gauge_len: f64) -> Vec<(f64, f64)> {
-    e.points(nose, gauge_len).expect("draws").iter().map(|p| (p.z, p.r)).collect()
+    e.points(nose, gauge_len)
+        .expect("draws")
+        .iter()
+        .map(|p| (p.z, p.r))
+        .collect()
 }
 
 fn close(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p.0 - q.0).abs() < 1e-9 && (p.1 - q.1).abs() < 1e-9)
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(p, q)| (p.0 - q.0).abs() < 1e-9 && (p.1 - q.1).abs() < 1e-9)
 }
 
 /// The SK50 row and the ER50 nut, as recorded (mm).
 #[test]
 fn sk50_and_er50_match_the_recorded_table() {
-    let row = |t: Taper| (t.name, t.gauge_d, t.flange_d, t.standoff, t.flange_t, t.ring);
+    let row = |t: Taper| {
+        (
+            t.name, t.gauge_d, t.flange_d, t.standoff, t.flange_t, t.ring,
+        )
+    };
     assert_eq!(row(SK50), ("SK50", 69.85, 97.5, 3.2, 15.9, "flange"));
-    assert!((SK50.front_face() - 19.1).abs() < 1e-9, "the SK30 / SK40 flange front");
-    assert_eq!((ER50.name, ER50.min_bore, ER50.max_bore, ER50.nut_d, ER50.nut_len), ("ER50", 5.0, 34.0, 78.0, 40.0));
+    assert!(
+        (SK50.front_face() - 19.1).abs() < 1e-9,
+        "the SK30 / SK40 flange front"
+    );
+    assert_eq!(
+        (
+            ER50.name,
+            ER50.min_bore,
+            ER50.max_bore,
+            ER50.nut_d,
+            ER50.nut_len
+        ),
+        ("ER50", 5.0, 34.0, 78.0, 40.0)
+    );
 }
 
 /// SK50 lists ER16-ER50, then every Weldon bore, all at 100 mm; ER50
@@ -35,17 +58,36 @@ fn sk50_and_er50_match_the_recorded_table() {
 fn the_sk50_and_er50_entries_are_listed() {
     let lib = library();
     let names = |t: &str| -> Vec<String> {
-        lib.iter().filter(|e| e.taper.is_some_and(|x| x.name == t) && !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::DrillChuck { .. })).map(HolderEntry::name).collect()
+        lib.iter()
+            .filter(|e| {
+                e.taper.is_some_and(|x| x.name == t)
+                    && !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::DrillChuck { .. })
+            })
+            .map(HolderEntry::name)
+            .collect()
     };
     let sk50 = names("SK50");
     assert_eq!(sk50.len(), 6 + 11);
-    let ers: Vec<String> = ["ER16", "ER20", "ER25", "ER32", "ER40", "ER50"].iter().map(|e| format!("SK50 {e}")).collect();
+    let ers: Vec<String> = ["ER16", "ER20", "ER25", "ER32", "ER40", "ER50"]
+        .iter()
+        .map(|e| format!("SK50 {e}"))
+        .collect();
     assert_eq!(sk50[..6], ers[..]);
-    for want in ["SK50 Weldon 6 mm", "SK50 Weldon 20 mm", "SK50 Weldon 1/4 in", "SK50 Weldon 3/4 in"] {
+    for want in [
+        "SK50 Weldon 6 mm",
+        "SK50 Weldon 20 mm",
+        "SK50 Weldon 1/4 in",
+        "SK50 Weldon 3/4 in",
+    ] {
         assert!(sk50.iter().any(|n| n == want), "{want}");
     }
     // The shrink-fit chucks (slice 4) keep their own short-series lengths.
-    assert!(lib.iter().filter(|e| e.taper == Some(SK50) && !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::DrillChuck { .. })).all(|e| e.gauge_len == 100.0));
+    assert!(
+        lib.iter()
+            .filter(|e| e.taper == Some(SK50)
+                && !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::DrillChuck { .. }))
+            .all(|e| e.gauge_len == 100.0)
+    );
     for t in ["BT40", "CAT40", "SK40", "BT50", "CAT50", "SK50"] {
         assert_eq!(entry(&format!("{t} ER50")).gauge_len, 100.0, "{t}");
     }
@@ -111,7 +153,10 @@ fn a_bt40_er50_body_wider_than_its_flange_is_drawn_whole() {
     assert!((s.max_radius() - 39.0).abs() < 1e-9);
     // The flange front, the 40 mm nut and 1 mm of body.
     assert!((e.min_gauge() - 68.0).abs() < 1e-9);
-    assert!(matches!(e.points(0.0, 67.0), Err(LibraryError::TooShort { .. })));
+    assert!(matches!(
+        e.points(0.0, 67.0),
+        Err(LibraryError::TooShort { .. })
+    ));
 }
 
 /// An ER50 chuck takes Ø5-34 shanks and refuses the rest by name.

@@ -32,7 +32,10 @@ use camcraft_geometry::geo2d::{point_segment_distance, segment_gap, segments_cro
 
 use std::cell::OnceCell;
 
-use super::{BAD_PATH, CROSSES_CUT, CUTS_PART, DEPTH_STEP, HITS_FIXTURE, Hop, LiftReason, LinkPolicy, LinkProof, LinkTally, Level, NOT_PLANAR_LINK, UNCUT_STOCK, USER_RETRACT};
+use super::{
+    BAD_PATH, CROSSES_CUT, CUTS_PART, DEPTH_STEP, HITS_FIXTURE, Hop, Level, LiftReason, LinkPolicy,
+    LinkProof, LinkTally, NOT_PLANAR_LINK, UNCUT_STOCK, USER_RETRACT,
+};
 use crate::entry::legal_room;
 use crate::plan::Cut;
 use crate::region::{KernelRegion, PlanarRegion};
@@ -68,8 +71,16 @@ impl Line {
         Self::path(pts)
     }
     fn path(pts: Vec<Point2>) -> Self {
-        let lo = pts.iter().fold(Point2::new(f64::INFINITY, f64::INFINITY), |m, p| Point2::new(m.x.min(p.x), m.y.min(p.y)));
-        let hi = pts.iter().fold(Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY), |m, p| Point2::new(m.x.max(p.x), m.y.max(p.y)));
+        let lo = pts
+            .iter()
+            .fold(Point2::new(f64::INFINITY, f64::INFINITY), |m, p| {
+                Point2::new(m.x.min(p.x), m.y.min(p.y))
+            });
+        let hi = pts
+            .iter()
+            .fold(Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY), |m, p| {
+                Point2::new(m.x.max(p.x), m.y.max(p.y))
+            });
         Self { pts, lo, hi }
     }
     /// The distance from `q` to the line, or a bound above `cap` when the
@@ -80,7 +91,10 @@ impl Line {
         if dx.hypot(dy) > cap {
             return f64::INFINITY;
         }
-        self.pts.windows(2).map(|w| point_segment_distance(q, w[0], w[1])).fold(f64::INFINITY, f64::min)
+        self.pts
+            .windows(2)
+            .map(|w| point_segment_distance(q, w[0], w[1]))
+            .fold(f64::INFINITY, f64::min)
     }
     /// True when the segment `a`-`b` meets the line. A cut already made is
     /// met only by a proper crossing (the verifier's crossing law): a link
@@ -97,7 +111,8 @@ impl Line {
             if made {
                 return segments_cross(a, b, w[0], w[1]);
             }
-            let joint = point_segment_distance(ends.0, w[0], w[1]) <= APART || point_segment_distance(ends.1, w[0], w[1]) <= APART;
+            let joint = point_segment_distance(ends.0, w[0], w[1]) <= APART
+                || point_segment_distance(ends.1, w[0], w[1]) <= APART;
             !joint && segment_gap(a, b, w[0], w[1]) <= APART
         })
     }
@@ -142,7 +157,8 @@ impl Proof<'_> {
         };
         let in_zone = zone.contains(q) && to_loops(q, zone.loops()) > KERNEL_TOL;
         let keep = self.p.keep_out();
-        let clear_of_keep = keep.is_empty() || (!in_area(keep, q) && to_loops(q, keep.loops()) > self.r);
+        let clear_of_keep =
+            keep.is_empty() || (!in_area(keep, q) && to_loops(q, keep.loops()) > self.r);
         !in_zone && clear_of_keep && in_area(room, q)
     }
 
@@ -150,13 +166,18 @@ impl Proof<'_> {
     pub(super) fn samples(&self, a: Point2, b: Point2) -> Vec<Point2> {
         let len = (b.x - a.x).hypot(b.y - a.y);
         let step = STEP * self.r;
-        let n = if len.is_finite() && step > 0.0 { (len / step).ceil().clamp(1.0, 1e6) } else { 1.0 };
+        let n = if len.is_finite() && step > 0.0 {
+            (len / step).ceil().clamp(1.0, 1e6)
+        } else {
+            1.0
+        };
         let n = n as usize;
-        (0..=n).map(|i| {
-            let t = i as f64 / n as f64;
-            Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y))
-        })
-        .collect()
+        (0..=n)
+            .map(|i| {
+                let t = i as f64 / n as f64;
+                Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y))
+            })
+            .collect()
     }
 
     /// The proof of one chord, `skip` the index of a made cut that the
@@ -170,7 +191,12 @@ impl Proof<'_> {
     /// swath into uncut stock (`UNCUT_STOCK`). The swath test bounds what
     /// the disc cuts beyond the disc of a made cut, whatever stock is
     /// there, so it reads a centre in the band as any other centre.
-    pub(super) fn chord(&self, a: Point2, b: Point2, skip: Option<usize>) -> Result<(), LiftReason> {
+    pub(super) fn chord(
+        &self,
+        a: Point2,
+        b: Point2,
+        skip: Option<usize>,
+    ) -> Result<(), LiftReason> {
         if near(a, b) {
             return Ok(());
         }
@@ -178,7 +204,10 @@ impl Proof<'_> {
         self.room(&pts)?;
         self.crossing(a, b, skip)?;
         let (air, reach) = (self.p.air(), SWATH * self.r);
-        if !pts.iter().all(|&q| in_area(air, q) || self.deep.iter().any(|l| l.dist(q, reach) <= reach)) {
+        if !pts
+            .iter()
+            .all(|&q| in_area(air, q) || self.deep.iter().any(|l| l.dist(q, reach) <= reach))
+        {
             return Err(LiftReason(UNCUT_STOCK));
         }
         Ok(())
@@ -189,19 +218,36 @@ impl Proof<'_> {
     /// a keep-out area) or `CUTS_PART`.
     pub(super) fn room(&self, pts: &[Point2]) -> Result<(), LiftReason> {
         let air = self.p.air();
-        if pts.iter().all(|&q| in_area(self.p.center(), q) || in_area(air, q) || self.in_band(q)) {
+        if pts
+            .iter()
+            .all(|&q| in_area(self.p.center(), q) || in_area(air, q) || self.in_band(q))
+        {
             return Ok(());
         }
         let keep = self.p.keep_out();
-        let fixture = !keep.is_empty() && pts.iter().any(|&q| in_area(keep, q) || to_loops(q, keep.loops()) <= self.r);
+        let fixture = !keep.is_empty()
+            && pts
+                .iter()
+                .any(|&q| in_area(keep, q) || to_loops(q, keep.loops()) <= self.r);
         Err(LiftReason(if fixture { HITS_FIXTURE } else { CUTS_PART }))
     }
 
     /// The crossing test of the chord `a`-`b`: it crosses no made cut (but
     /// the one of index `skip`), no stay-down link before it, and touches
     /// no planned cut away from the two ends of the link (`CROSSES_CUT`).
-    pub(super) fn crossing(&self, a: Point2, b: Point2, skip: Option<usize>) -> Result<(), LiftReason> {
-        let made = self.made.iter().enumerate().filter(|(i, _)| Some(*i) != skip).chain(self.links.iter().enumerate()).any(|(_, l)| l.meets(a, b, self.ends, true));
+    pub(super) fn crossing(
+        &self,
+        a: Point2,
+        b: Point2,
+        skip: Option<usize>,
+    ) -> Result<(), LiftReason> {
+        let made = self
+            .made
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != skip)
+            .chain(self.links.iter().enumerate())
+            .any(|(_, l)| l.meets(a, b, self.ends, true));
         if made || self.planned.iter().any(|l| l.meets(a, b, self.ends, false)) {
             return Err(LiftReason(CROSSES_CUT));
         }
@@ -216,7 +262,8 @@ impl Proof<'_> {
 
     /// The proof of a path: each chord.
     pub(super) fn path(&self, pts: &[Point2]) -> Result<(), LiftReason> {
-        pts.windows(2).try_for_each(|w| self.chord(w[0], w[1], None))
+        pts.windows(2)
+            .try_for_each(|w| self.chord(w[0], w[1], None))
     }
 
     pub(super) fn region(&self) -> &PlanarRegion {
@@ -236,24 +283,40 @@ fn start_of(c: &Cut) -> Option<Point2> {
 }
 
 fn end_of(c: &Cut) -> Option<Point2> {
-    if c.curve().closed() { c.curve().pts().first() } else { c.curve().pts().last() }.map(|p| p.at())
+    if c.curve().closed() {
+        c.curve().pts().first()
+    } else {
+        c.curve().pts().last()
+    }
+    .map(|p| p.at())
 }
 
 /// The in-plane path from the end of `from` to the start of `to`, or the
 /// reason of the straight chord when no path is proved.
 fn end_depth(c: &Cut) -> Option<f64> {
     let pts = c.curve().pts();
-    let q = if c.curve().closed() { pts.first() } else { pts.last() };
+    let q = if c.curve().closed() {
+        pts.first()
+    } else {
+        pts.last()
+    };
     q.map(|p| p.depth())
 }
 
-fn stay_path(from: &Cut, to: &Cut, p: &PlanarRegion, level: Level<'_>) -> Result<Vec<Point2>, LiftReason> {
+fn stay_path(
+    from: &Cut,
+    to: &Cut,
+    p: &PlanarRegion,
+    level: Level<'_>,
+) -> Result<Vec<Point2>, LiftReason> {
     let (Some(a), Some(b)) = (end_of(from), start_of(to)) else {
         return Err(LiftReason(BAD_PATH));
     };
     // A hop feeds at one depth. A next cut that starts at another depth
     // has no stay-down link to it.
-    let (Some(depth), Some(start_depth)) = (end_depth(from), to.curve().pts().first().map(|q| q.depth())) else {
+    let (Some(depth), Some(start_depth)) =
+        (end_depth(from), to.curve().pts().first().map(|q| q.depth()))
+    else {
         return Err(LiftReason(BAD_PATH));
     };
     if (start_depth - depth).abs() > KERNEL_TOL {
@@ -264,9 +327,18 @@ fn stay_path(from: &Cut, to: &Cut, p: &PlanarRegion, level: Level<'_>) -> Result
         r: p.tool().radius(),
         depth,
         made: level.made().iter().map(Line::of).collect(),
-        deep: level.made().iter().flat_map(|c| c.runs_at(depth)).map(Line::path).collect(),
+        deep: level
+            .made()
+            .iter()
+            .flat_map(|c| c.runs_at(depth))
+            .map(Line::path)
+            .collect(),
         planned: level.planned().iter().map(Line::of).collect(),
-        links: level.links().iter().map(|l| Line::path(l.clone())).collect(),
+        links: level
+            .links()
+            .iter()
+            .map(|l| Line::path(l.clone()))
+            .collect(),
         ends: (a, b),
         room: OnceCell::new(),
         outside: OnceCell::new(),
@@ -285,7 +357,12 @@ fn stay_path(from: &Cut, to: &Cut, p: &PlanarRegion, level: Level<'_>) -> Result
 /// straight chord; back along the open cut just made, then a chord; a walk
 /// along a loop of the centre area or of the air. The reason is the one of
 /// the straight chord.
-pub(super) fn tries(proof: &mut Proof<'_>, from: &Cut, a: Point2, target: Point2) -> Result<Vec<Point2>, LiftReason> {
+pub(super) fn tries(
+    proof: &mut Proof<'_>,
+    from: &Cut,
+    a: Point2,
+    target: Point2,
+) -> Result<Vec<Point2>, LiftReason> {
     let why = match proof.chord(a, target, None) {
         Ok(()) => return Ok(vec![a, target]),
         Err(why) => why,
@@ -296,7 +373,12 @@ pub(super) fn tries(proof: &mut Proof<'_>, from: &Cut, a: Point2, target: Point2
     // hop, so it holds only where all of the cut is that deep (#4556).
     let back: Vec<Point2> = from.curve().pts().iter().rev().map(|q| q.at()).collect();
     let flat = from.all_at(proof.depth);
-    if let (false, true, Some(&s), Some(last)) = (from.curve().closed(), flat, back.last(), proof.made.len().checked_sub(1)) {
+    if let (false, true, Some(&s), Some(last)) = (
+        from.curve().closed(),
+        flat,
+        back.last(),
+        proof.made.len().checked_sub(1),
+    ) {
         let ends = proof.ends;
         proof.ends = (s, ends.1);
         let ok = proof.chord(s, target, Some(last)).is_ok();
@@ -312,12 +394,25 @@ pub(super) fn tries(proof: &mut Proof<'_>, from: &Cut, a: Point2, target: Point2
 
 /// The in-plane path that the link stage proves from `from` to `to`, if
 /// any (the order stage reads it to pick a start that the link can reach).
-pub(crate) fn proved_path(from: &Cut, to: &Cut, p: &PlanarRegion, level: Level<'_>) -> Option<Vec<Point2>> {
+pub(crate) fn proved_path(
+    from: &Cut,
+    to: &Cut,
+    p: &PlanarRegion,
+    level: Level<'_>,
+) -> Option<Vec<Point2>> {
     stay_path(from, to, p, level).ok()
 }
 
 impl LinkProof for LinkStage {
-    fn link(&self, from: &Cut, to: &Cut, r: &KernelRegion, level: Level<'_>, policy: LinkPolicy, tally: &mut LinkTally) -> Hop {
+    fn link(
+        &self,
+        from: &Cut,
+        to: &Cut,
+        r: &KernelRegion,
+        level: Level<'_>,
+        policy: LinkPolicy,
+        tally: &mut LinkTally,
+    ) -> Hop {
         // Each lift reason is a named constant of `link.rs`, so a lift can
         // not be blank; each case has its own arm and no fallback.
         let path = match (policy, r.planar()) {

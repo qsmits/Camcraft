@@ -11,7 +11,16 @@ fn layout_window_tips() {
     let mut h = shell_harness();
     h.state_mut().state.tips_open = true;
     h.run_steps(3);
-    assert_window_layout(&h, "Tips", &["Drive CamCraft from your AI agent", "Undo AI changes", "Verify before you post", "Start from an example"]);
+    assert_window_layout(
+        &h,
+        "Tips",
+        &[
+            "Drive CamCraft from your AI agent",
+            "Undo AI changes",
+            "Verify before you post",
+            "Start from an example",
+        ],
+    );
 }
 
 /// Every anchor exists, sits inside `container`, and stacks top to bottom.
@@ -21,13 +30,23 @@ fn assert_stack_in(h: &H, container: egui::Rect, who: &str, anchors: &[&str]) {
     for a in anchors {
         // The topmost node of a name: the window's own row stands above the
         // toolbar's button of the same name (#5892).
-        let Some(node) = h.query_all_by_label(a).min_by(|x, y| x.rect().top().total_cmp(&y.rect().top())) else {
+        let Some(node) = h
+            .query_all_by_label(a)
+            .min_by(|x, y| x.rect().top().total_cmp(&y.rect().top()))
+        else {
             panic!("{who}: no widget labelled {a:?}");
         };
         let r = node.rect();
-        assert!(container.expand(1.0).contains_rect(r), "{who}: {a:?} {r:?} leaves {container:?}");
+        assert!(
+            container.expand(1.0).contains_rect(r),
+            "{who}: {a:?} {r:?} leaves {container:?}"
+        );
         if let Some((prev, y)) = last {
-            assert!(r.top() > y, "{who}: {a:?} (top {}) must be under {prev:?} (top {y})", r.top());
+            assert!(
+                r.top() > y,
+                "{who}: {a:?} (top {}) must be under {prev:?} (top {y})",
+                r.top()
+            );
         }
         last = Some((a, r.top()));
     }
@@ -43,7 +62,10 @@ pub(super) fn assert_window_layout(h: &H, title: &str, anchors: &[&str]) {
         panic!("{title} window: not open");
     };
     let wr = win.rect();
-    assert!(screen.contains_rect(wr), "{title} window: {wr:?} leaves the screen {screen:?}");
+    assert!(
+        screen.contains_rect(wr),
+        "{title} window: {wr:?} leaves the screen {screen:?}"
+    );
     assert_stack_in(h, wr, title, anchors);
 }
 
@@ -51,8 +73,13 @@ pub(super) fn assert_window_layout(h: &H, title: &str, anchors: &[&str]) {
 pub(super) fn assert_modal_layout(h: &H, id: &str, who: &str, anchors: &[&str], dismiss: &str) {
     let screen = h.ctx.content_rect();
     let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
-    let Some(modal) = modal else { panic!("{who}: modal area is not laid out") };
-    assert!(screen.contains_rect(modal), "{who}: {modal:?} leaves the screen {screen:?}");
+    let Some(modal) = modal else {
+        panic!("{who}: modal area is not laid out")
+    };
+    assert!(
+        screen.contains_rect(modal),
+        "{who}: {modal:?} leaves the screen {screen:?}"
+    );
     assert_stack_in(h, modal, who, anchors);
     // The kit's footer is not a child of the message node: find the dismiss
     // button by its place inside the modal.
@@ -81,33 +108,66 @@ fn layout_window_tool_shape() {
         "Tool shape: EM-0600-4FL",
         &["Body", "Holder profile", "Parametric", "Apply profile"],
     );
-    assert!(h.query_by_label("Apply holder").is_none(), "the shape window has no holder library");
+    assert!(
+        h.query_by_label("Apply holder").is_none(),
+        "the shape window has no holder library"
+    );
     // #5958: Close is the kit title row's button, above the shape.
     let win = h
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window");
-    let close = win.query_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE).next().expect("the shape window's own close button");
+    let close = win
+        .query_all_by_role_and_label(
+            egui::accesskit::Role::Button,
+            crate::egui_app::layout::KIT_CLOSE,
+        )
+        .next()
+        .expect("the shape window's own close button");
     assert!(
         close.rect().top() < h.get_by_label("Apply profile").rect().top(),
         "Close is the title row's, above the profile controls"
     );
     // #2007 through #2397: the fixed frame keeps every door inside it.
     let win_rect = win.rect();
-    for a in ["Draw holder", "Draw cutter", "Import DXF…", "Export DXF…", "Import STEP…"] {
+    for a in [
+        "Draw holder",
+        "Draw cutter",
+        "Import DXF…",
+        "Export DXF…",
+        "Import STEP…",
+    ] {
         for r in h.query_all_by_label(a).map(|n| n.rect()) {
-            assert!(win_rect.contains_rect(r), "Tool shape window: {a:?} {r:?} leaves the window {win_rect:?}");
+            assert!(
+                win_rect.contains_rect(r),
+                "Tool shape window: {a:?} {r:?} leaves the window {win_rect:?}"
+            );
         }
     }
     // #2007 through #2397: the points table keeps all its rows - one
     // remove button for each point, and the holder line stands under
     // the last row, not across the table body. #5960: the rows are kit
     // grid rows, each remove button named by its point.
-    let rows: Vec<egui::Rect> = win.query_all_by_label_contains("Remove point ").map(|n| n.rect()).collect();
-    assert_eq!(rows.len(), h.state().state.tool_profile_ui.points.len(), "one remove button for each point");
+    let rows: Vec<egui::Rect> = win
+        .query_all_by_label_contains("Remove point ")
+        .map(|n| n.rect())
+        .collect();
+    assert_eq!(
+        rows.len(),
+        h.state().state.tool_profile_ui.points.len(),
+        "one remove button for each point"
+    );
     let last = rows.iter().fold(f32::MIN, |m, r| m.max(r.bottom()));
-    let under = win.query_all_by_label_contains("holder Ø").next().expect("the holder line under the table").rect();
-    assert!(under.top() >= last - 1.0, "Tool shape window: the table hides rows - its last row ends at {last}, the line under it starts at {}", under.top());
+    let under = win
+        .query_all_by_label_contains("holder Ø")
+        .next()
+        .expect("the holder line under the table")
+        .rect();
+    assert!(
+        under.top() >= last - 1.0,
+        "Tool shape window: the table hides rows - its last row ends at {last}, the line under it starts at {}",
+        under.top()
+    );
 }
 
 #[test]
@@ -120,7 +180,11 @@ fn layout_window_unsaved_prompt() {
         &h,
         "unsaved-prompt",
         "Unsaved changes modal",
-        &["Unsaved changes", "Save the changes to Untitled before closing?", "Don't Save"],
+        &[
+            "Unsaved changes",
+            "Save the changes to Untitled before closing?",
+            "Don't Save",
+        ],
         "Cancel",
     );
 }
@@ -153,7 +217,10 @@ fn layout_window_machine_mode_prompt() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run_steps(2);
-    crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::WireEdm);
+    crate::machine_modes::set_machine_mode(
+        &mut h.state_mut().state,
+        camcraft_app::machine::Kind::WireEdm,
+    );
     h.run_steps(3);
     assert_modal_layout(
         &h,
@@ -174,14 +241,20 @@ fn layout_window_step_units_prompt() {
     // #1874, #3659: a STEP file with no length unit opens the unit prompt.
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    h.state_mut().state.step_units_ask =
-        Some(crate::state::StepUnitsAsk { path: std::path::PathBuf::from("plate.step"), as_fixture: None });
+    h.state_mut().state.step_units_ask = Some(crate::state::StepUnitsAsk {
+        path: std::path::PathBuf::from("plate.step"),
+        as_fixture: None,
+    });
     h.run_steps(3);
     assert_modal_layout(
         &h,
         "step-units-prompt",
         "STEP units modal",
-        &["Length unit", "Choose the unit that the model was drawn in. CamCraft does not guess the unit.", "Millimeters (mm)"],
+        &[
+            "Length unit",
+            "Choose the unit that the model was drawn in. CamCraft does not guess the unit.",
+            "Millimeters (mm)",
+        ],
         "Cancel",
     );
 }
@@ -191,11 +264,27 @@ fn layout_window_dxf_units() {
     // #1863: a drawing with no $INSUNITS opens the units prompt.
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n5\n0\nENDSEC\n0\nEOF\n";
-    let source = crate::state::DxfSource::Bytes { name: "free.dxf".into(), data: std::sync::Arc::from(dxf.as_bytes()) };
-    h.state_mut().state.pending.push_back(CommandKind::ImportDxf { source, units: None });
+    let dxf =
+        "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n5\n0\nENDSEC\n0\nEOF\n";
+    let source = crate::state::DxfSource::Bytes {
+        name: "free.dxf".into(),
+        data: std::sync::Arc::from(dxf.as_bytes()),
+    };
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ImportDxf {
+            source,
+            units: None,
+        });
     h.run_steps(3);
-    assert_modal_layout(&h, "dxf-units-prompt", "DXF units modal", &["DXF units", "Millimeters"], "Cancel");
+    assert_modal_layout(
+        &h,
+        "dxf-units-prompt",
+        "DXF units modal",
+        &["DXF units", "Millimeters"],
+        "Cancel",
+    );
 }
 
 fn assert_fixture_modal(cmd: CommandKind, who: &str, anchors: &[&str]) {
@@ -215,12 +304,23 @@ fn layout_window_fixture_library() {
     assert_fixture_modal(
         CommandKind::FixtureLibrarySaveDialog(String::new()),
         "Fixture library save modal",
-        &["Save fixture to library", "Placed by", "Bottom centre", "Note", "Cancel"],
+        &[
+            "Save fixture to library",
+            "Placed by",
+            "Bottom centre",
+            "Note",
+            "Cancel",
+        ],
     );
     assert_fixture_modal(
         CommandKind::FixtureLibraryInsertDialog(String::new()),
         "Fixture library insert modal",
-        &["Insert from library", "Datum at (into the setup)", "Turn about Z (yaw)", "Delete from library…"],
+        &[
+            "Insert from library",
+            "Datum at (into the setup)",
+            "Turn about Z (yaw)",
+            "Delete from library…",
+        ],
     );
 }
 
@@ -230,7 +330,13 @@ fn layout_window_fixture_vise() {
     assert_fixture_modal(
         CommandKind::BuiltinViseDialog(String::new()),
         "Fixture vise modal",
-        &["Add built-in vise", "Size (jaw width)", "Jaw width", "Base height", "Place"],
+        &[
+            "Add built-in vise",
+            "Size (jaw width)",
+            "Jaw width",
+            "Base height",
+            "Place",
+        ],
     );
 }
 
@@ -240,7 +346,13 @@ fn layout_window_fixture_plate() {
     assert_fixture_modal(
         CommandKind::FixturePlateDialog(String::new()),
         "Fixture plate modal",
-        &["Add fixture plate", "Preset", "Length (X)", "Dowel holes", "Place"],
+        &[
+            "Add fixture plate",
+            "Preset",
+            "Length (X)",
+            "Dowel holes",
+            "Place",
+        ],
     );
 }
 
@@ -269,7 +381,11 @@ fn layout_window_gcode() {
         not_judged: None,
     });
     h.run_steps(3);
-    assert_window_layout(&h, "G-code - program", &["trace", "G00 G90 G54 X12.5 Y-40. S8000 M3", "M30"]);
+    assert_window_layout(
+        &h,
+        "G-code - program",
+        &["trace", "G00 G90 G54 X12.5 Y-40. S8000 M3", "M30"],
+    );
 }
 
 /// #2339: the Panel setups window - the save row, the saved list, the
@@ -296,19 +412,34 @@ fn layout_window_panel_setups() {
 /// The shell at `size` with the viewport's Display menu open: the
 /// harness, the viewport pane and the Display button.
 fn display_menu_at(size: Vec2) -> (H, egui::Rect, egui::Rect) {
-    let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
+    let mut h = Harness::builder()
+        .with_size(size)
+        .build_ui_state(frame, ShellUi::seeded());
     h.run();
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
     let button = hud(h.state()).nav_rect(viewport_hud::Nav::Display);
     let bar = crate::egui_app::viewport_bar::bar_rect(pane);
-    assert!(bar.contains_rect(button), "the Display button sits in the toolbar");
+    assert!(
+        bar.contains_rect(button),
+        "the Display button sits in the toolbar"
+    );
     click_viewport(&mut h, button.center());
     h.run_steps(2);
     // The kit popup owns its area: the rows stand for it (#5959). The first
     // row is above the button and inside the viewport.
-    let menu = h.get_by_label(crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0])).rect();
-    assert!(menu.bottom() <= button.top(), "{size:?}: the menu row {menu:?} covers the Display button {button:?}");
-    assert!(pane.expand(1.0).contains_rect(menu), "{size:?}: the menu row {menu:?} leaves the viewport {pane:?}");
+    let menu = h
+        .get_by_label(crate::egui_app::viewport_bar::label(
+            crate::egui_app::viewport_bar::MENU_TOOLS[0],
+        ))
+        .rect();
+    assert!(
+        menu.bottom() <= button.top(),
+        "{size:?}: the menu row {menu:?} covers the Display button {button:?}"
+    );
+    assert!(
+        pane.expand(1.0).contains_rect(menu),
+        "{size:?}: the menu row {menu:?} leaves the viewport {pane:?}"
+    );
     (h, pane, button)
 }
 
@@ -336,14 +467,24 @@ fn layout_window_display_menu() {
     // #5534: the graphics rows left the menu, so every row above (#6941: the
     // Projection flyout is the last) shows at 1366 x 768 with no scroll,
     // above the button.
-    let last = h.get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION).rect();
-    assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
+    let last = h
+        .get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION)
+        .rect();
+    assert!(
+        last.bottom() <= button.top(),
+        "the menu stands above the Display button"
+    );
     // #4491: a low window. The first group shows from the top of the menu.
     let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
-    assert_stack_in(&h, pane, "Display menu at 720 px", &[
-        crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0]),
-        crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[1]),
-    ]);
+    assert_stack_in(
+        &h,
+        pane,
+        "Display menu at 720 px",
+        &[
+            crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[0]),
+            crate::egui_app::viewport_bar::label(crate::egui_app::viewport_bar::MENU_TOOLS[1]),
+        ],
+    );
     // #4491 on the kit popup: a small, narrow window (compact pill, long menu).
     // `display_menu_at` pins the first row inside the pane and above the button.
     let _ = display_menu_at(Vec2::new(900.0, 520.0));
@@ -364,25 +505,56 @@ fn layout_window_settings() {
     h.run_steps(3);
     let title = settings::TITLE;
     let window = |h: &H| {
-        let r = solidcraft_ui_registry::rect_of("settings:window").expect("the kit publishes the window");
-        assert!(h.ctx.content_rect().contains_rect(r), "{title} window: {r:?} leaves the screen");
+        let r = solidcraft_ui_registry::rect_of("settings:window")
+            .expect("the kit publishes the window");
+        assert!(
+            h.ctx.content_rect().contains_rect(r),
+            "{title} window: {r:?} leaves the screen"
+        );
         r
     };
     let tabs: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
     assert_stack_in(&h, window(&h), title, &tabs);
     let pages: [(Section, &[&str]); 9] = [
-        (Section::Appearance, &["Colour theme", "Colour vision", settings::LANGUAGE, "UI scale", settings::RESET]),
-        (Section::Graphics, &["Line width", "Anti-aliasing", "Show origin names", settings::RESET]),
-        (Section::Device, &["Adapter", "Backend", "Sample counts", settings::OK]),
+        (
+            Section::Appearance,
+            &[
+                "Colour theme",
+                "Colour vision",
+                settings::LANGUAGE,
+                "UI scale",
+                settings::RESET,
+            ],
+        ),
+        (
+            Section::Graphics,
+            &[
+                "Line width",
+                "Anti-aliasing",
+                "Show origin names",
+                settings::RESET,
+            ],
+        ),
+        (
+            Section::Device,
+            &["Adapter", "Backend", "Sample counts", settings::OK],
+        ),
         (Section::Tools, &["Import tool holders", settings::RESET]),
         (Section::Ai, &["Offline only", settings::RESET]),
-        (Section::Toolbar, &["On the toolbar", "Add a button", settings::RESET]),
+        (
+            Section::Toolbar,
+            &["On the toolbar", "Add a button", settings::RESET],
+        ),
         (Section::Navigation, &["Mouse mapping", settings::RESET]),
         (Section::Updates, &["Check for updates", settings::APPLY]),
-        (Section::About, &["Source commit", crate::build_info::SOURCE_SHA]),
+        (
+            Section::About,
+            &["Source commit", crate::build_info::SOURCE_SHA],
+        ),
     ];
     for (section, anchors) in pages {
-        h.get_by_role_and_label(egui::accesskit::Role::Button, section.label()).click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, section.label())
+            .click();
         h.run_steps(2);
         assert_stack_in(&h, window(&h), title, anchors);
     }

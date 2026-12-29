@@ -19,7 +19,11 @@ pub(super) fn say_part_gaps(notes: &mut Vec<String>, walked: &[Region], p: &Cont
         return;
     }
     for region in walked {
-        if let Some(n) = camcraft_pathkernel::recipe_contour::part_gap_text(region, p.tool_diameter, p.stock_to_leave) {
+        if let Some(n) = camcraft_pathkernel::recipe_contour::part_gap_text(
+            region,
+            p.tool_diameter,
+            p.stock_to_leave,
+        ) {
             say(notes, format!("contour: {n}"));
         }
     }

@@ -42,11 +42,28 @@ fn flow(lead: RotaryLead) -> OpParams {
 fn doc(lead: RotaryLead) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     let part = cube(Point3::new(-20.0, -5.0, -5.0), Point3::new(20.0, 5.0, 5.0));
-    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(part.facets.to_vec())));
-    h.execute(&world, CreateOperation::new(&world, "RF", "BN-0600", SrcRef::Entity("part".into()), flow(lead)).expect("create"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", Mesh::from_facets(part.facets.to_vec())),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "RF",
+            "BN-0600",
+            SrcRef::Entity("part".into()),
+            flow(lead),
+        )
+        .expect("create"),
+    );
     world
 }
 
@@ -60,7 +77,11 @@ fn round_trip(lead: RotaryLead) -> String {
     let world2 = new_world();
     project::open(&world2, &first).expect("the rotary_flow arm reads");
     assert_eq!(params(&world2), flow(lead), "the lead reads back");
-    assert_eq!(project::save_text(&world2).expect("resave"), first, "the arm round-trips byte-identically");
+    assert_eq!(
+        project::save_text(&world2).expect("resave"),
+        first,
+        "the arm round-trips byte-identically"
+    );
     first
 }
 
@@ -68,19 +89,34 @@ fn round_trip(lead: RotaryLead) -> String {
 fn the_lead_off_writes_no_key_and_resaves_byte_identically() {
     let off = round_trip(RotaryLead::None);
     assert_eq!(off.matches("\"rotary_flow\"").count(), 1, "{off}");
-    assert!(!off.contains("pass_lead"), "the lead off adds no key: {off}");
+    assert!(
+        !off.contains("pass_lead"),
+        "the lead off adds no key: {off}"
+    );
 }
 
 #[test]
 fn the_lead_round_trips_as_its_key_and_the_loader_refuses_a_bad_radius() {
     let on = round_trip(RotaryLead::Tangential { radius: 2.25 });
-    let key = on.find("\"pass_lead\"").unwrap_or_else(|| panic!("the lead rides the file: {on}"));
-    let tail: String = on[key..].chars().filter(|c| !c.is_whitespace()).take(48).collect();
-    assert!(tail.starts_with("\"pass_lead\":{\"tangential\":{\"radius\":2.25}}"), "Rotary Guided's key shape: {tail}");
+    let key = on
+        .find("\"pass_lead\"")
+        .unwrap_or_else(|| panic!("the lead rides the file: {on}"));
+    let tail: String = on[key..]
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .take(48)
+        .collect();
+    assert!(
+        tail.starts_with("\"pass_lead\":{\"tangential\":{\"radius\":2.25}}"),
+        "Rotary Guided's key shape: {tail}"
+    );
     let bad = on.replacen("2.25", "0.0", 1);
     assert_ne!(bad, on, "the fixture states the lead radius");
     let Err(ProjectError::Corrupt(why)) = project::open(&new_world(), &bad) else {
         panic!("a 0 mm lead radius must not load");
     };
-    assert!(why.contains("Rotary Flow") && why.contains("tangential lead radius"), "{why}");
+    assert!(
+        why.contains("Rotary Flow") && why.contains("tangential lead radius"),
+        "{why}"
+    );
 }

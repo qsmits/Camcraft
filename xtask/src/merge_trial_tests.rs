@@ -26,7 +26,11 @@ fn selection_uses_metadata_names_and_only_touched_members() {
         packages(
             Path::new("/trial"),
             META,
-            &strings(&["crates/a/tests/nested/case.rs", "xtask/src/main.rs", "crates/a/src/lib.rs"])
+            &strings(&[
+                "crates/a/tests/nested/case.rs",
+                "xtask/src/main.rs",
+                "crates/a/src/lib.rs"
+            ])
         )
         .unwrap(),
         strings(&["named-a", "xtask"])
@@ -61,12 +65,22 @@ fn shared_inputs_select_all_workspace_members_not_external_dependencies() {
 #[test]
 fn malformed_metadata_is_an_error_not_an_empty_selection() {
     for metadata in ["not json", "{}", "{\"workspace_members\":[]}"] {
-        assert!(packages(Path::new("/trial"), metadata, &strings(&["crates/a/src/lib.rs"])).is_err());
+        assert!(
+            packages(
+                Path::new("/trial"),
+                metadata,
+                &strings(&["crates/a/src/lib.rs"])
+            )
+            .is_err()
+        );
     }
 }
 #[test]
 fn diagnostics_find_owners_in_absolute_relative_and_child_spans() {
-    let prs = [pr(1, &["crates/a/src/lib.rs"]), pr(2, &["crates/b/tests/case.rs"])];
+    let prs = [
+        pr(1, &["crates/a/src/lib.rs"]),
+        pr(2, &["crates/b/tests/case.rs"]),
+    ];
     let text = r#"{"reason":"compiler-message","message":{"level":"warning","spans":[{"file_name":"crates/a/src/lib.rs"}]}}
 {"reason":"compiler-message","message":{"level":"error","rendered":"missing field","spans":[{"file_name":"/trial/crates/b/tests/case.rs"}],"children":[{"spans":[{"file_name":"crates/a/src/lib.rs"}]}]}}
 {"reason":"build-finished","success":false}"#;
@@ -79,7 +93,10 @@ fn unowned_errors_exclude_every_candidate_instead_of_guessing() {
     let prs = [pr(1, &["a.rs"]), pr(2, &["b.rs"])];
     let text = r#"{"reason":"compiler-message","message":{"level":"error","rendered":"dependency failure","spans":[{"file_name":"/cache/dependency/src/lib.rs"}]}}"#;
     assert_eq!(
-        diagnostics(Path::new("/trial"), text, &prs).keys().copied().collect::<Vec<_>>(),
+        diagnostics(Path::new("/trial"), text, &prs)
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
         vec![1, 2]
     );
 }
@@ -91,5 +108,9 @@ fn check_flag_cannot_silently_run_delta_mode_instead() {
             .unwrap_err()
             .contains("cannot be used with --delta")
     );
-    assert!(crate::merge_plan_git::parse(&strings(&["--check", "1"])).unwrap().check);
+    assert!(
+        crate::merge_plan_git::parse(&strings(&["--check", "1"]))
+            .unwrap()
+            .check
+    );
 }

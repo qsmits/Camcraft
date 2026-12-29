@@ -35,14 +35,20 @@ mod tests {
 
     #[test]
     fn no_activate_shows_without_the_focus() {
-        let mode = StartMode { minimized: false, no_activate: true };
+        let mode = StartMode {
+            minimized: false,
+            no_activate: true,
+        };
         let a = attributes(mode, WindowAttributes::default());
         assert!(!a.active && a.visible);
     }
 
     #[test]
     fn minimized_creates_an_inactive_window() {
-        let mode = StartMode { minimized: true, no_activate: true };
+        let mode = StartMode {
+            minimized: true,
+            no_activate: true,
+        };
         let a = attributes(mode, WindowAttributes::default());
         assert!(!a.active);
     }

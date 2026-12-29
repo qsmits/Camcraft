@@ -91,7 +91,9 @@ pub(super) struct Column {
 impl Column {
     /// Is the column hidden, uncut stock at some height of `[a, b]`?
     pub(super) fn hidden_in(&self, a: f64, b: f64) -> bool {
-        self.gaps.iter().any(|&(under, over)| meets(under, over.min(self.limit), a, b))
+        self.gaps
+            .iter()
+            .any(|&(under, over)| meets(under, over.min(self.limit), a, b))
     }
 }
 
@@ -100,7 +102,12 @@ impl<'a> Rest<'_, 'a> {
     /// `Ok(None)` when nothing is hidden there at any height (outside
     /// the stock, or no part material hangs over air), `Err(())` when
     /// the vertical cannot be read - the caller fails closed.
-    pub(super) fn hidden_column(&self, columns: &Columns<'a>, q: Point2, upto: usize) -> Result<Option<Column>, ()> {
+    pub(super) fn hidden_column(
+        &self,
+        columns: &Columns<'a>,
+        q: Point2,
+        upto: usize,
+    ) -> Result<Option<Column>, ()> {
         let cx = self.cx();
         let Some(facets) = cx.model else {
             return Ok(None);
@@ -110,7 +117,10 @@ impl<'a> Rest<'_, 'a> {
         }
         let gaps = {
             let mut slot = columns.try_borrow_mut().map_err(|_| ())?;
-            let index = slot.get_or_insert_with(|| SolidIndex::build(facets)).as_mut().ok_or(())?;
+            let index = slot
+                .get_or_insert_with(|| SolidIndex::build(facets))
+                .as_mut()
+                .ok_or(())?;
             ASIDE
                 .iter()
                 .find_map(|&(dx, dy)| index.column(q.x + dx, q.y + dy).and_then(|c| gaps_of(&c)))
@@ -126,7 +136,10 @@ impl<'a> Rest<'_, 'a> {
             .near(q, 0)
             .find(|c| c.3 < upto && self.clears(c, q))
             .map_or(f64::INFINITY, |c| c.2 - cx.z_tol);
-        Ok(Some(Column { gaps, limit: cleared.min(cx.stock_top_z) }))
+        Ok(Some(Column {
+            gaps,
+            limit: cleared.min(cx.stock_top_z),
+        }))
     }
 }
 
@@ -156,7 +169,11 @@ mod tests {
     #[test]
     fn a_walk_that_does_not_close_is_refused() {
         assert_eq!(gaps_of(&[(9.0, true)]), None, "an open shell");
-        assert_eq!(gaps_of(&[(9.0, false), (0.0, true)]), None, "an inside-out shell");
+        assert_eq!(
+            gaps_of(&[(9.0, false), (0.0, true)]),
+            None,
+            "an inside-out shell"
+        );
         assert_eq!(gaps_of(&[]), Some(vec![]), "nothing over the column");
     }
 
@@ -164,7 +181,10 @@ mod tests {
     fn a_range_meets_a_gap_only_strictly_inside_it() {
         // The gap (4, 10): a range touching only its floor or ceiling is part material.
         assert!(meets(4.0, 10.0, 5.0, 5.0), "one plane inside");
-        assert!(meets(4.0, 10.0, -20.0, 20.0), "a range holding the whole gap - the lowest plane is under the floor");
+        assert!(
+            meets(4.0, 10.0, -20.0, 20.0),
+            "a range holding the whole gap - the lowest plane is under the floor"
+        );
         assert!(meets(4.0, 10.0, 0.0, 4.5) && meets(4.0, 10.0, 9.5, 30.0));
         assert!(!meets(4.0, 10.0, 0.0, 4.0) && !meets(4.0, 10.0, 10.0, 30.0));
         assert!(!meets(4.0, 10.0, 4.0, 4.0) && !meets(4.0, 10.0, 6.0, 5.0));
@@ -173,8 +193,14 @@ mod tests {
 
     #[test]
     fn the_stock_top_and_an_earlier_cut_cap_the_gap() {
-        let col = Column { gaps: vec![(4.0, 10.0)], limit: 6.0 };
+        let col = Column {
+            gaps: vec![(4.0, 10.0)],
+            limit: 6.0,
+        };
         assert!(col.hidden_in(5.0, 8.0));
-        assert!(!col.hidden_in(6.0, 8.0), "cleared (or over the stock top) from 6 up");
+        assert!(
+            !col.hidden_in(6.0, 8.0),
+            "cleared (or over the stock top) from 6 up"
+        );
     }
 }

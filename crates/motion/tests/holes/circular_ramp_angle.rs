@@ -23,7 +23,16 @@ const PLUNGE: f64 = 250.0;
 
 fn region() -> Region {
     let sq = |x, y| Point2::new(C.x + x, C.y + y);
-    Region::new(vec![Loop::new(vec![sq(-9.0, -9.0), sq(9.0, -9.0), sq(9.0, 9.0), sq(-9.0, 9.0)]).unwrap()]).unwrap()
+    Region::new(vec![
+        Loop::new(vec![
+            sq(-9.0, -9.0),
+            sq(9.0, -9.0),
+            sq(9.0, 9.0),
+            sq(-9.0, 9.0),
+        ])
+        .unwrap(),
+    ])
+    .unwrap()
 }
 
 /// #1558's hole: Ø6, a Ø4 cutter, 0.5 stepover, 1 mm stepdown through
@@ -61,10 +70,19 @@ fn xy_len(m: &Move) -> f64 {
     match m.arc {
         None => (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
         Some(a) => {
-            let ang = |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
-            let d = if a.ccw { ang(m.to) - ang(m.from) } else { ang(m.from) - ang(m.to) };
+            let ang =
+                |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
+            let d = if a.ccw {
+                ang(m.to) - ang(m.from)
+            } else {
+                ang(m.from) - ang(m.to)
+            };
             let d = d.rem_euclid(2.0 * std::f64::consts::PI);
-            let d = if d <= 0.0 { 2.0 * std::f64::consts::PI } else { d };
+            let d = if d <= 0.0 {
+                2.0 * std::f64::consts::PI
+            } else {
+                d
+            };
             (m.from.x - a.center.x).hypot(m.from.y - a.center.y) * d
         }
     }
@@ -97,8 +115,17 @@ fn a_ramp_entry_circular_never_descends_steeper_than_its_ramp_angle() {
                 );
                 ramps += 1;
             } else {
-                assert_eq!(m.feed, Some(PLUNGE), "climb {climb}: an axial descent at {:?} not at the plunge feed", m.to);
-                assert!(named, "climb {climb}: an axial descent at {:?} with no note naming it: {:?}", m.to, t.notes);
+                assert_eq!(
+                    m.feed,
+                    Some(PLUNGE),
+                    "climb {climb}: an axial descent at {:?} not at the plunge feed",
+                    m.to
+                );
+                assert!(
+                    named,
+                    "climb {climb}: an axial descent at {:?} with no note naming it: {:?}",
+                    m.to, t.notes
+                );
             }
         }
         assert!(ramps > 0, "climb {climb}: the ramp entry ramps somewhere");
@@ -121,14 +148,35 @@ fn every_ring_level_of_the_ramp_entry_is_entered_by_the_ramp() {
             .iter()
             .filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && xy_len(m) <= 1e-9)
             .collect();
-        if t.notes.iter().any(|n| n.contains("crossed the rings of the hole")) {
-            assert!(!axial.is_empty(), "climb {climb}: the lifted level link re-enters the hole: notes {:?}", t.notes);
+        if t.notes
+            .iter()
+            .any(|n| n.contains("crossed the rings of the hole"))
+        {
+            assert!(
+                !axial.is_empty(),
+                "climb {climb}: the lifted level link re-enters the hole: notes {:?}",
+                t.notes
+            );
             for m in &axial {
-                assert_eq!(m.feed, Some(PLUNGE), "climb {climb}: the axial re-descent at {:?} is not at the plunge feed", m.to);
+                assert_eq!(
+                    m.feed,
+                    Some(PLUNGE),
+                    "climb {climb}: the axial re-descent at {:?} is not at the plunge feed",
+                    m.to
+                );
             }
-            assert!(t.notes.iter().any(|n| n.starts_with("entry:")), "climb {climb}: the substitution is named: {:?}", t.notes);
+            assert!(
+                t.notes.iter().any(|n| n.starts_with("entry:")),
+                "climb {climb}: the substitution is named: {:?}",
+                t.notes
+            );
         } else {
-            assert!(axial.is_empty(), "climb {climb}: axial descents {:?}; notes {:?}", axial.iter().map(|m| m.to).collect::<Vec<_>>(), t.notes);
+            assert!(
+                axial.is_empty(),
+                "climb {climb}: axial descents {:?}; notes {:?}",
+                axial.iter().map(|m| m.to).collect::<Vec<_>>(),
+                t.notes
+            );
         }
     }
 }
@@ -225,9 +273,16 @@ fn circular_keeps_lifts_for_other_entries_and_explicit_level_choices() {
             lifts.len() > 1,
             "the explicit entry or link keeps its lifts: {p:?}"
         );
-        let plane = if p.links.level == Link::Retract { 3.0 } else { p.clearance_z };
+        let plane = if p.links.level == Link::Retract {
+            3.0
+        } else {
+            p.clearance_z
+        };
         for lift in &lifts[..lifts.len() - 1] {
-            assert!((lift.to.z - plane).abs() < 1e-9, "the requested level plane stays unchanged: {p:?}, {lift:?}");
+            assert!(
+                (lift.to.z - plane).abs() < 1e-9,
+                "the requested level plane stays unchanged: {p:?}, {lift:?}"
+            );
         }
         if p.entry == Entry3D::Plunge {
             let first = t

@@ -206,10 +206,15 @@ fn own_law_tol_of(params: &OpParams) -> Option<f64> {
 /// mm) is refused at the same 0.01 mm the rest are - stricter than its
 /// own law needs, never looser.
 pub(crate) fn floor_of(params: &OpParams) -> f64 {
-    [finish_tol_of(params), meridian_tol_of(params), ask_of(params), own_law_tol_of(params)]
-        .into_iter()
-        .flatten()
-        .fold(GOUGE_TOL, f64::min)
+    [
+        finish_tol_of(params),
+        meridian_tol_of(params),
+        ask_of(params),
+        own_law_tol_of(params),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(GOUGE_TOL, f64::min)
 }
 
 /// Whether every law that convicts this kind against its model reads a
@@ -234,7 +239,10 @@ pub(crate) fn excess_aware(params: &OpParams) -> bool {
         }
         // #6648: the probe's section; the probe answered above already.
         Section::Turning | Section::Probing => true,
-        Section::MultiAxis => !matches!(params, OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. }),
+        Section::MultiAxis => !matches!(
+            params,
+            OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. }
+        ),
         // #4081: the laser rides the waterjet's excess-aware laws.
         Section::Plasma | Section::Waterjet | Section::Laser => true,
         // #532: the wire's kerf law is not excess-aware yet either.

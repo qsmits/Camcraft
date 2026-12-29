@@ -42,7 +42,17 @@ pub(super) fn notes(
     let l = |v: f64| units::len(v, unit, 3);
     let mut shut: Vec<String> = Vec::new();
     for (i, (h, c)) in holes.iter().zip(&path.cycles).enumerate() {
-        if open_to(h, 0.5 * d, c.r_z - dp.start_depth, stock, prior, revolved, drills).is_err() {
+        if open_to(
+            h,
+            0.5 * d,
+            c.r_z - dp.start_depth,
+            stock,
+            prior,
+            revolved,
+            drills,
+        )
+        .is_err()
+        {
             shut.push(format!("hole {} at ({}, {})", i + 1, l(h.xy.x), l(h.xy.y)));
         }
     }
@@ -60,7 +70,11 @@ pub(super) fn notes(
         )));
     }
     let shown = shut.iter().take(3).cloned().collect::<Vec<_>>().join("; ");
-    let more = if shut.len() > 3 { format!(" and {} more", shut.len() - 3) } else { String::new() };
+    let more = if shut.len() > 3 {
+        format!(" and {} more", shut.len() - 3)
+    } else {
+        String::new()
+    };
     Ok(vec![format!(
         "Deep-hole pecking: the deepened start {} {u} feeds into material with no pilot hole of this drill's diameter: {shown}{more}. \
          The feed to the start is at the pre-positioning feed - drill a pilot first, or set the deepened start to 0",

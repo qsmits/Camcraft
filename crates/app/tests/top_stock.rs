@@ -46,7 +46,8 @@ fn scene(stock_top: f64, face: Option<f64>) -> World {
         let params = OpParams::Face {
             floor_stock: 0.0,
             holes: Default::default(),
-            blend_turns: false, blend_radius: None,
+            blend_turns: false,
+            blend_radius: None,
             tilt: None,
             stepover: 4.0,
             clearance_z: Height::fixed(20.0),
@@ -87,7 +88,8 @@ fn scene(stock_top: f64, face: Option<f64>) -> World {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -121,15 +123,28 @@ fn cache(world: &World) -> camcraft_app::schema::Toolpath {
 fn generation_carries_the_stock_over_top_and_names_it() {
     let world = scene(10.0, None);
     let tp = cache(&world);
-    let note = tp.path.notes.iter().find(|n| n.starts_with(CARRIED_STOCK_NOTE));
+    let note = tp
+        .path
+        .notes
+        .iter()
+        .find(|n| n.starts_with(CARRIED_STOCK_NOTE));
     assert!(note.is_some(), "missing the cause: {:?}", tp.path.notes);
     let note = note.expect("note");
     for text in ["Z5.000", "Z10.000", "over its region", "engages 5.000 mm"] {
         assert!(note.contains(text), "{note}");
     }
-    assert!(tp.path.notes.iter().all(|n| !n.starts_with(TOP_STOCK_WARNING)), "{:?}", tp.path.notes);
     assert!(
-        !tp.warnings.iter().any(|w| matches!(w, Warning::RapidInStock { .. })),
+        tp.path
+            .notes
+            .iter()
+            .all(|n| !n.starts_with(TOP_STOCK_WARNING)),
+        "{:?}",
+        tp.path.notes
+    );
+    assert!(
+        !tp.warnings
+            .iter()
+            .any(|w| matches!(w, Warning::RapidInStock { .. })),
         "{:?}",
         tp.warnings
     );
@@ -158,20 +173,37 @@ fn a_slot_does_not_carry_the_stock_and_keeps_the_note_and_the_rapid_gate() {
         plunge_feed: 200.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
         floor_radius: 0.0,
         picks: Default::default(),
     };
-    history.execute(&world, CreateOperation::new(&world, "Op3Slot", "mill", SrcRef::Stock, slot).expect("slot"));
-    history.execute(&world, GenerateOperation::new(&world, "Op3Slot").expect("slot generation"));
+    history.execute(
+        &world,
+        CreateOperation::new(&world, "Op3Slot", "mill", SrcRef::Stock, slot).expect("slot"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Op3Slot").expect("slot generation"),
+    );
     let e = model::find_by_name(&world, "Op3Slot").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("path");
-    let note = tp.path.notes.iter().find(|n| n.starts_with(TOP_STOCK_WARNING));
+    let note = tp
+        .path
+        .notes
+        .iter()
+        .find(|n| n.starts_with(TOP_STOCK_WARNING));
     let note = note.unwrap_or_else(|| panic!("missing the cause: {:?}", tp.path.notes));
-    for text in ["Z5.000", "Z10.000", "over its region", "raise Top or face first"] {
+    for text in [
+        "Z5.000",
+        "Z10.000",
+        "over its region",
+        "raise Top or face first",
+    ] {
         assert!(note.contains(text), "{note}");
     }
     assert!(
@@ -264,7 +296,8 @@ fn a_narrow_mesh_stock_feature_is_not_acquitted_by_an_unsampled_prior() {
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(20.0),

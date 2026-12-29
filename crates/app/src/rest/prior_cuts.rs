@@ -52,7 +52,7 @@ use std::hash::Hasher;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::{ahead_of, digest_of, Ahead};
+use super::{Ahead, ahead_of, digest_of};
 use crate::model;
 use crate::multiaxis::PriorCut;
 use crate::operation::{OpParams, OpType, Section};
@@ -61,14 +61,28 @@ use crate::tools::{Tool, ToolKind};
 /// Whether an operation reads the cuts ahead of it as air: Rotary Flow
 /// with a stepdown.
 fn reads(params: &OpParams) -> bool {
-    matches!(params, OpParams::RotaryFlow { stepdown: Some(_), .. })
+    matches!(
+        params,
+        OpParams::RotaryFlow {
+            stepdown: Some(_),
+            ..
+        }
+    )
 }
 
 /// Whether an operation reads the floor that the cuts ahead cleared: an
 /// upright Face staged from a Top Z (#8152), and only when the stock grid
 /// refuses it. Its path then carries [`FACE_FLOOR_NOTE`].
 fn face_reads(params: &OpParams) -> bool {
-    matches!(params, OpParams::Face { stepdown: Some(_), top_z: Some(_), tilt: None, .. })
+    matches!(
+        params,
+        OpParams::Face {
+            stepdown: Some(_),
+            top_z: Some(_),
+            tilt: None,
+            ..
+        }
+    )
 }
 
 /// The note of a Face staged from the floor that the cuts ahead cleared
@@ -78,7 +92,9 @@ pub const FACE_FLOOR_NOTE: &str = "Stock at start: staged from the floor that ea
 /// Whether the operation `name` is machined in a 3+2 frame: a Face reads
 /// its cuts in the setup's own frame only.
 fn tilted(world: &World, name: &str) -> bool {
-    model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e)).is_none_or(|op| op.params.tilt().is_some())
+    model::find_by_name(world, name)
+        .and_then(|e| model::operation_of(world, &e))
+        .is_none_or(|op| op.params.tilt().is_some())
 }
 
 #[path = "posted_exact.rs"]
@@ -87,7 +103,14 @@ pub(crate) use posted_exact::posted;
 
 /// Whether `op` is a probe that sets a work offset when it is posted.
 fn sets_offset(op: &crate::schema::Operation) -> bool {
-    !op.suppressed && matches!(op.params, OpParams::Probe { set_wcs: Some(_), .. })
+    !op.suppressed
+        && matches!(
+            op.params,
+            OpParams::Probe {
+                set_wcs: Some(_),
+                ..
+            }
+        )
 }
 
 /// The operations ahead of `name` whose cut may be read, in program
@@ -96,25 +119,54 @@ fn sets_offset(op: &crate::schema::Operation) -> bool {
 /// ([`posted_exact::why`]); a Face's digest passes `false` (#8152: its
 /// read is judged at post time on its note, so a post option edit does not
 /// make every staged Face Stale).
-fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool, exact: bool) -> Vec<(Ahead, Tool, u64)> {
+fn credited(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+    exact: bool,
+) -> Vec<(Ahead, Tool, u64)> {
     let patterned = |op: &str| crate::pattern_folder::folder_of_member(world, op).is_some();
-    if crate::part_in_spindle::of(world, setup).is_some() || patterned(name) || (exact && posted_exact::why(world, setup).is_some()) {
+    if crate::part_in_spindle::of(world, setup).is_some()
+        || patterned(name)
+        || (exact && posted_exact::why(world, setup).is_some())
+    {
         return Vec::new();
     }
-    let live = |a: &Ahead| model::find_by_name(world, &a.name).and_then(|e| Some((model::operation_of(world, &e)?, e)));
+    let live = |a: &Ahead| {
+        model::find_by_name(world, &a.name).and_then(|e| Some((model::operation_of(world, &e)?, e)))
+    };
     let mut ahead = ahead_of(world, name, setup, with_moves);
-    if let Some(i) = ahead.iter().rposition(|a| a.kind == OpType::Probe && live(a).is_some_and(|(op, _)| sets_offset(&op))) {
+    if let Some(i) = ahead
+        .iter()
+        .rposition(|a| a.kind == OpType::Probe && live(a).is_some_and(|(op, _)| sets_offset(&op)))
+    {
         ahead.drain(..=i);
     }
     ahead
         .into_iter()
         .filter(|a| a.cut && a.lift == 0.0 && a.nose.is_none() && !patterned(&a.name))
-        .filter(|a| a.kind != OpType::Drill && matches!(a.kind.info().section, Section::Mill2D | Section::Mill3D | Section::MultiAxis))
+        .filter(|a| {
+            a.kind != OpType::Drill
+                && matches!(
+                    a.kind.info().section,
+                    Section::Mill2D | Section::Mill3D | Section::MultiAxis
+                )
+        })
         .filter_map(|a| {
             let (op, e) = live(&a).filter(|(op, _)| !op.suppressed)?;
-            let plain = e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.comps.is_empty().then_some(t.pose_sig()));
-            let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
-            let solid = tool.indexable.is_none() && matches!(tool.kind, ToolKind::EndMill | ToolKind::BullNose | ToolKind::BallNose);
+            let plain = e
+                .entity_view(world)
+                .try_get::<&crate::schema::Toolpath>(|t| {
+                    t.path.comps.is_empty().then_some(t.pose_sig())
+                });
+            let tool =
+                model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
+            let solid = tool.indexable.is_none()
+                && matches!(
+                    tool.kind,
+                    ToolKind::EndMill | ToolKind::BullNose | ToolKind::BallNose
+                );
             let pose = plain.flatten().filter(|_| solid)?;
             Some((a, tool, pose))
         })
@@ -124,13 +176,22 @@ fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool, ex
 /// The corner radius the reading takes: a ball's whole radius, else the
 /// larger of the two the tool states.
 fn corner_of(a: &Ahead, tool: &Tool) -> f64 {
-    if a.ball { a.radius } else { a.corner.unwrap_or(0.0).max(tool.corner_r) }
+    if a.ball {
+        a.radius
+    } else {
+        a.corner.unwrap_or(0.0).max(tool.corner_r)
+    }
 }
 
 /// What the setup's earlier operations cut, for an operation of `params`
 /// that reads it; empty for every other one.
 #[must_use]
-pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Vec<PriorCut> {
+pub fn prior_cuts(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    params: &OpParams,
+) -> Vec<PriorCut> {
     let face = face_reads(params);
     if !(reads(params) || face) {
         return Vec::new();
@@ -138,7 +199,12 @@ pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpPar
     credited(world, name, setup, true, true)
         .into_iter()
         .filter(|(a, _, _)| !(face && tilted(world, &a.name)))
-        .map(|(a, tool, _)| PriorCut { corner: corner_of(&a, &tool), radius: a.radius, flute_len: tool.flute_len, moves: a.moves })
+        .map(|(a, tool, _)| PriorCut {
+            corner: corner_of(&a, &tool),
+            radius: a.radius,
+            flute_len: tool.flute_len,
+            moves: a.moves,
+        })
         .collect()
 }
 
@@ -149,13 +215,21 @@ pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpPar
 /// ([`posted_exact::term`]). An operation that reads none keeps its
 /// term.
 #[must_use]
-pub fn stepdown_digest(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Option<u64> {
+pub fn stepdown_digest(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    params: &OpParams,
+) -> Option<u64> {
     let whole = super::super::prior_digest(world, name, setup);
     let face = face_reads(params);
     if !(reads(params) || face) {
         return whole;
     }
-    let read: Vec<_> = credited(world, name, setup, false, !face).into_iter().filter(|(a, _, _)| !(face && tilted(world, &a.name))).collect();
+    let read: Vec<_> = credited(world, name, setup, false, !face)
+        .into_iter()
+        .filter(|(a, _, _)| !(face && tilted(world, &a.name)))
+        .collect();
     if read.is_empty() {
         return whole;
     }

@@ -62,9 +62,16 @@ pub fn acquit_traverses_by_solids(
     let e = excess.max(0.0);
     let Some(bands) = bands(tool, e) else { return };
     warns.retain(|w| {
-        let Warning::RapidInStock { at } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
-        if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) || !(m.from.is_finite() && m.to.is_finite()) {
+        let Warning::RapidInStock { at } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
+        if m.kind != MoveKind::Rapid
+            || !m.axis.is_none_or(|a| is_upright(&a))
+            || !(m.from.is_finite() && m.to.is_finite())
+        {
             return true;
         }
         let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
@@ -75,10 +82,13 @@ pub fn acquit_traverses_by_solids(
         }
         // The excess lifts every top by `e`, as in the stock-top re-read.
         let tip = low - e;
-        let clear = bands.iter().enumerate().all(|(k, &(r, h))| match top_under(solids, a, b, r) {
-            Some(top) => tip + h >= top - z_tol,
-            None => k > 0, // nothing under a stack band is air; under the flute it is unknown
-        });
+        let clear = bands
+            .iter()
+            .enumerate()
+            .all(|(k, &(r, h))| match top_under(solids, a, b, r) {
+                Some(top) => tip + h >= top - z_tol,
+                None => k > 0, // nothing under a stack band is air; under the flute it is unknown
+            });
         !clear
     });
 }
@@ -94,14 +104,23 @@ pub(super) fn top_under(solids: &[&[Triangle]], a: Point2, b: Point2, r: f64) ->
 
 /// [`top_under`] read on `facets` alone, in their order (#7492: the
 /// facets [`super::facet_grid::FacetGrid`] finds near a column).
-pub(super) fn top_over<'t>(facets: impl IntoIterator<Item = &'t Triangle>, a: Point2, b: Point2, r: f64) -> Option<f64> {
+pub(super) fn top_over<'t>(
+    facets: impl IntoIterator<Item = &'t Triangle>,
+    a: Point2,
+    b: Point2,
+    r: f64,
+) -> Option<f64> {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = dx.hypot(dy);
     if !(len.is_finite() && r.is_finite() && r >= 0.0) {
         return None;
     }
     // The strip's frame: `u` along the trace, `v` across it.
-    let (ux, uy) = if len > 0.0 { (dx / len, dy / len) } else { (1.0, 0.0) };
+    let (ux, uy) = if len > 0.0 {
+        (dx / len, dy / len)
+    } else {
+        (1.0, 0.0)
+    };
     let along = |p: &Point3| (p.x - a.x) * ux + (p.y - a.y) * uy;
     let across = |p: &Point3| (p.y - a.y) * ux - (p.x - a.x) * uy;
     let mut top: Option<f64> = None;
@@ -126,14 +145,20 @@ pub(super) fn top_over<'t>(facets: impl IntoIterator<Item = &'t Triangle>, a: Po
 pub(super) fn clip(poly: &[Point3], keep: impl Fn(&Point3) -> f64) -> Vec<Point3> {
     let mut out = Vec::with_capacity(poly.len() + 1);
     for (i, p) in poly.iter().enumerate() {
-        let Some(q) = poly.get((i + 1) % poly.len()) else { continue };
+        let Some(q) = poly.get((i + 1) % poly.len()) else {
+            continue;
+        };
         let (kp, kq) = (keep(p), keep(q));
         if kp >= 0.0 {
             out.push(*p);
         }
         if (kp >= 0.0) != (kq >= 0.0) && kp.is_finite() && kq.is_finite() {
             let s = kp / (kp - kq);
-            out.push(Point3::new(p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s, p.z + (q.z - p.z) * s));
+            out.push(Point3::new(
+                p.x + (q.x - p.x) * s,
+                p.y + (q.y - p.y) * s,
+                p.z + (q.z - p.z) * s,
+            ));
         }
     }
     out

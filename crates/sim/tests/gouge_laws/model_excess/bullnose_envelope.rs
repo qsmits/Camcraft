@@ -5,9 +5,9 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{verify, Cutter, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_sim::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, verify};
 
-use super::{region, tool, TOL};
+use super::{TOL, region, tool};
 
 // #1531: extrude a flat floor with R2 inside fillets and vertical walls.
 // The facet sagitta is less than 0.00004 mm at this angular resolution.
@@ -39,11 +39,29 @@ fn filleted_channel() -> Vec<Triangle> {
 
 fn rail_warnings(y: f64, z: f64, corner_r: Option<f64>) -> Vec<Warning> {
     let mut path = Toolpath::default();
-    let rail = Move::new(MoveKind::Feed, Point3::new(-5.0, y, z), Point3::new(5.0, y, z), Some(600.0));
+    let rail = Move::new(
+        MoveKind::Feed,
+        Point3::new(-5.0, y, z),
+        Point3::new(5.0, y, z),
+        Some(600.0),
+    );
     path.moves.push(rail.with_axis([0.0, 0.0, 1.0]));
-    let tool = ToolGeom { radius: 4.0, shank_radius: 4.0, holder_radius: 4.0, ..tool() };
-    let cutter = corner_r.map(|corner_r| Cutter { corner_r, ..Cutter::flat(&tool) });
-    let wall = region(vec![Point2::new(-12.0, -8.0), Point2::new(12.0, -8.0), Point2::new(12.0, 8.0), Point2::new(-12.0, 8.0)]);
+    let tool = ToolGeom {
+        radius: 4.0,
+        shank_radius: 4.0,
+        holder_radius: 4.0,
+        ..tool()
+    };
+    let cutter = corner_r.map(|corner_r| Cutter {
+        corner_r,
+        ..Cutter::flat(&tool)
+    });
+    let wall = region(vec![
+        Point2::new(-12.0, -8.0),
+        Point2::new(12.0, -8.0),
+        Point2::new(12.0, 8.0),
+        Point2::new(-12.0, 8.0),
+    ]);
     let facets = filleted_channel();
     let cx = VerifyContext {
         region: &wall,
@@ -76,17 +94,27 @@ fn bullnose_envelope_catches_the_r1_gouge_that_the_ball_misses() {
     // Analytic vertical clearance: R1 = -0.100 mm, Ø8 ball = +0.193 mm.
     let ball = rail_warnings(y, z, Some(4.0));
     assert!(!has_finish_gouge(&ball), "Ø8 ball: {ball:?}");
-    assert_eq!(ball, rail_warnings(y, z, None), "explicit and implicit balls agree");
+    assert_eq!(
+        ball,
+        rail_warnings(y, z, None),
+        "explicit and implicit balls agree"
+    );
     let tangent = rail_warnings(y, t, Some(1.0));
     assert!(!has_finish_gouge(&tangent), "tangent Ø8 R1: {tangent:?}");
     let gouging = rail_warnings(y, z, Some(1.0));
-    assert!(has_finish_gouge(&gouging), "lowered Ø8 R1 missed its 0.100 mm gouge: {gouging:?}");
+    assert!(
+        has_finish_gouge(&gouging),
+        "lowered Ø8 R1 missed its 0.100 mm gouge: {gouging:?}"
+    );
 }
 
 #[test]
 fn bullnose_envelope_distinguishes_r1_from_r3_on_the_same_rail() {
     let r3 = rail_warnings(-4.0, 0.0, Some(3.0));
-    assert!(!has_finish_gouge(&r3), "Ø8 R3 on the floor and wall: {r3:?}");
+    assert!(
+        !has_finish_gouge(&r3),
+        "Ø8 R3 on the floor and wall: {r3:?}"
+    );
     let r1 = rail_warnings(-4.0, 0.0, Some(1.0));
     assert!(has_finish_gouge(&r1), "Ø8 R1 on the same rail: {r1:?}");
 }
@@ -96,6 +124,13 @@ fn bullnose_envelope_marks_the_r3_rail_rest_as_unmeasured() {
     // The analytic surface leaves 0.633322528 mm vertically at
     // (x, y) = (0, -6 - sqrt(2)). The native cutter sweep only judges gouge.
     let r3 = rail_warnings(-4.0, 0.0, Some(3.0));
-    assert!(r3.iter().any(|w| matches!(w, Warning::RestUnjudged { at: 0, .. })), "Ø8 R3 rest: {r3:?}");
-    assert!(!r3.iter().any(|w| matches!(w, Warning::Envelope { .. })), "no ball-proxy stock readings: {r3:?}");
+    assert!(
+        r3.iter()
+            .any(|w| matches!(w, Warning::RestUnjudged { at: 0, .. })),
+        "Ø8 R3 rest: {r3:?}"
+    );
+    assert!(
+        !r3.iter().any(|w| matches!(w, Warning::Envelope { .. })),
+        "no ball-proxy stock readings: {r3:?}"
+    );
 }

@@ -5,8 +5,8 @@
 //! the command, the machine standing as it was.
 //! Provenance: our own page law; no vendor material consulted.
 
-use egui::Vec2;
 use crate::egui_app::test_harness::Harness;
+use egui::Vec2;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::machine::{self, parse_mch};
@@ -35,7 +35,10 @@ pub(super) fn sinker() -> machine::Machine {
 }
 
 fn mount(state: &mut State) {
-    state.pending.push_back(CommandKind::EditMachineApply { path: "synth.mch".into(), machine: Box::new(sinker()) });
+    state.pending.push_back(CommandKind::EditMachineApply {
+        path: "synth.mch".into(),
+        machine: Box::new(sinker()),
+    });
     state.drain_actions();
     assert!(machine::of(&state.world).1.is_some(), "{:?}", state.status);
 }
@@ -57,20 +60,41 @@ fn open_editor() -> Harness<'static, State> {
 }
 
 fn conditions(h: &Harness<'static, State>) -> usize {
-    machine::of(&h.state().world).1.and_then(|m| m.edm).map_or(0, |e| e.conditions.len())
+    machine::of(&h.state().world)
+        .1
+        .and_then(|m| m.edm)
+        .map_or(0, |e| e.conditions.len())
 }
 
 #[test]
 fn the_sinker_section_shows_keys_orbits_conditions_and_codes_with_not_stated() {
     let h = open_editor();
-    assert!(h.query_all_by_label("Sinker EDM").count() >= 1, "the section header stands");
-    for l in ["Max orbit radius", "Electrode pickup", "Orbit 1 word", "Condition 1 id", "Condition 1 gap", "Condition 1 undersize", "Add orbit", "Add condition"] {
+    assert!(
+        h.query_all_by_label("Sinker EDM").count() >= 1,
+        "the section header stands"
+    );
+    for l in [
+        "Max orbit radius",
+        "Electrode pickup",
+        "Orbit 1 word",
+        "Condition 1 id",
+        "Condition 1 gap",
+        "Condition 1 undersize",
+        "Add orbit",
+        "Add condition",
+    ] {
         assert!(h.query_by_label(l).is_some(), "the section shows {l}");
     }
     for (role, _) in camcraft_app::machine::SINKER_CODES {
-        assert!(h.query_by_label(&format!("Code {role}")).is_some(), "the role {role} stands");
+        assert!(
+            h.query_by_label(&format!("Code {role}")).is_some(),
+            "the role {role} stands"
+        );
     }
-    assert!(h.query_by_label("Code side").is_some(), "the optional lateral burn code is editable");
+    assert!(
+        h.query_by_label("Code side").is_some(),
+        "the optional lateral burn code is editable"
+    );
     // Absent values say so: radius, pickup, the undersize and 8 code roles.
     assert!(h.query_all_by_label("not stated").count() >= 11);
 }
@@ -78,13 +102,17 @@ fn the_sinker_section_shows_keys_orbits_conditions_and_codes_with_not_stated() {
 #[test]
 fn a_machine_that_is_not_a_sinker_has_no_sinker_section() {
     let mut state = State::new();
-    state.pending.push_back(CommandKind::LoadBuiltinMachine("Lathe".into()));
+    state
+        .pending
+        .push_back(CommandKind::LoadBuiltinMachine("Lathe".into()));
     state.drain_actions();
     state.pending.push_back(CommandKind::EditMachineDialog);
     state.drain_actions();
     let mut h = window(state);
     h.run();
-    assert!(h.query_by_label("Sinker EDM").is_none() && h.query_by_label("Add condition").is_none());
+    assert!(
+        h.query_by_label("Sinker EDM").is_none() && h.query_by_label("Add condition").is_none()
+    );
 }
 
 #[test]
@@ -92,7 +120,10 @@ fn add_condition_then_apply_is_one_undo_step() {
     let mut h = open_editor();
     h.get_by_label("Add condition").click();
     h.run();
-    assert!(h.query_by_label("Condition 2 id").is_some(), "the new row stands in the draft");
+    assert!(
+        h.query_by_label("Condition 2 id").is_some(),
+        "the new row stands in the draft"
+    );
     assert_eq!(conditions(&h), 1, "nothing is a command before Apply");
     // The fields scroll and Apply stands below them (#535): bring it in reach.
     // The window grows to the taller draft over several frames: wait
@@ -126,7 +157,11 @@ fn a_draft_the_loader_refuses_is_named_and_refused_at_apply() {
     let mut h = open_editor();
     h.get_by_label("Add orbit").click();
     h.run();
-    assert!(h.query_all_by_label_contains("Apply will refuse: orbit 2 states no control word").count() >= 1);
+    assert!(
+        h.query_all_by_label_contains("Apply will refuse: orbit 2 states no control word")
+            .count()
+            >= 1
+    );
     // The fields scroll and Apply stands below them (#535): bring it in reach.
     h.get_by_label("Apply").scroll_to_me();
     h.run_steps(10);
@@ -134,9 +169,16 @@ fn a_draft_the_loader_refuses_is_named_and_refused_at_apply() {
     h.run_steps(3);
     h.state_mut().drain_actions();
     h.run();
-    let orbits = machine::of(&h.state().world).1.and_then(|m| m.edm).map_or(0, |e| e.orbits.len());
+    let orbits = machine::of(&h.state().world)
+        .1
+        .and_then(|m| m.edm)
+        .map_or(0, |e| e.orbits.len());
     assert_eq!(orbits, 1, "the refused edit left the mounted machine alone");
-    assert!(h.state().status.contains("machine edit refused"), "{:?}", h.state().status);
+    assert!(
+        h.state().status.contains("machine edit refused"),
+        "{:?}",
+        h.state().status
+    );
 }
 
 /// One edit that breaks a condition rule.
@@ -152,14 +194,26 @@ fn problems_name_each_law_the_loader_keeps() {
     let mut codes = none.clone();
     codes.insert("depth".into(), " ".into());
     let p = super::machine_edm_editor::problems(&e, &codes).join(" | ");
-    assert!(p.contains("stated twice") && p.contains("\"depth\" is blank") && p.contains("pickup is blank"), "{p}");
+    assert!(
+        p.contains("stated twice")
+            && p.contains("\"depth\" is blank")
+            && p.contains("pickup is blank"),
+        "{p}"
+    );
     assert!(!e.is_sane(), "the loader's own law agrees");
     // A blank code alone: the page names it and the machine law refuses it.
     let mut blank_code = sinker();
     blank_code.edm_codes = codes.clone();
-    let p = super::machine_edm_editor::problems(blank_code.edm.as_ref().expect("edm"), &blank_code.edm_codes).join(" | ");
+    let p = super::machine_edm_editor::problems(
+        blank_code.edm.as_ref().expect("edm"),
+        &blank_code.edm_codes,
+    )
+    .join(" | ");
     assert!(p.contains("\"depth\" is blank"), "{p}");
-    assert!(!blank_code.is_sane(), "a blank code is refused at Apply as the file loader refuses it");
+    assert!(
+        !blank_code.is_sane(),
+        "a blank code is refused at Apply as the file loader refuses it"
+    );
     // #560's condition rules: the page names each one the loader keeps,
     // and the loader agrees on every case (one law, two doors).
     let cases: [(&str, EdmEdit); 8] = [
@@ -178,7 +232,9 @@ fn problems_name_each_law_the_loader_keeps() {
             d.id = "1".into();
             e.conditions.push(d);
         }),
-        ("no surrounding spaces", |e| e.conditions[0].id = " S1".into()),
+        ("no surrounding spaces", |e| {
+            e.conditions[0].id = " S1".into()
+        }),
         ("states no id", |e| e.conditions[0].id = String::new()),
     ];
     for (word, edit) in cases {
@@ -186,7 +242,10 @@ fn problems_name_each_law_the_loader_keeps() {
         edit(&mut bad);
         let p = super::machine_edm_editor::problems(&bad, &none).join(" | ");
         assert!(p.contains(word), "the page names {word:?}: {p}");
-        assert!(!bad.is_sane(), "the loader refuses what the page names ({word}): {p}");
+        assert!(
+            !bad.is_sane(),
+            "the loader refuses what the page names ({word}): {p}"
+        );
     }
     // A wire-only field on a sinker: the page names it, the machine law refuses it.
     let mut wire_field = sinker();
@@ -195,7 +254,10 @@ fn problems_name_each_law_the_loader_keeps() {
         let p = super::machine_edm_editor::problems(e, &none).join(" | ");
         assert!(p.contains("wire field"), "{p}");
     }
-    assert!(!wire_field.edm_sane(), "a sinker condition with a wire diameter is refused");
+    assert!(
+        !wire_field.edm_sane(),
+        "a sinker condition with a wire diameter is refused"
+    );
     // The seeds the page ticks in are ones the loader accepts.
     let mut seeded = sinker().edm.expect("edm");
     seeded.conditions[0].gap = Some(0.01);
@@ -203,15 +265,23 @@ fn problems_name_each_law_the_loader_keeps() {
     assert!(super::machine_edm_editor::problems(&seeded, &none).is_empty() && seeded.is_sane());
     let mut only_pickup = sinker().edm.expect("edm");
     only_pickup.pickup = Some(" ".into());
-    assert!(!only_pickup.is_sane(), "a blank pickup is refused at Apply as the file loader refuses it");
+    assert!(
+        !only_pickup.is_sane(),
+        "a blank pickup is refused at Apply as the file loader refuses it"
+    );
 }
 
 #[test]
 fn the_burn_page_reads_the_conditions_gap_and_undersize() {
     let mut state = opened(face());
-    let load = camcraft_app::commands::LoadMachine::new(&state.world, "synth.mch".into(), Some(sinker())).expect("mounts");
+    let load =
+        camcraft_app::commands::LoadMachine::new(&state.world, "synth.mch".into(), Some(sinker()))
+            .expect("mounts");
     state.history.execute(&state.world, load);
-    let k = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Sinker Burn").expect("the kind");
+    let k = camcraft_app::operation::KindInfo::ALL
+        .iter()
+        .position(|k| k.label == "Sinker Burn")
+        .expect("the kind");
     state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
     if let OpParams::SinkerBurn(p) = &mut state.op_ui.params {
         p.condition = "S1".into();
@@ -220,10 +290,22 @@ fn the_burn_page_reads_the_conditions_gap_and_undersize() {
     state.op_tab = super::op_tabs::SEC_GEO;
     let mut h = page(state);
     h.run();
-    assert!(h.query_by_label("Burn at X").is_some(), "the Geometry tab is showing");
-    assert!(h.query_by_label("Condition gap").is_some() && h.query_by_label("Condition undersize").is_some());
-    assert!(h.query_all_by_label_contains("0.050 mm").count() >= 1, "the stated gap reads");
-    assert!(h.query_all_by_label("not stated").count() >= 1, "the unstated undersize says so");
+    assert!(
+        h.query_by_label("Burn at X").is_some(),
+        "the Geometry tab is showing"
+    );
+    assert!(
+        h.query_by_label("Condition gap").is_some()
+            && h.query_by_label("Condition undersize").is_some()
+    );
+    assert!(
+        h.query_all_by_label_contains("0.050 mm").count() >= 1,
+        "the stated gap reads"
+    );
+    assert!(
+        h.query_all_by_label("not stated").count() >= 1,
+        "the unstated undersize says so"
+    );
 }
 
 #[test]
@@ -238,15 +320,23 @@ fn the_condition_row_edits_wear_rate_and_notes_through_one_undoable_apply() {
     h.get_by_label("Condition 1 wear rate").click();
     h.run_steps(3);
     assert_eq!(
-        h.get_by_label("Condition 1 wear rate").accesskit_node().toggled(),
+        h.get_by_label("Condition 1 wear rate")
+            .accesskit_node()
+            .toggled(),
         Some(egui::accesskit::Toggled::True),
         "the click ticks the wear rate in"
     );
     h.get_by_label("Condition 1 notes").click();
     h.run_steps(2);
-    h.get_by_label("Condition 1 notes").type_text("graphite, 3 A");
+    h.get_by_label("Condition 1 notes")
+        .type_text("graphite, 3 A");
     h.run_steps(3);
-    let wear = |h: &Harness<'static, State>| machine::of(&h.state().world).1.and_then(|m| m.edm).and_then(|e| e.conditions[0].wear);
+    let wear = |h: &Harness<'static, State>| {
+        machine::of(&h.state().world)
+            .1
+            .and_then(|m| m.edm)
+            .and_then(|e| e.conditions[0].wear)
+    };
     assert_eq!(wear(&h), None, "nothing is a command before Apply");
     h.get_by_label("Apply").scroll_to_me();
     h.run_steps(10);
@@ -254,13 +344,26 @@ fn the_condition_row_edits_wear_rate_and_notes_through_one_undoable_apply() {
     h.run_steps(3);
     h.state_mut().drain_actions();
     h.run();
-    let c = machine::of(&h.state().world).1.and_then(|m| m.edm).map(|e| e.conditions[0].clone()).expect("edm");
-    assert_eq!(c.wear, Some(0.1), "Apply mounts the seeded wear rate: {:?}", h.state().status);
+    let c = machine::of(&h.state().world)
+        .1
+        .and_then(|m| m.edm)
+        .map(|e| e.conditions[0].clone())
+        .expect("edm");
+    assert_eq!(
+        c.wear,
+        Some(0.1),
+        "Apply mounts the seeded wear rate: {:?}",
+        h.state().status
+    );
     assert_eq!(c.notes, "graphite, 3 A", "Apply mounts the note");
     h.state_mut().pending.push_back(CommandKind::Undo);
     h.state_mut().drain_actions();
     h.run();
-    assert_eq!(wear(&h), None, "undo restores the machine without the wear rate");
+    assert_eq!(
+        wear(&h),
+        None,
+        "undo restores the machine without the wear rate"
+    );
 }
 
 #[test]
@@ -271,7 +374,10 @@ fn a_bad_wear_rate_is_named_and_refused_like_the_loader_does() {
         if let Some(e) = m.edm.as_mut() {
             e.conditions[0].wear = Some(bad);
             let p = super::machine_edm_editor::problems(e, &none).join(" | ");
-            assert!(p.contains("condition 1 wear"), "the page names wear {bad}: {p}");
+            assert!(
+                p.contains("condition 1 wear"),
+                "the page names wear {bad}: {p}"
+            );
         }
         assert!(!m.is_sane(), "the loader refuses wear {bad}");
     }
@@ -297,24 +403,37 @@ fn the_sinker_machine_editor_names_every_input() {
             c.undersize.get_or_insert(0.1);
         }
     }
-    state.pending.push_back(CommandKind::EditMachineApply { path: "synth.mch".into(), machine: Box::new(m) });
+    state.pending.push_back(CommandKind::EditMachineApply {
+        path: "synth.mch".into(),
+        machine: Box::new(m),
+    });
     state.drain_actions();
     state.pending.push_back(CommandKind::EditMachineDialog);
     state.drain_actions();
     let mut h = window(state);
     h.run();
     let (bad, seen) = super::fixture_plate_tests::unnamed_inputs(&h);
-    assert!(seen >= 10, "only {seen} inputs found in sinker machine editor");
-    assert!(bad.is_empty(), "unnamed inputs in sinker machine editor: {bad:?}");
+    assert!(
+        seen >= 10,
+        "only {seen} inputs found in sinker machine editor"
+    );
+    assert!(
+        bad.is_empty(),
+        "unnamed inputs in sinker machine editor: {bad:?}"
+    );
 }
 
 /// Optional real render of the machine editor's overview for PR evidence
 /// (#5960), never a snapshot golden: set `CAMCRAFT_MACHINE_EVIDENCE_DIR`.
 #[test]
 fn the_machine_editor_overview_renders_for_evidence() {
-    let Some(dir) = std::env::var_os("CAMCRAFT_MACHINE_EVIDENCE_DIR") else { return };
+    let Some(dir) = std::env::var_os("CAMCRAFT_MACHINE_EVIDENCE_DIR") else {
+        return;
+    };
     let mut state = State::new();
-    state.pending.push_back(CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
+    state
+        .pending
+        .push_back(CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
     state.drain_actions();
     state.pending.push_back(CommandKind::EditMachineDialog);
     state.drain_actions();
@@ -324,7 +443,10 @@ fn the_machine_editor_overview_renders_for_evidence() {
     h.run();
     let _gpu = crate::headless_gpu::gpu_guard();
     let path = std::path::PathBuf::from(dir).join("machine-editor.png");
-    h.render().expect("render the machine editor").save(path).expect("save the evidence");
+    h.render()
+        .expect("render the machine editor")
+        .save(path)
+        .expect("save the evidence");
 }
 
 #[path = "tests/edm_reasons_6300.rs"]

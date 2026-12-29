@@ -26,12 +26,12 @@
 use std::sync::Arc;
 
 use super::{FieldPlay, MAX_CHECKPOINTS};
+use crate::cl::Move;
 use crate::play_keys::Keyframes;
 use crate::stock_sim::preview::LatticeMeta;
-use crate::cl::Move;
 use crate::stock_sim::{
-    lathe_layer_tool, layer_tool, rotary_pose_tol, simulate_rotary_slice, undercut_layer_pieces, LayerCutter, LayerPlay, LayerSpan, SdfTool,
-    SimOp,
+    LayerCutter, LayerPlay, LayerSpan, SdfTool, SimOp, lathe_layer_tool, layer_tool,
+    rotary_pose_tol, simulate_rotary_slice, undercut_layer_pieces,
 };
 
 /// One piece the layer cuts: op `op`'s moves with `tool`, or with
@@ -75,7 +75,11 @@ impl FieldPlay {
     /// on the field. Answers the ops kept on the field, each with its
     /// reason. Only before the first cut: the field's keyframes must not
     /// hold a layer op's cut.
-    pub fn set_layer(&mut self, meta: LatticeMeta, cutter: Arc<LayerCutter>) -> Result<Vec<String>, String> {
+    pub fn set_layer(
+        &mut self,
+        meta: LatticeMeta,
+        cutter: Arc<LayerCutter>,
+    ) -> Result<Vec<String>, String> {
         if self.at != 0 || self.keys.len() > 1 || self.partial.is_some() || self.layer.is_some() {
             return Err("layer playback: the layer is set before the first cut, one time".into());
         }
@@ -83,23 +87,49 @@ impl FieldPlay {
         let mut kept = Vec::new();
         for (i, op) in self.ops.iter().enumerate() {
             let plain = op.rotary.is_none() && !op.drill;
-            let sim = SimOp { moves: &op.moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
+            let sim = SimOp {
+                moves: &op.moves,
+                radius: op.radius,
+                ball: op.ball,
+                cone: op.cone,
+                corner: op.corner,
+            };
             let got = match (&op.undercut, &op.lathe) {
                 _ if !plain => Err("a rotary or drill op has no twin".to_string()),
                 // #2628: the footprint about the spindle, as `simulate_lathe_profile`
                 (None, Some(l)) => lathe_layer_tool(&op.moves, l, &self.cur)
-                    .map(|tool| vec![LayerPiece { op: i, tool, lifted: None }])
+                    .map(|tool| {
+                        vec![LayerPiece {
+                            op: i,
+                            tool,
+                            lifted: None,
+                        }]
+                    })
                     .map_err(|e| e.to_string()),
                 (Some(_), Some(_)) => Err("an undercut turning op has no twin".to_string()),
                 // #2628: the head and the neck, as `simulate_undercut`
-                (Some((u, neck_len)), None) => undercut_layer_pieces(&op.moves, u, *neck_len, &self.cur)
-                    .map(|two| {
-                        two.into_iter()
-                            .map(|(lift, tool)| LayerPiece { op: i, tool, lifted: (lift != 0.0).then(|| lifted(&op.moves, lift)) })
-                            .collect::<Vec<_>>()
+                (Some((u, neck_len)), None) => {
+                    undercut_layer_pieces(&op.moves, u, *neck_len, &self.cur)
+                        .map(|two| {
+                            two.into_iter()
+                                .map(|(lift, tool)| LayerPiece {
+                                    op: i,
+                                    tool,
+                                    lifted: (lift != 0.0).then(|| lifted(&op.moves, lift)),
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .map_err(|e| e.to_string())
+                }
+                (None, None) => layer_tool(&sim, &self.cur)
+                    .map(|tool| {
+                        vec![LayerPiece {
+                            op: i,
+                            tool,
+                            lifted: None,
+                        }]
                     })
                     .map_err(|e| e.to_string()),
-                (None, None) => layer_tool(&sim, &self.cur).map(|tool| vec![LayerPiece { op: i, tool, lifted: None }]).map_err(|e| e.to_string()),
             };
             match got {
                 Ok(p) => pieces.extend(p),
@@ -127,7 +157,10 @@ impl FieldPlay {
         let Some(mode) = &self.layer else {
             return false;
         };
-        self.ops.iter().position(|o| k >= o.start && k - o.start < o.moves.len()).is_some_and(|i| mode.holds(i))
+        self.ops
+            .iter()
+            .position(|o| k >= o.start && k - o.start < o.moves.len())
+            .is_some_and(|i| mode.holds(i))
     }
 
     /// The layer at the shown position (`at` moves and the travelled
@@ -143,7 +176,11 @@ impl FieldPlay {
             .iter()
             .filter_map(|p| {
                 let op = ops.get(p.op)?;
-                Some(LayerSpan { start: op.start, moves: p.lifted.as_deref().unwrap_or(&op.moves), tool: &p.tool })
+                Some(LayerSpan {
+                    start: op.start,
+                    moves: p.lifted.as_deref().unwrap_or(&op.moves),
+                    tool: &p.tool,
+                })
             })
             .collect();
         let frame = play.frame(self.at, self.frac, &spans);
@@ -164,7 +201,12 @@ impl FieldPlay {
             return Ok(());
         }
         tracing::warn!(target: "camcraft::playback", "layer playback is off, the field cuts every op: {why}");
-        let uncut = self.keys.floor(0).ok_or("playback lost its uncut stock")?.1.clone();
+        let uncut = self
+            .keys
+            .floor(0)
+            .ok_or("playback lost its uncut stock")?
+            .1
+            .clone();
         let (at, frac) = (self.at, self.frac);
         self.keys = Keyframes::new(uncut.clone(), self.keys.stride(), MAX_CHECKPOINTS);
         self.drop_partial();
@@ -185,16 +227,28 @@ impl FieldPlay {
             if a >= b || self.layer.as_ref().is_some_and(|m| m.holds(i)) {
                 continue;
             }
-            let moves = op.moves.get(a - op.start..b - op.start).ok_or("playback: a move range fell outside its op")?;
-            let sim = SimOp { moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
+            let moves = op
+                .moves
+                .get(a - op.start..b - op.start)
+                .ok_or("playback: a move range fell outside its op")?;
+            let sim = SimOp {
+                moves,
+                radius: op.radius,
+                ball: op.ball,
+                cone: op.cone,
+                corner: op.corner,
+            };
             // A rotary slice is chorded about the fitted axis, turning
             // from the pose the program held before it (M13.1).
             let cut = match (&op.rotary, &op.lathe, &op.undercut) {
-                (_, _, Some((cutter, neck_len))) => self.cur.simulate_undercut(moves, cutter, *neck_len),
+                (_, _, Some((cutter, neck_len))) => {
+                    self.cur.simulate_undercut(moves, cutter, *neck_len)
+                }
                 (_, Some(l), None) => self.cur.simulate_lathe_profile(moves, &l.profile, &l.axis),
                 (Some(ax), None, None) => {
                     let tol = rotary_pose_tol(self.cur.cell());
-                    simulate_rotary_slice(&mut self.cur, &sim, &op.moves, a - op.start, ax, tol).map(|_| ())
+                    simulate_rotary_slice(&mut self.cur, &sim, &op.moves, a - op.start, ax, tol)
+                        .map(|_| ())
                 }
                 (None, None, None) => {
                     if op.drill {

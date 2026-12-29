@@ -38,8 +38,14 @@ impl core::fmt::Display for CutterError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
             Self::Shape(e) => write!(f, "{e}"),
-            Self::Lathe => write!(f, "a turning tool is not a spun profile - it keeps its own editor"),
-            Self::OffTip(z) => write!(f, "the outline must start at the tool tip (z = 0), not z = {z:.3} mm"),
+            Self::Lathe => write!(
+                f,
+                "a turning tool is not a spun profile - it keeps its own editor"
+            ),
+            Self::OffTip(z) => write!(
+                f,
+                "the outline must start at the tool tip (z = 0), not z = {z:.3} mm"
+            ),
             Self::Diameter { drawn, stated } => write!(
                 f,
                 "the drawn cutter is Ø {drawn:.3} mm within the flutes, the tool states Ø {stated:.3} mm"
@@ -91,7 +97,10 @@ pub fn agrees(tool: &Tool, spun: &SpunProfile) -> Result<(), CutterError> {
     let stated_len = zc + tool.shank_len.max(0.0);
     let top = pts.last().map_or(0.0, |p| p.z);
     if (top - stated_len).abs() > AGREE {
-        return Err(CutterError::Length { drawn: top, stated: stated_len });
+        return Err(CutterError::Length {
+            drawn: top,
+            stated: stated_len,
+        });
     }
     let out = spun.outline();
     let r = tool.diameter.max(0.0) * 0.5;
@@ -103,7 +112,10 @@ pub fn agrees(tool: &Tool, spun: &SpunProfile) -> Result<(), CutterError> {
         .filter(|q| q.0 < zc - AGREE || (q.0 <= zc + AGREE && q.1 <= r + AGREE))
         .fold(0.0f64, |m, q| m.max(q.1));
     if (in_flutes - r).abs() > AGREE {
-        return Err(CutterError::Diameter { drawn: 2.0 * in_flutes, stated: tool.diameter });
+        return Err(CutterError::Diameter {
+            drawn: 2.0 * in_flutes,
+            stated: tool.diameter,
+        });
     }
     // The flute-top step is bounded by the larger of the cutter and
     // shank. Above it the shank and any cutting head cap, such as a
@@ -125,11 +137,17 @@ pub fn agrees(tool: &Tool, spun: &SpunProfile) -> Result<(), CutterError> {
     // Checked on the drawn points (named in the refusal) and on the
     // flattened outline (a convex arc between two in-limit points).
     if let Some((i, p)) = pts.iter().enumerate().find(|(_, p)| over(p.z, p.r)) {
-        return Err(CutterError::TooWide { point: i + 1, limit: limit_at(p.z) });
+        return Err(CutterError::TooWide {
+            point: i + 1,
+            limit: limit_at(p.z),
+        });
     }
     if let Some(q) = out.iter().find(|q| over(q.0, q.1)) {
         let i = pts.iter().rposition(|p| p.z <= q.0).map_or(1, |i| i + 1);
-        return Err(CutterError::TooWide { point: i, limit: limit_at(q.0) });
+        return Err(CutterError::TooWide {
+            point: i,
+            limit: limit_at(q.0),
+        });
     }
     Ok(())
 }
@@ -140,7 +158,9 @@ pub fn agrees(tool: &Tool, spun: &SpunProfile) -> Result<(), CutterError> {
 /// flute top) merged. Empty for a turning tool.
 #[must_use]
 pub fn parametric(tool: &Tool) -> Vec<SpunPoint> {
-    let mut pts = SpunProfile::cutter_of(tool).map(|s| s.points().to_vec()).unwrap_or_default();
+    let mut pts = SpunProfile::cutter_of(tool)
+        .map(|s| s.points().to_vec())
+        .unwrap_or_default();
     pts.dedup_by(|b, a| (a.z - b.z).hypot(a.r - b.r) < crate::spun::MIN_SEGMENT);
     pts
 }
@@ -148,15 +168,20 @@ pub fn parametric(tool: &Tool) -> Vec<SpunPoint> {
 /// The first point (1-based) where two consecutive flat steps at one
 /// height reverse direction - out and back over the same line.
 fn fold_at(points: &[SpunPoint]) -> Option<usize> {
-    points.windows(3).position(|w| {
-        let flat = |a: &SpunPoint, b: &SpunPoint| a.arc == 0.0 && (a.z - b.z).abs() <= 1e-9;
-        flat(&w[0], &w[1]) && flat(&w[1], &w[2]) && (w[1].r - w[0].r) * (w[2].r - w[1].r) < 0.0
-    })
-    .map(|i| i + 2)
+    points
+        .windows(3)
+        .position(|w| {
+            let flat = |a: &SpunPoint, b: &SpunPoint| a.arc == 0.0 && (a.z - b.z).abs() <= 1e-9;
+            flat(&w[0], &w[1]) && flat(&w[1], &w[2]) && (w[1].r - w[0].r) * (w[2].r - w[1].r) < 0.0
+        })
+        .map(|i| i + 2)
 }
 
 fn is_lathe(k: ToolKind) -> bool {
-    matches!(k, ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form)
+    matches!(
+        k,
+        ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form
+    )
 }
 
 #[cfg(test)]

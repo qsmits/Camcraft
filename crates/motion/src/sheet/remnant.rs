@@ -18,9 +18,9 @@ use crate::geo2d::{Point2, Region, point_segment_distance, segment_gap};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
+use super::Voice;
 use super::laws::FIT_TOL;
 use super::ring::dist;
-use super::Voice;
 
 /// How close (mm) a lit move's kerf may come to the part before the law
 /// refuses it: the same figure as the plasma and waterjet kerf laws.
@@ -71,7 +71,10 @@ fn name(kind: FinalCutKind) -> &'static str {
 fn door(parts: &Toolpath, p: &FinalPhase) -> Result<f64, GenError> {
     let bad = |w: String| Err(p.voice.invalid(format!("final phase: {w}")));
     if !(p.kerf.is_finite() && p.kerf > 0.0) {
-        return bad(format!("the kerf width must be a positive number (it is {})", p.kerf));
+        return bad(format!(
+            "the kerf width must be a positive number (it is {})",
+            p.kerf
+        ));
     }
     if let Some(rec) = &parts.plasma
         && (rec.kerf - p.kerf).abs() > 1e-9
@@ -83,7 +86,9 @@ fn door(parts: &Toolpath, p: &FinalPhase) -> Result<f64, GenError> {
     }
     match p.feed {
         Some(f) if !(f.is_finite() && f > 0.0) => {
-            return bad(format!("the cut feed must be a positive number (it is {f})"));
+            return bad(format!(
+                "the cut feed must be a positive number (it is {f})"
+            ));
         }
         None if !parts.plasma.as_ref().is_some_and(|rec| rec.auto_feed) => {
             return bad("the cut feed is not stated - only a path cut with the controller's feed may leave it out".into());
@@ -112,7 +117,11 @@ fn door(parts: &Toolpath, p: &FinalPhase) -> Result<f64, GenError> {
 fn foot(a: Point2, c: Point2, q: Point2) -> Point2 {
     let (dx, dy) = (c.x - a.x, c.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Point2::new(a.x + t * dx, a.y + t * dy)
 }
 
@@ -131,7 +140,11 @@ fn reaches(part: &Region, a: Point2, c: Point2, reach: f64) -> Option<Point2> {
         for (&e0, &e1) in pts.iter().zip(pts.iter().cycle().skip(1)) {
             let gap = segment_gap(a, c, e0, e1);
             if (gap < reach || gap <= 0.0) && worst.is_none_or(|(g, _)| gap < g) {
-                let near = if point_segment_distance(e0, a, c) <= point_segment_distance(e1, a, c) { e0 } else { e1 };
+                let near = if point_segment_distance(e0, a, c) <= point_segment_distance(e1, a, c) {
+                    e0
+                } else {
+                    e1
+                };
                 worst = Some((gap, foot(a, c, near)));
             }
         }
@@ -149,7 +162,9 @@ fn run_of(cut: &FinalCut, label: &str, v: Voice) -> Result<Vec<Point2>, GenError
             return Err(v.invalid(format!("final phase: {label} carries a non-finite point")));
         }
         if q.x.abs() >= COORD_LIMIT || q.y.abs() >= COORD_LIMIT {
-            return Err(v.invalid(format!("final phase: {label} carries an out-of-range point")));
+            return Err(v.invalid(format!(
+                "final phase: {label} carries an out-of-range point"
+            )));
         }
         if pts.last().is_none_or(|last| dist(*last, *q) > 1e-9) {
             pts.push(*q);
@@ -157,7 +172,9 @@ fn run_of(cut: &FinalCut, label: &str, v: Voice) -> Result<Vec<Point2>, GenError
     }
     let len: f64 = pts.windows(2).map(|w| dist(w[0], w[1])).sum();
     if pts.len() < 2 || len <= 1e-6 {
-        return Err(v.invalid(format!("final phase: {label} has no length - there is nothing to cut along")));
+        return Err(v.invalid(format!(
+            "final phase: {label} has no length - there is nothing to cut along"
+        )));
     }
     Ok(pts)
 }
@@ -168,17 +185,29 @@ fn run_of(cut: &FinalCut, label: &str, v: Voice) -> Result<Vec<Point2>, GenError
 /// the whole sheet. It is never empty here, because a final cut that
 /// nothing judges is not laid. On a plasma path each final cut gets its
 /// own torch span, so no final cut is posted with the torch off.
-pub fn append_final_phase(mut parts: Toolpath, cuts: &[FinalCut], part: &Region, p: &FinalPhase) -> Result<Sequenced, GenError> {
+pub fn append_final_phase(
+    mut parts: Toolpath,
+    cuts: &[FinalCut],
+    part: &Region,
+    p: &FinalPhase,
+) -> Result<Sequenced, GenError> {
     let v = p.voice;
     let tol = door(&parts, p)?;
     let Some(end) = parts.end() else {
-        return Err(v.invalid("final phase: there is no part cut to follow - cut the parts first".into()));
+        return Err(
+            v.invalid("final phase: there is no part cut to follow - cut the parts first".into())
+        );
     };
     if cuts.is_empty() {
-        return Err(GenError::Empty(format!("{}: final phase: no final cut to lay", v.who)));
+        return Err(GenError::Empty(format!(
+            "{}: final phase: no final cut to lay",
+            v.who
+        )));
     }
     if part.is_empty() {
-        return Err(v.invalid("final phase: no part silhouette to judge the cuts against - refused".into()));
+        return Err(v.invalid(
+            "final phase: no part silhouette to judge the cuts against - refused".into(),
+        ));
     }
     let reach = p.kerf * 0.5 - tol;
 
@@ -194,20 +223,38 @@ pub fn append_final_phase(mut parts: Toolpath, cuts: &[FinalCut], part: &Region,
         let label = format!("{} {}", name(cut.kind), *count);
         let pts = run_of(cut, &label, v)?;
         if b.at().z < p.clearance_z {
-            b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
+            b.push(
+                MoveKind::Rapid,
+                Point3::new(b.at().x, b.at().y, p.clearance_z),
+                None,
+            );
         }
-        b.push(MoveKind::Rapid, Point3::new(pts[0].x, pts[0].y, p.clearance_z), None);
-        b.push(MoveKind::Rapid, Point3::new(pts[0].x, pts[0].y, p.cut_z), None);
+        b.push(
+            MoveKind::Rapid,
+            Point3::new(pts[0].x, pts[0].y, p.clearance_z),
+            None,
+        );
+        b.push(
+            MoveKind::Rapid,
+            Point3::new(pts[0].x, pts[0].y, p.cut_z),
+            None,
+        );
         let on = b.moves_len();
         for q in &pts[1..] {
             b.push(MoveKind::Feed, Point3::new(q.x, q.y, p.cut_z), p.feed);
         }
         if b.moves_len() == on {
-            return Err(v.invalid(format!("final phase: {label} lays down no cut")).with_ghost_moves(b.moves()));
+            return Err(v
+                .invalid(format!("final phase: {label} lays down no cut"))
+                .with_ghost_moves(b.moves()));
         }
         local.push((cut.kind, on, b.moves_len() - 1, label));
     }
-    b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(b.at().x, b.at().y, p.clearance_z),
+        None,
+    );
     let tail = b.finish();
 
     // The kerf law over the moves just laid down: every lit chord, whole.
@@ -230,16 +277,37 @@ pub fn append_final_phase(mut parts: Toolpath, cuts: &[FinalCut], part: &Region,
     parts.moves.extend(tail.moves);
     let spans: Vec<FinalSpan> = local
         .iter()
-        .map(|(kind, on, off, _)| FinalSpan { kind: *kind, on: on.saturating_add(base), off: off.saturating_add(base) })
+        .map(|(kind, on, off, _)| FinalSpan {
+            kind: *kind,
+            on: on.saturating_add(base),
+            off: off.saturating_add(base),
+        })
         .collect();
     if let Some(rec) = &mut parts.plasma {
-        let mut next = rec.torches.iter().map(|t| t.contour).max().map_or(0, |m| m.saturating_add(1));
+        let mut next = rec
+            .torches
+            .iter()
+            .map(|t| t.contour)
+            .max()
+            .map_or(0, |m| m.saturating_add(1));
         for s in &spans {
-            rec.torches.push(TorchSpan { contour: next, role: ContourRole::Open, parent: None, on: s.on, off: s.off, small: None, tabbed: false });
+            rec.torches.push(TorchSpan {
+                contour: next,
+                role: ContourRole::Open,
+                parent: None,
+                on: s.on,
+                off: s.off,
+                small: None,
+                tabbed: false,
+            });
             next = next.saturating_add(1);
         }
         if !rec.is_sane(&parts.moves) {
-            return Err(v.invalid("final phase: the torch spans do not chain onto the part cuts - refused".into()).with_ghost(&parts));
+            return Err(v
+                .invalid(
+                    "final phase: the torch spans do not chain onto the part cuts - refused".into(),
+                )
+                .with_ghost(&parts));
         }
     }
     parts.notes.push(format!(

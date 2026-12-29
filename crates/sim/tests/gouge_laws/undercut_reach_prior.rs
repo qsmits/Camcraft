@@ -29,15 +29,26 @@ fn reach_prior_never_acquits_an_undercut_neck_collision() {
     };
     let prior = Dexel::block(0.0, -20.0, 60.0, 20.0, TOP, 0.25).unwrap();
     let expected = vec![
-        Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 },
-        Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit {
+            at: 2,
+            part: false,
+            point: None,
+            short_mm: 0.0,
+        },
+        Warning::ShankHit {
+            at: 3,
+            part: false,
+            point: None,
+            short_mm: 0.0,
+        },
     ];
     let warnings = verify(&path, &cx);
     assert_eq!(
         warnings, expected,
         "the undercut law must first find the neck in raw stock"
     );
-    let warnings = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&prior)), 1e-3);
+    let warnings =
+        verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&prior)), 1e-3);
     assert_eq!(
         warnings, expected,
         "the holder is over the prior, but the neck still meets the roof"

@@ -22,7 +22,7 @@ use camcraft_app::commands::{
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
-use camcraft_app::operation::{spindle_reading, Height, OpParams, SrcRef, SPINDLE_TOL};
+use camcraft_app::operation::{Height, OpParams, SPINDLE_TOL, SrcRef, spindle_reading};
 use camcraft_app::schema::Location;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -58,7 +58,12 @@ fn keyed_shaft_in(half: i64, dx: f64, key_z: (f64, f64), floor_x: f64) -> Vec<Tr
             if in_key && k == 1 {
                 continue; // the keyway takes this stretch of wall
             }
-            let (a1, a2, b1, b2) = (ring(j, w[0], dx), ring(j + 1, w[0], dx), ring(j, w[1], dx), ring(j + 1, w[1], dx));
+            let (a1, a2, b1, b2) = (
+                ring(j, w[0], dx),
+                ring(j + 1, w[0], dx),
+                ring(j, w[1], dx),
+                ring(j + 1, w[1], dx),
+            );
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
         }
@@ -74,12 +79,36 @@ fn keyed_shaft_in(half: i64, dx: f64, key_z: (f64, f64), floor_x: f64) -> Vec<Tr
     let q = |x: f64, y: f64, z: f64| Point3::new(x + dx, y, z);
     let (z0, z1) = key_z;
     // The floor (+x), the walls (-y at +ys, +y at -ys).
-    f.push(Triangle::new(q(floor_x, -ys, z0), q(floor_x, ys, z0), q(floor_x, ys, z1)));
-    f.push(Triangle::new(q(floor_x, -ys, z0), q(floor_x, ys, z1), q(floor_x, -ys, z1)));
-    f.push(Triangle::new(q(floor_x, ys, z0), q(xt, ys, z0), q(xt, ys, z1)));
-    f.push(Triangle::new(q(floor_x, ys, z0), q(xt, ys, z1), q(floor_x, ys, z1)));
-    f.push(Triangle::new(q(xt, -ys, z0), q(floor_x, -ys, z0), q(floor_x, -ys, z1)));
-    f.push(Triangle::new(q(xt, -ys, z0), q(floor_x, -ys, z1), q(xt, -ys, z1)));
+    f.push(Triangle::new(
+        q(floor_x, -ys, z0),
+        q(floor_x, ys, z0),
+        q(floor_x, ys, z1),
+    ));
+    f.push(Triangle::new(
+        q(floor_x, -ys, z0),
+        q(floor_x, ys, z1),
+        q(floor_x, -ys, z1),
+    ));
+    f.push(Triangle::new(
+        q(floor_x, ys, z0),
+        q(xt, ys, z0),
+        q(xt, ys, z1),
+    ));
+    f.push(Triangle::new(
+        q(floor_x, ys, z0),
+        q(xt, ys, z1),
+        q(floor_x, ys, z1),
+    ));
+    f.push(Triangle::new(
+        q(xt, -ys, z0),
+        q(floor_x, -ys, z0),
+        q(floor_x, -ys, z1),
+    ));
+    f.push(Triangle::new(
+        q(xt, -ys, z0),
+        q(floor_x, -ys, z1),
+        q(xt, -ys, z1),
+    ));
     // The pocket's end faces: +z at the keyway's foot, -z at its head.
     let mut poly = vec![q(floor_x, -ys, 0.0)];
     poly.extend((-half..=half).map(|j| ring(j, 0.0, dx)));
@@ -97,15 +126,36 @@ fn lathe_world(part: Vec<Triangle>) -> (World, History) {
     let mut history = History::default();
     let stock = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 80.0 },
+        camcraft_app::stock::StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 80.0,
+        },
         Location::default(),
     );
     history.execute(&world, stock.expect("box stock"));
-    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "TN-1600-0R8").map(|(_, t)| t).expect("insert");
-    history.execute(&world, AddTool::new(&world, "TN-1600-0R8", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(part)));
+    let lathe = Machine {
+        model: "TestBench lathe".into(),
+        kind: Some("lathe".into()),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TN-1600-0R8")
+        .map(|(_, t)| t)
+        .expect("insert");
+    history.execute(
+        &world,
+        AddTool::new(&world, "TN-1600-0R8", tool).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("part", Mesh::from_facets(part)),
+    );
     (world, history)
 }
 
@@ -123,7 +173,14 @@ fn face(part: Vec<Triangle>) -> Result<Vec<String>, String> {
         plunge_feed: 80.0,
         picks: Default::default(),
     };
-    let cmd = CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("part".into()), p).expect("create");
+    let cmd = CreateOperation::new(
+        &world,
+        "F1",
+        "TN-1600-0R8",
+        SrcRef::Entity("part".into()),
+        p,
+    )
+    .expect("create");
     history.execute(&world, cmd);
     let cmd = GenerateOperation::new(&world, "F1").map_err(|e| e.to_string())?;
     history.execute(&world, cmd);
@@ -141,17 +198,29 @@ fn a_keyed_shaft_on_g54_passes_the_spindle_law_and_generates() {
         let part = keyed_shaft(half, 0.0);
         let r = spindle_reading(&part, [0.0; 3]).expect("a keyed shaft reads as revolved");
         println!("key half {half}: {r:?}");
-        assert!(r.worst() <= SPINDLE_TOL, "key half {half}: the keyway dragged the fit: {r:?}");
+        assert!(
+            r.worst() <= SPINDLE_TOL,
+            "key half {half}: the keyway dragged the fit: {r:?}"
+        );
         let notes = match face(part) {
             Ok(n) => n,
             Err(e) => panic!("key half {half}: a correctly placed keyed shaft must generate: {e}"),
         };
         // Named, never silent (issue #71 review): the keyway is not
         // turned, and the note says so with the share it set aside.
-        let pct = format!("{:.1}% of the turned (non-end-face) surface", (100.0 * r.outlier_share).max(0.1));
+        let pct = format!(
+            "{:.1}% of the turned (non-end-face) surface",
+            (100.0 * r.outlier_share).max(0.1)
+        );
         let note = notes.iter().find(|n| n.contains(ASIDE));
-        assert!(note.is_some_and(|n| n.contains(&pct) && n.contains("later setup")), "key half {half}: {notes:?}");
-        assert!(!notes.iter().any(|n| n.contains(" 0.0%")), "key half {half}: {notes:?}");
+        assert!(
+            note.is_some_and(|n| n.contains(&pct) && n.contains("later setup")),
+            "key half {half}: {notes:?}"
+        );
+        assert!(
+            !notes.iter().any(|n| n.contains(" 0.0%")),
+            "key half {half}: {notes:?}"
+        );
     }
 }
 
@@ -161,7 +230,10 @@ fn a_plain_revolve_on_g54_generates_with_no_set_aside_note() {
     let r = spindle_reading(&part, [0.0; 3]).expect("a plain shaft reads as revolved");
     assert!(r.trusted && r.outlier_share == 0.0, "{r:?}");
     let notes = face(part).unwrap_or_else(|e| panic!("a plain revolve on G54 generates: {e}"));
-    assert!(!notes.iter().any(|n| n.contains(ASIDE)), "a plain revolve says nothing: {notes:?}");
+    assert!(
+        !notes.iter().any(|n| n.contains(ASIDE)),
+        "a plain revolve says nothing: {notes:?}"
+    );
 }
 
 #[test]
@@ -169,12 +241,26 @@ fn a_keyed_shaft_off_g54_is_refused_as_misplaced_naming_the_set_aside_share() {
     for half in [3, 6] {
         let part = keyed_shaft(half, 1.0);
         let r = spindle_reading(&part, [0.0; 3]).expect("reads");
-        assert!((r.offset_mid - 1.0).abs() < 1e-6, "the robust fit reads the true 1 mm offset: {r:?}");
+        assert!(
+            (r.offset_mid - 1.0).abs() < 1e-6,
+            "the robust fit reads the true 1 mm offset: {r:?}"
+        );
         let e = face(part).expect_err("a shaft 1 mm off the spindle never generates");
-        for s in ["lathe spindle", "1.000 mm off", "move the work offset", "% of the part's turned (non-end-face) surface"] {
-            assert!(e.contains(s), "key half {half}: the refusal names '{s}': {e}");
+        for s in [
+            "lathe spindle",
+            "1.000 mm off",
+            "move the work offset",
+            "% of the part's turned (non-end-face) surface",
+        ] {
+            assert!(
+                e.contains(s),
+                "key half {half}: the refusal names '{s}': {e}"
+            );
         }
-        assert!(!e.contains("biased by off-centre features"), "a misplaced part is not a biased fit: {e}");
+        assert!(
+            !e.contains("biased by off-centre features"),
+            "a misplaced part is not a biased fit: {e}"
+        );
     }
 }
 
@@ -189,23 +275,47 @@ fn deep_keyed(dx: f64) -> Vec<Triangle> {
 fn a_deep_twenty_mm_keyway_on_g54_passes_the_spindle_law_and_generates() {
     let part = deep_keyed(0.0);
     let r = spindle_reading(&part, [0.0; 3]).expect("a deep-keyed shaft reads as revolved");
-    assert!(r.trusted && r.worst() <= SPINDLE_TOL, "the keyway dragged the fit: {r:?}");
-    assert!(r.outlier_share > 0.0, "the keyway's walls are set aside: {r:?}");
-    let notes = face(part).unwrap_or_else(|e| panic!("a correctly placed deep-keyed shaft must generate: {e}"));
-    let pct = format!("{:.1}% of the turned (non-end-face) surface", (100.0 * r.outlier_share).max(0.1));
-    assert!(notes.iter().any(|n| n.contains(ASIDE) && n.contains(&pct)), "named, never silent: {notes:?}");
+    assert!(
+        r.trusted && r.worst() <= SPINDLE_TOL,
+        "the keyway dragged the fit: {r:?}"
+    );
+    assert!(
+        r.outlier_share > 0.0,
+        "the keyway's walls are set aside: {r:?}"
+    );
+    let notes = face(part)
+        .unwrap_or_else(|e| panic!("a correctly placed deep-keyed shaft must generate: {e}"));
+    let pct = format!(
+        "{:.1}% of the turned (non-end-face) surface",
+        (100.0 * r.outlier_share).max(0.1)
+    );
+    assert!(
+        notes.iter().any(|n| n.contains(ASIDE) && n.contains(&pct)),
+        "named, never silent: {notes:?}"
+    );
 }
 
 #[test]
 fn a_deep_twenty_mm_keyway_off_g54_is_refused_as_misplaced() {
     let part = deep_keyed(1.0);
     let r = spindle_reading(&part, [0.0; 3]).expect("reads");
-    assert!((r.offset_mid - 1.0).abs() < 1e-6, "the consensus fit reads the true 1 mm offset: {r:?}");
+    assert!(
+        (r.offset_mid - 1.0).abs() < 1e-6,
+        "the consensus fit reads the true 1 mm offset: {r:?}"
+    );
     let e = face(part).expect_err("a shaft 1 mm off the spindle never generates");
-    for s in ["lathe spindle", "1.000 mm off", "move the work offset", "% of the part's turned (non-end-face) surface"] {
+    for s in [
+        "lathe spindle",
+        "1.000 mm off",
+        "move the work offset",
+        "% of the part's turned (non-end-face) surface",
+    ] {
         assert!(e.contains(s), "the refusal names '{s}': {e}");
     }
-    assert!(!e.contains("biased by off-centre features"), "a misplaced part is not a biased fit: {e}");
+    assert!(
+        !e.contains("biased by off-centre features"),
+        "a misplaced part is not a biased fit: {e}"
+    );
 }
 
 #[test]
@@ -214,14 +324,38 @@ fn a_shaft_with_a_large_off_axis_lump_is_still_refused_by_name() {
     // its walls: 30 % of the answering surface revolves about nothing.
     let mut part = keyed_shaft(0, 0.0);
     let q = Point3::new;
-    let v = [q(12.0, 6.0, -25.0), q(20.0, 6.0, -25.0), q(20.0, 14.0, -25.0), q(12.0, 14.0, -25.0)];
+    let v = [
+        q(12.0, 6.0, -25.0),
+        q(20.0, 6.0, -25.0),
+        q(20.0, 14.0, -25.0),
+        q(12.0, 14.0, -25.0),
+    ];
     let up = |p: Point3| q(p.x, p.y, 25.0);
-    let w = [v[0], v[1], v[2], v[3], up(v[0]), up(v[1]), up(v[2]), up(v[3])];
-    for [i, j, k, l] in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
+    let w = [
+        v[0],
+        v[1],
+        v[2],
+        v[3],
+        up(v[0]),
+        up(v[1]),
+        up(v[2]),
+        up(v[3]),
+    ];
+    for [i, j, k, l] in [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+    ] {
         part.push(Triangle::new(w[i], w[j], w[k]));
         part.push(Triangle::new(w[i], w[k], w[l]));
     }
-    assert!(spindle_reading(&part, [0.0; 3]).is_none(), "no axis is read off a part mostly not revolved");
+    assert!(
+        spindle_reading(&part, [0.0; 3]).is_none(),
+        "no axis is read off a part mostly not revolved"
+    );
     let e = face(part).expect_err("a part mostly not revolved never generates");
     assert!(e.contains("share no rotation axis"), "refused by name: {e}");
 }

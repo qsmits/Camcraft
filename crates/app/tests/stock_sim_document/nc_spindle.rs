@@ -75,7 +75,10 @@ fn run(text: &str) -> NcSimReport {
 }
 
 fn run_in(text: &str, dialect: camcraft_gcode::Dialect) -> NcSimReport {
-    let mut parse = ParseOptions { dialect, ..ParseOptions::default() };
+    let mut parse = ParseOptions {
+        dialect,
+        ..ParseOptions::default()
+    };
     parse.dialect.initial_position = Point3::new(-34.0, 0.0, 40.0);
     let opts = NcSimOptions {
         initial_position_known: true,
@@ -168,7 +171,9 @@ fn a_side_cut_thinner_than_the_stock_grid_is_named_not_judged() {
     let line = line_of(&text, "G1 X34");
     let named = format!("line {line}:");
     assert!(
-        r.notes.iter().any(|n| n.starts_with(&named) && n.contains("spindle") && n.contains("not judged")),
+        r.notes
+            .iter()
+            .any(|n| n.starts_with(&named) && n.contains("spindle") && n.contains("not judged")),
         "{:?} {:?}",
         r.notes,
         r.findings
@@ -202,7 +207,13 @@ fn a_haas_tap_with_a_speed_starts_the_spindle_and_no_other_tap_does() {
         let mut body = vec![speed, "G0 X0 Y0 Z25"];
         let cycle = format!("{word} X0 Y0 Z10 R22 F500");
         body.push(&cycle);
-        body.extend(["G80", "G0 X-34 Y0 Z25", "G1 Z19 F300", "G1 X34 F600", "G0 Z25"]);
+        body.extend([
+            "G80",
+            "G0 X-34 Y0 Z25",
+            "G1 Z19 F300",
+            "G1 X34 F600",
+            "G0 Z25",
+        ]);
         program(&body)
     };
     let haas = camcraft_gcode::Dialect::haas;
@@ -218,6 +229,9 @@ fn a_haas_tap_with_a_speed_starts_the_spindle_and_no_other_tap_does() {
     ] {
         let text = tap(speed, word);
         let lines = spindle_lines(&run_in(&text, dialect));
-        assert!(lines.contains(&line_of(&text, word)), "{speed} {word}: {lines:?}");
+        assert!(
+            lines.contains(&line_of(&text, word)),
+            "{speed} {word}: {lines:?}"
+        );
     }
 }

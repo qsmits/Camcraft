@@ -24,14 +24,21 @@ pub fn chosen(ranges: &[(f64, f64)], ask: &str) -> Option<((f64, f64), String)> 
         return None;
     }
     let pick = |better: fn(&(f64, f64), &(f64, f64)) -> bool| {
-        ranges.iter().copied().reduce(|a, b| if better(&b, &a) { b } else { a })
+        ranges
+            .iter()
+            .copied()
+            .reduce(|a, b| if better(&b, &a) { b } else { a })
     };
     let (range, two_name) = match ask {
         "low" => (pick(|b, a| b.0 < a.0)?, "LOW"),
         "high" => (pick(|b, a| b.1 > a.1)?, "HIGH"),
         _ => return None,
     };
-    let name = if ranges.len() == 2 { two_name.to_owned() } else { format!("{:.0}-{:.0} rpm", range.0, range.1) };
+    let name = if ranges.len() == 2 {
+        two_name.to_owned()
+    } else {
+        format!("{:.0}-{:.0} rpm", range.0, range.1)
+    };
     Some((range, name))
 }
 
@@ -45,9 +52,15 @@ pub fn outside(rpm: f64, range: (f64, f64), name: &str) -> Option<String> {
         return None;
     }
     if rpm < range.0 {
-        Some(format!("spindle {rpm:.0} rpm is below the {name} belt range minimum of {:.0} rpm", range.0))
+        Some(format!(
+            "spindle {rpm:.0} rpm is below the {name} belt range minimum of {:.0} rpm",
+            range.0
+        ))
     } else if rpm > range.1 {
-        Some(format!("spindle {rpm:.0} rpm is above the {name} belt range maximum of {:.0} rpm", range.1))
+        Some(format!(
+            "spindle {rpm:.0} rpm is above the {name} belt range maximum of {:.0} rpm",
+            range.1
+        ))
     } else {
         None
     }
@@ -70,9 +83,14 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
             };
             let machine = setup_mount::machine_of(world, here.as_deref()).1?;
             let (range, range_name) = chosen(&machine.spindle_ranges, ask)?;
-            let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
+            let tool =
+                model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
             let message = outside(super::posted_rpm_in(world, &op, &tool), range, &range_name)?;
-            Some(GateWarning { op: name.clone(), kind: KIND, message })
+            Some(GateWarning {
+                op: name.clone(),
+                kind: KIND,
+                message,
+            })
         })
         .collect()
 }

@@ -25,7 +25,8 @@ mod faces;
 mod locate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod refusal;
-#[cfg(not(target_arch = "wasm32"))] mod threads;
+#[cfg(not(target_arch = "wasm32"))]
+mod threads;
 
 /// Why a STEP file gave no mesh.
 #[derive(Debug, thiserror::Error)]
@@ -128,12 +129,23 @@ pub fn parse_open(data: &[u8], budget: usize, chord_cap: f64) -> Result<StepMesh
 /// own unit keeps it. With `None`, a file that states no unit is
 /// [`StepError::MissingUnits`]: the model is never read in a guessed unit.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn parse_open_assuming(data: &[u8], budget: usize, chord_cap: f64, assume_mm: Option<f64>) -> Result<StepMesh, StepError> {
+pub fn parse_open_assuming(
+    data: &[u8],
+    budget: usize,
+    chord_cap: f64,
+    assume_mm: Option<f64>,
+) -> Result<StepMesh, StepError> {
     read(data, budget, chord_cap, true, assume_mm)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: Option<f64>) -> Result<StepMesh, StepError> {
+fn read(
+    data: &[u8],
+    budget: usize,
+    chord_cap: f64,
+    keep_open: bool,
+    assume_mm: Option<f64>,
+) -> Result<StepMesh, StepError> {
     use camcraft_kernel::machining_mesh::{MachiningMesh, MeshRefusal, machining_mesh};
     use camcraft_kernel::machining_mesh_open::{partial_mesh, sheet_mesh};
     use camcraft_kernel::solidcore_impl::SolidcoreKernel;
@@ -151,23 +163,30 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     let stop = camcraft_kernel::CancelToken::new();
     let _watch = crate::kernel_import::Watchdog::start(stop.clone(), "STEP import");
     let t_import = std::time::Instant::now();
-    let import = import_step_model_assuming(&mut SolidcoreKernel::default(), data, &stop, assume_mm)
-        .map_err(|e| StepError::Refused(locate::locate(data, e.to_string())))?;
-    tracing::debug!(ms = t_import.elapsed().as_millis() as u64, "kernel read done: solids={} sheets={}", import.solids.len(), import.sheets.len());
+    let import =
+        import_step_model_assuming(&mut SolidcoreKernel::default(), data, &stop, assume_mm)
+            .map_err(|e| StepError::Refused(locate::locate(data, e.to_string())))?;
+    tracing::debug!(
+        ms = t_import.elapsed().as_millis() as u64,
+        "kernel read done: solids={} sheets={}",
+        import.solids.len(),
+        import.sheets.len()
+    );
     // #1874: a file that states no length unit is never read in a guessed
     // one; the caller states the unit, or the file is refused.
     if import.length_units_mm.is_empty() {
         return Err(StepError::MissingUnits);
     }
-    let refused = |label: &str, e: MeshRefusal| StepError::NotMeshed(refusal::not_meshed(label, &e));
+    let refused =
+        |label: &str, e: MeshRefusal| StepError::NotMeshed(refusal::not_meshed(label, &e));
     // A face whose edges lie off its surface by more than the chord cannot
     // be meshed to the chord. A file that states a tolerance is then meshed
     // once at the coarser tolerance its edge gaps allow (#2976): the chord
     // handed out is coarser, so the model is reduced fidelity (#864).
     let loosen = |chord: f64, e: &MeshRefusal| match e {
-        MeshRefusal::FaceCapped { .. } | MeshRefusal::EdgeCapped { .. } | MeshRefusal::Deviation { .. } => {
-            import.edge_gap.loose_chord_mm(chord)
-        }
+        MeshRefusal::FaceCapped { .. }
+        | MeshRefusal::EdgeCapped { .. }
+        | MeshRefusal::Deviation { .. } => import.edge_gap.loose_chord_mm(chord),
         _ => None,
     };
     // The first pass is always at `chord_cap` (#4632): the edge-gap figure
@@ -183,7 +202,9 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     let vertex_gap = import.edge_gap.vertex_mm;
     if vertex_gap > chord {
         let Some(loose) = import.edge_gap.loose_chord_mm(chord) else {
-            return Err(StepError::Refused(format!("a vertex sits {vertex_gap:.4} mm off its edges, over the {chord:.4} mm chord - {ADVICE}")));
+            return Err(StepError::Refused(format!(
+                "a vertex sits {vertex_gap:.4} mm off its edges, over the {chord:.4} mm chord - {ADVICE}"
+            )));
         };
         (chord, loosened) = (loose, true);
     }
@@ -197,7 +218,11 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
             let t_solid = std::time::Instant::now();
             let mesh = match machining_mesh(solid, chord, &stop) {
                 Ok(mesh) => {
-                    tracing::debug!(ms = t_solid.elapsed().as_millis() as u64, "solid '{label}' meshed, triangles={}", mesh.triangles.len());
+                    tracing::debug!(
+                        ms = t_solid.elapsed().as_millis() as u64,
+                        "solid '{label}' meshed, triangles={}",
+                        mesh.triangles.len()
+                    );
                     mesh
                 }
                 Err(MeshRefusal::FaceLeftOut { .. }) if keep_open => {
@@ -239,7 +264,15 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
         }
         if total <= budget {
             let gap_note = loosened.then(|| import.edge_gap.loose_note(chord_cap, chord));
-            return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened).map(|read| threads::attach(read, &import, &meshes, &stop));
+            return finish(
+                &import,
+                &meshes,
+                chord,
+                &holes,
+                gap_note,
+                loosened && !budget_coarsened,
+            )
+            .map(|read| threads::attach(read, &import, &meshes, &stop));
         }
         // Facets fall about as the chord rises; `total` may be a lower bound
         // (the count stops at the budget), so the chord at least doubles.
@@ -279,13 +312,27 @@ fn finish(
         notes.extend(solid.notes.iter().map(|n| format!("STEP {label}: {n}")));
     }
     for sheet in &import.sheets {
-        notes.extend(sheet.notes.iter().map(|n| format!("STEP sheet #{}: {n}", sheet.item)));
+        notes.extend(
+            sheet
+                .notes
+                .iter()
+                .map(|n| format!("STEP sheet #{}: {n}", sheet.item)),
+        );
     }
     for (label, mesh) in meshes {
-        notes.extend(mesh.report.notes.iter().map(|n| format!("STEP {label}: {n}")));
+        notes.extend(
+            mesh.report
+                .notes
+                .iter()
+                .map(|n| format!("STEP {label}: {n}")),
+        );
     }
     // The earlier importer's wording for solids wound inward (#1617).
-    let inward: Vec<usize> = meshes.iter().filter(|(_, m)| m.report.turned_outward).map(|(_, m)| m.triangles.len()).collect();
+    let inward: Vec<usize> = meshes
+        .iter()
+        .filter(|(_, m)| m.report.turned_outward)
+        .map(|(_, m)| m.triangles.len())
+        .collect();
     if !inward.is_empty() {
         let turned: usize = inward.iter().sum();
         notes.push(format!(
@@ -307,7 +354,10 @@ fn finish(
     } else {
         Mesh::from_facets(facets)
     };
-    let deviation_mm = meshes.iter().map(|(_, m)| m.report.deviation.largest()).fold(0.0, f64::max);
+    let deviation_mm = meshes
+        .iter()
+        .map(|(_, m)| m.report.deviation.largest())
+        .fold(0.0, f64::max);
     let open = (!holes.is_empty()).then(|| holes.join("; "));
     Ok(StepMesh {
         mesh,
@@ -328,19 +378,34 @@ fn finish(
 /// `closed shell of solid #12 (10 faces) meshes open: face 4 of 10 got no
 /// mesh from the kernel (reason)`, every left-out face with its reason.
 #[cfg(not(target_arch = "wasm32"))]
-fn hole(label: &str, faces: usize, left_out: &[camcraft_kernel::machining_mesh::LeftOut]) -> String {
+fn hole(
+    label: &str,
+    faces: usize,
+    left_out: &[camcraft_kernel::machining_mesh::LeftOut],
+) -> String {
     let named: Vec<String> = left_out
         .iter()
-        .map(|l| format!("face {} of {faces} got no mesh from the kernel ({})", l.face.saturating_add(1), l.reason))
+        .map(|l| {
+            format!(
+                "face {} of {faces} got no mesh from the kernel ({})",
+                l.face.saturating_add(1),
+                l.reason
+            )
+        })
         .collect();
-    format!("closed shell of {label} ({faces} faces) meshes open: {}", named.join(", "))
+    format!(
+        "closed shell of {label} ({faces} faces) meshes open: {}",
+        named.join(", ")
+    )
 }
 
 /// The browser build keeps solidcore out of its wasm: a STEP file is
 /// refused by name there.
 #[cfg(target_arch = "wasm32")]
 pub fn parse(_data: &[u8], _budget: usize, _chord_cap: f64) -> Result<StepMesh, StepError> {
-    Err(StepError::Refused("STEP models open in the desktop app only, not in the browser build".into()))
+    Err(StepError::Refused(
+        "STEP models open in the desktop app only, not in the browser build".into(),
+    ))
 }
 
 /// [`parse`] in the browser build: refused by name.
@@ -351,7 +416,12 @@ pub fn parse_open(data: &[u8], budget: usize, chord_cap: f64) -> Result<StepMesh
 
 /// [`parse`] in the browser build: refused by name.
 #[cfg(target_arch = "wasm32")]
-pub fn parse_open_assuming(data: &[u8], budget: usize, chord_cap: f64, _assume_mm: Option<f64>) -> Result<StepMesh, StepError> {
+pub fn parse_open_assuming(
+    data: &[u8],
+    budget: usize,
+    chord_cap: f64,
+    _assume_mm: Option<f64>,
+) -> Result<StepMesh, StepError> {
     parse(data, budget, chord_cap)
 }
 

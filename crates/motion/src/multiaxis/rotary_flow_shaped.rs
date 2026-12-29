@@ -40,16 +40,16 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::ToolKind;
 
+use super::RotaryLinkStyle;
 use super::axis::Axis;
 use super::rotary_flow::RotaryFlowParams;
 use super::rotary_flow_frame::tool_axis;
 use super::rotary_lead::RotaryLead;
-use super::rotary_parallel_shaped::{proof_depth, Seat};
-use super::rotary_parallel_shaped_refuse::{no_as, ShapedOptions};
+use super::rotary_parallel_shaped::{Seat, proof_depth};
+use super::rotary_parallel_shaped_refuse::{ShapedOptions, no_as};
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
 use super::rotary_shaped_geom::{dist, p3, part_rho};
 use super::tilt::AxisControl;
-use super::RotaryLinkStyle;
 
 pub(super) const KIND: &str = "Rotary Flow";
 /// Two pieces of a chord whose joint stands this far off the line of
@@ -70,7 +70,10 @@ pub fn rotary_flow_shaped(
     (cut, o): (&ShapedCutter, ShapedOptions),
 ) -> Result<Toolpath, GenError> {
     if (cut.radius - p.tool.diameter * 0.5).abs() > 1e-9 {
-        return Err(GenError::Invalid(format!("{KIND}: the cutter radius {} is not the planned tool's", cut.radius)));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the cutter radius {} is not the planned tool's",
+            cut.radius
+        )));
     }
     refuse(cut, p, c, &o)?;
     // The ball of the cutter's diameter plans the passes (its spacing
@@ -86,10 +89,22 @@ pub fn rotary_flow_shaped(
     let law = |w: Point3| tool_axis(ax, &basis, w);
     let budget = crate::machining2d::ARC_FIT_TOL.min(p.tolerance);
     if !(budget.is_finite() && budget > 0.0) {
-        return Err(GenError::Invalid(format!("{KIND}: the chord budget {budget} is not a positive length")));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the chord budget {budget} is not a positive length"
+        )));
     }
     let drop = ShapedDrop::new(facets, ax, cut)?;
-    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget), kind: KIND, law: Some(&law) };
+    let seat = Seat {
+        drop: &drop,
+        ax,
+        r: cut.radius,
+        budget,
+        cut,
+        rho: part_rho(facets, ax),
+        depth: proof_depth(cut, p.tolerance, budget),
+        kind: KIND,
+        law: Some(&law),
+    };
     let mut out = seat.path(&planned)?;
     out.moves = join_held(&seat, out.moves)?;
     // A turn past the letters' pole is cut there, so the controller walks
@@ -107,28 +122,54 @@ pub fn rotary_flow_shaped(
 
 /// The options this slice refuses for a flat or bull-nose cutter, each
 /// by name.
-fn refuse(cut: &ShapedCutter, p: &RotaryFlowParams<'_>, c: &AxisControl, o: &ShapedOptions) -> Result<(), GenError> {
+fn refuse(
+    cut: &ShapedCutter,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+    o: &ShapedOptions,
+) -> Result<(), GenError> {
     let no = |what: &str, fix: &str| Err(no_as(KIND, cut, what, fix));
     if o.leave != 0.0 {
-        return no("a stock to leave (it plans a ball grown by the allowance)", "set it to 0 or use a ball-nose tool");
+        return no(
+            "a stock to leave (it plans a ball grown by the allowance)",
+            "set it to 0 or use a ball-nose tool",
+        );
     }
     if o.avoid {
-        return no("\"Do not touch\" items (their keep-out is built around a ball)", "clear them on this operation or use a ball-nose tool");
+        return no(
+            "\"Do not touch\" items (their keep-out is built around a ball)",
+            "clear them on this operation or use a ball-nose tool",
+        );
     }
     if o.stepdown {
-        return no("a stepdown (its radial levels are laid and proved for a ball)", "leave the stepdown empty");
+        return no(
+            "a stepdown (its radial levels are laid and proved for a ball)",
+            "leave the stepdown empty",
+        );
     }
     if o.pass_lead || p.pass_lead != RotaryLead::None {
-        return no("a pass lead (its moves are planned and proved for a ball)", "set the pass lead to none");
+        return no(
+            "a pass lead (its moves are planned and proved for a ball)",
+            "set the pass lead to none",
+        );
     }
     if c.lead_deg != 0.0 || c.lag_deg != 0.0 {
-        return no("a lead or lag angle (a leaning flat tool stands on its rim)", "set lead and lag to 0");
+        return no(
+            "a lead or lag angle (a leaning flat tool stands on its rim)",
+            "set lead and lag to 0",
+        );
     }
     if p.lateral_shift != 0.0 {
-        return no("a lateral shift (it stands the cutter beside the part's axis)", "set the lateral shift to 0");
+        return no(
+            "a lateral shift (it stands the cutter beside the part's axis)",
+            "set the lateral shift to 0",
+        );
     }
     if p.link_style != RotaryLinkStyle::Lift {
-        return no("a spiral link style (its ramps and helix arcs are planned for a ball)", "use the Lift link style");
+        return no(
+            "a spiral link style (its ramps and helix arcs are planned for a ball)",
+            "use the Lift link style",
+        );
     }
     Ok(())
 }

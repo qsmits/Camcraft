@@ -65,13 +65,19 @@ fn a_mark_of_its_budget_into_a_faced_top_is_acquitted() {
 
 #[test]
 fn a_mark_past_its_budget_under_the_faced_top_still_stands() {
-    assert_eq!(judged(&stroke(-10.0, 5.0, 23.5), &faced(20.0), 0.25), vec![Warning::Gouge { at: 0 }]);
+    assert_eq!(
+        judged(&stroke(-10.0, 5.0, 23.5), &faced(20.0), 0.25),
+        vec![Warning::Gouge { at: 0 }]
+    );
 }
 
 #[test]
 fn a_mark_that_reaches_the_unfaced_top_still_stands() {
     // The stroke ends 0.5 short of the unfaced half: the disc meets Z 25.
-    assert_eq!(judged(&stroke(-10.0, -0.5, 23.75), &faced(0.0), 0.25), vec![Warning::Gouge { at: 0 }]);
+    assert_eq!(
+        judged(&stroke(-10.0, -0.5, 23.75), &faced(0.0), 0.25),
+        vec![Warning::Gouge { at: 0 }]
+    );
     // Clear of it by more than the radius and a cell, it is acquitted.
     assert!(judged(&stroke(-10.0, -1.5, 23.75), &faced(0.0), 0.25).is_empty());
 }
@@ -82,11 +88,24 @@ fn other_convictions_and_unreadable_inputs_stand() {
     let path = stroke(-10.0, 5.0, 23.75);
     let mut w = vec![Warning::RapidInStock { at: 0 }, Warning::Gouge { at: 3 }];
     acquit_marks_by_prior(&path, &Columns::of_grid(&grid), 1.0, 0.25, 0.01, &mut w);
-    assert_eq!(w, vec![Warning::RapidInStock { at: 0 }, Warning::Gouge { at: 3 }], "a foreign law or a missing move");
-    for (r, budget) in [(f64::NAN, 0.25), (0.0, 0.25), (1.0, f64::INFINITY), (1.0, -0.1)] {
+    assert_eq!(
+        w,
+        vec![Warning::RapidInStock { at: 0 }, Warning::Gouge { at: 3 }],
+        "a foreign law or a missing move"
+    );
+    for (r, budget) in [
+        (f64::NAN, 0.25),
+        (0.0, 0.25),
+        (1.0, f64::INFINITY),
+        (1.0, -0.1),
+    ] {
         let mut w = vec![Warning::Gouge { at: 0 }];
         acquit_marks_by_prior(&path, &Columns::of_grid(&grid), r, budget, 0.01, &mut w);
-        assert_eq!(w, vec![Warning::Gouge { at: 0 }], "radius {r}, budget {budget}");
+        assert_eq!(
+            w,
+            vec![Warning::Gouge { at: 0 }],
+            "radius {r}, budget {budget}"
+        );
     }
     let mut posed = path.clone();
     posed.moves[0].axis = Some([0.0, 0.6, 0.8]);

@@ -8,12 +8,15 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, PassStart};
 
 use super::drape;
-use super::params::{Finish3DParams, FinishPattern, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
 use super::grid::SupSet;
-use super::support::{build_sups, plunge_support};
 use super::march::{emit_runs, march_curve};
+use super::params::{
+    Finish3DParams, FinishPattern, march_chord_budget, refinement_floor, scallop_stepdown,
+    scallop_stepover, validate,
+};
 use super::raster::rings_and_tail;
 use super::raster_guard::placement_guard;
+use super::support::{build_sups, plunge_support};
 /// The center-shadow of the shallow terrain: the union of every
 /// shallow facet's XY triangle TRANSLATED by `r·m_xy` - the set of
 /// XY points where a ball can rest tangent to that facet AT SOME
@@ -36,9 +39,9 @@ pub(super) fn shadow_region(sups: &SupSet, r: f64) -> Result<Region, GenError> {
         // Orientation decided by the signed sum, not by faith: a
         // flipped winding still enters the union CCW, and `Region`
         // then reads holes by nesting parity like every other union.
-        let area: f64 = (0..3).map(|i| {
-            pts[i].x * pts[(i + 1) % 3].y - pts[(i + 1) % 3].x * pts[i].y
-        }).sum::<f64>()
+        let area: f64 = (0..3)
+            .map(|i| pts[i].x * pts[(i + 1) % 3].y - pts[(i + 1) % 3].x * pts[i].y)
+            .sum::<f64>()
             * 0.5;
         let pts = if area < 0.0 {
             let mut v = pts;
@@ -47,7 +50,9 @@ pub(super) fn shadow_region(sups: &SupSet, r: f64) -> Result<Region, GenError> {
         } else {
             pts
         };
-        if let Ok(l) = Loop::new(pts) && l.area().abs() > 1e-12 {
+        if let Ok(l) = Loop::new(pts)
+            && l.area().abs() > 1e-12
+        {
             loops.push(l);
         }
     }
@@ -160,8 +165,12 @@ pub(super) fn shadow_pass(
         // `stepover` says - the Waterline's own "as if this enum had
         // never arrived" precedent - while the shrinking family must
         // answer for the hours a hairline stepover is asking for.
-        let (mut x0, mut x1, mut y0, mut y1) =
-            (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut x1, mut y0, mut y1) = (
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        );
         for l in shadow.loops() {
             for q in l.points() {
                 x0 = x0.min(q.x);
@@ -303,7 +312,16 @@ pub fn project(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenE
     let sups = build_sups(facets, r);
     let shadow = shadow_region(&sups, r)?;
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let mut emitted = shadow_pass(&mut b, p, r, &sups, &shadow, Some(0), "project", PassStart::Auto)?;
+    let mut emitted = shadow_pass(
+        &mut b,
+        p,
+        r,
+        &sups,
+        &shadow,
+        Some(0),
+        "project",
+        PassStart::Auto,
+    )?;
     emitted |= drape::drape_pass(&mut b, p, r, &sups, facets, emitted);
     rings_and_tail(b, p, r, facets, emitted)
 }

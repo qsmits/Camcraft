@@ -58,19 +58,32 @@ pub(super) fn changed(from: &Fields, to: &Fields) -> Vec<Mark> {
             SPINDLE => Some((Field::Spindle, "Operation spindle speed", SEC_FEEDS)),
             _ => None,
         };
-        let height = HEIGHTS.iter().find(|(p, _)| *p == path).map(|(_, label)| (*label, SEC_HEIGHTS));
+        let height = HEIGHTS
+            .iter()
+            .find(|(p, _)| *p == path)
+            .map(|(_, label)| (*label, SEC_HEIGHTS));
         let row = height.or_else(|| match (page, own) {
             (Some(page), own) => {
-                let field = own.map_or(ChangedField::Param(&path), |(field, ..)| ChangedField::Own(field));
-                page.control(field).map(|(group, control)| (control.label, group.id.section()))
+                let field = own.map_or(ChangedField::Param(&path), |(field, ..)| {
+                    ChangedField::Own(field)
+                });
+                page.control(field)
+                    .map(|(group, control)| (control.label, group.id.section()))
             }
             (None, Some((_, label, section))) => Some((label, section)),
-            (None, None) => ROWS.iter().find(|(p, ..)| *p == path).map(|(_, label, section)| (*label, *section)),
+            (None, None) => ROWS
+                .iter()
+                .find(|(p, ..)| *p == path)
+                .map(|(_, label, section)| (*label, *section)),
         });
         let (label, section) = row.unzip();
         match out.iter_mut().find(|m| label.is_some() && m.label == label) {
             Some(mark) => mark.paths.push(path),
-            None => out.push(Mark { label, section, paths: vec![path] }),
+            None => out.push(Mark {
+                label,
+                section,
+                paths: vec![path],
+            }),
         }
     }
     out

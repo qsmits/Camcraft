@@ -15,16 +15,16 @@
 //! dome-generation tests are #[ignore]d - run them with
 //! `cargo test --release -p camcraft-app -- --ignored` at milestone close.
 
-use camcraft_motion::cl::{lattice, MoveKind, Toolpath};
+use camcraft_motion::cl::{MoveKind, Toolpath, lattice};
 use camcraft_motion::finishing3d::{
-    blend, contour, corner, flat, geodesic, morph, morphed_spiral, parallel, pencil, project,
-    radial, scallop_stepdown, scallop_stepover, spiral, waterline, Finish3DParams, FinishPattern,
+    Finish3DParams, FinishPattern, blend, contour, corner, flat, geodesic, morph, morphed_spiral,
+    parallel, pencil, project, radial, scallop_stepdown, scallop_stepover, spiral, waterline,
 };
-use camcraft_motion::geometry::{slice, Point3, Triangle};
 use camcraft_motion::geo2d::Region;
+use camcraft_motion::geometry::{Point3, Triangle, slice};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::stock_sim::envelope_scan;
-use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext};
+use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, verify};
 
 const PI: f64 = std::f64::consts::PI;
 const TAU: f64 = std::f64::consts::TAU;
@@ -131,7 +131,11 @@ fn pt_tri_dist(p: Point3, t: &Triangle) -> f64 {
     let dot = |u: Point3, v: Point3| u.dot(v);
     let nn = |u: Point3| (dot(u, u)).sqrt();
     let lerp3 = |a: Point3, b: Point3, s: f64| {
-        Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
+        Point3::new(
+            a.x + (b.x - a.x) * s,
+            a.y + (b.y - a.y) * s,
+            a.z + (b.z - a.z) * s,
+        )
     };
     let (ab, ac, ap) = (t.b - t.a, t.c - t.a, p - t.a);
     let (d1, d2) = (dot(ab, ap), dot(ac, ap));
@@ -173,8 +177,18 @@ fn pt_tri_dist(p: Point3, t: &Triangle) -> f64 {
 /// A 20 x 20 x 10 box centered on the Z axis, z in 0..10.
 fn box_facets() -> Vec<Triangle> {
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -192,7 +206,10 @@ fn box_facets() -> Vec<Triangle> {
 }
 
 fn ppattern(top_z: f64, bottom_z: f64, pattern: FinishPattern) -> Finish3DParams {
-    Finish3DParams { pattern, ..params(top_z, bottom_z) }
+    Finish3DParams {
+        pattern,
+        ..params(top_z, bottom_z)
+    }
 }
 
 fn params(top_z: f64, bottom_z: f64) -> Finish3DParams {
@@ -404,9 +421,10 @@ fn cone_rest_hits_the_scallop_budget_not_past_it() {
     let short = verify_finish(&f, &t, 20.0);
     assert!(
         !short.is_empty()
-            && short
-                .iter()
-                .all(|w| matches!(w, camcraft_motion::verify::Warning::ShankHit { part: false, .. })),
+            && short.iter().all(|w| matches!(
+                w,
+                camcraft_motion::verify::Warning::ShankHit { part: false, .. }
+            )),
         "flute 10 below the 20 mm stock: law (c4) must convict the shank on the stock only: {short:?}"
     );
 }
@@ -583,7 +601,10 @@ fn the_tangent_plunge_never_cuts_above_its_ring() {
             cz += R * 0.5;
         }
     }
-    assert!(rings >= 4, "expected several steep-flank rings, saw {rings}");
+    assert!(
+        rings >= 4,
+        "expected several steep-flank rings, saw {rings}"
+    );
 }
 
 /// M8.2 B's ramp: with `entry_ramp` set, the first contact of a steep
@@ -601,7 +622,10 @@ fn the_ramp_enters_a_steep_ring_on_its_contact_normal() {
     // must certify, silently; a refusal note here means the ramp's own
     // gate mis-reads a flank it was made for.
     for n in &t.notes {
-        assert!(!n.contains("refused"), "ramp refused a certifiable flank: {n}");
+        assert!(
+            !n.contains("refused"),
+            "ramp refused a certifiable flank: {n}"
+        );
     }
     let (mut diagonals, mut columns) = (0, 0);
     for m in &t.moves {
@@ -609,7 +633,10 @@ fn the_ramp_enters_a_steep_ring_on_its_contact_normal() {
         // A ramped entry is a diagonal Feed at plunge feed descending
         // into the ring, preceded by a vertical Plunge column ending
         // one radius below where the diagonal starts.
-        let diag = m.kind == MoveKind::Feed && m.feed == Some(100.0) && m.from.z > m.to.z && (adx > 1e-9 || ady > 1e-9);
+        let diag = m.kind == MoveKind::Feed
+            && m.feed == Some(100.0)
+            && m.from.z > m.to.z
+            && (adx > 1e-9 || ady > 1e-9);
         let col = m.kind == MoveKind::Plunge;
         if !diag && !col {
             continue;
@@ -663,7 +690,10 @@ fn the_ramp_enters_a_steep_ring_on_its_contact_normal() {
         }
     }
     assert!(diagonals >= 4, "expected ramped entries, saw {diagonals}");
-    assert_eq!(diagonals, columns, "every diagonal needs its vertical column leg");
+    assert_eq!(
+        diagonals, columns,
+        "every diagonal needs its vertical column leg"
+    );
 }
 
 /// The flag is opt-in: off (the default, every pre-0.5 document) the
@@ -672,11 +702,15 @@ fn the_ramp_enters_a_steep_ring_on_its_contact_normal() {
 fn the_ramp_is_off_until_asked() {
     let f = steep_cone(96);
     let t = waterline(&f, &params(18.0, 4.0)).expect("default cone waterline");
-    assert!(t.notes.is_empty(), "a default run wrote notes: {:?}", t.notes);
     assert!(
-        !t.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && m.feed == Some(100.0) && (m.from.x != m.to.x || m.from.y != m.to.y)),
+        t.notes.is_empty(),
+        "a default run wrote notes: {:?}",
+        t.notes
+    );
+    assert!(
+        !t.moves.iter().any(|m| m.kind == MoveKind::Feed
+            && m.feed == Some(100.0)
+            && (m.from.x != m.to.x || m.from.y != m.to.y)),
         "the default path carries a diagonal entry"
     );
 }
@@ -691,7 +725,9 @@ fn the_ramp_enters_the_vertical_wall_along_the_ring() {
     p.entry_ramp = true;
     let t = waterline(&f, &p).expect("vertical box waterline with ring ramp");
     assert!(
-        !t.notes.iter().any(|n| n.contains("ramp entry") && n.contains("refused")),
+        !t.notes
+            .iter()
+            .any(|n| n.contains("ramp entry") && n.contains("refused")),
         "the vertical box wall should enter via ring ramp, not refuse: {:?}",
         t.notes
     );
@@ -769,7 +805,11 @@ fn a_hop_plane_replaces_only_the_inter_ring_rapids() {
         hi_rapids(&plain).iter().all(|&z| z == 25.0),
         "without retract_z every rapid goes to clearance"
     );
-    assert_eq!(hopped.moves.len(), plain.moves.len(), "same law, same moves");
+    assert_eq!(
+        hopped.moves.len(),
+        plain.moves.len(),
+        "same law, same moves"
+    );
 }
 
 /// Two caps, 30 mm apart: levels where the forbidden disks stay disjoint
@@ -820,16 +860,13 @@ fn climb_and_conventional_are_mirror_walks() {
                     let Some(ring) = out.last_mut() else { continue };
                     match m.arc {
                         None => ring.push((m.to.x, m.to.y)),
-                        Some(_)
-                            if m.from.x == m.to.x && m.from.y == m.to.y =>
-                        {
+                        Some(_) if m.from.x == m.to.x && m.from.y == m.to.y => {
                             ring.push((m.to.x, m.to.y)) // no sweep to sample
                         }
                         Some(arc) => {
                             let (cx, cy) = (arc.center.x, arc.center.y);
                             let a0 = (m.from.y - cy).atan2(m.from.x - cx);
-                            let mut da =
-                                (m.to.y - cy).atan2(m.to.x - cx) - a0;
+                            let mut da = (m.to.y - cy).atan2(m.to.x - cx) - a0;
                             if arc.ccw {
                                 while da <= 0.0 {
                                     da += TAU;
@@ -872,7 +909,10 @@ fn climb_and_conventional_are_mirror_walks() {
     assert!(ca.len() >= 4, "expected several rings, saw {}", ca.len());
     assert_eq!(ca.len(), va.len(), "same rings");
     for (a, b) in ca.iter().zip(va.iter()) {
-        assert!(a.abs() > 1.0, "a ring traced a sliver, not a footprint: {a}");
+        assert!(
+            a.abs() > 1.0,
+            "a ring traced a sliver, not a footprint: {a}"
+        );
         assert!(a * b < 0.0, "walks not opposed: {a} vs {b}");
         let rel = (a.abs() - b.abs()).abs() / a.abs().max(1.0);
         assert!(rel < 0.01, "different footprints: {a} vs {b}");
@@ -950,16 +990,10 @@ fn refusals_are_clean_errors_never_a_panic() {
     // Unvalidated parameters refuse at the gate, naming nothing false.
     let mut p = params(18.0, RIM_Z);
     p.tool_diameter = 0.0;
-    assert!(matches!(
-        waterline(&dome(), &p),
-        Err(GenError::Invalid(_))
-    ));
+    assert!(matches!(waterline(&dome(), &p), Err(GenError::Invalid(_))));
     let mut p = params(18.0, RIM_Z);
     p.tolerance = f64::NAN;
-    assert!(matches!(
-        waterline(&dome(), &p),
-        Err(GenError::Invalid(_))
-    ));
+    assert!(matches!(waterline(&dome(), &p), Err(GenError::Invalid(_))));
 }
 
 #[test]
@@ -995,7 +1029,12 @@ fn degenerate_meshes_never_panic() {
 
 /// Distinct ring tip-Z levels of a path, top down.
 fn ring_levels(t: &Toolpath) -> Vec<f64> {
-    let mut v: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to.z).collect();
+    let mut v: Vec<f64> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| m.to.z)
+        .collect();
     v.sort_by(|a, b| b.total_cmp(a));
     v.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
     v
@@ -1013,16 +1052,29 @@ fn the_ladder_reads_the_slope_and_keeps_the_45_degree_law_as_its_ceiling() {
     let (top, bottom) = (12.0, 5.0);
     let wl = ring_levels(&waterline(&f, &params(top, bottom)).expect("wedge waterline"));
     assert_eq!(wl.first(), Some(&top));
-    assert!(wl.last().is_some_and(|z| (z - bottom).abs() <= 1e-9), "{wl:?}");
+    assert!(
+        wl.last().is_some_and(|z| (z - bottom).abs() <= 1e-9),
+        "{wl:?}"
+    );
     let old = ((top - bottom) / dz45).ceil() as usize + 1;
-    assert!(wl.len() > old, "the slope law did not tighten the ladder: {wl:?}");
+    assert!(
+        wl.len() > old,
+        "the slope law did not tighten the ladder: {wl:?}"
+    );
     for w in wl.windows(2) {
         let gap = w[0] - w[1];
-        assert!(gap > 0.0 && gap <= dz45 + 1e-9, "gap {gap} past the ceiling: {wl:?}");
+        assert!(
+            gap > 0.0 && gap <= dz45 + 1e-9,
+            "gap {gap} past the ceiling: {wl:?}"
+        );
         // Above the tilted face's lowest tip height the band always
         // touches it and the rung is the 20° law's or tighter.
         if w[1] > 7.0 {
-            assert!(gap <= dz20 + 1e-9, "gap {gap} past the 20° law at {}: {wl:?}", w[1]);
+            assert!(
+                gap <= dz20 + 1e-9,
+                "gap {gap} past the 20° law at {}: {wl:?}",
+                w[1]
+            );
         }
     }
     // A pattern with a shallow family keeps the 45° ladder: its raster
@@ -1039,26 +1091,46 @@ fn the_ladder_reads_the_slope_and_keeps_the_45_degree_law_as_its_ceiling() {
         }
         v
     };
-    let par = ring_levels(&parallel(&f, &ppattern(top, bottom, FinishPattern::Parallel)).expect("wedge parallel"));
+    let par = ring_levels(
+        &parallel(&f, &ppattern(top, bottom, FinishPattern::Parallel)).expect("wedge parallel"),
+    );
     for z in walk(dz45) {
-        assert!(has(&par, z), "the raster's ladder lost its 45° rung {z}: {par:?}");
+        assert!(
+            has(&par, z),
+            "the raster's ladder lost its 45° rung {z}: {par:?}"
+        );
     }
-    assert!(!has(&par, top - dz20), "the raster's ladder tightened: {par:?}");
+    assert!(
+        !has(&par, top - dz20),
+        "the raster's ladder tightened: {par:?}"
+    );
     // And ground at the 45° line is the ceiling's own: the cone's
     // ladder is the fixed 2√(r·tol) walk, rung for rung.
     let cone_l = ring_levels(&waterline(&cone(96), &params(16.0, 0.5)).expect("cone waterline"));
     for (k, z) in cone_l.iter().enumerate().take(cone_l.len() - 1) {
-        assert!((z - (16.0 - k as f64 * dz45)).abs() <= 1e-9, "cone rung {k} moved: {cone_l:?}");
+        assert!(
+            (z - (16.0 - k as f64 * dz45)).abs() <= 1e-9,
+            "cone rung {k} moved: {cone_l:?}"
+        );
     }
     // A stated flank spacing is never changed by the slope law.
     let ss = ring_levels(
-        &parallel(&f, &Finish3DParams { steep_stepover: Some(2.0), ..ppattern(top, bottom, FinishPattern::SteepShallow) })
-            .expect("wedge split"),
+        &parallel(
+            &f,
+            &Finish3DParams {
+                steep_stepover: Some(2.0),
+                ..ppattern(top, bottom, FinishPattern::SteepShallow)
+            },
+        )
+        .expect("wedge split"),
     );
     for z in walk(2.0) {
         assert!(has(&ss, z), "the stated ladder lost its rung {z}: {ss:?}");
     }
-    assert!(!has(&ss, top - dz20) && !has(&ss, top - dz45), "a stated 2.0 was tightened: {ss:?}");
+    assert!(
+        !has(&ss, top - dz20) && !has(&ss, top - dz45),
+        "a stated 2.0 was tightened: {ss:?}"
+    );
 }
 
 #[test]
@@ -1097,8 +1169,18 @@ fn the_ball_radius_is_the_diameters_half_in_every_law() {
 /// one fixture (the shelf is the raster's, the walls the rings').
 fn plateau() -> Vec<Triangle> {
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -1124,8 +1206,16 @@ fn tilted(alpha: f64, half: f64) -> Vec<Triangle> {
     let surf = |_x: f64, y: f64| 10.0 - y * t;
     let q = |p: [(f64, f64, f64); 4]| {
         vec![
-            Triangle::new(p3(p[0].0, p[0].1, p[0].2), p3(p[1].0, p[1].1, p[1].2), p3(p[2].0, p[2].1, p[2].2)),
-            Triangle::new(p3(p[0].0, p[0].1, p[0].2), p3(p[2].0, p[2].1, p[2].2), p3(p[3].0, p[3].1, p[3].2)),
+            Triangle::new(
+                p3(p[0].0, p[0].1, p[0].2),
+                p3(p[1].0, p[1].1, p[1].2),
+                p3(p[2].0, p[2].1, p[2].2),
+            ),
+            Triangle::new(
+                p3(p[0].0, p[0].1, p[0].2),
+                p3(p[2].0, p[2].1, p[2].2),
+                p3(p[3].0, p[3].1, p[3].2),
+            ),
         ]
     };
     let h = half;
@@ -1137,10 +1227,30 @@ fn tilted(alpha: f64, half: f64) -> Vec<Triangle> {
         (h, h, surf(h, h)),
         (-h, h, surf(-h, h)),
     ])); // tilted top
-    facets.extend(q([(-h, -h, zb), (h, -h, zb), (h, -h, surf(h, -h)), (-h, -h, surf(-h, -h))])); // walls
-    facets.extend(q([(-h, h, zb), (h, h, zb), (h, h, surf(h, h)), (-h, h, surf(-h, h))]));
-    facets.extend(q([(-h, -h, zb), (-h, h, zb), (-h, h, surf(-h, h)), (-h, -h, surf(-h, -h))]));
-    facets.extend(q([(h, -h, zb), (h, h, zb), (h, h, surf(h, h)), (h, -h, surf(h, -h))]));
+    facets.extend(q([
+        (-h, -h, zb),
+        (h, -h, zb),
+        (h, -h, surf(h, -h)),
+        (-h, -h, surf(-h, -h)),
+    ])); // walls
+    facets.extend(q([
+        (-h, h, zb),
+        (h, h, zb),
+        (h, h, surf(h, h)),
+        (-h, h, surf(-h, h)),
+    ]));
+    facets.extend(q([
+        (-h, -h, zb),
+        (-h, h, zb),
+        (-h, h, surf(-h, h)),
+        (-h, -h, surf(-h, -h)),
+    ]));
+    facets.extend(q([
+        (h, -h, zb),
+        (h, h, zb),
+        (h, h, surf(h, h)),
+        (h, -h, surf(h, -h)),
+    ]));
     facets.extend(q([(-h, -h, zb), (h, -h, zb), (h, h, zb), (-h, h, zb)])); // base
     facets
 }
@@ -1159,22 +1269,87 @@ fn step_pocket() -> Vec<Triangle> {
     let (t, f) = (10.0, 5.0); // top, floor
     let mut facets = Vec::new();
     // Top annulus, four strips, interior (-6..6)^2 left as the mouth.
-    facets.extend(quad([p3(-12.0, -12.0, t), p3(12.0, -12.0, t), p3(12.0, -6.0, t), p3(-12.0, -6.0, t)]));
-    facets.extend(quad([p3(-12.0, 6.0, t), p3(12.0, 6.0, t), p3(12.0, 12.0, t), p3(-12.0, 12.0, t)]));
-    facets.extend(quad([p3(-12.0, -6.0, t), p3(-6.0, -6.0, t), p3(-6.0, 6.0, t), p3(-12.0, 6.0, t)]));
-    facets.extend(quad([p3(6.0, -6.0, t), p3(12.0, -6.0, t), p3(12.0, 6.0, t), p3(6.0, 6.0, t)]));
+    facets.extend(quad([
+        p3(-12.0, -12.0, t),
+        p3(12.0, -12.0, t),
+        p3(12.0, -6.0, t),
+        p3(-12.0, -6.0, t),
+    ]));
+    facets.extend(quad([
+        p3(-12.0, 6.0, t),
+        p3(12.0, 6.0, t),
+        p3(12.0, 12.0, t),
+        p3(-12.0, 12.0, t),
+    ]));
+    facets.extend(quad([
+        p3(-12.0, -6.0, t),
+        p3(-6.0, -6.0, t),
+        p3(-6.0, 6.0, t),
+        p3(-12.0, 6.0, t),
+    ]));
+    facets.extend(quad([
+        p3(6.0, -6.0, t),
+        p3(12.0, -6.0, t),
+        p3(12.0, 6.0, t),
+        p3(6.0, 6.0, t),
+    ]));
     // Pocket walls, z 5..10.
-    facets.extend(quad([p3(6.0, -6.0, f), p3(-6.0, -6.0, f), p3(-6.0, -6.0, t), p3(6.0, -6.0, t)]));
-    facets.extend(quad([p3(6.0, 6.0, f), p3(6.0, -6.0, f), p3(6.0, -6.0, t), p3(6.0, 6.0, t)]));
-    facets.extend(quad([p3(-6.0, 6.0, f), p3(6.0, 6.0, f), p3(6.0, 6.0, t), p3(-6.0, 6.0, t)]));
-    facets.extend(quad([p3(-6.0, -6.0, f), p3(-6.0, 6.0, f), p3(-6.0, 6.0, t), p3(-6.0, -6.0, t)]));
+    facets.extend(quad([
+        p3(6.0, -6.0, f),
+        p3(-6.0, -6.0, f),
+        p3(-6.0, -6.0, t),
+        p3(6.0, -6.0, t),
+    ]));
+    facets.extend(quad([
+        p3(6.0, 6.0, f),
+        p3(6.0, -6.0, f),
+        p3(6.0, -6.0, t),
+        p3(6.0, 6.0, t),
+    ]));
+    facets.extend(quad([
+        p3(-6.0, 6.0, f),
+        p3(6.0, 6.0, f),
+        p3(6.0, 6.0, t),
+        p3(-6.0, 6.0, t),
+    ]));
+    facets.extend(quad([
+        p3(-6.0, -6.0, f),
+        p3(-6.0, 6.0, f),
+        p3(-6.0, 6.0, t),
+        p3(-6.0, -6.0, t),
+    ]));
     // Pocket floor.
-    facets.extend(quad([p3(-6.0, -6.0, f), p3(6.0, -6.0, f), p3(6.0, 6.0, f), p3(-6.0, 6.0, f)]));
+    facets.extend(quad([
+        p3(-6.0, -6.0, f),
+        p3(6.0, -6.0, f),
+        p3(6.0, 6.0, f),
+        p3(-6.0, 6.0, f),
+    ]));
     // Outer walls, z 0..10.
-    facets.extend(quad([p3(-12.0, -12.0, 0.0), p3(12.0, -12.0, 0.0), p3(12.0, -12.0, t), p3(-12.0, -12.0, t)]));
-    facets.extend(quad([p3(12.0, -12.0, 0.0), p3(12.0, 12.0, 0.0), p3(12.0, 12.0, t), p3(12.0, -12.0, t)]));
-    facets.extend(quad([p3(12.0, 12.0, 0.0), p3(-12.0, 12.0, 0.0), p3(-12.0, 12.0, t), p3(12.0, 12.0, t)]));
-    facets.extend(quad([p3(-12.0, 12.0, 0.0), p3(-12.0, -12.0, 0.0), p3(-12.0, -12.0, t), p3(-12.0, 12.0, t)]));
+    facets.extend(quad([
+        p3(-12.0, -12.0, 0.0),
+        p3(12.0, -12.0, 0.0),
+        p3(12.0, -12.0, t),
+        p3(-12.0, -12.0, t),
+    ]));
+    facets.extend(quad([
+        p3(12.0, -12.0, 0.0),
+        p3(12.0, 12.0, 0.0),
+        p3(12.0, 12.0, t),
+        p3(12.0, -12.0, t),
+    ]));
+    facets.extend(quad([
+        p3(12.0, 12.0, 0.0),
+        p3(-12.0, 12.0, 0.0),
+        p3(-12.0, 12.0, t),
+        p3(12.0, 12.0, t),
+    ]));
+    facets.extend(quad([
+        p3(-12.0, 12.0, 0.0),
+        p3(-12.0, -12.0, 0.0),
+        p3(-12.0, -12.0, t),
+        p3(-12.0, 12.0, t),
+    ]));
     facets
 }
 
@@ -1268,7 +1443,8 @@ fn plateau_parallel_cuts_the_shelf_and_the_rings_take_the_walls() {
     // The auto-split's headline: one path, two strategies, and the
     // shelf - waterline's known blind spot - comes off clean.
     let f = plateau();
-    let t = parallel_all(&f, &ppattern(10.0, 0.0, FinishPattern::Parallel)).expect("plateau parallel");
+    let t =
+        parallel_all(&f, &ppattern(10.0, 0.0, FinishPattern::Parallel)).expect("plateau parallel");
     // The shelf really was ridden: a lateral Feed sits on z = 10 well
     // inside the footprint.
     let on_shelf = t.moves.iter().any(|m| {
@@ -1280,9 +1456,23 @@ fn plateau_parallel_cuts_the_shelf_and_the_rings_take_the_walls() {
     assert!(on_shelf, "the raster never rode the shelf");
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
-    assert_eq!(verify_finish(&f, &t, 10.0), Vec::new(), "the verifier agrees");
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
+    assert_eq!(
+        verify_finish(&f, &t, 10.0),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1295,7 +1485,8 @@ fn tilted_shelf_lines_are_the_stepover_times_the_cosine() {
     let alpha = PI / 6.0;
     let want = scallop_stepover(R, TOL) * alpha.cos();
     let f = tilted(alpha, 8.0);
-    let t = parallel_all(&f, &ppattern(14.0, 4.0, FinishPattern::Parallel)).expect("tilted parallel");
+    let t =
+        parallel_all(&f, &ppattern(14.0, 4.0, FinishPattern::Parallel)).expect("tilted parallel");
     // The ring ladder may contribute its own contour lines at the
     // stepdown spacing; the raster's progression must be findable in
     // the line register regardless - a chain of at least three lines
@@ -1306,7 +1497,9 @@ fn tilted_shelf_lines_are_the_stepover_times_the_cosine() {
         for &y0 in &ys {
             let mut k = 0;
             while k < 64
-                && ys.iter().any(|y| (y - (y0 + (k + 1) as f64 * want)).abs() < 1e-6)
+                && ys
+                    .iter()
+                    .any(|y| (y - (y0 + (k + 1) as f64 * want)).abs() < 1e-6)
             {
                 k += 1;
             }
@@ -1319,7 +1512,12 @@ fn tilted_shelf_lines_are_the_stepover_times_the_cosine() {
         "no cos-law progression in the line register: {ys:?}, want {want}"
     );
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
     assert!(
         rep.rest_mm <= gate(rep.cell),
         "the tilted cusp escaped the budget: {} mm at {:?}",
@@ -1337,7 +1535,8 @@ fn blind_pocket_floor_is_cut_and_nothing_sinks_below_it() {
     // the surrounding shelf at 10), and the floor-outranks law keeps
     // every cutting tip at or above bottom_z.
     let f = step_pocket();
-    let t = parallel_all(&f, &ppattern(10.0, 5.0, FinishPattern::Parallel)).expect("pocket parallel");
+    let t =
+        parallel_all(&f, &ppattern(10.0, 5.0, FinishPattern::Parallel)).expect("pocket parallel");
     let on_floor = t.moves.iter().any(|m| {
         m.kind == MoveKind::Feed
             && (m.to.z - 5.0).abs() < 1e-6
@@ -1351,12 +1550,29 @@ fn blind_pocket_floor_is_cut_and_nothing_sinks_below_it() {
         .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge))
         .map(|m| m.to.z)
         .fold(f64::INFINITY, f64::min);
-    assert!(lowest >= 5.0 - 1e-9, "the path sank below the floor: {lowest}");
+    assert!(
+        lowest >= 5.0 - 1e-9,
+        "the path sank below the floor: {lowest}"
+    );
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
-    assert_eq!(verify_finish(&f, &t, 10.0), Vec::new(), "the verifier agrees");
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
+    assert_eq!(
+        verify_finish(&f, &t, 10.0),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1366,7 +1582,8 @@ fn multidirection_rasters_cross() {
     // along BOTH axes, where the single raster runs only along x.
     let f = dome();
     let one = parallel(&f, &ppattern(18.0, RIM_Z, FinishPattern::Parallel)).expect("parallel dome");
-    let two = parallel(&f, &ppattern(18.0, RIM_Z, FinishPattern::ParallelMulti)).expect("multi dome");
+    let two =
+        parallel(&f, &ppattern(18.0, RIM_Z, FinishPattern::ParallelMulti)).expect("multi dome");
     let dirs = |t: &Toolpath| -> (usize, usize) {
         let (mut x, mut y) = (0, 0);
         for m in &t.moves {
@@ -1384,13 +1601,29 @@ fn multidirection_rasters_cross() {
     };
     let (x1, y1) = dirs(&one);
     let (x2, y2) = dirs(&two);
-    assert!(x1 > 50 && y1 <= x1 / 10, "single raster not unidirectional: {x1} x, {y1} y");
-    assert!(x2 > 50 && y2 > 50, "multi raster not crossing: {x2} x, {y2} y");
+    assert!(
+        x1 > 50 && y1 <= x1 / 10,
+        "single raster not unidirectional: {x1} x, {y1} y"
+    );
+    assert!(
+        x2 > 50 && y2 > 50,
+        "multi raster not crossing: {x2} x, {y2} y"
+    );
     for t in [&one, &two] {
         assert_no_feed_spans_a_step(t);
         let rep = envelope(&f, t);
-        assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-        assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+        assert!(
+            rep.gouge_mm <= gate(rep.cell),
+            "gouged {} mm at {:?}",
+            rep.gouge_mm,
+            rep.at
+        );
+        assert!(
+            rep.rest_mm <= gate(rep.cell),
+            "left {} mm of rest at {:?}",
+            rep.rest_mm,
+            rep.at
+        );
         scallop_ratchet("dome multidirection", &rep);
     }
 }
@@ -1410,7 +1643,8 @@ fn hidden_floor_stays_rest_and_the_path_stays_above_it() {
     // never plunges below its own bottom plane to chase what it
     // cannot see.
     let f = hidden_floor();
-    let t = parallel_all(&f, &ppattern(10.0, 10.0, FinishPattern::Parallel)).expect("overhang parallel");
+    let t = parallel_all(&f, &ppattern(10.0, 10.0, FinishPattern::Parallel))
+        .expect("overhang parallel");
     let on_shelf = t
         .moves
         .iter()
@@ -1422,11 +1656,23 @@ fn hidden_floor_stays_rest_and_the_path_stays_above_it() {
         .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge))
         .map(|m| m.to.z)
         .fold(f64::INFINITY, f64::min);
-    assert!(lowest >= 10.0 - 1e-6, "the path chased the hidden floor: {lowest}");
+    assert!(
+        lowest >= 10.0 - 1e-6,
+        "the path chased the hidden floor: {lowest}"
+    );
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert_eq!(verify_finish(&f, &t, 10.0), Vec::new(), "the verifier agrees");
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert_eq!(
+        verify_finish(&f, &t, 10.0),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1434,12 +1680,30 @@ fn parallel_refusals_are_clean() {
     // Degenerate inputs error, never crash or hang.
     let p = ppattern(10.0, 0.0, FinishPattern::Parallel);
     assert!(parallel(&[], &p).is_err(), "an empty model must not pass");
-    let bad_tol = Finish3DParams { tolerance: 0.0, ..p };
-    assert!(parallel(&plateau(), &bad_tol).is_err(), "zero tolerance is nonsense");
-    let bad_step = Finish3DParams { stepover: Some(0.0), ..p };
-    assert!(parallel(&plateau(), &bad_step).is_err(), "a zero stepover is nonsense");
-    let nan_z = Finish3DParams { top_z: f64::NAN, ..p };
-    assert!(parallel(&plateau(), &nan_z).is_err(), "a NaN height is nonsense");
+    let bad_tol = Finish3DParams {
+        tolerance: 0.0,
+        ..p
+    };
+    assert!(
+        parallel(&plateau(), &bad_tol).is_err(),
+        "zero tolerance is nonsense"
+    );
+    let bad_step = Finish3DParams {
+        stepover: Some(0.0),
+        ..p
+    };
+    assert!(
+        parallel(&plateau(), &bad_step).is_err(),
+        "a zero stepover is nonsense"
+    );
+    let nan_z = Finish3DParams {
+        top_z: f64::NAN,
+        ..p
+    };
+    assert!(
+        parallel(&plateau(), &nan_z).is_err(),
+        "a NaN height is nonsense"
+    );
     // All-steep: no shallow facet at all - the rings alone carry the
     // wall, and the path generates.
     let wall = vec![
@@ -1499,19 +1763,40 @@ fn scallop_crosses_the_diagonals_and_measures_clean() {
     let f = dome();
     let t = parallel_all(&f, &ppattern(18.0, RIM_Z, FinishPattern::Scallop)).expect("scallop dome");
     let (d1, d2, ax) = dir_buckets(&t);
-    assert!(d1 > 50 && d2 > 50, "scallop not crossing the diagonals: {d1} / {d2}");
+    assert!(
+        d1 > 50 && d2 > 50,
+        "scallop not crossing the diagonals: {d1} / {d2}"
+    );
     // The dome's steep flanks belong to the ring ladder (the M2.2b
     // jurisdiction law), and a circle's chords run near-axis at the
     // cardinal points - so a few axis-parallel feeds are the LADDER's
     // signature, not a family's. The law that IS pattern-shape: the
     // crossed pair carries the bulk of the cut on the shallow ground.
-    assert!(ax * 2 < d1 + d2, "axis feeds {ax} outweigh the cross {}", d1 + d2);
+    assert!(
+        ax * 2 < d1 + d2,
+        "axis feeds {ax} outweigh the cross {}",
+        d1 + d2
+    );
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
     scallop_ratchet("dome scallop", &rep);
-    assert_eq!(sans_scallop(verify_finish(&f, &t, 18.0)), Vec::new(), "the verifier agrees");
+    assert_eq!(
+        sans_scallop(verify_finish(&f, &t, 18.0)),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1521,14 +1806,32 @@ fn scallop_plateau_is_constant_cusp_on_the_shelf() {
     // by vertical walls. The crossed pair must hold the cusp
     // everywhere and never drag a feed across a wall.
     let f = plateau();
-    let t = parallel_all(&f, &ppattern(10.0, 0.0, FinishPattern::Scallop)).expect("plateau scallop");
+    let t =
+        parallel_all(&f, &ppattern(10.0, 0.0, FinishPattern::Scallop)).expect("plateau scallop");
     let (d1, d2, _) = dir_buckets(&t);
-    assert!(d1 > 10 && d2 > 10, "shelf not rastered diagonally: {d1} / {d2}");
+    assert!(
+        d1 > 10 && d2 > 10,
+        "shelf not rastered diagonally: {d1} / {d2}"
+    );
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
-    assert_eq!(verify_finish(&f, &t, 10.0), Vec::new(), "the verifier agrees");
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
+    assert_eq!(
+        verify_finish(&f, &t, 10.0),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1550,11 +1853,24 @@ fn scallop_holds_the_cos_law_on_the_tilted_shelf() {
     // steep terrain the M2.2b jurisdiction law hands to the rings -
     // so no closed fixture is pure-cross and purity is not the claim.
     let (td1, td2, _) = dir_buckets(&t);
-    assert!(td1 > 0 && td2 > 0, "tilted cross lost a sense: {td1} / {td2}");
+    assert!(
+        td1 > 0 && td2 > 0,
+        "tilted cross lost a sense: {td1} / {td2}"
+    );
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
 }
 
 #[test]
@@ -1577,8 +1893,18 @@ fn scallop_pocket_floor_gets_its_own_cross() {
     assert!(on_floor && on_shelf, "a shallow region went uncrossed");
     assert_no_feed_spans_a_step(&t);
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
 }
 
 #[test]
@@ -1588,7 +1914,14 @@ fn scallop_shares_the_raster_refusals() {
     let p = ppattern(10.0, 0.0, FinishPattern::Scallop);
     assert!(parallel(&[], &p).is_err(), "an empty model must not pass");
     assert!(
-        parallel(&plateau(), &Finish3DParams { stepover: Some(0.0), ..p }).is_err(),
+        parallel(
+            &plateau(),
+            &Finish3DParams {
+                stepover: Some(0.0),
+                ..p
+            }
+        )
+        .is_err(),
         "a zero stepover is nonsense"
     );
     let wall = vec![
@@ -1597,7 +1930,6 @@ fn scallop_shares_the_raster_refusals() {
     ];
     assert!(parallel(&wall, &ppattern(5.0, 0.0, FinishPattern::Scallop)).is_ok());
 }
-
 
 // ---- M2.2d stage B: the polar placements ride the same march laws ----
 
@@ -1623,18 +1955,27 @@ fn radial_chords_and_the_spiral_cover_the_center() {
     // none of them may span more XY than the stepdown budget.
     let f = hill();
     let delta0 = scallop_stepdown(R, TOL);
-    for (pat, name) in [(FinishPattern::Radial, "radial"), (FinishPattern::Spiral, "spiral")] {
+    for (pat, name) in [
+        (FinishPattern::Radial, "radial"),
+        (FinishPattern::Spiral, "spiral"),
+    ] {
         let t = parallel_all(&f, &ppattern(HILL_TOP, HILL_RIM, pat)).expect(name);
         assert!(!t.moves.is_empty());
         assert_eq!(
             t.moves,
-            parallel_all(&f, &ppattern(HILL_TOP, HILL_RIM, pat)).expect(name).moves,
+            parallel_all(&f, &ppattern(HILL_TOP, HILL_RIM, pat))
+                .expect(name)
+                .moves,
             "{name}: two calls, two paths - a stamp would churn forever"
         );
-        let near_center = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).any(|m| {
-            m.to.x.hypot(m.to.y) <= 1.5 * delta0
-                && m.from.x.hypot(m.from.y) <= 3.0 * (delta0 + scallop_stepover(R, TOL))
-        });
+        let near_center = t
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .any(|m| {
+                m.to.x.hypot(m.to.y) <= 1.5 * delta0
+                    && m.from.x.hypot(m.from.y) <= 3.0 * (delta0 + scallop_stepover(R, TOL))
+            });
         assert!(near_center, "{name} never crossed the middle");
         let worst = t
             .moves
@@ -1670,13 +2011,30 @@ fn the_hill_under_radial_and_spiral_is_envelope_clean() {
     // the chords' and the spiral's - the march laws are shared, so
     // the verdict must be too.
     let f = hill();
-    for (pat, name) in [(FinishPattern::Radial, "radial"), (FinishPattern::Spiral, "spiral")] {
+    for (pat, name) in [
+        (FinishPattern::Radial, "radial"),
+        (FinishPattern::Spiral, "spiral"),
+    ] {
         let t = parallel_all(&f, &ppattern(HILL_TOP, HILL_RIM, pat)).expect(name);
         let rep = envelope(&f, &t);
-        assert!(rep.gouge_mm <= gate(rep.cell), "{name}: gouged {} at {:?}", rep.gouge_mm, rep.at);
-        assert!(rep.rest_mm <= gate(rep.cell), "{name}: left {} of rest at {:?}", rep.rest_mm, rep.at);
+        assert!(
+            rep.gouge_mm <= gate(rep.cell),
+            "{name}: gouged {} at {:?}",
+            rep.gouge_mm,
+            rep.at
+        );
+        assert!(
+            rep.rest_mm <= gate(rep.cell),
+            "{name}: left {} of rest at {:?}",
+            rep.rest_mm,
+            rep.at
+        );
         scallop_ratchet(&format!("hill {name}"), &rep);
-        assert_eq!(sans_scallop(verify_finish(&f, &t, HILL_TOP)), Vec::new(), "{name}: the verifier agrees");
+        assert_eq!(
+            sans_scallop(verify_finish(&f, &t, HILL_TOP)),
+            Vec::new(),
+            "{name}: the verifier agrees"
+        );
     }
 }
 
@@ -1686,12 +2044,37 @@ fn polar_placements_refuse_without_a_number_or_past_the_cap() {
     // line-count caps: refusals, never silent skips, never hours.
     let f = box_facets();
     for name in ["radial", "spiral"] {
-        for (pat, bad_step) in [(FinishPattern::Radial, 0.0), (FinishPattern::Radial, f64::NAN), (FinishPattern::Spiral, 0.0), (FinishPattern::Spiral, f64::NAN)] {
-            let pp = Finish3DParams { stepover: Some(bad_step), ..ppattern(10.0, 0.5, pat) };
-            assert!(matches!(parallel_all(&f, &pp), Err(GenError::Invalid(_))), "{name} stepover {bad_step} must refuse");
+        for (pat, bad_step) in [
+            (FinishPattern::Radial, 0.0),
+            (FinishPattern::Radial, f64::NAN),
+            (FinishPattern::Spiral, 0.0),
+            (FinishPattern::Spiral, f64::NAN),
+        ] {
+            let pp = Finish3DParams {
+                stepover: Some(bad_step),
+                ..ppattern(10.0, 0.5, pat)
+            };
+            assert!(
+                matches!(parallel_all(&f, &pp), Err(GenError::Invalid(_))),
+                "{name} stepover {bad_step} must refuse"
+            );
         }
-        let wide = Finish3DParams { stepover: Some(0.001), ..ppattern(10.0, 0.5, if name == "radial" { FinishPattern::Radial } else { FinishPattern::Spiral }) };
-        assert!(matches!(parallel_all(&f, &wide), Err(GenError::Invalid(_))), "{name} at 0.001 spacing must hit the cap");
+        let wide = Finish3DParams {
+            stepover: Some(0.001),
+            ..ppattern(
+                10.0,
+                0.5,
+                if name == "radial" {
+                    FinishPattern::Radial
+                } else {
+                    FinishPattern::Spiral
+                },
+            )
+        };
+        assert!(
+            matches!(parallel_all(&f, &wide), Err(GenError::Invalid(_))),
+            "{name} at 0.001 spacing must hit the cap"
+        );
     }
 }
 
@@ -1727,7 +2110,10 @@ fn contour_closes_its_rings_and_project_walks_the_rim() {
             .take_while(|n| n.kind == MoveKind::Feed)
             .any(|n| (n.to.x - ex).abs() < 1e-9 && (n.to.y - ey).abs() < 1e-9);
     }
-    assert!(closed, "a plateau contour never returned to its entry - the ring did not close");
+    assert!(
+        closed,
+        "a plateau contour never returned to its entry - the ring did not close"
+    );
     let tp = project(&f, &ppattern(10.0, 0.0, FinishPattern::Project)).expect("project plateau");
     let on_rim = tp
         .moves
@@ -1751,10 +2137,24 @@ fn the_hill_under_contour_and_project_is_envelope_clean() {
     ] {
         let t = parallel_all(&f, &ppattern(HILL_TOP, HILL_RIM, pat)).expect(name);
         let rep = envelope(&f, &t);
-        assert!(rep.gouge_mm <= gate(rep.cell), "{name}: gouged {} at {:?}", rep.gouge_mm, rep.at);
-        assert!(rep.rest_mm <= gate(rep.cell), "{name}: left {} of rest at {:?}", rep.rest_mm, rep.at);
+        assert!(
+            rep.gouge_mm <= gate(rep.cell),
+            "{name}: gouged {} at {:?}",
+            rep.gouge_mm,
+            rep.at
+        );
+        assert!(
+            rep.rest_mm <= gate(rep.cell),
+            "{name}: left {} of rest at {:?}",
+            rep.rest_mm,
+            rep.at
+        );
         scallop_ratchet(&format!("hill {name}"), &rep);
-        assert_eq!(sans_scallop(verify_finish(&f, &t, HILL_TOP)), Vec::new(), "{name}: the verifier agrees");
+        assert_eq!(
+            sans_scallop(verify_finish(&f, &t, HILL_TOP)),
+            Vec::new(),
+            "{name}: the verifier agrees"
+        );
     }
 }
 
@@ -1770,20 +2170,32 @@ fn contour_answers_for_its_spacing_and_project_pays_only_the_gate() {
     let f = plateau();
     for bad in [0.0, f64::NAN] {
         for pat in [FinishPattern::Contour, FinishPattern::Project] {
-            let p = Finish3DParams { stepover: Some(bad), ..ppattern(10.0, 0.0, pat) };
+            let p = Finish3DParams {
+                stepover: Some(bad),
+                ..ppattern(10.0, 0.0, pat)
+            };
             assert!(
                 matches!(parallel_all(&f, &p), Err(GenError::Invalid(_))),
                 "{pat:?} stepover {bad} must refuse at the gate"
             );
         }
     }
-    let hair = Finish3DParams { stepover: Some(0.001), ..ppattern(10.0, 0.0, FinishPattern::Contour) };
+    let hair = Finish3DParams {
+        stepover: Some(0.001),
+        ..ppattern(10.0, 0.0, FinishPattern::Contour)
+    };
     assert!(
         matches!(contour(&f, &hair), Err(GenError::Invalid(_))),
         "contour at 0.001 spacing must hit the ring cap, not hours"
     );
-    let hair_p = Finish3DParams { stepover: Some(0.001), ..ppattern(10.0, 0.0, FinishPattern::Project) };
-    assert!(project(&f, &hair_p).is_ok(), "project's one rim costs no spacing budget");
+    let hair_p = Finish3DParams {
+        stepover: Some(0.001),
+        ..ppattern(10.0, 0.0, FinishPattern::Project)
+    };
+    assert!(
+        project(&f, &hair_p).is_ok(),
+        "project's one rim costs no spacing budget"
+    );
 }
 
 #[test]
@@ -1827,8 +2239,14 @@ fn ramp_chains_the_plateau_raster() {
     // first contact stays a plunge - a ramp chains BETWEEN cuts,
     // never INTO the first one.
     let f = plateau();
-    let hop = Finish3DParams { ramp: false, ..ppattern(10.0, 0.0, FinishPattern::Parallel) };
-    let rng = Finish3DParams { ramp: true, ..ppattern(10.0, 0.0, FinishPattern::Parallel) };
+    let hop = Finish3DParams {
+        ramp: false,
+        ..ppattern(10.0, 0.0, FinishPattern::Parallel)
+    };
+    let rng = Finish3DParams {
+        ramp: true,
+        ..ppattern(10.0, 0.0, FinishPattern::Parallel)
+    };
     let h = parallel(&f, &hop).expect("hop");
     let r = parallel(&f, &rng).expect("ramp");
     assert_eq!(
@@ -1863,19 +2281,39 @@ fn ramp_chains_the_plateau_raster() {
             && (m.to.x - m.from.x).abs() < 1e-9
             && ((m.to.y - m.from.y).abs() - step).abs() <= 1e-6
     });
-    assert!(chained, "no lateral chain Feed at cutting height in the ramp path");
+    assert!(
+        chained,
+        "no lateral chain Feed at cutting height in the ramp path"
+    );
     let lifted = h.moves.iter().any(|m| {
         m.kind == MoveKind::Rapid
             && (m.to.x - m.from.x).abs() < 1e-9
             && ((m.to.y - m.from.y).abs() - step).abs() <= 1e-6
             && m.to.z > 20.0
     });
-    assert!(lifted, "the hop path never lifted over a stepover - wrong fixture");
+    assert!(
+        lifted,
+        "the hop path never lifted over a stepover - wrong fixture"
+    );
     assert_no_feed_spans_a_step(&r);
     let rep = envelope(&f, &r);
-    assert!(rep.gouge_mm <= gate(rep.cell), "ramp gouged {} at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "ramp left {} at {:?}", rep.rest_mm, rep.at);
-    assert_eq!(verify_finish(&f, &r, 10.0), Vec::new(), "the verifier agrees");
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "ramp gouged {} at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "ramp left {} at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
+    assert_eq!(
+        verify_finish(&f, &r, 10.0),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1887,11 +2325,20 @@ fn ramp_never_gouges_the_ground_it_certs() {
     // measured: fewer hops at worst, no gouge at best, and the same
     // clean verdict from the kernel either way.
     let f = hill();
-    let hop = Finish3DParams { ramp: false, ..ppattern(HILL_TOP, HILL_RIM, FinishPattern::Parallel) };
-    let rng = Finish3DParams { ramp: true, ..ppattern(HILL_TOP, HILL_RIM, FinishPattern::Parallel) };
+    let hop = Finish3DParams {
+        ramp: false,
+        ..ppattern(HILL_TOP, HILL_RIM, FinishPattern::Parallel)
+    };
+    let rng = Finish3DParams {
+        ramp: true,
+        ..ppattern(HILL_TOP, HILL_RIM, FinishPattern::Parallel)
+    };
     let h = parallel_all(&f, &hop).expect("hop hill");
     let r = parallel_all(&f, &rng).expect("ramp hill");
-    assert!(n_kind(&r, MoveKind::Rapid) <= n_kind(&h, MoveKind::Rapid), "a ramp ADDED a hop");
+    assert!(
+        n_kind(&r, MoveKind::Rapid) <= n_kind(&h, MoveKind::Rapid),
+        "a ramp ADDED a hop"
+    );
     let rep = envelope(&f, &r);
     assert!(
         rep.gouge_mm <= gate(rep.cell),
@@ -1899,9 +2346,17 @@ fn ramp_never_gouges_the_ground_it_certs() {
         rep.gouge_mm,
         rep.at
     );
-    assert!(rep.rest_mm <= gate(rep.cell), "ramp hill left {} of rest", rep.rest_mm);
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "ramp hill left {} of rest",
+        rep.rest_mm
+    );
     scallop_ratchet("ramp hill", &rep);
-    assert_eq!(sans_scallop(verify_finish(&f, &r, HILL_TOP)), Vec::new(), "the verifier agrees");
+    assert_eq!(
+        sans_scallop(verify_finish(&f, &r, HILL_TOP)),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -1925,7 +2380,10 @@ fn a_chain_too_long_to_certify_declines_itself() {
     };
     let h = parallel(&f, &mk(false)).expect("hop");
     let r = parallel(&f, &mk(true)).expect("ramp");
-    assert_eq!(h.moves, r.moves, "an uncertifiable diagonal was attempted anyway");
+    assert_eq!(
+        h.moves, r.moves,
+        "an uncertifiable diagonal was attempted anyway"
+    );
 }
 
 #[test]
@@ -1942,12 +2400,18 @@ fn the_ring_families_ignore_the_chain() {
     ];
     let h = contour(
         &wall,
-        &Finish3DParams { ramp: false, ..ppattern(5.0, 0.0, FinishPattern::Contour) },
+        &Finish3DParams {
+            ramp: false,
+            ..ppattern(5.0, 0.0, FinishPattern::Contour)
+        },
     )
     .expect("hop wall");
     let r = contour(
         &wall,
-        &Finish3DParams { ramp: true, ..ppattern(5.0, 0.0, FinishPattern::Contour) },
+        &Finish3DParams {
+            ramp: true,
+            ..ppattern(5.0, 0.0, FinishPattern::Contour)
+        },
     )
     .expect("ramp wall");
     assert_eq!(h.moves, r.moves, "a ramp reached the rings");
@@ -1958,7 +2422,10 @@ fn the_ring_families_ignore_the_chain() {
         FinishPattern::Contour,
         FinishPattern::Project,
     ] {
-        let p = Finish3DParams { ramp: true, ..ppattern(HILL_TOP, HILL_RIM, pat) };
+        let p = Finish3DParams {
+            ramp: true,
+            ..ppattern(HILL_TOP, HILL_RIM, pat)
+        };
         let t = parallel_all(&f, &p).expect("family");
         assert_eq!(
             t.moves,
@@ -1972,7 +2439,10 @@ fn the_ring_families_ignore_the_chain() {
             rep.gouge_mm,
             rep.rest_mm
         );
-        scallop_ratchet(&format!("hill {} with ramp", format!("{pat:?}").to_lowercase()), &rep);
+        scallop_ratchet(
+            &format!("hill {} with ramp", format!("{pat:?}").to_lowercase()),
+            &rep,
+        );
     }
     // Degenerate scatter under ramp: no panic, no hang, no promise.
     let scatter: Vec<Triangle> = (-8..8)
@@ -1982,8 +2452,20 @@ fn the_ring_families_ignore_the_chain() {
             Triangle::new(p3(x, y, 1.0), p3(x, y, 1.0), p3(x, y, 1.0))
         })
         .collect();
-    let _ = contour(&scatter, &Finish3DParams { ramp: true, ..ppattern(1.0, 0.0, FinishPattern::Contour) });
-    let _ = project(&scatter, &Finish3DParams { ramp: true, ..ppattern(1.0, 0.0, FinishPattern::Project) });
+    let _ = contour(
+        &scatter,
+        &Finish3DParams {
+            ramp: true,
+            ..ppattern(1.0, 0.0, FinishPattern::Contour)
+        },
+    );
+    let _ = project(
+        &scatter,
+        &Finish3DParams {
+            ramp: true,
+            ..ppattern(1.0, 0.0, FinishPattern::Project)
+        },
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -2005,15 +2487,24 @@ fn the_ramp_angle_default_certifies_what_v17_certified() {
     let f = tilted((0.5f64).atan(), 8.0);
     let hop = parallel(
         &f,
-        &Finish3DParams { ramp: false, ..ppattern(14.0, 4.0, FinishPattern::Parallel) },
+        &Finish3DParams {
+            ramp: false,
+            ..ppattern(14.0, 4.0, FinishPattern::Parallel)
+        },
     )
     .expect("hop");
     let ramp = parallel(
         &f,
-        &Finish3DParams { ramp: true, ..ppattern(14.0, 4.0, FinishPattern::Parallel) },
+        &Finish3DParams {
+            ramp: true,
+            ..ppattern(14.0, 4.0, FinishPattern::Parallel)
+        },
     )
     .expect("ramp at the default angle");
-    assert_ne!(hop.moves, ramp.moves, "the default angle refused a chain v17 certified");
+    assert_ne!(
+        hop.moves, ramp.moves,
+        "the default angle refused a chain v17 certified"
+    );
     assert!(
         n_kind(&ramp, MoveKind::Rapid) < n_kind(&hop, MoveKind::Rapid),
         "the chained path kept the hop's rapids"
@@ -2036,7 +2527,11 @@ fn the_ramp_angle_default_certifies_what_v17_certified() {
         rep.rest_mm
     );
     scallop_ratchet("tilted ramp", &rep);
-    assert_eq!(sans_scallop(verify_finish(&f, &ramp, 14.0)), Vec::new(), "the verifier agrees");
+    assert_eq!(
+        sans_scallop(verify_finish(&f, &ramp, 14.0)),
+        Vec::new(),
+        "the verifier agrees"
+    );
 }
 
 #[test]
@@ -2051,7 +2546,10 @@ fn a_shallower_angle_gives_the_chain_back_to_the_hop() {
     let f = tilted((0.5f64).atan(), 8.0);
     let hop = parallel(
         &f,
-        &Finish3DParams { ramp: false, ..ppattern(14.0, 4.0, FinishPattern::Parallel) },
+        &Finish3DParams {
+            ramp: false,
+            ..ppattern(14.0, 4.0, FinishPattern::Parallel)
+        },
     )
     .expect("hop");
     for angle in [1.0, 20.0] {
@@ -2064,7 +2562,10 @@ fn a_shallower_angle_gives_the_chain_back_to_the_hop() {
             },
         )
         .expect("steep-angled ramp");
-        assert_eq!(t.moves, hop.moves, "angle {angle}: the chain slipped past its cap");
+        assert_eq!(
+            t.moves, hop.moves,
+            "angle {angle}: the chain slipped past its cap"
+        );
     }
     // The angle is inert while the ramp is off: a plunge-coated
     // number changes nothing on a hopped path.
@@ -2079,7 +2580,6 @@ fn a_shallower_angle_gives_the_chain_back_to_the_hop() {
     .expect("inert angle");
     assert_eq!(inert.moves, hop.moves, "an angle moved a path with no ramp");
 }
-
 
 /// The corrugated belt: five closed-width facets at 22.5 degrees,
 /// alternately rising and falling across the x-raster. The fold
@@ -2099,8 +2599,16 @@ fn folds() -> Vec<Triangle> {
     let x = |k: i32| -8.0 + run * k as f64;
     let q = |pp: [(f64, f64, f64); 4]| {
         vec![
-            Triangle::new(p3(pp[0].0, pp[0].1, pp[0].2), p3(pp[1].0, pp[1].1, pp[1].2), p3(pp[2].0, pp[2].1, pp[2].2)),
-            Triangle::new(p3(pp[0].0, pp[0].1, pp[0].2), p3(pp[2].0, pp[2].1, pp[2].2), p3(pp[3].0, pp[3].1, pp[3].2)),
+            Triangle::new(
+                p3(pp[0].0, pp[0].1, pp[0].2),
+                p3(pp[1].0, pp[1].1, pp[1].2),
+                p3(pp[2].0, pp[2].1, pp[2].2),
+            ),
+            Triangle::new(
+                p3(pp[0].0, pp[0].1, pp[0].2),
+                p3(pp[2].0, pp[2].1, pp[2].2),
+                p3(pp[3].0, pp[3].1, pp[3].2),
+            ),
         ]
     };
     let mut f = Vec::new();
@@ -2109,14 +2617,39 @@ fn folds() -> Vec<Triangle> {
         // Top band, and the walls under its edges. Windings are
         // the ones the tilted wedge already proves honest:
         // outward-up on the band, -y and +y on the walls.
-        f.extend(q([(x0, -hw, z0), (x1, -hw, z1), (x1, hw, z1), (x0, hw, z0)]));
-        f.extend(q([(x0, -hw, zf), (x1, -hw, zf), (x1, -hw, z1), (x0, -hw, z0)]));
+        f.extend(q([
+            (x0, -hw, z0),
+            (x1, -hw, z1),
+            (x1, hw, z1),
+            (x0, hw, z0),
+        ]));
+        f.extend(q([
+            (x0, -hw, zf),
+            (x1, -hw, zf),
+            (x1, -hw, z1),
+            (x0, -hw, z0),
+        ]));
         f.extend(q([(x0, hw, z0), (x1, hw, z1), (x1, hw, zf), (x0, hw, zf)]));
     }
     // The x-end walls and the floor close the box.
-    f.extend(q([(-8.0, -hw, z(0)), (-8.0, hw, z(0)), (-8.0, hw, zf), (-8.0, -hw, zf)]));
-    f.extend(q([(8.0, hw, z(5)), (8.0, -hw, z(5)), (8.0, -hw, zf), (8.0, hw, zf)]));
-    f.extend(q([(-8.0, hw, zf), (8.0, hw, zf), (8.0, -hw, zf), (-8.0, -hw, zf)]));
+    f.extend(q([
+        (-8.0, -hw, z(0)),
+        (-8.0, hw, z(0)),
+        (-8.0, hw, zf),
+        (-8.0, -hw, zf),
+    ]));
+    f.extend(q([
+        (8.0, hw, z(5)),
+        (8.0, -hw, z(5)),
+        (8.0, -hw, zf),
+        (8.0, hw, zf),
+    ]));
+    f.extend(q([
+        (-8.0, hw, zf),
+        (8.0, hw, zf),
+        (8.0, -hw, zf),
+        (-8.0, -hw, zf),
+    ]));
     f
 }
 
@@ -2136,19 +2669,32 @@ fn minimum_step_floors_the_refinement_not_the_edges() {
     let at = |ms: Option<f64>| {
         parallel(
             &f,
-            &Finish3DParams { min_step: ms, ..ppattern(11.0, 8.0, FinishPattern::Parallel) },
+            &Finish3DParams {
+                min_step: ms,
+                ..ppattern(11.0, 8.0, FinishPattern::Parallel)
+            },
         )
         .expect("belt raster")
     };
     let n = |ms: Option<f64>| n_kind(&at(ms), MoveKind::Feed);
     // Strictly coarser rung by rung...
     assert!(n(None) > n(Some(0.3)), "0.3 did not truncate the staircase");
-    assert!(n(Some(0.3)) > n(Some(0.7)), "0.7 did not truncate the staircase");
-    assert!(n(Some(0.7)) > n(Some(1.2)), "1.2 did not truncate the staircase");
+    assert!(
+        n(Some(0.3)) > n(Some(0.7)),
+        "0.7 did not truncate the staircase"
+    );
+    assert!(
+        n(Some(0.7)) > n(Some(1.2)),
+        "1.2 did not truncate the staircase"
+    );
     // ...until it reaches cruise: a floor at or past delta0 can
     // make the march skip its own test, but never march coarser
     // than one step per chord.
-    assert_eq!(n(Some(1.2)), n(Some(4.0)), "a floor past cruise kept cutting");
+    assert_eq!(
+        n(Some(1.2)),
+        n(Some(4.0)),
+        "a floor past cruise kept cutting"
+    );
     // Chords below 0.3: the None path chooses them by the score
     // (its staircase runs to 0.068); every floor takes some away,
     // and from a floor at the rung right below cruise (0.7) up,
@@ -2169,9 +2715,19 @@ fn minimum_step_floors_the_refinement_not_the_edges() {
             .count()
     };
     let (t_none, t3, t7, t12) = (at(None), at(Some(0.3)), at(Some(0.7)), at(Some(1.2)));
-    assert!(below(&t_none, 0.3) > below(&t3, 0.3), "the floor left the whole descent in");
-    assert!(below(&t3, 0.3) >= below(&t7, 0.3), "the 0.7 floor refined where 0.3 had stopped");
-    assert_eq!(below(&t7, 0.3), below(&t12, 0.3), "0.7 and 1.2 disagreed about the edges");
+    assert!(
+        below(&t_none, 0.3) > below(&t3, 0.3),
+        "the floor left the whole descent in"
+    );
+    assert!(
+        below(&t3, 0.3) >= below(&t7, 0.3),
+        "the 0.7 floor refined where 0.3 had stopped"
+    );
+    assert_eq!(
+        below(&t7, 0.3),
+        below(&t12, 0.3),
+        "0.7 and 1.2 disagreed about the edges"
+    );
     // The piece edges are the same millimeters on every path.
     // "Same millimeters" to the float tail, that is: bisection
     // brackets are seeded from the sample grid, so a floor can
@@ -2190,20 +2746,28 @@ fn minimum_step_floors_the_refinement_not_the_edges() {
     };
     let same_ends = |a: &[(f64, f64, f64)], b: &[(f64, f64, f64)]| -> bool {
         a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(p, q)| (p.0 - q.0).abs() <= 1e-4 && (p.1 - q.1).abs() <= 1e-4 && (p.2 - q.2).abs() <= 1e-4)
+            && a.iter().zip(b).all(|(p, q)| {
+                (p.0 - q.0).abs() <= 1e-4 && (p.1 - q.1).abs() <= 1e-4 && (p.2 - q.2).abs() <= 1e-4
+            })
     };
     let (e_none, e3, e12) = (ends(&t_none), ends(&t3), ends(&t12));
     assert!(same_ends(&e_none, &e3), "the floor moved a run's entry");
     assert!(same_ends(&e3, &e12), "the floor moved a run's entry (2)");
     // A floor under the march's own right is not a second floor:
     // 1e-9 changes nothing, byte for byte.
-    assert_eq!(at(Some(1e-9)).moves, t_none.moves, "a floor below the march's own raised it");
+    assert_eq!(
+        at(Some(1e-9)).moves,
+        t_none.moves,
+        "a floor below the march's own raised it"
+    );
     // Coarser by the machinist's order, still inside the promise,
     // on every rung - and the verifier never reads the floor as
     // permission; it keeps its own score on each path.
-    for (ms, t) in [(None, &t_none), (Some(0.3), &t3), (Some(4.0), &at(Some(4.0)))] {
+    for (ms, t) in [
+        (None, &t_none),
+        (Some(0.3), &t3),
+        (Some(4.0), &at(Some(4.0))),
+    ] {
         let rep = envelope(&f, t);
         assert!(
             rep.gouge_mm <= gate(rep.cell) && rep.rest_mm <= gate(rep.cell),
@@ -2211,7 +2775,11 @@ fn minimum_step_floors_the_refinement_not_the_edges() {
             rep.gouge_mm,
             rep.rest_mm
         );
-        assert_eq!(verify_finish(&f, t, 11.0), Vec::new(), "verifier spoke at {ms:?}");
+        assert_eq!(
+            verify_finish(&f, t, 11.0),
+            Vec::new(),
+            "verifier spoke at {ms:?}"
+        );
     }
     // And the rings - their own emitter, never routed through the
     // chain or the march - answer to neither stage-E number:
@@ -2250,10 +2818,12 @@ fn the_split_changes_nothing_where_there_is_no_shallow_to_drop() {
     // Parallel's byte for byte. The same kernel, the same numbers,
     // one question answered "all of it".
     let f = steep_cone(48);
-    let par =
-        parallel(&f, &ppattern(30.0, 0.0, FinishPattern::Parallel)).expect("cone parallel");
+    let par = parallel(&f, &ppattern(30.0, 0.0, FinishPattern::Parallel)).expect("cone parallel");
     let ss = parallel(&f, &ppattern(30.0, 0.0, FinishPattern::SteepShallow)).expect("cone split");
-    assert_eq!(ss.moves, par.moves, "the split spoke on ground with no shallow to drop");
+    assert_eq!(
+        ss.moves, par.moves,
+        "the split spoke on ground with no shallow to drop"
+    );
     assert!(n_kind(&ss, MoveKind::Feed) > 0, "and went silent elsewhere");
 }
 
@@ -2266,8 +2836,7 @@ fn the_border_gives_the_shallow_side_to_the_march() {
     // while the wall side and the march itself stand untouched.
     let f = tilted(std::f64::consts::PI / 6.0, 6.0);
     let par = parallel(&f, &ppattern(13.4, 4.0, FinishPattern::Parallel)).expect("wedge parallel");
-    let ss =
-        parallel(&f, &ppattern(13.4, 4.0, FinishPattern::SteepShallow)).expect("wedge split");
+    let ss = parallel(&f, &ppattern(13.4, 4.0, FinishPattern::SteepShallow)).expect("wedge split");
     assert!(
         n_kind(&ss, MoveKind::Feed) < n_kind(&par, MoveKind::Feed),
         "the rings still drew sheet chords under the split: {} vs {}",
@@ -2285,9 +2854,7 @@ fn the_border_gives_the_shallow_side_to_the_march() {
             m.kind == MoveKind::Feed
                 && m.to.x.abs() < 5.9
                 && m.to.y.abs() < 5.9
-                && (m.to.z
-                    - (10.0 - m.to.y * a.tan() + R * (1.0 - a.cos()) / a.cos()))
-                    .abs()
+                && (m.to.z - (10.0 - m.to.y * a.tan() + R * (1.0 - a.cos()) / a.cos())).abs()
                     <= TOL + 1e-6
         })
     };
@@ -2315,9 +2882,18 @@ fn the_authored_ladder_spaces_the_rings_and_says_nothing_elsewhere() {
     let n_p = |t: &Toolpath| n_kind(t, MoveKind::Plunge);
     // (5, not 8: a flank spacing at or past the 6 mm ball diameter is
     // refused by the scallop ceiling, #37.)
-    assert!(n_p(&n_none) > n_p(&n_two), "Some(2.0) did not coarsen the ladder");
-    assert!(n_p(&n_two) > n_p(&n_five), "Some(5.0) did not coarsen the ladder");
-    assert!(n_p(&n_five) > 0, "the ladder vanished with a coarse authoring");
+    assert!(
+        n_p(&n_none) > n_p(&n_two),
+        "Some(2.0) did not coarsen the ladder"
+    );
+    assert!(
+        n_p(&n_two) > n_p(&n_five),
+        "Some(5.0) did not coarsen the ladder"
+    );
+    assert!(
+        n_p(&n_five) > 0,
+        "the ladder vanished with a coarse authoring"
+    );
     // None rides the scallop law - which is Parallel's ladder number:
     // the twin of test one, counted.
     let par = parallel(&f, &ppattern(10.0, 0.0, FinishPattern::Parallel)).expect("box parallel");
@@ -2332,7 +2908,10 @@ fn the_authored_ladder_spaces_the_rings_and_says_nothing_elsewhere() {
         },
     )
     .expect("authored parallel");
-    assert_eq!(authored.moves, par.moves, "a ladder number outside its pattern spoke");
+    assert_eq!(
+        authored.moves, par.moves,
+        "a ladder number outside its pattern spoke"
+    );
 }
 
 #[test]
@@ -2350,13 +2929,21 @@ fn flat_rides_only_the_floors_and_never_a_flank() {
             .iter()
             .any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6)
     };
-    assert!(on_floor(10.0) && on_floor(5.0), "a floor went uncut: {:?}", &t.moves[..2]);
+    assert!(
+        on_floor(10.0) && on_floor(5.0),
+        "a floor went uncut: {:?}",
+        &t.moves[..2]
+    );
     let stray = t
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && m.to.z < clr - 1e-6)
         .find(|m| (m.to.z - 10.0).abs() >= 1e-6 && (m.to.z - 5.0).abs() >= 1e-6);
-    assert!(stray.is_none(), "flat rode a flank at z {:?}", stray.map(|m| m.to.z));
+    assert!(
+        stray.is_none(),
+        "flat rode a flank at z {:?}",
+        stray.map(|m| m.to.z)
+    );
 }
 
 #[test]
@@ -2384,7 +2971,11 @@ fn flat_refuses_a_part_with_no_floor_and_ignores_the_ladder_number() {
         )
         .expect("box floors")
     };
-    assert_eq!(p(Some(2.0)).moves, p(None).moves, "the ladder number spoke to the floors");
+    assert_eq!(
+        p(Some(2.0)).moves,
+        p(None).moves,
+        "the ladder number spoke to the floors"
+    );
 }
 
 #[test]
@@ -2413,7 +3004,6 @@ fn the_ladder_number_validates_like_the_others() {
         );
     }
 }
-
 
 #[test]
 fn the_closed_dome_rides_the_split_and_refuses_the_floors() {
@@ -2451,13 +3041,22 @@ fn the_closed_dome_rides_the_split_and_refuses_the_floors() {
     // ridden where a ball can rest on it: every cut stands at the
     // apex, tangent-high, and nothing touches the disc plane.
     let fl = flat(&f, &ppattern(18.0, RIM_Z, FinishPattern::Flat)).expect("the apex star is floor");
-    let cuts: Vec<&camcraft_motion::cl::Move> = fl.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() < 1e-6).collect();
+    let cuts: Vec<&camcraft_motion::cl::Move> = fl
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() < 1e-6)
+        .collect();
     assert!(!cuts.is_empty(), "the apex star went unridden");
     for m in &cuts {
-        assert!(m.to.x.hypot(m.to.y) < 1.5 && m.to.z > 19.9, "a flat cut left the apex star: {m:?}");
+        assert!(
+            m.to.x.hypot(m.to.y) < 1.5 && m.to.z > 19.9,
+            "a flat cut left the apex star: {m:?}"
+        );
     }
     assert!(
-        fl.moves.iter().all(|m| m.kind == MoveKind::Rapid || (m.to.z - RIM_Z).abs() > 1e-6),
+        fl.moves
+            .iter()
+            .all(|m| m.kind == MoveKind::Rapid || (m.to.z - RIM_Z).abs() > 1e-6),
         "the unreachable disc floor was ridden"
     );
     // The app's own heights, straight through both twins.
@@ -2478,11 +3077,7 @@ fn the_split_leaves_nothing_uncut_on_either_side_of_the_border() {
     // sides covered: rings on the walls, the march on the sheet.
     let cone = steep_cone(48);
     let f = |facets: &[Triangle], pattern, top: f64, bottom: f64| {
-        parallel(
-            facets,
-            &ppattern(top, bottom, pattern),
-        )
-        .expect("split path")
+        parallel(facets, &ppattern(top, bottom, pattern)).expect("split path")
     };
     let t = f(&cone, FinishPattern::SteepShallow, 30.0, 0.0);
     let rep = envelope(&cone, &t);
@@ -2512,14 +3107,22 @@ fn the_split_leaves_nothing_uncut_on_either_side_of_the_border() {
         rep.gouge_mm,
         rep.rest_mm
     );
-    assert_eq!(verify_finish(&wedge, &t, 13.4), Vec::new(), "the verifier agrees");
+    assert_eq!(
+        verify_finish(&wedge, &t, 13.4),
+        Vec::new(),
+        "the verifier agrees"
+    );
     // The pocket's floors: Flat gouges nothing on the flanks it
     // declines - rest there is the strategy's own honesty, and the
     // floors themselves come out inside the budget.
     let pocket = step_pocket();
     let t = flat(&pocket, &ppattern(10.0, 0.0, FinishPattern::Flat)).expect("floors");
     let rep = envelope(&pocket, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "flat gouged {} mm", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "flat gouged {} mm",
+        rep.gouge_mm
+    );
 }
 
 // ---------- M2.5 B: the crease pair ----------
@@ -2540,11 +3143,36 @@ fn v_groove(alpha_deg: f64) -> Vec<Triangle> {
     };
     let mut f = Vec::new();
     // Flanks, CCW from the groove side, and the box that closes them.
-    f.extend(quad([p3(0.0, -8.0, 5.0), p3(0.0, 8.0, 5.0), p3(-8.0, 8.0, ze), p3(-8.0, -8.0, ze)]));
-    f.extend(quad([p3(8.0, -8.0, ze), p3(8.0, 8.0, ze), p3(0.0, 8.0, 5.0), p3(0.0, -8.0, 5.0)]));
-    f.extend(quad([p3(-8.0, -8.0, 0.0), p3(-8.0, 8.0, 0.0), p3(8.0, 8.0, 0.0), p3(8.0, -8.0, 0.0)]));
-    f.extend(quad([p3(-8.0, -8.0, 0.0), p3(-8.0, -8.0, ze), p3(-8.0, 8.0, ze), p3(-8.0, 8.0, 0.0)]));
-    f.extend(quad([p3(8.0, -8.0, 0.0), p3(8.0, 8.0, 0.0), p3(8.0, 8.0, ze), p3(8.0, -8.0, ze)]));
+    f.extend(quad([
+        p3(0.0, -8.0, 5.0),
+        p3(0.0, 8.0, 5.0),
+        p3(-8.0, 8.0, ze),
+        p3(-8.0, -8.0, ze),
+    ]));
+    f.extend(quad([
+        p3(8.0, -8.0, ze),
+        p3(8.0, 8.0, ze),
+        p3(0.0, 8.0, 5.0),
+        p3(0.0, -8.0, 5.0),
+    ]));
+    f.extend(quad([
+        p3(-8.0, -8.0, 0.0),
+        p3(-8.0, 8.0, 0.0),
+        p3(8.0, 8.0, 0.0),
+        p3(8.0, -8.0, 0.0),
+    ]));
+    f.extend(quad([
+        p3(-8.0, -8.0, 0.0),
+        p3(-8.0, -8.0, ze),
+        p3(-8.0, 8.0, ze),
+        p3(-8.0, 8.0, 0.0),
+    ]));
+    f.extend(quad([
+        p3(8.0, -8.0, 0.0),
+        p3(8.0, 8.0, 0.0),
+        p3(8.0, 8.0, ze),
+        p3(8.0, -8.0, ze),
+    ]));
     let fan = |p: [Point3; 5]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -2552,8 +3180,20 @@ fn v_groove(alpha_deg: f64) -> Vec<Triangle> {
             Triangle::new(p[0], p[3], p[4]),
         ]
     };
-    f.extend(fan([p3(-8.0, -8.0, 0.0), p3(-8.0, -8.0, ze), p3(0.0, -8.0, 5.0), p3(8.0, -8.0, ze), p3(8.0, -8.0, 0.0)]));
-    f.extend(fan([p3(-8.0, 8.0, 0.0), p3(8.0, 8.0, 0.0), p3(8.0, 8.0, ze), p3(0.0, 8.0, 5.0), p3(-8.0, 8.0, ze)]));
+    f.extend(fan([
+        p3(-8.0, -8.0, 0.0),
+        p3(-8.0, -8.0, ze),
+        p3(0.0, -8.0, 5.0),
+        p3(8.0, -8.0, ze),
+        p3(8.0, -8.0, 0.0),
+    ]));
+    f.extend(fan([
+        p3(-8.0, 8.0, 0.0),
+        p3(8.0, 8.0, 0.0),
+        p3(8.0, 8.0, ze),
+        p3(0.0, 8.0, 5.0),
+        p3(-8.0, 8.0, ze),
+    ]));
     f
 }
 
@@ -2580,11 +3220,19 @@ fn corner_rings_the_pocket_and_stands_in_the_mouths() {
     // the tip's window and kept exact at the top edge.
     let f = step_pocket();
     let t = corner(&f, &ppattern(10.0, 5.0, FinishPattern::Corner)).expect("pocket corners");
-    assert_eq!(n_kind(&t, MoveKind::Plunge), 5, "one run per corner, ring + 4 mouths");
+    assert_eq!(
+        n_kind(&t, MoveKind::Plunge),
+        5,
+        "one run per corner, ring + 4 mouths"
+    );
     // The ring: a closed run whose last point sits back on its first.
     let ring: Vec<Point3> = centers(&t)
         .into_iter()
-        .filter(|p| (p.z - 8.0).abs() < 1e-9 && (p.x.abs() - 3.0).abs() < 1e-9 && (p.y.abs() - 3.0).abs() < 1e-9)
+        .filter(|p| {
+            (p.z - 8.0).abs() < 1e-9
+                && (p.x.abs() - 3.0).abs() < 1e-9
+                && (p.y.abs() - 3.0).abs() < 1e-9
+        })
         .collect();
     assert_eq!(ring.len(), 5, "a four-point closed ring: {ring:?}");
     assert_eq!(ring[0], ring[4], "the weld did not close bit-for-bit");
@@ -2595,12 +3243,25 @@ fn corner_rings_the_pocket_and_stands_in_the_mouths() {
         .collect();
     assert_eq!(mouths.len(), 8, "four two-point mouth runs: {mouths:?}");
     for m in &mouths {
-        assert!((m.x.abs() - 3.0).abs() < 1e-9 && (m.y.abs() - m.x.abs()).abs() < 1e-9, "mouth off the diagonal: {m:?}");
-        assert!(m.z > 8.0 && m.z <= 10.0 + 1e-9, "mouth past the corner line: {m:?}");
+        assert!(
+            (m.x.abs() - 3.0).abs() < 1e-9 && (m.y.abs() - m.x.abs()).abs() < 1e-9,
+            "mouth off the diagonal: {m:?}"
+        );
+        assert!(
+            m.z > 8.0 && m.z <= 10.0 + 1e-9,
+            "mouth past the corner line: {m:?}"
+        );
     }
-    assert!(mouths.iter().any(|m| (m.z - 10.0).abs() < 1e-9), "the mouth lost its exact top");
+    assert!(
+        mouths.iter().any(|m| (m.z - 10.0).abs() < 1e-9),
+        "the mouth lost its exact top"
+    );
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "the crease pass gouged {} mm", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "the crease pass gouged {} mm",
+        rep.gouge_mm
+    );
 }
 
 #[test]
@@ -2614,11 +3275,17 @@ fn the_ladder_hops_between_different_features() {
     for m in &t.moves {
         match m.kind {
             MoveKind::Rapid => {
-                assert!((m.to.z - 25.0).abs() < 1e-9, "a travel below clearance: {m:?}");
+                assert!(
+                    (m.to.z - 25.0).abs() < 1e-9,
+                    "a travel below clearance: {m:?}"
+                );
             }
             MoveKind::Plunge => {
                 let head = prev.expect("a plunge without an announcing rapid");
-                assert!((head.x - m.to.x).abs() < 1e-9 && (head.y - m.to.y).abs() < 1e-9, "a plunge that drifted: {head:?} -> {m:?}");
+                assert!(
+                    (head.x - m.to.x).abs() < 1e-9 && (head.y - m.to.y).abs() < 1e-9,
+                    "a plunge that drifted: {head:?} -> {m:?}"
+                );
             }
             _ => {}
         }
@@ -2638,12 +3305,20 @@ fn the_corner_is_its_own_reference() {
     let plain = corner(&f, &ppattern(10.0, 5.0, FinishPattern::Corner)).expect("corner");
     let named = corner(
         &f,
-        &Finish3DParams { pattern: FinishPattern::Corner, pencil_reference: Some(99.0), ..params(10.0, 5.0) },
+        &Finish3DParams {
+            pattern: FinishPattern::Corner,
+            pencil_reference: Some(99.0),
+            ..params(10.0, 5.0)
+        },
     )
     .expect("corner with a named reference");
     assert_eq!(plain.moves, named.moves, "Corner obeyed a reference ball");
-    let pen = pencil(&f, &ppattern(10.0, 5.0, FinishPattern::Pencil)).expect("pencil, no reference");
-    assert_eq!(plain.moves, pen.moves, "an unnamed pencil cut other corners than the ball's own band");
+    let pen =
+        pencil(&f, &ppattern(10.0, 5.0, FinishPattern::Pencil)).expect("pencil, no reference");
+    assert_eq!(
+        plain.moves, pen.moves,
+        "an unnamed pencil cut other corners than the ball's own band"
+    );
 }
 
 #[test]
@@ -2666,17 +3341,28 @@ fn the_valley_rides_its_bisector_column() {
     // deepest center that touches both faces and cuts neither.
     let a = 12.5f64;
     let f = v_groove(a);
-    let t = corner(&f, &ppattern(7.0, 0.0, FinishPattern::Corner)).expect("the groove has a valley");
+    let t =
+        corner(&f, &ppattern(7.0, 0.0, FinishPattern::Corner)).expect("the groove has a valley");
     let c = centers(&t);
     let z = 5.0 + R / (a * PI / 180.0).cos();
     assert_eq!(c.len(), 2, "one run: plunge head + locus end: {c:?}");
     for p in &c {
         assert!(p.x.abs() < 1e-9, "off the bisector plane: {p:?}");
-        assert!((p.z - z).abs() < 1e-9, "not the tangent center: {p:?} vs z={z}");
+        assert!(
+            (p.z - z).abs() < 1e-9,
+            "not the tangent center: {p:?} vs z={z}"
+        );
     }
-    assert!(c.iter().any(|p| (p.y + 8.0).abs() < 1e-9) && c.iter().any(|p| (p.y - 8.0).abs() < 1e-9), "the run lost an exact end");
+    assert!(
+        c.iter().any(|p| (p.y + 8.0).abs() < 1e-9) && c.iter().any(|p| (p.y - 8.0).abs() < 1e-9),
+        "the run lost an exact end"
+    );
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "the valley pass gouged {} mm", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "the valley pass gouged {} mm",
+        rep.gouge_mm
+    );
 }
 
 #[test]
@@ -2685,28 +3371,46 @@ fn the_band_decides_who_cuts() {
     // tolerance, so Corner says there is nothing to clean. A pen of
     // diameter 20 reads (10 - 3) / 57.29 = 0.122: Pencil cuts.
     let f = v_groove(1.0);
-    let e = corner(&f, &ppattern(7.0, 0.0, FinishPattern::Corner)).expect_err("flat to the corner's eye");
+    let e = corner(&f, &ppattern(7.0, 0.0, FinishPattern::Corner))
+        .expect_err("flat to the corner's eye");
     assert!(matches!(e, GenError::Empty(_)), "{e:?}");
     let t = pencil(
         &f,
-        &Finish3DParams { pattern: FinishPattern::Pencil, pencil_reference: Some(20.0), ..params(7.0, 0.0) },
+        &Finish3DParams {
+            pattern: FinishPattern::Pencil,
+            pencil_reference: Some(20.0),
+            ..params(7.0, 0.0)
+        },
     )
     .expect("the pen's leftover band");
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "pencil gouged {} mm", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "pencil gouged {} mm",
+        rep.gouge_mm
+    );
     // 155 degrees: pen 8 clears a 0.222 band - cuts; pen 6.5 hides a
     // 0.055 one - refuses by name; and a pen that is not fatter than
     // the ball is not a reference at all.
     let g = v_groove(12.5);
     let cut = |d: f64, f: &[Triangle]| {
-        pencil(f, &Finish3DParams { pattern: FinishPattern::Pencil, pencil_reference: Some(d), ..params(7.0, 0.0) })
+        pencil(
+            f,
+            &Finish3DParams {
+                pattern: FinishPattern::Pencil,
+                pencil_reference: Some(d),
+                ..params(7.0, 0.0)
+            },
+        )
     };
     assert!(cut(8.0, &g).is_ok(), "a 0.222 band hid from the pen");
     for d in [6.5, 6.0] {
         let e = cut(d, &g).expect_err("a hiding pen");
         assert!(
             (d > 6.0 && matches!(e, GenError::Empty(_)) && e.to_string().contains("pencil"))
-                || (d == 6.0 && matches!(e, GenError::Invalid(_)) && e.to_string().contains("does not exceed")),
+                || (d == 6.0
+                    && matches!(e, GenError::Invalid(_))
+                    && e.to_string().contains("does not exceed")),
             "pen {d}: {e:?}"
         );
     }
@@ -2722,7 +3426,14 @@ fn a_flipped_winding_is_skipped_by_note() {
     for t in &mut f {
         let on = |p: &Point3| (p.x - 6.0).abs() < 1e-9;
         // The x=6 wall's floor-side triangle, wound along the seam.
-        if on(&t.a) && on(&t.b) && on(&t.c) && (t.a.z - 5.0).abs() < 1e-9 && (t.b.z - 5.0).abs() < 1e-9 && (t.c.z - 10.0).abs() < 1e-9 && !flipped {
+        if on(&t.a)
+            && on(&t.b)
+            && on(&t.c)
+            && (t.a.z - 5.0).abs() < 1e-9
+            && (t.b.z - 5.0).abs() < 1e-9
+            && (t.c.z - 10.0).abs() < 1e-9
+            && !flipped
+        {
             std::mem::swap(&mut t.b, &mut t.c);
             flipped = true;
         }
@@ -2745,9 +3456,21 @@ fn the_crease_pair_is_deterministic() {
     let p1 = ppattern(10.0, 5.0, FinishPattern::Corner);
     let p2 = ppattern(10.0, 5.0, FinishPattern::Pencil);
     let p3p = ppattern(7.0, 0.0, FinishPattern::Corner);
-    assert_eq!(corner(&f, &p1).expect("a").moves, corner(&f, &p1).expect("b").moves, "corner drifted");
-    assert_eq!(pencil(&f, &p2).expect("a").moves, pencil(&f, &p2).expect("b").moves, "pencil drifted");
-    assert_eq!(corner(&g, &p3p).expect("a").moves, corner(&g, &p3p).expect("b").moves, "valley drifted");
+    assert_eq!(
+        corner(&f, &p1).expect("a").moves,
+        corner(&f, &p1).expect("b").moves,
+        "corner drifted"
+    );
+    assert_eq!(
+        pencil(&f, &p2).expect("a").moves,
+        pencil(&f, &p2).expect("b").moves,
+        "pencil drifted"
+    );
+    assert_eq!(
+        corner(&g, &p3p).expect("a").moves,
+        corner(&g, &p3p).expect("b").moves,
+        "valley drifted"
+    );
 }
 
 #[test]
@@ -2755,8 +3478,16 @@ fn the_reference_number_validates_like_the_others() {
     // Nonsense authoring refuses at the gate on every door, whether
     // or not the pattern reads the field - the ladder law again.
     for s in [0.0, -2.0, f64::NAN, f64::INFINITY] {
-        for door in [FinishPattern::Pencil, FinishPattern::Corner, FinishPattern::Waterline] {
-            let q = Finish3DParams { pattern: door, pencil_reference: Some(s), ..params(10.0, 0.0) };
+        for door in [
+            FinishPattern::Pencil,
+            FinishPattern::Corner,
+            FinishPattern::Waterline,
+        ] {
+            let q = Finish3DParams {
+                pattern: door,
+                pencil_reference: Some(s),
+                ..params(10.0, 0.0)
+            };
             let r = if door == FinishPattern::Corner {
                 corner(&box_facets(), &q)
             } else if door == FinishPattern::Pencil {
@@ -2764,7 +3495,10 @@ fn the_reference_number_validates_like_the_others() {
             } else {
                 waterline(&box_facets(), &q)
             };
-            assert!(matches!(r, Err(GenError::Invalid(_))), "{door:?} took pencil_reference {s}");
+            assert!(
+                matches!(r, Err(GenError::Invalid(_))),
+                "{door:?} took pencil_reference {s}"
+            );
         }
     }
 }
@@ -2850,11 +3584,46 @@ fn face_grid(
 /// creases are the 90-degree corners the lifted tangent cannot carry
 /// a ball around - the geodesic's honest-opening fixture.
 fn pocket_open() -> Vec<Triangle> {
-    let mut facets = face_grid((-10.0, -10.0, 0.0), (20.0, 0.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 1.0), 10, 10);
-    facets.extend(face_grid((10.0, -10.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 10.0), (-1.0, 0.0, 0.0), 10, 4));
-    facets.extend(face_grid((-10.0, -10.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 10.0), (1.0, 0.0, 0.0), 10, 4));
-    facets.extend(face_grid((-10.0, 10.0, 0.0), (20.0, 0.0, 0.0), (0.0, 0.0, 10.0), (0.0, -1.0, 0.0), 10, 4));
-    facets.extend(face_grid((-10.0, -10.0, 0.0), (20.0, 0.0, 0.0), (0.0, 0.0, 10.0), (0.0, 1.0, 0.0), 10, 4));
+    let mut facets = face_grid(
+        (-10.0, -10.0, 0.0),
+        (20.0, 0.0, 0.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 1.0),
+        10,
+        10,
+    );
+    facets.extend(face_grid(
+        (10.0, -10.0, 0.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (-1.0, 0.0, 0.0),
+        10,
+        4,
+    ));
+    facets.extend(face_grid(
+        (-10.0, -10.0, 0.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (1.0, 0.0, 0.0),
+        10,
+        4,
+    ));
+    facets.extend(face_grid(
+        (-10.0, 10.0, 0.0),
+        (20.0, 0.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (0.0, -1.0, 0.0),
+        10,
+        4,
+    ));
+    facets.extend(face_grid(
+        (-10.0, -10.0, 0.0),
+        (20.0, 0.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (0.0, 1.0, 0.0),
+        10,
+        4,
+    ));
     facets
 }
 
@@ -2864,11 +3633,46 @@ fn pocket_open() -> Vec<Triangle> {
 /// on that mesh). Grid walls give the rings somewhere to stand, and
 /// only the corner bands open.
 fn box_open() -> Vec<Triangle> {
-    let mut facets = face_grid((-10.0, -10.0, 10.0), (20.0, 0.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 1.0), 8, 8);
-    facets.extend(face_grid((10.0, -10.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 10.0), (1.0, 0.0, 0.0), 8, 4));
-    facets.extend(face_grid((-10.0, -10.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 10.0), (-1.0, 0.0, 0.0), 8, 4));
-    facets.extend(face_grid((-10.0, 10.0, 0.0), (20.0, 0.0, 0.0), (0.0, 0.0, 10.0), (0.0, 1.0, 0.0), 8, 4));
-    facets.extend(face_grid((-10.0, -10.0, 0.0), (20.0, 0.0, 0.0), (0.0, 0.0, 10.0), (0.0, -1.0, 0.0), 8, 4));
+    let mut facets = face_grid(
+        (-10.0, -10.0, 10.0),
+        (20.0, 0.0, 0.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 1.0),
+        8,
+        8,
+    );
+    facets.extend(face_grid(
+        (10.0, -10.0, 0.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (1.0, 0.0, 0.0),
+        8,
+        4,
+    ));
+    facets.extend(face_grid(
+        (-10.0, -10.0, 0.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (-1.0, 0.0, 0.0),
+        8,
+        4,
+    ));
+    facets.extend(face_grid(
+        (-10.0, 10.0, 0.0),
+        (20.0, 0.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (0.0, 1.0, 0.0),
+        8,
+        4,
+    ));
+    facets.extend(face_grid(
+        (-10.0, -10.0, 0.0),
+        (20.0, 0.0, 0.0),
+        (0.0, 0.0, 10.0),
+        (0.0, -1.0, 0.0),
+        8,
+        4,
+    ));
     facets
 }
 
@@ -2877,7 +3681,12 @@ fn box_open() -> Vec<Triangle> {
 /// island parked beside it, this is the stranded-vertices fixture.
 fn hung_sheet() -> Vec<Triangle> {
     let c = p3(0.0, 0.0, 0.0);
-    let v = [p3(-6.0, -6.0, 0.0), p3(6.0, -6.0, 0.0), p3(6.0, 6.0, 0.0), p3(-6.0, 6.0, 0.0)];
+    let v = [
+        p3(-6.0, -6.0, 0.0),
+        p3(6.0, -6.0, 0.0),
+        p3(6.0, 6.0, 0.0),
+        p3(-6.0, 6.0, 0.0),
+    ];
     let mut f = Vec::new();
     for j in 0..4 {
         f.push(Triangle::new(c, v[j], v[(j + 1) % 4]));
@@ -2888,7 +3697,12 @@ fn hung_sheet() -> Vec<Triangle> {
 /// A closed tetrahedron, far from everything: the island the boundary
 /// cannot reach.
 fn island() -> Vec<Triangle> {
-    let (a, b, c, d) = (p3(90.0, 0.0, 0.0), p3(91.0, 0.0, 0.0), p3(90.5, 1.0, 0.0), p3(90.5, 0.5, 2.0));
+    let (a, b, c, d) = (
+        p3(90.0, 0.0, 0.0),
+        p3(91.0, 0.0, 0.0),
+        p3(90.5, 1.0, 0.0),
+        p3(90.5, 0.5, 2.0),
+    );
     vec![
         Triangle::new(a, b, c),
         Triangle::new(a, b, d),
@@ -3052,9 +3866,8 @@ fn turn_pitch(piece: &[Point3], phase: f64) -> Vec<f64> {
             }
             acc += dth;
         }
-        let gap = prev.is_some_and(|pv| {
-            (q.x - pv.x).hypot(q.y - pv.y) > 2.5 * scallop_stepdown(R, TOL)
-        });
+        let gap =
+            prev.is_some_and(|pv| (q.x - pv.x).hypot(q.y - pv.y) > 2.5 * scallop_stepdown(R, TOL));
         pts.push((acc, q.x.hypot(q.y), gap));
         prev = Some(*q);
     }
@@ -3088,9 +3901,8 @@ fn turn_pitch(piece: &[Point3], phase: f64) -> Vec<f64> {
     // radius delta belongs to the skipped annulus, not to the
     // spacing law. The reading is dropped, not interpolated.
     let hole = |ta: f64, tb: f64| {
-        pts.windows(2).any(|w| {
-            w[1].2 && w[0].0 < tb && w[1].0 > ta && w[0].0 < w[1].0
-        })
+        pts.windows(2)
+            .any(|w| w[1].2 && w[0].0 < tb && w[1].0 > ta && w[0].0 < w[1].0)
     };
     let mut out = Vec::new();
     if pts.is_empty() {
@@ -3113,7 +3925,14 @@ fn turn_pitch(piece: &[Point3], phase: f64) -> Vec<f64> {
 /// than 45 degrees, so the polar family has no footprint to spiral -
 /// the all-steep fall-through's home fixture.
 fn steep_wall() -> Vec<Triangle> {
-    face_grid((5.0, -10.0, -6.0), (0.0, 20.0, 0.0), (0.0, 0.0, 12.0), (-1.0, 0.0, 0.0), 8, 8)
+    face_grid(
+        (5.0, -10.0, -6.0),
+        (0.0, 20.0, 0.0),
+        (0.0, 0.0, 12.0),
+        (-1.0, 0.0, 0.0),
+        8,
+        8,
+    )
 }
 
 #[test]
@@ -3147,7 +3966,8 @@ fn geodesic_ring_rides_the_open_dome_rim_to_crown() {
     // ladder would stop at its own Z levels), and no feed breaks Z
     // along a run.
     let f = open_dome();
-    let t = geodesic(&f, &ppattern(24.0, -5.0, FinishPattern::Geodesic)).expect("open dome marches");
+    let t =
+        geodesic(&f, &ppattern(24.0, -5.0, FinishPattern::Geodesic)).expect("open dome marches");
     let runs = runs_of(&t);
     assert!(runs.len() >= 15, "the field marched {} rings", runs.len());
     // A level of the dome's field is a latitude loop: the chain
@@ -3182,14 +4002,22 @@ fn geodesic_ring_rides_the_open_dome_rim_to_crown() {
         runs.len()
     );
     assert!(
-        t.moves.iter().filter(|m| m.kind == MoveKind::Feed).all(|m| (m.to.z - m.from.z).abs() <= 0.05),
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .all(|m| (m.to.z - m.from.z).abs() <= 0.05),
         "a geodesic ring broke Z - the loop opened without saying so"
     );
     assert!(
-        t.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z > 19.5),
+        t.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Feed && m.to.z > 19.5),
         "the field never climbed the crown"
     );
-    assert!(n_kind(&t, MoveKind::Plunge) == runs.len(), "a run entered without its own certified plunge");
+    assert!(
+        n_kind(&t, MoveKind::Plunge) == runs.len(),
+        "a run entered without its own certified plunge"
+    );
 }
 
 #[test]
@@ -3200,16 +4028,35 @@ fn geodesic_opens_its_loops_at_the_pocket_corner_and_reports() {
     // again, and the corner band is REFUSED POINTS counted in a note,
     // not a smooth-looking lie.
     let f = pocket_open();
-    let t = geodesic(&f, &ppattern(10.5, -1.0, FinishPattern::Geodesic)).expect("open pocket marches");
+    let t =
+        geodesic(&f, &ppattern(10.5, -1.0, FinishPattern::Geodesic)).expect("open pocket marches");
     let runs = runs_of(&t);
-    assert!(runs.len() >= 16, "the pocket ran only {} pieces", runs.len());
-    let wall = t.moves.iter().filter(|m| {
-        m.kind == MoveKind::Feed && (m.to.x.abs() - 7.0).abs() < 0.11 && m.to.z > 0.5 && m.to.z < 7.0
-    }).count();
+    assert!(
+        runs.len() >= 16,
+        "the pocket ran only {} pieces",
+        runs.len()
+    );
+    let wall = t
+        .moves
+        .iter()
+        .filter(|m| {
+            m.kind == MoveKind::Feed
+                && (m.to.x.abs() - 7.0).abs() < 0.11
+                && m.to.z > 0.5
+                && m.to.z < 7.0
+        })
+        .count();
     assert!(wall > 20, "the walls drew no runs: {wall}");
-    let floor = t.moves.iter().filter(|m| {
-        m.kind == MoveKind::Feed && m.to.z.abs() <= 3.0 * TOL && m.to.x.abs() < 7.0 && m.to.y.abs() < 7.0
-    }).count();
+    let floor = t
+        .moves
+        .iter()
+        .filter(|m| {
+            m.kind == MoveKind::Feed
+                && m.to.z.abs() <= 3.0 * TOL
+                && m.to.x.abs() < 7.0
+                && m.to.y.abs() < 7.0
+        })
+        .count();
     assert!(floor > 40, "the floor never got its rings: {floor}");
     assert!(
         t.notes.iter().any(|n| n.contains("refused")),
@@ -3224,8 +4071,12 @@ fn geodesic_counts_the_island_it_cannot_reach() {
     // its contours and REPORTED - never invented a seam for.
     let mut f = hung_sheet();
     f.extend(island());
-    let t = geodesic(&f, &ppattern(1.0, -2.0, FinishPattern::Geodesic)).expect("the sheet still marches");
-    assert!(n_kind(&t, MoveKind::Feed) > 0, "the reachable rings vanished");
+    let t = geodesic(&f, &ppattern(1.0, -2.0, FinishPattern::Geodesic))
+        .expect("the sheet still marches");
+    assert!(
+        n_kind(&t, MoveKind::Feed) > 0,
+        "the reachable rings vanished"
+    );
     assert!(
         t.notes.iter().any(|n| n.contains("cannot reach")),
         "the island rode uncounted: {:?}",
@@ -3237,13 +4088,34 @@ fn geodesic_counts_the_island_it_cannot_reach() {
 fn geodesic_refuses_nonsense_and_degeneracy_without_losing_its_head() {
     // No open edge, no window, no size: every answer is a named
     // refusal, never a panic and never a silent nothing.
-    let sheet = vec![Triangle::new(p3(0.0, 0.0, 0.0), p3(5.0, 0.0, 0.0), p3(0.0, 5.0, 0.0))];
+    let sheet = vec![Triangle::new(
+        p3(0.0, 0.0, 0.0),
+        p3(5.0, 0.0, 0.0),
+        p3(0.0, 5.0, 0.0),
+    )];
     let e = geodesic(&sheet, &ppattern(1.0, -1.0, FinishPattern::Geodesic));
-    assert!(matches!(e, Err(GenError::Empty(_))), "a zero-extent field answered {e:?}");
-    let dust = vec![Triangle::new(p3(1.0, 1.0, 1.0), p3(1.0, 1.0, 1.0), p3(1.0, 1.0, 1.0))];
-    assert!(geodesic(&dust, &ppattern(1.0, -1.0, FinishPattern::Geodesic)).is_err(), "dust cut a path");
-    let nan = vec![Triangle::new(p3(f64::NAN, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(0.0, 1.0, 0.0))];
-    assert!(geodesic(&nan, &ppattern(1.0, -1.0, FinishPattern::Geodesic)).is_err(), "a NaN facet made geometry");
+    assert!(
+        matches!(e, Err(GenError::Empty(_))),
+        "a zero-extent field answered {e:?}"
+    );
+    let dust = vec![Triangle::new(
+        p3(1.0, 1.0, 1.0),
+        p3(1.0, 1.0, 1.0),
+        p3(1.0, 1.0, 1.0),
+    )];
+    assert!(
+        geodesic(&dust, &ppattern(1.0, -1.0, FinishPattern::Geodesic)).is_err(),
+        "dust cut a path"
+    );
+    let nan = vec![Triangle::new(
+        p3(f64::NAN, 0.0, 0.0),
+        p3(1.0, 0.0, 0.0),
+        p3(0.0, 1.0, 0.0),
+    )];
+    assert!(
+        geodesic(&nan, &ppattern(1.0, -1.0, FinishPattern::Geodesic)).is_err(),
+        "a NaN facet made geometry"
+    );
     for s in [0.0, -2.0, f64::NAN, f64::INFINITY] {
         let q = Finish3DParams {
             stepover: Some(s),
@@ -3264,7 +4136,10 @@ fn the_ramp_variant_rides_parallels_raster_and_the_flags_are_the_story() {
     let f = plateau();
     let plain = parallel(&f, &ppattern(10.0, 0.0, FinishPattern::Parallel)).expect("parallel");
     let variant = parallel(&f, &ppattern(10.0, 0.0, FinishPattern::Ramp)).expect("ramp variant");
-    assert_eq!(variant.moves, plain.moves, "the Ramp variant invented geometry of its own");
+    assert_eq!(
+        variant.moves, plain.moves,
+        "the Ramp variant invented geometry of its own"
+    );
     let forced = parallel(
         &f,
         &Finish3DParams {
@@ -3274,7 +4149,10 @@ fn the_ramp_variant_rides_parallels_raster_and_the_flags_are_the_story() {
         },
     )
     .expect("forced twin");
-    assert_ne!(forced.moves, plain.moves, "the sloped laws are inert - the twin says nothing");
+    assert_ne!(
+        forced.moves, plain.moves,
+        "the sloped laws are inert - the twin says nothing"
+    );
 }
 
 #[test]
@@ -3284,11 +4162,15 @@ fn the_morphed_spiral_is_the_spiral_over_flat_ground() {
     // spiral does. Both march, both measure the scallop step.
     let f = tilted(0.0, 8.0);
     let step = scallop_stepover(R, TOL);
-    let m = morphed_spiral(&f, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral)).expect("flat morph");
+    let m =
+        morphed_spiral(&f, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral)).expect("flat morph");
     let s = spiral(&f, &ppattern(10.0, 4.0, FinishPattern::Spiral)).expect("flat spiral");
     for (t, who) in [(&m, "morph"), (&s, "spiral")] {
         let pitch = turn_pitch(&march_stitched(t, step), 0.0);
-        assert!(pitch.len() >= 3, "{who} turned too few times to measure: {pitch:?}");
+        assert!(
+            pitch.len() >= 3,
+            "{who} turned too few times to measure: {pitch:?}"
+        );
         assert!(
             pitch.iter().all(|d| (d - step).abs() <= 0.05),
             "{who}'s flat-ground turn pitch left the scallop step: {pitch:?}"
@@ -3317,10 +4199,17 @@ fn the_morphed_spiral_spaces_turns_by_the_local_ground() {
         })
         .sum::<f64>()
         / 4096.0;
-    let m = morphed_spiral(&f, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral)).expect("sheet morph");
+    let m =
+        morphed_spiral(&f, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral)).expect("sheet morph");
     let s = spiral(&f, &ppattern(10.0, 4.0, FinishPattern::Spiral)).expect("sheet spiral");
-    let (mp, sp) = (turn_pitch(&march_stitched(&m, step), 0.0), turn_pitch(&march_stitched(&s, step), 0.0));
-    assert!(mp.len() >= 2 && sp.len() >= 2, "the sheet turned too little to read: {mp:?} / {sp:?}");
+    let (mp, sp) = (
+        turn_pitch(&march_stitched(&m, step), 0.0),
+        turn_pitch(&march_stitched(&s, step), 0.0),
+    );
+    assert!(
+        mp.len() >= 2 && sp.len() >= 2,
+        "the sheet turned too little to read: {mp:?} / {sp:?}"
+    );
     // The morph's first turn crosses the sheet's rim (the march pays
     // nothing for air - the trim law, not the spacing law), so its
     // pitch is read from the second boundary in. The spiral starts
@@ -3336,14 +4225,20 @@ fn the_morphed_spiral_spaces_turns_by_the_local_ground() {
         sp.iter().all(|d| (d - want_s).abs() <= 0.06),
         "spiral turn advance left the worst-tilt law: {sp:?} (want {want_s:.4})"
     );
-    assert!(want_m > want_s + 0.02, "law setup lost: mean {want_m} vs worst {want_s}");
+    assert!(
+        want_m > want_s + 0.02,
+        "law setup lost: mean {want_m} vs worst {want_s}"
+    );
     let mut qm = ppattern(10.0, 4.0, FinishPattern::MorphSpiral);
     qm.stepover = Some(2.4);
     let mut qs = qm;
     qs.pattern = FinishPattern::Spiral;
     let m2 = morphed_spiral(&f, &qm).expect("authored morph");
     let s2 = spiral(&f, &qs).expect("authored spiral");
-    let mp2: Vec<f64> = turn_pitch(&march_stitched(&m2, 2.4), 0.0).into_iter().skip(1).collect();
+    let mp2: Vec<f64> = turn_pitch(&march_stitched(&m2, 2.4), 0.0)
+        .into_iter()
+        .skip(1)
+        .collect();
     let sp2 = turn_pitch(&march_stitched(&s2, 2.4), 0.0);
     assert!(
         mp2.iter().all(|d| (d - 2.4 * mean_loc).abs() <= 0.07),
@@ -3354,7 +4249,6 @@ fn the_morphed_spiral_spaces_turns_by_the_local_ground() {
         "the authored number stopped being the authored number: {sp2:?}"
     );
 }
-
 
 #[test]
 fn the_morphed_spiral_widens_turns_where_the_cap_relaxes() {
@@ -3374,7 +4268,8 @@ fn the_morphed_spiral_widens_turns_where_the_cap_relaxes() {
     // honors by construction (g <= 1 wherever it answers).
     let f = sphere_cap(20.0, PI / 6.0, 12, 96);
     let step = scallop_stepover(R, TOL);
-    let m = morphed_spiral(&f, &ppattern(24.0, -5.0, FinishPattern::MorphSpiral)).expect("cap morph");
+    let m =
+        morphed_spiral(&f, &ppattern(24.0, -5.0, FinishPattern::MorphSpiral)).expect("cap morph");
     let s = spiral(&f, &ppattern(24.0, -5.0, FinishPattern::Spiral)).expect("cap spiral");
     // Read PER FRAGMENT, not per stitched turn: the cap's ring crests
     // break the march at every fold (the strict ground's own law - the
@@ -3383,8 +4278,16 @@ fn the_morphed_spiral_widens_turns_where_the_cap_relaxes() {
     // where the spacing law lives: each piece's radius advance over
     // its angle advance IS the `r(theta)` that built it.
     let mut mf: Vec<(f64, f64)> = fragment_pitch(&m, step).into_iter().skip(1).collect();
-    let sp: Vec<f64> = fragment_pitch(&s, step).into_iter().map(|(_, d)| d).collect();
-    assert!(mf.len() >= 24 && sp.len() >= 24, "too few fragments read: {} / {}", mf.len(), sp.len());
+    let sp: Vec<f64> = fragment_pitch(&s, step)
+        .into_iter()
+        .map(|(_, d)| d)
+        .collect();
+    assert!(
+        mf.len() >= 24 && sp.len() >= 24,
+        "too few fragments read: {} / {}",
+        mf.len(),
+        sp.len()
+    );
     let want_s = step * (PI / 6.0).cos();
     assert!(
         sp.windows(2).all(|w| (w[1] - w[0]).abs() <= 0.05),
@@ -3431,7 +4334,8 @@ fn the_morphed_spiral_widens_turns_where_the_cap_relaxes() {
         "near the apex the morph still paid a slope it outgrew: {means:?} (flat {step:.4})"
     );
     assert!(
-        mf.iter().all(|(_, d)| *d >= step / std::f64::consts::SQRT_2 - 0.03),
+        mf.iter()
+            .all(|(_, d)| *d >= step / std::f64::consts::SQRT_2 - 0.03),
         "a fragment narrowed past the 45-degree jurisdiction floor: {mf:?}"
     );
 }
@@ -3448,17 +4352,33 @@ fn the_morphed_spiral_marches_a_dome_and_reports_where_it_cannot_rest() {
     // rest on the fold itself - is M7.1's brick-SDF territory.)
     let f = dome();
     let step = scallop_stepover(R, TOL);
-    let m = morphed_spiral(&f, &ppattern(24.0, -5.0, FinishPattern::MorphSpiral)).expect("dome morph");
+    let m =
+        morphed_spiral(&f, &ppattern(24.0, -5.0, FinishPattern::MorphSpiral)).expect("dome morph");
     assert!(m.all_finite(), "the dome morph left the finite horizon");
-    let feed = m.moves.iter().filter(|mv| matches!(mv.kind, MoveKind::Feed)).count();
-    assert!(feed > 500, "the dome morph barely marched: {feed} feed moves");
-    let hole = m.notes.iter().any(|n| n.contains("no facet plane rests a ball"));
-    assert!(hole, "a dome march with holes went unreported: {:?}", m.notes);
+    let feed = m
+        .moves
+        .iter()
+        .filter(|mv| matches!(mv.kind, MoveKind::Feed))
+        .count();
+    assert!(
+        feed > 500,
+        "the dome morph barely marched: {feed} feed moves"
+    );
+    let hole = m
+        .notes
+        .iter()
+        .any(|n| n.contains("no facet plane rests a ball"));
+    assert!(
+        hole,
+        "a dome march with holes went unreported: {:?}",
+        m.notes
+    );
     // What the march DID read still narrows: turn pitches inside
     // the contiguous arcs sit between the clamp and the flat law.
     let mp = turn_pitch(&march_stitched(&m, step), 0.0);
     assert!(
-        mp.iter().all(|d| (step / std::f64::consts::SQRT_2 - 0.05..=step + 0.05).contains(d)),
+        mp.iter()
+            .all(|d| (step / std::f64::consts::SQRT_2 - 0.05..=step + 0.05).contains(d)),
         "a readable dome turn left the band the clamp and flat ground allow: {mp:?}"
     );
 }
@@ -3472,9 +4392,13 @@ fn the_morphed_spiral_falls_through_to_the_rings_on_all_steep_ground() {
     // qualify - its normal stands only 30 from vertical, inside the
     // equality line. Only a true wall has no footprint at all.)
     let f = steep_wall();
-    let m = morphed_spiral(&f, &ppattern(30.0, 0.0, FinishPattern::MorphSpiral)).expect("cone morph");
+    let m =
+        morphed_spiral(&f, &ppattern(30.0, 0.0, FinishPattern::MorphSpiral)).expect("cone morph");
     let s = spiral(&f, &ppattern(30.0, 0.0, FinishPattern::Spiral)).expect("cone spiral");
-    assert_eq!(m.moves, s.moves, "the fall-through grew a geometry of its own");
+    assert_eq!(
+        m.moves, s.moves,
+        "the fall-through grew a geometry of its own"
+    );
     assert!(n_kind(&m, MoveKind::Feed) > 0, "and the rings went silent");
 }
 
@@ -3487,18 +4411,30 @@ fn the_stage_c_trio_is_deterministic() {
     let pocket = pocket_open();
     let sheet = tilted(PI / 6.0, 8.0);
     assert_eq!(
-        geodesic(&dome, &ppattern(24.0, -5.0, FinishPattern::Geodesic)).expect("a").moves,
-        geodesic(&dome, &ppattern(24.0, -5.0, FinishPattern::Geodesic)).expect("b").moves,
+        geodesic(&dome, &ppattern(24.0, -5.0, FinishPattern::Geodesic))
+            .expect("a")
+            .moves,
+        geodesic(&dome, &ppattern(24.0, -5.0, FinishPattern::Geodesic))
+            .expect("b")
+            .moves,
         "the dome field churned"
     );
     assert_eq!(
-        geodesic(&pocket, &ppattern(10.5, -1.0, FinishPattern::Geodesic)).expect("a").moves,
-        geodesic(&pocket, &ppattern(10.5, -1.0, FinishPattern::Geodesic)).expect("b").moves,
+        geodesic(&pocket, &ppattern(10.5, -1.0, FinishPattern::Geodesic))
+            .expect("a")
+            .moves,
+        geodesic(&pocket, &ppattern(10.5, -1.0, FinishPattern::Geodesic))
+            .expect("b")
+            .moves,
         "the pocket field churned"
     );
     assert_eq!(
-        morphed_spiral(&sheet, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral)).expect("a").moves,
-        morphed_spiral(&sheet, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral)).expect("b").moves,
+        morphed_spiral(&sheet, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral))
+            .expect("a")
+            .moves,
+        morphed_spiral(&sheet, &ppattern(10.0, 4.0, FinishPattern::MorphSpiral))
+            .expect("b")
+            .moves,
         "the morph table re-rolled"
     );
 }
@@ -3512,8 +4448,18 @@ fn geodesic_dome_is_envelope_clean() {
     let f = open_dome();
     let t = geodesic(&f, &ppattern(24.0, -5.0, FinishPattern::Geodesic)).expect("dome rings");
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
 }
 
 #[test]
@@ -3525,17 +4471,31 @@ fn geodesic_pocket_bites_nothing_and_owns_the_corner() {
     let f = pocket_open();
     let t = geodesic(&f, &ppattern(10.5, -1.0, FinishPattern::Geodesic)).expect("pocket rings");
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "bit the corner: {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm > 0.0, "and the note lied - there was nothing to report");
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "bit the corner: {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm > 0.0,
+        "and the note lied - there was nothing to report"
+    );
 }
 
 #[test]
 #[ignore = "verdict lane: envelope scan over the dome morph - minutes in debug, seconds in release; run at milestone close with -- --ignored"]
 fn morphed_spiral_dome_bites_nothing() {
     let f = open_dome();
-    let t = morphed_spiral(&f, &ppattern(24.0, -5.0, FinishPattern::MorphSpiral)).expect("dome morph");
+    let t =
+        morphed_spiral(&f, &ppattern(24.0, -5.0, FinishPattern::MorphSpiral)).expect("dome morph");
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "the widened turns bit: {} mm at {:?}", rep.gouge_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "the widened turns bit: {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
 }
 
 // M2.5 D. Blend: the transition band ridden from BOTH sides. The
@@ -3560,7 +4520,12 @@ fn the_blend_rides_the_band_the_split_drops() {
     let ss = parallel(&f, &ppattern(14.7, 4.0, FinishPattern::SteepShallow)).expect("band split");
     let bl = blend(&f, &ppattern(14.7, 4.0, FinishPattern::Blend)).expect("band blend");
     let n = |t: &Toolpath| n_kind(t, MoveKind::Feed);
-    assert!(n(&bl) > n(&ss), "the band rode nothing: {} vs {}", n(&bl), n(&ss));
+    assert!(
+        n(&bl) > n(&ss),
+        "the band rode nothing: {} vs {}",
+        n(&bl),
+        n(&ss)
+    );
     assert!(
         n(&bl) <= n(&par),
         "the band invented geometry the unfiltered ladder never drew: {} vs {}",
@@ -3580,14 +4545,19 @@ fn the_band_says_nothing_where_there_is_no_transition() {
     // the unfiltered geometry itself: the cone's Blend is its
     // Parallel, byte for byte.
     let b = box_facets();
-    let ss =
-        parallel(&b, &ppattern(10.0, 0.0, FinishPattern::SteepShallow)).expect("box split");
+    let ss = parallel(&b, &ppattern(10.0, 0.0, FinishPattern::SteepShallow)).expect("box split");
     let bl = blend(&b, &ppattern(10.0, 0.0, FinishPattern::Blend)).expect("box blend");
-    assert_eq!(bl.moves, ss.moves, "the band spoke on ground with no transition");
+    assert_eq!(
+        bl.moves, ss.moves,
+        "the band spoke on ground with no transition"
+    );
     let c = steep_cone(48);
     let par = parallel(&c, &ppattern(30.0, 0.0, FinishPattern::Parallel)).expect("cone parallel");
     let bl = blend(&c, &ppattern(30.0, 0.0, FinishPattern::Blend)).expect("cone blend");
-    assert_eq!(bl.moves, par.moves, "a filter with nothing to drop repainted the path");
+    assert_eq!(
+        bl.moves, par.moves,
+        "a filter with nothing to drop repainted the path"
+    );
 }
 
 #[test]
@@ -3601,14 +4571,26 @@ fn the_blend_is_deterministic_and_refuses_nonsense_by_the_shared_door() {
     // panic.
     let f = tilted(38f64.to_radians(), 6.0);
     assert_eq!(
-        blend(&f, &ppattern(14.7, 4.0, FinishPattern::Blend)).expect("a").moves,
-        blend(&f, &ppattern(14.7, 4.0, FinishPattern::Blend)).expect("b").moves,
+        blend(&f, &ppattern(14.7, 4.0, FinishPattern::Blend))
+            .expect("a")
+            .moves,
+        blend(&f, &ppattern(14.7, 4.0, FinishPattern::Blend))
+            .expect("b")
+            .moves,
         "the band's run order wavered"
     );
-    let dust = vec![Triangle::new(p3(1.0, 1.0, 1.0), p3(1.0, 1.0, 1.0), p3(1.0, 1.0, 1.0))];
+    let dust = vec![Triangle::new(
+        p3(1.0, 1.0, 1.0),
+        p3(1.0, 1.0, 1.0),
+        p3(1.0, 1.0, 1.0),
+    )];
     let r = blend(&dust, &ppattern(1.0, -1.0, FinishPattern::Blend));
     assert!(r.is_ok() || r.is_err(), "dust answered with a panic");
-    let nan = vec![Triangle::new(p3(f64::NAN, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(0.0, 1.0, 0.0))];
+    let nan = vec![Triangle::new(
+        p3(f64::NAN, 0.0, 0.0),
+        p3(1.0, 0.0, 0.0),
+        p3(0.0, 1.0, 0.0),
+    )];
     assert!(
         blend(&nan, &ppattern(1.0, -1.0, FinishPattern::Blend)).is_err(),
         "a NaN facet made geometry"
@@ -3625,8 +4607,18 @@ fn blend_band_sheet_is_envelope_clean() {
     let f = tilted(38f64.to_radians(), 8.0);
     let t = blend(&f, &ppattern(14.7, 4.0, FinishPattern::Blend)).expect("band blend");
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
 }
 
 // M2.5 D. Morph: the ladder's levels joined by ruled lofts. The rings
@@ -3653,7 +4645,8 @@ fn the_single_level_morph_is_the_waterline() {
         (steep_cone(48), 15.0),
         (tilted(30f64.to_radians(), 6.0), 10.0),
     ] {
-        let wl = waterline(&f, &ppattern(z, z, FinishPattern::Waterline)).expect("one-level waterline");
+        let wl =
+            waterline(&f, &ppattern(z, z, FinishPattern::Waterline)).expect("one-level waterline");
         let mo = morph(&f, &ppattern(z, z, FinishPattern::Morph)).expect("one-level morph");
         assert_eq!(
             mo.moves, wl.moves,
@@ -3690,14 +4683,26 @@ fn the_morph_is_deterministic_and_refuses_nonsense_by_the_shared_door() {
     // tangent circle about a point is honest geometry), never a panic.
     let f = tilted(30f64.to_radians(), 6.0);
     assert_eq!(
-        morph(&f, &ppattern(14.0, 4.0, FinishPattern::Morph)).expect("a").moves,
-        morph(&f, &ppattern(14.0, 4.0, FinishPattern::Morph)).expect("b").moves,
+        morph(&f, &ppattern(14.0, 4.0, FinishPattern::Morph))
+            .expect("a")
+            .moves,
+        morph(&f, &ppattern(14.0, 4.0, FinishPattern::Morph))
+            .expect("b")
+            .moves,
         "the loft pairing wavered between runs"
     );
-    let dust = vec![Triangle::new(p3(1.0, 1.0, 1.0), p3(1.0, 1.0, 1.0), p3(1.0, 1.0, 1.0))];
+    let dust = vec![Triangle::new(
+        p3(1.0, 1.0, 1.0),
+        p3(1.0, 1.0, 1.0),
+        p3(1.0, 1.0, 1.0),
+    )];
     let r = morph(&dust, &ppattern(1.0, -1.0, FinishPattern::Morph));
     assert!(r.is_ok() || r.is_err(), "dust answered with a panic");
-    let nan = vec![Triangle::new(p3(f64::NAN, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(0.0, 1.0, 0.0))];
+    let nan = vec![Triangle::new(
+        p3(f64::NAN, 0.0, 0.0),
+        p3(1.0, 0.0, 0.0),
+        p3(0.0, 1.0, 0.0),
+    )];
     assert!(
         morph(&nan, &ppattern(1.0, -1.0, FinishPattern::Morph)).is_err(),
         "a NaN facet made geometry"
@@ -3714,8 +4719,18 @@ fn morph_loft_sheet_is_envelope_clean() {
     let f = tilted(30f64.to_radians(), 8.0);
     let t = morph(&f, &ppattern(14.0, 4.0, FinishPattern::Morph)).expect("loft morph");
     let rep = envelope(&f, &t);
-    assert!(rep.gouge_mm <= gate(rep.cell), "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate(rep.cell), "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate(rep.cell),
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
 }
 
 // ---------- M2.5 D3: the drape - Project walks the part's OWN edges ----------
@@ -3735,7 +4750,14 @@ fn holed_sheet() -> Vec<Triangle> {
     let g = [-10.0, -3.0, 3.0, 10.0];
     let mut facets = Vec::new();
     for (ix, iy) in [
-        (0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2),
+        (0, 0),
+        (1, 0),
+        (2, 0),
+        (0, 1),
+        (2, 1),
+        (0, 2),
+        (1, 2),
+        (2, 2),
     ] {
         let (x0, x1) = (g[ix], g[ix + 1]);
         let (y0, y1) = (g[iy], g[iy + 1]);
@@ -3761,15 +4783,25 @@ fn the_drape_walks_the_parts_own_rims_not_their_shadows() {
     // q = rim − r·m, minus the radius - not a shadow value, not an
     // average, just where a ball resting on the sheet has its tip.
     let f = holed_sheet();
-    let t = project(&f, &ppattern(14.0, 4.0, FinishPattern::Project)).expect("project the holed sheet");
+    let t =
+        project(&f, &ppattern(14.0, 4.0, FinishPattern::Project)).expect("project the holed sheet");
     let feeds = t.moves.iter().filter(|m| m.kind == MoveKind::Feed);
-    let on_outer = feeds.clone().filter(|m| (m.to.y - 10.0).abs() < 1e-9).count();
-    assert!(on_outer >= 4, "the outer rim was never draped: {on_outer} samples on its own line");
+    let on_outer = feeds
+        .clone()
+        .filter(|m| (m.to.y - 10.0).abs() < 1e-9)
+        .count();
+    assert!(
+        on_outer >= 4,
+        "the outer rim was never draped: {on_outer} samples on its own line"
+    );
     let on_hole = feeds
         .clone()
         .filter(|m| (m.to.x + 3.0).abs() < 1e-9 && m.to.y.abs() < 3.0)
         .count();
-    assert!(on_hole >= 2, "the hole's rim was never draped: {on_hole} samples on its own line");
+    assert!(
+        on_hole >= 2,
+        "the hole's rim was never draped: {on_hole} samples on its own line"
+    );
     // The grounded z of a rim sample: tip = plane(q) + r·m_z − r.
     let k = 20f64.to_radians().tan() * std::f64::consts::FRAC_1_SQRT_2;
     let inv = 1.0 / (1.0 + 2.0 * k * k).sqrt();
@@ -3804,8 +4836,18 @@ fn the_drape_walks_the_parts_own_rims_not_their_shadows() {
 /// the first code in this repo to say so.)
 fn closed_box() -> Vec<Triangle> {
     let q = |sx: f64, sy: f64, z: f64| p3(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
     let quad = |p: [Point3; 4]| {
         vec![
             Triangle::new(p[0], p[1], p[2]),
@@ -3839,7 +4881,9 @@ fn a_closed_solid_hears_nothing_from_the_drape() {
         let t = project(&f, &ppattern(14.0, -2.0, FinishPattern::Project));
         let Ok(t) = t else { continue }; // a refusal is an answer too
         assert!(
-            t.notes.iter().all(|n| !n.contains("stand open") && !n.contains("drape")),
+            t.notes
+                .iter()
+                .all(|n| !n.contains("stand open") && !n.contains("drape")),
             "{name} heard something from the drape: {:?}",
             t.notes
         );
@@ -3855,7 +4899,8 @@ fn a_crack_is_named_and_never_draped_as_if_closed() {
     // and the silhouette and rings carry on untouched - a crack
     // reported, never cut as if it were a rim.
     let f = box_facets();
-    let t = project(&f, &ppattern(14.0, -2.0, FinishPattern::Project)).expect("project the cracked-bottom box");
+    let t = project(&f, &ppattern(14.0, -2.0, FinishPattern::Project))
+        .expect("project the cracked-bottom box");
     assert!(
         t.notes
             .iter()

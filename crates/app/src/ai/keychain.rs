@@ -15,23 +15,34 @@ fn entry(name: KeyName) -> Result<keyring::Entry, String> {
 /// Read the stored key for `name`, if any.
 pub fn load(name: KeyName) -> Result<Option<ApiKey>, String> {
     match entry(name)?.get_password() {
-        Ok(text) => ApiKey::new(&text).map(Some).map_err(|e| format!("keychain {} key: {e}", name.label())),
+        Ok(text) => ApiKey::new(&text)
+            .map(Some)
+            .map_err(|e| format!("keychain {} key: {e}", name.label())),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(format!("the {} key could not be read from the keychain ({e})", name.label())),
+        Err(e) => Err(format!(
+            "the {} key could not be read from the keychain ({e})",
+            name.label()
+        )),
     }
 }
 
 /// Store `key` for `name`, replacing any earlier one.
 pub fn store(name: KeyName, key: &ApiKey) -> Result<(), String> {
-    entry(name)?
-        .set_password(key.expose())
-        .map_err(|e| format!("the {} key could not be stored in the keychain ({e})", name.label()))
+    entry(name)?.set_password(key.expose()).map_err(|e| {
+        format!(
+            "the {} key could not be stored in the keychain ({e})",
+            name.label()
+        )
+    })
 }
 
 /// Remove the stored key for `name`; removing a missing one is fine.
 pub fn forget(name: KeyName) -> Result<(), String> {
     match entry(name)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("the {} key could not be removed from the keychain ({e})", name.label())),
+        Err(e) => Err(format!(
+            "the {} key could not be removed from the keychain ({e})",
+            name.label()
+        )),
     }
 }

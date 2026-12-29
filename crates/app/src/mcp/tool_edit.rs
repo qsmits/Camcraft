@@ -11,7 +11,7 @@ use crate::model;
 use crate::project;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// Keys of a tool definition `ChangeTool` does not own: the number is
 /// `SetToolNumber`'s, the body, the library holder (#2016) and the
@@ -23,10 +23,14 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     let Some(Value::Object(patch)) = a.get("patch") else {
         return Err("\"patch\" must be an object of tool fields".into());
     };
-    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
-    let prev = model::tool_of(env.session.world(), &entity).ok_or_else(|| format!("'{name}' is not a tool"))?;
+    let entity = model::find_by_name(env.session.world(), name)
+        .ok_or_else(|| format!("no tool named '{name}'"))?;
+    let prev = model::tool_of(env.session.world(), &entity)
+        .ok_or_else(|| format!("'{name}' is not a tool"))?;
     if let Some(k) = NOT_HERE.iter().find(|k| patch.contains_key(**k)) {
-        return Err(format!("bad tool patch: \"{k}\" is not edited by edit_tool - tool {name} keeps its {k}"));
+        return Err(format!(
+            "bad tool patch: \"{k}\" is not edited by edit_tool - tool {name} keeps its {k}"
+        ));
     }
     let mut def = project::tool_to_json(&prev);
     merge(&mut def, &Value::Object(patch.clone()));
@@ -34,7 +38,8 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     let next = settled(stated.clone());
     // #3369: settling writes a form mill's outline and sizes. A value the
     // patch states and settling replaces is refused, never dropped.
-    if let (Value::Object(asked), Value::Object(lands)) = (project::tool_to_json(&stated), project::tool_to_json(&next))
+    if let (Value::Object(asked), Value::Object(lands)) =
+        (project::tool_to_json(&stated), project::tool_to_json(&next))
         && let Some((path, want, got)) = replaced(patch, &asked, &lands, "")
     {
         let why = if path.starts_with("form.") {
@@ -42,7 +47,9 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         } else {
             "the form outline sets it - edit \"form\" (its preset numbers or its drawn points)"
         };
-        return Err(format!("bad tool patch: \"{path}\" {want} is not what form mill {name} gets ({got}): {why}"));
+        return Err(format!(
+            "bad tool patch: \"{path}\" {want} is not what form mill {name} gets ({got}): {why}"
+        ));
     }
     // serde drops keys it does not know; a dropped edit reads as done.
     let Value::Object(back) = project::tool_to_json(&next) else {
@@ -59,7 +66,11 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     }
     // #1152: an electrode's outline is written only when it states one,
     // so an empty one (back to a rectangular face) leaves no trace.
-    if checked.get("outline").and_then(Value::as_array).is_some_and(Vec::is_empty) {
+    if checked
+        .get("outline")
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty)
+    {
         checked.remove("outline");
     }
     // #3368: a sharp tip and a zero tip diameter are written as absent.
@@ -84,11 +95,15 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         checked.remove("cutter_hand");
     }
     // #987: the ISO 60-degree thread form is written as absent.
-    if checked.get("thread_form").and_then(Value::as_str) == Some(camcraft_tools::thread_form::ThreadForm::Iso60.word()) {
+    if checked.get("thread_form").and_then(Value::as_str)
+        == Some(camcraft_tools::thread_form::ThreadForm::Iso60.word())
+    {
         checked.remove("thread_form");
     }
     if let Some(path) = lost(&checked, &back, "") {
-        return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
+        return Err(format!(
+            "bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""
+        ));
     }
     // #4783: `lost` does not see into a list (cutting rows); a key there is probed.
     let reads = |probe: &Map<String, Value>| {
@@ -97,7 +112,9 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         project::tool_from_json(&def).is_ok()
     };
     if let Some(path) = super::nested_keys::in_lists(&checked, &back, &reads) {
-        return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
+        return Err(format!(
+            "bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""
+        ));
     }
     let cmd = ChangeTool::new(env.session.world(), name, next).map_err(|e| e.to_string())?;
     let note = cmd.hold_note(); // #6878: the hold's line, as the reply's note
@@ -121,10 +138,21 @@ pub(super) fn settled(mut t: crate::tools::Tool) -> crate::tools::Tool {
 /// value asked for and the value the tool would get. `asked` is the
 /// patched tool as stated, `lands` the same tool settled. Numbers agree
 /// within the form mill's slack.
-fn replaced(patch: &Map<String, Value>, asked: &Map<String, Value>, lands: &Map<String, Value>, prefix: &str) -> Option<(String, Value, Value)> {
+fn replaced(
+    patch: &Map<String, Value>,
+    asked: &Map<String, Value>,
+    lands: &Map<String, Value>,
+    prefix: &str,
+) -> Option<(String, Value, Value)> {
     for (k, v) in patch {
-        let (Some(a), Some(l)) = (asked.get(k), lands.get(k)) else { continue };
-        let path = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
+        let (Some(a), Some(l)) = (asked.get(k), lands.get(k)) else {
+            continue;
+        };
+        let path = if prefix.is_empty() {
+            k.clone()
+        } else {
+            format!("{prefix}.{k}")
+        };
         match (v, a, l) {
             (Value::Null, ..) => {}
             (Value::Object(p), Value::Object(a), Value::Object(l)) => {
@@ -141,7 +169,9 @@ fn replaced(patch: &Map<String, Value>, asked: &Map<String, Value>, lands: &Map<
 
 fn agree(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| agree(p, q)),
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| agree(p, q))
+        }
         (Value::Number(x), Value::Number(y)) => match (x.as_f64(), y.as_f64()) {
             (Some(p), Some(q)) => (p - q).abs() <= camcraft_tools::form_mill::AGREE,
             _ => x == y,

@@ -25,14 +25,25 @@ fn run(state: &mut State, k: CommandKind) {
 }
 
 fn drill_tool() -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("DR-0600")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("DR-0600")
 }
 
 /// One through hole of 6 mm in the stock beside the part: entry at the stock
 /// top (Z 20), floor at Z 6, so the tip stays above the stock bottom (Z 0)
 /// and the 16.8 mm depth within the drill's 18 mm flute.
 fn drill() -> OpParams {
-    let hole = Hole { xy: Point2::new(-24.0, 0.0), radius: 3.0, entry_z: 20.0, floor_z: 6.0, through: true, stepped: false };
+    let hole = Hole {
+        xy: Point2::new(-24.0, 0.0),
+        radius: 3.0,
+        entry_z: 20.0,
+        floor_z: 6.0,
+        through: true,
+        stepped: false,
+    };
     OpParams::Drill {
         clearance_z: Height::fixed(40.0),
         retract_z: None,
@@ -47,7 +58,8 @@ fn drill() -> OpParams {
         cross: Vec::new(),
         break_through: Some(1.0),
         break_through_from: BreakThroughFrom::FullDiameter,
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
@@ -55,14 +67,49 @@ fn drill() -> OpParams {
 /// free; the work zero at `wcs_z`, or never placed. The Drill "D1" is shown.
 fn block(wcs_z: Option<f64>) -> State {
     let mut state = State::new();
-    run(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
-    state.history.execute(&state.world, AddTool::new(&state.world, TOOL, drill_tool()).expect("tool"));
-    let part = ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 6.0), Point3::new(15.0, 15.0, 18.0)));
+    run(
+        &mut state,
+        CommandKind::SetStock {
+            shape: StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            pos: [0.0; 3],
+            yaw_deg: 0.0,
+        },
+    );
+    state.history.execute(
+        &state.world,
+        AddTool::new(&state.world, TOOL, drill_tool()).expect("tool"),
+    );
+    let part = ImportModel::from_mesh(
+        "part",
+        cube(
+            Point3::new(-15.0, -15.0, 6.0),
+            Point3::new(15.0, 15.0, 18.0),
+        ),
+    );
     state.history.execute(&state.world, part);
     if let Some(z) = wcs_z {
-        run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, z], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        run(
+            &mut state,
+            CommandKind::SetWcs {
+                pos: [0.0, 0.0, z],
+                roll_deg: 0.0,
+                pitch_deg: 0.0,
+                yaw_deg: 0.0,
+            },
+        );
     }
-    let op = CreateOperation::new(&state.world, "D1", TOOL, SrcRef::Entity("part".into()), drill()).expect("operation");
+    let op = CreateOperation::new(
+        &state.world,
+        "D1",
+        TOOL,
+        SrcRef::Entity("part".into()),
+        drill(),
+    )
+    .expect("operation");
     state.history.execute(&state.world, op);
     state.op_ui.name = "D1".into();
     state.op_ui.tool = TOOL.into();
@@ -75,22 +122,38 @@ fn block(wcs_z: Option<f64>) -> State {
 fn page_tip(state: &mut State) -> String {
     let setup = crate::interact::shown_setup(state);
     let tool = drill_tool();
-    let lines = super::cached(state, crate::egui_app::op_tabs::SEC_GEO, setup.as_deref(), Some(&tool), Unit::Millimeters);
+    let lines = super::cached(
+        state,
+        crate::egui_app::op_tabs::SEC_GEO,
+        setup.as_deref(),
+        Some(&tool),
+        Unit::Millimeters,
+    );
     lines.expect("a through hole has a deepest tip").tip.clone()
 }
 
 /// The Z word of the posted drill cycle (G73 / G81 / G82 / G83).
 fn posted_cycle_z(state: &mut State) -> f64 {
     run(state, CommandKind::GenerateOperation("D1".into()));
-    let posted = camcraft_app::posting::post_setup_unwritten(&state.world).unwrap_or_else(|e| panic!("post: {e}; {}", state.status));
+    let posted = camcraft_app::posting::post_setup_unwritten(&state.world)
+        .unwrap_or_else(|e| panic!("post: {e}; {}", state.status));
     let cycle = |w: &str| matches!(w, "G73" | "G81" | "G82" | "G83");
     let zs: Vec<f64> = posted
         .program
         .lines()
         .filter(|l| l.split_whitespace().any(cycle))
-        .flat_map(|l| l.split_whitespace().filter_map(|w| w.strip_prefix('Z').and_then(|z| z.parse().ok())).collect::<Vec<f64>>())
+        .flat_map(|l| {
+            l.split_whitespace()
+                .filter_map(|w| w.strip_prefix('Z').and_then(|z| z.parse().ok()))
+                .collect::<Vec<f64>>()
+        })
         .collect();
-    assert_eq!(zs.len(), 1, "one cycle Z for one hole: {zs:?}\n{}", posted.program);
+    assert_eq!(
+        zs.len(),
+        1,
+        "one cycle Z for one hole: {zs:?}\n{}",
+        posted.program
+    );
     zs[0]
 }
 
@@ -102,8 +165,15 @@ fn the_deepest_tip_is_the_z_the_posted_cycle_reaches() {
     let mut state = block(Some(20.0));
     let tip = page_tip(&mut state);
     let posted = posted_cycle_z(&mut state);
-    assert!((posted + 16.803).abs() < 1e-3, "the post drills to {posted}");
-    assert_eq!(tip, format!("Deepest tip Z {posted:.3}"), "the page says the posted Z");
+    assert!(
+        (posted + 16.803).abs() < 1e-3,
+        "the post drills to {posted}"
+    );
+    assert_eq!(
+        tip,
+        format!("Deepest tip Z {posted:.3}"),
+        "the page says the posted Z"
+    );
 }
 
 /// #7909: the work zero at the model origin, placed or never placed: the tip
@@ -115,7 +185,10 @@ fn a_work_zero_at_the_model_origin_moves_no_tip() {
         let tip = page_tip(&mut state);
         assert_eq!(tip, "Deepest tip Z 3.197", "{wcs:?}");
         let posted = posted_cycle_z(&mut state);
-        assert!((posted - 3.197).abs() < 1e-3, "{wcs:?}: the post drills to {posted}");
+        assert!(
+            (posted - 3.197).abs() < 1e-3,
+            "{wcs:?}: the post drills to {posted}"
+        );
     }
 }
 
@@ -127,8 +200,24 @@ fn a_moved_work_zero_builds_the_tip_again() {
     assert_eq!(page_tip(&mut state), "Deepest tip Z -16.803");
     let once = state.frame_cache.drill_tip.builds();
     assert_eq!(page_tip(&mut state), "Deepest tip Z -16.803");
-    assert_eq!(state.frame_cache.drill_tip.builds(), once, "a still page builds nothing");
-    run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, 10.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    assert_eq!(
+        state.frame_cache.drill_tip.builds(),
+        once,
+        "a still page builds nothing"
+    );
+    run(
+        &mut state,
+        CommandKind::SetWcs {
+            pos: [0.0, 0.0, 10.0],
+            roll_deg: 0.0,
+            pitch_deg: 0.0,
+            yaw_deg: 0.0,
+        },
+    );
     assert_eq!(page_tip(&mut state), "Deepest tip Z -6.803", "3.197 - 10");
-    assert_eq!(state.frame_cache.drill_tip.builds(), once + 1, "a moved work zero builds once");
+    assert_eq!(
+        state.frame_cache.drill_tip.builds(),
+        once + 1,
+        "a moved work zero builds once"
+    );
 }

@@ -31,16 +31,26 @@ const CHORD_TOL: f64 = 0.01;
 /// centre and its top) says stop. `None`: the box reaches off a lattice
 /// that does not hold the whole stock, or has no finite extent - nothing
 /// is proved there. `Some`: whether `see` stopped the walk.
-fn walk(m: &Columns, whole: bool, lo: Point2, hi: Point2, mut see: impl FnMut(Point2, f64) -> bool) -> Option<bool> {
+fn walk(
+    m: &Columns,
+    whole: bool,
+    lo: Point2,
+    hi: Point2,
+    mut see: impl FnMut(Point2, f64) -> bool,
+) -> Option<bool> {
     let (c, o) = (m.cell(), m.origin());
     if !(c > 0.0 && [lo.x, lo.y, hi.x, hi.y].iter().all(|v| v.is_finite())) {
         return None;
     }
     let span = |lo: f64, hi: f64, o: f64, n: usize| {
         let (a, b) = (((lo - o) / c).floor(), ((hi - o) / c).ceil());
-        (whole || (a >= 0.0 && b <= n as f64)).then(|| ((a.max(0.0) as usize).min(n), (b.max(0.0) as usize).min(n)))
+        (whole || (a >= 0.0 && b <= n as f64))
+            .then(|| ((a.max(0.0) as usize).min(n), (b.max(0.0) as usize).min(n)))
     };
-    let ((x0, x1), (y0, y1)) = (span(lo.x, hi.x, o.x, m.nx())?, span(lo.y, hi.y, o.y, m.ny())?);
+    let ((x0, x1), (y0, y1)) = (
+        span(lo.x, hi.x, o.x, m.nx())?,
+        span(lo.y, hi.y, o.y, m.ny())?,
+    );
     Some((y0..y1).any(|iy| (x0..x1).any(|ix| see(m.center(ix, iy), m.top_at(ix, iy)))))
 }
 
@@ -62,9 +72,18 @@ pub(super) fn rest_top(lvl: &LevelCtx, xy: Point2, z: f64, top: f64) -> f64 {
     if !(r > 0.0 && z.is_finite()) {
         return top;
     }
-    let stands = walk(m, lvl.rest_whole, Point2::new(xy.x - r, xy.y - r), Point2::new(xy.x + r, xy.y + r), |q, zc| {
-        (q.x - xy.x).hypot(q.y - xy.y) < r && zc.partial_cmp(&(z + 1e-9)).is_none_or(std::cmp::Ordering::is_gt)
-    });
+    let stands = walk(
+        m,
+        lvl.rest_whole,
+        Point2::new(xy.x - r, xy.y - r),
+        Point2::new(xy.x + r, xy.y + r),
+        |q, zc| {
+            (q.x - xy.x).hypot(q.y - xy.y) < r
+                && zc
+                    .partial_cmp(&(z + 1e-9))
+                    .is_none_or(std::cmp::Ordering::is_gt)
+        },
+    );
     if stands == Some(false) { z } else { top }
 }
 
@@ -83,7 +102,10 @@ pub(super) struct StockNow {
 
 impl StockNow {
     pub(super) fn new() -> Self {
-        StockNow { upto: Cell::new(0), cut: RefCell::new(None) }
+        StockNow {
+            upto: Cell::new(0),
+            cut: RefCell::new(None),
+        }
     }
 
     /// The moves of `b` are posted for good: the next reading sees them cut.
@@ -99,7 +121,13 @@ impl StockNow {
         let mut cut = self.cut.borrow_mut();
         let (stock, done) = cut.get_or_insert_with(|| (start.to_stock(), 0));
         let new = posted.get(*done..).unwrap_or(&[]);
-        subtract_upright(stock, new, lvl.p.tool_diameter * 0.5, lvl.p.links.approach.tool_corner).ok()?;
+        subtract_upright(
+            stock,
+            new,
+            lvl.p.tool_diameter * 0.5,
+            lvl.p.links.approach.tool_corner,
+        )
+        .ok()?;
         *done += new.len();
         Some(f(&stock.columns().ok()?))
     }
@@ -137,7 +165,11 @@ impl Sweep<'_> {
 fn nearest(a: Point2, e: Point2, q: Point2) -> Point2 {
     let (dx, dy) = (e.x - a.x, e.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Point2::new(a.x + dx * t, a.y + dy * t)
 }
 
@@ -161,8 +193,16 @@ fn lift(lvl: &LevelCtx, d: f64) -> f64 {
 /// at its starting height until a posted move cut the very point of the rim
 /// ([`cut_down_to`]): a ring that rides a wall does not find the wall in its
 /// way again at each level.
-pub(super) fn standing(b: &PathBuilder, lvl: &LevelCtx, pts: &[Point2], orbit: f64, base: f64) -> f64 {
-    let (Some(start), Some(now)) = (lvl.rest, lvl.now) else { return base };
+pub(super) fn standing(
+    b: &PathBuilder,
+    lvl: &LevelCtx,
+    pts: &[Point2],
+    orbit: f64,
+    base: f64,
+) -> f64 {
+    let (Some(start), Some(now)) = (lvl.rest, lvl.now) else {
+        return base;
+    };
     let sweep = Sweep { pts, orbit };
     let first = highest(start, lvl, &sweep, base, |_, zc| zc);
     if first <= base {
@@ -170,7 +210,13 @@ pub(super) fn standing(b: &PathBuilder, lvl: &LevelCtx, pts: &[Point2], orbit: f
     }
     let posted = b.moves().get(..now.upto.get()).unwrap_or(b.moves());
     let near = near_cuts(lvl, posted, &sweep);
-    let read = |m: &Columns| highest(m, lvl, &sweep, base, |rim, zc| rim.map_or(zc, |q| cut_down_to(lvl, &near, q, column_at(start, q).unwrap_or(zc))));
+    let read = |m: &Columns| {
+        highest(m, lvl, &sweep, base, |rim, zc| {
+            rim.map_or(zc, |q| {
+                cut_down_to(lvl, &near, q, column_at(start, q).unwrap_or(zc))
+            })
+        })
+    };
     now.read(lvl, posted, read).unwrap_or(first)
 }
 
@@ -182,7 +228,10 @@ fn column_at(m: &Columns, q: Point2) -> Option<f64> {
 /// The chords of the feeds in `posted` that can reach under `sweep`.
 fn near_cuts(lvl: &LevelCtx, posted: &[Move], sweep: &Sweep) -> Vec<(Point3, Point3)> {
     let reach = lvl.p.tool_diameter + sweep.orbit;
-    let (mut lo, mut up) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let (mut lo, mut up) = (
+        Point2::new(f64::INFINITY, f64::INFINITY),
+        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     for q in sweep.pts {
         lo = Point2::new(lo.x.min(q.x - reach), lo.y.min(q.y - reach));
         up = Point2::new(up.x.max(q.x + reach), up.y.max(q.y + reach));
@@ -190,7 +239,12 @@ fn near_cuts(lvl: &LevelCtx, posted: &[Move], sweep: &Sweep) -> Vec<(Point3, Poi
     let feeds = posted.iter().filter(|m| m.kind != MoveKind::Rapid);
     feeds
         .flat_map(|m| m.segments3(CHORD_TOL))
-        .filter(|(a, e)| a.x.min(e.x) <= up.x && a.x.max(e.x) >= lo.x && a.y.min(e.y) <= up.y && a.y.max(e.y) >= lo.y)
+        .filter(|(a, e)| {
+            a.x.min(e.x) <= up.x
+                && a.x.max(e.x) >= lo.x
+                && a.y.min(e.y) <= up.y
+                && a.y.max(e.y) >= lo.y
+        })
         .collect()
 }
 
@@ -201,20 +255,37 @@ fn cut_down_to(lvl: &LevelCtx, cuts: &[(Point3, Point3)], q: Point2, z: f64) -> 
     let r = lvl.p.tool_diameter * 0.5;
     let from = |z: f64, at: Point3| {
         let d = (q.x - at.x).hypot(q.y - at.y);
-        if d <= r + Z_EPS { z.min(at.z + lift(lvl, d.min(r))) } else { z }
+        if d <= r + Z_EPS {
+            z.min(at.z + lift(lvl, d.min(r)))
+        } else {
+            z
+        }
     };
     cuts.iter().fold(z, |z, &(a, e)| {
         let (dx, dy) = (e.x - a.x, e.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 1.0 };
-        from(from(from(z, a), e), Point3::new(a.x + dx * t, a.y + dy * t, a.z + (e.z - a.z) * t))
+        let t = if dd > 0.0 {
+            (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        from(
+            from(from(z, a), e),
+            Point3::new(a.x + dx * t, a.y + dy * t, a.z + (e.z - a.z) * t),
+        )
     })
 }
 
 /// [`standing`] on the columns of `m`: `top` gives the height of each one
 /// that the sweep meets, from the point of the rim over it (`None`: the disc
 /// holds its centre) and its top in `m`.
-fn highest(m: &Columns, lvl: &LevelCtx, sweep: &Sweep, base: f64, top: impl Fn(Option<Point2>, f64) -> f64) -> f64 {
+fn highest(
+    m: &Columns,
+    lvl: &LevelCtx,
+    sweep: &Sweep,
+    base: f64,
+    top: impl Fn(Option<Point2>, f64) -> f64,
+) -> f64 {
     let (r, half) = (lvl.p.tool_diameter * 0.5, 0.5 * m.cell());
     let unknown = base.max(lvl.p.material_top());
     // A disc that rides the lattice's own edge is still on it.
@@ -232,7 +303,13 @@ fn highest(m: &Columns, lvl: &LevelCtx, sweep: &Sweep, base: f64, top: impl Fn(O
                 let at = (r - CHORD_TOL).max(0.0);
                 let k = if d > 0.0 { at / d } else { 0.0 };
                 let rim = Point2::new(c.x + (q.x - c.x) * k, c.y + (q.y - c.y) * k);
-                let mut meet = |z: f64, d: f64| hi = hi.max(if z.is_nan() { unknown } else { z - lift(lvl, d) });
+                let mut meet = |z: f64, d: f64| {
+                    hi = hi.max(if z.is_nan() {
+                        unknown
+                    } else {
+                        z - lift(lvl, d)
+                    })
+                };
                 if d < r {
                     meet(top(None, zc), d);
                 }

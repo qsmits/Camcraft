@@ -44,7 +44,11 @@ pub(super) struct Placed {
 
 impl Placed {
     fn same(&self, o: &Self) -> bool {
-        self.at == o.at && self.def.plate.mount == o.def.plate.mount && self.def.vise == o.def.vise && self.def.accessory == o.def.accessory && self.mesh[..] == o.mesh[..]
+        self.at == o.at
+            && self.def.plate.mount == o.def.plate.mount
+            && self.def.vise == o.def.vise
+            && self.def.accessory == o.def.accessory
+            && self.mesh[..] == o.mesh[..]
     }
 
     fn body(&self) -> Vec<Triangle> {
@@ -55,10 +59,22 @@ impl Placed {
 /// The fixtures of `setup`, as they stand.
 pub(super) fn placed_in(world: &World, setup: Option<&str>) -> Vec<Placed> {
     let read = |(name, e)| {
-        let (at, mesh) = (model::transform_of(world, &e).unwrap_or_default(), model::facets_of(world, &e).unwrap_or_default());
-        Some(Placed { name, def: fixture::def_of(world, &e)?, built: vise_print::built_in(world, &e), at, mesh })
+        let (at, mesh) = (
+            model::transform_of(world, &e).unwrap_or_default(),
+            model::facets_of(world, &e).unwrap_or_default(),
+        );
+        Some(Placed {
+            name,
+            def: fixture::def_of(world, &e)?,
+            built: vise_print::built_in(world, &e),
+            at,
+            mesh,
+        })
     };
-    fixture::tagged(world, setup).into_iter().filter_map(read).collect()
+    fixture::tagged(world, setup)
+        .into_iter()
+        .filter_map(read)
+        .collect()
 }
 
 /// See the module.
@@ -78,12 +94,37 @@ pub(super) struct Rehearsal {
 impl Rehearsal {
     pub(super) fn of(world: &World, setup: Option<&str>) -> Self {
         let before = placed_in(world, setup);
-        let fitted = before.iter().filter(|p| p.def.fitted.is_some() && Fit::stands(world, &p.name)).map(|p| p.name.clone()).collect();
-        let marked = |vise: bool| before.iter().filter(move |p| p.def.fitted.is_some() && p.def.vise.is_some() == vise).map(|p| p.name.as_str());
-        let of = |v: &str| marked(false).filter(|n| vise_print::owns(world, v, n)).map(|n| (v.to_owned(), n.to_owned())).collect::<Vec<_>>();
+        let fitted = before
+            .iter()
+            .filter(|p| p.def.fitted.is_some() && Fit::stands(world, &p.name))
+            .map(|p| p.name.clone())
+            .collect();
+        let marked = |vise: bool| {
+            before
+                .iter()
+                .filter(move |p| p.def.fitted.is_some() && p.def.vise.is_some() == vise)
+                .map(|p| p.name.as_str())
+        };
+        let of = |v: &str| {
+            marked(false)
+                .filter(|n| vise_print::owns(world, v, n))
+                .map(|n| (v.to_owned(), n.to_owned()))
+                .collect::<Vec<_>>()
+        };
         let made = marked(true).flat_map(of).collect();
-        let within = vise_facts(world, setup).into_iter().map(|f| (f.vise, f.steel)).collect();
-        Self { twin: twin::of_the_holds(world), setup: setup.map(str::to_owned), before, fitted, made, within, steps: Vec::new() }
+        let within = vise_facts(world, setup)
+            .into_iter()
+            .map(|f| (f.vise, f.steel))
+            .collect();
+        Self {
+            twin: twin::of_the_holds(world),
+            setup: setup.map(str::to_owned),
+            before,
+            fitted,
+            made,
+            within,
+            steps: Vec::new(),
+        }
     }
 
     /// The document as the steps so far leave it.
@@ -101,8 +142,17 @@ impl Rehearsal {
     pub(super) fn moved(&self) -> Vec<String> {
         let now = placed_in(&self.twin, self.setup.as_deref());
         let was = |n: &str| self.before.iter().find(|p| p.name == n);
-        let mut out: Vec<String> = now.iter().filter(|p| was(&p.name).is_none_or(|w| !w.same(p))).map(|p| p.name.clone()).collect();
-        out.extend(self.before.iter().filter(|p| !now.iter().any(|n| n.name == p.name)).map(|p| p.name.clone()));
+        let mut out: Vec<String> = now
+            .iter()
+            .filter(|p| was(&p.name).is_none_or(|w| !w.same(p)))
+            .map(|p| p.name.clone())
+            .collect();
+        out.extend(
+            self.before
+                .iter()
+                .filter(|p| !now.iter().any(|n| n.name == p.name))
+                .map(|p| p.name.clone()),
+        );
         out.sort();
         out
     }
@@ -112,13 +162,17 @@ impl Rehearsal {
     /// away.
     pub(super) fn keeps_its_shape(&self, name: &str) -> Result<(), CommandError> {
         match model::find_by_name(&self.twin, name) {
-            Some(e) if vise_print::reshaped(&self.twin, &e) => Err(CommandError::Invalid(vise_print::not_built(name))),
+            Some(e) if vise_print::reshaped(&self.twin, &e) => {
+                Err(CommandError::Invalid(vise_print::not_built(name)))
+            }
             _ => Ok(()),
         }
     }
 
     pub(super) fn is_vise(&self, name: &str) -> bool {
-        self.before.iter().any(|p| p.name == name && p.def.vise.is_some())
+        self.before
+            .iter()
+            .any(|p| p.name == name && p.def.vise.is_some())
     }
 
     /// CamCraft placed vise `name` with these steps (`whole`), or moved the steel that it
@@ -126,7 +180,12 @@ impl Rehearsal {
     /// step is, and none becomes so. An imported shape gets no placement (`vise_print`).
     pub(super) fn record(&mut self, name: &str, whole: bool) {
         // The mark of a pair that the step took out is nothing.
-        let mine: Vec<Marks> = self.made.iter().filter(|(v, _)| v == name).map(|(_, n)| Marks::of_steel(&self.twin, name, n)).collect();
+        let mine: Vec<Marks> = self
+            .made
+            .iter()
+            .filter(|(v, _)| v == name)
+            .map(|(_, n)| Marks::of_steel(&self.twin, name, n))
+            .collect();
         mine.into_iter().for_each(|mark| self.run(mark));
         let mark = Marks::of_vise(&self.twin, name, whole);
         self.run(mark);
@@ -142,7 +201,10 @@ impl Rehearsal {
             for b in now.iter().filter(|b| b.name != a.name) {
                 let other = b.body();
                 if meet(&solid, &Solid::new(&other)) && !self.met(&a.name, &b.name) {
-                    let why = format!("'{}' would stand in the space of '{1}': move or delete '{1}' first", a.name, b.name);
+                    let why = format!(
+                        "'{}' would stand in the space of '{1}': move or delete '{1}' first",
+                        a.name, b.name
+                    );
                     return Some((a.name.clone(), why));
                 }
             }
@@ -153,7 +215,9 @@ impl Rehearsal {
     /// Did the two share a space before the step?
     fn met(&self, a: &str, b: &str) -> bool {
         let body = |n: &str| self.before.iter().find(|p| p.name == n).map(Placed::body);
-        body(a).zip(body(b)).is_some_and(|(a, b)| meet(&Solid::new(&a), &Solid::new(&b)))
+        body(a)
+            .zip(body(b))
+            .is_some_and(|(a, b)| meet(&Solid::new(&a), &Solid::new(&b)))
     }
 
     /// Why the setup is not right after the step, with the fixture at fault. `vises`:
@@ -164,7 +228,9 @@ impl Rehearsal {
         }
         let facts = vise_facts(&self.twin, self.setup.as_deref());
         for name in vises {
-            let Some(f) = facts.iter().find(|f| f.vise == *name) else { return Some((name.clone(), format!("'{name}' is not there"))) };
+            let Some(f) = facts.iter().find(|f| f.vise == *name) else {
+                return Some((name.clone(), format!("'{name}' is not there")));
+            };
             if let Some(found) = f.held() {
                 return Some((name.clone(), format!("'{}': {}", found.fixture, found.what)));
             }
@@ -180,8 +246,17 @@ impl Rehearsal {
     fn taken_in(&self, now: &[ViseFact]) -> Option<(String, String)> {
         now.iter().find_map(|f| {
             let (_, was) = self.within.iter().find(|(v, _)| *v == f.vise)?;
-            let n = f.steel.iter().find(|n| !was.contains(n) && self.before.iter().any(|p| p.name == **n))?;
-            Some((f.vise.clone(), format!("'{n}' would then stand between the jaws of '{}': move or delete '{n}' first", f.vise)))
+            let n = f
+                .steel
+                .iter()
+                .find(|n| !was.contains(n) && self.before.iter().any(|p| p.name == **n))?;
+            Some((
+                f.vise.clone(),
+                format!(
+                    "'{n}' would then stand between the jaws of '{}': move or delete '{n}' first",
+                    f.vise
+                ),
+            ))
         })
     }
 
@@ -189,7 +264,12 @@ impl Rehearsal {
     /// CamCraft made for it. Before the setup is judged, so that the check has the very
     /// document that the step leaves, and need not judge it again.
     pub(super) fn settle(&mut self, vises: &[String]) {
-        for name in vises.iter().filter(|n| !self.settled(n)).cloned().collect::<Vec<_>>() {
+        for name in vises
+            .iter()
+            .filter(|n| !self.settled(n))
+            .cloned()
+            .collect::<Vec<_>>()
+        {
             let whole = self.fitted.contains(&name);
             self.record(&name, whole);
         }
@@ -203,7 +283,11 @@ impl Rehearsal {
     /// Has vise `name` nothing to write down?
     fn settled(&self, name: &str) -> bool {
         let there = |n: &str| model::find_by_name(&self.twin, n).is_some();
-        let steel = self.made.iter().filter(|(v, n)| v == name && there(n)).all(|(_, n)| vise_print::owns(&self.twin, name, n));
+        let steel = self
+            .made
+            .iter()
+            .filter(|(v, n)| v == name && there(n))
+            .all(|(_, n)| vise_print::owns(&self.twin, name, n));
         steel && (Fit::stands(&self.twin, name) || !self.fitted.iter().any(|f| f == name))
     }
 

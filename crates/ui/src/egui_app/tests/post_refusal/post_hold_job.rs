@@ -41,12 +41,20 @@ fn background(h: &mut Shell, debounce: Duration) {
 }
 
 fn open(h: &mut Shell) {
-    h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::PostProgramDialog);
     h.run_steps(3);
 }
 
 fn tab(h: &mut Shell, tab: PostDialogTab) {
-    h.state_mut().state.post_dialog.as_mut().expect("the dialog is open").tab = tab;
+    h.state_mut()
+        .state
+        .post_dialog
+        .as_mut()
+        .expect("the dialog is open")
+        .tab = tab;
     h.run_steps(3);
 }
 
@@ -55,7 +63,10 @@ fn texts(h: &Shell) -> Vec<String> {
 }
 
 fn line(h: &Shell) -> String {
-    texts(h).into_iter().find(|t| t.starts_with("Verification:")).unwrap_or_default()
+    texts(h)
+        .into_iter()
+        .find(|t| t.starts_with("Verification:"))
+        .unwrap_or_default()
 }
 
 fn has(h: &Shell, t: &str) -> bool {
@@ -98,7 +109,9 @@ fn until_running(h: &mut Shell) {
 /// Hold the next worker at its start until the sender sends or goes.
 fn gate(h: &mut Shell) -> Sender<()> {
     let (tx, rx) = mpsc::channel::<()>();
-    h.state_mut().state.post_jobs.hold.before = Some(Box::new(move || { let _ = rx.recv(); }));
+    h.state_mut().state.post_jobs.hold.before = Some(Box::new(move || {
+        let _ = rx.recv();
+    }));
     tx
 }
 
@@ -111,16 +124,25 @@ fn edit(h: &mut Shell) {
 fn depth(h: &mut Shell, z: f64) {
     let st = &mut h.state_mut().state;
     let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
-    let mut params = model::operation_of(&st.world, &e).expect("op").params.clone();
+    let mut params = model::operation_of(&st.world, &e)
+        .expect("op")
+        .params
+        .clone();
     if let OpParams::Contour { bottom_z, .. } = &mut params {
         *bottom_z = Height::fixed(z);
     }
-    st.pending.push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params });
+    st.pending.push_back(CommandKind::EditOperationParams {
+        name: "Contour1".into(),
+        params,
+    });
     h.run_steps(3);
 }
 
 fn hold_rows(h: &Shell) -> usize {
-    rows::collect(&h.state().state).iter().filter(|r| r.cause.starts_with("The post refuses")).count()
+    rows::collect(&h.state().state)
+        .iter()
+        .filter(|r| r.cause.starts_with("The post refuses"))
+        .count()
 }
 
 /// A frame runs no post: with the job on, the hold is on a worker and the
@@ -130,14 +152,27 @@ fn the_dialog_runs_no_post_in_the_frame() {
     let mut h = postable();
     open(&mut h);
     settle_hold(&mut h);
-    assert_eq!((starts(&h), in_window(&h)), (1, 0), "one hold, on a worker: {}", line(&h));
+    assert_eq!(
+        (starts(&h), in_window(&h)),
+        (1, 0),
+        "one hold, on a worker: {}",
+        line(&h)
+    );
     assert_eq!(line(&h), "Verification: passed");
     h.run_steps(5);
-    assert_eq!((starts(&h), in_window(&h)), (1, 0), "a still frame runs nothing");
+    assert_eq!(
+        (starts(&h), in_window(&h)),
+        (1, 0),
+        "a still frame runs nothing"
+    );
     let mut h = postable();
     h.state_mut().state.post_jobs.background = false;
     open(&mut h);
-    assert_eq!((starts(&h), in_window(&h)), (0, 1), "background off: the window holds, at once");
+    assert_eq!(
+        (starts(&h), in_window(&h)),
+        (0, 1),
+        "background off: the window holds, at once"
+    );
     assert_eq!(line(&h), "Verification: passed");
 }
 
@@ -174,8 +209,16 @@ fn checking_is_never_ready() {
     // The one word that says "ready" is "passed". The row of the operation
     // has the state of its path (this one has a note to read), before and
     // after, and claims no check.
-    let ready = |h: &Shell| texts(h).iter().any(|t| t.contains("passed") || t.contains("Ready"));
-    assert!(has(&h, "Verification: passed") && has(&h, "Review") && ready(&h), "{:?}", texts(&h));
+    let ready = |h: &Shell| {
+        texts(h)
+            .iter()
+            .any(|t| t.contains("passed") || t.contains("Ready"))
+    };
+    assert!(
+        has(&h, "Verification: passed") && has(&h, "Review") && ready(&h),
+        "{:?}",
+        texts(&h)
+    );
     background(&mut h, LONG);
     edit(&mut h);
     h.run_steps(3);
@@ -215,19 +258,30 @@ fn the_hold_key_is_taken_with_its_copy() {
     let mut h = shell_harness();
     background(&mut h, LONG);
     open(&mut h);
-    assert!(h.state().state.post_jobs.hold.waiting(), "asked for the refused seed");
+    assert!(
+        h.state().state.post_jobs.hold.waiting(),
+        "asked for the refused seed"
+    );
     make_the_seed_postable(&mut h);
     let st = &mut h.state_mut().state;
     st.post_jobs.hold.debounce = Duration::ZERO;
     h.run_steps(2);
     settle_hold(&mut h);
-    assert_eq!(line(&h), "Verification: passed", "the hold is of the document as it is");
+    assert_eq!(
+        line(&h),
+        "Verification: passed",
+        "the hold is of the document as it is"
+    );
     let st = &mut h.state_mut().state;
     st.pending.push_back(CommandKind::Undo);
     st.pending.push_back(CommandKind::Undo);
     background(&mut h, LONG);
     h.run_steps(3);
-    assert_ne!(line(&h), "Verification: passed", "an older document is not judged by a newer answer");
+    assert_ne!(
+        line(&h),
+        "Verification: passed",
+        "an older document is not judged by a newer answer"
+    );
 }
 
 /// An answer for a document that moved on while the worker ran is dropped.
@@ -248,8 +302,14 @@ fn a_hold_for_an_older_key_is_dropped() {
         }
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert!(!h.state().state.post_jobs.hold.running(), "the answer arrived");
-    assert!(h.state().state.post_jobs.hold.reading().is_none(), "the old answer is not kept");
+    assert!(
+        !h.state().state.post_jobs.hold.running(),
+        "the answer arrived"
+    );
+    assert!(
+        h.state().state.post_jobs.hold.reading().is_none(),
+        "the old answer is not kept"
+    );
     background(&mut h, LONG);
     h.run_steps(2);
     assert_eq!(line(&h), "Verification: checking");
@@ -266,14 +326,21 @@ fn post_cancels_a_running_hold() {
     let path = std::env::temp_dir().join(format!("camcraft-7054-s4-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::PostProgramFile(path.clone()));
+    st.pending
+        .push_back(CommandKind::PostProgramFile(path.clone()));
     st.drain_actions();
-    assert!(!st.post_jobs.hold.running() && !st.post_jobs.hold.waiting(), "the press dropped the hold");
+    assert!(
+        !st.post_jobs.hold.running() && !st.post_jobs.hold.waiting(),
+        "the press dropped the hold"
+    );
     drop(release);
     st.settle();
     assert!(path.exists(), "the post wrote: {}", *st.status);
     let _ = std::fs::remove_file(&path);
-    assert!(st.post_jobs.hold.reading().is_none(), "the dropped hold kept no answer");
+    assert!(
+        st.post_jobs.hold.reading().is_none(),
+        "the dropped hold kept no answer"
+    );
 }
 
 /// Undo and redo are new documents for the hold, never the older reading.
@@ -285,7 +352,12 @@ fn undo_and_redo_ask_again() {
     assert_eq!(line(&h), "Verification: passed");
     depth(&mut h, 28.0);
     settle_hold(&mut h);
-    assert!(line(&h).starts_with("Verification: not run") || line(&h).starts_with("Verification: failed"), "{}", line(&h));
+    assert!(
+        line(&h).starts_with("Verification: not run")
+            || line(&h).starts_with("Verification: failed"),
+        "{}",
+        line(&h)
+    );
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(2);
     settle_hold(&mut h);
@@ -293,7 +365,11 @@ fn undo_and_redo_ask_again() {
     h.state_mut().state.pending.push_back(CommandKind::Redo);
     h.run_steps(2);
     settle_hold(&mut h);
-    assert!(!line(&h).starts_with("Verification: passed"), "redo is judged again: {}", line(&h));
+    assert!(
+        !line(&h).starts_with("Verification: passed"),
+        "redo is judged again: {}",
+        line(&h)
+    );
     assert_eq!(starts(&h), 4, "one hold for each state");
 }
 
@@ -312,7 +388,10 @@ fn a_document_that_does_not_copy_holds_in_the_window() {
 #[test]
 fn an_agie_job_holds_in_the_window() {
     let mut h = postable();
-    camcraft_app::posting::post_set(&h.state_mut().state.world, &camcraft_app::schema::PostRef::Named(camcraft_app::posting::agie::POST.into()));
+    camcraft_app::posting::post_set(
+        &h.state_mut().state.world,
+        &camcraft_app::schema::PostRef::Named(camcraft_app::posting::agie::POST.into()),
+    );
     open(&mut h);
     settle_hold(&mut h);
     assert_eq!((starts(&h), in_window(&h)), (0, 1), "{}", line(&h));
@@ -338,9 +417,17 @@ fn an_unapplied_change_starts_no_hold() {
     let mut h = postable();
     background(&mut h, LONG);
     open(&mut h);
-    h.state_mut().state.post_dialog.as_mut().expect("open").program_comment = "CHANGED".into();
+    h.state_mut()
+        .state
+        .post_dialog
+        .as_mut()
+        .expect("open")
+        .program_comment = "CHANGED".into();
     h.run_steps(3);
-    assert_eq!(line(&h), "Verification: not run - apply the changes to check them");
+    assert_eq!(
+        line(&h),
+        "Verification: not run - apply the changes to check them"
+    );
     assert!(!h.state().state.post_jobs.hold.waiting() || starts(&h) == 0);
     assert_eq!(starts(&h), 0);
 }
@@ -350,20 +437,37 @@ fn an_unapplied_change_starts_no_hold() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7054_S4_SHOTS_OUT"]
 fn render_post_hold_evidence_7054_s4() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_7054_S4_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_7054_S4_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
-        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
-        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1366.0, 768.0))
+            .build_ui_state(frame, ShellUi::seeded());
+        theme_set(
+            &mut h.state_mut().state.session_prefs,
+            &ThemeRef::Named(theme.to_owned()),
+        );
         background(&mut h, LONG);
         open(&mut h);
         tab(&mut h, PostDialogTab::Operations);
-        h.render().expect("render").save(out.join(format!("{theme}_checking.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{theme}_checking.png")))
+            .expect("save image");
         h.state_mut().state.post_jobs.hold.debounce = Duration::ZERO;
         settle_hold(&mut h);
-        h.render().expect("render").save(out.join(format!("{theme}_failed.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{theme}_failed.png")))
+            .expect("save image");
         make_the_seed_postable(&mut h);
         settle_hold(&mut h);
-        h.render().expect("render").save(out.join(format!("{theme}_passed.png"))).expect("save image");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{theme}_passed.png")))
+            .expect("save image");
     }
 }

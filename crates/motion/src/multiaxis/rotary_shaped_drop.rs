@@ -40,11 +40,11 @@
 //! with the concavity argument of convex analysis; written from
 //! geometry and our own design notes. No vendor code, output or text.
 
-use super::rotary_shaped_body::{body_top, Body};
+use super::axis::Axis;
+use super::rotary_shaped_body::{Body, body_top};
 use super::rotary_shaped_cull::{Bound, Frame};
 use super::rotary_shaped_grid::Grid;
 use super::rotary_shaped_sweep::swept_over;
-use super::axis::Axis;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
@@ -86,8 +86,13 @@ impl ShapedCutter {
             flute_len: tool.flute_len,
         };
         let shaped = matches!(tool.kind, ToolKind::EndMill | ToolKind::BullNose);
-        let sane = cut.radius.is_finite() && cut.radius > 0.0 && cut.corner.is_finite() && cut.corner >= 0.0 && cut.corner < cut.radius;
-        let shank = cut.shank_radius.is_finite() && cut.flute_len.is_finite() && cut.flute_len > 0.0;
+        let sane = cut.radius.is_finite()
+            && cut.radius > 0.0
+            && cut.corner.is_finite()
+            && cut.corner >= 0.0
+            && cut.corner < cut.radius;
+        let shank =
+            cut.shank_radius.is_finite() && cut.flute_len.is_finite() && cut.flute_len > 0.0;
         if !(shaped && sane && shank) {
             return Err(GenError::Invalid(format!(
                 "{kind}: the flat or bull-nose contact law needs a cutter of positive radius with a corner \
@@ -128,15 +133,29 @@ impl ShapedDrop {
     pub fn new(facets: &[Triangle], ax: &Axis, cut: &ShapedCutter) -> Result<Self, GenError> {
         let l = ax.dir.dot(ax.dir).sqrt();
         if !(l.is_finite() && l > 1e-9 && ax.origin.is_finite()) {
-            return Err(GenError::Invalid("the flat-tool drop's rotation axis is not a finite direction".into()));
+            return Err(GenError::Invalid(
+                "the flat-tool drop's rotation axis is not a finite direction".into(),
+            ));
         }
         if facets.is_empty() {
-            return Err(GenError::Invalid("the flat-tool drop has no facets to rest the cutter on".into()));
+            return Err(GenError::Invalid(
+                "the flat-tool drop has no facets to rest the cutter on".into(),
+            ));
         }
         let dir = Point3::new(ax.dir.x / l, ax.dir.y / l, ax.dir.z / l);
-        let mut bodies = vec![Body { rho: cut.radius - GRAZE, flat: (cut.radius - cut.corner - GRAZE).max(0.0), corner: cut.corner, b0: 0.0 }];
+        let mut bodies = vec![Body {
+            rho: cut.radius - GRAZE,
+            flat: (cut.radius - cut.corner - GRAZE).max(0.0),
+            corner: cut.corner,
+            b0: 0.0,
+        }];
         if cut.shank_radius > cut.radius {
-            bodies.push(Body { rho: cut.shank_radius - GRAZE, flat: cut.shank_radius - GRAZE, corner: 0.0, b0: cut.flute_len });
+            bodies.push(Body {
+                rho: cut.shank_radius - GRAZE,
+                flat: cut.shank_radius - GRAZE,
+                corner: 0.0,
+                b0: cut.flute_len,
+            });
         }
         let reach = bodies.iter().map(|b| b.rho).fold(0.0, f64::max);
         let mut tris = Vec::with_capacity(facets.len());
@@ -144,7 +163,9 @@ impl ShapedDrop {
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for (i, t) in facets.iter().enumerate() {
             if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
-                return Err(GenError::Invalid(format!("facet {i} of the flat-tool drop's mesh has a corner that is not finite")));
+                return Err(GenError::Invalid(format!(
+                    "facet {i} of the flat-tool drop's mesh has a corner that is not finite"
+                )));
             }
             let s = [t.a, t.b, t.c].map(|q| (q - ax.origin).dot(dir));
             let own = (s[0].min(s[1]).min(s[2]), s[0].max(s[1]).max(s[2]));
@@ -155,7 +176,15 @@ impl ShapedDrop {
         let frame = Frame::new(ax.origin, dir);
         let bounds: Vec<Bound> = tris.iter().map(|v| frame.bound(v)).collect();
         let grid = Grid::new(&stations, &bounds, 0.5 * reach);
-        Ok(Self { tris, bounds, frame, ends: (lo, hi), bodies, reach, grid })
+        Ok(Self {
+            tris,
+            bounds,
+            frame,
+            ends: (lo, hi),
+            bodies,
+            reach,
+            grid,
+        })
     }
 
     /// Is the cutter at `tip` (axis `a`) grown by `m` - its radius and
@@ -168,18 +197,35 @@ impl ShapedDrop {
     /// clear over any motion that moves none of its points more than `m`.
     pub fn clear_by(&self, tip: Point3, a: Point3, m: f64) -> Result<bool, GenError> {
         let (bodies, n) = self.offset(m)?;
-        Ok(self.scan(tip, a, &bodies[..n], (self.reach + m.max(0.0), m.max(0.0)), (Some(1e-9), true))?.is_none_or(|l| l <= 1e-9))
+        Ok(self
+            .scan(
+                tip,
+                a,
+                &bodies[..n],
+                (self.reach + m.max(0.0), m.max(0.0)),
+                (Some(1e-9), true),
+            )?
+            .is_none_or(|l| l <= 1e-9))
     }
 
     /// The bodies grown by `m` (eroded by a negative one), and how many.
     fn offset(&self, m: f64) -> Result<([Body; 2], usize), GenError> {
-        if !(m.is_finite() && m <= 0.55 * self.reach) || self.bodies.iter().any(|b| b.rho + m <= 0.0) {
-            return Err(GenError::Invalid(format!("the flat-tool drop cannot offset its cutter by {m} mm")));
+        if !(m.is_finite() && m <= 0.55 * self.reach)
+            || self.bodies.iter().any(|b| b.rho + m <= 0.0)
+        {
+            return Err(GenError::Invalid(format!(
+                "the flat-tool drop cannot offset its cutter by {m} mm"
+            )));
         }
         let mut bodies = [self.bodies[0]; 2];
         for (to, b) in bodies.iter_mut().zip(&self.bodies) {
             let corner = (b.corner + m).max(0.0);
-            *to = Body { rho: b.rho + m, flat: b.rho + m - corner, corner, b0: b.b0 - m };
+            *to = Body {
+                rho: b.rho + m,
+                flat: b.rho + m - corner,
+                corner,
+                b0: b.b0 - m,
+            };
         }
         Ok((bodies, self.bodies.len()))
     }
@@ -192,14 +238,26 @@ impl ShapedDrop {
     /// point that is not finite, is refused.
     pub fn lift(&self, tip: Point3, a: Point3) -> Result<Option<f64>, GenError> {
         // Air under the tip counts too: no azimuth is culled.
-        self.scan(tip, a, &self.bodies, (self.reach, f64::INFINITY), (None, false))
+        self.scan(
+            tip,
+            a,
+            &self.bodies,
+            (self.reach, f64::INFINITY),
+            (None, false),
+        )
     }
 
     /// The lift (as [`ShapedDrop::lift`]) where it is over `floor`, None
     /// where it is not or nothing is under the cutter: the seat, which
     /// reads no deeper air than that.
     pub fn lift_over(&self, tip: Point3, a: Point3, floor: f64) -> Result<Option<f64>, GenError> {
-        let best = self.scan(tip, a, &self.bodies, (self.reach, (-floor).max(0.0)), (Some(floor), false))?;
+        let best = self.scan(
+            tip,
+            a,
+            &self.bodies,
+            (self.reach, (-floor).max(0.0)),
+            (Some(floor), false),
+        )?;
         Ok(best.filter(|l| *l > floor))
     }
 
@@ -216,7 +274,11 @@ impl ShapedDrop {
     /// point that is not finite.
     fn square(&self, tip: Point3, a: Point3) -> Result<(), GenError> {
         let al = a.dot(a).sqrt();
-        if !(tip.is_finite() && a.is_finite() && (al - 1.0).abs() <= SQUARE && a.dot(self.frame.dir).abs() <= SQUARE) {
+        if !(tip.is_finite()
+            && a.is_finite()
+            && (al - 1.0).abs() <= SQUARE
+            && a.dot(self.frame.dir).abs() <= SQUARE)
+        {
             return Err(GenError::Invalid(format!(
                 "the flat-tool drop reads a radial pose only: ({:.6}, {:.6}, {:.6}) at ({:.3}, {:.3}, {:.3}) is not one",
                 a.x, a.y, a.z, tip.x, tip.y, tip.z
@@ -230,7 +292,13 @@ impl ShapedDrop {
     /// `tb` without turning? The swept law of
     /// [`super::rotary_shaped_sweep`] on the cutter eroded by `allow`
     /// ([`ShapedDrop::clear_by`]): along the pose or across it.
-    pub fn swept_clear(&self, ta: Point3, tb: Point3, a: Point3, allow: f64) -> Result<bool, GenError> {
+    pub fn swept_clear(
+        &self,
+        ta: Point3,
+        tb: Point3,
+        a: Point3,
+        allow: f64,
+    ) -> Result<bool, GenError> {
         self.square(ta, a)?;
         self.square(tb, a)?;
         let (bodies, n) = self.offset(-allow)?;
@@ -240,17 +308,26 @@ impl ShapedDrop {
         let d = frame(tb - ta);
         let (sa, sb) = ((ta - origin).dot(dir), (tb - origin).dot(dir));
         let window = self.frame.window_over(ta, tb, a, self.reach, 0.0);
-        let low = bodies[..n].iter().map(|b| b.b0).fold(f64::INFINITY, f64::min);
+        let low = bodies[..n]
+            .iter()
+            .map(|b| b.b0)
+            .fold(f64::INFINITY, f64::min);
         let mut clear = true;
-        self.grid.near((sa.min(sb) - self.reach, sa.max(sb) + self.reach), window, |i| {
-            let bound = &self.bounds[i];
-            if bound.top(ta, a).max(bound.top(tb, a)) <= low || !bound.meets_slide(ta, tb, a, self.reach, window) {
-                return false;
-            }
-            let v = self.tris[i].map(|p| frame(p - ta));
-            clear = !bodies[..n].iter().any(|b| swept_over(&v, d, b, 1e-9));
-            !clear
-        });
+        self.grid.near(
+            (sa.min(sb) - self.reach, sa.max(sb) + self.reach),
+            window,
+            |i| {
+                let bound = &self.bounds[i];
+                if bound.top(ta, a).max(bound.top(tb, a)) <= low
+                    || !bound.meets_slide(ta, tb, a, self.reach, window)
+                {
+                    return false;
+                }
+                let v = self.tris[i].map(|p| frame(p - ta));
+                clear = !bodies[..n].iter().any(|b| swept_over(&v, d, b, 1e-9));
+                !clear
+            },
+        );
         Ok(clear)
     }
 
@@ -259,7 +336,14 @@ impl ShapedDrop {
     /// first value over it (a clearance question, not a measure).
     /// `reach` is the widest body's radius and how far its bottom stands
     /// below the tip.
-    fn scan(&self, tip: Point3, a: Point3, bodies: &[Body], (reach, down): (f64, f64), (floor, stop): (Option<f64>, bool)) -> Result<Option<f64>, GenError> {
+    fn scan(
+        &self,
+        tip: Point3,
+        a: Point3,
+        bodies: &[Body],
+        (reach, down): (f64, f64),
+        (floor, stop): (Option<f64>, bool),
+    ) -> Result<Option<f64>, GenError> {
         let (origin, dir) = (self.frame.origin, self.frame.dir);
         self.square(tip, a)?;
         let s = (tip - origin).dot(dir);
@@ -273,11 +357,15 @@ impl ShapedDrop {
         let low = bodies.iter().map(|b| b.b0).fold(f64::INFINITY, f64::min);
         self.grid.near((s - reach, s + reach), window, |i| {
             let bound = &self.bounds[i];
-            if best.is_some_and(|b| bound.top(tip, a) - low <= b) || !bound.meets(tip, a, reach, window) {
+            if best.is_some_and(|b| bound.top(tip, a) - low <= b)
+                || !bound.meets(tip, a, reach, window)
+            {
                 return false;
             }
             let v = self.tris[i].map(local);
-            let out = |k: fn(&Point3) -> f64| v.iter().all(|p| k(p) > reach) || v.iter().all(|p| k(p) < -reach);
+            let out = |k: fn(&Point3) -> f64| {
+                v.iter().all(|p| k(p) > reach) || v.iter().all(|p| k(p) < -reach)
+            };
             if out(|p| p.x) || out(|p| p.y) {
                 return false;
             }

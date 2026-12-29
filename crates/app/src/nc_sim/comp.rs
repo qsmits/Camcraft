@@ -8,7 +8,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_gcode::{CutterRadii, DReading, GcodeError, ParseOptions, ParsedProgram};
 
-use super::{map_tools, NcSimError, NcSimOptions};
+use super::{NcSimError, NcSimOptions, map_tools};
 
 /// The words of the refusal when a compensated program has no stated D reading.
 pub const NO_READING: &str = "no D reading is stated - set NcSimOptions::comp to DReading::Radius (the D register holds the cutter radius) or DReading::Wear (the program is the cutter-centre path)";
@@ -27,7 +27,11 @@ fn tool_radii(world: &World, opts: &NcSimOptions) -> Result<Vec<(u32, f64)>, NcS
     Ok(map
         .tools
         .iter()
-        .filter_map(|t| crate::operation::tool_law::cutting_radius(&t.tool).ok().map(|r| (t.number, r)))
+        .filter_map(|t| {
+            crate::operation::tool_law::cutting_radius(&t.tool)
+                .ok()
+                .map(|r| (t.number, r))
+        })
         .collect())
 }
 
@@ -36,11 +40,18 @@ fn tool_radii(world: &World, opts: &NcSimOptions) -> Result<Vec<(u32, f64)>, NcS
 /// # Errors
 /// The parser's refusal (naming the missing reading for a compensated program with none), a
 /// reading stated together with caller radii, and a `D` word of a tool other than the cutting one.
-pub(super) fn parse(world: &World, text: &str, parse: &ParseOptions, opts: &NcSimOptions) -> Result<ParsedProgram, NcSimError> {
+pub(super) fn parse(
+    world: &World,
+    text: &str,
+    parse: &ParseOptions,
+    opts: &NcSimOptions,
+) -> Result<ParsedProgram, NcSimError> {
     let as_parse = |e: GcodeError| NcSimError::Parse(e.to_string());
     let Some(reading) = opts.comp else {
         return camcraft_gcode::parse_with(text, parse).map_err(|e| match e {
-            GcodeError::CutterComp { .. } if parse.cutter_radii == CutterRadii::default() => NcSimError::Parse(format!("{e} ({NO_READING})")),
+            GcodeError::CutterComp { .. } if parse.cutter_radii == CutterRadii::default() => {
+                NcSimError::Parse(format!("{e} ({NO_READING})"))
+            }
             e => as_parse(e),
         });
     };
@@ -50,7 +61,10 @@ pub(super) fn parse(world: &World, text: &str, parse: &ParseOptions, opts: &NcSi
         ));
     }
     let tools = tool_radii(world, opts)?;
-    let options = ParseOptions { cutter_radii: reading.radii(&tools), ..parse.clone() };
+    let options = ParseOptions {
+        cutter_radii: reading.radii(&tools),
+        ..parse.clone()
+    };
     let program = camcraft_gcode::parse_with(text, &options).map_err(as_parse)?;
     if reading == DReading::Radius {
         camcraft_gcode::check_span_tools(&program, &tools).map_err(as_parse)?;

@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 #[cfg(not(target_arch = "wasm32"))]
 use egui_wgpu::wgpu;
 
-pub use camcraft_gpu::{device_async, AdapterKind, HeadlessGpu, REQUIRE_GPU_ENV};
+pub use camcraft_gpu::{AdapterKind, HeadlessGpu, REQUIRE_GPU_ENV, device_async};
 #[cfg(not(target_arch = "wasm32"))]
 pub use camcraft_gpu::{device, device_for_test};
 
@@ -51,7 +51,9 @@ impl Drop for GpuGuard {
 /// so one failure does not cascade into the other GPU tests.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn gpu_guard() -> GpuGuard {
-    let lock = GPU_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let lock = GPU_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let now = HOLDERS.fetch_add(1, Ordering::SeqCst).saturating_add(1);
     MAX_HOLDERS.fetch_max(now, Ordering::SeqCst);
     GpuGuard { _lock: lock }
@@ -60,7 +62,10 @@ pub fn gpu_guard() -> GpuGuard {
 /// `(guards alive now, the most guards alive at one time)`, for the pins.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn gpu_holders() -> (usize, usize) {
-    (HOLDERS.load(Ordering::SeqCst), MAX_HOLDERS.load(Ordering::SeqCst))
+    (
+        HOLDERS.load(Ordering::SeqCst),
+        MAX_HOLDERS.load(Ordering::SeqCst),
+    )
 }
 
 /// The shared test device and the lock that a test holds while it uses it.
@@ -89,9 +94,11 @@ pub fn test_gpu(suite: &str) -> Result<Option<TestGpu>, String> {
         device_for_test(suite).map(|gpu| gpu.map(|g| (Arc::new(g.device), Arc::new(g.queue))))
     });
     match shared {
-        Ok(Some((device, queue))) => {
-            Ok(Some(TestGpu { device: Arc::clone(device), queue: Arc::clone(queue), _guard: guard }))
-        }
+        Ok(Some((device, queue))) => Ok(Some(TestGpu {
+            device: Arc::clone(device),
+            queue: Arc::clone(queue),
+            _guard: guard,
+        })),
         Ok(None) => {
             eprintln!("*** {suite}: SKIPPED (no adapter) - NOT a pass ***");
             Ok(None)

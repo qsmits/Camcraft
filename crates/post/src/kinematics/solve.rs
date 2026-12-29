@@ -119,8 +119,9 @@ impl AcSolver {
                             required_deg: nearest,
                             min_deg,
                             max_deg,
-                            hint: "tool tilt angle cannot fit within A travel limits on this branch"
-                                .to_string(),
+                            hint:
+                                "tool tilt angle cannot fit within A travel limits on this branch"
+                                    .to_string(),
                         });
                     }
                     continue;
@@ -203,8 +204,8 @@ impl AcSolver {
             };
 
             for a_cmd in a_choices {
-                let cost =
-                    self.v.weight_a * (a_cmd - ref_a).abs() + self.v.weight_c * (c_cmd - c_cost_ref).abs();
+                let cost = self.v.weight_a * (a_cmd - ref_a).abs()
+                    + self.v.weight_c * (c_cmd - c_cost_ref).abs();
                 let replace = match best {
                     None => true,
                     Some((_, best_cost)) => cost < best_cost - 1e-12,

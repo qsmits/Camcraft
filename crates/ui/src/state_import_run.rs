@@ -36,7 +36,10 @@ impl State {
         // #1874: the unit chosen for a STEP file that states none.
         let units = self.take_step_units(&path);
         if let (Some(b), false) = (budget, self.step_budget.explicit) {
-            *self.status = format!("importing {} under its recorded STEP facet budget of {b}…", file_label(&path));
+            *self.status = format!(
+                "importing {} under its recorded STEP facet budget of {b}…",
+                file_label(&path)
+            );
         }
         let worker = ImportWorker::new();
         let (stop, ended) = (worker.stop.clone(), worker.ended.clone());
@@ -93,7 +96,11 @@ impl State {
                 self.import.stop = None;
                 // #6721: a link import that never lands is not the next one.
                 self.forget_link_import();
-                let file = self.import.file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
+                let file = self
+                    .import
+                    .file
+                    .take()
+                    .map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
                 self.import.started = None;
                 *self.status = crate::status_reasons::word_line("import failed");
                 // #5955: the failure is told in the Issues card and a notice.
@@ -114,7 +121,8 @@ impl State {
             let secs = t0.elapsed().as_secs_f64();
             if secs >= 1.0 {
                 let label = self
-                    .import.file
+                    .import
+                    .file
                     .as_deref()
                     .map_or_else(|| "model".to_string(), file_label);
                 *self.status = format!("importing {label}… {secs:.0}s");

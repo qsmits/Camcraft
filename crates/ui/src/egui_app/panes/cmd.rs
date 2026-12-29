@@ -8,8 +8,8 @@ use crate::state::State;
 use super::super::viewport_bar::Nav;
 
 use super::TYPES;
-use super::table;
 use super::gates::{NO_STOCK_TIP, browser_refusal, has_stock, no_tool_for, tool_law_note};
+use super::table;
 
 /// One command of the shell: its identity plus the state it reads for
 /// enabled, toggled, label and tip. The ribbon row (`row_plan`), the menus,
@@ -83,7 +83,13 @@ pub(super) const MAX_PINS: usize = 4;
 /// the registry's (`ribbon_geometry`).
 #[cfg(test)]
 fn anchor(title: &'static str) -> Group {
-    Group { title, caption: None, cells: table::ribbon_group(title), menu: Vec::new(), section: None }
+    Group {
+        title,
+        caption: None,
+        cells: table::ribbon_group(title),
+        menu: Vec::new(),
+        section: None,
+    }
 }
 
 /// One ribbon group: its buttons and its menu.
@@ -123,14 +129,8 @@ pub(in crate::egui_app) fn ribbon_plan(
 }
 
 #[cfg(test)]
-fn ribbon_geometry(
-    machine: camcraft_app::machine::Kind,
-    pinned: &[usize],
-) -> Vec<Group> {
-    let mut plan = vec![
-        anchor(table::FILE),
-        anchor(table::SETUP),
-    ];
+fn ribbon_geometry(machine: camcraft_app::machine::Kind, pinned: &[usize]) -> Vec<Group> {
+    let mut plan = vec![anchor(table::FILE), anchor(table::SETUP)];
     // Pinned kinds first among the Create groups, in pin order - and
     // only those the machine can run, so the hiding law has one more
     // surface saying the same thing (a pin to other work survives in
@@ -188,7 +188,6 @@ fn ribbon_geometry(
     plan
 }
 
-
 /// #4498: the AccessKit name of the Generate cell and menu row. The
 /// operation page has its own "Generate" button, so the shell's command
 /// names its subject; the name still starts with the visible word.
@@ -206,7 +205,7 @@ pub(in crate::egui_app) fn access_name(c: Cmd) -> Option<&'static str> {
 /// Create cells and the section doors.
 pub(in crate::egui_app) fn label_of(c: Cmd) -> &'static str {
     match c {
-        Cmd::Create(_) => "op", // formatted by the group row; ribbon shows TYPES
+        Cmd::Create(_) => "op",      // formatted by the group row; ribbon shows TYPES
         Cmd::Activate(_) => "Setup", // the menu row has the setup's name (`setup_named`)
         Cmd::More(s) => s.label(),
         other => match table::row_of(other) {
@@ -276,9 +275,12 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
         Cmd::Post => with_key("Post NC program (validation gate), then review it", c),
-        Cmd::Setups => "The page of the active setup: machine, stock, work zero, tools and workholding".into(),
-        Cmd::Activate(n) => setup_named(state, n)
-            .map_or_else(String::new, |name| format!("Make {name} the active setup: the ribbon shows the operations of its machine")),
+        Cmd::Setups => {
+            "The page of the active setup: machine, stock, work zero, tools and workholding".into()
+        }
+        Cmd::Activate(n) => setup_named(state, n).map_or_else(String::new, |name| {
+            format!("Make {name} the active setup: the ribbon shows the operations of its machine")
+        }),
         Cmd::Stock => "Stock definition".into(),
         Cmd::Origin => "Work offset (WCS)".into(),
         Cmd::Tools => "Tool library".into(),
@@ -305,7 +307,18 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
                     let f = camcraft_app::operation::KindInfo::ALL[i].family();
                     let (fword, mword) = (f.work(), f.machine());
                     // #670: plasma work has no mill-turn to fall back on.
-                    let or_mt = if matches!(f, camcraft_app::operation::Family::Plasma | camcraft_app::operation::Family::WireEdm | camcraft_app::operation::Family::Sinker | camcraft_app::operation::Family::Waterjet | camcraft_app::operation::Family::Laser) { "" } else { " or a mill-turn" };
+                    let or_mt = if matches!(
+                        f,
+                        camcraft_app::operation::Family::Plasma
+                            | camcraft_app::operation::Family::WireEdm
+                            | camcraft_app::operation::Family::Sinker
+                            | camcraft_app::operation::Family::Waterjet
+                            | camcraft_app::operation::Family::Laser
+                    ) {
+                        ""
+                    } else {
+                        " or a mill-turn"
+                    };
                     format!(
                         "The document's machine is a {} - {fword} operations do not drive it; mount a {mword}{or_mt} (Setup > Machine)",
                         machine.word()
@@ -321,30 +334,38 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
                 }
             }
         }
-        Cmd::More(s) => format!("The other {} operations", crate::ribbon_tabs::section_word(s)),
+        Cmd::More(s) => format!(
+            "The other {} operations",
+            crate::ribbon_tabs::section_word(s)
+        ),
         Cmd::Undo => with_key("Undo", c),
         Cmd::Redo => with_key("Redo", c),
         Cmd::Run => with_key("Generate the selected operation", c),
         Cmd::RegenerateStale | Cmd::RegenerateAll => regeneration_tip(c, state).into(),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
-        Cmd::Paths => if state.show_all_paths {
-            "Hide every toolpath".into()
-        } else {
-            "Show every cached toolpath".into()
-        },
-        Cmd::Simulate => with_key("Simulate tool moves (transport bar)", c),
-        Cmd::Deviate => {
-            "Judge the program's stock against the model (deviation map)".into()
+        Cmd::Paths => {
+            if state.show_all_paths {
+                "Hide every toolpath".into()
+            } else {
+                "Show every cached toolpath".into()
+            }
         }
+        Cmd::Simulate => with_key("Simulate tool moves (transport bar)", c),
+        Cmd::Deviate => "Judge the program's stock against the model (deviation map)".into(),
         Cmd::View => "Show or hide the panels, or reset the layout".into(),
         Cmd::Theme => "Pick the theme and the colour-vision mode".into(),
         Cmd::Copy => with_key("Copy the selected operation", c),
         Cmd::Paste => with_key("Paste the copied operation", c),
         Cmd::Quit => with_key("Quit the application", c),
         Cmd::Projection => with_key("Switch between perspective and orthographic projection", c),
-        Cmd::Measure => with_key("Measure features: click faces, edges and points in the view and read their sizes", c),
-        Cmd::Settings => "Open the Settings window: appearance, graphics, graphics device and updates".into(),
+        Cmd::Measure => with_key(
+            "Measure features: click faces, edges and points in the view and read their sizes",
+            c,
+        ),
+        Cmd::Settings => {
+            "Open the Settings window: appearance, graphics, graphics device and updates".into()
+        }
         Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
         Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),
     }
@@ -353,9 +374,15 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
 /// What a greyed kind needs, in shop words: "Chamfer needs a chamfer mill or spot drill;
 /// add one in Tools". A click on it gives the whole reason (`follow_gate`).
 fn needs_tool(i: usize) -> String {
-    let Some(k) = operation::KindInfo::ALL.get(i) else { return String::new() };
+    let Some(k) = operation::KindInfo::ALL.get(i) else {
+        return String::new();
+    };
     let tools = operation::tool_gate::kinds_phrase(k.tool_kinds);
-    let a = if tools.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    let a = if tools.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
     format!("{} needs {a} {tools}; add one in Tools", k.caption)
 }
 

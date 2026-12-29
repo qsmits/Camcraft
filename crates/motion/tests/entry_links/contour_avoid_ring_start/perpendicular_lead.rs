@@ -29,11 +29,19 @@ const STEPPED: &str = "the link from the helix";
 fn the_link_from_a_helix_transition_to_a_perpendicular_lead_cuts_one_stepdown() {
     for entry in FIRST {
         for length in [3.0, 5.0] {
-            let t = contour(&square(20.0), &helix_after(entry, length, 10.0)).expect("the input of issue #8870");
+            let t = contour(&square(20.0), &helix_after(entry, length, 10.0))
+                .expect("the input of issue #8870");
             let what = format!("{entry:?}, Perpendicular {length}");
             assert_safe(&t, STEP, &what);
-            assert!(t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z), "{what}: the transition is still a helix");
-            assert!(t.notes.iter().any(|n| n.contains(STEPPED)), "{what}: the extra cut is named: {:?}", t.notes);
+            assert!(
+                t.moves.iter().any(|m| m.arc.is_some() && m.to.z < m.from.z),
+                "{what}: the transition is still a helix"
+            );
+            assert!(
+                t.notes.iter().any(|n| n.contains(STEPPED)),
+                "{what}: the extra cut is named: {:?}",
+                t.notes
+            );
         }
     }
 }
@@ -78,9 +86,19 @@ fn a_perpendicular_lead_of_any_length_leaves_a_helix_transition_within_one_stepd
 /// level's column is open: neither gets a cut that it does not need.
 #[test]
 fn a_helix_with_no_link_or_in_an_opened_column_gets_no_extra_cut() {
-    let small = contour(&square(20.0), &helix_after(Entry3D::Ramp, 3.0, 1.0)).expect("a small helix");
-    assert!(!small.notes.iter().any(|n| n.contains(STEPPED)), "{:?}", small.notes);
-    let first = contour(&square(20.0), &helix_after(Entry3D::Helix, 3.0, 10.0)).expect("a Helix entry");
+    let small =
+        contour(&square(20.0), &helix_after(Entry3D::Ramp, 3.0, 1.0)).expect("a small helix");
+    assert!(
+        !small.notes.iter().any(|n| n.contains(STEPPED)),
+        "{:?}",
+        small.notes
+    );
+    let first =
+        contour(&square(20.0), &helix_after(Entry3D::Helix, 3.0, 10.0)).expect("a Helix entry");
     assert_safe(&first, STEP, "a Helix entry");
-    assert!(!first.notes.iter().any(|n| n.contains(STEPPED)), "{:?}", first.notes);
+    assert!(
+        !first.notes.iter().any(|n| n.contains(STEPPED)),
+        "{:?}",
+        first.notes
+    );
 }

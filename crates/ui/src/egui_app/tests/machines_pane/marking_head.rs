@@ -20,14 +20,22 @@ fn a_sheet_machine_takes_a_marking_head_refuses_bad_codes_and_saves() {
     type_into(&mut h, "Marking head on M-code", "30");
     type_into(&mut h, "Marking head off M-code", "111");
     h.get_by_label("Validation: 1 refusal - save blocked");
-    assert!(h.query_all_by_label_contains("an offset of zero is the cutting head itself").count() >= 1);
+    assert!(
+        h.query_all_by_label_contains("an offset of zero is the cutting head itself")
+            .count()
+            >= 1
+    );
     press(&mut h, "Save machine");
     assert_eq!(prompt(&h), None);
 
     type_into(&mut h, "Marking head X offset", "2");
     type_into(&mut h, "Marking head Y offset", "-1");
     h.get_by_label("Validation: 1 refusal - save blocked");
-    assert!(h.query_all_by_label_contains("the control already gives M30 a meaning").count() >= 1);
+    assert!(
+        h.query_all_by_label_contains("the control already gives M30 a meaning")
+            .count()
+            >= 1
+    );
 
     type_into(&mut h, "Marking head on M-code", "110");
     h.get_by_label("Validation: passes");

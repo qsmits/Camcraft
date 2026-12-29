@@ -54,8 +54,18 @@ impl Turn {
         let angle = |p: Point3| (p.y - o.y).atan2(p.x - o.x);
         let r = (radius(m.from), radius(m.to));
         let turn = angle(m.to) - angle(m.from);
-        let d = if arc.ccw { turn.rem_euclid(TAU) } else { -(-turn).rem_euclid(TAU) };
-        (r.0.min(r.1) > f64::EPSILON && d.is_finite() && d != 0.0).then_some(Turn { m: *m, o, r, a0: angle(m.from), d })
+        let d = if arc.ccw {
+            turn.rem_euclid(TAU)
+        } else {
+            -(-turn).rem_euclid(TAU)
+        };
+        (r.0.min(r.1) > f64::EPSILON && d.is_finite() && d != 0.0).then_some(Turn {
+            m: *m,
+            o,
+            r,
+            a0: angle(m.from),
+            d,
+        })
     }
 
     /// The point at `u`; the move's own ends to the bit.
@@ -67,7 +77,11 @@ impl Turn {
             return self.m.to;
         }
         let (th, r) = (self.a0 + self.d * u, self.r.0 + (self.r.1 - self.r.0) * u);
-        Point3::new(self.o.x + r * th.cos(), self.o.y + r * th.sin(), self.m.from.z + (self.m.to.z - self.m.from.z) * u)
+        Point3::new(
+            self.o.x + r * th.cos(),
+            self.o.y + r * th.sin(),
+            self.m.from.z + (self.m.to.z - self.m.from.z) * u,
+        )
     }
 
     /// The parameters where the arc crosses the edge `pq`, added to `out`.
@@ -99,7 +113,8 @@ impl Turn {
                 let (th, r) = (self.a0 + self.d * u, self.r.0 + (self.r.1 - self.r.0) * u);
                 let (g, slope) = (
                     side(self.o.x + r * th.cos(), self.o.y + r * th.sin()),
-                    (self.r.1 - self.r.0) * (nx * th.cos() + ny * th.sin()) + r * self.d * (ny * th.cos() - nx * th.sin()),
+                    (self.r.1 - self.r.0) * (nx * th.cos() + ny * th.sin())
+                        + r * self.d * (ny * th.cos() - nx * th.sin()),
                 );
                 let step = g / slope;
                 if !step.is_finite() || step.abs() > 1e-3 {
@@ -125,7 +140,11 @@ impl Turn {
         (0..=n).all(|k| {
             let p = self.at(u0 + (u1 - u0) * k as f64 / n as f64);
             let p = Point2::new(p.x, p.y);
-            allow.contains(p) || edges.segs.iter().any(|(a, b)| off_segment(p, *a, *b) <= slack)
+            allow.contains(p)
+                || edges
+                    .segs
+                    .iter()
+                    .any(|(a, b)| off_segment(p, *a, *b) <= slack)
         })
     }
 
@@ -137,7 +156,9 @@ impl Turn {
             return m;
         }
         (m.from, m.to) = (self.at(u0), self.at(u1));
-        m.arc = m.arc.filter(|a| !arc_under_floor(m.from, m.to, a.center, a.ccw, a.plane));
+        m.arc = m
+            .arc
+            .filter(|a| !arc_under_floor(m.from, m.to, a.center, a.ccw, a.plane));
         m
     }
 }
@@ -146,7 +167,11 @@ impl Turn {
 fn off_segment(p: Point2, a: Point2, b: Point2) -> f64 {
     let (ex, ey) = (b.x - a.x, b.y - a.y);
     let l2 = ex * ex + ey * ey;
-    let t = if l2 > 0.0 { (((p.x - a.x) * ex + (p.y - a.y) * ey) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (((p.x - a.x) * ex + (p.y - a.y) * ey) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - a.x - ex * t).hypot(p.y - a.y - ey * t)
 }
 
@@ -158,7 +183,13 @@ pub(super) fn pieces(edges: &Edges, allow: &Region, m: &Move, tol: f64) -> Vec<M
         let mut out = Vec::new();
         for (a, b) in m.segments3(tol.min(ARC_TOL)) {
             let kept = edges.clip(allow, a, b);
-            out.extend(kept.into_iter().map(|(from, to)| Move { rotary: None, from, to, arc: None, ..*m }));
+            out.extend(kept.into_iter().map(|(from, to)| Move {
+                rotary: None,
+                from,
+                to,
+                arc: None,
+                ..*m
+            }));
         }
         return out;
     };
@@ -171,7 +202,9 @@ pub(super) fn pieces(edges: &Edges, allow: &Region, m: &Move, tol: f64) -> Vec<M
     let mut kept: Vec<(f64, f64)> = Vec::new();
     for w in us.windows(2) {
         let mid = turn.at(0.5 * (w[0] + w[1]));
-        if !allow.contains(Point2::new(mid.x, mid.y)) && !turn.hugs(edges, allow, slack(tol), (w[0], w[1])) {
+        if !allow.contains(Point2::new(mid.x, mid.y))
+            && !turn.hugs(edges, allow, slack(tol), (w[0], w[1]))
+        {
             continue;
         }
         match kept.last_mut() {
@@ -179,7 +212,10 @@ pub(super) fn pieces(edges: &Edges, allow: &Region, m: &Move, tol: f64) -> Vec<M
             _ => kept.push((w[0], w[1])),
         }
     }
-    kept.into_iter().map(|(u0, u1)| turn.piece(u0, u1)).filter(|p| p.from != p.to).collect()
+    kept.into_iter()
+        .map(|(u0, u1)| turn.piece(u0, u1))
+        .filter(|p| p.from != p.to)
+        .collect()
 }
 
 #[cfg(test)]

@@ -21,10 +21,16 @@ const PIECE: usize = 40;
 
 /// The largest contact angle (deg) of the cuts of `path` after its entries,
 /// and its place.
-pub(super) fn load(areas: &Areas, walls: &Region, path: &Toolpath) -> Result<(f64, Point2), GenError> {
+pub(super) fn load(
+    areas: &Areas,
+    walls: &Region,
+    path: &Toolpath,
+) -> Result<(f64, Point2), GenError> {
     let (deg, at) = largest(walls, path, areas.r)?;
     if !deg.is_finite() {
-        return Err(refuse("is refused: the contact angle of its moves cannot be read"));
+        return Err(refuse(
+            "is refused: the contact angle of its moves cannot be read",
+        ));
     }
     Ok((deg, at))
 }
@@ -44,13 +50,22 @@ pub(super) fn proved(areas: &Areas, path: &Toolpath, zs: &[f64], top: f64) -> Re
 /// length: its two ends say nothing about an island between them (#8874).
 pub(super) fn within(areas: &Areas, path: &Toolpath, top: f64) -> Result<(), GenError> {
     let may = geometry(areas.finish.offset_fine(CUT_TOLERANCE, CHORD))?;
-    for m in path.moves.iter().filter(|m| m.from.z.min(m.to.z) < top - 1e-6) {
+    for m in path
+        .moves
+        .iter()
+        .filter(|m| m.from.z.min(m.to.z) < top - 1e-6)
+    {
         crate::cancel::check_inner()?;
         for (a, b) in m.segments3(CHORD) {
             let (pa, pb) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
-            let clear = may.contains(pa) && may.contains(pb) && (pa == pb || geometry(may.clip_polyline(&[pa, pb], false))?.is_empty());
+            let clear = may.contains(pa)
+                && may.contains(pb)
+                && (pa == pb || geometry(may.clip_polyline(&[pa, pb], false))?.is_empty());
             if !clear {
-                return Err(refuse(&format!("is refused: a move at X{:.3} Y{:.3} would cut into a wall or an island", pb.x, pb.y)));
+                return Err(refuse(&format!(
+                    "is refused: a move at X{:.3} Y{:.3} would cut into a wall or an island",
+                    pb.x, pb.y
+                )));
             }
         }
     }
@@ -72,7 +87,10 @@ pub(super) fn covers(areas: &Areas, path: &Toolpath, z: f64) -> Result<(), GenEr
             let at = Point2::new(m.to.x, m.to.y);
             let disc = geometry(Region::sweep(&[vec![at]], r - 2.0 * CUT_TOLERANCE))?;
             if rest.area() - geometry(rest.difference(&disc))?.area() > PLUNGE_AREA {
-                return Err(refuse(&format!("is refused: a plunge at X{:.3} Y{:.3} would go into material", at.x, at.y)));
+                return Err(refuse(&format!(
+                    "is refused: a plunge at X{:.3} Y{:.3} would go into material",
+                    at.x, at.y
+                )));
             }
         }
         for (a, b) in m.segments3(CHORD) {
@@ -92,7 +110,12 @@ pub(super) fn covers(areas: &Areas, path: &Toolpath, z: f64) -> Result<(), GenEr
         }
     }
     cut(&mut rest, &mut walk, r)?;
-    if let Some(q) = rest.loops().iter().find(|l| l.area() > 0.0).and_then(|l| l.points().first()) {
+    if let Some(q) = rest
+        .loops()
+        .iter()
+        .find(|l| l.area() > 0.0)
+        .and_then(|l| l.points().first())
+    {
         return Err(refuse(&format!(
             "is refused: the moves leave {:.4} mm2 of material at Z{z:.3}, near X{:.3} Y{:.3}",
             rest.area(),

@@ -54,7 +54,13 @@ fn twin(nm: f64, p: &Pocket3DParams) -> Twin {
     // #4620: the wrap's 0.5 radial leave shifts the lattice to 7.5 - k *
     // stepdown; the measuring stock stays the r7 skin.
     let reads = read_levels_on(&dev, 7.0, 7.5, 0.0, p.stepdown);
-    Twin { nm, reads, notes: dev.notes, verts: PEAK.with(|c| c.get()), len_r: PEAK_LEN.with(|c| c.get()) / R }
+    Twin {
+        nm,
+        reads,
+        notes: dev.notes,
+        verts: PEAK.with(|c| c.get()),
+        len_r: PEAK_LEN.with(|c| c.get()) / R,
+    }
 }
 
 /// The verdict every twin shares: no level refused past the planning
@@ -63,23 +69,60 @@ fn twin(nm: f64, p: &Pocket3DParams) -> Twin {
 /// held; and the budget margins stated above.
 fn assert_same_verdict(what: &str, t: &Twin, levels: &[f64]) {
     let nm = t.nm;
-    println!("{what}, openings {nm} nm deeper: peak attempt {} vertices, {:.0} r", t.verts, t.len_r);
+    println!(
+        "{what}, openings {nm} nm deeper: peak attempt {} vertices, {:.0} r",
+        t.verts, t.len_r
+    );
     for r in &t.reads {
         println!(
             "  radius {:.3}: {} planar moves ({} arcs), load {:.1}% D, breaks>5 {}, rings {}",
-            r.rho, r.moves, r.arcs, r.load * 100.0, r.breaks, r.ringed(7.0)
+            r.rho,
+            r.moves,
+            r.arcs,
+            r.load * 100.0,
+            r.breaks,
+            r.ringed(7.0)
         );
     }
-    assert!(!t.notes.iter().any(|n| n.contains("planning budget")), "{what} at {nm} nm: refused past the budget: {:?}", t.notes);
-    assert!(planner_overloads(&t.notes).is_empty(), "{what} at {nm} nm: {:?}", t.notes);
+    assert!(
+        !t.notes.iter().any(|n| n.contains("planning budget")),
+        "{what} at {nm} nm: refused past the budget: {:?}",
+        t.notes
+    );
+    assert!(
+        planner_overloads(&t.notes).is_empty(),
+        "{what} at {nm} nm: {:?}",
+        t.notes
+    );
     for &rho in levels {
-        let Some(r) = t.reads.iter().find(|r| (r.rho - rho).abs() < 1e-6) else { panic!("{what} at {nm} nm: radius {rho} is not cut: {:?}", t.notes) };
-        assert!(r.arcs > 0 && !r.ringed(7.0) && !r.named, "{what} at {nm} nm: radius {rho} is HSM-planned: {:?}", t.notes);
-        assert!(r.load <= crate::load::DEFAULT_OPTIMAL_LOAD * 1.35, "{what} at {nm} nm: radius {rho}: load {:.1}% D", r.load * 100.0);
-        assert_eq!(r.breaks, 0, "{what} at {nm} nm: radius {rho}: in-cut breaks past 5 deg");
+        let Some(r) = t.reads.iter().find(|r| (r.rho - rho).abs() < 1e-6) else {
+            panic!("{what} at {nm} nm: radius {rho} is not cut: {:?}", t.notes)
+        };
+        assert!(
+            r.arcs > 0 && !r.ringed(7.0) && !r.named,
+            "{what} at {nm} nm: radius {rho} is HSM-planned: {:?}",
+            t.notes
+        );
+        assert!(
+            r.load <= crate::load::DEFAULT_OPTIMAL_LOAD * 1.35,
+            "{what} at {nm} nm: radius {rho}: load {:.1}% D",
+            r.load * 100.0
+        );
+        assert_eq!(
+            r.breaks, 0,
+            "{what} at {nm} nm: radius {rho}: in-cut breaks past 5 deg"
+        );
     }
-    assert!(t.verts > 0 && t.verts as f64 * GEOM_MARGIN <= GEOM_MAX as f64, "{what} at {nm} nm: {} vertices in one attempt", t.verts);
-    assert!(t.len_r * LEN_MARGIN <= WORK_MAX, "{what} at {nm} nm: {:.0} r in one attempt", t.len_r);
+    assert!(
+        t.verts > 0 && t.verts as f64 * GEOM_MARGIN <= GEOM_MAX as f64,
+        "{what} at {nm} nm: {} vertices in one attempt",
+        t.verts
+    );
+    assert!(
+        t.len_r * LEN_MARGIN <= WORK_MAX,
+        "{what} at {nm} nm: {:.0} r in one attempt",
+        t.len_r
+    );
 }
 
 fn check_r7_bar_twin(nm: f64) {
@@ -93,7 +136,12 @@ fn check_r7_bar_twin(nm: f64) {
 }
 
 fn check_window_twin(nm: f64) {
-    let p = Pocket3DParams { top_z: 16.0, bottom_z: 4.0, stepdown: 1.0, ..params(PocketStrategy::Adaptive) };
+    let p = Pocket3DParams {
+        top_z: 16.0,
+        bottom_z: 4.0,
+        stepdown: 1.0,
+        ..params(PocketStrategy::Adaptive)
+    };
     assert_same_verdict("the window", &twin(nm, &p), &[6.5, 5.5]);
 }
 
@@ -101,43 +149,63 @@ fn check_window_twin(nm: f64) {
 /// HSM-planned in every twin (split per #3430 from the 5-thread pool).
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed r7 bar, 0 nm twin)"]
-fn the_r7_bar_decides_the_same_at_0_nm() { check_r7_bar_twin(0.0); }
+fn the_r7_bar_decides_the_same_at_0_nm() {
+    check_r7_bar_twin(0.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed r7 bar, 8 nm twin)"]
-fn the_r7_bar_decides_the_same_at_8_nm() { check_r7_bar_twin(8.0); }
+fn the_r7_bar_decides_the_same_at_8_nm() {
+    check_r7_bar_twin(8.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed r7 bar, 16 nm twin)"]
-fn the_r7_bar_decides_the_same_at_16_nm() { check_r7_bar_twin(16.0); }
+fn the_r7_bar_decides_the_same_at_16_nm() {
+    check_r7_bar_twin(16.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed r7 bar, 62 nm twin)"]
-fn the_r7_bar_decides_the_same_at_62_nm() { check_r7_bar_twin(62.0); }
+fn the_r7_bar_decides_the_same_at_62_nm() {
+    check_r7_bar_twin(62.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed r7 bar, 250 nm twin)"]
-fn the_r7_bar_decides_the_same_at_250_nm() { check_r7_bar_twin(250.0); }
+fn the_r7_bar_decides_the_same_at_250_nm() {
+    check_r7_bar_twin(250.0);
+}
 
 /// The window (`rotary_adaptive`'s 12 long window, 1 mm stepdown): levels
 /// 6.5 and 5.5 are HSM-planned in every twin, no break past 5 degrees
 /// (split per #3430 from the 5-thread pool).
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window, 0 nm twin)"]
-fn the_window_decides_the_same_at_0_nm() { check_window_twin(0.0); }
+fn the_window_decides_the_same_at_0_nm() {
+    check_window_twin(0.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window, 8 nm twin)"]
-fn the_window_decides_the_same_at_8_nm() { check_window_twin(8.0); }
+fn the_window_decides_the_same_at_8_nm() {
+    check_window_twin(8.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window, 16 nm twin)"]
-fn the_window_decides_the_same_at_16_nm() { check_window_twin(16.0); }
+fn the_window_decides_the_same_at_16_nm() {
+    check_window_twin(16.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window, 62 nm twin)"]
-fn the_window_decides_the_same_at_62_nm() { check_window_twin(62.0); }
+fn the_window_decides_the_same_at_62_nm() {
+    check_window_twin(62.0);
+}
 
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window, 250 nm twin)"]
-fn the_window_decides_the_same_at_250_nm() { check_window_twin(250.0); }
+fn the_window_decides_the_same_at_250_nm() {
+    check_window_twin(250.0);
+}

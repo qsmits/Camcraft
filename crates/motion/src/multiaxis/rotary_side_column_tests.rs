@@ -15,11 +15,23 @@ use crate::geometry::Point3;
 /// column.
 #[test]
 fn the_tangent_root_on_an_oblique_edge_is_the_top() {
-    let v = [Point3::new(-5.0, 1.0, 0.0), Point3::new(5.0, 1.0, 10.0), Point3::new(-5.0, 1.0, -10.0)];
-    let (d, u, m) = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 0.0, 1.0));
-    let (top, at) = column_top(v, Point3::ZERO, u, m, d, 0.0, 3.0).expect("the edge meets the column");
+    let v = [
+        Point3::new(-5.0, 1.0, 0.0),
+        Point3::new(5.0, 1.0, 10.0),
+        Point3::new(-5.0, 1.0, -10.0),
+    ];
+    let (d, u, m) = (
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(0.0, 0.0, 1.0),
+    );
+    let (top, at) =
+        column_top(v, Point3::ZERO, u, m, d, 0.0, 3.0).expect("the edge meets the column");
     let want = 5.0 + 3.0 * 2f64.sqrt();
     assert!((top - want).abs() < 1e-9, "top {top} != {want}");
     // The meeting point is on the edge at w = 3 / sqrt 2.
-    assert!((at.x - 3.0 / 2f64.sqrt()).abs() < 1e-9 && (at.z - (at.x + 5.0)).abs() < 1e-9, "{at:?}");
+    assert!(
+        (at.x - 3.0 / 2f64.sqrt()).abs() < 1e-9 && (at.z - (at.x + 5.0)).abs() < 1e-9,
+        "{at:?}"
+    );
 }

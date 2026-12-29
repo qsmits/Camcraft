@@ -23,10 +23,22 @@ use flecs_ecs::prelude::World;
 fn block(yaw_deg: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "block",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+        ),
+    );
     if yaw_deg != 0.0 {
-        let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()) };
-        h.execute(&world, MoveModel::new(&world, "block", loc).expect("turn the block"));
+        let loc = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()),
+        };
+        h.execute(
+            &world,
+            MoveModel::new(&world, "block", loc).expect("turn the block"),
+        );
     }
     world
 }
@@ -37,10 +49,19 @@ fn block(yaw_deg: f64) -> World {
 fn bore(tilt_deg: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("bore", cylinder(20.0, 10.0, 48)));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bore", cylinder(20.0, 10.0, 48)),
+    );
     if tilt_deg != 0.0 {
-        let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(tilt_deg.to_radians(), 0.0, 0.0) };
-        h.execute(&world, MoveModel::new(&world, "bore", loc).expect("tilt the bore"));
+        let loc = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: quat_from_euler(tilt_deg.to_radians(), 0.0, 0.0),
+        };
+        h.execute(
+            &world,
+            MoveModel::new(&world, "bore", loc).expect("tilt the bore"),
+        );
     }
     world
 }
@@ -56,10 +77,15 @@ fn face(world: &World, entity: &str, p: [f64; 3]) -> GeoSel {
     let id = f
         .faces
         .iter()
-        .find(|f| (f.normal[0] * p[0] + f.normal[1] * p[1] + f.normal[2] * p[2] - f.offset).abs() < 1e-9)
+        .find(|f| {
+            (f.normal[0] * p[0] + f.normal[1] * p[1] + f.normal[2] * p[2] - f.offset).abs() < 1e-9
+        })
         .map(|f| f.id)
         .expect("the model has that face");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Face(id) }
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Face(id),
+    }
 }
 
 fn edge(world: &World, entity: &str, a: [f64; 3], b: [f64; 3]) -> GeoSel {
@@ -72,7 +98,10 @@ fn edge(world: &World, entity: &str, a: [f64; 3], b: [f64; 3]) -> GeoSel {
         })
         .map(|c| c.id)
         .expect("the model has that edge");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Chain(id) }
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Chain(id),
+    }
 }
 
 fn corner(world: &World, entity: &str, at: [f64; 3]) -> GeoSel {
@@ -82,7 +111,10 @@ fn corner(world: &World, entity: &str, at: [f64; 3]) -> GeoSel {
         .find(|&vi| f.verts[vi as usize] == at)
         .and_then(|vi| feature::vertex_id(&f, vi))
         .expect("the model has that corner");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Vertex(id) }
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Vertex(id),
+    }
 }
 
 /// The 20 x 20 x 10 block tipped `tilt_deg` about X: a part off the
@@ -90,10 +122,22 @@ fn corner(world: &World, entity: &str, at: [f64; 3]) -> GeoSel {
 fn tilted_block(tilt_deg: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "block",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+        ),
+    );
     if tilt_deg != 0.0 {
-        let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(tilt_deg.to_radians(), 0.0, 0.0) };
-        h.execute(&world, MoveModel::new(&world, "block", loc).expect("tip the block"));
+        let loc = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: quat_from_euler(tilt_deg.to_radians(), 0.0, 0.0),
+        };
+        h.execute(
+            &world,
+            MoveModel::new(&world, "block", loc).expect("tip the block"),
+        );
     }
     world
 }
@@ -106,8 +150,16 @@ fn wall_patch(world: &World, name: &str) -> GeoSel {
         .into_iter()
         .max_by_key(|p| p.faces.len())
         .expect("the wall welds to a patch");
-    assert_eq!(p.faces.len(), 48, "one strip per segment: {:?}", p.faces.len());
-    GeoSel { entity: name.into(), feature: FeatureSel::Patch(p.id) }
+    assert_eq!(
+        p.faces.len(),
+        48,
+        "one strip per segment: {:?}",
+        p.faces.len()
+    );
+    GeoSel {
+        entity: name.into(),
+        feature: FeatureSel::Patch(p.id),
+    }
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -128,26 +180,61 @@ fn z_face_x_edge_and_origin_corner_reproduce_the_3_2_1_frame() {
     let front = edge(&w, "block", [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]);
     let c0 = corner(&w, "block", [0.0, 0.0, 10.0]);
     let c1 = corner(&w, "block", [20.0, 0.0, 10.0]);
-    let a = align_roles(&w, &[(top.clone(), Role::Z), (front.clone(), Role::X), (c0.clone(), Role::Origin)])
-        .expect("face, edge, corner");
-    assert!(near(a.pos, [0.0, 0.0, 10.0]), "origin on the corner: {:?}", a.pos);
+    let a = align_roles(
+        &w,
+        &[
+            (top.clone(), Role::Z),
+            (front.clone(), Role::X),
+            (c0.clone(), Role::Origin),
+        ],
+    )
+    .expect("face, edge, corner");
+    assert!(
+        near(a.pos, [0.0, 0.0, 10.0]),
+        "origin on the corner: {:?}",
+        a.pos
+    );
     assert!(near(a.x, [1.0, 0.0, 0.0]), "X along the edge: {:?}", a.x);
     assert!(near(a.y, [0.0, 1.0, 0.0]), "right-handed: {:?}", a.y);
-    let flipped = align_roles(&w, &[(top.clone(), Role::Z), (front, Role::X), (c1, Role::Origin)])
-        .expect("the far corner");
-    assert!(near(flipped.x, [-1.0, 0.0, 0.0]), "X runs from the origin along the edge: {:?}", flipped.x);
+    let flipped = align_roles(
+        &w,
+        &[(top.clone(), Role::Z), (front, Role::X), (c1, Role::Origin)],
+    )
+    .expect("the far corner");
+    assert!(
+        near(flipped.x, [-1.0, 0.0, 0.0]),
+        "X runs from the origin along the edge: {:?}",
+        flipped.x
+    );
     let t = block(30.0);
     let top = face(&t, "block", [10.0, 10.0, 10.0]);
     let front = edge(&t, "block", [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]);
     let c = corner(&t, "block", [0.0, 0.0, 10.0]);
-    let r = align_roles(&t, &[(top.clone(), Role::Z), (front.clone(), Role::X), (c.clone(), Role::Origin)])
-        .expect("aligned");
+    let r = align_roles(
+        &t,
+        &[
+            (top.clone(), Role::Z),
+            (front.clone(), Role::X),
+            (c.clone(), Role::Origin),
+        ],
+    )
+    .expect("aligned");
     let (s, cc) = 30f64.to_radians().sin_cos();
-    assert!(close(r.x, [cc, s, 0.0], 1e-9), "X follows the turned edge: {:?}", r.x);
+    assert!(
+        close(r.x, [cc, s, 0.0], 1e-9),
+        "X follows the turned edge: {:?}",
+        r.x
+    );
     assert!(near(r.z, [0.0, 0.0, 1.0]), "{:?}", r.z);
     assert!((r.yaw_deg - 30.0).abs() < 1e-9, "{r:?}");
     let legacy = camcraft_app::pick::align_321(&t, &[top, front, c]).expect("3-2-1 agrees");
-    assert!(close(r.x, legacy.x, 1e-9) && close(r.y, legacy.y, 1e-9) && close(r.z, legacy.z, 1e-9) && close(r.pos, legacy.pos, 1e-9), "role table vs 3-2-1:\n{r:?}\n{legacy:?}");
+    assert!(
+        close(r.x, legacy.x, 1e-9)
+            && close(r.y, legacy.y, 1e-9)
+            && close(r.z, legacy.z, 1e-9)
+            && close(r.pos, legacy.pos, 1e-9),
+        "role table vs 3-2-1:\n{r:?}\n{legacy:?}"
+    );
 }
 
 #[test]
@@ -160,9 +247,14 @@ fn the_third_axis_role_is_derived_right_handed_never_read() {
     let top = face(&w, "block", [10.0, 10.0, 10.0]);
     let front = edge(&w, "block", [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]);
     let left = edge(&w, "block", [0.0, 0.0, 0.0], [0.0, 0.0, 10.0]); // stands where Y never can
-    let two = align_roles(&w, &[(top.clone(), Role::Z), (front.clone(), Role::X)]).expect("two axes");
-    let three = align_roles(&w, &[(top, Role::Z), (front, Role::X), (left, Role::Y)]).expect("three axes");
-    assert!(near(two.x, three.x) && near(two.y, three.y) && near(two.z, three.z), "Y is derived, not read:\n{two:?}\n{three:?}");
+    let two =
+        align_roles(&w, &[(top.clone(), Role::Z), (front.clone(), Role::X)]).expect("two axes");
+    let three =
+        align_roles(&w, &[(top, Role::Z), (front, Role::X), (left, Role::Y)]).expect("three axes");
+    assert!(
+        near(two.x, three.x) && near(two.y, three.y) && near(two.z, three.z),
+        "Y is derived, not read:\n{two:?}\n{three:?}"
+    );
     assert!(near(three.y, [0.0, 1.0, 0.0]));
 }
 
@@ -176,12 +268,34 @@ fn a_z_face_a_y_edge_and_a_corner_build_the_upright_frame() {
     let top = face(&w, "block", [10.0, 10.0, 10.0]);
     let side = edge(&w, "block", [0.0, 0.0, 10.0], [0.0, 20.0, 10.0]);
     let c = corner(&w, "block", [0.0, 0.0, 10.0]);
-    let a = align_roles(&w, &[(top, Role::Z), (side, Role::Y), (c, Role::Origin)]).expect("Z face, Y edge, corner");
-    assert!(near(a.x, [1.0, 0.0, 0.0]), "X derived right-handed: {:?}", a.x);
-    assert!(near(a.y, [0.0, 1.0, 0.0]), "Y stands on the picked edge: {:?}", a.y);
-    assert!(near(a.z, [0.0, 0.0, 1.0]), "Z stands on the picked face: {:?}", a.z);
-    assert!(near(a.pos, [0.0, 0.0, 10.0]), "origin on the corner: {:?}", a.pos);
-    assert!([a.roll_deg, a.pitch_deg, a.yaw_deg].iter().all(|v| v.abs() < 1e-9), "identity turn: {a:?}");
+    let a = align_roles(&w, &[(top, Role::Z), (side, Role::Y), (c, Role::Origin)])
+        .expect("Z face, Y edge, corner");
+    assert!(
+        near(a.x, [1.0, 0.0, 0.0]),
+        "X derived right-handed: {:?}",
+        a.x
+    );
+    assert!(
+        near(a.y, [0.0, 1.0, 0.0]),
+        "Y stands on the picked edge: {:?}",
+        a.y
+    );
+    assert!(
+        near(a.z, [0.0, 0.0, 1.0]),
+        "Z stands on the picked face: {:?}",
+        a.z
+    );
+    assert!(
+        near(a.pos, [0.0, 0.0, 10.0]),
+        "origin on the corner: {:?}",
+        a.pos
+    );
+    assert!(
+        [a.roll_deg, a.pitch_deg, a.yaw_deg]
+            .iter()
+            .all(|v| v.abs() < 1e-9),
+        "identity turn: {a:?}"
+    );
 }
 
 #[test]
@@ -206,7 +320,11 @@ fn every_reachable_pair_puts_each_pick_on_its_own_axis() {
             u[0] * v[1] - u[1] * v[0],
         ]
     };
-    let (z_dir, x_dir, y_dir) = (turn([0.0, 0.0, 1.0]), turn([1.0, 0.0, 0.0]), turn([0.0, 1.0, 0.0]));
+    let (z_dir, x_dir, y_dir) = (
+        turn([0.0, 0.0, 1.0]),
+        turn([1.0, 0.0, 0.0]),
+        turn([0.0, 1.0, 0.0]),
+    );
     // The corner stands at one end of both edges, so #187's siding rule
     // pins both edge directions: each runs from the corner toward its
     // far end, exactly the turned local direction.
@@ -219,8 +337,15 @@ fn every_reachable_pair_puts_each_pick_on_its_own_axis() {
         (&top, Role::Z, &along_y, Role::Y),
         (&along_x, Role::X, &along_y, Role::Y),
     ] {
-        let a = align_roles(&w, &[(f1.clone(), r1), (f2.clone(), r2), (c.clone(), Role::Origin)])
-            .expect("two axes and an origin on the tipped block");
+        let a = align_roles(
+            &w,
+            &[
+                (f1.clone(), r1),
+                (f2.clone(), r2),
+                (c.clone(), Role::Origin),
+            ],
+        )
+        .expect("two axes and an origin on the tipped block");
         let dir_of = |role: Role| match role {
             Role::Z => z_dir,
             Role::X => x_dir,
@@ -257,12 +382,19 @@ fn a_bore_wall_picked_as_z_stands_upright_with_a_pinned_sign() {
     // straight edge of its own, so a block beside it supplies the X.
     let w = bore(0.0);
     let mut h = History::default();
-    h.execute(&w, ImportModel::from_mesh("block", cube(Point3::new(30.0, 0.0, 0.0), Point3::new(50.0, 20.0, 10.0))));
+    h.execute(
+        &w,
+        ImportModel::from_mesh(
+            "block",
+            cube(Point3::new(30.0, 0.0, 0.0), Point3::new(50.0, 20.0, 10.0)),
+        ),
+    );
     let wall = wall_patch(&w, "bore");
     let front = edge(&w, "block", [30.0, 0.0, 10.0], [50.0, 0.0, 10.0]);
     let one = align_roles(&w, &[(front.clone(), Role::X)]);
     assert!(one.is_err(), "one axis alone must refuse");
-    let a = align_roles(&w, &[(wall, Role::Z), (front, Role::X)]).expect("wall sets Z, edge sets X");
+    let a =
+        align_roles(&w, &[(wall, Role::Z), (front, Role::X)]).expect("wall sets Z, edge sets X");
     assert!(near(a.z, [0.0, 0.0, 1.0]), "wall axis, +Z root: {:?}", a.z);
     // No origin pick: the origin is the second axis pick's anchor -
     // whichever end the walk started at, with X running away from it -
@@ -270,7 +402,11 @@ fn a_bore_wall_picked_as_z_stands_upright_with_a_pinned_sign() {
     let starts_a = near(a.pos, [30.0, 0.0, 10.0]);
     let starts_b = near(a.pos, [50.0, 0.0, 10.0]);
     assert!(starts_a || starts_b, "origin at an edge end: {:?}", a.pos);
-    let away = if starts_a { [1.0, 0.0, 0.0] } else { [-1.0, 0.0, 0.0] };
+    let away = if starts_a {
+        [1.0, 0.0, 0.0]
+    } else {
+        [-1.0, 0.0, 0.0]
+    };
     assert!(near(a.x, away), "X runs away from the anchor: {:?}", a.x);
 }
 
@@ -281,27 +417,61 @@ fn a_tilted_bore_wall_fits_its_real_axis_and_centre() {
     // wall facets themselves, tilted and centred.
     let w = bore(20.0);
     let mut h = History::default();
-    h.execute(&w, ImportModel::from_mesh("block", cube(Point3::new(30.0, 0.0, 0.0), Point3::new(50.0, 20.0, 10.0))));
+    h.execute(
+        &w,
+        ImportModel::from_mesh(
+            "block",
+            cube(Point3::new(30.0, 0.0, 0.0), Point3::new(50.0, 20.0, 10.0)),
+        ),
+    );
     let wall = wall_patch(&w, "bore");
     let top = face(&w, "block", [40.0, 10.0, 10.0]);
-    let a = align_roles(&w, &[(wall.clone(), Role::Z), (top.clone(), Role::X)]).expect("tilted wall sets Z, block face sets X");
+    let a = align_roles(&w, &[(wall.clone(), Role::Z), (top.clone(), Role::X)])
+        .expect("tilted wall sets Z, block face sets X");
     let q = quat_from_euler(20f64.to_radians(), 0.0, 0.0);
     let want = quat_rotate_point(q, Point3::new(0.0, 0.0, 1.0));
     let mut want = [want.x, want.y, want.z];
     if want[2] < 0.0 {
         want = [-want[0], -want[1], -want[2]]; // the same +Z root rule
     }
-    assert!(close(a.z, want, 1e-9), "fitted axis follows the tilt:\n{:?}\nwant {want:?}", a.z);
-    assert!(a.x.iter().zip(a.z).map(|(u, v)| u * v).sum::<f64>().abs() < 1e-9, "X squared to the fitted axis: {:?}", a.x);
-    assert!(a.y.iter().zip(a.x).map(|(u, v)| u * v).sum::<f64>().abs() < 1e-9, "right-handed: {:?}", a.y);
+    assert!(
+        close(a.z, want, 1e-9),
+        "fitted axis follows the tilt:\n{:?}\nwant {want:?}",
+        a.z
+    );
+    assert!(
+        a.x.iter().zip(a.z).map(|(u, v)| u * v).sum::<f64>().abs() < 1e-9,
+        "X squared to the fitted axis: {:?}",
+        a.x
+    );
+    assert!(
+        a.y.iter().zip(a.x).map(|(u, v)| u * v).sum::<f64>().abs() < 1e-9,
+        "right-handed: {:?}",
+        a.y
+    );
     // The same wall also picked as Origin sits on the fitted axis at
     // its middle: the exact axis datum is that wall (a line, no plane),
     // so nothing is projected - a bore's centre stays in its bore.
-    let b = align_roles(&w, &[(wall.clone(), Role::Z), (top, Role::X), (wall, Role::Origin)])
-        .expect("wall sets Z and centres the origin");
+    let b = align_roles(
+        &w,
+        &[
+            (wall.clone(), Role::Z),
+            (top, Role::X),
+            (wall, Role::Origin),
+        ],
+    )
+    .expect("wall sets Z and centres the origin");
     let centre = quat_rotate_point(q, Point3::new(0.0, 0.0, 5.0));
-    assert!(close(b.pos, [centre.x, centre.y, centre.z], 1e-6), "bore centre: {:?} want {centre:?}", b.pos);
-    assert!(close(b.z, want, 1e-9), "Z still the fitted wall axis: {:?}", b.z);
+    assert!(
+        close(b.pos, [centre.x, centre.y, centre.z], 1e-6),
+        "bore centre: {:?} want {centre:?}",
+        b.pos
+    );
+    assert!(
+        close(b.z, want, 1e-9),
+        "Z still the fitted wall axis: {:?}",
+        b.z
+    );
 }
 
 #[test]
@@ -313,13 +483,32 @@ fn the_origin_projects_onto_a_z_face_and_anchors_on_its_centroid() {
     let top = face(&w, "block", [10.0, 10.0, 10.0]);
     let front = face(&w, "block", [10.0, 0.0, 5.0]);
     let c = corner(&w, "block", [0.0, 20.0, 0.0]); // far below the top plane
-    let a = align_roles(&w, &[(top.clone(), Role::Z), (front.clone(), Role::X), (c, Role::Origin)])
-        .expect("two faces and a corner");
+    let a = align_roles(
+        &w,
+        &[
+            (top.clone(), Role::Z),
+            (front.clone(), Role::X),
+            (c, Role::Origin),
+        ],
+    )
+    .expect("two faces and a corner");
     assert!(near(a.z, [0.0, 0.0, 1.0]), "{:?}", a.z);
-    assert!(close(a.pos, [0.0, 20.0, 10.0], 1e-9), "corner projected up onto the top plane: {:?}", a.pos);
+    assert!(
+        close(a.pos, [0.0, 20.0, 10.0], 1e-9),
+        "corner projected up onto the top plane: {:?}",
+        a.pos
+    );
     let no_origin = align_roles(&w, &[(top, Role::Z), (front, Role::X)]).expect("two faces");
-    assert!(close(no_origin.pos, [10.0, 0.0, 10.0], 1e-9), "front face centroid, on the top plane: {:?}", no_origin.pos);
-    assert!(near(no_origin.x, [0.0, -1.0, 0.0]), "X out of the front face: {:?}", no_origin.x);
+    assert!(
+        close(no_origin.pos, [10.0, 0.0, 10.0], 1e-9),
+        "front face centroid, on the top plane: {:?}",
+        no_origin.pos
+    );
+    assert!(
+        near(no_origin.x, [0.0, -1.0, 0.0]),
+        "X out of the front face: {:?}",
+        no_origin.x
+    );
     assert!(near(no_origin.y, [1.0, 0.0, 0.0]), "{:?}", no_origin.y);
 }
 
@@ -336,24 +525,53 @@ fn an_edge_as_the_first_axis_reads_unit_on_a_part_tipped_off_the_table() {
     let upright = edge(&w, "block", [0.0, 0.0, 0.0], [0.0, 0.0, 10.0]);
     let side = face(&w, "block", [20.0, 10.0, 5.0]);
     let c = corner(&w, "block", [0.0, 0.0, 0.0]);
-    let a = align_roles(&w, &[(upright, Role::Z), (side, Role::X), (c, Role::Origin)])
-        .expect("edge sets Z, face sets X, corner is the origin");
+    let a = align_roles(
+        &w,
+        &[(upright, Role::Z), (side, Role::X), (c, Role::Origin)],
+    )
+    .expect("edge sets Z, face sets X, corner is the origin");
     let len = |v: [f64; 3]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
     let dot = |u: [f64; 3], v: [f64; 3]| u.iter().zip(v).map(|(a, b)| a * b).sum::<f64>();
     for axis in [a.x, a.y, a.z] {
         assert!((len(axis) - 1.0).abs() < 1e-9, "unit axes: {axis:?}");
     }
-    assert!(dot(a.x, a.y).abs() < 1e-9 && dot(a.x, a.z).abs() < 1e-9 && dot(a.y, a.z).abs() < 1e-9, "square axes:\n{:?}\n{:?}\n{:?}", a.x, a.y, a.z);
+    assert!(
+        dot(a.x, a.y).abs() < 1e-9 && dot(a.x, a.z).abs() < 1e-9 && dot(a.y, a.z).abs() < 1e-9,
+        "square axes:\n{:?}\n{:?}\n{:?}",
+        a.x,
+        a.y,
+        a.z
+    );
     let q = quat_from_euler(25f64.to_radians(), 0.0, 0.0);
     let want = |v: Point3| {
         let r = quat_rotate_point(q, v);
         [r.x, r.y, r.z]
     };
-    assert!(close(a.x, want(Point3::new(1.0, 0.0, 0.0)), 1e-9), "X out of the side face: {:?}", a.x);
-    assert!(close(a.z, want(Point3::new(0.0, 0.0, 1.0)), 1e-9), "Z along the tipped edge: {:?}", a.z);
-    assert!(close(a.y, want(Point3::new(0.0, 1.0, 0.0)), 1e-9), "right-handed: {:?}", a.y);
-    assert!((a.roll_deg - 25.0).abs() < 1e-9 && a.pitch_deg.abs() < 1e-9 && a.yaw_deg.abs() < 1e-9, "the tip reads true: {:?}", (a.roll_deg, a.pitch_deg, a.yaw_deg));
-    assert!(close(a.pos, [0.0, 0.0, 0.0], 1e-9), "origin at the corner that sided the edge: {:?}", a.pos);
+    assert!(
+        close(a.x, want(Point3::new(1.0, 0.0, 0.0)), 1e-9),
+        "X out of the side face: {:?}",
+        a.x
+    );
+    assert!(
+        close(a.z, want(Point3::new(0.0, 0.0, 1.0)), 1e-9),
+        "Z along the tipped edge: {:?}",
+        a.z
+    );
+    assert!(
+        close(a.y, want(Point3::new(0.0, 1.0, 0.0)), 1e-9),
+        "right-handed: {:?}",
+        a.y
+    );
+    assert!(
+        (a.roll_deg - 25.0).abs() < 1e-9 && a.pitch_deg.abs() < 1e-9 && a.yaw_deg.abs() < 1e-9,
+        "the tip reads true: {:?}",
+        (a.roll_deg, a.pitch_deg, a.yaw_deg)
+    );
+    assert!(
+        close(a.pos, [0.0, 0.0, 0.0], 1e-9),
+        "origin at the corner that sided the edge: {:?}",
+        a.pos
+    );
 }
 
 #[test]
@@ -369,16 +587,63 @@ fn every_degenerate_role_set_is_refused_by_name() {
         assert!(e.contains(want), "{want:?} not in {e:?}");
     };
     says(&[], "two axes, plus an optional origin");
-    says(&[(top.clone(), Role::Z)], "two axes, plus an optional origin");
-    says(&[(c.clone(), Role::Origin)], "two axes, plus an optional origin");
-    says(&[(top.clone(), Role::Z), (side.clone(), Role::Z)], "only one pick may set Z");
-    says(&[(top.clone(), Role::Z), (c.clone(), Role::Origin), (corner(&w, "block", [20.0, 0.0, 10.0]), Role::Origin)], "only one pick may set Origin");
-    says(&[(top.clone(), Role::Z), (upright.clone(), Role::X)], "too near parallel");
-    says(&[(c.clone(), Role::X), (front.clone(), Role::Z)], "sets no axis");
-    says(&[(front.clone(), Role::Origin), (top.clone(), Role::Z), (edge(&w, "block", [0.0, 0.0, 0.0], [20.0, 0.0, 0.0]), Role::X)], "sets an axis");
-    let loop_pick = GeoSel { entity: "block".into(), feature: FeatureSel::Chain(0xdead_beef) };
-    says(&[(loop_pick, Role::X), (top.clone(), Role::Z)], "no longer in the model");
-    let ghost = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(0xdead_beef) };
-    says(&[(top.clone(), Role::Z), (front.clone(), Role::X), (ghost, Role::Origin)], "no longer in the model");
+    says(
+        &[(top.clone(), Role::Z)],
+        "two axes, plus an optional origin",
+    );
+    says(
+        &[(c.clone(), Role::Origin)],
+        "two axes, plus an optional origin",
+    );
+    says(
+        &[(top.clone(), Role::Z), (side.clone(), Role::Z)],
+        "only one pick may set Z",
+    );
+    says(
+        &[
+            (top.clone(), Role::Z),
+            (c.clone(), Role::Origin),
+            (corner(&w, "block", [20.0, 0.0, 10.0]), Role::Origin),
+        ],
+        "only one pick may set Origin",
+    );
+    says(
+        &[(top.clone(), Role::Z), (upright.clone(), Role::X)],
+        "too near parallel",
+    );
+    says(
+        &[(c.clone(), Role::X), (front.clone(), Role::Z)],
+        "sets no axis",
+    );
+    says(
+        &[
+            (front.clone(), Role::Origin),
+            (top.clone(), Role::Z),
+            (
+                edge(&w, "block", [0.0, 0.0, 0.0], [20.0, 0.0, 0.0]),
+                Role::X,
+            ),
+        ],
+        "sets an axis",
+    );
+    let loop_pick = GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Chain(0xdead_beef),
+    };
+    says(
+        &[(loop_pick, Role::X), (top.clone(), Role::Z)],
+        "no longer in the model",
+    );
+    let ghost = GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Vertex(0xdead_beef),
+    };
+    says(
+        &[
+            (top.clone(), Role::Z),
+            (front.clone(), Role::X),
+            (ghost, Role::Origin),
+        ],
+        "no longer in the model",
+    );
 }
-

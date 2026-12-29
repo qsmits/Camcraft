@@ -41,8 +41,12 @@ fn island_pocket() -> Region {
             Point2::new(3.175 * a.cos(), 3.175 * a.sin())
         })
         .collect();
-    let (Ok(o), Ok(i)) = (Loop::new(outer), Loop::new(island)) else { panic!("fixture loops") };
-    let Ok(reg) = Region::new(vec![o, i]) else { panic!("fixture region") };
+    let (Ok(o), Ok(i)) = (Loop::new(outer), Loop::new(island)) else {
+        panic!("fixture loops")
+    };
+    let Ok(reg) = Region::new(vec![o, i]) else {
+        panic!("fixture region")
+    };
     reg
 }
 
@@ -70,28 +74,54 @@ fn params(strategy: PocketStrategy) -> PocketParams {
 }
 
 fn feeds(path: &Toolpath) -> Vec<f64> {
-    path.moves.iter().filter(|m| m.kind == MoveKind::Feed).filter_map(|m| m.feed).collect()
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .filter_map(|m| m.feed)
+        .collect()
 }
 
 #[test]
 fn adaptive_fallback_rings_cut_at_the_unthinned_feed() {
-    let Ok(path) = pocket(&island_pocket(), &params(PocketStrategy::Adaptive)) else { panic!("the pocket plans") };
-    assert_eq!(rings_fallbacks(&path.notes), 1, "the HSM plan falls back to the rings here: {:?}", path.notes);
+    let Ok(path) = pocket(&island_pocket(), &params(PocketStrategy::Adaptive)) else {
+        panic!("the pocket plans")
+    };
+    assert_eq!(
+        rings_fallbacks(&path.notes),
+        1,
+        "the HSM plan falls back to the rings here: {:?}",
+        path.notes
+    );
     let full = THINNED * thinning_factor(LOAD);
-    assert!((full - 1223.0).abs() < 1.0, "the table's full-width feed, {full}");
+    assert!(
+        (full - 1223.0).abs() < 1.0,
+        "the table's full-width feed, {full}"
+    );
     let fs = feeds(&path);
     assert!(!fs.is_empty(), "the rings cut");
     let top = fs.iter().copied().fold(0.0_f64, f64::max);
-    assert!((top - full).abs() < 1e-6, "the rings post the unthinned feed {full:.1}, not {top:.1}");
-    let said = path.notes.iter().any(|n| n.contains("chip thinning") && n.contains(&format!("{full:.0} mm/min")));
+    assert!(
+        (top - full).abs() < 1e-6,
+        "the rings post the unthinned feed {full:.1}, not {top:.1}"
+    );
+    let said = path
+        .notes
+        .iter()
+        .any(|n| n.contains("chip thinning") && n.contains(&format!("{full:.0} mm/min")));
     assert!(said, "the note names the ring feed: {:?}", path.notes);
 }
 
 #[test]
 fn offset_rings_op_keeps_its_own_feed() {
     // An Offset-rings op's feed holds no chip thinning: it is posted as set.
-    let Ok(path) = pocket(&island_pocket(), &params(PocketStrategy::OffsetRings)) else { panic!("the pocket plans") };
+    let Ok(path) = pocket(&island_pocket(), &params(PocketStrategy::OffsetRings)) else {
+        panic!("the pocket plans")
+    };
     let top = feeds(&path).iter().copied().fold(0.0_f64, f64::max);
     assert!((top - THINNED).abs() < 1e-6, "the op feed {top}");
-    assert!(!path.notes.iter().any(|n| n.contains("chip thinning")), "{:?}", path.notes);
+    assert!(
+        !path.notes.iter().any(|n| n.contains("chip thinning")),
+        "{:?}",
+        path.notes
+    );
 }

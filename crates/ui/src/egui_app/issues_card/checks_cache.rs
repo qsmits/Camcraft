@@ -70,9 +70,20 @@ impl Key {
             })
             .collect();
         let names = setup::names(w);
-        let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
-        let machines = ctxs.into_iter().map(|ctx| setup_mount::machine_of(w, ctx)).collect();
-        Self { ops, machines, docs: state.doc_version }
+        let ctxs: Vec<Option<&str>> = if names.is_empty() {
+            vec![None]
+        } else {
+            names.iter().map(|n| Some(n.as_str())).collect()
+        };
+        let machines = ctxs
+            .into_iter()
+            .map(|ctx| setup_mount::machine_of(w, ctx))
+            .collect();
+        Self {
+            ops,
+            machines,
+            docs: state.doc_version,
+        }
     }
 }
 
@@ -143,8 +154,12 @@ impl State {
             let (rows, cover) = checks::collect_covered(self);
             self.checks_cache.rows = rows;
             self.checks_cache.cover = std::sync::Arc::new(cover);
-            self.checks_cache.fixture =
-                self.checks_cache.rows.iter().find(|r| r.check == checks::Check::Fixture).map(|r| r.verdict);
+            self.checks_cache.fixture = self
+                .checks_cache
+                .rows
+                .iter()
+                .find(|r| r.check == checks::Check::Fixture)
+                .map(|r| r.verdict);
             self.checks_cache.key = Some(key);
             self.checks_cache.computed += 1;
         }
@@ -165,7 +180,9 @@ impl State {
     }
 
     /// The Fixture verdict with the bodies it covered (#6372), for the readout.
-    pub(crate) fn fixture_read(&mut self) -> Option<(checks::Verdict, super::fixture_cover::Cover)> {
+    pub(crate) fn fixture_read(
+        &mut self,
+    ) -> Option<(checks::Verdict, super::fixture_cover::Cover)> {
         let verdict = self.fixture_verdict()?;
         Some((verdict, self.checks_cache.cover.cover()))
     }

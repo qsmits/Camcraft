@@ -30,7 +30,11 @@ fn the_frames_are_right_handed_permutations() {
     }
     // (u, v, w) basis vectors: u x v must be the +normal (w).
     let cross = |a: [f64; 3], b: [f64; 3]| {
-        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
     };
     for (pl, normal) in [
         (ArcPlane::Xy, [0.0, 0.0, 1.0]),
@@ -60,7 +64,10 @@ fn g18_reads_from_plus_y_so_the_front_view_looks_reversed() {
     let g2 = arc(a, b, (0.0, 0.0), false, ArcPlane::Xz);
     let am = g2.arc.unwrap_or(ArcMove::xy(Point2::new(0.0, 0.0), false));
     let (r, d) = am.radius_sweep(a, b);
-    assert!((r - 10.0).abs() < 1e-12 && (d - PI / 2.0).abs() < 1e-12, "G2 is the quarter");
+    assert!(
+        (r - 10.0).abs() < 1e-12 && (d - PI / 2.0).abs() < 1e-12,
+        "G2 is the quarter"
+    );
     let h = 10.0 / 2f64.sqrt();
     let mid = am.point_at(a, b, 0.5).unwrap_or(a);
     assert!(near(mid, p(h, 0.0, h), 1e-12), "midpoint {mid:?}");
@@ -70,8 +77,14 @@ fn g18_reads_from_plus_y_so_the_front_view_looks_reversed() {
     assert!((am3.radius_sweep(a, b).1 - 1.5 * PI).abs() < 1e-12);
     let third = am3.point_at(a, b, 1.0 / 3.0).unwrap_or(a);
     let two = am3.point_at(a, b, 2.0 / 3.0).unwrap_or(a);
-    assert!(near(third, p(0.0, 0.0, -10.0), 1e-9), "first through -Z: {third:?}");
-    assert!(near(two, p(-10.0, 0.0, 0.0), 1e-9), "then through -X: {two:?}");
+    assert!(
+        near(third, p(0.0, 0.0, -10.0), 1e-9),
+        "first through -Z: {third:?}"
+    );
+    assert!(
+        near(two, p(-10.0, 0.0, 0.0), 1e-9),
+        "then through -X: {two:?}"
+    );
 }
 
 #[test]
@@ -82,18 +95,38 @@ fn g19_reads_naturally_from_plus_x() {
     let am = m.arc.unwrap_or(ArcMove::xy(Point2::new(0.0, 0.0), false));
     assert!((am.radius_sweep(a, b).1 - PI / 2.0).abs() < 1e-12);
     let h = 10.0 / 2f64.sqrt();
-    assert!(near(am.point_at(a, b, 0.5).unwrap_or(a), p(0.0, h, h), 1e-12));
+    assert!(near(
+        am.point_at(a, b, 0.5).unwrap_or(a),
+        p(0.0, h, h),
+        1e-12
+    ));
     // G2 is the long way: first through -Z.
     let g2 = arc(a, b, (0.0, 0.0), false, ArcPlane::Yz);
     let am2 = g2.arc.unwrap_or(am);
-    assert!(near(am2.point_at(a, b, 1.0 / 3.0).unwrap_or(a), p(0.0, 0.0, -10.0), 1e-9));
+    assert!(near(
+        am2.point_at(a, b, 1.0 / 3.0).unwrap_or(a),
+        p(0.0, 0.0, -10.0),
+        1e-9
+    ));
 }
 
 #[test]
 fn vertical_tessellation_keeps_the_circle_and_exact_endpoints() {
     for (pl, a, b, c, ccw) in [
-        (ArcPlane::Xz, p(10.0, 3.0, 0.0), p(0.0, 3.0, 10.0), (0.0, 0.0), false),
-        (ArcPlane::Yz, p(-2.0, 10.0, 0.0), p(-2.0, 0.0, 10.0), (0.0, 0.0), true),
+        (
+            ArcPlane::Xz,
+            p(10.0, 3.0, 0.0),
+            p(0.0, 3.0, 10.0),
+            (0.0, 0.0),
+            false,
+        ),
+        (
+            ArcPlane::Yz,
+            p(-2.0, 10.0, 0.0),
+            p(-2.0, 0.0, 10.0),
+            (0.0, 0.0),
+            true,
+        ),
     ] {
         let m = arc(a, b, c, ccw, pl);
         let segs = m.segments3(0.01);
@@ -105,8 +138,14 @@ fn vertical_tessellation_keeps_the_circle_and_exact_endpoints() {
         }
         for (q, _) in &segs {
             let (u, v, wn) = pl.uvw(*q);
-            assert!(((u * u + v * v).sqrt() - 10.0).abs() < 1e-9, "{pl:?} on the circle");
-            assert!((wn - pl.uvw(a).2).abs() < 1e-12, "{pl:?}: planar, normal held");
+            assert!(
+                ((u * u + v * v).sqrt() - 10.0).abs() < 1e-9,
+                "{pl:?} on the circle"
+            );
+            assert!(
+                (wn - pl.uvw(a).2).abs() < 1e-12,
+                "{pl:?}: planar, normal held"
+            );
         }
         // The XY projection is the footprint: one line, normal fixed.
         for (q, r) in m.chords(0.01) {
@@ -135,29 +174,66 @@ fn the_builder_splits_a_vertical_arc_at_its_z_extremum() {
     // viewer's right is -X, so clockwise from there runs DOWN, under
     // the bottom (Z-10): two Z-monotone arcs, joined there.
     let mut b = PathBuilder::new(p(-10.0, 0.0, 0.0));
-    b.push_arc_in(MoveKind::Feed, p(10.0, 0.0, 0.0), Some(100.0), Point2::new(0.0, 0.0), false, ArcPlane::Xz);
+    b.push_arc_in(
+        MoveKind::Feed,
+        p(10.0, 0.0, 0.0),
+        Some(100.0),
+        Point2::new(0.0, 0.0),
+        false,
+        ArcPlane::Xz,
+    );
     let t = b.finish();
     assert_eq!(t.moves.len(), 2, "split at the bottom");
     assert_eq!(t.moves[0].to, p(0.0, 0.0, -10.0));
     assert!(t.is_chained());
     for m in &t.moves {
         let a = m.arc.unwrap_or(ArcMove::xy(Point2::new(9.0, 9.0), true));
-        assert_eq!((a.plane, a.ccw, a.center), (ArcPlane::Xz, false, Point2::new(0.0, 0.0)));
+        assert_eq!(
+            (a.plane, a.ccw, a.center),
+            (ArcPlane::Xz, false, Point2::new(0.0, 0.0))
+        );
     }
     // A quarter that ENDS at its bottom (the entry-arc shape) is
     // already monotone: one move.
     let mut b = PathBuilder::new(p(20.0, 0.0, 5.0));
-    b.push_arc_in(MoveKind::Feed, p(15.0, 0.0, 0.0), Some(100.0), Point2::new(15.0, 5.0), true, ArcPlane::Xz);
+    b.push_arc_in(
+        MoveKind::Feed,
+        p(15.0, 0.0, 0.0),
+        Some(100.0),
+        Point2::new(15.0, 5.0),
+        true,
+        ArcPlane::Xz,
+    );
     assert_eq!(b.finish().moves.len(), 1);
     // An XY call through the plane door is push_arc exactly.
     let mut b1 = PathBuilder::new(p(10.0, 0.0, 0.0));
-    b1.push_arc_in(MoveKind::Feed, p(0.0, 10.0, 0.0), Some(1.0), Point2::new(0.0, 0.0), true, ArcPlane::Xy);
+    b1.push_arc_in(
+        MoveKind::Feed,
+        p(0.0, 10.0, 0.0),
+        Some(1.0),
+        Point2::new(0.0, 0.0),
+        true,
+        ArcPlane::Xy,
+    );
     let mut b2 = PathBuilder::new(p(10.0, 0.0, 0.0));
-    b2.push_arc(MoveKind::Feed, p(0.0, 10.0, 0.0), Some(1.0), Point2::new(0.0, 0.0), true);
+    b2.push_arc(
+        MoveKind::Feed,
+        p(0.0, 10.0, 0.0),
+        Some(1.0),
+        Point2::new(0.0, 0.0),
+        true,
+    );
     assert_eq!(b1.finish(), b2.finish());
     // No in-plane motion is a straight move, never a zero arc.
     let mut b = PathBuilder::new(p(0.0, 0.0, 0.0));
-    b.push_arc_in(MoveKind::Feed, p(0.0, 4.0, 0.0), Some(1.0), Point2::new(5.0, 5.0), true, ArcPlane::Xz);
+    b.push_arc_in(
+        MoveKind::Feed,
+        p(0.0, 4.0, 0.0),
+        Some(1.0),
+        Point2::new(5.0, 5.0),
+        true,
+        ArcPlane::Xz,
+    );
     assert!(b.finish().moves[0].arc.is_none());
 }
 

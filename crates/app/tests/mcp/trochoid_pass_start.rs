@@ -11,16 +11,35 @@ use serde_json::{Value, json};
 #[test]
 fn mcp_edit_operation_sets_and_clears_trochoidal_slot_picks() {
     let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    c.ok("add_operation", json!({ "kind": "Trochoidal Slot", "tool": "EM-0600-4FL", "name": "T1" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "Trochoidal Slot", "tool": "EM-0600-4FL", "name": "T1" }),
+    );
     let picks = json!({ "start": [[20.0, 0.0]], "exit": [[-20.0, 0.0]] });
-    c.ok("edit_operation", json!({ "name": "T1", "params": { "picks": picks } }));
+    c.ok(
+        "edit_operation",
+        json!({ "name": "T1", "params": { "picks": picks } }),
+    );
     let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["trochoidal_slot"]["picks"], picks);
-    c.ok("edit_operation", json!({ "name": "T1", "params": { "picks": { "start": [], "exit": [] } } }));
+    assert_eq!(
+        job["operations"][0]["params"]["trochoidal_slot"]["picks"],
+        picks
+    );
+    c.ok(
+        "edit_operation",
+        json!({ "name": "T1", "params": { "picks": { "start": [], "exit": [] } } }),
+    );
     let job = c.ok("get_job", json!({}));
-    assert!(job["operations"][0]["params"]["trochoidal_slot"].get("picks").is_none());
+    assert!(
+        job["operations"][0]["params"]["trochoidal_slot"]
+            .get("picks")
+            .is_none()
+    );
 }
 
 #[test]

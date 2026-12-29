@@ -39,40 +39,44 @@ mod rows;
 mod stated_travel;
 mod swing;
 pub mod tilt_chain;
-pub use swing::{turns_work, work_length_refusals, WORK_LENGTHS};
-mod tooling;
+pub use swing::{WORK_LENGTHS, turns_work, work_length_refusals};
 pub mod reservations;
+mod tooling;
 mod tree;
 mod trunnion;
 mod urdf;
 mod urdf_keys;
 
 pub use def::*;
-pub use direction::{inverted_axis_line, inverted_motion, inverted_phrase, untranslated_inversion, AxisDirection};
-pub use edm::{edm_refusals, Edm, OrbitWord, ORBIT_KINDS, SINKER_KEYS, WIRE_KEYS};
-pub use edm_codes::SINKER_CODES;
-pub use edm_dielectric::{Flushing, Tank, FLUSHING_WORDS, TANK_WORDS};
-pub use edm_conditions::{
-    condition_refusal, id_key as condition_id_key, wear_rate_ok, Condition, ConditionField, CONDITION_KEYS, CONDITION_ROLES,
-    MAX_WIRE_MM, WIRE_MATCH_MM,
+pub use default_coolant::default_coolant_refusal;
+pub use direction::{
+    AxisDirection, inverted_axis_line, inverted_motion, inverted_phrase, untranslated_inversion,
 };
+pub use edm::{Edm, ORBIT_KINDS, OrbitWord, SINKER_KEYS, WIRE_KEYS, edm_refusals};
+pub use edm_codes::SINKER_CODES;
+pub use edm_conditions::{
+    CONDITION_KEYS, CONDITION_ROLES, Condition, ConditionField, MAX_WIRE_MM, WIRE_MATCH_MM,
+    condition_refusal, id_key as condition_id_key, wear_rate_ok,
+};
+pub use edm_dielectric::{FLUSHING_WORDS, Flushing, TANK_WORDS, Tank};
 pub use edm_taper::{AngleSide, TaperAngle, TaperCorner};
 pub use parse::{parse_mch, parse_mch_with};
-pub use default_coolant::default_coolant_refusal;
 pub use plasma::plasma_refusals;
 pub use post_name::{parse_post_name, post_name_refusal};
-pub use tooling::{mount_check, tooling_refusals, HolderInfo, HolderLookup, SPINDLE_MOUNTS};
-pub use tree::{parse_mch_tree, MachineTree, MovingSide, PartKind, SpindleBody, ToolStation, TreePart};
-pub use trunnion::{trunnion_refusals, RotarySignConvention};
-pub use urdf::{urdf_refusals, urdf_text_refusals, UrdfJointMap, UrdfRootFrame, UrdfSpec};
+pub use tooling::{HolderInfo, HolderLookup, SPINDLE_MOUNTS, mount_check, tooling_refusals};
+pub use tree::{
+    MachineTree, MovingSide, PartKind, SpindleBody, ToolStation, TreePart, parse_mch_tree,
+};
+pub use trunnion::{RotarySignConvention, trunnion_refusals};
+pub use urdf::{UrdfJointMap, UrdfRootFrame, UrdfSpec, urdf_refusals, urdf_text_refusals};
 
 mod check;
 mod feed_share;
 mod judge;
 mod span;
+pub use check::{MachineCheck, REPORT_CAP, SPINDLE_FIX, SourceLocation, spindle_range_warning};
 pub use span::Extent;
-pub use check::{spindle_range_warning, MachineCheck, SourceLocation, REPORT_CAP, SPINDLE_FIX};
 // Shared with the app-specific plasma, waterjet, EDM and posted-lathe checks.
 pub use judge::{fine_bore_gate, move_extremes, say, slowest_axis, tap_gate};
 // #6981: each axis against its own share of a move's feed.
-pub use feed_share::{axis_shares, feed_problem, feed_problem_in, path_posed, MoveFeedCeiling};
+pub use feed_share::{MoveFeedCeiling, axis_shares, feed_problem, feed_problem_in, path_posed};

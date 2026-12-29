@@ -26,7 +26,11 @@ fn disc(x: f64, y: f64, rad: f64) -> Disc {
 /// its box. Kept here as the reference answer only.
 /// Returns the answer of every sample in `samples`.
 fn copy_per_cell(discs: &[Disc], cell: f64, samples: &[Point2]) -> Vec<Vec<usize>> {
-    let cell = if cell.is_finite() && cell > 0.0 { cell } else { f64::NAN };
+    let cell = if cell.is_finite() && cell > 0.0 {
+        cell
+    } else {
+        f64::NAN
+    };
     let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
     let mut always = Vec::new();
     for (id, d) in discs.iter().enumerate() {
@@ -65,7 +69,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn unit(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
 }
@@ -83,7 +90,11 @@ fn a_long_path_of_holder_discs_is_stored_once_per_disc() {
     }
     let n = discs.len();
     let index = DiscIndex::new(discs, 2.5);
-    assert_eq!(index.stored_entries(), n, "one stored id per disc, whatever its box covers");
+    assert_eq!(
+        index.stored_entries(),
+        n,
+        "one stored id per disc, whatever its box covers"
+    );
 }
 
 #[test]
@@ -93,7 +104,11 @@ fn every_sample_reads_the_discs_and_order_of_the_copy_per_cell_index() {
         .map(|_| {
             let x = -60.0 + 120.0 * rng.unit();
             let y = -60.0 + 120.0 * rng.unit();
-            let rad = if rng.unit() < 0.5 { 0.05 + 6.0 * rng.unit() } else { 10.0 + 12.0 * rng.unit() };
+            let rad = if rng.unit() < 0.5 {
+                0.05 + 6.0 * rng.unit()
+            } else {
+                10.0 + 12.0 * rng.unit()
+            };
             disc(x, y, rad)
         })
         .collect();
@@ -103,10 +118,15 @@ fn every_sample_reads_the_discs_and_order_of_the_copy_per_cell_index() {
     discs.push(disc(0.0, 0.0, 1.0e6));
     // Discs on exact cell edges, where rounding would show first.
     for k in -8i32..=8 {
-        discs.push(disc(2.5 * f64::from(k), -2.5 * f64::from(k), 2.5 * f64::from(k.abs())));
+        discs.push(disc(
+            2.5 * f64::from(k),
+            -2.5 * f64::from(k),
+            2.5 * f64::from(k.abs()),
+        ));
     }
-    let mut samples: Vec<Point2> =
-        (0..3000).map(|_| Point2::new(-80.0 + 160.0 * rng.unit(), -80.0 + 160.0 * rng.unit())).collect();
+    let mut samples: Vec<Point2> = (0..3000)
+        .map(|_| Point2::new(-80.0 + 160.0 * rng.unit(), -80.0 + 160.0 * rng.unit()))
+        .collect();
     for k in -40..=40 {
         samples.push(Point2::new(2.5 * f64::from(k), 2.5 * f64::from(-k)));
     }
@@ -142,7 +162,11 @@ fn a_bad_cell_width_asks_every_disc_of_every_sample() {
 #[test]
 fn every_cell_on_the_rim_of_the_box_map_reads_the_copy_per_cell_answer() {
     let cell = 1.25;
-    for layout in [vec![(3.1, 2.2, 2.0)], vec![(3.1, 2.2, 2.0), (17.3, -6.4, 3.1)], vec![(-41.7, -13.9, 2.6), (-30.2, -2.5, 1.4)]] {
+    for layout in [
+        vec![(3.1, 2.2, 2.0)],
+        vec![(3.1, 2.2, 2.0), (17.3, -6.4, 3.1)],
+        vec![(-41.7, -13.9, 2.6), (-30.2, -2.5, 1.4)],
+    ] {
         let discs: Vec<Disc> = layout.iter().map(|&(x, y, r)| disc(x, y, r)).collect();
         let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
         for d in &discs {
@@ -153,11 +177,17 @@ fn every_cell_on_the_rim_of_the_box_map_reads_the_copy_per_cell_answer() {
         let mut samples = Vec::new();
         for ix in (at(lo.0) as i64 - 2)..=(at(hi.0) as i64 + 2) {
             for iy in (at(lo.1) as i64 - 2)..=(at(hi.1) as i64 + 2) {
-                samples.push(Point2::new((ix as f64 + 0.5) * cell, (iy as f64 + 0.5) * cell));
+                samples.push(Point2::new(
+                    (ix as f64 + 0.5) * cell,
+                    (iy as f64 + 0.5) * cell,
+                ));
             }
         }
         let want = copy_per_cell(&discs, cell, &samples);
-        let index = DiscIndex::new(layout.iter().map(|&(x, y, r)| disc(x, y, r)).collect(), cell);
+        let index = DiscIndex::new(
+            layout.iter().map(|&(x, y, r)| disc(x, y, r)).collect(),
+            cell,
+        );
         let mut got = Vec::new();
         for (q, want) in samples.iter().zip(&want) {
             index.cover(*q, &mut got);

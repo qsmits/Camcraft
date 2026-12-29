@@ -13,7 +13,9 @@ use super::contour_avoid_emit::{AvoidSink, emit_band_avoid};
 use super::contour_comp;
 use super::contour_depth::{Ladder, check_band_unread, ladder, ladder_picked, picked_law};
 use super::contour_entry::say;
-use super::contour_region::{PartRef, contour, contour_on_bodies, contour_on_part, contour_on_picked};
+use super::contour_region::{
+    PartRef, contour, contour_on_bodies, contour_on_part, contour_on_picked,
+};
 use super::contour_start;
 use super::face::GenError;
 
@@ -38,14 +40,25 @@ pub(super) fn finish_avoid_contour(
     let mut path = finalize_avoid(path, avoid)?;
     // #8648: after the links over the items and their refusals, never before.
     if let Some(lift) = super::tab_lift::TabLift::of(p) {
-        let padded = AvoidSpec { clearance: avoid.clearance + AVOID_PAD, ..avoid.clone() };
-        lift.raise(&mut path, |legs| padded.hits_named(&Toolpath::new(legs.to_vec()), AVOID_VERIFY_TOL).map_or(true, |hits| !hits.is_empty()));
+        let padded = AvoidSpec {
+            clearance: avoid.clearance + AVOID_PAD,
+            ..avoid.clone()
+        };
+        lift.raise(&mut path, |legs| {
+            padded
+                .hits_named(&Toolpath::new(legs.to_vec()), AVOID_VERIFY_TOL)
+                .map_or(true, |hits| !hits.is_empty())
+        });
     }
     Ok(path)
 }
 
 /// [`contour`] with "Do not touch" protection across flutes, shank, and holder.
-pub fn contour_avoid(region: &Region, p: &ContourParams, avoid: &AvoidSpec) -> Result<Toolpath, GenError> {
+pub fn contour_avoid(
+    region: &Region,
+    p: &ContourParams,
+    avoid: &AvoidSpec,
+) -> Result<Toolpath, GenError> {
     if avoid.is_empty() {
         return contour(region, p);
     }
@@ -112,10 +125,26 @@ fn contour_impl_avoid(
     let mut sink = AvoidSink::default();
     let lad = match part {
         None => Ladder::uniform(&flat, band.loops.len()),
-        Some((f, bodies, true)) => {
-            ladder_picked(&band.plan, f, bodies, &flat, p.top_z, r, p.stock_to_leave, &mut sink.lead_notes)?
-        }
-        Some((f, bodies, false)) => ladder(&band.plan, f, bodies, &flat, p.top_z, r, p.stock_to_leave, &mut sink.lead_notes)?,
+        Some((f, bodies, true)) => ladder_picked(
+            &band.plan,
+            f,
+            bodies,
+            &flat,
+            p.top_z,
+            r,
+            p.stock_to_leave,
+            &mut sink.lead_notes,
+        )?,
+        Some((f, bodies, false)) => ladder(
+            &band.plan,
+            f,
+            bodies,
+            &flat,
+            p.top_z,
+            r,
+            p.stock_to_leave,
+            &mut sink.lead_notes,
+        )?,
     };
     match part {
         Some((f, _, true)) => picked_law(&band.plan, f, &flat, &lad, d, p.side)?,
@@ -132,6 +161,10 @@ fn contour_impl_avoid(
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     emit_band_avoid(&mut b, &band, p, &lad, pick, exit, avoid, &mut sink)?;
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
     finish_avoid_contour(b, sink, p, avoid)
 }

@@ -100,7 +100,10 @@ pub fn setup_plate_and_tower(tag: &str) -> (PathBuf, Client, String, String, Str
 /// [`setup_plate_and_tower`] with the plate's XY bounds `[x0, y0, x1, y1]`
 /// (mm). The tower stays at the origin; the stock box is centred there and
 /// covers the plate.
-pub fn setup_plate_and_tower_on(tag: &str, plate: [f64; 4]) -> (PathBuf, Client, String, String, String, String) {
+pub fn setup_plate_and_tower_on(
+    tag: &str,
+    plate: [f64; 4],
+) -> (PathBuf, Client, String, String, String, String) {
     let dir = tmp_dir(tag);
     let plate_stl = dir.join("plate.stl");
     let tower_stl = dir.join("tower.stl");

@@ -36,15 +36,37 @@ fn kernel_baseline_v_carve() {
     let narrow = region(vec![rect(0.0, 0.0, 30.0, 8.0)]);
     let hex = region(vec![hexagon()]);
     let wide = region(vec![rect(0.0, 0.0, 40.0, 20.0)]);
-    let shallow = VCarveParams { bottom_z: -3.0, stepdown: 3.0, ..params() };
+    let shallow = VCarveParams {
+        bottom_z: -3.0,
+        stepdown: 3.0,
+        ..params()
+    };
     let cases: [(&str, &_, VCarveParams); 5] = [
         ("narrow", &narrow, params()),
         ("hexagon", &hex, params()),
         ("wide", &wide, shallow),
-        ("wide_flat_clear", &wide, VCarveParams { flat_clear: true, ..shallow }),
-        ("narrow_60deg", &narrow, VCarveParams { angle_deg: 60.0, ..params() }),
+        (
+            "wide_flat_clear",
+            &wide,
+            VCarveParams {
+                flat_clear: true,
+                ..shallow
+            },
+        ),
+        (
+            "narrow_60deg",
+            &narrow,
+            VCarveParams {
+                angle_deg: 60.0,
+                ..params()
+            },
+        ),
     ];
     for (case, reg, p) in cases {
-        pin("v_carve", case, &v_carve(reg, &p).unwrap_or_else(|e| panic!("{case}: {e}")));
+        pin(
+            "v_carve",
+            case,
+            &v_carve(reg, &p).unwrap_or_else(|e| panic!("{case}: {e}")),
+        );
     }
 }

@@ -78,8 +78,14 @@ pub(super) fn cap_tool_reply(result: Value, text: String) -> (Value, String) {
         return (result, text);
     }
     let cut = cut_with_hint(&text, MAX_TOOL_REPLY_CHARS);
-    let is_error = result.get("isError").and_then(Value::as_bool).unwrap_or(false);
-    (json!({ "content": [{ "type": "text", "text": cut }], "isError": is_error }), cut)
+    let is_error = result
+        .get("isError")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    (
+        json!({ "content": [{ "type": "text", "text": cut }], "isError": is_error }),
+        cut,
+    )
 }
 
 /// Keep the newest `MAX_IMAGES_PER_REQUEST` screenshots; drop the older ones.
@@ -128,11 +134,20 @@ mod tests {
     use camcraft_app::commands::History;
 
     fn shot() -> Option<ScreenshotAttachment> {
-        Some(ScreenshotAttachment { mime_type: "image/png".into(), data_base64: "AAAA".into() })
+        Some(ScreenshotAttachment {
+            mime_type: "image/png".into(),
+            data_base64: "AAAA".into(),
+        })
     }
 
     fn turn(id: u64, with_job: Option<&str>) -> ChatTurn {
-        let mut t = ChatTurn::running(id, format!("prompt {id}"), &History::default(), None, shot());
+        let mut t = ChatTurn::running(
+            id,
+            format!("prompt {id}"),
+            &History::default(),
+            None,
+            shot(),
+        );
         t.assistant_text = format!("answer {id}");
         if let Some(text) = with_job {
             t.tool_cards.push(ToolCard {
@@ -153,7 +168,10 @@ mod tests {
         assert!(cut.starts_with(&"é".repeat(10)));
         assert!(cut.contains("10 of 30 characters shown"), "{cut}");
         // #3543: the hint names the catalog filter, the reply that fills the cap most.
-        assert!(cut.contains(r#"list_tool_catalog {"kind":...,"compact":true}"#), "{cut}");
+        assert!(
+            cut.contains(r#"list_tool_catalog {"kind":...,"compact":true}"#),
+            "{cut}"
+        );
         assert_eq!(cut_with_hint("short", 10), "short");
     }
 
@@ -178,22 +196,35 @@ mod tests {
         let messages = build_turn_messages(&prior, "now", None, shot());
         let images = messages.iter().filter(|m| m.screenshot.is_some()).count();
         assert_eq!(images, MAX_IMAGES_PER_REQUEST);
-        assert!(messages.last().is_some_and(|m| m.screenshot.is_some()), "the current prompt keeps its image");
+        assert!(
+            messages.last().is_some_and(|m| m.screenshot.is_some()),
+            "the current prompt keeps its image"
+        );
     }
 
     #[test]
     fn old_turns_are_dropped_and_the_latest_get_job_reply_is_kept() {
-        let mut prior: Vec<ChatTurn> = (1..=MAX_PRIOR_TURNS as u64 + 3).map(|i| turn(i, None)).collect();
+        let mut prior: Vec<ChatTurn> = (1..=MAX_PRIOR_TURNS as u64 + 3)
+            .map(|i| turn(i, None))
+            .collect();
         prior[0] = turn(1, Some("{\"old\":true}"));
         prior[1] = turn(2, Some("{\"latest_job\":true}"));
         let messages = build_turn_messages(&prior, "now", None, None);
         // Each kept turn is a prompt and an answer; then the current prompt.
         assert_eq!(messages.len(), MAX_PRIOR_TURNS * 2 + 1);
-        assert!(!messages.iter().any(|m| m.text.ends_with("prompt 1") || m.text == "answer 3"));
+        assert!(
+            !messages
+                .iter()
+                .any(|m| m.text.ends_with("prompt 1") || m.text == "answer 3")
+        );
         let first = &messages[0];
         assert!(first.text.contains("latest_job"), "{}", first.text);
         assert!(!first.text.contains("\"old\""));
-        assert!(first.text.ends_with(&format!("prompt {}", 4)), "{}", first.text);
+        assert!(
+            first.text.ends_with(&format!("prompt {}", 4)),
+            "{}",
+            first.text
+        );
 
         // Few turns: nothing is dropped and no context note is added.
         let few = build_turn_messages(&prior[..2], "now", None, None);

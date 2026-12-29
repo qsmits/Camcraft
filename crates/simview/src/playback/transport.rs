@@ -22,8 +22,17 @@ pub struct Transport {
 impl Transport {
     #[must_use]
     pub fn new(lengths: Vec<f64>) -> Self {
-        let lengths = lengths.into_iter().map(|l| if l.is_finite() { l.max(0.0) } else { 0.0 }).collect();
-        Self { lengths, at: 0, frac: 0.0, playing: false, factor: 4 }
+        let lengths = lengths
+            .into_iter()
+            .map(|l| if l.is_finite() { l.max(0.0) } else { 0.0 })
+            .collect();
+        Self {
+            lengths,
+            at: 0,
+            frac: 0.0,
+            playing: false,
+            factor: 4,
+        }
     }
 
     /// Moves in the program.
@@ -86,7 +95,11 @@ impl Transport {
 
     /// Stand at `position` moves, paused.
     pub fn scrub(&mut self, position: f64) {
-        let position = if position.is_finite() { position.clamp(0.0, self.total() as f64) } else { return };
+        let position = if position.is_finite() {
+            position.clamp(0.0, self.total() as f64)
+        } else {
+            return;
+        };
         self.seek(position.floor() as usize);
         if self.at < self.total() {
             self.frac = position.fract();
@@ -100,7 +113,11 @@ impl Transport {
 
     /// To the start of the move in flight, or of the one before.
     pub fn step_back(&mut self) {
-        self.seek(if self.frac > 0.0 { self.at } else { self.at.saturating_sub(1) });
+        self.seek(if self.frac > 0.0 {
+            self.at
+        } else {
+            self.at.saturating_sub(1)
+        });
     }
 
     /// Let `seconds` pass. Playing stops at the end.

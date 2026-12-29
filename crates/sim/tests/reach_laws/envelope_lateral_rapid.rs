@@ -17,8 +17,13 @@ use camcraft_sim::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, verif
 /// A 6 mm ball: 10 mm flute, 40 mm shank of r 3, short holder.
 fn ball() -> ToolGeom {
     ToolGeom {
-        radius: 3.0, nose_radius: 0.0, flute_len: 10.0,
-        shank_radius: 3.0, shank_len: 40.0, holder_radius: 10.0, holder_len: 20.0,
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 10.0,
+        shank_radius: 3.0,
+        shank_len: 40.0,
+        holder_radius: 10.0,
+        holder_len: 20.0,
     }
 }
 
@@ -27,27 +32,50 @@ fn ball() -> ToolGeom {
 /// run in the air beside it, so no stock law reads them.
 fn judge(moves: Vec<Move>, mode: Mode) -> Vec<Warning> {
     let region = match Loop::new(vec![
-        Point2::new(20.0, -5.0), Point2::new(30.0, -5.0),
-        Point2::new(30.0, 5.0), Point2::new(20.0, 5.0),
-    ]).and_then(|l| Region::new(vec![l])) {
+        Point2::new(20.0, -5.0),
+        Point2::new(30.0, -5.0),
+        Point2::new(30.0, 5.0),
+        Point2::new(20.0, 5.0),
+    ])
+    .and_then(|l| Region::new(vec![l]))
+    {
         Ok(r) => r,
         Err(e) => panic!("stock: {e:?}"),
     };
     let boss = cube(Point3::new(20.0, -5.0, 0.0), Point3::new(30.0, 5.0, 30.0));
     let tool = ball();
-    let cutter = Cutter { corner_r: 3.0, ..Cutter::flat(&tool) };
-    verify(&Toolpath::new(moves), &VerifyContext {
-        region: &region, stock: Some(&region), model: Some(&boss.facets),
-        mode, tool: &tool, cutter: Some(cutter),
-        stock_top_z: 30.0, clearance_z: 80.0, gouge_tol: 0.01, z_tol: 0.001,
-        finish_tol: Some(0.1), ..Default::default()
-    })
+    let cutter = Cutter {
+        corner_r: 3.0,
+        ..Cutter::flat(&tool)
+    };
+    verify(
+        &Toolpath::new(moves),
+        &VerifyContext {
+            region: &region,
+            stock: Some(&region),
+            model: Some(&boss.facets),
+            mode,
+            tool: &tool,
+            cutter: Some(cutter),
+            stock_top_z: 30.0,
+            clearance_z: 80.0,
+            gouge_tol: 0.01,
+            z_tol: 0.001,
+            finish_tol: Some(0.1),
+            ..Default::default()
+        },
+    )
 }
 
 /// The lateral rapid tip (22,-20,10) -> (28,-20,10) under `axis`. The
 /// ball (Y -23..-17) stays 12 mm clear of the boss face Y -5.
 fn lateral(axis: Option<[f64; 3]>) -> Move {
-    let mut m = Move::new(MoveKind::Rapid, Point3::new(22.0, -20.0, 10.0), Point3::new(28.0, -20.0, 10.0), None);
+    let mut m = Move::new(
+        MoveKind::Rapid,
+        Point3::new(22.0, -20.0, 10.0),
+        Point3::new(28.0, -20.0, 10.0),
+        None,
+    );
     m.axis = axis;
     m
 }
@@ -100,7 +128,11 @@ fn a_posed_retract_up_its_own_axis_from_a_finish_touch_stays_clear() {
     let mut lift = Move::new(MoveKind::Rapid, tip, up, None);
     lift.axis = Some(a);
     let w = judge(vec![cut, lift], Mode::Envelope);
-    assert!(!w.iter().any(|w| matches!(w, Warning::RapidInPart { at: 1 })), "{w:?}");
+    assert!(
+        !w.iter()
+            .any(|w| matches!(w, Warning::RapidInPart { at: 1 })),
+        "{w:?}"
+    );
 }
 
 /// A posed cut along the boss's Y -5 face that ends with the ball 0.05 mm
@@ -112,7 +144,12 @@ fn out_of_a_finish_touch(d: [f64; 3]) -> Vec<Warning> {
     let tip = Point3::new(25.0, -7.95 + 3.0 * s, 10.0);
     let mut cut = Move::new(MoveKind::Feed, Point3::new(23.0, tip.y, tip.z), tip, None);
     cut.axis = Some(a);
-    let mut rapid = Move::new(MoveKind::Rapid, tip, Point3::new(tip.x + d[0], tip.y + d[1], tip.z + d[2]), None);
+    let mut rapid = Move::new(
+        MoveKind::Rapid,
+        tip,
+        Point3::new(tip.x + d[0], tip.y + d[1], tip.z + d[2]),
+        None,
+    );
     rapid.axis = Some(a);
     judge(vec![cut, rapid], Mode::Envelope)
 }
@@ -123,7 +160,11 @@ fn a_posed_rapid_sideways_out_of_a_finish_touch_stays_clear() {
     // the edge never goes deeper than the finish law let the cut go.
     for d in [[0.0, -10.0, 0.0], [3.0, 0.0, 0.0]] {
         let w = out_of_a_finish_touch(d);
-        assert!(!w.iter().any(|w| matches!(w, Warning::RapidInPart { at: 1 })), "{d:?}: {w:?}");
+        assert!(
+            !w.iter()
+                .any(|w| matches!(w, Warning::RapidInPart { at: 1 })),
+            "{d:?}: {w:?}"
+        );
     }
 }
 

@@ -39,7 +39,11 @@ impl SpanList {
         items.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let block_max: Vec<f64> = items
             .chunks(BLOCK)
-            .map(|chunk| chunk.iter().fold(f64::NEG_INFINITY, |acc, &(_, hi, _)| acc.max(hi)))
+            .map(|chunk| {
+                chunk
+                    .iter()
+                    .fold(f64::NEG_INFINITY, |acc, &(_, hi, _)| acc.max(hi))
+            })
             .collect();
         SpanList { items, block_max }
     }
@@ -50,7 +54,12 @@ impl SpanList {
         let mut picked: Vec<usize> = Vec::new();
         for (chunk, &top) in self.items[..end].chunks(BLOCK).zip(&self.block_max) {
             if top >= win_lo {
-                picked.extend(chunk.iter().filter(|&&(_, hi, _)| hi >= win_lo).map(|&(_, _, idx)| idx));
+                picked.extend(
+                    chunk
+                        .iter()
+                        .filter(|&&(_, hi, _)| hi >= win_lo)
+                        .map(|&(_, _, idx)| idx),
+                );
             }
         }
         picked.sort_unstable();
@@ -77,23 +86,41 @@ impl SpanIndex {
                     || p.z.abs() >= COORD_LIMIT
             })
         });
-        let bad_body = bodies.len() >= 2 && bodies.iter().any(|b| b.start > b.end || b.end > facets.len());
+        let bad_body = bodies.len() >= 2
+            && bodies
+                .iter()
+                .any(|b| b.start > b.end || b.end > facets.len());
         if bad_vertex || bad_body {
-            return SpanIndex { bodies: Vec::new(), multi_body: bodies.len() >= 2, fallback_full: true };
+            return SpanIndex {
+                bodies: Vec::new(),
+                multi_body: bodies.len() >= 2,
+                fallback_full: true,
+            };
         }
         let multi_body = bodies.len() >= 2;
         let lists = if multi_body {
-            bodies.iter().map(|b| SpanList::new(facets, b.clone())).collect()
+            bodies
+                .iter()
+                .map(|b| SpanList::new(facets, b.clone()))
+                .collect()
         } else {
             vec![SpanList::new(facets, 0..facets.len())]
         };
-        SpanIndex { bodies: lists, multi_body, fallback_full: false }
+        SpanIndex {
+            bodies: lists,
+            multi_body,
+            fallback_full: false,
+        }
     }
 
     /// Return the subset of facets (and matching body ranges) that can meet
     /// any probe of `material_above_of(facets, bodies, z)`, or `None` when the
     /// full mesh must be passed straight through for exact error reporting.
-    pub(super) fn reaching(&self, facets: &[Triangle], z: f64) -> Option<(Vec<Triangle>, Vec<Range<usize>>)> {
+    pub(super) fn reaching(
+        &self,
+        facets: &[Triangle],
+        z: f64,
+    ) -> Option<(Vec<Triangle>, Vec<Range<usize>>)> {
         if self.fallback_full || !z.is_finite() {
             return None;
         }
@@ -148,7 +175,11 @@ mod tests {
             .collect()
     }
 
-    fn scan_reaching_bodies(facets: &[Triangle], bodies: &[Range<usize>], z: f64) -> (Vec<Triangle>, Vec<Range<usize>>) {
+    fn scan_reaching_bodies(
+        facets: &[Triangle],
+        bodies: &[Range<usize>],
+        z: f64,
+    ) -> (Vec<Triangle>, Vec<Range<usize>>) {
         if bodies.len() < 2 {
             return (scan_reaching(facets, 0..facets.len(), z), Vec::new());
         }
@@ -168,7 +199,14 @@ mod tests {
     /// Closed cylinder tessellation (> BLOCK facets) with deterministic per-facet corner jitter
     /// that straddles the 1 um exact weld grid while staying inside `WELD_TOL`, shuffled out of
     /// `min_z` order.
-    fn jittered_cylinder(cx: f64, cy: f64, r: f64, z_lo: f64, z_hi: f64, seed: u64) -> Vec<Triangle> {
+    fn jittered_cylinder(
+        cx: f64,
+        cy: f64,
+        r: f64,
+        z_lo: f64,
+        z_hi: f64,
+        seed: u64,
+    ) -> Vec<Triangle> {
         const SEGS: usize = 12;
         const RINGS: usize = 8;
         let ring_pt = |ring: usize, seg: usize| {
@@ -191,17 +229,27 @@ mod tests {
         let top = Point3::new(cx, cy, z_hi);
         for seg in 0..SEGS {
             tris.push(Triangle::new(bot, ring_pt(0, seg + 1), ring_pt(0, seg)));
-            tris.push(Triangle::new(top, ring_pt(RINGS, seg), ring_pt(RINGS, seg + 1)));
+            tris.push(Triangle::new(
+                top,
+                ring_pt(RINGS, seg),
+                ring_pt(RINGS, seg + 1),
+            ));
         }
 
         let mut state = seed;
         let mut next_unit = || {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             let frac = ((state >> 11) as f64) / ((1u64 << 53) as f64);
             frac * 2.0 - 1.0
         };
         let mut jitter = |p: Point3| {
-            Point3::new(p.x + next_unit() * 0.75e-6, p.y + next_unit() * 0.75e-6, p.z + next_unit() * 3.0e-7)
+            Point3::new(
+                p.x + next_unit() * 0.75e-6,
+                p.y + next_unit() * 0.75e-6,
+                p.z + next_unit() * 3.0e-7,
+            )
         };
         for t in &mut tris {
             t.a = jitter(t.a);
@@ -209,7 +257,9 @@ mod tests {
             t.c = jitter(t.c);
         }
         for i in (1..tris.len()).rev() {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             let j = (state as usize) % (i + 1);
             tris.swap(i, j);
         }
@@ -219,7 +269,11 @@ mod tests {
     #[test]
     fn reaching_preserves_mesh_facet_order() {
         let tri = |z0: f64, z1: f64, x: f64| {
-            Triangle::new(Point3::new(x, 0.0, z0), Point3::new(x + 1.0, 0.0, z1), Point3::new(x, 1.0, z0))
+            Triangle::new(
+                Point3::new(x, 0.0, z0),
+                Point3::new(x + 1.0, 0.0, z1),
+                Point3::new(x, 1.0, z0),
+            )
         };
         // Intentionally unsorted by min_z across >1 block (BLOCK = 64).
         let facets: Vec<Triangle> = (0..140)
@@ -231,9 +285,15 @@ mod tests {
         let idx = SpanIndex::new(&facets, &[]);
         let (got, got_bodies) = idx.reaching(&facets, 5.0).expect("filtered");
         let expected = scan_reaching(&facets, 0..facets.len(), 5.0);
-        assert!(!expected.is_empty() && expected.len() < facets.len(), "expected strict subset");
+        assert!(
+            !expected.is_empty() && expected.len() < facets.len(),
+            "expected strict subset"
+        );
         assert!(got_bodies.is_empty());
-        assert_eq!(got, expected, "filtered facets must match full scan in exact mesh order");
+        assert_eq!(
+            got, expected,
+            "filtered facets must match full scan in exact mesh order"
+        );
     }
 
     #[test]
@@ -253,15 +313,24 @@ mod tests {
             }
             let filtered = material_above_of(&got_facets, &got_bodies, z);
             let unfiltered = material_above_of(&facets, &[], z);
-            assert_eq!(filtered, unfiltered, "z = {z}: filtered and unfiltered material_above_of differ");
+            assert_eq!(
+                filtered, unfiltered,
+                "z = {z}: filtered and unfiltered material_above_of differ"
+            );
             if let Ok(ref region) = unfiltered
                 && !region.is_empty()
             {
                 ok_non_empty += 1;
             }
         }
-        assert!(ok_non_empty >= 5, "expected non-empty sections across interior planes, got {ok_non_empty}");
-        assert!(filtered_smaller >= 5, "expected span index to drop non-reaching facets");
+        assert!(
+            ok_non_empty >= 5,
+            "expected non-empty sections across interior planes, got {ok_non_empty}"
+        );
+        assert!(
+            filtered_smaller >= 5,
+            "expected span index to drop non-reaching facets"
+        );
     }
 
     #[test]
@@ -291,7 +360,10 @@ mod tests {
 
             let filtered = material_above_of(&got_facets, &got_bodies, z);
             let unfiltered = material_above_of(&facets, &bodies, z);
-            assert_eq!(filtered, unfiltered, "z = {z}: filtered and unfiltered material_above_of differ");
+            assert_eq!(
+                filtered, unfiltered,
+                "z = {z}: filtered and unfiltered material_above_of differ"
+            );
             if !got_bodies.is_empty() {
                 assert!(
                     !unfiltered.expect("valid closed bodies").is_empty(),
@@ -317,27 +389,65 @@ mod tests {
         let rows: [(f64, f64, bool, &str); 11] = [
             (4.0, 5.000001, true, "top on probe plane 1"),
             (4.0, 5.000002, true, "top on probe plane 2"),
-            (4.0, 5.000001 - 1e-10, true, "top in the snap margin below plane 1"),
-            (4.0, 5.000001 - 3e-10, false, "top just beyond the window below plane 1"),
+            (
+                4.0,
+                5.000001 - 1e-10,
+                true,
+                "top in the snap margin below plane 1",
+            ),
+            (
+                4.0,
+                5.000001 - 3e-10,
+                false,
+                "top just beyond the window below plane 1",
+            ),
             (5.000003, 6.0, true, "bottom on probe plane 3"),
             (5.000002, 6.0, true, "bottom on probe plane 2"),
-            (5.000003 + 1e-10, 6.0, true, "bottom in the snap margin above plane 3"),
-            (5.000003 + 3e-10, 6.0, false, "bottom just beyond the window above plane 3"),
-            (5.0000015, 5.0000025, true, "whole span between planes 1 and 3"),
+            (
+                5.000003 + 1e-10,
+                6.0,
+                true,
+                "bottom in the snap margin above plane 3",
+            ),
+            (
+                5.000003 + 3e-10,
+                6.0,
+                false,
+                "bottom just beyond the window above plane 3",
+            ),
+            (
+                5.0000015,
+                5.0000025,
+                true,
+                "whole span between planes 1 and 3",
+            ),
             (5.000002, 5.000002, true, "flat facet on probe plane 2"),
             (4.0, 6.0, true, "span across all three planes"),
         ];
         let mut wrong = Vec::new();
         for &(lo, hi, want, what) in &rows {
-            let facet = Triangle::new(Point3::new(0.0, 0.0, lo), Point3::new(1.0, 0.0, hi), Point3::new(0.0, 1.0, lo));
+            let facet = Triangle::new(
+                Point3::new(0.0, 0.0, lo),
+                Point3::new(1.0, 0.0, hi),
+                Point3::new(0.0, 1.0, lo),
+            );
             let facets = [facet];
             let idx = SpanIndex::new(&facets, &[]);
-            let (got, bodies) = idx.reaching(&facets, z).expect("finite mesh and level are filtered");
+            let (got, bodies) = idx
+                .reaching(&facets, z)
+                .expect("finite mesh and level are filtered");
             assert!(bodies.is_empty(), "single-body mesh returns no body ranges");
             if (got.len() == 1) != want {
-                wrong.push(format!("{what} [{lo}, {hi}]: kept {}, want {want}", got.len() == 1));
+                wrong.push(format!(
+                    "{what} [{lo}, {hi}]: kept {}, want {want}",
+                    got.len() == 1
+                ));
             }
         }
-        assert!(wrong.is_empty(), "window limits moved:\n{}", wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "window limits moved:\n{}",
+            wrong.join("\n")
+        );
     }
 }

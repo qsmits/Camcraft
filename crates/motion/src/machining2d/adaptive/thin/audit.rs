@@ -74,11 +74,15 @@ pub(crate) fn audit_passes(
                     }
                 }
             }
-            let old_id = overlap_counts.iter().max_by_key(|&(_, &c)| c).map_or(0, |(&id, _)| id);
+            let old_id = overlap_counts
+                .iter()
+                .max_by_key(|&(_, &c)| c)
+                .map_or(0, |(&id, _)| id);
             let id = if let Some((old, old_stretch)) = prev_map.get(&old_id) {
                 matched.insert(old_id);
                 let final_stretch = *old_stretch == stretch;
-                if old.thin && !old.backed && !final_stretch && row.area_mm2 < old.area_mm2 - h * h {
+                if old.thin && !old.backed && !final_stretch && row.area_mm2 < old.area_mm2 - h * h
+                {
                     slivers.insert(old_id);
                 }
                 if cur_map.contains_key(&old_id) {
@@ -106,7 +110,10 @@ pub(crate) fn audit_passes(
         }
 
         for (&pid, (old, _)) in &prev_map {
-            if !matched.contains(&pid) && old.wrap_deg > policy.wrap_trigger_deg && old.attachment_mm < 2.0 * h {
+            if !matched.contains(&pid)
+                && old.wrap_deg > policy.wrap_trigger_deg
+                && old.attachment_mm < 2.0 * h
+            {
                 singularities.insert(pid);
             }
         }
@@ -156,7 +163,10 @@ pub(crate) fn audit_passes(
         }
     }
 
-    let unresolved_unsafe_pieces = prev_map.values().filter(|(r, _)| r.thin && !r.backed).count();
+    let unresolved_unsafe_pieces = prev_map
+        .values()
+        .filter(|(r, _)| r.thin && !r.backed)
+        .count();
     let sliver_events = slivers.len();
     let singularity_events = singularities.len();
     AuditSummary {
@@ -165,8 +175,16 @@ pub(crate) fn audit_passes(
         unresolved_unsafe_pieces,
         peel_events: sliver_events + singularity_events + unresolved_unsafe_pieces,
         max_wrap_deg: max_wrap,
-        min_attachment_mm: if min_attach.is_finite() { min_attach } else { 0.0 },
-        min_thickness_mm: if min_thick.is_finite() { min_thick } else { 0.0 },
+        min_attachment_mm: if min_attach.is_finite() {
+            min_attach
+        } else {
+            0.0
+        },
+        min_thickness_mm: if min_thick.is_finite() {
+            min_thick
+        } else {
+            0.0
+        },
         checkpoints,
         max_side_imbalance_mm: max_imbalance,
     }
@@ -183,12 +201,18 @@ fn side_backing_thickness(ras: &Raster, feat: &ThinFeature) -> (f64, f64) {
     let probe_side = |sign: f64| -> f64 {
         let mut sum = 0.0;
         for &s in &stations {
-            let base = Point2::new(feat.centroid.x + s * feat.axis.x, feat.centroid.y + s * feat.axis.y);
+            let base = Point2::new(
+                feat.centroid.x + s * feat.axis.x,
+                feat.centroid.y + s * feat.axis.y,
+            );
             let mut thickness = 0.0;
             let mut started = false;
             let mut d = half_t;
             while d <= half_t + max_probe {
-                let p = Point2::new(base.x + sign * d * feat.normal.x, base.y + sign * d * feat.normal.y);
+                let p = Point2::new(
+                    base.x + sign * d * feat.normal.x,
+                    base.y + sign * d * feat.normal.y,
+                );
                 if ras.mat(p) {
                     started = true;
                     thickness += step;

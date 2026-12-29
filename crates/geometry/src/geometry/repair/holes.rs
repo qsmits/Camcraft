@@ -16,7 +16,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{index_exact, Indexed, RepairReport};
+use super::{Indexed, RepairReport, index_exact};
 use crate::geo2d::GeoError;
 use crate::geometry::{Mesh, Point3, Triangle};
 
@@ -34,7 +34,11 @@ pub fn fill_holes(mesh: &Mesh, max_edges: usize) -> Result<RepairReport, GeoErro
         )));
     }
     let ix = index_exact(mesh)?;
-    if ix.tris.iter().any(|t| t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) {
+    if ix
+        .tris
+        .iter()
+        .any(|t| t[0] == t[1] || t[1] == t[2] || t[2] == t[0])
+    {
         return Err(GeoError::Invalid(
             "collapsed triangle in the mesh: weld before filling holes".into(),
         ));
@@ -86,7 +90,9 @@ fn boundary_loops(ix: &Indexed) -> Result<Vec<Vec<u32>>, GeoError> {
     let mut count: HashMap<(u32, u32), (u32, u32)> = HashMap::new();
     for t in &ix.tris {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-            let e = count.entry(if a < b { (a, b) } else { (b, a) }).or_insert((0, 0));
+            let e = count
+                .entry(if a < b { (a, b) } else { (b, a) })
+                .or_insert((0, 0));
             e.0 += 1;
             if a < b {
                 e.1 += 1;
@@ -95,9 +101,23 @@ fn boundary_loops(ix: &Indexed) -> Result<Vec<Vec<u32>>, GeoError> {
     }
     // The hole walks each boundary half-edge backwards: next[b] = a.
     let mut next: HashMap<u32, u32> = HashMap::new();
-    let mut entries: Vec<EdgeUse> = count.into_iter().map(|((lo, hi), (t, f))| EdgeUse { lo, hi, total: t, forward: f }).collect();
+    let mut entries: Vec<EdgeUse> = count
+        .into_iter()
+        .map(|((lo, hi), (t, f))| EdgeUse {
+            lo,
+            hi,
+            total: t,
+            forward: f,
+        })
+        .collect();
     entries.sort_unstable_by_key(|e| (e.lo, e.hi));
-    for EdgeUse { lo, hi, total, forward } in entries {
+    for EdgeUse {
+        lo,
+        hi,
+        total,
+        forward,
+    } in entries
+    {
         let (pa, pb) = (ix.pts[lo as usize], ix.pts[hi as usize]);
         match total {
             1 => {
@@ -206,12 +226,20 @@ fn orient(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
 }
 
 fn on_segment(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> bool {
-    p[0] >= a[0].min(b[0]) && p[0] <= a[0].max(b[0]) && p[1] >= a[1].min(b[1]) && p[1] <= a[1].max(b[1])
+    p[0] >= a[0].min(b[0])
+        && p[0] <= a[0].max(b[0])
+        && p[1] >= a[1].min(b[1])
+        && p[1] <= a[1].max(b[1])
 }
 
 /// Do segments `ab` and `cd` meet (crossing, touching or overlapping)?
 fn segments_meet(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
-    let (o1, o2, o3, o4) = (orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b));
+    let (o1, o2, o3, o4) = (
+        orient(a, b, c),
+        orient(a, b, d),
+        orient(c, d, a),
+        orient(c, d, b),
+    );
     if o1 * o2 < 0.0 && o3 * o4 < 0.0 {
         return true; // a proper crossing
     }
@@ -238,7 +266,10 @@ fn triangulate_loop(pts: &[Point3], lp: &[u32], out: &mut Vec<Triangle>) -> Resu
         )));
     };
     let planar_tol = (PLANAR_FRACTION * diag).max(1e-9);
-    let sag = ring.iter().map(|&p| (p - c).dot(n).abs()).fold(0.0, f64::max);
+    let sag = ring
+        .iter()
+        .map(|&p| (p - c).dot(n).abs())
+        .fold(0.0, f64::max);
     if sag > planar_tol {
         return Err(GeoError::Invalid(format!(
             "non-planar hole of {} edges at {}: {sag:.4} off its plane, {planar_tol:.4} allowed",
@@ -257,11 +288,16 @@ fn triangulate_loop(pts: &[Point3], lp: &[u32], out: &mut Vec<Triangle>) -> Resu
         return Err(GeoError::Invalid("hole plane has no usable basis".into()));
     };
     let v = n.cross(u);
-    let mut q: Vec<[f64; 2]> = ring.iter().map(|&p| [(p - c).dot(u), (p - c).dot(v)]).collect();
-    let area2: f64 = (0..q.len()).map(|i| {
-        let j = (i + 1) % q.len();
-        q[i][0] * q[j][1] - q[j][0] * q[i][1]
-    }).sum();
+    let mut q: Vec<[f64; 2]> = ring
+        .iter()
+        .map(|&p| [(p - c).dot(u), (p - c).dot(v)])
+        .collect();
+    let area2: f64 = (0..q.len())
+        .map(|i| {
+            let j = (i + 1) % q.len();
+            q[i][0] * q[j][1] - q[j][0] * q[i][1]
+        })
+        .sum();
     if area2 < 0.0 {
         for p in &mut q {
             p[1] = -p[1];
@@ -287,7 +323,12 @@ fn triangulate_loop(pts: &[Point3], lp: &[u32], out: &mut Vec<Triangle>) -> Resu
 
 /// Ear clipping on a simple counter-clockwise polygon `q` (positions
 /// `ring` in the same order). Collinear corners drop without a facet.
-fn clip_ears(ring: &[Point3], q: &[[f64; 2]], diag: f64, out: &mut Vec<Triangle>) -> Result<(), GeoError> {
+fn clip_ears(
+    ring: &[Point3],
+    q: &[[f64; 2]],
+    diag: f64,
+    out: &mut Vec<Triangle>,
+) -> Result<(), GeoError> {
     let eps = 1e-12 * diag * diag;
     let mut idx: Vec<usize> = (0..q.len()).collect();
     let mut from = 0usize;
@@ -305,9 +346,9 @@ fn clip_ears(ring: &[Point3], q: &[[f64; 2]], diag: f64, out: &mut Vec<Triangle>
                 clipped = Some((i, false)); // straight corner: nothing to add
                 break;
             }
-            let blocked = idx.iter().any(|&o| {
-                o != p && o != cur && o != nx && in_triangle(q[p], q[cur], q[nx], q[o])
-            });
+            let blocked = idx
+                .iter()
+                .any(|&o| o != p && o != cur && o != nx && in_triangle(q[p], q[cur], q[nx], q[o]));
             if !blocked {
                 clipped = Some((i, true));
                 break;

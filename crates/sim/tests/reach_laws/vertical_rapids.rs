@@ -46,7 +46,11 @@ fn at(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
         kind,
         from: Point3::new(a.0, a.1, a.2),
         to: Point3::new(b.0, b.1, b.2),
-        feed: if kind == MoveKind::Rapid { None } else { Some(80.0) },
+        feed: if kind == MoveKind::Rapid {
+            None
+        } else {
+            Some(80.0)
+        },
         arc: None,
         axis: None,
     }
@@ -60,7 +64,18 @@ fn judge(moves: Vec<Move>) -> Vec<Warning> {
 /// `moves` on a tool of radius `r` whose tip has corner radius
 /// `corner` (`Some(r)` a ball, between a bull, `None` no stated tip).
 fn judge_tip(moves: Vec<Move>, r: f64, corner: Option<f64>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let p = Toolpath {
+        moves,
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    };
     let region = rect();
     let tool = ToolGeom {
         radius: r,
@@ -71,7 +86,10 @@ fn judge_tip(moves: Vec<Move>, r: f64, corner: Option<f64>) -> Vec<Warning> {
         holder_radius: r,
         holder_len: 1.0,
     };
-    let cutter = corner.map(|c| Cutter { corner_r: c, ..Cutter::flat(&tool) });
+    let cutter = corner.map(|c| Cutter {
+        corner_r: c,
+        ..Cutter::flat(&tool)
+    });
     let cx = VerifyContext {
         region: &region,
         stock: Some(&region),
@@ -149,7 +167,10 @@ fn a_dive_centred_half_a_radius_off_the_stock_wall_is_a_rapid_in_stock() {
     ]);
     // The plunge off the region is law (a)'s Gouge; the dive is ours.
     assert!(w.contains(&Warning::RapidInStock { at: 0 }), "{w:?}");
-    assert!(!w.contains(&Warning::RapidInStock { at: 2 }), "the retract rides its kerf: {w:?}");
+    assert!(
+        !w.contains(&Warning::RapidInStock { at: 2 }),
+        "the retract rides its kerf: {w:?}"
+    );
 }
 
 #[test]
@@ -294,6 +315,10 @@ fn the_deep_peck_chain_re_enters_above_its_cut_and_is_clean_on_small_drills() {
         let w = judge_tip(chain(1.0), r, None);
         assert!(w.is_empty(), "radius {r}: {w:?}");
         let w = judge_tip(chain(-0.5), r, None);
-        assert_eq!(w.first(), Some(&Warning::RapidInStock { at: 3 }), "radius {r}: {w:?}");
+        assert_eq!(
+            w.first(),
+            Some(&Warning::RapidInStock { at: 3 }),
+            "radius {r}: {w:?}"
+        );
     }
 }

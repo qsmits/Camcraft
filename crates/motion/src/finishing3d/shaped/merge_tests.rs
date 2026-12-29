@@ -4,13 +4,13 @@
 //!
 //! Provenance: our own tests on synthetic parts.
 
-use crate::geo2d::{point_segment_distance, Loop, Point2, Region};
+use crate::geo2d::{Loop, Point2, Region, point_segment_distance};
 use crate::geometry::{Point3, Triangle};
 
 use super::contact::{Scan, UNION_STEP};
-use super::merge::{check_count, stages, union_outlines, MAX_STAGES};
-use super::scan_tests::{ramp, RAMP_DEG};
-use super::tests::{near, p, pocketed, slab_and_boss, BULL_R1, BULL_R3};
+use super::merge::{MAX_STAGES, check_count, stages, union_outlines};
+use super::scan_tests::{RAMP_DEG, ramp};
+use super::tests::{BULL_R1, BULL_R3, near, p, pocketed, slab_and_boss};
 use super::{LoopCount, ShapedTool};
 
 /// How exactly (mm) [`farthest`] finds the largest distance.
@@ -19,14 +19,19 @@ pub(super) const SLACK: f64 = 1e-7;
 fn edges(region: &Region) -> Vec<[Point2; 2]> {
     let ring = |l: &Loop| {
         let q = l.points();
-        (0..q.len()).map(|k| [q[k], q[(k + 1) % q.len()]]).collect::<Vec<_>>()
+        (0..q.len())
+            .map(|k| [q[k], q[(k + 1) % q.len()]])
+            .collect::<Vec<_>>()
     };
     region.loops().iter().flat_map(ring).collect()
 }
 
 /// The total length of the region's loops.
 pub(super) fn length(region: &Region) -> f64 {
-    edges(region).iter().map(|[a, b]| (b.x - a.x).hypot(b.y - a.y)).sum()
+    edges(region)
+        .iter()
+        .map(|[a, b]| (b.x - a.x).hypot(b.y - a.y))
+        .sum()
 }
 
 /// The smallest of `max(to a, to b)` over the edges of `to`, and the
@@ -46,7 +51,10 @@ fn piece(a: Point2, b: Point2, to: &[[Point2; 2]]) -> (f64, f64) {
         if near_a >= both && near_a >= at_a && near_b >= at_b {
             continue;
         }
-        let (da, db) = (point_segment_distance(a, *c, *d), point_segment_distance(b, *c, *d));
+        let (da, db) = (
+            point_segment_distance(a, *c, *d),
+            point_segment_distance(b, *c, *d),
+        );
         both = both.min(da.max(db));
         at_a = at_a.min(da);
         at_b = at_b.min(db);
@@ -164,7 +172,9 @@ fn pairs_give_the_same_region_as_one_union() {
         let area = (pairs.area() - single.area()).abs();
         let same = counts == (want, want) && distance <= limit && area <= limit * length(&single);
         if !same {
-            bad.push(format!("{name}: {counts:?}, want {want:?}; {distance} apart, limit {limit}; area {area}"));
+            bad.push(format!(
+                "{name}: {counts:?}, want {want:?}; {distance} apart, limit {limit}; area {area}"
+            ));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -200,16 +210,31 @@ fn a_hole_from_an_early_stage_is_kept() {
 fn few_odd_duplicate_and_nested_outlines_are_kept() {
     assert!(union_outlines(Vec::new()).unwrap().is_empty());
     let big = rect(0.0, 0.0, 10.0, 10.0);
-    assert_eq!(union_outlines(vec![big.clone()]).unwrap(), Region::union_all(vec![big.clone()]).unwrap());
+    assert_eq!(
+        union_outlines(vec![big.clone()]).unwrap(),
+        Region::union_all(vec![big.clone()]).unwrap()
+    );
     // Separate squares, so one lost at any stage shows in both numbers.
     for n in [3i32, 5] {
-        let squares = (0..n).map(|k| f64::from(k) * 3.0).map(|x| rect(x, 0.0, x + 2.0, 2.0)).collect();
-        count_and_area(&union_outlines(squares).unwrap(), n as usize, 0, f64::from(4 * n), "separate squares");
+        let squares = (0..n)
+            .map(|k| f64::from(k) * 3.0)
+            .map(|x| rect(x, 0.0, x + 2.0, 2.0))
+            .collect();
+        count_and_area(
+            &union_outlines(squares).unwrap(),
+            n as usize,
+            0,
+            f64::from(4 * n),
+            "separate squares",
+        );
     }
     let same = vec![rect(0.0, 0.0, 4.0, 4.0); 4];
     count_and_area(&union_outlines(same).unwrap(), 1, 0, 16.0, "duplicates");
     let small = rect(3.0, 3.0, 7.0, 7.0);
-    for nested in [vec![big.clone(), small.clone()], vec![small.clone(), big.clone()]] {
+    for nested in [
+        vec![big.clone(), small.clone()],
+        vec![small.clone(), big.clone()],
+    ] {
         count_and_area(&union_outlines(nested).unwrap(), 1, 0, 100.0, "nested");
     }
 }
@@ -222,10 +247,15 @@ fn a_crossed_outline_is_refused_wherever_it_is() {
     let crossed = Loop::new(vec![at(0.0, 0.0), at(4.0, 4.0), at(4.0, 0.0), at(0.0, 2.0)]).unwrap();
     assert!(crossed.area().abs() > 1.0);
     for place in 0..5 {
-        let mut outlines: Vec<Loop> =
-            (0..5i32).map(|k| f64::from(k) * 3.0).map(|x| rect(x, 10.0, x + 2.0, 12.0)).collect();
+        let mut outlines: Vec<Loop> = (0..5i32)
+            .map(|k| f64::from(k) * 3.0)
+            .map(|x| rect(x, 10.0, x + 2.0, 12.0))
+            .collect();
         outlines[place] = crossed.clone();
-        assert!(Region::union_all(outlines.clone()).is_err(), "one union, place {place}");
+        assert!(
+            Region::union_all(outlines.clone()).is_err(),
+            "one union, place {place}"
+        );
         assert!(union_outlines(outlines).is_err(), "pairs, place {place}");
     }
 }
@@ -242,9 +272,18 @@ fn two_runs_give_the_same_region() {
 #[test]
 fn too_many_outlines_are_refused() {
     let most = 1usize << MAX_STAGES;
-    for (count, want) in
-        [(0, 0), (1, 0), (2, 1), (3, 2), (4, 2), (5, 3), (8, 3), (9, 4), (most, 26), (most + 1, 27)]
-    {
+    for (count, want) in [
+        (0, 0),
+        (1, 0),
+        (2, 1),
+        (3, 2),
+        (4, 2),
+        (5, 3),
+        (8, 3),
+        (9, 4),
+        (most, 26),
+        (most + 1, 27),
+    ] {
         assert_eq!(stages(count), want, "{count} outlines");
     }
     assert!(check_count(60_000_000).is_ok() && check_count(most).is_ok());

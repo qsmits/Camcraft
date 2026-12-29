@@ -49,19 +49,35 @@ fn adaptive(predrilled: bool, how: AdaptiveMethod) -> OpParams {
     *climb = true;
     *entry = Entry3D::Helix;
     *helix_radius = 1.0;
-    *links = Links { approach: Approach { predrilled, ..Approach::DEFAULT }, ..Links::PLANAR };
+    *links = Links {
+        approach: Approach {
+            predrilled,
+            ..Approach::DEFAULT
+        },
+        ..Links::PLANAR
+    };
     *method = how;
     p
 }
 
 /// The job: the drill (when given) then the adaptive; the adaptive's path.
-fn job(drill_op: Option<(f64, f64, &str)>, predrilled: bool, how: AdaptiveMethod) -> (World, History, Toolpath) {
+fn job(
+    drill_op: Option<(f64, f64, &str)>,
+    predrilled: bool,
+    how: AdaptiveMethod,
+) -> (World, History, Toolpath) {
     let (world, mut h) = world();
     if let Some((tip, r, tool)) = drill_op {
         create(&world, &mut h, "D1", tool, drill(tip, r));
         generate(&world, &mut h, "D1");
     }
-    create(&world, &mut h, "A1", "EM-0400-2FL", adaptive(predrilled, how));
+    create(
+        &world,
+        &mut h,
+        "A1",
+        "EM-0400-2FL",
+        adaptive(predrilled, how),
+    );
     let t = regenerate(&world, &mut h);
     (world, h, t)
 }
@@ -79,11 +95,19 @@ fn warnings(world: &World) -> Vec<String> {
 /// through. The asked HSM plan itself, move for move, is pinned in
 /// motion (`tests/holes/predrilled_adaptive.rs`).
 fn regenerate(world: &World, h: &mut History) -> Toolpath {
-    h.execute(world, GenerateOperation::new(world, "A1").expect("generate"));
+    h.execute(
+        world,
+        GenerateOperation::new(world, "A1").expect("generate"),
+    );
     let w = warnings(world);
-    assert!(w.iter().all(|w| w.starts_with("StrategyFallback")), "A1: verify silent but for the ring fallback: {w:?}");
+    assert!(
+        w.iter().all(|w| w.starts_with("StrategyFallback")),
+        "A1: verify silent but for the ring fallback: {w:?}"
+    );
     let e = model::find_by_name(world, "A1").expect("op");
-    model::toolpath_of(world, &e).map(|tp| tp.path.clone()).unwrap_or_else(|| panic!("A1 generated no path"))
+    model::toolpath_of(world, &e)
+        .map(|tp| tp.path.clone())
+        .unwrap_or_else(|| panic!("A1 generated no path"))
 }
 
 /// Every straight axial cutting descent, wherever it stands.
@@ -102,19 +126,48 @@ fn a_drilled_hole_ahead_seats_the_adaptive_and_is_plunged_to_full_depth_and_post
     assert_eq!(centre_plunges(&t), vec![16.0, FLOOR], "{:?}", t.notes);
     assert!([16.0, FLOOR].iter().all(|&z| first_entry_is_plunge(&t, z)));
     assert_eq!(plunges(&t), 2, "no plunge off the hole: {:?}", t.notes);
-    assert_eq!(helix_moves(&t), 0, "no helix where the hole serves: {:?}", t.notes);
-    assert!(noted(&t, "down the pre-drilled hole at (0.000, 0.000)"), "{:?}", t.notes);
-    assert!(!noted(&t, "Offset rings cut"), "the adaptive plan itself, grown from the hole: {:?}", t.notes);
-    assert_eq!(warnings(&world), Vec::<String>::new(), "verify silent: the plunge down the proved hole is no dive into stock");
+    assert_eq!(
+        helix_moves(&t),
+        0,
+        "no helix where the hole serves: {:?}",
+        t.notes
+    );
+    assert!(
+        noted(&t, "down the pre-drilled hole at (0.000, 0.000)"),
+        "{:?}",
+        t.notes
+    );
+    assert!(
+        !noted(&t, "Offset rings cut"),
+        "the adaptive plan itself, grown from the hole: {:?}",
+        t.notes
+    );
+    assert_eq!(
+        warnings(&world),
+        Vec::<String>::new(),
+        "verify silent: the plunge down the proved hole is no dive into stock"
+    );
     // The plan counts on the proved disc only (the tool plus clearance),
     // so its first turn out of the hole is over the load - said, not hidden.
     assert!(noted(&t, "tool-size"), "{:?}", t.notes);
-    let nc = std::env::temp_dir().join(format!("camcraft-predrilled-adaptive-{}.nc", std::process::id()));
-    let text = posting::post_script(&world, &nc, FANUC).map(|p| p.program).unwrap_or_else(|e| panic!("posts: {e}"));
+    let nc = std::env::temp_dir().join(format!(
+        "camcraft-predrilled-adaptive-{}.nc",
+        std::process::id()
+    ));
+    let text = posting::post_script(&world, &nc, FANUC)
+        .map(|p| p.program)
+        .unwrap_or_else(|e| panic!("posts: {e}"));
     let _ = std::fs::remove_file(&nc);
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
-    let at = lines.iter().position(|l| *l == "G01 X0. Y0. Z12. F200.").unwrap_or_else(|| panic!("no plunge to Z12 at X0 Y0\n{text}"));
-    assert!(at > 0 && lines[at - 1].starts_with("G00 X0. Y0. Z"), "the rapid over the hole, then the plunge: {:?}", &lines[at.saturating_sub(2)..=at]);
+    let at = lines
+        .iter()
+        .position(|l| *l == "G01 X0. Y0. Z12. F200.")
+        .unwrap_or_else(|| panic!("no plunge to Z12 at X0 Y0\n{text}"));
+    assert!(
+        at > 0 && lines[at - 1].starts_with("G00 X0. Y0. Z"),
+        "the rapid over the hole, then the plunge: {:?}",
+        &lines[at.saturating_sub(2)..=at]
+    );
 }
 
 #[test]
@@ -131,7 +184,10 @@ fn deleting_the_drill_takes_the_adaptive_plunge_away() {
     assert!(!centre_plunges(&t).is_empty());
     h.execute(&world, DeleteOperation::new(&world, "D1").expect("delete"));
     let e = model::find_by_name(&world, "A1").expect("op");
-    assert_eq!(camcraft_app::operation::status_of(&world, &e), camcraft_app::operation::OpStatus::Stale);
+    assert_eq!(
+        camcraft_app::operation::status_of(&world, &e),
+        camcraft_app::operation::OpStatus::Stale
+    );
     let t = regenerate(&world, &mut h);
     assert_eq!(plunges(&t), 0, "plunged down a hole no longer drilled");
     assert!(helix_moves(&t) > 0);
@@ -143,7 +199,14 @@ fn a_drill_no_wider_than_the_tool_plus_clearance_leaves_the_adaptive_helix() {
     let (_w, _h, t) = job(Some((9.0, 2.0, "DR-0400")), true, AdaptiveMethod::Spiral);
     assert_eq!(plunges(&t), 0, "{:?}", t.notes);
     assert!(helix_moves(&t) > 0);
-    assert!(noted(&t, "is 4.000 mm across - under the 4.200 mm the 4.000 mm tool needs"), "{:?}", t.notes);
+    assert!(
+        noted(
+            &t,
+            "is 4.000 mm across - under the 4.200 mm the 4.000 mm tool needs"
+        ),
+        "{:?}",
+        t.notes
+    );
 }
 
 #[test]
@@ -154,7 +217,11 @@ fn a_hole_short_of_the_last_level_is_not_plunged_on_any_level() {
     let (_w, _h, t) = job(Some((14.0, 3.0, "DR-0600")), true, AdaptiveMethod::Spiral);
     assert_eq!(plunges(&t), 0, "{:?}", t.notes);
     assert!(helix_moves(&t) > 0);
-    assert!(noted(&t, "above the last level at Z 12.000"), "{:?}", t.notes);
+    assert!(
+        noted(&t, "above the last level at Z 12.000"),
+        "{:?}",
+        t.notes
+    );
     assert!(noted(&t, "the asked entry stands"), "{:?}", t.notes);
 }
 
@@ -167,23 +234,48 @@ fn with_the_flag_off_the_adaptive_never_reads_the_drill() {
 
 #[test]
 fn the_trochoidal_method_does_not_read_the_hole_and_says_so() {
-    let (_w, _h, t) = job(Some((5.0, 3.0, "DR-0600")), true, AdaptiveMethod::Trochoidal);
-    assert!(noted(&t, "pre-drilled entry is not read by the 2D Adaptive with the Trochoidal method yet"), "{:?}", t.notes);
+    let (_w, _h, t) = job(
+        Some((5.0, 3.0, "DR-0600")),
+        true,
+        AdaptiveMethod::Trochoidal,
+    );
+    assert!(
+        noted(
+            &t,
+            "pre-drilled entry is not read by the 2D Adaptive with the Trochoidal method yet"
+        ),
+        "{:?}",
+        t.notes
+    );
     assert!(!noted(&t, "down the pre-drilled hole"), "{:?}", t.notes);
     // The same path as with the flag off: the hole changed nothing.
-    let (_w, _h, off) = job(Some((5.0, 3.0, "DR-0600")), false, AdaptiveMethod::Trochoidal);
+    let (_w, _h, off) = job(
+        Some((5.0, 3.0, "DR-0600")),
+        false,
+        AdaptiveMethod::Trochoidal,
+    );
     assert_eq!(t.moves, off.moves);
 }
 
 #[test]
 fn the_flag_is_an_undoable_edit_on_the_adaptive() {
     let (world, mut h) = world();
-    create(&world, &mut h, "A1", "EM-0400-2FL", adaptive(false, AdaptiveMethod::Spiral));
+    create(
+        &world,
+        &mut h,
+        "A1",
+        "EM-0400-2FL",
+        adaptive(false, AdaptiveMethod::Spiral),
+    );
     let read = |w: &World| {
         let e = model::find_by_name(w, "A1").expect("op");
         model::operation_of(w, &e).and_then(|o| o.params.links().map(|l| l.approach.predrilled))
     };
-    h.execute(&world, EditOperationParams::new(&world, "A1", adaptive(true, AdaptiveMethod::Spiral)).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "A1", adaptive(true, AdaptiveMethod::Spiral))
+            .expect("edit"),
+    );
     assert_eq!(read(&world), Some(true));
     h.undo(&world);
     assert_eq!(read(&world), Some(false));
@@ -191,6 +283,7 @@ fn the_flag_is_an_undoable_edit_on_the_adaptive() {
     assert_eq!(read(&world), Some(true));
     let e = model::find_by_name(&world, "A1").expect("op");
     let p = model::operation_of(&world, &e).expect("op").params;
-    let back = camcraft_app::project::params_from_json(&camcraft_app::project::params_to_json(&p)).expect("round trip");
+    let back = camcraft_app::project::params_from_json(&camcraft_app::project::params_to_json(&p))
+        .expect("round trip");
     assert_eq!(back.links().map(|l| l.approach.predrilled), Some(true));
 }

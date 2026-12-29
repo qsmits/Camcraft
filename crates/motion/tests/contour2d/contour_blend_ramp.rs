@@ -39,7 +39,14 @@ pub(super) fn frame() -> Region {
 
 /// One ring with one inside corner.
 pub(super) fn l_shape() -> Region {
-    let l = ring(&[(-30.0, -30.0), (30.0, -30.0), (30.0, 0.0), (0.0, 0.0), (0.0, 30.0), (-30.0, 30.0)]);
+    let l = ring(&[
+        (-30.0, -30.0),
+        (30.0, -30.0),
+        (30.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 30.0),
+        (-30.0, 30.0),
+    ]);
     Region::new(vec![l]).expect("L shape")
 }
 
@@ -73,7 +80,11 @@ pub(super) fn params(arm: Entry3D, blend_turns: bool, links: Links) -> ContourPa
 }
 
 pub(super) fn keep_down(arm: Entry3D) -> Links {
-    Links { level: Link::KeepDown, transition: Some(arm), ..Links::PLANAR }
+    Links {
+        level: Link::KeepDown,
+        transition: Some(arm),
+        ..Links::PLANAR
+    }
 }
 
 /// The deepest axial engagement of a cutting move on the height map that
@@ -90,7 +101,10 @@ fn deepest_feed(t: &Toolpath, carried: f64) -> (f64, Option<Move>) {
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let counts = carried <= 0.0 || m.from.z.min(m.to.z) < TOP - 1e-6;
         let chords = m.chords(0.005);
-        let len: f64 = chords.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+        let len: f64 = chords
+            .iter()
+            .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+            .sum();
         let mut run = 0.0;
         for (a, b) in chords {
             let l = (b.x - a.x).hypot(b.y - a.y);
@@ -132,22 +146,53 @@ pub(super) fn deepest_under(t: &Toolpath, carried: f64) -> f64 {
 /// [`assert_one_stepdown`] with stock carried `carried` mm over Top Z.
 pub(super) fn assert_one_stepdown_under(t: &Toolpath, carried: f64, case: &str) {
     let (deep, m) = deepest_feed(t, carried);
-    assert!(deep > 1.0, "{case}: the measure must see the cut ({deep:.3})");
-    assert!(deep <= STEPDOWN + 1e-6, "{case}: a feed cuts {deep:.3} mm deep: {m:?}, notes {:?}", t.notes);
+    assert!(
+        deep > 1.0,
+        "{case}: the measure must see the cut ({deep:.3})"
+    );
+    assert!(
+        deep <= STEPDOWN + 1e-6,
+        "{case}: a feed cuts {deep:.3} mm deep: {m:?}, notes {:?}",
+        t.notes
+    );
 }
 
 /// The feeds that descend, with their XY length.
 fn descents(t: &Toolpath) -> Vec<(Move, f64)> {
-    let feeds = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z - m.to.z > 1e-9);
-    feeds.map(|m| (*m, m.chords(0.0005).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum())).collect()
+    let feeds = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.from.z - m.to.z > 1e-9);
+    feeds
+        .map(|m| {
+            (
+                *m,
+                m.chords(0.0005)
+                    .iter()
+                    .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+                    .sum(),
+            )
+        })
+        .collect()
 }
 
 /// Retracts between the first and the last cut of one ring. The entry ramp
 /// starts in the air just over the stock top: that is not a retract.
 pub(super) fn lifts(t: &Toolpath) -> usize {
-    let first = t.moves.iter().position(|m| m.kind == MoveKind::Feed).expect("a cut");
-    let last = t.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("a cut");
-    t.moves[first..last].iter().filter(|m| m.to.z >= TOP + 5.0 - 1e-6).count()
+    let first = t
+        .moves
+        .iter()
+        .position(|m| m.kind == MoveKind::Feed)
+        .expect("a cut");
+    let last = t
+        .moves
+        .iter()
+        .rposition(|m| m.kind == MoveKind::Feed)
+        .expect("a cut");
+    t.moves[first..last]
+        .iter()
+        .filter(|m| m.to.z >= TOP + 5.0 - 1e-6)
+        .count()
 }
 
 #[test]
@@ -155,14 +200,24 @@ fn a_kept_down_descent_cuts_one_stepdown_with_and_without_blend_turns() {
     for (name, region) in [("frame", frame()), ("L shape", l_shape())] {
         for arm in [Entry3D::Ramp, Entry3D::Helix] {
             for (blend, climb) in [(true, true), (true, false), (false, true)] {
-                let p = ContourParams { climb, ..params(arm, blend, keep_down(arm)) };
+                let p = ContourParams {
+                    climb,
+                    ..params(arm, blend, keep_down(arm))
+                };
                 let t = contour(&region, &p).expect("a legal contour");
                 let case = format!("{name}, {arm:?}, blend {blend}, climb {climb}");
                 assert!(t.is_chained() && t.all_finite(), "{case}");
-                assert!(!t.notes.iter().any(|n| n.contains("no stay-down")), "{case}: it stays down: {:?}", t.notes);
+                assert!(
+                    !t.notes.iter().any(|n| n.contains("no stay-down")),
+                    "{case}: it stays down: {:?}",
+                    t.notes
+                );
                 assert_one_stepdown(&t, &case);
                 // The rounded corners of the ramp are arcs with a Z word.
-                let helical = descents(&t).iter().filter(|(m, _)| m.arc.is_some() && m.to.z < TOP - STEPDOWN - 1e-6).count();
+                let helical = descents(&t)
+                    .iter()
+                    .filter(|(m, _)| m.arc.is_some() && m.to.z < TOP - STEPDOWN - 1e-6)
+                    .count();
                 assert_eq!(helical > 0, blend, "{case}: {helical} helical descents");
             }
         }
@@ -171,8 +226,23 @@ fn a_kept_down_descent_cuts_one_stepdown_with_and_without_blend_turns() {
 
 #[test]
 fn the_auto_level_link_cuts_one_stepdown_on_a_ring_with_an_inside_corner() {
-    let approach = Approach { stay_down_closed: true, tool_flute: 30.0, ..Approach::DEFAULT };
-    let t = contour(&l_shape(), &params(Entry3D::Ramp, true, Links { approach, ..Links::PLANAR })).expect("a legal contour");
+    let approach = Approach {
+        stay_down_closed: true,
+        tool_flute: 30.0,
+        ..Approach::DEFAULT
+    };
+    let t = contour(
+        &l_shape(),
+        &params(
+            Entry3D::Ramp,
+            true,
+            Links {
+                approach,
+                ..Links::PLANAR
+            },
+        ),
+    )
+    .expect("a legal contour");
     assert_eq!(lifts(&t), 0, "Auto stays down on one closed ring");
     assert_one_stepdown(&t, "L shape, Auto");
 }
@@ -183,9 +253,13 @@ fn the_auto_level_link_cuts_one_stepdown_on_a_ring_with_an_inside_corner() {
 fn the_ramp_on_the_rounded_ring_holds_the_ramp_angle() {
     let sharp: f64 = 4.0 * 28.0;
     let angle = (STEPDOWN / (sharp - 0.05)).atan().to_degrees();
-    let links = Links { ramp_angle: angle, ..keep_down(Entry3D::Ramp) };
+    let links = Links {
+        ramp_angle: angle,
+        ..keep_down(Entry3D::Ramp)
+    };
     let t = contour(&frame(), &params(Entry3D::Ramp, true, links)).expect("a legal contour");
-    let hole = |m: &Move| m.to.x.abs() < 15.0 && m.to.y.abs() < 15.0 && m.from.z < TOP - STEPDOWN + 1e-6;
+    let hole =
+        |m: &Move| m.to.x.abs() < 15.0 && m.to.y.abs() < 15.0 && m.from.z < TOP - STEPDOWN + 1e-6;
     let ramps: Vec<_> = descents(&t).into_iter().filter(|(m, _)| hole(m)).collect();
     assert!(!ramps.is_empty(), "the ring in the hole is ramped");
     for (m, len) in ramps {
@@ -201,12 +275,32 @@ fn the_ramp_on_the_rounded_ring_holds_the_ramp_angle() {
 fn the_ramp_on_a_tabbed_rounded_ring_holds_the_ramp_angle() {
     let sharp: f64 = 4.0 * 28.0;
     let angle = (STEPDOWN / (sharp - 0.05)).atan().to_degrees();
-    let links = Links { ramp_angle: angle, ..keep_down(Entry3D::Ramp) };
-    let p = ContourParams { tab_count: 2, tab_width: 4.0, tab_height: 1.0, ..params(Entry3D::Ramp, true, links) };
+    let links = Links {
+        ramp_angle: angle,
+        ..keep_down(Entry3D::Ramp)
+    };
+    let p = ContourParams {
+        tab_count: 2,
+        tab_width: 4.0,
+        tab_height: 1.0,
+        ..params(Entry3D::Ramp, true, links)
+    };
     let t = contour(&frame(), &p).expect("a legal contour");
-    let hole = |m: &Move| m.to.x.abs() < 15.0 && m.to.y.abs() < 15.0 && m.from.z < TOP - STEPDOWN + 1e-6 && m.to.z > 28.5 - 1e-6;
-    let ramps: Vec<_> = descents(&t).into_iter().filter(|(m, len)| hole(m) && *len > 1e-6).collect();
-    assert!(!ramps.is_empty(), "the ring in the hole is ramped: {:?}", t.notes);
+    let hole = |m: &Move| {
+        m.to.x.abs() < 15.0
+            && m.to.y.abs() < 15.0
+            && m.from.z < TOP - STEPDOWN + 1e-6
+            && m.to.z > 28.5 - 1e-6
+    };
+    let ramps: Vec<_> = descents(&t)
+        .into_iter()
+        .filter(|(m, len)| hole(m) && *len > 1e-6)
+        .collect();
+    assert!(
+        !ramps.is_empty(),
+        "the ring in the hole is ramped: {:?}",
+        t.notes
+    );
     for (m, len) in ramps {
         let deg = ((m.from.z - m.to.z) / len).atan().to_degrees();
         assert!(deg <= angle + 1e-3, "{deg:.4} deg over {angle:.4}: {m:?}");
@@ -219,9 +313,18 @@ fn the_ramp_on_a_tabbed_rounded_ring_holds_the_ramp_angle() {
 #[test]
 fn a_rounded_ring_too_short_for_the_angle_lifts_by_name() {
     let angle = (STEPDOWN / (64.0 * 112.0 - 1.0)).atan().to_degrees();
-    let links = Links { ramp_angle: angle, ..keep_down(Entry3D::Ramp) };
+    let links = Links {
+        ramp_angle: angle,
+        ..keep_down(Entry3D::Ramp)
+    };
     let t = contour(&frame(), &params(Entry3D::Ramp, true, links)).expect("a legal contour");
-    assert!(t.notes.iter().any(|n| n.contains("rounded corners is too short")), "{:?}", t.notes);
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.contains("rounded corners is too short")),
+        "{:?}",
+        t.notes
+    );
     assert!(t.is_chained() && t.all_finite());
     assert_one_stepdown(&t, "frame, 64 laps");
 }

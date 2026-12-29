@@ -45,10 +45,18 @@ fn doosan_dnm_posts_basic_milling_clean() {
     let mch = dnm_machine();
     // #1359: a real face op states its spindle (a cut with the spindle
     // stopped is refused by name).
-    let stream = read("crates/app/tests/golden/face_square_40x40.cl").replacen('\n', "\nPARAM SpindleSpeed 4500\nPARAM ClearancePlane 50\n", 1);
+    let stream = read("crates/app/tests/golden/face_square_40x40.cl").replacen(
+        '\n',
+        "\nPARAM SpindleSpeed 4500\nPARAM ClearancePlane 50\n",
+        1,
+    );
     let out = engine::run(&cps, &mch, &stream).expect("runs clean");
 
-    assert!(out.warnings.is_empty(), "unexpected warnings: {:?}", out.warnings);
+    assert!(
+        out.warnings.is_empty(),
+        "unexpected warnings: {:?}",
+        out.warnings
+    );
     let p = out.program;
 
     // Header & preamble
@@ -92,10 +100,26 @@ SECTION END
 "#;
     let out_tsc = engine::run(&cps, &mch, stream_tsc).expect("posts TSC");
     assert!(out_tsc.warnings.is_empty(), "{:?}", out_tsc.warnings);
-    assert!(out_tsc.program.contains("M07"), "program should start TSC with the machine's M07:\n{}", out_tsc.program);
-    assert!(!out_tsc.program.contains("M88"), "M88 is spindle LOW CLAMP, never coolant:\n{}", out_tsc.program);
-    assert!(!out_tsc.program.contains("M89"), "no pump-off pair follows M07:\n{}", out_tsc.program);
-    assert!(out_tsc.program.contains("M9"), "program should shut off coolant with M9:\n{}", out_tsc.program);
+    assert!(
+        out_tsc.program.contains("M07"),
+        "program should start TSC with the machine's M07:\n{}",
+        out_tsc.program
+    );
+    assert!(
+        !out_tsc.program.contains("M88"),
+        "M88 is spindle LOW CLAMP, never coolant:\n{}",
+        out_tsc.program
+    );
+    assert!(
+        !out_tsc.program.contains("M89"),
+        "no pump-off pair follows M07:\n{}",
+        out_tsc.program
+    );
+    assert!(
+        out_tsc.program.contains("M9"),
+        "program should shut off coolant with M9:\n{}",
+        out_tsc.program
+    );
 
     // 2. Through-tool coolant configured with useM8ForTSC
     let stream_m8 = r#"; HSMW-CL v1 scale=0.001mm moves=2
@@ -110,10 +134,18 @@ Feed 50000 0 -1000 F500000
 SECTION END
 "#;
     let options_m8 = serde_json::json!({ "useM8ForTSC": true });
-    let out_m8 = engine::run_with(&cps, &default_vmc(), stream_m8, &options_m8).expect("posts TSC M8");
+    let out_m8 =
+        engine::run_with(&cps, &default_vmc(), stream_m8, &options_m8).expect("posts TSC M8");
     assert!(out_m8.warnings.is_empty(), "{:?}", out_m8.warnings);
-    assert!(out_m8.program.contains("M8"), "program should command M8:\n{}", out_m8.program);
-    assert!(!out_m8.program.contains("M88"), "program should not command M88 when useM8ForTSC is true");
+    assert!(
+        out_m8.program.contains("M8"),
+        "program should command M8:\n{}",
+        out_m8.program
+    );
+    assert!(
+        !out_m8.program.contains("M88"),
+        "program should not command M88 when useM8ForTSC is true"
+    );
 }
 
 /// The coolant a section asks for, in a stream the post runs clean.
@@ -171,8 +203,12 @@ fn pre_fix_dnm_machine() -> serde_json::Value {
 /// claims and nothing else: the ask must be named, and no mist word emitted.
 #[test]
 fn mist_ask_on_the_shipped_doosan_files_is_refused_by_name_and_posts_no_m7() {
-    let out = engine::run(&dnm_post(), &dnm_machine(), &coolant_stream("MistFace", "mist"))
-        .expect("a mist ask on the shipped Doosan machine still posts a program");
+    let out = engine::run(
+        &dnm_post(),
+        &dnm_machine(),
+        &coolant_stream("MistFace", "mist"),
+    )
+    .expect("a mist ask on the shipped Doosan machine still posts a program");
 
     assert!(
         out.warnings
@@ -268,8 +304,12 @@ fn a_saved_machine_stating_zero_padded_m088_and_m007_is_refused_like_m88_and_m7(
     ]);
 
     // M088 stated as through-tool coolant is M88, SPINDLE LOW CLAMP.
-    let clamp = engine::run(&dnm_post(), &mch, &coolant_stream("PaddedTsc", "through-tool"))
-        .expect("a zero-padded machine still posts a program");
+    let clamp = engine::run(
+        &dnm_post(),
+        &mch,
+        &coolant_stream("PaddedTsc", "through-tool"),
+    )
+    .expect("a zero-padded machine still posts a program");
     assert!(
         clamp.warnings.iter().any(|w| w.contains("M088")
             && w.contains("SPINDLE LOW CLAMP")
@@ -330,19 +370,47 @@ SECTION END
     let lines: Vec<&str> = out.program.lines().collect();
 
     // Find the A90 move
-    let idx_a90 = lines.iter().position(|l| l.contains("A90")).expect("A90 commanded");
+    let idx_a90 = lines
+        .iter()
+        .position(|l| l.contains("A90"))
+        .expect("A90 commanded");
     // Verify unclamp M11 is on its own block immediately preceding A90 motion
-    assert_eq!(lines[idx_a90 - 1].trim(), "M11", "M11 must be on its own line immediately before A90 move");
+    assert_eq!(
+        lines[idx_a90 - 1].trim(),
+        "M11",
+        "M11 must be on its own line immediately before A90 move"
+    );
     // Motion block must NOT combine with M10/M11
-    assert!(!lines[idx_a90].contains("M10") && !lines[idx_a90].contains("M11"), "Motion block must not contain clamp words");
+    assert!(
+        !lines[idx_a90].contains("M10") && !lines[idx_a90].contains("M11"),
+        "Motion block must not contain clamp words"
+    );
     // Verify clamp M10 is on its own block immediately following A90 motion
-    assert_eq!(lines[idx_a90 + 1].trim(), "M10", "M10 must be on its own line immediately after A90 move");
+    assert_eq!(
+        lines[idx_a90 + 1].trim(),
+        "M10",
+        "M10 must be on its own line immediately after A90 move"
+    );
 
     // Same check for the second index A180
-    let idx_a180 = lines.iter().position(|l| l.contains("A180")).expect("A180 commanded");
-    assert_eq!(lines[idx_a180 - 1].trim(), "M11", "M11 must be on its own line immediately before A180 move");
-    assert!(!lines[idx_a180].contains("M10") && !lines[idx_a180].contains("M11"), "Motion block must not contain clamp words");
-    assert_eq!(lines[idx_a180 + 1].trim(), "M10", "M10 must be on its own line immediately after A180 move");
+    let idx_a180 = lines
+        .iter()
+        .position(|l| l.contains("A180"))
+        .expect("A180 commanded");
+    assert_eq!(
+        lines[idx_a180 - 1].trim(),
+        "M11",
+        "M11 must be on its own line immediately before A180 move"
+    );
+    assert!(
+        !lines[idx_a180].contains("M10") && !lines[idx_a180].contains("M11"),
+        "Motion block must not contain clamp words"
+    );
+    assert_eq!(
+        lines[idx_a180 + 1].trim(),
+        "M10",
+        "M10 must be on its own line immediately after A180 move"
+    );
 }
 
 #[test]
@@ -378,11 +446,20 @@ SECTION END
     let lines: Vec<&str> = out.program.lines().collect();
 
     // G5.1 Q1 R5 engaged for high-speed cutting (default R5 per Doosan DNM sample)
-    assert!(lines.iter().any(|l| l.contains("G5.1 Q1 R5")), "G5.1 Q1 R5 must be armed:\n{}", out.program);
+    assert!(
+        lines.iter().any(|l| l.contains("G5.1 Q1 R5")),
+        "G5.1 Q1 R5 must be armed:\n{}",
+        out.program
+    );
 
     // G5.1 Q0 disabled before cycle
-    let cycle_idx = lines.iter().position(|l| l.contains("G81")).expect("cycle present");
-    let smoothing_off = lines[..cycle_idx].iter().rposition(|l| l.contains("G5.1 Q0"));
+    let cycle_idx = lines
+        .iter()
+        .position(|l| l.contains("G81"))
+        .expect("cycle present");
+    let smoothing_off = lines[..cycle_idx]
+        .iter()
+        .rposition(|l| l.contains("G5.1 Q0"));
     assert!(
         smoothing_off.is_some(),
         "G5.1 Q0 must precede canned drilling cycles:\n{}",
@@ -393,7 +470,11 @@ SECTION END
     let options_r8 = serde_json::json!({ "smoothing": true, "smoothingLevel": 8 });
     let out_r8 = engine::run_with(&cps, &mch, stream, &options_r8).expect("posts smoothing R8");
     assert!(out_r8.warnings.is_empty(), "{:?}", out_r8.warnings);
-    assert!(out_r8.program.contains("G5.1 Q1 R8"), "G5.1 Q1 R8 must be emitted:\n{}", out_r8.program);
+    assert!(
+        out_r8.program.contains("G5.1 Q1 R8"),
+        "G5.1 Q1 R8 must be emitted:\n{}",
+        out_r8.program
+    );
 }
 
 // #4347: the hole chain (plunge, retract to R) inside an open canned-cycle
@@ -423,8 +504,15 @@ SECTION END
     let out = engine::run_with(&cps, &mch, stream, &options).expect("posts smoothed drilling");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let open = lines.iter().position(|l| l.contains("G81")).expect("cycle present");
-    let close = open + lines[open..].iter().position(|l| l.contains("G80")).expect("G80 closes the cycle group");
+    let open = lines
+        .iter()
+        .position(|l| l.contains("G81"))
+        .expect("cycle present");
+    let close = open
+        + lines[open..]
+            .iter()
+            .position(|l| l.contains("G80"))
+            .expect("G80 closes the cycle group");
     assert!(
         !lines[open..close].iter().any(|l| l.contains("G5.1")),
         "no G5.1 word inside the open cycle group:\n{}",
@@ -460,8 +548,16 @@ SECTION END
     let out = engine::run_with(&cps, &mch, stream, &options).expect("posts conveyor");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 
-    assert!(out.program.contains("M31"), "M31 chip conveyor start must be commanded:\n{}", out.program);
-    assert!(out.program.contains("M33"), "M33 chip conveyor stop must be commanded before end:\n{}", out.program);
+    assert!(
+        out.program.contains("M31"),
+        "M31 chip conveyor start must be commanded:\n{}",
+        out.program
+    );
+    assert!(
+        out.program.contains("M33"),
+        "M33 chip conveyor stop must be commanded before end:\n{}",
+        out.program
+    );
 }
 
 #[test]
@@ -482,36 +578,89 @@ SECTION END
 "#;
     let out_g31 = engine::run(&cps, &mch, stream_g31).expect("posts standard probe");
     assert!(out_g31.warnings.is_empty(), "{:?}", out_g31.warnings);
-    assert!(out_g31.program.contains("G31"), "standard probing uses G31:\n{}", out_g31.program);
+    assert!(
+        out_g31.program.contains("G31"),
+        "standard probing uses G31:\n{}",
+        out_g31.program
+    );
     assert!(out_g31.program.contains("#3000=2(PROBE NO CONTACT)"));
-    assert!(out_g31.program.contains("#100=#5061"), "standard probing saves #5061:\n{}", out_g31.program);
-    assert!(!out_g31.program.contains("P9832"), "standard probing does not emit optical turn-on P9832");
+    assert!(
+        out_g31.program.contains("#100=#5061"),
+        "standard probing saves #5061:\n{}",
+        out_g31.program
+    );
+    assert!(
+        !out_g31.program.contains("P9832"),
+        "standard probing does not emit optical turn-on P9832"
+    );
 
     // 2. Renishaw Inspection Plus macro style for unmeasured seek touches (P9832/P9810/P9811/P9833)
     let stream_insp_seek = stream_g31.replace(" M 0\n", " M -\n");
     let options_insp = serde_json::json!({ "probingStyle": "inspection-plus" });
-    let out_insp = engine::run_with(&cps, &mch, &stream_insp_seek, &options_insp).expect("posts inspection plus");
+    let out_insp = engine::run_with(&cps, &mch, &stream_insp_seek, &options_insp)
+        .expect("posts inspection plus");
     assert!(out_insp.warnings.is_empty(), "{:?}", out_insp.warnings);
-    assert!(out_insp.program.contains("G65 P9832"), "Inspection Plus uses P9832 for probe optical turn-on:\n{}", out_insp.program);
-    assert!(out_insp.program.contains("G65 P9810"), "Inspection Plus uses P9810 for protected positioning:\n{}", out_insp.program);
-    assert!(out_insp.program.contains("G65 P9811"), "Inspection Plus uses P9811 for surface measurement:\n{}", out_insp.program);
-    assert!(out_insp.program.contains("G65 P9833"), "Inspection Plus uses P9833 for probe optical turn-off:\n{}", out_insp.program);
+    assert!(
+        out_insp.program.contains("G65 P9832"),
+        "Inspection Plus uses P9832 for probe optical turn-on:\n{}",
+        out_insp.program
+    );
+    assert!(
+        out_insp.program.contains("G65 P9810"),
+        "Inspection Plus uses P9810 for protected positioning:\n{}",
+        out_insp.program
+    );
+    assert!(
+        out_insp.program.contains("G65 P9811"),
+        "Inspection Plus uses P9811 for surface measurement:\n{}",
+        out_insp.program
+    );
+    assert!(
+        out_insp.program.contains("G65 P9833"),
+        "Inspection Plus uses P9833 for probe optical turn-off:\n{}",
+        out_insp.program
+    );
 
     // Verify ordering: P9832 comes before P9810, and P9833 comes after P9811 before M5
     let lines: Vec<&str> = out_insp.program.lines().collect();
-    let idx_turn_on = lines.iter().position(|l| l.contains("G65 P9832")).expect("P9832 present");
-    let idx_guard = lines.iter().position(|l| l.contains("G65 P9810")).expect("P9810 present");
-    let idx_touch = lines.iter().position(|l| l.contains("G65 P9811")).expect("P9811 present");
-    let idx_turn_off = lines.iter().position(|l| l.contains("G65 P9833")).expect("P9833 present");
+    let idx_turn_on = lines
+        .iter()
+        .position(|l| l.contains("G65 P9832"))
+        .expect("P9832 present");
+    let idx_guard = lines
+        .iter()
+        .position(|l| l.contains("G65 P9810"))
+        .expect("P9810 present");
+    let idx_touch = lines
+        .iter()
+        .position(|l| l.contains("G65 P9811"))
+        .expect("P9811 present");
+    let idx_turn_off = lines
+        .iter()
+        .position(|l| l.contains("G65 P9833"))
+        .expect("P9833 present");
 
-    assert!(idx_turn_on < idx_guard, "P9832 probe turn-on must precede P9810 positioning");
-    assert!(idx_guard < idx_touch, "P9810 positioning must precede P9811 touch");
-    assert!(idx_touch < idx_turn_off, "P9811 touch must precede P9833 probe turn-off");
+    assert!(
+        idx_turn_on < idx_guard,
+        "P9832 probe turn-on must precede P9810 positioning"
+    );
+    assert!(
+        idx_guard < idx_touch,
+        "P9810 positioning must precede P9811 touch"
+    );
+    assert!(
+        idx_touch < idx_turn_off,
+        "P9811 touch must precede P9833 probe turn-off"
+    );
 
     // 3. #8325: measured Inspection Plus touches and probe results are refused by name
-    let out_measured = engine::run_with(&cps, &mch, stream_g31, &options_insp).expect("runs engine");
+    let out_measured =
+        engine::run_with(&cps, &mch, stream_g31, &options_insp).expect("runs engine");
     assert!(
-        out_measured.warnings.iter().any(|w| w.contains("inspection-plus") && w.contains("measured touch")),
+        out_measured
+            .warnings
+            .iter()
+            .any(|w| w.contains("inspection-plus") && w.contains("measured touch")),
         "measured touch under inspection-plus must be refused by name: {:?}",
         out_measured.warnings
     );
@@ -541,7 +690,10 @@ SECTION END
 "#;
     let out_tsc = engine::run(&cps, &vmc, stream_tsc).expect("runs engine");
     assert!(
-        out_tsc.warnings.iter().any(|w| w.contains("the machine states no through-tool coolant code")),
+        out_tsc
+            .warnings
+            .iter()
+            .any(|w| w.contains("the machine states no through-tool coolant code")),
         "must refuse undeclared through-tool coolant by name: {:?}",
         out_tsc.warnings
     );
@@ -559,14 +711,20 @@ SECTION END
 "#;
     let out_rotary_vmc = engine::run(&cps, &vmc, stream_rotary).expect("runs engine");
     assert!(
-        out_rotary_vmc.warnings.iter().any(|w| w.contains("rotary clamp/unclamp codes not declared")),
+        out_rotary_vmc
+            .warnings
+            .iter()
+            .any(|w| w.contains("rotary clamp/unclamp codes not declared")),
         "must refuse undeclared rotary clamp on generic vmc: {:?}",
         out_rotary_vmc.warnings
     );
 
     let out_rotary_dnm = engine::run(&cps, &dnm_machine(), stream_rotary).expect("runs engine");
     assert!(
-        out_rotary_dnm.warnings.iter().any(|w| w.contains("rotary clamp/unclamp codes not declared")),
+        out_rotary_dnm
+            .warnings
+            .iter()
+            .any(|w| w.contains("rotary clamp/unclamp codes not declared")),
         "must refuse undeclared rotary clamp on dnm without explicit declaration: {:?}",
         out_rotary_dnm.warnings
     );
@@ -581,9 +739,13 @@ GUARD 0 0 5000 F 300000
 SECTION END
 "#;
     let options_probe = serde_json::json!({ "probingStyle": "unknown-probe-macro" });
-    let out_probe = engine::run_with(&cps, &dnm_machine(), stream_probe, &options_probe).expect("runs engine");
+    let out_probe =
+        engine::run_with(&cps, &dnm_machine(), stream_probe, &options_probe).expect("runs engine");
     assert!(
-        out_probe.warnings.iter().any(|w| w.contains("unknown probing style unknown-probe-macro")),
+        out_probe
+            .warnings
+            .iter()
+            .any(|w| w.contains("unknown probing style unknown-probe-macro")),
         "must refuse unknown probing style by name: {:?}",
         out_probe.warnings
     );
@@ -600,9 +762,13 @@ Feed 10000 10000 -2000 F800000
 SECTION END
 "#;
     let options_smooth = serde_json::json!({ "smoothing": true, "smoothingLevel": 15 });
-    let out_smooth = engine::run_with(&cps, &dnm_machine(), stream_smooth, &options_smooth).expect("runs engine");
+    let out_smooth = engine::run_with(&cps, &dnm_machine(), stream_smooth, &options_smooth)
+        .expect("runs engine");
     assert!(
-        out_smooth.warnings.iter().any(|w| w.contains("smoothing R level must be between 1 and 10")),
+        out_smooth
+            .warnings
+            .iter()
+            .any(|w| w.contains("smoothing R level must be between 1 and 10")),
         "must refuse out-of-range smoothing level by name: {:?}",
         out_smooth.warnings
     );
@@ -619,9 +785,12 @@ Feed 10000 0 0 F500000
 SECTION END
 "#;
     let options_cc = serde_json::json!({ "chipConveyor": true });
-    let out_cc = engine::run_with(&cps, &dnm_machine(), stream_cc, &options_cc).expect("runs engine");
+    let out_cc =
+        engine::run_with(&cps, &dnm_machine(), stream_cc, &options_cc).expect("runs engine");
     assert!(
-        out_cc.warnings.iter().any(|w| w.contains("chip conveyor codes not declared for this machine or post options")),
+        out_cc.warnings.iter().any(
+            |w| w.contains("chip conveyor codes not declared for this machine or post options")
+        ),
         "must refuse undeclared chip conveyor codes by name: {:?}",
         out_cc.warnings
     );
@@ -632,15 +801,30 @@ SECTION END
 #[test]
 fn doosan_dnm_absent_rotary_takes_no_angle_word() {
     let cps = dnm_post();
-    let mch = machine::mirror(&parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead parses"));
+    let mch = machine::mirror(
+        &parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead parses"),
+    );
     let stream = "PARAM ClearancePlane 20\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\nRapid X 0 Y 0 Z 20000 A 30000 B 0 C 0\nFeed X 20000 Y 0 Z 0 F 300000 A 0 B 30000 C 0\nENDSECTION\n";
     let options = serde_json::json!({ "rotaryBrake": true });
     let out = engine::run_with(&cps, &mch, stream, &options).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(out.program.contains("G43.4"), "{}", out.program);
-    assert!(out.program.lines().any(|l| l.contains("X0. Y0. Z20. A30. B0.") && !l.contains(" C")), "{}", out.program);
-    let c_word = |l: &str| l.split(' ').any(|w| w.len() > 1 && w.starts_with('C') && w[1..].parse::<f64>().is_ok());
-    assert!(!out.program.lines().any(c_word), "no C word on a machine with no C: {}", out.program);
+    assert!(
+        out.program
+            .lines()
+            .any(|l| l.contains("X0. Y0. Z20. A30. B0.") && !l.contains(" C")),
+        "{}",
+        out.program
+    );
+    let c_word = |l: &str| {
+        l.split(' ')
+            .any(|w| w.len() > 1 && w.starts_with('C') && w[1..].parse::<f64>().is_ok())
+    };
+    assert!(
+        !out.program.lines().any(c_word),
+        "no C word on a machine with no C: {}",
+        out.program
+    );
 }
 
 /// #1155: the indexing path (no RTCP) names only a rotary the machine
@@ -651,18 +835,46 @@ fn doosan_dnm_absent_rotary_takes_no_angle_word() {
 fn doosan_dnm_index_names_only_a_stated_rotary() {
     let cps = dnm_post();
     let opts = serde_json::json!({ "rotaryBrake": true });
-    let stream = |a: &str, c: &str| format!("PARAM ClearancePlane 10\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\nRapid X 0 Y 0 Z 10000 A {a} C {c}\nFeed X 50000 Y 0 Z -1000 F 400000 A {a} C {c}\nENDSECTION\n");
-    let axis = |l: &str, k: char| l.split(' ').any(|w| w.len() > 1 && w.starts_with(k) && w[1..].parse::<f64>().is_ok());
-    let out = engine::run_with(&cps, &serde_json::json!({}), &stream("90000", "0"), &opts).expect("post");
-    assert_eq!(out.warnings, vec!["indexed move commands A - the machine states no A rotary"]);
-    assert!(!out.program.lines().any(|l| axis(l, 'A')), "no A word without an A: {}", out.program);
-    let mt = machine::mirror(&parse_mch(&read("assets/machines/millturn.mch")).expect("millturn parses"));
+    let stream = |a: &str, c: &str| {
+        format!(
+            "PARAM ClearancePlane 10\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\nRapid X 0 Y 0 Z 10000 A {a} C {c}\nFeed X 50000 Y 0 Z -1000 F 400000 A {a} C {c}\nENDSECTION\n"
+        )
+    };
+    let axis = |l: &str, k: char| {
+        l.split(' ')
+            .any(|w| w.len() > 1 && w.starts_with(k) && w[1..].parse::<f64>().is_ok())
+    };
+    let out =
+        engine::run_with(&cps, &serde_json::json!({}), &stream("90000", "0"), &opts).expect("post");
+    assert_eq!(
+        out.warnings,
+        vec!["indexed move commands A - the machine states no A rotary"]
+    );
+    assert!(
+        !out.program.lines().any(|l| axis(l, 'A')),
+        "no A word without an A: {}",
+        out.program
+    );
+    let mt = machine::mirror(
+        &parse_mch(&read("assets/machines/millturn.mch")).expect("millturn parses"),
+    );
     let out = engine::run_with(&cps, &mt, &stream("0", "45000"), &opts).expect("post");
-    assert_eq!(out.warnings, vec!["indexed move commands C - this dialect's indexing path writes only an A rotary"]);
-    assert!(!out.program.lines().any(|l| axis(l, 'C')), "no C word: {}", out.program);
+    assert_eq!(
+        out.warnings,
+        vec!["indexed move commands C - this dialect's indexing path writes only an A rotary"]
+    );
+    assert!(
+        !out.program.lines().any(|l| axis(l, 'C')),
+        "no C word: {}",
+        out.program
+    );
     let out = engine::run_with(&cps, &dnm_machine(), &stream("90000", "0"), &opts).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let moves: Vec<&str> = out.program.lines().filter(|l| l.starts_with("G00") || l.starts_with("G01") || *l == "M10" || *l == "M11").collect();
+    let moves: Vec<&str> = out
+        .program
+        .lines()
+        .filter(|l| l.starts_with("G00") || l.starts_with("G01") || *l == "M10" || *l == "M11")
+        .collect();
     // #1633: the first traverse's height is stated with the table still
     // clamped; the index turns on the record itself. #3540: the program
     // end returns A to zero, unclamped and clamped again. #7647: the G43
@@ -670,7 +882,17 @@ fn doosan_dnm_index_names_only_a_stated_rotary() {
     // which the traverse states its height again.
     assert_eq!(
         moves,
-        vec!["G00 G43 H01 Z10.", "G00 Z10.", "M11", "G00 X0. Y0. Z10. A90.", "M10", "G01 X50. Y0. Z-1. F400.", "M11", "G00 A0.", "M10"],
+        vec![
+            "G00 G43 H01 Z10.",
+            "G00 Z10.",
+            "M11",
+            "G00 X0. Y0. Z10. A90.",
+            "M10",
+            "G01 X50. Y0. Z-1. F400.",
+            "M11",
+            "G00 A0.",
+            "M10"
+        ],
         "{}",
         out.program
     );

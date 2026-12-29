@@ -31,8 +31,7 @@ use super::super::face::GenError;
 use super::{CircularParams, RING_MAX_CHORDS, ring_chords, ring_loop, ring_walk};
 
 /// The note of a pick whose Z the Circular does not read.
-pub const CIRCULAR_PICK_Z_UNREAD: &str =
-    "start / exit point: the Circular reads the X and Y of a pick as a ray from the circle's centre, so the pick's Z is not read";
+pub const CIRCULAR_PICK_Z_UNREAD: &str = "start / exit point: the Circular reads the X and Y of a pick as a ray from the circle's centre, so the pick's Z is not read";
 
 /// Room for a pick that stands on the circle's rim or its centre (mm).
 const EDGE: f64 = 1e-6;
@@ -78,7 +77,9 @@ impl Rings {
     /// The passes and runs of one level: the exit variant on the last one.
     pub fn level(&self, last_level: bool) -> (Vec<Vec<Point2>>, Vec<Vec<Seg>>) {
         let (mut passes, mut runs) = (self.passes.clone(), self.runs.clone());
-        if let (true, Some((poly, segs)), Some(pass), Some(run)) = (last_level, &self.exit, passes.last_mut(), runs.last_mut()) {
+        if let (true, Some((poly, segs)), Some(pass), Some(run)) =
+            (last_level, &self.exit, passes.last_mut(), runs.last_mut())
+        {
             *pass = poly.clone();
             *run = segs.clone();
         }
@@ -101,7 +102,10 @@ pub(super) fn plan(p: &CircularParams, picks: &CircularPicks) -> Result<Seat, Ge
         ));
     }
     let one = |q: Option<Point2>, word: &str| q.map(|q| seat_of(p, q, word)).transpose();
-    Ok(Seat { start: one(picks.start, "start")?, exit: one(picks.exit, "exit")? })
+    Ok(Seat {
+        start: one(picks.start, "start")?,
+        exit: one(picks.exit, "exit")?,
+    })
 }
 
 /// Steps of the vertex grid in one turn, and one step as an angle.
@@ -110,7 +114,9 @@ const STEP: f64 = 2.0 * PI / GRID as f64;
 
 fn seat_of(p: &CircularParams, q: Point2, word: &str) -> Result<usize, GenError> {
     if !(q.x.is_finite() && q.y.is_finite()) {
-        return Err(GenError::Invalid(format!("Circular: the {word} point is not a finite point - clear it or set it again")));
+        return Err(GenError::Invalid(format!(
+            "Circular: the {word} point is not a finite point - clear it or set it again"
+        )));
     }
     let (dx, dy) = (q.x - p.center.x, q.y - p.center.y);
     let rho = dx.hypot(dy);
@@ -151,7 +157,11 @@ pub(super) fn rings(p: &CircularParams, rc: f64, last: usize, seat: &Seat) -> Ri
     let (mut passes, mut runs): (Vec<Vec<Point2>>, Vec<Vec<Seg>>) = (Vec::new(), Vec::new());
     let (mut at, mut rho_last) = (0, rc);
     for index in 0..=last {
-        let k = if p.pass_start == super::PassStart::Inside { last - index } else { index };
+        let k = if p.pass_start == super::PassStart::Inside {
+            last - index
+        } else {
+            index
+        };
         let rho = rc - p.stepover * k as f64;
         if rho <= 0.0 {
             continue;
@@ -166,21 +176,43 @@ pub(super) fn rings(p: &CircularParams, rc: f64, last: usize, seat: &Seat) -> Ri
             }
             None => {
                 at = if odd { GRID / 2 } else { 0 };
-                ring_loop(p.center, rho, p.climb, if odd { ring_chords(rho, ARC_FIT_TOL) / 2 } else { 0 }, ARC_FIT_TOL)
+                ring_loop(
+                    p.center,
+                    rho,
+                    p.climb,
+                    if odd {
+                        ring_chords(rho, ARC_FIT_TOL) / 2
+                    } else {
+                        0
+                    },
+                    ARC_FIT_TOL,
+                )
             }
         };
         rho_last = rho;
         runs.push(ring_walk(p.center, &ring, p.climb));
         passes.push(ring);
     }
-    let exit = seat.exit.and_then(|e| run_on(p, rho_last, passes.last()?, at, e));
+    let exit = seat
+        .exit
+        .and_then(|e| run_on(p, rho_last, passes.last()?, at, e));
     Rings { passes, runs, exit }
 }
 
 /// The last ring's polygon and cut with its run on from its start (grid
 /// step `u`) to the exit ray `e`, in the cut direction.
-fn run_on(p: &CircularParams, rho: f64, ring: &[Point2], u: usize, e: usize) -> Option<(Vec<Point2>, Vec<Seg>)> {
-    let d = if p.climb { (e + GRID - u) % GRID } else { (u + GRID - e) % GRID };
+fn run_on(
+    p: &CircularParams,
+    rho: f64,
+    ring: &[Point2],
+    u: usize,
+    e: usize,
+) -> Option<(Vec<Point2>, Vec<Seg>)> {
+    let d = if p.climb {
+        (e + GRID - u) % GRID
+    } else {
+        (u + GRID - e) % GRID
+    };
     if d == 0 {
         return None;
     }
@@ -201,14 +233,22 @@ fn run_on(p: &CircularParams, rho: f64, ring: &[Point2], u: usize, e: usize) -> 
     poly.push(end);
     let mut segs = ring_walk(p.center, ring, p.climb);
     let from = *ring.first()?;
-    let pieces = if d > GRID / 2 { vec![at(d as f64 / 2.0), end] } else { vec![end] };
+    let pieces = if d > GRID / 2 {
+        vec![at(d as f64 / 2.0), end]
+    } else {
+        vec![end]
+    };
     let (mut prev, mut arcs) = (from, true);
     for q in &pieces {
         arcs &= (q.x - prev.x).hypot(q.y - prev.y) >= MIN_ARC_CHORD;
         prev = *q;
     }
     if arcs {
-        segs.extend(pieces.into_iter().map(|to| Seg::Arc { center: p.center, ccw: p.climb, to }));
+        segs.extend(pieces.into_iter().map(|to| Seg::Arc {
+            center: p.center,
+            ccw: p.climb,
+            to,
+        }));
     } else {
         segs.push(Seg::Line(poly.get(ring.len()..)?.to_vec()));
     }

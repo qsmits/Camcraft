@@ -31,7 +31,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Carried, Height, KindInfo, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -89,7 +89,12 @@ fn bar_mesh() -> Mesh {
     {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -123,14 +128,27 @@ pub(super) fn blade_world() -> (World, History) {
             // Bar-sized stock (#103): the bar's own diameter over its
             // Z span - the turning kernels never cut stock beyond the
             // part (#130), so a wider blank is a real crash.
-            camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 44.0 },
-            Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() },
+            camcraft_app::stock::StockShape::Cylinder {
+                diameter: 12.0,
+                height: 44.0,
+            },
+            Location {
+                pos: Point3::new(0.0, 0.0, -16.0),
+                ..Location::default()
+            },
         )
         .expect("bar stock"),
     );
     let cmd = LoadMachine::new(&world, "lathe.mch".into(), Some(machine("lathe")));
     history.execute(&world, cmd.expect("lathe"));
-    history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        camcraft_app::commands::SelectPost::new(
+            &world,
+            camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
+        )
+        .expect("lathe post"),
+    );
     add_tool(&world, &mut history, "GT-0200");
     add_tool(&world, &mut history, "GT-0300");
     add_tool(&world, &mut history, "TN-1600-0R8");
@@ -164,7 +182,8 @@ pub(super) fn part_params(plane_z: f64) -> OpParams {
         bar_advance: 0.0,
         bar_unload: false,
         bar_transfer: false,
-        inspect_tol: 0.0, kerf: Default::default(),
+        inspect_tol: 0.0,
+        kerf: Default::default(),
         picks: Default::default(),
     }
 }
@@ -175,7 +194,10 @@ fn create(world: &World, history: &mut History, name: &str, tool: &str, params: 
         CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params)
             .expect("create"),
     );
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 #[test]
@@ -187,8 +209,18 @@ fn a_groove_finish_runs_clean_in_the_document() {
     // each landing on the model's own floor at r 4, every traverse
     // above the skin.
     let (world, mut history) = blade_world();
-    create(&world, &mut history, "G1", "GT-0200", groove_finish_params());
-    assert_eq!(status(&world, "G1"), OpStatus::Ok, "the meridian verdict is silent");
+    create(
+        &world,
+        &mut history,
+        "G1",
+        "GT-0200",
+        groove_finish_params(),
+    );
+    assert_eq!(
+        status(&world, "G1"),
+        OpStatus::Ok,
+        "the meridian verdict is silent"
+    );
     let t = cache(&world, "G1").expect("cached").path;
     let mut feeds = 0;
     for m in &t.moves {
@@ -203,10 +235,18 @@ fn a_groove_finish_runs_clean_in_the_document() {
                 "the plunge lands on the floor: {:?}",
                 m.to
             );
-            assert!((m.to.z + 5.8).abs() < 1e-9 || (m.to.z + 4.6).abs() < 1e-9, "on a center: {:?}", m.to);
+            assert!(
+                (m.to.z + 5.8).abs() < 1e-9 || (m.to.z + 4.6).abs() < 1e-9,
+                "on a center: {:?}",
+                m.to
+            );
             feeds += 1;
         } else {
-            assert!(rho(m.to) > 6.0 - 1e-9 || m.to.z > 19.9, "a traverse clears the bar: {:?}", m.to);
+            assert!(
+                rho(m.to) > 6.0 - 1e-9 || m.to.z > 19.9,
+                "a traverse clears the bar: {:?}",
+                m.to
+            );
         }
     }
     assert_eq!(feeds, 2, "a 3.2 window eats two 2.0-wide kerfs");
@@ -221,15 +261,34 @@ fn a_part_op_severs_the_bar_in_the_document() {
     // at z -13..-10 and its center at z -11.5.
     let (world, mut history) = blade_world();
     create(&world, &mut history, "P1", "GT-0300", part_params(-10.0));
-    assert_eq!(status(&world, "P1"), OpStatus::Ok, "the kerf is a cut, not a verdict");
+    assert_eq!(
+        status(&world, "P1"),
+        OpStatus::Ok,
+        "the kerf is a cut, not a verdict"
+    );
     let t = cache(&world, "P1").expect("cached").path;
-    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed).collect();
+    let feeds: Vec<_> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
+        .collect();
     assert_eq!(feeds.len(), 12, "the 6 of column at 0.5 rungs");
     for m in &feeds {
-        assert!((m.to.z + 11.5).abs() < 1e-9 && (m.from.z + 11.5).abs() < 1e-9, "one center: {m:?}");
+        assert!(
+            (m.to.z + 11.5).abs() < 1e-9 && (m.from.z + 11.5).abs() < 1e-9,
+            "one center: {m:?}"
+        );
     }
-    assert!(rho(feeds[0].to) > 5.4, "the first rung steps the column: {:?}", feeds[0].to);
-    assert!(rho(feeds[11].to) < 1e-12, "the last rung stands ON the axis: {:?}", feeds[11].to);
+    assert!(
+        rho(feeds[0].to) > 5.4,
+        "the first rung steps the column: {:?}",
+        feeds[0].to
+    );
+    assert!(
+        rho(feeds[11].to) < 1e-12,
+        "the last rung stands ON the axis: {:?}",
+        feeds[11].to
+    );
 }
 
 #[test]
@@ -238,13 +297,21 @@ fn a_blade_kind_refuses_the_wrong_tool_by_name() {
     // generator's, and the kerf's width IS the tool - so a turning
     // insert on a Part names the op, the tool and what the tool is.
     let (world, mut history) = blade_world();
-    common::create_past_the_tool_law(&world, &mut history, "T1", "TN-1600-0R8", SrcRef::Entity("bar".into()), part_params(-10.0));
+    common::create_past_the_tool_law(
+        &world,
+        &mut history,
+        "T1",
+        "TN-1600-0R8",
+        SrcRef::Entity("bar".into()),
+        part_params(-10.0),
+    );
     let Err(err) = common::generate_past_the_tool_law(&world, "T1") else {
         panic!("a round nose cannot cut a band");
     };
     let msg = err.to_string();
     assert!(
-        msg.contains("needs a grooving blade") && msg.contains("TN-1600-0R8")
+        msg.contains("needs a grooving blade")
+            && msg.contains("TN-1600-0R8")
             && msg.contains("turning insert"),
         "{msg}"
     );
@@ -267,9 +334,13 @@ fn an_empty_window_refuses_by_name() {
         plunge_feed: 60.0,
         picks: Default::default(),
     };
-    let Err(err) =
-        CreateOperation::new(&world, "G1", "GT-0200", SrcRef::Entity("bar".into()), params)
-    else {
+    let Err(err) = CreateOperation::new(
+        &world,
+        "G1",
+        "GT-0200",
+        SrcRef::Entity("bar".into()),
+        params,
+    ) else {
         panic!("a window with no downward span is no window");
     };
     let msg = err.to_string();
@@ -296,10 +367,18 @@ fn the_blade_seeds_stand() {
     };
     let rough = (KindInfo::ALL[OpType::GrooveRough as usize].seed)(&c);
     create(&world, &mut history, "SR", "GT-0200", rough);
-    assert_eq!(status(&world, "SR"), OpStatus::Ok, "the rough seed's numbers stand");
+    assert_eq!(
+        status(&world, "SR"),
+        OpStatus::Ok,
+        "the rough seed's numbers stand"
+    );
     let fin = (KindInfo::ALL[OpType::GrooveFinish as usize].seed)(&c);
     create(&world, &mut history, "SF", "GT-0200", fin);
-    assert_eq!(status(&world, "SF"), OpStatus::Ok, "the finish seed's numbers stand");
+    assert_eq!(
+        status(&world, "SF"),
+        OpStatus::Ok,
+        "the finish seed's numbers stand"
+    );
     let c2 = Carried {
         bottom: Height::fixed(-10.0),
         top: Height::fixed(28.0),
@@ -307,7 +386,11 @@ fn the_blade_seeds_stand() {
     };
     let part = (KindInfo::ALL[OpType::Part as usize].seed)(&c2);
     create(&world, &mut history, "SP", "GT-0300", part);
-    assert_eq!(status(&world, "SP"), OpStatus::Ok, "the part seed's numbers stand");
+    assert_eq!(
+        status(&world, "SP"),
+        OpStatus::Ok,
+        "the part seed's numbers stand"
+    );
 }
 
 #[test]
@@ -318,16 +401,40 @@ fn a_reground_blade_marks_every_op_stale_both_ways() {
     // Stale again (the digest is a question about NOW, never a
     // remembered verdict).
     let (world, mut history) = blade_world();
-    create(&world, &mut history, "G1", "GT-0200", groove_finish_params());
+    create(
+        &world,
+        &mut history,
+        "G1",
+        "GT-0200",
+        groove_finish_params(),
+    );
     assert_eq!(status(&world, "G1"), OpStatus::Ok);
     let mut wide = catalog_tool("GT-0200");
     wide.width = 3.0; // re-ground, same name
-    history.execute(&world, ChangeTool::new(&world, "GT-0200", wide).expect("a sane blade"));
-    assert_eq!(status(&world, "G1"), OpStatus::Stale, "a re-ground blade is a different cut");
-    history.execute(&world, GenerateOperation::new(&world, "G1").expect("regenerate"));
-    assert_eq!(status(&world, "G1"), OpStatus::Ok, "the 3.0 blade tiles the 3.2 window too");
+    history.execute(
+        &world,
+        ChangeTool::new(&world, "GT-0200", wide).expect("a sane blade"),
+    );
+    assert_eq!(
+        status(&world, "G1"),
+        OpStatus::Stale,
+        "a re-ground blade is a different cut"
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "G1").expect("regenerate"),
+    );
+    assert_eq!(
+        status(&world, "G1"),
+        OpStatus::Ok,
+        "the 3.0 blade tiles the 3.2 window too"
+    );
     assert!(history.undo(&world), "undo the grind");
-    assert_eq!(status(&world, "G1"), OpStatus::Stale, "and the cached 3.0 path reads stale now");
+    assert_eq!(
+        status(&world, "G1"),
+        OpStatus::Stale,
+        "and the cached 3.0 path reads stale now"
+    );
 }
 
 // ---------------------------------------------------------------- M5.2 G.2
@@ -342,7 +449,14 @@ fn the_feeder_signals_reach_the_posted_program() {
     // (the byte-identity the goldens keep watching).
     let (world, mut history) = blade_world();
     let mut p = part_params(-10.0);
-    if let OpParams::Part { bar_load, bar_advance, bar_unload, bar_transfer, .. } = &mut p {
+    if let OpParams::Part {
+        bar_load,
+        bar_advance,
+        bar_unload,
+        bar_transfer,
+        ..
+    } = &mut p
+    {
         *bar_load = true;
         *bar_advance = 25.0;
         *bar_unload = true;
@@ -368,7 +482,14 @@ fn the_feeder_signals_reach_the_posted_program() {
     // The stamp: the flags change what posts, so they dirty the
     // cache exactly like an authored feed would.
     let mut quiet = p.clone();
-    if let OpParams::Part { bar_load, bar_unload, bar_advance, bar_transfer, .. } = &mut quiet {
+    if let OpParams::Part {
+        bar_load,
+        bar_unload,
+        bar_advance,
+        bar_transfer,
+        ..
+    } = &mut quiet
+    {
         *bar_load = false;
         *bar_unload = false;
         *bar_advance = 0.0;
@@ -400,7 +521,10 @@ fn a_handoff_needs_the_steel_it_asks_for() {
     }
     create(&world, &mut history, "P1", "GT-0300", p);
     let with = |n: Option<usize>| {
-        let m = Machine { spindles: n, ..machine("lathe") };
+        let m = Machine {
+            spindles: n,
+            ..machine("lathe")
+        };
         camcraft_app::machine::check_document(&world, &m)
             .expect("a fresh program checks")
             .problems
@@ -436,7 +560,10 @@ fn a_negative_bar_advance_is_refused_at_the_door() {
     else {
         panic!("a negative advance cannot be authored");
     };
-    assert!(format!("{err:?}").contains("not usable"), "the door must speak: {err:?}");
+    assert!(
+        format!("{err:?}").contains("not usable"),
+        "the door must speak: {err:?}"
+    );
 }
 
 // ---------------------------------------------------------------- M5.3 D
@@ -471,12 +598,31 @@ fn groove_rough_params(leave: f64) -> OpParams {
 /// finish's presence is whether the program answers for it.
 fn probe_program(budget: f64, with_finish: bool) -> (World, History) {
     let (world, mut history) = blade_world();
-    create(&world, &mut history, "G1", "GT-0200", groove_rough_params(0.25));
+    create(
+        &world,
+        &mut history,
+        "G1",
+        "GT-0200",
+        groove_rough_params(0.25),
+    );
     if with_finish {
-        create(&world, &mut history, "G2", "GT-0200", groove_finish_params());
+        create(
+            &world,
+            &mut history,
+            "G2",
+            "GT-0200",
+            groove_finish_params(),
+        );
     }
     let mut p = part_params(-10.0);
-    if let OpParams::Part { bar_load, bar_unload, bar_transfer, inspect_tol, .. } = &mut p {
+    if let OpParams::Part {
+        bar_load,
+        bar_unload,
+        bar_transfer,
+        inspect_tol,
+        ..
+    } = &mut p
+    {
         *bar_load = true;
         *bar_unload = true;
         *bar_transfer = true;
@@ -510,10 +656,16 @@ fn a_left_floor_under_the_probe_budget_refuses_the_post() {
     let err = post_txt(&world, "refuse").expect_err("left steel under the ask blocks the post");
     assert!(err.contains("post blocked"), "{err}");
     assert!(
-        err.contains("probe ask") && err.contains("P1") && err.contains("G1") && err.contains("re-run"),
+        err.contains("probe ask")
+            && err.contains("P1")
+            && err.contains("G1")
+            && err.contains("re-run"),
         "the refusal names ask, asker, culprit and act: {err}"
     );
-    assert!(err.contains("left standing"), "the floor clause, not a phantom gouge: {err}");
+    assert!(
+        err.contains("left standing"),
+        "the floor clause, not a phantom gouge: {err}"
+    );
 }
 
 #[test]
@@ -552,15 +704,28 @@ fn a_budget_over_the_deviation_posts_the_ask_and_says_nothing() {
     let (world, mut h) = probe_program(50.0, false);
     let text = post_txt(&world, "loose").expect("a meetable budget posts");
     assert!(text.contains("(PROBE TOL"), "the ask voices: {text}");
-    assert!(!text.contains("probe ask"), "no verdict text rides the program: {text}");
+    assert!(
+        !text.contains("probe ask"),
+        "no verdict text rides the program: {text}"
+    );
     let mut p = part_params(-10.0);
-    if let OpParams::Part { bar_load, bar_unload, bar_transfer, inspect_tol, .. } = &mut p {
+    if let OpParams::Part {
+        bar_load,
+        bar_unload,
+        bar_transfer,
+        inspect_tol,
+        ..
+    } = &mut p
+    {
         *bar_load = true;
         *bar_unload = true;
         *bar_transfer = true;
         *inspect_tol = 1.0;
     }
-    h.execute(&world, EditOperationParams::new(&world, "P1", p).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "P1", p).expect("edit"),
+    );
     assert_eq!(
         status(&world, "P1"),
         OpStatus::Stale,
@@ -600,5 +765,8 @@ fn a_negative_probe_budget_is_refused_at_the_door() {
     else {
         panic!("a negative budget cannot be authored");
     };
-    assert!(format!("{err:?}").contains("not usable"), "the door must speak: {err:?}");
+    assert!(
+        format!("{err:?}").contains("not usable"),
+        "the door must speak: {err:?}"
+    );
 }

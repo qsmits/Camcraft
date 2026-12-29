@@ -33,9 +33,18 @@ fn swallowing_post(world: &World) -> String {
 
 /// The refusal states the count and keeps the post's reason.
 fn assert_refusal(why: &str) {
-    assert!(why.contains("onCommand swallowed"), "the refusal states the swallowed count: {why}");
-    assert!(why.contains("not written"), "the refusal says no program was written: {why}");
-    assert!(why.contains(REASON), "the refusal keeps the reason the post gave: {why}");
+    assert!(
+        why.contains("onCommand swallowed"),
+        "the refusal states the swallowed count: {why}"
+    );
+    assert!(
+        why.contains("not written"),
+        "the refusal says no program was written: {why}"
+    );
+    assert!(
+        why.contains(REASON),
+        "the refusal keeps the reason the post gave: {why}"
+    );
 }
 
 #[test]
@@ -53,7 +62,8 @@ fn the_mount_post_refuses_a_swallowed_record_with_its_reason() {
     let (world, _h) = two_faces(["Face1", "Face2"]);
     let cps = swallowing_post(&world);
     let out = tmp_nc("swallow-mount");
-    let why = posting::post_mounts_script(&world, &out, &cps).expect_err("a swallowed record never posts");
+    let why = posting::post_mounts_script(&world, &out, &cps)
+        .expect_err("a swallowed record never posts");
     assert_refusal(&why);
     assert!(!out.exists(), "no file is written");
 }
@@ -66,22 +76,47 @@ fn the_mount_post_refuses_a_swallowed_record_with_its_reason() {
 #[test]
 fn the_two_mount_post_refuses_a_swallowed_record_with_its_reason() {
     let (world, mut history) = two_faces(["Face1", "Face2"]);
-    history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    history.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     history.execute(
         &world,
-        CreateOperation::new(&world, "Face3", "EM-0600-4FL", SrcRef::Stock, face_params(18.5))
-            .expect("create the second setup's face"),
+        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "Face3").expect("generate"));
-    let next = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(&world) };
-    history.execute(&world, SetPostOptions::new(&world, next).expect("one file per setup"));
+    history.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Face3",
+            "EM-0600-4FL",
+            SrcRef::Stock,
+            face_params(18.5),
+        )
+        .expect("create the second setup's face"),
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Face3").expect("generate"),
+    );
+    let next = PostOptions {
+        between_setups: BetweenSetups::FilePerSetup,
+        ..posting::post_options(&world)
+    };
+    history.execute(
+        &world,
+        SetPostOptions::new(&world, next).expect("one file per setup"),
+    );
     let cps = swallowing_post(&world);
     let out = tmp_nc("swallow-two-mounts");
-    let why = posting::post_mounts_script(&world, &out, &cps).expect_err("each mount refuses a swallowed record");
+    let why = posting::post_mounts_script(&world, &out, &cps)
+        .expect_err("each mount refuses a swallowed record");
     assert_refusal(&why);
     // `post_each` names the mount. The one-file path does not.
-    assert!(why.contains(": onCommand swallowed"), "the refusal runs in post_each and names the mount: {why}");
+    assert!(
+        why.contains(": onCommand swallowed"),
+        "the refusal runs in post_each and names the mount: {why}"
+    );
     assert!(!out.exists(), "no file is written");
 }
 
@@ -90,10 +125,14 @@ fn the_per_operation_post_refuses_a_swallowed_record_with_its_reason() {
     let (world, _h) = two_faces(["Face1", "Face2"]);
     let cps = swallowing_post(&world);
     let mut dir = std::env::temp_dir();
-    dir.push(format!("camcraft-posting-swallow-per-op-{}", std::process::id()));
+    dir.push(format!(
+        "camcraft-posting-swallow-per-op-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
-    let why = posting::post_per_op_script(&world, &dir, "job", &cps).expect_err("a swallowed record never posts");
+    let why = posting::post_per_op_script(&world, &dir, "job", &cps)
+        .expect_err("a swallowed record never posts");
     assert_refusal(&why);
     let written = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
     let _ = std::fs::remove_dir_all(&dir);
@@ -111,9 +150,17 @@ fn the_document_preview_refuses_a_swallowed_record_with_its_reason() {
         machine: None,
         options: None,
     };
-    let preview = camcraft_app::post_preview::preview(&world, req).expect("the document passes the gate");
-    assert!(preview.program.is_none(), "a document preview gives no program: {preview:?}");
+    let preview =
+        camcraft_app::post_preview::preview(&world, req).expect("the document passes the gate");
+    assert!(
+        preview.program.is_none(),
+        "a document preview gives no program: {preview:?}"
+    );
     assert!(preview.swallowed > 0, "{preview:?}");
-    let why = preview.errors.first().map(|e| e.message.clone()).unwrap_or_default();
+    let why = preview
+        .errors
+        .first()
+        .map(|e| e.message.clone())
+        .unwrap_or_default();
     assert_refusal(&why);
 }

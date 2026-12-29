@@ -4,14 +4,23 @@
 //!
 //! Provenance: our own fixtures (a turned bar with a dovetail groove).
 
-use super::super::{rotary_parallel, AxisControl};
+use super::super::{AxisControl, rotary_parallel};
 use super::*;
 use crate::finishing3d::{self, Finish3DParams};
 
-const STILL: AxisControl = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None };
+const STILL: AxisControl = AxisControl {
+    lead_deg: 0.0,
+    lag_deg: 0.0,
+    max_tilt_deg: None,
+};
 
 fn pass(x: f64) -> Toolpath {
-    Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(x, 0.0, 1.0), Point3::new(x + 1.0, 0.0, 1.0), Some(100.0))])
+    Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        Point3::new(x, 0.0, 1.0),
+        Point3::new(x + 1.0, 0.0, 1.0),
+        Some(100.0),
+    )])
 }
 
 /// A profile (x, radius) that starts and ends on the axis, turned about it.
@@ -72,11 +81,22 @@ fn the_joined_halves_keep_the_lost_mark_of_both() {
         h.lost = vec![own.into(), "both: refused".into()];
         h
     };
-    let path = joined(half(0.0, "half A: 2 samples refused"), half(5.0, "half B: 3 samples refused"));
-    let lost = ["half A: 2 samples refused", "both: refused", "half B: 3 samples refused"];
+    let path = joined(
+        half(0.0, "half A: 2 samples refused"),
+        half(5.0, "half B: 3 samples refused"),
+    );
+    let lost = [
+        "half A: 2 samples refused",
+        "both: refused",
+        "half B: 3 samples refused",
+    ];
     assert_eq!(path.lost, lost, "a join drops no lost mark");
     assert_eq!(path.notes.len(), 4, "each note once: {:?}", path.notes);
-    assert!(lost.iter().all(|n| path.notes.iter().any(|m| m == n)), "{:?}", path.notes);
+    assert!(
+        lost.iter().all(|n| path.notes.iter().any(|m| m == n)),
+        "{:?}",
+        path.notes
+    );
 }
 
 /// Through the generator: the ball cannot enter the undercut of a dovetail
@@ -84,12 +104,33 @@ fn the_joined_halves_keep_the_lost_mark_of_both() {
 /// note as lost coverage, not only as text.
 #[test]
 fn a_dovetail_groove_marks_rotary_parallel_incomplete() {
-    let bar = turned_bar(&[(0.0, 0.0), (0.0, 10.0), (22.0, 10.0), (17.0, 5.0), (43.0, 5.0), (38.0, 10.0), (60.0, 10.0), (60.0, 0.0)]);
+    let bar = turned_bar(&[
+        (0.0, 0.0),
+        (0.0, 10.0),
+        (22.0, 10.0),
+        (17.0, 5.0),
+        (43.0, 5.0),
+        (38.0, 10.0),
+        (60.0, 10.0),
+        (60.0, 0.0),
+    ]);
     let path = rotary_parallel(&bar, &params(), &STILL).expect("the two halves");
-    let refused: Vec<&String> = path.notes.iter().filter(|n| n.contains("reported not cut")).collect();
-    assert!(!refused.is_empty(), "the fixture refuses samples: {:?}", path.notes);
+    let refused: Vec<&String> = path
+        .notes
+        .iter()
+        .filter(|n| n.contains("reported not cut"))
+        .collect();
+    assert!(
+        !refused.is_empty(),
+        "the fixture refuses samples: {:?}",
+        path.notes
+    );
     for n in refused {
-        assert!(path.lost.contains(n), "a refused note reads as information: {n}; lost {:?}", path.lost);
+        assert!(
+            path.lost.contains(n),
+            "a refused note reads as information: {n}; lost {:?}",
+            path.lost
+        );
     }
 }
 
@@ -104,15 +145,27 @@ fn a_reach_note_is_lost_coverage_and_the_full_turn_note_is_not() {
             .map(|deg| {
                 let th = f64::from(deg).to_radians();
                 let (y, z) = (4.0 * th.sin(), 4.0 * th.cos() - 1.0);
-                Move::new(MoveKind::Feed, Point3::new(0.5, y, z), Point3::new(19.5, y, z), Some(100.0))
+                Move::new(
+                    MoveKind::Feed,
+                    Point3::new(0.5, y, z),
+                    Point3::new(19.5, y, z),
+                    Some(100.0),
+                )
             })
             .collect();
         Toolpath::new(moves)
     };
     let mut upper = ring(-90, 90);
     finish_notes(&mut upper, &bar, 1.0, 0.55, -10.0, 0.05, true);
-    assert!(!upper.notes.is_empty() && upper.notes.iter().all(|n| n.contains("stays uncut")), "{:?}", upper.notes);
-    assert_eq!(upper.lost, upper.notes, "a surface that stays uncut is lost coverage");
+    assert!(
+        !upper.notes.is_empty() && upper.notes.iter().all(|n| n.contains("stays uncut")),
+        "{:?}",
+        upper.notes
+    );
+    assert_eq!(
+        upper.lost, upper.notes,
+        "a surface that stays uncut is lost coverage"
+    );
     let mut whole = ring(-180, 175);
     finish_notes(&mut whole, &bar, 1.0, 0.55, -10.0, 0.05, true);
     assert_eq!(whole.notes, [UNDER.to_owned()]);
@@ -124,16 +177,54 @@ fn a_reach_note_is_lost_coverage_and_the_full_turn_note_is_not() {
 /// only text in its notes.
 #[test]
 fn a_dovetail_groove_marks_the_rotary_parallel_ladder_incomplete() {
-    use crate::multiaxis::{axis, rotary_parallel_ladder, Ladder, ParallelJob, RadialHeights};
-    let bar = turned_bar(&[(0.0, 0.0), (0.0, 10.0), (22.0, 10.0), (17.0, 5.0), (43.0, 5.0), (38.0, 10.0), (60.0, 10.0), (60.0, 0.0)]);
+    use crate::multiaxis::{Ladder, ParallelJob, RadialHeights, axis, rotary_parallel_ladder};
+    let bar = turned_bar(&[
+        (0.0, 0.0),
+        (0.0, 10.0),
+        (22.0, 10.0),
+        (17.0, 5.0),
+        (43.0, 5.0),
+        (38.0, 10.0),
+        (60.0, 10.0),
+        (60.0, 0.0),
+    ]);
     let blank = turned_bar(&[(0.0, 0.0), (0.0, 11.0), (60.0, 11.0), (60.0, 0.0)]);
     let ax = axis::fit(&bar).expect("the bar's axis");
     let p = params();
-    let job = ParallelJob { facets: &bar, stock: Some(&blank), picked: None, ax, p: &p, c: &STILL, radial: RadialHeights::default(), leave: 0.0, avoid: None };
-    let path = rotary_parallel_ladder(&job, &Ladder { stepdown: 8.0, max_passes: None }).expect("the one-level ladder plans");
-    let refused: Vec<&String> = path.notes.iter().filter(|n| n.contains("reported not cut")).collect();
-    assert!(!refused.is_empty(), "the fixture refuses samples: {:?}", path.notes);
+    let job = ParallelJob {
+        facets: &bar,
+        stock: Some(&blank),
+        picked: None,
+        ax,
+        p: &p,
+        c: &STILL,
+        radial: RadialHeights::default(),
+        leave: 0.0,
+        avoid: None,
+    };
+    let path = rotary_parallel_ladder(
+        &job,
+        &Ladder {
+            stepdown: 8.0,
+            max_passes: None,
+        },
+    )
+    .expect("the one-level ladder plans");
+    let refused: Vec<&String> = path
+        .notes
+        .iter()
+        .filter(|n| n.contains("reported not cut"))
+        .collect();
+    assert!(
+        !refused.is_empty(),
+        "the fixture refuses samples: {:?}",
+        path.notes
+    );
     for n in refused {
-        assert!(path.lost.contains(n), "a refused note reads as information: {n}; lost {:?}", path.lost);
+        assert!(
+            path.lost.contains(n),
+            "a refused note reads as information: {n}; lost {:?}",
+            path.lost
+        );
     }
 }

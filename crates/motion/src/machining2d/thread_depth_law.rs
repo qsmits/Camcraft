@@ -24,19 +24,28 @@ pub(super) fn hole_climb(lead: f64) -> f64 {
 /// What the stated depths are measured to. The ride is planned at the tip,
 /// and no tool record states how far over it the lowest tooth stands, so
 /// the thread on the wall is shorter by that height.
-pub(super) const AT_TIP: &str = "read at the tool tip; the lowest tooth stands higher, so add its height over the tip";
+pub(super) const AT_TIP: &str =
+    "read at the tool tip; the lowest tooth stands higher, so add its height over the tip";
 
 /// The axial travel of the lead arc of a pass on the centre circle `rho`:
 /// [`hole_climb`] in a hole; beside a boss a quarter arc of the tool's own
 /// radius, at the helix's rate per unit of path.
 pub(super) fn lead_z(p: &ThreadParams, rho: f64) -> f64 {
-    if p.external { p.lead() * p.tool_diameter * 0.5 / (4.0 * rho) } else { hole_climb(p.lead()) }
+    if p.external {
+        p.lead() * p.tool_diameter * 0.5 / (4.0 * rho)
+    } else {
+        hole_climb(p.lead())
+    }
 }
 
 /// The lowest height the tool tip reaches in `x`: its floor, or past it by
 /// the break-through on a through hole (#9142: `ThreadParams::run_past`).
 pub(super) fn tip_floor(p: &ThreadParams, x: &ThreadHole) -> f64 {
-    if x.through { x.floor_z - p.run_past() } else { x.floor_z }
+    if x.through {
+        x.floor_z - p.run_past()
+    } else {
+        x.floor_z
+    }
 }
 
 /// How far above the tip's lowest height the helix of `x` starts: the
@@ -46,7 +55,16 @@ fn rise(p: &ThreadParams, x: &ThreadHole) -> f64 {
     p.passes
         .depths(p.depth(), p.infeed)
         .into_iter()
-        .map(|d| lead_z(p, if p.external { x.radius + r - d } else { x.radius - r + d }))
+        .map(|d| {
+            lead_z(
+                p,
+                if p.external {
+                    x.radius + r - d
+                } else {
+                    x.radius - r + d
+                },
+            )
+        })
         .fold(0.0, f64::max)
 }
 
@@ -78,9 +96,17 @@ pub(super) fn deep_enough(p: &ThreadParams, x: &ThreadHole) -> Result<(), GenErr
     }
     let least = up(rise + LEAST_START);
     let what = if p.external { "boss" } else { "hole" };
-    let with_run = if x.through { " with its break-through" } else { "" };
+    let with_run = if x.through {
+        " with its break-through"
+    } else {
+        ""
+    };
     let whole = whole_turn(p, x, rise);
-    let whole = if whole.is_empty() { whole } else { format!("; {whole}") };
+    let whole = if whole.is_empty() {
+        whole
+    } else {
+        format!("; {whole}")
+    };
     Err(GenError::invalid_at(
         format!(
             "the thread at ({}, {}) is {depth:.3} mm deep{with_run}, and the lead-in arc of a thread with a {:.3} mm lead climbs {rise:.3} mm - \
@@ -97,7 +123,13 @@ pub(super) fn deep_enough(p: &ThreadParams, x: &ThreadHole) -> Result<(), GenErr
 /// (or the exit of a through hole, where that is higher) to the top.
 fn turns(p: &ThreadParams, x: &ThreadHole) -> f64 {
     let start = tip_floor(p, x) + rise(p, x);
-    (x.top_z - if x.through { start.max(x.floor_z) } else { start }) / p.lead()
+    (x.top_z
+        - if x.through {
+            start.max(x.floor_z)
+        } else {
+            start
+        })
+        / p.lead()
 }
 
 /// The note on threads that pass [`deep_enough`] with less than one whole
@@ -105,10 +137,19 @@ fn turns(p: &ThreadParams, x: &ThreadHole) -> f64 {
 /// of a turn it has and the depth of a whole one. `None` when each feature
 /// has a whole turn.
 pub(super) fn short_note(p: &ThreadParams) -> Option<String> {
-    let short: Vec<(&ThreadHole, f64)> = p.holes.iter().map(|x| (x, turns(p, x))).filter(|(_, t)| *t < 1.0 - 1e-6).collect();
+    let short: Vec<(&ThreadHole, f64)> = p
+        .holes
+        .iter()
+        .map(|x| (x, turns(p, x)))
+        .filter(|(_, t)| *t < 1.0 - 1e-6)
+        .collect();
     let (x, t) = short.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1))?;
     // Rounded down: a part of a turn never reads as a whole one.
-    let part = if t < 0.01 { "less than 0.01".to_owned() } else { format!("{:.2}", (t * 100.0).floor() / 100.0) };
+    let part = if t < 0.01 {
+        "less than 0.01".to_owned()
+    } else {
+        format!("{:.2}", (t * 100.0).floor() / 100.0)
+    };
     let what = if p.external { "boss" } else { "hole" };
     let whole = whole_turn(p, x, rise(p, x));
     let tail = match (whole.is_empty(), x.through) {
@@ -116,6 +157,16 @@ pub(super) fn short_note(p: &ThreadParams) -> Option<String> {
         (false, true) => format!("{whole} of depth with its break-through"),
         (false, false) => format!("{whole} of depth"),
     };
-    let others = if short.len() > 1 { format!(" ({} threads here have less than one turn; this one has the least)", short.len()) } else { String::new() };
-    Some(format!("the thread at ({}, {}) has {part} of one turn in its {what}: {tail} ({AT_TIP}){others}", x.xy.x, x.xy.y))
+    let others = if short.len() > 1 {
+        format!(
+            " ({} threads here have less than one turn; this one has the least)",
+            short.len()
+        )
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "the thread at ({}, {}) has {part} of one turn in its {what}: {tail} ({AT_TIP}){others}",
+        x.xy.x, x.xy.y
+    ))
 }

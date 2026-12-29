@@ -36,7 +36,13 @@ impl Lost {
         let rest = PagePlaces::pending(base, &rest);
         let ([.., a, b], [.., c, d]) = (other(base, mine), other(mine, base));
         let (tabs, points) = (a || c, b || d);
-        Self([holes, x.start != y.start, x.exit != y.exit, rest && tabs, rest && (points || !tabs)])
+        Self([
+            holes,
+            x.start != y.start,
+            x.exit != y.exit,
+            rest && tabs,
+            rest && (points || !tabs),
+        ])
     }
 
     /// The kinds that `mine` gives anew: an answer to a lost one. A feed beside a
@@ -65,7 +71,10 @@ impl Lost {
     }
 
     pub(super) fn notes(self) -> impl Iterator<Item = &'static str> {
-        Self::NOTES.into_iter().zip(self.0).filter_map(|(note, lost)| lost.then_some(note))
+        Self::NOTES
+            .into_iter()
+            .zip(self.0)
+            .filter_map(|(note, lost)| lost.then_some(note))
     }
 }
 
@@ -79,7 +88,12 @@ pub(super) fn has(all: &[Point2], p: Point2) -> bool {
 fn other(base: &OpParams, mine: &OpParams) -> [bool; 4] {
     let (Some(a), Some(b)) = (marks(base), marks(mine)) else {
         let (x, y) = (base.path_picks(), mine.path_picks());
-        return [x.start != y.start, x.exit != y.exit, x.tabs != y.tabs, PagePlaces::pending(base, mine)];
+        return [
+            x.start != y.start,
+            x.exit != y.exit,
+            x.tabs != y.tabs,
+            PagePlaces::pending(base, mine),
+        ];
     };
     std::array::from_fn(|k| b[k].iter().any(|p| !has(&a[k], *p)))
 }
@@ -93,7 +107,8 @@ pub(super) fn points(p: &OpParams) -> Option<Vec<Point2>> {
 /// outline or beside one. `None`: a place that is no point of the upright plane.
 pub(super) fn marks(p: &OpParams) -> Option<[Vec<Point2>; 4]> {
     let picks = p.path_picks();
-    let xy = |all: &[crate::path_picks::PathPick]| all.iter().map(|pick| pick.xy).collect::<Vec<_>>();
+    let xy =
+        |all: &[crate::path_picks::PathPick]| all.iter().map(|pick| pick.xy).collect::<Vec<_>>();
     let (mut at, mut tabs) = (Vec::new(), xy(&picks.tabs));
     let mut add = |more: &[[f64; 2]]| at.extend(more.iter().map(|p| Point2::new(p[0], p[1])));
     let mut tab = |more: &[[f64; 2]]| tabs.extend(more.iter().map(|p| Point2::new(p[0], p[1])));
@@ -116,16 +131,32 @@ pub(super) fn marks(p: &OpParams) -> Option<[Vec<Point2>; 4]> {
         }
         OpParams::WireContour(w) => {
             tab(w.tabs.as_ref().map_or(&[], |t| t.at.as_slice()));
-            let pairs = w.four_axis.iter().flat_map(|f| &f.sync).flat_map(|s| [s.upper, s.lower]).flatten();
+            let pairs = w
+                .four_axis
+                .iter()
+                .flat_map(|f| &f.sync)
+                .flat_map(|s| [s.upper, s.lower])
+                .flatten();
             add(&pairs.collect::<Vec<_>>());
             None
         }
         OpParams::PlasmaProfile(o) => Some((&o.tabs, &o.rules.actions)),
         OpParams::LaserProfile(o) => Some((&o.tabs, &o.rules.actions)),
         OpParams::WaterjetProfile(o) => Some((&o.tabs, &o.rules.actions)),
-        OpParams::Probe { .. } | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) | OpParams::RotaryGuided { axial_window: Some(_), .. } => return None,
-        OpParams::Pocket { corner_relief, .. } | OpParams::Offset2D { corner_relief, .. } | OpParams::Adaptive2D { corner_relief, .. }
-            if !corner_relief.overrides.is_empty() => return None,
+        OpParams::Probe { .. }
+        | OpParams::SinkerBurn(_)
+        | OpParams::SinkerSideBurn(_)
+        | OpParams::RotaryGuided {
+            axial_window: Some(_),
+            ..
+        } => return None,
+        OpParams::Pocket { corner_relief, .. }
+        | OpParams::Offset2D { corner_relief, .. }
+        | OpParams::Adaptive2D { corner_relief, .. }
+            if !corner_relief.overrides.is_empty() =>
+        {
+            return None;
+        }
         _ => None,
     };
     if let Some((tabs, actions)) = sheet {

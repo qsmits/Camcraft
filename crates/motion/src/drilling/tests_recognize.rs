@@ -3,9 +3,9 @@
 //! degenerate input. Split from `tests.rs` (#2528); structure only.
 //! Provenance: our own hole-recognition law (see `hole.rs`).
 
-use crate::geometry::{Point3, Triangle};
-use super::*;
 use super::tests::{circle, circle_cw, ring_walls};
+use super::*;
+use crate::geometry::{Point3, Triangle};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<(f64, f64)> {
     vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
@@ -37,7 +37,10 @@ fn recognize_finds_through_and_blind_holes() {
 #[test]
 fn recognize_refuses_walls_bosses_and_slots() {
     // The plate's own outer wall: straight, normals face away.
-    assert!(recognize(&plate(Vec::new())).is_empty(), "outer wall is not a hole");
+    assert!(
+        recognize(&plate(Vec::new())).is_empty(),
+        "outer wall is not a hole"
+    );
     // A raised boss: closed round wall, normals face away.
     let mut m = ring_walls(&rect(-20.0, -20.0, 20.0, 20.0), 0.0, 2.0);
     m.extend(ring_walls(&circle(0.0, 0.0, 5.0, 32), 2.0, 8.0)); // CCW = outward-facing
@@ -65,7 +68,10 @@ fn recognize_merges_a_counterbore() {
     m.extend(ring_walls(&circle_cw(10.0, 10.0, 3.0, 24), 8.0, 10.0));
     let h = recognize(&m);
     assert_eq!(h.len(), 1, "counterbore is one hole: {h:?}");
-    assert!((h[0].radius - 2.0).abs() < 1e-6, "the narrow wall is the bore");
+    assert!(
+        (h[0].radius - 2.0).abs() < 1e-6,
+        "the narrow wall is the bore"
+    );
     assert_eq!(h[0].entry_z, 10.0);
     assert_eq!(h[0].floor_z, 0.0);
     assert!(h[0].through);
@@ -106,7 +112,10 @@ fn recognize_degenerate_input_never_panics() {
     for x in t.iter_mut() {
         x.b = x.a; // collapse every triangle to zero area
     }
-    assert!(recognize(&t).is_empty(), "zero-area facets must drop, not divide");
+    assert!(
+        recognize(&t).is_empty(),
+        "zero-area facets must drop, not divide"
+    );
 }
 
 /// Conical inward-facing ring widening from `r0` at `z0` to `r1` at `z1`,
@@ -170,7 +179,11 @@ fn recognize_finds_bore_under_steep_and_standard_countersinks() {
     for deg in [30.0, 60.0, 82.0, 90.0, 120.0] {
         let (mesh, z_foot) = countersunk_disc(r_bore, r_top, floor_z, z_top, deg);
         let holes = recognize(&mesh);
-        assert_eq!(holes.len(), 1, "{deg}-deg countersink missed bore: {holes:?}");
+        assert_eq!(
+            holes.len(),
+            1,
+            "{deg}-deg countersink missed bore: {holes:?}"
+        );
         let h = holes[0];
         assert!(
             (h.radius - r_bore).abs() < 1e-3,
@@ -180,7 +193,10 @@ fn recognize_finds_bore_under_steep_and_standard_countersinks() {
             (h.entry_z - z_foot).abs() < 1e-3,
             "{deg}-deg entry_z should sit at cone foot {z_foot}: {h:?}"
         );
-        assert!((h.floor_z - floor_z).abs() < 1e-6, "{deg}-deg floor_z: {h:?}");
+        assert!(
+            (h.floor_z - floor_z).abs() < 1e-6,
+            "{deg}-deg floor_z: {h:?}"
+        );
         assert!(!h.through && !h.stepped, "{deg}-deg flags: {h:?}");
     }
 }
@@ -226,7 +242,11 @@ fn recognize_cross_finds_radial_bore_under_82_deg_countersink() {
         .collect();
     assert!(recognize(&x_mesh).is_empty(), "radial bore is not a Z hole");
     let cross = recognize_cross(&x_mesh);
-    assert_eq!(cross.len(), 1, "82-deg radial countersink missed bore: {cross:?}");
+    assert_eq!(
+        cross.len(),
+        1,
+        "82-deg radial countersink missed bore: {cross:?}"
+    );
     let h = cross[0];
     assert!((h.radius - r_bore).abs() < 1e-3, "{h:?}");
     assert!((h.origin.x - z_foot).abs() < 1e-3, "{h:?}");

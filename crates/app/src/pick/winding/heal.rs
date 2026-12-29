@@ -46,14 +46,21 @@ pub fn healed(tris: &[Triangle], tol: f64) -> Healed {
             *n = n.saturating_add(if p < q { 1 } else { -1 });
         }
     }
-    let at = |v: u32| welder.pts.get(v as usize).map(|p| Point3::new(p[0], p[1], p[2]));
+    let at = |v: u32| {
+        welder
+            .pts
+            .get(v as usize)
+            .map(|p| Point3::new(p[0], p[1], p[2]))
+    };
     let splits = splits(&uses, &at, tol);
     let mut out = Healed::default();
     for (i, [a, b, c]) in keys {
         let mut ring = Vec::with_capacity(3);
         for (p, q) in [(a, b), (b, c), (c, a)] {
             ring.push(p);
-            let Some(on) = splits.get(&(p.min(q), p.max(q))) else { continue };
+            let Some(on) = splits.get(&(p.min(q), p.max(q))) else {
+                continue;
+            };
             if p < q {
                 ring.extend(on);
             } else {
@@ -67,16 +74,24 @@ pub fn healed(tris: &[Triangle], tol: f64) -> Healed {
         if ids.len() < ring.len() {
             continue;
         }
-        let Some(pts) = ring.iter().map(|v| at(*v)).collect::<Option<Vec<_>>>() else { continue };
+        let Some(pts) = ring.iter().map(|v| at(*v)).collect::<Option<Vec<_>>>() else {
+            continue;
+        };
         if let [a, b, c] = pts[..] {
             out.facets.push(Triangle::new(a, b, c));
             out.of.push(i);
             continue;
         }
         // A fan about the middle: no piece of it is flat on a side.
-        let (Some(a), Some(b), Some(c)) = (at(a), at(b), at(c)) else { continue };
+        let (Some(a), Some(b), Some(c)) = (at(a), at(b), at(c)) else {
+            continue;
+        };
         let third = |a: f64, b: f64, c: f64| (a + b + c) / 3.0;
-        let mid = Point3::new(third(a.x, b.x, c.x), third(a.y, b.y, c.y), third(a.z, b.z, c.z));
+        let mid = Point3::new(
+            third(a.x, b.x, c.x),
+            third(a.y, b.y, c.y),
+            third(a.z, b.z, c.z),
+        );
         for (p, q) in pts.iter().zip(pts.iter().cycle().skip(1)) {
             out.facets.push(Triangle::new(*p, *q, mid));
             out.of.push(i);
@@ -92,7 +107,11 @@ fn splits(
     at: &impl Fn(u32) -> Option<Point3>,
     tol: f64,
 ) -> HashMap<(u32, u32), Vec<u32>> {
-    let loose: Vec<(u32, u32)> = uses.iter().filter(|(_, n)| **n != 0).map(|(k, _)| *k).collect();
+    let loose: Vec<(u32, u32)> = uses
+        .iter()
+        .filter(|(_, n)| **n != 0)
+        .map(|(k, _)| *k)
+        .collect();
     if loose.len() > MOST_LOOSE {
         return HashMap::new();
     }
@@ -103,7 +122,9 @@ fn splits(
     ends.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
     let mut out = HashMap::new();
     for (p, q) in loose {
-        let (Some(a), Some(b)) = (at(p), at(q)) else { continue };
+        let (Some(a), Some(b)) = (at(p), at(q)) else {
+            continue;
+        };
         let d = b - a;
         let from = ends.partition_point(|(_, v)| v.x < a.x.min(b.x) - tol);
         let mut on: Vec<(f64, u32)> = ends

@@ -2,9 +2,9 @@
 
 use super::seg_tri;
 use crate::cl::{MoveKind, Toolpath};
-use crate::geometry::{cube, Point3, Triangle};
+use crate::geometry::{Point3, Triangle, cube};
 use crate::machining2d::GenError;
-use crate::multiaxis::curve::{contour_curve, CurveParams};
+use crate::multiaxis::curve::{CurveParams, contour_curve};
 use crate::multiaxis::tilt::AxisControl;
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
@@ -12,11 +12,22 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn params(clearance_z: f64, retract_z: Option<f64>) -> CurveParams {
-    CurveParams { tool_diameter: 6.0, clearance_z, retract_z, feed: 500.0, plunge_feed: 100.0, climb: true }
+    CurveParams {
+        tool_diameter: 6.0,
+        clearance_z,
+        retract_z,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+    }
 }
 
 fn control() -> AxisControl {
-    AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(90.0) }
+    AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: Some(90.0),
+    }
 }
 
 /// No move with a fixed XY inside `[x0, x1] x [y0, y1]` crosses `z`.
@@ -25,16 +36,25 @@ fn no_vertical_crossing(path: &Toolpath, x: (f64, f64), y: (f64, f64), z: f64) {
         let fixed = (m.from.x - m.to.x).abs() < 1e-9 && (m.from.y - m.to.y).abs() < 1e-9;
         let inside = m.from.x > x.0 && m.from.x < x.1 && m.from.y > y.0 && m.from.y < y.1;
         let spans = m.from.z.min(m.to.z) < z && m.from.z.max(m.to.z) > z;
-        assert!(!(fixed && inside && spans), "a link crosses the plate: {m:?}");
+        assert!(
+            !(fixed && inside && spans),
+            "a link crosses the plate: {m:?}"
+        );
     }
 }
 
 fn refused(r: Result<Toolpath, GenError>, needle: &str) {
     match r {
-        Ok(path) => panic!("the pass posted {} moves instead of a refusal", path.moves.len()),
+        Ok(path) => panic!(
+            "the pass posted {} moves instead of a refusal",
+            path.moves.len()
+        ),
         Err(e) => {
             assert!(
-                matches!(e, GenError::Invalid(_) | GenError::At { .. } | GenError::Ghosted { .. }),
+                matches!(
+                    e,
+                    GenError::Invalid(_) | GenError::At { .. } | GenError::Ghosted { .. }
+                ),
                 "{e}"
             );
             assert!(e.to_string().contains(needle), "{e}");
@@ -48,7 +68,9 @@ fn a_down_facing_chain_never_plunges_through_the_plate() {
     // The ball rests below the face, the pose points the spindle down,
     // and the vertical approach from the clearance plane would pass
     // through the plate. The pass must refuse, never post it.
-    let plate = cube(p3(0.0, 0.0, 20.0), p3(40.0, 40.0, 24.0)).facets.to_vec();
+    let plate = cube(p3(0.0, 0.0, 20.0), p3(40.0, 40.0, 24.0))
+        .facets
+        .to_vec();
     let chain = vec![vec![p3(16.0, 20.0, 20.0), p3(24.0, 20.0, 20.0)]];
     let got = contour_curve(&chain, &plate, &params(40.0, None), &control(), None);
     if let Ok(path) = &got {
@@ -62,8 +84,15 @@ fn a_plunge_under_an_overhang_is_refused() {
     // A wall chain under an overhanging plate: the pose is horizontal
     // (the pose law lets it pass), but the vertical plunge onto the
     // first station runs through the plate above it.
-    let mut model = cube(p3(0.0, 0.0, 0.0), p3(40.0, 40.0, 10.0)).facets.to_vec();
-    model.extend(cube(p3(0.0, -10.0, 20.0), p3(40.0, 40.0, 24.0)).facets.iter().copied());
+    let mut model = cube(p3(0.0, 0.0, 0.0), p3(40.0, 40.0, 10.0))
+        .facets
+        .to_vec();
+    model.extend(
+        cube(p3(0.0, -10.0, 20.0), p3(40.0, 40.0, 24.0))
+            .facets
+            .iter()
+            .copied(),
+    );
     let chain = vec![vec![p3(10.0, 0.0, 5.0), p3(30.0, 0.0, 5.0)]];
     let got = contour_curve(&chain, &model, &params(40.0, None), &control(), None);
     refused(got, "plunge link");

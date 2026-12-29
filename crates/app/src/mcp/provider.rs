@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 pub use super::fallback::{
     FallbackMode, PendingCall, is_read_only_tool, parse_prompt, prompt_context, qa_context,
 };
-pub use super::native_system::{CHAT_RULES, NATIVE_SYSTEM_CAP, document_line, native_context, native_system};
+pub use super::native_system::{
+    CHAT_RULES, NATIVE_SYSTEM_CAP, document_line, native_context, native_system,
+};
 pub use super::provider_calls::{ToolCall, parse_calls, tool_result};
 
 /// Select the wire format by endpoint, including Responses-only models.
@@ -31,11 +33,35 @@ pub enum ToolSet {
 /// The core set: open, read, link models, set up, add and edit operations,
 /// pick features, generate, verify, post and undo. Every name is a live tool.
 pub const CORE_TOOLS: &[&str] = &[
-    "open_project", "save_project", "import_model", "set_model_link", "get_job", "get_selection",
-    "list_operation_types", "list_tool_catalog", "add_tool", "edit_tool", "set_work_material", "set_stock", "add_setup",
-    "activate_setup", "set_wcs", "add_operation", "edit_operation", "rename_operation", "delete_operation",
-    "set_tool", "detect_holes", "detect_pockets", "list_features", "set_operation_geometry",
-    "generate", "verify", "post", "undo", "redo",
+    "open_project",
+    "save_project",
+    "import_model",
+    "set_model_link",
+    "get_job",
+    "get_selection",
+    "list_operation_types",
+    "list_tool_catalog",
+    "add_tool",
+    "edit_tool",
+    "set_work_material",
+    "set_stock",
+    "add_setup",
+    "activate_setup",
+    "set_wcs",
+    "add_operation",
+    "edit_operation",
+    "rename_operation",
+    "delete_operation",
+    "set_tool",
+    "detect_holes",
+    "detect_pockets",
+    "list_features",
+    "set_operation_geometry",
+    "generate",
+    "verify",
+    "post",
+    "undo",
+    "redo",
 ];
 
 /// The `tools` request field with every tool. Read the registry on every request, without a cache.
@@ -54,7 +80,11 @@ pub fn tools_in(provider: Provider, set: ToolSet) -> Vec<Value> {
 /// (#3812), which follow the built-in ones under their namespaced names.
 /// OpenAI stays non-strict: MCP has optional fields and typed additional properties.
 #[must_use]
-pub fn tools_with_external(provider: Provider, set: ToolSet, external: &[ExternalTool]) -> Vec<Value> {
+pub fn tools_with_external(
+    provider: Provider,
+    set: ToolSet,
+    external: &[ExternalTool],
+) -> Vec<Value> {
     let rows: Vec<Value> = registry::list(false)
         .into_iter()
         .filter(|tool| set == ToolSet::Full || tool["name"].as_str().is_some_and(|n| CORE_TOOLS.contains(&n)))
@@ -114,7 +144,15 @@ fn gemini_schema(schema: &Value) -> Value {
             }
         }
     }
-    for key in ["items", "additionalProperties", "not", "contains", "if", "then", "else"] {
+    for key in [
+        "items",
+        "additionalProperties",
+        "not",
+        "contains",
+        "if",
+        "then",
+        "else",
+    ] {
         if let Some(value) = out.get_mut(key) {
             *value = gemini_schema(value);
         }
@@ -143,14 +181,20 @@ mod tests {
             },"additionalProperties":{"$schema":"nested","type":["number","null"]}});
         let mapped = gemini_schema(&schema);
         assert!(mapped.get("$schema").is_none());
-        assert_eq!(mapped["properties"]["$schema"], schema["properties"]["$schema"]);
+        assert_eq!(
+            mapped["properties"]["$schema"],
+            schema["properties"]["$schema"]
+        );
         let choice = &mapped["properties"]["choice"];
         assert!(choice.get("$schema").is_none());
         assert!(choice.get("type").is_none());
         assert_eq!(choice["anyOf"], json!([{"type":"object"},{"type":"null"}]));
         assert_eq!(choice["enum"], json!([literal]));
         assert_eq!(choice["default"], literal);
-        assert_eq!(mapped["additionalProperties"], json!({"anyOf":[{"type":"number"},{"type":"null"}]}));
+        assert_eq!(
+            mapped["additionalProperties"],
+            json!({"anyOf":[{"type":"number"},{"type":"null"}]})
+        );
     }
 
     #[test]
@@ -158,9 +202,12 @@ mod tests {
         let schema = json!({"type":["string","null"],"anyOf":[{"enum":["a",null]}],"allOf":[{"description":"existing"}]});
         let mapped = gemini_schema(&schema);
         assert_eq!(mapped["anyOf"], schema["anyOf"]);
-        assert_eq!(mapped["allOf"], json!([
-            {"description":"existing"},{"anyOf":[{"type":"string"},{"type":"null"}]}
-        ]));
+        assert_eq!(
+            mapped["allOf"],
+            json!([
+                {"description":"existing"},{"anyOf":[{"type":"string"},{"type":"null"}]}
+            ])
+        );
         assert!(mapped.get("type").is_none());
     }
 }

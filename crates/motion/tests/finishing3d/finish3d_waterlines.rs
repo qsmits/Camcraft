@@ -8,7 +8,7 @@
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::finishing3d::{
-    blend, morph, parallel, waterline, Finish3DParams, FinishPattern, GapLink, WATERLINES_OFF_NOTE,
+    Finish3DParams, FinishPattern, GapLink, WATERLINES_OFF_NOTE, blend, morph, parallel, waterline,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
@@ -55,16 +55,64 @@ fn slab_with_holes() -> Vec<Triangle> {
             );
         }
     }
-    quad(&mut f, Point3::new(x0, y0, 0.0), Point3::new(x1, y0, 0.0), Point3::new(x1, y0, top_at(y0)), Point3::new(x0, y0, top_at(y0)));
-    quad(&mut f, Point3::new(x1, y1, 0.0), Point3::new(x0, y1, 0.0), Point3::new(x0, y1, top_at(y1)), Point3::new(x1, y1, top_at(y1)));
-    quad(&mut f, Point3::new(x0, y1, 0.0), Point3::new(x0, y0, 0.0), Point3::new(x0, y0, top_at(y0)), Point3::new(x0, y1, top_at(y1)));
-    quad(&mut f, Point3::new(x1, y0, 0.0), Point3::new(x1, y1, 0.0), Point3::new(x1, y1, top_at(y1)), Point3::new(x1, y0, top_at(y0)));
+    quad(
+        &mut f,
+        Point3::new(x0, y0, 0.0),
+        Point3::new(x1, y0, 0.0),
+        Point3::new(x1, y0, top_at(y0)),
+        Point3::new(x0, y0, top_at(y0)),
+    );
+    quad(
+        &mut f,
+        Point3::new(x1, y1, 0.0),
+        Point3::new(x0, y1, 0.0),
+        Point3::new(x0, y1, top_at(y1)),
+        Point3::new(x1, y1, top_at(y1)),
+    );
+    quad(
+        &mut f,
+        Point3::new(x0, y1, 0.0),
+        Point3::new(x0, y0, 0.0),
+        Point3::new(x0, y0, top_at(y0)),
+        Point3::new(x0, y1, top_at(y1)),
+    );
+    quad(
+        &mut f,
+        Point3::new(x1, y0, 0.0),
+        Point3::new(x1, y1, 0.0),
+        Point3::new(x1, y1, top_at(y1)),
+        Point3::new(x1, y0, top_at(y0)),
+    );
     for (hx0, hx1, hy0, hy1) in [(xa0, xa1, ya0, ya1), (xb0, xb1, yb0, yb1)] {
         let (ta, tb) = (top_at(hy0), top_at(hy1));
-        quad(&mut f, Point3::new(hx0, hy0, 0.0), Point3::new(hx0, hy0, ta), Point3::new(hx1, hy0, ta), Point3::new(hx1, hy0, 0.0));
-        quad(&mut f, Point3::new(hx1, hy1, 0.0), Point3::new(hx1, hy1, tb), Point3::new(hx0, hy1, tb), Point3::new(hx0, hy1, 0.0));
-        quad(&mut f, Point3::new(hx0, hy0, 0.0), Point3::new(hx0, hy1, 0.0), Point3::new(hx0, hy1, tb), Point3::new(hx0, hy0, ta));
-        quad(&mut f, Point3::new(hx1, hy1, 0.0), Point3::new(hx1, hy0, 0.0), Point3::new(hx1, hy0, ta), Point3::new(hx1, hy1, tb));
+        quad(
+            &mut f,
+            Point3::new(hx0, hy0, 0.0),
+            Point3::new(hx0, hy0, ta),
+            Point3::new(hx1, hy0, ta),
+            Point3::new(hx1, hy0, 0.0),
+        );
+        quad(
+            &mut f,
+            Point3::new(hx1, hy1, 0.0),
+            Point3::new(hx1, hy1, tb),
+            Point3::new(hx0, hy1, tb),
+            Point3::new(hx0, hy1, 0.0),
+        );
+        quad(
+            &mut f,
+            Point3::new(hx0, hy0, 0.0),
+            Point3::new(hx0, hy1, 0.0),
+            Point3::new(hx0, hy1, tb),
+            Point3::new(hx0, hy0, ta),
+        );
+        quad(
+            &mut f,
+            Point3::new(hx1, hy1, 0.0),
+            Point3::new(hx1, hy0, 0.0),
+            Point3::new(hx1, hy0, ta),
+            Point3::new(hx1, hy1, tb),
+        );
     }
     f
 }
@@ -120,17 +168,33 @@ fn classify_feeds(moves: &[camcraft_motion::cl::Move]) -> (usize, usize) {
 fn parallel_waterlines_on_vs_off_on_sloped_bar_with_holes() {
     let facets = slab_with_holes();
     for (bottom_z, expected_steep) in [(9.75, 5usize), (0.0, 24usize)] {
-        let on = parallel(&facets, &probe_params(FinishPattern::Parallel, bottom_z, true))
-            .expect("waterlines on");
+        let on = parallel(
+            &facets,
+            &probe_params(FinishPattern::Parallel, bottom_z, true),
+        )
+        .expect("waterlines on");
         let (xfam_on, yfam_on) = classify_feeds(&on.moves);
-        assert!(xfam_on > 0 && yfam_on > 0, "bottom {bottom_z}: expected both raster and ring moves, got x={xfam_on} y={yfam_on}");
-        assert!(on.notes.is_empty(), "waterlines on writes no note: {:?}", on.notes);
+        assert!(
+            xfam_on > 0 && yfam_on > 0,
+            "bottom {bottom_z}: expected both raster and ring moves, got x={xfam_on} y={yfam_on}"
+        );
+        assert!(
+            on.notes.is_empty(),
+            "waterlines on writes no note: {:?}",
+            on.notes
+        );
 
-        let off = parallel(&facets, &probe_params(FinishPattern::Parallel, bottom_z, false))
-            .expect("waterlines off");
+        let off = parallel(
+            &facets,
+            &probe_params(FinishPattern::Parallel, bottom_z, false),
+        )
+        .expect("waterlines off");
         let (xfam_off, yfam_off) = classify_feeds(&off.moves);
         assert!(xfam_off > 0, "bottom {bottom_z}: expected raster moves");
-        assert_eq!(yfam_off, 0, "bottom {bottom_z}: expected zero Y-family ring moves when waterlines off");
+        assert_eq!(
+            yfam_off, 0,
+            "bottom {bottom_z}: expected zero Y-family ring moves when waterlines off"
+        );
         assert!(off.all_finite());
         let last = off.moves.last().expect("final clearance rapid");
         assert_eq!(last.kind, MoveKind::Rapid);
@@ -158,15 +222,22 @@ fn waterlines_off_applies_to_parallel_multi_scallop_and_steep_shallow() {
         let on = parallel(&facets, &probe_params(pat, 0.0, true)).expect("waterlines on");
         let off = parallel(&facets, &probe_params(pat, 0.0, false)).expect("waterlines off");
         assert!(
-            on.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 4.5),
+            on.moves
+                .iter()
+                .any(|m| m.kind == MoveKind::Feed && m.to.z < 4.5),
             "{pat:?} with waterlines on cuts ring levels down the walls"
         );
         assert!(
-            off.moves.iter().filter(|m| m.kind == MoveKind::Feed).all(|m| m.from.z >= 4.9 && m.to.z >= 4.9),
+            off.moves
+                .iter()
+                .filter(|m| m.kind == MoveKind::Feed)
+                .all(|m| m.from.z >= 4.9 && m.to.z >= 4.9),
             "{pat:?} with waterlines off must cut only the sloped top face"
         );
         assert!(
-            off.notes.iter().any(|n| n.starts_with(WATERLINES_OFF_NOTE) && n.contains("24 steep flank")),
+            off.notes
+                .iter()
+                .any(|n| n.starts_with(WATERLINES_OFF_NOTE) && n.contains("24 steep flank")),
             "{pat:?} must note uncut steep flanks: {:?}",
             off.notes
         );
@@ -176,8 +247,16 @@ fn waterlines_off_applies_to_parallel_multi_scallop_and_steep_shallow() {
 #[test]
 fn waterlines_off_refuses_all_steep_model_with_empty_error() {
     let wall = vec![
-        Triangle::new(Point3::new(-5.0, 0.0, 0.0), Point3::new(5.0, 0.0, 5.0), Point3::new(5.0, 0.0, 0.0)),
-        Triangle::new(Point3::new(-5.0, 0.0, 0.0), Point3::new(-5.0, 0.0, 5.0), Point3::new(5.0, 0.0, 5.0)),
+        Triangle::new(
+            Point3::new(-5.0, 0.0, 0.0),
+            Point3::new(5.0, 0.0, 5.0),
+            Point3::new(5.0, 0.0, 0.0),
+        ),
+        Triangle::new(
+            Point3::new(-5.0, 0.0, 0.0),
+            Point3::new(-5.0, 0.0, 5.0),
+            Point3::new(5.0, 0.0, 5.0),
+        ),
     ];
     for pat in [
         FinishPattern::Parallel,
@@ -188,12 +267,16 @@ fn waterlines_off_refuses_all_steep_model_with_empty_error() {
         let mut on = probe_params(pat, 0.0, true);
         on.tool_diameter = 6.0;
         on.top_z = 5.0;
-        assert!(parallel(&wall, &on).is_ok(), "{pat:?} with waterlines on cuts the wall");
+        assert!(
+            parallel(&wall, &on).is_ok(),
+            "{pat:?} with waterlines on cuts the wall"
+        );
 
         let mut off = probe_params(pat, 0.0, false);
         off.tool_diameter = 6.0;
         off.top_z = 5.0;
-        let err = parallel(&wall, &off).expect_err("all-steep model with waterlines off must refuse");
+        let err =
+            parallel(&wall, &off).expect_err("all-steep model with waterlines off must refuse");
         assert!(
             matches!(err, GenError::Empty(ref m) if m.contains("waterline ring pass is off")),
             "expected GenError::Empty naming waterlines off, got {err:?}"
@@ -215,16 +298,29 @@ fn waterlines_off_on_flat_surface_writes_no_steep_flank_note() {
     p.tool_diameter = 6.0;
     p.top_z = 10.0;
     let out = parallel(&flat, &p).expect("flat surface cuts cleanly");
-    assert!(out.notes.is_empty(), "no steep flanks means no note: {:?}", out.notes);
+    assert!(
+        out.notes.is_empty(),
+        "no steep flanks means no note: {:?}",
+        out.notes
+    );
 }
 
 #[test]
 fn ring_dependent_patterns_refuse_waterlines_off_by_name() {
     let facets = slab_with_holes();
     for (pat, res) in [
-        (FinishPattern::Waterline, waterline(&facets, &probe_params(FinishPattern::Waterline, 0.0, false))),
-        (FinishPattern::Blend, blend(&facets, &probe_params(FinishPattern::Blend, 0.0, false))),
-        (FinishPattern::Morph, morph(&facets, &probe_params(FinishPattern::Morph, 0.0, false))),
+        (
+            FinishPattern::Waterline,
+            waterline(&facets, &probe_params(FinishPattern::Waterline, 0.0, false)),
+        ),
+        (
+            FinishPattern::Blend,
+            blend(&facets, &probe_params(FinishPattern::Blend, 0.0, false)),
+        ),
+        (
+            FinishPattern::Morph,
+            morph(&facets, &probe_params(FinishPattern::Morph, 0.0, false)),
+        ),
     ] {
         let err = res.expect_err("ring-dependent pattern must refuse waterlines off");
         assert!(

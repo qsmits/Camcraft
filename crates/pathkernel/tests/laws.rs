@@ -12,18 +12,20 @@
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
 
+#[path = "laws/air_approach.rs"]
+mod air_approach;
 #[path = "laws/arc_fit.rs"]
 mod arc_fit;
 #[path = "laws/boundary_field.rs"]
 mod boundary_field;
-#[path = "laws/catalogue.rs"]
-mod catalogue;
-#[path = "laws/air_approach.rs"]
-mod air_approach;
 #[path = "laws/branch_order.rs"]
 mod branch_order;
+#[path = "laws/catalogue.rs"]
+mod catalogue;
 #[path = "laws/common.rs"]
 mod common;
+#[path = "laws/construction.rs"]
+mod construction;
 #[path = "laws/contour_blend.rs"]
 mod contour_blend;
 #[path = "laws/contour_blend_walls.rs"]
@@ -32,8 +34,6 @@ mod contour_blend_walls;
 mod contour_entry;
 #[path = "laws/contour_recipe.rs"]
 mod contour_recipe;
-#[path = "laws/construction.rs"]
-mod construction;
 #[path = "laws/distance_field.rs"]
 mod distance_field;
 #[path = "laws/distance_gaps.rs"]
@@ -46,22 +46,22 @@ mod distance_island;
 mod distance_refusals;
 #[path = "laws/entry.rs"]
 mod entry;
-#[path = "laws/entry_stage.rs"]
-mod entry_stage;
 #[path = "laws/entry_level.rs"]
 mod entry_level;
 #[path = "laws/entry_level_kit.rs"]
 mod entry_level_kit;
+#[path = "laws/entry_stage.rs"]
+mod entry_stage;
 #[path = "laws/exit.rs"]
 mod exit;
-#[path = "laws/finish_lap.rs"]
-mod finish_lap;
 #[path = "laws/finish_gouge.rs"]
 mod finish_gouge;
-#[path = "laws/finish_line_lead.rs"]
-mod finish_line_lead;
+#[path = "laws/finish_lap.rs"]
+mod finish_lap;
 #[path = "laws/finish_lead_shapes.rs"]
 mod finish_lead_shapes;
+#[path = "laws/finish_line_lead.rs"]
+mod finish_line_lead;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]
@@ -156,6 +156,12 @@ mod plan_finish;
 mod pocket_recipe;
 #[path = "laws/pocket_recipe_rows.rs"]
 mod pocket_recipe_rows;
+#[path = "laws/refusals.rs"]
+mod refusals;
+#[path = "laws/region.rs"]
+mod region;
+#[path = "laws/registry.rs"]
+mod registry;
 #[path = "laws/rings_limit.rs"]
 mod rings_limit;
 #[path = "laws/rings_limit_refusals.rs"]
@@ -164,12 +170,6 @@ mod rings_limit_refusals;
 mod rows_limit;
 #[path = "laws/rows_limit_refusals.rs"]
 mod rows_limit_refusals;
-#[path = "laws/refusals.rs"]
-mod refusals;
-#[path = "laws/region.rs"]
-mod region;
-#[path = "laws/registry.rs"]
-mod registry;
 #[path = "laws/seed_pick.rs"]
 mod seed_pick;
 #[path = "laws/spiral_guide.rs"]

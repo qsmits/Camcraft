@@ -30,7 +30,13 @@ pub(in crate::egui_app) struct Field<'s> {
 impl Field<'_> {
     /// A field with egui's number text at the layout's size.
     pub(in crate::egui_app) fn new(speed: f64) -> Self {
-        Field { speed, suffix: "", decimals: None, size: None, max_decimals: None }
+        Field {
+            speed,
+            suffix: "",
+            decimals: None,
+            size: None,
+            max_decimals: None,
+        }
     }
 }
 
@@ -52,7 +58,8 @@ struct Pending {
 }
 
 /// What a typed text says when its unit or its zero changed under the caret.
-pub(in crate::egui_app) const FRAME_CHANGED: &str = "The unit or the work zero changed: type the number again.";
+pub(in crate::egui_app) const FRAME_CHANGED: &str =
+    "The unit or the work zero changed: type the number again.";
 
 fn frame_key() -> Id {
     Id::unique("numeric_frame")
@@ -60,7 +67,11 @@ fn frame_key() -> Id {
 
 /// Draw fields whose number counts from the zero `frame` (its bits): a text
 /// that is typed there ends when the zero moves.
-pub(in crate::egui_app) fn in_frame<R>(ui: &mut Ui, frame: u64, draw: impl FnOnce(&mut Ui) -> R) -> R {
+pub(in crate::egui_app) fn in_frame<R>(
+    ui: &mut Ui,
+    frame: u64,
+    draw: impl FnOnce(&mut Ui) -> R,
+) -> R {
     let was = ui.data(|d| d.get_temp::<u64>(frame_key()));
     ui.data_mut(|d| d.insert_temp(frame_key(), frame));
     let out = draw(ui);
@@ -80,7 +91,8 @@ pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
 
 /// [`editing`] for a place that has the context only.
 pub(in crate::egui_app) fn editing_ctx(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit"))).is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+    ctx.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit")))
+        .is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
 }
 
 /// The key of the flag that says: a text edit ended in a valid number during
@@ -130,7 +142,8 @@ pub(super) fn refusal_key(id: Id) -> Id {
 
 /// A rejected text edit still needs a correction before the form can submit.
 pub(super) fn refused(ui: &Ui, id: Id) -> bool {
-    ui.data(|d| d.get_temp::<bool>(refusal_key(id))).unwrap_or(false)
+    ui.data(|d| d.get_temp::<bool>(refusal_key(id)))
+        .unwrap_or(false)
 }
 
 /// Draw the kit number field for `value`. Typed text stays in the field
@@ -141,7 +154,12 @@ pub(super) fn refused(ui: &Ui, id: Id) -> bool {
 /// draw never writes: a stored value outside `range` stays until the user
 /// edits it, and the edit is clamped to `range`. The response is
 /// `changed()` only when `value` was written.
-pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+pub(in crate::egui_app) fn add<T: Numeric>(
+    ui: &mut Ui,
+    value: &mut T,
+    range: RangeInclusive<T>,
+    field: Field<'_>,
+) -> Response {
     // The field's id takes the thing that the number belongs to (#8935):
     // the field of the next thing in this place is another field.
     let shift = super::owner::shift(ui);
@@ -151,14 +169,24 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     response
 }
 
-fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+fn add_owned<T: Numeric>(
+    ui: &mut Ui,
+    value: &mut T,
+    range: RangeInclusive<T>,
+    field: Field<'_>,
+) -> Response {
     // Commit on the outside press before later controls read the draft.
     // Earlier toolbar actions defer their draft read until action dispatch.
     let edit_key = ui.next_auto_id().with("numeric_edit");
     if let Some(id) = ui.data(|d| d.get_temp::<Id>(edit_key))
         && ui.memory(|m| m.has_focus(id))
         && let Some(previous) = ui.ctx().read_response(id)
-        && ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !previous.rect.contains(p)))
+        && ui.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !previous.rect.contains(p))
+        })
     {
         ui.memory_mut(|m| m.surrender_focus(id));
     }
@@ -168,12 +196,16 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
     // A pending edit ends when the field is gone, or when the draft changed
     // under it while the field did not have the keys. Text under the caret
     // stays when an agent or an undo writes the field (flow v2 10.1).
-    let typing = ui.data(|d| d.get_temp::<Id>(edit_key)).is_some_and(|id| ui.memory(|m| m.has_focus(id)))
+    let typing = ui
+        .data(|d| d.get_temp::<Id>(edit_key))
+        .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
         && ui.data(|d| d.get_temp::<String>(typed_key).is_some());
     // The unit is in the suffix or in the digits, the zero is the caller's.
     let zero = ui.data(|d| d.get_temp::<u64>(frame_key())).unwrap_or(0);
     let frame = Id::unique((field.suffix, field.decimals, zero)).value();
-    let held = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| pass <= p.pass + KEPT_PASSES);
+    let held = ui
+        .data(|d| d.get_temp::<Pending>(pending_key))
+        .filter(|p| pass <= p.pass + KEPT_PASSES);
     // A number typed in another unit or from another zero would mean another
     // place: it is dropped, and the field says so.
     let ended = typing && held.is_some_and(|p| p.frame != frame);
@@ -188,7 +220,9 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         });
     }
     // egui hands the text of a field over in the pass after its focus went.
-    let drops = ui.data(|d| d.get_temp::<u64>(ended_key)).is_some_and(|p| pass <= p + 2);
+    let drops = ui
+        .data(|d| d.get_temp::<u64>(ended_key))
+        .is_some_and(|p| pass <= p + 2);
     let pending = held.filter(|p| !drops && (p.base == base || typing));
     let mut draft = pending.map_or(*value, |p| T::from_f64(p.value));
     let escape = ui.input(|i| i.key_pressed(Key::Escape));
@@ -212,8 +246,22 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
     let mut commit = moved && (!focus || step);
     if focus {
         ui.data_mut(|d| d.insert_temp(Id::unique("active_numeric_edit"), id));
-        let held = if commit { draft.to_f64().to_bits() } else { base };
-        ui.data_mut(|d| d.insert_temp(pending_key, Pending { value: draft.to_f64(), base: held, pass, frame }));
+        let held = if commit {
+            draft.to_f64().to_bits()
+        } else {
+            base
+        };
+        ui.data_mut(|d| {
+            d.insert_temp(
+                pending_key,
+                Pending {
+                    value: draft.to_f64(),
+                    base: held,
+                    pass,
+                    frame,
+                },
+            )
+        });
         ui.data_mut(|d| d.remove::<bool>(said_key));
     } else {
         let typed = ui.data_mut(|d| {
@@ -244,7 +292,8 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
             super::refused::ended(ui, id, false);
         }
     }
-    let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
+    let typed =
+        focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
     super::owner::drew(ui, id, typed);
     response.flags.remove(egui::response::Flags::CHANGED);
     if commit {
@@ -253,7 +302,12 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
     }
     if refused(ui, id) {
         super::refused::drew(ui, id);
-        line(ui, id, ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
+        line(
+            ui,
+            id,
+            ui.visuals().error_fg_color,
+            "Enter a finite number; previous value kept.",
+        );
     } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
         line(ui, id, ui.visuals().warn_fg_color, FRAME_CHANGED);
     }
@@ -270,21 +324,37 @@ fn line(ui: &mut Ui, field: Id, ink: egui::Color32, words: &str) {
 
 /// The kit field at `field`'s size, with the fixed-decimal text of the
 /// inch lens or a decimal cap. The kit reads its text format from the style.
-fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+fn draw<T: Numeric>(
+    ui: &mut Ui,
+    draft: &mut T,
+    range: RangeInclusive<T>,
+    field: Field<'_>,
+) -> Response {
     let styled = field.decimals.is_some() || field.max_decimals.is_some();
     let place = |ui: &mut Ui| {
         if let Some(prec) = field.decimals {
-            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| format!("{n:.prec$}"));
-        } else if let Some(max) = field.max_decimals {
             ui.style_mut().number_formatter =
-                NumberFormatter::new(move |n, d| egui::emath::format_with_decimals_in_range(n, (*d.start()).min(max)..=max));
+                NumberFormatter::new(move |n, _| format!("{n:.prec$}"));
+        } else if let Some(max) = field.max_decimals {
+            ui.style_mut().number_formatter = NumberFormatter::new(move |n, d| {
+                egui::emath::format_with_decimals_in_range(n, (*d.start()).min(max)..=max)
+            });
         }
         // The kit's preserving field: its draw does not clamp a stored value.
-        crate::egui_app::layout::kit_number_field_preserving(ui, draft, range, field.speed, field.suffix)
+        crate::egui_app::layout::kit_number_field_preserving(
+            ui,
+            draft,
+            range,
+            field.speed,
+            field.suffix,
+        )
     };
     match (field.size, styled) {
         (Some(size), _) => {
-            let layout = crate::egui_app::layout::number_layout(ui, Layout::centered_and_justified(ui.layout().main_dir()));
+            let layout = crate::egui_app::layout::number_layout(
+                ui,
+                Layout::centered_and_justified(ui.layout().main_dir()),
+            );
             ui.allocate_ui_with_layout(size, layout, place).inner
         }
         (None, true) => ui.scope(place).inner,
@@ -304,7 +374,9 @@ fn clamped<T: Numeric>(value: T, range: &RangeInclusive<T>) -> T {
 fn typed_text(ui: &Ui, from: usize) -> Option<String> {
     ui.ctx().output(|o| {
         o.events.iter().skip(from).rev().find_map(|e| match e {
-            OutputEvent::ValueChanged(info) if info.role == Role::TextInput => info.current_text_value.clone(),
+            OutputEvent::ValueChanged(info) if info.role == Role::TextInput => {
+                info.current_text_value.clone()
+            }
             _ => None,
         })
     })

@@ -31,7 +31,11 @@ fn blocked(dir: &Path, name: &str) -> PathBuf {
 
 fn assert_blocked_untouched(path: &Path) {
     assert!(path.is_dir(), "{} is still a folder", path.display());
-    assert_eq!(read(&path.join("marker")), "keep", "the folder's content is untouched");
+    assert_eq!(
+        read(&path.join("marker")),
+        "keep",
+        "the folder's content is untouched"
+    );
 }
 
 fn set_read_only(path: &Path, on: bool) {
@@ -56,8 +60,15 @@ fn two_replacements_succeed() {
     std::fs::write(&a, "OLD A").expect("old a");
     std::fs::write(&b, "OLD B").expect("old b");
     write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect("both written");
-    assert_eq!((read(&a), read(&b)), ("NEW A".to_string(), "NEW B".to_string()));
-    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"], "no temp or backup left");
+    assert_eq!(
+        (read(&a), read(&b)),
+        ("NEW A".to_string(), "NEW B".to_string())
+    );
+    assert_eq!(
+        listing(dir),
+        ["job_1.nc", "job_2.nc"],
+        "no temp or backup left"
+    );
 }
 
 #[test]
@@ -70,9 +81,17 @@ fn a_failure_at_the_second_destination_keeps_the_first_program() {
     let b = blocked(dir, "job_2.nc");
     let err = write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect_err("the second rename fails");
     assert!(err.contains("job_2.nc"), "the failing file is named: {err}");
-    assert_eq!(read(&a), "OLD A\nG0 X0\n", "the first program keeps its original bytes");
+    assert_eq!(
+        read(&a),
+        "OLD A\nG0 X0\n",
+        "the first program keeps its original bytes"
+    );
     assert_blocked_untouched(&b);
-    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"], "no temp or backup left");
+    assert_eq!(
+        listing(dir),
+        ["job_1.nc", "job_2.nc"],
+        "no temp or backup left"
+    );
 }
 
 #[test]
@@ -83,16 +102,24 @@ fn a_mixed_set_of_new_and_existing_files_rolls_back_exactly() {
     let (a, b) = (dir.join("job_1.nc"), dir.join("job_2.nc"));
     std::fs::write(&a, "OLD A").expect("old a");
     let c = blocked(dir, "job_3.nc");
-    let err = write_all(&[(&a, "NEW A"), (&b, "NEW B"), (&c, "NEW C")]).expect_err("the third fails");
+    let err =
+        write_all(&[(&a, "NEW A"), (&b, "NEW B"), (&c, "NEW C")]).expect_err("the third fails");
     assert!(err.contains("job_3.nc"), "named: {err}");
     assert_eq!(read(&a), "OLD A", "the existing file is restored");
     assert!(!b.exists(), "the new file is removed again");
     assert_blocked_untouched(&c);
-    assert_eq!(listing(dir), ["job_1.nc", "job_3.nc"], "the previous set, nothing else");
+    assert_eq!(
+        listing(dir),
+        ["job_1.nc", "job_3.nc"],
+        "the previous set, nothing else"
+    );
 
     // The same mix without the blocker writes both.
     write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect("written");
-    assert_eq!((read(&a), read(&b)), ("NEW A".to_string(), "NEW B".to_string()));
+    assert_eq!(
+        (read(&a), read(&b)),
+        ("NEW A".to_string(), "NEW B".to_string())
+    );
     assert_eq!(listing(dir), ["job_1.nc", "job_2.nc", "job_3.nc"]);
 }
 
@@ -129,9 +156,19 @@ fn a_failed_placement_over_an_existing_file_keeps_both_previous_files() {
         std::fs::rename(new, target)
     })
     .expect_err("the second placement fails");
-    assert!(err.contains("job_2.nc") && err.contains("share dropped"), "named: {err}");
-    assert_eq!((read(&a), read(&b)), ("OLD A\n".to_string(), "OLD B\n".to_string()));
-    assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"], "no temp or backup left");
+    assert!(
+        err.contains("job_2.nc") && err.contains("share dropped"),
+        "named: {err}"
+    );
+    assert_eq!(
+        (read(&a), read(&b)),
+        ("OLD A\n".to_string(), "OLD B\n".to_string())
+    );
+    assert_eq!(
+        listing(dir),
+        ["job_1.nc", "job_2.nc"],
+        "no temp or backup left"
+    );
 }
 
 #[test]
@@ -144,11 +181,26 @@ fn a_read_only_destination_is_refused_by_both_writers() {
     std::fs::write(&b, "OLD B").expect("old b");
     set_read_only(&b, true);
     let err = write_all(&[(&a, "NEW A"), (&b, "NEW B")]).expect_err("read-only refuses");
-    assert!(err.contains("job_2.nc") && err.contains("read-only"), "named: {err}");
+    assert!(
+        err.contains("job_2.nc") && err.contains("read-only"),
+        "named: {err}"
+    );
     let err = write_one(&b, "NEW B").expect_err("read-only refuses");
-    assert!(err.contains("job_2.nc") && err.contains("read-only"), "named: {err}");
-    assert_eq!((read(&a), read(&b)), ("OLD A".to_string(), "OLD B".to_string()));
-    assert!(std::fs::metadata(&b).expect("meta").permissions().readonly(), "still read-only");
+    assert!(
+        err.contains("job_2.nc") && err.contains("read-only"),
+        "named: {err}"
+    );
+    assert_eq!(
+        (read(&a), read(&b)),
+        ("OLD A".to_string(), "OLD B".to_string())
+    );
+    assert!(
+        std::fs::metadata(&b)
+            .expect("meta")
+            .permissions()
+            .readonly(),
+        "still read-only"
+    );
     assert_eq!(listing(dir), ["job_1.nc", "job_2.nc"]);
     set_read_only(&b, false); // so the temp folder can be removed on every OS
 }
@@ -173,8 +225,12 @@ fn a_failed_single_write_keeps_the_old_program() {
     let dir = tmp.path();
     let a = dir.join("job.nc");
     std::fs::write(&a, "OLD\nG0 X0\n").expect("old");
-    let err = write_one_with(&a, "NEW", |_, _| Err(std::io::Error::other("disk full"))).expect_err("refused");
-    assert!(err.contains("job.nc") && err.contains("disk full"), "named: {err}");
+    let err = write_one_with(&a, "NEW", |_, _| Err(std::io::Error::other("disk full")))
+        .expect_err("refused");
+    assert!(
+        err.contains("job.nc") && err.contains("disk full"),
+        "named: {err}"
+    );
     assert_eq!(read(&a), "OLD\nG0 X0\n", "the old program keeps its bytes");
     assert_eq!(listing(dir), ["job.nc"], "the temp file is removed");
 
@@ -200,7 +256,12 @@ fn foreign_temps(dir: &Path, kind: &str, count: usize) -> Vec<PathBuf> {
 
 fn assert_foreign_kept(files: &[PathBuf]) {
     for path in files {
-        assert_eq!(read(path), "FOREIGN", "{} is not ours: kept as it was", path.display());
+        assert_eq!(
+            read(path),
+            "FOREIGN",
+            "{} is not ours: kept as it was",
+            path.display()
+        );
     }
 }
 
@@ -221,7 +282,11 @@ fn a_temp_name_held_by_another_run_is_skipped_never_touched() {
     assert_foreign_kept(&news);
     assert_foreign_kept(&olds);
     assert_foreign_kept(&news2);
-    assert_eq!(listing(dir).len(), 2 + 4 + 4 + 2, "only the foreign files beside the programs");
+    assert_eq!(
+        listing(dir).len(),
+        2 + 4 + 4 + 2,
+        "only the foreign files beside the programs"
+    );
 }
 
 #[test]
@@ -243,11 +308,14 @@ fn no_free_temp_name_refuses_and_deletes_nothing() {
 mod unix {
     use super::{folder, listing, read};
     use crate::posting::write::{write_all, write_one};
-    use std::os::unix::fs::{symlink, FileTypeExt, MetadataExt, PermissionsExt};
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, symlink};
     use std::path::Path;
 
     fn mkfifo(path: &Path) {
-        let made = std::process::Command::new("mkfifo").arg(path).status().expect("mkfifo runs");
+        let made = std::process::Command::new("mkfifo")
+            .arg(path)
+            .status()
+            .expect("mkfifo runs");
         assert!(made.success(), "mkfifo {}", path.display());
     }
 
@@ -266,7 +334,13 @@ mod unix {
             let err = write_all(&[(path, "NEW")]).expect_err("a FIFO is no file");
             assert!(err.contains("not a regular file"), "named: {err}");
         }
-        assert!(std::fs::metadata(&fifo).expect("meta").file_type().is_fifo(), "still a FIFO");
+        assert!(
+            std::fs::metadata(&fifo)
+                .expect("meta")
+                .file_type()
+                .is_fifo(),
+            "still a FIFO"
+        );
         assert_eq!(listing(dir), ["drip.nc", "via_link.nc"]);
     }
 
@@ -306,15 +380,28 @@ mod unix {
         assert_eq!(read(&share.join("share_prog.nc")), "NEW ONE");
         assert_eq!(read(&share.join("share_job.nc")), "NEW SET");
         for link in [&one, &set] {
-            assert!(std::fs::symlink_metadata(link).expect("meta").file_type().is_symlink(), "still a link");
+            assert!(
+                std::fs::symlink_metadata(link)
+                    .expect("meta")
+                    .file_type()
+                    .is_symlink(),
+                "still a link"
+            );
         }
-        assert_eq!(listing(&share), ["share_job.nc", "share_prog.nc"], "no temp left at the target");
+        assert_eq!(
+            listing(&share),
+            ["share_job.nc", "share_prog.nc"],
+            "no temp left at the target"
+        );
 
         // A dangling link is refused by name and left alone.
         let dangling = dir.join("gone.nc");
         symlink(share.join("missing.nc"), &dangling).expect("link");
         let err = write_one(&dangling, "NEW").expect_err("no target");
-        assert!(err.contains("gone.nc") && err.contains("link"), "named: {err}");
+        assert!(
+            err.contains("gone.nc") && err.contains("link"),
+            "named: {err}"
+        );
         let err = write_all(&[(&dangling, "NEW")]).expect_err("no target");
         assert!(err.contains("gone.nc"), "named: {err}");
         assert!(!share.join("missing.nc").exists());
@@ -361,16 +448,32 @@ mod unix {
         let ino = std::fs::metadata(&prog).expect("meta").ino();
 
         let err = write_one(&prog, "NEW").expect_err("a hard-linked file must be refused");
-        assert!(err.contains("prog.nc") && err.contains("hard links"), "named: {err}");
+        assert!(
+            err.contains("prog.nc") && err.contains("hard links"),
+            "named: {err}"
+        );
         let err = write_all(&[(&other, "NEW OTHER"), (&prog, "NEW")])
             .expect_err("a hard-linked file in a set must be refused");
-        assert!(err.contains("prog.nc") && err.contains("hard links"), "named: {err}");
+        assert!(
+            err.contains("prog.nc") && err.contains("hard links"),
+            "named: {err}"
+        );
 
-        assert_eq!((read(&prog), read(&copy), read(&other)), ("OLD".into(), "OLD".into(), "OLD OTHER".into()));
+        assert_eq!(
+            (read(&prog), read(&copy), read(&other)),
+            ("OLD".into(), "OLD".into(), "OLD OTHER".into())
+        );
         let prog_meta = std::fs::metadata(&prog).expect("prog meta");
         let copy_meta = std::fs::metadata(&copy).expect("copy meta");
-        assert_eq!((prog_meta.ino(), copy_meta.ino(), prog_meta.nlink()), (ino, ino, 2));
-        assert_eq!(listing(dir), ["dnc_copy.nc", "other.nc", "prog.nc"], "no temp or backup left");
+        assert_eq!(
+            (prog_meta.ino(), copy_meta.ino(), prog_meta.nlink()),
+            (ino, ino, 2)
+        );
+        assert_eq!(
+            listing(dir),
+            ["dnc_copy.nc", "other.nc", "prog.nc"],
+            "no temp or backup left"
+        );
     }
 
     #[test]
@@ -390,11 +493,23 @@ mod unix {
             write_one(&link, "NEW").expect_err("hard-linked symlink target must be refused"),
             write_all(&[(&link, "NEW")]).expect_err("hard-linked symlink target must be refused"),
         ] {
-            assert!(err.contains("prog.nc") && err.contains("hard links"), "named: {err}");
+            assert!(
+                err.contains("prog.nc") && err.contains("hard links"),
+                "named: {err}"
+            );
         }
         assert_eq!((read(&target), read(&copy)), ("OLD".into(), "OLD".into()));
         assert_eq!(std::fs::metadata(&target).expect("meta").nlink(), 2);
-        assert!(std::fs::symlink_metadata(&link).expect("meta").file_type().is_symlink());
-        assert_eq!(listing(&share), ["dnc_copy.nc", "target.nc"], "no temp left at target");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .expect("meta")
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            listing(&share),
+            ["dnc_copy.nc", "target.nc"],
+            "no temp left at target"
+        );
     }
 }

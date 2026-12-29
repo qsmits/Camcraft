@@ -14,7 +14,9 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::drawing::Entity2D as Primitive;
 use crate::geometry::sketch_chains::SketchChainRef;
 use crate::geometry::{Point3, transform_point};
-use crate::machining2d::{CenterPath, CenterPiece, GenError, SLOT_PATH_JOIN_TOL as JOIN_TOL, SLOT_PATH_SAG, SlotParams};
+use crate::machining2d::{
+    CenterPath, CenterPiece, GenError, SLOT_PATH_JOIN_TOL as JOIN_TOL, SLOT_PATH_SAG, SlotParams,
+};
 use crate::schema::Location;
 
 use super::{OpParams, SrcRef};
@@ -28,7 +30,9 @@ fn place(pose: Location, p: crate::geo2d::Point2) -> Result<Point2, GenError> {
     if w.x.is_finite() && w.y.is_finite() {
         Ok(Point2::new(w.x, w.y))
     } else {
-        Err(GenError::Invalid("the DXF profile transforms to non-finite coordinates".into()))
+        Err(GenError::Invalid(
+            "the DXF profile transforms to non-finite coordinates".into(),
+        ))
     }
 }
 
@@ -41,14 +45,26 @@ fn dist(p: Point2, q: Point2) -> f64 {
 /// # Errors
 /// A circle, an arc whose ends do not lie on its sweep, or a placement
 /// that does not keep an arc round in XY (a profile not flat in XY).
-pub(super) fn pieces_of(pose: Location, chain: SketchChainRef<'_>) -> Result<Vec<CenterPiece>, GenError> {
+pub(super) fn pieces_of(
+    pose: Location,
+    chain: SketchChainRef<'_>,
+) -> Result<Vec<CenterPiece>, GenError> {
     let mut out = Vec::with_capacity(chain.segments().len());
     for seg in chain.segments() {
         match seg.curve {
-            Primitive::Line { .. } => out.push(CenterPiece::Line { a: place(pose, seg.start)?, b: place(pose, seg.end)? }),
-            Primitive::Arc { center, radius, sweep_angle, .. } => {
+            Primitive::Line { .. } => out.push(CenterPiece::Line {
+                a: place(pose, seg.start)?,
+                b: place(pose, seg.end)?,
+            }),
+            Primitive::Arc {
+                center,
+                radius,
+                sweep_angle,
+                ..
+            } => {
                 let a0 = (seg.start.y - center.y).atan2(seg.start.x - center.x);
-                let on = |t: f64| Point2::new(center.x + radius * t.cos(), center.y + radius * t.sin());
+                let on =
+                    |t: f64| Point2::new(center.x + radius * t.cos(), center.y + radius * t.sin());
                 // The walk-turned arc says its sense by its sweep sign; the
                 // end it reaches proves which sense that is.
                 let sweep = [sweep_angle, -sweep_angle]
@@ -71,10 +87,17 @@ pub(super) fn pieces_of(pose: Location, chain: SketchChainRef<'_>) -> Result<Vec
                 // about the centre is the arc's sense, also under a mirror.
                 let ccw = (s.x - c.x) * (q.y - c.y) - (s.y - c.y) * (q.x - c.x) > 0.0;
                 let start = (s.y - c.y).atan2(s.x - c.x);
-                out.push(CenterPiece::Arc { c, r, start, sweep: if ccw { sweep.abs() } else { -sweep.abs() } });
+                out.push(CenterPiece::Arc {
+                    c,
+                    r,
+                    start,
+                    sweep: if ccw { sweep.abs() } else { -sweep.abs() },
+                });
             }
             Primitive::Circle { .. } => {
-                return Err(GenError::Invalid("a full circle is no open centerline - pick an open chain".into()));
+                return Err(GenError::Invalid(
+                    "a full circle is no open centerline - pick an open chain".into(),
+                ));
             }
         }
     }
@@ -92,8 +115,17 @@ pub(super) fn area(path: &CenterPath, width: f64) -> Result<Region, GenError> {
 
 /// The preview's machine area of a Slot or Trochoidal Slot on a curved
 /// DXF centerline; `None` for every other operation and pick.
-pub(super) fn preview_area(world: &World, setup: Option<&str>, src: Option<&SrcRef>, params: &OpParams) -> Option<Result<Region, GenError>> {
-    let (Some(src @ SrcRef::Selection(items)), OpParams::Slot { width, .. } | OpParams::TrochoidalSlot { width, .. }) = (src, params) else {
+pub(super) fn preview_area(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    params: &OpParams,
+) -> Option<Result<Region, GenError>> {
+    let (
+        Some(src @ SrcRef::Selection(items)),
+        OpParams::Slot { width, .. } | OpParams::TrochoidalSlot { width, .. },
+    ) = (src, params)
+    else {
         return None;
     };
     if !super::slot_sketch::is_sketch_slot(world, src, params) {
@@ -110,9 +142,19 @@ pub(super) fn preview_area(world: &World, setup: Option<&str>, src: Option<&SrcR
 /// An end extension, a round floor, a start or exit pick, or a
 /// pre-drilled entry.
 pub(super) fn refuse_straight_only(params: &OpParams, predrilled: bool) -> Result<(), GenError> {
-    let no = |what: &str| Err(GenError::Invalid(format!("{what} is not offered on a curved centerline yet - set it off, or pick a straight centerline")));
+    let no = |what: &str| {
+        Err(GenError::Invalid(format!(
+            "{what} is not offered on a curved centerline yet - set it off, or pick a straight centerline"
+        )))
+    };
     match params {
-        OpParams::Slot { extend_start, extend_end, floor_radius, picks, .. } => {
+        OpParams::Slot {
+            extend_start,
+            extend_end,
+            floor_radius,
+            picks,
+            ..
+        } => {
             if *extend_start != 0.0 || *extend_end != 0.0 {
                 return no("an end extension");
             }
@@ -136,7 +178,11 @@ pub(super) fn refuse_straight_only(params: &OpParams, predrilled: bool) -> Resul
 #[must_use]
 pub(super) fn from_end(path: &CenterPath, a: Point2) -> CenterPath {
     let (p, q) = path.ends();
-    if dist(a, p) <= dist(a, q) { path.clone() } else { path.reversed() }
+    if dist(a, p) <= dist(a, q) {
+        path.clone()
+    } else {
+        path.reversed()
+    }
 }
 
 /// The plain Slot of `sp` along `path`, cut from the end at `a`.

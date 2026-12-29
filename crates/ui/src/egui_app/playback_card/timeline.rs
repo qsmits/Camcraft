@@ -36,11 +36,19 @@ pub(crate) struct Span<'a> {
 
 /// The spans of the timeline in program order. A run ends where the next
 /// one starts; the last one ends at the program's end.
-pub(crate) fn spans<'a>(sc: &'a Script, starts: &'a OpStarts) -> impl Iterator<Item = Span<'a>> + 'a {
+pub(crate) fn spans<'a>(
+    sc: &'a Script,
+    starts: &'a OpStarts,
+) -> impl Iterator<Item = Span<'a>> + 'a {
     let s = starts.as_slice();
     s.iter().enumerate().map(move |(i, &(op, start))| {
         let end = s.get(i + 1).map_or(sc.total, |next| next.1);
-        Span { op, name: sc.op_name(op).unwrap_or_default(), start, end: end.max(start) }
+        Span {
+            op,
+            name: sc.op_name(op).unwrap_or_default(),
+            start,
+            end: end.max(start),
+        }
     })
 }
 
@@ -96,9 +104,18 @@ pub(crate) fn seek_by(t: f64, d: f64, total: f64) -> f64 {
 /// `Decrement` moves one step. `None` when nothing was asked. The result
 /// stays inside the program; a value that is not finite is ignored.
 #[must_use]
-pub(crate) fn assist_seek(t: f64, total: f64, requests: &[(egui::accesskit::Action, Option<f64>)]) -> Option<f64> {
+pub(crate) fn assist_seek(
+    t: f64,
+    total: f64,
+    requests: &[(egui::accesskit::Action, Option<f64>)],
+) -> Option<f64> {
     use egui::accesskit::Action;
-    let set = requests.iter().rev().find_map(|(a, v)| (*a == Action::SetValue).then_some(*v).flatten().filter(|v| v.is_finite()));
+    let set = requests.iter().rev().find_map(|(a, v)| {
+        (*a == Action::SetValue)
+            .then_some(*v)
+            .flatten()
+            .filter(|v| v.is_finite())
+    });
     let steps: f64 = requests
         .iter()
         .map(|(a, _)| match a {
@@ -116,9 +133,17 @@ pub(crate) fn assist_seek(t: f64, total: f64, requests: &[(egui::accesskit::Acti
 /// Seconds as a clock: `mm:ss`, or `h:mm:ss` from one hour.
 #[must_use]
 pub(crate) fn clock(secs: f64) -> String {
-    let s = if secs.is_finite() { secs.clamp(0.0, CLOCK_MAX).floor() as u64 } else { 0 };
+    let s = if secs.is_finite() {
+        secs.clamp(0.0, CLOCK_MAX).floor() as u64
+    } else {
+        0
+    };
     let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    }
 }
 
 /// The card's time: the playhead over the program's length.
@@ -147,14 +172,27 @@ pub(crate) struct Rows<'a> {
 
 /// Draw the timeline and apply a press, a drag or a click on it. `held`
 /// is true while the stock removal is calculated: the playhead stays.
-pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool, pal: &Tokens) {
+pub(crate) fn draw(
+    ui: &mut Ui,
+    rows: Rows<'_>,
+    sim: &mut Sim,
+    sc: &Script,
+    starts: &OpStarts,
+    held: bool,
+    pal: &Tokens,
+) {
     let total = sc.total.max(0.0);
     let (left, width) = (rows.bar.left(), rows.bar.width());
     let id = egui::Id::unique("sim-timeline");
     // The bar's hit area reaches up to the place line and down to the
     // names, so a thin bar is still easy to take.
-    let hit = Rect::from_min_max(pos2(left, rows.bar.top() - pal.item_spacing_y), pos2(rows.bar.right(), rows.names.top()));
-    let resp = ui.add_enabled_ui(!held, |ui| ui.interact(hit, id, Sense::click_and_drag())).inner;
+    let hit = Rect::from_min_max(
+        pos2(left, rows.bar.top() - pal.item_spacing_y),
+        pos2(rows.bar.right(), rows.names.top()),
+    );
+    let resp = ui
+        .add_enabled_ui(!held, |ui| ui.interact(hit, id, Sense::click_and_drag()))
+        .inner;
     if !held
         && (resp.is_pointer_button_down_on() || resp.dragged() || resp.clicked())
         && let Some(p) = resp.interact_pointer_pos()
@@ -175,7 +213,16 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
             use egui::accesskit::{Action, ActionData};
             let mut v = Vec::new();
             for a in [Action::SetValue, Action::Increment, Action::Decrement] {
-                v.extend(i.accesskit_action_requests(resp.id, a).map(|r| (a, if let Some(ActionData::NumericValue(n)) = r.data { Some(n) } else { None })));
+                v.extend(i.accesskit_action_requests(resp.id, a).map(|r| {
+                    (
+                        a,
+                        if let Some(ActionData::NumericValue(n)) = r.data {
+                            Some(n)
+                        } else {
+                            None
+                        },
+                    )
+                }));
             }
             v
         });
@@ -207,8 +254,14 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
     let font = FontId::proportional(pal.font_caption);
     let mut go = None;
     for (i, span) in spans(sc, starts).enumerate() {
-        let (x0, x1) = (x_of(span.start, total, left, width), x_of(span.end, total, left, width));
-        let track = Rect::from_min_max(pos2(x0 + gap / 2.0, rows.bar.top()), pos2(x1 - gap / 2.0, rows.bar.bottom()));
+        let (x0, x1) = (
+            x_of(span.start, total, left, width),
+            x_of(span.end, total, left, width),
+        );
+        let track = Rect::from_min_max(
+            pos2(x0 + gap / 2.0, rows.bar.top()),
+            pos2(x1 - gap / 2.0, rows.bar.bottom()),
+        );
         if track.width() > 0.0 {
             ui.painter().rect_filled(track, round, pal.border);
             let done = track.with_max_x(x_of(t, total, left, width).min(track.right()));
@@ -217,22 +270,46 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
             }
         }
         if rows.show_names {
-            let cell = Rect::from_min_max(pos2(x0, rows.names.top()), pos2(x1.max(x0), rows.names.bottom()));
+            let cell = Rect::from_min_max(
+                pos2(x0, rows.names.top()),
+                pos2(x1.max(x0), rows.names.bottom()),
+            );
             let here = t >= span.start && (t < span.end || (i + 1 == starts.as_slice().len()));
-            let tip = tools::segment_tip(span.name, rows.tools.tools.get(span.op).and_then(Option::as_ref));
-            let name = ui.add_enabled_ui(!held, |ui| ui.interact(cell, id.with(("op", i)), Sense::click())).inner;
+            let tip = tools::segment_tip(
+                span.name,
+                rows.tools.tools.get(span.op).and_then(Option::as_ref),
+            );
+            let name = ui
+                .add_enabled_ui(!held, |ui| {
+                    ui.interact(cell, id.with(("op", i)), Sense::click())
+                })
+                .inner;
             name.widget_info(|| WidgetInfo::labeled(egui::Role::Button, !held, span.name));
-            ui.ctx().accesskit_node_builder(name.id, |b| b.set_description(tip.as_str()));
-            let ink = if here || name.hovered() { pal.text } else { pal.text_dim };
+            ui.ctx()
+                .accesskit_node_builder(name.id, |b| b.set_description(tip.as_str()));
+            let ink = if here || name.hovered() {
+                pal.text
+            } else {
+                pal.text_dim
+            };
             if cell.width() > 0.0 {
                 // A name ends with "…" before the next one starts.
-                let mut job = egui::text::LayoutJob::simple_singleline(span.name.to_owned(), font.clone(), ink);
-                job.wrap = egui::text::TextWrapping::truncate_at_width((cell.width() - 2.0 * gap).max(0.0));
+                let mut job = egui::text::LayoutJob::simple_singleline(
+                    span.name.to_owned(),
+                    font.clone(),
+                    ink,
+                );
+                job.wrap = egui::text::TextWrapping::truncate_at_width(
+                    (cell.width() - 2.0 * gap).max(0.0),
+                );
                 let words = ui.painter().layout_job(job);
                 let at = pos2(track.left(), cell.center().y - words.size().y / 2.0);
-                ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())).galley(at, words, ink);
+                ui.painter()
+                    .with_clip_rect(cell.intersect(ui.clip_rect()))
+                    .galley(at, words, ink);
             }
-            let name = name.on_hover_ui(|ui| hover::tip_lines(ui, &[&tip, &hover::time_line(&span)]));
+            let name =
+                name.on_hover_ui(|ui| hover::tip_lines(ui, &[&tip, &hover::time_line(&span)]));
             if name.clicked() && !held {
                 go = Some(span.start);
             }
@@ -247,8 +324,12 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
     let x = x_of(sim.t, total, left, width);
     let reach = rows.bar.height();
     ui.painter().line_segment(
-        [pos2(x, rows.bar.top() - reach), pos2(x, rows.bar.bottom() + reach)],
+        [
+            pos2(x, rows.bar.top() - reach),
+            pos2(x, rows.bar.bottom() + reach),
+        ],
         Stroke::new(reach / 2.0, pal.text),
     );
-    ui.painter().circle_filled(pos2(x, rows.bar.top() - reach), reach * 0.8, pal.text);
+    ui.painter()
+        .circle_filled(pos2(x, rows.bar.top() - reach), reach * 0.8, pal.text);
 }

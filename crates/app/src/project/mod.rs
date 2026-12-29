@@ -97,8 +97,8 @@ use crate::machining3d::Entry3D;
 use crate::model;
 use crate::operation::{FeatureSel, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::schema::{
-    FixtureDef, Location, Operation, OperationMeta, STOCK_NAME, SetupDef, ToolDef,
-    Toolpath as ToolpathCache, LEGACY_WCS_NAMES, Wcs,
+    FixtureDef, LEGACY_WCS_NAMES, Location, Operation, OperationMeta, STOCK_NAME, SetupDef,
+    ToolDef, Toolpath as ToolpathCache, Wcs,
 };
 use crate::stock::{self, StockShape};
 use crate::tools::{Tool, ToolKind};
@@ -126,8 +126,8 @@ mod ramp_limit_version;
 pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
 mod proposed_stock_version;
-pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
+pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 // #7882: the contour tab position step (v104).
 mod contour_tab_version;
 pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
@@ -141,10 +141,10 @@ mod post_source_dto;
 mod wcs_flip_dto;
 // #8281: a WCS origin anchored on a stock point.
 mod wcs_stock_anchor_dto;
-pub use wcs_stock_anchor_dto::WcsStockAnchorDto;
-pub use wcs_flip_dto::WcsFlipDto;
-pub use post_source_dto::PostDto;
 pub use pick_dto::*;
+pub use post_source_dto::PostDto;
+pub use wcs_flip_dto::WcsFlipDto;
+pub use wcs_stock_anchor_dto::WcsStockAnchorDto;
 mod params;
 pub use params::*;
 mod pass_start_dto;
@@ -152,7 +152,7 @@ pub use pass_start_dto::PassStartDto;
 mod rotary_lead_dto;
 pub use rotary_lead_dto::RotaryLeadDto;
 mod path_picks_dto;
-pub use path_picks_dto::{migrate_legacy_patch, PathPickDto, PathPicksDto};
+pub use path_picks_dto::{PathPickDto, PathPicksDto, migrate_legacy_patch};
 mod entity;
 // #2463: a linked model's source file and its digest.
 mod source_dto;
@@ -169,10 +169,10 @@ pub use thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION;
 // #1339: who vouched for a mesh of unknown fidelity.
 mod vouch_dto;
 pub use vouch_dto::VouchDto;
-mod vise_dto;
 mod fixture_keys;
-mod plate_dto;
 mod modvise_dto;
+mod plate_dto;
+mod vise_dto;
 pub use vise_dto::ViseDto;
 mod thread_dto;
 // #3469: the part-off's kept piece and back stock.
@@ -183,15 +183,17 @@ mod unreachable_dto;
 use unreachable_dto::UnreachableDto;
 // #1890: the Deburr break sizing's file words and the v75 chord step.
 mod deburr_break_dto;
-use deburr_break_dto::{break_dto, break_of, default_break_depth, default_passes, BreakModeDto, BreakProfileDto};
 pub use break_dto::EdgeBreakDto;
+use deburr_break_dto::{
+    BreakModeDto, BreakProfileDto, break_dto, break_of, default_break_depth, default_passes,
+};
 // #416: the threading infeed plan's file mirror.
 mod thread_infeed_dto;
-pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
 pub use thread_dto::{
-    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadInsertDto, ThreadPassesDto, ThreadSideDto,
-    ThreadSpecDto,
+    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadInsertDto, ThreadPassesDto,
+    ThreadSideDto, ThreadSpecDto,
 };
+pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
@@ -254,8 +256,8 @@ pub use rest_dto::*;
 mod approach;
 pub use approach::*;
 mod links;
-pub use links::*;
 pub use entity::*;
+pub use links::*;
 mod wire;
 pub use wire::*;
 mod save;
@@ -271,8 +273,8 @@ pub use disk_stamp::DiskStamp;
 // #6881: the one Open and Save sequence of the window, MCP, scripts and the CLI.
 mod document_io;
 pub use document_io::{
-    DocumentSlots, LoadedDocument, SaveError, Saved, install_document, load_document_path, load_document_text,
-    save_document,
+    DocumentSlots, LoadedDocument, SaveError, Saved, install_document, load_document_path,
+    load_document_text, save_document,
 };
 mod json;
 pub use json::*;
@@ -283,13 +285,13 @@ mod content_hash;
 pub use content_hash::content_hash;
 pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
-pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
+pub use assembly_wire::{LinkDto, MountDto, assembly_from_dto, assembly_to_dto, stack_from_dto};
 mod apply;
-mod stock_apply;
-mod refuse_before_land;
 mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
+mod refuse_before_land;
+mod stock_apply;
 use apply::*;
 // The load notes for an embedded machine: before #804 (#813), and with no highest spindle speed (#9770).
 mod spindle_limit_note;
@@ -318,24 +320,24 @@ pub use mount_dto::{SetupMachineDto, SetupPostDto};
 mod setup_options_dto;
 pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
-mod setup_links;
 mod part_in_spindle_wire;
+mod setup_links;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
-pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};
+pub use tool_body_wire::{HolderRefDto, ToolBodyDto, body_to_dto, stated_body};
 // #155: Pause / Home entries of the operation list.
 mod program_entry_dto;
 // #3012: pattern folders of the operation list.
 mod model_group_dto;
 // #5985: shared geometries (named pick lists).
-mod shared_geometry_dto;
 mod pattern_dto;
+mod shared_geometry_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
-pub use failure_dto::{field_ok, FailureDto, FIELD_MAX};
+pub use failure_dto::{FIELD_MAX, FailureDto, field_ok};
 mod probe_results_dto;
-pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;
-pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
-pub use program_entry_dto::ProgramEntryDto;
 pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};
+pub use probe_results_dto::ProbeResultsDto;
+pub use program_entry_dto::ProgramEntryDto;
+pub use shared_geometry_dto::{SHARED_GEOMETRY_PROJECT_VERSION, SharedGeometryDto};

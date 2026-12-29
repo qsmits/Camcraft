@@ -55,7 +55,12 @@ fn window(h: &H) -> Rect {
 pub(super) fn texts(h: &H) -> Vec<(String, Rect, Rect, bool)> {
     fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<(String, Rect, Rect, bool)>) {
         match shape {
-            egui::Shape::Text(t) => out.push((t.galley.text().to_owned(), t.visual_bounding_rect(), clip, t.galley.elided)),
+            egui::Shape::Text(t) => out.push((
+                t.galley.text().to_owned(),
+                t.visual_bounding_rect(),
+                clip,
+                t.galley.elided,
+            )),
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, clip, out)),
             _ => {}
         }
@@ -74,17 +79,29 @@ fn assert_whole(h: &H, want: &str, prefix: bool) {
     let all = texts(h);
     let found: Vec<_> = all
         .iter()
-        .filter(|(t, r, ..)| (t == want || prefix && t.starts_with(want)) && win.contains(r.center()))
+        .filter(|(t, r, ..)| {
+            (t == want || prefix && t.starts_with(want)) && win.contains(r.center())
+        })
         .collect();
-    assert!(!found.is_empty(), "no painted {want:?} in the shape window {win:?}");
+    assert!(
+        !found.is_empty(),
+        "no painted {want:?} in the shape window {win:?}"
+    );
     for (t, r, clip, elided) in found {
         assert!(!elided, "{t:?} is cut off with an ellipsis");
-        assert!(clip.expand(1.5).contains_rect(*r), "{t:?} at {r:?} is clipped by {clip:?}");
+        assert!(
+            clip.expand(1.5).contains_rect(*r),
+            "{t:?} at {r:?} is clipped by {clip:?}"
+        );
     }
 }
 
 /// The table's headings and every point value of `pts`, then `notes`.
-fn assert_table_and_notes_whole(h: &H, pts: &[camcraft_app::spun::SpunPoint], notes: &[(&str, bool)]) {
+fn assert_table_and_notes_whole(
+    h: &H,
+    pts: &[camcraft_app::spun::SpunPoint],
+    notes: &[(&str, bool)],
+) {
     use crate::egui_app::tool_profile_page::points::{ARC_HEAD, HEIGHT_HEAD, RADIUS_HEAD, shown};
     assert!(pts.len() >= 2, "the outline has points");
     for head in [HEIGHT_HEAD, RADIUS_HEAD, ARC_HEAD] {
@@ -99,8 +116,13 @@ fn assert_table_and_notes_whole(h: &H, pts: &[camcraft_app::spun::SpunPoint], no
     // The last column: each row's remove button stands in the window.
     let win = window(h);
     for k in 1..=pts.len() {
-        let bin = h.get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(k)).rect();
-        assert!(win.contains_rect(bin), "point {k}'s remove button {bin:?} leaves the window {win:?}");
+        let bin = h
+            .get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(k))
+            .rect();
+        assert!(
+            win.contains_rect(bin),
+            "point {k}'s remove button {bin:?} leaves the window {win:?}"
+        );
     }
     for (note, prefix) in notes {
         assert_whole(h, note, *prefix);
@@ -116,17 +138,35 @@ fn draw_holder_shows_every_heading_value_and_note_whole_at_the_default_size() {
         &h,
         &pts,
         &[
-            ("In use: library holder BT30 ER20. Edit a point to make it a drawn outline.", false),
-            ("The holder is a turned shape: you edit one half of its outline. Parts that are not round are covered by a larger safe shape, never cut away.", false),
-            ("in mm: height from the tip, radius from the axis; arc 0 is a line", false),
+            (
+                "In use: library holder BT30 ER20. Edit a point to make it a drawn outline.",
+                false,
+            ),
+            (
+                "The holder is a turned shape: you edit one half of its outline. Parts that are not round are covered by a larger safe shape, never cut away.",
+                false,
+            ),
+            (
+                "in mm: height from the tip, radius from the axis; arc 0 is a line",
+                false,
+            ),
             ("holder Ø ", true),
         ],
     );
     // The side view widens with its column: its right-hand labels stand
     // past the table's last column, not at the old 260-point width.
-    let gauge = texts(&h).into_iter().find(|(t, ..)| t.starts_with("gauge ")).map(|(_, r, ..)| r).expect("the side view's gauge label");
-    let bin = h.get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(1)).rect();
-    assert!(gauge.right() > bin.left(), "the side view fills the column: gauge {gauge:?}, last column {bin:?}");
+    let gauge = texts(&h)
+        .into_iter()
+        .find(|(t, ..)| t.starts_with("gauge "))
+        .map(|(_, r, ..)| r)
+        .expect("the side view's gauge label");
+    let bin = h
+        .get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(1))
+        .rect();
+    assert!(
+        gauge.right() > bin.left(),
+        "the side view fills the column: gauge {gauge:?}, last column {bin:?}"
+    );
 }
 
 #[test]
@@ -137,7 +177,10 @@ fn draw_cutter_shows_every_heading_value_and_note_whole_at_the_default_size() {
         &h,
         &pts,
         &[
-            ("in mm: height from the tip, radius from the axis; arc 0 is a line", false),
+            (
+                "in mm: height from the tip, radius from the axis; arc 0 is a line",
+                false,
+            ),
             ("cutter Ø ", true),
             // The parameter labels were cut ("cutte…", "shan…") at 560 points.
             ("cutter Ø", false),
@@ -147,17 +190,32 @@ fn draw_cutter_shows_every_heading_value_and_note_whole_at_the_default_size() {
     );
     // The short parameter labels stand on one line, as "flutes" does, not
     // one word to a line ("shank / length").
-    let height = |want: &str| texts(&h).into_iter().find(|(t, ..)| t == want).map(|(_, r, ..)| r.height()).expect(want);
+    let height = |want: &str| {
+        texts(&h)
+            .into_iter()
+            .find(|(t, ..)| t == want)
+            .map(|(_, r, ..)| r.height())
+            .expect(want)
+    };
     let line = height("flutes");
     for label in ["cutter Ø", "shank Ø", "shank length"] {
-        assert!(height(label) < line * 1.5, "{label:?} wraps: {} against one line {line}", height(label));
+        assert!(
+            height(label) < line * 1.5,
+            "{label:?} wraps: {} against one line {line}",
+            height(label)
+        );
     }
 }
 
 fn pointer(h: &mut H, at: Pos2, pressed: Option<bool>) {
     h.input_mut().events.push(Event::PointerMoved(at));
     if let Some(pressed) = pressed {
-        h.input_mut().events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.input_mut().events.push(Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
     }
     h.run();
 }
@@ -174,7 +232,8 @@ fn drag_corner(h: &mut H, by: Vec2) {
 }
 
 fn first_bin(h: &H) -> Rect {
-    h.get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(1)).rect()
+    h.get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(1))
+        .rect()
 }
 
 #[test]
@@ -183,39 +242,67 @@ fn the_window_resizes_the_table_follows_and_the_size_stays_for_the_session() {
     let start = window(&h);
     let bin = first_bin(&h);
     let apply = h.get_by_label("Apply profile").rect();
-    assert!(bin.left() > apply.right() && bin.top() < apply.bottom(), "at the default size the table stands beside the controls: {apply:?} / {bin:?}");
+    assert!(
+        bin.left() > apply.right() && bin.top() < apply.bottom(),
+        "at the default size the table stands beside the controls: {apply:?} / {bin:?}"
+    );
 
     // Wider: the window and the table grow (the last column moves right).
     drag_corner(&mut h, Vec2::new(120.0, 0.0));
     let wide = window(&h);
-    assert!((wide.width() - start.width() - 120.0).abs() < 3.0, "the window follows the drag: {start:?} -> {wide:?}");
-    assert!(first_bin(&h).right() > bin.right() + 60.0, "the table grows with the window");
+    assert!(
+        (wide.width() - start.width() - 120.0).abs() < 3.0,
+        "the window follows the drag: {start:?} -> {wide:?}"
+    );
+    assert!(
+        first_bin(&h).right() > bin.right() + 60.0,
+        "the table grows with the window"
+    );
 
     // Far too narrow: the window stops at its minimum width, and the
     // points go under the controls, one column.
     let min = crate::egui_app::tool_profile_page::WINDOW.min;
     drag_corner(&mut h, Vec2::new(-2000.0, 0.0));
     let narrow = window(&h);
-    assert!((narrow.width() - min.x).abs() < 3.0, "the window stops at the width {}: {narrow:?}", min.x);
+    assert!(
+        (narrow.width() - min.x).abs() < 3.0,
+        "the window stops at the width {}: {narrow:?}",
+        min.x
+    );
     let apply = h.get_by_label("Apply profile").rect();
     let bin = first_bin(&h);
-    assert!(bin.top() > apply.bottom(), "a narrow window puts the points under the controls: {apply:?} / {bin:?}");
-    assert!(narrow.contains_rect(bin), "the last column stays in the narrow window: {bin:?}");
+    assert!(
+        bin.top() > apply.bottom(),
+        "a narrow window puts the points under the controls: {apply:?} / {bin:?}"
+    );
+    assert!(
+        narrow.contains_rect(bin),
+        "the last column stays in the narrow window: {bin:?}"
+    );
     // Far too short: it stops at its minimum height; the body scrolls.
     drag_corner(&mut h, Vec2::new(0.0, -2000.0));
     let small = window(&h);
-    assert!((small.size() - min).length() < 3.0, "the window stops at {min:?}: {small:?}");
+    assert!(
+        (small.size() - min).length() < 3.0,
+        "the window stops at {min:?}: {small:?}"
+    );
 
     // A size the user chose stays when the window closes and opens again.
     drag_corner(&mut h, Vec2::new(200.0, 150.0));
     let chosen = window(&h);
     h.state_mut().state.close_tool_shape_editor();
     h.run_steps(2);
-    assert!(h.query_all_by_role(Role::Window).all(|n| n.accesskit_node().label().as_deref() != Some("Tool shape: EM-0600-4FL")));
+    assert!(
+        h.query_all_by_role(Role::Window)
+            .all(|n| n.accesskit_node().label().as_deref() != Some("Tool shape: EM-0600-4FL"))
+    );
     crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
     h.run_steps(3);
     let again = window(&h);
-    assert!((again.size() - chosen.size()).length() < 2.0, "the window opens again at {chosen:?}, not {again:?}");
+    assert!(
+        (again.size() - chosen.size()).length() < 2.0,
+        "the window opens again at {chosen:?}, not {again:?}"
+    );
 }
 
 /// With a Tool refusal the window's word points to the Issues card, so the
@@ -228,7 +315,9 @@ fn the_window_opens_clear_of_the_issues_card_it_points_to() {
     for (open_card, unfold_later) in [(false, false), (true, false), (true, true)] {
         let mut h = shell_harness();
         h.run_steps(2);
-        h.state_mut().state.refuse(crate::state::ErrorScope::Tool, WHY.to_owned());
+        h.state_mut()
+            .state
+            .refuse(crate::state::ErrorScope::Tool, WHY.to_owned());
         if open_card && !unfold_later {
             h.state_mut().dock.unfold(&Tab::Issues);
         }
@@ -244,13 +333,29 @@ fn the_window_opens_clear_of_the_issues_card_it_points_to() {
             h.run_steps(3);
             let win = window(&h);
             let card = h.state().dock.rect_of(&Tab::Issues);
-            assert_eq!(card.is_some(), open_card, "the card is open only when unfolded");
-            let issues = card.or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row")).expect("the Issues card or its pill is drawn");
-            assert!(!win.intersects(issues), "{tab} (unfolded later: {unfold_later}): the window {win:?} covers the Issues surface {issues:?}");
+            assert_eq!(
+                card.is_some(),
+                open_card,
+                "the card is open only when unfolded"
+            );
+            let issues = card
+                .or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row"))
+                .expect("the Issues card or its pill is drawn");
+            assert!(
+                !win.intersects(issues),
+                "{tab} (unfolded later: {unfold_later}): the window {win:?} covers the Issues surface {issues:?}"
+            );
             if open_card {
                 // The card's own reason row (the status toast is another slice's).
-                let rows: Vec<Rect> = h.query_all_by_label_contains("pinned-7413").map(|n| n.rect()).filter(|r| issues.contains_rect(*r)).collect();
-                assert!(!rows.is_empty() && rows.iter().all(|r| !win.intersects(*r)), "{tab}: the card's reason row {rows:?} is under the window {win:?}");
+                let rows: Vec<Rect> = h
+                    .query_all_by_label_contains("pinned-7413")
+                    .map(|n| n.rect())
+                    .filter(|r| issues.contains_rect(*r))
+                    .collect();
+                assert!(
+                    !rows.is_empty() && rows.iter().all(|r| !win.intersects(*r)),
+                    "{tab}: the card's reason row {rows:?} is under the window {win:?}"
+                );
             }
         }
     }

@@ -21,12 +21,20 @@ use crate::state::SetupPage;
 type H = Harness<'static, ShellUi>;
 
 fn wcs_harness() -> H {
-    let mut h = Harness::builder().with_size(Vec2::new(1800.0, 2600.0)).build_ui_state(frame, ShellUi::blank());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1800.0, 2600.0))
+        .build_ui_state(frame, ShellUi::blank());
     {
         let st = &mut h.state_mut().state;
-        let part = ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)));
+        let part = ImportModel::from_mesh(
+            "part",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+        );
         st.history.execute(&st.world, part);
-        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
         st.drain_actions();
     }
     h
@@ -57,8 +65,16 @@ fn pick(st: &State, edge: bool) -> GeoSel {
     let e = model::find_by_name(&st.world, "part").expect("part");
     let f = model::features_of(&st.world, &e).expect("features");
     if !edge {
-        let id = f.faces.iter().find(|f| f.normal[2] > 0.99 && (f.offset - 10.0).abs() < 1e-9).map(|f| f.id).expect("the top face");
-        return GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) };
+        let id = f
+            .faces
+            .iter()
+            .find(|f| f.normal[2] > 0.99 && (f.offset - 10.0).abs() < 1e-9)
+            .map(|f| f.id)
+            .expect("the top face");
+        return GeoSel {
+            entity: "part".into(),
+            feature: FeatureSel::Face(id),
+        };
     }
     let (a, b) = ([0.0, 0.0, 10.0], [20.0, 0.0, 10.0]);
     let id = camcraft_app::geometry::feature::chains(&f)
@@ -69,24 +85,46 @@ fn pick(st: &State, edge: bool) -> GeoSel {
         })
         .map(|c| c.id)
         .expect("the front top edge");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(id),
+    }
 }
 
 #[test]
 fn the_work_zero_group_has_the_feature_picks_once() {
     let _g = snapshot_guard();
     let mut h = wcs_harness();
-    open(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures));
-    assert_eq!(count(&h, GROUP), 0, "a folded Work zero group has no feature picks");
+    open(
+        &mut h,
+        UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures),
+    );
+    assert_eq!(
+        count(&h, GROUP),
+        0,
+        "a folded Work zero group has no feature picks"
+    );
     assert_eq!(count(&h, "Pick Z axis"), 0);
     open(&mut h, UiTarget::Wcs);
     assert_eq!(count(&h, GROUP), 1, "the WCS page has the group");
     assert_eq!(count(&h, "Pick Z axis"), 1, "and its Pick for WCS button");
     let g = top(&h, GROUP);
-    assert!(h.query_all_by_label("Anchor on").map(|n| n.rect().top()).fold(f32::MIN, f32::max) < g, "the picks follow the choice of the point");
-    assert!(top(&h, crate::egui_app::setup_settings_page::ORIENTATION) < g, "how the part sits comes first");
+    assert!(
+        h.query_all_by_label("Anchor on")
+            .map(|n| n.rect().top())
+            .fold(f32::MIN, f32::max)
+            < g,
+        "the picks follow the choice of the point"
+    );
+    assert!(
+        top(&h, crate::egui_app::setup_settings_page::ORIENTATION) < g,
+        "how the part sits comes first"
+    );
     let next = top(&h, "Origin and orientation");
-    assert!(top(&h, "Pick Z axis") > g && top(&h, "Pick Z axis") < next, "the button sits inside its group");
+    assert!(
+        top(&h, "Pick Z axis") > g && top(&h, "Pick Z axis") < next,
+        "the button sits inside its group"
+    );
 }
 
 #[test]
@@ -96,16 +134,25 @@ fn an_armed_row_on_the_wcs_page_stays_armed_and_leaving_the_page_pauses_it() {
     open(&mut h, UiTarget::Wcs);
     press_pick(&mut h);
     h.run_steps(5);
-    assert!(crate::wcs_pick::collecting(&h.state().state), "armed from the WCS page");
+    assert!(
+        crate::wcs_pick::collecting(&h.state().state),
+        "armed from the WCS page"
+    );
     h.run_steps(5);
     assert!(
         crate::wcs_pick::collecting(&h.state().state),
         "the per-frame sweep keeps a draft whose row the WCS page draws"
     );
-    assert_eq!(h.state().state.wcs_pick.as_ref().expect("armed").role, Role::Z);
+    assert_eq!(
+        h.state().state.wcs_pick.as_ref().expect("armed").role,
+        Role::Z
+    );
     open(&mut h, UiTarget::Stock);
     h.run_steps(3);
-    assert!(!crate::wcs_pick::collecting(&h.state().state), "a page without the row pauses the draft");
+    assert!(
+        !crate::wcs_pick::collecting(&h.state().state),
+        "a page without the row pauses the draft"
+    );
 }
 
 #[test]
@@ -120,12 +167,25 @@ fn picks_from_the_wcs_page_place_the_wcs_undoably() {
     h.state_mut().state.wcs_pick.as_mut().expect("armed").role = Role::X;
     crate::wcs_pick::take(&mut h.state_mut().state, x);
     h.run_steps(3);
-    assert!(!h.get_by(|n| n.role() == ARole::Button && n.label().as_deref() == Some("Apply")).accesskit_node().is_disabled(), "Z and X make a frame");
-    h.get_by(|n| n.role() == ARole::Button && n.label().as_deref() == Some("Apply")).click();
+    assert!(
+        !h.get_by(|n| n.role() == ARole::Button && n.label().as_deref() == Some("Apply"))
+            .accesskit_node()
+            .is_disabled(),
+        "Z and X make a frame"
+    );
+    h.get_by(|n| n.role() == ARole::Button && n.label().as_deref() == Some("Apply"))
+        .click();
     h.run_steps(3);
     let st = &mut h.state_mut().state;
-    let placed = |st: &State| camcraft_app::setup::wcs_entity(&st.world, Some("Setup1")).and_then(|e| model::transform_of(&st.world, &e));
-    assert!(placed(st).is_some(), "the picks placed the WCS: {}", st.status);
+    let placed = |st: &State| {
+        camcraft_app::setup::wcs_entity(&st.world, Some("Setup1"))
+            .and_then(|e| model::transform_of(&st.world, &e))
+    };
+    assert!(
+        placed(st).is_some(),
+        "the picks placed the WCS: {}",
+        st.status
+    );
     assert!(st.wcs_pick.is_none(), "a landed alignment ends the draft");
     assert!(st.history.undo(&st.world), "one undo step");
     assert!(placed(st).is_none(), "undo restores the unplaced WCS");

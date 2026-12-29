@@ -20,7 +20,13 @@ fn applies(src: &SrcRef, params: &OpParams) -> bool {
 
 /// Write the V-Carve salts into `h`: the one of #8134 first, as before,
 /// then the one of #9123 where [`applies`] holds.
-pub(in crate::operation) fn write(world: &World, tool_name: &str, src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
+pub(in crate::operation) fn write(
+    world: &World,
+    tool_name: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    h: &mut DefaultHasher,
+) {
     super::stamp_8134::write(world, tool_name, params, h);
     if applies(src, params) && !skip_salt() {
         h.write(b"v-carve-picked-face-recess-9123");
@@ -54,26 +60,52 @@ mod tests {
     fn only_a_v_carve_on_picks_takes_the_9123_salt() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
+            ),
+        );
         for name in ["CM-0600-90", "EM-0600-4FL"] {
-            let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+            let tool = crate::tools::catalog()
+                .into_iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, t)| t)
+                .expect("catalog");
             h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
         }
         let e = crate::model::find_by_name(&world, "part").expect("part");
-        let id = crate::model::features_of(&world, &e).expect("features").faces[0].id;
-        let picks = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }]);
+        let id = crate::model::features_of(&world, &e)
+            .expect("features")
+            .faces[0]
+            .id;
+        let picks = SrcRef::Selection(vec![GeoSel {
+            entity: "part".into(),
+            feature: FeatureSel::Face(id),
+        }]);
         let whole = SrcRef::Entity("part".into());
         let moves = |tool: &str, src: &SrcRef, kind: OpType| {
             let stamp = |before: bool| {
                 SKIP_RECESS_SALT.set(before);
-                let s = current_stamp(&world, tool, src, &seed_params(kind.ordinal()), "Op", None).expect("digest");
+                let s = current_stamp(&world, tool, src, &seed_params(kind.ordinal()), "Op", None)
+                    .expect("digest");
                 SKIP_RECESS_SALT.set(false);
                 s
             };
             stamp(true) != stamp(false)
         };
-        assert!(moves("CM-0600-90", &picks, OpType::VCarve), "picks: stale once");
-        assert!(!moves("CM-0600-90", &whole, OpType::VCarve), "a whole model keeps its stamp");
-        assert!(!moves("EM-0600-4FL", &picks, OpType::Pocket), "another kind keeps its stamp");
+        assert!(
+            moves("CM-0600-90", &picks, OpType::VCarve),
+            "picks: stale once"
+        );
+        assert!(
+            !moves("CM-0600-90", &whole, OpType::VCarve),
+            "a whole model keeps its stamp"
+        );
+        assert!(
+            !moves("EM-0600-4FL", &picks, OpType::Pocket),
+            "another kind keeps its stamp"
+        );
     }
 }

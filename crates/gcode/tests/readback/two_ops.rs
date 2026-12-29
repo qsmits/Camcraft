@@ -1,10 +1,10 @@
 //! Tests over two operations: a slot with tool 1, then one drilled hole with tool 2, hand-written program and plans.
 
 use camcraft_cl::cl::CycleKind;
-use camcraft_gcode::readback::{Envelope, OpPlan, PlanCycle, PlanKind, PlanMove, RuleId, Unit};
 use camcraft_gcode::Dialect;
+use camcraft_gcode::readback::{Envelope, OpPlan, PlanCycle, PlanKind, PlanMove, RuleId, Unit};
 
-use super::{assert_clean, has, mutate, Case};
+use super::{Case, assert_clean, has, mutate};
 
 pub const TWO_OPS: &str = "%
 O0002 (TWO OPS)
@@ -33,7 +33,11 @@ M30
 ";
 
 pub fn mv(to: [f64; 3], kind: PlanKind) -> PlanMove {
-    PlanMove { to, arc: None, kind }
+    PlanMove {
+        to,
+        arc: None,
+        kind,
+    }
 }
 
 pub fn slot() -> OpPlan {
@@ -45,7 +49,10 @@ pub fn slot() -> OpPlan {
         retract_z: 5.0,
         pass_depths: vec![-1.0],
         cycles: Vec::new(),
-        envelope: Envelope { min: [0.0, 0.0, -1.0], max: [20.0, 10.0, 5.0] },
+        envelope: Envelope {
+            min: [0.0, 0.0, -1.0],
+            max: [20.0, 10.0, 5.0],
+        },
         start: [0.0, 0.0, 5.0],
         moves: vec![
             mv([0.0, 0.0, 1.0], PlanKind::Rapid),
@@ -65,8 +72,16 @@ pub fn hole() -> OpPlan {
         clearance_z: 5.0,
         retract_z: 5.0,
         pass_depths: vec![-6.0],
-        cycles: vec![PlanCycle { kind: CycleKind::Drill, xy: [30.0, 5.0], r_z: 1.0, bottom_z: -6.0 }],
-        envelope: Envelope { min: [30.0, 5.0, -6.0], max: [30.0, 5.0, 5.0] },
+        cycles: vec![PlanCycle {
+            kind: CycleKind::Drill,
+            xy: [30.0, 5.0],
+            r_z: 1.0,
+            bottom_z: -6.0,
+        }],
+        envelope: Envelope {
+            min: [30.0, 5.0, -6.0],
+            max: [30.0, 5.0, 5.0],
+        },
         start: [30.0, 5.0, 5.0],
         moves: vec![
             mv([30.0, 5.0, 1.0], PlanKind::Rapid),
@@ -88,9 +103,14 @@ fn the_clean_two_operation_program_passes() {
 #[test]
 fn the_second_operation_with_the_wrong_tool_fails_on_its_first_cut() {
     let case = two_ops(vec![slot(), hole()]);
-    let r = case.with_text(mutate(&case.text, 15, "T02 M6", "T05 M6")).run();
+    let r = case
+        .with_text(mutate(&case.text, 15, "T02 M6", "T05 M6"))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 20), "{:#?}", r.findings);
-    assert!(!has(&r, RuleId::PlanMatch, 11), "the first operation keeps its tool");
+    assert!(
+        !has(&r, RuleId::PlanMatch, 11),
+        "the first operation keeps its tool"
+    );
 }
 
 #[test]

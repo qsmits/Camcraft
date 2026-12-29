@@ -30,8 +30,15 @@ pub(super) struct Material<'a> {
 impl<'a> Material<'a> {
     /// The material of `center` (the cutter-centre area) for a tool of
     /// radius `tool_r`.
-    pub(super) fn new(center: &Region, stock: Option<&'a Region>, tool_r: f64) -> Result<Material<'a>, GenError> {
-        Ok(Material { stock, reach: center.offset(tool_r)? })
+    pub(super) fn new(
+        center: &Region,
+        stock: Option<&'a Region>,
+        tool_r: f64,
+    ) -> Result<Material<'a>, GenError> {
+        Ok(Material {
+            stock,
+            reach: center.offset(tool_r)?,
+        })
     }
 
     fn holds(&self, q: Point2) -> bool {
@@ -98,9 +105,18 @@ fn visit_full_width(
         }
         let (tx, ty) = ((b.x - a.x) / len, (b.y - a.y) / len);
         let f = FLANK * tool_r;
-        let flanks = [Point2::new(b.x - ty * f, b.y + tx * f), Point2::new(b.x + ty * f, b.y - tx * f)];
+        let flanks = [
+            Point2::new(b.x - ty * f, b.y + tx * f),
+            Point2::new(b.x + ty * f, b.y - tx * f),
+        ];
         let before = travel[i] - OWN_LAG * tool_r;
-        let own = |q: Point2| samples.iter().zip(&travel).take_while(|(_, t)| **t < before).any(|(&o, _)| dist(o, q) <= tool_r);
+        let own = |q: Point2| {
+            samples
+                .iter()
+                .zip(&travel)
+                .take_while(|(_, t)| **t < before)
+                .any(|(&o, _)| dist(o, q) <= tool_r)
+        };
         let uncut = |q: Point2| material.holds(q) && !cut_near(q, r_cut) && !own(q);
         if flanks.iter().all(|&q| uncut(q)) && !on_hit([b, flanks[0], flanks[1]]) {
             break;
@@ -114,12 +130,20 @@ mod tests {
     use crate::geo2d::{Loop, Point2, Region};
 
     fn square(h: f64) -> Region {
-        let pts = vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)];
-        Region::new(vec![Loop::new(pts).unwrap_or_else(|e| panic!("{e:?}"))]).unwrap_or_else(|e| panic!("{e:?}"))
+        let pts = vec![
+            Point2::new(-h, -h),
+            Point2::new(h, -h),
+            Point2::new(h, h),
+            Point2::new(-h, h),
+        ];
+        Region::new(vec![Loop::new(pts).unwrap_or_else(|e| panic!("{e:?}"))])
+            .unwrap_or_else(|e| panic!("{e:?}"))
     }
 
     fn line(y: f64) -> Vec<Point2> {
-        (0..=40).map(|k| Point2::new(-10.0 + 0.5 * f64::from(k), y)).collect()
+        (0..=40)
+            .map(|k| Point2::new(-10.0 + 0.5 * f64::from(k), y))
+            .collect()
     }
 
     /// A walk through the middle of uncut stock is a slot; the same walk
@@ -127,11 +151,22 @@ mod tests {
     #[test]
     fn the_flanks_law_reads_a_slot_and_passes_a_side_cut() {
         let stock = square(20.0);
-        let Ok(m) = Material::new(&square(25.0), Some(&stock), 4.0) else { panic!("material") };
+        let Ok(m) = Material::new(&square(25.0), Some(&stock), 4.0) else {
+            panic!("material")
+        };
         let slot = full_width_at(&line(0.0), &m, 4.0, |_, _| false);
         assert!(slot.is_some(), "a slot in the middle of the stock");
-        let beside = |q: Point2, r: f64| line(6.0).iter().any(|c| (c.x - q.x).hypot(c.y - q.y) <= r);
-        assert_eq!(full_width_at(&line(2.0), &m, 4.0, beside), None, "one flank is cut");
-        assert_eq!(full_width_at(&line(19.0), &m, 4.0, |_, _| false), None, "one flank is in air");
+        let beside =
+            |q: Point2, r: f64| line(6.0).iter().any(|c| (c.x - q.x).hypot(c.y - q.y) <= r);
+        assert_eq!(
+            full_width_at(&line(2.0), &m, 4.0, beside),
+            None,
+            "one flank is cut"
+        );
+        assert_eq!(
+            full_width_at(&line(19.0), &m, 4.0, |_, _| false),
+            None,
+            "one flank is in air"
+        );
     }
 }

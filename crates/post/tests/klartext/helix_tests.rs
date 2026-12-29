@@ -37,14 +37,20 @@ fn blocks(nc: &str) -> Vec<String> {
 
 #[test]
 fn klartext_helix_posts_on_the_picomax_golden() {
-    let nc = post(MCH, &with_arcs(HELIX_ENTRY), &Value::Null).expect("a helix posts on the Picomax");
+    let nc =
+        post(MCH, &with_arcs(HELIX_ENTRY), &Value::Null).expect("a helix posts on the Picomax");
     recorded::compare(SCRIPT, "picomax_helix", "nc", &nc);
 }
 
 #[test]
 fn a_helix_writes_the_pole_then_cp_with_ipa_iz_and_dr_of_one_sign() {
     let b = blocks(&post(MCH, &with_arcs(HELIX_ENTRY), &Value::Null).unwrap());
-    let cps: Vec<usize> = b.iter().enumerate().filter(|(_, l)| l.starts_with("CP ")).map(|(i, _)| i).collect();
+    let cps: Vec<usize> = b
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.starts_with("CP "))
+        .map(|(i, _)| i)
+        .collect();
     assert_eq!(cps.len(), 3, "{b:#?}");
     // Ends equal in the stream: one full turn. Origin Z is 5: Z11 -> Z10 is IZ-1.
     assert_eq!(b[cps[0]], "CP IPA+360 IZ-1 DR+ F350");
@@ -67,7 +73,10 @@ fn a_helix_writes_the_pole_then_cp_with_ipa_iz_and_dr_of_one_sign() {
 fn a_helix_from_the_contour_stream_posts() {
     let stream = STREAM.replace("Z 9000 F 350000 I", "Z 8000 F 350000 I");
     let b = blocks(&post(MCH, &stream, &Value::Null).expect("the helix posts"));
-    let cp = b.iter().position(|l| l.starts_with("CP ")).expect("a CP block");
+    let cp = b
+        .iter()
+        .position(|l| l.starts_with("CP "))
+        .expect("a CP block");
     assert_eq!(b[cp], "CP IPA+90 IZ-1 DR+ F350");
     assert_eq!(b[cp - 1], "CC X+0 Y+0");
     // The second arc stays at Z+3: a C block.
@@ -87,10 +96,19 @@ Arc CCW X 128000 Y 121000 Z 8000 F 350000 I 100000 J 25000\n",
     )
     .replacen("Rapid X 110000 Y 25000 Z 15000\n", "", 1)
     .replace("PARAM StartX 110", "PARAM StartX 200")
-    .replace("Feed X 115000 Y 25000 Z 9000", "Feed X 128000 Y 121000 Z 9000")
-    .replace("Rapid X 115000 Y 25000 Z 15000", "Rapid X 128000 Y 121000 Z 15000");
+    .replace(
+        "Feed X 115000 Y 25000 Z 9000",
+        "Feed X 128000 Y 121000 Z 9000",
+    )
+    .replace(
+        "Rapid X 115000 Y 25000 Z 15000",
+        "Rapid X 128000 Y 121000 Z 15000",
+    );
     let b = blocks(&post(MCH, &stream, &Value::Null).expect("posts at 0.016 mm"));
-    assert!(b.iter().any(|l| l == "CP IPA+73.7398 IZ-1 DR+ F350"), "{b:#?}");
+    assert!(
+        b.iter().any(|l| l == "CP IPA+73.7398 IZ-1 DR+ F350"),
+        "{b:#?}"
+    );
     let mut machine: Value = serde_json::from_str(MCH).unwrap();
     machine["arcTolerance"] = serde_json::json!(0.000001);
     let why = post(&machine.to_string(), &stream, &Value::Null).expect_err("refused at 1e-6 mm");
@@ -105,6 +123,11 @@ fn a_thread_mill_posts_its_helix_as_cp_blocks() {
     let b = blocks(&post(MCH, &stream, &Value::Null).expect("a thread mill posts on the Picomax"));
     assert!(b.iter().any(|l| l == "CP IPA+360 IZ-1 DR+ F350"), "{b:#?}");
     let end_mill = blocks(&post(MCH, &with_arcs(HELIX_ENTRY), &Value::Null).unwrap());
-    let motion = |v: &[String]| v.iter().filter(|l| l.starts_with("CP ") || l.starts_with("L ")).cloned().collect::<Vec<_>>();
+    let motion = |v: &[String]| {
+        v.iter()
+            .filter(|l| l.starts_with("CP ") || l.starts_with("L "))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
     assert_eq!(motion(&b), motion(&end_mill));
 }

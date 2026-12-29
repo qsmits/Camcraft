@@ -39,7 +39,12 @@ impl Seat<'_> {
     ///
     /// [`past_an_end`]: super::rotary_shaped_drop::ShapedDrop::past_an_end
     /// [`swept_clear`]: super::rotary_shaped_drop::ShapedDrop::swept_clear
-    pub(super) fn march(&self, a: (Point3, Point3), b: (Point3, Point3), tier: f64) -> Result<bool, GenError> {
+    pub(super) fn march(
+        &self,
+        a: (Point3, Point3),
+        b: (Point3, Point3),
+        tier: f64,
+    ) -> Result<bool, GenError> {
         let ((ta, pa), (tb, pb)) = (a, b);
         if self.drop.past_an_end(ta, tb) {
             return Ok(true);
@@ -63,7 +68,12 @@ impl Seat<'_> {
                 for j in 0..k as usize {
                     crate::cancel::check_every(j, 255)?;
                     let (u0, u1) = (j as f64 / k, (j + 1) as f64 / k);
-                    if !self.drop.swept_clear(lerp(ta, tb, u0), lerp(ta, tb, u1), slerp(pa, pb, 0.5 * (u0 + u1)), room - swing)? {
+                    if !self.drop.swept_clear(
+                        lerp(ta, tb, u0),
+                        lerp(ta, tb, u1),
+                        slerp(pa, pb, 0.5 * (u0 + u1)),
+                        room - swing,
+                    )? {
                         return Ok(false);
                     }
                 }
@@ -84,7 +94,14 @@ impl Seat<'_> {
     /// of the travel plus the turn times the farthest cutter point that
     /// the step can carry into the part ([`Seat::lever`]). False at the
     /// first sample that fails.
-    fn sampled(&self, a: (Point3, Point3), b: (Point3, Point3), tier: f64, turn: f64, close: f64) -> Result<bool, GenError> {
+    fn sampled(
+        &self,
+        a: (Point3, Point3),
+        b: (Point3, Point3),
+        tier: f64,
+        turn: f64,
+        close: f64,
+    ) -> Result<bool, GenError> {
         let ((ta, pa), (tb, pb)) = (a, b);
         let grow = 0.5 * self.r;
         let far = dist(ta, tb) + self.lever(a, b, turn, grow) * turn;
@@ -123,7 +140,11 @@ impl Seat<'_> {
             if u >= 1.0 {
                 return Ok(true);
             }
-            u = if rate > 0.0 { (u + step / rate).min(1.0) } else { 1.0 };
+            u = if rate > 0.0 {
+                (u + step / rate).min(1.0)
+            } else {
+                1.0
+            };
         }
         Ok(false)
     }
@@ -137,8 +158,18 @@ impl Seat<'_> {
     /// bottom up to where the pose leaves that cylinder - past the axis's
     /// distance along the pose, which is least at a move's lowest tip
     /// turned the whole turn.
-    fn lever(&self, (ta, pa): (Point3, Point3), (tb, pb): (Point3, Point3), turn: f64, near: f64) -> f64 {
-        let wide = if self.cut.shank_radius.is_finite() { self.cut.radius.max(self.cut.shank_radius) } else { self.cut.radius };
+    fn lever(
+        &self,
+        (ta, pa): (Point3, Point3),
+        (tb, pb): (Point3, Point3),
+        turn: f64,
+        near: f64,
+    ) -> f64 {
+        let wide = if self.cut.shank_radius.is_finite() {
+            self.cut.radius.max(self.cut.shank_radius)
+        } else {
+            self.cut.radius
+        };
         let low = |t: Point3, pose: Point3| {
             let w = perp(self.ax, t);
             let along = w.dot(pose);

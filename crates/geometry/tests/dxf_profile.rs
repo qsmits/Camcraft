@@ -9,12 +9,12 @@
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
-use camcraft_geometry::dxf::parse;
 use camcraft_geometry::drawing::{Unit, Units};
+use camcraft_geometry::dxf::parse;
 use camcraft_geometry::dxf_profile::{
-    ClosedProfile, ExtrudeAxis, HalfProfile, ProfileVertex, extruded_from_dxf, extruded_mesh,
-    extruded_from_dxf_with_units, extruded_to_dxf, spun_from_dxf, spun_from_dxf_with_units,
-    spun_mesh, spun_to_dxf,
+    ClosedProfile, ExtrudeAxis, HalfProfile, ProfileVertex, extruded_from_dxf,
+    extruded_from_dxf_with_units, extruded_mesh, extruded_to_dxf, spun_from_dxf,
+    spun_from_dxf_with_units, spun_mesh, spun_to_dxf,
 };
 use camcraft_geometry::geometry::{Point3, Triangle};
 
@@ -31,11 +31,7 @@ fn dxf_wrap(units: i32, entities: &str) -> String {
 }
 
 fn signed_volume(facets: &[Triangle]) -> f64 {
-    facets
-        .iter()
-        .map(|t| t.a.dot(t.b.cross(t.c)))
-        .sum::<f64>()
-        / 6.0
+    facets.iter().map(|t| t.a.dot(t.b.cross(t.c))).sum::<f64>() / 6.0
 }
 
 fn quant(p: Point3) -> [i64; 3] {
@@ -86,8 +82,14 @@ fn spun_fixture_imports_from_dxf_centreline_plus_half_profile_and_roundtrips() {
     let facets = spun_mesh(&half).expect("spun mesh builds");
     assert_closed_outward_solid(&facets, "spun chuck");
 
-    let z_min = facets.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::INFINITY, f64::min);
-    let z_max = facets.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
+    let z_min = facets
+        .iter()
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+        .fold(f64::INFINITY, f64::min);
+    let z_max = facets
+        .iter()
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+        .fold(f64::NEG_INFINITY, f64::max);
     let r_max = facets
         .iter()
         .flat_map(|t| [t.a, t.b, t.c])
@@ -133,23 +135,29 @@ fn extruded_fixture_reads_closed_profile_and_depth_from_annotation_or_arg() {
         1, // inches -> * 25.4
         "0\nLWPOLYLINE\n8\nDEPTH_1\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n10\n2\n20\n1\n10\n0\n20\n1\n",
     );
-    let (inch_prof, layer_depth) = extruded_from_dxf(layer_dxf.as_bytes(), None).expect("layer depth");
+    let (inch_prof, layer_depth) =
+        extruded_from_dxf(layer_dxf.as_bytes(), None).expect("layer depth");
     assert!((layer_depth - 25.4).abs() < 1e-6);
     let mm_suffix_dxf = dxf_wrap(
         1, // inches for geometry, explicit mm on DEPTH annotation
         "0\nTEXT\n8\nDEPTH\n10\n0\n20\n0\n40\n2\n1\nDEPTH=12.5mm\n0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n10\n2\n20\n1\n10\n0\n20\n1\n",
     );
-    let (_, explicit_mm_depth) = extruded_from_dxf(mm_suffix_dxf.as_bytes(), None).expect("mm suffix");
+    let (_, explicit_mm_depth) =
+        extruded_from_dxf(mm_suffix_dxf.as_bytes(), None).expect("mm suffix");
     assert!((explicit_mm_depth - 12.5).abs() < 1e-6);
     let inch_facets = extruded_mesh(&inch_prof, ExtrudeAxis::Y, 12.0).expect("extrude Y");
     assert_closed_outward_solid(&inch_facets, "extruded jaw Y");
     let inch_vol = signed_volume(&inch_facets);
     // 2 in (50.8 mm) x 1 in (25.4 mm) * 12 mm
-    assert!((inch_vol - 50.8 * 25.4 * 12.0).abs() < 1e-2, "vol={inch_vol}");
+    assert!(
+        (inch_vol - 50.8 * 25.4 * 12.0).abs() < 1e-2,
+        "vol={inch_vol}"
+    );
 
     // DXF write round-trip keeps DEPTH annotation + closed loop.
     let written = extruded_to_dxf(&prof, depth).expect("write extruded DXF");
-    let (prof2, depth2) = extruded_from_dxf(written.as_bytes(), None).expect("re-read exported DXF");
+    let (prof2, depth2) =
+        extruded_from_dxf(written.as_bytes(), None).expect("re-read exported DXF");
     assert!((depth2 - depth).abs() < 1e-6);
     assert_eq!(prof2.points.len(), prof.points.len());
 
@@ -168,12 +176,22 @@ fn extruded_fixture_reads_closed_profile_and_depth_from_annotation_or_arg() {
 #[test]
 fn dxf_profile_malformed_inputs_give_named_errors_never_panic() {
     let refuse_spun = |dxf: &str, expected: &str| {
-        let err = spun_from_dxf(dxf.as_bytes()).expect_err(expected).to_string();
-        assert!(err.to_lowercase().contains(&expected.to_lowercase()), "{err:?} missing {expected:?}");
+        let err = spun_from_dxf(dxf.as_bytes())
+            .expect_err(expected)
+            .to_string();
+        assert!(
+            err.to_lowercase().contains(&expected.to_lowercase()),
+            "{err:?} missing {expected:?}"
+        );
     };
     let refuse_ext = |dxf: &str, depth: Option<f64>, expected: &str| {
-        let err = extruded_from_dxf(dxf.as_bytes(), depth).expect_err(expected).to_string();
-        assert!(err.to_lowercase().contains(&expected.to_lowercase()), "{err:?} missing {expected:?}");
+        let err = extruded_from_dxf(dxf.as_bytes(), depth)
+            .expect_err(expected)
+            .to_string();
+        assert!(
+            err.to_lowercase().contains(&expected.to_lowercase()),
+            "{err:?} missing {expected:?}"
+        );
     };
 
     // Missing centreline.
@@ -193,18 +211,27 @@ fn dxf_profile_malformed_inputs_give_named_errors_never_panic() {
     );
     // Open extruded profile.
     refuse_ext(
-        &dxf_wrap(4, "0\nLINE\n8\nPROFILE\n10\n0\n20\n0\n11\n10\n21\n0\n0\nLINE\n8\nPROFILE\n10\n10\n20\n0\n11\n10\n21\n10\n"),
+        &dxf_wrap(
+            4,
+            "0\nLINE\n8\nPROFILE\n10\n0\n20\n0\n11\n10\n21\n0\n0\nLINE\n8\nPROFILE\n10\n10\n20\n0\n11\n10\n21\n10\n",
+        ),
         Some(10.0),
         "open",
     );
     // Self-crossing bowtie polygon.
     refuse_ext(
-        &dxf_wrap(4, "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n10\n20\n10\n10\n10\n20\n0\n10\n0\n20\n10\n"),
+        &dxf_wrap(
+            4,
+            "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n10\n20\n10\n10\n10\n20\n0\n10\n0\n20\n10\n",
+        ),
         Some(10.0),
         "cross",
     );
     // Missing or non-positive extrusion depth.
-    let rect = dxf_wrap(4, "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n10\n20\n0\n10\n10\n20\n10\n10\n0\n20\n10\n");
+    let rect = dxf_wrap(
+        4,
+        "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n10\n20\n0\n10\n10\n20\n10\n10\n0\n20\n10\n",
+    );
     refuse_ext(&rect, None, "depth");
     refuse_ext(&rect, Some(0.0), "depth");
     refuse_ext(&rect, Some(-5.0), "depth");
@@ -213,40 +240,81 @@ fn dxf_profile_malformed_inputs_give_named_errors_never_panic() {
     // Self-crossing half profile.
     let bowtie_half = HalfProfile {
         points: vec![
-            ProfileVertex { u: 0.0, v: 0.0, bulge: 0.0 },
-            ProfileVertex { u: 10.0, v: 10.0, bulge: 0.0 },
-            ProfileVertex { u: 0.0, v: 10.0, bulge: 0.0 },
-            ProfileVertex { u: 10.0, v: 0.0, bulge: 0.0 },
+            ProfileVertex {
+                u: 0.0,
+                v: 0.0,
+                bulge: 0.0,
+            },
+            ProfileVertex {
+                u: 10.0,
+                v: 10.0,
+                bulge: 0.0,
+            },
+            ProfileVertex {
+                u: 0.0,
+                v: 10.0,
+                bulge: 0.0,
+            },
+            ProfileVertex {
+                u: 10.0,
+                v: 0.0,
+                bulge: 0.0,
+            },
         ],
     };
-    assert!(spun_mesh(&bowtie_half).is_err(), "self-crossing half-profile must refuse");
+    assert!(
+        spun_mesh(&bowtie_half).is_err(),
+        "self-crossing half-profile must refuse"
+    );
     let _ = ClosedProfile { points: vec![] };
     let _ = PI;
 }
 
 #[test]
 fn dxf_profile_all_segments_dropped_returns_named_refusal_for_both_imports() {
-    let dxf = dxf_wrap(4, "0\nLINE\n8\nCENTRELINE\n10\n0\n20\n0\n11\n20\n21\n0\n0\nLINE\n8\nPROFILE\n10\n0\n20\n0\n11\n0.0000000001\n21\n0\n");
+    let dxf = dxf_wrap(
+        4,
+        "0\nLINE\n8\nCENTRELINE\n10\n0\n20\n0\n11\n20\n21\n0\n0\nLINE\n8\nPROFILE\n10\n0\n20\n0\n11\n0.0000000001\n21\n0\n",
+    );
     for error in [
         extruded_from_dxf(dxf.as_bytes(), Some(10.0)).unwrap_err(),
         spun_from_dxf(dxf.as_bytes()).unwrap_err(),
     ] {
-        assert_eq!(error.to_string(), "DXF profile contains no non-degenerate segments");
+        assert_eq!(
+            error.to_string(),
+            "DXF profile contains no non-degenerate segments"
+        );
     }
 }
 
 #[test]
 fn closed_annular_spun_section_preserves_closing_edge_and_bulge_on_dxf_roundtrip() {
     for bulge in [0.0, 0.25] {
-        let dxf = dxf_wrap(4, &format!("0\nLINE\n8\nCENTRELINE\n10\n-5\n20\n0\n11\n15\n21\n0\n0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n10\n10\n10\n20\n10\n10\n10\n20\n20\n10\n0\n20\n20\n42\n{bulge}\n"));
+        let dxf = dxf_wrap(
+            4,
+            &format!(
+                "0\nLINE\n8\nCENTRELINE\n10\n-5\n20\n0\n11\n15\n21\n0\n0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n10\n10\n10\n20\n10\n10\n10\n20\n20\n10\n0\n20\n20\n42\n{bulge}\n"
+            ),
+        );
         let half = spun_from_dxf(dxf.as_bytes()).expect("closed annular section imports");
         assert_eq!(half.points.len(), 5, "closure is explicit");
-        assert_eq!(half.points[3].bulge, bulge, "closing edge retains its bulge");
-        assert_eq!((half.points[0].u, half.points[0].v), (half.points[4].u, half.points[4].v));
+        assert_eq!(
+            half.points[3].bulge, bulge,
+            "closing edge retains its bulge"
+        );
+        assert_eq!(
+            (half.points[0].u, half.points[0].v),
+            (half.points[4].u, half.points[4].v)
+        );
         let facets = spun_mesh(&half).expect("annular solid");
         assert_closed_outward_solid(&facets, "annular section");
         // The bore remains empty; closure must not substitute axis endpoints.
-        assert!(facets.iter().flat_map(|t| [t.a, t.b, t.c]).all(|p| p.x.hypot(p.y) >= 10.0 - 1e-6));
+        assert!(
+            facets
+                .iter()
+                .flat_map(|t| [t.a, t.b, t.c])
+                .all(|p| p.x.hypot(p.y) >= 10.0 - 1e-6)
+        );
         let written = spun_to_dxf(&half).expect("annular DXF export");
         let again = spun_from_dxf(written.as_bytes()).expect("annular DXF reimport");
         assert_eq!(again.points, half.points);
@@ -254,8 +322,7 @@ fn closed_annular_spun_section_preserves_closing_edge_and_bulge_on_dxf_roundtrip
     }
 }
 
-const UNITLESS_RECT: &str =
-    "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n10\n2\n20\n1\n10\n0\n20\n1\n";
+const UNITLESS_RECT: &str = "0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n2\n20\n0\n10\n2\n20\n1\n10\n0\n20\n1\n";
 const UNITLESS_HALF: &str = "0\nLINE\n8\nCENTRELINE\n10\n0\n20\n0\n11\n20\n21\n0\n\
      0\nLINE\n8\nPROFILE\n10\n0\n20\n0\n11\n0\n21\n5\n\
      0\nLINE\n8\nPROFILE\n10\n0\n20\n5\n11\n10\n21\n5\n\
@@ -273,11 +340,19 @@ fn unitless_dxf_profile_is_refused_by_name_on_spun_and_extruded() {
         let err = extruded_from_dxf(dxf.as_bytes(), Some(10.0))
             .expect_err("unitless extruded DXF")
             .to_string();
-        assert!(err.contains("$INSUNITS") && err.contains("states no units"), "{err:?}");
+        assert!(
+            err.contains("$INSUNITS") && err.contains("states no units"),
+            "{err:?}"
+        );
     }
     for dxf in [dxf_wrap(0, UNITLESS_HALF), dxf_no_header(UNITLESS_HALF)] {
-        let err = spun_from_dxf(dxf.as_bytes()).expect_err("unitless spun DXF").to_string();
-        assert!(err.contains("$INSUNITS") && err.contains("states no units"), "{err:?}");
+        let err = spun_from_dxf(dxf.as_bytes())
+            .expect_err("unitless spun DXF")
+            .to_string();
+        assert!(
+            err.contains("$INSUNITS") && err.contains("states no units"),
+            "{err:?}"
+        );
     }
 }
 
@@ -290,18 +365,31 @@ fn stated_units_scale_a_unitless_dxf_profile_and_the_file_unit_wins() {
             let (prof, depth) =
                 extruded_from_dxf_with_units(dxf.as_bytes(), Some(10.0), Some(unit))
                     .expect("stated units import");
-            assert!((max_u(&prof.points) - 2.0 * scale).abs() < 1e-9, "{:?}", prof.points);
+            assert!(
+                (max_u(&prof.points) - 2.0 * scale).abs() < 1e-9,
+                "{:?}",
+                prof.points
+            );
             assert_eq!(depth, 10.0, "an explicit depth is millimetres");
         }
         let half = spun_from_dxf_with_units(dxf_wrap(0, UNITLESS_HALF).as_bytes(), Some(unit))
             .expect("stated units spun import");
-        assert!((max_u(&half.points) - 10.0 * scale).abs() < 1e-9, "{:?}", half.points);
+        assert!(
+            (max_u(&half.points) - 10.0 * scale).abs() < 1e-9,
+            "{:?}",
+            half.points
+        );
     }
     // The file states millimetres and the call states the same: unchanged (#6559).
     let mm_file = dxf_wrap(4, UNITLESS_RECT);
-    let (prof, _) = extruded_from_dxf_with_units(mm_file.as_bytes(), Some(10.0), Some(Unit::Millimeters))
-        .expect("mm file");
-    assert!((max_u(&prof.points) - 2.0).abs() < 1e-9, "{:?}", prof.points);
+    let (prof, _) =
+        extruded_from_dxf_with_units(mm_file.as_bytes(), Some(10.0), Some(Unit::Millimeters))
+            .expect("mm file");
+    assert!(
+        (max_u(&prof.points) - 2.0).abs() < 1e-9,
+        "{:?}",
+        prof.points
+    );
     // No caller unit: the same refusal as the plain import.
     let unitless = dxf_wrap(0, UNITLESS_RECT);
     let err = extruded_from_dxf_with_units(unitless.as_bytes(), Some(10.0), None)
@@ -317,8 +405,9 @@ fn stated_units_scale_a_unitless_dxf_profile_and_the_file_unit_wins() {
 fn a_stated_dxf_unit_that_the_call_contradicts_is_refused_by_name_on_both_fixture_paths() {
     let metres_rect = dxf_wrap(6, UNITLESS_RECT);
     let metres_half = dxf_wrap(6, UNITLESS_HALF);
-    let extruded = extruded_from_dxf_with_units(metres_rect.as_bytes(), Some(10.0), Some(Unit::Millimeters))
-        .expect_err("metres file, mm call: extruded");
+    let extruded =
+        extruded_from_dxf_with_units(metres_rect.as_bytes(), Some(10.0), Some(Unit::Millimeters))
+            .expect_err("metres file, mm call: extruded");
     let spun = spun_from_dxf_with_units(metres_half.as_bytes(), Some(Unit::Millimeters))
         .expect_err("metres file, mm call: spun");
     for err in [extruded.to_string(), spun.to_string()] {
@@ -329,7 +418,16 @@ fn a_stated_dxf_unit_that_the_call_contradicts_is_refused_by_name_on_both_fixtur
     // The call's unit is only a fallback for a file with no unit: absent, the file unit stands.
     let (file_wins, _) = extruded_from_dxf_with_units(metres_rect.as_bytes(), Some(10.0), None)
         .expect("no call unit: the file unit stands (#4711)");
-    assert!((file_wins.points.iter().map(|p| p.u).fold(f64::MIN, f64::max) - 2000.0).abs() < 1e-9);
+    assert!(
+        (file_wins
+            .points
+            .iter()
+            .map(|p| p.u)
+            .fold(f64::MIN, f64::max)
+            - 2000.0)
+            .abs()
+            < 1e-9
+    );
     // A match is byte-identical to the call without a unit.
     let mm_rect = dxf_wrap(4, UNITLESS_RECT);
     let mm_half = dxf_wrap(4, UNITLESS_HALF);
@@ -346,5 +444,8 @@ fn a_stated_dxf_unit_that_the_call_contradicts_is_refused_by_name_on_both_fixtur
     let err = spun_from_dxf_with_units(inch_half.as_bytes(), Some(Unit::Millimeters))
         .expect_err("inch file, mm call")
         .to_string();
-    assert!(err.contains("unit conflict") && err.contains("Inches"), "{err:?}");
+    assert!(
+        err.contains("unit conflict") && err.contains("Inches"),
+        "{err:?}"
+    );
 }

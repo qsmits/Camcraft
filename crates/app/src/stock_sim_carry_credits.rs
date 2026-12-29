@@ -16,7 +16,10 @@
 //! (`Body::deviate_with_credits`) and declared-cut credit rules (#303, #1595,
 //! #2400). No vendor material consulted.
 
-use super::{InsertBore, Overcut, Planned, credit_breaks, credit_corner_reliefs, credit_insert_bores, credit_marks, overcut};
+use super::{
+    InsertBore, Overcut, Planned, credit_breaks, credit_corner_reliefs, credit_insert_bores,
+    credit_marks, overcut,
+};
 use crate::cl::{ArcMove, ArcPlane, BreakFrame, EdgeBreak, EdgeBreakVolume, Move};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle, transform_point};
@@ -37,7 +40,11 @@ impl Mapping {
             Self::Identity => p,
             Self::Transform { loc, mirror_z } => {
                 let q = transform_point(p, loc.pos, loc.rot);
-                if mirror_z { Point3::new(q.x, q.y, -q.z) } else { q }
+                if mirror_z {
+                    Point3::new(q.x, q.y, -q.z)
+                } else {
+                    q
+                }
             }
         }
     }
@@ -46,8 +53,16 @@ impl Mapping {
         match self {
             Self::Identity => v,
             Self::Transform { loc, mirror_z } => {
-                let q = transform_point(Point3::new(v[0], v[1], v[2]), Point3::new(0.0, 0.0, 0.0), loc.rot);
-                if mirror_z { [q.x, q.y, -q.z] } else { [q.x, q.y, q.z] }
+                let q = transform_point(
+                    Point3::new(v[0], v[1], v[2]),
+                    Point3::new(0.0, 0.0, 0.0),
+                    loc.rot,
+                );
+                if mirror_z {
+                    [q.x, q.y, -q.z]
+                } else {
+                    [q.x, q.y, q.z]
+                }
             }
         }
     }
@@ -57,7 +72,13 @@ impl Mapping {
     }
 }
 
-fn classify(world: &World, op_setup: Option<&str>, spanned: bool, frame: &Option<String>, want_bot: bool) -> Option<Mapping> {
+fn classify(
+    world: &World,
+    op_setup: Option<&str>,
+    spanned: bool,
+    frame: &Option<String>,
+    want_bot: bool,
+) -> Option<Mapping> {
     let eff = crate::setup::effective(world, op_setup);
     if !spanned || eff == *frame {
         return (!want_bot).then_some(Mapping::Identity);
@@ -66,11 +87,21 @@ fn classify(world: &World, op_setup: Option<&str>, spanned: bool, frame: &Option
         return None;
     };
     let loc = crate::setup_relative::transform_between(world, from, to).ok()?;
-    let z_axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::new(0.0, 0.0, 0.0), loc.rot);
+    let z_axis = transform_point(
+        Point3::new(0.0, 0.0, 1.0),
+        Point3::new(0.0, 0.0, 0.0),
+        loc.rot,
+    );
     if !want_bot && z_axis.z > 0.999 {
-        Some(Mapping::Transform { loc, mirror_z: false })
+        Some(Mapping::Transform {
+            loc,
+            mirror_z: false,
+        })
     } else if want_bot && z_axis.z < -0.999 {
-        Some(Mapping::Transform { loc, mirror_z: true })
+        Some(Mapping::Transform {
+            loc,
+            mirror_z: true,
+        })
     } else {
         None
     }
@@ -83,9 +114,18 @@ fn map_move(m: Move, map: Mapping) -> Move {
         // Each ArcPlane's stored (u, v) center uses right-handed normal u x v:
         // Xy: +X x +Y = +Z, Xz: +X x +Z = -Y, Yz: +Y x +Z = +X.
         let (c3, orig_n) = match a.plane {
-            ArcPlane::Xy => (Point3::new(a.center.x, a.center.y, m.from.z), [0.0, 0.0, 1.0]),
-            ArcPlane::Xz => (Point3::new(a.center.x, m.from.y, a.center.y), [0.0, -1.0, 0.0]),
-            ArcPlane::Yz => (Point3::new(m.from.x, a.center.x, a.center.y), [1.0, 0.0, 0.0]),
+            ArcPlane::Xy => (
+                Point3::new(a.center.x, a.center.y, m.from.z),
+                [0.0, 0.0, 1.0],
+            ),
+            ArcPlane::Xz => (
+                Point3::new(a.center.x, m.from.y, a.center.y),
+                [0.0, -1.0, 0.0],
+            ),
+            ArcPlane::Yz => (
+                Point3::new(m.from.x, a.center.x, a.center.y),
+                [1.0, 0.0, 0.0],
+            ),
         };
         let c = map.point(c3);
         let n = map.dir(orig_n);
@@ -99,14 +139,22 @@ fn map_move(m: Move, map: Mapping) -> Move {
             return None;
         };
         let flip_ccw = flip_n ^ map.is_mirrored();
-        Some(ArcMove { center, ccw: if flip_ccw { !a.ccw } else { a.ccw }, plane })
+        Some(ArcMove {
+            center,
+            ccw: if flip_ccw { !a.ccw } else { a.ccw },
+            plane,
+        })
     });
     Move { from, to, arc, ..m }
 }
 
 fn map_triangle(t: &Triangle, map: Mapping) -> Triangle {
     let (a, b, c) = (map.point(t.a), map.point(t.b), map.point(t.c));
-    if map.is_mirrored() { Triangle::new(a, c, b) } else { Triangle::new(a, b, c) }
+    if map.is_mirrored() {
+        Triangle::new(a, c, b)
+    } else {
+        Triangle::new(a, b, c)
+    }
 }
 
 fn map_break(b: &EdgeBreak, map: Mapping) -> EdgeBreak {
@@ -116,11 +164,19 @@ fn map_break(b: &EdgeBreak, map: Mapping) -> EdgeBreak {
         frames: v
             .frames
             .iter()
-            .map(|f| BreakFrame { outward: map.dir(f.outward), across: map.dir(f.across) })
+            .map(|f| BreakFrame {
+                outward: map.dir(f.outward),
+                across: map.dir(f.across),
+            })
             .collect(),
         profile: v.profile,
     });
-    EdgeBreak { edge, depth: b.depth, slope: b.slope, volume }
+    EdgeBreak {
+        edge,
+        depth: b.depth,
+        slope: b.slope,
+        volume,
+    }
 }
 
 fn map_relief(r: CornerReliefZone, map: Mapping) -> CornerReliefZone {
@@ -168,7 +224,13 @@ pub(super) fn credit_face(
     facets: &[Triangle],
     credited: &mut super::bores::Credits,
 ) {
-    let (world, ops, spanned, frame, tol) = (scope.world, scope.ops, scope.spanned, scope.frame, scope.tol);
+    let (world, ops, spanned, frame, tol) = (
+        scope.world,
+        scope.ops,
+        scope.spanned,
+        scope.frame,
+        scope.tol,
+    );
     let mut breaks = Vec::new();
     let mut owned_marks = Vec::new();
     let mut reliefs = Vec::new();
@@ -186,7 +248,8 @@ pub(super) fn credit_face(
             };
             if !p.walled {
                 breaks.extend(mapped);
-            } else if p.auto_edges && camcraft_sim::stock_sim::models_a_bevel(facets, tol, &mapped) {
+            } else if p.auto_edges && camcraft_sim::stock_sim::models_a_bevel(facets, tol, &mapped)
+            {
                 tracing::warn!(
                     op = %p.name,
                     dropped = mapped.len(),
@@ -248,7 +311,13 @@ pub(super) fn credit_face(
         let marks: Vec<Mark<'_>> = owned_marks
             .iter()
             .map(|m| Mark {
-                op: SimOp { moves: &m.moves, radius: m.radius, ball: m.ball, cone: m.cone, corner: m.corner },
+                op: SimOp {
+                    moves: &m.moves,
+                    radius: m.radius,
+                    ball: m.ball,
+                    cone: m.cone,
+                    corner: m.corner,
+                },
                 budget: m.budget,
                 target: m.target.as_deref(),
             })
@@ -276,7 +345,10 @@ pub(super) fn snapshot(
 ) -> Result<(Deviation, Overcut), String> {
     let facets = crate::setup_align::parts_facets_in(scope.world, scope.frame.as_deref());
     let mut bottom = Vec::new();
-    let mut top_reach = Overcut { depth: 0.0, at: None };
+    let mut top_reach = Overcut {
+        depth: 0.0,
+        at: None,
+    };
     let mut bottom_reach = top_reach;
     let dev = held.verdict_snapshot(
         &facets,
@@ -296,6 +368,10 @@ pub(super) fn snapshot(
         },
     )?;
     credited.extend(bottom);
-    let reach = if bottom_reach.depth > top_reach.depth { bottom_reach } else { top_reach };
+    let reach = if bottom_reach.depth > top_reach.depth {
+        bottom_reach
+    } else {
+        top_reach
+    };
     Ok((dev, reach))
 }

@@ -5,7 +5,7 @@
 //! (ISO 68-1, ISO 261, ISO 724, ISO 965-1 and ASME B1.1).
 
 use crate::operation::OpParams;
-use crate::thread_library::{compute_values, find_thread, ThreadSide, ThreadSpec, ThreadValues};
+use crate::thread_library::{ThreadSide, ThreadSpec, ThreadValues, compute_values, find_thread};
 
 impl OpParams {
     /// Select a standard library thread (#5564) on a Threading operation,
@@ -17,11 +17,17 @@ impl OpParams {
         side: ThreadSide,
         insert_form_angle_deg: Option<f64>,
     ) -> Result<ThreadValues, String> {
-        let OpParams::Threading { pitch, depth, thread_spec, .. } = self else {
+        let OpParams::Threading {
+            pitch,
+            depth,
+            thread_spec,
+            ..
+        } = self
+        else {
             return Err("thread library selection applies only to Threading operations".into());
         };
-        let entry =
-            find_thread(designation).ok_or_else(|| format!("unknown library thread '{designation}'"))?;
+        let entry = find_thread(designation)
+            .ok_or_else(|| format!("unknown library thread '{designation}'"))?;
         let values = compute_values(entry, side, insert_form_angle_deg);
         *pitch = values.pitch_mm;
         *depth = values.depth_mm;

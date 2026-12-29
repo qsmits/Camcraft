@@ -58,17 +58,25 @@ impl Emitter<'_> {
     /// The lead-in onto the pass `centres`, entered from the `cyl`
     /// cylinder over its start (the index or the opening lands there),
     /// or the reason no lead is proven.
-    pub(in crate::multiaxis) fn plan_in(&self, l: LeadRead<'_>, centres: &[Point3], cyl: f64) -> Result<LeadPlan, String> {
+    pub(in crate::multiaxis) fn plan_in(
+        &self,
+        l: LeadRead<'_>,
+        centres: &[Point3],
+        cyl: f64,
+    ) -> Result<LeadPlan, String> {
         let (Some(&c0), Some(&c1)) = (centres.first(), centres.get(1)) else {
             return Err("the pass holds fewer than two stations".into());
         };
-        let axis = tool_axis(self.ax, self.basis, c0).ok_or("the pass start stands on the axis line")?;
+        let axis =
+            tool_axis(self.ax, self.basis, c0).ok_or("the pass start stands on the axis line")?;
         let pose = self.cut_pose(c0, c1 - c0).map_err(|e| e.to_string())?;
         let pts = half_circle(c0, c1 - c0, axis, l.radius, l.tol, true)?;
         fits(self.ax, self.basis, &pts, l.radius, l.hop)?;
         let (v, th, _) = cyl_of(self.ax, self.basis, c0);
         let top = station(self.ax, self.basis, th, v, cyl);
-        let air = tool_axis(self.ax, self.basis, top).or(self.held).unwrap_or(pose);
+        let air = tool_axis(self.ax, self.basis, top)
+            .or(self.held)
+            .unwrap_or(pose);
         let next = self.cut_pose(c1, c1 - c0).map_err(|e| e.to_string())?;
         let mut chain = Vec::with_capacity(pts.len() + 3);
         chain.push((top, air));
@@ -89,14 +97,25 @@ impl Emitter<'_> {
             held.extend_from_slice(&pts);
             self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
         }
-        Ok(LeadPlan { pts, pose, into: true })
+        Ok(LeadPlan {
+            pts,
+            pose,
+            into: true,
+        })
     }
 
     /// The lead-out off a pass that ended `prev -> last`, before the
     /// `rise` off it, or the reason no lead is proven.
-    pub(in crate::multiaxis) fn plan_out(&self, l: LeadRead<'_>, prev: Point3, last: Point3, rise: Rise) -> Result<LeadPlan, String> {
+    pub(in crate::multiaxis) fn plan_out(
+        &self,
+        l: LeadRead<'_>,
+        prev: Point3,
+        last: Point3,
+        rise: Rise,
+    ) -> Result<LeadPlan, String> {
         let pose = self.held.ok_or("the tool holds no pose at the pass end")?;
-        let axis = tool_axis(self.ax, self.basis, last).ok_or("the pass end stands on the axis line")?;
+        let axis =
+            tool_axis(self.ax, self.basis, last).ok_or("the pass end stands on the axis line")?;
         let pts = half_circle(last, last - prev, axis, l.radius, l.tol, false)?;
         fits(self.ax, self.basis, &pts, l.radius, l.hop)?;
         let (v, th, at) = cyl_of(self.ax, self.basis, last);
@@ -126,7 +145,13 @@ impl Emitter<'_> {
         chain.push((top, top_pose));
         prove(l.model, self.r, &chain)?;
         if let Some(body) = &l.column {
-            body.read((self.ax, self.basis), l.model, (self.r, l.tol), &chain, l.hop)?; // #7985
+            body.read(
+                (self.ax, self.basis),
+                l.model,
+                (self.r, l.tol),
+                &chain,
+                l.hop,
+            )?; // #7985
         }
         if self.keep.is_some() {
             let mut held = Vec::with_capacity(pts.len() + 1);
@@ -134,9 +159,14 @@ impl Emitter<'_> {
             held.extend_from_slice(&pts);
             self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
             let end = pts.last().copied().unwrap_or(last);
-            self.kept_posed(&[end, top], top_pose).map_err(|e| e.to_string())?;
+            self.kept_posed(&[end, top], top_pose)
+                .map_err(|e| e.to_string())?;
         }
-        Ok(LeadPlan { pts, pose, into: false })
+        Ok(LeadPlan {
+            pts,
+            pose,
+            into: false,
+        })
     }
 
     /// Post a planned lead: a lead-in's plunge at plunge feed, then the
@@ -150,7 +180,8 @@ impl Emitter<'_> {
         let b = self.b()?;
         b.set_axis(Some(plan.pose));
         if plan.into && tilted && held != Some(plan.pose) {
-            let top = super::super::retip::along(b.at(), held.unwrap_or(super::super::retip::UP), r);
+            let top =
+                super::super::retip::along(b.at(), held.unwrap_or(super::super::retip::UP), r);
             b.push(MoveKind::Rapid, tip_of(top, Some(plan.pose), r), None);
         }
         for (i, q) in plan.pts.iter().enumerate() {

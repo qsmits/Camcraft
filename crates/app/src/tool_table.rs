@@ -10,7 +10,9 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
-pub use camcraft_tools::tool_table::{RowGauge, ToolTableEntry, ToolTableExportRow, ToolTableFormat, detect_format, parse_unit};
+pub use camcraft_tools::tool_table::{
+    RowGauge, ToolTableEntry, ToolTableExportRow, ToolTableFormat, detect_format, parse_unit,
+};
 
 use crate::model;
 use crate::tool_body;
@@ -128,8 +130,12 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
     }
     let mut items: Vec<OwnedRow> = Vec::with_capacity(assigned.len());
     for (name, number) in assigned {
-        let Some(entity) = model::find_by_name(world, &name) else { continue };
-        let Some(tool) = model::tool_of(world, &entity) else { continue };
+        let Some(entity) = model::find_by_name(world, &name) else {
+            continue;
+        };
+        let Some(tool) = model::tool_of(world, &entity) else {
+            continue;
+        };
         let (tool, gauge) = match tool_body::body_of(world, &entity) {
             Some(b) => {
                 let (judged, _) = tool_body::judged(world, &entity, tool)
@@ -138,7 +144,12 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
             }
             None => (tool, RowGauge::Stored),
         };
-        items.push(OwnedRow { number, name, tool, gauge });
+        items.push(OwnedRow {
+            number,
+            name,
+            tool,
+            gauge,
+        });
     }
     items.sort_by_key(|r| (r.number, r.name.clone()));
     let rows: Vec<ToolTableExportRow<'_>> = items
@@ -163,18 +174,31 @@ mod tests {
         use ToolTableFormat::{CamTools, Hurco, PathPilot};
         assert_eq!(export_unit(CamTools, None, Unit::Inches), Unit::Millimeters);
         assert_eq!(export_unit(PathPilot, None, Unit::Inches), Unit::Inches);
-        assert_eq!(export_unit(Hurco, None, Unit::Millimeters), Unit::Millimeters);
-        assert_eq!(export_unit(PathPilot, Some(Unit::Millimeters), Unit::Inches), Unit::Millimeters);
+        assert_eq!(
+            export_unit(Hurco, None, Unit::Millimeters),
+            Unit::Millimeters
+        );
+        assert_eq!(
+            export_unit(PathPilot, Some(Unit::Millimeters), Unit::Inches),
+            Unit::Millimeters
+        );
 
         // An inch document still writes its own library format in mm, and
         // reads it back without naming a unit; an explicit inch is refused.
         let w = new_world();
         crate::units::set(&w, Unit::Inches);
-        let (name, tool) = crate::tools::catalog().into_iter().next().expect("a catalog tool");
+        let (name, tool) = crate::tools::catalog()
+            .into_iter()
+            .next()
+            .expect("a catalog tool");
         let mut h = crate::commands::History::default();
-        h.execute(&w, crate::commands::AddTool::new(&w, name, tool).expect("tool"));
+        h.execute(
+            &w,
+            crate::commands::AddTool::new(&w, name, tool).expect("tool"),
+        );
         let path = Path::new("tools.camtools");
-        let TableExport { format, text } = export_for_path(&w, path, None, None).expect("camtools export");
+        let TableExport { format, text } =
+            export_for_path(&w, path, None, None).expect("camtools export");
         assert_eq!(format, CamTools);
         assert!(export_for_path(&w, path, None, Some(Unit::Inches)).is_err());
         let (format, _) = parse_import_for(&w, &text, path, None, None).expect("camtools import");

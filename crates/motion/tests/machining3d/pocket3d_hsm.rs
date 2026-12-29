@@ -34,19 +34,35 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let Ok(l) = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]) else {
+    let Ok(l) = Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ]) else {
         panic!("fixture loop")
     };
-    let Ok(r) = Region::new(vec![l]) else { panic!("fixture region") };
+    let Ok(r) = Region::new(vec![l]) else {
+        panic!("fixture region")
+    };
     r
 }
 
 /// A solid axis-aligned box as a facet soup, outward CCW (the
 /// `machining3d` suite's fixture).
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| p3([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let v = |i: usize| {
+        p3(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -79,8 +95,12 @@ fn bore() -> Region {
             Point2::new(12.5 * a.cos(), 12.5 * a.sin())
         })
         .collect();
-    let Ok(l) = Loop::new(pts) else { panic!("bore loop") };
-    let Ok(r) = Region::new(vec![l]) else { panic!("bore region") };
+    let Ok(l) = Loop::new(pts) else {
+        panic!("bore loop")
+    };
+    let Ok(r) = Region::new(vec![l]) else {
+        panic!("bore region")
+    };
     r
 }
 
@@ -162,7 +182,9 @@ fn read_levels(path: &Toolpath, region: &Region) -> Vec<LevelRead> {
     spec.break_deg = 5.0;
     // Stock from Z 0: both planes are real 5 mm cuts, the boss column
     // standing at -5 after the first (the island the second rings).
-    let Ok(mut dex) = stock_for(region, 0.0, -10.0, 1.0, &spec) else { panic!("stock") };
+    let Ok(mut dex) = stock_for(region, 0.0, -10.0, 1.0, &spec) else {
+        panic!("stock")
+    };
     let q = measure(path, &mut dex, &spec).unwrap();
     // The reader's own bore law: a planar cut inside a helical descent's
     // circle is the bore's cleanup, read as entry engagement - not the
@@ -171,21 +193,49 @@ fn read_levels(path: &Toolpath, region: &Region) -> Vec<LevelRead> {
         .moves
         .iter()
         .filter(|m| (m.to.z - m.from.z).abs() > 1e-9)
-        .filter_map(|m| m.arc.map(|a| (a.center, (m.from.x - a.center.x).hypot(m.from.y - a.center.y))))
+        .filter_map(|m| {
+            m.arc.map(|a| {
+                (
+                    a.center,
+                    (m.from.x - a.center.x).hypot(m.from.y - a.center.y),
+                )
+            })
+        })
         .collect();
     let in_bore = |m: &camcraft_motion::cl::Move| {
         bores.iter().any(|&(c, rr)| {
-            (m.from.x - c.x).hypot(m.from.y - c.y) <= rr + 1e-6 && (m.to.x - c.x).hypot(m.to.y - c.y) <= rr + 1e-6
+            (m.from.x - c.x).hypot(m.from.y - c.y) <= rr + 1e-6
+                && (m.to.x - c.x).hypot(m.to.y - c.y) <= rr + 1e-6
         })
     };
     LEVELS
         .iter()
         .map(|&z| {
-            let at = |m: &camcraft_motion::cl::Move| m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z;
-            let idx: Vec<usize> = path.moves.iter().enumerate().filter(|(_, m)| at(m)).map(|(i, _)| i).collect();
-            let deg = idx.iter().filter(|&&i| !in_bore(&path.moves[i])).filter_map(|&i| q.move_max.get(i)).copied().fold(0.0, f64::max);
-            let breaks = q.break_list.iter().filter(|(p, t)| p.z == z && *t > 5.0).count();
-            let fell = path.notes.iter().any(|n| n.contains(&format!("Offset rings cut the level at Z {z:.3} instead")));
+            let at = |m: &camcraft_motion::cl::Move| {
+                m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z
+            };
+            let idx: Vec<usize> = path
+                .moves
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| at(m))
+                .map(|(i, _)| i)
+                .collect();
+            let deg = idx
+                .iter()
+                .filter(|&&i| !in_bore(&path.moves[i]))
+                .filter_map(|&i| q.move_max.get(i))
+                .copied()
+                .fold(0.0, f64::max);
+            let breaks = q
+                .break_list
+                .iter()
+                .filter(|(p, t)| p.z == z && *t > 5.0)
+                .count();
+            let fell = path
+                .notes
+                .iter()
+                .any(|n| n.contains(&format!("Offset rings cut the level at Z {z:.3} instead")));
             LevelRead {
                 z,
                 moves: idx.len(),
@@ -209,7 +259,11 @@ fn the_stepped_block_holds_the_planner_laws_level_by_level() {
         Err(e) => panic!("adaptive 3-D rough: {e}"),
     };
     let warns = verified(&f, &footprint(), &path);
-    assert!(warns.is_empty(), "every level verifies clean: {warns:?}\nnotes {:?}", path.notes);
+    assert!(
+        warns.is_empty(),
+        "every level verifies clean: {warns:?}\nnotes {:?}",
+        path.notes
+    );
     assert!(path.is_chained() && path.all_finite());
     let reads = read_levels(&path, &footprint());
     for r in &reads {
@@ -227,7 +281,11 @@ fn the_stepped_block_holds_the_planner_laws_level_by_level() {
     // The open level (-5): the HSM plan itself - one star cell, its
     // spiral never refused.
     let open = &reads[0];
-    assert!(!open.fell, "the open level is the planner's: {:?}", path.notes);
+    assert!(
+        !open.fell,
+        "the open level is the planner's: {:?}",
+        path.notes
+    );
     assert!(open.arcs > 0, "the plan posts proved arcs");
     for r in reads.iter().filter(|r| !r.fell) {
         assert!(r.moves > 0, "Z {}: the level cuts", r.z);
@@ -245,12 +303,20 @@ fn the_stepped_block_holds_the_planner_laws_level_by_level() {
     // A refused level is said by name, with its Z - never silently
     // swapped: the fallback note is the only way a level cuts rings.
     for r in reads.iter().filter(|r| r.fell) {
-        assert!(path.notes.iter().any(|n| n.contains(&format!("Z {:.3}", r.z)) && n.contains("Offset rings")));
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains(&format!("Z {:.3}", r.z)) && n.contains("Offset rings"))
+        );
     }
     // Pinned (M11.4): the island level falls back by name - the planner
     // still refuses an island region (RECOMMENDED "M11.4 C round 5").
     let island = &reads[1];
-    assert!(island.fell, "the island level's verdict changed - re-pin: {:?}", path.notes);
+    assert!(
+        island.fell,
+        "the island level's verdict changed - re-pin: {:?}",
+        path.notes
+    );
     // The planner's verdict on this island area is the crossing law
     // (the verifier's, asked of the plan first); the sentence names the
     // level's Z so the status line reads which level cut rings.
@@ -276,20 +342,39 @@ fn the_stepped_block_holds_the_planner_laws_level_by_level() {
 fn an_open_level_holds_the_planner_laws() {
     let f = stepped();
     let reg = bore();
-    let p = Pocket3DParams { bottom_z: -5.0, ..params(PocketStrategy::Adaptive) };
+    let p = Pocket3DParams {
+        bottom_z: -5.0,
+        ..params(PocketStrategy::Adaptive)
+    };
     let path = match pocket3d(&f, &reg, &p) {
         Ok(p) => p,
         Err(e) => panic!("adaptive 3-D rough: {e}"),
     };
     let warns = verified(&f, &reg, &path);
-    assert!(warns.is_empty(), "the level verifies clean: {warns:?} notes {:?}", path.notes);
+    assert!(
+        warns.is_empty(),
+        "the level verifies clean: {warns:?} notes {:?}",
+        path.notes
+    );
     assert!(path.is_chained() && path.all_finite());
     let reads = read_levels(&path, &reg);
     let r = &reads[0];
-    println!("Z {:.1}: {} planar moves ({} arcs), load {:.1}% D, breaks>5 {}, fell back {}", r.z, r.moves, r.arcs, r.load * 100.0, r.breaks, r.fell);
+    println!(
+        "Z {:.1}: {} planar moves ({} arcs), load {:.1}% D, breaks>5 {}, fell back {}",
+        r.z,
+        r.moves,
+        r.arcs,
+        r.load * 100.0,
+        r.breaks,
+        r.fell
+    );
     println!("notes: {:?}", path.notes);
     assert!(!r.fell && r.arcs > 0 && r.moves > 0, "{:?}", path.notes);
-    assert!(r.load <= DEFAULT_OPTIMAL_LOAD * 1.35, "load {:.1}% D past the law", r.load * 100.0);
+    assert!(
+        r.load <= DEFAULT_OPTIMAL_LOAD * 1.35,
+        "load {:.1}% D past the law",
+        r.load * 100.0
+    );
     assert_eq!(r.breaks, 0, "in-cut breaks past 5 deg");
     assert_eq!(reads[1].moves, 0, "nothing below the one level");
 }
@@ -301,7 +386,16 @@ fn offset_rings_are_the_waterline_tiling_at_the_load_step() {
     let f = stepped();
     let rings = pocket3d(&f, &footprint(), &params(PocketStrategy::OffsetRings)).expect("rings");
     let step = engagement_step(D * 0.5, 45.0);
-    let water = pocket3d(&f, &footprint(), &Pocket3DParams { strategy: PocketStrategy::Waterline, stepover: step, ..params(PocketStrategy::Waterline) }).expect("waterline");
+    let water = pocket3d(
+        &f,
+        &footprint(),
+        &Pocket3DParams {
+            strategy: PocketStrategy::Waterline,
+            stepover: step,
+            ..params(PocketStrategy::Waterline)
+        },
+    )
+    .expect("waterline");
     assert_eq!(rings.moves, water.moves, "one law, one geometry");
     assert!(rings.notes.is_empty(), "{:?}", rings.notes);
     assert!(verified(&f, &footprint(), &rings).is_empty());
@@ -309,7 +403,9 @@ fn offset_rings_are_the_waterline_tiling_at_the_load_step() {
 
 #[test]
 fn the_rest_pass_and_the_shell_keep_rings_by_name() {
-    use camcraft_motion::machining3d::{REST_RINGS, SHELL_RINGS, pocket3d_offset, pocket3d_with_rest};
+    use camcraft_motion::machining3d::{
+        REST_RINGS, SHELL_RINGS, pocket3d_offset, pocket3d_with_rest,
+    };
     // The bore footprint: the rings and the rest sim in seconds (the
     // 60 x 40 block's rest ladder is minutes of simulation).
     let f = stepped();

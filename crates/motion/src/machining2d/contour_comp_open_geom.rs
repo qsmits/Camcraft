@@ -77,7 +77,9 @@ pub(super) fn push_prog_lead_in(
         Lead::Arc { .. } | Lead::Tangential { .. } => {
             let m_arc = moves[walk_at - 1];
             let Some(arc) = m_arc.arc else {
-                return Err(refused("expected a tangent lead-in arc after the straight engage extension"));
+                return Err(refused(
+                    "expected a tangent lead-in arc after the straight engage extension",
+                ));
             };
             let o = arc.center;
             let from_c = Point2::new(m_arc.from.x, m_arc.from.y);
@@ -92,7 +94,9 @@ pub(super) fn push_prog_lead_in(
             let want_r = rad_c + r;
             let end_r = dist(Point2::new(s3.x, s3.y), o);
             if (end_r - want_r).abs() > tol + 0.02 {
-                return Err(refused("programmed lead-in arc does not stay concentric with the cutter path"));
+                return Err(refused(
+                    "programmed lead-in arc does not stay concentric with the cutter path",
+                ));
             }
             let p_mid = Point3::new(e_arc_p.x, e_arc_p.y, s3.z);
             out.push(Move::new(MoveKind::Feed, m_in.from, p_mid, m_in.feed));
@@ -125,7 +129,9 @@ pub(super) fn push_prog_lead_out(
         Lead::Arc { .. } | Lead::Tangential { .. } => {
             let m_arc = moves[out_at];
             let Some(arc) = m_arc.arc else {
-                return Err(refused("expected a tangent lead-out arc before the straight cancel extension"));
+                return Err(refused(
+                    "expected a tangent lead-out arc before the straight cancel extension",
+                ));
             };
             let o = arc.center;
             let to_c = Point2::new(m_arc.to.x, m_arc.to.y);
@@ -140,7 +146,9 @@ pub(super) fn push_prog_lead_out(
             let want_r = rad_c + r;
             let start_r = dist(Point2::new(e3.x, e3.y), o);
             if (start_r - want_r).abs() > tol + 0.02 {
-                return Err(refused("programmed lead-out arc does not stay concentric with the cutter path"));
+                return Err(refused(
+                    "programmed lead-out arc does not stay concentric with the cutter path",
+                ));
             }
             let p_mid = Point3::new(q_arc_p.x, q_arc_p.y, e3.z);
             out.push(Move::new(MoveKind::Feed, e3, p_mid, m_arc.feed).with_arc(o, arc.ccw));
@@ -184,7 +192,10 @@ pub(super) fn open_corners(pts: &[Point2], p: &ContourParams) -> Result<(), GenE
         if len + slack >= need {
             continue;
         }
-        let at = Point2::new((pts[i].x + pts[i + 1].x) * 0.5, (pts[i].y + pts[i + 1].y) * 0.5);
+        let at = Point2::new(
+            (pts[i].x + pts[i + 1].x) * 0.5,
+            (pts[i].y + pts[i + 1].y) * 0.5,
+        );
         if ta > 0.0 && tb > 0.0 && ta < ARC_FACET_TURN && tb < ARC_FACET_TURN {
             let phi = ta.max(tb);
             let rad = len / (2.0 * (phi * 0.5).sin()).max(1e-12);

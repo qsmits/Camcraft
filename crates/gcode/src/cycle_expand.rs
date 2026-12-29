@@ -1,7 +1,7 @@
 //! Expansion of one canned-cycle hole into explicit `cl::Move` chains and its `cl::Cycle` record.
 //! Provenance: cycle motion from RS-274/NGC (NISTIR 6556 §3.5.16) and the LinuxCNC G-code reference (G73, G81-G89); CamCraft drilling chains (`crates/motion/src/drilling/cycle.rs`).
 
-use camcraft_cl::cl::{lattice, Cycle, CycleKind, MoveKind};
+use camcraft_cl::cl::{Cycle, CycleKind, MoveKind, lattice};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::Point3;
 
@@ -86,12 +86,20 @@ pub fn expand_hole(
 ) -> Result<(), GcodeError> {
     let (hx, hy) = (h.hx, h.hy);
     let at = |z: f64| Point3::new(hx, hy, z);
-    let mut e = Emit { line: h.line, section };
+    let mut e = Emit {
+        line: h.line,
+        section,
+    };
     let nose = h.nose;
 
     // Preliminary positioning: lift to R first if below R, then XY, then down to R.
     if cur.z < h.r_z - 1e-9 {
-        e.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, h.r_z), nose.r, None);
+        e.push(
+            MoveKind::Rapid,
+            Point3::new(cur.x, cur.y, h.r_z),
+            nose.r,
+            None,
+        );
         cur.z = h.r_z;
     }
     let here = e.section.z_is_machine;
@@ -115,7 +123,11 @@ pub fn expand_hole(
         // feeds in and back out at its pitch. G85 reams the same way at its feed.
         CycleType::Tap | CycleType::TapLeft | CycleType::Ream => {
             // G84/G74/G85: feed out to R, then rapid to the clear level when it is higher.
-            let down = if matches!(h.kind, CycleType::Tap | CycleType::TapLeft) { MoveKind::Feed } else { MoveKind::Plunge };
+            let down = if matches!(h.kind, CycleType::Tap | CycleType::TapLeft) {
+                MoveKind::Feed
+            } else {
+                MoveKind::Plunge
+            };
             e.push(down, at(h.bottom_z), nose.bottom, feed);
             e.push(MoveKind::Feed, at(h.r_z), nose.r, feed);
             if h.clear_z > h.r_z + 1e-9 || nose.clear != nose.r {
@@ -151,7 +163,8 @@ pub fn expand_hole(
         entry_z: lattice(h.r_z),
         peck: lattice(h.peck_mm),
         dwell: h.dwell_s,
-        first_move, deep: None,
+        first_move,
+        deep: None,
     });
     Ok(())
 }
@@ -175,7 +188,12 @@ fn peck_down(h: &Hole, e: &mut Emit<'_>) -> Result<(), GcodeError> {
             return Err(no_progress());
         }
         let last = t <= h.bottom_z;
-        e.push(MoveKind::Plunge, at(t), if last { h.nose.bottom } else { h.nose.r }, Some(h.feed));
+        e.push(
+            MoveKind::Plunge,
+            at(t),
+            if last { h.nose.bottom } else { h.nose.r },
+            Some(h.feed),
+        );
         if last {
             return Ok(());
         }

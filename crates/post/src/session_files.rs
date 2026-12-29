@@ -167,7 +167,10 @@ pub fn read_machine(path: &std::path::Path) -> std::io::Result<String> {
 pub fn read_post(path: &str) -> std::io::Result<String> {
     match post_text(path) {
         Some(text) => Ok(text),
-        None => crate::data_dir::read_bounded_text(std::path::Path::new(path), crate::data_dir::MAX_BYTES),
+        None => crate::data_dir::read_bounded_text(
+            std::path::Path::new(path),
+            crate::data_dir::MAX_BYTES,
+        ),
     }
 }
 
@@ -240,7 +243,10 @@ mod tests {
             Ok(s) => panic!("oversized post must be refused, got {} bytes", s.len()),
             Err(e) => e,
         };
-        assert!(err.to_string().contains("byte limit") || err.to_string().contains("huge.cps"), "{err}");
+        assert!(
+            err.to_string().contains("byte limit") || err.to_string().contains("huge.cps"),
+            "{err}"
+        );
 
         let big_machine = dir.path().join("huge.mch");
         let f = std::fs::File::create(&big_machine).expect("create huge machine");
@@ -249,6 +255,9 @@ mod tests {
             Ok(s) => panic!("oversized machine must be refused, got {} bytes", s.len()),
             Err(e) => e,
         };
-        assert!(err.to_string().contains("byte limit") || err.to_string().contains("huge.mch"), "{err}");
+        assert!(
+            err.to_string().contains("byte limit") || err.to_string().contains("huge.mch"),
+            "{err}"
+        );
     }
 }

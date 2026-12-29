@@ -38,7 +38,11 @@ pub(super) fn at(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move
         kind,
         from: Point3::new(a.0, a.1, a.2),
         to: Point3::new(b.0, b.1, b.2),
-        feed: if kind == MoveKind::Rapid { None } else { Some(80.0) },
+        feed: if kind == MoveKind::Rapid {
+            None
+        } else {
+            Some(80.0)
+        },
         arc: None,
         axis: None,
     }
@@ -88,8 +92,23 @@ fn judge_on(region: &Region, moves: Vec<Move>) -> Vec<Warning> {
 }
 
 /// The same with the facets of a modeled part.
-pub(super) fn judge_part(region: &Region, model: Option<&[Triangle]>, moves: Vec<Move>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+pub(super) fn judge_part(
+    region: &Region,
+    model: Option<&[Triangle]>,
+    moves: Vec<Move>,
+) -> Vec<Warning> {
+    let p = Toolpath {
+        moves,
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    };
     let tool = ToolGeom {
         radius: R,
         nose_radius: 0.0,
@@ -163,13 +182,29 @@ fn an_off_centerline_uncut_core_inside_capsule_is_a_rapid_in_stock() {
     moves.push(at(MoveKind::Rapid, (0.0, -14.2, FLOOR), (0.0, -14.2, 35.0)));
     // Strip y in [-11.2, -11.0] cleared up to x = 1.4 by a pass at x = -1.6,
     // then return to clearance and drop in at (0, -20) without crossing y = -11.1.
-    moves.push(at(MoveKind::Rapid, (-1.6, -20.0, 35.0), (-1.6, -20.0, 26.0)));
-    moves.push(at(MoveKind::Plunge, (-1.6, -20.0, 26.0), (-1.6, -20.0, FLOOR)));
-    moves.push(at(MoveKind::Feed, (-1.6, -20.0, FLOOR), (-1.6, 20.0, FLOOR)));
+    moves.push(at(
+        MoveKind::Rapid,
+        (-1.6, -20.0, 35.0),
+        (-1.6, -20.0, 26.0),
+    ));
+    moves.push(at(
+        MoveKind::Plunge,
+        (-1.6, -20.0, 26.0),
+        (-1.6, -20.0, FLOOR),
+    ));
+    moves.push(at(
+        MoveKind::Feed,
+        (-1.6, -20.0, FLOOR),
+        (-1.6, 20.0, FLOOR),
+    ));
     moves.push(at(MoveKind::Rapid, (-1.6, 20.0, FLOOR), (-1.6, 20.0, 35.0)));
     moves.push(at(MoveKind::Rapid, (-1.6, 20.0, 35.0), (0.0, -20.0, 35.0)));
     moves.push(at(MoveKind::Rapid, (0.0, -20.0, 35.0), (0.0, -20.0, 26.0)));
-    moves.push(at(MoveKind::Plunge, (0.0, -20.0, 26.0), (0.0, -20.0, FLOOR)));
+    moves.push(at(
+        MoveKind::Plunge,
+        (0.0, -20.0, 26.0),
+        (0.0, -20.0, FLOOR),
+    ));
     let link = moves.len();
     moves.push(at(MoveKind::Rapid, (0.0, -20.0, FLOOR), (0.0, 20.0, FLOOR)));
     moves.push(at(MoveKind::Rapid, (0.0, 20.0, FLOOR), (0.0, 20.0, 35.0)));
@@ -190,7 +225,11 @@ fn link_over_passes(half: f64, xs: &[f64]) -> (Vec<Warning>, usize) {
         moves.push(at(MoveKind::Rapid, (x, len, FLOOR), (x, len, 35.0)));
     }
     moves.push(at(MoveKind::Rapid, (first, 0.0, 35.0), (first, 0.0, 26.0)));
-    moves.push(at(MoveKind::Plunge, (first, 0.0, 26.0), (first, 0.0, FLOOR)));
+    moves.push(at(
+        MoveKind::Plunge,
+        (first, 0.0, 26.0),
+        (first, 0.0, FLOOR),
+    ));
     let link = moves.len();
     moves.push(at(MoveKind::Rapid, (first, 0.0, FLOOR), (last, 0.0, FLOOR)));
     moves.push(at(MoveKind::Rapid, (last, 0.0, FLOOR), (last, 0.0, 35.0)));
@@ -201,26 +240,45 @@ fn link_over_passes(half: f64, xs: &[f64]) -> (Vec<Warning>, usize) {
 fn a_floor_link_over_passes_that_touch_is_clean() {
     // #9318 review: a stepover of the full tool diameter leaves nothing, and
     // the rounding of a post leaves a hair. Neither is stock.
-    for step in [2.0 * R - 1.0, 2.0 * R - 0.001, 2.0 * R, 2.0 * R + 0.002, 2.0 * R + 0.015] {
+    for step in [
+        2.0 * R - 1.0,
+        2.0 * R - 0.001,
+        2.0 * R,
+        2.0 * R + 0.002,
+        2.0 * R + 0.015,
+    ] {
         let (w, _) = link_over_passes(40.0, &[-step, 0.0, step]);
         assert!(w.is_empty(), "stepover {step}: {w:?}");
     }
     for rib in [0.06, 0.1, 0.2] {
         let step = 2.0 * R + rib;
         let (w, link) = link_over_passes(40.0, &[-step, 0.0, step]);
-        assert!(w.contains(&Warning::RapidInStock { at: link }), "a rib of {rib}: {w:?}");
+        assert!(
+            w.contains(&Warning::RapidInStock { at: link }),
+            "a rib of {rib}: {w:?}"
+        );
     }
 }
 
 /// Full circles about (0, 0) at each radius, each one two half turns.
 fn rings(radii: &[f64]) -> Vec<Move> {
-    let arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
+    let arc = Some(ArcMove {
+        center: Point2::new(0.0, 0.0),
+        ccw: true,
+        plane: ArcPlane::Xy,
+    });
     let mut moves = Vec::new();
     for &q in radii {
         moves.push(at(MoveKind::Rapid, (q, 0.0, 35.0), (q, 0.0, 26.0)));
         moves.push(at(MoveKind::Plunge, (q, 0.0, 26.0), (q, 0.0, FLOOR)));
-        moves.push(Move { arc, ..at(MoveKind::Feed, (q, 0.0, FLOOR), (-q, 0.0, FLOOR)) });
-        moves.push(Move { arc, ..at(MoveKind::Feed, (-q, 0.0, FLOOR), (q, 0.0, FLOOR)) });
+        moves.push(Move {
+            arc,
+            ..at(MoveKind::Feed, (q, 0.0, FLOOR), (-q, 0.0, FLOOR))
+        });
+        moves.push(Move {
+            arc,
+            ..at(MoveKind::Feed, (-q, 0.0, FLOOR), (q, 0.0, FLOOR))
+        });
         moves.push(at(MoveKind::Rapid, (q, 0.0, FLOOR), (q, 0.0, 35.0)));
     }
     moves
@@ -230,7 +288,12 @@ fn rings(radii: &[f64]) -> Vec<Move> {
 fn a_floor_link_over_rings_that_touch_is_clean_and_a_core_is_not() {
     // The laws read an arc as chords up to 0.01 mm inside it, so rings one tool
     // diameter apart, or a ring of the tool's own radius, show a hair there.
-    for (radii, clean) in [(vec![R - 0.5, 3.0 * R - 1.0], true), (vec![R, 3.0 * R], true), (vec![R + 0.1, 3.0 * R], false), (vec![R, 3.0 * R + 0.1], false)] {
+    for (radii, clean) in [
+        (vec![R - 0.5, 3.0 * R - 1.0], true),
+        (vec![R, 3.0 * R], true),
+        (vec![R + 0.1, 3.0 * R], false),
+        (vec![R, 3.0 * R + 0.1], false),
+    ] {
         let mut moves = rings(&radii);
         let (a, b) = (-radii[1], radii[1]);
         moves.push(at(MoveKind::Rapid, (a, 0.0, 35.0), (a, 0.0, 26.0)));
@@ -239,7 +302,11 @@ fn a_floor_link_over_rings_that_touch_is_clean_and_a_core_is_not() {
         moves.push(at(MoveKind::Rapid, (a, 0.0, FLOOR), (b, 0.0, FLOOR)));
         moves.push(at(MoveKind::Rapid, (b, 0.0, FLOOR), (b, 0.0, 35.0)));
         let w = judge(moves);
-        assert_eq!(!w.contains(&Warning::RapidInStock { at: link }), clean, "rings {radii:?}: {w:?}");
+        assert_eq!(
+            !w.contains(&Warning::RapidInStock { at: link }),
+            clean,
+            "rings {radii:?}: {w:?}"
+        );
         assert!(!clean || w.is_empty(), "rings {radii:?}: {w:?}");
     }
 }
@@ -257,7 +324,11 @@ fn link_along_a_seam(half: f64) -> (Vec<Warning>, usize) {
     }
     let link = moves.len();
     // Clear of the cusp between the round ends of the passes.
-    moves.push(at(MoveKind::Rapid, (0.0, 5.0 - len, FLOOR), (0.0, len - 5.0, FLOOR)));
+    moves.push(at(
+        MoveKind::Rapid,
+        (0.0, 5.0 - len, FLOOR),
+        (0.0, len - 5.0, FLOOR),
+    ));
     (judge_in(half, moves), link)
 }
 
@@ -266,17 +337,29 @@ fn a_link_with_too_many_squares_is_refused_and_a_short_one_is_read() {
     // A seam needs small squares along its whole length: the limit grows with it.
     for half in [100.0, 500.0, 1000.0] {
         let (w, link) = link_along_a_seam(half);
-        assert!(!w.contains(&Warning::RapidInStock { at: link }), "half {half}: {w:?}");
+        assert!(
+            !w.contains(&Warning::RapidInStock { at: link }),
+            "half {half}: {w:?}"
+        );
     }
     let start = std::time::Instant::now();
     let (w, link) = link_along_a_seam(12_000.0);
-    assert!(w.contains(&Warning::RapidInStock { at: link }), "over the cap: {w:?}");
-    assert!(start.elapsed().as_secs() < 30, "the cap bounds the time: {:?}", start.elapsed());
+    assert!(
+        w.contains(&Warning::RapidInStock { at: link }),
+        "over the cap: {w:?}"
+    );
+    assert!(
+        start.elapsed().as_secs() < 30,
+        "the cap bounds the time: {:?}",
+        start.elapsed()
+    );
 }
 
 /// A closed loop of radius `r` about (0, 0), 256 chords.
 fn round(r: f64) -> Loop {
-    let pts = (0..256).map(|k| std::f64::consts::TAU * f64::from(k) / 256.0).map(|t| Point2::new(r * t.cos(), r * t.sin()));
+    let pts = (0..256)
+        .map(|k| std::f64::consts::TAU * f64::from(k) / 256.0)
+        .map(|t| Point2::new(r * t.cos(), r * t.sin()));
     Loop::new(pts.collect()).expect("round")
 }
 
@@ -286,7 +369,10 @@ fn region(loops: Vec<Loop>) -> Region {
 
 /// One rapid at the floor in a stock that nothing has cut.
 fn held_on(stock: &Region, a: (f64, f64), b: (f64, f64)) -> bool {
-    let w = judge_on(stock, vec![at(MoveKind::Rapid, (a.0, a.1, FLOOR), (b.0, b.1, FLOOR))]);
+    let w = judge_on(
+        stock,
+        vec![at(MoveKind::Rapid, (a.0, a.1, FLOOR), (b.0, b.1, FLOOR))],
+    );
     w.contains(&Warning::RapidInStock { at: 0 })
 }
 
@@ -297,14 +383,41 @@ fn a_low_rapid_in_open_air_inside_the_box_of_the_stock_is_clean() {
     let bar = region(vec![round(50.0)]);
     let ring = region(vec![round(50.0), round(30.0)]);
     let l = |x: f64, y: f64| Point2::new(x, y);
-    let bay = region(vec![Loop::new(vec![l(-50.0, -50.0), l(50.0, -50.0), l(50.0, 0.0), l(0.0, 0.0), l(0.0, 50.0), l(-50.0, 50.0)]).expect("L")]);
-    let long = region(vec![Loop::new(vec![l(-2000.0, -50.0), l(2000.0, -50.0), l(2000.0, 50.0), l(1900.0, 50.0), l(1900.0, 0.0), l(-1900.0, 0.0), l(-1900.0, 50.0), l(-2000.0, 50.0)]).expect("U")]);
+    let bay = region(vec![
+        Loop::new(vec![
+            l(-50.0, -50.0),
+            l(50.0, -50.0),
+            l(50.0, 0.0),
+            l(0.0, 0.0),
+            l(0.0, 50.0),
+            l(-50.0, 50.0),
+        ])
+        .expect("L"),
+    ]);
+    let long = region(vec![
+        Loop::new(vec![
+            l(-2000.0, -50.0),
+            l(2000.0, -50.0),
+            l(2000.0, 50.0),
+            l(1900.0, 50.0),
+            l(1900.0, 0.0),
+            l(-1900.0, 0.0),
+            l(-1900.0, 50.0),
+            l(-2000.0, 50.0),
+        ])
+        .expect("U"),
+    ]);
     let air = [
         ("bar", &bar, (42.0, 42.0), (49.0, 35.0)),
         ("ring", &ring, (-15.0, 0.0), (15.0, 0.0)),
         ("L", &bay, (10.0, 10.0), (22.0, 10.0)),
         ("L, the rim on the wall", &bay, (R, 10.0), (R, 40.0)),
-        ("U, the rim on the wall for 3.7 m", &long, (-1850.0, R), (1850.0, R)),
+        (
+            "U, the rim on the wall for 3.7 m",
+            &long,
+            (-1850.0, R),
+            (1850.0, R),
+        ),
     ];
     for (name, stock, a, b) in air {
         assert!(!held_on(stock, a, b), "{name}: open air");
@@ -317,17 +430,44 @@ fn a_low_rapid_in_open_air_inside_the_box_of_the_stock_is_clean() {
         ];
         moves.push(at(MoveKind::Rapid, (x, 25.0, FLOOR), (22.0, 25.0, FLOOR)));
         let w = judge_on(&bay, moves);
-        assert_eq!(w.contains(&Warning::RapidInStock { at: 2 }), held, "out of the wall from X {x}: {w:?}");
+        assert_eq!(
+            w.contains(&Warning::RapidInStock { at: 2 }),
+            held,
+            "out of the wall from X {x}: {w:?}"
+        );
     }
     // A pin of 0.06 mm between the samples of the march: only the squares find it.
-    let pin = |x: f64, y: f64| Loop::new(vec![l(x, y), l(x + 0.06, y), l(x + 0.06, y + 0.06), l(x, y + 0.06)]).expect("pin");
+    let pin = |x: f64, y: f64| {
+        Loop::new(vec![
+            l(x, y),
+            l(x + 0.06, y),
+            l(x + 0.06, y + 0.06),
+            l(x, y + 0.06),
+        ])
+        .expect("pin")
+    };
     let pins = region(vec![round(50.0), round(30.0), pin(0.57, 1.23)]);
     let solid = [
-        ("ring with a thin pin in the bore", &pins, (-15.0, 0.0), (15.0, 0.0)),
+        (
+            "ring with a thin pin in the bore",
+            &pins,
+            (-15.0, 0.0),
+            (15.0, 0.0),
+        ),
         ("bar, 0.1 mm in the rim", &bar, (52.9, -10.0), (52.9, 10.0)),
         ("ring, into the bore wall", &ring, (-15.0, 0.0), (27.2, 0.0)),
-        ("L, 0.1 mm in the wall", &bay, (R - 0.1, 10.0), (R - 0.1, 40.0)),
-        ("L, from the two walls at the corner", &bay, (R - 0.5, R - 0.5), (22.0, 22.0)),
+        (
+            "L, 0.1 mm in the wall",
+            &bay,
+            (R - 0.1, 10.0),
+            (R - 0.1, 40.0),
+        ),
+        (
+            "L, from the two walls at the corner",
+            &bay,
+            (R - 0.5, R - 0.5),
+            (22.0, 22.0),
+        ),
     ];
     for (name, stock, a, b) in solid {
         assert!(held_on(stock, a, b), "{name}: stock");
@@ -350,7 +490,11 @@ fn a_thin_part_of_the_model_that_the_passes_go_round_is_held() {
     for (top, held) in [(25.0, true), (FLOOR - 1.0, false)] {
         let pin = cube(Point3::new(0.57, 1.23, 0.0), Point3::new(0.63, 1.29, top));
         let w = judge_part(&block, Some(&pin.facets), moves.clone());
-        assert_eq!(w.contains(&Warning::RapidInStock { at: link }), held, "a pin to Z{top}: {w:?}");
+        assert_eq!(
+            w.contains(&Warning::RapidInStock { at: link }),
+            held,
+            "a pin to Z{top}: {w:?}"
+        );
     }
 }
 
@@ -359,7 +503,10 @@ fn a_set_stop_flag_ends_the_read_and_marks_it_not_complete() {
     use std::sync::{Arc, atomic::AtomicBool};
     let scope = camcraft_sim::stop::Scope::install(Arc::new(AtomicBool::new(true)));
     let (_, _) = link_over_passes(40.0, &[-5.0, 0.0, 5.0]);
-    assert!(camcraft_sim::stop::cut_short(), "the caller sees that this is no verdict");
+    assert!(
+        camcraft_sim::stop::cut_short(),
+        "the caller sees that this is no verdict"
+    );
     drop(scope);
     let (w, _) = link_over_passes(40.0, &[-5.0, 0.0, 5.0]);
     assert!(w.is_empty() && !camcraft_sim::stop::cut_short(), "{w:?}");

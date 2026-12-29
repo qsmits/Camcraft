@@ -59,7 +59,9 @@ fn stadium_params(level: Link, pass: Link, transition: Option<Entry3D>) -> Conto
         plunge_feed: 100.0,
         climb: false,
         side: Side::Outside,
-        lead: Lead::Linear { length: 1.4691890338832125 },
+        lead: Lead::Linear {
+            length: 1.4691890338832125,
+        },
         tolerance: 0.01,
         tab_count: 2,
         tab_width: 5.404291288496619,
@@ -102,7 +104,13 @@ fn tool_geom() -> ToolGeom {
     }
 }
 
-fn assert_no_rapid_in_carried_stock(t: &camcraft_motion::cl::Toolpath, reg: &Region, p: &ContourParams, mat_top: f64, label: &str) {
+fn assert_no_rapid_in_carried_stock(
+    t: &camcraft_motion::cl::Toolpath,
+    reg: &Region,
+    p: &ContourParams,
+    mat_top: f64,
+    label: &str,
+) {
     let tool = tool_geom();
     let cx = VerifyContext {
         region: reg,
@@ -122,8 +130,14 @@ fn assert_no_rapid_in_carried_stock(t: &camcraft_motion::cl::Toolpath, reg: &Reg
         ..Default::default()
     };
     let warns = verify(t, &cx);
-    let rapids: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::RapidInStock { .. })).collect();
-    assert!(rapids.is_empty(), "{label}: rapid into carried stock: {rapids:?}");
+    let rapids: Vec<_> = warns
+        .iter()
+        .filter(|w| matches!(w, Warning::RapidInStock { .. }))
+        .collect();
+    assert!(
+        rapids.is_empty(),
+        "{label}: rapid into carried stock: {rapids:?}"
+    );
     let tab_top = p.bottom_z + p.tab_height;
     let first_tabbed_idx = t
         .moves
@@ -141,7 +155,10 @@ fn assert_no_rapid_in_carried_stock(t: &camcraft_motion::cl::Toolpath, reg: &Reg
                 && m.from.z.min(m.to.z) < mat_top - 1e-6
         })
         .collect();
-    assert!(low_xy_after_tab.is_empty(), "{label}: XY rapid below mat_top {mat_top} after tabbed cut: {low_xy_after_tab:?}");
+    assert!(
+        low_xy_after_tab.is_empty(),
+        "{label}: XY rapid below mat_top {mat_top} after tabbed cut: {low_xy_after_tab:?}"
+    );
 }
 
 #[test]
@@ -218,7 +235,11 @@ fn contour_avoid_lifts_after_dropped_lead_and_between_tab_windows() {
     );
     let cutter = Cutter::flat(&tool_geom());
     let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "far block".into(), tris: vec![tri], edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "far block".into(),
+            tris: vec![tri],
+            edges: vec![],
+        }],
         cutter,
         clearance: 1.0,
     };
@@ -228,11 +249,21 @@ fn contour_avoid_lifts_after_dropped_lead_and_between_tab_windows() {
 
 #[test]
 fn arc_transition_after_dropped_tabbed_lead_clears_carried_stock() {
-    let reg = Region::new(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 80.0, 30.0)]).unwrap();
+    let reg = Region::new(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 80.0, 30.0),
+    ])
+    .unwrap();
     let p = stadium_params(Link::KeepDown, Link::Retract, Some(Entry3D::Arc));
     let mat_top = p.links.approach.material_top.unwrap();
     let t = contour(&reg, &p).expect("two squares with Arc transition and tabs");
-    assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, "two squares KeepDown + Arc transition");
+    assert_no_rapid_in_carried_stock(
+        &t,
+        &reg,
+        &p,
+        mat_top,
+        "two squares KeepDown + Arc transition",
+    );
 }
 
 #[test]
@@ -248,20 +279,28 @@ fn contour_avoid_drop_hi_checks_lifted_carried_band() {
     // (plus 1.02 mm clearance+pad) stops at 79.20 and misses it; at safe_carried (9.986) it
     // reaches 84.986.
     let (z_lo_box, z_hi_box) = (82.0, 83.0);
-    assert!(p.retract_z + holder_top + 1.1 < z_lo_box && safe_carried + holder_top > z_lo_box,
+    assert!(
+        p.retract_z + holder_top + 1.1 < z_lo_box && safe_carried + holder_top > z_lo_box,
         "clamp Z {z_lo_box}..{z_hi_box} must lie strictly between retract holder top {} and lifted holder top {}",
-        p.retract_z + holder_top, safe_carried + holder_top);
+        p.retract_z + holder_top,
+        safe_carried + holder_top
+    );
     let tri = Triangle::new(
         Point3::new(27.5, 43.0, z_lo_box),
         Point3::new(28.0, 43.0, z_lo_box + 0.5),
         Point3::new(27.7, 43.6, z_hi_box),
     );
     let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "overhead clamp".into(), tris: vec![tri], edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "overhead clamp".into(),
+            tris: vec![tri],
+            edges: vec![],
+        }],
         cutter: Cutter::flat(&tool),
         clearance: 1.0,
     };
-    let t = contour_avoid(&reg, &p, &spec).expect("contour_avoid with overhead clamp in lifted carried band");
+    let t = contour_avoid(&reg, &p, &spec)
+        .expect("contour_avoid with overhead clamp in lifted carried band");
     let hits = spec.hits(&t, 0.01).expect("avoid hits");
     let holder_hits: Vec<_> = t
         .moves
@@ -274,7 +313,10 @@ fn contour_avoid_drop_hi_checks_lifted_carried_band() {
             z_hi + holder_top >= z_lo_box && near_xy
         })
         .collect();
-    assert!(hits.is_empty() && holder_hits.is_empty(), "holder crossed clamp at Z {z_lo_box}..{z_hi_box}: hits={hits:?} moves={holder_hits:?}");
+    assert!(
+        hits.is_empty() && holder_hits.is_empty(),
+        "holder crossed clamp at Z {z_lo_box}..{z_hi_box}: hits={hits:?} moves={holder_hits:?}"
+    );
 }
 
 #[test]
@@ -295,7 +337,11 @@ fn plain_contour_tab_ride_fallback_lifts_window_hop_over_carried_stock() {
 
 #[test]
 fn contour_avoid_two_squares_lifts_hop_after_dropped_open_piece_lead() {
-    let reg = Region::new(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 80.0, 30.0)]).unwrap();
+    let reg = Region::new(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 80.0, 30.0),
+    ])
+    .unwrap();
     let mut p = stadium_params(Link::Retract, Link::Retract, None);
     p.lead = Lead::Linear { length: 5.0 };
     p.tab_count = 2;
@@ -308,12 +354,23 @@ fn contour_avoid_two_squares_lifts_hop_after_dropped_open_piece_lead() {
         Point3::new(94.0, 15.0, 15.0),
     );
     let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "right block".into(), tris: vec![tri], edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "right block".into(),
+            tris: vec![tri],
+            edges: vec![],
+        }],
         cutter: Cutter::flat(&tool_geom()),
         clearance: 1.0,
     };
-    let t = contour_avoid(&reg, &p, &spec).expect("contour_avoid two squares with right block and tabs");
-    assert!(t.notes.iter().any(|n| n.contains("trimmed blocked contour")), "item must trim right square: {:?}", t.notes);
+    let t = contour_avoid(&reg, &p, &spec)
+        .expect("contour_avoid two squares with right block and tabs");
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.contains("trimmed blocked contour")),
+        "item must trim right square: {:?}",
+        t.notes
+    );
     assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, "two squares avoid right block");
     // Pin that the XY rapid between trimmed open pieces stays at or above safe_carried.
     let low_retract_xy: Vec<_> = t
@@ -336,16 +393,41 @@ fn contour_avoid_two_squares_lifts_hop_after_dropped_open_piece_lead() {
 /// opened too. The next traverse clears the stock in the two emitters.
 #[test]
 fn a_tabbed_level_with_no_lead_out_clears_carried_stock() {
-    let reg = Region::new(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 80.0, 30.0)]).unwrap();
-    let tri = Triangle::new(Point3::new(200.0, 200.0, 0.0), Point3::new(210.0, 200.0, 0.0), Point3::new(200.0, 210.0, 10.0));
-    let far = AvoidSpec { items: vec![AvoidItem { label: "far block".into(), tris: vec![tri], edges: vec![] }], cutter: Cutter::flat(&tool_geom()), clearance: 1.0 };
+    let reg = Region::new(vec![
+        rect(0.0, 0.0, 30.0, 30.0),
+        rect(50.0, 0.0, 80.0, 30.0),
+    ])
+    .unwrap();
+    let tri = Triangle::new(
+        Point3::new(200.0, 200.0, 0.0),
+        Point3::new(210.0, 200.0, 0.0),
+        Point3::new(200.0, 210.0, 10.0),
+    );
+    let far = AvoidSpec {
+        items: vec![AvoidItem {
+            label: "far block".into(),
+            tris: vec![tri],
+            edges: vec![],
+        }],
+        cutter: Cutter::flat(&tool_geom()),
+        clearance: 1.0,
+    };
     for level in [Link::Retract, Link::Clearance, Link::Auto, Link::KeepDown] {
         for transition in [None, Some(Entry3D::Arc)] {
             let mut p = stadium_params(level, Link::Retract, transition);
             p.links.approach.lead_out = Some(Lead::None);
             let mat_top = p.links.approach.material_top.unwrap();
-            for (word, t) in [("plain", contour(&reg, &p).unwrap()), ("far item", contour_avoid(&reg, &p, &far).unwrap())] {
-                assert_no_rapid_in_carried_stock(&t, &reg, &p, mat_top, &format!("{word} {level:?} {transition:?}, no lead-out"));
+            for (word, t) in [
+                ("plain", contour(&reg, &p).unwrap()),
+                ("far item", contour_avoid(&reg, &p, &far).unwrap()),
+            ] {
+                assert_no_rapid_in_carried_stock(
+                    &t,
+                    &reg,
+                    &p,
+                    mat_top,
+                    &format!("{word} {level:?} {transition:?}, no lead-out"),
+                );
             }
         }
     }

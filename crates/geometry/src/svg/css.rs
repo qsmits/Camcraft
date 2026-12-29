@@ -58,7 +58,11 @@ pub(super) struct Lexer<'a> {
 
 impl<'a> Lexer<'a> {
     pub fn new(text: &'a str, from: usize) -> Self {
-        Lexer { text, at: from, word: Word::None }
+        Lexer {
+            text,
+            at: from,
+            word: Word::None,
+        }
     }
 }
 
@@ -72,7 +76,13 @@ impl<'a> Iterator for Lexer<'a> {
         let word = std::mem::take(&mut self.word);
         let after = rest.get(ch.len_utf8()..).unwrap_or("");
         let (piece, len) = if rest.starts_with("/*") {
-            (Piece::Space, after.get(1..).and_then(|body| body.find("*/")).map_or(rest.len(), |end| end + 4))
+            (
+                Piece::Space,
+                after
+                    .get(1..)
+                    .and_then(|body| body.find("*/"))
+                    .map_or(rest.len(), |end| end + 4),
+            )
         } else if is_space(ch) {
             (Piece::Space, 1)
         } else {
@@ -90,9 +100,15 @@ impl<'a> Iterator for Lexer<'a> {
                     None => (Piece::Char('\\'), 1),
                 },
                 // `url(` before a quote is a function with a string argument: the usual rules.
-                '(' if word == Word::Url && !after.trim_start_matches(is_space).starts_with(['"', '\'']) => {
+                '(' if word == Word::Url
+                    && !after.trim_start_matches(is_space).starts_with(['"', '\'']) =>
+                {
                     let (good, n) = url_token(after);
-                    let piece = if good { Piece::Url(rest.get(..1 + n).unwrap_or("")) } else { Piece::BadUrl };
+                    let piece = if good {
+                        Piece::Url(rest.get(..1 + n).unwrap_or(""))
+                    } else {
+                        Piece::BadUrl
+                    };
                     (piece, 1 + n)
                 }
                 _ => {
@@ -127,7 +143,9 @@ fn url_token(body: &str) -> (bool, usize) {
                 }
             },
             ch if is_space(ch) => gap |= started,
-            '"' | '\'' | '(' | '\u{0}'..='\u{8}' | '\u{b}' | '\u{e}'..='\u{1f}' | '\u{7f}' => good = false,
+            '"' | '\'' | '(' | '\u{0}'..='\u{8}' | '\u{b}' | '\u{e}'..='\u{1f}' | '\u{7f}' => {
+                good = false
+            }
             _ => {
                 // White space is permitted only before the `)`.
                 good &= !gap;
@@ -196,7 +214,11 @@ fn consume_css_string(style: &str, mut i: usize, quote: char, out: &mut String) 
                 i += n;
             } else if after.starts_with("\r\n") {
                 i += 2;
-            } else if after.chars().next().is_some_and(|c| matches!(c, '\n' | '\r' | '\x0c')) {
+            } else if after
+                .chars()
+                .next()
+                .is_some_and(|c| matches!(c, '\n' | '\r' | '\x0c'))
+            {
                 i += 1;
             } else {
                 break;

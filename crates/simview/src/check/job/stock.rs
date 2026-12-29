@@ -4,9 +4,9 @@
 //! Provenance: our own mapping over `camcraft_sim::sim_bundle`; the circumscribed polygon
 //! of a circle is elementary geometry.
 
-use camcraft_sim::geometry::{cylinder, Point3, Triangle};
+use camcraft_sim::geometry::{Point3, Triangle, cylinder};
 use camcraft_sim::sim_bundle::{AnalyticStock, AnalyticStockShape, LoadedStock};
-use camcraft_sim::stock_sim::{SdfField, Stock, FIELD_BAND};
+use camcraft_sim::stock_sim::{FIELD_BAND, SdfField, Stock};
 
 /// The sides of the polygon that stands for a round stock.
 const SIDES: u32 = 180;
@@ -23,12 +23,17 @@ pub(super) fn place(stock: &LoadedStock, origin: [f64; 3]) -> (Result<[f64; 6], 
             )),
             false,
         ),
-        LoadedStock::Analytic(a) => (analytic(a, origin), a.shape == AnalyticStockShape::Cylindrical),
+        LoadedStock::Analytic(a) => (
+            analytic(a, origin),
+            a.shape == AnalyticStockShape::Cylindrical,
+        ),
     }
 }
 
 fn analytic(a: &AnalyticStock, origin: [f64; 3]) -> Result<[f64; 6], String> {
-    let e = a.extents_mm.ok_or("the job's analytic_stock states no extents_mm, so its place is not known")?;
+    let e = a
+        .extents_mm
+        .ok_or("the job's analytic_stock states no extents_mm, so its place is not known")?;
     let size = [0, 1, 2].map(|k| e.max[k] - e.min[k]);
     if !size.iter().all(|s| s.is_finite() && *s > 0.0) {
         return Err("the job's stock extents_mm are not a box".into());
@@ -57,12 +62,21 @@ fn analytic(a: &AnalyticStock, origin: [f64; 3]) -> Result<[f64; 6], String> {
     if !stated.iter().all(|(x, y)| agree(*x, *y)) {
         return Err("the job's stock size_mm, top_z_mm and extents_mm do not agree".into());
     }
-    Ok([0, 1, 2, 3, 4, 5].map(|k| if k < 3 { e.min[k] - origin[k] } else { e.max[k - 3] - origin[k - 3] }))
+    Ok([0, 1, 2, 3, 4, 5].map(|k| {
+        if k < 3 {
+            e.min[k] - origin[k]
+        } else {
+            e.max[k - 3] - origin[k - 3]
+        }
+    }))
 }
 
 /// The field of the upright cylinder in `stock_box`: a polygon around its circle, so that no
 /// material of the round stock is missing.
-pub fn round_stock(stock_box: [f64; 6], cell: f64) -> Result<Stock, camcraft_sim::stock_sim::StockError> {
+pub fn round_stock(
+    stock_box: [f64; 6],
+    cell: f64,
+) -> Result<Stock, camcraft_sim::stock_sim::StockError> {
     let [x0, y0, z0, x1, y1, z1] = stock_box;
     let (cx, cy) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
     let around = (x1 - x0) / (std::f64::consts::PI / f64::from(SIDES)).cos();

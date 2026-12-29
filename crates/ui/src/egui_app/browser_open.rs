@@ -17,10 +17,7 @@ pub(super) fn record_result(ctx: &Context, id: egui::Id, result: Result<(), Stri
 }
 
 pub(super) fn take_result(ctx: &egui::Context, id: egui::Id) -> Option<Result<(), String>> {
-    ctx.data_mut(|data| {
-        data.remove_temp::<Option<Result<(), String>>>(id)
-            .flatten()
-    })
+    ctx.data_mut(|data| data.remove_temp::<Option<Result<(), String>>>(id).flatten())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -79,13 +76,7 @@ pub(super) fn open_native(ctx: &Context, thread_name: &str, id: egui::Id, url: S
 }
 
 /// Open an external HTTPS URL in the user's browser on either target.
-pub(super) fn open(
-    ui: &Ui,
-    browser_build: bool,
-    thread_name: &str,
-    id: egui::Id,
-    url: &str,
-) {
+pub(super) fn open(ui: &Ui, browser_build: bool, thread_name: &str, id: egui::Id, url: &str) {
     if browser_build || cfg!(target_arch = "wasm32") {
         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
     } else {

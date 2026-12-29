@@ -21,13 +21,30 @@ fn rotary_flow_takes_the_tangential_lead_and_null_turns_it_off() {
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
     let lead = json!({ "tangential": { "radius": 1.5 } });
     c.ok("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "name": "F1", "source": "box", "params": { "pass_lead": lead } }));
-    let text = c.ok("edit_operation", json!({ "name": "F1", "params": { "feed": 650.0 } }))["params"].to_string();
-    assert!(text.contains("\"pass_lead\":{\"tangential\":{\"radius\":1.5}}"), "the lead rides the op: {text}");
+    let text = c.ok(
+        "edit_operation",
+        json!({ "name": "F1", "params": { "feed": 650.0 } }),
+    )["params"]
+        .to_string();
+    assert!(
+        text.contains("\"pass_lead\":{\"tangential\":{\"radius\":1.5}}"),
+        "the lead rides the op: {text}"
+    );
     for bad in [0.0, -1.0] {
-        let why = c.refused("edit_operation", json!({ "name": "F1", "params": { "pass_lead": { "tangential": { "radius": bad } } } }));
+        let why = c.refused(
+            "edit_operation",
+            json!({ "name": "F1", "params": { "pass_lead": { "tangential": { "radius": bad } } } }),
+        );
         assert!(why.contains("tangential lead radius"), "{bad}: {why}");
     }
-    let text = c.ok("edit_operation", json!({ "name": "F1", "params": { "pass_lead": null } }))["params"].to_string();
-    assert!(!text.contains("pass_lead"), "null turns the lead off: {text}");
+    let text = c.ok(
+        "edit_operation",
+        json!({ "name": "F1", "params": { "pass_lead": null } }),
+    )["params"]
+        .to_string();
+    assert!(
+        !text.contains("pass_lead"),
+        "null turns the lead off: {text}"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

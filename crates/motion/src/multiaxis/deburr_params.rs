@@ -42,7 +42,10 @@ impl SteelBands {
         if bands.len() > STEEL_BANDS_CAP {
             return None;
         }
-        let mut out = Self { n: bands.len(), b: [(0.0, 0.0, 0.0); STEEL_BANDS_CAP] };
+        let mut out = Self {
+            n: bands.len(),
+            b: [(0.0, 0.0, 0.0); STEEL_BANDS_CAP],
+        };
         for (slot, band) in out.b.iter_mut().zip(bands) {
             *slot = *band;
         }
@@ -70,7 +73,10 @@ impl Steel {
     pub(super) fn of_shank(sh: &Shank) -> Self {
         Self {
             flute_len: sh.flute_len,
-            bands: vec![(sh.flute_len, sh.shank_r, sh.shank_len), (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len)],
+            bands: vec![
+                (sh.flute_len, sh.shank_r, sh.shank_len),
+                (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len),
+            ],
         }
     }
 }
@@ -109,27 +115,45 @@ impl AxisDeburrParams {
     pub(super) fn steel(&self) -> Option<Steel> {
         let sh = self.shank.as_ref()?;
         Some(match &self.bands {
-            Some(b) => Steel { flute_len: sh.flute_len, bands: b.bands().to_vec() },
+            Some(b) => Steel {
+                flute_len: sh.flute_len,
+                bands: b.bands().to_vec(),
+            },
             None => Steel::of_shank(sh),
         })
     }
 
     pub(super) fn validate(&self, facets: &[Triangle]) -> Result<(), GenError> {
         self.base.validate(facets)?;
-        let fin = [self.lead_deg, self.lag_deg, self.max_tilt_deg, self.tool_diameter];
+        let fin = [
+            self.lead_deg,
+            self.lag_deg,
+            self.max_tilt_deg,
+            self.tool_diameter,
+        ];
         if fin.iter().any(|v| !v.is_finite()) {
-            return Err(GenError::Invalid("multi-axis deburr angles and tool diameter must be finite".into()));
+            return Err(GenError::Invalid(
+                "multi-axis deburr angles and tool diameter must be finite".into(),
+            ));
         }
         // Bands with no shank would be read by no law: never silent.
         if self.bands.is_some() && self.shank.is_none() {
-            return Err(GenError::Invalid("multi-axis deburr: holder bands need the shank that states the flute length".into()));
+            return Err(GenError::Invalid(
+                "multi-axis deburr: holder bands need the shank that states the flute length"
+                    .into(),
+            ));
         }
         let len = self.rotary.x.hypot(self.rotary.y).hypot(self.rotary.z);
         if !(len.is_finite() && (len - 1.0).abs() <= 1e-9) {
-            return Err(GenError::Invalid(format!("multi-axis deburr needs a unit Axis4 rotary axis, not {:?}", self.rotary)));
+            return Err(GenError::Invalid(format!(
+                "multi-axis deburr needs a unit Axis4 rotary axis, not {:?}",
+                self.rotary
+            )));
         }
         if self.tool_diameter <= 0.0 {
-            return Err(GenError::Invalid("multi-axis deburr needs a tool diameter above zero".into()));
+            return Err(GenError::Invalid(
+                "multi-axis deburr needs a tool diameter above zero".into(),
+            ));
         }
         if !(0.0..=MAX_TILT_CAP_DEG).contains(&self.max_tilt_deg) {
             return Err(GenError::Invalid(format!(
@@ -139,7 +163,9 @@ impl AxisDeburrParams {
         }
         for (name, v) in [("lead", self.lead_deg), ("lag", self.lag_deg)] {
             if !(0.0..=MAX_TILT_CAP_DEG).contains(&v) {
-                return Err(GenError::Invalid(format!("multi-axis deburr {name} must be 0 to {MAX_TILT_CAP_DEG} deg, not {v}")));
+                return Err(GenError::Invalid(format!(
+                    "multi-axis deburr {name} must be 0 to {MAX_TILT_CAP_DEG} deg, not {v}"
+                )));
             }
         }
         if (self.lead_deg - self.lag_deg).abs() > self.max_tilt_deg {

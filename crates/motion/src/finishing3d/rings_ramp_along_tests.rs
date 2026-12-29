@@ -41,7 +41,11 @@ fn params() -> Finish3DParams {
 
 /// A wall in the plane `y`, wide and high.
 fn wall(y: f64) -> Vec<Triangle> {
-    vec![Triangle::new(p3(-90.0, y, -90.0), p3(90.0, y, -90.0), p3(0.0, y, 90.0))]
+    vec![Triangle::new(
+        p3(-90.0, y, -90.0),
+        p3(90.0, y, -90.0),
+        p3(0.0, y, 90.0),
+    )]
 }
 
 /// An arc whose two ends are clear and whose bow goes through a wall is
@@ -50,12 +54,23 @@ fn wall(y: f64) -> Vec<Triangle> {
 fn an_arc_is_proved_along_its_bow() {
     let p = params();
     let start = p3(-10.0, 0.0, 5.0);
-    let leg = |ccw| [Leg { to: p3(10.0, 0.0, 4.0), arc: Some((p2(0.0, 0.0), ccw)) }];
+    let leg = |ccw| {
+        [Leg {
+            to: p3(10.0, 0.0, 4.0),
+            arc: Some((p2(0.0, 0.0), ccw)),
+        }]
+    };
     let up = certify(&wall(11.0), start, &leg(false), R, &p, Some(0.2));
     assert_eq!(up, Err("the ring ramp bites the wall".into()));
-    assert_eq!(certify(&wall(11.0), start, &leg(true), R, &p, Some(0.2)), Ok(()));
+    assert_eq!(
+        certify(&wall(11.0), start, &leg(true), R, &p, Some(0.2)),
+        Ok(())
+    );
     // A bow that keeps the ball radius from the wall is no bite.
-    assert_eq!(certify(&wall(12.0), start, &leg(false), R, &p, Some(0.2)), Ok(()));
+    assert_eq!(
+        certify(&wall(12.0), start, &leg(false), R, &p, Some(0.2)),
+        Ok(())
+    );
     // Three times the tolerance deep is one.
     assert!(certify(&wall(11.94), start, &leg(false), R, &p, Some(0.2)).is_err());
 }
@@ -64,7 +79,12 @@ fn an_arc_is_proved_along_its_bow() {
 fn a_fitted_move_steeper_than_the_ramp_angle_is_refused() {
     let p = params();
     let slope = 15.0_f64.to_radians().tan();
-    let legs = |drop: f64| [Leg { to: p3(10.0, 0.0, 5.0 - drop), arc: None }];
+    let legs = |drop: f64| {
+        [Leg {
+            to: p3(10.0, 0.0, 5.0 - drop),
+            arc: None,
+        }]
+    };
     let start = p3(0.0, 0.0, 5.0);
     assert!(certify(&wall(50.0), start, &legs(10.0 * slope), R, &p, Some(slope)).is_ok());
     assert!(certify(&wall(50.0), start, &legs(10.2 * slope), R, &p, Some(slope)).is_err());
@@ -75,9 +95,17 @@ fn a_fitted_move_steeper_than_the_ramp_angle_is_refused() {
 #[test]
 fn an_open_run_zig_zags_in_a_few_arcs() {
     let p = params();
-    let poly: Vec<Point2> = (0..=60).map(|i| f64::from(i) * std::f64::consts::FRAC_PI_2 / 60.0).map(|a| p2(20.0 * a.cos(), 20.0 * a.sin())).collect();
-    let (start, legs) = lay(&wall(90.0), &poly, false, 20.0, 0.0, R, &p, true, &Some).expect("the ramp is laid");
-    assert!(legs.len() <= 6 && legs.iter().all(|l| l.arc.is_some()), "{} legs", legs.len());
+    let poly: Vec<Point2> = (0..=60)
+        .map(|i| f64::from(i) * std::f64::consts::FRAC_PI_2 / 60.0)
+        .map(|a| p2(20.0 * a.cos(), 20.0 * a.sin()))
+        .collect();
+    let (start, legs) =
+        lay(&wall(90.0), &poly, false, 20.0, 0.0, R, &p, true, &Some).expect("the ramp is laid");
+    assert!(
+        legs.len() <= 6 && legs.iter().all(|l| l.arc.is_some()),
+        "{} legs",
+        legs.len()
+    );
     let end = legs.last().expect("a last leg").to;
     assert_eq!((end.x, end.y, end.z), (20.0, 0.0, 0.0));
     let mut b = PathBuilder::new(start);
@@ -87,12 +115,18 @@ fn an_open_run_zig_zags_in_a_few_arcs() {
         .iter()
         .flat_map(|m| m.segments3(1e-4))
         .map(|(u, v)| {
-            assert!((p2(u.x, u.y).x.hypot(u.y) - 20.0).abs() < 0.02, "off the run at {u:?}");
+            assert!(
+                (p2(u.x, u.y).x.hypot(u.y) - 20.0).abs() < 0.02,
+                "off the run at {u:?}"
+            );
             (v.x - u.x).hypot(v.y - u.y)
         })
         .sum();
     let need = 20.0 / 15.0_f64.to_radians().tan();
-    assert!(run > need - 0.02 && run < need * 1.01, "{run} mm of ramp for {need}");
+    assert!(
+        run > need - 0.02 && run < need * 1.01,
+        "{run} mm of ramp for {need}"
+    );
 }
 
 /// Only a level cut above the ring counts, and the last one.

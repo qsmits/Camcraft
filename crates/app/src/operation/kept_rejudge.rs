@@ -27,7 +27,7 @@ use crate::cl::{Move, Toolpath};
 use crate::schema::Operation;
 use crate::verify;
 
-use super::generate::{contain_into, stock_to_leave_of, DepthLaw};
+use super::generate::{DepthLaw, contain_into, stock_to_leave_of};
 use super::{keep_law, mark_law};
 
 /// Whether `op`'s kind can read parts beside its source at all - a cheap
@@ -41,7 +41,12 @@ fn may_keep(op: &Operation) -> bool {
 /// the refusal, naming the op and the first part it enters. An op whose
 /// inputs can no longer be read is refused too: no verdict is no pass.
 #[must_use]
-pub fn moved_part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath) -> Option<String> {
+pub fn moved_part_problem(
+    world: &World,
+    name: &str,
+    op: &Operation,
+    path: &Toolpath,
+) -> Option<String> {
     part_problem(world, name, op, path, false)
 }
 
@@ -50,11 +55,22 @@ pub fn moved_part_problem(world: &World, name: &str, op: &Operation, path: &Tool
 /// same live judge - so the post's refusal names the op, the part and
 /// the way out, also for a part that was there at generation.
 #[must_use]
-pub fn stock_edge_problem(world: &World, name: &str, op: &Operation, path: &Toolpath) -> Option<String> {
+pub fn stock_edge_problem(
+    world: &World,
+    name: &str,
+    op: &Operation,
+    path: &Toolpath,
+) -> Option<String> {
     part_problem(world, name, op, path, true)
 }
 
-fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, known: bool) -> Option<String> {
+fn part_problem(
+    world: &World,
+    name: &str,
+    op: &Operation,
+    path: &Toolpath,
+    known: bool,
+) -> Option<String> {
     if !may_keep(op) {
         return None;
     }
@@ -66,19 +82,33 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     let collected = super::collect_job(world, op, name);
     let job = match collected {
         Ok(job) => job,
-        Err(e) => return Some(format!("{name}: the parts beside its source cannot be read again ({e}); regenerate it")),
+        Err(e) => {
+            return Some(format!(
+                "{name}: the parts beside its source cannot be read again ({e}); regenerate it"
+            ));
+        }
     };
     if matches!(op.params, super::OpParams::MultiAxisDeburr { .. }) {
         // Posed moves have no column-stock verdict. Re-read the stock
         // before accepting a cache, including stock changed after generation.
-        if let Err(e) = super::multiaxis_deburr_op::audit_stock(job.stock_facets.as_deref(), &job.material, job.frame.as_ref()) {
+        if let Err(e) = super::multiaxis_deburr_op::audit_stock(
+            job.stock_facets.as_deref(),
+            &job.material,
+            job.frame.as_ref(),
+        ) {
             return Some(format!("{name}: {e}"));
         }
     }
     if job.keep_parts.is_empty() && job.neighbour_parts.is_empty() {
         return None;
     }
-    let parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
+    let parts = keep_law::kept_parts_named(
+        world,
+        op.setup.as_deref(),
+        &op.params,
+        &op.src,
+        job.part_solid,
+    );
     let geom = job.tool.geom();
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);
@@ -105,27 +135,71 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     } else {
         Law::Keep
     };
-    let budget = job.hs.top.zip(job.hs.bottom).map_or(0.0, |(t, b)| mark_law::budget(t, b, mark_law::cutter_depth_limit(&job.params, &job.tool)));
+    let budget = job.hs.top.zip(job.hs.bottom).map_or(0.0, |(t, b)| {
+        mark_law::budget(t, b, mark_law::cutter_depth_limit(&job.params, &job.tool))
+    });
     // The thread grant generation gave (#1071 x #1205): only over round walls.
-    let thread_bores = if law == Law::Hole { thread_grant(&job) } else { Vec::new() };
+    let thread_bores = if law == Law::Hole {
+        thread_grant(&job)
+    } else {
+        Vec::new()
+    };
     // The laws run in the frame generation judged in: a 3+2 op's local one.
     let local = job.frame.as_ref().map(|f| local_path(f, path));
     let judged = local.as_ref().unwrap_or(path);
     for (part, facets) in parts {
-        let facets = job.frame.as_ref().map_or(facets.clone(), |f| f.local_facets(&facets));
+        let facets = job
+            .frame
+            .as_ref()
+            .map_or(facets.clone(), |f| f.local_facets(&facets));
         let found = match law {
-            Law::Cross => cross_problem(judged, &facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }),
+            Law::Cross => cross_problem(judged, &facets, &job, &cutter)
+                .map(|w| if local.is_none() { w } else { String::new() }),
             _ => {
                 let judge = |c: &verify::Cutter, bores: &[verify::ThreadBore]| {
                     let mut w = Vec::new();
                     match law {
                         Law::Mark => {
-                            mark_law::mark_into(&mut w, judged, &facets, c, budget, excess, job.material.file_tolerance);
+                            mark_law::mark_into(
+                                &mut w,
+                                judged,
+                                &facets,
+                                c,
+                                budget,
+                                excess,
+                                job.material.file_tolerance,
+                            );
                         }
-                        Law::Hole => contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores),
+                        Law::Hole => contain_into(
+                            &mut w,
+                            judged,
+                            &facets,
+                            c,
+                            DepthLaw::Contain,
+                            stl,
+                            excess,
+                            job.material.file_tolerance,
+                            &job.params,
+                            bores,
+                        ),
                         _ => {
-                            contain_into(&mut w, judged, &facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
-                            super::keep_law::note_stock_chamfer_gouges(&job.params, job.part_solid, &mut w);
+                            contain_into(
+                                &mut w,
+                                judged,
+                                &facets,
+                                c,
+                                DepthLaw::Keep,
+                                stl,
+                                excess,
+                                job.material.file_tolerance,
+                                &job.params,
+                                &[],
+                            );
+                            super::keep_law::note_stock_chamfer_gouges(
+                                &job.params,
+                                job.part_solid,
+                                &mut w,
+                            );
                         }
                     }
                     w
@@ -133,10 +207,23 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                 let mut warns = judge(&cutter, &thread_bores);
                 // #266: a tap's fluted edge is read at its thread's core,
                 // as at generation (the core takes no thread grant there).
-                super::tap_core::acquit(&mut warns, &job.tool, &job.params, super::tap_pair::on_path(job.tap_pair.as_ref(), judged), |core| {
-                    let g = core.geom();
-                    judge(&verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, job.body.as_ref()).with_neck(holder.neck.clone())), &[])
-                });
+                super::tap_core::acquit(
+                    &mut warns,
+                    &job.tool,
+                    &job.params,
+                    super::tap_pair::on_path(job.tap_pair.as_ref(), judged),
+                    |core| {
+                        let g = core.geom();
+                        judge(
+                            &verify::Cutter::of(core).with_body(
+                                &g,
+                                &crate::tool_body::stack(&g, job.body.as_ref())
+                                    .with_neck(holder.neck.clone()),
+                            ),
+                            &[],
+                        )
+                    },
+                );
                 warns.iter().find(|w| w.blocks_post()).map(|w| {
                     if local.is_none() {
                         w.to_string()
@@ -152,11 +239,17 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
         };
         if let Some(w) = found {
             // A local path's move numbers are not the posted path's: said only upright.
-            let what = if w.is_empty() { String::new() } else { format!(" ({w})") };
+            let what = if w.is_empty() {
+                String::new()
+            } else {
+                format!(" ({w})")
+            };
             return Some(if known {
                 format!("{name} breaks into part '{part}'{what}")
             } else {
-                format!("{name} now cuts part '{part}'{what} - a part moved, added or no longer workholding since it was generated; regenerate it")
+                format!(
+                    "{name} now cuts part '{part}'{what} - a part moved, added or no longer workholding since it was generated; regenerate it"
+                )
             });
         }
     }
@@ -180,24 +273,38 @@ enum Law {
 /// A stock-source cross drill's chain judged against one kept part by the
 /// radial law generation ran (`cross_spindle::cross_drill` ->
 /// `cross_part::part_clear`): the refusal's words, or `None` when clear.
-fn cross_problem(path: &Toolpath, facets: &[crate::geometry::Triangle], job: &super::GenJob, cutter: &verify::Cutter) -> Option<String> {
+fn cross_problem(
+    path: &Toolpath,
+    facets: &[crate::geometry::Triangle],
+    job: &super::GenJob,
+    cutter: &verify::Cutter,
+) -> Option<String> {
     let crate::operation::OpParams::Drill { cross, .. } = &job.params else {
         return None;
     };
-    super::cross_part::part_clear(path, facets, &job.tool, cutter, cross, job.material.excess).err().map(|e| e.to_string())
+    super::cross_part::part_clear(path, facets, &job.tool, cutter, cross, job.material.excess)
+        .err()
+        .map(|e| e.to_string())
 }
 
 /// A part-source cross drill's chain against one of the setup's other
 /// parts: generation ran `cross_part::neighbours_clear` beside the plain
 /// solid law (#1641), so the post runs both too. `None` for any other op.
-fn neighbour_cross_problem(path: &Toolpath, facets: &[crate::geometry::Triangle], job: &super::GenJob, cutter: &verify::Cutter) -> Option<String> {
+fn neighbour_cross_problem(
+    path: &Toolpath,
+    facets: &[crate::geometry::Triangle],
+    job: &super::GenJob,
+    cutter: &verify::Cutter,
+) -> Option<String> {
     let crate::operation::OpParams::Drill { cross, .. } = &job.params else {
         return None;
     };
     if !job.part_solid || cross.is_empty() {
         return None;
     }
-    super::cross_part::neighbours_clear(path, facets, &job.tool, cutter, cross, job.material.excess).err().map(|e| e.to_string())
+    super::cross_part::neighbours_clear(path, facets, &job.tool, cutter, cross, job.material.excess)
+        .err()
+        .map(|e| e.to_string())
 }
 
 /// A Thread's solid-law grant as generation gave it (`thread_op::bores`):
@@ -206,7 +313,10 @@ fn neighbour_cross_problem(path: &Toolpath, facets: &[crate::geometry::Triangle]
 /// Any failure to read it is no grant, the teeth judged at full radius -
 /// the stricter law.
 fn thread_grant(job: &super::GenJob) -> Vec<crate::verify::ThreadBore> {
-    let crate::operation::OpParams::Thread { external: false, .. } = &job.params else {
+    let crate::operation::OpParams::Thread {
+        external: false, ..
+    } = &job.params
+    else {
         return super::thread_op::bores(&job.tool, &job.params, false);
     };
     let oz = job.frame.as_ref().map_or(0.0, |f| f.origin.z);
@@ -217,8 +327,16 @@ fn thread_grant(job: &super::GenJob) -> Vec<crate::verify::ThreadBore> {
         face_top: job.hs.face_top.map(|v| v - oz),
         retract: job.hs.retract.map(|v| v - oz),
     };
-    let facets = job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets));
-    job.thread_walls.on(super::thread_op::grant_of(&facets, &job.tool, &job.params, &hl))
+    let facets = job.frame.as_ref().map_or_else(
+        || job.material.facets.clone(),
+        |f| f.local_facets(&job.material.facets),
+    );
+    job.thread_walls.on(super::thread_op::grant_of(
+        &facets,
+        &job.tool,
+        &job.params,
+        &hl,
+    ))
 }
 
 /// A posted (world) path back in a 3+2 frame's local coordinates: every
@@ -232,8 +350,17 @@ pub(super) fn local_path(f: &crate::cl::TiltedFrame, path: &Toolpath) -> Toolpat
         .flat_map(|m| {
             m.segments3(crate::machining2d::ARC_FIT_TOL)
                 .into_iter()
-                .map(|(a, b)| Move { from: f.to_local(a), to: f.to_local(b), arc: None, axis: None, ..*m })
+                .map(|(a, b)| Move {
+                    from: f.to_local(a),
+                    to: f.to_local(b),
+                    arc: None,
+                    axis: None,
+                    ..*m
+                })
         })
         .collect();
-    Toolpath { moves, ..path.clone() }
+    Toolpath {
+        moves,
+        ..path.clone()
+    }
 }

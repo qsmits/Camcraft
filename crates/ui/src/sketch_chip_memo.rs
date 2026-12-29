@@ -43,13 +43,23 @@ thread_local! {
 /// Uncached chip text of one sketch pick. None for a pick that is not a
 /// sketch feature.
 #[must_use]
-pub(crate) fn sketch_chip_fresh(world: &World, entity: &str, feature: &FeatureSel, unit: Unit) -> Option<Chip> {
+pub(crate) fn sketch_chip_fresh(
+    world: &World,
+    entity: &str,
+    feature: &FeatureSel,
+    unit: Unit,
+) -> Option<Chip> {
     let found = camcraft_app::sketch::find(world, entity);
     let chip = match feature {
         FeatureSel::SketchChain(id) => {
             let read = found.and_then(|(_, sk)| {
                 let ch = sk.data.chains().find(*id)?;
-                Some((ch.length(), ch.is_closed(), ch.layer().to_owned(), ch.bounds()))
+                Some((
+                    ch.length(),
+                    ch.is_closed(),
+                    ch.layer().to_owned(),
+                    ch.bounds(),
+                ))
             });
             match read {
                 Some((len, true, layer, Some((lo, hi)))) => (
@@ -62,9 +72,14 @@ pub(crate) fn sketch_chip_fresh(world: &World, entity: &str, feature: &FeatureSe
                     ),
                     false,
                 ),
-                Some((len, _, layer, _)) => {
-                    (format!("open · {} {} · {layer}", units::len(len, unit, 1), unit.suffix()), false)
-                }
+                Some((len, _, layer, _)) => (
+                    format!(
+                        "open · {} {} · {layer}",
+                        units::len(len, unit, 1),
+                        unit.suffix()
+                    ),
+                    false,
+                ),
                 None => ("missing".to_owned(), true),
             }
         }
@@ -89,8 +104,16 @@ pub(crate) fn sketch_chip_fresh(world: &World, entity: &str, feature: &FeatureSe
 /// [`sketch_chip_fresh`], memoized by the entity, its live drawing
 /// allocation, the pick and the display unit.
 #[must_use]
-pub(crate) fn sketch_chip(world: &World, entity: &str, feature: &FeatureSel, unit: Unit) -> Option<Chip> {
-    if !matches!(feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) {
+pub(crate) fn sketch_chip(
+    world: &World,
+    entity: &str,
+    feature: &FeatureSel,
+    unit: Unit,
+) -> Option<Chip> {
+    if !matches!(
+        feature,
+        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
+    ) {
         return None;
     }
     let found = camcraft_app::sketch::find(world, entity);
@@ -158,13 +181,34 @@ mod tests {
         let mut hist = History::default();
         hist.execute(
             &world,
-            SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, Location::default())
-                .expect("stock"),
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 100.0,
+                    dy: 100.0,
+                    dz: 10.0,
+                },
+                Location::default(),
+            )
+            .expect("stock"),
         );
-        let cmd = ImportDxf::from_bytes(&world, None, "plate.dxf", &dxf("40"), &DxfOptions::default()).expect("dxf");
+        let cmd = ImportDxf::from_bytes(
+            &world,
+            None,
+            "plate.dxf",
+            &dxf("40"),
+            &DxfOptions::default(),
+        )
+        .expect("dxf");
         hist.execute(&world, cmd);
         let (_, sk) = camcraft_app::sketch::find(&world, "plate").expect("sketch");
-        let cut = sk.data.chains().by_layer("cut").first().map(|c| c.id()).expect("cut chain");
+        let cut = sk
+            .data
+            .chains()
+            .by_layer("cut")
+            .first()
+            .map(|c| c.id())
+            .expect("cut chain");
         let chain = FeatureSel::SketchChain(cut);
         let layer = FeatureSel::SketchLayer("holes".into());
         let mm = Unit::Millimeters;
@@ -176,13 +220,21 @@ mod tests {
             assert_eq!(sketch_chip(&world, "plate", &chain, mm), first);
         }
         assert_eq!(first, sketch_chip_fresh(&world, "plate", &chain, mm));
-        assert!(first.as_ref().is_some_and(|(t, m)| t.starts_with("closed · 140") && !m), "{first:?}");
+        assert!(
+            first
+                .as_ref()
+                .is_some_and(|(t, m)| t.starts_with("closed · 140") && !m),
+            "{first:?}"
+        );
         assert_eq!(sketch_chip_builds() - b0, 1, "a still read builds nothing");
 
         // Changed display unit.
         let b1 = sketch_chip_builds();
         let inch = sketch_chip(&world, "plate", &chain, Unit::Inches);
-        assert_eq!(inch, sketch_chip_fresh(&world, "plate", &chain, Unit::Inches));
+        assert_eq!(
+            inch,
+            sketch_chip_fresh(&world, "plate", &chain, Unit::Inches)
+        );
         assert_ne!(inch, first);
         assert_eq!(sketch_chip_builds() - b1, 1);
 
@@ -194,7 +246,14 @@ mod tests {
 
         // Replaced drawing under the same name: a new allocation, a new read.
         hist.execute(&world, DeleteEntity::new(&world, "plate").expect("delete"));
-        let cmd = ImportDxf::from_bytes(&world, None, "plate.dxf", &dxf("60"), &DxfOptions::default()).expect("dxf2");
+        let cmd = ImportDxf::from_bytes(
+            &world,
+            None,
+            "plate.dxf",
+            &dxf("60"),
+            &DxfOptions::default(),
+        )
+        .expect("dxf2");
         hist.execute(&world, cmd);
         let b3 = sketch_chip(&world, "plate", &chain, mm);
         assert_eq!(b3, sketch_chip_fresh(&world, "plate", &chain, mm));

@@ -1,10 +1,12 @@
 //! View state and command dispatch for persistent model groups (#4596).
 //!
 //! Provenance: CamCraft's own Browser grouping and undoable command law.
-use std::collections::HashSet;
-use camcraft_app::{commands, model_group};
 use crate::egui_app::browser_tree::BrowserSection;
-use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};
+use crate::state::{
+    CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget,
+};
+use camcraft_app::{commands, model_group};
+use std::collections::HashSet;
 #[path = "state_model_group_action.rs"]
 mod action;
 pub use action::ModelGroupAction;
@@ -38,7 +40,8 @@ pub enum ModelGroupPicker {
 impl State {
     #[must_use]
     pub(crate) fn model_group_expanded(&self, key: &str) -> bool {
-        self.browser_folds.is_open(&model_group_fold_key(key), false)
+        self.browser_folds
+            .is_open(&model_group_fold_key(key), false)
     }
 
     /// Hide state for one model, including its group's eye. The individual
@@ -193,13 +196,20 @@ impl State {
     }
 
     pub(crate) fn run_action_with_model_groups(&mut self, action: CommandKind) {
-        let Some(action) = self.tool_edits_first(action) else { return };
+        let Some(action) = self.tool_edits_first(action) else {
+            return;
+        };
         let before_entries = self.history.done_entry_ids();
         let before_doc = self.doc_version;
         self.run_action(action);
         let history_changed = self.history.done_entry_ids() != before_entries;
-        if self.history.in_group() && history_changed { self.history.cancel_group(); }
-        if history_changed || self.doc_version != before_doc { self.reconcile_model_group_view(); self.follow_subject(); }
+        if self.history.in_group() && history_changed {
+            self.history.cancel_group();
+        }
+        if history_changed || self.doc_version != before_doc {
+            self.reconcile_model_group_view();
+            self.follow_subject();
+        }
     }
 
     pub(crate) fn note_external_model_group_change(&mut self) {

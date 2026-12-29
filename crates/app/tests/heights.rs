@@ -14,14 +14,14 @@ use camcraft_app::commands::{
     AddTool, CommandError, CreateOperation, CreateSetup, DeleteEntity, GenerateOperation, History,
     ImportModel, SetSetupWorkOffset, SetStock, SetWcsOrigin,
 };
-use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
+use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpStatus, SrcRef};
 use camcraft_app::project;
 use camcraft_app::schema::{Location, STOCK_NAME};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -68,7 +68,12 @@ fn stock_and_block() -> (World, History) {
 /// nothing else varied - (enum variants take no functional-update syntax,
 /// so the three heights are the only knobs this literal exposes).
 fn pocket(clearance_z: Height, top_z: Height, bottom_z: Height) -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, blend_radius: None, tilt: None,
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
+        blend_radius: None,
+        tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 3.0,
         stock_to_leave: 0.0,
@@ -127,9 +132,11 @@ fn work_offset_reference_reads_the_slots_plane() {
     // and the diagnostic says what to do about it.
     let g54 = h(HeightReference::WorkOffset, 0.0);
     assert_eq!(g54.z(&world), None);
-    assert!(operation::missing_source(&world, None, None, g54.reference)
-        .unwrap()
-        .contains("no origin yet"));
+    assert!(
+        operation::missing_source(&world, None, None, g54.reference)
+            .unwrap()
+            .contains("no origin yet")
+    );
     history.execute(
         &world,
         SetWcsOrigin::new(&world, at(0.0, 0.0, -2.0)).expect("place G54"),
@@ -140,25 +147,44 @@ fn work_offset_reference_reads_the_slots_plane() {
     // G59 changes the word the post writes, never the plane a height
     // reads; placing it at the origin reads the origin ("placed at 0" is
     // a real placement).
-    history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    history.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("label G55"));
+    history.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
+    );
+    history.execute(
+        &world,
+        SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("label G55"),
+    );
     assert_eq!(g54.z(&world), Some(-2.0), "the label moved nothing");
     history.execute(
         &world,
         SetWcsOrigin::new(&world, at(0.0, 0.0, 7.0)).expect("re-place the WCS"),
     );
-    history.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(5)).expect("label G59"));
+    history.execute(
+        &world,
+        SetSetupWorkOffset::new(&world, "Setup1", Some(5)).expect("label G59"),
+    );
     assert_eq!(g54.z(&world), Some(7.0));
-    history.execute(&world, SetWcsOrigin::new(&world, at(0.0, 0.0, 0.0)).expect("WCS to 0"));
+    history.execute(
+        &world,
+        SetWcsOrigin::new(&world, at(0.0, 0.0, 0.0)).expect("WCS to 0"),
+    );
     assert_eq!(g54.z(&world), Some(0.0));
     // Back to the default word: the same WCS.
-    history.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", None).expect("unlabel"));
+    history.execute(
+        &world,
+        SetSetupWorkOffset::new(&world, "Setup1", None).expect("unlabel"),
+    );
     // Only the plane's z feeds a height: XY and rotations stay outside.
     history.execute(
         &world,
         SetWcsOrigin::new(&world, at(99.0, 99.0, -2.0)).expect("slide G54"),
     );
-    assert_eq!(g54.z(&world), Some(-2.0), "a Z reference reads the plane's height");
+    assert_eq!(
+        g54.z(&world),
+        Some(-2.0),
+        "a Z reference reads the plane's height"
+    );
 }
 
 #[test]
@@ -177,7 +203,14 @@ fn resolve_params_agrees_with_resolving_heights_one_by_one() {
         h(HeightReference::WorkOffset, 0.0),
     );
     let r = operation::resolve_params(&world, None, None, &params).expect("all sources stand");
-    if let OpParams::Pocket { clearance_z, top_z, bottom_z, retract_z, .. } = &params {
+    if let OpParams::Pocket {
+        clearance_z,
+        top_z,
+        bottom_z,
+        retract_z,
+        ..
+    } = &params
+    {
         assert_eq!(r.clearance, clearance_z.z(&world).unwrap());
         assert_eq!(r.top, top_z.z(&world));
         assert_eq!(r.bottom, bottom_z.z(&world));
@@ -185,10 +218,16 @@ fn resolve_params_agrees_with_resolving_heights_one_by_one() {
     } else {
         unreachable!();
     }
-    assert_eq!((Some(r.clearance), r.top, r.bottom), (Some(25.0), Some(9.0), Some(-1.0)));
+    assert_eq!(
+        (Some(r.clearance), r.top, r.bottom),
+        (Some(25.0), Some(9.0), Some(-1.0))
+    );
     assert_eq!(r.depth(), (Some(9.0), Some(-1.0)));
     // resolve_map hands panels and verify the same pair.
-    assert_eq!(operation::resolve_map(&world, None, None, &params), (Some(9.0), Some(-1.0)));
+    assert_eq!(
+        operation::resolve_map(&world, None, None, &params),
+        (Some(9.0), Some(-1.0))
+    );
 }
 
 #[test]
@@ -205,18 +244,23 @@ fn missing_sources_are_an_honest_mixed_state() {
     let top = h(HeightReference::TopOfModel, 0.0);
     let bottom = h(HeightReference::WorkOffset, 0.0);
     assert_eq!(clearance.z(&world), None);
-    assert!(operation::missing_source(&world, None, None, clearance.reference)
-        .unwrap()
-        .contains("no stock yet"));
+    assert!(
+        operation::missing_source(&world, None, None, clearance.reference)
+            .unwrap()
+            .contains("no stock yet")
+    );
     assert_eq!(top.z(&world), None);
-    assert!(operation::missing_source(&world, None, None, top.reference)
-        .unwrap()
-        .contains("no model loaded"));
+    assert!(
+        operation::missing_source(&world, None, None, top.reference)
+            .unwrap()
+            .contains("no model loaded")
+    );
     assert_eq!(bottom.z(&world), Some(0.0));
     // The same three in a params set refuse as a whole; the message
     // names the height and its source, never a silent z.
     let params = pocket(clearance, top, bottom);
-    let err = operation::resolve_params(&world, None, None, &params).expect_err("no stock, no model");
+    let err =
+        operation::resolve_params(&world, None, None, &params).expect_err("no stock, no model");
     assert!(err.contains("Clearance Z"), "{err}");
     assert!(err.contains("no stock yet"), "{err}");
 }
@@ -239,7 +283,10 @@ fn generate_refuses_an_unresolved_height_and_names_the_operation() {
     );
     // Deleting the model leaves the op (commands own their fields) but
     // its Top-of-model reference now dangles: generation refuses.
-    history.execute(&world, DeleteEntity::new(&world, "block").expect("delete block"));
+    history.execute(
+        &world,
+        DeleteEntity::new(&world, "block").expect("delete block"),
+    );
     let err = match GenerateOperation::new(&world, "P1") {
         Err(CommandError::Machining(m)) => m,
         Err(other) => panic!("expected a machining refusal, got {other:?}"),
@@ -247,7 +294,10 @@ fn generate_refuses_an_unresolved_height_and_names_the_operation() {
     };
     assert!(err.contains("P1"), "names the operation: {err}");
     assert!(err.contains("Top of Part Z"), "names the height: {err}");
-    assert!(err.contains("no model loaded"), "says what is missing: {err}");
+    assert!(
+        err.contains("no model loaded"),
+        "says what is missing: {err}"
+    );
     let op = model::find_by_name(&world, "P1").expect("op");
     assert_eq!(
         operation::status_of(&world, &op),
@@ -266,10 +316,13 @@ fn depth_ordering_is_checked_on_resolved_values() {
     let up = pocket(
         Height::fixed(25.0),
         h(HeightReference::BottomOfModel, 0.0), // 5.0
-        h(HeightReference::TopOfModel, 0.0),     // 9.0 - above its own top
+        h(HeightReference::TopOfModel, 0.0),    // 9.0 - above its own top
     );
     assert!(up.is_sane(), "each number is fine on its own");
-    assert!(!operation::depth_sane(&world, None, None, &up), "but 5 -> 9 cuts upward");
+    assert!(
+        !operation::depth_sane(&world, None, None, &up),
+        "but 5 -> 9 cuts upward"
+    );
     let unsight = pocket(
         Height::fixed(25.0),
         h(HeightReference::WorkOffset, 0.0), // G54 never placed here
@@ -281,8 +334,8 @@ fn depth_ordering_is_checked_on_resolved_values() {
     );
     let ok = pocket(
         Height::fixed(25.0),
-        h(HeightReference::TopOfModel, 0.0),     // 9.0
-        h(HeightReference::BottomOfModel, 0.0),  // 5.0
+        h(HeightReference::TopOfModel, 0.0),    // 9.0
+        h(HeightReference::BottomOfModel, 0.0), // 5.0
     );
     assert!(operation::depth_sane(&world, None, None, &ok));
 }
@@ -322,15 +375,17 @@ fn moving_a_source_stales_an_operation_that_references_it() {
     );
     let params = pocket(
         h(HeightReference::TopOfStock, 5.0),
-        h(HeightReference::WorkOffset, 0.0),     // 4.0
-        h(HeightReference::WorkOffset, -3.0),    // 1.0
+        h(HeightReference::WorkOffset, 0.0),  // 4.0
+        h(HeightReference::WorkOffset, -3.0), // 1.0
     );
     history.execute(
         &world,
-        CreateOperation::new(&world, "P1", "EM-0400-2FL", SrcRef::Stock, params)
-            .expect("create"),
+        CreateOperation::new(&world, "P1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "P1").expect("generate"),
+    );
     let op = model::find_by_name(&world, "P1").expect("op");
     assert_eq!(operation::status_of(&world, &op), OpStatus::Ok);
     history.execute(
@@ -342,7 +397,10 @@ fn moving_a_source_stales_an_operation_that_references_it() {
         OpStatus::Stale,
         "the same params over a moved plane are a different cut",
     );
-    history.execute(&world, GenerateOperation::new(&world, "P1").expect("regenerate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "P1").expect("regenerate"),
+    );
     assert_eq!(operation::status_of(&world, &op), OpStatus::Ok);
 
     // Raising the stock moves the rapids plane the same way.
@@ -370,7 +428,12 @@ fn v5_numeric_heights_land_as_fixed_to_the_bit() {
     project::open(&world, text).expect("v5 must migrate");
     let op = model::find_by_name(&world, "Op1").expect("op");
     match model::operation_of(&world, &op).expect("params").params {
-        OpParams::Pocket { clearance_z, top_z, bottom_z, .. } => {
+        OpParams::Pocket {
+            clearance_z,
+            top_z,
+            bottom_z,
+            ..
+        } => {
             assert!(clearance_z.is_fixed() && top_z.is_fixed() && bottom_z.is_fixed());
             assert_eq!(
                 clearance_z.offset.to_bits(),
@@ -385,18 +448,26 @@ fn v5_numeric_heights_land_as_fixed_to_the_bit() {
 
     // Resaved, the same number is an explicit expression - and reopens
     // with identical bits.
-    let path = std::env::temp_dir()
-        .join(format!("camcraft_heights_v5_{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft_heights_v5_{}.camproj",
+        std::process::id()
+    ));
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
-    assert!(saved.contains("\"reference\": \"fixed\""), "v6 writes expressions: {saved}");
+    assert!(
+        saved.contains("\"reference\": \"fixed\""),
+        "v6 writes expressions: {saved}"
+    );
     let world2 = new_world();
     project::open(&world2, &saved).expect("reopen");
     let op2 = model::find_by_name(&world2, "Op1").expect("op2");
     match model::operation_of(&world2, &op2).expect("params").params {
         OpParams::Pocket { clearance_z, .. } => {
-            assert_eq!(clearance_z.offset.to_bits(), 20.123456789012345f64.to_bits());
+            assert_eq!(
+                clearance_z.offset.to_bits(),
+                20.123456789012345f64.to_bits()
+            );
         }
         _ => unreachable!(),
     }
@@ -422,20 +493,33 @@ fn references_and_placements_survive_a_project_roundtrip() {
         &world,
         CreateOperation::new(&world, "P1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"),
     );
-    let path = std::env::temp_dir()
-        .join(format!("camcraft_heights_rt_{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft_heights_rt_{}.camproj",
+        std::process::id()
+    ));
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
-    assert!(saved.contains("\"work_offset\""), "the work-offset reference is stored: {saved}");
-    assert!(!saved.contains("\"slot\""), "with no slot of its own (#329)");
-    assert!(saved.contains("\"top_of_stock\""), "and the stock reference");
+    assert!(
+        saved.contains("\"work_offset\""),
+        "the work-offset reference is stored: {saved}"
+    );
+    assert!(
+        !saved.contains("\"slot\""),
+        "with no slot of its own (#329)"
+    );
+    assert!(
+        saved.contains("\"top_of_stock\""),
+        "and the stock reference"
+    );
 
     let world2 = new_world();
     project::open(&world2, &saved).expect("load");
     let op2 = model::find_by_name(&world2, "P1").expect("op");
     match model::operation_of(&world2, &op2).expect("params").params {
-        OpParams::Pocket { top_z, bottom_z, .. } => {
+        OpParams::Pocket {
+            top_z, bottom_z, ..
+        } => {
             assert_eq!(top_z, h(HeightReference::WorkOffset, 0.0));
             assert_eq!(bottom_z, h(HeightReference::BottomOfStock, 1.5));
         }

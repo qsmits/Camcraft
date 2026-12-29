@@ -91,7 +91,9 @@ fn length(what: &str, label: &str, v: f64) -> Result<(), String> {
         return Err(format!("{what} {label} must be a finite length (got {v})"));
     }
     if v <= 0.0 {
-        return Err(format!("{what} {label} must be more than zero (got {v} mm)"));
+        return Err(format!(
+            "{what} {label} must be more than zero (got {v} mm)"
+        ));
     }
     if v > MAX_DIM {
         return Err(format!("{what} {label} {v:.3} mm is over {MAX_DIM} mm"));
@@ -104,7 +106,10 @@ fn coordinate(what: &str, label: &str, p: [f64; 2]) -> Result<(), String> {
     if p.iter().all(|v| v.is_finite() && v.abs() <= MAX_DIM) {
         Ok(())
     } else {
-        Err(format!("{what} {label} [{}, {}] must be finite and within {MAX_DIM} mm of the jaw's frame", p[0], p[1]))
+        Err(format!(
+            "{what} {label} [{}, {}] must be finite and within {MAX_DIM} mm of the jaw's frame",
+            p[0], p[1]
+        ))
     }
 }
 
@@ -112,7 +117,9 @@ fn coordinate(what: &str, label: &str, p: [f64; 2]) -> Result<(), String> {
 pub fn check_depth(what: &str, depth: f64, height: f64) -> Result<(), String> {
     length(what, "nest depth", depth)?;
     if depth > height {
-        return Err(format!("{what} nest depth {depth:.3} mm is more than the jaw height {height:.3} mm"));
+        return Err(format!(
+            "{what} nest depth {depth:.3} mm is more than the jaw height {height:.3} mm"
+        ));
     }
     Ok(())
 }
@@ -122,7 +129,11 @@ pub fn check_depth(what: &str, depth: f64, height: f64) -> Result<(), String> {
 fn sides(r: f64) -> usize {
     let half = ((r - NEST_SAG) / r).clamp(-1.0, 1.0).acos();
     let n = (std::f64::consts::PI / half).ceil();
-    if n.is_finite() { (n as usize).clamp(MIN_SIDES, MAX_SIDES) } else { MAX_SIDES }
+    if n.is_finite() {
+        (n as usize).clamp(MIN_SIDES, MAX_SIDES)
+    } else {
+        MAX_SIDES
+    }
 }
 
 impl Nest {
@@ -135,7 +146,10 @@ impl Nest {
     pub fn check(&self, what: &str, width: f64, height: f64, thickness: f64) -> Result<(), String> {
         check_depth(what, self.depth, height)?;
         if !self.clearance.is_finite() || self.clearance < 0.0 || self.clearance > MAX_DIM {
-            return Err(format!("{what} nest clearance must be zero or a finite length up to {MAX_DIM} mm (got {})", self.clearance));
+            return Err(format!(
+                "{what} nest clearance must be zero or a finite length up to {MAX_DIM} mm (got {})",
+                self.clearance
+            ));
         }
         match &self.shape {
             NestShape::Circle { diameter, centre } => {
@@ -145,7 +159,9 @@ impl Nest {
             NestShape::Outline { loops } => {
                 let count: usize = loops.iter().map(Vec::len).sum();
                 if loops.is_empty() || count > MAX_NEST_POINTS {
-                    return Err(format!("{what} nest outline must have 1 to {MAX_NEST_POINTS} points in all (got {count})"));
+                    return Err(format!(
+                        "{what} nest outline must have 1 to {MAX_NEST_POINTS} points in all (got {count})"
+                    ));
                 }
                 for p in loops.iter().flatten() {
                     coordinate(what, "nest outline point", *p)?;
@@ -182,7 +198,11 @@ impl Nest {
                 if region.area() <= MIN_AREA {
                     return Err(format!("{what} nest outline encloses no area"));
                 }
-                if self.clearance > 0.0 { region.offset(self.clearance).map_err(bad) } else { Ok(region) }
+                if self.clearance > 0.0 {
+                    region.offset(self.clearance).map_err(bad)
+                } else {
+                    Ok(region)
+                }
             }
         }
     }
@@ -191,10 +211,19 @@ impl Nest {
     /// when it cannot be grown.
     pub(crate) fn cut(&self) -> Option<NestShape> {
         Some(match &self.shape {
-            NestShape::Circle { diameter, centre } => NestShape::Circle { diameter: diameter + 2.0 * self.clearance, centre: *centre },
+            NestShape::Circle { diameter, centre } => NestShape::Circle {
+                diameter: diameter + 2.0 * self.clearance,
+                centre: *centre,
+            },
             NestShape::Outline { .. } => {
                 let region = self.region("Soft jaw").ok()?;
-                NestShape::Outline { loops: region.loops().iter().map(|l| l.points().iter().map(|p| [p.x, p.y]).collect()).collect() }
+                NestShape::Outline {
+                    loops: region
+                        .loops()
+                        .iter()
+                        .map(|l| l.points().iter().map(|p| [p.x, p.y]).collect())
+                        .collect(),
+                }
             }
         })
     }
@@ -204,8 +233,10 @@ impl Nest {
         let bad = |e| format!("{what} nest: {e}");
         let hw = 0.5 * width;
         let corners = [(-hw, 0.0), (hw, 0.0), (hw, thickness), (-hw, thickness)];
-        let jaw = Region::new(vec![Loop::new(corners.iter().map(|c| Point2::new(c.0, c.1)).collect()).map_err(bad)?])
-            .map_err(bad)?;
+        let jaw = Region::new(vec![
+            Loop::new(corners.iter().map(|c| Point2::new(c.0, c.1)).collect()).map_err(bad)?,
+        ])
+        .map_err(bad)?;
         let nest = self.region(what)?;
         if jaw.intersect(&nest).map_err(bad)?.area() <= MIN_AREA {
             return Err(format!(
@@ -215,23 +246,35 @@ impl Nest {
         }
         let left = jaw.difference(&nest).map_err(bad)?;
         if left.area() <= MIN_AREA {
-            return Err(format!("{what} nest takes the whole jaw top: nothing is left to hold the part"));
+            return Err(format!(
+                "{what} nest takes the whole jaw top: nothing is left to hold the part"
+            ));
         }
         Ok(left)
     }
 
     /// The jaw's closed shells with this nest cut in (the nest assumed
     /// checked with [`check`](Self::check)).
-    pub fn jaw_solid(&self, width: f64, height: f64, thickness: f64) -> Result<Vec<Triangle>, String> {
+    pub fn jaw_solid(
+        &self,
+        width: f64,
+        height: f64,
+        thickness: f64,
+    ) -> Result<Vec<Triangle>, String> {
         let what = "Soft jaw";
         let floor = height - self.depth;
         let left = self.top(what, width, thickness)?;
         let mut tris = if floor > 0.0 {
-            cuboid(Point3::new(-0.5 * width, 0.0, 0.0), Point3::new(0.5 * width, thickness, floor))
+            cuboid(
+                Point3::new(-0.5 * width, 0.0, 0.0),
+                Point3::new(0.5 * width, thickness, floor),
+            )
         } else {
             Vec::new()
         };
-        tris.extend(extrude(&left, floor.max(0.0), height).map_err(|e| format!("{what} nest: {e}"))?);
+        tris.extend(
+            extrude(&left, floor.max(0.0), height).map_err(|e| format!("{what} nest: {e}"))?,
+        );
         Ok(tris)
     }
 }
@@ -242,7 +285,14 @@ impl Nest {
 fn extrude(region: &Region, z0: f64, z1: f64) -> Result<Vec<Triangle>, String> {
     let caps = region.triangles().map_err(|e| e.to_string())?;
     let at = |p: Point2, z: f64| Point3::new(p.x, p.y, z);
-    let mut tris = Vec::with_capacity(2 * caps.len() + 2 * region.loops().iter().map(|l| l.points().len()).sum::<usize>());
+    let mut tris = Vec::with_capacity(
+        2 * caps.len()
+            + 2 * region
+                .loops()
+                .iter()
+                .map(|l| l.points().len())
+                .sum::<usize>(),
+    );
     for [a, b, c] in caps {
         let ccw = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) >= 0.0;
         let (b, c) = if ccw { (b, c) } else { (c, b) };
@@ -273,10 +323,16 @@ fn clip_below(t: &Triangle, top: f64) -> Vec<Triangle> {
         }
         if pin != qin {
             let s = (top - p.z) / (q.z - p.z);
-            poly.push(Point3::new(p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s, top));
+            poly.push(Point3::new(
+                p.x + (q.x - p.x) * s,
+                p.y + (q.y - p.y) * s,
+                top,
+            ));
         }
     }
-    (1..poly.len().saturating_sub(1)).map(|k| Triangle::new(poly[0], poly[k], poly[k + 1])).collect()
+    (1..poly.len().saturating_sub(1))
+        .map(|k| Triangle::new(poly[0], poly[k], poly[k + 1]))
+        .collect()
 }
 
 /// The outline of part `part`, as setup `setup` holds it, in the frame of
@@ -295,25 +351,39 @@ pub fn outline_from_part(
     depth: f64,
 ) -> Result<NestShape, String> {
     check_depth("Soft jaw", depth, height)?;
-    let entity = model::find_by_name(world, part).ok_or_else(|| format!("no part '{part}' to cut the nest from"))?;
+    let entity = model::find_by_name(world, part)
+        .ok_or_else(|| format!("no part '{part}' to cut the nest from"))?;
     if !setup_align::is_part(world, &entity) {
         return Err(format!("'{part}' is not a part: a nest is cut from a part"));
     }
-    let tris = setup_align::facets_in(world, &entity, setup).ok_or_else(|| format!("part '{part}' has no mesh"))?;
+    let tris = setup_align::facets_in(world, &entity, setup)
+        .ok_or_else(|| format!("part '{part}' has no mesh"))?;
     let inv = quat_conjugate(at.rot);
     let local = |p: Point3| quat_rotate_point(inv, p - at.pos);
-    let tris: Vec<Triangle> = tris.iter().map(|t| Triangle::new(local(t.a), local(t.b), local(t.c))).collect();
+    let tris: Vec<Triangle> = tris
+        .iter()
+        .map(|t| Triangle::new(local(t.a), local(t.b), local(t.c)))
+        .collect();
     let floor = height - depth;
-    let bad = |e: &dyn std::fmt::Display| format!("part '{part}' cannot be sectioned for the nest: {e}");
+    let bad =
+        |e: &dyn std::fmt::Display| format!("part '{part}' cannot be sectioned for the nest: {e}");
     let section = slice::material_above(&tris, floor).map_err(|e| bad(&e))?;
     let lower: Vec<Triangle> = tris.iter().flat_map(|t| clip_below(t, height)).collect();
     let shadow = slice::shadow_above(&lower, floor).map_err(|e| bad(&e))?;
-    let all = if shadow.is_empty() { section } else { section.union(&shadow).map_err(|e| bad(&e))? };
+    let all = if shadow.is_empty() {
+        section
+    } else {
+        section.union(&shadow).map_err(|e| bad(&e))?
+    };
     if all.area() <= MIN_AREA {
         return Err(format!(
             "part '{part}' has no material between the nest floor Z {floor:.3} and the jaw top Z {height:.3} (in the jaw's frame)"
         ));
     }
-    let loops = all.loops().iter().map(|l| l.points().iter().map(|p| [p.x, p.y]).collect()).collect();
+    let loops = all
+        .loops()
+        .iter()
+        .map(|l| l.points().iter().map(|p| [p.x, p.y]).collect())
+        .collect();
     Ok(NestShape::Outline { loops })
 }

@@ -11,8 +11,8 @@
 //! app::posting, cl::frame, post::post (tormach.cps).
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, LoadMachine,
-    SelectPost, SetSetupWcsFromPivot, SetStock,
+    AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
+    LoadMachine, SelectPost, SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -45,7 +45,9 @@ fn slot(tilt: Option<Tilt>) -> OpParams {
         plunge_feed: 300.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt,
         extend_start: 0.0,
@@ -56,28 +58,46 @@ fn slot(tilt: Option<Tilt>) -> OpParams {
 }
 
 fn tilt(basis_version: u8, a_deg: f64, b_deg: f64) -> Option<Tilt> {
-    Some(Tilt { basis_version, a_deg, b_deg, origin: [0.0; 3] })
+    Some(Tilt {
+        basis_version,
+        a_deg,
+        b_deg,
+        origin: [0.0; 3],
+    })
 }
 
 /// A 50 mm bar along machine X on the Tormach 770MX + microARC 4 (A only).
 fn bar_world() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"));
+    h.execute(
+        &world,
+        LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"),
+    );
     h.execute(
         &world,
         SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
     );
     let stock = SetStock::new(
         &world,
-        StockShape::Box { dx: 60.0, dy: 50.0, dz: 50.0 },
-        Location { pos: Point3::new(20.0, 0.0, -25.0), ..Location::default() },
+        StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 50.0,
+        },
+        Location {
+            pos: Point3::new(20.0, 0.0, -25.0),
+            ..Location::default()
+        },
     )
     .expect("stock");
     h.execute(&world, stock);
     // #5455: the bar is centred on the A line, so the WCS origin is on the pivot.
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
+    h.execute(
+        &world,
+        SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"),
+    );
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
     t.diameter = 6.0;
     t.shank_d = 6.0;
@@ -89,12 +109,18 @@ fn bar_world() -> (World, History) {
 }
 
 fn create(world: &World, h: &mut History, name: &str, t: Option<Tilt>) {
-    h.execute(world, CreateOperation::new(world, name, TOOL, SrcRef::Stock, slot(t)).expect(name));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, TOOL, SrcRef::Stock, slot(t)).expect(name),
+    );
 }
 
 fn generate_all(world: &World, h: &mut History) {
     for (name, _) in camcraft_app::setup::operation_order(world) {
-        h.execute(world, GenerateOperation::new(world, &name).expect("generate"));
+        h.execute(
+            world,
+            GenerateOperation::new(world, &name).expect("generate"),
+        );
     }
 }
 
@@ -130,14 +156,19 @@ fn posted_xy(program: &str) -> Vec<(String, Vec<(String, String)>)> {
 fn assert_same_local_xy(world: &World) {
     // #8377: a folder of this call's own; three tests of one process call this.
     let dir = tempfile::tempdir().expect("temp dir");
-    let posted = posting::post_setup(world, &dir.path().join("post.nc")).expect("posts on microARC 4");
+    let posted =
+        posting::post_setup(world, &dir.path().join("post.nc")).expect("posts on microARC 4");
     let sections = posted_xy(&posted.program);
     let Some((_, reference)) = sections.iter().find(|(n, _)| n == "A0") else {
-        panic!("no A0 section in:
-{}", posted.program);
+        panic!(
+            "no A0 section in:
+{}",
+            posted.program
+        );
     };
     assert!(
-        reference.contains(&("10".into(), "0".into())) && reference.contains(&("30".into(), "0".into())),
+        reference.contains(&("10".into(), "0".into()))
+            && reference.contains(&("30".into(), "0".into())),
         "the untilted slot runs X10 Y0 -> X30 Y0: {reference:?}"
     );
     for (name, feeds) in &sections {
@@ -175,15 +206,21 @@ fn the_local_xy_check_posts_to_a_file_that_no_other_test_names() {
 /// A saved project whose `Legacy` tilt has no `basis_version`: the file
 /// shape that a pre-#2133 CamCraft wrote.
 fn legacy_file(world: &World) -> String {
-    let mut file: Value = serde_json::from_str(&project::save_text(world).expect("save")).expect("json");
+    let mut file: Value =
+        serde_json::from_str(&project::save_text(world).expect("save")).expect("json");
     let entity = file["entities"]
         .as_array_mut()
         .expect("entities")
         .iter_mut()
         .find(|e| e["name"] == "Legacy")
         .expect("legacy operation");
-    let tilt = entity["operation"]["params"]["slot"]["tilt"].as_object_mut().expect("tilt");
-    assert!(tilt.remove("basis_version").is_some(), "the current file states the basis");
+    let tilt = entity["operation"]["params"]["slot"]["tilt"]
+        .as_object_mut()
+        .expect("tilt");
+    assert!(
+        tilt.remove("basis_version").is_some(),
+        "the current file states the basis"
+    );
     file.to_string()
 }
 
@@ -195,7 +232,11 @@ fn opened(text: &str) -> World {
 
 fn legacy_tilt(world: &World) -> Tilt {
     let entity = model::find_by_name(world, "Legacy").expect("legacy operation");
-    model::operation_of(world, &entity).expect("definition").params.tilt().expect("tilt")
+    model::operation_of(world, &entity)
+        .expect("definition")
+        .params
+        .tilt()
+        .expect("tilt")
 }
 
 #[test]
@@ -204,17 +245,35 @@ fn a_legacy_tilt_edited_to_a0_b180_on_the_operation_page_posts_the_same_local_xy
     create(&world, &mut h, "A0", None);
     create(&world, &mut h, "Legacy", tilt(1, 90.0, 0.0));
     let world = opened(&legacy_file(&world));
-    assert_eq!(legacy_tilt(&world).basis_version, 0, "a file without the key loads the legacy basis");
+    assert_eq!(
+        legacy_tilt(&world).basis_version,
+        0,
+        "a file without the key loads the legacy basis"
+    );
     let mut h = History::default();
     // The page edits the angle fields of the loaded tilt in place.
     let mut edited = legacy_tilt(&world);
     edited.a_deg = 0.0;
     edited.b_deg = 180.0;
-    h.execute(&world, EditOperationParams::new(&world, "Legacy", slot(Some(edited))).expect("edit"));
-    assert_eq!(legacy_tilt(&world).basis_version, 1, "new angles take the current basis");
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "Legacy", slot(Some(edited))).expect("edit"),
+    );
+    assert_eq!(
+        legacy_tilt(&world).basis_version,
+        1,
+        "new angles take the current basis"
+    );
     h.undo(&world);
-    assert_eq!(legacy_tilt(&world).basis_version, 0, "undo restores the legacy tilt");
-    assert_eq!((legacy_tilt(&world).a_deg, legacy_tilt(&world).b_deg), (90.0, 0.0));
+    assert_eq!(
+        legacy_tilt(&world).basis_version,
+        0,
+        "undo restores the legacy tilt"
+    );
+    assert_eq!(
+        (legacy_tilt(&world).a_deg, legacy_tilt(&world).b_deg),
+        (90.0, 0.0)
+    );
     h.redo(&world);
     generate_all(&world, &mut h);
     assert_same_local_xy(&world);
@@ -228,7 +287,10 @@ fn a_legacy_tilt_keeps_its_basis_when_its_angles_do_not_change() {
     let mut h = History::default();
     let mut moved = legacy_tilt(&world);
     moved.origin = [1.0, 0.0, 0.0];
-    h.execute(&world, EditOperationParams::new(&world, "Legacy", slot(Some(moved))).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "Legacy", slot(Some(moved))).expect("edit"),
+    );
     assert_eq!(
         legacy_tilt(&world).basis_version,
         0,
@@ -247,7 +309,10 @@ fn mcp_call(server: &mut Server, id: i64, name: &str, args: Value) -> (bool, Str
     let result = &reply["result"];
     let is_err = result["isError"] == json!(true);
     let text = if is_err {
-        result["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
     } else {
         result["structuredContent"].to_string()
     };
@@ -260,8 +325,14 @@ fn a_legacy_tilt_edited_to_a0_b180_over_mcp_posts_the_same_local_xy() {
     create(&world, &mut h, "A0", None);
     create(&world, &mut h, "Legacy", tilt(1, -90.0, 0.0));
     let dir = std::env::temp_dir();
-    let old = dir.join(format!("camcraft_2599_legacy_{}.camproj", std::process::id()));
-    let new = dir.join(format!("camcraft_2599_edited_{}.camproj", std::process::id()));
+    let old = dir.join(format!(
+        "camcraft_2599_legacy_{}.camproj",
+        std::process::id()
+    ));
+    let new = dir.join(format!(
+        "camcraft_2599_edited_{}.camproj",
+        std::process::id()
+    ));
     std::fs::write(&old, legacy_file(&world)).expect("write legacy file");
 
     let mut server = Server::new();

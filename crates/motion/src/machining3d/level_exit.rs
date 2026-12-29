@@ -22,7 +22,7 @@ use crate::entry_arc::arc_lead_swept;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::Link;
-use crate::machining2d::{chord_clears, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, chord_clears};
 
 /// The radii tried: the arc radius (the tool diameter when unset), then
 /// halved twice.
@@ -42,7 +42,11 @@ fn end_dir(m: &Move, z: f64) -> Option<Point2> {
         None => Point2::new(m.to.x - m.from.x, m.to.y - m.from.y),
         Some(a) if a.plane == ArcPlane::Xy => {
             let (rx, ry) = (m.to.x - a.center.x, m.to.y - a.center.y);
-            if a.ccw { Point2::new(-ry, rx) } else { Point2::new(ry, -rx) }
+            if a.ccw {
+                Point2::new(-ry, rx)
+            } else {
+                Point2::new(ry, -rx)
+            }
         }
         Some(_) => return None,
     };
@@ -60,7 +64,10 @@ pub(super) fn close(b: &mut PathBuilder, lvl: &LevelCtx, ceiling: f64, seam: Opt
     }
     let letter = super::developed_entry::letter(seam);
     let say = |b: &mut PathBuilder, why: &str| {
-        b.note(format!("level {letter} {:.3}: lead-out: {why} - a straight lift instead", lvl.z));
+        b.note(format!(
+            "level {letter} {:.3}: lead-out: {why} - a straight lift instead",
+            lvl.z
+        ));
     };
     if lvl.field.is_some() {
         return say(b, "the arc is not proved onto a lifted shell");
@@ -85,14 +92,20 @@ pub(super) fn close(b: &mut PathBuilder, lvl: &LevelCtx, ceiling: f64, seam: Opt
             break;
         }
         let back = Point2::new(-d.x, -d.y);
-        match arc_lead_swept(e, back, lvl.z + h, lvl.z, rad, 0.0, ARC_FIT_TOL, |s, q| chord_clears(lvl.cen, s, q)) {
+        match arc_lead_swept(e, back, lvl.z + h, lvl.z, rad, 0.0, ARC_FIT_TOL, |s, q| {
+            chord_clears(lvl.cen, s, q)
+        }) {
             Ok(l) => {
                 // The fan runs from the top down onto `e`: fly it back up.
                 let n = l.fan.len();
                 for q in l.fan[..n.saturating_sub(1)].iter().rev() {
                     b.push(MoveKind::Feed, *q, Some(p.feed));
                 }
-                b.push(MoveKind::Feed, Point3::new(l.start.x, l.start.y, l.top), Some(p.feed));
+                b.push(
+                    MoveKind::Feed,
+                    Point3::new(l.start.x, l.start.y, l.top),
+                    Some(p.feed),
+                );
                 return;
             }
             Err(w) => why = w,

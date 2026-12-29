@@ -13,9 +13,9 @@
 //! a counterbore is threaded from the counterbore floor down); the model
 //! reading is our own design. No vendor material consulted.
 
-use crate::geometry::{Point3, Triangle};
 use super::face::GenError;
 use super::thread_mill::{ThreadHole, ThreadParams};
+use crate::geometry::{Point3, Triangle};
 use crate::verify::WALL_SAG;
 
 /// How far a narrow-wall vertex may stand off the record's radius, mm:
@@ -42,7 +42,11 @@ pub fn resolve_thread_steps(facets: &[Triangle], plan: &mut ThreadParams) -> Res
         let (x, y, d) = (h.xy.x + 0.0, h.xy.y + 0.0, h.radius * 2.0);
         // A vertex that is no number could stand anywhere: the step and
         // the bore cannot be read past it, so nothing is assumed.
-        if facets.iter().any(|t| [t.a, t.b, t.c].iter().any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))) {
+        if facets.iter().any(|t| {
+            [t.a, t.b, t.c]
+                .iter()
+                .any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))
+        }) {
             return Err(at(format!(
                 "the stepped hole at ({x:.3}, {y:.3}): the model holds a vertex that is not a finite number, so the \
                  step above the thread cannot be read"
@@ -84,7 +88,9 @@ fn narrow_top(facets: &[Triangle], h: &ThreadHole) -> Option<f64> {
     let off = |p: crate::geometry::Point3| ((p.x - h.xy.x).hypot(p.y - h.xy.y) - h.radius).abs();
     let mut spans: Vec<(f64, f64)> = facets
         .iter()
-        .filter(|t| t.normal().z.abs() < WALL_NZ && [t.a, t.b, t.c].iter().all(|p| off(*p) <= R_TOL))
+        .filter(|t| {
+            t.normal().z.abs() < WALL_NZ && [t.a, t.b, t.c].iter().all(|p| off(*p) <= R_TOL)
+        })
         .map(|t| (t.a.z.min(t.b.z).min(t.c.z), t.a.z.max(t.b.z).max(t.c.z)))
         .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
         .collect();
@@ -97,7 +103,8 @@ fn narrow_top(facets: &[Triangle], h: &ThreadHole) -> Option<f64> {
             _ => Some((lo, hi)),
         };
     }
-    run.filter(|(rl, rh)| *rl <= h.floor_z + Z_TOL && *rh >= h.floor_z - Z_TOL).map(|(_, rh)| rh)
+    run.filter(|(rl, rh)| *rl <= h.floor_z + Z_TOL && *rh >= h.floor_z - Z_TOL)
+        .map(|(_, rh)| rh)
 }
 
 /// The lowest height above the narrow bore's `top`, up to the hole's
@@ -134,7 +141,11 @@ fn clip(poly: &[Point3], at: f64, keep_above: bool) -> Vec<Point3> {
             let dz = b.z - a.z;
             if dz.abs() > f64::EPSILON {
                 let u = ((at - a.z) / dz).clamp(0.0, 1.0);
-                out.push(Point3::new(a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), at));
+                out.push(Point3::new(
+                    a.x + u * (b.x - a.x),
+                    a.y + u * (b.y - a.y),
+                    at,
+                ));
             }
         }
     }
@@ -160,7 +171,11 @@ fn xy_distance(poly: &[Point3], x: f64, y: f64) -> f64 {
             }
         }
         let len2 = ex * ex + ey * ey;
-        let u = if len2 > 0.0 { (((x - a.x) * ex + (y - a.y) * ey) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        let u = if len2 > 0.0 {
+            (((x - a.x) * ex + (y - a.y) * ey) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         least = least.min((a.x + u * ex - x).hypot(a.y + u * ey - y));
     }
     // A polygon seen edge-on from above (a vertical wall) covers no

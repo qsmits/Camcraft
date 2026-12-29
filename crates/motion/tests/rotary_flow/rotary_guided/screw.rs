@@ -56,7 +56,11 @@ pub(super) fn twisted_hex() -> Vec<Triangle> {
 pub(super) fn skin(facets: &[Triangle], lo: f64, hi: f64) -> Vec<Point3> {
     let m = 4;
     let mut out = Vec::new();
-    let side = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|q| q.z >= lo && q.z <= hi && q.x.hypot(q.y) > 1.0);
+    let side = |t: &&Triangle| {
+        [t.a, t.b, t.c]
+            .iter()
+            .all(|q| q.z >= lo && q.z <= hi && q.x.hypot(q.y) > 1.0)
+    };
     for t in facets.iter().filter(side) {
         for i in 0..=m {
             for j in 0..=m - i {
@@ -92,13 +96,23 @@ fn the_steep_screw_keeps_the_cusp_on_its_twisted_flanks() {
     let (lo, hi) = (-1.5, 1.5);
     let near: Vec<Vec<Point3>> = runs(&path, r)
         .iter()
-        .map(|run| run.iter().copied().filter(|c| c.z > lo - 2.0 * r && c.z < hi + 2.0 * r).collect())
+        .map(|run| {
+            run.iter()
+                .copied()
+                .filter(|c| c.z > lo - 2.0 * r && c.z < hi + 2.0 * r)
+                .collect()
+        })
         .collect();
     let pts = skin(&facets, lo, hi);
     assert!(pts.len() > 3000, "the pin read only {} points", pts.len());
     let (mut worst, mut at) = (0.0f64, Point3::ZERO);
     for &q in &pts {
-        let d = near.iter().filter(|run| run.len() > 1).map(|run| nearest(q, run)).fold(f64::INFINITY, f64::min) - r;
+        let d = near
+            .iter()
+            .filter(|run| run.len() > 1)
+            .map(|run| nearest(q, run))
+            .fold(f64::INFINITY, f64::min)
+            - r;
         if d > worst {
             (worst, at) = (d, q);
         }
@@ -106,13 +120,24 @@ fn the_steep_screw_keeps_the_cusp_on_its_twisted_flanks() {
     // The cusp, plus the tolerance for what stands between the grid
     // stations the spacing is read at (the chord walk, the push-out's
     // margin): read 0.250 mm before #6461's ridge read, 0.082 after.
-    assert!(worst <= tol + tol, "the part stands {worst:.3} mm outside every ball at {at:?} ({} passes)", near.len());
+    assert!(
+        worst <= tol + tol,
+        "the part stands {worst:.3} mm outside every ball at {at:?} ({} passes)",
+        near.len()
+    );
 }
 
 /// The radius the fold note names as the largest ball that fits.
 fn fits(note: &str) -> f64 {
-    let at = note.find("radius at most ").expect("the note names the ball that fits") + "radius at most ".len();
-    note[at..].split(' ').next().and_then(|w| w.parse().ok()).expect("a number")
+    let at = note
+        .find("radius at most ")
+        .expect("the note names the ball that fits")
+        + "radius at most ".len();
+    note[at..]
+        .split(' ')
+        .next()
+        .and_then(|w| w.parse().ok())
+        .expect("a number")
 }
 
 #[test]
@@ -126,9 +151,16 @@ fn a_ball_wider_than_the_screws_fold_is_named_in_the_notes() {
     let tool = ball(6.0);
     let guide = curve(CORNER, |v| K * v, -HALF, HALF, 200);
     let path = plan(&[guide], &facets, &params(&tool, None)).expect("the screw plans");
-    let note = path.notes.iter().find(|n| n.contains("folds concavely")).cloned();
+    let note = path
+        .notes
+        .iter()
+        .find(|n| n.contains("folds concavely"))
+        .cloned();
     let note = note.unwrap_or_else(|| panic!("no fold named: {:?}", path.notes));
-    assert!(note.contains("tighter than the 3.000 mm ball radius"), "{note}");
+    assert!(
+        note.contains("tighter than the 3.000 mm ball radius"),
+        "{note}"
+    );
     // The saddle's fold across the passes is about 2.4 mm at mid-flat.
     let r = fits(&note);
     assert!((1.5..3.0).contains(&r), "{note}");

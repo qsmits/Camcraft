@@ -15,7 +15,10 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{
+    CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine,
+    SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
@@ -45,7 +48,12 @@ fn machine() -> String {
 fn opening() -> Mesh {
     let (r, hx, hy) = (2.0, 18.0, 8.0);
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [(hx, hy, 0.0_f64), (-hx, hy, 90.0), (-hx, -hy, 180.0), (hx, -hy, 270.0)] {
+    for (cx, cy, a0) in [
+        (hx, hy, 0.0_f64),
+        (-hx, hy, 90.0),
+        (-hx, -hy, 180.0),
+        (hx, -hy, 270.0),
+    ] {
         for s in 0..=6 {
             let t = (a0 + 15.0 * f64::from(s)).to_radians();
             pts.push((cx + r * t.cos(), cy + r * t.sin()));
@@ -55,8 +63,16 @@ fn opening() -> Mesh {
     let mut f = Vec::new();
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 12.0), p(a, 12.0), p(b, 12.0)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), p(b, 0.0), p(a, 0.0)));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 12.0),
+            p(a, 12.0),
+            p(b, 12.0),
+        ));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            p(b, 0.0),
+            p(a, 0.0),
+        ));
         f.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 12.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 12.0), p(a, 12.0)));
     }
@@ -64,7 +80,12 @@ fn opening() -> Mesh {
 }
 
 fn two_tabs() -> WireTabs {
-    WireTabs { count: Some(2), width: Some(1.0), at: vec![[0.0, 10.0], [0.0, -10.0]], cutoff_condition: "C120".into() }
+    WireTabs {
+        count: Some(2),
+        width: Some(1.0),
+        at: vec![[0.0, 10.0], [0.0, -10.0]],
+        cutoff_condition: "C120".into(),
+    }
 }
 
 fn die(tabs: Option<WireTabs>, capture: bool) -> WireContourOp {
@@ -76,7 +97,13 @@ fn die(tabs: Option<WireTabs>, capture: bool) -> WireContourOp {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Die,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(0.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks {
+            start: vec![camcraft_app::path_picks::PathPick::xy(
+                camcraft_app::geo2d::Point2::new(0.0, 0.0),
+            )],
+            exit: Vec::new(),
+            tabs: Vec::new(),
+        },
         tabs,
         capture,
         both_pieces_restrained: false,
@@ -96,16 +123,39 @@ fn doc(op: WireContourOp) -> World {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(&machine()).expect("the fixture parses");
-    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
     h.execute(
         &world,
-        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25))
-            .expect("wire"),
+        LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"),
+    );
+    h.execute(
+        &world,
+        camcraft_app::commands::AddTool::new(
+            &world,
+            "EDM-W025",
+            camcraft_app::wire_tools::wire_tool(0.25),
+        )
+        .expect("wire"),
     );
     h.execute(&world, ImportModel::from_mesh("opening", opening()));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 12.0 }, Location::default()).expect("stock");
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 12.0,
+        },
+        Location::default(),
+    )
+    .expect("stock");
     h.execute(&world, stock);
-    let c = CreateOperation::new(&world, "Die1", "EDM-W025", SrcRef::Entity("opening".into()), OpParams::WireContour(op)).expect("op");
+    let c = CreateOperation::new(
+        &world,
+        "Die1",
+        "EDM-W025",
+        SrcRef::Entity("opening".into()),
+        OpParams::WireContour(op),
+    )
+    .expect("op");
     h.execute(&world, c);
     world
 }
@@ -113,13 +163,19 @@ fn doc(op: WireContourOp) -> World {
 fn generated(op: WireContourOp) -> World {
     let world = doc(op);
     let mut h = History::default();
-    h.execute(&world, GenerateOperation::new(&world, "Die1").expect("generates"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Die1").expect("generates"),
+    );
     world
 }
 
 fn refusal(op: WireContourOp) -> String {
     let world = doc(op);
-    GenerateOperation::new(&world, "Die1").err().expect("refused").to_string()
+    GenerateOperation::new(&world, "Die1")
+        .err()
+        .expect("refused")
+        .to_string()
 }
 
 fn cps() -> &'static str {
@@ -134,24 +190,43 @@ fn a_die_with_two_tabs_holds_its_slug_until_the_cut_off() {
     let world = generated(die(Some(two_tabs()), false));
     let e = model::find_by_name(&world, "Die1").expect("op");
     let path = model::toolpath_of(&world, &e).expect("generated").path;
-    let split = camcraft_app::wire_edm::cutoff_split(&path, Point2::new(0.0, 0.0), 2).expect("a tabbed path");
+    let split = camcraft_app::wire_edm::cutoff_split(&path, Point2::new(0.0, 0.0), 2)
+        .expect("a tabbed path");
     // The main cut never crosses a tab's gap: no main move reaches X0 on the top or bottom side.
     for m in &path.moves[..split] {
         let crosses = (m.from.x < -0.5 && m.to.x > 0.5) || (m.to.x < -0.5 && m.from.x > 0.5);
-        assert!(!(crosses && m.from.y.abs() > 9.0 && m.to.y.abs() > 9.0), "the main cut crosses a tab: {m:?}");
+        assert!(
+            !(crosses && m.from.y.abs() > 9.0 && m.to.y.abs() > 9.0),
+            "the main cut crosses a tab: {m:?}"
+        );
     }
     // The cut-off crosses each tab exactly once each way.
     // Across a gap: from one end (X -/+0.665, the width plus the kerf) to the other.
     let gap_end = |x: f64| (x.abs() - 0.665).abs() < 1e-6;
-    let across = |m: &&camcraft_app::cl::Move| gap_end(m.from.x) && gap_end(m.to.x) && m.from.x * m.to.x < 0.0 && m.from.y.abs() > 9.0;
-    assert_eq!(path.moves[..split].iter().filter(across).count(), 0, "the main cut leaves the tabs");
+    let across = |m: &&camcraft_app::cl::Move| {
+        gap_end(m.from.x) && gap_end(m.to.x) && m.from.x * m.to.x < 0.0 && m.from.y.abs() > 9.0
+    };
+    assert_eq!(
+        path.moves[..split].iter().filter(across).count(),
+        0,
+        "the main cut leaves the tabs"
+    );
     let across = path.moves[split..].iter().filter(across).count();
     assert_eq!(across, 4, "two tabs, cut and retraced");
-    assert!(path.notes.iter().any(|n| n.contains("2 tab(s) of 1.000 mm")), "{:?}", path.notes);
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("2 tab(s) of 1.000 mm")),
+        "{:?}",
+        path.notes
+    );
     let c = posting::wire_clause(&world);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
     let line = c.line.expect("judged");
-    assert!(line.contains("Die1 holds its slug by tabs through the main cut; the tab cut-off frees"), "{line}");
+    assert!(
+        line.contains("Die1 holds its slug by tabs through the main cut; the tab cut-off frees"),
+        "{line}"
+    );
     let out = std::env::temp_dir().join(format!("camcraft-wire-tabs-{}.nc", std::process::id()));
     let posted = posting::post_script(&world, &out, cps()).expect("the tabbed program posts");
     let _ = std::fs::remove_file(&out);
@@ -159,10 +234,17 @@ fn a_die_with_two_tabs_holds_its_slug_until_the_cut_off() {
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(GOLDEN, &text).expect("write golden");
     }
-    assert_eq!(text, std::fs::read_to_string(GOLDEN).expect("golden present"), "the tabbed program drifted from its golden");
+    assert_eq!(
+        text,
+        std::fs::read_to_string(GOLDEN).expect("golden present"),
+        "the tabbed program drifted from its golden"
+    );
     // Said out loud: main cut, stop, then the cut-off with its own condition.
     let main = text.find("FX-COND C110").expect("main condition");
-    let stop = text[main..].find("M00").map(|i| i + main).expect("the stop before the cut-off");
+    let stop = text[main..]
+        .find("M00")
+        .map(|i| i + main)
+        .expect("the stop before the cut-off");
     let off = text.find("FX-COND C120").expect("cut-off condition");
     assert!(main < stop && stop < off, "{text}");
     assert!(text.to_uppercase().contains("TAB CUT-OFF"), "{text}");
@@ -175,13 +257,19 @@ fn an_unheld_slug_is_refused_and_a_capture_passes_it() {
     let world = generated(die(None, false));
     let problems = posting::verification_gate(&world);
     assert!(
-        problems.iter().any(|p| p.starts_with("Die1: wire slug: the slug freed") && p.contains("drops unsupported")),
+        problems
+            .iter()
+            .any(|p| p.starts_with("Die1: wire slug: the slug freed")
+                && p.contains("drops unsupported")),
         "{problems:?}"
     );
     let world = generated(die(None, true));
     let c = posting::wire_clause(&world);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
-    assert!(c.line.is_some_and(|l| l.contains("into the stated capture")));
+    assert!(
+        c.line
+            .is_some_and(|l| l.contains("into the stated capture"))
+    );
 }
 
 /// Every missing or impossible tab parameter is refused by name.
@@ -189,21 +277,101 @@ fn an_unheld_slug_is_refused_and_a_capture_passes_it() {
 fn missing_or_impossible_tab_parameters_are_refused_by_name() {
     let t = two_tabs;
     for (tabs, want) in [
-        (WireTabs { count: None, ..t() }, "the tab count is not stated"),
-        (WireTabs { count: Some(0), ..t() }, "the tab count must be 1 to 64"),
-        (WireTabs { width: None, ..t() }, "the tab width is not stated"),
-        (WireTabs { width: Some(-1.0), ..t() }, "the tab width must be a positive number"),
+        (
+            WireTabs { count: None, ..t() },
+            "the tab count is not stated",
+        ),
+        (
+            WireTabs {
+                count: Some(0),
+                ..t()
+            },
+            "the tab count must be 1 to 64",
+        ),
+        (
+            WireTabs { width: None, ..t() },
+            "the tab width is not stated",
+        ),
+        (
+            WireTabs {
+                width: Some(-1.0),
+                ..t()
+            },
+            "the tab width must be a positive number",
+        ),
         // #8347: less steel than the 0.25 mm wire holds nothing.
-        (WireTabs { width: Some(0.2), ..t() }, "the tab width 0.200 mm is narrower than the cutting wire's diameter 0.250 mm"),
-        (WireTabs { at: Vec::new(), ..t() }, "no tab position is stated"),
-        (WireTabs { count: Some(3), ..t() }, "the tab count is 3 but 2 tab position(s) are stated"),
-        (WireTabs { cutoff_condition: String::new(), ..t() }, "no tab cut-off condition is named"),
-        (WireTabs { cutoff_condition: "C130".into(), ..t() }, "the tab cut-off's condition C130 cuts at a kerf offset"),
-        (WireTabs { cutoff_condition: "C999".into(), ..t() }, "the tab cut-off's condition"),
-        (WireTabs { width: Some(36.0), ..t() }, "does not fit on one straight side"),
-        (WireTabs { at: vec![[0.0, 10.0], [0.5, 10.0]], ..t() }, "tabs 1 and 2 overlap"),
-        (WireTabs { count: Some(1), at: vec![[19.4, 9.4]], ..t() }, "the side there is only"),
-        (WireTabs { count: Some(1), at: vec![[0.0, 3.0]], ..t() }, "stands 6.835 mm from the wire path"),
+        (
+            WireTabs {
+                width: Some(0.2),
+                ..t()
+            },
+            "the tab width 0.200 mm is narrower than the cutting wire's diameter 0.250 mm",
+        ),
+        (
+            WireTabs {
+                at: Vec::new(),
+                ..t()
+            },
+            "no tab position is stated",
+        ),
+        (
+            WireTabs {
+                count: Some(3),
+                ..t()
+            },
+            "the tab count is 3 but 2 tab position(s) are stated",
+        ),
+        (
+            WireTabs {
+                cutoff_condition: String::new(),
+                ..t()
+            },
+            "no tab cut-off condition is named",
+        ),
+        (
+            WireTabs {
+                cutoff_condition: "C130".into(),
+                ..t()
+            },
+            "the tab cut-off's condition C130 cuts at a kerf offset",
+        ),
+        (
+            WireTabs {
+                cutoff_condition: "C999".into(),
+                ..t()
+            },
+            "the tab cut-off's condition",
+        ),
+        (
+            WireTabs {
+                width: Some(36.0),
+                ..t()
+            },
+            "does not fit on one straight side",
+        ),
+        (
+            WireTabs {
+                at: vec![[0.0, 10.0], [0.5, 10.0]],
+                ..t()
+            },
+            "tabs 1 and 2 overlap",
+        ),
+        (
+            WireTabs {
+                count: Some(1),
+                at: vec![[19.4, 9.4]],
+                ..t()
+            },
+            "the side there is only",
+        ),
+        (
+            WireTabs {
+                count: Some(1),
+                at: vec![[0.0, 3.0]],
+                ..t()
+            },
+            "stands 6.835 mm from the wire path",
+        ),
     ] {
         let err = refusal(die(Some(tabs), false));
         assert!(err.contains(want), "want {want:?}, got: {err}");
@@ -218,26 +386,45 @@ fn missing_or_impossible_tab_parameters_are_refused_by_name() {
 #[test]
 fn tabs_with_a_taper_are_refused_by_name_at_every_door() {
     let why = "tabs can't be combined with a taper yet (a 2.000 degree taper is asked) - remove the tabs or set the taper to 0";
-    let tapered = WireContourOp { taper_deg: 2.0, ..die(Some(two_tabs()), false) };
+    let tapered = WireContourOp {
+        taper_deg: 2.0,
+        ..die(Some(two_tabs()), false)
+    };
     // Creation.
     let world = new_world();
     let m = parse_mch(&machine()).expect("the fixture parses");
     let mut h = History::default();
-    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
     h.execute(
         &world,
-        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25))
-            .expect("wire"),
+        LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"),
+    );
+    h.execute(
+        &world,
+        camcraft_app::commands::AddTool::new(
+            &world,
+            "EDM-W025",
+            camcraft_app::wire_tools::wire_tool(0.25),
+        )
+        .expect("wire"),
     );
     h.execute(&world, ImportModel::from_mesh("opening", opening()));
-    let err = CreateOperation::new(&world, "Die1", "EDM-W025", SrcRef::Entity("opening".into()), OpParams::WireContour(tapered.clone()))
-        .err()
-        .expect("refused at creation")
-        .to_string();
+    let err = CreateOperation::new(
+        &world,
+        "Die1",
+        "EDM-W025",
+        SrcRef::Entity("opening".into()),
+        OpParams::WireContour(tapered.clone()),
+    )
+    .err()
+    .expect("refused at creation")
+    .to_string();
     assert!(err.contains(why), "{err}");
     // A params edit onto an untapered tabbed die.
     let world = generated(die(Some(two_tabs()), false));
-    let err = EditOperationParams::new(&world, "Die1", OpParams::WireContour(tapered)).err().expect("refused at the edit").to_string();
+    let err = EditOperationParams::new(&world, "Die1", OpParams::WireContour(tapered))
+        .err()
+        .expect("refused at the edit")
+        .to_string();
     assert!(err.contains(why), "{err}");
     // Generation: a file that states both reaches no command door.
     let file = std::env::temp_dir().join(format!("camcraft-539-taper-{}.ccam", std::process::id()));
@@ -263,7 +450,10 @@ fn tabs_with_a_taper_are_refused_by_name_at_every_door() {
     let loaded = project::load(&back, &file);
     let _ = std::fs::remove_file(&file);
     loaded.expect("load");
-    let err = GenerateOperation::new(&back, "Die1").err().expect("refused at generation").to_string();
+    let err = GenerateOperation::new(&back, "Die1")
+        .err()
+        .expect("refused at generation")
+        .to_string();
     assert!(err.contains("Die1") && err.contains(why), "{err}");
 }
 
@@ -281,23 +471,72 @@ fn punch_in_stock(punch: Mesh, tab: [f64; 2], size: [f64; 2], mid: Point2) -> Wo
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(&machine()).expect("the fixture parses");
-    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
-    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"),
+    );
+    h.execute(
+        &world,
+        camcraft_app::commands::AddTool::new(
+            &world,
+            "EDM-W025",
+            camcraft_app::wire_tools::wire_tool(0.25),
+        )
+        .expect("wire"),
+    );
     h.execute(&world, ImportModel::from_mesh("punch", punch));
-    let at = Location { pos: Point3::new(mid.x, mid.y, 0.0), ..Location::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: size[0], dy: size[1], dz: 12.0 }, at).expect("stock"));
-    let tabs = WireTabs { count: Some(1), width: Some(2.0), at: vec![tab], cutoff_condition: "C120".into() };
-    let mut op = WireContourOp { side: WireSide::Punch, ..die(Some(tabs), false) };
-    op.picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(-23.0, 0.0))];
-    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("punch".into()), OpParams::WireContour(op)).expect("op");
+    let at = Location {
+        pos: Point3::new(mid.x, mid.y, 0.0),
+        ..Location::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: size[0],
+                dy: size[1],
+                dz: 12.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
+    let tabs = WireTabs {
+        count: Some(1),
+        width: Some(2.0),
+        at: vec![tab],
+        cutoff_condition: "C120".into(),
+    };
+    let mut op = WireContourOp {
+        side: WireSide::Punch,
+        ..die(Some(tabs), false)
+    };
+    op.picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+        -23.0, 0.0,
+    ))];
+    let c = CreateOperation::new(
+        &world,
+        "Punch1",
+        "EDM-W025",
+        SrcRef::Entity("punch".into()),
+        OpParams::WireContour(op),
+    )
+    .expect("op");
     h.execute(&world, c);
-    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Punch1").expect("generates"),
+    );
     world
 }
 
 /// #8347: a 40 x 20 punch with its tab at X0 Y-10 on its low side.
 fn edge_punch(edge: f64) -> World {
-    let punch = camcraft_app::geometry::cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 12.0));
+    let punch = camcraft_app::geometry::cube(
+        Point3::new(-20.0, -10.0, 0.0),
+        Point3::new(20.0, 10.0, 12.0),
+    );
     punch_in_plate(punch, [0.0, -10.0], edge)
 }
 
@@ -332,8 +571,14 @@ fn notched_punch(edge: f64) -> World {
         }
     }
     pts.extend([(3.0, -10.0), (20.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]);
-    let outline = camcraft_app::geo2d::Loop::new(pts.into_iter().map(|(x, y)| Point2::new(x, y)).collect()).expect("loop");
-    punch_in_plate(prism(&camcraft_app::geo2d::Region::new(vec![outline]).expect("region")), [0.0, -9.0], edge)
+    let outline =
+        camcraft_app::geo2d::Loop::new(pts.into_iter().map(|(x, y)| Point2::new(x, y)).collect())
+            .expect("loop");
+    punch_in_plate(
+        prism(&camcraft_app::geo2d::Region::new(vec![outline]).expect("region")),
+        [0.0, -9.0],
+        edge,
+    )
 }
 
 /// The world's gate names the loose punch and its post is refused.
@@ -345,7 +590,12 @@ fn assert_refused(world: &World, case: &str) {
 fn assert_refused_as(world: &World, why: &str, case: &str) {
     let out = std::env::temp_dir().join(format!("camcraft-8347-{}.nc", std::process::id()));
     let problems = posting::verification_gate(world);
-    assert!(problems.iter().any(|p| p.starts_with("Punch1: wire slug:") && p.contains(why)), "{case}: {problems:?}");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("Punch1: wire slug:") && p.contains(why)),
+        "{case}: {problems:?}"
+    );
     let err = posting::post_script(world, &out, cps()).expect_err("the loose punch is refused");
     assert!(err.contains(why), "{case}: {err}");
 }
@@ -353,9 +603,16 @@ fn assert_refused_as(world: &World, why: &str, case: &str) {
 /// The world's punch is held by its tab and the program posts.
 fn assert_posts(world: &World, case: &str) {
     let out = std::env::temp_dir().join(format!("camcraft-8347-{}.nc", std::process::id()));
-    assert!(posting::verification_gate(world).is_empty(), "{case}: {:?}", posting::verification_gate(world));
+    assert!(
+        posting::verification_gate(world).is_empty(),
+        "{case}: {:?}",
+        posting::verification_gate(world)
+    );
     let line = posting::wire_clause(world).line.expect("judged");
-    assert!(line.contains("Punch1 holds its slug by tabs through the main cut"), "{case}: {line}");
+    assert!(
+        line.contains("Punch1 holds its slug by tabs through the main cut"),
+        "{case}: {line}"
+    );
     posting::post_script(world, &out, cps()).expect("the held punch posts");
     let _ = std::fs::remove_file(&out);
 }
@@ -392,11 +649,23 @@ fn a_tab_on_a_plug_left_in_a_notch_refuses_the_post() {
 #[test]
 fn a_tab_on_the_smaller_end_of_a_split_bar_refuses_the_post() {
     let bar = |left: f64, right: f64| {
-        let punch = camcraft_app::geometry::cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 12.0));
-        punch_in_stock(punch, [-20.0, 5.0], [right - left, 20.4], Point2::new((left + right) * 0.5, 0.0))
+        let punch = camcraft_app::geometry::cube(
+            Point3::new(-20.0, -10.0, 0.0),
+            Point3::new(20.0, 10.0, 12.0),
+        );
+        punch_in_stock(
+            punch,
+            [-20.0, 5.0],
+            [right - left, 20.4],
+            Point2::new((left + right) * 0.5, 0.0),
+        )
     };
     for past in [0.5, 1.0, 1.5, 2.5, 15.0] {
-        assert_refused_as(&bar(-20.0 - past, 60.0), "splits the stock", &format!("left end {past} mm past the punch"));
+        assert_refused_as(
+            &bar(-20.0 - past, 60.0),
+            "splits the stock",
+            &format!("left end {past} mm past the punch"),
+        );
     }
     assert_posts(&bar(-60.0, 35.0), "tab on the long end");
 }

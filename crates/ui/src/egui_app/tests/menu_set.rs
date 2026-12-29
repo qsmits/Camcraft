@@ -5,8 +5,8 @@
 
 use std::collections::BTreeSet;
 
-use egui::accesskit::Role;
 use super::*;
+use egui::accesskit::Role;
 
 type H = Harness<'static, ShellUi>;
 
@@ -22,7 +22,8 @@ fn the_application_bar_has_only_the_file_menu() {
     assert!(button(&h, panes::FILE_MENU), "File stays in the title bar");
     for title in ["Edit", "View", "Operations", "Window", "Help"] {
         assert!(
-            h.query_by_role_and_label(Role::Button, &format!("{title} menu")).is_none(),
+            h.query_by_role_and_label(Role::Button, &format!("{title} menu"))
+                .is_none(),
             "{title} is not a top-level menu"
         );
     }
@@ -37,15 +38,40 @@ fn every_command_in_the_table_appears_in_exactly_one_menu() {
         seen.extend(panes::menu_rows(m).iter().map(|r| r.id));
     }
     let listed: BTreeSet<&str> = seen.iter().copied().collect();
-    assert_eq!(listed.len(), seen.len(), "a command is on two menus: {seen:?}");
-    let table: BTreeSet<&str> = panes::TABLE.iter().filter(|r| r.menu.is_some()).map(|r| r.id).collect();
+    assert_eq!(
+        listed.len(),
+        seen.len(),
+        "a command is on two menus: {seen:?}"
+    );
+    let table: BTreeSet<&str> = panes::TABLE
+        .iter()
+        .filter(|r| r.menu.is_some())
+        .map(|r| r.id)
+        .collect();
     assert_eq!(listed, table, "a table command is on no menu");
-    assert!(panes::TABLE.iter().all(|r| r.menu.is_some()), "each command of the table has a menu");
-    assert!(panes::menu_rows(panes::Menu::Help).is_empty(), "Help lists no table command");
-    for machine in crate::machine_modes::MACHINE_MODES.iter().map(|(k, _, _)| *k) {
-        let cmds: Vec<String> = panes::menu_cmds(machine).into_iter().map(panes::id_of).collect();
+    assert!(
+        panes::TABLE.iter().all(|r| r.menu.is_some()),
+        "each command of the table has a menu"
+    );
+    assert!(
+        panes::menu_rows(panes::Menu::Help).is_empty(),
+        "Help lists no table command"
+    );
+    for machine in crate::machine_modes::MACHINE_MODES
+        .iter()
+        .map(|(k, _, _)| *k)
+    {
+        let cmds: Vec<String> = panes::menu_cmds(machine)
+            .into_iter()
+            .map(panes::id_of)
+            .collect();
         let once: BTreeSet<&String> = cmds.iter().collect();
-        assert_eq!(once.len(), cmds.len(), "{}: a command is listed twice", machine.word());
+        assert_eq!(
+            once.len(),
+            cmds.len(),
+            "{}: a command is listed twice",
+            machine.word()
+        );
     }
 }
 
@@ -56,7 +82,8 @@ fn view_commands_stay_indexed_without_a_top_level_view_menu() {
     let mut h = shell_harness();
     h.run();
     assert!(
-        h.query_by_role_and_label(Role::Button, "View menu").is_none(),
+        h.query_by_role_and_label(Role::Button, "View menu")
+            .is_none(),
         "View is not painted in the bar"
     );
     assert!(
@@ -82,27 +109,38 @@ fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
             .any(|line| line.text == label && line.code.is_some())
     };
     // The menu of an operation row, with its flyouts.
-    let op_rows: Vec<solidcraft_ui_kit::menu::Item> = tree_menu::op_items(state, "Contour1").into_iter().flat_map(|i| i.children.clone().into_iter().chain([i])).collect();
+    let op_rows: Vec<solidcraft_ui_kit::menu::Item> = tree_menu::op_items(state, "Contour1")
+        .into_iter()
+        .flat_map(|i| i.children.clone().into_iter().chain([i]))
+        .collect();
     let mut seen = 0;
     for row in panes::TABLE.iter().filter(|row| row.ribbon.is_none()) {
         match row.cmd {
             panes::Cmd::Settings | panes::Cmd::Quit => assert!(
-                panes::menu_rows(panes::Menu::File).iter().any(|file| file.cmd == row.cmd),
+                panes::menu_rows(panes::Menu::File)
+                    .iter()
+                    .any(|file| file.cmd == row.cmd),
                 "{} stays in the File menu",
                 row.id
             ),
-            panes::Cmd::Copy => assert!(op_rows.iter().any(|i| i.label == "Copy operation" && i.enabled), "{}", row.id),
-            panes::Cmd::Paste => assert!(has_line(&operations, "Paste operation"), "{}", row.id),
-            panes::Cmd::ApplyCutRecipe => assert!(
-                has_line(&operations, "Apply Cut Recipe…"),
-                "{}", row.id
+            panes::Cmd::Copy => assert!(
+                op_rows
+                    .iter()
+                    .any(|i| i.label == "Copy operation" && i.enabled),
+                "{}",
+                row.id
             ),
+            panes::Cmd::Paste => assert!(has_line(&operations, "Paste operation"), "{}", row.id),
+            panes::Cmd::ApplyCutRecipe => {
+                assert!(has_line(&operations, "Apply Cut Recipe…"), "{}", row.id)
+            }
             panes::Cmd::Projection => assert!(
                 viewport_toolbar::CATALOGUE.iter().any(|&nav| {
                     nav == super::super::viewport_bar::Nav::Projection
                         && viewport_toolbar::cmd_of(nav) == Some(row.cmd)
                 }),
-                "{}", row.id
+                "{}",
+                row.id
             ),
             panes::Cmd::Measure => assert_eq!(display_menu::MEASURE, row.label),
             panes::Cmd::Nav(nav) => assert!(
@@ -125,10 +163,17 @@ fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
 fn settings_remains_reachable_without_the_view_menu() {
     let mut h = shell_harness();
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, super::super::settings_drop::SETTINGS).click();
+    h.get_by_role_and_label(Role::Button, super::super::settings_drop::SETTINGS)
+        .click();
     h.run_steps(3);
-    assert!(h.state().state.settings.open, "Settings opens its full theme list");
-    assert!(h.query_by_role_and_label(Role::Button, "View menu").is_none());
+    assert!(
+        h.state().state.settings.open,
+        "Settings opens its full theme list"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "View menu")
+            .is_none()
+    );
 }
 
 /// The submenu rows follow the "…" rule too: Panel setups and Browse open a
@@ -139,11 +184,27 @@ fn submenu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
     assert_eq!(panes::dots("Browse..."), "Browse\u{2026}");
     assert_eq!(panes::dots("Reset layout"), "Reset layout");
     let h = shell_harness();
-    let mut texts: Vec<String> = crate::egui_app::layout::ROWS.iter().map(|r| panes::dots(crate::egui_app::layout::row_label(*r))).collect();
-    texts.extend(h.state().state.theme_options().iter().map(|(l, _)| panes::dots(l)));
+    let mut texts: Vec<String> = crate::egui_app::layout::ROWS
+        .iter()
+        .map(|r| panes::dots(crate::egui_app::layout::row_label(*r)))
+        .collect();
+    texts.extend(
+        h.state()
+            .state
+            .theme_options()
+            .iter()
+            .map(|(l, _)| panes::dots(l)),
+    );
     let dotted: Vec<&String> = texts.iter().filter(|t| t.ends_with('\u{2026}')).collect();
-    assert_eq!(dotted, ["Panel setups\u{2026}", "Browse\u{2026}"], "the rows that end with the ellipsis");
-    assert!(texts.iter().all(|t| !t.contains("...")), "no row ends with three dots: {texts:?}");
+    assert_eq!(
+        dotted,
+        ["Panel setups\u{2026}", "Browse\u{2026}"],
+        "the rows that end with the ellipsis"
+    );
+    assert!(
+        texts.iter().all(|t| !t.contains("...")),
+        "no row ends with three dots: {texts:?}"
+    );
 }
 
 /// The old menu rows keep their decided order in the command index.
@@ -173,8 +234,14 @@ fn one_menu_remains_reachable_at(width: f32) {
     let mut h = shell_harness();
     h.set_size(egui::Vec2::new(width, 768.0));
     h.run_steps(4);
-    assert!(button(&h, panes::FILE_MENU), "File remains reachable at {width}");
-    assert!(button(&h, super::super::home::HOME), "Home remains reachable at {width}");
+    assert!(
+        button(&h, panes::FILE_MENU),
+        "File remains reachable at {width}"
+    );
+    assert!(
+        button(&h, super::super::home::HOME),
+        "Home remains reachable at {width}"
+    );
 }
 
 /// The simplified bar keeps its two leading controls at narrow widths.

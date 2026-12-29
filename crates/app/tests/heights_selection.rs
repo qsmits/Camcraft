@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ImportModel, MoveModel, SetOperationGeometry, SetStock,
 };
 use camcraft_app::geometry::feature::{self, FaceKind};
-use camcraft_app::geometry::{cube, Point3, IDENTITY_Q};
+use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::model;
 use camcraft_app::operation::{
@@ -47,11 +47,22 @@ fn add_tool(world: &World, history: &mut History, name: &str) {
 fn fixture() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    );
     history.execute(&world, stock.expect("stock"));
     history.execute(
         &world,
-        ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 5.0), Point3::new(2.0, 2.0, 9.0))),
+        ImportModel::from_mesh(
+            "block",
+            cube(Point3::new(0.0, 0.0, 5.0), Point3::new(2.0, 2.0, 9.0)),
+        ),
     );
     add_tool(&world, &mut history, TOOL);
     (world, history)
@@ -66,14 +77,22 @@ fn flat_faces(world: &World, name: &str) -> Vec<(f64, FeatureSel)> {
         .faces
         .iter()
         .filter(|fa| matches!(fa.kind, FaceKind::Planar) && fa.normal[2].abs() > 0.999)
-        .map(|fa| (fa.offset / fa.normal[2] + loc.pos.z, FeatureSel::Face(fa.id)))
+        .map(|fa| {
+            (
+                fa.offset / fa.normal[2] + loc.pos.z,
+                FeatureSel::Face(fa.id),
+            )
+        })
         .collect();
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out
 }
 
 fn pick(entity: &str, feature: FeatureSel) -> GeoSel {
-    GeoSel { entity: entity.into(), feature }
+    GeoSel {
+        entity: entity.into(),
+        feature,
+    }
 }
 
 fn top_of(src: &SrcRef, world: &World, off: f64) -> Option<f64> {
@@ -81,12 +100,20 @@ fn top_of(src: &SrcRef, world: &World, off: f64) -> Option<f64> {
 }
 
 fn bottom_of(src: &SrcRef, world: &World, off: f64) -> Option<f64> {
-    operation::resolve_height(world, None, Some(src), Height::of(R::BottomOfSelection, off))
+    operation::resolve_height(
+        world,
+        None,
+        Some(src),
+        Height::of(R::BottomOfSelection, off),
+    )
 }
 
 /// A pocket whose four heights all read the selection.
 fn pocket_from_selection() -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -112,7 +139,9 @@ fn pocket_from_selection() -> OpParams {
 
 /// A facing pass over the picked face, cutting AT the face (bottom end).
 fn face_on_selection() -> OpParams {
-    OpParams::Face { floor_stock: 0.0, holes: Default::default(),
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
         tilt: None,
         stepover: 2.0,
         clearance_z: Height::of(R::TopOfSelection, 15.0),
@@ -122,7 +151,8 @@ fn face_on_selection() -> OpParams {
         feed: 1000.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     }
 }
@@ -149,7 +179,11 @@ fn each_source_type_resolves_its_own_span() {
     // A whole entity: its world bounds.
     let ent = SrcRef::Entity("block".into());
     assert_eq!(top_of(&ent, &world, 0.0), Some(9.0));
-    assert_eq!(bottom_of(&ent, &world, -1.0), Some(4.0), "the offset rides on top");
+    assert_eq!(
+        bottom_of(&ent, &world, -1.0),
+        Some(4.0),
+        "the offset rides on top"
+    );
     // One picked flat face: its own Z at both ends.
     let faces = flat_faces(&world, "block");
     let (lo_z, ref lo) = faces[0];
@@ -157,7 +191,11 @@ fn each_source_type_resolves_its_own_span() {
     assert!((hi_z - 9.0).abs() < 1e-9 && (lo_z - 5.0).abs() < 1e-9);
     let top_face = SrcRef::Selection(vec![pick("block", hi.clone())]);
     assert_eq!(top_of(&top_face, &world, 0.0), Some(9.0));
-    assert_eq!(bottom_of(&top_face, &world, 0.0), Some(9.0), "a flat face's span is its Z");
+    assert_eq!(
+        bottom_of(&top_face, &world, 0.0),
+        Some(9.0),
+        "a flat face's span is its Z"
+    );
     // Several picks: the union.
     let both = SrcRef::Selection(vec![pick("block", hi.clone()), pick("block", lo.clone())]);
     assert_eq!(top_of(&both, &world, 0.0), Some(9.0));
@@ -168,14 +206,21 @@ fn each_source_type_resolves_its_own_span() {
     let chains = feature::chains(&f);
     let c = chains.first().expect("a cube has feature edges");
     let zs: Vec<f64> = feature::chain_points(&f, c).iter().map(|p| p[2]).collect();
-    let (clo, chi) = zs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(*z), b.max(*z)));
+    let (clo, chi) = zs
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| {
+            (a.min(*z), b.max(*z))
+        });
     let chain = SrcRef::Selection(vec![pick("block", FeatureSel::Chain(c.id))]);
     assert_eq!(top_of(&chain, &world, 0.0), Some(chi));
     assert_eq!(bottom_of(&chain, &world, 0.0), Some(clo));
     assert!((5.0..=9.0).contains(&clo) && (5.0..=9.0).contains(&chi));
     // A moved entity: the span follows the placement.
     let mut h = History::default();
-    let up = Location { pos: Point3::new(0.0, 0.0, 3.0), rot: IDENTITY_Q };
+    let up = Location {
+        pos: Point3::new(0.0, 0.0, 3.0),
+        rot: IDENTITY_Q,
+    };
     h.execute(&world, MoveModel::new(&world, "block", up).expect("move"));
     assert_eq!(top_of(&top_face, &world, 0.0), Some(12.0));
     // No op in hand: unresolved, never guessed.
@@ -198,15 +243,28 @@ fn every_height_slot_reads_through_the_one_resolver() {
     assert_eq!(r.retract, Some(11.0), "retract: highest Z + 2");
     assert_eq!(r.top, Some(9.0), "top: highest Z");
     assert_eq!(r.bottom, Some(5.0), "bottom: lowest Z");
-    assert!(operation::depth_sane(&world, None, Some(&src), &pocket_from_selection()));
+    assert!(operation::depth_sane(
+        &world,
+        None,
+        Some(&src),
+        &pocket_from_selection()
+    ));
     // Without the source the same params refuse by name.
     let err = operation::resolve_params(&world, None, None, &pocket_from_selection())
         .expect_err("no source in hand");
-    assert!(err.contains("Clearance Z") && err.contains("selection top"), "{err}");
+    assert!(
+        err.contains("Clearance Z") && err.contains("selection top"),
+        "{err}"
+    );
     // A one-face selection collapses top onto bottom: cut-downward refuses.
     let faces = flat_faces(&world, "block");
     let flat = SrcRef::Selection(vec![pick("block", faces[faces.len() - 1].1.clone())]);
-    assert!(!operation::depth_sane(&world, None, Some(&flat), &pocket_from_selection()));
+    assert!(!operation::depth_sane(
+        &world,
+        None,
+        Some(&flat),
+        &pocket_from_selection()
+    ));
 }
 
 #[test]
@@ -219,7 +277,10 @@ fn creation_and_edits_refuse_a_selection_that_yields_no_height() {
         .err()
         .expect("refused at the door")
         .to_string();
-    assert!(err.contains("From: Selection") && err.contains("re-pick"), "{err}");
+    assert!(
+        err.contains("From: Selection") && err.contains("re-pick"),
+        "{err}"
+    );
     // Created on a good entity source, then retargeted onto the ghost.
     let good = SrcRef::Entity("block".into());
     history.execute(
@@ -233,13 +294,20 @@ fn creation_and_edits_refuse_a_selection_that_yields_no_height() {
     assert!(err.contains("From: Selection"), "{err}");
     // Re-picking one flat face collapses top onto bottom: refused too.
     let faces = flat_faces(&world, "block");
-    let err = SetOperationGeometry::new(&world, "P1", vec![pick("block", faces[faces.len() - 1].1.clone())])
-        .err()
-        .expect("a pick that makes the op cut upward")
-        .to_string();
+    let err = SetOperationGeometry::new(
+        &world,
+        "P1",
+        vec![pick("block", faces[faces.len() - 1].1.clone())],
+    )
+    .err()
+    .expect("a pick that makes the op cut upward")
+    .to_string();
     assert!(err.contains("cut downward"), "{err}");
     // Params that never read the selection pass the pick exactly as before.
-    let fixed = OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
+    let fixed = OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -263,9 +331,12 @@ fn creation_and_edits_refuse_a_selection_that_yields_no_height() {
     };
     history.execute(
         &world,
-        CreateOperation::new(&world, "P2", TOOL, SrcRef::Entity("block".into()), fixed).expect("create"),
+        CreateOperation::new(&world, "P2", TOOL, SrcRef::Entity("block".into()), fixed)
+            .expect("create"),
     );
-    assert!(SetOperationGeometry::new(&world, "P2", vec![pick("block", faces[0].1.clone())]).is_ok());
+    assert!(
+        SetOperationGeometry::new(&world, "P2", vec![pick("block", faces[0].1.clone())]).is_ok()
+    );
 }
 
 #[test]
@@ -273,8 +344,14 @@ fn generation_refuses_a_vanished_selection_by_name() {
     let (world, mut history) = fixture();
     history.execute(
         &world,
-        CreateOperation::new(&world, "P1", TOOL, SrcRef::Entity("block".into()), pocket_from_selection())
-            .expect("create"),
+        CreateOperation::new(
+            &world,
+            "P1",
+            TOOL,
+            SrcRef::Entity("block".into()),
+            pocket_from_selection(),
+        )
+        .expect("create"),
     );
     // The file-load road: an op whose stored pick no longer resolves
     // (commands never build one; a document opened over a changed model
@@ -292,13 +369,19 @@ fn generation_refuses_a_vanished_selection_by_name() {
         panic!("a vanished selection must refuse generation");
     };
     let refusal = refusal.to_string();
-    assert!(refusal.contains("selection") || refusal.contains("re-pick"), "{refusal}");
+    assert!(
+        refusal.contains("selection") || refusal.contains("re-pick"),
+        "{refusal}"
+    );
 }
 
 #[test]
 fn an_edit_to_selection_rides_edit_params_and_undoes() {
     let (world, mut history) = fixture();
-    let before = OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
+    let before = OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -322,16 +405,29 @@ fn an_edit_to_selection_rides_edit_params_and_undoes() {
     };
     history.execute(
         &world,
-        CreateOperation::new(&world, "P1", TOOL, SrcRef::Entity("block".into()), before.clone())
-            .expect("create"),
+        CreateOperation::new(
+            &world,
+            "P1",
+            TOOL,
+            SrcRef::Entity("block".into()),
+            before.clone(),
+        )
+        .expect("create"),
     );
     let after = pocket_from_selection();
-    history.execute(&world, EditOperationParams::new(&world, "P1", after.clone()).expect("edit"));
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "P1", after.clone()).expect("edit"),
+    );
     let e = model::find_by_name(&world, "P1").expect("op");
     let read = |w: &World| model::operation_of(w, &e).expect("operation").params;
     assert_eq!(read(&world), after);
     assert!(history.undo(&world));
-    assert_eq!(read(&world), before, "undo restores the previous references");
+    assert_eq!(
+        read(&world),
+        before,
+        "undo restores the previous references"
+    );
     assert!(history.redo(&world));
     assert_eq!(read(&world), after);
 }
@@ -353,23 +449,42 @@ fn a_selection_change_turns_the_op_stale() {
         )
         .expect("create"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "F1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "F1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "F1").expect("op");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
     // The facing pass cuts AT the picked face: Bottom of the selection.
     let tp = model::toolpath_of(&world, &e).expect("cached path");
-    let lowest = tp.path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-    assert!((lowest - 9.0).abs() < 1e-9, "faces at the picked face's Z, got {lowest}");
+    let lowest = tp
+        .path
+        .moves
+        .iter()
+        .map(|m| m.to.z)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (lowest - 9.0).abs() < 1e-9,
+        "faces at the picked face's Z, got {lowest}"
+    );
     // A re-pick moves the resolved heights: Stale, like any input change.
     history.execute(
         &world,
-        SetOperationGeometry::new(&world, "F1", vec![pick("block", bottom.clone())]).expect("re-pick"),
+        SetOperationGeometry::new(&world, "F1", vec![pick("block", bottom.clone())])
+            .expect("re-pick"),
     );
     assert_eq!(operation::status_of(&world, &e), OpStatus::Stale);
     assert!(history.undo(&world));
-    assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "undo puts the pick back");
+    assert_eq!(
+        operation::status_of(&world, &e),
+        OpStatus::Ok,
+        "undo puts the pick back"
+    );
     // Moving the picked entity moves the selection's Z: Stale again.
-    let up = Location { pos: Point3::new(0.0, 0.0, 1.0), rot: IDENTITY_Q };
+    let up = Location {
+        pos: Point3::new(0.0, 0.0, 1.0),
+        rot: IDENTITY_Q,
+    };
     history.execute(&world, MoveModel::new(&world, "block", up).expect("move"));
     assert_eq!(operation::status_of(&world, &e), OpStatus::Stale);
 }
@@ -384,8 +499,19 @@ fn a_picked_face_of_the_users_part_sets_the_heights() {
     let imp = ImportModel::new(&path).expect("the STEP imports");
     let name = imp.name().to_string();
     history.execute(&world, imp);
-    let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
-    let stock = SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc);
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, -7.0),
+        ..Default::default()
+    };
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 70.0,
+            dy: 70.0,
+            dz: 27.0,
+        },
+        loc,
+    );
     history.execute(&world, stock.expect("stock"));
     add_tool(&world, &mut history, "EM-1000-4FL");
     let faces = flat_faces(&world, &name);
@@ -393,21 +519,50 @@ fn a_picked_face_of_the_users_part_sets_the_heights() {
     let (top_z, ref top) = faces[faces.len() - 1];
     let (floor_z, ref floor) = faces[0];
     let src = SrcRef::Selection(vec![pick(&name, top.clone())]);
-    assert_eq!(top_of(&src, &world, 0.0).map(|z| (z - top_z).abs() < 1e-9), Some(true));
-    assert_eq!(bottom_of(&src, &world, 0.0).map(|z| (z - top_z).abs() < 1e-9), Some(true));
+    assert_eq!(
+        top_of(&src, &world, 0.0).map(|z| (z - top_z).abs() < 1e-9),
+        Some(true)
+    );
+    assert_eq!(
+        bottom_of(&src, &world, 0.0).map(|z| (z - top_z).abs() < 1e-9),
+        Some(true)
+    );
     let span = SrcRef::Selection(vec![pick(&name, top.clone()), pick(&name, floor.clone())]);
-    assert_eq!(bottom_of(&span, &world, 0.0).map(|z| (z - floor_z).abs() < 1e-9), Some(true));
+    assert_eq!(
+        bottom_of(&span, &world, 0.0).map(|z| (z - floor_z).abs() < 1e-9),
+        Some(true)
+    );
     history.execute(
         &world,
-        CreateOperation::new(&world, "F1", "EM-1000-4FL", src, face_on_selection()).expect("create"),
+        CreateOperation::new(&world, "F1", "EM-1000-4FL", src, face_on_selection())
+            .expect("create"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "F1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "F1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "F1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
-    let lowest = tp.path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-    let highest = tp.path.moves.iter().map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max);
-    assert!((lowest - top_z).abs() < 1e-9, "cut at the picked face {top_z}, got {lowest}");
-    assert!((highest - (top_z + 15.0)).abs() < 1e-9, "clearance = face + 15, got {highest}");
+    let lowest = tp
+        .path
+        .moves
+        .iter()
+        .map(|m| m.to.z)
+        .fold(f64::INFINITY, f64::min);
+    let highest = tp
+        .path
+        .moves
+        .iter()
+        .map(|m| m.to.z)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        (lowest - top_z).abs() < 1e-9,
+        "cut at the picked face {top_z}, got {lowest}"
+    );
+    assert!(
+        (highest - (top_z + 15.0)).abs() < 1e-9,
+        "clearance = face + 15, got {highest}"
+    );
 }
 
 #[test]
@@ -415,10 +570,19 @@ fn the_selection_words_round_trip_through_the_file() {
     let (world, mut history) = fixture();
     history.execute(
         &world,
-        CreateOperation::new(&world, "P1", TOOL, SrcRef::Entity("block".into()), pocket_from_selection())
-            .expect("create"),
+        CreateOperation::new(
+            &world,
+            "P1",
+            TOOL,
+            SrcRef::Entity("block".into()),
+            pocket_from_selection(),
+        )
+        .expect("create"),
     );
-    let path = std::env::temp_dir().join(format!("camcraft_heights_sel_{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft_heights_sel_{}.camproj",
+        std::process::id()
+    ));
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
@@ -427,5 +591,8 @@ fn the_selection_words_round_trip_through_the_file() {
     let world2 = new_world();
     project::open(&world2, &saved).expect("reopen at the same format version");
     let e = model::find_by_name(&world2, "P1").expect("op");
-    assert_eq!(model::operation_of(&world2, &e).expect("operation").params, pocket_from_selection());
+    assert_eq!(
+        model::operation_of(&world2, &e).expect("operation").params,
+        pocket_from_selection()
+    );
 }

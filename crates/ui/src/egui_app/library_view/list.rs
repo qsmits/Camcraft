@@ -95,7 +95,10 @@ pub(crate) fn rows<'a, R: ListRow + 'a>(
     let mut hit = Hit::default();
     for g in groups {
         let mut open = browse.is_open(g.slot, first);
-        if table.group(ui, g.label, g.label, g.rows.len(), &mut open).changed() {
+        if table
+            .group(ui, g.label, g.label, g.rows.len(), &mut open)
+            .changed()
+        {
             browse.set_open(g.slot, open);
         }
         if !open {
@@ -103,7 +106,18 @@ pub(crate) fn rows<'a, R: ListRow + 'a>(
         }
         for r in g.rows {
             // Two entries can state one name: the index keeps their ids apart.
-            let response = ui.push_id(r.index(), |ui| row(ui, table, r, (shown, marks), selected == Some(r.index()), &mut hit)).inner;
+            let response = ui
+                .push_id(r.index(), |ui| {
+                    row(
+                        ui,
+                        table,
+                        r,
+                        (shown, marks),
+                        selected == Some(r.index()),
+                        &mut hit,
+                    )
+                })
+                .inner;
             if reveal == Some(r.index()) {
                 ui.scroll_to_rect(response.rect, Some(Align::Center));
             } else if response.gained_focus() {
@@ -118,7 +132,14 @@ pub(crate) fn rows<'a, R: ListRow + 'a>(
 /// One row. The kit's `Text::Cell` would be one more Tab stop for each cell,
 /// so a cell is the kit's inline text, and the row alone takes the pointer
 /// and the keyboard.
-fn row<R: ListRow>(ui: &mut Ui, table: &mut Table<'_>, r: &R, (shown, marks): (&[usize], Marks), selected: bool, hit: &mut Hit) -> egui::Response {
+fn row<R: ListRow>(
+    ui: &mut Ui,
+    table: &mut Table<'_>,
+    r: &R,
+    (shown, marks): (&[usize], Marks),
+    selected: bool,
+    hit: &mut Hit,
+) -> egui::Response {
     let response = table.row(ui, r.key(), selected, |row| {
         for &column in shown {
             if column == marks.star {
@@ -163,10 +184,18 @@ fn name_cell<R: ListRow>(ui: &mut Ui, r: &R, column: usize) {
         return name(ui);
     }
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let note = ui.painter().layout_no_wrap(r.note().to_owned(), font, egui::Color32::PLACEHOLDER).size().x;
+    let note = ui
+        .painter()
+        .layout_no_wrap(r.note().to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x;
     let cell = ui.available_rect_before_wrap();
     let room = cell.with_max_x((cell.right() - note - NOTE_GAP).max(cell.left()));
-    let mut left = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(Layout::left_to_right(Align::Center)));
+    let mut left = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(room)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
     left.set_clip_rect(ui.clip_rect().intersect(room));
     name(&mut left);
     ui.advance_cursor_after_rect(left.min_rect().intersect(room));
@@ -180,12 +209,31 @@ fn name_cell<R: ListRow>(ui: &mut Ui, r: &R, column: usize) {
 /// the detail card's button is the keyboard's way to star an entry.
 pub(crate) fn star_cell(ui: &mut Ui, index: usize, favorite: bool) -> bool {
     let rect = Rect::from_center_size(ui.max_rect().center(), Vec2::splat(SIDE));
-    let response = ui.interact(rect.expand(4.0), ui.scope_id().with(("star", index)), Sense::CLICK);
+    let response = ui.interact(
+        rect.expand(4.0),
+        ui.scope_id().with(("star", index)),
+        Sense::CLICK,
+    );
     let hot = response.hovered() || favorite;
     // The ink is the theme's own text colour: the kit's palette pick left the star
     // pale on a light row (seen in the light picture of the selected row).
-    let ink = if favorite { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
-    let ink = if hot { ink } else { ink.gamma_multiply(OFF_OPACITY) };
-    paint_ink(ui.painter(), rect, if favorite { "star_filled" } else { "star" }, ink);
-    response.on_hover_text(if favorite { REMOVE } else { ADD }).clicked()
+    let ink = if favorite {
+        ui.visuals().strong_text_color()
+    } else {
+        ui.visuals().text_color()
+    };
+    let ink = if hot {
+        ink
+    } else {
+        ink.gamma_multiply(OFF_OPACITY)
+    };
+    paint_ink(
+        ui.painter(),
+        rect,
+        if favorite { "star_filled" } else { "star" },
+        ink,
+    );
+    response
+        .on_hover_text(if favorite { REMOVE } else { ADD })
+        .clicked()
 }

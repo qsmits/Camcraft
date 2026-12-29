@@ -106,7 +106,13 @@ impl Indexed {
         let facets = self
             .tris
             .iter()
-            .map(|t| Triangle::new(self.pts[t[0] as usize], self.pts[t[1] as usize], self.pts[t[2] as usize]))
+            .map(|t| {
+                Triangle::new(
+                    self.pts[t[0] as usize],
+                    self.pts[t[1] as usize],
+                    self.pts[t[2] as usize],
+                )
+            })
             .collect();
         Mesh::from_facets(facets)
     }
@@ -122,7 +128,11 @@ fn check_finite(mesh: &Mesh) -> Result<(), GeoError> {
 
 /// Bit-exact key; -0.0 folds onto +0.0 so the two spellings of zero weld.
 fn exact_key(p: Point3) -> [u64; 3] {
-    [(p.x + 0.0).to_bits(), (p.y + 0.0).to_bits(), (p.z + 0.0).to_bits()]
+    [
+        (p.x + 0.0).to_bits(),
+        (p.y + 0.0).to_bits(),
+        (p.z + 0.0).to_bits(),
+    ]
 }
 
 /// Share bit-equal positions, keep every facet. Refuses non-finite input.
@@ -226,7 +236,8 @@ fn drop_degenerate(ix: &mut Indexed, duplicates: Duplicates) -> usize {
     let before = ix.tris.len();
     let pts = &ix.pts;
     // A NaN area (overflowing cross product) fails the keep test too.
-    ix.tris.retain(|&t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0] && area2(pts, t) > ZERO_AREA2);
+    ix.tris
+        .retain(|&t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0] && area2(pts, t) > ZERO_AREA2);
     let keep_one = duplicate_sets(&ix.tris, duplicates);
     if !keep_one.is_empty() {
         let mut kept: HashSet<[u32; 3]> = HashSet::with_capacity(keep_one.len());
@@ -287,7 +298,8 @@ fn duplicate_sets(tris: &[[u32; 3]], duplicates: Duplicates) -> HashMap<[u32; 3]
         return HashMap::new();
     }
     let edges = |k: &[u32; 3]| [(k[0], k[1]), (k[1], k[2]), (k[0], k[2])];
-    let mut uses: HashMap<(u32, u32), u32> = copies.keys().flat_map(edges).map(|e| (e, 0)).collect();
+    let mut uses: HashMap<(u32, u32), u32> =
+        copies.keys().flat_map(edges).map(|e| (e, 0)).collect();
     for &t in tris {
         for e in edges(&sorted(t)) {
             if let Some(u) = uses.get_mut(&e) {
@@ -298,7 +310,9 @@ fn duplicate_sets(tris: &[[u32; 3]], duplicates: Duplicates) -> HashMap<[u32; 3]
     copies
         .iter()
         .map(|(k, &c)| {
-            let outside_even = edges(k).iter().all(|e| uses.get(e).copied().unwrap_or(0).saturating_sub(c) % 2 == 0);
+            let outside_even = edges(k)
+                .iter()
+                .all(|e| uses.get(e).copied().unwrap_or(0).saturating_sub(c) % 2 == 0);
             (*k, !outside_even)
         })
         .collect()
@@ -317,19 +331,37 @@ fn duplicate_sets(tris: &[[u32; 3]], duplicates: Duplicates) -> HashMap<[u32; 3]
 /// double-sided surface keeps one side). `None` when no two corners meet:
 /// the facets write as they are. Refusals as `weld`'s.
 pub fn weld_at_f32(facets: &[Triangle]) -> Result<Option<RepairReport>, GeoError> {
-    let q = |p: Point3| Point3::new(f64::from(p.x as f32), f64::from(p.y as f32), f64::from(p.z as f32));
+    let q = |p: Point3| {
+        Point3::new(
+            f64::from(p.x as f32),
+            f64::from(p.y as f32),
+            f64::from(p.z as f32),
+        )
+    };
     let collapses = facets.iter().any(|t| {
         let (a, b, c) = (q(t.a), q(t.b), q(t.c));
         a == b || b == c || c == a
     });
     // Adding 0.0 folds -0.0 into 0.0: one position, one key.
-    let key = |p: Point3| [(p.x + 0.0).to_bits(), (p.y + 0.0).to_bits(), (p.z + 0.0).to_bits()];
+    let key = |p: Point3| {
+        [
+            (p.x + 0.0).to_bits(),
+            (p.y + 0.0).to_bits(),
+            (p.z + 0.0).to_bits(),
+        ]
+    };
     let mut first: HashMap<[u64; 3], [u64; 3]> = HashMap::new();
-    let meet = facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|p| *first.entry(key(q(p))).or_insert(key(p)) != key(p));
+    let meet = facets
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .any(|p| *first.entry(key(q(p))).or_insert(key(p)) != key(p));
     if !collapses && !meet {
         return Ok(None);
     }
-    let rounded = facets.iter().map(|t| Triangle::new(q(t.a), q(t.b), q(t.c))).collect();
+    let rounded = facets
+        .iter()
+        .map(|t| Triangle::new(q(t.a), q(t.b), q(t.c)))
+        .collect();
     weld_with(&Mesh::from_facets(rounded), 0.0, Duplicates::ByParity).map(Some)
 }
 
@@ -351,7 +383,11 @@ fn weld_with(mesh: &Mesh, tol: f64, duplicates: Duplicates) -> Result<RepairRepo
         )));
     }
     let vertices_before = index_exact(mesh)?.pts.len();
-    let mut ix = if tol > 0.0 { index_within(mesh, tol)? } else { index_exact(mesh)? };
+    let mut ix = if tol > 0.0 {
+        index_within(mesh, tol)?
+    } else {
+        index_exact(mesh)?
+    };
     let welded = vertices_before.saturating_sub(ix.pts.len());
     let dropped = drop_degenerate(&mut ix, duplicates);
     Ok(RepairReport {

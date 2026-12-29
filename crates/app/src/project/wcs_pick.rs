@@ -56,7 +56,11 @@ mod tests {
     #[test]
     fn legacy_words_and_numbers_round_trip() {
         for slot in [0usize, 5, 6, 8, MAX_SLOT] {
-            assert_eq!(work_offset_pick(&work_offset_text(slot)), Some(slot), "{slot}");
+            assert_eq!(
+                work_offset_pick(&work_offset_text(slot)),
+                Some(slot),
+                "{slot}"
+            );
         }
         assert_eq!(work_offset_text(0), "G54");
         assert_eq!(work_offset_text(5), "G59");

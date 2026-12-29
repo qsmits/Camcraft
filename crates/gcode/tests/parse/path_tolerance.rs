@@ -6,7 +6,10 @@ use camcraft_gcode::{Dialect, ParseOptions, PathControlMode, PathToleranceEvent}
 use crate::parse_in_time;
 
 fn linuxcnc() -> ParseOptions {
-    ParseOptions { dialect: Dialect::linuxcnc(), ..Default::default() }
+    ParseOptions {
+        dialect: Dialect::linuxcnc(),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -16,9 +19,20 @@ fn g64_and_g61_are_kept_as_events_with_their_lines() {
     assert_eq!(
         p.path_tolerances,
         vec![
-            PathToleranceEvent { line: 2, mode: PathControlMode::Continuous { tolerance_mm: Some(0.025) } },
-            PathToleranceEvent { line: 5, mode: PathControlMode::ExactStop },
-            PathToleranceEvent { line: 7, mode: PathControlMode::Continuous { tolerance_mm: None } },
+            PathToleranceEvent {
+                line: 2,
+                mode: PathControlMode::Continuous {
+                    tolerance_mm: Some(0.025)
+                }
+            },
+            PathToleranceEvent {
+                line: 5,
+                mode: PathControlMode::ExactStop
+            },
+            PathToleranceEvent {
+                line: 7,
+                mode: PathControlMode::Continuous { tolerance_mm: None }
+            },
         ]
     );
 }
@@ -27,7 +41,14 @@ fn g64_and_g61_are_kept_as_events_with_their_lines() {
 fn an_inch_g64_p_is_kept_in_mm() {
     let nc = "G20 G90 G54\nG64 P0.001\nG0 X0 Y0 Z0.2\nG1 Z-0.04 F4\nM30\n";
     let p = parse_in_time(nc, &linuxcnc()).expect("reads");
-    let [PathToleranceEvent { line: 2, mode: PathControlMode::Continuous { tolerance_mm: Some(t) } }] = p.path_tolerances[..]
+    let [
+        PathToleranceEvent {
+            line: 2,
+            mode: PathControlMode::Continuous {
+                tolerance_mm: Some(t),
+            },
+        },
+    ] = p.path_tolerances[..]
     else {
         panic!("{:?}", p.path_tolerances);
     };

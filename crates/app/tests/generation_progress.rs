@@ -12,10 +12,13 @@
 
 mod pocket_support;
 
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, GenerationProgress, History, ImportModel, RegenerateBatch, SetStock, StagedGeneration};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, GenerationProgress, History,
+    ImportModel, RegenerateBatch, SetStock, StagedGeneration,
+};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{AdaptiveMethod, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
@@ -40,11 +43,31 @@ fn job_with(stepdown: f64) -> World {
     let mut h = History::default();
     let part = block_with_pocket(30.0, 20.0, &rounded_rect(17.0, 8.0, 0.0, 1), 14.0, 20.0);
     h.execute(&world, ImportModel::from_mesh("part", part));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 }, Default::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 40.0,
+                dz: 20.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
     let params = pocket_params(stepdown);
-    h.execute(&world, CreateOperation::new(&world, "R1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "R1", TOOL, SrcRef::Entity("part".into()), params)
+            .expect("create"),
+    );
     world
 }
 
@@ -106,7 +129,9 @@ fn a_cancelled_generation_refuses_with_no_path_and_never_reads_complete() {
     let result = StagedGeneration::new(&world, "R1")
         .expect("stages")
         .finish_watched(Arc::new(AtomicBool::new(true)), Arc::clone(&progress));
-    let Err(err) = result else { panic!("a cancelled job must refuse") };
+    let Err(err) = result else {
+        panic!("a cancelled job must refuse")
+    };
     assert!(err.to_string().contains("cancelled"), "{err}");
     let r = progress.reading();
     assert!(!r.complete, "a cancel is never a complete result");
@@ -125,8 +150,14 @@ fn a_cancelled_generation_refuses_with_no_path_and_never_reads_complete() {
 fn a_cancel_during_a_batch_round_stops_the_running_job_and_lands_nothing() {
     let world = job_with(20.0);
     let mut h = History::default();
-    h.execute(&world, GenerateOperation::new(&world, "R1").expect("one level generates"));
-    h.execute(&world, EditOperationParams::new(&world, "R1", pocket_params(3.0)).expect("edit"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "R1").expect("one level generates"),
+    );
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "R1", pocket_params(3.0)).expect("edit"),
+    );
     let before = camcraft_app::model::find_by_name(&world, "R1")
         .and_then(|e| camcraft_app::model::toolpath_of(&world, &e))
         .expect("the old path");
@@ -140,16 +171,29 @@ fn a_cancel_during_a_batch_round_stops_the_running_job_and_lands_nothing() {
     };
     let end = std::time::Instant::now() + std::time::Duration::from_secs(300);
     while sink.reading().steps <= sink.reading().job {
-        assert!(std::time::Instant::now() < end, "the job counted no level in 300 s");
+        assert!(
+            std::time::Instant::now() < end,
+            "the job counted no level in 300 s"
+        );
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     flag.store(true, std::sync::atomic::Ordering::SeqCst);
     let at_cancel = sink.reading().steps;
     batch.land(worker.join().expect("the round thread"));
     let after = sink.reading();
-    assert!(!after.complete, "a cancelled job never reads complete: {after:?}");
-    assert!(after.steps <= at_cancel + 1, "no progress after the cancel: {at_cancel} then {after:?}");
-    assert_eq!(batch.finish(&world).regenerated(), 0, "the cancelled job lands no path");
+    assert!(
+        !after.complete,
+        "a cancelled job never reads complete: {after:?}"
+    );
+    assert!(
+        after.steps <= at_cancel + 1,
+        "no progress after the cancel: {at_cancel} then {after:?}"
+    );
+    assert_eq!(
+        batch.finish(&world).regenerated(),
+        0,
+        "the cancelled job lands no path"
+    );
     let kept = camcraft_app::model::find_by_name(&world, "R1")
         .and_then(|e| camcraft_app::model::toolpath_of(&world, &e))
         .expect("the old path");
@@ -189,7 +233,11 @@ fn contour_job() -> World {
         finish_feed: None,
         picks: Default::default(),
     };
-    h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params)
+            .expect("create"),
+    );
     world
 }
 
@@ -208,7 +256,10 @@ fn a_watched_2d_contour_announces_its_levels_and_cuts_the_same_path() {
     // The generator announced one step per ring of each of its three
     // levels, on top of the job's own two: so the overlay and the
     // Browser row show a percentage while it works (O3 of #4444).
-    assert!(r.total.saturating_sub(r.job) >= 3, "the 2D contour announced its levels: {r:?}");
+    assert!(
+        r.total.saturating_sub(r.job) >= 3,
+        "the 2D contour announced its levels: {r:?}"
+    );
     assert_eq!(r.steps, r.total, "each announced step was counted: {r:?}");
     let mut h = History::default();
     h.execute(&world, plain);
@@ -217,5 +268,8 @@ fn a_watched_2d_contour_announces_its_levels_and_cuts_the_same_path() {
     h.undo(&world);
     h.execute(&world, watched);
     let second = camcraft_app::model::toolpath_of(&world, &e).expect("path");
-    assert_eq!(first, second, "a progress report never changes the 2D output");
+    assert_eq!(
+        first, second,
+        "a progress report never changes the 2D output"
+    );
 }

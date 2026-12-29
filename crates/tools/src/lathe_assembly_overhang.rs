@@ -37,7 +37,8 @@ pub(crate) const POST_TOL: f64 = 1e-9;
 pub(super) const NOT_POSITIVE: &str = "the overhang must be more than 0 mm";
 const NO_SHANK: &str = "the overhang leaves no shank in the bore";
 const PAST_STOP: &str = "the overhang pushes the shank past the bore stop";
-const OFF_PATH: &str = "an overhang is measured to the cutting point, which this component does not carry";
+const OFF_PATH: &str =
+    "an overhang is measured to the cutting point, which this component does not carry";
 const UNMEASURED: &str = "the overhang cannot be measured along this bore";
 
 /// One bar or adapter in a bore, as resolved.
@@ -66,8 +67,18 @@ pub(super) fn refused(
     p: f64,
     why: &'static str,
 ) -> LatheAssemblyError {
-    let name = |i: usize| nodes.get(i).map_or_else(String::new, |n| n.component.name().to_owned());
-    LatheAssemblyError::BarOverhang { name: name(child), holder: name(holder), port: port.to_owned(), overhang: p, why }
+    let name = |i: usize| {
+        nodes
+            .get(i)
+            .map_or_else(String::new, |n| n.component.name().to_owned())
+    };
+    LatheAssemblyError::BarOverhang {
+        name: name(child),
+        holder: name(holder),
+        port: port.to_owned(),
+        overhang: p,
+        why,
+    }
 }
 
 /// The seat `s` read on the placed `frames` (root frame) and the cutting
@@ -101,8 +112,14 @@ fn depth(nodes: &[AssemblyNode], mut k: usize) -> usize {
 /// item does not descend from, one that leaves no shank in the bore, and
 /// one that pushes the shank past a stated stop. A broken chain is
 /// refused by the spindle chain first, under its own name.
-pub(crate) fn applied(nodes: Vec<AssemblyNode>, seats: &[Seat]) -> Result<Vec<AssemblyNode>, LatheAssemblyError> {
-    let mut stated: Vec<(&Seat, f64)> = seats.iter().filter_map(|s| s.overhang.map(|p| (s, p))).collect();
+pub(crate) fn applied(
+    nodes: Vec<AssemblyNode>,
+    seats: &[Seat],
+) -> Result<Vec<AssemblyNode>, LatheAssemblyError> {
+    let mut stated: Vec<(&Seat, f64)> = seats
+        .iter()
+        .filter_map(|s| s.overhang.map(|p| (s, p)))
+        .collect();
     if stated.is_empty() {
         return Ok(nodes);
     }
@@ -122,7 +139,9 @@ pub(crate) fn applied(nodes: Vec<AssemblyNode>, seats: &[Seat]) -> Result<Vec<As
     for (s, p) in stated {
         let (frames, _, cip) = placed(&work)?;
         let no = |why| refused(&work, s.child, s.parent, &s.port, p, why);
-        let Some((len, _)) = along(s, &frames, cip.origin()) else { return Err(no(UNMEASURED)) };
+        let Some((len, _)) = along(s, &frames, cip.origin()) else {
+            return Err(no(UNMEASURED));
+        };
         let shift = len - p;
         if !shift.is_finite() {
             return Err(no(UNMEASURED));
@@ -137,7 +156,10 @@ pub(crate) fn applied(nodes: Vec<AssemblyNode>, seats: &[Seat]) -> Result<Vec<As
         }
         let holder = &work[s.parent];
         let moved = holder.geometry.port_moved(&s.port, shift).map_err(|err| {
-            LatheAssemblyError::Assembly(AssemblyError::BadFrame { name: holder.component.name().to_owned(), err })
+            LatheAssemblyError::Assembly(AssemblyError::BadFrame {
+                name: holder.component.name().to_owned(),
+                err,
+            })
         })?;
         work[s.parent].geometry = moved;
     }
@@ -163,7 +185,9 @@ pub(crate) fn report(
         {
             return Err(refused(nodes, s.child, s.parent, &s.port, p, UNMEASURED));
         }
-        let Some((overhang_mm, in_bore_mm)) = read else { continue };
+        let Some((overhang_mm, in_bore_mm)) = read else {
+            continue;
+        };
         out.push(BoreSeat {
             child: s.child,
             holder: s.parent,
@@ -193,11 +217,15 @@ pub fn seat_warnings(overhang_mm: f64, in_bore_mm: f64, shank_d_mm: Option<f64>)
     let mut warnings = Vec::new();
     let ratio = overhang_mm / d;
     if ratio.is_finite() && ratio > MAX_OVERHANG_RATIO {
-        warnings.push(format!("overhang {ratio:.1} x D exceeds {MAX_OVERHANG_RATIO:.0} x D"));
+        warnings.push(format!(
+            "overhang {ratio:.1} x D exceeds {MAX_OVERHANG_RATIO:.0} x D"
+        ));
     }
     let grip = in_bore_mm / d;
     if grip.is_finite() && grip < MIN_GRIP_RATIO {
-        warnings.push(format!("grip {in_bore_mm:.1} mm ({grip:.1} x D) is under {MIN_GRIP_RATIO:.0} x D"));
+        warnings.push(format!(
+            "grip {in_bore_mm:.1} mm ({grip:.1} x D) is under {MIN_GRIP_RATIO:.0} x D"
+        ));
     }
     warnings
 }
@@ -212,9 +240,15 @@ pub fn without_bar_overhangs(nodes: &[AssemblyNode]) -> (Vec<AssemblyNode>, bool
     let mut out = nodes.to_vec();
     let mut any = false;
     for n in &mut out {
-        let solid = matches!(n.component.kind(), ComponentKind::CuttingItem(CuttingItem::Solid { .. }));
+        let solid = matches!(
+            n.component.kind(),
+            ComponentKind::CuttingItem(CuttingItem::Solid { .. })
+        );
         let Some(m) = n.mount.as_mut() else { continue };
-        if !solid && nodes.get(m.parent).is_some_and(|h| has_bore(&h.component)) && m.projection_mm.take().is_some() {
+        if !solid
+            && nodes.get(m.parent).is_some_and(|h| has_bore(&h.component))
+            && m.projection_mm.take().is_some()
+        {
             any = true;
         }
     }

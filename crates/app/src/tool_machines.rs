@@ -29,7 +29,11 @@ impl Carrier {
     /// The words of the group row: "Fehlmann Picomax 55 · Setup1, Setup2".
     #[must_use]
     pub fn label(&self) -> String {
-        if self.setups.is_empty() { self.machine.clone() } else { format!("{} \u{b7} {}", self.machine, self.setups.join(", ")) }
+        if self.setups.is_empty() {
+            self.machine.clone()
+        } else {
+            format!("{} \u{b7} {}", self.machine, self.setups.join(", "))
+        }
     }
 }
 
@@ -39,23 +43,40 @@ impl Carrier {
 #[must_use]
 pub fn of(world: &World) -> Vec<Carrier> {
     let names = setup::names(world);
-    let contexts: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
+    let contexts: Vec<Option<&str>> = if names.is_empty() {
+        vec![None]
+    } else {
+        names.iter().map(|n| Some(n.as_str())).collect()
+    };
     let mut out: Vec<Carrier> = Vec::new();
     for ctx in contexts {
         let mount = setup_mount::machine_of(world, ctx);
         let machine = setup_mount::machine_label(&mount);
-        let at = out.iter().position(|c| c.path == mount.0 && c.machine == machine).unwrap_or_else(|| {
-            out.push(Carrier { path: mount.0, machine, setups: Vec::new(), tools: Vec::new() });
-            out.len() - 1
-        });
+        let at = out
+            .iter()
+            .position(|c| c.path == mount.0 && c.machine == machine)
+            .unwrap_or_else(|| {
+                out.push(Carrier {
+                    path: mount.0,
+                    machine,
+                    setups: Vec::new(),
+                    tools: Vec::new(),
+                });
+                out.len() - 1
+            });
         if let Some(c) = out.get_mut(at) {
             c.setups.extend(ctx.map(str::to_owned));
         }
     }
     for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e).filter(|op| !op.tool.is_empty()) else { continue };
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.tool.is_empty()) else {
+            continue;
+        };
         let here = setup::effective(world, op.setup.as_deref());
-        let on = |c: &&mut Carrier| here.as_ref().map_or(c.setups.is_empty(), |s| c.setups.contains(s));
+        let on = |c: &&mut Carrier| {
+            here.as_ref()
+                .map_or(c.setups.is_empty(), |s| c.setups.contains(s))
+        };
         if let Some(c) = out.iter_mut().find(on)
             && !c.tools.contains(&op.tool)
         {

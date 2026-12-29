@@ -88,7 +88,11 @@ fn finite(pts: &[Point2]) -> bool {
 }
 
 fn span(pts: &[Point2], d: Point2) -> (f64, f64) {
-    pts.iter().map(|&p| dot(p, d)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+    pts.iter()
+        .map(|&p| dot(p, d))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+            (lo.min(v), hi.max(v))
+        })
 }
 
 impl SlotBound {
@@ -102,12 +106,16 @@ impl SlotBound {
     /// on one line, or share no length.
     pub fn from_edges(e1: &[Point2], e2: &[Point2]) -> Result<SlotBound, GenError> {
         if e1.len() < 2 || e2.len() < 2 || !finite(e1) || !finite(e2) {
-            return Err(GenError::Invalid("a slot's picked edges need two points each".into()));
+            return Err(GenError::Invalid(
+                "a slot's picked edges need two points each".into(),
+            ));
         }
         let (p, q) = (e1[0], e1[e1.len() - 1]);
         let len = (q.x - p.x).hypot(q.y - p.y);
         if len.is_nan() || len <= STRAIGHT_TOL {
-            return Err(GenError::Invalid("the first picked edge has no length in XY - pick the edges along the slot".into()));
+            return Err(GenError::Invalid(
+                "the first picked edge has no length in XY - pick the edges along the slot".into(),
+            ));
         }
         let u = Point2::new((q.x - p.x) / len, (q.y - p.y) / len);
         let n = Point2::new(-u.y, u.x);
@@ -127,20 +135,31 @@ impl SlotBound {
         }
         let d = 0.5 * (b0 + b1) - 0.5 * (a0 + a1);
         if d.abs() <= STRAIGHT_TOL {
-            return Err(GenError::Invalid("the two picked edges lie on one line - pick two opposite sides of the slot".into()));
+            return Err(GenError::Invalid(
+                "the two picked edges lie on one line - pick two opposite sides of the slot".into(),
+            ));
         }
         let (sa0, sa1) = span(e1, u);
         let (sb0, sb1) = span(e2, u);
         let (s0, s1) = (sa0.max(sb0), sa1.min(sb1));
         if s1 - s0 <= STRAIGHT_TOL {
             return Err(GenError::Invalid(
-                "the two picked edges do not face each other - they share no length along the slot".into(),
+                "the two picked edges do not face each other - they share no length along the slot"
+                    .into(),
             ));
         }
         // The narrowest strip both edges allow (their straightness
         // spread taken inward).
         let (t0, t1) = if d > 0.0 { (a1, b0) } else { (b1, a0) };
-        Ok(SlotBound { room: Room::Edges, u, n, s0, s1, t0, t1 })
+        Ok(SlotBound {
+            room: Room::Edges,
+            u,
+            n,
+            s0,
+            s1,
+            t0,
+            t1,
+        })
     }
 
     /// A picked face's (or closed ring's) region: the room is the region
@@ -150,9 +169,20 @@ impl SlotBound {
     /// # Errors
     /// An empty or degenerate region.
     pub fn from_face(region: Region) -> Result<SlotBound, GenError> {
-        let pts: Vec<Point2> = region.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
-        if region.is_empty() || !finite(&pts) || region.area().abs().is_nan() || region.area().abs() <= STRAIGHT_TOL * STRAIGHT_TOL {
-            return Err(GenError::Invalid("the picked face bounds no area in XY - pick a floor face or two opposite edges".into()));
+        let pts: Vec<Point2> = region
+            .loops()
+            .iter()
+            .flat_map(|l| l.points().iter().copied())
+            .collect();
+        if region.is_empty()
+            || !finite(&pts)
+            || region.area().abs().is_nan()
+            || region.area().abs() <= STRAIGHT_TOL * STRAIGHT_TOL
+        {
+            return Err(GenError::Invalid(
+                "the picked face bounds no area in XY - pick a floor face or two opposite edges"
+                    .into(),
+            ));
         }
         let h = hull(&pts);
         let mut best: Option<(f64, Point2)> = None;
@@ -171,7 +201,10 @@ impl SlotBound {
             }
         }
         let Some((_, mut u)) = best else {
-            return Err(GenError::Invalid("the picked face bounds no area in XY - pick a floor face or two opposite edges".into()));
+            return Err(GenError::Invalid(
+                "the picked face bounds no area in XY - pick a floor face or two opposite edges"
+                    .into(),
+            ));
         };
         let n0 = Point2::new(-u.y, u.x);
         let ((s0, s1), (t0, t1)) = (span(&h, u), span(&h, n0));
@@ -180,7 +213,15 @@ impl SlotBound {
         }
         let n = Point2::new(-u.y, u.x);
         let ((s0, s1), (t0, t1)) = (span(&h, u), span(&h, n));
-        Ok(SlotBound { room: Room::Face(region), u, n, s0, s1, t0, t1 })
+        Ok(SlotBound {
+            room: Room::Face(region),
+            u,
+            n,
+            s0,
+            s1,
+            t0,
+            t1,
+        })
     }
 
     fn picks(&self) -> &'static str {
@@ -213,10 +254,16 @@ impl SlotBound {
     pub fn fit(&self) -> Result<SlotFit, GenError> {
         let (l, w) = self.room();
         if matches!(self.room, Room::Line | Room::Path(_)) {
-            return Err(GenError::Invalid("the picked centerline gives a slot its two ends, not its width".into()));
+            return Err(GenError::Invalid(
+                "the picked centerline gives a slot its two ends, not its width".into(),
+            ));
         }
         if w.is_nan() || w <= FIT_TOL {
-            return Err(GenError::Invalid(format!("{} {} no width for a slot", self.picks(), self.leave())));
+            return Err(GenError::Invalid(format!(
+                "{} {} no width for a slot",
+                self.picks(),
+                self.leave()
+            )));
         }
         if l - w <= FIT_TOL {
             return Err(GenError::Invalid(format!(
@@ -276,7 +323,11 @@ impl SlotBound {
         }
         match self.fit() {
             Ok(_) => Err(e),
-            Err(f) => Err(GenError::Invalid(format!("{} (the picks seed no slot: {})", bare(&e), bare(&f)))),
+            Err(f) => Err(GenError::Invalid(format!(
+                "{} (the picks seed no slot: {})",
+                bare(&e),
+                bare(&f)
+            ))),
         }
     }
 
@@ -289,17 +340,31 @@ impl SlotBound {
     /// The slot does not fit, or its numbers are not finite.
     pub fn confine(&self, a: Point2, b: Point2, width: f64) -> Result<(), GenError> {
         if !(finite(&[a, b]) && width.is_finite() && width > 0.0) {
-            return Err(GenError::Invalid("slot endpoints and width must be finite, the width positive".into()));
+            return Err(GenError::Invalid(
+                "slot endpoints and width must be finite, the width positive".into(),
+            ));
         }
-        let no = |why: String| Err(GenError::Invalid(format!("the slot does not fit the selection: {why}")));
+        let no = |why: String| {
+            Err(GenError::Invalid(format!(
+                "the slot does not fit the selection: {why}"
+            )))
+        };
         if matches!(self.room, Room::Line) {
             return self.confine_line(a, b).or_else(no);
         }
         if let Room::Path(path) = &self.room {
-            return self.confine_line(a, b).and_then(|()| path.bend_law(width)).or_else(no);
+            return self
+                .confine_line(a, b)
+                .and_then(|()| path.bend_law(width))
+                .or_else(no);
         }
         let r = 0.5 * width;
-        let (sa, sb, ta, tb) = (dot(a, self.u), dot(b, self.u), dot(a, self.n), dot(b, self.n));
+        let (sa, sb, ta, tb) = (
+            dot(a, self.u),
+            dot(b, self.u),
+            dot(a, self.n),
+            dot(b, self.n),
+        );
         let (l, w) = self.room();
         let across = (tb - ta).abs() + width;
         let along = (sb - sa).abs() + width;
@@ -307,21 +372,34 @@ impl SlotBound {
         if across > w + FIT_TOL {
             let room = match self.room {
                 Room::Edges => format!("{picks} stand only {w:.3} mm apart"),
-                Room::Face(_) | Room::Line | Room::Path(_) => format!("{picks} is only {w:.3} mm wide"),
+                Room::Face(_) | Room::Line | Room::Path(_) => {
+                    format!("{picks} is only {w:.3} mm wide")
+                }
             };
-            return no(format!("it is {across:.3} mm wide across the slot, but {room} - narrow it or re-pick"));
+            return no(format!(
+                "it is {across:.3} mm wide across the slot, but {room} - narrow it or re-pick"
+            ));
         }
         if along > l + FIT_TOL {
             let room = match self.room {
                 Room::Edges => format!("{picks} share only {l:.3} mm"),
-                Room::Face(_) | Room::Line | Room::Path(_) => format!("{picks} is only {l:.3} mm long"),
+                Room::Face(_) | Room::Line | Room::Path(_) => {
+                    format!("{picks} is only {l:.3} mm long")
+                }
             };
-            return no(format!("it is {along:.3} mm long end to end, but {room} - shorten it or re-pick"));
+            return no(format!(
+                "it is {along:.3} mm long end to end, but {room} - shorten it or re-pick"
+            ));
         }
         let out = match &self.room {
             Room::Edges => [(sa, ta), (sb, tb)]
                 .iter()
-                .map(|&(s, t)| (self.s0 - (s - r)).max(s + r - self.s1).max(self.t0 - (t - r)).max(t + r - self.t1))
+                .map(|&(s, t)| {
+                    (self.s0 - (s - r))
+                        .max(s + r - self.s1)
+                        .max(self.t0 - (t - r))
+                        .max(t + r - self.t1)
+                })
                 .fold(0.0_f64, f64::max),
             Room::Face(region) => face_overshoot(region, a, b, r)?,
             Room::Line | Room::Path(_) => 0.0,
@@ -359,7 +437,9 @@ impl SlotBound {
                 let loops = region
                     .loops()
                     .iter()
-                    .map(|l| crate::geo2d::Loop::new(l.points().iter().copied().map(rot_pt).collect()))
+                    .map(|l| {
+                        crate::geo2d::Loop::new(l.points().iter().copied().map(rot_pt).collect())
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 Room::Face(Region::new(loops)?)
             }
@@ -379,7 +459,9 @@ impl SlotBound {
 /// A refusal's sentence without the error's own prefix.
 fn bare(e: &GenError) -> String {
     let s = e.to_string();
-    s.strip_prefix("invalid machining parameters: ").map(str::to_owned).unwrap_or(s)
+    s.strip_prefix("invalid machining parameters: ")
+        .map(str::to_owned)
+        .unwrap_or(s)
 }
 
 #[cfg(test)]

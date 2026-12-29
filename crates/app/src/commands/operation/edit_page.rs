@@ -78,8 +78,10 @@ impl EditOperationPage {
     /// Validates the whole edit against the world now. The parts are tried one
     /// after the other on the operation, which is put back before this returns.
     pub fn new(world: &World, name: &str, edit: &PageEdit) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        let prev = model::stored_operation_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        let entity = model::find_by_name(world, name)
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let prev = model::stored_operation_of(world, &entity)
+            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         // The doors write the review note beside the operation (#8412): both
         // go back, so that a check that is refused or only previewed changes
         // nothing of the document.
@@ -96,15 +98,31 @@ impl EditOperationPage {
             // A new tool can need the new numbers first (a narrower slot, then
             // its cutter), and they land once more over the tool's own feeds.
             Err(why) if edit.links() && edit.cut() => {
-                let second = Self::run(world, name, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
+                let second = Self::run(
+                    world,
+                    name,
+                    edit,
+                    &[Part::Cut, Part::Links, Part::Cut, Part::Rest],
+                );
                 put_back();
                 second.map_err(|_| why)?
             }
             other => other?,
         };
-        let lost = edit.lost.and(crate::commands::turn_places::landed(world, edit.made_on.as_ref(), &prev, &mut next));
+        let lost = edit.lost.and(crate::commands::turn_places::landed(
+            world,
+            edit.made_on.as_ref(),
+            &prev,
+            &mut next,
+        ));
         let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, lost);
-        Ok(Self { name: name.to_owned(), prev, next, open: (was, now), review })
+        Ok(Self {
+            name: name.to_owned(),
+            prev,
+            next,
+            open: (was, now),
+            review,
+        })
     }
 
     /// The review note that this edit adds: the post waits.
@@ -113,22 +131,47 @@ impl EditOperationPage {
         self.review.asks()
     }
 
-    fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<(Operation, OpenFeeds), CommandError> {
+    fn run(
+        world: &World,
+        name: &str,
+        edit: &PageEdit,
+        order: &[Part],
+    ) -> Result<(Operation, OpenFeeds), CommandError> {
         for part in order {
             Self::part(world, name, edit, *part)?;
         }
         model::find_by_name(world, name)
-            .and_then(|e| Some((model::stored_operation_of(world, &e)?, open_feeds::of(world, &e))))
+            .and_then(|e| {
+                Some((
+                    model::stored_operation_of(world, &e)?,
+                    open_feeds::of(world, &e),
+                ))
+            })
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))
     }
 
     fn part(world: &World, name: &str, edit: &PageEdit, part: Part) -> Result<(), CommandError> {
         match part {
-            Part::Links if edit.links() => EditOperationLinks::new(world, name, edit.tool.as_deref(), edit.src.clone())?.apply(world),
+            Part::Links if edit.links() => {
+                EditOperationLinks::new(world, name, edit.tool.as_deref(), edit.src.clone())?
+                    .apply(world)
+            }
             Part::Cut if edit.cut() => {
-                let now = model::find_by_name(world, name).and_then(|e| model::stored_operation_of(world, &e));
-                let params = edit.params.clone().or(now.map(|op| op.params)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-                let cmd = EditOperationParams::edit(world, name, params.clone(), edit.area.clone(), edit.spindle_rpm, false)?;
+                let now = model::find_by_name(world, name)
+                    .and_then(|e| model::stored_operation_of(world, &e));
+                let params = edit
+                    .params
+                    .clone()
+                    .or(now.map(|op| op.params))
+                    .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+                let cmd = EditOperationParams::edit(
+                    world,
+                    name,
+                    params.clone(),
+                    edit.area.clone(),
+                    edit.spindle_rpm,
+                    false,
+                )?;
                 match (edit.open, edit.params.is_some()) {
                     (Some(open), true) => cmd.stored(&params, open),
                     (None, true) => cmd,

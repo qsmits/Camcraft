@@ -15,7 +15,7 @@
 //! (#4417, `tilt_chain`), JSON in and out, so that the post and the
 //! machine check share one tilt-chain rule.
 
-use super::{rotary_a::ROTARY_A_JS, PostError};
+use super::{PostError, rotary_a::ROTARY_A_JS};
 use boa_engine::context::ContextBuilder;
 use boa_engine::{Context, JsString, JsValue, NativeFunction, Source};
 use serde_json::Value;
@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 #[path = "js_limits.rs"]
 pub mod limits;
-pub use super::js_host::{is_false, is_true, ProgramId, HOOKS, PRELUDE};
+pub use super::js_host::{HOOKS, PRELUDE, ProgramId, is_false, is_true};
 
 /// Minimum line budget; program runs also allow expansion of their input records.
 pub const MAX_OUTPUT_LINES: usize = 100_000;
@@ -107,34 +107,78 @@ impl Script {
         Self::load_inner(cps, 0, "program initialization", spent)
     }
 
-    pub(crate) fn load_for_program(cps: &str, records: usize, operation: &str) -> Result<Self, PostError> {
+    pub(crate) fn load_for_program(
+        cps: &str,
+        records: usize,
+        operation: &str,
+    ) -> Result<Self, PostError> {
         Self::load_inner(cps, records, operation, &mut 0)
     }
 
-    fn load_inner(cps: &str, records: usize, operation: &str, spent: &mut u64) -> Result<Self, PostError> {
+    fn load_inner(
+        cps: &str,
+        records: usize,
+        operation: &str,
+        spent: &mut u64,
+    ) -> Result<Self, PostError> {
         let output_budget = super::js_host::OutputBudget::new(records, operation);
-        let mut ctx = ContextBuilder::new().host_hooks(Rc::new(limits::NoDynamicCode)).build().map_err(|e| PostError::Script(format!("{e}")))?;
+        let mut ctx = ContextBuilder::new()
+            .host_hooks(Rc::new(limits::NoDynamicCode))
+            .build()
+            .map_err(|e| PostError::Script(format!("{e}")))?;
         // Apply the same Boa limits on desktop and wasm, including top-level code.
         let limits = ctx.runtime_limits_mut();
         limits.set_loop_iteration_limit(1_000_000);
         limits.set_recursion_limit(64);
         limits.set_stack_size_limit(4096);
         // #4417: the one tilt-chain rule, shared with the machine check.
-        ctx.register_global_callable(JsString::from(super::tilt_chain::HOST_CALL), 1, NativeFunction::from_fn_ptr(super::tilt_chain::host_call)).map_err(|e| PostError::Script(format!("{e}")))?;
+        ctx.register_global_callable(
+            JsString::from(super::tilt_chain::HOST_CALL),
+            1,
+            NativeFunction::from_fn_ptr(super::tilt_chain::host_call),
+        )
+        .map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(
             "var _maxOutputLines = {}; var _maxLineBytes = {}; var _maxOutputBytes = {}; var _maxMessages = {}; var _maxMessageBytes = {}; var _maxMessageTotalBytes = {}; var _outputOperation = {};\n{PRELUDE}\n{guards}\n{cb_guards}\n{}\n{tilt_chain}\n{}\n{}\n{}\n{cut_resume}\n{program_lines}\n{ROTARY_A_JS}\n{}",
-            output_budget.max, super::js_host::MAX_LINE_BYTES, output_budget.max_bytes, super::js_host::MAX_MESSAGES, super::js_host::MAX_MESSAGE_BYTES, super::js_host::MAX_MESSAGE_TOTAL_BYTES, serde_json::to_string(operation)?,
-            super::rotary_cap::ROTARY_CAP, super::arc_guard::ARC_GUARD_JS, super::arc_fit::ARC_FIT_JS, super::wire_offset::WIRE_OFFSET_JS, super::explain::EXPLAIN_JS,
-            guards = limits::BUILTIN_GUARDS_JS, cb_guards = limits::CALLBACK_GUARDS_JS, tilt_chain = super::tilt_chain::TILT_CHAIN_JS, cut_resume = super::cut_resume::CUT_RESUME_JS, program_lines = super::program_lines::PROGRAM_LINES_JS,
+            output_budget.max,
+            super::js_host::MAX_LINE_BYTES,
+            output_budget.max_bytes,
+            super::js_host::MAX_MESSAGES,
+            super::js_host::MAX_MESSAGE_BYTES,
+            super::js_host::MAX_MESSAGE_TOTAL_BYTES,
+            serde_json::to_string(operation)?,
+            super::rotary_cap::ROTARY_CAP,
+            super::arc_guard::ARC_GUARD_JS,
+            super::arc_fit::ARC_FIT_JS,
+            super::wire_offset::WIRE_OFFSET_JS,
+            super::explain::EXPLAIN_JS,
+            guards = limits::BUILTIN_GUARDS_JS,
+            cb_guards = limits::CALLBACK_GUARDS_JS,
+            tilt_chain = super::tilt_chain::TILT_CHAIN_JS,
+            cut_resume = super::cut_resume::CUT_RESUME_JS,
+            program_lines = super::program_lines::PROGRAM_LINES_JS,
         );
-        ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js"))).map_err(|e| PostError::Script(format!("{e}")))?;
+        ctx.eval(Source::from_bytes(host.as_bytes()).with_path(std::path::Path::new("host.js")))
+            .map_err(|e| PostError::Script(format!("{e}")))?;
         // A separate source keeps user diagnostics exactly 1-based, without offsets.
         limits::eval_top_level(&mut ctx, cps, limits::TOP_LEVEL_STEPS, spent)?;
         let mut s = Self {
-            ctx, present: Vec::new(), coolant_modes: false, live_tooling: false, after_modes: false,
-            floating_tapping: false, fine_boring: false, axis_inversion: false, probe_axis_inversion: false,
-            thread_hands: false, continuous_threading: false, mill_spindle_reverse: false, left_hand_tapping: false,
-            wire_edm: false, output_budget, wcs_rotation: false,
+            ctx,
+            present: Vec::new(),
+            coolant_modes: false,
+            live_tooling: false,
+            after_modes: false,
+            floating_tapping: false,
+            fine_boring: false,
+            axis_inversion: false,
+            probe_axis_inversion: false,
+            thread_hands: false,
+            continuous_threading: false,
+            mill_spindle_reverse: false,
+            left_hand_tapping: false,
+            wire_edm: false,
+            output_budget,
+            wcs_rotation: false,
         };
         let mut present = Vec::new();
         for h in HOOKS {
@@ -163,9 +207,11 @@ impl Script {
     }
 
     fn flag(&mut self, name: &str) -> bool {
-        self.eval(&format!("typeof {name} !== \"undefined\" && {name} === true"))
-            .map(|v| is_true(&v))
-            .unwrap_or(false)
+        self.eval(&format!(
+            "typeof {name} !== \"undefined\" && {name} === true"
+        ))
+        .map(|v| is_true(&v))
+        .unwrap_or(false)
     }
 
     fn has(&self, name: &str) -> bool {
@@ -231,7 +277,10 @@ impl Script {
     /// Arm `explain()` (#1386) with the manifest's comment form; until
     /// armed the helper says nothing.
     pub fn arm_explain(&mut self, f: super::explain::Form) -> Result<(), PostError> {
-        self.eval(&format!("_explainForm = {{ semi: {}, max: {} }};", f.semi, f.max))?;
+        self.eval(&format!(
+            "_explainForm = {{ semi: {}, max: {} }};",
+            f.semi, f.max
+        ))?;
         Ok(())
     }
 
@@ -239,7 +288,9 @@ impl Script {
     /// `None` when they can (or it states none).
     pub fn explain_refusal(&mut self) -> Result<Option<String>, PostError> {
         let v = self.eval("_explainCheck()")?;
-        Ok(v.as_string().map(|s| s.to_std_string_escaped()).filter(|s| !s.is_empty()))
+        Ok(v.as_string()
+            .map(|s| s.to_std_string_escaped())
+            .filter(|s| !s.is_empty()))
     }
 
     /// Publish the document's post options once (issue #34).

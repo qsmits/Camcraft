@@ -7,18 +7,23 @@
 
 use camcraft_app::machine::validate::validate_text;
 use camcraft_app::machine::{parse_mch_tree, urdf_refusals};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The shipped 3-axis grblHAL mill with this `urdf` block.
 fn mill(urdf: Value) -> Value {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/grblhal-3axis.mch");
-    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(p).expect("machine text")).expect("json");
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/machines/grblhal-3axis.mch");
+    let mut v: Value =
+        serde_json::from_str(&std::fs::read_to_string(p).expect("machine text")).expect("json");
     v["kinematics"]["default"]["urdf"] = urdf;
     v
 }
 
 fn refusals(v: &Value) -> Vec<String> {
-    validate_text(&v.to_string()).iter().map(ToString::to_string).collect()
+    validate_text(&v.to_string())
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 #[test]
@@ -31,7 +36,10 @@ fn a_good_urdf_block_validates_and_reads() {
         "table_link": "table_top"
     }));
     assert_eq!(refusals(&v), [] as [&str; 0]);
-    let spec = parse_mch_tree(&v.to_string()).expect("tree").urdf.expect("urdf");
+    let spec = parse_mch_tree(&v.to_string())
+        .expect("tree")
+        .urdf
+        .expect("urdf");
     assert_eq!(spec.joints.len(), 3);
     assert_eq!(spec.joints[1].sign, -1.0);
 }
@@ -39,21 +47,48 @@ fn a_good_urdf_block_validates_and_reads() {
 #[test]
 fn the_validator_states_each_refusal_of_the_shared_helper() {
     let blocks = [
-        (json!("mill.urdf"), "kinematics.default.urdf: \"mill.urdf\" must be an object"),
-        (json!({ "file": "/mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z" } }), "urdf.file: \"/mill.urdf\" must be a relative path, not an absolute path"),
-        (json!({ "file": "package://cell/mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z" } }), "urdf.file: \"package://cell/mill.urdf\" must be a relative file path, not a URL"),
-        (json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "y" } }), "urdf.joints: axis Z of kinematics.default.parts has no joint"),
-        (json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z", "A": "a" } }), "urdf.joints A: is not a driven axis of kinematics.default.parts"),
-        (json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "x", "Z": "z" } }), "urdf.joints Y: joint \"x\" is also the joint of axis X"),
-        (json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z" }, "root_frame": { "rpy": [0, 0] } }), "urdf.root_frame.rpy: [0,0] must be three finite numbers"),
+        (
+            json!("mill.urdf"),
+            "kinematics.default.urdf: \"mill.urdf\" must be an object",
+        ),
+        (
+            json!({ "file": "/mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z" } }),
+            "urdf.file: \"/mill.urdf\" must be a relative path, not an absolute path",
+        ),
+        (
+            json!({ "file": "package://cell/mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z" } }),
+            "urdf.file: \"package://cell/mill.urdf\" must be a relative file path, not a URL",
+        ),
+        (
+            json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "y" } }),
+            "urdf.joints: axis Z of kinematics.default.parts has no joint",
+        ),
+        (
+            json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z", "A": "a" } }),
+            "urdf.joints A: is not a driven axis of kinematics.default.parts",
+        ),
+        (
+            json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "x", "Z": "z" } }),
+            "urdf.joints Y: joint \"x\" is also the joint of axis X",
+        ),
+        (
+            json!({ "file": "mill.urdf", "joints": { "X": "x", "Y": "y", "Z": "z" }, "root_frame": { "rpy": [0, 0] } }),
+            "urdf.root_frame.rpy: [0,0] must be three finite numbers",
+        ),
     ];
     for (urdf, want) in blocks {
         let v = mill(urdf);
         assert_eq!(refusals(&v), [want]);
         // The same list as the helper, and the tree reader refuses on it.
-        let shared: Vec<String> = urdf_refusals(&v).iter().map(|(key, rule)| format!("{key}: {rule}")).collect();
+        let shared: Vec<String> = urdf_refusals(&v)
+            .iter()
+            .map(|(key, rule)| format!("{key}: {rule}"))
+            .collect();
         assert_eq!(shared, [want]);
-        assert_eq!(parse_mch_tree(&v.to_string()).expect_err("refuses"), format!("machine file: {want}"));
+        assert_eq!(
+            parse_mch_tree(&v.to_string()).expect_err("refuses"),
+            format!("machine file: {want}")
+        );
     }
 }
 

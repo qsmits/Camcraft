@@ -37,7 +37,7 @@
 //! or a lead that is clear on the top plane only (#4762, `planes`), and
 //! a path that the lean moves through itself (#4794, `crossing`).
 
-use super::{notes, wire_contour, WireParams};
+use super::{WireParams, notes, wire_contour};
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Loop, Point2};
 use crate::geometry::Point3;
@@ -89,7 +89,9 @@ impl WireTaper {
     pub fn door(&self) -> Result<(), GenError> {
         let a = self.angle_deg;
         if !(a.is_finite() && a.abs() < 90.0) {
-            return Err(invalid(format!("the taper angle {a} is not an angle between -90 and 90 degrees")));
+            return Err(invalid(format!(
+                "the taper angle {a} is not an angle between -90 and 90 degrees"
+            )));
         }
         let Some(max) = self.max_deg else {
             return Err(invalid(format!(
@@ -113,7 +115,12 @@ impl WireTaper {
 ///
 /// # Errors
 /// Every refusal of [`wire_contour`], plus the taper's own (module head).
-pub fn wire_contour_tapered(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, t: &WireTaper) -> Result<Toolpath, GenError> {
+pub fn wire_contour_tapered(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    p: &WireParams,
+    t: &WireTaper,
+) -> Result<Toolpath, GenError> {
     if t.angle_deg == 0.0 {
         return wire_contour(loops, chains, p);
     }
@@ -129,20 +136,32 @@ pub fn wire_contour_tapered(loops: &[Loop], chains: &[Vec<Point2>], p: &WirePara
     t.door()?;
     let h = t.top_z - p.plane_z;
     if !(h.is_finite() && h > 0.0) {
-        return Err(invalid(format!("the top plane ({:.3}) does not stand above the programmed plane ({:.3})", t.top_z, p.plane_z)));
+        return Err(invalid(format!(
+            "the top plane ({:.3}) does not stand above the programmed plane ({:.3})",
+            t.top_z, p.plane_z
+        )));
     }
     let a = t.angle_deg.to_radians();
     // The top-plane path at the kerf measured across the leaning wire:
     // every law of the vertical cut (cover, start hole, kerf) runs there.
     let s = 1.0 / a.cos();
-    let top = WireParams { wire_diameter: p.wire_diameter * s, gap: p.gap * s, plane_z: t.top_z, ..p.clone() };
+    let top = WireParams {
+        wire_diameter: p.wire_diameter * s,
+        gap: p.gap * s,
+        plane_z: t.top_z,
+        ..p.clone()
+    };
     let flat = wire_contour(loops, chains, &top)?;
     let Some(start) = p.start else {
         return Err(invalid("no start hole is stated".into()));
     };
     // The ring: every move's end but the lead-out, its closing repeat
     // of the first point dropped.
-    let ends: Vec<Point2> = flat.moves.iter().map(|m| Point2::new(m.to.x, m.to.y)).collect();
+    let ends: Vec<Point2> = flat
+        .moves
+        .iter()
+        .map(|m| Point2::new(m.to.x, m.to.y))
+        .collect();
     let ring = match ends.len().checked_sub(2) {
         Some(n) if n >= 3 => &ends[..n],
         _ => return Err(invalid("the wire path lays down no cut".into())),
@@ -151,13 +170,23 @@ pub fn wire_contour_tapered(loops: &[Loop], chains: &[Vec<Point2>], p: &WirePara
     let lean = match t.corner {
         WireCorner::Mitre => {
             let l = leans(ring, d, h, t)?;
-            (0..ring.len()).chain(std::iter::once(0)).map(|i| l[i]).collect()
+            (0..ring.len())
+                .chain(std::iter::once(0))
+                .map(|i| l[i])
+                .collect()
         }
         WireCorner::Cone => cones(ring, d, h, t)?,
     };
     // #4762: the laws above ran on the top plane only - the start hole
     // and the lead are judged on every section down to the programmed one.
-    planes::judge(&planes::Cut { lean: &lean, start, side: p.side, top_z: t.top_z, height: h, angle_deg: t.angle_deg })?;
+    planes::judge(&planes::Cut {
+        lean: &lean,
+        start,
+        side: p.side,
+        top_z: t.top_z,
+        height: h,
+        angle_deg: t.angle_deg,
+    })?;
     let z = p.plane_z;
     let mut b = PathBuilder::new(Point3::new(start.x, start.y, z));
     for &(lo, axis) in &lean {
@@ -206,11 +235,18 @@ fn side_normal(a: Point2, b: Point2) -> Option<(f64, f64)> {
 /// The cone rule's moves (#1164): the lower point and pose of every
 /// move from the lead-in's end round the ring and back, each side
 /// leaning square to itself and each corner turned about its top point.
-fn cones(ring: &[Point2], d: f64, h: f64, t: &WireTaper) -> Result<Vec<(Point2, [f64; 3])>, GenError> {
+fn cones(
+    ring: &[Point2],
+    d: f64,
+    h: f64,
+    t: &WireTaper,
+) -> Result<Vec<(Point2, [f64; 3])>, GenError> {
     let n = ring.len();
     let mut normals = Vec::with_capacity(n);
     for i in 0..n {
-        normals.push(side_normal(ring[i], ring[(i + 1) % n]).ok_or_else(|| invalid("the wire path repeats a point - it cannot be leaned".into()))?);
+        normals.push(side_normal(ring[i], ring[(i + 1) % n]).ok_or_else(|| {
+            invalid("the wire path repeats a point - it cannot be leaned".into())
+        })?);
     }
     let pose = |q: Point2, m: (f64, f64)| {
         let lo = Point2::new(q.x + d * m.0, q.y + d * m.1);
@@ -236,7 +272,13 @@ fn cones(ring: &[Point2], d: f64, h: f64, t: &WireTaper) -> Result<Vec<(Point2, 
         out.push(pose(q, n1));
         let phi = turn(n1, n2);
         if phi.abs() > std::f64::consts::PI - 1e-6 {
-            return Err(GenError::invalid_at(format!("wire contour: the path turns back on itself at X{:.3} Y{:.3}", q.x, q.y), Point3::new(q.x, q.y, t.top_z)));
+            return Err(GenError::invalid_at(
+                format!(
+                    "wire contour: the path turns back on itself at X{:.3} Y{:.3}",
+                    q.x, q.y
+                ),
+                Point3::new(q.x, q.y, t.top_z),
+            ));
         }
         if i == n || phi.abs() <= 1e-9 {
             continue;
@@ -255,7 +297,12 @@ fn cones(ring: &[Point2], d: f64, h: f64, t: &WireTaper) -> Result<Vec<(Point2, 
 
 /// Each ring point's lower-plane point and pose: moved `d` along its
 /// mitre, outward of the counter-clockwise ring.
-fn leans(ring: &[Point2], d: f64, h: f64, t: &WireTaper) -> Result<Vec<(Point2, [f64; 3])>, GenError> {
+fn leans(
+    ring: &[Point2],
+    d: f64,
+    h: f64,
+    t: &WireTaper,
+) -> Result<Vec<(Point2, [f64; 3])>, GenError> {
     let n = ring.len();
     let normal = |a: Point2, b: Point2| {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -267,12 +314,17 @@ fn leans(ring: &[Point2], d: f64, h: f64, t: &WireTaper) -> Result<Vec<(Point2, 
     for i in 0..n {
         let (prev, q, next) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
         let (Some(n1), Some(n2)) = (normal(prev, q), normal(q, next)) else {
-            return Err(invalid("the wire path repeats a point - it cannot be leaned".into()));
+            return Err(invalid(
+                "the wire path repeats a point - it cannot be leaned".into(),
+            ));
         };
         let c = 1.0 + n1.0 * n2.0 + n1.1 * n2.1;
         if c < MITRE_FLOOR {
             return Err(GenError::invalid_at(
-                format!("wire contour: the corner at X{:.3} Y{:.3} is too sharp to taper - its mitre runs away", q.x, q.y),
+                format!(
+                    "wire contour: the corner at X{:.3} Y{:.3} is too sharp to taper - its mitre runs away",
+                    q.x, q.y
+                ),
                 at(q),
             ));
         }
@@ -320,15 +372,42 @@ mod tests {
     /// by name under the cone rule - no half turn is laid about a point.
     #[test]
     fn the_cone_rule_refuses_a_ring_that_turns_back_on_itself() {
-        let t = WireTaper { angle_deg: 3.0, top_z: 0.0, max_deg: Some(15.0), machine: "M".into(), corner: WireCorner::Cone };
+        let t = WireTaper {
+            angle_deg: 3.0,
+            top_z: 0.0,
+            max_deg: Some(15.0),
+            machine: "M".into(),
+            corner: WireCorner::Cone,
+        };
         let p = |x: f64, y: f64| Point2::new(x, y);
         // The lead meets the side (5,0)-(10,0); the ring runs up to
         // (10,10) and straight back down to (10,5).
-        let ring = [p(5.0, 0.0), p(10.0, 0.0), p(10.0, 10.0), p(10.0, 5.0), p(0.0, 0.0)];
-        let err = cones(&ring, 0.6, 12.0, &t).err().map(|e| e.to_string()).unwrap_or_default();
-        assert!(err.contains("the path turns back on itself at X10.000 Y10.000"), "{err}");
-        let square = [p(5.0, 0.0), p(10.0, 0.0), p(10.0, 10.0), p(0.0, 10.0), p(0.0, 0.0)];
-        assert!(cones(&square, 0.6, 12.0, &t).is_ok(), "the control ring turns no half turn");
+        let ring = [
+            p(5.0, 0.0),
+            p(10.0, 0.0),
+            p(10.0, 10.0),
+            p(10.0, 5.0),
+            p(0.0, 0.0),
+        ];
+        let err = cones(&ring, 0.6, 12.0, &t)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            err.contains("the path turns back on itself at X10.000 Y10.000"),
+            "{err}"
+        );
+        let square = [
+            p(5.0, 0.0),
+            p(10.0, 0.0),
+            p(10.0, 10.0),
+            p(0.0, 10.0),
+            p(0.0, 0.0),
+        ];
+        assert!(
+            cones(&square, 0.6, 12.0, &t).is_ok(),
+            "the control ring turns no half turn"
+        );
     }
 }
 

@@ -37,10 +37,23 @@ pub(super) struct Frame {
 impl Frame {
     /// The frame about the unit `dir` through `origin`.
     pub(super) fn new(origin: Point3, dir: Point3) -> Self {
-        let pick = if dir.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
+        let pick = if dir.x.abs() < 0.9 {
+            Point3::new(1.0, 0.0, 0.0)
+        } else {
+            Point3::new(0.0, 1.0, 0.0)
+        };
         let k = pick.dot(dir);
-        let e1 = unit(Point3::new(pick.x - dir.x * k, pick.y - dir.y * k, pick.z - dir.z * k));
-        Self { origin, dir, e1, e2: dir.cross(e1) }
+        let e1 = unit(Point3::new(
+            pick.x - dir.x * k,
+            pick.y - dir.y * k,
+            pick.z - dir.z * k,
+        ));
+        Self {
+            origin,
+            dir,
+            e1,
+            e2: dir.cross(e1),
+        }
     }
 
     fn flat(&self, q: Point3) -> (f64, f64) {
@@ -50,22 +63,42 @@ impl Frame {
 
     /// The bounds of the facet `v`.
     pub(super) fn bound(&self, v: &[Point3; 3]) -> Bound {
-        let centre = Point3::new((v[0].x + v[1].x + v[2].x) / 3.0, (v[0].y + v[1].y + v[2].y) / 3.0, (v[0].z + v[1].z + v[2].z) / 3.0);
-        let radius = v.iter().map(|&q| (q - centre).dot(q - centre).sqrt()).fold(0.0, f64::max);
-        let full = Bound { centre, radius, mid: 0.0, half: PI };
+        let centre = Point3::new(
+            (v[0].x + v[1].x + v[2].x) / 3.0,
+            (v[0].y + v[1].y + v[2].y) / 3.0,
+            (v[0].z + v[1].z + v[2].z) / 3.0,
+        );
+        let radius = v
+            .iter()
+            .map(|&q| (q - centre).dot(q - centre).sqrt())
+            .fold(0.0, f64::max);
+        let full = Bound {
+            centre,
+            radius,
+            mid: 0.0,
+            half: PI,
+        };
         let flat = v.map(|q| self.flat(q));
         if flat.iter().any(|&(x, y)| x.hypot(y) <= 1e-9) {
             return full;
         }
         let t0 = flat[0].1.atan2(flat[0].0);
         let off = flat.map(|(x, y)| wrap(y.atan2(x) - t0));
-        let (lo, hi) = (off.iter().copied().fold(0.0, f64::min), off.iter().copied().fold(0.0, f64::max));
+        let (lo, hi) = (
+            off.iter().copied().fold(0.0, f64::min),
+            off.iter().copied().fold(0.0, f64::max),
+        );
         // Within a half circle short of PI the facet stays off the axis and
         // its arc is the one its corners span.
         if hi - lo >= PI - 1e-6 {
             return full;
         }
-        Bound { centre, radius, mid: t0 + 0.5 * (lo + hi), half: 0.5 * (hi - lo) }
+        Bound {
+            centre,
+            radius,
+            mid: t0 + 0.5 * (lo + hi),
+            half: 0.5 * (hi - lo),
+        }
     }
 
     /// The cutter's window for a tip at `tip`, pose `a`, widest body
@@ -78,7 +111,14 @@ impl Frame {
     /// The window of the cutter held at pose `a` while its tip slides
     /// from `ta` to `tb`: the tip's offsets along the pose and across it
     /// change linearly, so the ends bound them.
-    pub(super) fn window_over(&self, ta: Point3, tb: Point3, a: Point3, wide: f64, down: f64) -> (f64, f64) {
+    pub(super) fn window_over(
+        &self,
+        ta: Point3,
+        tb: Point3,
+        a: Point3,
+        wide: f64,
+        down: f64,
+    ) -> (f64, f64) {
         let (ax, ay) = (a.dot(self.e1), a.dot(self.e2));
         let ab = |tip: Point3| {
             let (tx, ty) = self.flat(tip);
@@ -86,7 +126,11 @@ impl Frame {
         };
         let ((a0, b0), (a1, b1)) = (ab(ta), ab(tb));
         let (alpha, beta) = (a0.min(a1), b0.max(b1));
-        let half = if alpha - down > 1e-9 { (beta + wide).atan2(alpha - down) } else { PI };
+        let half = if alpha - down > 1e-9 {
+            (beta + wide).atan2(alpha - down)
+        } else {
+            PI
+        };
         (ay.atan2(ax), half)
     }
 }
@@ -116,7 +160,14 @@ impl Bound {
     /// As [`Bound::meets`] for the cutter held at pose `a` while its tip
     /// slides from `ta` to `tb`: the sphere is measured square to the pose
     /// from the tip's path.
-    pub(super) fn meets_slide(&self, ta: Point3, tb: Point3, a: Point3, reach: f64, (az, half): (f64, f64)) -> bool {
+    pub(super) fn meets_slide(
+        &self,
+        ta: Point3,
+        tb: Point3,
+        a: Point3,
+        reach: f64,
+        (az, half): (f64, f64),
+    ) -> bool {
         if !self.in_window((az, half)) {
             return false;
         }
@@ -126,7 +177,11 @@ impl Bound {
         };
         let (c, d) = (flat(self.centre - ta), flat(tb - ta));
         let dd = d.dot(d);
-        let s = if dd > 0.0 { (c.dot(d) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let s = if dd > 0.0 {
+            (c.dot(d) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let off = Point3::new(c.x - d.x * s, c.y - d.y * s, c.z - d.z * s);
         off.dot(off).sqrt() <= reach + self.radius
     }
@@ -159,8 +214,16 @@ mod tests {
     #[test]
     fn a_facet_on_the_far_side_of_the_bar_is_culled_and_a_near_one_kept() {
         let f = frame();
-        let near = f.bound(&[Point3::new(0.0, -1.0, 10.0), Point3::new(1.0, 1.0, 10.0), Point3::new(0.0, 1.0, 10.0)]);
-        let far = f.bound(&[Point3::new(0.0, -1.0, -10.0), Point3::new(1.0, 1.0, -10.0), Point3::new(0.0, 1.0, -10.0)]);
+        let near = f.bound(&[
+            Point3::new(0.0, -1.0, 10.0),
+            Point3::new(1.0, 1.0, 10.0),
+            Point3::new(0.0, 1.0, 10.0),
+        ]);
+        let far = f.bound(&[
+            Point3::new(0.0, -1.0, -10.0),
+            Point3::new(1.0, 1.0, -10.0),
+            Point3::new(0.0, 1.0, -10.0),
+        ]);
         let (tip, a) = (Point3::new(0.5, 0.0, 10.0), Point3::new(0.0, 0.0, 1.0));
         let win = f.window(tip, a, 3.0, 0.0);
         assert!(near.meets(tip, a, 3.0, win));
@@ -170,7 +233,11 @@ mod tests {
     #[test]
     fn a_facet_across_the_axis_and_a_cutter_reaching_it_cull_nothing_by_azimuth() {
         let f = frame();
-        let cap = f.bound(&[Point3::new(0.0, -5.0, -5.0), Point3::new(0.0, 5.0, -5.0), Point3::new(0.0, 0.0, 5.0)]);
+        let cap = f.bound(&[
+            Point3::new(0.0, -5.0, -5.0),
+            Point3::new(0.0, 5.0, -5.0),
+            Point3::new(0.0, 0.0, 5.0),
+        ]);
         assert!(cap.half >= PI);
         let (tip, a) = (Point3::new(0.0, 0.0, 1.0), Point3::new(0.0, 0.0, 1.0));
         assert!(f.window(tip, a, 3.0, 2.0).1 >= PI);

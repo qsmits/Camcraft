@@ -27,10 +27,20 @@ pub(super) fn applies(params: &OpParams) -> bool {
 /// a side of Inside or Auto, or a chain row that sets Inside on an Outside
 /// contour (the same bore side as `stamp_8368` and `stamp_8398`).
 pub(super) fn applies_bore_8537(params: &OpParams) -> bool {
-    let OpParams::Contour { entry, links, side, chain_overrides, .. } = params else {
+    let OpParams::Contour {
+        entry,
+        links,
+        side,
+        chain_overrides,
+        ..
+    } = params
+    else {
         return false;
     };
-    let bore = *side != Side::Outside || chain_overrides.iter().any(|o| o.side == Some(ChainSide::Inside));
+    let bore = *side != Side::Outside
+        || chain_overrides
+            .iter()
+            .any(|o| o.side == Some(ChainSide::Inside));
     bore && links.arm(*entry) == Entry3D::Arc
 }
 
@@ -75,11 +85,16 @@ const fn skip_bore_8537_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::commands::{
+        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+    };
     use crate::geometry::{Point3, cube};
     use crate::links::Links;
     use crate::machining2d::{Lead, Side};
-    use crate::operation::{ChainOverride, Height,HeightReference, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
+    use crate::operation::{
+        ChainOverride, Height, HeightReference, OpStatus, OpType, SrcRef, current_stamp,
+        seed_params, status_of,
+    };
     use crate::stock::StockShape;
     use crate::tools::catalog;
 
@@ -88,10 +103,30 @@ mod tests {
     fn world() -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
-        let stock = StockShape::Box { dx: 90.0, dy: 90.0, dz: 20.0 };
-        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(
+                    Point3::new(-30.0, -30.0, 0.0),
+                    Point3::new(30.0, 30.0, 20.0),
+                ),
+            ),
+        );
+        let stock = StockShape::Box {
+            dx: 90.0,
+            dy: 90.0,
+            dz: 20.0,
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, stock, Default::default()).expect("stock"),
+        );
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         (world, h)
     }
@@ -130,8 +165,13 @@ mod tests {
         }
     }
 
-    fn row(chain: u128,side: Option<ChainSide>) -> ChainOverride {
-        ChainOverride { entity: "sketch".into(), chain: crate::geometry::sketch_chains::ChainId(chain), side, reverse: false }
+    fn row(chain: u128, side: Option<ChainSide>) -> ChainOverride {
+        ChainOverride {
+            entity: "sketch".into(),
+            chain: crate::geometry::sketch_chains::ChainId(chain),
+            side,
+            reverse: false,
+        }
     }
 
     #[test]
@@ -153,7 +193,11 @@ mod tests {
         ] {
             let p = contour(entry, transition);
             assert!(applies(&p), "{entry:?}/{transition:?} transitions by Arc");
-            assert_ne!(stamp(&p, true), stamp(&p, false), "{entry:?}/{transition:?} must read stale");
+            assert_ne!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "{entry:?}/{transition:?} must read stale"
+            );
         }
         for (entry, transition) in [
             (Entry3D::Plunge, None),
@@ -162,12 +206,23 @@ mod tests {
             (Entry3D::Arc, Some(Entry3D::Ramp)),
         ] {
             let p = contour(entry, transition);
-            assert!(!applies(&p), "{entry:?}/{transition:?} does not transition by Arc");
-            assert_eq!(stamp(&p, true), stamp(&p, false), "{entry:?}/{transition:?} keeps its stamp");
+            assert!(
+                !applies(&p),
+                "{entry:?}/{transition:?} does not transition by Arc"
+            );
+            assert_eq!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "{entry:?}/{transition:?} keeps its stamp"
+            );
         }
         for kind in [OpType::Pocket, OpType::Face] {
             let p = seed_params(kind.ordinal());
-            assert_eq!(stamp(&p, true), stamp(&p, false), "{kind:?} keeps its stamp");
+            assert_eq!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "{kind:?} keeps its stamp"
+            );
         }
     }
 
@@ -175,34 +230,63 @@ mod tests {
     fn a_contour_cache_saved_before_8267_loads_stale_and_refuses_to_post() {
         let (world, mut h) = world();
         let params = contour(Entry3D::Plunge, Some(Entry3D::Arc));
-        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params)
+                .expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "C1").expect("generate"),
+        );
 
         let e = crate::model::find_by_name(&world, "C1").expect("op entity");
         let op = crate::model::operation_of(&world, &e).expect("op");
         let current = op.stamp.expect("generated stamp").0;
         SKIP_CONTOUR_ARC_TRANSITION_SALT.with(|c| c.set(true));
-        let old = current_stamp(&world, &op.tool, &op.src, &op.params, "C1", op.setup.as_deref()).expect("old digest").0;
+        let old = current_stamp(
+            &world,
+            &op.tool,
+            &op.src,
+            &op.params,
+            "C1",
+            op.setup.as_deref(),
+        )
+        .expect("old digest")
+        .0;
         SKIP_CONTOUR_ARC_TRANSITION_SALT.with(|c| c.set(false));
         assert_ne!(current, old, "the #8267 salt must change the Contour stamp");
 
-        let path = std::env::temp_dir().join(format!("camcraft-8267-pre-salt-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-8267-pre-salt-{}.camproj",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&path);
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read saved project");
         let from = format!("\"stamp\": {current}");
         assert_eq!(text.matches(&from).count(), 1, "one stamp on C1");
-        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite stamp");
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}")))
+            .expect("rewrite stamp");
 
         let back = crate::world::new_world();
         crate::project::load(&back, &path).expect("load pre-#8267 project");
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, "C1").expect("reloaded op");
-        assert_eq!(status_of(&back, &e), OpStatus::Stale, "saved pre-#8267 Contour cache must read Stale");
-        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("stale Contour cache must refuse to post");
+        assert_eq!(
+            status_of(&back, &e),
+            OpStatus::Stale,
+            "saved pre-#8267 Contour cache must read Stale"
+        );
+        let err = crate::posting::post_setup_unwritten(&back)
+            .map(|_| ())
+            .expect_err("stale Contour cache must refuse to post");
         assert!(err.contains("C1: inputs moved since generation"), "{err}");
 
-        History::default().execute(&back, GenerateOperation::new(&back, "C1").expect("regenerate"));
+        History::default().execute(
+            &back,
+            GenerateOperation::new(&back, "C1").expect("regenerate"),
+        );
         assert_eq!(status_of(&back, &e), OpStatus::Ok);
         crate::posting::post_setup_unwritten(&back).expect("regenerated Contour posts");
     }
@@ -218,41 +302,71 @@ mod tests {
             s
         };
         for side_val in [Side::Inside, Side::Auto] {
-            for (entry, transition) in [(Entry3D::Arc, None), (Entry3D::Plunge, Some(Entry3D::Arc))] {
+            for (entry, transition) in [(Entry3D::Arc, None), (Entry3D::Plunge, Some(Entry3D::Arc))]
+            {
                 let mut p = contour(entry, transition);
                 if let OpParams::Contour { side, .. } = &mut p {
                     *side = side_val;
                 }
-                assert!(applies_bore_8537(&p), "{side_val:?} {entry:?}/{transition:?} applies");
-                assert_ne!(stamp(&p, true), stamp(&p, false), "{side_val:?} {entry:?}/{transition:?} must read stale");
+                assert!(
+                    applies_bore_8537(&p),
+                    "{side_val:?} {entry:?}/{transition:?} applies"
+                );
+                assert_ne!(
+                    stamp(&p, true),
+                    stamp(&p, false),
+                    "{side_val:?} {entry:?}/{transition:?} must read stale"
+                );
             }
         }
         // A chain row can put one ring of an Outside contour on the bore side.
         let outside = |rows: &[Option<ChainSide>], transition| {
             let mut p = contour(Entry3D::Arc, transition);
-            if let OpParams::Contour { chain_overrides, .. } = &mut p {
+            if let OpParams::Contour {
+                chain_overrides, ..
+            } = &mut p
+            {
                 *chain_overrides = (1..).zip(rows).map(|(i, side)| row(i, *side)).collect();
             }
             p
         };
-        for rows in [&[Some(ChainSide::Inside)][..], &[None, Some(ChainSide::Outside), Some(ChainSide::Inside)]] {
+        for rows in [
+            &[Some(ChainSide::Inside)][..],
+            &[None, Some(ChainSide::Outside), Some(ChainSide::Inside)],
+        ] {
             let p = outside(rows, None);
-            assert!(applies_bore_8537(&p), "Outside with the chain rows {rows:?} applies");
-            assert_ne!(stamp(&p, true), stamp(&p, false), "Outside with the chain rows {rows:?} must read stale");
+            assert!(
+                applies_bore_8537(&p),
+                "Outside with the chain rows {rows:?} applies"
+            );
+            assert_ne!(
+                stamp(&p, true),
+                stamp(&p, false),
+                "Outside with the chain rows {rows:?} must read stale"
+            );
             let p = outside(rows, Some(Entry3D::Ramp));
-            assert!(!applies_bore_8537(&p), "a Ramp transition with the chain rows {rows:?} keeps its stamp");
+            assert!(
+                !applies_bore_8537(&p),
+                "a Ramp transition with the chain rows {rows:?} keeps its stamp"
+            );
             assert_eq!(stamp(&p, true), stamp(&p, false));
         }
         for rows in [&[][..], &[None], &[Some(ChainSide::Outside)]] {
             let p = outside(rows, None);
-            assert!(!applies_bore_8537(&p), "Outside with the chain rows {rows:?} keeps its stamp");
+            assert!(
+                !applies_bore_8537(&p),
+                "Outside with the chain rows {rows:?} keeps its stamp"
+            );
             assert_eq!(stamp(&p, true), stamp(&p, false));
         }
         let mut inside_plunge = contour(Entry3D::Plunge, None);
         if let OpParams::Contour { side, .. } = &mut inside_plunge {
             *side = Side::Inside;
         }
-        assert!(!applies_bore_8537(&inside_plunge), "non-Arc transition keeps its stamp");
+        assert!(
+            !applies_bore_8537(&inside_plunge),
+            "non-Arc transition keeps its stamp"
+        );
         assert_eq!(stamp(&inside_plunge, true), stamp(&inside_plunge, false));
         let pocket = seed_params(OpType::Pocket.ordinal());
         assert_eq!(stamp(&pocket, true), stamp(&pocket, false));
@@ -265,41 +379,79 @@ mod tests {
         if let OpParams::Contour { side, .. } = &mut params {
             *side = Side::Auto;
         }
-        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), params)
+                .expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "C1").expect("generate"),
+        );
 
         let e = crate::model::find_by_name(&world, "C1").expect("op entity");
         let op = crate::model::operation_of(&world, &e).expect("op");
         let current = op.stamp.expect("generated stamp").0;
         SKIP_CONTOUR_BORE_ARC_8537_SALT.with(|c| c.set(true));
-        let old = current_stamp(&world, &op.tool, &op.src, &op.params, "C1", op.setup.as_deref()).expect("old digest").0;
+        let old = current_stamp(
+            &world,
+            &op.tool,
+            &op.src,
+            &op.params,
+            "C1",
+            op.setup.as_deref(),
+        )
+        .expect("old digest")
+        .0;
         SKIP_CONTOUR_BORE_ARC_8537_SALT.with(|c| c.set(false));
-        assert_ne!(current, old, "the #8537 salt must change the bore Contour stamp");
+        assert_ne!(
+            current, old,
+            "the #8537 salt must change the bore Contour stamp"
+        );
 
-        let path = std::env::temp_dir().join(format!("camcraft-8537-pre-salt-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-8537-pre-salt-{}.camproj",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&path);
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read saved project");
         let from = format!("\"stamp\": {current}");
         assert_eq!(text.matches(&from).count(), 1, "one stamp on C1");
-        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite stamp");
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}")))
+            .expect("rewrite stamp");
 
         let back = crate::world::new_world();
         crate::project::load(&back, &path).expect("load pre-#8537 project");
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, "C1").expect("reloaded op");
-        assert_eq!(status_of(&back, &e), OpStatus::Stale, "saved pre-#8537 Contour cache must read Stale");
-        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("stale Contour cache must refuse to post");
+        assert_eq!(
+            status_of(&back, &e),
+            OpStatus::Stale,
+            "saved pre-#8537 Contour cache must read Stale"
+        );
+        let err = crate::posting::post_setup_unwritten(&back)
+            .map(|_| ())
+            .expect_err("stale Contour cache must refuse to post");
         assert!(err.contains("C1: inputs moved since generation"), "{err}");
 
-        History::default().execute(&back, GenerateOperation::new(&back, "C1").expect("regenerate"));
+        History::default().execute(
+            &back,
+            GenerateOperation::new(&back, "C1").expect("regenerate"),
+        );
         assert_eq!(status_of(&back, &e), OpStatus::Ok);
         crate::posting::post_setup_unwritten(&back).expect("regenerated Contour posts");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_8267::write(params, &mut h)"), "stamp_full must call the #8267 salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_8267::write(params, &mut h)"),
+            "stamp_full must call the #8267 salt"
+        );
     }
 }

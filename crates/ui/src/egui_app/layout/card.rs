@@ -44,7 +44,8 @@ pub fn in_card(ui: &Ui) -> bool {
 /// width, so the field beside it has its room.
 pub(super) fn several<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let info = UiStackInfo::default().with_tag(SEVERAL);
-    ui.scope_builder(UiBuilder::new().ui_stack_info(info), add).inner
+    ui.scope_builder(UiBuilder::new().ui_stack_info(info), add)
+        .inner
 }
 
 /// Whether a dropdown drawn now fills the field column.
@@ -55,13 +56,25 @@ pub(super) fn fills(ui: &Ui) -> bool {
 /// How a number stands in its field: at the left, half way up, in a card, also
 /// where the ui draws downward. Elsewhere it is `other`.
 pub fn number_layout(ui: &Ui, other: Layout) -> Layout {
-    if in_card(ui) { Layout::left_to_right(Align::Center).with_main_align(Align::Min).with_main_justify(true).with_cross_justify(true) } else { other }
+    if in_card(ui) {
+        Layout::left_to_right(Align::Center)
+            .with_main_align(Align::Min)
+            .with_main_justify(true)
+            .with_cross_justify(true)
+    } else {
+        other
+    }
 }
 
 /// The size of a number field that fills the rest of a card's row but for
 /// `after` points, which a control of the same row takes. `None` elsewhere.
 pub fn number_size(ui: &Ui, after: f32) -> Option<Vec2> {
-    in_card(ui).then(|| Vec2::new((ui.available_width() - after).max(super::kit_fill::FIELD_MIN_W), ui.spacing().interact_size.y))
+    in_card(ui).then(|| {
+        Vec2::new(
+            (ui.available_width() - after).max(super::kit_fill::FIELD_MIN_W),
+            ui.spacing().interact_size.y,
+        )
+    })
 }
 
 /// The label column of a card's row `label`, where the row alone would take
@@ -73,6 +86,14 @@ pub(super) fn label_width(ui: &Ui, label: &str, wide: f32) -> f32 {
     }
     let t = solidcraft_theme::Tokens::get();
     let text = solidcraft_ui_text::tr_label(label).to_owned();
-    let words = ui.painter().layout_no_wrap(text, egui::FontId::proportional(t.font_label), t.dialog_label).size().x;
+    let words = ui
+        .painter()
+        .layout_no_wrap(
+            text,
+            egui::FontId::proportional(t.font_label),
+            t.dialog_label,
+        )
+        .size()
+        .x;
     LABEL_W.max(words.ceil() + 1.0).min(wide)
 }

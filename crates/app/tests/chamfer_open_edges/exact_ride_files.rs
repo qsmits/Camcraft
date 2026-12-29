@@ -6,14 +6,16 @@
 //!
 //! Provenance: the made-up plate of `exact_ride`; no vendor material.
 
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, SetSetupPost, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, SetSetupPost, SetStock,
+};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::PostRef;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
-use super::exact_ride::{chamfered, common_dir, Doc, H};
+use super::exact_ride::{Doc, H, chamfered, common_dir};
 
 const MILL: &str = "EM-0400-2FL";
 
@@ -41,17 +43,35 @@ fn face() -> OpParams {
 /// the face `TOP2`.
 fn two_mounts() -> Doc {
     let mut d = chamfered(|_| ());
-    let tool = catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("catalog mill");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == MILL)
+        .map(|(_, t)| t)
+        .expect("catalog mill");
     d.h.execute(&d.w, AddTool::new(&d.w, MILL, tool).expect("tool"));
     for (setup, post, op) in [("S1", "Fanuc", "TOP1"), ("S2", "LinuxCNC", "TOP2")] {
-        d.h.execute(&d.w, CreateSetup::new(&d.w, Some(setup), None).expect("setup"));
-        d.h.execute(&d.w, SetSetupPost::new(&d.w, setup, Some(PostRef::Named(post.into()))).expect("own post"));
+        d.h.execute(
+            &d.w,
+            CreateSetup::new(&d.w, Some(setup), None).expect("setup"),
+        );
+        d.h.execute(
+            &d.w,
+            SetSetupPost::new(&d.w, setup, Some(PostRef::Named(post.into()))).expect("own post"),
+        );
         if setup == "S2" {
             // The first setup keeps the stock of the document.
-            let stock = StockShape::FromModel { source: "part".into() };
-            d.h.execute(&d.w, SetStock::new(&d.w, stock, Default::default()).expect("stock"));
+            let stock = StockShape::FromModel {
+                source: "part".into(),
+            };
+            d.h.execute(
+                &d.w,
+                SetStock::new(&d.w, stock, Default::default()).expect("stock"),
+            );
         }
-        d.h.execute(&d.w, CreateOperation::new(&d.w, op, MILL, SrcRef::Stock, face()).expect("create"));
+        d.h.execute(
+            &d.w,
+            CreateOperation::new(&d.w, op, MILL, SrcRef::Stock, face()).expect("create"),
+        );
         d.h.execute(&d.w, GenerateOperation::new(&d.w, op).expect("generate"));
     }
     d.generate();
@@ -61,29 +81,43 @@ fn two_mounts() -> Doc {
 
 /// The exact-ride lines of a written file, in upper case.
 fn notes(path: &std::path::Path) -> Vec<String> {
-    let text = std::fs::read_to_string(path).expect("written").to_uppercase();
-    text.lines().filter(|l| l.contains("EXACT EDGES")).map(str::to_owned).collect()
+    let text = std::fs::read_to_string(path)
+        .expect("written")
+        .to_uppercase();
+    text.lines()
+        .filter(|l| l.contains("EXACT EDGES"))
+        .map(str::to_owned)
+        .collect()
 }
 
 fn assert_one_ride(case: &str, notes: &[String]) {
     assert_eq!(notes.len(), 1, "{case}: {notes:?}");
-    assert!(notes[0].contains("CHM RIDES 4 EDGES OF MODEL PART"), "{case}: {notes:?}");
+    assert!(
+        notes[0].contains("CHM RIDES 4 EDGES OF MODEL PART"),
+        "{case}: {notes:?}"
+    );
 }
 
 #[test]
 fn only_the_mount_file_that_holds_the_ride_carries_its_note() {
     let d = two_mounts();
-    let files = posting::post_mounts(&d.w, &common_dir().join("mounts_7888.nc")).expect("two mounts post");
+    let files =
+        posting::post_mounts(&d.w, &common_dir().join("mounts_7888.nc")).expect("two mounts post");
     let setups: Vec<&[String]> = files.iter().map(|f| f.mount.setups.as_slice()).collect();
     assert_eq!(setups, [["S1"], ["S2"]], "one file per mount");
     assert_one_ride("S1", &notes(&files[0].path));
-    assert_eq!(notes(&files[1].path), Vec::<String>::new(), "S2 holds no ride");
+    assert_eq!(
+        notes(&files[1].path),
+        Vec::<String>::new(),
+        "S2 holds no ride"
+    );
 }
 
 #[test]
 fn only_the_operation_file_that_holds_the_ride_carries_its_note() {
     let d = two_mounts();
-    let files = posting::post_per_op(&d.w, &common_dir(), "per_op_7888").expect("three operations post");
+    let files =
+        posting::post_per_op(&d.w, &common_dir(), "per_op_7888").expect("three operations post");
     let mut ops: Vec<&str> = files.iter().map(|f| f.op.as_str()).collect();
     ops.sort_unstable();
     assert_eq!(ops, ["CHM", "TOP1", "TOP2"], "one file per operation");

@@ -32,11 +32,23 @@ fn a_nan_on_the_tab_line_or_the_cut_reads_as_a_touch() {
     let nan = f64::NAN;
     let mut l = line();
     l[1] = Point2::new(nan, 0.0);
-    assert_eq!(kerf_gap(&after(), &l, true, false, 6.0), 0.0, "a NaN on the tab line");
+    assert_eq!(
+        kerf_gap(&after(), &l, true, false, 6.0),
+        0.0,
+        "a NaN on the tab line"
+    );
     let mut a = after();
     a[2] = Point2::new(20.0, nan);
-    assert_eq!(kerf_gap(&a, &line(), true, false, 6.0), 0.0, "a NaN on the cut");
-    assert_eq!(kerf_gap(&after(), &line(), true, false, nan), 0.0, "a NaN tool diameter");
+    assert_eq!(
+        kerf_gap(&a, &line(), true, false, 6.0),
+        0.0,
+        "a NaN on the cut"
+    );
+    assert_eq!(
+        kerf_gap(&after(), &line(), true, false, nan),
+        0.0,
+        "a NaN tool diameter"
+    );
 }
 
 #[test]

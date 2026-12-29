@@ -44,10 +44,16 @@ const TABLE: &str = "tool_library_convert";
 fn rows(ui: &mut Ui, view: &mut crate::state::ConvertView) {
     let words: Vec<&str> = view.rows.iter().map(|r| result_word(&r.verdict)).collect();
     let columns = [
-        Column::new(HEADS[0], 0.0).icon_only().min_content_width(solidcraft_ui_kit::row_height()),
+        Column::new(HEADS[0], 0.0)
+            .icon_only()
+            .min_content_width(solidcraft_ui_kit::row_height()),
         Column::new(HEADS[1], 1.0).flex().min_content_width(100.0),
         Column::new(HEADS[2], 2.0).flex().min_content_width(160.0),
-        Column::new(HEADS[3], 0.0).min_content_width(cell_width(ui, words.iter().copied().chain([HEADS[3]]), Face::Cell)),
+        Column::new(HEADS[3], 0.0).min_content_width(cell_width(
+            ui,
+            words.iter().copied().chain([HEADS[3]]),
+            Face::Cell,
+        )),
     ];
     table_custom(ui, TABLE, &columns, "", |ui, table| {
         table.headers(ui, |_, _| false);
@@ -56,7 +62,11 @@ fn rows(ui: &mut Ui, view: &mut crate::state::ConvertView) {
             table.row(ui, &row.tool, false, |cells| {
                 cells.cell(|ui| tick(ui, can, picked, &tick_label(&row.tool)));
                 cells.cell(|ui| solidcraft_ui_kit::text(ui, &row.tool, Text::Cell));
-                let stack = if row.names.is_empty() { "-".to_owned() } else { row.names.join(" > ") };
+                let stack = if row.names.is_empty() {
+                    "-".to_owned()
+                } else {
+                    row.names.join(" > ")
+                };
                 cells.cell(|ui| solidcraft_ui_kit::text(ui, &stack, Text::Cell));
                 cells.cell(|ui| {
                     let cell = solidcraft_ui_kit::text(ui, result_word(&row.verdict), Text::Cell);
@@ -72,8 +82,11 @@ fn rows(ui: &mut Ui, view: &mut crate::state::ConvertView) {
 /// The kit checkbox of a row, with no caption; `name` is its AccessKit
 /// name, and it is greyed out (and cannot be ticked) while `can` is false.
 fn tick(ui: &mut Ui, can: bool, picked: &mut bool, name: &str) {
-    let r = ui.add_enabled_ui(can, |ui| solidcraft_ui_kit::checkbox(ui, "", picked)).inner;
-    r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name.to_owned()));
+    let r = ui
+        .add_enabled_ui(can, |ui| solidcraft_ui_kit::checkbox(ui, "", picked))
+        .inner;
+    r.ctx
+        .accesskit_node_builder(r.id, |b| b.set_label(name.to_owned()));
 }
 
 /// What the page asks for after it is drawn.
@@ -96,7 +109,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // The reasons are hover texts (#6300): a preview is no issue of the
     // document. The page keeps a state word for the preview and each row.
     if let Some(e) = &view.error {
-        ui.weak(NO_PREVIEW).on_hover_text(format!("No preview: {e}"));
+        ui.weak(NO_PREVIEW)
+            .on_hover_text(format!("No preview: {e}"));
     }
     if view.at != done {
         ui.weak("The document changed after this preview: Refresh before you convert.");
@@ -105,24 +119,41 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if view.rows.is_empty() && view.error.is_none() {
         ui.weak("The document has no standalone tool: each tool has a component stack.");
     } else {
-        egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).show(ui, |ui| rows(ui, view));
+        egui::ScrollArea::vertical()
+            .max_height((ui.available_height() - 40.0).max(120.0))
+            .show(ui, |ui| rows(ui, view));
     }
     let selection = view.selection();
     ui.horizontal_wrapped(|ui| {
         let fresh = view.at == done;
-        if kit_primary(ui, fresh && !selection.is_empty(), APPLY).on_hover_text("give each ticked tool its component stack: one undo step").clicked() {
+        if kit_primary(ui, fresh && !selection.is_empty(), APPLY)
+            .on_hover_text("give each ticked tool its component stack: one undo step")
+            .clicked()
+        {
             ask = Some(Ask::Convert(selection.clone()));
         }
-        if kit_button(ui, true, false, SAME).on_hover_text("tick only the rows whose stack gives the same tool").clicked() {
+        if kit_button(ui, true, false, SAME)
+            .on_hover_text("tick only the rows whose stack gives the same tool")
+            .clicked()
+        {
             ask = Some(Ask::Same);
         }
-        if kit_button(ui, true, false, EVERY).on_hover_text("tick the different rows too: read their differences first").clicked() {
+        if kit_button(ui, true, false, EVERY)
+            .on_hover_text("tick the different rows too: read their differences first")
+            .clicked()
+        {
             ask = Some(Ask::Every);
         }
-        if kit_button(ui, true, false, REFRESH).on_hover_text("compute the preview again from the document").clicked() {
+        if kit_button(ui, true, false, REFRESH)
+            .on_hover_text("compute the preview again from the document")
+            .clicked()
+        {
             ask = Some(Ask::Refresh);
         }
-        if kit_button(ui, true, false, CLOSE).on_hover_text("back to the tool list; nothing changes").clicked() {
+        if kit_button(ui, true, false, CLOSE)
+            .on_hover_text("back to the tool list; nothing changes")
+            .clicked()
+        {
             ask = Some(Ask::Close);
         }
     });

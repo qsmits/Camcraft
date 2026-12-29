@@ -48,19 +48,19 @@
 //! literature and turning practice; composed on this codebase's own
 //! ring, raster and lean laws. Nothing of any vendor's consulted.
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::cl::TiltedFrame;
+use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::finishing3d::{self, Finish3DParams};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::{self, Axis};
 use super::radial::{self, RadialHeights};
 use super::radial_band;
 use super::retip::{along, radial_at, tip_of};
+use super::tilt::{AxisControl, command_axis};
 use super::{rotary_ends, rotary_links, rotary_pick};
 pub(super) use laid::Laid;
-use super::tilt::{command_axis, AxisControl};
 
 mod contact;
 mod flat;
@@ -136,7 +136,8 @@ fn rotary_contour_about(
     let lean = ax.dir.dot(UP).abs();
     let f = frame(&ax)?;
     let r = p.tool_diameter * 0.5;
-    let band = radial_band::band_window(&radial, "Rotary Contour").map_err(|e| to_world(e, &f, &ax, c, r))?;
+    let band = radial_band::band_window(&radial, "Rotary Contour")
+        .map_err(|e| to_world(e, &f, &ax, c, r))?;
     // #3490 review F2: a band alone turned on the radial relink, where the
     // axial clearance station was read as a radius (a 33 mm axial plane
     // became a 33 mm tip radius). Refuse the mix by name: a radial band
@@ -209,8 +210,17 @@ fn rotary_contour_about(
         // The stated radii are TIP radii; the relink places each link's ball
         // center one ball radius outside it, so the posed tip stands at the
         // stated radius (`radial.rs` - the parallel twin's own conversion).
-        base = radial::radial_relink_z(&base, r, clear, hop, rho, p.feed, p.plunge_feed, "Rotary Contour")
-            .map_err(|e| to_world(e, &f, &ax, c, r))?;
+        base = radial::radial_relink_z(
+            &base,
+            r,
+            clear,
+            hop,
+            rho,
+            p.feed,
+            p.plunge_feed,
+            "Rotary Contour",
+        )
+        .map_err(|e| to_world(e, &f, &ax, c, r))?;
     }
     posed(&f, &base, &ax, c, r)
 }
@@ -334,7 +344,7 @@ pub(super) fn rotary_parallel_laid(
         None => {
             return Err(GenError::Invalid(
                 "rotary could not lay the axis down - the fit is degenerate".into(),
-            ))
+            ));
         }
     };
     let v = up.cross(ax.dir); // u x v = axis, by construction
@@ -357,7 +367,8 @@ pub(super) fn rotary_parallel_laid(
     q.ramp = false;
     q.entry_ramp = false;
     let r = p.tool_diameter * 0.5;
-    let band = radial_band::band_window(&radial, "Rotary Parallel").map_err(|e| to_world(e, &f, &ax, c, r))?;
+    let band = radial_band::band_window(&radial, "Rotary Parallel")
+        .map_err(|e| to_world(e, &f, &ax, c, r))?;
     // #3490 review F2, parallel twin: the same refusal - a radial band
     // needs a radial Clearance radius, never the axial relink station.
     if band.is_some() && radial.clearance.is_none() {
@@ -391,21 +402,31 @@ pub(super) fn rotary_parallel_laid(
     // is the same frame turned half a turn about the axis; each half
     // keeps the cut over its own upper half, B carried back into A's
     // frame ([`halves::both`] states the seam).
-    let fb = TiltedFrame { v: [-v.x, -v.y, -v.z], axis: [-up.x, -up.y, -up.z], ..f };
+    let fb = TiltedFrame {
+        v: [-v.x, -v.y, -v.z],
+        axis: [-up.x, -up.y, -up.z],
+        ..f
+    };
     let local_b = fb.local_facets(facets);
     let mut qb = stations(&local_b, p, &fb, &|h| h - ax.origin.z);
     (qb.ramp, qb.entry_ramp) = (false, false);
     // The pass spacing the halves read their reach by: the stepover, or
     // the scallop step of the ball at the tolerance, the larger.
-    let spacing = p.stepover.unwrap_or(0.0).max((8.0 * r * p.tolerance).max(0.0).sqrt());
+    let spacing = p
+        .stepover
+        .unwrap_or(0.0)
+        .max((8.0 * r * p.tolerance).max(0.0).sqrt());
     let half_a = finishing3d::swarf(&local, &q, 1.0, 0.0).map_err(|e| to_world(e, &f, &ax, c, r));
-    let half_b = finishing3d::swarf(&local_b, &qb, 1.0, 0.0).map_err(|e| to_world(e, &fb, &ax, c, r));
+    let half_b =
+        finishing3d::swarf(&local_b, &qb, 1.0, 0.0).map_err(|e| to_world(e, &fb, &ax, c, r));
     let base = match (half_a, half_b) {
         (Ok(a), Ok(b)) => halves::both(&a, &b, &local, r, spacing, q.bottom_z, p.tolerance),
         // A half with no surface under it (an open shell over one side
         // only) leaves the other half's whole cut, as before.
         (Ok(a), Err(GenError::Empty(_))) => a,
-        (Err(GenError::Empty(_)), Ok(b)) => halves::only_b(&b, &local, r, spacing, q.bottom_z, p.tolerance),
+        (Err(GenError::Empty(_)), Ok(b)) => {
+            halves::only_b(&b, &local, r, spacing, q.bottom_z, p.tolerance)
+        }
         (Err(e), _) | (_, Err(e)) => return Err(e),
     };
     // #2343: a held end's face is inside the bar - the cut keeps to
@@ -423,8 +444,10 @@ pub(super) fn rotary_parallel_laid(
     // law: its ball center stands `r` up the frame's own z. The trim leaves
     // a Rapid between kept runs; the relink below owns every link.
     let base = match band {
-        Some(b) => radial_band::band_trim(&base, b, &|_x, y, z| y.hypot(z + r) - r, "Rotary Parallel")
-            .map_err(|e| to_world(e, &f, &ax, c, r))?,
+        Some(b) => {
+            radial_band::band_trim(&base, b, &|_x, y, z| y.hypot(z + r) - r, "Rotary Parallel")
+                .map_err(|e| to_world(e, &f, &ax, c, r))?
+        }
         None => base,
     };
     // #2848: picked faces keep the cut to their radial shadow, before
@@ -432,7 +455,8 @@ pub(super) fn rotary_parallel_laid(
     let base = match picked {
         None => base,
         Some(faces) => {
-            let kept = rotary_pick::Shadow::of(&f.local_facets(faces)).map(|sh| rotary_pick::clip(&base, r, &sh));
+            let kept = rotary_pick::Shadow::of(&f.local_facets(faces))
+                .map(|sh| rotary_pick::clip(&base, r, &sh));
             match kept {
                 Some(k) if k.moves.iter().any(|m| m.kind == MoveKind::Feed) => k,
                 _ => {
@@ -451,12 +475,24 @@ pub(super) fn rotary_parallel_laid(
         Some(h) => h.min(clear),
         None => q.retract_z.map_or(clear, |h| h.min(clear)),
     };
-    Ok(Laid { f, ax, local, base, window, clear, hop, r })
+    Ok(Laid {
+        f,
+        ax,
+        local,
+        base,
+        window,
+        clear,
+        hop,
+        r,
+    })
 }
 
 /// #2343: the note of a held end the stock runs `beyond` past, at `at`.
 fn end_face_note(beyond: f64, at: Point3) -> String {
-    format!("Rotary Parallel: the stock goes on {beyond:.3} mm past the end of the model at ({:.3}, {:.3}, {:.3}) - that end face is left, and the tool stops at its plane", at.x, at.y, at.z)
+    format!(
+        "Rotary Parallel: the stock goes on {beyond:.3} mm past the end of the model at ({:.3}, {:.3}, {:.3}) - that end face is left, and the tool stops at its plane",
+        at.x, at.y, at.z
+    )
 }
 
 /// #1015: a refusal raised in the planning frame, carried to the world
@@ -466,7 +502,8 @@ fn end_face_note(beyond: f64, at: Point3) -> String {
 /// frame's own `to_world`. A ghost that exit refuses (a cycle, nothing
 /// finite) is dropped, never drawn in the planning frame.
 fn to_world(e: GenError, f: &TiltedFrame, ax: &Axis, c: &AxisControl, r: f64) -> GenError {
-    e.map_location(|q| f.to_world(q)).map_ghost(|t| posed(f, t, ax, c, r).unwrap_or_default())
+    e.map_location(|q| f.to_world(q))
+        .map_ghost(|t| posed(f, t, ax, c, r).unwrap_or_default())
 }
 
 /// The contour frame: the axis as local z, the canonical foot as
@@ -495,7 +532,9 @@ fn stations(
     q.bottom_z = hmap(p.bottom_z);
     let top = hmap(p.top_z);
     q.top_z = local.iter().fold(top, |x, t| {
-        x.max(f.to_local(t.a).z).max(f.to_local(t.b).z).max(f.to_local(t.c).z)
+        x.max(f.to_local(t.a).z)
+            .max(f.to_local(t.b).z)
+            .max(f.to_local(t.c).z)
     });
     q
 }
@@ -549,7 +588,11 @@ fn posed(
         let air = mv.kind == MoveKind::Rapid;
         let mut ends: Vec<Point3> = match mv.arc {
             None => Vec::new(),
-            Some(_) => mv.segments3(ARC_FIT_TOL).into_iter().map(|(_, e)| e).collect(),
+            Some(_) => mv
+                .segments3(ARC_FIT_TOL)
+                .into_iter()
+                .map(|(_, e)| e)
+                .collect(),
         };
         if ends.is_empty() {
             ends.push(mv.to);
@@ -562,7 +605,9 @@ fn posed(
                 match cut_pose(ax, c, w, w - prev) {
                     Some(a) => Some(a),
                     None => {
-                        tracing::warn!("multiaxis: no radial exists at {w:?}; the move holds vertical");
+                        tracing::warn!(
+                            "multiaxis: no radial exists at {w:?}; the move holds vertical"
+                        );
                         Some([0.0, 0.0, 1.0])
                     }
                 }
@@ -575,7 +620,9 @@ fn posed(
     }
     let out = b.finish();
     if !out.all_finite() {
-        return Err(GenError::Invalid("a rotary path left the finite horizon".into()));
+        return Err(GenError::Invalid(
+            "a rotary path left the finite horizon".into(),
+        ));
     }
     Ok(out)
 }
@@ -601,4 +648,3 @@ fn normalize(v: &Point3) -> Option<Point3> {
     }
     Some(Point3::new(v.x / l, v.y / l, v.z / l))
 }
-

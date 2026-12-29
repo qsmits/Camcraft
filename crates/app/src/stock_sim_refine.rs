@@ -23,7 +23,7 @@
 //! - **Only the one-frame grid.** The plain column grid holds the moves
 //!   in their own frame; a carried body or a block left behind does not.
 
-use super::{refine_walls, Deviation, Dexel, Planned, SimOp};
+use super::{Deviation, Dexel, Planned, SimOp, refine_walls};
 use crate::geometry::Triangle;
 use crate::model;
 use flecs_ecs::prelude::World;
@@ -52,19 +52,31 @@ pub(super) fn refine(
     let ops: Vec<SimOp> = planned
         .iter()
         .filter(|p| p.electrode.is_none() && !p.drill)
-        .map(|p| SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner })
+        .map(|p| SimOp {
+            moves: &p.moves,
+            radius: p.radius,
+            ball: p.ball,
+            cone: p.cone,
+            corner: p.corner,
+        })
         .collect();
     // `refine_walls` refuses its budget before it touches the verdict.
-    refine_walls(dev, dex, facets, &ops).err().map(|e| e.to_string())
+    refine_walls(dev, dex, facets, &ops)
+        .err()
+        .map(|e| e.to_string())
 }
 
 /// Each part (not a fixture) is a full-fidelity B-rep import.
 fn facets_are_the_surface(world: &World) -> bool {
-    let parts: Vec<_> = model::model_entities(world).into_iter().filter(|(_, e)| !model::is_fixture(world, e)).collect();
+    let parts: Vec<_> = model::model_entities(world)
+        .into_iter()
+        .filter(|(_, e)| !model::is_fixture(world, e))
+        .collect();
     !parts.is_empty()
-        && parts
-            .iter()
-            .all(|(_, e)| crate::brep_faces::of(world, e).is_some() && crate::model_fidelity::chord_of(world, e).is_none())
+        && parts.iter().all(|(_, e)| {
+            crate::brep_faces::of(world, e).is_some()
+                && crate::model_fidelity::chord_of(world, e).is_none()
+        })
 }
 
 /// An operation whose cut the verdict credits on the coarse columns.

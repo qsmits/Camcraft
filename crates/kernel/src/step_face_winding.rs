@@ -48,7 +48,11 @@ fn closed_shells(ex: &Exchange) -> BTreeSet<u64> {
     for (id, e) in &ex.entities {
         if e.has("CLOSED_SHELL") && !e.has("ORIENTED_CLOSED_SHELL") {
             found.insert(*id);
-        } else if let Some(outer) = e.record("MANIFOLD_SOLID_BREP").and_then(|p| p.get(1)).and_then(Param::as_ref_id) {
+        } else if let Some(outer) = e
+            .record("MANIFOLD_SOLID_BREP")
+            .and_then(|p| p.get(1))
+            .and_then(Param::as_ref_id)
+        {
             found.insert(outer);
         }
     }
@@ -96,11 +100,15 @@ fn edge_of(ex: &Exchange, id: u64, depth: u32) -> Option<(u64, bool)> {
 /// in the shell applied. `None`: a member this check does not read.
 fn edge_uses(ex: &Exchange, face: u64, fwd: bool) -> Option<Vec<(u64, bool)>> {
     let e = ex.get(face)?;
-    let p = ["ADVANCED_FACE", "FACE_SURFACE", "FACE"].iter().find_map(|n| e.record(n))?;
+    let p = ["ADVANCED_FACE", "FACE_SURFACE", "FACE"]
+        .iter()
+        .find_map(|n| e.record(n))?;
     let mut uses = Vec::new();
     for b in p.get(1)?.as_list()? {
         let bound = ex.get(b.as_ref_id()?)?;
-        let bp = bound.record("FACE_OUTER_BOUND").or_else(|| bound.record("FACE_BOUND"))?;
+        let bp = bound
+            .record("FACE_OUTER_BOUND")
+            .or_else(|| bound.record("FACE_BOUND"))?;
         let along = flag(bp.get(2))? == fwd;
         let Some(lp) = ex.get(bp.get(1)?.as_ref_id()?)?.record("EDGE_LOOP") else {
             continue; // a VERTEX_LOOP uses no edge
@@ -127,7 +135,12 @@ struct Parity {
 
 impl Parity {
     fn new(n: usize) -> Self {
-        Self { up: (0..n).collect(), odd: vec![false; n], size: vec![1; n], steps: 0 }
+        Self {
+            up: (0..n).collect(),
+            odd: vec![false; n],
+            size: vec![1; n],
+            steps: 0,
+        }
     }
 
     fn find(&mut self, f: usize) -> (usize, bool) {
@@ -144,7 +157,9 @@ impl Parity {
         // own parity to the root.
         let (mut x, mut p) = (f, total);
         while x != r {
-            let (Some(up), Some(odd)) = (self.up.get_mut(x), self.odd.get_mut(x)) else { break };
+            let (Some(up), Some(odd)) = (self.up.get_mut(x), self.odd.get_mut(x)) else {
+                break;
+            };
             let (next, was) = (*up, *odd);
             (*up, *odd) = (r, p);
             p ^= was;
@@ -162,7 +177,10 @@ impl Parity {
         }
         // The smaller tree goes under the larger one; the link parity is
         // the same either way round.
-        let (sa, sb) = (self.size.get(ra).copied().unwrap_or(1), self.size.get(rb).copied().unwrap_or(1));
+        let (sa, sb) = (
+            self.size.get(ra).copied().unwrap_or(1),
+            self.size.get(rb).copied().unwrap_or(1),
+        );
         let (child, root) = if sa < sb { (ra, rb) } else { (rb, ra) };
         if let (Some(u), Some(o)) = (self.up.get_mut(child), self.odd.get_mut(child)) {
             (*u, *o) = (root, pa ^ pb ^ differ);
@@ -175,16 +193,22 @@ impl Parity {
 }
 
 fn shell_note(ex: &Exchange, shell: u64, stop: &CancelToken) -> Result<Option<String>, Stopped> {
-    let Some(members) = shell_members(ex, shell) else { return Ok(None) };
+    let Some(members) = shell_members(ex, shell) else {
+        return Ok(None);
+    };
     let mut by_edge: BTreeMap<u64, Vec<(usize, bool)>> = BTreeMap::new();
     let mut names = Vec::with_capacity(members.len());
     for (i, m) in members.iter().enumerate() {
         if stop.is_cancelled() {
             return Err(Stopped);
         }
-        let Some((face, fwd)) = face_of(ex, *m, 0) else { return Ok(None) };
+        let Some((face, fwd)) = face_of(ex, *m, 0) else {
+            return Ok(None);
+        };
         names.push(face);
-        let Some(uses) = edge_uses(ex, face, fwd) else { return Ok(None) };
+        let Some(uses) = edge_uses(ex, face, fwd) else {
+            return Ok(None);
+        };
         for (edge, dir) in uses {
             let at = by_edge.entry(edge).or_default();
             if at.len() > 2 {
@@ -200,16 +224,28 @@ fn shell_note(ex: &Exchange, shell: u64, stop: &CancelToken) -> Result<Option<St
 }
 
 fn shell_members(ex: &Exchange, shell: u64) -> Option<Vec<u64>> {
-    ex.get(shell)?.params().get(1)?.as_list()?.iter().map(Param::as_ref_id).collect()
+    ex.get(shell)?
+        .params()
+        .get(1)?
+        .as_list()?
+        .iter()
+        .map(Param::as_ref_id)
+        .collect()
 }
 
 /// The note of one shell from its edge uses; `None` when the uses do not
 /// resolve to one winding or no face is wound against the rest.
-fn winding_note(shell: u64, names: &[u64], by_edge: &BTreeMap<u64, Vec<(usize, bool)>>) -> Option<String> {
+fn winding_note(
+    shell: u64,
+    names: &[u64],
+    by_edge: &BTreeMap<u64, Vec<(usize, bool)>>,
+) -> Option<String> {
     let n = names.len();
     let mut parity = Parity::new(n);
     for uses in by_edge.values() {
-        let [(a, da), (b, db)] = uses.as_slice() else { return None };
+        let [(a, da), (b, db)] = uses.as_slice() else {
+            return None;
+        };
         // Two uses the same way: the two faces are wound against each other.
         if a != b && !parity.join(*a, *b, da == db) {
             return None;
@@ -218,7 +254,12 @@ fn winding_note(shell: u64, names: &[u64], by_edge: &BTreeMap<u64, Vec<(usize, b
     // In each group the side with fewer faces is the one wound against the
     // rest (a tie: the side without the group's lowest face entity id, the
     // same answer in every member order of the shell, #2903).
-    let lowest_id = |side: &[usize]| side.iter().filter_map(|&f| names.get(f).copied()).min().unwrap_or(u64::MAX);
+    let lowest_id = |side: &[usize]| {
+        side.iter()
+            .filter_map(|&f| names.get(f).copied())
+            .min()
+            .unwrap_or(u64::MAX)
+    };
     let mut groups: BTreeMap<usize, (Vec<usize>, Vec<usize>)> = BTreeMap::new();
     for f in 0..n {
         let (root, odd) = parity.find(f);
@@ -238,7 +279,11 @@ fn winding_note(shell: u64, names: &[u64], by_edge: &BTreeMap<u64, Vec<(usize, b
     let mut said: Vec<String> = flipped
         .iter()
         .take(NAMED)
-        .filter_map(|&f| names.get(f).map(|id| format!("face #{id} ({} of {n})", f + 1)))
+        .filter_map(|&f| {
+            names
+                .get(f)
+                .map(|id| format!("face #{id} ({} of {n})", f + 1))
+        })
         .collect();
     if flipped.len() > NAMED {
         said.push(format!("{} more", flipped.len() - NAMED));
@@ -273,12 +318,16 @@ mod tests {
             assert_eq!(r, r0, "face {k} is in the one group");
             assert_eq!(pk ^ p0, k % 2 == 1, "face {k} parity against face 0");
         }
-        assert!(!p.join(1, 0, false), "a contradiction is still seen after compression");
+        assert!(
+            !p.join(1, 0, false),
+            "a contradiction is still seen after compression"
+        );
         assert!(p.join(2, 0, false), "a consistent join is still accepted");
     }
 
     fn box_exchange() -> Exchange {
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/models/box.step");
         let text = std::fs::read_to_string(path).expect("box.step");
         solidcore_step::p21::parse(&text).expect("box.step parses")
     }
@@ -286,7 +335,11 @@ mod tests {
     #[test]
     fn a_cancelled_winding_pass_stops_by_name() {
         let stop = CancelToken::new();
-        assert_eq!(notes(&box_exchange(), &stop), Ok(Vec::new()), "the good box has no note");
+        assert_eq!(
+            notes(&box_exchange(), &stop),
+            Ok(Vec::new()),
+            "the good box has no note"
+        );
         stop.cancel();
         assert_eq!(notes(&box_exchange(), &stop), Err(Stopped));
     }

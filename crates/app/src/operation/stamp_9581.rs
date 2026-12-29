@@ -17,15 +17,32 @@ use super::{OpParams, SrcRef};
 use crate::verify::Mode;
 
 /// Whether this op can hold a rapid down that #9581 judges in a different way.
-fn applies(world: &World, op_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
+fn applies(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> bool {
     params.tilt().is_none()
-        && !matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve)
-        && super::stamp_9289::lowest_and_top(world, setup, src, params).is_none_or(|(low, top)| low < top)
+        && !matches!(
+            params.kind().info().mode,
+            Mode::Radial | Mode::Rotary | Mode::Revolve
+        )
+        && super::stamp_9289::lowest_and_top(world, setup, src, params)
+            .is_none_or(|(low, top)| low < top)
         && crate::rest::cuts_ahead(world, op_name, setup)
 }
 
 /// Write the salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(world: &World, op_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+    h: &mut std::hash::DefaultHasher,
+) {
     if !skip_salt() && applies(world, op_name, setup, src, params) {
         h.write(b"rapid-down-proved-clear-9581");
     }
@@ -59,24 +76,53 @@ mod tests {
     fn salted(cut: f64, ahead: bool) -> bool {
         let face = |cut: f64| {
             let mut p = seed_params(OpType::Face.ordinal());
-            let OpParams::Face { cut_z, clearance_z, .. } = &mut p else { panic!("a face") };
+            let OpParams::Face {
+                cut_z, clearance_z, ..
+            } = &mut p
+            else {
+                panic!("a face")
+            };
             (*cut_z, *clearance_z) = (Height::fixed(cut), Height::fixed(90.0));
             p
         };
         let world = crate::world::new_world();
         let mut h = History::default();
-        let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+        let mill = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0800-4FL")
+            .map(|(_, t)| t)
+            .expect("end mill");
         h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 60.0 }, Location::default()).expect("stock"));
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 80.0,
+                    dy: 60.0,
+                    dz: 60.0,
+                },
+                Location::default(),
+            )
+            .expect("stock"),
+        );
         for name in ["Ahead", "Op"] {
-            h.execute(&world, CreateOperation::new(&world, name, "EM8", SrcRef::Stock, face(55.0)).expect("operation"));
+            h.execute(
+                &world,
+                CreateOperation::new(&world, name, "EM8", SrcRef::Stock, face(55.0))
+                    .expect("operation"),
+            );
         }
         if ahead {
-            h.execute(&world, GenerateOperation::new(&world, "Ahead").expect("path"));
+            h.execute(
+                &world,
+                GenerateOperation::new(&world, "Ahead").expect("path"),
+            );
         }
         let stamp = |before: bool| {
             SKIP_DIVE_SALT.with(|c| c.set(before));
-            let s = current_stamp(&world, "EM8", &SrcRef::Stock, &face(cut), "Op", None).expect("digest");
+            let s = current_stamp(&world, "EM8", &SrcRef::Stock, &face(cut), "Op", None)
+                .expect("digest");
             SKIP_DIVE_SALT.with(|c| c.set(false));
             s
         };

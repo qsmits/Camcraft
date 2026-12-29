@@ -52,12 +52,17 @@ pub(super) fn reads(params: &OpParams, tool: &Tool) -> bool {
 
 /// [`reads`] for the tool of that name.
 pub(super) fn reads_named(world: &World, tool_name: &str, params: &OpParams) -> bool {
-    crate::model::find_by_name(world, tool_name).and_then(|e| crate::model::tool_of(world, &e)).is_some_and(|t| reads(params, &t))
+    crate::model::find_by_name(world, tool_name)
+        .and_then(|e| crate::model::tool_of(world, &e))
+        .is_some_and(|t| reads(params, &t))
 }
 
 /// The note of this reading on a path, for the text of the refusal.
 pub(super) fn copy_said(notes: &[String]) -> Option<&str> {
-    notes.iter().map(String::as_str).find(|n| n.starts_with(UNREAD) || (n.starts_with("copy ") || n.starts_with(SHOWN)) && n.contains(SAID))
+    notes.iter().map(String::as_str).find(|n| {
+        n.starts_with(UNREAD)
+            || (n.starts_with("copy ") || n.starts_with(SHOWN)) && n.contains(SAID)
+    })
 }
 
 /// Name each feed straight down that goes into stock at a copy. The note names the first such copy. `near`: the solids at each copy,
@@ -72,26 +77,51 @@ pub(super) fn judge(
     warns: &mut Vec<Warning>,
 ) -> Option<String> {
     let error = cx.model_excess.max(0.0);
-    let tops = near.iter().flat_map(|n| n.solids.iter().flatten()).flat_map(|t| [t.a.z, t.b.z, t.c.z]);
+    let tops = near
+        .iter()
+        .flat_map(|n| n.solids.iter().flatten())
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z]);
     let top = tops.fold(cx.stock_top_z, f64::max) + error;
     // The mesh error grows the stock and not the tool: what a cut took is exact.
-    let cx = &VerifyContext { model_excess: 0.0, stock_top_z: top, ..cx.clone() };
+    let cx = &VerifyContext {
+        model_excess: 0.0,
+        stock_top_z: top,
+        ..cx.clone()
+    };
     let mut open = verify::feeds_straight_down(path, cx);
-    open.retain(|at| !warns.iter().any(|w| matches!(w, Warning::CenterCutPlunge { at: i } if i == at)));
+    open.retain(|at| {
+        !warns
+            .iter()
+            .any(|w| matches!(w, Warning::CenterCutPlunge { at: i } if i == at))
+    });
     if open.is_empty() {
         return None;
     }
     let Some(near) = near else {
-        return if all_in_it(&open) { None } else { unread(open, warns) };
+        return if all_in_it(&open) {
+            None
+        } else {
+            unread(open, warns)
+        };
     };
     let reader = PlungesThere::new(path, cx, bodies);
     let mut said = None;
     for (k, ((n, at), mine)) in places.iter().zip(&near.of).enumerate() {
         let own_place = at.iter().all(|x| *x == 0.0);
-        let there = mine.iter().filter_map(|s| near.solids.get(*s).zip(near.unmoved.get(*s)));
-        let solids: Vec<&[Triangle]> = there.filter(|(_, unmoved)| !(own_place && **unmoved)).map(|(s, _)| s.as_slice()).collect();
+        let there = mine
+            .iter()
+            .filter_map(|s| near.solids.get(*s).zip(near.unmoved.get(*s)));
+        let solids: Vec<&[Triangle]> = there
+            .filter(|(_, unmoved)| !(own_place && **unmoved))
+            .map(|(s, _)| s.as_slice())
+            .collect();
         let before: Vec<V> = places.iter().take(k).map(|(_, c)| sub(*at, *c)).collect();
-        let raw = StockThere { solids: &solids, error, before: &before, ahead: None };
+        let raw = StockThere {
+            solids: &solids,
+            error,
+            before: &before,
+            ahead: None,
+        };
         let mut grids: HashMap<[u64; 2], Option<Dexel>> = HashMap::new();
         let mut hit = Vec::new();
         for &i in &open {
@@ -102,15 +132,30 @@ pub(super) fn judge(
                 continue;
             }
             let cleared = path.moves.get(i).zip(cuts).is_some_and(|(m, cuts)| {
-                let grid = grids.entry([m.to.x.to_bits(), m.to.y.to_bits()]).or_insert_with(|| under(cx, m.to.x, m.to.y).map(|uncut| cuts.cut(*at, uncut)));
-                grid.as_ref().is_some_and(|ahead| !reader.into_stock(i, &StockThere { solids: &solids, error, before: &before, ahead: Some(ahead) }))
+                let grid = grids
+                    .entry([m.to.x.to_bits(), m.to.y.to_bits()])
+                    .or_insert_with(|| under(cx, m.to.x, m.to.y).map(|uncut| cuts.cut(*at, uncut)));
+                grid.as_ref().is_some_and(|ahead| {
+                    !reader.into_stock(
+                        i,
+                        &StockThere {
+                            solids: &solids,
+                            error,
+                            before: &before,
+                            ahead: Some(ahead),
+                        },
+                    )
+                })
             });
             if !cleared {
                 hit.push(i);
             }
         }
         if !hit.is_empty() && said.is_none() {
-            said = Some(format!("{}{SAID} that stands there - use an entry with no plunge, a tool that cuts at its centre, or cut that stock ahead at each copy", whose(places, *n, *at)));
+            said = Some(format!(
+                "{}{SAID} that stands there - use an entry with no plunge, a tool that cuts at its centre, or cut that stock ahead at each copy",
+                whose(places, *n, *at)
+            ));
         }
         open.retain(|i| !hit.contains(i));
         warns.extend(hit.into_iter().map(|at| Warning::CenterCutPlunge { at }));
@@ -121,7 +166,9 @@ pub(super) fn judge(
 /// The stock at the copies cannot be read, so no such feed is clear.
 fn unread(open: Vec<usize>, warns: &mut Vec<Warning>) -> Option<String> {
     warns.extend(open.into_iter().map(|at| Warning::CenterCutPlunge { at }));
-    Some(format!("{UNREAD} - use an entry with no plunge, or a tool that cuts at its centre"))
+    Some(format!(
+        "{UNREAD} - use an entry with no plunge, or a tool that cuts at its centre"
+    ))
 }
 
 /// Uncut stock under the tool at that place. The cells are small enough for a hole that is open for the tool to read as open.

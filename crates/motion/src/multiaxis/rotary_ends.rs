@@ -18,7 +18,7 @@
 
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 /// One held end: the station of the model's end plane, and how far
 /// the stock goes on past it.
@@ -49,7 +49,9 @@ fn span(facets: &[Triangle]) -> Option<(f64, f64)> {
         .iter()
         .flat_map(|t| [t.a.x, t.b.x, t.c.x])
         .filter(|x| x.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)));
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+            (l.min(x), h.max(x))
+        });
     (lo <= hi).then_some((lo, hi))
 }
 
@@ -59,19 +61,34 @@ fn span(facets: &[Triangle]) -> Option<(f64, f64)> {
 /// plan tolerance `tol`) - the raster stands as planned. A model with
 /// both ends held and no length between its end planes is refused by
 /// name.
-pub(super) fn held(model: &[Triangle], stock: Option<&[Triangle]>, r: f64, tol: f64) -> Result<Option<Window>, GenError> {
+pub(super) fn held(
+    model: &[Triangle],
+    stock: Option<&[Triangle]>,
+    r: f64,
+    tol: f64,
+) -> Result<Option<Window>, GenError> {
     let (Some((m_lo, m_hi)), Some((s_lo, s_hi))) = (span(model), stock.and_then(span)) else {
         return Ok(None);
     };
     let reach = 2.0 * r + tol.max(0.0);
-    let mut w = Window { lo: f64::NEG_INFINITY, hi: f64::INFINITY, ends: Vec::new() };
+    let mut w = Window {
+        lo: f64::NEG_INFINITY,
+        hi: f64::INFINITY,
+        ends: Vec::new(),
+    };
     if m_lo - s_lo > reach {
         w.lo = m_lo;
-        w.ends.push(HeldEnd { station: m_lo, beyond: m_lo - s_lo });
+        w.ends.push(HeldEnd {
+            station: m_lo,
+            beyond: m_lo - s_lo,
+        });
     }
     if s_hi - m_hi > reach {
         w.hi = m_hi;
-        w.ends.push(HeldEnd { station: m_hi, beyond: s_hi - m_hi });
+        w.ends.push(HeldEnd {
+            station: m_hi,
+            beyond: s_hi - m_hi,
+        });
     }
     if w.ends.is_empty() {
         return Ok(None);
@@ -112,7 +129,10 @@ pub(super) fn clip(base: &Toolpath, w: &Window) -> Toolpath {
         let pieces: Vec<(Point3, Point3)> = if whole {
             vec![(m.from, m.to)]
         } else {
-            chords.into_iter().filter_map(|(a, b)| clip_seg(a, b, w)).collect()
+            chords
+                .into_iter()
+                .filter_map(|(a, b)| clip_seg(a, b, w))
+                .collect()
         };
         for (a, b) in pieces {
             if let Some(e) = cut_end
@@ -120,7 +140,16 @@ pub(super) fn clip(base: &Toolpath, w: &Window) -> Toolpath {
             {
                 out.push(Move::new(MoveKind::Plunge, e, a, m.feed));
             }
-            out.push(if whole { *m } else { Move { from: a, to: b, arc: None, ..*m } });
+            out.push(if whole {
+                *m
+            } else {
+                Move {
+                    from: a,
+                    to: b,
+                    arc: None,
+                    ..*m
+                }
+            });
             cut_end = Some(b);
         }
     }
@@ -166,27 +195,51 @@ mod tests {
     }
 
     fn slab(x0: f64, x1: f64) -> Vec<Triangle> {
-        vec![Triangle::new(p(x0, -1.0, 0.0), p(x1, 1.0, 0.0), p(x0, 1.0, 1.0))]
+        vec![Triangle::new(
+            p(x0, -1.0, 0.0),
+            p(x1, 1.0, 0.0),
+            p(x0, 1.0, 1.0),
+        )]
     }
 
     #[test]
     fn stock_past_an_end_by_more_than_the_tool_holds_that_end() {
         let model = slab(0.0, 30.0);
         assert_eq!(held(&model, None, 1.0, 0.05).expect("no stock"), None);
-        assert_eq!(held(&model, Some(&slab(0.0, 30.0)), 1.0, 0.05).expect("flush"), None);
+        assert_eq!(
+            held(&model, Some(&slab(0.0, 30.0)), 1.0, 0.05).expect("flush"),
+            None
+        );
         // 2 mm of facing allowance under a 2 mm tool: the end-face pass clears it.
-        assert_eq!(held(&model, Some(&slab(-2.0, 32.0)), 1.0, 0.05).expect("allowance"), None);
-        let w = held(&model, Some(&slab(-20.0, 30.0)), 1.0, 0.05).expect("chuck").expect("held");
+        assert_eq!(
+            held(&model, Some(&slab(-2.0, 32.0)), 1.0, 0.05).expect("allowance"),
+            None
+        );
+        let w = held(&model, Some(&slab(-20.0, 30.0)), 1.0, 0.05)
+            .expect("chuck")
+            .expect("held");
         assert_eq!((w.lo, w.hi), (0.0, f64::INFINITY));
-        assert_eq!(w.ends, [HeldEnd { station: 0.0, beyond: 20.0 }]);
-        let w = held(&model, Some(&slab(-20.0, 40.0)), 1.0, 0.05).expect("centre").expect("held");
+        assert_eq!(
+            w.ends,
+            [HeldEnd {
+                station: 0.0,
+                beyond: 20.0
+            }]
+        );
+        let w = held(&model, Some(&slab(-20.0, 40.0)), 1.0, 0.05)
+            .expect("centre")
+            .expect("held");
         assert_eq!((w.lo, w.hi), (0.0, 30.0));
     }
 
     #[test]
     fn a_model_with_no_length_between_two_held_ends_is_refused_by_name() {
         let e = held(&slab(0.0, 0.01), Some(&slab(-20.0, 20.0)), 1.0, 0.05).expect_err("no room");
-        assert!(e.to_string().contains("Rotary Parallel: the stock goes on past both ends"), "{e}");
+        assert!(
+            e.to_string()
+                .contains("Rotary Parallel: the stock goes on past both ends"),
+            "{e}"
+        );
     }
 
     #[test]
@@ -199,18 +252,43 @@ mod tests {
             feed(p(-1.0, 1.0, 2.0), p(-1.0, -1.0, 0.0)),
             feed(p(-1.0, -1.0, 0.0), p(5.0, -1.0, 0.0)),
         ]);
-        let w = Window { lo: 1.0, hi: f64::INFINITY, ends: Vec::new() };
+        let w = Window {
+            lo: 1.0,
+            hi: f64::INFINITY,
+            ends: Vec::new(),
+        };
         let got = clip(&base, &w);
         let kinds: Vec<MoveKind> = got.moves.iter().map(|m| m.kind).collect();
-        assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Feed, MoveKind::Plunge, MoveKind::Feed]);
-        assert_eq!((got.moves[1].from, got.moves[1].to), (p(5.0, 1.0, 2.0), p(1.0, 1.0, 2.0)));
-        assert_eq!((got.moves[2].from, got.moves[2].to), (p(1.0, 1.0, 2.0), p(1.0, -1.0, 0.0)));
-        assert_eq!((got.moves[3].from, got.moves[3].to), (p(1.0, -1.0, 0.0), p(5.0, -1.0, 0.0)));
+        assert_eq!(
+            kinds,
+            [
+                MoveKind::Rapid,
+                MoveKind::Feed,
+                MoveKind::Plunge,
+                MoveKind::Feed
+            ]
+        );
+        assert_eq!(
+            (got.moves[1].from, got.moves[1].to),
+            (p(5.0, 1.0, 2.0), p(1.0, 1.0, 2.0))
+        );
+        assert_eq!(
+            (got.moves[2].from, got.moves[2].to),
+            (p(1.0, 1.0, 2.0), p(1.0, -1.0, 0.0))
+        );
+        assert_eq!(
+            (got.moves[3].from, got.moves[3].to),
+            (p(1.0, -1.0, 0.0), p(5.0, -1.0, 0.0))
+        );
         for m in got.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
             assert!(w.holds(m.from.x) && w.holds(m.to.x), "{m:?}");
         }
         // Nothing to clip: the path is the planned one, move for move.
-        let all = Window { lo: -5.0, hi: 9.0, ends: Vec::new() };
+        let all = Window {
+            lo: -5.0,
+            hi: 9.0,
+            ends: Vec::new(),
+        };
         assert_eq!(clip(&base, &all).moves, base.moves);
     }
 }

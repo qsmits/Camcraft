@@ -33,8 +33,8 @@ mod lathe;
 pub use lathe::LatheBodyDto;
 #[path = "component_wire_mesh.rs"]
 mod mesh;
-pub use mesh::MeshDto;
 use crate::schema::{DocumentComponent, InsertRunning, LibraryRef};
+pub use mesh::MeshDto;
 
 /// One tool component on file.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -93,7 +93,16 @@ pub struct RunningDto {
 }
 
 pub(super) fn milling_dto(m: &MillingBody) -> MillingDto {
-    MillingDto { dc: m.dc, kapr_deg: m.kapr_deg, apmx: m.apmx, center_cutting: m.center_cutting, seat_count: m.seat_count, max_ramp_angle_deg: m.max_ramp_angle_deg, body_material: m.body_material, engaged_edges_per_insert: m.engaged_edges_per_insert }
+    MillingDto {
+        dc: m.dc,
+        kapr_deg: m.kapr_deg,
+        apmx: m.apmx,
+        center_cutting: m.center_cutting,
+        seat_count: m.seat_count,
+        max_ramp_angle_deg: m.max_ramp_angle_deg,
+        body_material: m.body_material,
+        engaged_edges_per_insert: m.engaged_edges_per_insert,
+    }
 }
 
 pub(super) fn running_dto(r: &InsertRunning) -> RunningDto {
@@ -123,12 +132,23 @@ fn running(r: &RunningDto) -> InsertRunning {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ItemDto {
-    Insert { code: String },
+    Insert {
+        code: String,
+    },
     /// `tool` is the tool record as a `.camproj` tool states it, without
     /// a body, a holder, a cutter, a number or an assembly.
-    Solid { mcs: String, tool: Value },
-    ToolItem { mcs: String, seats: Vec<SeatDto> },
-    Adaptive { mcs: String, csw: String },
+    Solid {
+        mcs: String,
+        tool: Value,
+    },
+    ToolItem {
+        mcs: String,
+        seats: Vec<SeatDto>,
+    },
+    Adaptive {
+        mcs: String,
+        csw: String,
+    },
 }
 
 /// One insert seat: the ISO 5608 letters of the pocket, its insert size
@@ -206,7 +226,11 @@ pub struct LibraryRefDto {
 }
 
 fn frame_dto(f: &Frame) -> FrameDto {
-    FrameDto { origin: f.origin(), z: f.z(), x: f.x() }
+    FrameDto {
+        origin: f.origin(),
+        z: f.z(),
+        x: f.x(),
+    }
 }
 
 fn seat_dto(s: &InsertSeat) -> SeatDto {
@@ -225,29 +249,53 @@ fn seat_dto(s: &InsertSeat) -> SeatDto {
 
 pub(super) fn item_dto(kind: &ComponentKind) -> ItemDto {
     match kind {
-        ComponentKind::CuttingItem(CuttingItem::Insert(spec)) => ItemDto::Insert { code: spec.to_string() },
-        ComponentKind::CuttingItem(CuttingItem::Solid { tool, mcs }) => {
-            ItemDto::Solid { mcs: mcs.to_string(), tool: super::tool_to_json(tool) }
-        }
-        ComponentKind::ToolItem { mcs, seats } => {
-            ItemDto::ToolItem { mcs: mcs.to_string(), seats: seats.iter().map(seat_dto).collect() }
-        }
-        ComponentKind::AdaptiveItem { mcs, csw } => ItemDto::Adaptive { mcs: mcs.to_string(), csw: csw.to_string() },
+        ComponentKind::CuttingItem(CuttingItem::Insert(spec)) => ItemDto::Insert {
+            code: spec.to_string(),
+        },
+        ComponentKind::CuttingItem(CuttingItem::Solid { tool, mcs }) => ItemDto::Solid {
+            mcs: mcs.to_string(),
+            tool: super::tool_to_json(tool),
+        },
+        ComponentKind::ToolItem { mcs, seats } => ItemDto::ToolItem {
+            mcs: mcs.to_string(),
+            seats: seats.iter().map(seat_dto).collect(),
+        },
+        ComponentKind::AdaptiveItem { mcs, csw } => ItemDto::Adaptive {
+            mcs: mcs.to_string(),
+            csw: csw.to_string(),
+        },
     }
 }
 
 pub(super) fn geometry_dto(g: &ComponentGeometry) -> GeometryDto {
     GeometryDto {
-        ports: g.ports().iter().map(|(name, f)| PortDto { name: name.clone(), frame: frame_dto(f) }).collect(),
+        ports: g
+            .ports()
+            .iter()
+            .map(|(name, f)| PortDto {
+                name: name.clone(),
+                frame: frame_dto(f),
+            })
+            .collect(),
         body: g.body().map(|b| BodyDto {
             base: b.base(),
-            points: b.profile().points().iter().map(|p| [p.z, p.r, p.arc]).collect(),
+            points: b
+                .profile()
+                .points()
+                .iter()
+                .map(|p| [p.z, p.r, p.arc])
+                .collect(),
         }),
         cip: g.cip().map(frame_dto),
         stops: g
             .ports()
             .iter()
-            .filter_map(|(name, _)| g.stop(name).map(|depth| StopDto { port: name.clone(), depth }))
+            .filter_map(|(name, _)| {
+                g.stop(name).map(|depth| StopDto {
+                    port: name.clone(),
+                    depth,
+                })
+            })
             .collect(),
     }
 }
@@ -260,10 +308,10 @@ pub fn component_to_dto(row: &DocumentComponent) -> ComponentDto {
         name: row.component.name().to_owned(),
         item: item_dto(row.component.kind()),
         geometry: geometry_dto(&row.geometry),
-        library_ref: row
-            .library_ref
-            .as_ref()
-            .map(|r| LibraryRefDto { id: r.id.clone(), content_hash: r.content_hash.clone() }),
+        library_ref: row.library_ref.as_ref().map(|r| LibraryRefDto {
+            id: r.id.clone(),
+            content_hash: r.content_hash.clone(),
+        }),
         milling: row.milling.as_ref().map(milling_dto),
         running: row.running.as_ref().map(running_dto),
         lathe_body: row.lathe_body.as_ref().map(lathe::lathe_body_dto),
@@ -283,7 +331,10 @@ fn seat(s: &SeatDto) -> Result<InsertSeat, String> {
     let at = |e: String| format!("seat '{}': {e}", s.port);
     let thickness = match &s.thickness {
         None => None,
-        Some(t) => Some(Thickness::from_code(t).ok_or_else(|| at(format!("the thickness code '{t}' is not a known code")))?),
+        Some(t) => Some(
+            Thickness::from_code(t)
+                .ok_or_else(|| at(format!("the thickness code '{t}' is not a known code")))?,
+        ),
     };
     let spec = InsertSeatSpec {
         clamping: letter(s.clamping, "clamping", Clamping::from_letter).map_err(at)?,
@@ -294,7 +345,10 @@ fn seat(s: &SeatDto) -> Result<InsertSeat, String> {
         size: s.size,
         thickness,
     };
-    Ok(InsertSeat { port: s.port.clone(), spec })
+    Ok(InsertSeat {
+        port: s.port.clone(),
+        spec,
+    })
 }
 
 /// The keys a component's tool record must not state: they belong to a
@@ -307,19 +361,29 @@ fn kind(item: &ItemDto) -> Result<ComponentKind, String> {
             InsertSpec::parse(code).map_err(|e| format!("the insert code: {e}"))?,
         )),
         ItemDto::Solid { mcs, tool } => {
-            if let Some(k) = TOOL_ONLY_KEYS.iter().find(|k| tool.get(**k).is_some_and(|v| !v.is_null())) {
-                return Err(format!("the solid tool states \"{k}\", which a component does not hold"));
+            if let Some(k) = TOOL_ONLY_KEYS
+                .iter()
+                .find(|k| tool.get(**k).is_some_and(|v| !v.is_null()))
+            {
+                return Err(format!(
+                    "the solid tool states \"{k}\", which a component does not hold"
+                ));
             }
-            let tool = super::tool_from_json(tool).map_err(|e| format!("the solid tool is malformed: {e}"))?;
-            ComponentKind::CuttingItem(CuttingItem::Solid { tool: Box::new(tool), mcs: code(mcs, "machine side")? })
+            let tool = super::tool_from_json(tool)
+                .map_err(|e| format!("the solid tool is malformed: {e}"))?;
+            ComponentKind::CuttingItem(CuttingItem::Solid {
+                tool: Box::new(tool),
+                mcs: code(mcs, "machine side")?,
+            })
         }
         ItemDto::ToolItem { mcs, seats } => ComponentKind::ToolItem {
             mcs: code(mcs, "machine side")?,
             seats: seats.iter().map(seat).collect::<Result<_, _>>()?,
         },
-        ItemDto::Adaptive { mcs, csw } => {
-            ComponentKind::AdaptiveItem { mcs: code(mcs, "machine side")?, csw: code(csw, "workpiece side")? }
-        }
+        ItemDto::Adaptive { mcs, csw } => ComponentKind::AdaptiveItem {
+            mcs: code(mcs, "machine side")?,
+            csw: code(csw, "workpiece side")?,
+        },
     })
 }
 
@@ -336,11 +400,23 @@ fn geometry(g: &GeometryDto) -> Result<ComponentGeometry, String> {
     let body = match &g.body {
         None => None,
         Some(b) => {
-            let points = b.points.iter().map(|p| SpunPoint { z: p[0], r: p[1], arc: p[2] }).collect();
+            let points = b
+                .points
+                .iter()
+                .map(|p| SpunPoint {
+                    z: p[0],
+                    r: p[1],
+                    arc: p[2],
+                })
+                .collect();
             Some(ComponentBody::new(points, b.base).map_err(|e| e.to_string())?)
         }
     };
-    let cip = g.cip.as_ref().map(|f| frame(f, "cutting point")).transpose()?;
+    let cip = g
+        .cip
+        .as_ref()
+        .map(|f| frame(f, "cutting point"))
+        .transpose()?;
     let mut out = ComponentGeometry::new(ports, body, cip).map_err(|e| e.to_string())?;
     for (i, s) in g.stops.iter().enumerate() {
         if g.stops[..i].iter().any(|o| o.port == s.port) {
@@ -354,27 +430,48 @@ fn geometry(g: &GeometryDto) -> Result<ComponentGeometry, String> {
 /// The checked row of `dto`, or the refusal, naming the row.
 pub fn component_from_dto(dto: &ComponentDto) -> Result<DocumentComponent, String> {
     let named = |e: String| format!("tool component '{}': {e}", dto.id.trim());
-    let component = ToolComponent::new(&dto.id, &dto.name, kind(&dto.item).map_err(named)?).map_err(|e| named(e.to_string()))?;
+    let component = ToolComponent::new(&dto.id, &dto.name, kind(&dto.item).map_err(named)?)
+        .map_err(|e| named(e.to_string()))?;
     let geometry = geometry(&dto.geometry).map_err(named)?;
     let library_ref = match &dto.library_ref {
         None => None,
         Some(r) if r.id.trim().is_empty() || r.content_hash.trim().is_empty() => {
-            return Err(named("its library link needs an id and a content hash".to_owned()));
+            return Err(named(
+                "its library link needs an id and a content hash".to_owned(),
+            ));
         }
-        Some(r) => Some(LibraryRef { id: r.id.trim().to_owned(), content_hash: r.content_hash.trim().to_owned() }),
+        Some(r) => Some(LibraryRef {
+            id: r.id.trim().to_owned(),
+            content_hash: r.content_hash.trim().to_owned(),
+        }),
     };
     let row = DocumentComponent {
         component,
         geometry,
         library_ref,
         milling: dto.milling.as_ref().map(|m| MillingBody {
-            dc: m.dc, kapr_deg: m.kapr_deg, apmx: m.apmx, center_cutting: m.center_cutting,
-            seat_count: m.seat_count, max_ramp_angle_deg: m.max_ramp_angle_deg,
-            body_material: m.body_material, engaged_edges_per_insert: m.engaged_edges_per_insert,
+            dc: m.dc,
+            kapr_deg: m.kapr_deg,
+            apmx: m.apmx,
+            center_cutting: m.center_cutting,
+            seat_count: m.seat_count,
+            max_ramp_angle_deg: m.max_ramp_angle_deg,
+            body_material: m.body_material,
+            engaged_edges_per_insert: m.engaged_edges_per_insert,
         }),
         running: dto.running.as_ref().map(running),
-        lathe_body: dto.lathe_body.as_ref().map(lathe::lathe_body).transpose().map_err(named)?,
-        mesh: dto.mesh.as_ref().map(mesh::mesh).transpose().map_err(named)?,
+        lathe_body: dto
+            .lathe_body
+            .as_ref()
+            .map(lathe::lathe_body)
+            .transpose()
+            .map_err(named)?,
+        mesh: dto
+            .mesh
+            .as_ref()
+            .map(mesh::mesh)
+            .transpose()
+            .map_err(named)?,
     };
     if let Some(why) = crate::commands::tool_assembly::row_refusal(&row) {
         return Err(why);
@@ -389,7 +486,10 @@ pub fn components_from_dtos(rows: &[ComponentDto]) -> Result<Vec<DocumentCompone
     for dto in rows {
         let row = component_from_dto(dto)?;
         if out.iter().any(|r| r.component.id() == row.component.id()) {
-            return Err(format!("tool component '{}' is there twice", row.component.id()));
+            return Err(format!(
+                "tool component '{}' is there twice",
+                row.component.id()
+            ));
         }
         out.push(row);
     }

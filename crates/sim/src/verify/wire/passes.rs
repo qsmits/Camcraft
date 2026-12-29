@@ -11,8 +11,8 @@
 //! decreasing offsets, each offset the wire radius plus that pass's
 //! gap); our own code.
 
-use super::kerf::{reach, Reading, Wire};
-use super::{dist, Product, WireFinding, WireUnder};
+use super::kerf::{Reading, Wire, reach};
+use super::{Product, WireFinding, WireUnder, dist};
 use crate::geo2d::Point2;
 
 /// One pass of the wire path: the wire's vertices `first..=last`
@@ -31,7 +31,9 @@ impl Pass {
     /// it is `None`).
     pub(super) fn of<'a>(&self, pts: &'a [Point2]) -> Option<&'a [Point2]> {
         let last = self.last.min(pts.len().checked_sub(1)?);
-        (self.first < last).then(|| pts.get(self.first..=last)).flatten()
+        (self.first < last)
+            .then(|| pts.get(self.first..=last))
+            .flatten()
     }
 }
 
@@ -58,10 +60,16 @@ pub(super) fn split_open(wire: &Wire, k: f64, skims: &[f64]) -> Result<Vec<Pass>
                 wire.breaks.len()
             ));
         }
-        return Ok(vec![Pass { first: 0, last: pts_len.saturating_sub(1), k }]);
+        return Ok(vec![Pass {
+            first: 0,
+            last: pts_len.saturating_sub(1),
+            k,
+        }]);
     }
     if let Some(bad) = skims.iter().find(|s| !(s.is_finite() && **s > 0.0)) {
-        return Err(format!("a skim's kerf offset {bad} is not a positive number"));
+        return Err(format!(
+            "a skim's kerf offset {bad} is not a positive number"
+        ));
     }
     if wire.breaks.len() != skims.len() {
         return Err(format!(
@@ -77,13 +85,21 @@ pub(super) fn split_open(wire: &Wire, k: f64, skims: &[f64]) -> Result<Vec<Pass>
         if b == 0 || b + 1 >= pts_len {
             return Err("a pass boundary lands a pass with no cut - regenerate the path".into());
         }
-        out.push(Pass { first, last: b - 1, k: offsets[i] });
+        out.push(Pass {
+            first,
+            last: b - 1,
+            k: offsets[i],
+        });
         first = b;
     }
     if first + 1 >= pts_len {
         return Err("the last pass lays down no cut - regenerate the path".into());
     }
-    out.push(Pass { first, last: pts_len - 1, k: offsets[wire.breaks.len()] });
+    out.push(Pass {
+        first,
+        last: pts_len - 1,
+        k: offsets[wire.breaks.len()],
+    });
     Ok(out)
 }
 
@@ -97,10 +113,16 @@ pub(super) fn split_open(wire: &Wire, k: f64, skims: &[f64]) -> Result<Vec<Pass>
 /// pass cannot then be told apart, so nothing is judged at a guess.
 pub(super) fn split(pts: &[Point2], k: f64, skims: &[f64]) -> Result<Vec<Pass>, String> {
     if skims.is_empty() {
-        return Ok(vec![Pass { first: 0, last: pts.len().saturating_sub(1), k }]);
+        return Ok(vec![Pass {
+            first: 0,
+            last: pts.len().saturating_sub(1),
+            k,
+        }]);
     }
     if let Some(bad) = skims.iter().find(|s| !(s.is_finite() && **s > 0.0)) {
-        return Err(format!("a skim's kerf offset {bad} is not a positive number"));
+        return Err(format!(
+            "a skim's kerf offset {bad} is not a positive number"
+        ));
     }
     let Some(&thread) = pts.first() else {
         return Err("the path has no moves".into());
@@ -111,9 +133,16 @@ pub(super) fn split(pts: &[Point2], k: f64, skims: &[f64]) -> Result<Vec<Pass>, 
     for (i, &q) in pts.iter().enumerate().skip(1) {
         if dist::pp(q, thread) <= RETURN_TOL {
             let Some(&pk) = offsets.get(out.len()) else {
-                return Err(format!("the path returns to its threading point more than once per pass ({} passes)", offsets.len()));
+                return Err(format!(
+                    "the path returns to its threading point more than once per pass ({} passes)",
+                    offsets.len()
+                ));
             };
-            out.push(Pass { first, last: i, k: pk });
+            out.push(Pass {
+                first,
+                last: i,
+                k: pk,
+            });
             first = i;
         }
     }
@@ -137,15 +166,35 @@ pub(super) fn widest(passes: &[Pass]) -> f64 {
 /// than the verify tolerance `tol`, with the count of moves that do:
 /// each move at its own pass's kerf, widened by the wire's lean toward
 /// the product (`kerf::gouge_at` per pass).
-pub(super) fn gouge_at(p: &Product<'_>, wire: &Wire, passes: &[Pass], z: f64, tol: f64) -> (Option<WireFinding>, Option<WireUnder>) {
+pub(super) fn gouge_at(
+    p: &Product<'_>,
+    wire: &Wire,
+    passes: &[Pass],
+    z: f64,
+    tol: f64,
+) -> (Option<WireFinding>, Option<WireUnder>) {
     let pts = wire.at(z);
     let mut read = Reading::new(tol);
     for pass in passes {
         for i in pass.first..pass.last {
-            let (Some(&a), Some(&b)) = (pts.get(i), pts.get(i + 1)) else { break };
+            let (Some(&a), Some(&b)) = (pts.get(i), pts.get(i + 1)) else {
+                break;
+            };
             let (d, at) = dist::entry(p, a, b);
             let (n, sag) = wire.seg(i);
-            read.take(n, d - sag, reach(pass.k, a, b, wire.lean.get(i).copied(), wire.lean.get(i + 1).copied(), at), at);
+            read.take(
+                n,
+                d - sag,
+                reach(
+                    pass.k,
+                    a,
+                    b,
+                    wire.lean.get(i).copied(),
+                    wire.lean.get(i + 1).copied(),
+                    at,
+                ),
+                at,
+            );
         }
     }
     read.close(z)

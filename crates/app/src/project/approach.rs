@@ -213,7 +213,10 @@ fn build_approach_dto(a: &Approach, diff_against: Option<&Approach>) -> Approach
         arc_sweep: num(a.arc_sweep, diff_against.map(|d| d.arc_sweep)),
         plunge_height: num(a.plunge_height, diff_against.map(|d| d.plunge_height)),
         feed_start: feed_start_dto(a.feed_start),
-        approach_distance: num(a.approach_distance, diff_against.map(|d| d.approach_distance)),
+        approach_distance: num(
+            a.approach_distance,
+            diff_against.map(|d| d.approach_distance),
+        ),
         ramp_feed: num(a.ramp_feed, diff_against.map(|d| d.ramp_feed)),
         plunge_feed: num(a.plunge_feed, diff_against.map(|d| d.plunge_feed)),
         retract_feed: a.retract_feed,

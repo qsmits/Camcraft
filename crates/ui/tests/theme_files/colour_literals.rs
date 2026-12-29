@@ -165,7 +165,9 @@ fn no_plain_number_colour_array_outside_the_token_tables() {
     }
     for (rel, a) in &allowed {
         if !found.contains_key(*rel) {
-            errors.push(format!("{rel}: no colour array left, the row says {a}: remove the row"));
+            errors.push(format!(
+                "{rel}: no colour array left, the row says {a}: remove the row"
+            ));
         }
     }
     assert!(errors.is_empty(), "{}", errors.join("\n"));
@@ -174,7 +176,10 @@ fn no_plain_number_colour_array_outside_the_token_tables() {
 #[test]
 fn the_rows_are_sorted_and_each_says_why() {
     for (p, n, why) in ALLOWED_ARRAYS {
-        assert!(*n > 0 && !why.trim().is_empty(), "{p}: each array row has a count and says why");
+        assert!(
+            *n > 0 && !why.trim().is_empty(),
+            "{p}: each array row has a count and says why"
+        );
     }
     let paths: Vec<&str> = ALLOWED.iter().map(|r| r.0).collect();
     let mut sorted = paths.clone();

@@ -53,7 +53,9 @@ fn holed_plate() -> Mesh {
 
 fn plate_state() -> State {
     let mut state = State::new();
-    state.history.execute(&state.world, ImportModel::from_mesh("plate", holed_plate()));
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("plate", holed_plate()));
     state
 }
 
@@ -64,12 +66,17 @@ fn run_where(state: &State, on: impl Fn([f64; 3]) -> bool) -> GeoSel {
         .runs()
         .iter()
         .find(|r| {
-            r.edges.iter().all(|&e| g.edge_ends(e).is_some_and(|(a, b)| on(a) && on(b)))
+            r.edges
+                .iter()
+                .all(|&e| g.edge_ends(e).is_some_and(|(a, b)| on(a) && on(b)))
                 && r.edges.iter().all(|e| g.edges.binary_search(e).is_ok())
         })
         .map(|r| r.id)
         .expect("a run there");
-    GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(run) }
+    GeoSel {
+        entity: "plate".into(),
+        feature: FeatureSel::Chain(run),
+    }
 }
 
 fn rim_at(z: f64) -> impl Fn([f64; 3]) -> bool {
@@ -88,11 +95,18 @@ fn corner(state: &State, at: [f64; 3]) -> GeoSel {
         .iter()
         .find(|p| p.at.iter().zip(at).all(|(a, b)| (a - b).abs() < 1e-6))
         .expect("a corner there");
-    GeoSel { entity: "plate".into(), feature: FeatureSel::Vertex(p.id) }
+    GeoSel {
+        entity: "plate".into(),
+        feature: FeatureSel::Vertex(p.id),
+    }
 }
 
 fn drafted(state: &State) -> Vec<GeoSel> {
-    state.points_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default()
+    state
+        .points_pick
+        .as_ref()
+        .map(|d| d.picks.clone())
+        .unwrap_or_default()
 }
 
 #[test]
@@ -102,7 +116,11 @@ fn three_points_draft_a_round_edge_as_its_centre_and_refuse_a_straight_one() {
     // A straight edge gives no centre: refused by name, nothing drafted.
     let side = run_where(&state, top_front_side);
     crate::points_pick::take(&mut state, side);
-    assert!(state.status.contains("is an edge with no centre") && state.status.contains("straight"), "{}", state.status);
+    assert!(
+        state.status.contains("is an edge with no centre") && state.status.contains("straight"),
+        "{}",
+        state.status
+    );
     assert!(drafted(&state).is_empty(), "a straight edge is not drafted");
     // A round edge is drafted as a point (its centre).
     let rim = run_where(&state, rim_at(TOP));
@@ -119,7 +137,11 @@ fn three_points_draft_a_round_edge_as_its_centre_and_refuse_a_straight_one() {
     crate::points_pick::take(&mut state, bottom);
     assert_eq!(drafted(&state).len(), 3, "a fourth point is refused");
     assert_eq!(drafted(&state)[0], rim, "the draft is unchanged");
-    assert!(state.status.contains("Remove last or Clear"), "{}", state.status);
+    assert!(
+        state.status.contains("Remove last or Clear"),
+        "{}",
+        state.status
+    );
 }
 
 #[test]
@@ -128,8 +150,17 @@ fn an_axis_by_two_points_drafts_a_round_edge_and_reads_out_its_centre() {
     crate::axis_pick::set_by(&mut state, "Setup1", InPlaneAxis::Y, AxisBy::Points);
     let side = run_where(&state, top_front_side);
     crate::axis_pick::take(&mut state, side);
-    let picks = |s: &mut State| s.axis_pick.as_mut().map(|d| d.slot(InPlaneAxis::Y).picks.clone()).unwrap_or_default();
-    assert!(picks(&mut state).is_empty(), "a straight edge is no point: {}", state.status);
+    let picks = |s: &mut State| {
+        s.axis_pick
+            .as_mut()
+            .map(|d| d.slot(InPlaneAxis::Y).picks.clone())
+            .unwrap_or_default()
+    };
+    assert!(
+        picks(&mut state).is_empty(),
+        "a straight edge is no point: {}",
+        state.status
+    );
     let rim = run_where(&state, rim_at(TOP));
     crate::axis_pick::take(&mut state, rim.clone());
     assert_eq!(picks(&mut state), vec![rim.clone()], "{}", state.status);

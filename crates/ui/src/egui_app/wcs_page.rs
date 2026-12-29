@@ -24,8 +24,8 @@ use crate::interact;
 use crate::state::{CommandKind, ErrorScope, State, quat_yaw_deg};
 
 use super::fields::{combo, num, num_plain};
-use super::setup_home::says;
 use super::layout::{Look, Seg, group, kit_segments, prop_row};
+use super::setup_home::says;
 
 /// The title of a fold with a line of its own (`setup_home::says`).
 pub(super) const QUARTER_TURNS: &str = "Quarter turns";
@@ -38,8 +38,16 @@ const CELL_MAX: Vec2 = Vec2::new(72.0, 30.0);
 
 /// The quarter turns, two rows of three: (label, setup axis, sign).
 const TURNS: [[(&str, usize, f64); 3]; 2] = [
-    [("Turn X+", 0, 1.0), ("Turn Y+", 1, 1.0), ("Turn Z+", 2, 1.0)],
-    [("Turn X-", 0, -1.0), ("Turn Y-", 1, -1.0), ("Turn Z-", 2, -1.0)],
+    [
+        ("Turn X+", 0, 1.0),
+        ("Turn Y+", 1, 1.0),
+        ("Turn Z+", 2, 1.0),
+    ],
+    [
+        ("Turn X-", 0, -1.0),
+        ("Turn Y-", 1, -1.0),
+        ("Turn Z-", 2, -1.0),
+    ],
 ];
 
 /// The axis flip toggles (#1720), one per axis X, Y, Z.
@@ -61,16 +69,25 @@ pub(super) fn zero_body(ui: &mut Ui, state: &mut State) {
 pub(super) fn zero_more(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let is_mill = kind_of(&state.world) == Kind::Mill;
-    group(ui, "Origin and orientation", None, |ui| origin_fields(ui, state, u, is_mill));
-    let _ = says::fold(ui, state, QUARTER_TURNS, true, |ui, state| quarter_turns(ui, state, is_mill));
+    group(ui, "Origin and orientation", None, |ui| {
+        origin_fields(ui, state, u, is_mill)
+    });
+    let _ = says::fold(ui, state, QUARTER_TURNS, true, |ui, state| {
+        quarter_turns(ui, state, is_mill)
+    });
     readout(ui, state, u);
 }
 
 /// Label | field rows, one grid so the fields share one column.
 fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
-    let w = &mut state.wcs_ui; let was = [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits);
+    let w = &mut state.wcs_ui;
+    let was = [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits);
     ui.push_id("wcs_origin_grid", |ui| {
-        for (label, v) in [("X origin", &mut w.x), ("Y origin", &mut w.y), ("Z origin", &mut w.z)] {
+        for (label, v) in [
+            ("X origin", &mut w.x),
+            ("Y origin", &mut w.y),
+            ("Z origin", &mut w.z),
+        ] {
             prop_row(ui, label, |ui| num(ui, u, v));
         }
         for (label, v, tilt_axis) in [
@@ -112,7 +129,12 @@ pub(super) fn cell_w(ui: &Ui, avail: f32, n: usize) -> f32 {
     ((avail - gaps) / n.max(1) as f32).max(24.0)
 }
 
-fn turn_row(ui: &mut Ui, row: &[(&str, usize, f64); 3], size: Vec2, is_mill: bool) -> Option<usize> {
+fn turn_row(
+    ui: &mut Ui,
+    row: &[(&str, usize, f64); 3],
+    size: Vec2,
+    is_mill: bool,
+) -> Option<usize> {
     let mut hit = None;
     ui.horizontal(|ui| {
         for (i, &(label, axis, _)) in row.iter().enumerate() {
@@ -123,7 +145,8 @@ fn turn_row(ui: &mut Ui, row: &[(&str, usize, f64); 3], size: Vec2, is_mill: boo
             if !enabled {
                 // #5494: the reason is the hover text and, as for the
                 // #1119 names, the button's accessible description.
-                resp.ctx.accesskit_node_builder(resp.id, |b| b.set_description(MILL_TILT_HINT));
+                resp.ctx
+                    .accesskit_node_builder(resp.id, |b| b.set_description(MILL_TILT_HINT));
             }
             let resp = resp.on_disabled_hover_text(MILL_TILT_HINT);
             if resp.clicked() {
@@ -135,7 +158,11 @@ fn turn_row(ui: &mut Ui, row: &[(&str, usize, f64); 3], size: Vec2, is_mill: boo
 }
 
 fn quarter_turns(ui: &mut Ui, state: &mut State, is_mill: bool) {
-    ui.label(RichText::new("About the setup axes; applied at once.").small().weak());
+    ui.label(
+        RichText::new("About the setup axes; applied at once.")
+            .small()
+            .weak(),
+    );
     let avail = ui.available_width();
     let size3 = Vec2::new(cell_w(ui, avail, 3), BUTTON_H);
     for row in TURNS {
@@ -164,7 +191,10 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
     ui.horizontal(|ui| {
         for (i, label) in FLIPS.iter().enumerate() {
             let on = flip.get(i).copied().unwrap_or(false);
-            if ui.add_sized(size, Button::new(*label).selected(on)).clicked() {
+            if ui
+                .add_sized(size, Button::new(*label).selected(on))
+                .clicked()
+            {
                 hit = Some(i);
             }
         }
@@ -174,7 +204,9 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
         if let Some(f) = next.get_mut(i) {
             *f = !*f;
         }
-        state.pending.push_back(CommandKind::SetWcsFlip { flip: next });
+        state
+            .pending
+            .push_back(CommandKind::SetWcsFlip { flip: next });
     }
     // What the post makes of the flip stands beside its buttons too.
     let ink = ui.visuals().warn_fg_color;
@@ -192,7 +224,9 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
 // picker, restored after the M-g retirement). The third choice (#739)
 // anchors on a picked circle's centre instead.
 fn anchor_section(ui: &mut Ui, state: &mut State) {
-    prop_row(ui, "Anchor on", |ui| combo(ui, "wcs_src", &mut state.wcs_ui.anchor_source, &SOURCES));
+    prop_row(ui, "Anchor on", |ui| {
+        combo(ui, "wcs_src", &mut state.wcs_ui.anchor_source, &SOURCES)
+    });
     // One armed viewport pick at a time: each choice disarms the other's.
     if state.wcs_ui.anchor_source.min(CIRCLE) == CIRCLE {
         state.wcs_ui.pick_anchor = false;
@@ -222,25 +256,46 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
     }
     let before = state.wcs_ui.anchor_z;
     prop_row(ui, "Z level", |ui| {
-        let opts = [Seg::new(0_usize, "Bottom"), Seg::new(1, "Middle"), Seg::new(2, "Top")];
-        kit_segments(ui, "Z level", &mut state.wcs_ui.anchor_z, &opts, Look::Inline);
+        let opts = [
+            Seg::new(0_usize, "Bottom"),
+            Seg::new(1, "Middle"),
+            Seg::new(2, "Top"),
+        ];
+        kit_segments(
+            ui,
+            "Z level",
+            &mut state.wcs_ui.anchor_z,
+            &opts,
+            Look::Inline,
+        );
     });
     // #7665: a placed cell follows the level; else say a click applies it.
     if let Some(note) = crate::wcs_anchor_z::z_level_note(state, state.wcs_ui.anchor_z != before) {
         ui.label(note);
     }
-    if ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport").changed() && state.wcs_ui.pick_anchor {
+    if ui
+        .checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport")
+        .changed()
+        && state.wcs_ui.pick_anchor
+    {
         crate::wcs_circle_pick::arm_anchor(state);
     }
     if state.wcs_ui.pick_anchor {
-        super::pick_button::collect_line(ui, crate::pick_collectors::Collector::WcsAnchor, "Click a yellow marker, a corner or a circle centre of the part in the viewport to set the origin.");
+        super::pick_button::collect_line(
+            ui,
+            crate::pick_collectors::Collector::WcsAnchor,
+            "Click a yellow marker, a corner or a circle centre of the part in the viewport to set the origin.",
+        );
     }
     compass(ui, state);
 }
 
 /// The nine box points as a centred 3x3 compass of equal cells.
 fn compass(ui: &mut Ui, state: &mut State) {
-    let (pts, bracket) = (interact::anchor_points(state), crate::wcs_anchor_z::bracket_cell(state)); // #8281
+    let (pts, bracket) = (
+        interact::anchor_points(state),
+        crate::wcs_anchor_z::bracket_cell(state),
+    ); // #8281
     let avail = ui.available_width();
     let w = cell_w(ui, avail, 3).min(CELL_MAX.x);
     let size = Vec2::new(w, CELL_MAX.y);
@@ -254,9 +309,16 @@ fn compass(ui: &mut Ui, state: &mut State) {
         for col in 0..3usize {
             let k = row * 3 + col;
             let code = pts.get(k).map_or("?", |(_, name)| *name);
-            let label = if bracket == Some(k) { format!("[{code}]") } else { code.to_owned() };
+            let label = if bracket == Some(k) {
+                format!("[{code}]")
+            } else {
+                code.to_owned()
+            };
             let at = strip.min + Vec2::new(pad + col as f32 * (w + gap), 0.0);
-            if ui.put(egui::Rect::from_min_size(at, size), Button::new(label)).clicked() {
+            if ui
+                .put(egui::Rect::from_min_size(at, size), Button::new(label))
+                .clicked()
+            {
                 hit = Some(col);
             }
         }
@@ -290,7 +352,18 @@ pub(super) fn circle_line(state: &State) -> String {
 fn circle_anchor(ui: &mut Ui, state: &mut State) {
     let avail = ui.available_width();
     let armed = state.wcs_ui.pick_circle;
-    if ui.add_sized(Vec2::new(avail, BUTTON_H), super::pick_button::collect_widget(ui, crate::pick_collectors::Collector::WcsCircle, armed, "Pick a circular edge")).clicked() {
+    if ui
+        .add_sized(
+            Vec2::new(avail, BUTTON_H),
+            super::pick_button::collect_widget(
+                ui,
+                crate::pick_collectors::Collector::WcsCircle,
+                armed,
+                "Pick a circular edge",
+            ),
+        )
+        .clicked()
+    {
         if armed {
             state.wcs_ui.pick_circle = false;
         } else {
@@ -339,7 +412,11 @@ pub(super) fn turn_wcs(state: &mut State, axis: usize, sign: f64) {
     // #6884: the app's finite-angle law first. The builder alone turns a
     // non-finite draft into the identity, so a turn would quietly rewrite
     // the draft and queue a `SetWcs` the user never asked for.
-    let q = match from_euler_degrees([state.wcs_ui.roll_deg, state.wcs_ui.pitch_deg, state.wcs_ui.yaw_deg]) {
+    let q = match from_euler_degrees([
+        state.wcs_ui.roll_deg,
+        state.wcs_ui.pitch_deg,
+        state.wcs_ui.yaw_deg,
+    ]) {
         Ok(q) => q,
         Err(err) => return state.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
     };

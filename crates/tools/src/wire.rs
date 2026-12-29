@@ -74,7 +74,9 @@ pub fn refusal(tool: &Tool) -> Option<String> {
         ));
     }
     if !tool.cutting.is_empty() {
-        return Some("an EDM wire uses machine EDM conditions, not per-material cutting data rows".into());
+        return Some(
+            "an EDM wire uses machine EDM conditions, not per-material cutting data rows".into(),
+        );
     }
     None
 }
@@ -91,27 +93,57 @@ mod tests {
         assert!(w.is_sane());
         assert_eq!(w.torch_refusal(), None);
 
-        let spun = Tool { rpm: 100.0, ..w.clone() };
+        let spun = Tool {
+            rpm: 100.0,
+            ..w.clone()
+        };
         assert!(!spun.is_sane());
-        assert!(spun.torch_refusal().is_some_and(|s| s.contains("rpm must be 0")));
+        assert!(
+            spun.torch_refusal()
+                .is_some_and(|s| s.contains("rpm must be 0"))
+        );
 
-        let too_thin = Tool { diameter: 0.01, ..w.clone() };
+        let too_thin = Tool {
+            diameter: 0.01,
+            ..w.clone()
+        };
         assert!(!too_thin.is_sane());
-        assert!(too_thin.torch_refusal().is_some_and(|s| s.contains("wire diameter")));
+        assert!(
+            too_thin
+                .torch_refusal()
+                .is_some_and(|s| s.contains("wire diameter"))
+        );
 
-        let too_thick = Tool { diameter: 1.5, ..w.clone() };
+        let too_thick = Tool {
+            diameter: 1.5,
+            ..w.clone()
+        };
         assert!(!too_thick.is_sane());
-        assert!(too_thick.torch_refusal().is_some_and(|s| s.contains("wire diameter")));
+        assert!(
+            too_thick
+                .torch_refusal()
+                .is_some_and(|s| s.contains("wire diameter"))
+        );
 
-        let round = Tool { corner_r: 0.05, ..w.clone() };
+        let round = Tool {
+            corner_r: 0.05,
+            ..w.clone()
+        };
         assert!(!round.is_sane());
-        assert!(round.torch_refusal().is_some_and(|s| s.contains("corner radius")));
+        assert!(
+            round
+                .torch_refusal()
+                .is_some_and(|s| s.contains("corner radius"))
+        );
 
         let row = Tool {
             cutting: vec![CuttingRow::plain(Some(WorkMaterial::MildSteel), 0.0, 100.0)],
             ..w
         };
         assert!(!row.is_sane());
-        assert!(row.torch_refusal().is_some_and(|s| s.contains("EDM conditions")));
+        assert!(
+            row.torch_refusal()
+                .is_some_and(|s| s.contains("EDM conditions"))
+        );
     }
 }

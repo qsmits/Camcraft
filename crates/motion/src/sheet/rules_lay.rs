@@ -13,13 +13,13 @@
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 
+use super::Voice;
 use super::corner::Detour;
 use super::lead::Piece;
 use super::nest::Contour;
 use super::rules::PathRules;
-use super::rules_apply::{piece_len, rule_intervals, split_dwelling, Interval, Marked, Stretch};
+use super::rules_apply::{Interval, Marked, Stretch, piece_len, rule_intervals, split_dwelling};
 use super::rules_dwell::corner_dwells;
-use super::Voice;
 
 /// How far (in kerf widths) a pick may sit from the profile it lands on:
 /// the 2D contour's measure (#1448), one and a half tool diameters. The
@@ -65,12 +65,25 @@ fn pieces_len(start: Point2, pieces: &[Piece]) -> Vec<f64> {
 }
 
 fn plain(lit: &[Piece]) -> Vec<Marked> {
-    lit.iter().map(|q| Marked { piece: *q, feed: 1.0, thc: false, signals: Vec::new(), dwell: None }).collect()
+    lit.iter()
+        .map(|q| Marked {
+            piece: *q,
+            feed: 1.0,
+            thc: false,
+            signals: Vec::new(),
+            dwell: None,
+        })
+        .collect()
 }
 
 /// Split and mark every planned contour's lit pieces. With no rule the
 /// pieces come back as they went in, each at the plain feed.
-pub fn lay(plans: &[Planned], r: &PathRules, how: LayHow, notes: &mut Vec<String>) -> Result<Vec<Vec<Marked>>, GenError> {
+pub fn lay(
+    plans: &[Planned],
+    r: &PathRules,
+    how: LayHow,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Vec<Marked>>, GenError> {
     if r.is_empty() {
         return Ok(plans.iter().map(|q| plain(q.lit)).collect());
     }
@@ -91,7 +104,15 @@ pub fn lay(plans: &[Planned], r: &PathRules, how: LayHow, notes: &mut Vec<String
                 closed: q.contour.role != crate::cl::ContourRole::Open,
                 lap: q.lap,
                 // The ride starts where the lead-in ends.
-                detours: q.detours.iter().map(|d| Detour { from: d.from + r0, to: d.to + r0, extra: d.extra }).collect(),
+                detours: q
+                    .detours
+                    .iter()
+                    .map(|d| Detour {
+                        from: d.from + r0,
+                        to: d.to + r0,
+                        extra: d.extra,
+                    })
+                    .collect(),
             }
         })
         .collect();
@@ -125,8 +146,17 @@ pub fn lay(plans: &[Planned], r: &PathRules, how: LayHow, notes: &mut Vec<String
                 total - s
             ));
         }
-        notes.push(format!("{short}: action point A{n} lies on contour C{} ({d:.3} mm from the picked point)", plans[k].id));
-        ivs[k].push(Interval { from: s, to: (s + a.length).min(total), feed: a.feed, thc: a.thc_lock, signal: a.signal.clone() });
+        notes.push(format!(
+            "{short}: action point A{n} lies on contour C{} ({d:.3} mm from the picked point)",
+            plans[k].id
+        ));
+        ivs[k].push(Interval {
+            from: s,
+            to: (s + a.length).min(total),
+            feed: a.feed,
+            thc: a.thc_lock,
+            signal: a.signal.clone(),
+        });
     }
     // #5053: the corner rule's dwell, at each ruled corner.
     let mut out: Vec<Vec<Marked>> = Vec::with_capacity(plans.len());
@@ -148,11 +178,16 @@ pub fn lay(plans: &[Planned], r: &PathRules, how: LayHow, notes: &mut Vec<String
             "{short}: path rules - {corners} corner(s) found, {slowed} piece(s) slowed, the THC locked over {locked} piece(s)"
         ));
     } else {
-        notes.push(format!("{short}: path rules - {corners} corner(s) found, {slowed} piece(s) slowed"));
+        notes.push(format!(
+            "{short}: path rules - {corners} corner(s) found, {slowed} piece(s) slowed"
+        ));
     }
     let dwelt = out.iter().flatten().filter(|m| m.dwell.is_some()).count();
     if asked > 0 {
-        notes.push(format!("{short}: path rules - the {} dwells at {dwelt} corner(s)", how.voice.tool));
+        notes.push(format!(
+            "{short}: path rules - the {} dwells at {dwelt} corner(s)",
+            how.voice.tool
+        ));
     }
     if dwelt < asked {
         notes.push(format!(

@@ -41,12 +41,14 @@ use super::radial_drop::RadialDrop;
 use super::rotary_contour_rest::Rest;
 use super::rotary_contour_ring::{BODY_MARGIN, Body, KIND, Ring, Spot};
 use super::rotary_flow::{RotaryFlowParams, RotaryLinkStyle};
-use super::rotary_flow_checks::{validate_axis, validate_facets_as, validate_numbers_as, validate_reach_as};
+use super::rotary_flow_checks::{
+    validate_axis, validate_facets_as, validate_numbers_as, validate_reach_as,
+};
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::boxes_of;
 use super::rotary_flow_sense::SenseCtx;
-use super::rotary_flow_unwrap::{basis, mesh_radius, TAU};
+use super::rotary_flow_unwrap::{TAU, basis, mesh_radius};
 use super::rotary_parallel_wrap::off_centre_note;
 use super::tilt::AxisControl;
 
@@ -120,9 +122,13 @@ pub fn rotary_contour_rings(
     let rho_mesh = mesh_radius(ax, facets);
     validate_reach_as(KIND, &flow, rho_mesh, r)?;
     let Some(step) = flow.stepover else {
-        return Err(GenError::Invalid(format!("{KIND}: the tolerance {} mm gives no stepover", p.tolerance)));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the tolerance {} mm gives no stepover",
+            p.tolerance
+        )));
     };
-    let (m_lo, m_hi) = span(ax, facets).ok_or_else(|| GenError::Empty(format!("{KIND} found no model to machine")))?;
+    let (m_lo, m_hi) = span(ax, facets)
+        .ok_or_else(|| GenError::Empty(format!("{KIND} found no model to machine")))?;
     // A free end's flank is reached by balls centred past it, so the
     // rings run one ball radius past each end - except a held end (the
     // stock goes on past it, Rotary Guided's reading), where they stop
@@ -147,7 +153,9 @@ pub fn rotary_contour_rings(
     let rho_max = rho_mesh + r;
     let n = (TAU * rho_max / (0.5 * r)).ceil().clamp(64.0, 8192.0);
     if n.is_nan() {
-        return Err(GenError::Invalid(format!("{KIND}: the part's radius {rho_mesh} mm is not a length")));
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the part's radius {rho_mesh} mm is not a length"
+        )));
     }
     let n = n as usize;
     let boxes = boxes_of(facets);
@@ -155,7 +163,12 @@ pub fn rotary_contour_rings(
     let sense = SenseCtx::new(ax, &b, facets, &boxes, r, (0.0, 1.0), 1.0);
     let hop = flow.retract.unwrap_or(flow.clearance);
     let mut emit = Emitter::new(ax, &b, c, r, flow.clearance, p.feed, p.plunge_feed).named(KIND);
-    let body = Body { segs: body_of(tool, steel, r)?, rho_mesh, facets, boxes: &boxes };
+    let body = Body {
+        segs: body_of(tool, steel, r)?,
+        rho_mesh,
+        facets,
+        boxes: &boxes,
+    };
     // The body on every radial lift and plunge: a retract or plunge
     // that would carry it into the part refuses the program by name.
     let lift = |c: Point3, to: f64, v: f64| -> Result<(), GenError> {
@@ -239,7 +252,16 @@ pub fn rotary_contour_rings(
     };
     lift(l, flow.clearance, v)?;
     emit.retract(l, flow.clearance)?;
-    let mut notes = notes_of(facets, ax, (lo, hi), (rings, closed, step), &rest, &walls, capped, p.climb);
+    let mut notes = notes_of(
+        facets,
+        ax,
+        (lo, hi),
+        (rings, closed, step),
+        &rest,
+        &walls,
+        capped,
+        p.climb,
+    );
     for (end, is_held) in [(m_lo, held_lo), (m_hi, held_hi)] {
         if is_held {
             notes.push(format!(
@@ -269,13 +291,24 @@ fn too_many(step: f64) -> GenError {
 /// Without it: the stated shank past the flutes, then the holder past
 /// the shank. A number that is not finite refuses the program: a band
 /// that cannot be read is never dropped.
-fn body_of(tool: &Tool, steel: Option<&SteelBands>, r: f64) -> Result<Vec<(f64, f64, f64)>, GenError> {
+fn body_of(
+    tool: &Tool,
+    steel: Option<&SteelBands>,
+    r: f64,
+) -> Result<Vec<(f64, f64, f64)>, GenError> {
     let two = [
         (tool.flute_len, 0.5 * tool.shank_d, tool.shank_len),
-        (tool.flute_len + tool.shank_len, 0.5 * tool.holder_d, tool.holder_len),
+        (
+            tool.flute_len + tool.shank_len,
+            0.5 * tool.holder_d,
+            tool.holder_len,
+        ),
     ];
     let bands = steel.map_or(&two[..], SteelBands::bands);
-    if bands.iter().any(|&(z, rad, l)| !(z.is_finite() && rad.is_finite() && l.is_finite())) {
+    if bands
+        .iter()
+        .any(|&(z, rad, l)| !(z.is_finite() && rad.is_finite() && l.is_finite()))
+    {
         return Err(GenError::Invalid(format!(
             "{KIND}: the shank or holder of the tool has a size that is not a number - check the tool and its holder"
         )));
@@ -294,7 +327,9 @@ fn span(ax: &Axis, t: &[Triangle]) -> Option<(f64, f64)> {
         .flat_map(|f| [f.a, f.b, f.c])
         .map(|q| (q - ax.origin).dot(ax.dir))
         .filter(|s| s.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s), h.max(s)));
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| {
+            (l.min(s), h.max(s))
+        });
     (lo <= hi).then_some((lo, hi))
 }
 
@@ -314,7 +349,12 @@ fn holds(a: &[Spot], b: &[Spot], step: f64) -> bool {
 /// Orients one ring's runs by the #6288 law: each run reversed when its
 /// sense is not the one `climb` asks for, the run order following the
 /// walk. A run with no sense is refused by name.
-fn orient(ctx: &SenseCtx<'_>, runs: &mut [Vec<Point3>], climb: bool, v: f64) -> Result<(), GenError> {
+fn orient(
+    ctx: &SenseCtx<'_>,
+    runs: &mut [Vec<Point3>],
+    climb: bool,
+    v: f64,
+) -> Result<(), GenError> {
     let mut turned = false;
     for (i, run) in runs.iter_mut().enumerate() {
         let at = run.first().copied().unwrap_or(ctx.ax.origin);
@@ -379,7 +419,9 @@ fn notes_of(
         ));
     }
     if capped {
-        notes.push(format!("{KIND}: a ring reached the chord depth cap - check the model's facets there"));
+        notes.push(format!(
+            "{KIND}: a ring reached the chord depth cap - check the model's facets there"
+        ));
     }
     notes
 }

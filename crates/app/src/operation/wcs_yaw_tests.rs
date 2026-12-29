@@ -12,39 +12,66 @@ fn close(a: f64, b: f64) {
 
 #[test]
 fn wcs_yaw_carries_edge_break_volume_frames_and_profile() {
-    let yaw = WcsYaw { origin: [11.25, -7.5], yaw_rad: 30_f64.to_radians() };
+    let yaw = WcsYaw {
+        origin: [11.25, -7.5],
+        yaw_rad: 30_f64.to_radians(),
+    };
     let r = Rot2::new(yaw.origin, yaw.yaw_rad);
     let (s, c) = yaw.yaw_rad.sin_cos();
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    for profile in [BreakProfile::Flat, BreakProfile::ConcaveBall { radius: 2.0 }, BreakProfile::ConvexRound { radius: 2.0 }] {
+    for profile in [
+        BreakProfile::Flat,
+        BreakProfile::ConcaveBall { radius: 2.0 },
+        BreakProfile::ConvexRound { radius: 2.0 },
+    ] {
         let edge_break = EdgeBreak {
             edge: vec![Point3::new(2.0, 1.0, 3.0), Point3::new(6.0, 1.0, 3.0)],
             depth: 0.4,
             slope: 0.0,
             volume: Some(EdgeBreakVolume {
                 width: 1.0,
-                frames: vec![BreakFrame { outward: [0.0, h, h], across: [0.0, h, -h] }],
+                frames: vec![BreakFrame {
+                    outward: [0.0, h, h],
+                    across: [0.0, h, -h],
+                }],
                 profile,
             }),
         };
         assert!(edge_break.is_sane());
-        let path = Toolpath { breaks: vec![edge_break.clone()], ..Default::default() };
+        let path = Toolpath {
+            breaks: vec![edge_break.clone()],
+            ..Default::default()
+        };
         let carried = yaw.exit_path(&path, 0.01);
         let b = &carried.breaks[0];
-        assert!(b.is_sane(), "carried frames must remain orthogonal to the rotated edge");
+        assert!(
+            b.is_sane(),
+            "carried frames must remain orthogonal to the rotated edge"
+        );
         assert_eq!(b.depth, edge_break.depth);
         assert_eq!(b.slope, edge_break.slope);
-        assert_eq!(b.edge, edge_break.edge.iter().map(|p| r.p3(*p)).collect::<Vec<_>>());
+        assert_eq!(
+            b.edge,
+            edge_break.edge.iter().map(|p| r.p3(*p)).collect::<Vec<_>>()
+        );
         let v = b.volume.as_ref().expect("framed cap is preserved");
         assert_eq!(v.width, 1.0);
         assert_eq!(v.profile, profile);
         assert_eq!(v.frames.len(), 1);
-        for (got, want) in v.frames[0].outward.into_iter().zip([-h * s, h * c, h]) { close(got, want); }
-        for (got, want) in v.frames[0].across.into_iter().zip([-h * s, h * c, -h]) { close(got, want); }
+        for (got, want) in v.frames[0].outward.into_iter().zip([-h * s, h * c, h]) {
+            close(got, want);
+        }
+        for (got, want) in v.frames[0].across.into_iter().zip([-h * s, h * c, -h]) {
+            close(got, want);
+        }
         let p = Point3::new(4.0, 1.0, 3.0);
         let q = r.p3(p);
-        let before = edge_break.floor_below(p.x, p.y, p.z).expect("fixture grants edge credit");
-        let after = b.floor_below(q.x, q.y, q.z).expect("rotation preserves edge credit");
+        let before = edge_break
+            .floor_below(p.x, p.y, p.z)
+            .expect("fixture grants edge credit");
+        let after = b
+            .floor_below(q.x, q.y, q.z)
+            .expect("rotation preserves edge credit");
         close(before, after);
         // The caller's record remains owned and unchanged.
         assert_eq!(path.breaks[0], edge_break);
@@ -53,13 +80,21 @@ fn wcs_yaw_carries_edge_break_volume_frames_and_profile() {
 
 #[test]
 fn wcs_yaw_preserves_legacy_edge_break_without_volume() {
-    let yaw = WcsYaw { origin: [11.25, -7.5], yaw_rad: -37_f64.to_radians() };
+    let yaw = WcsYaw {
+        origin: [11.25, -7.5],
+        yaw_rad: -37_f64.to_radians(),
+    };
     let r = Rot2::new(yaw.origin, yaw.yaw_rad);
     let b = EdgeBreak {
         edge: vec![Point3::new(2.0, 1.0, 3.0), Point3::new(6.0, 1.0, 3.0)],
-        depth: 0.4, slope: 1.0, volume: None,
+        depth: 0.4,
+        slope: 1.0,
+        volume: None,
     };
-    let path = Toolpath { breaks: vec![b.clone()], ..Default::default() };
+    let path = Toolpath {
+        breaks: vec![b.clone()],
+        ..Default::default()
+    };
     let carried = yaw.exit_path(&path, 0.01);
     let got = &carried.breaks[0];
     assert!(got.is_sane());
@@ -67,12 +102,18 @@ fn wcs_yaw_preserves_legacy_edge_break_without_volume() {
     assert_eq!((got.depth, got.slope), (b.depth, b.slope));
     let p = Point3::new(4.0, 1.2, 3.0);
     let q = r.p3(p);
-    close(b.floor_below(p.x, p.y, p.z).unwrap(), got.floor_below(q.x, q.y, q.z).unwrap());
+    close(
+        b.floor_below(p.x, p.y, p.z).unwrap(),
+        got.floor_below(q.x, q.y, q.z).unwrap(),
+    );
 }
 
 #[test]
 fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
-    let yaw = WcsYaw { origin: [25.0, -15.0], yaw_rad: 30_f64.to_radians() };
+    let yaw = WcsYaw {
+        origin: [25.0, -15.0],
+        yaw_rad: 30_f64.to_radians(),
+    };
     let r_enter = Rot2::new(yaw.origin, -yaw.yaw_rad);
     let tri = crate::geometry::Triangle::new(
         Point3::new(38.0, -6.0, 24.0),
@@ -81,10 +122,25 @@ fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
     );
     let edge = ([38.0, -6.0, 24.0], [50.0, 6.0, 24.0]);
     let orig_spec = crate::verify::AvoidSpec {
-        items: vec![crate::verify::AvoidItem { label: "tower face".into(), tris: vec![tri], edges: vec![edge] }],
+        items: vec![crate::verify::AvoidItem {
+            label: "tower face".into(),
+            tris: vec![tri],
+            edges: vec![edge],
+        }],
         cutter: crate::verify::Cutter {
-            radius: 3.0, corner_r: 0.0, tip_angle: 0.0, flute_len: 15.0, shank_radius: 6.0,
-            shank_len: 12.0, holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None, outline: None,
+            radius: 3.0,
+            corner_r: 0.0,
+            tip_angle: 0.0,
+            flute_len: 15.0,
+            shank_radius: 6.0,
+            shank_len: 12.0,
+            holder_radius: 14.0,
+            holder_len: 20.0,
+            body: None,
+            neck: None,
+            undercut: None,
+            pilot: None,
+            outline: None,
         },
         clearance: 1.5,
     };
@@ -127,11 +183,29 @@ fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
     };
     let saved = yaw
         .enter(
-            &mut mat, &mut sf, &mut sa, &mut pr, &mut cs, &mut sc, &mut sm, &mut dc, &mut sb,
-            &mut prior, &mut drills, &mut keep, &mut neigh, &mut area, &mut avoid_spec, &mut params,
+            &mut mat,
+            &mut sf,
+            &mut sa,
+            &mut pr,
+            &mut cs,
+            &mut sc,
+            &mut sm,
+            &mut dc,
+            &mut sb,
+            &mut prior,
+            &mut drills,
+            &mut keep,
+            &mut neigh,
+            &mut area,
+            &mut avoid_spec,
+            &mut params,
         )
         .expect("enter W_gen");
-    assert_eq!(saved.avoid_spec.as_ref(), Some(&orig_spec), "SavedS keeps original Setup S avoid_spec");
+    assert_eq!(
+        saved.avoid_spec.as_ref(),
+        Some(&orig_spec),
+        "SavedS keeps original Setup S avoid_spec"
+    );
     let rot_spec = avoid_spec.as_ref().expect("rotated avoid_spec");
     let got_tri = &rot_spec.items[0].tris[0];
     let want_a = r_enter.p3(tri.a);
@@ -152,16 +226,32 @@ fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
     // Typed pre-drilled entry point (Setup S) maps into W_gen when checking avoid_spec in W_gen.
     let approach_hit = crate::links::Approach {
         predrilled: true,
-        typed_hole: Some(crate::links::TypedHole { x: 44.0, y: 0.0, diameter: 8.0, bottom_z: 10.0, exists: true }),
+        typed_hole: Some(crate::links::TypedHole {
+            x: 44.0,
+            y: 0.0,
+            diameter: 8.0,
+            bottom_z: 10.0,
+            exists: true,
+        }),
         ..Default::default()
     };
-    let hit_err = predrilled_typed::clear_of_avoid(&approach_hit, avoid_spec.as_ref(), 10.0, 35.0, Some(yaw))
-        .expect_err("typed hole on tower in S must be refused against W_gen avoid_spec");
-    assert!(hit_err.contains("44.000, 0.000") && hit_err.contains("tower face"), "{hit_err}");
+    let hit_err =
+        predrilled_typed::clear_of_avoid(&approach_hit, avoid_spec.as_ref(), 10.0, 35.0, Some(yaw))
+            .expect_err("typed hole on tower in S must be refused against W_gen avoid_spec");
+    assert!(
+        hit_err.contains("44.000, 0.000") && hit_err.contains("tower face"),
+        "{hit_err}"
+    );
 
     let approach_clear = crate::links::Approach {
         predrilled: true,
-        typed_hole: Some(crate::links::TypedHole { x: 10.0, y: -25.0, diameter: 8.0, bottom_z: 10.0, exists: true }),
+        typed_hole: Some(crate::links::TypedHole {
+            x: 10.0,
+            y: -25.0,
+            diameter: 8.0,
+            bottom_z: 10.0,
+            exists: true,
+        }),
         ..Default::default()
     };
     predrilled_typed::clear_of_avoid(&approach_clear, avoid_spec.as_ref(), 10.0, 35.0, Some(yaw))
@@ -175,7 +265,10 @@ fn drop_stay_clear_notes_removes_contradictory_clause() {
         "other note".to_owned(),
     ];
     generate::drop_stay_clear_notes(&mut notes);
-    assert_eq!(notes[0], "Do not touch (tower face): skipped or trimmed blocked contour portion(s)");
+    assert_eq!(
+        notes[0],
+        "Do not touch (tower face): skipped or trimmed blocked contour portion(s)"
+    );
     assert!(!notes[0].contains("remaining path stays clear"));
     assert_eq!(notes[1], "other note");
 }

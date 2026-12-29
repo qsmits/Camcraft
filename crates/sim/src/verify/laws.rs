@@ -34,7 +34,10 @@ pub(super) fn dist2_segs(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> f64 
     if proper_cross(a0, a1, b0, b1) {
         return 0.0;
     }
-    dist2_seg(a0, b0, b1).min(dist2_seg(a1, b0, b1)).min(dist2_seg(b0, a0, a1)).min(dist2_seg(b1, a0, a1))
+    dist2_seg(a0, b0, b1)
+        .min(dist2_seg(a1, b0, b1))
+        .min(dist2_seg(b0, a0, a1))
+        .min(dist2_seg(b1, a0, a1))
 }
 
 pub(super) fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
@@ -88,7 +91,11 @@ pub const CROSSING_TOUCH: f64 = 1e-9;
 pub(super) fn proper_cross_touch(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> bool {
     let near = |p: Point2, q: Point2| (p.x - q.x).hypot(p.y - q.y) <= CROSSING_TOUCH;
     let side = |p: Point2, q0: Point2, q1: Point2| {
-        if near(p, q0) || near(p, q1) { 0.0 } else { orient(q0, q1, p) }
+        if near(p, q0) || near(p, q1) {
+            0.0
+        } else {
+            orient(q0, q1, p)
+        }
     };
     let (oa, ob) = (side(b0, a0, a1), side(b1, a0, a1));
     let (oc, od) = (side(a0, b0, b1), side(a1, b0, b1));
@@ -195,7 +202,8 @@ pub fn bands_vs_fixtures_held(
     }
     // The posed sweep (M13.8): a leaning move's real stack along its
     // real pose - [`super::posed_steel`]; it only ever ADDS a verdict.
-    let posed = super::posed_steel::posed_hits(path, tool, holder, fixtures, spindle, chord_tol, false);
+    let posed =
+        super::posed_steel::posed_hits(path, tool, holder, fixtures, spindle, chord_tol, false);
     // The spindle housing band rides on the holder's top: its bottom
     // offset is the holder's offset plus the holder length, so the stack
     // can never double-count a slice of air or gap over the tool. It is a
@@ -203,8 +211,17 @@ pub fn bands_vs_fixtures_held(
     // reasoning that already excuses the holder band there.
     let spindle = spindle.map(|(sr, sl)| (FixturePart::Spindle, holder.top, sr, sl));
     // #852: the shank as swept - a drawn neck's bands, or the cylinder.
-    let mut bands: Vec<_> = holder.shank_bands(tool).iter().map(|b| (FixturePart::Shank, b.above, b.r, b.len)).collect();
-    bands.extend(holder.bands.iter().map(|b| (FixturePart::Holder, b.above, b.r, b.len)));
+    let mut bands: Vec<_> = holder
+        .shank_bands(tool)
+        .iter()
+        .map(|b| (FixturePart::Shank, b.above, b.r, b.len))
+        .collect();
+    bands.extend(
+        holder
+            .bands
+            .iter()
+            .map(|b| (FixturePart::Holder, b.above, b.r, b.len)),
+    );
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
             continue;
@@ -243,7 +260,14 @@ pub fn bands_vs_fixtures_held(
             }
         }
         if struck.is_none()
-            && super::stack_span::band_struck(&segs, lean, 0.0, tool.radius, tool.flute_len, fixtures)
+            && super::stack_span::band_struck(
+                &segs,
+                lean,
+                0.0,
+                tool.radius,
+                tool.flute_len,
+                fixtures,
+            )
         {
             struck = Some(FixturePart::Flute);
         }
@@ -289,7 +313,14 @@ pub fn bands_vs_fixtures(
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
 ) -> Vec<Warning> {
-    bands_vs_fixtures_held(path, tool, &HolderStack::cylinder(tool), fixtures, spindle, chord_tol)
+    bands_vs_fixtures_held(
+        path,
+        tool,
+        &HolderStack::cylinder(tool),
+        fixtures,
+        spindle,
+        chord_tol,
+    )
 }
 
 /// [`rapids_vs_fixtures_held`] with the tool's own holder cylinder.
@@ -366,7 +397,10 @@ pub fn rapids_vs_fixtures_held(
                     super::stack_span::upright_rapid_struck(m, tool, &upper, fixtures)
                 };
                 if let Some(fixture_part) = part {
-                    warns.push(Warning::FixtureHit { at: i, fixture_part });
+                    warns.push(Warning::FixtureHit {
+                        at: i,
+                        fixture_part,
+                    });
                 }
             }
             Some(a) => {
@@ -383,9 +417,10 @@ pub fn rapids_vs_fixtures_held(
                 let (x1, y1) = (m.to.x + col.off.0, m.to.y + col.off.1);
                 let z_lo = m.from.z.min(m.to.z) + col.lo - col.dip;
                 let z_hi = m.from.z.max(m.to.z) + col.hi + col.dip;
-                if fixtures.iter().any(|b| {
-                    crate::fixture::band_hits_box(x0, y0, x1, y1, z_lo, z_hi, r_use, b)
-                }) {
+                if fixtures
+                    .iter()
+                    .any(|b| crate::fixture::band_hits_box(x0, y0, x1, y1, z_lo, z_hi, r_use, b))
+                {
                     warns.push(Warning::FixtureHit {
                         at: i,
                         fixture_part: FixturePart::Rapid,

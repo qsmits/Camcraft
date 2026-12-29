@@ -164,7 +164,11 @@ pub(super) fn plan(lv: &Level<'_>) -> Result<LevelPlan, GenError> {
     // What the passes are planned to cut: the bound less its film (an
     // opening by half the film), read large the same way.
     let half = 0.5 * lv.film.clamp(0.0, 0.25 * lv.r);
-    let body = if half > 0.0 { bound.offset(-half)?.offset(half)? } else { bound.clone() };
+    let body = if half > 0.0 {
+        bound.offset(-half)?.offset(half)?
+    } else {
+        bound.clone()
+    };
     let mat = body.offset(grow)?.intersect(lv.reach)?;
     goal.keep(&mat);
     let initial = goal.standing();
@@ -175,7 +179,13 @@ pub(super) fn plan(lv: &Level<'_>) -> Result<LevelPlan, GenError> {
     let (h, seg) = (ras.h, lv.r / 8.0);
     let rim = crate::quality::rim_for(d, h);
     let margin = ENTRY_MARGIN.max(4.0 * h);
-    let entries = Entries::new(lv.center, &bound, ras.clone(), (lv.r, grow, margin, seg), lv.guards.entry)?;
+    let entries = Entries::new(
+        lv.center,
+        &bound,
+        ras.clone(),
+        (lv.r, grow, margin, seg),
+        lv.guards.entry,
+    )?;
     // What the passes are planned to cut, as it stands before them: the
     // yardstick of the travel budget.
     let goal0 = goal.clone();
@@ -201,7 +211,10 @@ pub(super) fn plan(lv: &Level<'_>) -> Result<LevelPlan, GenError> {
         seg,
         anchor: None,
         back: None,
-        plan: LevelPlan { area: initial as f64 * h * h, ..LevelPlan::default() },
+        plan: LevelPlan {
+            area: initial as f64 * h * h,
+            ..LevelPlan::default()
+        },
         worst_deg: 0.0,
         work: 0.0,
         unheld: None,
@@ -214,12 +227,18 @@ pub(super) fn plan(lv: &Level<'_>) -> Result<LevelPlan, GenError> {
     for a in &areas {
         let Some((lo, hi)) = a.bounds() else { continue };
         let free = a.offset(2.0 * h)?.difference(lv.reach)?.is_empty();
-        let (lo, hi) = (Point2::new(lo.x - d, lo.y - d), Point2::new(hi.x + d, hi.y + d));
+        let (lo, hi) = (
+            Point2::new(lo.x - d, lo.y - d),
+            Point2::new(hi.x + d, hi.y + d),
+        );
         // In cells no wider than `TILE_PER_D` diameters: a long area's
         // phases are run near where the tool stands, not alternated
         // between its far ends by a retract each (issue 2109).
         let tile = TILE_PER_D * d;
-        let (nx, ny) = (((hi.x - lo.x) / tile).ceil().clamp(1.0, 64.0), ((hi.y - lo.y) / tile).ceil().clamp(1.0, 64.0));
+        let (nx, ny) = (
+            ((hi.x - lo.x) / tile).ceil().clamp(1.0, 64.0),
+            ((hi.y - lo.y) / tile).ceil().clamp(1.0, 64.0),
+        );
         let (w, ht) = ((hi.x - lo.x) / nx, (hi.y - lo.y) / ny);
         for i in 0..nx as usize {
             for j in 0..ny as usize {
@@ -229,9 +248,20 @@ pub(super) fn plan(lv: &Level<'_>) -> Result<LevelPlan, GenError> {
         }
     }
     while !todo.is_empty() {
-        let from = p.cur.or_else(|| lv.center.bounds().map(|b| b.0)).unwrap_or_default();
-        let far = |a: &(Point2, Point2, bool)| dist(from, Point2::new(0.5 * (a.0.x + a.1.x), 0.5 * (a.0.y + a.1.y)));
-        let Some(k) = (0..todo.len()).min_by(|&a, &b| far(&todo[a]).total_cmp(&far(&todo[b]))) else { break };
+        let from = p
+            .cur
+            .or_else(|| lv.center.bounds().map(|b| b.0))
+            .unwrap_or_default();
+        let far = |a: &(Point2, Point2, bool)| {
+            dist(
+                from,
+                Point2::new(0.5 * (a.0.x + a.1.x), 0.5 * (a.0.y + a.1.y)),
+            )
+        };
+        let Some(k) = (0..todo.len()).min_by(|&a, &b| far(&todo[a]).total_cmp(&far(&todo[b])))
+        else {
+            break;
+        };
         let (lo, hi, free) = todo.swap_remove(k);
         p.rounds((lo, hi), free)?;
     }
@@ -262,8 +292,17 @@ impl Peel<'_> {
     fn rounds(&mut self, area: (Point2, Point2), free: bool) -> Result<(), GenError> {
         let r = self.lv.r;
         // No wider than the center area can hold a disc of.
-        let widest = self.lv.center.bounds().map_or(r, |(lo, hi)| 0.5 * (hi.x - lo.x).min(hi.y - lo.y)).min(16.0 * r);
-        let phases = if free { vec![0.0] } else { radii(r, 2.0 * r * self.lv.load, widest) };
+        let widest = self
+            .lv
+            .center
+            .bounds()
+            .map_or(r, |(lo, hi)| 0.5 * (hi.x - lo.x).min(hi.y - lo.y))
+            .min(16.0 * r);
+        let phases = if free {
+            vec![0.0]
+        } else {
+            radii(r, 2.0 * r * self.lv.load, widest)
+        };
         for (phase, &rho) in phases.iter().enumerate() {
             // Runs no step could cut in this phase: never offered again
             // in it (the plan cannot spin on them).
@@ -299,17 +338,32 @@ impl Peel<'_> {
                         climb: self.lv.climb,
                     };
                     // (A narrower step bites a subset: none at the widest, none at all.)
-                    let here = |run: &Run| run.v.iter().any(|v| v.p.x >= area.0.x && v.p.x <= area.1.x && v.p.y >= area.0.y && v.p.y <= area.1.y);
-                    let cands: Vec<Run> = runs(&self.mat, e, &sp)?.into_iter().filter(here).collect();
-                    let Some(run) = self.nearest(cands, &dead) else { break };
-                    let Some(start) = run.v.first().map(|v| v.p) else { continue };
+                    let here = |run: &Run| {
+                        run.v.iter().any(|v| {
+                            v.p.x >= area.0.x
+                                && v.p.x <= area.1.x
+                                && v.p.y >= area.0.y
+                                && v.p.y <= area.1.y
+                        })
+                    };
+                    let cands: Vec<Run> =
+                        runs(&self.mat, e, &sp)?.into_iter().filter(here).collect();
+                    let Some(run) = self.nearest(cands, &dead) else {
+                        break;
+                    };
+                    let Some(start) = run.v.first().map(|v| v.p) else {
+                        continue;
+                    };
                     match self.attempt(&run) {
                         Ok(t) => {
                             kept = Some(t);
                             break;
                         }
                         Err(why) => {
-                            tried = Some((tried.map_or(start, |t| t.0), tried.map_or(why, |t| t.1.worse(why))));
+                            tried = Some((
+                                tried.map_or(start, |t| t.0),
+                                tried.map_or(why, |t| t.1.worse(why)),
+                            ));
                             // (A narrower step cuts a subset of nothing.)
                             if why == Fail::Idle {
                                 break;
@@ -343,7 +397,11 @@ impl Peel<'_> {
     /// stands; none of the dead ones.
     fn nearest(&self, cands: Vec<Run>, dead: &[Point2]) -> Option<Run> {
         let r = self.lv.r;
-        let origin = self.lv.center.bounds().map_or(Point2::new(0.0, 0.0), |b| b.0);
+        let origin = self
+            .lv
+            .center
+            .bounds()
+            .map_or(Point2::new(0.0, 0.0), |b| b.0);
         let (anchor, cur) = (self.anchor.unwrap_or(origin), self.cur.unwrap_or(origin));
         let near = |run: &Run, q: Point2| {
             let pts = run.v.iter().take(if run.closed { usize::MAX } else { 1 });

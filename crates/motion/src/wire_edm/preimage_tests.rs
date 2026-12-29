@@ -1,7 +1,7 @@
 //! Provenance: synthetic rounded-profile regressions for input preimages of trimmed polygon offsets (#2694).
 //! Gate map (M4.4): covers camcraft_motion::wire_edm.
 
-use super::pairing::{pair, Ring};
+use super::pairing::{Ring, pair};
 use super::ring::{dist, wire_ring};
 use super::ruled::arcs;
 use super::ruled_laws::{clearance, crossing, folds, lean_law};
@@ -73,7 +73,10 @@ fn asymmetric_profiles(upper: Loop, lower: Loop, widening: WireWidening, pairing
         .windows(2)
         .filter(|w| dist(w[0].0, w[1].0) < 1e-9 && dist(w[0].1, w[1].1) > 1e-5)
         .count();
-    assert!(fans >= 4, "each excised lower fillet must remain at its trim vertex while the upper walks its span; found {fans} fan steps");
+    assert!(
+        fans >= 4,
+        "each excised lower fillet must remain at its trim vertex while the upper walks its span; found {fans} fan steps"
+    );
     // Reconstruct the unhealed product independently of the new mapping.
     // The laws read the emitted poses, including every stationary apex.
     let (gu, gl) = (

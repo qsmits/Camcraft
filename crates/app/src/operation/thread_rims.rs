@@ -36,12 +36,20 @@ use super::*;
 /// solid law's tessellation allowance of the bore. The major circle stays the
 /// declared one, moved in by as much as the loop stands inside the bore. A
 /// loop on a stated bore is read this way before an insert's nominal is tried.
-pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Option<f64>, walls: &crate::thread_callout_ops::ThreadWalls) -> Result<Region, GenError> {
+pub(super) fn major_rims(
+    region: Region,
+    holes: &[Hole],
+    depth: f64,
+    insert: Option<f64>,
+    walls: &crate::thread_callout_ops::ThreadWalls,
+) -> Result<Region, GenError> {
     if holes.is_empty() {
         return Ok(region);
     }
     if !(depth.is_finite() && depth >= 0.0) {
-        return Err(GenError::Invalid(format!("thread depth {depth} is not a length")));
+        return Err(GenError::Invalid(format!(
+            "thread depth {depth} is not a length"
+        )));
     }
     let mut minor: Vec<f64> = holes.iter().map(|h| h.radius).collect();
     let mut loops: Vec<Loop> = Vec::new();
@@ -94,7 +102,10 @@ pub(super) fn major_rims(region: Region, holes: &[Hole], depth: f64, insert: Opt
 /// Whether `l` is the rim of a bore of radius `wall` about `h`.
 fn stands_on(l: &Loop, h: Hole, wall: f64) -> bool {
     let pts = l.points();
-    pts.len() >= 8 && pts.iter().all(|p| ((p.x - h.xy.x).hypot(p.y - h.xy.y) - wall).abs() <= crate::verify::CHORD_CREDIT)
+    pts.len() >= 8
+        && pts.iter().all(|p| {
+            ((p.x - h.xy.x).hypot(p.y - h.xy.y) - wall).abs() <= crate::verify::CHORD_CREDIT
+        })
 }
 
 /// The plan distance from `c` to loop `l`'s nearest point - over its
@@ -107,10 +118,16 @@ fn loop_nearest(l: &Loop, c: Point2) -> (f64, f64) {
     let n = pts.len();
     let (mut edge, mut vertex) = (f64::INFINITY, f64::INFINITY);
     for i in 0..n {
-        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
+        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else {
+            continue;
+        };
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > f64::EPSILON { (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if dd > f64::EPSILON {
+            (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let d = (a.x + t * dx - c.x).hypot(a.y + t * dy - c.y);
         let v = (a.x - c.x).hypot(a.y - c.y);
         edge = if d.is_finite() { edge.min(d) } else { 0.0 };
@@ -125,8 +142,21 @@ fn loop_nearest(l: &Loop, c: Point2) -> (f64, f64) {
 /// length (the Thread arm refuses that before any path). The major
 /// circle stands the internal depth of the mill's `form` out (#987): the
 /// depth the ride cuts to, so the grant is never wider than the cut.
-pub(super) fn thread_bores(params: &OpParams, pitch: f64, form: crate::machining2d::ThreadForm) -> Vec<crate::verify::ThreadBore> {
-    let OpParams::Thread { holes, passes, insert, external, .. } = params else { return Vec::new() };
+pub(super) fn thread_bores(
+    params: &OpParams,
+    pitch: f64,
+    form: crate::machining2d::ThreadForm,
+) -> Vec<crate::verify::ThreadBore> {
+    let OpParams::Thread {
+        holes,
+        passes,
+        insert,
+        external,
+        ..
+    } = params
+    else {
+        return Vec::new();
+    };
     if !(pitch.is_finite() && pitch > 0.0) {
         return Vec::new();
     }
@@ -160,7 +190,13 @@ pub(super) fn major_rims_in_gen(
     yaw: Option<super::wcs_yaw::WcsYaw>,
 ) -> Result<Region, GenError> {
     match yaw {
-        Some(yw) => major_rims(region, holes, depth, insert, &walls.turned(|p| yw.enter_xy(p))),
+        Some(yw) => major_rims(
+            region,
+            holes,
+            depth,
+            insert,
+            &walls.turned(|p| yw.enter_xy(p)),
+        ),
         None => major_rims(region, holes, depth, insert, walls),
     }
 }
@@ -174,14 +210,28 @@ pub(super) fn major_rims_in_gen(
 /// a through hole's exit less its run-out (#1557: the stated
 /// break-through, else the kernel default, #9142). Empty for every other op.
 #[must_use]
-pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraft_sim::stock_sim::InsertBore> {
-    let OpParams::Thread { holes, pitch, external: false, insert: Some(insert), passes, break_through, .. } = params else {
+pub fn insert_bores(
+    tool: &crate::tools::Tool,
+    params: &OpParams,
+) -> Vec<camcraft_sim::stock_sim::InsertBore> {
+    let OpParams::Thread {
+        holes,
+        pitch,
+        external: false,
+        insert: Some(insert),
+        passes,
+        break_through,
+        ..
+    } = params
+    else {
         return Vec::new();
     };
     if params.tilt().is_some() || !camcraft_tools::thread_mill::is_thread_mill(tool.kind) {
         return Vec::new();
     }
-    let Ok(p) = camcraft_tools::thread_mill::resolve_pitch(tool, *pitch) else { return Vec::new() };
+    let Ok(p) = camcraft_tools::thread_mill::resolve_pitch(tool, *pitch) else {
+        return Vec::new();
+    };
     if insert.refusal(p, tool.thread_form, false, holes).is_some() {
         return Vec::new();
     }
@@ -194,7 +244,13 @@ pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraf
             nominal: insert.nominal_radius(),
             major: h.radius + depth,
             top: h.entry_z,
-            floor: if h.through { h.floor_z - break_through.unwrap_or_else(|| crate::machining2d::thread_exit_run(p, passes.starts)) } else { h.floor_z },
+            floor: if h.through {
+                h.floor_z
+                    - break_through
+                        .unwrap_or_else(|| crate::machining2d::thread_exit_run(p, passes.starts))
+            } else {
+                h.floor_z
+            },
         })
         .collect()
 }
@@ -214,15 +270,33 @@ mod insert_tests {
     /// A synthetic M3 x 0.5 wire-insert bore: the STI minor r 1.5648, the
     /// insert's nominal r 1.5, the thread depth 0.2706.
     fn sti_hole() -> Hole {
-        Hole { xy: Point2::new(0.0, 0.0), radius: 1.5648, entry_z: 0.0, floor_z: -8.0, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 1.5648,
+            entry_z: 0.0,
+            floor_z: -8.0,
+            through: false,
+            stepped: false,
+        }
     }
 
     /// The radius of the crest circle `major_rims` draws for a model rim
     /// drawn at `model`, the r 1.5 insert declared.
     fn crest(model: f64) -> f64 {
-        let region = Region::new(vec![disk_loop(Point2::new(0.0, 0.0), model).expect("rim")]).expect("region");
-        let out = major_rims(region, &[sti_hole()], 0.2706, Some(1.5), &Default::default()).expect("rims");
-        out.loops().iter().flat_map(|l| l.points().iter().map(|p| p.x.hypot(p.y))).fold(0.0, f64::max)
+        let region = Region::new(vec![disk_loop(Point2::new(0.0, 0.0), model).expect("rim")])
+            .expect("region");
+        let out = major_rims(
+            region,
+            &[sti_hole()],
+            0.2706,
+            Some(1.5),
+            &Default::default(),
+        )
+        .expect("rims");
+        out.loops()
+            .iter()
+            .flat_map(|l| l.points().iter().map(|p| p.x.hypot(p.y)))
+            .fold(0.0, f64::max)
     }
 
     #[test]

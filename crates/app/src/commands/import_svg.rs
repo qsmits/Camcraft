@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::import_dxf::{profile_name, ImportDxf};
+use crate::commands::import_dxf::{ImportDxf, profile_name};
 use crate::commands::{Command, CommandError, DxfOptions};
 use crate::schema::Sketch;
 use crate::sketch;
@@ -32,12 +32,21 @@ pub struct ImportSvg(ImportDxf);
 
 impl ImportSvg {
     /// Read and check `path` now, for `setup` (`None`: the active setup).
-    pub fn new(world: &World, setup: Option<&str>, path: &Path, options: &DxfOptions) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        setup: Option<&str>,
+        path: &Path,
+        options: &DxfOptions,
+    ) -> Result<Self, CommandError> {
         check_extension(path)?;
         let cap = u64::try_from(drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
-        let read_err = |e: std::io::Error| CommandError::Svg(format!("cannot read {}: {e}", path.display()));
+        let read_err =
+            |e: std::io::Error| CommandError::Svg(format!("cannot read {}: {e}", path.display()));
         if std::fs::metadata(path).map_err(read_err)?.len() > cap {
-            return Err(CommandError::Svg(format!("{} is larger than the {cap} byte limit", path.display())));
+            return Err(CommandError::Svg(format!(
+                "{} is larger than the {cap} byte limit",
+                path.display()
+            )));
         }
         let data = std::fs::read(path).map_err(read_err)?;
         Self::build(world, setup, path, &data, options)
@@ -56,9 +65,17 @@ impl ImportSvg {
         Self::build(world, setup, path, data, options)
     }
 
-    fn build(world: &World, setup: Option<&str>, path: &Path, data: &[u8], options: &DxfOptions) -> Result<Self, CommandError> {
+    fn build(
+        world: &World,
+        setup: Option<&str>,
+        path: &Path,
+        data: &[u8],
+        options: &DxfOptions,
+    ) -> Result<Self, CommandError> {
         let setup = match setup {
-            Some(name) if !crate::setup::exists(world, name) => return Err(CommandError::NotFound(name.to_owned())),
+            Some(name) if !crate::setup::exists(world, name) => {
+                return Err(CommandError::NotFound(name.to_owned()));
+            }
             Some(name) => Some(name.to_owned()),
             None => crate::setup::active(world),
         };
@@ -67,7 +84,9 @@ impl ImportSvg {
             Ok(None) => {
                 return Err(CommandError::Invalid(format!(
                     "{} has no stock - make a stock first, then place the SVG profile on it",
-                    setup.as_deref().map_or_else(|| "the document".to_owned(), |s| format!("setup '{s}'"))
+                    setup
+                        .as_deref()
+                        .map_or_else(|| "the document".to_owned(), |s| format!("setup '{s}'"))
                 )));
             }
             Err(why) => return Err(CommandError::Invalid(why.into())),
@@ -85,7 +104,15 @@ impl ImportSvg {
             other => CommandError::Svg(other.to_string()),
         })?;
         let name = profile_name(world, path, options.name.as_deref())?;
-        Ok(ImportSvg(ImportDxf::placed(world, name, Sketch { setup, data: Arc::new(data), recipe: None })))
+        Ok(ImportSvg(ImportDxf::placed(
+            world,
+            name,
+            Sketch {
+                setup,
+                data: Arc::new(data),
+                recipe: None,
+            },
+        )))
     }
 
     /// The name the profile lands under.
@@ -118,7 +145,10 @@ impl ImportSvg {
 fn check_extension(path: &Path) -> Result<(), CommandError> {
     match path.extension().and_then(|e| e.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case("svg") => Ok(()),
-        _ => Err(CommandError::Svg(format!("{} is not a .svg file", path.display()))),
+        _ => Err(CommandError::Svg(format!(
+            "{} is not a .svg file",
+            path.display()
+        ))),
     }
 }
 

@@ -30,8 +30,8 @@ use std::collections::HashMap;
 
 use crate::geometry::Point3;
 
-use super::axis::{judge, line, try_axis, Axis, Datum};
-use super::axis_robust::{dist, MIN_KEPT, MIN_KEPT_SHARE};
+use super::axis::{Axis, Datum, judge, line, try_axis};
+use super::axis_robust::{MIN_KEPT, MIN_KEPT_SHARE, dist};
 use super::linalg::unit;
 
 /// Least share of the whole area one flat must carry to be offered:
@@ -59,7 +59,9 @@ pub(super) fn candidates(data: &[Datum], a_total: f64) -> Vec<Point3> {
         if !(kx.is_finite() && ky.is_finite() && kz.is_finite()) {
             continue;
         }
-        let e = cells.entry((kx as i64, ky as i64, kz as i64)).or_insert((0.0, Point3::new(0.0, 0.0, 0.0)));
+        let e = cells
+            .entry((kx as i64, ky as i64, kz as i64))
+            .or_insert((0.0, Point3::new(0.0, 0.0, 0.0)));
         e.0 += d.a;
         e.1 = Point3::new(e.1.x + d.a * n.x, e.1.y + d.a * n.y, e.1.z + d.a * n.z);
     }
@@ -71,7 +73,11 @@ pub(super) fn candidates(data: &[Datum], a_total: f64) -> Vec<Point3> {
     // Largest first; the cell key breaks ties so the order is the
     // same on every run (a HashMap iterates in no fixed order).
     poles.sort_by(|x, y| y.1.total_cmp(&x.1).then(x.0.cmp(&y.0)));
-    poles.into_iter().take(MAX_POLES).map(|(_, _, u)| u).collect()
+    poles
+        .into_iter()
+        .take(MAX_POLES)
+        .map(|(_, _, u)| u)
+        .collect()
 }
 
 /// Judge the pole direction `u` (`axis::try_axis`). A short bar's
@@ -110,7 +116,11 @@ pub(super) fn try_pole(data: &[Datum], u: Point3, a_total: f64, iso: bool) -> Op
             .iter()
             .zip(&next)
             .filter(|(_, k)| **k)
-            .map(|(d, _)| Datum { n: d.n, p: d.p, a: d.a })
+            .map(|(d, _)| Datum {
+                n: d.n,
+                p: d.p,
+                a: d.a,
+            })
             .collect();
         let a_kept: f64 = kept.iter().map(|d| d.a).sum();
         ax = line(&kept, ax.dir, a_kept)?.0;
@@ -124,7 +134,11 @@ pub(super) fn try_pole(data: &[Datum], u: Point3, a_total: f64, iso: bool) -> Op
 /// give no row). `None` when the kept half rests on too few facets or
 /// too little of the answering area to place a line honestly.
 fn lower_half(data: &[Datum], miss: &[Option<f64>]) -> Option<Vec<bool>> {
-    let mut rows: Vec<(f64, f64)> = data.iter().zip(miss).filter_map(|(d, m)| m.map(|e| (e, d.a))).collect();
+    let mut rows: Vec<(f64, f64)> = data
+        .iter()
+        .zip(miss)
+        .filter_map(|(d, m)| m.map(|e| (e, d.a)))
+        .collect();
     let ans: f64 = rows.iter().map(|r| r.1).sum();
     if rows.len() < MIN_KEPT || ans <= 0.0 || !ans.is_finite() {
         return None;

@@ -37,7 +37,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::cl::Move;
-use crate::field_view::{build_stock, build_target, FieldView};
+use crate::field_view::{FieldView, build_stock, build_target};
 use crate::stock_sim::{LathePlan, Stock};
 use crate::verify::RotaryAxis;
 use camcraft_tools::undercut::Undercut;
@@ -111,7 +111,15 @@ impl FieldPlay {
     pub fn from_seed(seed: impl Into<PlayInputs>) -> Result<Self, String> {
         let seed = seed.into();
         let index = seed.index();
-        let PlayInputs { stock_facets, ops: planned, cell, part, tol, rest: _, clock: _ } = seed;
+        let PlayInputs {
+            stock_facets,
+            ops: planned,
+            cell,
+            part,
+            tol,
+            rest: _,
+            clock: _,
+        } = seed;
         let stock = build_stock(&stock_facets, cell)?;
         let mut ops = Vec::with_capacity(planned.len());
         let mut total = 0usize;
@@ -138,7 +146,10 @@ impl FieldPlay {
         } else if let Some(part) = &part {
             build_target(part, cell)
         } else {
-            (None, Some("playback shows material, not a verdict - arm Deviate to judge".to_string()))
+            (
+                None,
+                Some("playback shows material, not a verdict - arm Deviate to judge".to_string()),
+            )
         };
         let stride = total.div_ceil(MAX_CHECKPOINTS).max(MIN_STRIDE);
         Ok(FieldPlay {
@@ -256,7 +267,9 @@ impl FieldPlay {
         // Forward in stride-sized runs, offering each boundary passed
         // to the store: its count cap and byte budget decide (#2181).
         while self.at < k {
-            let boundary = (self.at / self.keys.stride()).saturating_add(1).saturating_mul(self.keys.stride());
+            let boundary = (self.at / self.keys.stride())
+                .saturating_add(1)
+                .saturating_mul(self.keys.stride());
             let to = k.min(boundary);
             self.cut(self.at, to)?;
             self.at = to;
@@ -309,14 +322,14 @@ pub use index::{Clock, PlayIndex, PlayInputs, PlayOpPlan};
 
 #[path = "play_head.rs"]
 mod head;
-pub use head::{progress, settle_frac, Progress};
+pub use head::{Progress, progress, settle_frac};
 
 #[path = "play_cut.rs"]
 mod cut;
 
 #[path = "play_bind.rs"]
 mod bind;
-pub use crate::play_keys::{Keyframes, Precalc, MAX_KEYFRAMES, PRECALC_BUDGET};
+pub use crate::play_keys::{Keyframes, MAX_KEYFRAMES, PRECALC_BUDGET, Precalc};
 
 #[cfg(test)]
 #[path = "play_tests.rs"]

@@ -66,7 +66,14 @@ mod tests {
     }
 
     fn at(floor_z: f64) -> Hole {
-        Hole { xy: Point2::new(10.0, -5.0), radius: 3.0, entry_z: 15.334, floor_z, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(10.0, -5.0),
+            radius: 3.0,
+            entry_z: 15.334,
+            floor_z,
+            through: false,
+            stepped: false,
+        }
     }
 
     #[test]
@@ -100,7 +107,8 @@ mod tests {
             plunge_feed: 100.0,
             holes: Vec::new(),
             cross: vec![*c],
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(),
+            deep_peck: None,
         };
         let mut h = std::hash::DefaultHasher::new();
         params.stamp_with(world, None, None, &mut h);
@@ -127,20 +135,88 @@ mod tests {
         let step = 1e-6; // one lattice step (1 nm = 1e-6 mm) past rounding
 
         let variants: [(&str, CrossHole); 10] = [
-            ("origin.x", CrossHole { origin: Point3::new(base.origin.x + step, base.origin.y, base.origin.z), ..base }),
-            ("origin.y", CrossHole { origin: Point3::new(base.origin.x, base.origin.y + step, base.origin.z), ..base }),
-            ("origin.z", CrossHole { origin: Point3::new(base.origin.x, base.origin.y, base.origin.z + step), ..base }),
-            ("dir.x", CrossHole { dir: Point3::new(base.dir.x + step, base.dir.y, base.dir.z), ..base }),
-            ("dir.y", CrossHole { dir: Point3::new(base.dir.x, base.dir.y + step, base.dir.z), ..base }),
-            ("dir.z", CrossHole { dir: Point3::new(base.dir.x, base.dir.y, base.dir.z + step), ..base }),
-            ("radius", CrossHole { radius: base.radius + step, ..base }),
-            ("entry_d", CrossHole { entry_d: base.entry_d + step, ..base }),
-            ("floor_d", CrossHole { floor_d: base.floor_d - step, ..base }),
-            ("through", CrossHole { through: !base.through, ..base }),
+            (
+                "origin.x",
+                CrossHole {
+                    origin: Point3::new(base.origin.x + step, base.origin.y, base.origin.z),
+                    ..base
+                },
+            ),
+            (
+                "origin.y",
+                CrossHole {
+                    origin: Point3::new(base.origin.x, base.origin.y + step, base.origin.z),
+                    ..base
+                },
+            ),
+            (
+                "origin.z",
+                CrossHole {
+                    origin: Point3::new(base.origin.x, base.origin.y, base.origin.z + step),
+                    ..base
+                },
+            ),
+            (
+                "dir.x",
+                CrossHole {
+                    dir: Point3::new(base.dir.x + step, base.dir.y, base.dir.z),
+                    ..base
+                },
+            ),
+            (
+                "dir.y",
+                CrossHole {
+                    dir: Point3::new(base.dir.x, base.dir.y + step, base.dir.z),
+                    ..base
+                },
+            ),
+            (
+                "dir.z",
+                CrossHole {
+                    dir: Point3::new(base.dir.x, base.dir.y, base.dir.z + step),
+                    ..base
+                },
+            ),
+            (
+                "radius",
+                CrossHole {
+                    radius: base.radius + step,
+                    ..base
+                },
+            ),
+            (
+                "entry_d",
+                CrossHole {
+                    entry_d: base.entry_d + step,
+                    ..base
+                },
+            ),
+            (
+                "floor_d",
+                CrossHole {
+                    floor_d: base.floor_d - step,
+                    ..base
+                },
+            ),
+            (
+                "through",
+                CrossHole {
+                    through: !base.through,
+                    ..base
+                },
+            ),
         ];
         for (name, moved) in variants {
-            assert_ne!(cross_sig(&moved), base_digest, "cross digest did not move for {name}");
-            assert_ne!(drill_stamp(&world, &moved), base_stamp, "drill stamp did not move for {name}");
+            assert_ne!(
+                cross_sig(&moved),
+                base_digest,
+                "cross digest did not move for {name}"
+            );
+            assert_ne!(
+                drill_stamp(&world, &moved),
+                base_stamp,
+                "drill stamp did not move for {name}"
+            );
         }
     }
 
@@ -150,35 +226,106 @@ mod tests {
         let base = base_cross();
         let typed = -(0.190 * 25.4 - 0.040 * 25.4);
         assert_ne!(typed, -3.81, "the probe must be off the 1e-6 mm lattice");
-        let off_lattice = CrossHole { floor_d: typed, ..base };
+        let off_lattice = CrossHole {
+            floor_d: typed,
+            ..base
+        };
         assert_eq!(cross_sig(&off_lattice), cross_sig(&base));
-        assert_eq!(drill_stamp(&world, &off_lattice), drill_stamp(&world, &base));
+        assert_eq!(
+            drill_stamp(&world, &off_lattice),
+            drill_stamp(&world, &base)
+        );
 
         // Sub-half-step noise on every snapped scalar stays on the same stamp;
         // one lattice step (1 nm = 1e-6 mm) past rounding moves it.
         let noise = 2e-7;
         let snapped: [(&str, CrossHole); 6] = [
-            ("origin.x", CrossHole { origin: Point3::new(base.origin.x + noise, base.origin.y, base.origin.z), ..base }),
-            ("origin.y", CrossHole { origin: Point3::new(base.origin.x, base.origin.y + noise, base.origin.z), ..base }),
-            ("origin.z", CrossHole { origin: Point3::new(base.origin.x, base.origin.y, base.origin.z + noise), ..base }),
-            ("radius", CrossHole { radius: base.radius + noise, ..base }),
-            ("entry_d", CrossHole { entry_d: base.entry_d + noise, ..base }),
-            ("floor_d", CrossHole { floor_d: base.floor_d - noise, ..base }),
+            (
+                "origin.x",
+                CrossHole {
+                    origin: Point3::new(base.origin.x + noise, base.origin.y, base.origin.z),
+                    ..base
+                },
+            ),
+            (
+                "origin.y",
+                CrossHole {
+                    origin: Point3::new(base.origin.x, base.origin.y + noise, base.origin.z),
+                    ..base
+                },
+            ),
+            (
+                "origin.z",
+                CrossHole {
+                    origin: Point3::new(base.origin.x, base.origin.y, base.origin.z + noise),
+                    ..base
+                },
+            ),
+            (
+                "radius",
+                CrossHole {
+                    radius: base.radius + noise,
+                    ..base
+                },
+            ),
+            (
+                "entry_d",
+                CrossHole {
+                    entry_d: base.entry_d + noise,
+                    ..base
+                },
+            ),
+            (
+                "floor_d",
+                CrossHole {
+                    floor_d: base.floor_d - noise,
+                    ..base
+                },
+            ),
         ];
         for (name, noisy) in snapped {
-            assert_eq!(drill_stamp(&world, &noisy), drill_stamp(&world, &base), "sub-half-step noise on {name} moved the stamp");
+            assert_eq!(
+                drill_stamp(&world, &noisy),
+                drill_stamp(&world, &base),
+                "sub-half-step noise on {name} moved the stamp"
+            );
         }
-        let next_step = CrossHole { floor_d: base.floor_d - 1e-6, ..base };
+        let next_step = CrossHole {
+            floor_d: base.floor_d - 1e-6,
+            ..base
+        };
         assert_ne!(drill_stamp(&world, &next_step), drill_stamp(&world, &base));
 
         // `dir` is stored verbatim by CrossHoleDto, so sub-lattice changes still move the stamp.
         let verbatim: [(&str, CrossHole); 3] = [
-            ("dir.x", CrossHole { dir: Point3::new(base.dir.x + noise, base.dir.y, base.dir.z), ..base }),
-            ("dir.y", CrossHole { dir: Point3::new(base.dir.x, base.dir.y + noise, base.dir.z), ..base }),
-            ("dir.z", CrossHole { dir: Point3::new(base.dir.x, base.dir.y, base.dir.z + noise), ..base }),
+            (
+                "dir.x",
+                CrossHole {
+                    dir: Point3::new(base.dir.x + noise, base.dir.y, base.dir.z),
+                    ..base
+                },
+            ),
+            (
+                "dir.y",
+                CrossHole {
+                    dir: Point3::new(base.dir.x, base.dir.y + noise, base.dir.z),
+                    ..base
+                },
+            ),
+            (
+                "dir.z",
+                CrossHole {
+                    dir: Point3::new(base.dir.x, base.dir.y, base.dir.z + noise),
+                    ..base
+                },
+            ),
         ];
         for (name, tweaked) in verbatim {
-            assert_ne!(drill_stamp(&world, &tweaked), drill_stamp(&world, &base), "sub-lattice change on {name} failed to move the stamp");
+            assert_ne!(
+                drill_stamp(&world, &tweaked),
+                drill_stamp(&world, &base),
+                "sub-lattice change on {name} failed to move the stamp"
+            );
         }
     }
 }

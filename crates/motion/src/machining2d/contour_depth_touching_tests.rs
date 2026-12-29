@@ -17,7 +17,11 @@ type Box3 = [f64; 6];
 
 fn boxes(all: &[Box3]) -> Vec<Triangle> {
     all.iter()
-        .flat_map(|&[x0, y0, z0, x1, y1, z1]| cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec())
+        .flat_map(|&[x0, y0, z0, x1, y1, z1]| {
+            cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1))
+                .facets
+                .to_vec()
+        })
         .collect()
 }
 
@@ -34,19 +38,28 @@ fn touching() -> [Pair; 3] {
     [
         Pair {
             name: "stacked with an overlap",
-            solids: [[0.0, 0.0, 0.0, 10.0, 10.0, 3.0], [0.0, 0.0, 2.0, 10.0, 10.0, 5.0]],
+            solids: [
+                [0.0, 0.0, 0.0, 10.0, 10.0, 3.0],
+                [0.0, 0.0, 2.0, 10.0, 10.0, 5.0],
+            ],
             z: 2.5,
             size: [10.0, 10.0, 5.0],
         },
         Pair {
             name: "touch along a face",
-            solids: [[0.0, 0.0, 0.0, 10.0, 10.0, 3.0], [10.0, 0.0, 1.0, 20.0, 10.0, 4.0]],
+            solids: [
+                [0.0, 0.0, 0.0, 10.0, 10.0, 3.0],
+                [10.0, 0.0, 1.0, 20.0, 10.0, 4.0],
+            ],
             z: 2.0,
             size: [20.0, 10.0, 4.0],
         },
         Pair {
             name: "share a whole face",
-            solids: [[0.0, 0.0, 0.0, 10.0, 10.0, 5.0], [10.0, 0.0, 0.0, 20.0, 10.0, 5.0]],
+            solids: [
+                [0.0, 0.0, 0.0, 10.0, 10.0, 5.0],
+                [10.0, 0.0, 0.0, 20.0, 10.0, 5.0],
+            ],
             z: 2.5,
             size: [20.0, 10.0, 5.0],
         },
@@ -56,33 +69,60 @@ fn touching() -> [Pair; 3] {
 /// The points of a 0.7 mm grid about the parts that stand clear of `section` by 0.25 mm.
 fn clear_points(section: &IndexedSection) -> Vec<bool> {
     (0..50)
-        .flat_map(|i| (0..30).map(move |k| Point2::new(-5.0 + 0.7 * f64::from(i), -5.0 + 0.7 * f64::from(k))))
+        .flat_map(|i| {
+            (0..30).map(move |k| Point2::new(-5.0 + 0.7 * f64::from(i), -5.0 + 0.7 * f64::from(k)))
+        })
         .map(|p| section.clear(&[p], 0.25))
         .collect()
 }
 
 #[test]
 fn touching_solids_in_one_mesh_read_as_the_whole_part_reads() {
-    for Pair { name, solids, z, .. } in touching() {
+    for Pair {
+        name, solids, z, ..
+    } in touching()
+    {
         let mut facets = boxes(&solids);
         let n = facets.len();
         // A third solid apart from the two makes the ranges real; the first range holds both.
         facets.extend(boxes(&[[25.0, 0.0, 0.0, 28.0, 10.0, 5.0]]));
         for bodies in [vec![], vec![0..n, n..facets.len()]] {
-            let whole = material_above_of(&facets, &bodies, z).unwrap_or_else(|e| panic!("{name}: the whole part: {e}"));
+            let whole = material_above_of(&facets, &bodies, z)
+                .unwrap_or_else(|e| panic!("{name}: the whole part: {e}"));
             let mut sections = Sections::new(&facets, &bodies);
-            let read = sections.read(z, true).unwrap_or_else(|e| panic!("{name}, {} ranges: {e}", bodies.len()));
+            let read = sections
+                .read(z, true)
+                .unwrap_or_else(|e| panic!("{name}, {} ranges: {e}", bodies.len()));
             let clear = clear_points(read);
-            assert_eq!(clear, clear_points(&IndexedSection::new(whole)), "{name}, {} ranges", bodies.len());
-            assert!(clear.contains(&true) && clear.contains(&false), "{name}: the grid sees the part and the air");
+            assert_eq!(
+                clear,
+                clear_points(&IndexedSection::new(whole)),
+                "{name}, {} ranges",
+                bodies.len()
+            );
+            assert!(
+                clear.contains(&true) && clear.contains(&false),
+                "{name}: the grid sees the part and the air"
+            );
         }
     }
 }
 
 #[test]
 fn a_part_of_touching_solids_in_one_mesh_plans_an_outside_contour() {
-    for Pair { name, solids, size: [w, d, top_z], .. } in touching() {
-        let corners = vec![Point2::new(0.0, 0.0), Point2::new(w, 0.0), Point2::new(w, d), Point2::new(0.0, d)];
+    for Pair {
+        name,
+        solids,
+        size: [w, d, top_z],
+        ..
+    } in touching()
+    {
+        let corners = vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(w, 0.0),
+            Point2::new(w, d),
+            Point2::new(0.0, d),
+        ];
         let region = Region::new(vec![Loop::new(corners).expect("loop")]).expect("region");
         let p = ContourParams {
             tool_diameter: 6.0,
@@ -110,7 +150,8 @@ fn a_part_of_touching_solids_in_one_mesh_plans_an_outside_contour() {
             stock_footprint: None,
             stock_solid: None,
         };
-        let path = contour_whole_bodies(&region, &boxes(&solids), &[], &p).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let path = contour_whole_bodies(&region, &boxes(&solids), &[], &p)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(!path.moves.is_empty(), "{name}: the contour cuts");
     }
 }
@@ -118,8 +159,13 @@ fn a_part_of_touching_solids_in_one_mesh_plans_an_outside_contour() {
 /// Two solids that share one edge only have no section, and the whole part says so by name.
 #[test]
 fn solids_that_share_only_an_edge_are_refused_as_the_whole_part_is() {
-    let facets = boxes(&[[0.0, 0.0, 0.0, 10.0, 10.0, 5.0], [10.0, 10.0, 0.0, 20.0, 20.0, 5.0]]);
-    let whole = material_above_of(&facets, &[], 2.5).expect_err("one shared edge").to_string();
+    let facets = boxes(&[
+        [0.0, 0.0, 0.0, 10.0, 10.0, 5.0],
+        [10.0, 10.0, 0.0, 20.0, 20.0, 5.0],
+    ]);
+    let whole = material_above_of(&facets, &[], 2.5)
+        .expect_err("one shared edge")
+        .to_string();
     let mut sections = Sections::new(&facets, &[]);
     let why = sections.read(2.5, true).err().expect("refused");
     assert_eq!(why, whole);

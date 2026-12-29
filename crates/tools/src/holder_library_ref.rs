@@ -7,7 +7,7 @@
 //! library does not hold is refused, never replaced by another holder.
 //! Our own record over the library's tables.
 
-use super::{find, HolderEntry, LibraryError};
+use super::{HolderEntry, LibraryError, find};
 use crate::spun::SpunPoint;
 
 /// A library holder on a tool: the entry's name as
@@ -27,7 +27,11 @@ impl HolderRef {
     /// own spelling of its name.
     #[must_use]
     pub fn to(entry: &HolderEntry, gauge_len: f64, projection: f64) -> Self {
-        Self { entry: entry.name(), gauge_len, projection }
+        Self {
+            entry: entry.name(),
+            gauge_len,
+            projection,
+        }
     }
 
     /// The entry this names. An unknown name is refused by name.
@@ -52,23 +56,45 @@ mod tests {
         for e in library() {
             let r = HolderRef::to(&e, e.gauge_len, 52.0);
             assert_eq!(r.resolve().expect("entry"), e, "{}", e.name());
-            assert_eq!(r.points().expect("outline"), e.points(52.0, e.gauge_len).expect("outline"), "{}", e.name());
+            assert_eq!(
+                r.points().expect("outline"),
+                e.points(52.0, e.gauge_len).expect("outline"),
+                "{}",
+                e.name()
+            );
         }
     }
 
     #[test]
     fn an_unknown_entry_and_a_grouped_pick_are_refused_by_name() {
         for name in ["BT30 ER99", "BT40 Weldon", ""] {
-            let r = HolderRef { entry: name.to_owned(), gauge_len: 60.0, projection: 52.0 };
-            assert_eq!(r.points(), Err(LibraryError::Unknown(name.to_owned())), "{name:?}");
+            let r = HolderRef {
+                entry: name.to_owned(),
+                gauge_len: 60.0,
+                projection: 52.0,
+            };
+            assert_eq!(
+                r.points(),
+                Err(LibraryError::Unknown(name.to_owned())),
+                "{name:?}"
+            );
         }
     }
 
     #[test]
     fn lengths_the_entry_refuses_are_refused() {
         let e = find("BT30 ER20").expect("entry");
-        assert!(matches!(HolderRef::to(&e, 1.0, 52.0).points(), Err(LibraryError::TooShort { .. })));
-        assert_eq!(HolderRef::to(&e, 60.0, -1.0).points(), Err(LibraryError::BelowTip));
-        assert_eq!(HolderRef::to(&e, f64::NAN, 52.0).points(), Err(LibraryError::NonFinite));
+        assert!(matches!(
+            HolderRef::to(&e, 1.0, 52.0).points(),
+            Err(LibraryError::TooShort { .. })
+        ));
+        assert_eq!(
+            HolderRef::to(&e, 60.0, -1.0).points(),
+            Err(LibraryError::BelowTip)
+        );
+        assert_eq!(
+            HolderRef::to(&e, f64::NAN, 52.0).points(),
+            Err(LibraryError::NonFinite)
+        );
     }
 }

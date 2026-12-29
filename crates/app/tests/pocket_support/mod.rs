@@ -14,7 +14,11 @@ use std::path::Path;
 /// `area_support::stock_turn`. #2177: a quarter turn is no such device -
 /// the sim judges a square-turned box.
 pub fn stock_turn(rotated: bool) -> [f64; 4] {
-    if rotated { camcraft_app::geometry::quat_from_yaw(OBLIQUE) } else { camcraft_app::schema::Location::default().rot }
+    if rotated {
+        camcraft_app::geometry::quat_from_yaw(OBLIQUE)
+    } else {
+        camcraft_app::schema::Location::default().rot
+    }
 }
 
 /// A turn about Z off the machine axes (rad); a point 40 mm from the
@@ -24,18 +28,27 @@ pub const OBLIQUE: f64 = 1e-6;
 /// The device holds: the program sim refuses this stock by name
 /// (`stock_follow::OBLIQUE_STOCK`).
 pub fn oblique_refused(world: &flecs_ecs::prelude::World) -> bool {
-    camcraft_app::stock_sim::simulate_document(world).is_err_and(|e| e.contains(camcraft_app::stock_follow::OBLIQUE_STOCK))
+    camcraft_app::stock_sim::simulate_document(world)
+        .is_err_and(|e| e.contains(camcraft_app::stock_follow::OBLIQUE_STOCK))
 }
 
 /// One facet, wound so its normal agrees with `n`; a sliver is dropped.
 fn tri(out: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, n: [f64; 3]) {
     let (u, v) = (b - a, c - a);
-    let k = [u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x];
+    let k = [
+        u.y * v.z - u.z * v.y,
+        u.z * v.x - u.x * v.z,
+        u.x * v.y - u.y * v.x,
+    ];
     let along = k[0] * n[0] + k[1] * n[1] + k[2] * n[2];
     if along.abs() < 1e-12 {
         return;
     }
-    out.push(if along > 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
+    out.push(if along > 0.0 {
+        Triangle::new(a, b, c)
+    } else {
+        Triangle::new(a, c, b)
+    });
 }
 
 fn quad(out: &mut Vec<Triangle>, q: [Point3; 4], n: [f64; 3]) {
@@ -52,17 +65,30 @@ fn p3(p: (f64, f64), z: f64) -> Point3 {
 /// is a stadium), `seg` chords per quarter arc.
 pub fn rounded_rect(a: f64, b: f64, r: f64, seg: usize) -> Vec<(f64, f64)> {
     let mut out: Vec<(f64, f64)> = Vec::new();
-    let centres = [(a - r, b - r), (-(a - r), b - r), (-(a - r), -(b - r)), (a - r, -(b - r))];
+    let centres = [
+        (a - r, b - r),
+        (-(a - r), b - r),
+        (-(a - r), -(b - r)),
+        (a - r, -(b - r)),
+    ];
     for (q, c) in centres.iter().enumerate() {
         for k in 0..=seg {
             let t = (q as f64 + k as f64 / seg as f64) * std::f64::consts::FRAC_PI_2;
             let p = (c.0 + r * t.cos(), c.1 + r * t.sin());
-            if out.last().is_none_or(|l| (l.0 - p.0).hypot(l.1 - p.1) > 1e-9) {
+            if out
+                .last()
+                .is_none_or(|l| (l.0 - p.0).hypot(l.1 - p.1) > 1e-9)
+            {
                 out.push(p);
             }
         }
     }
-    if out.len() > 1 && out.first().zip(out.last()).is_some_and(|(f, l)| (f.0 - l.0).hypot(f.1 - l.1) <= 1e-9) {
+    if out.len() > 1
+        && out
+            .first()
+            .zip(out.last())
+            .is_some_and(|(f, l)| (f.0 - l.0).hypot(f.1 - l.1) <= 1e-9)
+    {
         out.pop();
     }
     out
@@ -70,7 +96,13 @@ pub fn rounded_rect(a: f64, b: f64, r: f64, seg: usize) -> Vec<(f64, f64)> {
 
 /// A `2A x 2B x [0, top]` block with a blind pocket of the convex,
 /// counter-clockwise `ring` (around the origin) sunk to `floor`.
-pub fn block_with_pocket(big_a: f64, big_b: f64, ring: &[(f64, f64)], floor: f64, top: f64) -> Mesh {
+pub fn block_with_pocket(
+    big_a: f64,
+    big_b: f64,
+    ring: &[(f64, f64)],
+    floor: f64,
+    top: f64,
+) -> Mesh {
     let mut f = Vec::new();
     let n = ring.len();
     let hit = |p: (f64, f64)| {
@@ -78,7 +110,12 @@ pub fn block_with_pocket(big_a: f64, big_b: f64, ring: &[(f64, f64)], floor: f64
         (p.0 * t, p.1 * t)
     };
     let ang = |p: (f64, f64)| p.1.atan2(p.0).rem_euclid(std::f64::consts::TAU);
-    let corners = [(big_a, big_b), (-big_a, big_b), (-big_a, -big_b), (big_a, -big_b)];
+    let corners = [
+        (big_a, big_b),
+        (-big_a, big_b),
+        (-big_a, -big_b),
+        (big_a, -big_b),
+    ];
     let mut outer: Vec<(f64, f64)> = Vec::new();
     for i in 0..n {
         let (p, q) = (ring[i], ring[(i + 1) % n]);
@@ -112,13 +149,33 @@ pub fn block_with_pocket(big_a: f64, big_b: f64, ring: &[(f64, f64)], floor: f64
     let m = outer.len();
     for i in 0..m {
         let (a, b) = (outer[i], outer[(i + 1) % m]);
-        quad(&mut f, [p3(a, 0.0), p3(b, 0.0), p3(b, top), p3(a, top)], [b.1 - a.1, a.0 - b.0, 0.0]);
-        tri(&mut f, p3((0.0, 0.0), 0.0), p3(a, 0.0), p3(b, 0.0), [0.0, 0.0, -1.0]);
+        quad(
+            &mut f,
+            [p3(a, 0.0), p3(b, 0.0), p3(b, top), p3(a, top)],
+            [b.1 - a.1, a.0 - b.0, 0.0],
+        );
+        tri(
+            &mut f,
+            p3((0.0, 0.0), 0.0),
+            p3(a, 0.0),
+            p3(b, 0.0),
+            [0.0, 0.0, -1.0],
+        );
     }
     for i in 0..n {
         let (a, b) = (ring[i], ring[(i + 1) % n]);
-        quad(&mut f, [p3(a, floor), p3(b, floor), p3(b, top), p3(a, top)], [a.1 - b.1, b.0 - a.0, 0.0]);
-        tri(&mut f, p3((0.0, 0.0), floor), p3(a, floor), p3(b, floor), [0.0, 0.0, 1.0]);
+        quad(
+            &mut f,
+            [p3(a, floor), p3(b, floor), p3(b, top), p3(a, top)],
+            [a.1 - b.1, b.0 - a.0, 0.0],
+        );
+        tri(
+            &mut f,
+            p3((0.0, 0.0), floor),
+            p3(a, floor),
+            p3(b, floor),
+            [0.0, 0.0, 1.0],
+        );
     }
     Mesh::from_facets(f)
 }
@@ -148,9 +205,24 @@ pub fn open_notch_block(w: f64, reach: f64, floor: f64, top: f64, seg: usize) ->
     ring.extend([(h, cy), (h, 10.0)]);
     let (up, down) = ([0.0, 0.0, 1.0], [0.0, 0.0, -1.0]);
     let mut f = Vec::new();
-    fan(&mut f, &[p3((-15.0, -10.0), 0.0), p3((-15.0, 10.0), 0.0), p3((15.0, 10.0), 0.0), p3((15.0, -10.0), 0.0)], down);
+    fan(
+        &mut f,
+        &[
+            p3((-15.0, -10.0), 0.0),
+            p3((-15.0, 10.0), 0.0),
+            p3((15.0, 10.0), 0.0),
+            p3((15.0, -10.0), 0.0),
+        ],
+        down,
+    );
     for x in [-15.0, 15.0] {
-        let wall = [p3((x, -10.0), 0.0), p3((x, 10.0), 0.0), p3((x, 10.0), floor), p3((x, 10.0), top), p3((x, -10.0), top)];
+        let wall = [
+            p3((x, -10.0), 0.0),
+            p3((x, 10.0), 0.0),
+            p3((x, 10.0), floor),
+            p3((x, 10.0), top),
+            p3((x, -10.0), top),
+        ];
         fan(&mut f, &wall, [x.signum(), 0.0, 0.0]);
     }
     let south = [
@@ -164,21 +236,64 @@ pub fn open_notch_block(w: f64, reach: f64, floor: f64, top: f64, seg: usize) ->
     ];
     fan(&mut f, &south, [0.0, -1.0, 0.0]);
     let north = [0.0, 1.0, 0.0];
-    let low = [p3((-15.0, 10.0), 0.0), p3((15.0, 10.0), 0.0), p3((15.0, 10.0), floor), p3((h, 10.0), floor), p3((-h, 10.0), floor), p3((-15.0, 10.0), floor)];
+    let low = [
+        p3((-15.0, 10.0), 0.0),
+        p3((15.0, 10.0), 0.0),
+        p3((15.0, 10.0), floor),
+        p3((h, 10.0), floor),
+        p3((-h, 10.0), floor),
+        p3((-15.0, 10.0), floor),
+    ];
     fan(&mut f, &low, north);
     for (a, b) in [(-15.0, -h), (h, 15.0)] {
-        quad(&mut f, [p3((a, 10.0), floor), p3((b, 10.0), floor), p3((b, 10.0), top), p3((a, 10.0), top)], north);
+        quad(
+            &mut f,
+            [
+                p3((a, 10.0), floor),
+                p3((b, 10.0), floor),
+                p3((b, 10.0), top),
+                p3((a, 10.0), top),
+            ],
+            north,
+        );
     }
     // The notch floor and its walls (no wall on the mouth, the last span).
-    let floor_fan: Vec<Point3> = std::iter::once(p3((0.0, cy), floor)).chain(ring.iter().map(|p| p3(*p, floor))).chain([p3(ring[0], floor)]).collect();
+    let floor_fan: Vec<Point3> = std::iter::once(p3((0.0, cy), floor))
+        .chain(ring.iter().map(|p| p3(*p, floor)))
+        .chain([p3(ring[0], floor)])
+        .collect();
     fan(&mut f, &floor_fan, up);
     for i in 0..ring.len() - 1 {
         let (a, b) = (ring[i], ring[i + 1]);
-        quad(&mut f, [p3(a, floor), p3(b, floor), p3(b, top), p3(a, top)], [a.1 - b.1, b.0 - a.0, 0.0]);
+        quad(
+            &mut f,
+            [p3(a, floor), p3(b, floor), p3(b, top), p3(a, top)],
+            [a.1 - b.1, b.0 - a.0, 0.0],
+        );
     }
     // The top: left and right of the notch, and the strip under its arc.
-    fan(&mut f, &[p3((-15.0, -10.0), top), p3((-h, -10.0), top), p3((-h, cy), top), p3((-h, 10.0), top), p3((-15.0, 10.0), top)], up);
-    fan(&mut f, &[p3((15.0, -10.0), top), p3((15.0, 10.0), top), p3((h, 10.0), top), p3((h, cy), top), p3((h, -10.0), top)], up);
+    fan(
+        &mut f,
+        &[
+            p3((-15.0, -10.0), top),
+            p3((-h, -10.0), top),
+            p3((-h, cy), top),
+            p3((-h, 10.0), top),
+            p3((-15.0, 10.0), top),
+        ],
+        up,
+    );
+    fan(
+        &mut f,
+        &[
+            p3((15.0, -10.0), top),
+            p3((15.0, 10.0), top),
+            p3((h, 10.0), top),
+            p3((h, cy), top),
+            p3((h, -10.0), top),
+        ],
+        up,
+    );
     let mut mid = vec![p3((0.0, -10.0), top), p3((h, -10.0), top), p3((h, cy), top)];
     mid.extend(arc.iter().rev().map(|p| p3(*p, top)));
     mid.extend([p3((-h, cy), top), p3((-h, -10.0), top)]);
@@ -215,7 +330,11 @@ pub fn height_field(xs: &[f64], ys: &[f64], h: impl Fn(usize, usize) -> f64) -> 
     levels.sort_by(f64::total_cmp);
     levels.dedup();
     let cell = |i: isize, j: isize| -> f64 {
-        if i < 0 || j < 0 || i as usize >= nx || j as usize >= ny { 0.0 } else { h(i as usize, j as usize) }
+        if i < 0 || j < 0 || i as usize >= nx || j as usize >= ny {
+            0.0
+        } else {
+            h(i as usize, j as usize)
+        }
     };
     let mut f = Vec::new();
     for i in 0..nx {
@@ -224,30 +343,70 @@ pub fn height_field(xs: &[f64], ys: &[f64], h: impl Fn(usize, usize) -> f64) -> 
             if z <= 0.0 {
                 continue;
             }
-            quad(&mut f, [p3((x0, y0), z), p3((x1, y0), z), p3((x1, y1), z), p3((x0, y1), z)], [0.0, 0.0, 1.0]);
-            quad(&mut f, [p3((x0, y0), 0.0), p3((x1, y0), 0.0), p3((x1, y1), 0.0), p3((x0, y1), 0.0)], [0.0, 0.0, -1.0]);
+            quad(
+                &mut f,
+                [
+                    p3((x0, y0), z),
+                    p3((x1, y0), z),
+                    p3((x1, y1), z),
+                    p3((x0, y1), z),
+                ],
+                [0.0, 0.0, 1.0],
+            );
+            quad(
+                &mut f,
+                [
+                    p3((x0, y0), 0.0),
+                    p3((x1, y0), 0.0),
+                    p3((x1, y1), 0.0),
+                    p3((x0, y1), 0.0),
+                ],
+                [0.0, 0.0, -1.0],
+            );
         }
     }
     let mut wall = |a: (f64, f64), b: (f64, f64), lo: f64, hi: f64, n: [f64; 3]| {
-        let cuts: Vec<f64> = levels.iter().copied().filter(|z| *z >= lo && *z <= hi).collect();
+        let cuts: Vec<f64> = levels
+            .iter()
+            .copied()
+            .filter(|z| *z >= lo && *z <= hi)
+            .collect();
         for w in cuts.windows(2) {
-            quad(&mut f, [p3(a, w[0]), p3(b, w[0]), p3(b, w[1]), p3(a, w[1])], n);
+            quad(
+                &mut f,
+                [p3(a, w[0]), p3(b, w[0]), p3(b, w[1]), p3(a, w[1])],
+                n,
+            );
         }
     };
     for i in 0..=nx {
         for j in 0..ny {
-            let (l, r) = (cell(i as isize - 1, j as isize), cell(i as isize, j as isize));
+            let (l, r) = (
+                cell(i as isize - 1, j as isize),
+                cell(i as isize, j as isize),
+            );
             if l != r {
-                let n = if l > r { [1.0, 0.0, 0.0] } else { [-1.0, 0.0, 0.0] };
+                let n = if l > r {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [-1.0, 0.0, 0.0]
+                };
                 wall((xs[i], ys[j]), (xs[i], ys[j + 1]), l.min(r), l.max(r), n);
             }
         }
     }
     for j in 0..=ny {
         for i in 0..nx {
-            let (d, u) = (cell(i as isize, j as isize - 1), cell(i as isize, j as isize));
+            let (d, u) = (
+                cell(i as isize, j as isize - 1),
+                cell(i as isize, j as isize),
+            );
             if d != u {
-                let n = if d > u { [0.0, 1.0, 0.0] } else { [0.0, -1.0, 0.0] };
+                let n = if d > u {
+                    [0.0, 1.0, 0.0]
+                } else {
+                    [0.0, -1.0, 0.0]
+                };
                 wall((xs[i], ys[j]), (xs[i + 1], ys[j]), d.min(u), d.max(u), n);
             }
         }

@@ -40,8 +40,15 @@ const MAX_TURN_DEG: f64 = 4.0;
 /// (`rest`): it keeps only its fine chords. No two posted pieces cross.
 pub(super) fn coarsen(pieces: &mut [Piece], rest: &[Point2]) {
     let n = pieces.len();
-    let coarse: Vec<Vec<Point2>> = pieces.iter().map(|p| thin_turn(&p.pts, MAX_TURN_DEG.to_radians(), COARSE_SAG)).collect();
-    let mut ok: Vec<bool> = coarse.iter().zip(pieces.iter()).map(|(c, p)| c.len() < p.pts.len()).collect();
+    let coarse: Vec<Vec<Point2>> = pieces
+        .iter()
+        .map(|p| thin_turn(&p.pts, MAX_TURN_DEG.to_radians(), COARSE_SAG))
+        .collect();
+    let mut ok: Vec<bool> = coarse
+        .iter()
+        .zip(pieces.iter())
+        .map(|(c, p)| c.len() < p.pts.len())
+        .collect();
     for _ in 0..8 {
         // Walks: the coarse candidates still standing, every fine piece,
         // the laps; a candidate may only touch its own fine version.
@@ -75,7 +82,9 @@ pub(super) fn coarsen(pieces: &mut [Piece], rest: &[Point2]) {
 /// was never planned on (issue #982).
 pub(super) fn cut(ras: &mut Raster, p: &mut Piece, s: &LiftSpec) -> Worst {
     let read = (s.r, s.rim, s.step);
-    let Some(fine) = p.fine.take() else { return ras.walk(&p.pts, s.r, s.rim, s.step) };
+    let Some(fine) = p.fine.take() else {
+        return ras.walk(&p.pts, s.r, s.rim, s.step);
+    };
     let mut coarse = ras.clone();
     let w = coarse.walk_until(&p.pts, read, s.bound);
     // The piece's own chords, cut for real: what the spiral leaves here.

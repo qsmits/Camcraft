@@ -17,7 +17,7 @@ use crate::machining2d::GenError;
 
 use super::arc_chain::JOINT_TOL;
 use super::arc_dist::{carriers_meet, carriers_touch};
-use super::arc_span::{cross, dist, dot, left, mul, add, Parallel, Span};
+use super::arc_span::{Parallel, Span, add, cross, dist, dot, left, mul};
 
 /// Two unit tangents whose cross product is under this meet smoothly: no
 /// pivot and no trim, the parallels already share their end.
@@ -44,13 +44,24 @@ struct Piece {
 /// arc is refused. Returns the closed walk of lines and arcs, and the
 /// widest miss (mm) where two near-tangent parallels were joined across a
 /// gap instead of at a crossing (at most [`JOINT_TOL`]).
-pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<Span>, f64), GenError> {
+pub(super) fn parallel_walk(
+    spans: &[Span],
+    s: f64,
+    sharp: bool,
+) -> Result<(Vec<Span>, f64), GenError> {
     let mut miss: f64 = 0.0;
     let k = s.abs();
     let mut pieces: Vec<Piece> = Vec::with_capacity(spans.len());
     for (i, sp) in spans.iter().enumerate() {
         match sp.parallel(s) {
-            Some(Parallel::Span(o)) => pieces.push(Piece { span: o, src: i, start: o.start(), end: o.end(), start_moved: false, end_moved: false }),
+            Some(Parallel::Span(o)) => pieces.push(Piece {
+                span: o,
+                src: i,
+                start: o.start(),
+                end: o.end(),
+                start_moved: false,
+                end_moved: false,
+            }),
             Some(Parallel::Point) => {}
             Some(Parallel::Inverted(by)) => {
                 if !sharp {
@@ -65,12 +76,22 @@ pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<
                     ));
                 }
             }
-            None => return Err(refuse(format!("span {} of the profile has no direction", i + 1), sp.start())),
+            None => {
+                return Err(refuse(
+                    format!("span {} of the profile has no direction", i + 1),
+                    sp.start(),
+                ));
+            }
         }
     }
     if pieces.is_empty() {
         let at = spans.first().map_or(Point2::new(0.0, 0.0), Span::start);
-        return Err(refuse(format!("the profile is too small for the wire - no point of it stands the kerf offset ({k:.4} mm) from its edge"), at));
+        return Err(refuse(
+            format!(
+                "the profile is too small for the wire - no point of it stands the kerf offset ({k:.4} mm) from its edge"
+            ),
+            at,
+        ));
     }
     let n = pieces.len();
     let mut pivots: Vec<Option<Span>> = vec![None; n];
@@ -78,7 +99,10 @@ pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<
         let j = (i + 1) % n;
         let (oi, oj) = (pieces[i].span, pieces[j].span);
         let (Some(t1), Some(t2)) = (oi.dir_end(), oj.dir_start()) else {
-            return Err(refuse("a parallel of the profile has no direction".into(), oi.end()));
+            return Err(refuse(
+                "a parallel of the profile has no direction".into(),
+                oi.end(),
+            ));
         };
         let (e, f) = (pieces[i].end, pieces[j].start);
         let turn = cross(t1, t2);
@@ -87,7 +111,11 @@ pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<
             continue;
         }
         if turn.abs() <= SMOOTH {
-            return Err(refuse("the profile turns back on itself at a joint - there is no side for the wire there".into(), e));
+            return Err(refuse(
+                "the profile turns back on itself at a joint - there is no side for the wire there"
+                    .into(),
+                e,
+            ));
         }
         if turn * s < 0.0 {
             // The parallels part: the wire pivots about the drawing's corner.
@@ -98,15 +126,27 @@ pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<
             let b = add(p, mul(left(t2), s));
             let a = add(p, mul(left(t1), s));
             let sweep = turn.abs().atan2(dot(t1, t2));
-            pivots[i] = Some(Span::Arc { c: p, r: k, a, b, ccw: s < 0.0, sweep });
+            pivots[i] = Some(Span::Arc {
+                c: p,
+                r: k,
+                a,
+                b,
+                ccw: s < 0.0,
+                sweep,
+            });
             continue;
         }
         // The parallels overlap: both end at their meet nearest the corner.
         let mid = mul(add(e, f), 0.5);
-        let meet = carriers_meet(&oi, &oj).into_iter().min_by(|a, b| dist(*a, mid).total_cmp(&dist(*b, mid)));
+        let meet = carriers_meet(&oi, &oj)
+            .into_iter()
+            .min_by(|a, b| dist(*a, mid).total_cmp(&dist(*b, mid)));
         // Near-tangent parallels that just miss (a drawing's joint gap):
         // joined across the miss, which the path's margin then holds.
-        let touch = || carriers_touch(&oi, &oj).filter(|(_, g)| *g <= JOINT_TOL && dist(e, f) <= 10.0 * JOINT_TOL);
+        let touch = || {
+            carriers_touch(&oi, &oj)
+                .filter(|(_, g)| *g <= JOINT_TOL && dist(e, f) <= 10.0 * JOINT_TOL)
+        };
         let Some(x) = meet.or_else(|| {
             touch().map(|(x, g)| {
                 miss = miss.max(g);
@@ -114,7 +154,10 @@ pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<
             })
         }) else {
             return Err(refuse(
-                format!("the parallels of the profile at the kerf offset ({k:.4} mm) do not meet at the inside corner near X{:.3} Y{:.3} - a feature there is narrower than the kerf", e.x, e.y),
+                format!(
+                    "the parallels of the profile at the kerf offset ({k:.4} mm) do not meet at the inside corner near X{:.3} Y{:.3} - a feature there is narrower than the kerf",
+                    e.x, e.y
+                ),
                 e,
             ));
         };
@@ -125,7 +168,13 @@ pub(super) fn parallel_walk(spans: &[Span], s: f64, sharp: bool) -> Result<(Vec<
     }
     let mut out = Vec::with_capacity(2 * n);
     for (i, pc) in pieces.iter().enumerate() {
-        let Some(sp) = pc.span.between(pc.start, pc.end, pc.start_moved, pc.end_moved, 10.0 * JOINT_TOL) else {
+        let Some(sp) = pc.span.between(
+            pc.start,
+            pc.end,
+            pc.start_moved,
+            pc.end_moved,
+            10.0 * JOINT_TOL,
+        ) else {
             let at = pc.span.point_at(0.5);
             return Err(refuse(
                 format!(

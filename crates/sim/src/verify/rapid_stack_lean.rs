@@ -47,13 +47,13 @@ use super::tilt_band;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
 
-use crate::cl::{axis_to_angles, normalize_axis, Move, MoveKind, Toolpath};
+use crate::cl::{Move, MoveKind, Toolpath, axis_to_angles, normalize_axis};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 #[path = "rapid_stack_lattice.rs"]
 mod lattice;
-use lattice::{cell_tops, Lattice, Points};
+use lattice::{Lattice, Points, cell_tops};
 
 /// The most travel at the stack's far end between two poses, mm:
 /// [`midpose`]'s own interval. A wider one is a walk at its count cap.
@@ -78,13 +78,22 @@ type At = (Point3, [f64; 3]);
 /// the gouge tolerance, as law (d6) reads them. A leaning band stands beside
 /// the cutter, so a band no wider than it is read too, as law (c) does.
 fn bands(cx: &VerifyContext) -> Vec<Band> {
-    if matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
+    if matches!(
+        cx.mode,
+        Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve
+    ) {
         return Vec::new();
     }
     let judged = Cutter::judged(cx.tool, cx.cutter);
     let grow = cx.model_excess.max(0.0) - cx.gouge_tol;
     let real = |&(_, r, len): &Band| !(len <= 0.0 || r <= 0.0);
-    judged.shank_bands().into_iter().chain(judged.holder_bands()).filter(real).map(|(above, r, len)| (above, (r + grow).max(0.0), len)).collect()
+    judged
+        .shank_bands()
+        .into_iter()
+        .chain(judged.holder_bands())
+        .filter(real)
+        .map(|(above, r, len)| (above, (r + grow).max(0.0), len))
+        .collect()
 }
 
 /// Whether this law reads `m`: a rapid with a held or stated pose off the
@@ -142,10 +151,20 @@ fn half_turn_about_x(a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
 /// finding on it name the turn and the way out.
 #[must_use]
 pub fn turns_two_ways(path: &Toolpath, at: usize) -> bool {
-    let Some(m) = path.moves.get(at).filter(|m| m.kind == MoveKind::Rapid) else { return false };
+    let Some(m) = path.moves.get(at).filter(|m| m.kind == MoveKind::Rapid) else {
+        return false;
+    };
     // The modal pose, as `midpose::poses` reads it: the first move starts on its own.
-    let held = path.moves.iter().take(at).rev().find_map(|m| m.axis).or(if at == 0 { m.axis } else { None });
-    let (Some(a), Some(b)) = (unit(held), unit(m.axis.or(held))) else { return false };
+    let held = path
+        .moves
+        .iter()
+        .take(at)
+        .rev()
+        .find_map(|m| m.axis)
+        .or(if at == 0 { m.axis } else { None });
+    let (Some(a), Some(b)) = (unit(held), unit(m.axis.or(held))) else {
+        return false;
+    };
     half_turn_in_b(a, b) || half_turn_about_x(a, b).is_some()
 }
 
@@ -166,8 +185,12 @@ fn places(m: &Move, pose: (Pose, Pose), reach: f64, chord_tol: f64) -> Option<(V
         let last = *ivs.last()?;
         out.reserve(ivs.len() + 1);
         for iv in ivs {
-            let run = (iv.p1.x - iv.p0.x).hypot(iv.p1.y - iv.p0.y).hypot(iv.p1.z - iv.p0.z);
-            let turn = (iv.a1[0] - iv.a0[0]).hypot(iv.a1[1] - iv.a0[1]).hypot(iv.a1[2] - iv.a0[2]);
+            let run = (iv.p1.x - iv.p0.x)
+                .hypot(iv.p1.y - iv.p0.y)
+                .hypot(iv.p1.z - iv.p0.z);
+            let turn = (iv.a1[0] - iv.a0[0])
+                .hypot(iv.a1[1] - iv.a0[1])
+                .hypot(iv.a1[2] - iv.a0[2]);
             let step = run + reach * turn;
             if !step.is_finite() {
                 return None;
@@ -186,7 +209,12 @@ fn places(m: &Move, pose: (Pose, Pose), reach: f64, chord_tol: f64) -> Option<(V
     if let Some((from, to)) = half_turn_about_x(a, b) {
         let round = if to >= from { to - 360.0 } else { to + 360.0 };
         for end in [to, round] {
-            push_walk(midpose::even_intervals_about_x(m, (from, end), reach, chord_tol))?;
+            push_walk(midpose::even_intervals_about_x(
+                m,
+                (from, end),
+                reach,
+                chord_tol,
+            ))?;
         }
     }
     Some((out, widest))
@@ -205,7 +233,13 @@ fn low_bands(bands: &[Band], at: &[At], excess: f64, top: f64) -> Option<Vec<Pla
                 return None;
             }
             if low < top {
-                out.push(Placed { tip, a, band: (above, r, len), c, r: col.r });
+                out.push(Placed {
+                    tip,
+                    a,
+                    band: (above, r, len),
+                    c,
+                    r: col.r,
+                });
             }
         }
     }
@@ -231,7 +265,11 @@ impl Placed {
         let s = if az >= 0.0 { above } else { above + len };
         // h = (Z - az a) / sin: its plan part is -az (ax, ay) / sin.
         let out = s + r * az / h;
-        let p = Point3::new(self.tip.x + ax * out, self.tip.y + ay * out, self.tip.z + s * az - r * h);
+        let p = Point3::new(
+            self.tip.x + ax * out,
+            self.tip.y + ay * out,
+            self.tip.z + s * az - r * h,
+        );
         (h > 0.0 && p.is_finite()).then_some(p)
     }
 }
@@ -247,7 +285,10 @@ enum Reading {
 }
 
 fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Reading {
-    let reach = bands.iter().map(|&(above, _, len)| above + len).fold(0.0, f64::max);
+    let reach = bands
+        .iter()
+        .map(|&(above, _, len)| above + len)
+        .fold(0.0, f64::max);
     let top = cx.stock_top_z - cx.z_tol;
     if !top.is_finite() {
         return Reading::Unread;
@@ -260,7 +301,9 @@ fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Rea
             Some(p) => Reading::Low(p),
         };
     }
-    let Some((at, widest)) = places(m, pose, reach, cx.gouge_tol) else { return Reading::Unread };
+    let Some((at, widest)) = places(m, pose, reach, cx.gouge_tol) else {
+        return Reading::Unread;
+    };
     // A walk at its count cap: between two of its poses the stack can come
     // lower by that much, so only a rapid that is clear by more is clear.
     let coarse = widest > STEP + 1e-6;
@@ -283,8 +326,16 @@ pub fn leaning_stack_suspects(path: &Toolpath, cx: &VerifyContext) -> Vec<usize>
         return Vec::new();
     }
     let poses = midpose::poses(path);
-    let rapids = path.moves.iter().zip(poses).enumerate().filter(|(_, (m, pose))| reads(m, *pose));
-    rapids.filter(|(_, (m, pose))| !matches!(read(m, *pose, &bands, cx), Reading::Clear)).map(|(i, _)| i).collect()
+    let rapids = path
+        .moves
+        .iter()
+        .zip(poses)
+        .enumerate()
+        .filter(|(_, (m, pose))| reads(m, *pose));
+    rapids
+        .filter(|(_, (m, pose))| !matches!(read(m, *pose, &bands, cx), Reading::Clear))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// Name each of the `suspects` ([`leaning_stack_suspects`]) whose shank or
@@ -306,23 +357,39 @@ pub fn leaning_stack_hits(
             _ => None,
         })
         .collect();
-    let open: Vec<usize> = suspects.iter().copied().filter(|i| !named.contains(i)).collect();
+    let open: Vec<usize> = suspects
+        .iter()
+        .copied()
+        .filter(|i| !named.contains(i))
+        .collect();
     if open.is_empty() {
         return;
     }
     let (bands, poses) = (bands(cx), midpose::poses(path));
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
-    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
+    let stock = &StandingStock {
+        solid: stock
+            .solid
+            .filter(|s| stock.prior.is_none() && closed_shell(s)),
+        ..*stock
+    };
     for i in open {
-        let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else { continue };
+        let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else {
+            continue;
+        };
         let hit = match read(m, pose, &bands, cx) {
             Reading::Clear => false,
             Reading::Unread => true,
             Reading::Low(placed) => meets(&rest, stock, i, &placed),
         };
         if hit {
-            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
+            warns.push(Warning::ShankHit {
+                at: i,
+                part: false,
+                point: None,
+                short_mm: 0.0,
+            });
         }
     }
 }
@@ -343,10 +410,21 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
     let raw = stock.solid.map(|s| cell_tops(s, &l));
     let excess = cx.model_excess.max(0.0);
     // An outline from slices can end inside the metal: the facets are read there, as law (d) does (#9360).
-    let sliced = stock.facets.filter(|_| stock.prior.is_none()).and_then(|f| SlicedStock::of(&VerifyContext { stock_facets: Some(f), ..cx.clone() }));
+    let sliced = stock
+        .facets
+        .filter(|_| stock.prior.is_none())
+        .and_then(|f| {
+            SlicedStock::of(&VerifyContext {
+                stock_facets: Some(f),
+                ..cx.clone()
+            })
+        });
     // Raw metal at `q` between the band's low side and what still stands there.
     let in_stock = |q: Point2, low: f64, left: f64| {
-        stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q)) || sliced.as_ref().is_some_and(|s| s.metal(q, low, left))
+        stock
+            .outline
+            .map_or_else(|| rest.in_stock(q), |o| o.contains(q))
+            || sliced.as_ref().is_some_and(|s| s.metal(q, low, left))
     };
     // Whether `top`, the stock ahead of this path in the cell, and its cuts leave stock
     // over the band at a point. A height that is no number is stock.
@@ -357,7 +435,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
         let low = low - excess + cx.z_tol;
         let over = |z: f64| z.partial_cmp(&low).is_none_or(|o| o.is_gt());
         let (top, left) = (top.min(cx.stock_top_z), rest.surface_before(q, at));
-        if !over(top) || !over(left) || (stock.prior.is_none() && !in_stock(q, low, top.min(left))) {
+        if !over(top) || !over(left) || (stock.prior.is_none() && !in_stock(q, low, top.min(left)))
+        {
             return false;
         }
         let plane = (high.min(cx.stock_top_z) / PLANE).ceil() * PLANE;
@@ -369,15 +448,25 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
         (None, None) => cx.stock_top_z,
     };
     // The lowest point of each band, exactly.
-    let rim = placed.iter().filter_map(|p| p.lowest().map(|low| (p, low))).any(|(p, low)| {
-        let (ix, iy) = (((low.x - l.x0) / l.cell).floor(), ((low.y - l.y0) / l.cell).floor());
-        if !(ix >= 0.0 && iy >= 0.0 && ix < l.nx as f64 && iy < l.ny as f64) {
-            return false; // beside the grid of the program ahead
-        }
-        let col = tilt_band::lean(&p.a, p.band.0, p.band.1, p.band.2);
-        let cell = (ix as usize, iy as usize);
-        struck(Point2::new(low.x, low.y), (low.z, p.tip.z + col.hi + col.dip), top_of(cell.0, cell.1))
-    });
+    let rim = placed
+        .iter()
+        .filter_map(|p| p.lowest().map(|low| (p, low)))
+        .any(|(p, low)| {
+            let (ix, iy) = (
+                ((low.x - l.x0) / l.cell).floor(),
+                ((low.y - l.y0) / l.cell).floor(),
+            );
+            if !(ix >= 0.0 && iy >= 0.0 && ix < l.nx as f64 && iy < l.ny as f64) {
+                return false; // beside the grid of the program ahead
+            }
+            let col = tilt_band::lean(&p.a, p.band.0, p.band.1, p.band.2);
+            let cell = (ix as usize, iy as usize);
+            struck(
+                Point2::new(low.x, low.y),
+                (low.z, p.tip.z + col.hi + col.dip),
+                top_of(cell.0, cell.1),
+            )
+        });
     rim || (0..l.ny).any(|iy| {
         (0..l.nx).any(|ix| {
             let top = top_of(ix, iy);
@@ -385,10 +474,17 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
                 return false; // no stock in this cell
             }
             let of = |p: &Points, px: usize, py: usize| {
-                let span = p.span.get(py * p.nx + px).copied().unwrap_or((f64::NAN, f64::NAN));
+                let span = p
+                    .span
+                    .get(py * p.nx + px)
+                    .copied()
+                    .unwrap_or((f64::NAN, f64::NAN));
                 struck(p.at(px, py), span, top)
             };
-            of(&centres, ix, iy) || [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dy)| of(&corners, ix + dx, iy + dy))
+            of(&centres, ix, iy)
+                || [(0, 0), (1, 0), (0, 1), (1, 1)]
+                    .iter()
+                    .any(|&(dx, dy)| of(&corners, ix + dx, iy + dy))
         })
     })
 }

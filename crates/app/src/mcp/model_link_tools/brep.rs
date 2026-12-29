@@ -26,7 +26,10 @@ pub(super) const TOOL: Tool = Tool {
 };
 
 fn s_model_brep() -> Value {
-    obj(json!({ "model": { "type": "string", "description": "The model to read." } }), &["model"])
+    obj(
+        json!({ "model": { "type": "string", "description": "The model to read." } }),
+        &["model"],
+    )
 }
 
 /// The tolerance bands of the readout: each edge counts in the first band
@@ -37,14 +40,17 @@ const NO_TABLE: &str = "no B-rep face table is held for this model: it is not a 
 
 fn model_brep(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
-    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("model_brep: no model named {name:?}"))?;
+    let entity = model::find_by_name(env.session.world(), name)
+        .ok_or_else(|| format!("model_brep: no model named {name:?}"))?;
     if !model::is_model(env.session.world(), &entity) {
         return Err(format!("model_brep: {name:?} is not a model"));
     }
     let facets = model::facets_of(env.session.world(), &entity);
     let facet_count = facets.as_ref().map_or(0, |f| f.len());
     let Some(table) = crate::brep_faces::of(env.session.world(), &entity) else {
-        return Ok(json!({ "model": name, "facets": facet_count, "has_table": false, "reason": NO_TABLE }));
+        return Ok(
+            json!({ "model": name, "facets": facet_count, "has_table": false, "reason": NO_TABLE }),
+        );
     };
     let vertex_check = match facets.as_ref().map(|f| table.vertex_check(f)) {
         Some(Ok(())) => json!("ok"),
@@ -125,7 +131,10 @@ fn tolerances(table: &BrepFaces) -> Value {
     for e in &table.edges {
         let t = e.tolerance;
         let widen = |r: &mut (f64, f64)| *r = (r.0.min(t), r.1.max(t));
-        by_curve.entry(curve_kind(&e.curve)).and_modify(widen).or_insert((t, t));
+        by_curve
+            .entry(curve_kind(&e.curve))
+            .and_modify(widen)
+            .or_insert((t, t));
         all = Some(all.map_or((t, t), |r| (r.0.min(t), r.1.max(t))));
         let band = BANDS.iter().position(|&b| t <= b).unwrap_or(BANDS.len());
         if let Some(n) = bands.get_mut(band) {
@@ -154,7 +163,10 @@ fn gaps(table: &BrepFaces) -> Value {
     let mut by_curve: BTreeMap<&str, (usize, usize, Option<f64>)> = BTreeMap::new();
     let mut all = (0_usize, 0_usize, None::<f64>);
     for e in &table.edges {
-        for row in [&mut all, by_curve.entry(curve_kind(&e.curve)).or_insert((0, 0, None))] {
+        for row in [
+            &mut all,
+            by_curve.entry(curve_kind(&e.curve)).or_insert((0, 0, None)),
+        ] {
             match e.gap_mm {
                 Some(g) => {
                     row.0 += 1;

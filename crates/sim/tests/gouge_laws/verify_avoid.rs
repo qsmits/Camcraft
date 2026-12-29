@@ -35,30 +35,70 @@ fn detects_axial_holder_and_edge_clearance_violations() {
     let item = AvoidItem {
         label: "tower wall".into(),
         tris: vec![
-            Triangle::new(Point3::new(0.0, -5.0, 0.0), Point3::new(0.0, 5.0, 0.0), Point3::new(0.0, 5.0, 30.0)),
-            Triangle::new(Point3::new(0.0, -5.0, 0.0), Point3::new(0.0, 5.0, 30.0), Point3::new(0.0, -5.0, 30.0)),
+            Triangle::new(
+                Point3::new(0.0, -5.0, 0.0),
+                Point3::new(0.0, 5.0, 0.0),
+                Point3::new(0.0, 5.0, 30.0),
+            ),
+            Triangle::new(
+                Point3::new(0.0, -5.0, 0.0),
+                Point3::new(0.0, 5.0, 30.0),
+                Point3::new(0.0, -5.0, 30.0),
+            ),
         ],
         edges: vec![([-20.0, -15.0, 10.0], [-10.0, -15.0, 10.0])],
     };
-    let spec = AvoidSpec { items: vec![item], cutter, clearance: 1.5 };
+    let spec = AvoidSpec {
+        items: vec![item],
+        cutter,
+        clearance: 1.5,
+    };
 
     // Move at z = 5, x = -15: flute r=3 is 12 mm from wall (ok), shank r=6 is 9 mm (ok),
     // HOLDER (z = 27..47, r = 15) hits wall z = 30 within 1.5 mm clearance (short = 1.5)!
-    let hit_holder = avoid_hits(&seg_path([-15.0, -2.0, 5.0], [-15.0, 2.0, 5.0]), &spec, AVOID_VERIFY_TOL)
-        .expect("verify runs");
+    let hit_holder = avoid_hits(
+        &seg_path([-15.0, -2.0, 5.0], [-15.0, 2.0, 5.0]),
+        &spec,
+        AVOID_VERIFY_TOL,
+    )
+    .expect("verify runs");
     assert_eq!(hit_holder.len(), 1);
-    assert!(matches!(hit_holder[0], Warning::AvoidHit { part: FixturePart::Holder, .. }), "{hit_holder:?}");
+    assert!(
+        matches!(
+            hit_holder[0],
+            Warning::AvoidHit {
+                part: FixturePart::Holder,
+                ..
+            }
+        ),
+        "{hit_holder:?}"
+    );
 
     // Move at z = 11.0 passing directly over edge at y = -15, z = 10.0 (only 1.0 mm axial clearance < 1.5):
-    let hit_axial = avoid_hits(&seg_path([-15.0, -15.0, 11.0], [-14.0, -15.0, 11.0]), &spec, AVOID_VERIFY_TOL)
-        .expect("verify runs");
-    assert_eq!(hit_axial.len(), 1, "axial edge violation must be caught: {hit_axial:?}");
+    let hit_axial = avoid_hits(
+        &seg_path([-15.0, -15.0, 11.0], [-14.0, -15.0, 11.0]),
+        &spec,
+        AVOID_VERIFY_TOL,
+    )
+    .expect("verify runs");
+    assert_eq!(
+        hit_axial.len(),
+        1,
+        "axial edge violation must be caught: {hit_axial:?}"
+    );
 
     // Move kept out at the generator's own keep-out distance passes clean:
     let ko = spec.keepout_region(5.0, 5.0, AVOID_PAD).expect("keepout");
-    assert!(ko.contains(Point2::new(-16.0, 0.0)), "holder + clearance covers x = -16");
-    let clear = avoid_hits(&seg_path([-16.6, -2.0, 5.0], [-16.6, 2.0, 5.0]), &spec, AVOID_VERIFY_TOL)
-        .expect("verify runs");
+    assert!(
+        ko.contains(Point2::new(-16.0, 0.0)),
+        "holder + clearance covers x = -16"
+    );
+    let clear = avoid_hits(
+        &seg_path([-16.6, -2.0, 5.0], [-16.6, 2.0, 5.0]),
+        &spec,
+        AVOID_VERIFY_TOL,
+    )
+    .expect("verify runs");
     assert!(clear.is_empty(), "clear of holder + clearance: {clear:?}");
 }
 
@@ -68,25 +108,46 @@ fn detects_zero_clearance_graze_and_link_obstruction() {
     let item = AvoidItem {
         label: "pin".into(),
         tris: vec![
-            Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), Point3::new(4.0, 4.0, 0.0)),
-            Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 0.0), Point3::new(0.0, 4.0, 0.0)),
+            Triangle::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(4.0, 0.0, 0.0),
+                Point3::new(4.0, 4.0, 0.0),
+            ),
+            Triangle::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(4.0, 4.0, 0.0),
+                Point3::new(0.0, 4.0, 0.0),
+            ),
         ],
         edges: vec![([0.0, 25.0, 25.0], [4.0, 25.0, 25.0])],
     };
-    let spec = AvoidSpec { items: vec![item], cutter, clearance: 0.0 };
+    let spec = AvoidSpec {
+        items: vec![item],
+        cutter,
+        clearance: 0.0,
+    };
 
     // Flute r = 3 touching edge/face boundary at x = -3.0 (distance = 0.0):
-    let touch = avoid_hits(&seg_path([-3.0, 1.0, 0.0], [-3.0, 3.0, 0.0]), &spec, AVOID_VERIFY_TOL)
-        .expect("verify runs");
+    let touch = avoid_hits(
+        &seg_path([-3.0, 1.0, 0.0], [-3.0, 3.0, 0.0]),
+        &spec,
+        AVOID_VERIFY_TOL,
+    )
+    .expect("verify runs");
     assert_eq!(touch.len(), 1, "zero-distance touch must block: {touch:?}");
 
     // Outside by 0.02 mm passes clean:
-    let ok = avoid_hits(&seg_path([-3.02, 1.0, 0.0], [-3.02, 3.0, 0.0]), &spec, AVOID_VERIFY_TOL)
-        .expect("verify runs");
+    let ok = avoid_hits(
+        &seg_path([-3.02, 1.0, 0.0], [-3.02, 3.0, 0.0]),
+        &spec,
+        AVOID_VERIFY_TOL,
+    )
+    .expect("verify runs");
     assert!(ok.is_empty(), "{ok:?}");
 
     // Rapid link crossing over edge at y = 25, z = 25 requires z_req > 25:
-    let (h, idx) = spec.link_obstruction(Point2::new(-5.0, 25.0), Point2::new(8.0, 25.0), AVOID_PAD)
+    let (h, idx) = spec
+        .link_obstruction(Point2::new(-5.0, 25.0), Point2::new(8.0, 25.0), AVOID_PAD)
         .expect("link crosses pin");
     assert_eq!(idx, 1);
     assert!(h > 25.0, "must clear top z = 25: {h}");
@@ -109,7 +170,11 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         from: Point3::new(-10.0, 0.0, 10.0),
         to: Point3::new(0.0, 0.0, 0.0),
         feed: Some(500.0),
-        arc: Some(ArcMove::in_plane(Point2::new(0.0, 10.0), false, ArcPlane::Xz)),
+        arc: Some(ArcMove::in_plane(
+            Point2::new(0.0, 10.0),
+            false,
+            ArcPlane::Xz,
+        )),
         axis: None,
     };
     // Exact review repro: contact occurs at arc fraction 0.984375 (midway between 0.5 mm point samples).
@@ -134,11 +199,25 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         probes: vec![],
         breaks: vec![],
         plasma: None,
-        skipped: 0, lost: Vec::new(),
+        skipped: 0,
+        lost: Vec::new(),
     };
     let hits = avoid_hits(&path, &xz_spec, AVOID_VERIFY_TOL).expect("verify runs");
-    assert_eq!(hits.len(), 1, "XZ vertical arc must catch contact between samples: {hits:?}");
-    assert!(matches!(hits[0], Warning::AvoidHit { part: FixturePart::Flute, .. }), "{hits:?}");
+    assert_eq!(
+        hits.len(),
+        1,
+        "XZ vertical arc must catch contact between samples: {hits:?}"
+    );
+    assert!(
+        matches!(
+            hits[0],
+            Warning::AvoidHit {
+                part: FixturePart::Flute,
+                ..
+            }
+        ),
+        "{hits:?}"
+    );
 
     // Symmetric YZ arc contact between 0.5 mm samples must also be caught.
     let yz_arc = Move {
@@ -147,7 +226,11 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         from: Point3::new(0.0, -10.0, 10.0),
         to: Point3::new(0.0, 0.0, 0.0),
         feed: Some(500.0),
-        arc: Some(ArcMove::in_plane(Point2::new(0.0, 10.0), true, ArcPlane::Yz)),
+        arc: Some(ArcMove::in_plane(
+            Point2::new(0.0, 10.0),
+            true,
+            ArcPlane::Yz,
+        )),
         axis: None,
     };
     let yz_spec = AvoidSpec {
@@ -162,9 +245,20 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         cutter,
         clearance: 0.0,
     };
-    let yz_hits = avoid_hits(&Toolpath { moves: vec![yz_arc], ..path.clone() }, &yz_spec, AVOID_VERIFY_TOL)
-        .expect("verify runs");
-    assert_eq!(yz_hits.len(), 1, "YZ vertical arc must catch contact between samples: {yz_hits:?}");
+    let yz_hits = avoid_hits(
+        &Toolpath {
+            moves: vec![yz_arc],
+            ..path.clone()
+        },
+        &yz_spec,
+        AVOID_VERIFY_TOL,
+    )
+    .expect("verify runs");
+    assert_eq!(
+        yz_hits.len(),
+        1,
+        "YZ vertical arc must catch contact between samples: {yz_hits:?}"
+    );
 
     // An edge clearly outside the cutter radius + AVOID_PAD stays clean.
     let clear_spec = AvoidSpec {
@@ -180,7 +274,10 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         clearance: 0.0,
     };
     let clear = avoid_hits(&path, &clear_spec, AVOID_VERIFY_TOL).expect("verify runs");
-    assert!(clear.is_empty(), "vertical arc clear of protected edge must pass: {clear:?}");
+    assert!(
+        clear.is_empty(),
+        "vertical arc clear of protected edge must pass: {clear:?}"
+    );
 }
 
 fn slim_cutter() -> Cutter {
@@ -197,7 +294,11 @@ fn slim_cutter() -> Cutter {
 
 fn edge_spec(a: [f64; 3], b: [f64; 3]) -> AvoidSpec {
     AvoidSpec {
-        items: vec![AvoidItem { label: "protected edge".into(), tris: vec![], edges: vec![(a, b)] }],
+        items: vec![AvoidItem {
+            label: "protected edge".into(),
+            tris: vec![],
+            edges: vec![(a, b)],
+        }],
         cutter: slim_cutter(),
         clearance: 0.0,
     }
@@ -218,20 +319,43 @@ fn omitted_axis_inherits_tilted_pose_for_protection() {
     explicit.moves[1].axis = Some([1.0, 0.0, 0.0]);
     let stated = avoid_hits(&explicit, &spec, 0.0001).expect("explicit pose verifies");
     let inherited = avoid_hits(&implicit, &spec, 0.0001).expect("inherited pose verifies");
-    assert!(matches!(stated.as_slice(), [Warning::AvoidHit { at: 1, part: FixturePart::Shank, .. }]), "{stated:?}");
-    assert_eq!(inherited, stated, "omitted pose must retain the tilted full assembly");
+    assert!(
+        matches!(
+            stated.as_slice(),
+            [Warning::AvoidHit {
+                at: 1,
+                part: FixturePart::Shank,
+                ..
+            }]
+        ),
+        "{stated:?}"
+    );
+    assert_eq!(
+        inherited, stated,
+        "omitted pose must retain the tilted full assembly"
+    );
 
     let clear = edge_spec([20.0, 2.0, 0.0], [20.0, 2.001, 0.0]);
-    assert!(avoid_hits(&implicit, &clear, 0.0001).expect("clear pose verifies").is_empty());
+    assert!(
+        avoid_hits(&implicit, &clear, 0.0001)
+            .expect("clear pose verifies")
+            .is_empty()
+    );
 }
 
 #[test]
 fn detects_protected_edge_contact_between_rotating_poses() {
-    let spec = edge_spec([20.33586674390217, 0.999, 20.674925000450518], [20.33586674390217, 1.0, 20.674925000450518]);
+    let spec = edge_spec(
+        [20.33586674390217, 0.999, 20.674925000450518],
+        [20.33586674390217, 1.0, 20.674925000450518],
+    );
     let mut rotating = seg_path([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     rotating.moves[0].to = rotating.moves[0].from;
     rotating.moves[0].axis = Some([1.0, 0.0, 0.0]);
-    rotating.moves.push(Move { axis: Some([0.0, 0.0, 1.0]), ..rotating.moves[0] });
+    rotating.moves.push(Move {
+        axis: Some([0.0, 0.0, 1.0]),
+        ..rotating.moves[0]
+    });
 
     // Exact review repro: the holder touches this edge between midpoint poses.
     let theta = std::f64::consts::FRAC_PI_2 * (1.0 - 48.0 / 95.0);
@@ -239,30 +363,68 @@ fn detects_protected_edge_contact_between_rotating_poses() {
     contact.moves[0].to = contact.moves[0].from;
     contact.moves[0].axis = Some([theta.sin(), 0.0, theta.cos()]);
     let stationary = avoid_hits(&contact, &spec, 0.0001).expect("contact pose verifies");
-    assert!(matches!(stationary.as_slice(), [Warning::AvoidHit { part: FixturePart::Holder, .. }]), "{stationary:?}");
+    assert!(
+        matches!(
+            stationary.as_slice(),
+            [Warning::AvoidHit {
+                part: FixturePart::Holder,
+                ..
+            }]
+        ),
+        "{stationary:?}"
+    );
     let swept = avoid_hits(&rotating, &spec, 0.0001).expect("rotating pose verifies");
     assert!(
-        matches!(swept.as_slice(), [Warning::AvoidHit { at: 1, part: FixturePart::Holder, .. }]),
+        matches!(
+            swept.as_slice(),
+            [Warning::AvoidHit {
+                at: 1,
+                part: FixturePart::Holder,
+                ..
+            }]
+        ),
         "rotation must enclose contact between midpoint poses: {swept:?}"
     );
 
-    let clear = edge_spec([20.33586674390217, 2.0, 20.674925000450518], [20.33586674390217, 2.001, 20.674925000450518]);
-    assert!(avoid_hits(&rotating, &clear, 0.0001).expect("clear rotation verifies").is_empty());
+    let clear = edge_spec(
+        [20.33586674390217, 2.0, 20.674925000450518],
+        [20.33586674390217, 2.001, 20.674925000450518],
+    );
+    assert!(
+        avoid_hits(&rotating, &clear, 0.0001)
+            .expect("clear rotation verifies")
+            .is_empty()
+    );
 }
 
 #[test]
 fn hits_named_reports_every_violated_item_on_the_same_move() {
     let spec = AvoidSpec {
         items: vec![
-            AvoidItem { label: "left guard".into(), tris: vec![], edges: vec![([-2.0, 0.0, 0.0], [-2.0, 2.0, 0.0])] },
-            AvoidItem { label: "right guard".into(), tris: vec![], edges: vec![([2.0, 0.0, 0.0], [2.0, 2.0, 0.0])] },
-            AvoidItem { label: "far guard".into(), tris: vec![], edges: vec![([20.0, 0.0, 0.0], [20.0, 2.0, 0.0])] },
+            AvoidItem {
+                label: "left guard".into(),
+                tris: vec![],
+                edges: vec![([-2.0, 0.0, 0.0], [-2.0, 2.0, 0.0])],
+            },
+            AvoidItem {
+                label: "right guard".into(),
+                tris: vec![],
+                edges: vec![([2.0, 0.0, 0.0], [2.0, 2.0, 0.0])],
+            },
+            AvoidItem {
+                label: "far guard".into(),
+                tris: vec![],
+                edges: vec![([20.0, 0.0, 0.0], [20.0, 2.0, 0.0])],
+            },
         ],
         cutter: slim_cutter(),
         clearance: 1.5,
     };
     let hits = spec
-        .hits_named(&seg_path([0.0, 0.0, 0.0], [0.0, 2.0, 0.0]), AVOID_VERIFY_TOL)
+        .hits_named(
+            &seg_path([0.0, 0.0, 0.0], [0.0, 2.0, 0.0]),
+            AVOID_VERIFY_TOL,
+        )
         .expect("verify runs");
     let labels: Vec<&str> = hits.iter().map(|(_, label)| label.as_str()).collect();
     assert_eq!(labels, vec!["left guard", "right guard"]);

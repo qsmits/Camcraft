@@ -9,15 +9,17 @@
 //! #7072: also cl::path::notes (an entry note is not lost coverage).
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{cube, Mesh, Point3};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
@@ -40,16 +42,60 @@ const FLANGE: (f64, f64, f64) = (-35.0, 30.0, 31.0);
 fn world(flanged: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-HALF, -HALF, 0.0), Point3::new(HALF, HALF, TOP))));
-    let mut f = cube(Point3::new(-HALF, -HALF, 0.0), Point3::new(HALF, HALF, STOCK_TOP)).facets.to_vec();
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(Point3::new(-HALF, -HALF, 0.0), Point3::new(HALF, HALF, TOP)),
+        ),
+    );
+    let mut f = cube(
+        Point3::new(-HALF, -HALF, 0.0),
+        Point3::new(HALF, HALF, STOCK_TOP),
+    )
+    .facets
+    .to_vec();
     if flanged {
         let (y, z0, z1) = FLANGE;
-        f.extend(cube(Point3::new(-HALF, y, z0), Point3::new(HALF, HALF, z1)).facets.iter().cloned());
+        f.extend(
+            cube(Point3::new(-HALF, y, z0), Point3::new(HALF, HALF, z1))
+                .facets
+                .iter()
+                .cloned(),
+        );
     }
-    h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(f)));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Default::default()).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, FM, Tool { center_cutting: false, ..t }).expect("tool"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("blank", Mesh::from_facets(f)),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "blank".into(),
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            FM,
+            Tool {
+                center_cutting: false,
+                ..t
+            },
+        )
+        .expect("tool"),
+    );
     (world, h)
 }
 
@@ -82,11 +128,18 @@ fn rough(strategy: PocketStrategy) -> OpParams {
 }
 
 fn generated(world: &World, h: &mut History, params: OpParams) -> Result<Toolpath, String> {
-    h.execute(world, CreateOperation::new(world, "Rough", FM, SrcRef::Entity("part".into()), params).expect("op"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "Rough", FM, SrcRef::Entity("part".into()), params)
+            .expect("op"),
+    );
     let g = GenerateOperation::new(world, "Rough").map_err(|e| e.to_string())?;
     h.execute(world, g);
     let e = model::find_by_name(world, "Rough").expect("op");
-    Ok(model::toolpath_of(world, &e).expect("cached path").path.clone())
+    Ok(model::toolpath_of(world, &e)
+        .expect("cached path")
+        .path
+        .clone())
 }
 
 /// The axial descents (a rapid or a plunge straight down) that end under
@@ -96,7 +149,9 @@ fn descents_through_the_flange(path: &Toolpath) -> Vec<(f64, f64, f64)> {
     let (y0, _, z1) = FLANGE;
     path.moves
         .iter()
-        .filter(|m| m.kind != MoveKind::Feed && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y)
+        .filter(|m| {
+            m.kind != MoveKind::Feed && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y
+        })
         .filter(|m| m.to.z < m.from.z - 1e-6 && m.to.z < z1 - 1e-6)
         .filter(|m| {
             let dx = (m.to.x.abs() - HALF).max(0.0);
@@ -111,8 +166,18 @@ fn descents_through_the_flange(path: &Toolpath) -> Vec<(f64, f64, f64)> {
 fn air_plunges(path: &Toolpath) -> usize {
     path.moves
         .iter()
-        .filter(|m| m.kind == MoveKind::Plunge && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < STOCK_TOP - 1e-6)
-        .filter(|m| (m.to.x.abs() - HALF).max(0.0).hypot((m.to.y.abs() - HALF).max(0.0)) >= R)
+        .filter(|m| {
+            m.kind == MoveKind::Plunge
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+                && m.to.z < STOCK_TOP - 1e-6
+        })
+        .filter(|m| {
+            (m.to.x.abs() - HALF)
+                .max(0.0)
+                .hypot((m.to.y.abs() - HALF).max(0.0))
+                >= R
+        })
         .count()
 }
 
@@ -130,12 +195,37 @@ fn a_face_mill_never_goes_down_through_a_flange_between_two_slices() {
         match generated(&w, &mut h, rough(strategy)) {
             Ok(path) => {
                 let hits = descents_through_the_flange(&path);
-                assert!(hits.is_empty(), "{strategy:?}: descents through the flange at {hits:?}; notes {:?}", path.notes);
-                assert_eq!(air_plunges(&path), 0, "{strategy:?}: no plunge beside the stock body on the flange's side: {:?}", path.notes);
-                assert!(!path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{strategy:?}: {:?}", path.notes);
-                assert!(path.notes.iter().any(|n| n.contains("may not plunge into solid")), "{strategy:?}: the plunge law answers: {:?}", path.notes);
+                assert!(
+                    hits.is_empty(),
+                    "{strategy:?}: descents through the flange at {hits:?}; notes {:?}",
+                    path.notes
+                );
+                assert_eq!(
+                    air_plunges(&path),
+                    0,
+                    "{strategy:?}: no plunge beside the stock body on the flange's side: {:?}",
+                    path.notes
+                );
+                assert!(
+                    !path
+                        .notes
+                        .iter()
+                        .any(|n| n == camcraft_app::machining3d::AIR_ENTRY),
+                    "{strategy:?}: {:?}",
+                    path.notes
+                );
+                assert!(
+                    path.notes
+                        .iter()
+                        .any(|n| n.contains("may not plunge into solid")),
+                    "{strategy:?}: the plunge law answers: {:?}",
+                    path.notes
+                );
             }
-            Err(why) => assert!(why.contains(camcraft_motion::approach::CENTER_CUT_REFUSAL), "{strategy:?}: refused, but not by the plunge law: {why}"),
+            Err(why) => assert!(
+                why.contains(camcraft_motion::approach::CENTER_CUT_REFUSAL),
+                "{strategy:?}: refused, but not by the plunge law: {why}"
+            ),
         }
     }
 }
@@ -147,14 +237,32 @@ fn a_face_mill_never_goes_down_through_a_flange_between_two_slices() {
 fn a_plain_stock_body_keeps_its_entries_from_the_air() {
     for strategy in [PocketStrategy::OffsetRings, PocketStrategy::Waterline] {
         let (w, mut h) = world(false);
-        let path = generated(&w, &mut h, rough(strategy)).unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
-        assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{strategy:?}: {:?}", path.notes);
+        let path =
+            generated(&w, &mut h, rough(strategy)).unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n == camcraft_app::machining3d::AIR_ENTRY),
+            "{strategy:?}: {:?}",
+            path.notes
+        );
         // #7072: an entry note is information; it leaves no material, so the
         // path has no lost-coverage note and does not read incomplete.
-        assert!(path.lost.is_empty() && !path.lost_coverage(), "{strategy:?}: {:?} lost {:?}", path.notes, path.lost);
-        assert!(air_plunges(&path) >= 4, "{strategy:?}: one entry from the air for each of the four levels");
+        assert!(
+            path.lost.is_empty() && !path.lost_coverage(),
+            "{strategy:?}: {:?} lost {:?}",
+            path.notes,
+            path.lost
+        );
+        assert!(
+            air_plunges(&path) >= 4,
+            "{strategy:?}: one entry from the air for each of the four levels"
+        );
         for n in &path.notes {
-            assert!(!n.contains("may not plunge into solid"), "{strategy:?}: {n}");
+            assert!(
+                !n.contains("may not plunge into solid"),
+                "{strategy:?}: {n}"
+            );
         }
     }
 }

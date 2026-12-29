@@ -21,7 +21,11 @@ const EQ_TOL: f64 = 1e-6;
 
 impl Cursor {
     pub fn new(text: &str) -> Self {
-        let b = text.bytes().filter(|c| !c.is_ascii_whitespace()).map(|c| c.to_ascii_uppercase()).collect();
+        let b = text
+            .bytes()
+            .filter(|c| !c.is_ascii_whitespace())
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
         Self { b, i: 0 }
     }
 
@@ -34,7 +38,9 @@ impl Cursor {
     }
 
     pub fn peek_kw(&self, k: &str) -> bool {
-        self.b.get(self.i..).is_some_and(|r| r.starts_with(k.as_bytes()))
+        self.b
+            .get(self.i..)
+            .is_some_and(|r| r.starts_with(k.as_bytes()))
     }
 
     pub fn rest(&self) -> String {
@@ -63,7 +69,8 @@ impl Cursor {
             self.i += 1;
         }
         let s = String::from_utf8_lossy(self.b.get(start..self.i).unwrap_or(&[])).into_owned();
-        s.parse::<f64>().map_err(|_| format!("expected a number at {:?}", self.rest()))
+        s.parse::<f64>()
+            .map_err(|_| format!("expected a number at {:?}", self.rest()))
     }
 
     pub fn u32_digits(&mut self) -> Result<u32, String> {
@@ -72,7 +79,8 @@ impl Cursor {
             self.i += 1;
         }
         let s = String::from_utf8_lossy(self.b.get(start..self.i).unwrap_or(&[])).into_owned();
-        s.parse::<u32>().map_err(|_| format!("expected integer at {:?}", self.rest()))
+        s.parse::<u32>()
+            .map_err(|_| format!("expected integer at {:?}", self.rest()))
     }
 
     pub fn letter(&mut self) -> Option<char> {
@@ -82,7 +90,11 @@ impl Cursor {
     }
 
     pub fn var_no(&mut self, v: &dyn Vars) -> Result<u32, String> {
-        let n = if self.peek() == Some(b'[') { self.primary(v)? } else { self.num()? };
+        let n = if self.peek() == Some(b'[') {
+            self.primary(v)?
+        } else {
+            self.num()?
+        };
         if n < 0.0 || n.fract() != 0.0 || n > 99_999.0 {
             return Err(format!("#{n} is not a variable number"));
         }
@@ -186,7 +198,10 @@ impl Cursor {
         if self.kw("[") {
             if let Ok(inner) = self.cond(v)
                 && self.want("]").is_ok()
-                && (self.done() || self.peek_kw("AND") || self.peek_kw("OR") || self.peek() == Some(b']'))
+                && (self.done()
+                    || self.peek_kw("AND")
+                    || self.peek_kw("OR")
+                    || self.peek() == Some(b']'))
             {
                 return Ok(inner);
             }
@@ -194,7 +209,10 @@ impl Cursor {
         }
         let a = self.expr(v)?;
         for (op, f) in [
-            ("EQ", (|a, b| (a - b).abs() <= EQ_TOL) as fn(f64, f64) -> bool),
+            (
+                "EQ",
+                (|a, b| (a - b).abs() <= EQ_TOL) as fn(f64, f64) -> bool,
+            ),
             ("NE", |a, b| (a - b).abs() > EQ_TOL),
             ("GT", |a, b| a > b),
             ("LT", |a, b| a < b),

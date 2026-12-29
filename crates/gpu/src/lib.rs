@@ -31,25 +31,25 @@ pub mod probe;
 mod shared;
 pub mod switch;
 
-pub use adapter::{device_async, gpu_required, AdapterKind, HeadlessGpu, REQUIRE_GPU_ENV};
+pub use adapter::{AdapterKind, HeadlessGpu, REQUIRE_GPU_ENV, device_async, gpu_required};
 #[cfg(not(target_arch = "wasm32"))]
 pub use adapter::{device, device_for_test};
-pub use binning::{bin_twin, pad_boxes, plan, CellLists, GridSpec, PaddedBoxes, Plan};
+pub use binning::{CellLists, GridSpec, PaddedBoxes, Plan, bin_twin, pad_boxes, plan};
 #[cfg(not(target_arch = "wasm32"))]
 pub use binning_gpu::{bin_facets, bin_on};
 pub use cut::{
-    cut_cpu, cut_cpu_onto, CutGrid, CutInput, CutItem, CUT_BRICK, CUT_HULL_MAX, CUT_UP, KIND_BALL, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_LATHE,
-    KIND_SHANKED,
-    KIND_TAPER, MAX_CUT_TEXELS,
+    CUT_BRICK, CUT_HULL_MAX, CUT_UP, CutGrid, CutInput, CutItem, KIND_BALL, KIND_BULL, KIND_DOVE,
+    KIND_DRILL, KIND_FLAT, KIND_LATHE, KIND_SHANKED, KIND_TAPER, MAX_CUT_TEXELS, cut_cpu,
+    cut_cpu_onto,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use cut_gpu::{CutError, CutErrorKind, CutKernel, CUT_WAIT, ITEMS_PER_DISPATCH};
+pub use cut_gpu::{CUT_WAIT, CutError, CutErrorKind, CutKernel, ITEMS_PER_DISPATCH};
 #[cfg(not(target_arch = "wasm32"))]
 pub use cut_run::{
-    cut_onto_or_cpu, cut_onto_or_cpu_on, cut_or_cpu, cut_or_cpu_on, spot_check, spot_check_onto, spot_probes, CutOutput,
-    CutPath, SPOT_LATTICE_TEXELS, SPOT_MARGIN_FRACTION, SPOT_TEXELS,
+    CutOutput, CutPath, SPOT_LATTICE_TEXELS, SPOT_MARGIN_FRACTION, SPOT_TEXELS, cut_onto_or_cpu,
+    cut_onto_or_cpu_on, cut_or_cpu, cut_or_cpu_on, spot_check, spot_check_onto, spot_probes,
 };
-pub use probe::{probe, Compute};
+pub use probe::{Compute, probe};
 #[cfg(not(target_arch = "wasm32"))]
 pub use shared::shared_device;
-pub use switch::{compute_switch, COMPUTE_ENV};
+pub use switch::{COMPUTE_ENV, compute_switch};

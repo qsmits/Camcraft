@@ -7,7 +7,7 @@ use camcraft_cl::cl::{Move, MoveKind};
 use camcraft_cl::geometry::Point3;
 
 use super::check::OpContext;
-use super::flatten::{flatten, seg_dist, WINDOW};
+use super::flatten::{WINDOW, flatten, seg_dist};
 use super::plan::{ExpectedPlan, OpPlan, PlanKind};
 use super::report::{Finding, RuleId};
 use super::trace::Trace;
@@ -96,7 +96,14 @@ impl<'a> Space<'a> {
             }
             holes.extend((0..p.cycles.len()).map(|ci| Hole { op, ci }));
         }
-        Space { plan, ops, cuts, first_cut, holes, first_hole }
+        Space {
+            plan,
+            ops,
+            cuts,
+            first_cut,
+            holes,
+            first_hole,
+        }
     }
 
     pub fn op(&self, k: usize) -> Option<&'a OpPlan> {
@@ -162,17 +169,29 @@ impl Ctx<'_> {
 
     /// A finding whose message starts with the quoted source line, cut to 80 characters.
     pub fn finding(&self, rule: RuleId, line: usize, what: &str) -> Finding {
-        Finding { rule, line: line.max(1), message: quote(self.lines, line, what), compared: None }
+        Finding {
+            rule,
+            line: line.max(1),
+            message: quote(self.lines, line, what),
+            compared: None,
+        }
     }
 
     pub fn stop_reason(&self, line: usize) -> String {
-        format!("read-back stopped at its work limit (line {} of {})", line.max(1), self.lines.len())
+        format!(
+            "read-back stopped at its work limit (line {} of {})",
+            line.max(1),
+            self.lines.len()
+        )
     }
 }
 
 /// `"<source line, cut to 80 characters>": <what>`; `line` is 1-based in `lines`.
 pub(crate) fn quote(lines: &[&str], line: usize, what: &str) -> String {
-    let src = line.checked_sub(1).and_then(|i| lines.get(i)).map_or("", |s| s.trim());
+    let src = line
+        .checked_sub(1)
+        .and_then(|i| lines.get(i))
+        .map_or("", |s| s.trim());
     let quoted: String = src.chars().take(80).collect();
     format!("\"{quoted}\": {what}")
 }

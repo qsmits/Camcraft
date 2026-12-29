@@ -10,7 +10,11 @@ use crate::viewport::ProjectionMode;
 /// The plain-English state line of the pick-through button (#692).
 #[must_use]
 pub(crate) fn pick_through_label(on: bool) -> &'static str {
-    if on { "Pick through: on" } else { "Pick through: off" }
+    if on {
+        "Pick through: on"
+    } else {
+        "Pick through: off"
+    }
 }
 
 /// The plain-English state line of the Rotate button (#2047).

@@ -12,7 +12,7 @@
 
 use camcraft_sim::fixture_mesh::MAX_MESH_TRIS;
 
-use crate::urdf_fixture::{ascii_stl, box_tris, obj, Case};
+use crate::urdf_fixture::{Case, ascii_stl, box_tris, obj};
 
 const MESH: &str = "filename=\"m/slide.stl\"";
 
@@ -32,21 +32,37 @@ fn an_absolute_mesh_path_refuses_even_when_the_file_is_there() {
     let real = real.to_string_lossy().into_owned();
     let case = case.text(MESH, &format!("filename=\"{real}\""));
     case.refuses(&["link slide", "absolute"]);
-    for name in ["/meshes/slide.stl", "\\meshes\\slide.stl", "C:\\meshes\\slide.stl", "c:/meshes/slide.stl"] {
+    for name in [
+        "/meshes/slide.stl",
+        "\\meshes\\slide.stl",
+        "C:\\meshes\\slide.stl",
+        "c:/meshes/slide.stl",
+    ] {
         with_mesh(name).refuses(&["link slide", name, "absolute"]);
     }
 }
 
 #[test]
 fn a_remote_or_package_uri_refuses_by_link_and_file() {
-    for name in ["package://mill/m/slide.stl", "https://example.com/slide.stl", "file:///m/slide.stl", "model://m/slide.stl"] {
+    for name in [
+        "package://mill/m/slide.stl",
+        "https://example.com/slide.stl",
+        "file:///m/slide.stl",
+        "model://m/slide.stl",
+    ] {
         with_mesh(name).refuses(&["link slide", name, "URI"]);
     }
 }
 
 #[test]
 fn an_unsupported_mesh_format_refuses_with_the_supported_list() {
-    for name in ["m/slide.glb", "m/slide.gltf", "m/slide.dae", "m/slide.ply", "m/slide"] {
+    for name in [
+        "m/slide.glb",
+        "m/slide.gltf",
+        "m/slide.dae",
+        "m/slide.ply",
+        "m/slide",
+    ] {
         let case = with_mesh(name);
         case.dir.write(name, b"not a mesh");
         case.refuses(&["link slide", name, "not supported", ".stl", ".obj", "<box>"]);
@@ -56,7 +72,10 @@ fn an_unsupported_mesh_format_refuses_with_the_supported_list() {
 #[test]
 fn a_corrupt_stl_or_obj_refuses_by_link_and_file() {
     for (name, bytes) in [
-        ("m/bad.stl", "solid x\n facet normal 0 0 0\n  outer loop\n   vertex 1 2\n".as_bytes()),
+        (
+            "m/bad.stl",
+            "solid x\n facet normal 0 0 0\n  outer loop\n   vertex 1 2\n".as_bytes(),
+        ),
         ("m/empty.stl", b"".as_slice()),
         ("m/bad.obj", b"v 0 0 0\nf 1 2 3\n".as_slice()),
     ] {
@@ -75,7 +94,12 @@ fn a_mesh_over_max_mesh_tris_refuses_by_link_and_file() {
     bytes.extend_from_slice(&count.to_le_bytes());
     let case = with_mesh("m/huge.stl");
     case.dir.write("m/huge.stl", &bytes);
-    case.refuses(&["link slide", "m/huge.stl", &(MAX_MESH_TRIS + 1).to_string(), "over"]);
+    case.refuses(&[
+        "link slide",
+        "m/huge.stl",
+        &(MAX_MESH_TRIS + 1).to_string(),
+        "over",
+    ]);
 }
 
 #[test]

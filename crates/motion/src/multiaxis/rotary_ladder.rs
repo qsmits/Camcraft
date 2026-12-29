@@ -52,9 +52,9 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::rotary_flow_frame::tool_axis;
-use super::rotary_ladder_field::StockRead;
-use super::rotary_ladder_trace::{record, retraced, Retraced, Trace};
 use super::rotary_flow_unwrap::Basis;
+use super::rotary_ladder_field::StockRead;
+use super::rotary_ladder_trace::{Retraced, Trace, record, retraced};
 use super::tilt::AxisControl;
 
 /// The most levels one ladder may plan (Rotary Offset's pass budget).
@@ -93,11 +93,17 @@ pub fn check_ladder(kind: &str, l: &Ladder) -> Result<(), GenError> {
 pub fn allowances(kind: &str, s: f64, depth: f64, l: &Ladder) -> Result<Vec<f64>, GenError> {
     check_ladder(kind, l)?;
     if !depth.is_finite() {
-        return Err(GenError::Invalid(format!("{kind}: the stock's depth over the part is not finite")));
+        return Err(GenError::Invalid(format!(
+            "{kind}: the stock's depth over the part is not finite"
+        )));
     }
     let over = (depth - s) / l.stepdown;
     // A whole-number depth must not round up into an extra air level.
-    let n = if over > 1e-9 { (over - 1e-9).ceil() } else { 1.0 };
+    let n = if over > 1e-9 {
+        (over - 1e-9).ceil()
+    } else {
+        1.0
+    };
     if !(n.is_finite() && n <= MAX_LEVELS as f64) {
         return Err(GenError::Invalid(format!(
             "{kind}: {depth:.3} mm of stock at a {:.3} mm stepdown needs more than {MAX_LEVELS} \
@@ -113,7 +119,9 @@ pub fn allowances(kind: &str, s: f64, depth: f64, l: &Ladder) -> Result<Vec<f64>
             l.stepdown
         )));
     }
-    Ok((0..n).map(|k| s + (n - 1 - k) as f64 * l.stepdown).collect())
+    Ok((0..n)
+        .map(|k| s + (n - 1 - k) as f64 * l.stepdown)
+        .collect())
 }
 
 /// The radius each of `n` levels holds the ball's lowest point outside,
@@ -121,7 +129,9 @@ pub fn allowances(kind: &str, s: f64, depth: f64, l: &Ladder) -> Result<Vec<f64>
 /// `stock_r`. The last level holds nothing: it is the finishing plan.
 #[must_use]
 pub fn level_floors(stock_r: f64, l: &Ladder, n: usize) -> Vec<Option<f64>> {
-    (0..n).map(|k| (k + 1 < n).then(|| stock_r - (k + 1) as f64 * l.stepdown)).collect()
+    (0..n)
+        .map(|k| (k + 1 < n).then(|| stock_r - (k + 1) as f64 * l.stepdown))
+        .collect()
 }
 
 /// What a level's air test reads: the setup stock's enclosing radius
@@ -146,8 +156,23 @@ pub(super) struct AirSpec<'a> {
 
 impl<'a> AirSpec<'a> {
     /// The cylinder's spec, as #7470 read it: no station read, no trace.
-    pub(super) fn cylinder(stock_r: f64, r: f64, floor: Option<f64>, above: Option<f64>, skipped: &'a Cell<usize>) -> Self {
-        AirSpec { stock_r, r, floor, above, skipped, read: None, trace: None, retraced: None }
+    pub(super) fn cylinder(
+        stock_r: f64,
+        r: f64,
+        floor: Option<f64>,
+        above: Option<f64>,
+        skipped: &'a Cell<usize>,
+    ) -> Self {
+        AirSpec {
+            stock_r,
+            r,
+            floor,
+            above,
+            skipped,
+            read: None,
+            trace: None,
+            retraced: None,
+        }
     }
 }
 
@@ -182,8 +207,30 @@ impl<'a> Air<'a> {
         let still = c.lead_deg == 0.0 && c.lag_deg == 0.0 && basis.flats.is_none();
         let above_hold = spec.above.filter(|a| a.is_finite()).map(|a| a + spec.r);
         let retrace = above_hold.filter(|_| still);
-        let AirSpec { stock_r, r, floor, skipped, read, trace, retraced, .. } = spec;
-        Air { ax, basis, stock_r, r, lean, floor, retrace, above_hold, skipped, read, trace, retraced }
+        let AirSpec {
+            stock_r,
+            r,
+            floor,
+            skipped,
+            read,
+            trace,
+            retraced,
+            ..
+        } = spec;
+        Air {
+            ax,
+            basis,
+            stock_r,
+            r,
+            lean,
+            floor,
+            retrace,
+            above_hold,
+            skipped,
+            read,
+            trace,
+            retraced,
+        }
     }
 
     /// The pass's ball centres held outside the level's floor: a centre
@@ -196,7 +243,9 @@ impl<'a> Air<'a> {
     /// apart and no chord between two of them passes under the floor
     /// by more than its own sag.
     pub(super) fn hold(&self, centers: &[Point3]) -> Vec<Point3> {
-        let Some(floor) = self.floor else { return centers.to_vec() };
+        let Some(floor) = self.floor else {
+            return centers.to_vec();
+        };
         let need = floor + self.r;
         centers
             .iter()
@@ -229,7 +278,8 @@ impl<'a> Air<'a> {
             let w = self.perp(q);
             w.dot(w).sqrt()
         };
-        self.retrace.is_some_and(|need| rho(a) >= need && rho(b) >= need)
+        self.retrace
+            .is_some_and(|need| rho(a) >= need && rho(b) >= need)
     }
 
     /// The other tests of [`is_air`](Self::is_air): outside the stock,
@@ -261,12 +311,16 @@ impl<'a> Air<'a> {
     /// The station read of [`is_air`](Self::is_air): the frame's cut
     /// poses at both ends, their turn plus twice the lean.
     fn by_station(&self, s: &StockRead, a: Point3, b: Point3) -> bool {
-        let (Some(na), Some(nb)) = (tool_axis(self.ax, self.basis, a), tool_axis(self.ax, self.basis, b)) else {
+        let (Some(na), Some(nb)) = (
+            tool_axis(self.ax, self.basis, a),
+            tool_axis(self.ax, self.basis, b),
+        ) else {
             return false;
         };
         let dot = (na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2]).clamp(-1.0, 1.0);
         let turn = (crate::det_trig::acos(dot) + 2.0 * self.lean).min(std::f64::consts::PI);
-        s.field.swept_clear(&s.column, a, b, na, nb, turn, self.lean, self.r)
+        s.field
+            .swept_clear(&s.column, a, b, na, nb, turn, self.lean, self.r)
     }
 
     /// Writes the span's chords to the level's trace (#7574): the
@@ -296,7 +350,10 @@ impl<'a> Air<'a> {
     /// #7380 - plus the lean at both ends). Anything not finite, or on
     /// the axis, is stock.
     pub(super) fn outside(&self, a: Point3, b: Point3) -> bool {
-        let (Some(na), Some(nb)) = (tool_axis(self.ax, self.basis, a), tool_axis(self.ax, self.basis, b)) else {
+        let (Some(na), Some(nb)) = (
+            tool_axis(self.ax, self.basis, a),
+            tool_axis(self.ax, self.basis, b),
+        ) else {
             return false;
         };
         let dot = (na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2]).clamp(-1.0, 1.0);
@@ -342,7 +399,11 @@ pub(super) fn chord_to_axis(ax: &Axis, a: Point3, b: Point3) -> f64 {
     let (wa, wb) = (perp(ax, a), perp(ax, b));
     let d = wb - wa;
     let dd = d.dot(d);
-    let t = if dd > 1e-30 { (-wa.dot(d) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 1e-30 {
+        (-wa.dot(d) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let w = Point3::new(wa.x + d.x * t, wa.y + d.y * t, wa.z + d.z * t);
     w.dot(w).sqrt()
 }
@@ -351,7 +412,11 @@ pub(super) fn chord_to_axis(ax: &Axis, a: Point3, b: Point3) -> f64 {
 #[must_use]
 pub fn ladder_note(kind: &str, l: &Ladder, floors: &[Option<f64>], stock_r: f64) -> String {
     let list: Vec<String> = floors.iter().flatten().map(|f| format!("{f:.3}")).collect();
-    let held = if list.is_empty() { String::new() } else { format!(", held outside radii {} mm", list.join(", ")) };
+    let held = if list.is_empty() {
+        String::new()
+    } else {
+        format!(", held outside radii {} mm", list.join(", "))
+    };
     format!(
         "{kind}: radial stepdown {:.3} mm from the stock's {stock_r:.3} mm radius - {} levels{held}, \
          the last one the part at its stock to leave",

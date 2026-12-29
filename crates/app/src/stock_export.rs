@@ -17,13 +17,16 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::geometry::{repair, Triangle};
+use crate::geometry::{Triangle, repair};
 use crate::stock_sim::iso;
 use crate::stock_view::FieldView;
 
 /// The machined stock's closed surface, extracted at the view's cell.
 pub fn machined_mesh(fv: &FieldView) -> Result<Vec<Triangle>, String> {
-    let field = fv.stock.field().ok_or("the stock carries no field to extract")?;
+    let field = fv
+        .stock
+        .field()
+        .ok_or("the stock carries no field to extract")?;
     let tris = iso::extract(field).map_err(|e| e.to_string())?;
     if tris.is_empty() {
         return Err("the program leaves no material - nothing to export".into());
@@ -32,7 +35,9 @@ pub fn machined_mesh(fv: &FieldView) -> Result<Vec<Triangle>, String> {
     // on four or more facets, is not a solid.
     let unpaired = iso::unpaired_edges(&tris);
     if unpaired > 0 {
-        return Err(format!("the extracted surface has {unpaired} edges not on two facets - refused, not written"));
+        return Err(format!(
+            "the extracted surface has {unpaired} edges not on two facets - refused, not written"
+        ));
     }
     Ok(tris)
 }
@@ -68,17 +73,23 @@ pub fn stl_bytes(tris: &[Triangle]) -> Vec<u8> {
 /// Facets whose corners all stay distinct are written byte for byte as
 /// `stl_bytes` writes them.
 pub fn file_bytes(tris: &[Triangle]) -> Result<(Vec<u8>, usize), String> {
-    let welded = repair::weld_at_f32(tris).map_err(|e| format!("the mesh cannot be welded at its written corners: {e}"))?;
+    let welded = repair::weld_at_f32(tris)
+        .map_err(|e| format!("the mesh cannot be welded at its written corners: {e}"))?;
     let written: &[Triangle] = match &welded {
         None => tris,
         Some(r) => &r.mesh.facets,
     };
     if written.is_empty() {
-        return Err("the mesh collapses to nothing at the corners binary STL writes - nothing to export".into());
+        return Err(
+            "the mesh collapses to nothing at the corners binary STL writes - nothing to export"
+                .into(),
+        );
     }
     let unpaired = iso::unpaired_edges(written);
     if unpaired > 0 {
-        return Err(format!("as written, the surface has {unpaired} edges not on two facets - refused, not written"));
+        return Err(format!(
+            "as written, the surface has {unpaired} edges not on two facets - refused, not written"
+        ));
     }
     if u32::try_from(written.len()).is_err() {
         return Err("the mesh has more facets than binary STL can count".into());

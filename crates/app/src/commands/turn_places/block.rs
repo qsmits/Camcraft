@@ -36,35 +36,64 @@ pub(in crate::commands) struct Next {
 
 impl Next {
     fn held(&self, world: &World, name: &str) -> Option<Location> {
-        self.turned.iter().find(|(n, _)| n == name).map_or_else(|| stored(world, name), |(_, a)| *a)
+        self.turned
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or_else(|| stored(world, name), |(_, a)| *a)
     }
 
     fn relative_to(&self, world: &World, name: &str) -> Option<String> {
-        self.link.as_ref().filter(|(n, _)| n == name).map_or_else(|| setup_relative::relative_to(world, name), |(_, to)| to.clone())
+        self.link.as_ref().filter(|(n, _)| n == name).map_or_else(
+            || setup_relative::relative_to(world, name),
+            |(_, to)| to.clone(),
+        )
     }
 
     /// The setup before `name` (`setup_stock::previous`), past the one that goes.
     fn previous(&self, world: &World, name: &str) -> Option<String> {
         let before = setup_stock::previous(world, name)?;
-        if self.gone.as_ref() == Some(&before) { setup_stock::previous(world, &before) } else { Some(before) }
+        if self.gone.as_ref() == Some(&before) {
+            setup_stock::previous(world, &before)
+        } else {
+            Some(before)
+        }
     }
 }
 
 impl Changes {
     /// A link or an unlink that turns no setup. It carries no place, but it can
     /// give a setup another block.
-    pub(in crate::commands) fn link(world: &World, name: &str, to: Option<&str>) -> Result<Self, CommandError> {
-        let next = Next { link: Some((name.to_owned(), to.map(str::to_owned))), ..Next::default() };
+    pub(in crate::commands) fn link(
+        world: &World,
+        name: &str,
+        to: Option<&str>,
+    ) -> Result<Self, CommandError> {
+        let next = Next {
+            link: Some((name.to_owned(), to.map(str::to_owned))),
+            ..Next::default()
+        };
         Self::block(world, &next)
     }
 
     /// The delete of a setup, which turns no setup either.
     pub(in crate::commands) fn without(world: &World, name: &str) -> Result<Self, CommandError> {
-        Self::block(world, &Next { gone: Some(name.to_owned()), ..Next::default() })
+        Self::block(
+            world,
+            &Next {
+                gone: Some(name.to_owned()),
+                ..Next::default()
+            },
+        )
     }
 
     fn block(world: &World, next: &Next) -> Result<Self, CommandError> {
-        Self::collect(world, Vec::new(), |_| Ok(None), |op| block_changes(world, op, next), false)
+        Self::collect(
+            world,
+            Vec::new(),
+            |_| Ok(None),
+            |op| block_changes(world, op, next),
+            false,
+        )
     }
 }
 
@@ -83,17 +112,25 @@ fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(Stri
     let target = setup::effective(world, declared)?;
     let mut origin = target.clone();
     for _ in setup::names(world) {
-        let Some(before) = next.previous(world, &origin) else { break };
+        let Some(before) = next.previous(world, &origin) else {
+            break;
+        };
         let carries = match setup_stock::stored(world, &origin) {
             Some(pick) => pick == StockSource::FromPrevious,
-            None => next.relative_to(world, &origin).as_ref() == Some(&before) || !setup_relative::same(next.held(world, &before), next.held(world, &origin)),
+            None => {
+                next.relative_to(world, &origin).as_ref() == Some(&before)
+                    || !setup_relative::same(next.held(world, &before), next.held(world, &origin))
+            }
         };
         if !carries {
             break;
         }
         origin = before;
     }
-    let turn = compose(next.held(world, &target).unwrap_or_default(), inverse(next.held(world, &origin).unwrap_or_default()));
+    let turn = compose(
+        next.held(world, &target).unwrap_or_default(),
+        inverse(next.held(world, &origin).unwrap_or_default()),
+    );
     Some((origin, turn))
 }
 
@@ -103,7 +140,12 @@ fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(Stri
 pub(super) fn asks(world: &World, op: &Operation, name: &str, next: &Next) -> bool {
     let declared = op.setup.as_deref();
     let first = next.turned.first().is_some_and(|(n, _)| n == name);
-    let still = || !next.turned.iter().any(|(n, _)| setup::belongs(world, declared, n));
+    let still = || {
+        !next
+            .turned
+            .iter()
+            .any(|(n, _)| setup::belongs(world, declared, n))
+    };
     (setup::belongs(world, declared, name) || first && still()) && block_changes(world, op, next)
 }
 
@@ -111,8 +153,14 @@ pub(super) fn asks(world: &World, op: &Operation, name: &str, next: &Next) -> bo
 /// there, and a fixture that the operation can cut stands still.
 fn block_changes(world: &World, op: &Operation, next: &Next) -> bool {
     let declared = op.setup.as_deref();
-    let (Some((from, before)), Some((to, after))) = (origin_in(world, declared, &Next::default()), origin_in(world, declared, next)) else { return false };
-    turns_under(world, op, before, after) || another(world, &from, &to, next) && on_block_of_fixture(world, op)
+    let (Some((from, before)), Some((to, after))) = (
+        origin_in(world, declared, &Next::default()),
+        origin_in(world, declared, next),
+    ) else {
+        return false;
+    };
+    turns_under(world, op, before, after)
+        || another(world, &from, &to, next) && on_block_of_fixture(world, op)
 }
 
 /// Whether the setup `to` has another block than the setup `from`. An equal
@@ -121,14 +169,22 @@ fn block_changes(world: &World, op: &Operation, next: &Next) -> bool {
 /// equal one says nothing then.
 fn another(world: &World, from: &str, to: &str, next: &Next) -> bool {
     let block = |name: &str| stock_at(world, &setup::stock_entity_name(world, Some(name)));
-    let follows = |name: &str| next.turned.iter().any(|(n, _)| n == name) && block(name).is_some_and(|(shape, _)| !matches!(shape, StockShape::FromModel { .. }));
+    let follows = |name: &str| {
+        next.turned.iter().any(|(n, _)| n == name)
+            && block(name).is_some_and(|(shape, _)| !matches!(shape, StockShape::FromModel { .. }))
+    };
     from != to && (block(from) != block(to) || follows(from) || follows(to))
 }
 
 /// Whether the block under the operation stood `before` in a different way than
 /// `after`, while a fixture that the operation can cut stands still. With a part
 /// in one of its two stocks too, the places can stay as well.
-pub(super) fn turns_under(world: &World, op: &Operation, before: Location, after: Location) -> bool {
+pub(super) fn turns_under(
+    world: &World,
+    op: &Operation,
+    before: Location,
+    after: Location,
+) -> bool {
     !setup_relative::same(Some(before), Some(after)) && on_block_of_fixture(world, op)
 }
 
@@ -137,5 +193,7 @@ pub(super) fn turns_under(world: &World, op: &Operation, before: Location, after
 fn on_block_of_fixture(world: &World, op: &Operation) -> bool {
     Frame::of(world, op) == Frame::Setup
         && turn_with_setup(world, op).1
-        && naming_sources(world, op).iter().any(|n| stock_at(world, n).is_some())
+        && naming_sources(world, op)
+            .iter()
+            .any(|n| stock_at(world, n).is_some())
 }

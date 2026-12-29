@@ -38,7 +38,7 @@
 //! ([`crate::cl::axis_to_angles`]); the pole split is our own. No vendor
 //! material consulted.
 
-use crate::cl::{angles_to_axis, axis_to_angles, Move};
+use crate::cl::{Move, angles_to_axis, axis_to_angles};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
@@ -61,7 +61,18 @@ const SHORT: f64 = 1e-8;
 /// The points of a turn its letters are compared at.
 const PROBES: usize = 16;
 /// The poles of the letters: the axis along +Y and along -Y.
-const POLES: [Point3; 2] = [Point3 { x: 0.0, y: 1.0, z: 0.0 }, Point3 { x: 0.0, y: -1.0, z: 0.0 }];
+const POLES: [Point3; 2] = [
+    Point3 {
+        x: 0.0,
+        y: 1.0,
+        z: 0.0,
+    },
+    Point3 {
+        x: 0.0,
+        y: -1.0,
+        z: 0.0,
+    },
+];
 
 /// `moves` with each turn whose arc passes the letters' pole cut there.
 pub(super) fn split_at_poles(moves: Vec<Move>) -> Result<Vec<Move>, GenError> {
@@ -72,7 +83,11 @@ pub(super) fn split_at_poles(moves: Vec<Move>) -> Result<Vec<Move>, GenError> {
         let (from, to) = (held, m.axis.or(held));
         held = to;
         let pieces = match (from.map(p3), to.map(p3)) {
-            (Some(a), Some(b)) if m.arc.is_none() && angle(a, b) > SAME_POSE && !on_circle(a, b) => through_pole(&m, a, b),
+            (Some(a), Some(b))
+                if m.arc.is_none() && angle(a, b) > SAME_POSE && !on_circle(a, b) =>
+            {
+                through_pole(&m, a, b)
+            }
             _ => None,
         };
         match pieces {
@@ -88,7 +103,9 @@ pub(super) fn split_at_poles(moves: Vec<Move>) -> Result<Vec<Move>, GenError> {
 /// leaves its circle.
 fn through_pole(m: &Move, a: Point3, b: Point3) -> Option<Vec<Move>> {
     let t = angle(a, b);
-    let g = POLES.into_iter().find(|&g| (angle(a, g) + angle(g, b) - t).abs() <= ON_POLE)?;
+    let g = POLES
+        .into_iter()
+        .find(|&g| (angle(a, g) + angle(g, b) - t).abs() <= ON_POLE)?;
     let (ta, tb) = (angle(a, g), angle(g, b));
     // A turn that starts (ends) on the pole flips its letters there,
     // before (after) any travel.
@@ -130,10 +147,17 @@ fn through_pole(m: &Move, a: Point3, b: Point3) -> Option<Vec<Move>> {
 
 /// Does the letters' walk from `a` to `b` stand on their great circle?
 fn on_circle(a: Point3, b: Point3) -> bool {
-    let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
+    let (la, lb) = (
+        axis_to_angles([a.x, a.y, a.z]),
+        axis_to_angles([b.x, b.y, b.z]),
+    );
     (1..PROBES).all(|k| {
         let u = k as f64 / PROBES as f64;
-        let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, la[2] + (lb[2] - la[2]) * u];
+        let l = [
+            la[0] + (lb[0] - la[0]) * u,
+            la[1] + (lb[1] - la[1]) * u,
+            la[2] + (lb[2] - la[2]) * u,
+        ];
         angles_to_axis(l).is_some_and(|w| angle(p3(w), slerp(a, b, u)) <= ON_CIRCLE)
     })
 }

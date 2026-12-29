@@ -6,8 +6,8 @@
 
 use super::structural::painted;
 use super::*;
-use crate::egui_app::{contrast, theme_files};
 use crate::egui_app::theme::{Tokens, ribbon_h};
+use crate::egui_app::{contrast, theme_files};
 
 /// Text height of one line: the egui line box is about 1.2 to 1.3 times
 /// the font size, so 1.3 is the estimate here.
@@ -16,7 +16,9 @@ pub(super) fn line_h(px: f32) -> f32 {
 }
 
 fn theme_tokens(file: &str) -> Tokens {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/themes").join(file);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/themes")
+        .join(file);
     match theme_files::load(&path) {
         Ok(t) => t.tokens,
         Err(why) => panic!("shipped theme {file} must load: {why}"),
@@ -24,22 +26,38 @@ fn theme_tokens(file: &str) -> Tokens {
 }
 
 pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
-    [("horizon-day", theme_tokens("horizon-day.json")), ("teal-night", theme_tokens("teal-night.json"))]
+    [
+        ("horizon-day", theme_tokens("horizon-day.json")),
+        ("teal-night", theme_tokens("teal-night.json")),
+    ]
 }
 
 #[test]
 fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
     for (name, t) in each_theme() {
         // One line of the folded row with 4 px clear above and below.
-        assert!(t.ribbon_tab_h >= line_h(t.font_label) + 8.0, "{name}: the folded row does not fit its text");
+        assert!(
+            t.ribbon_tab_h >= line_h(t.font_label) + 8.0,
+            "{name}: the folded row does not fit its text"
+        );
         // One caption line with 2 px clear above and below.
-        assert!(t.ribbon_caption_row_h >= line_h(t.font_caption) + 4.0, "{name}: caption text does not fit its row");
+        assert!(
+            t.ribbon_caption_row_h >= line_h(t.font_caption) + 4.0,
+            "{name}: caption text does not fit its row"
+        );
         // The caption row starts clear of the button label under the glyph.
         let label_bottom = t.glyph_px + 2.0 + line_h(t.font_label);
-        assert!(t.cell_h + t.ribbon_caption_gap >= label_bottom + 2.0, "{name}: caption touches the button label");
+        assert!(
+            t.cell_h + t.ribbon_caption_gap >= label_bottom + 2.0,
+            "{name}: caption touches the button label"
+        );
         // The rows stack inside the open ribbon: the sum is its height.
-        let rows_end = t.ribbon_cell_top_gap + t.cell_h + t.ribbon_caption_gap + t.ribbon_caption_row_h;
-        assert!((ribbon_h(&t) - (rows_end + t.ribbon_bottom_gap)).abs() < f32::EPSILON, "{name}: stray ribbon space");
+        let rows_end =
+            t.ribbon_cell_top_gap + t.cell_h + t.ribbon_caption_gap + t.ribbon_caption_row_h;
+        assert!(
+            (ribbon_h(&t) - (rows_end + t.ribbon_bottom_gap)).abs() < f32::EPSILON,
+            "{name}: stray ribbon space"
+        );
     }
 }
 
@@ -47,25 +65,36 @@ fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
 fn ribbon_ink_reads_on_the_ribbon_ground_in_each_theme() {
     for (name, t) in each_theme() {
         let r = contrast::ratio(t.ribbon_ink, t.strip_fill());
-        assert!(r >= 4.5, "{name}: ribbon ink reads {r:.1}:1 on the ribbon ground");
+        assert!(
+            r >= 4.5,
+            "{name}: ribbon ink reads {r:.1}:1 on the ribbon ground"
+        );
     }
     for (name, t) in [("DARK", Tokens::DARK), ("LIGHT", Tokens::LIGHT)] {
         let r = contrast::ratio(t.ribbon_ink, t.strip_fill());
         assert!(r >= 4.5, "{name}: ribbon ink reads {r:.1}:1");
     }
-    assert_eq!(theme_tokens("teal-night.json").ribbon_ink, egui::Color32::WHITE, "dark theme: white glyphs");
+    assert_eq!(
+        theme_tokens("teal-night.json").ribbon_ink,
+        egui::Color32::WHITE,
+        "dark theme: white glyphs"
+    );
 }
 
 #[test]
 fn a_theme_with_unreadable_ribbon_ink_is_refused() {
     let text = r##"{"format":"camcraft-theme/1","descriptor":{"name":"x"},"base":"dark","colors":{"ribbon_ink":"#2C3037"}}"##;
-    let why = theme_files::parse_text(text, "t.json").err().unwrap_or_default();
+    let why = theme_files::parse_text(text, "t.json")
+        .err()
+        .unwrap_or_default();
     assert!(why.contains("ribbon_ink"), "refusal names the token: {why}");
 }
 
 #[test]
 fn ribbon_text_rows_stack_top_to_bottom() {
-    let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1920.0, 1080.0))
+        .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     let texts = painted(&h);
     // The group labels paint after the application bar's menus of the same names.
@@ -73,14 +102,16 @@ fn ribbon_text_rows_stack_top_to_bottom() {
     let face = find("Face").expect("the Face button paints its label");
     let caption = find("2D").expect("the 2D group label paints");
     let pal = theme::current();
-    assert!(caption.y - face.y >= line_h(pal.font_label) + 2.0, "caption touches the button label");
+    assert!(
+        caption.y - face.y >= line_h(pal.font_label) + 2.0,
+        "caption touches the button label"
+    );
 }
 
-
 mod issue_2064_pins {
-    use std::path::PathBuf;
     use camcraft_app::commands::theme_set;
     use camcraft_app::schema::ThemeRef;
+    use std::path::PathBuf;
 
     struct TempTheme(PathBuf);
 
@@ -117,7 +148,11 @@ mod issue_2064_pins {
         }
     }
 
-    fn apply_geom(h: &mut crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, tag: &str, geom: &str) -> TempTheme {
+    fn apply_geom(
+        h: &mut crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>,
+        tag: &str,
+        geom: &str,
+    ) -> TempTheme {
         let f = TempTheme::write(tag, geom);
         let p = f.0.to_string_lossy().into_owned();
         theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::File(p));
@@ -125,7 +160,10 @@ mod issue_2064_pins {
         f
     }
 
-    fn find_text_x(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, needle: &str) -> f32 {
+    fn find_text_x(
+        h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>,
+        needle: &str,
+    ) -> f32 {
         super::super::structural::painted(h)
             .into_iter()
             .find(|(text, _)| text == needle)
@@ -160,15 +198,27 @@ mod issue_2064_pins {
         }
     }
 
-    fn bottom_strip_height(h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>) -> f32 {
+    fn bottom_strip_height(
+        h: &crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>,
+    ) -> f32 {
         let cr = h.ctx.content_rect();
         // #5233: the status strip is on the panel ground (`ink`), as in revD.
         let strip_fill: egui::Color32 = super::super::theme::current().ink;
         let mut heights = Vec::new();
         for c in &h.output().shapes {
-            walk_status_rects(&c.shape, cr.center().y, cr.width(), strip_fill, &mut heights);
+            walk_status_rects(
+                &c.shape,
+                cr.center().y,
+                cr.width(),
+                strip_fill,
+                &mut heights,
+            );
         }
-        heights.into_iter().max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, h)| h).expect("status strip background rect must paint")
+        heights
+            .into_iter()
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, h)| h)
+            .expect("status strip background rect must paint")
     }
 
     #[test]
@@ -216,7 +266,11 @@ mod issue_2064_pins {
         h.run_steps(3);
         let base_mode = find_text_x(&h, "Milling");
         let base_setup = find_text_x(&h, "Setup");
-        let _t2 = apply_geom(&mut h, "tab_metrics", r#""ribbon_tab_pad_x": 22.0, "ribbon_tab_gap": 10.0"#);
+        let _t2 = apply_geom(
+            &mut h,
+            "tab_metrics",
+            r#""ribbon_tab_pad_x": 22.0, "ribbon_tab_gap": 10.0"#,
+        );
         let pad_mode = find_text_x(&h, "Milling");
         let pad_setup = find_text_x(&h, "Setup");
         let dt = crate::egui_app::theme::Tokens::DARK;

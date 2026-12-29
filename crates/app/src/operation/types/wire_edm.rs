@@ -187,7 +187,9 @@ impl Default for WireFourAxis {
 
 impl WireFourAxis {
     fn is_sane(&self) -> bool {
-        let pt = |q: Option<[f64; 2]>| q.is_none_or(|s| s.iter().all(|v| v.is_finite() && v.abs() < 1e9));
+        let pt = |q: Option<[f64; 2]>| {
+            q.is_none_or(|s| s.iter().all(|v| v.is_finite() && v.abs() < 1e9))
+        };
         self.tolerance.is_finite()
             && (0.0..=10.0).contains(&self.tolerance)
             && self.verify_tolerance.is_finite()
@@ -216,7 +218,10 @@ impl WireTabs {
     pub fn is_sane(&self) -> bool {
         self.width.is_none_or(|w| w.is_finite() && w.abs() < 1e9)
             && self.at.len() <= 1024
-            && self.at.iter().all(|p| p.iter().all(|v| v.is_finite() && v.abs() < 1e9))
+            && self
+                .at
+                .iter()
+                .all(|p| p.iter().all(|v| v.is_finite() && v.abs() < 1e9))
             && self.cutoff_condition.len() <= CONDITION_ID_MAX
             && !self.cutoff_condition.chars().any(char::is_control)
     }
@@ -235,8 +240,12 @@ impl WireContourOp {
             && self.taper_deg.is_finite()
             && self.taper_deg.abs() < 90.0
             && self.four_axis.as_ref().is_none_or(WireFourAxis::is_sane)
-            && self.burnout.is_none_or(|c| c.is_finite() && c > 0.0 && c < 1e6)
-            && self.lead_arc_radius.is_none_or(|r| r.is_finite() && r > 0.0 && r < 1e6)
+            && self
+                .burnout
+                .is_none_or(|c| c.is_finite() && c > 0.0 && c < 1e6)
+            && self
+                .lead_arc_radius
+                .is_none_or(|r| r.is_finite() && r > 0.0 && r < 1e6)
             && self.clearance.is_finite()
             && (0.0..=crate::wire_edm::CLEARANCE_MAX).contains(&self.clearance)
             && self.overlap.is_finite()

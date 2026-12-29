@@ -34,9 +34,19 @@ fn a_new_document_has_a_setup_on_the_default_machine() {
     let mut state = state_with_default(Some(path.clone()));
     state.run(CommandKind::NewDocument);
     assert_starts_with_setup(&state);
-    assert_eq!(setup_mount::machine_of(&state.world, Some("Setup1")).0, path);
-    assert_eq!(setup_mount::post_of(&state.world, Some("Setup1")), PostRef::Named("grblHAL".into()));
-    assert!(state.status.starts_with("new document - Setup1 on "), "{}", state.status);
+    assert_eq!(
+        setup_mount::machine_of(&state.world, Some("Setup1")).0,
+        path
+    );
+    assert_eq!(
+        setup_mount::post_of(&state.world, Some("Setup1")),
+        PostRef::Named("grblHAL".into())
+    );
+    assert!(
+        state.status.starts_with("new document - Setup1 on "),
+        "{}",
+        state.status
+    );
 }
 
 #[test]
@@ -44,7 +54,11 @@ fn a_new_document_without_a_default_machine_names_the_missing_machine() {
     let mut state = state_with_default(None);
     state.run(CommandKind::NewDocument);
     assert_starts_with_setup(&state);
-    assert_eq!(setup_mount::machine_of(&state.world, Some("Setup1")), (String::new(), None), "no machine is invented");
+    assert_eq!(
+        setup_mount::machine_of(&state.world, Some("Setup1")),
+        (String::new(), None),
+        "no machine is invented"
+    );
     assert_eq!(*state.status, "new document - Setup1, no machine yet");
 }
 
@@ -55,7 +69,10 @@ fn a_refused_default_machine_is_said_and_not_replaced() {
     let mut state = state_with_default(Some("<builtin:gone>".into()));
     state.run(CommandKind::NewDocument);
     assert_starts_with_setup(&state);
-    assert_eq!(setup_mount::machine_of(&state.world, Some("Setup1")).1, None);
+    assert_eq!(
+        setup_mount::machine_of(&state.world, Some("Setup1")).1,
+        None
+    );
     assert!(state.status.contains("See Issues"), "{}", state.status);
 }
 
@@ -78,19 +95,44 @@ fn the_first_document_of_the_window_keeps_the_status_of_the_start() {
 fn faced_block() -> State {
     let mut state = State::new();
     let world = &state.world;
-    let shape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
-    state.history.execute(world, SetStock::new(world, shape, Location::default()).expect("stock"));
+    let shape = StockShape::Box {
+        dx: 60.0,
+        dy: 60.0,
+        dz: 20.0,
+    };
+    state.history.execute(
+        world,
+        SetStock::new(world, shape, Location::default()).expect("stock"),
+    );
     let tool = "EM-0400-2FL";
-    let cutter = tools::catalog().into_iter().find(|(name, _)| *name == tool).expect("catalog tool").1;
-    state.history.execute(world, AddTool::new(world, tool, cutter).expect("add tool"));
-    let face = KindInfo::ALL.iter().position(|k| k.label == "Face").expect("the Face kind");
+    let cutter = tools::catalog()
+        .into_iter()
+        .find(|(name, _)| *name == tool)
+        .expect("catalog tool")
+        .1;
+    state
+        .history
+        .execute(world, AddTool::new(world, tool, cutter).expect("add tool"));
+    let face = KindInfo::ALL
+        .iter()
+        .position(|k| k.label == "Face")
+        .expect("the Face kind");
     let mut params = crate::operations::quick_params(face);
-    if let OpParams::Face { clearance_z, cut_z, .. } = &mut params {
+    if let OpParams::Face {
+        clearance_z, cut_z, ..
+    } = &mut params
+    {
         *clearance_z = Height::fixed(25.0);
         *cut_z = Height::fixed(19.5);
     }
-    state.history.execute(world, CreateOperation::new(world, "Face1", tool, SrcRef::Stock, params).expect("Face1"));
-    state.history.execute(world, GenerateOperation::new(world, "Face1").expect("generate Face1"));
+    state.history.execute(
+        world,
+        CreateOperation::new(world, "Face1", tool, SrcRef::Stock, params).expect("Face1"),
+    );
+    state.history.execute(
+        world,
+        GenerateOperation::new(world, "Face1").expect("generate Face1"),
+    );
     state.doc_version += 1;
     state
 }
@@ -101,9 +143,16 @@ fn faced_block() -> State {
 #[test]
 fn a_saved_project_without_a_setup_opens_and_posts_as_it_was_saved() {
     let saved = faced_block();
-    assert!(setup::names(&saved.world).is_empty(), "the fixture names no setup");
+    assert!(
+        setup::names(&saved.world).is_empty(),
+        "the fixture names no setup"
+    );
     let text = project::save_text(&saved.world).expect("project text");
-    let program = |state: &State| posting::post_setup_unwritten(&state.world).expect("the program posts").program;
+    let program = |state: &State| {
+        posting::post_setup_unwritten(&state.world)
+            .expect("the program posts")
+            .program
+    };
     let want = program(&saved);
     let dir = std::env::temp_dir().join(format!("camcraft-no-setup-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a folder");
@@ -113,13 +162,24 @@ fn a_saved_project_without_a_setup_opens_and_posts_as_it_was_saved() {
     let mut state = state_with_default(Some(posting::builtin_path(MACHINE)));
     state.run(CommandKind::NewDocument);
     state.run(CommandKind::OpenProjectFile(path.clone()));
-    assert!(setup::names(&state.world).is_empty(), "opening names no setup");
-    assert_eq!(setup_mount::machine_of(&state.world, None), setup_mount::machine_of(&saved.world, None), "no default machine is mounted");
+    assert!(
+        setup::names(&state.world).is_empty(),
+        "opening names no setup"
+    );
+    assert_eq!(
+        setup_mount::machine_of(&state.world, None),
+        setup_mount::machine_of(&saved.world, None),
+        "no default machine is mounted"
+    );
     assert!(!state.history.is_dirty());
     assert_eq!(program(&state), want, "the posted bytes");
     // The reason for the rule: the name of a setup is in the program.
     assert!(!want.contains("Setup1"));
-    assert_eq!(project::save_text(&state.world).expect("project text"), text, "a save writes the same text");
+    assert_eq!(
+        project::save_text(&state.world).expect("project text"),
+        text,
+        "a save writes the same text"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -129,13 +189,21 @@ fn a_saved_project_without_a_setup_opens_and_posts_as_it_was_saved() {
 fn the_only_setup_is_not_deleted_with_its_stock() {
     let mut state = state_with_default(None);
     state.run(CommandKind::NewDocument);
-    state.run(CommandKind::CreateSetup { name: None, datum_from: None });
+    state.run(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
     state.run(CommandKind::DeleteSetup("Setup1".into()));
     assert_eq!(setup::names(&state.world), ["Setup2"]);
     state.run(CommandKind::DeleteSetup("Setup2".into()));
     assert_eq!(setup::names(&state.world), ["Setup2"]);
-    let why = state.only_setup_refusal("Setup2").expect("its stock is its own");
-    assert_eq!(why, "Setup2 is the only setup, and its stock and its work zero would go with it");
+    let why = state
+        .only_setup_refusal("Setup2")
+        .expect("its stock is its own");
+    assert_eq!(
+        why,
+        "Setup2 is the only setup, and its stock and its work zero would go with it"
+    );
     assert!(state.status.contains(&why), "{}", *state.status);
 }
 
@@ -144,16 +212,35 @@ fn the_only_setup_is_not_deleted_with_its_stock() {
 #[test]
 fn the_only_setup_of_an_older_project_can_go() {
     let mut state = State::new();
-    let shape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
-    state.history.execute(&state.world, SetStock::new(&state.world, shape, Location::default()).expect("stock"));
+    let shape = StockShape::Box {
+        dx: 60.0,
+        dy: 60.0,
+        dz: 20.0,
+    };
+    state.history.execute(
+        &state.world,
+        SetStock::new(&state.world, shape, Location::default()).expect("stock"),
+    );
     // The entities of the file: the name of the last active setup stays in it.
-    let saved = |state: &State| project::save_text(&state.world).expect("text").split_once("\"entities\"").map(|(_, rest)| rest.to_owned());
+    let saved = |state: &State| {
+        project::save_text(&state.world)
+            .expect("text")
+            .split_once("\"entities\"")
+            .map(|(_, rest)| rest.to_owned())
+    };
     let before = saved(&state);
-    state.run(CommandKind::CreateSetup { name: None, datum_from: None });
+    state.run(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
     assert_eq!(state.only_setup_refusal("Setup1"), None);
     state.run(CommandKind::DeleteSetup("Setup1".into()));
     assert!(setup::names(&state.world).is_empty(), "{}", *state.status);
-    assert_eq!(saved(&state), before, "the unnamed setup has the same stock");
+    assert_eq!(
+        saved(&state),
+        before,
+        "the unnamed setup has the same stock"
+    );
     state.run(CommandKind::Undo);
     assert_eq!(setup::names(&state.world), ["Setup1"]);
 }

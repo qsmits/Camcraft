@@ -160,11 +160,18 @@ fn mcp_group_transforms_cover_every_axis_setup_and_exact_undo() {
             args["setup"] = json!("Setup1");
         }
         let moved = client.ok("move_model_group", args);
-        assert_eq!(moved["group"], json!({ "key": "ModelGroup1", "label": "Sheet parts" }));
+        assert_eq!(
+            moved["group"],
+            json!({ "key": "ModelGroup1", "label": "Sheet parts" })
+        );
         assert_eq!(moved["setup"], json!("Setup1"));
         assert_eq!(moved["axis"], json!(axis));
         assert_eq!(moved["members"].as_array().expect("members").len(), 2);
-        assert!(moved["pivot"].as_array().is_some_and(|pivot| pivot.len() == 3));
+        assert!(
+            moved["pivot"]
+                .as_array()
+                .is_some_and(|pivot| pivot.len() == 3)
+        );
         client.ok("undo", json!({}));
         assert_eq!(
             job(&mut client)["models"],
@@ -210,7 +217,9 @@ fn mcp_group_transforms_report_followers_warnings_and_refuse_atomically() {
         "{moved}"
     );
     assert!(
-        moved["warnings"].as_array().is_some_and(|warnings| !warnings.is_empty()),
+        moved["warnings"]
+            .as_array()
+            .is_some_and(|warnings| !warnings.is_empty()),
         "{moved}"
     );
     client.ok("undo", json!({}));
@@ -225,7 +234,11 @@ fn mcp_group_transforms_report_followers_warnings_and_refuse_atomically() {
         json!({ "name": "Pair", "axis": "around", "degrees": 30.0 }),
     );
     assert!(refused.contains("axis"), "{refused}");
-    assert_eq!(job(&mut client), stable, "a refusal enters no history or write");
+    assert_eq!(
+        job(&mut client),
+        stable,
+        "a refusal enters no history or write"
+    );
 
     client.ok(
         "create_model_group",

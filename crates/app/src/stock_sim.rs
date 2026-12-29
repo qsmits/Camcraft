@@ -14,14 +14,15 @@ pub use camcraft_sim::stock_sim::*;
 #[path = "stock_sim_rotary.rs"]
 pub mod rotary;
 pub use rotary::{
-    rotary_kind_lift, rotary_pose_tol, simulate_rotary_slice, ROTARY_KIND_UNMEASURED, ROTARY_VERDICT_REFUSAL,
+    ROTARY_KIND_UNMEASURED, ROTARY_VERDICT_REFUSAL, rotary_kind_lift, rotary_pose_tol,
+    simulate_rotary_slice,
 };
 
 // The lathe clause (#19): the nose and the spindle in the plan, the
 // blade's refusal, the verdict's refusal.
 #[path = "stock_sim_lathe.rs"]
 pub mod lathe;
-pub use lathe::{LathePlan, LATHE_HELIX_REFUSAL, LATHE_THREAD_REFUSAL, LATHE_VERDICT_REFUSAL};
+pub use lathe::{LATHE_HELIX_REFUSAL, LATHE_THREAD_REFUSAL, LATHE_VERDICT_REFUSAL, LathePlan};
 
 // The carry across setups (#317): the machined body moved into the
 // next setup's frame through the transform between the two.
@@ -31,12 +32,12 @@ pub mod carry;
 #[path = "stock_sim_route.rs"]
 pub(crate) mod route;
 // The stock as the walk holds it, and the engine that carries it (#637).
-#[path = "stock_sim_held.rs"]
-pub mod held;
-#[path = "stock_sim_breaks.rs"]
-pub mod breaks;
 #[path = "stock_sim_bores.rs"]
 mod bores;
+#[path = "stock_sim_breaks.rs"]
+pub mod breaks;
+#[path = "stock_sim_held.rs"]
+pub mod held;
 // #2846: the wall cells judged again on a finer lattice, and when.
 #[path = "stock_sim_refine.rs"]
 mod refine;
@@ -44,15 +45,22 @@ mod refine;
 #[path = "stock_sim_carry_credits.rs"]
 mod carry_credits;
 // The wire clause (#1110): a wire cut stays out of the plan, by name.
-#[path = "stock_sim_wire.rs"]
-pub mod wire;
 #[path = "stock_sim_waterjet.rs"]
 pub mod waterjet;
+#[path = "stock_sim_wire.rs"]
+pub mod wire;
 pub use carry::{
-    CARRY_MACHINE_CHANGE_REFUSAL, CARRY_MACHINE_REFUSAL, carry_machine_refusal, incoming_body, machine_kind_name,
+    CARRY_MACHINE_CHANGE_REFUSAL, CARRY_MACHINE_REFUSAL, carry_machine_refusal, incoming_body,
+    machine_kind_name,
 };
-pub use held::{CARRY_ENGINE_ENV, CARRY_ENGINE_SWITCH_HONOURED, FIELD_CARRY_SHAPE_REFUSAL, engine as carry_engine};
-pub use held::{engine_from_switch as carry_engine_from_switch, engine_note as carry_engine_note, with_engine as with_carry_engine};
+pub use held::{
+    CARRY_ENGINE_ENV, CARRY_ENGINE_SWITCH_HONOURED, FIELD_CARRY_SHAPE_REFUSAL,
+    engine as carry_engine,
+};
+pub use held::{
+    engine_from_switch as carry_engine_from_switch, engine_note as carry_engine_note,
+    with_engine as with_carry_engine,
+};
 
 use crate::geometry::Triangle;
 
@@ -64,13 +72,17 @@ pub(crate) use gouge_cell::GougeCell;
 mod grid;
 #[path = "stock_sim_incoming.rs"]
 mod incoming;
-pub use grid::{stock_bounds, stock_box_xy, stock_grid};
 pub(crate) use grid::resolved_stock;
+pub use grid::{stock_bounds, stock_box_xy, stock_grid};
 
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
-pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program, plan_program_until_ungenerated, taper_tip};
+pub(crate) use plan::{
+    Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of,
+    pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program,
+    plan_program_until_ungenerated, taper_tip,
+};
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim
@@ -81,13 +93,22 @@ pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, activ
 /// shifts; the stock grid is built on that same frame. Refusals name
 /// their reason (an op that never generated, a rotated stock, a grid
 /// too fine) and change nothing.
-pub fn simulate_document(
-    world: &flecs_ecs::prelude::World,
-) -> Result<ProgramSim, String> {
-    let ProgramRead { dev, display, off, floor: stock_floor, .. } = simulate_program(world, false)?;
+pub fn simulate_document(world: &flecs_ecs::prelude::World) -> Result<ProgramSim, String> {
+    let ProgramRead {
+        dev,
+        display,
+        off,
+        floor: stock_floor,
+        ..
+    } = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
-    Ok(ProgramSim { dev, surface, off_part, stock_floor })
+    Ok(ProgramSim {
+        dev,
+        surface,
+        off_part,
+        stock_floor,
+    })
 }
 
 /// Check the program against the part, reporting explicitly acknowledged
@@ -99,7 +120,13 @@ pub fn simulate_document(
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
 ) -> Result<(Deviation, Option<String>, PostGouge, Option<String>), String> {
-    let ProgramRead { dev, inherited, gouge, unrefined, .. } = simulate_program(world, true)?;
+    let ProgramRead {
+        dev,
+        inherited,
+        gouge,
+        unrefined,
+        ..
+    } = simulate_program(world, true)?;
     Ok((dev, inherited, gouge, unrefined))
 }
 
@@ -140,7 +167,14 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let mut walked = carry::walk(world, &planned, Vec::new(), (None, TiltRead::Exact), for_post, f64::INFINITY)?;
+    let mut walked = carry::walk(
+        world,
+        &planned,
+        Vec::new(),
+        (None, TiltRead::Exact),
+        for_post,
+        f64::INFINITY,
+    )?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
@@ -160,7 +194,16 @@ fn simulate_program(
     let (mut dev, display, floor) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
-        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
+        |d, dex| {
+            carry_credits::credit_face(
+                &scope,
+                false,
+                d,
+                dex,
+                &model_facets,
+                &mut walked.bore_credits,
+            )
+        },
         |d, dex, flipped| {
             carry_credits::credit_face(&scope, true, d, dex, flipped, &mut bottom_credits);
             if trace_cell {
@@ -171,18 +214,27 @@ fn simulate_program(
     // #7379: the bottom of the stock this verdict reads - the carried
     // body's, else the stock of the block the plain grid was built from
     // (`origin`: a clip changes `frame` and keeps the grid's bottom).
-    let floor = floor.or_else(|| crate::model::stock_world_aabb_for(world, walked.origin.as_deref()).map(|b| b.min.z));
+    let floor = floor.or_else(|| {
+        crate::model::stock_world_aabb_for(world, walked.origin.as_deref()).map(|b| b.min.z)
+    });
     // #2846: a cut past a wall narrower than one cell, judged on a finer
     // lattice where the facets are the surface (`refine`'s law). Its
     // refusal keeps the column verdict, and is said by name (#7583).
-    let unrefined = if plain { refine::refine(world, &planned, &mut dev, &display, &model_facets) } else { None };
+    let unrefined = if plain {
+        refine::refine(world, &planned, &mut dev, &display, &model_facets)
+    } else {
+        None
+    };
     walked.bore_credits.extend(bottom_credits);
     // Keep the #7091 single-setup check on the verdict's display lattice.
     if !walked.spanned {
         bores::credit_face(&mut dev, &display, &model_facets, &mut walked.bore_credits);
     }
     // #320: a gouge on a block a later setup set aside for a new one.
-    let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));
+    let left_wins = walked
+        .left
+        .as_ref()
+        .is_some_and(|left| left.fold_into(&mut dev));
     let inherited = if for_post && !walked.spanned && carry_engine() == Backend::Column {
         incoming::report(world, walked.frame.as_deref(), &planned, &display, &mut dev)
     } else {
@@ -190,19 +242,48 @@ fn simulate_program(
     };
     // #7052: what stands where the model has no surface, judged against
     // the model's lowest point - the document verdict only.
-    let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
+    let off = if for_post {
+        None
+    } else {
+        Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?)
+    };
     // #7192: the gate's refusal states how far its worst column reaches.
-    let mut reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
+    let mut reach = if for_post {
+        overcut(&dev, display.x0, display.y0, &model_facets)
+    } else {
+        Overcut {
+            depth: 0.0,
+            at: None,
+        }
+    };
     let cell = (trace_cell && dev.gouge_cells > 0).then(|| {
-        if let Some(left) = walked.left && (left.reach.depth > reach.depth || (reach.at.is_none() && left_wins)) {
+        if let Some(left) = walked.left
+            && (left.reach.depth > reach.depth || (reach.at.is_none() && left_wins))
+        {
             reach = left.reach;
             return left.cell;
         }
-        let at = reach.at.map(|p| underside.point(p, &dev, &display)).or(dev.max_gouge_at);
-        GougeCell { at, frame: walked.frame, ops: walked.block_start..planned.len(), size: dev.cell }
+        let at = reach
+            .at
+            .map(|p| underside.point(p, &dev, &display))
+            .or(dev.max_gouge_at);
+        GougeCell {
+            at,
+            frame: walked.frame,
+            ops: walked.block_start..planned.len(),
+            size: dev.cell,
+        }
     });
     let inherited = bores::join(inherited, bores::credit_note(world, &walked.bore_credits));
-    Ok(ProgramRead { dev, display, inherited, off, gouge: PostGouge { reach, cell }, unrefined, floor })
+    Ok(ProgramRead {
+        dev,
+        display,
+        inherited,
+        off,
+        gouge: PostGouge { reach, cell },
+        unrefined,
+        floor,
+    })
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
@@ -260,7 +341,9 @@ pub(crate) fn part_facets(world: &flecs_ecs::prelude::World) -> Result<Vec<Trian
     }
     let mut setups: Vec<Option<String>> = Vec::new();
     for (_, e) in crate::setup::operation_order(world) {
-        let Some(op) = crate::model::operation_of(world, &e) else { continue };
+        let Some(op) = crate::model::operation_of(world, &e) else {
+            continue;
+        };
         if op.suppressed {
             continue;
         }
@@ -292,11 +375,13 @@ fn part_facets_as_modelled(world: &flecs_ecs::prelude::World) -> Vec<Triangle> {
         }
         let tris = model::facets_of(world, &e).unwrap_or_default();
         let l = model::transform_of(world, &e).unwrap_or_default();
-        model_facets.extend(tris.iter().map(|t| Triangle::new(
-            transform_point(t.a, l.pos, l.rot),
-            transform_point(t.b, l.pos, l.rot),
-            transform_point(t.c, l.pos, l.rot),
-        )));
+        model_facets.extend(tris.iter().map(|t| {
+            Triangle::new(
+                transform_point(t.a, l.pos, l.rot),
+                transform_point(t.b, l.pos, l.rot),
+                transform_point(t.c, l.pos, l.rot),
+            )
+        }));
     }
     model_facets
 }
@@ -320,7 +405,12 @@ pub fn off_part_readout(o: &OffPart, unit: crate::units::Unit) -> String {
         return String::from(" OFF-PART not judged: the model has no surface");
     }
     let at = o.max_at.map_or_else(String::new, |q| {
-        format!(" at ({}, {}, z {})", len(q.x, unit, 2), len(q.y, unit, 2), len(q.z, unit, 2))
+        format!(
+            " at ({}, {}, z {})",
+            len(q.x, unit, 2),
+            len(q.y, unit, 2),
+            len(q.z, unit, 2)
+        )
     });
     format!(
         " OFF-PART {} cells where the model has no surface ({} {}, up to {} {} above the model bottom{at})",

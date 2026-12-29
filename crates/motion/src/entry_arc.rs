@@ -35,7 +35,7 @@
 //! ramp's chord law (one chord test at the destination level, the
 //! islands superset covers every plane above) certifies the arc too.
 
-use crate::cl::{lattice, ArcPlane, MoveKind, PathBuilder};
+use crate::cl::{ArcPlane, MoveKind, PathBuilder, lattice};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -97,7 +97,11 @@ fn validate_arc_inputs(
     tol: f64,
 ) -> Result<(f64, Point2, f64), &'static str> {
     let h = z_top - z_cut;
-    let cap = if max_sweep.is_finite() && max_sweep > 0.0 { max_sweep.min(std::f64::consts::FRAC_PI_2) } else { 0.0 };
+    let cap = if max_sweep.is_finite() && max_sweep > 0.0 {
+        max_sweep.min(std::f64::consts::FRAC_PI_2)
+    } else {
+        0.0
+    };
     if !(h.is_finite() && h > 0.0) || !e.x.is_finite() || !e.y.is_finite() {
         return Err("the arc has no drop to make");
     }
@@ -129,7 +133,11 @@ pub fn arc_lead_swept(
     clears: impl Fn(Point2, Point2) -> bool,
 ) -> Result<ArcLead, &'static str> {
     let (h, u, cap) = validate_arc_inputs(e, dir, z_top, z_cut, max_sweep, tol)?;
-    let mut r = if nominal_r.is_finite() { nominal_r.max(h) } else { h };
+    let mut r = if nominal_r.is_finite() {
+        nominal_r.max(h)
+    } else {
+        h
+    };
     // Under a sweep cap the radius is the user's own, floored only at the
     // smaller of it and the drop.
     let mut floor = h;
@@ -203,7 +211,11 @@ fn sweep_of(h: f64, r: f64) -> f64 {
 /// The sweep flown at radius `r`: the drop's own (`r >= h`), or under a
 /// cap the smaller of the cap and the quarter turn the radius allows.
 fn sweep_capped(h: f64, r: f64, cap: f64) -> f64 {
-    if cap > 0.0 { sweep_of(h.min(r), r).min(cap) } else { sweep_of(h, r) }
+    if cap > 0.0 {
+        sweep_of(h.min(r), r).min(cap)
+    } else {
+        sweep_of(h, r)
+    }
 }
 
 /// The axis direction `u` nearly is (M11.2 B), when turning the lead
@@ -224,7 +236,11 @@ fn axis_snap(u: Point2, len: f64, tol: f64) -> Option<Point2> {
         return None;
     }
     let s = if sign < 0.0 { -1.0 } else { 1.0 };
-    Some(if along_x { Point2::new(s, 0.0) } else { Point2::new(0.0, s) })
+    Some(if along_x {
+        Point2::new(s, 0.0)
+    } else {
+        Point2::new(0.0, s)
+    })
 }
 
 /// One coordinate of a point `d` along `u` from `e`: snapped to the
@@ -249,7 +265,11 @@ fn lead_at(
 ) -> Result<ArcLead, &'static str> {
     let theta0 = sweep_capped(h, r, cap);
     let full = cap <= 0.0 || (r >= h && theta0 >= sweep_of(h, r));
-    let top = if full { z_top } else { lattice(z_cut + r * (1.0 - theta0.cos())) };
+    let top = if full {
+        z_top
+    } else {
+        lattice(z_cut + r * (1.0 - theta0.cos()))
+    };
     if top.is_nan() || top <= z_cut {
         return Err(TOO_SHORT);
     }
@@ -260,10 +280,14 @@ fn lead_at(
     }
     // Chord angle whose sagitta r(1 - cos(d/2)) is the tolerance; a
     // tolerance past the radius allows one chord per half turn.
-    let half = if tol >= r { std::f64::consts::FRAC_PI_2 } else { (1.0 - tol / r).acos() };
+    let half = if tol >= r {
+        std::f64::consts::FRAC_PI_2
+    } else {
+        (1.0 - tol / r).acos()
+    };
     // A tolerance under the radius's float resolution rounds the chord
     // angle to zero: no finite fan meets it, and the budget says so.
-    let n =(theta0 / (2.0 * half)).ceil().max(1.0);
+    let n = (theta0 / (2.0 * half)).ceil().max(1.0);
     if !n.is_finite() || n > ARC_ENTRY_MAX_CHORDS as f64 {
         return Err("the arc's chord fan would pass its segment budget");
     }
@@ -273,10 +297,19 @@ fn lead_at(
         let t = theta0 * (1.0 - k as f64 / n as f64);
         let s = -r * t.sin();
         let z = z_cut + r * (1.0 - t.cos());
-        fan.push(Point3::new(coord(e.x, u.x, s), coord(e.y, u.y, s), lattice(z)));
+        fan.push(Point3::new(
+            coord(e.x, u.x, s),
+            coord(e.y, u.y, s),
+            lattice(z),
+        ));
     }
     fan.push(Point3::new(e.x, e.y, z_cut));
-    Ok(ArcLead { start, radius: r, fan, top })
+    Ok(ArcLead {
+        start,
+        radius: r,
+        fan,
+        top,
+    })
 }
 
 /// The cut direction at the start of a fitted walk's first segment: a
@@ -291,7 +324,11 @@ pub(crate) fn seg_dir(e: Point2, first: &crate::machining2d::Seg) -> Option<Poin
         }
         Seg::Arc { center, ccw, .. } => {
             let (rx, ry) = (e.x - center.x, e.y - center.y);
-            if *ccw { Point2::new(-ry, rx) } else { Point2::new(ry, -rx) }
+            if *ccw {
+                Point2::new(-ry, rx)
+            } else {
+                Point2::new(ry, -rx)
+            }
         }
     };
     (d.x != 0.0 || d.y != 0.0).then_some(d)
@@ -351,10 +388,16 @@ pub(crate) fn push_vertical_arc(b: &mut PathBuilder, lead: &ArcLead, feed: f64, 
     // whose top IS the plane the caller stands on).
     let at = b.at();
     if at.x == lead.start.x && at.y == lead.start.y && at.z > lead.top {
-        b.push(MoveKind::Plunge, Point3::new(at.x, at.y, lead.top), Some(plunge_feed));
+        b.push(
+            MoveKind::Plunge,
+            Point3::new(at.x, at.y, lead.top),
+            Some(plunge_feed),
+        );
     }
     match true_arc(b.at(), lead, end) {
-        Ok((plane, center, ccw)) => b.push_arc_in(MoveKind::Feed, end, Some(feed), center, ccw, plane),
+        Ok((plane, center, ccw)) => {
+            b.push_arc_in(MoveKind::Feed, end, Some(feed), center, ccw, plane)
+        }
         Err(oblique) => {
             if oblique {
                 b.note_once(OBLIQUE_ARC_NOTE);

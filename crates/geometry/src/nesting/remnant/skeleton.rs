@@ -6,7 +6,9 @@ use crate::geo2d::{Point2, Region};
 use crate::nesting::types::{NestError, SheetInput};
 
 fn length(pts: &[Point2]) -> f64 {
-    pts.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
+    pts.windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum()
 }
 
 /// The positions of the grid lines across `span`: each whole multiple
@@ -41,8 +43,11 @@ pub(super) fn chop(
     let least = grid.min_cut.max(kerf);
     let mut out: Vec<Vec<Point2>> = Vec::new();
     let mut lay = |line: [Point2; 2], backward: bool| -> Result<(), NestError> {
-        let mut kept: Vec<Vec<Point2>> =
-            allowed.clip_polyline(&line, true)?.into_iter().filter(|s| s.len() >= 2 && length(s) >= least).collect();
+        let mut kept: Vec<Vec<Point2>> = allowed
+            .clip_polyline(&line, true)?
+            .into_iter()
+            .filter(|s| s.len() >= 2 && length(s) >= least)
+            .collect();
         if backward {
             kept.reverse();
             for s in &mut kept {
@@ -52,11 +57,23 @@ pub(super) fn chop(
         out.extend(kept);
         Ok(())
     };
-    for (n, x) in stations(grid.cell_x, sheet.width, kerf).into_iter().enumerate() {
-        lay([Point2::new(x, 0.0), Point2::new(x, sheet.height)], n % 2 == 1)?;
+    for (n, x) in stations(grid.cell_x, sheet.width, kerf)
+        .into_iter()
+        .enumerate()
+    {
+        lay(
+            [Point2::new(x, 0.0), Point2::new(x, sheet.height)],
+            n % 2 == 1,
+        )?;
     }
-    for (n, y) in stations(grid.cell_y, sheet.height, kerf).into_iter().enumerate() {
-        lay([Point2::new(0.0, y), Point2::new(sheet.width, y)], n % 2 == 1)?;
+    for (n, y) in stations(grid.cell_y, sheet.height, kerf)
+        .into_iter()
+        .enumerate()
+    {
+        lay(
+            [Point2::new(0.0, y), Point2::new(sheet.width, y)],
+            n % 2 == 1,
+        )?;
     }
     Ok(out)
 }

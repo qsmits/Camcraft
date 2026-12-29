@@ -18,7 +18,9 @@ use super::layout::{Look, Seg, kit_segments};
 
 /// The plate lines of fixture `name`'s row.
 pub(super) fn plate_rows(ui: &mut Ui, state: &mut State, name: &str) {
-    let Some(def) = model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e)) else {
+    let Some(def) =
+        model::find_by_name(&state.world, name).and_then(|e| fixture::def_of(&state.world, &e))
+    else {
         return;
     };
     let u = state.units();
@@ -80,56 +82,72 @@ fn place_picker(ui: &mut Ui, state: &mut State, name: &str) {
         .and_then(|d| d.plate.plate);
     let Some(def) = def else { return };
     let mut go = false;
-    egui::CollapsingHeader::new("Place on plate…").id_salt(("plate-place", name)).show(ui, |ui| {
-        let pick = egui::ComboBox::from_id_salt(("plate-pick", name)).selected_text(draft.plate.clone()).show_ui(ui, |ui| {
-            for p in &plates {
-                ui.selectable_value(&mut draft.plate, p.clone(), p);
+    egui::CollapsingHeader::new("Place on plate…")
+        .id_salt(("plate-place", name))
+        .show(ui, |ui| {
+            let pick = egui::ComboBox::from_id_salt(("plate-pick", name))
+                .selected_text(draft.plate.clone())
+                .show_ui(ui, |ui| {
+                    for p in &plates {
+                        ui.selectable_value(&mut draft.plate, p.clone(), p);
+                    }
+                });
+            named(pick.response, "Plate to place on");
+            // The dowel pair is offered only where the plate has dowel holes.
+            let hole = Seg::new(false, "Hole");
+            let dowel = Seg::new(true, "Dowel pair");
+            let opts = [hole, dowel];
+            let n = if def.dowels.is_some() { 2 } else { 1 };
+            ui.horizontal(|ui| {
+                kit_segments(
+                    ui,
+                    "Hole or dowel pair",
+                    &mut draft.dowels,
+                    &opts[..n],
+                    Look::Inline,
+                );
+            });
+            if draft.dowels {
+                ui.horizontal(|ui| {
+                    let l = ui.label("Dowels");
+                    ui.add(egui::TextEdit::singleline(&mut draft.dowel_a).desired_width(40.0))
+                        .labelled_by(l.id);
+                    ui.add(egui::TextEdit::singleline(&mut draft.dowel_b).desired_width(40.0))
+                        .labelled_by(l.id);
+                });
+            } else {
+                let g = &def.holes;
+                draft.row = draft.row.min(g.rows.saturating_sub(1));
+                draft.col = draft.col.min(g.cols.saturating_sub(1));
+                ui.horizontal(|ui| {
+                    let l = ui.label("Row");
+                    egui::ComboBox::from_id_salt(("plate-row", name))
+                        .selected_text(plate::row_letters(draft.row))
+                        .show_ui(ui, |ui| {
+                            for r in 0..g.rows {
+                                ui.selectable_value(&mut draft.row, r, plate::row_letters(r));
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                    let l = ui.label("Column");
+                    egui::ComboBox::from_id_salt(("plate-col", name))
+                        .selected_text((draft.col + 1).to_string())
+                        .show_ui(ui, |ui| {
+                            for c in 0..g.cols {
+                                ui.selectable_value(&mut draft.col, c, (c + 1).to_string());
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                });
             }
-        });
-        named(pick.response, "Plate to place on");
-        // The dowel pair is offered only where the plate has dowel holes.
-        let hole = Seg::new(false, "Hole");
-        let dowel = Seg::new(true, "Dowel pair");
-        let opts = [hole, dowel];
-        let n = if def.dowels.is_some() { 2 } else { 1 };
-        ui.horizontal(|ui| {
-            kit_segments(ui, "Hole or dowel pair", &mut draft.dowels, &opts[..n], Look::Inline);
-        });
-        if draft.dowels {
             ui.horizontal(|ui| {
-                let l = ui.label("Dowels");
-                ui.add(egui::TextEdit::singleline(&mut draft.dowel_a).desired_width(40.0)).labelled_by(l.id);
-                ui.add(egui::TextEdit::singleline(&mut draft.dowel_b).desired_width(40.0)).labelled_by(l.id);
+                let l = ui.label("Turn (deg)");
+                num_plain_by(ui, &mut draft.yaw_deg, l.id);
             });
-        } else {
-            let g = &def.holes;
-            draft.row = draft.row.min(g.rows.saturating_sub(1));
-            draft.col = draft.col.min(g.cols.saturating_sub(1));
-            ui.horizontal(|ui| {
-                let l = ui.label("Row");
-                egui::ComboBox::from_id_salt(("plate-row", name)).selected_text(plate::row_letters(draft.row)).show_ui(ui, |ui| {
-                    for r in 0..g.rows {
-                        ui.selectable_value(&mut draft.row, r, plate::row_letters(r));
-                    }
-                })
-                .response
-                .labelled_by(l.id);
-                let l = ui.label("Column");
-                egui::ComboBox::from_id_salt(("plate-col", name)).selected_text((draft.col + 1).to_string()).show_ui(ui, |ui| {
-                    for c in 0..g.cols {
-                        ui.selectable_value(&mut draft.col, c, (c + 1).to_string());
-                    }
-                })
-                .response
-                .labelled_by(l.id);
-            });
-        }
-        ui.horizontal(|ui| {
-            let l = ui.label("Turn (deg)");
-            num_plain_by(ui, &mut draft.yaw_deg, l.id);
+            go = ui.button("Place on grid").clicked();
         });
-        go = ui.button("Place on grid").clicked();
-    });
     if go {
         state.pending.push_back(CommandKind::PlaceOnPlate {
             fixture: name.to_owned(),

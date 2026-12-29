@@ -123,10 +123,10 @@ mod f0_finish3d_direction;
 mod f0_finish3d_holder_tilt;
 #[path = "../finish3d_hop_height.rs"]
 mod f0_finish3d_hop_height;
-#[path = "../finish3d_one_piece.rs"]
-mod f0_finish3d_one_piece;
 #[path = "../finish3d_narrow_note.rs"]
 mod f0_finish3d_narrow_note;
+#[path = "../finish3d_one_piece.rs"]
+mod f0_finish3d_one_piece;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
 #[path = "../finish3d_roof_chords.rs"]
@@ -159,6 +159,12 @@ mod f0_first_traverse_trunnion;
 mod f0_fixture_clearance_7223;
 #[path = "../fixture_clearance_pattern_7223.rs"]
 mod f0_fixture_clearance_pattern_7223;
+#[path = "../fixture_in_work.rs"]
+mod f0_fixture_in_work;
+#[path = "../fixture_in_work_shim.rs"]
+mod f0_fixture_in_work_shim;
+#[path = "../fixture_in_work_winding.rs"]
+mod f0_fixture_in_work_winding;
 #[path = "../fixture_keys_lenient.rs"]
 mod f0_fixture_keys_lenient;
 #[path = "../fixture_law_gaps.rs"]
@@ -179,12 +185,6 @@ mod f0_fixture_mesh;
 mod f0_fixture_mesh_posed;
 #[path = "../fixture_plate.rs"]
 mod f0_fixture_plate;
-#[path = "../fixture_in_work.rs"]
-mod f0_fixture_in_work;
-#[path = "../fixture_in_work_shim.rs"]
-mod f0_fixture_in_work_shim;
-#[path = "../fixture_in_work_winding.rs"]
-mod f0_fixture_in_work_winding;
 #[path = "../fixture_plate_detect.rs"]
 mod f0_fixture_plate_detect;
 #[path = "../fixture_plate_followups.rs"]

@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::contributors;
 use crate::package::{self as pkg, PackageArgs, Packed};
 use crate::release::{Cut, ReleaseArgs, parse};
-use crate::release_bump::{bump_lock, bump_toml, check_notes, lock_diff_versions_only, unexpected_changes};
+use crate::release_bump::{
+    bump_lock, bump_toml, check_notes, lock_diff_versions_only, unexpected_changes,
+};
 use crate::release_pack::{self as pack, Os};
 
 mod packages;
@@ -37,11 +39,22 @@ fn git(root: &Path, args: &[&str]) {
     let st = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .output()
         .expect("git runs");
-    assert!(st.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&st.stderr));
+    assert!(
+        st.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&st.stderr)
+    );
 }
 
 const TOML: &str = "[workspace]\nmembers = [\"a\"]\n\n[workspace.package]\nversion = \"0.16.0\"\nedition = \"2024\"\n\n[workspace.dependencies]\nregex = { version = \"1\" }\n";
@@ -59,7 +72,11 @@ fn repo(branch: &str, version: &str) -> Repo {
     let _ = std::fs::remove_dir_all(&root);
     write(&root, "Cargo.toml", TOML);
     write(&root, "Cargo.lock", LOCK);
-    write(&root, "RELEASE_NOTES.md", &format!("# CamCraft {version}\n\nnew things\n\n---\n\n# CamCraft 0.16.0\n"));
+    write(
+        &root,
+        "RELEASE_NOTES.md",
+        &format!("# CamCraft {version}\n\nnew things\n\n---\n\n# CamCraft 0.16.0\n"),
+    );
     for f in [
         "assets/posts/fanuc.cps",
         "assets/machines/vmc.json",
@@ -84,18 +101,31 @@ fn repo(branch: &str, version: &str) -> Repo {
 }
 
 fn args(version: &str) -> ReleaseArgs {
-    ReleaseArgs { version: version.into(), title: "release".into(), no_tag: true, dry: true, ..ReleaseArgs::default() }
+    ReleaseArgs {
+        version: version.into(),
+        title: "release".into(),
+        no_tag: true,
+        dry: true,
+        ..ReleaseArgs::default()
+    }
 }
 
 fn banners(cut: &Cut) -> Vec<String> {
-    cut.out.iter().filter(|l| l.starts_with("=== ")).cloned().collect()
+    cut.out
+        .iter()
+        .filter(|l| l.starts_with("=== "))
+        .cloned()
+        .collect()
 }
 
 #[test]
 fn bump_toml_moves_only_the_workspace_version() {
     let (old, new) = bump_toml(TOML, "0.17.0").expect("bump");
     assert_eq!(old, "0.16.0");
-    assert_eq!(new, TOML.replace("version = \"0.16.0\"", "version = \"0.17.0\""));
+    assert_eq!(
+        new,
+        TOML.replace("version = \"0.16.0\"", "version = \"0.17.0\"")
+    );
     assert!(new.contains("regex = { version = \"1\" }"));
     let crlf = TOML.replace('\n', "\r\n");
     let (_, new) = bump_toml(&crlf, "0.17.0").expect("crlf bump");
@@ -109,8 +139,14 @@ fn bump_lock_moves_workspace_packages_not_registry_ones() {
     assert_eq!(n, 2, "camcraft-app and xtask");
     assert!(new.contains("name = \"camcraft-app\"\nversion = \"0.17.0\"\n"));
     assert!(new.contains("name = \"xtask\"\nversion = \"0.17.0\"\n"));
-    assert!(new.contains("name = \"other\"\nversion = \"0.16.0\"\nsource"), "registry package untouched");
-    assert!(new.starts_with("# auto\nversion = 4\n"), "the lock format version is not a package version");
+    assert!(
+        new.contains("name = \"other\"\nversion = \"0.16.0\"\nsource"),
+        "registry package untouched"
+    );
+    assert!(
+        new.starts_with("# auto\nversion = 4\n"),
+        "the lock format version is not a package version"
+    );
     let (crlf, n) = bump_lock(&LOCK.replace('\n', "\r\n"), "0.16.0", "0.17.0");
     assert_eq!(n, 2);
     assert!(crlf.contains("name = \"xtask\"\r\nversion = \"0.17.0\"\r\n"));
@@ -138,18 +174,46 @@ fn lock_diff_guard_ignores_only_line_ending_changes() {
 
 #[test]
 fn notes_need_this_versions_section_above_the_history() {
-    assert_eq!(check_notes("\u{feff}# CamCraft 0.17.0\n\nnew\n---\nold\n", "0.17.0"), Ok(2));
-    assert!(check_notes("# CamCraft 0.17.0\nnew\n", "0.17.0").expect_err("no ---").contains("no '---'"));
-    assert!(check_notes("# CamCraft 0.17.0\n---\n", "0.17.0").expect_err("none").contains("no notes"));
-    assert!(check_notes("# CamCraft 0.16.0\nx\n---\n", "0.17.0").expect_err("wrong").contains("not 0.17.0"));
-    assert!(check_notes("# CamCraft 0.17.0\n \n\n---\n", "0.17.0").expect_err("empty").contains("empty"));
+    assert_eq!(
+        check_notes("\u{feff}# CamCraft 0.17.0\n\nnew\n---\nold\n", "0.17.0"),
+        Ok(2)
+    );
+    assert!(
+        check_notes("# CamCraft 0.17.0\nnew\n", "0.17.0")
+            .expect_err("no ---")
+            .contains("no '---'")
+    );
+    assert!(
+        check_notes("# CamCraft 0.17.0\n---\n", "0.17.0")
+            .expect_err("none")
+            .contains("no notes")
+    );
+    assert!(
+        check_notes("# CamCraft 0.16.0\nx\n---\n", "0.17.0")
+            .expect_err("wrong")
+            .contains("not 0.17.0")
+    );
+    assert!(
+        check_notes("# CamCraft 0.17.0\n \n\n---\n", "0.17.0")
+            .expect_err("empty")
+            .contains("empty")
+    );
 }
 
 /// #9491: without the `---` line the release page of 0.33.0 also showed 0.32.0.
 #[test]
 fn notes_with_an_older_version_before_the_first_rule_are_refused() {
-    let why = check_notes("# CamCraft 0.33.0\n\nnew\n\n# CamCraft 0.32.0 (x)\n\nold\n---\n", "0.33.0").expect_err("two versions");
-    assert!(why.contains("line 5") && why.contains("'# CamCraft 0.32.0 (x)'") && why.contains("put a '---' line before it"), "{why}");
+    let why = check_notes(
+        "# CamCraft 0.33.0\n\nnew\n\n# CamCraft 0.32.0 (x)\n\nold\n---\n",
+        "0.33.0",
+    )
+    .expect_err("two versions");
+    assert!(
+        why.contains("line 5")
+            && why.contains("'# CamCraft 0.32.0 (x)'")
+            && why.contains("put a '---' line before it"),
+        "{why}"
+    );
     // A heading that is not a version is a part of the notes, and so is a lower one.
     let own = "# CamCraft 0.33.0\n\n# CamCraft on Linux\n## CamCraft 0.32.0 files\nnew\n---\n\n# CamCraft 0.32.0\n";
     assert_eq!(check_notes(own, "0.33.0"), Ok(4));
@@ -158,27 +222,56 @@ fn notes_with_an_older_version_before_the_first_rule_are_refused() {
 #[test]
 fn preflight_ignores_the_files_the_cut_commits() {
     let st = " M Cargo.toml\n M RELEASE_NOTES.md\n?? tmp/\n M \"odd name.rs\"\n";
-    assert_eq!(unexpected_changes(st), vec!["tmp/".to_string(), "odd name.rs".to_string()]);
+    assert_eq!(
+        unexpected_changes(st),
+        vec!["tmp/".to_string(), "odd name.rs".to_string()]
+    );
 }
 
 #[test]
 fn contributors_manifest_writes_only_sorted_public_logins() {
     let r = repo("main", "0.17.0");
-    write(&r.0, contributors::EXCLUDE, "# One login per line.\r\n  opt-OUT  \r\n\r\n");
+    write(
+        &r.0,
+        contributors::EXCLUDE,
+        "# One login per line.\r\n  opt-OUT  \r\n\r\n",
+    );
     let rows = [
-        "z-contributor\tUser", "an-automation\tBot", "A-contributor\tUser", "opt-out\tUser",
-        "neotech\tUser", "other[bot]\tUser", "A-contributor\tUser", "a-contributor\tUser",
+        "z-contributor\tUser",
+        "an-automation\tBot",
+        "A-contributor\tUser",
+        "opt-out\tUser",
+        "neotech\tUser",
+        "other[bot]\tUser",
+        "A-contributor\tUser",
+        "a-contributor\tUser",
     ];
     let manifest = r.0.join(contributors::MANIFEST);
     std::fs::remove_file(&manifest).expect("start with no manifest");
     contributors::update(&r.0, &rows.join("\r\n")).expect("write manifest");
-    assert_eq!(std::fs::read(&manifest).expect("manifest bytes"), CONTRIBUTORS.as_bytes());
+    assert_eq!(
+        std::fs::read(&manifest).expect("manifest bytes"),
+        CONTRIBUTORS.as_bytes()
+    );
     let reversed: Vec<&str> = rows.into_iter().rev().collect();
     contributors::update(&r.0, &reversed.join("\n")).expect("refresh manifest");
-    assert_eq!(std::fs::read(&manifest).expect("same bytes"), CONTRIBUTORS.as_bytes());
-    for invalid in ["name@example.test\tUser", "C:\\Users\\someone\tUser", "missing-type"] {
-        assert!(contributors::update(&r.0, invalid).is_err(), "refuse {invalid:?}");
-        assert_eq!(std::fs::read(&manifest).expect("previous bytes"), CONTRIBUTORS.as_bytes());
+    assert_eq!(
+        std::fs::read(&manifest).expect("same bytes"),
+        CONTRIBUTORS.as_bytes()
+    );
+    for invalid in [
+        "name@example.test\tUser",
+        "C:\\Users\\someone\tUser",
+        "missing-type",
+    ] {
+        assert!(
+            contributors::update(&r.0, invalid).is_err(),
+            "refuse {invalid:?}"
+        );
+        assert_eq!(
+            std::fs::read(&manifest).expect("previous bytes"),
+            CONTRIBUTORS.as_bytes()
+        );
     }
 }
 
@@ -187,7 +280,10 @@ fn zip_layout_mirrors_release_yml() {
     let r = repo("release/v0.17.0", "0.17.0");
     let bin = r.0.join("bin");
     let list = pack::stage_list(&r.0, &bin, Os::Windows).expect("stage list");
-    let rel: Vec<String> = list.iter().map(|(_, p)| p.to_string_lossy().replace('\\', "/")).collect();
+    let rel: Vec<String> = list
+        .iter()
+        .map(|(_, p)| p.to_string_lossy().replace('\\', "/"))
+        .collect();
     assert_eq!(
         rel,
         [
@@ -213,7 +309,11 @@ fn zip_layout_mirrors_release_yml() {
     );
     assert_eq!(list[0].0, bin.join("camcraft-ui.exe"));
     let linux = pack::stage_list(&r.0, &bin, Os::Linux).expect("linux list");
-    assert_eq!(linux[2].1, PathBuf::from("camcraft-sim"), "the G-code simulator ships beside camcraft-ui (#2590)");
+    assert_eq!(
+        linux[2].1,
+        PathBuf::from("camcraft-sim"),
+        "the G-code simulator ships beside camcraft-ui (#2590)"
+    );
     assert_eq!(linux[3].1, PathBuf::from("post"), "no .exe off Windows");
     // Staging copies every listed file (fake exes stand in for the build).
     for e in pack::EXES {
@@ -221,15 +321,32 @@ fn zip_layout_mirrors_release_yml() {
     }
     let stage = r.0.join("dist").join(pack::stage_name("0.17.0"));
     assert_eq!(pack::stage(&list, &stage), Ok(18));
-    assert!(stage.join("camcraft-sim.exe").is_file(), "camcraft-sim is staged beside camcraft-ui (#2590)");
-    assert_eq!(std::fs::read(stage.join(contributors::MANIFEST)).expect("staged contributor manifest"), CONTRIBUTORS.as_bytes());
+    assert!(
+        stage.join("camcraft-sim.exe").is_file(),
+        "camcraft-sim is staged beside camcraft-ui (#2590)"
+    );
+    assert_eq!(
+        std::fs::read(stage.join(contributors::MANIFEST)).expect("staged contributor manifest"),
+        CONTRIBUTORS.as_bytes()
+    );
     assert!(stage.join("assets/ui/fonts/sans.ttf").is_file());
-    assert!(stage.join("examples/first-part.camproj").is_file() && stage.join("examples/models/first-part.obj").is_file());
+    assert!(
+        stage.join("examples/first-part.camproj").is_file()
+            && stage.join("examples/models/first-part.obj").is_file()
+    );
     std::fs::remove_file(r.0.join(contributors::MANIFEST)).expect("remove contributor manifest");
-    assert!(pack::stage_list(&r.0, &bin, Os::Windows).expect_err("no manifest").contains(contributors::MANIFEST));
+    assert!(
+        pack::stage_list(&r.0, &bin, Os::Windows)
+            .expect_err("no manifest")
+            .contains(contributors::MANIFEST)
+    );
     write(&r.0, contributors::MANIFEST, CONTRIBUTORS);
     std::fs::remove_file(r.0.join("NOTICE")).expect("rm NOTICE");
-    assert!(pack::stage_list(&r.0, &bin, Os::Windows).expect_err("no NOTICE").contains("NOTICE"));
+    assert!(
+        pack::stage_list(&r.0, &bin, Os::Windows)
+            .expect_err("no NOTICE")
+            .contains("NOTICE")
+    );
     std::fs::remove_dir_all(r.0.join("examples")).expect("rm examples");
     let no_ex = pack::stage_list(&r.0, &bin, Os::Windows).expect_err("no examples");
     assert!(no_ex.contains("examples/ missing"), "{no_ex}");
@@ -240,25 +357,50 @@ fn release_build_never_builds_xtask() {
     for os in [Os::Windows, Os::Linux, Os::Macos, Os::FreeBsd] {
         for step in pack::build_steps(os) {
             assert!(!step.iter().any(|a| a == "xtask"), "{os:?}: {step:?}");
-            assert!(step.iter().any(|a| a == "-p"), "{os:?} builds named packages only");
-            assert!(step.iter().any(|a| a == "camcraft-simview"), "{os:?} builds camcraft-sim (#2590): {step:?}");
+            assert!(
+                step.iter().any(|a| a == "-p"),
+                "{os:?} builds named packages only"
+            );
+            assert!(
+                step.iter().any(|a| a == "camcraft-simview"),
+                "{os:?} builds camcraft-sim (#2590): {step:?}"
+            );
         }
     }
     let mac = pack::build_steps(Os::Macos);
-    assert_eq!(mac.len(), 1, "macOS release builds Apple Silicon only (#5844)");
-    assert!(mac[0].iter().any(|a| a == "aarch64-apple-darwin"), "macOS target is Apple Silicon: {mac:?}");
+    assert_eq!(
+        mac.len(),
+        1,
+        "macOS release builds Apple Silicon only (#5844)"
+    );
+    assert!(
+        mac[0].iter().any(|a| a == "aarch64-apple-darwin"),
+        "macOS target is Apple Silicon: {mac:?}"
+    );
 }
 
 #[test]
 fn parse_takes_release_ps1s_switches() {
-    let a: Vec<String> =
-        ["--version", "1.2.3", "--no-tag", "--skip-gate", "--skip-build", "--installer", "--dry-run", "--title", "T"]
-            .map(String::from)
-            .to_vec();
+    let a: Vec<String> = [
+        "--version",
+        "1.2.3",
+        "--no-tag",
+        "--skip-gate",
+        "--skip-build",
+        "--installer",
+        "--dry-run",
+        "--title",
+        "T",
+    ]
+    .map(String::from)
+    .to_vec();
     let r = parse(&a).expect("parse");
     assert!(r.no_tag && r.skip_gate && r.skip_build && r.installer && r.dry);
     assert_eq!((r.version.as_str(), r.title.as_str()), ("1.2.3", "T"));
-    assert!(parse(&["--no-tag".to_string()]).is_err(), "--version is required");
+    assert!(
+        parse(&["--no-tag".to_string()]).is_err(),
+        "--version is required"
+    );
     assert!(parse(&["--version".to_string(), "1.2.3".into(), "--tag".into()]).is_err());
 }
 
@@ -279,33 +421,79 @@ fn dry_run_walks_the_ten_phases_and_changes_nothing() {
         "installer",
         "done",
     ];
-    let want: Vec<String> =
-        phases.iter().enumerate().map(|(i, p)| format!("=== Phase {}/10: {p} ===", i + 1)).collect();
+    let want: Vec<String> = phases
+        .iter()
+        .enumerate()
+        .map(|(i, p)| format!("=== Phase {}/10: {p} ===", i + 1))
+        .collect();
     assert_eq!(banners(&cut), want);
-    assert!(cut.out.iter().any(|l| l == "workspace version: 0.16.0 -> 9.9.9"));
-    assert!(cut.out.iter().any(|l| l.starts_with("[dry-run] cargo build -j 6 --release -p camcraft-ui")));
-    assert_eq!(std::fs::read_to_string(r.0.join("Cargo.toml")).expect("toml"), TOML, "dry run wrote nothing");
+    assert!(
+        cut.out
+            .iter()
+            .any(|l| l == "workspace version: 0.16.0 -> 9.9.9")
+    );
+    assert!(
+        cut.out
+            .iter()
+            .any(|l| l.starts_with("[dry-run] cargo build -j 6 --release -p camcraft-ui"))
+    );
+    assert_eq!(
+        std::fs::read_to_string(r.0.join("Cargo.toml")).expect("toml"),
+        TOML,
+        "dry run wrote nothing"
+    );
     assert!(!r.0.join("dist").exists());
 
-    let mut linux = Cut::new(&r.0, ReleaseArgs { skip_gate: true, ..args("9.9.9") }, Os::Linux);
+    let mut linux = Cut::new(
+        &r.0,
+        ReleaseArgs {
+            skip_gate: true,
+            ..args("9.9.9")
+        },
+        Os::Linux,
+    );
     assert_eq!(linux.phases(), Ok(()));
-    assert!(banners(&linux).contains(&"=== Phase 8/10: package (scripts/package-linux.sh) ===".to_string()));
+    assert!(
+        banners(&linux)
+            .contains(&"=== Phase 8/10: package (scripts/package-linux.sh) ===".to_string())
+    );
     assert!(linux.out.iter().any(|l| l == "skipped (--skip-gate)"));
 }
 
 #[test]
 fn release_command_checks_known_fail_issues_before_the_gate() {
     let r = repo("release/v9.9.9", "9.9.9");
-    write(&r.0, "crates/motion/src/lib.rs", "#[test]\n#[ignore = \"known-fail #123 | lib | example | expected failure\"]\nfn example() {\n// known-fail-assert\nassert!(false, \"expected failure\");\n}\n");
+    write(
+        &r.0,
+        "crates/motion/src/lib.rs",
+        "#[test]\n#[ignore = \"known-fail #123 | lib | example | expected failure\"]\nfn example() {\n// known-fail-assert\nassert!(false, \"expected failure\");\n}\n",
+    );
     let mut cut = Cut::new(&r.0, args("9.9.9"), Os::Linux);
     cut.phases().unwrap();
-    let check = cut.out.iter().position(|s| s == "known fail: #123 state not read (dry run)").expect("issue check");
-    let gate = cut.out.iter().position(|s| s == "cargo xtask gate release (in process)").expect("gate");
+    let check = cut
+        .out
+        .iter()
+        .position(|s| s == "known fail: #123 state not read (dry run)")
+        .expect("issue check");
+    let gate = cut
+        .out
+        .iter()
+        .position(|s| s == "cargo xtask gate release (in process)")
+        .expect("gate");
     assert!(check < gate);
 
-    write(&r.0, "crates/motion/src/lib.rs", "#[test]\n#[ignore = \"known-fail #0\"]\nfn example() {}\n");
+    write(
+        &r.0,
+        "crates/motion/src/lib.rs",
+        "#[test]\n#[ignore = \"known-fail #0\"]\nfn example() {}\n",
+    );
     let mut invalid = Cut::new(&r.0, args("9.9.9"), Os::Linux);
-    assert!(invalid.phases().unwrap_err().contains("invalid known-fail marker"));
+    assert!(
+        invalid
+            .phases()
+            .unwrap_err()
+            .contains("invalid known-fail marker")
+    );
     assert!(!invalid.out.iter().any(|s| s.contains("version bump")));
 }
 
@@ -314,10 +502,34 @@ fn refusals_are_named() {
     let r = repo("main", "9.9.9");
     let mut on_main = Cut::new(&r.0, args("9.9.9"), Os::Windows);
     assert!(on_main.phases().expect_err("main").contains("not on main"));
-    let mut tagging = Cut::new(&r.0, ReleaseArgs { no_tag: false, ..args("9.9.9") }, Os::Windows);
-    assert!(tagging.phases().expect_err("tag").contains("branch-protected"));
-    let mut installer = Cut::new(&r.0, ReleaseArgs { installer: true, ..args("9.9.9") }, Os::Linux);
-    assert!(installer.phases().expect_err("installer").contains("Windows only"));
+    let mut tagging = Cut::new(
+        &r.0,
+        ReleaseArgs {
+            no_tag: false,
+            ..args("9.9.9")
+        },
+        Os::Windows,
+    );
+    assert!(
+        tagging
+            .phases()
+            .expect_err("tag")
+            .contains("branch-protected")
+    );
+    let mut installer = Cut::new(
+        &r.0,
+        ReleaseArgs {
+            installer: true,
+            ..args("9.9.9")
+        },
+        Os::Linux,
+    );
+    assert!(
+        installer
+            .phases()
+            .expect_err("installer")
+            .contains("Windows only")
+    );
     let mut bad = Cut::new(&r.0, args("9.9"), Os::Windows);
     assert!(bad.phases().expect_err("version").contains("X.Y.Z"));
     let rb = repo("release/v9.9.9", "9.9.8");
@@ -336,8 +548,17 @@ fn pkg_args(version: Option<&str>, root: &Path, dry: bool) -> PackageArgs {
 
 #[test]
 fn package_parse_takes_its_flags() {
-    let a: Vec<String> =
-        ["--version", "1.2.3", "--out", "o", "--bin-dir", "b", "--dry-run"].map(String::from).to_vec();
+    let a: Vec<String> = [
+        "--version",
+        "1.2.3",
+        "--out",
+        "o",
+        "--bin-dir",
+        "b",
+        "--dry-run",
+    ]
+    .map(String::from)
+    .to_vec();
     let p = pkg::parse(&a).expect("parse");
     assert_eq!(
         p,
@@ -348,8 +569,16 @@ fn package_parse_takes_its_flags() {
             dry: true
         }
     );
-    assert_eq!(pkg::parse(&[]), Ok(PackageArgs::default()), "version defaults to post.exe's");
-    assert!(pkg::parse(&["--out".to_string()]).expect_err("value").contains("--out needs a value"));
+    assert_eq!(
+        pkg::parse(&[]),
+        Ok(PackageArgs::default()),
+        "version defaults to post.exe's"
+    );
+    assert!(
+        pkg::parse(&["--out".to_string()])
+            .expect_err("value")
+            .contains("--out needs a value")
+    );
     assert!(pkg::parse(&["--tag".to_string()]).is_err());
 }
 
@@ -358,11 +587,34 @@ fn package_dry_run_lists_the_release_yml_tree_on_any_host() {
     let r = repo("main", "0.17.0");
     for os in [Os::Windows, Os::Linux, Os::Macos] {
         let mut out = Vec::new();
-        let p = pkg::package(&r.0, &pkg_args(Some("0.17.0"), &r.0, true), os, &mut |l| out.push(l)).expect("dry");
+        let p = pkg::package(&r.0, &pkg_args(Some("0.17.0"), &r.0, true), os, &mut |l| {
+            out.push(l)
+        })
+        .expect("dry");
         let stage = r.0.join("dist").join("camcraft-0.17.0-win-x64");
-        assert_eq!(p, Packed { version: "0.17.0".into(), stage: stage.clone(), zip: r.0.join("dist/camcraft-0.17.0-win-x64.zip"), files: 18 });
-        let listed: Vec<&str> = out.iter().filter_map(|l| l.strip_prefix("[dry-run]   ")).collect();
-        assert_eq!(listed[..4], ["camcraft-ui.exe", "camcraft-cli.exe", "camcraft-sim.exe", "post.exe"], "{os:?}: always the win-x64 exes");
+        assert_eq!(
+            p,
+            Packed {
+                version: "0.17.0".into(),
+                stage: stage.clone(),
+                zip: r.0.join("dist/camcraft-0.17.0-win-x64.zip"),
+                files: 18
+            }
+        );
+        let listed: Vec<&str> = out
+            .iter()
+            .filter_map(|l| l.strip_prefix("[dry-run]   "))
+            .collect();
+        assert_eq!(
+            listed[..4],
+            [
+                "camcraft-ui.exe",
+                "camcraft-cli.exe",
+                "camcraft-sim.exe",
+                "post.exe"
+            ],
+            "{os:?}: always the win-x64 exes"
+        );
         assert_eq!(listed.len(), 18);
         assert!(listed.contains(&contributors::MANIFEST));
         assert!(out.iter().any(|l| l.contains("Compress-Archive")));
@@ -370,16 +622,34 @@ fn package_dry_run_lists_the_release_yml_tree_on_any_host() {
     }
     let mut sink = |_: String| {};
     let no_version = pkg::package(&r.0, &pkg_args(None, &r.0, true), Os::Windows, &mut sink);
-    assert!(no_version.expect_err("dry needs a version").contains("--version"));
-    let bad = pkg::package(&r.0, &pkg_args(Some("0.17"), &r.0, true), Os::Windows, &mut sink);
+    assert!(
+        no_version
+            .expect_err("dry needs a version")
+            .contains("--version")
+    );
+    let bad = pkg::package(
+        &r.0,
+        &pkg_args(Some("0.17"), &r.0, true),
+        Os::Windows,
+        &mut sink,
+    );
     assert!(bad.expect_err("X.Y.Z").contains("X.Y.Z"));
 }
 
 #[test]
 fn package_refuses_a_real_zip_off_windows_by_name() {
     let r = repo("main", "0.17.0");
-    let e = pkg::package(&r.0, &pkg_args(Some("0.17.0"), &r.0, false), Os::Linux, &mut |_| {}).expect_err("linux");
-    assert!(e.contains("not built on linux") && e.contains("--dry-run"), "{e}");
+    let e = pkg::package(
+        &r.0,
+        &pkg_args(Some("0.17.0"), &r.0, false),
+        Os::Linux,
+        &mut |_| {},
+    )
+    .expect_err("linux");
+    assert!(
+        e.contains("not built on linux") && e.contains("--dry-run"),
+        "{e}"
+    );
     assert!(!r.0.join("dist").exists());
 }
 
@@ -392,11 +662,17 @@ fn package_reports_what_github_actions_steps_read() {
         files: 17,
     };
     let out = p.github_output();
-    assert_eq!(out[0], "version=0.17.0", "release.yml's windows job output `version`");
+    assert_eq!(
+        out[0], "version=0.17.0",
+        "release.yml's windows job output `version`"
+    );
     assert!(out[1].starts_with("stage=") && out[1].ends_with("camcraft-0.17.0-win-x64"));
     assert!(out[2].starts_with("zip="));
     assert_eq!(p.github_env(), ["CAMCRAFT_VERSION=0.17.0"]);
-    assert_eq!(pkg::version_from_post("post 0.17.0\n"), Some("0.17.0".into()));
+    assert_eq!(
+        pkg::version_from_post("post 0.17.0\n"),
+        Some("0.17.0".into())
+    );
     assert_eq!(pkg::version_from_post("post\n"), None);
     let r = repo("main", "0.17.0");
     let f = r.0.join("gh_output");

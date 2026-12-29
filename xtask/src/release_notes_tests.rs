@@ -3,17 +3,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::release_notes::{fetch_known_issues, fetch_merged_prs, parse, PR_JSON_FIELDS};
+use crate::release_notes::{PR_JSON_FIELDS, fetch_known_issues, fetch_merged_prs, parse};
 use crate::release_notes_fmt::{
-    build_changelog_rows, extract_changelog_line, extract_issue_refs, header_version, is_breaking,
-    parse_merge_pr_number, render_release_notes_section, update_changelog, update_release_notes,
-    ChangelogEntry, KnownIssue, MergedCommit, NotesInput, PrMeta,
+    ChangelogEntry, KnownIssue, MergedCommit, NotesInput, PrMeta, build_changelog_rows,
+    extract_changelog_line, extract_issue_refs, header_version, is_breaking, parse_merge_pr_number,
+    render_release_notes_section, update_changelog, update_release_notes,
 };
 use crate::release_notes_range::{pick_from_tag, version_key};
 
 #[test]
 fn parses_merge_pr_numbers_and_changelog_lines() {
-    assert_eq!(parse_merge_pr_number("Merge pull request #5456 from mkinney/issue/5443"), Some(5456));
+    assert_eq!(
+        parse_merge_pr_number("Merge pull request #5456 from mkinney/issue/5443"),
+        Some(5456)
+    );
     assert_eq!(parse_merge_pr_number("Merge branch 'main'"), None);
 
     assert_eq!(
@@ -34,7 +37,10 @@ fn parses_merge_pr_numbers_and_changelog_lines() {
         vec![10, 20, 30, 40]
     );
     assert!(is_breaking("feat!: bump format", ""));
-    assert!(is_breaking("feat: something", "BREAKING CHANGE: old files refused"));
+    assert!(is_breaking(
+        "feat: something",
+        "BREAKING CHANGE: old files refused"
+    ));
     assert!(!is_breaking("fix(post): minor", "no breaking"));
 }
 
@@ -113,7 +119,9 @@ fn builds_changelog_rows_with_fallback_and_none_omission() {
 
     let existing_cl = "# Changelog\n\n| Commit | Date | Change | Version |\n|---|---|---|---|\n| ddd444444 | 2026-12-02 | Prior unreleased row (PR #499) | Unreleased |\n| eee555555 | 2026-12-01 | Old shipped item (PR #400) | 0.29.0 |\n";
     let updated_cl = update_changelog(existing_cl, &rows, "0.30.0").expect("changelog");
-    assert!(updated_cl.contains("| ddd444444 | 2026-12-02 | Prior unreleased row (PR #499) | 0.30.0 |"));
+    assert!(
+        updated_cl.contains("| ddd444444 | 2026-12-02 | Prior unreleased row (PR #499) | 0.30.0 |")
+    );
     assert!(!updated_cl.contains("| Unreleased |"));
     let updated_cl_again = update_changelog(&updated_cl, &rows, "0.30.0").expect("idempotent");
     assert_eq!(updated_cl, updated_cl_again);
@@ -128,7 +136,8 @@ fn builds_changelog_rows_with_fallback_and_none_omission() {
     let updated_rn = update_release_notes(existing_rn, "0.30.0", &section).expect("notes");
     assert!(updated_rn.starts_with("# CamCraft 0.30.0"));
     assert!(updated_rn.contains("\n---\n\n# CamCraft 0.29.0"));
-    let updated_rn_again = update_release_notes(&updated_rn, "0.30.0", &section).expect("notes idempotent");
+    let updated_rn_again =
+        update_release_notes(&updated_rn, "0.30.0", &section).expect("notes idempotent");
     assert_eq!(updated_rn, updated_rn_again);
 }
 
@@ -151,8 +160,16 @@ fn filters_cut_list_from_known_issues_and_fetches_missing_prs() {
     assert_eq!(
         known,
         vec![
-            KnownIssue { number: 104, priority: "P1", title: "Open P1".into() },
-            KnownIssue { number: 103, priority: "P2", title: "Open P2".into() },
+            KnownIssue {
+                number: 104,
+                priority: "P1",
+                title: "Open P1".into()
+            },
+            KnownIssue {
+                number: 103,
+                priority: "P2",
+                title: "Open P2".into()
+            },
         ]
     );
 }
@@ -164,9 +181,27 @@ fn strict_gh(calls: &mut Vec<Vec<String>>, args: &[&str]) -> Result<String, Stri
     if args.iter().any(|a| a.contains("closingIssuesReferences")) {
         return Err("gh failed: Unknown JSON field: \"closingIssuesReferences\"".into());
     }
-    const LIST: [&str; 10] =
-        ["pr", "list", "-R", "NeoTech/Camcraft", "--state", "merged", "--limit", "500", "--json", "number,title,body"];
-    const VIEW: [&str; 7] = ["pr", "view", "9", "-R", "NeoTech/Camcraft", "--json", "number,title,body"];
+    const LIST: [&str; 10] = [
+        "pr",
+        "list",
+        "-R",
+        "NeoTech/Camcraft",
+        "--state",
+        "merged",
+        "--limit",
+        "500",
+        "--json",
+        "number,title,body",
+    ];
+    const VIEW: [&str; 7] = [
+        "pr",
+        "view",
+        "9",
+        "-R",
+        "NeoTech/Camcraft",
+        "--json",
+        "number,title,body",
+    ];
     if args == LIST {
         Ok(r#"[{"number":10,"title":"fix: one","body":"Changelog: One\nFixes #54"}]"#.into())
     } else if args == VIEW {
@@ -181,16 +216,27 @@ fn pr_metadata_calls_use_the_supported_gh_field_contract() {
     assert_eq!(PR_JSON_FIELDS, "number,title,body");
     let mut calls = Vec::new();
     let mut gh = |args: &[&str]| strict_gh(&mut calls, args);
-    let prs = fetch_merged_prs("NeoTech/Camcraft", &[10, 9], &mut gh).expect("both paths work with gh 2.45");
+    let prs = fetch_merged_prs("NeoTech/Camcraft", &[10, 9], &mut gh)
+        .expect("both paths work with gh 2.45");
     assert_eq!(prs.get(&10).expect("10").title, "fix: one");
-    assert_eq!(extract_issue_refs(&prs.get(&10).expect("10").body), vec![54]);
+    assert_eq!(
+        extract_issue_refs(&prs.get(&10).expect("10").body),
+        vec![54]
+    );
     assert_eq!(extract_issue_refs(&prs.get(&9).expect("9").body), vec![55]);
-    assert_eq!(calls.len(), 2, "one list call and one view fallback: {calls:?}");
+    assert_eq!(
+        calls.len(),
+        2,
+        "one list call and one view fallback: {calls:?}"
+    );
 }
 
 #[test]
 fn replaces_only_the_section_whose_complete_version_matches() {
-    assert_eq!(header_version("# CamCraft 10.30.0 (clean-room implementation)"), Some("10.30.0"));
+    assert_eq!(
+        header_version("# CamCraft 10.30.0 (clean-room implementation)"),
+        Some("10.30.0")
+    );
     assert_eq!(header_version("# CamCraft 0.30.0"), Some("0.30.0"));
     assert_eq!(header_version("CamCraft 0.30.0"), None);
     assert_eq!(header_version("# Notes for 0.30.0"), None);
@@ -198,9 +244,18 @@ fn replaces_only_the_section_whose_complete_version_matches() {
     let existing = "# CamCraft 10.30.0 (clean-room implementation)\n\nSENTINEL ten-thirty.\n\n---\n\n# CamCraft 0.29.0 (clean-room implementation)\n\nOld notes.\n";
     let section = "# CamCraft 0.30.0 (clean-room implementation)\n\nReleased 2026-12-04.";
     let updated = update_release_notes(existing, "0.30.0", section).expect("notes");
-    assert!(updated.starts_with("# CamCraft 0.30.0 (clean-room implementation)"), "{updated}");
-    assert!(updated.contains("# CamCraft 10.30.0 (clean-room implementation)\n\nSENTINEL ten-thirty."), "{updated}");
-    assert!(updated.contains("# CamCraft 0.29.0 (clean-room implementation)\n\nOld notes."), "{updated}");
+    assert!(
+        updated.starts_with("# CamCraft 0.30.0 (clean-room implementation)"),
+        "{updated}"
+    );
+    assert!(
+        updated.contains("# CamCraft 10.30.0 (clean-room implementation)\n\nSENTINEL ten-thirty."),
+        "{updated}"
+    );
+    assert!(
+        updated.contains("# CamCraft 0.29.0 (clean-room implementation)\n\nOld notes."),
+        "{updated}"
+    );
     // A second run replaces its own section and still keeps both older sections.
     let again = update_release_notes(&updated, "0.30.0", section).expect("notes idempotent");
     assert_eq!(updated, again);
@@ -212,15 +267,31 @@ fn a_replaced_section_takes_no_older_version_with_it() {
     let existing = "# CamCraft 0.33.0\n\nFirst run.\n\n# CamCraft 0.32.0\n\nOld notes.\n\n---\n\n# CamCraft 0.31.0\n\nOlder.\n";
     let section = "# CamCraft 0.33.0\n\nSecond run.";
     let why = update_release_notes(existing, "0.33.0", section).expect_err("0.32.0 would be lost");
-    assert!(why.contains("line 5") && why.contains("'# CamCraft 0.32.0'"), "{why}");
+    assert!(
+        why.contains("line 5") && why.contains("'# CamCraft 0.32.0'"),
+        "{why}"
+    );
     let mended = existing.replace("\n# CamCraft 0.32.0", "\n---\n\n# CamCraft 0.32.0");
     let updated = update_release_notes(&mended, "0.33.0", section).expect("notes");
-    assert!(updated.contains("Second run.") && !updated.contains("First run.") && updated.contains("Old notes."), "{updated}");
+    assert!(
+        updated.contains("Second run.")
+            && !updated.contains("First run.")
+            && updated.contains("Old notes."),
+        "{updated}"
+    );
 }
 
 #[test]
 fn default_start_tag_is_the_newest_tag_older_than_the_release() {
-    let tags = ["v0.27.0", "v0.29.0", "v0.9.0", "v0.28.0", "v0.10.0", "vnext.0.0", ""];
+    let tags = [
+        "v0.27.0",
+        "v0.29.0",
+        "v0.9.0",
+        "v0.28.0",
+        "v0.10.0",
+        "vnext.0.0",
+        "",
+    ];
     assert_eq!(pick_from_tag(tags, "0.28.0"), Some("v0.27.0"));
     assert_eq!(pick_from_tag(tags, "0.30.0"), Some("v0.29.0"));
     assert_eq!(pick_from_tag(tags, "0.10.0"), Some("v0.9.0"));
@@ -241,6 +312,9 @@ fn cli_parser_rejects_bad_version_and_accepts_cut_list() {
     assert!(parsed.dry_run);
     assert_eq!(parsed.cut_list, BTreeSet::from([12, 34]));
 
-    let bad: Vec<String> = ["--version", "0.30"].iter().map(|s| (*s).to_string()).collect();
+    let bad: Vec<String> = ["--version", "0.30"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
     assert!(parse(&bad).is_err());
 }

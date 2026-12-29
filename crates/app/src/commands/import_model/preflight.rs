@@ -6,18 +6,31 @@
 
 use std::path::Path;
 
-use super::{import, native, step_budget, CommandError, Unit};
+use super::{CommandError, Unit, import, native, step_budget};
 
 /// A qualified native file (#1873): the external cadmpeg program converts
 /// it to STEP, and the STEP importer reads the result.
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn converted(path: &Path, budget: usize, units: Option<Unit>) -> Result<import::Graded, CommandError> {
-    import::cadmpeg::load_open_within(path, budget, &import::cadmpeg::Settings::from_prefs(), units)
+pub(super) fn converted(
+    path: &Path,
+    budget: usize,
+    units: Option<Unit>,
+) -> Result<import::Graded, CommandError> {
+    import::cadmpeg::load_open_within(
+        path,
+        budget,
+        &import::cadmpeg::Settings::from_prefs(),
+        units,
+    )
 }
 
 /// A browser cannot start a program: refuse by name.
 #[cfg(target_arch = "wasm32")]
-pub(super) fn converted(path: &Path, _budget: usize, _units: Option<Unit>) -> Result<import::Graded, CommandError> {
+pub(super) fn converted(
+    path: &Path,
+    _budget: usize,
+    _units: Option<Unit>,
+) -> Result<import::Graded, CommandError> {
     Err(CommandError::Needs(no_converter(path)))
 }
 
@@ -45,10 +58,15 @@ pub(super) fn no_converter(path: &Path) -> String {
 /// tessellator (mesh only). A budget outside `step_budget`'s bounds, or
 /// one given for a file that does not become STEP (its mesh is the file;
 /// nothing would honour it), is refused by name.
-pub(super) fn checked_budget(path: &Path, facet_budget: Option<u64>) -> Result<usize, CommandError> {
+pub(super) fn checked_budget(
+    path: &Path,
+    facet_budget: Option<u64>,
+) -> Result<usize, CommandError> {
     let route = native::route(path);
     if route == native::Route::Unqualified {
-        return Err(CommandError::UnsupportedType(native::extension(path).to_ascii_uppercase()));
+        return Err(CommandError::UnsupportedType(
+            native::extension(path).to_ascii_uppercase(),
+        ));
     }
     match facet_budget {
         None => Ok(import::MAX_FACETS),

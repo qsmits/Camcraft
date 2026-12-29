@@ -13,21 +13,23 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::operation::{KindInfo, Section, SrcRef};
 use crate::model;
+use crate::operation::{KindInfo, Section, SrcRef};
 
 /// The source of a new operation of kind `kind` (an index into
 /// `KindInfo::ALL`): the one part for a turning kind, else the stock.
 #[must_use]
 pub fn seed_source(world: &World, kind: usize) -> SrcRef {
-    let turning = KindInfo::ALL.get(kind).is_some_and(|k| k.section == Section::Turning);
+    let turning = KindInfo::ALL
+        .get(kind)
+        .is_some_and(|k| k.section == Section::Turning);
     if !turning {
         return SrcRef::Stock;
     }
     let skip = crate::stock_source::stock_only_model(world);
-    let mut parts = model::model_entities(world)
-        .into_iter()
-        .filter(|(_, e)| crate::stock_source::judged(world, e, skip) && crate::stock_source::has_body(world, e));
+    let mut parts = model::model_entities(world).into_iter().filter(|(_, e)| {
+        crate::stock_source::judged(world, e, skip) && crate::stock_source::has_body(world, e)
+    });
     match (parts.next(), parts.next()) {
         (Some((name, _)), None) => SrcRef::Entity(name),
         _ => SrcRef::Stock,

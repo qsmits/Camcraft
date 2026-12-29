@@ -29,8 +29,12 @@ const SAME_Z: f64 = 1e-6;
 pub(super) fn supported(links: &Links) -> Result<(), &'static str> {
     match links.transition {
         None | Some(Entry3D::Helix) => Ok(()),
-        Some(Entry3D::Plunge) => Err("does not plan a plunge level transition yet: it enters each level by a helix"),
-        Some(Entry3D::Ramp) => Err("does not plan a ramp level transition yet: it enters each level by a helix"),
+        Some(Entry3D::Plunge) => {
+            Err("does not plan a plunge level transition yet: it enters each level by a helix")
+        }
+        Some(Entry3D::Ramp) => {
+            Err("does not plan a ramp level transition yet: it enters each level by a helix")
+        }
         Some(_) => Err("does not plan this level transition yet: it enters each level by a helix"),
     }
 }
@@ -48,7 +52,11 @@ pub(super) fn relink(path: Toolpath, p: &PocketParams) -> Result<Toolpath, GenEr
             i += 1;
             continue;
         };
-        let kind = if hop.deeper(&moves) { p.links.level } else { p.links.pass };
+        let kind = if hop.deeper(&moves) {
+            p.links.level
+        } else {
+            p.links.pass
+        };
         let planned = match kind {
             Link::KeepDown => match keep_down(p, &moves, &out, &hop) {
                 Ok(m) => Some(m),
@@ -96,7 +104,9 @@ impl Hop {
         let across = i + 1;
         let cut = |m: &Move| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= SAME_Z;
         let end = (across + 1..moves.len()).find(|&k| cut(&moves[k]))?;
-        let descends = moves[across + 1..end].iter().all(|m| m.kind != MoveKind::Rapid && m.to.z <= m.from.z + SAME_Z);
+        let descends = moves[across + 1..end]
+            .iter()
+            .all(|m| m.kind != MoveKind::Rapid && m.to.z <= m.from.z + SAME_Z);
         descends.then_some(Hop { up: i, across, end })
     }
 
@@ -119,9 +129,14 @@ fn retract(p: &PocketParams, moves: &[Move], hop: &Hop) -> Vec<Move> {
     let Some(first) = descent.first() else {
         return moves[hop.up..hop.end].to_vec();
     };
-    let plunge = first.arc.is_none() && (first.to.x - first.from.x).hypot(first.to.y - first.from.y) <= SAME_Z;
+    let plunge = first.arc.is_none()
+        && (first.to.x - first.from.x).hypot(first.to.y - first.from.y) <= SAME_Z;
     let foot = if plunge { first.to.z } else { first.from.z };
-    let h = p.retract_z.unwrap_or(p.clearance_z).max(foot).min(p.clearance_z);
+    let h = p
+        .retract_z
+        .unwrap_or(p.clearance_z)
+        .max(foot)
+        .min(p.clearance_z);
     let a = moves[hop.up].from;
     let b = first.from;
     let mut out = vec![
@@ -129,14 +144,25 @@ fn retract(p: &PocketParams, moves: &[Move], hop: &Hop) -> Vec<Move> {
         rapid(Point3::new(a.x, a.y, h), Point3::new(b.x, b.y, h)),
     ];
     if plunge {
-        let m = Move { from: Point3::new(b.x, b.y, h), ..*first };
+        let m = Move {
+            from: Point3::new(b.x, b.y, h),
+            ..*first
+        };
         if (m.from.z - m.to.z).abs() > SAME_Z {
             out.push(m);
         }
         out.extend_from_slice(&descent[1..]);
     } else {
         if h > b.z + SAME_Z {
-            out.push(Move { kind: MoveKind::Plunge, from: Point3::new(b.x, b.y, h), to: b, feed: Some(p.plunge_feed), arc: None, axis: None, rotary: None });
+            out.push(Move {
+                kind: MoveKind::Plunge,
+                from: Point3::new(b.x, b.y, h),
+                to: b,
+                feed: Some(p.plunge_feed),
+                arc: None,
+                axis: None,
+                rotary: None,
+            });
         }
         out.extend_from_slice(descent);
     }
@@ -144,14 +170,27 @@ fn retract(p: &PocketParams, moves: &[Move], hop: &Hop) -> Vec<Move> {
 }
 
 fn rapid(from: Point3, to: Point3) -> Move {
-    Move { kind: MoveKind::Rapid, from, to, feed: None, arc: None, axis: None, rotary: None }
+    Move {
+        kind: MoveKind::Rapid,
+        from,
+        to,
+        feed: None,
+        arc: None,
+        axis: None,
+        rotary: None,
+    }
 }
 
 /// The keep-down link of `hop`: a line at the depth of the cut that it
 /// leaves to where the descent reaches that depth, then the rest of the
 /// descent. `done` is the path so far, whose cuts at that depth clear the
 /// line.
-fn keep_down(p: &PocketParams, moves: &[Move], done: &[Move], hop: &Hop) -> Result<Vec<Move>, &'static str> {
+fn keep_down(
+    p: &PocketParams,
+    moves: &[Move],
+    done: &[Move],
+    hop: &Hop,
+) -> Result<Vec<Move>, &'static str> {
     let a = moves[hop.up].from;
     let descent = &moves[hop.across + 1..hop.end];
     let k = descent.iter().position(|m| m.to.z < a.z - SAME_Z);
@@ -171,17 +210,41 @@ fn keep_down(p: &PocketParams, moves: &[Move], done: &[Move], hop: &Hop) -> Resu
         return Err(TOO_LONG);
     }
     let r = p.tool_diameter * 0.5;
-    let cut: Vec<Vec<Point2>> = done.iter().filter(|m| m.kind == MoveKind::Feed && (m.from.z - a.z).abs() <= SAME_Z && (m.to.z - a.z).abs() <= SAME_Z).map(sampled).collect();
+    let cut: Vec<Vec<Point2>> = done
+        .iter()
+        .filter(|m| {
+            m.kind == MoveKind::Feed
+                && (m.from.z - a.z).abs() <= SAME_Z
+                && (m.to.z - a.z).abs() <= SAME_Z
+        })
+        .map(sampled)
+        .collect();
     if cut.is_empty() {
         return Err(NOT_PROVED);
     }
-    let cleared = Region::sweep(&cut, r).and_then(|u| u.offset(-r)).map_err(|_| NOT_PROVED)?;
-    let out = cleared.clip_polyline(&[a2, b2], false).map_err(|_| NOT_PROVED)?;
-    let outside: f64 = out.iter().flat_map(|s| s.windows(2)).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let cleared = Region::sweep(&cut, r)
+        .and_then(|u| u.offset(-r))
+        .map_err(|_| NOT_PROVED)?;
+    let out = cleared
+        .clip_polyline(&[a2, b2], false)
+        .map_err(|_| NOT_PROVED)?;
+    let outside: f64 = out
+        .iter()
+        .flat_map(|s| s.windows(2))
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum();
     if outside > OUTSIDE {
         return Err(NOT_PROVED);
     }
-    let mut line = vec![Move { kind: MoveKind::Feed, from: a, to: Point3::new(to.x, to.y, a.z), feed: Some(p.feed), arc: None, axis: None, rotary: None }];
+    let mut line = vec![Move {
+        kind: MoveKind::Feed,
+        from: a,
+        to: Point3::new(to.x, to.y, a.z),
+        feed: Some(p.feed),
+        arc: None,
+        axis: None,
+        rotary: None,
+    }];
     line.extend(rest);
     Ok(line)
 }
@@ -193,7 +256,11 @@ fn sweep_of(m: &Move, c: Point2, ccw: bool) -> f64 {
     let tau = std::f64::consts::TAU;
     let a0 = (m.from.y - c.y).atan2(m.from.x - c.x);
     let a1 = (m.to.y - c.y).atan2(m.to.x - c.x);
-    let s = if ccw { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
+    let s = if ccw {
+        (a1 - a0).rem_euclid(tau)
+    } else {
+        -(a0 - a1).rem_euclid(tau)
+    };
     if s.abs() < 1e-12 && (m.from.z - m.to.z).abs() > SAME_Z {
         if ccw { tau } else { -tau }
     } else {
@@ -211,7 +278,11 @@ fn split(m: &Move, z: f64) -> Option<(Point3, Move)> {
     }
     let t = ((m.from.z - z) / dz).clamp(0.0, 1.0);
     let at = match &m.arc {
-        None => Point3::new(m.from.x + t * (m.to.x - m.from.x), m.from.y + t * (m.to.y - m.from.y), z),
+        None => Point3::new(
+            m.from.x + t * (m.to.x - m.from.x),
+            m.from.y + t * (m.to.y - m.from.y),
+            z,
+        ),
         Some(arc) => {
             let c = arc.center;
             let a0 = (m.from.y - c.y).atan2(m.from.x - c.x);
@@ -233,5 +304,8 @@ fn sampled(m: &Move) -> Vec<Point2> {
     let rad = (m.from.x - c.x).hypot(m.from.y - c.y);
     let s = sweep_of(m, c, arc.ccw);
     let n = ((s.abs() * rad / 0.05).ceil() as usize).clamp(2, 4096);
-    (0..=n).map(|k| a0 + s * (k as f64) / (n as f64)).map(|a| Point2::new(c.x + rad * a.cos(), c.y + rad * a.sin())).collect()
+    (0..=n)
+        .map(|k| a0 + s * (k as f64) / (n as f64))
+        .map(|a| Point2::new(c.x + rad * a.cos(), c.y + rad * a.sin()))
+        .collect()
 }

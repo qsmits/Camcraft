@@ -15,11 +15,9 @@
 //! Gate map (#1840): covers camcraft_motion::finishing3d (scan, rings, raster).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{
-    parallel, waterline, Finish3DParams, FinishPattern, GapLink,
-};
+use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink, parallel, waterline};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_sim::stock_sim::{dist_seg_tri, Backend, SimOp, Stock, DEV_TOL};
+use camcraft_sim::stock_sim::{Backend, DEV_TOL, SimOp, Stock, dist_seg_tri};
 
 const R: f64 = 3.0;
 
@@ -61,9 +59,17 @@ fn extrude_xz_ccw(poly: &[(f64, f64)], y0: f64, y1: f64) -> Vec<Triangle> {
         let (xa, za) = poly[i];
         let (xb, zb) = poly[i + 1];
         // Front (-y) face: i x k = -j outward when (x, z) is CCW.
-        tris.push(Triangle::new(p3(x0, y0, z0), p3(xa, y0, za), p3(xb, y0, zb)));
+        tris.push(Triangle::new(
+            p3(x0, y0, z0),
+            p3(xa, y0, za),
+            p3(xb, y0, zb),
+        ));
         // Back (+y) face.
-        tris.push(Triangle::new(p3(x0, y1, z0), p3(xb, y1, zb), p3(xa, y1, za)));
+        tris.push(Triangle::new(
+            p3(x0, y1, z0),
+            p3(xb, y1, zb),
+            p3(xa, y1, za),
+        ));
     }
     for i in 0..n {
         let (ax, az) = poly[i];

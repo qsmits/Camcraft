@@ -27,7 +27,9 @@ pub(super) fn arc_runs(pts: &[Point3], c: Circle) -> Result<Vec<(Point3, bool)>,
     let Some(z) = pts.first().map(|p| p.z) else {
         return Err(ARC_OFF_CIRCLE);
     };
-    let off = |p: &Point3| ((p.x - o.x).hypot(p.y - o.y) - r).abs() > ARC_TOL || (p.z - z).abs() > EMIT_TOL;
+    let off = |p: &Point3| {
+        ((p.x - o.x).hypot(p.y - o.y) - r).abs() > ARC_TOL || (p.z - z).abs() > EMIT_TOL
+    };
     if pts.iter().any(off) {
         return Err(ARC_OFF_CIRCLE);
     }
@@ -37,7 +39,10 @@ pub(super) fn arc_runs(pts: &[Point3], c: Circle) -> Result<Vec<(Point3, bool)>,
     let mut out = Vec::new();
     // A chord shorter than the tolerance (a repeated point) adds no turn:
     // the arc runs on to the next point.
-    for w in pts.windows(2).filter(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y) > EMIT_TOL) {
+    for w in pts
+        .windows(2)
+        .filter(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y) > EMIT_TOL)
+    {
         let (a, b) = (w[0], w[1]);
         let (ax, ay, bx, by) = (a.x - o.x, a.y - o.y, b.x - o.x, b.y - o.y);
         let cross = ax * by - ay * bx;

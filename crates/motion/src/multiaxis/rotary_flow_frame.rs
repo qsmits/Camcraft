@@ -105,12 +105,17 @@ pub(super) fn station_radial(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]
 /// flat-face law (#7344, `rotary_flow_flat`) inside a flat's zone, the
 /// [`station_radial`] everywhere else.
 pub(super) fn tool_axis(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]> {
-    b.flats.as_ref().and_then(|law| law.pose(ax, b, w)).or_else(|| station_radial(ax, b, w))
+    b.flats
+        .as_ref()
+        .and_then(|law| law.pose(ax, b, w))
+        .or_else(|| station_radial(ax, b, w))
 }
 
 /// Whether the flat-face law (#7344) poses either end of `p0 -> p1`.
 pub(super) fn law_posed(ax: &Axis, b: &Basis, p0: Point3, p1: Point3) -> bool {
-    b.flats.as_ref().is_some_and(|l| l.pose(ax, b, p0).is_some() || l.pose(ax, b, p1).is_some())
+    b.flats
+        .as_ref()
+        .is_some_and(|l| l.pose(ax, b, p0).is_some() || l.pose(ax, b, p1).is_some())
 }
 
 /// Whether the chord `p0 -> p1` turns the cut pose within its share of
@@ -146,7 +151,8 @@ pub(super) fn chord_turn_fits(
 /// blend in `(th, v, rho)` spaces them unevenly along it: the midpoint
 /// read would split a straight chord for its spacing alone.
 pub(super) fn chord_dev(frame: Option<(&Axis, &Basis)>, p0: Point3, p1: Point3, pm: Point3) -> f64 {
-    let frozen = frame.is_some_and(|(ax, b)| b.flats.as_ref().is_some_and(|l| l.frozen(ax, b, p0, p1)));
+    let frozen =
+        frame.is_some_and(|(ax, b)| b.flats.as_ref().is_some_and(|l| l.frozen(ax, b, p0, p1)));
     if frozen {
         return seg_off(p0, p1, pm);
     }
@@ -163,7 +169,11 @@ pub(super) fn chord_dev(frame: Option<(&Axis, &Basis)>, p0: Point3, p1: Point3, 
 pub(super) fn seg_off(p0: Point3, p1: Point3, q: Point3) -> f64 {
     let d = p1 - p0;
     let l2 = d.dot(d);
-    let t = if l2 > 0.0 { ((q - p0).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        ((q - p0).dot(d) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let off = q - Point3::new(p0.x + d.x * t, p0.y + d.y * t, p0.z + d.z * t);
     off.dot(off).sqrt()
 }
@@ -180,19 +190,39 @@ pub(super) struct Framed<'a> {
 impl Walk<'_> {
     /// This walk under the frame `(ax, b)`.
     pub(super) fn framed<'b>(&'b self, ax: &'b Axis, b: &'b Basis) -> Framed<'b> {
-        Framed { walk: self, frame: (ax, b) }
+        Framed {
+            walk: self,
+            frame: (ax, b),
+        }
     }
 
     /// [`Walk::flatten_framed`] with no pose frame.
-    pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
+    pub(super) fn flatten(
+        &self,
+        x0: f64,
+        p0: Point3,
+        x1: f64,
+        p1: Point3,
+        depth: u32,
+        out: &mut PassOut,
+    ) -> Result<(), GenError> {
         self.flatten_framed(None, (x0, p0), (x1, p1), depth, out)
     }
 }
 
 impl Framed<'_> {
     /// [`Walk::flatten`] under the frame.
-    pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
-        self.walk.flatten_framed(Some(self.frame), (x0, p0), (x1, p1), depth, out)
+    pub(super) fn flatten(
+        &self,
+        x0: f64,
+        p0: Point3,
+        x1: f64,
+        p1: Point3,
+        depth: u32,
+        out: &mut PassOut,
+    ) -> Result<(), GenError> {
+        self.walk
+            .flatten_framed(Some(self.frame), (x0, p0), (x1, p1), depth, out)
     }
 
     /// Join each run of walked chords that one flat freezes (#7344) into
@@ -210,7 +240,8 @@ impl Framed<'_> {
         let (c, w) = (&out.centers, self.walk);
         let joins = |i: usize, j: usize| {
             law.frozen(ax, b, c[i], c[j])
-                && (i + 1..j).all(|k| law.frozen(ax, b, c[i], c[k]) && seg_off(c[i], c[j], c[k]) <= w.tol)
+                && (i + 1..j)
+                    .all(|k| law.frozen(ax, b, c[i], c[k]) && seg_off(c[i], c[j], c[k]) <= w.tol)
                 && w.sweep(c[i], c[j]) >= w.r + 0.5 * w.tol
         };
         let mut keep = Vec::with_capacity(c.len());
@@ -243,7 +274,10 @@ mod tests {
     use super::*;
 
     fn frame(shift: f64) -> (Axis, Basis) {
-        let ax = Axis { origin: Point3::new(1.0, -2.0, 3.0), dir: Point3::new(1.0, 0.0, 0.0) };
+        let ax = Axis {
+            origin: Point3::new(1.0, -2.0, 3.0),
+            dir: Point3::new(1.0, 0.0, 0.0),
+        };
         let mut b = super::super::rotary_flow_unwrap::basis(&ax).unwrap();
         b.shift = shift;
         (ax, b)
@@ -257,11 +291,15 @@ mod tests {
                 let q = station(&ax, &b, th, v, rho);
                 let (v2, th2, rho2) = cyl_of(&ax, &b, q);
                 let rho2 = rho2.unwrap();
-                assert!((v2 - v).abs() < 1e-12 && (rho2 - rho).abs() < 1e-9, "d {d}: {v2} {rho2}");
+                assert!(
+                    (v2 - v).abs() < 1e-12 && (rho2 - rho).abs() < 1e-9,
+                    "d {d}: {v2} {rho2}"
+                );
                 let dth = (th2 - th + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
                     - std::f64::consts::PI;
                 assert!(dth.abs() < 1e-12, "d {d}: azimuth {th2} for {th}");
-                let dist = (q - ax.origin - Point3::new(v, 0.0, 0.0)).dot(q - ax.origin - Point3::new(v, 0.0, 0.0));
+                let dist = (q - ax.origin - Point3::new(v, 0.0, 0.0))
+                    .dot(q - ax.origin - Point3::new(v, 0.0, 0.0));
                 assert!((dist.sqrt() - turn_radius(&b, rho)).abs() < 1e-9);
             }
         }
@@ -273,7 +311,11 @@ mod tests {
         let q = station(&ax, &b, 0.7, 1.0, 9.0);
         let u = station_radial(&ax, &b, q).unwrap();
         let (s, c) = 0.7f64.sin_cos();
-        let want = [b.e1.x * c + b.e2.x * s, b.e1.y * c + b.e2.y * s, b.e1.z * c + b.e2.z * s];
+        let want = [
+            b.e1.x * c + b.e2.x * s,
+            b.e1.y * c + b.e2.y * s,
+            b.e1.z * c + b.e2.z * s,
+        ];
         for k in 0..3 {
             assert!((u[k] - want[k]).abs() < 1e-12, "{u:?} against {want:?}");
         }

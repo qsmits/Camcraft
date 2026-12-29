@@ -17,7 +17,9 @@
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-use camcraft_app::commands::{CreateSetup, History, ImportModel, LocatePart, MoveModel, SetStock, TagFixture};
+use camcraft_app::commands::{
+    CreateSetup, History, ImportModel, LocatePart, MoveModel, SetStock, TagFixture,
+};
 use camcraft_app::fixture_clash;
 use camcraft_app::fixture_locate::{self, LocateBody, LocateOffset, LocateSpec, Mate};
 use camcraft_app::geometry::{Aabb, Mesh, Point3, Triangle, cube};
@@ -35,7 +37,9 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// Floor top at Z 0 (+Z), fixed jaw face at Y -1 (+Y), stop face at X -1 (+X).
 fn vise() -> Vec<Triangle> {
-    let mut t: Vec<Triangle> = cube(p(0.0, 0.0, -10.0), p(100.0, 60.0, 0.0)).facets.to_vec();
+    let mut t: Vec<Triangle> = cube(p(0.0, 0.0, -10.0), p(100.0, 60.0, 0.0))
+        .facets
+        .to_vec();
     t.extend(cube(p(0.0, -20.0, 0.5), p(100.0, -1.0, 40.0)).facets.iter());
     t.extend(cube(p(-20.0, 0.0, 0.5), p(-1.0, 60.0, 30.0)).facets.iter());
     t
@@ -46,16 +50,45 @@ fn vise() -> Vec<Triangle> {
 fn document(sides: [f64; 6]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(p(0.0, 0.0, 0.0), p(20.0, 10.0, 8.0))));
-    let at = Location { pos: p(150.0, 80.0, 30.0), ..Location::default() };
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(p(0.0, 0.0, 0.0), p(20.0, 10.0, 8.0))),
+    );
+    let at = Location {
+        pos: p(150.0, 80.0, 30.0),
+        ..Location::default()
+    };
     h.execute(&world, MoveModel::new(&world, "part", at).expect("placed"));
-    h.execute(&world, ImportModel::from_mesh("vise", Mesh::from_facets(vise())));
-    h.execute(&world, TagFixture::new(&world, "vise", None).expect("mark the vise"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("vise", Mesh::from_facets(vise())),
+    );
+    h.execute(
+        &world,
+        TagFixture::new(&world, "vise", None).expect("mark the vise"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
     let (lo, hi) = bounds(&world, "part");
-    let b = Aabb { min: p(lo[0], lo[1], lo[2]), max: p(hi[0], hi[1], hi[2]) };
+    let b = Aabb {
+        min: p(lo[0], lo[1], lo[2]),
+        max: p(hi[0], hi[1], hi[2]),
+    };
     let (shape, pos) = fit_box_sides(&b, sides).expect("fits");
-    h.execute(&world, SetStock::new(&world, shape, Location { pos, ..Location::default() }).expect("square stock"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            shape,
+            Location {
+                pos,
+                ..Location::default()
+            },
+        )
+        .expect("square stock"),
+    );
     (world, h)
 }
 
@@ -73,7 +106,10 @@ fn vise_face(world: &World, c: [f64; 3]) -> GeoSel {
         })
         .map(|f| f.id)
         .unwrap_or_else(|| panic!("the vise has a face centred on {c:?}"));
-    GeoSel { entity: "vise".into(), feature: FeatureSel::Face(id) }
+    GeoSel {
+        entity: "vise".into(),
+        feature: FeatureSel::Face(id),
+    }
 }
 
 /// The stock face with the outward normal `n`, read where the locate reads it.
@@ -94,11 +130,26 @@ fn stock_face(world: &World, n: [f64; 3]) -> GeoSel {
 /// The stock's floor, jaw and stop faces on the vise's.
 fn spec(world: &World, offset: LocateOffset) -> LocateSpec {
     let mates = vec![
-        Mate { part: stock_face(world, [0.0, 0.0, -1.0]), fixture: vise_face(world, [50.0, 30.0, 0.0]) },
-        Mate { part: stock_face(world, [0.0, -1.0, 0.0]), fixture: vise_face(world, [50.0, -1.0, 20.25]) },
-        Mate { part: stock_face(world, [-1.0, 0.0, 0.0]), fixture: vise_face(world, [-1.0, 30.0, 15.25]) },
+        Mate {
+            part: stock_face(world, [0.0, 0.0, -1.0]),
+            fixture: vise_face(world, [50.0, 30.0, 0.0]),
+        },
+        Mate {
+            part: stock_face(world, [0.0, -1.0, 0.0]),
+            fixture: vise_face(world, [50.0, -1.0, 20.25]),
+        },
+        Mate {
+            part: stock_face(world, [-1.0, 0.0, 0.0]),
+            fixture: vise_face(world, [-1.0, 30.0, 15.25]),
+        },
     ];
-    LocateSpec { part: "part".into(), fixture: "vise".into(), body: LocateBody::Stock, mates, offset }
+    LocateSpec {
+        part: "part".into(),
+        fixture: "vise".into(),
+        body: LocateBody::Stock,
+        mates,
+        offset,
+    }
 }
 
 fn bounds(world: &World, name: &str) -> ([f64; 3], [f64; 3]) {
@@ -119,39 +170,82 @@ fn stock_name(world: &World) -> String {
 fn the_stock_locates_on_an_existing_vise_and_undo_puts_it_back() {
     // 1 mm on each side, 3 mm under the part, 2 mm on top.
     let (world, mut h) = document([1.0, 1.0, 1.0, 1.0, 3.0, 2.0]);
-    assert_eq!(fixture_locate::stock_of(&world, "vise"), Some(stock_name(&world)));
+    assert_eq!(
+        fixture_locate::stock_of(&world, "vise"),
+        Some(stock_name(&world))
+    );
     let before = (bounds(&world, &stock_name(&world)), bounds(&world, "part"));
     let c = LocatePart::new(&world, &spec(&world, LocateOffset::default())).expect("located");
-    assert_eq!(c.warning(), None, "the stock sits flush on the floor, the jaw and the stop");
+    assert_eq!(
+        c.warning(),
+        None,
+        "the stock sits flush on the floor, the jaw and the stop"
+    );
     h.execute(&world, c);
     let (lo, hi) = bounds(&world, &stock_name(&world));
-    assert!(close(lo, [-1.0, -1.0, 0.0], 1e-6), "the stock on the stop, the jaw and the floor: {lo:?}");
-    assert!(close(hi, [21.0, 11.0, 13.0], 1e-6), "the stock keeps its size: {hi:?}");
+    assert!(
+        close(lo, [-1.0, -1.0, 0.0], 1e-6),
+        "the stock on the stop, the jaw and the floor: {lo:?}"
+    );
+    assert!(
+        close(hi, [21.0, 11.0, 13.0], 1e-6),
+        "the stock keeps its size: {hi:?}"
+    );
     let (plo, _) = bounds(&world, "part");
-    assert!(close(plo, [0.0, 0.0, 3.0], 1e-6), "the part keeps its place in the stock: {plo:?}");
+    assert!(
+        close(plo, [0.0, 0.0, 3.0], 1e-6),
+        "the part keeps its place in the stock: {plo:?}"
+    );
     h.undo(&world);
-    assert_eq!((bounds(&world, &stock_name(&world)), bounds(&world, "part")), before, "undo restores both");
+    assert_eq!(
+        (bounds(&world, &stock_name(&world)), bounds(&world, "part")),
+        before,
+        "undo restores both"
+    );
 }
 
 #[test]
 fn the_fixture_collision_check_reads_the_located_stock() {
     let (world, mut h) = document([1.0, 1.0, 1.0, 1.0, 3.0, 2.0]);
     let vise_at = Location::default();
-    assert_eq!(fixture_clash::after_fixture_move(&world, "vise", vise_at), None, "the stock is far from the vise");
+    assert_eq!(
+        fixture_clash::after_fixture_move(&world, "vise", vise_at),
+        None,
+        "the stock is far from the vise"
+    );
     // 2 mm down: the stock goes into the floor (the part stays 1 mm above it).
-    let sunk = LocateOffset { dz: -2.0, ..LocateOffset::default() };
+    let sunk = LocateOffset {
+        dz: -2.0,
+        ..LocateOffset::default()
+    };
     let c = LocatePart::new(&world, &spec(&world, sunk)).expect("built");
     let name = stock_name(&world);
     let w = c.warning().expect("the command warns before it lands");
-    assert!(w.contains(&format!("the stock '{name}' would sink into the fixture 'vise'")), "{w}");
+    assert!(
+        w.contains(&format!(
+            "the stock '{name}' would sink into the fixture 'vise'"
+        )),
+        "{w}"
+    );
     h.execute(&world, c);
-    let w = fixture_clash::after_fixture_move(&world, "vise", vise_at).expect("the check reads the located stock");
+    let w = fixture_clash::after_fixture_move(&world, "vise", vise_at)
+        .expect("the check reads the located stock");
     assert!(w.contains(&format!("'{name}'")), "{w}");
     h.undo(&world);
-    assert_eq!(fixture_clash::after_fixture_move(&world, "vise", vise_at), None, "undo: clear again");
+    assert_eq!(
+        fixture_clash::after_fixture_move(&world, "vise", vise_at),
+        None,
+        "undo: clear again"
+    );
     // Flush on the floor: the check reads the new place and finds it clear.
-    h.execute(&world, LocatePart::new(&world, &spec(&world, LocateOffset::default())).expect("located"));
-    assert_eq!(fixture_clash::after_fixture_move(&world, "vise", vise_at), None);
+    h.execute(
+        &world,
+        LocatePart::new(&world, &spec(&world, LocateOffset::default())).expect("located"),
+    );
+    assert_eq!(
+        fixture_clash::after_fixture_move(&world, "vise", vise_at),
+        None
+    );
 }
 
 #[test]
@@ -159,27 +253,49 @@ fn a_stock_that_would_miss_its_mates_is_refused_by_name() {
     // Uneven allowances: a turned part re-fits its square stock with the
     // allowance of each setup side, so the stock faces would miss the mates.
     let (world, _h) = document([0.0, 2.0, 1.0, 1.0, 3.0, 2.0]);
-    let turned = LocateOffset { turn_deg: 90.0, ..LocateOffset::default() };
-    let Err(e) = LocatePart::new(&world, &spec(&world, turned)) else { panic!("a turned stock locate is refused") };
+    let turned = LocateOffset {
+        turn_deg: 90.0,
+        ..LocateOffset::default()
+    };
+    let Err(e) = LocatePart::new(&world, &spec(&world, turned)) else {
+        panic!("a turned stock locate is refused")
+    };
     assert!(e.to_string().contains("would not land on the mates"), "{e}");
     // Stock mates while the part is the held body: refused by name.
     let mut s = spec(&world, LocateOffset::default());
     s.body = LocateBody::Part;
-    let Err(e) = fixture_locate::plan(&world, &s) else { panic!("the mates are on the stock, not the part") };
+    let Err(e) = fixture_locate::plan(&world, &s) else {
+        panic!("the mates are on the stock, not the part")
+    };
     assert!(e.contains("is not on the part 'part'"), "{e}");
 }
 
 #[test]
 fn the_part_stays_the_default_body() {
-    assert_eq!(LocateSpec::default().body, LocateBody::Part, "an API caller that names no body locates the part");
+    assert_eq!(
+        LocateSpec::default().body,
+        LocateBody::Part,
+        "an API caller that names no body locates the part"
+    );
 }
 
 /// A `2x` by `2y` by `z` box as ASCII STL, centered in XY, z from 0.
 fn write_box_stl(path: &std::path::Path, (x, y, z): (f64, f64, f64)) {
     let v = |i: usize| -> [f64; 3] {
-        [if i & 1 == 0 { -x } else { x }, if i & 2 == 0 { -y } else { y }, if i & 4 == 0 { 0.0 } else { z }]
+        [
+            if i & 1 == 0 { -x } else { x },
+            if i & 2 == 0 { -y } else { y },
+            if i & 4 == 0 { 0.0 } else { z },
+        ]
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
     let mut s = String::from("solid box\n");
     for q in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
@@ -202,7 +318,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -218,7 +337,14 @@ impl Client {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let r = &reply["result"];
         let err = r["isError"] == json!(true);
-        (err, if err { r["content"][0]["text"].clone() } else { r["structuredContent"].clone() })
+        (
+            err,
+            if err {
+                r["content"][0]["text"].clone()
+            } else {
+                r["structuredContent"].clone()
+            },
+        )
     }
 
     fn ok(&mut self, name: &str, args: Value) -> Value {
@@ -235,13 +361,21 @@ impl Client {
 
     /// The flat face of `model` lowest in Z: its id and its Z.
     fn lowest(&mut self, model: &str) -> (String, f64) {
-        let f = self.ok("list_features", json!({ "model": model, "kinds": ["faces"] }));
+        let f = self.ok(
+            "list_features",
+            json!({ "model": model, "kinds": ["faces"] }),
+        );
         f["faces"]
             .as_array()
             .and_then(|fs| {
                 fs.iter()
                     .filter(|fa| fa["bounds"]["min"][2] == fa["bounds"]["max"][2])
-                    .filter_map(|fa| Some((fa["id"].as_str()?.to_owned(), fa["bounds"]["min"][2].as_f64()?)))
+                    .filter_map(|fa| {
+                        Some((
+                            fa["id"].as_str()?.to_owned(),
+                            fa["bounds"]["min"][2].as_f64()?,
+                        ))
+                    })
                     .min_by(|a, b| a.1.total_cmp(&b.1))
             })
             .unwrap_or_else(|| panic!("{model} has a flat face: {f}"))
@@ -260,29 +394,60 @@ fn mcp_locate_part_seats_the_stock_by_its_feature_ids() {
     write_box_stl(&part, (10.0, 5.0, 8.0));
     write_box_stl(&vise, (40.0, 30.0, 15.0));
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": part.display().to_string() }));
-    c.ok("import_model", json!({ "path": vise.display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": part.display().to_string() }),
+    );
+    c.ok(
+        "import_model",
+        json!({ "path": vise.display().to_string() }),
+    );
     c.ok("add_fixture", json!({ "model": "vise" }));
-    c.ok("move_fixture", json!({ "name": "vise", "position": [100.0, 0.0, -20.0] }));
-    c.ok("set_stock", json!({ "box": { "dx": 24.0, "dy": 14.0, "dz": 12.0 } }));
+    c.ok(
+        "move_fixture",
+        json!({ "name": "vise", "position": [100.0, 0.0, -20.0] }),
+    );
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 24.0, "dy": 14.0, "dz": 12.0 } }),
+    );
     let stock = camcraft_app::schema::STOCK_NAME;
     let (bottom, z0) = c.lowest(stock);
-    let f = c.ok("list_features", json!({ "model": "vise", "kinds": ["faces"] }));
+    let f = c.ok(
+        "list_features",
+        json!({ "model": "vise", "kinds": ["faces"] }),
+    );
     let top = f["faces"]
         .as_array()
-        .and_then(|fs| fs.iter().find(|fa| fa["bounds"]["min"][2] == json!(-5.0) && fa["bounds"]["max"][2] == json!(-5.0)))
+        .and_then(|fs| {
+            fs.iter().find(|fa| {
+                fa["bounds"]["min"][2] == json!(-5.0) && fa["bounds"]["max"][2] == json!(-5.0)
+            })
+        })
         .and_then(|fa| fa["id"].as_str())
         .map(str::to_owned)
         .unwrap_or_else(|| panic!("the vise top at Z -5: {f}"));
     let mates = json!([{ "part": bottom, "fixture": top }]);
-    let e = c.refused("locate_part", json!({ "part": "block", "fixture": "vise", "mates": mates, "body": "bench" }));
+    let e = c.refused(
+        "locate_part",
+        json!({ "part": "block", "fixture": "vise", "mates": mates, "body": "bench" }),
+    );
     assert!(e.contains("\"body\""), "{e}");
-    let placed = c.ok("locate_part", json!({ "part": "block", "fixture": "vise", "mates": mates, "body": "stock" }));
+    let placed = c.ok(
+        "locate_part",
+        json!({ "part": "block", "fixture": "vise", "mates": mates, "body": "stock" }),
+    );
     assert_eq!(placed["moved"], json!("block"), "{placed}");
     let (_, z) = c.lowest(stock);
-    assert!((z + 5.0).abs() < 1e-6, "the stock bottom on the vise top at Z -5, got {z}");
+    assert!(
+        (z + 5.0).abs() < 1e-6,
+        "the stock bottom on the vise top at Z -5, got {z}"
+    );
     c.ok("undo", json!({}));
     let (_, z) = c.lowest(stock);
-    assert!((z - z0).abs() < 1e-6, "undo puts the stock back at Z {z0}, got {z}");
+    assert!(
+        (z - z0).abs() < 1e-6,
+        "undo puts the stock back at Z {z0}, got {z}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

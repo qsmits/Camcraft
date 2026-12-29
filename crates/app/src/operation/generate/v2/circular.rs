@@ -40,18 +40,45 @@ pub(in crate::operation::generate) struct Gen<'a> {
 }
 
 fn refuse(what: &str) -> GenError {
-    GenError::Invalid(format!("{V2_CIRCULAR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
+    GenError::Invalid(format!(
+        "{V2_CIRCULAR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"
+    ))
 }
 
 /// The parameters of the kernel from the ones of the operation. The heights, the circle, the tool and the links are
 /// values of the job.
-fn of_params(params: &OpParams, circle: (Point2, f64), d: f64, links: Links, hl: &ResolvedHeights) -> Result<CircularParams, GenError> {
+fn of_params(
+    params: &OpParams,
+    circle: (Point2, f64),
+    d: f64,
+    links: Links,
+    hl: &ResolvedHeights,
+) -> Result<CircularParams, GenError> {
     let OpParams::Circular {
-        center: _, radius: _, vault, pass_start, stepover, stock_to_leave, clearance_z: _, retract_z: _, top_z: _, bottom_z: _, stepdown, feed, plunge_feed, climb, entry, helix_radius, links: _,
-        tilt: _, picks: _,
+        center: _,
+        radius: _,
+        vault,
+        pass_start,
+        stepover,
+        stock_to_leave,
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stepdown,
+        feed,
+        plunge_feed,
+        climb,
+        entry,
+        helix_radius,
+        links: _,
+        tilt: _,
+        picks: _,
     } = params
     else {
-        return Err(GenError::Invalid("the V2 Circular planner was called for a different operation kind".to_string()));
+        return Err(GenError::Invalid(
+            "the V2 Circular planner was called for a different operation kind".to_string(),
+        ));
     };
     Ok(CircularParams {
         center: circle.0,
@@ -79,7 +106,9 @@ fn of_params(params: &OpParams, circle: (Point2, f64), d: f64, links: Links, hl:
 fn setting_refusal(params: &OpParams) -> Option<&'static str> {
     match params {
         OpParams::Circular { tilt: Some(_), .. } => Some("does not plan a tilted 3+2 setup yet"),
-        OpParams::Circular { picks, .. } if !picks.is_empty() => Some("does not plan start or exit picks yet: it starts near the centre"),
+        OpParams::Circular { picks, .. } if !picks.is_empty() => {
+            Some("does not plan start or exit picks yet: it starts near the centre")
+        }
         _ => None,
     }
 }
@@ -87,28 +116,60 @@ fn setting_refusal(params: &OpParams) -> Option<&'static str> {
 /// True when V2 refuses no setting of this Circular by itself, so a V2 path of it can exist: the stamp (#8181) reads
 /// it. A refused setting keeps the old path current under V2.
 pub(in crate::operation) fn settings_planned(params: &OpParams) -> bool {
-    let OpParams::Circular { mut links, .. } = *params else { return false };
+    let OpParams::Circular { mut links, .. } = *params else {
+        return false;
+    };
     links.approach.stock_top = None; // a value of the job, not a setting
-    let hl = ResolvedHeights { clearance: 1.0, top: Some(0.0), bottom: Some(0.0), face_top: None, retract: None };
-    setting_refusal(params).is_none() && of_params(params, (Point2::new(0.0, 0.0), 1.0), 1.0, links, &hl).is_ok_and(|p| machining2d::circular_v2_settings(&p))
+    let hl = ResolvedHeights {
+        clearance: 1.0,
+        top: Some(0.0),
+        bottom: Some(0.0),
+        face_top: None,
+        retract: None,
+    };
+    setting_refusal(params).is_none()
+        && of_params(params, (Point2::new(0.0, 0.0), 1.0), 1.0, links, &hl)
+            .is_ok_and(|p| machining2d::circular_v2_settings(&p))
 }
 
 /// The first value of the job that V2 does not plan, on a Circular and on a Bore.
 pub(super) fn job_refusal(g: &Gen<'_>) -> Option<&'static str> {
-    let swept = g.tool.indexable.as_ref().map_or(g.tool.diameter, |f| f.max_diameter);
+    let swept = g
+        .tool
+        .indexable
+        .as_ref()
+        .map_or(g.tool.diameter, |f| f.max_diameter);
     let refusals = [
         (g.framed, "does not plan a tilted 3+2 setup yet"),
         (g.yawed, "does not plan a rotated WCS yet"),
         (g.planner.sketch, "does not plan a DXF sketch source yet"),
         (g.planner.boundary, "does not plan Boundary settings yet"),
-        (g.avoid, "does not plan to route around 'Do not touch' items yet"),
-        (g.tool.kind != ToolKind::EndMill || g.tool.corner_r > 0.0, "needs an end mill with a flat bottom"),
-        ((swept - g.tool.diameter).abs() > 1e-6 || (g.d - g.tool.diameter).abs() > 1e-6, "has a tool whose diameter does not agree with its swept outline: set the diameter of the body to its swept diameter"),
-        (!g.unread.is_empty(), "cannot read the steel of a tagged fixture (its box is not known): fix the fixture"),
+        (
+            g.avoid,
+            "does not plan to route around 'Do not touch' items yet",
+        ),
+        (
+            g.tool.kind != ToolKind::EndMill || g.tool.corner_r > 0.0,
+            "needs an end mill with a flat bottom",
+        ),
+        (
+            (swept - g.tool.diameter).abs() > 1e-6 || (g.d - g.tool.diameter).abs() > 1e-6,
+            "has a tool whose diameter does not agree with its swept outline: set the diameter of the body to its swept diameter",
+        ),
+        (
+            !g.unread.is_empty(),
+            "cannot read the steel of a tagged fixture (its box is not known): fix the fixture",
+        ),
         (g.aabb.is_none(), "cannot read the bottom of the stock"),
-        (g.links.approach.stock_top.is_none(), "needs the top of the stock, and none is known"),
+        (
+            g.links.approach.stock_top.is_none(),
+            "needs the top of the stock, and none is known",
+        ),
     ];
-    refusals.into_iter().find(|(yes, _)| *yes).map(|(_, what)| what)
+    refusals
+        .into_iter()
+        .find(|(yes, _)| *yes)
+        .map(|(_, what)| what)
 }
 
 /// Each setting, tool or job value that V2 does not plan, refused by name before any region is made.
@@ -126,7 +187,11 @@ pub(super) fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
     if let (Some(f), Some(facts)) = (&mut flute, &g.tool.indexable)
         && facts.apmx < f.hi
     {
-        bands.push(Band { name: "body".into(), lo: facts.apmx, ..f.clone() });
+        bands.push(Band {
+            name: "body".into(),
+            lo: facts.apmx,
+            ..f.clone()
+        });
         f.hi = facts.apmx;
     }
     (flute, bands)
@@ -135,7 +200,12 @@ pub(super) fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
 /// The steepest descent (degrees) that the maker of the tool allows: the smaller one of the catalog and of the inserts.
 pub(super) fn max_ramp(tool: &Tool) -> Option<f64> {
     let body = tool.indexable.as_ref().and_then(|f| f.max_ramp_angle_deg);
-    tool.catalog.max_ramp_deg.into_iter().chain(body).filter(|m| !m.is_nan()).reduce(f64::min)
+    tool.catalog
+        .max_ramp_deg
+        .into_iter()
+        .chain(body)
+        .filter(|m| !m.is_nan())
+        .reduce(f64::min)
 }
 
 /// The grid of the program ahead tells the stock in the box of `reach` round `c`, at each place where the path is cut (#4889).
@@ -147,15 +217,35 @@ pub(super) fn told(g: &Gen<'_>, c: Point2, reach: f64) -> bool {
 /// lowers it only by its SURE cut: a grid that bounds each cell from above, the one that the laws of the verifier read
 /// before they let a rapid or a shank pass. Where that grid gives no answer (a doubt about the program ahead, a stock with
 /// no exact shape, a cell with no verdict) the top of the whole stock stands. A part that stands in the box is never cut.
-pub(super) fn standing(ls: &LevelStock<'_>, prior: &mut PriorCell, raw: f64, c: Point2, reach: f64) -> f64 {
+pub(super) fn standing(
+    ls: &LevelStock<'_>,
+    prior: &mut PriorCell,
+    raw: f64,
+    c: Point2,
+    reach: f64,
+) -> f64 {
     if !(ls.upright && ls.boxed && ls.analytic && ls.doubt.is_none() && prior.has_ahead()) {
         return raw;
     }
-    let ring = [(-reach, -reach), (reach, -reach), (reach, reach), (-reach, reach)].iter().map(|(x, y)| Point2::new(c.x + x, c.y + y)).collect();
-    let Ok(area) = Loop::new(ring).and_then(|l| Region::new(vec![l])) else { return raw };
-    let over = |grid: Option<&crate::stock_sim::Dexel>| grid.and_then(|d| region_top(&area, &Columns::of_grid(d)));
+    let ring = [
+        (-reach, -reach),
+        (reach, -reach),
+        (reach, reach),
+        (-reach, reach),
+    ]
+    .iter()
+    .map(|(x, y)| Point2::new(c.x + x, c.y + y))
+    .collect();
+    let Ok(area) = Loop::new(ring).and_then(|l| Region::new(vec![l])) else {
+        return raw;
+    };
+    let over = |grid: Option<&crate::stock_sim::Dexel>| {
+        grid.and_then(|d| region_top(&area, &Columns::of_grid(d)))
+    };
     let read = over(prior.sure());
-    let Some(left) = read.or_else(|| over(prior.setup_sure())) else { return raw };
+    let Some(left) = read.or_else(|| over(prior.setup_sure())) else {
+        return raw;
+    };
     // With a stock of its own, the facets are the part's: the highest one whose box meets the reach.
     let part = if ls.declared.is_some() { ls.part } else { &[] };
     let near = |lo: f64, hi: f64, at: f64| lo <= at + reach && hi >= at - reach;
@@ -164,7 +254,11 @@ pub(super) fn standing(ls: &LevelStock<'_>, prior: &mut PriorCell, raw: f64, c: 
         let ((x0, x1), (y0, y1)) = (span(t.a.x, t.b.x, t.c.x), span(t.a.y, t.b.y, t.c.y));
         near(x0, x1, c.x) && near(y0, y1, c.y)
     };
-    let part = part.iter().filter(|t| meets(t)).map(|t| t.a.z.max(t.b.z).max(t.c.z)).fold(f64::NEG_INFINITY, f64::max);
+    let part = part
+        .iter()
+        .filter(|t| meets(t))
+        .map(|t| t.a.z.max(t.b.z).max(t.c.z))
+        .fold(f64::NEG_INFINITY, f64::max);
     raw.min(left.max(part))
 }
 
@@ -181,38 +275,66 @@ pub(in crate::operation::generate) fn plan(
 ) -> Result<(Region, Toolpath), GenError> {
     check(params, &g)?;
     let OpParams::Circular { center, radius, .. } = params else {
-        return Err(GenError::Invalid("the V2 Circular planner was called for a different operation kind".to_string()));
+        return Err(GenError::Invalid(
+            "the V2 Circular planner was called for a different operation kind".to_string(),
+        ));
     };
     let area = region()?;
-    let circle = if g.picked { circle_of_region(&area, g.unit)? } else { (*center, *radius) };
+    let circle = if g.picked {
+        circle_of_region(&area, g.unit)?
+    } else {
+        (*center, *radius)
+    };
     let mut p = of_params(params, circle, g.d, g.links, &g.hl)?;
     let raw = p.links.approach.stock_top;
     let (flute, bands) = bands_of(&g);
     // The fixtures only: a box of each facet of a round wall would reach into the hole that it bounds. The part is
     // judged by the shared laws, as on the old planner.
-    let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
+    let (_, _, obstacles) =
+        super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
     let raw_top = raw.unwrap_or(f64::INFINITY);
     let rc = p.radius - p.stock_to_leave - 0.5 * g.d;
     // The grid has the highest stock of all copies of a pattern folder (#9212), in the plate of the first place.
-    let mut stands = |r: f64| if rc + r > 0.0 && told(&g, p.center, rc + r) { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
+    let mut stands = |r: f64| {
+        if rc + r > 0.0 && told(&g, p.center, rc + r) {
+            standing(ls, prior, raw_top, p.center, rc + r)
+        } else {
+            raw_top
+        }
+    };
     let hole_top = stands(0.5 * g.d);
     let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
-    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), max_ramp: max_ramp(g.tool), flute, bands: &bands, obstacles: &obstacles };
+    let job = CircularV2Job {
+        raw_top,
+        hole_top,
+        beside: &beside,
+        stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z),
+        below: 0.0,
+        way: Default::default(),
+        max_ramp: max_ramp(g.tool),
+        flute,
+        bands: &bands,
+        obstacles: &obstacles,
+    };
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
     // The read of the levels asks for no copy past the plate and for no probe: there the ladder starts at the raw stock.
     // #7370: V2 keeps the read over the box that its job and its judge are made for; the read along the plan is not proven here.
-    let again = if !told(&g, p.center, rc + 0.5 * g.d) { None } else { ls.reread_box(
-        prior,
-        &mut notes,
-        raw,
-        &first,
-        |top, _| {
-            p.links.approach.stock_top = top.stock_top;
-            machining2d::circular_v2(&p, &job)
-        },
-        |path| path,
-    )? };
+    let again = if !told(&g, p.center, rc + 0.5 * g.d) {
+        None
+    } else {
+        ls.reread_box(
+            prior,
+            &mut notes,
+            raw,
+            &first,
+            |top, _| {
+                p.links.approach.stock_top = top.stock_top;
+                machining2d::circular_v2(&p, &job)
+            },
+            |path| path,
+        )?
+    };
     let mut path = match again {
         Some(path) => {
             *stock_top = p.links.approach.stock_top;
@@ -232,7 +354,11 @@ mod tests {
     use crate::verify::{FixturePart, SteelBand};
 
     fn tool() -> Tool {
-        crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog")
+        crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-1000-4FL")
+            .map(|(_, t)| t)
+            .expect("catalog")
     }
 
     fn job<'a>(tool: &'a Tool, planner: &'a JobPlanner) -> Gen<'a> {
@@ -241,7 +367,13 @@ mod tests {
         let at = |z: f64| crate::geometry::Point3::new(0.0, 0.0, z);
         Gen {
             d: 10.0,
-            hl: ResolvedHeights { clearance: 40.0, top: Some(20.0), bottom: Some(0.0), face_top: None, retract: None },
+            hl: ResolvedHeights {
+                clearance: 40.0,
+                top: Some(20.0),
+                bottom: Some(0.0),
+                face_top: None,
+                retract: None,
+            },
             links,
             tool,
             framed: false,
@@ -251,7 +383,20 @@ mod tests {
             picked: false,
             unit: crate::units::Unit::default(),
             aabb: Some((at(0.0), at(20.0))),
-            stack: vec![SteelBand { part: FixturePart::Shank, lo: 22.0, hi: 62.0, r: 5.0 }, SteelBand { part: FixturePart::Flute, lo: 0.0, hi: 22.0, r: 5.0 }],
+            stack: vec![
+                SteelBand {
+                    part: FixturePart::Shank,
+                    lo: 22.0,
+                    hi: 62.0,
+                    r: 5.0,
+                },
+                SteelBand {
+                    part: FixturePart::Flute,
+                    lo: 0.0,
+                    hi: 22.0,
+                    r: 5.0,
+                },
+            ],
             fixtures: &[],
             names: &[],
             unread: &[],
@@ -264,7 +409,11 @@ mod tests {
 
     fn why(params: &OpParams, g: &Gen<'_>) -> String {
         let e = check(params, g).expect_err("V2 refuses").to_string();
-        assert!(e.contains(V2_CIRCULAR) && e.contains("turn DEBUGGING V2 PATHS off for the old planner"), "{e}");
+        assert!(
+            e.contains(V2_CIRCULAR)
+                && e.contains("turn DEBUGGING V2 PATHS off for the old planner"),
+            "{e}"
+        );
         e
     }
 
@@ -288,7 +437,22 @@ mod tests {
             edit(&mut g);
             assert!(why(&seed(), &g).contains(words), "{words}");
         }
-        for (words, planner) in [("DXF sketch", JobPlanner { sketch: true, ..JobPlanner::default() }), ("Boundary settings", JobPlanner { boundary: true, ..JobPlanner::default() })] {
+        for (words, planner) in [
+            (
+                "DXF sketch",
+                JobPlanner {
+                    sketch: true,
+                    ..JobPlanner::default()
+                },
+            ),
+            (
+                "Boundary settings",
+                JobPlanner {
+                    boundary: true,
+                    ..JobPlanner::default()
+                },
+            ),
+        ] {
             assert!(why(&seed(), &job(&t, &planner)).contains(words), "{words}");
         }
     }
@@ -296,7 +460,22 @@ mod tests {
     #[test]
     fn a_tool_with_no_flat_bottom_is_refused_by_name() {
         let planner = JobPlanner::default();
-        for bad in [Tool { kind: ToolKind::BallNose, corner_r: 5.0, ..tool() }, Tool { kind: ToolKind::BullNose, corner_r: 1.0, ..tool() }, Tool { corner_r: 0.5, ..tool() }] {
+        for bad in [
+            Tool {
+                kind: ToolKind::BallNose,
+                corner_r: 5.0,
+                ..tool()
+            },
+            Tool {
+                kind: ToolKind::BullNose,
+                corner_r: 1.0,
+                ..tool()
+            },
+            Tool {
+                corner_r: 0.5,
+                ..tool()
+            },
+        ] {
             assert!(why(&seed(), &job(&bad, &planner)).contains("flat bottom"));
         }
     }
@@ -315,11 +494,26 @@ mod tests {
             occupied_seats: 2,
             engaged_edges_per_insert: 1,
         };
-        let (t, planner) = (Tool { indexable: Some(facts), ..tool() }, JobPlanner::default());
+        let (t, planner) = (
+            Tool {
+                indexable: Some(facts),
+                ..tool()
+            },
+            JobPlanner::default(),
+        );
         let (flute, bands) = bands_of(&job(&t, &planner));
         assert_eq!(flute.map(|f| f.hi), Some(9.0));
-        assert!(bands.iter().any(|b| b.name == "body" && (b.lo, b.hi, b.r) == (9.0, 22.0, 5.0)), "{bands:?}");
-        assert_eq!(bands_of(&job(&tool(), &planner)).0.map(|f| f.hi), Some(22.0), "a solid mill cuts with its whole flute");
+        assert!(
+            bands
+                .iter()
+                .any(|b| b.name == "body" && (b.lo, b.hi, b.r) == (9.0, 22.0, 5.0)),
+            "{bands:?}"
+        );
+        assert_eq!(
+            bands_of(&job(&tool(), &planner)).0.map(|f| f.hi),
+            Some(22.0),
+            "a solid mill cuts with its whole flute"
+        );
     }
 
     #[test]
@@ -328,15 +522,21 @@ mod tests {
         let (t, planner) = (tool(), JobPlanner::default());
         let mut p = seed();
         if let OpParams::Circular { picks, .. } = &mut p {
-            picks.start.push(crate::path_picks::PathPick::xy(Point2::new(1.0, 2.0)));
+            picks
+                .start
+                .push(crate::path_picks::PathPick::xy(Point2::new(1.0, 2.0)));
         }
-        assert!(why(&p, &job(&t, &planner)).contains("start or exit picks") && !settings_planned(&p));
+        assert!(
+            why(&p, &job(&t, &planner)).contains("start or exit picks") && !settings_planned(&p)
+        );
         let mut p = seed();
         if let OpParams::Circular { vault, .. } = &mut p {
             *vault = true;
         }
         assert!(!settings_planned(&p));
-        assert!(!settings_planned(&crate::operation::seed_params(OpType::Pocket.ordinal())));
+        assert!(!settings_planned(&crate::operation::seed_params(
+            OpType::Pocket.ordinal()
+        )));
     }
 
     /// #7370: stock stands over the Top at a corner of the box of the rings and not on them. The read along the plan would
@@ -348,7 +548,9 @@ mod tests {
         use crate::operation::drill_prior::PriorCell;
         let (t, planner) = (tool(), JobPlanner::default());
         let at = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
-        let stock = cube(at(-50.0, -50.0, 0.0), at(50.0, 50.0, 30.0)).facets.to_vec();
+        let stock = cube(at(-50.0, -50.0, 0.0), at(50.0, 50.0, 30.0))
+            .facets
+            .to_vec();
         for entry in [crate::machining3d::Entry3D::Helix] {
             let mut seen = Vec::new();
             for along in [false, true] {
@@ -356,19 +558,42 @@ mod tests {
                 g.links.approach.stock_top = Some(30.0);
                 g.aabb = Some((at(-50.0, -50.0, 0.0), at(50.0, 50.0, 30.0)));
                 let mut params = seed();
-                if let OpParams::Circular { center, radius, entry: e, .. } = &mut params {
+                if let OpParams::Circular {
+                    center,
+                    radius,
+                    entry: e,
+                    ..
+                } = &mut params
+                {
                     (*center, *radius, *e) = (Point2::new(0.0, 0.0), 20.0, entry);
                 }
-                let mut grid = crate::stock_sim::Dexel::block(-50.0, -50.0, 50.0, 50.0, 20.0, 0.5).expect("grid");
+                let mut grid = crate::stock_sim::Dexel::block(-50.0, -50.0, 50.0, 50.0, 20.0, 0.5)
+                    .expect("grid");
                 let k = grid.col(Point2::new(17.75, 17.75)).expect("a cell");
                 grid.set(k, 30.0);
                 let mut prior = PriorCell::of_grids(Some(grid), None);
-                let ls = LevelStock { upright: true, boxed: true, declared: Some(&stock), part: &[], analytic: true, top: Some(20.0), tool_r: 5.0, doubt: None, along };
+                let ls = LevelStock {
+                    upright: true,
+                    boxed: true,
+                    declared: Some(&stock),
+                    part: &[],
+                    analytic: true,
+                    top: Some(20.0),
+                    tool_r: 5.0,
+                    doubt: None,
+                    along,
+                };
                 let mut laid = Some(30.0);
-                let (_, path) = plan(&params, g, (&ls, &mut prior, &mut laid), || Ok(Region::default())).expect("plans");
+                let (_, path) = plan(&params, g, (&ls, &mut prior, &mut laid), || {
+                    Ok(Region::default())
+                })
+                .expect("plans");
                 seen.push((format!("{:?}", path.moves), path.notes.clone(), laid));
             }
-            assert_eq!(seen[0], seen[1], "{entry:?}: the reader that may read along");
+            assert_eq!(
+                seen[0], seen[1],
+                "{entry:?}: the reader that may read along"
+            );
         }
     }
 }

@@ -53,10 +53,18 @@ pub fn arm(state: &mut State, setup: &str) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Wcs);
     match state.wcs_pick.as_mut().filter(|d| d.setup == setup) {
         Some(d) => d.picking = true,
-        None => state.wcs_pick =
-            Some(WcsPick { setup: setup.to_owned(), role: Role::Z, picks: Vec::new(), picking: true }),
+        None => {
+            state.wcs_pick = Some(WcsPick {
+                setup: setup.to_owned(),
+                role: Role::Z,
+                picks: Vec::new(),
+                picking: true,
+            })
+        }
     }
-    *state.status = format!("{setup}: pick faces, edges, corners or walls for the WCS - each fills the selected WCS row");
+    *state.status = format!(
+        "{setup}: pick faces, edges, corners or walls for the WCS - each fills the selected WCS row"
+    );
 }
 
 /// Stop collecting; the draft is dropped.
@@ -87,7 +95,9 @@ pub fn collecting(state: &State) -> bool {
 /// newest wins, the other roles stay put.
 pub fn take(state: &mut State, pick: GeoSel) {
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    let Some(draft) = state.wcs_pick.as_mut().filter(|d| d.picking) else { return };
+    let Some(draft) = state.wcs_pick.as_mut().filter(|d| d.picking) else {
+        return;
+    };
     let role = draft.role;
     let setup = draft.setup.clone();
     match draft.picks.iter_mut().position(|(_, r)| *r == role) {
@@ -100,19 +110,25 @@ pub fn take(state: &mut State, pick: GeoSel) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use camcraft_app::commands::ImportModel;
     use camcraft_app::geometry::{Point3, cube};
     use camcraft_app::operation::FeatureSel;
-    use camcraft_app::commands::ImportModel;
 
     fn part_state() -> State {
         let mut state = State::new();
-        let part = ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)));
+        let part = ImportModel::from_mesh(
+            "part",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+        );
         state.history.execute(&state.world, part);
         state
     }
 
     fn face_pick() -> GeoSel {
-        GeoSel { entity: "part".into(), feature: FeatureSel::Face(1) }
+        GeoSel {
+            entity: "part".into(),
+            feature: FeatureSel::Face(1),
+        }
     }
 
     #[test]
@@ -120,7 +136,10 @@ mod tests {
         let mut state = part_state();
         crate::plane_pick::arm(&mut state, "Setup1");
         crate::wcs_pick::arm(&mut state, "Setup1");
-        assert!(!crate::plane_pick::collecting(&state), "the plane draft let go");
+        assert!(
+            !crate::plane_pick::collecting(&state),
+            "the plane draft let go"
+        );
         let d = state.wcs_pick.clone().expect("armed");
         assert!(d.picking);
         assert_eq!(d.role, Role::Z, "the first pick defaults to Z");
@@ -132,7 +151,10 @@ mod tests {
         let mut state = part_state();
         crate::wcs_pick::arm(&mut state, "Setup1");
         crate::wcs_pick::take(&mut state, face_pick());
-        let other = GeoSel { entity: "part".into(), feature: FeatureSel::Face(2) };
+        let other = GeoSel {
+            entity: "part".into(),
+            feature: FeatureSel::Face(2),
+        };
         crate::wcs_pick::take(&mut state, other.clone());
         let d = state.wcs_pick.clone().expect("still drafting");
         assert_eq!(d.picks, vec![(other, Role::Z)], "the newest Z wins");
@@ -145,6 +167,9 @@ mod tests {
         crate::wcs_pick::pause(&mut state);
         assert!(!collecting(&state));
         crate::wcs_pick::take(&mut state, face_pick());
-        assert!(state.wcs_pick.as_ref().expect("kept").picks.is_empty(), "a paused draft holds");
+        assert!(
+            state.wcs_pick.as_ref().expect("kept").picks.is_empty(),
+            "a paused draft holds"
+        );
     }
 }

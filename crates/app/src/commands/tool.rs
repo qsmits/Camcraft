@@ -8,7 +8,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::schema::{STOCK_NAME, LEGACY_WCS_NAMES, ToolBody, ToolDef};
+use crate::schema::{LEGACY_WCS_NAMES, STOCK_NAME, ToolBody, ToolDef};
 use crate::tools::Tool;
 
 pub(super) fn reserved(world: &World, name: &str) -> Option<CommandError> {
@@ -23,9 +23,9 @@ pub(super) fn reserved(world: &World, name: &str) -> Option<CommandError> {
         || LEGACY_WCS_NAMES.contains(&name)
         || crate::setup::is_furniture_shape(name)
         || crate::setup::names(world).iter().any(|s| {
-                crate::setup::stock_entity_name(world, Some(s)) == name
-                    || crate::setup::wcs_entity_name(world, Some(s)) == name
-            });
+            crate::setup::stock_entity_name(world, Some(s)) == name
+                || crate::setup::wcs_entity_name(world, Some(s)) == name
+        });
     if taken {
         return Some(CommandError::Invalid(format!(
             "'{name}' is a name reserved for a setup's stock and work offsets"
@@ -54,7 +54,11 @@ fn cutting_gate(name: &str, tool: &Tool) -> Result<(), CommandError> {
     if let Some(why) = camcraft_tools::cutting_rows::refusal_for_kind(&tool.cutting, tool.kind) {
         return Err(CommandError::Invalid(format!("tool '{name}': {why}")));
     }
-    if let Some(r) = tool.cutting.iter().find(|r| r.stepover.is_some_and(|s| s > tool.diameter)) {
+    if let Some(r) = tool
+        .cutting
+        .iter()
+        .find(|r| r.stepover.is_some_and(|s| s > tool.diameter))
+    {
         return Err(CommandError::Invalid(format!(
             "tool '{name}': cutting data for {}: stepover {} is wider than the {} mm cutter",
             camcraft_tools::cutting_rows::material_label(r.material),
@@ -111,7 +115,9 @@ impl AddTool {
 
 impl AddTool {
     pub fn new(world: &World, name: &str, mut tool: Tool) -> Result<Self, CommandError> {
-        if let Some(err) = reserved(world, name).or_else(|| camcraft_tools::tool_name::refusal(name).map(CommandError::Invalid)) {
+        if let Some(err) = reserved(world, name)
+            .or_else(|| camcraft_tools::tool_name::refusal(name).map(CommandError::Invalid))
+        {
             return Err(err);
         }
         catalog_gate(name, &mut tool)?;
@@ -120,7 +126,9 @@ impl AddTool {
         camcraft_tools::cutting_rows::canonical(&mut tool);
         // #890: a tool entering a document with a stated material runs
         // its row for that material (one undo step with the add).
-        if let Some(seeded) = crate::cutting_rows::seeded_for(&tool, crate::cutting::material_of(world)) {
+        if let Some(seeded) =
+            crate::cutting_rows::seeded_for(&tool, crate::cutting::material_of(world))
+        {
             tool = seeded;
         }
         // #670: a torch stating a spindle speed is refused by name.
@@ -134,8 +142,11 @@ impl AddTool {
         if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
-        let taken: Vec<u32> = crate::tool_numbers::numbers(world).map_err(CommandError::Invalid)?
-            .into_iter().map(|(_, n)| n).collect();
+        let taken: Vec<u32> = crate::tool_numbers::numbers(world)
+            .map_err(CommandError::Invalid)?
+            .into_iter()
+            .map(|(_, n)| n)
+            .collect();
         let number = crate::tool_reservations::allocate(world, name, tool.kind, &taken)
             .map_err(CommandError::Invalid)?;
         Ok(AddTool {
@@ -155,23 +166,35 @@ impl AddTool {
     /// a lathe-held insert) is left off and said so ([`Self::note`]) -
     /// the tool lands as it would without the key, never with another
     /// holder in its place.
-    pub fn with_holder(world: &World, name: &str, tool: Tool, pick: HolderPick) -> Result<Self, CommandError> {
+    pub fn with_holder(
+        world: &World,
+        name: &str,
+        tool: Tool,
+        pick: HolderPick,
+    ) -> Result<Self, CommandError> {
         let mut cmd = Self::new(world, name, tool)?;
         // #3792: said at the add; the speed stays what the library states.
-        cmd.warning = crate::machine::of(world).1
-            .and_then(|m| crate::machine::spindle_range_warning(&m, name, crate::posting::posted_rpm(&cmd.tool)));
+        cmd.warning = crate::machine::of(world).1.and_then(|m| {
+            crate::machine::spindle_range_warning(&m, name, crate::posting::posted_rpm(&cmd.tool))
+        });
         match pick {
             HolderPick::Bare => {}
             HolderPick::Named(entry) => {
                 let body = super::tool_body::library_body(&cmd.tool, name, &entry, None, None)?;
-                let canonical = camcraft_tools::holder_library::resolve(&entry, cmd.tool.shank_d).map(|e| e.name()).unwrap_or(entry);
+                let canonical = camcraft_tools::holder_library::resolve(&entry, cmd.tool.shank_d)
+                    .map(|e| e.name())
+                    .unwrap_or(entry);
                 cmd.holder = Some((canonical, body));
             }
             HolderPick::MachineDefault => {
                 if let Some(entry) = crate::machine::of(world).1.and_then(|m| m.default_holder) {
                     match super::tool_body::default_holder_body(&cmd.tool, name, &entry) {
                         Ok(body) => cmd.holder = Some((entry, body)),
-                        Err(e) => cmd.skipped = Some(format!("the machine's default holder {entry} was not applied - {e}")),
+                        Err(e) => {
+                            cmd.skipped = Some(format!(
+                                "the machine's default holder {entry} was not applied - {e}"
+                            ))
+                        }
                     }
                 }
             }
@@ -196,9 +219,9 @@ impl AddTool {
     #[must_use]
     pub fn note(&self) -> Option<String> {
         match (&self.holder, &self.skipped) {
-            (Some((n, b)), _) if b.machine_default => {
-                Some(format!("holder {n} (machine default - judged no smaller than the tool's holder cylinder)"))
-            }
+            (Some((n, b)), _) if b.machine_default => Some(format!(
+                "holder {n} (machine default - judged no smaller than the tool's holder cylinder)"
+            )),
             (Some((n, _)), _) => Some(format!("holder {n}")),
             (None, Some(why)) => Some(why.clone()),
             (None, None) => None,
@@ -219,9 +242,10 @@ impl Command for AddTool {
             Some(entity) => entity,
             None => model::spawn(world, &self.name),
         };
-        entity
-            .entity_view(world)
-            .set(ToolDef { tool: self.tool.clone(), number: Some(self.number) });
+        entity.entity_view(world).set(ToolDef {
+            tool: self.tool.clone(),
+            number: Some(self.number),
+        });
         if let Some((_, body)) = &self.holder {
             crate::tool_body::set_body(world, &entity, Some(body));
         }
@@ -264,13 +288,23 @@ impl ChangeTool {
     /// Every `new` law; `judge_cutter: false` skips the drawn cutter's
     /// agreement - only for `ReshapeTool` (#93 slice 3), which lands a
     /// cutter checked against `next` in the same undo step.
-    pub(crate) fn judged(world: &World, name: &str, next: Tool, judge_cutter: bool) -> Result<Self, CommandError> {
+    pub(crate) fn judged(
+        world: &World,
+        name: &str,
+        next: Tool,
+        judge_cutter: bool,
+    ) -> Result<Self, CommandError> {
         Self::judged_with(world, name, next, judge_cutter, true, None)
     }
 
     /// #3644: every `new` law, the body law judged against `body` (the
     /// body an assembly lands in the same undo step), not the current one.
-    pub(crate) fn assembled(world: &World, name: &str, next: Tool, body: Option<&ToolBody>) -> Result<Self, CommandError> {
+    pub(crate) fn assembled(
+        world: &World,
+        name: &str,
+        next: Tool,
+        body: Option<&ToolBody>,
+    ) -> Result<Self, CommandError> {
         Self::judged_with(world, name, next, true, true, Some(body))
     }
 
@@ -282,7 +316,12 @@ impl ChangeTool {
     }
 
     fn judged_with(
-        world: &World, name: &str, mut next: Tool, judge_cutter: bool, follow: bool, body: Option<Option<&ToolBody>>,
+        world: &World,
+        name: &str,
+        mut next: Tool,
+        judge_cutter: bool,
+        follow: bool,
+        body: Option<Option<&ToolBody>>,
     ) -> Result<Self, CommandError> {
         catalog_gate(name, &mut next)?;
         cutting_gate(name, &next)?;
@@ -298,7 +337,8 @@ impl ChangeTool {
         let prev = model::tool_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         if let Some(number) = crate::tool_numbers::number_of(world, name) {
-            crate::tool_reservations::for_tool(world, name, next.kind, number).map_err(CommandError::Invalid)?;
+            crate::tool_reservations::for_tool(world, name, next.kind, number)
+                .map_err(CommandError::Invalid)?;
         }
         // #890: an edit of the per-material table that leaves the
         // running numbers alone loads the document material's row into
@@ -306,14 +346,19 @@ impl ChangeTool {
         if next.cutting != prev.cutting
             && next.rpm == prev.rpm
             && next.feed == prev.feed
-            && let Some(seeded) = crate::cutting_rows::seeded_for(&next, crate::cutting::material_of(world))
+            && let Some(seeded) =
+                crate::cutting_rows::seeded_for(&next, crate::cutting::material_of(world))
         {
             next = seeded;
         }
         // #2015: running numbers edited while the Unknown row is in
         // force carry that row with them.
         if follow {
-            crate::cutting_rows::follow_running(&prev, &mut next, crate::cutting::material_of(world));
+            crate::cutting_rows::follow_running(
+                &prev,
+                &mut next,
+                crate::cutting::material_of(world),
+            );
         }
         // #2015: the canonical form - a stored Unknown row that only
         // repeats the running numbers is derived again.
@@ -328,7 +373,9 @@ impl ChangeTool {
         // #3643: a bar overhang in the tool's stack is read only by the
         // lathe resolver of a turning tool; any other kind would save a
         // project that does not open again.
-        if next.kind != crate::tools::ToolKind::Turning && crate::tool_assembly::states_bar_overhang(world, &entity) {
+        if next.kind != crate::tools::ToolKind::Turning
+            && crate::tool_assembly::states_bar_overhang(world, &entity)
+        {
             return Err(CommandError::Invalid(format!(
                 "tool '{name}': its assembly states the overhang of a bar in a bore, which only a turning tool \
                  resolves - a {} cannot hold it; seat the bar on its bore stop (clear the overhang) or detach the \
@@ -338,13 +385,16 @@ impl ChangeTool {
         }
         // #3475: a smaller cutter never strands a slot; a wider one can.
         if next.diameter > prev.diameter
-            && let Some(msg) = crate::operation::tool_gate::resize_refusal(world, name, next.diameter)
+            && let Some(msg) =
+                crate::operation::tool_gate::resize_refusal(world, name, next.diameter)
         {
             return Err(CommandError::Invalid(msg));
         }
         // #368: an edit that would stand the tool's body over its flutes
         // (or retype it to a lathe insert) is refused by name.
-        if let Some(body) = body.map_or_else(|| crate::tool_body::body_of(world, &entity), |b| b.cloned()) {
+        if let Some(body) =
+            body.map_or_else(|| crate::tool_body::body_of(world, &entity), |b| b.cloned())
+        {
             crate::tool_body::fits(&next, &body)
                 .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
         }
@@ -373,18 +423,20 @@ impl Command for ChangeTool {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             let number = model::tool_number_of(world, &entity);
-            entity
-                .entity_view(world)
-                .set(ToolDef { tool: self.next.clone(), number });
+            entity.entity_view(world).set(ToolDef {
+                tool: self.next.clone(),
+                number,
+            });
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             let number = model::tool_number_of(world, &entity);
-            entity
-                .entity_view(world)
-                .set(ToolDef { tool: self.prev.clone(), number });
+            entity.entity_view(world).set(ToolDef {
+                tool: self.prev.clone(),
+                number,
+            });
         }
     }
 }

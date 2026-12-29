@@ -17,7 +17,10 @@ fn two_copies_are_the_path_and_its_shift_linked_at_the_plane() {
     assert!(out.is_chained(), "the joined path is one chain");
     assert_eq!(&out.moves[..n], &tp.moves[..]);
     let link = &out.moves[n..n + 3];
-    assert!(link.iter().all(|m| m.kind == MoveKind::Rapid && m.feed.is_none()));
+    assert!(
+        link.iter()
+            .all(|m| m.kind == MoveKind::Rapid && m.feed.is_none())
+    );
     assert_eq!(link[0].to, p(-20.0, -20.0, 25.0));
     assert_eq!(link[1].to, p(20.0, -20.0, 25.0));
     assert_eq!(link[2].to, p(20.0, -20.0, 20.0));
@@ -64,7 +67,8 @@ fn cycle_anchors_follow_their_copy() {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 1, deep: None,
+        first_move: 1,
+        deep: None,
     });
     let n = tp.moves.len();
     let out = copies(&tp, &[[0.0; 3], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]], 10.0).expect("joins");
@@ -79,10 +83,19 @@ fn cycle_anchors_follow_their_copy() {
 #[test]
 fn bad_inputs_are_refused_by_name() {
     let tp = contour();
-    assert_eq!(copies(&tp, &[], 25.0), Err(TransformError::BadInput("the copy count")));
+    assert_eq!(
+        copies(&tp, &[], 25.0),
+        Err(TransformError::BadInput("the copy count"))
+    );
     let many = vec![[0.0; 3]; MAX_COPIES + 1];
-    assert_eq!(copies(&tp, &many, 25.0), Err(TransformError::BadInput("the copy count")));
-    assert_eq!(copies(&tp, &[[0.0; 3]], f64::NAN), Err(TransformError::BadInput("the link plane")));
+    assert_eq!(
+        copies(&tp, &many, 25.0),
+        Err(TransformError::BadInput("the copy count"))
+    );
+    assert_eq!(
+        copies(&tp, &[[0.0; 3]], f64::NAN),
+        Err(TransformError::BadInput("the link plane"))
+    );
     assert_eq!(
         copies(&tp, &[[0.0; 3], [f64::INFINITY, 0.0, 0.0]], 25.0),
         Err(TransformError::BadInput("the translation"))
@@ -93,7 +106,10 @@ fn bad_inputs_are_refused_by_name() {
 fn a_tilted_move_is_refused() {
     let mut tp = contour();
     tp.moves[4] = tp.moves[4].with_axis([0.0, 0.6, 0.8]);
-    assert_eq!(copies(&tp, &[[0.0; 3], [10.0, 0.0, 0.0]], 25.0), Err(TransformError::TiltedMove));
+    assert_eq!(
+        copies(&tp, &[[0.0; 3], [10.0, 0.0, 0.0]], 25.0),
+        Err(TransformError::TiltedMove)
+    );
 }
 
 /// A join keeps the lost notes of both parts (#7072): the second part's
@@ -106,5 +122,11 @@ fn a_join_keeps_the_lost_notes_of_both_parts() {
     second.lost.push("rings: 1 ring entry refused".to_owned());
     second.lost.push("raster: 2 samples refused".to_owned());
     let joined = append(first, second, 25.0);
-    assert_eq!(joined.lost, ["rings: 1 ring entry refused".to_owned(), "raster: 2 samples refused".to_owned()]);
+    assert_eq!(
+        joined.lost,
+        [
+            "rings: 1 ring entry refused".to_owned(),
+            "raster: 2 samples refused".to_owned()
+        ]
+    );
 }

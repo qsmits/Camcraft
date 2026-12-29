@@ -23,7 +23,10 @@ fn ready(h: &Harness<'static, ShellUi>) -> GenerateOperation {
 fn edited_params(h: &Harness<'static, ShellUi>) -> OpParams {
     let st = &h.state().state;
     let e = model::find_by_name(&st.world, OP).expect("the seed's op");
-    let mut params = model::operation_of(&st.world, &e).expect("op").params.clone();
+    let mut params = model::operation_of(&st.world, &e)
+        .expect("op")
+        .params
+        .clone();
     if let OpParams::Contour { stepdown, .. } = &mut params {
         *stepdown = 2.5;
     }
@@ -41,21 +44,35 @@ fn superseded_run_cannot_land_after_edit_and_undo() {
     let (cancel, _) = h.state().state.gen_jobs.running_handles().expect("A runs");
     let params = edited_params(&h);
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params });
+    st.pending.push_back(CommandKind::EditOperationParams {
+        name: OP.into(),
+        params,
+    });
     st.drain_actions();
     st.pending.push_back(CommandKind::Undo);
     st.drain_actions();
     assert!(done.still_current(&st.world), "the values are back to A");
     // The user asks for the operation again: the new request owns it.
-    st.pending.push_back(CommandKind::GenerateOperation(OP.into()));
+    st.pending
+        .push_back(CommandKind::GenerateOperation(OP.into()));
     st.drain_actions();
-    assert!(cancel.load(Ordering::Relaxed), "the old run is told to stop");
-    assert!(tx.send(Ok(done)).is_err(), "the old run has no listener: it cannot land");
+    assert!(
+        cancel.load(Ordering::Relaxed),
+        "the old run is told to stop"
+    );
+    assert!(
+        tx.send(Ok(done)).is_err(),
+        "the old run has no listener: it cannot land"
+    );
     st.settle();
     assert!(!st.gen_jobs.busy(), "the new run ended");
     assert!(!st.status.contains("discarded"), "{}", st.status);
     let e = model::find_by_name(&st.world, OP).expect("op");
-    assert!(model::toolpath_of(&st.world, &e).is_some(), "the new run's path landed: {}", st.status);
+    assert!(
+        model::toolpath_of(&st.world, &e).is_some(),
+        "the new run's path landed: {}",
+        st.status
+    );
 }
 
 #[test]
@@ -75,7 +92,11 @@ fn a_result_after_a_selection_change_still_lands() {
     h.run_steps(2);
     let st = &h.state().state;
     assert!(!st.status.contains("discarded"), "{}", st.status);
-    assert_eq!(st.history.done_len(), before + 1, "the result landed as one command");
+    assert_eq!(
+        st.history.done_len(),
+        before + 1,
+        "the result landed as one command"
+    );
 }
 
 /// #4444 S2: a run that starts on the worker reads its staged target, so
@@ -91,7 +112,9 @@ fn a_background_run_reads_its_staged_target() {
     st.generate_now_or_queue(OP.into());
     let live = model::find_by_name(&st.world, OP).expect("op");
     match st.gen_jobs.running_read() {
-        Some(GenRead::Staged { entity, .. }) => assert_eq!(entity, live, "the staged entity is the live one"),
+        Some(GenRead::Staged { entity, .. }) => {
+            assert_eq!(entity, live, "the staged entity is the live one")
+        }
         other => panic!("the run must read its staged target: {other:?}"),
     }
     st.settle();

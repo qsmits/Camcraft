@@ -47,18 +47,40 @@ mod tests {
         };
         let empty = std::hash::DefaultHasher::new().finish();
         for t in [Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
-            assert_ne!(digest(&contour(Entry3D::Plunge, Some(t), 2.0)), empty, "{t:?}: an old path with the ridge reads stale");
-            assert_eq!(digest(&contour(Entry3D::Plunge, Some(t), 0.0)), empty, "{t:?}: no height keeps its stamp");
+            assert_ne!(
+                digest(&contour(Entry3D::Plunge, Some(t), 2.0)),
+                empty,
+                "{t:?}: an old path with the ridge reads stale"
+            );
+            assert_eq!(
+                digest(&contour(Entry3D::Plunge, Some(t), 0.0)),
+                empty,
+                "{t:?}: no height keeps its stamp"
+            );
         }
         for t in [None, Some(Entry3D::Plunge)] {
-            assert_eq!(digest(&contour(Entry3D::Plunge, t, 2.0)), empty, "{t:?}: each level dives");
+            assert_eq!(
+                digest(&contour(Entry3D::Plunge, t, 2.0)),
+                empty,
+                "{t:?}: each level dives"
+            );
         }
-        assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty, "another kind keeps its stamp");
+        assert_eq!(
+            digest(&seed_params(OpType::Pocket.ordinal())),
+            empty,
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_8367::write(params, &mut h)"), "stamp_full must call the scoped salt");
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
+        )
+        .expect("stamp.rs");
+        assert!(
+            src.contains("stamp_8367::write(params, &mut h)"),
+            "stamp_full must call the scoped salt"
+        );
     }
 }

@@ -14,7 +14,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::stamp::stamp_axes;
-use super::tilt::{angle_between, AxisControl};
+use super::tilt::{AxisControl, angle_between};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -33,7 +33,12 @@ const PITCH: f64 = 30f64.to_radians();
 
 fn pitched_plane() -> Vec<Triangle> {
     let v = |x: f64, y: f64| p(x, y, 5.0 + PITCH.tan() * x);
-    let (a, b, c, d) = (v(-60.0, -60.0), v(60.0, -60.0), v(60.0, 60.0), v(-60.0, 60.0));
+    let (a, b, c, d) = (
+        v(-60.0, -60.0),
+        v(60.0, -60.0),
+        v(60.0, 60.0),
+        v(-60.0, 60.0),
+    );
     vec![Triangle::new(a, b, c), Triangle::new(a, c, d)]
 }
 
@@ -48,7 +53,11 @@ fn ladder_centers(r: f64) -> Vec<Point3> {
     let n = plane_normal();
     (0..5)
         .map(|i| {
-            let q = p(10.0 * i as f64 - 20.0, 0.0, 5.0 + PITCH.tan() * (10.0 * i as f64 - 20.0));
+            let q = p(
+                10.0 * i as f64 - 20.0,
+                0.0,
+                5.0 + PITCH.tan() * (10.0 * i as f64 - 20.0),
+            );
             p(q.x + n.x * r, q.y + n.y * r, q.z + n.z * r - r)
         })
         .collect()
@@ -91,10 +100,18 @@ fn the_stamp_poses_every_cut_move_at_the_exact_lead() {
     assert_eq!(out.moves.len(), 5);
     // The pivot law: the posed tip backed up r along its pose is the
     // planned ball centre (the input tip r up Z), to float dust.
-    for (mv, want) in out.moves.iter().filter(|mv| mv.from != mv.to).zip(&centers[1..]) {
+    for (mv, want) in out
+        .moves
+        .iter()
+        .filter(|mv| mv.from != mv.to)
+        .zip(&centers[1..])
+    {
         let a = axis_of(mv.axis.expect("posed"));
         let c = p(mv.to.x + r * a.x, mv.to.y + r * a.y, mv.to.z + r * a.z);
-        assert!(len(c - p(want.x, want.y, want.z + r)) < 1e-9, "ball moved: {c:?} vs {want:?}");
+        assert!(
+            len(c - p(want.x, want.y, want.z + r)) < 1e-9,
+            "ball moved: {c:?} vs {want:?}"
+        );
     }
     for mv in &out.moves {
         let a = axis_of(mv.axis.expect("a tangent ladder must pose every cut move"));
@@ -168,7 +185,12 @@ fn the_stamp_poses_only_moves_that_touch() {
     let centers = ladder_centers(r);
     let air = p(30.0, 0.0, 45.0);
     let ms = vec![
-        Move::new(MoveKind::Rapid, p(-40.0, 0.0, 45.0), centers[0], Some(3000.0)),
+        Move::new(
+            MoveKind::Rapid,
+            p(-40.0, 0.0, 45.0),
+            centers[0],
+            Some(3000.0),
+        ),
         Move::new(MoveKind::Feed, centers[0], air, Some(800.0)),
         Move::new(MoveKind::Feed, air, centers[1], Some(800.0)),
         Move::new(MoveKind::Feed, centers[1], centers[2], Some(800.0)),
@@ -189,10 +211,24 @@ fn the_stamp_poses_only_moves_that_touch() {
     // #3300: the path leans, so its opening states the upright Z column
     // (the post commands it as zero angles) - still no lean.
     let upright = |m: &Move| m.axis.is_some_and(|a| crate::cl::is_vertical(&a));
-    assert!(upright(&out.moves[0]), "the rapid must hold no angle: {:?}", out.moves[0].axis);
-    assert!(upright(&out.moves[1]), "a move ending in air is vertical: {:?}", out.moves[1].axis);
-    assert!(out.moves[2].axis.is_some(), "the plunge onto the surface poses");
-    assert!(out.moves[3].axis.is_some(), "the cut along the surface poses");
+    assert!(
+        upright(&out.moves[0]),
+        "the rapid must hold no angle: {:?}",
+        out.moves[0].axis
+    );
+    assert!(
+        upright(&out.moves[1]),
+        "a move ending in air is vertical: {:?}",
+        out.moves[1].axis
+    );
+    assert!(
+        out.moves[2].axis.is_some(),
+        "the plunge onto the surface poses"
+    );
+    assert!(
+        out.moves[3].axis.is_some(),
+        "the cut along the surface poses"
+    );
 }
 
 #[test]
@@ -207,7 +243,8 @@ fn drill_cycles_refuse_the_stamp_by_name() {
         entry_z: 5.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 0, deep: None,
+        first_move: 0,
+        deep: None,
     });
     let e = stamp_axes(&path, &pitched_plane(), r, &AxisControl::default(), None).err();
     assert!(matches!(e, Some(GenError::Invalid(_))), "got {e:?}");
@@ -229,7 +266,12 @@ fn the_stamp_leans_a_dive_with_the_cut_it_lands_into() {
     ];
     let ms = vec![
         Move::new(MoveKind::Rapid, p(r, 0.0, 10.0), p(r, 0.0, 5.0), None),
-        Move::new(MoveKind::Plunge, p(r, 0.0, 5.0), p(r, 0.0, 0.0), Some(200.0)),
+        Move::new(
+            MoveKind::Plunge,
+            p(r, 0.0, 5.0),
+            p(r, 0.0, 0.0),
+            Some(200.0),
+        ),
         Move::new(MoveKind::Feed, p(r, 0.0, 0.0), p(r, 10.0, 0.0), Some(800.0)),
     ];
     let out = stamp_axes(
@@ -251,7 +293,10 @@ fn the_stamp_leans_a_dive_with_the_cut_it_lands_into() {
             (angle_between(n, a) - 15f64.to_radians()).abs() < 1e-9,
             "the lead identity must hold on the dive: {a:?}"
         );
-        assert!(a.z.abs() < 1e-9, "the dive must not lean in the plunge plane: {a:?}");
+        assert!(
+            a.z.abs() < 1e-9,
+            "the dive must not lean in the plunge plane: {a:?}"
+        );
         assert!(
             (a.y.abs() - 15f64.to_radians().sin()).abs() < 1e-9,
             "the lean rides the cut the dive lands into (+y): {a:?}"
@@ -267,8 +312,8 @@ fn the_stamp_leans_a_dive_with_the_cut_it_lands_into() {
 /// and the plunge law reads that re-entry as no plunge into solid.
 #[test]
 fn the_turn_guard_refuses_a_swing_in_contact_and_the_link_law_takes_it_to_air() {
-    use super::stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
-    use crate::plunge_law::{first_solid_plunge, Solid};
+    use super::stamp_link::{LINK_TURN_DEG, guard_turns, link_swings};
+    use crate::plunge_law::{Solid, first_solid_plunge};
     let r = 3.0;
     let cut = |from: Point3, to: Point3, a: [f64; 3]| {
         Move::new(MoveKind::Feed, from, to, Some(500.0)).with_axis(a)
@@ -288,31 +333,59 @@ fn the_turn_guard_refuses_a_swing_in_contact_and_the_link_law_takes_it_to_air() 
     // The blade the tool lies on: the wall y = -3, which the lying
     // ball (centre on y = 0) touches along its whole flank. Its
     // contact normal is +Y - the one direction the flank leaves it.
-    let wall = vec![Triangle::new(p(-50.0, -3.0, -50.0), p(50.0, -3.0, -50.0), p(0.0, -3.0, 50.0))];
+    let wall = vec![Triangle::new(
+        p(-50.0, -3.0, -50.0),
+        p(50.0, -3.0, -50.0),
+        p(0.0, -3.0, 50.0),
+    )];
     let (linked, links) = link_swings(&flip, &wall, r, 25.0, 100.0).unwrap();
     assert_eq!(links, 1);
     guard_turns(&linked, 25.0).expect("linked, the swing is in air");
-    assert_eq!(linked.moves.len(), 5, "retract, swing, plunge, and the two cuts");
-    let (lift, swing, plunge, re) =
-        (&linked.moves[1], &linked.moves[2], &linked.moves[3], &linked.moves[4]);
+    assert_eq!(
+        linked.moves.len(),
+        5,
+        "retract, swing, plunge, and the two cuts"
+    );
+    let (lift, swing, plunge, re) = (
+        &linked.moves[1],
+        &linked.moves[2],
+        &linked.moves[3],
+        &linked.moves[4],
+    );
     assert_eq!(lift.kind, MoveKind::Rapid);
     assert_eq!(lift.axis, Some(px), "the retract holds the outgoing pose");
     // The retract leaves along the contact normal (+Y), by the plunge
     // height (clearance + r above the exit centre), never up Z.
     let c0 = p(x1.x + r, x1.y, x1.z);
     let c_out = p(lift.to.x + r, lift.to.y, lift.to.z);
-    assert!(len(c_out - p(c0.x, c0.y + 25.0 + r, c0.z)) < 1e-9, "retracted to {c_out:?}");
+    assert!(
+        len(c_out - p(c0.x, c0.y + 25.0 + r, c0.z)) < 1e-9,
+        "retracted to {c_out:?}"
+    );
     assert_eq!(swing.kind, MoveKind::Rapid);
-    assert_eq!(swing.axis, Some(mx), "the swing turns to the incoming pose in air");
+    assert_eq!(
+        swing.axis,
+        Some(mx),
+        "the swing turns to the incoming pose in air"
+    );
     let c_swung = p(swing.to.x - r, swing.to.y, swing.to.z);
-    assert!(len(c_swung - c_out) < 1e-9, "the swing pivots about the retracted centre");
+    assert!(
+        len(c_swung - c_out) < 1e-9,
+        "the swing pivots about the retracted centre"
+    );
     assert_eq!(plunge.kind, MoveKind::Plunge);
     assert_eq!(plunge.axis, Some(mx), "the plunge holds the incoming pose");
     // The same ball centre under both poses: x1 + r*px == re.from + r*mx.
     let c1 = p(re.from.x - r, re.from.y, re.from.z);
-    assert!(len(c0 - c1) < 1e-9, "the re-entry lands on the centre the cut finished on");
+    assert!(
+        len(c0 - c1) < 1e-9,
+        "the re-entry lands on the centre the cut finished on"
+    );
     assert_eq!(plunge.to, re.from, "chained");
-    let solid = Solid { top: 10.0, footprint: None };
+    let solid = Solid {
+        top: 10.0,
+        footprint: None,
+    };
     assert!(
         first_solid_plunge(&linked, r, &solid).is_none(),
         "the re-entry is not a plunge into solid"
@@ -322,8 +395,15 @@ fn the_turn_guard_refuses_a_swing_in_contact_and_the_link_law_takes_it_to_air() 
         cut(o, x1, [0.0, 0.0, 1.0]),
         cut(x1, x2, [t.sin(), 0.0, t.cos()]),
     ]);
-    assert!(guard_turns(&inside, 25.0).is_ok(), "a turn inside the threshold passes");
-    assert_eq!(link_swings(&inside, &wall, r, 25.0, 100.0).unwrap().1, 0, "and is not linked");
+    assert!(
+        guard_turns(&inside, 25.0).is_ok(),
+        "a turn inside the threshold passes"
+    );
+    assert_eq!(
+        link_swings(&inside, &wall, r, 25.0, 100.0).unwrap().1,
+        0,
+        "and is not linked"
+    );
 }
 
 // The swarf fallback (stamp_pose): a station under an OVERHANG, where
@@ -337,46 +417,94 @@ fn the_turn_guard_refuses_a_swing_in_contact_and_the_link_law_takes_it_to_air() 
 // flank's proof, no pose clears, and the stamp refuses by name.
 
 fn ceiling() -> Vec<Triangle> {
-    vec![Triangle::new(p(-50.0, -50.0, 6.0), p(50.0, -50.0, 6.0), p(0.0, 50.0, 6.0))]
+    vec![Triangle::new(
+        p(-50.0, -50.0, 6.0),
+        p(50.0, -50.0, 6.0),
+        p(0.0, 50.0, 6.0),
+    )]
 }
 
 fn under_the_ceiling() -> Toolpath {
-    Toolpath::new(vec![Move::new(MoveKind::Feed, p(-1.0, 0.0, 0.0), p(1.0, 0.0, 0.0), Some(500.0))])
+    Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        p(-1.0, 0.0, 0.0),
+        p(1.0, 0.0, 0.0),
+        Some(500.0),
+    )])
 }
 
 #[test]
 fn the_swarf_fallback_carries_the_ruling_where_the_lean_law_points_under_the_horizon() {
     use super::stamp::stamp_axes_ruled;
-    let c = AxisControl { lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
-    let posed = stamp_axes_ruled(&under_the_ceiling(), &ceiling(), 3.0, &c, p(1.0, 0.0, 0.0), &[false], 0.05)
-        .expect("a level ruling clears the ceiling");
-    let a = posed.moves[0].axis.expect("the station under the ceiling states a pose");
-    assert!(a[2].abs() < 1e-12 && a[0].abs() > 0.999, "the pose is the level ruling, got {a:?}");
+    let c = AxisControl {
+        lead_deg: 15.0,
+        lag_deg: 0.0,
+        max_tilt_deg: Some(60.0),
+    };
+    let posed = stamp_axes_ruled(
+        &under_the_ceiling(),
+        &ceiling(),
+        3.0,
+        &c,
+        p(1.0, 0.0, 0.0),
+        &[false],
+        0.05,
+    )
+    .expect("a level ruling clears the ceiling");
+    let a = posed.moves[0]
+        .axis
+        .expect("the station under the ceiling states a pose");
+    assert!(
+        a[2].abs() < 1e-12 && a[0].abs() > 0.999,
+        "the pose is the level ruling, got {a:?}"
+    );
     // The lean law alone (no ruling to carry) still answers with the
     // overhang's normal, under the horizon: the fallback is the swarf
     // kinds' law, not a change to stage C.
     let lean = stamp_axes(&under_the_ceiling(), &ceiling(), 3.0, &c, None).unwrap();
     let b = lean.moves[0].axis.expect("the lean law poses the contact");
-    assert!(b[2] < -0.9, "the lean law's own answer points at the floor: {b:?}");
+    assert!(
+        b[2] < -0.9,
+        "the lean law's own answer points at the floor: {b:?}"
+    );
 }
 
 #[test]
 fn a_row_no_pose_clears_refuses_the_swarf_path_by_name() {
     use super::stamp::stamp_axes_ruled;
-    let c = AxisControl { lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+    let c = AxisControl {
+        lead_deg: 15.0,
+        lag_deg: 0.0,
+        max_tilt_deg: Some(60.0),
+    };
     let mut world = ceiling();
     // Walls across both ends of the ruling, 4.5 off the centre: not a
     // contact (3.5 past the ball), but squarely in the flank's path.
     for x in [4.5, -4.5] {
-        world.push(Triangle::new(p(x, -20.0, -10.0), p(x, 20.0, -10.0), p(x, 0.0, 20.0)));
+        world.push(Triangle::new(
+            p(x, -20.0, -10.0),
+            p(x, 20.0, -10.0),
+            p(x, 0.0, 20.0),
+        ));
     }
-    let err = stamp_axes_ruled(&under_the_ceiling(), &world, 3.0, &c, p(1.0, 0.0, 0.0), &[false, false, false], 0.05)
-        .expect_err("walls across both ends of the ruling leave no pose");
+    let err = stamp_axes_ruled(
+        &under_the_ceiling(),
+        &world,
+        3.0,
+        &c,
+        p(1.0, 0.0, 0.0),
+        &[false, false, false],
+        0.05,
+    )
+    .expect_err("walls across both ends of the ruling leave no pose");
     let msg = match err {
         GenError::Invalid(m) => m,
         other => panic!("the refusal is a named Invalid, got {other:?}"),
     };
-    assert!(msg.contains("swarf pose at move 0") && msg.contains("under the horizon"), "{msg}");
+    assert!(
+        msg.contains("swarf pose at move 0") && msg.contains("under the horizon"),
+        "{msg}"
+    );
 }
 
 // #3414's upright arms (the arc arm): an upright FEED ARC reached out
@@ -390,25 +518,50 @@ fn an_upright_arc_out_of_air_swings_at_a_standstill_first() {
     let r = 3.0;
     let centers = ladder_centers(r);
     let ms = vec![
-        Move::new(MoveKind::Rapid, p(-40.0, 0.0, 45.0), centers[0], Some(3000.0)),
+        Move::new(
+            MoveKind::Rapid,
+            p(-40.0, 0.0, 45.0),
+            centers[0],
+            Some(3000.0),
+        ),
         Move::new(MoveKind::Feed, centers[0], centers[1], Some(800.0)),
         Move::new(MoveKind::Rapid, centers[1], p(40.0, 30.0, 45.0), None),
-        Move::new(MoveKind::Feed, p(40.0, 30.0, 45.0), p(40.0, -30.0, 45.0), Some(800.0))
-            .with_arc(crate::geo2d::Point2::new(55.0, 0.0), true),
+        Move::new(
+            MoveKind::Feed,
+            p(40.0, 30.0, 45.0),
+            p(40.0, -30.0, 45.0),
+            Some(800.0),
+        )
+        .with_arc(crate::geo2d::Point2::new(55.0, 0.0), true),
     ];
     let out = stamp_axes(
         &Toolpath::new(ms),
         &pitched_plane(),
         r,
-        &AxisControl { lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: None },
+        &AxisControl {
+            lead_deg: 15.0,
+            lag_deg: 0.0,
+            max_tilt_deg: None,
+        },
         None,
     )
     .unwrap();
-    let arc = out.moves.iter().position(|m| m.arc.is_some()).expect("the arc feed posts");
+    let arc = out
+        .moves
+        .iter()
+        .position(|m| m.arc.is_some())
+        .expect("the arc feed posts");
     assert_eq!(out.moves[arc].kind, MoveKind::Feed);
     let (link, swing) = (&out.moves[arc - 2], &out.moves[arc - 1]);
-    assert!(link.axis.is_some_and(|a| !crate::cl::is_vertical(&a)), "the link rapid holds the lean");
-    assert_eq!(swing.kind, MoveKind::Rapid, "the arc approach carries its rotary turn");
+    assert!(
+        link.axis.is_some_and(|a| !crate::cl::is_vertical(&a)),
+        "the link rapid holds the lean"
+    );
+    assert_eq!(
+        swing.kind,
+        MoveKind::Rapid,
+        "the arc approach carries its rotary turn"
+    );
     assert_eq!(swing.from, swing.to, "the swing travels");
     assert!(
         swing.axis.is_some_and(|a| crate::cl::is_vertical(&a)),

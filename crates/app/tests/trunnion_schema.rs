@@ -93,7 +93,8 @@ fn validator_accepts_ac_trunnion_and_refuses_bad_fields_by_name() {
     );
 
     let mut bad_offset = valid.clone();
-    bad_offset["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["offset"] = json!([1.0, 2.0]);
+    bad_offset["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["offset"] =
+        json!([1.0, 2.0]);
     let refs = validate_text(&bad_offset.to_string());
     assert!(
         refs.iter().any(|r| r.key == "C offset"),
@@ -109,7 +110,8 @@ fn validator_accepts_ac_trunnion_and_refuses_bad_fields_by_name() {
     );
 
     let mut bad_rollover = valid.clone();
-    bad_rollover["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["rollover"] = json!(1);
+    bad_rollover["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["rollover"] =
+        json!(1);
     let refs = validate_text(&bad_rollover.to_string());
     assert!(
         refs.iter().any(|r| r.key == "C rollover"),
@@ -128,7 +130,8 @@ fn validator_accepts_ac_trunnion_and_refuses_bad_fields_by_name() {
     bad_conv["kinematics"]["default"]["sign_convention"] = json!("left_rh");
     let refs = validate_text(&bad_conv.to_string());
     assert!(
-        refs.iter().any(|r| r.key == "kinematics.default.sign_convention"),
+        refs.iter()
+            .any(|r| r.key == "kinematics.default.sign_convention"),
         "expected named `kinematics.default.sign_convention` refusal, got {refs:?}"
     );
 
@@ -155,7 +158,10 @@ fn project_roundtrips_non_rtcp_trunnion_and_protects_version() {
     let world = new_world();
     machine::set(&world, "trunnion.mch", Some(&m));
 
-    let path = std::env::temp_dir().join(format!("camcraft_trunnion_1962_{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft_trunnion_1962_{}.camproj",
+        std::process::id()
+    ));
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
     const {
@@ -205,14 +211,28 @@ fn a_v66_trunnion_steps_up_without_losing_its_stated_rtcp_and_kinematics() {
     let saved = project::save_text(&loaded).expect("save migrated trunnion");
     let actual: serde_json::Value = serde_json::from_str(&saved).unwrap();
     file["version"] = json!(project::PROJECT_VERSION);
-    assert_eq!(actual, file, "only the format version changes; all stated trunnion fields survive");
+    assert_eq!(
+        actual, file,
+        "only the format version changes; all stated trunnion fields survive"
+    );
 
     let reloaded = new_world();
     project::open(&reloaded, &saved).expect("current-format trunnion reloads");
     let (_, back) = machine::of(&reloaded);
     let back = back.expect("reloaded machine");
-    assert_eq!(back, expected, "RTCP, chain, pivots, offsets, zeros, rollover and convention survive");
+    assert_eq!(
+        back, expected,
+        "RTCP, chain, pivots, offsets, zeros, rollover and convention survive"
+    );
     let props = post_machine::script_props(&post_machine::mirror(&back));
-    assert_eq!(props["rtcp"], json!(false), "explicit controller refusal survives into post properties");
-    assert_eq!(project::save_text(&reloaded).unwrap(), saved, "migrated file is byte-stable");
+    assert_eq!(
+        props["rtcp"],
+        json!(false),
+        "explicit controller refusal survives into post properties"
+    );
+    assert_eq!(
+        project::save_text(&reloaded).unwrap(),
+        saved,
+        "migrated file is byte-stable"
+    );
 }

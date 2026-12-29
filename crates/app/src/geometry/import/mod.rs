@@ -11,13 +11,13 @@ pub mod cadmpeg;
 mod mesh_outward;
 pub mod native;
 pub mod obj;
+#[cfg(not(target_arch = "wasm32"))]
+mod sourced;
 pub mod step;
 pub mod step_budget;
 pub mod step_csys;
 pub mod step_depth;
 mod step_outward;
-#[cfg(not(target_arch = "wasm32"))]
-mod sourced;
 pub mod stl;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -60,7 +60,9 @@ pub enum ImportError {
     /// #1874: the STEP file states no length unit and the caller stated
     /// none. The model is never read in a guessed unit: the caller states
     /// millimetres or inches and imports it again.
-    #[error("the STEP file states no length unit - state the unit (mm or in) to import it; the model is never read in a guessed unit")]
+    #[error(
+        "the STEP file states no length unit - state the unit (mm or in) to import it; the model is never read in a guessed unit"
+    )]
     StepUnitsMissing,
     /// A Solidcraft design that the kernel reader or the machining mesh
     /// refused (#1456), with its own reason.
@@ -68,7 +70,9 @@ pub enum ImportError {
     Solidcraft(String),
     #[error("imported mesh contains non-finite coordinates")]
     NonFinite,
-    #[error("mesh may have nested or overlapping shells; inward winding may describe a cavity, so automatic orientation is ambiguous; re-export as separate non-overlapping solids")]
+    #[error(
+        "mesh may have nested or overlapping shells; inward winding may describe a cavity, so automatic orientation is ambiguous; re-export as separate non-overlapping solids"
+    )]
     AmbiguousShells,
     #[error("unsupported file type: {0}")]
     Unsupported(String),
@@ -163,7 +167,9 @@ impl Graded {
 /// model incomplete (a fixture, a tool body, a mesh-only import).
 #[must_use]
 pub(crate) fn open_refusal(hole: &str) -> ImportError {
-    ImportError::Step(format!("{hole} - the model would import with walls missing; re-export the model, or import an STL"))
+    ImportError::Step(format!(
+        "{hole} - the model would import with walls missing; re-export the model, or import an STL"
+    ))
 }
 
 /// [`load_model`], with the fidelity the import achieved.
@@ -187,7 +193,11 @@ pub fn load_model_open_within(path: &Path, budget: usize) -> Result<Graded, Impo
 
 /// [`load_model_open_within`], with the caller's length unit for a STEP
 /// file that states none (#1874; STL, OBJ and Solidcraft ignore it).
-pub fn load_model_open_in(path: &Path, budget: usize, units: Option<Unit>) -> Result<Graded, ImportError> {
+pub fn load_model_open_in(
+    path: &Path,
+    budget: usize,
+    units: Option<Unit>,
+) -> Result<Graded, ImportError> {
     let format = format_from_path(path)?;
     let meta = std::fs::metadata(path)?;
     if meta.len() > MAX_FILE_BYTES {
@@ -196,7 +206,17 @@ pub fn load_model_open_in(path: &Path, budget: usize, units: Option<Unit>) -> Re
     if format == Format::Stl {
         let mut mesh = gate(stl::parse_file(path)?)?;
         let notes = mesh_outward::turn_outward(&mut mesh)?.into_iter().collect();
-        return Ok(Graded { mesh, coarse_mm: None, file_tolerance: false, notes, open: None, step_source: None, source_faces: None, brep_faces: None, threads: None });
+        return Ok(Graded {
+            mesh,
+            coarse_mm: None,
+            file_tolerance: false,
+            notes,
+            open: None,
+            step_source: None,
+            source_faces: None,
+            brep_faces: None,
+            threads: None,
+        });
     }
     let data = std::fs::read(path)?;
     parse_model_open_in(&data, format, budget, units)
@@ -209,31 +229,50 @@ pub fn parse_model_graded(data: &[u8], format: Format) -> Result<Graded, ImportE
 
 /// [`parse_model_graded`] with a STEP model tessellated inside `budget`
 /// facets - the bytes twin of [`load_model_graded_within`] (#31).
-pub fn parse_model_graded_within(data: &[u8], format: Format, budget: usize) -> Result<Graded, ImportError> {
+pub fn parse_model_graded_within(
+    data: &[u8],
+    format: Format,
+    budget: usize,
+) -> Result<Graded, ImportError> {
     parse_model_open_within(data, format, budget)?.whole()
 }
 
 /// [`parse_model_graded_within`] keeping a closed shell that meshes open,
 /// the bytes twin of [`load_model_open_within`] (#1610).
-pub fn parse_model_open_within(data: &[u8], format: Format, budget: usize) -> Result<Graded, ImportError> {
+pub fn parse_model_open_within(
+    data: &[u8],
+    format: Format,
+    budget: usize,
+) -> Result<Graded, ImportError> {
     parse_model_open_in(data, format, budget, None)
 }
 
 /// [`parse_model_open_within`], with the caller's length unit for a STEP
 /// file that states none (#1874). A STEP file that states no unit, with no
 /// unit from the caller, is [`ImportError::StepUnitsMissing`].
-pub fn parse_model_open_in(data: &[u8], format: Format, budget: usize, units: Option<Unit>) -> Result<Graded, ImportError> {
+pub fn parse_model_open_in(
+    data: &[u8],
+    format: Format,
+    budget: usize,
+    units: Option<Unit>,
+) -> Result<Graded, ImportError> {
     let mut source_faces = None;
     let mut brep_faces = None;
     let mut threads = None;
     let (mesh, coarse_mm, notes, open, file_tolerance) = match format {
         // #1456: the machining mesh is watertight and outward, at the chord cap.
         Format::Solidcraft => {
-            let (mesh, notes, faces) = camcraft_geometry::solidcraft::parse(data, budget, step::CHORD_CAP)
-                .map_err(|error| match error {
-                    camcraft_geometry::solidcraft::SolidcraftError::TooLarge => ImportError::TooLarge,
-                    camcraft_geometry::solidcraft::SolidcraftError::Refused(reason) => ImportError::Solidcraft(reason),
-                })?;
+            let (mesh, notes, faces) = camcraft_geometry::solidcraft::parse(
+                data,
+                budget,
+                step::CHORD_CAP,
+            )
+            .map_err(|error| match error {
+                camcraft_geometry::solidcraft::SolidcraftError::TooLarge => ImportError::TooLarge,
+                camcraft_geometry::solidcraft::SolidcraftError::Refused(reason) => {
+                    ImportError::Solidcraft(reason)
+                }
+            })?;
             // #3915: the facets land as parsed, so the record stays theirs.
             source_faces = faces.map(std::sync::Arc::new);
             (mesh, None, notes, None, false)
@@ -259,7 +298,17 @@ pub fn parse_model_open_in(data: &[u8], format: Format, budget: usize, units: Op
     let step_source = (format == Format::Step)
         .then(|| std::str::from_utf8(data).ok().map(str::to_owned))
         .flatten();
-    Ok(Graded { mesh: gate(mesh)?, coarse_mm, file_tolerance, notes, open, step_source, source_faces, brep_faces, threads })
+    Ok(Graded {
+        mesh: gate(mesh)?,
+        coarse_mm,
+        file_tolerance,
+        notes,
+        open,
+        step_source,
+        source_faces,
+        brep_faces,
+        threads,
+    })
 }
 
 /// Belt-and-gate: each importer checks finiteness at the parse site, and

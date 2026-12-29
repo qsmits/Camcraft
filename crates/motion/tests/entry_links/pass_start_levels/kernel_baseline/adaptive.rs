@@ -6,7 +6,9 @@ use super::{pin, rect, region};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
-use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketParams, PocketStrategy, adaptive_trochoidal, pocket_started};
+use camcraft_motion::machining2d::{
+    CornerRelief, PassStart, PocketParams, PocketStrategy, adaptive_trochoidal, pocket_started,
+};
 
 fn params() -> PocketParams {
     PocketParams {
@@ -33,8 +35,15 @@ fn params() -> PocketParams {
 
 #[test]
 fn kernel_baseline_adaptive() {
-    let island = region(vec![rect(0.0, 0.0, 40.0, 30.0), rect(16.0, 11.0, 24.0, 19.0)]);
-    for (case, start) in [("auto", PassStart::Auto), ("inside", PassStart::Inside), ("outside", PassStart::Outside)] {
+    let island = region(vec![
+        rect(0.0, 0.0, 40.0, 30.0),
+        rect(16.0, 11.0, 24.0, 19.0),
+    ]);
+    for (case, start) in [
+        ("auto", PassStart::Auto),
+        ("inside", PassStart::Inside),
+        ("outside", PassStart::Outside),
+    ] {
         let path = pocket_started(&island, &params(), &[], &CornerRelief::default(), start)
             .unwrap_or_else(|e| panic!("{case}: {e}"));
         pin("adaptive", case, &path);
@@ -43,7 +52,10 @@ fn kernel_baseline_adaptive() {
 
 #[test]
 fn kernel_baseline_adaptive_trochoidal() {
-    let island = region(vec![rect(0.0, 0.0, 40.0, 30.0), rect(16.0, 11.0, 24.0, 19.0)]);
+    let island = region(vec![
+        rect(0.0, 0.0, 40.0, 30.0),
+        rect(16.0, 11.0, 24.0, 19.0),
+    ]);
     let troch = adaptive_trochoidal(&island, &params()).expect("a legal trochoidal adaptive");
     pin("adaptive", "trochoidal", &troch);
 }

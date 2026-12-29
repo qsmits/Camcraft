@@ -27,11 +27,11 @@
 //! & Jerard, "Sculptured Surface Machining"), as `multiaxis::rotary_leave`
 //! uses it; our own composition. No vendor material consulted.
 
-use crate::cl::{lattice, Toolpath};
+use crate::cl::{Toolpath, lattice};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::params::{scallop_ceiling, Finish3DParams};
+use super::params::{Finish3DParams, scallop_ceiling};
 use super::raster_seam::{RasterEnds, RasterSeam};
 
 /// The checked stock to leave of one ball finish, mm.
@@ -87,11 +87,16 @@ impl Leave {
     /// The picked raster corners, read in the planning frame.
     #[must_use]
     pub fn lowered_seam(self, seam: RasterSeam) -> RasterSeam {
-        let low = |p: Option<crate::path_picks::PathPick>| p.map(|mut p| {
-            p.z = p.z.map(|z| self.lowered(z));
-            p
-        });
-        RasterSeam { start: low(seam.start), exit: low(seam.exit) }
+        let low = |p: Option<crate::path_picks::PathPick>| {
+            p.map(|mut p| {
+                p.z = p.z.map(|z| self.lowered(z));
+                p
+            })
+        };
+        RasterSeam {
+            start: low(seam.start),
+            exit: low(seam.exit),
+        }
     }
 
     /// The planned path as the real ball rides it: every tip, and the
@@ -121,8 +126,17 @@ impl Leave {
     /// The raster ends of the planned path, raised with it.
     #[must_use]
     pub fn lift_ends(self, ends: RasterEnds) -> RasterEnds {
-        let up = |p: Point3| if self.0 == 0.0 { p } else { Point3::new(p.x, p.y, lattice(p.z + self.0)) };
-        RasterEnds { start: up(ends.start), exit: up(ends.exit) }
+        let up = |p: Point3| {
+            if self.0 == 0.0 {
+                p
+            } else {
+                Point3::new(p.x, p.y, lattice(p.z + self.0))
+            }
+        };
+        RasterEnds {
+            start: up(ends.start),
+            exit: up(ends.exit),
+        }
     }
 
     /// A refusal of the grown-ball plan with the allowance named, so a
@@ -133,10 +147,15 @@ impl Leave {
         if s == 0.0 {
             return e;
         }
-        let tail = format!(" (planned for the ball grown by the {s:.3} mm stock to leave, each height {s:.3} mm lower)");
+        let tail = format!(
+            " (planned for the ball grown by the {s:.3} mm stock to leave, each height {s:.3} mm lower)"
+        );
         match e {
             GenError::Invalid(m) => GenError::Invalid(m + &tail),
-            GenError::At { msg, at } => GenError::At { msg: msg + &tail, at: Point3::new(at.x, at.y, at.z + s) },
+            GenError::At { msg, at } => GenError::At {
+                msg: msg + &tail,
+                at: Point3::new(at.x, at.y, at.z + s),
+            },
             GenError::Empty(m) => GenError::Empty(m + &tail),
             other => other,
         }
@@ -147,7 +166,9 @@ impl Leave {
 #[must_use]
 pub fn leave_refusal(s: f64) -> Option<String> {
     if !(s.is_finite() && s >= 0.0) {
-        return Some(format!("3D Finish: the stock to leave must be 0 or more mm, not {s} - it is what the pass leaves on the model"));
+        return Some(format!(
+            "3D Finish: the stock to leave must be 0 or more mm, not {s} - it is what the pass leaves on the model"
+        ));
     }
     // The grown ball's diameter must be a number (the rotary kinds' rule).
     (!(2.0 * s).is_finite()).then(|| format!("3D Finish: the stock to leave {s:e} mm is too large - the ball grown by it has no finite size"))

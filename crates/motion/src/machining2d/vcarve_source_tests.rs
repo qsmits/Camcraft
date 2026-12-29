@@ -33,8 +33,19 @@ fn columns(rows: &[&str], low: f64) -> Vec<Triangle> {
             }
             let (x0, y0) = (i as f64 * 4.0, j as f64 * 4.0);
             let (x1, y1) = (x0 + 4.0, y0 + 4.0);
-            quad(&mut f, [p(x0, y0, h), p(x1, y0, h), p(x1, y1, h), p(x0, y1, h)]);
-            quad(&mut f, [p(x0, y0, 0.0), p(x0, y1, 0.0), p(x1, y1, 0.0), p(x1, y0, 0.0)]);
+            quad(
+                &mut f,
+                [p(x0, y0, h), p(x1, y0, h), p(x1, y1, h), p(x0, y1, h)],
+            );
+            quad(
+                &mut f,
+                [
+                    p(x0, y0, 0.0),
+                    p(x0, y1, 0.0),
+                    p(x1, y1, 0.0),
+                    p(x1, y0, 0.0),
+                ],
+            );
             for (n, a, b) in [
                 (at(i + 1, j), (x1, y0), (x1, y1)),
                 (at(i - 1, j), (x0, y1), (x0, y0)),
@@ -42,7 +53,15 @@ fn columns(rows: &[&str], low: f64) -> Vec<Triangle> {
                 (at(i, j - 1), (x0, y0), (x1, y0)),
             ] {
                 if n < h {
-                    quad(&mut f, [p(a.0, a.1, n), p(b.0, b.1, n), p(b.0, b.1, h), p(a.0, a.1, h)]);
+                    quad(
+                        &mut f,
+                        [
+                            p(a.0, a.1, n),
+                            p(b.0, b.1, n),
+                            p(b.0, b.1, h),
+                            p(a.0, a.1, h),
+                        ],
+                    );
                 }
             }
         }
@@ -54,7 +73,9 @@ fn columns(rows: &[&str], low: f64) -> Vec<Triangle> {
 /// (half width, Z), from the bottom of the outer wall up and inward. A half
 /// width of 0 is a point on the axis.
 fn turned(profile: &[(f64, f64)]) -> Vec<Triangle> {
-    let c = |(r, z): (f64, f64)| [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point3::new(x, y, z));
+    let c = |(r, z): (f64, f64)| {
+        [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point3::new(x, y, z))
+    };
     let mut f = Vec::new();
     for (i, &p) in profile.iter().enumerate() {
         let q = profile[(i + 1) % profile.len()];
@@ -91,7 +112,10 @@ fn judged(f: &[Triangle]) -> Result<(), String> {
 
 fn refused(f: &[Triangle], words: &str) {
     let why = judged(f).expect_err("an engraved part is refused");
-    assert!(why.contains(words) && why.contains("a model of only the letters"), "{why}");
+    assert!(
+        why.contains(words) && why.contains("a model of only the letters"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -112,24 +136,42 @@ fn a_flat_engraving_is_refused_at_each_depth_and_floor_thickness() {
     let l = ["#####", "#o###", "#ooo#", "#####"];
     refused(&columns(&l, 9.8), "flat floor 0.200 mm under Top");
     refused(&columns(&l, 0.3), "flat floor 9.700 mm under Top");
-    refused(&columns(&["#####", "#ooo#", "#o#o#", "#ooo#", "#####"], 9.8), "flat floor 0.200 mm");
+    refused(
+        &columns(&["#####", "#ooo#", "#o#o#", "#ooo#", "#####"], 9.8),
+        "flat floor 0.200 mm",
+    );
 }
 
 #[test]
 fn an_engraving_that_leaves_the_part_or_has_a_through_hole_is_refused() {
-    refused(&columns(&["####", "oo##", "####"], 9.8), "flat floor 0.200 mm");
-    refused(&columns(&["#####", "#o.o#", "#####"], 9.8), "flat floor 0.200 mm");
+    refused(
+        &columns(&["####", "oo##", "####"], 9.8),
+        "flat floor 0.200 mm",
+    );
+    refused(
+        &columns(&["#####", "#o.o#", "#####"], 9.8),
+        "flat floor 0.200 mm",
+    );
 }
 
 #[test]
 fn letters_that_stand_on_a_plate_are_refused() {
-    refused(&columns(&["ooooo", "o#ooo", "o###o", "ooooo"], 8.0), "flat floor 2.000 mm");
+    refused(
+        &columns(&["ooooo", "o#ooo", "o###o", "ooooo"], 8.0),
+        "flat floor 2.000 mm",
+    );
 }
 
 #[test]
 fn an_engraving_with_sloped_walls_and_no_flat_floor_is_refused() {
-    refused(&ring((10.0, 10.0), (3.0, 0.0), Some(5.0)), "closes a hole of that outline");
-    refused(&ring((10.0, 10.0), (3.0, 0.0), Some(9.9)), "closes a hole of that outline");
+    refused(
+        &ring((10.0, 10.0), (3.0, 0.0), Some(5.0)),
+        "closes a hole of that outline",
+    );
+    refused(
+        &ring((10.0, 10.0), (3.0, 0.0), Some(9.9)),
+        "closes a hole of that outline",
+    );
 }
 
 /// An O engraved as a V groove: its outline has the island of the O in a
@@ -139,8 +181,14 @@ fn an_engraving_with_sloped_walls_and_no_flat_floor_is_refused() {
 fn a_v_groove_round_an_island_is_refused_with_and_without_a_hole_in_the_island() {
     let groove = [(10.0, 0.0), (10.0, TOP), (6.0, TOP), (4.5, 8.0), (3.0, TOP)];
     let island = |end: [(f64, f64); 2]| turned(&[&groove[..], &end[..]].concat());
-    refused(&island([(0.0, TOP), (0.0, 0.0)]), "closes a hole of that outline");
-    refused(&island([(1.0, TOP), (1.0, 0.0)]), "closes a hole of that outline");
+    refused(
+        &island([(0.0, TOP), (0.0, 0.0)]),
+        "closes a hole of that outline",
+    );
+    refused(
+        &island([(1.0, TOP), (1.0, 0.0)]),
+        "closes a hole of that outline",
+    );
 }
 
 #[test]
@@ -154,8 +202,14 @@ fn a_letter_ring_in_a_letter_ring_is_a_carving_shape() {
 /// letter whose sloped hole closes above the bottom: the text says what to do.
 #[test]
 fn a_dip_that_the_outline_encloses_is_refused_at_each_depth() {
-    refused(&columns(&["###", "#o#", "###"], TOP - 0.009), "closes a hole of that outline");
-    refused(&ring((9.0, 10.0), (3.0, 0.0), Some(1.0)), "each hole of a letter open to the bottom");
+    refused(
+        &columns(&["###", "#o#", "###"], TOP - 0.009),
+        "closes a hole of that outline",
+    );
+    refused(
+        &ring((9.0, 10.0), (3.0, 0.0), Some(1.0)),
+        "each hole of a letter open to the bottom",
+    );
 }
 
 #[test]

@@ -21,7 +21,8 @@ use crate::links::Link;
 
 /// Whether #9057 or #9096 can change the path of this operation.
 fn applies(op: &Operation) -> bool {
-    matches!(&op.params, OpParams::Contour { links, .. } if links.level == Link::KeepDown) && !op.area.do_not_touch.is_empty()
+    matches!(&op.params, OpParams::Contour { links, .. } if links.level == Link::KeepDown)
+        && !op.area.do_not_touch.is_empty()
 }
 
 /// Write the #9057 and #9096 salts into `h` where [`applies`] holds.
@@ -93,13 +94,28 @@ mod tests {
             assert!(old.is_some() && now.is_some(), "both laws digest");
             old != now
         };
-        assert!(moves(with_level(&contour, Link::KeepDown), beside_item(&world)), "the cache of the deep feed reads stale");
-        assert!(!moves(with_level(&contour, Link::KeepDown), AreaControls::default()), "no item");
+        assert!(
+            moves(with_level(&contour, Link::KeepDown), beside_item(&world)),
+            "the cache of the deep feed reads stale"
+        );
+        assert!(
+            !moves(
+                with_level(&contour, Link::KeepDown),
+                AreaControls::default()
+            ),
+            "no item"
+        );
         for level in [Link::Auto, Link::Clearance, Link::Retract] {
-            assert!(!moves(with_level(&contour, level), beside_item(&world)), "{level:?} lifts between the levels");
+            assert!(
+                !moves(with_level(&contour, level), beside_item(&world)),
+                "{level:?} lifts between the levels"
+            );
         }
         let pocket = with_level(&seed_params(OpType::Pocket.ordinal()), Link::KeepDown);
-        assert!(!moves(pocket, beside_item(&world)), "another kind keeps its stamp");
+        assert!(
+            !moves(pocket, beside_item(&world)),
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
@@ -108,14 +124,21 @@ mod tests {
         let e = model::find_by_name(&world, "C").expect("the op");
         let mut op = model::operation_of(&world, &e).expect("op");
         op.params = with_level(&op.params, Link::KeepDown);
-        for (area, stale) in [(beside_item(&world), true), (AreaControls::default(), false)] {
+        for (area, stale) in [
+            (beside_item(&world), true),
+            (AreaControls::default(), false),
+        ] {
             op.area = area;
             SKIP_9096.set(true);
             let old = op_stamp(&world, &op, "C");
             SKIP_9096.set(false);
             let now = op_stamp(&world, &op, "C");
             assert!(old.is_some() && now.is_some(), "both laws digest");
-            assert_eq!(old != now, stale, "only a contour beside an item takes the #9096 salt");
+            assert_eq!(
+                old != now,
+                stale,
+                "only a contour beside an item takes the #9096 salt"
+            );
         }
     }
 
@@ -127,17 +150,33 @@ mod tests {
         op.params = with_level(&op.params, Link::KeepDown);
         op.area = beside_item(&world);
         e.entity_view(&world).set(op);
-        h.execute(&world, GenerateOperation::new(&world, "C").expect("generate"));
-        assert_eq!(status_of(&world, &e), OpStatus::Ok, "a fresh path is current");
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "C").expect("generate"),
+        );
+        assert_eq!(
+            status_of(&world, &e),
+            OpStatus::Ok,
+            "a fresh path is current"
+        );
         let mut op = model::operation_of(&world, &e).expect("op");
         SKIP_9057.set(true);
         op.stamp = op_stamp(&world, &op, "C");
         SKIP_9057.set(false);
         e.entity_view(&world).set(op);
-        assert_eq!(status_of(&world, &e), OpStatus::Stale, "the old cache reads stale");
-        let err = crate::posting::post_setup_unwritten(&world).map(|_| ()).expect_err("a stale cache never posts");
+        assert_eq!(
+            status_of(&world, &e),
+            OpStatus::Stale,
+            "the old cache reads stale"
+        );
+        let err = crate::posting::post_setup_unwritten(&world)
+            .map(|_| ())
+            .expect_err("a stale cache never posts");
         assert!(err.contains("C: inputs moved since generation"), "{err}");
-        h.execute(&world, GenerateOperation::new(&world, "C").expect("it generates again"));
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "C").expect("it generates again"),
+        );
         assert_eq!(status_of(&world, &e), OpStatus::Ok);
     }
 }

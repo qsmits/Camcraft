@@ -4,25 +4,25 @@
 
 use crate::cl::{PathBuilder, Toolpath};
 use crate::entry::{Entry3D, helix_radius_refusal};
-use crate::load::{load_in_door, load_step};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::Links;
+use crate::load::{load_in_door, load_step};
 
-use crate::machining3d::LevelSeam;
+use super::arcs::ARC_FIT_TOL;
 use super::corner_relief::{CornerRelief, ResolvedRelief};
 use super::face::GenError;
 use super::face_rows::within_reach;
-use super::arcs::ARC_FIT_TOL;
 use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
-use super::pocket_zigzag::closed_zigzag_passes;
-pub(crate) use super::pocket_plan::plan_passes;
 pub(super) use super::pocket_plan::non_sliver_center;
-use super::predrilled::PreHole;
+pub(crate) use super::pocket_plan::plan_passes;
 pub use super::pocket_strategy::PocketStrategy;
+use super::pocket_zigzag::closed_zigzag_passes;
+use super::predrilled::PreHole;
+use crate::machining3d::LevelSeam;
 
 /// The posting lattice floor for a 2D Pocket step (#6048). The CL
 /// stream snaps to a 1 um lattice (`crate::cl::moves::lattice`), every
@@ -32,7 +32,6 @@ pub use super::pocket_strategy::PocketStrategy;
 /// the machine cannot execute. The door in `validate` refuses a smaller
 /// step by name rather than post it.
 pub(super) const MIN_STEP: f64 = 1e-3;
-
 
 /// 2D pocketing: clear every bit of material inside a region down to
 /// `bottom_z`. Islands (region holes) are never entered; the cutter
@@ -117,7 +116,9 @@ impl PocketParams {
             return Err(GenError::Invalid("parameters must be finite".into()));
         }
         if self.tool_diameter <= 0.0 || self.stepdown <= 0.0 {
-            return Err(GenError::Invalid("diameter and stepdown must be positive".into()));
+            return Err(GenError::Invalid(
+                "diameter and stepdown must be positive".into(),
+            ));
         }
         if self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
@@ -145,24 +146,41 @@ impl PocketParams {
                 self.tool_diameter * 0.5
             }
         };
-        let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
+        let what = if self.strategy.steps_by_load() {
+            "optimal-load step"
+        } else {
+            "stepover"
+        };
         within_reach(what, self.tiling_step(), reach, "this strategy")?;
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("stock to leave must not be negative".into()));
+            return Err(GenError::Invalid(
+                "stock to leave must not be negative".into(),
+            ));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
+            return Err(GenError::invalid_field(
+                "cut top below cut bottom",
+                GenError::BOTTOM_FIELD,
+            ));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
+            return Err(GenError::invalid_field(
+                "clearance plane below the first cut level",
+                GenError::CLEARANCE_FIELD,
+            ));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
+            return Err(GenError::invalid_field(
+                "retract plane sits inside the material",
+                GenError::RETRACT_FIELD,
+            ));
         }
-        self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        self.links
+            .validate()
+            .map_err(|e| GenError::Invalid(e.into()))?;
         if self.blend_turns {
             corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
         }
@@ -171,7 +189,10 @@ impl PocketParams {
         if let Some(why) = helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
             return Err(GenError::Invalid(why));
         }
-        if matches!(self.strategy, PocketStrategy::Adaptive | PocketStrategy::OffsetRings) {
+        if matches!(
+            self.strategy,
+            PocketStrategy::Adaptive | PocketStrategy::OffsetRings
+        ) {
             // The law's own bounds, same as the 3-D ladder's door: a
             // zero load is a zero step (an infinite ladder), and past
             // half the diameter (90 degrees of contact) the step passes
@@ -193,7 +214,11 @@ impl PocketParams {
         // the stepover (Waterline, Zigzag, Auto).
         let step = self.tiling_step();
         if step < MIN_STEP {
-            let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
+            let what = if self.strategy.steps_by_load() {
+                "optimal-load step"
+            } else {
+                "stepover"
+            };
             return Err(GenError::Invalid(format!(
                 "{what} {step} mm is below the {MIN_STEP} mm posting lattice - it would post moves that round to the same word"
             )));
@@ -206,7 +231,11 @@ impl PocketParams {
     /// plan and the reach door both ask this one function, mirroring
     /// `Pocket3DParams::tiling_step` (M5.1 H).
     pub(super) fn tiling_step(&self) -> f64 {
-        if self.strategy.steps_by_load() { load_step(self.tool_diameter, self.optimal_load) } else { self.stepover }
+        if self.strategy.steps_by_load() {
+            load_step(self.tool_diameter, self.optimal_load)
+        } else {
+            self.stepover
+        }
     }
 }
 
@@ -231,7 +260,11 @@ pub fn pocket(region: &Region, p: &PocketParams) -> Result<Toolpath, GenError> {
 
 /// [`pocket`] with the holes the caller proved open (#1449): read only
 /// when `p.links.approach.predrilled` asks (`predrilled.rs`).
-pub fn pocket_entered(region: &Region, p: &PocketParams, holes: &[PreHole]) -> Result<Toolpath, GenError> {
+pub fn pocket_entered(
+    region: &Region,
+    p: &PocketParams,
+    holes: &[PreHole],
+) -> Result<Toolpath, GenError> {
     pocket_entered_with_relief(region, p, holes, &CornerRelief::default())
 }
 
@@ -258,8 +291,8 @@ pub fn pocket_started(
     pocket_started_on(region, p, holes, relief, &StartSide::from(start))
 }
 
-pub use super::pocket_seat::{pocket_started_on, pocket_started_picked_on};
 pub(super) use super::pocket_seat::pocket_seated_on;
+pub use super::pocket_seat::{pocket_started_on, pocket_started_picked_on};
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body
 /// once the area is known, shared with rest machining (`rest2d`, #1446),
@@ -295,7 +328,8 @@ pub(super) fn pocket_over_with_relief(
                 .max_by(|a, b| a.area().abs().total_cmp(&b.area().abs()))
                 .map(|l| l.points())
                 .unwrap_or(&[]);
-            p.strategy.resolve(outer, p.stepover, p.tool_diameter, ARC_FIT_TOL)
+            p.strategy
+                .resolve(outer, p.stepover, p.tool_diameter, ARC_FIT_TOL)
         }
         s => s,
     };
@@ -312,8 +346,18 @@ pub(super) fn pocket_over_with_relief(
     let (mut passes, strategy, room, joins, feed_scales) = match strategy {
         PocketStrategy::Adaptive => {
             let ((passes, notes, s, room, joins), feed_scales, served) =
-                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes, start_pick)?;
-            thin_engaged = notes.iter().any(|n| n.starts_with(super::adaptive::THIN_PLAN_NOTE_PREFIX));
+                super::adaptive_predrilled::passes_from(
+                    region,
+                    center,
+                    p,
+                    "this pocket",
+                    side,
+                    holes,
+                    start_pick,
+                )?;
+            thin_engaged = notes
+                .iter()
+                .any(|n| n.starts_with(super::adaptive::THIN_PLAN_NOTE_PREFIX));
             holes = served;
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, room, joins, feed_scales)
@@ -324,7 +368,13 @@ pub(super) fn pocket_over_with_relief(
             (passes, s, None, Vec::new(), Vec::new())
         }
     };
-    let stock_footprint = side.stock.as_ref().filter(|_| asked != PassStart::Auto || strategy != PocketStrategy::Adaptive || thin_engaged).cloned();
+    let stock_footprint = side
+        .stock
+        .as_ref()
+        .filter(|_| {
+            asked != PassStart::Auto || strategy != PocketStrategy::Adaptive || thin_engaged
+        })
+        .cloned();
     // #5671: the helix of an Adaptive entry leaves a ramp ring; its pitch
     // keeps the lap that cuts the ring inside the planner's own load cap.
     let pitched = super::adaptive_helix_pitch::capped(p, strategy)?;
@@ -350,11 +400,20 @@ pub(super) fn pocket_over_with_relief(
     let hold_crossings = hold_crossings || zigzag;
     // #3746: a start-side ring plan round a part enters from the air
     // outside the stock box.
-    let air = super::air_entry::AirRoom::for_side(side, strategy, center, p.tool_diameter * 0.5, p.links.approach.approach_distance);
+    let air = super::air_entry::AirRoom::for_side(
+        side,
+        strategy,
+        center,
+        p.tool_diameter * 0.5,
+        p.links.approach.approach_distance,
+    );
     // #3884: a selected Arc on an Outside ring pass with no air room is
     // refused by name (no automatic ramp or helix).
     // An Adaptive op on its ring fallback too (#3884 review).
-    let rings = matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings);
+    let rings = matches!(
+        strategy,
+        PocketStrategy::Waterline | PocketStrategy::OffsetRings
+    );
     super::entry_warn::refuse_outside_arc(asked, p.entry, rings, air.is_some())?;
     // #3748: the user's Inside or Outside with a lead-in other than Arc:
     // used as selected, named. #3884: the air room is not the gate.

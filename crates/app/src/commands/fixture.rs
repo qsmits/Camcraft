@@ -37,7 +37,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::commands::turn_places::Changes;
 use crate::commands::{Command, CommandError};
 use crate::fixture::{self, MACHINE_TABLE};
-use crate::geometry::{normalize_quat, Triangle};
+use crate::geometry::{Triangle, normalize_quat};
 use crate::model;
 use crate::schema::{FixtureDef, Location};
 use crate::setup;
@@ -51,9 +51,8 @@ pub use super::fixture_move::MoveFixture;
 /// validation is one law, not two that drift.
 pub(crate) fn check_location(location: Location, what: &str) -> Result<Location, CommandError> {
     let mut location = location;
-    location.rot = normalize_quat(location.rot).ok_or_else(|| {
-        CommandError::Invalid(format!("{what} rotation is not a quaternion"))
-    })?;
+    location.rot = normalize_quat(location.rot)
+        .ok_or_else(|| CommandError::Invalid(format!("{what} rotation is not a quaternion")))?;
     if !location.pos.is_finite() {
         return Err(CommandError::Invalid(format!(
             "{what} placement must be finite"
@@ -101,7 +100,9 @@ impl TagFixture {
                 "'{name}' belongs to model group '{group}'; remove it from the group before using it as a fixture"
             )));
         }
-        crate::thread_callouts::fixture_problem(world, &entity).map_or(Ok(()), |why| Err(CommandError::Invalid(format!("'{name}' {why}"))))?;
+        crate::thread_callouts::fixture_problem(world, &entity).map_or(Ok(()), |why| {
+            Err(CommandError::Invalid(format!("'{name}' {why}")))
+        })?;
         if let Some(s) = setup_name
             && !setup::exists(world, s)
         {
@@ -127,7 +128,7 @@ impl TagFixture {
                 accessory: prev.as_ref().and_then(|d| d.accessory.clone()),
                 profile: prev.as_ref().and_then(|d| d.profile.clone()),
                 gap_word: prev.as_ref().and_then(|d| d.gap_word.clone()),
-                hangs: None, // #8305: the word was given in the setup before
+                hangs: None,  // #8305: the word was given in the setup before
                 fitted: None, // it was put on the stock of that setup
             },
             prev,
@@ -149,8 +150,15 @@ impl SetFixtureFixed {
         let entity = require_writable(world, name)?;
         let prev = fixture::def_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
-        let next = FixtureDef { fixed, ..prev.clone() };
-        Ok(SetFixtureFixed { name: name.to_string(), prev, next })
+        let next = FixtureDef {
+            fixed,
+            ..prev.clone()
+        };
+        Ok(SetFixtureFixed {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 }
 
@@ -319,11 +327,7 @@ pub struct AddFixtureModel {
 }
 
 impl AddFixtureModel {
-    pub fn new(
-        world: &World,
-        name: &str,
-        path: &std::path::Path,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, name: &str, path: &std::path::Path) -> Result<Self, CommandError> {
         if name.trim().is_empty() {
             return Err(CommandError::Invalid(
                 "fixture name must not be empty".into(),
@@ -362,7 +366,13 @@ impl Command for AddFixtureModel {
         let entity = model::spawn(world, &self.name);
         model::set_facets(world, &entity, self.facets.clone());
         model::set_rev(world, &entity, 1);
-        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
+        crate::model_fidelity::set_with_reason(
+            world,
+            &entity,
+            self.coarse_mm,
+            self.file_tolerance,
+            self.coarse_cause,
+        );
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         entity.entity_view(world).set(FixtureDef::default());
     }

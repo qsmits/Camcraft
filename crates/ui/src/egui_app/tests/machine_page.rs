@@ -5,9 +5,9 @@
 //! pixels. #6570: the page stands in the Machines window (its left column),
 //! not in Properties; the tests read that column. Provenance: our own page law.
 
+use super::machines_window::{click_left, has_left, in_left_column, left_column_room, left_rects};
 use super::*;
 use crate::egui_app::machine_page::{FILE_HELP, GROUPS, NO_MACHINE};
-use super::machines_window::{click_left, has_left, in_left_column, left_column_room, left_rects};
 use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
@@ -22,10 +22,19 @@ fn tall_harness() -> H {
 }
 
 fn open_machine(h: &mut H, machine: Option<&str>) {
-    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     // A fresh document has no machine: `None` loads nothing.
     if let Some(m) = machine {
-        h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine(m.into()));
+        h.state_mut()
+            .state
+            .pending
+            .push_back(CommandKind::LoadBuiltinMachine(m.into()));
     }
     h.run_steps(2);
     super::machines_window::open_window(h, "Setup1");
@@ -34,17 +43,36 @@ fn open_machine(h: &mut H, machine: Option<&str>) {
 fn rect(h: &H, label: &str) -> egui::Rect {
     // With the window open the page is its left column; without it (the Post
     // page) the page is in the Properties leaf, as before.
-    let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+    let props = h
+        .state()
+        .dock
+        .body_of(&Tab::Properties)
+        .expect("the properties leaf");
     let open = h.state().state.machines_pane.window.is_some();
     let hits: Vec<_> = h
         .query_all_by_label(label)
-        .filter(|n| if open { left_rects(h, label).contains(&n.rect()) } else { n.rect().center().y >= props.top() })
+        .filter(|n| {
+            if open {
+                left_rects(h, label).contains(&n.rect())
+            } else {
+                n.rect().center().y >= props.top()
+            }
+        })
         .collect();
     // #1119: a field takes its caption's text as its name; the caption's
     // own text node is the one this helper means.
-    let texts: Vec<egui::Rect> =
-        hits.iter().filter(|n| egui_kittest::kittest::NodeT::accesskit_node(*n).role() == egui::accesskit::Role::Label).map(|n| n.rect()).collect();
-    let all: Vec<egui::Rect> = if texts.is_empty() { hits.iter().map(|n| n.rect()).collect() } else { texts };
+    let texts: Vec<egui::Rect> = hits
+        .iter()
+        .filter(|n| {
+            egui_kittest::kittest::NodeT::accesskit_node(*n).role() == egui::accesskit::Role::Label
+        })
+        .map(|n| n.rect())
+        .collect();
+    let all: Vec<egui::Rect> = if texts.is_empty() {
+        hits.iter().map(|n| n.rect()).collect()
+    } else {
+        texts
+    };
     assert_eq!(all.len(), 1, "{label:?} drawn exactly once: {all:?}");
     all[0]
 }
@@ -55,22 +83,40 @@ fn top(h: &H, label: &str) -> f32 {
 
 /// The value drawn on `label`'s row (Kind and Workspace can read alike).
 fn value_on_row(h: &H, value: &str, label: egui::Rect) -> egui::Rect {
-    let all: Vec<egui::Rect> = h.query_all_by_label(value).map(|n| n.rect()).filter(|r| in_left_column(h, *r)).collect();
+    let all: Vec<egui::Rect> = h
+        .query_all_by_label(value)
+        .map(|n| n.rect())
+        .filter(|r| in_left_column(h, *r))
+        .collect();
     // On the row: the value's middle stands between the label's top and bottom.
-    let near: Vec<egui::Rect> = all.iter().copied().filter(|r| label.top() <= r.center().y && r.center().y <= label.bottom()).collect();
-    assert_eq!(near.len(), 1, "{value:?} once on the row of {label:?}: {all:?}");
+    let near: Vec<egui::Rect> = all
+        .iter()
+        .copied()
+        .filter(|r| label.top() <= r.center().y && r.center().y <= label.bottom())
+        .collect();
+    assert_eq!(
+        near.len(),
+        1,
+        "{value:?} once on the row of {label:?}: {all:?}"
+    );
     near[0]
 }
 
 /// Every label once, top to bottom in the order given.
 fn assert_stacked(h: &H, labels: &[&str]) {
     let tops: Vec<f32> = labels.iter().map(|l| top(h, l)).collect();
-    assert!(tops.windows(2).all(|w| w[0] < w[1]), "{labels:?} stack top to bottom: {tops:?}");
+    assert!(
+        tops.windows(2).all(|w| w[0] < w[1]),
+        "{labels:?} stack top to bottom: {tops:?}"
+    );
 }
 
 fn rows_of(h: &H) -> Vec<(&'static str, String)> {
     let st = &h.state().state;
-    camcraft_app::machine::of(&st.world).1.map(|m| m.rows(st.units())).unwrap_or_default()
+    camcraft_app::machine::of(&st.world)
+        .1
+        .map(|m| m.rows(st.units()))
+        .unwrap_or_default()
 }
 
 /// Each overview row is its label then its value, on one row, label left.
@@ -78,10 +124,17 @@ fn assert_overview_rows(h: &H, lo: f32, hi: f32) {
     let rows = rows_of(h);
     assert_eq!(rows.len(), 7, "the overview states seven facts: {rows:?}");
     let mut last = lo;
-    for (label, value) in rows.iter().map(|(k, v)| (*k, v.clone())).chain([("Source", "Built-in: Tormach 770MX".to_owned())]) {
+    for (label, value) in rows
+        .iter()
+        .map(|(k, v)| (*k, v.clone()))
+        .chain([("Source", "Built-in: Tormach 770MX".to_owned())])
+    {
         let l = rect(h, label);
         let v = value_on_row(h, &value, l);
-        assert!(l.top() > last && l.top() < hi, "{label} between the group titles: {l:?}");
+        assert!(
+            l.top() > last && l.top() < hi,
+            "{label} between the group titles: {l:?}"
+        );
         assert!(l.left() < v.left(), "{label} left of its value");
         last = l.top();
     }
@@ -94,23 +147,48 @@ fn the_machine_page_is_laid_out_in_groups_like_the_wcs_page() {
     assert_stacked(&h, &GROUPS);
     // Which machine: the own / document choice sits under its title.
     let own = rect(&h, "A machine for this setup only");
-    assert!(own.top() > top(&h, GROUPS[0]) && own.top() < top(&h, GROUPS[1]), "ownership under 'Which machine'");
-    assert!(h.query_by_label_contains("Same machine for every setup").is_some());
+    assert!(
+        own.top() > top(&h, GROUPS[0]) && own.top() < top(&h, GROUPS[1]),
+        "ownership under 'Which machine'"
+    );
+    assert!(
+        h.query_by_label_contains("Same machine for every setup")
+            .is_some()
+    );
     // The walk of 22 Dec: the one-at-a-time line waits for a second setup.
     let many = camcraft_app::setup::names(&h.state().state.world).len() > 1;
-    assert_eq!(h.query_by_label_contains("Setups with different machines post one at a time").is_some(), many);
+    assert_eq!(
+        h.query_by_label_contains("Setups with different machines post one at a time")
+            .is_some(),
+        many
+    );
     // Machine file: helper line, then the Library row, then the overview.
     assert_stacked(&h, &[GROUPS[1], FILE_HELP, "Library"]);
     assert!(top(&h, "Library") < top(&h, "Kind") && top(&h, "Source") < top(&h, GROUPS[2]));
     assert_overview_rows(&h, top(&h, "Library"), top(&h, GROUPS[2]));
     assert!(has_left(&h, "Built-in: Tormach 770MX"));
-    assert!(!has_left(&h, NO_MACHINE), "the empty message is only for no machine");
+    assert!(
+        !has_left(&h, NO_MACHINE),
+        "the empty message is only for no machine"
+    );
     // Change machine: three buttons under their title, left to right.
     // #6191: the "one row within 1 px" and "equal widths" pins left.
-    let b: Vec<egui::Rect> = ["Load other", "Edit", "Clear"].iter().map(|l| rect(&h, l)).collect();
-    assert!(b.iter().all(|r| r.top() > top(&h, GROUPS[2])), "buttons under their title: {b:?}");
-    assert!(b.windows(2).all(|w| w[0].left() < w[1].left()), "left to right: {b:?}");
-    assert!(!has_left(&h, "Load machine (.mch)"), "the no-machine button is not drawn with a machine");
+    let b: Vec<egui::Rect> = ["Load other", "Edit", "Clear"]
+        .iter()
+        .map(|l| rect(&h, l))
+        .collect();
+    assert!(
+        b.iter().all(|r| r.top() > top(&h, GROUPS[2])),
+        "buttons under their title: {b:?}"
+    );
+    assert!(
+        b.windows(2).all(|w| w[0].left() < w[1].left()),
+        "left to right: {b:?}"
+    );
+    assert!(
+        !has_left(&h, "Load machine (.mch)"),
+        "the no-machine button is not drawn with a machine"
+    );
 }
 
 /// #2105 / #6191: at the minimum window (1280 x 720) the machine page's
@@ -127,7 +205,12 @@ fn the_machine_page_buttons_are_reachable_at_720_px() {
     h.set_size(super::fit_rule::MIN_WINDOW);
     h.run_steps(3);
     let room = left_column_room(&h);
-    super::fit_rule::assert_reachable(&mut h, "Machine page", room, &["Load other", "Edit", "Clear"]);
+    super::fit_rule::assert_reachable(
+        &mut h,
+        "Machine page",
+        room,
+        &["Load other", "Edit", "Clear"],
+    );
 }
 
 /// A lathe states its own facts in the same rows - the page draws no
@@ -137,15 +220,44 @@ fn the_machine_page_lays_out_a_lathe_in_the_same_rows() {
     let mut h = shell_harness();
     open_machine(&mut h, Some("Lathe"));
     let rows = rows_of(&h);
-    assert_eq!(rows.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["Kind", "Machine", "Spindle", "Axes", "Tool changer", "Coolant", "Workspace"]);
-    assert_stacked(&h, &[GROUPS[1], "Library", "Kind", "Machine", "Spindle", "Axes", "Tool changer", "Coolant", "Workspace", "Source", GROUPS[2]]);
+    assert_eq!(
+        rows.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+        [
+            "Kind",
+            "Machine",
+            "Spindle",
+            "Axes",
+            "Tool changer",
+            "Coolant",
+            "Workspace"
+        ]
+    );
+    assert_stacked(
+        &h,
+        &[
+            GROUPS[1],
+            "Library",
+            "Kind",
+            "Machine",
+            "Spindle",
+            "Axes",
+            "Tool changer",
+            "Coolant",
+            "Workspace",
+            "Source",
+            GROUPS[2],
+        ],
+    );
     for (label, value) in &rows {
         let l = rect(&h, label);
         let v = value_on_row(&h, value, l);
         assert!(l.left() < v.left(), "{label}: {l:?} {v:?}");
     }
     assert!(has_left(&h, "Built-in: Lathe"));
-    assert!(rows.iter().any(|(k, v)| *k == "Kind" && v == "Turning"), "a lathe: {rows:?}");
+    assert!(
+        rows.iter().any(|(k, v)| *k == "Kind" && v == "Turning"),
+        "a lathe: {rows:?}"
+    );
 }
 
 /// With no machine the page says what it said before the tidy, in the
@@ -155,10 +267,32 @@ fn the_machine_page_keeps_its_message_and_load_button_with_no_machine() {
     let mut h = shell_harness();
     open_machine(&mut h, None);
     assert!(rows_of(&h).is_empty(), "no machine is loaded");
-    assert_stacked(&h, &[GROUPS[0], GROUPS[1], FILE_HELP, "Library", NO_MACHINE, GROUPS[2], "Load machine (.mch)"]);
-    assert!(h.query_by_label_contains("Same machine for every setup").is_some());
+    assert_stacked(
+        &h,
+        &[
+            GROUPS[0],
+            GROUPS[1],
+            FILE_HELP,
+            "Library",
+            NO_MACHINE,
+            GROUPS[2],
+            "Load machine (.mch)",
+        ],
+    );
+    assert!(
+        h.query_by_label_contains("Same machine for every setup")
+            .is_some()
+    );
     assert!(has_left(&h, "A machine for this setup only"));
-    for gone in ["Kind", "Spindle", "Axes", "Source", "Load other", "Edit", "Clear"] {
+    for gone in [
+        "Kind",
+        "Spindle",
+        "Axes",
+        "Source",
+        "Load other",
+        "Edit",
+        "Clear",
+    ] {
         assert!(!has_left(&h, gone), "{gone} is drawn only with a machine");
     }
 }
@@ -167,14 +301,28 @@ fn the_machine_page_keeps_its_message_and_load_button_with_no_machine() {
 fn the_machine_page_buttons_still_queue_their_commands() {
     let mut h = tall_harness();
     open_machine(&mut h, Some("Tormach 770MX"));
-    assert!(camcraft_app::machine::of(&h.state().state.world).1.is_some());
+    assert!(
+        camcraft_app::machine::of(&h.state().state.world)
+            .1
+            .is_some()
+    );
     click_left(&mut h, "Clear");
     h.run_steps(3);
-    assert!(camcraft_app::machine::of(&h.state().state.world).1.is_none(), "Clear dropped the machine");
+    assert!(
+        camcraft_app::machine::of(&h.state().state.world)
+            .1
+            .is_none(),
+        "Clear dropped the machine"
+    );
     assert!(has_left(&h, NO_MACHINE), "and the page follows");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
-    assert!(camcraft_app::machine::of(&h.state().state.world).1.is_some(), "undo restores it");
+    assert!(
+        camcraft_app::machine::of(&h.state().state.world)
+            .1
+            .is_some(),
+        "undo restores it"
+    );
     assert!(has_left(&h, "Load other"));
 }
 
@@ -186,8 +334,12 @@ fn load_other_and_edit_queue_their_own_dialogs() {
         .with_size(Vec2::new(1280.0, 800.0))
         .build_ui_state(frame_undrained, ShellUi::seeded());
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
-    st.pending.push_back(CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
+    st.pending.push_back(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
+    st.pending
+        .push_back(CommandKind::LoadBuiltinMachine("Tormach 770MX".into()));
     st.drain_actions();
     crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     st.drain_actions();
@@ -197,9 +349,17 @@ fn load_other_and_edit_queue_their_own_dialogs() {
         h.get_by_label(label).click();
         h.run_steps(2);
         let q: Vec<_> = h.state().state.pending.iter().collect();
-        let load = q.iter().any(|c| matches!(c, CommandKind::LoadMachineDialog));
-        let edit = q.iter().any(|c| matches!(c, CommandKind::EditMachineDialog));
-        assert_eq!((load, edit), (want_load, !want_load), "{label} queued {q:?}");
+        let load = q
+            .iter()
+            .any(|c| matches!(c, CommandKind::LoadMachineDialog));
+        let edit = q
+            .iter()
+            .any(|c| matches!(c, CommandKind::EditMachineDialog));
+        assert_eq!(
+            (load, edit),
+            (want_load, !want_load),
+            "{label} queued {q:?}"
+        );
     }
 }
 
@@ -208,9 +368,16 @@ fn load_other_and_edit_queue_their_own_dialogs() {
 #[test]
 fn the_post_page_without_setups_has_no_extra_separator() {
     let mut h = shell_harness();
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::SetupNode(String::new(), SetupPage::Post),
+    );
     h.run_steps(3);
-    assert_eq!(h.state().state.post_window.as_deref(), Some(""), "the Post node opens the window");
+    assert_eq!(
+        h.state().state.post_window.as_deref(),
+        Some(""),
+        "the Post node opens the window"
+    );
     // The window is the host now: its hint and its "Post" caption (the Properties pane filter of `rect` does not apply).
     let one = |label: &str| {
         let hits: Vec<_> = h.query_all_by_label(label).map(|n| n.rect()).collect();
@@ -218,10 +385,20 @@ fn the_post_page_without_setups_has_no_extra_separator() {
         hits[0]
     };
     let hint = one("A document without setups uses the document's machine and post.");
-    let post = h.query_all_by_label("Post").map(|n| n.rect()).filter(|r| r.top() > hint.bottom()).fold(None::<egui::Rect>, |a, r| a.map_or(Some(r), |b| Some(if r.top() < b.top() { r } else { b }))).expect("the Post caption under the hint");
+    let post = h
+        .query_all_by_label("Post")
+        .map(|n| n.rect())
+        .filter(|r| r.top() > hint.bottom())
+        .fold(None::<egui::Rect>, |a, r| {
+            a.map_or(Some(r), |b| Some(if r.top() < b.top() { r } else { b }))
+        })
+        .expect("the Post caption under the hint");
     let gap = post.top() - hint.bottom();
     // #6571: the post line is a kit row (28 pt, its text 7 pt in); a separator would add 8 pt and more.
-    assert!(gap < 14.0, "hint and post rows sit one item spacing apart, got {gap}");
+    assert!(
+        gap < 14.0,
+        "hint and post rows sit one item spacing apart, got {gap}"
+    );
 }
 
 /// A rotary machine's raised-rotary rows still come last, under the
@@ -230,7 +407,14 @@ fn the_post_page_without_setups_has_no_extra_separator() {
 fn the_machine_page_keeps_the_rotary_rows_last() {
     let mut h = shell_harness();
     open_machine(&mut h, Some("Tormach 770MX + microARC 4"));
-    assert_stacked(&h, &[GROUPS[2], "Clear", crate::egui_app::setup_rotary_page::HEADING]);
+    assert_stacked(
+        &h,
+        &[
+            GROUPS[2],
+            "Clear",
+            crate::egui_app::setup_rotary_page::HEADING,
+        ],
+    );
 }
 
 /// A setup that is not the active one draws the activate prompt and none
@@ -239,15 +423,30 @@ fn the_machine_page_keeps_the_rotary_rows_last() {
 fn the_machine_page_of_an_inactive_setup_offers_only_activation() {
     let mut h = shell_harness();
     for _ in 0..2 {
-        h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        h.state_mut()
+            .state
+            .pending
+            .push_back(CommandKind::CreateSetup {
+                name: None,
+                datum_from: None,
+            });
     }
-    h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
     h.run_steps(2);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), SetupPage::Machine));
+    crate::actions::target(
+        &mut h.state_mut().state,
+        UiTarget::SetupNode("Setup2".into(), SetupPage::Machine),
+    );
     h.run_steps(3);
     assert!(h.query_by_label("Activate Setup2").is_some());
     for gone in GROUPS {
-        assert!(h.query_by_label(gone).is_none(), "{gone} waits for activation");
+        assert!(
+            h.query_by_label(gone).is_none(),
+            "{gone} waits for activation"
+        );
     }
 }
 
@@ -271,10 +470,17 @@ fn the_change_machine_row_shows_whole_at_768_px() {
     open_machine(&mut h, Some("Fehlmann Picomax 55 (iTNC 530)"));
     h.run_steps(3);
     let t = solidcraft_theme::Tokens::get();
-    let bottom = crate::egui_app::machines_window::card(h.ctx.content_rect()).bottom() - t.form_footer_height;
+    let bottom = crate::egui_app::machines_window::card(h.ctx.content_rect()).bottom()
+        - t.form_footer_height;
     for label in ["Load other", "Edit", "Clear"] {
         let r = rect(&h, label);
-        assert!(r.bottom() <= bottom + 0.5, "{label} {r:?} whole above the footer at {bottom}");
+        assert!(
+            r.bottom() <= bottom + 0.5,
+            "{label} {r:?} whole above the footer at {bottom}"
+        );
     }
-    assert_eq!(NO_MACHINE, "No machine chosen: the travel and fixture checks cannot run.");
+    assert_eq!(
+        NO_MACHINE,
+        "No machine chosen: the travel and fixture checks cannot run."
+    );
 }

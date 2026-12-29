@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::math::MM_PER_INCH;
-use super::{all_threads, compute_values, find_thread, ThreadSeries, ThreadSide, ThreadSpec};
+use super::{ThreadSeries, ThreadSide, ThreadSpec, all_threads, compute_values, find_thread};
 
 fn approx(actual: f64, expected: f64, tol: f64, label: &str) {
     assert!(
@@ -60,11 +60,36 @@ fn unified_half_13_unc_external_2a_and_internal_2b_match_asme_b1_1() {
     let ext = compute_values(entry, ThreadSide::External, Some(60.0));
     assert_eq!(ext.limits.class, "2A");
     approx(ext.pitch_mm, MM_PER_INCH / 13.0, 1e-9, "1/2-13 UNC pitch");
-    approx(ext.limits.major_max_mm / MM_PER_INCH, 0.4985, 0.0002, "1/2-13 UNC 2A d_max (in)");
-    approx(ext.limits.major_min_mm / MM_PER_INCH, 0.4876, 0.0002, "1/2-13 UNC 2A d_min (in)");
-    approx(ext.limits.pitch_max_mm / MM_PER_INCH, 0.4485, 0.0002, "1/2-13 UNC 2A d2_max (in)");
-    approx(ext.limits.pitch_min_mm / MM_PER_INCH, 0.4435, 0.0002, "1/2-13 UNC 2A d2_min (in)");
-    approx(ext.limits.minor_max_mm / MM_PER_INCH, 0.4041, 0.0002, "1/2-13 UNC 2A d3_max (in)");
+    approx(
+        ext.limits.major_max_mm / MM_PER_INCH,
+        0.4985,
+        0.0002,
+        "1/2-13 UNC 2A d_max (in)",
+    );
+    approx(
+        ext.limits.major_min_mm / MM_PER_INCH,
+        0.4876,
+        0.0002,
+        "1/2-13 UNC 2A d_min (in)",
+    );
+    approx(
+        ext.limits.pitch_max_mm / MM_PER_INCH,
+        0.4485,
+        0.0002,
+        "1/2-13 UNC 2A d2_max (in)",
+    );
+    approx(
+        ext.limits.pitch_min_mm / MM_PER_INCH,
+        0.4435,
+        0.0002,
+        "1/2-13 UNC 2A d2_min (in)",
+    );
+    approx(
+        ext.limits.minor_max_mm / MM_PER_INCH,
+        0.4041,
+        0.0002,
+        "1/2-13 UNC 2A d3_max (in)",
+    );
     approx(ext.depth_mm, 1.198557, 0.0005, "1/2-13 UNC external depth");
 
     // Internal 2B (ASME B1.1 Table 2):
@@ -72,9 +97,24 @@ fn unified_half_13_unc_external_2a_and_internal_2b_match_asme_b1_1() {
     // radial depth = 5/8 H = 1.05755 mm.
     let int = compute_values(entry, ThreadSide::Internal, Some(60.0));
     assert_eq!(int.limits.class, "2B");
-    approx(int.limits.major_min_mm / MM_PER_INCH, 0.5000, 1e-9, "1/2-13 UNC 2B D_min (in)");
-    approx(int.limits.minor_min_mm / MM_PER_INCH, 0.4167, 0.0005, "1/2-13 UNC 2B D1_min (in)");
-    approx(int.limits.minor_max_mm / MM_PER_INCH, 0.4336, 0.0005, "1/2-13 UNC 2B D1_max (in)");
+    approx(
+        int.limits.major_min_mm / MM_PER_INCH,
+        0.5000,
+        1e-9,
+        "1/2-13 UNC 2B D_min (in)",
+    );
+    approx(
+        int.limits.minor_min_mm / MM_PER_INCH,
+        0.4167,
+        0.0005,
+        "1/2-13 UNC 2B D1_min (in)",
+    );
+    approx(
+        int.limits.minor_max_mm / MM_PER_INCH,
+        0.4336,
+        0.0005,
+        "1/2-13 UNC 2B D1_max (in)",
+    );
     approx(int.depth_mm, 1.05755, 0.0005, "1/2-13 UNC internal depth");
 }
 
@@ -95,7 +135,10 @@ fn metric_fine_unf_and_unef_entries_resolve_and_respect_insert_angle() {
     // #893: depth follows the insert's included angle (sharper 55 deg is deeper than 60 deg).
     let d60 = compute_values(mf, ThreadSide::External, Some(60.0)).depth_mm;
     let d55 = compute_values(mf, ThreadSide::External, Some(55.0)).depth_mm;
-    assert!(d55 > d60, "55 deg insert cuts deeper than 60 deg ({d55} vs {d60})");
+    assert!(
+        d55 > d60,
+        "55 deg insert cuts deeper than 60 deg ({d55} vs {d60})"
+    );
     let expected_55 = (17.0 / 24.0) * (1.5 / (2.0 * (27.5_f64).to_radians().tan()));
     approx(d55, expected_55, 1e-9, "55 deg insert depth");
 }
@@ -111,7 +154,10 @@ fn a_spec_with_an_unknown_name_or_bad_diameters_is_not_sane() {
         minor_diameter,
     };
     assert!(spec("M20x2.5", 19.958, 16.891).is_sane());
-    assert!(spec(" m20 x 2.5 ", 19.958, 16.891).is_sane(), "case and spaces do not matter");
+    assert!(
+        spec(" m20 x 2.5 ", 19.958, 16.891).is_sane(),
+        "case and spaces do not matter"
+    );
     for name in ["", "   ", "M20x2.7", "1/2-13"] {
         assert!(!spec(name, 19.958, 16.891).is_sane(), "name {name:?}");
     }
@@ -125,7 +171,10 @@ fn a_spec_with_an_unknown_name_or_bad_diameters_is_not_sane() {
         (20.0, f64::NAN),
         (f64::INFINITY, 16.0),
     ] {
-        assert!(!spec("M20x2.5", major, minor).is_sane(), "major {major}, minor {minor}");
+        assert!(
+            !spec("M20x2.5", major, minor).is_sane(),
+            "major {major}, minor {minor}"
+        );
     }
 }
 
@@ -138,7 +187,11 @@ fn every_library_entry_is_unique_cited_and_geometrically_sane() {
             "duplicate designation {}",
             entry.designation
         );
-        assert!(!entry.standard.is_empty(), "{} missing standard citation", entry.designation);
+        assert!(
+            !entry.standard.is_empty(),
+            "{} missing standard citation",
+            entry.designation
+        );
         assert!(entry.basic_major_mm > 0.0 && entry.pitch_mm > 0.0);
         assert_eq!(entry.tpi.is_some(), entry.series.is_unified());
         for side in [ThreadSide::External, ThreadSide::Internal] {
@@ -155,7 +208,11 @@ fn every_library_entry_is_unique_cited_and_geometrically_sane() {
                 major_diameter: v.major_diameter_mm,
                 minor_diameter: v.minor_diameter_mm,
             };
-            assert!(spec.is_sane(), "{} {side:?} spec must be sane", entry.designation);
+            assert!(
+                spec.is_sane(),
+                "{} {side:?} spec must be sane",
+                entry.designation
+            );
         }
     }
 }

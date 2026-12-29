@@ -144,7 +144,9 @@ fn run(guards: &str, body: &str) -> String {
     let mut ctx = Context::default();
     let src = format!("{guards}\n{SHOW}\nvar log = [];\nseen(function () {{ {body} }});");
     match ctx.eval(Source::from_bytes(src.as_bytes())) {
-        Ok(v) => v.as_string().map_or_else(|| "not a string".into(), |s| s.to_std_string_escaped()),
+        Ok(v) => v
+            .as_string()
+            .map_or_else(|| "not a string".into(), |s| s.to_std_string_escaped()),
         Err(e) => format!("outside of the case: {e}"),
     }
 }
@@ -154,10 +156,19 @@ fn each_wrapper_gives_the_value_of_the_native_built_in() {
     let mut wrong = Vec::new();
     for body in TABLE {
         let (native, wrapped) = (run("", body), run(CALLBACK_GUARDS_JS, body));
-        assert!(!native.starts_with("outside") && native != "not a string", "the case itself is bad: {body}: {native}");
+        assert!(
+            !native.starts_with("outside") && native != "not a string",
+            "the case itself is bad: {body}: {native}"
+        );
         if native != wrapped {
             wrong.push(format!("{body}\n   native  {native}\n   wrapper {wrapped}"));
         }
     }
-    assert!(wrong.is_empty(), "{} of {} differ:\n{}", wrong.len(), TABLE.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} of {} differ:\n{}",
+        wrong.len(),
+        TABLE.len(),
+        wrong.join("\n")
+    );
 }

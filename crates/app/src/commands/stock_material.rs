@@ -37,32 +37,57 @@ impl SetStockMaterial {
     }
 
     /// The same for the stock of `setup`, whichever setup is active (#9632).
-    pub fn of(world: &World, setup: Option<&str>, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
+    pub fn of(
+        world: &World,
+        setup: Option<&str>,
+        next: Option<WorkMaterial>,
+    ) -> Result<Self, CommandError> {
         let stock_name = setup::stock_entity_name(world, setup);
         let entity = model::find_by_name(world, &stock_name)
             .filter(|e| model::is_stock(world, e))
-            .ok_or_else(|| CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")))?;
+            .ok_or_else(|| {
+                CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first"))
+            })?;
         let prev = stock_material::of_entity(world, &entity);
         if prev == next {
-            return Err(CommandError::Invalid(format!("'{stock_name}' already states that workpiece material")));
+            return Err(CommandError::Invalid(format!(
+                "'{stock_name}' already states that workpiece material"
+            )));
         }
         let material = next.or_else(|| crate::cutting::material_of(world));
         let mut ops = Vec::new();
         for (name, e) in model::named_entities(world) {
-            let Some(op) = model::stored_operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else {
+                continue;
+            };
             // #8143: keyed on the stock entity, so setups that share a stock all follow it.
             if setup::stock_entity_name(world, op.setup.as_deref()) != stock_name {
                 continue;
             }
-            let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
+            let Some(tool) =
+                model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
+            else {
                 continue;
             };
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)).or_else(|| crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material)) {
+            if let Some(params) = cutting_rows::reseeded_params(
+                &op.params,
+                &tool,
+                prev_in_force,
+                material,
+                crate::cutting::material_of(world),
+            )
+            .or_else(|| crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material))
+            {
                 ops.push(EditOperationParams::by_rule(world, &name, params)?);
             }
         }
-        Ok(Self { stock_name, prev, next, ops })
+        Ok(Self {
+            stock_name,
+            prev,
+            next,
+            ops,
+        })
     }
 
     /// How many operations the material's rows re-seeded.

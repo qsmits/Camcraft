@@ -33,7 +33,14 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
     for axis in [InPlaneAxis::Y, InPlaneAxis::X] {
         axis_row(ui, state, setup, axis);
     }
-    let Some(d) = state.axis_pick.as_ref().filter(|d| d.setup == setup).cloned() else { return };
+    let Some(d) = state
+        .axis_pick
+        .as_ref()
+        .filter(|d| d.setup == setup)
+        .cloned()
+    else {
+        return;
+    };
     let axes = d.wanted();
     if axes.y.is_none() && axes.x.is_none() {
         return;
@@ -44,16 +51,21 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
     // rather than "already holds" (#557 hand check).
     let check = AlignPartToSetup::check_align(&state.world, setup, &axes).map_err(|e| {
         if d.applied && e.to_string().contains("already holds") {
-            "applied - tick Flip +Y / Flip +X and Apply again to align the part the other way".to_owned()
+            "applied - tick Flip +Y / Flip +X and Apply again to align the part the other way"
+                .to_owned()
         } else {
             crate::pick_words::plain(&e.to_string())
         }
     });
     choice_line(ui, false, |ui| {
-        ui.label("      Primary")
-            .on_hover_text("With both axes picked, this one is kept exactly; the other is made square to it.");
+        ui.label("      Primary").on_hover_text(
+            "With both axes picked, this one is kept exactly; the other is made square to it.",
+        );
         let mut primary = d.axes.primary;
-        let opts = [Seg::new(InPlaneAxis::Y, InPlaneAxis::Y.label()), Seg::new(InPlaneAxis::X, InPlaneAxis::X.label())];
+        let opts = [
+            Seg::new(InPlaneAxis::Y, InPlaneAxis::Y.label()),
+            Seg::new(InPlaneAxis::X, InPlaneAxis::X.label()),
+        ];
         kit_segments(ui, "Primary axis", &mut primary, &opts, Look::Inline);
         if primary != d.axes.primary {
             axis_pick::draft_for(state, setup).axes.primary = primary;
@@ -86,7 +98,8 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
             // An in-plane pair is a plain turn about Z (#557); anything
             // else is the full 3D alignment (#769).
             Ok(deg) => format!("turns the part {} about Z", deg_words(deg)),
-            Err(_) => "aligns the part: +Y and +X along their picks, +Z from the right-hand rule".to_owned(),
+            Err(_) => "aligns the part: +Y and +X along their picks, +Z from the right-hand rule"
+                .to_owned(),
         },
     };
     if !words.is_empty() {
@@ -130,10 +143,22 @@ fn axis_row(ui: &mut Ui, state: &mut State, setup: &str, axis: InPlaneAxis) {
             AxisBy::Edge => "edge",
             AxisBy::Points => "points",
         };
-        let text = if armed { format!("Stop picking {name}") } else { format!("Pick {name} {what}") };
-        if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::Axis, armed, text)
-            .on_hover_text(format!("Click {} in the viewport; it runs along {name}.", by.noun()))
-            .clicked()
+        let text = if armed {
+            format!("Stop picking {name}")
+        } else {
+            format!("Pick {name} {what}")
+        };
+        if super::pick_button::collect_button(
+            ui,
+            crate::pick_collectors::Collector::Axis,
+            armed,
+            text,
+        )
+        .on_hover_text(format!(
+            "Click {} in the viewport; it runs along {name}.",
+            by.noun()
+        ))
+        .clicked()
         {
             if armed {
                 axis_pick::disarm(state);
@@ -151,6 +176,7 @@ fn axis_row(ui: &mut Ui, state: &mut State, setup: &str, axis: InPlaneAxis) {
     });
     // Its own line, so it is never cut short: what and where, in the
     // document's units, never a feature id (#557 hand check).
-    let text = crate::axis_pick::picks_text(&state.world, &picks, camcraft_app::units::of(&state.world));
+    let text =
+        crate::axis_pick::picks_text(&state.world, &picks, camcraft_app::units::of(&state.world));
     ui.label(RichText::new(format!("        {name}: {text}")).weak());
 }

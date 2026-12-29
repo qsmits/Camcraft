@@ -8,7 +8,7 @@ use super::carry_history::{Cut, History, Span};
 use super::carry_side::SideTurn;
 use super::carry_tilt::TiltTurn;
 use super::dexel::Dexel;
-use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
+use super::kernel::{MAX_CELLS_PER_AXIS, cells_across};
 use crate::geometry::Point3;
 
 /// The exact read's refusal past its whole-lattice budget: the side-on
@@ -31,8 +31,14 @@ pub(super) struct Frame {
 }
 
 impl Frame {
-    pub(super) const IDENTITY: Self =
-        Self { q: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], t: Point3 { x: 0.0, y: 0.0, z: 0.0 } };
+    pub(super) const IDENTITY: Self = Self {
+        q: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        t: Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+    };
 
     /// Does this frame leave every point where it stands (#8309)? Exact:
     /// a composed signed permutation and translation either equals the
@@ -59,12 +65,18 @@ impl Frame {
     }
 
     pub(super) fn side(turn: &SideTurn) -> Self {
-        Self { q: turn.q.map(|r| r.map(f64::from)), t: Point3::new(turn.t[0], turn.t[1], turn.t[2]) }
+        Self {
+            q: turn.q.map(|r| r.map(f64::from)),
+            t: Point3::new(turn.t[0], turn.t[1], turn.t[2]),
+        }
     }
 
     /// Any rigid turn (#5435): its rays run slanted through the old frame.
     pub(super) fn tilted(turn: &TiltTurn) -> Self {
-        Self { q: turn.r, t: Point3::new(turn.t[0], turn.t[1], turn.t[2]) }
+        Self {
+            q: turn.r,
+            t: Point3::new(turn.t[0], turn.t[1], turn.t[2]),
+        }
     }
 
     pub(super) fn apply(self, p: Point3) -> Point3 {
@@ -90,7 +102,10 @@ impl Frame {
                 *v = (0..3).map(|k| next.q[i][k] * self.q[k][j]).sum();
             }
         }
-        Self { q, t: next.apply(self.t) }
+        Self {
+            q,
+            t: next.apply(self.t),
+        }
     }
 }
 
@@ -162,7 +177,9 @@ impl History {
             Ok(n as usize)
         };
         let (nx, ny) = (count(hi.x - lo.x)?, count(hi.y - lo.y)?);
-        let n = nx.checked_mul(ny).ok_or("exact carry lattice is too large")?;
+        let n = nx
+            .checked_mul(ny)
+            .ok_or("exact carry lattice is too large")?;
         let (x0, y0) = (
             lo.x - (nx as f64 * self.cell - (hi.x - lo.x)) * 0.5,
             lo.y - (ny as f64 * self.cell - (hi.y - lo.y)) * 0.5,
@@ -181,7 +198,9 @@ impl History {
         let mut pairs = n.saturating_mul(self.clips.len().saturating_add(1));
         let mut tiles: Vec<Vec<usize>> = vec![Vec::new(); tx * ny.div_ceil(TILE)];
         for (i, b) in reach.iter().enumerate() {
-            let Some(((t0, t1), (s0, s1))) = tiles_over(b[0], b[1], x0, nx).zip(tiles_over(b[2], b[3], y0, ny)) else {
+            let Some(((t0, t1), (s0, s1))) =
+                tiles_over(b[0], b[1], x0, nx).zip(tiles_over(b[2], b[3], y0, ny))
+            else {
                 continue;
             };
             let cols = ((t1 + 1) * TILE).min(nx) - t0 * TILE;
@@ -200,7 +219,10 @@ impl History {
         let mut floors = Vec::with_capacity(n);
         for iy in 0..ny {
             for ix in 0..nx {
-                let (x, y) = (x0 + (ix as f64 + 0.5) * self.cell, y0 + (iy as f64 + 0.5) * self.cell);
+                let (x, y) = (
+                    x0 + (ix as f64 + 0.5) * self.cell,
+                    y0 + (iy as f64 + 0.5) * self.cell,
+                );
                 let ids = &tiles[(iy / TILE) * tx + ix / TILE];
                 let spans = self.spans_among(x, y, Some((ids, &reach)))?;
                 let entry = if spans.is_empty() {
@@ -208,8 +230,16 @@ impl History {
                     // this history's first ones: its tile list is a prefix.
                     self.entry
                         .as_ref()
-                        .filter(|h| h.cuts.len() != self.cuts.len() || h.clips.len() != self.clips.len())
-                        .map(|h| h.spans_among(x, y, Some((&ids[..ids.partition_point(|&i| i < h.cuts.len())], &reach))))
+                        .filter(|h| {
+                            h.cuts.len() != self.cuts.len() || h.clips.len() != self.clips.len()
+                        })
+                        .map(|h| {
+                            h.spans_among(
+                                x,
+                                y,
+                                Some((&ids[..ids.partition_point(|&i| i < h.cuts.len())], &reach)),
+                            )
+                        })
                         .transpose()?
                         .unwrap_or_default()
                 } else {
@@ -269,7 +299,10 @@ impl Body {
             .history
             .as_ref()
             .filter(|h| h.active && h.record)
-            .map(|h| h.turned(Frame::lattice(turn)).read(self.floor_judged() || turn.flips()))
+            .map(|h| {
+                h.turned(Frame::lattice(turn))
+                    .read(self.floor_judged() || turn.flips())
+            })
     }
 
     /// The occupied intervals on a column, preserving a carried cavity.
@@ -286,7 +319,11 @@ impl Body {
             let c = self.dex.center(k % self.dex.nx, k / self.dex.nx);
             return h.spans(c.x, c.y);
         }
-        Ok(if self.empty_at(k) { Vec::new() } else { vec![(self.floor_at(k), self.dex.top_at(k))] })
+        Ok(if self.empty_at(k) {
+            Vec::new()
+        } else {
+            vec![(self.floor_at(k), self.dex.top_at(k))]
+        })
     }
 }
 

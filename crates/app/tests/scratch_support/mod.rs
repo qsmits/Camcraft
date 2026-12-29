@@ -59,15 +59,24 @@ impl RunRoot {
     pub fn create(base: &Path) -> io::Result<RunRoot> {
         static SEQ: AtomicUsize = AtomicUsize::new(0);
         fs::create_dir_all(base)?;
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let name = format!("{PREFIX}{}-{stamp}-{seq}", std::process::id());
         let lock_path = base.join(format!("{name}{LOCK}"));
-        let lock = OpenOptions::new().write(true).create_new(true).open(&lock_path)?;
+        let lock = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)?;
         lock.lock()?;
         let dir = base.join(name);
         fs::create_dir(&dir)?;
-        Ok(RunRoot { dir, lock_path, lock: Some(lock) })
+        Ok(RunRoot {
+            dir,
+            lock_path,
+            lock: Some(lock),
+        })
     }
 
     pub fn path(&self) -> &Path {
@@ -105,18 +114,32 @@ fn clear(dir: &Path, lock: File, lock_path: &Path) -> bool {
 /// old and held by no live process; returns the removed folders. Each
 /// other entry of `base` is left alone.
 pub fn sweep(base: &Path, settle: Duration) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(base) else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(base) else {
+        return Vec::new();
+    };
     let mut removed = Vec::new();
     for entry in entries.flatten() {
         let file_name = entry.file_name();
-        let Some(name) = file_name.to_str() else { continue };
-        let Some(stem) = name.strip_suffix(LOCK).filter(|stem| stem.starts_with(PREFIX)) else { continue };
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        let Some(stem) = name
+            .strip_suffix(LOCK)
+            .filter(|stem| stem.starts_with(PREFIX))
+        else {
+            continue;
+        };
         let lock_path = entry.path();
-        let age = fs::metadata(&lock_path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        let age = fs::metadata(&lock_path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok());
         if age.is_none_or(|age| age < settle) {
             continue;
         }
-        let Ok(lock) = OpenOptions::new().write(true).open(&lock_path) else { continue };
+        let Ok(lock) = OpenOptions::new().write(true).open(&lock_path) else {
+            continue;
+        };
         if lock.try_lock().is_err() {
             continue; // a live process holds it (or the state is unknown)
         }
@@ -133,7 +156,10 @@ struct Shared {
     users: usize,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { root: None, users: 0 });
+static SHARED: Mutex<Shared> = Mutex::new(Shared {
+    root: None,
+    users: 0,
+});
 static SWEEP: Once = Once::new();
 
 /// One test's folder under the run root; removed on drop.
@@ -153,11 +179,17 @@ impl Scratch {
             shared.root = Some(RunRoot::create(&base).expect("scratch run root"));
         }
         shared.users += 1;
-        let root = shared.root.as_ref().map(|r| r.path().to_owned()).expect("run root");
+        let root = shared
+            .root
+            .as_ref()
+            .map(|r| r.path().to_owned())
+            .expect("run root");
         drop(shared);
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         // The guard exists before the folder: a failure below still releases the root.
-        let scratch = Scratch { path: root.join(format!("{tag}-{seq}")) };
+        let scratch = Scratch {
+            path: root.join(format!("{tag}-{seq}")),
+        };
         fs::create_dir_all(&scratch.path).expect("scratch folder");
         scratch
     }

@@ -49,7 +49,11 @@ impl MountAt {
     pub fn label(&self) -> String {
         match self {
             MountAt::Hole(h) => h.trim().to_ascii_uppercase(),
-            MountAt::Dowels([a, b]) => format!("dowels {}-{}", a.trim().to_ascii_uppercase(), b.trim().to_ascii_uppercase()),
+            MountAt::Dowels([a, b]) => format!(
+                "dowels {}-{}",
+                a.trim().to_ascii_uppercase(),
+                b.trim().to_ascii_uppercase()
+            ),
         }
     }
 }
@@ -77,7 +81,9 @@ impl PlateDef {
     /// `at` turned `yaw_deg`, or why not (named).
     pub fn local_pose(&self, at: &MountAt, yaw_deg: f64) -> Result<Location, String> {
         if !yaw_deg.is_finite() {
-            return Err(format!("the turn on the plate must be finite (got {yaw_deg})"));
+            return Err(format!(
+                "the turn on the plate must be finite (got {yaw_deg})"
+            ));
         }
         let (x, y, heading) = match at {
             MountAt::Hole(h) => {
@@ -89,13 +95,19 @@ impl PlateDef {
                 let (ax, ay) = g.locate(a).map_err(|e| format!("dowel {e}"))?;
                 let (bx, by) = g.locate(b).map_err(|e| format!("dowel {e}"))?;
                 if (bx - ax).hypot(by - ay) < 1e-9 {
-                    return Err(format!("a dowel pair needs two different holes (got {} twice)", a.trim()));
+                    return Err(format!(
+                        "a dowel pair needs two different holes (got {} twice)",
+                        a.trim()
+                    ));
                 }
                 (ax, ay, (by - ay).atan2(bx - ax))
             }
         };
         let rot = quat_from_euler(0.0, 0.0, heading + yaw_deg.to_radians());
-        Ok(Location { pos: Point3::new(x, y, self.top_z), rot })
+        Ok(Location {
+            pos: Point3::new(x, y, self.top_z),
+            rot,
+        })
     }
 }
 
@@ -119,13 +131,30 @@ const EDGE_TOL: f64 = 1e-6;
 /// The on-the-plate law: `fixture` (its own mesh) placed at `local` in
 /// the plate's frame keeps its XY footprint inside `plate`'s (the
 /// plate's own mesh). Refused with the side and the overhang.
-pub fn on_the_plate(plate: &[Triangle], fixture: &[Triangle], local: Location) -> Result<(), String> {
-    let pb = xy_bounds(plate.iter().flat_map(|t| [t.a, t.b, t.c])).ok_or("the plate has no geometry")?;
-    let fb = xy_bounds(fixture.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| transform_point(p, local.pos, local.rot)))
-        .ok_or("the fixture has no geometry")?;
-    for (side, over) in [("-X", pb[0] - fb[0]), ("-Y", pb[1] - fb[1]), ("+X", fb[2] - pb[2]), ("+Y", fb[3] - pb[3])] {
+pub fn on_the_plate(
+    plate: &[Triangle],
+    fixture: &[Triangle],
+    local: Location,
+) -> Result<(), String> {
+    let pb =
+        xy_bounds(plate.iter().flat_map(|t| [t.a, t.b, t.c])).ok_or("the plate has no geometry")?;
+    let fb = xy_bounds(
+        fixture
+            .iter()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .map(|p| transform_point(p, local.pos, local.rot)),
+    )
+    .ok_or("the fixture has no geometry")?;
+    for (side, over) in [
+        ("-X", pb[0] - fb[0]),
+        ("-Y", pb[1] - fb[1]),
+        ("+X", fb[2] - pb[2]),
+        ("+Y", fb[3] - pb[3]),
+    ] {
         if over > EDGE_TOL {
-            return Err(format!("it would hang {over:.3} mm off the plate's {side} edge"));
+            return Err(format!(
+                "it would hang {over:.3} mm off the plate's {side} edge"
+            ));
         }
     }
     Ok(())
@@ -136,7 +165,11 @@ pub fn on_the_plate(plate: &[Triangle], fixture: &[Triangle], local: Location) -
 pub fn riders(world: &World, plate: &str) -> Vec<String> {
     model::named_entities(world)
         .into_iter()
-        .filter(|(_, e)| fixture::def_of(world, e).and_then(|d| d.plate.mount).is_some_and(|m| m.plate == plate))
+        .filter(|(_, e)| {
+            fixture::def_of(world, e)
+                .and_then(|d| d.plate.mount)
+                .is_some_and(|m| m.plate == plate)
+        })
         .map(|(n, _)| n)
         .collect()
 }
@@ -155,9 +188,15 @@ pub fn carry(world: &World, plate: &str, delta: Location, skip: &[&str]) -> Vec<
             if !seen.insert(name.clone()) {
                 continue;
             }
-            let Some(e) = model::find_by_name(world, &name) else { continue };
+            let Some(e) = model::find_by_name(world, &name) else {
+                continue;
+            };
             let before = model::transform_of(world, &e).unwrap_or_default();
-            out.push(RiderMove { name: name.clone(), before, after: compose(delta, before) });
+            out.push(RiderMove {
+                name: name.clone(),
+                before,
+                after: compose(delta, before),
+            });
             queue.push(name);
         }
     }
@@ -175,11 +214,17 @@ pub fn delta(prev: Location, next: Location) -> Location {
 /// mesh's own lowest z is the one that lands.
 #[must_use]
 pub fn stand(local: Location, fixture: &[Triangle]) -> Location {
-    let low = fixture.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::INFINITY, f64::min);
+    let low = fixture
+        .iter()
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+        .fold(f64::INFINITY, f64::min);
     if !low.is_finite() {
         return local;
     }
-    Location { pos: Point3::new(local.pos.x, local.pos.y, local.pos.z - low), rot: local.rot }
+    Location {
+        pos: Point3::new(local.pos.x, local.pos.y, local.pos.z - low),
+        rot: local.rot,
+    }
 }
 
 /// The direct riders of a plate that is going away - deleted, untagged,
@@ -197,7 +242,11 @@ impl Unmounts {
         Unmounts(
             riders(world, plate)
                 .into_iter()
-                .filter_map(|n| model::find_by_name(world, &n).and_then(|e| fixture::def_of(world, &e)).map(|d| (n, d)))
+                .filter_map(|n| {
+                    model::find_by_name(world, &n)
+                        .and_then(|e| fixture::def_of(world, &e))
+                        .map(|d| (n, d))
+                })
                 .collect(),
         )
     }
@@ -227,11 +276,15 @@ impl Unmounts {
 /// Returns the fixtures it unmounted.
 pub fn drop_dangling(world: &World) -> Vec<String> {
     let is_plate = |name: &str| {
-        model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e)).is_some_and(|d| d.plate.plate.is_some())
+        model::find_by_name(world, name)
+            .and_then(|e| fixture::def_of(world, &e))
+            .is_some_and(|d| d.plate.plate.is_some())
     };
     let mut out = Vec::new();
     for (name, e) in model::named_entities(world) {
-        let Some(mut d) = fixture::def_of(world, &e) else { continue };
+        let Some(mut d) = fixture::def_of(world, &e) else {
+            continue;
+        };
         let Some(m) = &d.plate.mount else { continue };
         if m.plate != name && is_plate(&m.plate) {
             continue;
@@ -247,5 +300,8 @@ pub fn drop_dangling(world: &World) -> Vec<String> {
 /// No turn.
 #[must_use]
 pub fn identity() -> Location {
-    Location { pos: Point3::ZERO, rot: IDENTITY_Q }
+    Location {
+        pos: Point3::ZERO,
+        rot: IDENTITY_Q,
+    }
 }

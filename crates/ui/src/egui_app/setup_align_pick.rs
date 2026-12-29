@@ -81,7 +81,15 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
             ui.label(axis);
             // #1119: each field names its axis.
             // #5038: the seam's commit policy - focus without typing writes nothing.
-            let r = numeric::add(ui, v, -360.0..=360.0, numeric::Field { suffix: "°", ..numeric::Field::new(1.0) });
+            let r = numeric::add(
+                ui,
+                v,
+                -360.0..=360.0,
+                numeric::Field {
+                    suffix: "°",
+                    ..numeric::Field::new(1.0)
+                },
+            );
             let _ = super::fields::named(r, &format!("Turn {axis}"));
         }
     });

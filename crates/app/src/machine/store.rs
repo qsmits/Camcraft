@@ -18,7 +18,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::validate::{validate_text, Refusal};
+use super::validate::{Refusal, validate_text};
 
 /// The override: an absolute folder of user `.mch` files.
 pub const ENV_VAR: &str = "CAMCRAFT_MACHINES";
@@ -69,12 +69,20 @@ impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SaveError::Refused(r) => {
-                write!(f, "not saved - {} refusal{}", r.len(), if r.len() == 1 { "" } else { "s" })
+                write!(
+                    f,
+                    "not saved - {} refusal{}",
+                    r.len(),
+                    if r.len() == 1 { "" } else { "s" }
+                )
             }
             SaveError::NeedsSaveAs => write!(f, "a shipped or new machine is saved with Save As"),
             SaveError::Exists(p) => write!(f, "{} already exists", p.display()),
             SaveError::NoFolder => {
-                write!(f, "no user machines folder (set {ENV_VAR} or a home folder)")
+                write!(
+                    f,
+                    "no user machines folder (set {ENV_VAR} or a home folder)"
+                )
             }
             SaveError::BadName(why) => write!(f, "file name {why}"),
             SaveError::Io(e) => write!(f, "not saved - {e}"),
@@ -91,9 +99,15 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, SaveError> {
         return Err(SaveError::BadName("is empty".to_owned()));
     }
     if n.contains(['/', '\\', ':']) || n.starts_with('.') {
-        return Err(SaveError::BadName(format!("'{n}' must be a plain name, not a path")));
+        return Err(SaveError::BadName(format!(
+            "'{n}' must be a plain name, not a path"
+        )));
     }
-    let file = if n.to_ascii_lowercase().ends_with(".mch") { n.to_owned() } else { format!("{n}.mch") };
+    let file = if n.to_ascii_lowercase().ends_with(".mch") {
+        n.to_owned()
+    } else {
+        format!("{n}.mch")
+    };
     Ok(dir.join(file))
 }
 
@@ -107,7 +121,11 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, SaveError> {
 pub fn temp_path_for(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
     let name = path.file_name()?.to_string_lossy().into_owned();
-    Some(dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), thread_number())))
+    Some(dir.join(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        thread_number()
+    )))
 }
 
 /// A number for the calling thread, taken from one counter the first time
@@ -145,8 +163,18 @@ fn publish_atomic(
 ) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
 
-    let dir = path.parent().ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} has no folder", path.display())))?;
-    let tmp = temp_path_for(path).ok_or_else(|| Error::new(ErrorKind::InvalidInput, format!("{} names no file", path.display())))?;
+    let dir = path.parent().ok_or_else(|| {
+        Error::new(
+            ErrorKind::InvalidInput,
+            format!("{} has no folder", path.display()),
+        )
+    })?;
+    let tmp = temp_path_for(path).ok_or_else(|| {
+        Error::new(
+            ErrorKind::InvalidInput,
+            format!("{} names no file", path.display()),
+        )
+    })?;
     std::fs::create_dir_all(dir)?;
     let mut f = std::fs::File::create(&tmp)?;
     let wrote = (|| {

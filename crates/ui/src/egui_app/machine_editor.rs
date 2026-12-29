@@ -15,16 +15,16 @@
 //! whether a number participates, mirroring the checker's law that
 //! `None` checks nothing and a zero is not a ceiling.
 
-use egui::{ComboBox, TextEdit, Ui};
 use camcraft_app::machine::{self, AxisDirection, Coolant, Kind, Machine};
 use camcraft_app::units::Unit;
+use egui::{ComboBox, TextEdit, Ui};
 use solidcraft_ui_kit::Action;
 
 use super::{fields, pages};
 #[path = "machine_stroke_row.rs"]
 pub(crate) mod machine_stroke_row;
-use crate::state::{CommandKind, State};
 use super::layout::{button, checkbox, list_row, text_field};
+use crate::state::{CommandKind, State};
 
 /// The open window's whole state: the draft and where it was mounted
 /// from. Ephemeral like `tool_shape_editor` - never saved, never undoable;
@@ -41,7 +41,8 @@ const KIND_WORDS: [&str; 9] = [
     "mill-turn",
     "plasma",
     "wire_edm",
-    "sinker_edm", "waterjet",
+    "sinker_edm",
+    "waterjet",
     // #4081
     "laser",
 ];
@@ -50,9 +51,21 @@ const KIND_WORDS: [&str; 9] = [
 fn body(ui: &mut Ui, u: Unit, machine: &mut Machine) {
     ui.horizontal_wrapped(|ui| {
         list_row(ui, "Model");
-        fields::named(text_field(ui, TextEdit::singleline(&mut machine.model).desired_width(150.0)), "Machine model");
+        fields::named(
+            text_field(
+                ui,
+                TextEdit::singleline(&mut machine.model).desired_width(150.0),
+            ),
+            "Machine model",
+        );
         list_row(ui, "Vendor");
-        fields::named(text_field(ui, TextEdit::singleline(&mut machine.vendor).desired_width(110.0)), "Machine vendor");
+        fields::named(
+            text_field(
+                ui,
+                TextEdit::singleline(&mut machine.vendor).desired_width(110.0),
+            ),
+            "Machine vendor",
+        );
     });
     draw_kind(ui, machine);
     // #535: a wire EDM has no spindle, tool changer or coolant -
@@ -84,7 +97,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // Take the draft out for the frame: the draw wants `&mut` on it
     // while the buttons want `&mut` on the queue, and egui windows
     // span both. Re-attached at the end unless Apply or ✖ retires it.
-    let Some(mut ed) = state.machine_editor.take() else { return };
+    let Some(mut ed) = state.machine_editor.take() else {
+        return;
+    };
     let u = state.units();
     let title = if ed.machine.model.trim().is_empty() {
         String::from("Machine")
@@ -165,25 +180,53 @@ fn draw_kind(ui: &mut Ui, m: &mut Machine) {
     if idx == 0 && m.kind.is_some() {
         m.kind = None;
     }
-    list_row(ui, "auto follows the axes below: X/Y/Z is a mill, X/Z is a lathe, Y plus a rotary is a mill-turn; a plasma table must say plasma");
+    list_row(
+        ui,
+        "auto follows the axes below: X/Y/Z is a mill, X/Z is a lathe, Y plus a rotary is a mill-turn; a plasma table must say plasma",
+    );
 }
 
 fn draw_spindle(ui: &mut Ui, u: Unit, m: &mut Machine) {
     pages::field(ui, "Spindle (rpm)");
     ui.horizontal(|ui| {
         list_row(ui, "min");
-        opt(ui, "Spindle min rpm", fields::num_plain_named, &mut m.spindle_min);
+        opt(
+            ui,
+            "Spindle min rpm",
+            fields::num_plain_named,
+            &mut m.spindle_min,
+        );
         list_row(ui, "max");
-        opt(ui, "Spindle max rpm", fields::num_plain_named, &mut m.spindle_max);
+        opt(
+            ui,
+            "Spindle max rpm",
+            fields::num_plain_named,
+            &mut m.spindle_max,
+        );
     });
     ui.horizontal(|ui| {
         list_row(ui, "motor power");
         list_row(ui, "kW");
-        opt(ui, "Spindle motor power (kW)", fields::num_plain_named, &mut m.spindle_power);
+        opt(
+            ui,
+            "Spindle motor power (kW)",
+            fields::num_plain_named,
+            &mut m.spindle_power,
+        );
         list_row(ui, "· body");
-        opt(ui, "Spindle body diameter", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.spindle_d);
+        opt(
+            ui,
+            "Spindle body diameter",
+            |ui, v, n| fields::num_named(ui, u, v, n),
+            &mut m.spindle_d,
+        );
         list_row(ui, "mm");
-        opt(ui, "Spindle body length above holder", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.spindle_len);
+        opt(
+            ui,
+            "Spindle body length above holder",
+            |ui, v, n| fields::num_named(ui, u, v, n),
+            &mut m.spindle_len,
+        );
         list_row(ui, "mm above holder");
     });
 }
@@ -194,21 +237,48 @@ fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {
     for i in 0..m.axes.len() {
         let a = &mut m.axes[i];
         ui.horizontal(|ui| {
-            fields::named(text_field(ui, TextEdit::singleline(&mut a.name).desired_width(16.0).char_limit(2)), &format!("Axis {} name", i + 1));
+            fields::named(
+                text_field(
+                    ui,
+                    TextEdit::singleline(&mut a.name)
+                        .desired_width(16.0)
+                        .char_limit(2),
+                ),
+                &format!("Axis {} name", i + 1),
+            );
             let ax = {
                 let t = a.name.trim();
-                if t.is_empty() { format!("#{}", i + 1) } else { t.to_owned() }
+                if t.is_empty() {
+                    format!("#{}", i + 1)
+                } else {
+                    t.to_owned()
+                }
             };
             if a.rotary {
                 list_row(ui, "rotary");
             }
             list_row(ui, "rapid");
-            opt(ui, &format!("Axis {ax} rapid"), |ui, v, n| fields::num_feed_named(ui, u, v, n), &mut a.rapid);
+            opt(
+                ui,
+                &format!("Axis {ax} rapid"),
+                |ui, v, n| fields::num_feed_named(ui, u, v, n),
+                &mut a.rapid,
+            );
             list_row(ui, "feed");
-            opt(ui, &format!("Axis {ax} feed"), |ui, v, n| fields::num_feed_named(ui, u, v, n), &mut a.feed);
+            opt(
+                ui,
+                &format!("Axis {ax} feed"),
+                |ui, v, n| fields::num_feed_named(ui, u, v, n),
+                &mut a.feed,
+            );
             list_row(ui, "travel");
             let mut stated = a.travel.is_some();
-            if fields::named(checkbox(ui, &mut stated, ""), &format!("Axis {ax} travel stated")).changed() {
+            if fields::named(
+                checkbox(ui, &mut stated, ""),
+                &format!("Axis {ax} travel stated"),
+            )
+            .changed()
+            {
                 a.travel = if stated { Some((0.0, 1.0)) } else { None };
             }
             if let Some((lo, hi)) = &mut a.travel {
@@ -219,7 +289,12 @@ fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {
             // #6595: the stroke, not the derived band, is the axis travel.
             machine_stroke_row::stroke_row(ui, a, i, u);
             list_row(ui, "res");
-            opt(ui, &format!("Axis {ax} resolution"), |ui, v, n| fields::num_named(ui, u, v, n), &mut a.resolution);
+            opt(
+                ui,
+                &format!("Axis {ax} resolution"),
+                |ui, v, n| fields::num_named(ui, u, v, n),
+                &mut a.resolution,
+            );
             if !a.rotary {
                 draw_direction(ui, i, a);
             }
@@ -247,7 +322,11 @@ fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {
 fn draw_direction(ui: &mut Ui, i: usize, a: &mut machine::AxisLimits) {
     let (std_word, inv_word) = direction_words(&a.name);
     list_row(ui, format!("{}+ moves", a.name.trim()));
-    let shown = if a.direction.is_standard() { std_word } else { inv_word };
+    let shown = if a.direction.is_standard() {
+        std_word
+    } else {
+        inv_word
+    };
     let cb = ComboBox::from_id_salt(("axis-direction", i))
         .selected_text(shown)
         .width(70.0)
@@ -281,9 +360,19 @@ fn draw_tooling(ui: &mut Ui, u: Unit, m: &mut Machine) {
     pages::field(ui, "Tooling");
     ui.horizontal(|ui| {
         list_row(ui, "max tool length");
-        opt(ui, "Max tool length", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.max_tool_length);
+        opt(
+            ui,
+            "Max tool length",
+            |ui, v, n| fields::num_named(ui, u, v, n),
+            &mut m.max_tool_length,
+        );
         list_row(ui, "· max diameter");
-        opt(ui, "Max tool diameter", |ui, v, n| fields::num_named(ui, u, v, n), &mut m.max_tool_diameter);
+        opt(
+            ui,
+            "Max tool diameter",
+            |ui, v, n| fields::num_named(ui, u, v, n),
+            &mut m.max_tool_diameter,
+        );
     });
     ui.horizontal(|ui| {
         list_row(ui, "changer");
@@ -293,8 +382,14 @@ fn draw_tooling(ui: &mut Ui, u: Unit, m: &mut Machine) {
         }
         if let Some(n) = &mut m.tool_count {
             // #5038: the seam's commit policy - focus without typing writes nothing.
-            let field = fields::numeric::Field { suffix: " slots", ..fields::numeric::Field::new(1.0) };
-            fields::named(fields::numeric::add(ui, n, 0..=usize::MAX, field), "Tool changer slots");
+            let field = fields::numeric::Field {
+                suffix: " slots",
+                ..fields::numeric::Field::new(1.0)
+            };
+            fields::named(
+                fields::numeric::add(ui, n, 0..=usize::MAX, field),
+                "Tool changer slots",
+            );
         } else {
             list_row(ui, "unstated");
         }
@@ -308,7 +403,10 @@ fn draw_coolants(ui: &mut Ui, m: &mut Machine) {
         ui.horizontal(|ui| {
             coolant_name(ui, i, &mut c.name);
             list_row(ui, "M-code");
-            fields::named(text_field(ui, TextEdit::singleline(&mut c.m_code).desired_width(50.0)), &format!("Coolant {} M-code", i + 1));
+            fields::named(
+                text_field(ui, TextEdit::singleline(&mut c.m_code).desired_width(50.0)),
+                &format!("Coolant {} M-code", i + 1),
+            );
             if c.m_code.is_empty() {
                 list_row(ui, "(named only - posts nothing)");
             }
@@ -320,9 +418,7 @@ fn draw_coolants(ui: &mut Ui, m: &mut Machine) {
     if let Some(i) = remove {
         m.coolants.remove(i);
     }
-    if button(ui, "add coolant")
-        .clicked()
-    {
+    if button(ui, "add coolant").clicked() {
         m.coolants.push(Coolant {
             name: "Flood".to_owned(),
             m_code: String::new(),
@@ -334,14 +430,23 @@ fn draw_coolants(ui: &mut Ui, m: &mut Machine) {
 /// typed "Through spindle" can't miss the post's lookup; "custom" keeps
 /// a shop's own name (its first coded entry serves Flood ops) as text.
 fn coolant_name(ui: &mut Ui, i: usize, name: &mut String) {
-    let known = machine::COOLANT_KINDS.iter().any(|k| k.eq_ignore_ascii_case(name));
-    let shown = if known { name.clone() } else { "custom".to_owned() };
+    let known = machine::COOLANT_KINDS
+        .iter()
+        .any(|k| k.eq_ignore_ascii_case(name));
+    let shown = if known {
+        name.clone()
+    } else {
+        "custom".to_owned()
+    };
     let cb = ComboBox::from_id_salt(("coolant-kind", i))
         .selected_text(shown)
         .width(110.0)
         .show_ui(ui, |ui| {
             for k in machine::COOLANT_KINDS {
-                if ui.selectable_label(name.eq_ignore_ascii_case(k), k).clicked() {
+                if ui
+                    .selectable_label(name.eq_ignore_ascii_case(k), k)
+                    .clicked()
+                {
                     *name = k.to_owned();
                 }
             }
@@ -351,7 +456,15 @@ fn coolant_name(ui: &mut Ui, i: usize, name: &mut String) {
         });
     fields::named(cb.response, &format!("Coolant {} kind", i + 1));
     if !known {
-        fields::named(text_field(ui, TextEdit::singleline(name).desired_width(90.0).hint_text("name")), &format!("Coolant {} custom name", i + 1));
+        fields::named(
+            text_field(
+                ui,
+                TextEdit::singleline(name)
+                    .desired_width(90.0)
+                    .hint_text("name"),
+            ),
+            &format!("Coolant {} custom name", i + 1),
+        );
     }
 }
 

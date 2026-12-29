@@ -14,7 +14,7 @@
 
 use super::passes;
 use super::slug::{components, kerf_hull, kerf_of, plate_at};
-use super::{kerf, CutSide, WireSection, SLUG_AREA_TOL};
+use super::{CutSide, SLUG_AREA_TOL, WireSection, kerf};
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
 
@@ -32,9 +32,13 @@ pub struct PriorCut<'a> {
 
 fn prior_kerf(z: f64, prior: &PriorCut<'_>) -> Result<(bool, Region), String> {
     if !(prior.kerf_offset.is_finite() && prior.kerf_offset > 0.0) {
-        return Err(format!("earlier wire cut '{}' has kerf offset {} (not a positive number)", prior.name, prior.kerf_offset));
+        return Err(format!(
+            "earlier wire cut '{}' has kerf offset {} (not a positive number)",
+            prior.name, prior.kerf_offset
+        ));
     }
-    let wire = kerf::polyline(prior.path, prior.taper).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let wire = kerf::polyline(prior.path, prior.taper)
+        .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
     let open = matches!(prior.side, CutSide::Open | CutSide::Centre);
     let passes = if open {
         passes::split_open(&wire, prior.kerf_offset, prior.skim_offsets)
@@ -42,7 +46,8 @@ fn prior_kerf(z: f64, prior: &PriorCut<'_>) -> Result<(bool, Region), String> {
         passes::split(&wire.pts, prior.kerf_offset, prior.skim_offsets)
     }
     .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
-    let kerf = kerf_of(&wire, &passes, z).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
+    let kerf = kerf_of(&wire, &passes, z)
+        .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
     Ok((open, kerf))
 }
 
@@ -60,10 +65,23 @@ fn cut_material(material: &Region, z: f64, prior: &PriorCut<'_>) -> Result<Regio
     let after = if open {
         material.difference(&kerf).map_err(e)?
     } else {
-        let fill = Region::new(kerf.loops().iter().filter(|l| l.area() > 0.0).cloned().collect()).map_err(e)?;
-        material.difference(&kerf).map_err(e)?.difference(&fill).map_err(e)?
+        let fill = Region::new(
+            kerf.loops()
+                .iter()
+                .filter(|l| l.area() > 0.0)
+                .cloned()
+                .collect(),
+        )
+        .map_err(e)?;
+        material
+            .difference(&kerf)
+            .map_err(e)?
+            .difference(&fill)
+            .map_err(e)?
     };
-    let mut it = components(&after)?.into_iter().filter(|p| p.area() > SLUG_AREA_TOL);
+    let mut it = components(&after)?
+        .into_iter()
+        .filter(|p| p.area() > SLUG_AREA_TOL);
     let Some(mut acc) = it.next() else {
         return Ok(Region::empty());
     };
@@ -94,11 +112,14 @@ pub fn cut_stock(
         return Ok(stock.clone());
     }
     let (open, kerf) = prior_kerf(z, prior)?;
-    let hull = if open {
-        None
-    } else {
-        Some(kerf_hull(&kerf).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?)
-    };
+    let hull =
+        if open {
+            None
+        } else {
+            Some(kerf_hull(&kerf).map_err(|why| {
+                format!("earlier wire cut '{}' cannot be read: {why}", prior.name)
+            })?)
+        };
     let mut remaining = Vec::new();
     for piece in components(stock)? {
         if piece.area() <= SLUG_AREA_TOL {
@@ -141,7 +162,11 @@ pub fn cut_stock(
 /// # Errors
 /// Any error returned by [`cut_stock`] on `s.stock` or `cut_material`
 /// on the section material.
-pub fn cut_sections(sections: &mut [WireSection], priors: &[PriorCut<'_>], closed_follower: bool) -> Result<(), String> {
+pub fn cut_sections(
+    sections: &mut [WireSection],
+    priors: &[PriorCut<'_>],
+    closed_follower: bool,
+) -> Result<(), String> {
     if priors.is_empty() {
         return Ok(());
     }

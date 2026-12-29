@@ -35,9 +35,9 @@ use crate::machining2d::GenError;
 
 use super::retip::UP;
 use super::stamp::Station;
-use super::stamp_link::{ruled_sign, turn_deg, LINK_TURN_DEG, SIN_MIN};
+use super::stamp_link::{LINK_TURN_DEG, SIN_MIN, ruled_sign, turn_deg};
 use super::stamp_twist::pose_clear;
-use super::tilt::{command_axis, AxisControl};
+use super::tilt::{AxisControl, command_axis};
 
 /// The facet list, its AABB shells, and the whole shell's box (the
 /// flank proof walks a pose until it leaves it).
@@ -78,7 +78,11 @@ impl<'a> Mesh<'a> {
                 bounds[i + 3] = bounds[i + 3].max(b[i + 3]);
             }
         }
-        Self { facets, boxes, bounds }
+        Self {
+            facets,
+            boxes,
+            bounds,
+        }
     }
 }
 
@@ -169,14 +173,19 @@ pub(super) fn pose_law(
     // it, and the lean law speaks for an edge as it does for a cap.
     // #5793: a facet that holds a TWISTED ruling poses on it, lifted
     // until its flank is proved in air (`stamp_twist`).
-    if let Some((rl, d)) = ruling.and_then(|rl| rl.twist.get(fi).copied().flatten().map(|d| (rl, d)))
+    if let Some((rl, d)) =
+        ruling.and_then(|rl| rl.twist.get(fi).copied().flatten().map(|d| (rl, d)))
         && let Some(a) = super::stamp_twist::pose(s, mesh, r, rl, n, d, held, last_lean)?
     {
         return Ok((Some(a), n, false));
     }
     if let Some(rl) = ruling.filter(|rl| rl.ruled.get(fi).copied().unwrap_or(false)) {
         let dn = rl.dir.dot(n);
-        let d3 = Point3::new(rl.dir.x - n.x * dn, rl.dir.y - n.y * dn, rl.dir.z - n.z * dn);
+        let d3 = Point3::new(
+            rl.dir.x - n.x * dn,
+            rl.dir.y - n.y * dn,
+            rl.dir.z - n.z * dn,
+        );
         let l = tl(d3);
         if l > SIN_MIN && dn.abs() <= SIN_MIN {
             let a = ruled_sign(Point3::new(d3.x / l, d3.y / l, d3.z / l), held, last_lean);
@@ -213,20 +222,31 @@ pub(super) fn pose_law(
             .unwrap_or(t);
     }
     // Nowhere to lead (the path ends here): hold the normal.
-    let lean = if tl(t) <= 1e-9 { Some(n) } else { command_axis(n, t, c) };
+    let lean = if tl(t) <= 1e-9 {
+        Some(n)
+    } else {
+        command_axis(n, t, c)
+    };
     let Some(a) = lean else {
         // A control that states no direction (a NaN the sane door
         // somehow missed): hold vertical, say so - never invent an
         // angle the law refused to compute, and never let the escape
         // speak for a law that stayed silent.
-        tracing::warn!("multiaxis: the axis law stated no direction at {p:?}; the move holds vertical");
+        tracing::warn!(
+            "multiaxis: the axis law stated no direction at {p:?}; the move holds vertical"
+        );
         return Ok((None, up, true));
     };
     let a = [a.x, a.y, a.z];
     match ruling {
         None => Ok((Some(a), n, false)),
-        Some(rl) => swarf_fallback(s, mesh, r, rl, n, a, held, last_lean)
-            .map(|b| (hold(s, mesh, r, ruling, held, Some(b)).or(Some(b)), n, false)),
+        Some(rl) => swarf_fallback(s, mesh, r, rl, n, a, held, last_lean).map(|b| {
+            (
+                hold(s, mesh, r, ruling, held, Some(b)).or(Some(b)),
+                n,
+                false,
+            )
+        }),
     }
 }
 
@@ -256,7 +276,11 @@ fn level_ruling(
     }
     let m = Point3::new(fn_.x / ln, fn_.y / ln, fn_.z / ln);
     let dm = rl.dir.dot(m);
-    let d3 = Point3::new(rl.dir.x - m.x * dm, rl.dir.y - m.y * dm, rl.dir.z - m.z * dm);
+    let d3 = Point3::new(
+        rl.dir.x - m.x * dm,
+        rl.dir.y - m.y * dm,
+        rl.dir.z - m.z * dm,
+    );
     let l = tl(d3);
     if !(l.is_finite() && l > SIN_MIN) {
         return None;
@@ -344,7 +368,11 @@ fn swarf_fallback(
         a[0],
         a[1],
         a[2],
-        if a[2] < 0.0 { "points under the horizon" } else { "stands in the part" },
+        if a[2] < 0.0 {
+            "points under the horizon"
+        } else {
+            "stands in the part"
+        },
         first[0],
         first[1],
         first[2]

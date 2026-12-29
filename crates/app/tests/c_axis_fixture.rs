@@ -17,8 +17,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetFixtureFixed, SetStock,
-    TagFixture,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine,
+    SetFixtureFixed, SetStock, TagFixture,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{AxisLimits, Machine};
@@ -37,10 +37,27 @@ fn mill_turn() -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         axes: vec![
-            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "C".into(), rotary: true, axis: Some([0.0, 0.0, 1.0]), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Z".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "C".into(),
+                rotary: true,
+                axis: Some([0.0, 0.0, 1.0]),
+                ..Default::default()
+            },
         ],
         ..Default::default()
     }
@@ -49,7 +66,14 @@ fn mill_turn() -> Machine {
 /// The turned bar standing on the spindle (c_axis_live's): wall r6,
 /// shoulder, neck r5.
 fn bar() -> Vec<Triangle> {
-    const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+    const MERIDIAN: [(f64, f64); 6] = [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, -2.0),
+        (5.0, 2.0),
+        (5.0, 16.0),
+        (0.0, 16.0),
+    ];
     let pt = |rho: f64, s: f64, j: usize| {
         let th = TAU * j as f64 / 16.0;
         Point3::new(rho * th.cos(), rho * th.sin(), s)
@@ -76,12 +100,30 @@ fn bar() -> Vec<Triangle> {
 fn world() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 14.0, dy: 14.0, dz: 34.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 14.0,
+            dy: 14.0,
+            dz: 34.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
-    h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn())).expect("machine"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(bar())),
+    );
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn())).expect("machine"),
+    );
     let params = OpParams::RotaryContour {
         pass_lead: Default::default(),
         tolerance: 0.05,
@@ -103,14 +145,25 @@ fn world() -> (World, History) {
         stated_axis: None,
         picks: Default::default(),
     };
-    let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params);
+    let op = CreateOperation::new(
+        &world,
+        "OP",
+        "BN-0600",
+        SrcRef::Entity("bar".into()),
+        params,
+    );
     h.execute(&world, op.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("generate"),
+    );
     (world, h)
 }
 
 fn cache(world: &World) -> camcraft_app::schema::Toolpath {
-    model::find_by_name(world, "OP").and_then(|e| model::toolpath_of(world, &e)).expect("cached")
+    model::find_by_name(world, "OP")
+        .and_then(|e| model::toolpath_of(world, &e))
+        .expect("cached")
 }
 
 /// The C (degrees) folded into (-180, 180].
@@ -125,30 +178,55 @@ fn wrap(c: f64) -> f64 {
 fn far_side_shank() -> (usize, Point3) {
     let (world, _) = world();
     let path = cache(&world).path;
-    let g = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball").geom();
+    let g = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("ball")
+        .geom();
     let (i, m) = path
         .moves
         .iter()
         .enumerate()
         .filter(|(_, m)| m.kind == camcraft_app::cl::MoveKind::Feed && m.rotary.is_some())
         .min_by(|a, b| {
-            let d = |m: &camcraft_app::cl::Move| (180.0 - wrap(m.rotary.unwrap_or(0.0)).abs()).abs();
+            let d =
+                |m: &camcraft_app::cl::Move| (180.0 - wrap(m.rotary.unwrap_or(0.0)).abs()).abs();
             d(a.1).total_cmp(&d(b.1))
         })
         .expect("the contour cuts under C");
     let c = wrap(m.rotary.unwrap_or(0.0));
     assert!(c.abs() > 170.0, "a cut on the far side of the bar: C {c}");
     let rho = m.to.x.hypot(m.to.y);
-    (i, Point3::new(rho + g.flute_len + 0.5 * g.shank_len, 0.0, m.to.z))
+    (
+        i,
+        Point3::new(rho + g.flute_len + 0.5 * g.shank_len, 0.0, m.to.z),
+    )
 }
 
 fn plant_fixed(world: &World, h: &mut History, at: Point3) {
     let e = 1.0;
-    let (lo, hi) = (Point3::new(at.x - e, at.y - e, at.z - e), Point3::new(at.x + e, at.y + e, at.z + e));
-    let cube = vec![Triangle::new(lo, Point3::new(hi.x, hi.y, hi.z), Point3::new(lo.x, hi.y, hi.z))];
-    h.execute(world, ImportModel::from_mesh("steady", Mesh::from_facets(cube)));
-    h.execute(world, TagFixture::new(world, "steady", None).expect("tag the steel"));
-    h.execute(world, SetFixtureFixed::new(world, "steady", true).expect("declare it fixed"));
+    let (lo, hi) = (
+        Point3::new(at.x - e, at.y - e, at.z - e),
+        Point3::new(at.x + e, at.y + e, at.z + e),
+    );
+    let cube = vec![Triangle::new(
+        lo,
+        Point3::new(hi.x, hi.y, hi.z),
+        Point3::new(lo.x, hi.y, hi.z),
+    )];
+    h.execute(
+        world,
+        ImportModel::from_mesh("steady", Mesh::from_facets(cube)),
+    );
+    h.execute(
+        world,
+        TagFixture::new(world, "steady", None).expect("tag the steel"),
+    );
+    h.execute(
+        world,
+        SetFixtureFixed::new(world, "steady", true).expect("declare it fixed"),
+    );
 }
 
 /// Hits on moves whose tip is more than 120 deg round from the station
@@ -161,7 +239,13 @@ fn far_side_hits(world: &World) -> Vec<usize> {
             Warning::FixtureHit { at, .. } => Some(*at),
             _ => None,
         })
-        .filter(|&at| c.path.moves.get(at).and_then(|m| m.rotary).is_some_and(|c| wrap(c).abs() > 120.0))
+        .filter(|&at| {
+            c.path
+                .moves
+                .get(at)
+                .and_then(|m| m.rotary)
+                .is_some_and(|c| wrap(c).abs() > 120.0)
+        })
         .collect()
 }
 
@@ -170,11 +254,22 @@ fn fixed_steel_at_the_station_convicts_cuts_on_the_far_side_of_the_bar() {
     let (k, steady) = far_side_shank();
     let (world, mut h) = world();
     plant_fixed(&world, &mut h, steady);
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("regenerate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("regenerate"),
+    );
     let far = far_side_hits(&world);
-    assert!(far.contains(&k), "the far-side cut {k} meets the steady at the station: {far:?}");
+    assert!(
+        far.contains(&k),
+        "the far-side cut {k} meets the steady at the station: {far:?}"
+    );
     let gate = posting::fixture_findings(&world).expect("judged");
-    assert!(gate.hits.iter().any(|(_, w)| matches!(w, Warning::FixtureHit { at, .. } if *at == k)), "the post gate convicts it too");
+    assert!(
+        gate.hits
+            .iter()
+            .any(|(_, w)| matches!(w, Warning::FixtureHit { at, .. } if *at == k)),
+        "the post gate convicts it too"
+    );
 }
 
 #[test]
@@ -183,9 +278,25 @@ fn fixed_steel_off_the_station_stays_clear() {
     // whole stack at every C.
     let (_, steady) = far_side_shank();
     let (world, mut h) = world();
-    plant_fixed(&world, &mut h, Point3::new(steady.x + 200.0, steady.y, steady.z));
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("regenerate"));
-    let hits: Vec<_> = cache(&world).warnings.into_iter().filter(|w| matches!(w, Warning::FixtureHit { .. })).collect();
+    plant_fixed(
+        &world,
+        &mut h,
+        Point3::new(steady.x + 200.0, steady.y, steady.z),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("regenerate"),
+    );
+    let hits: Vec<_> = cache(&world)
+        .warnings
+        .into_iter()
+        .filter(|w| matches!(w, Warning::FixtureHit { .. }))
+        .collect();
     assert!(hits.is_empty(), "{hits:?}");
-    assert!(posting::fixture_findings(&world).expect("judged").hits.is_empty());
+    assert!(
+        posting::fixture_findings(&world)
+            .expect("judged")
+            .hits
+            .is_empty()
+    );
 }

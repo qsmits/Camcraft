@@ -26,7 +26,12 @@ fn still(world: &World, seen: &Piece) -> Result<(), CommandError> {
 /// Give `material` to the stocks of the piece that say another one, or none: the picks of the stock
 /// page one after the other, and nothing beside the piece. The active setup stays. Returns how many
 /// operations the rows of the material re-seeded.
-pub fn give_material(world: &World, history: &mut History, seen: &Piece, material: WorkMaterial) -> Result<usize, CommandError> {
+pub fn give_material(
+    world: &World,
+    history: &mut History,
+    seen: &Piece,
+    material: WorkMaterial,
+) -> Result<usize, CommandError> {
     still(world, seen)?;
     if let Some(why) = seen.why_not(material) {
         return Err(CommandError::Invalid(why));
@@ -41,7 +46,12 @@ pub fn give_material(world: &World, history: &mut History, seen: &Piece, materia
     done
 }
 
-fn pick_each(world: &World, history: &mut History, seen: &Piece, material: WorkMaterial) -> Result<usize, CommandError> {
+fn pick_each(
+    world: &World,
+    history: &mut History,
+    seen: &Piece,
+    material: WorkMaterial,
+) -> Result<usize, CommandError> {
     let (mut seeded, mut done) = (0, Vec::new());
     for said in seen.to_change(material) {
         // Two setups of the piece can have one stock.
@@ -57,11 +67,21 @@ fn pick_each(world: &World, history: &mut History, seen: &Piece, material: WorkM
 }
 
 /// Let `setup` start from its own stock: it is another piece.
-pub fn keep_own_stock(world: &World, history: &mut History, seen: &Piece, setup: &str) -> Result<(), CommandError> {
+pub fn keep_own_stock(
+    world: &World,
+    history: &mut History,
+    seen: &Piece,
+    setup: &str,
+) -> Result<(), CommandError> {
     still(world, seen)?;
     if seen.with_own_stock() != Some(setup) {
-        return Err(CommandError::Invalid(format!("'{setup}' cannot start from its own stock here")));
+        return Err(CommandError::Invalid(format!(
+            "'{setup}' cannot start from its own stock here"
+        )));
     }
-    history.execute(world, SetSetupStockSource::new(world, setup, StockSource::Own)?);
+    history.execute(
+        world,
+        SetSetupStockSource::new(world, setup, StockSource::Own)?,
+    );
     Ok(())
 }

@@ -46,7 +46,10 @@ fn a_restarted_closed_curve_or_a_reversed_open_curve_gives_the_same_set() {
     let a = curve(&[(1.0, 1.0), (0.0, 0.0), (1.0, 0.0)], true, 2, Family::Ring);
     let a2 = curve(&[(1.0, 0.0), (1.0, 1.0), (0.0, 0.0)], true, 2, Family::Ring);
     assert_eq!(GuideSet::new(vec![a.clone()]), GuideSet::new(vec![a2]));
-    assert_eq!(GuideSet::new(vec![a]).curves()[0].pts()[0].at(), camcraft_pathkernel::Point2::new(0.0, 0.0));
+    assert_eq!(
+        GuideSet::new(vec![a]).curves()[0].pts()[0].at(),
+        camcraft_pathkernel::Point2::new(0.0, 0.0)
+    );
     let o = curve(&[(3.0, 2.0), (0.0, 1.0)], false, 0, Family::Row);
     let o2 = curve(&[(0.0, 1.0), (3.0, 2.0)], false, 0, Family::Row);
     assert_eq!(GuideSet::new(vec![o]), GuideSet::new(vec![o2]));
@@ -71,14 +74,43 @@ fn the_set_sorts_by_index_then_family() {
         curve(&[(0.0, 9.0), (2.0, 9.0)], false, 0, Family::Ring),
     ]);
     let keys: Vec<(u32, Family)> = s.curves().iter().map(|c| (c.k(), c.family())).collect();
-    assert_eq!(keys, [(0, Family::Ring), (0, Family::Row), (2, Family::Ring)]);
+    assert_eq!(
+        keys,
+        [(0, Family::Ring), (0, Family::Row), (2, Family::Ring)]
+    );
 }
 
 #[test]
 fn a_degenerate_curve_is_refused() {
-    assert_eq!(Curve::new(pts(&[(0.0, 0.0), (1.0, 0.0)]), None, true, 0, Family::Ring).unwrap_err().reason(), BAD_CURVE);
-    assert_eq!(Curve::new(pts(&[(0.0, 0.0)]), None, false, 0, Family::Trace).unwrap_err().reason(), BAD_CURVE);
-    assert_eq!(Curve::new(pts(&[(1.0, 1.0), (1.0, 1.0)]), None, false, 0, Family::Trace).unwrap_err().reason(), ZERO_LENGTH);
+    assert_eq!(
+        Curve::new(pts(&[(0.0, 0.0), (1.0, 0.0)]), None, true, 0, Family::Ring)
+            .unwrap_err()
+            .reason(),
+        BAD_CURVE
+    );
+    assert_eq!(
+        Curve::new(pts(&[(0.0, 0.0)]), None, false, 0, Family::Trace)
+            .unwrap_err()
+            .reason(),
+        BAD_CURVE
+    );
+    assert_eq!(
+        Curve::new(
+            pts(&[(1.0, 1.0), (1.0, 1.0)]),
+            None,
+            false,
+            0,
+            Family::Trace
+        )
+        .unwrap_err()
+        .reason(),
+        ZERO_LENGTH
+    );
     let closed_twice = pts(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 0.0)]);
-    assert_eq!(Curve::new(closed_twice, None, true, 0, Family::Ring).unwrap_err().reason(), REPEATED_START);
+    assert_eq!(
+        Curve::new(closed_twice, None, true, 0, Family::Ring)
+            .unwrap_err()
+            .reason(),
+        REPEATED_START
+    );
 }

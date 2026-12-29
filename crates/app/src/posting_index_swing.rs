@@ -73,8 +73,8 @@
 //!   face the rotary stands on and the fixed fixtures is the sibling
 //!   clause `posting_swing_standing.rs`.
 
-use crate::rotary_stack::Rise;
 use crate::model;
+use crate::rotary_stack::Rise;
 use flecs_ecs::prelude::World;
 
 /// The clearance the tip must keep over the swept radius, mm (5 mm,
@@ -143,7 +143,12 @@ pub(super) enum Verdict {
     /// first rotary whose one is unstated or garbled), and whether another
     /// rotary also turns the work (then lines move: the sweep is taken
     /// about the WCS origin, which every line passes through).
-    Judged { letter: String, line: [f64; 3], nose: Result<f64, Nose>, stacked: bool },
+    Judged {
+        letter: String,
+        line: [f64; 3],
+        nose: Result<f64, Nose>,
+        stacked: bool,
+    },
     /// A rotary turning the work about a line nobody stated (#813).
     Unlined(String),
     /// A rotary turning the work about a leaning or garbled line (#818).
@@ -164,7 +169,10 @@ pub(super) enum Verdict {
 /// it passed through the origin.
 #[must_use]
 pub fn off_origin(a: &crate::machine::AxisLimits) -> bool {
-    [a.pivot, a.offset].iter().flatten().any(|v| v.iter().any(|c| !(c.is_finite() && c.abs() <= 1e-9)))
+    [a.pivot, a.offset]
+        .iter()
+        .flatten()
+        .any(|v| v.iter().any(|c| !(c.is_finite() && c.abs() <= 1e-9)))
 }
 
 /// Why a judged rotary's `nose_to_axis` cannot be used: its letter.
@@ -177,7 +185,11 @@ pub(super) enum Nose {
 /// leaning line refuses first, then every horizontal one is judged;
 /// vertical ones alone are safe. None when nothing needs judging.
 pub(super) fn verdict(m: &crate::machine::Machine) -> Option<Verdict> {
-    let turning: Vec<_> = m.axes.iter().filter(|a| a.rotary && a.turns_part == Some(true)).collect();
+    let turning: Vec<_> = m
+        .axes
+        .iter()
+        .filter(|a| a.rotary && a.turns_part == Some(true))
+        .collect();
     let lines: Vec<_> = turning.iter().map(|a| (*a, rotary_line(a))).collect();
     if let Some((a, _)) = lines.iter().find(|(_, l)| *l == RotaryLine::Unknown) {
         return Some(Verdict::Unlined(a.name.clone()));
@@ -204,7 +216,10 @@ pub(super) fn verdict(m: &crate::machine::Machine) -> Option<Verdict> {
     // level one, or any line of two turning rotaries, is read through the
     // WCS origin.
     let stacked = turning.len() > 1;
-    if let Some((a, _)) = lines.iter().find(|(a, l)| off_origin(a) && (stacked || *l != RotaryLine::Vertical)) {
+    if let Some((a, _)) = lines
+        .iter()
+        .find(|(a, l)| off_origin(a) && (stacked || *l != RotaryLine::Vertical))
+    {
         return Some(Verdict::OffOrigin(a.name.clone()));
     }
     let level: Vec<_> = lines
@@ -224,7 +239,12 @@ pub(super) fn verdict(m: &crate::machine::Machine) -> Option<Verdict> {
             (e, _) => e,
         };
     }
-    Some(Verdict::Judged { letter: first.name.clone(), line, nose, stacked })
+    Some(Verdict::Judged {
+        letter: first.name.clone(),
+        line,
+        nose,
+        stacked,
+    })
 }
 
 /// The angle an op indexes to about `line` (horizontal, unit): the
@@ -236,7 +256,9 @@ pub(super) fn index_angle(path: &crate::cl::Toolpath, line: [f64; 3]) -> f64 {
     path.moves
         .iter()
         .find_map(|mv| mv.axis.filter(|a| !crate::cl::is_vertical(a)))
-        .map_or(0.0, |t| (t[0] * side[0] + t[1] * side[1]).atan2(t[2]).to_degrees())
+        .map_or(0.0, |t| {
+            (t[0] * side[0] + t[1] * side[1]).atan2(t[2]).to_degrees()
+        })
 }
 
 pub(super) use super::swing_chain::{Swept, highest, swept};
@@ -260,19 +282,29 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             .is_some_and(|op| crate::setup_post_options::of(world, op.setup.as_deref()).skip_stops)
     })
     .and_then(|mut a| super::setup_change::fold(world, &ops, &mut a, false).map(|_| a));
-    let stops_after =
-        |name: &str| afters.as_ref().map_or(true, |a| a.get(name).is_some_and(|x| *x != crate::post::AfterOperation::None));
+    let stops_after = |name: &str| {
+        afters.as_ref().map_or(true, |a| {
+            a.get(name)
+                .is_some_and(|x| *x != crate::post::AfterOperation::None)
+        })
+    };
     let mut last_name: Option<String> = None;
     for (name, e) in ops {
-        let after_stop = last_name.replace(name.clone()).is_some_and(|p| stops_after(&p));
-        let Some(op) = model::operation_of(world, &e) else { continue };
+        let after_stop = last_name
+            .replace(name.clone())
+            .is_some_and(|p| stops_after(&p));
+        let Some(op) = model::operation_of(world, &e) else {
+            continue;
+        };
         // A tool change comes before each op whose tool is not the last op's.
         let changed = last_tool.as_deref() != Some(op.tool.as_str());
         last_tool = Some(op.tool.clone());
         // ...with the table where the last op's setup turned it (None: the first op).
         let left_in = last_setup.replace(op.setup.clone());
         let left_in = if after_stop { None } else { left_in };
-        let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
+        let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else {
+            continue;
+        };
         let (letter, line, nose, stacked, chain) = match verdict(&m) {
             None => continue,
             Some(Verdict::Unlined(r)) => {
@@ -303,29 +335,47 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 continue;
             }
             Some(Verdict::ChainUnstated(why)) => {
-                out.push(format!("{name}: {why} - its index swing is not judged, so the post is refused"));
+                out.push(format!(
+                    "{name}: {why} - its index swing is not judged, so the post is refused"
+                ));
                 continue;
             }
             Some(Verdict::Chained(c)) => {
-                let RotaryLine::Horizontal(u) = rotary_line(&c.root) else { continue };
+                let RotaryLine::Horizontal(u) = rotary_line(&c.root) else {
+                    continue;
+                };
                 // #7971 audit: the chain clause reads bodies and lines in
                 // one frame only when the part stands as modelled and the
                 // zero is the platter centre; a setup that is not known to
                 // be in that frame is refused by name before any read.
-                if let Some(why) = crate::fixture_turning::chain_refusal(world, op.setup.as_deref()) {
-                    out.push(format!("{name}: {why} - its index swing is not judged, so the post is refused"));
+                if let Some(why) = crate::fixture_turning::chain_refusal(world, op.setup.as_deref())
+                {
+                    out.push(format!(
+                        "{name}: {why} - its index swing is not judged, so the post is refused"
+                    ));
                     continue;
                 }
-                let nose = match super::swing_chain::mounted_nose(world, op.setup.as_deref(), &c.root) {
+                let nose = match super::swing_chain::mounted_nose(
+                    world,
+                    op.setup.as_deref(),
+                    &c.root,
+                ) {
                     Ok(n) => n,
                     Err(why) => {
-                        out.push(format!("{name}: {why} - its index swing is not judged, so the post is refused"));
+                        out.push(format!(
+                            "{name}: {why} - its index swing is not judged, so the post is refused"
+                        ));
                         continue;
                     }
                 };
                 (c.root.name.clone(), u, nose, false, Some(c))
             }
-            Some(Verdict::Judged { letter, line, nose, stacked }) => (letter, line, nose, stacked, None),
+            Some(Verdict::Judged {
+                letter,
+                line,
+                nose,
+                stacked,
+            }) => (letter, line, nose, stacked, None),
         };
         let a = model::toolpath_of(world, &e).map_or(0.0, |c| match &chain {
             Some(cm) => cm.first_index(&c.path),
@@ -339,7 +389,9 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 // past the machine's own, or past the machine's less the
                 // stack the setup models.
                 let checked = match nose {
-                    Ok(n) if n.is_finite() => crate::rotary_stack::check_stated(world, op.setup.as_deref(), v, n),
+                    Ok(n) if n.is_finite() => {
+                        crate::rotary_stack::check_stated(world, op.setup.as_deref(), v, n)
+                    }
                     _ => Ok(()),
                 };
                 if let Err(why) = checked {
@@ -349,11 +401,18 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                     ));
                     continue;
                 }
-                (Ok(v), format!(" (the setup's stated nose_to_axis {v:.3} mm)"))
+                (
+                    Ok(v),
+                    format!(" (the setup's stated nose_to_axis {v:.3} mm)"),
+                )
             }
             Rise::Stack(s) => (
                 nose.map(|n| n - s.thickness),
-                format!(" (nose_to_axis less the {:.3} mm stack under the rotary: {})", s.thickness, s.describe()),
+                format!(
+                    " (nose_to_axis less the {:.3} mm stack under the rotary: {})",
+                    s.thickness,
+                    s.describe()
+                ),
             ),
             Rise::Refused(why) => {
                 out.push(format!(
@@ -363,7 +422,13 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                 continue;
             }
         };
-        let finite = |n: f64| if n.is_finite() { Ok(n) } else { Err(Nose::NotFinite(letter.clone())) };
+        let finite = |n: f64| {
+            if n.is_finite() {
+                Ok(n)
+            } else {
+                Err(Nose::NotFinite(letter.clone()))
+            }
+        };
         let nose = match nose.and_then(finite) {
             Ok(n) => n,
             Err(Nose::NotFinite(r)) => {
@@ -391,12 +456,19 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             continue;
         }
         // A lost tool is the machine clause's refusal, by name, already.
-        let Some(tool_e) = model::find_by_name(world, &op.tool) else { continue };
-        let Some(tool) = model::tool_of(world, &tool_e) else { continue };
+        let Some(tool_e) = model::find_by_name(world, &op.tool) else {
+            continue;
+        };
+        let Some(tool) = model::tool_of(world, &tool_e) else {
+            continue;
+        };
         let tool = match crate::tool_body::judged(world, &tool_e, tool) {
             Ok((t, _)) => t,
             Err(why) => {
-                out.push(format!("{name}: tool {}: {why} - the {letter} index clearance cannot be judged", op.tool));
+                out.push(format!(
+                    "{name}: tool {}: {why} - the {letter} index clearance cannot be judged",
+                    op.tool
+                ));
                 continue;
             }
         };
@@ -409,12 +481,27 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
         // #1973: a chain sweeps about the parent's real line; else the
         // sweep is about the pivot above.
         let swept = match &chain {
-            Some(cm) => super::swing_chain::swept_chain(world, op.setup.as_deref(), origin, cm).swept.r,
-            None => swept(world, op.setup.as_deref(), about.point, (!stacked).then_some(line)).r,
+            Some(cm) => {
+                super::swing_chain::swept_chain(world, op.setup.as_deref(), origin, cm)
+                    .swept
+                    .r
+            }
+            None => {
+                swept(
+                    world,
+                    op.setup.as_deref(),
+                    about.point,
+                    (!stacked).then_some(line),
+                )
+                .r
+            }
         };
         // #1973: the message names the chain's real line; else #5455's pivot text.
         let about_text = match &chain {
-            Some(cm) => format!(" (about the {letter} centerline through every {} turn)", cm.child.name),
+            Some(cm) => format!(
+                " (about the {letter} centerline through every {} turn)",
+                cm.child.name
+            ),
             None => about.whence(stacked),
         };
         let tip = nose - len;
@@ -447,17 +534,23 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                     // Else #5455: from the last setup's stated pivot, or the
                     // WCS origin.
                     let pw = super::wcs_context(world, prev.as_deref()).1;
-                    let prev_chain =
-                        match crate::machine::of_setup(world, prev.as_deref()).1.map(|pm| crate::fixture_chain::chain_of(&pm)) {
-                            Some(crate::fixture_chain::ChainRead::Chain(pc)) => Some(pc),
-                            _ => None,
-                        };
+                    let prev_chain = match crate::machine::of_setup(world, prev.as_deref())
+                        .1
+                        .map(|pm| crate::fixture_chain::chain_of(&pm))
+                    {
+                        Some(crate::fixture_chain::ChainRead::Chain(pc)) => Some(pc),
+                        _ => None,
+                    };
                     // #7971 audit: the change reads the last setup's work over
                     // its chain lines, which a turned part or a stated zero the
                     // lines never read is not in; refused by name before any read.
-                    let refused = prev_chain.as_ref().and_then(|_| crate::fixture_turning::chain_refusal(world, prev.as_deref()));
+                    let refused = prev_chain.as_ref().and_then(|_| {
+                        crate::fixture_turning::chain_refusal(world, prev.as_deref())
+                    });
                     if let Some(why) = refused {
-                        out.push(format!("{name}: {why} - the tool change is not judged, so the post is refused"));
+                        out.push(format!(
+                            "{name}: {why} - the tool change is not judged, so the post is refused"
+                        ));
                         continue;
                     }
                     let base = match &prev_chain {
@@ -468,14 +561,20 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                         None => super::swing_pivot::about(world, prev.as_deref()).point,
                     };
                     let h = highest(world, prev.as_deref(), base);
-                    let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
+                    let held = prev
+                        .as_deref()
+                        .map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
                     (h, format!("stand {h:.3} mm above it as {held} holds them"))
                 }
                 None => (
                     swept,
                     format!(
                         "sweep {swept:.3} mm{about_text}{}",
-                        if after_stop { " (after a stop: the table may have moved)" } else { "" }
+                        if after_stop {
+                            " (after a stop: the table may have moved)"
+                        } else {
+                            ""
+                        }
                     ),
                 ),
             };

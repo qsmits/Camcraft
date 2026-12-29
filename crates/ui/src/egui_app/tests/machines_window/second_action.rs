@@ -19,11 +19,17 @@ fn count(h: &H) -> String {
 /// The first row with `id`: (in use, state word).
 fn row_of(h: &H, id: &str) -> Option<(bool, String)> {
     let v = h.state().state.machines_pane.rows.view();
-    v.groups.iter().flat_map(|g| &g.rows).find(|r| r.id == id).map(|r| (r.in_use, r.cells[4].clone()))
+    v.groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.id == id)
+        .map(|r| (r.in_use, r.cells[4].clone()))
 }
 
 fn text_of(model: &str) -> String {
-    camcraft_app::posting::builtin_machine_text(model).expect("shipped").to_owned()
+    camcraft_app::posting::builtin_machine_text(model)
+        .expect("shipped")
+        .to_owned()
 }
 
 fn own_path(h: &H, setup: &str) -> Option<String> {
@@ -31,7 +37,13 @@ fn own_path(h: &H, setup: &str) -> Option<String> {
 }
 
 fn new_setup(h: &mut H) {
-    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     h.run_steps(5);
 }
 
@@ -57,27 +69,55 @@ fn a_default_file_deleted_or_edited_while_the_window_is_open_is_said_and_never_c
     assert!(count(&h).ends_with("default missing"), "{}", count(&h));
     assert!(row_of(&h, &id).is_none(), "the row is gone");
     new_setup(&mut h);
-    assert_eq!(own_path(&h, "Setup2"), None, "no machine: the file is not there");
+    assert_eq!(
+        own_path(&h, "Setup2"),
+        None,
+        "no machine: the file is not there"
+    );
 
     std::fs::write(&file, text_of("Lathe")).expect("write");
     act(&mut h, "Refresh");
-    assert!(!count(&h).ends_with("default missing"), "back again: {}", count(&h));
+    assert!(
+        !count(&h).ends_with("default missing"),
+        "back again: {}",
+        count(&h)
+    );
     new_setup(&mut h);
-    assert_eq!(own_path(&h, "Setup3").as_deref(), Some(id.as_str()), "a new setup takes the default");
-    assert_eq!(own_path(&h, "Setup1"), None, "the setups that exist keep what they had");
+    assert_eq!(
+        own_path(&h, "Setup3").as_deref(),
+        Some(id.as_str()),
+        "a new setup takes the default"
+    );
+    assert_eq!(
+        own_path(&h, "Setup1"),
+        None,
+        "the setups that exist keep what they had"
+    );
     assert_eq!(own_path(&h, "Setup2"), None);
 
     std::fs::write(&file, text_of("Haas DM-1")).expect("write");
     act(&mut h, "Refresh");
     new_setup(&mut h);
-    let kind = |s: &str| camcraft_app::machine::of_setup(&h.state().state.world, Some(s)).1.map(|m| m.kind);
+    let kind = |s: &str| {
+        camcraft_app::machine::of_setup(&h.state().state.world, Some(s))
+            .1
+            .map(|m| m.kind)
+    };
     assert_eq!(own_path(&h, "Setup4").as_deref(), Some(id.as_str()));
-    assert_ne!(kind("Setup4"), kind("Setup3"), "Setup4 holds the edited file, Setup3 the one it was made from");
+    assert_ne!(
+        kind("Setup4"),
+        kind("Setup3"),
+        "Setup4 holds the edited file, Setup3 the one it was made from"
+    );
 
     std::fs::write(&file, "{").expect("write");
     act(&mut h, "Refresh");
     new_setup(&mut h);
-    assert_eq!(own_path(&h, "Setup5"), None, "a default that fails validation makes no machine");
+    assert_eq!(
+        own_path(&h, "Setup5"),
+        None,
+        "a default that fails validation makes no machine"
+    );
     assert!(own_path(&h, "Setup4").is_some(), "and takes none away");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -87,35 +127,104 @@ fn a_default_file_deleted_or_edited_while_the_window_is_open_is_said_and_never_c
 #[test]
 fn undo_and_redo_of_a_machine_change_move_the_in_use_word_and_not_the_default() {
     let mut h = library_page();
-    let id = |h: &H, n: &str| h.state().state.machines_pane.list.as_ref().expect("list").iter().find(|e| e.name == n).map(|e| e.source.mount_path()).expect("shipped");
+    let id = |h: &H, n: &str| {
+        h.state()
+            .state
+            .machines_pane
+            .list
+            .as_ref()
+            .expect("list")
+            .iter()
+            .find(|e| e.name == n)
+            .map(|e| e.source.mount_path())
+            .expect("shipped")
+    };
     let haas = id(&h, "Haas DM-1");
     h.state_mut().state.session_prefs.library.default_machine = Some(haas.clone());
-    for (cmd, in_use) in [(None, false), (Some(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Haas DM-1"))), true), (Some(CommandKind::Undo), false), (Some(CommandKind::Redo), true)] {
+    for (cmd, in_use) in [
+        (None, false),
+        (
+            Some(CommandKind::UseCatalogueMachine(MachineSource::Builtin(
+                "Haas DM-1",
+            ))),
+            true,
+        ),
+        (Some(CommandKind::Undo), false),
+        (Some(CommandKind::Redo), true),
+    ] {
         if let Some(c) = cmd {
             h.state_mut().state.pending.push_back(c);
         }
         h.run_steps(4);
-        assert_eq!(row_of(&h, &haas).map(|r| r.0), Some(in_use), "in use: {in_use}");
-        assert_eq!(h.state().state.session_prefs.library.default_machine.as_deref(), Some(haas.as_str()), "the mark stays");
+        assert_eq!(
+            row_of(&h, &haas).map(|r| r.0),
+            Some(in_use),
+            "in use: {in_use}"
+        );
+        assert_eq!(
+            h.state()
+                .state
+                .session_prefs
+                .library
+                .default_machine
+                .as_deref(),
+            Some(haas.as_str()),
+            "the mark stays"
+        );
     }
-    assert_eq!(row_of(&h, &haas).map(|r| r.1).as_deref(), Some("in use"), "in use shows before default");
+    assert_eq!(
+        row_of(&h, &haas).map(|r| r.1).as_deref(),
+        Some("in use"),
+        "in use shows before default"
+    );
 }
 
 /// Two setups with two machines: the word follows the active setup.
 #[test]
 fn two_setups_with_two_machines_show_in_use_for_the_active_one_only() {
     let mut h = library_page();
-    let id = |h: &H, n: &str| h.state().state.machines_pane.list.as_ref().expect("list").iter().find(|e| e.name == n).map(|e| e.source.mount_path()).expect("shipped");
+    let id = |h: &H, n: &str| {
+        h.state()
+            .state
+            .machines_pane
+            .list
+            .as_ref()
+            .expect("list")
+            .iter()
+            .find(|e| e.name == n)
+            .map(|e| e.source.mount_path())
+            .expect("shipped")
+    };
     let (haas, lathe) = (id(&h, "Haas DM-1"), id(&h, "Lathe"));
-    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Haas DM-1")));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin(
+            "Haas DM-1",
+        )));
     h.run_steps(4);
     new_setup(&mut h);
-    h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
-    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin(
+            "Lathe",
+        )));
     h.run_steps(5);
     assert_eq!(row_of(&h, &lathe).map(|r| r.0), Some(true));
-    assert_eq!(row_of(&h, &haas).map(|r| r.0), Some(false), "Setup1's machine is not the active one's");
-    h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
+    assert_eq!(
+        row_of(&h, &haas).map(|r| r.0),
+        Some(false),
+        "Setup1's machine is not the active one's"
+    );
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
     h.run_steps(5);
     assert_eq!(row_of(&h, &haas).map(|r| r.0), Some(true));
     assert_eq!(row_of(&h, &lathe).map(|r| r.0), Some(false));
@@ -129,7 +238,10 @@ fn the_library_page_keeps_its_actions_in_reach_at_1024_by_640() {
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1024.0, 640.0));
     for label in ["Refresh", "Set as default"] {
         let r = h.get_by_role_and_label(Role::Button, label).rect();
-        assert!(screen.contains_rect(r), "{label} at {r:?} leaves the screen");
+        assert!(
+            screen.contains_rect(r),
+            "{label} at {r:?} leaves the screen"
+        );
     }
 }
 
@@ -141,10 +253,23 @@ fn a_starred_selected_row_keeps_its_star_readable_in_both_themes() {
     let _gpu = crate::headless_gpu::gpu_guard();
     for theme in ["dark", "light"] {
         let mut h = library_page();
-        camcraft_app::commands::theme_set(&mut h.state_mut().state.session_prefs, &camcraft_app::schema::ThemeRef::Named(theme.to_owned()));
+        camcraft_app::commands::theme_set(
+            &mut h.state_mut().state.session_prefs,
+            &camcraft_app::schema::ThemeRef::Named(theme.to_owned()),
+        );
         let id = row_id(&h, "Haas DM-1");
-        h.state_mut().state.session_prefs.library.toggle_machine(&id);
-        let at = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Haas DM-1"));
+        h.state_mut()
+            .state
+            .session_prefs
+            .library
+            .toggle_machine(&id);
+        let at = h
+            .state()
+            .state
+            .machines_pane
+            .list
+            .as_ref()
+            .and_then(|l| l.iter().position(|e| e.name == "Haas DM-1"));
         h.state_mut().state.machines_pane.selected = at;
         h.state_mut().state.machines_pane.reveal = at;
         h.run_steps(10);
@@ -160,16 +285,29 @@ fn a_starred_selected_row_keeps_its_star_readable_in_both_themes() {
         let mut best = 1.0_f64;
         for dy in -7..=7 {
             for dx in -7..=7 {
-                let r = crate::egui_app::contrast::ratio(px(c.x + dx as f32, c.y + dy as f32), fill);
+                let r =
+                    crate::egui_app::contrast::ratio(px(c.x + dx as f32, c.y + dy as f32), fill);
                 best = best.max(r);
                 worst = worst.min(r);
             }
         }
-        assert!(best >= 3.0, "{theme}: the star's ink reads {best:.2}:1 on {fill:?}");
+        assert!(
+            best >= 3.0,
+            "{theme}: the star's ink reads {best:.2}:1 on {fill:?}"
+        );
         let _ = worst;
     }
 }
 
 fn row_id(h: &H, name: &str) -> String {
-    h.state().state.machines_pane.list.as_ref().expect("list").iter().find(|e| e.name == name).map(|e| e.source.mount_path()).expect("shipped")
+    h.state()
+        .state
+        .machines_pane
+        .list
+        .as_ref()
+        .expect("list")
+        .iter()
+        .find(|e| e.name == name)
+        .map(|e| e.source.mount_path())
+        .expect("shipped")
 }

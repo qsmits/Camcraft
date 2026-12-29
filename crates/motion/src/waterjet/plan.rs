@@ -11,17 +11,17 @@ use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PickRole;
+use crate::sheet::Voice;
 use crate::sheet::corner::Detour;
-use crate::sheet::lead::{clear, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
+use crate::sheet::lead::{LEAD_TRIES, LeadAsk, LeadStyle, Piece, clear, lead, ride};
 use crate::sheet::lead_plan::ContourLeads;
 use crate::sheet::nest::Contour;
 use crate::sheet::open::offset;
 use crate::sheet::ring::{centroid, dist, nearest, unit, walk_from};
 use crate::sheet::start::{edge_lead, open_edge_door};
 use crate::sheet::tabs;
-use crate::sheet::Voice;
 
-use super::seat::{leads, leans, Seat};
+use super::seat::{Seat, leads, leans};
 use super::{OpenSide, WaterjetParams};
 
 /// One pierce and what the jet rides from it: the lit pieces, and the
@@ -54,7 +54,11 @@ fn invalid(v: Voice, why: String) -> GenError {
 /// interior, an outline's its exterior; a CCW walk has its ring's
 /// interior on the left.
 pub(super) fn waste(t: Point2, inner: bool, ccw: bool) -> Point2 {
-    if inner == ccw { Point2::new(-t.y, t.x) } else { Point2::new(t.y, -t.x) }
+    if inner == ccw {
+        Point2::new(-t.y, t.x)
+    } else {
+        Point2::new(t.y, -t.x)
+    }
 }
 
 /// Is a contour of this role cut counter-clockwise?
@@ -66,11 +70,23 @@ pub(super) fn ccw_of(role: ContourRole, p: &WaterjetParams) -> bool {
 /// is pierced at its centre and led in straight to its ring; the
 /// lead-out is kept only where it finds room.
 /// `lead_out` is the contour's own lead-out length.
-pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &WaterjetParams, forbidden: Option<&Region>, notes: &mut Vec<String>, label: &str) -> Result<Plan, String> {
+pub(super) fn tight_hole(
+    ring: &[Point2],
+    ccw: bool,
+    lead_out: f64,
+    p: &WaterjetParams,
+    forbidden: Option<&Region>,
+    notes: &mut Vec<String>,
+    label: &str,
+) -> Result<Plan, String> {
     let cpt = centroid(ring);
-    let cut = Loop::new(ring.to_vec()).and_then(|l| Region::new(vec![l])).map_err(|e| format!("its ring is unusable: {e}"))?;
+    let cut = Loop::new(ring.to_vec())
+        .and_then(|l| Region::new(vec![l]))
+        .map_err(|e| format!("its ring is unusable: {e}"))?;
     if !cut.contains(cpt) || !clear(forbidden, &[cpt]) {
-        return Err("its centre stands outside its own cut - a centre pierce has no room either".into());
+        return Err(
+            "its centre stands outside its own cut - a centre pierce has no room either".into(),
+        );
     }
     let (seg, s) = nearest(ring, cpt);
     let walk = walk_from(ring, seg, s, ccw);
@@ -78,9 +94,22 @@ pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &Waterjet
     let mut lit = vec![Piece::Line(s)];
     lit.extend(ride(&walk));
     let mut quiet = Vec::new();
-    let ask_out = LeadAsk { s, t: t_out, n: waste(t_out, true, ccw), len: lead_out, style: LeadStyle::Perpendicular, entry: false };
+    let ask_out = LeadAsk {
+        s,
+        t: t_out,
+        n: waste(t_out, true, ccw),
+        len: lead_out,
+        style: LeadStyle::Perpendicular,
+        entry: false,
+    };
     let mut n_out = 0;
-    if let Some((_, out)) = lead(ask_out, forbidden, LEAD_TRIES, &mut quiet, (p.voice.short, label)) {
+    if let Some((_, out)) = lead(
+        ask_out,
+        forbidden,
+        LEAD_TRIES,
+        &mut quiet,
+        (p.voice.short, label),
+    ) {
         n_out = out.len();
         lit.extend(out);
     }
@@ -94,7 +123,16 @@ pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &Waterjet
     if !p.finish.is_plain() {
         notes.push(format!("{}: {label} (tight hole) takes no corner loops and no overcut - its rule cuts the plain lap", p.voice.short));
     }
-    Ok(Plan { pierce: cpt, lit, comp: None, n_in: 1, n_out, lap: lap(ring), detours: Vec::new(), under: None })
+    Ok(Plan {
+        pierce: cpt,
+        lit,
+        comp: None,
+        n_in: 1,
+        n_out,
+        lap: lap(ring),
+        detours: Vec::new(),
+        under: None,
+    })
 }
 
 /// Plan the stretches of a tabbed contour, each led in and out.
@@ -109,18 +147,33 @@ pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &Waterjet
 /// from off the plate on its own, or refused by name. A start or exit
 /// pick on a tabbed contour is refused by name (#3983, the plasma's
 /// rule): the cut has no one start, and a pick never moves a tab.
-pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec<String>) -> Result<Vec<Plan>, GenError> {
-    let Seat { c, p, label, ask, .. } = *seat;
-    if let Some(at) = ask.start.map(|q| q.at(PickRole::Start)).or_else(|| ask.exit.map(|q| q.at(PickRole::Exit))) {
-        return Err(invalid(p.voice, format!(
-            "{at}: {label} is held by tabs - each stretch between two tabs is pierced on its own, so the cut has no one start or exit; clear the point, or take the tabs off this contour"
-        )));
+pub(super) fn tabbed(
+    seat: &Seat<'_>,
+    stretches: &[Vec<Point2>],
+    notes: &mut Vec<String>,
+) -> Result<Vec<Plan>, GenError> {
+    let Seat {
+        c, p, label, ask, ..
+    } = *seat;
+    if let Some(at) = ask
+        .start
+        .map(|q| q.at(PickRole::Start))
+        .or_else(|| ask.exit.map(|q| q.at(PickRole::Exit)))
+    {
+        return Err(invalid(
+            p.voice,
+            format!(
+                "{at}: {label} is held by tabs - each stretch between two tabs is pierced on its own, so the cut has no one start or exit; clear the point, or take the tabs off this contour"
+            ),
+        ));
     }
     let forbidden = seat.ground.forbidden;
     let inner = c.role == ContourRole::Inner;
     let ccw = ccw_of(c.role, p);
     let asked = (seat.leads.style_in, seat.leads.style_out);
-    if (asked.0 == LeadStyle::Arc || asked.1 == LeadStyle::Arc) && (seat.leads.lead_in > 0.0 || seat.leads.lead_out > 0.0) {
+    if (asked.0 == LeadStyle::Arc || asked.1 == LeadStyle::Arc)
+        && (seat.leads.lead_in > 0.0 || seat.leads.lead_out > 0.0)
+    {
         notes.push(format!(
             "{}: {label} (tabbed) is led in and out straight - an arc lead beside a tab would cut into the tab's bridge",
             p.voice.short
@@ -132,8 +185,16 @@ pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec
             p.voice.short
         ));
     }
-    let l = ContourLeads { style_in: asked.0.beside_tab(), style_out: asked.1.beside_tab(), ..seat.leads };
-    let plate = if p.leads.edge_start { Some(seat.plate()?) } else { None };
+    let l = ContourLeads {
+        style_in: asked.0.beside_tab(),
+        style_out: asked.1.beside_tab(),
+        ..seat.leads
+    };
+    let plate = if p.leads.edge_start {
+        Some(seat.plate()?)
+    } else {
+        None
+    };
     let mut out = Vec::with_capacity(stretches.len());
     for (j, run) in stretches.iter().enumerate() {
         let n = run.len();
@@ -156,7 +217,16 @@ pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec
         lit.extend(lead_out);
         // The rules read the corners of the part contour under the stretch.
         let under = Contour::run(tabs::under(&c.pts, run, ccw));
-        out.push(Plan { pierce, lit, comp: None, n_in, n_out, lap: 0.0, detours: Vec::new(), under: Some(under) });
+        out.push(Plan {
+            pierce,
+            lit,
+            comp: None,
+            n_in,
+            n_out,
+            lap: 0.0,
+            detours: Vec::new(),
+            under: Some(under),
+        });
     }
     // Said, not dropped in silence (#5107): what the lead plan asked and
     // a tabbed contour does not take as asked.
@@ -185,7 +255,13 @@ pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec
 /// Plan an open run on the stated side.
 /// Under an edge start the run must start off the plate already
 /// (`sheet::start::open_edge_door`).
-pub(super) fn open(c: &Contour, p: &WaterjetParams, plate: Option<&Region>, notes: &mut Vec<String>, label: &str) -> Result<Plan, GenError> {
+pub(super) fn open(
+    c: &Contour,
+    p: &WaterjetParams,
+    plate: Option<&Region>,
+    notes: &mut Vec<String>,
+    label: &str,
+) -> Result<Plan, GenError> {
     let r = p.kerf * 0.5;
     let pts = match p.open_side {
         OpenSide::Center => c.pts.clone(),
@@ -196,7 +272,10 @@ pub(super) fn open(c: &Contour, p: &WaterjetParams, plate: Option<&Region>, note
         open_edge_door(pts.first().copied(), plate, r, label, p.voice)?;
     }
     let Some((&pierce, rest)) = pts.split_first() else {
-        return Err(invalid(p.voice, format!("{label} has no length - there is nothing to cut along")));
+        return Err(invalid(
+            p.voice,
+            format!("{label} has no length - there is nothing to cut along"),
+        ));
     };
     let side = match p.open_side {
         OpenSide::Center => "on its centre line",
@@ -205,5 +284,14 @@ pub(super) fn open(c: &Contour, p: &WaterjetParams, plate: Option<&Region>, note
     };
     notes.push(format!("{}: {label} is an open run, cut {side} - pierced at its start, no leads, not judged by the kerf law", p.voice.short));
     let lit = rest.iter().copied().map(Piece::Line).collect();
-    Ok(Plan { pierce, lit, comp: None, n_in: 0, n_out: 0, lap: 0.0, detours: Vec::new(), under: None })
+    Ok(Plan {
+        pierce,
+        lit,
+        comp: None,
+        n_in: 0,
+        n_out: 0,
+        lap: 0.0,
+        detours: Vec::new(),
+        under: None,
+    })
 }

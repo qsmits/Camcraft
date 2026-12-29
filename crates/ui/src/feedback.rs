@@ -111,7 +111,9 @@ impl State {
     #[must_use]
     pub fn refusal_ghost(&self) -> Option<&camcraft_app::machining2d::Ghost> {
         match &self.feedback {
-            Some((ErrorScope::Operation, _)) if self.feedback_live() => self.feedback_ghost.as_ref(),
+            Some((ErrorScope::Operation, _)) if self.feedback_live() => {
+                self.feedback_ghost.as_ref()
+            }
             _ => None,
         }
     }
@@ -146,22 +148,38 @@ pub fn apply_refusal(live: Option<&OpParams>, draft: &OpParams) -> Option<String
     let kind = draft.kind();
     let fields = live.map(|l| changed_fields(l, draft)).unwrap_or_default();
     Some(if fields.is_empty() {
-        format!("a value is not usable for a {kind} operation (non-finite, or a feed/step that must be positive).")
+        format!(
+            "a value is not usable for a {kind} operation (non-finite, or a feed/step that must be positive)."
+        )
     } else {
-        format!("check {} - the value is not usable for a {kind} operation.", fields.join(", "))
+        format!(
+            "check {} - the value is not usable for a {kind} operation.",
+            fields.join(", ")
+        )
     })
 }
 
 /// A Face whose first level lies below its cut, in the numbers of the page:
 /// the document's own sentence has the planes of the part, which the page
 /// does not show.
-pub(crate) fn face_order(world: &World, setup: Option<&str>, page: &crate::state::OpUi) -> Option<String> {
+pub(crate) fn face_order(
+    world: &World,
+    setup: Option<&str>,
+    page: &crate::state::OpUi,
+) -> Option<String> {
     use crate::egui_app::heights_row::note_z;
-    let OpParams::Face { .. } = &page.params else { return None };
-    let at = camcraft_app::operation::resolve_params(world, setup, Some(&page.src()), &page.params).ok()?;
+    let OpParams::Face { .. } = &page.params else {
+        return None;
+    };
+    let at = camcraft_app::operation::resolve_params(world, setup, Some(&page.src()), &page.params)
+        .ok()?;
     let (top, cut) = at.face_top.zip(at.bottom).filter(|(top, cut)| top < cut)?;
     let z = |z: f64| note_z(world, setup, page.params.tilt(), z).ok();
-    Some(format!("Top Z (first cut level) at {} is below Cut Z at {}. Raise Top Z or lower Cut Z.", z(top)?, z(cut)?))
+    Some(format!(
+        "Top Z (first cut level) at {} is below Cut Z at {}. Raise Top Z or lower Cut Z.",
+        z(top)?,
+        z(cut)?
+    ))
 }
 
 /// The state word on the operation page and the Apply hover when the door
@@ -195,19 +213,24 @@ fn leaves(s: &str) -> Vec<(String, String)> {
     let mut path: Vec<String> = Vec::new();
     let mut key = String::new();
     let mut token = String::new();
-    let flush = |path: &[String], key: &str, token: &mut String, out: &mut Vec<(String, String)>| {
-        let t = token.trim();
-        // A keyless scalar (`Some(3.0)`, a list item) belongs to the
-        // field that opened the bracket around it.
-        let mut segs: Vec<&str> = path.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
-        if !key.is_empty() {
-            segs.push(key);
-        }
-        if !t.is_empty() && !segs.is_empty() {
-            out.push((segs.join("."), t.to_owned()));
-        }
-        token.clear();
-    };
+    let flush =
+        |path: &[String], key: &str, token: &mut String, out: &mut Vec<(String, String)>| {
+            let t = token.trim();
+            // A keyless scalar (`Some(3.0)`, a list item) belongs to the
+            // field that opened the bracket around it.
+            let mut segs: Vec<&str> = path
+                .iter()
+                .map(String::as_str)
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !key.is_empty() {
+                segs.push(key);
+            }
+            if !t.is_empty() && !segs.is_empty() {
+                out.push((segs.join("."), t.to_owned()));
+            }
+            token.clear();
+        };
     for c in s.chars() {
         match c {
             ':' => {
@@ -239,7 +262,9 @@ mod tests {
 
     #[test]
     fn debug_leaves_carry_their_field_paths() {
-        let l = leaves("Pocket { feed: 1200.0, lead: Lead { radius: 2.0 }, top_z: Some(Height { offset: NaN }) }");
+        let l = leaves(
+            "Pocket { feed: 1200.0, lead: Lead { radius: 2.0 }, top_z: Some(Height { offset: NaN }) }",
+        );
         assert!(l.contains(&("feed".into(), "1200.0".into())), "{l:?}");
         assert!(l.contains(&("lead.radius".into(), "2.0".into())), "{l:?}");
         assert!(l.contains(&("top_z.offset".into(), "NaN".into())), "{l:?}");

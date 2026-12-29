@@ -13,7 +13,10 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetStock, SetUnits};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetStock, SetUnits,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -36,7 +39,12 @@ pub fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -60,7 +68,10 @@ pub fn lathe(inch: bool) -> Machine {
         units: inch.then(|| "inch".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     }
 }
@@ -70,7 +81,10 @@ pub fn lathe(inch: bool) -> Machine {
 /// about the axis, its face at `top`, and the section's ClearancePlane
 /// `clear`, all world mm - the PARAMs `post::dump` writes.
 pub fn stock_params(radius: f64, top: f64, clear: f64) -> Vec<cnc::Record> {
-    let p = |name: &str, v: f64| cnc::Record::Param { name: name.into(), value: serde_json::json!(v) };
+    let p = |name: &str, v: f64| cnc::Record::Param {
+        name: name.into(),
+        value: serde_json::json!(v),
+    };
     vec![
         p("StockXYLeft", -radius),
         p("StockXYRight", radius),
@@ -94,27 +108,46 @@ pub fn world_with(
 ) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, z0), ..Location::default() };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, z0),
+        ..Location::default()
+    };
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe(inch))).expect("lathe"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe(inch))).expect("lathe"),
+    );
     // #902: the program's unit is the document's - an inch run is an
     // inch document (on the inch machine file it always ran on).
     if inch {
-        history.execute(&world, SetUnits::new(&world, camcraft_app::units::Unit::Inches).expect("inch document"));
+        history.execute(
+            &world,
+            SetUnits::new(&world, camcraft_app::units::Unit::Inches).expect("inch document"),
+        );
     }
     for t in tools {
-        let tool = catalog().into_iter().find(|(n, _)| n == t).map(|(_, t)| t).expect("catalog entry");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| n == t)
+            .map(|(_, t)| t)
+            .expect("catalog entry");
         history.execute(&world, AddTool::new(&world, t, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("bar", bar));
-    history.execute(&world, SelectPost::new(&world, PostRef::Named(NAME.into())).expect("a registry name"));
+    history.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named(NAME.into())).expect("a registry name"),
+    );
     (world, history)
 }
 
 pub fn create(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) {
     let cmd = CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params);
     history.execute(world, cmd.expect("create"));
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
     let e = camcraft_app::model::find_by_name(world, name).expect("op");
     assert_eq!(
         camcraft_app::operation::status_of(world, &e),
@@ -164,7 +197,11 @@ fn bar_bottom(free_end: bool) -> f64 {
 
 /// The bar's (and the stock's) top z.
 fn bar_top(free_end: bool, depth: f64) -> f64 {
-    if free_end { 14.0 + depth * (30.0_f64).to_radians().tan() } else { 40.0 }
+    if free_end {
+        14.0 + depth * (30.0_f64).to_radians().tan()
+    } else {
+        40.0
+    }
 }
 
 /// The threading world: an external thread on the solid Ø12 bar from
@@ -190,10 +227,25 @@ pub fn g76_world(inch: bool) -> (World, History) {
     g76_world_with(inch, ThreadHand::Right, PITCH, DEPTH)
 }
 
-fn threading_world(inch: bool, hand: ThreadHand, pitch: f64, depth: f64, free_end: bool) -> (World, History) {
+fn threading_world(
+    inch: bool,
+    hand: ThreadHand,
+    pitch: f64,
+    depth: f64,
+    free_end: bool,
+) -> (World, History) {
     let (z0, top) = (bar_bottom(free_end), bar_top(free_end, depth));
-    let stock = camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: top - z0 };
-    let (world, mut history) = world_with(threaded(pitch, depth, free_end), stock, z0, &["TD-1732-60"], inch);
+    let stock = camcraft_app::stock::StockShape::Cylinder {
+        diameter: 12.0,
+        height: top - z0,
+    };
+    let (world, mut history) = world_with(
+        threaded(pitch, depth, free_end),
+        stock,
+        z0,
+        &["TD-1732-60"],
+        inch,
+    );
     let top_z = if free_end { 14.3 + pitch } else { 14.3 };
     let params = OpParams::Threading {
         tolerance: 0.05,
@@ -215,15 +267,23 @@ fn threading_world(inch: bool, hand: ThreadHand, pitch: f64, depth: f64, free_en
 }
 
 pub fn g76() -> PostOptions {
-    PostOptions { threading: ThreadingOutput::G76Cycle, ..PostOptions::default() }
+    PostOptions {
+        threading: ThreadingOutput::G76Cycle,
+        ..PostOptions::default()
+    }
 }
 
 /// Records through the script with these options: (program, warnings).
 pub fn post(world: &World, records: &[cnc::Record], options: PostOptions) -> (String, Vec<String>) {
     let mut opts = posting::options_value(options);
     opts["Units"] = serde_json::json!(posting::unit_word(camcraft_app::units::of(world)));
-    let out = engine::run_with(CPS, &posting::machine_value(world), &cnc::serialize(records), &opts)
-        .expect("the script runs");
+    let out = engine::run_with(
+        CPS,
+        &posting::machine_value(world),
+        &cnc::serialize(records),
+        &opts,
+    )
+    .expect("the script runs");
     (out.program, out.warnings)
 }
 
@@ -239,7 +299,10 @@ pub fn program_with(world: &World, options: PostOptions) -> String {
             _ => None,
         })
         .collect();
-    assert_eq!(warnings, warns, "the PathPilot lathe post refused a turning stream by name");
+    assert_eq!(
+        warnings, warns,
+        "the PathPilot lathe post refused a turning stream by name"
+    );
     linuxcnc_sane(&program);
     program
 }
@@ -247,7 +310,10 @@ pub fn program_with(world: &World, options: PostOptions) -> String {
 /// The document's program through the in-app gate (the post chosen by
 /// name, the gate run, the file written).
 pub fn gated(world: &World, tag: &str) -> String {
-    let path = std::env::temp_dir().join(format!("camcraft-tormach-lathe-{tag}-{}.nc", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft-tormach-lathe-{tag}-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&path);
     posting::post_setup(world, &path).expect("a clean lathe program posts through the gate");
     let text = std::fs::read_to_string(&path).expect("written");
@@ -256,8 +322,8 @@ pub fn gated(world: &World, tag: &str) -> String {
 }
 
 const GCODES: &[&str] = &[
-    "G0", "G1", "G2", "G3", "G4", "G7", "G18", "G20", "G21", "G30", "G33", "G40", "G54", "G55", "G56", "G57",
-    "G58", "G59", "G64", "G76", "G90", "G91.1", "G95", "G96", "G97",
+    "G0", "G1", "G2", "G3", "G4", "G7", "G18", "G20", "G21", "G30", "G33", "G40", "G54", "G55",
+    "G56", "G57", "G58", "G59", "G64", "G76", "G90", "G91.1", "G95", "G96", "G97",
 ];
 const MCODES: &[&str] = &["M0", "M1", "M3", "M4", "M5", "M7", "M8", "M9", "M30"];
 
@@ -267,29 +333,52 @@ const MCODES: &[&str] = &["M0", "M1", "M3", "M4", "M5", "M7", "M8", "M9", "M30"]
 /// number, every G and M from the documented sets above (G32, G80-G83,
 /// M6, G43 and friends are not among them), no Y, no O, no %.
 pub fn linuxcnc_sane(text: &str) {
-    let first_motion = text.lines().position(|l| l.starts_with("G0 ") || l.starts_with("G1 "));
+    let first_motion = text
+        .lines()
+        .position(|l| l.starts_with("G0 ") || l.starts_with("G1 "));
     let g7 = text.lines().position(|l| l.split(' ').any(|w| w == "G7"));
-    assert!(g7.is_some() && g7 < first_motion.or(Some(usize::MAX)), "G7 before any motion: {text}");
+    assert!(
+        g7.is_some() && g7 < first_motion.or(Some(usize::MAX)),
+        "G7 before any motion: {text}"
+    );
     assert!(!text.contains('%'), "no % fence: {text}");
     for line in text.lines() {
         if line.starts_with('(') {
             assert!(line.ends_with(')'), "a comment is one line: {line}");
             let inner = &line[1..line.len() - 1];
-            assert!(!inner.contains('(') && !inner.contains(')'), "no nested comment: {line}");
+            assert!(
+                !inner.contains('(') && !inner.contains(')'),
+                "no nested comment: {line}"
+            );
             continue;
         }
-        assert!(!line.contains('(') && !line.contains(';'), "no trailing comment on a motion line: {line}");
+        assert!(
+            !line.contains('(') && !line.contains(';'),
+            "no trailing comment on a motion line: {line}"
+        );
         for w in line.split(' ') {
             let mut ch = w.chars();
             let letter = ch.next().unwrap_or(' ');
             let num = ch.as_str();
-            assert!("GMTSFXZIJKPRQHD".contains(letter), "a word LinuxCNC's lathe lists: {w} in {line}");
-            assert!(num.parse::<f64>().is_ok(), "a word with a number: {w} in {line}");
+            assert!(
+                "GMTSFXZIJKPRQHD".contains(letter),
+                "a word LinuxCNC's lathe lists: {w} in {line}"
+            );
+            assert!(
+                num.parse::<f64>().is_ok(),
+                "a word with a number: {w} in {line}"
+            );
             if letter == 'G' {
-                assert!(GCODES.contains(&w), "G code outside the PathPilot lathe set: {w} in {line}");
+                assert!(
+                    GCODES.contains(&w),
+                    "G code outside the PathPilot lathe set: {w} in {line}"
+                );
             }
             if letter == 'M' {
-                assert!(MCODES.contains(&w), "M code outside the PathPilot lathe set: {w} in {line}");
+                assert!(
+                    MCODES.contains(&w),
+                    "M code outside the PathPilot lathe set: {w} in {line}"
+                );
             }
             if letter == 'T' {
                 assert!(num.len() == 4, "T word is tool + offset, T0101: {w}");
@@ -300,8 +389,16 @@ pub fn linuxcnc_sane(text: &str) {
 
 /// The G33 blocks of a program: (Z, K) as written.
 pub fn g33s(text: &str) -> Vec<(String, String)> {
-    let word = |l: &str, c: char| l.split(' ').find_map(|w| w.strip_prefix(c)).unwrap_or("").to_string();
-    text.lines().filter(|l| l.starts_with("G33 ")).map(|l| (word(l, 'Z'), word(l, 'K'))).collect()
+    let word = |l: &str, c: char| {
+        l.split(' ')
+            .find_map(|w| w.strip_prefix(c))
+            .unwrap_or("")
+            .to_string()
+    };
+    text.lines()
+        .filter(|l| l.starts_with("G33 "))
+        .map(|l| (word(l, 'Z'), word(l, 'K')))
+        .collect()
 }
 
 /// The program's one G76 block, parsed word by word (letter -> number).

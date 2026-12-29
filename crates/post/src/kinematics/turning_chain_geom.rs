@@ -35,8 +35,13 @@ pub(super) fn dir_of(a: &AxisLimits) -> Option<[f64; 3]> {
 /// The nested pair (parent, child) among `axes`' work-turning rotaries:
 /// Ok(None) when none nest, Err when more than two rotaries turn the
 /// work and some nest (a chain this reading does not judge).
-pub(super) fn nested<'a>(axes: impl IntoIterator<Item = &'a AxisLimits>) -> Result<Option<(&'a AxisLimits, &'a AxisLimits)>, ()> {
-    let turning: Vec<&AxisLimits> = axes.into_iter().filter(|a| a.rotary && a.turns_part == Some(true)).collect();
+pub(super) fn nested<'a>(
+    axes: impl IntoIterator<Item = &'a AxisLimits>,
+) -> Result<Option<(&'a AxisLimits, &'a AxisLimits)>, ()> {
+    let turning: Vec<&AxisLimits> = axes
+        .into_iter()
+        .filter(|a| a.rotary && a.turns_part == Some(true))
+        .collect();
     let pairs: Vec<(&AxisLimits, &AxisLimits)> = turning
         .iter()
         .filter_map(|c| {
@@ -62,19 +67,40 @@ pub fn meeting_point(axes: &[AxisLimits], wcs: [f64; 3]) -> Option<Result<Point3
     let (root, child) = nested(axes).ok().flatten()?;
     let o = child.offset?;
     let (Some(u), Some(k)) = (dir_of(root), dir_of(child)) else {
-        return Some(Err(format!("{} or {} states no axis line", root.name, child.name)));
+        return Some(Err(format!(
+            "{} or {} states no axis line",
+            root.name, child.name
+        )));
     };
     // The A line through wcs - o along u meets the C line through wcs
     // along k where the offset has no part across both (u x k).
-    let n = [u[1] * k[2] - u[2] * k[1], u[2] * k[0] - u[0] * k[2], u[0] * k[1] - u[1] * k[0]];
+    let n = [
+        u[1] * k[2] - u[2] * k[1],
+        u[2] * k[0] - u[0] * k[2],
+        u[0] * k[1] - u[1] * k[0],
+    ];
     let nn = n[0].hypot(n[1]).hypot(n[2]);
-    let miss = if nn > 1e-12 { (o[0] * n[0] + o[1] * n[1] + o[2] * n[2]).abs() / nn } else { f64::INFINITY };
+    let miss = if nn > 1e-12 {
+        (o[0] * n[0] + o[1] * n[1] + o[2] * n[2]).abs() / nn
+    } else {
+        f64::INFINITY
+    };
     if !(miss.is_finite() && miss <= 1e-6) {
-        return Some(Err(format!("the {} and {} lines do not meet", root.name, child.name)));
+        return Some(Err(format!(
+            "the {} and {} lines do not meet",
+            root.name, child.name
+        )));
     }
     // The point of the C line wcs + t k on the A line: (t k + o) x u = 0.
-    let (ku, ou) = (k[0] * u[0] + k[1] * u[1] + k[2] * u[2], o[0] * u[0] + o[1] * u[1] + o[2] * u[2]);
+    let (ku, ou) = (
+        k[0] * u[0] + k[1] * u[1] + k[2] * u[2],
+        o[0] * u[0] + o[1] * u[1] + o[2] * u[2],
+    );
     let t = (ou * ku - (o[0] * k[0] + o[1] * k[1] + o[2] * k[2])) / (1.0 - ku * ku);
     let x = Point3::new(wcs[0] + t * k[0], wcs[1] + t * k[1], wcs[2] + t * k[2]);
-    Some(if x.is_finite() { Ok(x) } else { Err("the lines meet nowhere that can be stated".into()) })
+    Some(if x.is_finite() {
+        Ok(x)
+    } else {
+        Err("the lines meet nowhere that can be stated".into())
+    })
 }

@@ -8,7 +8,9 @@
 
 use camcraft_app::commands::{CreateOperation, ImportModel};
 use camcraft_app::geometry::cylinder;
-use camcraft_app::operation::{AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel};
+use camcraft_app::operation::{
+    AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel,
+};
 use camcraft_app::{posting, setup};
 
 use super::super::*;
@@ -40,7 +42,8 @@ fn open(h: &mut H, target: UiTarget) {
 fn copy_contour(s: &mut State) {
     let e = model::find_by_name(&s.world, "Contour1").expect("Contour1");
     let first = model::operation_of(&s.world, &e).expect("op");
-    let copy = CreateOperation::new(&s.world, "Contour2", &first.tool, first.src, first.params).expect("Contour2");
+    let copy = CreateOperation::new(&s.world, "Contour2", &first.tool, first.src, first.params)
+        .expect("Contour2");
     s.history.execute(&s.world, copy);
     s.doc_version += 1;
 }
@@ -51,9 +54,13 @@ fn job() -> H {
     h.run_steps(2);
     let s = st(&mut h);
     for _ in 0..2 {
-        s.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        s.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     }
-    s.pending.push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
+    s.pending
+        .push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
     h.run_steps(3);
     copy_contour(st(&mut h));
     open(&mut h, op("Contour1"));
@@ -94,19 +101,33 @@ fn two_zeros() -> H {
     h.run_steps(2);
     let s = st(&mut h);
     s.machines_pane.user_dir = Some(None);
-    s.history.execute(&s.world, ImportModel::from_mesh("boss", cylinder(20.0, 30.0, 48)));
+    s.history.execute(
+        &s.world,
+        ImportModel::from_mesh("boss", cylinder(20.0, 30.0, 48)),
+    );
     s.doc_version += 1;
     for _ in 0..2 {
-        s.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        s.pending.push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     }
     h.run_steps(3);
     for (name, x) in [("Setup2", 7.0), ("Setup1", 1.0)] {
         let s = st(&mut h);
-        s.pending.push_back(CommandKind::ActivateSetup(Some(name.into())));
-        s.pending.push_back(CommandKind::SetWcs { pos: [x, 2.0, 30.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        s.pending
+            .push_back(CommandKind::ActivateSetup(Some(name.into())));
+        s.pending.push_back(CommandKind::SetWcs {
+            pos: [x, 2.0, 30.0],
+            roll_deg: 0.0,
+            pitch_deg: 0.0,
+            yaw_deg: 0.0,
+        });
         h.run_steps(3);
     }
-    st(&mut h).pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
+    st(&mut h)
+        .pending
+        .push_back(CommandKind::GenerateOperation("Contour1".into()));
     h.run_steps(3);
     h
 }
@@ -115,7 +136,10 @@ const GONE: &str = "The pick of the work zero ended: its page does not draw its 
 const ZEROS: ([f64; 3], [f64; 3]) = ([1.0, 2.0, 30.0], [7.0, 2.0, 30.0]);
 
 fn zeros(h: &H) -> ([f64; 3], [f64; 3]) {
-    (zero(&h.state().state, "Setup1"), zero(&h.state().state, "Setup2"))
+    (
+        zero(&h.state().state, "Setup1"),
+        zero(&h.state().state, "Setup2"),
+    )
 }
 
 fn program(h: &H) -> Result<String, String> {
@@ -127,7 +151,11 @@ fn arm_zero(h: &mut H, circle: bool) {
     open(h, UiTarget::Wcs);
     st(h).wcs_ui.anchor_source = if circle { 2 } else { 0 };
     h.run_steps(2);
-    let label = if circle { "Pick a circular edge" } else { "Pick markers in viewport" };
+    let label = if circle {
+        "Pick a circular edge"
+    } else {
+        "Pick markers in viewport"
+    };
     h.get_by_label(label).scroll_to_me();
     h.run_steps(3);
     h.get_by_label(label).click();
@@ -145,7 +173,11 @@ fn aim(h: &mut H, circle: bool) -> [f32; 2] {
     s.hidden_paths.push("Contour1".into());
     s.pending.push_back(CommandKind::FrameAll);
     h.run_steps(3);
-    if circle { rim(&h.state().state) } else { px(&h.state().state, [0.0, 0.0, 30.0]) }
+    if circle {
+        rim(&h.state().state)
+    } else {
+        px(&h.state().state, [0.0, 0.0, 30.0])
+    }
 }
 
 /// The two picks of the Origin page, armed by their own controls. When the
@@ -157,9 +189,17 @@ fn a_pick_of_the_origin_moves_no_work_zero_when_its_control_is_gone() {
         ("an operation", |h| open(h, op("Contour1"))),
         ("the Stock page", |h| open(h, UiTarget::Stock)),
         ("Close", |h| st(h).close_property_editor()),
-        ("another setup", |h| st(h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())))),
-        ("Properties closed", |h| super::super::menu_acts::pick_panel(h, "Properties")),
-        ("AI Chat in front", |h| super::super::menu_acts::pick_panel(h, "AI Chat")),
+        ("another setup", |h| {
+            st(h)
+                .pending
+                .push_back(CommandKind::ActivateSetup(Some("Setup2".into())))
+        }),
+        ("Properties closed", |h| {
+            super::super::menu_acts::pick_panel(h, "Properties")
+        }),
+        ("AI Chat in front", |h| {
+            super::super::menu_acts::pick_panel(h, "AI Chat")
+        }),
         ("Work zero folded", |h| {
             h.get_by_label("Work zero group").click();
             h.run_steps(3);
@@ -176,13 +216,24 @@ fn a_pick_of_the_origin_moves_no_work_zero_when_its_control_is_gone() {
             let said = h.state().state.status.to_string();
             assert!(!zero_armed(&h), "circle {circle}, {what}: still armed");
             // The line of the act itself stays.
-            let want = if what == "another setup" { "setup Setup2 active" } else { GONE };
+            let want = if what == "another setup" {
+                "setup Setup2 active"
+            } else {
+                GONE
+            };
             assert_eq!(said, want, "circle {circle}, {what}");
             let at = aim(&mut h, circle);
             interact::pick_at(st(&mut h), at, Mods::default());
             h.run_steps(3);
-            assert_eq!(zeros(&h), ZEROS, "circle {circle}, {what}: {}", h.state().state.status);
-            st(&mut h).pending.push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
+            assert_eq!(
+                zeros(&h),
+                ZEROS,
+                "circle {circle}, {what}: {}",
+                h.state().state.status
+            );
+            st(&mut h)
+                .pending
+                .push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
             h.run_steps(3);
             assert_eq!(program(&h).as_ref(), Ok(&before), "circle {circle}, {what}");
         }
@@ -199,17 +250,38 @@ fn a_pick_of_the_origin_on_its_page_and_what_the_post_does_after_it() {
         let before = program(&h).expect("the job posts");
         arm_zero(&mut h, circle);
         let at = aim(&mut h, circle);
-        assert!(zero_armed(&h), "circle {circle}: another look at the part keeps it");
+        assert!(
+            zero_armed(&h),
+            "circle {circle}: another look at the part keeps it"
+        );
         interact::pick_at(st(&mut h), at, Mods::default());
         h.run_steps(3);
         let (one, two) = zeros(&h);
-        assert!(one.iter().zip([0.0, 0.0, 30.0]).all(|(a, b)| (a - b).abs() < 1e-5), "circle {circle}: {one:?} {}", h.state().state.status);
+        assert!(
+            one.iter()
+                .zip([0.0, 0.0, 30.0])
+                .all(|(a, b)| (a - b).abs() < 1e-5),
+            "circle {circle}: {one:?} {}",
+            h.state().state.status
+        );
         assert_eq!(two, ZEROS.1);
-        assert_ne!(program(&h).expect("it posts without a new Generate"), before);
+        assert_ne!(
+            program(&h).expect("it posts without a new Generate"),
+            before
+        );
         st(&mut h).pending.push_back(CommandKind::Undo);
         h.run_steps(3);
-        assert_eq!((zeros(&h), program(&h)), (ZEROS, Ok(before.clone())), "circle {circle}: one undo");
-        st(&mut h).pending.push_back(CommandKind::SetWcs { pos: [1.0, 2.0, 25.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        assert_eq!(
+            (zeros(&h), program(&h)),
+            (ZEROS, Ok(before.clone())),
+            "circle {circle}: one undo"
+        );
+        st(&mut h).pending.push_back(CommandKind::SetWcs {
+            pos: [1.0, 2.0, 25.0],
+            roll_deg: 0.0,
+            pitch_deg: 0.0,
+            yaw_deg: 0.0,
+        });
         h.run_steps(3);
         let why = program(&h).expect_err("the path is out of date");
         assert!(why.contains("inputs moved since generation"), "{why}");
@@ -231,15 +303,32 @@ fn a_pick_of_the_origin_does_not_go_into_an_opened_project() {
         open(&mut h, UiTarget::Wcs);
         let s = st(&mut h);
         s.wcs_ui.anchor_source = if circle { 2 } else { 0 };
-        if circle { Collector::WcsCircle } else { Collector::WcsAnchor }.arm_as_its_button(s);
+        if circle {
+            Collector::WcsCircle
+        } else {
+            Collector::WcsAnchor
+        }
+        .arm_as_its_button(s);
         let tab = s.document_id();
-        s.adopt_loaded_document(camcraft_app::project::load_document_text(&text).expect("it loads"));
+        s.adopt_loaded_document(
+            camcraft_app::project::load_document_text(&text).expect("it loads"),
+        );
         h.run_steps(frames);
         assert_eq!(zeros(&h), ZEROS);
-        let at = if circle { rim(&h.state().state) } else { px(&h.state().state, [0.0, 0.0, 30.0]) };
+        let at = if circle {
+            rim(&h.state().state)
+        } else {
+            px(&h.state().state, [0.0, 0.0, 30.0])
+        };
         interact::pick_at(st(&mut h), at, Mods::default());
         h.run_steps(3);
-        assert_eq!(zeros(&h), ZEROS, "circle {circle}, {frames} frames, the same tab {}: {}", h.state().state.document_id() == tab, h.state().state.status);
+        assert_eq!(
+            zeros(&h),
+            ZEROS,
+            "circle {circle}, {frames} frames, the same tab {}: {}",
+            h.state().state.document_id() == tab,
+            h.state().state.status
+        );
         assert!(!zero_armed(&h));
     }
 }
@@ -252,14 +341,31 @@ fn a_click_after_a_queued_change_of_the_setup_places_nothing() {
         let mut h = two_zeros();
         arm_zero(&mut h, circle);
         let at = aim(&mut h, circle);
-        st(&mut h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
+        st(&mut h)
+            .pending
+            .push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
         interact::pick_at(st(&mut h), at, Mods::default());
         st(&mut h).drain_actions();
-        assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
-        assert_eq!(zeros(&h), ZEROS, "circle {circle}: {}", h.state().state.status);
+        assert_eq!(
+            setup::active(&h.state().state.world).as_deref(),
+            Some("Setup2")
+        );
+        assert_eq!(
+            zeros(&h),
+            ZEROS,
+            "circle {circle}: {}",
+            h.state().state.status
+        );
         h.run_steps(4);
         assert!(!zero_armed(&h));
-        assert!(h.state().state.status.contains("The work zero did not move"), "it stays to be read: {}", h.state().state.status);
+        assert!(
+            h.state()
+                .state
+                .status
+                .contains("The work zero did not move"),
+            "it stays to be read: {}",
+            h.state().state.status
+        );
     }
 }
 
@@ -275,7 +381,12 @@ fn a_click_right_after_the_page_was_left_moves_no_work_zero() {
         let ([x0, y0], [x1, y1]) = s.viewport_rect;
         interact::pick_at(s, [(x0 + x1) / 2.0, (y0 + y1) / 2.0], Mods::default());
         assert!(!pick.armed(s), "{pick:?} took the click: {}", s.status);
-        assert!(!s.pending.iter().any(|c| matches!(c, CommandKind::PickedZero { .. })), "{pick:?}");
+        assert!(
+            !s.pending
+                .iter()
+                .any(|c| matches!(c, CommandKind::PickedZero { .. })),
+            "{pick:?}"
+        );
     }
 }
 
@@ -287,17 +398,31 @@ fn a_boundary_pick_does_not_write_into_another_operation() {
     h.run_steps(2);
     copy_contour(st(&mut h));
     let e = model::find_by_name(&h.state().state.world, "Contour1").expect("Contour1");
-    let SrcRef::Selection(items) = model::operation_of(&h.state().state.world, &e).expect("op").src else { panic!("a selection") };
+    let SrcRef::Selection(items) = model::operation_of(&h.state().state.world, &e)
+        .expect("op")
+        .src
+    else {
+        panic!("a selection")
+    };
     let face = items[0].clone();
     for name in ["Contour2", "Contour1"] {
         open(&mut h, op(name));
-        let include = ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Picks(vec![face.clone()]) };
-        st(&mut h).op_ui.area = AreaControls { extra: vec![include], ..Default::default() };
+        let include = ExtraBoundary {
+            mode: BoundaryMode::Include,
+            shape: BoundaryShape::Picks(vec![face.clone()]),
+        };
+        st(&mut h).op_ui.area = AreaControls {
+            extra: vec![include],
+            ..Default::default()
+        };
         st(&mut h).apply_operation_params(name);
         h.run_steps(3);
     }
     let s = st(&mut h);
-    s.op_groups.show_only(camcraft_app::operation::OpType::Contour, crate::egui_app::op_tabs::SEC_GEO);
+    s.op_groups.show_only(
+        camcraft_app::operation::OpType::Contour,
+        crate::egui_app::op_tabs::SEC_GEO,
+    );
     s.op_tab = crate::egui_app::op_tabs::SEC_GEO;
     h.run_steps(3);
     if !h.state().state.boundary_view.shown {
@@ -308,14 +433,31 @@ fn a_boundary_pick_does_not_write_into_another_operation() {
     }
     pick_collectors::arm_boundary(st(&mut h), BoundaryPick::Extra(0));
     h.run_steps(3);
-    assert_eq!(h.state().state.boundary_pick, Some(BoundaryPick::Extra(0)), "it collects on its page");
+    assert_eq!(
+        h.state().state.boundary_pick,
+        Some(BoundaryPick::Extra(0)),
+        "it collects on its page"
+    );
     open(&mut h, op("Contour2"));
-    assert!(h.state().state.boundary_view.shown, "the group is open here too");
+    assert!(
+        h.state().state.boundary_view.shown,
+        "the group is open here too"
+    );
     let was = h.state().state.op_ui.area.clone();
     assert_eq!(was.extra.len(), 1);
-    let FeatureSel::Face(n) = face.feature else { panic!("{face:?}") };
-    let other = GeoSel { feature: FeatureSel::Face(u64::from(n == 0)), ..face };
+    let FeatureSel::Face(n) = face.feature else {
+        panic!("{face:?}")
+    };
+    let other = GeoSel {
+        feature: FeatureSel::Face(u64::from(n == 0)),
+        ..face
+    };
     queue_boundary_pick(st(&mut h), other, Mods::default());
     let s = &h.state().state;
-    assert_eq!((&s.op_ui.area, s.boundary_pick), (&was, None), "{}", s.status);
+    assert_eq!(
+        (&s.op_ui.area, s.boundary_pick),
+        (&was, None),
+        "{}",
+        s.status
+    );
 }

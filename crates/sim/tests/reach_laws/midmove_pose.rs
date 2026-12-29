@@ -14,9 +14,9 @@
 //! Gate map (M13.7 mid-move): covers camcraft_sim::verify (midpose,
 //! solid, contact, probe, solid_index).
 
-use camcraft_sim::cl::{angles_to_axis, Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{Move, MoveKind, Toolpath, angles_to_axis};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{posed_contact, solid_hits, Cutter, SolidLaw, ToolGeom, Warning};
+use camcraft_sim::verify::{Cutter, SolidLaw, ToolGeom, Warning, posed_contact, solid_hits};
 
 /// A square-end stack: flute 20, shank 10, holder 10 - reach 40.
 fn cutter() -> Cutter {
@@ -32,12 +32,17 @@ fn cutter() -> Cutter {
         body: None,
         neck: None,
         undercut: None,
-        pilot: None, outline: None,
+        pilot: None,
+        outline: None,
     }
 }
 
 fn law() -> SolidLaw {
-    SolidLaw { step: 0.25, allow: 0.01, hole_walls: false }
+    SolidLaw {
+        step: 0.25,
+        allow: 0.01,
+        hole_walls: false,
+    }
 }
 
 /// A solid box as facet soup, outward CCW.
@@ -50,7 +55,10 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
         )
     };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6)); // +z top
@@ -91,7 +99,18 @@ fn leaning_cut() -> Toolpath {
     let a = Point3::new(0.0, -12.0, 5.0);
     let b = Point3::new(0.0, -10.0, 5.0);
     let c = Point3::new(0.0, 10.0, 5.0);
-    Toolpath { moves: vec![feed(a, b, FROM), feed(b, c, TO)], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
+    Toolpath {
+        moves: vec![feed(a, b, FROM), feed(b, c, TO)],
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    }
 }
 
 fn hits(path: &Toolpath, facets: &[Triangle]) -> Vec<Warning> {
@@ -115,7 +134,18 @@ fn end_pose_alone_reads_the_same_cut_clean() {
     let b = Point3::new(0.0, -10.0, 5.0);
     let c = Point3::new(0.0, 10.0, 5.0);
     for pose in [TO, FROM] {
-        let lone = Toolpath { moves: vec![feed(b, c, pose)], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let lone = Toolpath {
+            moves: vec![feed(b, c, pose)],
+            cycles: Vec::new(),
+            notes: Vec::new(),
+            comps: Vec::new(),
+            threads: Vec::new(),
+            probes: Vec::new(),
+            breaks: Vec::new(),
+            plasma: None,
+            skipped: 0,
+            lost: Vec::new(),
+        };
         assert_eq!(hits(&lone, &wall), Vec::new(), "constant pose {pose:?}");
     }
 }
@@ -137,7 +167,11 @@ fn constant_pose_moves_keep_their_verdict() {
     let lean = [0.0, 60.0, 0.0];
     let p = |y: f64| Point3::new(0.0, y, 5.0);
     let posed = Toolpath {
-        moves: vec![feed(p(-12.0), p(-10.0), lean), feed(p(-10.0), p(10.0), lean), feed(p(10.0), p(12.0), lean)],
+        moves: vec![
+            feed(p(-12.0), p(-10.0), lean),
+            feed(p(-10.0), p(10.0), lean),
+            feed(p(10.0), p(12.0), lean),
+        ],
         cycles: Vec::new(),
         notes: Vec::new(),
         comps: Vec::new(),
@@ -145,7 +179,8 @@ fn constant_pose_moves_keep_their_verdict() {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0, lost: Vec::new(),
+        skipped: 0,
+        lost: Vec::new(),
     };
     assert_eq!(hits(&posed, &wall), vec![Warning::Gouge { at: 1 }]);
     // And the upright program beside the wall: clean, byte for byte.
@@ -192,7 +227,18 @@ fn contact_claimed_along_a_leaning_cut_is_judged_at_mid_travel() {
     lead.axis = Some(a0);
     let mut cut = Move::new(MoveKind::Feed, tip(-20.0, a0), tip(20.0, a1), Some(500.0));
     cut.axis = Some(a1);
-    let path = Toolpath { moves: vec![lead, cut], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let path = Toolpath {
+        moves: vec![lead, cut],
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    };
     let tol = 0.05;
     // The full top: contact everywhere, no verdict.
     let full = box_facets([-40.0, -40.0, 0.0], [40.0, 40.0, 10.0]);
@@ -323,28 +369,73 @@ fn a_retract_along_its_own_axis_claims_no_contact() {
     let (r, lean) = (3.0, [45.0, 0.0, 0.0]);
     let a = axis(lean);
     // The ball touches the top plane, `l` back along the axis.
-    let tip = |y: f64, l: f64| Point3::new(a[0] * (l - r), y + a[1] * (l - r), 10.0 + r + a[2] * (l - r));
+    let tip = |y: f64, l: f64| {
+        Point3::new(
+            a[0] * (l - r),
+            y + a[1] * (l - r),
+            10.0 + r + a[2] * (l - r),
+        )
+    };
     let (start, end, out) = (tip(-5.0, 0.0), tip(5.0, 0.0), tip(5.0, 4.0));
     let cut = feed(start, end, lean);
     let up = |from: Point3| {
-        let mut m = Move::new(MoveKind::Rapid, from, Point3::new(from.x, from.y, 40.0), None);
+        let mut m = Move::new(
+            MoveKind::Rapid,
+            from,
+            Point3::new(from.x, from.y, 40.0),
+            None,
+        );
         m.axis = Some(a);
         m
     };
-    let held = |moves: Vec<Move>| match posed_contact(&Toolpath::new(moves), &facets, &ball(), r, 0.01, 0.0) {
+    let held = |moves: Vec<Move>| match posed_contact(
+        &Toolpath::new(moves),
+        &facets,
+        &ball(),
+        r,
+        0.01,
+        0.0,
+    ) {
         Some(Warning::Envelope { at, .. }) => Some(at),
         _ => None,
     };
-    assert_eq!(held(vec![cut, feed(end, out, lean), up(out)]), None, "a retract");
-    assert_eq!(held(vec![cut, feed(end, out, lean)]), None, "a retract at the end of the path");
+    assert_eq!(
+        held(vec![cut, feed(end, out, lean), up(out)]),
+        None,
+        "a retract"
+    );
+    assert_eq!(
+        held(vec![cut, feed(end, out, lean)]),
+        None,
+        "a retract at the end of the path"
+    );
     // Up in Z, a little off the axis, and in a pose that turns.
     let aside = Point3::new(out.x + 0.01, out.y, out.z);
     let high = Point3::new(end.x, end.y, end.z + 4.0);
-    assert_eq!(held(vec![cut, feed(end, high, lean), up(high)]), Some(1), "not along the axis");
-    assert_eq!(held(vec![cut, feed(end, aside, lean), up(aside)]), Some(1), "off the axis");
-    assert_eq!(held(vec![cut, feed(end, out, [40.0, 0.0, 0.0]), up(out)]), Some(1), "a pose that turns");
+    assert_eq!(
+        held(vec![cut, feed(end, high, lean), up(high)]),
+        Some(1),
+        "not along the axis"
+    );
+    assert_eq!(
+        held(vec![cut, feed(end, aside, lean), up(aside)]),
+        Some(1),
+        "off the axis"
+    );
+    assert_eq!(
+        held(vec![cut, feed(end, out, [40.0, 0.0, 0.0]), up(out)]),
+        Some(1),
+        "a pose that turns"
+    );
     // A cut in air that starts where a rapid ends, and a cut that goes on from the retract.
-    assert_eq!(held(vec![up(end), feed(end, out, lean), up(out)]), Some(1), "no cut before it");
+    assert_eq!(
+        held(vec![up(end), feed(end, out, lean), up(out)]),
+        Some(1),
+        "no cut before it"
+    );
     let on = tip(0.0, 4.0);
-    assert!(held(vec![cut, feed(end, out, lean), feed(out, on, lean), up(on)]).is_some(), "a cut after it");
+    assert!(
+        held(vec![cut, feed(end, out, lean), feed(out, on, lean), up(on)]).is_some(),
+        "a cut after it"
+    );
 }

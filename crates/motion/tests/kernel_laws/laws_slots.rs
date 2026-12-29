@@ -22,11 +22,11 @@ fn ends() -> (Point2, Point2) {
 
 #[test]
 fn slot_readings_of_the_old_planner() {
-    const TABLE: &[super::fixture::Row] = &[
-        ("dog bone neck",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 1 | fallback 1",
-         "L5"),
-    ];
+    const TABLE: &[super::fixture::Row] = &[(
+        "dog bone neck",
+        "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 1 | fallback 1",
+        "L5",
+    )];
     let p = SlotParams {
         links: Links::PLANAR,
         tool_diameter: 2.0 * R,
@@ -50,16 +50,21 @@ fn slot_readings_of_the_old_planner() {
     let path = slot(a, b, &p).expect("slot");
     let mut spec = Spec::new(R, stock(), TOP, 180.0);
     spec.asked_entry = Some(EntryKind::Helix);
-    pin("Slot", true, TABLE, vec![("dog bone neck".into(), path, spec)]);
+    pin(
+        "Slot",
+        true,
+        TABLE,
+        vec![("dog bone neck".into(), path, spec)],
+    );
 }
 
 #[test]
 fn trochoidal_slot_readings_of_the_old_planner() {
-    const TABLE: &[super::fixture::Row] = &[
-        ("dog bone neck",
-         "lifts 30 named 0 re 59 | cross 0 leave 0 | entry air 0 hole 0 col 30 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2 worst 180 full 1 | fallback 0",
-         "link L6"),
-    ];
+    const TABLE: &[super::fixture::Row] = &[(
+        "dog bone neck",
+        "lifts 30 named 0 re 59 | cross 0 leave 0 | entry air 0 hole 0 col 30 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2 worst 180 full 1 | fallback 0",
+        "link L6",
+    )];
     let p = TrochoidParams {
         tool_diameter: 2.0 * R,
         width: 12.0,
@@ -85,16 +90,21 @@ fn trochoidal_slot_readings_of_the_old_planner() {
     let (a, b) = ends();
     let path = trochoidal_slot(&[a, b], &p).expect("trochoidal slot");
     let spec = Spec::new(R, stock(), TOP, 90.0);
-    pin("Trochoidal slot", false, TABLE, vec![("dog bone neck".into(), path, spec)]);
+    pin(
+        "Trochoidal slot",
+        false,
+        TABLE,
+        vec![("dog bone neck".into(), path, spec)],
+    );
 }
 
 #[test]
 fn slot_undercut_readings_of_the_old_planner() {
-    const TABLE: &[super::fixture::Row] = &[
-        ("dog bone neck",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 1 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 1 | fallback 0",
-         "-"),
-    ];
+    const TABLE: &[super::fixture::Row] = &[(
+        "dog bone neck",
+        "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 1 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 1 | fallback 0",
+        "-",
+    )];
     let head = Undercut::of(&cutter(ToolKind::TSlot, 20.0, 6.0, 8.0, 30.0, 0.0)).expect("head");
     let p = UndercutParams {
         cutter: head,
@@ -118,5 +128,10 @@ fn slot_undercut_readings_of_the_old_planner() {
     // not modelled; the engagement column is a reading only.
     let mut spec = Spec::new(10.0, stock(), TOP, 180.0);
     spec.holes = Some(region(vec![rect(-60.0, -7.0, 22.0, 7.0)]));
-    pin("Slot Undercut", true, TABLE, vec![("dog bone neck".into(), path, spec)]);
+    pin(
+        "Slot Undercut",
+        true,
+        TABLE,
+        vec![("dog bone neck".into(), path, spec)],
+    );
 }

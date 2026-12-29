@@ -16,10 +16,10 @@ use camcraft_app::geometry::{Mesh, Triangle};
 
 use super::*;
 
-#[path = "open_own_stock_ways.rs"]
-mod ways;
 #[path = "open_own_stock_sheet.rs"]
 mod sheet;
+#[path = "open_own_stock_ways.rs"]
+mod ways;
 
 const DRILL: &str = "DR-0600";
 /// The words of the finding of this clause.
@@ -27,15 +27,25 @@ const OPEN: &str = "is a model whose mesh is not closed";
 
 /// The rectangle X `x0`..`x1`, Y-40..40 at Z12, seen from +Z.
 fn strip(x0: f64, x1: f64) -> [Triangle; 2] {
-    let [a, b, c, d] = [(x0, -40.0), (x1, -40.0), (x1, 40.0), (x0, 40.0)].map(|(x, y)| Point3::new(x, y, 12.0));
+    let [a, b, c, d] =
+        [(x0, -40.0), (x1, -40.0), (x1, 40.0), (x0, 40.0)].map(|(x, y)| Point3::new(x, y, 12.0));
     [Triangle::new(a, b, c), Triangle::new(a, c, d)]
 }
 
 /// The block 80 x 80 x 12 of the issue, with `top` as its top.
 fn blank(top: &[[Triangle; 2]]) -> Vec<Triangle> {
-    let whole = cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, 12.0));
+    let whole = cube(
+        Point3::new(-40.0, -40.0, 0.0),
+        Point3::new(40.0, 40.0, 12.0),
+    );
     let below = |f: &&Triangle| [f.a, f.b, f.c].iter().any(|p| p.z < 12.0);
-    whole.facets.iter().filter(below).copied().chain(top.iter().flatten().copied()).collect()
+    whole
+        .facets
+        .iter()
+        .filter(below)
+        .copied()
+        .chain(top.iter().flatten().copied())
+        .collect()
 }
 
 fn closed() -> Vec<Triangle> {
@@ -81,27 +91,68 @@ impl Job {
         let mut h = History::default();
         let part = cube(Point3::new(-8.0, -8.0, 0.0), Point3::new(8.0, 8.0, 5.0));
         h.execute(&world, ImportModel::from_mesh("part", part));
-        h.execute(&world, ImportModel::from_mesh("blank", Mesh { facets: facets.into(), solids: Default::default() }));
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "blank",
+                Mesh {
+                    facets: facets.into(),
+                    solids: Default::default(),
+                },
+            ),
+        );
         for name in [TOOL, DRILL] {
-            let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
+            let tool = catalog()
+                .into_iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, t)| t)
+                .expect("tool");
             h.execute(&world, AddTool::new(&world, name, tool).expect("add tool"));
         }
         for i in 1..=setups {
             let before = (i > 1).then(|| format!("Setup{}", i - 1));
             let name = format!("Setup{i}");
-            h.execute(&world, CreateSetup::new(&world, Some(&name), before.as_deref()).expect("setup"));
-            set_stock(&world, &mut h, &name, StockShape::FromModel { source: "blank".into() }, 0.0);
+            h.execute(
+                &world,
+                CreateSetup::new(&world, Some(&name), before.as_deref()).expect("setup"),
+            );
+            set_stock(
+                &world,
+                &mut h,
+                &name,
+                StockShape::FromModel {
+                    source: "blank".into(),
+                },
+                0.0,
+            );
         }
         if setups == 0 {
             // A document without setups has one stock of its own.
-            h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Location::default()).expect("stock"));
+            h.execute(
+                &world,
+                SetStock::new(
+                    &world,
+                    StockShape::FromModel {
+                        source: "blank".into(),
+                    },
+                    Location::default(),
+                )
+                .expect("stock"),
+            );
         }
         h.execute(&world, DeleteEntity::new(&world, "blank").expect("delete"));
         Self { world, h }
     }
 
     fn drill(&mut self, name: &str, top: f64, at: &[(f64, f64)]) {
-        let hole = |&(x, y): &(f64, f64)| Hole { xy: Point2::new(x, y), radius: 3.0, entry_z: top, floor_z: 6.0, through: false, stepped: false };
+        let hole = |&(x, y): &(f64, f64)| Hole {
+            xy: Point2::new(x, y),
+            radius: 3.0,
+            entry_z: top,
+            floor_z: 6.0,
+            through: false,
+            stepped: false,
+        };
         let params = OpParams::Drill {
             clearance_z: Height::fixed(32.0),
             retract_z: Some(Height::fixed(top + 1.0)),
@@ -119,7 +170,14 @@ impl Job {
             picks: Default::default(),
             deep_peck: None,
         };
-        let op = CreateOperation::new(&self.world, name, DRILL, SrcRef::Entity("part".into()), params).expect("drill");
+        let op = CreateOperation::new(
+            &self.world,
+            name,
+            DRILL,
+            SrcRef::Entity("part".into()),
+            params,
+        )
+        .expect("drill");
         self.h.execute(&self.world, op);
     }
 
@@ -133,7 +191,10 @@ impl Job {
         if let OpParams::Face { clearance_z, .. } = &mut params {
             *clearance_z = Height::fixed(32.0);
         }
-        self.h.execute(&self.world, CreateOperation::new(&self.world, "First", TOOL, SrcRef::Stock, params).expect("face"));
+        self.h.execute(
+            &self.world,
+            CreateOperation::new(&self.world, "First", TOOL, SrcRef::Stock, params).expect("face"),
+        );
     }
 
     /// The job of the issue: `before`, then the Drill at X25 from Z9.
@@ -144,7 +205,8 @@ impl Job {
             Before::Face => self.face(),
         }
         self.drill("Last", 9.0, &[(25.0, -30.0), (25.0, 30.0)]);
-        self.h.execute(&self.world, RegenerateProgram::new(&self.world));
+        self.h
+            .execute(&self.world, RegenerateProgram::new(&self.world));
         self
     }
 
@@ -152,18 +214,25 @@ impl Job {
     fn right(mut self) -> Self {
         self.face();
         self.drill("Last", 11.0, &[(25.0, -30.0), (25.0, 30.0)]);
-        self.h.execute(&self.world, RegenerateProgram::new(&self.world));
+        self.h
+            .execute(&self.world, RegenerateProgram::new(&self.world));
         self
     }
 
     fn post(&self) -> Result<(), String> {
-        posting::post_setup_unwritten(&self.world).map(|_| ()).map_err(|e| e.to_string())
+        posting::post_setup_unwritten(&self.world)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 }
 
 /// The findings of this clause.
 fn named(world: &World) -> Vec<String> {
-    posting::verification_report(world).problems.into_iter().filter(|p| p.contains(OPEN)).collect()
+    posting::verification_report(world)
+        .problems
+        .into_iter()
+        .filter(|p| p.contains(OPEN))
+        .collect()
 }
 
 /// The table of the issue. Each row is refused; an open mesh is named.
@@ -181,7 +250,10 @@ fn a_drill_into_the_gap_of_an_open_stock_does_not_post() {
                 let j = Job::new(facets.clone(), setups).cut(before);
                 let (posted, lines) = (j.post(), named(&j.world));
                 if posted.is_ok() || lines.len() != usize::from(is_open) {
-                    wrong.push(format!("{what}, {before:?}, {setups} setup(s): posted {}, {lines:?}", posted.is_ok()));
+                    wrong.push(format!(
+                        "{what}, {before:?}, {setups} setup(s): posted {}, {lines:?}",
+                        posted.is_ok()
+                    ));
                 }
             }
         }

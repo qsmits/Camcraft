@@ -26,11 +26,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use camcraft_ui_kit::window_chrome::caption;
 
-use super::owned_previous;
 use super::helpers::{
     border_hit, caption_code, client_point, framed_size, leave_auto_hide_taskbar_reachable,
     report_press, report_title_bar, resizable, screen_point, side_frame, snapped, watch_for_leave,
 };
+use super::owned_previous;
 
 static PREVIOUS: Mutex<Vec<(u64, isize)>> = Mutex::new(Vec::new());
 
@@ -114,7 +114,11 @@ fn restorable(hwnd: HWND) -> Option<isize> {
     // SAFETY: `hwnd` is a live window from winit, or the window delivering
     // WM_NCDESTROY; this call only reads its current WNDPROC.
     let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
-    owned_previous(current, caption_proc as *const () as isize, previous_address(hwnd))
+    owned_previous(
+        current,
+        caption_proc as *const () as isize,
+        previous_address(hwnd),
+    )
 }
 
 fn restore(hwnd: HWND) -> bool {
@@ -258,7 +262,8 @@ unsafe extern "system" fn caption_proc(
             // SAFETY: Win32 supplies a writable TITLEBARINFOEX pointer for
             // this message; reject null/misaligned pointers and a too-small
             // declared structure before accessing its fields.
-            if let Some(info) = unsafe { message_pointer::<TITLEBARINFOEX>(lparam).and_then(|p| p.as_mut()) }
+            if let Some(info) =
+                unsafe { message_pointer::<TITLEBARINFOEX>(lparam).and_then(|p| p.as_mut()) }
                 && info.cbSize as usize >= std::mem::size_of::<TITLEBARINFOEX>()
             {
                 report_title_bar(hwnd, info);
@@ -298,7 +303,8 @@ unsafe extern "system" fn caption_proc(
             // NCCALCSIZE_PARAMS and guarantees its size; reject null/misaligned
             // pointers before accessing its three RECTs.
             if wparam != 0
-                && let Some(params) = unsafe { message_pointer::<NCCALCSIZE_PARAMS>(lparam).and_then(|p| p.as_mut()) }
+                && let Some(params) =
+                    unsafe { message_pointer::<NCCALCSIZE_PARAMS>(lparam).and_then(|p| p.as_mut()) }
             {
                 leave_auto_hide_taskbar_reachable(hwnd, &mut params.rgrc[0]);
             }

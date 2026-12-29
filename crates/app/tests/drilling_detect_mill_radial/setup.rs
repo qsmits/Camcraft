@@ -44,8 +44,15 @@ fn mouth_after(turn: [f64; 3]) -> Point3 {
 fn turn_about_y(up: bool) -> [f64; 3] {
     let t = [0.0, 90.0, 0.0];
     let z = mouth_after(t).z;
-    assert!((z.abs() - 1.0).abs() < 1e-9, "a quarter turn about Y stands +X on Z: {z}");
-    if (z > 0.0) == up { t } else { [0.0, -90.0, 0.0] }
+    assert!(
+        (z.abs() - 1.0).abs() < 1e-9,
+        "a quarter turn about Y stands +X on Z: {z}"
+    );
+    if (z > 0.0) == up {
+        t
+    } else {
+        [0.0, -90.0, 0.0]
+    }
 }
 
 /// Detect holes for a Drill op on the bar in Setup1, held by `turn`.
@@ -53,28 +60,56 @@ fn detect(turn: [f64; 3]) -> Result<DetectedHoles, String> {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", bar()));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", turn).expect("turn"));
-    assert_eq!(machine::kind_of_setup(&world, Some("Setup1")), Kind::Mill, "the default machine is a mill");
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        AlignPartToSetup::angles(&world, "Setup1", turn).expect("turn"),
+    );
+    assert_eq!(
+        machine::kind_of_setup(&world, Some("Setup1")),
+        Kind::Mill,
+        "the default machine is a mill"
+    );
     let p = seed_params(OpType::Drill as usize);
-    operation::detect_holes(&world, "D", &p, Some("Setup1"), &SrcRef::Entity("part".into()))
+    operation::detect_holes(
+        &world,
+        "D",
+        &p,
+        Some("Setup1"),
+        &SrcRef::Entity("part".into()),
+    )
 }
 
 #[test]
 fn a_setup_that_faces_the_radial_hole_drills_it_along_z() {
     let got = detect(turn_about_y(true)).expect("the turned hole is a Z hole");
-    let OpParams::Drill { holes, cross, .. } = &got.params else { panic!("a Drill op") };
+    let OpParams::Drill { holes, cross, .. } = &got.params else {
+        panic!("a Drill op")
+    };
     assert_eq!(holes.len(), 1, "the hole faces the spindle now: {holes:?}");
-    assert!((holes[0].radius - 3.0).abs() < 0.05, "the D6 hole: {holes:?}");
+    assert!(
+        (holes[0].radius - 3.0).abs() < 0.05,
+        "the D6 hole: {holes:?}"
+    );
     assert!(cross.is_empty(), "a mill stores no cross hole: {cross:?}");
-    assert!(got.skipped.is_empty(), "nothing is skipped: {:?}", got.skipped);
+    assert!(
+        got.skipped.is_empty(),
+        "nothing is skipped: {:?}",
+        got.skipped
+    );
 }
 
 #[test]
 fn a_setup_that_turns_the_mouth_down_names_the_hole() {
     let err = detect(turn_about_y(false)).expect_err("no hole a mill drills along Z");
     assert!(err.contains("6.000 mm radial hole"), "{err}");
-    assert!(err.contains("along (0.000, 0.000, 1.000)"), "the plunge reads in the setup frame: {err}");
+    assert!(
+        err.contains("along (0.000, 0.000, 1.000)"),
+        "the plunge reads in the setup frame: {err}"
+    );
     assert!(err.contains("drill it in a setup that faces it"), "{err}");
 }
 
@@ -84,7 +119,10 @@ fn a_setup_turned_about_z_names_the_hole_in_its_frame() {
     let d = mouth_after([0.0, 0.0, 90.0]);
     // The plunge runs against the mouth's outward direction.
     let along = format!("along ({:.3}, {:.3}, 0.000)", tidy(-d.x), tidy(-d.y));
-    assert!(err.contains("6.000 mm radial hole") && err.contains(&along), "{along} in: {err}");
+    assert!(
+        err.contains("6.000 mm radial hole") && err.contains(&along),
+        "{along} in: {err}"
+    );
 }
 
 fn tidy(v: f64) -> f64 {

@@ -30,7 +30,10 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
         return;
     }
     if let Some(target) = state.boundary_pick {
-        let mods = crate::boundary_draft::PickMods { toggle: true, close: false };
+        let mods = crate::boundary_draft::PickMods {
+            toggle: true,
+            close: false,
+        };
         crate::boundary_draft::take_pick(state, target, pick, mods);
         return;
     }
@@ -40,7 +43,10 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
             SrcRef::Selection(items) => items,
             _ => Vec::new(),
         });
-    if let Some(idx) = items.iter().position(|g| g.entity == pick.entity && g.feature == pick.feature) {
+    if let Some(idx) = items
+        .iter()
+        .position(|g| g.entity == pick.entity && g.feature == pick.feature)
+    {
         let what = pick::geo_label(&state.world, &pick);
         items.remove(idx);
         *state.status = format!("{what} removed from {name}");
@@ -51,7 +57,9 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
                 src: Some(SrcRef::Stock),
             });
         } else {
-            state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
+            state
+                .pending
+                .push_back(CommandKind::SetOperationGeometry { name, items });
         }
         return;
     }
@@ -86,7 +94,9 @@ pub(crate) fn select_all(state: &mut State) {
     // accept test resolves each entity once (#7693): one command build per
     // pick froze the window, because every build re-ran the dedupe, the
     // pick check, the sketch and height gates and the area gate.
-    if camcraft_app::commands::SetOperationGeometry::new(&state.world, &name, found.clone()).is_err() {
+    if camcraft_app::commands::SetOperationGeometry::new(&state.world, &name, found.clone())
+        .is_err()
+    {
         match camcraft_app::commands::SetOperationGeometry::pick_filter(&state.world, &name) {
             Some(filter) => found.retain(|g| filter.accepts(&state.world, g)),
             None => found.clear(),
@@ -105,5 +115,7 @@ pub(crate) fn select_all(state: &mut State) {
     }
     let count = found.len();
     *state.status = format!("{count} {what}(s) selected in {name}");
-    state.pending.push_back(CommandKind::SetOperationGeometry { name, items: found });
+    state
+        .pending
+        .push_back(CommandKind::SetOperationGeometry { name, items: found });
 }

@@ -15,7 +15,8 @@ impl State {
     /// is on. A document without setups has nothing to hide.
     #[must_use]
     pub(crate) fn setup_displayed(&self, name: &str) -> bool {
-        setup::active(&self.world).as_deref() == Some(name) || self.shown_setups.iter().any(|n| n == name)
+        setup::active(&self.world).as_deref() == Some(name)
+            || self.shown_setups.iter().any(|n| n == name)
     }
 
     /// Flip another setup's eye. The active setup is always drawn, so its
@@ -28,7 +29,10 @@ impl State {
 
     /// The setups not drawn right now (empty without setups).
     fn undisplayed_setups(&self) -> Vec<String> {
-        setup::names(&self.world).into_iter().filter(|n| !self.setup_displayed(n)).collect()
+        setup::names(&self.world)
+            .into_iter()
+            .filter(|n| !self.setup_displayed(n))
+            .collect()
     }
 
     /// Does this operation's path stay undrawn because its setup is?
@@ -65,12 +69,18 @@ impl State {
     /// Does this work-offset gizmo stay undrawn because its setup is?
     #[must_use]
     pub(crate) fn wcs_hidden_by_setup(&self, name: &str) -> bool {
-        self.undisplayed_setups().iter().any(|s| setup::wcs_entity_name(&self.world, Some(s)) == name)
+        self.undisplayed_setups()
+            .iter()
+            .any(|s| setup::wcs_entity_name(&self.world, Some(s)) == name)
     }
 
     /// Does this fixture stay undrawn (and unpickable) because its setup is?
     #[must_use]
     pub(crate) fn fixture_hidden_by_setup(&self, name: &str) -> bool {
-        self.undisplayed_setups().iter().any(|s| fixture::tagged(&self.world, Some(s)).iter().any(|(n, _)| n == name))
+        self.undisplayed_setups().iter().any(|s| {
+            fixture::tagged(&self.world, Some(s))
+                .iter()
+                .any(|(n, _)| n == name)
+        })
     }
 }

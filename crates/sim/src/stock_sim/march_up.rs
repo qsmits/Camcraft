@@ -37,7 +37,7 @@
 //! vendor binaries.
 
 use super::field::SdfField;
-use super::march::{walk, Read};
+use super::march::{Read, walk};
 
 /// How one column's ascent ended.
 #[derive(Clone, Copy, Debug, PartialEq)]

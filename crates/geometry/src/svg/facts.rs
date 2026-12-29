@@ -12,7 +12,9 @@ use super::{SvgError, invalid};
 
 /// The elements whose geometry, or whose children's geometry, is imported. The inline style
 /// of any other element is not checked: that element is skipped whole and counted.
-const IMPORTED: &[&str] = &["g", "a", "use", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon"];
+const IMPORTED: &[&str] = &[
+    "g", "a", "use", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+];
 
 /// Presentation attributes that move geometry and are not applied (CSS Transforms 1).
 const UNSUPPORTED_TRANSFORM_ATTRS: &[&str] = &["transform-origin", "transform-box"];
@@ -23,20 +25,80 @@ const UNSUPPORTED_TRANSFORM_ATTRS: &[&str] = &["transform-origin", "transform-bo
 /// that this reader does not know (a size, a transform, a vendor prefix of one) stops the
 /// import; it is never ignored. Relative lengths are refused, so a font size scales nothing.
 const SAFE_PROPERTIES: &[&str] = &[
-    "display", "visibility", "clip-path", "mask",
-    "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
-    "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity", "opacity", "color",
-    "paint-order", "stop-color", "stop-opacity", "clip-rule", "mix-blend-mode", "isolation",
-    "marker", "marker-start", "marker-mid", "marker-end", "-inkscape-stroke",
-    "shape-rendering", "text-rendering", "image-rendering", "color-rendering", "color-interpolation",
-    "color-interpolation-filters", "enable-background", "overflow", "cursor", "pointer-events",
-    "font", "font-family", "font-size", "font-style", "font-weight", "font-variant", "font-stretch",
-    "font-size-adjust", "font-variant-ligatures", "font-variant-caps", "font-variant-numeric",
-    "font-variant-east-asian", "font-variant-position", "font-variant-alternates", "font-feature-settings",
-    "font-variation-settings", "font-kerning", "-inkscape-font-specification", "text-anchor", "text-align",
-    "text-decoration", "text-decoration-line", "text-decoration-style", "text-decoration-color",
-    "text-indent", "text-transform", "text-orientation", "letter-spacing", "word-spacing", "line-height",
-    "writing-mode", "direction", "unicode-bidi", "white-space", "dominant-baseline", "alignment-baseline",
+    "display",
+    "visibility",
+    "clip-path",
+    "mask",
+    "fill",
+    "fill-opacity",
+    "fill-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "stroke-opacity",
+    "opacity",
+    "color",
+    "paint-order",
+    "stop-color",
+    "stop-opacity",
+    "clip-rule",
+    "mix-blend-mode",
+    "isolation",
+    "marker",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
+    "-inkscape-stroke",
+    "shape-rendering",
+    "text-rendering",
+    "image-rendering",
+    "color-rendering",
+    "color-interpolation",
+    "color-interpolation-filters",
+    "enable-background",
+    "overflow",
+    "cursor",
+    "pointer-events",
+    "font",
+    "font-family",
+    "font-size",
+    "font-style",
+    "font-weight",
+    "font-variant",
+    "font-stretch",
+    "font-size-adjust",
+    "font-variant-ligatures",
+    "font-variant-caps",
+    "font-variant-numeric",
+    "font-variant-east-asian",
+    "font-variant-position",
+    "font-variant-alternates",
+    "font-feature-settings",
+    "font-variation-settings",
+    "font-kerning",
+    "-inkscape-font-specification",
+    "text-anchor",
+    "text-align",
+    "text-decoration",
+    "text-decoration-line",
+    "text-decoration-style",
+    "text-decoration-color",
+    "text-indent",
+    "text-transform",
+    "text-orientation",
+    "letter-spacing",
+    "word-spacing",
+    "line-height",
+    "writing-mode",
+    "direction",
+    "unicode-bidi",
+    "white-space",
+    "dominant-baseline",
+    "alignment-baseline",
     "baseline-shift",
 ];
 
@@ -50,8 +112,10 @@ fn short(text: &str) -> String {
 
 /// A marker property with a value that draws a marker shape. The shape is not imported.
 pub(super) fn draws_marker(name: &str, value: &str) -> bool {
-    matches!(name, "marker" | "marker-start" | "marker-mid" | "marker-end")
-        && !value.trim().eq_ignore_ascii_case("none")
+    matches!(
+        name,
+        "marker" | "marker-start" | "marker-mid" | "marker-end"
+    ) && !value.trim().eq_ignore_ascii_case("none")
 }
 
 /// The refusal of property `name` (lower case) with `value`, or `None` when it is safe.
@@ -63,8 +127,14 @@ pub(super) fn refused(source: &str, name: &str, value: &str) -> Option<SvgError>
     let hint = "a style can hold only paint and text properties";
     match SAFE_VALUES.iter().find(|(n, _)| *n == name) {
         Some((_, values)) if values.iter().any(|v| value.trim().eq_ignore_ascii_case(v)) => None,
-        Some(_) => Some(invalid(format!("{source} {name}: {} is not supported", short(value)))),
-        None => Some(invalid(format!("{source} {} is not supported: {hint}", short(name)))),
+        Some(_) => Some(invalid(format!(
+            "{source} {name}: {} is not supported",
+            short(value)
+        ))),
+        None => Some(invalid(format!(
+            "{source} {} is not supported: {hint}",
+            short(name)
+        ))),
     }
 }
 
@@ -94,7 +164,9 @@ impl Facts {
         let imported = root || IMPORTED.contains(&node.name.as_str());
         let mut facts = Facts {
             visibility: node.attr("visibility").is_some(),
-            hidden: node.attr("display").is_some_and(|d| d.trim().eq_ignore_ascii_case("none")),
+            hidden: node
+                .attr("display")
+                .is_some_and(|d| d.trim().eq_ignore_ascii_case("none")),
             refusal: UNSUPPORTED_TRANSFORM_ATTRS
                 .iter()
                 .find(|a| node.attr(a).is_some())
@@ -102,19 +174,30 @@ impl Facts {
             transform: node.attr("transform").map(transform::parse).transpose(),
             clip_path: node.attr("clip-path").is_some(),
             mask: node.attr("mask").is_some(),
-            marker: node.attrs.iter().any(|(name, value)| draws_marker(name, value)),
+            marker: node
+                .attrs
+                .iter()
+                .any(|(name, value)| draws_marker(name, value)),
             reread: node
                 .attrs
                 .iter()
                 .filter(|(name, _)| !matches!(name.as_str(), "style" | "transform"))
-                .fold(0usize, |sum, (name, value)| sum.saturating_add(name.len()).saturating_add(value.len())),
+                .fold(0usize, |sum, (name, value)| {
+                    sum.saturating_add(name.len()).saturating_add(value.len())
+                }),
         };
-        for decl in node.attr("style").map(inline_declarations).unwrap_or_default() {
+        for decl in node
+            .attr("style")
+            .map(inline_declarations)
+            .unwrap_or_default()
+        {
             // A browser drops a declaration with a bad `url(` token and reads the next one.
             // A style is not read in part: the import is refused.
             if decl.bad_url {
                 if imported && facts.refusal.is_none() {
-                    facts.refusal = Some(invalid("inline CSS has a bad url( token: a style is not read in part"));
+                    facts.refusal = Some(invalid(
+                        "inline CSS has a bad url( token: a style is not read in part",
+                    ));
                 }
                 continue;
             }

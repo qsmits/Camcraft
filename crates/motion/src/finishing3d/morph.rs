@@ -221,9 +221,7 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
                 let poly: Vec<Point2> = ra
                     .iter()
                     .zip(&rb)
-                    .map(|(pa, pb)| {
-                        Point2::new((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5)
-                    })
+                    .map(|(pa, pb)| Point2::new((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5))
                     .collect();
                 runs.extend(march_loop(
                     &poly,
@@ -260,7 +258,11 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
         ));
     }
     let cur = b.at();
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
     let path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

@@ -15,7 +15,9 @@ use super::OpParams;
 
 fn holes_of(params: &OpParams) -> Option<&[Hole]> {
     match params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => Some(holes),
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread { holes, .. } => Some(holes),
         _ => None,
     }
 }
@@ -28,7 +30,12 @@ fn circles(holes: &[Hole]) -> Vec<(crate::geo2d::Point2, f64)> {
 /// hole added at the end (`None`). Refused, by name, when a start or exit
 /// point of the cut order would no longer be on the hole it is on now. A
 /// point that is on no hole already keeps the refusal it has.
-pub(super) fn picks_follow(old: &OpParams, next: &OpParams, removed: Option<usize>, label: &str) -> Result<(), String> {
+pub(super) fn picks_follow(
+    old: &OpParams,
+    next: &OpParams,
+    removed: Option<usize>,
+    label: &str,
+) -> Result<(), String> {
     let (Some(before), Some(after)) = (holes_of(old), holes_of(next)) else {
         return Ok(());
     };
@@ -69,15 +76,31 @@ mod tests {
     use crate::path_picks::PathPick;
 
     fn hole(x: f64, r: f64) -> Hole {
-        Hole { xy: Point2::new(x, 0.0), radius: r, entry_z: 0.0, floor_z: -5.0, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(x, 0.0),
+            radius: r,
+            entry_z: 0.0,
+            floor_z: -5.0,
+            through: false,
+            stepped: false,
+        }
     }
 
     fn drill(holes: Vec<Hole>, start: Option<f64>, exit: Option<f64>) -> OpParams {
         let mut p = super::super::seed_params(super::super::OpType::Drill.ordinal());
-        if let OpParams::Drill { holes: h, picks, .. } = &mut p {
+        if let OpParams::Drill {
+            holes: h, picks, ..
+        } = &mut p
+        {
             *h = holes;
-            picks.start = start.map(|x| PathPick::xy(Point2::new(x, 0.0))).into_iter().collect();
-            picks.exit = exit.map(|x| PathPick::xy(Point2::new(x, 0.0))).into_iter().collect();
+            picks.start = start
+                .map(|x| PathPick::xy(Point2::new(x, 0.0)))
+                .into_iter()
+                .collect();
+            picks.exit = exit
+                .map(|x| PathPick::xy(Point2::new(x, 0.0)))
+                .into_iter()
+                .collect();
         }
         p
     }
@@ -100,12 +123,26 @@ mod tests {
 
     #[test]
     fn removing_the_start_or_the_exit_hole_is_refused_by_name() {
-        let p = drill(vec![hole(0.0, 2.0), hole(10.0, 2.0), hole(20.0, 2.0)], Some(10.0), Some(20.0));
+        let p = drill(
+            vec![hole(0.0, 2.0), hole(10.0, 2.0), hole(20.0, 2.0)],
+            Some(10.0),
+            Some(20.0),
+        );
         let why = picks_follow(&p, &without(&p, 1), Some(1), "Drill").expect_err("the start hole");
-        assert!(why.contains("hole 2 is the first hole") && why.contains("start point"), "{why}");
+        assert!(
+            why.contains("hole 2 is the first hole") && why.contains("start point"),
+            "{why}"
+        );
         let why = picks_follow(&p, &without(&p, 2), Some(2), "Drill").expect_err("the exit hole");
-        assert!(why.contains("hole 3 is the last hole") && why.contains("exit point"), "{why}");
-        assert_eq!(picks_follow(&p, &without(&p, 0), Some(0), "Drill"), Ok(()), "another hole goes; the points follow theirs");
+        assert!(
+            why.contains("hole 3 is the last hole") && why.contains("exit point"),
+            "{why}"
+        );
+        assert_eq!(
+            picks_follow(&p, &without(&p, 0), Some(0), "Drill"),
+            Ok(()),
+            "another hole goes; the points follow theirs"
+        );
     }
 
     #[test]
@@ -121,7 +158,11 @@ mod tests {
         let p = drill(vec![hole(0.0, 5.0)], Some(2.0), None);
         let why = picks_follow(&p, &with(&p, hole(3.0, 5.0)), None, "Drill").expect_err("re-snap");
         assert!(why.contains("move the start point from hole 1"), "{why}");
-        assert_eq!(picks_follow(&p, &with(&p, hole(30.0, 5.0)), None, "Drill"), Ok(()), "a far hole leaves the point");
+        assert_eq!(
+            picks_follow(&p, &with(&p, hole(30.0, 5.0)), None, "Drill"),
+            Ok(()),
+            "a far hole leaves the point"
+        );
     }
 
     #[test]
@@ -129,7 +170,11 @@ mod tests {
         // The exit point is in the circles of holes 1 and 3, on hole 3 (the
         // nearer centre). With hole 2 gone it stays on the same hole (now
         // number 2); with hole 3 gone it is refused, never moved to hole 1.
-        let p = drill(vec![hole(0.0, 5.0), hole(20.0, 2.0), hole(3.0, 5.0)], None, Some(2.0));
+        let p = drill(
+            vec![hole(0.0, 5.0), hole(20.0, 2.0), hole(3.0, 5.0)],
+            None,
+            Some(2.0),
+        );
         assert_eq!(picks_follow(&p, &without(&p, 1), Some(1), "Drill"), Ok(()));
         let why = picks_follow(&p, &without(&p, 2), Some(2), "Drill").expect_err("its own hole");
         assert!(why.contains("hole 3 is the last hole"), "{why}");

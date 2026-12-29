@@ -40,10 +40,17 @@ fn off_circle(moves: &[Move]) -> f64 {
     for m in moves {
         let (a, b) = (held.unwrap(), m.axis.map(p3).unwrap());
         held = Some(b);
-        let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
+        let (la, lb) = (
+            axis_to_angles([a.x, a.y, a.z]),
+            axis_to_angles([b.x, b.y, b.z]),
+        );
         for k in 0..=64 {
             let u = f64::from(k) / 64.0;
-            let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, 0.0];
+            let l = [
+                la[0] + (lb[0] - la[0]) * u,
+                la[1] + (lb[1] - la[1]) * u,
+                0.0,
+            ];
             worst = worst.max(angle(p3(angles_to_axis(l).unwrap()), slerp(a, b, u)));
         }
     }
@@ -55,12 +62,24 @@ fn a_turn_past_the_pole_is_cut_there_and_its_letters_keep_the_circle() {
     // 187.5 -> 180 degrees ends on the pole (the axis along -Y): the B
     // letter flips 180 -> 0 over the move. 187.5 -> 172.5 passes it.
     for kind in [MoveKind::Rapid, MoveKind::Feed] {
-        for (d0, d1, pieces) in [(187.5, 180.0, 3), (187.5, 172.5, 4), (-7.5, 7.5, 4), (180.0, 187.5, 3)] {
+        for (d0, d1, pieces) in [
+            (187.5, 180.0, 3),
+            (187.5, 172.5, 4),
+            (-7.5, 7.5, 4),
+            (180.0, 187.5, 3),
+        ] {
             let moves = turn_of(kind, d0, d1, about_x);
-            assert!(off_circle(&moves) > 0.05, "{d0} -> {d1}: the letters leave the circle uncut");
+            assert!(
+                off_circle(&moves) > 0.05,
+                "{d0} -> {d1}: the letters leave the circle uncut"
+            );
             let out = split_at_poles(moves.clone()).unwrap();
             assert_eq!(out.len(), pieces, "{d0} -> {d1}: {out:#?}");
-            assert!(off_circle(&out) < 1e-7, "{d0} -> {d1}: {}", off_circle(&out));
+            assert!(
+                off_circle(&out) < 1e-7,
+                "{d0} -> {d1}: {}",
+                off_circle(&out)
+            );
             // The pieces are the proved motion: one line, one circle, the
             // same ends, the same kind and feed.
             let (m, last) = (&moves[1], out.last().unwrap());
@@ -68,9 +87,16 @@ fn a_turn_past_the_pole_is_cut_there_and_its_letters_keep_the_circle() {
             for p in &out[1..] {
                 assert_eq!((p.kind, p.feed), (m.kind, m.feed));
                 let (ab, ap) = (m.to - m.from, p.to - m.from);
-                assert!(ab.cross(ap).dot(ab.cross(ap)).sqrt() < 1e-12, "{p:?} is off the line");
+                assert!(
+                    ab.cross(ap).dot(ab.cross(ap)).sqrt() < 1e-12,
+                    "{p:?} is off the line"
+                );
                 let a = p3(p.axis.unwrap());
-                let (t, ta, tb) = (angle(p3(about_x(d0)), p3(about_x(d1))), angle(p3(about_x(d0)), a), angle(a, p3(about_x(d1))));
+                let (t, ta, tb) = (
+                    angle(p3(about_x(d0)), p3(about_x(d1))),
+                    angle(p3(about_x(d0)), a),
+                    angle(a, p3(about_x(d1))),
+                );
                 assert!((ta + tb - t).abs() < 1e-9, "{p:?} is off the circle");
             }
         }
@@ -91,12 +117,32 @@ fn a_turn_past_the_pole_of_a_bar_tilted_about_y_is_cut_there() {
         };
         // Short turns and the long ones (to 170 degrees), where the cut
         // pose's `B` noise weighs the most.
-        for (d0, d1, pieces) in [(-7.5, 7.5, 4), (187.5, 172.5, 4), (-5.0, 10.0, 4), (187.5, 180.0, 3), (-20.0, 20.0, 4), (-45.0, 45.0, 4), (-85.0, 85.0, 4), (260.0, 100.0, 4)] {
+        for (d0, d1, pieces) in [
+            (-7.5, 7.5, 4),
+            (187.5, 172.5, 4),
+            (-5.0, 10.0, 4),
+            (187.5, 180.0, 3),
+            (-20.0, 20.0, 4),
+            (-45.0, 45.0, 4),
+            (-85.0, 85.0, 4),
+            (260.0, 100.0, 4),
+        ] {
             let moves = turn(d0, d1, tilted);
-            assert!(off_circle(&moves) > 0.05, "{tilt} deg, {d0} -> {d1}: the letters leave the circle uncut");
+            assert!(
+                off_circle(&moves) > 0.05,
+                "{tilt} deg, {d0} -> {d1}: the letters leave the circle uncut"
+            );
             let out = split_at_poles(moves.clone()).unwrap();
-            assert_eq!(out.len(), pieces, "{tilt} deg, {d0} -> {d1}: left whole: {out:#?}");
-            assert!(off_circle(&out) < 1e-7, "{tilt} deg, {d0} -> {d1}: {}", off_circle(&out));
+            assert_eq!(
+                out.len(),
+                pieces,
+                "{tilt} deg, {d0} -> {d1}: left whole: {out:#?}"
+            );
+            assert!(
+                off_circle(&out) < 1e-7,
+                "{tilt} deg, {d0} -> {d1}: {}",
+                off_circle(&out)
+            );
         }
     }
 }
@@ -116,9 +162,19 @@ fn a_short_turn_past_the_pole_is_cut_too() {
 
 #[test]
 fn a_turn_the_letters_follow_is_left_whole() {
-    for (d0, d1) in [(172.5, 180.0), (7.5, 0.0), (-82.5, -90.0), (90.0, 97.5), (30.0, 60.0)] {
+    for (d0, d1) in [
+        (172.5, 180.0),
+        (7.5, 0.0),
+        (-82.5, -90.0),
+        (90.0, 97.5),
+        (30.0, 60.0),
+    ] {
         let moves = turn(d0, d1, about_x);
-        assert_eq!(split_at_poles(moves.clone()).unwrap(), moves, "{d0} -> {d1}");
+        assert_eq!(
+            split_at_poles(moves.clone()).unwrap(),
+            moves,
+            "{d0} -> {d1}"
+        );
     }
 }
 
@@ -151,13 +207,23 @@ fn each_piece_ends_its_tip_and_its_pose_at_one_share_of_the_turn() {
             let tip = (p.to - m.from).dot(line) / line.dot(line);
             let pose = angle(a, p3(p.axis.unwrap())) / angle(a, b);
             let slack = SHORT / angle(a, b) + 1e-12;
-            assert!((tip - pose).abs() < slack, "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}");
+            assert!(
+                (tip - pose).abs() < slack,
+                "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}"
+            );
         }
-        let pole = if d0 > 90.0 { (180.0 - d0) / (d1 - d0) } else { (0.0 - d0) / (d1 - d0) };
+        let pole = if d0 > 90.0 {
+            (180.0 - d0) / (d1 - d0)
+        } else {
+            (0.0 - d0) / (d1 - d0)
+        };
         let flip = &out[2];
         assert_eq!(flip.from, flip.to, "the flip does not travel");
         let at = (flip.to - m.from).dot(line) / line.dot(line);
-        assert!((at - pole).abs() < 1e-9, "{d0} -> {d1}: the flip stands at {at}, the pole at {pole}");
+        assert!(
+            (at - pole).abs() < 1e-9,
+            "{d0} -> {d1}: the flip stands at {at}, the pole at {pole}"
+        );
     }
 }
 
@@ -168,8 +234,15 @@ fn each_piece_ends_its_tip_and_its_pose_at_one_share_of_the_turn() {
 fn an_arc_and_an_unposed_move_are_left_whole() {
     let moves = turn(-7.5, 7.5, about_x);
     let mut arc = moves[1];
-    arc.arc = Some(crate::cl::ArcMove { center: crate::geo2d::Point2::new(1.0, 0.0), ccw: true, plane: crate::cl::ArcPlane::Yz });
-    assert_eq!(split_at_poles(vec![moves[0], arc]).unwrap(), vec![moves[0], arc]);
+    arc.arc = Some(crate::cl::ArcMove {
+        center: crate::geo2d::Point2::new(1.0, 0.0),
+        ccw: true,
+        plane: crate::cl::ArcPlane::Yz,
+    });
+    assert_eq!(
+        split_at_poles(vec![moves[0], arc]).unwrap(),
+        vec![moves[0], arc]
+    );
     let mut bare = moves[1];
     bare.axis = None;
     bare.to = bare.from;
@@ -178,9 +251,16 @@ fn an_arc_and_an_unposed_move_are_left_whole() {
     let out = split_at_poles(vec![moves[0], bare, next]).unwrap();
     assert_eq!(&out[..2], &[moves[0], bare]);
     assert_eq!(out.len(), 5, "{out:#?}");
-    let walked: Vec<Move> = std::iter::once(out[0]).chain(out[2..].iter().copied()).collect();
+    let walked: Vec<Move> = std::iter::once(out[0])
+        .chain(out[2..].iter().copied())
+        .collect();
     assert!(off_circle(&walked) < 1e-7);
-    assert!(out[2..].iter().all(|m| m.from == next.from && m.to == next.to), "a turn in place stays in place: {out:#?}");
+    assert!(
+        out[2..]
+            .iter()
+            .all(|m| m.from == next.from && m.to == next.to),
+        "a turn in place stays in place: {out:#?}"
+    );
 }
 
 /// A turn through the pole whose pieces would still leave the circle is
@@ -193,6 +273,9 @@ fn a_turn_whose_pieces_still_leave_the_circle_is_left_whole() {
     for m in &mut moves[..1] {
         m.axis = m.axis.map(|a| [-0.0, a[1], a[2]]);
     }
-    assert!(off_circle(&moves) > 0.05, "the turn leaves the circle uncut");
+    assert!(
+        off_circle(&moves) > 0.05,
+        "the turn leaves the circle uncut"
+    );
     assert_eq!(split_at_poles(moves.clone()).unwrap(), moves);
 }

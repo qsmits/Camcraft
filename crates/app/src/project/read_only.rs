@@ -13,11 +13,18 @@ use std::path::Path;
 /// project file `opened`. `Ok` when the document is not read-only, has no
 /// file, or `target` is a different file (Save As). The reason names the
 /// file.
-pub fn refuse_read_only_save(opened: Option<&Path>, read_only: bool, target: &Path) -> Result<(), String> {
+pub fn refuse_read_only_save(
+    opened: Option<&Path>,
+    read_only: bool,
+    target: &Path,
+) -> Result<(), String> {
     match opened {
         Some(own) if read_only && same_file(own, target) => {
             tracing::warn!(file = %crate::logging::file_name(target), "project not saved: open read-only");
-            Err(format!("{} is open read-only; write your copy to a different file", target.display()))
+            Err(format!(
+                "{} is open read-only; write your copy to a different file",
+                target.display()
+            ))
         }
         _ => Ok(()),
     }
@@ -29,5 +36,6 @@ pub fn refuse_read_only_save(opened: Option<&Path>, read_only: bool, target: &Pa
 /// path that does not exist is compared by its spelling only. The
 /// overwrite guard (`DiskStamp::changed`) uses the same rule (#4779).
 pub(super) fn same_file(a: &Path, b: &Path) -> bool {
-    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+    a == b
+        || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
 }

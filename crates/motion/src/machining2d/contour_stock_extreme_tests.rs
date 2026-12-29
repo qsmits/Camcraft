@@ -5,7 +5,7 @@
 //! Provenance: our own regression for a fuzz finding; no outside source.
 
 use crate::geo2d::{Loop, Point2, Region};
-use crate::machining2d::{contour, ContourParams, Lead, Side, MAX_STOCK_TO_LEAVE_MM};
+use crate::machining2d::{ContourParams, Lead, MAX_STOCK_TO_LEAVE_MM, Side, contour};
 
 fn params(stock_to_leave: f64) -> ContourParams {
     ContourParams {
@@ -51,9 +51,16 @@ fn a_stock_to_leave_past_the_bound_is_refused_before_generation() {
     let region = small_square();
     let t = std::time::Instant::now();
     let err = contour(&region, &params(1.0e9)).expect_err("1e9 must refuse, not hang");
-    assert!(t.elapsed() < std::time::Duration::from_secs(5), "took {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        t.elapsed()
+    );
     let msg = err.to_string();
-    assert!(msg.contains("stock_to_leave must be at most 1000 mm"), "{msg}");
+    assert!(
+        msg.contains("stock_to_leave must be at most 1000 mm"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -62,5 +69,9 @@ fn a_large_accepted_stock_to_leave_returns_in_bounded_time() {
     let p = params(MAX_STOCK_TO_LEAVE_MM);
     let t = std::time::Instant::now();
     let _ = contour(&region, &p); // Ok or a clean Err; it must return.
-    assert!(t.elapsed() < std::time::Duration::from_secs(5), "took {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        t.elapsed()
+    );
 }

@@ -10,7 +10,9 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{contour, contour_avoid, pocket, ContourParams, Lead, PocketParams, PocketStrategy, Side};
+use camcraft_motion::machining2d::{
+    ContourParams, Lead, PocketParams, PocketStrategy, Side, contour, contour_avoid, pocket,
+};
 
 use super::contour_avoid_ring_start::{LEAD, item, params as item_params, square};
 
@@ -18,13 +20,15 @@ const CLEAR: f64 = 5.0;
 const HOP: f64 = 2.0;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -62,15 +66,26 @@ fn unclear_entries(t: &Toolpath, what: &str, levels: usize) -> Vec<String> {
     let ph = Links::PLANAR.approach.plunge_height;
     let tr = transitions(t);
     if tr.len() != levels {
-        return vec![format!("{what}: {} level changes, not {levels}: {:?}", tr.len(), t.notes)];
+        return vec![format!(
+            "{what}: {} level changes, not {levels}: {:?}",
+            tr.len(),
+            t.notes
+        )];
     }
     let mut bad = Vec::new();
     for (above, below, ms) in &tr {
-        if let Some(m) = ms.iter().find(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && m.to.z < above + ph - 1e-6) {
+        if let Some(m) = ms.iter().find(|m| {
+            m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && m.to.z < above + ph - 1e-6
+        }) {
             bad.push(format!("{what}: {above} -> {below}: rapid down to Z {:.3}, nearer than the plunge height {ph} to the floor above", m.to.z));
         }
-        if !ms.iter().any(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9) {
-            bad.push(format!("{what}: {above} -> {below} does not descend by a feed: {ms:?}"));
+        if !ms
+            .iter()
+            .any(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9)
+        {
+            bad.push(format!(
+                "{what}: {above} -> {below} does not descend by a feed: {ms:?}"
+            ));
         }
     }
     bad
@@ -142,9 +157,21 @@ fn every_lower_level_entry_rapids_to_plunge_height_above_the_floor() {
         for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge, Entry3D::Arc] {
             for lead in [Lead::None, Lead::Arc { radius: 2.0 }] {
                 for level in LIFTS {
-                    let p = ContourParams { side, entry, lead, ..wall(Links { level, ..Links::PLANAR }) };
+                    let p = ContourParams {
+                        side,
+                        entry,
+                        lead,
+                        ..wall(Links {
+                            level,
+                            ..Links::PLANAR
+                        })
+                    };
                     let t = contour(&r, &p).expect("contour");
-                    bad.extend(unclear_entries(&t, &format!("contour {side:?} {entry:?} {lead:?}, {level:?}"), 2));
+                    bad.extend(unclear_entries(
+                        &t,
+                        &format!("contour {side:?} {entry:?} {lead:?}, {level:?}"),
+                        2,
+                    ));
                 }
             }
         }
@@ -152,8 +179,22 @@ fn every_lower_level_entry_rapids_to_plunge_height_above_the_floor() {
     let r = rect(0.0, 0.0, 60.0, 40.0);
     for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge] {
         for level in LIFTS {
-            let t = pocket(&r, &pp(entry, Links { level, ..Links::PLANAR })).expect("pocket");
-            bad.extend(unclear_entries(&t, &format!("pocket {entry:?}, {level:?}"), 2));
+            let t = pocket(
+                &r,
+                &pp(
+                    entry,
+                    Links {
+                        level,
+                        ..Links::PLANAR
+                    },
+                ),
+            )
+            .expect("pocket");
+            bad.extend(unclear_entries(
+                &t,
+                &format!("pocket {entry:?}, {level:?}"),
+                2,
+            ));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -161,14 +202,28 @@ fn every_lower_level_entry_rapids_to_plunge_height_above_the_floor() {
 
 /// Where each downward rapid of the path ends.
 fn stops(t: &Toolpath) -> Vec<f64> {
-    t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9).map(|m| m.to.z).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9)
+        .map(|m| m.to.z)
+        .collect()
 }
 
 /// The pocket of #9374: 40 mm square, Top Z 36.5, levels 32.5, 28.5, 24.5
 /// and 24, a Ramp transition at 15 degrees.
 fn ramped(entry: Entry3D, level: Link, to_depth: bool) -> ContourParams {
-    let approach = Approach { ramp_to_depth: to_depth, overlap: 2.0, ..Links::PLANAR.approach };
-    let links = Links { level, transition: Some(Entry3D::Ramp), ramp_angle: 15.0, approach, ..Links::PLANAR };
+    let approach = Approach {
+        ramp_to_depth: to_depth,
+        overlap: 2.0,
+        ..Links::PLANAR.approach
+    };
+    let links = Links {
+        level,
+        transition: Some(Entry3D::Ramp),
+        ramp_angle: 15.0,
+        approach,
+        ..Links::PLANAR
+    };
     ContourParams {
         side: Side::Inside,
         entry,
@@ -191,13 +246,18 @@ fn a_ramp_to_depth_after_another_entry_starts_over_the_top_and_not_on_the_floor_
     let r = rect(0.0, 0.0, 40.0, 40.0);
     for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge, Entry3D::Arc] {
         for level in LIFTS {
-            let at = |to_depth| stops(&contour(&r, &ramped(entry, level, to_depth)).expect("contour"));
+            let at =
+                |to_depth| stops(&contour(&r, &ramped(entry, level, to_depth)).expect("contour"));
             let what = format!("{entry:?}, {level:?}");
             let on = at(true);
             assert_eq!(on.len(), 4, "{what}: one rapid down for each level: {on:?}");
             assert!(on.iter().all(|z| (z - 38.5).abs() < 1e-9), "{what}: {on:?}");
             if entry != Entry3D::Ramp {
-                assert_eq!(on[..2], at(false)[..2], "{what}: the first two levels start as those of the plain ramp");
+                assert_eq!(
+                    on[..2],
+                    at(false)[..2],
+                    "{what}: the first two levels start as those of the plain ramp"
+                );
             }
         }
     }
@@ -211,10 +271,24 @@ fn a_ramp_to_depth_beside_an_item_does_not_start_on_the_floor_above() {
     for entry in [Entry3D::Helix, Entry3D::Plunge, Entry3D::Arc] {
         for level in LIFTS {
             let mut p = item_params(entry, LEAD, level);
-            (p.links.transition, p.links.ramp_angle, p.links.approach.ramp_to_depth) = (Some(Entry3D::Ramp), 15.0, true);
-            let t = contour_avoid(&square(20.0), &p, &item(-2.0, -2.0, 3.0)).expect("a pocket with an item in its middle");
-            assert_eq!(transitions(&t).len(), 1, "{entry:?}, {level:?}: two levels: {:?}", t.notes);
-            assert!(stops(&t).iter().all(|&z| z >= -3.0 - 1e-9), "{entry:?}, {level:?}: {:?}", stops(&t));
+            (
+                p.links.transition,
+                p.links.ramp_angle,
+                p.links.approach.ramp_to_depth,
+            ) = (Some(Entry3D::Ramp), 15.0, true);
+            let t = contour_avoid(&square(20.0), &p, &item(-2.0, -2.0, 3.0))
+                .expect("a pocket with an item in its middle");
+            assert_eq!(
+                transitions(&t).len(),
+                1,
+                "{entry:?}, {level:?}: two levels: {:?}",
+                t.notes
+            );
+            assert!(
+                stops(&t).iter().all(|&z| z >= -3.0 - 1e-9),
+                "{entry:?}, {level:?}: {:?}",
+                stops(&t)
+            );
         }
     }
 }
@@ -231,15 +305,38 @@ fn a_ramp_to_depth_that_does_not_fit_over_the_top_dives_by_name() {
         let at = |to_depth, center_cutting| {
             let mut p = ramped(Entry3D::Helix, level, to_depth);
             (p.bottom_z, p.links.ramp_angle) = (28.5, 3.0);
-            (p.links.approach.ramp_max_len, p.links.approach.center_cutting) = (1.0, center_cutting);
+            (
+                p.links.approach.ramp_max_len,
+                p.links.approach.center_cutting,
+            ) = (1.0, center_cutting);
             contour(&r, &p)
         };
-        let (on, off) = (at(true, true).expect("contour"), at(false, true).expect("contour"));
-        assert_eq!((&on.moves, &on.notes), (&off.moves, &off.notes), "{level:?}");
-        assert!(on.notes.iter().any(|n| n.contains(too_short)), "{level:?}: {:?}", on.notes);
-        assert!(stops(&on).iter().all(|&z| z >= 34.5 - 1e-9), "{level:?}: {:?}", stops(&on));
-        let refused = at(true, false).expect_err("a tool that does not cut at its center").to_string();
-        assert!(refused.contains("not centre-cutting") && refused.contains(too_short), "{level:?}: {refused}");
+        let (on, off) = (
+            at(true, true).expect("contour"),
+            at(false, true).expect("contour"),
+        );
+        assert_eq!(
+            (&on.moves, &on.notes),
+            (&off.moves, &off.notes),
+            "{level:?}"
+        );
+        assert!(
+            on.notes.iter().any(|n| n.contains(too_short)),
+            "{level:?}: {:?}",
+            on.notes
+        );
+        assert!(
+            stops(&on).iter().all(|&z| z >= 34.5 - 1e-9),
+            "{level:?}: {:?}",
+            stops(&on)
+        );
+        let refused = at(true, false)
+            .expect_err("a tool that does not cut at its center")
+            .to_string();
+        assert!(
+            refused.contains("not centre-cutting") && refused.contains(too_short),
+            "{level:?}: {refused}"
+        );
     }
 }
 
@@ -253,7 +350,10 @@ fn a_ramp_to_depth_after_another_entry_starts_over_the_carried_stock() {
             let mut p = ramped(entry, level, true);
             p.links.approach.material_top = Some(38.5);
             let on = stops(&contour(&r, &p).expect("contour"));
-            assert!(on.len() == 4 && on.iter().all(|z| (z - 40.5).abs() < 1e-9), "{entry:?}, {level:?}: {on:?}");
+            assert!(
+                on.len() == 4 && on.iter().all(|z| (z - 40.5).abs() < 1e-9),
+                "{entry:?}, {level:?}: {on:?}"
+            );
         }
     }
 }
@@ -265,15 +365,40 @@ fn a_ramp_to_depth_after_another_entry_starts_over_the_carried_stock() {
 #[test]
 fn a_lifted_ramp_that_does_not_fit_feeds_down_and_ramps_from_the_floor() {
     let r = rect(0.0, 0.0, 30.0, 20.0);
-    let approach = Approach { ramp_angle: 1.0, ramp_max_len: 1.0, center_cutting: true, ..Links::PLANAR.approach };
+    let approach = Approach {
+        ramp_angle: 1.0,
+        ramp_max_len: 1.0,
+        center_cutting: true,
+        ..Links::PLANAR.approach
+    };
     for level in LIFTS {
-        let p = PocketParams { bottom_z: -3.0, stepdown: 1.0, ..pp(Entry3D::Ramp, Links { level, approach, ..Links::PLANAR }) };
+        let p = PocketParams {
+            bottom_z: -3.0,
+            stepdown: 1.0,
+            ..pp(
+                Entry3D::Ramp,
+                Links {
+                    level,
+                    approach,
+                    ..Links::PLANAR
+                },
+            )
+        };
         let t = pocket(&r, &p).expect("pocket");
         let tr = transitions(&t);
         assert_eq!(tr.len(), 2, "{level:?}: {:?}", t.notes);
         for (above, below, ms) in &tr {
-            let dive = ms.iter().find(|m| m.kind != MoveKind::Rapid && m.to.z < above - 1e-9 && m.from.x == m.to.x && m.from.y == m.to.y);
-            assert!(dive.is_none(), "{level:?}: {above} -> {below} dives into the level's stock: {dive:?}, {:?}", t.notes);
+            let dive = ms.iter().find(|m| {
+                m.kind != MoveKind::Rapid
+                    && m.to.z < above - 1e-9
+                    && m.from.x == m.to.x
+                    && m.from.y == m.to.y
+            });
+            assert!(
+                dive.is_none(),
+                "{level:?}: {above} -> {below} dives into the level's stock: {dive:?}, {:?}",
+                t.notes
+            );
         }
         assert_clear_entries(&t, &format!("short ramp pocket, {level:?}"), 2);
     }

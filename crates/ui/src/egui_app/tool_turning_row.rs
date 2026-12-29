@@ -121,11 +121,28 @@ mod tests {
 
     #[test]
     fn the_editor_draft_carries_the_turning_data_through_apply() {
-        let insert = catalog().into_iter().find(|(n, _)| *n == "TN-1600-0R8").map(|(_, t)| t);
-        let Some(mut t) = insert else { panic!("catalog insert") };
-        assert_eq!(ToolUi::from_tool("TN", &t, true).to_tool().turning, None, "unstated stays unstated");
-        let d = TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(2500.0) };
+        let insert = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "TN-1600-0R8")
+            .map(|(_, t)| t);
+        let Some(mut t) = insert else {
+            panic!("catalog insert")
+        };
+        assert_eq!(
+            ToolUi::from_tool("TN", &t, true).to_tool().turning,
+            None,
+            "unstated stays unstated"
+        );
+        let d = TurningData {
+            vc: 170.0,
+            feed_per_rev: 0.2,
+            max_rpm: Some(2500.0),
+        };
         t.turning = Some(d);
-        assert_eq!(ToolUi::from_tool("TN", &t, true).to_tool().turning, Some(d), "stated data survives an Apply");
+        assert_eq!(
+            ToolUi::from_tool("TN", &t, true).to_tool().turning,
+            Some(d),
+            "stated data survives an Apply"
+        );
     }
 }

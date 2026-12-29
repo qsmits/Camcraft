@@ -4,12 +4,14 @@
 //! Provenance: our own UI tests over `wcs_page`, `wcs_footer`, and `post_dialog`;
 //! no vendor material consulted.
 
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, LoadMachine, SelectPost,
+};
 use camcraft_app::machine::{AxisLimits, Machine};
+use camcraft_app::operation::SrcRef;
 use camcraft_app::posting;
 use camcraft_app::schema::{PostOptions, PostRef, WcsRotationOutput};
 use camcraft_app::stock::StockShape;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, LoadMachine, SelectPost};
-use camcraft_app::operation::SrcRef;
 
 use super::super::post_dialog_keys_tests::frame as post_dialog_frame;
 use super::*;
@@ -19,9 +21,21 @@ fn capable_machine() -> Machine {
         model: "UI-G68-VMC".into(),
         kind: Some("mill".into()),
         axes: vec![
-            AxisLimits { name: "X".into(), travel: Some((-250.0, 250.0)), ..Default::default() },
-            AxisLimits { name: "Y".into(), travel: Some((-250.0, 250.0)), ..Default::default() },
-            AxisLimits { name: "Z".into(), travel: Some((-200.0, 200.0)), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                travel: Some((-250.0, 250.0)),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                travel: Some((-250.0, 250.0)),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Z".into(),
+                travel: Some((-200.0, 200.0)),
+                ..Default::default()
+            },
         ],
         spindles: Some(1),
         safe_retract_z: Some(200.0),
@@ -36,7 +50,11 @@ fn wcs_page_warns_when_turned_about_z_in_bake_mode_and_clears_when_square_or_con
     {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::SetStock {
-            shape: StockShape::Box { dx: 60.0, dy: 20.0, dz: 20.0 },
+            shape: StockShape::Box {
+                dx: 60.0,
+                dy: 20.0,
+                dz: 20.0,
+            },
             pos: [0.0, 0.0, 0.0],
             yaw_deg: 0.0,
         });
@@ -81,16 +99,16 @@ fn wcs_page_warns_when_turned_about_z_in_bake_mode_and_clears_when_square_or_con
             pitch_deg: 0.0,
             yaw_deg: 90.0,
         });
-        st.history
-            .execute(
-                &st.world,
-                LoadMachine::new(&st.world, "g68.mch".into(), Some(capable_machine()))
-                    .expect("load machine"),
-            );
-        st.pending.push_back(CommandKind::SetPostOptions(PostOptions {
-            wcs_rotation: WcsRotationOutput::Control,
-            ..Default::default()
-        }));
+        st.history.execute(
+            &st.world,
+            LoadMachine::new(&st.world, "g68.mch".into(), Some(capable_machine()))
+                .expect("load machine"),
+        );
+        st.pending
+            .push_back(CommandKind::SetPostOptions(PostOptions {
+                wcs_rotation: WcsRotationOutput::Control,
+                ..Default::default()
+            }));
     }
     h.run_steps(3);
     assert!(
@@ -103,7 +121,11 @@ fn wcs_page_warns_when_turned_about_z_in_bake_mode_and_clears_when_square_or_con
 fn post_dialog_warns_before_posting_when_wcs_is_turned_about_z_in_bake_mode() {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box { dx: 60.0, dy: 20.0, dz: 20.0 },
+        shape: StockShape::Box {
+            dx: 60.0,
+            dy: 20.0,
+            dz: 20.0,
+        },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -154,7 +176,10 @@ fn post_dialog_warns_before_posting_when_wcs_is_turned_about_z_in_bake_mode() {
         )
         .expect("create op"),
     );
-    state.history.execute(&state.world, GenerateOperation::new(&state.world, "Face1").expect("gen"));
+    state.history.execute(
+        &state.world,
+        GenerateOperation::new(&state.world, "Face1").expect("gen"),
+    );
     state.pending.push_back(CommandKind::PostProgramDialog);
     state.drain_actions();
 
@@ -168,7 +193,8 @@ fn post_dialog_warns_before_posting_when_wcs_is_turned_about_z_in_bake_mode() {
         "Post dialog must show Bake mode warning before posting"
     );
     assert!(
-        h.query_by_label_contains("Grbl 1.1 (built-in) does not support G68 / ROT").is_some(),
+        h.query_by_label_contains("Grbl 1.1 (built-in) does not support G68 / ROT")
+            .is_some(),
         "Post dialog warning must name Grbl 1.1 when it lacks G68 / ROT"
     );
 

@@ -39,7 +39,11 @@ impl SeparationReason {
 
     /// How many gaps the slot holds: 0 or 1 (the leak test reads it).
     pub(crate) fn len(&self) -> usize {
-        self.slot.lock().ok().and_then(|s| s.as_ref().and_then(|(_, g)| g.as_ref().map(|_| 1))).unwrap_or(0)
+        self.slot
+            .lock()
+            .ok()
+            .and_then(|s| s.as_ref().and_then(|(_, g)| g.as_ref().map(|_| 1)))
+            .unwrap_or(0)
     }
 }
 
@@ -55,10 +59,14 @@ pub(crate) fn gap(state: &State) -> Option<Arc<IssueRow>> {
     }
     let inputs = separation_inputs(&state.world);
     #[cfg(test)]
-    cache.inputs_built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    cache
+        .inputs_built
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let _span = crate::frame_cost::span("issues_separation");
     #[cfg(test)]
-    cache.built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    cache
+        .built
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let g = separation_gap_of(&state.world, &inputs).map(|g| {
         Arc::new(IssueRow {
             level: Level::Failed,
@@ -82,7 +90,11 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
 pub(crate) fn post_row(ui: &mut egui::Ui, state: &State, words: &str) {
     solidcraft_ui_kit::value_row(ui, "Post", words);
     if gap(state).is_some() {
-        solidcraft_ui_kit::status_line(ui, NEEDS_SEPARATION, solidcraft_ui_kit::StatusTone::Warning);
+        solidcraft_ui_kit::status_line(
+            ui,
+            NEEDS_SEPARATION,
+            solidcraft_ui_kit::StatusTone::Warning,
+        );
     }
 }
 

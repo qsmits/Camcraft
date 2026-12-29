@@ -45,7 +45,10 @@ pub(super) struct GougeBudget {
 
 impl GougeBudget {
     /// The budget every shipped verdict scans under.
-    pub(super) const SHIPPED: GougeBudget = GougeBudget { exact: 60_000_000, tests: 1_000_000_000 };
+    pub(super) const SHIPPED: GougeBudget = GougeBudget {
+        exact: 60_000_000,
+        tests: 1_000_000_000,
+    };
 }
 
 /// The work one gouge scan did.
@@ -72,8 +75,14 @@ struct Aabb {
 }
 
 impl Aabb {
-    const EMPTY: Aabb = Aabb { lo: [f64::INFINITY; 3], hi: [f64::NEG_INFINITY; 3] };
-    const ALL: Aabb = Aabb { lo: [f64::NEG_INFINITY; 3], hi: [f64::INFINITY; 3] };
+    const EMPTY: Aabb = Aabb {
+        lo: [f64::INFINITY; 3],
+        hi: [f64::NEG_INFINITY; 3],
+    };
+    const ALL: Aabb = Aabb {
+        lo: [f64::NEG_INFINITY; 3],
+        hi: [f64::INFINITY; 3],
+    };
 
     fn of(ps: &[Point3]) -> Aabb {
         let mut b = Aabb::EMPTY;
@@ -117,10 +126,21 @@ impl Aabb {
 fn facet_box(t: &Triangle) -> Aabb {
     let b = Aabb::of(&[t.a, t.b, t.c]);
     let ext = (0..3).map(|k| b.hi[k] - b.lo[k]).fold(0.0, f64::max);
-    let (e0, e1) = ((t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z), (t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z));
-    let n = (e0.1 * e1.2 - e0.2 * e1.1, e0.2 * e1.0 - e0.0 * e1.2, e0.0 * e1.1 - e0.1 * e1.0);
+    let (e0, e1) = (
+        (t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z),
+        (t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z),
+    );
+    let n = (
+        e0.1 * e1.2 - e0.2 * e1.1,
+        e0.2 * e1.0 - e0.0 * e1.2,
+        e0.0 * e1.1 - e0.1 * e1.0,
+    );
     let nn = n.0 * n.0 + n.1 * n.1 + n.2 * n.2;
-    if nn > 1e-24 && nn < 1e-12 * ext.powi(4) { Aabb::ALL } else { b }
+    if nn > 1e-24 && nn < 1e-12 * ext.powi(4) {
+        Aabb::ALL
+    } else {
+        b
+    }
 }
 
 /// The deepest stand of the model inside the balls swept along `segs`, and
@@ -137,12 +157,19 @@ pub(super) fn facet_gouge_within(
     budget: GougeBudget,
     prune: bool,
 ) -> Result<(f64, Point2, GougeWork), StockError> {
-    let GougeLattice { x0, y0, cell, nx, ny } = lat;
+    let GougeLattice {
+        x0,
+        y0,
+        cell,
+        nx,
+        ny,
+    } = lat;
     let mut work = GougeWork::default();
     if segs.is_empty() || facets.is_empty() {
         return Ok((0.0, Point2::new(0.0, 0.0), work));
     }
-    let fx = |v: f64, o: f64, n: usize| ((v - o) / cell).floor().clamp(0.0, n as f64 - 1.0) as usize;
+    let fx =
+        |v: f64, o: f64, n: usize| ((v - o) / cell).floor().clamp(0.0, n as f64 - 1.0) as usize;
     // Facet bins: every triangle in every cell its XY bounding box
     // touches - the `part_surface` rasterization shape, now answering
     // "which surfaces live near this stretch of path". Each bin keeps the
@@ -161,8 +188,14 @@ pub(super) fn facet_gouge_within(
         for p in [a, b, c] {
             span = span.max(p.x.abs()).max(p.y.abs()).max(p.z.abs());
         }
-        let (i0, i1) = (fx(a.x.min(b.x).min(c.x), x0, nx), fx(a.x.max(b.x).max(c.x), x0, nx));
-        let (j0, j1) = (fx(a.y.min(b.y).min(c.y), y0, ny), fx(a.y.max(b.y).max(c.y), y0, ny));
+        let (i0, i1) = (
+            fx(a.x.min(b.x).min(c.x), x0, nx),
+            fx(a.x.max(b.x).max(c.x), x0, nx),
+        );
+        let (j0, j1) = (
+            fx(a.y.min(b.y).min(c.y), y0, ny),
+            fx(a.y.max(b.y).max(c.y), y0, ny),
+        );
         for iy in j0..=j1 {
             for ix in i0..=i1 {
                 bins[ix + iy * nx].push(fi as u32);
@@ -170,12 +203,21 @@ pub(super) fn facet_gouge_within(
             }
         }
     }
-    let bulges: Vec<f64> = (0..segs.len()).map(|si| arcs.get(si).copied().flatten().map_or(0.0, |a| a.bulge())).collect();
+    let bulges: Vec<f64> = (0..segs.len())
+        .map(|si| arcs.get(si).copied().flatten().map_or(0.0, |a| a.bulge()))
+        .collect();
     for (si, ((sa, sb), bulge)) in segs.iter().zip(&bulges).enumerate() {
         // The arc piece's own ends count too: they may stand off the chord's.
-        let ends = arcs.get(si).copied().flatten().map_or([*sa, *sb], |a| a.ends());
+        let ends = arcs
+            .get(si)
+            .copied()
+            .flatten()
+            .map_or([*sa, *sb], |a| a.ends());
         for p in [sa, sb, &ends[0], &ends[1]] {
-            span = span.max(p.x.abs() + bulge).max(p.y.abs() + bulge).max(p.z.abs() + bulge);
+            span = span
+                .max(p.x.abs() + bulge)
+                .max(p.y.abs() + bulge)
+                .max(p.z.abs() + bulge);
         }
     }
     let eps = 2e-8 * span + 1e-12;
@@ -204,8 +246,16 @@ pub(super) fn facet_gouge_within(
         // mostly along - so slices are few and per-slice bands thin
         // (slope at most 1, so a slice's band costs O(r/cell)).
         let xmajor = (sb.x - sa.x).abs() >= (sb.y - sa.y).abs();
-        let (ua, va, ub, vb) = if xmajor { (sa.x, sa.y, sb.x, sb.y) } else { (sa.y, sa.x, sb.y, sb.x) };
-        let (u0, o_u, v0, o_v) = if xmajor { (x0, nx, y0, ny) } else { (y0, ny, x0, nx) };
+        let (ua, va, ub, vb) = if xmajor {
+            (sa.x, sa.y, sb.x, sb.y)
+        } else {
+            (sa.y, sa.x, sb.y, sb.x)
+        };
+        let (u0, o_u, v0, o_v) = if xmajor {
+            (x0, nx, y0, ny)
+        } else {
+            (y0, ny, x0, nx)
+        };
         let (du, dv) = (ub - ua, vb - va);
         let (umin, umax) = (ua.min(ub), ua.max(ub));
         // Columns whose grown window can reach the segment at all:
@@ -213,17 +263,26 @@ pub(super) fn facet_gouge_within(
         // every segment point and can only contribute dev <= 0.
         let (k0, k1) = (fx(umin - r_walk, u0, o_u), fx(umax + r_walk, u0, o_u));
         for k in k0..=k1 {
-            let (w0, w1) = ((u0 + k as f64 * cell - r_walk).max(umin), (u0 + (k + 1) as f64 * cell + r_walk).min(umax));
+            let (w0, w1) = (
+                (u0 + k as f64 * cell - r_walk).max(umin),
+                (u0 + (k + 1) as f64 * cell + r_walk).min(umax),
+            );
             if w0 > w1 {
                 continue; // outside the path's reach in u
             }
             let (ta, tb) = if du.abs() > f64::EPSILON {
-                (((w0 - ua) / du).clamp(0.0, 1.0), ((w1 - ua) / du).clamp(0.0, 1.0))
+                (
+                    ((w0 - ua) / du).clamp(0.0, 1.0),
+                    ((w1 - ua) / du).clamp(0.0, 1.0),
+                )
             } else {
                 (0.0, 1.0) // a plunge: the whole segment is one u
             };
             let (vy0, vy1) = (va + dv * ta, va + dv * tb);
-            let (l0, l1) = (fx(vy0.min(vy1) - r_walk, v0, o_v), fx(vy0.max(vy1) + r_walk, v0, o_v));
+            let (l0, l1) = (
+                fx(vy0.min(vy1) - r_walk, v0, o_v),
+                fx(vy0.max(vy1) + r_walk, v0, o_v),
+            );
             for l in l0..=l1 {
                 let (ix, iy) = if xmajor { (k, l) } else { (l, k) };
                 let bin = ix + iy * nx;
@@ -269,7 +328,10 @@ pub(super) fn facet_gouge_within(
                     let dev = r - d;
                     if dev > best {
                         best = dev;
-                        at = Point2::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0);
+                        at = Point2::new(
+                            (t.a.x + t.b.x + t.c.x) / 3.0,
+                            (t.a.y + t.b.y + t.c.y) / 3.0,
+                        );
                     }
                 }
             }

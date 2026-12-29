@@ -29,14 +29,24 @@ pub(super) fn crosses(new: &[Move], coarse: &[Move]) -> bool {
     }
     let old = coarse.len();
     let path = Toolpath::new(coarse.iter().chain(new).cloned().collect());
-    crossed_pairs(&path, ARC_FIT_TOL).iter().any(|&[a, b]| a < old && b >= old)
+    crossed_pairs(&path, ARC_FIT_TOL)
+        .iter()
+        .any(|&[a, b]| a < old && b >= old)
 }
 
 /// The keep-down link from the tool's point to `to` on the plane `z`,
 /// asked the same: a link on a plane that the coarse leg also cut.
 pub(super) fn link_crosses(b: &PathBuilder, to: Point2, z: f64, coarse: &[Move]) -> bool {
     let at = b.at();
-    crosses(&[Move::new(MoveKind::Feed, Point3::new(at.x, at.y, z), Point3::new(to.x, to.y, z), None)], coarse)
+    crosses(
+        &[Move::new(
+            MoveKind::Feed,
+            Point3::new(at.x, at.y, z),
+            Point3::new(to.x, to.y, z),
+            None,
+        )],
+        coarse,
+    )
 }
 
 #[cfg(test)]
@@ -44,7 +54,12 @@ mod tests {
     use super::*;
 
     fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(a.0, a.1, a.2), Point3::new(b.0, b.1, b.2), Some(100.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a.0, a.1, a.2),
+            Point3::new(b.0, b.1, b.2),
+            Some(100.0),
+        )
     }
 
     #[test]
@@ -54,9 +69,15 @@ mod tests {
         assert!(crosses(&[feed((0.0, -5.0, 1.0), (0.0, 5.0, 0.0))], &coarse));
         // The bands overlap, but this one passes (0, 0) at Z 0.8.
         let over = [feed((0.0, -5.0, 1.0), (0.0, 5.0, 0.6))];
-        assert!(moves_cross_prior(&over, &coarse), "the band test alone would refuse it");
+        assert!(
+            moves_cross_prior(&over, &coarse),
+            "the band test alone would refuse it"
+        );
         assert!(!crosses(&over, &coarse));
-        assert!(!crosses(&[feed((0.0, -5.0, 1.0), (0.0, 5.0, 0.0))], &[]), "no coarse leg");
+        assert!(
+            !crosses(&[feed((0.0, -5.0, 1.0), (0.0, 5.0, 0.0))], &[]),
+            "no coarse leg"
+        );
     }
 
     #[test]
@@ -95,16 +116,34 @@ mod tests {
             links: crate::links::Links::ROUGH3D,
         };
         let square = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
-        let footprint = Loop::new(square.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
+        let footprint =
+            Loop::new(square.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
         let footprint = Region::new(vec![footprint]).expect("region");
         let boss = crate::geometry::cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 4.0));
-        let stock = Stock::block(Backend::Column, -20.0, -20.0, 20.0, 20.0, 4.0, 0.5).expect("block");
+        let stock =
+            Stock::block(Backend::Column, -20.0, -20.0, 20.0, 20.0, 4.0, 0.5).expect("block");
         let cols = stock.columns().expect("columns");
         let start = Point3::new(0.0, 0.0, 10.0);
         let rest = Some((&cols, &[0.0][..], coarse));
-        ladder(&boss.facets, &footprint, &p, (&[0.0], Some(4.0)), rest, None, start, false, None, None, None, AdaptiveMethod::Spiral, 0.0, None, &[])
-            .expect("the rest leg cuts")
-            .moves
+        ladder(
+            &boss.facets,
+            &footprint,
+            &p,
+            (&[0.0], Some(4.0)),
+            rest,
+            None,
+            start,
+            false,
+            None,
+            None,
+            None,
+            AdaptiveMethod::Spiral,
+            0.0,
+            None,
+            &[],
+        )
+        .expect("the rest leg cuts")
+        .moves
     }
 
     /// The ladder asks [`link_crosses`]: a keep-down link lifts where a
@@ -115,22 +154,42 @@ mod tests {
         let plain = rest_leg(&[]);
         // Whether `path` lifts where `m` started, and does not feed `m`.
         let lifts = |path: &[Move], m: &Move| {
-            !path.iter().any(|q| q.kind == MoveKind::Feed && q.from == m.from && q.to == m.to)
-                && path.iter().any(|q| q.kind == MoveKind::Rapid && q.from == m.from && q.to.z > m.from.z)
+            !path
+                .iter()
+                .any(|q| q.kind == MoveKind::Feed && q.from == m.from && q.to == m.to)
+                && path
+                    .iter()
+                    .any(|q| q.kind == MoveKind::Rapid && q.from == m.from && q.to.z > m.from.z)
         };
         // A short coarse feed across the middle of `m`, on the plane `z`.
         let across = |m: &Move, z: f64| {
             let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
             let l = dx.hypot(dy);
-            let (cx, cy, ux, uy) = ((m.from.x + m.to.x) * 0.5, (m.from.y + m.to.y) * 0.5, -dy / l * 0.2, dx / l * 0.2);
+            let (cx, cy, ux, uy) = (
+                (m.from.x + m.to.x) * 0.5,
+                (m.from.y + m.to.y) * 0.5,
+                -dy / l * 0.2,
+                dx / l * 0.2,
+            );
             [feed((cx - ux, cy - uy, z), (cx + ux, cy + uy, z))]
         };
         // Only a link is asked, so only a link lifts: a pass's own chords stay.
-        let feeds = plain.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.z == m.to.z);
-        let links: Vec<&Move> = feeds.filter(|m| lifts(&rest_leg(&across(m, m.from.z)), m)).collect();
-        assert!(!links.is_empty(), "no keep-down link of {} moves lifts over a coarse cut", plain.len());
+        let feeds = plain
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.z == m.to.z);
+        let links: Vec<&Move> = feeds
+            .filter(|m| lifts(&rest_leg(&across(m, m.from.z)), m))
+            .collect();
+        assert!(
+            !links.is_empty(),
+            "no keep-down link of {} moves lifts over a coarse cut",
+            plain.len()
+        );
         for m in links {
-            assert!(!lifts(&rest_leg(&across(m, m.from.z + 1.0)), m), "a coarse cut 1 mm above the link lifts {m:?}");
+            assert!(
+                !lifts(&rest_leg(&across(m, m.from.z + 1.0)), m),
+                "a coarse cut 1 mm above the link lifts {m:?}"
+            );
         }
     }
 }

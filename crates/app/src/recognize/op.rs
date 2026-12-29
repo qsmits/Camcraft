@@ -6,7 +6,9 @@
 //! Provenance: our own mapping onto this repo's operation kinds.
 
 use super::{Pocket, SlotEnd};
-use crate::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef};
+use crate::operation::{
+    self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef,
+};
 
 /// The kind a recognised feature machines as: a slot whose closed ends
 /// are all round (or open) rides the Slot cut along its centreline; a
@@ -40,15 +42,37 @@ pub fn operation_for(p: &Pocket, base: &OpParams) -> Result<(SrcRef, OpParams), 
         return Err(format!("the feature on '{}' has no usable depth", p.model));
     }
     let kind = op_kind_of(p);
-    let mut params = if base.kind() == kind { base.clone() } else { operation::retype_params(base, kind as usize) };
+    let mut params = if base.kind() == kind {
+        base.clone()
+    } else {
+        operation::retype_params(base, kind as usize)
+    };
     match (&mut params, &p.slot) {
-        (OpParams::Pocket { top_z, bottom_z, .. }, _) => {
+        (
+            OpParams::Pocket {
+                top_z, bottom_z, ..
+            },
+            _,
+        ) => {
             *bottom_z = Height::of(HeightReference::BottomOfSelection, 0.0);
             *top_z = Height::of(HeightReference::BottomOfSelection, p.depth);
-            let src = SrcRef::Selection(vec![GeoSel { entity: p.model.clone(), feature: FeatureSel::Face(p.floor) }]);
+            let src = SrcRef::Selection(vec![GeoSel {
+                entity: p.model.clone(),
+                feature: FeatureSel::Face(p.floor),
+            }]);
             Ok((src, params))
         }
-        (OpParams::Slot { a, b, width, top_z, bottom_z, .. }, Some(s)) => {
+        (
+            OpParams::Slot {
+                a,
+                b,
+                width,
+                top_z,
+                bottom_z,
+                ..
+            },
+            Some(s),
+        ) => {
             if !(s.width.is_finite() && s.width > 0.0) {
                 return Err(format!("the slot on '{}' has no usable width", p.model));
             }
@@ -59,6 +83,9 @@ pub fn operation_for(p: &Pocket, base: &OpParams) -> Result<(SrcRef, OpParams), 
             *bottom_z = Height::fixed(p.floor_z);
             Ok((SrcRef::Stock, params))
         }
-        _ => Err(format!("the feature on '{}' maps to no operation kind", p.model)),
+        _ => Err(format!(
+            "the feature on '{}' maps to no operation kind",
+            p.model
+        )),
     }
 }

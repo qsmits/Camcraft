@@ -5,8 +5,12 @@
 
 use super::own_block_in_standing_stock::{Job, drill, face, generate, held_at, low_tops, post};
 use super::standing_stock_gaps::{next, no_cut};
-use super::{CreateOperation, CreateSetup, Height, History, OpParams, SrcRef, add_tool, box_stock, new_world};
-use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, DeleteOperation, ImportModel, SetSetupStockSource, SetStock};
+use super::{
+    CreateOperation, CreateSetup, Height, History, OpParams, SrcRef, add_tool, box_stock, new_world,
+};
+use camcraft_app::commands::{
+    ActivateSetup, AlignPartToSetup, DeleteOperation, ImportModel, SetSetupStockSource, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::operation::Tilt;
 use camcraft_app::setup_align::AlignPreset;
@@ -14,7 +18,11 @@ use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use flecs_ecs::prelude::World;
 
-const BLOCK: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 };
+const BLOCK: StockShape = StockShape::Box {
+    dx: 60.0,
+    dy: 60.0,
+    dz: 60.0,
+};
 
 /// Setup1: a block of 60 x 60 x 60 with one drilled hole, and a face to 58 when
 /// `faced`. Setup2 takes what Setup1 leaves, and is active. The part is 50 high.
@@ -27,20 +35,60 @@ fn carried_from(stock: StockShape, faced: Option<f64>) -> (World, History) {
     let (world, mut h) = (new_world(), History::default());
     add_tool(&world, &mut h, "EM-0400-2FL");
     add_tool(&world, &mut h, "DR-0400");
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 50.0))));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("the stock of Setup1"));
-    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, drill(10.0, 60.0)).expect("drill"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-20.0, -20.0, 0.0),
+                Point3::new(20.0, 20.0, 50.0),
+            ),
+        ),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Default::default()).expect("the stock of Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Drill1",
+            "DR-0400",
+            SrcRef::Stock,
+            drill(10.0, 60.0),
+        )
+        .expect("drill"),
+    );
     generate(&world, &mut h, "Drill1");
     if let Some(z) = faced {
-        face_in(&world, &mut h, "Face1", SrcRef::Stock, face(Height::fixed(85.0), z));
+        face_in(
+            &world,
+            &mut h,
+            "Face1",
+            SrcRef::Stock,
+            face(Height::fixed(85.0), z),
+        );
     }
-    next(&world, &mut h, "Setup1", "Setup2", StockSource::FromPrevious);
+    next(
+        &world,
+        &mut h,
+        "Setup1",
+        "Setup2",
+        StockSource::FromPrevious,
+    );
     (world, h)
 }
 
 fn face_in(world: &World, h: &mut History, name: &str, src: SrcRef, params: OpParams) {
-    h.execute(world, CreateOperation::new(world, name, "EM-0400-2FL", src, params).expect("face"));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, "EM-0400-2FL", src, params).expect("face"),
+    );
     generate(world, h, name);
 }
 
@@ -54,11 +102,21 @@ fn part() -> SrcRef {
 fn a_start_on_the_carried_stock_does_not_post() {
     for (z, held) in [(60.0, true), (60.001, true), (60.01, false)] {
         let (world, mut h) = carried(false);
-        face_in(&world, &mut h, "Face2", SrcRef::Stock, face(Height::fixed(z), 59.0));
+        face_in(
+            &world,
+            &mut h,
+            "Face2",
+            SrcRef::Stock,
+            face(Height::fixed(z), 59.0),
+        );
         if held {
             held_at(&world, "Face2", 60.0).unwrap_or_else(|why| panic!("clearance {z}: {why}"));
         } else {
-            assert_eq!(low_tops(&world, "Face2"), Vec::<f64>::new(), "clearance {z}");
+            assert_eq!(
+                low_tops(&world, "Face2"),
+                Vec::<f64>::new(),
+                "clearance {z}"
+            );
             post(&world).unwrap_or_else(|why| panic!("clearance {z}: {why}"));
         }
     }
@@ -68,14 +126,23 @@ fn a_start_on_the_carried_stock_does_not_post() {
 /// for the stock as the source: a start at the old top of 60 is clear.
 #[test]
 fn a_faced_carried_stock_is_read_at_the_top_that_the_cut_left() {
-    let rows = [(part(), 58.0, true), (part(), 58.001, true), (part(), 58.01, false), (part(), 60.0, false), (SrcRef::Stock, 60.0, false)];
+    let rows = [
+        (part(), 58.0, true),
+        (part(), 58.001, true),
+        (part(), 58.01, false),
+        (part(), 60.0, false),
+        (SrcRef::Stock, 60.0, false),
+    ];
     for (src, z, held) in rows {
         let (world, mut h) = carried(true);
         let what = format!("{src:?}, clearance {z}");
         face_in(&world, &mut h, "Face2", src, face(Height::fixed(z), 49.0));
         let tops = low_tops(&world, "Face2");
         assert_eq!(tops.len(), usize::from(held), "{what}: {tops:?}");
-        assert!(tops.iter().all(|t| (t - 58.0).abs() < 1e-6), "{what}: {tops:?}");
+        assert!(
+            tops.iter().all(|t| (t - 58.0).abs() < 1e-6),
+            "{what}: {tops:?}"
+        );
     }
 }
 
@@ -84,9 +151,27 @@ fn a_faced_carried_stock_is_read_at_the_top_that_the_cut_left() {
 #[test]
 fn a_carried_block_over_the_standing_stock_is_read_too() {
     for (z, held) in [(25.0, true), (25.01, false)] {
-        let (world, mut h) = Job { first: [60.0, 60.0, 20.0], face: 19.5, own: [40.0, 40.0, 25.0], over: 0.0 }.setups();
-        next(&world, &mut h, "Setup2", "Setup3", StockSource::FromPrevious);
-        face_in(&world, &mut h, "Face3", SrcRef::Stock, face(Height::fixed(z), 24.0));
+        let (world, mut h) = Job {
+            first: [60.0, 60.0, 20.0],
+            face: 19.5,
+            own: [40.0, 40.0, 25.0],
+            over: 0.0,
+        }
+        .setups();
+        next(
+            &world,
+            &mut h,
+            "Setup2",
+            "Setup3",
+            StockSource::FromPrevious,
+        );
+        face_in(
+            &world,
+            &mut h,
+            "Face3",
+            SrcRef::Stock,
+            face(Height::fixed(z), 24.0),
+        );
         let expected = if held { vec![25.0] } else { Vec::new() };
         assert_eq!(low_tops(&world, "Face3"), expected, "clearance {z}");
     }
@@ -97,12 +182,30 @@ fn a_carried_block_over_the_standing_stock_is_read_too() {
 /// starts in Setup2: that is a job with one setup.
 #[test]
 fn a_carried_block_that_the_program_only_probes_is_held() {
-    for (probed, z, held) in [(true, 60.0, true), (true, 60.01, false), (false, 60.0, false)] {
+    for (probed, z, held) in [
+        (true, 60.0, true),
+        (true, 60.01, false),
+        (false, 60.0, false),
+    ] {
         let (world, mut h) = no_cut(60.0, probed);
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from the setup before"));
-        face_in(&world, &mut h, "Face2", SrcRef::Stock, face(Height::fixed(z), 59.0));
+        h.execute(
+            &world,
+            SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious)
+                .expect("from the setup before"),
+        );
+        face_in(
+            &world,
+            &mut h,
+            "Face2",
+            SrcRef::Stock,
+            face(Height::fixed(z), 59.0),
+        );
         let expected = if held { vec![60.0] } else { Vec::new() };
-        assert_eq!(low_tops(&world, "Face2"), expected, "probed {probed}, clearance {z}");
+        assert_eq!(
+            low_tops(&world, "Face2"),
+            expected,
+            "probed {probed}, clearance {z}"
+        );
     }
 }
 
@@ -112,16 +215,31 @@ fn a_carried_block_that_the_program_only_probes_is_held() {
 fn a_start_on_a_declared_block_over_the_carried_stock_is_judged_as_before() {
     let (world, mut h) = carried(false);
     box_stock(&world, &mut h, 60.0, 60.0, 65.0);
-    face_in(&world, &mut h, "Face2", SrcRef::Stock, face(Height::fixed(65.0), 64.0));
+    face_in(
+        &world,
+        &mut h,
+        "Face2",
+        SrcRef::Stock,
+        face(Height::fixed(65.0), 64.0),
+    );
     assert_eq!(low_tops(&world, "Face2"), Vec::<f64>::new());
 }
 
 /// The top that a low start names, then a start on it and a step over it.
 fn held_on_its_top(what: &str, tops: impl Fn(f64) -> Vec<f64>, low: f64) {
-    let top = *tops(low).first().unwrap_or_else(|| panic!("{what}: nothing is held at {low}"));
+    let top = *tops(low)
+        .first()
+        .unwrap_or_else(|| panic!("{what}: nothing is held at {low}"));
     let on = tops(top);
-    assert!(on.len() == 1 && (on[0] - top).abs() < 1e-6, "{what}: on the top of {top}: {on:?}");
-    assert_eq!(tops(top + 0.01), Vec::<f64>::new(), "{what}: a step over {top}");
+    assert!(
+        on.len() == 1 && (on[0] - top).abs() < 1e-6,
+        "{what}: on the top of {top}: {on:?}"
+    );
+    assert_eq!(
+        tops(top + 0.01),
+        Vec::<f64>::new(),
+        "{what}: a step over {top}"
+    );
 }
 
 /// Setup2 holds the part upside down: the stock goes with it.
@@ -129,8 +247,17 @@ fn held_on_its_top(what: &str, tops: impl Fn(f64) -> Vec<f64>, low: f64) {
 fn a_start_on_a_carried_stock_that_is_turned_over_is_held() {
     let tops = |z: f64| {
         let (world, mut h) = carried(false);
-        h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
-        face_in(&world, &mut h, "Face2", SrcRef::Stock, face(Height::fixed(z), z.min(49.0) - 1.0));
+        h.execute(
+            &world,
+            AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"),
+        );
+        face_in(
+            &world,
+            &mut h,
+            "Face2",
+            SrcRef::Stock,
+            face(Height::fixed(z), z.min(49.0) - 1.0),
+        );
         low_tops(&world, "Face2")
     };
     held_on_its_top("turned over", tops, 45.0);
@@ -142,8 +269,15 @@ fn a_tilted_plane_on_the_carried_stock_is_held() {
     let tops = |z: f64| {
         let (world, mut h) = carried(false);
         let mut p = face(Height::fixed(z), 40.0);
-        let OpParams::Face { tilt, .. } = &mut p else { panic!("a face") };
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 15.0, b_deg: 0.0, origin: [0.0; 3] });
+        let OpParams::Face { tilt, .. } = &mut p else {
+            panic!("a face")
+        };
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 15.0,
+            b_deg: 0.0,
+            origin: [0.0; 3],
+        });
         face_in(&world, &mut h, "Face2", SrcRef::Stock, p);
         low_tops(&world, "Face2")
     };
@@ -154,8 +288,17 @@ fn a_tilted_plane_on_the_carried_stock_is_held() {
 /// faces `src` from the clearance `z`: the first-traverse tops, and the world.
 fn turned(faced: bool, angles: [f64; 3], src: &SrcRef, z: f64) -> (Vec<f64>, World) {
     let (world, mut h) = carried(faced);
-    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", angles).expect("turn"));
-    face_in(&world, &mut h, "Face2", src.clone(), face(Height::fixed(z), 40.0));
+    h.execute(
+        &world,
+        AlignPartToSetup::angles(&world, "Setup2", angles).expect("turn"),
+    );
+    face_in(
+        &world,
+        &mut h,
+        "Face2",
+        src.clone(),
+        face(Height::fixed(z), 40.0),
+    );
     (low_tops(&world, "Face2"), world)
 }
 
@@ -177,7 +320,10 @@ fn a_start_on_a_carried_stock_after_a_tilted_turn_is_held() {
             let what = format!("{src:?}, {deg} degrees, {over} over {top}");
             let (tops, world) = turned(false, [deg, 0.0, 0.0], &src, top + over);
             assert_eq!(tops.len(), usize::from(held), "{what}: {tops:?}");
-            assert!(tops.iter().all(|t| (t - top).abs() < 1e-6), "{what}: {tops:?}");
+            assert!(
+                tops.iter().all(|t| (t - top).abs() < 1e-6),
+                "{what}: {tops:?}"
+            );
             assert!(!held || post(&world).is_err(), "{what}: posts");
         }
     }
@@ -212,12 +358,32 @@ fn on_its_corner() -> Mesh {
 
 fn contour_through() -> OpParams {
     OpParams::Contour {
-        floor_stock: 0.0, stock_to_leave: 0.0, clearance_z: Height::fixed(30.0), retract_z: Height::fixed(15.0),
-        top_z: Height::fixed(10.0), bottom_z: Height::fixed(0.0), stepdown: 5.0, feed: 800.0, plunge_feed: 200.0, climb: true,
-        side: camcraft_app::machining2d::Side::Auto, lead: camcraft_app::machining2d::Lead::None, tolerance: 0.01,
-        tab_count: 0, tab_width: 0.0, tab_height: 0.0, entry: camcraft_app::machining3d::Entry3D::Plunge, helix_radius: 1.0,
-        blend_turns: false, blend_radius: None, links: camcraft_app::links::Links::PLANAR, tilt: None,
-        chain_overrides: Vec::new(), finish: None, finish_feed: None, picks: Default::default(),
+        floor_stock: 0.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(30.0),
+        retract_z: Height::fixed(15.0),
+        top_z: Height::fixed(10.0),
+        bottom_z: Height::fixed(0.0),
+        stepdown: 5.0,
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        side: camcraft_app::machining2d::Side::Auto,
+        lead: camcraft_app::machining2d::Lead::None,
+        tolerance: 0.01,
+        tab_count: 0,
+        tab_width: 0.0,
+        tab_height: 0.0,
+        entry: camcraft_app::machining3d::Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
+        links: camcraft_app::links::Links::PLANAR,
+        tilt: None,
+        chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
+        picks: Default::default(),
     }
 }
 
@@ -232,30 +398,70 @@ fn a_corner_that_a_cut_left_is_the_top_after_a_quarter_turn() {
         let (world, mut h) = (new_world(), History::default());
         add_tool(&world, &mut h, "EM-1200-2FL");
         h.execute(&world, ImportModel::from_mesh("part", on_its_corner()));
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+        h.execute(
+            &world,
+            CreateSetup::new(&world, None, None).expect("Setup1"),
+        );
         box_stock(&world, &mut h, 33.0, 32.0, 10.0);
-        h.execute(&world, CreateOperation::new(&world, "Contour1", "EM-1200-2FL", part(), contour_through()).expect("a contour"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Contour1", "EM-1200-2FL", part(), contour_through())
+                .expect("a contour"),
+        );
         generate(&world, &mut h, "Contour1");
-        next(&world, &mut h, "Setup1", "Setup2", StockSource::FromPrevious);
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [90.0, 0.0, 0.0]).expect("on its side"));
+        next(
+            &world,
+            &mut h,
+            "Setup1",
+            "Setup2",
+            StockSource::FromPrevious,
+        );
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup2", [90.0, 0.0, 0.0]).expect("on its side"),
+        );
         let face2 = face(Height::fixed(21.0 + over), 20.0);
-        h.execute(&world, CreateOperation::new(&world, "Face2", "EM-1200-2FL", part(), face2).expect("a face"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Face2", "EM-1200-2FL", part(), face2).expect("a face"),
+        );
         generate(&world, &mut h, "Face2");
         let tops = low_tops(&world, "Face2");
-        assert_eq!(tops.len(), usize::from(held), "{over} over the corner: {tops:?}");
-        assert!(tops.iter().all(|t| (t - 21.0).abs() < 1e-6), "{over} over the corner: {tops:?}");
-        assert!(!held || post(&world).is_err(), "{over} over the corner: posts");
+        assert_eq!(
+            tops.len(),
+            usize::from(held),
+            "{over} over the corner: {tops:?}"
+        );
+        assert!(
+            tops.iter().all(|t| (t - 21.0).abs() < 1e-6),
+            "{over} over the corner: {tops:?}"
+        );
+        assert!(
+            !held || post(&world).is_err(),
+            "{over} over the corner: posts"
+        );
     }
 }
 
 /// A casting of 40 x 40 with a ridge along Y at X0, 60 high. The ridge has a flat
 /// 0.2 wide, which is less than a cell. Its sides go down to Z30.
 fn ridge() -> Mesh {
-    let ring = [(-20.0, 0.0), (20.0, 0.0), (20.0, 30.0), (0.1, 60.0), (-0.1, 60.0), (-20.0, 30.0)];
+    let ring = [
+        (-20.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 30.0),
+        (0.1, 60.0),
+        (-0.1, 60.0),
+        (-20.0, 30.0),
+    ];
     let at = |i: usize, y: f64| Point3::new(ring[i % 6].0, y, ring[i % 6].1);
     let mut facets = Vec::new();
     for i in 0..6 {
-        facets.push(Triangle::new(at(i, -20.0), at(i + 1, -20.0), at(i + 1, 20.0)));
+        facets.push(Triangle::new(
+            at(i, -20.0),
+            at(i + 1, -20.0),
+            at(i + 1, 20.0),
+        ));
         facets.push(Triangle::new(at(i, -20.0), at(i + 1, 20.0), at(i, 20.0)));
     }
     for i in 1..5 {
@@ -275,19 +481,65 @@ fn a_ridge_of_a_casting_that_no_setup_turns_is_read_uncut() {
         let (world, mut h) = (new_world(), History::default());
         add_tool(&world, &mut h, "EM-1200-2FL");
         add_tool(&world, &mut h, "DR-0400");
-        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 25.0))));
+        h.execute(
+            &world,
+            ImportModel::from_mesh(
+                "part",
+                cube(
+                    Point3::new(-15.0, -15.0, 0.0),
+                    Point3::new(15.0, 15.0, 25.0),
+                ),
+            ),
+        );
         h.execute(&world, ImportModel::from_mesh("casting", ridge()));
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-        let casting = StockShape::FromModel { source: "casting".into() };
-        h.execute(&world, SetStock::new(&world, casting, Default::default()).expect("the casting"));
-        h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, drill(10.0, 60.0)).expect("drill"));
+        h.execute(
+            &world,
+            CreateSetup::new(&world, None, None).expect("Setup1"),
+        );
+        let casting = StockShape::FromModel {
+            source: "casting".into(),
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, casting, Default::default()).expect("the casting"),
+        );
+        h.execute(
+            &world,
+            CreateOperation::new(
+                &world,
+                "Drill1",
+                "DR-0400",
+                SrcRef::Stock,
+                drill(10.0, 60.0),
+            )
+            .expect("drill"),
+        );
         generate(&world, &mut h, "Drill1");
-        next(&world, &mut h, "Setup1", "Setup2", StockSource::FromPrevious);
-        h.execute(&world, CreateOperation::new(&world, "Face2", "EM-1200-2FL", part(), face(Height::fixed(z), 26.0)).expect("a face"));
+        next(
+            &world,
+            &mut h,
+            "Setup1",
+            "Setup2",
+            StockSource::FromPrevious,
+        );
+        h.execute(
+            &world,
+            CreateOperation::new(
+                &world,
+                "Face2",
+                "EM-1200-2FL",
+                part(),
+                face(Height::fixed(z), 26.0),
+            )
+            .expect("a face"),
+        );
         generate(&world, &mut h, "Face2");
         let tops = low_tops(&world, "Face2");
         assert_eq!(tops.len(), usize::from(held), "clearance {z}: {tops:?}");
-        assert!(tops.iter().all(|t| (t - 60.0).abs() < 1e-6), "clearance {z}: {tops:?}");
+        assert!(
+            tops.iter().all(|t| (t - 60.0).abs() < 1e-6),
+            "clearance {z}: {tops:?}"
+        );
     }
 }
 
@@ -295,30 +547,82 @@ fn a_ridge_of_a_casting_that_no_setup_turns_is_read_uncut() {
 /// top is flat, and the cut of Setup1 counts.
 #[test]
 fn a_round_carried_stock_is_read_uncut_only_on_its_side() {
-    let round = || StockShape::Cylinder { diameter: 60.0, height: 60.0 };
+    let round = || StockShape::Cylinder {
+        diameter: 60.0,
+        height: 60.0,
+    };
     for (over, held) in [(0.0, true), (0.001, true), (0.01, false)] {
         let (world, mut h) = carried(false);
         // A large tool has large cells: the reading is 0.0023 under the bar. The
         // small drill of Setup1 goes out for it.
         add_tool(&world, &mut h, "EM-1200-2FL");
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [90.0, 0.0, 0.0]).expect("on its side"));
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup2", [90.0, 0.0, 0.0]).expect("on its side"),
+        );
         // The stock that Setup2 shows is a copy, and a round one is not turned on
         // its side. So Setup1 gets the bar after the turn.
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
-        h.execute(&world, DeleteOperation::new(&world, "Drill1").expect("delete the drill"));
-        h.execute(&world, SetStock::new(&world, round(), Default::default()).expect("a round bar"));
-        h.execute(&world, CreateOperation::new(&world, "Face1", "EM-1200-2FL", SrcRef::Stock, face(Height::fixed(85.0), 60.0)).expect("a face"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"),
+        );
+        h.execute(
+            &world,
+            DeleteOperation::new(&world, "Drill1").expect("delete the drill"),
+        );
+        h.execute(
+            &world,
+            SetStock::new(&world, round(), Default::default()).expect("a round bar"),
+        );
+        h.execute(
+            &world,
+            CreateOperation::new(
+                &world,
+                "Face1",
+                "EM-1200-2FL",
+                SrcRef::Stock,
+                face(Height::fixed(85.0), 60.0),
+            )
+            .expect("a face"),
+        );
         generate(&world, &mut h, "Face1");
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
-        h.execute(&world, CreateOperation::new(&world, "Face2", "EM-1200-2FL", part(), face(Height::fixed(55.0 + over), 40.0)).expect("a face"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"),
+        );
+        h.execute(
+            &world,
+            CreateOperation::new(
+                &world,
+                "Face2",
+                "EM-1200-2FL",
+                part(),
+                face(Height::fixed(55.0 + over), 40.0),
+            )
+            .expect("a face"),
+        );
         generate(&world, &mut h, "Face2");
         let tops = low_tops(&world, "Face2");
-        assert_eq!(tops.len(), usize::from(held), "on its side, {over} over the top: {tops:?}");
+        assert_eq!(
+            tops.len(),
+            usize::from(held),
+            "on its side, {over} over the top: {tops:?}"
+        );
     }
     for (z, held) in [(58.0, true), (58.01, false), (60.0, false)] {
         let (world, mut h) = carried_from(round(), Some(58.0));
-        face_in(&world, &mut h, "Face2", part(), face(Height::fixed(z), 49.0));
+        face_in(
+            &world,
+            &mut h,
+            "Face2",
+            part(),
+            face(Height::fixed(z), 49.0),
+        );
         let tops = low_tops(&world, "Face2");
-        assert_eq!(tops.len(), usize::from(held), "on its end, clearance {z}: {tops:?}");
+        assert_eq!(
+            tops.len(),
+            usize::from(held),
+            "on its end, clearance {z}: {tops:?}"
+        );
     }
 }

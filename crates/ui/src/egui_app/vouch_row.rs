@@ -24,7 +24,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, entity: &Entity, name: &str) {
         ui.label(model_vouch::summary(&by));
         return;
     }
-    let unknown = model_fidelity::chord_of(&state.world, entity).is_some_and(model_fidelity::is_unknown);
+    let unknown =
+        model_fidelity::chord_of(&state.world, entity).is_some_and(model_fidelity::is_unknown);
     if !unknown || mesh_open::hole_of(&state.world, entity).is_some() {
         return;
     }
@@ -40,10 +41,14 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, entity: &Entity, name: &str) {
     // The button has a row of its own: the Properties pane is narrow.
     ui.horizontal(|ui| {
         let l = ui.label(FIELD);
-        ui.add(TextEdit::singleline(&mut state.vouch_by).desired_width(140.0)).labelled_by(l.id);
+        ui.add(TextEdit::singleline(&mut state.vouch_by).desired_width(140.0))
+            .labelled_by(l.id);
     });
     let named = model_vouch::checked_by(&state.vouch_by).is_ok();
     if ui.add_enabled(named, egui::Button::new(BUTTON)).clicked() {
-        state.pending.push_back(CommandKind::VouchModelFidelity { name: name.to_string(), by: state.vouch_by.clone() });
+        state.pending.push_back(CommandKind::VouchModelFidelity {
+            name: name.to_string(),
+            by: state.vouch_by.clone(),
+        });
     }
 }

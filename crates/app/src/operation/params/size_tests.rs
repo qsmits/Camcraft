@@ -19,6 +19,10 @@ fn params_files_stay_under_the_line_law() {
     for path in files {
         let text = std::fs::read_to_string(&path).expect("params source is readable");
         let n = text.lines().count();
-        assert!(n <= LIMIT, "{} has {n} lines, the law is {LIMIT}", path.display());
+        assert!(
+            n <= LIMIT,
+            "{} has {n} lines, the law is {LIMIT}",
+            path.display()
+        );
     }
 }

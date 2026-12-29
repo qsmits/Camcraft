@@ -42,7 +42,11 @@ impl Hole {
         let j = self.job.clone();
         match self.rule {
             Rule::Rings => j,
-            Rule::RingsByHelix { deg } => Job { helix_deg: deg, plunge_r: 0.0, ..j },
+            Rule::RingsByHelix { deg } => Job {
+                helix_deg: deg,
+                plunge_r: 0.0,
+                ..j
+            },
             Rule::Helix { pitch, .. } => Job {
                 helix_deg: pitch.atan2(std::f64::consts::TAU * j.rc()).to_degrees(),
                 // The replay reads a bite of up to one step of its own too much; `Turns::bite` reads it on rays.
@@ -72,10 +76,13 @@ pub struct BoreReport {
 
 /// The moves of each hole in the order cut: a new group starts with a rapid across to another hole.
 fn split(moves: &[Move], holes: &[Hole]) -> Vec<(usize, Vec<Move>)> {
-    let across = |m: &Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
+    let across =
+        |m: &Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9;
     let nearest = |m: &Move| {
         let far = |h: &Hole| (m.to.x - h.job.c[0]).hypot(m.to.y - h.job.c[1]) - h.job.bore;
-        (0..holes.len()).min_by(|a, b| far(&holes[*a]).total_cmp(&far(&holes[*b]))).unwrap_or(0)
+        (0..holes.len())
+            .min_by(|a, b| far(&holes[*a]).total_cmp(&far(&holes[*b])))
+            .unwrap_or(0)
     };
     let mut out: Vec<(usize, Vec<Move>)> = Vec::new();
     for m in moves {
@@ -94,9 +101,21 @@ pub fn measure_bore(moves: &[Move], holes: &[Hole]) -> BoreReport {
     let groups = split(moves, holes);
     r.order = groups.iter().map(|(k, _)| *k).collect();
     for (k, h) in holes.iter().enumerate() {
-        let mine: Vec<Move> = groups.iter().filter(|(i, _)| *i == k).flat_map(|(_, g)| g.clone()).collect();
+        let mine: Vec<Move> = groups
+            .iter()
+            .filter(|(i, _)| *i == k)
+            .flat_map(|(_, g)| g.clone())
+            .collect();
         let job = h.as_circular();
-        let one = measure_under(&mine, &job, if matches!(h.rule, Rule::Helix { .. }) { helix::over_hole(&job) } else { f64::INFINITY });
+        let one = measure_under(
+            &mine,
+            &job,
+            if matches!(h.rule, Rule::Helix { .. }) {
+                helix::over_hole(&job)
+            } else {
+                f64::INFINITY
+            },
+        );
         r.time_s += one.time_s;
         r.rapid_mm += one.rapid_mm;
         r.low_across += one.low_across;
@@ -122,17 +141,32 @@ impl BoreReport {
                 Rule::RingsByHelix { .. } => ["below floor", "feeds"].contains(n),
                 Rule::Helix { .. } => ["below floor", "air level"].contains(n),
             };
-            let base = one.problems(&job).into_iter().filter(|n| !out_of_stock(n)).chain((one.min_tip < job.floor - 1e-6).then_some("below floor"));
-            out.extend(base.chain(turns.problems(&job, h.rule)).map(|n| format!("hole {k}: {n}")));
+            let base = one
+                .problems(&job)
+                .into_iter()
+                .filter(|n| !out_of_stock(n))
+                .chain((one.min_tip < job.floor - 1e-6).then_some("below floor"));
+            out.extend(
+                base.chain(turns.problems(&job, h.rule))
+                    .map(|n| format!("hole {k}: {n}")),
+            );
         }
         out
     }
     /// True when a problem of this name was read in some hole.
     pub fn has(&self, holes: &[Hole], name: &str) -> bool {
-        self.problems(holes).iter().any(|p| p.ends_with(&format!(": {name}")) || p.starts_with(name))
+        self.problems(holes)
+            .iter()
+            .any(|p| p.ends_with(&format!(": {name}")) || p.starts_with(name))
     }
     pub fn line(&self) -> String {
         let one = |(r, t): &(Report, Turns)| format!("{} || {}", r.line(), t.line());
-        format!("order {:?} {:.1} s, rapid {:.0} mm | {}", self.order, self.time_s, self.rapid_mm, self.holes.iter().map(one).collect::<Vec<_>>().join(" ## "))
+        format!(
+            "order {:?} {:.1} s, rapid {:.0} mm | {}",
+            self.order,
+            self.time_s,
+            self.rapid_mm,
+            self.holes.iter().map(one).collect::<Vec<_>>().join(" ## ")
+        )
     }
 }

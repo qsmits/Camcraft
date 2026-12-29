@@ -3,11 +3,13 @@
 //! is one undo step.
 //! Provenance: our own tool surface over `commands::program_entry`.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{opt_str, req_str, Tool};
-use crate::commands::{AddProgramEntry, Command, CreateOperation, EditOperationParams, EditProgramEntry};
+use super::tools::{Tool, opt_str, req_str};
+use crate::commands::{
+    AddProgramEntry, Command, CreateOperation, EditOperationParams, EditProgramEntry,
+};
 use crate::operation::{AfterOperation, OpParams};
 use crate::program_entry;
 use crate::project;
@@ -79,7 +81,8 @@ pub(super) fn apply_edit(
             Ok(())
         }
         (None, Some(act)) => {
-            let acmd = EditOperationParams::with_after(env.session.world(), key, act).map_err(cmd_err)?;
+            let acmd =
+                EditOperationParams::with_after(env.session.world(), key, act).map_err(cmd_err)?;
             env.session.execute(acmd);
             Ok(())
         }
@@ -123,7 +126,9 @@ fn entry_json(env: &Env, key: &str) -> Value {
     let w = env.session.world();
     let e = crate::model::find_by_name(w, key);
     let entry = e.as_ref().and_then(|ent| program_entry::entry_of(w, ent));
-    let order = e.as_ref().and_then(|ent| crate::model::operation_meta_of(w, ent).order);
+    let order = e
+        .as_ref()
+        .and_then(|ent| crate::model::operation_meta_of(w, ent).order);
     json!({
         "entry": key,
         "action": entry.as_ref().map(|x| x.action),
@@ -162,7 +167,9 @@ fn edit_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         .transpose()?;
     let grouped = action_cmd.is_some() && suppressed.is_some();
     if grouped {
-        env.session.history_mut().begin_group(format!("Edit entry {key}"));
+        env.session
+            .history_mut()
+            .begin_group(format!("Edit entry {key}"));
     }
     if let Some(cmd) = action_cmd {
         env.session.execute(cmd);
@@ -193,7 +200,9 @@ pub(super) fn apply_add(
     after: Option<AfterOperation>,
 ) -> Result<(), String> {
     match after {
-        Some(act) if act != AfterOperation::None => execute_with_after(env, cmd, name, act, format!("Add {name}")),
+        Some(act) if act != AfterOperation::None => {
+            execute_with_after(env, cmd, name, act, format!("Add {name}"))
+        }
         _ => {
             env.session.execute(cmd);
             Ok(())

@@ -30,7 +30,7 @@ use crate::model;
 use crate::operation::wire_verify::wire_verdict;
 use crate::operation::{self, OpParams, WireContourOp};
 use crate::post::AfterOperation;
-use crate::post::{self, cnc, Dump};
+use crate::post::{self, Dump, cnc};
 use crate::schema::Operation;
 use crate::verify::wire::slugs_said;
 use flecs_ecs::prelude::*;
@@ -54,22 +54,31 @@ pub fn wire_clause(world: &World) -> WireClause {
     let mut out = WireClause::default();
     let mut judged: Vec<String> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else { continue };
+        let Some(op) = model::operation_of(world, &e) else {
+            continue;
+        };
         if op.suppressed {
             continue;
         }
-        let Some(verdict) = wire_verdict(world, &e) else { continue };
+        let Some(verdict) = wire_verdict(world, &e) else {
+            continue;
+        };
         match verdict {
             Err(why) => out.problems.push(format!("{name}: {why}")),
             Ok(v) => {
                 // #1170: a 4-axis cut's surface is the model's tessellation.
                 let four = matches!(&op.params, OpParams::WireContour(w) if w.four_axis.is_some());
-                out.problems.extend(v.findings.iter().map(|f| match f.facets_hint().filter(|_| four) {
-                    Some(hint) => format!("{name}: wire {} - {hint}", f.describe()),
-                    None => format!("{name}: wire {}", f.describe()),
-                }));
+                out.problems.extend(v.findings.iter().map(
+                    |f| match f.facets_hint().filter(|_| four) {
+                        Some(hint) => format!("{name}: wire {} - {hint}", f.describe()),
+                        None => format!("{name}: wire {}", f.describe()),
+                    },
+                ));
                 let (how, tail) = if v.held {
-                    ("holds its slug by tabs through the main cut; the tab cut-off ", "")
+                    (
+                        "holds its slug by tabs through the main cut; the tab cut-off ",
+                        "",
+                    )
                 } else if v.captured {
                     ("", " into the stated capture")
                 } else {
@@ -77,7 +86,9 @@ pub fn wire_clause(world: &World) -> WireClause {
                 };
                 let what = match (v.skipped, &op.params) {
                     // #1109: an open run says which laws it skipped and why.
-                    (Some(why), OpParams::WireContour(w)) => format!("open run ({} of travel): kerf judged; {why}", w.side.word()),
+                    (Some(why), OpParams::WireContour(w)) => {
+                        format!("open run ({} of travel): kerf judged; {why}", w.side.word())
+                    }
                     (Some(why), _) => why.to_owned(),
                     (None, _) => format!("{how}{}{tail}", slugs_said(&v.slugs)),
                 };
@@ -114,7 +125,8 @@ pub(super) fn stream(
     after: AfterOperation,
 ) -> Result<Vec<cnc::Record>, String> {
     let setup = op.setup.as_deref();
-    let hs = operation::resolve_params(world, setup, Some(&op.src), &op.params).map_err(|err| format!("{name}: {err}"))?;
+    let hs = operation::resolve_params(world, setup, Some(&op.src), &op.params)
+        .map_err(|err| format!("{name}: {err}"))?;
     let (wcs, origin) = super::wcs_context(world, setup);
     let (stock, stock_top_z) = match model::stock_world_aabb_for(world, setup) {
         Some(a) => ([a.min.x, a.max.x, a.min.y, a.max.y], a.max.z),
@@ -154,24 +166,38 @@ pub(super) fn stream(
     let taper = if p.taper_deg == 0.0 && four.is_none() {
         None
     } else {
-        let machine = crate::machine::of_setup(world, setup)
-            .1
-            .ok_or_else(|| format!("{name}: a leaning wire cut needs its wire EDM machine mounted"))?;
+        let machine = crate::machine::of_setup(world, setup).1.ok_or_else(|| {
+            format!("{name}: a leaning wire cut needs its wire EDM machine mounted")
+        })?;
         let angle = machine.edm.as_ref().and_then(|e| e.taper_angle);
         let lean = if let Some(a) = angle {
             angle_lean(name, &machine.model, a, four.is_some(), hs.top, origin[2])?
         } else {
-            let at = crate::machine::wire_edm::guide_planes(&machine, origin[2]).map_err(|e| format!("{name}: {e}"))?;
-            Lean::Guides { at, origin_z: origin[2], part: (hs.bottom, hs.top) }
+            let at = crate::machine::wire_edm::guide_planes(&machine, origin[2])
+                .map_err(|e| format!("{name}: {e}"))?;
+            Lean::Guides {
+                at,
+                origin_z: origin[2],
+                part: (hs.bottom, hs.top),
+            }
         };
         Some((p.taper_deg, lean))
     };
     // #539: a tabbed cut posts as two sections - the main cut, which
     // leaves the tabs and ends at a program stop (the operator secures
     // the slug), then the tab cut-off with its own condition.
-    let split = crate::operation::wire_verify::cutoff_from(p, &cache.path).map_err(|e| format!("{name}: {e}"))?;
+    let split = crate::operation::wire_verify::cutoff_from(p, &cache.path)
+        .map_err(|e| format!("{name}: {e}"))?;
     let (Some(m), Some(t)) = (split, p.tabs.as_ref()) else {
-        let mut records = section(&cache.path, &d, name, &p.condition, p.side.word(), taper, four)?;
+        let mut records = section(
+            &cache.path,
+            &d,
+            name,
+            &p.condition,
+            p.side.word(),
+            taper,
+            four,
+        )?;
         if !p.skims.is_empty() {
             announce_skims(&mut records, cache, p, name)?;
         }
@@ -181,15 +207,50 @@ pub(super) fn stream(
     // generator refuses the pair); a path that carries both is refused
     // here too, never posted with a skim's condition on the cut-off.
     if !p.skims.is_empty() {
-        return Err(format!("{name}: skim passes are stated with tabs - skims are cut on an untabbed profile only; remove the tabs or the skims"));
+        return Err(format!(
+            "{name}: skim passes are stated with tabs - skims are cut on an untabbed profile only; remove the tabs or the skims"
+        ));
     }
-    let (head, tail) = cache.path.moves.split_at_checked(m).ok_or_else(|| format!("{name}: the tab cut-off's start is past the path"))?;
-    let main = crate::cl::Toolpath { moves: head.to_vec(), ..crate::cl::Toolpath::default() };
-    let cut = crate::cl::Toolpath { moves: tail.to_vec(), ..crate::cl::Toolpath::default() };
+    let (head, tail) = cache
+        .path
+        .moves
+        .split_at_checked(m)
+        .ok_or_else(|| format!("{name}: the tab cut-off's start is past the path"))?;
+    let main = crate::cl::Toolpath {
+        moves: head.to_vec(),
+        ..crate::cl::Toolpath::default()
+    };
+    let cut = crate::cl::Toolpath {
+        moves: tail.to_vec(),
+        ..crate::cl::Toolpath::default()
+    };
     let off_name = format!("{display_name} tab cut-off");
-    let main_records = section(&main, &Dump { after: AfterOperation::ProgramStop, ..d.clone() }, name, &p.condition, p.side.word(), taper, four)?;
+    let main_records = section(
+        &main,
+        &Dump {
+            after: AfterOperation::ProgramStop,
+            ..d.clone()
+        },
+        name,
+        &p.condition,
+        p.side.word(),
+        taper,
+        four,
+    )?;
     let mut records = threaded_outside(world, op, p, &main, main_records);
-    let cut_records = section(&cut, &Dump { op_name: &off_name, warnings: Vec::new(), ..d }, name, &t.cutoff_condition, p.side.word(), taper, four)?;
+    let cut_records = section(
+        &cut,
+        &Dump {
+            op_name: &off_name,
+            warnings: Vec::new(),
+            ..d
+        },
+        name,
+        &t.cutoff_condition,
+        p.side.word(),
+        taper,
+        four,
+    )?;
     records.extend(threaded_outside(world, op, p, &cut, cut_records));
     Ok(records)
 }
@@ -203,8 +264,12 @@ const THREAD_CLEARANCE: f64 = 0.020;
 /// of the stock's box. Without a stock, or without a known wire, it is not
 /// said to be outside.
 fn threads_outside(world: &World, op: &Operation, p: &WireContourOp, at: [f64; 2]) -> bool {
-    let Some(s) = crate::setup_stock::effective_stock_aabb(world, op.setup.as_deref()) else { return false };
-    let Ok(cond) = operation::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, p) else { return false };
+    let Some(s) = crate::setup_stock::effective_stock_aabb(world, op.setup.as_deref()) else {
+        return false;
+    };
+    let Ok(cond) = operation::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, p) else {
+        return false;
+    };
     let dx = (s.min.x - at[0]).max(at[0] - s.max.x).max(0.0);
     let dy = (s.min.y - at[1]).max(at[1] - s.max.y).max(0.0);
     dx.hypot(dy) >= cond.wire_diameter * 0.5 + THREAD_CLEARANCE
@@ -214,15 +279,28 @@ fn threads_outside(world: &World, op: &Operation, p: &WireContourOp, at: [f64; 2
 /// opens (`PARAM WireThreadOutside`), so the manual stop names the real
 /// place and not a start hole. Only the operator text changes: no move
 /// and no code of the program.
-fn threaded_outside(world: &World, op: &Operation, p: &WireContourOp, path: &crate::cl::Toolpath, records: Vec<cnc::Record>) -> Vec<cnc::Record> {
-    let out = !p.side.is_open_side() && path.moves.first().is_some_and(|m| threads_outside(world, op, p, [m.from.x, m.from.y]));
+fn threaded_outside(
+    world: &World,
+    op: &Operation,
+    p: &WireContourOp,
+    path: &crate::cl::Toolpath,
+    records: Vec<cnc::Record>,
+) -> Vec<cnc::Record> {
+    let out = !p.side.is_open_side()
+        && path
+            .moves
+            .first()
+            .is_some_and(|m| threads_outside(world, op, p, [m.from.x, m.from.y]));
     if !out {
         return records;
     }
     let mut all = Vec::with_capacity(records.len() + 1);
     for r in records {
         if matches!(r, cnc::Record::Section { begin: true }) {
-            all.push(cnc::Record::Param { name: "WireThreadOutside".into(), value: json!(true) });
+            all.push(cnc::Record::Param {
+                name: "WireThreadOutside".into(),
+                value: json!(true),
+            });
         }
         all.push(r);
     }
@@ -236,8 +314,17 @@ fn threaded_outside(world: &World, op: &Operation, p: &WireContourOp, path: &cra
 /// the part's planes (#4075, Sodick TP / TN).
 #[derive(Clone, Copy)]
 enum Lean {
-    Guides { at: (f64, f64), origin_z: f64, part: (Option<f64>, Option<f64>) },
-    Angle { top: f64, left: bool, corner: &'static str, plane: f64 },
+    Guides {
+        at: (f64, f64),
+        origin_z: f64,
+        part: (Option<f64>, Option<f64>),
+    },
+    Angle {
+        top: f64,
+        left: bool,
+        corner: &'static str,
+        plane: f64,
+    },
 }
 
 /// One wire section: the dump with the wire words before it opens;
@@ -259,15 +346,45 @@ fn section(
         Some((_, Lean::Guides { at, origin_z, part })) => {
             records = guided(records, at).map_err(|e| format!("{name}: {e}"))?;
             // #4075: the planes U V are stated at, and the part's, work Z.
-            let planes = [("WireGuideLower", Some(at.0)), ("WireGuideUpper", Some(at.1)), ("WireBottom", part.0), ("WireTop", part.1)];
-            dialect = planes.iter().filter_map(|(n, z)| z.map(|z| cnc::Record::Param { name: (*n).into(), value: json!(z - origin_z) })).collect();
+            let planes = [
+                ("WireGuideLower", Some(at.0)),
+                ("WireGuideUpper", Some(at.1)),
+                ("WireBottom", part.0),
+                ("WireTop", part.1),
+            ];
+            dialect = planes
+                .iter()
+                .filter_map(|(n, z)| {
+                    z.map(|z| cnc::Record::Param {
+                        name: (*n).into(),
+                        value: json!(z - origin_z),
+                    })
+                })
+                .collect();
         }
-        Some((deg, Lean::Angle { top, left, corner, plane })) => {
+        Some((
+            deg,
+            Lean::Angle {
+                top,
+                left,
+                corner,
+                plane,
+            },
+        )) => {
             records = angled(records, top, deg.abs(), left).map_err(|e| format!("{name}: {e}"))?;
             dialect = vec![
-                cnc::Record::Param { name: "WireTaperDialect".into(), value: json!("angle") },
-                cnc::Record::Param { name: "WireCorner".into(), value: json!(corner) },
-                cnc::Record::Param { name: "WirePlane".into(), value: json!(plane) },
+                cnc::Record::Param {
+                    name: "WireTaperDialect".into(),
+                    value: json!("angle"),
+                },
+                cnc::Record::Param {
+                    name: "WireCorner".into(),
+                    value: json!(corner),
+                },
+                cnc::Record::Param {
+                    name: "WirePlane".into(),
+                    value: json!(plane),
+                },
             ];
         }
     }
@@ -277,14 +394,26 @@ fn section(
         .position(|r| matches!(r, cnc::Record::Section { begin: true }))
         .ok_or_else(|| format!("{name}: the wire section has no start"))?;
     let mut wire = vec![
-        cnc::Record::Param { name: "EdmCondition".into(), value: json!(condition) },
-        cnc::Record::Param { name: "WireSide".into(), value: json!(side) },
+        cnc::Record::Param {
+            name: "EdmCondition".into(),
+            value: json!(condition),
+        },
+        cnc::Record::Param {
+            name: "WireSide".into(),
+            value: json!(side),
+        },
     ];
     if let Some((deg, _)) = taper.filter(|(deg, _)| *deg != 0.0) {
-        wire.push(cnc::Record::Param { name: "WireTaper".into(), value: json!(deg) });
+        wire.push(cnc::Record::Param {
+            name: "WireTaper".into(),
+            value: json!(deg),
+        });
     }
     wire.extend(dialect);
-    wire.extend(four.map(|rule| cnc::Record::Param { name: "WireFourAxis".into(), value: json!(rule) }));
+    wire.extend(four.map(|rule| cnc::Record::Param {
+        name: "WireFourAxis".into(),
+        value: json!(rule),
+    }));
     records.splice(at..at, wire);
     Ok(records)
 }
@@ -293,7 +422,14 @@ fn section(
 /// name. Generation's door (`wire_op::corner_rule`) and the stamp
 /// refuse these first; this is the post's own guard for a path that
 /// reaches it another way.
-fn angle_lean(name: &str, model: &str, a: crate::machine::TaperAngle, four: bool, top: Option<f64>, origin_z: f64) -> Result<Lean, String> {
+fn angle_lean(
+    name: &str,
+    model: &str,
+    a: crate::machine::TaperAngle,
+    four: bool,
+    top: Option<f64>,
+    origin_z: f64,
+) -> Result<Lean, String> {
     if four {
         return Err(format!(
             "{name}: a 4-axis cut, and machine {model} tapers by angle word (edm.taper_angle) - one angle cannot state different upper and lower profiles"
@@ -302,7 +438,12 @@ fn angle_lean(name: &str, model: &str, a: crate::machine::TaperAngle, four: bool
     let (positive, corner) = a.complete(model).map_err(|e| format!("{name}: {e}"))?;
     let top = top.ok_or_else(|| format!("{name}: the workpiece's top does not resolve"))?;
     let left = positive == crate::machine::AngleSide::TopLeft;
-    Ok(Lean::Angle { top, left, corner: corner.word(), plane: top - origin_z })
+    Ok(Lean::Angle {
+        top,
+        left,
+        corner: corner.word(),
+        plane: top - origin_z,
+    })
 }
 
 /// #538: every pass of a closed cut starts and ends at the threading
@@ -314,7 +455,12 @@ fn angle_lean(name: &str, model: &str, a: crate::machine::TaperAngle, four: bool
 /// #3216: an open run's passes are threaded anew in the air - the
 /// travel move between them is the boundary, so each skim is
 /// announced after the travel that closes the pass before it.
-fn announce_skims(records: &mut Vec<cnc::Record>, cache: &crate::schema::Toolpath, p: &WireContourOp, name: &str) -> Result<(), String> {
+fn announce_skims(
+    records: &mut Vec<cnc::Record>,
+    cache: &crate::schema::Toolpath,
+    p: &WireContourOp,
+    name: &str,
+) -> Result<(), String> {
     use crate::cl::MoveKind;
     let Some(start) = cache.path.moves.first().map(|m| m.from) else {
         return Err(format!("{name}: the wire path is empty - regenerate it"));
@@ -341,7 +487,10 @@ fn announce_skims(records: &mut Vec<cnc::Record>, cache: &crate::schema::Toolpat
                 if let Some(i) = pending.take()
                     && let Some(s) = p.skims.get(i)
                 {
-                    out.push(cnc::Record::Param { name: "EdmCondition".into(), value: json!(s.condition) });
+                    out.push(cnc::Record::Param {
+                        name: "EdmCondition".into(),
+                        value: json!(s.condition),
+                    });
                 }
                 if !open && at_start(m) {
                     back += 1;
@@ -359,7 +508,11 @@ fn announce_skims(records: &mut Vec<cnc::Record>, cache: &crate::schema::Toolpat
     if back != want {
         return Err(format!(
             "{name}: the wire path carries {back} {}, not one per pass ({} passes) - regenerate it",
-            if open { "pass boundary travel move(s)" } else { "return(s) to its threading point" },
+            if open {
+                "pass boundary travel move(s)"
+            } else {
+                "return(s) to its threading point"
+            },
             p.skims.len() + 1
         ));
     }
@@ -380,16 +533,25 @@ fn guided(records: Vec<cnc::Record>, guides: (f64, f64)) -> Result<Vec<cnc::Reco
         };
         if let Some(abc) = m.abc.take() {
             if m.center.is_some() {
-                return Err("a tapered arc - the wire post writes straight tapered moves only".into());
+                return Err(
+                    "a tapered arc - the wire post writes straight tapered moves only".into(),
+                );
             }
             let axis = crate::cl::angles_to_axis(abc).ok_or("a move's pose is not a direction")?;
             let at = crate::geometry::Point3::new(m.x, m.y, m.z);
-            let (lower, uv) = crate::machine::wire_edm::guide_points(at, axis, guides).map_err(|e| format!("a move {e}"))?;
+            let (lower, uv) = crate::machine::wire_edm::guide_points(at, axis, guides)
+                .map_err(|e| format!("a move {e}"))?;
             m.x = lower[0];
             m.y = lower[1];
             // Two numbers, as the stream text carries a PARAM.
-            out.push(cnc::Record::Param { name: "WireU".into(), value: json!(uv[0]) });
-            out.push(cnc::Record::Param { name: "WireV".into(), value: json!(uv[1]) });
+            out.push(cnc::Record::Param {
+                name: "WireU".into(),
+                value: json!(uv[0]),
+            });
+            out.push(cnc::Record::Param {
+                name: "WireV".into(),
+                value: json!(uv[1]),
+            });
         }
         out.push(cnc::Record::Move(m));
     }
@@ -408,7 +570,12 @@ type TopLean = ([f64; 2], [f64; 2]);
 /// travel), 0 for the move that stands the wire upright. The posed
 /// moves that only turn the wire about a corner (the cone rule) are
 /// the control's own and are not written.
-fn angled(records: Vec<cnc::Record>, top: f64, deg: f64, left: bool) -> Result<Vec<cnc::Record>, String> {
+fn angled(
+    records: Vec<cnc::Record>,
+    top: f64,
+    deg: f64,
+    left: bool,
+) -> Result<Vec<cnc::Record>, String> {
     // The wire's top-plane point and its lean (toward the top) per posed move.
     let lean_of = |m: &cnc::MoveRec| -> Result<Option<TopLean>, String> {
         let Some(abc) = m.abc else { return Ok(None) };
@@ -420,7 +587,10 @@ fn angled(records: Vec<cnc::Record>, top: f64, deg: f64, left: bool) -> Result<V
             return Err("a move states a pose the wire cannot hold (leaning past 89 degrees, or not a direction)".into());
         }
         let (tx, ty) = (a[0] / a[2], a[1] / a[2]);
-        Ok(Some(([m.x + tx * (top - m.z), m.y + ty * (top - m.z)], [tx, ty])))
+        Ok(Some((
+            [m.x + tx * (top - m.z), m.y + ty * (top - m.z)],
+            [tx, ty],
+        )))
     };
     // The side the top leans toward, from every side move (the lead-in
     // and the upright lead-out say nothing of it).
@@ -444,14 +614,18 @@ fn angled(records: Vec<cnc::Record>, top: f64, deg: f64, left: bool) -> Result<V
             if dx.hypot(dy) >= 1e-7 && cross.abs() > 1e-9 * dx.hypot(dy) {
                 let s = cross.signum();
                 if sign.is_some_and(|w| w != s) {
-                    return Err("the wire's lean changes side along the cut - an angle word holds one side".into());
+                    return Err(
+                        "the wire's lean changes side along the cut - an angle word holds one side"
+                            .into(),
+                    );
                 }
                 sign = Some(s);
             }
         }
         last = Some(at);
     }
-    let sign = sign.ok_or("a tapered cut with no leaning side - nothing for an angle word to state")?;
+    let sign =
+        sign.ok_or("a tapered cut with no leaning side - nothing for an angle word to state")?;
     let word = deg * sign * if left { 1.0 } else { -1.0 };
     let mut out = Vec::with_capacity(records.len() * 2);
     let mut last: Option<[f64; 2]> = None;
@@ -468,7 +642,10 @@ fn angled(records: Vec<cnc::Record>, top: f64, deg: f64, left: bool) -> Result<V
             m.abc = None;
             m.x = at[0];
             m.y = at[1];
-            out.push(cnc::Record::Param { name: "WireAngle".into(), value: json!(if upright { 0.0 } else { word }) });
+            out.push(cnc::Record::Param {
+                name: "WireAngle".into(),
+                value: json!(if upright { 0.0 } else { word }),
+            });
         }
         last = Some([m.x, m.y]);
         out.push(cnc::Record::Move(m));

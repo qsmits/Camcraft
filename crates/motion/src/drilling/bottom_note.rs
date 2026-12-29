@@ -50,9 +50,8 @@ fn mouth_in_bottom_face(tris: &[Triangle], h: &CrossHole) -> bool {
     for k in 0..PROBES {
         let th = std::f64::consts::TAU * (k as f64) / (PROBES as f64) + 0.19;
         let (px, py) = (h.origin.x + r * th.cos(), h.origin.y + r * th.sin());
-        let at_mouth = |t: &&Triangle| {
-            z_under(px, py, t).is_some_and(|z| (z - h.origin.z).abs() <= FIT_TOL)
-        };
+        let at_mouth =
+            |t: &&Triangle| z_under(px, py, t).is_some_and(|z| (z - h.origin.z).abs() <= FIT_TOL);
         if bottom_tris.iter().any(at_mouth) {
             hits += 1;
         }

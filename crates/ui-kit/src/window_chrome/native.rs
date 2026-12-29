@@ -46,8 +46,8 @@ pub fn drag_area(ui: &Ui, rect: Rect) {
         return;
     }
     if ctx.input(|input| input.pointer.any_pressed()) {
-        let bare = ctx
-            .viewport(|viewport| viewport.hits.click.is_some_and(|hit| hit.id == response.id));
+        let bare =
+            ctx.viewport(|viewport| viewport.hits.click.is_some_and(|hit| hit.id == response.id));
         ctx.data_mut(|data| data.insert_temp(response.id, bare));
     }
     if response.double_clicked() {
@@ -121,7 +121,10 @@ fn caption_layout(ctx: &Context, bar: Rect) -> Option<super::caption::CaptionLay
     };
     Some(super::caption::CaptionLayout {
         bar: pixels(bar)?,
-        interactive: interactive.into_iter().map(pixels).collect::<Option<Vec<_>>>()?,
+        interactive: interactive
+            .into_iter()
+            .map(pixels)
+            .collect::<Option<Vec<_>>>()?,
         maximize,
     })
 }
@@ -142,7 +145,10 @@ mod tests {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 700.0))),
             ..Default::default()
         };
-        let viewport = input.viewports.get_mut(&ViewportId::ROOT).expect("root viewport");
+        let viewport = input
+            .viewports
+            .get_mut(&ViewportId::ROOT)
+            .expect("root viewport");
         viewport.native_window = Some(WINDOW);
         let mut output = context.run_ui(input, |ui| {
             drag_area(ui, bar);
@@ -159,10 +165,12 @@ mod tests {
             }
         });
         output.textures_delta.clear();
-        let hit = |point: egui::Pos2| {
-            super::super::caption::hit(WINDOW, point.x as i32, point.y as i32)
-        };
-        assert_eq!(hit(pos2(500.0, 17.0)), super::super::caption::CaptionHit::Drag);
+        let hit =
+            |point: egui::Pos2| super::super::caption::hit(WINDOW, point.x as i32, point.y as i32);
+        assert_eq!(
+            hit(pos2(500.0, 17.0)),
+            super::super::caption::CaptionHit::Drag
+        );
         assert_eq!(
             hit(pos2(1200.0 - 2.5 * super::super::BUTTON_WIDTH, 17.0)),
             super::super::caption::CaptionHit::Client

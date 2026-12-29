@@ -26,7 +26,10 @@ const AXES: [&str; 3] = ["X", "Y", "Z"];
 /// The flip flags (X, Y, Z) of a WCS entity; all false when it has none.
 #[must_use]
 pub fn of_entity(world: &World, entity: &Entity) -> [bool; 3] {
-    entity.entity_view(world).try_get::<&WcsFlip>(|f| f.0).unwrap_or_default()
+    entity
+        .entity_view(world)
+        .try_get::<&WcsFlip>(|f| f.0)
+        .unwrap_or_default()
 }
 
 /// Write the flags on a WCS entity: all false removes the component, so
@@ -44,13 +47,20 @@ pub fn set(world: &World, entity: &Entity, flip: [bool; 3]) {
 /// all false when the WCS is not placed or has no flip.
 #[must_use]
 pub fn of_setup(world: &World, declared: Option<&str>) -> [bool; 3] {
-    crate::setup::wcs_entity(world, declared).map(|e| of_entity(world, &e)).unwrap_or_default()
+    crate::setup::wcs_entity(world, declared)
+        .map(|e| of_entity(world, &e))
+        .unwrap_or_default()
 }
 
 /// The flipped axes as a user reads them: "X", "X and Z", "X, Y and Z".
 #[must_use]
 pub fn axes_text(flip: [bool; 3]) -> String {
-    let names: Vec<&str> = AXES.iter().zip(flip).filter(|(_, f)| *f).map(|(n, _)| *n).collect();
+    let names: Vec<&str> = AXES
+        .iter()
+        .zip(flip)
+        .filter(|(_, f)| *f)
+        .map(|(n, _)| *n)
+        .collect();
     match names.as_slice() {
         [] => String::new(),
         [one] => (*one).to_owned(),
@@ -77,18 +87,26 @@ pub fn setup_problem(world: &World, declared: Option<&str>) -> Option<String> {
     }
     let n = flip.iter().filter(|f| **f).count();
     let axis = if n == 1 { "axis" } else { "axes" };
-    let what = format!("{} has its {} {axis} flipped", owner_of(world, declared), axes_text(flip));
+    let what = format!(
+        "{} has its {} {axis} flipped",
+        owner_of(world, declared),
+        axes_text(flip)
+    );
     if flip[2] {
         // #2474: the exact reason, in the post engine's own words.
         let why = crate::post::wcs_flip::Z_REASON;
-        return Some(format!("{what}; a flipped Z is not carried into the program yet: {why} - clear Flip Z on the WCS page"));
+        return Some(format!(
+            "{what}; a flipped Z is not carried into the program yet: {why} - clear Flip Z on the WCS page"
+        ));
     }
     let rotated = crate::setup::wcs_entity(world, declared)
         .and_then(|e| model::transform_of(world, &e))
-        .is_some_and(|loc| !matches!(
-            crate::posting::offset_frame(&loc),
-            crate::posting::OffsetFrame::Square | crate::posting::OffsetFrame::Yaw { .. }
-        ));
+        .is_some_and(|loc| {
+            !matches!(
+                crate::posting::offset_frame(&loc),
+                crate::posting::OffsetFrame::Square | crate::posting::OffsetFrame::Yaw { .. }
+            )
+        });
     if rotated {
         return Some(format!(
             "{what} and has a rotated or invalid placement; only a finite Z rotation is supported with \
@@ -97,7 +115,10 @@ pub fn setup_problem(world: &World, declared: Option<&str>) -> Option<String> {
     }
     let post = crate::setup_mount::post_of(world, declared);
     if let Ok((name, text)) = crate::posting::script_of(&post)
-        && matches!(crate::post::dialect::translates_inverted_axes(&text), Ok(false))
+        && matches!(
+            crate::post::dialect::translates_inverted_axes(&text),
+            Ok(false)
+        )
     {
         return Some(format!(
             "{what}, and its post ({name}) is not verified for a mirrored program - choose a post that is \
@@ -147,7 +168,10 @@ fn op_problem(op: &Operation, cache: Option<crate::schema::Toolpath>) -> Option<
         return Some("3+2 tilted toolpaths are not supported in a flipped WCS yet");
     }
     let turned = cache.is_some_and(|c| {
-        c.path.moves.iter().any(|m| m.rotary.is_some() || m.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
+        c.path
+            .moves
+            .iter()
+            .any(|m| m.rotary.is_some() || m.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
     });
     turned.then_some("multiaxis or rotary moves are not supported in a flipped WCS yet")
 }
@@ -189,8 +213,16 @@ fn problems(world: &World, only: Option<Option<&str>>) -> Vec<String> {
             Some(why) => why,
             None => match op_problem(&op, model::toolpath_of(world, &e)) {
                 Some(kind) => {
-                    let axis = if flip.iter().filter(|f| **f).count() == 1 { "axis" } else { "axes" };
-                    format!("{} has its {} {axis} flipped; {kind}", owner_of(world, declared), axes_text(flip))
+                    let axis = if flip.iter().filter(|f| **f).count() == 1 {
+                        "axis"
+                    } else {
+                        "axes"
+                    };
+                    format!(
+                        "{} has its {} {axis} flipped; {kind}",
+                        owner_of(world, declared),
+                        axes_text(flip)
+                    )
                 }
                 None => continue,
             },
@@ -202,5 +234,7 @@ fn problems(world: &World, only: Option<Option<&str>>) -> Vec<String> {
             hits.push((why, vec![label]));
         }
     }
-    hits.into_iter().map(|(why, ops)| format!("{why} (operations: {})", ops.join(", "))).collect()
+    hits.into_iter()
+        .map(|(why, ops)| format!("{why} (operations: {})", ops.join(", ")))
+        .collect()
 }

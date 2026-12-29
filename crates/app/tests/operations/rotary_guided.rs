@@ -41,7 +41,9 @@ use crate::common::twisted_bar::{self, HALF_L, guided, hand_change};
 pub(crate) const MICROARC: &str = "Tormach 770MX + microARC 4";
 
 /// The op "OP"'s program and verify's warnings, or its refusal's words.
-pub(crate) fn generate(world: &World) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
+pub(crate) fn generate(
+    world: &World,
+) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
     let e = model::find_by_name(world, "OP").expect("op");
     let op: Operation = model::operation_of(world, &e).expect("operation");
     camcraft_app::operation::generate(world, &op, "OP").map_err(|e| e.to_string())
@@ -68,13 +70,18 @@ fn runs(ms: &[Move]) -> Vec<Vec<&Move>> {
 
 /// The axial span (x) a run's moves reach on the laid bar.
 fn x_span(run: &[&Move]) -> (f64, f64) {
-    run.iter().flat_map(|m| [m.from.x, m.to.x]).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)))
+    run.iter()
+        .flat_map(|m| [m.from.x, m.to.x])
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+            (l.min(x), h.max(x))
+        })
 }
 
 #[test]
 fn the_guided_passes_run_end_to_end_one_way_radially_and_verify_clean() {
     let world = twisted_bar::world_on(0, hand_change, guided(0.0, None), MICROARC);
-    let (path, warns) = generate(&world).unwrap_or_else(|e| panic!("the guided passes generate: {e}"));
+    let (path, warns) =
+        generate(&world).unwrap_or_else(|e| panic!("the guided passes generate: {e}"));
     let held: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
     assert!(held.is_empty(), "verify holds the post: {held:?}");
     let notes = path.notes.join("\n");
@@ -85,32 +92,55 @@ fn the_guided_passes_run_end_to_end_one_way_radially_and_verify_clean() {
         .nth(1)
         .and_then(|t| t.split(' ').next())
         .and_then(|t| t.parse::<f64>().ok());
-    assert!(matches!(at, Some(s) if s.abs() < 1e-3), "the hand change is said at the middle: {notes}");
-    assert!(notes.contains("join into 1 guide"), "the guide grouping is said: {notes}");
+    assert!(
+        matches!(at, Some(s) if s.abs() < 1e-3),
+        "the hand change is said at the middle: {notes}"
+    );
+    assert!(
+        notes.contains("join into 1 guide"),
+        "the guide grouping is said: {notes}"
+    );
     assert!(notes.contains("one way"), "{notes}");
     let rs = runs(&path.moves);
-    assert!(rs.len() >= 10, "a pass family around the bar, got {} runs", rs.len());
+    assert!(
+        rs.len() >= 10,
+        "a pass family around the bar, got {} runs",
+        rs.len()
+    );
     // End to end: every run spans the bar's whole length.
     for (i, r) in rs.iter().enumerate() {
         let (lo, hi) = x_span(r);
-        assert!(lo <= -HALF_L + 0.5 && hi >= HALF_L - 0.5, "run {i} spans {lo:.3}..{hi:.3}, not end to end");
+        assert!(
+            lo <= -HALF_L + 0.5 && hi >= HALF_L - 0.5,
+            "run {i} spans {lo:.3}..{hi:.3}, not end to end"
+        );
     }
     // One way: each run's cut advances the same way along the axis.
     let sense: Vec<f64> = rs
         .iter()
         .filter_map(|r| {
-            let cuts: Vec<&&Move> = r.iter().filter(|m| (m.to.x - m.from.x).abs() > 1e-6).collect();
+            let cuts: Vec<&&Move> = r
+                .iter()
+                .filter(|m| (m.to.x - m.from.x).abs() > 1e-6)
+                .collect();
             Some((cuts.last()?.to.x - cuts.first()?.from.x).signum())
         })
         .collect();
-    assert!(sense.windows(2).all(|w| w[0] == w[1]), "the passes do not all run one way: {sense:?}");
+    assert!(
+        sense.windows(2).all(|w| w[0] == w[1]),
+        "the passes do not all run one way: {sense:?}"
+    );
     // Radial: every pose stands on the radial of its own point about X.
     for (i, m) in path.moves.iter().enumerate() {
         let a = m.axis.unwrap_or_else(|| panic!("move {i} states no pose"));
         let rho = m.to.y.hypot(m.to.z);
         assert!(rho > 1.0, "move {i} rides off the bar: {m:?}");
         let lean = a[1] * m.to.y / rho + a[2] * m.to.z / rho;
-        assert!(a[0].abs() < 1e-6 && (lean - 1.0).abs() < 1e-6, "move {i} is not radial: {a:?} at {:?}", m.to);
+        assert!(
+            a[0].abs() < 1e-6 && (lean - 1.0).abs() < 1e-6,
+            "move {i} is not radial: {a:?} at {:?}",
+            m.to
+        );
     }
 }
 
@@ -119,13 +149,25 @@ fn the_axial_window_clips_the_area_and_the_guides_never_bound_it() {
     // The window reads mm along the axis from the work offset origin.
     let world = twisted_bar::world_on(0, hand_change, guided(0.0, Some([-6.0, 4.0])), MICROARC);
     let (_, wcs) = camcraft_app::posting::wcs_context(&world, None);
-    let (path, _) = generate(&world).unwrap_or_else(|e| panic!("the windowed passes generate: {e}"));
-    assert!(path.notes.join("\n").contains("axial window clips"), "{:?}", path.notes);
+    let (path, _) =
+        generate(&world).unwrap_or_else(|e| panic!("the windowed passes generate: {e}"));
+    assert!(
+        path.notes.join("\n").contains("axial window clips"),
+        "{:?}",
+        path.notes
+    );
     let (lo, hi) = (wcs[0] - 6.0, wcs[0] + 4.0);
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        assert!(m.to.x >= lo - 1e-6 && m.to.x <= hi + 1e-6, "a cut leaves the window {lo}..{hi}: {:?}", m.to);
+        assert!(
+            m.to.x >= lo - 1e-6 && m.to.x <= hi + 1e-6,
+            "a cut leaves the window {lo}..{hi}: {:?}",
+            m.to
+        );
     }
     // The guide spans the whole bar and the window cuts all the way
     // around within it: a whole pass family, not a band at the guide.
-    assert!(runs(&path.moves).len() >= 10, "the window keeps the pass family around the part");
+    assert!(
+        runs(&path.moves).len() >= 10,
+        "the window keeps the pass family around the part"
+    );
 }

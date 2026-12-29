@@ -5,34 +5,35 @@
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
 use super::descent::{self, Ask};
-use super::{coarse_cross, developed_entry, level_exit};
 use super::hsm;
 use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
-use super::params::{Entry3D, Pocket3DParams};
-use super::predrilled;
-use super::reentry;
 use super::level_seam::{self, LevelSeam};
 use super::level_side::{lead_in, ring_arcs, ring_lead, seat_in_air};
 use super::open_side::OpenStock;
+use super::params::{Entry3D, Pocket3DParams};
+use super::predrilled;
+use super::reentry;
 use super::rest::{level_target, mask_center, rest_target};
 use super::rest_standing::{StockNow, rest_top};
 use super::shell::Field;
-use super::thin_rest::Thin;
 use super::short_moves;
+use super::thin_rest::Thin;
 use super::tool_fit;
 use super::troch;
+use super::{coarse_cross, developed_entry, level_exit};
 
 use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::links::{Link, LinkTally, NOT_PROVED, TOO_LONG};
-use crate::machining2d::{chord_clears, in_air, AdaptiveMethod, GenError, PocketStrategy, PlungeLaw, PreHole};
+use crate::machining2d::{
+    AdaptiveMethod, GenError, PlungeLaw, PocketStrategy, PreHole, chord_clears, in_air,
+};
 use crate::stock_sim::Columns;
 
 /// Said once per path where a ring is entered from the side (#5445).
-pub const SIDE_ENTRY: &str =
-    "entry: a ring the air beside the stock reaches goes down there and is fed in from the side - no ramp or helix into the stock";
+pub const SIDE_ENTRY: &str = "entry: a ring the air beside the stock reaches goes down there and is fed in from the side - no ramp or helix into the stock";
 
 /// One ladder run: the level loop shared by both entry points. `zs` is
 /// the plane list, `rest` the post-coarse state whose still-standing
@@ -142,10 +143,20 @@ pub(super) fn ladder(
     // the air band round it (#1950), as it did; the side leads below read
     // the outline that is proved clear at every height (`OpenStock::clear`).
     let (band, clear) = (stock.map(|s| s.band), stock.and_then(|s| s.clear));
-    let plan_stock = band.filter(|s| s.offset(r).and_then(|g| g.difference(footprint)).is_ok_and(|d| d.is_empty()));
+    let plan_stock = band.filter(|s| {
+        s.offset(r)
+            .and_then(|g| g.difference(footprint))
+            .is_ok_and(|d| d.is_empty())
+    });
     level_seam::say_z(&mut b, picks);
     // #5446: a flat level cuts its band; a shell level (dips under its plane) keeps it whole.
-    let flats = super::floor_levels::FlatPlan::new((facets, footprint), p, (zs, step.filter(|_| !shell)), r, [band, clear])?;
+    let flats = super::floor_levels::FlatPlan::new(
+        (facets, footprint),
+        p,
+        (zs, step.filter(|_| !shell)),
+        r,
+        [band, clear],
+    )?;
     crate::progress::expect(zs.len()); // #4444: one progress step per level
     for &z in zs {
         crate::cancel::check()?; // #3035: a cancelled job stops at the next level
@@ -163,7 +174,7 @@ pub(super) fn ladder(
         let target = limited.target.clone();
         if target.is_empty() {
             continue; // nothing above this plane: model material across
-                      // the whole footprint, or nothing standing at all
+            // the whole footprint, or nothing standing at all
         }
         // The center's erosion: erodes the UNMASKED target so only part
         // islands act as walls (#1749); a mask boundary is air an
@@ -179,12 +190,19 @@ pub(super) fn ladder(
         // passes, so the rest target is eroded as it always was.
         // #4739: by the tool's true tip where the flat law finds no room.
         let between = rest.is_some() && !coarse_planes.iter().any(|c| (c - z).abs() < 1e-6);
-        let center = tool_fit::center(facets, footprint, p, z, axial_leave, if between { &full } else { &target })?;
+        let center = tool_fit::center(
+            facets,
+            footprint,
+            p,
+            z,
+            axial_leave,
+            if between { &full } else { &target },
+        )?;
         let center = limited.hold_back(center)?;
         if center.is_empty() {
             narrow.level(z);
             continue; // narrower than the tool at this level: named in
-                      // the path's note, never a silent skip (#4739)
+            // the path's note, never a silent skip (#4739)
         }
         let center = match rest {
             Some(dex) if between => {
@@ -203,7 +221,11 @@ pub(super) fn ladder(
                 let ko = av
                     .keepout_region(z, top_above.max(z), AVOID_PAD)
                     .map_err(GenError::Invalid)?;
-                let c = if ko.is_empty() { center } else { center.difference(&ko)? };
+                let c = if ko.is_empty() {
+                    center
+                } else {
+                    center.difference(&ko)?
+                };
                 if c.is_empty() {
                     avoid_blocked += 1;
                     continue;
@@ -220,37 +242,73 @@ pub(super) fn ladder(
             None => center,
             Some(dex) => mask_center(center, dex, z, r, &mut thin)?,
         };
-        if narrow.cut_if(center.is_empty()) { // #6124: cleared by the program ahead
+        if narrow.cut_if(center.is_empty()) {
+            // #6124: cleared by the program ahead
             masked_empty = true;
             continue;
         }
         // The level's plan: the strategy's tiling, or the HSM plan
         // (M11.4, `hsm`) - whose entry bore the level's params carry.
         // #871: a part-way refusal hands back the levels so far.
-        if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
+        if narrow.cut_if(
+            tr.level(&mut b, &center, p, z, hop_z)
+                .map_err(|e| e.with_ghost_moves(b.moves()))?,
+        ) {
             continue;
         }
-        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band)
-            .map_err(|e| e.with_ghost_moves(b.moves()))?;
+        let mut lp = hsm::plan_level(
+            &mut b,
+            &center,
+            p,
+            z,
+            hop_z,
+            rest.is_some(),
+            shell,
+            seam,
+            plan_stock,
+            band,
+        )
+        .map_err(|e| e.with_ghost_moves(b.moves()))?;
         // #3329: the picks seat the plan's own passes (`level_seam`).
-        let moved = picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z))?;
+        let moved = picks.map_or(Ok(Vec::new()), |sm| {
+            level_seam::seat_plan(sm, &mut lp, p, z)
+        })?;
         // #5445: a plain ring level's rings start where they are entered
         // from the side, beside the stock (no picks, rest, shell or wrap).
-        let lead_st = clear.filter(|_| !lp.hsm && rest.is_none() && !shell && seam.is_none() && picks.is_none());
-        let plan = if lead_st.is_some() { lp.passes.clone() } else { Vec::new() };
-        let lead = |w: &[Point2], k: usize| lead_st.and_then(|st| ring_lead(st, &open, w, k, r, &plan));
-        let lead_len = |w: &[Point2], k: usize| lead(w, k).map(|a| (a.x - w[k].x).hypot(a.y - w[k].y));
+        let lead_st = clear
+            .filter(|_| !lp.hsm && rest.is_none() && !shell && seam.is_none() && picks.is_none());
+        let plan = if lead_st.is_some() {
+            lp.passes.clone()
+        } else {
+            Vec::new()
+        };
+        let lead =
+            |w: &[Point2], k: usize| lead_st.and_then(|st| ring_lead(st, &open, w, k, r, &plan));
+        let lead_len =
+            |w: &[Point2], k: usize| lead(w, k).map(|a| (a.x - w[k].x).hypot(a.y - w[k].y));
         if lead_st.is_some() {
             seat_in_air(&center, &mut lp.passes, lead_len);
         }
         // #1449: the plan seated on a proved hole. A level entered from the
         // air beside the stock (#5445) keeps that entry: it bores into nothing.
         let from_air = lp.passes.first().is_some_and(|w| lead(w, 0).is_some());
-        let hole = if from_air { None } else { predrilled::seat(&mut b, &mut lp, holes, &open, p, z) };
+        let hole = if from_air {
+            None
+        } else {
+            predrilled::seat(&mut b, &mut lp, holes, &open, p, z)
+        };
         // #5440: a ring level off the wrap rides arcs, fitted to its passes
         // as seated (a picked level walks its points; a level entered down a
         // hole keeps the chords that entry was proved on).
-        if hole.is_none() && !lp.hsm && seam.is_none() && picks.is_none() && matches!(p.strategy, PocketStrategy::OffsetRings | PocketStrategy::Waterline) {
+        if hole.is_none()
+            && !lp.hsm
+            && seam.is_none()
+            && picks.is_none()
+            && matches!(
+                p.strategy,
+                PocketStrategy::OffsetRings | PocketStrategy::Waterline
+            )
+        {
             let (runs, note) = ring_arcs(&center, &lp.passes, (z, hop_z, p.feed), |w| lead(w, 0));
             if let Some(n) = note {
                 b.note(format!("Z {z:.3}: {n}"));
@@ -258,9 +316,17 @@ pub(super) fn ladder(
             lp.arcs = Some(runs);
         }
         let passes = &lp.passes;
-        let level_p = developed_entry::level_params(super::ring_feed3d::level_params(&lp, p, &mut b), seam, z); // #7479, ring law
-        let Some(first_pass) = passes.first() else { continue };
-        let Some(&entry) = first_pass.first() else { continue };
+        let level_p = developed_entry::level_params(
+            super::ring_feed3d::level_params(&lp, p, &mut b),
+            seam,
+            z,
+        ); // #7479, ring law
+        let Some(first_pass) = passes.first() else {
+            continue;
+        };
+        let Some(&entry) = first_pass.first() else {
+            continue;
+        };
         // The plane an entry descends from: the previous cutting level's
         // own, or - nothing has cut below the surface yet - the safe
         // plane. The superset law makes both honest: room at the
@@ -276,7 +342,11 @@ pub(super) fn ladder(
         // (#1449: a level entered down a proved hole has no side entry.)
         let side = lead(first_pass, 0).filter(|_| hole.is_none());
         let ask = Ask {
-            arm: if crossing { p.links.arm(p.entry) } else { p.entry },
+            arm: if crossing {
+                p.links.arm(p.entry)
+            } else {
+                p.entry
+            },
             transition: crossing && p.links.transition.is_some(),
             rest: rest.is_some(),
             entry: side.unwrap_or(entry),
@@ -286,7 +356,9 @@ pub(super) fn ladder(
             // #1950: every tool takes the air entry, proved at the seated start.
             // #5445: on a ring level against the outline that is clear at
             // every height too; else the tool's own entry law.
-            air: ((lp.hsm || clear.is_some_and(|h| in_air(h, entry, r))) && hsm::air_at(&mut b, lp.air_entry, band, entry, r)) || side.is_some(),
+            air: ((lp.hsm || clear.is_some_and(|h| in_air(h, entry, r)))
+                && hsm::air_at(&mut b, lp.air_entry, band, entry, r))
+                || side.is_some(),
             restart: false,
         };
         let mut lvl = LevelCtx {
@@ -313,7 +385,11 @@ pub(super) fn ladder(
         // a rest pass (its planes sit inside floors the coarse run owns,
         // where no keep-down proof is written), the climb to clearance
         // every 3-D ladder has posted.
-        let link = if crossing { p.links.level } else { Link::Clearance };
+        let link = if crossing {
+            p.links.level
+        } else {
+            Link::Clearance
+        };
         let link = match (link, rest.is_some()) {
             (Link::KeepDown, true) => {
                 lifted.lift("a rest pass starts inside floors already cut", leg, prev_z);
@@ -324,7 +400,11 @@ pub(super) fn ladder(
         match link {
             Link::Clearance | Link::Auto => {
                 if at.z != p.clearance_z {
-                    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
+                    b.push(
+                        MoveKind::Rapid,
+                        Point3::new(at.x, at.y, p.clearance_z),
+                        None,
+                    );
                 }
             }
             Link::Retract => {
@@ -357,7 +437,11 @@ pub(super) fn ladder(
                 };
                 match proof {
                     Ok(()) => {
-                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(level_p.feed));
+                        b.push(
+                            MoveKind::Feed,
+                            Point3::new(s.x, s.y, prev_z),
+                            Some(level_p.feed),
+                        );
                         lvl.tz = prev_z;
                         lvl.kept = true;
                     }
@@ -382,7 +466,13 @@ pub(super) fn ladder(
         developed_entry::name_level(&mut b, mark, seam, p, z); // #7479: the level is named
         if let Some(sm) = picks {
             sm.descent(dove, z, p.tool_diameter)?;
-            level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
+            level_seam::columns(
+                &[moved.as_slice(), dove.as_slice()].concat(),
+                |q| lvl.tip(q, 0.0),
+                r,
+                p.clearance_z,
+                facets,
+            )?;
         }
         last_z = Some(narrow.cut_at(z)); // #6124: a level that cut
         lvl.tz = p.clearance_z;
@@ -428,13 +518,27 @@ pub(super) fn ladder(
                     restart: true,
                 };
                 let land = |pb: &PathBuilder, e: Point2| {
-                    let top = rest_top(&lvl, e, lvl.tip(e, 0.0), descent::mat_top(&lvl, &micro_ask(e)));
-                    crate::plunge_law::disc_into_solid(pb, e, lvl.tip(e, 0.0), top, p.tool_diameter * 0.5)
+                    let top = rest_top(
+                        &lvl,
+                        e,
+                        lvl.tip(e, 0.0),
+                        descent::mat_top(&lvl, &micro_ask(e)),
+                    );
+                    crate::plunge_law::disc_into_solid(
+                        pb,
+                        e,
+                        lvl.tip(e, 0.0),
+                        top,
+                        p.tool_diameter * 0.5,
+                    )
                 };
                 let descend = |pb: &mut PathBuilder, e: Point2| {
                     descent::feed_down(pb, &lvl, &micro_ask(e), e, lvl.tip(e, 0.0), p.plunge_feed);
                 };
-                let law = PlungeLaw { land: &land, descend: &descend };
+                let law = PlungeLaw {
+                    land: &land,
+                    descend: &descend,
+                };
                 hsm::microlift(&mut b, ret, z, hop_z, p.feed, &law);
                 walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
                 continue;
@@ -452,9 +556,20 @@ pub(super) fn ladder(
                     // crossing one is the Crossing `verify` reports. A shell
                     // leg hops each crossing chord itself (`feed_leg`).
                     let fed = lvl.field.is_none()
-                        && (crate::machining2d::seg_crosses_prior(p2, next_entry, lvl.z, lvl.z, b.moves()) || coarse_cross::link_crosses(&b, next_entry, lvl.z, coarse));
-                    let proved = chord_clears(&center, p2, next_entry) && !chord_hits_plan(p2, next_entry, passes) && !fed;
-                    if proved && p.links.within_stay_down((next_entry.x - p2.x).hypot(next_entry.y - p2.y)) {
+                        && (crate::machining2d::seg_crosses_prior(
+                            p2,
+                            next_entry,
+                            lvl.z,
+                            lvl.z,
+                            b.moves(),
+                        ) || coarse_cross::link_crosses(&b, next_entry, lvl.z, coarse));
+                    let proved = chord_clears(&center, p2, next_entry)
+                        && !chord_hits_plan(p2, next_entry, passes)
+                        && !fed;
+                    if proved
+                        && p.links
+                            .within_stay_down((next_entry.x - p2.x).hypot(next_entry.y - p2.y))
+                    {
                         None
                     } else {
                         if proved {
@@ -479,7 +594,17 @@ pub(super) fn ladder(
                     // there and is fed in, as a level's first ring is.
                     if let Some(a) = lead(pass, 0) {
                         b.push(MoveKind::Rapid, Point3::new(a.x, a.y, hz), None);
-                        let down = Ask { arm: Entry3D::Plunge, transition: false, rest: false, entry: a, first_pass: pass, prev_z: hz, prev_cut: None, air: true, restart: true };
+                        let down = Ask {
+                            arm: Entry3D::Plunge,
+                            transition: false,
+                            rest: false,
+                            entry: a,
+                            first_pass: pass,
+                            prev_z: hz,
+                            prev_cut: None,
+                            air: true,
+                            restart: true,
+                        };
                         descent::feed_down(&mut b, &lvl, &down, a, lvl.tip(a, 0.0), p.plunge_feed);
                         if a != next_entry {
                             b.note_once(SIDE_ENTRY);
@@ -511,8 +636,19 @@ pub(super) fn ladder(
                     }
                     // #3852: rapid to the plunge height over the material
                     // first, as a level entry does; feed only the rest.
-                    b.push(MoveKind::Rapid, Point3::new(next_entry.x, next_entry.y, hz), None);
-                    descent::feed_down(&mut b, &lvl, &again, next_entry, lvl.tip(next_entry, 0.0), p.plunge_feed);
+                    b.push(
+                        MoveKind::Rapid,
+                        Point3::new(next_entry.x, next_entry.y, hz),
+                        None,
+                    );
+                    descent::feed_down(
+                        &mut b,
+                        &lvl,
+                        &again,
+                        next_entry,
+                        lvl.tip(next_entry, 0.0),
+                        p.plunge_feed,
+                    );
                 }
             }
             walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
@@ -542,13 +678,19 @@ pub(super) fn ladder(
     if let Some(sm) = picks {
         sm.exit_at(cur, last_z, p.tool_diameter)?;
     }
-    if avoid_blocked > 0 && let Some(av) = avoid.filter(|a| !a.is_empty()) {
+    if avoid_blocked > 0
+        && let Some(av) = avoid.filter(|a| !a.is_empty())
+    {
         b.note(format!(
             "Do not touch ({}) blocked {avoid_blocked} cut level(s); remaining levels stayed clear",
             av.names_list()
         ));
     }
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(cur.x, cur.y, p.clearance_z),
+        None,
+    );
     let mut path = b.finish();
     if path.comps.is_empty() {
         short_moves::merge_short_feeds(&mut path.moves); // #3852
@@ -558,11 +700,17 @@ pub(super) fn ladder(
         return Err(GenError::Invalid(why).with_ghost(&path));
     }
     if path.moves.is_empty() {
-        return Err(super::empty_reason::ladder_empty(avoid, avoid_blocked, &thin, &narrow, masked_empty, p));
+        return Err(super::empty_reason::ladder_empty(
+            avoid,
+            avoid_blocked,
+            &thin,
+            &narrow,
+            masked_empty,
+            p,
+        ));
     }
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
     Ok(path)
 }
-

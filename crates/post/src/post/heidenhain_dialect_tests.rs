@@ -6,15 +6,23 @@ use super::*;
 use serde_json::json;
 
 fn id(model: &str, nc: &str) -> ControllerIdentity {
-    ControllerIdentity { model: model.into(), nc_software: nc.into(), installed_options: None }
+    ControllerIdentity {
+        model: model.into(),
+        nc_software: nc.into(),
+        installed_options: None,
+    }
 }
 
 fn flags(model: &str, nc: &str) -> Flags {
-    resolve(&id(model, nc)).unwrap_or_else(|e| panic!("{model} {nc}: {e}")).flags
+    resolve(&id(model, nc))
+        .unwrap_or_else(|e| panic!("{model} {nc}: {e}"))
+        .flags
 }
 
 fn profile(model: &str, nc: &str) -> &'static str {
-    resolve(&id(model, nc)).unwrap_or_else(|e| panic!("{model} {nc}: {e}")).profile
+    resolve(&id(model, nc))
+        .unwrap_or_else(|e| panic!("{model} {nc}: {e}"))
+        .profile
 }
 
 fn refused(model: &str, nc: &str) -> String {
@@ -28,7 +36,14 @@ fn refused(model: &str, nc: &str) -> String {
 fn the_picomax_control_is_the_itnc_49x_profile() {
     let d = resolve(&id("iTNC 530", "340490-03")).expect("the Picomax control");
     assert_eq!(d.profile, "itnc-49x");
-    assert_eq!(d.nc, NcSoftware { id: 340490, release: 3, service_pack: None });
+    assert_eq!(
+        d.nc,
+        NcSoftware {
+            id: 340490,
+            release: 3,
+            service_pack: None
+        }
+    );
     assert_eq!(d.options, None, "no option list stated: unknown");
     assert_eq!(
         d.flags,
@@ -71,21 +86,50 @@ fn tnc640_names_m137_and_cycle9_boundaries() {
         ("340595-18", Presetting, Short),
     ] {
         let f = flags("TNC 640", nc);
-        assert_eq!((f.cycle247_name, f.tap_names), (name247, taps), "TNC 640 {nc}");
-        assert_eq!((f.m136_m137, f.cycle9), (Tri::Yes, Tri::Yes), "TNC 640 {nc}");
+        assert_eq!(
+            (f.cycle247_name, f.tap_names),
+            (name247, taps),
+            "TNC 640 {nc}"
+        );
+        assert_eq!(
+            (f.m136_m137, f.cycle9),
+            (Tri::Yes, Tri::Yes),
+            "TNC 640 {nc}"
+        );
     }
-    for nc in ["340422-01", "340490-03", "340494-08", "606425-03", "606425-04"] {
+    for nc in [
+        "340422-01",
+        "340490-03",
+        "340494-08",
+        "606425-03",
+        "606425-04",
+    ] {
         let f = flags("iTNC 530", nc);
-        assert_eq!((f.cycle247_name, f.tap_names, f.cycle9), (DatumSetting, New, Tri::Yes), "iTNC 530 {nc}");
+        assert_eq!(
+            (f.cycle247_name, f.tap_names, f.cycle9),
+            (DatumSetting, New, Tri::Yes),
+            "iTNC 530 {nc}"
+        );
     }
     // 340420: cycle 247 sets a datum value there; its names are not checked.
     let f = flags("iTNC 530", "340420-01");
-    assert_eq!((f.cycle247_name, f.tap_names), (Name247::Unknown, TapNames::Unknown));
+    assert_eq!(
+        (f.cycle247_name, f.tap_names),
+        (Name247::Unknown, TapNames::Unknown)
+    );
     // Not checked in step 3b: TNC 320/620 and the TNC7 stay unknown.
-    for (model, nc) in [("TNC 620", "817601-18"), ("TNC 320", "771851-18"), ("TNC7", "817625-17")] {
+    for (model, nc) in [
+        ("TNC 620", "817601-18"),
+        ("TNC 320", "771851-18"),
+        ("TNC7", "817625-17"),
+    ] {
         let f = flags(model, nc);
         assert_eq!(f.m136_m137, Tri::Unknown, "{model} {nc}");
-        assert_eq!((f.cycle247_name, f.tap_names), (Name247::Unknown, TapNames::Unknown), "{model} {nc}");
+        assert_eq!(
+            (f.cycle247_name, f.tap_names),
+            (Name247::Unknown, TapNames::Unknown),
+            "{model} {nc}"
+        );
         assert_eq!(f.cycle9, Tri::Unknown, "{model} {nc}");
     }
 }
@@ -215,7 +259,11 @@ fn tool_call_and_m140_boundaries() {
         ("TNC 640", "340590-02", Tri::Yes, 32),
     ] {
         let f = flags(model, nc);
-        assert_eq!((f.tool_call_by_name, f.tool_name_max), (by_name, max), "{model} {nc}");
+        assert_eq!(
+            (f.tool_call_by_name, f.tool_name_max),
+            (by_name, max),
+            "{model} {nc}"
+        );
     }
     assert_eq!(flags("TNC 426", "280474-01").m140, Tri::No);
     assert_eq!(flags("TNC 426", "280476-01").m140, Tri::Yes);
@@ -243,10 +291,16 @@ fn profiles_follow_the_research_names() {
 #[test]
 fn an_unknown_or_paraxial_model_is_refused_by_name() {
     let why = refused("Sinumerik 840D", "340490-03");
-    assert!(why.contains("\"Sinumerik 840D\" is not a HEIDENHAIN control"), "{why}");
+    assert!(
+        why.contains("\"Sinumerik 840D\" is not a HEIDENHAIN control"),
+        "{why}"
+    );
     assert!(refused("iTNC530", "340490-03").contains("\"iTNC530\""));
     let why = refused("TNC 128", "771841-05");
-    assert!(why.contains("TNC 128 is a paraxial positioning control"), "{why}");
+    assert!(
+        why.contains("TNC 128 is a paraxial positioning control"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -264,7 +318,12 @@ fn an_nc_identifier_outside_the_table_is_refused_by_name() {
         ("TNC7", "817625-21"),
     ] {
         let why = refused(model, nc);
-        assert!(why.contains(&format!("{model} NC {nc} is not in the HEIDENHAIN dialect table")), "{why}");
+        assert!(
+            why.contains(&format!(
+                "{model} NC {nc} is not in the HEIDENHAIN dialect table"
+            )),
+            "{why}"
+        );
     }
 }
 
@@ -284,7 +343,10 @@ fn a_malformed_nc_identifier_is_refused_by_name() {
         "unknown",
     ] {
         let why = refused("iTNC 530", nc);
-        assert!(why.contains("is not a canonical HEIDENHAIN identifier"), "{nc}: {why}");
+        assert!(
+            why.contains("is not a canonical HEIDENHAIN identifier"),
+            "{nc}: {why}"
+        );
     }
     assert!(refused("iTNC 530", "340490-00").contains("release 00 does not exist"));
 }
@@ -293,21 +355,32 @@ fn a_malformed_nc_identifier_is_refused_by_name() {
 fn installed_options_are_canonical_numbers() {
     let mut with = id("iTNC 530", "340490-03");
     with.installed_options = Some(vec!["1".into(), "19".into(), "0".into()]);
-    assert_eq!(resolve(&with).expect("options").options, Some(vec![1, 19, 0]));
+    assert_eq!(
+        resolve(&with).expect("options").options,
+        Some(vec![1, 19, 0])
+    );
     with.installed_options = Some(vec![]);
     assert_eq!(resolve(&with).expect("no options").options, Some(vec![]));
     for bad in ["08", "a", "1 ", "+8", "1000"] {
         with.installed_options = Some(vec![bad.into()]);
         let why = resolve(&with).expect_err(bad);
-        assert!(why.contains(&format!("installed option \"{bad}\"")), "{why}");
+        assert!(
+            why.contains(&format!("installed option \"{bad}\"")),
+            "{why}"
+        );
     }
 }
 
 #[test]
 fn the_script_value_names_the_flags_or_the_refusal() {
-    let v = script_value(&json!({ "model": "iTNC 530", "nc_software": "606425-04 SP8", "installed_options": ["1"] }));
+    let v = script_value(
+        &json!({ "model": "iTNC 530", "nc_software": "606425-04 SP8", "installed_options": ["1"] }),
+    );
     assert_eq!(v["profile"], "itnc-60642x-04");
-    assert_eq!(v["nc"], json!({ "id": 606425, "release": 4, "servicePack": 8 }));
+    assert_eq!(
+        v["nc"],
+        json!({ "id": 606425, "release": 4, "servicePack": 8 })
+    );
     assert_eq!(v["options"], json!([1]));
     assert_eq!(v["languageIso"], "yes");
     assert_eq!(v["decimals"], 4);
@@ -325,6 +398,11 @@ fn the_script_value_names_the_flags_or_the_refusal() {
     assert_eq!(v["g62TMaxUm"], 99_999_999);
     assert!(v.get("error").is_none());
     let e = script_value(&json!({ "model": "TNC 640", "nc_software": "340595-12" }));
-    assert!(e["error"].as_str().is_some_and(|s| s.contains("TNC 640 NC 340595-12")), "{e}");
+    assert!(
+        e["error"]
+            .as_str()
+            .is_some_and(|s| s.contains("TNC 640 NC 340595-12")),
+        "{e}"
+    );
     assert!(e.get("profile").is_none());
 }

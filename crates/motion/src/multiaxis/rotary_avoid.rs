@@ -60,7 +60,8 @@ pub(super) fn guided_avoiding(
 ) -> Result<Toolpath, GenError> {
     let keep = avoid.and_then(|a| Keepout::of(a, p.tool.diameter * 0.5, &|t| t.to_vec()));
     let mut path = guided(guides, (facets, ax), p, (c, keep.as_ref()), leave)?;
-    path.notes.extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
+    path.notes
+        .extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
     Ok(path)
 }
 
@@ -102,13 +103,22 @@ pub(super) fn laid(
         return relink(&base);
     };
     let base = k.parallel(&base, r)?;
-    let cuts: HashSet<[u64; 6]> = base.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(key).collect();
+    let cuts: HashSet<[u64; 6]> = base
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(key)
+        .collect();
     let mut out = relink(&base)?;
-    let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
+    let ax = Axis {
+        origin: Point3::ZERO,
+        dir: Point3::new(1.0, 0.0, 0.0),
+    };
     let up = |p: Point3| Point3::new(p.x, p.y, p.z + r);
     for m in out.moves.iter().filter(|m| !cuts.contains(&key(m))) {
         k.link(&ax, "Rotary Parallel", &[up(m.from), up(m.to)])?;
     }
-    out.notes.extend(k.notes("Rotary Parallel", &|q| f.to_world(q)));
+    out.notes
+        .extend(k.notes("Rotary Parallel", &|q| f.to_world(q)));
     Ok(out)
 }

@@ -97,30 +97,92 @@ fn push(state: &mut State, c: CommandKind) {
 #[test]
 fn a_sinker_machine_and_a_burn_to_depth_are_set_up_and_undone() {
     let mut state = State::new();
-    push(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
+    push(
+        &mut state,
+        CommandKind::SetStock {
+            shape: StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            pos: [0.0; 3],
+            yaw_deg: 0.0,
+        },
+    );
     let m = parse_mch(SINKER).expect("synthetic sinker");
-    push(&mut state, CommandKind::EditMachineApply { path: "synth.mch".into(), machine: Box::new(m.clone()) });
-    assert_eq!(machine::of(&state.world).1, Some(m.clone()), "{:?}", state.status);
-    push(&mut state, CommandKind::AddTool { name: "E-10x6".into(), tool: electrode() });
-    push(&mut state, CommandKind::CreateOperation { name: "Burn1".into(), tool: "E-10x6".into(), src: SrcRef::Stock, params: burn() });
-    assert_eq!(state.status, "operation Burn1 created", "a burn-to-depth enters the sinker");
+    push(
+        &mut state,
+        CommandKind::EditMachineApply {
+            path: "synth.mch".into(),
+            machine: Box::new(m.clone()),
+        },
+    );
+    assert_eq!(
+        machine::of(&state.world).1,
+        Some(m.clone()),
+        "{:?}",
+        state.status
+    );
+    push(
+        &mut state,
+        CommandKind::AddTool {
+            name: "E-10x6".into(),
+            tool: electrode(),
+        },
+    );
+    push(
+        &mut state,
+        CommandKind::CreateOperation {
+            name: "Burn1".into(),
+            tool: "E-10x6".into(),
+            src: SrcRef::Stock,
+            params: burn(),
+        },
+    );
+    assert_eq!(
+        state.status, "operation Burn1 created",
+        "a burn-to-depth enters the sinker"
+    );
     assert!(model::find_by_name(&state.world, "Burn1").is_some());
 
     // A machine edit the loader would refuse (an orbit with no word) is
     // refused by name; the mounted machine stands.
     let mut bad = m.clone();
-    bad.edm.as_mut().expect("edm").orbits.push(machine::OrbitWord { kind: "circular".into(), word: String::new() });
-    push(&mut state, CommandKind::EditMachineApply { path: "synth.mch".into(), machine: Box::new(bad) });
-    assert!(state.status.contains("machine edit refused"), "{:?}", state.status);
+    bad.edm
+        .as_mut()
+        .expect("edm")
+        .orbits
+        .push(machine::OrbitWord {
+            kind: "circular".into(),
+            word: String::new(),
+        });
+    push(
+        &mut state,
+        CommandKind::EditMachineApply {
+            path: "synth.mch".into(),
+            machine: Box::new(bad),
+        },
+    );
+    assert!(
+        state.status.contains("machine edit refused"),
+        "{:?}",
+        state.status
+    );
     assert_eq!(machine::of(&state.world).1, Some(m.clone()));
 
     // Undo walks it back: the op, the tool, the machine.
     push(&mut state, CommandKind::Undo);
-    assert!(model::find_by_name(&state.world, "Burn1").is_none(), "undo removes the burn");
+    assert!(
+        model::find_by_name(&state.world, "Burn1").is_none(),
+        "undo removes the burn"
+    );
     push(&mut state, CommandKind::Undo);
     assert!(!state.tool_names().iter().any(|t| t == "E-10x6"));
     push(&mut state, CommandKind::Undo);
-    assert!(machine::of(&state.world).1.is_none_or(|m| m.edm.is_none()), "undo unmounts the sinker");
+    assert!(
+        machine::of(&state.world).1.is_none_or(|m| m.edm.is_none()),
+        "undo unmounts the sinker"
+    );
 }
 
 /// #1152: the tool draft carries a body electrode's outline, so an
@@ -129,17 +191,48 @@ fn a_sinker_machine_and_a_burn_to_depth_are_set_up_and_undone() {
 #[test]
 fn the_tool_draft_carries_a_body_electrodes_outline_through_an_apply() {
     use camcraft_ui::state::ToolUi;
-    let ell = vec![[-5.0, -4.0], [5.0, -4.0], [5.0, 0.0], [-1.0, 0.0], [-1.0, 4.0], [-5.0, 4.0]];
-    let body = Tool { diameter: 10.0, width: 8.0, outline: ell.clone(), ..electrode() };
-    assert!(body.is_sane() && body.torch_refusal().is_none(), "{:?}", body.torch_refusal());
+    let ell = vec![
+        [-5.0, -4.0],
+        [5.0, -4.0],
+        [5.0, 0.0],
+        [-1.0, 0.0],
+        [-1.0, 4.0],
+        [-5.0, 4.0],
+    ];
+    let body = Tool {
+        diameter: 10.0,
+        width: 8.0,
+        outline: ell.clone(),
+        ..electrode()
+    };
+    assert!(
+        body.is_sane() && body.torch_refusal().is_none(),
+        "{:?}",
+        body.torch_refusal()
+    );
     let draft = ToolUi::from_tool("E-L", &body, true);
     assert_eq!(draft.outline, ell);
     assert_eq!(draft.to_tool(), body, "the outline survives an Apply");
     // A size edited on the page leaves the outline: the command refuses
     // it by name, the draft does not drop the outline to make it pass.
-    let edited = ToolUi { diameter: 12.0, ..draft }.to_tool();
+    let edited = ToolUi {
+        diameter: 12.0,
+        ..draft
+    }
+    .to_tool();
     assert_eq!(edited.outline, ell);
-    assert!(edited.torch_refusal().is_some_and(|w| w.contains("the outline's X and Y extents")), "{:?}", edited.torch_refusal());
+    assert!(
+        edited
+            .torch_refusal()
+            .is_some_and(|w| w.contains("the outline's X and Y extents")),
+        "{:?}",
+        edited.torch_refusal()
+    );
     // A rectangular electrode's draft states none.
-    assert!(ToolUi::from_tool("E", &electrode(), true).to_tool().outline.is_empty());
+    assert!(
+        ToolUi::from_tool("E", &electrode(), true)
+            .to_tool()
+            .outline
+            .is_empty()
+    );
 }

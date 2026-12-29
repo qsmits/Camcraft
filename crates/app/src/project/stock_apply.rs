@@ -68,7 +68,10 @@ pub(super) fn apply(
     // check (third review): no print, no mark - read as unmarked with a note,
     // never trusted.
     if let (true, StockShape::FromModel { source }) = (dto.raw_stock_only, &shape) {
-        let print = dto.raw_stock_print.as_deref().and_then(crate::stock_print::from_text);
+        let print = dto
+            .raw_stock_print
+            .as_deref()
+            .and_then(crate::stock_print::from_text);
         match print {
             Some(print) if model_names.contains(source) => {
                 entity.entity_view(world).set(crate::schema::StockSourceOnly {

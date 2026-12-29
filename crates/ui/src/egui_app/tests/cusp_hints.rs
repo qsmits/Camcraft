@@ -6,9 +6,9 @@
 //! each page's Cusp height row, per crates/ui/AGENTS.md. No pixels.
 //! Provenance: our own page law; no vendor material.
 
-use super::*;
-use super::rotary_flow_page::{opened_with_ball, painted_texts};
 use super::super::dialog_tests::page;
+use super::rotary_flow_page::{opened_with_ball, painted_texts};
+use super::*;
 use camcraft_app::operation::OpType;
 
 /// The kinds whose Passes tab draws a Cusp height row with the scallop
@@ -32,7 +32,11 @@ fn cusp_row_texts(kind: OpType) -> Vec<String> {
     h.run();
     h.ctx
         .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    h.hover_at(h.get_by_role_and_label(egui::accesskit::Role::Label, "Cusp height").rect().center());
+    h.hover_at(
+        h.get_by_role_and_label(egui::accesskit::Role::Label, "Cusp height")
+            .rect()
+            .center(),
+    );
     h.run_steps(2);
     painted_texts(&h)
 }
@@ -46,15 +50,24 @@ fn every_cusp_height_hint_states_the_cusp_as_approximate() {
             .iter()
             .filter(|t| t.contains("highest ridge") || t.contains("finish budget"))
             .collect();
-        assert_eq!(hint.len(), 1, "{kind:?}: one cusp hint is painted; painted: {texts:?}");
+        assert_eq!(
+            hint.len(),
+            1,
+            "{kind:?}: one cusp hint is painted; painted: {texts:?}"
+        );
         let hint = hint[0];
         // The small-cusp stepover leaves more than the cusp height, so no
         // hint may promise that the cusp stays within it.
         let promises = hint.contains("stays within") || hint.contains("stay within");
-        let approximate = hint.contains("about the cusp height") && hint.contains("a little more at a coarse cusp height");
+        let approximate = hint.contains("about the cusp height")
+            && hint.contains("a little more at a coarse cusp height");
         if promises || !approximate {
             wrong.push(format!("{kind:?}: {hint}"));
         }
     }
-    assert!(wrong.is_empty(), "each cusp hint states the cusp as approximate; wrong:\n{}", wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "each cusp hint states the cusp as approximate; wrong:\n{}",
+        wrong.join("\n")
+    );
 }

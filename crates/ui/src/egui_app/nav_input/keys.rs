@@ -24,7 +24,11 @@ const PAGE_ZOOM_OUT_STEPS: f32 = -2.5;
 /// Once a frame, from the viewport. `over_view` is the pointer over the 3D view.
 pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
     // A popup (egui's) or a menu of the view (the Display menu) keeps the keys.
-    if !over_view || ui.memory(|m| m.focused().is_some()) || egui::Popup::is_any_open(ui.ctx()) || state.display_menu_open {
+    if !over_view
+        || ui.memory(|m| m.focused().is_some())
+        || egui::Popup::is_any_open(ui.ctx())
+        || state.display_menu_open
+    {
         return;
     }
     // egui-winit sends every key event with repeat: false, and egui sets repeat
@@ -34,7 +38,13 @@ pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
         i.events
             .iter()
             .filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } => Some((*key, *modifiers)),
                 _ => None,
             })
             .collect()
@@ -46,7 +56,11 @@ pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
         if m.ctrl || m.alt || m.command {
             continue;
         }
-        let step = if m.shift { SHIFT_ARROW_STEP } else { ARROW_STEP };
+        let step = if m.shift {
+            SHIFT_ARROW_STEP
+        } else {
+            ARROW_STEP
+        };
         // An arrow moves the view the way it points: the same camera as an orbit drag.
         let turn = match key {
             Key::ArrowLeft if !playing => Some((step, 0.0)),
@@ -56,7 +70,9 @@ pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
             _ => None,
         };
         if let Some((dx, dy)) = turn {
-            state.cam.orbit(dx / ORBIT_RAD_PER_PX, dy / ORBIT_RAD_PER_PX);
+            state
+                .cam
+                .orbit(dx / ORBIT_RAD_PER_PX, dy / ORBIT_RAD_PER_PX);
             moved = true;
         }
         if !open {

@@ -147,7 +147,9 @@ impl ThreadInfeed {
     /// operation commands and the kernel both ask.
     #[must_use]
     pub fn refusal(&self, depth: f64, first_depth: f64, form_angle: f64) -> Option<String> {
-        let a = self.starts_refusal().or_else(|| self.allowance_refusal(depth));
+        let a = self
+            .starts_refusal()
+            .or_else(|| self.allowance_refusal(depth));
         if a.is_some() {
             return a;
         }
@@ -213,7 +215,10 @@ impl ThreadInfeed {
     /// single-start lead.
     fn starts_refusal(&self) -> Option<String> {
         if self.starts == 0 {
-            return Some("0 starts asked - a thread needs at least 1 start (1 is a single-start thread)".into());
+            return Some(
+                "0 starts asked - a thread needs at least 1 start (1 is a single-start thread)"
+                    .into(),
+            );
         }
         if self.starts > MAX_THREAD_STARTS {
             return Some(format!(
@@ -279,7 +284,9 @@ impl ThreadInfeed {
     pub fn passes(&self, ref_top: f64, root: f64, first_depth: f64) -> Result<Vec<Pass>, GenError> {
         let height = ref_top - root;
         if !(height > 0.0 && first_depth > 0.0 && first_depth.is_finite()) {
-            return Err(GenError::Invalid("threading needs a positive thread height and first-pass depth".into()));
+            return Err(GenError::Invalid(
+                "threading needs a positive thread height and first-pass depth".into(),
+            ));
         }
         if let Some(why) = self.allowance_refusal(height) {
             return Err(GenError::Invalid(why));
@@ -292,7 +299,10 @@ impl ThreadInfeed {
         if leave > 0.0 {
             tips.push(root);
         }
-        tips.extend(std::iter::repeat_n(root, self.spring_passes.min(MAX_SPRING_PASSES) as usize));
+        tips.extend(std::iter::repeat_n(
+            root,
+            self.spring_passes.min(MAX_SPRING_PASSES) as usize,
+        ));
         let tan = match self.method {
             InfeedMethod::Radial => 0.0,
             _ => self.flank_angle.to_radians().tan(),

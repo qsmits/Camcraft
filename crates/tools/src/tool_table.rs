@@ -149,7 +149,11 @@ pub(crate) fn base_tool(kind: ToolKind, diameter_mm: f64) -> Tool {
         _ => 0.0,
     };
     let rpm = if kind == ToolKind::Probe { 1.0 } else { 3000.0 };
-    let feed = if kind == ToolKind::Probe { 300.0 } else { 500.0 };
+    let feed = if kind == ToolKind::Probe {
+        300.0
+    } else {
+        500.0
+    };
     let center_cutting = kind != ToolKind::Probe;
     Tool {
         kind,
@@ -168,7 +172,11 @@ pub(crate) fn base_tool(kind: ToolKind, diameter_mm: f64) -> Tool {
         shank_len,
         holder_d: (diameter_mm * 2.0).max(20.0),
         holder_len: 35.0,
-        material_group: if kind == ToolKind::Probe { String::new() } else { "aluminum".into() },
+        material_group: if kind == ToolKind::Probe {
+            String::new()
+        } else {
+            "aluminum".into()
+        },
         rpm,
         feed,
         tool_material: None::<ToolMaterial>,

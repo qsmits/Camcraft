@@ -183,7 +183,9 @@ pub fn feed_problem_in(machine: &Machine, i: usize, mv: &Move, slowest: bool) ->
             return None;
         }
         let name = super::slowest_axis(&machine.axes, ceil);
-        return Some(format!("move {i} feeds {feed:.0} mm/min, {name} tops out at {ceil:.0}"));
+        return Some(format!(
+            "move {i} feeds {feed:.0} mm/min, {name} tops out at {ceil:.0}"
+        ));
     }
     let share = axis_shares(mv);
     let c = machine.move_feed_ceiling(share)?;

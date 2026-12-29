@@ -13,7 +13,10 @@ fn move_budget_counts_closed_sections_and_accepts_an_exact_fit() {
     let nc = "G21 G90\nT1 M6\nG0 X1\nT2 M6\nG0 X2\n";
     let opts = ParseOptions::default();
     let parsed = parse_with(nc, &opts).expect("unbounded parse");
-    assert_eq!(parse_with_move_limit(nc, &opts, 2).expect("exact fit"), parsed);
+    assert_eq!(
+        parse_with_move_limit(nc, &opts, 2).expect("exact fit"),
+        parsed
+    );
     let error = parse_with_move_limit(nc, &opts, 1).expect_err("cumulative budget");
     assert_eq!(error.line(), 5);
     assert!(error.to_string().contains("1-move budget"), "{error}");
@@ -26,8 +29,14 @@ fn spindle_start_after_the_first_move_starts_a_section() {
     let p = parse_in_time(nc, &ParseOptions::default()).expect("spindle change");
     assert_eq!(p.sections.len(), 2);
     let (a, b) = (&p.sections[0], &p.sections[1]);
-    assert_eq!((a.tool_number, a.spindle_dir, a.spindle_rpm), (Some(1), SpindleDir::Off, None));
-    assert_eq!((b.tool_number, b.spindle_dir, b.spindle_rpm), (Some(1), SpindleDir::Cw, Some(1000.0)));
+    assert_eq!(
+        (a.tool_number, a.spindle_dir, a.spindle_rpm),
+        (Some(1), SpindleDir::Off, None)
+    );
+    assert_eq!(
+        (b.tool_number, b.spindle_dir, b.spindle_rpm),
+        (Some(1), SpindleDir::Cw, Some(1000.0))
+    );
     assert_eq!(a.move_lines, vec![3]);
     assert_eq!(b.move_lines, vec![5]);
     assert_eq!(b.toolpath.moves[0].from, a.toolpath.moves[0].to);
@@ -39,7 +48,10 @@ fn every_state_change_between_moves_is_kept() {
     let mut references = ReferencePositions::default();
     references.wcs_origins[WorkOffset::G54.index()] = Some(Point3::ZERO);
     references.wcs_origins[WorkOffset::G55.index()] = Some(Point3::new(10.0, 0.0, 0.0));
-    let opts = ParseOptions { references, ..Default::default() };
+    let opts = ParseOptions {
+        references,
+        ..Default::default()
+    };
     let nc = "\
 G21 G90
 T1 M6
@@ -62,13 +74,28 @@ M30";
     // After the last move: M9 and M5 start no empty section.
     assert_eq!(p.sections.len(), 5);
     assert!(p.sections.iter().all(|s| s.tool_number == Some(1)));
-    let flood = CoolantState { flood: true, ..CoolantState::default() };
+    let flood = CoolantState {
+        flood: true,
+        ..CoolantState::default()
+    };
     let s = &p.sections;
-    assert_eq!((s[0].spindle_dir, s[0].spindle_rpm, s[0].coolant), (SpindleDir::Cw, Some(2000.0), CoolantState::default()));
+    assert_eq!(
+        (s[0].spindle_dir, s[0].spindle_rpm, s[0].coolant),
+        (SpindleDir::Cw, Some(2000.0), CoolantState::default())
+    );
     assert_eq!((s[1].coolant, s[1].length_offset), (flood, None));
-    assert_eq!((s[2].length_offset, s[2].work_offset), (Some(1), WorkOffset::G54));
-    assert_eq!((s[3].work_offset, s[3].spindle_dir), (WorkOffset::G55, SpindleDir::Cw));
-    assert_eq!((s[4].spindle_dir, s[4].coolant, s[4].work_offset), (SpindleDir::Off, flood, WorkOffset::G55));
+    assert_eq!(
+        (s[2].length_offset, s[2].work_offset),
+        (Some(1), WorkOffset::G54)
+    );
+    assert_eq!(
+        (s[3].work_offset, s[3].spindle_dir),
+        (WorkOffset::G55, SpindleDir::Cw)
+    );
+    assert_eq!(
+        (s[4].spindle_dir, s[4].coolant, s[4].work_offset),
+        (SpindleDir::Off, flood, WorkOffset::G55)
+    );
     let lines: Vec<Vec<usize>> = s.iter().map(|x| x.move_lines.clone()).collect();
     assert_eq!(lines, vec![vec![4], vec![6], vec![8], vec![10], vec![12]]);
     assert_eq!(p.final_modal.spindle_dir, SpindleDir::Off);
@@ -81,9 +108,20 @@ M30";
 fn a_tool_change_stops_the_spindle_until_the_next_spindle_word() {
     let nc = "G21 G90\nS8000 M3\nT1 M6\nG1 X1. F100\nM3\nG1 X2.\nT2 M6 M4\nG1 X3.\n";
     let p = parse_in_time(nc, &ParseOptions::default()).expect("tool changes");
-    let dirs: Vec<(Option<u32>, SpindleDir)> = p.sections.iter().map(|s| (s.tool_number, s.spindle_dir)).collect();
+    let dirs: Vec<(Option<u32>, SpindleDir)> = p
+        .sections
+        .iter()
+        .map(|s| (s.tool_number, s.spindle_dir))
+        .collect();
     // The `M4` of the `T2 M6` block runs after the change of that block.
-    assert_eq!(dirs, vec![(Some(1), SpindleDir::Off), (Some(1), SpindleDir::Cw), (Some(2), SpindleDir::Ccw)]);
+    assert_eq!(
+        dirs,
+        vec![
+            (Some(1), SpindleDir::Off),
+            (Some(1), SpindleDir::Cw),
+            (Some(2), SpindleDir::Ccw)
+        ]
+    );
 }
 
 #[test]

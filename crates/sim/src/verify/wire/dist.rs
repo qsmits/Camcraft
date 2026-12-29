@@ -29,7 +29,8 @@ fn cross(o: Point2, a: Point2, b: Point2) -> f64 {
 fn crosses(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
     let (d1, d2) = (cross(c, d, a), cross(c, d, b));
     let (d3, d4) = (cross(a, b, c), cross(a, b, d));
-    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
 }
 
 /// The distance between segments `a`-`b` and `c`-`d`, with the point of
@@ -37,7 +38,10 @@ fn crosses(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
 pub(super) fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> (f64, Point2) {
     if crosses(a, b, c, d) {
         let t = cross(c, d, a) / (cross(c, d, a) - cross(c, d, b));
-        return (0.0, Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)));
+        return (
+            0.0,
+            Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)),
+        );
     }
     let mut best = (f64::INFINITY, c);
     for (p, q) in [(a, foot(a, c, d)), (b, foot(b, c, d))] {

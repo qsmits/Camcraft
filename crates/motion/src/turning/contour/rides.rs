@@ -6,11 +6,11 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
-use crate::turning::cut_way::{ride, CutWay, Ends};
-use crate::turning::{offset, prof, StockEnv};
+use crate::turning::cut_way::{CutWay, Ends, ride};
+use crate::turning::{StockEnv, offset, prof};
 
-use super::{ChamferParams, MultiPassParams, TaperParams};
 use super::door::{self, face_ride};
+use super::{ChamferParams, MultiPassParams, TaperParams};
 
 /// The spring-pass cap: past this many finishing rides a program is
 /// a polishing sequence, not a turning op.
@@ -26,12 +26,21 @@ pub fn chamfer(facets: &[Triangle], p: &ChamferParams) -> Result<Toolpath, GenEr
 }
 
 /// [`chamfer`] in setup stock: rapids clear its OD and an exit inside its far end uses the plunge feed (#323).
-pub fn chamfer_in(facets: &[Triangle], p: &ChamferParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn chamfer_in(
+    facets: &[Triangle],
+    p: &ChamferParams,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     chamfer_way(facets, p, stock, CutWay::AwayFromChuck)
 }
 
 /// [`chamfer_in`] cut the way the insert leads (#8351).
-pub fn chamfer_way(facets: &[Triangle], p: &ChamferParams, stock: Option<StockEnv>, way: CutWay) -> Result<Toolpath, GenError> {
+pub fn chamfer_way(
+    facets: &[Triangle],
+    p: &ChamferParams,
+    stock: Option<StockEnv>,
+    way: CutWay,
+) -> Result<Toolpath, GenError> {
     if !p.angle_deg.is_finite() {
         return Err(GenError::Invalid(
             "chamfer turning was asked with a number that is not one".into(),
@@ -103,12 +112,21 @@ pub fn taper(facets: &[Triangle], p: &TaperParams) -> Result<Toolpath, GenError>
 }
 
 /// [`taper`] in setup stock: rapids clear its OD and an exit inside its far end uses the plunge feed (#323).
-pub fn taper_in(facets: &[Triangle], p: &TaperParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn taper_in(
+    facets: &[Triangle],
+    p: &TaperParams,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     taper_way(facets, p, stock, CutWay::AwayFromChuck)
 }
 
 /// [`taper_in`] cut the way the insert leads (#8351).
-pub fn taper_way(facets: &[Triangle], p: &TaperParams, stock: Option<StockEnv>, way: CutWay) -> Result<Toolpath, GenError> {
+pub fn taper_way(
+    facets: &[Triangle],
+    p: &TaperParams,
+    stock: Option<StockEnv>,
+    way: CutWay,
+) -> Result<Toolpath, GenError> {
     if !p.bottom_dia.is_finite() || !p.top_dia.is_finite() {
         return Err(GenError::Invalid(
             "taper turning was asked with a number that is not one".into(),
@@ -175,12 +193,21 @@ pub fn multi_pass(facets: &[Triangle], p: &MultiPassParams) -> Result<Toolpath, 
 }
 
 /// [`multi_pass`] in setup stock: rapids clear its OD and an exit inside its far end uses the plunge feed (#323).
-pub fn multi_pass_in(facets: &[Triangle], p: &MultiPassParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn multi_pass_in(
+    facets: &[Triangle],
+    p: &MultiPassParams,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     multi_pass_way(facets, p, stock, CutWay::AwayFromChuck)
 }
 
 /// [`multi_pass_in`] cut the way the insert leads (#8351).
-pub fn multi_pass_way(facets: &[Triangle], p: &MultiPassParams, stock: Option<StockEnv>, way: CutWay) -> Result<Toolpath, GenError> {
+pub fn multi_pass_way(
+    facets: &[Triangle],
+    p: &MultiPassParams,
+    stock: Option<StockEnv>,
+    way: CutWay,
+) -> Result<Toolpath, GenError> {
     if !(p.stepdown.is_finite() && p.stock_to_leave.is_finite()) {
         return Err(GenError::Invalid(
             "multi-pass turning was asked with a number that is not one".into(),
@@ -233,7 +260,8 @@ pub fn multi_pass_way(facets: &[Triangle], p: &MultiPassParams, stock: Option<St
     // The ladder, profile_rough's law: rungs outermost first, the
     // innermost standing at nose + stock - the floor every
     // finishing ride then walks from.
-    let e_max = StockEnv::top(stock, prof_pd.r_max, prof_pd.r_max) - pts.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
+    let e_max = StockEnv::top(stock, prof_pd.r_max, prof_pd.r_max)
+        - pts.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
     let reach = 2.0 * p.nose_radius + p.stock_to_leave;
     let rungs = if e_max <= reach {
         0.0
@@ -266,7 +294,8 @@ pub fn multi_pass_way(facets: &[Triangle], p: &MultiPassParams, stock: Option<St
         let last = blocks.len().saturating_sub(1);
         let mut k = 0usize;
         blocks.retain(|cl| {
-            let keep = k == last || cl.iter().map(|q| q.1).fold(f64::INFINITY, f64::min) - p.nose_radius < e.r_out;
+            let keep = k == last
+                || cl.iter().map(|q| q.1).fold(f64::INFINITY, f64::min) - p.nose_radius < e.r_out;
             k += 1;
             keep
         });
@@ -288,7 +317,13 @@ pub fn multi_pass_way(facets: &[Triangle], p: &MultiPassParams, stock: Option<St
         .fold(0.0f64, f64::max)
         + p.tolerance;
     let rho_clear = StockEnv::rapid_radius(stock, prof_pd.r_max, rho_clear, p.nose_radius);
-    let ends = Ends::of(way, stock, win.1, prof::part_end(&pts), p.nose_radius + p.tolerance);
+    let ends = Ends::of(
+        way,
+        stock,
+        win.1,
+        prof::part_end(&pts),
+        p.nose_radius + p.tolerance,
+    );
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(p.clearance_z)));
     for cl in &blocks {
         ride(&mut b, &f, cl, rho_clear, p.feed, p.plunge_feed, ends);

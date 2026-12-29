@@ -62,7 +62,8 @@ impl BlockMax {
         let o = dex.origin();
         // Centre of cell index i along one axis, and the span of a block's centres.
         let centre = |i: usize, o: f64| o + (i as f64 + 0.5) * cell;
-        let span = |b: usize, n: usize, o: f64| (centre(b * B, o), centre(((b + 1) * B).min(n) - 1, o));
+        let span =
+            |b: usize, n: usize, o: f64| (centre(b * B, o), centre(((b + 1) * B).min(n) - 1, o));
         let gap = |v: f64, (lo, hi): (f64, f64)| (lo - v).max(v - hi).max(0.0);
         let mut top = *self.max.get(qy / B * self.nbx + qx / B)?;
         for by in 0..ny.div_ceil(B) {
@@ -73,7 +74,8 @@ impl BlockMax {
             let half = (r * r - dy * dy).max(0.0).sqrt();
             // Blocks whose centre span meets [q.x - half, q.x + half].
             let b0 = ((q.x - half - o.x) / cell - 0.5).floor().max(0.0) as usize / B;
-            let b1 = (((q.x + half - o.x) / cell - 0.5).ceil().max(0.0) as usize / B).min(self.nbx.saturating_sub(1));
+            let b1 = (((q.x + half - o.x) / cell - 0.5).ceil().max(0.0) as usize / B)
+                .min(self.nbx.saturating_sub(1));
             for bx in b0..=b1 {
                 if gap(q.x, span(bx, nx, o.x)) <= half {
                     top = top.max(*self.max.get(by * self.nbx + bx)?);
@@ -102,7 +104,9 @@ mod tests {
         for iy in 0..d.ny {
             for ix in 0..d.nx {
                 let c = d.center(ix, iy);
-                let z = 10.0 + 5.0 * (c.x * 0.37).sin() * (c.y * 0.21).cos() + 0.001 * (ix * 7 % 13) as f64;
+                let z = 10.0
+                    + 5.0 * (c.x * 0.37).sin() * (c.y * 0.21).cos()
+                    + 0.001 * (ix * 7 % 13) as f64;
                 if let Some(k) = d.col(c) {
                     d.lower(k, z);
                 }
@@ -118,19 +122,31 @@ mod tests {
     fn the_block_bound_is_never_under_the_disc_reading() {
         let d = rough();
         let dex = Columns::of_grid(&d);
-        let Some(b) = BlockMax::new(&dex) else { panic!("a grid has blocks") };
+        let Some(b) = BlockMax::new(&dex) else {
+            panic!("a grid has blocks")
+        };
         let (mut given, mut tight) = (0usize, 0usize);
         for k in 0..4000u32 {
             let t = f64::from(k);
-            let q = Point2::new(-24.0 + (t * 0.618_034).fract() * 52.0, -14.0 + (t * 0.414_214).fract() * 36.0);
+            let q = Point2::new(
+                -24.0 + (t * 0.618_034).fract() * 52.0,
+                -14.0 + (t * 0.414_214).fract() * 36.0,
+            );
             let r = [0.0, 0.1, 1.6, 5.0, 16.0][k as usize % 5];
-            let Some(u) = b.bound(&dex, q, r) else { continue };
+            let Some(u) = b.bound(&dex, q, r) else {
+                continue;
+            };
             given += 1;
-            let Some(top) = prior_surface(&dex, q, r) else { panic!("bound {u} where the reading is none, {q:?} r {r}") };
+            let Some(top) = prior_surface(&dex, q, r) else {
+                panic!("bound {u} where the reading is none, {q:?} r {r}")
+            };
             assert!(top <= u, "reading {top} over bound {u} at {q:?} r {r}");
             tight += usize::from(u - top < 0.5);
         }
-        assert!(given > 2000 && tight > given / 4, "the bound is given and useful: {given} {tight}");
+        assert!(
+            given > 2000 && tight > given / 4,
+            "the bound is given and useful: {given} {tight}"
+        );
     }
 
     /// A column whose top is not a number gives no bound for any disc that
@@ -139,12 +155,24 @@ mod tests {
     #[test]
     fn an_unreadable_column_under_the_disc_gives_no_bound() {
         let mut d = rough();
-        let Some(k) = d.col(Point2::new(4.0, 3.0)) else { panic!("on the grid") };
+        let Some(k) = d.col(Point2::new(4.0, 3.0)) else {
+            panic!("on the grid")
+        };
         d.set(k, f64::NAN);
         let dex = Columns::of_grid(&d);
-        let Some(b) = BlockMax::new(&dex) else { panic!("a grid has blocks") };
-        for (q, r) in [(Point2::new(4.0, 3.0), 0.0), (Point2::new(6.0, 3.0), 3.0), (Point2::new(-2.0, 9.0), 16.0)] {
-            assert_eq!(prior_surface(&dex, q, r), None, "the reading at {q:?} r {r} meets the NaN column");
+        let Some(b) = BlockMax::new(&dex) else {
+            panic!("a grid has blocks")
+        };
+        for (q, r) in [
+            (Point2::new(4.0, 3.0), 0.0),
+            (Point2::new(6.0, 3.0), 3.0),
+            (Point2::new(-2.0, 9.0), 16.0),
+        ] {
+            assert_eq!(
+                prior_surface(&dex, q, r),
+                None,
+                "the reading at {q:?} r {r} meets the NaN column"
+            );
             assert_eq!(b.bound(&dex, q, r), None, "no bound at {q:?} r {r}");
         }
         // Far from it, both read as before.
@@ -157,18 +185,26 @@ mod tests {
     #[test]
     fn air_under_the_whole_disc_is_a_bound() {
         let d = rough();
-        let Some(k) = d.col(Point2::new(4.0, 3.0)) else { panic!("on the grid") };
+        let Some(k) = d.col(Point2::new(4.0, 3.0)) else {
+            panic!("on the grid")
+        };
         let mut tops = vec![f64::NEG_INFINITY; d.nx * d.ny];
         let read = |tops: &[f64], q: Point2, r: f64| {
             let grid = d.with_tops(tops);
             let dex = Columns::of_grid(&grid);
-            let Some(b) = BlockMax::new(&dex) else { panic!("a grid has blocks") };
+            let Some(b) = BlockMax::new(&dex) else {
+                panic!("a grid has blocks")
+            };
             (b.bound(&dex, q, r), prior_surface(&dex, q, r))
         };
         let (air, near) = (Point2::new(-12.0, -4.0), Point2::new(6.0, 3.0));
         for (z, there) in [(12.0, Some(12.0)), (f64::NAN, None), (f64::INFINITY, None)] {
             tops[k] = z;
-            assert_eq!(read(&tops, air, 5.0), (Some(f64::NEG_INFINITY), Some(f64::NEG_INFINITY)), "air, the column at {z}");
+            assert_eq!(
+                read(&tops, air, 5.0),
+                (Some(f64::NEG_INFINITY), Some(f64::NEG_INFINITY)),
+                "air, the column at {z}"
+            );
             assert_eq!(read(&tops, near, 3.0).0, there, "over the column at {z}");
         }
     }

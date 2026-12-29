@@ -134,18 +134,27 @@ fn parse_ranges(v: Option<&serde_json::Value>) -> Vec<(f64, f64)> {
 /// absent or null states nothing; a number of 0 or more is a length in
 /// the file's unit (scaled by `f` to mm); anything else refuses the file
 /// by name - a garbled safety figure never reads as unstated.
-fn changer_length(ts: Option<&serde_json::Value>, key: &str, f: f64) -> Result<Option<f64>, String> {
+fn changer_length(
+    ts: Option<&serde_json::Value>,
+    key: &str,
+    f: f64,
+) -> Result<Option<f64>, String> {
     match ts.and_then(|t| t.get(key)) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(v) => match v.as_f64().map(|x| x * f) {
             Some(x) if x.is_finite() && x >= 0.0 => Ok(Some(x)),
-            _ => Err(format!("machine file: tool_station.{key} must be a length of 0 or more, not {v}")),
+            _ => Err(format!(
+                "machine file: tool_station.{key} must be a length of 0 or more, not {v}"
+            )),
         },
     }
 }
 
 /// First part anywhere in the tree with the given `type`, depth-first.
-pub(super) fn find_type<'a>(parts: &'a serde_json::Value, ty: &str) -> Option<&'a serde_json::Value> {
+pub(super) fn find_type<'a>(
+    parts: &'a serde_json::Value,
+    ty: &str,
+) -> Option<&'a serde_json::Value> {
     let arr = parts.as_array()?;
     for p in arr {
         if p.get("type").and_then(|t| t.as_str()) == Some(ty) {
@@ -200,7 +209,9 @@ pub(super) fn read(
             None | Some(serde_json::Value::Null) => false,
             Some(serde_json::Value::Bool(b)) => *b,
             Some(x) => {
-                return Err(format!("machine file: spindle.body_nose_only must be true or false, not {x}"));
+                return Err(format!(
+                    "machine file: spindle.body_nose_only must be true or false, not {x}"
+                ));
             }
         };
         m.coolants = parse_coolants(ts.and_then(|t| t.get("coolants")));
@@ -254,7 +265,9 @@ pub(super) fn read(
         let resolution = scale(rate(part.get("resolution")), scale_v);
         let stroke = if *rotary {
             if part.get("stroke").is_some_and(|v| !v.is_null()) {
-                return Err(format!("machine file: axis {name} is a rotary, a stroke is for a linear slide (use travel, in degrees)"));
+                return Err(format!(
+                    "machine file: axis {name} is a rotary, a stroke is for a linear slide (use travel, in degrees)"
+                ));
             }
             None
         } else {

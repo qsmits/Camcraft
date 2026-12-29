@@ -33,7 +33,8 @@ const POCKET_WALL: &str = "../../testdata/models/hole_on_pocket_wall.step";
 
 fn facets(file: &str) -> Vec<Triangle> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-    let mesh = step::parse_open(&std::fs::read(&path).expect("fixture"), 30_000_000, 0.005).expect("imports");
+    let mesh = step::parse_open(&std::fs::read(&path).expect("fixture"), 30_000_000, 0.005)
+        .expect("imports");
     mesh.mesh.facets.to_vec()
 }
 
@@ -44,7 +45,11 @@ fn first_refusal(f: &[Triangle], lo: f64, hi: f64, step: f64) -> Option<String> 
     (0..=n).find_map(|i| {
         let z = lo + i as f64 * step;
         // The top and the bottom of a model have no section; only the shadow is read there.
-        let r = if i == 0 || i == n { slice::shadow_above(f, z).map(|_| ()) } else { slice::material_overhead(f, z).map(|_| ()) };
+        let r = if i == 0 || i == n {
+            slice::shadow_above(f, z).map(|_| ())
+        } else {
+            slice::material_overhead(f, z).map(|_| ())
+        };
         r.err().map(|e| format!("Z {z:.3}: {e}"))
     })
 }
@@ -59,7 +64,11 @@ fn an_almost_vertical_wall_facet_casts_a_shadow_that_is_not_refused() {
         [20.072380582948107, 2.4989519905776683, -19.60356841194317],
     );
     let shadow = slice::shadow_above(&[t], -20.0).expect("shadow_above refused one facet");
-    assert!(shadow.area() < 1e-6, "a sliver, not a face: {} mm^2", shadow.area());
+    assert!(
+        shadow.area() < 1e-6,
+        "a sliver, not a face: {} mm^2",
+        shadow.area()
+    );
 }
 
 /// A facet of `hole_on_pocket_wall.step` with one vertex 1.3e-5 mm above
@@ -113,7 +122,10 @@ fn the_wedge_block_sections_at_each_hundredth() {
 fn the_public_fixtures_section_at_each_hundredth() {
     for name in [BAR, POCKET_WALL] {
         let f = facets(name);
-        let (lo, hi) = f.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+        let (lo, hi) = f
+            .iter()
+            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+            .fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
         assert_eq!(first_refusal(&f, lo, hi, 0.01), None, "{name}");
     }
 }

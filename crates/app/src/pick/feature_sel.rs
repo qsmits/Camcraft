@@ -18,7 +18,9 @@ use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 
 use super::feature_graph::{FeatureGraph, feature_graph_shared_in};
-use super::feature_pick::{FeaturePick, PickKinds, PickQuery, PickTarget, pick_bodies_of, pick_feature};
+use super::feature_pick::{
+    FeaturePick, PickKinds, PickQuery, PickTarget, pick_bodies_of, pick_feature,
+};
 
 /// What an edge pick selects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,7 +41,10 @@ pub enum EdgeUnit {
 pub fn graph_of(world: &World, entity: &str) -> Option<Arc<FeatureGraph>> {
     let e = model::find_by_name(world, entity)?;
     let tris = model::facets_of(world, &e)?;
-    Some(feature_graph_shared_in(&tris, super::source_partition(world, &e).as_ref()))
+    Some(feature_graph_shared_in(
+        &tris,
+        super::source_partition(world, &e).as_ref(),
+    ))
 }
 
 /// The chain an edge pick stores: the unit asked for when it runs along
@@ -49,12 +54,19 @@ pub fn graph_of(world: &World, entity: &str) -> Option<Arc<FeatureGraph>> {
 /// that is already a feature chain keeps its id, so no stored pick moves.
 fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<FeatureSel> {
     let has = |c: &&Chain| c.edges.contains(&edge);
-    let clean = |cs: &[Chain]| cs.iter().find(has).filter(|c| is_feature_chain(g, c)).map(|c| c.id);
+    let clean = |cs: &[Chain]| {
+        cs.iter()
+            .find(has)
+            .filter(|c| is_feature_chain(g, c))
+            .map(|c| c.id)
+    };
     let segment = || feature::singleton_chain_id(&g.features, edge);
     let id = match unit {
         EdgeUnit::Segment => segment()?,
         EdgeUnit::Run => clean(g.runs()).or_else(segment)?,
-        EdgeUnit::Chain => clean(g.chains()).or_else(|| clean(g.runs())).or_else(segment)?,
+        EdgeUnit::Chain => clean(g.chains())
+            .or_else(|| clean(g.runs()))
+            .or_else(segment)?,
     };
     Some(FeatureSel::Chain(id))
 }
@@ -64,7 +76,11 @@ fn edge_selection(g: &FeatureGraph, edge: u32, unit: EdgeUnit) -> Option<Feature
 /// centre whose run no longer reads as a circle, or a face the topology
 /// could not name.
 #[must_use]
-pub fn selection_of(graph: &FeatureGraph, pick: &FeaturePick, unit: EdgeUnit) -> Option<FeatureSel> {
+pub fn selection_of(
+    graph: &FeatureGraph,
+    pick: &FeaturePick,
+    unit: EdgeUnit,
+) -> Option<FeatureSel> {
     match &pick.target {
         PickTarget::Point(p) => Some(FeatureSel::Vertex(p.id)),
         PickTarget::Face { sel, .. } => sel.clone(),
@@ -94,14 +110,23 @@ pub fn pick_selection(
 /// Does every edge of `chain` lie on a feature edge of `graph`?
 #[must_use]
 pub fn is_feature_chain(graph: &FeatureGraph, chain: &Chain) -> bool {
-    !chain.edges.is_empty() && chain.edges.iter().all(|e| graph.edges.binary_search(e).is_ok())
+    !chain.edges.is_empty()
+        && chain
+            .edges
+            .iter()
+            .all(|e| graph.edges.binary_search(e).is_ok())
 }
 
 /// The model's tangent chains a click can land on: those made of feature
 /// edges only (never the facet seams of a smooth wall).
 #[must_use]
 pub fn feature_chains(graph: &FeatureGraph) -> Vec<Chain> {
-    graph.chains().iter().filter(|c| is_feature_chain(graph, c)).cloned().collect()
+    graph
+        .chains()
+        .iter()
+        .filter(|c| is_feature_chain(graph, c))
+        .cloned()
+        .collect()
 }
 
 /// The one rule read backwards, for a pick made by id: a vertex must be a
@@ -127,7 +152,10 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
                 if sketch.data.layers().iter().any(|l| l == layer) {
                     Ok(())
                 } else {
-                    Err(format!("layer '{layer}' is not in DXF profile '{}'", g.entity))
+                    Err(format!(
+                        "layer '{layer}' is not in DXF profile '{}'",
+                        g.entity
+                    ))
                 }
             }
             _ => Err(format!(
@@ -136,7 +164,9 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
             )),
         };
     }
-    let Some(graph) = graph_of(world, &g.entity) else { return Ok(()) };
+    let Some(graph) = graph_of(world, &g.entity) else {
+        return Ok(());
+    };
     match &g.feature {
         FeatureSel::Vertex(id) => {
             let known = feature::resolve_vertex(&graph.features, *id).is_some();
@@ -149,14 +179,16 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
                 super::geo_label(world, g)
             ))
         }
-        FeatureSel::Chain(id) => match crate::model::resolve_chain_in(&graph.features, graph.sides.as_ref(), *id) {
-            Some(c) if !is_feature_chain(&graph, &c) => Err(format!(
-                "{} runs along the mesh's own triangles, not a model edge - pick an edge where two \
+        FeatureSel::Chain(id) => {
+            match crate::model::resolve_chain_in(&graph.features, graph.sides.as_ref(), *id) {
+                Some(c) if !is_feature_chain(&graph, &c) => Err(format!(
+                    "{} runs along the mesh's own triangles, not a model edge - pick an edge where two \
                  faces meet",
-                super::geo_label(world, g)
-            )),
-            _ => Ok(()),
-        },
+                    super::geo_label(world, g)
+                )),
+                _ => Ok(()),
+            }
+        }
         FeatureSel::Face(_) | FeatureSel::Patch(_) => Ok(()),
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => Err(format!(
             "'{}' is a solid model, not a DXF profile",
@@ -170,8 +202,14 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
 /// face - a flat or one curved wall - never the band.
 #[must_use]
 pub fn tangent_selection(graph: &FeatureGraph, pick: &FeaturePick) -> Option<FeatureSel> {
-    let PickTarget::Face { face, sel, .. } = &pick.target else { return None };
-    graph.faces.get(*face as usize).and_then(|w| w.tangent.clone()).or_else(|| sel.clone())
+    let PickTarget::Face { face, sel, .. } = &pick.target else {
+        return None;
+    };
+    graph
+        .faces
+        .get(*face as usize)
+        .and_then(|w| w.tangent.clone())
+        .or_else(|| sel.clone())
 }
 
 /// Every pickable feature of the requested `kinds` across the visible part
@@ -188,7 +226,10 @@ pub fn all_pickable(world: &World, kinds: PickKinds, skip: impl Fn(&str) -> bool
     let mut seen: HashSet<(String, FeatureSel)> = HashSet::new();
     let mut push = |entity: &str, feature: FeatureSel| {
         if seen.insert((entity.to_string(), feature.clone())) {
-            out.push(GeoSel { entity: entity.to_string(), feature });
+            out.push(GeoSel {
+                entity: entity.to_string(),
+                feature,
+            });
         }
     };
     for b in &bodies {

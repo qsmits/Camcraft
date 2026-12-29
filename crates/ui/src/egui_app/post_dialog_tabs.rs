@@ -6,13 +6,15 @@ use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
 use camcraft_app::{model, posting, setup, setup_post_options};
 use egui::{RichText, Role, TextEdit, Ui, WidgetInfo};
 
-use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
-use super::layout::{Look, Seg, button, check_row, group, kit_segments, prop_row, prop_row_hint, text_field};
+use super::kit_rows::{self, Row, Section, Spec};
+use super::layout::{
+    Look, Seg, button, check_row, group, kit_segments, prop_row, prop_row_hint, text_field,
+};
 use super::post_dialog::PostDialogState;
-use post_verdict::Verdict;
 use crate::operation_state::OperationState;
 use crate::state::State;
+use post_verdict::Verdict;
 
 pub(crate) mod post_verdict;
 
@@ -71,7 +73,10 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
         };
         prop_row(ui, name_label, |ui| {
             fields::named(
-                text_field(ui, TextEdit::singleline(&mut dlg.file_name).desired_width(210.0)),
+                text_field(
+                    ui,
+                    TextEdit::singleline(&mut dlg.file_name).desired_width(210.0),
+                ),
                 name_label,
             );
         });
@@ -98,13 +103,20 @@ pub(crate) fn lands_line(begin_pgm: Option<&str>) -> String {
 /// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a
 /// number the rules refuse (the Apply button refuses it by name).
 fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
-    let info = camcraft_app::schema::ProgramInfo { number: posting::parse_program_number(&dlg.program_number).ok()?, comment: None };
-    posting::posted_program_name(&dlg.post, &info, 1).ok().flatten()
+    let info = camcraft_app::schema::ProgramInfo {
+        number: posting::parse_program_number(&dlg.program_number).ok()?,
+        comment: None,
+    };
+    posting::posted_program_name(&dlg.post, &info, 1)
+        .ok()
+        .flatten()
 }
 
 pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
-        let default_name = posting::posted_program_name(&dlg.post, &Default::default(), 1).ok().flatten();
+        let default_name = posting::posted_program_name(&dlg.post, &Default::default(), 1)
+            .ok()
+            .flatten();
         let number_hint = match &default_name {
             Some(name) => format!("{name} when blank (1 to 9999)."),
             None => "The post uses its own default when blank (1 to 9999).".to_owned(),
@@ -122,25 +134,23 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
         });
         if let Some(name) = klartext_name_text(dlg) {
             prop_row_hint(ui, "Program name on control", NAME_HINT, |ui| {
-                fields::named(ui.label(RichText::new(name).monospace()), "Program name on control");
+                fields::named(
+                    ui.label(RichText::new(name).monospace()),
+                    "Program name on control",
+                );
             });
         }
-        prop_row_hint(
-            ui,
-            "Program comment",
-            COMMENT_HINT,
-            |ui| {
-                fields::named(
-                    text_field(
-                        ui,
-                        TextEdit::singleline(&mut dlg.program_comment)
-                            .desired_width(210.0)
-                            .hint_text(COMMENT_PLACEHOLDER),
-                    ),
-                    "Program comment",
-                );
-            },
-        );
+        prop_row_hint(ui, "Program comment", COMMENT_HINT, |ui| {
+            fields::named(
+                text_field(
+                    ui,
+                    TextEdit::singleline(&mut dlg.program_comment)
+                        .desired_width(210.0)
+                        .hint_text(COMMENT_PLACEHOLDER),
+                ),
+                "Program comment",
+            );
+        });
         ui.label(RichText::new(lands_line(klartext_name_text(dlg).as_deref())).weak());
         if default_name.is_some() {
             let info = camcraft_app::schema::ProgramInfo {
@@ -148,19 +158,35 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 comment: Some(dlg.program_comment.clone()),
             };
             if let Ok(Some(comment)) = posting::klartext_program_comment(&info) {
-                let shown = if comment.is_empty() { "(empty comment)" } else { &comment };
+                let shown = if comment.is_empty() {
+                    "(empty comment)"
+                } else {
+                    &comment
+                };
                 prop_row(ui, "Program comment on control", |ui| {
                     super::layout::list_row_wrapped(ui, format!("Will post: {shown}"));
                 });
             }
         }
         prop_row(ui, "Output", |ui| {
-            let opts = [Seg::new(false, "One program"), Seg::new(true, "One file per operation")];
+            let opts = [
+                Seg::new(false, "One program"),
+                Seg::new(true, "One file per operation"),
+            ];
             kit_segments(ui, "Output", &mut dlg.options.per_op, &opts, Look::Menu);
         });
         prop_row(ui, "Between setups", |ui| {
-            let opts: Vec<_> = BetweenSetups::ALL.iter().map(|b| Seg::new(*b, b.label())).collect();
-            kit_segments(ui, "Between setups", &mut dlg.options.between_setups, &opts, Look::Menu);
+            let opts: Vec<_> = BetweenSetups::ALL
+                .iter()
+                .map(|b| Seg::new(*b, b.label()))
+                .collect();
+            kit_segments(
+                ui,
+                "Between setups",
+                &mut dlg.options.between_setups,
+                &opts,
+                Look::Menu,
+            );
         });
         if let Some((inch_word, mm_word)) = &dlg.end_units_words {
             prop_row(ui, "End units", |ui| {
@@ -171,8 +197,15 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                     EndUnits::Inch => inch_label.as_str(),
                     EndUnits::Millimeters => mm_label.as_str(),
                 };
-                let opts = [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters].map(|u| Seg::new(u, eu_label(u)));
-                kit_segments(ui, "End units", &mut dlg.options.end_units, &opts, Look::Menu);
+                let opts = [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters]
+                    .map(|u| Seg::new(u, eu_label(u)));
+                kit_segments(
+                    ui,
+                    "End units",
+                    &mut dlg.options.end_units,
+                    &opts,
+                    Look::Menu,
+                );
             });
         } else if let Some(asked) = match dlg.options.end_units {
             EndUnits::Inch => Some("Inch"),
@@ -193,8 +226,15 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                     ThreadingOutput::G32Passes => passes.as_str(),
                     ThreadingOutput::G76Cycle => "G76 cycle",
                 };
-                let opts = [ThreadingOutput::G32Passes, ThreadingOutput::G76Cycle].map(|t| Seg::new(t, th_label(t)));
-                kit_segments(ui, "Threading", &mut dlg.options.threading, &opts, Look::Menu);
+                let opts = [ThreadingOutput::G32Passes, ThreadingOutput::G76Cycle]
+                    .map(|t| Seg::new(t, th_label(t)));
+                kit_segments(
+                    ui,
+                    "Threading",
+                    &mut dlg.options.threading,
+                    &opts,
+                    Look::Menu,
+                );
             });
         }
 
@@ -221,7 +261,13 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &mut State, verdict: &Verd
     post_verdict::show(ui, state, verdict);
     // #5960: the kit rows. A row is read-only: a click, Enter or Space
     // on it picks nothing (the kit row is a button and a Tab stop).
-    let spec = Spec { id: "post_dlg_ops", heads: &OPS_HEADS, selected: None, hint: "", empty: NO_OPS };
+    let spec = Spec {
+        id: "post_dlg_ops",
+        heads: &OPS_HEADS,
+        selected: None,
+        hint: "",
+        empty: NO_OPS,
+    };
     let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state))]);
 }
 
@@ -237,9 +283,18 @@ fn op_rows(state: &State) -> Vec<Row> {
         .into_iter()
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
-            let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
+            let setup_name = setup::effective(&state.world, op.setup.as_deref())
+                .unwrap_or_else(|| "Default".to_owned());
             let status = op_status_label(state, &e);
-            Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
+            Some(Row {
+                id: name.clone(),
+                cells: vec![
+                    name,
+                    setup_name,
+                    op.params.kind().to_string(),
+                    status.to_owned(),
+                ],
+            })
         })
         .collect()
 }
@@ -268,7 +323,7 @@ mod lands_tests {
 
 #[cfg(test)]
 mod program_group_tests {
-    use super::{draw_program_section, PostDialogState};
+    use super::{PostDialogState, draw_program_section};
     use crate::{egui_app::test_harness::Harness, state::State};
     use camcraft_app::schema::PostRef;
     use egui::{Vec2, accesskit::Role};
@@ -296,7 +351,10 @@ mod program_group_tests {
     #[test]
     fn fix_page_s5_klartext_comment_previews_the_written_text() {
         let h = klartext_program("ALLOWANCE 0,5 MM");
-        assert!(h.query_by_label_contains("Will post: ALLOWANCE 0 5 MM").is_some());
+        assert!(
+            h.query_by_label_contains("Will post: ALLOWANCE 0 5 MM")
+                .is_some()
+        );
         assert_eq!(h.state().program_comment, "ALLOWANCE 0,5 MM");
     }
 }

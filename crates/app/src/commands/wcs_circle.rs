@@ -25,9 +25,16 @@ impl SetWcsAtCircleCentre {
     /// Resolve `pick` to its circle and place the WCS origin at the
     /// centre with orientation `rot` (a quaternion `[x, y, z, w]`).
     pub fn new(world: &World, pick: &GeoSel, rot: [f64; 4]) -> Result<Self, CommandError> {
-        let circle = circle_centre(world, pick).map_err(|why| CommandError::Invalid(why.to_string()))?;
+        let circle =
+            circle_centre(world, pick).map_err(|why| CommandError::Invalid(why.to_string()))?;
         let [x, y, z] = circle.centre;
-        let inner = SetWcsOrigin::new(world, Location { pos: Point3::new(x, y, z), rot })?;
+        let inner = SetWcsOrigin::new(
+            world,
+            Location {
+                pos: Point3::new(x, y, z),
+                rot,
+            },
+        )?;
         Ok(SetWcsAtCircleCentre { inner, circle })
     }
 

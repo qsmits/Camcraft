@@ -30,7 +30,8 @@ fn stale_case() -> (H, String, String, String) {
     make_stale(&mut h);
     let st = &h.state().state;
     let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
-    let why = camcraft_app::operation::stale_reason(&st.world, &e).unwrap_or_else(|| "its inputs changed".to_owned());
+    let why = camcraft_app::operation::stale_reason(&st.world, &e)
+        .unwrap_or_else(|| "its inputs changed".to_owned());
     let os = OperationState::of(&st.world, &e);
     assert_eq!(os.word, Word::Stale);
     let (line, tone, details) = op_page::status_text(st, "Contour1");
@@ -45,13 +46,27 @@ fn the_stale_band_shows_no_reason_and_the_card_shows_it() {
     let (h, why, sub, line) = stale_case();
     for text in [&sub, &line] {
         assert!(!text.contains(&why), "no stale reason on the page: {text}");
-        assert!(!text.contains(STALE_FALLBACK), "no stale reason on the page: {text}");
+        assert!(
+            !text.contains(STALE_FALLBACK),
+            "no stale reason on the page: {text}"
+        );
     }
     assert_eq!(line, "Needs regenerate", "the word alone stays");
     assert!(sub.is_empty(), "the band has no facts line: {sub}");
-    let row = rows_of(&h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row");
-    assert!(row.cause.contains(&why), "the card keeps the reason: {}", row.cause);
-    assert!(row.cause.contains("moves cached, not current"), "the card keeps the facts: {}", row.cause);
+    let row = rows_of(&h)
+        .into_iter()
+        .find(|r| r.level == Level::Stale)
+        .expect("a stale row");
+    assert!(
+        row.cause.contains(&why),
+        "the card keeps the reason: {}",
+        row.cause
+    );
+    assert!(
+        row.cause.contains("moves cached, not current"),
+        "the card keeps the facts: {}",
+        row.cause
+    );
 }
 
 /// The pill's tooltip has the card's text, line for line, on hover.
@@ -68,11 +83,18 @@ fn the_pill_hover_shows_the_card_text() {
     let pill = pill::issues_pill(&h).expect("the Issues pill");
     h.hover_at(egui::pos2(0.0, 0.0));
     h.run_steps(3);
-    assert!(h.query_by_label_contains(rows[0].title()).is_none(), "no tooltip away from the pill");
+    assert!(
+        h.query_by_label_contains(rows[0].title()).is_none(),
+        "no tooltip away from the pill"
+    );
     h.hover_at(pill.center());
     h.run_steps(4);
     for r in &rows {
-        assert!(h.query_by_label_contains(r.title()).is_some(), "the tooltip says: {}", r.title());
+        assert!(
+            h.query_by_label_contains(r.title()).is_some(),
+            "the tooltip says: {}",
+            r.title()
+        );
     }
 }
 
@@ -85,11 +107,18 @@ fn the_pill_description_and_focus_carry_the_card_text() {
     let tip = issues_tip::text(&rows_of(&h));
     assert!(!tip.is_empty());
     let node = h.get_by_label(issues_tip::NAME);
-    assert_eq!(node.accesskit_node().description().as_deref(), Some(tip.as_str()), "the same text, as the description");
+    assert_eq!(
+        node.accesskit_node().description().as_deref(),
+        Some(tip.as_str()),
+        "the same text, as the description"
+    );
     node.focus();
     h.run_steps(4);
     let first = rows_of(&h)[0].title().to_owned();
-    assert!(h.query_by_label_contains(&first).is_some(), "focus shows the tooltip");
+    assert!(
+        h.query_by_label_contains(&first).is_some(),
+        "focus shows the tooltip"
+    );
 }
 
 /// The band is the word alone, so the warning lines and the struck-fixture
@@ -99,7 +128,10 @@ fn the_stale_card_row_keeps_the_warning_lines_of_the_band() {
     let (h, _why, _sub, _line) = stale_case();
     let lines = crate::egui_app::op_page::status_text(&h.state().state, "Contour1").2;
     assert!(!lines.is_empty(), "the seed's stale path has warning lines");
-    let row = rows_of(&h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row");
+    let row = rows_of(&h)
+        .into_iter()
+        .find(|r| r.level == Level::Stale)
+        .expect("a stale row");
     for l in &lines {
         assert!(row.cause.contains(l.as_str()), "the card keeps: {l}");
     }
@@ -108,7 +140,10 @@ fn the_stale_card_row_keeps_the_warning_lines_of_the_band() {
 /// The pill tooltip stops at 8 lines and says how many more there are.
 #[test]
 fn the_pill_tooltip_is_capped_in_lines() {
-    let many = (0..20).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let many = (0..20)
+        .map(|i| format!("line {i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let cut = issues_tip::capped(&many);
     assert_eq!(cut.lines().count(), 9, "8 lines and the rest note: {cut}");
     assert!(cut.ends_with("and 12 more"), "{cut}");
@@ -127,10 +162,18 @@ fn the_stale_lines_are_built_once_per_change() {
     for _ in 0..10 {
         let _ = rows_of(&h);
     }
-    assert_eq!(h.state().state.checks_cache.stale_lines.built(), built, "10 frames with no edit build nothing");
+    assert_eq!(
+        h.state().state.checks_cache.stale_lines.built(),
+        built,
+        "10 frames with no edit build nothing"
+    );
     h.state_mut().state.doc_version += 1;
     let _ = rows_of(&h);
-    assert_eq!(h.state().state.checks_cache.stale_lines.built(), built + 1, "an edit builds them once");
+    assert_eq!(
+        h.state().state.checks_cache.stale_lines.built(),
+        built + 1,
+        "an edit builds them once"
+    );
     let _ = rows_of(&h);
     assert_eq!(h.state().state.checks_cache.stale_lines.built(), built + 1);
 }
@@ -153,11 +196,22 @@ fn the_stale_lines_cache_keeps_only_the_live_stale_operations() {
     }
     assert_eq!(h.state().state.checks_cache.stale_lines.len(), 3);
     let _ = rows_of(&h);
-    assert_eq!(h.state().state.checks_cache.stale_lines.len(), 1, "the two that are not stale are dropped");
-    h.state_mut().state.pending.push_back(CommandKind::ClearToolpath("Contour1".into()));
+    assert_eq!(
+        h.state().state.checks_cache.stale_lines.len(),
+        1,
+        "the two that are not stale are dropped"
+    );
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ClearToolpath("Contour1".into()));
     h.run_steps(3);
     let _ = rows_of(&h);
-    assert_eq!(h.state().state.checks_cache.stale_lines.len(), 0, "a cleared operation leaves no entry");
+    assert_eq!(
+        h.state().state.checks_cache.stale_lines.len(),
+        0,
+        "a cleared operation leaves no entry"
+    );
 }
 
 /// A change of only the warning count, or only the move count, builds the
@@ -172,7 +226,15 @@ fn the_stale_lines_key_has_the_warning_and_move_counts() {
     let _ = f(st, "Keyed", None, 5, 7);
     assert_eq!(st.checks_cache.stale_lines.built(), n, "same key");
     let _ = f(st, "Keyed", None, 6, 7);
-    assert_eq!(st.checks_cache.stale_lines.built(), n + 1, "only the warning count moved");
+    assert_eq!(
+        st.checks_cache.stale_lines.built(),
+        n + 1,
+        "only the warning count moved"
+    );
     let _ = f(st, "Keyed", None, 6, 8);
-    assert_eq!(st.checks_cache.stale_lines.built(), n + 2, "only the move count moved");
+    assert_eq!(
+        st.checks_cache.stale_lines.built(),
+        n + 2,
+        "only the move count moved"
+    );
 }

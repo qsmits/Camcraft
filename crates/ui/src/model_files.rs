@@ -50,9 +50,21 @@ mod tests {
         let browser = extensions_for(true, &["sldprt"]);
         assert_eq!(browser, ["stl", "obj", "step", "stp"]);
         let dialog = FileDialog::new().add_filter("Mesh", &browser);
-        assert_eq!(crate::file_pick::accept_attr(&dialog), ".stl,.obj,.step,.stp");
-        assert_eq!(extensions_for(false, &[]), ["stl", "obj", "step", "stp", "sc", "solidcraft"]);
-        assert_eq!(extensions_for(false, &["sldprt"]), ["stl", "obj", "step", "stp", "sc", "solidcraft", "sldprt"]);
-        assert!(accepts("stl") && !accepts("sldprt") && !accepts("txt"), "no format is qualified before #1875");
+        assert_eq!(
+            crate::file_pick::accept_attr(&dialog),
+            ".stl,.obj,.step,.stp"
+        );
+        assert_eq!(
+            extensions_for(false, &[]),
+            ["stl", "obj", "step", "stp", "sc", "solidcraft"]
+        );
+        assert_eq!(
+            extensions_for(false, &["sldprt"]),
+            ["stl", "obj", "step", "stp", "sc", "solidcraft", "sldprt"]
+        );
+        assert!(
+            accepts("stl") && !accepts("sldprt") && !accepts("txt"),
+            "no format is qualified before #1875"
+        );
     }
 }

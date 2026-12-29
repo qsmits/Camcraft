@@ -40,10 +40,20 @@ pub(crate) struct Band {
 /// The band of operation `target` from its state `os` and the legacy
 /// status (`status_text`: its tone and its detail list).
 #[must_use]
-pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone, details: Vec<String>) -> Band {
+pub(crate) fn band(
+    state: &State,
+    target: &str,
+    os: &OperationState,
+    tone: Tone,
+    details: Vec<String>,
+) -> Band {
     let moves = os.moves;
     let count = os.warning_count_text();
-    let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
+    let tail = if count.is_empty() {
+        String::new()
+    } else {
+        format!(" \u{b7} {count}")
+    };
     let sub = match os.word {
         Word::Never => "No toolpath yet. Generate computes it.".to_owned(),
         Word::UpToDate => format!("{moves} moves"),
@@ -56,7 +66,10 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         // #5887, #6006: the failure or refusal reason is in the Issues card.
         Word::Failed if moves > 0 => format!("{moves} moves from an earlier run, not current"),
         Word::Failed | Word::PostRefused | Word::Blocked => String::new(),
-        Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
+        Word::Incomplete => format!(
+            "{moves} moves \u{b7} {}{tail}",
+            os.incomplete_line().unwrap_or_default()
+        ),
     };
     let stale = os.word == Word::Stale;
     let details = if stale { Vec::new() } else { details };
@@ -69,13 +82,26 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         (true, Word::UpToDate) => "was up to date",
         _ => os.headline(),
     };
-    let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
+    let est = model::find_by_name(&state.world, target)
+        .and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
     // The word is about the toolpath. A gouge that only the stock simulation
     // finds stops the post of a path that is up to date (flow v2, 10.2).
-    let told = matches!(os.word, Word::Failed | Word::Blocked | Word::PostRefused | Word::Incomplete)
-        || (os.word == Word::Review && os.warnings > 0);
-    let see_issues = told || super::super::issues_card::sim_rows::held_operation(state).as_deref() == Some(target);
-    Band { word, state: os.word, sub, tone, details, busy, est, see_issues }
+    let told = matches!(
+        os.word,
+        Word::Failed | Word::Blocked | Word::PostRefused | Word::Incomplete
+    ) || (os.word == Word::Review && os.warnings > 0);
+    let see_issues = told
+        || super::super::issues_card::sim_rows::held_operation(state).as_deref() == Some(target);
+    Band {
+        word,
+        state: os.word,
+        sub,
+        tone,
+        details,
+        busy,
+        est,
+        see_issues,
+    }
 }
 
 /// The kit tone of a status tone: Ok reads as success, Quiet as neutral.
@@ -104,7 +130,11 @@ fn tone_fill(t: &solidcraft_theme::Tokens, tone: Tone) -> Color32 {
 /// the more readable of white and black (`contrast::on_fill`): so no theme
 /// leaves the word or the glyph below the floor.
 fn readable_on(fill: Color32, candidates: &[Color32]) -> Color32 {
-    candidates.iter().copied().find(|c| contrast::ratio(*c, fill) >= contrast::BODY).unwrap_or_else(|| contrast::on_fill(fill))
+    candidates
+        .iter()
+        .copied()
+        .find(|c| contrast::ratio(*c, fill) >= contrast::BODY)
+        .unwrap_or_else(|| contrast::on_fill(fill))
 }
 
 /// The inks of the band on the tone's drawn fill.
@@ -121,7 +151,14 @@ pub(crate) struct BandInks {
 /// on the tone's drawn fill. The word takes the colour-vision ink first,
 /// then the kit tone's own text colour; the body takes the page text first;
 /// the busy word takes the accent first; each ends at the kit's text colour.
-pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color32, vision_ink: Color32, page_text: Color32, accent: Color32) -> BandInks {
+pub(crate) fn band_inks(
+    t: &solidcraft_theme::Tokens,
+    tone: Tone,
+    ground: Color32,
+    vision_ink: Color32,
+    page_text: Color32,
+    accent: Color32,
+) -> BandInks {
     let fill = solidcraft_theme::composite(tone_fill(t, tone), ground);
     let kit_ink = match tone {
         Tone::Ok => t.form_success,
@@ -140,7 +177,14 @@ pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color3
 /// `sub_max` caps the sub line's own scroll, so a long reason never
 /// pushes the action band off the card. Returns whether the details are
 /// open, and whether the "See Issues" link was clicked.
-pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui::Id, sub_max: f32) -> (bool, bool) {
+pub(super) fn draw(
+    ui: &mut Ui,
+    state: &State,
+    pal: &Tokens,
+    b: &Band,
+    key: egui::Id,
+    sub_max: f32,
+) -> (bool, bool) {
     let inks = text_inks(ui, &state.session_prefs);
     let vision_ink = match b.tone {
         Tone::Ok => pal.accent,
@@ -148,13 +192,21 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         Tone::Error => inks.error,
         Tone::Quiet => pal.text_dim,
     };
-    let page_text = if matches!(b.tone, Tone::Warn | Tone::Error) { pal.text } else { pal.text_dim };
+    let page_text = if matches!(b.tone, Tone::Warn | Tone::Error) {
+        pal.text
+    } else {
+        pal.text_dim
+    };
     // The inks read on the fill that the kit band draws (4.5:1), not on the page.
     // The Properties card is the kit's panel host frame, filled with the kit's toolbar colour
     // (translucent in some themes: over the window ground).
     let kit = solidcraft_theme::Tokens::get();
     let ground = solidcraft_theme::composite(kit.toolbar, pal.viewport);
-    let BandInks { word: ink, body, busy: busy_ink } = band_inks(&kit, b.tone, ground, vision_ink, page_text, pal.accent);
+    let BandInks {
+        word: ink,
+        body,
+        busy: busy_ink,
+    } = band_inks(&kit, b.tone, ground, vision_ink, page_text, pal.accent);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // The Issues card holds the reason for a failed or refused run (#5887).
     let failed = matches!(b.state, Word::Failed | Word::Blocked | Word::PostRefused);
@@ -190,11 +242,24 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 .show(ui, |ui| {
                     if failed || b.see_issues {
                         ui.horizontal_wrapped(|ui| {
-                            let link = Label::new(RichText::new("See Issues").color(body).underline()).wrap().sense(Sense::click());
-                            see_issues = ui.add(link).on_hover_text("open the Issues card at this operation").clicked();
+                            let link =
+                                Label::new(RichText::new("See Issues").color(body).underline())
+                                    .wrap()
+                                    .sense(Sense::click());
+                            see_issues = ui
+                                .add(link)
+                                .on_hover_text("open the Issues card at this operation")
+                                .clicked();
                             if !b.sub.is_empty() {
-                                ui.add(Label::new(RichText::new("\u{b7}").color(body)).selectable(false));
-                                ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap().selectable(false));
+                                ui.add(
+                                    Label::new(RichText::new("\u{b7}").color(body))
+                                        .selectable(false),
+                                );
+                                ui.add(
+                                    Label::new(RichText::new(&b.sub).color(body))
+                                        .wrap()
+                                        .selectable(false),
+                                );
                             }
                         });
                     } else {
@@ -204,8 +269,15 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         }
         if !failed && !b.details.is_empty() {
             ui.horizontal(|ui| {
-                let text = if open { "Hide details".to_owned() } else { format!("Show {} details", b.details.len()) };
-                let r = ui.add(Label::new(RichText::new(text).small().underline().color(body)).sense(Sense::click()));
+                let text = if open {
+                    "Hide details".to_owned()
+                } else {
+                    format!("Show {} details", b.details.len())
+                };
+                let r = ui.add(
+                    Label::new(RichText::new(text).small().underline().color(body))
+                        .sense(Sense::click()),
+                );
                 if r.clicked() {
                     open = !open;
                     ui.ctx().data_mut(|d| d.insert_temp(key, open));

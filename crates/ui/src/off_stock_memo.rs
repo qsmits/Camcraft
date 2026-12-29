@@ -56,7 +56,9 @@ impl WarnKey {
             stock,
             shape: stock.and_then(|s| model::stock_def_of(world, &s)),
             stock_at: stock.and_then(|s| model::transform_of(world, &s)),
-            facets: stock.and_then(|s| model::facets_of(world, &s)).map(|f| Ptr(Arc::downgrade(&f))),
+            facets: stock
+                .and_then(|s| model::facets_of(world, &s))
+                .map(|f| Ptr(Arc::downgrade(&f))),
             face: camcraft_app::sketch::stock_face(world, setup.as_deref()),
             setup,
             unit,
@@ -112,7 +114,9 @@ pub(crate) fn off_stock_builds() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use camcraft_app::commands::{DeleteEntity, DxfOptions, History, ImportDxf, MoveSketch, SetStock};
+    use camcraft_app::commands::{
+        DeleteEntity, DxfOptions, History, ImportDxf, MoveSketch, SetStock,
+    };
     use camcraft_app::world::new_world;
 
     fn dxf(width: &str) -> Vec<u8> {
@@ -125,7 +129,16 @@ mod tests {
     }
 
     fn stock(world: &World, hist: &mut History, dx: f64) {
-        let cmd = SetStock::new(world, StockShape::Box { dx, dy: 100.0, dz: 10.0 }, Location::default()).expect("stock");
+        let cmd = SetStock::new(
+            world,
+            StockShape::Box {
+                dx,
+                dy: 100.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock");
         hist.execute(world, cmd);
     }
 
@@ -142,7 +155,14 @@ mod tests {
         let mut hist = History::default();
         let mm = Unit::Millimeters;
         stock(&world, &mut hist, 100.0);
-        let cmd = ImportDxf::from_bytes(&world, None, "plate.dxf", &dxf("40"), &DxfOptions::default()).expect("dxf");
+        let cmd = ImportDxf::from_bytes(
+            &world,
+            None,
+            "plate.dxf",
+            &dxf("40"),
+            &DxfOptions::default(),
+        )
+        .expect("dxf");
         hist.execute(&world, cmd);
 
         // Still input: one build, then hits that equal the fresh read.
@@ -155,7 +175,10 @@ mod tests {
         assert_eq!(off_stock_builds() - b0, 1, "a still read measures nothing");
 
         // Changed placement: moved 40 mm past the +X edge of the 100 mm box.
-        hist.execute(&world, MoveSketch::new(&world, "plate", 50.0, 0.0, 0.0).expect("move"));
+        hist.execute(
+            &world,
+            MoveSketch::new(&world, "plate", 50.0, 0.0, 0.0).expect("move"),
+        );
         let b1 = off_stock_builds();
         let moved = off_stock_warning(&world, mm, "plate");
         assert_eq!(moved, fresh(&world, mm));
@@ -166,7 +189,10 @@ mod tests {
         let b2 = off_stock_builds();
         let inch = off_stock_warning(&world, Unit::Inches, "plate");
         assert_eq!(inch, fresh(&world, Unit::Inches));
-        assert!(inch.as_deref().is_some_and(|w| w.contains(" in (")), "{inch:?}");
+        assert!(
+            inch.as_deref().is_some_and(|w| w.contains(" in (")),
+            "{inch:?}"
+        );
         assert_eq!(off_stock_builds() - b2, 1);
 
         // Changed stock: a wider box holds the moved profile again.
@@ -179,7 +205,14 @@ mod tests {
 
         // Replaced drawing under the same name: a new allocation, a new read.
         hist.execute(&world, DeleteEntity::new(&world, "plate").expect("delete"));
-        let cmd = ImportDxf::from_bytes(&world, None, "plate.dxf", &dxf("600"), &DxfOptions::default()).expect("dxf2");
+        let cmd = ImportDxf::from_bytes(
+            &world,
+            None,
+            "plate.dxf",
+            &dxf("600"),
+            &DxfOptions::default(),
+        )
+        .expect("dxf2");
         hist.execute(&world, cmd);
         let b4 = off_stock_builds();
         let big = off_stock_warning(&world, mm, "plate");

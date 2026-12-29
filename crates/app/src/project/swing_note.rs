@@ -19,7 +19,12 @@ pub(super) fn embedded_machines(file: &ProjectFile) -> Vec<(String, &crate::mach
         machines.push(("the document".to_owned(), &m.machine));
     }
     for dto in &file.entities {
-        if let Some(m) = dto.setup.as_ref().and_then(|s| s.machine.as_ref()).and_then(|m| m.machine.as_ref()) {
+        if let Some(m) = dto
+            .setup
+            .as_ref()
+            .and_then(|s| s.machine.as_ref())
+            .and_then(|m| m.machine.as_ref())
+        {
             machines.push((format!("setup '{}'", dto.name), m));
         }
     }

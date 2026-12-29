@@ -38,8 +38,8 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::ring::{dist, pt_seg};
+use super::{MIN_LEAD, PATH_TOL, WireParams};
 use crate::sheet::arclen::ArcRing;
-use super::{WireParams, MIN_LEAD, PATH_TOL};
 
 /// The most tabs one cut states.
 pub const MAX_TABS: u32 = 64;
@@ -76,16 +76,23 @@ pub(super) fn door(t: &TabParams, k: f64) -> Result<(u32, f64, String), GenError
         return Err(invalid("tabs are on but the tab count is not stated - state how many tabs hold the slug (there is no default)".into()));
     };
     if count == 0 || count > MAX_TABS {
-        return Err(invalid(format!("the tab count must be 1 to {MAX_TABS} (it states {count}) - for no tabs, turn tabs off")));
+        return Err(invalid(format!(
+            "the tab count must be 1 to {MAX_TABS} (it states {count}) - for no tabs, turn tabs off"
+        )));
     }
     let Some(width) = t.width else {
         return Err(invalid("tabs are on but the tab width is not stated - state the bridge width in mm (there is no default)".into()));
     };
     if !(width.is_finite() && width > 0.0) {
-        return Err(invalid(format!("the tab width must be a positive number of mm (it states {width})")));
+        return Err(invalid(format!(
+            "the tab width must be a positive number of mm (it states {width})"
+        )));
     }
     if t.at.is_empty() {
-        return Err(invalid("tabs are on but no tab position is stated - give each tab its place on the profile".into()));
+        return Err(invalid(
+            "tabs are on but no tab position is stated - give each tab its place on the profile"
+                .into(),
+        ));
     }
     if t.at.len() != count as usize {
         return Err(invalid(format!(
@@ -116,12 +123,21 @@ struct Gap {
 }
 
 fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
-    let cross = |o: Point2, p: Point2, q: Point2| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
-    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+    let cross =
+        |o: Point2, p: Point2, q: Point2| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    let (d1, d2, d3, d4) = (
+        cross(c, d, a),
+        cross(c, d, b),
+        cross(a, b, c),
+        cross(a, b, d),
+    );
     if ((d1 > 0.0) != (d2 > 0.0)) && ((d3 > 0.0) != (d4 > 0.0)) {
         return 0.0;
     }
-    pt_seg(a, c, d).min(pt_seg(b, c, d)).min(pt_seg(c, a, b)).min(pt_seg(d, a, b))
+    pt_seg(a, c, d)
+        .min(pt_seg(b, c, d))
+        .min(pt_seg(c, a, b))
+        .min(pt_seg(d, a, b))
 }
 
 /// The tabbed path's points after the threading point: the main cut's
@@ -143,12 +159,21 @@ pub fn tab_narrower_than_wire(width: f64, wire_diameter: f64) -> bool {
 /// Lay the tabs on the counter-clockwise wire ring and walk the main
 /// cut and the cut-off. `given` is the profile as given (the product's
 /// edge the leads must stay clear of).
-pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireParams, t: &TabParams) -> Result<Tabbed, GenError> {
+pub(super) fn tabbed(
+    ring: &[Point2],
+    given: &[Point2],
+    start: Point2,
+    p: &WireParams,
+    t: &TabParams,
+) -> Result<Tabbed, GenError> {
     let k = p.kerf_offset();
     let (count, width, cutoff_id) = door(t, k)?;
     // #8347: a tab holds only with at least the wire's diameter of steel.
     if tab_narrower_than_wire(width, p.wire_diameter) {
-        return Err(invalid(format!("the tab width {width:.3} mm is narrower than the cutting wire's diameter {:.3} mm - a tab must leave at least one wire diameter of steel to hold the slug", p.wire_diameter)));
+        return Err(invalid(format!(
+            "the tab width {width:.3} mm is narrower than the cutting wire's diameter {:.3} mm - a tab must leave at least one wire diameter of steel to hold the slug",
+            p.wire_diameter
+        )));
     }
     let r = ArcRing::new(ring);
     if !(r.len.is_finite() && r.len > 0.0) {
@@ -170,7 +195,10 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
         let c = s0 + dist(ring[seg], foot);
         if c - h < s0 - 1e-9 || c + h > s1 + 1e-9 {
             let why = if s1 - s0 < 2.0 * h {
-                format!("the side there is only {:.3} mm long (a tab is not laid across a corner or on the facets of a round)", s1 - s0)
+                format!(
+                    "the side there is only {:.3} mm long (a tab is not laid across a corner or on the facets of a round)",
+                    s1 - s0
+                )
             } else {
                 "it runs past the side's end - move it along the side".to_owned()
             };
@@ -182,7 +210,11 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
                 2.0 * k
             )));
         }
-        gaps.push(Gap { no, lo: c - h, hi: c + h });
+        gaps.push(Gap {
+            no,
+            lo: c - h,
+            hi: c + h,
+        });
     }
     gaps.sort_by(|a, b| a.lo.total_cmp(&b.lo));
     let n = gaps.len();
@@ -191,9 +223,16 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
         let next_lo = if i + 1 == n { next.lo + r.len } else { next.lo };
         if next_lo - g.hi < MIN_RUN {
             return Err(invalid(if n == 1 {
-                format!("tab {} leaves no profile to cut - its gap takes the whole path", g.no)
+                format!(
+                    "tab {} leaves no profile to cut - its gap takes the whole path",
+                    g.no
+                )
             } else {
-                format!("tabs {} and {} overlap or leave no cut between them - spread them apart", g.no.min(next.no), g.no.max(next.no))
+                format!(
+                    "tabs {} and {} overlap or leave no cut between them - spread them apart",
+                    g.no.min(next.no),
+                    g.no.max(next.no)
+                )
             }));
         }
     }
@@ -208,14 +247,26 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
     let mut feet: Vec<(f64, f64, f64)> = Vec::with_capacity(n);
     for i in 0..n {
         let a = gaps[i].hi;
-        let b = if i + 1 == n { gaps[0].lo + r.len } else { gaps[i + 1].lo };
+        let b = if i + 1 == n {
+            gaps[0].lo + r.len
+        } else {
+            gaps[i + 1].lo
+        };
         // The foot is the run's nearest point to the threading point,
         // kept a kerf offset clear of the gaps where the run allows.
-        let (lo, hi) = if b - a > 2.0 * k { (a + k, b - k) } else { (0.5 * (a + b), 0.5 * (a + b)) };
+        let (lo, hi) = if b - a > 2.0 * k {
+            (a + k, b - k)
+        } else {
+            (0.5 * (a + b), 0.5 * (a + b))
+        };
         let f = r.nearest_on(lo, hi, start);
         let foot = r.at(f);
         let lead = dist(start, foot);
-        let clear = given.iter().enumerate().map(|(j, q)| seg_seg(start, foot, *q, given[(j + 1) % given.len()])).fold(f64::INFINITY, f64::min);
+        let clear = given
+            .iter()
+            .enumerate()
+            .map(|(j, q)| seg_seg(start, foot, *q, given[(j + 1) % given.len()]))
+            .fold(f64::INFINITY, f64::min);
         if !(lead.is_finite() && lead > MIN_LEAD && clear >= k - PATH_TOL) {
             return Err(GenError::invalid_at(
                 format!(
@@ -227,7 +278,12 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
                 Point3::new(foot.x, foot.y, p.plane_z),
             ));
         }
-        for q in std::iter::once(foot).chain(r.walk(f, b)).chain(r.walk(b, f)).chain(r.walk(f, a)).chain(r.walk(a, f)) {
+        for q in std::iter::once(foot)
+            .chain(r.walk(f, b))
+            .chain(r.walk(b, f))
+            .chain(r.walk(f, a))
+            .chain(r.walk(a, f))
+        {
             push(&mut main, q);
         }
         push(&mut main, start);
@@ -245,7 +301,11 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
         } else {
             (fn_, an, g.lo)
         };
-        for q in std::iter::once(r.at(near)).chain(r.walk(near, end)).chain([r.at(across), r.at(end)]).chain(r.walk(end, near)) {
+        for q in std::iter::once(r.at(near))
+            .chain(r.walk(near, end))
+            .chain([r.at(across), r.at(end)])
+            .chain(r.walk(end, near))
+        {
             push(&mut cutoff, q);
         }
         push(&mut cutoff, start);
@@ -254,13 +314,20 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
         format!(
             "wire EDM: {count} tab(s) of {width:.3} mm left in the main cut (each a gap of {:.3} mm in the wire path at {}) - the slug is held; each stretch between tabs is entered by its own straight lead from the threading point and left back along its own kerf",
             2.0 * h,
-            t.at.iter().map(|q| format!("X{:.3} Y{:.3}", q.x, q.y)).collect::<Vec<_>>().join(", ")
+            t.at.iter()
+                .map(|q| format!("X{:.3} Y{:.3}", q.x, q.y))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         format!(
             "wire EDM: the tab cut-off follows the main cut with condition {cutoff_id} - the wire travels in the kerf to each tab, cuts across it on the main path's line and retraces; it frees the slug"
         ),
     ];
-    Ok(Tabbed { main, cutoff, notes })
+    Ok(Tabbed {
+        main,
+        cutoff,
+        notes,
+    })
 }
 
 /// Where a tabbed path's cut-off begins: the move after the main cut's
@@ -280,5 +347,7 @@ pub fn cutoff_split(path: &Toolpath, start: Point2, tabs: usize) -> Option<usize
         .map(|(i, _)| i)
         .collect();
     let last = path.moves.len().checked_sub(1)?;
-    (home.len() == 2 * tabs && home.last() == Some(&last)).then(|| home.get(tabs - 1).map(|i| i + 1)).flatten()
+    (home.len() == 2 * tabs && home.last() == Some(&last))
+        .then(|| home.get(tabs - 1).map(|i| i + 1))
+        .flatten()
 }

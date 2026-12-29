@@ -4,9 +4,7 @@
 //! Gate map: covers ui::move_drag, ui::transform_target,
 //! ui::state_move_by.
 
-use camcraft_app::commands::{
-    CreateModelGroup, ImportModel, MoveModel, SetModelGroupMembers,
-};
+use camcraft_app::commands::{CreateModelGroup, ImportModel, MoveModel, SetModelGroupMembers};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
 
@@ -110,7 +108,10 @@ fn a_group_handle_uses_all_members_and_previews_every_visible_member() {
             if group.members() == ["Left".to_owned(), "Right".to_owned()]
     ));
     state.drain_actions();
-    assert!(state.history.is_dirty(), "one release is one history action");
+    assert!(
+        state.history.is_dirty(),
+        "one release is one history action"
+    );
     assert!(state.history.undo(&state.world));
     assert!(!state.history.is_dirty());
 }
@@ -124,7 +125,11 @@ fn a_group_centre_cache_keys_every_member_and_refuses_stale_release() {
         assert!(handles(&state).is_some());
         assert_eq!(arms_px(&state).len(), 3);
     }
-    assert_eq!(computes(&state), once, "a still group frame walks no facets");
+    assert_eq!(
+        computes(&state),
+        once,
+        "a still group frame walks no facets"
+    );
     let h = handles(&state).expect("group handles");
     let ball = arms_px(&state)
         .into_iter()
@@ -145,11 +150,21 @@ fn a_group_centre_cache_keys_every_member_and_refuses_stale_release() {
     state.history.mark_clean();
     move_drag::release(&mut state);
     state.drain_actions();
-    assert!(!state.history.is_dirty(), "the stale release enters no history");
-    assert!(state.status.contains("changed membership"), "{}", state.status);
+    assert!(
+        !state.history.is_dirty(),
+        "the stale release enters no history"
+    );
+    assert!(
+        state.status.contains("changed membership"),
+        "{}",
+        state.status
+    );
     let left = model::find_by_name(&state.world, "Left").expect("left");
     let left = model::transform_of(&state.world, &left).unwrap_or_default();
-    assert!(left.pos.y.abs() < 1e-12, "the refused drag did not move Left");
+    assert!(
+        left.pos.y.abs() < 1e-12,
+        "the refused drag did not move Left"
+    );
 
     state.history.execute(
         &state.world,
@@ -165,7 +180,11 @@ fn a_group_centre_cache_keys_every_member_and_refuses_stale_release() {
     );
     state.ui_target = UiTarget::ModelGroup("ModelGroup1".into());
     assert!(handles(&state).is_some());
-    assert_eq!(computes(&state), once + 1, "a changed member pose invalidates the key");
+    assert_eq!(
+        computes(&state),
+        once + 1,
+        "a changed member pose invalidates the key"
+    );
 }
 
 #[test]
@@ -191,9 +210,21 @@ fn a_group_does_not_move_while_the_view_shows_another_setup() {
     assert!(handles(&state).is_none(), "no arms");
     assert!(crate::turn_drag::rings(&state).is_none(), "no rings");
     apply_move_text(&mut state);
-    assert!(state.status.contains("part not moved: select one shown part"), "{}", *state.status);
+    assert!(
+        state
+            .status
+            .contains("part not moved: select one shown part"),
+        "{}",
+        *state.status
+    );
     apply_turn_text(&mut state);
-    assert!(state.status.contains("part not turned: select one shown part"), "{}", *state.status);
+    assert!(
+        state
+            .status
+            .contains("part not turned: select one shown part"),
+        "{}",
+        *state.status
+    );
     assert!(state.pending.is_empty(), "nothing is queued");
     state.play_elsewhere = false;
     assert!(handles(&state).is_some());

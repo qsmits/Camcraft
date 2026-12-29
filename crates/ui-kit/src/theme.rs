@@ -28,10 +28,11 @@ mod dropdown;
 mod legal;
 mod skin;
 mod tables;
-pub use skin::{
-    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish, solidcraft_palette,
-};
 pub use dropdown::DropGeom;
+pub use skin::{
+    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW,
+    app_bar, from_solidcraft, kit_palette, on_accent, publish, solidcraft_palette,
+};
 
 /// One theme's whole truth: colours, then geometry.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -210,8 +211,16 @@ pub const fn ribbon_h(t: &Tokens) -> f32 {
 /// Bottom status strip height (px), tracking typography and controls (#2064).
 #[must_use]
 pub const fn status_h(t: &Tokens) -> f32 {
-    let a = if t.control_height + 4.0 > t.status_h { t.control_height + 4.0 } else { t.status_h };
-    if t.font_row * 1.3 + 4.0 > a { t.font_row * 1.3 + 4.0 } else { a }
+    let a = if t.control_height + 4.0 > t.status_h {
+        t.control_height + 4.0
+    } else {
+        t.status_h
+    };
+    if t.font_row * 1.3 + 4.0 > a {
+        t.font_row * 1.3 + 4.0
+    } else {
+        a
+    }
 }
 
 impl Tokens {
@@ -237,28 +246,109 @@ impl Tokens {
         // error, not default-egui grey. (Geometry routes through
         // `style()`; the const guard below covers those names.)
         let Tokens {
-            ink, ink_alt, well, text, text_dim, text_faint, border, accent: _,
-            accent_hover, field_bg, field_hover, field_active, selection_bg,
-            selection_stroke, viewport: _, ribbon_ink: _,
-            handle_shade: _, handle_text: _, pick_rim: _,
-            cube_edge: _, cube_label: _, cube_glyph_on: _, cube_glyph_off: _, viewport_hint: _, marker_stem: _, marker_ring: _, marker_dot: _, axis_x: _, axis_y: _, axis_z: _, viewport_hover: _,
-            overlay_panel: _, overlay_edge: _, overlay_text: _, overlay_track: _, drop_veil: _, empty_hint: _, pick_halo: _, plate_hole: _, plate_dowel: _, gcode_line: _,
-            tool_ground: _, tool_axis: _, tool_grid: _, tool_flute: _, tool_shank: _, tool_body: _, tool_edge: _, tool_holder: _, tool_note: _, tool_dim: _, thumb_flute: _, tool_model_flute: _, tool_model_shank: _, tool_model_holder: _, bad_ink: _, warn_ink: _, mount_axis: _, mount_radial: _, mount_tip: _, mount_origin: _, mount_hint: _,
-            close_hover: _, close_ink: _,
-            radius_widget, radius_window, radius_menu,
-            item_spacing_x: _, item_spacing_y: _,
-            button_padding_x: _, button_padding_y: _,
-            control_height: _, row_height: _, cell_h: _, cell_w: _,
-            glyph_px: _, font_label: _, font_caption: _,
-            font_row: _, font_row_suffix: _, ribbon_tab_h: _,
-            ribbon_cell_top_gap: _, ribbon_caption_gap: _,
-            ribbon_caption_row_h: _, ribbon_bottom_gap: _,
-            window_margin: _, status_h: _, ribbon_tab_pad_x: _,
-            ribbon_tab_gap: _, ribbon_tab_stroke: _,
-            font_label_min: _, tree_glyph_px: _, tree_inset_x: _,
-            tree_indent: _, tree_eye_reserve: _, tree_pad_x: _, tree_pad_y: _,
-            tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
-            menu_width: _, menu_gap: _, menu_pad_x: _,
+            ink,
+            ink_alt,
+            well,
+            text,
+            text_dim,
+            text_faint,
+            border,
+            accent: _,
+            accent_hover,
+            field_bg,
+            field_hover,
+            field_active,
+            selection_bg,
+            selection_stroke,
+            viewport: _,
+            ribbon_ink: _,
+            handle_shade: _,
+            handle_text: _,
+            pick_rim: _,
+            cube_edge: _,
+            cube_label: _,
+            cube_glyph_on: _,
+            cube_glyph_off: _,
+            viewport_hint: _,
+            marker_stem: _,
+            marker_ring: _,
+            marker_dot: _,
+            axis_x: _,
+            axis_y: _,
+            axis_z: _,
+            viewport_hover: _,
+            overlay_panel: _,
+            overlay_edge: _,
+            overlay_text: _,
+            overlay_track: _,
+            drop_veil: _,
+            empty_hint: _,
+            pick_halo: _,
+            plate_hole: _,
+            plate_dowel: _,
+            gcode_line: _,
+            tool_ground: _,
+            tool_axis: _,
+            tool_grid: _,
+            tool_flute: _,
+            tool_shank: _,
+            tool_body: _,
+            tool_edge: _,
+            tool_holder: _,
+            tool_note: _,
+            tool_dim: _,
+            thumb_flute: _,
+            tool_model_flute: _,
+            tool_model_shank: _,
+            tool_model_holder: _,
+            bad_ink: _,
+            warn_ink: _,
+            mount_axis: _,
+            mount_radial: _,
+            mount_tip: _,
+            mount_origin: _,
+            mount_hint: _,
+            close_hover: _,
+            close_ink: _,
+            radius_widget,
+            radius_window,
+            radius_menu,
+            item_spacing_x: _,
+            item_spacing_y: _,
+            button_padding_x: _,
+            button_padding_y: _,
+            control_height: _,
+            row_height: _,
+            cell_h: _,
+            cell_w: _,
+            glyph_px: _,
+            font_label: _,
+            font_caption: _,
+            font_row: _,
+            font_row_suffix: _,
+            ribbon_tab_h: _,
+            ribbon_cell_top_gap: _,
+            ribbon_caption_gap: _,
+            ribbon_caption_row_h: _,
+            ribbon_bottom_gap: _,
+            window_margin: _,
+            status_h: _,
+            ribbon_tab_pad_x: _,
+            ribbon_tab_gap: _,
+            ribbon_tab_stroke: _,
+            font_label_min: _,
+            tree_glyph_px: _,
+            tree_inset_x: _,
+            tree_indent: _,
+            tree_eye_reserve: _,
+            tree_pad_x: _,
+            tree_pad_y: _,
+            tree_suffix_gap: _,
+            tree_header_boost: _,
+            highlight_stroke_px: _,
+            menu_width: _,
+            menu_gap: _,
+            menu_pad_x: _,
         } = *self;
         // #655: the SolidCraft skinning model - windows on the panel ground with a hairline, header
         // fills one step up, hover and pressed fills that keep the ink.
@@ -350,12 +440,18 @@ impl Tokens {
         // Clamp at the seam (the M6.1 law's other half): the const guard
         // proves the built-in tables are in range; a file-supplied
         // overlay is checked here, where it can no longer hurt.
-        s.spacing.item_spacing =
-            vec2(clamp::range(self.item_spacing_x, clamp::SPACING), clamp::range(self.item_spacing_y, clamp::SPACING));
-        s.spacing.button_padding =
-            vec2(clamp::range(self.button_padding_x, clamp::SPACING), clamp::range(self.button_padding_y, clamp::SPACING));
-        s.spacing.interact_size =
-            vec2(s.spacing.interact_size.x, clamp::range(self.control_height, clamp::CONTROL_H));
+        s.spacing.item_spacing = vec2(
+            clamp::range(self.item_spacing_x, clamp::SPACING),
+            clamp::range(self.item_spacing_y, clamp::SPACING),
+        );
+        s.spacing.button_padding = vec2(
+            clamp::range(self.button_padding_x, clamp::SPACING),
+            clamp::range(self.button_padding_y, clamp::SPACING),
+        );
+        s.spacing.interact_size = vec2(
+            s.spacing.interact_size.x,
+            clamp::range(self.control_height, clamp::CONTROL_H),
+        );
         s.spacing.window_margin =
             Margin::same(clamp::range(self.window_margin, clamp::WINDOW_MARGIN).round() as i8);
         s

@@ -14,10 +14,10 @@
 
 use std::sync::Mutex;
 
+use camcraft_app::operation;
 use camcraft_app::operation::OpParams;
 use camcraft_app::schema::{Name, Operation};
 use camcraft_app::tools::ToolKind;
-use camcraft_app::operation;
 
 use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
@@ -37,7 +37,9 @@ struct Entry {
 impl Entry {
     /// Whether the stored inputs are the live ones (compared in place).
     fn reads(&self, pitch: f64, tolerance: f64, tool_seen: Option<(f64, ToolKind)>) -> bool {
-        self.pitch.to_bits() == pitch.to_bits() && self.tolerance.to_bits() == tolerance.to_bits() && self.tool_seen == tool_seen
+        self.pitch.to_bits() == pitch.to_bits()
+            && self.tolerance.to_bits() == tolerance.to_bits()
+            && self.tool_seen == tool_seen
     }
 }
 
@@ -80,9 +82,16 @@ fn tool_seen(w: &flecs_ecs::prelude::World, name: &str) -> Option<(f64, ToolKind
 /// Add the rows of every Threading operation whose insert is too wide.
 pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     let w = &state.world;
-    let Ok(mut entries) = state.checks_cache.thread_fit.entries.lock() else { return };
+    let Ok(mut entries) = state.checks_cache.thread_fit.entries.lock() else {
+        return;
+    };
     w.each_entity::<(&Name, &Operation)>(|_, (name, op)| {
-        let OpParams::Threading { pitch, tolerance, .. } = &op.params else { return };
+        let OpParams::Threading {
+            pitch, tolerance, ..
+        } = &op.params
+        else {
+            return;
+        };
         let seen = tool_seen(w, &op.tool);
         let at = entries.iter().position(|x| x.name == name.0);
         if let Some(i) = at
@@ -94,9 +103,21 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
         let _span = crate::frame_cost::span("issues_thread_fit");
         #[cfg(test)]
         BUILDS.with(|n| n.set(n.get() + 1));
-        let row = operation::thread_fit_advice(w, &name.0, op)
-            .map(|cause| IssueRow { level: Level::Review, cause, fix: Fix::ChooseTool(name.0.clone()), op: None, say: Default::default() });
-        let entry = Entry { name: name.0.clone(), tool_seen: seen, pitch: *pitch, tolerance: *tolerance, row, seen: true };
+        let row = operation::thread_fit_advice(w, &name.0, op).map(|cause| IssueRow {
+            level: Level::Review,
+            cause,
+            fix: Fix::ChooseTool(name.0.clone()),
+            op: None,
+            say: Default::default(),
+        });
+        let entry = Entry {
+            name: name.0.clone(),
+            tool_seen: seen,
+            pitch: *pitch,
+            tolerance: *tolerance,
+            row,
+            seen: true,
+        };
         match at {
             Some(i) => entries[i] = entry,
             None => entries.push(entry),

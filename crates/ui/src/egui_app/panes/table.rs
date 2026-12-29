@@ -36,8 +36,14 @@ pub(in crate::egui_app) enum Menu {
 
 impl Menu {
     #[cfg(test)]
-    pub(in crate::egui_app) const ALL: [Menu; 6] =
-        [Menu::File, Menu::Edit, Menu::View, Menu::Operation, Menu::Window, Menu::Help];
+    pub(in crate::egui_app) const ALL: [Menu; 6] = [
+        Menu::File,
+        Menu::Edit,
+        Menu::View,
+        Menu::Operation,
+        Menu::Window,
+        Menu::Help,
+    ];
 
     pub(in crate::egui_app) const fn title(self) -> &'static str {
         match self {
@@ -102,7 +108,11 @@ impl Shortcut {
 
     /// The platform hint: `Cmd+S` on macOS, `Ctrl+S` elsewhere, `Del`.
     pub(in crate::egui_app) fn hint(&self) -> String {
-        if self.command == Some(true) { chord(self.text) } else { self.text.to_owned() }
+        if self.command == Some(true) {
+            chord(self.text)
+        } else {
+            self.text.to_owned()
+        }
     }
 }
 
@@ -135,7 +145,10 @@ pub(in crate::egui_app) struct Row {
 impl Row {
     /// The row with its own menu text.
     const fn menu_text(self, text: &'static str) -> Row {
-        Row { menu_label: Some(text), ..self }
+        Row {
+            menu_label: Some(text),
+            ..self
+        }
     }
 
     /// The row at place `n` inside its menu group.
@@ -150,11 +163,25 @@ impl Row {
 }
 
 const fn ctrl(key: Key, shift: Option<bool>, text: &'static str) -> Option<Shortcut> {
-    Some(Shortcut { key, command: Some(true), shift, alt: None, typing: false, text })
+    Some(Shortcut {
+        key,
+        command: Some(true),
+        shift,
+        alt: None,
+        typing: false,
+        text,
+    })
 }
 
 const fn bare(key: Key, text: &'static str) -> Option<Shortcut> {
-    Some(Shortcut { key, command: Some(false), shift: None, alt: Some(false), typing: false, text })
+    Some(Shortcut {
+        key,
+        command: Some(false),
+        shift: None,
+        alt: Some(false),
+        typing: false,
+        text,
+    })
 }
 
 const fn row(
@@ -165,7 +192,17 @@ const fn row(
     menu: Option<Menu>,
     key: Option<Shortcut>,
 ) -> Row {
-    Row { cmd, id, label, ribbon, menu, key, menu_label: None, group: 0, order: 0 }
+    Row {
+        cmd,
+        id,
+        label,
+        ribbon,
+        menu,
+        key,
+        menu_label: None,
+        group: 0,
+        order: 0,
+    }
 }
 
 /// The table. Row order is ribbon order inside a group and menu order
@@ -174,24 +211,113 @@ const fn row(
 pub(in crate::egui_app) const TABLE: &[Row] = &[
     // #4498: File groups New, Open… | Save, Save As… | Import model… |
     // Post… | Settings… | Quit.
-    row(Cmd::New, "file.new", "New", Some(FILE), Some(Menu::File), ctrl(Key::N, None, "N")),
-    row(Cmd::Model, "file.model", "Model", Some(FILE), Some(Menu::File), ctrl(Key::I, Some(false), "I"))
-        .menu_text("Import model…")
-        .group(2),
-    row(Cmd::Project, "file.project", "Open", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(false), "O"))
-        .menu_text("Open…"),
-    row(Cmd::Save, "file.save", "Save", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(false), "S")).group(1),
-    row(Cmd::SaveAs, "file.save_as", "Save As", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(true), "Shift+S"))
-        .menu_text("Save As…")
-        .group(1),
-    row(Cmd::Post, "file.post", "Post", Some(FILE), Some(Menu::File), ctrl(Key::P, None, "P")).menu_text("Post…").group(3),
+    row(
+        Cmd::New,
+        "file.new",
+        "New",
+        Some(FILE),
+        Some(Menu::File),
+        ctrl(Key::N, None, "N"),
+    ),
+    row(
+        Cmd::Model,
+        "file.model",
+        "Model",
+        Some(FILE),
+        Some(Menu::File),
+        ctrl(Key::I, Some(false), "I"),
+    )
+    .menu_text("Import model…")
+    .group(2),
+    row(
+        Cmd::Project,
+        "file.project",
+        "Open",
+        Some(FILE),
+        Some(Menu::File),
+        ctrl(Key::O, Some(false), "O"),
+    )
+    .menu_text("Open…"),
+    row(
+        Cmd::Save,
+        "file.save",
+        "Save",
+        Some(FILE),
+        Some(Menu::File),
+        ctrl(Key::S, Some(false), "S"),
+    )
+    .group(1),
+    row(
+        Cmd::SaveAs,
+        "file.save_as",
+        "Save As",
+        Some(FILE),
+        Some(Menu::File),
+        ctrl(Key::S, Some(true), "Shift+S"),
+    )
+    .menu_text("Save As…")
+    .group(1),
+    row(
+        Cmd::Post,
+        "file.post",
+        "Post",
+        Some(FILE),
+        Some(Menu::File),
+        ctrl(Key::P, None, "P"),
+    )
+    .menu_text("Post…")
+    .group(3),
     // #4493: the top band's Settings button is its ribbon entry.
-    row(Cmd::Settings, "file.settings", "Settings…", None, Some(Menu::File), None).group(4),
-    row(Cmd::Quit, "file.quit", "Quit", None, Some(Menu::File), ctrl(Key::Q, None, "Q")).group(5),
-    row(Cmd::Setups, "setup.setups", "Setup", Some(SETUP), Some(Menu::Operation), None),
-    row(Cmd::Stock, "setup.stock", "Stock", Some(SETUP), Some(Menu::Operation), None),
-    row(Cmd::Origin, "setup.origin", "Origin", Some(SETUP), Some(Menu::Operation), None),
-    row(Cmd::Tools, "setup.tools", "Tools", Some(SETUP), Some(Menu::Window), None),
+    row(
+        Cmd::Settings,
+        "file.settings",
+        "Settings…",
+        None,
+        Some(Menu::File),
+        None,
+    )
+    .group(4),
+    row(
+        Cmd::Quit,
+        "file.quit",
+        "Quit",
+        None,
+        Some(Menu::File),
+        ctrl(Key::Q, None, "Q"),
+    )
+    .group(5),
+    row(
+        Cmd::Setups,
+        "setup.setups",
+        "Setup",
+        Some(SETUP),
+        Some(Menu::Operation),
+        None,
+    ),
+    row(
+        Cmd::Stock,
+        "setup.stock",
+        "Stock",
+        Some(SETUP),
+        Some(Menu::Operation),
+        None,
+    ),
+    row(
+        Cmd::Origin,
+        "setup.origin",
+        "Origin",
+        Some(SETUP),
+        Some(Menu::Operation),
+        None,
+    ),
+    row(
+        Cmd::Tools,
+        "setup.tools",
+        "Tools",
+        Some(SETUP),
+        Some(Menu::Window),
+        None,
+    ),
     // Undo and redo fire while typing too (the history keys).
     row(
         Cmd::Undo,
@@ -199,7 +325,14 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         "Undo",
         Some(MODIFY),
         Some(Menu::Edit),
-        Some(Shortcut { key: Key::Z, command: Some(true), shift: Some(false), alt: Some(false), typing: true, text: "Z" }),
+        Some(Shortcut {
+            key: Key::Z,
+            command: Some(true),
+            shift: Some(false),
+            alt: Some(false),
+            typing: true,
+            text: "Z",
+        }),
     ),
     // Ctrl+Y and Ctrl+Shift+Y both redo (imgui law).
     row(
@@ -208,52 +341,265 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         "Redo",
         Some(MODIFY),
         Some(Menu::Edit),
-        Some(Shortcut { key: Key::Y, command: Some(true), shift: None, alt: None, typing: true, text: "Y" }),
+        Some(Shortcut {
+            key: Key::Y,
+            command: Some(true),
+            shift: None,
+            alt: None,
+            typing: true,
+            text: "Y",
+        }),
     ),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
-    row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
-    row(Cmd::RegenerateStale, "operation.regenerate_stale", "Regenerate stale", Some(MODIFY), Some(Menu::Operation), None).group(1),
-    row(Cmd::RegenerateAll, "operation.regenerate_all", "Regenerate all", Some(MODIFY), Some(Menu::Operation), None).group(1),
+    row(
+        Cmd::Run,
+        "operation.run",
+        "Generate",
+        Some(MODIFY),
+        Some(Menu::Operation),
+        ctrl(Key::G, Some(false), "G"),
+    )
+    .group(1),
+    row(
+        Cmd::RegenerateStale,
+        "operation.regenerate_stale",
+        "Regenerate stale",
+        Some(MODIFY),
+        Some(Menu::Operation),
+        None,
+    )
+    .group(1),
+    row(
+        Cmd::RegenerateAll,
+        "operation.regenerate_all",
+        "Regenerate all",
+        Some(MODIFY),
+        Some(Menu::Operation),
+        None,
+    )
+    .group(1),
     // #3393: a menu row that opens a dialog, after Generate.
-    row(Cmd::ApplyCutRecipe, "operation.apply_cut_recipe", "Apply Cut Recipe…", None, Some(Menu::Operation), None)
-        .group(1)
-        .order(1),
+    row(
+        Cmd::ApplyCutRecipe,
+        "operation.apply_cut_recipe",
+        "Apply Cut Recipe…",
+        None,
+        Some(Menu::Operation),
+        None,
+    )
+    .group(1)
+    .order(1),
     // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
-    row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
-    row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),
+    row(
+        Cmd::Copy,
+        "edit.copy",
+        "Copy",
+        None,
+        Some(Menu::Edit),
+        ctrl(Key::C, None, "C"),
+    )
+    .group(1),
+    row(
+        Cmd::Paste,
+        "edit.paste",
+        "Paste",
+        None,
+        Some(Menu::Edit),
+        ctrl(Key::V, None, "V"),
+    )
+    .group(1),
     row(
         Cmd::Delete,
         "edit.delete",
         "Delete",
         Some(MODIFY),
         Some(Menu::Edit),
-        Some(Shortcut { key: Key::Delete, command: None, shift: None, alt: None, typing: false, text: "Del" }),
+        Some(Shortcut {
+            key: Key::Delete,
+            command: None,
+            shift: None,
+            alt: None,
+            typing: false,
+            text: "Del",
+        }),
     )
     .group(1),
     // #4498: Frame fits the view, so it is a View row (group 1).
-    row(Cmd::Frame, "inspect.frame", "Frame", Some(INSPECT), Some(Menu::View), bare(Key::F, "F")).group(1),
-    row(Cmd::Paths, "inspect.paths", "Paths", Some(INSPECT), Some(Menu::Operation), None).group(2).order(1),
-    row(Cmd::Simulate, "inspect.simulate", "Simulate", Some(INSPECT), Some(Menu::Operation), ctrl(Key::M, Some(false), "M")).group(2),
-    row(Cmd::Deviate, "inspect.deviate", "Deviate", Some(INSPECT), Some(Menu::Operation), None).group(2).order(2),
-    row(Cmd::View, "view.panels", "Panels", Some(VIEW), Some(Menu::View), None),
-    row(Cmd::Theme, "view.theme", "Theme", Some(VIEW), Some(Menu::View), None),
+    row(
+        Cmd::Frame,
+        "inspect.frame",
+        "Frame",
+        Some(INSPECT),
+        Some(Menu::View),
+        bare(Key::F, "F"),
+    )
+    .group(1),
+    row(
+        Cmd::Paths,
+        "inspect.paths",
+        "Paths",
+        Some(INSPECT),
+        Some(Menu::Operation),
+        None,
+    )
+    .group(2)
+    .order(1),
+    row(
+        Cmd::Simulate,
+        "inspect.simulate",
+        "Simulate",
+        Some(INSPECT),
+        Some(Menu::Operation),
+        ctrl(Key::M, Some(false), "M"),
+    )
+    .group(2),
+    row(
+        Cmd::Deviate,
+        "inspect.deviate",
+        "Deviate",
+        Some(INSPECT),
+        Some(Menu::Operation),
+        None,
+    )
+    .group(2)
+    .order(2),
+    row(
+        Cmd::View,
+        "view.panels",
+        "Panels",
+        Some(VIEW),
+        Some(Menu::View),
+        None,
+    ),
+    row(
+        Cmd::Theme,
+        "view.theme",
+        "Theme",
+        Some(VIEW),
+        Some(Menu::View),
+        None,
+    ),
     // #434: bare P flips perspective/ortho (Ctrl+P is the post lane).
-    row(Cmd::Projection, "view.projection", "Toggle projection", None, Some(Menu::View), bare(Key::P, "P")).group(1),
+    row(
+        Cmd::Projection,
+        "view.projection",
+        "Toggle projection",
+        None,
+        Some(Menu::View),
+        bare(Key::P, "P"),
+    )
+    .group(1),
     // #6941: bare I ("inspect") arms or closes Measure (Ctrl+I imports a model).
-    row(Cmd::Measure, "view.measure", "Measure features", None, Some(Menu::View), bare(Key::I, "I")).group(1),
+    row(
+        Cmd::Measure,
+        "view.measure",
+        "Measure features",
+        None,
+        Some(Menu::View),
+        bare(Key::I, "I"),
+    )
+    .group(1),
     // #5892: the standard views and the camera tools: the viewport toolbar's
     // buttons are these rows, so the menu and the bar run one command.
-    row(Cmd::Nav(Nav::Front), "view.front", "Front view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Back), "view.back", "Back view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Left), "view.left", "Left view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Right), "view.right", "Right view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Top), "view.top", "Top view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Bottom), "view.bottom", "Bottom view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Iso), "view.iso", "Isometric view", None, Some(Menu::View), None).group(2),
-    row(Cmd::Nav(Nav::Orbit), "view.orbit", "Orbit tool", None, Some(Menu::View), None).group(3),
-    row(Cmd::Nav(Nav::Pan), "view.pan", "Pan tool", None, Some(Menu::View), None).group(3),
-    row(Cmd::Nav(Nav::Zoom), "view.zoom", "Zoom tool", None, Some(Menu::View), None).group(3),
-    row(Cmd::Nav(Nav::Wire), "view.wireframe", "Switch wireframe", None, Some(Menu::View), None).group(3),
+    row(
+        Cmd::Nav(Nav::Front),
+        "view.front",
+        "Front view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Back),
+        "view.back",
+        "Back view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Left),
+        "view.left",
+        "Left view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Right),
+        "view.right",
+        "Right view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Top),
+        "view.top",
+        "Top view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Bottom),
+        "view.bottom",
+        "Bottom view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Iso),
+        "view.iso",
+        "Isometric view",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(2),
+    row(
+        Cmd::Nav(Nav::Orbit),
+        "view.orbit",
+        "Orbit tool",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(3),
+    row(
+        Cmd::Nav(Nav::Pan),
+        "view.pan",
+        "Pan tool",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(3),
+    row(
+        Cmd::Nav(Nav::Zoom),
+        "view.zoom",
+        "Zoom tool",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(3),
+    row(
+        Cmd::Nav(Nav::Wire),
+        "view.wireframe",
+        "Switch wireframe",
+        None,
+        Some(Menu::View),
+        None,
+    )
+    .group(3),
 ];
 
 /// The table row of a fixed command; `None` for the registry's commands.
@@ -264,7 +610,11 @@ pub(in crate::egui_app) fn row_of(c: Cmd) -> Option<&'static Row> {
 /// The commands of one ribbon anchor group, in table order.
 #[cfg(test)]
 pub(in crate::egui_app) fn ribbon_group(title: &str) -> Vec<Cmd> {
-    TABLE.iter().filter(|r| r.ribbon == Some(title)).map(|r| r.cmd).collect()
+    TABLE
+        .iter()
+        .filter(|r| r.ribbon == Some(title))
+        .map(|r| r.cmd)
+        .collect()
 }
 
 /// #4498: the rows of one menu in menu order: by group, then by `order`, and in table order

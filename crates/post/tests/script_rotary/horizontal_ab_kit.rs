@@ -33,7 +33,7 @@
 
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine::mirror};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 pub(super) const MCH: &str = "assets/machines/horizontal-ab-5axis-g550style.mch";
@@ -44,7 +44,9 @@ const TOOL_RADIUS: f64 = 5.0;
 const TOOL_LENGTH: f64 = 80.0;
 
 pub(super) fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
 }
 
 pub(super) fn read(rel: &str) -> String {
@@ -60,7 +62,13 @@ pub(super) fn mounted() -> Value {
 }
 
 pub(super) fn post(stream: &str) -> Result<engine::PostOutput, String> {
-    engine::run_with(&read("assets/posts/fanuc.cps"), &machine(), stream, &mounted()).map_err(|e| e.to_string())
+    engine::run_with(
+        &read("assets/posts/fanuc.cps"),
+        &machine(),
+        stream,
+        &mounted(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// A stream record word: mm and deg in thousandths.
@@ -70,7 +78,14 @@ fn m(v: f64) -> i64 {
 
 /// One pose as stream words: the tip (mm) and the pose letters (deg).
 pub(super) fn pose(tip: [f64; 3], a: f64, b: f64) -> String {
-    format!("X {} Y {} Z {} A {} B {} C 0", m(tip[0]), m(tip[1]), m(tip[2]), m(a), m(b))
+    format!(
+        "X {} Y {} Z {} A {} B {} C 0",
+        m(tip[0]),
+        m(tip[1]),
+        m(tip[2]),
+        m(a),
+        m(b)
+    )
 }
 
 pub(super) fn section(name: &str, body: &str) -> String {
@@ -116,7 +131,15 @@ pub(super) fn indexed_stream() -> String {
     }
     s += &section("SIDES A0", &sides);
     for b in [0.0, 90.0, 180.0, -90.0] {
-        let top = square([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 10.0, -90.0, b);
+        let top = square(
+            [0.0; 3],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            10.0,
+            -90.0,
+            b,
+        );
         s += &section(&format!("TOP A90 B{b}"), &top);
     }
     s
@@ -137,7 +160,10 @@ fn cone_section() -> String {
     let mut cone = format!("Rapid {}\n", pose([0.0, 120.0, 0.0], tilt(0), 0.0));
     cone += &format!("Feed {} F 500000\n", pose(tip, tilt(0), 0.0));
     for k in 1..=72 {
-        cone += &format!("Feed {} F 500000\n", pose(tip, tilt(k), wrap(f64::from(k) * 5.0)));
+        cone += &format!(
+            "Feed {} F 500000\n",
+            pose(tip, tilt(k), wrap(f64::from(k) * 5.0))
+        );
     }
     cone += &format!("Rapid {}\n", pose([0.0, 120.0, 0.0], tilt(72), 0.0));
     section("TCP CONE", &cone)
@@ -147,7 +173,10 @@ fn flow_section() -> String {
     let mut flow = format!("Rapid {}\n", pose([-40.0, 120.0, 0.0], -60.0, -30.0));
     for k in 0..=12 {
         let x = -40.0 + 80.0 * f64::from(k) / 12.0;
-        flow += &format!("Feed {} F 500000\n", pose([x, 20.0, 0.0], -60.0, -30.0 + 5.0 * f64::from(k)));
+        flow += &format!(
+            "Feed {} F 500000\n",
+            pose([x, 20.0, 0.0], -60.0, -30.0 + 5.0 * f64::from(k))
+        );
     }
     flow += &format!("Rapid {}\n", pose([40.0, 120.0, 0.0], -60.0, 30.0));
     section("FLOWLINE", &flow)
@@ -160,7 +189,12 @@ pub(super) fn blocks(program: &str) -> Vec<[f64; 5]> {
     let mut tcp = false;
     let mut out = Vec::new();
     for l in program.lines() {
-        let ws: Vec<&str> = l.split('(').next().unwrap_or("").split_whitespace().collect();
+        let ws: Vec<&str> = l
+            .split('(')
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .collect();
         if ws.contains(&"G43.4") {
             tcp = true;
         }
@@ -172,7 +206,10 @@ pub(super) fn blocks(program: &str) -> Vec<[f64; 5]> {
         }
         let mut moved = false;
         for (k, c) in ['X', 'Y', 'Z', 'A', 'B'].iter().enumerate() {
-            if let Some(v) = ws.iter().find_map(|w| w.strip_prefix(*c).and_then(|r| r.parse::<f64>().ok())) {
+            if let Some(v) = ws
+                .iter()
+                .find_map(|w| w.strip_prefix(*c).and_then(|r| r.parse::<f64>().ok()))
+            {
                 at[k] = v;
                 moved = true;
             }
@@ -199,11 +236,16 @@ fn clearance(p: [f64; 5]) -> f64 {
 }
 
 pub(super) fn least_clearance(p: &[[f64; 5]]) -> f64 {
-    let mut least = p.iter().map(|q| clearance(*q)).fold(f64::INFINITY, f64::min);
+    let mut least = p
+        .iter()
+        .map(|q| clearance(*q))
+        .fold(f64::INFINITY, f64::min);
     for w in p.windows(2) {
         for k in 1..16 {
             let t = f64::from(k) / 16.0;
-            least = least.min(clearance([0, 1, 2, 3, 4].map(|i| w[0][i] + (w[1][i] - w[0][i]) * t)));
+            least = least.min(clearance(
+                [0, 1, 2, 3, 4].map(|i| w[0][i] + (w[1][i] - w[0][i]) * t),
+            ));
         }
     }
     least
@@ -215,25 +257,51 @@ fn golden(name: &str, program: &str) {
         std::fs::write(&path, program).expect("write golden");
     }
     let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    assert_eq!(program, want, "{name} moved; regenerate with WRITE_GOLDEN=1 and read the diff");
+    assert_eq!(
+        program, want,
+        "{name} moved; regenerate with WRITE_GOLDEN=1 and read the diff"
+    );
 }
 
 #[test]
 fn the_indexed_faces_program_posts_clear_and_matches_its_golden() {
     let out = post(&indexed_stream()).expect("posts");
-    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+    assert!(
+        out.warnings.is_empty(),
+        "{:?}\n{}",
+        out.warnings,
+        out.program
+    );
     let p = blocks(&out.program);
     let least = least_clearance(&p);
-    assert!(least >= 4.9, "the tool body comes {least} mm from the cube\n{}", out.program);
+    assert!(
+        least >= 4.9,
+        "the tool body comes {least} mm from the cube\n{}",
+        out.program
+    );
     // The sides index B 0, 90, 180 and 270 in one section: no turn back.
-    let side_b: Vec<f64> = p.iter().filter(|q| q[3].abs() < 1e-9).map(|q| q[4]).collect();
+    let side_b: Vec<f64> = p
+        .iter()
+        .filter(|q| q[3].abs() < 1e-9)
+        .map(|q| q[4])
+        .collect();
     for want in [90.0, 180.0, 270.0] {
-        assert!(side_b.iter().any(|b| (b - want).abs() < 1e-9), "B{want} missing: {side_b:?}");
+        assert!(
+            side_b.iter().any(|b| (b - want).abs() < 1e-9),
+            "B{want} missing: {side_b:?}"
+        );
     }
-    assert!(side_b.iter().all(|b| *b >= -1e-9), "a side turned B back below 0: {side_b:?}");
+    assert!(
+        side_b.iter().all(|b| *b >= -1e-9),
+        "a side turned B back below 0: {side_b:?}"
+    );
     // The top face is A90 (table face to the spindle) at four B.
     for want in [0.0, 90.0, 180.0, -90.0] {
-        assert!(p.iter().any(|q| (q[3] - 90.0).abs() < 1e-9 && (q[4] - want).abs() < 1e-9), "A90 B{want}");
+        assert!(
+            p.iter()
+                .any(|q| (q[3] - 90.0).abs() < 1e-9 && (q[4] - want).abs() < 1e-9),
+            "A90 B{want}"
+        );
     }
     golden("indexed_faces.nc", &out.program);
 }
@@ -241,26 +309,52 @@ fn the_indexed_faces_program_posts_clear_and_matches_its_golden() {
 #[test]
 fn the_cone_holds_the_tip_while_b_turns_a_full_turn_and_matches_its_golden() {
     let out = post(&cone_stream()).expect("posts");
-    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+    assert!(
+        out.warnings.is_empty(),
+        "{:?}\n{}",
+        out.warnings,
+        out.program
+    );
     let p = blocks(&out.program);
     let least = least_clearance(&p);
-    assert!(least >= 4.9, "the tool body comes {least} mm from the cube\n{}", out.program);
+    assert!(
+        least >= 4.9,
+        "the tool body comes {least} mm from the cube\n{}",
+        out.program
+    );
     // Each feed of the cone holds the tip at (0, 20, 0) and B climbs to 360
     // with no step back (shortest path, unwound past 180).
     let only = post(&(head() + &cone_section())).expect("the cone alone posts");
     let p = blocks(&only.program);
-    let cone: Vec<&[f64; 5]> = p.iter().filter(|q| q[0].abs() < 1e-9 && (q[1] - 20.0).abs() < 1e-9 && q[2].abs() < 1e-9).collect();
+    let cone: Vec<&[f64; 5]> = p
+        .iter()
+        .filter(|q| q[0].abs() < 1e-9 && (q[1] - 20.0).abs() < 1e-9 && q[2].abs() < 1e-9)
+        .collect();
     assert!(cone.len() >= 73, "{} cone blocks", cone.len());
     for w in cone.windows(2) {
         let step = w[1][4] - w[0][4];
-        assert!((-1e-9..=5.0 + 1e-9).contains(&step), "B steps {step} between {:?} and {:?}", w[0], w[1]);
+        assert!(
+            (-1e-9..=5.0 + 1e-9).contains(&step),
+            "B steps {step} between {:?} and {:?}",
+            w[0],
+            w[1]
+        );
     }
-    assert!((cone.last().map_or(0.0, |q| q[4]) - 360.0).abs() < 1e-9, "the turn ends at B360");
+    assert!(
+        (cone.last().map_or(0.0, |q| q[4]) - 360.0).abs() < 1e-9,
+        "the turn ends at B360"
+    );
     // The written angles give back the stream's tool axis.
     for (k, q) in cone.iter().enumerate().skip(1) {
-        let want = axis(-60.0 - 10.0 * (k as f64 * 5.0).to_radians().sin(), k as f64 * 5.0);
+        let want = axis(
+            -60.0 - 10.0 * (k as f64 * 5.0).to_radians().sin(),
+            k as f64 * 5.0,
+        );
         let have = axis(-q[3], q[4]);
-        assert!((0..3).all(|i| (want[i] - have[i]).abs() < 1e-4), "block {k}: {have:?} vs {want:?}");
+        assert!(
+            (0..3).all(|i| (want[i] - have[i]).abs() < 1e-4),
+            "block {k}: {have:?} vs {want:?}"
+        );
     }
     golden("tcp_cone.nc", &out.program);
 }
@@ -272,21 +366,30 @@ fn the_kit_writes_no_h_or_d_word_and_no_lathe_word() {
         for l in out.program.lines() {
             let code = l.split('(').next().unwrap_or("");
             for w in code.split_whitespace() {
-                assert!(!w.starts_with('H') && !w.starts_with('D'), "an offset register word: {l}");
-                for lathe in ["G32", "G50", "G70", "G71", "G72", "G73", "G74", "G75", "G76", "G96"] {
+                assert!(
+                    !w.starts_with('H') && !w.starts_with('D'),
+                    "an offset register word: {l}"
+                );
+                for lathe in [
+                    "G32", "G50", "G70", "G71", "G72", "G73", "G74", "G75", "G76", "G96",
+                ] {
                     assert_ne!(w, lathe, "a lathe word on the mill: {l}");
                 }
             }
         }
-        assert!(out.program.contains("G43.4\n") || out.program.lines().any(|l| l.trim() == "G43.4"), "{}", out.program);
+        assert!(
+            out.program.contains("G43.4\n") || out.program.lines().any(|l| l.trim() == "G43.4"),
+            "{}",
+            out.program
+        );
     }
 }
 
 /// The G and M words that the game's player listed for its control (#7522),
 /// as far as a milling program of this kit can use them.
 const GAME_WORDS: [&str; 23] = [
-    "G00", "G01", "G02", "G03", "G17", "G21", "G28", "G40", "G43", "G43.4", "G49", "G53", "G54", "G80", "G90", "G91",
-    "G94", "M3", "M5", "M6", "M8", "M9", "M30",
+    "G00", "G01", "G02", "G03", "G17", "G21", "G28", "G40", "G43", "G43.4", "G49", "G53", "G54",
+    "G80", "G90", "G91", "G94", "M3", "M5", "M6", "M8", "M9", "M30",
 ];
 
 #[test]
@@ -295,8 +398,14 @@ fn the_kit_writes_only_words_that_the_game_lists() {
         let out = post(&stream).expect("posts");
         for l in out.program.lines() {
             let code = l.split('(').next().unwrap_or("");
-            for w in code.split_whitespace().filter(|w| w.starts_with('G') || w.starts_with('M')) {
-                assert!(GAME_WORDS.contains(&w), "{w} is not a word of the game's list: {l}");
+            for w in code
+                .split_whitespace()
+                .filter(|w| w.starts_with('G') || w.starts_with('M'))
+            {
+                assert!(
+                    GAME_WORDS.contains(&w),
+                    "{w} is not a word of the game's list: {l}"
+                );
             }
         }
     }
@@ -304,7 +413,16 @@ fn the_kit_writes_only_words_that_the_game_lists() {
 
 #[test]
 fn the_register_default_still_writes_h_on_g43_4() {
-    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &machine(), &cone_stream(), &json!({ "Units": "mm" }))
-        .expect("posts");
-    assert!(out.program.lines().any(|l| l.starts_with("G43.4 H01")), "{}", out.program);
+    let out = engine::run_with(
+        &read("assets/posts/fanuc.cps"),
+        &machine(),
+        &cone_stream(),
+        &json!({ "Units": "mm" }),
+    )
+    .expect("posts");
+    assert!(
+        out.program.lines().any(|l| l.starts_with("G43.4 H01")),
+        "{}",
+        out.program
+    );
 }

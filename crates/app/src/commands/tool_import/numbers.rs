@@ -44,7 +44,11 @@ pub(super) type Want = Option<(String, crate::tools::ToolKind, u32)>;
 pub(super) fn wants(library: &[LibraryTool], keep_file_numbers: bool) -> Vec<Want> {
     library
         .iter()
-        .map(|l| l.number.filter(|_| keep_file_numbers).map(|n| (l.name.clone(), l.tool.kind, n)))
+        .map(|l| {
+            l.number
+                .filter(|_| keep_file_numbers)
+                .map(|n| (l.name.clone(), l.tool.kind, n))
+        })
         .collect()
 }
 
@@ -58,8 +62,12 @@ fn held_by_later(world: &World, later: &[Want], owners: &[(String, u32)]) -> Vec
     later
         .iter()
         .flatten()
-        .filter(|(name, _, n)| crate::tool_numbers::valid(*n) && !owners.iter().any(|(o, num)| num == n && o != name))
-        .filter(|(name, kind, n)| crate::tool_reservations::for_tool(world, name, *kind, *n).is_ok())
+        .filter(|(name, _, n)| {
+            crate::tool_numbers::valid(*n) && !owners.iter().any(|(o, num)| num == n && o != name)
+        })
+        .filter(|(name, kind, n)| {
+            crate::tool_reservations::for_tool(world, name, *kind, *n).is_ok()
+        })
         .map(|(_, _, n)| *n)
         .collect()
 }
@@ -75,7 +83,10 @@ pub(super) fn claim_number(
 ) -> Result<u32, CommandError> {
     if let Some(n) = explicit {
         let world_ok = crate::tool_reservations::for_tool(world, name, kind, n);
-        let owner_clash = owners.iter().find(|(o, num)| *num == n && o != name).map(|(o, _)| o.clone());
+        let owner_clash = owners
+            .iter()
+            .find(|(o, num)| *num == n && o != name)
+            .map(|(o, _)| o.clone());
         match (world_ok, owner_clash) {
             (Ok(()), None) => {
                 if !owners.iter().any(|(o, _)| o == name) {
@@ -94,7 +105,8 @@ pub(super) fn claim_number(
     }
     let held = held_by_later(world, later, owners);
     let taken: Vec<u32> = owners.iter().map(|(_, n)| *n).chain(held).collect();
-    let n = crate::tool_reservations::allocate(world, name, kind, &taken).map_err(CommandError::Invalid)?;
+    let n = crate::tool_reservations::allocate(world, name, kind, &taken)
+        .map_err(CommandError::Invalid)?;
     owners.push((name.to_owned(), n));
     Ok(n)
 }

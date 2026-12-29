@@ -5,7 +5,7 @@
 
 use crate::cl::{ThreadHand, Toolpath};
 
-use super::thread_mill::{thread_mill, ThreadForm, ThreadParams, ThreadPasses, MAX_THREAD_STARTS};
+use super::thread_mill::{MAX_THREAD_STARTS, ThreadForm, ThreadParams, ThreadPasses, thread_mill};
 use super::thread_tests::params;
 
 /// The review's probe (#987): a right-hand climb boss thread at pitch 3
@@ -16,7 +16,10 @@ fn boss(form: ThreadForm, starts: u8) -> ThreadParams {
     p.pitch = 3.0;
     p.tool_diameter = 6.0;
     p.holes[0].radius = 2.75;
-    p.passes = ThreadPasses { starts, ..ThreadPasses::default() };
+    p.passes = ThreadPasses {
+        starts,
+        ..ThreadPasses::default()
+    };
     p.infeed = 0.3;
     p.clearance_z = 100.0;
     p
@@ -43,15 +46,30 @@ fn shortfall(p: &ThreadParams, path: &Toolpath) -> f64 {
         if (m.to.z - m.from.z).abs() < 1e-12 {
             continue; // a flat arc is no lead
         }
-        let on_helix = |n: Option<&crate::cl::Move>| n.is_some_and(|n| n.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9));
-        let on_circle = if on_helix(path.moves.get(i + 1)) { m.to } else { m.from };
+        let on_helix = |n: Option<&crate::cl::Move>| {
+            n.is_some_and(|n| {
+                n.arc
+                    .is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9)
+            })
+        };
+        let on_circle = if on_helix(path.moves.get(i + 1)) {
+            m.to
+        } else {
+            m.from
+        };
         let big = rho(on_circle.x, on_circle.y);
         // Beside a boss the crests stand `depth` inside its major circle;
         // in a hole the lead never leaves the helix, so no cap applies.
-        let depth = if p.external { major + r - big } else { f64::INFINITY };
+        let depth = if p.external {
+            major + r - big
+        } else {
+            f64::INFINITY
+        };
         let th0 = (on_circle.y - c.y).atan2(on_circle.x - c.x);
         for j in 1..200 {
-            let Some(q) = arc.point_at(m.from, m.to, f64::from(j) / 200.0) else { continue };
+            let Some(q) = arc.point_at(m.from, m.to, f64::from(j) / 200.0) else {
+                continue;
+            };
             let mut dth = (q.y - c.y).atan2(q.x - c.x) - th0;
             dth -= (dth / std::f64::consts::TAU).round() * std::f64::consts::TAU;
             let off = (q.z - (on_circle.z + rate * dth)).abs();
@@ -72,15 +90,27 @@ const SLACK: f64 = 1e-5;
 fn a_whitworth_lead_past_the_flank_law_is_refused_by_name() {
     let w = boss(ThreadForm::Whitworth55, 8);
     match thread_mill(&w) {
-        Ok(path) => panic!("posted a lead {} mm short of the Whitworth form", shortfall(&w, &path)),
+        Ok(path) => panic!(
+            "posted a lead {} mm short of the Whitworth form",
+            shortfall(&w, &path)
+        ),
         Err(e) => {
             let m = format!("{e:?}");
-            assert!(m.contains("24 mm lead") && m.contains("55-degree Whitworth flank") && m.contains("fewer starts"), "{m}");
+            assert!(
+                m.contains("24 mm lead")
+                    && m.contains("55-degree Whitworth flank")
+                    && m.contains("fewer starts"),
+                "{m}"
+            );
         }
     }
     let iso = boss(ThreadForm::Iso60, 7);
     let path = thread_mill(&iso).expect("the ISO control clears its form");
-    assert!(shortfall(&iso, &path) <= SLACK, "{}", shortfall(&iso, &path));
+    assert!(
+        shortfall(&iso, &path) <= SLACK,
+        "{}",
+        shortfall(&iso, &path)
+    );
 }
 
 /// Both forms, every allowed start count, climb and conventional, both
@@ -97,14 +127,24 @@ fn every_posted_boss_lead_keeps_its_form_and_the_boundary_is_pinned() {
         for starts in 1..=MAX_THREAD_STARTS {
             for hand in ThreadHand::ALL {
                 for climb in [true, false] {
-                    let p = ThreadParams { hand, climb, ..boss(form, starts) };
+                    let p = ThreadParams {
+                        hand,
+                        climb,
+                        ..boss(form, starts)
+                    };
                     match thread_mill(&p) {
                         Ok(path) => {
                             let s = shortfall(&p, &path);
-                            assert!(s <= SLACK, "{form:?} {starts} {hand:?} {climb}: {s} mm short");
+                            assert!(
+                                s <= SLACK,
+                                "{form:?} {starts} {hand:?} {climb}: {s} mm short"
+                            );
                             posted.push(starts);
                         }
-                        Err(e) => assert!(format!("{e:?}").contains("lead arc"), "{form:?} {starts}: {e:?}"),
+                        Err(e) => assert!(
+                            format!("{e:?}").contains("lead arc"),
+                            "{form:?} {starts}: {e:?}"
+                        ),
                     }
                 }
             }

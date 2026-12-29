@@ -116,32 +116,110 @@ const fn w(vc: (f64, f64), fz10: (f64, f64)) -> Window {
 /// C10100 OFHC, soft to half-hard, ISO 513 N); free-machining or
 /// age-hardened copper alloys (such as C14500 or C17200) differ.
 pub const TABLE: [MaterialRow; 13] = [
-    MaterialRow { material: WorkMaterial::Aluminium6061, iso: 'N', kc11: 700.0, mc: 0.25,
-        hss: w((100.0, 250.0), (0.04, 0.08)), carbide: w((250.0, 600.0), (0.05, 0.10)) },
-    MaterialRow { material: WorkMaterial::MildSteel, iso: 'P', kc11: 1500.0, mc: 0.25,
-        hss: w((20.0, 35.0), (0.03, 0.06)), carbide: w((120.0, 250.0), (0.04, 0.08)) },
-    MaterialRow { material: WorkMaterial::Stainless304, iso: 'M', kc11: 2000.0, mc: 0.21,
-        hss: w((10.0, 20.0), (0.02, 0.04)), carbide: w((60.0, 120.0), (0.03, 0.06)) },
-    MaterialRow { material: WorkMaterial::GreyCastIron, iso: 'K', kc11: 1100.0, mc: 0.28,
-        hss: w((15.0, 30.0), (0.03, 0.06)), carbide: w((80.0, 180.0), (0.05, 0.10)) },
-    MaterialRow { material: WorkMaterial::Brass, iso: 'N', kc11: 780.0, mc: 0.18,
-        hss: w((60.0, 100.0), (0.04, 0.08)), carbide: w((150.0, 300.0), (0.05, 0.10)) },
-    MaterialRow { material: WorkMaterial::Plastics, iso: 'O', kc11: 250.0, mc: 0.25,
-        hss: w((100.0, 250.0), (0.05, 0.12)), carbide: w((200.0, 500.0), (0.06, 0.15)) },
-    MaterialRow { material: WorkMaterial::Softwood, iso: 'O', kc11: 80.0, mc: 0.25,
-        hss: w((150.0, 350.0), (0.17, 0.25)), carbide: w((300.0, 700.0), (0.24, 0.36)) },
-    MaterialRow { material: WorkMaterial::Hardwood, iso: 'O', kc11: 150.0, mc: 0.25,
-        hss: w((120.0, 300.0), (0.13, 0.20)), carbide: w((250.0, 600.0), (0.19, 0.29)) },
-    MaterialRow { material: WorkMaterial::Mdf, iso: 'O', kc11: 120.0, mc: 0.25,
-        hss: w((150.0, 350.0), (0.17, 0.25)), carbide: w((300.0, 700.0), (0.24, 0.36)) },
-    MaterialRow { material: WorkMaterial::Plywood, iso: 'O', kc11: 120.0, mc: 0.25,
-        hss: w((120.0, 300.0), (0.15, 0.22)), carbide: w((250.0, 600.0), (0.21, 0.32)) },
-    MaterialRow { material: WorkMaterial::Acrylic, iso: 'O', kc11: 350.0, mc: 0.25,
-        hss: w((80.0, 200.0), (0.10, 0.15)), carbide: w((150.0, 400.0), (0.14, 0.22)) },
-    MaterialRow { material: WorkMaterial::Hdpe, iso: 'O', kc11: 200.0, mc: 0.25,
-        hss: w((100.0, 250.0), (0.12, 0.18)), carbide: w((200.0, 500.0), (0.17, 0.26)) },
-    MaterialRow { material: WorkMaterial::Copper, iso: 'N', kc11: 950.0, mc: 0.25,
-        hss: w((45.0, 80.0), (0.03, 0.06)), carbide: w((120.0, 240.0), (0.04, 0.08)) },
+    MaterialRow {
+        material: WorkMaterial::Aluminium6061,
+        iso: 'N',
+        kc11: 700.0,
+        mc: 0.25,
+        hss: w((100.0, 250.0), (0.04, 0.08)),
+        carbide: w((250.0, 600.0), (0.05, 0.10)),
+    },
+    MaterialRow {
+        material: WorkMaterial::MildSteel,
+        iso: 'P',
+        kc11: 1500.0,
+        mc: 0.25,
+        hss: w((20.0, 35.0), (0.03, 0.06)),
+        carbide: w((120.0, 250.0), (0.04, 0.08)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Stainless304,
+        iso: 'M',
+        kc11: 2000.0,
+        mc: 0.21,
+        hss: w((10.0, 20.0), (0.02, 0.04)),
+        carbide: w((60.0, 120.0), (0.03, 0.06)),
+    },
+    MaterialRow {
+        material: WorkMaterial::GreyCastIron,
+        iso: 'K',
+        kc11: 1100.0,
+        mc: 0.28,
+        hss: w((15.0, 30.0), (0.03, 0.06)),
+        carbide: w((80.0, 180.0), (0.05, 0.10)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Brass,
+        iso: 'N',
+        kc11: 780.0,
+        mc: 0.18,
+        hss: w((60.0, 100.0), (0.04, 0.08)),
+        carbide: w((150.0, 300.0), (0.05, 0.10)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Plastics,
+        iso: 'O',
+        kc11: 250.0,
+        mc: 0.25,
+        hss: w((100.0, 250.0), (0.05, 0.12)),
+        carbide: w((200.0, 500.0), (0.06, 0.15)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Softwood,
+        iso: 'O',
+        kc11: 80.0,
+        mc: 0.25,
+        hss: w((150.0, 350.0), (0.17, 0.25)),
+        carbide: w((300.0, 700.0), (0.24, 0.36)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Hardwood,
+        iso: 'O',
+        kc11: 150.0,
+        mc: 0.25,
+        hss: w((120.0, 300.0), (0.13, 0.20)),
+        carbide: w((250.0, 600.0), (0.19, 0.29)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Mdf,
+        iso: 'O',
+        kc11: 120.0,
+        mc: 0.25,
+        hss: w((150.0, 350.0), (0.17, 0.25)),
+        carbide: w((300.0, 700.0), (0.24, 0.36)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Plywood,
+        iso: 'O',
+        kc11: 120.0,
+        mc: 0.25,
+        hss: w((120.0, 300.0), (0.15, 0.22)),
+        carbide: w((250.0, 600.0), (0.21, 0.32)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Acrylic,
+        iso: 'O',
+        kc11: 350.0,
+        mc: 0.25,
+        hss: w((80.0, 200.0), (0.10, 0.15)),
+        carbide: w((150.0, 400.0), (0.14, 0.22)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Hdpe,
+        iso: 'O',
+        kc11: 200.0,
+        mc: 0.25,
+        hss: w((100.0, 250.0), (0.12, 0.18)),
+        carbide: w((200.0, 500.0), (0.17, 0.26)),
+    },
+    MaterialRow {
+        material: WorkMaterial::Copper,
+        iso: 'N',
+        kc11: 950.0,
+        mc: 0.25,
+        hss: w((45.0, 80.0), (0.03, 0.06)),
+        carbide: w((120.0, 240.0), (0.04, 0.08)),
+    },
 ];
 
 impl WorkMaterial {
@@ -231,7 +309,11 @@ impl WorkMaterial {
     /// material, the metal bands for the others.
     #[must_use]
     pub fn chip_scale(self, d: f64) -> f64 {
-        if self.router() { crate::cutting_router::router_scale(d) } else { fz_scale(d) }
+        if self.router() {
+            crate::cutting_router::router_scale(d)
+        } else {
+            fz_scale(d)
+        }
     }
 
     #[must_use]
@@ -256,8 +338,15 @@ impl WorkMaterial {
 /// that is not positive and finite gives no chip load.
 #[must_use]
 pub fn fz_scale(d: f64) -> f64 {
-    const KNOTS: [(f64, f64); 7] =
-        [(0.0, 0.0), (3.0, 0.25), (6.0, 0.5), (10.0, 1.0), (12.0, 1.0), (20.0, 1.4), (32.0, 1.8)];
+    const KNOTS: [(f64, f64); 7] = [
+        (0.0, 0.0),
+        (3.0, 0.25),
+        (6.0, 0.5),
+        (10.0, 1.0),
+        (12.0, 1.0),
+        (20.0, 1.4),
+        (32.0, 1.8),
+    ];
     if !d.is_finite() || d <= 0.0 {
         return 0.0;
     }
@@ -371,7 +460,10 @@ mod tests {
         assert_eq!(WorkMaterial::Copper as usize, 12);
         assert_eq!(WorkMaterial::Copper.word(), "copper");
         assert_eq!(WorkMaterial::Copper.label(), "Copper (C11000)");
-        assert_eq!(WorkMaterial::from_word("copper"), Some(WorkMaterial::Copper));
+        assert_eq!(
+            WorkMaterial::from_word("copper"),
+            Some(WorkMaterial::Copper)
+        );
         assert!(!WorkMaterial::Copper.router());
         let row = WorkMaterial::Copper.row();
         assert_eq!(row.iso, 'N');

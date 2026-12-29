@@ -49,17 +49,30 @@ fn post_ok(machine: &serde_json::Value, stream: &str) -> String {
     let prog = out.program;
     assert!(
         // A comment line holds no word (#7108: the summary says SUMMARY).
-        !prog.lines().filter(|l| !l.starts_with('(')).any(|l| l.split_whitespace().any(|w| w == "M3" || w == "M8" || w.starts_with('S'))),
+        !prog.lines().filter(|l| !l.starts_with('(')).any(|l| l
+            .split_whitespace()
+            .any(|w| w == "M3" || w == "M8" || w.starts_with('S'))),
         "a touch probe starts no spindle and no coolant:\n{prog}"
     );
-    assert!(!prog.contains("G31"), "PathPilot probes with G38.x, not G31:\n{prog}");
+    assert!(
+        !prog.contains("G31"),
+        "PathPilot probes with G38.x, not G31:\n{prog}"
+    );
     prog
 }
 
 /// Each O-word test opens and closes under one number, used by no other.
 fn o_blocks_pair_uniquely(prog: &str) {
-    let ifs: Vec<&str> = prog.lines().filter(|l| l.contains(" if [")).map(|l| l.split(' ').next().unwrap_or("")).collect();
-    let ends: Vec<&str> = prog.lines().filter(|l| l.ends_with(" endif")).map(|l| l.split(' ').next().unwrap_or("")).collect();
+    let ifs: Vec<&str> = prog
+        .lines()
+        .filter(|l| l.contains(" if ["))
+        .map(|l| l.split(' ').next().unwrap_or(""))
+        .collect();
+    let ends: Vec<&str> = prog
+        .lines()
+        .filter(|l| l.ends_with(" endif"))
+        .map(|l| l.split(' ').next().unwrap_or(""))
+        .collect();
     assert_eq!(ifs, ends, "every if has its endif:\n{prog}");
     let mut uniq = ifs.clone();
     uniq.sort_unstable();
@@ -74,10 +87,19 @@ fn count(prog: &str, prefix: &str) -> usize {
 #[test]
 fn face_posts_g38_2_and_sets_z_on_the_770mx() {
     let prog = post_ok(&mx770(), &stream("face", Some(1)));
-    assert!(prog.starts_with("(Tormach 770MX)\nG20 "), "an inch machine posts G20:\n{prog}");
+    assert!(
+        prog.starts_with("(Tormach 770MX)\nG20 "),
+        "an inch machine posts G20:\n{prog}"
+    );
     assert_eq!(count(&prog, "G38.2 "), 2, "a seek and a measure");
-    assert!(prog.contains("#100=#5061\n#101=#5062\n#102=#5063\n"), "the measured trip is kept");
-    assert!(prog.contains("G91 G1 X0 Y0 Z0.0394 F11.81\nG90\n"), "the back-off is incremental, in inches:\n{prog}");
+    assert!(
+        prog.contains("#100=#5061\n#101=#5062\n#102=#5063\n"),
+        "the measured trip is kept"
+    );
+    assert!(
+        prog.contains("G91 G1 X0 Y0 Z0.0394 F11.81\nG90\n"),
+        "the back-off is incremental, in inches:\n{prog}"
+    );
     assert!(prog.contains("#190=[#102-0.7874]\no901 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.0197]]\n(MSG, PROBE Z OUT OF TOLERANCE)\nM2\no901 endif\n"), "{prog}");
     assert!(prog.contains("o902 if [#<_task> EQ 1]\n(DEBUG, PROBE Z ERROR #190 IN)\nG10 L20 P2 Z[#5422-#190]\no902 endif\n"), "the result sets G55 Z: {prog}");
     o_blocks_pair_uniquely(&prog);
@@ -89,7 +111,10 @@ fn face_posts_g38_2_and_sets_z_on_the_770mx() {
 fn edge_posts_g38_2_and_sets_x_on_the_770mx() {
     let prog = post_ok(&mx770(), &stream("edge", Some(1)));
     assert_eq!(count(&prog, "G38.2 "), 2, "a seek and a measure");
-    assert!(prog.contains("G10 L20 P2 X[#5420-#190]\n"), "the result sets G55 X: {prog}");
+    assert!(
+        prog.contains("G10 L20 P2 X[#5420-#190]\n"),
+        "the result sets G55 X: {prog}"
+    );
     o_blocks_pair_uniquely(&prog);
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_edge.nc", &prog);
@@ -99,8 +124,17 @@ fn edge_posts_g38_2_and_sets_x_on_the_770mx() {
 fn corner_posts_g38_2_and_sets_x_and_y_on_the_770mx() {
     let prog = post_ok(&mx770(), &stream("corner", Some(1)));
     assert_eq!(count(&prog, "G38.2 "), 4, "two touches, seek + measure");
-    assert!(prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"), "{prog}");
-    assert_eq!(prog.lines().filter(|l| l.ends_with(" OUT OF TOLERANCE)")).count(), 2, "one tolerance test per axis");
+    assert!(
+        prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"),
+        "{prog}"
+    );
+    assert_eq!(
+        prog.lines()
+            .filter(|l| l.ends_with(" OUT OF TOLERANCE)"))
+            .count(),
+        2,
+        "one tolerance test per axis"
+    );
     o_blocks_pair_uniquely(&prog);
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_corner.nc", &prog);
@@ -110,8 +144,14 @@ fn corner_posts_g38_2_and_sets_x_and_y_on_the_770mx() {
 fn bore_posts_g38_2_and_sets_the_centre_on_the_770mx() {
     let prog = post_ok(&mx770(), &stream("bore", Some(1)));
     assert_eq!(count(&prog, "G38.2 "), 8, "four touches, seek + measure");
-    assert!(prog.contains("#190=[[[#100+#103]/2]-1.1811]\n"), "the centre is the mean of opposite trips: {prog}");
-    assert!(prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"), "{prog}");
+    assert!(
+        prog.contains("#190=[[[#100+#103]/2]-1.1811]\n"),
+        "the centre is the mean of opposite trips: {prog}"
+    );
+    assert!(
+        prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"),
+        "{prog}"
+    );
     o_blocks_pair_uniquely(&prog);
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_bore_centre.nc", &prog);
@@ -121,7 +161,10 @@ fn bore_posts_g38_2_and_sets_the_centre_on_the_770mx() {
 fn boss_posts_g38_2_and_sets_the_centre_on_the_770mx() {
     let prog = post_ok(&mx770(), &stream("boss", Some(1)));
     assert_eq!(count(&prog, "G38.2 "), 8, "four touches, seek + measure");
-    assert!(prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"), "{prog}");
+    assert!(
+        prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"),
+        "{prog}"
+    );
     o_blocks_pair_uniquely(&prog);
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_boss_centre.nc", &prog);
@@ -135,8 +178,14 @@ fn bore_posts_in_mm_on_a_metric_machine() {
     assert!(prog.contains("\nG21 "), "{prog}");
     assert!(prog.contains("G38.2 X43 Y30 Z15 F300\n"), "{prog}");
     assert!(prog.contains("G91 G1 X-1 Y0 Z0 F300\nG90\n"), "{prog}");
-    assert!(prog.contains("o901 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]\n"), "{prog}");
-    assert!(prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"), "{prog}");
+    assert!(
+        prog.contains("o901 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]\n"),
+        "{prog}"
+    );
+    assert!(
+        prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"),
+        "{prog}"
+    );
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_bore_centre_mm.nc", &prog);
 }
@@ -147,7 +196,10 @@ fn without_an_offset_to_set_it_reports_and_runs_on() {
     assert!(!prog.contains("G10"), "nothing is set");
     // #7106: in tolerance no stop; out of tolerance the M2 stop stays.
     assert!(!prog.lines().any(|l| l == "M0"), "{prog}");
-    assert!(prog.contains(" OUT OF TOLERANCE - CHECK DEBUG)\nM2\n"), "{prog}");
+    assert!(
+        prog.contains(" OUT OF TOLERANCE - CHECK DEBUG)\nM2\n"),
+        "{prog}"
+    );
 }
 
 /// LinuxCNC evaluates arithmetic only inside brackets: a parameter
@@ -156,10 +208,18 @@ fn without_an_offset_to_set_it_reports_and_runs_on() {
 /// and no `--` / `+-` is ever written.
 fn assignments_are_bracketed(prog: &str) {
     for l in prog.lines().filter(|l| l.starts_with('#')) {
-        let Some((_, rhs)) = l.split_once('=') else { panic!("an assignment without '=': {l}") };
+        let Some((_, rhs)) = l.split_once('=') else {
+            panic!("an assignment without '=': {l}")
+        };
         let plain = rhs.starts_with('#') && rhs[1..].chars().all(|c| c.is_ascii_digit());
-        assert!(plain || (rhs.starts_with('[') && rhs.ends_with(']')), "unbracketed expression: {l}");
-        assert!(!rhs.contains("--") && !rhs.contains("+-"), "a doubled sign: {l}");
+        assert!(
+            plain || (rhs.starts_with('[') && rhs.ends_with(']')),
+            "unbracketed expression: {l}"
+        );
+        assert!(
+            !rhs.contains("--") && !rhs.contains("+-"),
+            "a doubled sign: {l}"
+        );
     }
 }
 
@@ -170,7 +230,10 @@ fn doc_units(m: &serde_json::Value) -> serde_json::Value {
     let word = m
         .get("units")
         .and_then(serde_json::Value::as_str)
-        .or_else(|| m.pointer("/kinematics/default/units/length").and_then(serde_json::Value::as_str));
+        .or_else(|| {
+            m.pointer("/kinematics/default/units/length")
+                .and_then(serde_json::Value::as_str)
+        });
     let inch = matches!(word, Some("inch" | "inches"));
     serde_json::json!({ "Units": if inch { "inch" } else { "mm" } })
 }

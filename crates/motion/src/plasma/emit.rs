@@ -9,7 +9,9 @@
 //! PathPilot G41/G42 entry rule; lead arcs are plain circle geometry.
 //! Our own code.
 
-use crate::cl::{CompSide, CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath, TorchDwell, TorchSpan};
+use crate::cl::{
+    CompSide, CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath, TorchDwell, TorchSpan,
+};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -18,20 +20,20 @@ use crate::sheet::corner::Detour;
 use crate::sheet::lead_plan::ContourLeads;
 
 use crate::sheet::laws::cover_law;
-use crate::sheet::lead::{clear, push_piece, ride, Piece};
+use crate::sheet::lead::{Piece, clear, push_piece, ride};
 use crate::sheet::nest::Contour;
-use crate::sheet::rules_apply::signal_spans;
 use crate::sheet::ring::{along, centroid, dist, kerf_ring, nearest, walk_from};
+use crate::sheet::rules_apply::signal_spans;
 use crate::sheet::start::open_edge_door;
 use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
 use super::path_rules::{self, Planned};
-use crate::sheet::picks::{assign, length, run_on, Ask};
 use super::roles::build_forbidden;
 use super::seat::{Ground, Seat};
 use super::tabbed;
-use super::{header, PlasmaParams, SMALL_HOLE_THICKNESS};
+use super::{PlasmaParams, SMALL_HOLE_THICKNESS, header};
+use crate::sheet::picks::{Ask, assign, length, run_on};
 
 /// One contour, planned: where the torch pierces, what it rides lit,
 /// the feed factor of the small-hole rule, and the programmed part
@@ -56,13 +58,16 @@ pub(super) struct Plan {
 /// diameter, or under 1.5x the plate thickness across?
 pub(super) fn is_small(c: &Contour, p: &PlasmaParams) -> bool {
     let eq_d = 2.0 * (c.area / std::f64::consts::PI).sqrt();
-    c.role == ContourRole::Inner && (eq_d < p.small_hole_dia || eq_d < SMALL_HOLE_THICKNESS * p.thickness)
+    c.role == ContourRole::Inner
+        && (eq_d < p.small_hole_dia || eq_d < SMALL_HOLE_THICKNESS * p.thickness)
 }
 
 /// The length of one lap of a closed ring.
 fn lap(ring: &[Point2]) -> f64 {
     let n = ring.len();
-    (0..n).map(|i| crate::sheet::ring::dist(ring[i], ring[(i + 1) % n])).sum()
+    (0..n)
+        .map(|i| crate::sheet::ring::dist(ring[i], ring[(i + 1) % n]))
+        .sum()
 }
 
 fn invalid(why: String) -> GenError {
@@ -101,7 +106,20 @@ fn plan_closed(
     if let Some(gaps) = gaps {
         // #4585: each stretch enters through the seat, as a whole
         // contour does - never round the edge start or the leads.
-        return tabbed::plan(&Seat { c, ring: &ring, p, leads, ask, ground, label, reverse }, gaps, notes);
+        return tabbed::plan(
+            &Seat {
+                c,
+                ring: &ring,
+                p,
+                leads,
+                ask,
+                ground,
+                label,
+                reverse,
+            },
+            gaps,
+            notes,
+        );
     }
     if is_small(c, p) {
         // The Primer's small-hole rule: pierce near the centre, lead
@@ -118,14 +136,18 @@ fn plan_closed(
             // The rule's lead-in is straight from the centre. To a picked
             // start it must stay inside the hole's own cut.
             let at = q.at(PickRole::Start);
-            let line: Vec<Point2> =
-                (0..=8).map(|i| f64::from(i) / 8.0).map(|f| Point2::new(cpt.x + (s.x - cpt.x) * f, cpt.y + (s.y - cpt.y) * f)).collect();
+            let line: Vec<Point2> = (0..=8)
+                .map(|i| f64::from(i) / 8.0)
+                .map(|f| Point2::new(cpt.x + (s.x - cpt.x) * f, cpt.y + (s.y - cpt.y) * f))
+                .collect();
             if !clear(forbidden, &line) || line[..8].iter().any(|m| !cut.contains(*m)) {
                 return Err(invalid(format!(
                     "{at}: the straight lead-in from the centre of {label} (a small hole) would cross the part - pick another point on the hole, or clear the start point"
                 )));
             }
-            notes.push(format!("plasma: {label} (small hole) is led in from its centre to the {at}"));
+            notes.push(format!(
+                "plasma: {label} (small hole) is led in from its centre to the {at}"
+            ));
         }
         let walk = walk_from(&ring, seg, s, ccw);
         let mut lit = vec![Piece::Line(s)];
@@ -135,7 +157,10 @@ fn plan_closed(
                 // #4768: `along` stops at the end of the walk, so an
                 // overburn longer than one lap would be cut short with no
                 // word. Refuse it by name instead.
-                let lap: f64 = walk.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+                let lap: f64 = walk
+                    .windows(2)
+                    .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+                    .sum();
                 if p.overburn > lap + 1e-9 {
                     return Err(invalid(format!(
                         "{label} (a small hole) walks {lap:.3} mm all round, shorter than its {:.3} mm overburn - shorten the overburn, or cut it with the normal rule",
@@ -172,12 +197,42 @@ fn plan_closed(
                 "plasma: {label} (small hole) rides the computer's kerf offset - its rule has no lead-out to carry the G40 cancel"
             ));
         }
-        return Ok(vec![Plan { pierce: cpt, lit, small: Some(p.small_hole_feed), comp: None, n_in: 1, n_out: 0, lap: lap(&ring), under: None, detours: Vec::new() }]);
+        return Ok(vec![Plan {
+            pierce: cpt,
+            lit,
+            small: Some(p.small_hole_feed),
+            comp: None,
+            n_in: 1,
+            n_out: 0,
+            lap: lap(&ring),
+            under: None,
+            detours: Vec::new(),
+        }]);
     }
     // #4586: the start (a pick, a corner, the plate edge or the longest
     // edge) and the leads in the contour's own styles.
-    let seated = Seat { c, ring: &ring, p, leads, ask, ground, label, reverse }.lay(notes)?;
-    Ok(vec![Plan { pierce: seated.pierce, lit: seated.lit, small: None, comp: seated.comp, n_in: seated.n_in, n_out: seated.n_out, lap: lap(&ring), under: None, detours: seated.detours }])
+    let seated = Seat {
+        c,
+        ring: &ring,
+        p,
+        leads,
+        ask,
+        ground,
+        label,
+        reverse,
+    }
+    .lay(notes)?;
+    Ok(vec![Plan {
+        pierce: seated.pierce,
+        lit: seated.lit,
+        small: None,
+        comp: seated.comp,
+        n_in: seated.n_in,
+        n_out: seated.n_out,
+        lap: lap(&ring),
+        under: None,
+        detours: seated.detours,
+    }])
 }
 
 /// Lay the contours down in `order` and certify the result. `picks` are
@@ -207,7 +262,12 @@ pub(super) fn cut(
         .fold(p.lead_in.max(p.lead_out), f64::max);
     // #4767 / #1870: with no silhouette the part is the picked rings by
     // nesting parity (or per-contour role-aware regions when overridden).
-    let forbidden_map = build_forbidden(cs, part, (r - tol).max(0.0), max_lead.max(500.0) + p.kerf + 100.0)?;
+    let forbidden_map = build_forbidden(
+        cs,
+        part,
+        (r - tol).max(0.0),
+        max_lead.max(500.0) + p.kerf + 100.0,
+    )?;
     let mut id_of = vec![0u32; cs.len()];
     for (pos, &k) in order.iter().enumerate() {
         if let Some(slot) = id_of.get_mut(k) {
@@ -219,10 +279,26 @@ pub(super) fn cut(
     let gaps = match &p.tabs {
         Some(t) => {
             let mut rings: Vec<Option<Vec<Point2>>> = vec![None; cs.len()];
-            for (k, c) in cs.iter().enumerate().filter(|(_, c)| c.role != ContourRole::Open) {
-                rings[k] = Some(kerf_ring(c, r, &format!("contour C{}", id_of[k]), Voice::PLASMA)?);
+            for (k, c) in cs
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.role != ContourRole::Open)
+            {
+                rings[k] = Some(kerf_ring(
+                    c,
+                    r,
+                    &format!("contour C{}", id_of[k]),
+                    Voice::PLASMA,
+                )?);
             }
-            tabs::lay(t, cs, &rings, r, &|k| format!("contour C{}", id_of.get(k).copied().unwrap_or(0)), Voice::PLASMA)?
+            tabs::lay(
+                t,
+                cs,
+                &rings,
+                r,
+                &|k| format!("contour C{}", id_of.get(k).copied().unwrap_or(0)),
+                Voice::PLASMA,
+            )?
         }
         None => Vec::new(),
     };
@@ -233,23 +309,55 @@ pub(super) fn cut(
         let label = format!("contour C{}", id_of[k]);
         if c.role == ContourRole::Open {
             if p.leads.edge_start {
-                open_edge_door(c.pts.first().copied(), plate, r, &format!("open run C{}", id_of[k]), Voice::PLASMA)?;
+                open_edge_door(
+                    c.pts.first().copied(),
+                    plate,
+                    r,
+                    &format!("open run C{}", id_of[k]),
+                    Voice::PLASMA,
+                )?;
             }
             notes.push(format!("plasma: open run C{} is cut on its centre line - no kerf side, no leads, not judged by the kerf law", id_of[k]));
             let lit = c.pts[1..].iter().copied().map(Piece::Line).collect();
-            plans.push((k, Plan { pierce: c.pts[0], lit, small: None, comp: None, n_in: 0, n_out: 0, lap: 0.0, under: None, detours: Vec::new() }));
+            plans.push((
+                k,
+                Plan {
+                    pierce: c.pts[0],
+                    lit,
+                    small: None,
+                    comp: None,
+                    n_in: 0,
+                    n_out: 0,
+                    lap: 0.0,
+                    under: None,
+                    detours: Vec::new(),
+                },
+            ));
             continue;
         }
         // One door for each closed contour, tabbed or not (#4585, #4586).
-        let ground = Ground { forbidden: forbidden_map.of(k), plate };
+        let ground = Ground {
+            forbidden: forbidden_map.of(k),
+            plate,
+        };
         let reverse = reverses.get(k).copied().unwrap_or(false);
-        let seat = (asks.get(k).copied().unwrap_or_default(), p.leads.of(k, p.lead_in, p.lead_out));
+        let seat = (
+            asks.get(k).copied().unwrap_or_default(),
+            p.leads.of(k, p.lead_in, p.lead_out),
+        );
         let held = gaps.get(k).filter(|g| !g.is_empty()).map(Vec::as_slice);
         for plan in plan_closed((c, reverse), p, seat, ground, held, &mut notes, &label)? {
             // The bridge law must reach past the longest lead laid: an
             // override, or the straight lead of an edge start.
-            let lead_in = plan.lit.first().filter(|_| plan.n_in > 0 && plan.small.is_none()).map_or(0.0, |q| dist(plan.pierce, q.to()));
-            longest = longest.max(seat.1.lead_in).max(seat.1.lead_out).max(lead_in);
+            let lead_in = plan
+                .lit
+                .first()
+                .filter(|_| plan.n_in > 0 && plan.small.is_none())
+                .map_or(0.0, |q| dist(plan.pierce, q.to()));
+            longest = longest
+                .max(seat.1.lead_in)
+                .max(seat.1.lead_out)
+                .max(lead_in);
             plans.push((k, plan));
         }
     }
@@ -277,10 +385,22 @@ pub(super) fn cut(
     for ((k, plan), pieces) in plans.iter().zip(&marked) {
         let c = &cs[*k];
         if b.at().z < p.clearance_z {
-            b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
+            b.push(
+                MoveKind::Rapid,
+                Point3::new(b.at().x, b.at().y, p.clearance_z),
+                None,
+            );
         }
-        b.push(MoveKind::Rapid, Point3::new(plan.pierce.x, plan.pierce.y, p.clearance_z), None);
-        b.push(MoveKind::Rapid, Point3::new(plan.pierce.x, plan.pierce.y, p.cut_z), None);
+        b.push(
+            MoveKind::Rapid,
+            Point3::new(plan.pierce.x, plan.pierce.y, p.clearance_z),
+            None,
+        );
+        b.push(
+            MoveKind::Rapid,
+            Point3::new(plan.pierce.x, plan.pierce.y, p.cut_z),
+            None,
+        );
         let on = b.moves_len();
         let feed = p.feed.map(|f| f * plan.small.unwrap_or(1.0));
         let mut laid = Vec::with_capacity(pieces.len());
@@ -293,7 +413,10 @@ pub(super) fn cut(
             if let Some(secs) = m.dwell.filter(|_| b.moves_len() > on) {
                 let at = b.moves_len() - 1;
                 if rec.dwells.last().is_some_and(|d| d.at >= at) {
-                    return Err(invalid(format!("contour C{}: two corner dwells meet at one move - refused", id_of[*k])));
+                    return Err(invalid(format!(
+                        "contour C{}: two corner dwells meet at one move - refused",
+                        id_of[*k]
+                    )));
                 }
                 rec.dwells.push(TorchDwell { at, secs });
             }
@@ -301,7 +424,8 @@ pub(super) fn cut(
         rec.signals.extend(signal_spans(&laid));
         if b.moves_len() == on {
             // #871: part-way refusals hand back the contours cut so far.
-            return Err(invalid(format!("contour C{} lays down no cut", id_of[*k])).with_ghost_moves(b.moves()));
+            return Err(invalid(format!("contour C{} lays down no cut", id_of[*k]))
+                .with_ghost_moves(b.moves()));
         }
         let off = b.moves_len() - 1;
         if let Some((side, prog)) = &plan.comp {
@@ -310,7 +434,14 @@ pub(super) fn cut(
                 push_piece(&mut pb, *q, p.cut_z, feed, None);
             }
             let programmed: Vec<Move> = pb.finish().moves;
-            let span = CompSpan { side: *side, radius: r, wear: false, first: on, last: off, programmed };
+            let span = CompSpan {
+                side: *side,
+                radius: r,
+                wear: false,
+                first: on,
+                last: off,
+                programmed,
+            };
             if !span.is_sane(b.moves()) {
                 return Err(invalid(format!(
                     "contour C{}: the G41/G42 span does not chain onto its cut - cut it with the computer's offset",
@@ -330,36 +461,75 @@ pub(super) fn cut(
             tabbed: plan.under.is_some(),
         });
     }
-    b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(b.at().x, b.at().y, p.clearance_z),
+        None,
+    );
     let mut path = b.finish();
     // #672: no edge may stand beyond the kerf's reach - a slot narrower
     // than the kerf that the offset bridged is refused, not left uncut.
     // #871: the laws judge the whole cut; a refusal hands it back.
-    let lit: Vec<Lit> =
-        rec.torches.iter().map(|t| Lit { contour: t.contour, role: t.role, on: t.on, off: t.off }).collect();
-    let bridged = |pos: usize, q| order.get(pos).and_then(|k| gaps.get(*k)).is_some_and(|g| tabs::bridged(g, q));
-    cover_law(&path, &lit, cs, order, (p.kerf, tol), Voice::PLASMA, &bridged).map_err(|e| e.with_ghost(&path))?;
+    let lit: Vec<Lit> = rec
+        .torches
+        .iter()
+        .map(|t| Lit {
+            contour: t.contour,
+            role: t.role,
+            on: t.on,
+            off: t.off,
+        })
+        .collect();
+    let bridged = |pos: usize, q| {
+        order
+            .get(pos)
+            .and_then(|k| gaps.get(*k))
+            .is_some_and(|g| tabs::bridged(g, q))
+    };
+    cover_law(
+        &path,
+        &lit,
+        cs,
+        order,
+        (p.kerf, tol),
+        Voice::PLASMA,
+        &bridged,
+    )
+    .map_err(|e| e.with_ghost(&path))?;
     // #4585: each tab must still join its part to the sheet.
     let reach = tabs::bridge_reach(p.kerf, longest, longest);
-    tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), Voice::PLASMA).map_err(|e| e.with_ghost(&path))?;
+    tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), Voice::PLASMA)
+        .map_err(|e| e.with_ghost(&path))?;
     forbidden_map.judge(&path, &lit, order, &mut notes)?;
     // Counted by contour: a tabbed contour is lit once per stretch.
-    let holes = order.iter().filter(|k| cs.get(**k).is_some_and(|c| c.role == ContourRole::Inner)).count();
+    let holes = order
+        .iter()
+        .filter(|k| cs.get(**k).is_some_and(|c| c.role == ContourRole::Inner))
+        .count();
     let small = rec.torches.iter().filter(|t| t.small.is_some()).count();
     let mut head = vec![format!(
         "plasma: {} contour(s) cut inner first ({holes} hole(s), {small} by the small-hole rule), kerf {:.3} mm {}",
         order.len(),
         p.kerf,
-        if p.control_comp { "compensated in the control (G41/G42)" } else { "offset in the computer" }
+        if p.control_comp {
+            "compensated in the control (G41/G42)"
+        } else {
+            "offset in the computer"
+        }
     )];
     head.push(if p.reversed {
         "plasma: cut direction REVERSED by the operation - outer contours counter-clockwise, holes clockwise (the square edge falls on the scrap side)".into()
     } else {
         "plasma: outer contours clockwise, holes counter-clockwise (the square edge on the part)".into()
     });
-    let overridden_dirs = order.iter().filter(|k| reverses.get(**k).copied().unwrap_or(false)).count();
+    let overridden_dirs = order
+        .iter()
+        .filter(|k| reverses.get(**k).copied().unwrap_or(false))
+        .count();
     if overridden_dirs > 0 {
-        head.push(format!("plasma: {overridden_dirs} contour(s) reverse cut direction by per-chain override"));
+        head.push(format!(
+            "plasma: {overridden_dirs} contour(s) reverse cut direction by per-chain override"
+        ));
     }
     let held = gaps.iter().filter(|g| !g.is_empty()).count();
     if held > 0 {
@@ -377,7 +547,9 @@ pub(super) fn cut(
     path.notes.extend(head);
     crate::cl::canonical_signals(&mut rec.signals);
     if !rec.is_sane(&path.moves) {
-        return Err(invalid("the torch spans do not sit on the moves - refused".into()).with_ghost(&path));
+        return Err(
+            invalid("the torch spans do not sit on the moves - refused".into()).with_ghost(&path),
+        );
     }
     path.plasma = Some(rec);
     Ok(path)

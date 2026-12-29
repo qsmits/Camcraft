@@ -45,12 +45,18 @@ fn way(d: &FixtureDef) -> Way {
     }
     match &d.accessory {
         None => Way::Any,
-        Some(Accessory::Block { .. } | Accessory::Parallels { .. } | Accessory::RotarySubplate { .. }) => Way::Top,
+        Some(
+            Accessory::Block { .. }
+            | Accessory::Parallels { .. }
+            | Accessory::RotarySubplate { .. },
+        ) => Way::Top,
         Some(Accessory::SoftJaw { .. }) if carriers::has_top(d) => Way::Top,
         Some(Accessory::SoftJaw { .. }) => Way::Never,
         Some(Accessory::StepBlock { .. }) => Way::Below,
         Some(Accessory::StrapClamp { .. }) => Way::Above,
-        Some(Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_)) => Way::Any,
+        Some(
+            Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_),
+        ) => Way::Any,
     }
 }
 
@@ -58,13 +64,19 @@ fn way(d: &FixtureDef) -> Way {
 pub(super) fn held(s: &Scene) -> bool {
     s.tagged.iter().any(|t| match way(&t.def) {
         Way::Never => false,
-        Way::Top => carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol) || a_pair_grips(s, t),
+        Way::Top => {
+            carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol)
+                || a_pair_grips(s, t)
+        }
         way => (s.held.exact() || is_chuck(t)) && meets(s, t, way),
     })
 }
 
 fn is_chuck(t: &Steel) -> bool {
-    t.def.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+    t.def
+        .accessory
+        .as_ref()
+        .is_some_and(crate::accessory::chuck::is_chuck)
 }
 
 /// Do two mod vise blocks on plate `t` touch the stock from opposite sides?
@@ -72,14 +84,28 @@ fn a_pair_grips(s: &Scene, t: &Steel) -> bool {
     if !carriers::under_the_piece(s, t) {
         return false;
     }
-    let on_it = |o: &&Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
-    let touching: Vec<&Steel> = s.tagged.iter().filter(on_it).filter(|o| meets(s, o, Way::Any)).collect();
+    let on_it = |o: &&Steel| {
+        o.def.mod_jaw.is_some()
+            && o.def
+                .plate
+                .mount
+                .as_ref()
+                .is_some_and(|m| m.plate == t.name)
+    };
+    let touching: Vec<&Steel> = s
+        .tagged
+        .iter()
+        .filter(on_it)
+        .filter(|o| meets(s, o, Way::Any))
+        .collect();
     super::other::jaws_oppose(&touching)
 }
 
 /// Do plain soft jaws stand at the stock, with no vise round them?
 pub(super) fn soft_jaws_at_it(s: &Scene) -> bool {
-    s.tagged.iter().any(|t| matches!(t.def.accessory, Some(Accessory::SoftJaw { .. })) && meets(s, t, Way::Any))
+    s.tagged.iter().any(|t| {
+        matches!(t.def.accessory, Some(Accessory::SoftJaw { .. })) && meets(s, t, Way::Any)
+    })
 }
 
 /// The points on a surface are this far apart, mm. A contact that is narrower in both
@@ -97,12 +123,23 @@ fn meets(s: &Scene, t: &Steel, way: Way) -> bool {
         _ => 0.0,
     };
     let near = (2.0 * s.held.tol).max(flats);
-    let facets = model::find_by_name(s.world, &t.name).and_then(|e| model::world_facets(s.world, &e));
+    let facets =
+        model::find_by_name(s.world, &t.name).and_then(|e| model::world_facets(s.world, &e));
     let (mut points, mut reads) = (POINTS, READS);
-    facets.is_some_and(|all| all.iter().any(|f| facet_meets(s, f, near, way, &mut points, &mut reads)))
+    facets.is_some_and(|all| {
+        all.iter()
+            .any(|f| facet_meets(s, f, near, way, &mut points, &mut reads))
+    })
 }
 
-fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize, reads: &mut usize) -> bool {
+fn facet_meets(
+    s: &Scene,
+    t: &Triangle,
+    near: f64,
+    way: Way,
+    points: &mut usize,
+    reads: &mut usize,
+) -> bool {
     let (lo, hi) = (s.all.min, s.all.max);
     let out = |of: fn(Point3) -> f64, lo: f64, hi: f64| {
         let (a, b, c) = (of(t.a), of(t.b), of(t.c));
@@ -118,7 +155,11 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
         turns
     };
     let (u, v) = (sub(q, p), sub(r, p));
-    let n = Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+    let n = Point3::new(
+        u.y * v.z - u.z * v.y,
+        u.z * v.x - u.x * v.z,
+        u.x * v.y - u.y * v.x,
+    );
     let (area, base) = (long(n), long(u));
     if !(area > 1e-12 && base > 1e-9 && area.is_finite()) {
         return false;
@@ -149,7 +190,10 @@ fn facet_meets(s: &Scene, t: &Triangle, near: f64, way: Way, points: &mut usize,
             }
             *points -= 1;
             let c = mix(a, b, mid(i, steps));
-            if ways.iter().any(|m| s.held.stands_at(Point3::new(c.x + m.x, c.y + m.y, c.z + m.z), reads)) {
+            if ways.iter().any(|m| {
+                s.held
+                    .stands_at(Point3::new(c.x + m.x, c.y + m.y, c.z + m.z), reads)
+            }) {
                 return true;
             }
         }
@@ -166,5 +210,9 @@ fn long(v: Point3) -> f64 {
 }
 
 fn mix(a: Point3, b: Point3, f: f64) -> Point3 {
-    Point3::new(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y), a.z + f * (b.z - a.z))
+    Point3::new(
+        a.x + f * (b.x - a.x),
+        a.y + f * (b.y - a.y),
+        a.z + f * (b.z - a.z),
+    )
 }

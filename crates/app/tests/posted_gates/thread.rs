@@ -36,9 +36,18 @@ pub fn thread_verdicts() -> Vec<(&'static str, Vec<String>)> {
 
 fn internal_verdict() -> (&'static str, Vec<String>) {
     let (world, mut history) = world_with(R_M8, &[(MULTI, catalog_tool(MULTI))]);
-    let path = make(&world, &mut history, MULTI, thread(R_M8, None, ThreadHand::Right, true));
+    let path = make(
+        &world,
+        &mut history,
+        MULTI,
+        thread(R_M8, None, ThreadHand::Right, true),
+    );
     let name = "thread_mill_m8_multi_form.cl";
-    assert_eq!(gen_to_cltext(&path), golden(name), "{name}: the regenerated program is the golden");
+    assert_eq!(
+        gen_to_cltext(&path),
+        golden(name),
+        "{name}: the regenerated program is the golden"
+    );
     let mut w = blocking(&world);
     w.extend(posting::verification_gate(&world));
     (name, w)
@@ -46,13 +55,26 @@ fn internal_verdict() -> (&'static str, Vec<String>) {
 
 fn external_verdict() -> (&'static str, Vec<String>) {
     let (world, mut history) = stud_world(stud(4.0, Vec::new()));
-    let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Entity("stud".into()), external(vec![boss(4.0)], None, ThreadHand::Right, true));
+    let op = CreateOperation::new(
+        &world,
+        "Thread1",
+        MULTI,
+        SrcRef::Entity("stud".into()),
+        external(vec![boss(4.0)], None, ThreadHand::Right, true),
+    );
     history.execute(&world, op.expect("create the thread"));
-    history.execute(&world, GenerateOperation::new(&world, "Thread1").expect("generate the thread"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Thread1").expect("generate the thread"),
+    );
     let e = model::find_by_name(&world, "Thread1").expect("op");
     let path = model::toolpath_of(&world, &e).expect("cached path").path;
     let name = "thread_mill_external_m8_multi_form.cl";
-    assert_eq!(gen_to_cltext(&path), golden(name), "{name}: the regenerated program is the golden");
+    assert_eq!(
+        gen_to_cltext(&path),
+        golden(name),
+        "{name}: the regenerated program is the golden"
+    );
     let mut w = blocking(&world);
     w.extend(posting::verification_gate(&world));
     (name, w)

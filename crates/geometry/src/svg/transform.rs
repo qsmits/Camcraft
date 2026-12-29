@@ -18,19 +18,41 @@ pub(super) struct Affine {
 }
 
 impl Affine {
-    pub const IDENTITY: Affine = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
+    pub const IDENTITY: Affine = Affine {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: 0.0,
+        f: 0.0,
+    };
 
     pub fn translate(x: f64, y: f64) -> Affine {
-        Affine { e: x, f: y, ..Affine::IDENTITY }
+        Affine {
+            e: x,
+            f: y,
+            ..Affine::IDENTITY
+        }
     }
 
     pub fn scale(x: f64, y: f64) -> Affine {
-        Affine { a: x, d: y, ..Affine::IDENTITY }
+        Affine {
+            a: x,
+            d: y,
+            ..Affine::IDENTITY
+        }
     }
 
     pub fn rotate_deg(deg: f64) -> Affine {
         let (s, c) = deg.to_radians().sin_cos();
-        Affine { a: c, b: s, c: -s, d: c, e: 0.0, f: 0.0 }
+        Affine {
+            a: c,
+            b: s,
+            c: -s,
+            d: c,
+            e: 0.0,
+            f: 0.0,
+        }
     }
 
     /// `self` after `inner`: a point goes through `inner` first.
@@ -46,7 +68,10 @@ impl Affine {
     }
 
     pub fn apply(&self, p: Point2) -> Point2 {
-        Point2::new(self.a * p.x + self.c * p.y + self.e, self.b * p.x + self.d * p.y + self.f)
+        Point2::new(
+            self.a * p.x + self.c * p.y + self.e,
+            self.b * p.x + self.d * p.y + self.f,
+        )
     }
 
     pub fn det(&self) -> f64 {
@@ -54,7 +79,9 @@ impl Affine {
     }
 
     fn is_finite(&self) -> bool {
-        [self.a, self.b, self.c, self.d, self.e, self.f].iter().all(|v| v.is_finite())
+        [self.a, self.b, self.c, self.d, self.e, self.f]
+            .iter()
+            .all(|v| v.is_finite())
     }
 }
 
@@ -98,12 +125,23 @@ pub(super) fn parse(text: &str) -> Result<Affine, SvgError> {
             ("scale", &[s]) => Affine::scale(s, s),
             ("scale", &[x, y]) => Affine::scale(x, y),
             ("rotate", &[deg]) => Affine::rotate_deg(deg),
-            ("rotate", &[deg, cx, cy]) => {
-                Affine::translate(cx, cy).then(Affine::rotate_deg(deg)).then(Affine::translate(-cx, -cy))
+            ("rotate", &[deg, cx, cy]) => Affine::translate(cx, cy)
+                .then(Affine::rotate_deg(deg))
+                .then(Affine::translate(-cx, -cy)),
+            ("skewX", &[deg]) => Affine {
+                c: deg.to_radians().tan(),
+                ..Affine::IDENTITY
+            },
+            ("skewY", &[deg]) => Affine {
+                b: deg.to_radians().tan(),
+                ..Affine::IDENTITY
+            },
+            _ => {
+                return Err(bad(&format!(
+                    "{name} with {} values is not a transform function",
+                    args.len()
+                )));
             }
-            ("skewX", &[deg]) => Affine { c: deg.to_radians().tan(), ..Affine::IDENTITY },
-            ("skewY", &[deg]) => Affine { b: deg.to_radians().tan(), ..Affine::IDENTITY },
-            _ => return Err(bad(&format!("{name} with {} values is not a transform function", args.len()))),
         };
         out = out.then(step);
     }

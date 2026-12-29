@@ -68,31 +68,78 @@ pub(super) fn sub(a: V, b: V) -> V {
 
 impl Stock {
     /// For the operation; `boxed`: its stock is judged as the box round it.
-    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, src: &super::SrcRef, boxed: bool, plunges: bool) -> Self {
+    pub(super) fn of(
+        world: &flecs_ecs::prelude::World,
+        op_name: &str,
+        setup: Option<&str>,
+        src: &super::SrcRef,
+        boxed: bool,
+        plunges: bool,
+    ) -> Self {
         let mut first = TrueStock::of(world, op_name, setup, src, boxed);
         let places = crate::rest::numbered_places(world, op_name);
         let mut others = crate::rest::places_of_others(world, op_name, setup).ok();
         let stretch = crate::rest::pitch_stretch(world);
-        if places.iter().all(|(_, c)| *c == [0.0; 3]) && others.as_ref().is_some_and(Vec::is_empty) {
-            return Self { first, copies: Copies { places: Vec::new(), others, stretch, one_part: None, own_error: 0.0, cuts: None, plunges: false } };
+        if places.iter().all(|(_, c)| *c == [0.0; 3]) && others.as_ref().is_some_and(Vec::is_empty)
+        {
+            return Self {
+                first,
+                copies: Copies {
+                    places: Vec::new(),
+                    others,
+                    stretch,
+                    one_part: None,
+                    own_error: 0.0,
+                    cuts: None,
+                    plunges: false,
+                },
+            };
         }
         let behind = crate::rest::BehindClip::of(world, op_name, setup);
         first.behind = super::rapid_clip::ClippedBlocks::of(world, &behind);
-        let part = boxed.then(|| crate::rest::OnePart::of(world, op_name, setup)).filter(crate::rest::OnePart::is_cut);
+        let part = boxed
+            .then(|| crate::rest::OnePart::of(world, op_name, setup))
+            .filter(crate::rest::OnePart::is_cut);
         // Too many of them stay whole: they are not read, but how high they stand is (`judge`).
-        if let (Some(part), Some(others)) = (&part, others.as_mut().filter(|o| o.len() <= MOST_OTHERS)) {
+        if let (Some(part), Some(others)) =
+            (&part, others.as_mut().filter(|o| o.len() <= MOST_OTHERS))
+        {
             others.retain(|c| !(behind.one_block(*c) && part.holds(*c, || false)));
         }
-        let one_part = part.map(|part| places.iter().map(|(_, c)| behind.one_block(*c) && part.holds(*c, || false)).collect());
-        let own_error = if boxed { 0.0 } else { super::contour_stock::allowance(world, setup).unwrap_or(0.0) };
-        Self { first, copies: Copies { places, others, stretch, one_part, own_error, cuts: crate::rest::CutsThere::of(world, op_name, setup).ok(), plunges } }
+        let one_part = part.map(|part| {
+            places
+                .iter()
+                .map(|(_, c)| behind.one_block(*c) && part.holds(*c, || false))
+                .collect()
+        });
+        let own_error = if boxed {
+            0.0
+        } else {
+            super::contour_stock::allowance(world, setup).unwrap_or(0.0)
+        };
+        Self {
+            first,
+            copies: Copies {
+                places,
+                others,
+                stretch,
+                one_part,
+                own_error,
+                cuts: crate::rest::CutsThere::of(world, op_name, setup).ok(),
+                plunges,
+            },
+        }
     }
 }
 
 impl Stock {
     /// The shift of each place where the program cuts the path (#8648).
     pub(super) fn shifts(&self) -> Vec<V> {
-        if self.copies.places.is_empty() { vec![[0.0; 3]] } else { self.copies.places.iter().map(|(_, c)| *c).collect() }
+        if self.copies.places.is_empty() {
+            vec![[0.0; 3]]
+        } else {
+            self.copies.places.iter().map(|(_, c)| *c).collect()
+        }
     }
 
     /// The same in the frame of a 3+2 plane, without the cuts: they are upright. The post writes a tilted path at no copy, so the
@@ -103,10 +150,35 @@ impl Stock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        let others = self.copies.others.as_ref().map(|o| o.iter().map(turned).collect::<Vec<_>>());
+        let others = self
+            .copies
+            .others
+            .as_ref()
+            .map(|o| o.iter().map(turned).collect::<Vec<_>>());
         let beside = others.as_ref().is_none_or(|o| !o.is_empty());
-        let places = if frame.is_upright() { self.copies.places.iter().map(|(n, c)| (*n, turned(c))).collect() } else if beside { vec![(1, [0.0; 3])] } else { Vec::new() };
-        Self { first: self.first.in_plane(frame), copies: Copies { places, others, stretch: self.copies.stretch, one_part: self.copies.one_part.clone(), own_error: self.copies.own_error, cuts: None, plunges: self.copies.plunges } }
+        let places = if frame.is_upright() {
+            self.copies
+                .places
+                .iter()
+                .map(|(n, c)| (*n, turned(c)))
+                .collect()
+        } else if beside {
+            vec![(1, [0.0; 3])]
+        } else {
+            Vec::new()
+        };
+        Self {
+            first: self.first.in_plane(frame),
+            copies: Copies {
+                places,
+                others,
+                stretch: self.copies.stretch,
+                one_part: self.copies.one_part.clone(),
+                own_error: self.copies.own_error,
+                cuts: None,
+                plunges: self.copies.plunges,
+            },
+        }
     }
 }
 
@@ -124,15 +196,36 @@ impl Copies {
     /// of the stock is in the two). That proof is not made between two other copies: where the block of the one is, is not known. Each
     /// one of `others` shows a block in the same way.
     fn blocks(&self, others: &[V], shared: impl Fn(V) -> bool) -> Vec<V> {
-        let on_the_first = |i: usize, c: V| self.one_part.as_ref().map_or_else(|| shared(c), |known| known.get(i).copied().unwrap_or(false));
-        std::iter::once([0.0; 3]).chain(self.places.iter().enumerate().filter(|(i, (_, c))| !on_the_first(*i, *c)).map(|(_, (_, c))| *c))
-            .chain(others.iter().copied().filter(|c| self.one_part.is_some() || !shared(*c)))
+        let on_the_first = |i: usize, c: V| {
+            self.one_part
+                .as_ref()
+                .map_or_else(|| shared(c), |known| known.get(i).copied().unwrap_or(false))
+        };
+        std::iter::once([0.0; 3])
+            .chain(
+                self.places
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, (_, c))| !on_the_first(*i, *c))
+                    .map(|(_, (_, c))| *c),
+            )
+            .chain(
+                others
+                    .iter()
+                    .copied()
+                    .filter(|c| self.one_part.is_some() || !shared(*c)),
+            )
             .collect()
     }
 
     /// [`Self::blocks`] for the stock `solids`. `None` when that is too much to read. `true_shape`: the solids are the stock and not a
     /// box round it. `behind` must agree with each proof: the stock can be declared larger than the block that stands (#9445).
-    fn blocks_of(&self, solids: &[&[Triangle]], true_shape: bool, behind: &ClippedBlocks) -> Option<Vec<V>> {
+    fn blocks_of(
+        &self,
+        solids: &[&[Triangle]],
+        true_shape: bool,
+        behind: &ClippedBlocks,
+    ) -> Option<Vec<V>> {
         if self.places.len() > MOST_COPIES {
             return None;
         }
@@ -142,24 +235,61 @@ impl Copies {
         if others.len() > MOST_OTHERS && others.len().saturating_mul(facets) > MOST_FACETS {
             return None;
         }
-        let blocks = self.blocks(others, |v| true_shape && behind.shared(v) && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v, self.stretch))));
+        let blocks = self.blocks(others, |v| {
+            true_shape
+                && behind.shared(v)
+                && solids
+                    .iter()
+                    .any(|a| solids.iter().any(|b| share_a_point(a, b, v, self.stretch)))
+        });
         (blocks.len() <= MOST_COPIES + MOST_OTHERS).then_some(blocks)
     }
 
     /// `solids` as the copies have them, in the frame of the path, where they come into `reach`. `None` when that is too much to read,
     /// and when the work is cancelled. `behind` stands at each place that is not on
     /// the first block: what is cut of that one is not known, and the gate of #9175 reads it.
-    fn at_copies(&self, blocks: &[V], (solids, behind): (&[&[Triangle]], &ClippedBlocks), reach: Span) -> Option<AtCopies> {
+    fn at_copies(
+        &self,
+        blocks: &[V],
+        (solids, behind): (&[&[Triangle]], &ClippedBlocks),
+        reach: Span,
+    ) -> Option<AtCopies> {
         let own = solids.len();
-        let solids: Vec<&[Triangle]> = solids.iter().copied().chain(behind.standing().ok()?).collect();
-        let stand: Vec<usize> = blocks.iter().map(|b| if behind.on_the_first(*b) { own } else { solids.len() }).collect();
-        let spans: Vec<Span> = solids.iter().map(|f| Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]))).collect();
+        let solids: Vec<&[Triangle]> = solids
+            .iter()
+            .copied()
+            .chain(behind.standing().ok()?)
+            .collect();
+        let stand: Vec<usize> = blocks
+            .iter()
+            .map(|b| {
+                if behind.on_the_first(*b) {
+                    own
+                } else {
+                    solids.len()
+                }
+            })
+            .collect();
+        let spans: Vec<Span> = solids
+            .iter()
+            .map(|f| Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c])))
+            .collect();
         let (mut out, mut known, mut facets) = (AtCopies::default(), HashMap::new(), 0usize);
         for (_, c) in &self.places {
             camcraft_motion::cancel::check_inner().ok()?;
             let mut mine = Vec::new();
-            for (v, here) in blocks.iter().zip(&stand).map(|(b, here)| (sub(*c, *b), *here)) {
-                for (k, (f, _)) in solids.iter().zip(&spans).enumerate().take(here).filter(|(_, (_, own))| own.moved([-v[0], -v[1]]).meets(reach)) {
+            for (v, here) in blocks
+                .iter()
+                .zip(&stand)
+                .map(|(b, here)| (sub(*c, *b), *here))
+            {
+                for (k, (f, _)) in solids
+                    .iter()
+                    .zip(&spans)
+                    .enumerate()
+                    .take(here)
+                    .filter(|(_, (_, own))| own.moved([-v[0], -v[1]]).meets(reach))
+                {
                     let key = (k, v.map(|x| (x / SAME).round() as i64));
                     if let Some(at) = known.get(&key) {
                         mine.push(*at);
@@ -173,8 +303,13 @@ impl Copies {
                     known.insert(key, out.solids.len());
                     mine.push(out.solids.len());
                     // The block that stands behind the setup (`k >= own`) is no solid of the first place: no law has read it (#9445).
-                    out.unmoved.push(k < own && v.iter().all(|x| x.abs() < SAME));
-                    out.solids.push(f.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect());
+                    out.unmoved
+                        .push(k < own && v.iter().all(|x| x.abs() < SAME));
+                    out.solids.push(
+                        f.iter()
+                            .map(|t| Triangle::new(to(t.a), to(t.b), to(t.c)))
+                            .collect(),
+                    );
                 }
             }
             out.of.push(mine);
@@ -194,27 +329,52 @@ fn covers(first: &[Triangle], area: Span) -> Option<(f64, f64)> {
         at(p.x, b.min.x, b.max.x) && at(p.y, b.min.y, b.max.y) && at(p.z, b.min.z, b.max.z)
     };
     // Six times the volume of a closed shell with its corners there: a box, or less than one.
-    let six: f64 = first.iter().map(|t| t.a.x * (t.b.y * t.c.z - t.b.z * t.c.y) - t.a.y * (t.b.x * t.c.z - t.b.z * t.c.x) + t.a.z * (t.b.x * t.c.y - t.b.y * t.c.x)).sum();
+    let six: f64 = first
+        .iter()
+        .map(|t| {
+            t.a.x * (t.b.y * t.c.z - t.b.z * t.c.y) - t.a.y * (t.b.x * t.c.z - t.b.z * t.c.x)
+                + t.a.z * (t.b.x * t.c.y - t.b.y * t.c.x)
+        })
+        .sum();
     let full = 6.0 * (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
-    let boxed = first.iter().all(|t| corner(t.a) && corner(t.b) && corner(t.c)) && (six.abs() - full).abs() <= 1e-9 * full;
+    let boxed = first
+        .iter()
+        .all(|t| corner(t.a) && corner(t.b) && corner(t.c))
+        && (six.abs() - full).abs() <= 1e-9 * full;
     let [x0, y0, x1, y1] = area.0;
-    (boxed && x0 >= b.min.x && y0 >= b.min.y && x1 <= b.max.x && y1 <= b.max.y).then_some((b.min.z, b.max.z))
+    (boxed && x0 >= b.min.x && y0 >= b.min.y && x1 <= b.max.x && y1 <= b.max.y)
+        .then_some((b.min.z, b.max.z))
 }
 
 /// The points that hold `m` between them: an arc can go far past its two ends.
 fn held(m: &Move, tol: f64) -> Vec<Point3> {
-    if m.arc.is_none() { vec![m.from, m.to] } else { m.segments3(tol).into_iter().flat_map(|(a, b)| [a, b]).chain([m.from, m.to]).collect() }
+    if m.arc.is_none() {
+        vec![m.from, m.to]
+    } else {
+        m.segments3(tol)
+            .into_iter()
+            .flat_map(|(a, b)| [a, b])
+            .chain([m.from, m.to])
+            .collect()
+    }
 }
 
 /// The area that the tool sweeps on the moves `at` of `path`.
 pub(super) fn swept(path: &Toolpath, cx: &VerifyContext, at: &[usize]) -> Span {
-    Span::of(at.iter().filter_map(|i| path.moves.get(*i)).flat_map(|m| held(m, cx.gouge_tol))).grown(widest(cx) + 1.0)
+    Span::of(
+        at.iter()
+            .filter_map(|i| path.moves.get(*i))
+            .flat_map(|m| held(m, cx.gouge_tol)),
+    )
+    .grown(widest(cx) + 1.0)
 }
 
 /// One side of a column for all copies: from the tool, and from the area of all the moves `at`.
 pub(super) fn side(path: &Toolpath, cx: &VerifyContext, at: &[usize]) -> f64 {
     let [x0, y0, x1, y1] = swept(path, cx, at).0;
-    (cx.tool.radius / 8.0).clamp(0.05, 1.0).max((x1 - x0).max(y1 - y0) / 1000.0)
+    (cx.tool.radius / 8.0)
+        .clamp(0.05, 1.0)
+        .max((x1 - x0).max(y1 - y0) / 1000.0)
 }
 
 /// The columns of `solids` that stand over the first block or beside it, near the moves `at` of `path`, less what `cut` takes: the
@@ -225,29 +385,57 @@ pub(super) fn side(path: &Toolpath, cx: &VerifyContext, at: &[usize]) -> f64 {
 ///
 /// # Errors
 /// A solid or a lattice that cannot be read.
-pub(super) fn past_the_first(path: &Toolpath, cx: &VerifyContext, (at, cell): (&[usize], f64), (solids, first): (&[&[Triangle]], &[Triangle]), cut: impl FnOnce(Dexel) -> Dexel) -> Result<Option<Dexel>, String> {
+pub(super) fn past_the_first(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    (at, cell): (&[usize], f64),
+    (solids, first): (&[&[Triangle]], &[Triangle]),
+    cut: impl FnOnce(Dexel) -> Dexel,
+) -> Result<Option<Dexel>, String> {
     // A column at the edge of the window reads the ones round it.
     let more = cx.model_excess + 3.0 * cell;
-    let stock = Span::of(solids.iter().copied().flatten().flat_map(|t| [t.a, t.b, t.c]));
+    let stock = Span::of(
+        solids
+            .iter()
+            .copied()
+            .flatten()
+            .flat_map(|t| [t.a, t.b, t.c]),
+    );
     let area = swept(path, cx, at).grown(more).meet(stock.grown(more));
     let [x0, y0, x1, y1] = area.0;
     if x1 <= x0 || y1 <= y0 {
         return Ok(None);
     }
     if let Some((bottom, top)) = covers(first, area.meet(stock))
-        && solids.iter().copied().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]).all(|z| z >= bottom - SAME && z <= top + SAME)
+        && solids
+            .iter()
+            .copied()
+            .flatten()
+            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+            .all(|z| z >= bottom - SAME && z <= top + SAME)
     {
         return Ok(None);
     }
-    let (low, high) = (|v: f64| (v / cell).floor() * cell, |v: f64| (v / cell).ceil() * cell);
-    let lattice = Dexel::block(low(x0), low(y0), high(x1), high(y1), cx.stock_top_z, cell).map_err(|e| e.to_string())?;
+    let (low, high) = (
+        |v: f64| (v / cell).floor() * cell,
+        |v: f64| (v / cell).ceil() * cell,
+    );
+    let lattice = Dexel::block(low(x0), low(y0), high(x1), high(y1), cx.stock_top_z, cell)
+        .map_err(|e| e.to_string())?;
     // A first block that is no closed shell bounds nothing, so it takes no part of the others away.
-    let shell = if verify::closed_solids(&[first.to_vec()]) { first } else { &[] };
+    let shell = if verify::closed_solids(&[first.to_vec()]) {
+        first
+    } else {
+        &[]
+    };
     let go = || camcraft_motion::cancel::check_inner().map_err(|e| e.to_string());
     let mut all: Option<DeclaredGaps> = None;
     for solid in solids {
         go()?;
-        all = match (all, crate::rest::gaps_touched(&lattice, solid, (first, shell), go)?) {
+        all = match (
+            all,
+            crate::rest::gaps_touched(&lattice, solid, (first, shell), go)?,
+        ) {
             (Some(all), Some(here)) => Some(all.and(&here)?),
             (all, here) => all.or(here),
         };
@@ -267,15 +455,26 @@ fn grown(dex: &Dexel, by: f64) -> Result<Dexel, String> {
         return Err("the mesh error of the stock is too large".into());
     }
     let (n, nx, ny) = (cells as usize, dex.nx, dex.ny);
-    let high = |of: &dyn Fn(usize) -> f64, at: usize, len: usize| (at.saturating_sub(n)..(at + n + 1).min(len)).map(of).fold(f64::NEG_INFINITY, f64::max);
-    let along: Vec<f64> = (0..nx * ny).map(|k| high(&|i| dex.top_at(i + k / nx * nx), k % nx, nx)).collect();
-    let tops: Vec<f64> = (0..nx * ny).map(|k| high(&|j| along[k % nx + j * nx], k / nx, ny) + by).collect();
+    let high = |of: &dyn Fn(usize) -> f64, at: usize, len: usize| {
+        (at.saturating_sub(n)..(at + n + 1).min(len))
+            .map(of)
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    let along: Vec<f64> = (0..nx * ny)
+        .map(|k| high(&|i| dex.top_at(i + k / nx * nx), k % nx, nx))
+        .collect();
+    let tops: Vec<f64> = (0..nx * ny)
+        .map(|k| high(&|j| along[k % nx + j * nx], k / nx, ny) + by)
+        .collect();
     Ok(dex.with_tops(&tops))
 }
 
 /// The box round `facets`; `None` for no facet, and for a point that is no number.
 pub(super) fn box_round(facets: &[Triangle]) -> Option<Vec<Triangle>> {
-    if facets.iter().any(|t| ![t.a, t.b, t.c].iter().all(|p| p.is_finite())) {
+    if facets
+        .iter()
+        .any(|t| ![t.a, t.b, t.c].iter().all(|p| p.is_finite()))
+    {
         return None;
     }
     let b = crate::setup_align::bounds(facets.iter().flat_map(|t| [t.a, t.b, t.c]))?;
@@ -284,66 +483,183 @@ pub(super) fn box_round(facets: &[Triangle]) -> Option<Vec<Triangle>> {
 
 /// The largest radius of the cutter, the shank and the holder.
 fn widest(cx: &VerifyContext) -> f64 {
-    verify::wide_bands(cx.tool, cx.cutter, cx.model_excess).iter().map(|(_, r)| *r).fold(cx.tool.radius + cx.model_excess.max(0.0), f64::max)
+    verify::wide_bands(cx.tool, cx.cutter, cx.model_excess)
+        .iter()
+        .map(|(_, r)| *r)
+        .fold(cx.tool.radius + cx.model_excess.max(0.0), f64::max)
 }
 
 /// [`rapid_stack::judge`], and then each rapid of the whole tool, each plunge, and the shank and the holder on each feed, at each copy. A note names the first copy where
 /// such a reading finds more.
-pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Range<usize>], raw: &RawStock<'_>, stock: &Stock, prior: Option<&mut PriorCell>, warns: &mut Vec<Warning>) -> Vec<String> {
+pub(super) fn judge(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    raw: &RawStock<'_>,
+    stock: &Stock,
+    prior: Option<&mut PriorCell>,
+    warns: &mut Vec<Warning>,
+) -> Vec<String> {
     rapid_stack::judge(path, cx, bodies, raw, prior, warns);
     let copies = &stock.copies;
-    let Some(first) = raw.solid.filter(|_| !copies.places.is_empty()) else { return Vec::new() };
+    let Some(first) = raw.solid.filter(|_| !copies.places.is_empty()) else {
+        return Vec::new();
+    };
     let carried = raw.carried.carried.as_ref();
-    let (solids, error) = carried.map_or_else(|| (vec![first], 0.0), |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error));
+    let (solids, error) = carried.map_or_else(
+        || (vec![first], 0.0),
+        |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error),
+    );
     // The copies of one folder are on one level. A block of another folder can stand higher along the tool: in a turned setup, and
     // for a tilted tool (#9280).
-    let rise = copies.others.iter().flatten().map(|c| c[2]).fold(0.0, f64::max);
+    let rise = copies
+        .others
+        .iter()
+        .flatten()
+        .map(|c| c[2])
+        .fold(0.0, f64::max);
     // A mesh of unknown fidelity, or one that is no closed shell, bounds nothing: the box round it does.
-    let known = (raw.known || carried.is_some()) && solids.iter().all(|s| verify::closed_solids(&[s.to_vec()]));
-    let round: Option<Vec<Vec<Triangle>>> = if known { Some(Vec::new()) } else { solids.iter().map(|s| box_round(s)).collect() };
+    let known = (raw.known || carried.is_some())
+        && solids.iter().all(|s| verify::closed_solids(&[s.to_vec()]));
+    let round: Option<Vec<Vec<Triangle>>> = if known {
+        Some(Vec::new())
+    } else {
+        solids.iter().map(|s| box_round(s)).collect()
+    };
     let bounded = round.is_some();
     let round = round.unwrap_or_default();
-    let solids = if known { solids } else { round.iter().map(Vec::as_slice).collect() };
+    let solids = if known {
+        solids
+    } else {
+        round.iter().map(Vec::as_slice).collect()
+    };
     let true_shape = known && (carried.is_some() || !raw.carried.boxed);
     let behind = &raw.carried.behind;
     let blocks = copies.blocks_of(&solids, true_shape, behind);
     // With each place on the first block that stands, nothing more stands than the setup reads.
-    let beside = if blocks.as_ref().is_some_and(|b| b.iter().all(|b| behind.on_the_first(*b))) { &ClippedBlocks::NONE } else { behind };
+    let beside = if blocks
+        .as_ref()
+        .is_some_and(|b| b.iter().all(|b| behind.on_the_first(*b)))
+    {
+        &ClippedBlocks::NONE
+    } else {
+        behind
+    };
     // The true side of a round bar stands past the flats of its mesh.
-    let cx = &VerifyContext { model_excess: (raw.excess.max(0.0) + error).max(copies.own_error).max(beside.error), stock_top_z: cx.stock_top_z.max(beside.top()) + rise, ..cx.clone() };
+    let cx = &VerifyContext {
+        model_excess: (raw.excess.max(0.0) + error)
+            .max(copies.own_error)
+            .max(beside.error),
+        stock_top_z: cx.stock_top_z.max(beside.top()) + rise,
+        ..cx.clone()
+    };
     // Carried bodies can sit lower than the bounding box in `raw.solid` (#9539).
-    let carried_first: Vec<Triangle> = carried.map(|_| solids.iter().copied().flatten().copied().collect()).unwrap_or_default();
-    let first = if carried.is_some() { carried_first.as_slice() } else { first };
-    let reach = Span::of(path.moves.iter().flat_map(|m| held(m, cx.gouge_tol))).grown(widest(cx) + 1.0);
-    let near = blocks.and_then(|blocks| copies.at_copies(&blocks, (&solids, beside), reach)).filter(|_| bounded && cx.model_excess.is_finite());
+    let carried_first: Vec<Triangle> = carried
+        .map(|_| solids.iter().copied().flatten().copied().collect())
+        .unwrap_or_default();
+    let first = if carried.is_some() {
+        carried_first.as_slice()
+    } else {
+        first
+    };
+    let reach =
+        Span::of(path.moves.iter().flat_map(|m| held(m, cx.gouge_tol))).grown(widest(cx) + 1.0);
+    let near = blocks
+        .and_then(|blocks| copies.at_copies(&blocks, (&solids, beside), reach))
+        .filter(|_| bounded && cx.model_excess.is_finite());
     // Each copy has the box of the first place under it: nothing stands past that box, when no block of another folder is higher (#9280)
     // and no block of another size stands at a copy (#9445).
-    let on_its_level = copies.others.as_ref().is_some_and(|o| copies.places.iter().map(|(_, c)| c).chain(o).all(|c| c[2] == 0.0));
-    let all_in_it = |at: &[usize]| beside.standing() == Ok(None) && cx.model_excess.is_finite() && !raw.carried.boxed && on_its_level && covers(first, swept(path, cx, at)).is_some();
-    let plunges = copies.plunges.then(|| super::plunge_copies::judge(path, cx, bodies, (&copies.places, copies.cuts.as_ref()), near.as_ref(), &all_in_it, warns)).flatten();
-    let rapids = rapids(path, cx, bodies, (copies, first), near.as_ref(), &all_in_it, warns);
-    let feeds = super::feed_copies::judge(path, cx, bodies, (&copies.places, copies.cuts.as_ref(), first), near.as_ref(), &all_in_it, warns);
+    let on_its_level = copies.others.as_ref().is_some_and(|o| {
+        copies
+            .places
+            .iter()
+            .map(|(_, c)| c)
+            .chain(o)
+            .all(|c| c[2] == 0.0)
+    });
+    let all_in_it = |at: &[usize]| {
+        beside.standing() == Ok(None)
+            && cx.model_excess.is_finite()
+            && !raw.carried.boxed
+            && on_its_level
+            && covers(first, swept(path, cx, at)).is_some()
+    };
+    let plunges = copies
+        .plunges
+        .then(|| {
+            super::plunge_copies::judge(
+                path,
+                cx,
+                bodies,
+                (&copies.places, copies.cuts.as_ref()),
+                near.as_ref(),
+                &all_in_it,
+                warns,
+            )
+        })
+        .flatten();
+    let rapids = rapids(
+        path,
+        cx,
+        bodies,
+        (copies, first),
+        near.as_ref(),
+        &all_in_it,
+        warns,
+    );
+    let feeds = super::feed_copies::judge(
+        path,
+        cx,
+        bodies,
+        (&copies.places, copies.cuts.as_ref(), first),
+        near.as_ref(),
+        &all_in_it,
+        warns,
+    );
     rapids.into_iter().chain(plunges).chain(feeds).collect()
 }
 
 /// Each rapid of the whole tool at each copy, against the solids `near`; `None` where they cannot be read.
-fn rapids(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Range<usize>], (copies, first): (&Copies, &[Triangle]), near: Option<&AtCopies>, all_in_it: &dyn Fn(&[usize]) -> bool, warns: &mut Vec<Warning>) -> Option<String> {
+fn rapids(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    (copies, first): (&Copies, &[Triangle]),
+    near: Option<&AtCopies>,
+    all_in_it: &dyn Fn(&[usize]) -> bool,
+    warns: &mut Vec<Warning>,
+) -> Option<String> {
     let low = verify::rapid_suspects(path, cx, None, Reads::Whole);
     if low.is_empty() {
         return None;
     }
     let Some(near) = near else {
-        return if all_in_it(&low) { None } else { unread(path, cx, &low, warns) };
+        return if all_in_it(&low) {
+            None
+        } else {
+            unread(path, cx, &low, warns)
+        };
     };
     let mut hit: Vec<Vec<usize>> = Vec::with_capacity(near.solids.len());
     for s in &near.solids {
         if camcraft_motion::cancel::check_inner().is_err() {
             return unread(path, cx, &low, warns);
         }
-        hit.push(verify::rapid_unproved(path, cx, std::slice::from_ref(s), 0.0, &low, Reads::Whole));
+        hit.push(verify::rapid_unproved(
+            path,
+            cx,
+            std::slice::from_ref(s),
+            0.0,
+            &low,
+            Reads::Whole,
+        ));
     }
     let cell = side(path, cx, &low);
-    let exact = VerifyContext { model_excess: 0.0, stock_top_z: cx.stock_top_z + cx.model_excess, ..cx.clone() };
+    let exact = VerifyContext {
+        model_excess: 0.0,
+        stock_top_z: cx.stock_top_z + cx.model_excess,
+        ..cx.clone()
+    };
     let mut said = None;
     for ((n, at), mine) in copies.places.iter().zip(&near.of) {
         let met = || mine.iter().filter(|k| !hit[**k].is_empty());
@@ -355,14 +671,32 @@ fn rapids(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Range<usize>]
         }
         let solids: Vec<&[Triangle]> = met().map(|k| near.solids[*k].as_slice()).collect();
         let before = warns.len();
-        match past_the_first(path, cx, (&struck, cell), (&solids, first), |dex| match &copies.cuts {
-            Some(cuts) => cuts.cut(*at, dex),
-            None => dex,
-        }) {
+        match past_the_first(
+            path,
+            cx,
+            (&struck, cell),
+            (&solids, first),
+            |dex| match &copies.cuts {
+                Some(cuts) => cuts.cut(*at, dex),
+                None => dex,
+            },
+        ) {
             Ok(None) => {}
             Ok(Some(grid)) => {
-                let standing = StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) };
-                verify::rapid_hits(path, &exact, bodies, (&struck, Reads::Whole), &standing, warns);
+                let standing = StandingStock {
+                    solid: None,
+                    outline: None,
+                    facets: None,
+                    prior: Some(&Columns::of_grid(&grid)),
+                };
+                verify::rapid_hits(
+                    path,
+                    &exact,
+                    bodies,
+                    (&struck, Reads::Whole),
+                    &standing,
+                    warns,
+                );
             }
             Err(_) => return unread(path, cx, &low, warns),
         }
@@ -382,15 +716,37 @@ pub(super) const SHOWN: &str = "a copy of another pattern folder shows a block h
 
 /// The copy `n` at `at` for a note, or [`SHOWN`].
 pub(super) fn whose(places: &[(u32, V)], n: u32, at: V) -> String {
-    if places.len() > 1 || at != [0.0; 3] { format!("copy {n} of the pattern folder") } else { SHOWN.to_owned() }
+    if places.len() > 1 || at != [0.0; 3] {
+        format!("copy {n} of the pattern folder")
+    } else {
+        SHOWN.to_owned()
+    }
 }
 
 /// The stock at the copies cannot be read, so no low rapid is clear.
-fn unread(path: &Toolpath, cx: &VerifyContext, low: &[usize], warns: &mut Vec<Warning>) -> Option<String> {
+fn unread(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    low: &[usize],
+    warns: &mut Vec<Warning>,
+) -> Option<String> {
     let stack = verify::rapid_stack_suspects(path, cx, None);
-    let named = |at: usize| warns.iter().any(|w| matches!(*w, Warning::ShankHit { at: i, .. } | Warning::RapidInStock { at: i } if i == at));
+    let named = |at: usize| {
+        warns.iter().any(|w| matches!(*w, Warning::ShankHit { at: i, .. } | Warning::RapidInStock { at: i } if i == at))
+    };
     let new: Vec<usize> = low.iter().copied().filter(|at| !named(*at)).collect();
-    warns.extend(new.iter().map(|&at| if stack.contains(&at) { Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 } } else { Warning::RapidInStock { at } }));
+    warns.extend(new.iter().map(|&at| {
+        if stack.contains(&at) {
+            Warning::ShankHit {
+                at,
+                part: false,
+                point: None,
+                short_mm: 0.0,
+            }
+        } else {
+            Warning::RapidInStock { at }
+        }
+    }));
     (!new.is_empty()).then(|| "the stock at the copies of the pattern folder cannot be read, so each rapid under the stock top is held - put the R plane and the Retract over the stock".to_owned())
 }
 
@@ -401,8 +757,16 @@ mod tests {
     /// The bottom at Z0 adds nothing to the volume, so without it only the check for a closed shell refuses the box.
     #[test]
     fn a_block_with_no_bottom_covers_nothing() {
-        let mut block = crate::geometry::cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 30.0)).facets.to_vec();
-        let (over, past) = (Span([-10.0, -10.0, 10.0, 10.0]), Span([40.0, -10.0, 51.0, 10.0]));
+        let mut block = crate::geometry::cube(
+            Point3::new(-50.0, -20.0, 0.0),
+            Point3::new(50.0, 20.0, 30.0),
+        )
+        .facets
+        .to_vec();
+        let (over, past) = (
+            Span([-10.0, -10.0, 10.0, 10.0]),
+            Span([40.0, -10.0, 51.0, 10.0]),
+        );
         assert_eq!(covers(&block, over), Some((0.0, 30.0)));
         assert_eq!(covers(&block, past), None, "past the end of the block");
         block.retain(|t| [t.a, t.b, t.c].iter().any(|p| p.z > 0.0));

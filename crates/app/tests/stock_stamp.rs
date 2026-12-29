@@ -50,7 +50,8 @@ fn contour() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -60,20 +61,46 @@ fn contour() -> OpParams {
 }
 
 fn block(dz: f64) -> StockShape {
-    StockShape::Box { dx: 100.0, dy: 100.0, dz }
+    StockShape::Box {
+        dx: 100.0,
+        dy: 100.0,
+        dz,
+    }
 }
 
 /// The contour generated clean beside a block standing to its top.
 fn generated() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, block(5.0), Default::default()).expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), contour());
+    h.execute(
+        &world,
+        SetStock::new(&world, block(5.0), Default::default()).expect("box stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let cmd = CreateOperation::new(
+        &world,
+        "Contour1",
+        "EM-0600-4FL",
+        SrcRef::Entity("part".into()),
+        contour(),
+    );
     h.execute(&world, cmd.expect("create contour"));
-    h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Contour1").expect("generate"),
+    );
     assert_eq!(status(&world), OpStatus::Ok, "the fixture generates Ok");
     (world, h)
 }
@@ -84,7 +111,10 @@ fn status(world: &World) -> OpStatus {
 }
 
 fn post(world: &World, tag: &str) -> Result<(), String> {
-    let p = std::env::temp_dir().join(format!("camcraft-stockstamp-{tag}-{}.nc", std::process::id()));
+    let p = std::env::temp_dir().join(format!(
+        "camcraft-stockstamp-{tag}-{}.nc",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&p);
     let r = posting::post_setup(world, &p).map(|_| ());
     let _ = std::fs::remove_file(&p);
@@ -97,30 +127,60 @@ fn enlarging_the_stock_over_a_contours_dive_stales_it_and_blocks_the_post() {
     assert!(post(&world, "before").is_ok(), "the clean contour posts");
     // The block grows to Z 10: the rapid 10 -> 7 beside the box now
     // dives through 3 mm of uncut stock the cached verdict never saw.
-    h.execute(&world, SetStock::new(&world, block(10.0), Default::default()).expect("taller stock"));
-    assert_eq!(status(&world), OpStatus::Stale, "the verdict was judged against the old stock");
+    h.execute(
+        &world,
+        SetStock::new(&world, block(10.0), Default::default()).expect("taller stock"),
+    );
+    assert_eq!(
+        status(&world),
+        OpStatus::Stale,
+        "the verdict was judged against the old stock"
+    );
     match post(&world, "grown") {
         Ok(()) => panic!("a contour judged against the old stock posted"),
-        Err(e) => assert!(e.contains("Contour1") && e.contains("regenerate"), "refused, but not as stale: {e}"),
+        Err(e) => assert!(
+            e.contains("Contour1") && e.contains("regenerate"),
+            "refused, but not as stale: {e}"
+        ),
     }
 }
 
 #[test]
 fn moving_the_stock_stales_the_contour() {
     let (world, mut h) = generated();
-    let at = camcraft_app::schema::Location { pos: Point3::new(5.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, block(5.0), at).expect("moved stock"));
-    assert_eq!(status(&world), OpStatus::Stale, "a moved stock is a moved input");
+    let at = camcraft_app::schema::Location {
+        pos: Point3::new(5.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, block(5.0), at).expect("moved stock"),
+    );
+    assert_eq!(
+        status(&world),
+        OpStatus::Stale,
+        "a moved stock is a moved input"
+    );
 }
 
 #[test]
 fn undoing_the_stock_edit_returns_the_contour_to_ok() {
     let (world, mut h) = generated();
-    h.execute(&world, SetStock::new(&world, block(10.0), Default::default()).expect("taller stock"));
+    h.execute(
+        &world,
+        SetStock::new(&world, block(10.0), Default::default()).expect("taller stock"),
+    );
     assert_eq!(status(&world), OpStatus::Stale);
     assert!(h.undo(&world), "the stock edit undoes");
-    assert_eq!(status(&world), OpStatus::Ok, "the stock the verdict read is back");
-    assert!(post(&world, "undone").is_ok(), "and the program posts again");
+    assert_eq!(
+        status(&world),
+        OpStatus::Ok,
+        "the stock the verdict read is back"
+    );
+    assert!(
+        post(&world, "undone").is_ok(),
+        "and the program posts again"
+    );
 }
 
 /// #5787: a project saved straight after Generate opens with nothing
@@ -133,9 +193,18 @@ fn a_turned_stock_saved_after_generate_reopens_ok() {
     let mut stale = Vec::new();
     for d in 1..=89 {
         let rot = camcraft_app::geometry::quat_from_yaw(f64::from(d).to_radians());
-        let at = camcraft_app::schema::Location { rot, ..Default::default() };
-        h.execute(&world, SetStock::new(&world, block(5.0), at).expect("turned stock"));
-        h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+        let at = camcraft_app::schema::Location {
+            rot,
+            ..Default::default()
+        };
+        h.execute(
+            &world,
+            SetStock::new(&world, block(5.0), at).expect("turned stock"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "Contour1").expect("generate"),
+        );
         assert_eq!(status(&world), OpStatus::Ok, "{d} deg: generated Ok");
         let text = camcraft_app::project::save_text(&world).expect("save");
         let loaded = camcraft_app::world::new_world();
@@ -144,7 +213,10 @@ fn a_turned_stock_saved_after_generate_reopens_ok() {
             stale.push(d);
         }
     }
-    assert!(stale.is_empty(), "turns that reopen Stale after a save straight after Generate: {stale:?}");
+    assert!(
+        stale.is_empty(),
+        "turns that reopen Stale after a save straight after Generate: {stale:?}"
+    );
 }
 
 /// #5787, the route of the report: the setup's stock is taken from the part,
@@ -153,18 +225,49 @@ fn a_turned_stock_saved_after_generate_reopens_ok() {
 fn a_turned_part_saved_after_generate_reopens_ok() {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    let from_part = StockShape::FromModel { source: "part".into() };
-    h.execute(&world, SetStock::new(&world, from_part, Default::default()).expect("stock from the part"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), contour());
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    let from_part = StockShape::FromModel {
+        source: "part".into(),
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, from_part, Default::default()).expect("stock from the part"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    let cmd = CreateOperation::new(
+        &world,
+        "Contour1",
+        "EM-0600-4FL",
+        SrcRef::Entity("part".into()),
+        contour(),
+    );
     h.execute(&world, cmd.expect("create contour"));
     let mut stale = Vec::new();
     for d in 1..=89 {
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, f64::from(d)]).expect("turn part"));
-        h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, f64::from(d)])
+                .expect("turn part"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "Contour1").expect("generate"),
+        );
         assert_eq!(status(&world), OpStatus::Ok, "{d} deg: generated Ok");
         let text = camcraft_app::project::save_text(&world).expect("save");
         let loaded = camcraft_app::world::new_world();
@@ -173,12 +276,22 @@ fn a_turned_part_saved_after_generate_reopens_ok() {
             stale.push(d);
         }
     }
-    assert!(stale.is_empty(), "part turns that reopen Stale after a save straight after Generate: {stale:?}");
+    assert!(
+        stale.is_empty(),
+        "part turns that reopen Stale after a save straight after Generate: {stale:?}"
+    );
 }
 
 #[test]
 fn the_work_material_is_not_a_stock_input() {
     let (world, mut h) = generated();
-    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::MildSteel)).expect("material"));
-    assert_eq!(status(&world), OpStatus::Ok, "the material name never reached the verdict");
+    h.execute(
+        &world,
+        SetWorkMaterial::new(&world, Some(WorkMaterial::MildSteel)).expect("material"),
+    );
+    assert_eq!(
+        status(&world),
+        OpStatus::Ok,
+        "the material name never reached the verdict"
+    );
 }

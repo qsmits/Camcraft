@@ -24,8 +24,15 @@ fn with_setup3(source: Source) -> Doc {
     let mut d = Doc::new(30.0, None);
     drill_tool(&mut d);
     let w = &d.world;
-    d.history.execute(w, CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
-    assert_eq!((stored(w, "Setup3"), effective(w, "Setup3")), (None, Some(StockSource::Own)), "the default in the same hold");
+    d.history.execute(
+        w,
+        CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"),
+    );
+    assert_eq!(
+        (stored(w, "Setup3"), effective(w, "Setup3")),
+        (None, Some(StockSource::Own)),
+        "the default in the same hold"
+    );
     let picks: &[StockSource] = match source {
         Source::NotPicked => &[],
         // A source that is in use cannot be picked again.
@@ -33,7 +40,10 @@ fn with_setup3(source: Source) -> Doc {
         Source::FromPrevious => &[StockSource::FromPrevious],
     };
     for pick in picks {
-        d.history.execute(w, SetSetupStockSource::new(w, "Setup3", *pick).expect("stock"));
+        d.history.execute(
+            w,
+            SetSetupStockSource::new(w, "Setup3", *pick).expect("stock"),
+        );
     }
     assert_eq!(stored(w, "Setup3").is_some(), source != Source::NotPicked);
     d
@@ -55,7 +65,11 @@ fn job(source: Source, drill: &str, slot: &str, on: &'static [u32]) -> Doc {
         hole(&mut d);
     }
     // In the order of the program.
-    let ops = if drill < slot { ["Drill1", "Slot2"] } else { ["Slot2", "Drill1"] };
+    let ops = if drill < slot {
+        ["Drill1", "Slot2"]
+    } else {
+        ["Slot2", "Drill1"]
+    };
     ops.into_iter().for_each(|name| d.generate(name));
     d
 }
@@ -67,7 +81,12 @@ fn read(drill: &str, slot: &str) -> Vec<(Source, bool, &'static str)> {
         assert!(d.fresh("Drill1") && d.fresh("Slot2"), "{source:?}");
         let said = match post(&d) {
             Ok(()) => "posts",
-            Err(why) if why.contains("Drill1") && (why.contains("shank/holder") || why.contains("travels through stock")) => "held",
+            Err(why)
+                if why.contains("Drill1")
+                    && (why.contains("shank/holder") || why.contains("travels through stock")) =>
+            {
+                "held"
+            }
             Err(_) => "refused for another reason",
         };
         (source, is_hit(&d), said)
@@ -78,13 +97,19 @@ fn read(drill: &str, slot: &str) -> Vec<(Source, bool, &'static str)> {
 /// The job of the issue.
 #[test]
 fn a_block_that_a_later_setup_in_the_same_hold_shows_is_held() {
-    assert_eq!(read("Setup1", "Setup3"), EACH.map(|source| (source, true, "held")));
+    assert_eq!(
+        read("Setup1", "Setup3"),
+        EACH.map(|source| (source, true, "held"))
+    );
 }
 
 /// The other way round: the folder is in Setup1, and the drill comes in Setup3.
 #[test]
 fn a_block_that_an_earlier_setup_in_the_same_hold_shows_is_held() {
-    assert_eq!(read("Setup3", "Setup1"), EACH.map(|source| (source, true, "held")));
+    assert_eq!(
+        read("Setup3", "Setup1"),
+        EACH.map(|source| (source, true, "held"))
+    );
 }
 
 /// Copies 1 and 2 are on the first block: no verdict, and no operation is out of date.
@@ -96,10 +121,19 @@ fn copies_on_the_first_block_change_no_verdict_in_the_same_hold() {
             assert!(!is_hit(&d), "{source:?}, {drill}: only copy 1");
             post(&d).unwrap_or_else(|e| panic!("{source:?}, {drill}: {e}"));
             switch_of(&mut d, "Slot2", 2, true);
-            assert!(d.fresh("Drill1"), "{source:?}, {drill}: copy 2 is on the first block");
+            assert!(
+                d.fresh("Drill1"),
+                "{source:?}, {drill}: copy 2 is on the first block"
+            );
             switch_of(&mut d, "Slot2", 3, true);
-            assert!(!d.fresh("Drill1"), "{source:?}, {drill}: copy 3 has a block of its own");
-            assert!(post(&d).is_err(), "{source:?}, {drill}: the old path is held");
+            assert!(
+                !d.fresh("Drill1"),
+                "{source:?}, {drill}: copy 3 has a block of its own"
+            );
+            assert!(
+                post(&d).is_err(),
+                "{source:?}, {drill}: the old path is held"
+            );
         }
     }
 }
@@ -111,14 +145,29 @@ fn a_new_block_on_the_way_ends_the_stock() {
         let mut d = Doc::new(30.0, None);
         drill_tool(&mut d);
         let w = &d.world;
-        d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [180.0, 0.0, 0.0]).expect("over"));
+        d.history.execute(
+            w,
+            AlignPartToSetup::angles(w, "Setup2", [180.0, 0.0, 0.0]).expect("over"),
+        );
         if effective(w, "Setup2") != Some(StockSource::Own) {
-            d.history.execute(w, SetSetupStockSource::new(w, "Setup2", StockSource::Own).expect("own stock"));
+            d.history.execute(
+                w,
+                SetSetupStockSource::new(w, "Setup2", StockSource::Own).expect("own stock"),
+            );
         }
-        d.history.execute(w, CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
-        d.history.execute(w, AlignPartToSetup::angles(w, "Setup3", [0.0; 3]).expect("back"));
+        d.history.execute(
+            w,
+            CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"),
+        );
+        d.history.execute(
+            w,
+            AlignPartToSetup::angles(w, "Setup3", [0.0; 3]).expect("back"),
+        );
         if effective(w, "Setup3") != Some(StockSource::Own) {
-            d.history.execute(w, SetSetupStockSource::new(w, "Setup3", StockSource::Own).expect("own stock"));
+            d.history.execute(
+                w,
+                SetSetupStockSource::new(w, "Setup3", StockSource::Own).expect("own stock"),
+            );
         }
         JOB.slot_in(&mut d, slot);
         d.activate(drill);
@@ -134,19 +183,37 @@ fn a_new_block_on_the_way_ends_the_stock() {
 #[test]
 fn a_block_of_an_earlier_setup_is_read_through_the_turn() {
     let sides = [([0.0, -1.0, 0.0], true), ([0.0, 1.0, 0.0], false)];
-    for ((dir, hit), between) in sides.into_iter().flat_map(|side| [(side, true), (side, false)]) {
+    for ((dir, hit), between) in sides
+        .into_iter()
+        .flat_map(|side| [(side, true), (side, false)])
+    {
         let mut d = Doc::new(30.0, None);
         drill_tool(&mut d);
         let w = &d.world;
-        d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
-        d.history.execute(w, CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
-        assert_eq!((effective(w, "Setup2"), effective(w, "Setup3")), (Some(StockSource::FromPrevious), Some(StockSource::Own)));
+        d.history.execute(
+            w,
+            AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 90.0]).expect("turn"),
+        );
+        d.history.execute(
+            w,
+            CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"),
+        );
+        assert_eq!(
+            (effective(w, "Setup2"), effective(w, "Setup3")),
+            (Some(StockSource::FromPrevious), Some(StockSource::Own))
+        );
         Later { dir, ..JOB }.slot_in(&mut d, "Setup1");
         d.generate("Slot2");
         if between {
             d.activate("Setup2");
             let w = &d.world;
-            let hole = CreateOperation::new(w, "Drill2", "Drill", SrcRef::Entity("part".into()), drill(0.0, 30.0, 3.0));
+            let hole = CreateOperation::new(
+                w,
+                "Drill2",
+                "Drill",
+                SrcRef::Entity("part".into()),
+                drill(0.0, 30.0, 3.0),
+            );
             d.history.execute(w, hole.expect("drill"));
             d.generate("Drill2");
         }
@@ -154,12 +221,23 @@ fn a_block_of_an_earlier_setup_is_read_through_the_turn() {
         let mut holes = drill(0.0, 12.0, 3.0);
         if let OpParams::Drill { top_z, holes, .. } = &mut holes {
             *top_z = Height::fixed(12.0);
-            holes.iter_mut().zip([-30.0, 30.0]).for_each(|(hole, y)| hole.xy = Point2::new(-JOB.y, y));
+            holes
+                .iter_mut()
+                .zip([-30.0, 30.0])
+                .for_each(|(hole, y)| hole.xy = Point2::new(-JOB.y, y));
         }
         let w = &d.world;
-        d.history.execute(w, CreateOperation::new(w, "Drill1", "Drill", SrcRef::Entity("part".into()), holes).expect("drill"));
+        d.history.execute(
+            w,
+            CreateOperation::new(w, "Drill1", "Drill", SrcRef::Entity("part".into()), holes)
+                .expect("drill"),
+        );
         d.generate("Drill1");
-        assert_eq!(is_hit(&d), hit, "{dir:?}, an operation in Setup2: {between}");
+        assert_eq!(
+            is_hit(&d),
+            hit,
+            "{dir:?}, an operation in Setup2: {between}"
+        );
     }
 }
 
@@ -169,8 +247,16 @@ fn a_setup_on_a_different_machine_shows_no_block() {
     for (drill, slot) in [("Setup1", "Setup3"), ("Setup3", "Setup1")] {
         let mut d = with_setup3(Source::NotPicked);
         let w = &d.world;
-        let other = camcraft_app::machine::Machine { model: "Other".into(), kind: Some("mill".into()), ..Default::default() };
-        let mount = camcraft_app::commands::SetSetupMachine::new(w, "Setup3", Some(("other.mch".into(), Some(other))));
+        let other = camcraft_app::machine::Machine {
+            model: "Other".into(),
+            kind: Some("mill".into()),
+            ..Default::default()
+        };
+        let mount = camcraft_app::commands::SetSetupMachine::new(
+            w,
+            "Setup3",
+            Some(("other.mch".into(), Some(other))),
+        );
         d.history.execute(w, mount.expect("machine"));
         JOB.slot_in(&mut d, slot);
         d.activate(drill);

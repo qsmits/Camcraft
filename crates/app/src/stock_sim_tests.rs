@@ -135,10 +135,19 @@ fn the_bull_corner_rides_only_a_bull() {
     // zero corner is the flat disc exactly, every other kind is None,
     // and a nonsense corner refuses by name.
     let cat = crate::tools::catalog();
-    let get = |n: &str| cat.iter().find(|(k, _)| *k == n).map(|(_, t)| t.clone()).unwrap();
+    let get = |n: &str| {
+        cat.iter()
+            .find(|(k, _)| *k == n)
+            .map(|(_, t)| t.clone())
+            .unwrap()
+    };
     assert_eq!(bull_corner(&get("BB-1000-R1")), Ok(Some(1.0)));
     assert_eq!(bull_corner(&get("EM-1000-4FL")), Ok(None));
-    assert_eq!(bull_corner(&get("BN-1000")), Ok(None), "a ball is its own atom");
+    assert_eq!(
+        bull_corner(&get("BN-1000")),
+        Ok(None),
+        "a ball is its own atom"
+    );
     let mut square = get("BB-1000-R1");
     square.corner_r = 0.0;
     assert_eq!(bull_corner(&square), Ok(None));

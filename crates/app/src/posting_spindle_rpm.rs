@@ -23,7 +23,16 @@ pub const fn spins_spindle(kind: crate::tools::ToolKind) -> bool {
 #[must_use]
 pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
     // A torch or wire states rpm 0 by law (#670, #2011): no spindle word, like a probe.
-    if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) { 0.0 } else { tool.rpm }
+    if matches!(
+        tool.kind,
+        crate::tools::ToolKind::Probe
+            | crate::tools::ToolKind::Torch
+            | crate::tools::ToolKind::Wire
+    ) {
+        0.0
+    } else {
+        tool.rpm
+    }
 }
 
 /// The spindle speed a program commands for `op` with `tool`, rpm (#5172):
@@ -43,11 +52,16 @@ pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) 
 /// the material in force on the operation's setup (`cutting_rows::rpm_in`).
 /// Every consumer of the S word reads this one answer.
 #[must_use]
-pub fn posted_rpm_in(world: &flecs_ecs::prelude::World, op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
+pub fn posted_rpm_in(
+    world: &flecs_ecs::prelude::World,
+    op: &crate::schema::Operation,
+    tool: &crate::tools::Tool,
+) -> f64 {
     if !spins_spindle(tool.kind) {
         0.0
     } else {
-        op.spindle_rpm.unwrap_or_else(|| crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool))
+        op.spindle_rpm
+            .unwrap_or_else(|| crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool))
     }
 }
 
@@ -73,7 +87,10 @@ pub const SYNCED_FEED_REFUSAL: &str = "a tapping cycle feeds at the tool's pitch
 /// The lead of a turned thread is posted per revolution, and a thread
 /// mill's feed is a stated number, so neither is of this class.
 #[must_use]
-pub fn feed_depends_on_spindle(params: &crate::operation::OpParams, tool_kind: Option<crate::tools::ToolKind>) -> bool {
+pub fn feed_depends_on_spindle(
+    params: &crate::operation::OpParams,
+    tool_kind: Option<crate::tools::ToolKind>,
+) -> bool {
     use crate::drilling::CycleChoice;
     match params {
         crate::operation::OpParams::Drill { cycle, .. } => match cycle {

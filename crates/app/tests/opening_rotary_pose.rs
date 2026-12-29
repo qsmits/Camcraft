@@ -10,12 +10,12 @@
 //! Gate map: covers app::posting (generate + post seam), motion stamp
 //! opening pose, post::dump, assets/posts/fanuc.cps.
 
-use camcraft_app::cl::{is_vertical, MoveKind, Toolpath};
+use camcraft_app::cl::{MoveKind, Toolpath, is_vertical};
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
     SetStock, SetWcsOrigin,
 };
-use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_from_axis_angle, IDENTITY_Q};
+use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, quat_from_axis_angle};
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -39,7 +39,15 @@ fn cap_facets() -> Vec<Triangle> {
     let ring = |k: usize| -> Vec<Point3> {
         let ph = max * k as f64 / nl as f64;
         let (z, rr) = (rad * ph.cos(), rad * ph.sin());
-        (0..nc).map(|j| s(rr * (TAU * j as f64 / nc as f64).cos(), rr * (TAU * j as f64 / nc as f64).sin(), z)).collect()
+        (0..nc)
+            .map(|j| {
+                s(
+                    rr * (TAU * j as f64 / nc as f64).cos(),
+                    rr * (TAU * j as f64 / nc as f64).sin(),
+                    z,
+                )
+            })
+            .collect()
     };
     let (apex, first, mut f) = (s(0.0, 0.0, rad), ring(1), Vec::new());
     for j in 0..nc {
@@ -65,17 +73,34 @@ fn blade_facets() -> Vec<Triangle> {
     const TAU: f64 = std::f64::consts::TAU;
     let (rad, x_len, nc, nx) = (12.0, 24.0, 16usize, 6usize);
     let v = |j: usize, i: usize| {
-        Point3::new(-x_len + 2.0 * x_len * i as f64 / nx as f64, rad * (TAU * j as f64 / nc as f64).cos(), rad * (TAU * j as f64 / nc as f64).sin())
+        Point3::new(
+            -x_len + 2.0 * x_len * i as f64 / nx as f64,
+            rad * (TAU * j as f64 / nc as f64).cos(),
+            rad * (TAU * j as f64 / nc as f64).sin(),
+        )
     };
     let mut f = Vec::new();
     for j in 0..nc {
         for i in 0..nx {
-            let (a, b, c, d) = (v(j, i), v((j + 1) % nc, i), v((j + 1) % nc, i + 1), v(j, i + 1));
+            let (a, b, c, d) = (
+                v(j, i),
+                v((j + 1) % nc, i),
+                v((j + 1) % nc, i + 1),
+                v(j, i + 1),
+            );
             f.push(Triangle::new(a, b, c));
             f.push(Triangle::new(a, c, d));
         }
-        f.push(Triangle::new(Point3::new(x_len, 0.0, 0.0), v(j, nx), v((j + 1) % nc, nx)));
-        f.push(Triangle::new(Point3::new(-x_len, 0.0, 0.0), v((j + 1) % nc, 0), v(j, 0)));
+        f.push(Triangle::new(
+            Point3::new(x_len, 0.0, 0.0),
+            v(j, nx),
+            v((j + 1) % nc, nx),
+        ));
+        f.push(Triangle::new(
+            Point3::new(-x_len, 0.0, 0.0),
+            v((j + 1) % nc, 0),
+            v(j, 0),
+        ));
     }
     f
 }
@@ -84,25 +109,68 @@ fn blade_facets() -> Vec<Triangle> {
 fn document(facets: Vec<Triangle>, stock: (StockShape, Location)) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
-    let tool = catalog().into_iter().find(|(n, _)| *n == BALL).map(|(_, t)| t).expect("ball");
-    h.execute(&world, ok(AddTool::new(&world, BALL, tool.clone()), "add tool"));
-    let swarf = Tool { flute_len: 60.0, shank_d: tool.diameter, ..tool };
-    h.execute(&world, ok(AddTool::new(&world, SWARF_BALL, swarf), "add swarf tool"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", Mesh::from_facets(facets)),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == BALL)
+        .map(|(_, t)| t)
+        .expect("ball");
+    h.execute(
+        &world,
+        ok(AddTool::new(&world, BALL, tool.clone()), "add tool"),
+    );
+    let swarf = Tool {
+        flute_len: 60.0,
+        shank_d: tool.diameter,
+        ..tool
+    };
+    h.execute(
+        &world,
+        ok(AddTool::new(&world, SWARF_BALL, swarf), "add swarf tool"),
+    );
     h.execute(&world, ok(CreateSetup::new(&world, None, None), "Setup1"));
     let mch = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
-    h.execute(&world, ok(LoadMachine::from_file(&world, &mch), "mount tilthead"));
-    h.execute(&world, ok(SetWcsOrigin::new(&world, Location { pos: Point3::new(0.0, 0.0, 50.0), rot: IDENTITY_Q }), "G54"));
+    h.execute(
+        &world,
+        ok(LoadMachine::from_file(&world, &mch), "mount tilthead"),
+    );
+    h.execute(
+        &world,
+        ok(
+            SetWcsOrigin::new(
+                &world,
+                Location {
+                    pos: Point3::new(0.0, 0.0, 50.0),
+                    rot: IDENTITY_Q,
+                },
+            ),
+            "G54",
+        ),
+    );
     h.execute(&world, ok(SetStock::new(&world, stock.0, stock.1), "stock"));
     (world, h)
 }
 
 fn generate(world: &World, h: &mut History, tool: &str, params: OpParams) -> Toolpath {
-    h.execute(world, ok(CreateOperation::new(world, "OP", tool, SrcRef::Entity("part".into()), params), "create"));
+    h.execute(
+        world,
+        ok(
+            CreateOperation::new(world, "OP", tool, SrcRef::Entity("part".into()), params),
+            "create",
+        ),
+    );
     h.execute(world, ok(GenerateOperation::new(world, "OP"), "generate"));
     let e = model::find_by_name(world, "OP").expect("op");
-    let cached = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("no path: {:?}", operation::status_of(world, &e)));
-    assert!(!cached.warnings.iter().any(|w| w.blocks_post()), "blocking warnings {:?}", cached.warnings);
+    let cached = model::toolpath_of(world, &e)
+        .unwrap_or_else(|| panic!("no path: {:?}", operation::status_of(world, &e)));
+    assert!(
+        !cached.warnings.iter().any(|w| w.blocks_post()),
+        "blocking warnings {:?}",
+        cached.warnings
+    );
     cached.path
 }
 
@@ -119,7 +187,9 @@ fn opening_states_rotaries_before_first_tilted_feed(kind: &str, world: &World, p
     let out = std::env::temp_dir().join(format!("camcraft_3300_{kind}_{}.nc", std::process::id()));
     let posted = posting::post_script(world, &out, FANUC);
     let _ = std::fs::remove_file(&out);
-    let prog = posted.unwrap_or_else(|e| panic!("{kind}: the Fanuc post must post the program: {e}")).program;
+    let prog = posted
+        .unwrap_or_else(|e| panic!("{kind}: the Fanuc post must post the program: {e}"))
+        .program;
     let lines: Vec<&str> = prog.lines().collect();
     // The stream: every move before the first lean states the Z column.
     let first_lean = path
@@ -128,9 +198,16 @@ fn opening_states_rotaries_before_first_tilted_feed(kind: &str, world: &World, p
         .position(|m| m.axis.is_some_and(|a| !is_vertical(&a)))
         .unwrap_or_else(|| panic!("{kind}: the case must lean"));
     for (i, m) in path.moves[..first_lean].iter().enumerate() {
-        assert!(m.axis.is_some_and(|a| is_vertical(&a)), "{kind}: opening move {i} states no upright pose: {m:?}");
+        assert!(
+            m.axis.is_some_and(|a| is_vertical(&a)),
+            "{kind}: opening move {i} states no upright pose: {m:?}"
+        );
     }
-    assert_eq!(path.moves[0].kind, MoveKind::Rapid, "{kind}: the opening move is a positioning rapid");
+    assert_eq!(
+        path.moves[0].kind,
+        MoveKind::Rapid,
+        "{kind}: the opening move is a positioning rapid"
+    );
     let zero = lines
         .iter()
         .position(|l| has_word(l, 'A', Some(0.0)) && has_word(l, 'B', Some(0.0)))
@@ -139,28 +216,61 @@ fn opening_states_rotaries_before_first_tilted_feed(kind: &str, world: &World, p
         .iter()
         .position(|l| l.starts_with("G01") && (has_word(l, 'A', None) || has_word(l, 'B', None)))
         .unwrap_or_else(|| panic!("{kind}: a tilted feed posts:\n{prog}"));
-    assert!(zero < first_g01_turn, "{kind}: A0 B0 comes before the first tilted feed:\n{prog}");
-    assert!(lines[zero].starts_with("G00"), "{kind}: the zero rides a rapid: {}\n{prog}", lines[zero]);
     assert!(
-        lines[..zero].iter().any(|l| l.starts_with("G00") && has_word(l, 'Z', None) && !has_word(l, 'X', None)),
+        zero < first_g01_turn,
+        "{kind}: A0 B0 comes before the first tilted feed:\n{prog}"
+    );
+    assert!(
+        lines[zero].starts_with("G00"),
+        "{kind}: the zero rides a rapid: {}\n{prog}",
+        lines[zero]
+    );
+    assert!(
+        lines[..zero]
+            .iter()
+            .any(|l| l.starts_with("G00") && has_word(l, 'Z', None) && !has_word(l, 'X', None)),
         "{kind}: the tool retracts to a clearance before the rotaries move:\n{prog}"
     );
 }
 
 fn finish5d_heights() -> (Height, Height) {
-    (Height::of(HeightReference::TopOfModel, -0.5), Height::of(HeightReference::TopOfModel, -2.5))
+    (
+        Height::of(HeightReference::TopOfModel, -0.5),
+        Height::of(HeightReference::TopOfModel, -2.5),
+    )
 }
 
 fn box_stock() -> (StockShape, Location) {
-    (StockShape::Box { dx: 30.0, dy: 30.0, dz: 10.0 }, Location { pos: Point3::new(0.0, 0.0, -5.0), rot: IDENTITY_Q })
+    (
+        StockShape::Box {
+            dx: 30.0,
+            dy: 30.0,
+            dz: 10.0,
+        },
+        Location {
+            pos: Point3::new(0.0, 0.0, -5.0),
+            rot: IDENTITY_Q,
+        },
+    )
 }
 
 #[test]
 fn contour5d_opening_states_rotaries_before_the_fanuc_tilted_feed() {
     let (top_z, bottom_z) = finish5d_heights();
     let params = OpParams::Contour5D {
-        tolerance: 0.1, chord_tolerance: None, clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
-        feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0, shank_avoid: false,
+        tolerance: 0.1,
+        chord_tolerance: None,
+        clearance_z: Height::fixed(20.0),
+        retract_z: None,
+        top_z,
+        bottom_z,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        lead_deg: 15.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
+        shank_avoid: false,
         picks: Default::default(),
     };
     let (world, mut h) = document(cap_facets(), box_stock());
@@ -172,8 +282,20 @@ fn contour5d_opening_states_rotaries_before_the_fanuc_tilted_feed() {
 fn flow5d_opening_states_rotaries_before_the_fanuc_tilted_feed() {
     let (top_z, bottom_z) = finish5d_heights();
     let params = OpParams::Flow5D {
-        tolerance: 0.1, chord_tolerance: None, stepover: Some(3.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z, bottom_z,
-        feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0, shank_avoid: false,
+        tolerance: 0.1,
+        chord_tolerance: None,
+        stepover: Some(3.0),
+        clearance_z: Height::fixed(20.0),
+        retract_z: None,
+        top_z,
+        bottom_z,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        lead_deg: 15.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
+        shank_avoid: false,
         picks: Default::default(),
     };
     let (world, mut h) = document(cap_facets(), box_stock());
@@ -184,13 +306,29 @@ fn flow5d_opening_states_rotaries_before_the_fanuc_tilted_feed() {
 #[test]
 fn swarf_opening_states_rotaries_before_the_fanuc_tilted_feed() {
     let stock = (
-        StockShape::Cylinder { diameter: 24.4, height: 48.0 },
-        Location { pos: Point3::new(-24.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) },
+        StockShape::Cylinder {
+            diameter: 24.4,
+            height: 48.0,
+        },
+        Location {
+            pos: Point3::new(-24.0, 0.0, 0.0),
+            rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+        },
     );
     let params = OpParams::Swarf {
-        tolerance: 0.1, chord_tolerance: None, stepover: Some(2.0), clearance_z: Height::fixed(25.0), retract_z: None,
-        top_z: Height::fixed(11.0), bottom_z: Height::fixed(5.0), feed: 500.0, plunge_feed: 100.0,
-        climb: true, lead_deg: 15.0, lag_deg: 0.0, max_tilt_deg: 60.0,
+        tolerance: 0.1,
+        chord_tolerance: None,
+        stepover: Some(2.0),
+        clearance_z: Height::fixed(25.0),
+        retract_z: None,
+        top_z: Height::fixed(11.0),
+        bottom_z: Height::fixed(5.0),
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        lead_deg: 15.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
         picks: Default::default(),
     };
     let (world, mut h) = document(blade_facets(), stock);

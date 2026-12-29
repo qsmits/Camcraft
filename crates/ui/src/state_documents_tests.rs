@@ -31,7 +31,10 @@ fn new_reuses_an_untouched_blank_document() {
     assert_eq!(state.document_count(), 1);
     assert_eq!(state.document_id(), id);
     assert!(!state.history.is_dirty());
-    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(
+        theme_of(&state.session_prefs),
+        ThemeRef::Named("light".into())
+    );
     assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     assert!(state.debug_v2_paths);
 }
@@ -45,18 +48,32 @@ fn a_new_document_with_its_first_setup_is_a_blank_page() {
     state.start_new_document();
     assert_eq!(camcraft_app::setup::names(&state.world), ["Setup1"]);
     let id = state.document_id();
-    let bytes = camcraft_app::project::save_text(&state.world).expect("project text").into_bytes();
+    let bytes = camcraft_app::project::save_text(&state.world)
+        .expect("project text")
+        .into_bytes();
     for (name, tabs) in [("a.camproj", 1), ("b.camproj", 2)] {
-        state.open_picked(PickedFile { purpose: PickFor::Project, owner: None, name: name.into(), bytes: Ok(bytes.clone()) });
+        state.open_picked(PickedFile {
+            purpose: PickFor::Project,
+            owner: None,
+            name: name.into(),
+            bytes: Ok(bytes.clone()),
+        });
         assert!(state.status.starts_with("opened"), "{}", *state.status);
         assert_eq!(state.document_count(), tabs, "{name}");
     }
-    assert!(state.activate_document(id), "the first project is still open");
+    assert!(
+        state.activate_document(id),
+        "the first project is still open"
+    );
     state.new_document();
     assert_eq!(state.document_count(), 3);
     let blank = state.document_id();
     state.new_document();
-    assert_eq!((state.document_count(), state.document_id()), (3, blank), "New on an untouched new document stays on it");
+    assert_eq!(
+        (state.document_count(), state.document_id()),
+        (3, blank),
+        "New on an untouched new document stays on it"
+    );
 }
 
 #[test]
@@ -123,7 +140,10 @@ fn application_state_crosses_a_document_switch() {
     assert_eq!(state.gpu_line.as_deref(), Some("test gpu"));
     assert!(state.custom_titlebar);
     assert!(state.browser_build);
-    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(
+        theme_of(&state.session_prefs),
+        ThemeRef::Named("light".into())
+    );
     assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     assert!(state.debug_v2_paths);
     assert_eq!(state.mouse_mapping.as_deref(), Some("left"));
@@ -353,7 +373,13 @@ fn save_as_refuses_the_file_of_another_tab_without_writing() {
     assert_eq!(state.project_path, None);
     assert!(state.history.is_dirty());
     assert!(state.status.contains("save refused"), "{}", state.status);
-    assert!(state.issues_view.reasons.get("Save").is_some_and(|reason| reason.contains("open in another document")));
+    assert!(
+        state
+            .issues_view
+            .reasons
+            .get("Save")
+            .is_some_and(|reason| reason.contains("open in another document"))
+    );
     assert_eq!(std::fs::read_to_string(&path).expect("project"), "OLD");
     std::fs::remove_file(path).expect("remove test project");
     std::fs::remove_dir(dir).expect("remove test folder");

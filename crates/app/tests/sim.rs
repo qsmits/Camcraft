@@ -6,11 +6,11 @@
 //! Gate map (M4.4): covers cl::cl, motion::drilling, geometry::geo2d, motion::machining2d, sim::sim, tools::tools.
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::drilling::{self, CycleParams, CycleChoice, Hole};
+use camcraft_app::drilling::{self, CycleChoice, CycleParams, Hole};
 use camcraft_app::geo2d::{Loop, Point2, Region};
-use camcraft_app::machining2d::{contour, ContourParams, Lead, Side};
-use camcraft_app::sim::{script, Readout, Traverse};
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_app::sim::{Readout, Traverse, script};
+use camcraft_app::tools::{Tool, catalog};
 
 fn tr() -> Traverse {
     Traverse {
@@ -29,13 +29,15 @@ fn tool(name: &str) -> Tool {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -59,7 +61,8 @@ fn contour_of(r: &Region) -> Toolpath {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -152,7 +155,8 @@ fn drilling_timeline_carries_every_cycle_dwell() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes, deep: None,
+        holes: &holes,
+        deep: None,
     };
     let t = drilling::drill(&p).expect("drill");
     let sc = script([("D1", &t)], &tr());
@@ -202,7 +206,8 @@ fn two_operations_form_one_continuous_timeline() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes, deep: None,
+        holes: &holes,
+        deep: None,
     };
     let d = drilling::drill(&dp).expect("drill");
 
@@ -259,7 +264,10 @@ fn a_posed_move_paces_on_its_rotary_slot_through_app_sim() {
         .with_axis([1.0, 0.0, 0.0]), // B = 90
     ]);
     let sc = script([("Tilt1", &path)], &t);
-    assert!((sc.segs[1].secs - 5.4).abs() < 1e-9, "60*90/1000 paces it, not 60*30/6000");
+    assert!(
+        (sc.segs[1].secs - 5.4).abs() < 1e-9,
+        "60*90/1000 paces it, not 60*30/6000"
+    );
     // Half a turn in, the table has long held at its destination.
     let f = sc.at(sc.cum[0] + 2.7);
     assert!((f.pos.x - 30.0).abs() < 1e-9, "XY holds at arrival");

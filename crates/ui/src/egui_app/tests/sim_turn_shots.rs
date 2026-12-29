@@ -36,8 +36,14 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
 
     // The laid bar: a d12 shank necked to d10, revolved about +Z and
     // relaid along +X (the same fixture `sim_work_turn.rs` pins).
-    let meridian: [(f64, f64); 6] =
-        [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+    let meridian: [(f64, f64); 6] = [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, -2.0),
+        (5.0, 2.0),
+        (5.0, 16.0),
+        (0.0, 16.0),
+    ];
     let pt = |rho: f64, z: f64, j: usize| {
         let th = std::f64::consts::TAU * j as f64 / 72.0;
         Point3::new(rho * th.cos(), rho * th.sin(), z)
@@ -71,8 +77,15 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
 
     let mut state = State::new();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
-    h.execute(&state.world, AddTool::new(&state.world, "BN-0600", tool).expect("tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
+    h.execute(
+        &state.world,
+        AddTool::new(&state.world, "BN-0600", tool).expect("tool"),
+    );
     h.execute(
         &state.world,
         LoadMachine::builtin(&state.world, "Tormach 770MX + microARC 4").expect("machine"),
@@ -81,12 +94,22 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
         &state.world,
         SetStock::new(
             &state.world,
-            StockShape::Box { dx: 40.0, dy: 18.0, dz: 18.0 },
-            Location { pos: Point3::new(-20.0, -9.0, -9.0), ..Default::default() },
+            StockShape::Box {
+                dx: 40.0,
+                dy: 18.0,
+                dz: 18.0,
+            },
+            Location {
+                pos: Point3::new(-20.0, -9.0, -9.0),
+                ..Default::default()
+            },
         )
         .expect("box stock"),
     );
-    h.execute(&state.world, ImportModel::from_mesh("bar", Mesh::from_facets(laid)));
+    h.execute(
+        &state.world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(laid)),
+    );
     state.doc_version += 1;
 
     // The flow band's picks: the two edge rings of the neck (x 2, x 16).
@@ -99,15 +122,31 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
             let at = |s: f64| pts.iter().all(|p| (p[0] - s).abs() < 1e-4);
             let on_band = at(2.0) || at(16.0);
             let n = pts.len() as f64;
-            let key =
-                pts.iter().fold([0.0f64; 3], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]);
-            on_band.then(|| (key, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+            let key = pts.iter().fold([0.0f64; 3], |a, p| {
+                [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]
+            });
+            on_band.then(|| {
+                (
+                    key,
+                    GeoSel {
+                        entity: "bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
     items.sort_by(|a, b| {
-        a.0[0].total_cmp(&b.0[0]).then(a.0[1].total_cmp(&b.0[1])).then(a.0[2].total_cmp(&b.0[2]))
+        a.0[0]
+            .total_cmp(&b.0[0])
+            .then(a.0[1].total_cmp(&b.0[1]))
+            .then(a.0[2].total_cmp(&b.0[2]))
     });
-    assert!(items.len() >= 2, "the band's two edge rings must exist, got {}", items.len());
+    assert!(
+        items.len() >= 2,
+        "the band's two edge rings must exist, got {}",
+        items.len()
+    );
     let params = OpParams::RotaryFlow {
         tolerance: 0.1,
         stepover: Some(2.0),
@@ -138,7 +177,10 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
         )
         .expect("create"),
     );
-    h.execute(&state.world, GenerateOperation::new(&state.world, "OP").expect("generate"));
+    h.execute(
+        &state.world,
+        GenerateOperation::new(&state.world, "OP").expect("generate"),
+    );
     state.doc_version += 1;
 
     // The playback: paused at the same mid-cut frame on both heads.
@@ -150,18 +192,32 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
         .as_ref()
         .and_then(|(_, sc)| Some(sc.total * 0.5).filter(|t| t.is_finite()))
         .expect("a finite mid-play time");
-    state.sim = Some(Sim { t, playing: false, speed: 1.0 });
+    state.sim = Some(Sim {
+        t,
+        playing: false,
+        speed: 1.0,
+    });
     let view_turn = crate::work_turn::play_view(&state).expect("the playhead carries a turn");
-    assert!(view_turn.angle.abs() > 1e-6, "a nonzero work turn at the shot");
+    assert!(
+        view_turn.angle.abs() > 1e-6,
+        "a nonzero work turn at the shot"
+    );
 
     // The camera: the stock box seen from the front, above and aside.
     state.cam = Camera::frame([0.0, 0.0, 0.0], 30.0).toward([0.9, -1.3, 0.55]);
 
-    let Some(gpu) = crate::headless_gpu::test_gpu("sim_turn_shots").unwrap_or_else(|e| panic!("{e}")) else {
+    let Some(gpu) =
+        crate::headless_gpu::test_gpu("sim_turn_shots").unwrap_or_else(|e| panic!("{e}"))
+    else {
         eprintln!("sim_turn_shots: no adapter - skipped");
         return;
     };
-    let mut view = View3D::new(&gpu.device, super::super::shell::VIEW3D_FORMAT, SHOT.0, SHOT.1);
+    let mut view = View3D::new(
+        &gpu.device,
+        super::super::shell::VIEW3D_FORMAT,
+        SHOT.0,
+        SHOT.1,
+    );
     // The scene parts ride the turn (`world::collect` under the paused
     // playhead); the eye's traced frame is prepared inside `encode`.
     let scene = world::collect(&state);
@@ -177,26 +233,62 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
     for _ in 0..600 {
         let mut enc = gpu
             .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sim-turn-shots") });
-        crate::egui_app::view_pass::encode(&mut state, &mut view, &mut eye, &gpu.device, &gpu.queue, &mut enc, 1.0);
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("sim-turn-shots"),
+            });
+        crate::egui_app::view_pass::encode(
+            &mut state,
+            &mut view,
+            &mut eye,
+            &gpu.device,
+            &gpu.queue,
+            &mut enc,
+            1.0,
+        );
         gpu.queue.submit([enc.finish()]);
         if state.field_view.as_ref().is_some_and(|r| r.is_ok()) {
             // One more frame: the eye binds the field that just landed.
-            let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("sim-turn-shots-final"),
-            });
-            crate::egui_app::view_pass::encode(&mut state, &mut view, &mut eye, &gpu.device, &gpu.queue, &mut enc, 1.0);
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("sim-turn-shots-final"),
+                });
+            crate::egui_app::view_pass::encode(
+                &mut state,
+                &mut view,
+                &mut eye,
+                &gpu.device,
+                &gpu.queue,
+                &mut enc,
+                1.0,
+            );
             gpu.queue.submit([enc.finish()]);
             traced_shown = true;
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert!(traced_shown, "the playback field never landed for the traced stock");
-    let (rgba, rw, rh) = view.snapshot_rgba(&gpu.device, &gpu.queue).expect("readback");
-    let bg = rgba.first_chunk::<4>().copied().expect("non-empty readback");
-    let non_bg = rgba.as_chunks::<4>().0.iter().filter(|px| **px != bg).count();
-    assert!(non_bg > 200, "the viewport rendered blank ({non_bg} non-bg pixels)");
+    assert!(
+        traced_shown,
+        "the playback field never landed for the traced stock"
+    );
+    let (rgba, rw, rh) = view
+        .snapshot_rgba(&gpu.device, &gpu.queue)
+        .expect("readback");
+    let bg = rgba
+        .first_chunk::<4>()
+        .copied()
+        .expect("non-empty readback");
+    let non_bg = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| **px != bg)
+        .count();
+    assert!(
+        non_bg > 200,
+        "the viewport rendered blank ({non_bg} non-bg pixels)"
+    );
 
     let out = std::env::var_os("CAMCRAFT_SIM_TURN_SHOT")
         .map(PathBuf::from)
@@ -204,8 +296,17 @@ fn the_rotary_playback_shot_captures_the_traced_stock_at_one_playhead() {
     let img = ColorImage::from_rgba_unmultiplied([rw as usize, rh as usize], &rgba);
     let mut png = Vec::new();
     PngEncoder::new_with_quality(&mut png, CompressionType::Best, FilterType::Adaptive)
-        .write_image(img.as_raw(), img.width() as u32, img.height() as u32, image::ExtendedColorType::Rgba8)
+        .write_image(
+            img.as_raw(),
+            img.width() as u32,
+            img.height() as u32,
+            image::ExtendedColorType::Rgba8,
+        )
         .expect("encode PNG");
     std::fs::write(&out, &png).unwrap_or_else(|e| panic!("write {}: {e}", out.display()));
-    eprintln!("sim_turn_shots: wrote {} ({} bytes)", out.display(), png.len());
+    eprintln!(
+        "sim_turn_shots: wrote {} ({} bytes)",
+        out.display(),
+        png.len()
+    );
 }

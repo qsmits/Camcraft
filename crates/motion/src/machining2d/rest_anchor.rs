@@ -52,7 +52,10 @@ pub(super) fn anchor_first_pass(passes: &mut [Vec<Point2>], plan: &RestPlan, p: 
     if disc_clears(&comp, e, margin) {
         return;
     }
-    let rest_reach = plan.rest.offset(r + 0.005).unwrap_or_else(|_| plan.center.clone());
+    let rest_reach = plan
+        .rest
+        .offset(r + 0.005)
+        .unwrap_or_else(|_| plan.center.clone());
     if near_dive_ok(&comp, &rest_reach, first, passes, margin, r) {
         return;
     }
@@ -68,7 +71,15 @@ pub(super) fn anchor_first_pass(passes: &mut [Vec<Point2>], plan: &RestPlan, p: 
     }
 
     let max_hop = (r * 0.75).max(margin * 3.0);
-    let anchor = pick_open_anchor(first, d, &comp, &rest_reach, passes, p.entry == Entry3D::Helix, max_hop);
+    let anchor = pick_open_anchor(
+        first,
+        d,
+        &comp,
+        &rest_reach,
+        passes,
+        p.entry == Entry3D::Helix,
+        max_hop,
+    );
     let Some(idx) = anchor else {
         return;
     };
@@ -184,7 +195,10 @@ fn near_dive_ok(
         let mut t = step;
         while t <= d && run + t <= r {
             let f = t / d;
-            let (px, py) = (w[0].x + (w[1].x - w[0].x) * f, w[0].y + (w[1].y - w[0].y) * f);
+            let (px, py) = (
+                w[0].x + (w[1].x - w[0].x) * f,
+                w[0].y + (w[1].y - w[0].y) * f,
+            );
             for (dx, dy) in [(0.0, 0.0), (nx, ny), (-nx, -ny)] {
                 let q = Point2::new(lattice(px + dx), lattice(py + dy));
                 if dist(q, e) <= r
@@ -235,7 +249,10 @@ fn pick_open_anchor(
         return rest_best;
     }
     closest_reachable(
-        first[1..first.len() - 1].iter().enumerate().map(|(k, pt)| (k + 1, pt)),
+        first[1..first.len() - 1]
+            .iter()
+            .enumerate()
+            .map(|(k, pt)| (k + 1, pt)),
         d,
         comp,
         passes,

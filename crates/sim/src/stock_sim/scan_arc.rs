@@ -32,11 +32,11 @@
 //!   1-D minimum over the piece found by samples and a golden section
 //!   (`dexel_arc::piece_min`): real evaluations only.
 
-use super::dexel_arc::{piece_min, ArcSweep};
+use super::dexel_arc::{ArcSweep, piece_min};
 use super::gouge::dist_pt_tri;
 use super::scan::dist_pt_seg3;
 
-use crate::cl::{arc_chords, ArcMove, Move};
+use crate::cl::{ArcMove, Move, arc_chords};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use std::f64::consts::{PI, TAU};
@@ -58,7 +58,11 @@ pub(super) struct ScanArc {
 impl ScanArc {
     fn at(&self, t: f64) -> Point3 {
         let b = self.b0 + self.dir * t;
-        Point3::new(self.ox + self.rad * b.cos(), self.oy + self.rad * b.sin(), self.z0 + (self.z1 - self.z0) * (t / self.span))
+        Point3::new(
+            self.ox + self.rad * b.cos(),
+            self.oy + self.rad * b.sin(),
+            self.z0 + (self.z1 - self.z0) * (t / self.span),
+        )
     }
 
     /// The piece's own two ends: on its circle, not on the chord's
@@ -111,14 +115,22 @@ pub(super) fn seg_dist(q: Point3, seg: &(Point3, Point3), arc: Option<&ScanArc>)
 
 /// The largest bulge among the pieces (0 for an all-straight path).
 pub(super) fn max_bulge(arcs: &[Option<ScanArc>]) -> f64 {
-    arcs.iter().flatten().map(ScanArc::bulge).fold(0.0, f64::max)
+    arcs.iter()
+        .flatten()
+        .map(ScanArc::bulge)
+        .fold(0.0, f64::max)
 }
 
 /// The centre path of a vertical-axis XY arc `m`, lifted by `lift`:
 /// `arc_chords`' chords with Z interpolated, each with its arc piece.
 /// A degenerate arc (`ArcSweep::of` says none) is its lone chord,
 /// measured as a segment.
-pub(super) fn xy_arc_pieces(m: &Move, arc: ArcMove, lift: f64, chord_tol: f64) -> Vec<((Point3, Point3), Option<ScanArc>)> {
+pub(super) fn xy_arc_pieces(
+    m: &Move,
+    arc: ArcMove,
+    lift: f64,
+    chord_tol: f64,
+) -> Vec<((Point3, Point3), Option<ScanArc>)> {
     let a2 = Point2::new(m.from.x, m.from.y);
     let b2 = Point2::new(m.to.x, m.to.y);
     let cs = arc_chords(a2, b2, arc, chord_tol);
@@ -129,7 +141,10 @@ pub(super) fn xy_arc_pieces(m: &Move, arc: ArcMove, lift: f64, chord_tol: f64) -
     cs.into_iter()
         .enumerate()
         .map(|(j, (ca, cb))| {
-            let seg = (Point3::new(ca.x, ca.y, z(j)), Point3::new(cb.x, cb.y, z(j + 1)));
+            let seg = (
+                Point3::new(ca.x, ca.y, z(j)),
+                Point3::new(cb.x, cb.y, z(j + 1)),
+            );
             let piece = sw.as_ref().map(|s| {
                 let step = s.span / n as f64;
                 ScanArc {
@@ -143,7 +158,11 @@ pub(super) fn xy_arc_pieces(m: &Move, arc: ArcMove, lift: f64, chord_tol: f64) -
                     z1: z(j + 1),
                     // Past half a turn the chord no longer holds the
                     // arc's feet: the circle's diameter bounds it.
-                    sag: if step <= PI { s.rad * (1.0 - (step * 0.5).cos()) } else { 2.0 * s.rad },
+                    sag: if step <= PI {
+                        s.rad * (1.0 - (step * 0.5).cos())
+                    } else {
+                        2.0 * s.rad
+                    },
                 }
             });
             (seg, piece)

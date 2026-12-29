@@ -69,7 +69,7 @@ use super::thread_taper;
 const LEAN_MAX: f64 = 1e-6;
 
 pub use super::thread_form::{
-    helical_refusal, insert_fits_pitch, insert_pitch_refusal, ThreadParams, ThreadToolForm,
+    ThreadParams, ThreadToolForm, helical_refusal, insert_fits_pitch, insert_pitch_refusal,
 };
 
 /// Threading: ladder the V from a hair under the blank's crest
@@ -81,7 +81,11 @@ pub fn thread(facets: &[Triangle], p: &ThreadParams) -> Result<Toolpath, GenErro
 
 /// [`thread`] inside a setup stock (#130): every rapid clears the
 /// bar's OD, not only the part's.
-pub fn thread_in(facets: &[Triangle], p: &ThreadParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
+pub fn thread_in(
+    facets: &[Triangle],
+    p: &ThreadParams,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     thread_planned_in(facets, p, &ThreadInfeed::default(), stock)
 }
 
@@ -98,7 +102,9 @@ pub fn thread_planned_in(
     thread_planned_with_form_in(
         facets,
         p,
-        ThreadToolForm::VInsert { form_angle: p.form_angle },
+        ThreadToolForm::VInsert {
+            form_angle: p.form_angle,
+        },
         plan,
         stock,
     )
@@ -117,10 +123,14 @@ pub fn thread_planned_with_form_in(
         return Err(GenError::Invalid("threading needs a positive pitch".into()));
     }
     if !(p.depth.is_finite() && p.depth > 0.0) {
-        return Err(GenError::Invalid("threading needs a positive thread depth".into()));
+        return Err(GenError::Invalid(
+            "threading needs a positive thread depth".into(),
+        ));
     }
     if !(p.infeed.is_finite() && p.infeed > 0.0) {
-        return Err(GenError::Invalid("threading needs a positive infeed".into()));
+        return Err(GenError::Invalid(
+            "threading needs a positive infeed".into(),
+        ));
     }
     if !(p.feed.is_finite() && p.plunge_feed.is_finite()) {
         return Err(GenError::Invalid("threading needs finite feeds".into()));
@@ -141,10 +151,17 @@ pub fn thread_planned_with_form_in(
                     form_angle
                 )));
             }
-            (Some(1.0 / (form_angle * 0.5).to_radians().tan()), form_angle, "threading insert")
+            (
+                Some(1.0 / (form_angle * 0.5).to_radians().tan()),
+                form_angle,
+                "threading insert",
+            )
         }
         ThreadToolForm::GrooveBlade { corner_r } => {
-            if !(corner_r.is_finite() && corner_r >= 0.0 && corner_r <= p.insert_width * 0.5 + revolve::HAIR) {
+            if !(corner_r.is_finite()
+                && corner_r >= 0.0
+                && corner_r <= p.insert_width * 0.5 + revolve::HAIR)
+            {
                 return Err(GenError::Invalid(format!(
                     "grooving blade corner radius {:.3} does not fit a {:.3} wide blade",
                     corner_r, p.insert_width
@@ -214,7 +231,10 @@ pub fn thread_planned_with_form_in(
             "a {:.3} wide insert at {:.0} degrees reaches {:.3} of the {:.3} this thread \
              is deep - a full-form insert must stand at or above the crest, or the crests \
              never get cut; single-flank passes are not this kernel's to speak",
-            p.insert_width, plan_angle, half * cot, p.depth
+            p.insert_width,
+            plan_angle,
+            half * cot,
+            p.depth
         )));
     }
     // The phase the MODEL states - never the requested depth's.
@@ -342,7 +362,11 @@ pub fn thread_planned_with_form_in(
             let (t, off) = (pass.tip, -pass.shift);
             let s0 = c_last + off;
             b.push(MoveKind::Rapid, f.point(rho_clear, s0), None);
-            b.push(MoveKind::Feed, f.point(tip_at(t, s0)?, s0), Some(p.plunge_feed));
+            b.push(
+                MoveKind::Feed,
+                f.point(tip_at(t, s0)?, s0),
+                Some(p.plunge_feed),
+            );
             let row = radii.get(k);
             for i in 1..=halves {
                 let s = s0 - (i as f64) * (lead * 0.5);
@@ -363,7 +387,9 @@ pub fn thread_planned_with_form_in(
     b.push(MoveKind::Rapid, f.point(rho_clear, s_out), None);
     let mut path = b.finish();
     for (first, last) in spans {
-        thread_cycle::attach_cycle(&mut path, first, last, ref_top, root, p, plan, &passes, &f, &sg, stock);
+        thread_cycle::attach_cycle(
+            &mut path, first, last, ref_top, root, p, plan, &passes, &f, &sg, stock,
+        );
     }
     thread_dips::require_record(&plan.dips, &path)?;
     if plan.taper != 0.0 && path.threads.is_empty() {

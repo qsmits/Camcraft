@@ -29,8 +29,8 @@
 use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::dist_seg_tri;
 
-use super::params::TOUCH_EPS;
 use super::grid::SupSet;
+use super::params::TOUCH_EPS;
 
 /// The first support facet that makes a straight link unsafe, with the
 /// measured amount by which the swept ball enters it.

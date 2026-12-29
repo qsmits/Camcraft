@@ -17,7 +17,9 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+use camcraft_sim::verify::{
+    crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all,
+};
 
 fn feed(a: Point3, b: Point3) -> Move {
     Move::new(MoveKind::Feed, a, b, Some(400.0))
@@ -26,18 +28,37 @@ fn feed(a: Point3, b: Point3) -> Move {
 /// The pairs at chord tolerance `tol`, the same for the generators' exact
 /// law and the verifier's, bucketed and all-pairs.
 fn pairs_at(moves: Vec<Move>, tol: f64) -> Vec<[usize; 2]> {
-    let t = Toolpath { moves, ..Toolpath::default() };
+    let t = Toolpath {
+        moves,
+        ..Toolpath::default()
+    };
     let all = crossed_pairs_all(&t, tol);
-    assert_eq!(crossed_pairs(&t, tol), all, "the bucketed law and the reference agree");
-    assert_eq!(verify_crossed_pairs(&t, tol), all, "the verifier reads the pair the same");
-    assert_eq!(verify_crossed_pairs_all(&t, tol), all, "the verifier's reference too");
+    assert_eq!(
+        crossed_pairs(&t, tol),
+        all,
+        "the bucketed law and the reference agree"
+    );
+    assert_eq!(
+        verify_crossed_pairs(&t, tol),
+        all,
+        "the verifier reads the pair the same"
+    );
+    assert_eq!(
+        verify_crossed_pairs_all(&t, tol),
+        all,
+        "the verifier's reference too"
+    );
     all
 }
 
 /// A counter-clockwise helix half turn of radius 2 about `(cx, 0)`, from
 /// `z0` on the +X side down 0.5 to the -X side, over +Y.
 fn half_turn(cx: f64, z0: f64) -> Move {
-    feed(Point3::new(cx + 2.0, 0.0, z0), Point3::new(cx - 2.0, 0.0, z0 - 0.5)).with_arc(Point2::new(cx, 0.0), true)
+    feed(
+        Point3::new(cx + 2.0, 0.0, z0),
+        Point3::new(cx - 2.0, 0.0, z0 - 0.5),
+    )
+    .with_arc(Point2::new(cx, 0.0), true)
 }
 
 /// Helix A about the origin from Z5.0 and helix B about (1, 0) from
@@ -58,9 +79,15 @@ fn level() -> f64 {
 fn helices_that_meet_at_different_depths_do_not_cross() {
     // B passes 0.3 above A where they meet; the bands (4.5..5.0 and
     // 4.88..5.38) overlap. Before #8220 this read as a crossing.
-    assert_eq!(pairs_at(two_helices(level() + 0.3), 0.01), Vec::<[usize; 2]>::new());
+    assert_eq!(
+        pairs_at(two_helices(level() + 0.3), 0.01),
+        Vec::<[usize; 2]>::new()
+    );
     // And 0.3 below.
-    assert_eq!(pairs_at(two_helices(level() - 0.3), 0.01), Vec::<[usize; 2]>::new());
+    assert_eq!(
+        pairs_at(two_helices(level() - 0.3), 0.01),
+        Vec::<[usize; 2]>::new()
+    );
 }
 
 #[test]
@@ -77,16 +104,26 @@ fn helix_and_leg(slope: f64, dz: f64) -> Vec<Move> {
     let y = (4.0f64 - 0.09).sqrt();
     let z = 9.9 - 0.4 * 0.15f64.acos() / std::f64::consts::PI + dz;
     vec![
-        feed(Point3::new(2.0, 0.0, 9.9), Point3::new(-2.0, 0.0, 9.5)).with_arc(Point2::new(0.0, 0.0), true),
-        feed(Point3::new(0.3, 0.0, z + slope * y), Point3::new(0.3, 5.0, z - slope * (5.0 - y))),
+        feed(Point3::new(2.0, 0.0, 9.9), Point3::new(-2.0, 0.0, 9.5))
+            .with_arc(Point2::new(0.0, 0.0), true),
+        feed(
+            Point3::new(0.3, 0.0, z + slope * y),
+            Point3::new(0.3, 5.0, z - slope * (5.0 - y)),
+        ),
     ]
 }
 
 #[test]
 fn a_helix_reads_its_depth_by_its_angle_against_a_straight_leg() {
     // 0.1 apart where they meet: no crossing; at one depth: a crossing.
-    assert_eq!(pairs_at(helix_and_leg(0.002, 0.1), 0.01), Vec::<[usize; 2]>::new());
-    assert_eq!(pairs_at(helix_and_leg(0.002, -0.1), 0.01), Vec::<[usize; 2]>::new());
+    assert_eq!(
+        pairs_at(helix_and_leg(0.002, 0.1), 0.01),
+        Vec::<[usize; 2]>::new()
+    );
+    assert_eq!(
+        pairs_at(helix_and_leg(0.002, -0.1), 0.01),
+        Vec::<[usize; 2]>::new()
+    );
     assert_eq!(pairs_at(helix_and_leg(0.002, 0.0), 0.01), vec![[0, 1]]);
 }
 
@@ -100,5 +137,8 @@ fn a_coarse_helix_chord_keeps_a_margin_for_its_sagitta() {
     // curves, not the chords, so the true crossing stays.
     assert_eq!(pairs_at(helix_and_leg(0.2, 0.0), 0.4), vec![[0, 1]]);
     // Far apart, the proof clears the pair.
-    assert_eq!(pairs_at(helix_and_leg(0.2, 0.5), 0.4), Vec::<[usize; 2]>::new());
+    assert_eq!(
+        pairs_at(helix_and_leg(0.2, 0.5), 0.4),
+        Vec::<[usize; 2]>::new()
+    );
 }

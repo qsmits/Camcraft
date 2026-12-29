@@ -11,7 +11,8 @@
 //! step), app::operation (generate, sane), app::mcp (edit).
 
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    AddTool, CommandError, CreateOperation, EditOperationParams, GenerateOperation, History,
+    ImportModel, LoadMachine, SetStock,
 };
 use camcraft_app::finishing3d::{BreakMode, BreakProfile, DeburrBreak};
 use camcraft_app::geometry::{Point3, cube};
@@ -62,11 +63,38 @@ fn with(sizing: DeburrBreak) -> OpParams {
 fn brick_world(params: OpParams) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("brick", cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0))));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "brick".into() }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "brick",
+            cube(
+                Point3::new(-20.0, -10.0, 0.0),
+                Point3::new(20.0, 10.0, 10.0),
+            ),
+        ),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "brick".into(),
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CONE)
+        .map(|(_, t)| t)
+        .expect("catalog cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "DB", CONE, SrcRef::Entity("brick".into()), params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "DB", CONE, SrcRef::Entity("brick".into()), params)
+            .expect("create"),
+    );
     (world, h)
 }
 
@@ -98,8 +126,17 @@ fn main_v75_deburr_migrates_once_and_preserves_the_machine_controller() {
     );
     let saved: Value =
         serde_json::from_str(&project::save_text(&world).expect("save")).expect("JSON");
-    const { assert!(project::PROJECT_VERSION >= 76, "v75 readers must refuse the new width meaning") };
-    assert_eq!(saved["version"], project::PROJECT_VERSION, "saves the current version");
+    const {
+        assert!(
+            project::PROJECT_VERSION >= 76,
+            "v75 readers must refuse the new width meaning"
+        )
+    };
+    assert_eq!(
+        saved["version"],
+        project::PROJECT_VERSION,
+        "saves the current version"
+    );
     let machine = &saved["machine"]["machine"];
     assert_eq!(
         machine["controller_identity"],
@@ -158,19 +195,47 @@ fn main_v75_deburr_migrates_once_and_preserves_the_machine_controller() {
 #[test]
 fn constant_depth_in_two_passes_generates_inside_its_declared_break() {
     // The brick's top rim is a 90-degree wedge: s = d / cos(45 deg).
-    let sizing = DeburrBreak { mode: BreakMode::ConstantDepth, depth: 0.5, passes: 2, ..DeburrBreak::default() };
+    let sizing = DeburrBreak {
+        mode: BreakMode::ConstantDepth,
+        depth: 0.5,
+        passes: 2,
+        ..DeburrBreak::default()
+    };
     let (world, mut h) = brick_world(with(sizing));
-    h.execute(&world, GenerateOperation::new(&world, "DB").expect("the top rim rides"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "DB").expect("the top rim rides"),
+    );
     let e = model::find_by_name(&world, "DB").expect("op");
-    assert_eq!(camcraft_app::operation::status_of(&world, &e), camcraft_app::operation::OpStatus::Ok);
+    assert_eq!(
+        camcraft_app::operation::status_of(&world, &e),
+        camcraft_app::operation::OpStatus::Ok
+    );
     let t = model::toolpath_of(&world, &e).expect("cached").path;
     let s = 0.5 * std::f64::consts::SQRT_2;
-    assert!(!t.breaks.is_empty() && t.breaks.iter().all(|b| (b.depth - s).abs() < 1e-9), "{:?}", t.breaks);
-    let plunges: Vec<f64> =
-        t.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Plunge).map(|m| 10.0 - m.to.z).collect();
-    assert!(plunges.iter().any(|d| (d - s / 2.0).abs() < 1e-9), "the outer pass: {plunges:?}");
-    assert!(plunges.iter().any(|d| (d - s).abs() < 1e-9), "the final pass: {plunges:?}");
-    assert!(plunges.iter().all(|d| *d <= s + 1e-9), "no pass cuts past the final break: {plunges:?}");
+    assert!(
+        !t.breaks.is_empty() && t.breaks.iter().all(|b| (b.depth - s).abs() < 1e-9),
+        "{:?}",
+        t.breaks
+    );
+    let plunges: Vec<f64> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Plunge)
+        .map(|m| 10.0 - m.to.z)
+        .collect();
+    assert!(
+        plunges.iter().any(|d| (d - s / 2.0).abs() < 1e-9),
+        "the outer pass: {plunges:?}"
+    );
+    assert!(
+        plunges.iter().any(|d| (d - s).abs() < 1e-9),
+        "the final pass: {plunges:?}"
+    );
+    assert!(
+        plunges.iter().all(|d| *d <= s + 1e-9),
+        "no pass cuts past the final break: {plunges:?}"
+    );
 }
 
 #[test]
@@ -179,48 +244,98 @@ fn the_record_bound_is_the_largest_setback_of_the_size_law() {
     // up to 1 / (2 sin 15 deg) on the sharpest wedge Constant Width sizes.
     use camcraft_app::stock_sim::breaks;
     let w = breaks::declared_width(&deburr(1.0)).expect("a deburr declares a bound");
-    assert!((w - 1.0 / (2.0 * 15f64.to_radians().sin())).abs() < 1e-12, "{w}");
-    let depth = DeburrBreak { mode: BreakMode::ConstantDepth, depth: 0.5, ..DeburrBreak::default() };
+    assert!(
+        (w - 1.0 / (2.0 * 15f64.to_radians().sin())).abs() < 1e-12,
+        "{w}"
+    );
+    let depth = DeburrBreak {
+        mode: BreakMode::ConstantDepth,
+        depth: 0.5,
+        ..DeburrBreak::default()
+    };
     let d = breaks::declared_width(&with(depth)).expect("a deburr declares a bound");
     assert!((d - 0.5 / 75f64.to_radians().cos()).abs() < 1e-12, "{d}");
 }
 
 #[test]
 fn a_round_profile_refuses_by_name_at_generate() {
-    let (world, _h) = brick_world(with(DeburrBreak { profile: BreakProfile::Round, ..DeburrBreak::default() }));
+    let (world, _h) = brick_world(with(DeburrBreak {
+        profile: BreakProfile::Round,
+        ..DeburrBreak::default()
+    }));
     let Err(CommandError::Machining(msg)) = GenerateOperation::new(&world, "DB") else {
         panic!("a chamfer mill cuts no round break: expected a machining refusal");
     };
-    assert!(msg.contains("Round break profile needs a ball-tipped cutter"), "{msg}");
+    assert!(
+        msg.contains("Round break profile needs a ball-tipped cutter"),
+        "{msg}"
+    );
 }
 
 #[test]
 fn zero_passes_or_no_depth_is_refused_at_the_command() {
     let (world, _h) = brick_world(deburr(1.0));
-    for bad in [DeburrBreak { passes: 0, ..DeburrBreak::default() }, DeburrBreak { depth: 0.0, ..DeburrBreak::default() }] {
-        assert!(CreateOperation::new(&world, "X", CONE, SrcRef::Entity("brick".into()), with(bad)).is_err(), "{bad:?}");
+    for bad in [
+        DeburrBreak {
+            passes: 0,
+            ..DeburrBreak::default()
+        },
+        DeburrBreak {
+            depth: 0.0,
+            ..DeburrBreak::default()
+        },
+    ] {
+        assert!(
+            CreateOperation::new(&world, "X", CONE, SrcRef::Entity("brick".into()), with(bad))
+                .is_err(),
+            "{bad:?}"
+        );
     }
 }
 
 #[test]
 fn the_sizing_edit_undoes_and_round_trips_in_the_file() {
     let (world, mut h) = brick_world(deburr(1.0));
-    let sizing = DeburrBreak { mode: BreakMode::ConstantDepth, depth: 0.3, profile: BreakProfile::Chamfer, passes: 4 };
-    h.execute(&world, EditOperationParams::new(&world, "DB", with(sizing)).expect("edit"));
+    let sizing = DeburrBreak {
+        mode: BreakMode::ConstantDepth,
+        depth: 0.3,
+        profile: BreakProfile::Chamfer,
+        passes: 4,
+    };
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "DB", with(sizing)).expect("edit"),
+    );
     assert_eq!(sizing_of(&world), sizing);
     let saved = project::save_text(&world).expect("save");
-    for word in [r#""break_mode": "constant_depth""#, r#""break_depth": 0.3"#, r#""break_profile": "chamfer""#, r#""passes": 4"#] {
+    for word in [
+        r#""break_mode": "constant_depth""#,
+        r#""break_depth": 0.3"#,
+        r#""break_profile": "chamfer""#,
+        r#""passes": 4"#,
+    ] {
         assert!(saved.contains(word), "{word} in {saved}");
     }
     let back = new_world();
     project::open(&back, &saved).expect("reload");
     assert_eq!(sizing_of(&back), sizing);
-    assert_eq!(project::save_text(&back).expect("resave"), saved, "the sizing round-trips byte-identically");
+    assert_eq!(
+        project::save_text(&back).expect("resave"),
+        saved,
+        "the sizing round-trips byte-identically"
+    );
     h.undo(&world);
-    assert_eq!(sizing_of(&world), DeburrBreak::default(), "undo restores the previous sizing");
+    assert_eq!(
+        sizing_of(&world),
+        DeburrBreak::default(),
+        "undo restores the previous sizing"
+    );
     // A word that is not a mode is refused, not read as the default.
     let bad = saved.replace(r#""constant_depth""#, r#""constant_area""#);
-    assert!(project::open(&new_world(), &bad).is_err(), "an unknown mode word is refused");
+    assert!(
+        project::open(&new_world(), &bad).is_err(),
+        "an unknown mode word is refused"
+    );
 }
 
 fn ok(server: &mut Server, id: i64, name: &str, args: Value) -> Value {
@@ -233,15 +348,34 @@ fn ok(server: &mut Server, id: i64, name: &str, args: Value) -> Value {
 #[test]
 fn mcp_sets_the_break_mode_profile_and_passes() {
     let mut s = Server::new();
-    ok(&mut s, 1, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 10.0 } }));
+    ok(
+        &mut s,
+        1,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 10.0 } }),
+    );
     ok(&mut s, 2, "add_tool", json!({ "catalog": CONE }));
     let params = json!({ "break_mode": "constant_depth", "break_depth": 0.4, "passes": 3 });
-    ok(&mut s, 3, "add_operation", json!({ "kind": "Deburr", "name": "DB", "tool": CONE, "params": params }));
+    ok(
+        &mut s,
+        3,
+        "add_operation",
+        json!({ "kind": "Deburr", "name": "DB", "tool": CONE, "params": params }),
+    );
     let job = ok(&mut s, 4, "get_job", json!({}));
     let p = &job["operations"][0]["params"]["deburr"];
     assert_eq!(p["break_mode"], json!("constant_depth"), "{job}");
     assert_eq!(p["break_depth"], json!(0.4), "{job}");
     assert_eq!(p["passes"], json!(3), "{job}");
-    let edited = ok(&mut s, 5, "edit_operation", json!({ "name": "DB", "params": { "break_profile": "round" } }));
-    assert_eq!(edited["params"]["deburr"]["break_profile"], json!("round"), "{edited}");
+    let edited = ok(
+        &mut s,
+        5,
+        "edit_operation",
+        json!({ "name": "DB", "params": { "break_profile": "round" } }),
+    );
+    assert_eq!(
+        edited["params"]["deburr"]["break_profile"],
+        json!("round"),
+        "{edited}"
+    );
 }

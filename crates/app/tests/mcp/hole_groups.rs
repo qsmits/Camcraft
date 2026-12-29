@@ -5,7 +5,7 @@
 //! Gate map: covers camcraft_motion::drilling::group,
 //! app::operation::hole_groups, app::mcp::edit.
 
-use super::{tmp_dir, Client};
+use super::{Client, tmp_dir};
 use serde_json::json;
 use std::f64::consts::TAU;
 use std::fmt::Write as _;
@@ -19,7 +19,13 @@ fn push_tri(out: &mut String, a: [f64; 3], b: [f64; 3], c: [f64; 3]) {
         ab[0] * ac[1] - ab[1] * ac[0],
     ];
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
-    let _ = writeln!(out, "facet normal {} {} {}", n[0] / len, n[1] / len, n[2] / len);
+    let _ = writeln!(
+        out,
+        "facet normal {} {} {}",
+        n[0] / len,
+        n[1] / len,
+        n[2] / len
+    );
     out.push_str("  outer loop\n");
     for v in [a, b, c] {
         let _ = writeln!(out, "    vertex {} {} {}", v[0], v[1], v[2]);
@@ -56,7 +62,12 @@ fn circle_cw(cx: f64, cy: f64, r: f64, segs: usize) -> Vec<(f64, f64)> {
 /// - 2 x Ø6.6 mm counterbored holes (Ø11.0 mm counterbore z=6..10) at (50, 20) and (50, 60)
 fn three_type_plate_stl(tapped_radius: f64) -> String {
     let mut out = String::from("solid plate\n");
-    push_ring_walls(&mut out, &[(0.0, 0.0), (100.0, 0.0), (100.0, 80.0), (0.0, 80.0)], 0.0, 10.0);
+    push_ring_walls(
+        &mut out,
+        &[(0.0, 0.0), (100.0, 0.0), (100.0, 80.0), (0.0, 80.0)],
+        0.0,
+        10.0,
+    );
     for cy in [20.0, 60.0] {
         // Through Ø6.0 mm
         push_ring_walls(&mut out, &circle_cw(20.0, cy, 3.0, 24), 0.0, 10.0);
@@ -98,12 +109,18 @@ fn detect_holes_groups_plate_by_diameter_and_type_and_creates_one_op_per_group()
     assert_eq!(groups.len(), 3, "{scan}");
 
     assert_eq!(groups[0]["hole_type"], json!("tapped"), "{scan}");
-    assert!((groups[0]["diameter"].as_f64().unwrap() - 5.0).abs() < 0.05, "{scan}");
+    assert!(
+        (groups[0]["diameter"].as_f64().unwrap() - 5.0).abs() < 0.05,
+        "{scan}"
+    );
     assert_eq!(groups[0]["count"], json!(2), "{scan}");
     assert_eq!(groups[0]["suggested_operation"], json!("Tap"), "{scan}");
 
     assert_eq!(groups[1]["hole_type"], json!("through"), "{scan}");
-    assert!((groups[1]["diameter"].as_f64().unwrap() - 6.0).abs() < 0.05, "{scan}");
+    assert!(
+        (groups[1]["diameter"].as_f64().unwrap() - 6.0).abs() < 0.05,
+        "{scan}"
+    );
     assert_eq!(groups[1]["count"], json!(2), "{scan}");
     assert_eq!(groups[1]["suggested_operation"], json!("Drill"), "{scan}");
     // #7032: each hole reports its floor reading.
@@ -112,7 +129,10 @@ fn detect_holes_groups_plate_by_diameter_and_type_and_creates_one_op_per_group()
     }
 
     assert_eq!(groups[2]["hole_type"], json!("counterbored"), "{scan}");
-    assert!((groups[2]["diameter"].as_f64().unwrap() - 6.6).abs() < 0.05, "{scan}");
+    assert!(
+        (groups[2]["diameter"].as_f64().unwrap() - 6.6).abs() < 0.05,
+        "{scan}"
+    );
     assert_eq!(groups[2]["count"], json!(2), "{scan}");
     assert_eq!(groups[2]["suggested_operation"], json!("Drill"), "{scan}");
 
@@ -134,7 +154,10 @@ fn detect_holes_groups_plate_by_diameter_and_type_and_creates_one_op_per_group()
     // One undo removes all three created operations.
     c.ok("undo", json!({}));
     let job_after_undo = c.ok("get_job", json!({}));
-    assert_eq!(job_after_undo["operations"].as_array().expect("ops").len(), 0);
+    assert_eq!(
+        job_after_undo["operations"].as_array().expect("ops").len(),
+        0
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -144,7 +167,12 @@ fn tap_refuses_without_tap_tool_and_thread_mill_respects_diameter_bounds() {
     let dir = tmp_dir("hole-groups-guards-6131");
     let stl = dir.join("plate.stl");
     let mut out = String::from("solid plate\n");
-    push_ring_walls(&mut out, &[(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)], 0.0, 10.0);
+    push_ring_walls(
+        &mut out,
+        &[(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)],
+        0.0,
+        10.0,
+    );
     // Plain Ø4.0 mm through hole + Ø6.8 mm tapped hole (M8 tap drill)
     push_ring_walls(&mut out, &circle_cw(25.0, 30.0, 2.0, 24), 0.0, 10.0);
     push_ring_walls(&mut out, &circle_cw(75.0, 30.0, 3.4, 24), 0.0, 10.0);
@@ -179,10 +207,16 @@ fn tap_refuses_without_tap_tool_and_thread_mill_respects_diameter_bounds() {
     assert!(oversized.contains("no Thread tool"), "{oversized}");
 
     // Mode-mismatched parameters and empty create array are refused by name.
-    let bad_model = c.refused("detect_holes", json!({ "model": model, "min_diameter": 3.0 }));
+    let bad_model = c.refused(
+        "detect_holes",
+        json!({ "model": model, "min_diameter": 3.0 }),
+    );
     assert!(bad_model.contains("min_diameter"), "{bad_model}");
     let empty_create = c.refused("detect_holes", json!({ "model": model, "create": [] }));
-    assert!(empty_create.contains("at least one group"), "{empty_create}");
+    assert!(
+        empty_create.contains("at least one group"),
+        "{empty_create}"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -193,8 +227,8 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
     use camcraft_app::geometry::{Mesh, Point3, Triangle};
     use camcraft_app::model;
     use camcraft_app::operation::{
-        create_hole_group_batch, detect_hole_groups, plan_hole_group_operation, seed_params,
-        GroupOverride, OpType, SrcRef,
+        GroupOverride, OpType, SrcRef, create_hole_group_batch, detect_hole_groups,
+        plan_hole_group_operation, seed_params,
     };
     use camcraft_app::tools::catalog;
 
@@ -212,7 +246,11 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
             tris.push(Triangle::new(a, c, d));
         }
     };
-    ring(&[(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)], 0.0, 10.0);
+    ring(
+        &[(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)],
+        0.0,
+        10.0,
+    );
     ring(&circle_cw(20.0, 30.0, 3.0, 24), 0.0, 10.0);
     ring(&circle_cw(50.0, 30.0, 3.3, 24), 0.0, 6.0);
     ring(&circle_cw(50.0, 30.0, 5.5, 24), 6.0, 10.0);
@@ -220,10 +258,17 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
 
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let mesh = Mesh { facets: tris.into(), solids: Default::default() };
+    let mesh = Mesh {
+        facets: tris.into(),
+        solids: Default::default(),
+    };
     history.execute(&world, ImportModel::from_mesh("plate", mesh));
     for name in ["DR-0600", "DR-0660", "TAP-M6"] {
-        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
+        let t = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("tool");
         history.execute(&world, AddTool::new(&world, name, t).expect("add tool"));
     }
     let existing = CreateOperation::new(
@@ -244,7 +289,10 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
     let mut reserved = Vec::new();
     let plans: Vec<_> = groups
         .iter()
-        .map(|g| plan_hole_group_operation(&world, &src, g, &GroupOverride::default(), &mut reserved).expect("plan"))
+        .map(|g| {
+            plan_hole_group_operation(&world, &src, g, &GroupOverride::default(), &mut reserved)
+                .expect("plan")
+        })
         .collect();
     let batch = create_hole_group_batch(&world, &plans).expect("batch");
     history.execute(&world, batch);
@@ -253,25 +301,40 @@ fn batch_creation_assigns_distinct_sequential_orders_and_undo_restores_sibling()
         .iter()
         .map(|p| {
             let e = model::find_by_name(&world, &p.name).expect("created op");
-            model::operation_meta_of(&world, &e).order.expect("explicit order")
+            model::operation_meta_of(&world, &e)
+                .order
+                .expect("explicit order")
         })
         .collect();
     orders.sort();
     orders.dedup();
-    assert_eq!(orders.len(), 3, "all three created operations must have distinct OperationMeta::order values");
+    assert_eq!(
+        orders.len(),
+        3,
+        "all three created operations must have distinct OperationMeta::order values"
+    );
     let after_existing = model::operation_meta_of(&world, &existing_entity).order;
     if let Some(ex_ord) = after_existing {
-        assert!(!orders.contains(&ex_ord), "created orders {orders:?} must not collide with Existing ({ex_ord})");
+        assert!(
+            !orders.contains(&ex_ord),
+            "created orders {orders:?} must not collide with Existing ({ex_ord})"
+        );
     }
 
     assert!(history.undo(&world));
     for p in &plans {
-        assert!(model::find_by_name(&world, &p.name).is_none(), "{} should be removed by undo", p.name);
+        assert!(
+            model::find_by_name(&world, &p.name).is_none(),
+            "{} should be removed by undo",
+            p.name
+        );
     }
     let restored_order = model::operation_meta_of(&world, &existing_entity).order;
-    assert_eq!(restored_order, before_order, "undo restores prior sibling OperationMeta::order");
+    assert_eq!(
+        restored_order, before_order,
+        "undo restores prior sibling OperationMeta::order"
+    );
 }
-
 
 #[test]
 fn detect_holes_uses_thread_op_for_tapped_group_and_filters_existing_op() {
@@ -296,17 +359,20 @@ fn detect_holes_uses_thread_op_for_tapped_group_and_filters_existing_op() {
     assert_eq!(created[2]["kind"], json!("Thread"), "{made}");
 
     // Existing operation mode supports diameter and hole_type filters.
-    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0600", "source": model, "name": "Filtered" }));
-    let filtered = c.ok("detect_holes", json!({
-        "name": "Filtered",
-        "min_diameter": 5.9,
-        "max_diameter": 6.1,
-        "hole_type": "through"
-    }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "drill", "tool": "DR-0600", "source": model, "name": "Filtered" }),
+    );
+    let filtered = c.ok(
+        "detect_holes",
+        json!({
+            "name": "Filtered",
+            "min_diameter": 5.9,
+            "max_diameter": 6.1,
+            "hole_type": "through"
+        }),
+    );
     assert_eq!(filtered["holes"], json!(2), "{filtered}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
-
-
-

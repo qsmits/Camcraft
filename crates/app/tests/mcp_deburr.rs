@@ -10,7 +10,7 @@
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::mcp::Server;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 struct Client {
@@ -26,9 +26,16 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -53,7 +60,13 @@ fn deburr_job(tag: &str) -> (Client, PathBuf) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let mut s = String::from("solid part\n");
-    for t in cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0)).facets.iter() {
+    for t in cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 10.0),
+    )
+    .facets
+    .iter()
+    {
         s.push_str(" facet normal 0 0 0\n  outer loop\n");
         for p in [t.a, t.b, t.c] {
             s.push_str(&format!("   vertex {} {} {}\n", p.x, p.y, p.z));
@@ -64,12 +77,21 @@ fn deburr_job(tag: &str) -> (Client, PathBuf) {
     let stl = dir.join("part.stl");
     std::fs::write(&stl, s).expect("write stl");
 
-    let mut c = Client { server: Server::new(), next: 1 };
+    let mut c = Client {
+        server: Server::new(),
+        next: 1,
+    };
     let imp = c.ok("import_model", json!({ "path": stl.display().to_string() }));
     assert_eq!(imp["model"], json!("part"));
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "CM-0600-90" }));
-    let add = c.ok("add_operation", json!({ "kind": "deburr", "tool": "CM-0600-90", "name": "D1", "source": "part" }));
+    let add = c.ok(
+        "add_operation",
+        json!({ "kind": "deburr", "tool": "CM-0600-90", "name": "D1", "source": "part" }),
+    );
     assert_eq!(add["operation"], json!("D1"));
     (c, dir)
 }
@@ -77,31 +99,51 @@ fn deburr_job(tag: &str) -> (Client, PathBuf) {
 #[test]
 fn deburr_takes_edge_chains_and_its_filters_through_mcp() {
     let (mut c, dir) = deburr_job("filters");
-    let f = c.ok("list_features", json!({ "model": "part", "kinds": ["chains"] }));
-    let chain = f["chains"][0]["id"].as_str().expect("a chain id").to_owned();
+    let f = c.ok(
+        "list_features",
+        json!({ "model": "part", "kinds": ["chains"] }),
+    );
+    let chain = f["chains"][0]["id"]
+        .as_str()
+        .expect("a chain id")
+        .to_owned();
 
     // An edge chain is a pick: the source becomes the picked edge.
-    let set = c.ok("set_operation_geometry", json!({ "operation": "D1", "picks": [{ "model": "part", "id": chain }] }));
+    let set = c.ok(
+        "set_operation_geometry",
+        json!({ "operation": "D1", "picks": [{ "model": "part", "id": chain }] }),
+    );
     assert_eq!(set["source"]["picks"][0]["id"], json!(chain), "{set}");
     c.ok("undo", json!({}));
 
     // The filters are parameters: one edit, one undo step.
     let id = u64::from_str_radix(chain.trim_start_matches("chain:0x"), 16).expect("a hex chain id");
-    let edit = c.ok("edit_operation", json!({ "name": "D1", "params": {
+    let edit = c.ok(
+        "edit_operation",
+        json!({ "name": "D1", "params": {
         "min_edge_angle_deg": 30.0,
         "exclude_holes": true,
         "hole_min_diameter": 2.0,
         "hole_max_diameter": 9.0,
         "exclude_edges": [{ "entity": "part", "feature": { "chain": { "id": id } } }],
-    } }));
+    } }),
+    );
     let job = &edit["params"];
     let text = job.to_string();
-    for want in ["\"min_edge_angle_deg\":30.0", "\"exclude_holes\":true", "\"hole_max_diameter\":9.0", "\"exclude_edges\""] {
+    for want in [
+        "\"min_edge_angle_deg\":30.0",
+        "\"exclude_holes\":true",
+        "\"hole_max_diameter\":9.0",
+        "\"exclude_edges\"",
+    ] {
         assert!(text.contains(want), "the answer shows {want}: {text}");
     }
 
     // The command door, through the same tool: a bad range is refused.
-    let why = c.refused("edit_operation", json!({ "name": "D1", "params": { "hole_min_diameter": 20.0 } }));
+    let why = c.refused(
+        "edit_operation",
+        json!({ "name": "D1", "params": { "hole_min_diameter": 20.0 } }),
+    );
     assert!(!why.is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -112,16 +154,29 @@ fn deburr_takes_edge_chains_and_its_filters_through_mcp() {
 #[test]
 fn a_deburr_refuses_its_tool_after_a_flat_tip_edit() {
     let (mut c, dir) = deburr_job("tip-form");
-    c.ok("edit_tool", json!({ "name": "CM-0600-90", "patch": { "tip_form": "flat", "tip_diameter": 1.0 } }));
+    c.ok(
+        "edit_tool",
+        json!({ "name": "CM-0600-90", "patch": { "tip_form": "flat", "tip_diameter": 1.0 } }),
+    );
     let (err, body) = c.call("generate", json!({ "name": "D1" }));
     let text = body.to_string();
-    assert!(text.contains("'CM-0600-90' has a flat tip"), "generation names the tip (error {err}): {text}");
+    assert!(
+        text.contains("'CM-0600-90' has a flat tip"),
+        "generation names the tip (error {err}): {text}"
+    );
     let job = c.ok("get_job", json!({}));
-    assert_ne!(job["operations"][0]["status"], json!("ok"), "no toolpath for a flat tip: {job}");
+    assert_ne!(
+        job["operations"][0]["status"],
+        json!("ok"),
+        "no toolpath for a flat tip: {job}"
+    );
     // #6876: the refusal is recorded as one undo step; the next takes the edit back.
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let (err, body) = c.call("generate", json!({ "name": "D1" }));
-    assert!(!body.to_string().contains("has a flat tip"), "the sharp tip generates (error {err}): {body}");
+    assert!(
+        !body.to_string().contains("has a flat tip"),
+        "the sharp tip generates (error {err}): {body}"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

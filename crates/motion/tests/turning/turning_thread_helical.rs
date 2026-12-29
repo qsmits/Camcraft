@@ -11,7 +11,7 @@
 use camcraft_motion::cl::ThreadHand;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::axis_helix::helix;
-use camcraft_motion::turning::{thread, ThreadParams};
+use camcraft_motion::turning::{ThreadParams, thread};
 
 const TAU: f64 = std::f64::consts::TAU;
 const MAJOR: f64 = 8.0;
@@ -34,7 +34,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra > 1e-12 {
                 t.push(Triangle::new(a1, a2, b2));
             }
@@ -51,7 +56,15 @@ fn shaft_body(n_circ: usize) -> Vec<Triangle> {
     let top = PITCH * TURNS as f64 + PITCH;
     revolve(
         n_circ,
-        &[(MAJOR, top), (MAJOR, 17.0), (12.0, 17.0), (12.0, 53.0), (15.0, 53.0), (15.0, 70.0), (0.0, 70.0)],
+        &[
+            (MAJOR, top),
+            (MAJOR, 17.0),
+            (12.0, 17.0),
+            (12.0, 53.0),
+            (15.0, 53.0),
+            (15.0, 70.0),
+            (0.0, 70.0),
+        ],
     )
 }
 
@@ -62,7 +75,11 @@ fn helical(pitch: f64, n_circ: usize) -> Vec<Triangle> {
     let rows = 2 * TURNS;
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        let r = if i.is_multiple_of(2) { MAJOR } else { MAJOR - DEPTH };
+        let r = if i.is_multiple_of(2) {
+            MAJOR
+        } else {
+            MAJOR - DEPTH
+        };
         let z = i as f64 * PITCH * 0.5 + pitch * j as f64 / n_circ as f64;
         p3(r * th.cos(), r * th.sin(), z)
     };
@@ -82,7 +99,11 @@ fn helical(pitch: f64, n_circ: usize) -> Vec<Triangle> {
 fn revolved_v() -> Vec<Triangle> {
     let mut m = vec![(0.0, 0.0)];
     for i in 0..=2 * TURNS {
-        let r = if i.is_multiple_of(2) { MAJOR } else { MAJOR - DEPTH };
+        let r = if i.is_multiple_of(2) {
+            MAJOR
+        } else {
+            MAJOR - DEPTH
+        };
         m.push((r, i as f64 * PITCH * 0.5));
     }
     let mut t = revolve(N_CIRC, &m);
@@ -125,20 +146,29 @@ fn refusal(facets: &[Triangle]) -> String {
 fn a_helical_thread_is_refused_by_name() {
     let msg = refusal(&helical(PITCH, N_CIRC));
     assert!(msg.contains("HELICAL"), "{msg}");
-    assert!(msg.contains("about a 1.5") && msg.contains("right-hand"), "{msg}");
+    assert!(
+        msg.contains("about a 1.5") && msg.contains("right-hand"),
+        "{msg}"
+    );
     assert!(msg.contains("revolved V"), "{msg}");
 }
 
 #[test]
 fn a_left_hand_helical_thread_says_left_hand() {
     let msg = refusal(&helical(-PITCH, N_CIRC));
-    assert!(msg.contains("HELICAL") && msg.contains("about a 1.5") && msg.contains("left-hand"), "{msg}");
+    assert!(
+        msg.contains("HELICAL") && msg.contains("about a 1.5") && msg.contains("left-hand"),
+        "{msg}"
+    );
 }
 
 #[test]
 fn a_coarse_helical_thread_is_refused_by_name() {
     let msg = refusal(&helical(PITCH, 48));
-    assert!(msg.contains("HELICAL") && msg.contains("about a 1.5"), "{msg}");
+    assert!(
+        msg.contains("HELICAL") && msg.contains("about a 1.5"),
+        "{msg}"
+    );
 }
 
 #[test]

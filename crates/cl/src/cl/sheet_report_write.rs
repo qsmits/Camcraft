@@ -13,8 +13,18 @@ use std::fmt::Write as _;
 
 use super::sheet_report::{SheetOp, SheetReport, SheetTotals};
 
-const OP_HEADER: [&str; 10] =
-    ["Operation", "Kind", "Tool", "Generated", "Pierces", "Cut mm", "Rapid mm", "Motion s", "Pierce delay s", "Cycle s"];
+const OP_HEADER: [&str; 10] = [
+    "Operation",
+    "Kind",
+    "Tool",
+    "Generated",
+    "Pierces",
+    "Cut mm",
+    "Rapid mm",
+    "Motion s",
+    "Pierce delay s",
+    "Cycle s",
+];
 
 fn mm(v: f64) -> String {
     format!("{v:.3}")
@@ -36,7 +46,12 @@ fn summary(r: &SheetReport, t: &SheetTotals) -> Vec<(&'static str, String)> {
         rows.push(("Sheet width mm", mm(s.width)));
         rows.push(("Sheet thickness mm", mm(s.thickness)));
         rows.push(("Sheet size from", s.source.to_owned()));
-        rows.push(("Material", s.material.clone().unwrap_or_else(|| "not stated".to_owned())));
+        rows.push((
+            "Material",
+            s.material
+                .clone()
+                .unwrap_or_else(|| "not stated".to_owned()),
+        ));
     }
     if let Some(n) = &r.nest {
         rows.push(("Sheets", n.sheet_count.to_string()));
@@ -110,13 +125,31 @@ pub fn to_csv(r: &SheetReport) -> String {
     for o in &r.ops {
         csv_line(&mut out, &op_cells(o));
     }
-    let total = ["Total".to_owned(), String::new(), String::new(), String::new(), t.pierces.to_string(), mm(t.cut_mm), mm(t.rapid_mm), secs(t.motion_s), secs(t.delay_s), secs(t.cycle_s)];
+    let total = [
+        "Total".to_owned(),
+        String::new(),
+        String::new(),
+        String::new(),
+        t.pierces.to_string(),
+        mm(t.cut_mm),
+        mm(t.rapid_mm),
+        secs(t.motion_s),
+        secs(t.delay_s),
+        secs(t.cycle_s),
+    ];
     csv_line(&mut out, &total);
     if let Some(n) = &r.nest {
         out.push_str("\r\n");
         csv_line(&mut out, &["Part", "Requested", "Placed"]);
         for p in &n.parts {
-            csv_line(&mut out, &[p.name.clone(), p.requested.to_string(), p.placed.to_string()]);
+            csv_line(
+                &mut out,
+                &[
+                    p.name.clone(),
+                    p.requested.to_string(),
+                    p.placed.to_string(),
+                ],
+            );
         }
     }
     out
@@ -172,7 +205,14 @@ pub fn to_json(r: &SheetReport) -> String {
             let parts: Vec<String> = n
                 .parts
                 .iter()
-                .map(|p| format!("{{\"name\": {}, \"requested\": {}, \"placed\": {}}}", json_str(&p.name), p.requested, p.placed))
+                .map(|p| {
+                    format!(
+                        "{{\"name\": {}, \"requested\": {}, \"placed\": {}}}",
+                        json_str(&p.name),
+                        p.requested,
+                        p.placed
+                    )
+                })
                 .collect();
             let _ = writeln!(
                 out,
@@ -220,7 +260,10 @@ pub fn to_json(r: &SheetReport) -> String {
 }
 
 fn html_text(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn html_row(out: &mut String, cell: &str, cells: &[String]) {
@@ -237,7 +280,8 @@ fn html_row(out: &mut String, cell: &str, cells: &[String]) {
 pub fn to_html(r: &SheetReport) -> String {
     let t = r.totals();
     let title = format!("Sheet job report: {}", r.setup);
-    let mut out = String::from("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
+    let mut out =
+        String::from("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     let _ = writeln!(out, "<title>{}</title>", html_text(&title));
     out.push_str("<style>body{font-family:sans-serif;margin:2em}table{border-collapse:collapse;margin:1em 0}th,td{border:1px solid #888;padding:0.25em 0.6em;text-align:left}</style>\n</head>\n<body>\n");
     let _ = writeln!(out, "<h1>{}</h1>", html_text(&title));
@@ -250,22 +294,57 @@ pub fn to_html(r: &SheetReport) -> String {
     for o in &r.ops {
         html_row(&mut out, "td", &op_cells(o));
     }
-    let total = ["Total".to_owned(), String::new(), String::new(), String::new(), t.pierces.to_string(), mm(t.cut_mm), mm(t.rapid_mm), secs(t.motion_s), secs(t.delay_s), secs(t.cycle_s)];
+    let total = [
+        "Total".to_owned(),
+        String::new(),
+        String::new(),
+        String::new(),
+        t.pierces.to_string(),
+        mm(t.cut_mm),
+        mm(t.rapid_mm),
+        secs(t.motion_s),
+        secs(t.delay_s),
+        secs(t.cycle_s),
+    ];
     html_row(&mut out, "th", &total);
     out.push_str("</table>\n");
     let missing = r.not_generated();
     if !missing.is_empty() {
-        let _ = writeln!(out, "<p>Not generated, counted as zero: {}.</p>", html_text(&missing.join(", ")));
+        let _ = writeln!(
+            out,
+            "<p>Not generated, counted as zero: {}.</p>",
+            html_text(&missing.join(", "))
+        );
     }
     let stale = r.stale();
     if !stale.is_empty() {
-        let _ = writeln!(out, "<p>Stale, the numbers are those of the path before the last edit: {}. Generate again for current numbers.</p>", html_text(&stale.join(", ")));
+        let _ = writeln!(
+            out,
+            "<p>Stale, the numbers are those of the path before the last edit: {}. Generate again for current numbers.</p>",
+            html_text(&stale.join(", "))
+        );
     }
     if let Some(n) = &r.nest {
         out.push_str("<h2>Parts</h2>\n<table>\n");
-        html_row(&mut out, "th", &["Part".to_owned(), "Requested".to_owned(), "Placed".to_owned()]);
+        html_row(
+            &mut out,
+            "th",
+            &[
+                "Part".to_owned(),
+                "Requested".to_owned(),
+                "Placed".to_owned(),
+            ],
+        );
         for p in &n.parts {
-            html_row(&mut out, "td", &[p.name.clone(), p.requested.to_string(), p.placed.to_string()]);
+            html_row(
+                &mut out,
+                "td",
+                &[
+                    p.name.clone(),
+                    p.requested.to_string(),
+                    p.placed.to_string(),
+                ],
+            );
         }
         out.push_str("</table>\n");
     }

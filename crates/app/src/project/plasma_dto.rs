@@ -9,7 +9,9 @@
 use super::*;
 
 use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
-use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto, TorchDwellDto};
+use super::plasma_rules_dto::{
+    ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto, TorchDwellDto,
+};
 use crate::cl::{ContourRole, Move, PlasmaCut, TorchSpan};
 use crate::operation::{PlasmaComp, PlasmaOp};
 use crate::plasma::PathRules;
@@ -114,15 +116,27 @@ impl PlasmaDto {
             corner_rule: p.rules.corner.as_ref().map(CornerRuleDto::from_rule),
             cut_end_rule: p.rules.cut_end.as_ref().map(EndRuleDto::from_rule),
             lead_in_rule: p.rules.lead_in.as_ref().map(LeadInRuleDto::from_rule),
-            action_points: p.rules.actions.iter().map(ActionPointDto::from_point).collect(),
-            tabs: p.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::from_op),
+            action_points: p
+                .rules
+                .actions
+                .iter()
+                .map(ActionPointDto::from_point)
+                .collect(),
+            tabs: p
+                .tabs
+                .as_ref()
+                .map(super::waterjet_dto::JetTabsDto::from_op),
             lead_in_style: leads.lead_in_style,
             lead_out_style: leads.lead_out_style,
             corner_start: leads.corner_start,
             edge_start: leads.edge_start,
             contour_leads: leads.contour_leads,
             cut_sequence: leads.cut_sequence,
-            chain_overrides: p.chain_overrides.iter().map(super::params::ChainOverrideDto::from_op).collect(),
+            chain_overrides: p
+                .chain_overrides
+                .iter()
+                .map(super::params::ChainOverrideDto::from_op)
+                .collect(),
             corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
             overcut: p.finish.overcut,
         }
@@ -165,11 +179,22 @@ impl PlasmaDto {
                 corner: self.corner_rule.as_ref().map(CornerRuleDto::to_rule),
                 cut_end: self.cut_end_rule.as_ref().map(EndRuleDto::to_rule),
                 lead_in: self.lead_in_rule.as_ref().map(LeadInRuleDto::to_rule),
-                actions: self.action_points.iter().map(ActionPointDto::to_point).collect(),
+                actions: self
+                    .action_points
+                    .iter()
+                    .map(ActionPointDto::to_point)
+                    .collect(),
             },
-            tabs: self.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::to_op),
+            tabs: self
+                .tabs
+                .as_ref()
+                .map(super::waterjet_dto::JetTabsDto::to_op),
             leads: self.lead_keys().to_plan(),
-            chain_overrides: self.chain_overrides.iter().map(super::params::ChainOverrideDto::to_op).collect(),
+            chain_overrides: self
+                .chain_overrides
+                .iter()
+                .map(super::params::ChainOverrideDto::to_op)
+                .collect(),
             finish: finish_of(self.corner_loops, self.overcut),
         })
     }
@@ -291,7 +316,11 @@ impl PlasmaCutDto {
             Some(m) => Some(crate::cl::MarkSet {
                 dwell: m.dwell,
                 head: m.head,
-                at: m.at.iter().map(|&i| usize::try_from(i).ok()).collect::<Option<Vec<_>>>()?,
+                at: m
+                    .at
+                    .iter()
+                    .map(|&i| usize::try_from(i).ok())
+                    .collect::<Option<Vec<_>>>()?,
             }),
             None => None,
         };
@@ -307,11 +336,19 @@ impl PlasmaCutDto {
             torches,
             marks,
             signals: {
-                let mut v = self.signals.iter().map(SignalSpanDto::to_span).collect::<Option<Vec<_>>>()?;
+                let mut v = self
+                    .signals
+                    .iter()
+                    .map(SignalSpanDto::to_span)
+                    .collect::<Option<Vec<_>>>()?;
                 crate::cl::canonical_signals(&mut v);
                 v
             },
-            dwells: self.dwells.iter().map(TorchDwellDto::to_dwell).collect::<Option<Vec<_>>>()?,
+            dwells: self
+                .dwells
+                .iter()
+                .map(TorchDwellDto::to_dwell)
+                .collect::<Option<Vec<_>>>()?,
         };
         cut.is_sane(moves).then_some(cut)
     }

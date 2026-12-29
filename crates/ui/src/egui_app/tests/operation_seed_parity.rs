@@ -25,7 +25,11 @@ fn kind_idx(label: &str) -> usize {
 /// The selected operation: its name, its tool and its params, read from
 /// the live world.
 fn selected_of(h: &Shell) -> (String, String, OpParams) {
-    let name = h.state().state.selected_operation().expect("an operation is created and selected");
+    let name = h
+        .state()
+        .state
+        .selected_operation()
+        .expect("an operation is created and selected");
     let st = &h.state().state;
     let entity = model::find_by_name(&st.world, &name).expect("the operation by name");
     let op = model::operation_of(&st.world, &entity).expect("the operation");
@@ -35,7 +39,10 @@ fn selected_of(h: &Shell) -> (String, String, OpParams) {
 fn op_of(h: &Shell, name: &str) -> OpParams {
     let st = &h.state().state;
     let entity = model::find_by_name(&st.world, name).expect("the operation by name");
-    model::operation_of(&st.world, &entity).expect("the operation").params.clone()
+    model::operation_of(&st.world, &entity)
+        .expect("the operation")
+        .params
+        .clone()
 }
 
 /// Call MCP `add_operation` and answer its structured content.
@@ -45,7 +52,8 @@ fn mcp_add(h: &mut Shell, arguments: Value) -> Value {
         "params": { "name": "add_operation", "arguments": arguments },
     });
     let st = &mut h.state_mut().state;
-    let answer = camcraft_app::mcp::answer_live(&st.world, &mut st.history, None, &request.to_string());
+    let answer =
+        camcraft_app::mcp::answer_live(&st.world, &mut st.history, None, &request.to_string());
     let reply: Value = serde_json::from_str(&answer.reply.expect("MCP reply")).expect("JSON");
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     reply["result"]["structuredContent"].clone()
@@ -64,7 +72,13 @@ fn quick_add(h: &mut Shell, label: &str) {
 /// the one the page picked, so the two requests name one tool.
 #[test]
 fn the_page_and_mcp_give_the_same_operation_for_a_new_tool() {
-    for label in ["2D Pocket", "Slot", "2D Contour", "3D Finish", "Wire Contour"] {
+    for label in [
+        "2D Pocket",
+        "Slot",
+        "2D Contour",
+        "3D Finish",
+        "Wire Contour",
+    ] {
         let wire = label == "Wire Contour";
         // The theme table is process-global; the wire suite's precedent
         // holds the lock across a quick-add, so this one does too.
@@ -74,18 +88,45 @@ fn the_page_and_mcp_give_the_same_operation_for_a_new_tool() {
         if wire {
             // #535: the wire EDM machine and its wire tool, as the
             // machine_wire_edm suite mounts them.
-            let machine = camcraft_app::machine::parse_mch(include_str!("../../../../app/tests/edm/wire-iso-fixture.mch")).expect("the fixture parses");
-            h.state_mut().state.pending.push_back(CommandKind::EditMachineApply { path: "wire-test.mch".to_owned(), machine: Box::new(machine) });
+            let machine = camcraft_app::machine::parse_mch(include_str!(
+                "../../../../app/tests/edm/wire-iso-fixture.mch"
+            ))
+            .expect("the fixture parses");
+            h.state_mut()
+                .state
+                .pending
+                .push_back(CommandKind::EditMachineApply {
+                    path: "wire-test.mch".to_owned(),
+                    machine: Box::new(machine),
+                });
             h.run();
-            h.state_mut().state.pending.push_back(CommandKind::AddTool { name: "EDM-W025".into(), tool: camcraft_app::wire_tools::wire_tool(0.25) });
+            h.state_mut().state.pending.push_back(CommandKind::AddTool {
+                name: "EDM-W025".into(),
+                tool: camcraft_app::wire_tools::wire_tool(0.25),
+            });
             h.run_steps(2);
         }
         quick_add(&mut h, label);
         let (ui_name, tool, by_page) = selected_of(&h);
-        assert_eq!(ui_name, format!("{label}1"), "the quick-add names by the M9.1 law: {label}");
-        let out = mcp_add(&mut h, json!({ "kind": label, "tool": tool, "name": "ByMcp" }));
-        assert_eq!(out["operation"].as_str(), Some("ByMcp"), "MCP made the operation: {label}");
-        assert_eq!(op_of(&h, "ByMcp"), by_page, "the same request gives the same params: {label}");
+        assert_eq!(
+            ui_name,
+            format!("{label}1"),
+            "the quick-add names by the M9.1 law: {label}"
+        );
+        let out = mcp_add(
+            &mut h,
+            json!({ "kind": label, "tool": tool, "name": "ByMcp" }),
+        );
+        assert_eq!(
+            out["operation"].as_str(),
+            Some("ByMcp"),
+            "MCP made the operation: {label}"
+        );
+        assert_eq!(
+            op_of(&h, "ByMcp"),
+            by_page,
+            "the same request gives the same params: {label}"
+        );
     }
 }
 
@@ -98,12 +139,19 @@ fn the_two_doors_name_a_new_operation_by_one_rule() {
     by_page.run();
     quick_add(&mut by_page, "2D Pocket");
     let (page_name, _, _) = selected_of(&by_page);
-    assert_eq!(page_name, "2D Pocket1", "the quick-add names by the M9.1 law");
+    assert_eq!(
+        page_name, "2D Pocket1",
+        "the quick-add names by the M9.1 law"
+    );
 
     let mut by_mcp = shell_harness();
     by_mcp.run();
     let out = mcp_add(&mut by_mcp, json!({ "kind": "2D Pocket", "tool": TOOL }));
-    assert_eq!(out["operation"].as_str(), Some("2D Pocket1"), "MCP names by the same rule");
+    assert_eq!(
+        out["operation"].as_str(),
+        Some("2D Pocket1"),
+        "MCP names by the same rule"
+    );
 }
 /// One live MCP call on the window's world, allowed once as the window's
 /// Allow does (`load_machine` and `post` always wait for it).
@@ -117,7 +165,13 @@ pub(super) fn mcp_allowed(h: &mut Shell, name: &str, arguments: Value) -> Value 
         ..camcraft_app::mcp::LiveOptions::default()
     };
     let st = &mut h.state_mut().state;
-    let answer = camcraft_app::mcp::answer_live_with(&st.world, &mut st.history, None, &request.to_string(), &options);
+    let answer = camcraft_app::mcp::answer_live_with(
+        &st.world,
+        &mut st.history,
+        None,
+        &request.to_string(),
+        &options,
+    );
     let reply: Value = serde_json::from_str(&answer.reply.expect("MCP reply")).expect("JSON");
     assert_eq!(reply["result"]["isError"], false, "{name}: {reply}");
     reply["result"]["structuredContent"].clone()
@@ -163,36 +217,84 @@ fn a_ribbon_facing_on_a_lathe_takes_the_one_part_and_generates_clean() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = dir.join("bar.stl");
     write_bar_stl(&stl);
-    let lathe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/lathe.mch");
+    let lathe =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/lathe.mch");
 
-    let mut h = Harness::builder().with_size(egui::Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::blank());
     h.run();
-    mcp_allowed(&mut h, "load_machine", json!({ "path": lathe.display().to_string() }));
-    mcp_allowed(&mut h, "import_model", json!({ "path": stl.display().to_string() }));
-    mcp_allowed(&mut h, "set_stock", json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }));
+    mcp_allowed(
+        &mut h,
+        "load_machine",
+        json!({ "path": lathe.display().to_string() }),
+    );
+    mcp_allowed(
+        &mut h,
+        "import_model",
+        json!({ "path": stl.display().to_string() }),
+    );
+    mcp_allowed(
+        &mut h,
+        "set_stock",
+        json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }),
+    );
     mcp_allowed(&mut h, "add_tool", json!({ "catalog": "TN-1600-0R8" }));
     h.run_steps(2);
 
     quick_add(&mut h, "Facing");
-    let name = h.state().state.selected_operation().expect("the ribbon made and selected the Facing");
+    let name = h
+        .state()
+        .state
+        .selected_operation()
+        .expect("the ribbon made and selected the Facing");
     let src_of = |h: &Shell, op: &str| {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, op).expect("the operation by name");
-        model::operation_of(&st.world, &e).expect("an operation").src
+        model::operation_of(&st.world, &e)
+            .expect("an operation")
+            .src
     };
-    assert_eq!(src_of(&h, &name), SrcRef::Entity("bar".into()), "the ribbon's Facing takes the one part");
-    mcp_add(&mut h, json!({ "kind": "Facing", "tool": "TN-1600-0R8", "name": "ByMcp" }));
-    assert_eq!(src_of(&h, "ByMcp"), src_of(&h, &name), "the two doors give the same source");
+    assert_eq!(
+        src_of(&h, &name),
+        SrcRef::Entity("bar".into()),
+        "the ribbon's Facing takes the one part"
+    );
+    mcp_add(
+        &mut h,
+        json!({ "kind": "Facing", "tool": "TN-1600-0R8", "name": "ByMcp" }),
+    );
+    assert_eq!(
+        src_of(&h, "ByMcp"),
+        src_of(&h, &name),
+        "the two doors give the same source"
+    );
 
     // #9631: both doors start at the feed per turn of the insert (150 mm/min at 2500 rpm), and plunge at half of it.
-    let feeds = |mut p: OpParams| camcraft_app::cutting_turn::turn_feeds_mut(&mut p).map(|(f, d)| (*f, *d));
-    assert_eq!((feeds(op_of(&h, &name)), feeds(op_of(&h, "ByMcp"))), (Some((150.0, 75.0)), Some((150.0, 75.0))));
+    let feeds =
+        |mut p: OpParams| camcraft_app::cutting_turn::turn_feeds_mut(&mut p).map(|(f, d)| (*f, *d));
+    assert_eq!(
+        (feeds(op_of(&h, &name)), feeds(op_of(&h, "ByMcp"))),
+        (Some((150.0, 75.0)), Some((150.0, 75.0)))
+    );
 
     let generated = mcp_allowed(&mut h, "generate", json!({ "name": name }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "the seeded Facing is clean: {generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "the seeded Facing is clean: {generated}"
+    );
     // Another insert on the open page: the page shows the feeds that Apply gives the document.
-    mcp_allowed(&mut h, "add_tool", json!({ "catalog": "TN-1600-0R8", "name": "SLOW" }));
-    mcp_allowed(&mut h, "edit_tool", json!({ "name": "SLOW", "patch": { "rpm": 1000.0, "feed": 50.0 } }));
+    mcp_allowed(
+        &mut h,
+        "add_tool",
+        json!({ "catalog": "TN-1600-0R8", "name": "SLOW" }),
+    );
+    mcp_allowed(
+        &mut h,
+        "edit_tool",
+        json!({ "name": "SLOW", "patch": { "rpm": 1000.0, "feed": 50.0 } }),
+    );
     h.run_steps(2);
     let state = &mut h.state_mut().state;
     assert_eq!(state.op_ui.name, name, "its page is open");
@@ -215,21 +317,65 @@ fn each_door_moves_a_turning_and_a_milling_feed_by_its_own_rule() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = dir.join("bar.stl");
     write_bar_stl(&stl);
-    let machine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/millturn.mch");
-    let mut h = Harness::builder().with_size(egui::Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    let machine =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/millturn.mch");
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::blank());
     h.run();
-    mcp_allowed(&mut h, "load_machine", json!({ "path": machine.display().to_string() }));
-    mcp_allowed(&mut h, "import_model", json!({ "path": stl.display().to_string() }));
-    mcp_allowed(&mut h, "set_stock", json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }));
+    mcp_allowed(
+        &mut h,
+        "load_machine",
+        json!({ "path": machine.display().to_string() }),
+    );
+    mcp_allowed(
+        &mut h,
+        "import_model",
+        json!({ "path": stl.display().to_string() }),
+    );
+    mcp_allowed(
+        &mut h,
+        "set_stock",
+        json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }),
+    );
     // An insert with 0.15 mm for one turn, 0.10 in mild steel and 0.08 in stainless; a mill beside it.
     for (catalog, name, rows) in [
-        ("TN-1600-0R8", "INSERT", json!([["unknown", 2000.0, 300.0], ["mild_steel", 2000.0, 200.0], ["stainless_304", 1500.0, 120.0]])),
-        ("TN-1600-0R8", "INSERT 2", json!([["unknown", 1000.0, 50.0]])),
-        ("EM-1000-4FL", "MILL", json!([["unknown", 2000.0, 400.0], ["mild_steel", 2000.0, 150.0], ["stainless_304", 1500.0, 80.0]])),
+        (
+            "TN-1600-0R8",
+            "INSERT",
+            json!([
+                ["unknown", 2000.0, 300.0],
+                ["mild_steel", 2000.0, 200.0],
+                ["stainless_304", 1500.0, 120.0]
+            ]),
+        ),
+        (
+            "TN-1600-0R8",
+            "INSERT 2",
+            json!([["unknown", 1000.0, 50.0]]),
+        ),
+        (
+            "EM-1000-4FL",
+            "MILL",
+            json!([
+                ["unknown", 2000.0, 400.0],
+                ["mild_steel", 2000.0, 150.0],
+                ["stainless_304", 1500.0, 80.0]
+            ]),
+        ),
         ("EM-1000-4FL", "MILL 2", json!([["unknown", 1000.0, 60.0]])),
     ] {
-        mcp_allowed(&mut h, "add_tool", json!({ "catalog": catalog, "name": name }));
-        let rows: Vec<Value> = rows.as_array().expect("rows").iter().map(|r| json!({ "material": r[0], "rpm": r[1], "feed": r[2] })).collect();
+        mcp_allowed(
+            &mut h,
+            "add_tool",
+            json!({ "catalog": catalog, "name": name }),
+        );
+        let rows: Vec<Value> = rows
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|r| json!({ "material": r[0], "rpm": r[1], "feed": r[2] }))
+            .collect();
         let (rpm, feed) = (rows[0]["rpm"].clone(), rows[0]["feed"].clone());
         let mut patch = json!({ "rpm": rpm, "feed": feed });
         // A table with the general row alone is no table: the numbers of the tool say the same.
@@ -238,36 +384,78 @@ fn each_door_moves_a_turning_and_a_milling_feed_by_its_own_rule() {
         }
         mcp_allowed(&mut h, "edit_tool", json!({ "name": name, "patch": patch }));
     }
-    mcp_add(&mut h, json!({ "kind": "Facing", "tool": "INSERT", "name": "TURN" }));
-    mcp_allowed(&mut h, "face_to_size", json!({ "name": "FACE", "tool": "MILL", "top_z": 42.0, "final_z": 41.0, "stepdown": 0.5, "stepover": 6.0 }));
+    mcp_add(
+        &mut h,
+        json!({ "kind": "Facing", "tool": "INSERT", "name": "TURN" }),
+    );
+    mcp_allowed(
+        &mut h,
+        "face_to_size",
+        json!({ "name": "FACE", "tool": "MILL", "top_z": 42.0, "final_z": 41.0, "stepdown": 0.5, "stepover": 6.0 }),
+    );
     let of = |p: &OpParams| match p {
-        OpParams::Facing { feed, plunge_feed, .. } | OpParams::Face { feed, plunge_feed, .. } => (*feed, *plunge_feed),
+        OpParams::Facing {
+            feed, plunge_feed, ..
+        }
+        | OpParams::Face {
+            feed, plunge_feed, ..
+        } => (*feed, *plunge_feed),
         other => panic!("one of the two: {other:?}"),
     };
     let both = |h: &Shell| (of(&op_of(h, "TURN")), of(&op_of(h, "FACE")));
     let is = |h: &Shell, turn: (f64, f64), mill: (f64, f64), what: &str| {
-        let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
+        let near =
+            |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
         let now = both(h);
-        assert!(near(now.0, turn) && near(now.1, mill), "{what}: {now:?}, not {turn:?} and {mill:?}");
+        assert!(
+            near(now.0, turn) && near(now.1, mill),
+            "{what}: {now:?}, not {turn:?} and {mill:?}"
+        );
     };
     is(&h, (300.0, 150.0), (400.0, 100.0), "new");
-    mcp_allowed(&mut h, "set_work_material", json!({ "material": "mild_steel" }));
-    is(&h, (200.0, 100.0), (150.0, 37.0), "the material of the document");
+    mcp_allowed(
+        &mut h,
+        "set_work_material",
+        json!({ "material": "mild_steel" }),
+    );
+    is(
+        &h,
+        (200.0, 100.0),
+        (150.0, 37.0),
+        "the material of the document",
+    );
     mcp_allowed(&mut h, "set_stock_material", json!({ "material": "brass" }));
-    is(&h, (200.0, 100.0), (150.0, 37.0), "a material without a row");
-    mcp_allowed(&mut h, "set_stock_material", json!({ "material": "stainless_304" }));
+    is(
+        &h,
+        (200.0, 100.0),
+        (150.0, 37.0),
+        "a material without a row",
+    );
+    mcp_allowed(
+        &mut h,
+        "set_stock_material",
+        json!({ "material": "stainless_304" }),
+    );
     is(&h, (120.0, 60.0), (80.0, 20.0), "the material of the stock");
     // The open page first: it shows what the command gives after it.
-    for (op, tool, want) in [("TURN", "INSERT 2", (50.0, 25.0)), ("FACE", "MILL 2", (60.0, 15.0))] {
+    for (op, tool, want) in [
+        ("TURN", "INSERT 2", (50.0, 25.0)),
+        ("FACE", "MILL 2", (60.0, 15.0)),
+    ] {
         let state = &mut h.state_mut().state;
-        state.pending.push_back(CommandKind::Select(Some(op.into())));
+        state
+            .pending
+            .push_back(CommandKind::Select(Some(op.into())));
         state.ui_target = UiTarget::Operation(op.into());
         h.run_steps(3);
         let state = &mut h.state_mut().state;
         assert_eq!(state.op_ui.name, op, "its page is open");
         state.put_tool_in_draft(tool);
         let page = of(&state.op_ui.params);
-        assert!((page.0 - want.0).abs() < 1e-6 && (page.1 - want.1).abs() < 1e-6, "the page of {op}: {page:?}");
+        assert!(
+            (page.0 - want.0).abs() < 1e-6 && (page.1 - want.1).abs() < 1e-6,
+            "the page of {op}: {page:?}"
+        );
         state.put_tool_in_draft(if op == "TURN" { "INSERT" } else { "MILL" });
         mcp_allowed(&mut h, "set_tool", json!({ "operation": op, "tool": tool }));
         assert_eq!(of(&op_of(&h, op)), page, "the command on {op}");

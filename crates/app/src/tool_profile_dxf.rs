@@ -9,10 +9,10 @@
 use std::f64::consts::TAU;
 use std::path::Path;
 
-use camcraft_geometry::dxf::write;
 use camcraft_geometry::drawing::{
     Drawing, Entity2D as Primitive, Layer, LayeredEntity as LayeredPrimitive, Unit, Units,
 };
+use camcraft_geometry::dxf::write;
 use camcraft_geometry::geo2d::Point2;
 use camcraft_tools::holder_profile::HolderProfile;
 use camcraft_tools::spun::{MIN_SEGMENT, SpunPoint, SpunProfile};

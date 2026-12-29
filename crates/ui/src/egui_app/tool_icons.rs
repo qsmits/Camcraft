@@ -64,7 +64,9 @@ pub(crate) fn picker_item_icon(tool: Option<&Tool>) -> Option<Icon> {
 /// the Debug info door; nothing (no space taken) when the icon set is not
 /// up - the text beside it still names the tool.
 pub(crate) fn glyph(ui: &mut Ui, icon: Icon) {
-    let Some(set) = IconSet::from_ctx(ui.ctx()) else { return };
+    let Some(set) = IconSet::from_ctx(ui.ctx()) else {
+        return;
+    };
     if let Some(tex) = set.texture(icon) {
         let ink = ui.visuals().text_color();
         ui.add(
@@ -90,17 +92,26 @@ pub(crate) fn named_glyph(ui: &mut Ui, world: &World, name: &str) {
 /// glyph in front of its name. The items keep their names (the accessible
 /// labels are unchanged); the glyph is decoration.
 pub(crate) fn tool_combo(ui: &mut Ui, world: &World, id: &str, idx: &mut usize, names: &[String]) {
-    let cur: String = names.get((*idx).min(names.len().saturating_sub(1))).cloned().unwrap_or_default();
-    let r = super::layout::dropdown(ui, CTRL_W, |ui, w| ComboBox::from_id_salt(id).width(w).selected_text(cur).show_ui(ui, |ui| {
-        for (i, n) in names.iter().enumerate() {
-            ui.horizontal(|ui| {
-                let tool = model::find_by_name(world, n).and_then(|e| model::tool_of(world, &e));
-                if let Some(icon) = picker_item_icon(tool.as_ref()) {
-                    glyph(ui, icon);
+    let cur: String = names
+        .get((*idx).min(names.len().saturating_sub(1)))
+        .cloned()
+        .unwrap_or_default();
+    let r = super::layout::dropdown(ui, CTRL_W, |ui, w| {
+        ComboBox::from_id_salt(id)
+            .width(w)
+            .selected_text(cur)
+            .show_ui(ui, |ui| {
+                for (i, n) in names.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let tool =
+                            model::find_by_name(world, n).and_then(|e| model::tool_of(world, &e));
+                        if let Some(icon) = picker_item_icon(tool.as_ref()) {
+                            glyph(ui, icon);
+                        }
+                        ui.selectable_value(idx, i, n.as_str());
+                    });
                 }
-                ui.selectable_value(idx, i, n.as_str());
-            });
-        }
-    }));
+            })
+    });
     super::layout::name_by_row(ui, r.response);
 }

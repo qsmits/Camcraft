@@ -95,7 +95,11 @@ fn dome(radius: f64, polar_max: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle
         let cur = ring(k);
         for j in 0..n_lon {
             facets.push(Triangle::new(prev[j], cur[j], cur[(j + 1) % n_lon]));
-            facets.push(Triangle::new(prev[j], cur[(j + 1) % n_lon], prev[(j + 1) % n_lon]));
+            facets.push(Triangle::new(
+                prev[j],
+                cur[(j + 1) % n_lon],
+                prev[(j + 1) % n_lon],
+            ));
         }
         prev = cur;
     }
@@ -116,7 +120,11 @@ fn cut_axes(path: &camcraft_motion::cl::Toolpath) -> Vec<(Point3, Point3)> {
     path.moves
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid)
-        .filter_map(|m| m.axis.filter(|a| !camcraft_motion::cl::is_vertical(a)).map(|a| (centre_of(m.to, a), p3(a[0], a[1], a[2]))))
+        .filter_map(|m| {
+            m.axis
+                .filter(|a| !camcraft_motion::cl::is_vertical(a))
+                .map(|a| (centre_of(m.to, a), p3(a[0], a[1], a[2])))
+        })
         .collect()
 }
 
@@ -133,7 +141,11 @@ fn off_ladder(plan: &camcraft_motion::cl::Toolpath, c: Point3) -> f64 {
             let (a, b) = (p3(a.x, a.y, a.z + R), p3(b.x, b.y, b.z + R));
             let d = b - a;
             let l2 = d.dot(d);
-            let t = if l2 > 0.0 { ((c - a).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if l2 > 0.0 {
+                ((c - a).dot(d) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let e = c - p3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t);
             best = best.min(e.dot(e).sqrt());
         }
@@ -158,7 +170,10 @@ fn balls_are_the_plan(plan: &camcraft_motion::cl::Toolpath, got: &camcraft_motio
         }
         let c = centre_of(m.to, held);
         let d = off_ladder(plan, c);
-        assert!(d < 2e-3, "a posted ball stands {d} mm off the plan at {c:?} ({m:?})");
+        assert!(
+            d < 2e-3,
+            "a posted ball stands {d} mm off the plan at {c:?} ({m:?})"
+        );
     }
 }
 
@@ -173,7 +188,13 @@ fn contour5d_balls_are_the_waterlines_balls() {
     // the pose - the spheres do not).
     let facets = dome(15.0, 0.9, 8, 16);
     let base = waterline(&facets, &finish(12.0, 9.8)).unwrap();
-    let got = contour5d(&facets, &finish(12.0, 9.8), &control(20.0, 0.0, Some(45.0)), None).unwrap();
+    let got = contour5d(
+        &facets,
+        &finish(12.0, 9.8),
+        &control(20.0, 0.0, Some(45.0)),
+        None,
+    )
+    .unwrap();
     balls_are_the_plan(&base, &got);
     assert!(!got.is_prismatic(), "a dome's rings must lean somewhere");
     assert!(got.is_chained());
@@ -192,13 +213,33 @@ fn rapids_hold_the_pose_they_inherit() {
     // below skips it).
     let facets = dome(15.0, 0.9, 8, 16);
     let got = contour5d(&facets, &finish(12.0, 9.8), &control(30.0, 0.0, None), None).unwrap();
-    let leans = got.moves.iter().any(|m| m.axis.is_some_and(|a| !camcraft_motion::cl::is_vertical(&a)));
+    let leans = got.moves.iter().any(|m| {
+        m.axis
+            .is_some_and(|a| !camcraft_motion::cl::is_vertical(&a))
+    });
     assert!(leans, "the dome ladder must lean for this law to bite");
-    let opening = got.moves.first().expect("the leaning path must have an opening move");
-    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
-    assert_eq!(opening.from.z, 20.0, "the opening rapid must start at clearance");
-    assert_eq!(opening.to.z, 20.0, "the opening rapid must end at clearance");
-    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
+    let opening = got
+        .moves
+        .first()
+        .expect("the leaning path must have an opening move");
+    assert_eq!(
+        opening.kind,
+        MoveKind::Rapid,
+        "the opening pose must be a rapid"
+    );
+    assert_eq!(
+        opening.from.z, 20.0,
+        "the opening rapid must start at clearance"
+    );
+    assert_eq!(
+        opening.to.z, 20.0,
+        "the opening rapid must end at clearance"
+    );
+    assert_eq!(
+        opening.axis,
+        Some([0.0, 0.0, 1.0]),
+        "the opening states the upright pose"
+    );
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in &got.moves {
         if m.kind == MoveKind::Rapid && m.from != m.to {
@@ -224,11 +265,24 @@ fn zero_lean_holds_the_contact_normal_radial_to_the_budget() {
     // contact normals are not radial; that is no one's law, so the
     // fixture keeps every ring on the face.
     let facets = dome(15.0, 0.9, 8, 16);
-    let got = contour5d(&facets, &finish(12.0, 11.9), &control(0.0, 0.0, Some(90.0)), None).unwrap();
+    let got = contour5d(
+        &facets,
+        &finish(12.0, 11.9),
+        &control(0.0, 0.0, Some(90.0)),
+        None,
+    )
+    .unwrap();
     let axes = cut_axes(&got);
-    assert!(axes.len() > 10, "only {} poses on a whole ladder", axes.len());
+    assert!(
+        axes.len() > 10,
+        "only {} poses on a whole ladder",
+        axes.len()
+    );
     for (c, a) in axes {
-        assert!(c.dot(a) > 0.0, "an axis leaned into the dome at {c:?}: {a:?}");
+        assert!(
+            c.dot(a) > 0.0,
+            "an axis leaned into the dome at {c:?}: {a:?}"
+        );
         assert!(
             angle(unit(c), a) <= MESH_BAND,
             "axis {a:?} at {c:?} is off radial by more than the mesh band"
@@ -243,7 +297,13 @@ fn the_cone_holds_at_generator_scale() {
     // normal - which here is radial (both rings ride the cap's face,
     // above its rim), plus the mesh band.
     let facets = dome(15.0, 0.9, 8, 16);
-    let got = contour5d(&facets, &finish(12.0, 11.4), &control(75.0, 30.0, Some(40.0)), None).unwrap();
+    let got = contour5d(
+        &facets,
+        &finish(12.0, 11.4),
+        &control(75.0, 30.0, Some(40.0)),
+        None,
+    )
+    .unwrap();
     let axes = cut_axes(&got);
     assert!(!axes.is_empty());
     for (c, a) in axes {
@@ -279,7 +339,13 @@ fn a_broken_control_holds_vertical_never_garbage() {
     // param first): a NaN lead states no direction, and no move may
     // carry a guessed one - the path stays prismatic.
     let facets = dome(15.0, 0.9, 8, 16);
-    let got = contour5d(&facets, &finish(12.0, 9.8), &control(f64::NAN, 0.0, None), None).unwrap();
+    let got = contour5d(
+        &facets,
+        &finish(12.0, 9.8),
+        &control(f64::NAN, 0.0, None),
+        None,
+    )
+    .unwrap();
     assert!(got.is_prismatic());
     assert!(got.all_finite());
 }

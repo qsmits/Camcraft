@@ -40,14 +40,18 @@ impl RenameTool {
         let tool = model::tool_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{from}' is not a tool")))?;
         if to == from {
-            return Err(CommandError::Invalid(format!("tool '{from}' already has that name")));
+            return Err(CommandError::Invalid(format!(
+                "tool '{from}' already has that name"
+            )));
         }
         if !model::name_is_free(world, to) {
             return Err(CommandError::NameConflict(to.to_string()));
         }
         let mut operations = Vec::new();
         for (name, e) in model::named_entities(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::operation_of(world, &e) else {
+                continue;
+            };
             if op.tool == to {
                 return Err(CommandError::Invalid(format!(
                     "operation '{name}' still names a tool '{to}': give it a tool first, or choose another name"
@@ -58,9 +62,14 @@ impl RenameTool {
             }
         }
         if let Some(number) = crate::tool_numbers::number_of(world, from) {
-            crate::tool_reservations::for_tool_as(world, from, to, tool.kind, number).map_err(CommandError::Invalid)?;
+            crate::tool_reservations::for_tool_as(world, from, to, tool.kind, number)
+                .map_err(CommandError::Invalid)?;
         }
-        Ok(RenameTool { from: from.to_string(), to: to.to_string(), operations })
+        Ok(RenameTool {
+            from: from.to_string(),
+            to: to.to_string(),
+            operations,
+        })
     }
 
     /// The tool's name before the rename.
@@ -89,21 +98,27 @@ impl RenameTool {
 fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
     let fresh: Vec<Entity> = model::named_entities(world)
         .into_iter()
-        .filter(|(_, e)| model::operation_of(world, e).is_some() && status_of(world, e) == OpStatus::Ok)
+        .filter(|(_, e)| {
+            model::operation_of(world, e).is_some() && status_of(world, e) == OpStatus::Ok
+        })
         .map(|(_, e)| e)
         .collect();
     // #4480: a failure record that applies keeps applying after the
     // rename, for the same reason (its stamp is taken again too).
     let failed: Vec<Entity> = model::named_entities(world)
         .into_iter()
-        .filter(|(_, e)| model::operation_of(world, e).is_some() && status_of(world, e) == OpStatus::Failed)
+        .filter(|(_, e)| {
+            model::operation_of(world, e).is_some() && status_of(world, e) == OpStatus::Failed
+        })
         .map(|(_, e)| e)
         .collect();
     if let Some(tool) = model::find_by_name(world, old) {
         tool.entity_view(world).set(Name(new.to_string()));
     }
     for name in operations {
-        let Some(e) = model::find_by_name(world, name) else { continue };
+        let Some(e) = model::find_by_name(world, name) else {
+            continue;
+        };
         if let Some(mut op) = model::stored_operation_of(world, &e).filter(|op| op.tool == old) {
             op.tool = new.to_string();
             e.entity_view(world).set(op);
@@ -113,7 +128,9 @@ fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
     // names a tool that the document does not have.
     crate::commands::part_in_spindle::rename_station_tool(world, old, new);
     for e in fresh {
-        let Some(op) = model::operation_of(world, &e) else { continue };
+        let Some(op) = model::operation_of(world, &e) else {
+            continue;
+        };
         let name = model::name_of(world, &e).unwrap_or_default();
         if let Some(stamp) = op_stamp(world, &op, &name)
             && op.stamp != Some(stamp)
@@ -122,7 +139,10 @@ fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
         }
     }
     for e in failed {
-        let (Some(op), Some(mut f)) = (model::operation_of(world, &e), crate::operation::failure_of(world, &e)) else {
+        let (Some(op), Some(mut f)) = (
+            model::operation_of(world, &e),
+            crate::operation::failure_of(world, &e),
+        ) else {
             continue;
         };
         let name = model::name_of(world, &e).unwrap_or_default();

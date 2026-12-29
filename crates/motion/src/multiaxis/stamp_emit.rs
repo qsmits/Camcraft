@@ -11,11 +11,11 @@
 //! Provenance: moved from `stamp.rs`; the swing about the ball centre is
 //! our own design note (a sphere turned about its centre sweeps nothing new).
 
-use crate::cl::{is_vertical, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{MoveKind, PathBuilder, Toolpath, is_vertical};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::retip::{along, tip_of, UP};
+use super::retip::{UP, along, tip_of};
 use super::stamp::Station;
 
 /// How a pose that arrives from air is reached at a standstill.
@@ -67,7 +67,10 @@ pub(super) fn emit(
         }
         let group = &poses[k0..k];
         let upright = group.iter().all(|p| p.is_none_or(|a| is_vertical(&a)))
-            && kinds[k0..k].iter().zip(&st[k0..k]).all(|(kd, s)| *kd == s.kind)
+            && kinds[k0..k]
+                .iter()
+                .zip(&st[k0..k])
+                .all(|(kd, s)| *kd == s.kind)
             && vias[k0..k].iter().all(Option::is_none);
         match (mv.arc, upright, group.last()) {
             // A move that never leans keeps its exact intent: its
@@ -89,7 +92,10 @@ pub(super) fn emit(
                 // own (#3300) and swings nothing; a pose that already
                 // matches drops in the builder, byte for byte as
                 // before.
-                if in_air && mv.kind != MoveKind::Rapid && held_pose.is_some_and(|h| Some(h) != *pose) {
+                if in_air
+                    && mv.kind != MoveKind::Rapid
+                    && held_pose.is_some_and(|h| Some(h) != *pose)
+                {
                     swing_to(&mut b, swing, held_pose, *pose, r, path, i)?;
                 }
                 b.push_arc_in(mv.kind, mv.to, mv.feed, a.center, a.ccw, a.plane);
@@ -100,7 +106,10 @@ pub(super) fn emit(
                 b.set_axis(*pose);
                 // #3414: the same standstill swing before the upright
                 // descent - see the arc arm above.
-                if in_air && mv.kind != MoveKind::Rapid && held_pose.is_some_and(|h| Some(h) != *pose) {
+                if in_air
+                    && mv.kind != MoveKind::Rapid
+                    && held_pose.is_some_and(|h| Some(h) != *pose)
+                {
                     swing_to(&mut b, swing, held_pose, *pose, r, path, i)?;
                 }
                 b.push(mv.kind, mv.to, mv.feed);
@@ -108,7 +117,12 @@ pub(super) fn emit(
                 in_air = mv.kind == MoveKind::Rapid;
             }
             _ => {
-                for (((s, pose), kind), via) in st[k0..k].iter().zip(group).zip(&kinds[k0..k]).zip(&vias[k0..k]) {
+                for (((s, pose), kind), via) in st[k0..k]
+                    .iter()
+                    .zip(group)
+                    .zip(&kinds[k0..k])
+                    .zip(&vias[k0..k])
+                {
                     b.set_axis(*pose);
                     // #3414: a lean never rides the move that reaches
                     // the part: out of air, the rotaries swing at a
@@ -130,7 +144,11 @@ pub(super) fn emit(
                     for v in via.iter().flatten() {
                         b.push(MoveKind::Rapid, tip_of(*v, *pose, r), None);
                     }
-                    let feed = if *kind == MoveKind::Rapid { None } else { s.feed };
+                    let feed = if *kind == MoveKind::Rapid {
+                        None
+                    } else {
+                        s.feed
+                    };
                     b.push(*kind, tip_of(s.to, *pose, r), feed);
                     held_pose = *pose;
                     in_air = *kind == MoveKind::Rapid;
@@ -140,7 +158,9 @@ pub(super) fn emit(
     }
     let mut stamped = b.finish();
     if !stamped.all_finite() {
-        return Err(GenError::Invalid("a 5-axis stamp left the finite horizon".into()));
+        return Err(GenError::Invalid(
+            "a 5-axis stamp left the finite horizon".into(),
+        ));
     }
     // #6181: the posed path is a new path, but the base plan's notes
     // (each a fallback the status line must say) stay its notes, first
@@ -170,7 +190,9 @@ fn swing_to(
     };
     let (h, a) = (held.unwrap_or(UP), pose.unwrap_or(UP));
     let c = along(b.at(), h, r);
-    let w = (h[0] * a[0] + h[1] * a[1] + h[2] * a[2]).clamp(-1.0, 1.0).acos();
+    let w = (h[0] * a[0] + h[1] * a[1] + h[2] * a[2])
+        .clamp(-1.0, 1.0)
+        .acos();
     let turns = w > 1e-12;
     // The great-circle turn from h to a, t in [0, 1].
     let at = |t: f64| -> [f64; 3] {
@@ -178,7 +200,11 @@ fn swing_to(
             return a;
         }
         let (p, q) = (((1.0 - t) * w).sin() / w.sin(), (t * w).sin() / w.sin());
-        [p * h[0] + q * a[0], p * h[1] + q * a[1], p * h[2] + q * a[2]]
+        [
+            p * h[0] + q * a[0],
+            p * h[1] + q * a[1],
+            p * h[2] + q * a[2],
+        ]
     };
     let steps = |deg: f64| (w.to_degrees() / deg).ceil().clamp(1.0, 1.0e4) as usize;
     let judged = steps(JUDGE_STEP);

@@ -28,14 +28,39 @@ fn ledge_world(ledge: bool) -> World {
     }
     let mut f: Vec<camcraft_app::geometry::Triangle> = Vec::new();
     for (lo, hi) in boxes {
-        f.extend(cube(Point3::new(lo.0, -20.0, lo.1), Point3::new(hi.0, 20.0, hi.1)).facets.iter().cloned());
+        f.extend(
+            cube(
+                Point3::new(lo.0, -20.0, lo.1),
+                Point3::new(hi.0, 20.0, hi.1),
+            )
+            .facets
+            .iter()
+            .cloned(),
+        );
     }
-    world_with(Some(ImportModel::from_mesh("part", Mesh::from_facets(f))), 0.0, 20.0)
+    world_with(
+        Some(ImportModel::from_mesh("part", Mesh::from_facets(f))),
+        0.0,
+        20.0,
+    )
 }
 
 fn extended_face(world: &World) -> Result<(Toolpath, usize), String> {
-    let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: top_face(world, "part", 10.0) }]);
-    run(world, &op(src, face(10.0), AreaControls { extension: 10.0, ..Default::default() }))
+    let src = SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: top_face(world, "part", 10.0),
+    }]);
+    run(
+        world,
+        &op(
+            src,
+            face(10.0),
+            AreaControls {
+                extension: 10.0,
+                ..Default::default()
+            },
+        ),
+    )
 }
 
 #[test]
@@ -43,10 +68,15 @@ fn an_extended_face_under_a_hanging_ledge_is_refused_by_name() {
     // In the open, the extension clears to the stock and past it, clean.
     let (t, warns) = extended_face(&ledge_world(false)).expect("open face");
     assert_eq!(warns, 0, "{:?}", t.notes);
-    assert!(max_by(&feeds(&t), |p| p.x) > 20.0, "the rows run out past the stock");
+    assert!(
+        max_by(&feeds(&t), |p| p.x) > 20.0,
+        "the rows run out past the stock"
+    );
     // Under the ledge: the plain section at Z 10 is empty, so the rows
     // flooded under it; the ledge's shadow is part material standing
     // above Cut Z, and the band that crosses it is refused by name.
-    let err = extended_face(&ledge_world(true)).map(|(t, w)| (t.moves.len(), w)).expect_err("refused");
+    let err = extended_face(&ledge_world(true))
+        .map(|(t, w)| (t.moves.len(), w))
+        .expect_err("refused");
     assert!(err.contains("part material standing above Cut Z"), "{err}");
 }

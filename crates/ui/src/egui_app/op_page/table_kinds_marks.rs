@@ -44,7 +44,12 @@ const LADDER: &[Control] = &[
 /// The 2D Chamfer: the width, the angle, the side and the tolerance on
 /// Geometry; the depth follows from them, so it has no Passes.
 pub(super) static CHAMFER: &[Group] = &[
-    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
+    Group {
+        id: GroupId::Tool,
+        controls: TOOL,
+        summary: summary::tool,
+        rows: bodies::tool,
+    },
     Group {
         id: GroupId::Geometry,
         controls: &[
@@ -76,7 +81,12 @@ pub(super) static CHAMFER: &[Group] = &[
 /// The Deburr: the break, the edge filters and what an unreachable edge
 /// does on Geometry; the window that the tip rides in on Heights.
 pub(super) static DEBURR: &[Group] = &[
-    Group { id: GroupId::Tool, controls: TOOL_NO_DIRECTION, summary: summary::tool, rows: bodies::tool },
+    Group {
+        id: GroupId::Tool,
+        controls: TOOL_NO_DIRECTION,
+        summary: summary::tool,
+        rows: bodies::tool,
+    },
     Group {
         id: GroupId::Geometry,
         controls: &[
@@ -105,7 +115,11 @@ pub(super) static DEBURR: &[Group] = &[
     },
     Group {
         id: GroupId::Heights,
-        controls: &[param("clearance_z", "Clearance Z"), param("top_z", "Window Top Z"), param("bottom_z", "Window Bottom Z")],
+        controls: &[
+            param("clearance_z", "Clearance Z"),
+            param("top_z", "Window Top Z"),
+            param("bottom_z", "Window Bottom Z"),
+        ],
         summary: summary::heights,
         rows: bodies::heights,
     },
@@ -113,41 +127,87 @@ pub(super) static DEBURR: &[Group] = &[
 
 /// The Trace: the chain it follows, and the 3D edge follow, on Geometry.
 pub(super) static TRACE: &[Group] = &[
-    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
+    Group {
+        id: GroupId::Tool,
+        controls: TOOL,
+        summary: summary::tool,
+        rows: bodies::tool,
+    },
     Group {
         id: GroupId::Geometry,
-        controls: &[on(Field::Source, "Source"), param("edge", "Edge follow (3D)"), param("picks", "Start"), on(Field::Area, "Boundaries")],
+        controls: &[
+            on(Field::Source, "Source"),
+            param("edge", "Edge follow (3D)"),
+            param("picks", "Start"),
+            on(Field::Area, "Boundaries"),
+        ],
         summary: summary::geometry,
         rows: bodies::geometry,
     },
-    Group { id: GroupId::Heights, controls: LADDER, summary: summary::heights, rows: bodies::heights },
+    Group {
+        id: GroupId::Heights,
+        controls: LADDER,
+        summary: summary::heights,
+        rows: bodies::heights,
+    },
 ];
 
 /// The Engrave: the Trace's rows; its text rows sit on Geometry.
 pub(super) static ENGRAVE: &[Group] = &[
-    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
+    Group {
+        id: GroupId::Tool,
+        controls: TOOL,
+        summary: summary::tool,
+        rows: bodies::tool,
+    },
     Group {
         id: GroupId::Geometry,
-        controls: &[on(Field::Source, "Source"), param("picks", "Start"), on(Field::Area, "Boundaries")],
+        controls: &[
+            on(Field::Source, "Source"),
+            param("picks", "Start"),
+            on(Field::Area, "Boundaries"),
+        ],
         summary: summary::geometry,
         rows: bodies::geometry,
     },
-    Group { id: GroupId::Heights, controls: LADDER, summary: summary::heights, rows: bodies::heights },
+    Group {
+        id: GroupId::Heights,
+        controls: LADDER,
+        summary: summary::heights,
+        rows: bodies::heights,
+    },
 ];
 
 /// The V-Carve: the outlines on Geometry, the floor clearing in Passes.
 pub(super) static VCARVE: &[Group] = &[
-    Group { id: GroupId::Tool, controls: TOOL_NO_DIRECTION, summary: summary::tool, rows: bodies::tool },
+    Group {
+        id: GroupId::Tool,
+        controls: TOOL_NO_DIRECTION,
+        summary: summary::tool,
+        rows: bodies::tool,
+    },
     Group {
         id: GroupId::Geometry,
-        controls: &[on(Field::Source, "Source"), param("picks", "Start"), on(Field::Area, "Boundaries")],
+        controls: &[
+            on(Field::Source, "Source"),
+            param("picks", "Start"),
+            on(Field::Area, "Boundaries"),
+        ],
         summary: summary::geometry,
         rows: bodies::geometry,
     },
-    Group { id: GroupId::Heights, controls: LADDER, summary: summary::heights, rows: bodies::heights },
+    Group {
+        id: GroupId::Heights,
+        controls: LADDER,
+        summary: summary::heights,
+        rows: bodies::heights,
+    },
     Group {
         id: GroupId::Passes,
-        controls: &[param("flat_clear", "Flat clearing"), param("flat_stepover", "Floor stepover")],
+        controls: &[
+            param("flat_clear", "Flat clearing"),
+            param("flat_stepover", "Floor stepover"),
+        ],
         summary: summary::vcarve_passes,
         rows: bodies::passes,
     },

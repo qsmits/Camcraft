@@ -72,7 +72,13 @@ pub struct Measure {
 
 impl Measure {
     pub fn new(value: f64, limit: f64, place: impl Into<String>, at: Option<Point2>) -> Self {
-        Self { value, limit, place: place.into(), at, refused: None }
+        Self {
+            value,
+            limit,
+            place: place.into(),
+            at,
+            refused: None,
+        }
     }
     /// A count of events that must not occur (limit 0).
     pub fn count(n: usize, place: impl Into<String>, at: Option<Point2>) -> Self {
@@ -80,13 +86,30 @@ impl Measure {
     }
     /// A leg of a check that a stage refused: not measured.
     pub fn refusal(place: impl Into<String>, e: &Refusal) -> Self {
-        let place = format!("{}: refused by {:?}: {}", place.into(), e.stage(), e.reason());
-        Self { value: f64::NAN, limit: f64::NAN, place, at: e.place(), refused: Some(e.reason().to_string()) }
+        let place = format!(
+            "{}: refused by {:?}: {}",
+            place.into(),
+            e.stage(),
+            e.reason()
+        );
+        Self {
+            value: f64::NAN,
+            limit: f64::NAN,
+            place,
+            at: e.place(),
+            refused: Some(e.reason().to_string()),
+        }
     }
     /// A leg of a check with nothing to read (no curve, no entry, no cut).
     pub fn unread(place: impl Into<String>, why: &str) -> Self {
         let place = format!("{}: not measured: {why}", place.into());
-        Self { value: f64::NAN, limit: f64::NAN, place, at: None, refused: Some(why.to_string()) }
+        Self {
+            value: f64::NAN,
+            limit: f64::NAN,
+            place,
+            at: None,
+            refused: Some(why.to_string()),
+        }
     }
     /// At or below the limit (false for a NaN value or limit).
     fn within(&self) -> bool {
@@ -99,7 +122,11 @@ impl Measure {
         self.refused.is_none() && !self.within()
     }
     fn excess(&self) -> f64 {
-        if self.value.is_nan() || self.limit.is_nan() { f64::INFINITY } else { self.value - self.limit }
+        if self.value.is_nan() || self.limit.is_nan() {
+            f64::INFINITY
+        } else {
+            self.value - self.limit
+        }
     }
 }
 
@@ -131,7 +158,11 @@ impl LawVerdict {
     }
     /// The reason of a refused verdict.
     pub fn refused(&self) -> Option<&str> {
-        if let Outcome::Refused(r) = &self.outcome { Some(r) } else { None }
+        if let Outcome::Refused(r) = &self.outcome {
+            Some(r)
+        } else {
+            None
+        }
     }
 }
 
@@ -143,11 +174,21 @@ impl fmt::Display for LawVerdict {
             Outcome::Refused(_) => "REFUSED (not measured)",
         };
         let w = &self.worst;
-        write!(f, "{:?} {state} ({}): at {}", self.law, self.law.text(), w.place)?;
+        write!(
+            f,
+            "{:?} {state} ({}): at {}",
+            self.law,
+            self.law.text(),
+            w.place
+        )?;
         if let Some(p) = w.at {
             write!(f, " ({:.4}, {:.4})", p.x, p.y)?;
         }
-        write!(f, ", measured {:.6} against the limit {:.6}", w.value, w.limit)
+        write!(
+            f,
+            ", measured {:.6} against the limit {:.6}",
+            w.value, w.limit
+        )
     }
 }
 
@@ -161,21 +202,43 @@ pub const NOTHING_TO_MEASURE: &str = "the check had nothing to measure";
 /// limit.
 pub fn judge(law: Law, measures: Vec<Measure>) -> LawVerdict {
     if measures.is_empty() {
-        return LawVerdict { law, outcome: Outcome::Refused(NOTHING_TO_MEASURE.into()), worst: Measure::unread("the check", NOTHING_TO_MEASURE) };
+        return LawVerdict {
+            law,
+            outcome: Outcome::Refused(NOTHING_TO_MEASURE.into()),
+            worst: Measure::unread("the check", NOTHING_TO_MEASURE),
+        };
     }
     if measures.iter().any(Measure::broken) {
-        let worst = measures.into_iter().filter(Measure::broken).max_by(|a, b| a.excess().total_cmp(&b.excess()));
-        let worst = worst.unwrap_or_else(|| Measure::new(f64::INFINITY, 0.0, "a broken measure", None));
-        return LawVerdict { law, outcome: Outcome::Broken, worst };
+        let worst = measures
+            .into_iter()
+            .filter(Measure::broken)
+            .max_by(|a, b| a.excess().total_cmp(&b.excess()));
+        let worst =
+            worst.unwrap_or_else(|| Measure::new(f64::INFINITY, 0.0, "a broken measure", None));
+        return LawVerdict {
+            law,
+            outcome: Outcome::Broken,
+            worst,
+        };
     }
     if let Some(r) = measures.iter().find(|m| m.refused.is_some()) {
         let reason = r.refused.clone().unwrap_or_default();
-        return LawVerdict { law, outcome: Outcome::Refused(reason), worst: r.clone() };
+        return LawVerdict {
+            law,
+            outcome: Outcome::Refused(reason),
+            worst: r.clone(),
+        };
     }
     debug_assert!(measures.iter().all(Measure::held));
-    let worst = measures.into_iter().max_by(|a, b| a.excess().total_cmp(&b.excess()));
+    let worst = measures
+        .into_iter()
+        .max_by(|a, b| a.excess().total_cmp(&b.excess()));
     let worst = worst.unwrap_or_else(|| Measure::unread("the check", NOTHING_TO_MEASURE));
-    LawVerdict { law, outcome: Outcome::Held, worst }
+    LawVerdict {
+        law,
+        outcome: Outcome::Held,
+        worst,
+    }
 }
 
 /// The verdict of a law whose run a stage refused: refused with the
@@ -227,14 +290,18 @@ fn live<T: Clone>(v: Verdict<T>) -> Result<(Verdict<T>, T), Refusal> {
     match v {
         Verdict::Refused(r) => Err(r),
         v => {
-            let out = v.out().cloned().ok_or_else(|| Refusal::new(Stage::Recipe, NO_OUTPUT))?;
+            let out = v
+                .out()
+                .cloned()
+                .ok_or_else(|| Refusal::new(Stage::Recipe, NO_OUTPUT))?;
             Ok((v, out))
         }
     }
 }
 
 pub fn planar(r: &KernelRegion) -> Result<&PlanarRegion, Refusal> {
-    r.planar().ok_or_else(|| Refusal::new(Stage::Region, NOT_PLANAR))
+    r.planar()
+        .ok_or_else(|| Refusal::new(Stage::Region, NOT_PLANAR))
 }
 
 /// Runs the stages of `p` on `c` for the start side `side`: region, guide,
@@ -244,10 +311,22 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
     let region = (c.region)(c.material)?;
     let tool_r = planar(&region)?.tool().radius();
     let (guide, gs) = live(p.guide.guide(&region, &c.recipe.guide(), GUIDE_TOL)?)?;
-    let oc = OrderChoice { start: side, direction: c.recipe.order().direction };
+    let oc = OrderChoice {
+        start: side,
+        direction: c.recipe.order().direction,
+    };
     let (ordered, os) = live(p.order.order(gs, &region, &oc, None)?)?;
-    let (controlled, cs) = live(p.load.control(os, &region, c.reader.as_ref(), &c.recipe.load(), tool_r)?)?;
-    let cuts = cs.set().curves().iter().map(|cv| Cut::new(cv.clone(), None)).collect::<Result<Vec<_>, _>>()?;
+    let (controlled, cs) =
+        live(
+            p.load
+                .control(os, &region, c.reader.as_ref(), &c.recipe.load(), tool_r)?,
+        )?;
+    let cuts = cs
+        .set()
+        .curves()
+        .iter()
+        .map(|cv| Cut::new(cv.clone(), None))
+        .collect::<Result<Vec<_>, _>>()?;
     let (mut steps, mut tally, cleared) = (Vec::new(), LinkTally::default(), Region::empty());
     let mut paths: Vec<Vec<Point2>> = Vec::new();
     let mut entries = Vec::new();
@@ -255,8 +334,14 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
         let lifted = match i.checked_sub(1).and_then(|j| cuts.get(j)) {
             None => true,
             Some(prev) => {
-                let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&paths);
-                let hop = p.link.link(prev, cut, &region, level, c.recipe.link(), &mut tally);
+                let level = Level::new(
+                    cuts.get(..i).unwrap_or_default(),
+                    cuts.get(i..).unwrap_or_default(),
+                )
+                .with_links(&paths);
+                let hop = p
+                    .link
+                    .link(prev, cut, &region, level, c.recipe.link(), &mut tally);
                 if let Hop::Stay(path) = &hop {
                     paths.push(path.points());
                 }
@@ -266,8 +351,16 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
             }
         };
         if lifted {
-            let level = Level::new(cuts.get(..i).unwrap_or_default(), cuts.get(i..).unwrap_or_default()).with_links(&paths);
-            let (v, e) = live(p.entry.entry_in_level(cut, &region, &cleared, c.recipe.entry(), level)?)?;
+            let level = Level::new(
+                cuts.get(..i).unwrap_or_default(),
+                cuts.get(i..).unwrap_or_default(),
+            )
+            .with_links(&paths);
+            let (v, e) =
+                live(
+                    p.entry
+                        .entry_in_level(cut, &region, &cleared, c.recipe.entry(), level)?,
+                )?;
             paths.extend(feeds_at_depth(&e));
             steps.push(Step::Entry(e));
             entries.push(v);
@@ -276,16 +369,41 @@ pub fn run(p: &Planners, c: &Case, side: StartSide) -> Result<Run, Refusal> {
     }
     if let Some(last) = cuts.last() {
         let level = Level::new(&cuts, &[]).with_links(&paths);
-        steps.push(Step::Exit(p.entry.exit_in_level(last, &region, &cleared, level)?));
+        steps.push(Step::Exit(
+            p.entry.exit_in_level(last, &region, &cleared, level)?,
+        ));
     }
     let plan = Plan::new(steps)?;
-    Ok(Run { side, region, guide, ordered, controlled, plan, tally, entries })
+    Ok(Run {
+        side,
+        region,
+        guide,
+        ordered,
+        controlled,
+        plan,
+        tally,
+        entries,
+    })
 }
 
 /// The region `p` rebuilt with another material side and other part walls.
-pub fn rebuild(p: &PlanarRegion, material: MaterialSide, center: Region, walls: Vec<Loop>) -> Result<KernelRegion, Refusal> {
-    PlanarRegion::new(p.plane(), center, material, walls, p.stock_edge().to_vec(), p.air().clone(), p.keep_out().clone(), p.tool())
-        .map(KernelRegion::Planar)
+pub fn rebuild(
+    p: &PlanarRegion,
+    material: MaterialSide,
+    center: Region,
+    walls: Vec<Loop>,
+) -> Result<KernelRegion, Refusal> {
+    PlanarRegion::new(
+        p.plane(),
+        center,
+        material,
+        walls,
+        p.stock_edge().to_vec(),
+        p.air().clone(),
+        p.keep_out().clone(),
+        p.tool(),
+    )
+    .map(KernelRegion::Planar)
 }
 
 /// The same region given another way: the loops in reverse order, each
@@ -301,13 +419,23 @@ pub fn permuted(p: &PlanarRegion) -> Result<KernelRegion, Refusal> {
             })
             .collect()
     };
-    let center = Region::new(turn(p.center().loops())?).map_err(|_| Refusal::new(Stage::Region, NOT_PLANAR))?;
+    let center = Region::new(turn(p.center().loops())?)
+        .map_err(|_| Refusal::new(Stage::Region, NOT_PLANAR))?;
     rebuild(p, p.material(), center, turn(p.part_walls())?)
 }
 
 /// The cut curves of a plan, in order.
 pub fn plan_cuts(plan: &Plan) -> Vec<&Curve> {
-    plan.steps().iter().filter_map(|s| if let Step::Cut(c) = s { Some(c.curve()) } else { None }).collect()
+    plan.steps()
+        .iter()
+        .filter_map(|s| {
+            if let Step::Cut(c) = s {
+                Some(c.curve())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 pub fn assert_held(v: &LawVerdict) {
@@ -318,12 +446,18 @@ pub fn assert_held(v: &LawVerdict) {
 /// Asserts that the check broke `law` at a place whose text holds `place`.
 pub fn assert_broken(v: &LawVerdict, law: Law, place: &str) {
     eprintln!("{v}");
-    assert!(v.outcome == Outcome::Broken && v.law == law && v.worst.place.contains(place), "expected {law:?} broken at '{place}', got: {v}");
+    assert!(
+        v.outcome == Outcome::Broken && v.law == law && v.worst.place.contains(place),
+        "expected {law:?} broken at '{place}', got: {v}"
+    );
 }
 
 /// Asserts that `law` is refused (not measured, never held) with a reason
 /// that holds `reason`.
 pub fn assert_refused(v: &LawVerdict, law: Law, reason: &str) {
     eprintln!("{v}");
-    assert!(v.law == law && v.refused().is_some_and(|r| r.contains(reason)), "expected {law:?} refused for '{reason}', got: {v}");
+    assert!(
+        v.law == law && v.refused().is_some_and(|r| r.contains(reason)),
+        "expected {law:?} refused for '{reason}', got: {v}"
+    );
 }

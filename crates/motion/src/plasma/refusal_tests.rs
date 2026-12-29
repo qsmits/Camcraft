@@ -6,7 +6,13 @@
 use super::*;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
+    Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ])
+    .unwrap()
 }
 
 fn params() -> PlasmaParams {
@@ -59,5 +65,9 @@ fn an_overburn_longer_than_the_small_hole_walk_is_refused() {
     let mut p = params();
     p.overburn = 100.0;
     let why = plasma_profile(&[plate, hole], &[], &part, &p).unwrap_err();
-    assert!(why.to_string().contains("shorter than its 100.000 mm overburn"), "{why}");
+    assert!(
+        why.to_string()
+            .contains("shorter than its 100.000 mm overburn"),
+        "{why}"
+    );
 }

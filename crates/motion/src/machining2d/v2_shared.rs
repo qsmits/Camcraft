@@ -22,7 +22,9 @@ use crate::geo2d::Point2;
 
 /// The refusal of the operation `lead`.
 pub(super) fn refused(lead: &str, what: &str) -> GenError {
-    GenError::Invalid(format!("{lead} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
+    GenError::Invalid(format!(
+        "{lead} {what} (turn DEBUGGING V2 PATHS off for the old planner)"
+    ))
 }
 
 /// A kernel error as a refusal of the operation `lead`.
@@ -46,7 +48,9 @@ impl StockRead for Solid {
 }
 
 pub(super) fn flat(lead: &str, pts: &[Point2]) -> Result<Vec<PlanePoint>, GenError> {
-    pts.iter().map(|q| named(lead, PlanePoint::flat(*q))).collect()
+    pts.iter()
+        .map(|q| named(lead, PlanePoint::flat(*q)))
+        .collect()
 }
 
 /// The exit straight up from the end of a cut.
@@ -55,12 +59,22 @@ pub(super) fn exit_at(lead: &str, heights: Heights) -> Result<Exit, GenError> {
 }
 
 fn finish_step(lead: &str, lap: &FinishLap, arcs: &LapParts) -> Result<FinishStep, GenError> {
-    let out = lap.lead_out().iter().map(|(q, z)| named(lead, PlanePoint::new(*q, *z))).collect::<Result<Vec<_>, _>>()?;
+    let out = lap
+        .lead_out()
+        .iter()
+        .map(|(q, z)| named(lead, PlanePoint::new(*q, *z)))
+        .collect::<Result<Vec<_>, _>>()?;
     named(
         lead,
         FinishStep::new(
-            named(lead, FinishRun::new(flat(lead, lap.lead_in())?, arcs.lead_in.clone()))?,
-            named(lead, FinishRun::with_parts(flat(lead, lap.lap())?, arcs.lap.clone()))?,
+            named(
+                lead,
+                FinishRun::new(flat(lead, lap.lead_in())?, arcs.lead_in.clone()),
+            )?,
+            named(
+                lead,
+                FinishRun::with_parts(flat(lead, lap.lap())?, arcs.lap.clone()),
+            )?,
             named(lead, FinishRun::new(out, arcs.lead_out.clone()))?,
         ),
     )
@@ -81,11 +95,21 @@ pub(super) fn finish_steps(
 ) -> Result<(), GenError> {
     for (lap, arcs) in finish.laps.iter().zip(arcs) {
         let Some(at) = lap.plunge() else {
-            return Err(refused(lead, "cannot start a finish lap in the area that the clearing cleared"));
+            return Err(refused(
+                lead,
+                "cannot start a finish lap in the area that the clearing cleared",
+            ));
         };
         let from = named(lead, PlanePoint::new(at, heights.start()))?;
         let to = named(lead, PlanePoint::flat(at))?;
-        let entry = Entry::new(EntryKind::ClearedColumn, vec![from], vec![to], Proof::InColumn(cleared.clone()), choice, tool);
+        let entry = Entry::new(
+            EntryKind::ClearedColumn,
+            vec![from],
+            vec![to],
+            Proof::InColumn(cleared.clone()),
+            choice,
+            tool,
+        );
         steps.push(Step::Entry(named(lead, entry)?));
         steps.push(Step::Finish(finish_step(lead, lap, arcs)?));
         steps.push(Step::Exit(exit_at(lead, heights)?));

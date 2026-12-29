@@ -24,7 +24,14 @@ pub(super) const STRAIGHT: f64 = 0.001;
 /// where one of them has no ground: the step straddles an edge. When the
 /// first answer is over `eps` the step is refused already, and the second
 /// is not asked.
-pub(super) fn off(a: Point2, m: Point2, b: Point2, z: f64, eps: f64, ask: &impl Fn(Point2) -> Option<f64>) -> f64 {
+pub(super) fn off(
+    a: Point2,
+    m: Point2,
+    b: Point2,
+    z: f64,
+    eps: f64,
+    ask: &impl Fn(Point2) -> Option<f64>,
+) -> f64 {
     let at = |q: Point2| ask(q).map_or(f64::INFINITY, |c| (c - z).abs());
     let on_curve = at(m);
     let mid = Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);

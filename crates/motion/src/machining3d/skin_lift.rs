@@ -68,7 +68,9 @@ pub fn feed_through_skin(
         };
         let reach = law.radius + law.prior_leave;
         let standing = match mask {
-            Some(cols) => prior_surface(cols, Point2::new(m.from.x, m.from.y), reach).unwrap_or(stock_top),
+            Some(cols) => {
+                prior_surface(cols, Point2::new(m.from.x, m.from.y), reach).unwrap_or(stock_top)
+            }
             None => stock_top,
         };
         let top = skin.max(if standing.is_finite() { standing } else { skin }) + SKIN_CLEAR;
@@ -81,7 +83,13 @@ pub fn feed_through_skin(
             continue;
         }
         let split = top.min(hi);
-        let fed_move = |from: Point3, to: Point3| Move { kind: MoveKind::Feed, from, to, feed: Some(feed), ..*m };
+        let fed_move = |from: Point3, to: Point3| Move {
+            kind: MoveKind::Feed,
+            from,
+            to,
+            feed: Some(feed),
+            ..*m
+        };
         let rapid_move = |from: Point3, to: Point3| Move { from, to, ..*m };
         if hi <= split + EPS {
             out.push(fed_move(m.from, m.to));

@@ -11,7 +11,9 @@
 
 use egui::{Align, Ui};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Button, CheckStatus, StatusTone, check_status_line, scope, section_count, status_line};
+use solidcraft_ui_kit::{
+    Button, CheckStatus, StatusTone, check_status_line, scope, section_count, status_line,
+};
 
 use super::{assembly_group, details_tab, help, preview, recipes_tab, tool_tab, whole};
 use crate::actions;
@@ -20,7 +22,11 @@ use crate::egui_app::layout::field_find;
 use crate::state::{EditorFace, State, ToolSection, UiTarget};
 
 /// The sections that start below the fold: each has a button to go there.
-const JUMPS: [ToolSection; 3] = [ToolSection::Holder, ToolSection::Cutting, ToolSection::Details];
+const JUMPS: [ToolSection; 3] = [
+    ToolSection::Holder,
+    ToolSection::Cutting,
+    ToolSection::Details,
+];
 /// The heading over the draft of a new tool.
 pub(crate) const NEW: &str = "New tool";
 /// The heading of a section.
@@ -53,20 +59,35 @@ enum After {
 
 /// The open tool over the whole window. Gives whether the way back was clicked.
 pub(super) fn page(ui: &mut Ui, state: &mut State) -> bool {
-    let Some(d) = state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| &e.draft) else { return true };
+    let Some(d) = state
+        .tool_library
+        .as_ref()
+        .and_then(|v| v.editor.as_ref())
+        .map(|e| &e.draft)
+    else {
+        return true;
+    };
     let kind = kind_name(d.tool_kind());
     let about = match (d.exists, d.number) {
         (false, _) => format!("{kind} · {}", super::tool_card::NOT_YET),
         (true, 0) => format!("In project · {kind} · T?"),
         (true, n) => format!("In project · {kind} · T{n}"),
     };
-    let heading = if d.exists { d.name.clone() } else { NEW.to_owned() };
+    let heading = if d.exists {
+        d.name.clone()
+    } else {
+        NEW.to_owned()
+    };
     let wire = d.tool_kind() == camcraft_app::tools::ToolKind::Wire;
     let mut jump = None;
     let back = whole::head(ui, &heading, &about, |ui| jump = jumps(ui, wire));
     scope(ui, |ui| {
         crate::egui_app::issues_card::tool_library_reasons::refusal_word(ui, state);
-        if let Some(note) = state.tool_library.as_ref().and_then(|v| v.shelf.note.as_deref()) {
+        if let Some(note) = state
+            .tool_library
+            .as_ref()
+            .and_then(|v| v.shelf.note.as_deref())
+        {
             status_line(ui, note, StatusTone::Dim);
         }
         if let Some(why) = super::leave::unavailable(state) {
@@ -88,7 +109,16 @@ fn draw(ui: &mut Ui, state: &mut State, jump: Option<ToolSection>) {
         field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
     }
     let (changed, fresh) = (state.library_draft_changed(), state.library_draft_is_new());
-    let users = if fresh { Default::default() } else { state.tool_library.as_ref().and_then(|v| v.open_tool()).map(|n| super::tool_card::users(state, n)).unwrap_or_default() };
+    let users = if fresh {
+        Default::default()
+    } else {
+        state
+            .tool_library
+            .as_ref()
+            .and_then(|v| v.open_tool())
+            .map(|n| super::tool_card::users(state, n))
+            .unwrap_or_default()
+    };
     let after = state
         .with_library_draft(|state, face| {
             if !state.tool_ui.exists && !fresh {
@@ -100,12 +130,24 @@ fn draw(ui: &mut Ui, state: &mut State, jump: Option<ToolSection>) {
             if crate::state::is_spun_kind(state.tool_ui.tool_kind()) {
                 state.sync_tool_profile_ui();
             }
-            let note = if fresh { String::new() } else { help::regeneration_note(state, &name, changed) };
+            let note = if fresh {
+                String::new()
+            } else {
+                help::regeneration_note(state, &name, changed)
+            };
             let mut shape = false;
             // Another tool, or a new one, starts at the top of the scroll.
-            let salt = if fresh { "new tool".to_owned() } else { format!("tool {name}") };
+            let salt = if fresh {
+                "new tool".to_owned()
+            } else {
+                format!("tool {name}")
+            };
             // The table of a component stack needs the width.
-            let table = state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).is_some_and(|s| s.tool == name && !s.links.is_empty());
+            let table = state
+                .tool_library
+                .as_ref()
+                .and_then(|v| v.stack.as_ref())
+                .is_some_and(|s| s.tool == name && !s.links.is_empty());
             whole::sides(
                 ui,
                 (&salt, table),
@@ -116,7 +158,11 @@ fn draw(ui: &mut Ui, state: &mut State, jump: Option<ToolSection>) {
                     preview::draw(ui, state, face, size);
                 },
             );
-            if shape { After::Shape(name) } else { After::None }
+            if shape {
+                After::Shape(name)
+            } else {
+                After::None
+            }
         })
         .unwrap_or(After::None);
     match after {
@@ -127,13 +173,24 @@ fn draw(ui: &mut Ui, state: &mut State, jump: Option<ToolSection>) {
 }
 
 /// The heading, then the sections. Gives whether "Edit tool shape" was clicked.
-fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users): (&str, &[String]), jump: Option<ToolSection>) -> bool {
+fn content(
+    ui: &mut Ui,
+    state: &mut State,
+    face: &mut EditorFace,
+    (note, users): (&str, &[String]),
+    jump: Option<ToolSection>,
+) -> bool {
     // egui 0.37's scroll bar takes clicks over the right edge of the
     // content: keep the flush-right check boxes clear of it (#3384).
     crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
     let wire = tool_tab::is_wire(state);
     if users.len() > 1 {
-        check_status_line(ui, "tool-editor-users", &format!("Used by {} operations: {}", users.len(), users.join(", ")), CheckStatus::Warning);
+        check_status_line(
+            ui,
+            "tool-editor-users",
+            &format!("Used by {} operations: {}", users.len(), users.join(", ")),
+            CheckStatus::Warning,
+        );
     }
     help::show(ui, note);
     // A field that never took the focus is named, as on the operation page.
@@ -141,16 +198,32 @@ fn content(ui: &mut Ui, state: &mut State, face: &mut EditorFace, (note, users):
         *state.status = format!("Field search: {field} did not take the focus");
     }
     let mut shape = false;
-    fold(ui, (&mut *face, jump), ToolSection::Tool, None, |ui| tool_tab::tool(ui, state));
-    fold(ui, (&mut *face, jump), ToolSection::Geometry, None, |ui| shape = tool_tab::geometry(ui, state));
+    fold(ui, (&mut *face, jump), ToolSection::Tool, None, |ui| {
+        tool_tab::tool(ui, state)
+    });
+    fold(ui, (&mut *face, jump), ToolSection::Geometry, None, |ui| {
+        shape = tool_tab::geometry(ui, state)
+    });
     // Flow slice 52g: an EDM wire has no holder, and no clamp check.
     if !wire {
         let picked = state.tool_profile_ui.library.clone();
-        fold(ui, (&mut *face, jump), ToolSection::Holder, picked, |ui| assembly_group::draw(ui, state));
+        fold(ui, (&mut *face, jump), ToolSection::Holder, picked, |ui| {
+            assembly_group::draw(ui, state)
+        });
     }
-    let records = Some(state.tool_ui.cutting.len()).filter(|n| *n > 0).map(|n| n.to_string());
-    fold(ui, (&mut *face, jump), ToolSection::Cutting, records, |ui| recipes_tab::draw(ui, state));
-    fold(ui, (face, jump), ToolSection::Details, None, |ui| details_tab::draw(ui, state));
+    let records = Some(state.tool_ui.cutting.len())
+        .filter(|n| *n > 0)
+        .map(|n| n.to_string());
+    fold(
+        ui,
+        (&mut *face, jump),
+        ToolSection::Cutting,
+        records,
+        |ui| recipes_tab::draw(ui, state),
+    );
+    fold(ui, (face, jump), ToolSection::Details, None, |ui| {
+        details_tab::draw(ui, state)
+    });
     ui.add_space(Tokens::get().space_12);
     shape
 }
@@ -160,7 +233,10 @@ fn jumps(ui: &mut Ui, wire: bool) -> Option<ToolSection> {
     let mut to = None;
     // In the row of the caller: a wrapping row of its own took the whole width
     // and pushed the page down.
-    for of in JUMPS.into_iter().filter(|s| !(wire && *s == ToolSection::Holder)) {
+    for of in JUMPS
+        .into_iter()
+        .filter(|s| !(wire && *s == ToolSection::Holder))
+    {
         let r = solidcraft_ui_kit::button(ui, title(of), Button::Small);
         if crate::egui_app::fields::named(r, &go_to(of)).clicked() {
             to = Some(of);
@@ -172,19 +248,31 @@ fn jumps(ui: &mut Ui, wire: bool) -> Option<ToolSection> {
 /// One fold section; its open mark is the editor's (`EditorFace::open`), so a
 /// door can open it. A section that `jump` names opens at the top of the view.
 /// The rows are the dense form rows of CamCraft.
-fn fold(ui: &mut Ui, (face, jump): (&mut EditorFace, Option<ToolSection>), of: ToolSection, badge: Option<String>, body: impl FnOnce(&mut Ui)) {
+fn fold(
+    ui: &mut Ui,
+    (face, jump): (&mut EditorFace, Option<ToolSection>),
+    of: ToolSection,
+    badge: Option<String>,
+    body: impl FnOnce(&mut Ui),
+) {
     if jump == Some(of) {
         face.set_open(of, true);
         ui.scroll_to_cursor(Some(Align::TOP));
     }
     let salt = ("tool-editor", title(of));
     let key = ui.make_persistent_id(salt);
-    ui.ctx().data_mut(|d| d.insert_persisted(key, face.is_open(of)));
+    ui.ctx()
+        .data_mut(|d| d.insert_persisted(key, face.is_open(of)));
     section_count(ui, salt, title(of), true, badge, |ui| {
         super::window::host_style(ui);
         body(ui);
     });
-    face.set_open(of, ui.ctx().data_mut(|d| d.get_persisted::<bool>(key)).unwrap_or(true));
+    face.set_open(
+        of,
+        ui.ctx()
+            .data_mut(|d| d.get_persisted::<bool>(key))
+            .unwrap_or(true),
+    );
 }
 
 /// The field search's page key of `tool`'s editor: apart from the operation

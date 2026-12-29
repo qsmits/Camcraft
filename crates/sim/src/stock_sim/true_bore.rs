@@ -71,7 +71,9 @@ impl ThroughBore {
     /// wall vertex from the circle. `None` unless the wall is round to the
     /// chord (the module's three conditions) and has a vertex at all.
     fn trusted_radius(&self, facets: &[Triangle]) -> Option<f64> {
-        let sane = [self.x, self.y, self.r, self.z_lo, self.z_hi].iter().all(|v| v.is_finite())
+        let sane = [self.x, self.y, self.r, self.z_lo, self.z_hi]
+            .iter()
+            .all(|v| v.is_finite())
             && self.r > WALL_BAND
             && self.z_hi > self.z_lo;
         if !sane {
@@ -96,7 +98,12 @@ impl ThroughBore {
             return None;
         }
         angles.sort_by(f64::total_cmp);
-        let wrap = angles.first().zip(angles.last()).map_or(std::f64::consts::TAU, |(a, b)| a + std::f64::consts::TAU - b);
+        let wrap = angles
+            .first()
+            .zip(angles.last())
+            .map_or(std::f64::consts::TAU, |(a, b)| {
+                a + std::f64::consts::TAU - b
+            });
         let gap = angles.windows(2).map(|w| w[1] - w[0]).fold(wrap, f64::max);
         let sagitta = self.r * (1.0 - (gap * 0.5).min(std::f64::consts::FRAC_PI_2).cos());
         (sagitta <= BORE_SAGITTA_LIMIT).then_some(self.r - worst)
@@ -117,11 +124,17 @@ pub fn credit_through_bores(
     if dev.gouge_cells == 0 || bores.is_empty() {
         return Vec::new();
     }
-    if dev.cells_x != dex.nx || dev.cells_y != dex.ny || dev.cell != dex.cell || dev.dev.len() != dex.nx * dex.ny {
+    if dev.cells_x != dex.nx
+        || dev.cells_y != dex.ny
+        || dev.cell != dex.cell
+        || dev.dev.len() != dex.nx * dex.ny
+    {
         return Vec::new();
     }
-    let trusted: Vec<(ThroughBore, f64)> =
-        bores.iter().filter_map(|b| b.trusted_radius(facets).map(|r| (*b, r))).collect();
+    let trusted: Vec<(ThroughBore, f64)> = bores
+        .iter()
+        .filter_map(|b| b.trusted_radius(facets).map(|r| (*b, r)))
+        .collect();
     if trusted.is_empty() {
         return Vec::new();
     }
@@ -147,12 +160,22 @@ pub fn credit_through_bores(
             }
         }
     }
-    let credited: Vec<(ThroughBore, usize)> =
-        trusted.iter().zip(counts).filter(|(_, n)| *n > 0).map(|((b, _), n)| (*b, n)).collect();
+    let credited: Vec<(ThroughBore, usize)> = trusted
+        .iter()
+        .zip(counts)
+        .filter(|(_, n)| *n > 0)
+        .map(|((b, _), n)| (*b, n))
+        .collect();
     if !credited.is_empty() {
         recount(dev, dex);
         for (b, n) in &credited {
-            tracing::debug!(x = b.x, y = b.y, r = b.r, cells = n, "#7091: chord band of a through bore not judged");
+            tracing::debug!(
+                x = b.x,
+                y = b.y,
+                r = b.r,
+                cells = n,
+                "#7091: chord band of a through bore not judged"
+            );
         }
     }
     credited
@@ -165,7 +188,11 @@ pub fn credit_through_bores(
 fn recount(dev: &mut Deviation, dex: &Dexel) {
     let a2 = dex.cell * dex.cell;
     let tol = dev.tol;
-    let (cells, volume) = dev.dev.iter().filter(|v| **v < -tol).fold((0usize, 0.0_f64), |(n, s), v| (n + 1, s - v * a2));
+    let (cells, volume) = dev
+        .dev
+        .iter()
+        .filter(|v| **v < -tol)
+        .fold((0usize, 0.0_f64), |(n, s), v| (n + 1, s - v * a2));
     dev.gouge_cells = cells;
     dev.gouge_volume = volume.max(0.0);
     rescan_worst(dev, dex);

@@ -52,9 +52,17 @@ fn render_draws_ink_on_the_32_px_grid() {
 fn committed_icon_pngs_match_their_svg_masters() {
     let root = crate::root();
     let masters = icons::masters(&root).expect("assets/ui/svg/ readable");
-    assert!(masters.len() >= 41, "the operation masters are present ({} found)", masters.len());
+    assert!(
+        masters.len() >= 41,
+        "the operation masters are present ({} found)",
+        masters.len()
+    );
     let bad = icons::check(&root).expect("check runs");
-    assert!(bad.is_empty(), "icon PNGs out of step - run `cargo xtask icons`:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "icon PNGs out of step - run `cargo xtask icons`:\n{}",
+        bad.join("\n")
+    );
 }
 
 /// The contact sheet names each icon (#661 slice 2): stems wrap at '-' into lines the narrow cell
@@ -63,10 +71,16 @@ fn committed_icon_pngs_match_their_svg_masters() {
 #[test]
 fn sheet_labels_wrap_stems_and_keep_the_family() {
     use crate::icon_font::{label_lines, pixels};
-    assert_eq!(label_lines("tool-threading-insert", 10), ["tool", "threading", "insert"]);
+    assert_eq!(
+        label_lines("tool-threading-insert", 10),
+        ["tool", "threading", "insert"]
+    );
     assert_eq!(label_lines("op-drill", 10), ["op-drill"]);
     assert_eq!(label_lines("tool-drill", 10), ["tool-drill"]);
-    assert_eq!(label_lines("op-trochoidal-slot", 10), ["op", "trochoidal", "slot"]);
+    assert_eq!(
+        label_lines("op-trochoidal-slot", 10),
+        ["op", "trochoidal", "slot"]
+    );
     for c in "abcdefghijklmnopqrstuvwxyz0123456789-".chars() {
         assert!(!pixels(&c.to_string()).is_empty(), "'{c}' draws nothing");
     }

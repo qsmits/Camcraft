@@ -60,8 +60,7 @@ pub(super) fn jobs(
 }
 
 /// Why a die group rejects any count other than two operations (#2977).
-pub(super) const DIE_GROUP_TWO_ONLY: &str =
-    "A die group holds two openings of one plate. The control checked die groups of two openings only";
+pub(super) const DIE_GROUP_TWO_ONLY: &str = "A die group holds two openings of one plate. The control checked die groups of two openings only";
 
 /// The jobs of a die group: each operation selects one through-opening of the
 /// same retained plate. Each selected rim must match one opening. The post

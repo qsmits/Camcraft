@@ -25,7 +25,9 @@ fn run(tag: &str, parts: &str, cps: &str, stream: &str) -> (bool, String, Option
     let cpsf = tmp(&format!("{tag}.cps"));
     let cnc = tmp(&format!("{tag}.cnc"));
     let out = tmp(&format!("{tag}.nc"));
-    let file = format!(r#"{{"general": {{"model": "Flip 1"}}, "kinematics": {{"default": {{"parts": [{parts}]}}}}}}"#);
+    let file = format!(
+        r#"{{"general": {{"model": "Flip 1"}}, "kinematics": {{"default": {{"parts": [{parts}]}}}}}}"#
+    );
     std::fs::write(&mch, file).expect("write mch");
     std::fs::write(&cpsf, cps).expect("write cps");
     std::fs::write(&cnc, stream).expect("write cnc");
@@ -41,7 +43,11 @@ fn run(tag: &str, parts: &str, cps: &str, stream: &str) -> (bool, String, Option
     for p in [&mch, &cpsf, &cnc, &out] {
         let _ = std::fs::remove_file(p);
     }
-    (r.status.success(), String::from_utf8_lossy(&r.stderr).to_string(), written)
+    (
+        r.status.success(),
+        String::from_utf8_lossy(&r.stderr).to_string(),
+        written,
+    )
 }
 
 // #1359: the fanuc post refuses a cut with the spindle stopped. #1633: the
@@ -51,7 +57,12 @@ const STREAM: &str = "PARAM SpindleSpeed 6000\nPARAM ClearancePlane 5\nRapid 100
 
 #[test]
 fn the_cli_posts_an_inverted_x_mirrored() {
-    let (ok, err, nc) = run("flipx", r#"{"type": "linear", "name": "X", "direction": -1}"#, &fanuc(), STREAM);
+    let (ok, err, nc) = run(
+        "flipx",
+        r#"{"type": "linear", "name": "X", "direction": -1}"#,
+        &fanuc(),
+        STREAM,
+    );
     assert!(ok, "{err}");
     let nc = nc.expect("written");
     assert!(nc.contains("G00 X-10. Y5. Z2."), "{nc}");
@@ -60,10 +71,17 @@ fn the_cli_posts_an_inverted_x_mirrored() {
 
 #[test]
 fn the_cli_refuses_an_inverted_z_by_name() {
-    let (ok, err, nc) = run("flipz", r#"{"type": "linear", "name": "Z", "direction": -1}"#, &fanuc(), STREAM);
+    let (ok, err, nc) = run(
+        "flipz",
+        r#"{"type": "linear", "name": "Z", "direction": -1}"#,
+        &fanuc(),
+        STREAM,
+    );
     assert!(!ok, "refused");
     assert!(
-        err.contains("machine Flip 1 has an inverted Z axis; posting for an inverted Z is not supported yet"),
+        err.contains(
+            "machine Flip 1 has an inverted Z axis; posting for an inverted Z is not supported yet"
+        ),
         "{err}"
     );
     assert!(nc.is_none(), "nothing written");
@@ -78,6 +96,9 @@ fn the_cli_refuses_an_unverified_script_for_an_inverted_x() {
         STREAM,
     );
     assert!(!ok, "refused");
-    assert!(err.contains("machine Flip 1 has an inverted X axis, and this post script is not verified"), "{err}");
+    assert!(
+        err.contains("machine Flip 1 has an inverted X axis, and this post script is not verified"),
+        "{err}"
+    );
     assert!(nc.is_none(), "nothing written");
 }

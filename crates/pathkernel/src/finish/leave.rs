@@ -35,11 +35,15 @@ pub(super) fn corner_bound(p: &CornerPlace, leave: f64) -> Option<f64> {
 fn round_of(p: &CornerPlace) -> Option<(f64, f64)> {
     let (v, [t0, t1]) = (p.vertex(), p.tangents());
     let rho = (p.centre().x - t0.x).hypot(p.centre().y - t0.y);
-    let (la, lb) = ((t0.x - v.x).hypot(t0.y - v.y), (t1.x - v.x).hypot(t1.y - v.y));
+    let (la, lb) = (
+        (t0.x - v.x).hypot(t0.y - v.y),
+        (t1.x - v.x).hypot(t1.y - v.y),
+    );
     if !(la > 0.0 && lb > 0.0 && rho > 0.0) {
         return None;
     }
-    let cos = (((t0.x - v.x) * (t1.x - v.x) + (t0.y - v.y) * (t1.y - v.y)) / (la * lb)).clamp(-1.0, 1.0);
+    let cos =
+        (((t0.x - v.x) * (t1.x - v.x) + (t0.y - v.y) * (t1.y - v.y)) / (la * lb)).clamp(-1.0, 1.0);
     let half = 0.5 * cos.acos();
     (half > 0.0 && half < 0.5 * std::f64::consts::PI).then_some((rho, half))
 }
@@ -92,7 +96,11 @@ impl Bounds<'_> {
 /// lies on the cuts).
 pub(super) fn rest(cuts: &Grid, swept: &Region, base: f64, q: Point2) -> f64 {
     let d = cuts.dist(q);
-    if d <= base || !swept.contains(q) { d } else { 0.0 }
+    if d <= base || !swept.contains(q) {
+        d
+    } else {
+        0.0
+    }
 }
 
 /// The largest reads of a scan, and the reads made.
@@ -115,7 +123,14 @@ pub(super) enum Fail {
 
 /// Scans the polyline `pts` against `bounds` with the reading `read`; the
 /// finest piece is `fine` long and at most `budget` reads are made.
-pub(super) fn scan(pts: &[Point2], read: &dyn Fn(Point2) -> f64, bounds: &Bounds<'_>, fine: f64, budget: usize, w: &mut Worst) -> Result<(), Fail> {
+pub(super) fn scan(
+    pts: &[Point2],
+    read: &dyn Fn(Point2) -> f64,
+    bounds: &Bounds<'_>,
+    fine: f64,
+    budget: usize,
+    w: &mut Worst,
+) -> Result<(), Fail> {
     let note = |q: Point2, r: f64, w: &mut Worst| -> Result<At, Fail> {
         w.reads += 1;
         if w.reads > budget {
@@ -133,7 +148,9 @@ pub(super) fn scan(pts: &[Point2], read: &dyn Fn(Point2) -> f64, bounds: &Bounds
         }
         Ok(at)
     };
-    let Some(&first) = pts.first() else { return Ok(()) };
+    let Some(&first) = pts.first() else {
+        return Ok(());
+    };
     let mut ra = read(first);
     let mut ba = note(first, ra, w)?;
     for win in pts.windows(2) {
@@ -151,7 +168,11 @@ pub(super) fn scan(pts: &[Point2], read: &dyn Fn(Point2) -> f64, bounds: &Bounds
             let rm = read(m);
             let bm = note(m, rm, w)?;
             if len <= fine {
-                return Err(Fail::Breach((m, Some(0.5 * (rp + rq + len)).filter(|r| r.is_finite()), bound)));
+                return Err(Fail::Breach((
+                    m,
+                    Some(0.5 * (rp + rq + len)).filter(|r| r.is_finite()),
+                    bound,
+                )));
             }
             stack.push((p, rp, bp, m, rm, bm));
             stack.push((m, rm, bm, q, rq, bq));
@@ -165,15 +186,27 @@ pub(super) fn scan(pts: &[Point2], read: &dyn Fn(Point2) -> f64, bounds: &Bounds
 /// place on the cuts: refused at the first segment nearer than `limit`. A
 /// cut that leaves the lap area is refused before, whatever `limit` is
 /// (`finish`, [`FINISH_UNCLEARED`](super::FINISH_UNCLEARED)).
-pub(super) fn lower(cuts: &[Vec<Point2>], laps: &Grid, limit: f64) -> Result<(f64, Option<Point2>), (Point2, f64)> {
+pub(super) fn lower(
+    cuts: &[Vec<Point2>],
+    laps: &Grid,
+    limit: f64,
+) -> Result<(f64, Option<Point2>), (Point2, f64)> {
     let mut best = (f64::INFINITY, None);
     for c in cuts {
-        let segs: Vec<(Point2, Point2)> = if c.len() == 1 { vec![(c[0], c[0])] } else { c.windows(2).map(|w| (w[0], w[1])).collect() };
+        let segs: Vec<(Point2, Point2)> = if c.len() == 1 {
+            vec![(c[0], c[0])]
+        } else {
+            c.windows(2).map(|w| (w[0], w[1])).collect()
+        };
         for (a, b) in segs {
             for (e0, e1) in laps.near(a, b, limit) {
                 let d = seg_seg(a, b, e0, e1);
                 if d < best.0 {
-                    let at = if crate::seg_dist(a, e0, e1) <= crate::seg_dist(b, e0, e1) { a } else { b };
+                    let at = if crate::seg_dist(a, e0, e1) <= crate::seg_dist(b, e0, e1) {
+                        a
+                    } else {
+                        b
+                    };
                     best = (d, Some(at));
                 }
                 if d < limit {
@@ -187,7 +220,12 @@ pub(super) fn lower(cuts: &[Vec<Point2>], laps: &Grid, limit: f64) -> Result<(f6
 
 /// The loops as closed polylines (the first point repeated).
 pub(super) fn closed<'a>(loops: impl IntoIterator<Item = &'a Loop>) -> Vec<Vec<Point2>> {
-    loops.into_iter().map(Loop::points).filter(|p| !p.is_empty()).map(|p| p.iter().chain(p.first()).copied().collect()).collect()
+    loops
+        .into_iter()
+        .map(Loop::points)
+        .filter(|p| !p.is_empty())
+        .map(|p| p.iter().chain(p.first()).copied().collect())
+        .collect()
 }
 
 #[cfg(test)]
@@ -199,14 +237,39 @@ mod tests {
     /// is in the notch (rest there is above the base bound, so the corner bound must not apply).
     #[test]
     fn a_piece_with_both_ends_in_one_place_and_its_middle_outside_gets_the_base_bound() {
-        let u = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (8.0, 10.0), (8.0, 2.0), (2.0, 2.0), (2.0, 10.0), (0.0, 10.0)];
-        let place = Region::new(vec![Loop::new(u.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap();
-        let bounds = Bounds { base: 0.205, places: vec![(&place, 1.1)] };
+        let u = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 10.0),
+            (8.0, 10.0),
+            (8.0, 2.0),
+            (2.0, 2.0),
+            (2.0, 10.0),
+            (0.0, 10.0),
+        ];
+        let place = Region::new(vec![
+            Loop::new(u.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
+        ])
+        .unwrap();
+        let bounds = Bounds {
+            base: 0.205,
+            places: vec![(&place, 1.1)],
+        };
         let (p, q) = (Point2::new(1.0, 9.0), Point2::new(9.0, 9.0));
         let (ap, aq) = (bounds.at(p), bounds.at(q));
-        assert!(ap.1.is_some() && aq.1.is_some(), "both ends are in the place: {ap:?} {aq:?}");
-        assert!(!place.contains(Point2::new(5.0, 9.0)), "the middle is outside");
-        assert_eq!(bounds.piece(ap, aq, 8.0), 0.205, "no corner bound for a piece that leaves the place");
+        assert!(
+            ap.1.is_some() && aq.1.is_some(),
+            "both ends are in the place: {ap:?} {aq:?}"
+        );
+        assert!(
+            !place.contains(Point2::new(5.0, 9.0)),
+            "the middle is outside"
+        );
+        assert_eq!(
+            bounds.piece(ap, aq, 8.0),
+            0.205,
+            "no corner bound for a piece that leaves the place"
+        );
         // A piece shorter than its depth is wholly in the place: the corner bound applies.
         let r = Point2::new(1.0, 8.5);
         assert_eq!(bounds.piece(ap, bounds.at(r), 0.5), 1.1);

@@ -9,7 +9,7 @@
 use flecs_ecs::prelude::World;
 
 use super::mm;
-use crate::fixture_clearance::{self, location_label, ClearanceStatus};
+use crate::fixture_clearance::{self, ClearanceStatus, location_label};
 
 pub(super) fn render_clearance(world: &World, ctx: Option<&str>, out: &mut String) {
     let rep = fixture_clearance::for_setup(world, ctx);

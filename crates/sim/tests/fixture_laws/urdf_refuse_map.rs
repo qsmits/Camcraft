@@ -12,7 +12,7 @@
 
 use camcraft_sim::machine_model::urdf::{self, AxisKind, UrdfAxis};
 
-use crate::urdf_fixture::{axis, Case};
+use crate::urdf_fixture::{Case, axis};
 
 #[test]
 fn the_refusal_base_loads() {
@@ -25,7 +25,10 @@ fn the_refusal_base_loads() {
 #[test]
 fn an_unmapped_moving_joint_refuses_by_joint_name() {
     for kind in ["revolute", "continuous"] {
-        let mut case = Case::new().text("name=\"a_turn\" type=\"revolute\"", &format!("name=\"a_turn\" type=\"{kind}\""));
+        let mut case = Case::new().text(
+            "name=\"a_turn\" type=\"revolute\"",
+            &format!("name=\"a_turn\" type=\"{kind}\""),
+        );
         case.spec.axes.truncate(1);
         case.refuses(&["joint a_turn", kind, "driven by no axis"]);
     }
@@ -37,7 +40,9 @@ fn an_unmapped_moving_joint_refuses_by_joint_name() {
 #[test]
 fn a_mapped_fixed_joint_refuses_by_joint_and_letter() {
     let mut case = Case::new();
-    case.spec.axes.push(axis("B", AxisKind::Rotary, "tip_mount", 1.0));
+    case.spec
+        .axes
+        .push(axis("B", AxisKind::Rotary, "tip_mount", 1.0));
     case.refuses(&["axis B", "joint tip_mount", "fixed"]);
 }
 
@@ -66,7 +71,9 @@ fn an_unknown_joint_name_refuses_by_letter_and_joint() {
 #[test]
 fn a_letter_stated_two_times_refuses_by_letter() {
     let mut case = Case::new();
-    case.spec.axes.push(axis("x", AxisKind::Rotary, "a_turn", 1.0));
+    case.spec
+        .axes
+        .push(axis("x", AxisKind::Rotary, "a_turn", 1.0));
     case.refuses(&["axis x", "two times"]);
     let mut case = Case::new();
     case.spec.axes[1].letter = " ".into();
@@ -76,7 +83,9 @@ fn a_letter_stated_two_times_refuses_by_letter() {
 #[test]
 fn a_joint_driven_by_two_letters_refuses_by_joint_and_letters() {
     let mut case = Case::new();
-    case.spec.axes.push(axis("U", AxisKind::Linear, "x_way", 1.0));
+    case.spec
+        .axes
+        .push(axis("U", AxisKind::Linear, "x_way", 1.0));
     case.refuses(&["joint x_way", "axis X", "U", "two axes"]);
 }
 
@@ -97,7 +106,10 @@ fn a_linear_or_rotary_kind_mismatch_refuses_by_letter_and_joint() {
 fn a_sign_must_be_one_or_minus_one() {
     for sign in [0.5, 0.0, -2.0, f64::NAN] {
         let mut case = Case::new();
-        case.spec.axes[0] = UrdfAxis { sign, ..case.spec.axes[0].clone() };
+        case.spec.axes[0] = UrdfAxis {
+            sign,
+            ..case.spec.axes[0].clone()
+        };
         case.refuses(&["axis X", "sign", "1 or -1"]);
     }
 }
@@ -113,7 +125,12 @@ fn a_zero_must_be_a_finite_value() {
 
 #[test]
 fn a_travel_must_be_finite_with_max_over_min() {
-    for travel in [(5.0, -5.0), (1.0, 1.0), (f64::NAN, 1.0), (0.0, f64::INFINITY)] {
+    for travel in [
+        (5.0, -5.0),
+        (1.0, 1.0),
+        (f64::NAN, 1.0),
+        (0.0, f64::INFINITY),
+    ] {
         let mut case = Case::new();
         case.spec.axes[0].travel = Some(travel);
         case.refuses(&["axis X", "travel"]);

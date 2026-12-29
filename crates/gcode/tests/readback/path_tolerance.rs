@@ -3,7 +3,7 @@
 
 use camcraft_gcode::readback::{RuleId, Status};
 
-use super::{drop_line, has, insert_line, linuxcnc_contour, mutate, status, Case};
+use super::{Case, drop_line, has, insert_line, linuxcnc_contour, mutate, status};
 
 fn judged(required: f64) -> Case {
     linuxcnc_contour().with_tolerance(Some(required), true)
@@ -11,29 +11,55 @@ fn judged(required: f64) -> Case {
 
 #[test]
 fn a_tolerance_tight_enough_passes() {
-    assert_eq!(status(&judged(0.05).run(), RuleId::PathTolerance), Status::Pass);
-    assert_eq!(status(&judged(0.025).run(), RuleId::PathTolerance), Status::Pass, "equal is tight enough");
+    assert_eq!(
+        status(&judged(0.05).run(), RuleId::PathTolerance),
+        Status::Pass
+    );
+    assert_eq!(
+        status(&judged(0.025).run(), RuleId::PathTolerance),
+        Status::Pass,
+        "equal is tight enough"
+    );
 }
 
 #[test]
 fn exact_stop_passes() {
     let case = judged(0.01);
-    let r = case.with_text(mutate(&case.text, 3, "G64 P0.025", "G61")).run();
-    assert_eq!(status(&r, RuleId::PathTolerance), Status::Pass, "{:#?}", r.findings);
+    let r = case
+        .with_text(mutate(&case.text, 3, "G64 P0.025", "G61"))
+        .run();
+    assert_eq!(
+        status(&r, RuleId::PathTolerance),
+        Status::Pass,
+        "{:#?}",
+        r.findings
+    );
 }
 
 #[test]
 fn no_tolerance_word_fails_on_the_first_cut() {
     let case = judged(0.05);
     let r = case.with_text(drop_line(&case.text, 3)).run();
-    assert!(has(&r, RuleId::PathTolerance, 18), "line 19 moved up one: {:#?}", r.findings);
-    assert_eq!(r.findings.iter().filter(|f| f.rule == RuleId::PathTolerance).count(), 1);
+    assert!(
+        has(&r, RuleId::PathTolerance, 18),
+        "line 19 moved up one: {:#?}",
+        r.findings
+    );
+    assert_eq!(
+        r.findings
+            .iter()
+            .filter(|f| f.rule == RuleId::PathTolerance)
+            .count(),
+        1
+    );
 }
 
 #[test]
 fn a_bare_g64_fails_on_the_first_cut_under_it() {
     let case = judged(0.05);
-    let r = case.with_text(mutate(&case.text, 3, "G64 P0.025", "G64")).run();
+    let r = case
+        .with_text(mutate(&case.text, 3, "G64 P0.025", "G64"))
+        .run();
     assert!(has(&r, RuleId::PathTolerance, 19), "{:#?}", r.findings);
 }
 
@@ -41,8 +67,16 @@ fn a_bare_g64_fails_on_the_first_cut_under_it() {
 fn a_tolerance_too_loose_fails_on_its_word() {
     let r = judged(0.01).run();
     assert!(has(&r, RuleId::PathTolerance, 3), "{:#?}", r.findings);
-    let f = r.findings.iter().find(|f| f.rule == RuleId::PathTolerance).expect("finding");
-    assert!(f.message.contains("0.0250") && f.message.contains("0.0100"), "{}", f.message);
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.rule == RuleId::PathTolerance)
+        .expect("finding");
+    assert!(
+        f.message.contains("0.0250") && f.message.contains("0.0100"),
+        "{}",
+        f.message
+    );
     assert!(r.blocks_post());
 }
 
@@ -56,7 +90,9 @@ fn g64_p0_fails() {
 #[test]
 fn a_later_loose_word_fails_on_its_line() {
     let case = judged(0.05);
-    let r = case.with_text(insert_line(&case.text, 33, "G64 P0.5")).run();
+    let r = case
+        .with_text(insert_line(&case.text, 33, "G64 P0.5"))
+        .run();
     assert!(has(&r, RuleId::PathTolerance, 33), "{:#?}", r.findings);
     assert!(!has(&r, RuleId::PathTolerance, 3));
 }
@@ -82,7 +118,10 @@ fn a_machine_with_no_tolerance_has_no_such_rule() {
 fn a_required_tolerance_that_is_not_a_length_is_not_checked() {
     for bad in [0.0, -0.01, f64::NAN, f64::INFINITY] {
         let r = judged(bad).run();
-        assert!(matches!(status(&r, RuleId::PathTolerance), Status::NotChecked(_)), "{bad}");
+        assert!(
+            matches!(status(&r, RuleId::PathTolerance), Status::NotChecked(_)),
+            "{bad}"
+        );
         assert!(r.findings.is_empty());
     }
 }

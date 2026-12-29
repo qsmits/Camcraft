@@ -10,8 +10,8 @@
 mod moved_fixture;
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, CreateSetup, DeleteEntity, DeleteFixture, GenerateOperation,
-    History, MoveFixture, SetStock, TagFixture, UntagFixture,
+    AddTool, CommandError, CreateOperation, CreateSetup, DeleteEntity, DeleteFixture,
+    GenerateOperation, History, MoveFixture, SetStock, TagFixture, UntagFixture,
 };
 use camcraft_app::fixture::{self, FixtureBox, MACHINE_TABLE};
 use camcraft_app::geo2d::{Loop, Point2, Region};
@@ -22,9 +22,9 @@ use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::{FixtureDef, Location};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::{
-    bands_vs_fixtures, FixturePart, Mode, ToolGeom, VerifyContext, Warning, verify,
+    FixturePart, Mode, ToolGeom, VerifyContext, Warning, bands_vs_fixtures, verify,
 };
 use camcraft_app::world::new_world;
 
@@ -58,7 +58,12 @@ fn face_world() -> (flecs_ecs::prelude::World, History) {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face {
+                floor_stock: 0.0,
+                holes: Default::default(),
+                tilt: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(19.5),
@@ -96,13 +101,9 @@ fn p2(x: f64, y: f64) -> Point2 {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        p2(x0, y0),
-        p2(x1, y0),
-        p2(x1, y1),
-        p2(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![p2(x0, y0), p2(x1, y0), p2(x1, y1), p2(x0, y1)]).unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -210,9 +211,13 @@ fn point_and_cylinder_predicates_err_toward_hit() {
     // box bottom is flush contact, not a crash, however deep in XY.
     assert!(fixture::cylinder_hits_box(10.0, 5.0, 45.0, 55.0, 5.0, &b));
     assert!(!fixture::cylinder_hits_box(14.0, 15.0, 30.0, 40.0, 2.0, &b));
-    assert!(fixture::cylinder_hits_box(14.0, 15.0, 30.0, 40.001, 2.0, &b));
+    assert!(fixture::cylinder_hits_box(
+        14.0, 15.0, 30.0, 40.001, 2.0, &b
+    ));
     // Clear in XY is clear at any depth.
-    assert!(!fixture::cylinder_hits_box(100.0, 100.0, 0.0, 1_000.0, 9.0, &b));
+    assert!(!fixture::cylinder_hits_box(
+        100.0, 100.0, 0.0, 1_000.0, 9.0, &b
+    ));
     // Non-finite clearance fails CLOSED - a hit, never a pass.
     assert!(fixture::cylinder_hits_box(
         f64::NAN,
@@ -268,18 +273,37 @@ fn a_band_is_swept_along_the_move_not_sampled_at_endpoints() {
         max: p(18.0, 20.0, 22.0),
     };
     // A 60 mm line crossing the jaw's footprint, no endpoint inside it.
-    assert!(fixture::band_hits_box(-30.0, 15.0, 30.0, 15.0, 19.5, 29.5, 2.0, &b));
+    assert!(fixture::band_hits_box(
+        -30.0, 15.0, 30.0, 15.0, 19.5, 29.5, 2.0, &b
+    ));
     // The same line 3.5 mm clear of the y=20 flank, r 2 disc: silent.
-    assert!(!fixture::band_hits_box(-30.0, 23.5, 30.0, 23.5, 19.5, 29.5, 2.0, &b));
+    assert!(!fixture::band_hits_box(
+        -30.0, 23.5, 30.0, 23.5, 19.5, 29.5, 2.0, &b
+    ));
     // Touching counts: flank exactly at the swept disc's edge.
-    assert!(fixture::band_hits_box(-30.0, 22.0, 30.0, 22.0, 19.5, 29.5, 2.0, &b));
+    assert!(fixture::band_hits_box(
+        -30.0, 22.0, 30.0, 22.0, 19.5, 29.5, 2.0, &b
+    ));
     // Flush z (band floor at the box top) is contact, not a crash.
-    assert!(!fixture::band_hits_box(14.0, 15.0, 14.0, 15.0, 22.0, 30.0, 2.0, &b));
+    assert!(!fixture::band_hits_box(
+        14.0, 15.0, 14.0, 15.0, 22.0, 30.0, 2.0, &b
+    ));
     // Degenerate segment (pure plunge), inside the footprint, window
     // ending below the steel: silent.
-    assert!(!fixture::band_hits_box(14.0, 15.0, 14.0, 15.0, 10.0, 17.999, 2.0, &b));
+    assert!(!fixture::band_hits_box(
+        14.0, 15.0, 14.0, 15.0, 10.0, 17.999, 2.0, &b
+    ));
     // Non-finite clearance fails CLOSED.
-    assert!(fixture::band_hits_box(f64::NAN, 15.0, 30.0, 15.0, 19.5, 29.5, 2.0, &b));
+    assert!(fixture::band_hits_box(
+        f64::NAN,
+        15.0,
+        30.0,
+        15.0,
+        19.5,
+        29.5,
+        2.0,
+        &b
+    ));
 }
 
 #[test]
@@ -303,14 +327,21 @@ fn a_shank_that_clears_stock_but_hits_planted_steel_warns_fixture_hit() {
 
     assert!(fixture::boxes_for(&world, None).is_empty());
     assert_eq!(
-        verify(&path, &ctx(&region, &tool, &fixture::boxes_for(&world, None), None)),
+        verify(
+            &path,
+            &ctx(&region, &tool, &fixture::boxes_for(&world, None), None)
+        ),
         Vec::new()
     );
 
     plant_jaw(&world, &mut history, "Vise1");
     let boxes = fixture::boxes_for(&world, None);
     assert_eq!(boxes.len(), 1);
-    assert_eq!(boxes[0], jaw_box(), "a fixture box is the model's world AABB");
+    assert_eq!(
+        boxes[0],
+        jaw_box(),
+        "a fixture box is the model's world AABB"
+    );
     assert_eq!(
         verify(&path, &ctx(&region, &tool, &boxes, None)),
         vec![Warning::FixtureHit {
@@ -329,7 +360,10 @@ fn a_shank_that_clears_stock_but_hits_planted_steel_warns_fixture_hit() {
     assert!(model::facets_of(&world, &model::find_by_name(&world, "Vise1").unwrap()).is_some());
     assert!(fixture::boxes_for(&world, None).is_empty());
     assert_eq!(
-        verify(&path, &ctx(&region, &tool, &fixture::boxes_for(&world, None), None)),
+        verify(
+            &path,
+            &ctx(&region, &tool, &fixture::boxes_for(&world, None), None)
+        ),
         Vec::new()
     );
     assert!(history.undo(&world)); // re-tag
@@ -355,24 +389,34 @@ fn a_leaning_shank_reports_steel_the_prismatic_law_cannot_reach() {
     let (sa, ca) = (20f64.to_radians().sin(), 20f64.to_radians().cos());
     let chord = 0.01;
     let at = |axis: Option<[f64; 3]>| {
-        let mut m = Move::new(MoveKind::Feed, p(-12.0, 15.0, 5.0), p(-12.0, 15.0, -4.0), Some(400.0));
+        let mut m = Move::new(
+            MoveKind::Feed,
+            p(-12.0, 15.0, 5.0),
+            p(-12.0, 15.0, -4.0),
+            Some(400.0),
+        );
         m.axis = axis;
-        bands_vs_fixtures(
-            &Toolpath::new(vec![m]),
-            &tool,
-            &[b],
-            None,
-            chord,
-        )
+        bands_vs_fixtures(&Toolpath::new(vec![m]), &tool, &[b], None, chord)
     };
     assert_eq!(at(None), Vec::new(), "the upright column clears the jaw");
-    assert_eq!(at(Some([0.0, 0.0, 1.0])), Vec::new(), "an exact vertical is the same law");
+    assert_eq!(
+        at(Some([0.0, 0.0, 1.0])),
+        Vec::new(),
+        "an exact vertical is the same law"
+    );
     assert_eq!(
         at(Some([sa, 0.0, ca])),
-        vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Shank }],
+        vec![Warning::FixtureHit {
+            at: 0,
+            fixture_part: FixturePart::Shank
+        }],
         "leaning INTO the jaw is reported"
     );
-    assert_eq!(at(Some([-sa, 0.0, ca])), Vec::new(), "leaning AWAY stays silent");
+    assert_eq!(
+        at(Some([-sa, 0.0, ca])),
+        Vec::new(),
+        "leaning AWAY stays silent"
+    );
 }
 
 #[test]
@@ -380,8 +424,18 @@ fn a_rapid_dipping_through_a_jaw_is_a_hit_and_through_air_is_not() {
     let region = rect(200.0, 200.0, 230.0, 230.0);
     let tool = deep_tool();
     let path = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, p(14.0, 15.0, 30.0), p(14.0, 15.0, 50.0), None),
-        Move::new(MoveKind::Rapid, p(14.0, 15.0, 80.0), p(14.0, 15.0, 90.0), None),
+        Move::new(
+            MoveKind::Rapid,
+            p(14.0, 15.0, 30.0),
+            p(14.0, 15.0, 50.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Rapid,
+            p(14.0, 15.0, 80.0),
+            p(14.0, 15.0, 90.0),
+            None,
+        ),
     ]);
     let boxes = [jaw_box()];
     assert_eq!(
@@ -460,7 +514,12 @@ fn cutting_below_the_reachable_z_hits_the_table_and_above_it_is_clean() {
     assert_eq!(
         verify(&beyond, &ctx(&region, &tool, &boxes, None)),
         vec![
-            Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 },
+            Warning::ShankHit {
+                at: 0,
+                part: false,
+                point: None,
+                short_mm: 0.0
+            },
             Warning::FixtureHit {
                 at: 0,
                 fixture_part: FixturePart::Flute,
@@ -489,7 +548,10 @@ fn the_spindle_band_lives_past_the_holder_only_the_mch_beyond() {
     }];
     // Without stated spindle geometry the same steel is invisible:
     // pre-stage-B verdicts do not move.
-    assert_eq!(verify(&path, &ctx(&region, &tool, &steel, None)), Vec::new());
+    assert_eq!(
+        verify(&path, &ctx(&region, &tool, &steel, None)),
+        Vec::new()
+    );
     assert_eq!(
         verify(&path, &ctx(&region, &tool, &steel, Some((30.0, 40.0)))),
         vec![Warning::FixtureHit {
@@ -519,11 +581,7 @@ fn the_fixture_commands_roundtrip() {
 
     // Tag, untag (via the invert of a re-tag), move, delete - and every
     // inverse restores bytes, not re-derivations.
-    add_model(
-        &world,
-        "Vise1",
-        box_facets(jaw_box().min, jaw_box().max),
-    );
+    add_model(&world, "Vise1", box_facets(jaw_box().min, jaw_box().max));
     let placed = Location {
         pos: p(250.0, 0.0, 0.0),
         ..Location::default()
@@ -561,7 +619,10 @@ fn the_fixture_commands_roundtrip() {
         }
     );
     assert!(history.undo(&world));
-    assert_eq!(model::transform_of(&world, &entity), Some(Location::default()));
+    assert_eq!(
+        model::transform_of(&world, &entity),
+        Some(Location::default())
+    );
 
     // Delete: marker, placement, and geometry all come back verbatim.
     history.execute(
@@ -576,7 +637,10 @@ fn the_fixture_commands_roundtrip() {
     assert!(history.undo(&world));
     // Re-read by name: the undo's spawn is a fresh handle.
     let entity = model::find_by_name(&world, "Vise1").expect("restored");
-    assert_eq!(fixture::def_of(&world, &entity), Some(FixtureDef::default()));
+    assert_eq!(
+        fixture::def_of(&world, &entity),
+        Some(FixtureDef::default())
+    );
     assert_eq!(model::transform_of(&world, &entity), Some(placed));
     assert_eq!(model::facets_of(&world, &entity).map(|f| f.len()), Some(1));
 
@@ -598,15 +662,24 @@ fn re_binding_a_fixture_is_undoable_as_a_re_bind() {
     let world = new_world();
     let mut history = History::default();
     // Materialize stage A's furniture so there are two contexts.
-    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    history.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    history.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup2"),
+    );
     plant_jaw(&world, &mut history, "Vise1");
 
     // The implicit law: a fixture bound to nothing rides the FIRST
     // setup, and a named context sees only its own.
     let setups = setup_names(&world);
     assert_eq!(setups.len(), 2);
-    assert_eq!(fixture::list(&world, Some(setups[0].as_str())), vec!["Vise1".to_string()]);
+    assert_eq!(
+        fixture::list(&world, Some(setups[0].as_str())),
+        vec!["Vise1".to_string()]
+    );
     assert!(fixture::list(&world, Some(setups[1].as_str())).is_empty());
 
     history.execute(
@@ -614,7 +687,10 @@ fn re_binding_a_fixture_is_undoable_as_a_re_bind() {
         TagFixture::new(&world, "Vise1", Some(setups[1].as_str())).expect("re-bind to Setup2"),
     );
     assert!(fixture::list(&world, Some(setups[0].as_str())).is_empty());
-    assert_eq!(fixture::list(&world, Some(setups[1].as_str())), vec!["Vise1".to_string()]);
+    assert_eq!(
+        fixture::list(&world, Some(setups[1].as_str())),
+        vec!["Vise1".to_string()]
+    );
 
     // Undo restores the PREVIOUS binding - it is not an untag.
     assert!(history.undo(&world));
@@ -624,7 +700,10 @@ fn re_binding_a_fixture_is_undoable_as_a_re_bind() {
         Some(FixtureDef::default()),
         "undo lands back on the implicit first setup, not on no-fixture"
     );
-    assert_eq!(fixture::list(&world, Some(setups[0].as_str())), vec!["Vise1".to_string()]);
+    assert_eq!(
+        fixture::list(&world, Some(setups[0].as_str())),
+        vec!["Vise1".to_string()]
+    );
 }
 
 fn setup_names(world: &flecs_ecs::prelude::World) -> Vec<String> {
@@ -638,7 +717,10 @@ fn construction_refuses_nonsense_before_the_history_sees_it() {
     for name in ["", "  ", MACHINE_TABLE] {
         let why = TagFixture::new(&world, name, None).map(drop).err();
         assert!(
-            matches!(why, Some(CommandError::Invalid(_) | CommandError::NotFound(_))),
+            matches!(
+                why,
+                Some(CommandError::Invalid(_) | CommandError::NotFound(_))
+            ),
             "{name:?}: {why:?}"
         );
     }
@@ -651,7 +733,11 @@ fn construction_refuses_nonsense_before_the_history_sees_it() {
         Err(CommandError::Invalid(_))
     ));
 
-    add_model(&world, "Block1", box_facets(p(0.0, 0.0, 0.0), p(30.0, 30.0, 20.0)));
+    add_model(
+        &world,
+        "Block1",
+        box_facets(p(0.0, 0.0, 0.0), p(30.0, 30.0, 20.0)),
+    );
     assert!(
         matches!(
             MoveFixture::new(&world, "Block1", Location::default()),
@@ -699,13 +785,16 @@ fn construction_refuses_nonsense_before_the_history_sees_it() {
         model::transform_of(&world, &model::find_by_name(&world, "Block1").unwrap()),
         Some(Location::default())
     );
-    assert_eq!(fixture::boxes_for(&world, None), vec![{
-        // The one tag that DID run, at its identity pose.
-        FixtureBox {
-            min: p(0.0, 0.0, 0.0),
-            max: p(30.0, 30.0, 20.0),
-        }
-    }]);
+    assert_eq!(
+        fixture::boxes_for(&world, None),
+        vec![{
+            // The one tag that DID run, at its identity pose.
+            FixtureBox {
+                min: p(0.0, 0.0, 0.0),
+                max: p(30.0, 30.0, 20.0),
+            }
+        }]
+    );
 }
 
 fn history_execute_tag(world: &flecs_ecs::prelude::World, name: &str) {
@@ -776,10 +865,15 @@ fn workholding_never_stales_a_fresh_toolpath() {
         .into_iter()
         .nth(1)
         .expect("two setups");
-    add_model(&world, "Clamp1", box_facets(p(50.0, 0.0, 0.0), p(60.0, 20.0, 30.0)));
+    add_model(
+        &world,
+        "Clamp1",
+        box_facets(p(50.0, 0.0, 0.0), p(60.0, 20.0, 30.0)),
+    );
     history.execute(
         &world,
-        TagFixture::new(&world, "Clamp1", Some(second.as_str())).expect("bound to the second setup"),
+        TagFixture::new(&world, "Clamp1", Some(second.as_str()))
+            .expect("bound to the second setup"),
     );
     assert_eq!(operation::status_of(&world, &op), OpStatus::Ok);
     assert!(
@@ -843,7 +937,10 @@ fn a_moved_vise_blocks_the_post_without_staling_anything() {
             "Vise1",
             // Far above the tallest band the tool stack can ever
             // sweep - no z overlap at any move, from any law point.
-            Location { pos: p(0.0, 400.0, 200.0), ..Location::default() },
+            Location {
+                pos: p(0.0, 400.0, 200.0),
+                ..Location::default()
+            },
         )
         .expect("moved clear"),
     );

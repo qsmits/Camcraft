@@ -5,7 +5,9 @@
 //! Gate map: covers app::operation (generate, top_stock), motion::machining2d (contour_whole, levels).
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::{Link, Links};
 use camcraft_app::machining2d::{Lead, Side};
@@ -66,7 +68,10 @@ fn contour() -> OpParams {
         blend_turns: false,
         blend_radius: None,
         tilt: None,
-        links: Links { level: Link::Auto, ..Links::PLANAR },
+        links: Links {
+            level: Link::Auto,
+            ..Links::PLANAR
+        },
         chain_overrides: Vec::new(),
         picks: Default::default(),
         finish: None,
@@ -77,7 +82,11 @@ fn contour() -> OpParams {
 fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.0 - a.0 - dx * t).hypot(p.1 - a.1 - dy * t)
 }
 
@@ -85,26 +94,65 @@ fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
 fn the_plate_contour_after_a_face_cuts_no_air_level_and_never_retracts_between_levels() {
     let world = new_world();
     let mut h = History::default();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/plate/interface_plate_y.step");
     let imp = ImportModel::new(&path).expect("plate imports");
     let name = imp.name().to_string();
     h.execute(&world, imp);
-    let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let loc = Location {
+        pos: Point3::new(22.0, 89.5, -1.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 48.0,
+                dy: 183.0,
+                dz: 17.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, face()).expect("face"));
-    h.execute(&world, GenerateOperation::new(&world, "Face").expect("face generates"));
-    h.execute(&world, CreateOperation::new(&world, "Contour", TOOL, SrcRef::Entity(name), contour()).expect("contour"));
-    h.execute(&world, GenerateOperation::new(&world, "Contour").expect("the outside contour generates"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, face()).expect("face"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Face").expect("face generates"),
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Contour", TOOL, SrcRef::Entity(name), contour())
+            .expect("contour"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Contour").expect("the outside contour generates"),
+    );
     let read = |n: &str| {
         let e = camcraft_app::model::find_by_name(&world, n).expect("op");
-        camcraft_app::model::toolpath_of(&world, &e).expect("a cached path").path
+        camcraft_app::model::toolpath_of(&world, &e)
+            .expect("a cached path")
+            .path
     };
     let (face_path, path) = (read("Face"), read("Contour"));
 
     // The Face's cut: every feed of it at or below the faced top clears the stock above it.
-    let cuts: Vec<_> = face_path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let cuts: Vec<_> = face_path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .collect();
     let cut_z = cuts.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     eprintln!("face cut z {cut_z}, {} feeds", cuts.len());
     // The stock the Face leaves, read on a 1 mm grid: the faced top where its cut reached, the
@@ -113,7 +161,9 @@ fn the_plate_contour_after_a_face_cuts_no_air_level_and_never_retracts_between_l
         if x < STOCK_X.0 || x > STOCK_X.1 || y < STOCK_Y.0 || y > STOCK_Y.1 {
             return f64::NEG_INFINITY;
         }
-        let cleared = cuts.iter().any(|m| seg_dist((x, y), (m.from.x, m.from.y), (m.to.x, m.to.y)) <= TOOL_R + 1e-3);
+        let cleared = cuts
+            .iter()
+            .any(|m| seg_dist((x, y), (m.from.x, m.from.y), (m.to.x, m.to.y)) <= TOOL_R + 1e-3);
         if cleared { cut_z } else { STOCK_TOP }
     };
     // The cutter at (x, y) engages stock above `z` when a grid point of the stock within its
@@ -127,10 +177,22 @@ fn the_plate_contour_after_a_face_cuts_no_air_level_and_never_retracts_between_l
         })
     };
 
-    let feeds: Vec<_> = path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed).collect();
-    let (first, last) = (feeds.first().expect("cuts").0, feeds.last().expect("cuts").0);
+    let feeds: Vec<_> = path
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.kind == MoveKind::Feed)
+        .collect();
+    let (first, last) = (
+        feeds.first().expect("cuts").0,
+        feeds.last().expect("cuts").0,
+    );
     // Each level of the ring: some point of its horizontal feeds stands in stock.
-    let mut levels: Vec<f64> = feeds.iter().filter(|(_, m)| (m.from.z - m.to.z).abs() < 1e-8).map(|(_, m)| m.to.z).collect();
+    let mut levels: Vec<f64> = feeds
+        .iter()
+        .filter(|(_, m)| (m.from.z - m.to.z).abs() < 1e-8)
+        .map(|(_, m)| m.to.z)
+        .collect();
     levels.sort_by(|a, b| b.total_cmp(a));
     levels.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     eprintln!("levels {levels:?}");
@@ -140,10 +202,21 @@ fn the_plate_contour_after_a_face_cuts_no_air_level_and_never_retracts_between_l
             .iter()
             .filter(|(_, m)| (m.to.z - z).abs() < 1e-6 && (m.from.z - z).abs() < 1e-6)
             .any(|(_, m)| engages(m.from.x, m.from.y, *z) || engages(m.to.x, m.to.y, *z));
-        assert!(in_stock, "the level at Z{z} meets no stock after the Face (it cuts air)");
+        assert!(
+            in_stock,
+            "the level at Z{z} meets no stock after the Face (it cuts air)"
+        );
     }
     // The closed ring steps down in place: no rapid between the first and the last cut.
-    let rapids: Vec<_> = path.moves[first..=last].iter().filter(|m| m.kind == MoveKind::Rapid).collect();
+    let rapids: Vec<_> = path.moves[first..=last]
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .collect();
     eprintln!("rapids between cuts: {}", rapids.len());
-    assert!(rapids.iter().all(|m| m.from.z.max(m.to.z) < STOCK_TOP + 1.0), "a rapid between levels lifts over the stock: {rapids:?}");
+    assert!(
+        rapids
+            .iter()
+            .all(|m| m.from.z.max(m.to.z) < STOCK_TOP + 1.0),
+        "a rapid between levels lifts over the stock: {rapids:?}"
+    );
 }

@@ -15,19 +15,44 @@ use camcraft_app::verify::{AdvisedEntry, Warning};
 /// text is the note's sentence, and its file name is stable.
 #[test]
 fn the_advice_note_posts_one_advisory_warning() {
-    let Some(note) = entry_advice(PassStart::Outside, Entry3D::Helix) else { panic!("no advice for Helix") };
-    let path = Toolpath { notes: vec!["link: other".to_owned(), note.to_owned()], ..Default::default() };
+    let Some(note) = entry_advice(PassStart::Outside, Entry3D::Helix) else {
+        panic!("no advice for Helix")
+    };
+    let path = Toolpath {
+        notes: vec!["link: other".to_owned(), note.to_owned()],
+        ..Default::default()
+    };
     let w = entry_not_recommended(&path).expect("the advice note posts a warning");
-    assert_eq!(w, Warning::EntryNotRecommended { at: 0, entry: AdvisedEntry::Helix, inside: false });
+    assert_eq!(
+        w,
+        Warning::EntryNotRecommended {
+            at: 0,
+            entry: AdvisedEntry::Helix,
+            inside: false
+        }
+    );
     assert!(!w.blocks_post(), "{w}");
     assert!(w.to_string().starts_with(note), "{w}");
     assert!(w.to_string().contains("but Arc is recommended"), "{w}");
     let v = serde_json::to_value(w).expect("serializes");
-    assert_eq!(v, serde_json::json!({ "entry_not_recommended": { "at": 0, "entry": "helix", "inside": false } }));
+    assert_eq!(
+        v,
+        serde_json::json!({ "entry_not_recommended": { "at": 0, "entry": "helix", "inside": false } })
+    );
     assert_eq!(entry_not_recommended(&Toolpath::default()), None);
     let inside = entry_advice(PassStart::Inside, Entry3D::Plunge).unwrap_or_default();
-    let w = entry_not_recommended(&Toolpath { notes: vec![inside.to_owned()], ..Default::default() });
-    assert_eq!(w, Some(Warning::EntryNotRecommended { at: 0, entry: AdvisedEntry::Plunge, inside: true }));
+    let w = entry_not_recommended(&Toolpath {
+        notes: vec![inside.to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        w,
+        Some(Warning::EntryNotRecommended {
+            at: 0,
+            entry: AdvisedEntry::Plunge,
+            inside: true
+        })
+    );
     // Arc and Auto give no advice.
     assert_eq!(entry_advice(PassStart::Outside, Entry3D::Arc), None);
     assert_eq!(entry_advice(PassStart::Auto, Entry3D::Helix), None);
@@ -41,15 +66,43 @@ fn the_advice_note_posts_one_advisory_warning() {
 fn fig8_outside_selected_helix_warns_once_and_arc_not_at_all() {
     let advised = |w: &&String| w.starts_with("EntryNotRecommended");
     let (world, mut h, name, stock) = super::fig8_world();
-    let (path, warnings) = super::offset_op_entered(&world, &mut h, &name, stock.0.z, PassStart::Outside, Entry3D::Helix);
+    let (path, warnings) = super::offset_op_entered(
+        &world,
+        &mut h,
+        &name,
+        stock.0.z,
+        PassStart::Outside,
+        Entry3D::Helix,
+    );
     let named: Vec<&String> = warnings.iter().filter(advised).collect();
     assert_eq!(named.len(), 1, "Helix: {named:?}");
-    assert!(named[0].contains("entry: Helix") && named[0].contains("inside: false"), "{named:?}");
-    let helix = path.moves.iter().any(|m| m.kind != MoveKind::Rapid && m.arc.is_some() && m.from.z - m.to.z > 1e-9);
+    assert!(
+        named[0].contains("entry: Helix") && named[0].contains("inside: false"),
+        "{named:?}"
+    );
+    let helix = path
+        .moves
+        .iter()
+        .any(|m| m.kind != MoveKind::Rapid && m.arc.is_some() && m.from.z - m.to.z > 1e-9);
     assert!(helix, "the selected helix did not run: {:?}", path.notes);
     let (world, mut h, name, stock) = super::fig8_world();
-    let (path, warnings) = super::offset_op_entered(&world, &mut h, &name, stock.0.z, PassStart::Outside, Entry3D::Arc);
-    assert!(!warnings.iter().any(|w| w.starts_with("EntryNotRecommended")), "Arc: {warnings:?}");
-    let helix = path.moves.iter().any(|m| m.kind != MoveKind::Rapid && m.arc.is_some() && m.from.z - m.to.z > 1e-9);
+    let (path, warnings) = super::offset_op_entered(
+        &world,
+        &mut h,
+        &name,
+        stock.0.z,
+        PassStart::Outside,
+        Entry3D::Arc,
+    );
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.starts_with("EntryNotRecommended")),
+        "Arc: {warnings:?}"
+    );
+    let helix = path
+        .moves
+        .iter()
+        .any(|m| m.kind != MoveKind::Rapid && m.arc.is_some() && m.from.z - m.to.z > 1e-9);
     assert!(!helix, "Arc: a helix move: {:?}", path.notes);
 }

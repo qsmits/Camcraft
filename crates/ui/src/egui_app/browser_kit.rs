@@ -7,7 +7,10 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use egui::{Rect, Ui, pos2, vec2};
-use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
+use solidcraft_ui_kit::browser::{
+    Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable,
+    Style, Zone,
+};
 use solidcraft_ui_kit::menu::Item;
 use solidcraft_ui_kit::{Row as KitRow, Status};
 
@@ -15,11 +18,11 @@ use super::browser_kit_fonts::weights_bound;
 use super::browser_live::{CANCEL_GEN, RowActions, SHOW_ISSUES};
 #[cfg(test)]
 pub(crate) use super::browser_live::{cancel_label, show_issues_label};
+pub(crate) use super::browser_state::glyph_ink;
+use super::browser_state::{self, GLYPH_ROOM, paint_state, word_that_fits};
 use super::browser_tree::Leaf;
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
-pub(crate) use super::browser_state::glyph_ink;
-use super::browser_state::{self, GLYPH_ROOM, paint_state, word_that_fits};
 use super::tree_state::Tone;
 
 /// The kit cursor walks every row and defers to focused widgets.
@@ -45,7 +48,11 @@ pub(crate) enum Act {
     /// The item `id` of row `ix`'s menu was picked (`browser_menu`).
     MenuItem(usize, String),
     /// Drop `source` before `target` (`after`: after it).
-    Move { source: usize, target: usize, after: bool },
+    Move {
+        source: usize,
+        target: usize,
+        after: bool,
+    },
     /// F2 or a slower second click on a renamable row's name.
     Rename(usize),
     ShowIssues(usize),
@@ -72,8 +79,17 @@ impl Drawn {
     /// area when the row is out of view (the menu still shows).
     pub(crate) fn anchor(&self, ix: usize) -> Option<Rect> {
         self.rect(ix).or_else(|| {
-            let top = self.rects.iter().flatten().next().map_or(24.0, |r| r.height());
-            Some(Rect::from_min_size(self.area.min, egui::vec2(self.area.width(), top))).filter(|r| r.is_positive())
+            let top = self
+                .rects
+                .iter()
+                .flatten()
+                .next()
+                .map_or(24.0, |r| r.height());
+            Some(Rect::from_min_size(
+                self.area.min,
+                egui::vec2(self.area.width(), top),
+            ))
+            .filter(|r| r.is_positive())
         })
     }
 
@@ -92,7 +108,9 @@ pub(crate) fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::ModelGroup(key) => format!("group:{key}"),
         Leaf::Sketch(_, name) => format!("profile:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
-        Leaf::Entry(name) => format!("entry:{name}"), Leaf::Prop(setup, p) => format!("prop:{setup}:{}", p.key()), Leaf::Tool(setup, name) => format!("tool:{setup}:{name}"),
+        Leaf::Entry(name) => format!("entry:{name}"),
+        Leaf::Prop(setup, p) => format!("prop:{setup}:{}", p.key()),
+        Leaf::Tool(setup, name) => format!("tool:{setup}:{name}"),
     }
 }
 
@@ -106,7 +124,9 @@ pub(crate) fn keys(rows: &[Row], leaves: &[Leaf]) -> Vec<String> {
         .map(|(row, leaf)| {
             path.truncate(row.depth);
             let own = leaf_key(leaf, &row.label);
-            let key = path.last().map_or_else(|| own.clone(), |parent| format!("{parent}/{own}"));
+            let key = path
+                .last()
+                .map_or_else(|| own.clone(), |parent| format!("{parent}/{own}"));
             path.push(key.clone());
             key
         })
@@ -142,7 +162,10 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
 /// refused row has no word, never over "stale" or "blocked").
 pub(crate) fn count_on_row(row: &Row) -> &str {
     let word = word_on_row(row.state.as_ref());
-    row.live.as_deref().or(row.mark.filter(|_| word.is_empty())).unwrap_or(word)
+    row.live
+        .as_deref()
+        .or(row.mark.filter(|_| word.is_empty()))
+        .unwrap_or(word)
 }
 
 /// A row's tooltip. A row with a state keeps its name and its word on the
@@ -157,7 +180,11 @@ pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
         None => String::new(),
         Some(st) => {
             // The row can show a state as its glyph alone: the tooltip says the word.
-            let mut tip = if st.tone == Tone::Refused || st.glyph.is_some() { format!("{} - {}", st.word, st.hover) } else { st.hover.clone() };
+            let mut tip = if st.tone == Tone::Refused || st.glyph.is_some() {
+                format!("{} - {}", st.word, st.hover)
+            } else {
+                st.hover.clone()
+            };
             if !row.suffix.is_empty() {
                 tip.push('\n');
                 tip.push_str(&row.suffix);
@@ -189,14 +216,27 @@ pub(crate) fn show_with_menus(
     menus: &dyn Fn(usize) -> Vec<Item>,
 ) -> (Drawn, Vec<Act>) {
     if !weights_bound(ui.ctx()) {
-        return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING }, Vec::new());
+        return (
+            Drawn {
+                rects: Vec::new(),
+                labels: Vec::new(),
+                area: Rect::NOTHING,
+            },
+            Vec::new(),
+        );
     }
     let keys = keys(rows, leaves);
     let ids: Vec<NodeId> = keys.iter().map(|k| node_id(k)).collect();
     let index: HashMap<NodeId, usize> = ids.iter().enumerate().map(|(ix, id)| (*id, ix)).collect();
-    let setup_of: HashMap<NodeId, Option<&str>> =
-        setups.iter().filter_map(|(ix, s)| ids.get(*ix).map(|id| (*id, s.as_deref()))).collect();
-    let tips: Vec<String> = rows.iter().zip(leaves).map(|(row, leaf)| row_tip(row, leaf)).collect();
+    let setup_of: HashMap<NodeId, Option<&str>> = setups
+        .iter()
+        .filter_map(|(ix, s)| ids.get(*ix).map(|id| (*id, s.as_deref())))
+        .collect();
+    let tips: Vec<String> = rows
+        .iter()
+        .zip(leaves)
+        .map(|(row, leaf)| row_tip(row, leaf))
+        .collect();
     // The row under the pointer has its menu button in its glyph slot.
     let (under, asked) = browser_state::pointed(ui);
     let mut now = (None, None);
@@ -204,128 +244,217 @@ pub(crate) fn show_with_menus(
     let actions = owned.of(rows);
     let accept = |d: &Dragged, target: NodeId, _zone: Zone| {
         d.class == OP_DRAG
-            && setup_of.get(&target).is_some_and(|t| d.ids.iter().all(|id| *id != target && setup_of.get(id) == Some(t)))
+            && setup_of.get(&target).is_some_and(|t| {
+                d.ids
+                    .iter()
+                    .all(|id| *id != target && setup_of.get(id) == Some(t))
+            })
     };
-    let mut drawn = Drawn { rects: vec![None; rows.len()], labels: vec![None; rows.len()], area: Rect::NOTHING };
+    let mut drawn = Drawn {
+        rects: vec![None; rows.len()],
+        labels: vec![None; rows.len()],
+        area: Rect::NOTHING,
+    };
     let top = ui.cursor().min;
-    let inks: Vec<egui::Color32> = rows.iter().map(|r| glyph_ink(ui.ctx(), r.selected, r.hidden || r.state.as_ref().is_some_and(|s| s.tone == Tone::Out))).collect();
+    let inks: Vec<egui::Color32> = rows
+        .iter()
+        .map(|r| {
+            glyph_ink(
+                ui.ctx(),
+                r.selected,
+                r.hidden || r.state.as_ref().is_some_and(|s| s.tone == Tone::Out),
+            )
+        })
+        .collect();
     let keys_free = ui.memory(|m| m.focused().is_none());
     let mut opened: Vec<Act> = Vec::new();
     let room = browser_state::room(ui);
     let mut next_room = f32::INFINITY;
-    let out = Browser::new(browser, Style::default(), SCOPE).accept(&accept).keyboard(keys_free).scroll(false).show(ui, |list| {
-        for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
-            let (Some(id), Some(key), Some(acts), Some(tip)) = (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix)) else { continue };
-            let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
-            let setup = matches!(leaf, Leaf::Setup(_));
-            let dots = under == Some(*id) && has_menu(leaf) && has_eye(row.kind) && row.live.is_none();
-            let state = row.state.as_ref();
-            // A row in work says so in words; without the icon set (no GPU
-            // frame yet) the word stands for the glyph.
-            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
-            let kit = KitRow {
-                depth: row.depth,
-                fold: match row.kind {
-                    Kind::Parent(open) | Kind::ModelGroup(open) | Kind::Setup { open, .. } => Some(open),
-                    _ => None,
-                },
-                // The implicit setup has no other one to hide it behind.
-                eye: (has_eye(row.kind) && !matches!(leaf, Leaf::Setup(n) if n.is_empty())).then_some(!row.hidden),
-                icon: if row.icon.is_some() { HOST_GLYPH } else { "" },
-                label: &row.label,
-                handle: Some(key),
-                name: !matches!(leaf, Leaf::Section | Leaf::Parent(_)),
-                selected: row.selected,
-                // A hidden path and a suppressed operation (out of the program) are dim.
-                dim: row.hidden || state.is_some_and(|s| s.tone == Tone::Out),
-                tip: Some(tip.as_str()).filter(|t| !t.is_empty()),
-                radio: match row.kind {
-                    Kind::Setup { radio, .. } => radio,
-                    _ => None,
-                },
-                radio_hint: "Make this the active setup",
-                status: state.filter(|_| own.is_none()).and_then(|s| status_of(s.tone)),
-                secondary: match (own, state) {
-                    (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
-                    (None, Some(_)) => "",
-                    // The facts of a setup are its tooltip.
-                    (None, None) if setup => "",
-                    (None, None) => &row.suffix,
-                },
-                count: if own.is_some() || (dots && word_on_row(state).is_empty()) { GLYPH_ROOM } else if setup { "" } else { count_on_row(row) },
-                subtitle: &row.subtitle,
-                actions: acts,
-                ..Default::default()
-            };
-            let build = || menus(ix);
-            let out = list.row(Node {
-                id: *id,
-                key,
-                row: kit,
-                select: ROW,
-                rename: if matches!(leaf, Leaf::ModelGroup(_) | Leaf::Op(_)) { Rename::Host } else { Rename::Never },
-                drag: op.then_some(OP_DRAG),
-                drops: Drops { before: op, into: op },
-                menu: if has_menu(leaf) { NodeMenu::Items(&build) } else { NodeMenu::None },
-                click_folds: matches!(row.kind, Kind::Parent(_)),
-                ..Default::default()
-            });
-            // The button opens the row's own menu; the kit draws it from then on.
-            if asked == Some(*id)
-                && let Some(response) = &out.response
-            {
-                let _ = solidcraft_ui_kit::Menu::button_items_triggered(response, &menus(ix), true);
-            }
-            if has_menu(leaf)
-                && out.response.as_ref().is_some_and(|r| {
-                    r.secondary_clicked() || (r.has_focus() && r.ctx.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
-                })
-            {
-                opened.push(Act::Menu(ix));
-            }
-            if let Some(rect) = out.rect.filter(|_| out.response.is_some()) {
-                if let Some(slot) = drawn.rects.get_mut(ix) {
-                    *slot = Some(rect);
-                }
-                if let Some(slot) = drawn.labels.get_mut(ix) {
-                    *slot = out.label_rect;
-                }
-                if let Some(response) = &out.response {
-                    // #5498: a row's accessible name, with its state word as the value.
-                    let active = matches!(row.kind, Kind::Setup { radio: Some(true), .. }).then(|| "active".to_owned());
-                    let word = row.live.clone().or_else(|| state.map(|s| s.word.to_owned())).or(active);
-                    response.widget_info(|| {
-                        let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label));
-                        info.current_text_value = word.clone();
-                        info
-                    });
-                }
-                if out.response.as_ref().is_some_and(egui::Response::contains_pointer) {
-                    now.0 = Some(*id);
-                }
-                if let Some(eye) = out.eye_rect.filter(|_| dots)
-                    && browser_state::menu_button(list.ui(), *id, &row.label, eye, rect)
+    let out = Browser::new(browser, Style::default(), SCOPE)
+        .accept(&accept)
+        .keyboard(keys_free)
+        .scroll(false)
+        .show(ui, |list| {
+            for (ix, (row, leaf)) in rows.iter().zip(leaves).enumerate() {
+                let (Some(id), Some(key), Some(acts), Some(tip)) =
+                    (ids.get(ix), keys.get(ix), actions.get(ix), tips.get(ix))
+                else {
+                    continue;
+                };
+                let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
+                let setup = matches!(leaf, Leaf::Setup(_));
+                let dots =
+                    under == Some(*id) && has_menu(leaf) && has_eye(row.kind) && row.live.is_none();
+                let state = row.state.as_ref();
+                // A row in work says so in words; without the icon set (no GPU
+                // frame yet) the word stands for the glyph.
+                let own = state
+                    .filter(|s| s.glyph.is_some() && row.live.is_none())
+                    .zip(icons);
+                let kit = KitRow {
+                    depth: row.depth,
+                    fold: match row.kind {
+                        Kind::Parent(open) | Kind::ModelGroup(open) | Kind::Setup { open, .. } => {
+                            Some(open)
+                        }
+                        _ => None,
+                    },
+                    // The implicit setup has no other one to hide it behind.
+                    eye: (has_eye(row.kind) && !matches!(leaf, Leaf::Setup(n) if n.is_empty()))
+                        .then_some(!row.hidden),
+                    icon: if row.icon.is_some() { HOST_GLYPH } else { "" },
+                    label: &row.label,
+                    handle: Some(key),
+                    name: !matches!(leaf, Leaf::Section | Leaf::Parent(_)),
+                    selected: row.selected,
+                    // A hidden path and a suppressed operation (out of the program) are dim.
+                    dim: row.hidden || state.is_some_and(|s| s.tone == Tone::Out),
+                    tip: Some(tip.as_str()).filter(|t| !t.is_empty()),
+                    radio: match row.kind {
+                        Kind::Setup { radio, .. } => radio,
+                        _ => None,
+                    },
+                    radio_hint: "Make this the active setup",
+                    status: state
+                        .filter(|_| own.is_none())
+                        .and_then(|s| status_of(s.tone)),
+                    secondary: match (own, state) {
+                        (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
+                        (None, Some(_)) => "",
+                        // The facts of a setup are its tooltip.
+                        (None, None) if setup => "",
+                        (None, None) => &row.suffix,
+                    },
+                    count: if own.is_some() || (dots && word_on_row(state).is_empty()) {
+                        GLYPH_ROOM
+                    } else if setup {
+                        ""
+                    } else {
+                        count_on_row(row)
+                    },
+                    subtitle: &row.subtitle,
+                    actions: acts,
+                    ..Default::default()
+                };
+                let build = || menus(ix);
+                let out = list.row(Node {
+                    id: *id,
+                    key,
+                    row: kit,
+                    select: ROW,
+                    rename: if matches!(leaf, Leaf::ModelGroup(_) | Leaf::Op(_)) {
+                        Rename::Host
+                    } else {
+                        Rename::Never
+                    },
+                    drag: op.then_some(OP_DRAG),
+                    drops: Drops {
+                        before: op,
+                        into: op,
+                    },
+                    menu: if has_menu(leaf) {
+                        NodeMenu::Items(&build)
+                    } else {
+                        NodeMenu::None
+                    },
+                    click_folds: matches!(row.kind, Kind::Parent(_)),
+                    ..Default::default()
+                });
+                // The button opens the row's own menu; the kit draws it from then on.
+                if asked == Some(*id)
+                    && let Some(response) = &out.response
                 {
-                    now.1 = Some(*id);
+                    let _ =
+                        solidcraft_ui_kit::Menu::button_items_triggered(response, &menus(ix), true);
+                }
+                if has_menu(leaf)
+                    && out.response.as_ref().is_some_and(|r| {
+                        r.secondary_clicked()
+                            || (r.has_focus()
+                                && r.ctx
+                                    .input(|i| i.modifiers.shift && i.key_pressed(egui::Key::F10)))
+                    })
+                {
                     opened.push(Act::Menu(ix));
                 }
-                if let (Some(eye), Some((s, icons))) = (out.eye_rect, own) {
-                    if !dots {
-                        paint_state(list.ui(), icons, s, eye, rect);
+                if let Some(rect) = out.rect.filter(|_| out.response.is_some()) {
+                    if let Some(slot) = drawn.rects.get_mut(ix) {
+                        *slot = Some(rect);
                     }
-                    if let Some(label) = out.label_rect {
-                        next_room = next_room.min(eye.left() - solidcraft_theme::Tokens::get().space_4 - label.left());
+                    if let Some(slot) = drawn.labels.get_mut(ix) {
+                        *slot = out.label_rect;
                     }
+                    if let Some(response) = &out.response {
+                        // #5498: a row's accessible name, with its state word as the value.
+                        let active = matches!(
+                            row.kind,
+                            Kind::Setup {
+                                radio: Some(true),
+                                ..
+                            }
+                        )
+                        .then(|| "active".to_owned());
+                        let word = row
+                            .live
+                            .clone()
+                            .or_else(|| state.map(|s| s.word.to_owned()))
+                            .or(active);
+                        response.widget_info(|| {
+                            let mut info = egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                format!("Browser: {}", row.label),
+                            );
+                            info.current_text_value = word.clone();
+                            info
+                        });
+                    }
+                    if out
+                        .response
+                        .as_ref()
+                        .is_some_and(egui::Response::contains_pointer)
+                    {
+                        now.0 = Some(*id);
+                    }
+                    if let Some(eye) = out.eye_rect.filter(|_| dots)
+                        && browser_state::menu_button(list.ui(), *id, &row.label, eye, rect)
+                    {
+                        now.1 = Some(*id);
+                        opened.push(Act::Menu(ix));
+                    }
+                    if let (Some(eye), Some((s, icons))) = (out.eye_rect, own) {
+                        if !dots {
+                            paint_state(list.ui(), icons, s, eye, rect);
+                        }
+                        if let Some(label) = out.label_rect {
+                            next_room = next_room.min(
+                                eye.left() - solidcraft_theme::Tokens::get().space_4 - label.left(),
+                            );
+                        }
+                    }
+                    paint_glyph(
+                        list.ui(),
+                        icons,
+                        row,
+                        out.label_rect,
+                        rect,
+                        inks.get(ix).copied(),
+                    );
+                    name_controls(list.ui(), row, *id, &out, rect);
                 }
-                paint_glyph(list.ui(), icons, row, out.label_rect, rect, inks.get(ix).copied());
-                name_controls(list.ui(), row, *id, &out, rect);
             }
-        }
-    });
+        });
     browser_state::keep_room(ui, room, next_room);
     browser_state::keep_pointed(ui, (under, asked), now);
-    drawn.area = Rect::from_min_max(top, pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0))).intersect(ui.clip_rect());
-    let acts = opened.into_iter().chain(out.events.into_iter().filter_map(|e| act(e, &index))).collect();
+    drawn.area = Rect::from_min_max(
+        top,
+        pos2(ui.max_rect().right(), top.y + out.content_height.max(0.0)),
+    )
+    .intersect(ui.clip_rect());
+    let acts = opened
+        .into_iter()
+        .chain(out.events.into_iter().filter_map(|e| act(e, &index)))
+        .collect();
     (drawn, acts)
 }
 
@@ -345,25 +474,54 @@ pub(crate) fn show(
 /// CamCraft's row glyph in the kit's icon slot: 16 points, left of the
 /// label (the kit lays the slot out and paints nothing there for
 /// `HOST_GLYPH`). Kept until the row glyphs are kit masters (#5889).
-fn paint_glyph(ui: &mut Ui, icons: Option<&IconSet>, row: &Row, label: Option<Rect>, rect: Rect, ink: Option<egui::Color32>) {
-    let (Some(icon), Some(label), Some(ink)) = (row.icon, label, ink) else { return };
-    let Some(tex) = icons.and_then(|s| s.texture(icon)) else { return };
+fn paint_glyph(
+    ui: &mut Ui,
+    icons: Option<&IconSet>,
+    row: &Row,
+    label: Option<Rect>,
+    rect: Rect,
+    ink: Option<egui::Color32>,
+) {
+    let (Some(icon), Some(label), Some(ink)) = (row.icon, label, ink) else {
+        return;
+    };
+    let Some(tex) = icons.and_then(|s| s.texture(icon)) else {
+        return;
+    };
     // A row with a second line has its icon beside the first one.
-    let mid = if row.subtitle.is_empty() { rect.center().y } else { label.center().y };
+    let mid = if row.subtitle.is_empty() {
+        rect.center().y
+    } else {
+        label.center().y
+    };
     let at = Rect::from_min_size(pos2(label.left() - 21.0, mid - 8.0), vec2(16.0, 16.0));
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)).image(tex.id(), at, uv, ink);
+    ui.painter()
+        .with_clip_rect(ui.clip_rect().intersect(rect))
+        .image(tex.id(), at, uv, ink);
 }
 
 /// Accessible names for the kit row's eye and a model group's fold arrow
 /// ("Hide Stock", "Expand model group Assembly"): the kit row is one widget
 /// and names neither. Hover-only nodes over the kit's own targets: a click
 /// there still lands on the kit row, which runs it.
-fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::browser::RowOut, rect: Rect) {
+fn name_controls(
+    ui: &mut Ui,
+    row: &Row,
+    id: NodeId,
+    out: &solidcraft_ui_kit::browser::RowOut,
+    rect: Rect,
+) {
     if let Some(eye) = out.eye_rect.filter(|r| r.is_positive()) {
         let verb = if row.hidden { "Show" } else { "Hide" };
-        let r = ui.interact(eye, ui.scope_id().with(("browser-eye", id)), egui::Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {}", row.label)));
+        let r = ui.interact(
+            eye,
+            ui.scope_id().with(("browser-eye", id)),
+            egui::Sense::hover(),
+        );
+        r.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {}", row.label))
+        });
     }
     let group = match row.kind {
         Kind::ModelGroup(open) => Some((open, "model group")),
@@ -372,9 +530,20 @@ fn name_controls(ui: &mut Ui, row: &Row, id: NodeId, out: &solidcraft_ui_kit::br
     };
     if let (Some((open, what)), Some(at)) = (group, out.fold_at) {
         let verb = if open { "Collapse" } else { "Expand" };
-        let fold = Rect::from_center_size(pos2(at.x, rect.center().y), vec2(12.0, rect.height())).intersect(rect);
-        let r = ui.interact(fold, ui.scope_id().with(("browser-fold", id)), egui::Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{verb} {what} {}", row.label)));
+        let fold = Rect::from_center_size(pos2(at.x, rect.center().y), vec2(12.0, rect.height()))
+            .intersect(rect);
+        let r = ui.interact(
+            fold,
+            ui.scope_id().with(("browser-fold", id)),
+            egui::Sense::hover(),
+        );
+        r.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                format!("{verb} {what} {}", row.label),
+            )
+        });
     }
 }
 
@@ -388,12 +557,22 @@ fn act(event: Event, index: &HashMap<NodeId, usize>) -> Option<Act> {
         Event::Eye { id, .. } => ix(&id).map(Act::Eye),
         Event::Activate(id) => ix(&id).map(Act::Activate),
         Event::RenameRequested(id) => ix(&id).map(Act::Rename),
-        Event::Move { ids, target, zone, .. } => {
+        Event::Move {
+            ids, target, zone, ..
+        } => {
             let source = ids.first().and_then(ix)?;
-            Some(Act::Move { source, target: ix(&target)?, after: zone == Zone::Into })
+            Some(Act::Move {
+                source,
+                target: ix(&target)?,
+                after: zone == Zone::Into,
+            })
         }
-        Event::Action { id, action, .. } if action.starts_with(CANCEL_GEN) => ix(&id).map(Act::CancelGeneration),
-        Event::Action { id, action, .. } if action.starts_with(SHOW_ISSUES) => ix(&id).map(Act::ShowIssues),
+        Event::Action { id, action, .. } if action.starts_with(CANCEL_GEN) => {
+            ix(&id).map(Act::CancelGeneration)
+        }
+        Event::Action { id, action, .. } if action.starts_with(SHOW_ISSUES) => {
+            ix(&id).map(Act::ShowIssues)
+        }
         Event::Action { id, action, .. } => ix(&id).map(|i| Act::MenuItem(i, action)),
         _ => None,
     }

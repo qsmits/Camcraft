@@ -1,7 +1,10 @@
 //! Fidelity refusal and program verdicts. Provenance: our own laws from maintainer decisions #864 and #2996.
 
 use super::report::within;
-use super::{Coarse, advice_with_tolerance, cause_of, chord_of, coarse_source, excess, file_tolerance_of, is_unknown, too_coarse};
+use super::{
+    Coarse, advice_with_tolerance, cause_of, chord_of, coarse_source, excess, file_tolerance_of,
+    is_unknown, too_coarse,
+};
 use crate::model;
 use crate::operation::{SrcRef, fidelity_law};
 use crate::schema::Operation;
@@ -21,7 +24,10 @@ fn op_sources(world: &World, op: &Operation) -> Vec<Coarse> {
         SrcRef::Entity(n) => names.push(n.clone()),
         SrcRef::Selection(items) => names.extend(items.iter().map(|g| g.entity.clone())),
     }
-    names.iter().filter_map(|n| coarse_source(world, n)).collect()
+    names
+        .iter()
+        .filter_map(|n| coarse_source(world, n))
+        .collect()
 }
 
 /// The coarsest of `sources`.
@@ -149,10 +155,13 @@ pub fn verdict_tol(world: &World) -> Result<f64, String> {
     let sources: Vec<_> = model::model_entities(world)
         .into_iter()
         .filter(|(_, e)| !model::is_fixture(world, e))
-        .filter_map(|(n, e)| chord_of(world, &e).map(|c| (n, c, file_tolerance_of(world, &e), cause_of(world, &e))))
+        .filter_map(|(n, e)| {
+            chord_of(world, &e).map(|c| (n, c, file_tolerance_of(world, &e), cause_of(world, &e)))
+        })
         .collect();
     let file_tolerance = sources.iter().all(|s| s.2);
-    let Some((name, chord, _, cause)) = sources.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)) else {
+    let Some((name, chord, _, cause)) = sources.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))
+    else {
         return Ok(DEV_TOL);
     };
     if is_unknown(chord) {

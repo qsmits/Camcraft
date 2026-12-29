@@ -10,7 +10,12 @@ fn concentric_equal_diameter_credits_keep_their_own_shape_and_depth() {
     let hole = |tip, cone| DrillAhead {
         radius: 3.0,
         cone,
-        moves: vec![Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, tip), Some(100.0))],
+        moves: vec![Move::new(
+            MoveKind::Plunge,
+            Point3::new(0.0, 0.0, 20.0),
+            Point3::new(0.0, 0.0, tip),
+            Some(100.0),
+        )],
     };
     let shapes = [(16.0, None), (14.0, Some(0.6))];
     for [(first_tip, first_cone), (second_tip, second_cone)] in [shapes, [shapes[1], shapes[0]]] {

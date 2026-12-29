@@ -15,7 +15,10 @@ use camcraft_app::operation::{OpParams, WireSide};
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
 use egui::accesskit::Role;
 use std::path::{Path, PathBuf};
-use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    fs,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub(super) struct Fixture(PathBuf);
 
@@ -28,8 +31,12 @@ impl Drop for Fixture {
 /// A saved project made from an original Agie example script, opened in the shell with its Post
 /// page up. No post is chosen and no option is set yet.
 fn open(tag: &str, script_file: &str, meshes: &[&str]) -> (Fixture, H) {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    let dir = std::env::temp_dir().join(format!("camcraft-sep-{tag}-{}-{stamp}", std::process::id()));
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir =
+        std::env::temp_dir().join(format!("camcraft-sep-{tag}-{}-{stamp}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let fixture = Fixture(dir);
     let project = fixture.0.join("job.camproj");
@@ -47,11 +54,14 @@ fn open(tag: &str, script_file: &str, meshes: &[&str]) -> (Fixture, H) {
 
     let mut shell = ShellUi::blank();
     let st = &mut shell.state;
-    st.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
+    st.pending
+        .push_back(CommandKind::OpenProjectFile(project.clone()));
     st.settle();
     assert_eq!(st.project_path.as_ref(), Some(&project), "{}", st.status);
     st.open_post_window("");
-    let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1100.0)).build_ui_state(frame, shell);
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1440.0, 1100.0))
+        .build_ui_state(frame, shell);
     h.run();
     (fixture, h)
 }
@@ -61,7 +71,10 @@ pub(super) fn punch(tag: &str) -> (Fixture, H) {
 }
 
 pub(super) fn choose_classic(h: &mut H) {
-    h.state_mut().state.pending.push_back(CommandKind::SelectPostNamed(agie::POST.into()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SelectPostNamed(agie::POST.into()));
     h.state_mut().state.settle();
     h.run();
 }
@@ -82,7 +95,9 @@ pub(super) fn word_shown(h: &H) -> bool {
 }
 
 pub(super) fn row_of(h: &H) -> Option<rows::IssueRow> {
-    rows::collect(&h.state().state).into_iter().find(|r| matches!(r.fix, Fix::SetSeparation(_)))
+    rows::collect(&h.state().state)
+        .into_iter()
+        .find(|r| matches!(r.fix, Fix::SetSeparation(_)))
 }
 
 #[test]
@@ -95,18 +110,45 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
 
     // The default of the post is zero: the word shows on the pane, the reason is in the card.
     choose_classic(&mut h);
-    assert!(word_shown(&h), "the Classic 2S post is chosen and the separation is zero");
+    assert!(
+        word_shown(&h),
+        "the Classic 2S post is chosen and the separation is zero"
+    );
     let row = row_of(&h).expect("the Issues row");
     assert_eq!(row.level, Level::Failed);
     assert_eq!(row.fix, Fix::SetSeparation(String::new()));
-    assert!(row.cause.contains("separationLengthMm") && row.cause.contains("1.0 mm for this closed contour"), "{}", row.cause);
+    assert!(
+        row.cause.contains("separationLengthMm")
+            && row.cause.contains("1.0 mm for this closed contour"),
+        "{}",
+        row.cause
+    );
     let after = rows::Counts::of(&h.state().state);
-    assert_eq!(after.failed, before.failed + 1, "the pill counts a missing separation as failed");
-    assert_eq!(after.notes, before.notes, "a missing separation does not count as a note");
-    assert_eq!(after.stops, before.stops + 1, "the post refuses the job while the row stands");
-    assert!(after.text().starts_with("1 stops the post"), "the pill shows the stop count: {}", after.text());
+    assert_eq!(
+        after.failed,
+        before.failed + 1,
+        "the pill counts a missing separation as failed"
+    );
+    assert_eq!(
+        after.notes, before.notes,
+        "a missing separation does not count as a note"
+    );
+    assert_eq!(
+        after.stops,
+        before.stops + 1,
+        "the post refuses the job while the row stands"
+    );
+    assert!(
+        after.text().starts_with("1 stops the post"),
+        "the pill shows the stop count: {}",
+        after.text()
+    );
     // The pane says only the word: the sentence is not on the page while the card is folded.
-    assert_eq!(h.query_all_by_label_contains("closed contour").count(), 0, "no reason on the pane");
+    assert_eq!(
+        h.query_all_by_label_contains("closed contour").count(),
+        0,
+        "no reason on the pane"
+    );
     assert_eq!(h.state().state.checks_cache.separation.len(), 1);
 
     // The row's fix opens the Post page, where the setting is.
@@ -114,22 +156,36 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
     h.state_mut().state.ui_target = UiTarget::Operation("Punch1".into());
     h.run();
     open_card(&mut h);
-    h.get_by_role_and_label(Role::Button, "Set separation").click();
+    h.get_by_role_and_label(Role::Button, "Set separation")
+        .click();
     h.run_steps(3);
-    assert_eq!(h.state().state.post_window.as_deref(), Some(""), "the fix opens the Post process window");
+    assert_eq!(
+        h.state().state.post_window.as_deref(),
+        Some(""),
+        "the fix opens the Post process window"
+    );
 
     // After the fix the word and the row are gone.
     set_separation(&mut h, 1.0);
-    assert!(!word_shown(&h), "one millimetre is what a closed contour needs");
+    assert!(
+        !word_shown(&h),
+        "one millimetre is what a closed contour needs"
+    );
     assert!(row_of(&h).is_none());
     // Zero again: back. Undo of the setting is a document edit too.
     set_separation(&mut h, 0.0);
     assert!(word_shown(&h) && row_of(&h).is_some());
     // Another post: not this post's business.
-    h.state_mut().state.pending.push_back(CommandKind::SelectPostBuiltin);
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SelectPostBuiltin);
     h.state_mut().state.settle();
     h.run();
-    assert!(!word_shown(&h) && row_of(&h).is_none(), "only the Classic 2S post has this requirement");
+    assert!(
+        !word_shown(&h) && row_of(&h).is_none(),
+        "only the Classic 2S post has this requirement"
+    );
 }
 
 /// The row says that it stops the post, and the post itself says so too: the
@@ -142,25 +198,40 @@ fn the_row_stops_the_post_as_the_post_itself_does() {
     choose_classic(&mut h);
     let dest = fixture.0.join("SEPSTOP");
     let st = &mut h.state_mut().state;
-    let generate = camcraft_app::commands::GenerateOperation::new(&st.world, "Punch1").expect("the punch generates");
+    let generate = camcraft_app::commands::GenerateOperation::new(&st.world, "Punch1")
+        .expect("the punch generates");
     st.history.execute(&st.world, generate);
     st.doc_version += 1;
     st.machines_pane.open_error = Some(("other.mch".into(), "it is not a machine file".into()));
     h.run();
     let st = &h.state().state;
     let list = rows::collect(st);
-    let at = |of: fn(&rows::IssueRow) -> bool| list.iter().position(of).unwrap_or_else(|| panic!("no such row: {list:?}"));
+    let at = |of: fn(&rows::IssueRow) -> bool| {
+        list.iter()
+            .position(of)
+            .unwrap_or_else(|| panic!("no such row: {list:?}"))
+    };
     let own = at(|r| matches!(r.fix, Fix::SetSeparation(_)));
-    assert!(own < at(|r| r.cause.contains("other.mch")), "what stops the post stands first: {list:?}");
+    assert!(
+        own < at(|r| r.cause.contains("other.mch")),
+        "what stops the post stands first: {list:?}"
+    );
     let counts = rows::Counts::from_rows(&list).text();
-    assert!(counts.starts_with("1 stops the post \u{b7} 1 failed"), "{counts}: {list:?}");
-    let why = camcraft_app::posting::post_mounts(&st.world, &dest).expect_err("the post refuses the job");
+    assert!(
+        counts.starts_with("1 stops the post \u{b7} 1 failed"),
+        "{counts}: {list:?}"
+    );
+    let why =
+        camcraft_app::posting::post_mounts(&st.world, &dest).expect_err("the post refuses the job");
     assert!(why.contains(&list[own].cause), "{why}");
     assert!(!dest.exists(), "nothing is written");
 
     set_separation(&mut h, 1.0);
     let st = &h.state().state;
-    assert!(rows::collect(st).iter().all(|r| !r.say.stops), "nothing stops the post now");
+    assert!(
+        rows::collect(st).iter().all(|r| !r.say.stops),
+        "nothing stops the post now"
+    );
     camcraft_app::posting::post_mounts(&st.world, &dest).expect("the post writes the job");
 }
 
@@ -170,12 +241,21 @@ fn a_suppressed_job_has_no_requirement() {
     choose_classic(&mut h);
     assert!(word_shown(&h));
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::SuppressOperation { name: "Punch1".into(), suppressed: true });
+    st.pending.push_back(CommandKind::SuppressOperation {
+        name: "Punch1".into(),
+        suppressed: true,
+    });
     st.settle();
     h.run();
-    assert!(!word_shown(&h) && row_of(&h).is_none(), "a suppressed operation is not posted");
+    assert!(
+        !word_shown(&h) && row_of(&h).is_none(),
+        "a suppressed operation is not posted"
+    );
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::SuppressOperation { name: "Punch1".into(), suppressed: false });
+    st.pending.push_back(CommandKind::SuppressOperation {
+        name: "Punch1".into(),
+        suppressed: false,
+    });
     st.settle();
     h.run();
     assert!(word_shown(&h));
@@ -193,10 +273,17 @@ fn an_open_cutoff_needs_zero_so_one_millimetre_is_the_gap_on_either_side() {
         assert!(!word_shown(&h), "{tag}: zero is right for an open cutoff");
         assert!(row_of(&h).is_none());
         set_separation(&mut h, 1.0);
-        assert!(word_shown(&h), "{tag}: one millimetre is right for a closed contour only");
+        assert!(
+            word_shown(&h),
+            "{tag}: one millimetre is right for a closed contour only"
+        );
         let row = row_of(&h).expect("the Issues row");
         assert_eq!(row.level, Level::Failed);
-        assert!(row.cause.contains("to zero for an open cutoff"), "{}", row.cause);
+        assert!(
+            row.cause.contains("to zero for an open cutoff"),
+            "{}",
+            row.cause
+        );
     }
 }
 
@@ -212,17 +299,27 @@ fn inputs_built(h: &H) -> usize {
 fn set_side(h: &mut H, name: &str, side: WireSide) {
     let st = &mut h.state_mut().state;
     let e = camcraft_app::model::find_by_name(&st.world, name).expect("the operation");
-    let mut params = camcraft_app::model::operation_of(&st.world, &e).expect("its definition").params;
-    let OpParams::WireContour(w) = &mut params else { panic!("a Wire Contour") };
+    let mut params = camcraft_app::model::operation_of(&st.world, &e)
+        .expect("its definition")
+        .params;
+    let OpParams::WireContour(w) = &mut params else {
+        panic!("a Wire Contour")
+    };
     w.side = side;
-    st.pending.push_back(CommandKind::EditOperationParams { name: name.into(), params });
+    st.pending.push_back(CommandKind::EditOperationParams {
+        name: name.into(),
+        params,
+    });
     st.settle();
     h.run();
 }
 
 fn suppress(h: &mut H, suppressed: bool) {
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::SuppressOperation { name: "Punch1".into(), suppressed });
+    st.pending.push_back(CommandKind::SuppressOperation {
+        name: "Punch1".into(),
+        suppressed,
+    });
     st.settle();
     h.run();
 }
@@ -238,13 +335,25 @@ fn a_still_frame_builds_nothing_and_a_revision_bump_without_an_input_change_buil
     }
     let _ = row_of(&h);
     assert_eq!(built(&h), b, "no work on idle frames");
-    assert_eq!(inputs_built(&h), ib, "a hit builds no inputs: the compare is in place");
+    assert_eq!(
+        inputs_built(&h),
+        ib,
+        "a hit builds no inputs: the compare is in place"
+    );
     h.state_mut().state.doc_version += 1;
     h.run_steps(3);
     let _ = row_of(&h);
-    assert_eq!(built(&h), b, "a bump of the edit revision alone is no input");
+    assert_eq!(
+        built(&h),
+        b,
+        "a bump of the edit revision alone is no input"
+    );
     assert_eq!(inputs_built(&h), ib, "and builds no inputs either");
-    assert_eq!(h.state().state.checks_cache.separation.len(), 1, "one slot, replaced, never grown");
+    assert_eq!(
+        h.state().state.checks_cache.separation.len(),
+        1,
+        "one slot, replaced, never grown"
+    );
 }
 
 #[test]
@@ -258,7 +367,11 @@ fn each_input_of_the_gap_rebuilds_it_once_when_it_changes() {
     // The stored separation.
     set_separation(&mut h, 1.0);
     assert_eq!(built(&h), b + 2, "option changed");
-    assert_eq!(inputs_built(&h), built(&h), "each build of the gap read its inputs once");
+    assert_eq!(
+        inputs_built(&h),
+        built(&h),
+        "each build of the gap read its inputs once"
+    );
     assert!(!word_shown(&h));
     set_separation(&mut h, 0.0);
     assert_eq!(built(&h), b + 3, "option changed back");
@@ -269,7 +382,10 @@ fn each_input_of_the_gap_rebuilds_it_once_when_it_changes() {
     suppress(&mut h, false);
     assert_eq!(built(&h), b + 5, "operation unsuppressed");
     // The post again.
-    h.state_mut().state.pending.push_back(CommandKind::SelectPostBuiltin);
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SelectPostBuiltin);
     h.state_mut().state.settle();
     h.run();
     assert_eq!(built(&h), b + 6, "another post chosen");
@@ -283,9 +399,17 @@ fn the_side_and_source_of_an_operation_are_inputs_of_the_gap() {
     assert!(!word_shown(&h), "an open cutoff accepts the default zero");
     let b = built(&h);
     // Left to Right stays an open cutoff: the check reads only open or closed, so nothing is built.
-    let to = if wire_side(&h) == WireSide::Left { WireSide::Right } else { WireSide::Left };
+    let to = if wire_side(&h) == WireSide::Left {
+        WireSide::Right
+    } else {
+        WireSide::Left
+    };
     set_side(&mut h, "Cutoff1", to);
-    assert_eq!(built(&h), b, "an open side to the other open side is no input");
+    assert_eq!(
+        built(&h),
+        b,
+        "an open side to the other open side is no input"
+    );
     assert!(!word_shown(&h), "still open");
     // A die is a closed contour: zero is now the gap.
     set_side(&mut h, "Cutoff1", WireSide::Die);
@@ -296,7 +420,10 @@ fn the_side_and_source_of_an_operation_are_inputs_of_the_gap() {
 fn wire_side(h: &H) -> WireSide {
     let st = &h.state().state;
     let e = camcraft_app::model::find_by_name(&st.world, "Cutoff1").expect("the operation");
-    match camcraft_app::model::operation_of(&st.world, &e).expect("its definition").params {
+    match camcraft_app::model::operation_of(&st.world, &e)
+        .expect("its definition")
+        .params
+    {
         OpParams::WireContour(w) => w.side,
         _ => panic!("a Wire Contour"),
     }
@@ -304,10 +431,26 @@ fn wire_side(h: &H) -> WireSide {
 
 #[test]
 fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
-    let named = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None, say: Default::default() };
-    let implicit = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None, say: Default::default() };
+    let named = rows::IssueRow {
+        level: Level::Failed,
+        cause: "c".into(),
+        fix: Fix::SetSeparation("Setup2".into()),
+        op: None,
+        say: Default::default(),
+    };
+    let implicit = rows::IssueRow {
+        level: Level::Failed,
+        cause: "c".into(),
+        fix: Fix::SetSeparation(String::new()),
+        op: None,
+        say: Default::default(),
+    };
     assert_eq!(named.subject(), Some("Setup2"));
     assert_eq!(implicit.subject(), None);
     assert_eq!(named.operation(), None);
-    assert_ne!(named.key(), implicit.key(), "the key tells the setups apart");
+    assert_ne!(
+        named.key(),
+        implicit.key(),
+        "the key tells the setups apart"
+    );
 }

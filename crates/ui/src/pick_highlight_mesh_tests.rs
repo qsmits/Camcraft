@@ -6,9 +6,9 @@
 //! Provenance: our own unit tests; no vendor material consulted.
 
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::testkit;
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel};
+use camcraft_app::testkit;
 use egui::{Color32, Pos2, Rect, Shape, pos2};
 
 use super::{paint_hover, paint_row_hover, paint_selected};
@@ -27,20 +27,44 @@ const SLOTS: [Slot; 3] = [Slot::Selected, Slot::Hover, Slot::RowHover];
 const INK: Color32 = Color32::from_rgb(40, 160, 255);
 const OTHER_INK: Color32 = Color32::from_rgb(255, 120, 20);
 const HALO: Color32 = Color32::from_rgb(10, 10, 10);
-const PANE: Rect = Rect { min: Pos2 { x: 0.0, y: 0.0 }, max: Pos2 { x: 800.0, y: 600.0 } };
-const SMALL_PANE: Rect = Rect { min: Pos2 { x: 100.0, y: 50.0 }, max: Pos2 { x: 500.0, y: 350.0 } };
+const PANE: Rect = Rect {
+    min: Pos2 { x: 0.0, y: 0.0 },
+    max: Pos2 { x: 800.0, y: 600.0 },
+};
+const SMALL_PANE: Rect = Rect {
+    min: Pos2 { x: 100.0, y: 50.0 },
+    max: Pos2 { x: 500.0, y: 350.0 },
+};
 
 /// A state with one cube model "Part" and its first face in `slot`.
 fn picked_cube(slot: Slot) -> State {
     let mut st = State::new();
     let part = testkit::model(&st.world, "Part");
-    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
+    testkit::land_facets(
+        &st.world,
+        &part,
+        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets,
+    );
     let features = model::features_of(&st.world, &part).expect("cube features");
     let fid = features.faces.first().expect("a face").id;
-    let sel = GeoSel { entity: "Part".into(), feature: FeatureSel::Face(fid) };
+    let sel = GeoSel {
+        entity: "Part".into(),
+        feature: FeatureSel::Face(fid),
+    };
     match slot {
-        Slot::Selected => st.points_pick = Some(PointsPick { setup: "Setup1".into(), picks: vec![sel] }),
-        Slot::Hover => st.hover = Some(HoverHit { entity: "Part".into(), facet: 0, feature: Some(sel.feature) }),
+        Slot::Selected => {
+            st.points_pick = Some(PointsPick {
+                setup: "Setup1".into(),
+                picks: vec![sel],
+            })
+        }
+        Slot::Hover => {
+            st.hover = Some(HoverHit {
+                entity: "Part".into(),
+                facet: 0,
+                feature: Some(sel.feature),
+            })
+        }
         Slot::RowHover => st.geo_hover_drawn = Some(sel),
     }
     st
@@ -57,7 +81,13 @@ fn builds(st: &State, slot: Slot) -> u64 {
 
 /// Run one egui frame that paints `slot` into `pane` with `ink`, and
 /// return the painted mesh vertices (position and colour).
-fn frame(ctx: &egui::Context, st: &State, slot: Slot, pane: Rect, ink: Color32) -> Vec<(Pos2, Color32)> {
+fn frame(
+    ctx: &egui::Context,
+    st: &State,
+    slot: Slot,
+    pane: Rect,
+    ink: Color32,
+) -> Vec<(Pos2, Color32)> {
     let input = egui::RawInput {
         screen_rect: Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 800.0))),
         ..Default::default()
@@ -103,9 +133,17 @@ fn highlight_mesh_still_frames_tessellate_once_in_each_slot() {
             let again = frame(&ctx, &st, slot, PANE, INK);
             assert_eq!(again, first, "{slot:?}: frame {i} paints the same mesh");
         }
-        assert_eq!(builds(&st, slot), 1, "{slot:?}: a still frame tessellates nothing again");
+        assert_eq!(
+            builds(&st, slot),
+            1,
+            "{slot:?}: a still frame tessellates nothing again"
+        );
         for other in SLOTS.into_iter().filter(|o| *o != slot) {
-            assert_eq!(builds(&st, other), 0, "{slot:?}: the {other:?} slot does not build");
+            assert_eq!(
+                builds(&st, other),
+                0,
+                "{slot:?}: the {other:?} slot does not build"
+            );
         }
     }
 }
@@ -120,9 +158,16 @@ fn highlight_mesh_rebuilds_after_an_orbit_and_the_vertices_move() {
         let after = frame(&ctx, &st, slot, PANE, INK);
         assert_eq!(builds(&st, slot), 2, "{slot:?}: an orbit tessellates again");
         assert!(!after.is_empty(), "{slot:?}: the orbited pick still paints");
-        assert_ne!(after, before, "{slot:?}: the painted vertices follow the camera");
+        assert_ne!(
+            after, before,
+            "{slot:?}: the painted vertices follow the camera"
+        );
         frame(&ctx, &st, slot, PANE, INK);
-        assert_eq!(builds(&st, slot), 2, "{slot:?}: the next still frame reads the cache");
+        assert_eq!(
+            builds(&st, slot),
+            2,
+            "{slot:?}: the next still frame reads the cache"
+        );
     }
 }
 
@@ -133,10 +178,18 @@ fn highlight_mesh_rebuilds_after_a_pane_resize_and_the_vertices_move() {
         let ctx = egui::Context::default();
         let before = frame(&ctx, &st, slot, PANE, INK);
         let after = frame(&ctx, &st, slot, SMALL_PANE, INK);
-        assert_eq!(builds(&st, slot), 2, "{slot:?}: a pane resize tessellates again");
+        assert_eq!(
+            builds(&st, slot),
+            2,
+            "{slot:?}: a pane resize tessellates again"
+        );
         assert!(!after.is_empty(), "{slot:?}: the resized pane still paints");
-        let max_x = |v: &[(Pos2, Color32)]| v.iter().map(|(p, _)| p.x).fold(f32::NEG_INFINITY, f32::max);
-        assert!(max_x(&after) < max_x(&before), "{slot:?}: the painted vertices shrink into the smaller pane");
+        let max_x =
+            |v: &[(Pos2, Color32)]| v.iter().map(|(p, _)| p.x).fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            max_x(&after) < max_x(&before),
+            "{slot:?}: the painted vertices shrink into the smaller pane"
+        );
     }
 }
 
@@ -146,11 +199,24 @@ fn highlight_mesh_rebuilds_after_an_ink_change_and_the_colour_changes() {
         let st = picked_cube(slot);
         let ctx = egui::Context::default();
         let before = frame(&ctx, &st, slot, PANE, INK);
-        assert!(before.iter().any(|(_, c)| *c == INK), "{slot:?}: the first frame paints the first ink");
+        assert!(
+            before.iter().any(|(_, c)| *c == INK),
+            "{slot:?}: the first frame paints the first ink"
+        );
         let after = frame(&ctx, &st, slot, PANE, OTHER_INK);
-        assert_eq!(builds(&st, slot), 2, "{slot:?}: a theme (ink) change tessellates again");
-        assert!(after.iter().any(|(_, c)| *c == OTHER_INK), "{slot:?}: the new ink is painted");
-        assert!(after.iter().all(|(_, c)| *c != INK), "{slot:?}: the old ink is never served");
+        assert_eq!(
+            builds(&st, slot),
+            2,
+            "{slot:?}: a theme (ink) change tessellates again"
+        );
+        assert!(
+            after.iter().any(|(_, c)| *c == OTHER_INK),
+            "{slot:?}: the new ink is painted"
+        );
+        assert!(
+            after.iter().all(|(_, c)| *c != INK),
+            "{slot:?}: the old ink is never served"
+        );
     }
 }
 
@@ -169,7 +235,12 @@ fn clip_to_px(uv: [f32; 2]) -> Pos2 {
 
 fn clipped_rectangle() -> crate::pick_highlight::WorldPolyline {
     crate::pick_highlight::WorldPolyline {
-        pts: vec![[-1.0, -1.0, -1.0], [1.0, -1.0, 2.0], [1.0, 1.0, 5.0], [-1.0, 1.0, 2.0]],
+        pts: vec![
+            [-1.0, -1.0, -1.0],
+            [1.0, -1.0, 2.0],
+            [1.0, 1.0, 5.0],
+            [-1.0, 1.0, 2.0],
+        ],
         closed: true,
     }
 }
@@ -199,12 +270,19 @@ fn highlight_near_clip_keeps_every_rectangle_edge_without_a_bridge() {
     let segments: Vec<_> = paths
         .iter()
         .flat_map(|(pts, closed)| {
-            assert!(!closed, "a clipped rectangle must not close across the near plane");
+            assert!(
+                !closed,
+                "a clipped rectangle must not close across the near plane"
+            );
             pts.windows(2).map(|p| (p[0], p[1]))
         })
         .collect();
     let expected = expected_rectangle_outline();
-    assert_eq!(segments.len(), 4, "each surviving part of all four edges must remain");
+    assert_eq!(
+        segments.len(),
+        4,
+        "each surviving part of all four edges must remain"
+    );
     for edge in expected.windows(2) {
         assert!(
             segments.iter().any(|&(a, b)| {
@@ -223,7 +301,9 @@ fn highlight_near_clip_mesh_stays_within_the_rectangle_stroke() {
         polylines: vec![clipped_rectangle()],
         ..Default::default()
     };
-    let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(PANE);
+    let painter = ctx
+        .layer_painter(egui::LayerId::background())
+        .with_clip_rect(PANE);
     let mesh = super::build_batched_mesh(
         &painter,
         &resolved,
@@ -291,7 +371,11 @@ fn highlight_near_clip_does_not_join_disconnected_visible_runs() {
     };
     let mut paths = Vec::new();
     super::push_screen_polyline_runs(&poly, &CLIP_MVP, &clip_to_px, &mut paths);
-    assert_eq!(paths.len(), 2, "the invisible corner separates the two visible runs");
+    assert_eq!(
+        paths.len(),
+        2,
+        "the invisible corner separates the two visible runs"
+    );
     assert!(
         paths.iter().all(|(pts, closed)| !closed && pts.len() == 3),
         "each run retains its edge up to the near plane: {paths:?}"
@@ -301,13 +385,21 @@ fn highlight_near_clip_does_not_join_disconnected_visible_runs() {
 #[test]
 fn highlight_near_clip_preserves_a_fully_visible_closed_outline() {
     let poly = crate::pick_highlight::WorldPolyline {
-        pts: vec![[-0.5, -0.5, 2.0], [0.5, -0.5, 2.0], [0.5, 0.5, 2.0], [-0.5, 0.5, 2.0]],
+        pts: vec![
+            [-0.5, -0.5, 2.0],
+            [0.5, -0.5, 2.0],
+            [0.5, 0.5, 2.0],
+            [-0.5, 0.5, 2.0],
+        ],
         closed: true,
     };
     let mut paths = Vec::new();
     super::push_screen_polyline_runs(&poly, &CLIP_MVP, &clip_to_px, &mut paths);
     assert_eq!(paths.len(), 1);
-    assert!(paths[0].1, "a fully visible closed outline retains its seam");
+    assert!(
+        paths[0].1,
+        "a fully visible closed outline retains its seam"
+    );
     assert_eq!(paths[0].0.len(), 4);
 }
 
@@ -345,11 +437,18 @@ fn highlight_near_clip_keeps_a_segment_crossing_the_positive_w_boundary() {
     };
     let mut paths = Vec::new();
     super::push_screen_polyline_runs(&poly, &mvp, &clip_to_px, &mut paths);
-    assert_eq!(paths.len(), 1, "clip the crossing segment instead of dropping it");
+    assert_eq!(
+        paths.len(),
+        1,
+        "clip the crossing segment instead of dropping it"
+    );
     assert!(!paths[0].1);
     assert_eq!(paths[0].0.len(), 2);
     assert!(paths[0].0.iter().all(|p| p.is_finite()));
-    assert!(paths[0].0[0].x > 1_000_000.0, "clip at the positive-w limit");
+    assert!(
+        paths[0].0[0].x > 1_000_000.0,
+        "clip at the positive-w limit"
+    );
     assert!(paths[0].0[1].distance(pos2(500.0, 300.0)) < 0.01);
 }
 
@@ -357,10 +456,17 @@ fn highlight_near_clip_keeps_a_segment_crossing_the_positive_w_boundary() {
 #[test]
 fn highlight_acute_closed_outline_has_no_unbounded_stroke_vertices() {
     let ctx = egui::Context::default();
-    let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(PANE);
+    let painter = ctx
+        .layer_painter(egui::LayerId::background())
+        .with_clip_rect(PANE);
     for corners in [
         vec![[-0.5, 0.0, 2.0], [0.5, 0.0, 2.0], [-0.5, 0.0001, 2.0]],
-        vec![[-0.5, 0.0, 2.0], [0.0, 0.0001, 2.0], [0.5, 0.0, 2.0], [0.0, -0.0001, 2.0]],
+        vec![
+            [-0.5, 0.0, 2.0],
+            [0.0, 0.0001, 2.0],
+            [0.5, 0.0, 2.0],
+            [0.0, -0.0001, 2.0],
+        ],
     ] {
         for seam in 0..corners.len() {
             let mut pts = corners.clone();
@@ -370,18 +476,37 @@ fn highlight_acute_closed_outline_has_no_unbounded_stroke_vertices() {
             super::push_screen_polyline_runs(&poly, &CLIP_MVP, &clip_to_px, &mut paths);
             let outline = &paths[0].0;
             let resolved = crate::pick_highlight::ResolvedHighlights {
-                polylines: vec![poly], ..Default::default()
+                polylines: vec![poly],
+                ..Default::default()
             };
             let mesh = super::build_batched_mesh(
-                &painter, &resolved, false, &CLIP_MVP, 4.0 / 3.0, &clip_to_px,
-                2.0, 4.0, INK, HALO,
-            ).expect("the edge-on outline still paints");
+                &painter,
+                &resolved,
+                false,
+                &CLIP_MVP,
+                4.0 / 3.0,
+                &clip_to_px,
+                2.0,
+                4.0,
+                INK,
+                HALO,
+            )
+            .expect("the edge-on outline still paints");
             for vertex in &mesh.vertices {
-                let distance = (0..outline.len()).map(|i| {
-                    distance_to_segment(vertex.pos, outline[i], outline[(i + 1) % outline.len()])
-                }).fold(f32::INFINITY, f32::min);
-                assert!(distance <= 4.0,
-                    "seam {seam}: stroke vertex {:?} is {distance} points from the outline", vertex.pos);
+                let distance = (0..outline.len())
+                    .map(|i| {
+                        distance_to_segment(
+                            vertex.pos,
+                            outline[i],
+                            outline[(i + 1) % outline.len()],
+                        )
+                    })
+                    .fold(f32::INFINITY, f32::min);
+                assert!(
+                    distance <= 4.0,
+                    "seam {seam}: stroke vertex {:?} is {distance} points from the outline",
+                    vertex.pos
+                );
             }
         }
     }

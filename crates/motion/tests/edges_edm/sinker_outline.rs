@@ -3,7 +3,7 @@
 
 use camcraft_motion::sinker_orbit::{Orbit, OrbitKind};
 use camcraft_motion::sinker_undersize::{
-    cavity_outline_refusal, judge_outline, SinkerPass, Undersize,
+    SinkerPass, Undersize, cavity_outline_refusal, judge_outline,
 };
 
 const CAVITY: [[f64; 2]; 4] = [[10.0, 0.0], [0.0, 6.0], [-10.0, 0.0], [0.0, -6.0]];

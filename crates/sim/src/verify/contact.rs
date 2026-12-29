@@ -51,7 +51,7 @@ use super::probe::{Cutter, Frame};
 use super::solid_index::SolidIndex;
 use super::types::Warning;
 use super::upright::is_upright;
-use crate::cl::{normalize_axis, MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath, normalize_axis};
 use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::dist_seg_tri;
 use crate::tools::ToolGeom;
@@ -78,7 +78,11 @@ pub fn posed_contact(
     let gate = tol.max(0.0) + leave.max(0.0) + CONTACT_BAND + 1e-6 * r;
     let grid = Grid::build(facets, r + gate);
     let atoms = Cutter::flat(tool).atoms();
-    let body: Vec<_> = atoms.iter().copied().filter(|a| a.z0 >= tool.flute_len).collect();
+    let body: Vec<_> = atoms
+        .iter()
+        .copied()
+        .filter(|a| a.z0 >= tool.flute_len)
+        .collect();
     let reach = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
     let poses = midpose::poses(path);
     let mut index: Option<Option<SolidIndex>> = None;
@@ -97,7 +101,9 @@ pub fn posed_contact(
         // A mesh the solid reader cannot read honestly excuses
         // nothing (fail closed: the lean is judged).
         if !body.is_empty()
-            && let Some(ix) = index.get_or_insert_with(|| SolidIndex::build(facets)).as_mut()
+            && let Some(ix) = index
+                .get_or_insert_with(|| SolidIndex::build(facets))
+                .as_mut()
         {
             let fr = Frame::new(Point3::new(c.x, c.y, c.z - r), None);
             if ix.hits(&fr, [0.0, 0.0, 0.0], &body, 0.0, 0.0, &[], &[], false, &[]) {
@@ -171,11 +177,22 @@ pub fn posed_contact(
 }
 
 /// Whether move `i` is a feed straight back along its unit axis `a`, out of a cut in the same pose and before a rapid (#9418).
-fn retracts(path: &Toolpath, i: usize, a: [f64; 3], poses: &[(midpose::Pose, midpose::Pose)]) -> bool {
-    let Some((m, cut)) = path.moves.get(i).zip(i.checked_sub(1).and_then(|k| path.moves.get(k))) else {
+fn retracts(
+    path: &Toolpath,
+    i: usize,
+    a: [f64; 3],
+    poses: &[(midpose::Pose, midpose::Pose)],
+) -> bool {
+    let Some((m, cut)) = path
+        .moves
+        .get(i)
+        .zip(i.checked_sub(1).and_then(|k| path.moves.get(k)))
+    else {
         return false;
     };
-    let held = poses.get(i).is_some_and(|&(from, to)| from.is_some() && midpose::change(from, to).is_none());
+    let held = poses
+        .get(i)
+        .is_some_and(|&(from, to)| from.is_some() && midpose::change(from, to).is_none());
     let same = |p: Point3, q: Point3| (p - q).dot(p - q) <= 1e-12;
     let d = m.to - m.from;
     let back = d.x * a[0] + d.y * a[1] + d.z * a[2];
@@ -184,13 +201,26 @@ fn retracts(path: &Toolpath, i: usize, a: [f64; 3], poses: &[(midpose::Pose, mid
         && cut.kind == MoveKind::Feed
         && held
         && same(cut.to, m.from)
-        && path.moves.get(i + 1).is_none_or(|n| n.kind == MoveKind::Rapid)
+        && path
+            .moves
+            .get(i + 1)
+            .is_none_or(|n| n.kind == MoveKind::Rapid)
         && back > 0.0
-        && same(m.to, Point3::new(m.from.x + a[0] * back, m.from.y + a[1] * back, m.from.z + a[2] * back))
+        && same(
+            m.to,
+            Point3::new(
+                m.from.x + a[0] * back,
+                m.from.y + a[1] * back,
+                m.from.z + a[2] * back,
+            ),
+        )
 }
 
 fn brute(p: Point3, facets: &[Triangle]) -> f64 {
-    facets.iter().map(|t| dist_seg_tri(p, p, t)).fold(f64::INFINITY, f64::min)
+    facets
+        .iter()
+        .map(|t| dist_seg_tri(p, p, t))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// A uniform XY bucket grid over the facets, cell = the reach asked
@@ -207,7 +237,12 @@ struct Grid {
 
 impl Grid {
     fn build(facets: &[Triangle], reach: f64) -> Self {
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for t in facets {
             for v in [t.a, t.b, t.c] {
                 if v.is_finite() {
@@ -219,7 +254,14 @@ impl Grid {
             }
         }
         if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {
-            return Self { x0: 0.0, y0: 0.0, cell: 1.0, nx: 0, ny: 0, cells: Vec::new() };
+            return Self {
+                x0: 0.0,
+                y0: 0.0,
+                cell: 1.0,
+                nx: 0,
+                ny: 0,
+                cells: Vec::new(),
+            };
         }
         // Never more than 512 cells a side: a coarser grid is still
         // exact (a superset per query), only slower.
@@ -233,15 +275,28 @@ impl Grid {
             if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
                 continue;
             }
-            let (i0, i1) = (ix(t.a.x.min(t.b.x).min(t.c.x), x0, nx), ix(t.a.x.max(t.b.x).max(t.c.x), x0, nx));
-            let (j0, j1) = (ix(t.a.y.min(t.b.y).min(t.c.y), y0, ny), ix(t.a.y.max(t.b.y).max(t.c.y), y0, ny));
+            let (i0, i1) = (
+                ix(t.a.x.min(t.b.x).min(t.c.x), x0, nx),
+                ix(t.a.x.max(t.b.x).max(t.c.x), x0, nx),
+            );
+            let (j0, j1) = (
+                ix(t.a.y.min(t.b.y).min(t.c.y), y0, ny),
+                ix(t.a.y.max(t.b.y).max(t.c.y), y0, ny),
+            );
             for j in j0..=j1 {
                 for i in i0..=i1 {
                     cells[j * nx + i].push(fi as u32);
                 }
             }
         }
-        Self { x0, y0, cell, nx, ny, cells }
+        Self {
+            x0,
+            y0,
+            cell,
+            nx,
+            ny,
+            cells,
+        }
     }
 
     /// The distance from `p` to the nearest facet whose XY box lies

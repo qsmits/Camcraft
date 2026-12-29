@@ -7,31 +7,42 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::{Link, Links};
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{
-    CornerRelief, PreHole, RestParams, RestSource, pocket, pocket_avoid,
-    pocket_avoid_entered_with_relief, rest_pocket_avoid_with_relief, PocketParams, PocketStrategy,
+    CornerRelief, PocketParams, PocketStrategy, PreHole, RestParams, RestSource, pocket,
+    pocket_avoid, pocket_avoid_entered_with_relief, rest_pocket_avoid_with_relief,
 };
 use camcraft_motion::machining3d::{
-    pocket3d, pocket3d_avoid, pocket3d_offset, pocket3d_with_rest, Pocket3DParams,
+    Pocket3DParams, pocket3d, pocket3d_avoid, pocket3d_offset, pocket3d_with_rest,
 };
 use camcraft_motion::tools::ToolGeom;
-use camcraft_motion::verify::{avoid_hits, AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter};
+use camcraft_motion::verify::{AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter, avoid_hits};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
     let p = |x, y, z| Point3::new(x, y, z);
-    let v = |i: usize| p([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let v = |i: usize| {
+        p(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -103,16 +114,32 @@ fn base_3d(strategy: PocketStrategy, entry: Entry3D, links: Links) -> Pocket3DPa
 #[test]
 fn empty_avoid_matches_plain_paths_exactly() {
     let reg = rect(-25.0, -20.0, 25.0, 20.0);
-    let empty = AvoidSpec { items: vec![], cutter: stepped_cutter(), clearance: 0.0 };
+    let empty = AvoidSpec {
+        items: vec![],
+        cutter: stepped_cutter(),
+        clearance: 0.0,
+    };
 
     let p2d = base_2d(PocketStrategy::Waterline, Entry3D::Helix, Links::ROUGH3D);
-    assert_eq!(pocket_avoid(&reg, &p2d, &empty).unwrap(), pocket(&reg, &p2d).unwrap());
+    assert_eq!(
+        pocket_avoid(&reg, &p2d, &empty).unwrap(),
+        pocket(&reg, &p2d).unwrap()
+    );
 
     let facets = box_facets([-25.0, -20.0, -15.0], [25.0, 20.0, -8.0]);
     let p3d = base_3d(PocketStrategy::OffsetRings, Entry3D::Helix, Links::ROUGH3D);
-    assert_eq!(pocket3d_avoid(&facets, &reg, &p3d, false, false, None, &empty).unwrap(), pocket3d(&facets, &reg, &p3d).unwrap());
-    assert_eq!(pocket3d_avoid(&facets, &reg, &p3d, false, true, None, &empty).unwrap(), pocket3d_offset(&facets, &reg, &p3d).unwrap());
-    assert_eq!(pocket3d_avoid(&facets, &reg, &p3d, true, false, None, &empty).unwrap(), pocket3d_with_rest(&facets, &reg, &p3d).unwrap().0);
+    assert_eq!(
+        pocket3d_avoid(&facets, &reg, &p3d, false, false, None, &empty).unwrap(),
+        pocket3d(&facets, &reg, &p3d).unwrap()
+    );
+    assert_eq!(
+        pocket3d_avoid(&facets, &reg, &p3d, false, true, None, &empty).unwrap(),
+        pocket3d_offset(&facets, &reg, &p3d).unwrap()
+    );
+    assert_eq!(
+        pocket3d_avoid(&facets, &reg, &p3d, true, false, None, &empty).unwrap(),
+        pocket3d_with_rest(&facets, &reg, &p3d).unwrap().0
+    );
 }
 
 #[test]
@@ -141,9 +168,15 @@ fn pocket_avoid_all_strategies_entries_holder_and_edge() {
     // restart; here the restart beside the pin finds no ramp or helix clear
     // of the cuts, so the no-angle Zigzag is refused by name. The
     // Do-not-touch check below runs the Zigzag with the angle set (3 deg).
-    let no_angle = pocket_avoid(&reg, &base_2d(PocketStrategy::Zigzag, Entry3D::Ramp, Links::ROUGH3D), &spec);
+    let no_angle = pocket_avoid(
+        &reg,
+        &base_2d(PocketStrategy::Zigzag, Entry3D::Ramp, Links::ROUGH3D),
+        &spec,
+    );
     assert!(
-        no_angle.as_ref().err().is_some_and(|e| format!("{e:?}").contains(camcraft_motion::approach::RAMP_ENTRY_REFUSAL)),
+        no_angle.as_ref().err().is_some_and(
+            |e| format!("{e:?}").contains(camcraft_motion::approach::RAMP_ENTRY_REFUSAL)
+        ),
         "the no-angle Zigzag is refused by name, never plunged: {:?}",
         no_angle.as_ref().map(|t| &t.notes)
     );
@@ -164,19 +197,37 @@ fn pocket_avoid_all_strategies_entries_holder_and_edge() {
         let details: Vec<_> = hits
             .iter()
             .filter_map(|w| match w {
-                camcraft_motion::verify::Warning::AvoidHit { at, part, short_mm, .. } => {
-                    path.moves.get(*at).map(|m| format!("#{at} {part:?} short={short_mm:.4} {:?} {:?}->{:?}", m.kind, m.from, m.to))
-                }
+                camcraft_motion::verify::Warning::AvoidHit {
+                    at, part, short_mm, ..
+                } => path.moves.get(*at).map(|m| {
+                    format!(
+                        "#{at} {part:?} short={short_mm:.4} {:?} {:?}->{:?}",
+                        m.kind, m.from, m.to
+                    )
+                }),
                 _ => None,
             })
             .collect();
-        assert!(hits.is_empty(), "strategy {strategy:?} entry {entry:?} violated Do not touch: {details:#?}");
+        assert!(
+            hits.is_empty(),
+            "strategy {strategy:?} entry {entry:?} violated Do not touch: {details:#?}"
+        );
         // Verify holder-height ledge [28..34, -10..10, 14..17] keeps holder_r (12.0) + clearance (1.0) = 13.0 mm standoff at cut depth.
         for m in path.moves.iter().filter(|m| m.to.z < 0.0) {
-            let dx = if m.to.x < 28.0 { 28.0 - m.to.x } else if m.to.x > 34.0 { m.to.x - 34.0 } else { 0.0 };
+            let dx = if m.to.x < 28.0 {
+                28.0 - m.to.x
+            } else if m.to.x > 34.0 {
+                m.to.x - 34.0
+            } else {
+                0.0
+            };
             let dy = (m.to.y.abs() - 10.0).max(0.0);
             let dist = dx.hypot(dy);
-            assert!(dist >= 13.0 - 1e-2, "{strategy:?}: move {:?} came {dist:.3} mm from holder ledge (< 13.0 mm)", m.to);
+            assert!(
+                dist >= 13.0 - 1e-2,
+                "{strategy:?}: move {:?} came {dist:.3} mm from holder ledge (< 13.0 mm)",
+                m.to
+            );
         }
     }
 
@@ -190,9 +241,16 @@ fn pocket_avoid_all_strategies_entries_holder_and_edge() {
         cutter: stepped_cutter(),
         clearance: 0.5,
     };
-    let err = pocket_avoid(&reg, &base_2d(PocketStrategy::Waterline, Entry3D::Plunge, Links::PLANAR), &blocker)
-        .expect_err("fully covered pocket must be refused");
-    assert!(format!("{err:?}").contains("full shield"), "expected item name in error: {err:?}");
+    let err = pocket_avoid(
+        &reg,
+        &base_2d(PocketStrategy::Waterline, Entry3D::Plunge, Links::PLANAR),
+        &blocker,
+    )
+    .expect_err("fully covered pocket must be refused");
+    assert!(
+        format!("{err:?}").contains("full shield"),
+        "expected item name in error: {err:?}"
+    );
 }
 
 #[test]
@@ -222,7 +280,10 @@ fn pocket3d_avoid_shell_rest_and_adaptive_stay_clear() {
         let path = pocket3d_avoid(&facets, &reg, &p, rest, shell, None, &spec)
             .unwrap_or_else(|e| panic!("3D {strategy:?} rest={rest} shell={shell} failed: {e:?}"));
         let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
-        assert!(hits.is_empty(), "3D {strategy:?} rest={rest} shell={shell} hit Do not touch: {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "3D {strategy:?} rest={rest} shell={shell} hit Do not touch: {hits:?}"
+        );
     }
 
     // Merged #2004 cut_levels_under: without stock above top_z, top_z (0.0) is skipped;
@@ -230,19 +291,31 @@ fn pocket3d_avoid_shell_rest_and_adaptive_stay_clear() {
     for rest in [false, true] {
         let mut p_no_air = base_3d(PocketStrategy::OffsetRings, Entry3D::Plunge, Links::ROUGH3D);
         p_no_air.links.approach.stock_top = None;
-        let path_no_air = pocket3d_avoid(&facets, &reg, &p_no_air, rest, false, None, &spec).expect("no-air");
+        let path_no_air =
+            pocket3d_avoid(&facets, &reg, &p_no_air, rest, false, None, &spec).expect("no-air");
         assert!(
-            path_no_air.moves.iter().all(|m| m.kind != camcraft_motion::cl::MoveKind::Feed || m.to.z < -1e-6),
+            path_no_air
+                .moves
+                .iter()
+                .all(|m| m.kind != camcraft_motion::cl::MoveKind::Feed || m.to.z < -1e-6),
             "rest={rest}: top_z air plane must be skipped when stock_top is None"
         );
         let mut p_over = p_no_air;
         p_over.links.approach.stock_top = Some(2.0);
-        let path_over = pocket3d_avoid(&facets, &reg, &p_over, rest, false, None, &spec).expect("stock-over");
+        let path_over =
+            pocket3d_avoid(&facets, &reg, &p_over, rest, false, None, &spec).expect("stock-over");
         assert!(
-            path_over.moves.iter().any(|m| m.kind == camcraft_motion::cl::MoveKind::Feed && m.to.z.abs() < 1e-6),
+            path_over
+                .moves
+                .iter()
+                .any(|m| m.kind == camcraft_motion::cl::MoveKind::Feed && m.to.z.abs() < 1e-6),
             "rest={rest}: top_z must be cut when stock stands above top_z"
         );
-        assert!(avoid_hits(&path_over, &spec, AVOID_VERIFY_TOL).expect("verify").is_empty());
+        assert!(
+            avoid_hits(&path_over, &spec, AVOID_VERIFY_TOL)
+                .expect("verify")
+                .is_empty()
+        );
     }
 }
 
@@ -270,7 +343,11 @@ fn pocket_avoid_keeps_final_clearance_lift_clear_of_overhead_obstacle() {
     let mut p = base_2d(
         PocketStrategy::Waterline,
         Entry3D::Plunge,
-        Links { level: Link::Retract, pass: Link::Retract, ..Links::ROUGH3D },
+        Links {
+            level: Link::Retract,
+            pass: Link::Retract,
+            ..Links::ROUGH3D
+        },
     );
     p.top_z = -40.0;
     p.bottom_z = -45.0;
@@ -280,7 +357,10 @@ fn pocket_avoid_keeps_final_clearance_lift_clear_of_overhead_obstacle() {
 
     let path = pocket_avoid(&reg, &p, &spec).expect("pocket_avoid");
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
-    assert!(hits.is_empty(), "final clearance lift must not hit overhead bridge: {hits:?}");
+    assert!(
+        hits.is_empty(),
+        "final clearance lift must not hit overhead bridge: {hits:?}"
+    );
 }
 
 #[test]
@@ -300,13 +380,22 @@ fn pocket_avoid_predrilled_and_rest_stay_clear() {
     p.links.approach.predrilled = true;
     p.links.approach.center_cutting = true;
     let holes = [
-        PreHole { at: Point2::new(0.0, 0.0), floor: -6.0 },
-        PreHole { at: Point2::new(-18.0, 0.0), floor: -6.0 },
+        PreHole {
+            at: Point2::new(0.0, 0.0),
+            floor: -6.0,
+        },
+        PreHole {
+            at: Point2::new(-18.0, 0.0),
+            floor: -6.0,
+        },
     ];
     let path = pocket_avoid_entered_with_relief(&reg, &p, &holes, &spec, &CornerRelief::default())
         .expect("predrilled pocket_avoid");
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify predrilled");
-    assert!(hits.is_empty(), "predrilled pocket_avoid hit protected pin: {hits:?}");
+    assert!(
+        hits.is_empty(),
+        "predrilled pocket_avoid hit protected pin: {hits:?}"
+    );
 
     // Rest machining with Do not touch: previous 20 mm cutter left corner material;
     // protect the north-east corner so that corner is skipped while other corners cut clear.
@@ -327,10 +416,14 @@ fn pocket_avoid_predrilled_and_rest_stay_clear() {
         allowance: 0.5,
     };
     let p_rest = base_2d(PocketStrategy::Waterline, Entry3D::Helix, Links::ROUGH3D);
-    let rest_path = rest_pocket_avoid_with_relief(&reg, &p_rest, &rp, &rest_spec, &CornerRelief::default())
-        .expect("rest_pocket_avoid");
+    let rest_path =
+        rest_pocket_avoid_with_relief(&reg, &p_rest, &rp, &rest_spec, &CornerRelief::default())
+            .expect("rest_pocket_avoid");
     let rest_hits = avoid_hits(&rest_path, &rest_spec, AVOID_VERIFY_TOL).expect("verify rest");
-    assert!(rest_hits.is_empty(), "rest pocket_avoid hit protected corner: {rest_hits:?}");
+    assert!(
+        rest_hits.is_empty(),
+        "rest pocket_avoid hit protected corner: {rest_hits:?}"
+    );
 
     // When all rest corners are protected, refusal names the protected item.
     let all_guard = AvoidSpec {
@@ -342,9 +435,13 @@ fn pocket_avoid_predrilled_and_rest_stay_clear() {
         cutter: stepped_cutter(),
         clearance: 0.5,
     };
-    let err = rest_pocket_avoid_with_relief(&reg, &p_rest, &rp, &all_guard, &CornerRelief::default())
-        .expect_err("fully protected rest pocket must refuse");
-    assert!(format!("{err:?}").contains("all corners"), "expected protected label: {err:?}");
+    let err =
+        rest_pocket_avoid_with_relief(&reg, &p_rest, &rp, &all_guard, &CornerRelief::default())
+            .expect_err("fully protected rest pocket must refuse");
+    assert!(
+        format!("{err:?}").contains("all corners"),
+        "expected protected label: {err:?}"
+    );
 }
 
 #[test]
@@ -371,7 +468,11 @@ fn pocket_avoid_offset_rings_keep_down_never_crosses() {
     let mut p = base_2d(
         PocketStrategy::OffsetRings,
         Entry3D::Helix,
-        Links { level: Link::KeepDown, pass: Link::KeepDown, ..Links::ROUGH3D },
+        Links {
+            level: Link::KeepDown,
+            pass: Link::KeepDown,
+            ..Links::ROUGH3D
+        },
     );
     p.tool_diameter = 4.0;
     p.stepover = 1.0;
@@ -385,7 +486,13 @@ fn pocket_avoid_offset_rings_keep_down_never_crosses() {
 
     let path = pocket_avoid(&reg, &p, &spec).expect("pocket_avoid offset_rings+keep_down");
     let crossed = camcraft_motion::verify::crossed_pairs(&path, 0.01);
-    assert!(crossed.is_empty(), "OffsetRings + KeepDown crossed: {crossed:?}");
+    assert!(
+        crossed.is_empty(),
+        "OffsetRings + KeepDown crossed: {crossed:?}"
+    );
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
-    assert!(hits.is_empty(), "OffsetRings + KeepDown hit protected: {hits:?}");
+    assert!(
+        hits.is_empty(),
+        "OffsetRings + KeepDown hit protected: {hits:?}"
+    );
 }

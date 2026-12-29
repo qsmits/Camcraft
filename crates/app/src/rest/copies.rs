@@ -26,12 +26,15 @@ use std::hash::Hasher;
 
 use flecs_ecs::prelude::World;
 
-use super::ahead::Ahead;
-use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
+use super::ahead::Ahead;
 use super::one_part::{OnePart, write_step};
-use super::{BehindClip, others::{cut_ahead, shown_outside, shows}};
 use super::plate::{Plate, in_one_block, stretch_of};
+use super::stock_state::load_moves;
+use super::{
+    BehindClip,
+    others::{cut_ahead, shown_outside, shows},
+};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
 use crate::pattern_folder::{enabled_offsets, folders, offsets};
@@ -79,19 +82,47 @@ impl Placing {
 
     /// For each operation; one that is in no folder has one copy, at its own place. While the door is closed there is no folder.
     pub(super) fn of_each(world: &World, name: &str) -> Self {
-        let mut active = if super::alone::closed() { Vec::new() } else { folders(world) };
+        let mut active = if super::alone::closed() {
+            Vec::new()
+        } else {
+            folders(world)
+        };
         active.retain(|(_, def)| !def.suppressed);
-        let stretch = stretch_of(active.iter().filter(|(_, def)| !def.members.is_empty()).map(|(_, def)| &def.kind));
-        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name));
+        let stretch = stretch_of(
+            active
+                .iter()
+                .filter(|(_, def)| !def.members.is_empty())
+                .map(|(_, def)| &def.kind),
+        );
+        let at = active
+            .iter()
+            .position(|(_, def)| def.members.iter().any(|m| m == name));
         let (folder, mut own, same) = at.map(|at| active.swap_remove(at)).map_or_else(
             || (String::new(), vec![(1, [0.0; 3])], Vec::new()),
             |(folder, def)| (folder, enabled_offsets(&def), def.members),
         );
         let first_off = !own.iter().any(|(_, o)| near(*o, [0.0; 3]));
-        if first_off { own.insert(0, (1, [0.0; 3])) }
-        let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
-        let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
-        Self { folder, own, first_off, same: same.into_iter().collect(), others, stretch }
+        if first_off {
+            own.insert(0, (1, [0.0; 3]))
+        }
+        let shifts = |def| {
+            enabled_offsets(def)
+                .into_iter()
+                .map(|(_, o)| o)
+                .collect::<Vec<_>>()
+        };
+        let others = active
+            .iter()
+            .flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def))))
+            .collect();
+        Self {
+            folder,
+            own,
+            first_off,
+            same: same.into_iter().collect(),
+            others,
+            stretch,
+        }
     }
 
     /// No other folder has a member.
@@ -105,7 +136,10 @@ impl Placing {
     }
 
     pub(super) fn places(&self, a: &Ahead) -> Vec<V> {
-        self.others.get(&a.name).cloned().unwrap_or_else(|| vec![[0.0; 3]])
+        self.others
+            .get(&a.name)
+            .cloned()
+            .unwrap_or_else(|| vec![[0.0; 3]])
     }
 
     /// The number of the first copy that `a` does not cut as it cuts the first one; `turns` lead from its setup to the one of
@@ -117,8 +151,18 @@ impl Placing {
     /// The number of each such copy.
     pub(super) fn lacking(&self, a: &Ahead, turns: &[CarryTurn]) -> impl Iterator<Item = u32> {
         let with = self.with(a);
-        let places: Vec<V> = if with { Vec::new() } else { self.places(a).into_iter().map(|s| turned(turns, s)).collect() };
-        self.own.iter().filter(move |(_, c)| !with && !places.iter().any(|s| near(*s, *c))).map(|(n, _)| *n)
+        let places: Vec<V> = if with {
+            Vec::new()
+        } else {
+            self.places(a)
+                .into_iter()
+                .map(|s| turned(turns, s))
+                .collect()
+        };
+        self.own
+            .iter()
+            .filter(move |(_, c)| !with && !places.iter().any(|s| near(*s, *c)))
+            .map(|(n, _)| *n)
     }
 
     /// `a` is in the same folder: it cuts each copy before the operation does.
@@ -134,43 +178,71 @@ impl Placing {
 
 /// The places of the path of `name` beside its own one: the enabled copies of its folder.
 pub(super) fn shifts(world: &World, name: &str) -> Vec<V> {
-    Placing::of(world, name).map_or_else(Vec::new, |p| p.own.into_iter().map(|(_, c)| c).filter(|c| !near(*c, [0.0; 3])).collect())
+    Placing::of(world, name).map_or_else(Vec::new, |p| {
+        p.own
+            .into_iter()
+            .map(|(_, c)| c)
+            .filter(|c| !near(*c, [0.0; 3]))
+            .collect()
+    })
 }
 
 /// Each place of `name` in its folder, also of a copy that is off.
 pub(super) fn all_places(world: &World, name: &str) -> Vec<V> {
-    let own = folders(world).into_iter().find(|(_, def)| !def.suppressed && def.members.iter().any(|m| m == name));
+    let own = folders(world)
+        .into_iter()
+        .find(|(_, def)| !def.suppressed && def.members.iter().any(|m| m == name));
     own.map_or_else(|| vec![[0.0; 3]], |(_, def)| offsets(&def.kind))
 }
 
 /// The places where the path of `name` is cut: its own one, or the enabled copies of its folder.
 pub(crate) fn places(world: &World, name: &str) -> Vec<V> {
-    numbered_places(world, name).into_iter().map(|(_, c)| c).collect()
+    numbered_places(world, name)
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect()
 }
 
 /// [`places`] with the number of each copy.
 pub(crate) fn numbered_places(world: &World, name: &str) -> Vec<(u32, V)> {
-    Placing::of(world, name).map_or_else(|| vec![(1, [0.0; 3])], |p| p.own.into_iter().skip(usize::from(p.first_off)).collect())
+    Placing::of(world, name).map_or_else(
+        || vec![(1, [0.0; 3])],
+        |p| p.own.into_iter().skip(usize::from(p.first_off)).collect(),
+    )
 }
 
 /// The setup that the chain leads to, when it crosses one and declares a block of its own.
 pub(super) fn declares(world: &World, chain: &Chain) -> Option<String> {
-    let setup = chain.segments.last().filter(|_| chain.crosses())?.setup.clone();
-    crate::setup_stock::has_declared_stock(world, setup.as_deref()).then_some(setup).flatten()
+    let setup = chain
+        .segments
+        .last()
+        .filter(|_| chain.crosses())?
+        .setup
+        .clone();
+    crate::setup_stock::has_declared_stock(world, setup.as_deref())
+        .then_some(setup)
+        .flatten()
 }
 
 /// A direction through the turns.
 pub(super) fn turned(turns: &[CarryTurn], v: V) -> V {
     let at = |p: V| {
-        let q = turns.iter().fold(Point3::new(p[0], p[1], p[2]), |p, t| t.apply(p));
+        let q = turns
+            .iter()
+            .fold(Point3::new(p[0], p[1], p[2]), |p, t| t.apply(p));
         [q.x, q.y, q.z]
     };
-    if turns.is_empty() { v } else { sub(at(v), at([0.0; 3])) }
+    if turns.is_empty() {
+        v
+    } else {
+        sub(at(v), at([0.0; 3]))
+    }
 }
 
 /// The direction that the turns take to `v`: they are rigid.
 pub(super) fn back(turns: &[CarryTurn], v: V) -> V {
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| turned(turns, e).iter().zip(v).map(|(a, b)| a * b).sum())
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        .map(|e| turned(turns, e).iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
 /// The moves of `a` moved by `v`; none where they cannot be moved.
@@ -179,8 +251,12 @@ pub(super) fn moved(a: &Ahead, v: V) -> Option<Ahead> {
         return Some(a.clone());
     }
     let mut out = a.clone();
-    out.moves = translate(&Toolpath::new(std::mem::take(&mut out.moves)), v).ok()?.moves;
-    out.path = v.iter().fold(out.path, |h, v| h.rotate_left(17).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ v.to_bits());
+    out.moves = translate(&Toolpath::new(std::mem::take(&mut out.moves)), v)
+        .ok()?
+        .moves;
+    out.path = v.iter().fold(out.path, |h, v| {
+        h.rotate_left(17).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ v.to_bits()
+    });
     if out.radius > 0.0 {
         out.radius += ROUNDING;
     }
@@ -200,14 +276,31 @@ pub(super) fn reach(a: &Ahead, turns: &[CarryTurn]) -> Option<[f64; 4]> {
         put(m.from.x, m.from.y, m.from.z, r);
         put(m.to.x, m.to.y, m.to.z, r);
         if let Some(arc) = &m.arc {
-            put(0.5 * (m.from.x + m.to.x), 0.5 * (m.from.y + m.to.y), 0.5 * (m.from.z + m.to.z), r + 2.0 * arc.radius_sweep(m.from, m.to).0);
+            put(
+                0.5 * (m.from.x + m.to.x),
+                0.5 * (m.from.y + m.to.y),
+                0.5 * (m.from.z + m.to.z),
+                r + 2.0 * arc.radius_sweep(m.from, m.to).0,
+            );
         }
     }
-    let mut out = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+    let mut out = [
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
     for i in 0..8 {
         let pick = |k: usize| if i >> k & 1 == 0 { lo[k] } else { hi[k] };
-        let q = turns.iter().fold(Point3::new(pick(0), pick(1), pick(2)), |p, t| t.apply(p));
-        out = [out[0].min(q.x), out[1].max(q.x), out[2].min(q.y), out[3].max(q.y)];
+        let q = turns
+            .iter()
+            .fold(Point3::new(pick(0), pick(1), pick(2)), |p, t| t.apply(p));
+        out = [
+            out[0].min(q.x),
+            out[1].max(q.x),
+            out[2].min(q.y),
+            out[3].max(q.y),
+        ];
     }
     out.iter().all(|v| v.is_finite()).then_some(out)
 }
@@ -228,23 +321,45 @@ pub(super) type Seen = (Chain, Option<Plate>);
 ///
 /// # Errors
 /// As [`chain_of`].
-pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Result<Credited, String> {
+pub(super) fn credited(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+) -> Result<Credited, String> {
     let chain = chain_of(world, name, setup, with_moves)?;
-    let Some(p) = Placing::of(world, name) else { return Ok(Credited::Whole(chain)) };
+    let Some(p) = Placing::of(world, name) else {
+        return Ok(Credited::Whole(chain));
+    };
     if whole(&p, &chain) {
         return Ok(Credited::Whole(chain));
     }
     let mut chain = chain;
     if !with_moves {
-        for a in chain.segments.iter_mut().flat_map(|s| s.ops.iter_mut()).filter(|a| a.cut && !p.with(a)) {
+        for a in chain
+            .segments
+            .iter_mut()
+            .flat_map(|s| s.ops.iter_mut())
+            .filter(|a| a.cut && !p.with(a))
+        {
             load_moves(world, std::slice::from_mut(a));
         }
     }
-    let seen = seen_by_each(world, &p, &chain, (&shown_outside(world, &p, name, &chain), &BehindClip::of(world, name, setup)))?;
+    let seen = seen_by_each(
+        world,
+        &p,
+        &chain,
+        (
+            &shown_outside(world, &p, name, &chain),
+            &BehindClip::of(world, name, setup),
+        ),
+    )?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
         // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
-        s.ops.retain(|a| !a.cut || p.lacks(a, t).is_none() || stock_sim::first_posed(&a.moves).is_some());
+        s.ops.retain(|a| {
+            !a.cut || p.lacks(a, t).is_none() || stock_sim::first_posed(&a.moves).is_some()
+        });
     }
     Ok(match seen {
         Some(seen) => Credited::Copies(chain, seen),
@@ -254,21 +369,45 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
 
 /// Each operation ahead that cut something cuts each copy in the same way.
 fn whole(p: &Placing, chain: &Chain) -> bool {
-    chain.segments.iter().zip(turns_after(chain)).all(|(s, t)| s.ops.iter().all(|a| !a.cut || p.lacks(a, &t).is_none()))
+    chain
+        .segments
+        .iter()
+        .zip(turns_after(chain))
+        .all(|(s, t)| s.ops.iter().all(|a| !a.cut || p.lacks(a, &t).is_none()))
 }
 
 /// For each setup of the chain, the turns from it to the last one.
 pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
-    (0..chain.segments.len()).map(|i| chain.segments[i + 1..].iter().filter_map(|s| s.turn).collect()).collect()
+    (0..chain.segments.len())
+        .map(|i| {
+            chain.segments[i + 1..]
+                .iter()
+                .filter_map(|s| s.turn)
+                .collect()
+        })
+        .collect()
 }
 
 /// The places of the program so far, of this folder and of the others, and the ones that only an operation
 /// `outside` of the chain shows (#9299, #9356, #9431), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
 /// narrower than the uncut block.
-fn blocks_of_others(world: &World, p: &Placing, (chain, outside): (&Chain, &[V]), turns: &[Vec<CarryTurn>], one_block: impl Fn(V) -> bool, part: &OnePart) -> Vec<V> {
+fn blocks_of_others(
+    world: &World,
+    p: &Placing,
+    (chain, outside): (&Chain, &[V]),
+    turns: &[Vec<CarryTurn>],
+    one_block: impl Fn(V) -> bool,
+    part: &OnePart,
+) -> Vec<V> {
     let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
     let mut out: Vec<V> = Vec::new();
-    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(outside.iter().map(|v| (*v, !chain.crosses()))) {
+    for (v, uncut) in p
+        .own
+        .iter()
+        .map(|(_, c)| (*c, false))
+        .chain(ahead)
+        .chain(outside.iter().map(|v| (*v, !chain.crosses())))
+    {
         let on_the_first = near(v, [0.0; 3]) || one_block(v) && (uncut || part.holds(v, || true));
         if !on_the_first && !out.iter().any(|o| near(*o, v)) {
             out.push(v);
@@ -278,21 +417,39 @@ fn blocks_of_others(world: &World, p: &Placing, (chain, outside): (&Chain, &[V])
 }
 
 /// What each copy sees beside the operations that cut them all; none where a copy meets nothing but what cuts them all, or where it is too much.
-fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&[V], &BehindClip)) -> Result<Option<Vec<Seen>>, String> {
+fn seen_by_each(
+    world: &World,
+    p: &Placing,
+    chain: &Chain,
+    (outside, behind): (&[V], &BehindClip),
+) -> Result<Option<Vec<Seen>>, String> {
     let origin = crate::setup::effective(world, chain.origin());
     let block = if chain.crosses() {
         carried_block(world, chain)?
     } else {
         stock_sim::stock_bounds(world, origin.as_deref())
     };
-    let Some((lo, hi)) = block else { return Ok(None) };
+    let Some((lo, hi)) = block else {
+        return Ok(None);
+    };
     let mut block = [lo.x, hi.x, lo.y, hi.y];
     // A block that the setup declares stands past the carried one too (#9073, #9139).
-    if let Some(b) = declares(world, chain).and_then(|setup| crate::model::stock_world_aabb_for(world, Some(&setup))) {
-        block = [block[0].min(b.min.x), block[1].max(b.max.x), block[2].min(b.min.y), block[3].max(b.max.y)];
+    if let Some(b) = declares(world, chain)
+        .and_then(|setup| crate::model::stock_world_aabb_for(world, Some(&setup)))
+    {
+        block = [
+            block[0].min(b.min.x),
+            block[1].max(b.max.x),
+            block[2].min(b.min.y),
+            block[3].max(b.max.y),
+        ];
     }
     let turns = turns_after(chain);
-    let square = stock_sim::stock_box_xy(world, origin.as_deref()).is_some() && turns.iter().flatten().all(|t| !matches!(t, CarryTurn::Tilted(_)));
+    let square = stock_sim::stock_box_xy(world, origin.as_deref()).is_some()
+        && turns
+            .iter()
+            .flatten()
+            .all(|t| !matches!(t, CarryTurn::Tilted(_)));
     if p.own.len() > MOST_COPIES {
         return Ok(None);
     }
@@ -302,19 +459,34 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&
     let others = blocks_of_others(world, p, (chain, outside), &turns, one_block, &part);
     // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
     // It can be so where the shift is taken as it is (#9402), for each of the blocks.
-    let as_it_is: Vec<V> = others.iter().copied().filter(|v| behind.one_block_as_it_is(*v)).collect();
+    let as_it_is: Vec<V> = others
+        .iter()
+        .copied()
+        .filter(|v| behind.one_block_as_it_is(*v))
+        .collect();
     let in_the_first = part.is_met_in_its_cut(&as_it_is, block);
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
         let first = near(*c, [0.0; 3]);
         let one = first || !in_the_first && behind.one_block(*c) && part.holds(*c, || true);
-        let plate = (square && one).then(|| Plate::of(*c, &others, (block, p.stretch), lo.z)).flatten();
+        let plate = (square && one)
+            .then(|| Plate::of(*c, &others, (block, p.stretch), lo.z))
+            .flatten();
         // In an earlier setup two uncut blocks could not stand as near as this: what it cut beside this copy was the first part (#9319).
         let first_part_only = !one && in_one_block(*c, block, 1.0);
         if first {
             // The first place: the program ahead as an operation in no folder reads it. So no grid of the copies is under that one.
-            let whole = chain.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.iter().filter(|a| a.cut).cloned().collect() });
-            out.push((Chain { segments: whole.collect() }, plate));
+            let whole = chain.segments.iter().map(|s| Segment {
+                setup: s.setup.clone(),
+                turn: s.turn,
+                ops: s.ops.iter().filter(|a| a.cut).cloned().collect(),
+            });
+            out.push((
+                Chain {
+                    segments: whole.collect(),
+                },
+                plate,
+            ));
             continue;
         }
         let mut met = false;
@@ -330,7 +502,11 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&
                     if !short && near(v, [0.0; 3]) {
                         continue; // it cuts them all here: the common chain has it
                     }
-                    if r[0] + v[0] > block[1] || r[1] + v[0] < block[0] || r[2] + v[1] > block[3] || r[3] + v[1] < block[2] {
+                    if r[0] + v[0] > block[1]
+                        || r[1] + v[0] < block[0]
+                        || r[2] + v[1] > block[3]
+                        || r[3] + v[1] < block[2]
+                    {
                         continue;
                     }
                     work = work.saturating_add(a.moves.len());
@@ -341,12 +517,18 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&
                     if earlier && first_part_only && !near(v, [0.0; 3]) {
                         continue;
                     }
-                    let Some(a) = moved(a, back(t, v)) else { continue };
+                    let Some(a) = moved(a, back(t, v)) else {
+                        continue;
+                    };
                     met = true;
                     ops.push(a);
                 }
             }
-            segments.push(Segment { setup: s.setup.clone(), turn: s.turn, ops });
+            segments.push(Segment {
+                setup: s.setup.clone(),
+                turn: s.turn,
+                ops,
+            });
         }
         if !met {
             return Ok(None);
@@ -384,8 +566,23 @@ pub(super) fn term(world: &World, name: &str, setup: Option<&str>, chain: &Chain
         put(&mut shown.into_iter().map(|(v, _)| v), &mut h);
     }
     let outside = shown_outside(world, &p, name, chain);
-    let ahead = cut_ahead(&p, chain, &turns, |a| shows(world, a)).into_iter().map(|(v, _)| v);
-    BehindClip::of(world, name, chain.segments.last().and_then(|s| s.setup.as_deref())).write(world, p.own.iter().map(|(_, c)| *c).chain(outside.iter().copied()).chain(ahead), &mut h);
+    let ahead = cut_ahead(&p, chain, &turns, |a| shows(world, a))
+        .into_iter()
+        .map(|(v, _)| v);
+    BehindClip::of(
+        world,
+        name,
+        chain.segments.last().and_then(|s| s.setup.as_deref()),
+    )
+    .write(
+        world,
+        p.own
+            .iter()
+            .map(|(_, c)| *c)
+            .chain(outside.iter().copied())
+            .chain(ahead),
+        &mut h,
+    );
     if !outside.is_empty() {
         h.write(b"blocks-of-later-folders-9299");
         put(&mut outside.into_iter(), &mut h);

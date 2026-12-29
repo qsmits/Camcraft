@@ -15,12 +15,19 @@ pub fn part_gap_text(parts: &Region, diameter: f64, leave: f64) -> Option<String
     if gaps.is_empty() {
         return None;
     }
-    let mut places: Vec<String> =
-        gaps.iter().take(NAMED).map(|g| format!("({:.3}, {:.3}), {:.3} mm wide", g.at.x, g.at.y, g.width)).collect();
+    let mut places: Vec<String> = gaps
+        .iter()
+        .take(NAMED)
+        .map(|g| format!("({:.3}, {:.3}), {:.3} mm wide", g.at.x, g.at.y, g.width))
+        .collect();
     if gaps.len() > NAMED {
         places.push(format!("and {} more", gaps.len() - NAMED));
     }
-    let with = if leave == 0.0 { String::new() } else { format!(" with {leave:.3} mm stock to leave on each part") };
+    let with = if leave == 0.0 {
+        String::new()
+    } else {
+        format!(" with {leave:.3} mm stock to leave on each part")
+    };
     Some(format!(
         "stock stays between two parts and their walls there are not cut: the {diameter:.3} mm tool{with} does not go into the gap at {} - use a smaller tool, or cut the gap in a different operation",
         places.join("; ")

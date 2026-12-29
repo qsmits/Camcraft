@@ -20,9 +20,9 @@ use crate::sinker_side::allowance;
 use crate::tools::Tool;
 use crate::verify::Warning;
 
+use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::types::{OpParams, SinkerSideBurnOp, SinkerSideDirection};
-use super::ResolvedHeights;
 
 /// The kind's name in its refusals.
 pub const LABEL: &str = "Sinker Side Burn";
@@ -67,12 +67,16 @@ pub fn side_gap(world: &World, setup: Option<&str>, op: &SinkerSideBurnOp) -> Re
 /// `None` for every other kind.
 #[must_use]
 pub fn creation_refusal(world: &World, setup: Option<&str>, params: &OpParams) -> Option<String> {
-    let OpParams::SinkerSideBurn(op) = params else { return None };
+    let OpParams::SinkerSideBurn(op) = params else {
+        return None;
+    };
     if let Some(why) = op.refusal() {
         return Some(why);
     }
     // Off a sinker EDM the family door says what to mount instead.
-    if op.burn.condition.trim().is_empty() || crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::SinkerEdm {
+    if op.burn.condition.trim().is_empty()
+        || crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::SinkerEdm
+    {
         return None;
     }
     side_gap(world, setup, op).err()

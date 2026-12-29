@@ -25,11 +25,17 @@ use solidcraft_ui_kit::{PageSwitch, Segments, segmented};
 
 use camcraft_app::operation::OpType;
 
-
 /// The section names in tab-bar order. The guard indices in
 /// `pages::params_fields` are these same numbers - one placement law,
 /// table and guards read each other.
-pub(crate) const SECTIONS: [&str; 6] = ["Geometry", "Heights", "Passes", "Lead in / Lead out", "Feeds", "Machine"];
+pub(crate) const SECTIONS: [&str; 6] = [
+    "Geometry",
+    "Heights",
+    "Passes",
+    "Lead in / Lead out",
+    "Feeds",
+    "Machine",
+];
 pub(crate) const SEC_GEO: usize = 0;
 pub(crate) const SEC_HEIGHTS: usize = 1;
 pub(crate) const SEC_PASSES: usize = 2;
@@ -70,7 +76,11 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
             !matches!(
                 kind,
                 // #4587: a mark has no pass to step.
-                OpType::Trace | OpType::Engrave | OpType::Chamfer2D | OpType::Deburr | OpType::CenterPunch
+                OpType::Trace
+                    | OpType::Engrave
+                    | OpType::Chamfer2D
+                    | OpType::Deburr
+                    | OpType::CenterPunch
             )
         }
         SEC_LEADS => matches!(
@@ -134,12 +144,23 @@ pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize) -> usize {
     let mut tab = resolve_tab(kind, *open);
     let rows = crate::frame_cost::time("ui/properties.op.tab_rows", || cached_rows(ui, kind));
     for (row, chunk) in rows.iter().enumerate() {
-        let names: [&str; SECTIONS.len()] = std::array::from_fn(|k| chunk.get(k).map_or("", |&i| SECTIONS[i]));
-        let states: [bool; SECTIONS.len()] = std::array::from_fn(|k| chunk.get(k).is_some_and(|&i| i == tab));
+        let names: [&str; SECTIONS.len()] =
+            std::array::from_fn(|k| chunk.get(k).map_or("", |&i| SECTIONS[i]));
+        let states: [bool; SECTIONS.len()] =
+            std::array::from_fn(|k| chunk.get(k).is_some_and(|&i| i == tab));
         let n = chunk.len();
         let mut at = usize::MAX;
-        let config = Segments { states: &states[..n], compact: true, intrinsic: true, ..Segments::default() };
-        if ui.push_id(("op_tab_row", row), |ui| segmented(ui, &mut at, &names[..n], config)).inner
+        let config = Segments {
+            states: &states[..n],
+            compact: true,
+            intrinsic: true,
+            ..Segments::default()
+        };
+        if ui
+            .push_id(("op_tab_row", row), |ui| {
+                segmented(ui, &mut at, &names[..n], config)
+            })
+            .inner
             && let Some(&i) = chunk.get(at)
         {
             tab = i;
@@ -167,7 +188,9 @@ thread_local!(pub(super) static BUILDS: std::cell::Cell<usize> = const { std::ce
 /// while its key is the same.
 fn cached_rows(ui: &Ui, kind: OpType) -> Rows {
     use std::hash::{Hash, Hasher};
-    let shown: Vec<usize> = (0..SECTIONS.len()).filter(|&i| has_section(kind, i)).collect();
+    let shown: Vec<usize> = (0..SECTIONS.len())
+        .filter(|&i| has_section(kind, i))
+        .collect();
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for &i in &shown {
         solidcraft_ui_text::tr_label(SECTIONS[i]).hash(&mut hasher);
@@ -187,7 +210,8 @@ fn cached_rows(ui: &Ui, kind: OpType) -> Rows {
     #[cfg(test)]
     BUILDS.with(|b| b.set(b.get() + 1));
     let rows: Rows = std::sync::Arc::new(tab_rows(ui, &shown, ui.available_width()));
-    ui.ctx().data_mut(|d| d.insert_temp(id, (key, rows.clone())));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(id, (key, rows.clone())));
     rows
 }
 

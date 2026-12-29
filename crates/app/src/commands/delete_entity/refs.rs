@@ -42,10 +42,14 @@ impl ModelUser {
     pub fn refusal(&self, name: &str) -> String {
         match self {
             ModelUser::Operation(_) => {
-                format!("model '{name}' is used by {self} - remove its model references first; nothing deleted")
+                format!(
+                    "model '{name}' is used by {self} - remove its model references first; nothing deleted"
+                )
             }
             ModelUser::Stock(_) => {
-                format!("model '{name}' is used by {self} - change that stock's source first; nothing deleted")
+                format!(
+                    "model '{name}' is used by {self} - change that stock's source first; nothing deleted"
+                )
             }
         }
     }
@@ -55,10 +59,14 @@ impl ModelUser {
     pub fn profile_refusal(&self, name: &str) -> String {
         match self {
             ModelUser::Operation(_) => {
-                format!("profile '{name}' is used by {self} - remove its profile references first; nothing deleted")
+                format!(
+                    "profile '{name}' is used by {self} - remove its profile references first; nothing deleted"
+                )
             }
             ModelUser::Stock(_) => {
-                format!("profile '{name}' is used by {self} - change that stock's source first; nothing deleted")
+                format!(
+                    "profile '{name}' is used by {self} - change that stock's source first; nothing deleted"
+                )
             }
         }
     }
@@ -78,11 +86,15 @@ pub fn last_part_loss(world: &World, name: &str) -> Option<&'static str> {
         return None;
     }
     let skip = crate::stock_source::stock_only_model(world);
-    if !crate::stock_source::judged(world, &entity, skip) || !crate::stock_source::has_body(world, &entity) {
+    if !crate::stock_source::judged(world, &entity, skip)
+        || !crate::stock_source::has_body(world, &entity)
+    {
         return None;
     }
     let another = model::model_entities(world).into_iter().any(|(_, other)| {
-        other != entity && crate::stock_source::judged(world, &other, skip) && crate::stock_source::has_body(world, &other)
+        other != entity
+            && crate::stock_source::judged(world, &other, skip)
+            && crate::stock_source::has_body(world, &other)
     });
     if another {
         return None;
@@ -105,10 +117,13 @@ pub fn user_of(world: &World, name: &str) -> Option<ModelUser> {
                 SrcRef::Selection(picks) => picks.iter().any(|p| p.entity == name),
             };
             if source || op.area.picks().any(|p| p.entity == name) {
-                return Some(ModelUser::Operation(model::operation_label(world, &key, &entity)));
+                return Some(ModelUser::Operation(model::operation_label(
+                    world, &key, &entity,
+                )));
             }
         }
-        if matches!(model::stock_def_of(world, &entity), Some(StockShape::FromModel { source }) if source == name) {
+        if matches!(model::stock_def_of(world, &entity), Some(StockShape::FromModel { source }) if source == name)
+        {
             return Some(ModelUser::Stock(key));
         }
     }

@@ -30,8 +30,8 @@
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
-pub use crate::machine::active_work_kind;
 use crate::machine::Kind;
+pub use crate::machine::active_work_kind;
 use crate::model;
 use crate::operation::{Family, OpParams};
 use crate::setup;
@@ -73,7 +73,9 @@ impl ApproachSide {
 
     #[must_use]
     pub fn from_word(w: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
+        Self::ALL
+            .into_iter()
+            .find(|s| s.word().eq_ignore_ascii_case(w.trim()))
     }
 }
 
@@ -97,7 +99,9 @@ impl SpindleDir {
 
     #[must_use]
     pub fn from_word(w: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
+        Self::ALL
+            .into_iter()
+            .find(|s| s.word().eq_ignore_ascii_case(w.trim()))
     }
 }
 
@@ -120,8 +124,9 @@ pub struct PartInSpindle {
 }
 
 fn size_refusal(what: &str, v: f64) -> Option<String> {
-    (!(v.is_finite() && v > 0.0 && v <= MAX_SIZE_MM))
-        .then(|| format!("a collet {what} must be more than 0 and at most {MAX_SIZE_MM} mm, got {v}"))
+    (!(v.is_finite() && v > 0.0 && v <= MAX_SIZE_MM)).then(|| {
+        format!("a collet {what} must be more than 0 and at most {MAX_SIZE_MM} mm, got {v}")
+    })
 }
 
 /// Why `h` cannot be a holding; `None` when it can.
@@ -150,7 +155,10 @@ pub fn invalid(record: &PartInSpindle) -> Option<String> {
             return Some("a table station names no tool".into());
         }
         if s.work_offset == 0 || s.work_offset > top {
-            return Some(format!("tool {}'s work offset must be 1 to {top}, got {}", s.tool, s.work_offset));
+            return Some(format!(
+                "tool {}'s work offset must be 1 to {top}, got {}",
+                s.tool, s.work_offset
+            ));
         }
         for other in record.stations.iter().take(i) {
             if other.tool == s.tool {
@@ -187,13 +195,18 @@ pub fn active(world: &World, declared: Option<&str>) -> bool {
 /// the kind of the machine it mounts.
 #[must_use]
 pub fn work_kind(world: &World, declared: Option<&str>) -> Kind {
-    if active(world, declared) { Kind::Lathe } else { crate::machine::kind_of_setup(world, declared) }
+    if active(world, declared) {
+        Kind::Lathe
+    } else {
+        crate::machine::kind_of_setup(world, declared)
+    }
 }
 
 /// Whether an active part-in-spindle setup runs `params`: the turning
 /// family, and a Drill with no cross holes.
 pub(crate) fn runs(params: &OpParams) -> bool {
-    params.kind().info().family() == Family::Turn || matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
+    params.kind().info().family() == Family::Turn
+        || matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
 }
 
 /// The family door of an active part-in-spindle setup: `None` when the
@@ -201,7 +214,11 @@ pub(crate) fn runs(params: &OpParams) -> bool {
 ///
 /// # Errors
 /// The refusal of a milling kind or a cross-hole Drill, by name.
-pub(crate) fn door(world: &World, context: Option<&str>, params: &OpParams) -> Option<Result<(), String>> {
+pub(crate) fn door(
+    world: &World,
+    context: Option<&str>,
+    params: &OpParams,
+) -> Option<Result<(), String>> {
     let name = setup::effective(world, context)?;
     if !active(world, Some(&name)) {
         return None;
@@ -210,8 +227,14 @@ pub(crate) fn door(world: &World, context: Option<&str>, params: &OpParams) -> O
         return Some(Ok(()));
     }
     let work = match params {
-        OpParams::Drill { .. } => "a Drill operation with cross holes needs live tooling".to_owned(),
-        _ => format!("a {} operation is {} work", params.kind(), params.kind().info().family().work()),
+        OpParams::Drill { .. } => {
+            "a Drill operation with cross holes needs live tooling".to_owned()
+        }
+        _ => format!(
+            "a {} operation is {} work",
+            params.kind(),
+            params.kind().info().family().work()
+        ),
     };
     Some(Err(format!(
         "{work}; setup '{name}' holds the part in the mill spindle (part-in-spindle mode), where only turning operations and an on-centre Drill run - use another setup, or clear the mode"
@@ -234,7 +257,11 @@ pub(crate) fn ops_of(world: &World, name: &str) -> Vec<(String, crate::schema::O
 /// # Errors
 /// The tool has no table station in the setup, by name: with no work
 /// offset, side and spindle word of its own the section cannot be written.
-pub(crate) fn station_of(world: &World, declared: Option<&str>, tool: &str) -> Option<Result<(u32, TableStation), String>> {
+pub(crate) fn station_of(
+    world: &World,
+    declared: Option<&str>,
+    tool: &str,
+) -> Option<Result<(u32, TableStation), String>> {
     let name = setup::effective(world, declared)?;
     if !active(world, Some(&name)) {
         return None;
@@ -252,7 +279,10 @@ pub(crate) fn station_of(world: &World, declared: Option<&str>, tool: &str) -> O
 /// post at, each one time, in program order.
 fn used_stations(world: &World, name: &str) -> Vec<TableStation> {
     let mut used: Vec<TableStation> = Vec::new();
-    for (_, op) in ops_of(world, name).into_iter().filter(|(_, op)| !op.suppressed) {
+    for (_, op) in ops_of(world, name)
+        .into_iter()
+        .filter(|(_, op)| !op.suppressed)
+    {
         if let Some(Ok((_, station))) = station_of(world, Some(name), &op.tool)
             && !used.contains(&station)
         {
@@ -266,7 +296,10 @@ fn used_stations(world: &World, name: &str) -> Vec<TableStation> {
 /// writes, with the setup's name (#5199): `None` when the context is not
 /// an active part-in-spindle setup. The readers of a program word (the
 /// NC simulation frame) judge it against these, as the post writes them.
-pub(crate) fn stations_in_use(world: &World, declared: Option<&str>) -> Option<(String, Vec<TableStation>)> {
+pub(crate) fn stations_in_use(
+    world: &World,
+    declared: Option<&str>,
+) -> Option<(String, Vec<TableStation>)> {
     let name = setup::effective(world, declared)?;
     if !active(world, Some(&name)) {
         return None;
@@ -291,10 +324,12 @@ fn shared_offset(world: &World, name: &str, station: &TableStation) -> Option<St
         if active(world, Some(n)) {
             return used_stations(world, n).iter().any(|s| {
                 s.work_offset == station.work_offset
-                    && (s != station || !crate::posting::same_placement(world, Some(name), Some(n.as_str())))
+                    && (s != station
+                        || !crate::posting::same_placement(world, Some(name), Some(n.as_str())))
             });
         }
-        crate::setup_offsets::index(world, Some(n)) == offset && ops_of(world, n).iter().any(|(_, op)| !op.suppressed)
+        crate::setup_offsets::index(world, Some(n)) == offset
+            && ops_of(world, n).iter().any(|(_, op)| !op.suppressed)
     })?;
     Some(format!(
         "setup '{name}' posts table tool {} at work offset {offset}, and setup '{other}' posts at the same work offset - the control holds one zero for it; give the table tool a work offset of its own",
@@ -316,7 +351,9 @@ const STICK_OUT_TOL_MM: f64 = 1e-6;
 /// register. The pair is named one time, from its earlier setup.
 fn shared_register(world: &World, name: &str, holding: &Holding) -> Vec<String> {
     let all: Vec<String> = setup::setups(world).into_iter().map(|(n, _)| n).collect();
-    let Some(at) = all.iter().position(|n| n == name) else { return Vec::new() };
+    let Some(at) = all.iter().position(|n| n == name) else {
+        return Vec::new();
+    };
     all.iter()
         .skip(at + 1)
         .filter_map(|other| {
@@ -344,7 +381,9 @@ pub(crate) fn not_judged(world: &World) -> Option<String> {
     let names: Vec<String> = setup::setups(world)
         .into_iter()
         .map(|(name, _)| name)
-        .filter(|name| active(world, Some(name)) && ops_of(world, name).iter().any(|(_, op)| !op.suppressed))
+        .filter(|name| {
+            active(world, Some(name)) && ops_of(world, name).iter().any(|(_, op)| !op.suppressed)
+        })
         .map(|name| format!("'{name}'"))
         .collect();
     (!names.is_empty()).then(|| {
@@ -364,7 +403,9 @@ pub(crate) fn not_judged(world: &World) -> Option<String> {
 pub fn program_problems(world: &World) -> Vec<String> {
     let mut out = Vec::new();
     for (name, _) in setup::setups(world) {
-        let Some(def) = setup::def_of(world, &name) else { continue };
+        let Some(def) = setup::def_of(world, &name) else {
+            continue;
+        };
         if def.part_in_spindle.is_none() {
             continue;
         }
@@ -381,12 +422,19 @@ pub fn program_problems(world: &World) -> Vec<String> {
                 "setup '{name}' holds the part in the mill spindle (part-in-spindle mode) but states no workholding maximum rpm for its collet - state it before posting"
             ));
         }
-        for (op_name, op) in ops_of(world, &name).into_iter().filter(|(_, op)| !op.suppressed) {
+        for (op_name, op) in ops_of(world, &name)
+            .into_iter()
+            .filter(|(_, op)| !op.suppressed)
+        {
             if let Some(Err(why)) = station_of(world, Some(&name), &op.tool) {
                 out.push(format!("{op_name}: {why}"));
             }
         }
-        out.extend(used_stations(world, &name).iter().filter_map(|s| shared_offset(world, &name, s)));
+        out.extend(
+            used_stations(world, &name)
+                .iter()
+                .filter_map(|s| shared_offset(world, &name, s)),
+        );
         if !used_stations(world, &name).is_empty()
             && let Some(record) = def.part_in_spindle.as_ref()
         {

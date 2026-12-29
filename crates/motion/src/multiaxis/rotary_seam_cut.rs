@@ -47,8 +47,8 @@ use crate::machining2d::GenError;
 
 use super::axis;
 use super::rotary_seam;
-use super::rotary_seam_angle::{self, arc_dist, candidates, nearest, shortest_arc, COL_TOL};
-use super::rotary_sheet::{self, polar, Basis, Lap, Sheet};
+use super::rotary_seam_angle::{self, COL_TOL, arc_dist, candidates, nearest, shortest_arc};
+use super::rotary_sheet::{self, Basis, Lap, Sheet, polar};
 
 const TAU: f64 = std::f64::consts::TAU;
 const PI: f64 = std::f64::consts::PI;
@@ -115,7 +115,13 @@ pub(super) struct CutSeam {
 
 /// Cut `facets` on the meridian section in the middle of the widest plain
 /// band, or `None` when no section is plain (or a cut would not be exact).
-pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: f64, scale: f64) -> Option<CutSeam> {
+pub(super) fn cut_seam(
+    facets: &[Triangle],
+    ax: &axis::Axis,
+    b: Basis,
+    rho_eps: f64,
+    scale: f64,
+) -> Option<CutSeam> {
     let tol = PLAIN_TOL * scale;
     let facets = &pierced(facets, ax, b, rho_eps, tol)?;
     // Every vertex's (azimuth in [0, 2π), station, radius); the off-axis ones.
@@ -128,7 +134,10 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
             })
         })
         .collect();
-    let polys: Vec<Vec<(f64, f64, f64)>> = read.iter().map(|r| r.iter().copied().filter(|p| p.2 > rho_eps).collect()).collect();
+    let polys: Vec<Vec<(f64, f64, f64)>> = read
+        .iter()
+        .map(|r| r.iter().copied().filter(|p| p.2 > rho_eps).collect())
+        .collect();
     let cands = candidates(&polys);
     if cands.is_empty() {
         return None;
@@ -147,7 +156,9 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
         }
     };
     for (r, vs) in read.iter().zip(&polys) {
-        let Some((start, len)) = shortest_arc(vs) else { continue };
+        let Some((start, len)) = shortest_arc(vs) else {
+            continue;
+        };
         if len >= PI - COL_TOL {
             return None; // spread over half a turn: never cut
         }
@@ -155,17 +166,29 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
             continue;
         }
         let end = start + len;
-        mark(cands.partition_point(|&c| c <= start), cands.partition_point(|&c| c < end.min(TAU)));
+        mark(
+            cands.partition_point(|&c| c <= start),
+            cands.partition_point(|&c| c < end.min(TAU)),
+        );
         if end > TAU {
             mark(0, cands.partition_point(|&c| c < end - TAU));
         }
     }
     let mut depth = 0i64;
-    let barred: Vec<bool> = bar.iter().take(cands.len()).map(|d| {
-        depth += d;
-        depth > 0
-    }).collect();
-    let refused: Vec<f64> = cands.iter().zip(&barred).filter(|(_, no)| **no).map(|(c, _)| *c).collect();
+    let barred: Vec<bool> = bar
+        .iter()
+        .take(cands.len())
+        .map(|d| {
+            depth += d;
+            depth > 0
+        })
+        .collect();
+    let refused: Vec<f64> = cands
+        .iter()
+        .zip(&barred)
+        .filter(|(_, no)| **no)
+        .map(|(c, _)| *c)
+        .collect();
     // The plain candidate farthest from any barred one; a tie goes to the
     // one nearest the default seam (π), then the lower azimuth - the
     // turned-seam search's own order.
@@ -176,7 +199,10 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
             None => true,
             // `==` first: two candidates with nothing barred are both
             // infinitely clear, and their difference is not a number.
-            Some((bc, boff, _)) => clear > bc + COL_TOL || ((clear == bc || (clear - bc).abs() <= COL_TOL) && off < boff - COL_TOL),
+            Some((bc, boff, _)) => {
+                clear > bc + COL_TOL
+                    || ((clear == bc || (clear - bc).abs() <= COL_TOL) && off < boff - COL_TOL)
+            }
         };
         if better {
             best = Some((clear, off, psi));
@@ -187,15 +213,32 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
     // The section's half-plane: `d` points along it, `n` across it the
     // way the azimuth grows.
     let (sn, cs) = psi.sin_cos();
-    let mix = |p: f64, q: f64| Point3::new(b.e1.x * p + b.e2.x * q, b.e1.y * p + b.e2.y * q, b.e1.z * p + b.e2.z * q);
-    let knife = Knife { o: ax.origin, d: mix(cs, sn), n: mix(-sn, cs), rho_eps };
+    let mix = |p: f64, q: f64| {
+        Point3::new(
+            b.e1.x * p + b.e2.x * q,
+            b.e1.y * p + b.e2.y * q,
+            b.e1.z * p + b.e2.z * q,
+        )
+    };
+    let knife = Knife {
+        o: ax.origin,
+        d: mix(cs, sn),
+        n: mix(-sn, cs),
+        rho_eps,
+    };
     let mut out = Vec::with_capacity(facets.len() + 64);
     let mut laps = Vec::with_capacity(facets.len() + 64);
     for (t, r) in facets.iter().zip(&read) {
         // Each vertex's side of the section: its azimuth from ψ in
         // [-π, π), `None` on the axis.
-        let rel = r.map(|(th, _, rho)| (rho > rho_eps).then(|| (th - psi + PI).rem_euclid(TAU) - PI));
-        let (lo, hi) = rel.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| (lo.min(*a), hi.max(*a)));
+        let rel =
+            r.map(|(th, _, rho)| (rho > rho_eps).then(|| (th - psi + PI).rem_euclid(TAU) - PI));
+        let (lo, hi) = rel
+            .iter()
+            .flatten()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| {
+                (lo.min(*a), hi.max(*a))
+            });
         if !(lo < 0.0 && hi > 0.0 && hi - lo < PI) {
             out.push(*t);
             laps.push(Lap::Free);
@@ -241,7 +284,11 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
             _ => return None,
         }
     }
-    Some(CutSeam { delta: psi - PI, facets: out, laps })
+    Some(CutSeam {
+        delta: psi - PI,
+        facets: out,
+        laps,
+    })
 }
 
 /// `facets` with the axis put into every end-cap facet it passes through.
@@ -251,7 +298,13 @@ pub(super) fn cut_seam(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: 
 /// Split at the axis point into three, each piece is the cap fan's wedge
 /// ([`rotary_sheet::lay`]'s rectangle law). `None` when a facet spread
 /// that wide is not a cap, or the axis meets its rim.
-fn pierced(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: f64, tol: f64) -> Option<Vec<Triangle>> {
+fn pierced(
+    facets: &[Triangle],
+    ax: &axis::Axis,
+    b: Basis,
+    rho_eps: f64,
+    tol: f64,
+) -> Option<Vec<Triangle>> {
     let mut out = Vec::with_capacity(facets.len() + 8);
     for t in facets {
         let r = [t.a, t.b, t.c].map(|q| {
@@ -274,27 +327,43 @@ fn pierced(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_eps: f64, tol: f6
             return None;
         }
         let k = (t.a - ax.origin).dot(nf) / un;
-        let o = Point3::new(ax.origin.x + ax.dir.x * k, ax.origin.y + ax.dir.y * k, ax.origin.z + ax.dir.z * k);
+        let o = Point3::new(
+            ax.origin.x + ax.dir.x * k,
+            ax.origin.y + ax.dir.y * k,
+            ax.origin.z + ax.dir.z * k,
+        );
         let share = |p: Point3, q: Point3| (p - o).cross(q - o).dot(nf) / nn;
-        let inside = [share(t.b, t.c), share(t.c, t.a), share(t.a, t.b)].iter().all(|w| w.is_finite() && *w > INSIDE);
+        let inside = [share(t.b, t.c), share(t.c, t.a), share(t.a, t.b)]
+            .iter()
+            .all(|w| w.is_finite() && *w > INSIDE);
         if !inside || polar(ax, b, rho_eps, o).2 > rho_eps {
             return None;
         }
-        out.extend([Triangle::new(o, t.a, t.b), Triangle::new(o, t.b, t.c), Triangle::new(o, t.c, t.a)]);
+        out.extend([
+            Triangle::new(o, t.a, t.b),
+            Triangle::new(o, t.b, t.c),
+            Triangle::new(o, t.c, t.a),
+        ]);
     }
     Some(out)
 }
 
 /// Does the facet stand at one station (an end cap)?
 fn level(r: &[(f64, f64, f64); 3], tol: f64) -> bool {
-    let (v_lo, v_hi) = r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
+    let (v_lo, v_hi) = r
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p.1), hi.max(p.1))
+        });
     v_hi - v_lo <= tol
 }
 
 /// Is the facet plain: on the outer skin (every vertex on the work's
 /// largest radius `scale`) or standing at one station (an end cap)?
 fn plain(r: &[(f64, f64, f64); 3], rho_eps: f64, scale: f64, tol: f64) -> bool {
-    let skin = r.iter().all(|&(_, _, rho)| rho > rho_eps && (rho - scale).abs() <= tol);
+    let skin = r
+        .iter()
+        .all(|&(_, _, rho)| rho > rho_eps && (rho - scale).abs() <= tol);
     skin || level(r, tol)
 }
 
@@ -312,8 +381,16 @@ impl Knife {
     /// edge get one point. `None` unless the ends stand strictly either
     /// side and the point is a finite one on the section's own half.
     fn cross(&self, p: Point3, q: Point3) -> Option<Point3> {
-        let first = [p.x, p.y, p.z].iter().zip([q.x, q.y, q.z]).map(|(a, b)| a.total_cmp(&b)).find(|o| o.is_ne());
-        let (a, b) = if first == Some(std::cmp::Ordering::Greater) { (q, p) } else { (p, q) };
+        let first = [p.x, p.y, p.z]
+            .iter()
+            .zip([q.x, q.y, q.z])
+            .map(|(a, b)| a.total_cmp(&b))
+            .find(|o| o.is_ne());
+        let (a, b) = if first == Some(std::cmp::Ordering::Greater) {
+            (q, p)
+        } else {
+            (p, q)
+        };
         let (sa, sb) = ((a - self.o).dot(self.n), (b - self.o).dot(self.n));
         let either_side = sa * sb < 0.0;
         if !either_side {
@@ -323,7 +400,11 @@ impl Knife {
         if !(t > 0.0 && t < 1.0) {
             return None;
         }
-        let m = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+        let m = Point3::new(
+            a.x + (b.x - a.x) * t,
+            a.y + (b.y - a.y) * t,
+            a.z + (b.z - a.z) * t,
+        );
         let along = (m - self.o).dot(self.d);
         (m.x.is_finite() && m.y.is_finite() && m.z.is_finite() && along > self.rho_eps).then_some(m)
     }
@@ -342,7 +423,10 @@ pub(super) fn straight(sheet: &Sheet, rho_ref: f64) -> bool {
     sheet.seam_cols.is_empty()
         && seam.loose == 0
         && !seam.cut.is_empty()
-        && seam.cut.iter().all(|(lo, hi)| on(lo.0, -half) && on(lo.1, -half) && on(hi.0, half) && on(hi.1, half))
+        && seam
+            .cut
+            .iter()
+            .all(|(lo, hi)| on(lo.0, -half) && on(lo.1, -half) && on(hi.0, half) && on(hi.1, half))
         && sheet.s_lo >= -half - tol
         && sheet.s_hi <= half + period + tol
 }
@@ -352,43 +436,107 @@ mod tests {
     use super::*;
 
     fn z_axis() -> (axis::Axis, Basis) {
-        let ax = axis::Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(0.0, 0.0, 1.0) };
-        (ax, Basis { e1: Point3::new(1.0, 0.0, 0.0), e2: Point3::new(0.0, 1.0, 0.0) })
+        let ax = axis::Axis {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: Point3::new(0.0, 0.0, 1.0),
+        };
+        (
+            ax,
+            Basis {
+                e1: Point3::new(1.0, 0.0, 0.0),
+                e2: Point3::new(0.0, 1.0, 0.0),
+            },
+        )
     }
 
     #[test]
     fn an_edge_crosses_the_section_at_one_point_from_either_end() {
         // The half-plane at azimuth 0 (the +x side of the xz plane).
-        let k = Knife { o: Point3::new(0.0, 0.0, 0.0), d: Point3::new(1.0, 0.0, 0.0), n: Point3::new(0.0, 1.0, 0.0), rho_eps: 1e-12 };
+        let k = Knife {
+            o: Point3::new(0.0, 0.0, 0.0),
+            d: Point3::new(1.0, 0.0, 0.0),
+            n: Point3::new(0.0, 1.0, 0.0),
+            rho_eps: 1e-12,
+        };
         let (p, q) = (Point3::new(3.1, -0.7, 1.3), Point3::new(2.9, 0.33, -4.1));
-        let (m, w) = (k.cross(p, q).expect("crosses"), k.cross(q, p).expect("crosses"));
-        assert!(m.x.to_bits() == w.x.to_bits() && m.y.to_bits() == w.y.to_bits() && m.z.to_bits() == w.z.to_bits(), "{m:?} {w:?}");
+        let (m, w) = (
+            k.cross(p, q).expect("crosses"),
+            k.cross(q, p).expect("crosses"),
+        );
+        assert!(
+            m.x.to_bits() == w.x.to_bits()
+                && m.y.to_bits() == w.y.to_bits()
+                && m.z.to_bits() == w.z.to_bits(),
+            "{m:?} {w:?}"
+        );
         assert!(m.y.abs() < 1e-15 && m.x > 2.9 && m.x < 3.1, "{m:?}");
         // The far half of the plane, and an edge on one side, are no crossing.
-        assert!(k.cross(Point3::new(-3.0, -1.0, 0.0), Point3::new(-3.0, 1.0, 0.0)).is_none());
-        assert!(k.cross(Point3::new(3.0, 0.5, 0.0), Point3::new(3.0, 1.0, 0.0)).is_none());
+        assert!(
+            k.cross(Point3::new(-3.0, -1.0, 0.0), Point3::new(-3.0, 1.0, 0.0))
+                .is_none()
+        );
+        assert!(
+            k.cross(Point3::new(3.0, 0.5, 0.0), Point3::new(3.0, 1.0, 0.0))
+                .is_none()
+        );
     }
 
     #[test]
     fn the_axis_is_put_into_the_cap_facet_it_passes_through() {
         let (ax, b) = z_axis();
-        let cap = Triangle::new(Point3::new(2.0, -1.0, 5.0), Point3::new(-1.0, 3.0, 5.0), Point3::new(-2.0, -2.0, 5.0));
-        let side = Triangle::new(Point3::new(2.0, -1.0, 5.0), Point3::new(2.0, 1.0, 5.0), Point3::new(2.0, 1.0, 0.0));
+        let cap = Triangle::new(
+            Point3::new(2.0, -1.0, 5.0),
+            Point3::new(-1.0, 3.0, 5.0),
+            Point3::new(-2.0, -2.0, 5.0),
+        );
+        let side = Triangle::new(
+            Point3::new(2.0, -1.0, 5.0),
+            Point3::new(2.0, 1.0, 5.0),
+            Point3::new(2.0, 1.0, 0.0),
+        );
         let out = pierced(&[cap, side], &ax, b, 1e-12, 1e-3).expect("a cap");
         assert_eq!(out.len(), 4, "three wedges and the facet left alone");
         for t in out.iter().take(3) {
-            assert!(t.a.x.abs() < 1e-12 && t.a.y.abs() < 1e-12 && (t.a.z - 5.0).abs() < 1e-12, "{t:?}");
+            assert!(
+                t.a.x.abs() < 1e-12 && t.a.y.abs() < 1e-12 && (t.a.z - 5.0).abs() < 1e-12,
+                "{t:?}"
+            );
         }
         // A facet round the axis that is not a cap is never split.
-        let cone = Triangle::new(Point3::new(2.0, -1.0, 5.0), Point3::new(-1.0, 3.0, 6.0), Point3::new(-2.0, -2.0, 5.0));
+        let cone = Triangle::new(
+            Point3::new(2.0, -1.0, 5.0),
+            Point3::new(-1.0, 3.0, 6.0),
+            Point3::new(-2.0, -2.0, 5.0),
+        );
         assert!(pierced(&[cone], &ax, b, 1e-12, 1e-3).is_none());
     }
 
     #[test]
     fn a_facet_under_the_skin_is_not_plain() {
         let at = |rho: f64, v: f64| (0.0, v, rho);
-        assert!(plain(&[at(25.0, 0.0), at(25.0, 9.0), at(24.99, 4.0)], 1e-12, 25.0, 0.025));
-        assert!(!plain(&[at(25.0, 0.0), at(25.0, 9.0), at(24.9, 4.0)], 1e-12, 25.0, 0.025), "a 0.1 deep facet");
-        assert!(plain(&[at(25.0, 7.0), at(3.0, 7.0), at(0.0, 7.0)], 1e-12, 25.0, 0.025), "an end cap's fan");
+        assert!(plain(
+            &[at(25.0, 0.0), at(25.0, 9.0), at(24.99, 4.0)],
+            1e-12,
+            25.0,
+            0.025
+        ));
+        assert!(
+            !plain(
+                &[at(25.0, 0.0), at(25.0, 9.0), at(24.9, 4.0)],
+                1e-12,
+                25.0,
+                0.025
+            ),
+            "a 0.1 deep facet"
+        );
+        assert!(
+            plain(
+                &[at(25.0, 7.0), at(3.0, 7.0), at(0.0, 7.0)],
+                1e-12,
+                25.0,
+                0.025
+            ),
+            "an end cap's fan"
+        );
     }
 }

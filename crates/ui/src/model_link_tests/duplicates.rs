@@ -104,7 +104,11 @@ fn a_fixture_reimport_selects_the_only_linked_fixture_before_history() {
     assert_eq!(revision(&state, "part (2)"), 2, "{}", state.status);
     let fixture = model::find_by_name(&state.world, "part (2)").expect("fixture copy");
     assert!(model::is_fixture(&state.world, &fixture));
-    assert!(state.status.contains("updated part (2)"), "{}", state.status);
+    assert!(
+        state.status.contains("updated part (2)"),
+        "{}",
+        state.status
+    );
 }
 
 #[test]

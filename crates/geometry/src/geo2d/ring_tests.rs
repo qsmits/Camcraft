@@ -10,7 +10,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
 }
@@ -23,7 +26,11 @@ fn star(g: &mut Lcg, n: usize, cx: f64, cy: f64, r: f64, grid: f64) -> Vec<Point
             let t = (i as f64 + 0.5 * g.next()) / n as f64 * std::f64::consts::TAU;
             let rr = r * (0.4 + 0.6 * g.next());
             let (x, y) = (cx + rr * t.cos(), cy + rr * t.sin());
-            if grid > 0.0 { Point2::new((x / grid).round() * grid, (y / grid).round() * grid) } else { Point2::new(x, y) }
+            if grid > 0.0 {
+                Point2::new((x / grid).round() * grid, (y / grid).round() * grid)
+            } else {
+                Point2::new(x, y)
+            }
         })
         .collect()
 }
@@ -41,9 +48,15 @@ fn the_sweep_gives_the_edge_by_edge_answer_on_random_loops() {
     for case in 0..4000 {
         let grid = [0.0, 0.5, 1.0, 0.25][case % 4];
         let n = 3 + (g.next() * 60.0) as usize;
-        let o = Loop { pts: star(&mut g, n, 0.0, 0.0, 10.0, grid) };
+        let o = Loop {
+            pts: star(&mut g, n, 0.0, 0.0, 10.0, grid),
+        };
         let m = 1 + (g.next() * 40.0) as usize;
-        let (cx, cy, r) = (4.0 * (g.next() - 0.5), 4.0 * (g.next() - 0.5), 8.0 * g.next() + 0.1);
+        let (cx, cy, r) = (
+            4.0 * (g.next() - 0.5),
+            4.0 * (g.next() - 0.5),
+            8.0 * g.next() + 0.1,
+        );
         let mut pts = star(&mut g, m, cx, cy, r, grid);
         // The loop's own vertices and edge midpoints sit on the knife edge.
         if case % 3 == 0 {
@@ -62,12 +75,22 @@ fn the_sweep_gives_the_edge_by_edge_answer_on_random_loops() {
         assert_eq!(o.holds_all(&pts), plain, "case {case}: {o:?} {pts:?}");
         // Every single point, too: the sweep has no first-point shortcut there.
         for p in &pts {
-            assert_eq!(o.holds_all(std::slice::from_ref(p)), o.contains_xy(*p), "case {case}: {p:?}");
+            assert_eq!(
+                o.holds_all(std::slice::from_ref(p)),
+                o.contains_xy(*p),
+                "case {case}: {p:?}"
+            );
         }
         if plain { yes += 1 } else { no += 1 }
     }
-    assert!(yes > 400 && no > 400, "both answers are exercised: {yes} {no}");
-    assert!(Loop { pts: Vec::new() }.holds_all(&[]), "no point is held by every loop");
+    assert!(
+        yes > 400 && no > 400,
+        "both answers are exercised: {yes} {no}"
+    );
+    assert!(
+        Loop { pts: Vec::new() }.holds_all(&[]),
+        "no point is held by every loop"
+    );
 }
 
 /// #7121: a slicer section of an engraved letter nests a long hole loop in
@@ -96,5 +119,8 @@ fn a_long_hole_in_a_long_outer_loop_is_nested_in_one_sweep() {
     let region = region.expect("section");
     assert_eq!(region.loops().len(), 2, "the hole stays a hole");
     assert!(!region.contains(Point2::new(0.0, 0.0)) && region.contains(Point2::new(10.0, 0.0)));
-    assert!(read <= 20 * 2 * n, "{read} edge reads for two loops of {n} points");
+    assert!(
+        read <= 20 * 2 * n,
+        "{read} edge reads for two loops of {n} points"
+    );
 }

@@ -49,7 +49,9 @@ pub(crate) fn card(screen: Rect) -> Rect {
 /// The card, or the `large` one.
 #[must_use]
 pub(crate) fn card_of(screen: Rect, large: bool) -> Rect {
-    let size = (screen.size() - AROUND).min(if large { MAX_LARGE } else { MAX_SIZE }).max(Vec2::splat(320.0));
+    let size = (screen.size() - AROUND)
+        .min(if large { MAX_LARGE } else { MAX_SIZE })
+        .max(Vec2::splat(320.0));
     Rect::from_center_size(screen.center(), size)
 }
 
@@ -67,14 +69,31 @@ pub(crate) fn window<S>(
     let card = card_of(ctx.content_rect(), frame.large);
     let t = Tokens::get();
     // The card less the kit's title row, footer band, body margins and edge.
-    let body_h = (card.height() - t.form_header_height - t.form_footer_height - 2.0 * t.space_12 - 2.0).max(0.0);
+    let body_h =
+        (card.height() - t.form_header_height - t.form_footer_height - 2.0 * t.space_12 - 2.0)
+            .max(0.0);
     let cell = RefCell::new(state);
     // Escape ends an open menu of the window first; the next one closes it.
-    let menu = (egui::Popup::is_any_open(ctx) || Menu::any_open(ctx)) && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let menu = (egui::Popup::is_any_open(ctx) || Menu::any_open(ctx))
+        && ctx.input(|i| i.key_pressed(egui::Key::Escape));
     // The kit takes Enter after the body, so that it never picks the primary.
     // The footer's own menus and buttons still need it, and so does a window
     // that stands over this one.
-    let enter: Vec<egui::Event> = ctx.input(|i| i.events.iter().filter(|e| matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })).cloned().collect());
+    let enter: Vec<egui::Event> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Enter,
+                        ..
+                    }
+                )
+            })
+            .cloned()
+            .collect()
+    });
     let top = kit_window::is_top(ctx, frame.id);
     let (closed, action) = kit_window::library(
         ctx,
@@ -99,7 +118,14 @@ pub(crate) fn window<S>(
     if !top {
         restore(ctx, &enter);
     }
-    (closed, if menu && action == Action::Cancel { Action::None } else { action })
+    (
+        closed,
+        if menu && action == Action::Cancel {
+            Action::None
+        } else {
+            action
+        },
+    )
 }
 
 /// Put the key events `held` back into this frame's input, once.
@@ -115,10 +141,22 @@ fn restore(ctx: &egui::Context, held: &[egui::Event]) {
 
 /// The page switch at the top of a body block `height` tall. Returns whether
 /// the page changed, and the rect under the switch.
-pub(crate) fn pages(ui: &mut Ui, (salt, id): (&str, &str), names: &[&str], page: &mut usize, height: f32) -> (bool, Rect) {
+pub(crate) fn pages(
+    ui: &mut Ui,
+    (salt, id): (&str, &str),
+    names: &[&str],
+    page: &mut usize,
+    height: f32,
+) -> (bool, Rect) {
     let t = Tokens::get();
-    let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
-    let changed = place(ui, salt, room, |ui| PageSwitch::new(id, names).show(ui, page));
-    let below = Rect::from_min_max(pos2(room.left(), room.top() + t.control_height + t.space_2), room.max);
+    let (room, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+    let changed = place(ui, salt, room, |ui| {
+        PageSwitch::new(id, names).show(ui, page)
+    });
+    let below = Rect::from_min_max(
+        pos2(room.left(), room.top() + t.control_height + t.space_2),
+        room.max,
+    );
     (changed, below)
 }

@@ -89,7 +89,10 @@ impl super::Rest<'_, '_> {
     /// This rest with an island cache of `max_edges`, for the tests that
     /// compare the findings with and without evictions.
     pub(in crate::verify) fn with_island_budget(self, max_edges: usize) -> Self {
-        Self { island_cache: IslandCache::with_budget(max_edges), ..self }
+        Self {
+            island_cache: IslandCache::with_budget(max_edges),
+            ..self
+        }
     }
 
     /// How many sections the island cache evicted.
@@ -125,7 +128,10 @@ mod tests {
         assert_eq!((cache.edges.get(), cache.evictions.get()), (8, 1));
         assert!(cache.get(1).is_none(), "oldest live slice evicted");
         assert!(cache.get(2).is_some() && cache.get(3).is_some());
-        assert!(matches!(cache.get(99), Some(None)), "failed tombstone kept forever");
+        assert!(
+            matches!(cache.get(99), Some(None)),
+            "failed tombstone kept forever"
+        );
     }
 
     /// Many planes of a ramp hold the one section of their slab. They fill
@@ -144,6 +150,9 @@ mod tests {
         cache.insert(3, Some(square(40.0)), false);
         assert_eq!((cache.edges.get(), cache.evictions.get()), (8, 1));
         assert!(cache.get(1).is_none(), "only an own section is evicted");
-        assert!((100..200).all(|key| cache.get(key).is_some()), "no shared section is evicted");
+        assert!(
+            (100..200).all(|key| cache.get(key).is_some()),
+            "no shared section is evicted"
+        );
     }
 }

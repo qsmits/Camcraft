@@ -44,7 +44,11 @@ fn circle_cw(cx: f64, cy: f64, r: f64, segs: usize) -> Vec<(f64, f64)> {
 }
 
 fn plate_state() -> State {
-    let mut tris = ring_walls(&[(0.0, 0.0), (100.0, 0.0), (100.0, 80.0), (0.0, 80.0)], 0.0, 10.0);
+    let mut tris = ring_walls(
+        &[(0.0, 0.0), (100.0, 0.0), (100.0, 80.0), (0.0, 80.0)],
+        0.0,
+        10.0,
+    );
     for cy in [20.0, 60.0] {
         tris.extend(ring_walls(&circle_cw(20.0, cy, 3.0, 24), 0.0, 10.0));
         tris.extend(ring_walls(&circle_cw(50.0, cy, 3.3, 24), 0.0, 6.0));
@@ -52,11 +56,23 @@ fn plate_state() -> State {
         tris.extend(ring_walls(&circle_cw(80.0, cy, 2.5, 24), 0.0, 10.0));
     }
     let mut state = State::new();
-    let mesh = Mesh { facets: tris.into(), solids: Default::default() };
-    state.history.execute(&state.world, ImportModel::from_mesh("plate", mesh));
+    let mesh = Mesh {
+        facets: tris.into(),
+        solids: Default::default(),
+    };
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("plate", mesh));
     for name in ["DR-0600", "DR-0660", "TAP-M6"] {
-        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
-        state.history.execute(&state.world, AddTool::new(&state.world, name, t).expect("add tool"));
+        let t = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("catalog tool");
+        state.history.execute(
+            &state.world,
+            AddTool::new(&state.world, name, t).expect("add tool"),
+        );
     }
     state.doc_version += 1;
     state
@@ -83,9 +99,15 @@ fn detect_groups_holes_and_creates_one_operation_per_group_in_one_undo_step() {
     assert_eq!(groups[2].hole_type, HoleType::Counterbored);
 
     let row0 = model_holes_row_text(0, &groups[0], HoleOpKind::Tap, Unit::Millimeters);
-    assert!(row0.contains("5.00") && row0.contains("tapped") && row0.contains("Tap"), "{row0}");
+    assert!(
+        row0.contains("5.00") && row0.contains("tapped") && row0.contains("Tap"),
+        "{row0}"
+    );
     let row1 = model_holes_row_text(1, &groups[1], HoleOpKind::Drill, Unit::Millimeters);
-    assert!(row1.contains("6.00") && row1.contains("through") && row1.contains("Drill"), "{row1}");
+    assert!(
+        row1.contains("6.00") && row1.contains("through") && row1.contains("Drill"),
+        "{row1}"
+    );
 
     state.create_all_hole_groups("plate");
     state.drain_actions();
@@ -98,7 +120,10 @@ fn detect_groups_holes_and_creates_one_operation_per_group_in_one_undo_step() {
             let e = model::find_by_name(&state.world, name).expect("op");
             matches!(
                 model::operation_of(&state.world, &e).expect("op").params,
-                OpParams::Drill { cycle: CycleChoice::Tap, .. }
+                OpParams::Drill {
+                    cycle: CycleChoice::Tap,
+                    ..
+                }
             )
         })
         .count();

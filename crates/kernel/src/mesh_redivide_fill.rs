@@ -94,7 +94,8 @@ fn in_circle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
 /// convex quad. Bounded: at most `n * n` flips (the textbook bound).
 fn flip_to_delaunay(p: &[[f64; 2]], triangles: &mut [[u32; 3]]) {
     let at = |i: u32| p.get(i as usize).copied();
-    let mut owner: HashMap<(u32, u32), usize> = HashMap::with_capacity(triangles.len().saturating_mul(3));
+    let mut owner: HashMap<(u32, u32), usize> =
+        HashMap::with_capacity(triangles.len().saturating_mul(3));
     let mut stack: Vec<(u32, u32)> = Vec::new();
     for (k, t) in triangles.iter().enumerate() {
         for side in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
@@ -104,13 +105,21 @@ fn flip_to_delaunay(p: &[[f64; 2]], triangles: &mut [[u32; 3]]) {
     }
     // The corner of triangle `k` that is not on its side `a b`.
     let apex = |triangles: &[[u32; 3]], k: usize, a: u32, b: u32| {
-        triangles.get(k).and_then(|t| t.iter().copied().find(|i| *i != a && *i != b))
+        triangles
+            .get(k)
+            .and_then(|t| t.iter().copied().find(|i| *i != a && *i != b))
     };
     let mut budget = p.len().saturating_mul(p.len());
     while let Some((a, b)) = stack.pop() {
-        let (Some(&k1), Some(&k2)) = (owner.get(&(a, b)), owner.get(&(b, a))) else { continue };
-        let (Some(c), Some(d)) = (apex(triangles, k1, a, b), apex(triangles, k2, a, b)) else { continue };
-        let (Some(pa), Some(pb), Some(pc), Some(pd)) = (at(a), at(b), at(c), at(d)) else { continue };
+        let (Some(&k1), Some(&k2)) = (owner.get(&(a, b)), owner.get(&(b, a))) else {
+            continue;
+        };
+        let (Some(c), Some(d)) = (apex(triangles, k1, a, b), apex(triangles, k2, a, b)) else {
+            continue;
+        };
+        let (Some(pa), Some(pb), Some(pc), Some(pd)) = (at(a), at(b), at(c), at(d)) else {
+            continue;
+        };
         if !in_circle(pa, pb, pc, pd) || area2(pa, pd, pc) <= 0.0 || area2(pd, pb, pc) <= 0.0 {
             continue;
         }
@@ -143,7 +152,11 @@ mod tests {
     fn strip(n: usize) -> Vec<[f64; 2]> {
         let step = 100.0 / (n - 1) as f64;
         let mut p: Vec<[f64; 2]> = (0..n).map(|i| [i as f64 * step, 0.0]).collect();
-        p.extend((0..n).rev().map(|i| [(i as f64 * step + 0.5 * step).min(100.0), 1.0]));
+        p.extend(
+            (0..n)
+                .rev()
+                .map(|i| [(i as f64 * step + 0.5 * step).min(100.0), 1.0]),
+        );
         p
     }
 
@@ -151,10 +164,16 @@ mod tests {
         let t = fill(p).expect("a simple polygon fills");
         assert_eq!(t.len(), p.len() - 2);
         let area = |t: &[u32; 3]| area2(p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]);
-        assert!(t.iter().all(|t| area(t) >= 0.0), "every triangle counter-clockwise");
+        assert!(
+            t.iter().all(|t| area(t) >= 0.0),
+            "every triangle counter-clockwise"
+        );
         let whole: f64 = (1..p.len() - 1).map(|i| area2(p[0], p[i], p[i + 1])).sum();
         let sum: f64 = t.iter().map(area).sum();
-        assert!((sum - whole).abs() < 1e-9 * whole.abs(), "the triangles cover the polygon: {sum} of {whole}");
+        assert!(
+            (sum - whole).abs() < 1e-9 * whole.abs(),
+            "the triangles cover the polygon: {sum} of {whole}"
+        );
         t
     }
 
@@ -165,7 +184,9 @@ mod tests {
         let longest = t
             .iter()
             .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
-            .map(|(a, b)| (p[a as usize][0] - p[b as usize][0]).hypot(p[a as usize][1] - p[b as usize][1]))
+            .map(|(a, b)| {
+                (p[a as usize][0] - p[b as usize][0]).hypot(p[a as usize][1] - p[b as usize][1])
+            })
             .fold(0.0, f64::max);
         assert!(longest < 1.5, "no side runs along the strip: {longest}");
     }
@@ -186,7 +207,8 @@ mod tests {
         for i in 0..n {
             let side = (i, (i + 1) % n);
             assert!(
-                t.iter().any(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].contains(&side)),
+                t.iter()
+                    .any(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].contains(&side)),
                 "boundary side {side:?} is a triangle's side"
             );
         }
@@ -195,7 +217,10 @@ mod tests {
     #[test]
     fn a_polygon_that_cannot_be_filled_is_refused() {
         // A bow tie: its sides cross.
-        assert_eq!(fill(&[[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]]), None);
+        assert_eq!(
+            fill(&[[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]]),
+            None
+        );
         assert_eq!(fill(&[[0.0, 0.0], [1.0, 0.0]]), None);
         assert_eq!(fill(&[[0.0, 0.0], [1.0, 0.0], [f64::NAN, 1.0]]), None);
         assert_eq!(fill(&vec![[0.0, 0.0]; MAX_FILL_VERTICES + 1]), None);

@@ -29,8 +29,16 @@ fn batch_runs_kernel_and_release_and_slow_list_are_unchanged() {
     let b = plan::batch(&root);
     assert!(b.steps.iter().any(|s| s.name.starts_with("kernel suites")));
     let r = plan::release(&root);
-    assert!(r.steps.iter().any(|s| s.name.starts_with("kernel suites: ")));
-    assert!(plan::SLOW_BINARIES.iter().all(|k| !k.starts_with("kernel:")));
+    assert!(
+        r.steps
+            .iter()
+            .any(|s| s.name.starts_with("kernel suites: "))
+    );
+    assert!(
+        plan::SLOW_BINARIES
+            .iter()
+            .all(|k| !k.starts_with("kernel:"))
+    );
 }
 
 #[test]
@@ -58,8 +66,14 @@ fn failed_reads_the_logs_of_an_earlier_run() {
     assert!(log_failed("error: could not compile `x`\n"));
     assert!(!log_failed("test result: ok. 3 passed\n"));
     let logs = vec![
-        ("01-geometry_suites.log".to_string(), "test result: ok.\n".to_string()),
-        ("02-kernel_suites.log".to_string(), "test result: FAILED. 0 passed\n".to_string()),
+        (
+            "01-geometry_suites.log".to_string(),
+            "test result: ok.\n".to_string(),
+        ),
+        (
+            "02-kernel_suites.log".to_string(),
+            "test result: FAILED. 0 passed\n".to_string(),
+        ),
         ("notes.log".to_string(), "error: x\n".to_string()),
     ];
     let stems = failed_stems(&logs);
@@ -101,11 +115,19 @@ fn the_gate_lists_name_every_workspace_crate() {
         .collect();
     let all: std::collections::BTreeSet<&str> = plan::ALL_CRATES.iter().copied().collect();
     assert_eq!(members, all, "the root members and ALL_CRATES differ");
-    let batch: Vec<&str> = plan::ALL_CRATES.iter().copied().filter(|d| *d != "ui").collect();
+    let batch: Vec<&str> = plan::ALL_CRATES
+        .iter()
+        .copied()
+        .filter(|d| *d != "ui")
+        .collect();
     assert_eq!(plan::BATCH_CRATES, batch.as_slice());
     let mut clippy: Vec<&str> = plan::CLIPPY.to_vec();
     clippy.sort_unstable();
-    let mut want: Vec<&str> = plan::ALL_CRATES.iter().copied().filter(|d| *d != "kernel").collect();
+    let mut want: Vec<&str> = plan::ALL_CRATES
+        .iter()
+        .copied()
+        .filter(|d| *d != "kernel")
+        .collect();
     want.sort_unstable();
     assert_eq!(clippy, want);
 }

@@ -36,7 +36,17 @@ pub(super) fn plan_cleanup(
     climb: bool,
     t: &AdaptiveTrochParams,
 ) -> Result<(Vec<CleanChain>, Region), GenError> {
-    plan_cleanup_step(center, reach, used_center, cleared, d, optimal_load, climb, t, 1.0)
+    plan_cleanup_step(
+        center,
+        reach,
+        used_center,
+        cleared,
+        d,
+        optimal_load,
+        climb,
+        t,
+        1.0,
+    )
 }
 
 /// [`plan_cleanup`] with its peel step scaled by `step_scale` (#3849:
@@ -65,26 +75,38 @@ pub(super) fn plan_cleanup_step(
         return Ok((Vec::new(), cur_cleared));
     }
     let air0 = cur_cleared.offset(-(r + 0.02))?.intersect(&raw_center)?;
-    let air0 = if air0.is_empty() { cur_used.intersect(&raw_center)? } else { air0 };
+    let air0 = if air0.is_empty() {
+        cur_used.intersect(&raw_center)?
+    } else {
+        air0
+    };
     if air0.is_empty() {
         return Ok((Vec::new(), cur_cleared));
     }
     // Round acute (< ~81 deg) convex corners by corner_radius and 90-deg corners lightly (0.15*r)
     // so sharp corner cusps stay under 90 deg while narrow bridges stay open and rest matches HSM.
     let rho_acute = corner_radius(center, r);
-    let safe_center = round_acute_corners(&raw_center, rho_acute, 0.20 * r)?.union(&air0)?.intersect(&raw_center)?;
+    let safe_center = round_acute_corners(&raw_center, rho_acute, 0.20 * r)?
+        .union(&air0)?
+        .intersect(&raw_center)?;
     let mut prev_safe = air0.clone();
     // 0.18*r peel steps with 0.20*r 90-deg rounding hold <= 90 deg even into tight neck corners.
     let base_step = load_step(d, optimal_load).min(0.18 * r);
     // A custom contact-angle limit must also bound the cleanup front.
-    let angle_scale = if t.max_engagement < 90.0 { 1.0 - t.max_engagement.to_radians().cos() } else { 1.0 };
+    let angle_scale = if t.max_engagement < 90.0 {
+        1.0 - t.max_engagement.to_radians().cos()
+    } else {
+        1.0
+    };
     let engagement_step = 0.18 * r * angle_scale;
     let step = (base_step.min(engagement_step) * step_scale).max(1e-4);
     let max_peel_steps = ((MAX_PEEL_STEPS as f64) / step_scale).ceil().max(1.0) as usize;
     let mut chains = Vec::new();
 
     for k in 1..=max_peel_steps {
-        if uncut.offset(-UNCUT_SKIN_ERODE)?.is_empty() || safe_center.difference(&prev_safe)?.area() < 0.02 {
+        if uncut.offset(-UNCUT_SKIN_ERODE)?.is_empty()
+            || safe_center.difference(&prev_safe)?.area() < 0.02
+        {
             break;
         }
         let a_k = air0.offset(k as f64 * step)?.intersect(&safe_center)?;
@@ -131,7 +153,9 @@ pub(super) fn plan_cleanup_step(
 pub(super) fn cleanup_peck_count(above: f64, z: f64, stepdown: f64) -> Result<usize, GenError> {
     let span = (above - z).max(0.0);
     if !(span.is_finite() && stepdown.is_finite() && stepdown > 0.0) {
-        return Err(GenError::Invalid(format!("clean-up plunge stepdown {stepdown} mm over {span:.3} mm must be finite and positive")));
+        return Err(GenError::Invalid(format!(
+            "clean-up plunge stepdown {stepdown} mm over {span:.3} mm must be finite and positive"
+        )));
     }
     if span <= stepdown + 1e-7 {
         return Ok(1);
@@ -139,7 +163,10 @@ pub(super) fn cleanup_peck_count(above: f64, z: f64, stepdown: f64) -> Result<us
     super::face::pass_budget("stepdown", span, stepdown)?;
     let raw = (span / stepdown).ceil();
     if !raw.is_finite() || raw > super::face::MAX_PASSES {
-        return Err(GenError::Invalid(format!("stepdown {stepdown} mm over {span:.3} mm needs more than {} pecks - raise the stepdown", super::face::MAX_PASSES)));
+        return Err(GenError::Invalid(format!(
+            "stepdown {stepdown} mm over {span:.3} mm needs more than {} pecks - raise the stepdown",
+            super::face::MAX_PASSES
+        )));
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Ok(raw as usize)
@@ -149,14 +176,31 @@ pub(super) fn cleanup_peck_count(above: f64, z: f64, stepdown: f64) -> Result<us
 /// plunge vertically to `z` in G83-style pecks of at most `p.stepdown` (retracting
 /// by rapid to `retract >= near` between pecks so chips clear and no rapid ever
 /// descends under the proved top `above`), feed along `pts`, and retract.
-pub(super) fn emit_cleanup(bld: &mut PathBuilder, chains: &[CleanChain], p: &PocketParams, z: f64, above: f64, hop: f64) -> Result<(), GenError> {
+pub(super) fn emit_cleanup(
+    bld: &mut PathBuilder,
+    chains: &[CleanChain],
+    p: &PocketParams,
+    z: f64,
+    above: f64,
+    hop: f64,
+) -> Result<(), GenError> {
     let has_chain = chains.iter().any(|ch| !ch.pts.is_empty());
-    let pecks = if has_chain { cleanup_peck_count(above, z, p.stepdown)? } else { 1 };
+    let pecks = if has_chain {
+        cleanup_peck_count(above, z, p.stepdown)?
+    } else {
+        1
+    };
     let p3 = |q: Point2, zz: f64| Point3::new(lattice(q.x), lattice(q.y), lattice(zz));
     let raw_h = p.links.approach.plunge_height;
-    let h = if raw_h.is_finite() && raw_h >= 0.0 { raw_h } else { crate::approach::DEFAULT_PLUNGE_HEIGHT };
+    let h = if raw_h.is_finite() && raw_h >= 0.0 {
+        raw_h
+    } else {
+        crate::approach::DEFAULT_PLUNGE_HEIGHT
+    };
     let auto = p.links.approach.feed_start == crate::feed_start::FeedStart::Auto;
-    let near = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT).min(hop).max(above);
+    let near = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT)
+        .min(hop)
+        .max(above);
     let retract = if auto && h > 0.0 {
         let r = (above + h).min(hop.max(above));
         if r > above + 1e-6 { r } else { hop.max(above) }
@@ -275,13 +319,18 @@ fn bisect_outside(inside: Point2, outside: Point2, mask: &Region) -> Point2 {
 }
 
 fn push_distinct(pts: &mut Vec<Point2>, q: Point2) {
-    if pts.last().is_none_or(|p| (p.x - q.x).hypot(p.y - q.y) > 1e-4) {
+    if pts
+        .last()
+        .is_none_or(|p| (p.x - q.x).hypot(p.y - q.y) > 1e-4)
+    {
         pts.push(q);
     }
 }
 
 fn chain_len(pts: &[Point2]) -> f64 {
-    pts.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
+    pts.windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum()
 }
 
 fn round_acute_corners(reg: &Region, rho_acute: f64, rho_right: f64) -> Result<Region, GenError> {
@@ -353,46 +402,115 @@ mod tests {
 
     fn test_params(stepdown: f64, plunge_height: f64) -> PocketParams {
         let mut links = Links::ROUGH3D;
-        links.approach = Approach { plunge_height, ..Approach::DEFAULT };
+        links.approach = Approach {
+            plunge_height,
+            ..Approach::DEFAULT
+        };
         PocketParams {
-            blend_radius: None, tool_diameter: 6.0, stepover: 2.0, stock_to_leave: 0.0,
-            clearance_z: 10.0, top_z: 0.0, bottom_z: -10.0, stepdown,
-            feed: 800.0, plunge_feed: 200.0, climb: true, strategy: PocketStrategy::Adaptive,
-            retract_z: Some(5.0), entry: Entry3D::Helix, helix_radius: 1.0,
-            optimal_load: DEFAULT_OPTIMAL_LOAD, blend_turns: false, links,
+            blend_radius: None,
+            tool_diameter: 6.0,
+            stepover: 2.0,
+            stock_to_leave: 0.0,
+            clearance_z: 10.0,
+            top_z: 0.0,
+            bottom_z: -10.0,
+            stepdown,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            climb: true,
+            strategy: PocketStrategy::Adaptive,
+            retract_z: Some(5.0),
+            entry: Entry3D::Helix,
+            helix_radius: 1.0,
+            optimal_load: DEFAULT_OPTIMAL_LOAD,
+            blend_turns: false,
+            links,
         }
     }
 
     #[test]
     fn emit_cleanup_retracts_between_pecks_and_never_splits_into_collinear_feeds() {
-        let ch = [CleanChain { pts: vec![Point2::new(1.0, 2.0), Point2::new(4.0, 2.0)] }];
+        let ch = [CleanChain {
+            pts: vec![Point2::new(1.0, 2.0), Point2::new(4.0, 2.0)],
+        }];
         // 10 mm span at 3.3334 mm stepdown -> 3 pecks, 2 chip-breaking retracts.
         let mut bld = PathBuilder::new(Point3::new(0.0, 0.0, 5.0));
         emit_cleanup(&mut bld, &ch, &test_params(3.3334, 2.0), -10.0, 0.0, 5.0).expect("3 pecks");
         let path = bld.finish();
-        let at_start: Vec<_> = path.moves.iter().filter(|m| m.from.x == 1.0 && m.to.x == 1.0 && m.from.y == 2.0 && m.to.y == 2.0).collect();
-        let plunges = at_start.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z).count();
-        let retracts = at_start.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z > m.from.z && m.to.z >= 2.0 - 1e-6).count();
-        let rapid_below_above = at_start.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < 0.0).count();
-        assert_eq!((plunges, retracts, rapid_below_above), (3, 2, 0), "{at_start:?}");
+        let at_start: Vec<_> = path
+            .moves
+            .iter()
+            .filter(|m| m.from.x == 1.0 && m.to.x == 1.0 && m.from.y == 2.0 && m.to.y == 2.0)
+            .collect();
+        let plunges = at_start
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z)
+            .count();
+        let retracts = at_start
+            .iter()
+            .filter(|m| m.kind == MoveKind::Rapid && m.to.z > m.from.z && m.to.z >= 2.0 - 1e-6)
+            .count();
+        let rapid_below_above = at_start
+            .iter()
+            .filter(|m| m.kind == MoveKind::Rapid && m.to.z < 0.0)
+            .count();
+        assert_eq!(
+            (plunges, retracts, rapid_below_above),
+            (3, 2, 0),
+            "{at_start:?}"
+        );
         for w in path.moves.windows(2) {
-            let v = |m: &crate::cl::Move| m.kind == MoveKind::Feed && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z;
-            assert!(!(v(&w[0]) && v(&w[1])), "consecutive vertical feeds without retract: {:?} -> {:?}", w[0], w[1]);
+            let v = |m: &crate::cl::Move| {
+                m.kind == MoveKind::Feed
+                    && m.from.x == m.to.x
+                    && m.from.y == m.to.y
+                    && m.to.z < m.from.z
+            };
+            assert!(
+                !(v(&w[0]) && v(&w[1])),
+                "consecutive vertical feeds without retract: {:?} -> {:?}",
+                w[0],
+                w[1]
+            );
         }
-        assert!(path.notes.iter().any(|n| n.contains("pecked one stepdown at a time")), "{:?}", path.notes);
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains("pecked one stepdown at a time")),
+            "{:?}",
+            path.notes
+        );
         // Zero plunge_height still retracts to hop between pecks with no rapid back into the bore.
         let mut b0 = PathBuilder::new(Point3::new(0.0, 0.0, 5.0));
         emit_cleanup(&mut b0, &ch, &test_params(3.3334, 0.0), -10.0, 0.0, 5.0).expect("hop pecks");
         let p0 = b0.finish();
-        let r0 = p0.moves.iter().filter(|m| m.kind == MoveKind::Rapid && m.from.x == 1.0 && m.to.x == 1.0 && m.to.z >= 5.0 - 1e-6 && m.to.z > m.from.z).count();
-        assert_eq!(r0, 2, "zero plunge_height must retract to hop: {:?}", p0.moves);
+        let r0 = p0
+            .moves
+            .iter()
+            .filter(|m| {
+                m.kind == MoveKind::Rapid
+                    && m.from.x == 1.0
+                    && m.to.x == 1.0
+                    && m.to.z >= 5.0 - 1e-6
+                    && m.to.z > m.from.z
+            })
+            .count();
+        assert_eq!(
+            r0, 2,
+            "zero plunge_height must retract to hop: {:?}",
+            p0.moves
+        );
         // Single-stepdown plunge does not emit a peck retract or peck note.
         let mut b1 = PathBuilder::new(Point3::new(0.0, 0.0, 5.0));
         emit_cleanup(&mut b1, &ch, &test_params(3.0, 2.0), -3.0, 0.0, 5.0).expect("single plunge");
         assert!(b1.finish().notes.is_empty());
         // Over-budget carried-stock span is refused before emitting any move (never reduces peck count).
         let mut b2 = PathBuilder::new(Point3::new(0.0, 0.0, 205.0));
-        let err = emit_cleanup(&mut b2, &ch, &test_params(0.001, 2.0), 0.0, 200.0, 205.0).expect_err("must refuse 200,000 pecks");
-        assert!(err.to_string().contains("stepdown") && b2.finish().moves.is_empty(), "unexpected error or emitted moves: {err}");
+        let err = emit_cleanup(&mut b2, &ch, &test_params(0.001, 2.0), 0.0, 200.0, 205.0)
+            .expect_err("must refuse 200,000 pecks");
+        assert!(
+            err.to_string().contains("stepdown") && b2.finish().moves.is_empty(),
+            "unexpected error or emitted moves: {err}"
+        );
     }
 }

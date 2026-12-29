@@ -44,7 +44,14 @@ impl State<'_> {
             let joint_opt: Option<Vec<Point2>> = if dist(last_end, piece[0]) <= 1e-4 {
                 Some(Vec::new())
             } else if dist(last_end, piece[0]) <= 5.0 * d
-                && let Some(ch) = chord(&self.ras, &self.kept, self.center, last_end, piece[0], (self.s.r, self.rim, link_lim))
+                && let Some(ch) = chord(
+                    &self.ras,
+                    &self.kept,
+                    self.center,
+                    last_end,
+                    piece[0],
+                    (self.s.r, self.rim, link_lim),
+                )
             {
                 let n = ch.len();
                 Some(ch.into_iter().skip(1).take(n.saturating_sub(2)).collect())
@@ -52,7 +59,14 @@ impl State<'_> {
                 && let Some(t) = self.tail
                 && let Some(prev_run) = last.get(t..)
             {
-                link(&self.ras, &self.kept, self.center, prev_run, piece[0], (self.s.r, self.rim, link_lim))
+                link(
+                    &self.ras,
+                    &self.kept,
+                    self.center,
+                    prev_run,
+                    piece[0],
+                    (self.s.r, self.rim, link_lim),
+                )
             } else {
                 None
             };
@@ -74,7 +88,8 @@ impl State<'_> {
                     let mut b_trial = self.ras.clone();
                     let before = b_trial.standing();
                     let bwk = b_trial.walk_until(&combined, self.read, self.bound + 1e-9);
-                    if bwk.0 <= self.bound + 1e-9 && before.saturating_sub(b_trial.standing()) >= 2 {
+                    if bwk.0 <= self.bound + 1e-9 && before.saturating_sub(b_trial.standing()) >= 2
+                    {
                         note_worst(&mut self.worst, bwk);
                         self.ras = b_trial;
                         self.kept.add(&bridge);
@@ -121,7 +136,11 @@ impl State<'_> {
     /// Fallback constant-engagement front pass (`loops::cleared_loops` on
     /// `active ∪ part`) for any irregular cusp or residual pocket not covered
     /// by conformal offsets or trochoid channels.
-    pub(super) fn step_fallback_front(&mut self, domain: &Region, start_rung: &mut usize) -> Result<bool, GenError> {
+    pub(super) fn step_fallback_front(
+        &mut self,
+        domain: &Region,
+        start_rung: &mut usize,
+    ) -> Result<bool, GenError> {
         if self.tick_work(self.poly_weight * 8) {
             return Ok(false);
         }
@@ -137,7 +156,11 @@ impl State<'_> {
                 return Ok(false);
             }
             let e = (self.s.r - d * self.s.load * f).max(0.02 * self.s.r);
-            let loop_smooth = if ri >= 3 { self.s.smooth.min(0.20 * self.s.r) } else { self.s.smooth.min(0.35 * self.s.r) };
+            let loop_smooth = if ri >= 3 {
+                self.s.smooth.min(0.20 * self.s.r)
+            } else {
+                self.s.smooth.min(0.35 * self.s.r)
+            };
             let room = loops::cleared_loops(
                 &solid,
                 e,
@@ -159,16 +182,25 @@ impl State<'_> {
             segs.sort_by(|a, b| len(b).total_cmp(&len(a)));
             let last_rung = ri + 1 == THIN_STEPS.len();
             for seg_pts in &segs {
-                let sc = pass_cut_scales(seg_pts, &self.thin_feats, self.height_mm, d, &self.policy);
+                let sc =
+                    pass_cut_scales(seg_pts, &self.thin_feats, self.height_mm, d, &self.policy);
                 for raw in self.kept.split(seg_pts) {
                     if raw.len() < 2 {
                         continue;
                     }
                     let prep = if self.ras.disc_clear(raw[0], self.s.r) {
                         raw
-                    } else if let Some(led) =
-                        lead_from_air(&raw, &self.ras, &self.kept, self.center, self.s.r, self.w * f, self.rim, self.bound, self.s.climb)
-                    {
+                    } else if let Some(led) = lead_from_air(
+                        &raw,
+                        &self.ras,
+                        &self.kept,
+                        self.center,
+                        self.s.r,
+                        self.w * f,
+                        self.rim,
+                        self.bound,
+                        self.s.climb,
+                    ) {
                         led
                     } else {
                         continue;
@@ -180,7 +212,8 @@ impl State<'_> {
                     } else {
                         let mut pt = self.ras.clone();
                         let (pref, _) = safe_prefix(&prep, &mut pt, self.read, self.bound + 1e-9);
-                        (pref.len() >= 2 && self.ras.standing().saturating_sub(pt.standing()) >= 4).then_some((pref, pt))
+                        (pref.len() >= 2 && self.ras.standing().saturating_sub(pt.standing()) >= 4)
+                            .then_some((pref, pt))
                     };
                     if let Some((piece, next_ras)) = cand {
                         if self.thr > self.ras.h {
@@ -189,13 +222,18 @@ impl State<'_> {
                             }
                             let (_, next_pcs) = self.wall_map.describe_raster(&next_ras);
                             if let Some(bad) = next_pcs.iter().find(|p| {
-                                !p.backed && p.thin && p.wrap_deg > self.policy.wrap_trigger_deg && p.attachment_mm < 2.0 * self.thr
+                                !p.backed
+                                    && p.thin
+                                    && p.wrap_deg > self.policy.wrap_trigger_deg
+                                    && p.attachment_mm < 2.0 * self.thr
                             }) {
                                 if !last_rung {
                                     continue;
                                 }
                                 let cap_r = self.s.r.max(2.0 * self.thr);
-                                if let Some(cap) = support_cap(&active, self.part, bad.centroid, cap_r, 0.05)? {
+                                if let Some(cap) =
+                                    support_cap(&active, self.part, bad.centroid, cap_r, 0.05)?
+                                {
                                     self.reserved_caps.push(cap);
                                     self.half_moons += 1;
                                     return Ok(true);
@@ -233,7 +271,8 @@ impl State<'_> {
                     if run.len() < 2 {
                         continue;
                     }
-                    let sc = pass_cut_scales(&run, &self.thin_feats, self.height_mm, d, &self.policy);
+                    let sc =
+                        pass_cut_scales(&run, &self.thin_feats, self.height_mm, d, &self.policy);
                     for piece in self.kept.split(&run) {
                         if piece.len() < 2 {
                             continue;
@@ -247,7 +286,8 @@ impl State<'_> {
                             let _ = self.commit_piece(piece, sc, true, true)?;
                         } else {
                             let mut pt = self.ras.clone();
-                            let (pref, _) = safe_prefix(&piece, &mut pt, self.read, self.bound + 1e-9);
+                            let (pref, _) =
+                                safe_prefix(&piece, &mut pt, self.read, self.bound + 1e-9);
                             if pref.len() >= 2 {
                                 let _ = self.commit_piece(pref, sc, true, true)?;
                             }
@@ -314,13 +354,21 @@ pub(super) fn lead_from_air(
             let mut best: Option<(f64, f64, Point2)> = None;
             for sk in 0..=10 {
                 let gj = (g + ds * (0.1 - 1.1 * sk as f64 / 10.0)).max(0.0);
-                let q = if gj > 1e-6 { Point2::new(dense[i].x + ni.x * gj, dense[i].y + ni.y * gj) } else { dense[i] };
-                if !(center.contains(q) && chord_clears(center, prev, q)) || kept.crosses_any(&[prev, q]) {
+                let q = if gj > 1e-6 {
+                    Point2::new(dense[i].x + ni.x * gj, dense[i].y + ni.y * gj)
+                } else {
+                    dense[i]
+                };
+                if !(center.contains(q) && chord_clears(center, prev, q))
+                    || kept.crosses_any(&[prev, q])
+                {
                     continue;
                 }
                 let deg = stock.peek(&[prev, q], rim, 0.1 * r);
                 let fits = deg <= lim;
-                if best.is_none_or(|(bd, bg, _)| (fits && (gj < bg || bd > lim)) || (!fits && bd > lim && deg < bd)) {
+                if best.is_none_or(|(bd, bg, _)| {
+                    (fits && (gj < bg || bd > lim)) || (!fits && bd > lim && deg < bd)
+                }) {
                     best = Some((deg, gj, q));
                 }
             }
@@ -359,7 +407,10 @@ pub(super) fn trim_front_prefix(pts: &[Point2], skip_dist: f64) -> Option<Vec<Po
         let seg_l = dist(pts[i - 1], pts[i]);
         if acc + seg_l >= skip_dist {
             let t = ((skip_dist - acc) / seg_l.max(1e-12)).clamp(0.0, 1.0);
-            let p_start = Point2::new(pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t);
+            let p_start = Point2::new(
+                pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t,
+                pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t,
+            );
             let mut out = Vec::with_capacity(pts.len() - i + 1);
             out.push(p_start);
             if dist(p_start, pts[i]) > 1e-6 {

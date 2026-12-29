@@ -61,7 +61,10 @@ fn stream_sections(origin: [f64; 3]) -> (Vec<Vec<StreamMove>>, Vec<Vec<String>>)
                     let after_cut = i > 0 && !moves[i - 1].0;
                     !(drill && m.0 && after_cut && up)
                 };
-                cur = (0..moves.len()).filter(|&i| keep(i)).map(|i| moves[i]).collect();
+                cur = (0..moves.len())
+                    .filter(|&i| keep(i))
+                    .map(|i| moves[i])
+                    .collect();
                 kinds.clear();
                 sections.push(std::mem::take(&mut cur));
                 cycles.push(std::mem::take(&mut cyc));
@@ -125,7 +128,11 @@ fn klartext_cycle_golden_reads_back_into_the_stream_motion_and_cycles() {
     }
     // The program ends with the final retract M140 MB MAX (#6547): one rapid to the top.
     assert_eq!(at + 1, got.len(), "moves after the last stream section");
-    assert!(got[at].kind == MoveKind::Rapid && near(got[at].to.z, 100.0), "{:?}", got[at]);
+    assert!(
+        got[at].kind == MoveKind::Rapid && near(got[at].to.z, 100.0),
+        "{:?}",
+        got[at]
+    );
 
     // The cycle records: the post writes DRILL as cycle 200, TAP as 207 and
     // FLOATINGTAP as 206; PECK and DEEP are written as explicit L blocks.
@@ -151,10 +158,21 @@ fn klartext_cycle_golden_reads_back_into_the_stream_motion_and_cycles() {
         };
         let w = |k: &str| word(&toks, k).expect("cycle word");
         assert_eq!(c.kind, kind, "{l}");
-        assert!(near(c.xy.x, w("X") - origin[0]) && near(c.xy.y, w("Y") - origin[1]), "{l}");
+        assert!(
+            near(c.xy.x, w("X") - origin[0]) && near(c.xy.y, w("Y") - origin[1]),
+            "{l}"
+        );
         assert!(near(c.r_z, w("R") - origin[2]), "{l}: r_z {}", c.r_z);
-        assert!(near(c.bottom_z, w("Z") - origin[2]), "{l}: bottom {}", c.bottom_z);
-        assert!(near(c.entry_z, w("ENTRY") - origin[2]), "{l}: entry {}", c.entry_z);
+        assert!(
+            near(c.bottom_z, w("Z") - origin[2]),
+            "{l}: bottom {}",
+            c.bottom_z
+        );
+        assert!(
+            near(c.entry_z, w("ENTRY") - origin[2]),
+            "{l}: entry {}",
+            c.entry_z
+        );
         assert!(near(c.dwell, w("P")), "{l}: dwell {}", c.dwell);
     }
 
@@ -169,7 +187,10 @@ fn klartext_cycle_golden_reads_back_into_the_stream_motion_and_cycles() {
     let d = p.dwells[0];
     assert!(near(d.seconds, word(&toks, "P").expect("P")), "{d:?}");
     let after = p.sections[d.section].toolpath.moves[d.after_move.expect("after a move")];
-    assert!(near(after.to.z, word(&toks, "Z").expect("Z") - origin[2]), "{after:?}");
+    assert!(
+        near(after.to.z, word(&toks, "Z").expect("Z") - origin[2]),
+        "{after:?}"
+    );
 
     // Program facts: tools 3, 4 and 5; one stop for each M0 block; M2 end.
     assert_eq!(p.tools, vec![3, 4, 5]);
@@ -198,10 +219,18 @@ fn klartext_every_post_golden_reads_back_without_a_refused_block() {
         let nc = std::fs::read_to_string(&path).expect("a golden");
         let p = ok(&nc);
         assert!(!p.sections.is_empty(), "{}", path.display());
-        names.push(path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string());
+        names.push(
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string(),
+        );
     }
     names.sort();
     for known in ["picomax.nc", "picomax_cycles.nc"] {
-        assert!(names.iter().any(|n| n == known), "{known} missing from {names:?}");
+        assert!(
+            names.iter().any(|n| n == known),
+            "{known} missing from {names:?}"
+        );
     }
 }

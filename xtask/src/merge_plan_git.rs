@@ -48,11 +48,17 @@ pub struct Args {
 }
 
 fn take(it: &mut std::slice::Iter<'_, String>, flag: &str) -> Result<String, String> {
-    it.next().cloned().ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))
+    it.next()
+        .cloned()
+        .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))
 }
 
 pub fn parse(args: &[String]) -> Result<Args, String> {
-    let mut a = Args { remote: "origin".into(), base: "main".into(), ..Args::default() };
+    let mut a = Args {
+        remote: "origin".into(),
+        base: "main".into(),
+        ..Args::default()
+    };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -66,28 +72,44 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
             "--reviewed" => a.reviewed = Some(take(&mut it, arg)?),
             "--delta" => {
                 let v = take(&mut it, arg)?;
-                a.delta = Some(v.parse().map_err(|_| format!("--delta needs a PR number, got '{v}'"))?);
+                a.delta = Some(
+                    v.parse()
+                        .map_err(|_| format!("--delta needs a PR number, got '{v}'"))?,
+                );
             }
-            s if s.starts_with('-') => return Err(format!("unknown merge-plan option '{s}'\n{USAGE}")),
-            s => a.prs.push(s.parse().map_err(|_| format!("'{s}' is not a PR number\n{USAGE}"))?),
+            s if s.starts_with('-') => {
+                return Err(format!("unknown merge-plan option '{s}'\n{USAGE}"));
+            }
+            s => a.prs.push(
+                s.parse()
+                    .map_err(|_| format!("'{s}' is not a PR number\n{USAGE}"))?,
+            ),
         }
     }
     if a.reviewed_heads {
         if a.delta.is_some() || a.label.is_some() || a.check || a.json {
-            return Err(format!("--reviewed-heads cannot be used with --delta, --label, --check, or --json\n{USAGE}"));
+            return Err(format!(
+                "--reviewed-heads cannot be used with --delta, --label, --check, or --json\n{USAGE}"
+            ));
         }
         if a.prs.len() > 1 {
-            return Err(format!("--reviewed-heads takes at most one PR number\n{USAGE}"));
+            return Err(format!(
+                "--reviewed-heads takes at most one PR number\n{USAGE}"
+            ));
         }
     }
     if a.check && a.delta.is_some() {
         return Err(format!("--check cannot be used with --delta\n{USAGE}"));
     }
     if a.delta.is_some() && a.reviewed.is_none() {
-        return Err(format!("--delta needs --reviewed <sha of the reviewed head>\n{USAGE}"));
+        return Err(format!(
+            "--delta needs --reviewed <sha of the reviewed head>\n{USAGE}"
+        ));
     }
     if a.delta.is_none() && !a.reviewed_heads && a.prs.is_empty() && a.label.is_none() {
-        return Err(format!("give PR numbers, --label, --delta, or --reviewed-heads\n{USAGE}"));
+        return Err(format!(
+            "give PR numbers, --label, --delta, or --reviewed-heads\n{USAGE}"
+        ));
     }
     Ok(a)
 }
@@ -96,7 +118,10 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
 pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
     let a = parse(args)?;
     if a.reviewed_heads {
-        let out = crate::reviewed_heads::run(a.repo.as_deref(), a.prs.first().copied(), |gh_args| gh(root, gh_args))?;
+        let out =
+            crate::reviewed_heads::run(a.repo.as_deref(), a.prs.first().copied(), |gh_args| {
+                gh(root, gh_args)
+            })?;
         print!("{out}");
         return Ok(0);
     }
@@ -111,7 +136,14 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
     let result = plan_for(root, &a, listed);
     cleanup_refs(root, &numbers);
     let plan = result?;
-    print!("{}", if a.json { merge_plan::to_json(&plan) } else { merge_plan::render(&plan) });
+    print!(
+        "{}",
+        if a.json {
+            merge_plan::to_json(&plan)
+        } else {
+            merge_plan::render(&plan)
+        }
+    );
     Ok(if plan.excluded.is_empty() { 0 } else { 1 })
 }
 
@@ -133,7 +165,11 @@ pub(crate) fn gh(root: &Path, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| format!("gh {}: {e}", args.join(" ")))?;
     if !out.status.success() {
-        return Err(format!("gh {} failed: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "gh {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -147,7 +183,10 @@ fn git_status(root: &Path, args: &[&str]) -> Result<(i32, String), String> {
         .envs(IDENTITY)
         .output()
         .map_err(|e| format!("git {}: {e}", args.join(" ")))?;
-    Ok((out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned()))
+    Ok((
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    ))
 }
 
 /// `git -C root <args>`: trimmed stdout; an error when git exits non-zero.
@@ -182,12 +221,22 @@ fn parse_row(line: &str) -> Result<Listed, String> {
         return Err(format!("unexpected gh row: {line}"));
     };
     Ok(Listed {
-        number: number.parse().map_err(|_| format!("bad PR number in gh row: {line}"))?,
+        number: number
+            .parse()
+            .map_err(|_| format!("bad PR number in gh row: {line}"))?,
         title: title.to_string(),
         head_ref: head_ref.to_string(),
         base_ref: base_ref.to_string(),
-        labels: labels.split(',').filter(|l| !l.is_empty()).map(str::to_string).collect(),
-        paths: paths.split('\u{1f}').filter(|p| !p.is_empty()).map(str::to_string).collect(),
+        labels: labels
+            .split(',')
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect(),
+        paths: paths
+            .split('\u{1f}')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect(),
         mergeable: Mergeable::parse(mergeable),
         head: String::new(),
     })
@@ -196,13 +245,25 @@ fn parse_row(line: &str) -> Result<Listed, String> {
 /// Every open PR, as gh lists it now.
 fn fetch_listed(root: &Path, a: &Args) -> Result<Vec<Listed>, String> {
     let mut cmd = vec![
-        "pr", "list", "--state", "open", "--limit", "300", "--json",
-        "number,title,headRefName,baseRefName,files,labels,mergeable", "--jq", JQ,
+        "pr",
+        "list",
+        "--state",
+        "open",
+        "--limit",
+        "300",
+        "--json",
+        "number,title,headRefName,baseRefName,files,labels,mergeable",
+        "--jq",
+        JQ,
     ];
     if let Some(r) = a.repo.as_deref() {
         cmd.extend(["--repo", r]);
     }
-    gh(root, &cmd)?.lines().filter(|l| !l.is_empty()).map(parse_row).collect()
+    gh(root, &cmd)?
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(parse_row)
+        .collect()
 }
 
 /// The open PRs the plan covers: by label, or the numbers given (each must be open). A PR whose `mergeable` is
@@ -221,15 +282,23 @@ fn load(root: &Path, a: &Args) -> Result<Vec<Listed>, String> {
 
 fn select(all: Vec<Listed>, a: &Args) -> Result<Vec<Listed>, String> {
     let mut chosen: Vec<Listed> = if let Some(label) = &a.label {
-        all.into_iter().filter(|p| p.labels.contains(label)).collect()
+        all.into_iter()
+            .filter(|p| p.labels.contains(label))
+            .collect()
     } else {
         let want: BTreeSet<u32> = a.prs.iter().copied().collect();
-        let found: BTreeSet<u32> = all.iter().map(|p| p.number).filter(|n| want.contains(n)).collect();
+        let found: BTreeSet<u32> = all
+            .iter()
+            .map(|p| p.number)
+            .filter(|n| want.contains(n))
+            .collect();
         let missing: Vec<u32> = want.difference(&found).copied().collect();
         if !missing.is_empty() {
             return Err(format!("not open PRs: {missing:?}"));
         }
-        all.into_iter().filter(|p| want.contains(&p.number)).collect()
+        all.into_iter()
+            .filter(|p| want.contains(&p.number))
+            .collect()
     };
     if chosen.is_empty() {
         return Err("no matching open PRs".into());
@@ -248,27 +317,47 @@ struct Sim<'a> {
 
 impl Sim<'_> {
     fn head(&self, pr: u32) -> Result<String, String> {
-        self.heads.get(&pr).cloned().ok_or_else(|| format!("no fetched head for PR #{pr}"))
+        self.heads
+            .get(&pr)
+            .cloned()
+            .ok_or_else(|| format!("no fetched head for PR #{pr}"))
     }
 
     /// The commit of base with `seq` merged in order. Only sequences the planner has seen clean are asked for.
     fn commit_of(&mut self, seq: &[u32]) -> Result<String, String> {
-        let Some((last, rest)) = seq.split_last() else { return Ok(self.base_sha.clone()) };
+        let Some((last, rest)) = seq.split_last() else {
+            return Ok(self.base_sha.clone());
+        };
         if let Some(c) = self.commits.get(seq) {
             return Ok(c.clone());
         }
         let cur = self.commit_of(rest)?;
         let head = self.head(*last)?;
-        let (code, out) = git_status(self.root, &["merge-tree", "--write-tree", "--name-only", "--no-messages", &cur, &head])?;
+        let (code, out) = git_status(
+            self.root,
+            &[
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                &cur,
+                &head,
+            ],
+        )?;
         if code != 0 {
-            return Err(format!("PR #{last} does not merge cleanly in this sequence; the planner should not have asked"));
+            return Err(format!(
+                "PR #{last} does not merge cleanly in this sequence; the planner should not have asked"
+            ));
         }
         let tree = out.lines().next().unwrap_or("").trim().to_string();
         if tree.is_empty() {
             return Err(format!("git merge-tree gave no tree for PR #{last}"));
         }
         let msg = format!("simulated merge of PR {last}");
-        let c = git(self.root, &["commit-tree", &tree, "-p", &cur, "-p", &head, "-m", &msg])?;
+        let c = git(
+            self.root,
+            &["commit-tree", &tree, "-p", &cur, "-p", &head, "-m", &msg],
+        )?;
         self.commits.insert(seq.to_vec(), c.clone());
         Ok(c)
     }
@@ -277,29 +366,56 @@ impl Sim<'_> {
     fn trial(&mut self, onto: &[u32], pr: u32) -> Result<Option<Vec<String>>, String> {
         let cur = self.commit_of(onto)?;
         let head = self.head(pr)?;
-        let (code, out) = git_status(self.root, &["merge-tree", "--write-tree", "--name-only", "--no-messages", &cur, &head])?;
+        let (code, out) = git_status(
+            self.root,
+            &[
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                &cur,
+                &head,
+            ],
+        )?;
         match code {
             0 => Ok(None),
-            1 => Ok(Some(out.lines().skip(1).filter(|l| !l.is_empty()).map(str::to_string).collect())),
+            1 => Ok(Some(
+                out.lines()
+                    .skip(1)
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+            )),
             c => Err(format!("git merge-tree failed (exit {c}) for PR #{pr}")),
         }
     }
 }
 
 fn count(root: &Path, range: &str) -> Result<usize, String> {
-    git(root, &["rev-list", "--count", range])?.parse().map_err(|_| format!("bad commit count for {range}"))
+    git(root, &["rev-list", "--count", range])?
+        .parse()
+        .map_err(|_| format!("bad commit count for {range}"))
 }
 
 /// Fetches the PRs and their base, works out the stack and shared-history facts, then runs the planner.
 fn plan_for(root: &Path, a: &Args, mut listed: Vec<Listed>) -> Result<merge_plan::Plan, String> {
     let (remote, base) = (a.remote.as_str(), a.base.as_str());
-    let refspecs: Vec<String> = listed.iter().map(|p| format!("+refs/pull/{0}/head:refs/merge-plan/{0}", p.number)).collect();
+    let refspecs: Vec<String> = listed
+        .iter()
+        .map(|p| format!("+refs/pull/{0}/head:refs/merge-plan/{0}", p.number))
+        .collect();
     let mut fetch: Vec<&str> = vec!["fetch", "--quiet", remote, base];
     fetch.extend(refspecs.iter().map(String::as_str));
     git(root, &fetch)?;
-    let base_sha = git(root, &["rev-parse", &format!("refs/remotes/{remote}/{base}")])?;
+    let base_sha = git(
+        root,
+        &["rev-parse", &format!("refs/remotes/{remote}/{base}")],
+    )?;
     for p in &mut listed {
-        p.head = git(root, &["rev-parse", &format!("refs/merge-plan/{}", p.number)])?;
+        p.head = git(
+            root,
+            &["rev-parse", &format!("refs/merge-plan/{}", p.number)],
+        )?;
     }
 
     // a must merge before b: b is stacked on a's head branch, or a's head is in b's history.
@@ -309,7 +425,8 @@ fn plan_for(root: &Path, a: &Args, mut listed: Vec<Listed>) -> Result<merge_plan
             if pa.number == pb.number {
                 continue;
             }
-            let linked = pb.base_ref == pa.head_ref || (pa.head != pb.head && is_ancestor(root, &pa.head, &pb.head)?);
+            let linked = pb.base_ref == pa.head_ref
+                || (pa.head != pb.head && is_ancestor(root, &pa.head, &pb.head)?);
             if linked {
                 before.entry(pb.number).or_default().insert(pa.number);
             }
@@ -335,10 +452,12 @@ fn plan_for(root: &Path, a: &Args, mut listed: Vec<Listed>) -> Result<merge_plan
     let mut prs: Vec<Pr> = Vec::new();
     for p in &listed {
         let merge_bases = match p.mergeable {
-            Mergeable::Conflicting => match git_status(root, &["merge-base", "--all", &base_sha, &p.head])? {
-                (0, out) => out.lines().filter(|l| !l.trim().is_empty()).count(),
-                _ => 0,
-            },
+            Mergeable::Conflicting => {
+                match git_status(root, &["merge-base", "--all", &base_sha, &p.head])? {
+                    (0, out) => out.lines().filter(|l| !l.trim().is_empty()).count(),
+                    _ => 0,
+                }
+            }
             Mergeable::Clean | Mergeable::Unknown => 0,
         };
         prs.push(Pr {
@@ -352,8 +471,19 @@ fn plan_for(root: &Path, a: &Args, mut listed: Vec<Listed>) -> Result<merge_plan
     }
     let heads: BTreeMap<u32, String> = listed.iter().map(|p| (p.number, p.head.clone())).collect();
     crate::merge_review::warn(a.repo.as_deref(), &heads, |args| gh(root, args))?;
-    let facts = Facts { base_name: base.to_string(), base_sha: base_sha.clone(), prs, before, shared };
-    let mut sim = Sim { root, base_sha, heads, commits: BTreeMap::new() };
+    let facts = Facts {
+        base_name: base.to_string(),
+        base_sha: base_sha.clone(),
+        prs,
+        before,
+        shared,
+    };
+    let mut sim = Sim {
+        root,
+        base_sha,
+        heads,
+        commits: BTreeMap::new(),
+    };
     if a.check {
         crate::merge_trial::validate(root, &facts, |f| {
             let plan = merge_plan::plan(f, &mut |onto: &[u32], pr: u32| sim.trial(onto, pr))?;
@@ -373,11 +503,19 @@ fn delta(root: &Path, a: &Args, pr: u32, reviewed_arg: &str) -> Result<String, S
     let base_ref = format!("refs/remotes/{remote}/{base}");
     let head = git(root, &["rev-parse", &format!("refs/merge-plan/{pr}")])?;
     let reviewed = git(root, &["rev-parse", reviewed_arg])?;
-    Ok(merge_delta::render(&delta_between(root, base, &base_ref, &head, &reviewed)?))
+    Ok(merge_delta::render(&delta_between(
+        root, base, &base_ref, &head, &reviewed,
+    )?))
 }
 
 /// The class of the commits from `reviewed` to `head`, both in this clone; `base_ref` is the tip of the base branch.
-pub(crate) fn delta_between(root: &Path, base: &str, base_ref: &str, head: &str, reviewed: &str) -> Result<merge_delta::Delta, String> {
+pub(crate) fn delta_between(
+    root: &Path,
+    base: &str,
+    base_ref: &str,
+    head: &str,
+    reviewed: &str,
+) -> Result<merge_delta::Delta, String> {
     let ancestor = is_ancestor(root, reviewed, head)?;
     let mut commits: Vec<Commit> = Vec::new();
     if head != reviewed && ancestor {
@@ -396,16 +534,27 @@ pub(crate) fn delta_between(root: &Path, base: &str, base_ref: &str, head: &str,
                 _ => false,
             };
             let remerge_files = if second_is_base {
-                git(root, &["show", "--remerge-diff", "--format=", "--name-only", sha])?
-                    .lines()
-                    .filter(|l| !l.is_empty())
-                    .map(str::to_string)
-                    .collect()
+                git(
+                    root,
+                    &["show", "--remerge-diff", "--format=", "--name-only", sha],
+                )?
+                .lines()
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect()
             } else {
                 Vec::new()
             };
-            commits.push(Commit { sha: sha.to_string(), subject, parents, second_is_base, remerge_files });
+            commits.push(Commit {
+                sha: sha.to_string(),
+                subject,
+                parents,
+                second_is_base,
+                remerge_files,
+            });
         }
     }
-    Ok(merge_delta::classify(head, reviewed, ancestor, base, &commits))
+    Ok(merge_delta::classify(
+        head, reviewed, ancestor, base, &commits,
+    ))
 }

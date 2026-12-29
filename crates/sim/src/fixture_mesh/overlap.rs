@@ -25,9 +25,9 @@
 //! - **A body wholly inside the other has no crossing.** The caller asks
 //!   that question with a point of the body ([`FixtureMesh::contains`]).
 
-use super::bvh::{boxes_meet, tri_box};
-use super::gjk::{add, cross, dot, on_triangle, scale, sub, V};
 use super::FixtureMesh;
+use super::bvh::{boxes_meet, tri_box};
+use super::gjk::{V, add, cross, dot, on_triangle, scale, sub};
 use crate::geometry::Point3;
 
 /// How far under the two crossing facets the witness is sought, as a
@@ -54,7 +54,8 @@ fn normal(t: &[V; 3]) -> Option<V> {
 /// `na`. None when they are apart, coplanar, or meet in one point only.
 fn crossing(a: &[V; 3], na: V, b: &[V; 3], tol: f64) -> Option<(V, V)> {
     let d = b.map(|p| dot(na, sub(p, a[0])));
-    if d.iter().all(|&x| x > tol) || d.iter().all(|&x| x < -tol) || d.iter().all(|x| x.abs() <= tol) {
+    if d.iter().all(|&x| x > tol) || d.iter().all(|&x| x < -tol) || d.iter().all(|x| x.abs() <= tol)
+    {
         return None;
     }
     let mut ends: [Option<V>; 2] = [None; 2];
@@ -70,7 +71,9 @@ fn crossing(a: &[V; 3], na: V, b: &[V; 3], tol: f64) -> Option<(V, V)> {
             put(add(b[i], scale(sub(b[j], b[i]), d[i] / (d[i] - d[j]))));
         }
     }
-    let [Some(p), Some(q)] = ends else { return None };
+    let [Some(p), Some(q)] = ends else {
+        return None;
+    };
     // Cut the segment to the facet `a`, edge by edge.
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
     for (i, j) in [(0, 1), (1, 2), (2, 0)] {
@@ -91,7 +94,8 @@ fn crossing(a: &[V; 3], na: V, b: &[V; 3], tol: f64) -> Option<(V, V)> {
         }
     }
     let run = sub(q, p);
-    ((t1 - t0) * dot(run, run).sqrt() > tol).then(|| (add(p, scale(run, t0)), add(p, scale(run, t1))))
+    ((t1 - t0) * dot(run, run).sqrt() > tol)
+        .then(|| (add(p, scale(run, t0)), add(p, scale(run, t1))))
 }
 
 impl FixtureMesh {
@@ -104,7 +108,11 @@ impl FixtureMesh {
             return None;
         }
         // The search runs over the smaller mesh and asks the larger one's tree.
-        let (few, many) = if self.len() <= other.len() { (self, other) } else { (other, self) };
+        let (few, many) = if self.len() <= other.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
         let tol = few.pad.max(many.pad);
         let mut hit = None;
         for a in &few.tris {
@@ -113,13 +121,17 @@ impl FixtureMesh {
             many.bvh.walk(
                 |n| boxes_meet(n.lo, n.hi, lo, hi, tol),
                 |t| {
-                    let Some(b) = many.tris.get(t) else { return false };
+                    let Some(b) = many.tris.get(t) else {
+                        return false;
+                    };
                     let (blo, bhi) = tri_box(b);
                     if !boxes_meet(blo, bhi, lo, hi, tol) {
                         return false;
                     }
                     let Some(nb) = normal(b) else { return false };
-                    let Some((p, q)) = crossing(a, na, b, tol) else { return false };
+                    let Some((p, q)) = crossing(a, na, b, tol) else {
+                        return false;
+                    };
                     // The point under the two facets by the same distance:
                     // against the sum of the normals out of the two solids.
                     hit = SIDES.iter().find_map(|&(sa, sb)| {
@@ -128,8 +140,10 @@ impl FixtureMesh {
                         let back = scale(add(oa, ob), -STEP * depth / open);
                         ALONG.iter().find_map(|&s| {
                             let w = add(add(p, scale(sub(q, p), s)), back);
-                            (w.iter().all(|c| c.is_finite()) && few.holds(w, CLEAR * depth) && many.holds(w, CLEAR * depth))
-                                .then(|| Point3::new(w[0], w[1], w[2]))
+                            (w.iter().all(|c| c.is_finite())
+                                && few.holds(w, CLEAR * depth)
+                                && many.holds(w, CLEAR * depth))
+                            .then(|| Point3::new(w[0], w[1], w[2]))
                         })
                     });
                     hit.is_some()
@@ -148,7 +162,11 @@ impl FixtureMesh {
             |n| boxes_meet(n.lo, n.hi, p, p, r),
             |t| {
                 // A collapsed facet lies on the edges of its neighbours.
-                let Some(tri) = self.tris.get(t).filter(|_| !self.flat.get(t).copied().unwrap_or(true)) else {
+                let Some(tri) = self
+                    .tris
+                    .get(t)
+                    .filter(|_| !self.flat.get(t).copied().unwrap_or(true))
+                else {
                     return false;
                 };
                 let (c, _) = on_triangle(sub(tri[0], p), sub(tri[1], p), sub(tri[2], p));

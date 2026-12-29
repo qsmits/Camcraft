@@ -44,7 +44,11 @@ fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
 fn opened_rotary(kind: usize) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
+        shape: StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -54,18 +58,34 @@ fn opened_rotary(kind: usize) -> State {
         .find(|(n, _)| *n == "BN-0600")
         .map(|(_, t)| t)
         .expect("the catalog's ball-nose entry");
+    state.history.execute(
+        &state.world,
+        AddTool::new(&state.world, "BN-0600", ball).expect("tool"),
+    );
+    state.history.execute(
+        &state.world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-20.0, -20.0, 0.0),
+                Point3::new(20.0, 20.0, 10.0),
+            ),
+        ),
+    );
+    state.history.execute(
+        &state.world,
+        CreateOperation::new(
+            &state.world,
+            "Op",
+            "BN-0600",
+            SrcRef::Stock,
+            quick_params(kind),
+        )
+        .expect("operation"),
+    );
     state
-        .history
-        .execute(&state.world, AddTool::new(&state.world, "BN-0600", ball).expect("tool"));
-    state.history.execute(
-        &state.world,
-        ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0))),
-    );
-    state.history.execute(
-        &state.world,
-        CreateOperation::new(&state.world, "Op", "BN-0600", SrcRef::Stock, quick_params(kind)).expect("operation"),
-    );
-    state.pending.push_back(CommandKind::Select(Some("Op".into())));
+        .pending
+        .push_back(CommandKind::Select(Some("Op".into())));
     state.drain_actions();
     state.ui_target = UiTarget::Operation("Op".into());
     state.sync_ops_ui();
@@ -75,7 +95,9 @@ fn opened_rotary(kind: usize) -> State {
 
 /// The group's unnamed header checkbox: the one on the title's row.
 fn group_checkbox<'a>(h: &'a Harness<'static, State>) -> egui_kittest::Node<'a> {
-    let row = h.get_by_role_and_label(egui::accesskit::Role::Label, GROUP).rect();
+    let row = h
+        .get_by_role_and_label(egui::accesskit::Role::Label, GROUP)
+        .rect();
     h.query_all_by(move |n| n.role() == Role::CheckBox)
         .find(|n| {
             let c = n.rect().center().y;
@@ -98,7 +120,10 @@ fn draft_axis(h: &Harness<'static, State>) -> Option<[f64; 3]> {
 /// history's own record.
 fn live_axis(state: &State) -> Option<[f64; 3]> {
     let e = model::find_by_name(&state.world, "Op").expect("the operation exists");
-    match &model::operation_of(&state.world, &e).expect("operation parameters").params {
+    match &model::operation_of(&state.world, &e)
+        .expect("operation parameters")
+        .params
+    {
         OpParams::RotaryContour { stated_axis, .. }
         | OpParams::RotaryParallel { stated_axis, .. }
         | OpParams::RotaryOffset { stated_axis, .. } => *stated_axis,
@@ -109,7 +134,9 @@ fn live_axis(state: &State) -> Option<[f64; 3]> {
 /// The control on `label`'s row: the node of `role` whose vertical
 /// centre falls inside the label's rect (the dialog's own `on_row`).
 fn on_row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_kittest::Node<'a> {
-    let lab = h.get_by_role_and_label(egui::accesskit::Role::Label, label).rect();
+    let lab = h
+        .get_by_role_and_label(egui::accesskit::Role::Label, label)
+        .rect();
     h.query_all_by(move |n| n.role() == role)
         .find(|n| {
             let c = n.rect().center().y;
@@ -127,25 +154,51 @@ fn the_stated_axis_group_arms_edits_and_undoes_on_every_rotary_kind() {
     ] {
         let mut h = page(opened_rotary(kind));
         h.run();
-        assert!(h.query_by_label("Resolved rotation axis").is_some(), "kind {kind}: the readback is drawn");
+        assert!(
+            h.query_by_label("Resolved rotation axis").is_some(),
+            "kind {kind}: the readback is drawn"
+        );
         // Disarmed: the group is named, its checkbox is enabled and
         // off, and no direction row is drawn.
-        assert!(h.query_by_label(GROUP).is_some(), "kind {kind}: the group is drawn");
+        assert!(
+            h.query_by_label(GROUP).is_some(),
+            "kind {kind}: the group is drawn"
+        );
         let toggle = group_checkbox(&h);
-        assert_eq!(toggle.accesskit_node().toggled(), Some(Toggled::False), "kind {kind}: off by default");
-        assert!(!toggle.accesskit_node().is_disabled(), "kind {kind}: the axis can be stated");
+        assert_eq!(
+            toggle.accesskit_node().toggled(),
+            Some(Toggled::False),
+            "kind {kind}: off by default"
+        );
+        assert!(
+            !toggle.accesskit_node().is_disabled(),
+            "kind {kind}: the axis can be stated"
+        );
         for row in ["Direction X", "Direction Y", "Direction Z"] {
-            assert!(h.query_by_label(row).is_none(), "kind {kind}: no {row} while unstated");
+            assert!(
+                h.query_by_label(row).is_none(),
+                "kind {kind}: no {row} while unstated"
+            );
         }
         assert_eq!(draft_axis(&h), None, "kind {kind}: the draft is unstated");
         // Arm: the seed direction appears with editable rows.
         group_checkbox(&h).click();
         h.run_steps(2);
-        assert_eq!(draft_axis(&h), Some([1.0, 0.0, 0.0]), "kind {kind}: arming seeds X");
-        assert_eq!(group_checkbox(&h).accesskit_node().toggled(), Some(Toggled::True));
+        assert_eq!(
+            draft_axis(&h),
+            Some([1.0, 0.0, 0.0]),
+            "kind {kind}: arming seeds X"
+        );
+        assert_eq!(
+            group_checkbox(&h).accesskit_node().toggled(),
+            Some(Toggled::True)
+        );
         for row in ["Direction X", "Direction Y", "Direction Z"] {
             let spin = on_row(&h, row, Role::SpinButton);
-            assert!(!spin.accesskit_node().is_disabled(), "kind {kind}: {row} is editable");
+            assert!(
+                !spin.accesskit_node().is_disabled(),
+                "kind {kind}: {row} is editable"
+            );
         }
         // Edit: Direction Y reads 1 - a staged draft, the document waits.
         on_row(&h, "Direction Y", Role::SpinButton).click();
@@ -154,29 +207,56 @@ fn the_stated_axis_group_arms_edits_and_undoes_on_every_rotary_kind() {
         h.run_steps(2);
         h.key_press(egui::Key::Enter);
         h.run_steps(2);
-        assert_eq!(draft_axis(&h), Some([1.0, 1.0, 0.0]), "kind {kind}: the draft took the typed Y");
-        assert_eq!(live_axis(h.state()), None, "kind {kind}: a staged edit must not write the document");
+        assert_eq!(
+            draft_axis(&h),
+            Some([1.0, 1.0, 0.0]),
+            "kind {kind}: the draft took the typed Y"
+        );
+        assert_eq!(
+            live_axis(h.state()),
+            None,
+            "kind {kind}: a staged edit must not write the document"
+        );
         // Apply writes one command; one undo restores the unstated op.
         h.get_by_label("Apply").click();
         h.run();
         h.state_mut().drain_actions();
-        assert_eq!(live_axis(h.state()), Some([1.0, 1.0, 0.0]), "kind {kind}: Apply commits the stated axis");
+        assert_eq!(
+            live_axis(h.state()),
+            Some([1.0, 1.0, 0.0]),
+            "kind {kind}: Apply commits the stated axis"
+        );
         let st = h.state_mut();
-        assert!(st.history.undo(&st.world), "kind {kind}: Apply must add an undoable command");
-        assert_eq!(live_axis(h.state()), None, "kind {kind}: one undo restores the unstated op");
+        assert!(
+            st.history.undo(&st.world),
+            "kind {kind}: Apply must add an undoable command"
+        );
+        assert_eq!(
+            live_axis(h.state()),
+            None,
+            "kind {kind}: one undo restores the unstated op"
+        );
     }
 }
 
 #[test]
 fn the_rotary_readback_uses_the_current_draft_and_reuses_the_still_frame() {
-    use camcraft_app::commands::{AlignPartToSetup, CreateSetup, LoadMachine, MoveModel, SetWcsOrigin};
+    use camcraft_app::commands::{
+        AlignPartToSetup, CreateSetup, LoadMachine, MoveModel, SetWcsOrigin,
+    };
     use camcraft_app::geometry::cylinder;
     use camcraft_app::schema::Location;
     use camcraft_app::setup_turn::TurnPivot;
 
     let mut state = opened_rotary(OpType::RotaryParallel as usize);
-    state.history.execute(&state.world, ImportModel::from_mesh("bar", cylinder(12.0, 32.0, 64)));
-    state.history.execute(&state.world, CreateSetup::new(&state.world, None, None).expect("setup"));
+    state.history.execute(
+        &state.world,
+        ImportModel::from_mesh("bar", cylinder(12.0, 32.0, 64)),
+    );
+    state.history.execute(
+        &state.world,
+        CreateSetup::new(&state.world, None, None).expect("setup"),
+    );
     state.op_ui.src_kind = 1;
     state.op_ui.src_name = "missing".into();
     let mut h = page(state);
@@ -196,7 +276,10 @@ fn the_rotary_readback_uses_the_current_draft_and_reuses_the_still_frame() {
     assert_eq!(h.state().frame_cache.rotary_axis.builds(), builds);
 
     let st = h.state_mut();
-    st.history.execute(&st.world, LoadMachine::builtin(&st.world, "Mill-turn").expect("machine"));
+    st.history.execute(
+        &st.world,
+        LoadMachine::builtin(&st.world, "Mill-turn").expect("machine"),
+    );
     h.run();
     h.get_by_role_and_label(Role::Label, "Stated by machine");
     let machine_builds = h.state().frame_cache.rotary_axis.builds();
@@ -207,9 +290,16 @@ fn the_rotary_readback_uses_the_current_draft_and_reuses_the_still_frame() {
     let st = h.state_mut();
     let (path, machine) = camcraft_app::machine::document_of(&st.world);
     let mut machine = machine.expect("mounted machine");
-    let rotary = machine.axes.iter_mut().find(|axis| axis.rotary && axis.name == "C").expect("machine C axis");
+    let rotary = machine
+        .axes
+        .iter_mut()
+        .find(|axis| axis.rotary && axis.name == "C")
+        .expect("machine C axis");
     rotary.axis = Some([1.0, 0.0, 1.0]);
-    st.history.execute(&st.world, LoadMachine::new(&st.world, path, Some(machine)).expect("machine with a leaning C axis"));
+    st.history.execute(
+        &st.world,
+        LoadMachine::new(&st.world, path, Some(machine)).expect("machine with a leaning C axis"),
+    );
     h.run();
     h.get_by_role_and_label(Role::Label, "Unavailable");
     let leaning_builds = h.state().frame_cache.rotary_axis.builds();
@@ -233,12 +323,21 @@ fn the_rotary_readback_uses_the_current_draft_and_reuses_the_still_frame() {
     assert_eq!(live_axis(h.state()), None);
 
     let st = h.state_mut();
-    let offset = Location { pos: Point3::new(4.0, 0.0, 0.0), ..Location::default() };
-    st.history.execute(&st.world, MoveModel::locating(&st.world, "bar", offset).expect("move the model"));
+    let offset = Location {
+        pos: Point3::new(4.0, 0.0, 0.0),
+        ..Location::default()
+    };
+    st.history.execute(
+        &st.world,
+        MoveModel::locating(&st.world, "bar", offset).expect("move the model"),
+    );
     h.run();
     h.get_by_role_and_label(Role::Label, "Unavailable");
     let st = h.state_mut();
-    st.history.execute(&st.world, SetWcsOrigin::new(&st.world, offset).expect("move the offset"));
+    st.history.execute(
+        &st.world,
+        SetWcsOrigin::new(&st.world, offset).expect("move the offset"),
+    );
     h.run();
     h.get_by_role_and_label(Role::Label, "Stated by operation");
     h.get_by_role_and_label(Role::Label, "(4.000, 0.000, 0.000) mm");
@@ -261,23 +360,34 @@ fn the_help_text_follows_the_resolver_machine_line_first() {
     h.run();
     group_checkbox(&h).click();
     h.run_steps(2);
-    assert!(h.query_by_label("Direction Z").is_some(), "the armed group draws its rows");
+    assert!(
+        h.query_by_label("Direction Z").is_some(),
+        "the armed group draws its rows"
+    );
     // A hint given after its row reaches the kit row's label one frame
     // later (#5962), and egui shows no tooltip just after a click: let a
     // few frames pass before the hover.
     h.run_steps(10);
     h.ctx
         .style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
-    h.hover_at(h.get_by_role_and_label(egui::accesskit::Role::Label, "Direction Z").rect().center());
+    h.hover_at(
+        h.get_by_role_and_label(egui::accesskit::Role::Label, "Direction Z")
+            .rect()
+            .center(),
+    );
     h.run_steps(2);
     let texts = painted_texts(&h);
     assert!(
-        texts.iter().any(|t| t.contains("absent: ") && t.contains(HELP_ORDER)),
+        texts
+            .iter()
+            .any(|t| t.contains("absent: ") && t.contains(HELP_ORDER)),
         "the help names the machine's line before the fit; painted: {texts:?}"
     );
     // And the painted order is never the reversed one.
     assert!(
-        !texts.iter().any(|t| t.contains("absent: fitted from the model, else the machine")),
+        !texts
+            .iter()
+            .any(|t| t.contains("absent: fitted from the model, else the machine")),
         "the retired order is gone from the page; painted: {texts:?}"
     );
 }

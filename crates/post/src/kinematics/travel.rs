@@ -45,9 +45,10 @@ pub(crate) fn pick_turn_in_travel(
             best = Some((candidate, dist));
         }
     }
-    best.map(|(v, _)| v).ok_or_else(|| KinematicsError::InvalidConfig {
-        message: format!("axis {axis_name} produced no valid travel turn"),
-    })
+    best.map(|(v, _)| v)
+        .ok_or_else(|| KinematicsError::InvalidConfig {
+            message: format!("axis {axis_name} produced no valid travel turn"),
+        })
 }
 
 /// Enumerates all `base_deg + 360*k` turns lying within `travel`.
@@ -113,11 +114,7 @@ pub(crate) fn wrap_rad_signed(angle: f64) -> f64 {
     if r > PI {
         r -= two_pi;
     }
-    if r == -0.0 {
-        0.0
-    } else {
-        r
-    }
+    if r == -0.0 { 0.0 } else { r }
 }
 
 /// Normalizes an angle in degrees into `(-180, 180]`.
@@ -127,9 +124,5 @@ pub(crate) fn wrap_deg_signed(deg: f64) -> f64 {
     if r > 180.0 {
         r -= 360.0;
     }
-    if r == -0.0 {
-        0.0
-    } else {
-        r
-    }
+    if r == -0.0 { 0.0 } else { r }
 }

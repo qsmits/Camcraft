@@ -14,9 +14,9 @@
 //! documentation describes it; our own routing over our own pick API. No
 //! vendor material consulted.
 
+use camcraft_app::model;
 use camcraft_app::operation::{GeoSel, SrcRef};
 use camcraft_app::pick::{self, BoxMode, BoxQuery, PickKinds, PickRay, Projection};
-use camcraft_app::model;
 
 use crate::interact::{Mods, project_uv, ray_at};
 use crate::state::{CommandKind, GeoPick, State};
@@ -65,7 +65,9 @@ pub(crate) fn picks_in(state: &State, b: [[f32; 2]; 2]) -> Vec<GeoSel> {
     // The sight line the occlusion test runs back along: the eye in
     // perspective, the view direction in orthographic.
     let mid = [(b[0][0] + b[1][0]) * 0.5, (b[0][1] + b[1][1]) * 0.5];
-    let Some((origin, dir)) = ray_at(state, mid) else { return Vec::new() };
+    let Some((origin, dir)) = ray_at(state, mid) else {
+        return Vec::new();
+    };
     let projection = match state.cam.projection {
         ProjectionMode::Orthographic => Projection::Ortho,
         ProjectionMode::Perspective => Projection::Perspective,
@@ -80,7 +82,11 @@ pub(crate) fn picks_in(state: &State, b: [[f32; 2]; 2]) -> Vec<GeoSel> {
         corners,
         mode: mode_of(b),
         kinds,
-        view: PickRay { origin, dir, projection },
+        view: PickRay {
+            origin,
+            dir,
+            projection,
+        },
         // The viewport's Pick through toggle, as a click reads it
         // (`feature_click`): a click and a box agree on hidden features.
         through: state.pick_through,
@@ -99,7 +105,11 @@ pub(crate) fn finish(state: &mut State, b: [[f32; 2]; 2]) {
     if crate::pick_home::refused_here(state) {
         return;
     }
-    let what = if state.geo_pick == GeoPick::Face { "face" } else { "edge chain" };
+    let what = if state.geo_pick == GeoPick::Face {
+        "face"
+    } else {
+        "edge chain"
+    };
     let how = match mode_of(b) {
         BoxMode::Window => "inside",
         BoxMode::Crossing => "touching",
@@ -142,7 +152,13 @@ pub(crate) fn paint(painter: &egui::Painter, b: [[f32; 2]; 2], ink: egui::Color3
             painter.rect_stroke(r, 0.0, stroke, egui::StrokeKind::Inside);
         }
         BoxMode::Crossing => {
-            let c = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+            let c = [
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+                r.left_top(),
+            ];
             painter.extend(egui::Shape::dashed_line(&c, stroke, 5.0, 4.0));
         }
     }

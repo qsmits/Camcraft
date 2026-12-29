@@ -57,7 +57,10 @@ pub(super) fn mid_edge(label: &str, params: &OpParams) -> GenError {
 }
 
 fn band_kind(params: &OpParams) -> bool {
-    matches!(params, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. })
+    matches!(
+        params,
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. }
+    )
 }
 
 /// The setup's stock outline in world XY.
@@ -83,7 +86,10 @@ fn walls(
     if !band_kind(params) || frame.is_some() {
         return Ok(None);
     }
-    let runs: Vec<Run> = gather_runs(world, setup, items, None, &Default::default()).into_iter().filter(|r| !run_used(r, stitched)).collect();
+    let runs: Vec<Run> = gather_runs(world, setup, items, None, &Default::default())
+        .into_iter()
+        .filter(|r| !run_used(r, stitched))
+        .collect();
     if runs.is_empty() || (runs.len() == 1 && runs[0].pts.len() < 3) {
         return Ok(None);
     }
@@ -185,7 +191,9 @@ fn weld(runs: Vec<Vec<Point2>>) -> Result<Vec<Vec<Point2>>, GenError> {
 /// A wall's chord: start, unit direction, length.
 fn chord(p: &[Point2]) -> Result<(Point2, (f64, f64), f64), GenError> {
     let (Some(a), Some(b)) = (p.first(), p.last()) else {
-        return Err(refuse("a picked open edge holds no points - re-pick it".into()));
+        return Err(refuse(
+            "a picked open edge holds no points - re-pick it".into(),
+        ));
     };
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = dx.hypot(dy);
@@ -224,7 +232,8 @@ fn crossing(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> Option<Point2> {
     }
     let (qx, qy) = (b0.x - a0.x, b0.y - a0.y);
     let (t, u) = ((qx * sy - qy * sx) / den, (qx * ry - qy * rx) / den);
-    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then(|| Point2::new(a0.x + t * rx, a0.y + t * ry))
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u))
+        .then(|| Point2::new(a0.x + t * rx, a0.y + t * ry))
 }
 
 /// Whether a point of `pts` lies on the chain `line` (within 1e-6 mm).
@@ -232,7 +241,8 @@ fn touches(pts: &[Point2], line: &[Point2]) -> bool {
     pts.iter().any(|p| {
         line.windows(2).any(|s| {
             let (dx, dy) = (s[1].x - s[0].x, s[1].y - s[0].y);
-            let t = (((p.x - s[0].x) * dx + (p.y - s[0].y) * dy) / (dx * dx + dy * dy).max(1e-24)).clamp(0.0, 1.0);
+            let t = (((p.x - s[0].x) * dx + (p.y - s[0].y) * dy) / (dx * dx + dy * dy).max(1e-24))
+                .clamp(0.0, 1.0);
             (p.x - s[0].x - t * dx).hypot(p.y - s[0].y - t * dy) < 1e-6
         })
     })
@@ -254,9 +264,17 @@ fn side_holding(wall: &[Point2], other: &[Point2], world_box: &Region) -> Result
 
 /// The band between walls `a` and `b`, closed by `stock` grown by
 /// `extend` (the module's law). World-free.
-pub(super) fn band(a: &[Point2], b: &[Point2], stock: &Region, extend: f64) -> Result<Region, GenError> {
+pub(super) fn band(
+    a: &[Point2],
+    b: &[Point2],
+    stock: &Region,
+    extend: f64,
+) -> Result<Region, GenError> {
     let (ca, cb) = (chord(a)?, chord(b)?);
-    let (cross, dot) = (ca.1.0 * cb.1.1 - ca.1.1 * cb.1.0, ca.1.0 * cb.1.0 + ca.1.1 * cb.1.1);
+    let (cross, dot) = (
+        ca.1.0 * cb.1.1 - ca.1.1 * cb.1.0,
+        ca.1.0 * cb.1.0 + ca.1.1 * cb.1.1,
+    );
     let angle = cross.abs().atan2(dot.abs()).to_degrees();
     if angle.is_nan() || angle > FACING_MAX_DEG {
         return Err(refuse(format!(
@@ -275,7 +293,11 @@ pub(super) fn band(a: &[Point2], b: &[Point2], stock: &Region, extend: f64) -> R
             "the two picked open edges do not face each other (neither runs alongside the other) - pick two opposite edges".into(),
         ));
     }
-    let reach = if extend > 0.0 { stock.offset_sharp(extend)? } else { stock.clone() };
+    let reach = if extend > 0.0 {
+        stock.offset_sharp(extend)?
+    } else {
+        stock.clone()
+    };
     let Some((mut lo, mut hi)) = reach.bounds() else {
         return Err(GenError::Empty("the stock outline is empty".into()));
     };
@@ -312,9 +334,11 @@ pub(super) fn band(a: &[Point2], b: &[Point2], stock: &Region, extend: f64) -> R
     }
     let between = side_holding(a, b, &world_box)?.intersect(&side_holding(b, a, &world_box)?)?;
     let band = between.intersect(&reach)?;
-    let mid = |c: &(Point2, (f64, f64), f64)| (c.0.x + c.1.0 * c.2 * 0.5, c.0.y + c.1.1 * c.2 * 0.5);
+    let mid =
+        |c: &(Point2, (f64, f64), f64)| (c.0.x + c.1.0 * c.2 * 0.5, c.0.y + c.1.1 * c.2 * 0.5);
     let ((ax, ay), (bx, by)) = (mid(&ca), mid(&cb));
-    if band.area().abs() < AREA_MIN || !band.contains(Point2::new((ax + bx) * 0.5, (ay + by) * 0.5)) {
+    if band.area().abs() < AREA_MIN || !band.contains(Point2::new((ax + bx) * 0.5, (ay + by) * 0.5))
+    {
         return Err(refuse(
             "the stock does not cover the space between the two picked open edges - nothing closes the band; check the stock, or close the pick into a chain".into(),
         ));
@@ -384,7 +408,10 @@ pub(super) fn lane(world: &World, op: &Operation) -> Result<Option<Region>, GenE
     let Some(w) = walls(world, setup, items, &op.params, None, &stitched)? else {
         return Ok(None);
     };
-    if matches!(op.area.containment, Some(Containment::On | Containment::Outside)) {
+    if matches!(
+        op.area.containment,
+        Some(Containment::On | Containment::Outside)
+    ) {
         return Err(refuse(
             "an open-edge band keeps the tool between its two edges - tool containment On / Outside does not apply to it; set containment to Inside and use the extension to pass the stock edge".into(),
         ));

@@ -1,7 +1,7 @@
 //! Seat a fixture at the machined stock again (#8305): the vise and the
 //! parallels in it, a chuck, or a plate with its mod vise, in ONE undo unit.
 //! The user runs it on a finding of `seat_check`; nothing else moves a
-//! placed fixture. The other answer to a finding is [`ConfirmHang`]: the part
+//! placed fixture. What the vise stands on goes along (`seat_supports`). The other answer to a finding is [`ConfirmHang`]: the part
 //! hangs in the jaws at the height that the document shows.
 //!
 //! Provenance: our own composition of the vise, accessory and move commands
@@ -10,7 +10,10 @@
 use flecs_ecs::prelude::World;
 
 use super::rehearsal::Rehearsal;
-use crate::commands::{BatchCommand, Command, CommandError, MoveFixture, RefitModVise, SetAccessory, SetVise};
+use super::seat_supports::{self, Along};
+use crate::commands::{
+    BatchCommand, Command, CommandError, MoveFixture, RefitModVise, SetAccessory, SetVise,
+};
 use crate::schema::FixtureDef;
 use crate::seat_check::{self, Finding, Level, Step};
 use crate::vise_grip::settled;
@@ -20,27 +23,45 @@ pub struct SeatFixture {
     batch: BatchCommand,
     finding: Finding,
     moved: Vec<String>,
+    left: Option<String>,
 }
 
 /// The finding that holds fixture `name`, or why there is none.
 fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
-    if let Some(f) = seat_check::findings(world).into_iter().find(|f| f.fixture == name && f.level == Level::Hold) {
+    if let Some(f) = seat_check::findings(world)
+        .into_iter()
+        .find(|f| f.fixture == name && f.level == Level::Hold)
+    {
         return Ok(f);
     }
-    let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-    let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
-    Err(CommandError::Invalid(match crate::held_stock::held(world, def.setup.as_deref()) {
-        Err(why) => format!("'{name}': {why}"),
-        Ok(None) if crate::model::stock_world_aabb_for(world, def.setup.as_deref()).is_none() => {
-            format!("'{name}' is in a setup with no stock: set the stock first (Stock page)")
-        }
-        // Not judged is not seated (#8378).
-        Ok(_) => match seat_check::findings(world).into_iter().find(|f| f.fixture == name && f.level == Level::Unchecked) {
-            Some(f) => format!("the seat of '{name}' is not known, so there is nothing to seat: {}", f.what),
-            None if !seat_check::has_seat(&def) => format!("the document does not know the seat of '{name}', so there is nothing to seat"),
-            None => format!("'{name}' stands at its stock already"),
+    let e = crate::model::find_by_name(world, name)
+        .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let def = crate::fixture::def_of(world, &e)
+        .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+    Err(CommandError::Invalid(
+        match crate::held_stock::held(world, def.setup.as_deref()) {
+            Err(why) => format!("'{name}': {why}"),
+            Ok(None)
+                if crate::model::stock_world_aabb_for(world, def.setup.as_deref()).is_none() =>
+            {
+                format!("'{name}' is in a setup with no stock: set the stock first (Stock page)")
+            }
+            // Not judged is not seated (#8378).
+            Ok(_) => match seat_check::findings(world)
+                .into_iter()
+                .find(|f| f.fixture == name && f.level == Level::Unchecked)
+            {
+                Some(f) => format!(
+                    "the seat of '{name}' is not known, so there is nothing to seat: {}",
+                    f.what
+                ),
+                None if !seat_check::has_seat(&def) => format!(
+                    "the document does not know the seat of '{name}', so there is nothing to seat"
+                ),
+                None => format!("'{name}' stands at its stock already"),
+            },
         },
-    }))
+    ))
 }
 
 impl SeatFixture {
@@ -51,27 +72,47 @@ impl SeatFixture {
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let finding = found(world, name)?;
         if !finding.seats() {
-            let why = finding.refusal.clone().unwrap_or_else(|| finding.what.clone());
-            return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}")));
+            let why = finding
+                .refusal
+                .clone()
+                .unwrap_or_else(|| finding.what.clone());
+            return Err(CommandError::Invalid(format!(
+                "'{name}' cannot be seated again as it is: {why}"
+            )));
         }
         let setup = Some(finding.setup.as_str()).filter(|s| !s.is_empty());
         // Tried out on a twin: a refit reads the plate where it then stands, and a vise
         // does not come into another fixture.
-        let mut r = Rehearsal::of(world, setup);
-        for step in &finding.steps {
-            run(&mut r, step)?;
-        }
+        let (mut r, mut left) = tried(world, setup, &finding)?;
         // Other steel keeps the rule of the check: a plate can go up beside a block.
         if r.is_vise(name)
             && let Some((_, why)) = r.clash()
         {
-            return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}")));
+            let and = left
+                .filter(|l| !l.contains(&why))
+                .map(|l| format!("; {l}"))
+                .unwrap_or_default();
+            return Err(CommandError::Invalid(format!(
+                "'{name}' cannot be seated again as it is: {why}{and}"
+            )));
+        }
+        if r.is_vise(name) {
+            let said: Vec<String> = left
+                .into_iter()
+                .chain(seat_supports::new_gaps(world, &r, setup))
+                .collect();
+            left = Some(said.join("; ")).filter(|s| !s.is_empty());
         }
         // CamCraft puts it there: what stands then is on its record.
         r.record(name, true);
         r.settle(&r.with_steel());
         let moved = r.moved();
-        Ok(Self { batch: BatchCommand::new(format!("seat {name} on the stock"), r.into_steps()), finding, moved })
+        Ok(Self {
+            batch: BatchCommand::new(format!("seat {name} on the stock"), r.into_steps()),
+            finding,
+            moved,
+            left,
+        })
     }
 
     /// Each fixture that the step moves or changes.
@@ -80,10 +121,10 @@ impl SeatFixture {
         &self.moved
     }
 
-    /// Why what the vise stands on does not go along, or where a gap is left.
+    /// Why the fixtures under the vise did not go along, and each gap that the step leaves.
     #[must_use]
     pub fn left(&self) -> Option<&str> {
-        None
+        self.left.as_deref()
     }
 
     /// What was found, and what the command changes.
@@ -91,6 +132,34 @@ impl SeatFixture {
     pub fn finding(&self) -> &Finding {
         &self.finding
     }
+}
+
+/// The steps on a twin, with the stack under the vise when that can go along; else
+/// without it, and why it stays.
+fn tried(
+    world: &World,
+    setup: Option<&str>,
+    finding: &Finding,
+) -> Result<(Rehearsal, Option<String>), CommandError> {
+    let all = |r: &mut Rehearsal| finding.steps.iter().try_for_each(|step| run(r, step));
+    let left = match seat_supports::of(world, setup, finding) {
+        Along::Nothing => None,
+        Along::Stays(why) => Some(why),
+        Along::Moves(stack) => {
+            let mut r = Rehearsal::of(world, setup);
+            match stack
+                .run(&mut r)
+                .and_then(|()| all(&mut r))
+                .map_or_else(|e| Some(e.to_string()), |()| stack.wrong(&r, setup))
+            {
+                None => return Ok((r, None)),
+                why => why,
+            }
+        }
+    };
+    let mut r = Rehearsal::of(world, setup);
+    all(&mut r)?;
+    Ok((r, left))
 }
 
 fn run(r: &mut Rehearsal, step: &Step) -> Result<(), CommandError> {
@@ -106,7 +175,8 @@ fn run(r: &mut Rehearsal, step: &Step) -> Result<(), CommandError> {
         Step::Move(n, at) => {
             r.keeps_its_shape(n)?;
             // What stands there already is not moved: it keeps its mount on a plate.
-            let was = crate::model::find_by_name(r.world(), n).and_then(|e| crate::model::transform_of(r.world(), &e));
+            let was = crate::model::find_by_name(r.world(), n)
+                .and_then(|e| crate::model::transform_of(r.world(), &e));
             if was.is_none_or(|was| settled(*at, was) != was) {
                 r.run(MoveFixture::locating(r.world(), n, *at)?);
             }
@@ -145,14 +215,30 @@ impl ConfirmHang {
         let mut all = seat_check::findings(world);
         all.retain(|f| f.fixture == name && f.hang.is_some());
         all.sort_by_key(|f| f.level != Level::Hold);
-        let finding = all.into_iter().next().map_or_else(|| found(world, name), Ok)?;
+        let finding = all
+            .into_iter()
+            .next()
+            .map_or_else(|| found(world, name), Ok)?;
         let unseen = finding.held_unseen();
         let Some(hang) = finding.hang else {
-            return Err(CommandError::Invalid(format!("'{name}': the word covers only a gap under the part: {}", finding.what)));
+            return Err(CommandError::Invalid(format!(
+                "'{name}': the word covers only a gap under the part: {}",
+                finding.what
+            )));
         };
-        let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        let prev = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        Ok(Self { name: name.to_owned(), unseen, next: FixtureDef { hangs: Some(hang), ..prev.clone() }, prev })
+        let e = crate::model::find_by_name(world, name)
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let prev = crate::fixture::def_of(world, &e)
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        Ok(Self {
+            name: name.to_owned(),
+            unseen,
+            next: FixtureDef {
+                hangs: Some(hang),
+                ..prev.clone()
+            },
+            prev,
+        })
     }
 
     /// The word is that something which is not in the model holds the part.

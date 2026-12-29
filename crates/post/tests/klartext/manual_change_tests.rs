@@ -45,7 +45,9 @@ fn klartext_refuses_a_manual_change_machine_that_does_not_state_both_flags() {
         let mch = installation(flags, "Fehlmann Picomax 55 (iTNC 530)");
         let why = post(&mch, STREAM, &Value::Null).expect_err(what);
         assert!(
-            why.contains("Heidenhain Klartext: the manual quill procedure needs the machine file to state"),
+            why.contains(
+                "Heidenhain Klartext: the manual quill procedure needs the machine file to state"
+            ),
             "{what}: {why}"
         );
         // #5258: an older project copy of the machine is told how to recover.
@@ -54,7 +56,11 @@ fn klartext_refuses_a_manual_change_machine_that_does_not_state_both_flags() {
             "{what}: {why}"
         );
         for (i, flag) in both.iter().enumerate() {
-            assert_eq!(why.contains(flag.as_str()), missing.contains(&i), "{what}: {flag}: {why}");
+            assert_eq!(
+                why.contains(flag.as_str()),
+                missing.contains(&i),
+                "{what}: {flag}: {why}"
+            );
         }
     }
 }

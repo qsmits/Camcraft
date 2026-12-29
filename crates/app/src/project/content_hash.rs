@@ -24,7 +24,11 @@ pub(crate) fn content_hash_with_facts(
     milling: Option<&MillingBody>,
     running: Option<&InsertRunning>,
 ) -> String {
-    let content = (component.name(), item_dto(component.kind()), geometry_dto(geometry));
+    let content = (
+        component.name(),
+        item_dto(component.kind()),
+        geometry_dto(geometry),
+    );
     // The write cannot fail, so the default is never taken: the value is
     // our own DTOs and a `Value`, every map key is a string, and
     // serde_json writes a non-finite number as null, not as an error.
@@ -32,7 +36,13 @@ pub(crate) fn content_hash_with_facts(
         serde_json::to_vec(&content)
     } else {
         let (name, item, geometry) = content;
-        serde_json::to_vec(&(name, item, geometry, milling.map(milling_dto), running.map(running_dto)))
+        serde_json::to_vec(&(
+            name,
+            item,
+            geometry,
+            milling.map(milling_dto),
+            running.map(running_dto),
+        ))
     }
     .unwrap_or_default();
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;

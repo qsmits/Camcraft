@@ -24,7 +24,9 @@ pub(super) struct Ring {
 impl Ring {
     pub(super) fn new(id: u64, outline: &Loop) -> Result<Self, CommonLineError> {
         let pts = outline.points();
-        let first = pts.first().ok_or_else(|| invalid(format!("part {id} has no outline")))?;
+        let first = pts
+            .first()
+            .ok_or_else(|| invalid(format!("part {id} has no outline")))?;
         let mut area2 = 0.0;
         let (mut low, mut high) = (*first, *first);
         let next = pts.iter().cycle().skip(1);
@@ -47,9 +49,19 @@ impl Ring {
                 return Err(invalid(format!("edge {edge} of part {id} has no length")));
             }
             let dir = (dx / len, dy / len);
-            edges.push(Edge { start: *p, dir, out: (dir.1 * turn, -dir.0 * turn), len });
+            edges.push(Edge {
+                start: *p,
+                dir,
+                out: (dir.1 * turn, -dir.0 * turn),
+                len,
+            });
         }
-        Ok(Ring { id, edges, low, high })
+        Ok(Ring {
+            id,
+            edges,
+            low,
+            high,
+        })
     }
 
     /// The two bounding boxes come closer than `reach`.
@@ -93,12 +105,21 @@ impl Refusal {
         kerf: f64,
     ) -> CommonLineError {
         match self.kind {
-            Kind::Gap(gap) => {
-                CommonLineError::GapNotOneKerf { part_a, edge_a, part_b, edge_b, gap, kerf }
-            }
-            Kind::Angle(angle_deg) => {
-                CommonLineError::EdgesNotParallel { part_a, edge_a, part_b, edge_b, angle_deg }
-            }
+            Kind::Gap(gap) => CommonLineError::GapNotOneKerf {
+                part_a,
+                edge_a,
+                part_b,
+                edge_b,
+                gap,
+                kerf,
+            },
+            Kind::Angle(angle_deg) => CommonLineError::EdgesNotParallel {
+                part_a,
+                edge_a,
+                part_b,
+                edge_b,
+                angle_deg,
+            },
         }
     }
 }
@@ -133,12 +154,22 @@ pub(super) fn classify(a: &Edge, b: &Edge, kerf: f64) -> Result<Option<Hit>, Ref
     let sine = (a.dir.0 * b.dir.1 - a.dir.1 * b.dir.0).abs();
     if sine > PARALLEL_SINE_TOLERANCE {
         let kind = Kind::Angle(sine.min(1.0).asin().to_degrees());
-        return Err(Refusal { overlap: hi - lo, kind });
+        return Err(Refusal {
+            overlap: hi - lo,
+            kind,
+        });
     }
     // The end with the larger error names the refusal.
-    let worst = if (gap_lo - kerf).abs() >= (gap_hi - kerf).abs() { gap_lo } else { gap_hi };
+    let worst = if (gap_lo - kerf).abs() >= (gap_hi - kerf).abs() {
+        gap_lo
+    } else {
+        gap_hi
+    };
     if (worst - kerf).abs() > GAP_TOLERANCE {
-        return Err(Refusal { overlap: hi - lo, kind: Kind::Gap(worst) });
+        return Err(Refusal {
+            overlap: hi - lo,
+            kind: Kind::Gap(worst),
+        });
     }
     let gap = (gap_lo + gap_hi) / 2.0;
     let on_b = |s: f64| (b.len * (s - s0) / run).clamp(0.0, b.len);

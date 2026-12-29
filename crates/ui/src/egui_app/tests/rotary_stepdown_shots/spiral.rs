@@ -10,7 +10,7 @@
 use super::super::*;
 use crate::viewport::{Camera, View3D};
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, LoadMachine, SetStock};
-use camcraft_app::geometry::{feature, quat_from_axis_angle, Mesh, Point3, Triangle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, feature, quat_from_axis_angle};
 use camcraft_app::multiaxis::RotaryLinkStyle;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -31,8 +31,16 @@ fn oval() -> Vec<Triangle> {
     for k in 0..n {
         f.push(Triangle::new(at(k, -L), at(k, L), at(k + 1, L)));
         f.push(Triangle::new(at(k, -L), at(k + 1, L), at(k + 1, -L)));
-        f.push(Triangle::new(Point3::new(L, 0.0, 0.0), at(k, L), at(k + 1, L)));
-        f.push(Triangle::new(Point3::new(-L, 0.0, 0.0), at(k + 1, -L), at(k, -L)));
+        f.push(Triangle::new(
+            Point3::new(L, 0.0, 0.0),
+            at(k, L),
+            at(k + 1, L),
+        ));
+        f.push(Triangle::new(
+            Point3::new(-L, 0.0, 0.0),
+            at(k + 1, -L),
+            at(k, -L),
+        ));
     }
     f
 }
@@ -41,12 +49,37 @@ fn shell(style: RotaryLinkStyle) -> ShellUi {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     let w = &st.world;
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
-    st.history.execute(w, AddTool::new(w, "BN-0600", tool).expect("tool"));
-    st.history.execute(w, LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"));
-    let loc = Location { pos: Point3::new(-L, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
-    st.history.execute(w, SetStock::new(w, StockShape::Cylinder { diameter: 21.0, height: 2.0 * L }, loc).expect("blank"));
-    st.history.execute(w, ImportModel::from_mesh("oval bar", Mesh::from_facets(oval())));
+    let tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("ball");
+    st.history
+        .execute(w, AddTool::new(w, "BN-0600", tool).expect("tool"));
+    st.history.execute(
+        w,
+        LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"),
+    );
+    let loc = Location {
+        pos: Point3::new(-L, 0.0, 0.0),
+        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    };
+    st.history.execute(
+        w,
+        SetStock::new(
+            w,
+            StockShape::Cylinder {
+                diameter: 21.0,
+                height: 2.0 * L,
+            },
+            loc,
+        )
+        .expect("blank"),
+    );
+    st.history.execute(
+        w,
+        ImportModel::from_mesh("oval bar", Mesh::from_facets(oval())),
+    );
     let bar = model::find_by_name(w, "oval bar").expect("bar");
     let f = model::features_of(w, &bar).expect("features");
     let mut rings: Vec<(f64, GeoSel)> = feature::chains(&f)
@@ -55,7 +88,15 @@ fn shell(style: RotaryLinkStyle) -> ShellUi {
             let pts = feature::chain_points(&f, &c);
             let x = pts.first()?[0];
             let ring = pts.len() > 10 && pts.iter().all(|p| (p[0] - x).abs() < 1e-4);
-            ring.then(|| (x, GeoSel { entity: "oval bar".into(), feature: FeatureSel::Chain(c.id) }))
+            ring.then(|| {
+                (
+                    x,
+                    GeoSel {
+                        entity: "oval bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
     rings.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -80,8 +121,12 @@ fn shell(style: RotaryLinkStyle) -> ShellUi {
         pass_lead: Default::default(),
     };
     let picks = SrcRef::Selection(rings.into_iter().map(|(_, g)| g).collect());
-    st.history.execute(w, CreateOperation::new(w, "Rotary Flow", "BN-0600", picks, params).expect("create"));
-    st.pending.push_back(CommandKind::Select(Some("Rotary Flow".into())));
+    st.history.execute(
+        w,
+        CreateOperation::new(w, "Rotary Flow", "BN-0600", picks, params).expect("create"),
+    );
+    st.pending
+        .push_back(CommandKind::Select(Some("Rotary Flow".into())));
     st.drain_actions();
     st.generate_now_or_queue("Rotary Flow".into());
     st.ui_target = UiTarget::Operation("Rotary Flow".into());
@@ -91,7 +136,11 @@ fn shell(style: RotaryLinkStyle) -> ShellUi {
     st.doc_version += 1;
     let op = model::find_by_name(&st.world, "Rotary Flow").expect("op");
     match model::toolpath_of(&st.world, &op) {
-        Some(t) => eprintln!("{style:?}: {} moves, {:#?}", t.path.moves.len(), t.path.notes),
+        Some(t) => eprintln!(
+            "{style:?}: {} moves, {:#?}",
+            t.path.moves.len(),
+            t.path.notes
+        ),
         None => eprintln!("{style:?}: no program"),
     }
     sh
@@ -102,17 +151,35 @@ fn viewport(h: &mut Harness<'static, ShellUi>) {
     let gpu = crate::headless_gpu::device().expect("the evidence needs an adapter");
     let sh = h.state_mut();
     let [w, height] = sh.viewport_points.map(|n| n.max(1.0).round() as u32);
-    let mut view = View3D::new(&gpu.device, super::super::super::shell::VIEW3D_FORMAT, w, height);
+    let mut view = View3D::new(
+        &gpu.device,
+        super::super::super::shell::VIEW3D_FORMAT,
+        w,
+        height,
+    );
     let scene = world::collect(&sh.state);
     view.set_document(&gpu.device, &gpu.queue, &scene.parts);
     view.set_overlay(&gpu.device, &gpu.queue, &scene.overlay.flat());
     let mut eye = None;
     let mut enc = gpu.device.create_command_encoder(&Default::default());
-    crate::egui_app::view_pass::encode(&mut sh.state, &mut view, &mut eye, &gpu.device, &gpu.queue, &mut enc, 1.0);
+    crate::egui_app::view_pass::encode(
+        &mut sh.state,
+        &mut view,
+        &mut eye,
+        &gpu.device,
+        &gpu.queue,
+        &mut enc,
+        1.0,
+    );
     gpu.queue.submit([enc.finish()]);
-    let (rgba, w, height) = view.snapshot_rgba(&gpu.device, &gpu.queue).expect("viewport readback");
+    let (rgba, w, height) = view
+        .snapshot_rgba(&gpu.device, &gpu.queue)
+        .expect("viewport readback");
     let img = ColorImage::from_rgba_unmultiplied([w as usize, height as usize], &rgba);
-    sh.viewport_tex.as_mut().expect("shell initialized").set(img, TextureOptions::LINEAR);
+    sh.viewport_tex
+        .as_mut()
+        .expect("shell initialized")
+        .set(img, TextureOptions::LINEAR);
     h.run_steps(2);
 }
 
@@ -120,15 +187,26 @@ fn viewport(h: &mut Harness<'static, ShellUi>) {
 #[test]
 fn render_rotary_spiral_stepdown_8033() {
     let _gpu = crate::headless_gpu::gpu_guard();
-    let Some(out) = std::env::var_os("CAMCRAFT_8033_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_8033_OUT").map(std::path::PathBuf::from) else {
+        return;
+    };
     let tag = std::env::var("CAMCRAFT_8033_TAG").unwrap_or_else(|_| "after".into());
     std::fs::create_dir_all(&out).expect("the folder");
-    for (name, style) in [("lift", RotaryLinkStyle::Lift), ("spiral", RotaryLinkStyle::Spiral), ("spiral-lap", RotaryLinkStyle::SpiralLap)] {
-        let mut h = Harness::builder().with_size(Vec2::new(1440.0, 960.0)).build_ui_state(frame, shell(style));
+    for (name, style) in [
+        ("lift", RotaryLinkStyle::Lift),
+        ("spiral", RotaryLinkStyle::Spiral),
+        ("spiral-lap", RotaryLinkStyle::SpiralLap),
+    ] {
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1440.0, 960.0))
+            .build_ui_state(frame, shell(style));
         h.run_steps(3);
         h.state_mut().state.cam = Camera::frame([0.0, 0.0, 0.0], 14.0).toward([0.0, -1.0, 0.0]);
         h.run_steps(2);
         viewport(&mut h);
-        h.render().expect("render").save(out.join(format!("{tag}-{name}.png"))).expect("save");
+        h.render()
+            .expect("render")
+            .save(out.join(format!("{tag}-{name}.png")))
+            .expect("save");
     }
 }

@@ -47,7 +47,9 @@ fn main() -> ExitCode {
     let exit = Rc::new(Cell::new(EXIT_NOT_JUDGED));
     let shared = Rc::clone(&exit);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("camcraft-sim").with_inner_size([1100.0, 750.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_title("camcraft-sim")
+            .with_inner_size([1100.0, 750.0]),
         ..Default::default()
     };
     let ran = eframe::run_native(
@@ -57,7 +59,10 @@ fn main() -> ExitCode {
             look::install(&cc.egui_ctx);
             let path = a.program.clone();
             let window = Window::new(path, Job::spawn(move || load(&a)));
-            Ok(Box::new(App { window, exit: shared }))
+            Ok(Box::new(App {
+                window,
+                exit: shared,
+            }))
         }),
     );
     match ran {

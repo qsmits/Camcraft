@@ -21,16 +21,30 @@ fn run(h: &mut H, action: CommandKind) {
 fn new_document(h: &mut H) {
     h.state_mut().state.history.mark_clean();
     run(h, CommandKind::NewDocument);
-    assert!(h.state().state.status.starts_with("new document"), "{}", h.state().state.status);
+    assert!(
+        h.state().state.status.starts_with("new document"),
+        "{}",
+        h.state().state.status
+    );
 }
 
 /// The setup of a new document (it starts with one), or a new one where the
 /// document has none.
 fn new_setup(h: &mut H) {
     if camcraft_app::setup::names(&h.state().state.world).is_empty() {
-        run(h, CommandKind::CreateSetup { name: None, datum_from: None });
+        run(
+            h,
+            CommandKind::CreateSetup {
+                name: None,
+                datum_from: None,
+            },
+        );
     }
-    assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup1"], "the same name again");
+    assert_eq!(
+        camcraft_app::setup::names(&h.state().state.world),
+        ["Setup1"],
+        "the same name again"
+    );
 }
 
 fn apply(h: &mut H) {
@@ -42,7 +56,9 @@ fn apply(h: &mut H) {
 fn asks_for_the_allowance(h: &H) -> bool {
     h.query_all_by_label(ALLOWANCE_LABEL).any(|n| {
         let n = n.accesskit_node();
-        n.role() == egui::accesskit::Role::TextInput && n.value().is_none_or(|v| v.is_empty() || v == ALLOWANCE_HINT)
+        n.role() == egui::accesskit::Role::TextInput
+            && n.value()
+                .is_none_or(|v| v.is_empty() || v == ALLOWANCE_HINT)
     })
 }
 
@@ -53,12 +69,22 @@ fn assert_unstated(h: &mut H, when: &str) {
     let folds = &mut h.state_mut().state.setup_groups;
     (folds.all, folds.all_more) = (true, true);
     open(h, "Setup1");
-    assert!(sheet_job::of(&h.state().state.world, "Setup1").is_none(), "{when}: no job to start with");
-    assert!(asks_for_the_allowance(h), "{when}: the allowance row is empty");
+    assert!(
+        sheet_job::of(&h.state().state.world, "Setup1").is_none(),
+        "{when}: no job to start with"
+    );
+    assert!(
+        asks_for_the_allowance(h),
+        "{when}: the allowance row is empty"
+    );
     apply(h);
     let st = &h.state().state;
     assert_eq!(st.status, ALLOWANCE_UNSTATED, "{when}");
-    assert_eq!(sheet_job::of(&st.world, "Setup1"), None, "{when}: no job from another draft's allowance");
+    assert_eq!(
+        sheet_job::of(&st.world, "Setup1"),
+        None,
+        "{when}: no job from another draft's allowance"
+    );
 }
 
 /// A page whose user stated 2 mm, applied or not.
@@ -70,7 +96,12 @@ fn stated(applied: bool) -> H {
     if applied {
         apply(&mut h);
         let job = sheet_job::of(&h.state().state.world, "Setup1");
-        assert_eq!(job.map(|j| j.allowance), Some(2.0), "{}", h.state().state.status);
+        assert_eq!(
+            job.map(|j| j.allowance),
+            Some(2.0),
+            "{}",
+            h.state().state.status
+        );
     }
     h
 }
@@ -87,14 +118,25 @@ fn a_new_document_does_not_take_the_old_documents_allowance() {
 
 #[test]
 fn an_opened_document_does_not_take_the_old_documents_allowance() {
-    let path = std::env::temp_dir().join(format!("camcraft-6877-draft-{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft-6877-draft-{}.camproj",
+        std::process::id()
+    ));
     let mut saved = setups(1, "Setup1");
     run(&mut saved, CommandKind::SaveProjectFile(path.clone()));
-    assert!(saved.state().state.status.starts_with("saved"), "{}", saved.state().state.status);
+    assert!(
+        saved.state().state.status.starts_with("saved"),
+        "{}",
+        saved.state().state.status
+    );
     for applied in [false, true] {
         let mut h = stated(applied);
         run(&mut h, CommandKind::OpenProjectFile(path.clone()));
-        assert!(h.state().state.status.starts_with("opened"), "{}", h.state().state.status);
+        assert!(
+            h.state().state.status.starts_with("opened"),
+            "{}",
+            h.state().state.status
+        );
         assert_unstated(&mut h, &format!("Open, applied before: {applied}"));
     }
     let _ = std::fs::remove_file(&path);
@@ -106,11 +148,18 @@ fn typed_text_does_not_cross_into_a_new_document() {
     let mut h = setups(1, "Setup1");
     open(&mut h, "Setup1");
     state_allowance(&mut h, "9"); // past the limit: it stays typed, and states nothing
-    assert!(h.query_by_label_contains("Enter a number from 0 to 5 mm").is_some());
+    assert!(
+        h.query_by_label_contains("Enter a number from 0 to 5 mm")
+            .is_some()
+    );
     new_document(&mut h);
     new_setup(&mut h);
     open(&mut h, "Setup1");
-    assert!(h.query_by_label_contains("Enter a number from 0 to 5 mm").is_none(), "the old text is gone");
+    assert!(
+        h.query_by_label_contains("Enter a number from 0 to 5 mm")
+            .is_none(),
+        "the old text is gone"
+    );
     assert_unstated(&mut h, "New after typed text");
 }
 
@@ -118,10 +167,27 @@ fn typed_text_does_not_cross_into_a_new_document() {
 fn a_setup_made_again_under_the_same_name_asks_again() {
     let mut h = stated(true);
     // A document keeps one setup, so a second one stands in while the first goes.
-    run(&mut h, CommandKind::CreateSetup { name: None, datum_from: None });
+    run(
+        &mut h,
+        CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        },
+    );
     run(&mut h, CommandKind::DeleteSetup("Setup1".into()));
-    assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup2"], "{}", h.state().state.status);
-    run(&mut h, CommandKind::CreateSetup { name: Some("Setup1".into()), datum_from: None });
+    assert_eq!(
+        camcraft_app::setup::names(&h.state().state.world),
+        ["Setup2"],
+        "{}",
+        h.state().state.status
+    );
+    run(
+        &mut h,
+        CommandKind::CreateSetup {
+            name: Some("Setup1".into()),
+            datum_from: None,
+        },
+    );
     run(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
     assert_unstated(&mut h, "the setup made again");
 }
@@ -146,12 +212,21 @@ fn escape_in_the_empty_allowance_field_states_nothing() {
         assert!(!asks_for_the_allowance(&h), "{typed} is in the field");
         h.key_press(egui::Key::Escape);
         h.run_steps(3);
-        assert!(h.query_by_label_contains("Enter a number from 0 to 5 mm").is_none(), "{typed}: no text is left to refuse");
+        assert!(
+            h.query_by_label_contains("Enter a number from 0 to 5 mm")
+                .is_none(),
+            "{typed}: no text is left to refuse"
+        );
         assert_unstated(&mut h, &format!("Escape after {typed}"));
         state_allowance(&mut h, "3");
         apply(&mut h);
         let job = sheet_job::of(&h.state().state.world, "Setup1");
-        assert_eq!(job.map(|j| j.allowance), Some(3.0), "{typed}: {}", h.state().state.status);
+        assert_eq!(
+            job.map(|j| j.allowance),
+            Some(3.0),
+            "{typed}: {}",
+            h.state().state.status
+        );
     }
 }
 
@@ -165,10 +240,18 @@ fn the_draft_stays_while_its_setup_and_document_do() {
     // A page edits the active setup only.
     run(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
     open(&mut h, "Setup2");
-    assert!(asks_for_the_allowance(&h), "the other setup has its own draft");
+    assert!(
+        asks_for_the_allowance(&h),
+        "the other setup has its own draft"
+    );
     run(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
     open(&mut h, "Setup1");
     apply(&mut h);
     let job = sheet_job::of(&h.state().state.world, "Setup1");
-    assert_eq!(job.map(|j| j.allowance), Some(2.0), "{}", h.state().state.status);
+    assert_eq!(
+        job.map(|j| j.allowance),
+        Some(2.0),
+        "{}",
+        h.state().state.status
+    );
 }

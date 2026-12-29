@@ -3,8 +3,8 @@
 //! slot, and the radius 0 of a sharp blade. The kernel and the CPU law
 //! both ask this check first, so these tests need no GPU adapter.
 //! Provenance: this codebase's own refusal rules; our own tests.
-use super::fixtures::{fixture, LATHE_NOSE};
-use camcraft_gpu::{cut_cpu, CutInput, CutItem, CUT_HULL_MAX, KIND_LATHE};
+use super::fixtures::{LATHE_NOSE, fixture};
+use camcraft_gpu::{CUT_HULL_MAX, CutInput, CutItem, KIND_LATHE, cut_cpu};
 
 const HULL: &str = "not 1 to 10 finite points";
 const SIZE: &str = "not a tool size";
@@ -29,7 +29,9 @@ fn turning(n: usize) -> CutInput {
 }
 
 fn accepted(input: &CutInput, what: &str) {
-    input.check().unwrap_or_else(|e| panic!("{what} is a good item: {e}"));
+    input
+        .check()
+        .unwrap_or_else(|e| panic!("{what} is a good item: {e}"));
     cut_cpu(input).unwrap_or_else(|e| panic!("{what} is cut: {e}"));
 }
 
@@ -37,7 +39,10 @@ fn refused(n: usize, what: &str, needle: &str, change: impl Fn(&mut CutItem)) {
     let mut input = turning(n);
     change(&mut input.items[0]);
     let err = input.check().expect_err(what);
-    assert!(err.contains("item 0") && err.contains(needle), "{what}: {err:?} does not name {needle:?}");
+    assert!(
+        err.contains("item 0") && err.contains(needle),
+        "{what}: {err:?} does not name {needle:?}"
+    );
 }
 
 #[test]
@@ -57,12 +62,19 @@ fn a_bad_number_in_any_vertex_of_a_full_turning_hull_is_refused() {
     for slot in 0..CUT_HULL_MAX {
         for part in 0..2 {
             for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, past, -past] {
-                refused(CUT_HULL_MAX, &format!("vertex {slot}, part {part}, {v}"), HULL, |it| it.hull[slot][part] = v);
+                refused(
+                    CUT_HULL_MAX,
+                    &format!("vertex {slot}, part {part}, {v}"),
+                    HULL,
+                    |it| it.hull[slot][part] = v,
+                );
             }
             for v in [LIMIT, -LIMIT] {
                 let mut input = turning(CUT_HULL_MAX);
                 input.items[0].hull[slot][part] = v;
-                input.check().unwrap_or_else(|e| panic!("vertex {slot}, part {part} at the limit {v}: {e}"));
+                input
+                    .check()
+                    .unwrap_or_else(|e| panic!("vertex {slot}, part {part} at the limit {v}: {e}"));
             }
         }
     }

@@ -43,11 +43,11 @@ mod tests;
 use crate::cl::lattice;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
-use crate::machining2d::{cut_levels_under, GenError};
+use crate::machining2d::{GenError, cut_levels_under};
 
 use contact::CONTACT_PAD;
-pub(crate) use emit::{emit, work_top, ShapedMotion};
-pub use job::{shaped_waterline, ShapedWaterline, TRAVEL_MARGIN};
+pub(crate) use emit::{ShapedMotion, emit, work_top};
+pub use job::{ShapedWaterline, TRAVEL_MARGIN, shaped_waterline};
 
 /// The most levels in one schedule, as in the ball ladder.
 const MAX_LEVELS: usize = 8192;
@@ -105,7 +105,9 @@ impl Schedule {
             ));
         }
         if span / stepdown > MAX_LEVELS as f64 {
-            return Err(GenError::Invalid(format!("shaped waterline needs more than {MAX_LEVELS} levels")));
+            return Err(GenError::Invalid(format!(
+                "shaped waterline needs more than {MAX_LEVELS} levels"
+            )));
         }
         // Stock is stated over Top, so Top itself is a level. Whether it
         // cuts is the contact region's answer, not the schedule's.
@@ -116,7 +118,9 @@ impl Schedule {
             *z = lattice(*z);
         }
         if tips.len() > MAX_LEVELS {
-            return Err(GenError::Invalid(format!("shaped waterline needs more than {MAX_LEVELS} levels")));
+            return Err(GenError::Invalid(format!(
+                "shaped waterline needs more than {MAX_LEVELS} levels"
+            )));
         }
         Ok(Self { tips })
     }
@@ -124,7 +128,6 @@ impl Schedule {
     pub(crate) fn tips(&self) -> &[f64] {
         &self.tips
     }
-
 }
 
 /// Outer loops and holes of one region.
@@ -137,7 +140,10 @@ pub(crate) struct LoopCount {
 impl LoopCount {
     fn of(region: &Region) -> Self {
         let outer = region.loops().iter().filter(|l| l.is_ccw()).count();
-        Self { outer, holes: region.loops().len() - outer }
+        Self {
+            outer,
+            holes: region.loops().len() - outer,
+        }
     }
 }
 
@@ -164,7 +170,10 @@ pub(crate) struct Level {
 impl Level {
     pub(crate) fn kept(&self) -> LoopCount {
         let holes = self.contours.iter().filter(|c| c.hole).count();
-        LoopCount { outer: self.contours.len() - holes, holes }
+        LoopCount {
+            outer: self.contours.len() - holes,
+            holes,
+        }
     }
 
     /// False when the pad opened or closed a loop, or when a loop was
@@ -189,11 +198,18 @@ pub(crate) fn plan(
     if facets.is_empty() {
         return Err(GenError::Empty("model has no facets".into()));
     }
-    if facets.iter().any(|f| !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite())) {
+    if facets
+        .iter()
+        .any(|f| !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite()))
+    {
         return Err(GenError::Invalid("model has a non-finite facet".into()));
     }
     let scan = contact::Scan::new(tool);
-    schedule.tips().iter().map(|&tip| level(&scan, facets, tip)).collect()
+    schedule
+        .tips()
+        .iter()
+        .map(|&tip| level(&scan, facets, tip))
+        .collect()
 }
 
 fn level(scan: &contact::Scan, facets: &[Triangle], tip: f64) -> Result<Level, GenError> {
@@ -204,10 +220,18 @@ fn level(scan: &contact::Scan, facets: &[Triangle], tip: f64) -> Result<Level, G
         .without_slivers(MIN_LOOP_AREA)
         .loops()
         .iter()
-        .map(|l| Contour { points: l.points().to_vec(), hole: !l.is_ccw() })
+        .map(|l| Contour {
+            points: l.points().to_vec(),
+            hole: !l.is_ccw(),
+        })
         .collect();
     // Outer loops first. The sort is stable, so each kind keeps the
     // region's order.
     contours.sort_by_key(|c| c.hole);
-    Ok(Level { tip, bare, padded: LoopCount::of(&region), contours })
+    Ok(Level {
+        tip,
+        bare,
+        padded: LoopCount::of(&region),
+        contours,
+    })
 }

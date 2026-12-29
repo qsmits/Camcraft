@@ -9,11 +9,23 @@ use crate::geometry::Point3;
 use crate::tools::{Tool, ToolKind};
 
 fn hole(floor: f64) -> Hole {
-    Hole { xy: Point2::new(10.0, 10.0), radius: 3.0, entry_z: 10.0, floor_z: floor, through: false, stepped: false }
+    Hole {
+        xy: Point2::new(10.0, 10.0),
+        radius: 3.0,
+        entry_z: 10.0,
+        floor_z: floor,
+        through: false,
+        stepped: false,
+    }
 }
 
 fn spot_tool(angle: f64) -> Tool {
-    Tool { kind: ToolKind::SpotDrill, tip_angle: angle, flute_len: 12.0, ..drill_tool(8.0) }
+    Tool {
+        kind: ToolKind::SpotDrill,
+        tip_angle: angle,
+        flute_len: 12.0,
+        ..drill_tool(8.0)
+    }
 }
 
 fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CycleParams<'a> {
@@ -31,14 +43,21 @@ fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CyclePar
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes, deep: None,
+        holes,
+        deep: None,
     }
 }
 
 #[test]
 fn the_choice_stores_whole_micrometres_and_refuses_nonsense() {
-    assert_eq!(CycleChoice::spot_to(6.35), Ok(CycleChoice::SpotTo { mouth_um: 6350 }));
-    assert_eq!(CycleChoice::spot_to(6.35).ok().and_then(|c| c.spot_mouth()), Some(6.35));
+    assert_eq!(
+        CycleChoice::spot_to(6.35),
+        Ok(CycleChoice::SpotTo { mouth_um: 6350 })
+    );
+    assert_eq!(
+        CycleChoice::spot_to(6.35).ok().and_then(|c| c.spot_mouth()),
+        Some(6.35)
+    );
     assert_eq!(CycleChoice::Spot.spot_mouth(), None);
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, 0.0001, 501.0] {
         assert!(CycleChoice::spot_to(bad).is_err(), "{bad}");
@@ -51,7 +70,11 @@ fn a_90_degree_spot_to_6_mm_cuts_3_mm_deep() {
     let hs = [hole(2.0)];
     let t = drill(&params(&tool, &hs, CycleChoice::spot_to(6.0).unwrap())).unwrap();
     assert_eq!(t.cycles[0].kind, CycleKind::Spot);
-    assert!((t.cycles[0].bottom_z - 7.0).abs() < 1e-9, "10 - 6 / 2 / tan(45) = 7: {}", t.cycles[0].bottom_z);
+    assert!(
+        (t.cycles[0].bottom_z - 7.0).abs() < 1e-9,
+        "10 - 6 / 2 / tan(45) = 7: {}",
+        t.cycles[0].bottom_z
+    );
 }
 
 #[test]
@@ -59,10 +82,18 @@ fn the_depth_follows_the_point_angle() {
     let hs = [hole(2.0)];
     let deep = spot_tool(60.0);
     let t = drill(&params(&deep, &hs, CycleChoice::spot_to(4.0).unwrap())).unwrap();
-    assert!((t.cycles[0].bottom_z - (10.0 - 2.0 * 3.0_f64.sqrt())).abs() < 1e-9, "{}", t.cycles[0].bottom_z);
+    assert!(
+        (t.cycles[0].bottom_z - (10.0 - 2.0 * 3.0_f64.sqrt())).abs() < 1e-9,
+        "{}",
+        t.cycles[0].bottom_z
+    );
     let flat = spot_tool(120.0);
     let t = drill(&params(&flat, &hs, CycleChoice::spot_to(4.0).unwrap())).unwrap();
-    assert!((t.cycles[0].bottom_z - (10.0 - 2.0 / 3.0_f64.sqrt())).abs() < 1e-9, "{}", t.cycles[0].bottom_z);
+    assert!(
+        (t.cycles[0].bottom_z - (10.0 - 2.0 / 3.0_f64.sqrt())).abs() < 1e-9,
+        "{}",
+        t.cycles[0].bottom_z
+    );
 }
 
 #[test]
@@ -85,7 +116,14 @@ fn a_mouth_wider_than_the_tool_or_a_zero_mouth_is_refused() {
 
 #[test]
 fn a_center_drill_is_refused_by_name() {
-    let tool = Tool { kind: ToolKind::CenterDrill, tip_angle: 60.0, tip_diameter: 2.0, width: 3.0, flute_len: 12.0, ..drill_tool(8.0) };
+    let tool = Tool {
+        kind: ToolKind::CenterDrill,
+        tip_angle: 60.0,
+        tip_diameter: 2.0,
+        width: 3.0,
+        flute_len: 12.0,
+        ..drill_tool(8.0)
+    };
     let hs = [hole(2.0)];
     let e = drill(&params(&tool, &hs, CycleChoice::spot_to(6.0).unwrap())).unwrap_err();
     assert!(e.to_string().contains("center drill is not cut yet"), "{e}");
@@ -108,11 +146,26 @@ fn a_plain_spot_keeps_its_two_millimetres_and_a_stated_bottom_beside_a_mouth_is_
 #[test]
 fn a_spot_drill_only_spots_it_is_refused_a_drill_cycle_to_the_floor() {
     // A 4 mm flute and a 20 mm deep hole: Auto would drill it to the floor with a rigid point.
-    let tool = Tool { flute_len: 4.0, ..spot_tool(90.0) };
-    let deep = [Hole { floor_z: -10.0, ..hole(0.0) }];
-    for cycle in [CycleChoice::Auto, CycleChoice::Drill, CycleChoice::Peck, CycleChoice::Deep, CycleChoice::Bore] {
+    let tool = Tool {
+        flute_len: 4.0,
+        ..spot_tool(90.0)
+    };
+    let deep = [Hole {
+        floor_z: -10.0,
+        ..hole(0.0)
+    }];
+    for cycle in [
+        CycleChoice::Auto,
+        CycleChoice::Drill,
+        CycleChoice::Peck,
+        CycleChoice::Deep,
+        CycleChoice::Bore,
+    ] {
         let e = drill(&params(&tool, &deep, cycle)).unwrap_err();
-        assert!(e.to_string().contains("a spot drill only spots"), "{cycle:?}: {e}");
+        assert!(
+            e.to_string().contains("a spot drill only spots"),
+            "{cycle:?}: {e}"
+        );
     }
     // The spot cycles are its cuts.
     assert!(drill(&params(&tool, &deep, CycleChoice::Spot)).is_ok());
@@ -123,7 +176,14 @@ fn a_spot_drill_only_spots_it_is_refused_a_drill_cycle_to_the_floor() {
 }
 
 fn radial_hole() -> CrossHole {
-    CrossHole { origin: Point3::new(15.0, 0.0, 10.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -10.0, through: false }
+    CrossHole {
+        origin: Point3::new(15.0, 0.0, 10.0),
+        dir: Point3::new(-1.0, 0.0, 0.0),
+        radius: 2.0,
+        entry_d: 0.0,
+        floor_d: -10.0,
+        through: false,
+    }
 }
 
 fn xparams<'a>(tool: &'a Tool, holes: &'a [CrossHole], cycle: CycleChoice) -> CrossParams<'a> {
@@ -161,8 +221,16 @@ fn a_radial_hole_refuses_a_spot_to_a_diameter_and_a_spot_drill_off_the_spot_cycl
 fn a_spot_to_adds_no_drill_point_to_a_through_exit_run() {
     let drill_t = drill_tool(6.0);
     let run = |c| through_tip_run(&drill_t, c, 1.0, BreakThroughFrom::FullDiameter).expect("run");
-    assert!(run(CycleChoice::Drill) > 1.0, "a drill's exit run adds its point");
-    for c in [CycleChoice::Spot, CycleChoice::spot_to(3.0).unwrap(), CycleChoice::Tap, CycleChoice::Ream] {
+    assert!(
+        run(CycleChoice::Drill) > 1.0,
+        "a drill's exit run adds its point"
+    );
+    for c in [
+        CycleChoice::Spot,
+        CycleChoice::spot_to(3.0).unwrap(),
+        CycleChoice::Tap,
+        CycleChoice::Ream,
+    ] {
         assert_eq!(run(c), 1.0, "{c:?} adds no point");
     }
 }
@@ -171,10 +239,25 @@ fn a_spot_to_adds_no_drill_point_to_a_through_exit_run() {
 fn spot_to_with_a_flat_bottom_at_180_is_refused_by_name() {
     let hs = [hole(2.0)];
     for angle in [180.0, 180.0 - 1e-10] {
-        let flat = Tool { tip_angle: angle, flute_len: 12.0, ..drill_tool(8.0) };
+        let flat = Tool {
+            tip_angle: angle,
+            flute_len: 12.0,
+            ..drill_tool(8.0)
+        };
         let e = drill(&params(&flat, &hs, CycleChoice::spot_to(4.0).unwrap())).unwrap_err();
-        assert!(e.to_string().contains("flat-bottom"), "drill at {angle}: {e}");
-        let e = drill(&params(&spot_tool(angle), &hs, CycleChoice::spot_to(4.0).unwrap())).unwrap_err();
-        assert!(e.to_string().contains("flat-bottom"), "spot drill at {angle}: {e}");
+        assert!(
+            e.to_string().contains("flat-bottom"),
+            "drill at {angle}: {e}"
+        );
+        let e = drill(&params(
+            &spot_tool(angle),
+            &hs,
+            CycleChoice::spot_to(4.0).unwrap(),
+        ))
+        .unwrap_err();
+        assert!(
+            e.to_string().contains("flat-bottom"),
+            "spot drill at {angle}: {e}"
+        );
     }
 }

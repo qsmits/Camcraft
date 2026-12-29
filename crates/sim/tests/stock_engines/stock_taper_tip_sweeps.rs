@@ -11,15 +11,23 @@
 //! Gate map (M4.4): covers camcraft_sim::stock_sim::{dexel_tip,
 //! dexel_arc}.
 
-use super::stock_taper_tip::{arc, ball_bottom, cot, feed, flat_bottom, flat_tip, old_atom_moves, old_atoms, p, tapered_ball};
+use super::stock_taper_tip::{
+    arc, ball_bottom, cot, feed, flat_bottom, flat_tip, old_atom_moves, old_atoms, p, tapered_ball,
+};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::stock_sim::{simulate, Dexel, SimOp};
+use camcraft_sim::stock_sim::{Dexel, SimOp, simulate};
 
 /// The lowest bottom over a straight chord by a dense scan of its
 /// parameter, refined beside the coarse best (the bottom is convex in it).
-fn chord_scan(q: Point2, a: Point3, b: Point3, bottom: &impl Fn(f64) -> f64, r: f64) -> Option<f64> {
+fn chord_scan(
+    q: Point2,
+    a: Point3,
+    b: Point3,
+    bottom: &impl Fn(f64) -> f64,
+    r: f64,
+) -> Option<f64> {
     let at = |t: f64| {
         let rho = (q.x - a.x - (b.x - a.x) * t).hypot(q.y - a.y - (b.y - a.y) * t);
         (rho <= r).then(|| a.z + (b.z - a.z) * t + bottom(rho))
@@ -51,9 +59,17 @@ fn an_oblique_chord_cuts_the_tip_as_the_scan_finds_it() {
     for ball in [true, false] {
         let moves = [feed(a, b)];
         let (op, bottom, r): (SimOp, Box<dyn Fn(f64) -> f64>, f64) = if ball {
-            (tapered_ball(&moves, 1.0, 10.0, 3.0), Box::new(|rho| ball_bottom(rho, 1.0, 10.0)), 3.0)
+            (
+                tapered_ball(&moves, 1.0, 10.0, 3.0),
+                Box::new(|rho| ball_bottom(rho, 1.0, 10.0)),
+                3.0,
+            )
         } else {
-            (flat_tip(&moves, 0.8, 15.0, 2.0), Box::new(|rho| flat_bottom(rho, 0.8, 15.0)), 2.0)
+            (
+                flat_tip(&moves, 0.8, 15.0, 2.0),
+                Box::new(|rho| flat_bottom(rho, 0.8, 15.0)),
+                2.0,
+            )
         };
         let mut dex = Dexel::block(-10.0, -5.0, 11.0, 6.0, 40.0, 0.23).expect("block");
         simulate(&mut dex, &[op]).expect("cut");
@@ -64,15 +80,24 @@ fn an_oblique_chord_cuts_the_tip_as_the_scan_finds_it() {
                 let got = dex.top_at(ix + iy * dex.nx);
                 match chord_scan(q, a, b, &bottom, r) {
                     Some(want) => {
-                        assert!(got <= want + 1e-9 && got >= want - 2e-3, "{q:?} ball={ball}: {got} vs scan {want}");
+                        assert!(
+                            got <= want + 1e-9 && got >= want - 2e-3,
+                            "{q:?} ball={ball}: {got} vs scan {want}"
+                        );
                         n += 1;
                         tight += usize::from((got - want).abs() < 1e-6);
                     }
-                    None => assert!(got >= 40.0 - 1e-9 || got > 2.0 + 1.0, "phantom cut at {q:?}: {got}"),
+                    None => assert!(
+                        got >= 40.0 - 1e-9 || got > 2.0 + 1.0,
+                        "phantom cut at {q:?}: {got}"
+                    ),
                 }
             }
         }
-        assert!(n > 1000 && tight * 10 >= n * 8, "ball={ball}: {tight} of {n} columns within 1e-6 of the scan");
+        assert!(
+            n > 1000 && tight * 10 >= n * 8,
+            "ball={ball}: {tight} of {n} columns within 1e-6 of the scan"
+        );
     }
 }
 
@@ -119,15 +144,38 @@ fn an_xy_arc_cuts_the_tip_as_the_scan_finds_it() {
     // column is the lowest steel the scan finds over the true arc.
     let (c, half, r, top) = (1.0, 10.0, 3.0, 40.0);
     let (w, fh, fr) = (0.8, 15.0, 2.0);
-    let helix = arc(p(5.0, 0.0, 12.0), p(0.0, 5.0, 9.0), Point2::new(0.0, 0.0), true);
-    let level = arc(p(4.0, 0.0, 10.0), p(-4.0, 0.0, 10.0), Point2::new(0.0, 0.0), false);
-    let cases: [(&Move, bool); 4] = [(&helix, true), (&level, true), (&helix, false), (&level, false)];
+    let helix = arc(
+        p(5.0, 0.0, 12.0),
+        p(0.0, 5.0, 9.0),
+        Point2::new(0.0, 0.0),
+        true,
+    );
+    let level = arc(
+        p(4.0, 0.0, 10.0),
+        p(-4.0, 0.0, 10.0),
+        Point2::new(0.0, 0.0),
+        false,
+    );
+    let cases: [(&Move, bool); 4] = [
+        (&helix, true),
+        (&level, true),
+        (&helix, false),
+        (&level, false),
+    ];
     for (m, ball) in cases {
         let moves = [*m];
         let (op, bottom, rr): (SimOp, Box<dyn Fn(f64) -> f64>, f64) = if ball {
-            (tapered_ball(&moves, c, half, r), Box::new(move |rho| ball_bottom(rho, c, half)), r)
+            (
+                tapered_ball(&moves, c, half, r),
+                Box::new(move |rho| ball_bottom(rho, c, half)),
+                r,
+            )
         } else {
-            (flat_tip(&moves, w, fh, fr), Box::new(move |rho| flat_bottom(rho, w, fh)), fr)
+            (
+                flat_tip(&moves, w, fh, fr),
+                Box::new(move |rho| flat_bottom(rho, w, fh)),
+                fr,
+            )
         };
         let mut dex = Dexel::block(-9.0, -9.0, 9.0, 9.0, top, 0.3).expect("block");
         simulate(&mut dex, &[op]).expect("cut");
@@ -140,15 +188,24 @@ fn an_xy_arc_cuts_the_tip_as_the_scan_finds_it() {
                     Some(want) => {
                         // Exact atom, the scan an upper bound: at or below
                         // it, by no more than the scan's step can hide.
-                        assert!(got <= want + 1e-9 && got >= want - 2e-3, "{q:?} ball={ball}: {got} vs scan {want}");
+                        assert!(
+                            got <= want + 1e-9 && got >= want - 2e-3,
+                            "{q:?} ball={ball}: {got} vs scan {want}"
+                        );
                         n += 1;
                         tight += usize::from((got - want).abs() < 1e-6);
                     }
-                    None => assert!(got >= top - 1e-9 || got > 9.0 + 0.5, "phantom cut at {q:?}: {got}"),
+                    None => assert!(
+                        got >= top - 1e-9 || got > 9.0 + 0.5,
+                        "phantom cut at {q:?}: {got}"
+                    ),
                 }
             }
         }
-        assert!(n > 300 && tight * 10 >= n * 8, "ball={ball}: {tight} of {n} columns within 1e-6 of the scan");
+        assert!(
+            n > 300 && tight * 10 >= n * 8,
+            "ball={ball}: {tight} of {n} columns within 1e-6 of the scan"
+        );
     }
 }
 
@@ -183,14 +240,22 @@ fn the_old_atoms_stand_on_the_scan() {
                 let q = dex.center(ix, iy);
                 let got = dex.top_at(ix + iy * dex.nx);
                 let ramp = chord_scan(q, moves[0].from, moves[0].to, &bottom, op.radius);
-                let arcs = moves[1..].iter().filter_map(|m| arc_scan(q, m, &bottom, op.radius));
+                let arcs = moves[1..]
+                    .iter()
+                    .filter_map(|m| arc_scan(q, m, &bottom, op.radius));
                 let want = ramp.into_iter().chain(arcs).fold(top, f64::min);
-                assert!(got <= want + 1e-9 && got >= want - 2e-3, "{name} {q:?}: {got} vs scan {want}");
+                assert!(
+                    got <= want + 1e-9 && got >= want - 2e-3,
+                    "{name} {q:?}: {got} vs scan {want}"
+                );
                 n += usize::from(want < top);
                 tight += usize::from(want < top && (got - want).abs() < 1e-6);
             }
         }
-        assert!(n > 200 && tight * 10 >= n * 8, "{name}: {tight} of {n} columns within 1e-6 of the scan");
+        assert!(
+            n > 200 && tight * 10 >= n * 8,
+            "{name}: {tight} of {n} columns within 1e-6 of the scan"
+        );
     }
 }
 
@@ -204,14 +269,30 @@ fn an_xz_or_yz_arc_cuts_the_tip_within_its_chord_sag() {
     use camcraft_sim::cl::ArcPlane;
     for plane in [ArcPlane::Xz, ArcPlane::Yz] {
         let xz = plane == ArcPlane::Xz;
-        let (from, to, ccw) = if xz { (p(-10.0, 0.0, 10.0), p(10.0, 0.0, 10.0), false) } else { (p(0.0, -10.0, 10.0), p(0.0, 10.0, 10.0), true) };
-        let m = Move::new(camcraft_sim::cl::MoveKind::Feed, from, to, Some(100.0)).with_arc_in(Point2::new(0.0, 10.0), ccw, plane);
+        let (from, to, ccw) = if xz {
+            (p(-10.0, 0.0, 10.0), p(10.0, 0.0, 10.0), false)
+        } else {
+            (p(0.0, -10.0, 10.0), p(0.0, 10.0, 10.0), true)
+        };
+        let m = Move::new(camcraft_sim::cl::MoveKind::Feed, from, to, Some(100.0)).with_arc_in(
+            Point2::new(0.0, 10.0),
+            ccw,
+            plane,
+        );
         for ball in [true, false] {
             let moves = [m];
             let (op, bottom, r): (SimOp, Box<dyn Fn(f64) -> f64>, f64) = if ball {
-                (tapered_ball(&moves, 1.0, 10.0, 3.0), Box::new(|rho| ball_bottom(rho, 1.0, 10.0)), 3.0)
+                (
+                    tapered_ball(&moves, 1.0, 10.0, 3.0),
+                    Box::new(|rho| ball_bottom(rho, 1.0, 10.0)),
+                    3.0,
+                )
             } else {
-                (flat_tip(&moves, 0.8, 15.0, 2.0), Box::new(|rho| flat_bottom(rho, 0.8, 15.0)), 2.0)
+                (
+                    flat_tip(&moves, 0.8, 15.0, 2.0),
+                    Box::new(|rho| flat_bottom(rho, 0.8, 15.0)),
+                    2.0,
+                )
             };
             let sag = 1e-3 * (1.0 + 1.0 / (if ball { 10.0_f64 } else { 15.0 }).to_radians().tan());
             let (w, h) = if xz { (12.0, 3.2) } else { (3.2, 12.0) };
@@ -254,17 +335,31 @@ fn an_xz_or_yz_arc_cuts_the_tip_within_its_chord_sag() {
                     let a = std::f64::consts::PI * tb.clamp(0.0, 1.0);
                     let grazed = (along + 10.0 * a.cos()).hypot(across) > r - 0.05;
                     if want < 40.0 && !grazed {
-                        assert!(got <= want + sag && got >= want - 2e-3, "{plane:?} ball={ball} {q:?}: {got} vs {want}");
+                        assert!(
+                            got <= want + sag && got >= want - 2e-3,
+                            "{plane:?} ball={ball} {q:?}: {got} vs {want}"
+                        );
                         cut += 1;
                     }
                 }
             }
             assert!(cut > 300, "{plane:?} ball={ball}: {cut} columns");
             // At the bottom of the arc the cross-section is the tool's own profile.
-            let k = dex.col(if xz { Point2::new(0.1, 0.5) } else { Point2::new(0.5, 0.1) }).expect("in the block");
+            let k = dex
+                .col(if xz {
+                    Point2::new(0.1, 0.5)
+                } else {
+                    Point2::new(0.5, 0.1)
+                })
+                .expect("in the block");
             let q = dex.center(k % dex.nx, k / dex.nx);
             let across = if xz { q.y } else { q.x };
-            assert!((dex.top_at(k) - bottom(across.abs())).abs() < sag, "{plane:?} ball={ball}: {} vs {}", dex.top_at(k), bottom(across.abs()));
+            assert!(
+                (dex.top_at(k) - bottom(across.abs())).abs() < sag,
+                "{plane:?} ball={ball}: {} vs {}",
+                dex.top_at(k),
+                bottom(across.abs())
+            );
         }
     }
 }
@@ -274,7 +369,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn in_range(&mut self, a: f64, b: f64) -> f64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         a + (b - a) * ((self.0 >> 11) as f64 / (1u64 << 53) as f64)
     }
 }
@@ -294,8 +392,16 @@ fn helical_arcs_near_the_tip_edges_miss_no_minimum() {
     let mut n = 0;
     for case in 0..480 {
         let ball = case % 2 == 0;
-        let half = if case % 3 == 0 { g.in_range(0.5, 3.0) } else { g.in_range(3.0, 40.0) };
-        let (w, c) = if ball { (0.0, g.in_range(0.1, 2.0)) } else { (g.in_range(0.1, 2.0), 0.0) };
+        let half = if case % 3 == 0 {
+            g.in_range(0.5, 3.0)
+        } else {
+            g.in_range(3.0, 40.0)
+        };
+        let (w, c) = if ball {
+            (0.0, g.in_range(0.1, 2.0))
+        } else {
+            (g.in_range(0.1, 2.0), 0.0)
+        };
         let a = half.to_radians();
         let rt = w + c * a.cos();
         let edge = if ball || case % 4 < 2 { rt } else { w };
@@ -313,20 +419,48 @@ fn helical_arcs_near_the_tip_edges_miss_no_minimum() {
         let dz = g.in_range(-4.0, 4.0) * span.min(1.0) * edge;
         let (s, e) = (g.in_range(-3.1, 3.1), if ccw { 1.0 } else { -1.0 });
         let from = p(rad * s.cos(), rad * s.sin(), 10.0);
-        let to = p(rad * (s + e * span).cos(), rad * (s + e * span).sin(), 10.0 + dz);
+        let to = p(
+            rad * (s + e * span).cos(),
+            rad * (s + e * span).sin(),
+            10.0 + dz,
+        );
         let qa = s + e * span * g.in_range(-0.1, 1.1);
         let q = Point2::new(rho * qa.cos(), rho * qa.sin());
         let moves = [arc(from, to, Point2::new(0.0, 0.0), ccw)];
-        let op = if ball { tapered_ball(&moves, c, half, r) } else { flat_tip(&moves, w, half, r) };
+        let op = if ball {
+            tapered_ball(&moves, c, half, r)
+        } else {
+            flat_tip(&moves, w, half, r)
+        };
         let cell = 1e-3;
-        let mut dex = Dexel::block(q.x - 0.5 * cell, q.y - 0.5 * cell, q.x + 0.5 * cell, q.y + 0.5 * cell, 100.0, cell).expect("block");
+        let mut dex = Dexel::block(
+            q.x - 0.5 * cell,
+            q.y - 0.5 * cell,
+            q.x + 0.5 * cell,
+            q.y + 0.5 * cell,
+            100.0,
+            cell,
+        )
+        .expect("block");
         simulate(&mut dex, &[op]).expect("cut");
-        let bottom = |rho: f64| if ball { ball_bottom(rho, c, half) } else { flat_bottom(rho, w, half) };
+        let bottom = |rho: f64| {
+            if ball {
+                ball_bottom(rho, c, half)
+            } else {
+                flat_bottom(rho, w, half)
+            }
+        };
         let at = dex.center(0, 0);
         if let Some(want) = arc_scan(at, &moves[0], &bottom, r) {
             let got = dex.top_at(0);
-            assert!(got <= want + 1e-9, "case {case} ball={ball}: the column stands at {got}, the arc reaches {want}");
-            assert!(got >= want - 2e-3, "case {case} ball={ball}: {got} below the scan {want}");
+            assert!(
+                got <= want + 1e-9,
+                "case {case} ball={ball}: the column stands at {got}, the arc reaches {want}"
+            );
+            assert!(
+                got >= want - 2e-3,
+                "case {case} ball={ball}: {got} below the scan {want}"
+            );
             n += 1;
         }
     }

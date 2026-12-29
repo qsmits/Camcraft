@@ -5,18 +5,30 @@
 //! Provenance: our own tests on synthetic parts.
 
 use crate::geo2d::{Loop, Region};
-use crate::geometry::{cube, Point3, Triangle};
+use crate::geometry::{Point3, Triangle, cube};
 
-use super::contact::{grow, Scan, CONTACT_PAD};
-use super::{plan, Contour, Level, LoopCount, Schedule, ShapedTool};
+use super::contact::{CONTACT_PAD, Scan, grow};
+use super::{Contour, Level, LoopCount, Schedule, ShapedTool, plan};
 
 /// Room for the pad and the chords: at most 100 mm of perimeter at
 /// 0.0005 mm is 0.05 mm^2, and the joins' chords take some off again.
 pub(super) const AREA_TOL: f64 = 0.1;
 
-pub(super) const FLAT6: ShapedTool = ShapedTool { diameter: 6.0, corner: 0.0, flute: 30.0 };
-pub(super) const BULL_R1: ShapedTool = ShapedTool { diameter: 8.0, corner: 1.0, flute: 30.0 };
-pub(super) const BULL_R3: ShapedTool = ShapedTool { diameter: 8.0, corner: 3.0, flute: 30.0 };
+pub(super) const FLAT6: ShapedTool = ShapedTool {
+    diameter: 6.0,
+    corner: 0.0,
+    flute: 30.0,
+};
+pub(super) const BULL_R1: ShapedTool = ShapedTool {
+    diameter: 8.0,
+    corner: 1.0,
+    flute: 30.0,
+};
+pub(super) const BULL_R3: ShapedTool = ShapedTool {
+    diameter: 8.0,
+    corner: 3.0,
+    flute: 30.0,
+};
 
 pub(super) fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -30,7 +42,11 @@ fn block(min: Point3, max: Point3) -> Vec<Triangle> {
 /// with normals into the void, plus its floor, and its roof if `roof`.
 fn void(min: Point3, max: Point3, roof: bool) -> Vec<Triangle> {
     let keep = |t: &Triangle| roof || t.normal().z < 0.5;
-    block(min, max).iter().filter(|t| keep(t)).map(|t| Triangle::new(t.a, t.c, t.b)).collect()
+    block(min, max)
+        .iter()
+        .filter(|t| keep(t))
+        .map(|t| Triangle::new(t.a, t.c, t.b))
+        .collect()
 }
 
 /// A horizontal quad at `z`, facing up.
@@ -45,13 +61,20 @@ fn quad(x0: f64, y0: f64, x1: f64, y1: f64, z: f64) -> [Triangle; 2] {
 /// z 4. Every edge of the top ring is shared, so the mesh is closed.
 pub(super) fn pocketed(w: f64) -> Vec<Triangle> {
     let (a, b) = (20.0 - w * 0.5, 20.0 + w * 0.5);
-    let mut out: Vec<Triangle> =
-        block(p(0.0, 0.0, 0.0), p(40.0, 40.0, 10.0)).into_iter().filter(|t| t.normal().z < 0.5).collect();
+    let mut out: Vec<Triangle> = block(p(0.0, 0.0, 0.0), p(40.0, 40.0, 10.0))
+        .into_iter()
+        .filter(|t| t.normal().z < 0.5)
+        .collect();
     out.extend(void(p(a, a, 4.0), p(b, b, 10.0), false));
     // The top face around the pocket: four strips that meet corner to
     // corner, with no vertex in the middle of another strip's edge.
     let (o, i) = (
-        [p(0.0, 0.0, 10.0), p(40.0, 0.0, 10.0), p(40.0, 40.0, 10.0), p(0.0, 40.0, 10.0)],
+        [
+            p(0.0, 0.0, 10.0),
+            p(40.0, 0.0, 10.0),
+            p(40.0, 40.0, 10.0),
+            p(0.0, 40.0, 10.0),
+        ],
         [p(a, a, 10.0), p(b, a, 10.0), p(b, b, 10.0), p(a, b, 10.0)],
     );
     for k in 0..4 {
@@ -65,12 +88,28 @@ pub(super) fn pocketed(w: f64) -> Vec<Triangle> {
 /// A 20 x 20 slab, `h` high, with an 8 x 8 boss in the middle, up to
 /// z 10: one closed solid, with no face between the slab and the boss.
 pub(super) fn slab_and_boss(h: f64) -> Vec<Triangle> {
-    let mut out: Vec<Triangle> =
-        block(p(0.0, 0.0, 0.0), p(20.0, 20.0, h)).into_iter().filter(|t| t.normal().z < 0.5).collect();
-    out.extend(block(p(6.0, 6.0, h), p(14.0, 14.0, 10.0)).into_iter().filter(|t| t.normal().z > -0.5));
+    let mut out: Vec<Triangle> = block(p(0.0, 0.0, 0.0), p(20.0, 20.0, h))
+        .into_iter()
+        .filter(|t| t.normal().z < 0.5)
+        .collect();
+    out.extend(
+        block(p(6.0, 6.0, h), p(14.0, 14.0, 10.0))
+            .into_iter()
+            .filter(|t| t.normal().z > -0.5),
+    );
     let (o, i) = (
-        [p(0.0, 0.0, h), p(20.0, 0.0, h), p(20.0, 20.0, h), p(0.0, 20.0, h)],
-        [p(6.0, 6.0, h), p(14.0, 6.0, h), p(14.0, 14.0, h), p(6.0, 14.0, h)],
+        [
+            p(0.0, 0.0, h),
+            p(20.0, 0.0, h),
+            p(20.0, 20.0, h),
+            p(0.0, 20.0, h),
+        ],
+        [
+            p(6.0, 6.0, h),
+            p(14.0, 6.0, h),
+            p(14.0, 14.0, h),
+            p(6.0, 14.0, h),
+        ],
     );
     for k in 0..4 {
         let n = (k + 1) % 4;
@@ -85,7 +124,10 @@ fn area(c: &Contour) -> f64 {
 }
 
 pub(super) fn near(got: f64, want: f64, tol: f64, what: &str) {
-    assert!((got - want).abs() <= tol, "{what}: got {got}, want {want} within {tol}");
+    assert!(
+        (got - want).abs() <= tol,
+        "{what}: got {got}, want {want} within {tol}"
+    );
 }
 
 /// The plan at `tip`. The schedule runs from there to 0.001 lower, so
@@ -117,14 +159,45 @@ fn corner_reach(facets: &[Triangle], tool: &ShapedTool) -> f64 {
 /// ends outside the ball and crosses its middle, so it reaches 4.
 #[test]
 fn the_corner_region_reaches_its_exact_support() {
-    let sloped = [Triangle::new(p(0.0, 0.0, 0.0), p(-1.0, 0.0, 1.0), p(-3.0, 0.5, 0.5))];
-    near(corner_reach(&sloped, &BULL_R1), 2.0 + 2f64.sqrt(), 3e-4, "edge between its ends");
-    let vertex = [Triangle::new(p(2.0, 0.0, 1.0), p(0.0, 0.5, 1.5), p(0.0, -0.5, 0.5))];
+    let sloped = [Triangle::new(
+        p(0.0, 0.0, 0.0),
+        p(-1.0, 0.0, 1.0),
+        p(-3.0, 0.5, 0.5),
+    )];
+    near(
+        corner_reach(&sloped, &BULL_R1),
+        2.0 + 2f64.sqrt(),
+        3e-4,
+        "edge between its ends",
+    );
+    let vertex = [Triangle::new(
+        p(2.0, 0.0, 1.0),
+        p(0.0, 0.5, 1.5),
+        p(0.0, -0.5, 0.5),
+    )];
     near(corner_reach(&vertex, &BULL_R1), 6.0, 3e-4, "vertex");
-    let level = [Triangle::new(p(0.0, 0.0, 1.0), p(2.0, 0.0, 1.0), p(0.0, 2.0, 1.0))];
-    near(corner_reach(&level, &BULL_R1), 6.0, 3e-4, "horizontal triangle");
-    let crossing = [Triangle::new(p(0.0, 0.0, -1.0), p(0.0, 0.0, 3.0), p(-2.0, 0.5, -1.0))];
-    near(corner_reach(&crossing, &BULL_R1), 4.0, 3e-4, "edge across the band");
+    let level = [Triangle::new(
+        p(0.0, 0.0, 1.0),
+        p(2.0, 0.0, 1.0),
+        p(0.0, 2.0, 1.0),
+    )];
+    near(
+        corner_reach(&level, &BULL_R1),
+        6.0,
+        3e-4,
+        "horizontal triangle",
+    );
+    let crossing = [Triangle::new(
+        p(0.0, 0.0, -1.0),
+        p(0.0, 0.0, 3.0),
+        p(-2.0, 0.5, -1.0),
+    )];
+    near(
+        corner_reach(&crossing, &BULL_R1),
+        4.0,
+        3e-4,
+        "edge across the band",
+    );
 }
 
 /// A convex offset has the area `A + P r + pi r^2`.
@@ -141,9 +214,17 @@ fn a_floor_on_a_level_is_cut_around_its_wall() {
     let part = slab_and_boss(5.0);
     for tool in [FLAT6, BULL_R1, BULL_R3] {
         let (r, c) = (tool.radius(), tool.corner);
-        one_loop(&at(&part, &tool, 5.0), 64.0 + 32.0 * r + PI * r * r, "floor level");
+        one_loop(
+            &at(&part, &tool, 5.0),
+            64.0 + 32.0 * r + PI * r * r,
+            "floor level",
+        );
         let rho = r - c + (c * c - (c - 0.15) * (c - 0.15)).max(0.0).sqrt();
-        one_loop(&at(&part, &tool, 4.85), 400.0 + 80.0 * rho + PI * rho * rho, "below the floor");
+        one_loop(
+            &at(&part, &tool, 4.85),
+            400.0 + 80.0 * rho + PI * rho * rho,
+            "below the floor",
+        );
     }
 }
 
@@ -171,9 +252,16 @@ fn a_level_that_only_touches_the_top_has_no_loop() {
     for tool in [FLAT6, BULL_R1, BULL_R3] {
         let top = at(&part, &tool, 5.0);
         assert!(top.contours.is_empty() && top.agrees(), "{top:?}");
-        assert_eq!(at(&part, &tool, 4.999).kept(), LoopCount { outer: 1, holes: 0 });
+        assert_eq!(
+            at(&part, &tool, 4.999).kept(),
+            LoopCount { outer: 1, holes: 0 }
+        );
     }
-    one_loop(&at(&part, &FLAT6, 4.0), 220.0 + 9.0 * std::f64::consts::PI, "flat, below the top");
+    one_loop(
+        &at(&part, &FLAT6, 4.0),
+        220.0 + 9.0 * std::f64::consts::PI,
+        "flat, below the top",
+    );
 }
 
 /// Cavities. A 20 mm pocket leaves a 14 x 14 square for the axis of a
@@ -190,12 +278,24 @@ fn a_pocket_keeps_its_inner_loop() {
         assert!(!level.contours[0].hole && level.contours[1].hole);
         near(area(&level.contours[1]), -196.0, AREA_TOL, "inner loop");
     }
-    assert_eq!(at(&part, &FLAT6, 3.9).kept(), LoopCount { outer: 1, holes: 0 }, "below the floor");
-    assert_eq!(at(&pocketed(5.9), &FLAT6, 6.0).kept(), LoopCount { outer: 1, holes: 0 }, "too narrow");
+    assert_eq!(
+        at(&part, &FLAT6, 3.9).kept(),
+        LoopCount { outer: 1, holes: 0 },
+        "below the floor"
+    );
+    assert_eq!(
+        at(&pocketed(5.9), &FLAT6, 6.0).kept(),
+        LoopCount { outer: 1, holes: 0 },
+        "too narrow"
+    );
     let mut closed = block(p(0.0, 0.0, 0.0), p(40.0, 40.0, 20.0));
     closed.extend(void(p(10.0, 10.0, 5.0), p(30.0, 30.0, 15.0), true));
     for tool in [FLAT6, BULL_R1] {
-        assert_eq!(at(&closed, &tool, 8.0).kept(), LoopCount { outer: 1, holes: 0 }, "closed void");
+        assert_eq!(
+            at(&closed, &tool, 8.0).kept(),
+            LoopCount { outer: 1, holes: 0 },
+            "closed void"
+        );
     }
 }
 
@@ -214,7 +314,11 @@ fn a_loop_the_pad_closes_shows_in_the_count() {
 fn bad_tools_and_schedules_are_refused() {
     let part = block(p(0.0, 0.0, 0.0), p(10.0, 10.0, 5.0));
     let schedule = Schedule::new(4.0, 3.0, 1.0).unwrap();
-    let tool = |diameter, corner, flute| ShapedTool { diameter, corner, flute };
+    let tool = |diameter, corner, flute| ShapedTool {
+        diameter,
+        corner,
+        flute,
+    };
     for bad in [
         tool(8.0, 4.0, 30.0),
         tool(8.0, 5.0, 30.0),
@@ -231,12 +335,23 @@ fn bad_tools_and_schedules_are_refused() {
     // A flute exactly as long as the corner is the limit, and is allowed.
     assert!(plan(&part, &tool(8.0, 1.0, 1.0), &schedule).is_ok());
     assert!(plan(&[], &FLAT6, &schedule).is_err());
-    let broken = [Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, f64::NAN), p(0.0, 1.0, 0.0))];
+    let broken = [Triangle::new(
+        p(0.0, 0.0, 0.0),
+        p(1.0, 0.0, f64::NAN),
+        p(0.0, 1.0, 0.0),
+    )];
     assert!(plan(&broken, &BULL_R1, &schedule).is_err());
-    for (top, bottom, step) in
-        [(1.0, 1.0, 0.1), (0.0, 1.0, 0.1), (1.0, 0.0, 0.0), (1.0, 0.0, f64::NAN), (8192.0, 0.0, 1.0)]
-    {
-        assert!(Schedule::new(top, bottom, step).is_err(), "{top} {bottom} {step}");
+    for (top, bottom, step) in [
+        (1.0, 1.0, 0.1),
+        (0.0, 1.0, 0.1),
+        (1.0, 0.0, 0.0),
+        (1.0, 0.0, f64::NAN),
+        (8192.0, 0.0, 1.0),
+    ] {
+        assert!(
+            Schedule::new(top, bottom, step).is_err(),
+            "{top} {bottom} {step}"
+        );
     }
     // Both ends count, so 8191 steps give 8192 levels.
     assert_eq!(Schedule::new(8191.0, 0.0, 1.0).unwrap().tips().len(), 8192);
@@ -251,8 +366,16 @@ fn the_schedule_has_every_level_and_exact_floors() {
         assert_eq!(s.tips().len(), count);
         assert_eq!((s.tips()[0], s.tips()[count - 1]), (30.0, 0.0));
         assert!(s.tips().contains(&7.5) && s.tips().contains(&22.5));
-        assert_eq!(s.tips().iter().filter(|z| **z < 22.5).count(), (22.5 / step).round() as usize);
-        near(s.tips()[count - 2] - s.tips()[count - 1], step, 1e-9, "last step");
+        assert_eq!(
+            s.tips().iter().filter(|z| **z < 22.5).count(),
+            (22.5 / step).round() as usize
+        );
+        near(
+            s.tips()[count - 2] - s.tips()[count - 1],
+            step,
+            1e-9,
+            "last step",
+        );
     }
     let partial = Schedule::new(1.0, 0.0, 0.3).unwrap();
     assert_eq!(partial.tips(), [1.0, 0.7, 0.4, 0.1, 0.0]);

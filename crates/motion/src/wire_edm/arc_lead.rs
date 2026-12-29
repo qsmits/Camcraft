@@ -37,7 +37,7 @@ use crate::machining2d::GenError;
 
 use super::arc_chain::ArcChain;
 use super::arc_dist::{nearest, span_span};
-use super::arc_span::{add, cross, dist, dot, left, mul, sub, unit, Span, ANG_EPS};
+use super::arc_span::{ANG_EPS, Span, add, cross, dist, dot, left, mul, sub, unit};
 use super::{MIN_LEAD, PATH_TOL};
 
 /// How the wire is led from the start hole onto the path and back.
@@ -79,7 +79,11 @@ fn sweep(c: Point2, a: Point2, b: Point2, ccw: bool) -> f64 {
 /// The lead circle that touches the path at `at` (walk direction `dir`)
 /// on the waste side: its lattice centre and radius.
 fn circle(at: Point2, dir: Point2, waste_left: bool, radius: f64) -> Point2 {
-    let n = if waste_left { left(dir) } else { mul(left(dir), -1.0) };
+    let n = if waste_left {
+        left(dir)
+    } else {
+        mul(left(dir), -1.0)
+    };
     let c = add(at, mul(n, radius));
     Point2::new(lattice(c.x), lattice(c.y))
 }
@@ -132,7 +136,9 @@ pub(super) fn arc_leads(
         return Err(invalid("the wire path is empty".into()));
     };
     let (Some(t_in), Some(t_out)) = (first.dir_start(), last.dir_end()) else {
-        return Err(invalid("the wire path has no direction at its entry point - refused".into()));
+        return Err(invalid(
+            "the wire path has no direction at its entry point - refused".into(),
+        ));
     };
     let ccw = waste_left;
     let too_near = |at: Point2| {
@@ -158,18 +164,43 @@ pub(super) fn arc_leads(
     let mut lead_in = vec![Span::Line { a: hole, b: a }];
     let s_in = sweep(c_in, a, p_in, ccw);
     if s_in > ANG_EPS {
-        lead_in.extend(Span::Arc { c: c_in, r: r_in, a, b: p_in, ccw, sweep: s_in }.halves());
+        lead_in.extend(
+            Span::Arc {
+                c: c_in,
+                r: r_in,
+                a,
+                b: p_in,
+                ccw,
+                sweep: s_in,
+            }
+            .halves(),
+        );
     }
     let mut lead_out = Vec::new();
     let s_out = sweep(c_out, p_out, b, ccw);
     if s_out > ANG_EPS {
-        lead_out.extend(Span::Arc { c: c_out, r: r_out, a: p_out, b, ccw, sweep: s_out }.halves());
+        lead_out.extend(
+            Span::Arc {
+                c: c_out,
+                r: r_out,
+                a: p_out,
+                b,
+                ccw,
+                sweep: s_out,
+            }
+            .halves(),
+        );
     }
     lead_out.push(Span::Line { a: b, b: hole });
     for s in lead_in.iter().chain(&lead_out) {
         clear(s, chain, k, radius, z)?;
     }
-    Ok(ArcLeads { lead_in, lead_out, radius: r_in, straight })
+    Ok(ArcLeads {
+        lead_in,
+        lead_out,
+        radius: r_in,
+        straight,
+    })
 }
 
 /// One lead span stands at least the kerf offset off every span of the

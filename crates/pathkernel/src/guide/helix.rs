@@ -17,10 +17,17 @@ use std::f64::consts::{PI, TAU};
 
 use camcraft_geometry::geo2d::RingClip;
 
-use super::cover::{ARC_SAG, Ask, Raw, check_step, check_tol, finish_arcs, geo, grown_center, judge, planar};
+use super::cover::{
+    ARC_SAG, Ask, Raw, check_step, check_tol, finish_arcs, geo, grown_center, judge, planar,
+};
 use super::mark::{Mark, MarkKind};
-use super::rings::{MAX_RINGS, NO_RING, OFFSET_BELOW_CENTER, TOO_MANY_RINGS, WALL_STRIP_UNCUT, full_width};
-use super::{Circle, Curve, Family, GuideChoice, GuidePlanner, GuideSet, Hand, HelixChoice, Lead, RingsChoice};
+use super::rings::{
+    MAX_RINGS, NO_RING, OFFSET_BELOW_CENTER, TOO_MANY_RINGS, WALL_STRIP_UNCUT, full_width,
+};
+use super::{
+    Circle, Curve, Family, GuideChoice, GuidePlanner, GuideSet, Hand, HelixChoice, Lead,
+    RingsChoice,
+};
 use crate::frame::PlanePoint;
 use crate::region::{KernelRegion, PlanarRegion};
 use crate::verdict::{Refusal, Stage, Verdict};
@@ -30,12 +37,15 @@ use crate::{KERNEL_TOL, Point2, in_area};
 pub const NOT_HELIX: &str = "the helix planner plans only a helix choice";
 /// Refusal reason: exact circle rings on an area that is not the disc of
 /// the circle.
-pub const CIRCLE_NOT_REGION: &str = "exact circle rings need a cutter-centre area that is the disc of the circle";
+pub const CIRCLE_NOT_REGION: &str =
+    "exact circle rings need a cutter-centre area that is the disc of the circle";
 /// Refusal reason: an exact circle ring that leaves the cutter-centre area
 /// (#4553).
-pub const RING_OUTSIDE: &str = "an exact circle ring leaves the cutter-centre area: the tool would cut the wall";
+pub const RING_OUTSIDE: &str =
+    "an exact circle ring leaves the cutter-centre area: the tool would cut the wall";
 /// Refusal reason: a helix that leaves the cutter-centre area.
-pub const HELIX_OUTSIDE: &str = "the helix leaves the cutter-centre area: the tool would cut the wall";
+pub const HELIX_OUTSIDE: &str =
+    "the helix leaves the cutter-centre area: the tool would cut the wall";
 /// Refusal reason: a helix of more points than the planner makes.
 pub const HELIX_TOO_FINE: &str = "the helix needs more points than the planner makes (1000000)";
 
@@ -51,7 +61,12 @@ const MAX_HELIX_POINTS: f64 = 1_000_000.0;
 pub struct HelixPlanner;
 
 impl GuidePlanner for HelixPlanner {
-    fn guide(&self, r: &KernelRegion, g: &GuideChoice, tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
+    fn guide(
+        &self,
+        r: &KernelRegion,
+        g: &GuideChoice,
+        tol: f64,
+    ) -> Result<Verdict<GuideSet>, Refusal> {
         let GuideChoice::Helix(h) = g else {
             return Err(Refusal::new(Stage::Guide, NOT_HELIX));
         };
@@ -66,21 +81,32 @@ pub(crate) fn chords(rho: f64, tol: f64) -> f64 {
         return 8.0;
     }
     let n = (PI / (1.0 - tol / rho).acos()).ceil();
-    if n.is_finite() { n.clamp(8.0, MAX_CHORDS) } else { MAX_CHORDS }
+    if n.is_finite() {
+        n.clamp(8.0, MAX_CHORDS)
+    } else {
+        MAX_CHORDS
+    }
 }
 
 /// The carrier polygon of a circle: `n` points from the angle 0 (the first
 /// axis of the plane), counter-clockwise.
 fn polygon(c: Point2, rho: f64, n: f64) -> Vec<Point2> {
     let count = n as u32;
-    (0..count).map(|i| f64::from(i) * TAU / n).map(|a| Point2::new(c.x + rho * a.cos(), c.y + rho * a.sin())).collect()
+    (0..count)
+        .map(|i| f64::from(i) * TAU / n)
+        .map(|a| Point2::new(c.x + rho * a.cos(), c.y + rho * a.sin()))
+        .collect()
 }
 
 /// Checks that the cutter-centre area is one loop whose vertices and edge
 /// midpoints are within `tol` and the offset flattening of the circle.
 fn fits(p: &PlanarRegion, circle: Circle, tol: f64) -> Result<(), Refusal> {
     let (c, r) = (circle.center(), circle.radius());
-    let refuse = |at: Point2| Err(Refusal::new(Stage::Guide, CIRCLE_NOT_REGION).at(at).fix("give the circle of the cutter-centre area of the hole"));
+    let refuse = |at: Point2| {
+        Err(Refusal::new(Stage::Guide, CIRCLE_NOT_REGION)
+            .at(at)
+            .fix("give the circle of the cutter-centre area of the hole"))
+    };
     let [only] = p.center().loops() else {
         return refuse(c);
     };
@@ -102,7 +128,12 @@ fn fits(p: &PlanarRegion, circle: Circle, tol: f64) -> Result<(), Refusal> {
 /// a choice without a count gets a clean-up circle at half the radius of
 /// the last ring when the last ring's disc does not reach the centre. The
 /// single guard ([`judge`]) decides done or incomplete.
-pub(super) fn circle_rings(p: &PlanarRegion, c: &RingsChoice, circle: Circle, tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
+pub(super) fn circle_rings(
+    p: &PlanarRegion,
+    c: &RingsChoice,
+    circle: Circle,
+    tol: f64,
+) -> Result<Verdict<GuideSet>, Refusal> {
     let rad = p.tool().radius();
     let step = check_step(c.stepover(), rad)?;
     let d0 = c.first_offset();
@@ -110,7 +141,9 @@ pub(super) fn circle_rings(p: &PlanarRegion, c: &RingsChoice, circle: Circle, to
         return Err(Refusal::new(Stage::Guide, OFFSET_BELOW_CENTER));
     }
     if c.count().is_none() && d0 > rad + KERNEL_TOL {
-        return Err(Refusal::new(Stage::Guide, WALL_STRIP_UNCUT).fix("use a first offset of the tool radius or less, or a stock to leave on the region"));
+        return Err(Refusal::new(Stage::Guide, WALL_STRIP_UNCUT).fix(
+            "use a first offset of the tool radius or less, or a stock to leave on the region",
+        ));
     }
     fits(p, circle, tol)?;
     let top = circle.radius() - d0;
@@ -122,7 +155,11 @@ pub(super) fn circle_rings(p: &PlanarRegion, c: &RingsChoice, circle: Circle, to
     }
     let (mut raws, mut arcs, mut marks) = (Vec::new(), Vec::new(), Vec::new());
     let mut push = |raws: &mut Vec<Raw>, rho: f64, k: u32| -> Result<(), Refusal> {
-        raws.push(Raw { pts: polygon(circle.center(), rho, chords(rho, tol)), closed: true, k });
+        raws.push(Raw {
+            pts: polygon(circle.center(), rho, chords(rho, tol)),
+            closed: true,
+            k,
+        });
         arcs.push(Some(Circle::new(circle.center(), rho)?));
         Ok(())
     };
@@ -163,10 +200,15 @@ fn contained(p: &PlanarRegion, raws: &[Raw], margin: f64) -> Result<(), Refusal>
         // The stretches of the ring outside the grown area: none, or a refusal.
         let first_out = match geo(inside.clip_ring(&raw.pts, false))? {
             RingClip::Whole => raw.pts.first().copied(),
-            RingClip::Pieces(ps) => ps.into_iter().next().and_then(|s| s.get(s.len() / 2).copied()),
+            RingClip::Pieces(ps) => ps
+                .into_iter()
+                .next()
+                .and_then(|s| s.get(s.len() / 2).copied()),
         };
         if let Some(q) = first_out {
-            return Err(Refusal::new(Stage::Guide, RING_OUTSIDE).at(q).fix("give the circle of the cutter-centre area of the hole, or a smaller first offset"));
+            return Err(Refusal::new(Stage::Guide, RING_OUTSIDE).at(q).fix(
+                "give the circle of the cutter-centre area of the hole, or a smaller first offset",
+            ));
         }
     }
     Ok(())
@@ -180,8 +222,13 @@ fn helix(p: &PlanarRegion, h: &HelixChoice, tol: f64) -> Result<Verdict<GuideSet
     let (c, rho) = (circle.center(), circle.radius());
     let n = chords(rho, tol);
     let inside = grown_center(p, tol + ARC_SAG)?;
-    if let Some(q) = polygon(c, rho, n).into_iter().find(|q| !in_area(&inside, *q)) {
-        return Err(Refusal::new(Stage::Guide, HELIX_OUTSIDE).at(q).fix("use a smaller helix radius or a smaller tool"));
+    if let Some(q) = polygon(c, rho, n)
+        .into_iter()
+        .find(|q| !in_area(&inside, *q))
+    {
+        return Err(Refusal::new(Stage::Guide, HELIX_OUTSIDE)
+            .at(q)
+            .fix("use a smaller helix radius or a smaller tool"));
     }
     let turns = h.drop() / h.pitch();
     let m = (n * turns).ceil().max(2.0);
@@ -197,7 +244,10 @@ fn helix(p: &PlanarRegion, h: &HelixChoice, tol: f64) -> Result<Verdict<GuideSet
         .map(|i| {
             let f = f64::from(i) / m;
             let a = way * TAU * turns * f;
-            PlanePoint::new(Point2::new(c.x + rho * a.cos(), c.y + rho * a.sin()), -h.drop() * f)
+            PlanePoint::new(
+                Point2::new(c.x + rho * a.cos(), c.y + rho * a.sin()),
+                -h.drop() * f,
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     let curve = Curve::helix(circle, Lead::new(h.pitch(), h.hand())?, pts, 0)?;

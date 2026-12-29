@@ -5,12 +5,12 @@
 //! real pose. Upright programs keep their verdicts.
 //! Provenance: our own fixtures; the law is the Prime Directive's.
 
-use camcraft_sim::cl::{angles_to_axis, axis_to_angles, Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{Move, MoveKind, Toolpath, angles_to_axis, axis_to_angles};
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{
-    bands_vs_fixtures, bands_vs_workholding, rapids_vs_fixtures, rapids_vs_fixtures_spindle, rapids_vs_workholding,
-    FixturePart, RotaryAxis, ToolGeom, Warning, Workholding,
+    FixturePart, RotaryAxis, ToolGeom, Warning, Workholding, bands_vs_fixtures,
+    bands_vs_workholding, rapids_vs_fixtures, rapids_vs_fixtures_spindle, rapids_vs_workholding,
 };
 
 fn tool() -> ToolGeom {
@@ -55,7 +55,10 @@ fn link_under_the_bar() -> Toolpath {
 /// (r25..40) never reach it, nor do the retract and plunge at +-50 deg
 /// off the bottom.
 fn chuck(dx: f64) -> FixtureBox {
-    FixtureBox { min: Point3::new(dx - 5.0, -8.0, -95.0), max: Point3::new(dx + 5.0, 8.0, -55.0) }
+    FixtureBox {
+        min: Point3::new(dx - 5.0, -8.0, -95.0),
+        max: Point3::new(dx + 5.0, 8.0, -55.0),
+    }
 }
 
 #[test]
@@ -63,17 +66,29 @@ fn a_downward_index_sweeps_its_holder_through_the_chuck() {
     let path = link_under_the_bar();
     let w = rapids_vs_fixtures(&path, &tool(), &[chuck(0.0)]);
     assert!(
-        w.iter().any(|w| matches!(w, Warning::FixtureHit { fixture_part: FixturePart::Rapid, .. })),
+        w.iter().any(|w| matches!(
+            w,
+            Warning::FixtureHit {
+                fixture_part: FixturePart::Rapid,
+                ..
+            }
+        )),
         "the index's holder through the chuck must convict: {w:?}"
     );
     // The hits sit on the index chords near the bottom, not the ends.
     for x in &w {
         if let Warning::FixtureHit { at, .. } = x {
-            assert!((10..=41).contains(at), "hit at move {at} - not under the bar");
+            assert!(
+                (10..=41).contains(at),
+                "hit at move {at} - not under the bar"
+            );
         }
     }
     let b = bands_vs_fixtures(&path, &tool(), &[chuck(0.0)], None, 0.01);
-    assert!(b.is_empty(), "the radial retract and plunge stay clear of the block: {b:?}");
+    assert!(
+        b.is_empty(),
+        "the radial retract and plunge stay clear of the block: {b:?}"
+    );
 }
 
 #[test]
@@ -98,29 +113,58 @@ fn a_turning_move_is_swept_through_its_pose_change_not_its_ends() {
     // The letters' lerp passes the straight-down pose on the way.
     let mid = angles_to_axis({
         let (a, b) = (axis_to_angles(p0), axis_to_angles(p1));
-        [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5]
+        [
+            (a[0] + b[0]) * 0.5,
+            (a[1] + b[1]) * 0.5,
+            (a[2] + b[2]) * 0.5,
+        ]
     })
     .expect("a pose");
     assert!(mid[2] < -0.9, "the lerp turns through the bottom: {mid:?}");
-    let block = FixtureBox { min: Point3::new(-5.0, -8.0, -95.0), max: Point3::new(5.0, 8.0, -80.0) };
+    let block = FixtureBox {
+        min: Point3::new(-5.0, -8.0, -95.0),
+        max: Point3::new(5.0, 8.0, -80.0),
+    };
     let w = rapids_vs_fixtures(&path, &tool(), &[block]);
-    assert_eq!(w.len(), 1, "the turn convicts once, the standing first record not: {w:?}");
+    assert_eq!(
+        w.len(),
+        1,
+        "the turn convicts once, the standing first record not: {w:?}"
+    );
 }
 
 #[test]
 fn upright_programs_keep_their_verdicts() {
     // A rapid hop at z 10 over a block topped at 0, and a feed at z 1
     // over it, both upright: silent, as before the posed sweep.
-    let block = FixtureBox { min: Point3::new(-5.0, -5.0, -20.0), max: Point3::new(5.0, 5.0, 0.0) };
+    let block = FixtureBox {
+        min: Point3::new(-5.0, -5.0, -20.0),
+        max: Point3::new(5.0, 5.0, 0.0),
+    };
     let path = Toolpath::new(vec![
-        Move::new(MoveKind::Rapid, Point3::new(-20.0, 0.0, 10.0), Point3::new(20.0, 0.0, 10.0), None),
-        Move::new(MoveKind::Feed, Point3::new(20.0, 0.0, 1.0), Point3::new(-20.0, 0.0, 1.0), Some(500.0))
-            .with_axis([0.0, 0.0, 1.0]),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(-20.0, 0.0, 10.0),
+            Point3::new(20.0, 0.0, 10.0),
+            None,
+        ),
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(20.0, 0.0, 1.0),
+            Point3::new(-20.0, 0.0, 1.0),
+            Some(500.0),
+        )
+        .with_axis([0.0, 0.0, 1.0]),
     ]);
     assert!(rapids_vs_fixtures(&path, &tool(), &[block]).is_empty());
     assert!(bands_vs_fixtures(&path, &tool(), &[block], None, 0.01).is_empty());
     // The same rapid dipping through the block still convicts.
-    let dip = Toolpath::new(vec![Move::new(MoveKind::Rapid, Point3::new(-20.0, 0.0, -5.0), Point3::new(20.0, 0.0, -5.0), None)]);
+    let dip = Toolpath::new(vec![Move::new(
+        MoveKind::Rapid,
+        Point3::new(-20.0, 0.0, -5.0),
+        Point3::new(20.0, 0.0, -5.0),
+        None,
+    )]);
     assert_eq!(rapids_vs_fixtures(&dip, &tool(), &[block]).len(), 1);
 }
 
@@ -128,7 +172,10 @@ fn upright_programs_keep_their_verdicts() {
 /// reach on the index (r60..90 plus its cap), inside the spindle
 /// housing's (r90..140) - only the nose sweeps it.
 fn deep_block(dx: f64) -> FixtureBox {
-    FixtureBox { min: Point3::new(dx - 5.0, -8.0, -130.0), max: Point3::new(dx + 5.0, 8.0, -110.0) }
+    FixtureBox {
+        min: Point3::new(dx - 5.0, -8.0, -130.0),
+        max: Point3::new(dx + 5.0, 8.0, -110.0),
+    }
 }
 
 /// The housing: radius 40, length 50, riding on the holder's top.
@@ -139,7 +186,13 @@ fn a_posed_rapid_sweeps_its_spindle_nose_through_the_block() {
     let path = link_under_the_bar();
     let w = rapids_vs_fixtures_spindle(&path, &tool(), &[deep_block(0.0)], SPINDLE);
     assert!(
-        w.iter().any(|w| matches!(w, Warning::FixtureHit { fixture_part: FixturePart::Rapid, .. })),
+        w.iter().any(|w| matches!(
+            w,
+            Warning::FixtureHit {
+                fixture_part: FixturePart::Rapid,
+                ..
+            }
+        )),
         "the index's spindle nose through the block must convict: {w:?}"
     );
     // The same block with no housing stated: flute, shank and holder
@@ -149,20 +202,32 @@ fn a_posed_rapid_sweeps_its_spindle_nose_through_the_block() {
     // The housing stated, the block moved clear: silent.
     assert!(rapids_vs_fixtures_spindle(&path, &tool(), &[deep_block(200.0)], SPINDLE).is_empty());
     // The split law carries the housing the same way.
-    let wh = Workholding { a_turn_short: false, turning: &[deep_block(0.0)], fixed: &[], axis: None , chain: None};
+    let wh = Workholding {
+        a_turn_short: false,
+        turning: &[deep_block(0.0)],
+        fixed: &[],
+        axis: None,
+        chain: None,
+    };
     assert!(!rapids_vs_workholding(&path, &tool(), &wh, SPINDLE).is_empty());
 }
 
 /// The bar's axis: world x through the origin (the link's own).
 fn bar_axis() -> RotaryAxis {
-    RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] }
+    RotaryAxis {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: [1.0, 0.0, 0.0],
+    }
 }
 
 /// A table under the bar, topped at z -40: in the PATH frame the link
 /// under the bar drives the whole stack through it; on the machine the
 /// rotary turns the part so the tool always stands upright above.
 fn table() -> FixtureBox {
-    FixtureBox { min: Point3::new(-50.0, -100.0, -200.0), max: Point3::new(50.0, 100.0, -40.0) }
+    FixtureBox {
+        min: Point3::new(-50.0, -100.0, -200.0),
+        max: Point3::new(50.0, 100.0, -40.0),
+    }
 }
 
 #[test]
@@ -170,23 +235,50 @@ fn a_fixed_table_is_judged_in_the_machine_frame() {
     let path = link_under_the_bar();
     let t = [table()];
     // Fixed: the rotary stands every pose upright above the bar - clean.
-    let fixed = Workholding { a_turn_short: false, turning: &[], fixed: &t, axis: Some(bar_axis()) , chain: None};
+    let fixed = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &t,
+        axis: Some(bar_axis()),
+        chain: None,
+    };
     let r = rapids_vs_workholding(&path, &tool(), &fixed, SPINDLE);
     let b = bands_vs_workholding(&path, &tool(), &fixed, SPINDLE, 0.01);
-    assert!(r.is_empty(), "a fixed table is clear in the machine frame: {r:?}");
-    assert!(b.is_empty(), "a fixed table is clear in the machine frame: {b:?}");
+    assert!(
+        r.is_empty(),
+        "a fixed table is clear in the machine frame: {r:?}"
+    );
+    assert!(
+        b.is_empty(),
+        "a fixed table is clear in the machine frame: {b:?}"
+    );
     // Turning with the part (a chuck-mounted plate): the path frame
     // convicts, exactly as the old law does.
-    let turning = Workholding { a_turn_short: false, turning: &t, fixed: &[], axis: Some(bar_axis()) , chain: None};
+    let turning = Workholding {
+        a_turn_short: false,
+        turning: &t,
+        fixed: &[],
+        axis: Some(bar_axis()),
+        chain: None,
+    };
     let r = rapids_vs_workholding(&path, &tool(), &turning, SPINDLE);
-    assert!(!r.is_empty(), "a turning box under the bar convicts the index");
+    assert!(
+        !r.is_empty(),
+        "a turning box under the bar convicts the index"
+    );
     assert_eq!(r, rapids_vs_fixtures_spindle(&path, &tool(), &t, SPINDLE));
     assert_eq!(
         bands_vs_workholding(&path, &tool(), &turning, SPINDLE, 0.01),
         bands_vs_fixtures(&path, &tool(), &t, SPINDLE, 0.01)
     );
     // Fixed but no axis stated: no machine frame - the part-frame verdict.
-    let blind = Workholding { a_turn_short: false, turning: &[], fixed: &t, axis: None , chain: None};
+    let blind = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &t,
+        axis: None,
+        chain: None,
+    };
     assert_eq!(rapids_vs_workholding(&path, &tool(), &blind, SPINDLE), r);
 }
 
@@ -197,17 +289,46 @@ fn a_fixed_box_the_machine_frame_tool_meets_still_convicts() {
     // the index; in the path frame the swinging stack is under the bar,
     // nowhere near the box's own rapids.
     let path = link_under_the_bar();
-    let above = [FixtureBox { min: Point3::new(-5.0, -8.0, 70.0), max: Point3::new(5.0, 8.0, 80.0) }];
-    let fixed = Workholding { a_turn_short: false, turning: &[], fixed: &above, axis: Some(bar_axis()) , chain: None};
+    let above = [FixtureBox {
+        min: Point3::new(-5.0, -8.0, 70.0),
+        max: Point3::new(5.0, 8.0, 80.0),
+    }];
+    let fixed = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &above,
+        axis: Some(bar_axis()),
+        chain: None,
+    };
     let r = rapids_vs_workholding(&path, &tool(), &fixed, None);
     assert!(
-        r.iter().any(|w| matches!(w, Warning::FixtureHit { fixture_part: FixturePart::Rapid, .. })),
+        r.iter().any(|w| matches!(
+            w,
+            Warning::FixtureHit {
+                fixture_part: FixturePart::Rapid,
+                ..
+            }
+        )),
         "the machine-frame holder through the fixed box must convict: {r:?}"
     );
     // An upright move keeps the part-frame law (rotary at zero): a
     // rapid dipping through a fixed block convicts.
-    let block = [FixtureBox { min: Point3::new(-5.0, -5.0, -20.0), max: Point3::new(5.0, 5.0, 0.0) }];
-    let dip = Toolpath::new(vec![Move::new(MoveKind::Rapid, Point3::new(-20.0, 0.0, -5.0), Point3::new(20.0, 0.0, -5.0), None)]);
-    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &block, axis: Some(bar_axis()) , chain: None};
+    let block = [FixtureBox {
+        min: Point3::new(-5.0, -5.0, -20.0),
+        max: Point3::new(5.0, 5.0, 0.0),
+    }];
+    let dip = Toolpath::new(vec![Move::new(
+        MoveKind::Rapid,
+        Point3::new(-20.0, 0.0, -5.0),
+        Point3::new(20.0, 0.0, -5.0),
+        None,
+    )]);
+    let wh = Workholding {
+        a_turn_short: false,
+        turning: &[],
+        fixed: &block,
+        axis: Some(bar_axis()),
+        chain: None,
+    };
     assert_eq!(rapids_vs_workholding(&dip, &tool(), &wh, None).len(), 1);
 }

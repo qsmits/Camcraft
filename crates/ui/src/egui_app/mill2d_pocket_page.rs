@@ -29,18 +29,29 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             entry,
             helix_radius,
             optimal_load,
-            blend_turns, blend_radius,
+            blend_turns,
+            blend_radius,
             rest,
             corner_relief,
             tilt,
-            pass_start, picks: _,
+            pass_start,
+            picks: _,
             floor_stock,
         } => {
             if tab == SEC_LEADS {
                 lead_page::leads_tab(ui, u, "p", Some((&mut *entry, helix_radius)), links);
                 super::super::approach_page::pocket_arc_group(ui, u, *entry, &mut links.approach);
-                super::super::approach_page::approach_distance_group(ui, u, *pass_start, &mut links.approach);
-                super::super::predrilled_page::predrilled_group(ui, &mut links.approach, rest.is_some());
+                super::super::approach_page::approach_distance_group(
+                    ui,
+                    u,
+                    *pass_start,
+                    &mut links.approach,
+                );
+                super::super::predrilled_page::predrilled_group(
+                    ui,
+                    &mut links.approach,
+                    rest.is_some(),
+                );
             }
             if tab == SEC_HEIGHTS {
                 orientation_editor(ui, u, tilt);
@@ -49,7 +60,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     ui,
                     world,
                     op_ctx.as_deref(),
-                    &super::super::heights_row::Levels { top: top_z, floor: bottom_z, floor_stock: *floor_stock, stepdown: *stepdown },
+                    &super::super::heights_row::Levels {
+                        top: top_z,
+                        floor: bottom_z,
+                        floor_stock: *floor_stock,
+                        stepdown: *stepdown,
+                    },
                 );
                 height_editor(
                     ui,
@@ -69,7 +85,15 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     "pocket.bottom",
                 );
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "pocket.retract");
+                    retract_hop(
+                        ui,
+                        world,
+                        op_ctx.as_deref(),
+                        retract_z,
+                        top_z,
+                        clearance_z,
+                        "pocket.retract",
+                    );
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
                 });
             }
@@ -89,7 +113,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let names = strategy_names();
                 let before = st_idx;
-                prop_row(ui, "Strategy", |ui| combo(ui, "p_strat", &mut st_idx, names));
+                prop_row(ui, "Strategy", |ui| {
+                    combo(ui, "p_strat", &mut st_idx, names)
+                });
                 if st_idx != before {
                     *strategy = match st_idx {
                         1 => PocketStrategy::Waterline,
@@ -104,13 +130,33 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if let Some(note) = &auto_note {
                     consequence(ui, note);
                 }
-                super::super::rest_pocket_page::rest_group(ui, u, cx.tool_diameter, *strategy, &links.approach, rest, cx.rest_sources.as_deref());
+                super::super::rest_pocket_page::rest_group(
+                    ui,
+                    u,
+                    cx.tool_diameter,
+                    *strategy,
+                    &links.approach,
+                    rest,
+                    cx.rest_sources.as_deref(),
+                );
             }
             if tab == adv(SEC_PASSES) {
                 // M11.1 C: pass corners and row-to-row links round on
                 // one arc inside the cleared area where it is legal.
-                super::super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners and links", blend_turns, blend_radius);
-                super::super::kind_editors::corner_relief_rows(ui, world, op_ctx.as_deref(), "pocket", corner_relief);
+                super::super::kind_editors::arc_turn_rows(
+                    ui,
+                    u,
+                    "Arc turns at corners and links",
+                    blend_turns,
+                    blend_radius,
+                );
+                super::super::kind_editors::corner_relief_rows(
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    "pocket",
+                    corner_relief,
+                );
                 // #3354: the shared pass-order row; the ring strategies
                 // read it, Zigzag rows say by name that they do not.
                 super::super::pass_start_row::pass_start_row(ui, "pocket", pass_start);
@@ -141,16 +187,25 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             climb,
             entry,
             helix_radius,
-            optimal_load, method, troch, blend_turns, blend_radius,
+            optimal_load,
+            method,
+            troch,
+            blend_turns,
+            blend_radius,
             rest,
             corner_relief,
             tilt,
-            pass_start, picks: _,
+            pass_start,
+            picks: _,
         } => {
             // #2884: the values the rest group reads, copied before the
             // pane reborrows the fields into its call.
-            let (method_v, blend_v, relief_v, tilted_v) =
-                (*method, *blend_turns, !corner_relief.is_off(), tilt.is_some());
+            let (method_v, blend_v, relief_v, tilted_v) = (
+                *method,
+                *blend_turns,
+                !corner_relief.is_off(),
+                tilt.is_some(),
+            );
             roughing2d_pane(
                 ui,
                 world,
@@ -170,8 +225,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 climb,
                 entry,
                 helix_radius,
-                Some(optimal_load), Some((method, troch)),
-                links, (blend_turns, blend_radius),
+                Some(optimal_load),
+                Some((method, troch)),
+                links,
+                (blend_turns, blend_radius),
                 corner_relief,
                 tilt,
                 Some(pass_start),
@@ -197,10 +254,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             plunge_feed,
             climb,
             entry,
-            helix_radius, blend_turns, blend_radius,
+            helix_radius,
+            blend_turns,
+            blend_radius,
             corner_relief,
             tilt,
-            pass_start, picks: _,
+            pass_start,
+            picks: _,
         } => roughing2d_pane(
             ui,
             world,
@@ -220,8 +280,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             climb,
             entry,
             helix_radius,
-            None, None,
-            links, (blend_turns, blend_radius),
+            None,
+            None,
+            links,
+            (blend_turns, blend_radius),
             corner_relief,
             tilt,
             Some(pass_start),

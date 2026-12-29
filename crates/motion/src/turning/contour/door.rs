@@ -6,8 +6,8 @@
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::machining2d::GenError;
 
-use crate::turning::cut_way::{ride, CutWay, Ends};
-use crate::turning::{offset, prof, profile, StockEnv};
+use crate::turning::cut_way::{CutWay, Ends, ride};
+use crate::turning::{StockEnv, offset, prof, profile};
 
 /// Station equality tolerance for the anchor lookup and window clipping.
 const EPS_S: f64 = 1e-9;
@@ -32,11 +32,7 @@ pub(super) fn r_at(pts: &[(f64, f64)], s: f64) -> f64 {
             best = best.max(a.1 + t * (b.1 - a.1));
         }
     }
-    if best.is_finite() {
-        best
-    } else {
-        pts[0].1
-    }
+    if best.is_finite() { best } else { pts[0].1 }
 }
 
 /// The door's reading: the worst distance the silhouette's skin
@@ -81,7 +77,12 @@ pub(super) fn worst_dev(
         } else {
             for s in [s0.max(lo), s1.min(hi)] {
                 let t = (s - a.0) / (b.0 - a.0);
-                see(s, ((a.1 + t * (b.1 - a.1)) - line(s)).abs(), &mut w, &mut at);
+                see(
+                    s,
+                    ((a.1 + t * (b.1 - a.1)) - line(s)).abs(),
+                    &mut w,
+                    &mut at,
+                );
             }
         }
     }

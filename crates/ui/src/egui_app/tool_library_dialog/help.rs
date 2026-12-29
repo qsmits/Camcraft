@@ -10,19 +10,23 @@
 
 use std::cell::RefCell;
 
-use camcraft_app::operation::{self, OpStatus};
 use camcraft_app::model;
+use camcraft_app::operation::{self, OpStatus};
 
 use crate::state::State;
 
 /// The help line under the CUTTER heading.
-pub(crate) const CUTTER_HELP: &str = "Cutter geometry changes the toolpaths of every operation that uses this tool.";
+pub(crate) const CUTTER_HELP: &str =
+    "Cutter geometry changes the toolpaths of every operation that uses this tool.";
 /// The help line under the SHANK heading.
-pub(crate) const SHANK_HELP: &str = "The shank sits in the holder; its diameter must fit the holder's clamping range.";
+pub(crate) const SHANK_HELP: &str =
+    "The shank sits in the holder; its diameter must fit the holder's clamping range.";
 /// The help line under the assembly heading.
-pub(crate) const ASSEMBLY_HELP: &str = "The holder and the stick-out set the clearance: the check and the collision tests use them.";
+pub(crate) const ASSEMBLY_HELP: &str =
+    "The holder and the stick-out set the clearance: the check and the collision tests use them.";
 /// The help line on the Recipes tab.
-pub(crate) const RECIPES_HELP: &str = "Recipes suggest feeds and speeds. They do not change the cutter's geometry.";
+pub(crate) const RECIPES_HELP: &str =
+    "Recipes suggest feeds and speeds. They do not change the cutter's geometry.";
 
 /// The operations that use a tool, and how many of them hold a toolpath
 /// (`generated`) and how many of those are stale.
@@ -54,7 +58,9 @@ pub(crate) fn users(state: &State, name: &str) -> Users {
         }
         let mut u = Users::default();
         for (_, e) in model::named_entities(&state.world) {
-            if !model::is_operation(&state.world, &e) || model::operation_of(&state.world, &e).is_none_or(|op| op.tool != name) {
+            if !model::is_operation(&state.world, &e)
+                || model::operation_of(&state.world, &e).is_none_or(|op| op.tool != name)
+            {
                 continue;
             }
             u.all += 1;
@@ -87,7 +93,11 @@ pub(crate) fn show(ui: &mut egui::Ui, text: &str) {
 
 /// "1 operation that uses" or "N operations that use".
 fn who(n: usize) -> String {
-    if n == 1 { "1 operation that uses".to_owned() } else { format!("{n} operations that use") }
+    if n == 1 {
+        "1 operation that uses".to_owned()
+    } else {
+        format!("{n} operations that use")
+    }
 }
 
 /// The hint line of the open tool, or "" when there is nothing to say. An
@@ -98,13 +108,23 @@ pub(crate) fn regeneration_note(state: &State, name: &str, draft_changed: bool) 
     if draft_changed {
         return match u.generated {
             0 if u.all == 0 => "Apply changes this tool. No operation uses it.".to_owned(),
-            0 => "Apply changes this tool. The operations that use it have no toolpath yet.".to_owned(),
-            n => format!("Apply changes this tool. {} it will need regeneration.", who(n)),
+            0 => "Apply changes this tool. The operations that use it have no toolpath yet."
+                .to_owned(),
+            n => format!(
+                "Apply changes this tool. {} it will need regeneration.",
+                who(n)
+            ),
         };
     }
     match u.stale {
         0 => String::new(),
-        1 => format!("{} this tool needs regeneration: use Regenerate all stale.", who(1)),
-        n => format!("{} this tool need regeneration: use Regenerate all stale.", who(n)),
+        1 => format!(
+            "{} this tool needs regeneration: use Regenerate all stale.",
+            who(1)
+        ),
+        n => format!(
+            "{} this tool need regeneration: use Regenerate all stale.",
+            who(n)
+        ),
     }
 }

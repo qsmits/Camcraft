@@ -81,10 +81,7 @@ fn a_twisted_flank_with_a_vertex_off_its_curves_is_refused_by_name() {
         Err(e) => {
             assert!(named(&e), "a refusal names its fault: {e}");
             let s = e.to_string();
-            assert!(
-                s.contains("#117 at check: a vertex sits"),
-                "refusal: {s}"
-            );
+            assert!(s.contains("#117 at check: a vertex sits"), "refusal: {s}");
             assert!(s.contains("mm off its edges"), "refusal: {s}");
         }
     }

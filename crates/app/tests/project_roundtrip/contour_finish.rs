@@ -4,7 +4,9 @@
 //!
 //! Gate map: covers app::project (wire, apply, file).
 
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, History, SetSetupTrunnion, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, History, SetSetupTrunnion, SetStock,
+};
 use camcraft_app::machining2d::ContourFinish;
 use camcraft_app::model;
 use camcraft_app::operation::{OpParams, SrcRef, seed_params};
@@ -19,21 +21,46 @@ use flecs_ecs::prelude::World;
 fn with_contour(finish: Option<ContourFinish>, feed: Option<f64>) -> World {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 10.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 10.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
     let mut params = seed_params(camcraft_app::operation::OpType::Contour.ordinal());
-    if let OpParams::Contour { finish: f, finish_feed, .. } = &mut params {
+    if let OpParams::Contour {
+        finish: f,
+        finish_feed,
+        ..
+    } = &mut params
+    {
         *f = finish;
         *finish_feed = feed;
     }
-    h.execute(&world, CreateOperation::new(&world, "C1", "EM-0600-4FL", SrcRef::Stock, params).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C1", "EM-0600-4FL", SrcRef::Stock, params).expect("create"),
+    );
     world
 }
 
 fn version(text: &str) -> u64 {
-    serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].as_u64().expect("version")
+    serde_json::from_str::<serde_json::Value>(text).expect("json")["version"]
+        .as_u64()
+        .expect("version")
 }
 
 fn contour_of(world: &World) -> OpParams {
@@ -43,16 +70,35 @@ fn contour_of(world: &World) -> OpParams {
 
 #[test]
 fn finish_records_round_trip_and_step_the_version() {
-    let f = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
+    let f = ContourFinish {
+        allowance: 0.3,
+        passes: 2,
+        spring_passes: 1,
+    };
     let world = with_contour(Some(f), Some(650.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(CONTOUR_FINISH_PROJECT_VERSION), "a finish record steps the file");
+    assert_eq!(
+        version(&text),
+        u64::from(CONTOUR_FINISH_PROJECT_VERSION),
+        "a finish record steps the file"
+    );
     let back = new_world();
     project::open(&back, &text).expect("open");
-    let OpParams::Contour { finish, finish_feed, .. } = contour_of(&back) else { panic!("not a contour") };
+    let OpParams::Contour {
+        finish,
+        finish_feed,
+        ..
+    } = contour_of(&back)
+    else {
+        panic!("not a contour")
+    };
     assert_eq!(finish, Some(f));
     assert_eq!(finish_feed, Some(650.0));
-    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    assert_eq!(
+        project::save_text(&back).expect("save again"),
+        text,
+        "byte-identical round trip"
+    );
     // The feed override alone is kept too, and steps the file.
     let world = with_contour(None, Some(650.0));
     let text = project::save_text(&world).expect("save");
@@ -63,12 +109,27 @@ fn finish_records_round_trip_and_step_the_version() {
 fn a_contour_without_finish_keeps_its_version_and_keys() {
     let world = with_contour(None, None);
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(PROJECT_VERSION), "no record, no step");
+    assert_eq!(
+        version(&text),
+        u64::from(PROJECT_VERSION),
+        "no record, no step"
+    );
     assert!(!text.contains("finish"), "no finish key is written: {text}");
     let back = new_world();
     project::open(&back, &text).expect("open");
-    let OpParams::Contour { finish, finish_feed, .. } = contour_of(&back) else { panic!("not a contour") };
-    assert_eq!((finish, finish_feed), (None, None), "a missing record keeps the old behavior");
+    let OpParams::Contour {
+        finish,
+        finish_feed,
+        ..
+    } = contour_of(&back)
+    else {
+        panic!("not a contour")
+    };
+    assert_eq!(
+        (finish, finish_feed),
+        (None, None),
+        "a missing record keeps the old behavior"
+    );
 }
 
 #[test]
@@ -92,7 +153,11 @@ fn an_older_reader_cannot_read_a_finish_file() {
 
 #[test]
 fn a_downgraded_finish_file_keeps_its_records_and_restores_the_version_barrier() {
-    let expected = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
+    let expected = ContourFinish {
+        allowance: 0.3,
+        passes: 2,
+        spring_passes: 1,
+    };
     let world = with_contour(Some(expected), Some(650.0));
     let text = project::save_text(&world).expect("save");
     assert!(version(&text) > u64::from(PROJECT_VERSION));
@@ -100,11 +165,21 @@ fn a_downgraded_finish_file_keeps_its_records_and_restores_the_version_barrier()
     doc["version"] = PROJECT_VERSION.into();
     let back = new_world();
     project::open(&back, &doc.to_string()).expect("current reader keeps known finish records");
-    let OpParams::Contour { finish, finish_feed, .. } = contour_of(&back) else { panic!("not a contour") };
+    let OpParams::Contour {
+        finish,
+        finish_feed,
+        ..
+    } = contour_of(&back)
+    else {
+        panic!("not a contour")
+    };
     assert_eq!(finish, Some(expected));
     assert_eq!(finish_feed, Some(650.0));
     let saved = project::save_text(&back).expect("save restored records");
-    assert!(version(&saved) > u64::from(PROJECT_VERSION), "finish records must restore the barrier");
+    assert!(
+        version(&saved) > u64::from(PROJECT_VERSION),
+        "finish records must restore the barrier"
+    );
 }
 
 #[test]
@@ -113,19 +188,44 @@ fn a_finish_file_stands_above_the_trunnion_mount_step_and_keeps_both_records() {
     // v89 reader must refuse a finish file, so the finish step stands
     // above it, and a file with both records keeps both.
     const { assert!(CONTOUR_FINISH_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
-    let finish = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
+    let finish = ContourFinish {
+        allowance: 0.3,
+        passes: 2,
+        spring_passes: 1,
+    };
     let world = with_contour(Some(finish), Some(650.0));
     let mut h = History::default();
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("materialize"),
+    );
     let pivot = [310.0, 75.0, -162.5];
     let mount = SetSetupTrunnion::new(&world, "Setup1", Some(pivot), Some(WorkDatum::APivot));
     h.execute(&world, mount.expect("state the mount"));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(CONTOUR_FINISH_PROJECT_VERSION), "the higher step wins");
+    assert_eq!(
+        version(&text),
+        u64::from(CONTOUR_FINISH_PROJECT_VERSION),
+        "the higher step wins"
+    );
     let back = new_world();
     project::open(&back, &text).expect("open");
-    let OpParams::Contour { finish: f, finish_feed, .. } = contour_of(&back) else { panic!("not a contour") };
+    let OpParams::Contour {
+        finish: f,
+        finish_feed,
+        ..
+    } = contour_of(&back)
+    else {
+        panic!("not a contour")
+    };
     assert_eq!((f, finish_feed), (Some(finish), Some(650.0)));
-    assert_eq!(setup_trunnion::stated(&back, Some("Setup1")), (Some(pivot), Some(WorkDatum::APivot)));
-    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    assert_eq!(
+        setup_trunnion::stated(&back, Some("Setup1")),
+        (Some(pivot), Some(WorkDatum::APivot))
+    );
+    assert_eq!(
+        project::save_text(&back).expect("save again"),
+        text,
+        "byte-identical round trip"
+    );
 }

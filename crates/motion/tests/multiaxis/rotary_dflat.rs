@@ -24,11 +24,11 @@
 //! Lane shape (M4.4): every wrap here is Offset rings or a refusal;
 //! the suite runs in about a minute in debug.
 
+use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::PocketStrategy;
-use camcraft_motion::cl::MoveKind;
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams};
-use camcraft_motion::multiaxis::{axis, rotary_offset_developed, rotary_offset_in, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, axis, rotary_offset_developed, rotary_offset_in};
 
 const TAU: f64 = std::f64::consts::TAU;
 pub(super) const RAD: f64 = 6.0;
@@ -79,9 +79,14 @@ pub(super) fn prism(rings: &[Vec<Point3>]) -> Vec<Triangle> {
             tri(&mut f, a[j], b[k], b[j]);
         }
     }
-    let (Some(lo), Some(hi)) = (rings.first(), rings.last()) else { return f };
+    let (Some(lo), Some(hi)) = (rings.first(), rings.last()) else {
+        return f;
+    };
     let n = lo.len();
-    let (c0, c1) = (Point3::new(0.0, 0.0, lo[0].z), Point3::new(0.0, 0.0, hi[0].z));
+    let (c0, c1) = (
+        Point3::new(0.0, 0.0, lo[0].z),
+        Point3::new(0.0, 0.0, hi[0].z),
+    );
     for j in 0..n {
         let k = (j + 1) % n;
         tri(&mut f, c0, lo[k], lo[j]);
@@ -93,7 +98,14 @@ pub(super) fn prism(rings: &[Vec<Point3>]) -> Vec<Triangle> {
 /// A bar of radius RAD over stations `z0..z1`, `n` round, with a D-flat
 /// at depth `d` along `phi`: `None` for flat through both ends, else the
 /// flat ground over the stations `lo..hi` only, round either side.
-pub(super) fn dflat_bar(n: usize, z0: f64, z1: f64, phi: f64, d: f64, span: Option<(f64, f64)>) -> Vec<Triangle> {
+pub(super) fn dflat_bar(
+    n: usize,
+    z0: f64,
+    z1: f64,
+    phi: f64,
+    d: f64,
+    span: Option<(f64, f64)>,
+) -> Vec<Triangle> {
     let fl = Some((phi, d));
     match span {
         None => prism(&[ring(n, z0, fl), ring(n, z1, fl)]),
@@ -144,18 +156,29 @@ pub(super) fn params(strategy: PocketStrategy, d: f64, window: f64) -> Pocket3DP
 }
 
 pub(super) fn control() -> AxisControl {
-    AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None }
+    AxisControl {
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: None,
+    }
 }
 
 /// Flat placements: +x, the two y half-axes (one of them lies on the
 /// wrap's +-pi branch, so its flat crosses the seam), and an odd one.
-const PHIS: [f64; 4] = [0.0, std::f64::consts::FRAC_PI_2, -std::f64::consts::FRAC_PI_2, 2.3];
+const PHIS: [f64; 4] = [
+    0.0,
+    std::f64::consts::FRAC_PI_2,
+    -std::f64::consts::FRAC_PI_2,
+    2.3,
+];
 
 /// The flat across the default seam (the branch the wrap's basis puts at
 /// -y for this fixture's fitted axis): the placement refused before #226.
 const SEAM_PHI: f64 = -std::f64::consts::FRAC_PI_2;
 
-pub(super) fn feeds(t: &camcraft_motion::cl::Toolpath) -> impl Iterator<Item = &camcraft_motion::cl::Move> {
+pub(super) fn feeds(
+    t: &camcraft_motion::cl::Toolpath,
+) -> impl Iterator<Item = &camcraft_motion::cl::Move> {
     t.moves.iter().filter(|m| m.kind == MoveKind::Feed)
 }
 
@@ -165,7 +188,15 @@ pub(super) const SEAM_REFUSAL: &str = "crosses the rotary wrap's seam";
 /// Is `q` inside the part by more than `margin`: inside the TRUE
 /// cross-section polygon of its station (the D over the flat's
 /// stations, the round elsewhere) of a bar over `z0..z1`?
-fn in_part(q: Point3, n: usize, phi: f64, d: f64, span: Option<(f64, f64)>, z0: f64, z1: f64) -> bool {
+fn in_part(
+    q: Point3,
+    n: usize,
+    phi: f64,
+    d: f64,
+    span: Option<(f64, f64)>,
+    z0: f64,
+    z1: f64,
+) -> bool {
     let flat_here = span.is_none_or(|(lo, hi)| q.z >= lo && q.z <= hi);
     let sect = ring(n, 0.0, if flat_here { Some((phi, d)) } else { None });
     q.z > z0 && q.z < z1 && deep_inside(&sect, q, 0.05)
@@ -181,12 +212,22 @@ fn in_part(q: Point3, n: usize, phi: f64, d: f64, span: Option<(f64, f64)>, z0: 
 #[test]
 fn a_d_flat_bar_wraps_in_every_placement() {
     let st = stock(6.5, -20.0, 20.0);
-    for (name, d, span, (tool, step)) in [("through", 5.8, None, (1.5, 0.15)), ("closed", 5.0, Some((-8.0, 8.0)), (2.0, 0.5))] {
-        let p = Pocket3DParams { stepdown: step, ..params(PocketStrategy::OffsetRings, tool, 12.0) };
+    for (name, d, span, (tool, step)) in [
+        ("through", 5.8, None, (1.5, 0.15)),
+        ("closed", 5.0, Some((-8.0, 8.0)), (2.0, 0.5)),
+    ] {
+        let p = Pocket3DParams {
+            stepdown: step,
+            ..params(PocketStrategy::OffsetRings, tool, 12.0)
+        };
         for phi in PHIS {
             let f = dflat_bar(64, -20.0, 20.0, phi, d, span);
-            let t = rotary_offset_in(&f, Some(&st), &p, &control()).unwrap_or_else(|e| panic!("{name} flat at phi {phi}: {e}"));
-            assert!(t.all_finite(), "{name} flat at phi {phi}: a non-finite move");
+            let t = rotary_offset_in(&f, Some(&st), &p, &control())
+                .unwrap_or_else(|e| panic!("{name} flat at phi {phi}: {e}"));
+            assert!(
+                t.all_finite(),
+                "{name} flat at phi {phi}: a non-finite move"
+            );
             let cuts = feeds(&t).count();
             assert!(cuts > 50, "{name} flat at phi {phi}: only {cuts} cut moves");
             for m in feeds(&t) {
@@ -196,18 +237,27 @@ fn a_d_flat_bar_wraps_in_every_placement() {
                     m.to
                 );
             }
-            let low = feeds(&t).map(|m| m.to.x.hypot(m.to.y)).fold(f64::INFINITY, f64::min);
+            let low = feeds(&t)
+                .map(|m| m.to.x.hypot(m.to.y))
+                .fold(f64::INFINITY, f64::min);
             if span.is_some() {
                 // #4620: the 0.1 radial leave lifts the channel's deepest
                 // plane from 5.6 to 5.7, still far inside the r6 round skin.
-                assert!(low < 5.8, "{name} flat at phi {phi}: the flat's channel is not roughed (lowest tip r{low:.3})");
+                assert!(
+                    low < 5.8,
+                    "{name} flat at phi {phi}: the flat's channel is not roughed (lowest tip r{low:.3})"
+                );
                 // Every tip down in the channel stands over the flat: its
                 // posted azimuth is the flat's true one, not a seam turn off.
                 let half = (d / RAD).acos();
                 for m in feeds(&t).filter(|m| m.to.x.hypot(m.to.y) < 5.8) {
                     let off = (m.to.y.atan2(m.to.x) - phi).rem_euclid(TAU);
                     let off = off.min(TAU - off);
-                    assert!(off < half, "{name} flat at phi {phi}: a channel tip at {:?} stands {off:.3} rad off the flat", m.to);
+                    assert!(
+                        off < half,
+                        "{name} flat at phi {phi}: a channel tip at {:?} stands {off:.3} rad off the flat",
+                        m.to
+                    );
                 }
             }
         }
@@ -232,7 +282,10 @@ fn a_bar_with_a_hole_in_its_skin_is_still_refused_by_name() {
         Ok(_) => panic!("an open mesh wrapped"),
         Err(e) => {
             let msg = e.to_string();
-            assert!(msg.contains("the mesh is open"), "refused, but not by name: {msg}");
+            assert!(
+                msg.contains("the mesh is open"),
+                "refused, but not by name: {msg}"
+            );
         }
     }
 }
@@ -247,10 +300,17 @@ fn a_bar_with_a_hole_in_its_skin_is_still_refused_by_name() {
 fn a_flat_channel_across_the_default_seam_develops_under_adaptive_and_rings() {
     let f = dflat_bar(64, -40.0, 40.0, SEAM_PHI, 4.0, Some((-8.0, 8.0)));
     for strategy in [PocketStrategy::Adaptive, PocketStrategy::OffsetRings] {
-        let p = Pocket3DParams { stepdown: 1.0, ..params(strategy, 4.0, 5.0) };
-        let t = rotary_offset_developed(&f, None, &p).unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
+        let p = Pocket3DParams {
+            stepdown: 1.0,
+            ..params(strategy, 4.0, 5.0)
+        };
+        let t =
+            rotary_offset_developed(&f, None, &p).unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
         let low = feeds(&t).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-        assert!(low < 5.5, "{strategy:?}: the channel is not developed (lowest level r{low:.3})");
+        assert!(
+            low < 5.5,
+            "{strategy:?}: the channel is not developed (lowest level r{low:.3})"
+        );
     }
 }
 
@@ -267,7 +327,12 @@ fn a_feature_all_the_way_round_is_still_refused_by_name() {
         let phi = 0.1 + std::f64::consts::FRAC_PI_2 * k as f64;
         let (z0, z1) = (-30.0 + 18.0 * k as f64, -26.0 + 18.0 * k as f64);
         let fl = Some((phi, 4.0));
-        rings.extend([ring(n, z0, None), ring(n, z0, fl), ring(n, z1, fl), ring(n, z1, None)]);
+        rings.extend([
+            ring(n, z0, None),
+            ring(n, z0, fl),
+            ring(n, z1, fl),
+            ring(n, z1, None),
+        ]);
     }
     rings.push(ring(n, 40.0, None));
     let f = prism(&rings);
@@ -276,7 +341,10 @@ fn a_feature_all_the_way_round_is_still_refused_by_name() {
         Ok(_) => panic!("a bar flatted all the way round wrapped"),
         Err(e) => {
             let msg = e.to_string();
-            assert!(msg.contains(SEAM_REFUSAL) && msg.contains("all the way round"), "refused, but not by name: {msg}");
+            assert!(
+                msg.contains(SEAM_REFUSAL) && msg.contains("all the way round"),
+                "refused, but not by name: {msg}"
+            );
         }
     }
 }
@@ -309,23 +377,47 @@ fn an_off_centre_flat_across_the_seam_never_puts_a_tip_in_the_part() {
     for n in [16usize, 64] {
         for tool in [2.0, 0.8] {
             let p = params(PocketStrategy::OffsetRings, tool, 12.0);
-            for phi in [-half - 0.4, -half + 0.4, -half - 0.7, -half + 0.7, -half, -half + std::f64::consts::PI / n as f64, 0.0, half, 2.3] {
+            for phi in [
+                -half - 0.4,
+                -half + 0.4,
+                -half - 0.7,
+                -half + 0.7,
+                -half,
+                -half + std::f64::consts::PI / n as f64,
+                0.0,
+                half,
+                2.3,
+            ] {
                 let f = dflat_bar(n, -40.0, 40.0, phi, 3.5, Some((-8.0, 8.0)));
-                let t = rotary_offset_in(&f, Some(&st), &p, &control()).unwrap_or_else(|e| panic!("n {n} D{tool} phi {phi:.3}: {e}"));
-                let inside = feeds(&t).filter(|m| in_part(m.to, n, phi, 3.5, Some((-8.0, 8.0)), -40.0, 40.0)).count();
-                println!("n {n} D{tool} phi {phi:.3}: {} cut moves, {inside} tips inside", feeds(&t).count());
-                assert_eq!(inside, 0, "n {n} D{tool} phi {phi:.3}: cut tips inside the part");
+                let t = rotary_offset_in(&f, Some(&st), &p, &control())
+                    .unwrap_or_else(|e| panic!("n {n} D{tool} phi {phi:.3}: {e}"));
+                let inside = feeds(&t)
+                    .filter(|m| in_part(m.to, n, phi, 3.5, Some((-8.0, 8.0)), -40.0, 40.0))
+                    .count();
+                println!(
+                    "n {n} D{tool} phi {phi:.3}: {} cut moves, {inside} tips inside",
+                    feeds(&t).count()
+                );
+                assert_eq!(
+                    inside, 0,
+                    "n {n} D{tool} phi {phi:.3}: cut tips inside the part"
+                );
                 wrapped += 1;
             }
         }
     }
-    assert_eq!(wrapped, 36, "every placement, either tool, either column count, roughs");
+    assert_eq!(
+        wrapped, 36,
+        "every placement, either tool, either column count, roughs"
+    );
 }
 
 /// [`ring`] turned `rot` radians about the axis.
 pub(super) fn turned(ring: Vec<Point3>, rot: f64) -> Vec<Point3> {
     let (c, s) = (rot.cos(), rot.sin());
-    ring.into_iter().map(|q| Point3::new(q.x * c - q.y * s, q.x * s + q.y * c, q.z)).collect()
+    ring.into_iter()
+        .map(|q| Point3::new(q.x * c - q.y * s, q.x * s + q.y * c, q.z))
+        .collect()
 }
 
 /// The ring counts and turns #228's review refused a plain bar at: at
@@ -340,10 +432,16 @@ const PLAIN_CASES: [(usize, f64); 4] = [(16, 0.0), (16, 0.3), (64, 0.0), (64, 0.
 #[test]
 fn a_two_ring_bar_fits_its_true_axis() {
     for (n, rot) in PLAIN_CASES {
-        let f = prism(&[turned(ring(n, -40.0, None), rot), turned(ring(n, 40.0, None), rot)]);
+        let f = prism(&[
+            turned(ring(n, -40.0, None), rot),
+            turned(ring(n, 40.0, None), rot),
+        ]);
         let ax = axis::fit(&f).expect("a revolve");
         let tilt = ax.dir.x.hypot(ax.dir.y);
-        assert!(tilt < 1e-12, "n {n} turn {rot}: the axis leans {tilt:e} rad: {ax:?}");
+        assert!(
+            tilt < 1e-12,
+            "n {n} turn {rot}: the axis leans {tilt:e} rad: {ax:?}"
+        );
     }
 }
 
@@ -355,11 +453,17 @@ fn a_plain_two_ring_bar_wraps_in_every_orientation() {
     let st = stock(6.5, -40.0, 40.0);
     let p = params(PocketStrategy::OffsetRings, 2.0, 12.0);
     for (n, rot) in PLAIN_CASES {
-        let f = prism(&[turned(ring(n, -40.0, None), rot), turned(ring(n, 40.0, None), rot)]);
-        let t = rotary_offset_in(&f, Some(&st), &p, &control()).unwrap_or_else(|e| panic!("n {n} turn {rot}: {e}"));
+        let f = prism(&[
+            turned(ring(n, -40.0, None), rot),
+            turned(ring(n, 40.0, None), rot),
+        ]);
+        let t = rotary_offset_in(&f, Some(&st), &p, &control())
+            .unwrap_or_else(|e| panic!("n {n} turn {rot}: {e}"));
         assert!(t.all_finite(), "n {n} turn {rot}: a non-finite move");
         let sect = turned(ring(n, 0.0, None), rot);
-        let inside = feeds(&t).filter(|m| m.to.z.abs() < 40.0 && deep_inside(&sect, m.to, 0.05)).count();
+        let inside = feeds(&t)
+            .filter(|m| m.to.z.abs() < 40.0 && deep_inside(&sect, m.to, 0.05))
+            .count();
         assert!(feeds(&t).count() > 50, "n {n} turn {rot}: too few cuts");
         assert_eq!(inside, 0, "n {n} turn {rot}: cut tips inside the part");
     }
@@ -373,7 +477,12 @@ fn a_plain_two_ring_bar_wraps_in_every_orientation() {
 /// such a wrap cuts, so the refusal is what is pinned).
 #[test]
 fn a_shaft_meshed_with_mixed_column_counts_is_refused_naming_the_tessellation() {
-    let neck = |z: f64| ring(16, z, None).into_iter().map(|q| Point3::new(q.x * 4.0 / RAD, q.y * 4.0 / RAD, z)).collect::<Vec<_>>();
+    let neck = |z: f64| {
+        ring(16, z, None)
+            .into_iter()
+            .map(|q| Point3::new(q.x * 4.0 / RAD, q.y * 4.0 / RAD, z))
+            .collect::<Vec<_>>()
+    };
     let (n0, n1) = (neck(-40.0), neck(0.0));
     let (b0, b1) = (ring(64, 0.0, None), ring(64, 40.0, None));
     let mut f = Vec::new();
@@ -406,6 +515,9 @@ fn a_shaft_meshed_with_mixed_column_counts_is_refused_naming_the_tessellation() 
     let p = params(PocketStrategy::OffsetRings, 2.0, 12.0);
     match rotary_offset_in(&f, Some(&stock(6.5, -40.0, 40.0)), &p, &control()) {
         Ok(_) => panic!("the mixed-count shaft wrapped: pin what it cuts before accepting that"),
-        Err(e) => assert!(e.to_string().contains("different column counts"), "refused, but not naming the tessellation: {e}"),
+        Err(e) => assert!(
+            e.to_string().contains("different column counts"),
+            "refused, but not naming the tessellation: {e}"
+        ),
     }
 }

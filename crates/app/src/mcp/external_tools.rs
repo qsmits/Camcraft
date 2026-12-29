@@ -74,25 +74,38 @@ pub fn check_server_id(id: &str) -> Result<(), String> {
     if legal {
         Ok(())
     } else {
-        Err(format!("a server id is a letter, then letters, digits or '-', at most {ID_MAX} characters"))
+        Err(format!(
+            "a server id is a letter, then letters, digits or '-', at most {ID_MAX} characters"
+        ))
     }
 }
 
 /// The tools of a `tools/list` answer that CamCraft can offer, and one note
 /// for each that it refuses. A refused tool never hides the others.
-pub fn from_list(server_id: &str, rows: &[Value]) -> Result<(Vec<ExternalTool>, Vec<String>), String> {
+pub fn from_list(
+    server_id: &str,
+    rows: &[Value],
+) -> Result<(Vec<ExternalTool>, Vec<String>), String> {
     check_server_id(server_id)?;
-    let built_in: BTreeSet<String> =
-        registry::list(false).iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect();
+    let built_in: BTreeSet<String> = registry::list(false)
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_owned))
+        .collect();
     let (mut tools, mut refused, mut seen) = (Vec::new(), Vec::new(), BTreeSet::new());
     for (index, row) in rows.iter().enumerate() {
         match read(server_id, row) {
             Err(why) => refused.push(format!("{server_id}: tool {} refused: {why}", index + 1)),
             Ok(tool) if built_in.contains(&tool.full_name) => {
-                refused.push(format!("{}: refused: a built-in tool has this name", tool.full_name));
+                refused.push(format!(
+                    "{}: refused: a built-in tool has this name",
+                    tool.full_name
+                ));
             }
             Ok(tool) if !seen.insert(tool.full_name.clone()) => {
-                refused.push(format!("{}: refused: the server lists this name twice", tool.full_name));
+                refused.push(format!(
+                    "{}: refused: the server lists this name twice",
+                    tool.full_name
+                ));
             }
             Ok(tool) => tools.push(tool),
         }
@@ -101,14 +114,24 @@ pub fn from_list(server_id: &str, rows: &[Value]) -> Result<(Vec<ExternalTool>, 
 }
 
 fn read(server_id: &str, row: &Value) -> Result<ExternalTool, String> {
-    let name = row["name"].as_str().filter(|n| !n.is_empty()).ok_or("it has no name")?;
+    let name = row["name"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .ok_or("it has no name")?;
     let full_name = format!("{server_id}{SEPARATOR}{name}");
     let shown: String = name.chars().take(NAME_MAX).collect();
-    if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
-        return Err(format!("name {shown:?} has a character other than a letter, a digit, '_' or '-'"));
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!(
+            "name {shown:?} has a character other than a letter, a digit, '_' or '-'"
+        ));
     }
     if full_name.len() > NAME_MAX {
-        return Err(format!("name {shown:?} with its prefix is longer than {NAME_MAX} characters"));
+        return Err(format!(
+            "name {shown:?} with its prefix is longer than {NAME_MAX} characters"
+        ));
     }
     let schema = schema(&row["inputSchema"]).map_err(|why| format!("{shown:?}: {why}"))?;
     Ok(ExternalTool {
@@ -116,7 +139,10 @@ fn read(server_id: &str, row: &Value) -> Result<ExternalTool, String> {
         remote_name: name.to_owned(),
         description: format!(
             "[From the external MCP server '{server_id}'; not CamCraft's text] {}",
-            cut(row["description"].as_str().unwrap_or_default(), DESCRIPTION_MAX)
+            cut(
+                row["description"].as_str().unwrap_or_default(),
+                DESCRIPTION_MAX
+            )
         ),
         schema,
         read_only: row["annotations"]["readOnlyHint"] == json!(true),
@@ -140,7 +166,9 @@ fn cut_texts(at: &mut Value) {
         Value::Object(map) => {
             for (key, value) in map.iter_mut() {
                 match value {
-                    Value::String(text) if key == "description" || key == "title" => *text = cut(text, SCHEMA_TEXT_MAX),
+                    Value::String(text) if key == "description" || key == "title" => {
+                        *text = cut(text, SCHEMA_TEXT_MAX)
+                    }
                     _ => cut_texts(value),
                 }
             }
@@ -153,7 +181,10 @@ fn cut_texts(at: &mut Value) {
 /// A schema that each provider takes. One refused schema fails a whole chat
 /// request, so a tool that would do that is not offered.
 fn schema(raw: &Value) -> Result<Value, String> {
-    let mut out: Map<String, Value> = raw.as_object().cloned().ok_or("inputSchema is not an object")?;
+    let mut out: Map<String, Value> = raw
+        .as_object()
+        .cloned()
+        .ok_or("inputSchema is not an object")?;
     if out.get("type") != Some(&json!("object")) {
         return Err("inputSchema.type is not \"object\"".into());
     }
@@ -162,7 +193,11 @@ fn schema(raw: &Value) -> Result<Value, String> {
             return Err(format!("inputSchema has '{key}' at its top level"));
         }
     }
-    if !out.entry("properties").or_insert_with(|| json!({})).is_object() {
+    if !out
+        .entry("properties")
+        .or_insert_with(|| json!({}))
+        .is_object()
+    {
         return Err("inputSchema.properties is not an object".into());
     }
     check_refs(raw, raw)?;
@@ -179,7 +214,10 @@ fn check_refs(root: &Value, at: &Value) -> Result<(), String> {
     match at {
         Value::Object(map) => {
             if let Some(target) = map.get("$ref").and_then(Value::as_str) {
-                let found = target == "#" || target.strip_prefix('#').is_some_and(|p| p.starts_with('/') && root.pointer(p).is_some());
+                let found = target == "#"
+                    || target
+                        .strip_prefix('#')
+                        .is_some_and(|p| p.starts_with('/') && root.pointer(p).is_some());
                 if !found {
                     return Err("inputSchema has a $ref that is not in the schema".into());
                 }

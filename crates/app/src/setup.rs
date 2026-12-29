@@ -53,7 +53,7 @@ use flecs_ecs::core::{EntityViewGet, WorldGet}; // not in prelude (0.2.2)
 use flecs_ecs::prelude::World;
 
 use crate::model;
-use crate::schema::{SetupDef, STOCK_NAME, LEGACY_WCS_NAMES};
+use crate::schema::{LEGACY_WCS_NAMES, STOCK_NAME, SetupDef};
 
 /// Every setup entity in the program's setup order (#3447): setups
 /// without a stored `order` (every earlier file) first, by name; then
@@ -61,11 +61,20 @@ use crate::schema::{SetupDef, STOCK_NAME, LEGACY_WCS_NAMES};
 /// before one added earlier, whatever its name.
 #[must_use]
 pub fn setups(world: &World) -> Vec<(String, flecs_ecs::prelude::Entity)> {
-    let mut all: Vec<(Option<u32>, String, flecs_ecs::prelude::Entity)> = model::named_entities(world)
-        .into_iter()
-        .filter(|(_, e)| model::is_setup(world, e))
-        .map(|(n, e)| (e.entity_view(world).try_get::<&SetupDef>(|d| d.order).flatten(), n, e))
-        .collect();
+    let mut all: Vec<(Option<u32>, String, flecs_ecs::prelude::Entity)> =
+        model::named_entities(world)
+            .into_iter()
+            .filter(|(_, e)| model::is_setup(world, e))
+            .map(|(n, e)| {
+                (
+                    e.entity_view(world)
+                        .try_get::<&SetupDef>(|d| d.order)
+                        .flatten(),
+                    n,
+                    e,
+                )
+            })
+            .collect();
     all.sort_by_key(|(order, _, _)| *order); // stable: name order breaks ties; None sorts first
     all.into_iter().map(|(_, n, e)| (n, e)).collect()
 }
@@ -206,15 +215,18 @@ pub fn rank(order: &[String], declared: Option<&str>) -> usize {
 #[must_use]
 pub fn operation_order(world: &World) -> Vec<(String, flecs_ecs::prelude::Entity)> {
     let order = names(world);
-    let mut ops: Vec<(usize, u32, String, flecs_ecs::prelude::Entity)> = model::named_entities(world)
-        .into_iter()
-        .filter(|(_, e)| model::is_operation(world, e))
-        .map(|(n, e)| {
-            let declared = model::operation_of(world, &e).and_then(|o| o.setup);
-            let position = model::operation_meta_of(world, &e).order.unwrap_or(u32::MAX);
-            (rank(&order, declared.as_deref()), position, n, e)
-        })
-        .collect();
+    let mut ops: Vec<(usize, u32, String, flecs_ecs::prelude::Entity)> =
+        model::named_entities(world)
+            .into_iter()
+            .filter(|(_, e)| model::is_operation(world, e))
+            .map(|(n, e)| {
+                let declared = model::operation_of(world, &e).and_then(|o| o.setup);
+                let position = model::operation_meta_of(world, &e)
+                    .order
+                    .unwrap_or(u32::MAX);
+                (rank(&order, declared.as_deref()), position, n, e)
+            })
+            .collect();
     ops.sort_by_key(|(r, position, _, _)| (*r, *position)); // stable: key order breaks ties
     ops.into_iter().map(|(_, _, n, e)| (n, e)).collect()
 }
@@ -287,10 +299,7 @@ pub fn wcs_entity(world: &World, declared: Option<&str>) -> Option<flecs_ecs::pr
 #[must_use]
 pub fn is_furniture_of_other(world: &World, entity: &str, except: &str) -> bool {
     setups(world).into_iter().any(|(n, _)| {
-        n != except
-            && def_of(world, &n).is_some_and(|d| {
-                d.stock == entity || d.wcs == entity
-            })
+        n != except && def_of(world, &n).is_some_and(|d| d.stock == entity || d.wcs == entity)
     })
 }
 

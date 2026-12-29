@@ -12,8 +12,20 @@ use crate::script::Env;
 /// A box stock with G54 anchored on its min-min-top point.
 fn anchored() -> Env {
     let mut env = Env::fresh();
-    call(&mut env, "set_stock", &json!({ "box": { "dx": 80, "dy": 60, "dz": 20 } }), true).expect("the stock");
-    call(&mut env, "set_wcs", &json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }), true).expect("the anchor");
+    call(
+        &mut env,
+        "set_stock",
+        &json!({ "box": { "dx": 80, "dy": 60, "dz": 20 } }),
+        true,
+    )
+    .expect("the stock");
+    call(
+        &mut env,
+        "set_wcs",
+        &json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
+        true,
+    )
+    .expect("the anchor");
     env
 }
 
@@ -21,10 +33,18 @@ fn anchored() -> Env {
 fn a_refusal_that_carried_an_origin_names_it() {
     let mut env = anchored();
     let refused = watched(&mut env, |env| {
-        call(env, "set_stock", &json!({ "box": { "dx": 90, "dy": 70, "dz": 30 } }), true)?;
+        call(
+            env,
+            "set_stock",
+            &json!({ "box": { "dx": 90, "dy": 70, "dz": 30 } }),
+            true,
+        )?;
         Err("refused after the move".into())
     });
-    assert_eq!(refused, Err("refused after the move (G54 moved with the stock)".to_owned()));
+    assert_eq!(
+        refused,
+        Err("refused after the move (G54 moved with the stock)".to_owned())
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@ mod refusals; // one pin per named 4th-axis refusal
 use camcraft_post::cl::MoveKind;
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{cnc, engine, machine};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 const POST: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
@@ -58,12 +58,30 @@ fn on(kind: MoveKind, x: f64, r: f64, a: f64) -> cnc::Record {
 
 fn section(name: &str, moves: Vec<cnc::Record>) -> Vec<cnc::Record> {
     let mut records = vec![
-        cnc::Record::Param { name: "OperationName".into(), value: json!(name) },
-        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
-        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
-        cnc::Record::Param { name: "RetractPlane".into(), value: json!(20.0) },
-        cnc::Record::Param { name: "WorkOffset".into(), value: json!(1) },
-        cnc::Record::Tool { number: 3, name: "BALL 6".into() },
+        cnc::Record::Param {
+            name: "OperationName".into(),
+            value: json!(name),
+        },
+        cnc::Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(6000),
+        },
+        cnc::Record::Param {
+            name: "ClearancePlane".into(),
+            value: json!(40.0),
+        },
+        cnc::Record::Param {
+            name: "RetractPlane".into(),
+            value: json!(20.0),
+        },
+        cnc::Record::Param {
+            name: "WorkOffset".into(),
+            value: json!(1),
+        },
+        cnc::Record::Tool {
+            number: 3,
+            name: "BALL 6".into(),
+        },
         cnc::Record::Section { begin: true },
     ];
     records.extend(moves);
@@ -99,7 +117,10 @@ fn indexed_stream() -> String {
 /// centreline past 360 (G94, degrees per minute), then a section at A0
 /// whose index unwinds A at the top of Z.
 fn wrapped_stream() -> String {
-    let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, 0.0), on(MoveKind::Feed, 0.0, 10.0, 0.0)];
+    let mut moves = vec![
+        on(MoveKind::Rapid, 0.0, 30.0, 0.0),
+        on(MoveKind::Feed, 0.0, 10.0, 0.0),
+    ];
     for (x, a) in [(1.0, 3.0), (2.0, 6.0), (3.0, 9.0), (8.0, 29.0)] {
         moves.push(on(MoveKind::Feed, x, 10.0, a));
     }
@@ -110,7 +131,10 @@ fn wrapped_stream() -> String {
     let mut r = section("Wrap", moves);
     r.extend(section(
         "Upright",
-        vec![on(MoveKind::Rapid, 0.0, 25.0, 0.0), on(MoveKind::Feed, 0.0, 20.0, 0.0)],
+        vec![
+            on(MoveKind::Rapid, 0.0, 25.0, 0.0),
+            on(MoveKind::Feed, 0.0, 20.0, 0.0),
+        ],
     ));
     cnc::serialize(&r)
 }
@@ -120,15 +144,26 @@ fn post(mch: &Value, stream: &str) -> engine::PostOutput {
 }
 
 fn golden(name: &str, text: &str) {
-    let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/script_rotary/linuxcnc_rotary_a").join(name);
+    let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/script_rotary/linuxcnc_rotary_a")
+        .join(name);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::create_dir_all(path.parent().expect("dir")).expect("create the golden dir");
         std::fs::write(&path, text).expect("write the golden");
         return;
     }
-    let want = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("cannot read golden {}: {e}; create it with WRITE_GOLDEN=1", path.display()));
-    assert_eq!(want.replace("\r\n", "\n"), text, "golden {} is stale; regenerate with WRITE_GOLDEN=1", path.display());
+    let want = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "cannot read golden {}: {e}; create it with WRITE_GOLDEN=1",
+            path.display()
+        )
+    });
+    assert_eq!(
+        want.replace("\r\n", "\n"),
+        text,
+        "golden {} is stale; regenerate with WRITE_GOLDEN=1",
+        path.display()
+    );
 }
 
 fn words(program: &str, letter: char) -> Vec<String> {
@@ -136,7 +171,9 @@ fn words(program: &str, letter: char) -> Vec<String> {
         .lines()
         .filter(|l| !l.starts_with('('))
         .flat_map(str::split_whitespace)
-        .filter(|w| w.starts_with(letter) && w[1..].starts_with(|c: char| c == '-' || c.is_ascii_digit()))
+        .filter(|w| {
+            w.starts_with(letter) && w[1..].starts_with(|c: char| c == '-' || c.is_ascii_digit())
+        })
         .map(str::to_owned)
         .collect()
 }
@@ -159,20 +196,47 @@ fn simultaneous_a_counts_on_through_360_in_g93_and_unwinds_at_the_next_section()
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     golden("wrapped.ngc", &out.program);
     let a = words(&out.program, 'A');
-    assert!(a.contains(&"A479".to_owned()), "A counts on past 360, never rolled over: {a:?}");
-    assert_eq!(a.last().map(String::as_str), Some("A0"), "the next section unwinds to A0: {a:?}");
-    assert!(out.program.contains("G93 G1 X1 Y0 Z10 A3 F"), "{}", out.program);
-    assert!(out.program.lines().any(|l| l.starts_with("G1 A119 F")), "an A-only turn is G94 deg/min");
-    let g94 = out.program.lines().position(|l| l == "G94").expect("G94 restated");
-    let g93 = out.program.lines().position(|l| l.starts_with("G93")).expect("G93");
+    assert!(
+        a.contains(&"A479".to_owned()),
+        "A counts on past 360, never rolled over: {a:?}"
+    );
+    assert_eq!(
+        a.last().map(String::as_str),
+        Some("A0"),
+        "the next section unwinds to A0: {a:?}"
+    );
+    assert!(
+        out.program.contains("G93 G1 X1 Y0 Z10 A3 F"),
+        "{}",
+        out.program
+    );
+    assert!(
+        out.program.lines().any(|l| l.starts_with("G1 A119 F")),
+        "an A-only turn is G94 deg/min"
+    );
+    let g94 = out
+        .program
+        .lines()
+        .position(|l| l == "G94")
+        .expect("G94 restated");
+    let g93 = out
+        .program
+        .lines()
+        .position(|l| l.starts_with("G93"))
+        .expect("G93");
     assert!(g93 < g94);
 }
 
 #[test]
 fn a_tilted_record_on_the_3_axis_machine_is_still_refused_by_name() {
     // The 3-axis file states no safe Z: G30 keeps that refusal out of the pin.
-    let out = engine::run_with(POST, &mirrored(THREE), &indexed_stream(), &json!({"Units": "mm", "retractMode": "g30"}))
-        .expect("the post runs");
+    let out = engine::run_with(
+        POST,
+        &mirrored(THREE),
+        &indexed_stream(),
+        &json!({"Units": "mm", "retractMode": "g30"}),
+    )
+    .expect("the post runs");
     assert_eq!(
         out.warnings,
         ["tilted move in operation Side - the LinuxCNC post is 3-axis and writes no rotary words"]
@@ -182,14 +246,26 @@ fn a_tilted_record_on_the_3_axis_machine_is_still_refused_by_name() {
 
 #[test]
 fn b_and_c_words_are_refused_by_name_on_the_4_axis_machine() {
-    for (abc, said) in [([0.0, 30.0, 0.0], "tilt A0 B30 C0"), ([0.0, 0.0, 45.0], "tilt A0 B0 C45")] {
-        let stream = cnc::serialize(&section("Lean", vec![mv(MoveKind::Rapid, 0.0, 0.0, 30.0, Some(abc))]));
+    for (abc, said) in [
+        ([0.0, 30.0, 0.0], "tilt A0 B30 C0"),
+        ([0.0, 0.0, 45.0], "tilt A0 B0 C45"),
+    ] {
+        let stream = cnc::serialize(&section(
+            "Lean",
+            vec![mv(MoveKind::Rapid, 0.0, 0.0, 30.0, Some(abc))],
+        ));
         let out = post(&mirrored(FOUR), &stream);
         assert_eq!(
             out.warnings,
-            [format!("{said} in operation Lean - the A axis about X cannot reach it; the LinuxCNC post writes A only, never a B or C word")]
+            [format!(
+                "{said} in operation Lean - the A axis about X cannot reach it; the LinuxCNC post writes A only, never a B or C word"
+            )]
         );
-        assert!(words(&out.program, 'B').is_empty() && words(&out.program, 'C').is_empty(), "{}", out.program);
+        assert!(
+            words(&out.program, 'B').is_empty() && words(&out.program, 'C').is_empty(),
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -199,6 +275,10 @@ fn an_a_that_rolls_over_is_refused_by_name() {
     mch["kinematics"]["static"]["rotaries"][0]["rollover"] = json!(true);
     let out = post(&mch, &indexed_stream());
     assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
-    assert!(out.warnings[0].contains("WRAPPED_ROTARY"), "{:?}", out.warnings);
+    assert!(
+        out.warnings[0].contains("WRAPPED_ROTARY"),
+        "{:?}",
+        out.warnings
+    );
     assert!(words(&out.program, 'A').is_empty(), "{}", out.program);
 }

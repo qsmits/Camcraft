@@ -5,7 +5,10 @@
 //!
 //! Provenance: our own test over a made-up L prism.
 
-use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
+    ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_rotate_point};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
@@ -22,7 +25,14 @@ const TOOL: &str = "EM-0400-2FL";
 
 /// An L prism, z in [0, 10], as modelled.
 fn l_prism() -> Vec<Triangle> {
-    const L: [(f64, f64); 6] = [(0.0, 0.0), (30.0, 0.0), (30.0, 8.0), (10.0, 8.0), (10.0, 20.0), (0.0, 20.0)];
+    const L: [(f64, f64); 6] = [
+        (0.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 8.0),
+        (10.0, 8.0),
+        (10.0, 20.0),
+        (0.0, 20.0),
+    ];
     let b = |i: usize| Point3::new(L[i].0, L[i].1, 0.0);
     let t = |i: usize| Point3::new(L[i].0, L[i].1, 10.0);
     let n = L.len();
@@ -44,15 +54,43 @@ fn l_prism() -> Vec<Triangle> {
 fn app_stream(turn: bool) -> (Vec<cnc::Record>, Option<Location>) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(l_prism())));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", Mesh::from_facets(l_prism())),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
     if turn {
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [30.0, 0.0, 0.0]).expect("turn about X"));
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup1", [30.0, 0.0, 0.0]).expect("turn about X"),
+        );
     }
-    let at = Location { pos: Point3::new(15.0, 10.0, -6.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 44.0, dy: 54.0, dz: 21.0 }, at).expect("stock"));
+    let at = Location {
+        pos: Point3::new(15.0, 10.0, -6.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 44.0,
+                dy: 54.0,
+                dz: 21.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     let params = OpParams::Contour {
         floor_stock: 0.0,
         stock_to_leave: 0.0,
@@ -81,17 +119,29 @@ fn app_stream(turn: bool) -> (Vec<cnc::Record>, Option<Location>) {
         finish_feed: None,
         picks: Default::default(),
     };
-    h.execute(&world, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Cut").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Cut", TOOL, SrcRef::Entity("part".into()), params)
+            .expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Cut").expect("generate"),
+    );
     let recs = posting::stream_records(&world).expect("the stream");
     (recs, setup_align::stored(&world, "Setup1"))
 }
 
 fn param(recs: &[cnc::Record], name: &str) -> Option<Vec<f64>> {
     recs.iter().find_map(|r| match r {
-        cnc::Record::Param { name: n, value } if n == name => {
-            Some(value.as_str().expect("a text PARAM").split(' ').map(|t| t.parse::<f64>().expect("a number")).collect())
-        }
+        cnc::Record::Param { name: n, value } if n == name => Some(
+            value
+                .as_str()
+                .expect("a text PARAM")
+                .split(' ')
+                .map(|t| t.parse::<f64>().expect("a number"))
+                .collect(),
+        ),
         _ => None,
     })
 }
@@ -108,19 +158,45 @@ fn the_apps_stream_carries_each_setups_part_turn() {
         let v = quat_rotate_point(a.rot, Point3::new(e[0], e[1], e[2]));
         [v.x, v.y, v.z]
     };
-    let (x, y, z) = (col([1.0, 0.0, 0.0]), col([0.0, 1.0, 0.0]), col([0.0, 0.0, 1.0]));
+    let (x, y, z) = (
+        col([1.0, 0.0, 0.0]),
+        col([0.0, 1.0, 0.0]),
+        col([0.0, 0.0, 1.0]),
+    );
     let want = [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
     let r = rx(30.0);
     for k in 0..9 {
-        assert!((turn[k] - want[k]).abs() < 1e-8, "PartTurn[{k}] {} for {}", turn[k], want[k]);
-        assert!((turn[k] - r[k / 3][k % 3]).abs() < 1e-8, "the stored turn is Rx(30): [{k}] {}", turn[k]);
+        assert!(
+            (turn[k] - want[k]).abs() < 1e-8,
+            "PartTurn[{k}] {} for {}",
+            turn[k],
+            want[k]
+        );
+        assert!(
+            (turn[k] - r[k / 3][k % 3]).abs() < 1e-8,
+            "the stored turn is Rx(30): [{k}] {}",
+            turn[k]
+        );
     }
     assert_eq!(shift.len(), 3);
     for (k, v) in [a.pos.x, a.pos.y, a.pos.z].into_iter().enumerate() {
-        assert!((shift[k] - v).abs() < 1e-8, "PartShift[{k}] {} for {v}", shift[k]);
+        assert!(
+            (shift[k] - v).abs() < 1e-8,
+            "PartShift[{k}] {} for {v}",
+            shift[k]
+        );
     }
-    let out = post(&mch("table_rh"), &cnc::serialize(&recs), index_opts("index"));
-    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+    let out = post(
+        &mch("table_rh"),
+        &cnc::serialize(&recs),
+        index_opts("index"),
+    );
+    assert!(
+        out.warnings.is_empty(),
+        "{:?}\n{}",
+        out.warnings,
+        out.program
+    );
     let got: Vec<String> = ab_lines(&out.program).into_iter().map(|(_, l)| l).collect();
     assert_eq!(got, ["G0 A30. B0.", "G0 A0. B0."], "{}", out.program);
     // An unturned setup's stream says nothing new.

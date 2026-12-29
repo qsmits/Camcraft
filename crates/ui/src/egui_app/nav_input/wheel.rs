@@ -16,7 +16,12 @@ use crate::state::State;
 /// with Ctrl or Cmd held, which the pinch path zooms already. The test is
 /// egui's own zoom test, which takes Ctrl on macOS too.
 /// Non-finite input gives 0.
-pub(crate) fn wheel_steps(ctx: &egui::Context, wheel: &WheelPrefs, smooth_dy: f32, line_px: f32) -> f32 {
+pub(crate) fn wheel_steps(
+    ctx: &egui::Context,
+    wheel: &WheelPrefs,
+    smooth_dy: f32,
+    line_px: f32,
+) -> f32 {
     let steps = if wheel.smooth_wheel_zoom {
         smooth_dy / line_px
     } else {
@@ -45,7 +50,11 @@ pub(crate) fn wheel_steps(ctx: &egui::Context, wheel: &WheelPrefs, smooth_dy: f3
 /// point; off, the zoom is about the view centre.
 pub(crate) fn zoom_at(state: &mut State, ndc: [f32; 2], aspect: f64, steps: f32, wheel: bool) {
     let sign = if state.wheel.zoom_reverse { -1.0 } else { 1.0 };
-    let speed = if wheel { clamp_wheel_speed(state.wheel.wheel_zoom_speed) } else { 1.0 };
+    let speed = if wheel {
+        clamp_wheel_speed(state.wheel.wheel_zoom_speed)
+    } else {
+        1.0
+    };
     let steps = sign * speed * steps;
     if state.wheel.zoom_to_cursor {
         state.cam.dolly_cursor(ndc, aspect, steps);

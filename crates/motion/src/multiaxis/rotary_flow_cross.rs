@@ -21,7 +21,7 @@
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::rotary_flow_set::{seg_seg_at, MEET_PAIR_CAP};
+use super::rotary_flow_set::{MEET_PAIR_CAP, seg_seg_at};
 
 /// An axis-aligned box: the low and the high corner.
 type Bounds = ([f64; 3], [f64; 3]);
@@ -137,7 +137,10 @@ mod tests {
         assert!(msg.contains("guide chains 1 and 3 meet or cross"), "{msg}");
         assert!(msg.contains("(5.000, 0.000, 0.000)"), "{msg}");
         let at = e.location().expect("the refusal names its spot");
-        assert!((at.x - 5.0).abs() < 1e-9 && at.y.abs() < 1e-9 && at.z.abs() < 1e-9, "{at:?}");
+        assert!(
+            (at.x - 5.0).abs() < 1e-9 && at.y.abs() < 1e-9 && at.z.abs() < 1e-9,
+            "{at:?}"
+        );
     }
 
     #[test]

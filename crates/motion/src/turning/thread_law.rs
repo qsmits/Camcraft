@@ -17,7 +17,13 @@ use super::thread::ThreadToolForm;
 /// shell owns the crest) and no leave. A model this cannot even
 /// frame reports as a gouge at the first cut - a judge that cannot
 /// measure never reports silence.
-pub fn thread_warnings(facets: &[Triangle], path: &Toolpath, insert_width: f64, form_angle: f64, tol: f64) -> Vec<Warning> {
+pub fn thread_warnings(
+    facets: &[Triangle],
+    path: &Toolpath,
+    insert_width: f64,
+    form_angle: f64,
+    tol: f64,
+) -> Vec<Warning> {
     thread_warnings_excess(facets, path, insert_width, form_angle, tol, 0.0)
 }
 
@@ -34,7 +40,14 @@ pub fn thread_warnings_excess(
     tol: f64,
     excess: f64,
 ) -> Vec<Warning> {
-    thread_warnings_with_form_excess(facets, path, insert_width, ThreadToolForm::VInsert { form_angle }, tol, excess)
+    thread_warnings_with_form_excess(
+        facets,
+        path,
+        insert_width,
+        ThreadToolForm::VInsert { form_angle },
+        tol,
+        excess,
+    )
 }
 
 /// [`thread_warnings`] with an explicit cutter form (#5566): V-form
@@ -147,7 +160,10 @@ pub fn thread_warnings_with_form_excess(
         }
     }
     // #5565: a tapered thread's crest law reads its taper line.
-    let slope = path.threads.first().map_or(0.0, |r| super::thread_taper::slope_of(&f, r));
+    let slope = path
+        .threads
+        .first()
+        .map_or(0.0, |r| super::thread_taper::slope_of(&f, r));
     let mut out = revolve::judge(&pts, moves, (tol, excess), 0.0, true, (None, slope));
     // The chip-break dip laws (issue #419): phase, depth, slope, and
     // where a dip may stand - read off the path's own chains.

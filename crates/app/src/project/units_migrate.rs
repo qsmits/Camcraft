@@ -31,11 +31,24 @@ pub(super) fn settle(file: &mut ProjectFile) -> Vec<String> {
         .entities
         .iter()
         .filter_map(|e| e.setup.as_ref().map(|s| (e.name.clone(), s)))
-        .map(|(name, s)| (name, s.machine.as_ref().map_or(doc, |m| inch(m.machine.as_ref()))))
+        .map(|(name, s)| {
+            (
+                name,
+                s.machine.as_ref().map_or(doc, |m| inch(m.machine.as_ref())),
+            )
+        })
         .collect();
     let shown_inch = file.units.as_deref() == Some("in");
     let all = |u: bool| setups.iter().all(|(_, s)| *s == u);
-    let posted = if setups.is_empty() { Some(doc) } else if all(true) { Some(true) } else if all(false) { Some(false) } else { None };
+    let posted = if setups.is_empty() {
+        Some(doc)
+    } else if all(true) {
+        Some(true)
+    } else if all(false) {
+        Some(false)
+    } else {
+        None
+    };
     match posted {
         Some(u) if u == shown_inch => Vec::new(),
         Some(u) => {

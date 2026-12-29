@@ -23,10 +23,22 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
         max_raw: 0,
         sources: &[
             ("turning_page.rs", include_str!("../turning_page.rs")),
-            ("turning_more_page.rs", include_str!("../turning_more_page.rs")),
-            ("turning_start_exit_rows.rs", include_str!("../turning_start_exit_rows.rs")),
-            ("thread_infeed_page.rs", include_str!("../thread_infeed_page.rs")),
-            ("thread_library_page.rs", include_str!("../thread_library_page.rs")),
+            (
+                "turning_more_page.rs",
+                include_str!("../turning_more_page.rs"),
+            ),
+            (
+                "turning_start_exit_rows.rs",
+                include_str!("../turning_start_exit_rows.rs"),
+            ),
+            (
+                "thread_infeed_page.rs",
+                include_str!("../thread_infeed_page.rs"),
+            ),
+            (
+                "thread_library_page.rs",
+                include_str!("../thread_library_page.rs"),
+            ),
         ],
     },
     Family {
@@ -35,7 +47,10 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
         sources: &[
             ("multiaxis_page.rs", include_str!("../multiaxis_page.rs")),
             ("rotary_page.rs", include_str!("../rotary_page.rs")),
-            ("multiaxis_deburr_page.rs", include_str!("../multiaxis_deburr_page.rs")),
+            (
+                "multiaxis_deburr_page.rs",
+                include_str!("../multiaxis_deburr_page.rs"),
+            ),
         ],
     },
     Family {
@@ -43,8 +58,14 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
         max_raw: 0,
         sources: &[
             ("mill2d_page.rs", include_str!("../mill2d_page.rs")),
-            ("mill2d_pocket_page.rs", include_str!("../mill2d_pocket_page.rs")),
-            ("mill2d_more_page.rs", include_str!("../mill2d_more_page.rs")),
+            (
+                "mill2d_pocket_page.rs",
+                include_str!("../mill2d_pocket_page.rs"),
+            ),
+            (
+                "mill2d_more_page.rs",
+                include_str!("../mill2d_more_page.rs"),
+            ),
             ("trochoid_page.rs", include_str!("../trochoid_page.rs")),
             ("vcarve_page.rs", include_str!("../vcarve_page.rs")),
             ("probe_page.rs", include_str!("../probe_page.rs")),
@@ -52,12 +73,18 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("waterjet_page.rs", include_str!("../waterjet_page.rs")),
             ("wire_page.rs", include_str!("../wire_page.rs")),
             ("sinker_page.rs", include_str!("../sinker_page.rs")),
-            ("sinker_pick_rows.rs", include_str!("../sinker_pick_rows.rs")),
+            (
+                "sinker_pick_rows.rs",
+                include_str!("../sinker_pick_rows.rs"),
+            ),
             ("deburr_page.rs", include_str!("../deburr_page.rs")),
             ("pockets_page.rs", include_str!("../pockets_page.rs")),
             ("approach_page.rs", include_str!("../approach_page.rs")),
             ("predrilled_page.rs", include_str!("../predrilled_page.rs")),
-            ("rest_pocket_page.rs", include_str!("../rest_pocket_page.rs")),
+            (
+                "rest_pocket_page.rs",
+                include_str!("../rest_pocket_page.rs"),
+            ),
             ("start_exit_rows.rs", include_str!("../start_exit_rows.rs")),
             ("face_start_rows.rs", include_str!("../face_start_rows.rs")),
             ("pass_start_row.rs", include_str!("../pass_start_row.rs")),
@@ -97,19 +124,46 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("machine_page.rs", include_str!("../machine_page.rs")),
             ("machines_pane.rs", include_str!("../machines_pane.rs")),
             ("machines_window.rs", include_str!("../machines_window.rs")),
-            ("machines_window/library.rs", include_str!("../machines_window/library.rs")),
-            ("machines_window/detail.rs", include_str!("../machines_window/detail.rs")),
-            ("library_view/mod.rs", include_str!("../library_view/mod.rs")),
+            (
+                "machines_window/library.rs",
+                include_str!("../machines_window/library.rs"),
+            ),
+            (
+                "machines_window/detail.rs",
+                include_str!("../machines_window/detail.rs"),
+            ),
+            (
+                "library_view/mod.rs",
+                include_str!("../library_view/mod.rs"),
+            ),
             ("machine_grid.rs", include_str!("../machine_grid.rs")),
-            ("setup_rotary_page.rs", include_str!("../setup_rotary_page.rs")),
-            ("setup_trunnion_page.rs", include_str!("../setup_trunnion_page.rs")),
+            (
+                "setup_rotary_page.rs",
+                include_str!("../setup_rotary_page.rs"),
+            ),
+            (
+                "setup_trunnion_page.rs",
+                include_str!("../setup_trunnion_page.rs"),
+            ),
             ("setup_home.rs", include_str!("../setup_home.rs")),
-            ("setup_home/bodies.rs", include_str!("../setup_home/bodies.rs")),
+            (
+                "setup_home/bodies.rs",
+                include_str!("../setup_home/bodies.rs"),
+            ),
             ("machine_editor.rs", include_str!("../machine_editor.rs")),
-            ("machine_file_editor.rs", include_str!("../machine_file_editor.rs")),
-            ("machine_axis_chain.rs", include_str!("../machine_axis_chain.rs")),
+            (
+                "machine_file_editor.rs",
+                include_str!("../machine_file_editor.rs"),
+            ),
+            (
+                "machine_axis_chain.rs",
+                include_str!("../machine_axis_chain.rs"),
+            ),
             ("machine_edm.rs", include_str!("../machine_edm.rs")),
-            ("machine_edm_editor.rs", include_str!("../machine_edm_editor.rs")),
+            (
+                "machine_edm_editor.rs",
+                include_str!("../machine_edm_editor.rs"),
+            ),
         ],
     },
 ];

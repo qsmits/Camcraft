@@ -70,8 +70,12 @@ pub(super) fn lifted_dive(
     mat_top: Option<f64>,
 ) -> bool {
     let (above, r) = (z + p.stepdown, p.tool_diameter * 0.5);
-    let cast = |s: &super::contour_stock_start::StockSolid| super::contour_dive_open::dive_open(b.moves(), s, e2, above, r);
-    if !crate::plunge_law::disc_cleared(b.moves(), e2, above, r) && !p.stock_solid.as_ref().is_some_and(cast) {
+    let cast = |s: &super::contour_stock_start::StockSolid| {
+        super::contour_dive_open::dive_open(b.moves(), s, e2, above, r)
+    };
+    if !crate::plunge_law::disc_cleared(b.moves(), e2, above, r)
+        && !p.stock_solid.as_ref().is_some_and(cast)
+    {
         b.note_once(&format!(
             "{} - the ring-to-ring dive at ({:.3}, {:.3}) onto Z {z:.3} has no column the level above opened, \
              and staying down would feed through uncut stock; choose the Retract or Clearance pass link",
@@ -80,7 +84,11 @@ pub(super) fn lifted_dive(
             e2.y
         ));
     }
-    let hop_z = if p.raw_stock_top() > p.entry_top() { super::contour_arc_lane::lift_plane(p, hop_z) } else { hop_z };
+    let hop_z = if p.raw_stock_top() > p.entry_top() {
+        super::contour_arc_lane::lift_plane(p, hop_z)
+    } else {
+        hop_z
+    };
     // A tilted frame does not plan again with the stock that its rapids meet,
     // so the rapid down stops over the stock's own top (#4131, as #9037).
     let cap = super::contour_arc_lane::rapid_top(p);
@@ -98,14 +106,23 @@ pub(super) fn lifted_dive(
 /// is read from the certified region, never from the stock this path left:
 /// a dive beside the ring there can stand under the full height. `above`
 /// `None` (the path's first engagement): `d`, the stock is one stepdown.
-pub(super) fn opened_dive(b: &mut PathBuilder, d: Point2, e2: Point2, z: f64, above: Option<f64>, r: f64) -> Point2 {
+pub(super) fn opened_dive(
+    b: &mut PathBuilder,
+    d: Point2,
+    e2: Point2,
+    z: f64,
+    above: Option<f64>,
+    r: f64,
+) -> Point2 {
     let Some(above) = above else { return d };
     // Cleared: the swept discs prove it, or a move of this path ended on
     // that very axis at or below `above` (an earlier dive there, whose own
     // disc the sweep reading does not count).
     let open = |q: Point2| {
         let stood = |m: &Move| {
-            m.kind != MoveKind::Rapid && (m.to.x - q.x).hypot(m.to.y - q.y) <= SAME && m.to.z <= above + SLACK
+            m.kind != MoveKind::Rapid
+                && (m.to.x - q.x).hypot(m.to.y - q.y) <= SAME
+                && m.to.z <= above + SLACK
         };
         b.moves().iter().any(stood) || crate::plunge_law::disc_cleared(b.moves(), q, above, r)
     };
@@ -128,8 +145,8 @@ pub(super) fn opened_dive(b: &mut PathBuilder, d: Point2, e2: Point2, z: f64, ab
 }
 
 #[cfg(test)]
-#[path = "contour_pass_depth_tests.rs"]
-mod depth_tests;
-#[cfg(test)]
 #[path = "contour_keep_down_carried_tests.rs"]
 mod carried_tests;
+#[cfg(test)]
+#[path = "contour_pass_depth_tests.rs"]
+mod depth_tests;

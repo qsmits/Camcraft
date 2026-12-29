@@ -66,12 +66,23 @@ fn top_ring(h: &[(f64, f64)]) -> Vec<Triangle> {
 /// to its full diameter 1 mm under the part's bottom.
 fn drilled(ax: f64, r: f64) -> Dexel {
     let mut d = Dexel::block(-4.0, -4.0, 4.0, 4.0, TOP + 2.0, 0.01).expect("lattice");
-    d.cut_cone(Point3::new(ax, 0.0, 20.0), Point3::new(ax, 0.0, -1.0 - r * COT), r, COT);
+    d.cut_cone(
+        Point3::new(ax, 0.0, 20.0),
+        Point3::new(ax, 0.0, -1.0 - r * COT),
+        r,
+        COT,
+    );
     d
 }
 
 fn bore(z_hi: f64) -> ThroughBore {
-    ThroughBore { x: 0.0, y: 0.0, r: R, z_lo: 0.0, z_hi }
+    ThroughBore {
+        x: 0.0,
+        y: 0.0,
+        r: R,
+        z_lo: 0.0,
+        z_hi,
+    }
 }
 
 fn cleared(c: &[(ThroughBore, usize)]) -> usize {
@@ -90,7 +101,10 @@ fn judged(dex: &Dexel, facets: &[Triangle], b: ThroughBore) -> (usize, Deviation
 #[test]
 fn a_true_size_drill_on_the_axis_is_no_gouge_on_the_chords() {
     let (before, dev, n) = judged(&drilled(0.0, R), &top_ring(&fine()), bore(TOP));
-    assert!(before > 0, "the fixture convicts the chord band without the credit");
+    assert!(
+        before > 0,
+        "the fixture convicts the chord band without the credit"
+    );
     assert_eq!(n, before, "every cleared column is counted for its bore");
     assert_eq!(dev.gouge_cells, 0, "{dev:?}");
     assert_eq!(dev.max_gouge, 0.0);
@@ -101,9 +115,16 @@ fn a_true_size_drill_on_the_axis_is_no_gouge_on_the_chords() {
 #[test]
 fn a_drill_off_the_axis_still_gouges_past_the_true_circle() {
     let (before, dev, _) = judged(&drilled(0.15, R), &top_ring(&fine()), bore(TOP));
-    assert!(dev.gouge_cells > 0 && dev.gouge_cells < before, "{} of {before}", dev.gouge_cells);
+    assert!(
+        dev.gouge_cells > 0 && dev.gouge_cells < before,
+        "{} of {before}",
+        dev.gouge_cells
+    );
     let at = dev.max_gouge_at.expect("located");
-    assert!(at.x.hypot(at.y) >= R, "the worst cell stands outside the true circle: {at:?}");
+    assert!(
+        at.x.hypot(at.y) >= R,
+        "the worst cell stands outside the true circle: {at:?}"
+    );
 }
 
 #[test]
@@ -112,7 +133,11 @@ fn a_d_hole_or_an_octagon_is_not_round_and_its_flats_still_gouge() {
         let facets = top_ring(&h);
         assert_eq!(bore(TOP).trusted_radius(&facets), None, "{what}");
         let (before, dev, n) = judged(&drilled(0.0, R), &facets, bore(TOP));
-        assert!(before > 0 && n == 0 && dev.gouge_cells == before, "{what}: {} of {before}", dev.gouge_cells);
+        assert!(
+            before > 0 && n == 0 && dev.gouge_cells == before,
+            "{what}: {} of {before}",
+            dev.gouge_cells
+        );
     }
 }
 
@@ -151,7 +176,11 @@ fn a_part_top_above_the_bore_entry_keeps_its_verdict() {
     let q = |p: (f64, f64), z: f64| Point3::new(p.0, p.1, z);
     for k in 0..h.len() {
         let j = (k + 1) % h.len();
-        facets.push(Triangle::new(q(h[k], 0.0), q(h[j], 0.0), q(h[j], TOP - 1.0)));
+        facets.push(Triangle::new(
+            q(h[k], 0.0),
+            q(h[j], 0.0),
+            q(h[j], TOP - 1.0),
+        ));
     }
     let b = bore(TOP - 1.0);
     assert!(b.trusted_radius(&facets).is_some(), "the wall is trusted");
@@ -163,7 +192,9 @@ fn a_part_top_above_the_bore_entry_keeps_its_verdict() {
 #[test]
 fn a_wall_vertex_off_the_circle_shrinks_the_trusted_radius() {
     let b = bore(TOP);
-    let r = b.trusted_radius(&top_ring(&ngon(R, 32, Some((3, 0.015))))).expect("still round within the limit");
+    let r = b
+        .trusted_radius(&top_ring(&ngon(R, 32, Some((3, 0.015)))))
+        .expect("still round within the limit");
     assert!((r - (R - 0.015)).abs() < 1e-9, "{r}");
     let round = b.trusted_radius(&top_ring(&fine())).expect("round");
     assert!((round - R).abs() < 1e-9, "{round}");
@@ -174,9 +205,20 @@ fn a_wall_off_the_circle_past_the_limit_or_missing_credits_nothing() {
     let facets = top_ring(&ngon(R, 32, Some((3, BORE_FIT_LIMIT + 0.005))));
     assert_eq!(bore(TOP).trusted_radius(&facets), None);
     let (before, dev, n) = judged(&drilled(0.0, R), &facets, bore(TOP));
-    assert_eq!((n, dev.gouge_cells), (0, before), "an untrusted bore credits nothing");
-    let far = ThroughBore { x: 20.0, ..bore(TOP) };
-    assert_eq!(far.trusted_radius(&top_ring(&fine())), None, "no wall vertex on its circle");
+    assert_eq!(
+        (n, dev.gouge_cells),
+        (0, before),
+        "an untrusted bore credits nothing"
+    );
+    let far = ThroughBore {
+        x: 20.0,
+        ..bore(TOP)
+    };
+    assert_eq!(
+        far.trusted_radius(&top_ring(&fine())),
+        None,
+        "no wall vertex on its circle"
+    );
 }
 
 #[test]

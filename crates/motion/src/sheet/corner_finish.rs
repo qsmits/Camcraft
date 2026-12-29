@@ -58,7 +58,10 @@ impl ContourFinish {
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         if !(self.overcut.is_finite() && self.overcut >= 0.0) {
-            return Some(format!("the overcut must be zero or more (it is {})", self.overcut));
+            return Some(format!(
+                "the overcut must be zero or more (it is {})",
+                self.overcut
+            ));
         }
         let l = self.corner_loops?;
         if !(l.min_angle.is_finite() && l.min_angle > 0.0 && l.min_angle < 180.0) {
@@ -68,7 +71,10 @@ impl ContourFinish {
             ));
         }
         if !(l.size.is_finite() && l.size > 0.0) {
-            return Some(format!("the corner loop size must be a positive number (it is {})", l.size));
+            return Some(format!(
+                "the corner loop size must be a positive number (it is {})",
+                l.size
+            ));
         }
         None
     }
@@ -87,7 +93,7 @@ impl ContourFinish {
 
     /// The door: every refusal of the numbers by name, in the cut's voice.
     pub fn door(&self, control_comp: bool, v: Voice) -> Result<(), GenError> {
-        self.refusal_under(control_comp).map_or(Ok(()), |why| Err(v.invalid(why)))
+        self.refusal_under(control_comp)
+            .map_or(Ok(()), |why| Err(v.invalid(why)))
     }
 }
-

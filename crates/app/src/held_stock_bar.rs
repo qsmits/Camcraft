@@ -18,8 +18,14 @@ const SAG: f64 = 0.1 * super::TOL;
 ///
 /// # Errors
 /// The stock is oblique, or its grid cannot be built.
-pub(super) fn lying(world: &World, setup: Option<&str>, tool_r: f64) -> Result<Option<(Body, Vec<Triangle>)>, String> {
-    let Some((prism, axis)) = bar(world, setup)? else { return Ok(None) };
+pub(super) fn lying(
+    world: &World,
+    setup: Option<&str>,
+    tool_r: f64,
+) -> Result<Option<(Body, Vec<Triangle>)>, String> {
+    let Some((prism, axis)) = bar(world, setup)? else {
+        return Ok(None);
+    };
     if axis.z.abs() >= 0.5 {
         return Ok(None);
     }
@@ -32,19 +38,32 @@ pub(super) fn lying(world: &World, setup: Option<&str>, tool_r: f64) -> Result<O
 ///
 /// # Errors
 /// The stock is oblique.
-pub(super) fn prism_of(world: &World, setup: Option<&str>) -> Result<Option<Vec<Triangle>>, String> {
+pub(super) fn prism_of(
+    world: &World,
+    setup: Option<&str>,
+) -> Result<Option<Vec<Triangle>>, String> {
     Ok(bar(world, setup)?.map(|(prism, _)| prism))
 }
 
 /// The prism of a bar, and the way that its axis points.
 fn bar(world: &World, setup: Option<&str>) -> Result<Option<(Vec<Triangle>, Point3)>, String> {
-    let Some(e) = setup::stock_entity(world, setup) else { return Ok(None) };
-    let Some(shape) = model::stock_def_of(world, &e) else { return Ok(None) };
-    let (shape, loc) = stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
-    let StockShape::Cylinder { diameter, height } = shape else { return Ok(None) };
+    let Some(e) = setup::stock_entity(world, setup) else {
+        return Ok(None);
+    };
+    let Some(shape) = model::stock_def_of(world, &e) else {
+        return Ok(None);
+    };
+    let (shape, loc) =
+        stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
+    let StockShape::Cylinder { diameter, height } = shape else {
+        return Ok(None);
+    };
     let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, loc.rot);
     let place = |p: Point3| transform_point(p, loc.pos, loc.rot);
-    let prism = prism(0.5 * diameter, height).iter().map(|t| Triangle::new(place(t.a), place(t.b), place(t.c))).collect();
+    let prism = prism(0.5 * diameter, height)
+        .iter()
+        .map(|t| Triangle::new(place(t.a), place(t.b), place(t.c)))
+        .collect();
     Ok(Some((prism, axis)))
 }
 
@@ -52,7 +71,10 @@ fn bar(world: &World, setup: Option<&str>) -> Result<Option<(Vec<Triangle>, Poin
 /// `height`. A corner is at each quarter, so it is as wide as the bar.
 fn prism(r: f64, height: f64) -> Vec<Triangle> {
     let half = (1.0 - (SAG / r).min(0.5)).acos();
-    let n = 4 * ((0.25 * std::f64::consts::PI / half).ceil().clamp(4.0, 1024.0) as usize);
+    let n = 4
+        * ((0.25 * std::f64::consts::PI / half)
+            .ceil()
+            .clamp(4.0, 1024.0) as usize);
     let at = |k: usize, z: f64| {
         let (s, c) = (std::f64::consts::TAU * (k % n) as f64 / n as f64).sin_cos();
         Point3::new(r * c, r * s, z)
@@ -61,7 +83,12 @@ fn prism(r: f64, height: f64) -> Vec<Triangle> {
     (0..n)
         .flat_map(|k| {
             let (a, b, c, d) = (at(k, 0.0), at(k + 1, 0.0), at(k + 1, height), at(k, height));
-            [Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(low, b, a), Triangle::new(high, d, c)]
+            [
+                Triangle::new(a, b, c),
+                Triangle::new(a, c, d),
+                Triangle::new(low, b, a),
+                Triangle::new(high, d, c),
+            ]
         })
         .collect()
 }

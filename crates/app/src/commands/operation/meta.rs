@@ -22,12 +22,21 @@ impl RenameOperation {
         let entity = model::find_by_name(world, key)
             .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
         // #3012: a pattern folder takes a label like an operation.
-        if !model::is_operation(world, &entity) && !crate::pattern_folder::is_pattern(world, &entity) {
-            return Err(CommandError::Invalid(format!("'{key}' is not an operation")));
+        if !model::is_operation(world, &entity)
+            && !crate::pattern_folder::is_pattern(world, &entity)
+        {
+            return Err(CommandError::Invalid(format!(
+                "'{key}' is not an operation"
+            )));
         }
         let label = label.trim();
-        if label.is_empty() || label.len() > 120 || camcraft_tools::tool_name::has_refused_character(label) {
-            return Err(CommandError::Invalid("operation name must be 1-120 printable characters".into()));
+        if label.is_empty()
+            || label.len() > 120
+            || camcraft_tools::tool_name::has_refused_character(label)
+        {
+            return Err(CommandError::Invalid(
+                "operation name must be 1-120 printable characters".into(),
+            ));
         }
         // Labels are unique, and cannot shadow another row's stable key:
         // scripts and commands may still address it.
@@ -38,9 +47,15 @@ impl RenameOperation {
         let mut after = before.clone();
         after.label = (label != key).then(|| label.to_owned());
         if after == before {
-            return Err(CommandError::Invalid("operation already has that name".into()));
+            return Err(CommandError::Invalid(
+                "operation already has that name".into(),
+            ));
         }
-        Ok(Self { key: key.to_owned(), before, after })
+        Ok(Self {
+            key: key.to_owned(),
+            before,
+            after,
+        })
     }
 }
 
@@ -79,7 +94,9 @@ impl ReorderOperation {
         let source_setup = effective_setup(world, &source);
         let target_setup = effective_setup(world, &destination);
         if source_setup != target_setup {
-            return Err(CommandError::Invalid("operations can only be reordered within one setup".into()));
+            return Err(CommandError::Invalid(
+                "operations can only be reordered within one setup".into(),
+            ));
         }
         let original: Vec<String> = sequence(world)
             .into_iter()
@@ -105,7 +122,9 @@ impl ReorderOperation {
             }
         };
         if reordered == original && folder.is_none() {
-            return Err(CommandError::Invalid("operation is already in that position".into()));
+            return Err(CommandError::Invalid(
+                "operation is already in that position".into(),
+            ));
         }
         let mut changes = Vec::with_capacity(reordered.len());
         for (index, name) in reordered.into_iter().enumerate() {
@@ -143,9 +162,14 @@ fn folder_move(
                 .ok_or_else(|| CommandError::Invalid("drop onto another operation".into()))?;
             members.insert(to + usize::from(after), key.to_owned());
             if members == def.members {
-                return Err(CommandError::Invalid("operation is already in that position".into()));
+                return Err(CommandError::Invalid(
+                    "operation is already in that position".into(),
+                ));
             }
-            let next = PatternDef { members, ..def.clone() };
+            let next = PatternDef {
+                members,
+                ..def.clone()
+            };
             Ok(Some((a, def, next)))
         }
         (Some((a, _)), _) => Err(CommandError::Invalid(format!(
@@ -200,11 +224,16 @@ impl MarkOperationReviewed {
         let entity = model::find_by_name(world, key)
             .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
         if !model::is_operation(world, &entity) {
-            return Err(CommandError::Invalid(format!("'{key}' is not an operation")));
+            return Err(CommandError::Invalid(format!(
+                "'{key}' is not an operation"
+            )));
         }
         let before = model::operation_meta_of(world, &entity);
         if turn_places::held(&before.needs_review) {
-            return Err(CommandError::Invalid(format!("{key}: {}", turn_places::REPICK)));
+            return Err(CommandError::Invalid(format!(
+                "{key}: {}",
+                turn_places::REPICK
+            )));
         }
         if review_notes(world, &entity).is_empty() {
             return Err(CommandError::Invalid(format!(
@@ -216,7 +245,12 @@ impl MarkOperationReviewed {
             ..before.clone()
         };
         let folder = reviewed(world, &entity);
-        Ok(Self { key: key.to_owned(), before, after, folder })
+        Ok(Self {
+            key: key.to_owned(),
+            before,
+            after,
+            folder,
+        })
     }
 }
 

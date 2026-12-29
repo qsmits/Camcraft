@@ -11,14 +11,14 @@
 //! Handbook*).
 
 use super::edit::{kind_index, patched};
-use super::tools::{opt_str, req_str, Tool};
+use super::tools::{Tool, opt_str, req_str};
 use crate::geo2d::Point2;
 use crate::hole_pattern_op::{self, HoleKind, HolePatternSpec, SpotSpec};
 use crate::operation;
 use crate::script::Env;
 use camcraft_geometry::hole_pattern::{CircleSpacing, HolePattern};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "add_hole_pattern",
@@ -30,7 +30,11 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn num(o: &Map<String, Value>, key: &str, ctx: &str) -> Result<Option<f64>, String> {
     match o.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_f64().filter(|f| f.is_finite()).map(Some).ok_or_else(|| format!("{ctx} \"{key}\" must be a finite number, got {v}")),
+        Some(v) => v
+            .as_f64()
+            .filter(|f| f.is_finite())
+            .map(Some)
+            .ok_or_else(|| format!("{ctx} \"{key}\" must be a finite number, got {v}")),
     }
 }
 
@@ -39,8 +43,12 @@ fn req_num(o: &Map<String, Value>, key: &str, ctx: &str) -> Result<f64, String> 
 }
 
 fn req_count(o: &Map<String, Value>, key: &str, ctx: &str) -> Result<u32, String> {
-    let v = o.get(key).ok_or_else(|| format!("{ctx} \"{key}\" is required"))?;
-    v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| format!("{ctx} \"{key}\" must be a whole number of holes, got {v}"))
+    let v = o
+        .get(key)
+        .ok_or_else(|| format!("{ctx} \"{key}\" is required"))?;
+    v.as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or_else(|| format!("{ctx} \"{key}\" must be a whole number of holes, got {v}"))
 }
 
 fn xy(v: Option<&Value>, what: &str) -> Result<Point2, String> {
@@ -53,7 +61,8 @@ fn xy(v: Option<&Value>, what: &str) -> Result<Point2, String> {
 }
 
 fn obj<'a>(v: &'a Value, what: &str) -> Result<&'a Map<String, Value>, String> {
-    v.as_object().ok_or_else(|| format!("the {what} must be an object"))
+    v.as_object()
+        .ok_or_else(|| format!("the {what} must be an object"))
 }
 
 /// The pattern object: exactly one of points, line, grid or circle.
@@ -66,8 +75,14 @@ fn pattern(v: &Value) -> Result<HolePattern, String> {
     let body = &p[key.as_str()];
     match key.as_str() {
         "points" => {
-            let list = body.as_array().ok_or("pattern \"points\" must be a list of [x, y]")?;
-            let pts = list.iter().enumerate().map(|(i, v)| xy(Some(v), &format!("point {}", i + 1))).collect::<Result<_, _>>()?;
+            let list = body
+                .as_array()
+                .ok_or("pattern \"points\" must be a list of [x, y]")?;
+            let pts = list
+                .iter()
+                .enumerate()
+                .map(|(i, v)| xy(Some(v), &format!("point {}", i + 1)))
+                .collect::<Result<_, _>>()?;
             Ok(HolePattern::Points(pts))
         }
         "line" => {
@@ -92,11 +107,16 @@ fn pattern(v: &Value) -> Result<HolePattern, String> {
         }
         "circle" => {
             let o = obj(body, "circle")?;
-            let spacing = match (num(o, "angular_pitch", "circle")?, num(o, "span", "circle")?) {
+            let spacing = match (
+                num(o, "angular_pitch", "circle")?,
+                num(o, "span", "circle")?,
+            ) {
                 (None, None) => CircleSpacing::Full,
                 (Some(p), None) => CircleSpacing::Pitch(p),
                 (None, Some(s)) => CircleSpacing::Span(s),
-                (Some(_), Some(_)) => return Err("a circle takes angular_pitch or span, not both".into()),
+                (Some(_), Some(_)) => {
+                    return Err("a circle takes angular_pitch or span, not both".into());
+                }
             };
             Ok(HolePattern::BoltCircle {
                 center: xy(o.get("center"), "circle center")?,
@@ -106,26 +126,37 @@ fn pattern(v: &Value) -> Result<HolePattern, String> {
                 spacing,
             })
         }
-        other => Err(format!("unknown pattern '{other}' - one of points, line, grid or circle")),
+        other => Err(format!(
+            "unknown pattern '{other}' - one of points, line, grid or circle"
+        )),
     }
 }
 
 fn positive(a: &Map<String, Value>, key: &str, ctx: &str) -> Result<f64, String> {
     let v = req_num(a, key, ctx)?;
-    if v > 0.0 { Ok(v) } else { Err(format!("{ctx} \"{key}\" must be more than 0 mm (it is {v})")) }
+    if v > 0.0 {
+        Ok(v)
+    } else {
+        Err(format!(
+            "{ctx} \"{key}\" must be more than 0 mm (it is {v})"
+        ))
+    }
 }
 
 fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let kind_word = req_str(a, "kind")?;
-    let kind = HoleKind::of_ordinal(kind_index(kind_word)?)
-        .ok_or_else(|| format!("a hole pattern makes a Drill, Bore or Thread operation, not '{kind_word}'"))?;
+    let kind = HoleKind::of_ordinal(kind_index(kind_word)?).ok_or_else(|| {
+        format!("a hole pattern makes a Drill, Bore or Thread operation, not '{kind_word}'")
+    })?;
     let tool = req_str(a, "tool")?;
     let pts = pattern(a.get("pattern").ok_or("\"pattern\" is required")?)?.points()?;
     let diameter = positive(a, "diameter", "the hole")?;
     let depth = positive(a, "depth", "the hole")?;
     let through = match a.get("through") {
         None | Some(Value::Null) => false,
-        Some(v) => v.as_bool().ok_or_else(|| format!("\"through\" must be true or false, got {v}"))?,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| format!("\"through\" must be true or false, got {v}"))?,
     };
     let top = match num(a, "top", "the hole")? {
         Some(t) => t,
@@ -148,7 +179,8 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, refused by name when no serial
         // is free.
-        None => operation::free_name(env.session.world(), kind.label()).ok_or_else(|| format!("no free name for {}", kind.label()))?,
+        None => operation::free_name(env.session.world(), kind.label())
+            .ok_or_else(|| format!("no free name for {}", kind.label()))?,
     };
 
     let spot = match a.get("spot") {
@@ -158,30 +190,62 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
             let spot_tool = req_str(s, "tool").map_err(|e| format!("spot {e}"))?;
             let spot_depth = match num(s, "depth", "spot")? {
                 Some(d) if d > 0.0 => d,
-                _ => return Err("the spot depth must be stated and more than 0 mm (\"spot\": {\"depth\": ...})".into()),
+                _ => return Err(
+                    "the spot depth must be stated and more than 0 mm (\"spot\": {\"depth\": ...})"
+                        .into(),
+                ),
             };
-            let spot_name = opt_str(s, "name")?.map_or_else(|| format!("{name} spot"), str::to_owned);
+            let spot_name =
+                opt_str(s, "name")?.map_or_else(|| format!("{name} spot"), str::to_owned);
             if spot_name == name {
-                return Err(format!("the spot drill and the operation cannot both be named '{name}'"));
+                return Err(format!(
+                    "the spot drill and the operation cannot both be named '{name}'"
+                ));
             }
-            Some(SpotSpec { tool: spot_tool.to_owned(), name: spot_name, depth: spot_depth })
+            Some(SpotSpec {
+                tool: spot_tool.to_owned(),
+                name: spot_name,
+                depth: spot_depth,
+            })
         }
     };
-    let spec = HolePatternSpec { kind, tool: tool.to_owned(), name: name.clone(), points: pts, diameter, depth, top, through, patch, spot };
+    let spec = HolePatternSpec {
+        kind,
+        tool: tool.to_owned(),
+        name: name.clone(),
+        points: pts,
+        diameter,
+        depth,
+        top,
+        through,
+        patch,
+        spot,
+    };
     let (world, history) = env.session.parts();
-    let made = hole_pattern_op::add(world, history, spec, &|base, full| patched(base, &Value::Object(full)))?;
+    let made = hole_pattern_op::add(world, history, spec, &|base, full| {
+        patched(base, &Value::Object(full))
+    })?;
 
     let mut out = json!({ "operations": made.operations, "holes": made.holes, "top": made.top, "status": "never" });
     if !made.off_stock.is_empty() {
-        let off: Vec<String> = made.off_stock.iter().map(|p| format!("({:.3}, {:.3})", p.x, p.y)).collect();
-        out["warning"] = json!(format!("{} hole(s) off the stock: {}", off.len(), off.join(", ")));
+        let off: Vec<String> = made
+            .off_stock
+            .iter()
+            .map(|p| format!("({:.3}, {:.3})", p.x, p.y))
+            .collect();
+        out["warning"] = json!(format!(
+            "{} hole(s) off the stock: {}",
+            off.len(),
+            off.join(", ")
+        ));
     }
     super::edit::clearance_warning(env, &name, &mut out);
     Ok(out)
 }
 
 fn s_add() -> Value {
-    let pt = json!({ "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 });
+    let pt =
+        json!({ "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 });
     json!({
         "type": "object",
         "properties": {

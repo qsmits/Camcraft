@@ -57,7 +57,12 @@ fn the_first_move_after_a_tool_change_positions_xy_with_z_up() {
         }
         let mut motions = lines[i..].iter().filter(|l| is_motion(l));
         let (first, second) = (motions.next(), motions.next());
-        assert_eq!(first, Some(&"G0 Z0.3937"), "the stated clearance (10 mm) first\n{}", out.program);
+        assert_eq!(
+            first,
+            Some(&"G0 Z0.3937"),
+            "the stated clearance (10 mm) first\n{}",
+            out.program
+        );
         let second = second.unwrap_or_else(|| panic!("{}", out.program));
         assert!(
             second.starts_with("G0 X") && second.contains(" Y") && !second.contains('Z'),
@@ -108,7 +113,8 @@ fn a_face_job_on_the_built_in_770mx_passes_the_gate_and_posts_inch() {
     // #902: an inch program is an inch document's.
     h.execute(
         &world,
-        camcraft_app::commands::SetUnits::new(&world, camcraft_app::units::Unit::Inches).expect("inch document"),
+        camcraft_app::commands::SetUnits::new(&world, camcraft_app::units::Unit::Inches)
+            .expect("inch document"),
     );
     h.execute(
         &world,
@@ -148,7 +154,8 @@ fn a_face_job_on_the_built_in_770mx_passes_the_gate_and_posts_inch() {
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),

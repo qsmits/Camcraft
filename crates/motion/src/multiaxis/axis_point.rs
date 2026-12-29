@@ -98,7 +98,8 @@ pub(super) const FLAT_SQUARE: f64 = 0.05;
 /// than half its own size. An off-axis boss's facets miss by far more
 /// than their size, so they still lend nothing (review of PR #223).
 pub(super) fn faces_axis(d: &Datum, ax: Axis) -> bool {
-    d.n.dot(ax.dir).abs() < FLAT_SQUARE && dist(d, ax).is_some_and(|e| e <= 0.5 * d.a.max(0.0).sqrt())
+    d.n.dot(ax.dir).abs() < FLAT_SQUARE
+        && dist(d, ax).is_some_and(|e| e <= 0.5 * d.a.max(0.0).sqrt())
 }
 
 /// The widest empty skip (radians) between the bearings about `u` of
@@ -113,7 +114,11 @@ pub(super) fn widest_skip(ns: impl Iterator<Item = Point3>, u: Point3) -> Option
     }
     angs.sort_by(|x, y| x.total_cmp(y));
     let (first, last) = (angs.first().copied()?, angs.last().copied()?);
-    let gap = angs.windows(2).fold(std::f64::consts::TAU - last + first, |g, w| g.max(w[1] - w[0]));
+    let gap = angs
+        .windows(2)
+        .fold(std::f64::consts::TAU - last + first, |g, w| {
+            g.max(w[1] - w[0])
+        });
     Some(gap)
 }
 
@@ -133,7 +138,10 @@ pub(super) fn skip_budget() -> f64 {
 /// ([`off_cone`]) may total at most [`BIAS_SHARE`] of the inliers. A pencil holding half the
 /// inliers must also pass the coarseness gate by itself.
 pub(super) fn borne_out(data: &[Datum], ax: Axis, tol: f64) -> bool {
-    let mut rest: Vec<&Datum> = data.iter().filter(|d| dist(d, ax).is_some_and(|e| e <= tol)).collect();
+    let mut rest: Vec<&Datum> = data
+        .iter()
+        .filter(|d| dist(d, ax).is_some_and(|e| e <= tol))
+        .collect();
     let flats: Vec<Point3> = data
         .iter()
         .filter(|d| dist(d, ax).is_some_and(|e| e > tol) && faces_axis(d, ax))
@@ -156,7 +164,10 @@ pub(super) fn borne_out(data: &[Datum], ax: Axis, tol: f64) -> bool {
         // The pencil's bearings, plus the flats that face the axis (#246):
         // a single-band D-flat bar's wall is one pencil whose skip at the
         // flat is the flat's own width - the flat's normal fills it.
-        let skip = widest_skip(near.iter().map(|d| d.n).chain(flats.iter().copied()), ax.dir);
+        let skip = widest_skip(
+            near.iter().map(|d| d.n).chain(flats.iter().copied()),
+            ax.dir,
+        );
         if a_near >= POINT_SHARE * a_in && skip.is_none_or(|g| g > skip_budget()) {
             return false;
         }
@@ -185,7 +196,11 @@ fn bearing(n: Point3, u: Point3, e1: Point3, e2: Point3) -> Option<f64> {
 
 /// A frame perpendicular to `u`.
 pub(super) fn frame(u: Point3) -> Option<(Point3, Point3)> {
-    let any = if u.z.abs() < 0.9 { Point3::new(0.0, 0.0, 1.0) } else { Point3::new(1.0, 0.0, 0.0) };
+    let any = if u.z.abs() < 0.9 {
+        Point3::new(0.0, 0.0, 1.0)
+    } else {
+        Point3::new(1.0, 0.0, 0.0)
+    };
     let e1 = unit(u.cross(any))?;
     Some((e1, u.cross(e1)))
 }
@@ -204,7 +219,10 @@ pub(super) fn frame(u: Point3) -> Option<(Point3, Point3)> {
 /// nothing and gives 0. `None` when no facet bears an azimuth.
 fn off_cone(ds: &[&Datum], u: Point3) -> Option<f64> {
     let (e1, e2) = frame(u)?;
-    let pts: Vec<(f64, f64, f64)> = ds.iter().filter_map(|d| bearing(d.n, u, e1, e2).map(|t| (t, d.n.dot(u), d.a))).collect();
+    let pts: Vec<(f64, f64, f64)> = ds
+        .iter()
+        .filter_map(|d| bearing(d.n, u, e1, e2).map(|t| (t, d.n.dot(u), d.a)))
+        .collect();
     let total: f64 = pts.iter().map(|p| p.2).sum();
     if pts.is_empty() || total <= 0.0 || !total.is_finite() {
         return None;
@@ -215,7 +233,12 @@ fn off_cone(ds: &[&Datum], u: Point3) -> Option<f64> {
     // fold onto two, where l spreads both ways, so only the spread
     // runs with theta).
     let lin = explained(&pts, total, |l| l - mean, LAT_FLOOR);
-    let sq = explained(&pts, total, |l| (l - mean) * (l - mean), LAT_FLOOR * LAT_FLOOR);
+    let sq = explained(
+        &pts,
+        total,
+        |l| (l - mean) * (l - mean),
+        LAT_FLOOR * LAT_FLOOR,
+    );
     Some(lin.max(sq))
 }
 
@@ -258,17 +281,30 @@ fn ringless(ds: &[&Datum], u: Point3) -> f64 {
     let Some((e1, e2)) = frame(u) else {
         return 0.0;
     };
-    let mut v: Vec<(f64, &Datum)> = ds.iter().filter(|d| bearing(d.n, u, e1, e2).is_some()).map(|d| (d.n.dot(u), *d)).collect();
+    let mut v: Vec<(f64, &Datum)> = ds
+        .iter()
+        .filter(|d| bearing(d.n, u, e1, e2).is_some())
+        .map(|d| (d.n.dot(u), *d))
+        .collect();
     v.sort_by(|x, y| x.0.total_cmp(&y.0));
     let (mut lost, mut start) = (0.0, 0usize);
     for i in 1..=v.len() {
-        let split = i == v.len() || v.get(i).zip(v.get(i - 1)).is_some_and(|(b, a)| b.0 - a.0 > LAT_GAP);
+        let split = i == v.len()
+            || v.get(i)
+                .zip(v.get(i - 1))
+                .is_some_and(|(b, a)| b.0 - a.0 > LAT_GAP);
         if !split {
             continue;
         }
         let class = v.get(start..i).unwrap_or(&[]);
-        let wide = class.first().zip(class.last()).is_some_and(|(a, b)| b.0 - a.0 > LAT_WIDE);
-        if !wide && widest_skip(class.iter().map(|c| c.1.n), u).is_none_or(|g| g > RING_SKIP * skip_budget()) {
+        let wide = class
+            .first()
+            .zip(class.last())
+            .is_some_and(|(a, b)| b.0 - a.0 > LAT_WIDE);
+        if !wide
+            && widest_skip(class.iter().map(|c| c.1.n), u)
+                .is_none_or(|g| g > RING_SKIP * skip_budget())
+        {
             lost += class.iter().map(|c| c.1.a).sum::<f64>();
         }
         start = i;
@@ -299,19 +335,28 @@ fn folded(ds: &[&Datum], u: Point3) -> f64 {
     let mut out = 0.0;
     let mut start = 0usize;
     for i in 1..=v.len() {
-        let split = i == v.len() || v.get(i).zip(v.get(i - 1)).is_some_and(|(b, a)| b.0 - a.0 > LAT_GAP);
+        let split = i == v.len()
+            || v.get(i)
+                .zip(v.get(i - 1))
+                .is_some_and(|(b, a)| b.0 - a.0 > LAT_GAP);
         if !split {
             continue;
         }
         let class = v.get(start..i).unwrap_or(&[]);
         start = i;
-        let wide = class.first().zip(class.last()).is_some_and(|(a, b)| b.0 - a.0 > LAT_WIDE);
+        let wide = class
+            .first()
+            .zip(class.last())
+            .is_some_and(|(a, b)| b.0 - a.0 > LAT_WIDE);
         if !wide {
             continue;
         }
-        let mut bins: std::collections::BTreeMap<i64, Vec<(f64, f64)>> = std::collections::BTreeMap::new();
+        let mut bins: std::collections::BTreeMap<i64, Vec<(f64, f64)>> =
+            std::collections::BTreeMap::new();
         for (l, b, a) in class {
-            bins.entry((l / LAT_BIN).floor() as i64).or_default().push((*b, *a));
+            bins.entry((l / LAT_BIN).floor() as i64)
+                .or_default()
+                .push((*b, *a));
         }
         for bin in bins.values() {
             let area: f64 = bin.iter().map(|p| p.1).sum();
@@ -321,7 +366,9 @@ fn folded(ds: &[&Datum], u: Point3) -> f64 {
             let fold = (1..=4)
                 .map(|k| {
                     let k = k as f64;
-                    let (c, s) = bin.iter().fold((0.0, 0.0), |(c, s), (b, a)| (c + a * (k * b).cos(), s + a * (k * b).sin()));
+                    let (c, s) = bin.iter().fold((0.0, 0.0), |(c, s), (b, a)| {
+                        (c + a * (k * b).cos(), s + a * (k * b).sin())
+                    });
                     c.hypot(s) / area
                 })
                 .fold(0.0, f64::max);

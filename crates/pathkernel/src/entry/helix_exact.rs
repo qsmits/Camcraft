@@ -19,18 +19,19 @@ use crate::{KERNEL_TOL, Point2};
 use std::f64::consts::{PI, TAU};
 
 /// Refusal reason: an input of the helix is out of range (#4895 a1).
-pub const HELIX_GEOMETRY: &str =
-    "the helix needs a finite positive radius, a descent angle above 0 and below 90 degrees, a finite end angle and a start above the floor";
+pub const HELIX_GEOMETRY: &str = "the helix needs a finite positive radius, a descent angle above 0 and below 90 degrees, a finite end angle and a start above the floor";
 /// Refusal reason: the helix of the typed diameter does not fit (#4895 a1).
 pub const HELIX_NO_ROOM: &str = "the helix of the typed diameter does not fit in the cutter-centre area at the start of the cut; the kernel does not make it smaller and does not fly a ramp or a plunge in its place";
 /// Refusal reason: a helix wider than the tool leaves a core (#4895 a1).
 pub const HELIX_CORE: &str = "the helix radius is above the flat bottom of the tool (the tool radius less its corner radius): a core of material would stand in the middle of the helix";
 /// Refusal reason: the helix needs more half-turns than the limit.
-pub const HELIX_TOO_LONG: &str = "the helix needs more half-turns than the kernel limit at the typed angle";
+pub const HELIX_TOO_LONG: &str =
+    "the helix needs more half-turns than the kernel limit at the typed angle";
 
 /// Refusal reason: a sampled helix move is steeper than the typed angle by
 /// more than [`ANGLE_TOL`] (#4895 a1 review).
-pub const HELIX_SLOPE: &str = "a sampled helix move is steeper than the typed angle by more than 0.01 degrees";
+pub const HELIX_SLOPE: &str =
+    "a sampled helix move is steeper than the typed angle by more than 0.01 degrees";
 
 /// The tolerance of the helix angle (degrees): design 4.4, "the angle of each
 /// helix move equals the typed angle within 0.01 deg".
@@ -88,13 +89,25 @@ impl EntryArc {
     #[must_use]
     pub fn point(&self, t: f64) -> (Point2, f64) {
         let a = self.start + self.sweep * t;
-        let z = if t >= 1.0 { self.z1 } else { self.z0 + (self.z1 - self.z0) * t };
-        (Point2::new(self.centre.x + self.radius * a.cos(), self.centre.y + self.radius * a.sin()), z)
+        let z = if t >= 1.0 {
+            self.z1
+        } else {
+            self.z0 + (self.z1 - self.z0) * t
+        };
+        (
+            Point2::new(
+                self.centre.x + self.radius * a.cos(),
+                self.centre.y + self.radius * a.sin(),
+            ),
+            z,
+        )
     }
     /// The descent angle of the arc (degrees above the plane; 0 when flat).
     #[must_use]
     pub fn descent_angle(&self) -> f64 {
-        ((self.z0 - self.z1).abs() / (self.radius * self.sweep.abs())).atan().to_degrees()
+        ((self.z0 - self.z1).abs() / (self.radius * self.sweep.abs()))
+            .atan()
+            .to_degrees()
     }
     /// The points of the arc without its start: chords within `tol`, and, on
     /// a helical arc at the angle `angle_deg`, chords no steeper than the
@@ -112,7 +125,11 @@ impl EntryArc {
         if self.z0 != self.z1 {
             // Half the tolerance for the chord, half for the rounding.
             let limit = angle_deg + 0.5 * ANGLE_TOL;
-            let ratio = if limit < 90.0 { limit.to_radians().tan() / angle_deg.to_radians().tan() } else { f64::INFINITY };
+            let ratio = if limit < 90.0 {
+                limit.to_radians().tan() / angle_deg.to_radians().tan()
+            } else {
+                f64::INFINITY
+            };
             let steep = |m: usize| {
                 let d = self.sweep.abs() / m as f64;
                 d / (2.0 * (0.5 * d).sin()) > ratio
@@ -124,10 +141,12 @@ impl EntryArc {
                 }
             }
         }
-        (1..=m).map(|j| {
-            let (at, z) = self.point(j as f64 / m as f64);
-            PlanePoint::new(at, z)
-        }).collect()
+        (1..=m)
+            .map(|j| {
+                let (at, z) = self.point(j as f64 / m as f64);
+                PlanePoint::new(at, z)
+            })
+            .collect()
     }
 }
 
@@ -153,9 +172,27 @@ impl ExactHelix {
     /// centre where the first cut starts) exactly on `floor`, and starts at
     /// or above `start_at_least` by whole half-turns. `ccw` is the hand (G3
     /// when true). No value is rounded to fit.
-    pub fn new(centre: Point2, radius: f64, angle_deg: f64, end_angle: f64, start_at_least: f64, floor: f64, ccw: bool) -> Result<Self, Refusal> {
+    pub fn new(
+        centre: Point2,
+        radius: f64,
+        angle_deg: f64,
+        end_angle: f64,
+        start_at_least: f64,
+        floor: f64,
+        ccw: bool,
+    ) -> Result<Self, Refusal> {
         let bad = || Refusal::new(Stage::Entry, HELIX_GEOMETRY);
-        let finite = [centre.x, centre.y, radius, angle_deg, end_angle, start_at_least, floor].iter().all(|v| v.is_finite());
+        let finite = [
+            centre.x,
+            centre.y,
+            radius,
+            angle_deg,
+            end_angle,
+            start_at_least,
+            floor,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
         if !finite
             || radius <= KERNEL_TOL
             || !(angle_deg > 0.0 && angle_deg < 90.0)
@@ -184,13 +221,36 @@ impl ExactHelix {
         for k in 0..n {
             let z0 = top - f64::from(k) * half;
             // The last depth is exactly the floor.
-            let z1 = if k + 1 == n { floor } else { top - f64::from(k + 1) * half };
-            arcs.push(EntryArc { centre, radius, start: start + sign * PI * f64::from(k), sweep: sign * PI, z0, z1 });
+            let z1 = if k + 1 == n {
+                floor
+            } else {
+                top - f64::from(k + 1) * half
+            };
+            arcs.push(EntryArc {
+                centre,
+                radius,
+                start: start + sign * PI * f64::from(k),
+                sweep: sign * PI,
+                z0,
+                z1,
+            });
         }
         for k in 0..2 {
-            arcs.push(EntryArc { centre, radius, start: end_angle + sign * PI * f64::from(k), sweep: sign * PI, z0: floor, z1: floor });
+            arcs.push(EntryArc {
+                centre,
+                radius,
+                start: end_angle + sign * PI * f64::from(k),
+                sweep: sign * PI,
+                z0: floor,
+                z1: floor,
+            });
         }
-        Ok(Self { arcs, half_turns: n, pitch, angle: angle_deg })
+        Ok(Self {
+            arcs,
+            half_turns: n,
+            pitch,
+            angle: angle_deg,
+        })
     }
     /// The arcs: `half_turns` helical half arcs, then the two flat half arcs.
     #[must_use]
@@ -214,7 +274,9 @@ impl ExactHelix {
     /// The point where the helix starts.
     #[must_use]
     pub fn start_point(&self) -> Point2 {
-        self.arcs.first().map_or(Point2::new(0.0, 0.0), |a| a.point(0.0).0)
+        self.arcs
+            .first()
+            .map_or(Point2::new(0.0, 0.0), |a| a.point(0.0).0)
     }
     /// The helical arcs only.
     #[must_use]

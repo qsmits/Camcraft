@@ -14,7 +14,11 @@ use crate::operation_state::{OperationState, Word};
 use crate::state::{State, UiTarget};
 
 fn chip(tone: ChipTone, text: impl Into<String>, detail: impl Into<String>) -> ChipState {
-    ChipState { tone, text: text.into(), detail: detail.into() }
+    ChipState {
+        tone,
+        text: text.into(),
+        detail: detail.into(),
+    }
 }
 
 /// The Browser chip: the counts of refused, failed, stale and never-generated
@@ -57,14 +61,26 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
     }
     if suppressed == total {
         // No program: the post refuses the document, so this is no "all well".
-        return Some(chip(ChipTone::Attention, format!("{} \u{b7} no program", Word::Suppressed.text()), "Every operation is suppressed"));
+        return Some(chip(
+            ChipTone::Attention,
+            format!("{} \u{b7} no program", Word::Suppressed.text()),
+            "Every operation is suppressed",
+        ));
     }
     let warn_word = if warned == 1 { "warning" } else { "warnings" };
-    let parts: Vec<String> = [(refused, "refused"), (failed, "failed"), (incomplete, "incomplete"), (stale, "to regenerate"), (never, "never generated"), (review, "to review"), (warned, warn_word)]
-        .iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, word)| format!("{n} {word}"))
-        .collect();
+    let parts: Vec<String> = [
+        (refused, "refused"),
+        (failed, "failed"),
+        (incomplete, "incomplete"),
+        (stale, "to regenerate"),
+        (never, "never generated"),
+        (review, "to review"),
+        (warned, warn_word),
+    ]
+    .iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, word)| format!("{n} {word}"))
+    .collect();
     Some(if parts.is_empty() {
         chip(ChipTone::Ok, Word::UpToDate.text(), "")
     } else {
@@ -75,7 +91,9 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
 /// The Properties chip: the state of the open operation. `None` when the
 /// pane shows no operation.
 pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
-    let UiTarget::Operation(name) = state.target() else { return None };
+    let UiTarget::Operation(name) = state.target() else {
+        return None;
+    };
     let w = &state.world;
     let e = model::find_by_name(w, name)?;
     let st = OperationState::read(state, &e);
@@ -84,7 +102,9 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
     // #6185, #6123: the chip is the word and the count; every reason is a row of the Issues card.
     Some(match st.word {
         Word::UpToDate | Word::Suppressed => chip(ChipTone::Ok, word, ""),
-        Word::PostRefused | Word::Review if !count.is_empty() => chip(ChipTone::Attention, format!("{word} \u{b7} {count}"), ""),
+        Word::PostRefused | Word::Review if !count.is_empty() => {
+            chip(ChipTone::Attention, format!("{word} \u{b7} {count}"), "")
+        }
         _ => chip(ChipTone::Attention, word, ""),
     })
 }

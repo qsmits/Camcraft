@@ -8,9 +8,9 @@
 //! nominal span is the size error for a bore and for a boss); our own
 //! record names and text form, specced beside `docs/CNC-INTERMEDIATE.md`.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::probe_rec::{FoundAxisRec, AXES};
+use super::probe_rec::{AXES, FoundAxisRec};
 use crate::cl::Toolpath;
 
 /// One found size on `axis` (0 X, 1 Y, 2 Z): the trip of measurement
@@ -40,7 +40,8 @@ pub fn found_sizes(t: &Toolpath) -> Vec<FoundSizeRec> {
     // (axis, measure, travel sign, nominal trip on the axis)
     let mut seen: Vec<(usize, u32, f64, f64)> = Vec::new();
     for p in t.probes.iter().filter(|p| p.is_sane(&t.moves)) {
-        let (Some(k), Some(d), Some(m)) = (p.measure, p.direction(&t.moves), t.moves.get(p.index)) else {
+        let (Some(k), Some(d), Some(m)) = (p.measure, p.direction(&t.moves), t.moves.get(p.index))
+        else {
             continue;
         };
         let c = [d.x, d.y, d.z];
@@ -66,7 +67,12 @@ pub fn found_sizes(t: &Toolpath) -> Vec<FoundSizeRec> {
         let (hi, lo) = if p.3 >= q.3 { (p, q) } else { (q, p) };
         let span = hi.3 - lo.3;
         if span.is_finite() && span >= MIN_SPAN_MM {
-            out.push(FoundSizeRec { axis, span, low: lo.1, high: hi.1 });
+            out.push(FoundSizeRec {
+                axis,
+                span,
+                low: lo.1,
+                high: hi.1,
+            });
         }
     }
     out
@@ -86,7 +92,13 @@ pub(super) fn props(sizes: &[FoundSizeRec]) -> Value {
 pub(super) fn write(sizes: &[FoundSizeRec], um: impl Fn(f64) -> String) -> String {
     let mut s = String::new();
     for z in sizes {
-        s.push_str(&format!(" SIZE {} {} {} {}", AXES.get(z.axis).copied().unwrap_or("X"), um(z.span), z.low, z.high));
+        s.push_str(&format!(
+            " SIZE {} {} {} {}",
+            AXES.get(z.axis).copied().unwrap_or("X"),
+            um(z.span),
+            z.low,
+            z.high
+        ));
     }
     s
 }
@@ -98,20 +110,31 @@ pub(super) fn parse<'a>(
     span_mm: impl FnOnce(Option<&str>) -> Result<f64, String>,
 ) -> Result<FoundSizeRec, String> {
     let name = it.next().ok_or("FOUND SIZE needs a letter")?;
-    let axis = AXES.iter().position(|a| *a == name).ok_or_else(|| format!("FOUND SIZE {name:?}"))?;
+    let axis = AXES
+        .iter()
+        .position(|a| *a == name)
+        .ok_or_else(|| format!("FOUND SIZE {name:?}"))?;
     let span = span_mm(it.next())?;
     if span <= 0.0 {
         return Err(format!("FOUND SIZE {name} span must be positive"));
     }
     let mut k = || -> Result<u32, String> {
-        let t = it.next().ok_or_else(|| format!("FOUND SIZE {name} needs two measurements"))?;
-        t.parse::<u32>().map_err(|_| format!("FOUND SIZE {name} measurement {t:?}"))
+        let t = it
+            .next()
+            .ok_or_else(|| format!("FOUND SIZE {name} needs two measurements"))?;
+        t.parse::<u32>()
+            .map_err(|_| format!("FOUND SIZE {name} measurement {t:?}"))
     };
     let (low, high) = (k()?, k()?);
     if low == high {
         return Err(format!("FOUND SIZE {name} names measurement {low} twice"));
     }
-    Ok(FoundSizeRec { axis, span, low, high })
+    Ok(FoundSizeRec {
+        axis,
+        span,
+        low,
+        high,
+    })
 }
 
 /// A size is read only against the axes it sizes: both its measurements
@@ -119,9 +142,14 @@ pub(super) fn parse<'a>(
 pub(super) fn check(sizes: &[FoundSizeRec], axes: &[FoundAxisRec]) -> Result<(), String> {
     for (i, s) in sizes.iter().enumerate() {
         let name = AXES.get(s.axis).copied().unwrap_or("X");
-        let found = axes.iter().find(|a| a.axis == s.axis).ok_or_else(|| format!("FOUND SIZE {name} has no AXIS {name}"))?;
+        let found = axes
+            .iter()
+            .find(|a| a.axis == s.axis)
+            .ok_or_else(|| format!("FOUND SIZE {name} has no AXIS {name}"))?;
         if !(found.measures.contains(&s.low) && found.measures.contains(&s.high)) {
-            return Err(format!("FOUND SIZE {name} names a measurement that AXIS {name} does not find"));
+            return Err(format!(
+                "FOUND SIZE {name} names a measurement that AXIS {name} does not find"
+            ));
         }
         if sizes[..i].iter().any(|o| o.axis == s.axis) {
             return Err(format!("FOUND SIZE {name} is given twice"));

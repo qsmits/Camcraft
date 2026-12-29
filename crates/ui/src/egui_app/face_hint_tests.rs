@@ -165,14 +165,24 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
     );
     // "Type X Y" seeds the automatic corner (#8123), one button for each end.
     for _ in 0..2 {
-        harness.get_all_by_label(super::super::start_exit_rows::TYPE).next().expect("a Type X Y button").click();
+        harness
+            .get_all_by_label(super::super::start_exit_rows::TYPE)
+            .next()
+            .expect("a Type X Y button")
+            .click();
         harness.run();
     }
     let (s, e) = draft_points(&harness);
     assert!(s.is_some() && e.is_some(), "both switches seed a point");
     let origin = Some(Point2::new(0.0, 0.0));
-    assert_ne!(s, origin, "the start is the automatic corner, not the origin: {s:?}");
-    assert_ne!(e, origin, "the exit is the automatic side, not the origin: {e:?}");
+    assert_ne!(
+        s, origin,
+        "the start is the automatic corner, not the origin: {s:?}"
+    );
+    assert_ne!(
+        e, origin,
+        "the exit is the automatic side, not the origin: {e:?}"
+    );
 
     let world = &harness.state().world;
     let entity = model::find_by_name(world, "Op").expect("op");

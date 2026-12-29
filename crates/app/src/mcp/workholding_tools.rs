@@ -8,9 +8,9 @@
 use super::setup_tools::{cmd_err, obj, setup_or_active};
 use super::tools::Tool;
 use crate::commands::SetSetupWorkholdingRpm;
-use crate::script::{fnum, Env};
+use crate::script::{Env, fnum};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_workholding_max_rpm",
@@ -23,10 +23,14 @@ fn set_workholding_max_rpm(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
     let next = match a.get("max_rpm") {
         None => return Err("\"max_rpm\" is required (an rpm, or null to clear)".into()),
         Some(Value::Null) => None,
-        Some(Value::Number(n)) => Some(n.as_f64().ok_or_else(|| format!("\"max_rpm\" {n} is not a number"))?),
+        Some(Value::Number(n)) => Some(
+            n.as_f64()
+                .ok_or_else(|| format!("\"max_rpm\" {n} is not a number"))?,
+        ),
         Some(other) => return Err(format!("\"max_rpm\" must be a number or null, got {other}")),
     };
-    let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (the limit belongs to a setup)")?;
+    let name = setup_or_active(env, a)?
+        .ok_or("no setup is declared - add_setup first (the limit belongs to a setup)")?;
     let cmd = SetSetupWorkholdingRpm::new(env.session.world(), &name, next).map_err(cmd_err)?;
     env.session.execute(cmd);
     let now = crate::setup_workholding::of(env.session.world(), Some(&name));

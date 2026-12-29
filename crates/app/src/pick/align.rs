@@ -75,7 +75,15 @@ pub fn align_321(world: &World, picks: &[GeoSel]) -> Result<Alignment, String> {
             }
             FeatureSel::Patch(_) => set_origin(&mut origin, curved_center(world, g)?)?,
             FeatureSel::Chain(_) => {
-                if edge.replace(straight_edge(world, g, crate::setup_align::view_pose, "for X")?).is_some() {
+                if edge
+                    .replace(straight_edge(
+                        world,
+                        g,
+                        crate::setup_align::view_pose,
+                        "for X",
+                    )?)
+                    .is_some()
+                {
                     return Err("pick only one edge - it sets the X axis".into());
                 }
             }
@@ -97,7 +105,9 @@ pub fn align_321(world: &World, picks: &[GeoSel]) -> Result<Alignment, String> {
     let ex = sub(d, scale(z, along));
     let ex_len = norm(ex);
     if !len.is_finite() || len <= 0.0 || ex_len < len * MIN_EDGE_TILT_DEG.to_radians().sin() {
-        return Err("the edge stands (nearly) square to the face - pick an edge that runs along it".into());
+        return Err(
+            "the edge stands (nearly) square to the face - pick an edge that runs along it".into(),
+        );
     }
     let mut x = scale(ex, 1.0 / ex_len);
     // Origin: the pick, else the edge end X runs away from; on the plane.
@@ -124,7 +134,11 @@ pub fn align_321(world: &World, picks: &[GeoSel]) -> Result<Alignment, String> {
         y,
         z,
     };
-    let finite = out.pos.iter().chain(&[out.roll_deg, out.pitch_deg, out.yaw_deg]).all(|v| v.is_finite());
+    let finite = out
+        .pos
+        .iter()
+        .chain(&[out.roll_deg, out.pitch_deg, out.yaw_deg])
+        .all(|v| v.is_finite());
     if !finite {
         return Err("the picks do not make a finite frame - re-pick them".into());
     }
@@ -142,7 +156,9 @@ fn set_origin(slot: &mut Option<[f64; 3]>, p: [f64; 3]) -> Result<(), String> {
 /// when the face is not planar. Outward is the facets' winding (the mesh's
 /// own outside), not the feature's winding-free normal.
 fn flat_face(world: &World, g: &GeoSel, pose: PoseOf) -> Result<Option<Plane>, String> {
-    let Some(n) = outward_normal(world, g, pose)? else { return Ok(None) };
+    let Some(n) = outward_normal(world, g, pose)? else {
+        return Ok(None);
+    };
     let c = face_origin(world, &g.entity, g.feature.clone()).map_err(|why| why.to_owned())?;
     Ok(Some((c.centroid, n)))
 }
@@ -155,10 +171,16 @@ pub(crate) fn outward_normal(
     g: &GeoSel,
     pose: impl FnOnce(&World, &Entity) -> Option<Location>,
 ) -> Result<Option<[f64; 3]>, String> {
-    let FeatureSel::Face(fid) = g.feature else { return Ok(None) };
+    let FeatureSel::Face(fid) = g.feature else {
+        return Ok(None);
+    };
     let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
     let features = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
-    let f = features.faces.iter().find(|f| f.id == fid).ok_or_else(|| gone(world, g))?;
+    let f = features
+        .faces
+        .iter()
+        .find(|f| f.id == fid)
+        .ok_or_else(|| gone(world, g))?;
     if f.kind != feature::FaceKind::Planar {
         return Ok(None);
     }
@@ -187,7 +209,10 @@ pub(crate) fn outward_normal(
     let wn = [wn.x, wn.y, wn.z];
     let l = norm(wn);
     if !(l.is_finite() && l > 0.0) {
-        return Err(format!("{} has no usable plane - re-pick it", super::geo_label(world, g)));
+        return Err(format!(
+            "{} has no usable plane - re-pick it",
+            super::geo_label(world, g)
+        ));
     }
     Ok(Some(scale(wn, 1.0 / l)))
 }
@@ -210,11 +235,16 @@ pub(crate) fn vertex_with_pose(
     g: &GeoSel,
     pose: impl FnOnce(&World, &Entity) -> Option<Location>,
 ) -> Result<[f64; 3], String> {
-    let FeatureSel::Vertex(id) = g.feature else { return Err(gone(world, g)) };
+    let FeatureSel::Vertex(id) = g.feature else {
+        return Err(gone(world, g));
+    };
     let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
     let features = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
     let vi = feature::resolve_vertex(&features, id).ok_or_else(|| gone(world, g))?;
-    let v = features.verts.get(vi as usize).ok_or_else(|| gone(world, g))?;
+    let v = features
+        .verts
+        .get(vi as usize)
+        .ok_or_else(|| gone(world, g))?;
     let loc = pose(world, &e).unwrap_or_default(); // #326: the caller's frame
     let w = transform_point(Point3::new(v[0], v[1], v[2]), loc.pos, loc.rot);
     Ok([w.x, w.y, w.z])
@@ -228,12 +258,17 @@ pub(super) fn straight_edge(
     pose: PoseOf,
     role: &str,
 ) -> Result<([f64; 3], [f64; 3]), String> {
-    let FeatureSel::Chain(cid) = g.feature else { return Err(gone(world, g)) };
+    let FeatureSel::Chain(cid) = g.feature else {
+        return Err(gone(world, g));
+    };
     let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
     let features = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
     let c = super::resolve_chain_of(world, &e, &features, cid).ok_or_else(|| gone(world, g))?;
     if c.closed {
-        return Err(format!("{} is a closed loop - pick one straight edge {role}", super::geo_label(world, g)));
+        return Err(format!(
+            "{} is a closed loop - pick one straight edge {role}",
+            super::geo_label(world, g)
+        ));
     }
     let loc = pose(world, &e).unwrap_or_default(); // #326: the caller's frame
     let pts: Vec<[f64; 3]> = feature::chain_points(&features, &c)
@@ -244,26 +279,38 @@ pub(super) fn straight_edge(
         })
         .collect();
     let (Some(&a), Some(&b)) = (pts.first(), pts.last()) else {
-        return Err(format!("{} holds no points - re-pick it", super::geo_label(world, g)));
+        return Err(format!(
+            "{} holds no points - re-pick it",
+            super::geo_label(world, g)
+        ));
     };
     let d = sub(b, a);
     let len = norm(d);
     if !(len.is_finite() && len > 0.0) {
-        return Err(format!("{} has no length - re-pick it", super::geo_label(world, g)));
+        return Err(format!(
+            "{} has no length - re-pick it",
+            super::geo_label(world, g)
+        ));
     }
     let u = scale(d, 1.0 / len);
     let tol = STRAIGHT_TOL_MM.max(len * STRAIGHT_TOL_REL);
     for p in &pts {
         let v = sub(*p, a);
         if norm(sub(v, scale(u, dot(v, u)))) > tol {
-            return Err(format!("{} is not straight - pick a straight edge {role}", super::geo_label(world, g)));
+            return Err(format!(
+                "{} is not straight - pick a straight edge {role}",
+                super::geo_label(world, g)
+            ));
         }
     }
     Ok((a, b))
 }
 
 pub(super) fn gone(world: &World, g: &GeoSel) -> String {
-    format!("{} is no longer in the model - re-pick it", super::geo_label(world, g))
+    format!(
+        "{} is no longer in the model - re-pick it",
+        super::geo_label(world, g)
+    )
 }
 
 /// Unit quaternion `[x, y, z, w]` whose rotation takes the world axes onto
@@ -275,16 +322,36 @@ pub(super) fn quat_from_axes(x: [f64; 3], y: [f64; 3], z: [f64; 3]) -> Option<[f
     let tr = m[0][0] + m[1][1] + m[2][2];
     let q = if tr > 0.0 {
         let s = (tr + 1.0).sqrt() * 2.0;
-        [(m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, 0.25 * s]
+        [
+            (m[2][1] - m[1][2]) / s,
+            (m[0][2] - m[2][0]) / s,
+            (m[1][0] - m[0][1]) / s,
+            0.25 * s,
+        ]
     } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
         let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
-        [0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s]
+        [
+            0.25 * s,
+            (m[0][1] + m[1][0]) / s,
+            (m[0][2] + m[2][0]) / s,
+            (m[2][1] - m[1][2]) / s,
+        ]
     } else if m[1][1] > m[2][2] {
         let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
-        [(m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s]
+        [
+            (m[0][1] + m[1][0]) / s,
+            0.25 * s,
+            (m[1][2] + m[2][1]) / s,
+            (m[0][2] - m[2][0]) / s,
+        ]
     } else {
         let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
-        [(m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s, (m[1][0] - m[0][1]) / s]
+        [
+            (m[0][2] + m[2][0]) / s,
+            (m[1][2] + m[2][1]) / s,
+            0.25 * s,
+            (m[1][0] - m[0][1]) / s,
+        ]
     };
     crate::geometry::normalize_quat(q)
 }
@@ -299,7 +366,11 @@ pub(super) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 pub(super) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 pub(super) fn norm(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()

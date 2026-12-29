@@ -37,12 +37,30 @@ use super::gaps::{self, Cover};
 /// ([`over_bottom`]). The places no half reaches are named in the notes
 /// ([`gaps::unreached`]); only a path with none says it goes all the
 /// way round.
-pub(super) fn both(a: &Toolpath, b: &Toolpath, local: &[Triangle], r: f64, d: f64, bottom: f64, tol: f64) -> Toolpath {
+pub(super) fn both(
+    a: &Toolpath,
+    b: &Toolpath,
+    local: &[Triangle],
+    r: f64,
+    d: f64,
+    bottom: f64,
+    tol: f64,
+) -> Toolpath {
     let (x0, x1, rho) = local.iter().flat_map(|t| [t.a, t.b, t.c]).fold(
         (f64::INFINITY, f64::NEG_INFINITY, 0.0f64),
-        |(l, h, rho), p| (l.min(p.x), h.max(p.x), rho.max((p.y * p.y + p.z * p.z).sqrt())),
+        |(l, h, rho), p| {
+            (
+                l.min(p.x),
+                h.max(p.x),
+                rho.max((p.y * p.y + p.z * p.z).sqrt()),
+            )
+        },
     );
-    let seat = Seat { reach: 0.5 * rho, x0: x0 + r, x1: x1 - r };
+    let seat = Seat {
+        reach: 0.5 * rho,
+        x0: x0 + r,
+        x1: x1 - r,
+    };
     let touch = Contact::of(local, r, tol);
     let (_, lo) = upper(a, r, [-0.5 * r; 2], false, &seat);
     // B's side y >= 0 is A's y <= 0: the half turn swaps them.
@@ -56,9 +74,16 @@ pub(super) fn both(a: &Toolpath, b: &Toolpath, local: &[Triangle], r: f64, d: f6
     let near_a = Cover::of(&a, r, 0.5 * d);
     // B's cuts the seam set aside (in A's frame: centres at or over A's
     // lowest on their side), kept where A cuts nothing near.
-    let b_extra = kept(&turned(b, r), &|t| t.z + r >= lo[side(t)] && !near_a.near(centre(t)), d, None);
+    let b_extra = kept(
+        &turned(b, r),
+        &|t| t.z + r >= lo[side(t)] && !near_a.near(centre(t)),
+        d,
+        None,
+    );
     let b_extra = over_bottom(&b_extra, &touch, r, bottom, tol);
-    let under = [&b_seam, &b_extra].iter().any(|p| p.moves.iter().any(|m| m.kind == MoveKind::Feed));
+    let under = [&b_seam, &b_extra]
+        .iter()
+        .any(|p| p.moves.iter().any(|m| m.kind == MoveKind::Feed));
     let mut path = joined(joined(a, b_seam), b_extra);
     finish_notes(&mut path, local, r, d, bottom, tol, under);
     path
@@ -66,7 +91,14 @@ pub(super) fn both(a: &Toolpath, b: &Toolpath, local: &[Triangle], r: f64, d: f6
 
 /// Half B alone (half A found no surface): turned into A's frame and
 /// held to the Bottom, with the reach notes.
-pub(super) fn only_b(b: &Toolpath, local: &[Triangle], r: f64, d: f64, bottom: f64, tol: f64) -> Toolpath {
+pub(super) fn only_b(
+    b: &Toolpath,
+    local: &[Triangle],
+    r: f64,
+    d: f64,
+    bottom: f64,
+    tol: f64,
+) -> Toolpath {
     let mut path = over_bottom(&turned(b, r), &Contact::of(local, r, tol), r, bottom, tol);
     let under = path.moves.iter().any(|m| m.kind == MoveKind::Feed);
     finish_notes(&mut path, local, r, d, bottom, tol, under);
@@ -76,7 +108,15 @@ pub(super) fn only_b(b: &Toolpath, local: &[Triangle], r: f64, d: f64, bottom: f
 /// The reach notes: each arc no pass reaches, or - when the path cuts
 /// under the axis and leaves no such arc - the full-turn note. An arc
 /// that stays uncut is lost coverage (#7072).
-fn finish_notes(path: &mut Toolpath, local: &[Triangle], r: f64, d: f64, bottom: f64, tol: f64, under: bool) {
+fn finish_notes(
+    path: &mut Toolpath,
+    local: &[Triangle],
+    r: f64,
+    d: f64,
+    bottom: f64,
+    tol: f64,
+    under: bool,
+) {
     let gaps = gaps::unreached(local, &Cover::of(path, r, d + tol), r, bottom, tol);
     if gaps.is_empty() {
         if under {
@@ -175,13 +215,19 @@ fn kept(base: &Toolpath, keeps: &dyn Fn(Point3) -> bool, step: f64, clear: Clear
             cut_end = None;
             continue;
         }
-        let cs: Vec<(Point3, Point3, bool)> = chords(m).into_iter().flat_map(|(a, b)| split(a, b, keeps, step, clear)).collect();
+        let cs: Vec<(Point3, Point3, bool)> = chords(m)
+            .into_iter()
+            .flat_map(|(a, b)| split(a, b, keeps, step, clear))
+            .collect();
         let whole = cs.iter().all(|(a, b, ok)| *ok && keeps(*a) && keeps(*b));
         let pieces: Vec<(Point3, Point3)> = if whole {
             vec![(m.from, m.to)]
         } else {
             let mut ps: Vec<(Point3, Point3)> = Vec::new();
-            for (a, b) in cs.into_iter().flat_map(|(a, b, ok)| part(a, b, keeps, ok, clear)) {
+            for (a, b) in cs
+                .into_iter()
+                .flat_map(|(a, b, ok)| part(a, b, keeps, ok, clear))
+            {
                 // Pieces of one chord that meet ride as one.
                 match ps.last_mut() {
                     Some(last) if last.1 == a && collinear(last.0, a, b) => last.1 = b,
@@ -196,7 +242,16 @@ fn kept(base: &Toolpath, keeps: &dyn Fn(Point3) -> bool, step: f64, clear: Clear
             {
                 out.push(Move::new(MoveKind::Plunge, e, a, m.feed));
             }
-            out.push(if whole { *m } else { Move { from: a, to: b, arc: None, ..*m } });
+            out.push(if whole {
+                *m
+            } else {
+                Move {
+                    from: a,
+                    to: b,
+                    arc: None,
+                    ..*m
+                }
+            });
             cut_end = Some(b);
         }
     }
@@ -211,7 +266,13 @@ fn kept(base: &Toolpath, keeps: &dyn Fn(Point3) -> bool, step: f64, clear: Clear
 /// is None or an end is not kept). With `clear`, a chord with a kept
 /// stretch the ball does not clear, or with any change of `keeps`, is
 /// given as sub-chords, so each proof and each search reads one step.
-fn split(a: Point3, b: Point3, keeps: &dyn Fn(Point3) -> bool, step: f64, clear: Clear) -> Vec<(Point3, Point3, bool)> {
+fn split(
+    a: Point3,
+    b: Point3,
+    keeps: &dyn Fn(Point3) -> bool,
+    step: f64,
+    clear: Clear,
+) -> Vec<(Point3, Point3, bool)> {
     let ok = |p: Point3, q: Point3| !(keeps(p) && keeps(q)) || clear.is_none_or(|c| c(p, q));
     let len = (b - a).dot(b - a).sqrt();
     if !(len.is_finite() && step.is_finite() && step > 0.0 && len > step) {
@@ -222,17 +283,37 @@ fn split(a: Point3, b: Point3, keeps: &dyn Fn(Point3) -> bool, step: f64, clear:
     let n = ((len / step).ceil() as usize).clamp(1, 65_536);
     let at = |i: usize| {
         let t = i as f64 / n as f64;
-        Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+        Point3::new(
+            a.x + (b.x - a.x) * t,
+            a.y + (b.y - a.y) * t,
+            a.z + (b.z - a.z) * t,
+        )
     };
-    let end = |i: usize| if i == 0 { a } else if i == n { b } else { at(i) };
+    let end = |i: usize| {
+        if i == 0 {
+            a
+        } else if i == n {
+            b
+        } else {
+            at(i)
+        }
+    };
     let ks: Vec<bool> = (0..=n).map(|i| keeps(at(i))).collect();
     let flips = ks.windows(2).filter(|w| w[0] != w[1]).count();
-    let oks: Vec<bool> = (0..n).map(|i| clear.is_none() || ok(end(i), end(i + 1))).collect();
-    let single = if clear.is_some() { flips == 0 && oks.iter().all(|o| *o) } else { flips <= 1 };
+    let oks: Vec<bool> = (0..n)
+        .map(|i| clear.is_none() || ok(end(i), end(i + 1)))
+        .collect();
+    let single = if clear.is_some() {
+        flips == 0 && oks.iter().all(|o| *o)
+    } else {
+        flips <= 1
+    };
     if single {
         return vec![(a, b, true)];
     }
-    (0..n).map(|i| (end(i), end(i + 1), oks.get(i).copied().unwrap_or(false))).collect()
+    (0..n)
+        .map(|i| (end(i), end(i + 1), oks.get(i).copied().unwrap_or(false)))
+        .collect()
 }
 
 /// Whether `a`, `b`, `c` run on one line, `b` between the two.
@@ -251,11 +332,20 @@ fn collinear(a: Point3, b: Point3, c: Point3) -> bool {
 /// surface, crossed once by a chord far shorter than the bar), held to
 /// a clear swept ball. Empty when neither end is kept, or only a
 /// point is.
-fn part(a: Point3, b: Point3, keeps: &dyn Fn(Point3) -> bool, ok: bool, clear: Clear) -> Vec<(Point3, Point3)> {
+fn part(
+    a: Point3,
+    b: Point3,
+    keeps: &dyn Fn(Point3) -> bool,
+    ok: bool,
+    clear: Clear,
+) -> Vec<(Point3, Point3)> {
     let swept = |p: Point3, q: Point3| clear.is_none_or(|c| c(p, q));
     let pieces = match (keeps(a), keeps(b)) {
         (true, true) if ok => vec![(a, b)],
-        (true, true) => vec![(a, reach(a, b, &|q| swept(a, q))), (reach(b, a, &|q| swept(b, q)), b)],
+        (true, true) => vec![
+            (a, reach(a, b, &|q| swept(a, q))),
+            (reach(b, a, &|q| swept(b, q)), b),
+        ],
         (true, false) => vec![(a, reach(a, b, &|q| keeps(q) && swept(a, q)))],
         (false, true) => vec![(reach(b, a, &|q| keeps(q) && swept(b, q)), b)],
         (false, false) => Vec::new(),
@@ -266,7 +356,13 @@ fn part(a: Point3, b: Point3, keeps: &dyn Fn(Point3) -> bool, ok: bool, clear: C
 /// The last point from `from` toward `to` that `holds`, by bisection
 /// (`from` holds).
 fn reach(from: Point3, to: Point3, holds: &dyn Fn(Point3) -> bool) -> Point3 {
-    let at = |t: f64| Point3::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t);
+    let at = |t: f64| {
+        Point3::new(
+            from.x + (to.x - from.x) * t,
+            from.y + (to.y - from.y) * t,
+            from.z + (to.z - from.z) * t,
+        )
+    };
     let (mut lo, mut hi) = (0.0f64, 1.0f64);
     for _ in 0..48 {
         let mid = 0.5 * (lo + hi);
@@ -345,12 +441,17 @@ fn turned(base: &Toolpath, r: f64) -> Toolpath {
             continue;
         }
         match m.arc {
-            None => out.push(Move { from: t(m.from), to: t(m.to), ..*m }),
-            Some(_) => out.extend(
-                m.segments3(ARC_FIT_TOL)
-                    .into_iter()
-                    .map(|(a, b)| Move { from: t(a), to: t(b), arc: None, ..*m }),
-            ),
+            None => out.push(Move {
+                from: t(m.from),
+                to: t(m.to),
+                ..*m
+            }),
+            Some(_) => out.extend(m.segments3(ARC_FIT_TOL).into_iter().map(|(a, b)| Move {
+                from: t(a),
+                to: t(b),
+                arc: None,
+                ..*m
+            })),
         }
     }
     let mut path = Toolpath::new(out);

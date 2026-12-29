@@ -17,7 +17,12 @@ pub(super) struct Wide {
 
 impl Wide {
     pub(super) fn of(h: &Hole) -> Self {
-        Wide { xy: h.xy, radius: h.radius, entry_z: h.entry_z, floor_z: h.floor_z }
+        Wide {
+            xy: h.xy,
+            radius: h.radius,
+            entry_z: h.entry_z,
+            floor_z: h.floor_z,
+        }
     }
 }
 
@@ -75,15 +80,26 @@ mod tests {
     use super::*;
 
     fn w(radius: f64, entry_z: f64) -> Wide {
-        Wide { xy: Point2::new(0.0, 0.0), radius, entry_z, floor_z: entry_z - 2.0 }
+        Wide {
+            xy: Point2::new(0.0, 0.0),
+            radius,
+            entry_z,
+            floor_z: entry_z - 2.0,
+        }
     }
 
     #[test]
     fn equal_radii_go_to_the_higher_wall_in_either_order() {
         let (top, back) = (w(4.5, 10.0), w(4.5, 2.0));
         assert!(wider(&back, &top), "the mouth ring wins over the back ring");
-        assert!(!wider(&top, &back), "and keeps it, whichever was seen first");
-        assert!(wider(&w(4.5, 10.0), &w(4.6, 2.0)), "a clearly wider wall still wins");
+        assert!(
+            !wider(&top, &back),
+            "and keeps it, whichever was seen first"
+        );
+        assert!(
+            wider(&w(4.5, 10.0), &w(4.6, 2.0)),
+            "a clearly wider wall still wins"
+        );
         assert!(!wider(&w(4.6, 2.0), &w(4.5, 10.0)));
     }
 }

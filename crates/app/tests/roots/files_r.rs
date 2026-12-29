@@ -51,8 +51,6 @@ mod f0_rotary_feed_cap;
 mod f0_rotary_field_parity;
 #[path = "../rotary_fixtures.rs"]
 mod f0_rotary_fixtures;
-#[path = "../rotary_height_rows_8034.rs"]
-mod f0_rotary_height_rows_8034;
 #[path = "../rotary_flow_band.rs"]
 mod f0_rotary_flow_band;
 #[path = "../rotary_flow_closed_loops.rs"]
@@ -73,6 +71,8 @@ mod f0_rotary_flow_stepdown;
 mod f0_rotary_guided_flat_tool;
 #[path = "../rotary_guided_stepdown.rs"]
 mod f0_rotary_guided_stepdown;
+#[path = "../rotary_height_rows_8034.rs"]
+mod f0_rotary_height_rows_8034;
 #[path = "../rotary_leave.rs"]
 mod f0_rotary_leave;
 #[path = "../rotary_leave_review.rs"]
@@ -83,12 +83,12 @@ mod f0_rotary_letter;
 mod f0_rotary_parallel_flat_tool;
 #[path = "../rotary_parallel_keyway.rs"]
 mod f0_rotary_parallel_keyway;
+#[path = "../rotary_parallel_stepdown.rs"]
+mod f0_rotary_parallel_stepdown;
 #[path = "../rotary_pass_lead.rs"]
 mod f0_rotary_pass_lead;
 #[path = "../rotary_pass_lead_combos.rs"]
 mod f0_rotary_pass_lead_combos;
-#[path = "../rotary_parallel_stepdown.rs"]
-mod f0_rotary_parallel_stepdown;
 #[path = "../rotary_rings_about_y.rs"]
 mod f0_rotary_rings_about_y;
 #[path = "../rotary_stated_axis.rs"]

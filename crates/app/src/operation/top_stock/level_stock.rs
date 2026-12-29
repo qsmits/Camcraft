@@ -2,25 +2,25 @@
 
 use super::super::drill_prior::PriorCell;
 use super::super::{Loop, Point2, Region, Triangle};
+#[path = "air_pass.rs"]
+mod air_pass;
+#[path = "along_list.rs"]
+mod along_list;
+#[path = "band_read.rs"]
+mod band_read;
+#[path = "swept_read.rs"]
+mod swept_read;
 #[cfg(test)]
 #[path = "level_stock_tests.rs"]
 mod tests;
-#[path = "band_read.rs"]
-mod band_read;
-#[path = "air_pass.rs"]
-mod air_pass;
-#[path = "swept_read.rs"]
-mod swept_read;
-#[path = "along_list.rs"]
-mod along_list;
+pub use air_pass::AIR_PASS_NOTE;
 pub(in crate::operation) use along_list::reads_along;
 use swept_read::{BOX_READ_NOTE, sweep_top};
-pub use air_pass::AIR_PASS_NOTE;
 #[path = "bore_carry.rs"]
 mod bore_carry;
+use crate::cl::{ArcPlane, Move, Toolpath};
 use crate::links::Approach;
 use crate::machining2d::is_stand_in_dive;
-use crate::cl::{ArcPlane, Move, Toolpath};
 use crate::stock_sim::{LevelTop, SweptTop, Unproven};
 
 /// What one generation knows about its stock, read once before the arms.
@@ -57,7 +57,12 @@ impl LevelStock<'_> {
         if !(self.upright && self.boxed) {
             return None;
         }
-        super::carried(self.top, region, self.stock(), self.analytic.then_some(prior))
+        super::carried(
+            self.top,
+            region,
+            self.stock(),
+            self.analytic.then_some(prior),
+        )
     }
 
     /// #5641: only a readable prior over the whole cutting region can
@@ -66,14 +71,16 @@ impl LevelStock<'_> {
         if !(self.upright && self.analytic && self.boxed) {
             return None;
         }
-        self.declared.and_then(|stock| super::remaining(region, stock, prior))
+        self.declared
+            .and_then(|stock| super::remaining(region, stock, prior))
     }
 
     /// #8648: the highest stock that can stand in the box round `path`, with what
     /// stands between its cuts. The raw top where the program ahead does not prove it lower.
     pub fn over_box(&self, path: &Toolpath, prior: &mut PriorCell) -> Option<f64> {
         let region = rect(swept_bounds(path, self.tool_r).ok()?).filter(|_| self.upright)?;
-        self.remaining(&region, prior).or_else(|| super::regional_top(&region, self.stock()))
+        self.remaining(&region, prior)
+            .or_else(|| super::regional_top(&region, self.stock()))
     }
 
     /// [`Self::remaining`] for a Face (#8152): a Face of the stock itself
@@ -82,7 +89,13 @@ impl LevelStock<'_> {
     /// That read is lazy (#6555): the program ahead is swept only where the
     /// Face has a Top Z (`face_top`) and the raw top stands over it, the one
     /// case where the raw top can refuse the first bite.
-    pub fn remaining_faced(&self, region: &Region, of_stock: bool, face_top: Option<f64>, prior: &mut PriorCell) -> Option<f64> {
+    pub fn remaining_faced(
+        &self,
+        region: &Region,
+        of_stock: bool,
+        face_top: Option<f64>,
+        prior: &mut PriorCell,
+    ) -> Option<f64> {
         if !(self.upright && self.analytic && self.boxed) {
             return None;
         }
@@ -104,7 +117,12 @@ impl LevelStock<'_> {
     /// the program ahead left under the tool's disc. A finish whose entry
     /// falls through what an earlier op cleared keeps its path byte for
     /// byte; a carried op is generated a second time, by its arm.
-    pub fn carry_need(&self, region: &Region, path: &Toolpath, prior: &mut PriorCell) -> Option<f64> {
+    pub fn carry_need(
+        &self,
+        region: &Region,
+        path: &Toolpath,
+        prior: &mut PriorCell,
+    ) -> Option<f64> {
         let m = self.carried(region, prior)?;
         super::dives_into(path, m, self.stock(), prior.get(), self.tool_r).then_some(m)
     }
@@ -114,7 +132,13 @@ impl LevelStock<'_> {
     /// Top - the declared stock, lowered by the program ahead.
     pub fn exit_note(&self, path: &mut Toolpath, carried: Option<f64>, prior: &mut PriorCell) {
         if self.upright && self.boxed && carried.is_none() {
-            super::super::contour_exit::note(path, self.top, self.stock(), prior.get(), self.tool_r);
+            super::super::contour_exit::note(
+                path,
+                self.top,
+                self.stock(),
+                prior.get(),
+                self.tool_r,
+            );
         }
     }
 
@@ -134,13 +158,20 @@ impl LevelStock<'_> {
             // program ahead that cannot be staged): a cut is ahead.
             (Some(why), _) => Some(why.clone()),
             (None, false) => return None,
-            (None, true) if !(self.upright && self.boxed && self.analytic && self.declared.is_some()) => {
+            (None, true)
+                if !(self.upright && self.boxed && self.analytic && self.declared.is_some()) =>
+            {
                 Some(Unproven::MeshStockNoCover)
             }
             (None, true) => None,
         };
         let stock = self.stock();
-        Some(prior.level_top(self.top, || super::regional_top(region, stock), region, doubt))
+        Some(prior.level_top(
+            self.top,
+            || super::regional_top(region, stock),
+            region,
+            doubt,
+        ))
     }
 
     /// A tilted plane reads no grid: its frame's stock top says if stock
@@ -153,7 +184,11 @@ impl LevelStock<'_> {
 
     /// The stock along `path`; no reading where the box read must stand.
     fn sweep(&self, along: bool, path: &Toolpath, prior: &mut PriorCell) -> SweptTop {
-        if along { sweep_top(path, self.tool_r, prior) } else { SweptTop::NoReading }
+        if along {
+            sweep_top(path, self.tool_r, prior)
+        } else {
+            SweptTop::NoReading
+        }
     }
 
     fn keep_raw_note(&self, raw: Option<f64>, why: Unproven, notes: &mut Vec<String>) {
@@ -180,7 +215,10 @@ pub(in crate::operation) struct LaidTop {
 impl LaidTop {
     /// One top for the levels and the link.
     pub fn of(stock_top: Option<f64>) -> Self {
-        Self { stock_top, stay_down_top: None }
+        Self {
+            stock_top,
+            stay_down_top: None,
+        }
     }
 
     /// Only levels and the link take it - never a motion height.
@@ -273,7 +311,9 @@ impl LevelStock<'_> {
             },
             // A cell with no reading beside the path does not hide the path.
             Some(LevelTop::Raw(z, why)) => match self.sweep(along, first, prior) {
-                SweptTop::Top(s) if why == Unproven::IncompleteCover => (s.min(z), raw.unwrap_or(z)),
+                SweptTop::Top(s) if why == Unproven::IncompleteCover => {
+                    (s.min(z), raw.unwrap_or(z))
+                }
                 _ => {
                     // The note names the top the ladder keeps.
                     notes.push(why.note(raw.unwrap_or(z)));
@@ -286,7 +326,13 @@ impl LevelStock<'_> {
             return Ok(None);
         }
         let mut link = boxed;
-        let mut again = plan(LaidTop { stock_top: Some(z), stay_down_top: Some(link) }, prior)?;
+        let mut again = plan(
+            LaidTop {
+                stock_top: Some(z),
+                stay_down_top: Some(link),
+            },
+            prior,
+        )?;
         let ceiling = raw.unwrap_or(f64::INFINITY);
         let dives = |p: &Toolpath| p.notes.iter().filter(|n| is_stand_in_dive(n)).count();
         loop {
@@ -304,12 +350,25 @@ impl LevelStock<'_> {
             if inside && boxed <= top {
                 return Ok(Some(again));
             }
-            let both = (Point2::new(a.0.x.min(b.0.x), a.0.y.min(b.0.y)), Point2::new(a.1.x.max(b.1.x), a.1.y.max(b.1.y)));
-            let wide = if inside { Some(LevelTop::Read(boxed)) } else { rect(both).and_then(|u| self.level(&u, prior)) };
+            let both = (
+                Point2::new(a.0.x.min(b.0.x), a.0.y.min(b.0.y)),
+                Point2::new(a.1.x.max(b.1.x), a.1.y.max(b.1.y)),
+            );
+            let wide = if inside {
+                Some(LevelTop::Read(boxed))
+            } else {
+                rect(both).and_then(|u| self.level(&u, prior))
+            };
             // The box of both plans reads another top than the link took.
             if along && link < ceiling && wide != Some(LevelTop::Read(link)) {
                 link = ceiling;
-                again = plan(LaidTop { stock_top: Some(z), stay_down_top: Some(link) }, prior)?;
+                again = plan(
+                    LaidTop {
+                        stock_top: Some(z),
+                        stay_down_top: Some(link),
+                    },
+                    prior,
+                )?;
                 continue;
             }
             // Stock up to the Top is under the first level: it adds none.
@@ -345,20 +404,33 @@ fn rect((lo, hi): (Point2, Point2)) -> Option<Region> {
 /// The XY box of every move, grown by the tool radius. An arc contributes
 /// its full in-plane circle and both endpoints on the normal axis.
 fn swept_bounds(path: &Toolpath, r: f64) -> Result<(Point2, Point2), Unproven> {
-    let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let (mut lo, mut hi) = (
+        Point2::new(f64::INFINITY, f64::INFINITY),
+        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     let mut add = |x: f64, y: f64| {
         lo = Point2::new(lo.x.min(x), lo.y.min(y));
         hi = Point2::new(hi.x.max(x), hi.y.max(y));
     };
     for mv in &path.moves {
-        if ![mv.from.x, mv.from.y, mv.to.x, mv.to.y].into_iter().all(f64::is_finite) {
-            return Err(if mv.arc.is_some() { Unproven::UnboundedArc } else { Unproven::IncompleteCover });
+        if ![mv.from.x, mv.from.y, mv.to.x, mv.to.y]
+            .into_iter()
+            .all(f64::is_finite)
+        {
+            return Err(if mv.arc.is_some() {
+                Unproven::UnboundedArc
+            } else {
+                Unproven::IncompleteCover
+            });
         }
         add(mv.from.x, mv.from.y);
         add(mv.to.x, mv.to.y);
         if let Some(a) = &mv.arc {
             let rad = arc_radii(mv).ok_or(Unproven::UnboundedArc)?.0;
-            if rad <= 0.0 || !(a.center.x.abs() + rad).is_finite() || !(a.center.y.abs() + rad).is_finite() {
+            if rad <= 0.0
+                || !(a.center.x.abs() + rad).is_finite()
+                || !(a.center.y.abs() + rad).is_finite()
+            {
                 return Err(Unproven::UnboundedArc);
             }
             match a.plane {
@@ -377,8 +449,16 @@ fn swept_bounds(path: &Toolpath, r: f64) -> Result<(Point2, Point2), Unproven> {
             }
         }
     }
-    let (lo, hi) = (Point2::new(lo.x - r, lo.y - r), Point2::new(hi.x + r, hi.y + r));
-    let ok = lo.x.is_finite() && lo.y.is_finite() && hi.x.is_finite() && hi.y.is_finite() && lo.x < hi.x && lo.y < hi.y;
+    let (lo, hi) = (
+        Point2::new(lo.x - r, lo.y - r),
+        Point2::new(hi.x + r, hi.y + r),
+    );
+    let ok = lo.x.is_finite()
+        && lo.y.is_finite()
+        && hi.x.is_finite()
+        && hi.y.is_finite()
+        && lo.x < hi.x
+        && lo.y < hi.y;
     ok.then_some((lo, hi)).ok_or(Unproven::IncompleteCover)
 }
 

@@ -27,12 +27,26 @@ impl Camera {
     /// frame `aspect` (width over height) wide.
     #[must_use]
     pub fn fit(lo: Point3, hi: Point3, aspect: f64) -> Self {
-        let target = Point3::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), 0.5 * (lo.z + hi.z));
+        let target = Point3::new(
+            0.5 * (lo.x + hi.x),
+            0.5 * (lo.y + hi.y),
+            0.5 * (lo.z + hi.z),
+        );
         let size = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z];
         let radius = (0.5 * size.iter().map(|s| s * s).sum::<f64>().sqrt()).max(1e-3);
-        let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 1.0 };
+        let aspect = if aspect.is_finite() && aspect > 0.0 {
+            aspect
+        } else {
+            1.0
+        };
         let half = (TAN_HALF * aspect.min(1.0)).atan();
-        Self { target, distance: 1.05 * radius / half.sin(), azimuth: -2.0, elevation: 0.65, radius }
+        Self {
+            target,
+            distance: 1.05 * radius / half.sin(),
+            azimuth: -2.0,
+            elevation: 0.65,
+            radius,
+        }
     }
 
     /// Turn about the target, in radians.
@@ -70,7 +84,11 @@ impl Camera {
         let (sa, ca) = self.azimuth.sin_cos();
         let (se, ce) = self.elevation.sin_cos();
         let t = self.target;
-        let eye = Point3::new(t.x + self.distance * ce * ca, t.y + self.distance * ce * sa, t.z + self.distance * se);
+        let eye = Point3::new(
+            t.x + self.distance * ce * ca,
+            t.y + self.distance * ce * sa,
+            t.z + self.distance * se,
+        );
         PreviewCamera::look_at(eye, t, Point3::new(0.0, 0.0, 1.0), TAN_HALF).ok()
     }
 
@@ -107,11 +125,18 @@ impl Camera {
                 return p;
             }
             let f = (near - dp) / (dq - dp);
-            Point3::new(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.z + (q.z - p.z) * f)
+            Point3::new(
+                p.x + (q.x - p.x) * f,
+                p.y + (q.y - p.y) * f,
+                p.z + (q.z - p.z) * f,
+            )
         };
         if !(da >= near || db >= near) {
             return None;
         }
-        Some([self.project(cut(a, b, da, db), w, h)?, self.project(cut(b, a, db, da), w, h)?])
+        Some([
+            self.project(cut(a, b, da, db), w, h)?,
+            self.project(cut(b, a, db, da), w, h)?,
+        ])
     }
 }

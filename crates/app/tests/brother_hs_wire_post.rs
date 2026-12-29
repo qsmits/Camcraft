@@ -24,7 +24,7 @@ mod brother_hs_wire_support;
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::machine::{parse_mch, Kind};
+use camcraft_app::machine::{Kind, parse_mch};
 use camcraft_app::operation::{AfterOperation, WireSide, WireSkim};
 use camcraft_app::post::cnc;
 use camcraft_app::posting::{self, WIRE_POSTS};
@@ -42,12 +42,17 @@ const SKIMS_GOLDEN: &str = "tests/golden/nc/brother-hs-wire/punch_skim.nc";
 /// The program that the app's gate writes for `world`, compared with (or,
 /// with WRITE_GOLDEN, written to) `golden`.
 fn posts_golden(world: &World, golden: &str, tag: &str) -> String {
-    let out = std::env::temp_dir().join(format!("camcraft-brother-{tag}-{}.nc", std::process::id()));
+    let out =
+        std::env::temp_dir().join(format!("camcraft-brother-{tag}-{}.nc", std::process::id()));
     let posted = posting::post_script(world, &out, cps()).expect("the wire program posts");
     let written = std::fs::read_to_string(&out);
     let _ = std::fs::remove_file(&out);
     let text = posted.program;
-    assert_eq!(written.ok().as_deref(), Some(text.as_str()), "the program is written");
+    assert_eq!(
+        written.ok().as_deref(),
+        Some(text.as_str()),
+        "the program is written"
+    );
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         if let Some(dir) = std::path::Path::new(golden).parent() {
             std::fs::create_dir_all(dir).expect("golden dir");
@@ -64,15 +69,26 @@ fn obeys_block_laws(text: &str) {
     for l in text.lines() {
         assert!(l.len() <= 128, "more than 128 characters: {l}");
         let code = l.split('(').next().unwrap_or_default();
-        let ms = code.split_whitespace().filter(|w| w.starts_with('M')).count();
+        let ms = code
+            .split_whitespace()
+            .filter(|w| w.starts_with('M'))
+            .count();
         assert!(ms <= 1, "two M codes in one block: {l}");
         let words: Vec<&str> = code.split_whitespace().collect();
         for banned in ["G41", "G42", "M01", "M30", "G17"] {
             assert!(!words.contains(&banned), "{banned} in {l}");
         }
-        assert!(!words.iter().any(|w| w.starts_with(['F', 'S', 'T', 'R', 'U', 'V', 'Z', 'N'])), "{l}");
+        assert!(
+            !words
+                .iter()
+                .any(|w| w.starts_with(['F', 'S', 'T', 'R', 'U', 'V', 'Z', 'N'])),
+            "{l}"
+        );
         if l.contains('(') {
-            assert!(l.ends_with(')') && l.matches('(').count() == l.matches(')').count(), "comment closes in its block: {l}");
+            assert!(
+                l.ends_with(')') && l.matches('(').count() == l.matches(')').count(),
+                "comment closes in its block: {l}"
+            );
         }
     }
 }
@@ -85,18 +101,38 @@ fn brother_punch_posts_its_golden() {
     let text = posts_golden(&punch_doc(), PUNCH_GOLDEN, "punch");
     obeys_block_laws(&text);
     let ls = lines(&text);
-    let at = |w: &str| ls.iter().position(|l| *l == w).unwrap_or_else(|| panic!("no {w} in\n{text}"));
+    let at = |w: &str| {
+        ls.iter()
+            .position(|l| *l == w)
+            .unwrap_or_else(|| panic!("no {w} in\n{text}"))
+    };
     assert_eq!(ls.first(), Some(&"%"), "{text}");
     assert_eq!(ls.last(), Some(&"%"), "{text}");
     assert_eq!(ls.get(1), Some(&"O0001"), "{text}");
-    let (modes, g92, stop, g40, end) = (at("G21 G90"), at("G92 X-20. Y0."), at("M00"), at("G40"), at("M02"));
-    assert!(modes < g92 && g92 < stop && stop < g40 && g40 < end, "{text}");
+    let (modes, g92, stop, g40, end) = (
+        at("G21 G90"),
+        at("G92 X-20. Y0."),
+        at("M00"),
+        at("G40"),
+        at("M02"),
+    );
+    assert!(
+        modes < g92 && g92 < stop && stop < g40 && g40 < end,
+        "{text}"
+    );
     assert_eq!(end, ls.len() - 2, "M02 ends the program:\n{text}");
     let first_cut = ls.iter().position(|l| l.starts_with("G1 ")).expect("a cut");
     assert!(g40 < first_cut, "G40 before the first cut:\n{text}");
     assert_eq!(count(&text, "G92"), 1, "{text}");
-    assert_eq!(count(&text, "M00"), 2, "one stop to thread, one to cut:\n{text}");
-    assert!(!text.contains("G0 "), "the wire stands on the start point - no G0:\n{text}");
+    assert_eq!(
+        count(&text, "M00"),
+        2,
+        "one stop to thread, one to cut:\n{text}"
+    );
+    assert!(
+        !text.contains("G0 "),
+        "the wire stands on the start point - no G0:\n{text}"
+    );
     for said in [
         "(BEFORE START PUT THE WIRE ON X-20. Y0. - WIRE VERTICAL)",
         "(THREAD THE WIRE AT THE START HOLE)",
@@ -112,16 +148,25 @@ fn brother_punch_posts_its_golden() {
 /// straight lead-in and lead-out, posts its golden.
 #[test]
 fn brother_die_posts_its_golden() {
-    let world = doc(vec![("opening", opening(0.0, 0.0))], vec![cut("Die1", "opening", WireSide::Die, (0.0, 0.0))]);
+    let world = doc(
+        vec![("opening", opening(0.0, 0.0))],
+        vec![cut("Die1", "opening", WireSide::Die, (0.0, 0.0))],
+    );
     let text = posts_golden(&world, DIE_GOLDEN, "die");
     obeys_block_laws(&text);
     let ls = lines(&text);
     let is_cut = |l: &&str| l.starts_with("G1 ") || l.starts_with("G2 ") || l.starts_with("G3 ");
-    let g92 = ls.iter().position(|l| *l == "G92 X0. Y0.").unwrap_or_else(|| panic!("{text}"));
+    let g92 = ls
+        .iter()
+        .position(|l| *l == "G92 X0. Y0.")
+        .unwrap_or_else(|| panic!("{text}"));
     let first = ls.iter().position(is_cut).expect("a cut");
     let last = ls.iter().rposition(is_cut).expect("a cut");
     assert!(g92 < first, "{text}");
-    assert_eq!(ls[last], "G1 X0. Y0.", "the lead-out ends at the start hole:\n{text}");
+    assert_eq!(
+        ls[last], "G1 X0. Y0.",
+        "the lead-out ends at the start hole:\n{text}"
+    );
 }
 
 /// An arc is G2 / G3 with I J measured from the arc's start (the Brother
@@ -144,10 +189,18 @@ fn brother_arc_words_are_increments_from_the_start() {
     assert!(made, "the punch has its right side");
     let out = run_with(&recs, &serde_json::Value::Null);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(lines(&out.program).contains(&"G3 X10.165 Y10.165 I0. J10.165"), "{}", out.program);
+    assert!(
+        lines(&out.program).contains(&"G3 X10.165 Y10.165 I0. J10.165"),
+        "{}",
+        out.program
+    );
     let um = run_with(&recs, &serde_json::json!({ "numberFormat": "micron" }));
     assert!(um.warnings.is_empty(), "{:?}", um.warnings);
-    assert!(lines(&um.program).contains(&"G3 X10165 Y10165 I0 J10165"), "{}", um.program);
+    assert!(
+        lines(&um.program).contains(&"G3 X10165 Y10165 I0 J10165"),
+        "{}",
+        um.program
+    );
 }
 
 /// Done means: two cavities in one program - the wire is cut after the
@@ -158,48 +211,99 @@ fn brother_two_cavities_stop_to_cut_and_thread() {
     let mut first = cut("Die1", "left", WireSide::Die, (-20.0, 0.0));
     first.after = AfterOperation::OptionalStop;
     let second = cut("Die2", "right", WireSide::Die, (20.0, 0.0));
-    let world = doc(vec![("left", opening(-20.0, 0.0)), ("right", opening(20.0, 0.0))], vec![first, second]);
+    let world = doc(
+        vec![("left", opening(-20.0, 0.0)), ("right", opening(20.0, 0.0))],
+        vec![first, second],
+    );
     let text = posts_golden(&world, CAVITIES_GOLDEN, "cavities");
     obeys_block_laws(&text);
     let ls = lines(&text);
-    let at = |w: &str| ls.iter().position(|l| *l == w).unwrap_or_else(|| panic!("no {w} in\n{text}"));
+    let at = |w: &str| {
+        ls.iter()
+            .position(|l| *l == w)
+            .unwrap_or_else(|| panic!("no {w} in\n{text}"))
+    };
     let (g92, g0) = (at("G92 X-20. Y0."), at("G0 X20. Y0."));
     assert!(g92 < g0, "{text}");
     assert_eq!(count(&text, "G92"), 1, "one start point:\n{text}");
-    assert_eq!(count(&text, "G40"), 2, "G40 at each threading point:\n{text}");
+    assert_eq!(
+        count(&text, "G40"),
+        2,
+        "G40 at each threading point:\n{text}"
+    );
     // Thread + cut for each cavity, and the operator stop.
     assert_eq!(count(&text, "M00"), 5, "{text}");
-    let cut_wire = ls.iter().position(|l| *l == "(CUT THE WIRE - REMOVE THE SLUG)").expect("cut the wire");
+    let cut_wire = ls
+        .iter()
+        .position(|l| *l == "(CUT THE WIRE - REMOVE THE SLUG)")
+        .expect("cut the wire");
     let operator = at("(OPERATOR STOP)");
-    let thread2 = ls.iter().rposition(|l| *l == "(THREAD THE WIRE AT THE START HOLE)").expect("thread again");
-    assert!(cut_wire < operator && operator < g0 && g0 < thread2, "the wire is cut before the move to the second hole:\n{text}");
+    let thread2 = ls
+        .iter()
+        .rposition(|l| *l == "(THREAD THE WIRE AT THE START HOLE)")
+        .expect("thread again");
+    assert!(
+        cut_wire < operator && operator < g0 && g0 < thread2,
+        "the wire is cut before the move to the second hole:\n{text}"
+    );
     let between = &ls[cut_wire..thread2];
-    assert!(!between.iter().any(|l| l.starts_with("G1 ") || l.starts_with("G2 ") || l.starts_with("G3 ")), "no cut while the wire is out:\n{text}");
+    assert!(
+        !between
+            .iter()
+            .any(|l| l.starts_with("G1 ") || l.starts_with("G2 ") || l.starts_with("G3 ")),
+        "no cut while the wire is out:\n{text}"
+    );
 }
 
 /// A skim keeps the wire threaded and stops for the skim's condition.
 #[test]
 fn brother_skim_stops_for_its_condition() {
     let mut c = cut("Punch1", "square", WireSide::Punch, (-20.0, 0.0));
-    c.skims = vec![WireSkim { condition: "2".into(), reverse: false }];
+    c.skims = vec![WireSkim {
+        condition: "2".into(),
+        reverse: false,
+    }];
     let world = doc(vec![("square", square())], vec![c]);
     let text = posts_golden(&world, SKIMS_GOLDEN, "skim");
     obeys_block_laws(&text);
     let ls = lines(&text);
-    let skim = ls.iter().position(|l| *l == "(SKIM 1)").expect("the skim note");
-    let load = ls.iter().position(|l| *l == "(LOAD CONDITION 2 AT THE CONTROL)").expect("the skim condition");
-    assert!(skim < load && ls[load + 1] == "M00" && ls[load + 2] == "G40", "{text}");
-    assert_eq!(count(&text, "M00"), 3, "thread, skim condition, cut:\n{text}");
+    let skim = ls
+        .iter()
+        .position(|l| *l == "(SKIM 1)")
+        .expect("the skim note");
+    let load = ls
+        .iter()
+        .position(|l| *l == "(LOAD CONDITION 2 AT THE CONTROL)")
+        .expect("the skim condition");
+    assert!(
+        skim < load && ls[load + 1] == "M00" && ls[load + 2] == "G40",
+        "{text}"
+    );
+    assert_eq!(
+        count(&text, "M00"),
+        3,
+        "thread, skim condition, cut:\n{text}"
+    );
 }
 
 #[test]
 fn brother_post_serves_wire_edms_only_and_is_never_the_default() {
     assert!(WIRE_POSTS.contains(&BROTHER));
     assert!(posting::post_serves(BROTHER, Kind::WireEdm));
-    for k in [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::SinkerEdm] {
+    for k in [
+        Kind::Mill,
+        Kind::Lathe,
+        Kind::MillTurn,
+        Kind::Plasma,
+        Kind::SinkerEdm,
+    ] {
         assert!(!posting::post_serves(BROTHER, k), "{k:?}");
     }
-    assert_eq!(WIRE_POSTS.first(), Some(&"Generic ISO Wire EDM"), "the generic post stays the default");
+    assert_eq!(
+        WIRE_POSTS.first(),
+        Some(&"Generic ISO Wire EDM"),
+        "the generic post stays the default"
+    );
 }
 
 /// The shipped HS-70A: a wire EDM that names the Brother post, states no
@@ -207,18 +311,41 @@ fn brother_post_serves_wire_edms_only_and_is_never_the_default() {
 #[test]
 fn the_brother_hs70a_machine_validates_and_states_no_invented_travel() {
     use camcraft_app::machine::{library, validate::validate_text};
-    let entry = library::builtins().into_iter().find(|e| e.name == MACHINE).expect("the machine is in the library");
+    let entry = library::builtins()
+        .into_iter()
+        .find(|e| e.name == MACHINE)
+        .expect("the machine is in the library");
     assert_eq!(entry.kind, Some(Kind::WireEdm));
     let text = machine_text();
-    assert_eq!(validate_text(text), vec![], "the machine file validates clean");
+    assert_eq!(
+        validate_text(text),
+        vec![],
+        "the machine file validates clean"
+    );
     let m = parse_mch(text).expect("parses");
-    assert!(m.axes.iter().all(|a| a.travel.is_none() && a.rapid.is_none()), "no invented travel or rapid: {:?}", m.axes);
-    assert_eq!(m.post.as_deref(), Some(BROTHER), "the machine names the Brother post");
+    assert!(
+        m.axes
+            .iter()
+            .all(|a| a.travel.is_none() && a.rapid.is_none()),
+        "no invented travel or rapid: {:?}",
+        m.axes
+    );
+    assert_eq!(
+        m.post.as_deref(),
+        Some(BROTHER),
+        "the machine names the Brother post"
+    );
     let edm = m.edm.as_ref().expect("an EDM section");
     assert_eq!(edm.awt, Some(false));
     assert_eq!(edm.max_taper_deg, None, "no taper limit invented");
     let raw: serde_json::Value = serde_json::from_str(text).expect("json");
     for c in raw["edm"]["conditions"].as_array().expect("conditions") {
-        assert!(c["notes"].as_str().unwrap_or_default().starts_with("EXAMPLE"), "{c}");
+        assert!(
+            c["notes"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("EXAMPLE"),
+            "{c}"
+        );
     }
 }

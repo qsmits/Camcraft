@@ -11,7 +11,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 
 fn lp(pts: &[(f64, f64)]) -> Loop {
     Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()
@@ -32,7 +32,14 @@ fn rect_pts(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<(f64, f64)> {
 }
 
 fn l_pts() -> Vec<(f64, f64)> {
-    vec![(0.0, 0.0), (40.0, 0.0), (40.0, 15.0), (15.0, 15.0), (15.0, 40.0), (0.0, 40.0)]
+    vec![
+        (0.0, 0.0),
+        (40.0, 0.0),
+        (40.0, 15.0),
+        (15.0, 15.0),
+        (15.0, 40.0),
+        (0.0, 40.0),
+    ]
 }
 
 fn circle_pts(cx: f64, cy: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
@@ -64,7 +71,8 @@ fn params(tool: f64, side: Side, lead: Lead, climb: bool) -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -105,7 +113,11 @@ fn samples(t: &Toolpath) -> Vec<(usize, Point2)> {
             continue;
         }
         let key = [m.from.x, m.from.y, m.to.x, m.to.y].map(f64::to_bits);
-        if !seen.insert((key, m.arc.map(|a| (a.center.x.to_bits(), a.center.y.to_bits(), a.ccw)))) {
+        if !seen.insert((
+            key,
+            m.arc
+                .map(|a| (a.center.x.to_bits(), a.center.y.to_bits(), a.ccw)),
+        )) {
             continue;
         }
         for (a, b) in m.chords(1e-3) {
@@ -121,7 +133,11 @@ fn samples(t: &Toolpath) -> Vec<(usize, Point2)> {
 }
 
 /// The first cutter center that leaves the legal room, if any.
-fn first_violation(region: &Region, t: &Toolpath, p: &ContourParams) -> Option<(usize, Point2, f64)> {
+fn first_violation(
+    region: &Region,
+    t: &Toolpath,
+    p: &ContourParams,
+) -> Option<(usize, Point2, f64)> {
     let d = p.tool_diameter * 0.5 + p.stock_to_leave;
     let inside = p.side == Side::Inside;
     // 15 um: the verifier's 10 um gouge budget, plus half the 10 um fit
@@ -151,11 +167,16 @@ fn inside_arc_lead_at_a_corner_start_stays_off_the_wall() {
     let p = params(10.0, Side::Inside, Lead::Arc { radius: 3.0 }, true);
     let t = contour(&region, &p).unwrap();
     let bad = first_violation(&region, &t, &p);
-    assert!(bad.is_none(), "lead leaves the legal room: {bad:?}\n{:#?}", &t.moves[..8.min(t.moves.len())]);
+    assert!(
+        bad.is_none(),
+        "lead leaves the legal room: {bad:?}\n{:#?}",
+        &t.moves[..8.min(t.moves.len())]
+    );
     for m in &t.moves {
         if m.kind == MoveKind::Plunge {
             assert!(
-                (5.0 - 1e-9..=35.0 + 1e-9).contains(&m.to.x) && (5.0 - 1e-9..=35.0 + 1e-9).contains(&m.to.y),
+                (5.0 - 1e-9..=35.0 + 1e-9).contains(&m.to.x)
+                    && (5.0 - 1e-9..=35.0 + 1e-9).contains(&m.to.y),
                 "plunge outside the inset: {m:?}"
             );
         }
@@ -175,7 +196,10 @@ fn plate_hole_too_small_for_the_lead_refuses_it_by_name() {
     .unwrap();
     let p = params(6.0, Side::Auto, Lead::Arc { radius: 3.0 }, true);
     let t = contour(&region, &p).unwrap();
-    let p_out = ContourParams { side: Side::Outside, ..p };
+    let p_out = ContourParams {
+        side: Side::Outside,
+        ..p
+    };
     let bad = first_violation(&region, &t, &p_out);
     assert!(bad.is_none(), "lead leaves the legal room: {bad:?}");
     assert!(
@@ -197,7 +221,10 @@ fn every_lead_stays_in_the_legal_room() {
             ("coarse_disc", vec![circle_pts(0.0, 0.0, 9.0, 12)]),
             (
                 "plate_hole",
-                vec![rect_pts(0.0, 0.0, 40.0, 20.0), rect_pts(16.0, 6.0, 24.0, 14.0)],
+                vec![
+                    rect_pts(0.0, 0.0, 40.0, 20.0),
+                    rect_pts(16.0, 6.0, 24.0, 14.0),
+                ],
             ),
         ],
         300,
@@ -214,7 +241,10 @@ fn every_lead_stays_in_the_legal_room_on_fine_rings() {
             ("disc", vec![circle_pts(20.0, 20.0, 15.0, 96)]),
             (
                 "frame",
-                vec![rect_pts(0.0, 0.0, 50.0, 50.0), rect_pts(15.0, 15.0, 35.0, 35.0)],
+                vec![
+                    rect_pts(0.0, 0.0, 50.0, 50.0),
+                    rect_pts(15.0, 15.0, 35.0, 35.0),
+                ],
             ),
         ],
         100,
@@ -237,19 +267,27 @@ fn sweep(shapes: Vec<(&str, Vec<Shape>)>, min_cases: usize) {
     let mut checked = 0usize;
     for (name, loops) in &shapes {
         let n0 = loops[0].len();
-        let starts: Vec<usize> = if n0 > 6 { vec![0, n0 / 3] } else { (0..n0).collect() };
+        let starts: Vec<usize> = if n0 > 6 {
+            vec![0, n0 / 3]
+        } else {
+            (0..n0).collect()
+        };
         for k in starts {
             let mut ls: Vec<Loop> = vec![lp(&rotated(&loops[0], k))];
             for extra in &loops[1..] {
                 ls.push(lp(&rotated(extra, k % extra.len())));
             }
-            let Ok(region) = Region::new(ls) else { continue };
+            let Ok(region) = Region::new(ls) else {
+                continue;
+            };
             for side in [Side::Inside, Side::Outside] {
                 for &lead in &leads {
                     for climb in [true, false] {
                         for tool in [6.0, 10.0] {
                             let p = params(tool, side, lead, climb);
-                            let Ok(t) = contour(&region, &p) else { continue };
+                            let Ok(t) = contour(&region, &p) else {
+                                continue;
+                            };
                             assert!(t.all_finite() && t.is_chained(), "{name} {side:?} {lead:?}");
                             let bad = first_violation(&region, &t, &p);
                             assert!(
@@ -265,7 +303,10 @@ fn sweep(shapes: Vec<(&str, Vec<Shape>)>, min_cases: usize) {
             }
         }
     }
-    assert!(checked >= min_cases, "the sweep must actually generate: {checked}");
+    assert!(
+        checked >= min_cases,
+        "the sweep must actually generate: {checked}"
+    );
 }
 
 #[test]
@@ -274,7 +315,11 @@ fn tabbed_windows_keep_their_leads_in_the_room_too() {
     // near a corner. Same law, per window.
     let region = Region::new(vec![lp(&rect_pts(0.0, 0.0, 40.0, 40.0))]).unwrap();
     for side in [Side::Inside, Side::Outside] {
-        for lead in [Lead::Arc { radius: 3.0 }, Lead::Linear { length: 4.0 }, Lead::Tangential { radius: 2.0 }] {
+        for lead in [
+            Lead::Arc { radius: 3.0 },
+            Lead::Linear { length: 4.0 },
+            Lead::Tangential { radius: 2.0 },
+        ] {
             for count in [1u32, 3, 4, 7] {
                 let p = ContourParams {
                     tab_count: count,

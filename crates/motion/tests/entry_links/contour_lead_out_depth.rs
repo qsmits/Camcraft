@@ -35,7 +35,8 @@ const CELL: f64 = 0.5;
 const EPS: f64 = 1e-6;
 
 fn part() -> Region {
-    let points = [(0.0, 0.0), (PART, 0.0), (PART, PART), (0.0, PART)].map(|(x, y)| Point2::new(x, y));
+    let points =
+        [(0.0, 0.0), (PART, 0.0), (PART, PART), (0.0, PART)].map(|(x, y)| Point2::new(x, y));
     Region::new(vec![Loop::new(points.to_vec()).unwrap()]).unwrap()
 }
 
@@ -71,7 +72,11 @@ fn params(level: Link, asks: bool, lead: Lead, arm: Entry3D) -> ContourParams {
             level,
             transition: Some(arm),
             helix_pitch: 2.0,
-            approach: Approach { stay_down_closed: asks, tool_flute: 15.0, ..Approach::DEFAULT },
+            approach: Approach {
+                stay_down_closed: asks,
+                tool_flute: 15.0,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
         picks: PathPicks::default(),
@@ -94,7 +99,11 @@ impl Grid {
         let mut h = Vec::with_capacity(n * n);
         for j in 0..n {
             for i in 0..n {
-                h.push(if off_part(Self::at(i), Self::at(j)) <= 11.0 { TOP } else { outer });
+                h.push(if off_part(Self::at(i), Self::at(j)) <= 11.0 {
+                    TOP
+                } else {
+                    outer
+                });
             }
         }
         Self { n, h }
@@ -126,10 +135,16 @@ impl Grid {
 fn samples(m: &camcraft_motion::cl::Move) -> Vec<Point3> {
     let mut out = Vec::new();
     for (a, b) in m.segments3(0.01) {
-        let n = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5)).ceil().max(1.0) as usize;
+        let n = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5))
+            .ceil()
+            .max(1.0) as usize;
         for k in 0..=n {
             let t = k as f64 / n as f64;
-            out.push(Point3::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)));
+            out.push(Point3::new(
+                a.x + t * (b.x - a.x),
+                a.y + t * (b.y - a.y),
+                a.z + t * (b.z - a.z),
+            ));
         }
     }
     out
@@ -141,7 +156,10 @@ fn deepest(t: &Toolpath, outer: f64) -> (f64, usize) {
     let mut grid = Grid::new(outer);
     let mut worst = (0.0, 0);
     for (k, m) in t.moves.iter().enumerate() {
-        let cuts: Vec<(Vec<usize>, f64)> = samples(m).iter().map(|q| (grid.under(q.x, q.y), q.z)).collect();
+        let cuts: Vec<(Vec<usize>, f64)> = samples(m)
+            .iter()
+            .map(|q| (grid.under(q.x, q.y), q.z))
+            .collect();
         for (cells, z) in &cuts {
             for &c in cells {
                 if grid.h[c] - z > worst.0 {
@@ -159,18 +177,37 @@ fn deepest(t: &Toolpath, outer: f64) -> (f64, usize) {
 }
 
 fn lifts_between_levels(t: &Toolpath) -> usize {
-    let first = t.moves.iter().position(|m| m.kind == MoveKind::Feed).expect("the contour cuts");
-    let last = t.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("the contour cuts");
-    t.moves[first..last].iter().filter(|m| m.to.z > TOP + EPS).count()
+    let first = t
+        .moves
+        .iter()
+        .position(|m| m.kind == MoveKind::Feed)
+        .expect("the contour cuts");
+    let last = t
+        .moves
+        .iter()
+        .rposition(|m| m.kind == MoveKind::Feed)
+        .expect("the contour cuts");
+    t.moves[first..last]
+        .iter()
+        .filter(|m| m.to.z > TOP + EPS)
+        .count()
 }
 
 /// No move is deeper than the stepdown, and no cut comes into the part.
 fn assert_steps_down(t: &Toolpath, outer: f64, what: &str) {
     let (depth, at) = deepest(t, outer);
-    assert!(depth <= STEPDOWN + EPS, "{what}: move {at} of {} cuts {depth:.3} mm deep: {:?}", t.moves.len(), t.moves[at]);
+    assert!(
+        depth <= STEPDOWN + EPS,
+        "{what}: move {at} of {} cuts {depth:.3} mm deep: {:?}",
+        t.moves.len(),
+        t.moves[at]
+    );
     for m in t.moves.iter().filter(|m| m.to.z < TOP - EPS) {
         for q in samples(m) {
-            assert!(off_part(q.x, q.y) >= R - 0.011, "{what}: the tool comes into the part: {m:?}");
+            assert!(
+                off_part(q.x, q.y) >= R - 0.011,
+                "{what}: the tool comes into the part: {m:?}"
+            );
         }
     }
 }
@@ -187,7 +224,11 @@ fn an_auto_link_cuts_no_lead_out_deeper_than_the_stepdown() {
     let p = params(Link::Clearance, true, LEADS[0], Entry3D::Plunge);
     let t = contour(&part(), &p).expect("the input of the issue");
     assert_steps_down(&t, RAW, "Auto");
-    assert_eq!(lifts_between_levels(&t), 0, "the ring still steps down in place (#6548)");
+    assert_eq!(
+        lifts_between_levels(&t),
+        0,
+        "the ring still steps down in place (#6548)"
+    );
 }
 
 #[test]
@@ -196,10 +237,15 @@ fn each_lead_out_shape_and_descent_stays_within_the_stepdown() {
         for arm in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
             for (level, asks) in [(Link::Clearance, true), (Link::KeepDown, false)] {
                 let what = format!("{lead:?} {arm:?} {level:?} asks={asks}");
-                let t = contour(&part(), &params(level, asks, lead, arm)).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let t = contour(&part(), &params(level, asks, lead, arm))
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert_steps_down(&t, TOP, &what);
                 if level == Link::KeepDown {
-                    assert_eq!(lifts_between_levels(&t), 0, "{what}: a stated Keep down link stays down");
+                    assert_eq!(
+                        lifts_between_levels(&t),
+                        0,
+                        "{what}: a stated Keep down link stays down"
+                    );
                 }
             }
         }
@@ -218,7 +264,11 @@ fn a_lead_out_of_its_own_shape_is_cut_on_each_level() {
 
 #[test]
 fn a_ring_without_a_lead_out_posts_no_extra_move() {
-    let t = contour(&part(), &params(Link::Clearance, true, Lead::None, Entry3D::Plunge)).expect("no leads");
+    let t = contour(
+        &part(),
+        &params(Link::Clearance, true, Lead::None, Entry3D::Plunge),
+    )
+    .expect("no leads");
     let feeds = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
     // Three levels of four sides, four corner arcs and the seam's split arc.
     assert_eq!(feeds, 27, "{:?}", t.moves);
@@ -228,7 +278,11 @@ fn a_ring_without_a_lead_out_posts_no_extra_move() {
 fn a_protected_part_away_from_the_ring_keeps_the_stepped_lead_out() {
     // Far from the ring, so nothing is clipped: the "Do not touch" emitter
     // takes its own copy of the level loop.
-    let tri = Triangle::new(Point3::new(200.0, 200.0, 0.0), Point3::new(210.0, 200.0, 0.0), Point3::new(200.0, 210.0, 10.0));
+    let tri = Triangle::new(
+        Point3::new(200.0, 200.0, 0.0),
+        Point3::new(210.0, 200.0, 0.0),
+        Point3::new(200.0, 210.0, 10.0),
+    );
     let cutter = Cutter::flat(&ToolGeom {
         radius: R,
         nose_radius: 0.0,
@@ -239,7 +293,11 @@ fn a_protected_part_away_from_the_ring_keeps_the_stepped_lead_out() {
         holder_len: 20.0,
     });
     let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "far block".into(), tris: vec![tri], edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "far block".into(),
+            tris: vec![tri],
+            edges: vec![],
+        }],
         cutter,
         clearance: 1.0,
     };

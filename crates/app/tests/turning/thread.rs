@@ -34,7 +34,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Carried, Height, KindInfo, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
@@ -79,7 +79,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -143,8 +148,14 @@ fn thread_world() -> (World, History) {
             // Bar-sized stock (#103): the bar's own diameter over its
             // Z span - the turning kernels never cut stock beyond the
             // part (#130), so a wider blank is a real crash.
-            camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 56.0 },
-            Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() },
+            camcraft_app::stock::StockShape::Cylinder {
+                diameter: 12.0,
+                height: 56.0,
+            },
+            Location {
+                pos: Point3::new(0.0, 0.0, -16.0),
+                ..Location::default()
+            },
         )
         .expect("bar stock"),
     );
@@ -177,13 +188,23 @@ fn thread_params() -> OpParams {
     }
 }
 
-fn create_on(world: &World, history: &mut History, name: &str, tool: &str, src: &str, params: OpParams) {
+fn create_on(
+    world: &World,
+    history: &mut History,
+    name: &str,
+    tool: &str,
+    src: &str,
+    params: OpParams,
+) {
     history.execute(
         world,
         CreateOperation::new(world, name, tool, SrcRef::Entity(src.into()), params)
             .expect("create"),
     );
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 fn create(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) {
@@ -202,20 +223,59 @@ fn a_threaded_op_runs_clean_in_the_document() {
     let (world, mut history) = thread_world();
     create(&world, &mut history, "TH1", "TD-1732-60", thread_params());
     let c = cache(&world, "TH1").expect("cached");
-    assert_eq!(status(&world, "TH1"), OpStatus::Ok, "the wave verdict is silent");
-    assert!(c.warnings.is_empty(), "a flush thread reported: {:?}", c.warnings);
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Ok,
+        "the wave verdict is silent"
+    );
+    assert!(
+        c.warnings.is_empty(),
+        "a flush thread reported: {:?}",
+        c.warnings
+    );
     let t = c.path;
-    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind != camcraft_app::cl::MoveKind::Rapid).collect();
-    assert_eq!(feeds.len(), 21, "three passes of plunge + six arcs: {}", feeds.len());
+    let feeds: Vec<_> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind != camcraft_app::cl::MoveKind::Rapid)
+        .collect();
+    assert_eq!(
+        feeds.len(),
+        21,
+        "three passes of plunge + six arcs: {}",
+        feeds.len()
+    );
     assert_eq!(t.arc_count(), 18, "six half-turns per pass");
-    assert!(feeds[0].arc.is_none(), "a pass opens with the radial plunge");
-    assert!((rho(feeds[0].to) - (MAJOR - 0.4)).abs() < 1e-9, "the first rung is the first infeed");
+    assert!(
+        feeds[0].arc.is_none(),
+        "a pass opens with the radial plunge"
+    );
+    assert!(
+        (rho(feeds[0].to) - (MAJOR - 0.4)).abs() < 1e-9,
+        "the first rung is the first infeed"
+    );
     let last = feeds[feeds.len() - 1].to;
-    assert!((rho(last) - (MAJOR - DEPTH)).abs() < 1e-9, "the last rung is the root: {:?}", last);
+    assert!(
+        (rho(last) - (MAJOR - DEPTH)).abs() < 1e-9,
+        "the last rung is the root: {:?}",
+        last
+    );
     // #629: toward the chuck - the run ends on the BOTTOM center.
-    assert!((last.z - 8.0).abs() < 1e-6, "the run ends on the last center: {:?}", last);
-    for m in t.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid) {
-        assert!(rho(m.to) >= MAJOR + 0.05 - 1e-9 || m.to.z > 23.9, "a low rapid: {:?}", m.to);
+    assert!(
+        (last.z - 8.0).abs() < 1e-6,
+        "the run ends on the last center: {:?}",
+        last
+    );
+    for m in t
+        .moves
+        .iter()
+        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid)
+    {
+        assert!(
+            rho(m.to) >= MAJOR + 0.05 - 1e-9 || m.to.z > 23.9,
+            "a low rapid: {:?}",
+            m.to
+        );
     }
     assert!(t.is_chained(), "arcs and all, the chain holds");
 }
@@ -227,13 +287,22 @@ fn a_threading_kind_refuses_the_wrong_tool_by_name() {
     // Threading to grooving blades for oil grooves, not to turning inserts)
     // - so the refusal names the op's tool and what that tool is.
     let (world, mut history) = thread_world();
-    common::create_past_the_tool_law(&world, &mut history, "TT1", "TN-1600-0R8", SrcRef::Entity("bar".into()), thread_params());
+    common::create_past_the_tool_law(
+        &world,
+        &mut history,
+        "TT1",
+        "TN-1600-0R8",
+        SrcRef::Entity("bar".into()),
+        thread_params(),
+    );
     let Err(err) = common::generate_past_the_tool_law(&world, "TT1") else {
         panic!("a turning insert cannot cut a thread");
     };
     let msg = err.to_string();
     assert!(
-        msg.contains("needs a threading insert") && msg.contains("TN-1600-0R8") && msg.contains("turning insert"),
+        msg.contains("needs a threading insert")
+            && msg.contains("TN-1600-0R8")
+            && msg.contains("turning insert"),
         "{msg}"
     );
 }
@@ -246,14 +315,23 @@ fn a_smooth_bar_refuses_to_be_threaded_by_name() {
     let (world, mut history) = thread_world();
     history.execute(
         &world,
-        CreateOperation::new(&world, "TW1", "TD-1732-60", SrcRef::Entity("wall".into()), thread_params())
-            .expect("create"),
+        CreateOperation::new(
+            &world,
+            "TW1",
+            "TD-1732-60",
+            SrcRef::Entity("wall".into()),
+            thread_params(),
+        )
+        .expect("create"),
     );
     let Err(err) = GenerateOperation::new(&world, "TW1") else {
         panic!("a smooth bar has no thread to find");
     };
     let msg = err.to_string();
-    assert!(msg.contains("nothing to thread") && msg.contains("MODELED"), "{msg}");
+    assert!(
+        msg.contains("nothing to thread") && msg.contains("MODELED"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -270,7 +348,11 @@ fn a_pitch_that_drifts_convicts_through_the_verdict() {
         *pitch = PITCH * 1.1;
     }
     create(&world, &mut history, "TD1", "TD-1732-60", p);
-    assert_eq!(status(&world, "TD1"), OpStatus::Ok, "the stamp matches its inputs");
+    assert_eq!(
+        status(&world, "TD1"),
+        OpStatus::Ok,
+        "the stamp matches its inputs"
+    );
     let warns = cache(&world, "TD1").expect("cached").warnings;
     assert!(
         warns.iter().any(|w| matches!(w, Warning::Envelope { .. })),
@@ -298,14 +380,32 @@ fn the_threading_seed_stands() {
         tilt: None,
     };
     let seed = (KindInfo::ALL[OpType::Threading as usize].seed)(&c);
-    let OpParams::Threading { pitch, depth, infeed, .. } = &seed else {
+    let OpParams::Threading {
+        pitch,
+        depth,
+        infeed,
+        ..
+    } = &seed
+    else {
         panic!("the seed must be threading params");
     };
-    assert_eq!((*pitch, *depth, *infeed), (2.0, 1.08, 0.4), "the seed states the wave's numbers");
+    assert_eq!(
+        (*pitch, *depth, *infeed),
+        (2.0, 1.08, 0.4),
+        "the seed states the wave's numbers"
+    );
     create_on(&world, &mut history, "ST", "TD-1732-60", "bar8", seed);
     let c = cache(&world, "ST").expect("cached");
-    assert_eq!(status(&world, "ST"), OpStatus::Ok, "the seed's numbers stand");
-    assert!(c.warnings.is_empty(), "the seeded thread reported: {:?}", c.warnings);
+    assert_eq!(
+        status(&world, "ST"),
+        OpStatus::Ok,
+        "the seed's numbers stand"
+    );
+    assert!(
+        c.warnings.is_empty(),
+        "the seeded thread reported: {:?}",
+        c.warnings
+    );
 }
 
 #[test]
@@ -321,12 +421,30 @@ fn a_regrind_of_the_form_marks_the_op_stale_both_ways() {
     assert_eq!(status(&world, "TH1"), OpStatus::Ok);
     let mut narrow = catalog_tool("TD-1732-60");
     narrow.width = 1.5; // re-ground, same name; still fits, still reaches
-    history.execute(&world, ChangeTool::new(&world, "TD-1732-60", narrow).expect("a sane insert"));
-    assert_eq!(status(&world, "TH1"), OpStatus::Stale, "a re-ground V is a different cut");
-    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("regenerate"));
-    assert_eq!(status(&world, "TH1"), OpStatus::Ok, "the narrower steel still rides the same flanks");
+    history.execute(
+        &world,
+        ChangeTool::new(&world, "TD-1732-60", narrow).expect("a sane insert"),
+    );
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Stale,
+        "a re-ground V is a different cut"
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "TH1").expect("regenerate"),
+    );
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Ok,
+        "the narrower steel still rides the same flanks"
+    );
     assert!(history.undo(&world), "undo the grind");
-    assert_eq!(status(&world, "TH1"), OpStatus::Stale, "and the cached 1.5 path reads stale now");
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Stale,
+        "and the cached 1.5 path reads stale now"
+    );
 }
 
 #[test]
@@ -341,14 +459,27 @@ fn a_pitch_edit_rides_the_history_both_ways() {
     if let OpParams::Threading { pitch, .. } = &mut p {
         *pitch = PITCH * 1.1;
     }
-    history.execute(&world, EditOperationParams::new(&world, "TH1", p).expect("a legal pitch"));
-    assert_eq!(status(&world, "TH1"), OpStatus::Stale, "the cached lattice is the old pitch's");
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "TH1", p).expect("a legal pitch"),
+    );
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Stale,
+        "the cached lattice is the old pitch's"
+    );
     assert!(history.undo(&world), "undo the edit");
     let e = model::find_by_name(&world, "TH1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Threading { pitch, .. } = &o.params else { unreachable!() };
+    let OpParams::Threading { pitch, .. } = &o.params else {
+        unreachable!()
+    };
     assert_eq!(*pitch, PITCH, "the lattice's number is back");
-    assert_eq!(status(&world, "TH1"), OpStatus::Ok, "and the cached path matches it again");
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Ok,
+        "and the cached path matches it again"
+    );
 }
 
 #[test]
@@ -367,22 +498,51 @@ fn the_thread_hand_edit_rides_the_history_both_ways() {
     };
     let turns = |world: &World| -> Vec<Option<ThreadHand>> {
         let c = cache(world, "TH1").expect("cached");
-        c.path.moves.iter().filter(|m| m.arc.is_some()).map(ThreadHand::of_move).collect()
+        c.path
+            .moves
+            .iter()
+            .filter(|m| m.arc.is_some())
+            .map(ThreadHand::of_move)
+            .collect()
     };
     let (world, mut history) = thread_world();
     create(&world, &mut history, "TH1", "TD-1732-60", thread_params());
-    assert_eq!(hand_of(&world), ThreadHand::Right, "right-hand unless the drawing says LH");
-    assert!(turns(&world).iter().all(|h| *h == Some(ThreadHand::Right)), "the seeded helix is right-hand");
+    assert_eq!(
+        hand_of(&world),
+        ThreadHand::Right,
+        "right-hand unless the drawing says LH"
+    );
+    assert!(
+        turns(&world).iter().all(|h| *h == Some(ThreadHand::Right)),
+        "the seeded helix is right-hand"
+    );
     let mut p = thread_params();
     if let OpParams::Threading { hand, .. } = &mut p {
         *hand = ThreadHand::Left;
     }
-    history.execute(&world, EditOperationParams::new(&world, "TH1", p).expect("a legal hand"));
+    history.execute(
+        &world,
+        EditOperationParams::new(&world, "TH1", p).expect("a legal hand"),
+    );
     assert_eq!(hand_of(&world), ThreadHand::Left);
-    assert_eq!(status(&world, "TH1"), OpStatus::Stale, "the cached helix winds the old way");
-    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("regenerate"));
-    assert_eq!(status(&world, "TH1"), OpStatus::Ok, "the hand verdict is silent on its own helix");
-    assert!(turns(&world).iter().all(|h| *h == Some(ThreadHand::Left)), "regenerated left-hand");
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Stale,
+        "the cached helix winds the old way"
+    );
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "TH1").expect("regenerate"),
+    );
+    assert_eq!(
+        status(&world, "TH1"),
+        OpStatus::Ok,
+        "the hand verdict is silent on its own helix"
+    );
+    assert!(
+        turns(&world).iter().all(|h| *h == Some(ThreadHand::Left)),
+        "regenerated left-hand"
+    );
     assert!(history.undo(&world), "undo the regenerate");
     assert!(history.undo(&world), "undo the edit");
     assert_eq!(hand_of(&world), ThreadHand::Right, "the hand is back");
@@ -413,9 +573,13 @@ fn an_upward_window_refuses_at_the_create_door() {
         thread_spec: None,
         picks: Default::default(),
     };
-    let Err(err) =
-        CreateOperation::new(&world, "TB1", "TD-1732-60", SrcRef::Entity("bar".into()), params)
-    else {
+    let Err(err) = CreateOperation::new(
+        &world,
+        "TB1",
+        "TD-1732-60",
+        SrcRef::Entity("bar".into()),
+        params,
+    ) else {
         panic!("a window that cuts upward is no window");
     };
     let msg = err.to_string();
@@ -441,13 +605,24 @@ fn a_chain_of_threading_ops_stays_ok_through_save_and_load() {
     loaded.expect("loaded");
     for n in ["TH0", "TH1"] {
         assert_eq!(status(&other, n), OpStatus::Ok, "{n} after load");
-        let (a, b) = (cache(&world, n).expect("generated"), cache(&other, n).expect("loaded"));
-        assert_eq!(a.path_sig(), b.path_sig(), "{n}: the stored form signs as the generated one");
+        let (a, b) = (
+            cache(&world, n).expect("generated"),
+            cache(&other, n).expect("loaded"),
+        );
+        assert_eq!(
+            a.path_sig(),
+            b.path_sig(),
+            "{n}: the stored form signs as the generated one"
+        );
     }
     // The snap hides nothing a file could tell apart: a micron moves it.
     let mut moved = cache(&world, "TH0").expect("generated").path;
     let first = moved.moves.first_mut().expect("a move");
     first.to.y += 1e-3;
     let moved = camcraft_app::schema::Toolpath::new(moved, Vec::new());
-    assert_ne!(moved.path_sig(), cache(&world, "TH0").expect("generated").path_sig(), "a micron moves the sign");
+    assert_ne!(
+        moved.path_sig(),
+        cache(&world, "TH0").expect("generated").path_sig(),
+        "a micron moves the sign"
+    );
 }

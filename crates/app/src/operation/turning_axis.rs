@@ -10,8 +10,14 @@ use crate::tools::ToolGeom;
 /// it (`stock_sim_lathe`). `None` for every other op, and for a source
 /// no axis fits: the verdict then reads as it always did, never a
 /// guessed spindle.
-pub(super) fn lathe_axis_of(params: &OpParams, geom: &ToolGeom, facets: &[Triangle]) -> Option<LatheAxis> {
-    if params.kind().info().family() != Family::Turn || !(geom.nose_radius.is_finite() && geom.nose_radius > 0.0) {
+pub(super) fn lathe_axis_of(
+    params: &OpParams,
+    geom: &ToolGeom,
+    facets: &[Triangle],
+) -> Option<LatheAxis> {
+    if params.kind().info().family() != Family::Turn
+        || !(geom.nose_radius.is_finite() && geom.nose_radius > 0.0)
+    {
         return None;
     }
     let frame = crate::turning::profile::Frame::about(facets).ok()?;

@@ -15,8 +15,8 @@ use camcraft_app::machine::library::MachineSource;
 use camcraft_app::operation::{OpStatus, SrcRef};
 use camcraft_app::post::cnc::Record;
 use camcraft_app::posting;
-use camcraft_app::schema::PostRef;
 use camcraft_app::project::save_text;
+use camcraft_app::schema::PostRef;
 use camcraft_app::setup_mount::document_machine;
 
 fn guided_changes() -> SetupGuideDraft {
@@ -338,7 +338,10 @@ fn guided_unknown_post_is_refused_by_name_and_changes_nothing() {
     let Err(CommandError::Invalid(why)) = draft.finish(&world, &mut history) else {
         panic!("an unknown post must be refused");
     };
-    assert!(why.contains("No Such Post") && why.contains("not in the registry"), "{why}");
+    assert!(
+        why.contains("No Such Post") && why.contains("not in the registry"),
+        "{why}"
+    );
     assert_eq!(save_text(&world).expect("unchanged"), before);
 }
 
@@ -362,7 +365,10 @@ fn guided_post_that_does_not_serve_the_machine_is_refused_by_name() {
         let Err(CommandError::Invalid(why)) = draft.finish(&world, &mut history) else {
             panic!("a post that does not serve the machine must be refused");
         };
-        assert!(why.contains(lathe) && why.contains("does not serve"), "{why}");
+        assert!(
+            why.contains(lathe) && why.contains("does not serve"),
+            "{why}"
+        );
         assert_eq!(save_text(&world).expect("unchanged"), before);
     }
 }

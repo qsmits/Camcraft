@@ -20,7 +20,7 @@
 //!   a non-finite centroid or reading: class 3, never clean.
 
 use crate::geometry::{Point3, Triangle};
-use crate::stock_sim::preview::{gate_tol, pack_target, DistanceLattice};
+use crate::stock_sim::preview::{DistanceLattice, gate_tol, pack_target};
 use crate::stock_view::FieldView;
 
 /// Clean: within the gate of the model.
@@ -74,22 +74,30 @@ pub fn facet_classes(tris: &[Triangle], target: Option<&DistanceLattice>, tol: f
 /// target packed as the eye packs it, gated at the view's cell.
 #[must_use]
 pub fn mesh_classes(fv: &FieldView, tris: &[Triangle]) -> Vec<f32> {
-    let lattice = fv.target.as_ref().and_then(|t| t.field()).and_then(pack_target);
+    let lattice = fv
+        .target
+        .as_ref()
+        .and_then(|t| t.field())
+        .and_then(pack_target);
     facet_classes(tris, lattice.as_ref(), gate_tol(fv.tol, fv.cell))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stock_sim::DEV_TOL;
     use crate::geometry::cube;
-    use crate::stock_sim::{SdfField, FIELD_BAND};
+    use crate::stock_sim::DEV_TOL;
+    use crate::stock_sim::{FIELD_BAND, SdfField};
 
     #[test]
     fn the_boundaries_belong_to_clean() {
         assert_eq!(class_of(0.0, 0.01), CLEAN);
         assert_eq!(class_of(0.01, 0.01), CLEAN, "exactly the gate is clean");
-        assert_eq!(class_of(-0.01, 0.01), CLEAN, "exactly minus the gate is clean");
+        assert_eq!(
+            class_of(-0.01, 0.01),
+            CLEAN,
+            "exactly minus the gate is clean"
+        );
         assert_eq!(class_of(0.010_001, 0.01), REST);
         assert_eq!(class_of(-0.010_001, 0.01), GOUGE);
         assert_eq!(class_of(5.0, 0.01), REST);
@@ -101,7 +109,11 @@ mod tests {
         assert_eq!(class_of(f64::NAN, 0.01), UNJUDGED);
         assert_eq!(class_of(f64::INFINITY, 0.01), UNJUDGED);
         assert_eq!(class_of(f64::NEG_INFINITY, 0.01), UNJUDGED);
-        assert_eq!(class_of(0.0, f64::NAN), UNJUDGED, "a nonsense gate judges nothing");
+        assert_eq!(
+            class_of(0.0, f64::NAN),
+            UNJUDGED,
+            "a nonsense gate judges nothing"
+        );
         // A negative gate reads as zero: only an exact zero is clean.
         assert_eq!(class_of(0.0, -1.0), CLEAN);
         assert_eq!(class_of(1e-9, -1.0), REST);
@@ -121,10 +133,20 @@ mod tests {
         let model = cube(Point3::ZERO, Point3::new(10.0, 10.0, 10.0)).facets;
         let f = SdfField::from_mesh(&model, 0.5, FIELD_BAND).expect("the box signs");
         let lat = pack_target(&f).expect("the box packs");
-        let tri = |z: f64| Triangle::new(Point3::new(4.0, 4.0, z), Point3::new(6.0, 4.0, z), Point3::new(5.0, 6.0, z));
+        let tri = |z: f64| {
+            Triangle::new(
+                Point3::new(4.0, 4.0, z),
+                Point3::new(6.0, 4.0, z),
+                Point3::new(5.0, 6.0, z),
+            )
+        };
         let degenerate = Triangle::new(Point3::new(f64::NAN, 0.0, 0.0), Point3::ZERO, Point3::ZERO);
         let tol = gate_tol(DEV_TOL, 0.5);
-        let c = facet_classes(&[tri(10.0), tri(11.0), tri(9.0), degenerate], Some(&lat), tol);
+        let c = facet_classes(
+            &[tri(10.0), tri(11.0), tri(9.0), degenerate],
+            Some(&lat),
+            tol,
+        );
         assert_eq!(c, vec![CLEAN, REST, GOUGE, UNJUDGED]);
     }
 }

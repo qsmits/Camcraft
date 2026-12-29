@@ -32,13 +32,22 @@ impl Body {
     /// keeps and, before a read along a new tool axis (`keep`), itself as
     /// it stands.
     pub(super) fn memory_through(&self, frame: Frame, keep: bool) -> Vec<Kept> {
-        let mut out: Vec<Kept> =
-            self.memory.iter().map(|k| Kept { body: Arc::clone(&k.body), since: k.since.then(frame) }).collect();
+        let mut out: Vec<Kept> = self
+            .memory
+            .iter()
+            .map(|k| Kept {
+                body: Arc::clone(&k.body),
+                since: k.since.then(frame),
+            })
+            .collect();
         if keep {
             let mut was = self.clone();
             was.memory = Default::default();
             was.dex.history = None;
-            out.push(Kept { body: Arc::new(was), since: frame });
+            out.push(Kept {
+                body: Arc::new(was),
+                since: frame,
+            });
         }
         out
     }
@@ -80,7 +89,9 @@ impl Body {
                 .iter()
                 .filter_map(|k| {
                     let (q, t) = (k.since.q, k.since.t);
-                    LatticeTurn::from_matrix(q, [t.x, t.y, t.z]).ok().map(|turn| (k, turn))
+                    LatticeTurn::from_matrix(q, [t.x, t.y, t.z])
+                        .ok()
+                        .map(|turn| (k, turn))
                 })
                 .collect();
             if let Some(Ok(mut home)) = back.last().map(|(k, turn)| k.body.carry(turn)) {
@@ -119,7 +130,9 @@ impl Body {
                 let j = jx + jy * self.dex.nx;
                 let c = self.dex.center(jx, jy);
                 let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-                if let (Some((x0, x1)), Some((y0, y1))) = (cells(c.x, r.x0, r.nx), cells(c.y, r.y0, r.ny)) {
+                if let (Some((x0, x1)), Some((y0, y1))) =
+                    (cells(c.x, r.x0, r.nx), cells(c.y, r.y0, r.ny))
+                {
                     for k in (y0..=y1).flat_map(|iy| (x0..=x1).map(move |ix| ix + iy * r.nx)) {
                         if !read.empty_at(k) {
                             lo = lo.min(read.floor_at(k));

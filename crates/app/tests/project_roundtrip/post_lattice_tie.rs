@@ -11,7 +11,9 @@
 //! Gate map: covers app::project (entity, save), app::posting, cl::cl.
 
 use camcraft_app::cl::lattice;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType, SrcRef};
@@ -50,7 +52,8 @@ fn bar() -> Mesh {
 
 fn chamfer(width: f64) -> OpParams {
     let base = OpParams::Face {
-        floor_stock: 0.0, holes: Default::default(),
+        floor_stock: 0.0,
+        holes: Default::default(),
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
@@ -76,13 +79,32 @@ fn job() -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("bar", bar()));
-    let stock = SetStock::new(&world, StockShape::FromModel { source: "bar".into() }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::FromModel {
+            source: "bar".into(),
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CONE)
+        .map(|(_, t)| t)
+        .expect("catalog cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
-    let op = CreateOperation::new(&world, "OP", CONE, SrcRef::Entity("bar".into()), chamfer(0.5));
+    let op = CreateOperation::new(
+        &world,
+        "OP",
+        CONE,
+        SrcRef::Entity("bar".into()),
+        chamfer(0.5),
+    );
     h.execute(&world, op.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "OP").expect("generate"),
+    );
     posting::post_set(&world, &PostRef::Named("Haas".into()));
     world
 }
@@ -93,7 +115,9 @@ fn cached(world: &World) -> Toolpath {
 }
 
 fn program(world: &World) -> String {
-    posting::post_setup_unwritten(world).expect("the job posts").program
+    posting::post_setup_unwritten(world)
+        .expect("the job posts")
+        .program
 }
 
 /// The post's rounding: 0.001 mm, half away from zero.
@@ -102,7 +126,11 @@ fn milli(v: f64) -> i64 {
 }
 
 fn top_z(t: &Toolpath) -> f64 {
-    t.path.moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::NEG_INFINITY, f64::max)
+    t.path
+        .moves
+        .iter()
+        .flat_map(|m| [m.from.z, m.to.z])
+        .fold(f64::NEG_INFINITY, f64::max)
 }
 
 #[test]
@@ -150,14 +178,33 @@ fn a_move_just_under_a_half_micron_tie_posts_the_same_before_save_and_after_open
     loaded.expect("load");
     resaved.expect("save again");
     // The off-lattice value is a fixed point of write and parse.
-    assert_eq!(first.expect("read"), second.expect("read again"), "save, open, save: one file text");
+    assert_eq!(
+        first.expect("read"),
+        second.expect("read again"),
+        "save, open, save: one file text"
+    );
     posting::post_set(&world2, &PostRef::Named("Haas".into()));
 
-    assert_eq!(cached(&world2).path, session.path, "the opened file holds the bits of the session");
+    assert_eq!(
+        cached(&world2).path,
+        session.path,
+        "the opened file holds the bits of the session"
+    );
     let after = program(&world2);
-    let differ: Vec<_> = before.lines().zip(after.lines()).filter(|(a, b)| a != b).take(3).collect();
-    assert!(differ.is_empty(), "one job, one program: the session and the opened file differ, first at {differ:?}");
-    assert_eq!(after, before, "one job, one program: before the save and after the open");
+    let differ: Vec<_> = before
+        .lines()
+        .zip(after.lines())
+        .filter(|(a, b)| a != b)
+        .take(3)
+        .collect();
+    assert!(
+        differ.is_empty(),
+        "one job, one program: the session and the opened file differ, first at {differ:?}"
+    );
+    assert_eq!(
+        after, before,
+        "one job, one program: before the save and after the open"
+    );
 }
 
 /// The arc center is loaded as the file states it: an off-lattice
@@ -177,8 +224,16 @@ fn an_off_lattice_arc_center_opens_exact_and_saves_byte_identical() {
             shifted += 1;
         }
     }
-    assert!(shifted > 0, "fixture: the chamfer path of the round bar has arcs");
-    let off = t.path.moves.iter().filter_map(|m| m.arc).find(|a| a.center.x != lattice(a.center.x));
+    assert!(
+        shifted > 0,
+        "fixture: the chamfer path of the round bar has arcs"
+    );
+    let off = t
+        .path
+        .moves
+        .iter()
+        .filter_map(|m| m.arc)
+        .find(|a| a.center.x != lattice(a.center.x));
     assert!(off.is_some(), "fixture: an arc center is off the lattice");
     let e = model::find_by_name(&world, "OP").expect("op");
     e.entity_view(&world).set(Toolpath::new(t.path, t.warnings));
@@ -195,6 +250,14 @@ fn an_off_lattice_arc_center_opens_exact_and_saves_byte_identical() {
     loaded.expect("load");
     resaved.expect("save again");
 
-    assert_eq!(cached(&world2).path, session.path, "the opened arc centers are the session's bits");
-    assert_eq!(first.expect("read"), second.expect("read again"), "save, open, save: one file text");
+    assert_eq!(
+        cached(&world2).path,
+        session.path,
+        "the opened arc centers are the session's bits"
+    );
+    assert_eq!(
+        first.expect("read"),
+        second.expect("read again"),
+        "save, open, save: one file text"
+    );
 }

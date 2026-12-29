@@ -13,9 +13,9 @@ use super::common::law_measure::measure;
 use super::fixture::{R, STEP, parts, planned_deg, spec_round, stock};
 use super::k4_order_link::{Left, Load, cuts_path_and_plan_with, cuts_path_with, kernel_region};
 use camcraft_motion::geo2d::Point2;
+use camcraft_pathkernel::Verdict;
 use camcraft_pathkernel::load::{LoadControl, LoadStage, OverLimit, Reach, Trochoid};
 use camcraft_pathkernel::order::StartSide;
-use camcraft_pathkernel::Verdict;
 
 /// For each part and side, without load control (`None`: the K4 plan,
 /// each cut above the limit named) and with constant engagement:
@@ -57,7 +57,10 @@ fn kernel_load_control_round_the_disc_and_the_dog_bone() {
     let mut got = Vec::new();
     for (pname, part) in parts() {
         let reader = Left(stock(), part.clone());
-        for (sname, side) in [("Inside", StartSide::Inside), ("Outside", StartSide::Outside)] {
+        for (sname, side) in [
+            ("Inside", StartSide::Inside),
+            ("Outside", StartSide::Outside),
+        ] {
             let spec = spec_round(&part, planned_deg(STEP, R));
             let mut rows = Vec::new();
             for lc in [LoadControl::None, ce] {
@@ -65,24 +68,53 @@ fn kernel_load_control_round_the_disc_and_the_dog_bone() {
                 let (path, plan, _, v) = cuts_path_and_plan_with(&part, side, load_arg);
                 let r = measure(&path, &spec).unwrap();
                 let ctl = v.as_ref().and_then(|v| v.out()).unwrap();
-                let Verdict::Done { out: links, .. } = stage.read_links(&plan, &kernel_region(&part), &reader, R).unwrap() else {
+                let Verdict::Done { out: links, .. } = stage
+                    .read_links(&plan, &kernel_region(&part), &reader, R)
+                    .unwrap()
+                else {
                     panic!("the link read is done");
                 };
                 eprintln!("{pname} {sname} {lc:?}: {}", r.row());
-                eprintln!("  {} curves, {} named places; notes {:?}", ctl.set().curves().len(), ctl.over().len(), path.notes);
-                assert_eq!(r.crossings.count, 0, "{pname} {sname}: no feed crosses another");
-                assert_eq!(r.leaves.count, 0, "{pname} {sname}: each feed stays in the reach");
-                assert_eq!(r.named_lifts, r.lifts.count, "{pname} {sname}: each lift has a named reason");
+                eprintln!(
+                    "  {} curves, {} named places; notes {:?}",
+                    ctl.set().curves().len(),
+                    ctl.over().len(),
+                    path.notes
+                );
+                assert_eq!(
+                    r.crossings.count, 0,
+                    "{pname} {sname}: no feed crosses another"
+                );
+                assert_eq!(
+                    r.leaves.count, 0,
+                    "{pname} {sname}: each feed stays in the reach"
+                );
+                assert_eq!(
+                    r.named_lifts, r.lifts.count,
+                    "{pname} {sname}: each lift has a named reason"
+                );
                 // A move is named when a place of the full load record is
                 // within one tool radius: the over places of the control
                 // (#4026) and the over places of the link read (#4272).
                 let named = |q: &&Point2| {
-                    ctl.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
-                        || links.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
+                    ctl.over()
+                        .iter()
+                        .any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
+                        || links
+                            .over()
+                            .iter()
+                            .any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
                 };
                 let unnamed: Vec<&Point2> = r.over.places.iter().filter(|q| !named(q)).collect();
-                eprintln!("  unnamed over moves at {:?}", unnamed.iter().take(6).collect::<Vec<_>>());
-                rows.push([r.over.count as u32, r.worst_deg.round() as u32, unnamed.len() as u32]);
+                eprintln!(
+                    "  unnamed over moves at {:?}",
+                    unnamed.iter().take(6).collect::<Vec<_>>()
+                );
+                rows.push([
+                    r.over.count as u32,
+                    r.worst_deg.round() as u32,
+                    unnamed.len() as u32,
+                ]);
             }
             got.push((pname, sname, rows[0], rows[1]));
         }
@@ -110,13 +142,21 @@ fn every_over_move_on_the_outside_rows_is_named() {
             let load_arg: Load = Some((&stage, lc, &reader));
             let (path, plan, _, v) = cuts_path_and_plan_with(&part, StartSide::Outside, load_arg);
             let ctl = v.as_ref().and_then(|v| v.out()).unwrap();
-            let Verdict::Done { out: links, .. } = stage.read_links(&plan, &kernel_region(&part), &reader, R).unwrap() else {
+            let Verdict::Done { out: links, .. } = stage
+                .read_links(&plan, &kernel_region(&part), &reader, R)
+                .unwrap()
+            else {
                 panic!("the link read is done");
             };
             let r = measure(&path, &spec).unwrap();
             let named = |q: &&Point2| {
-                ctl.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
-                    || links.over().iter().any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
+                ctl.over()
+                    .iter()
+                    .any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
+                    || links
+                        .over()
+                        .iter()
+                        .any(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= R)
             };
             let unnamed: Vec<&Point2> = r.over.places.iter().filter(|q| !named(q)).collect();
             for q in unnamed.iter().take(8) {
@@ -132,7 +172,10 @@ fn every_over_move_on_the_outside_rows_is_named() {
                     .filter(|o| (o.at().x - q.x).hypot(o.at().y - q.y) <= 2.0 * R)
                     .map(OverLimit::reason)
                     .collect();
-                eprintln!("#4260 {pname} {lc_name}: unnamed at ({:.3}, {:.3}); cut reads within 0.6: {:?}; link names within 8: {:?}", q.x, q.y, cut_near, link_named);
+                eprintln!(
+                    "#4260 {pname} {lc_name}: unnamed at ({:.3}, {:.3}); cut reads within 0.6: {:?}; link names within 8: {:?}",
+                    q.x, q.y, cut_near, link_named
+                );
             }
             assert!(
                 unnamed.is_empty(),
@@ -157,11 +200,23 @@ fn a_trochoidal_pitch_above_the_limit_is_said_on_the_status_line() {
     let said = |pitch: f64| {
         let lc = LoadControl::Trochoidal(Trochoid::new(6.0, pitch).unwrap());
         let (path, _, v) = cuts_path_with(part, StartSide::Inside, Some((&stage, lc, &reader)));
-        assert!(v.is_some_and(|v| v.out().is_some()), "the load stage gives its curves");
-        path.notes.into_iter().filter(|n| n.contains("trochoidal pitch is limited")).collect::<Vec<_>>()
+        assert!(
+            v.is_some_and(|v| v.out().is_some()),
+            "the load stage gives its curves"
+        );
+        path.notes
+            .into_iter()
+            .filter(|n| n.contains("trochoidal pitch is limited"))
+            .collect::<Vec<_>>()
     };
     let limited = said(3.0);
     assert_eq!(limited.len(), 1, "{limited:?}");
-    assert!(limited[0].contains("limited to 2.000 mm") && limited[0].contains("asked 3.000 mm"), "{limited:?}");
-    assert!(said(1.5).is_empty(), "a pitch within the limit is flown as asked");
+    assert!(
+        limited[0].contains("limited to 2.000 mm") && limited[0].contains("asked 3.000 mm"),
+        "{limited:?}"
+    );
+    assert!(
+        said(1.5).is_empty(),
+        "a pitch within the limit is flown as asked"
+    );
 }

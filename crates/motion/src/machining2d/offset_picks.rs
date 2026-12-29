@@ -38,8 +38,7 @@ use super::pass_start::StartSide;
 use super::pocket::PocketParams;
 
 /// The note of a pick whose Z the Offset does not read.
-pub const OFFSET_PICK_Z_UNREAD: &str =
-    "start / exit point: the 2D Offset reads the X and Y of a pick - each level descends at the start point and leaves at the exit point, so the pick's Z is not read";
+pub const OFFSET_PICK_Z_UNREAD: &str = "start / exit point: the 2D Offset reads the X and Y of a pick - each level descends at the start point and leaves at the exit point, so the pick's Z is not read";
 
 /// Room for lattice rounding when a move's Z is compared with a level.
 const Z_EPS: f64 = 1e-6;
@@ -60,7 +59,9 @@ pub fn offset_picked_on(
     seam: &LevelSeam,
 ) -> Result<Toolpath, GenError> {
     let mut path = match avoid {
-        Some(spec) => super::pocket_avoid::pocket_avoid_seated_on(region, p, &[], spec, relief, side, seam)?,
+        Some(spec) => {
+            super::pocket_avoid::pocket_avoid_seated_on(region, p, &[], spec, relief, side, seam)?
+        }
         None => super::pocket::pocket_seated_on(region, p, &[], relief, side, seam)?,
     };
     if seam.is_empty() {
@@ -75,7 +76,12 @@ pub fn offset_picked_on(
 
 /// Seat one level's passes (cutter-centre XY walks, first to last) under
 /// the picks. An empty seam leaves them as they are.
-pub(super) fn seat(seam: &LevelSeam, passes: &mut [Vec<Point2>], z: f64, d: f64) -> Result<(), GenError> {
+pub(super) fn seat(
+    seam: &LevelSeam,
+    passes: &mut [Vec<Point2>],
+    z: f64,
+    d: f64,
+) -> Result<(), GenError> {
     if seam.is_empty() || passes.is_empty() {
         return Ok(());
     }
@@ -123,7 +129,9 @@ fn held(path: &Toolpath, p: &PocketParams, seam: &LevelSeam) -> Result<(), GenEr
     if let Some(s) = seam.start {
         for z in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)? {
             // A level that "Do not touch" blocks whole has no entry.
-            let Some(at) = entry_of(path, z) else { continue };
+            let Some(at) = entry_of(path, z) else {
+                continue;
+            };
             // The Arc entry's plunge stands in air. The pick holds the
             // point where the flat arc meets the ring, not that plunge.
             if dist(at, s) > lim && arc_meet(path, z).is_none_or(|j| dist(j, s) > lim) {
@@ -140,7 +148,11 @@ fn held(path: &Toolpath, p: &PocketParams, seam: &LevelSeam) -> Result<(), GenEr
         }
     }
     if let Some(e) = seam.exit
-        && let Some(end) = path.moves.iter().rev().find(|m| m.feed.is_some() && (m.from.z - m.to.z).abs() <= Z_EPS)
+        && let Some(end) = path
+            .moves
+            .iter()
+            .rev()
+            .find(|m| m.feed.is_some() && (m.from.z - m.to.z).abs() <= Z_EPS)
     {
         let at = Point2::new(end.to.x, end.to.y);
         if dist(at, e) > lim {
@@ -161,7 +173,10 @@ fn held(path: &Toolpath, p: &PocketParams, seam: &LevelSeam) -> Result<(), GenEr
 /// start of the unbroken run of falling moves that arrives there.
 fn entry_of(path: &Toolpath, z: f64) -> Option<Point2> {
     let falls = |k: usize| path.moves.get(k).is_some_and(|m| m.to.z < m.from.z - Z_EPS);
-    let mut k = path.moves.iter().position(|m| m.to.z <= z + Z_EPS && m.from.z > z + Z_EPS)?;
+    let mut k = path
+        .moves
+        .iter()
+        .position(|m| m.to.z <= z + Z_EPS && m.from.z > z + Z_EPS)?;
     while k > 0 && falls(k - 1) {
         k -= 1;
     }

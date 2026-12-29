@@ -38,7 +38,7 @@ use crate::model;
 use crate::turning::{self, BladeLeg};
 use crate::verify::Warning;
 
-use super::{material_of, OpParams, SrcRef};
+use super::{OpParams, SrcRef, material_of};
 
 /// The blade family the composed scan judges (module header): one
 /// full-width band each, the boxcar's own vocabulary.
@@ -64,9 +64,7 @@ struct Ask {
 /// block is pinned through its setup too.
 fn shares(src: &SrcRef, setup: Option<&str>, ask: &Ask) -> bool {
     *src == ask.src
-        && (!matches!(src, SrcRef::Stock)
-            || ask.setup.is_none()
-            || setup == ask.setup.as_deref())
+        && (!matches!(src, SrcRef::Stock) || ask.setup.is_none() || setup == ask.setup.as_deref())
 }
 
 /// One gate line per ask the program cannot meet - the contract
@@ -120,7 +118,10 @@ pub(crate) fn probe_problems(world: &World) -> Vec<String> {
         // blocks: a judge that cannot measure never reports
         // silence (law (b), everywhere).
         Err(err) => {
-            return vec![format!("probe ask on {}: the part is unresolvable: {err}", head.name)];
+            return vec![format!(
+                "probe ask on {}: the part is unresolvable: {err}",
+                head.name
+            )];
         }
     };
     // The legs, in program order: every blade cut of this part. The
@@ -140,8 +141,8 @@ pub(crate) fn probe_problems(world: &World) -> Vec<String> {
                 "{name}: a blade of this part lost its toolpath - the composed part is unmeasurable"
             )];
         };
-        let Some(tool) = model::find_by_name(world, &op.tool)
-            .and_then(|t| model::tool_of(world, &t))
+        let Some(tool) =
+            model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
         else {
             return vec![format!(
                 "{name}: the blade's width is the tool's - '{}' is not in the library, and the composed part is unmeasurable",
@@ -161,13 +162,18 @@ pub(crate) fn probe_problems(world: &World) -> Vec<String> {
     }
     let refs: Vec<BladeLeg> = legs
         .iter()
-        .map(|(_, _, path, width)| BladeLeg { path, width: *width })
+        .map(|(_, _, path, width)| BladeLeg {
+            path,
+            width: *width,
+        })
         .collect();
     let mut out = Vec::new();
     // #904: on a model imported coarser than promised the composed
     // scan's gouge clause gives the excess back; an ask the excess uses
     // up is refused by name at the fidelity clause (`floor_of`).
-    for w in turning::blade_program_warnings_excess(&material.facets, &refs, budget, material.excess) {
+    for w in
+        turning::blade_program_warnings_excess(&material.facets, &refs, budget, material.excess)
+    {
         match w {
             // The part's deviation, whichever clause was worse - a
             // probe reads the surface off the model either way.

@@ -18,7 +18,10 @@ use camcraft_app::{project, setup_post_options};
 const OLD_NAMES: [&str; 2] = ["Agie native wire EDM", "Native wire EDM job files"];
 
 fn tmp_path(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("camcraft_alias_{tag}_{}.camproj", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "camcraft_alias_{tag}_{}.camproj",
+        std::process::id()
+    ))
 }
 
 #[test]
@@ -28,7 +31,10 @@ fn the_new_name_is_listed_and_the_old_names_are_not() {
     assert!(posting::BUILTINS.iter().any(|(n, _)| *n == agie::POST));
     for old in OLD_NAMES {
         assert!(!posting::WIRE_POSTS.contains(&old), "{old} is listed");
-        assert!(posting::BUILTINS.iter().all(|(n, _)| *n != old), "{old} is a registry name");
+        assert!(
+            posting::BUILTINS.iter().all(|(n, _)| *n != old),
+            "{old} is a registry name"
+        );
     }
 }
 
@@ -37,14 +43,29 @@ fn the_alias_table_resolves_both_old_names() {
     let olds: Vec<&str> = aliases::POST_ALIASES.iter().map(|(old, _)| *old).collect();
     assert_eq!(olds, OLD_NAMES);
     for (old, new) in aliases::POST_ALIASES {
-        assert!(posting::BUILTINS.iter().any(|(n, _)| n == new), "{new} is not a registry name");
+        assert!(
+            posting::BUILTINS.iter().any(|(n, _)| n == new),
+            "{new} is not a registry name"
+        );
         assert_eq!(aliases::current_name(old), *new);
-        assert_eq!(aliases::current_ref(PostRef::Named((*old).into())), PostRef::Named((*new).into()));
-        assert_eq!(aliases::current_key(&format!("builtin:{old}")), format!("builtin:{new}"));
+        assert_eq!(
+            aliases::current_ref(PostRef::Named((*old).into())),
+            PostRef::Named((*new).into())
+        );
+        assert_eq!(
+            aliases::current_key(&format!("builtin:{old}")),
+            format!("builtin:{new}")
+        );
     }
-    assert_eq!(aliases::current_name("Generic ISO Wire EDM"), "Generic ISO Wire EDM");
+    assert_eq!(
+        aliases::current_name("Generic ISO Wire EDM"),
+        "Generic ISO Wire EDM"
+    );
     assert_eq!(aliases::current_key("builtin:Fanuc"), "builtin:Fanuc");
-    assert_eq!(aliases::current_key("file:Native wire EDM job files"), "file:Native wire EDM job files");
+    assert_eq!(
+        aliases::current_key("file:Native wire EDM job files"),
+        "file:Native wire EDM job files"
+    );
 }
 
 #[test]
@@ -55,15 +76,27 @@ fn each_old_name_selects_the_new_post_by_command_script_and_lookup() {
         // A script or MCP `cps` with the old name resolves to the new name.
         let (post, text) = posting::resolve_cps(old).expect("the alias resolves");
         assert_eq!(post, PostRef::Named(agie::POST.into()));
-        assert_eq!(text, posting::builtin_post_text(agie::POST).expect("the post text reads"));
+        assert_eq!(
+            text,
+            posting::builtin_post_text(agie::POST).expect("the post text reads")
+        );
 
         // The command stores the registry name; undo restores the previous post.
         let world = camcraft_app::world::new_world();
         let before = posting::document_post_of(&world);
         let mut h = History::default();
-        h.execute(&world, SelectPost::new(&world, PostRef::Named(old.into())).expect("the alias selects"));
-        assert_eq!(posting::document_post_of(&world), PostRef::Named(agie::POST.into()));
-        assert_eq!(posting::post_ref_label(&posting::document_post_of(&world)), format!("{} (built-in)", agie::POST));
+        h.execute(
+            &world,
+            SelectPost::new(&world, PostRef::Named(old.into())).expect("the alias selects"),
+        );
+        assert_eq!(
+            posting::document_post_of(&world),
+            PostRef::Named(agie::POST.into())
+        );
+        assert_eq!(
+            posting::post_ref_label(&posting::document_post_of(&world)),
+            format!("{} (built-in)", agie::POST)
+        );
         assert!(
             SelectPost::new(&world, PostRef::Named(agie::POST.into())).is_err(),
             "the alias and the name are the same post"
@@ -77,10 +110,15 @@ fn each_old_name_selects_the_new_post_by_command_script_and_lookup() {
 fn a_project_saved_with_each_old_name_opens_and_saves_the_new_name() {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, SelectPost::new(&world, PostRef::Named(agie::POST.into())).expect("select"));
+    h.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named(agie::POST.into())).expect("select"),
+    );
     let key = format!("builtin:{}", agie::POST);
     let ov = BTreeMap::from([("separationLengthMm".to_owned(), OptionValue::Float(1.0))]);
-    let map = PostScriptOptions { by_post: BTreeMap::from([(key.clone(), ov.clone())]) };
+    let map = PostScriptOptions {
+        by_post: BTreeMap::from([(key.clone(), ov.clone())]),
+    };
     let cmd = SetPostScriptOptions::new(&world, map).expect("options");
     cmd.apply(&world);
     let p = tmp_path("current");
@@ -97,12 +135,22 @@ fn a_project_saved_with_each_old_name_opens_and_saves_the_new_name() {
 
         let opened = camcraft_app::world::new_world();
         project::open(&opened, &old_text).expect("a project with the old name opens");
-        assert_eq!(posting::document_post_of(&opened), PostRef::Named(agie::POST.into()));
+        assert_eq!(
+            posting::document_post_of(&opened),
+            PostRef::Named(agie::POST.into())
+        );
         // The script resolves here; `agie_native::legacy_name` posts the
         // opened project and compares its job files with the goldens.
-        assert!(posting::script_source(&opened).is_ok(), "the old project resolves the shipped script");
+        assert!(
+            posting::script_source(&opened).is_ok(),
+            "the old project resolves the shipped script"
+        );
         let doc = setup_post_options::script_document(&opened);
-        assert_eq!(doc.for_post(&key), &ov, "the option under the old key moves to the new key");
+        assert_eq!(
+            doc.for_post(&key),
+            &ov,
+            "the option under the old key moves to the new key"
+        );
         assert!(doc.by_post.keys().all(|k| !k.contains(old)));
 
         // A save after the open writes the new name only.
@@ -119,7 +167,9 @@ fn a_project_saved_with_each_old_name_opens_and_saves_the_new_name() {
 fn an_option_map_under_each_old_key_normalizes_to_the_new_key() {
     for old in OLD_NAMES {
         let ov = BTreeMap::from([("separationLengthMm".to_owned(), OptionValue::Float(1.0))]);
-        let mut map = PostScriptOptions { by_post: BTreeMap::from([(format!("builtin:{old}"), ov.clone())]) };
+        let mut map = PostScriptOptions {
+            by_post: BTreeMap::from([(format!("builtin:{old}"), ov.clone())]),
+        };
         map.normalize();
         assert_eq!(map.for_post(&format!("builtin:{}", agie::POST)), &ov);
         assert_eq!(map.by_post.len(), 1);
@@ -128,7 +178,9 @@ fn an_option_map_under_each_old_key_normalizes_to_the_new_key() {
 
 /// The text files under `dir`, recursively.
 fn text_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in entries.flatten() {
         let p = e.path();
         if p.is_dir() {
@@ -151,14 +203,24 @@ fn no_source_text_names_the_post_native_wire_edm() {
         text_files(&root.join(dir), &mut files);
     }
     files.push(root.join("assets/posts/agie-native.cps"));
-    assert!(files.len() > 100, "the source tree was not found under {}", root.display());
+    assert!(
+        files.len() > 100,
+        "the source tree was not found under {}",
+        root.display()
+    );
     let kept = ["posting_aliases.rs", "report.rs"];
     for f in &files {
         let text = std::fs::read_to_string(f).unwrap_or_default();
-        let keep = f.file_name().and_then(|n| n.to_str()).is_some_and(|n| kept.contains(&n));
+        let keep = f
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| kept.contains(&n));
         for (n, line) in text.lines().enumerate() {
             let lower = line.to_lowercase();
-            if keep && (line.contains("\"Agie native wire EDM\"") || line.contains("\"Native wire EDM job files\"")) {
+            if keep
+                && (line.contains("\"Agie native wire EDM\"")
+                    || line.contains("\"Native wire EDM job files\""))
+            {
                 continue;
             }
             assert!(

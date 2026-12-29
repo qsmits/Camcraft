@@ -11,8 +11,10 @@
 //! Gate map (#7523): covers app::operation, sim::verify, motion::multiaxis.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CommandError, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{feature, quat_from_axis_angle, Mesh, Point3, Triangle};
+use camcraft_app::commands::{
+    AddTool, CommandError, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, feature, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::multiaxis::RotaryLinkStyle;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
@@ -34,16 +36,33 @@ fn turned_bar() -> Vec<Triangle> {
         Point3::new(x, r * a.cos(), r * a.sin())
     };
     let mut t = Vec::new();
-    for (x0, r0, x1, r1) in [(0.0, 2.5, 4.0, 2.5), (4.0, 2.5, 5.5, 2.0), (5.5, 2.0, 9.0, 2.0)] {
+    for (x0, r0, x1, r1) in [
+        (0.0, 2.5, 4.0, 2.5),
+        (4.0, 2.5, 5.5, 2.0),
+        (5.5, 2.0, 9.0, 2.0),
+    ] {
         for k in 0..N {
-            let (a, b, c, d) = (ring(r0, x0, k), ring(r0, x0, k + 1), ring(r1, x1, k + 1), ring(r1, x1, k));
+            let (a, b, c, d) = (
+                ring(r0, x0, k),
+                ring(r0, x0, k + 1),
+                ring(r1, x1, k + 1),
+                ring(r1, x1, k),
+            );
             t.push(Triangle::new(a, b, c));
             t.push(Triangle::new(a, c, d));
         }
     }
     for k in 0..N {
-        t.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), ring(2.5, 0.0, k + 1), ring(2.5, 0.0, k)));
-        t.push(Triangle::new(Point3::new(9.0, 0.0, 0.0), ring(2.0, 9.0, k), ring(2.0, 9.0, k + 1)));
+        t.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            ring(2.5, 0.0, k + 1),
+            ring(2.5, 0.0, k),
+        ));
+        t.push(Triangle::new(
+            Point3::new(9.0, 0.0, 0.0),
+            ring(2.0, 9.0, k),
+            ring(2.0, 9.0, k + 1),
+        ));
     }
     t
 }
@@ -65,8 +84,16 @@ fn stadium_bar() -> Vec<Triangle> {
     for j in 0..m {
         f.push(Triangle::new(at(0.0, j), at(9.0, j + 1), at(9.0, j)));
         f.push(Triangle::new(at(0.0, j), at(0.0, j + 1), at(9.0, j + 1)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), at(0.0, j + 1), at(0.0, j)));
-        f.push(Triangle::new(Point3::new(9.0, 0.0, 0.0), at(9.0, j), at(9.0, j + 1)));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            at(0.0, j + 1),
+            at(0.0, j),
+        ));
+        f.push(Triangle::new(
+            Point3::new(9.0, 0.0, 0.0),
+            at(9.0, j),
+            at(9.0, j + 1),
+        ));
     }
     f
 }
@@ -95,7 +122,11 @@ fn flow() -> OpParams {
 
 /// The catalog tool at half its size (a 3 mm cutter).
 fn half(name: &str) -> camcraft_app::tools::Tool {
-    let mut t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     (t.diameter, t.corner_r, t.shank_d) = (0.5 * t.diameter, 0.5 * t.corner_r, 0.5 * t.shank_d);
     t
 }
@@ -108,8 +139,14 @@ fn end_rims(world: &World) -> Vec<GeoSel> {
         .iter()
         .map(|&x| {
             let on = |p: &[f64; 3]| (p[0] - x).abs() < 1e-6 && (p[1] != 0.0 || p[2] != 0.0);
-            let c = feature::chains(&f).into_iter().find(|c| c.closed && feature::chain_points(&f, c).iter().all(on)).expect("an end rim");
-            GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }
+            let c = feature::chains(&f)
+                .into_iter()
+                .find(|c| c.closed && feature::chain_points(&f, c).iter().all(on))
+                .expect("an end rim");
+            GeoSel {
+                entity: "bar".into(),
+                feature: FeatureSel::Chain(c.id),
+            }
         })
         .collect()
 }
@@ -119,14 +156,41 @@ fn end_rims(world: &World) -> Vec<GeoSel> {
 fn run(tool: &str, op: OpParams, bar: Vec<Triangle>) -> Result<Toolpath, String> {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, tool, half(tool)).expect("tool"));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
+    h.execute(
+        &world,
+        AddTool::new(&world, tool, half(tool)).expect("tool"),
+    );
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    };
     // A coaxial round blank a hair over the part, no longer than it.
-    let rho = bar.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| p.y.hypot(p.z)).fold(0.0, f64::max);
-    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 2.0 * rho + 0.2, height: 9.0 }, loc).expect("bar stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar)));
+    let rho = bar
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .map(|p| p.y.hypot(p.z))
+        .fold(0.0, f64::max);
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Cylinder {
+                diameter: 2.0 * rho + 0.2,
+                height: 9.0,
+            },
+            loc,
+        )
+        .expect("bar stock"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(bar)),
+    );
     let picks = end_rims(&world);
-    h.execute(&world, CreateOperation::new(&world, "OP", tool, SrcRef::Selection(picks), op).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "OP", tool, SrcRef::Selection(picks), op).expect("create"),
+    );
     match GenerateOperation::new(&world, "OP") {
         Ok(g) => h.execute(&world, g),
         Err(CommandError::Machining(msg)) => return Err(msg),
@@ -134,23 +198,70 @@ fn run(tool: &str, op: OpParams, bar: Vec<Triangle>) -> Result<Toolpath, String>
     }
     let e = model::find_by_name(&world, "OP").expect("op");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
-    let post = camcraft_app::posting::post_setup_unwritten(&world).map(|_| ()).expect_err("a flat or bull-nose program is held");
-    assert!(post.contains("flat or bull-nose rest unmeasured"), "{tool}: {post}");
+    let post = camcraft_app::posting::post_setup_unwritten(&world)
+        .map(|_| ())
+        .expect_err("a flat or bull-nose program is held");
+    assert!(
+        post.contains("flat or bull-nose rest unmeasured"),
+        "{tool}: {post}"
+    );
     Ok(model::toolpath_of(&world, &e).expect("cached"))
 }
 
 /// The verifier judged the real cutter: no gouge, nothing "not judged",
 /// and the only blocking finding is the rest it does not measure yet.
 fn judged_clean_and_held(c: &Toolpath, tool: &str) {
-    let gouge: Vec<_> = c.warnings.iter().filter(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. })).collect();
-    assert!(gouge.is_empty(), "{tool}: the real cutter gouges: {gouge:?}");
-    let unjudged: Vec<_> = c.warnings.iter().filter(|w| matches!(w, Warning::EnvelopeUnjudged { .. })).collect();
-    assert!(unjudged.is_empty(), "{tool}: the program is read, not skipped: {unjudged:?}");
-    assert!(c.warnings.iter().any(|w| matches!(w, Warning::RestUnjudged { .. }) && w.blocks_post()), "{tool}: the rest holds the post: {:?}", c.warnings);
-    let other: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post() && !matches!(w, Warning::RestUnjudged { .. })).collect();
-    assert!(other.is_empty(), "{tool}: no other blocking finding: {other:?}");
-    assert!(c.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count() > 100, "{tool}: the passes cut");
-    assert!(c.path.notes.iter().any(|n| n.contains("Rotary Flow: cut with")), "{tool}: {:?}", c.path.notes);
+    let gouge: Vec<_> = c
+        .warnings
+        .iter()
+        .filter(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. }))
+        .collect();
+    assert!(
+        gouge.is_empty(),
+        "{tool}: the real cutter gouges: {gouge:?}"
+    );
+    let unjudged: Vec<_> = c
+        .warnings
+        .iter()
+        .filter(|w| matches!(w, Warning::EnvelopeUnjudged { .. }))
+        .collect();
+    assert!(
+        unjudged.is_empty(),
+        "{tool}: the program is read, not skipped: {unjudged:?}"
+    );
+    assert!(
+        c.warnings
+            .iter()
+            .any(|w| matches!(w, Warning::RestUnjudged { .. }) && w.blocks_post()),
+        "{tool}: the rest holds the post: {:?}",
+        c.warnings
+    );
+    let other: Vec<_> = c
+        .warnings
+        .iter()
+        .filter(|w| w.blocks_post() && !matches!(w, Warning::RestUnjudged { .. }))
+        .collect();
+    assert!(
+        other.is_empty(),
+        "{tool}: no other blocking finding: {other:?}"
+    );
+    assert!(
+        c.path
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .count()
+            > 100,
+        "{tool}: the passes cut"
+    );
+    assert!(
+        c.path
+            .notes
+            .iter()
+            .any(|n| n.contains("Rotary Flow: cut with")),
+        "{tool}: {:?}",
+        c.path.notes
+    );
 }
 
 #[test]
@@ -164,13 +275,16 @@ fn a_flat_end_mill_and_a_bull_nose_flow_the_turned_bar_judged_on_their_real_shap
 #[test]
 fn a_flat_end_mill_and_a_bull_nose_flow_the_flatted_bar_judged_on_their_real_shape() {
     for tool in ["EM-0600-4FL", "BB-0600-R1"] {
-        let c = run(tool, flow(), stadium_bar()).unwrap_or_else(|e| panic!("{tool} generates: {e}"));
+        let c =
+            run(tool, flow(), stadium_bar()).unwrap_or_else(|e| panic!("{tool} generates: {e}"));
         judged_clean_and_held(&c, tool);
     }
 }
 
 fn refusal(tool: &str, op: OpParams) -> String {
-    run(tool, op, turned_bar()).map(|c| c.path.moves.len()).expect_err("a refusal by name")
+    run(tool, op, turned_bar())
+        .map(|c| c.path.moves.len())
+        .expect_err("a refusal by name")
 }
 
 /// Each setting the seat does not prove, set on the app's own operation,
@@ -182,17 +296,57 @@ fn the_settings_the_seat_does_not_prove_are_refused_by_name_through_the_app() {
         f(&mut op);
         op
     };
-    let leave = |o: &mut OpParams| if let OpParams::RotaryFlow { stock_to_leave, .. } = o { *stock_to_leave = 0.2 };
-    let lead = |o: &mut OpParams| if let OpParams::RotaryFlow { lead_deg, .. } = o { *lead_deg = 5.0 };
-    let shift = |o: &mut OpParams| if let OpParams::RotaryFlow { lateral_shift, .. } = o { *lateral_shift = 0.5 };
-    let lap = |o: &mut OpParams| if let OpParams::RotaryFlow { link_style, .. } = o { *link_style = RotaryLinkStyle::SpiralLap };
-    let down = |o: &mut OpParams| if let OpParams::RotaryFlow { stepdown, .. } = o { *stepdown = Some(0.5) };
+    let leave = |o: &mut OpParams| {
+        if let OpParams::RotaryFlow { stock_to_leave, .. } = o {
+            *stock_to_leave = 0.2
+        }
+    };
+    let lead = |o: &mut OpParams| {
+        if let OpParams::RotaryFlow { lead_deg, .. } = o {
+            *lead_deg = 5.0
+        }
+    };
+    let shift = |o: &mut OpParams| {
+        if let OpParams::RotaryFlow { lateral_shift, .. } = o {
+            *lateral_shift = 0.5
+        }
+    };
+    let lap = |o: &mut OpParams| {
+        if let OpParams::RotaryFlow { link_style, .. } = o {
+            *link_style = RotaryLinkStyle::SpiralLap
+        }
+    };
+    let down = |o: &mut OpParams| {
+        if let OpParams::RotaryFlow { stepdown, .. } = o {
+            *stepdown = Some(0.5)
+        }
+    };
     for (tool, op, want) in [
-        ("EM-0600-4FL", with(&leave), "Rotary Flow with a flat end mill: a stock to leave"),
-        ("BB-0600-R1", with(&lead), "Rotary Flow with a bull-nose tool: a lead or lag angle"),
-        ("EM-0600-4FL", with(&shift), "Rotary Flow with a flat end mill: a lateral shift"),
-        ("EM-0600-4FL", with(&lap), "Rotary Flow with a flat end mill: a spiral link style"),
-        ("BB-0600-R1", with(&down), "Rotary Flow with a bull-nose tool: a stepdown"),
+        (
+            "EM-0600-4FL",
+            with(&leave),
+            "Rotary Flow with a flat end mill: a stock to leave",
+        ),
+        (
+            "BB-0600-R1",
+            with(&lead),
+            "Rotary Flow with a bull-nose tool: a lead or lag angle",
+        ),
+        (
+            "EM-0600-4FL",
+            with(&shift),
+            "Rotary Flow with a flat end mill: a lateral shift",
+        ),
+        (
+            "EM-0600-4FL",
+            with(&lap),
+            "Rotary Flow with a flat end mill: a spiral link style",
+        ),
+        (
+            "BB-0600-R1",
+            with(&down),
+            "Rotary Flow with a bull-nose tool: a stepdown",
+        ),
     ] {
         let msg = refusal(tool, op);
         assert!(msg.contains(want), "{want}: {msg}");

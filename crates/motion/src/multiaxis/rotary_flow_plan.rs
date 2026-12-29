@@ -36,7 +36,7 @@ use super::axis::Axis;
 use super::radial_drop::RadialDrop;
 use super::rotary_flow_pass::flow_pass;
 use super::rotary_flow_ramp::SeamLink;
-use super::rotary_flow_sense::{orient_band, SenseCtx};
+use super::rotary_flow_sense::{SenseCtx, orient_band};
 use super::rotary_flow_spiral::SpiralOut;
 use super::rotary_flow_unwrap::{Basis, Unwrapped};
 
@@ -120,7 +120,10 @@ impl PatternMemo {
 
 /// The band's passes: the memo's own where it holds one under the same
 /// key, else planned (and kept, when there is a memo).
-pub(super) fn plan_band(memo: Option<&PatternMemo>, w: &Passes<'_>) -> Result<Rc<BandPattern>, GenError> {
+pub(super) fn plan_band(
+    memo: Option<&PatternMemo>,
+    w: &Passes<'_>,
+) -> Result<Rc<BandPattern>, GenError> {
     held_or(memo, w, false, || plan(w))
 }
 
@@ -133,7 +136,12 @@ pub(super) fn plan_wind(
 ) -> Result<Rc<BandPattern>, GenError> {
     held_or(memo, w, true, || {
         let out = wind()?;
-        Ok(BandPattern { band: vec![out.centers], forward: vec![true], capped: out.depth_capped, seams: OnceCell::new() })
+        Ok(BandPattern {
+            band: vec![out.centers],
+            forward: vec![true],
+            capped: out.depth_capped,
+            seams: OnceCell::new(),
+        })
     })
 }
 
@@ -143,7 +151,9 @@ fn held_or(
     wind: bool,
     plan: impl FnOnce() -> Result<BandPattern, GenError>,
 ) -> Result<Rc<BandPattern>, GenError> {
-    let Some(memo) = memo else { return plan().map(Rc::new) };
+    let Some(memo) = memo else {
+        return plan().map(Rc::new);
+    };
     let key = Key::of(w, wind);
     if let Some((_, hit)) = memo.held.borrow().iter().find(|(k, _)| *k == key) {
         return Ok(Rc::clone(hit));
@@ -160,12 +170,28 @@ fn plan(w: &Passes<'_>) -> Result<BandPattern, GenError> {
     let mut capped = false;
     for i in w.passes.clone() {
         let t = i as f64 / (w.count - 1) as f64;
-        let out = flow_pass(w.ax, w.basis, w.facets, w.boxes, w.a, w.b, t, w.r, w.tol_chord, w.drop)?;
+        let out = flow_pass(
+            w.ax,
+            w.basis,
+            w.facets,
+            w.boxes,
+            w.a,
+            w.b,
+            t,
+            w.r,
+            w.tol_chord,
+            w.drop,
+        )?;
         capped |= out.depth_capped;
         band.push(out.centers);
     }
     let forward = orient_band(w.sense, &mut band, w.climb, w.k + 1)?;
-    Ok(BandPattern { band, forward, capped, seams: OnceCell::new() })
+    Ok(BandPattern {
+        band,
+        forward,
+        capped,
+        seams: OnceCell::new(),
+    })
 }
 
 #[cfg(test)]

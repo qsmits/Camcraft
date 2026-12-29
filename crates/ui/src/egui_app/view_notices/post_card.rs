@@ -46,8 +46,14 @@ pub(crate) fn stage_text(p: &PostProgress) -> String {
 /// The heights of the three lines, known before they are drawn.
 fn line_heights(ui: &Ui) -> [f32; 3] {
     let t = Tokens::get();
-    let words = ui.fonts_mut(|f| f.row_height(&FontId::proportional(t.font_label))).ceil();
-    [t.control_height.max(ui.spacing().interact_size.y), words, t.space_6]
+    let words = ui
+        .fonts_mut(|f| f.row_height(&FontId::proportional(t.font_label)))
+        .ceil();
+    [
+        t.control_height.max(ui.spacing().interact_size.y),
+        words,
+        t.space_6,
+    ]
 }
 
 /// The three lines of a post: the file, the time and Cancel; the stage;
@@ -56,12 +62,20 @@ pub(crate) fn post_row(ui: &mut Ui, p: &PostProgress, cancel: &str) -> bool {
     let [first, words, meter] = line_heights(ui);
     let width = ui.available_width();
     ui.vertical(|ui| {
-        let stop = ui.allocate_ui(vec2(width, first), |ui| file_line(ui, p, cancel)).inner;
-        ui.allocate_ui_with_layout(vec2(width, words), Layout::left_to_right(Align::Center), |ui| {
-            ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-            text(ui, &stage_text(p), Text::Inline);
+        let stop = ui
+            .allocate_ui(vec2(width, first), |ui| file_line(ui, p, cancel))
+            .inner;
+        ui.allocate_ui_with_layout(
+            vec2(width, words),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                text(ui, &stage_text(p), Text::Inline);
+            },
+        );
+        ui.allocate_ui(vec2(width, meter), |ui| {
+            progress(ui, cancel, p.reading.fraction())
         });
-        ui.allocate_ui(vec2(width, meter), |ui| progress(ui, cancel, p.reading.fraction()));
         stop
     })
     .inner
@@ -70,27 +84,42 @@ pub(crate) fn post_row(ui: &mut Ui, p: &PostProgress, cancel: &str) -> bool {
 /// The time and Cancel keep their natural width; a long file name is cut.
 /// A post that is stopping has no Cancel.
 fn file_line(ui: &mut Ui, p: &PostProgress, cancel: &str) -> bool {
-    let action = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        let cancel = (!p.stopping)
-            .then(|| solidcraft_ui_kit::named_control(ui, CANCEL_SCOPE, |ui| button(ui, cancel, Button::Normal)));
-        text(ui, &clock(p.secs), Text::Inline);
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-            text(ui, &p.name, Text::Inline);
-        });
-        cancel
-    }).inner;
+    let action = ui
+        .with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+            let cancel = (!p.stopping).then(|| {
+                solidcraft_ui_kit::named_control(ui, CANCEL_SCOPE, |ui| {
+                    button(ui, cancel, Button::Normal)
+                })
+            });
+            text(ui, &clock(p.secs), Text::Inline);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                text(ui, &p.name, Text::Inline);
+            });
+            cancel
+        })
+        .inner;
     let Some(action) = action else { return false };
     if action.enabled() && action.has_focus() {
-        ui.ctx().data_mut(|data| data.insert_temp(focused_cancel_id(), action.id));
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(focused_cancel_id(), action.id));
     }
     // Cancel owns a primary press on the visible button. Waiting for
     // release would leave time to publish a result during the gesture.
-    let origin = ui.input(|input| input.pointer.primary_pressed().then(|| input.pointer.press_origin()).flatten());
-    action.clicked() || action.enabled() && origin.is_some_and(|pos| {
-        action.interact_rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(action.layer_id)
-    })
+    let origin = ui.input(|input| {
+        input
+            .pointer
+            .primary_pressed()
+            .then(|| input.pointer.press_origin())
+            .flatten()
+    });
+    action.clicked()
+        || action.enabled()
+            && origin.is_some_and(|pos| {
+                action.interact_rect.contains(pos)
+                    && ui.ctx().layer_id_at(pos) == Some(action.layer_id)
+            })
 }
 
 /// Paint the card at the bottom centre of `free`, inside the window, and
@@ -107,18 +136,22 @@ pub(super) fn paint(ui: &mut Ui, free: Rect, state: &mut State) -> Option<Rect> 
     let inner = (width - margin.x).max(0.0);
     // The lines' heights are known, so the card stands in its place from its
     // first frame and a quick press on Cancel does not miss it.
-    let height = line_heights(ui).iter().sum::<f32>() + 2.0 * ui.spacing().item_spacing.y + margin.y;
-    let left = (free.center().x - width * 0.5).clamp(screen.left(), (screen.right() - width).max(screen.left()));
-    let top = (free.bottom() - height).clamp(screen.top(), (screen.bottom() - height).max(screen.top()));
+    let height =
+        line_heights(ui).iter().sum::<f32>() + 2.0 * ui.spacing().item_spacing.y + margin.y;
+    let left = (free.center().x - width * 0.5)
+        .clamp(screen.left(), (screen.right() - width).max(screen.left()));
+    let top =
+        (free.bottom() - height).clamp(screen.top(), (screen.bottom() - height).max(screen.top()));
     let shown = egui::Area::new(egui::Id::unique("view-post-card"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos2(left, top))
         .show(ui.ctx(), |ui| {
-            frame.show(ui, |ui| {
-                ui.set_width(inner);
-                post_row(ui, &p, CANCEL_POST)
-            })
-            .inner
+            frame
+                .show(ui, |ui| {
+                    ui.set_width(inner);
+                    post_row(ui, &p, CANCEL_POST)
+                })
+                .inner
         });
     if shown.inner {
         state.cancel_post();

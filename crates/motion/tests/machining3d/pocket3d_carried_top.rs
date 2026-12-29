@@ -26,7 +26,12 @@ const CLEAR: f64 = 25.0;
 
 const ARMS: [Entry3D; 4] = [Entry3D::Plunge, Entry3D::Helix, Entry3D::Ramp, Entry3D::Arc];
 
-fn carried(entry: Entry3D, stepdown: f64, bottom: f64, material_top: Option<f64>) -> Pocket3DParams {
+fn carried(
+    entry: Entry3D,
+    stepdown: f64,
+    bottom: f64,
+    material_top: Option<f64>,
+) -> Pocket3DParams {
     let mut p = params(entry, PocketStrategy::Waterline, stepdown, bottom);
     p.clearance_z = CLEAR;
     p.links.approach.material_top = material_top;
@@ -55,7 +60,10 @@ fn rapids_in_stock(facets: &[Triangle], region: &Region, t: &Toolpath) -> Vec<Wa
         spindle: None,
         ..Default::default()
     };
-    verify(t, &cx).into_iter().filter(|w| matches!(w, Warning::RapidInStock { .. })).collect()
+    verify(t, &cx)
+        .into_iter()
+        .filter(|w| matches!(w, Warning::RapidInStock { .. }))
+        .collect()
 }
 
 /// The issue's own reading: one level, a plunge entry. On `main` the
@@ -73,9 +81,17 @@ fn a_3d_pocket_plunge_never_rapids_into_carried_stock() {
             && m.to.z < m.from.z
             && m.to.z < CARRIED
     });
-    assert!(!into, "vertical rapid ends below carried stock: {:?}", t.moves.iter().take(6).collect::<Vec<_>>());
+    assert!(
+        !into,
+        "vertical rapid ends below carried stock: {:?}",
+        t.moves.iter().take(6).collect::<Vec<_>>()
+    );
     // The first descent starts at the plunge height over the carried top.
-    let first = t.moves.iter().find(|m| m.kind != MoveKind::Rapid).expect("a cut");
+    let first = t
+        .moves
+        .iter()
+        .find(|m| m.kind != MoveKind::Rapid)
+        .expect("a cut");
     assert!(
         first.from.z >= CARRIED + 2.0 - 1e-9,
         "the first feed starts over the carried stock: {first:?}"
@@ -92,7 +108,10 @@ fn every_3d_entry_arm_feeds_through_carried_stock() {
     let mut bad = Vec::new();
     for entry in ARMS {
         for (sd, name) in [(4.0, "one level"), (2.0, "two levels")] {
-            for (ladder, lname) in [pocket3d, pocket3d_offset].into_iter().zip(["plain", "shell"]) {
+            for (ladder, lname) in [pocket3d, pocket3d_offset]
+                .into_iter()
+                .zip(["plain", "shell"])
+            {
                 let p = carried(entry, sd, -4.0, Some(CARRIED));
                 let what = format!("{entry:?} {name} {lname}");
                 let t: Toolpath = match ladder(&f, &region, &p) {
@@ -108,7 +127,9 @@ fn every_3d_entry_arm_feeds_through_carried_stock() {
                 }
                 let first = t.moves.iter().find(|m| m.kind != MoveKind::Rapid);
                 if first.is_none_or(|m| m.from.z < CARRIED - 1e-9) {
-                    bad.push(format!("{what}: first cut starts under the carried top: {first:?}"));
+                    bad.push(format!(
+                        "{what}: first cut starts under the carried top: {first:?}"
+                    ));
                 }
             }
         }

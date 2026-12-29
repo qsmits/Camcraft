@@ -9,14 +9,14 @@ use camcraft_app::mcp::Request;
 use camcraft_app::mcp::provider::{FallbackMode, PendingCall, tool_result};
 use serde_json::{Value, json};
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::budget::{MAX_TOOL_ROUNDS, tool_set_for};
 use super::transport::{
     ChatTransport, ProviderPreset, TransportOutput, TransportRequest, TurnMessage,
     build_tools_payload, check_offline_policy, extract_assistant_text, requires_confirmation,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use super::worker_mcp::{ConfirmOutcome, dispatch_mcp_call, parse_step_calls, wait_confirmation};
-#[cfg(not(target_arch = "wasm32"))]
-use super::budget::{MAX_TOOL_ROUNDS, tool_set_for};
 
 pub(super) const POLL_STEP: Duration = Duration::from_millis(20);
 
@@ -78,11 +78,25 @@ pub(crate) enum TurnFinish {
 /// Asynchronous messages streamed from the background worker to the UI thread.
 #[derive(Debug)]
 pub(crate) enum WorkerEvent {
-    AssistantText { turn_id: u64, text: String },
-    ToolCardAdded { turn_id: u64, card: ToolCard },
-    ToolCardUpdated { turn_id: u64, id: String, status: ToolCardStatus, summary: String },
+    AssistantText {
+        turn_id: u64,
+        text: String,
+    },
+    ToolCardAdded {
+        turn_id: u64,
+        card: ToolCard,
+    },
+    ToolCardUpdated {
+        turn_id: u64,
+        id: String,
+        status: ToolCardStatus,
+        summary: String,
+    },
     ConfirmNeeded(ConfirmRequest),
-    Finished { turn_id: u64, status: TurnFinish },
+    Finished {
+        turn_id: u64,
+        status: TurnFinish,
+    },
 }
 
 /// Immutable turn parameters handed to the worker thread upon Send.
@@ -213,7 +227,9 @@ fn run_turn_steps(
     let mut rpc_seq = 1u64;
     // #3783: one mode for the whole turn; a local model's capabilities pick it.
     let configured_mode =
-        input.transport.mode_for(&input.preset, &input.model, input.offline_only, cancel)?;
+        input
+            .transport
+            .mode_for(&input.preset, &input.model, input.offline_only, cancel)?;
 
     for step in 0..MAX_TOOL_ROUNDS {
         if cancel.load(Ordering::Relaxed) {
@@ -351,8 +367,15 @@ fn run_turn_steps(
                 }
             }
 
-            let cancelled_mid_call =
-                dispatch_mcp_call(input, &card_id, &call, &mut rpc_seq, cancel, tx, &mut messages)?;
+            let cancelled_mid_call = dispatch_mcp_call(
+                input,
+                &card_id,
+                &call,
+                &mut rpc_seq,
+                cancel,
+                tx,
+                &mut messages,
+            )?;
             if cancelled_mid_call {
                 return Ok(true);
             }

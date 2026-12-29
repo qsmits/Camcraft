@@ -69,7 +69,10 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State) {
             }
         });
         if !room {
-            ui.label(format!("The toolbar holds {} buttons: remove one to add another.", bar::MAX_ITEMS));
+            ui.label(format!(
+                "The toolbar holds {} buttons: remove one to add another.",
+                bar::MAX_ITEMS
+            ));
         }
     });
     match edit {

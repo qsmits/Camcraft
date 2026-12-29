@@ -39,7 +39,12 @@ pub(super) fn door(p: &SlotParams) -> Result<(), GenError> {
 /// off, the slot has one row, or no corner could be proved), so the
 /// caller posts the sharp pass unchanged. `center` is the cutter-center
 /// stadium. Every refusal is a note on `b`.
-pub(super) fn round(pass: &[Point2], p: &SlotParams, center: Option<&Region>, b: &mut PathBuilder) -> Option<Vec<Seg>> {
+pub(super) fn round(
+    pass: &[Point2],
+    p: &SlotParams,
+    center: Option<&Region>,
+    b: &mut PathBuilder,
+) -> Option<Vec<Seg>> {
     if !p.blend_turns {
         return None;
     }
@@ -48,7 +53,11 @@ pub(super) fn round(pass: &[Point2], p: &SlotParams, center: Option<&Region>, b:
         return None;
     };
     let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).ok()?;
-    let legal = Legal { region, inside: true, air_left: None };
+    let legal = Legal {
+        region,
+        inside: true,
+        air_left: None,
+    };
     let base = vec![Seg::Line(pass.get(1..).unwrap_or(&[]).to_vec())];
     let (walk, tally) = fillet_corners(&base, start, rho, ARC_FIT_TOL, &legal);
     for n in tally.notes("slot row-end", fillet_floor(ARC_FIT_TOL)) {
@@ -61,7 +70,11 @@ pub(super) fn round(pass: &[Point2], p: &SlotParams, center: Option<&Region>, b:
 /// gave a walk, else straight past the first point), then the #2906 wall
 /// lap when there is one. The rows end on the tangent point the lap starts
 /// from, rounded or not: a fillet never moves a walk's end point.
-pub(super) fn with_lap(rows: &[Point2], turns: Option<Vec<Seg>>, lap: Option<Vec<Seg>>) -> Option<Vec<Vec<Seg>>> {
+pub(super) fn with_lap(
+    rows: &[Point2],
+    turns: Option<Vec<Seg>>,
+    lap: Option<Vec<Seg>>,
+) -> Option<Vec<Vec<Seg>>> {
     let mut walk = match (turns, &lap) {
         (Some(w), _) => w,
         (None, Some(_)) => vec![Seg::Line(rows.get(1..).unwrap_or(&[]).to_vec())],

@@ -10,7 +10,13 @@ fn browser_fixture_file_rows_are_disabled_with_reasons() {
     for browser in [true, false] {
         let mut h = shell_harness();
         h.state_mut().state.browser_build = browser;
-        h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        h.state_mut()
+            .state
+            .pending
+            .push_back(CommandKind::CreateSetup {
+                name: None,
+                datum_from: None,
+            });
         h.run_steps(2);
         // #5952: the kit menu opens on a secondary click of the node.
         h.get_by_label("Browser: Setup1").click_secondary();
@@ -26,15 +32,28 @@ fn browser_fixture_file_rows_are_disabled_with_reasons() {
             assert_eq!(row.accesskit_node().is_disabled(), browser, "{label}");
             let center = row.rect().center();
             if browser {
-                h.ctx.all_styles_mut(|s| { s.interaction.tooltip_delay = 0.0; s.interaction.show_tooltips_only_when_still = false; });
+                h.ctx.all_styles_mut(|s| {
+                    s.interaction.tooltip_delay = 0.0;
+                    s.interaction.show_tooltips_only_when_still = false;
+                });
                 h.hover_at(center);
                 h.run_steps(4);
-                assert!(painted(&h).iter().any(|(t, _)| t == reason), "{label} explains its refusal");
+                assert!(
+                    painted(&h).iter().any(|(t, _)| t == reason),
+                    "{label} explains its refusal"
+                );
                 button_at(&mut h, egui::PointerButton::Primary, center, true);
                 button_at(&mut h, egui::PointerButton::Primary, center, false);
-                assert!(h.state().state.tree_menu.is_some(), "disabled row cannot choose a command");
+                assert!(
+                    h.state().state.tree_menu.is_some(),
+                    "disabled row cannot choose a command"
+                );
             }
         }
-        assert!(!h.get_by_label("Add built-in vise…").accesskit_node().is_disabled());
+        assert!(
+            !h.get_by_label("Add built-in vise…")
+                .accesskit_node()
+                .is_disabled()
+        );
     }
 }

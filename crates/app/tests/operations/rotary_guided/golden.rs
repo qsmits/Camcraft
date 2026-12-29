@@ -20,7 +20,9 @@ use crate::common::twisted_bar::{self, guided, hand_change};
 const GOLDEN: &str = "crates/app/tests/golden/nc/tormach/rotary_guided_microarc4.nc";
 
 fn repo(rel: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
 }
 
 fn num(t: &str) -> Option<f64> {
@@ -40,14 +42,17 @@ fn same(actual: &str, expected: &str) -> Result<(), String> {
         if got.len() != want.len() {
             return Err(format!("line {}: word count differs", n + 1));
         }
-        let turning = got.iter().any(|w| w.starts_with('A')) && (got.contains(&"G0") || got.contains(&"G1"));
+        let turning =
+            got.iter().any(|w| w.starts_with('A')) && (got.contains(&"G0") || got.contains(&"G1"));
         for (g, w) in got.iter().zip(&want) {
             if g == w {
                 continue;
             }
             let allow = match (g.chars().next(), num(g), num(w)) {
                 (Some('A'), Some(_), Some(_)) if turning => 0.001,
-                (Some('F'), Some(x), Some(y)) if g93 && turning && x > 0.0 && y > 0.0 => 0.002 * x.min(y),
+                (Some('F'), Some(x), Some(y)) if g93 && turning && x > 0.0 && y > 0.0 => {
+                    0.002 * x.min(y)
+                }
                 _ => return Err(format!("line {}: {g} != {w}", n + 1)),
             };
             if !matches!((num(g), num(w)), (Some(x), Some(y)) if (x - y).abs() <= allow + 1e-10) {
@@ -63,18 +68,32 @@ fn the_guided_program_posts_to_its_microarc_golden() {
     let world = twisted_bar::world_on(0, hand_change, guided(0.0, None), MICROARC);
     twisted_bar::state_pivot(&world);
     let mut h = History::default();
-    h.execute(&world, SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"));
-    h.execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "OP").expect("generate"));
-    let out = std::env::temp_dir().join(format!("camcraft_rotary_guided_{}.nc", std::process::id()));
+    h.execute(
+        &world,
+        SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
+    );
+    h.execute(
+        &world,
+        camcraft_app::commands::GenerateOperation::new(&world, "OP").expect("generate"),
+    );
+    let out =
+        std::env::temp_dir().join(format!("camcraft_rotary_guided_{}.nc", std::process::id()));
     let posted = camcraft_app::posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
-    let nc = posted.unwrap_or_else(|e| panic!("the guided program posts: {e}")).program;
+    let nc = posted
+        .unwrap_or_else(|e| panic!("the guided program posts: {e}"))
+        .program;
     let golden = repo(GOLDEN);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&golden, &nc).expect("write the golden");
     } else {
         let want = std::fs::read_to_string(&golden).expect("the golden");
-        same(&nc, &want).unwrap_or_else(|why| panic!("{}: {why}; regenerate with WRITE_GOLDEN=1", golden.display()));
+        same(&nc, &want).unwrap_or_else(|why| {
+            panic!(
+                "{}: {why}; regenerate with WRITE_GOLDEN=1",
+                golden.display()
+            )
+        });
     }
     // A counts on: consecutive A words never jump the long way round.
     let mut last: Option<f64> = None;

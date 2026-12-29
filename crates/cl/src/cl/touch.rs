@@ -41,7 +41,11 @@ impl ProbeTouch {
         let Some(m) = moves.get(self.index) else {
             return false;
         };
-        if m.arc.is_some() || m.kind == MoveKind::Rapid || m.feed.is_none() || !self.target.is_finite() {
+        if m.arc.is_some()
+            || m.kind == MoveKind::Rapid
+            || m.feed.is_none()
+            || !self.target.is_finite()
+        {
             return false;
         }
         let d = m.to - m.from;

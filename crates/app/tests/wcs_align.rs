@@ -21,10 +21,22 @@ use flecs_ecs::prelude::World;
 fn block(yaw_deg: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "block",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
+        ),
+    );
     if yaw_deg != 0.0 {
-        let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()) };
-        h.execute(&world, MoveModel::new(&world, "block", loc).expect("turn the block"));
+        let loc = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()),
+        };
+        h.execute(
+            &world,
+            MoveModel::new(&world, "block", loc).expect("turn the block"),
+        );
     }
     world
 }
@@ -40,10 +52,15 @@ fn face(world: &World, p: [f64; 3]) -> GeoSel {
     let id = f
         .faces
         .iter()
-        .find(|f| (f.normal[0] * p[0] + f.normal[1] * p[1] + f.normal[2] * p[2] - f.offset).abs() < 1e-9)
+        .find(|f| {
+            (f.normal[0] * p[0] + f.normal[1] * p[1] + f.normal[2] * p[2] - f.offset).abs() < 1e-9
+        })
         .map(|f| f.id)
         .expect("the block has that face");
-    GeoSel { entity: "block".into(), feature: FeatureSel::Face(id) }
+    GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Face(id),
+    }
 }
 
 fn edge(world: &World, a: [f64; 3], b: [f64; 3]) -> GeoSel {
@@ -56,7 +73,10 @@ fn edge(world: &World, a: [f64; 3], b: [f64; 3]) -> GeoSel {
         })
         .map(|c| c.id)
         .expect("the block has that edge");
-    GeoSel { entity: "block".into(), feature: FeatureSel::Chain(id) }
+    GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Chain(id),
+    }
 }
 
 fn corner(world: &World, at: [f64; 3]) -> GeoSel {
@@ -66,7 +86,10 @@ fn corner(world: &World, at: [f64; 3]) -> GeoSel {
         .find(|&vi| f.verts[vi as usize] == at)
         .and_then(|vi| feature::vertex_id(&f, vi))
         .expect("the block has that corner");
-    GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) }
+    GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Vertex(id),
+    }
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -76,22 +99,49 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 #[test]
 fn a_square_block_aligns_to_the_world_frame() {
     let w = block(0.0);
-    let picks = [face(&w, [10.0, 10.0, 10.0]), edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]), corner(&w, [0.0, 0.0, 10.0])];
+    let picks = [
+        face(&w, [10.0, 10.0, 10.0]),
+        edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]),
+        corner(&w, [0.0, 0.0, 10.0]),
+    ];
     let a = align_321(&w, &picks).expect("face, edge, corner");
-    assert!(near(a.pos, [0.0, 0.0, 10.0]), "origin on the corner: {:?}", a.pos);
-    assert!(near(a.z, [0.0, 0.0, 1.0]), "Z out of the top face: {:?}", a.z);
-    assert!(near(a.x, [1.0, 0.0, 0.0]), "X along the edge, away from the origin: {:?}", a.x);
+    assert!(
+        near(a.pos, [0.0, 0.0, 10.0]),
+        "origin on the corner: {:?}",
+        a.pos
+    );
+    assert!(
+        near(a.z, [0.0, 0.0, 1.0]),
+        "Z out of the top face: {:?}",
+        a.z
+    );
+    assert!(
+        near(a.x, [1.0, 0.0, 0.0]),
+        "X along the edge, away from the origin: {:?}",
+        a.x
+    );
     assert!(near(a.y, [0.0, 1.0, 0.0]), "right-handed: {:?}", a.y);
-    assert!(a.roll_deg.abs() < 1e-9 && a.pitch_deg.abs() < 1e-9 && a.yaw_deg.abs() < 1e-9, "{a:?}");
+    assert!(
+        a.roll_deg.abs() < 1e-9 && a.pitch_deg.abs() < 1e-9 && a.yaw_deg.abs() < 1e-9,
+        "{a:?}"
+    );
 }
 
 #[test]
 fn the_origin_at_the_far_end_turns_x_round() {
     let w = block(0.0);
-    let picks = [face(&w, [10.0, 10.0, 10.0]), edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]), corner(&w, [20.0, 0.0, 10.0])];
+    let picks = [
+        face(&w, [10.0, 10.0, 10.0]),
+        edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]),
+        corner(&w, [20.0, 0.0, 10.0]),
+    ];
     let a = align_321(&w, &picks).expect("aligned");
     assert!(near(a.pos, [20.0, 0.0, 10.0]), "{:?}", a.pos);
-    assert!(near(a.x, [-1.0, 0.0, 0.0]), "X runs from the origin along the edge: {:?}", a.x);
+    assert!(
+        near(a.x, [-1.0, 0.0, 0.0]),
+        "X runs from the origin along the edge: {:?}",
+        a.x
+    );
     assert!(near(a.y, [0.0, -1.0, 0.0]), "{:?}", a.y);
     assert!((a.yaw_deg.abs() - 180.0).abs() < 1e-9, "{a:?}");
 }
@@ -99,21 +149,41 @@ fn the_origin_at_the_far_end_turns_x_round() {
 #[test]
 fn a_turned_block_aligns_to_its_own_edge_and_the_angles_round_trip() {
     let w = block(30.0);
-    let picks = [face(&w, [10.0, 10.0, 10.0]), edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]), corner(&w, [0.0, 0.0, 10.0])];
+    let picks = [
+        face(&w, [10.0, 10.0, 10.0]),
+        edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]),
+        corner(&w, [0.0, 0.0, 10.0]),
+    ];
     let a = align_321(&w, &picks).expect("aligned");
     let (s, c) = 30f64.to_radians().sin_cos();
-    assert!(near(a.x, [c, s, 0.0]), "X follows the turned edge: {:?}", a.x);
+    assert!(
+        near(a.x, [c, s, 0.0]),
+        "X follows the turned edge: {:?}",
+        a.x
+    );
     assert!(near(a.z, [0.0, 0.0, 1.0]), "{:?}", a.z);
     assert!((a.yaw_deg - 30.0).abs() < 1e-9, "{a:?}");
     // The angles the pane sends rebuild the same frame.
-    let q = quat_from_euler(a.roll_deg.to_radians(), a.pitch_deg.to_radians(), a.yaw_deg.to_radians());
+    let q = quat_from_euler(
+        a.roll_deg.to_radians(),
+        a.pitch_deg.to_radians(),
+        a.yaw_deg.to_radians(),
+    );
     let x = quat_rotate_point(q, Point3::new(1.0, 0.0, 0.0));
     assert!(near([x.x, x.y, x.z], a.x), "the encoded X: {x:?}");
     // And the existing command takes them.
     let mut h = History::default();
-    let loc = Location { pos: Point3::new(a.pos[0], a.pos[1], a.pos[2]), rot: q };
-    h.execute(&w, SetWcsOrigin::new(&w, loc).expect("SetWcsOrigin takes the frame"));
-    let g54 = model::find_by_name(&w, "G54").and_then(|e| model::transform_of(&w, &e)).expect("G54 placed");
+    let loc = Location {
+        pos: Point3::new(a.pos[0], a.pos[1], a.pos[2]),
+        rot: q,
+    };
+    h.execute(
+        &w,
+        SetWcsOrigin::new(&w, loc).expect("SetWcsOrigin takes the frame"),
+    );
+    let g54 = model::find_by_name(&w, "G54")
+        .and_then(|e| model::transform_of(&w, &e))
+        .expect("G54 placed");
     assert!(near([g54.pos.x, g54.pos.y, g54.pos.z], a.pos));
 }
 
@@ -121,11 +191,26 @@ fn a_turned_block_aligns_to_its_own_edge_and_the_angles_round_trip() {
 fn a_side_face_tilts_z_and_without_an_origin_the_edge_start_is_used() {
     let w = block(0.0);
     // The front wall (y = 0): Z points out of it, -Y; X along its top edge.
-    let picks = [face(&w, [10.0, 0.0, 5.0]), edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0])];
+    let picks = [
+        face(&w, [10.0, 0.0, 5.0]),
+        edge(&w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]),
+    ];
     let a = align_321(&w, &picks).expect("aligned");
-    assert!(near(a.z, [0.0, -1.0, 0.0]), "outward from the wall: {:?}", a.z);
-    assert!(a.x[0].abs() > 1.0 - 1e-9 && a.x[1].abs() < 1e-9 && a.x[2].abs() < 1e-9, "{:?}", a.x);
-    assert!(a.pos[1].abs() < 1e-9 && (a.pos[2] - 10.0).abs() < 1e-9, "on the wall, at the edge's end: {:?}", a.pos);
+    assert!(
+        near(a.z, [0.0, -1.0, 0.0]),
+        "outward from the wall: {:?}",
+        a.z
+    );
+    assert!(
+        a.x[0].abs() > 1.0 - 1e-9 && a.x[1].abs() < 1e-9 && a.x[2].abs() < 1e-9,
+        "{:?}",
+        a.x
+    );
+    assert!(
+        a.pos[1].abs() < 1e-9 && (a.pos[2] - 10.0).abs() < 1e-9,
+        "on the wall, at the edge's end: {:?}",
+        a.pos
+    );
 }
 
 #[test]
@@ -145,9 +230,15 @@ fn every_missing_or_doubled_datum_is_refused_by_name() {
     says(std::slice::from_ref(&front), "pick a flat face");
     says(std::slice::from_ref(&top), "pick a straight edge");
     says(&[top.clone(), side, front.clone()], "only one flat face");
-    says(&[top.clone(), front.clone(), front.clone()], "only one edge");
+    says(
+        &[top.clone(), front.clone(), front.clone()],
+        "only one edge",
+    );
     says(&[top.clone(), front.clone(), c0, c1], "only one origin");
     says(&[top.clone(), upright], "square to the face");
-    let ghost = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(0xdead_beef) };
+    let ghost = GeoSel {
+        entity: "block".into(),
+        feature: FeatureSel::Vertex(0xdead_beef),
+    };
     says(&[top, front, ghost], "no longer in the model");
 }

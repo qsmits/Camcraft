@@ -13,8 +13,8 @@ use super::cycle::{Cycle, CycleKind};
 use super::moves::{Move, MoveKind};
 use super::path::Toolpath;
 use super::plane::ArcPlane;
-use super::torch_signal::Signal;
 use super::pose::{angles_to_axis, axis_to_angles, is_vertical};
+use super::torch_signal::Signal;
 
 /// The dump's fixed-point unit: one micron, in millimetres.
 pub const TEXT_SCALE: f64 = 0.001;
@@ -73,7 +73,10 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
     } else {
         1
     };
-    let mut s = format!("; HSMW-CL v{version} scale={TEXT_SCALE}mm moves={}\n", t.len());
+    let mut s = format!(
+        "; HSMW-CL v{version} scale={TEXT_SCALE}mm moves={}\n",
+        t.len()
+    );
     match t.start() {
         Some(p) => s.push_str(&format!("START {} {} {}\n", q(p.x), q(p.y), q(p.z))),
         None => s.push_str("START\n"),
@@ -83,7 +86,9 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
     // so the file reads as the torch runs. A span set that does not sit
     // on the moves is refused, never written half-true.
     let plasma = match &t.plasma {
-        Some(p) if !p.is_sane(&t.moves) => return Err("plasma torch spans do not sit on the moves".into()),
+        Some(p) if !p.is_sane(&t.moves) => {
+            return Err("plasma torch spans do not sit on the moves".into());
+        }
         Some(p) => {
             s.push_str(&p.header_line());
             s.push('\n');
@@ -92,13 +97,21 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
         None => None,
     };
     for (i, m) in t.moves.iter().enumerate() {
-        for span in plasma.iter().flat_map(|p| p.torches.iter()).filter(|sp| sp.on == i) {
+        for span in plasma
+            .iter()
+            .flat_map(|p| p.torches.iter())
+            .filter(|sp| sp.on == i)
+        {
             s.push_str(&span.on_line());
             s.push('\n');
         }
         // #4583: a signal span opens after its torch's ON and closes
         // before its OFF - the reader takes back the same spans.
-        for sig in plasma.iter().flat_map(|p| p.signals.iter()).filter(|sg| sg.first == i) {
+        for sig in plasma
+            .iter()
+            .flat_map(|p| p.signals.iter())
+            .filter(|sg| sg.first == i)
+        {
             s.push_str(&sig.signal.start_line());
             s.push('\n');
         }
@@ -134,26 +147,44 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
         s.push('\n');
         // #5053: a dwell stands at the end of its lit move, inside the
         // spans that close there.
-        for d in plasma.iter().flat_map(|p| p.dwells.iter()).filter(|d| d.at == i) {
+        for d in plasma
+            .iter()
+            .flat_map(|p| p.dwells.iter())
+            .filter(|d| d.at == i)
+        {
             s.push_str(&d.line());
             s.push('\n');
         }
-        for sig in plasma.iter().flat_map(|p| p.signals.iter().rev()).filter(|sg| sg.last == i) {
+        for sig in plasma
+            .iter()
+            .flat_map(|p| p.signals.iter().rev())
+            .filter(|sg| sg.last == i)
+        {
             s.push_str(&sig.signal.end_line());
             s.push('\n');
         }
-        for span in plasma.iter().flat_map(|p| p.torches.iter()).filter(|sp| sp.off == i) {
+        for span in plasma
+            .iter()
+            .flat_map(|p| p.torches.iter())
+            .filter(|sp| sp.off == i)
+        {
             s.push_str(&span.off_line());
             s.push('\n');
         }
         // #4587: a mark stands at the end of its rapid.
-        if plasma.and_then(|p| p.marks.as_ref()).is_some_and(|m| m.at.contains(&i)) {
+        if plasma
+            .and_then(|p| p.marks.as_ref())
+            .is_some_and(|m| m.at.contains(&i))
+        {
             s.push_str(super::mark::MARK_LINE);
             s.push('\n');
         }
     }
     for c in &t.cycles {
-        let kind = CYCLE_KINDS.iter().find(|(_, k)| *k == c.kind).map_or("Drill", |(w, _)| *w);
+        let kind = CYCLE_KINDS
+            .iter()
+            .find(|(_, k)| *k == c.kind)
+            .map_or("Drill", |(w, _)| *w);
         s.push_str(&format!(
             "; CYCLE {kind} X{} Y{} RZ{} BZ{} ENTRY{} PECK{} DWELL{} AT{}{}\n",
             q(c.xy.x),
@@ -164,7 +195,9 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             q(c.peck),
             (c.dwell * 1000.0).round() as i64,
             c.first_move,
-            c.deep.as_ref().map_or_else(String::new, super::deep_peck::text_words),
+            c.deep
+                .as_ref()
+                .map_or_else(String::new, super::deep_peck::text_words),
         ));
     }
     Ok(s)
@@ -198,7 +231,9 @@ fn cycle(words: &str, moves: usize) -> Result<Cycle, String> {
         deep: None,
     };
     for w in it {
-        let split = w.find(|ch: char| ch == '-' || ch.is_ascii_digit()).unwrap_or(w.len());
+        let split = w
+            .find(|ch: char| ch == '-' || ch.is_ascii_digit())
+            .unwrap_or(w.len());
         let (key, val) = w.split_at(split);
         let v = num(val)?;
         match key {
@@ -250,24 +285,40 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
                 plasma = Some(super::torch::parse_header(w).map_err(fail)?);
             } else if let Some(w) = rest.strip_prefix("TORCH ON") {
                 if plasma.is_none() || lit.is_some() {
-                    return Err(fail("TORCH ON before the PLASMA header or inside a lit span".into()));
+                    return Err(fail(
+                        "TORCH ON before the PLASMA header or inside a lit span".into(),
+                    ));
                 }
                 lit = Some(super::torch::parse_on(w, moves.len()).map_err(fail)?);
             } else if let Some(secs) = super::torch_dwell::parse(rest).map_err(fail)? {
                 let on = lit.as_ref().map(|span| span.on);
                 super::torch_dwell::take(secs, moves.len(), on, plasma.as_mut()).map_err(fail)?;
             } else if let Some((sig, start)) = Signal::parse(rest).map_err(fail)? {
-                signal_record(sig, start, moves.len(), lit.is_some(), &mut open, plasma.as_mut()).map_err(fail)?;
+                signal_record(
+                    sig,
+                    start,
+                    moves.len(),
+                    lit.is_some(),
+                    &mut open,
+                    plasma.as_mut(),
+                )
+                .map_err(fail)?;
             } else if let Some(w) = rest.strip_prefix("TORCH OFF") {
                 if let Some((sig, _)) = open.first() {
-                    return Err(fail(format!("TORCH OFF while {} is still open", sig.start_line().trim_start_matches("; "))));
+                    return Err(fail(format!(
+                        "TORCH OFF while {} is still open",
+                        sig.start_line().trim_start_matches("; ")
+                    )));
                 }
                 let id = super::torch::parse_off(w).map_err(fail)?;
                 let (Some(mut span), Some(p)) = (lit.take(), plasma.as_mut()) else {
                     return Err(fail("TORCH OFF with no torch lit".into()));
                 };
                 if span.contour != id || moves.len() <= span.on {
-                    return Err(fail(format!("TORCH OFF C{id} does not close the lit C{} over a move", span.contour)));
+                    return Err(fail(format!(
+                        "TORCH OFF C{id} does not close the lit C{} over a move",
+                        span.contour
+                    )));
                 }
                 span.off = moves.len() - 1;
                 p.torches.push(span);
@@ -276,8 +327,12 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
                     return Err(fail("MARK takes no words".into()));
                 }
                 // #4587: the mark of the rapid just read.
-                let (Some(set), None) = (plasma.as_mut().and_then(|p| p.marks.as_mut()), lit.as_ref()) else {
-                    return Err(fail("MARK needs a PLASMA header that states MARK<ms>, and no lit torch".into()));
+                let (Some(set), None) =
+                    (plasma.as_mut().and_then(|p| p.marks.as_mut()), lit.as_ref())
+                else {
+                    return Err(fail(
+                        "MARK needs a PLASMA header that states MARK<ms>, and no lit torch".into(),
+                    ));
                 };
                 let Some(last) = moves.len().checked_sub(1) else {
                     return Err(fail("MARK before any move".into()));
@@ -296,7 +351,11 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
             Ok(Point3::new(num(w[0])?, num(w[1])?, num(w[2])?))
         };
         if head == "START" {
-            at = if words.is_empty() { None } else { Some(xyz(&words).map_err(fail)?) };
+            at = if words.is_empty() {
+                None
+            } else {
+                Some(xyz(&words).map_err(fail)?)
+            };
             continue;
         }
         let kind = match head {
@@ -358,12 +417,18 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
     // OFF refuses one still open: a span left open here is a torch never
     // put out, refused just below.
     if let Some(span) = lit {
-        return Err(TextError { line: text.lines().count(), why: format!("torch C{} is never put out", span.contour) });
+        return Err(TextError {
+            line: text.lines().count(),
+            why: format!("torch C{} is never put out", span.contour),
+        });
     }
     if let Some(mut p) = plasma {
         super::torch_signal::canonical(&mut p.signals);
         if !p.is_sane(&t.moves) {
-            return Err(TextError { line: text.lines().count(), why: "plasma torch spans do not sit on the moves".into() });
+            return Err(TextError {
+                line: text.lines().count(),
+                why: "plasma torch spans do not sit on the moves".into(),
+            });
         }
         t.plasma = Some(p);
     }
@@ -381,7 +446,11 @@ fn signal_record(
     open: &mut Vec<(Signal, usize)>,
     plasma: Option<&mut super::torch::PlasmaCut>,
 ) -> Result<(), String> {
-    let word = if start { sig.start_line() } else { sig.end_line() };
+    let word = if start {
+        sig.start_line()
+    } else {
+        sig.end_line()
+    };
     let word = word.trim_start_matches("; ");
     let Some(p) = plasma.filter(|_| lit) else {
         return Err(format!("{word} outside a lit torch span"));
@@ -392,7 +461,11 @@ fn signal_record(
         (true, Some(_)) => return Err(format!("{word} while the same signal is already open")),
         (false, Some(k)) if at > open[k].1 => {
             let (signal, first) = open.remove(k);
-            p.signals.push(super::torch_signal::SignalSpan { first, last: at - 1, signal });
+            p.signals.push(super::torch_signal::SignalSpan {
+                first,
+                last: at - 1,
+                signal,
+            });
         }
         (false, _) => return Err(format!("{word} closes no open span over a move")),
     }

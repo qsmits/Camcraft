@@ -8,12 +8,12 @@ use camcraft_sim::verify::{AVOID_VERIFY_TOL, AvoidSpec, Warning};
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
 
+use super::ContourParams;
 use super::arcs::{Seg, fit_arcs_sided};
 use super::contour_entry::flatten;
 use super::face::GenError;
 use super::fillet::Legal;
 use super::ring::dist;
-use super::ContourParams;
 
 /// Epsilon for deduplicating clip parameters along a segment.
 const CLIP_PARAM_EPS: f64 = 1e-8;
@@ -77,7 +77,10 @@ pub(super) fn clip_polyline(pts: &[Point2], ko: &Region, closed: bool) -> Clip {
         return Clip::Unclipped;
     }
     let mut segs: Vec<(Point2, Point2)> = pts.windows(2).map(|w| (w[0], w[1])).collect();
-    if closed && let (Some(&first), Some(&last)) = (pts.first(), pts.last()) && dist(first, last) > 1e-9 {
+    if closed
+        && let (Some(&first), Some(&last)) = (pts.first(), pts.last())
+        && dist(first, last) > 1e-9
+    {
         segs.push((last, first));
     }
 
@@ -171,7 +174,11 @@ fn trim_ends(v: &mut [Point2], ko: &Region) {
     }
     let step = |end: Point2, next: Point2| {
         let d = dist(end, next);
-        if d <= END_TRIM { end } else { lerp(end, next, END_TRIM / d) }
+        if d <= END_TRIM {
+            end
+        } else {
+            lerp(end, next, END_TRIM / d)
+        }
     };
     if ko.contains(v[0]) {
         v[0] = step(v[0], v[1]);
@@ -189,12 +196,28 @@ pub(super) fn legal_regions(
     ko_entry: &Region,
 ) -> Result<(Region, Region), GenError> {
     if inside {
-        let cut = if ko_cut.is_empty() { base.clone() } else { base.difference(ko_cut)? };
-        let entry = if ko_entry.is_empty() { cut.clone() } else { cut.difference(ko_entry)? };
+        let cut = if ko_cut.is_empty() {
+            base.clone()
+        } else {
+            base.difference(ko_cut)?
+        };
+        let entry = if ko_entry.is_empty() {
+            cut.clone()
+        } else {
+            cut.difference(ko_entry)?
+        };
         Ok((cut, entry))
     } else {
-        let cut = if ko_cut.is_empty() { base.clone() } else { base.union(ko_cut)? };
-        let entry = if ko_entry.is_empty() { cut.clone() } else { cut.union(ko_entry)? };
+        let cut = if ko_cut.is_empty() {
+            base.clone()
+        } else {
+            base.union(ko_cut)?
+        };
+        let entry = if ko_entry.is_empty() {
+            cut.clone()
+        } else {
+            cut.union(ko_entry)?
+        };
         Ok((cut, entry))
     }
 }
@@ -234,7 +257,10 @@ pub(super) fn segs_clear_of(from: Point2, segs: &[Seg], ko: &Region) -> bool {
                 let dir = if *ccw { 1.0 } else { -1.0 };
                 for k in 1..=n {
                     let a = a0 + dir * sweep * k as f64 / n as f64;
-                    if !pt_clear(Point2::new(center.x + rad * a.cos(), center.y + rad * a.sin())) {
+                    if !pt_clear(Point2::new(
+                        center.x + rad * a.cos(),
+                        center.y + rad * a.sin(),
+                    )) {
                         return false;
                     }
                 }
@@ -275,7 +301,9 @@ fn clear_arcs(poly: &[Point2], walk: Vec<Seg>, ko_cut: &Region) -> Option<Vec<Se
             Seg::Line(pts) => *pts.last()?,
         };
         let e = (s + 1..poly.len()).find(|&i| poly[i].x == to.x && poly[i].y == to.y)?;
-        if matches!(seg, Seg::Arc { .. }) && segs_clear_of(poly[s], std::slice::from_ref(&seg), ko_cut) {
+        if matches!(seg, Seg::Arc { .. })
+            && segs_clear_of(poly[s], std::slice::from_ref(&seg), ko_cut)
+        {
             out.push(seg);
         } else if let Some(Seg::Line(pts)) = out.last_mut() {
             pts.extend_from_slice(&poly[s + 1..=e]);
@@ -293,7 +321,8 @@ pub(super) fn segs_cross_prior(from: Point2, segs: &[Seg], prior: &[Vec<Point2>]
         return false;
     }
     let pa = flatten(from, segs);
-    let orient = |a: Point2, b: Point2, c: Point2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    let orient =
+        |a: Point2, b: Point2, c: Point2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     let near = |u: Point2, v: Point2| dist(u, v) <= 1e-7;
     pa.windows(2).any(|s| {
         prior.iter().any(|pl| {
@@ -311,9 +340,9 @@ pub(super) fn segs_cross_prior(from: Point2, segs: &[Seg], prior: &[Vec<Point2>]
 
 /// True when `path` contains at least one Feed move of positive XY/Z travel.
 pub(super) fn has_cut_moves(path: &Toolpath) -> bool {
-    path.moves
-        .iter()
-        .any(|m| m.kind == MoveKind::Feed && (m.to.x != m.from.x || m.to.y != m.from.y || m.to.z != m.from.z))
+    path.moves.iter().any(|m| {
+        m.kind == MoveKind::Feed && (m.to.x != m.from.x || m.to.y != m.from.y || m.to.z != m.from.z)
+    })
 }
 
 /// Elevate rapids and run independent full-tool verification, refusing by item name if any hit persists.
@@ -324,7 +353,12 @@ pub(super) fn finalize_avoid(mut path: Toolpath, avoid: &AvoidSpec) -> Result<To
             avoid.names_list()
         )));
     }
-    let _ = camcraft_sim::verify::elevate_rapid_links(&mut path, avoid, None, camcraft_sim::verify::AVOID_PAD);
+    let _ = camcraft_sim::verify::elevate_rapid_links(
+        &mut path,
+        avoid,
+        None,
+        camcraft_sim::verify::AVOID_PAD,
+    );
     match avoid.hits_named(&path, AVOID_VERIFY_TOL) {
         Ok(hits) if hits.is_empty() => {}
         Ok(hits) => {

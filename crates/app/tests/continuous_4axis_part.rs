@@ -32,8 +32,8 @@ mod wrapped_nc;
 mod turning_feeds;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
-    SetModelSource, SetSetupWcsFromPivot, SetStock, SetUnits,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
+    SelectPost, SetModelSource, SetSetupWcsFromPivot, SetStock, SetUnits,
 };
 use camcraft_app::geometry::Point3;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -90,22 +90,50 @@ fn build_with(flute_in: f64) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, ok(LoadMachine::builtin(&world, MACHINE), "machine"));
-    h.execute(&world, ok(SetUnits::new(&world, Unit::Inches), "inch document"));
-    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())), "post"));
+    h.execute(
+        &world,
+        ok(SetUnits::new(&world, Unit::Inches), "inch document"),
+    );
+    h.execute(
+        &world,
+        ok(
+            SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())),
+            "post",
+        ),
+    );
     h.execute(&world, ok(ImportModel::new(&repo(MODEL)), "model"));
     // The committed example names no file on this machine (#2463).
-    h.execute(&world, ok(SetModelSource::unlink(&world, MODEL_NAME), "unlink"));
+    h.execute(
+        &world,
+        ok(SetModelSource::unlink(&world, MODEL_NAME), "unlink"),
+    );
     // The box the bar's 2" stick-out fits in, centred on the A centreline.
     let stock = SetStock::new(
         &world,
-        StockShape::Box { dx: STICK, dy: 2.0 * R, dz: 2.0 * R },
-        Location { pos: Point3::new(-STICK / 2.0, 0.0, -R), ..Location::default() },
+        StockShape::Box {
+            dx: STICK,
+            dy: 2.0 * R,
+            dz: 2.0 * R,
+        },
+        Location {
+            pos: Point3::new(-STICK / 2.0, 0.0, -R),
+            ..Location::default()
+        },
     );
     h.execute(&world, ok(stock, "stock"));
     // #5455: G54 Y0 Z0 is on the A centreline, so the WCS origin is on the pivot.
     h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
-    h.execute(&world, ok(AddTool::new(&world, "BN 1/8", ball(flute_in)), "T1"));
+    h.execute(
+        &world,
+        ok(
+            SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])),
+            "pivot",
+        ),
+    );
+    h.execute(
+        &world,
+        ok(AddTool::new(&world, "BN 1/8", ball(flute_in)), "T1"),
+    );
     // Rotary Parallel reads its heights as radii about the bar's axis.
     // Rotary Parallel reads its heights as radii about the bar's axis.
     let wrap = OpParams::RotaryParallel {
@@ -133,13 +161,28 @@ fn build_with(flute_in: f64) -> World {
         stepdown: None,
         max_passes: None,
     };
-    h.execute(&world, ok(CreateOperation::new(&world, OP, "BN 1/8", SrcRef::Entity(MODEL_NAME.into()), wrap), OP));
+    h.execute(
+        &world,
+        ok(
+            CreateOperation::new(
+                &world,
+                OP,
+                "BN 1/8",
+                SrcRef::Entity(MODEL_NAME.into()),
+                wrap,
+            ),
+            OP,
+        ),
+    );
     h.execute(&world, ok(GenerateOperation::new(&world, OP), OP));
     world
 }
 
 fn post(world: &World, tag: &str) -> posting::Posted {
-    let out = std::env::temp_dir().join(format!("camcraft_cont_4axis_{tag}_{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft_cont_4axis_{tag}_{}.nc",
+        std::process::id()
+    ));
     let posted = posting::post_setup(world, &out);
     let _ = std::fs::remove_file(&out);
     posted.unwrap_or_else(|e| panic!("the continuous 4-axis part must post: {e}"))
@@ -150,7 +193,9 @@ fn num(word: &str) -> Option<f64> {
 }
 
 fn word(line: &str, letter: char) -> Option<f64> {
-    line.split(' ').find(|w| w.starts_with(letter)).and_then(num)
+    line.split(' ')
+        .find(|w| w.starts_with(letter))
+        .and_then(num)
 }
 
 #[test]
@@ -161,7 +206,11 @@ fn the_committed_project_uses_the_current_file_version() {
     let built = project::save_text(&build()).expect("save the built document");
     let built: serde_json::Value = serde_json::from_str(&built).expect("the built project JSON");
     assert_eq!(saved["version"], built["version"], "regenerate {PROJECT}");
-    assert_eq!(saved["version"], project::WCS_FROM_PIVOT_PROJECT_VERSION, "{PROJECT} states its pivot");
+    assert_eq!(
+        saved["version"],
+        project::WCS_FROM_PIVOT_PROJECT_VERSION,
+        "{PROJECT} states its pivot"
+    );
 }
 
 #[test]
@@ -171,7 +220,10 @@ fn the_continuous_4axis_part_posts_its_wrapped_program() {
     // keeps fewer digits than a fresh one, so the two programs can differ
     // in a last digit, and the reader gets the one their file posts.
     let built = build();
-    let saved = std::env::temp_dir().join(format!("camcraft_cont_4axis_{}.camproj", std::process::id()));
+    let saved = std::env::temp_dir().join(format!(
+        "camcraft_cont_4axis_{}.camproj",
+        std::process::id()
+    ));
     project::save(&built, &saved).expect("save the built document");
     let text = std::fs::read_to_string(&saved).expect("the saved document");
     let _ = std::fs::remove_file(&saved);
@@ -179,21 +231,33 @@ fn the_continuous_4axis_part_posts_its_wrapped_program() {
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(repo(PROJECT), &text).expect("write the example project");
         let world = camcraft_app::world::new_world();
-        ok(project::load_noted(&world, &repo(PROJECT)), "load the example project");
+        ok(
+            project::load_noted(&world, &repo(PROJECT)),
+            "load the example project",
+        );
         std::fs::write(&golden, post(&world, "golden").program).expect("write the example program");
     }
     let committed = std::fs::read_to_string(repo(PROJECT)).expect("the example project");
-    continuous_project::compare(&text, &committed).unwrap_or_else(|e| {
-        panic!("{PROJECT} is stale; regenerate with WRITE_GOLDEN=1: {e}")
-    });
+    continuous_project::compare(&text, &committed)
+        .unwrap_or_else(|e| panic!("{PROJECT} is stale; regenerate with WRITE_GOLDEN=1: {e}"));
     let nc = std::fs::read_to_string(&golden).expect("the example program");
     let lines: Vec<&str> = nc.lines().collect();
-    assert!(nc.starts_with("(Tormach 770MX + microARC 4)\nG20 "), "an inch PathPilot program: {nc}");
+    assert!(
+        nc.starts_with("(Tormach 770MX + microARC 4)\nG20 "),
+        "an inch PathPilot program: {nc}"
+    );
     assert_eq!(lines[lines.len() - 2..], ["G53 G0 Z0", "M30"], "{nc}");
     // The first A of the operation is placed alone, with Z at the top.
-    let first_a = lines.iter().position(|l| l.starts_with("G0 A")).expect("the first A");
+    let first_a = lines
+        .iter()
+        .position(|l| l.starts_with("G0 A"))
+        .expect("the first A");
     assert_eq!(lines[first_a - 1], "G53 G0 Z0", "{nc}");
-    assert_eq!(lines.iter().filter(|l| l.starts_with("G0 A")).count(), 1, "one placing index");
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("G0 A")).count(),
+        1,
+        "one placing index"
+    );
     // The guide's statements about the body of the program.
     let (mut g93, mut last_a, mut turning, mut a_only) = (false, None::<f64>, 0usize, 0usize);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
@@ -229,7 +293,10 @@ fn the_continuous_4axis_part_posts_its_wrapped_program() {
                 }
                 (true, false) => {
                     assert!(!g93, "an A-only feed is in G94: {l}");
-                    assert!(f <= 360.0, "an A-only feed is in deg/min, within the A rate: {l}");
+                    assert!(
+                        f <= 360.0,
+                        "an A-only feed is in deg/min, within the A rate: {l}"
+                    );
                     a_only += 1;
                 }
                 _ => assert!(!g93, "a feed that does not turn A is in G94: {l}"),
@@ -244,18 +311,40 @@ fn the_continuous_4axis_part_posts_its_wrapped_program() {
     assert!(turning > 0, "the pass turns A on its feeds");
     assert!(a_only > 0, "the program has A-only feeds in deg/min");
     // This example stays within one turn; the shipped machine states no A travel.
-    assert!(lo >= -360.0 && hi <= 360.0, "A {lo}..{hi} is within -360..360");
-    assert!(hi - lo > 180.0, "A turns more than a half turn inside the operation: {lo}..{hi}");
+    assert!(
+        lo >= -360.0 && hi <= 360.0,
+        "A {lo}..{hi} is within -360..360"
+    );
+    assert!(
+        hi - lo > 180.0,
+        "A turns more than a half turn inside the operation: {lo}..{hi}"
+    );
     // The passes are at the journal radius, 0.340" from the centreline.
-    let at_journal = lines.iter().filter(|l| l.starts_with("G1 ") && word(l, 'A').is_none())
-        .filter_map(|l| word(l, 'Z')).filter(|z| (z - JOURNAL_R).abs() < 0.002).count();
-    assert!(at_journal > 20, "the passes run at Z{JOURNAL_R}: {at_journal}");
+    let at_journal = lines
+        .iter()
+        .filter(|l| l.starts_with("G1 ") && word(l, 'A').is_none())
+        .filter_map(|l| word(l, 'Z'))
+        .filter(|z| (z - JOURNAL_R).abs() < 0.002)
+        .count();
+    assert!(
+        at_journal > 20,
+        "the passes run at Z{JOURNAL_R}: {at_journal}"
+    );
     // The tool passes the free end of the journal by its own radius, 1/16".
     // At the chuck-side end it stops on the end plane (#2343), 3/4" from
     // the jaws at X-2.
-    let xs: Vec<f64> = lines.iter().filter(|l| l.contains("G1 ")).filter_map(|l| word(l, 'X')).collect();
-    let (x_lo, x_hi) = xs.iter().fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
-    assert!((x_lo + JOURNAL_LEN).abs() < 0.001, "the chuck-side end: X{x_lo}");
+    let xs: Vec<f64> = lines
+        .iter()
+        .filter(|l| l.contains("G1 "))
+        .filter_map(|l| word(l, 'X'))
+        .collect();
+    let (x_lo, x_hi) = xs
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+    assert!(
+        (x_lo + JOURNAL_LEN).abs() < 0.001,
+        "the chuck-side end: X{x_lo}"
+    );
     assert!(x_hi < 0.125 && x_hi > 0.0, "the free end: X{x_hi}");
 }
 
@@ -269,19 +358,43 @@ fn the_continuous_4axis_part_posts_its_wrapped_program() {
 fn the_pass_leaves_the_chuck_side_end_face() {
     let world = build();
     let nc = post(&world, "held").program;
-    let feeds: Vec<(f64, Option<f64>)> = nc.lines().filter(|l| l.contains("G1 "))
-        .filter_map(|l| word(l, 'X').map(|x| (x, word(l, 'Z')))).collect();
+    let feeds: Vec<(f64, Option<f64>)> = nc
+        .lines()
+        .filter(|l| l.contains("G1 "))
+        .filter_map(|l| word(l, 'X').map(|x| (x, word(l, 'Z'))))
+        .collect();
     let x_lo = feeds.iter().map(|(x, _)| *x).fold(f64::MAX, f64::min);
-    assert!(x_lo > -JOURNAL_LEN - 0.001, "the tool passes the chuck-side end plane: X{x_lo}");
-    assert!(x_lo < -JOURNAL_LEN + 0.001, "the journal is finished to its end: X{x_lo}");
-    let low = feeds.iter().filter(|(x, _)| *x < -JOURNAL_LEN + 0.07).filter_map(|(_, z)| *z).fold(f64::MAX, f64::min);
-    assert!(low > JOURNAL_R - 0.002, "the tool goes below the journal at the chuck-side end: Z{low}");
-    let free = feeds.iter().filter(|(x, _)| *x > 0.0).filter_map(|(_, z)| *z).fold(f64::MAX, f64::min);
+    assert!(
+        x_lo > -JOURNAL_LEN - 0.001,
+        "the tool passes the chuck-side end plane: X{x_lo}"
+    );
+    assert!(
+        x_lo < -JOURNAL_LEN + 0.001,
+        "the journal is finished to its end: X{x_lo}"
+    );
+    let low = feeds
+        .iter()
+        .filter(|(x, _)| *x < -JOURNAL_LEN + 0.07)
+        .filter_map(|(_, z)| *z)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        low > JOURNAL_R - 0.002,
+        "the tool goes below the journal at the chuck-side end: Z{low}"
+    );
+    let free = feeds
+        .iter()
+        .filter(|(x, _)| *x > 0.0)
+        .filter_map(|(_, z)| *z)
+        .fold(f64::MAX, f64::min);
     assert!(free < 0.01, "the free end face is cut to Z{free}");
     let op = camcraft_app::model::find_by_name(&world, OP).expect("the operation");
-    let said = camcraft_app::model::toolpath_of(&world, &op).expect("generated").path.notes;
+    let said = camcraft_app::model::toolpath_of(&world, &op)
+        .expect("generated")
+        .path
+        .notes;
     assert!(
-        said.iter().any(|n| n.starts_with("Rotary Parallel: the stock goes on") && n.contains("end face")),
+        said.iter()
+            .any(|n| n.starts_with("Rotary Parallel: the stock goes on") && n.contains("end face")),
         "the operation names the end face that it left: {said:?}"
     );
 }
@@ -293,8 +406,15 @@ fn the_pass_leaves_the_chuck_side_end_face() {
 #[test]
 fn a_short_flute_posts_now_that_the_chuck_side_end_face_is_left() {
     let nc = post(&build_with(0.5), "short").program;
-    let x_lo = nc.lines().filter(|l| l.contains("G1 ")).filter_map(|l| word(l, 'X')).fold(f64::MAX, f64::min);
-    assert!(x_lo > -JOURNAL_LEN - 0.001, "the tool passes the chuck-side end plane: X{x_lo}");
+    let x_lo = nc
+        .lines()
+        .filter(|l| l.contains("G1 "))
+        .filter_map(|l| word(l, 'X'))
+        .fold(f64::MAX, f64::min);
+    assert!(
+        x_lo > -JOURNAL_LEN - 0.001,
+        "the tool passes the chuck-side end plane: X{x_lo}"
+    );
 }
 
 /// Each G93 move is held to both rates the guide names: its time (1/F
@@ -315,7 +435,10 @@ fn each_g93_move_holds_the_a_rate() {
             let f = word(l, 'F').expect("each G93 move carries F");
             if let (Some(p), Some(a)) = (last_a, a) {
                 let deg_per_min = (a - p).abs() * f;
-                assert!(deg_per_min <= 360.0 * 1.001, "{l}: A runs at {deg_per_min:.1} deg/min");
+                assert!(
+                    deg_per_min <= 360.0 * 1.001,
+                    "{l}: A runs at {deg_per_min:.1} deg/min"
+                );
                 checked += 1;
             }
         }
@@ -332,13 +455,25 @@ fn each_g93_move_holds_the_a_rate() {
 #[test]
 fn the_committed_project_posts_the_committed_program() {
     let world = camcraft_app::world::new_world();
-    let notes = ok(project::load_noted(&world, &repo(PROJECT)), "load the example project");
-    assert!(notes.is_empty(), "the example loads without migration notes: {notes:?}");
+    let notes = ok(
+        project::load_noted(&world, &repo(PROJECT)),
+        "load the example project",
+    );
+    assert!(
+        notes.is_empty(),
+        "the example loads without migration notes: {notes:?}"
+    );
     let (_, mch) = machine::of(&world);
     let mch = mch.expect("the mounted machine");
     assert_eq!(mch.model, MACHINE);
-    assert_eq!(posting::post_of(&world), PostRef::Named("Tormach PathPilot".into()));
-    let names: Vec<String> = camcraft_app::setup::operation_order(&world).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(
+        posting::post_of(&world),
+        PostRef::Named("Tormach PathPilot".into())
+    );
+    let names: Vec<String> = camcraft_app::setup::operation_order(&world)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     assert_eq!(names, [OP]);
     let check = ok(machine::check_document(&world, &mch), "the machine check");
     assert!(check.is_ok(), "{:?}", check.problems);

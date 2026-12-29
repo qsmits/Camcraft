@@ -33,7 +33,8 @@ impl Endpoint {
     /// Parse a base URL, refusing anything a provider base has no use
     /// for and anything that could hide the real host.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let url = url::Url::parse(text.trim()).map_err(|e| format!("endpoint '{text}' is not a URL ({e})"))?;
+        let url = url::Url::parse(text.trim())
+            .map_err(|e| format!("endpoint '{text}' is not a URL ({e})"))?;
         let scheme = match url.scheme() {
             "http" => Scheme::Http,
             "https" => Scheme::Https,
@@ -51,9 +52,16 @@ impl Endpoint {
             Some(url::Host::Ipv6(ip)) => ip.to_string(),
             None => return Err(format!("endpoint '{text}' has no host")),
         };
-        let port = url.port_or_known_default().ok_or_else(|| format!("endpoint '{text}' has no port"))?;
+        let port = url
+            .port_or_known_default()
+            .ok_or_else(|| format!("endpoint '{text}' has no port"))?;
         let base_path = url.path().trim_end_matches('/').to_owned();
-        Ok(Self { scheme, host, port, base_path })
+        Ok(Self {
+            scheme,
+            host,
+            port,
+            base_path,
+        })
     }
 
     /// True for `localhost`, 127.0.0.0/8 and `::1` (also IPv4-mapped).
@@ -69,7 +77,11 @@ impl Endpoint {
             Scheme::Http => "http",
             Scheme::Https => "https",
         };
-        let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+        let host = if self.host.contains(':') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
         format!("{scheme}://{host}:{}{}{path}", self.port, self.base_path)
     }
 
@@ -77,7 +89,10 @@ impl Endpoint {
     /// lives at `/api/show`, beside its `/v1` chat base).
     #[must_use]
     pub fn with_base_path(&self, base_path: &str) -> Self {
-        Self { base_path: base_path.trim_end_matches('/').to_owned(), ..self.clone() }
+        Self {
+            base_path: base_path.trim_end_matches('/').to_owned(),
+            ..self.clone()
+        }
     }
 }
 
@@ -98,7 +113,9 @@ pub fn is_loopback_host(host: &str) -> bool {
 pub fn is_loopback_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => v4.is_loopback(),
-        IpAddr::V6(v6) => v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback()),
+        IpAddr::V6(v6) => {
+            v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
+        }
     }
 }
 
@@ -130,7 +147,10 @@ pub fn admit_addrs(addrs: Vec<SocketAddr>, loopback_only: bool) -> Result<Vec<So
         return Err("the host resolved to no address".into());
     }
     if loopback_only && let Some(bad) = addrs.iter().find(|a| !is_loopback_ip(a.ip())) {
-        return Err(format!("refused: the host resolved to {} which is not loopback", bad.ip()));
+        return Err(format!(
+            "refused: the host resolved to {} which is not loopback",
+            bad.ip()
+        ));
     }
     Ok(addrs)
 }
@@ -141,10 +161,25 @@ mod tests {
 
     #[test]
     fn loopback_names_and_addresses() {
-        for h in ["localhost", "LOCALHOST", "127.0.0.1", "127.8.9.1", "::1", "[::1]", "::ffff:127.0.0.1"] {
+        for h in [
+            "localhost",
+            "LOCALHOST",
+            "127.0.0.1",
+            "127.8.9.1",
+            "::1",
+            "[::1]",
+            "::ffff:127.0.0.1",
+        ] {
             assert!(is_loopback_host(h), "{h}");
         }
-        for h in ["api.openai.com", "10.0.0.1", "192.168.1.5", "localhost.evil.com", "0.0.0.0", "::"] {
+        for h in [
+            "api.openai.com",
+            "10.0.0.1",
+            "192.168.1.5",
+            "localhost.evil.com",
+            "0.0.0.0",
+            "::",
+        ] {
             assert!(!is_loopback_host(h), "{h}");
         }
     }
@@ -155,7 +190,10 @@ mod tests {
         assert!(Endpoint::parse("ftp://localhost/").is_err());
         assert!(Endpoint::parse("https://api.openai.com/v1?x=1").is_err());
         let e = Endpoint::parse("http://[::1]:1234/v1/").expect("v6 loopback");
-        assert_eq!(e.url("/chat/completions"), "http://[::1]:1234/v1/chat/completions");
+        assert_eq!(
+            e.url("/chat/completions"),
+            "http://[::1]:1234/v1/chat/completions"
+        );
         assert!(e.is_loopback());
     }
 }

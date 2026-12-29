@@ -4,8 +4,8 @@
 //! user's Ctrl+Z removes it.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
-use super::*;
 use super::super::browser_tree::Leaf;
+use super::*;
 use camcraft_app::mcp::Inbox;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -16,7 +16,10 @@ fn has_op_row(state: &State, name: &str) -> bool {
 }
 
 fn ctrl_z(harness: &mut Harness<'static, ShellUi>) {
-    harness.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
+    harness
+        .input_mut()
+        .events
+        .push(Event::ModifiersChanged(Modifiers::COMMAND));
     harness.input_mut().events.push(Event::Key {
         key: Key::Z,
         physical_key: None,
@@ -44,7 +47,8 @@ fn cli_ui(harness: &mut Harness<'static, ShellUi>, dir: &std::path::Path, args: 
 
 #[test]
 fn a_cli_ui_call_shows_in_the_window_and_ctrl_z_removes_it() {
-    let dir: PathBuf = std::env::temp_dir().join(format!("camcraft-ui-link-window-{}", std::process::id()));
+    let dir: PathBuf =
+        std::env::temp_dir().join(format!("camcraft-ui-link-window-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut harness = Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
@@ -56,24 +60,50 @@ fn a_cli_ui_call_shows_in_the_window_and_ctrl_z_removes_it() {
         ("set_stock", r#"{"box":{"dx":60,"dy":60,"dz":20}}"#),
         ("add_tool", r#"{"catalog":"EM-0400-2FL"}"#),
     ] {
-        assert_eq!(cli_ui(&mut harness, &dir, &["call", tool, args]), 0, "{tool}");
+        assert_eq!(
+            cli_ui(&mut harness, &dir, &["call", tool, args]),
+            0,
+            "{tool}"
+        );
     }
     assert!(!has_op_row(&harness.state().state, "Face1"));
-    let code = cli_ui(&mut harness, &dir, &["call", "add_operation", r#"{"kind":"Face","tool":"EM-0400-2FL"}"#]);
+    let code = cli_ui(
+        &mut harness,
+        &dir,
+        &[
+            "call",
+            "add_operation",
+            r#"{"kind":"Face","tool":"EM-0400-2FL"}"#,
+        ],
+    );
     assert_eq!(code, 0, "the window ran the call");
     harness.run();
     let st = &harness.state().state;
-    assert!(has_op_row(st, "Face1"), "the browser lists the CLI's operation");
+    assert!(
+        has_op_row(st, "Face1"),
+        "the browser lists the CLI's operation"
+    );
     assert_eq!(st.status, "agent: add_operation");
 
     // The user's own Ctrl+Z undoes the CLI's step: it sits on the History.
     ctrl_z(&mut harness);
     let st = &harness.state().state;
-    assert!(!has_op_row(st, "Face1"), "Ctrl+Z removed the CLI's operation");
+    assert!(
+        !has_op_row(st, "Face1"),
+        "Ctrl+Z removed the CLI's operation"
+    );
     assert!(st.history.can_redo());
 
     // A refused tool call is exit 1, and the window changes nothing.
-    let code = cli_ui(&mut harness, &dir, &["call", "add_operation", r#"{"kind":"Face","tool":"no-such-tool"}"#]);
+    let code = cli_ui(
+        &mut harness,
+        &dir,
+        &[
+            "call",
+            "add_operation",
+            r#"{"kind":"Face","tool":"no-such-tool"}"#,
+        ],
+    );
     assert_eq!(code, 1, "a refusal exits 1");
     assert!(!has_op_row(&harness.state().state, "Face1"));
 
@@ -88,7 +118,8 @@ fn a_cli_ui_call_shows_in_the_window_and_ctrl_z_removes_it() {
 /// window lane refuses exits 1 and changes nothing.
 #[test]
 fn a_cli_ui_script_runs_its_verbs_in_the_window_and_ctrl_z_undoes_them() {
-    let dir: PathBuf = std::env::temp_dir().join(format!("camcraft-ui-link-script-{}", std::process::id()));
+    let dir: PathBuf =
+        std::env::temp_dir().join(format!("camcraft-ui-link-script-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut harness = Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
@@ -107,7 +138,10 @@ fn a_cli_ui_script_runs_its_verbs_in_the_window_and_ctrl_z_undoes_them() {
     let code = cli_ui(&mut harness, &dir, &["script", &job.display().to_string()]);
     assert_eq!(code, 0, "the window ran the job");
     harness.run();
-    assert!(has_op_row(&harness.state().state, "Face1"), "the browser lists the job's operation");
+    assert!(
+        has_op_row(&harness.state().state, "Face1"),
+        "the browser lists the job's operation"
+    );
 
     ctrl_z(&mut harness);
     let st = &harness.state().state;
@@ -117,11 +151,18 @@ fn a_cli_ui_script_runs_its_verbs_in_the_window_and_ctrl_z_undoes_them() {
     // A verb the window lane refuses: exit 1, and the window is unchanged.
     let refused = dir.join("refused.js");
     std::fs::write(&refused, "cam.operations();\n").expect("write the job");
-    let code = cli_ui(&mut harness, &dir, &["script", &refused.display().to_string()]);
+    let code = cli_ui(
+        &mut harness,
+        &dir,
+        &["script", &refused.display().to_string()],
+    );
     assert_eq!(code, 1, "a refused verb exits 1");
     harness.run();
     let st = &harness.state().state;
-    assert!(!has_op_row(st, "Face1") && st.history.can_redo(), "the refused job changed nothing");
+    assert!(
+        !has_op_row(st, "Face1") && st.history.can_redo(),
+        "the refused job changed nothing"
+    );
 
     harness.state_mut().state.ui_link = None;
     let _ = std::fs::remove_dir_all(&dir);

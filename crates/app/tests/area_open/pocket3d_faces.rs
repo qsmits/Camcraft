@@ -19,7 +19,12 @@ const FLOOR: f64 = 15.0;
 const TOP: f64 = 20.0;
 
 /// Solid cells of the grid, meshed by their boundary faces (outward wound).
-fn voxel_mesh(xs: &[f64], ys: &[f64], zs: &[f64], solid: impl Fn(usize, usize, usize) -> bool) -> Mesh {
+fn voxel_mesh(
+    xs: &[f64],
+    ys: &[f64],
+    zs: &[f64],
+    solid: impl Fn(usize, usize, usize) -> bool,
+) -> Mesh {
     let (nx, ny, nz) = (xs.len() - 1, ys.len() - 1, zs.len() - 1);
     let at = |i: isize, j: isize, k: isize| {
         let inside = |v: isize, n: usize| v >= 0 && (v as usize) < n;
@@ -27,9 +32,20 @@ fn voxel_mesh(xs: &[f64], ys: &[f64], zs: &[f64], solid: impl Fn(usize, usize, u
     };
     let mut f = Vec::new();
     let mut quad = |c: [Point3; 4], n: [f64; 3]| {
-        let (u, v) = ([c[1].x - c[0].x, c[1].y - c[0].y, c[1].z - c[0].z], [c[2].x - c[0].x, c[2].y - c[0].y, c[2].z - c[0].z]);
-        let cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-        let c = if cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] > 0.0 { c } else { [c[3], c[2], c[1], c[0]] };
+        let (u, v) = (
+            [c[1].x - c[0].x, c[1].y - c[0].y, c[1].z - c[0].z],
+            [c[2].x - c[0].x, c[2].y - c[0].y, c[2].z - c[0].z],
+        );
+        let cr = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let c = if cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] > 0.0 {
+            c
+        } else {
+            [c[3], c[2], c[1], c[0]]
+        };
         f.push(Triangle::new(c[0], c[1], c[2]));
         f.push(Triangle::new(c[0], c[2], c[3]));
     };
@@ -40,25 +56,44 @@ fn voxel_mesh(xs: &[f64], ys: &[f64], zs: &[f64], solid: impl Fn(usize, usize, u
                 if !solid(i, j, k) {
                     continue;
                 }
-                let (x0, x1, y0, y1, z0, z1) = (xs[i], xs[i + 1], ys[j], ys[j + 1], zs[k], zs[k + 1]);
+                let (x0, x1, y0, y1, z0, z1) =
+                    (xs[i], xs[i + 1], ys[j], ys[j + 1], zs[k], zs[k + 1]);
                 let (ii, jj, kk) = (i as isize, j as isize, k as isize);
                 if !at(ii - 1, jj, kk) {
-                    quad([p(x0, y0, z0), p(x0, y1, z0), p(x0, y1, z1), p(x0, y0, z1)], [-1.0, 0.0, 0.0]);
+                    quad(
+                        [p(x0, y0, z0), p(x0, y1, z0), p(x0, y1, z1), p(x0, y0, z1)],
+                        [-1.0, 0.0, 0.0],
+                    );
                 }
                 if !at(ii + 1, jj, kk) {
-                    quad([p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)], [1.0, 0.0, 0.0]);
+                    quad(
+                        [p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)],
+                        [1.0, 0.0, 0.0],
+                    );
                 }
                 if !at(ii, jj - 1, kk) {
-                    quad([p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1)], [0.0, -1.0, 0.0]);
+                    quad(
+                        [p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1)],
+                        [0.0, -1.0, 0.0],
+                    );
                 }
                 if !at(ii, jj + 1, kk) {
-                    quad([p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)], [0.0, 1.0, 0.0]);
+                    quad(
+                        [p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)],
+                        [0.0, 1.0, 0.0],
+                    );
                 }
                 if !at(ii, jj, kk - 1) {
-                    quad([p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0)], [0.0, 0.0, -1.0]);
+                    quad(
+                        [p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0)],
+                        [0.0, 0.0, -1.0],
+                    );
                 }
                 if !at(ii, jj, kk + 1) {
-                    quad([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], [0.0, 0.0, 1.0]);
+                    quad(
+                        [p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)],
+                        [0.0, 0.0, 1.0],
+                    );
                 }
             }
         }
@@ -70,13 +105,26 @@ fn voxel_mesh(xs: &[f64], ys: &[f64], zs: &[f64], solid: impl Fn(usize, usize, u
 fn two_pockets() -> World {
     let xs = [-50.0, -40.0, -20.0, 10.0, 40.0, 50.0];
     let ys = [-30.0, -10.0, 10.0, 30.0];
-    let mesh = voxel_mesh(&xs, &ys, &[0.0, FLOOR, TOP], |i, j, k| !(k == 1 && j == 1 && (i == 1 || i == 3)));
+    let mesh = voxel_mesh(&xs, &ys, &[0.0, FLOOR, TOP], |i, j, k| {
+        !(k == 1 && j == 1 && (i == 1 || i == 3))
+    });
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let stock = StockShape::Box { dx: 100.0, dy: 60.0, dz: TOP };
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let stock = StockShape::Box {
+        dx: 100.0,
+        dy: 60.0,
+        dz: TOP,
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }
@@ -89,9 +137,19 @@ fn face_where(world: &World, on: impl Fn(&Point3) -> bool) -> GeoSel {
     let face = fs
         .faces
         .iter()
-        .find(|face| !face.facets.is_empty() && face.facets.iter().all(|&i| [tris[i as usize].a, tris[i as usize].b, tris[i as usize].c].iter().all(&on)))
+        .find(|face| {
+            !face.facets.is_empty()
+                && face.facets.iter().all(|&i| {
+                    [tris[i as usize].a, tris[i as usize].b, tris[i as usize].c]
+                        .iter()
+                        .all(&on)
+                })
+        })
         .expect("the face is in the model");
-    GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }
+    GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(face.id),
+    }
 }
 
 fn pocket3d() -> OpParams {
@@ -123,7 +181,10 @@ fn pocket3d() -> OpParams {
 /// The X span of the cutting moves' tool centres.
 fn x_span(t: &Toolpath) -> (f64, f64) {
     let xs: Vec<f64> = feeds(t).iter().map(|p| p.x).collect();
-    (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+    (
+        xs.iter().copied().fold(f64::INFINITY, f64::min),
+        xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    )
 }
 
 /// The issue's reading: the left floor picked, the cut stays in the left
@@ -132,21 +193,38 @@ fn x_span(t: &Toolpath) -> (f64, f64) {
 fn a_picked_pocket_floor_limits_the_clearing_to_that_pocket() {
     let world = two_pockets();
     let floor = face_where(&world, |p| (p.z - FLOOR).abs() < 1e-9 && p.x < -19.0);
-    let o = op(SrcRef::Selection(vec![floor]), pocket3d(), AreaControls::default());
+    let o = op(
+        SrcRef::Selection(vec![floor]),
+        pocket3d(),
+        AreaControls::default(),
+    );
     let (path, _) = run(&world, &o).unwrap_or_else(|e| panic!("the picked pocket generates: {e}"));
     let (lo, hi) = x_span(&path);
-    assert!(hi <= -20.0 - R + 0.05, "the cut leaves the left pocket: max X {hi}");
-    assert!((-40.0 + R - 0.05..-30.0).contains(&lo), "the left pocket is cleared: min X {lo}");
+    assert!(
+        hi <= -20.0 - R + 0.05,
+        "the cut leaves the left pocket: max X {hi}"
+    );
+    assert!(
+        (-40.0 + R - 0.05..-30.0).contains(&lo),
+        "the left pocket is cleared: min X {lo}"
+    );
 }
 
 /// No pick: the whole model is cleared as before - both pockets.
 #[test]
 fn a_3d_pocket_with_no_picks_still_clears_every_pocket() {
     let world = two_pockets();
-    let o = op(SrcRef::Entity("part".into()), pocket3d(), AreaControls::default());
+    let o = op(
+        SrcRef::Entity("part".into()),
+        pocket3d(),
+        AreaControls::default(),
+    );
     let (path, _) = run(&world, &o).unwrap_or_else(|e| panic!("the whole model generates: {e}"));
     let (lo, hi) = x_span(&path);
-    assert!(lo < -30.0 && hi > 30.0, "both pockets are cleared: X {lo}..{hi}");
+    assert!(
+        lo < -30.0 && hi > 30.0,
+        "both pockets are cleared: X {lo}..{hi}"
+    );
 }
 
 const LEDGE: f64 = 28.0;
@@ -164,7 +242,12 @@ fn ledge() -> World {
 
 /// The same block with its ledge's wall at `wall_y`.
 fn ledge_from(wall_y: f64) -> World {
-    let mesh = voxel_mesh(&[-50.0, 50.0], &[-30.0, wall_y, OPEN_Y], &[0.0, LEDGE, LEDGE_TOP], |_, j, k| !(k == 1 && j == 1));
+    let mesh = voxel_mesh(
+        &[-50.0, 50.0],
+        &[-30.0, wall_y, OPEN_Y],
+        &[0.0, LEDGE, LEDGE_TOP],
+        |_, j, k| !(k == 1 && j == 1),
+    );
     block_world(mesh)
 }
 
@@ -173,9 +256,20 @@ fn block_world(mesh: Mesh) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let stock = StockShape::Box { dx: 100.0, dy: 60.0, dz: LEDGE_TOP };
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let stock = StockShape::Box {
+        dx: 100.0,
+        dy: 60.0,
+        dz: LEDGE_TOP,
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }
@@ -184,18 +278,38 @@ fn block_world(mesh: Mesh) -> World {
 fn ledge_op(world: &World, offset: f64) -> Operation {
     let floor = face_where(world, |p| (p.z - LEDGE).abs() < 1e-9);
     let mut params = pocket3d();
-    if let OpParams::Pocket3D { top_z, bottom_z, stepdown, .. } = &mut params {
+    if let OpParams::Pocket3D {
+        top_z,
+        bottom_z,
+        stepdown,
+        ..
+    } = &mut params
+    {
         *top_z = Height::fixed(LEDGE_TOP);
         *bottom_z = Height::fixed(LEDGE);
         *stepdown = 1.0;
     }
-    op(SrcRef::Selection(vec![floor]), params, AreaControls { offset, ..Default::default() })
+    op(
+        SrcRef::Selection(vec![floor]),
+        params,
+        AreaControls {
+            offset,
+            ..Default::default()
+        },
+    )
 }
 
 /// The Y span of the cutting moves' tool centres below the block's top.
 fn y_span(t: &Toolpath) -> (f64, f64) {
-    let ys: Vec<f64> = feeds(t).iter().filter(|p| p.z < LEDGE_TOP - 1e-6).map(|p| p.y).collect();
-    (ys.iter().copied().fold(f64::INFINITY, f64::min), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+    let ys: Vec<f64> = feeds(t)
+        .iter()
+        .filter(|p| p.z < LEDGE_TOP - 1e-6)
+        .map(|p| p.y)
+        .collect();
+    (
+        ys.iter().copied().fold(f64::INFINITY, f64::min),
+        ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    )
 }
 
 /// The least distance (mm) from a cutting centre below the block's top to
@@ -207,8 +321,13 @@ fn wall_gap(t: &Toolpath) -> f64 {
 
 /// `wall_gap` with the ledge's wall at `wall_y`.
 fn wall_gap_from(t: &Toolpath, wall_y: f64) -> f64 {
-    let gap = |p: &Point3| ((p.x.abs() - 50.0).max(0.0)).hypot((p.y - wall_y).max(-30.0 - p.y).max(0.0));
-    feeds(t).iter().filter(|p| p.z < LEDGE_TOP - 1e-6).map(gap).fold(f64::INFINITY, f64::min)
+    let gap =
+        |p: &Point3| ((p.x.abs() - 50.0).max(0.0)).hypot((p.y - wall_y).max(-30.0 - p.y).max(0.0));
+    feeds(t)
+        .iter()
+        .filter(|p| p.z < LEDGE_TOP - 1e-6)
+        .map(gap)
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// #5678, the issue's reading: the picked ledge with a positive Boundary
@@ -220,13 +339,27 @@ fn wall_gap_from(t: &Toolpath, wall_y: f64) -> f64 {
 fn a_positive_offset_grows_a_picked_open_ledge() {
     let world = ledge();
     let off = 12.0;
-    let (path, _) = run(&world, &ledge_op(&world, off)).unwrap_or_else(|e| panic!("the picked ledge generates under +{off}: {e}"));
+    let (path, _) = run(&world, &ledge_op(&world, off))
+        .unwrap_or_else(|e| panic!("the picked ledge generates under +{off}: {e}"));
     let (lo, hi) = y_span(&path);
-    assert!((OPEN_Y + off - R - 0.3..=OPEN_Y + off - R + 0.05).contains(&hi), "the centre reaches the grown edge: max Y {hi}");
-    assert!(lo >= WALL_Y - off + R - 0.05, "the offset bounds the wall side: min Y {lo}");
-    assert!(wall_gap(&path) >= R - 0.05, "the cutter stays a radius off the block: {}", wall_gap(&path));
+    assert!(
+        (OPEN_Y + off - R - 0.3..=OPEN_Y + off - R + 0.05).contains(&hi),
+        "the centre reaches the grown edge: max Y {hi}"
+    );
+    assert!(
+        lo >= WALL_Y - off + R - 0.05,
+        "the offset bounds the wall side: min Y {lo}"
+    );
+    assert!(
+        wall_gap(&path) >= R - 0.05,
+        "the cutter stays a radius off the block: {}",
+        wall_gap(&path)
+    );
     let (x_lo, x_hi) = x_span(&path);
-    assert!(x_lo >= -50.0 - off + R - 0.05 && x_hi <= 50.0 + off - R + 0.05, "the offset bounds the ends: X {x_lo}..{x_hi}");
+    assert!(
+        x_lo >= -50.0 - off + R - 0.05 && x_hi <= 50.0 + off - R + 0.05,
+        "the offset bounds the ends: X {x_lo}..{x_hi}"
+    );
 }
 
 /// #5678: a small positive offset never ends narrower than no offset.
@@ -235,12 +368,25 @@ fn a_positive_offset_grows_a_picked_open_ledge() {
 #[test]
 fn a_small_positive_offset_keeps_the_open_edge_growth() {
     let world = ledge();
-    let (plain, _) = run(&world, &ledge_op(&world, 0.0)).unwrap_or_else(|e| panic!("the picked ledge generates with no offset: {e}"));
-    let (path, _) = run(&world, &ledge_op(&world, 1.0)).unwrap_or_else(|e| panic!("the picked ledge generates under +1: {e}"));
+    let (plain, _) = run(&world, &ledge_op(&world, 0.0))
+        .unwrap_or_else(|e| panic!("the picked ledge generates with no offset: {e}"));
+    let (path, _) = run(&world, &ledge_op(&world, 1.0))
+        .unwrap_or_else(|e| panic!("the picked ledge generates under +1: {e}"));
     let ((_, plain_hi), (_, hi)) = (y_span(&plain), y_span(&path));
-    assert!(plain_hi > OPEN_Y, "with no offset the centre passes the open edge: max Y {plain_hi}");
-    assert!(hi >= plain_hi - 0.05, "+1 reaches as far as no offset: max Y {hi} against {plain_hi}");
-    assert!(wall_gap(&path) >= R - 0.05 && wall_gap(&plain) >= R - 0.05, "the cutter stays a radius off the block: {}, {}", wall_gap(&path), wall_gap(&plain));
+    assert!(
+        plain_hi > OPEN_Y,
+        "with no offset the centre passes the open edge: max Y {plain_hi}"
+    );
+    assert!(
+        hi >= plain_hi - 0.05,
+        "+1 reaches as far as no offset: max Y {hi} against {plain_hi}"
+    );
+    assert!(
+        wall_gap(&path) >= R - 0.05 && wall_gap(&plain) >= R - 0.05,
+        "the cutter stays a radius off the block: {}, {}",
+        wall_gap(&path),
+        wall_gap(&plain)
+    );
 }
 
 /// #5678 (PR #5997 quick pass): an open ledge 2 mm wide - under half
@@ -254,15 +400,31 @@ fn a_positive_offset_clears_an_open_ledge_narrower_than_half_the_radius() {
     let wall_y = OPEN_Y - 2.0;
     let world = ledge_from(wall_y);
     for off in [0.0, 1.0] {
-        let e = run(&world, &ledge_op(&world, off)).map(|_| ()).expect_err("no room for the cutter");
-        assert!(e.contains("open notch") && e.contains("narrower than"), "+{off}: refused by name: {e}");
+        let e = run(&world, &ledge_op(&world, off))
+            .map(|_| ())
+            .expect_err("no room for the cutter");
+        assert!(
+            e.contains("open notch") && e.contains("narrower than"),
+            "+{off}: refused by name: {e}"
+        );
     }
     let off = 12.0;
-    let (path, _) = run(&world, &ledge_op(&world, off)).unwrap_or_else(|e| panic!("the narrow ledge generates under +{off}: {e}"));
+    let (path, _) = run(&world, &ledge_op(&world, off))
+        .unwrap_or_else(|e| panic!("the narrow ledge generates under +{off}: {e}"));
     let (lo, hi) = y_span(&path);
-    assert!(lo <= wall_y + R + 0.05, "the cutter reaches the ledge's wall: min Y {lo}");
-    assert!(hi <= OPEN_Y + off - R + 0.05, "the offset bounds the open side: max Y {hi}");
-    assert!(wall_gap_from(&path, wall_y) >= R - 0.05, "the cutter stays a radius off the block: {}", wall_gap_from(&path, wall_y));
+    assert!(
+        lo <= wall_y + R + 0.05,
+        "the cutter reaches the ledge's wall: min Y {lo}"
+    );
+    assert!(
+        hi <= OPEN_Y + off - R + 0.05,
+        "the offset bounds the open side: max Y {hi}"
+    );
+    assert!(
+        wall_gap_from(&path, wall_y) >= R - 0.05,
+        "the cutter stays a radius off the block: {}",
+        wall_gap_from(&path, wall_y)
+    );
 }
 
 /// #5678 (PR #5997 quick pass): a notch 2 mm wide walled on three sides
@@ -271,10 +433,20 @@ fn a_positive_offset_clears_an_open_ledge_narrower_than_half_the_radius() {
 /// but the walls still stand, so the cutter never enters the notch.
 #[test]
 fn a_positive_offset_never_clears_a_walled_notch_narrower_than_the_tool() {
-    let mesh = voxel_mesh(&[-50.0, -1.0, 1.0, 50.0], &[-30.0, 20.0, OPEN_Y], &[0.0, LEDGE, LEDGE_TOP], |i, j, k| !(k == 1 && j == 1 && i == 1));
+    let mesh = voxel_mesh(
+        &[-50.0, -1.0, 1.0, 50.0],
+        &[-30.0, 20.0, OPEN_Y],
+        &[0.0, LEDGE, LEDGE_TOP],
+        |i, j, k| !(k == 1 && j == 1 && i == 1),
+    );
     let world = block_world(mesh);
-    let e = run(&world, &ledge_op(&world, 12.0)).map(|_| ()).expect_err("the cutter cannot enter the notch");
-    assert!(e.contains("open notch") && e.contains("narrower than"), "refused by name: {e}");
+    let e = run(&world, &ledge_op(&world, 12.0))
+        .map(|_| ())
+        .expect_err("the cutter cannot enter the notch");
+    assert!(
+        e.contains("open notch") && e.contains("narrower than"),
+        "refused by name: {e}"
+    );
 }
 
 /// #5678: the offset grows the footprint, never the cut into the part.
@@ -284,12 +456,26 @@ fn a_positive_offset_never_clears_a_walled_notch_narrower_than_the_tool() {
 fn a_positive_offset_on_a_walled_pocket_cuts_no_wall() {
     let world = two_pockets();
     let floor = face_where(&world, |p| (p.z - FLOOR).abs() < 1e-9 && p.x < -19.0);
-    let o = op(SrcRef::Selection(vec![floor]), pocket3d(), AreaControls { offset: 3.0, ..Default::default() });
-    let (path, _) = run(&world, &o).unwrap_or_else(|e| panic!("the picked pocket generates under +3: {e}"));
-    let below: Vec<Point3> = feeds(&path).into_iter().filter(|p| p.z < TOP - 1e-6).collect();
+    let o = op(
+        SrcRef::Selection(vec![floor]),
+        pocket3d(),
+        AreaControls {
+            offset: 3.0,
+            ..Default::default()
+        },
+    );
+    let (path, _) =
+        run(&world, &o).unwrap_or_else(|e| panic!("the picked pocket generates under +3: {e}"));
+    let below: Vec<Point3> = feeds(&path)
+        .into_iter()
+        .filter(|p| p.z < TOP - 1e-6)
+        .collect();
     assert!(!below.is_empty(), "the pocket is cut");
     for p in &below {
-        assert!((-40.0 + R - 0.05..=-20.0 - R + 0.05).contains(&p.x) && p.y.abs() <= 10.0 - R + 0.05, "a cutting move leaves the left pocket: {p:?}");
+        assert!(
+            (-40.0 + R - 0.05..=-20.0 - R + 0.05).contains(&p.x) && p.y.abs() <= 10.0 - R + 0.05,
+            "a cutting move leaves the left pocket: {p:?}"
+        );
     }
 }
 
@@ -298,11 +484,41 @@ fn a_positive_offset_on_a_walled_pocket_cuts_no_wall() {
 #[test]
 fn only_a_lone_positive_offset_grows_the_selection() {
     let round = AreaControls::default().corner;
-    assert_eq!(AreaControls { offset: 3.0, outer_offset: 3.0, ..Default::default() }.grows_selection(), Some((3.0, round)));
+    assert_eq!(
+        AreaControls {
+            offset: 3.0,
+            outer_offset: 3.0,
+            ..Default::default()
+        }
+        .grows_selection(),
+        Some((3.0, round))
+    );
     assert_eq!(AreaControls::default().grows_selection(), None);
-    assert_eq!(AreaControls { offset: -3.0, ..Default::default() }.grows_selection(), None);
-    assert_eq!(AreaControls { offset: 3.0, extension: 1.0, ..Default::default() }.grows_selection(), None);
-    assert_eq!(AreaControls { offset: f64::NAN, ..Default::default() }.grows_selection(), None);
+    assert_eq!(
+        AreaControls {
+            offset: -3.0,
+            ..Default::default()
+        }
+        .grows_selection(),
+        None
+    );
+    assert_eq!(
+        AreaControls {
+            offset: 3.0,
+            extension: 1.0,
+            ..Default::default()
+        }
+        .grows_selection(),
+        None
+    );
+    assert_eq!(
+        AreaControls {
+            offset: f64::NAN,
+            ..Default::default()
+        }
+        .grows_selection(),
+        None
+    );
 }
 
 /// A wall stands along the tool axis: it cannot limit the clearing, so
@@ -310,10 +526,19 @@ fn only_a_lone_positive_offset_grows_the_selection() {
 #[test]
 fn a_pick_that_cannot_limit_the_pocket_is_refused_by_name() {
     let world = two_pockets();
-    let wall = face_where(&world, |p| (p.x + 20.0).abs() < 1e-9 && p.z >= FLOOR - 1e-9 && p.y.abs() <= 10.0 + 1e-9);
-    let o = op(SrcRef::Selection(vec![wall]), pocket3d(), AreaControls::default());
+    let wall = face_where(&world, |p| {
+        (p.x + 20.0).abs() < 1e-9 && p.z >= FLOOR - 1e-9 && p.y.abs() <= 10.0 + 1e-9
+    });
+    let o = op(
+        SrcRef::Selection(vec![wall]),
+        pocket3d(),
+        AreaControls::default(),
+    );
     let e = run(&world, &o).expect_err("a wall cannot limit the pocket");
-    assert!(e.contains("3D Pocket") && e.contains("selection"), "the refusal names the operation: {e}");
+    assert!(
+        e.contains("3D Pocket") && e.contains("selection"),
+        "the refusal names the operation: {e}"
+    );
 }
 
 // #6124: a whole-model 3D Pocket of a round part in round stock with a

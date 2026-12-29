@@ -200,7 +200,8 @@ impl Stock {
             let a = ((lo - e - v0) / self.h).floor();
             let b = ((hi + e - v0) / self.h).floor();
             let top = n.saturating_sub(1) as f64;
-            (a.is_finite() && b.is_finite() && b >= 0.0 && a <= top).then(|| (a.max(0.0) as usize, b.min(top) as usize))
+            (a.is_finite() && b.is_finite() && b >= 0.0 && a <= top)
+                .then(|| (a.max(0.0) as usize, b.min(top) as usize))
         };
         let (Some((i0, i1)), Some((j0, j1))) = (
             span(p.x.min(q.x), p.x.max(q.x), self.x0, self.nx),
@@ -210,7 +211,10 @@ impl Stock {
         };
         for j in j0..=j1 {
             for i in i0..=i1 {
-                if let Some(k) = self.cells.get_mut(j.saturating_mul(self.nx).saturating_add(i)) {
+                if let Some(k) = self
+                    .cells
+                    .get_mut(j.saturating_mul(self.nx).saturating_add(i))
+                {
                     *k = FULL;
                 }
             }
@@ -271,7 +275,8 @@ impl Stock {
             } else {
                 (ay, by)
             };
-            touched(p.min(q), p.max(q), rows).is_some_and(|(v0, v1)| (v0..=v1).any(|v| self.bit(u, v)))
+            touched(p.min(q), p.max(q), rows)
+                .is_some_and(|(v0, v1)| (v0..=v1).any(|v| self.bit(u, v)))
         })
     }
 
@@ -295,7 +300,8 @@ impl Stock {
                 continue;
             }
             let w = w2.sqrt();
-            let Some((a, b)) = inside((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, cols) else {
+            let Some((a, b)) = inside((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, cols)
+            else {
                 continue;
             };
             let (j, row) = (q / SUB, (q % SUB) * SUB);

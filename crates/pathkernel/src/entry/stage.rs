@@ -14,22 +14,22 @@ use crate::{KERNEL_TOL, Region};
 
 /// Refusal reason: no entry outside material fits, and the user chose no
 /// entry into material.
-pub const NO_SAFE_ENTRY: &str =
-    "no entry in air, in a pre-drilled hole or in a cleared column fits, and no helix or ramp entry is selected";
+pub const NO_SAFE_ENTRY: &str = "no entry in air, in a pre-drilled hole or in a cleared column fits, and no helix or ramp entry is selected";
 /// Refusal reason: the selected entry into material does not fit.
-pub const NO_MATERIAL_ENTRY: &str =
-    "no entry in air, in a pre-drilled hole or in a cleared column fits, and no helix, ramp or plunge fits in the cutter-centre area";
+pub const NO_MATERIAL_ENTRY: &str = "no entry in air, in a pre-drilled hole or in a cleared column fits, and no helix, ramp or plunge fits in the cutter-centre area";
 /// Refusal reason: the entry geometry cannot be computed.
 pub const ENTRY_GEOMETRY: &str = "the entry geometry cannot be computed: a value is out of range";
 /// Refusal reason: the geometry refused an input of the entry stage as not
 /// valid (#4407: the kind of the geometry error is kept).
-pub const ENTRY_GEOMETRY_INVALID: &str = "the entry geometry cannot be computed: the geometry refused its input as not valid";
+pub const ENTRY_GEOMETRY_INVALID: &str =
+    "the entry geometry cannot be computed: the geometry refused its input as not valid";
 /// Refusal reason: a region that is not planar.
 pub const NOT_PLANAR: &str = "the entry stage plans only a planar region";
 /// Refusal reason: bad heights.
 pub const BAD_HEIGHTS: &str = "the heights need a finite material top, a clearance of 0 or more, and a retract at or above the top";
 /// Refusal reason: a bad arc lead choice.
-pub const BAD_ARC: &str = "the arc lead needs a positive radius and a sweep above 0 and up to 180 degrees";
+pub const BAD_ARC: &str =
+    "the arc lead needs a positive radius and a sweep above 0 and up to 180 degrees";
 
 /// The fallback reason when the cut starts above the material top: the
 /// tool goes straight down to the cut in air. It is the reason of the named
@@ -43,13 +43,30 @@ fn above_notes(asked: EntryKind) -> Result<Vec<Note>, Refusal> {
     if asked == EntryKind::Air || super::needs_fallback(asked, EntryKind::Air) {
         return Ok(Vec::new());
     }
-    Ok(vec![Note::new(Stage::Entry, format!("entry: {ABOVE} - the tool goes straight down to it in air, with no {}", asked.name()))?])
+    Ok(vec![Note::new(
+        Stage::Entry,
+        format!(
+            "entry: {ABOVE} - the tool goes straight down to it in air, with no {}",
+            asked.name()
+        ),
+    )?])
 }
 
 /// The notes of the checks that refused a try before the entry that fits
 /// (#4407): one for each kind and reason.
 fn rejected_notes(rejected: &[(EntryKind, &'static str)]) -> Result<Vec<Note>, Refusal> {
-    rejected.iter().map(|(k, why)| Note::new(Stage::Entry, format!("entry: a try of the {} was refused by its check - {why}", k.name()))).collect()
+    rejected
+        .iter()
+        .map(|(k, why)| {
+            Note::new(
+                Stage::Entry,
+                format!(
+                    "entry: a try of the {} was refused by its check - {why}",
+                    k.name()
+                ),
+            )
+        })
+        .collect()
 }
 
 /// The heights of one level along the plane normal, in the depth units of
@@ -64,11 +81,16 @@ pub struct Heights {
 
 impl Heights {
     pub fn new(top: f64, clear: f64, retract: f64) -> Result<Self, Refusal> {
-        let ok = [top, clear, retract].iter().all(|v| v.is_finite()) && clear >= 0.0 && retract >= top;
+        let ok =
+            [top, clear, retract].iter().all(|v| v.is_finite()) && clear >= 0.0 && retract >= top;
         if !ok {
             return Err(Refusal::new(Stage::Recipe, BAD_HEIGHTS));
         }
-        Ok(Self { top, clear, retract })
+        Ok(Self {
+            top,
+            clear,
+            retract,
+        })
     }
     #[must_use]
     pub fn top(&self) -> f64 {
@@ -104,7 +126,10 @@ impl ArcChoice {
         if !(sweep_deg.is_finite() && sweep_deg > 0.0 && sweep_deg <= 180.0) {
             return Err(bad());
         }
-        Ok(Self { radius, sweep: sweep_deg.to_radians() })
+        Ok(Self {
+            radius,
+            sweep: sweep_deg.to_radians(),
+        })
     }
     #[must_use]
     pub fn radius(&self) -> f64 {
@@ -128,7 +153,11 @@ pub struct EntryStage {
 
 impl EntryStage {
     pub fn new(heights: Heights, arc: ArcChoice, chord_tol: f64) -> Result<Self, Refusal> {
-        Ok(Self { heights, arc, chord_tol: Positive::new(Stage::Recipe, chord_tol)? })
+        Ok(Self {
+            heights,
+            arc,
+            chord_tol: Positive::new(Stage::Recipe, chord_tol)?,
+        })
     }
     #[must_use]
     pub fn heights(&self) -> Heights {
@@ -149,7 +178,9 @@ fn missed(asked: EntryKind) -> &'static str {
     match asked {
         EntryKind::Predrilled => "no pre-drilled hole serves the start of the cut",
         EntryKind::ClearedColumn => "no cleared column serves the start of the cut",
-        EntryKind::Helix => "the helix does not fit in the cutter-centre area at the start of the cut",
+        EntryKind::Helix => {
+            "the helix does not fit in the cutter-centre area at the start of the cut"
+        }
         EntryKind::Ramp => "the ramp does not fit along the first cut",
         EntryKind::Plunge => "the tool cannot plunge",
         _ => "no entry in air with a lead fits at the start of the cut",
@@ -163,12 +194,20 @@ fn missed(asked: EntryKind) -> &'static str {
 /// helix that does not fit refuses by name (#4895 a1), so the ramp after it
 /// is never flown in its place.
 fn order(asked: EntryKind) -> Vec<EntryKind> {
-    let asked = if asked == EntryKind::Air { EntryKind::ArcLead } else { asked };
+    let asked = if asked == EntryKind::Air {
+        EntryKind::ArcLead
+    } else {
+        asked
+    };
     let mut out = Vec::with_capacity(6);
     if !asked.into_material() {
         out.push(asked);
     }
-    for k in [EntryKind::ArcLead, EntryKind::Predrilled, EntryKind::ClearedColumn] {
+    for k in [
+        EntryKind::ArcLead,
+        EntryKind::Predrilled,
+        EntryKind::ClearedColumn,
+    ] {
         if !out.contains(&k) {
             out.push(k);
         }
@@ -196,7 +235,13 @@ fn attempt(k: EntryKind, ctx: &mut Ctx<'_>) -> Result<Option<Entry>, Refusal> {
 }
 
 impl EntryPlanner for EntryStage {
-    fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(
+        &self,
+        first: &Cut,
+        r: &KernelRegion,
+        cleared: &Region,
+        e: &EntryChoice,
+    ) -> Result<Verdict<Entry>, Refusal> {
         self.plan(first, r, cleared, e, Vec::new())
     }
 
@@ -217,7 +262,13 @@ impl EntryPlanner for EntryStage {
 
     /// The exit in its level (#4629): each lead-out arc tried crosses no
     /// move of the level; where none fits, the tool goes straight up.
-    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: crate::link::Level<'_>) -> Result<Exit, Refusal> {
+    fn exit_in_level(
+        &self,
+        last: &Cut,
+        r: &KernelRegion,
+        cleared: &Region,
+        level: crate::link::Level<'_>,
+    ) -> Result<Exit, Refusal> {
         exit::plan(self, last, r, cleared, &super::level::moves(level))
     }
 }
@@ -225,14 +276,28 @@ impl EntryPlanner for EntryStage {
 impl EntryStage {
     /// The entry at the start of `first`, every feed at the depth of the
     /// level clear of `avoid` (#4629).
-    fn plan(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, avoid: Vec<super::level::Move>) -> Result<Verdict<Entry>, Refusal> {
+    fn plan(
+        &self,
+        first: &Cut,
+        r: &KernelRegion,
+        cleared: &Region,
+        e: &EntryChoice,
+        avoid: Vec<super::level::Move>,
+    ) -> Result<Verdict<Entry>, Refusal> {
         let mut ctx = Ctx::new(self, first, r, cleared, e)?;
         ctx.avoid = avoid;
         if ctx.depth() >= self.heights.top() - KERNEL_TOL {
             let at = ctx.start.at();
             let proof = super::Proof::InAir(super::room::disc(at, super::ROOM_TOL)?);
-            let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())
-                .and_then(|en| ctx.feeds_in_level(en))?;
+            let entry = Entry::new(
+                EntryKind::Air,
+                vec![ctx.above(at)?],
+                vec![ctx.start],
+                proof,
+                e,
+                ctx.tool(),
+            )
+            .and_then(|en| ctx.feeds_in_level(en))?;
             return named(entry, e, ABOVE, above_notes(e.asked())?);
         }
         for k in order(e.asked()) {
@@ -248,9 +313,13 @@ impl EntryStage {
         let at = ctx.start.at();
         let tried: Vec<&'static str> = ctx.rejected.iter().map(|(_, why)| *why).collect();
         Err(if e.asked().into_material() {
-            Refusal::new(Stage::Entry, NO_MATERIAL_ENTRY).at(at).fix("use a smaller helix radius or a larger ramp angle, or pre-drill a hole")
+            Refusal::new(Stage::Entry, NO_MATERIAL_ENTRY)
+                .at(at)
+                .fix("use a smaller helix radius or a larger ramp angle, or pre-drill a hole")
         } else {
-            Refusal::new(Stage::Entry, NO_SAFE_ENTRY).at(at).fix("pre-drill a hole at the start of the cut, or select a helix or ramp entry")
+            Refusal::new(Stage::Entry, NO_SAFE_ENTRY)
+                .at(at)
+                .fix("pre-drill a hole at the start of the cut, or select a helix or ramp entry")
         }
         .after(&tried))
     }

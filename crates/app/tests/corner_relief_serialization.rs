@@ -10,8 +10,8 @@ use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, HeightReference};
-use camcraft_app::{project, recognize};
 use camcraft_app::world::new_world;
+use camcraft_app::{project, recognize};
 use corner_relief_support::{TOOL, base_pocket, patch_pocket, setup_world};
 use pocket_support::{block_with_pocket, rounded_rect};
 use serde_json::{Value, json};
@@ -51,18 +51,31 @@ fn mcp_set_operation_and_project_roundtrip_preserve_corner_relief() {
         json!({ "corner_relief": { "kind": "t_bone", "tbone_direction": "horizontal" } }),
     )
     .expect("patch corner_relief");
-    h.execute(&world, CreateOperation::new(&world, "SavedOp", TOOL, src, edited).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "SavedOp", TOOL, src, edited).expect("create"),
+    );
     let tmp = std::env::temp_dir().join(format!("camcraft_2400_rt_{}.camproj", std::process::id()));
     project::save(&world, &tmp).expect("save");
     let text = std::fs::read_to_string(&tmp).expect("read saved");
-    assert!(text.contains("corner_relief"), "saved JSON must carry non-default corner_relief");
+    assert!(
+        text.contains("corner_relief"),
+        "saved JSON must carry non-default corner_relief"
+    );
     let reloaded = new_world();
     project::load(&reloaded, &tmp).expect("load");
     let _ = std::fs::remove_file(&tmp);
-    let op2 = model::operation_of(&reloaded, &model::find_by_name(&reloaded, "SavedOp").unwrap()).unwrap();
+    let op2 = model::operation_of(
+        &reloaded,
+        &model::find_by_name(&reloaded, "SavedOp").unwrap(),
+    )
+    .unwrap();
     let json2 = project::params_to_json(&op2.params);
     assert_eq!(json2["pocket"]["corner_relief"]["kind"], json!("t_bone"));
-    assert_eq!(json2["pocket"]["corner_relief"]["tbone_direction"], json!("horizontal"));
+    assert_eq!(
+        json2["pocket"]["corner_relief"]["tbone_direction"],
+        json!("horizontal")
+    );
 
     // 2. MCP add_operation / edit_operation accepts corner_relief, resets cleanly to none,
     // and enforces Trochoidal refusal on Adaptive2D.
@@ -70,7 +83,13 @@ fn mcp_set_operation_and_project_roundtrip_preserve_corner_relief() {
     let mut id = 0;
     let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
     mcp_call(&mut s, &mut id, "add_tool", json!({ "catalog": TOOL })).expect("tool");
-    mcp_call(&mut s, &mut id, "set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } })).expect("stock");
+    mcp_call(
+        &mut s,
+        &mut id,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 10.0 } }),
+    )
+    .expect("stock");
     mcp_call(
         &mut s,
         &mut id,
@@ -97,7 +116,10 @@ fn mcp_set_operation_and_project_roundtrip_preserve_corner_relief() {
         }),
     )
     .expect("edit_operation accepts corner_relief");
-    assert_eq!(edited_mcp["params"]["pocket"]["corner_relief"]["kind"], json!("dogbone"));
+    assert_eq!(
+        edited_mcp["params"]["pocket"]["corner_relief"]["kind"],
+        json!("dogbone")
+    );
 
     let reset_mcp = mcp_call(
         &mut s,

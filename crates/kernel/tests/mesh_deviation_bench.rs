@@ -216,10 +216,19 @@ fn rotor_step_profile_bench() {
                     let d = &m.report.deviation;
                     println!(
                         "rotor: solid #{} @ {tol} mm: tris={} judged={:.2e} parametric={:.2e} analytic={:.2e} samples={} worst_face={:?} ({t0:.1?})",
-                        s.item, m.triangles.len(), d.gated, d.parametric, d.analytic, d.samples, d.worst_face
+                        s.item,
+                        m.triangles.len(),
+                        d.gated,
+                        d.parametric,
+                        d.analytic,
+                        d.samples,
+                        d.worst_face
                     );
                 }
-                Err(e) => println!("rotor: solid #{} @ {tol} mm: refused after {t0:.1?}: {e}", s.item),
+                Err(e) => println!(
+                    "rotor: solid #{} @ {tol} mm: refused after {t0:.1?}: {e}",
+                    s.item
+                ),
             }
         }
     }

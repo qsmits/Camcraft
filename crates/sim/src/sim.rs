@@ -39,9 +39,9 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 #[path = "sim_connector.rs"]
 mod connector;
-pub use connector::ConnectorLeg;
 /// Operation steps (#2608), so `camcraft_app::sim` re-exports them.
 pub use crate::sim_steps::OpStarts;
+pub use connector::ConnectorLeg;
 
 /// Axis traverse rates, mm/min, read off the machine's X/Y/Z rapids.
 /// The default stands in when a machine file names no usable axis:
@@ -125,11 +125,7 @@ impl Traverse {
             .map(|v| v.iter())
             .unwrap_or_default()
         {
-            let Some(i) = r
-                .get("letter")
-                .and_then(Value::as_str)
-                .and_then(rot_slot)
-            else {
+            let Some(i) = r.get("letter").and_then(Value::as_str).and_then(rot_slot) else {
                 continue;
             };
             let sp = r.get("speeds");
@@ -404,7 +400,10 @@ impl Script {
         }
         // The first segment whose window ends after t; nothing past
         // the end has one, and the clamp makes the last hold.
-        let i = self.cum.partition_point(|&e| e <= t).min(self.segs.len() - 1);
+        let i = self
+            .cum
+            .partition_point(|&e| e <= t)
+            .min(self.segs.len() - 1);
         let s = &self.segs[i];
         let start = if i == 0 { 0.0 } else { self.cum[i - 1] };
         let local = t - start;
@@ -416,9 +415,10 @@ impl Script {
             };
             let g = leg_frac(s.rl, f, s.secs);
             Frame {
-                pos: self
-                    .connector_legs(i)
-                    .map_or_else(|| at_seg(s, leg_frac(s.pl, f, s.secs)), |legs| connector::pos_at(legs, local)),
+                pos: self.connector_legs(i).map_or_else(
+                    || at_seg(s, leg_frac(s.pl, f, s.secs)),
+                    |legs| connector::pos_at(legs, local),
+                ),
                 op: Some(s.op),
                 readout: match s.feed {
                     Some(v) => Readout::Feed(v),
@@ -427,7 +427,11 @@ impl Script {
                 done: false,
                 axis: seg_axis(s, g),
                 rot: s.rot.map(|(w0, w1)| {
-                    [w0[0] + (w1[0] - w0[0]) * g, w0[1] + (w1[1] - w0[1]) * g, w0[2] + (w1[2] - w0[2]) * g]
+                    [
+                        w0[0] + (w1[0] - w0[0]) * g,
+                        w0[1] + (w1[1] - w0[1]) * g,
+                        w0[2] + (w1[2] - w0[2]) * g,
+                    ]
                 }),
                 work: s.work,
             }
@@ -494,11 +498,7 @@ fn seg_axis(s: &Seg, g: f64) -> [f64; 3] {
         // No turn at all: the endpoint letters ARE the held pose.
         return crate::cl::angles_to_axis([a1, b1, c1]).unwrap_or([0.0, 0.0, 1.0]);
     }
-    let lerp = [
-        a0 + (a1 - a0) * g,
-        b0 + (b1 - b0) * g,
-        c0 + (c1 - c0) * g,
-    ];
+    let lerp = [a0 + (a1 - a0) * g, b0 + (b1 - b0) * g, c0 + (c1 - c0) * g];
     crate::cl::angles_to_axis(lerp).unwrap_or([0.0, 0.0, 1.0])
 }
 
@@ -575,9 +575,7 @@ fn arc_sweep(a: Point3, b: Point3, o: crate::geo2d::Point2, ccw: bool) -> (f64, 
 /// display and verify.
 fn path_len(m: &Move) -> f64 {
     let dz = m.to.z - m.from.z;
-    let dxy = || {
-        ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2)).sqrt()
-    };
+    let dxy = || ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2)).sqrt();
     match m.arc {
         None => (dxy().powi(2) + dz * dz).sqrt(),
         // XZ / YZ (M11.2 A): in-plane arc length over the normal rise.
@@ -634,7 +632,9 @@ fn finite_sum(cum: f64, secs: f64) -> Option<f64> {
 /// windows is kept: `first_seg` is the segment count when its name was
 /// pushed, so a stop before its first window takes the name off again.
 fn stop_unbounded(sc: &mut Script, name: &str, first_seg: usize) {
-    tracing::warn!("sim: the timeline of {name} runs past any finite time; the replay stops before it");
+    tracing::warn!(
+        "sim: the timeline of {name} runs past any finite time; the replay stops before it"
+    );
     if sc.segs.len() == first_seg {
         sc.ops.pop(); // no window of it is kept
     }
@@ -666,9 +666,8 @@ fn move_dwells(t: &Toolpath) -> Vec<f64> {
             .moves
             .get(g0..g1)
             .and_then(|s| {
-                s.iter().position(|m| {
-                    m.kind != MoveKind::Rapid && (m.to.z - c.bottom_z).abs() <= 1e-6
-                })
+                s.iter()
+                    .position(|m| m.kind != MoveKind::Rapid && (m.to.z - c.bottom_z).abs() <= 1e-6)
             })
             .map_or(g1 - 1, |k| g0 + k);
         // Two finite dwells on one move can still sum past finite
@@ -743,7 +742,12 @@ pub(crate) fn script_capped<'a>(
         if let Some((prev, prev_open_z)) = last
             && prev != path_start
         {
-            let pose = connector::ConnectorPose { op: oi, held, words, words_ok };
+            let pose = connector::ConnectorPose {
+                op: oi,
+                held,
+                words,
+                words_ok,
+            };
             let Some((seg, legs, next)) =
                 connector::build(prev, prev_open_z, path_start, tr, cum, pose)
             else {
@@ -810,7 +814,11 @@ pub(crate) fn script_capped<'a>(
             // words again. A rapid or a corrupt move commands no angle:
             // the words hold, as the letters do.
             let (jnext, words1, words1_ok) = if !m.is_finite() || m.kind == MoveKind::Rapid {
-                ((tr.chain.has_pair() && words_ok).then_some(words), words, words_ok)
+                (
+                    (tr.chain.has_pair() && words_ok).then_some(words),
+                    words,
+                    words_ok,
+                )
             } else if m.rotary.is_some() || !tr.chain.has_pair() {
                 (None, next, words_ok)
             } else if next == held {
@@ -841,7 +849,11 @@ pub(crate) fn script_capped<'a>(
                     }
                 }
             };
-            let dabc = [words1[0] - words[0], words1[1] - words[1], words1[2] - words[2]];
+            let dabc = [
+                words1[0] - words[0],
+                words1[1] - words[1],
+                words1[2] - words[2],
+            ];
             let (pl, rl) = if m.is_finite() {
                 move_legs(m, tr, dabc)
             } else {
@@ -861,7 +873,11 @@ pub(crate) fn script_capped<'a>(
             // both ends are machine states only when the held ones were
             // solved, so a turn out of a refused pose carries no words
             // either.
-            let rot = if words_ok { jnext.map(|j| (words, j)) } else { None };
+            let rot = if words_ok {
+                jnext.map(|j| (words, j))
+            } else {
+                None
+            };
             sc.segs.push(Seg {
                 from,
                 to,
@@ -918,13 +934,21 @@ mod tests {
         assert!((tr.rapid_secs(delta(p(0.0, 0.0, 0.0), p(60.0, 0.0, -10.0))) - 0.6).abs() < 1e-9);
         // A pure-Z move is paced by Z alone.
         assert!((tr.rapid_secs(delta(p(0.0, 0.0, 0.0), p(0.0, 0.0, 40.0))) - 0.6).abs() < 1e-9);
-        assert_eq!(tr.rapid_secs(delta(p(5.0, 5.0, 5.0), p(5.0, 5.0, 5.0))), 0.0);
+        assert_eq!(
+            tr.rapid_secs(delta(p(5.0, 5.0, 5.0), p(5.0, 5.0, 5.0))),
+            0.0
+        );
     }
 
     #[test]
     fn feed_time_is_distance_over_feed() {
         let tr = Traverse::default();
-        let m = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(30.0, 0.0, 0.0), Some(500.0));
+        let m = Move::new(
+            MoveKind::Feed,
+            p(0.0, 0.0, 0.0),
+            p(30.0, 0.0, 0.0),
+            Some(500.0),
+        );
         let (pl, rl) = move_legs(&m, &tr, [0.0; 3]);
         assert!((pl.max(rl) - 3.6).abs() < 1e-9); // 30 mm at 500 mm/min
         // A feed move that lost its feed word falls back to G0 pace.
@@ -937,7 +961,12 @@ mod tests {
     fn script_runs_a_path_end_to_end() {
         let tr = Traverse::default();
         let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(10.0, 0.0, 10.0), None));
+        t.moves.push(Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 10.0),
+            p(10.0, 0.0, 10.0),
+            None,
+        ));
         t.moves.push(Move::new(
             MoveKind::Plunge,
             p(10.0, 0.0, 10.0),
@@ -976,7 +1005,12 @@ mod tests {
         // the previous segment's to.
         let tr = Traverse::default();
         let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 5.0), p(30.0, 0.0, 5.0), None));
+        t.moves.push(Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 5.0),
+            p(30.0, 0.0, 5.0),
+            None,
+        ));
         t.moves.push(Move::new(
             MoveKind::Feed,
             p(30.0, 0.0, 5.0),
@@ -987,7 +1021,10 @@ mod tests {
         let b = sc.at(sc.cum[0] - 1e-12);
         let c = sc.at(sc.cum[0]);
         assert!(near(b.pos, c.pos, 1e-6), "the boundary stands in one place");
-        assert!(matches!(c.readout, Readout::Feed(_)), "after the boundary it cuts");
+        assert!(
+            matches!(c.readout, Readout::Feed(_)),
+            "after the boundary it cuts"
+        );
     }
 
     #[test]
@@ -1020,7 +1057,12 @@ mod tests {
     fn dwell_sits_after_the_move_that_reaches_bottom() {
         let tr = Traverse::default();
         let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(0.0, 0.0, 10.0), None));
+        t.moves.push(Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 10.0),
+            p(0.0, 0.0, 10.0),
+            None,
+        ));
         t.moves.push(Move::new(
             MoveKind::Plunge,
             p(0.0, 0.0, 10.0),
@@ -1041,7 +1083,8 @@ mod tests {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 1.0,
-            first_move: 0, deep: None,
+            first_move: 0,
+            deep: None,
         });
         let sc = script([("D1", &t)], &tr);
         assert!((sc.segs[1].dwell - 1.0).abs() < 1e-12);
@@ -1098,11 +1141,20 @@ mod tests {
                 let q = point_along(from, to, arc, f);
                 let radius = 5.6 + 0.3 * f;
                 let angle = if ccw { PI * f } else { -PI * f };
-                assert!(near(q, p(radius * angle.cos(), radius * angle.sin(), 20.0 - f), 1e-10),
-                    "playback must agree with the posted linear radius ramp at {f}: {q:?}");
+                assert!(
+                    near(
+                        q,
+                        p(radius * angle.cos(), radius * angle.sin(), 20.0 - f),
+                        1e-10
+                    ),
+                    "playback must agree with the posted linear radius ramp at {f}: {q:?}"
+                );
             }
-            assert!(near(point_along(from, to, arc, 0.5),
-                p(0.0, if ccw { 5.75 } else { -5.75 }, 19.5), 1e-10));
+            assert!(near(
+                point_along(from, to, arc, 0.5),
+                p(0.0, if ccw { 5.75 } else { -5.75 }, 19.5),
+                1e-10
+            ));
         }
     }
 
@@ -1214,10 +1266,17 @@ mod tests {
                 .with_axis(crate::cl::angles_to_axis([0.0, 90.0, 0.0]).unwrap()),
         );
         let sc = script([("A", &t)], &tr);
-        assert!((sc.segs[0].secs - 0.3).abs() < 1e-9, "a rapid turns nothing");
+        assert!(
+            (sc.segs[0].secs - 0.3).abs() < 1e-9,
+            "a rapid turns nothing"
+        );
         assert_eq!(sc.segs[0].abc, ([0.0; 3], [0.0; 3]));
         assert!(sc.segs[0].rl == 0.0);
-        assert_eq!(sc.at(0.15).axis, [0.0, 0.0, 1.0], "the pose never left home");
+        assert_eq!(
+            sc.at(0.15).axis,
+            [0.0, 0.0, 1.0],
+            "the pose never left home"
+        );
     }
 
     #[test]
@@ -1249,14 +1308,20 @@ mod tests {
             .with_axis(crate::cl::angles_to_axis([0.0, 90.0, 0.0]).unwrap()),
         );
         let sc = script([("A", &t)], &tr);
-        assert!((sc.segs[0].secs - 2.7).abs() < 1e-9, "the head paced the line");
+        assert!(
+            (sc.segs[0].secs - 2.7).abs() < 1e-9,
+            "the head paced the line"
+        );
         // Each family runs its own clock: the XY legs need 0.3 s of
         // the 2.7 s the head takes, so halfway through their leg the
         // table is at x = 15, and from 0.3 s on the position HOLDS at
         // the endpoint while B keeps turning - arrival, then a wait
         // for the slowest axis, exactly as the real axes do.
         let q = sc.at(0.15);
-        assert!((q.pos.x - 15.0).abs() < 1e-9, "the linear legs pace themselves");
+        assert!(
+            (q.pos.x - 15.0).abs() < 1e-9,
+            "the linear legs pace themselves"
+        );
         assert!(
             (q.axis[0] - (90.0f64 * (0.15 / 2.7)).to_radians().sin()).abs() < 1e-12,
             "the head barely started"
@@ -1264,7 +1329,10 @@ mod tests {
         let f = sc.at(0.5);
         assert!((f.pos.x - 30.0).abs() < 1e-9, "the fast legs hold");
         let g = sc.at(2.7 * 0.5);
-        assert!((g.axis[0] - (45.0f64).to_radians().sin()).abs() < 1e-9, "B at 45 mid-turn");
+        assert!(
+            (g.axis[0] - (45.0f64).to_radians().sin()).abs() < 1e-9,
+            "B at 45 mid-turn"
+        );
         assert!((g.axis[2] - (45.0f64).to_radians().cos()).abs() < 1e-9);
         let e = sc.at(2.7);
         assert!(
@@ -1292,7 +1360,12 @@ mod tests {
             ..Default::default()
         };
         let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(0.0, 0.0, 2.0), None));
+        t.moves.push(Move::new(
+            MoveKind::Rapid,
+            p(0.0, 0.0, 10.0),
+            p(0.0, 0.0, 2.0),
+            None,
+        ));
         t.moves.push(Move::new(
             MoveKind::Feed,
             p(0.0, 0.0, 2.0),
@@ -1361,9 +1434,7 @@ mod tests {
         // The letters ride an axis round-trip (60 deg -> vector ->
         // letters), so they speak with float accents: tolerance in,
         // exactness out of the comparison.
-        let close = |a: [f64; 3], b: [f64; 3]| {
-            a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
-        };
+        let close = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9);
         assert_eq!(sc.segs[0].abc.0, [0.0; 3], "home at the start of program");
         assert!(close(sc.segs[0].abc.1, [0.0, 60.0, 0.0]));
         // The rapid carries the tilt (post modal: no new word).
@@ -1372,7 +1443,10 @@ mod tests {
         // inside the 0.6 s of 10 mm at 1000 - the turn paces it.
         assert!(close(sc.segs[2].abc.0, [0.0, 60.0, 0.0]));
         assert_eq!(sc.segs[2].abc.1, [0.0; 3], "home is home, exactly");
-        assert!((sc.segs[2].secs - 1.2).abs() < 1e-9, "the way home was the slow leg");
+        assert!(
+            (sc.segs[2].secs - 1.2).abs() < 1e-9,
+            "the way home was the slow leg"
+        );
     }
 
     #[test]
@@ -1393,8 +1467,13 @@ mod tests {
         };
         let mut t = Toolpath::default();
         t.moves.push(
-            Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(5.0, 0.0, 0.0), Some(500.0))
-                .with_axis(crate::cl::angles_to_axis([30.0, 30.0, 0.0]).unwrap()),
+            Move::new(
+                MoveKind::Feed,
+                p(0.0, 0.0, 0.0),
+                p(5.0, 0.0, 0.0),
+                Some(500.0),
+            )
+            .with_axis(crate::cl::angles_to_axis([30.0, 30.0, 0.0]).unwrap()),
         );
         t.moves.push(Move::new(
             MoveKind::Rapid,
@@ -1412,13 +1491,14 @@ mod tests {
         for i in 0..sc.segs.len() - 1 {
             let a = sc.at(sc.cum[i] - 1e-9);
             let b = sc.at(sc.cum[i]);
-            let d = (a.axis[0] * b.axis[0]
-                + a.axis[1] * b.axis[1]
-                + a.axis[2] * b.axis[2])
+            let d = (a.axis[0] * b.axis[0] + a.axis[1] * b.axis[1] + a.axis[2] * b.axis[2])
                 .clamp(-1.0, 1.0)
                 .acos()
                 .to_degrees();
-            assert!(d < 0.01, "the head jumped {d} deg across the seg boundary {i}");
+            assert!(
+                d < 0.01,
+                "the head jumped {d} deg across the seg boundary {i}"
+            );
         }
         // And every frame states a UNIT vector - the contract pose.rs
         // demands of any axis the stream carries.
@@ -1432,7 +1512,14 @@ mod tests {
     /// The hand-built segs for the work-line test below: straight
     /// prismatic moves with the stated letters, rotary leg and work
     /// line (the builder writes the same shape).
-    fn wseg(op: usize, secs: f64, dwell: f64, abc: ([f64; 3], [f64; 3]), rl: f64, work: Option<WorkTurn>) -> Seg {
+    fn wseg(
+        op: usize,
+        secs: f64,
+        dwell: f64,
+        abc: ([f64; 3], [f64; 3]),
+        rl: f64,
+        work: Option<WorkTurn>,
+    ) -> Seg {
         Seg {
             from: p(10.0 * op as f64, 0.0, 10.0),
             to: p(10.0 * (op + 1) as f64, 0.0, 10.0),
@@ -1454,7 +1541,10 @@ mod tests {
         use crate::machine_view::frame_turn;
         // The seeded rotary axis line: an A rotary through the WCS
         // origin - the value shell::sim_script feeds the builder.
-        let a_line = WorkTurn { origin: [0.0, 0.0, 0.0], dir: [1.0, 0.0, 0.0] };
+        let a_line = WorkTurn {
+            origin: [0.0, 0.0, 0.0],
+            dir: [1.0, 0.0, 0.0],
+        };
         let mut sc = Script {
             ops: vec!["turning".to_owned(), "drill".to_owned()],
             ..Script::default()
@@ -1499,8 +1589,14 @@ mod tests {
         assert_eq!(m2.work, Some(a_line));
         let g2 = frame_turn(&a_line, m2.axis).unwrap();
         assert!((g1 + std::f64::consts::FRAC_PI_4).abs() < 1e-12, "{g1}");
-        assert!((g2 + 3.0 * std::f64::consts::FRAC_PI_8).abs() < 1e-12, "{g2}");
-        assert!(g1.abs() < g2.abs(), "the turn follows the pose at the playhead");
+        assert!(
+            (g2 + 3.0 * std::f64::consts::FRAC_PI_8).abs() < 1e-12,
+            "{g2}"
+        );
+        assert!(
+            g1.abs() < g2.abs(),
+            "the turn follows the pose at the playhead"
+        );
 
         // The dwell window: the move's line still rides the frame,
         // and the pose has arrived at its commanded tilt.

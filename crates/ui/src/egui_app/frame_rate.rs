@@ -102,8 +102,12 @@ impl FrameRate {
         {
             self.moves = self.moves.saturating_add(1);
         }
-        let changed = self.level.is_none_or(|l| (fps - l).abs() >= (l * REL_STEP).max(ABS_STEP));
-        let due = self.last_log.is_none_or(|t| now.saturating_duration_since(t) >= LOG_EVERY);
+        let changed = self
+            .level
+            .is_none_or(|l| (fps - l).abs() >= (l * REL_STEP).max(ABS_STEP));
+        let due = self
+            .last_log
+            .is_none_or(|t| now.saturating_duration_since(t) >= LOG_EVERY);
         let mut line = None;
         if changed {
             if due && !self.pending {
@@ -201,9 +205,16 @@ mod tests {
             t = t2;
         }
         // 60 s of jumping: at most 6 lines, and each says min, max, mean.
-        assert!((4..=6).contains(&lines.len()), "{} lines: {lines:?}", lines.len());
+        assert!(
+            (4..=6).contains(&lines.len()),
+            "{} lines: {lines:?}",
+            lines.len()
+        );
         for l in &lines {
-            assert!(l.contains("keeps changing") && l.contains(" to ") && l.contains("mean"), "{l}");
+            assert!(
+                l.contains("keeps changing") && l.contains(" to ") && l.contains("mean"),
+                "{l}"
+            );
         }
     }
 
@@ -214,7 +225,11 @@ mod tests {
         let _ = fr.frame(t0);
         let (a, t) = run(&mut fr, t0, 16, 2);
         assert_eq!(a.len(), 1);
-        assert!(fr.report_line(t).starts_with("Frame rate: 6"), "{}", fr.report_line(t));
+        assert!(
+            fr.report_line(t).starts_with("Frame rate: 6"),
+            "{}",
+            fr.report_line(t)
+        );
         // One frame each 5 s is not a frame rate: no line, shown as idle.
         let mut t = t;
         for _ in 0..10 {

@@ -27,8 +27,16 @@ impl Planner<'_> {
             let mut kept: Option<RoundTrial> = None;
             let mut tried: Option<Point2> = None;
             for f in STEPS {
-                let room = loops::cleared_loops(&self.mat, s.r - self.width(f), self.center, (s.climb, self.seg, s.smooth), (&self.ras, self.rim, 0.5 * self.bound, self.bite))?;
-                let Some(cut) = self.nearest_cut(&room, cur, last_start, &dead) else { continue };
+                let room = loops::cleared_loops(
+                    &self.mat,
+                    s.r - self.width(f),
+                    self.center,
+                    (s.climb, self.seg, s.smooth),
+                    (&self.ras, self.rim, 0.5 * self.bound, self.bite),
+                )?;
+                let Some(cut) = self.nearest_cut(&room, cur, last_start, &dead) else {
+                    continue;
+                };
                 tried.get_or_insert(cut[0]);
                 let link = link::dubins(
                     &self.ras,
@@ -40,7 +48,9 @@ impl Planner<'_> {
                 );
                 let mut trial = self.ras.clone();
                 // The link is cut too: what it bites counts like the cut.
-                let lw = link.as_ref().map_or((0.0, cur), |l| trial.walk(l, s.r, self.rim, self.step));
+                let lw = link
+                    .as_ref()
+                    .map_or((0.0, cur), |l| trial.walk(l, s.r, self.rim, self.step));
                 let cw = trial.walk(&cut, s.r, self.rim, self.step);
                 let w = if lw.0 > cw.0 { lw } else { cw };
                 let held = w.0 <= self.bound;
@@ -53,7 +63,9 @@ impl Planner<'_> {
                     break;
                 }
             }
-            let Some(start) = tried else { return self.wall(heading) };
+            let Some(start) = tried else {
+                return self.wall(heading);
+            };
             let Some((cut, link, trial, w)) = kept else {
                 // No step of the ladder held the load here: refuse the
                 // segment (its stock is left, and said, not slotted).
@@ -78,7 +90,9 @@ impl Planner<'_> {
             heading = tail(&cut);
             last_start = cut.first().copied();
         }
-        self.plan.notes.push(format!("adaptive: round cap ({MAX_ROUNDS}) reached - wall lap takes the rest"));
+        self.plan.notes.push(format!(
+            "adaptive: round cap ({MAX_ROUNDS}) reached - wall lap takes the rest"
+        ));
         self.wall(heading)
     }
 
@@ -89,7 +103,13 @@ impl Planner<'_> {
     /// most: a segment starting next to the previous one's start is the
     /// same front one step on, and finishing a front before crossing to
     /// another is what keeps the links short.
-    fn nearest_cut(&self, room: &[loops::ClearLoop], cur: Point2, last: Option<Point2>, dead: &[Point2]) -> Option<Vec<Point2>> {
+    fn nearest_cut(
+        &self,
+        room: &[loops::ClearLoop],
+        cur: Point2,
+        last: Option<Point2>,
+        dead: &[Point2],
+    ) -> Option<Vec<Point2>> {
         let margin = self.s.smooth;
         let ride = 4.0 * self.s.smooth;
         let anchor = last.unwrap_or(cur);
@@ -118,7 +138,11 @@ impl Planner<'_> {
             "adaptive: no smooth stay-down link to ({:.2}, {:.2}) - retract and re-enter{}",
             at.x,
             at.y,
-            if clear { "" } else { " (into standing material)" }
+            if clear {
+                ""
+            } else {
+                " (into standing material)"
+            }
         ));
         let done = std::mem::replace(&mut self.walk, vec![at]);
         if done.len() >= 2 {
@@ -133,7 +157,10 @@ impl Planner<'_> {
     /// left and said, never slotted.
     fn wall(&mut self, heading: Point2) -> Result<(), GenError> {
         let s = self.s;
-        let ladder: Vec<_> = [0.25, 0.5, 1.0].iter().map(|f| wall::laps(self.center, s.climb, s.r * f, self.seg)).collect();
+        let ladder: Vec<_> = [0.25, 0.5, 1.0]
+            .iter()
+            .map(|f| wall::laps(self.center, s.climb, s.r * f, self.seg))
+            .collect();
         let n = ladder.first().map_or(0, |l| l.0.len());
         let mut hd = heading;
         let mut pulled_worst: Option<(Point2, f64)> = None;
@@ -142,18 +169,30 @@ impl Planner<'_> {
             let mut kept = None;
             let mut seen = 0.0f64;
             for (laps, pulled) in &ladder {
-                let Some(lap) = laps.get(k).map(|l| rotate_to(l, at)) else { continue };
+                let Some(lap) = laps.get(k).map(|l| rotate_to(l, at)) else {
+                    continue;
+                };
                 if self.ras.peek(&lap, self.rim, self.step) <= self.bite {
                     break; // nothing left on this wall
                 }
                 let mut trial = self.ras.clone();
-                let link = link::dubins(&trial, self.center, (at, hd), (lap[0], head(&lap)), s.smooth, (self.rim, self.step, self.bound));
-                let lw = link.as_ref().map_or((0.0, at), |l| trial.walk(l, s.r, self.rim, self.step));
+                let link = link::dubins(
+                    &trial,
+                    self.center,
+                    (at, hd),
+                    (lap[0], head(&lap)),
+                    s.smooth,
+                    (self.rim, self.step, self.bound),
+                );
+                let lw = link
+                    .as_ref()
+                    .map_or((0.0, at), |l| trial.walk(l, s.r, self.rim, self.step));
                 let cw = trial.walk(&lap, s.r, self.rim, self.step);
                 let w = if lw.0 > cw.0 { lw } else { cw };
                 seen = seen.max(w.0);
                 let held = w.0 <= self.bound;
-                if held || (w.0 <= self.cap && kept.as_ref().is_none_or(|k: &LapTrial| w.0 < k.3.0)) {
+                if held || (w.0 <= self.cap && kept.as_ref().is_none_or(|k: &LapTrial| w.0 < k.3.0))
+                {
                     let worst_pull = pulled.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1));
                     kept = Some((lap, link, trial, w, worst_pull));
                 }

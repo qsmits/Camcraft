@@ -103,7 +103,12 @@ const TAB_LEVEL_TOL: f64 = 1e-6;
 /// Top Z, and the tab hop would follow it, past the clearance plane too. The
 /// command door and `validate` both ask here. `None` without tabs.
 #[must_use]
-pub fn tab_depth_refusal(tab_count: u32, tab_height: f64, top_z: f64, bottom_z: f64) -> Option<String> {
+pub fn tab_depth_refusal(
+    tab_count: u32,
+    tab_height: f64,
+    top_z: f64,
+    bottom_z: f64,
+) -> Option<String> {
     let depth = top_z - bottom_z;
     // The tolerance: 0.3 - 0.1 is one float step under 0.2.
     if tab_count == 0 || tab_height <= depth + TAB_LEVEL_TOL {
@@ -223,7 +228,9 @@ impl ContourParams {
             return Err(GenError::Invalid("parameters must be finite".into()));
         }
         if self.tool_diameter <= 0.0 || self.stepdown <= 0.0 {
-            return Err(GenError::Invalid("diameter and stepdown must be positive".into()));
+            return Err(GenError::Invalid(
+                "diameter and stepdown must be positive".into(),
+            ));
         }
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
@@ -235,17 +242,26 @@ impl ContourParams {
             return Err(GenError::Invalid(why));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
+            return Err(GenError::invalid_field(
+                "cut top below cut bottom",
+                GenError::BOTTOM_FIELD,
+            ));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
+            return Err(GenError::invalid_field(
+                "clearance plane below the first cut level",
+                GenError::CLEARANCE_FIELD,
+            ));
         }
         if self.retract_z < self.top_z {
             // Hops travel at the retract plane; one at or below the
             // material top would drag across solid - a gouge by
             // definition, refused by name. Above clearance is legal in
             // old files and gets clamped, not refused (see `contour`).
-            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
+            return Err(GenError::invalid_field(
+                "retract plane sits inside the material",
+                GenError::RETRACT_FIELD,
+            ));
         }
         if self.tolerance <= 0.0 {
             return Err(GenError::Invalid("tolerance must be positive".into()));
@@ -261,21 +277,28 @@ impl ContourParams {
         if self.tab_count > 0 && (self.tab_width <= 0.0 || self.tab_height < 0.0) {
             return Err(GenError::Invalid("tabs need positive width".into()));
         }
-        if let Some(why) = tab_depth_refusal(self.tab_count, self.tab_height, self.top_z, self.bottom_z) {
+        if let Some(why) =
+            tab_depth_refusal(self.tab_count, self.tab_height, self.top_z, self.bottom_z)
+        {
             return Err(GenError::Invalid(why));
         }
         if let Some(why) = super::contour_tab_at::door(self.tab_count, &self.picks) {
             return Err(GenError::Invalid(why));
         }
-        self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        self.links
+            .validate()
+            .map_err(|e| GenError::Invalid(e.into()))?;
         if let Some(why) = self.picks.refusal() {
             return Err(GenError::Invalid(why));
         }
         if self.blend_turns {
-            super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
+            super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter)
+                .map_err(GenError::Invalid)?;
         }
         // #4704's one helix law, positivity only
-        if let Some(why) = crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, None) {
+        if let Some(why) =
+            crate::entry::helix_radius_refusal(self.entry, &self.links, self.helix_radius, None)
+        {
             // Only positivity: the roughing ladders cap the radius at
             // the tool's so successive turns overlap, but a contour
             // orbit descends an already-open bore and cuts nothing on
@@ -323,13 +346,19 @@ impl ContourParams {
     /// `contour_arc_lane::stock_ceiling` stops at the clearance plane. This
     /// value does not: a feed that needs no proof must see the full stock.
     pub(super) fn raw_stock_top(&self) -> f64 {
-        self.entry_top().max(self.links.approach.stock_top.unwrap_or(self.top_z))
+        self.entry_top()
+            .max(self.links.approach.stock_top.unwrap_or(self.top_z))
     }
 
     /// Safe traverse plane over carried stock (`entry_top + plunge_height`,
     /// capped at `clearance_z`), never below `plane` (#8810).
     pub(super) fn carried_hop(&self, plane: f64) -> f64 {
-        super::start_plane::carried_hop(self.entry_top(), self.links.approach.plunge_height, self.clearance_z, plane)
+        super::start_plane::carried_hop(
+            self.entry_top(),
+            self.links.approach.plunge_height,
+            self.clearance_z,
+            plane,
+        )
     }
 
     /// True if the tool disc centred at `xy` overlaps known stock, or if
@@ -348,7 +377,12 @@ impl ContourParams {
     /// Cut levels from `top_z` down to `bottom_z`, always ending exactly
     /// at the bottom (same snap rule as facing rows).
     pub(super) fn levels(&self) -> Result<Vec<f64>, GenError> {
-        super::equal_steps::cut_levels_for(self.top_z, &self.links.approach,self.bottom_z, self.stepdown)
+        super::equal_steps::cut_levels_for(
+            self.top_z,
+            &self.links.approach,
+            self.bottom_z,
+            self.stepdown,
+        )
     }
 
     /// [`Self::levels`] for a closed ring, with the tab top as a level
@@ -367,7 +401,10 @@ impl ContourParams {
         }
         // The same sum the tabbed-level test reads (`contour::emit_band`).
         let tab_top = self.bottom_z + self.tab_height;
-        if let Some(z) = zs.iter_mut().find(|z| (**z - tab_top).abs() <= TAB_LEVEL_TOL) {
+        if let Some(z) = zs
+            .iter_mut()
+            .find(|z| (**z - tab_top).abs() <= TAB_LEVEL_TOL)
+        {
             *z = tab_top;
         } else if tab_top < self.top_z - TAB_LEVEL_TOL {
             let at = zs.iter().position(|&z| z < tab_top).unwrap_or(zs.len());

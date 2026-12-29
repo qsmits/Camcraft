@@ -32,15 +32,29 @@ use camcraft_app::operation::{Height, OpParams};
 use camcraft_app::post::{cnc, engine};
 use camcraft_app::posting;
 use camcraft_app::schema::PostOptions;
-use tormach_lathe_support::{create, g76, g76_world, lathe_mch, program_with, revolve, stock_params, thread_world, world_with, CPS};
+use tormach_lathe_support::{
+    CPS, create, g76, g76_world, lathe_mch, program_with, revolve, stock_params, thread_world,
+    world_with,
+};
 
 // ------------------------------------------------------------ fixtures
 
 /// The flanged bar's rough and finish (the golden suite's turning world).
 fn turning_world() -> (World, History) {
-    let flanged = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.5, 2.0), (3.5, 16.0), (0.0, 16.0)];
-    let stock = camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 32.0 };
-    let (world, mut history) = world_with(revolve(&flanged, 16), stock, -16.0, &["TN-1600-0R8"], false);
+    let flanged = [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, 2.0),
+        (3.5, 2.0),
+        (3.5, 16.0),
+        (0.0, 16.0),
+    ];
+    let stock = camcraft_app::stock::StockShape::Cylinder {
+        diameter: 12.0,
+        height: 32.0,
+    };
+    let (world, mut history) =
+        world_with(revolve(&flanged, 16), stock, -16.0, &["TN-1600-0R8"], false);
     let rough = OpParams::ProfileRough {
         tolerance: 0.05,
         clearance_z: Height::fixed(25.0),
@@ -69,10 +83,30 @@ fn turning_world() -> (World, History) {
 /// A Ø4.1 hole on centre, its first point ON the face (the golden
 /// suite's drill world, on a round bar).
 fn drill_world() -> (World, History) {
-    let bar = revolve(&[(0.0, -20.0), (10.0, -20.0), (10.0, 20.0), (2.05, 20.0), (2.05, 10.0), (0.0, 10.0)], 64);
-    let stock = camcraft_app::stock::StockShape::Cylinder { diameter: 20.0, height: 40.0 };
+    let bar = revolve(
+        &[
+            (0.0, -20.0),
+            (10.0, -20.0),
+            (10.0, 20.0),
+            (2.05, 20.0),
+            (2.05, 10.0),
+            (0.0, 10.0),
+        ],
+        64,
+    );
+    let stock = camcraft_app::stock::StockShape::Cylinder {
+        diameter: 20.0,
+        height: 40.0,
+    };
     let (world, mut history) = world_with(bar, stock, -20.0, &["DR-0400"], false);
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 2.05, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false };
+    let hole = Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius: 2.05,
+        entry_z: 20.0,
+        floor_z: 10.0,
+        through: false,
+        stepped: false,
+    };
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -87,7 +121,8 @@ fn drill_world() -> (World, History) {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     };
     create(&world, &mut history, "AX1", "DR-0400", params);
     (world, history)
@@ -104,18 +139,28 @@ fn stock_of(world: &World) -> (f64, f64) {
         })
     };
     let (r, top, oz) = (param("StockXYRight"), param("StockZTop"), param("OriginZ"));
-    (r.expect("stock stated"), top.expect("face stated") - oz.unwrap_or(0.0))
+    (
+        r.expect("stock stated"),
+        top.expect("face stated") - oz.unwrap_or(0.0),
+    )
 }
 
 fn word(line: &str, c: char) -> Option<f64> {
-    line.split(' ').skip(1).find_map(|w| w.strip_prefix(c)).and_then(|v| v.parse().ok())
+    line.split(' ')
+        .skip(1)
+        .find_map(|w| w.strip_prefix(c))
+        .and_then(|v| v.parse().ok())
 }
 fn is_motion(l: &str) -> bool {
-    ["G0 ", "G1 ", "G2 ", "G3 ", "G33 ", "G76 "].iter().any(|g| l.starts_with(g))
+    ["G0 ", "G1 ", "G2 ", "G3 ", "G33 ", "G76 "]
+        .iter()
+        .any(|g| l.starts_with(g))
 }
 
 fn rapids<'a>(it: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
-    it.filter(|l| is_motion(l)).take_while(|l| l.starts_with("G0 ")).collect()
+    it.filter(|l| is_motion(l))
+        .take_while(|l| l.starts_with("G0 "))
+        .collect()
 }
 
 /// The motion lines right after each G30 up to the first feed or cycle,
@@ -155,10 +200,16 @@ fn g30_segments(text: &str, g30: (f64, f64)) -> Vec<((f64, f64), (f64, f64))> {
             continue;
         }
         let Some((x0, z0)) = at else {
-            at = Some((word(l, 'X').map_or(0.0, |x| x / 2.0), word(l, 'Z').unwrap_or(0.0)));
+            at = Some((
+                word(l, 'X').map_or(0.0, |x| x / 2.0),
+                word(l, 'Z').unwrap_or(0.0),
+            ));
             continue;
         };
-        let to = (word(l, 'X').map_or(x0, |x| x / 2.0), word(l, 'Z').unwrap_or(z0));
+        let to = (
+            word(l, 'X').map_or(x0, |x| x / 2.0),
+            word(l, 'Z').unwrap_or(z0),
+        );
         if l.starts_with("G0 ") && (word(l, 'X').is_none() || word(l, 'Z').is_none()) {
             segs.push(((x0, z0), to));
         }
@@ -171,7 +222,10 @@ fn g30_segments(text: &str, g30: (f64, f64)) -> Vec<((f64, f64), (f64, f64))> {
 /// its radius, Z behind its face), sampled finely.
 fn inside(seg: ((f64, f64), (f64, f64)), r: f64, top: f64) -> Option<(f64, f64)> {
     let ((r0, z0), (r1, z1)) = seg;
-    (0..=400).map(|i| f64::from(i) / 400.0).map(|t| (r0 + (r1 - r0) * t, z0 + (z1 - z0) * t)).find(|(pr, pz)| pr.abs() < r - 1e-6 && *pz < top - 1e-6)
+    (0..=400)
+        .map(|i| f64::from(i) / 400.0)
+        .map(|t| (r0 + (r1 - r0) * t, z0 + (z1 - z0) * t))
+        .find(|(pr, pz)| pr.abs() < r - 1e-6 && *pz < top - 1e-6)
 }
 
 // ------------------------------------------------------------ pins
@@ -179,16 +233,28 @@ fn inside(seg: ((f64, f64), (f64, f64)), r: f64, top: f64) -> Option<(f64, f64)>
 #[test]
 fn the_first_move_after_g30_is_x_alone_then_z_alone() {
     // A turning start stands outside the stock's diameter: X first.
-    for text in [program_with(&turning_world().0, PostOptions::default()), program_with(&g76_world(false).0, g76())] {
+    for text in [
+        program_with(&turning_world().0, PostOptions::default()),
+        program_with(&g76_world(false).0, g76()),
+    ] {
         let (after, _) = around_g30(&text);
         // #8351: the stream's own rapids may follow (a ride toward the
         // chuck comes down in free air in front of the bar).
-        assert!(after.first().is_some_and(|a| a.len() >= 2), "the approach is two rapids: {text}");
+        assert!(
+            after.first().is_some_and(|a| a.len() >= 2),
+            "the approach is two rapids: {text}"
+        );
         for a in after.iter().filter(|a| a.len() > 1) {
             let first = a.first().copied().unwrap_or("");
             let second = a.get(1).copied().unwrap_or("");
-            assert!(word(first, 'X').is_some() && word(first, 'Z').is_none(), "X alone first after G30: {a:?}\n{text}");
-            assert!(word(second, 'Z').is_some() && word(second, 'X').is_none(), "then Z alone: {a:?}\n{text}");
+            assert!(
+                word(first, 'X').is_some() && word(first, 'Z').is_none(),
+                "X alone first after G30: {a:?}\n{text}"
+            );
+            assert!(
+                word(second, 'Z').is_some() && word(second, 'X').is_none(),
+                "then Z alone: {a:?}\n{text}"
+            );
         }
     }
     // A hole's first point stands ON the face, inside the diameter: Z to
@@ -203,20 +269,35 @@ fn the_departure_goes_plus_x_then_plus_z_before_g30() {
     // The hole ends on centre in front of the face: +X to the stock's
     // diameter before the closing G30.
     let text = program_with(&drill_world().0, PostOptions::default());
-    assert!(text.ends_with("G0 X0 Z30\nM9\nM5\nG0 X20\nG30\nM30\n"), "{text}");
+    assert!(
+        text.ends_with("G0 X0 Z30\nM9\nM5\nG0 X20\nG30\nM30\n"),
+        "{text}"
+    );
     // A hand stream ending outside the diameter, behind the face, then a
     // tool change: +Z to the face before that G30, in the old frame.
-    let mut r = vec![cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) }];
+    let mut r = vec![cnc::Record::Param {
+        name: "SpindleSpeed".into(),
+        value: json!(1000.0),
+    }];
     r.extend(stock_params(6.0, 10.0, 30.0));
-    r.push(cnc::Record::Tool { number: 1, name: "T1".into() });
+    r.push(cnc::Record::Tool {
+        number: 1,
+        name: "T1".into(),
+    });
     r.push(cnc::Record::Section { begin: true });
     r.push(rapid(8.0, -5.0));
     r.push(feed(6.5, -5.0));
     r.push(rapid(8.0, -5.0));
     r.push(cnc::Record::Section { begin: false });
-    r.push(cnc::Record::Param { name: "WorkOffset".into(), value: json!(2.0) });
+    r.push(cnc::Record::Param {
+        name: "WorkOffset".into(),
+        value: json!(2.0),
+    });
     r.extend(stock_params(6.0, 10.0, 30.0));
-    r.push(cnc::Record::Tool { number: 2, name: "T2".into() });
+    r.push(cnc::Record::Tool {
+        number: 2,
+        name: "T2".into(),
+    });
     r.push(cnc::Record::Section { begin: true });
     r.push(rapid(8.0, 0.0));
     r.push(cnc::Record::Section { begin: false });
@@ -228,7 +309,10 @@ fn the_departure_goes_plus_x_then_plus_z_before_g30() {
         p[..change].ends_with("G0 X16 Z-5\nM9\nM5\nG0 Z10\nG55\n"),
         "+Z to the face, in the old frame - before the next work offset: {p}"
     );
-    assert!(p.ends_with("G0 X16\nG0 Z0\nM9\nM5\nG0 Z10\nG30\nM30\n"), "{p}");
+    assert!(
+        p.ends_with("G0 X16\nG0 Z0\nM9\nM5\nG0 Z10\nG30\nM30\n"),
+        "{p}"
+    );
 }
 
 #[test]
@@ -246,7 +330,12 @@ fn no_stored_g30_outside_the_stock_is_reached_across_it() {
                     continue; // inside the stock: no program could reach it
                 }
                 for seg in g30_segments(&text, g) {
-                    assert!(inside(seg, r, top).is_none(), "G30 at r{} z{}: {seg:?} crosses the stock\n{text}", g.0, g.1);
+                    assert!(
+                        inside(seg, r, top).is_none(),
+                        "G30 at r{} z{}: {seg:?} crosses the stock\n{text}",
+                        g.0,
+                        g.1
+                    );
                 }
             }
         }
@@ -256,11 +345,20 @@ fn no_stored_g30_outside_the_stock_is_reached_across_it() {
         // its diameter and in front of its face, or the program's start).
         let (after, _) = around_g30(&text);
         for l in after.iter().filter_map(|a| a.first()) {
-            assert!(word(l, 'X').is_none() || word(l, 'Z').is_none(), "a two-axis rapid from G30: {l}\n{text}");
+            assert!(
+                word(l, 'X').is_none() || word(l, 'Z').is_none(),
+                "a two-axis rapid from G30: {l}\n{text}"
+            );
         }
-        for seg in g30_segments(&text, (f64::NAN, f64::NAN)).iter().filter(|(from, to)| to.0.is_nan() && !from.0.is_nan()) {
+        for seg in g30_segments(&text, (f64::NAN, f64::NAN))
+            .iter()
+            .filter(|(from, to)| to.0.is_nan() && !from.0.is_nan())
+        {
             let (pr, pz) = seg.0;
-            assert!(pr >= r - 1e-6 && pz >= top - 1e-6, "a G30 line from r{pr} z{pz}, not the stock's corner\n{text}");
+            assert!(
+                pr >= r - 1e-6 && pz >= top - 1e-6,
+                "a G30 line from r{pr} z{pz}, not the stock's corner\n{text}"
+            );
         }
     }
 }
@@ -268,9 +366,15 @@ fn no_stored_g30_outside_the_stock_is_reached_across_it() {
 #[test]
 fn a_missing_stock_or_clearance_is_refused_by_name() {
     let section = |stock: Vec<cnc::Record>, moves: Vec<cnc::Record>| {
-        let mut r = vec![cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) }];
+        let mut r = vec![cnc::Record::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(1000.0),
+        }];
         r.extend(stock);
-        r.push(cnc::Record::Tool { number: 1, name: "T1".into() });
+        r.push(cnc::Record::Tool {
+            number: 1,
+            name: "T1".into(),
+        });
         r.push(cnc::Record::Section { begin: true });
         r.extend(moves);
         r.push(cnc::Record::Section { begin: false });
@@ -278,23 +382,68 @@ fn a_missing_stock_or_clearance_is_refused_by_name() {
     };
     // No stock: nothing tells the post which way is clear.
     let out = section(vec![], vec![rapid(8.0, 5.0)]);
-    assert!(out.warnings.iter().any(|w| w.contains("no stock stated")), "{:?}", out.warnings);
-    assert!(!out.program.contains("G0 "), "no guessed approach: {}", out.program);
+    assert!(
+        out.warnings.iter().any(|w| w.contains("no stock stated")),
+        "{:?}",
+        out.warnings
+    );
+    assert!(
+        !out.program.contains("G0 "),
+        "no guessed approach: {}",
+        out.program
+    );
     // A first point on the face, inside the diameter, and the clearance
     // plane not in front of the face: the approach is refused.
-    let out = section(stock_params(6.0, 10.0, 10.0), vec![rapid(0.0, 10.0), feed(0.0, 5.0)]);
-    assert!(out.warnings.iter().any(|w| w.contains("no ClearancePlane in front of the face")), "{:?}", out.warnings);
-    assert!(!out.program.contains("G0 ") && !out.program.contains("G1 "), "{}", out.program);
+    let out = section(
+        stock_params(6.0, 10.0, 10.0),
+        vec![rapid(0.0, 10.0), feed(0.0, 5.0)],
+    );
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("no ClearancePlane in front of the face")),
+        "{:?}",
+        out.warnings
+    );
+    assert!(
+        !out.program.contains("G0 ") && !out.program.contains("G1 "),
+        "{}",
+        out.program
+    );
     // A section that ends on the stock's corner with no clearance stated:
     // the departure is refused.
-    let out = section(stock_params(6.0, 10.0, 10.0), vec![rapid(12.0, 10.0), feed(6.0, 10.0)]);
-    assert!(out.warnings.iter().any(|w| w.contains("ends on the stock's corner")), "{:?}", out.warnings);
+    let out = section(
+        stock_params(6.0, 10.0, 10.0),
+        vec![rapid(12.0, 10.0), feed(6.0, 10.0)],
+    );
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("ends on the stock's corner")),
+        "{:?}",
+        out.warnings
+    );
     // One that ends inside the stock's envelope.
-    let out = section(stock_params(6.0, 10.0, 30.0), vec![rapid(8.0, 5.0), feed(4.0, 5.0)]);
-    assert!(out.warnings.iter().any(|w| w.contains("inside the stock's envelope")), "{:?}", out.warnings);
+    let out = section(
+        stock_params(6.0, 10.0, 30.0),
+        vec![rapid(8.0, 5.0), feed(4.0, 5.0)],
+    );
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("inside the stock's envelope")),
+        "{:?}",
+        out.warnings
+    );
     // A feed as the first motion after G30.
     let out = section(stock_params(6.0, 10.0, 30.0), vec![feed(8.0, 5.0)]);
-    assert!(out.warnings.iter().any(|w| w.contains("first motion after G30")), "{:?}", out.warnings);
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("first motion after G30")),
+        "{:?}",
+        out.warnings
+    );
     assert!(!out.program.contains("G1 "), "{}", out.program);
 }
 
@@ -305,5 +454,15 @@ fn feed(r: f64, z: f64) -> cnc::Record {
     mv(MoveKind::Feed, r, z, Some(100.0))
 }
 fn mv(kind: MoveKind, x: f64, z: f64, feed: Option<f64>) -> cnc::Record {
-    cnc::Record::Move(cnc::MoveRec { kind, x, y: 0.0, z, feed, center: None, ccw: false, plane: Default::default(), abc: None })
+    cnc::Record::Move(cnc::MoveRec {
+        kind,
+        x,
+        y: 0.0,
+        z,
+        feed,
+        center: None,
+        ccw: false,
+        plane: Default::default(),
+        abc: None,
+    })
 }

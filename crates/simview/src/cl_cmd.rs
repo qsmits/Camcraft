@@ -7,9 +7,9 @@
 //! `stock_sim` module states; the CLI is ours. Moved from the sim crate's
 //! binary to this subcommand by #2586, with the same arguments and exits.
 
-use camcraft_sim::cl::{text, MoveKind};
-use camcraft_sim::stock_sim::{auto_cell, Backend, SimOp, Stock, FIELD_BAND};
-use crate::{die, EXIT_FAILED, EXIT_OK};
+use crate::{EXIT_FAILED, EXIT_OK, die};
+use camcraft_sim::cl::{MoveKind, text};
+use camcraft_sim::stock_sim::{Backend, FIELD_BAND, SimOp, Stock, auto_cell};
 
 const USAGE: &str = "\
 camcraft-sim cl - CamCraft stock simulation (headless)
@@ -95,11 +95,25 @@ pub fn run(args: &[String]) -> u8 {
         Ok(t) => t,
         Err(e) => return die(&format!("cannot parse {path}: {e}")),
     };
-    let mut stock = match Stock::block(Backend::Field { band: FIELD_BAND }, x0, y0, x1, y1, z1, cell) {
+    let mut stock = match Stock::block(
+        Backend::Field { band: FIELD_BAND },
+        x0,
+        y0,
+        x1,
+        y1,
+        z1,
+        cell,
+    ) {
         Ok(s) => s,
         Err(e) => return die(&e.to_string()),
     };
-    let op = SimOp { moves: &t.moves, radius: r, ball, cone: None, corner: None };
+    let op = SimOp {
+        moves: &t.moves,
+        radius: r,
+        ball,
+        cone: None,
+        corner: None,
+    };
     if let Err(e) = stock.simulate(&[op]) {
         return die(&e.to_string());
     }
@@ -142,8 +156,16 @@ pub fn run(args: &[String]) -> u8 {
     let through = lowest < z0;
     println!("file: {path}");
     println!("moves: {}", t.len());
-    println!("grid: {} x {} cells of {:.4} mm", cols.nx(), cols.ny(), cols.cell());
-    println!("stock volume: {:.3} mm^3", (x1 - x0) * (y1 - y0) * (z1 - z0));
+    println!(
+        "grid: {} x {} cells of {:.4} mm",
+        cols.nx(),
+        cols.ny(),
+        cols.cell()
+    );
+    println!(
+        "stock volume: {:.3} mm^3",
+        (x1 - x0) * (y1 - y0) * (z1 - z0)
+    );
     println!("removed volume: {removed:.3} mm^3");
     println!("cut cells: {cut_cells}");
     println!("lowest cut: {lowest:.4}");

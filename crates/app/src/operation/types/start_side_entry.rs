@@ -24,10 +24,18 @@ impl OpParams {
         if named_entry {
             return self;
         }
-        let OpParams::Offset2D { entry: before, pass_start: start_before, .. } = prev else {
+        let OpParams::Offset2D {
+            entry: before,
+            pass_start: start_before,
+            ..
+        } = prev
+        else {
             return self;
         };
-        if let OpParams::Offset2D { entry, pass_start, .. } = &mut self {
+        if let OpParams::Offset2D {
+            entry, pass_start, ..
+        } = &mut self
+        {
             let to_start_side = *start_before == PassStart::Auto && *pass_start != PassStart::Auto;
             if to_start_side && *before == Entry3D::Helix && *entry == Entry3D::Helix {
                 *entry = Entry3D::Arc;
@@ -45,7 +53,10 @@ mod tests {
 
     fn offset(start: PassStart, with: Entry3D) -> OpParams {
         let mut p = seed_params(OpType::Offset2D.ordinal());
-        if let OpParams::Offset2D { entry, pass_start, .. } = &mut p {
+        if let OpParams::Offset2D {
+            entry, pass_start, ..
+        } = &mut p
+        {
             *entry = with;
             *pass_start = start;
         }
@@ -73,29 +84,35 @@ mod tests {
     fn a_user_choice_of_entry_stays() {
         let auto_helix = offset(PassStart::Auto, Entry3D::Helix);
         // The same edit selects Plunge: the user's choice stays.
-        let next = offset(PassStart::Outside, Entry3D::Plunge).with_start_side_entry(&auto_helix, false);
+        let next =
+            offset(PassStart::Outside, Entry3D::Plunge).with_start_side_entry(&auto_helix, false);
         assert_eq!(entry_of(&next), Some(Entry3D::Plunge));
         // The same edit selects Helix off a Plunge: the user's choice stays.
         let auto_plunge = offset(PassStart::Auto, Entry3D::Plunge);
-        let next = offset(PassStart::Outside, Entry3D::Helix).with_start_side_entry(&auto_plunge, false);
+        let next =
+            offset(PassStart::Outside, Entry3D::Helix).with_start_side_entry(&auto_plunge, false);
         assert_eq!(entry_of(&next), Some(Entry3D::Helix));
         // A Ramp set before the start side moves: it stays.
         let auto_ramp = offset(PassStart::Auto, Entry3D::Ramp);
-        let next = offset(PassStart::Inside, Entry3D::Ramp).with_start_side_entry(&auto_ramp, false);
+        let next =
+            offset(PassStart::Inside, Entry3D::Ramp).with_start_side_entry(&auto_ramp, false);
         assert_eq!(entry_of(&next), Some(Entry3D::Ramp));
         // Helix selected again on an Outside pass: it stays.
         let outside_arc = offset(PassStart::Outside, Entry3D::Arc);
-        let next = offset(PassStart::Outside, Entry3D::Helix).with_start_side_entry(&outside_arc, false);
+        let next =
+            offset(PassStart::Outside, Entry3D::Helix).with_start_side_entry(&outside_arc, false);
         assert_eq!(entry_of(&next), Some(Entry3D::Helix));
         // A Helix kept on Inside, moved to Outside: it stays.
         let inside_helix = offset(PassStart::Inside, Entry3D::Helix);
-        let next = offset(PassStart::Outside, Entry3D::Helix).with_start_side_entry(&inside_helix, false);
+        let next =
+            offset(PassStart::Outside, Entry3D::Helix).with_start_side_entry(&inside_helix, false);
         assert_eq!(entry_of(&next), Some(Entry3D::Helix));
         // Back to Auto: the entry stays.
         let next = offset(PassStart::Auto, Entry3D::Arc).with_start_side_entry(&outside_arc, false);
         assert_eq!(entry_of(&next), Some(Entry3D::Arc));
         // #3863: an explicit Helix in the same request stays.
-        let next = offset(PassStart::Inside, Entry3D::Helix).with_start_side_entry(&auto_helix, true);
+        let next =
+            offset(PassStart::Inside, Entry3D::Helix).with_start_side_entry(&auto_helix, true);
         assert_eq!(entry_of(&next), Some(Entry3D::Helix));
     }
 }

@@ -8,7 +8,7 @@
 use super::{MillingCutter, MillingError, SEAT_TOL};
 use crate::frame::Frame;
 use crate::holder_profile::{HolderBand, HolderProfile};
-use crate::tool_assembly::{resolve, AssemblyNode, ResolvedAssembly};
+use crate::tool_assembly::{AssemblyNode, ResolvedAssembly, resolve};
 use crate::tools::Tool;
 
 /// How far (unit length) a seat's axes may stand from the mounted
@@ -33,9 +33,19 @@ impl SeatPose {
             return None;
         }
         let (er, et) = ([o[0] / r, o[1] / r], [-o[1] / r, o[0] / r]);
-        let on = |v: [f64; 3]| [v[0] * er[0] + v[1] * er[1], v[0] * et[0] + v[1] * et[1], v[2]];
+        let on = |v: [f64; 3]| {
+            [
+                v[0] * er[0] + v[1] * er[1],
+                v[0] * et[0] + v[1] * et[1],
+                v[2],
+            ]
+        };
         let (z, x) = (on(f.z()), on(f.x()));
-        Some(Self { r, z: o[2], axes: [z[0], z[1], z[2], x[0], x[1], x[2]] })
+        Some(Self {
+            r,
+            z: o[2],
+            axes: [z[0], z[1], z[2], x[0], x[1], x[2]],
+        })
     }
 }
 
@@ -51,11 +61,18 @@ impl MillingCutter {
     /// stand inside the tool's profile there - the corner arc
     /// included - and is refused by name when it does not.
     pub fn assembled(&self, base: &Tool, nodes: &[AssemblyNode]) -> Result<Tool, MillingError> {
-        let r = resolve(nodes).map_err(|e| MillingError::Assembly { name: self.name.clone(), err: Box::new(e) })?;
+        let r = resolve(nodes).map_err(|e| MillingError::Assembly {
+            name: self.name.clone(),
+            err: Box::new(e),
+        })?;
         let cut = self.mounted(nodes)?;
         let seat_d = r.cutting.diameter;
         if !seat_d.is_finite() || (seat_d - self.dc).abs() > SEAT_TOL {
-            return Err(MillingError::SeatDiameter { name: self.name.clone(), seat_d, dc: self.dc });
+            return Err(MillingError::SeatDiameter {
+                name: self.name.clone(),
+                seat_d,
+                dc: self.dc,
+            });
         }
         self.check_seats(nodes, &r, cut)?;
         let tool = self.tool(base)?;
@@ -70,26 +87,43 @@ impl MillingCutter {
             if b.above < fl - 1e-9 {
                 let cut_r = profile_r(&tool, b.above);
                 if b.r > cut_r + 1e-9 {
-                    return Err(MillingError::BodyOutside { name: self.name.clone(), above: b.above, r: b.r, cut_r });
+                    return Err(MillingError::BodyOutside {
+                        name: self.name.clone(),
+                        above: b.above,
+                        r: b.r,
+                        cut_r,
+                    });
                 }
             }
             if top > fl + 1e-9 {
                 let lo = b.above.max(fl);
-                kept.push(HolderBand { above: lo, len: top - lo, r: b.r });
+                kept.push(HolderBand {
+                    above: lo,
+                    len: top - lo,
+                    r: b.r,
+                });
             }
         }
         if kept.is_empty() {
             return Ok(tool);
         }
-        let why = || MillingError::Tool { name: self.name.clone(), why: "its body could not be enclosed".to_owned() };
-        HolderProfile::from_bands(kept).enclose(&tool).ok_or_else(why)
+        let why = || MillingError::Tool {
+            name: self.name.clone(),
+            why: "its body could not be enclosed".to_owned(),
+        };
+        HolderProfile::from_bands(kept)
+            .enclose(&tool)
+            .ok_or_else(why)
     }
 
     /// The index of the first mounted insert, after checking that every
     /// mounted insert sits on this cutter's body and matches the exact
     /// effective seat inserts this cutter was derived from.
     fn mounted(&self, nodes: &[AssemblyNode]) -> Result<usize, MillingError> {
-        let no = |why: String| MillingError::Mismatch { name: self.name.clone(), why };
+        let no = |why: String| MillingError::Mismatch {
+            name: self.name.clone(),
+            why,
+        };
         let cuts: Vec<usize> = nodes
             .iter()
             .enumerate()
@@ -100,10 +134,16 @@ impl MillingCutter {
             return Err(no("the assembly cuts with no insert".to_owned()));
         };
         for &idx in &cuts {
-            let parent = nodes[idx].mount.as_ref().and_then(|m| nodes.get(m.parent)).map(|p| &p.component);
+            let parent = nodes[idx]
+                .mount
+                .as_ref()
+                .and_then(|m| nodes.get(m.parent))
+                .map(|p| &p.component);
             if parent != Some(&self.body) {
                 let got = parent.map_or("nothing", |p| p.name());
-                return Err(no(format!("the insert sits on '{got}', not on the cutter body it was derived from")));
+                return Err(no(format!(
+                    "the insert sits on '{got}', not on the cutter body it was derived from"
+                )));
             }
         }
         if cuts.len() == 1 {
@@ -126,7 +166,8 @@ impl MillingCutter {
         }
         for (seat_label, want) in &self.seat_inserts {
             let matched = cuts.iter().find(|&&idx| {
-                nodes[idx].mount.as_ref().and_then(|m| m.port.as_deref()) == Some(seat_label.as_str())
+                nodes[idx].mount.as_ref().and_then(|m| m.port.as_deref())
+                    == Some(seat_label.as_str())
             });
             let Some(&idx) = matched else {
                 return Err(no(format!("seat '{seat_label}' has no mounted insert")));
@@ -145,12 +186,23 @@ impl MillingCutter {
 
     /// Every seat port of the body against the mounted seat: on `DC`,
     /// in the tip plane, the insert turned the same way.
-    fn check_seats(&self, nodes: &[AssemblyNode], r: &ResolvedAssembly, cut: usize) -> Result<(), MillingError> {
+    fn check_seats(
+        &self,
+        nodes: &[AssemblyNode],
+        r: &ResolvedAssembly,
+        cut: usize,
+    ) -> Result<(), MillingError> {
         let n = &nodes[cut];
-        let Some(m) = &n.mount else { return Err(MillingError::NotABody { name: self.name.clone() }) };
+        let Some(m) = &n.mount else {
+            return Err(MillingError::NotABody {
+                name: self.name.clone(),
+            });
+        };
         let cip = n.geometry.cip().copied().unwrap_or(Frame::IDENTITY);
         let (Some(bf), Some(cf)) = (r.frames.get(m.parent), r.frames.get(cut)) else {
-            return Err(MillingError::NotABody { name: self.name.clone() });
+            return Err(MillingError::NotABody {
+                name: self.name.clone(),
+            });
         };
         let geometry = &nodes[m.parent].geometry;
         let off = |port: &str, what: &'static str, why: String| MillingError::SeatOff {
@@ -161,29 +213,53 @@ impl MillingCutter {
         };
         let mounted_port = m.port.as_deref().unwrap_or("");
         let Some(home) = SeatPose::of(&cf.then(&cip)) else {
-            return Err(off(mounted_port, "radius", "its cutting point is on the spindle axis".to_owned()));
+            return Err(off(
+                mounted_port,
+                "radius",
+                "its cutting point is on the spindle axis".to_owned(),
+            ));
         };
         for port in self.body.ports() {
             let Some(local) = geometry.port(port) else {
-                return Err(off(port, "frame", "the cutter body's geometry states no frame for it".to_owned()));
+                return Err(off(
+                    port,
+                    "frame",
+                    "the cutter body's geometry states no frame for it".to_owned(),
+                ));
             };
             let turned = bf.then(local).turned(m.z_rot_deg);
             let Ok(seat) = turned.map(|f| f.then(&cip)) else {
                 return Err(off(port, "frame", "its frame is not finite".to_owned()));
             };
             let Some(p) = SeatPose::of(&seat) else {
-                return Err(off(port, "radius", "its cutting point is on the spindle axis".to_owned()));
+                return Err(off(
+                    port,
+                    "radius",
+                    "its cutting point is on the spindle axis".to_owned(),
+                ));
             };
             if (p.r - 0.5 * self.dc).abs() > SEAT_TOL {
-                let why = format!("its cutting point is on Ø{:.3} mm, but the cutter states DC {} mm", 2.0 * p.r, self.dc);
+                let why = format!(
+                    "its cutting point is on Ø{:.3} mm, but the cutter states DC {} mm",
+                    2.0 * p.r,
+                    self.dc
+                );
                 return Err(off(port, "radius", why));
             }
             if (p.z - home.z).abs() > SEAT_TOL {
-                let why = format!("its cutting point is {:.3} mm off the tip plane", p.z - home.z);
+                let why = format!(
+                    "its cutting point is {:.3} mm off the tip plane",
+                    p.z - home.z
+                );
                 return Err(off(port, "height", why));
             }
-            if p.axes.iter().zip(&home.axes).any(|(a, b)| (a - b).abs() > TURN_TOL) {
-                let why = format!("it turns the insert other than the mounted seat {mounted_port} does");
+            if p.axes
+                .iter()
+                .zip(&home.axes)
+                .any(|(a, b)| (a - b).abs() > TURN_TOL)
+            {
+                let why =
+                    format!("it turns the insert other than the mounted seat {mounted_port} does");
                 return Err(off(port, "orientation", why));
             }
         }

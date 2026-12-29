@@ -6,7 +6,7 @@
 //!
 //! Gate map: covers app::geometry.
 
-use camcraft_app::geometry::import::{obj, ImportError, MAX_VERTICES};
+use camcraft_app::geometry::import::{ImportError, MAX_VERTICES, obj};
 use camcraft_app::geometry::{Point3, Triangle};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -34,8 +34,16 @@ f 4 5 6
 
 fn expected_pair() -> Vec<Triangle> {
     vec![
-        Triangle::new(p(-24.0, 12.0, 0.0), p(-24.0, 11.0, 4.0), p(-16.0, 11.0, 4.0)),
-        Triangle::new(p(-24.0, 12.0, 0.0), p(-16.0, 11.0, 4.0), p(-16.0, 12.0, 0.0)),
+        Triangle::new(
+            p(-24.0, 12.0, 0.0),
+            p(-24.0, 11.0, 4.0),
+            p(-16.0, 11.0, 4.0),
+        ),
+        Triangle::new(
+            p(-24.0, 12.0, 0.0),
+            p(-16.0, 11.0, 4.0),
+            p(-16.0, 12.0, 0.0),
+        ),
     ]
 }
 
@@ -67,14 +75,21 @@ v 9 9 9
     let mesh = obj::parse(text.as_bytes()).expect("import");
     assert_eq!(
         mesh.facets.to_vec(),
-        vec![Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.0))]
+        vec![Triangle::new(
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            p(0.0, 1.0, 0.0)
+        )]
     );
 }
 
 #[test]
 fn obj_slash_forms_after_repeated_records_resolve() {
     let text = REPEATED.replace("f 4 5 6", "f 4/1 5//2 6/3/4");
-    let text = text.replace("f 1 2 3", "vt 0 0\nvt 1 0\nvt 1 1\nvn 0 0 1\nvn 0 0 1\nf 1 2 3");
+    let text = text.replace(
+        "f 1 2 3",
+        "vt 0 0\nvt 1 0\nvt 1 1\nvn 0 0 1\nvn 0 0 1\nf 1 2 3",
+    );
     let mesh = obj::parse(text.as_bytes()).expect("slash references must import");
     assert_eq!(mesh.facets.to_vec(), expected_pair());
 }
@@ -108,8 +123,19 @@ fn obj_negative_reference_past_the_start_is_refused() {
 
 #[test]
 fn obj_huge_and_garbage_references_are_refused() {
-    for word in ["99999999999999999999", "-99999999999999999999", "x", "/1", "", "1.5"] {
-        let face = if word.is_empty() { "f 4 5 6 /".to_string() } else { format!("f 4 5 {word}") };
+    for word in [
+        "99999999999999999999",
+        "-99999999999999999999",
+        "x",
+        "/1",
+        "",
+        "1.5",
+    ] {
+        let face = if word.is_empty() {
+            "f 4 5 6 /".to_string()
+        } else {
+            format!("f 4 5 {word}")
+        };
         let text = REPEATED.replace("f 4 5 6", &face);
         match obj::parse(text.as_bytes()) {
             Err(ImportError::Obj(_)) => {}

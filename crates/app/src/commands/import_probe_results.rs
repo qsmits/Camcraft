@@ -21,13 +21,13 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{join_probe_results, probe_results_of, ProbeResults};
+use crate::operation::{ProbeResults, join_probe_results, probe_results_of};
 use crate::post::probe_log::parse_fn16_log;
-use crate::posting::{offset_frame, OffsetFrame};
+use crate::posting::{OffsetFrame, offset_frame};
 use crate::schema::Location;
+use crate::tools::ToolKind;
 use crate::units::Unit;
 use crate::{machine, setup, setup_wcs_flip};
-use crate::tools::ToolKind;
 
 /// The largest probe log the import reads (review of #7744): a cycle
 /// printout is a few hundred kilobytes, so this bound never touches a
@@ -83,7 +83,8 @@ impl ImportProbeResults {
         let samples = parse_fn16_log(&text)
             .map_err(|e| CommandError::Needs(format!("probe log '{}': {e}", file.display())))?;
 
-        let entity = model::find_by_name(world, op).ok_or_else(|| CommandError::NotFound(op.to_string()))?;
+        let entity =
+            model::find_by_name(world, op).ok_or_else(|| CommandError::NotFound(op.to_string()))?;
         let operation = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{op}' is not an operation")))?;
         if !matches!(operation.params, crate::operation::OpParams::Probe { .. }) {
@@ -96,10 +97,12 @@ impl ImportProbeResults {
         )))?;
         let tool = model::find_by_name(world, &operation.tool)
             .and_then(|e| model::tool_of(world, &e))
-            .ok_or_else(|| CommandError::Needs(format!(
-                "'{op}' names tool '{}' which the document does not have",
-                operation.tool
-            )))?;
+            .ok_or_else(|| {
+                CommandError::Needs(format!(
+                    "'{op}' names tool '{}' which the document does not have",
+                    operation.tool
+                ))
+            })?;
         if tool.kind != ToolKind::Probe {
             return Err(CommandError::Needs(format!(
                 "tool '{}' is not a touch probe; a probe log joins the ball radius of the operation's probe",
@@ -135,7 +138,10 @@ impl ImportProbeResults {
         }
         // Probing through a flipped WCS is refused at the verification
         // gate (#1720), so its log cannot be mapped here either.
-        if setup_wcs_flip::of_setup(world, operation.setup.as_deref()).iter().any(|b| *b) {
+        if setup_wcs_flip::of_setup(world, operation.setup.as_deref())
+            .iter()
+            .any(|b| *b)
+        {
             return Err(CommandError::Needs(
                 "probing is refused through a flipped WCS (#1720); its measurements cannot be mapped".to_string(),
             ));
@@ -166,7 +172,12 @@ impl ImportProbeResults {
         if units == Unit::Inches {
             notes.push("the log was read in inch and every stored number is mm".to_string());
         }
-        let flipped: Vec<&str> = ["X", "Y", "Z"].iter().zip(flip).filter(|(_, f)| *f).map(|(l, _)| *l).collect();
+        let flipped: Vec<&str> = ["X", "Y", "Z"]
+            .iter()
+            .zip(flip)
+            .filter(|(_, f)| *f)
+            .map(|(l, _)| *l)
+            .collect();
         if !flipped.is_empty() {
             notes.push(format!(
                 "the machine inverts {}, so the log's {} values were sign-undone (#392)",
@@ -188,7 +199,11 @@ impl ImportProbeResults {
 
         Ok(ImportProbeResults {
             op: op.to_string(),
-            results: ProbeResults { units, file: file.display().to_string(), entries },
+            results: ProbeResults {
+                units,
+                file: file.display().to_string(),
+                entries,
+            },
             previous,
             notes,
         })
@@ -221,7 +236,9 @@ impl Command for ImportProbeResults {
                     entity.entity_view(world).set(previous.clone());
                 }
                 None => {
-                    entity.entity_view(world).remove(world.component::<ProbeResults>());
+                    entity
+                        .entity_view(world)
+                        .remove(world.component::<ProbeResults>());
                 }
             }
         }

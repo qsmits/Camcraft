@@ -36,13 +36,19 @@ pub const SINKER_CODES: [(&str, &str); 8] = [
 
 /// A code name: a short lowercase word (`thread`, `comp_off`).
 fn name_ok(k: &str) -> bool {
-    !k.is_empty() && k.len() <= 32 && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    !k.is_empty()
+        && k.len() <= 32
+        && k.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// A code text: printable ASCII, not blank, no comment brackets (a
 /// code is a word the control executes, never commentary).
 fn text_ok(t: &str) -> bool {
-    !t.trim().is_empty() && t.len() <= CODE_MAX && t.bytes().all(|b| (0x20..0x7f).contains(&b) && b != b'(' && b != b')')
+    !t.trim().is_empty()
+        && t.len() <= CODE_MAX
+        && t.bytes()
+            .all(|b| (0x20..0x7f).contains(&b) && b != b'(' && b != b')')
 }
 
 /// The same law [`parse_codes`] enforces at the front door, for a
@@ -60,16 +66,24 @@ pub fn codes_sane(codes: &BTreeMap<String, String>) -> bool {
 /// `codes` not an object, a name that is not a lowercase word, or a
 /// value that is not a non-blank printable text of at most
 /// [`CODE_MAX`] characters without `(` `)`.
-pub(super) fn parse_codes(edm: Option<&serde_json::Value>) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn parse_codes(
+    edm: Option<&serde_json::Value>,
+) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     let codes = match edm.and_then(|e| e.get("codes")) {
         None | Some(serde_json::Value::Null) => return Ok(out),
         Some(serde_json::Value::Object(o)) => o,
-        Some(x) => return Err(format!("machine file: edm.codes must be an object, not {x}")),
+        Some(x) => {
+            return Err(format!(
+                "machine file: edm.codes must be an object, not {x}"
+            ));
+        }
     };
     for (k, v) in codes {
         if !name_ok(k) {
-            return Err(format!("machine file: edm.codes name {k:?} must be a lowercase word (a-z, 0-9, _)"));
+            return Err(format!(
+                "machine file: edm.codes name {k:?} must be a lowercase word (a-z, 0-9, _)"
+            ));
         }
         match v {
             serde_json::Value::String(s) if text_ok(s) => {
@@ -78,7 +92,7 @@ pub(super) fn parse_codes(edm: Option<&serde_json::Value>) -> Result<BTreeMap<St
             _ => {
                 return Err(format!(
                     "machine file: edm.codes.{k} must be the control's text (printable, at most {CODE_MAX} characters, no brackets), not {v}"
-                ))
+                ));
             }
         }
     }
@@ -91,14 +105,25 @@ mod tests {
 
     #[test]
     fn codes_parse_and_garbled_ones_refuse_by_name() {
-        let v: serde_json::Value = serde_json::from_str(r#"{ "codes": { "thread": "M60", "condition": "E{id}" } }"#).expect("json");
+        let v: serde_json::Value =
+            serde_json::from_str(r#"{ "codes": { "thread": "M60", "condition": "E{id}" } }"#)
+                .expect("json");
         let c = parse_codes(Some(&v)).expect("parses");
         assert_eq!(c.get("thread").map(String::as_str), Some("M60"));
         assert!(codes_sane(&c));
         assert!(parse_codes(None).expect("none").is_empty());
-        for bad in [r#"{ "codes": [] }"#, r#"{ "codes": { "Thread": "M60" } }"#, r#"{ "codes": { "cut": "" } }"#, r#"{ "codes": { "cut": "(x)" } }"#, r#"{ "codes": { "cut": 61 } }"#] {
+        for bad in [
+            r#"{ "codes": [] }"#,
+            r#"{ "codes": { "Thread": "M60" } }"#,
+            r#"{ "codes": { "cut": "" } }"#,
+            r#"{ "codes": { "cut": "(x)" } }"#,
+            r#"{ "codes": { "cut": 61 } }"#,
+        ] {
             let v: serde_json::Value = serde_json::from_str(bad).expect("json");
-            assert!(parse_codes(Some(&v)).expect_err(bad).contains("edm.codes"), "{bad}");
+            assert!(
+                parse_codes(Some(&v)).expect_err(bad).contains("edm.codes"),
+                "{bad}"
+            );
         }
     }
 
@@ -113,9 +138,19 @@ mod tests {
             codes.insert(name.to_owned(), format!("X {holes}").trim().to_owned());
         }
         assert!(codes_sane(&codes));
-        let v: serde_json::Value = serde_json::from_str(r#"{ "codes": { "depth": "G1 Z{z} (BURN)" } }"#).expect("json");
-        assert!(parse_codes(Some(&v)).expect_err("bracket").contains("edm.codes.depth"));
-        let v: serde_json::Value = serde_json::from_str(r#"{ "codes": { "Pickup": "M6 T{tool}" } }"#).expect("json");
-        assert!(parse_codes(Some(&v)).expect_err("capital").contains("\"Pickup\""));
+        let v: serde_json::Value =
+            serde_json::from_str(r#"{ "codes": { "depth": "G1 Z{z} (BURN)" } }"#).expect("json");
+        assert!(
+            parse_codes(Some(&v))
+                .expect_err("bracket")
+                .contains("edm.codes.depth")
+        );
+        let v: serde_json::Value =
+            serde_json::from_str(r#"{ "codes": { "Pickup": "M6 T{tool}" } }"#).expect("json");
+        assert!(
+            parse_codes(Some(&v))
+                .expect_err("capital")
+                .contains("\"Pickup\"")
+        );
     }
 }

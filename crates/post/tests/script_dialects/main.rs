@@ -22,8 +22,8 @@ mod doosan_puma_safety_pins;
 mod end_units;
 mod fanuc_aicc;
 mod fanuc_aicc_tcpm; // #3321: AICC off at the G43.4 arm and at G31
-mod fanuc_lathe_unit_block; // #4351: G21 / G20 alone on its block
 mod fanuc_g43_z_word; // #6320: G43 H with its Z word in one block
+mod fanuc_lathe_unit_block; // #4351: G21 / G20 alone on its block
 mod fanuc_manual_guide_blank;
 mod fanuc_mgi_blank;
 mod fanuc_post;
@@ -54,15 +54,15 @@ mod linuxcnc_manual_load; // #7144: a hand-loaded tool gets stops, never M6
 mod linuxcnc_pallet_start_note; // #8617: the pallet start note and the end-on-first-pallet check
 mod linuxcnc_post;
 mod mach3_post;
-mod note_active_words; // #8170: one ACTIVE rule for note() on every guarded post
-mod mach_manual_load; // #7144: Mach3 & Mach4 manualLoadTools stops, never M6
 mod mach4_feed_decimals;
 mod mach4_post;
 mod mach4_safe_start;
 mod mach4_same_tool; // #3565: skipSameToolChange, off by default
+mod mach_manual_load; // #7144: Mach3 & Mach4 manualLoadTools stops, never M6
 mod mazak_feed_mode;
 mod mazak_guards;
 mod mazak_spindle_words;
+mod note_active_words; // #8170: one ACTIVE rule for note() on every guarded post
 mod plasma_resume;
 mod program_start_end_lines; // #7217: PathPilot recordVideo and start/end lines
 mod sinumerik_810m_coolant; // #7648: coolant Off needs no machine code

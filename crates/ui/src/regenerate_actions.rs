@@ -31,7 +31,9 @@ fn stale(state: &State, keep: impl Fn(bool) -> bool, ctx: Option<&str>) -> Vec<S
 /// Regenerate the Stale operations of the setup `ctx`, in one undo unit. The
 /// other setups keep theirs, unless a new cut of this one moves their stock.
 pub(crate) fn regenerate_stale_of_setup(state: &mut State, ctx: Option<&str>) {
-    state.pending.push_back(CommandKind::RegenerateSetup(ctx.map(str::to_owned)));
+    state
+        .pending
+        .push_back(CommandKind::RegenerateSetup(ctx.map(str::to_owned)));
 }
 
 /// The Stale operations that the run of the setup `ctx` leaves alone.

@@ -22,7 +22,10 @@ mod reading;
 #[cfg(test)]
 mod tests;
 
-use super::cover::{ARC_SAG, GUARD_AREA, NOISE_AREA, Raw, check_step, geo, grown_center, lowest, pieces, planar, uncovered};
+use super::cover::{
+    ARC_SAG, GUARD_AREA, NOISE_AREA, Raw, check_step, geo, grown_center, lowest, pieces, planar,
+    uncovered,
+};
 use super::rings_limit::{MAX_RING_WORK, Opening, opening_cuts, opening_fits};
 use super::rows::TOO_MANY_ROWS;
 use crate::load::{LOAD_OVER, PLAN_TOL};
@@ -62,7 +65,11 @@ impl RowsInput {
         if !(finite(&[step, tol, angle_deg]) && step > 0.0 && tol > 0.0 && tol <= PLAN_TOL) {
             return Err(Refusal::new(Stage::Guide, BAD_ROWS_INPUT));
         }
-        Ok(Self { step, tol, angle: angle_deg })
+        Ok(Self {
+            step,
+            tol,
+            angle: angle_deg,
+        })
     }
 }
 
@@ -141,7 +148,11 @@ impl LimitedRows {
 /// farther than the limit from what is cut before it),
 /// [`OPENING_OUTSIDE`](super::rings_limit::OPENING_OUTSIDE), and the input
 /// and work bounds.
-pub fn rows_limit(r: &KernelRegion, opening: &Opening, input: &RowsInput) -> Result<Verdict<LimitedRows>, Refusal> {
+pub fn rows_limit(
+    r: &KernelRegion,
+    opening: &Opening,
+    input: &RowsInput,
+) -> Result<Verdict<LimitedRows>, Refusal> {
     let p = planar(r)?;
     let (rad, step) = (p.tool().radius(), input.step);
     check_step(step, rad)?;
@@ -150,7 +161,9 @@ pub fn rows_limit(r: &KernelRegion, opening: &Opening, input: &RowsInput) -> Res
     let (cap, h) = (step * (1.0 + PLAN_TOL), step * PLAN_TOL / 2.0);
     let (lay, crumbs) = layout(p, input, h)?;
     let Some(first) = lay.nearest(lay.frame.v(opening.at)) else {
-        return Err(Refusal::new(Stage::Guide, ROWS_NO_ENTRY).at(opening.at).fix("pick S inside the area, or let the planner refuse the plan"));
+        return Err(Refusal::new(Stage::Guide, ROWS_NO_ENTRY)
+            .at(opening.at)
+            .fix("pick S inside the area, or let the planner refuse the plan"));
     };
     let order: Vec<usize> = (first..lay.rows.len()).chain((0..first).rev()).collect();
     let mut rank = vec![0usize; lay.rows.len()];
@@ -178,10 +191,20 @@ pub fn rows_limit(r: &KernelRegion, opening: &Opening, input: &RowsInput) -> Res
             worst = worst.max(rd.max);
             let (a, b) = (lay.frame.at(lay.v(i), lo), lay.frame.at(lay.v(i), hi));
             let (from, to) = if forward { (a, b) } else { (b, a) };
-            kept.push(Row { index: u32::try_from(i).unwrap_or(u32::MAX), from, to });
+            kept.push(Row {
+                index: u32::try_from(i).unwrap_or(u32::MAX),
+                from,
+                to,
+            });
         }
     }
-    let out = LimitedRows { opening: *opening, rows: kept, spacing: lay.spacing, worst, resolution: h / 2.0 };
+    let out = LimitedRows {
+        opening: *opening,
+        rows: kept,
+        spacing: lay.spacing,
+        worst,
+        resolution: h / 2.0,
+    };
     let mut notes = Vec::new();
     if crumbs > 0 {
         notes.push(Note::new(Stage::Guide, format!("{crumbs} row piece(s) shorter than the tolerance touch the area at one point and are not rows"))?);
@@ -191,16 +214,34 @@ pub fn rows_limit(r: &KernelRegion, opening: &Opening, input: &RowsInput) -> Res
 
 /// The rows across the tool-centre area at the angle, and the count of the
 /// pieces shorter than the tolerance that were left out.
-fn layout(p: &crate::region::PlanarRegion, input: &RowsInput, h: f64) -> Result<(Layout, usize), Refusal> {
+fn layout(
+    p: &crate::region::PlanarRegion,
+    input: &RowsInput,
+    h: f64,
+) -> Result<(Layout, usize), Refusal> {
     let center = p.center();
     let Some((lo, hi)) = center.bounds() else {
-        return Err(Refusal::new(Stage::Region, EMPTY_CENTER).fix("use a smaller tool or a larger selection"));
+        return Err(Refusal::new(Stage::Region, EMPTY_CENTER)
+            .fix("use a smaller tool or a larger selection"));
     };
-    let frame = Frame::new(Point2::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y)), input.angle);
-    let (vmin, vmax) =
-        center.loops().iter().flat_map(|l| l.points()).map(|q| frame.v(*q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
+    let frame = Frame::new(
+        Point2::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y)),
+        input.angle,
+    );
+    let (vmin, vmax) = center
+        .loops()
+        .iter()
+        .flat_map(|l| l.points())
+        .map(|q| frame.v(*q))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(v), b.max(v))
+        });
     let span = vmax - vmin;
-    let gaps = if span > KERNEL_TOL { (span / input.step).ceil().max(1.0) } else { 0.0 };
+    let gaps = if span > KERNEL_TOL {
+        (span / input.step).ceil().max(1.0)
+    } else {
+        0.0
+    };
     if !gaps.is_finite() || gaps >= MAX_ROWS {
         return Err(Refusal::new(Stage::Guide, TOO_MANY_ROWS).fix("use a larger stepover"));
     }
@@ -215,7 +256,9 @@ fn layout(p: &crate::region::PlanarRegion, input: &RowsInput, h: f64) -> Result<
         let v = vmin + i as f64 * spacing;
         let mut ps = Vec::new();
         for piece in geo(clip.clip_polyline(&[frame.at(v, -half), frame.at(v, half)], true))? {
-            let (Some(a), Some(b)) = (piece.first(), piece.last()) else { continue };
+            let (Some(a), Some(b)) = (piece.first(), piece.last()) else {
+                continue;
+            };
             let (ta, tb) = (frame.t(*a), frame.t(*b));
             let (lo, hi) = (ta.min(tb), ta.max(tb));
             if hi - lo < input.tol {
@@ -231,7 +274,15 @@ fn layout(p: &crate::region::PlanarRegion, input: &RowsInput, h: f64) -> Result<
         ps.sort_by(|a, b| a.0.total_cmp(&b.0));
         rows.push(ps);
     }
-    Ok((Layout { frame, vmin, spacing, rows }, crumbs))
+    Ok((
+        Layout {
+            frame,
+            vmin,
+            spacing,
+            rows,
+        },
+        crumbs,
+    ))
 }
 
 /// The refusal of a piece by its reading, if any. A piece with no point
@@ -252,14 +303,34 @@ fn judge_piece(rd: &reading::Reading, first: bool, cap: f64, h: f64) -> Option<&
 
 /// The verdict by the completeness guard of the other guides: what the tool
 /// discs along the rows and the opening circle leave uncut of the area.
-fn guard(center: &Region, out: LimitedRows, mut notes: Vec<Note>, rad: f64, margin: f64) -> Result<Verdict<LimitedRows>, Refusal> {
-    let mut cut: Vec<Raw> = out.rows.iter().map(|r| Raw { pts: vec![r.from, r.to], closed: false, k: r.index }).collect();
+fn guard(
+    center: &Region,
+    out: LimitedRows,
+    mut notes: Vec<Note>,
+    rad: f64,
+    margin: f64,
+) -> Result<Verdict<LimitedRows>, Refusal> {
+    let mut cut: Vec<Raw> = out
+        .rows
+        .iter()
+        .map(|r| Raw {
+            pts: vec![r.from, r.to],
+            closed: false,
+            k: r.index,
+        })
+        .collect();
     cut.extend(opening_cuts(&out.opening, rad));
     let left = uncovered(center, &cut, rad, margin)?;
-    let gaps: Vec<(Region, f64)> = pieces(&left)?.into_iter().filter(|(_, a)| *a > NOISE_AREA).collect();
+    let gaps: Vec<(Region, f64)> = pieces(&left)?
+        .into_iter()
+        .filter(|(_, a)| *a > NOISE_AREA)
+        .collect();
     let total: f64 = gaps.iter().map(|(_, a)| a).sum();
     if total > GUARD_AREA {
-        let list = gaps.iter().map(|(g, a)| Gap::new(*a, lowest(g))).collect::<Result<Vec<_>, _>>()?;
+        let list = gaps
+            .iter()
+            .map(|(g, a)| Gap::new(*a, lowest(g)))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut v = Verdict::incomplete(Stage::Guide, out, list)?;
         if let Verdict::Incomplete { notes: n, .. } = &mut v {
             n.append(&mut notes);
@@ -267,7 +338,17 @@ fn guard(center: &Region, out: LimitedRows, mut notes: Vec<Note>, rad: f64, marg
         return Ok(v);
     }
     if total > 0.0 {
-        notes.push(Note::new(Stage::Guide, format!("{} uncovered piece(s) of {total:.4} mm2 in all stay under the 0.1 mm2 guard", gaps.len()))?);
+        notes.push(Note::new(
+            Stage::Guide,
+            format!(
+                "{} uncovered piece(s) of {total:.4} mm2 in all stay under the 0.1 mm2 guard",
+                gaps.len()
+            ),
+        )?);
     }
-    Ok(Verdict::Done { out, fallbacks: Vec::new(), notes })
+    Ok(Verdict::Done {
+        out,
+        fallbacks: Vec::new(),
+        notes,
+    })
 }

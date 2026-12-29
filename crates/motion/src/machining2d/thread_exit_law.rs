@@ -6,7 +6,7 @@
 
 use crate::units::{self, Unit};
 
-use super::thread_depth_law::{hole_climb, AT_TIP};
+use super::thread_depth_law::{AT_TIP, hole_climb};
 use super::thread_mill::ThreadParams;
 
 /// A missing length that rounds to nothing in a posted millimetre
@@ -26,7 +26,8 @@ impl ThreadParams {
     /// break-through, else [`thread_exit_run`].
     #[must_use]
     pub fn run_past(&self) -> f64 {
-        self.through_run.unwrap_or_else(|| thread_exit_run(self.pitch, self.passes.starts))
+        self.through_run
+            .unwrap_or_else(|| thread_exit_run(self.pitch, self.passes.starts))
     }
 }
 
@@ -92,7 +93,10 @@ pub fn thread_bottom_exit_note(
         format!("the last {} of each through hole", len(bare))
     };
     let clear = if p.run_past() < climb - LEAST_SAID - 1e-9 {
-        format!("clear Bottom and set Break-through to at least {}", len(climb))
+        format!(
+            "clear Bottom and set Break-through to at least {}",
+            len(climb)
+        )
     } else {
         "clear Bottom".to_owned()
     };

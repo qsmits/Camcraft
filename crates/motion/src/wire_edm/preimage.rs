@@ -1,10 +1,10 @@
 //! Provenance: monotone piecewise-linear preimages of polygon parallels; chord-length parameterization as in `pairing` (#2694).
 
-use super::pairing::{pair, Ring};
+use super::WireSide;
+use super::pairing::{Ring, pair};
 use super::ring::dist;
 use super::ruled::{arcs, invalid};
-use super::ruled_laws::{foot, Ruling};
-use super::WireSide;
+use super::ruled_laws::{Ruling, foot};
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 
@@ -82,7 +82,10 @@ fn projected(input: &Ring, edge: usize, q: Point2) -> f64 {
 /// intersection: its incoming and outgoing preimages both hold that
 /// vertex. Interpolation across that interval therefore makes a fan.
 fn mapped(input: &Ring, offset: &Ring) -> Result<Ring, GenError> {
-    let from: Vec<usize> = edges(input, offset).into_iter().collect::<Option<_>>().ok_or_else(refused)?;
+    let from: Vec<usize> = edges(input, offset)
+        .into_iter()
+        .collect::<Option<_>>()
+        .ok_or_else(refused)?;
     let (n, m) = (from.len(), input.pts.len());
     let mut knots = Vec::with_capacity(n * 2);
     let mut turn = 0;
@@ -209,7 +212,7 @@ pub(super) fn sew(
 
 #[cfg(test)]
 mod tests {
-    use super::{mapped, Point2, Ring};
+    use super::{Point2, Ring, mapped};
 
     fn square() -> Ring {
         Ring::new(&[
@@ -286,9 +289,9 @@ mod tests {
 
     #[test]
     fn subdividing_a_surviving_edge_does_not_hide_an_excised_fillet() {
+        use super::super::WireSide;
         use super::super::preimage_tests::rounded;
         use super::super::ring::{dist, wire_ring};
-        use super::super::WireSide;
         use crate::geo2d::Region;
 
         let (upper, lower) = (rounded(0.3), rounded(0.164));
@@ -298,8 +301,10 @@ mod tests {
         let upper_wire = wire_ring(&upper_region, WireSide::Die, 0.165).expect("upper ring");
         let longest = (0..lower_wire.len())
             .max_by(|a, b| {
-                dist(lower_wire[*a], lower_wire[(*a + 1) % lower_wire.len()])
-                    .total_cmp(&dist(lower_wire[*b], lower_wire[(*b + 1) % lower_wire.len()]))
+                dist(lower_wire[*a], lower_wire[(*a + 1) % lower_wire.len()]).total_cmp(&dist(
+                    lower_wire[*b],
+                    lower_wire[(*b + 1) % lower_wire.len()],
+                ))
             })
             .expect("a surviving straight edge");
         let mut subdivided = Vec::new();
@@ -308,16 +313,39 @@ mod tests {
             for j in 0..pieces {
                 let fraction = f64::from(j) / f64::from(pieces);
                 let (a, b) = (lower_wire[i], lower_wire[(i + 1) % lower_wire.len()]);
-                subdivided.push(Point2::new(a.x + fraction * (b.x - a.x), a.y + fraction * (b.y - a.y)));
+                subdivided.push(Point2::new(
+                    a.x + fraction * (b.x - a.x),
+                    a.y + fraction * (b.y - a.y),
+                ));
             }
         }
-        assert!(subdivided.len() >= lower.points().len(), "extra straight vertices hide the loss from a count-only check");
-        let (gu, gl) = (Ring::new(upper.points()).expect("upper input"), Ring::new(lower.points()).expect("lower input"));
-        let (wu, wl) = (Ring::new(&upper_wire).expect("upper parallel"), Ring::new(&subdivided).expect("subdivided lower parallel"));
+        assert!(
+            subdivided.len() >= lower.points().len(),
+            "extra straight vertices hide the loss from a count-only check"
+        );
+        let (gu, gl) = (
+            Ring::new(upper.points()).expect("upper input"),
+            Ring::new(lower.points()).expect("lower input"),
+        );
+        let (wu, wl) = (
+            Ring::new(&upper_wire).expect("upper parallel"),
+            Ring::new(&subdivided).expect("subdivided lower parallel"),
+        );
         let start = Point2::new(-5.0, -1.0);
-        let anchors = [(gu.at(gu.nearest(start, false).0), gl.at(gl.nearest(start, false).0), 0)];
-        let sewn = super::sew(&wu, &wl, [lower.points(), upper.points()], &anchors, start).expect("collinear subdivision keeps the preimage");
-        let fan = sewn.wire.windows(2).any(|w| dist(w[0].0, w[1].0) < 1e-9 && dist(w[0].1, w[1].1) > 1e-5);
-        assert!(fan, "the excised lower fillet must still make a stationary fan after straight-edge subdivision");
+        let anchors = [(
+            gu.at(gu.nearest(start, false).0),
+            gl.at(gl.nearest(start, false).0),
+            0,
+        )];
+        let sewn = super::sew(&wu, &wl, [lower.points(), upper.points()], &anchors, start)
+            .expect("collinear subdivision keeps the preimage");
+        let fan = sewn
+            .wire
+            .windows(2)
+            .any(|w| dist(w[0].0, w[1].0) < 1e-9 && dist(w[0].1, w[1].1) > 1e-5);
+        assert!(
+            fan,
+            "the excised lower fillet must still make a stationary fan after straight-edge subdivision"
+        );
     }
 }

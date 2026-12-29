@@ -12,11 +12,15 @@
 
 use std::path::Path;
 
-use camcraft_geometry::step_csys::{read_tool_csys, CsysRole};
+use camcraft_geometry::step_csys::{CsysRole, read_tool_csys};
 
 fn fixture(name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name);
-    std::fs::read_to_string(path).expect("fixture reads").replace("\r\n", "\n")
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(name);
+    std::fs::read_to_string(path)
+        .expect("fixture reads")
+        .replace("\r\n", "\n")
 }
 
 /// `tool_csys_iso13399.step` with `from` replaced by `to` (which must be
@@ -85,8 +89,9 @@ fn a_short_name_tool_file_in_inches_or_metres_is_refused_by_name() {
         let text = short_names(&edited(MM, unit), "UNMAPPED_UNIT_CONTEXT(");
         let got = cip_z(&text);
         assert!(
-            got.as_ref()
-                .is_err_and(|e| e.contains("length unit #12") && e.contains("GLOBAL_UNIT_ASSIGNED_CONTEXT")),
+            got.as_ref().is_err_and(
+                |e| e.contains("length unit #12") && e.contains("GLOBAL_UNIT_ASSIGNED_CONTEXT")
+            ),
             "{unit}: {got:?}"
         );
     }
@@ -119,9 +124,17 @@ fn a_tool_file_with_no_unit_record_keeps_millimetres() {
         .find(|l| l.starts_with("#10 ="))
         .expect("the fixture has its context")
         .to_string();
-    let mut text = text.replacen(&context, "#10 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('', '') );", 1);
+    let mut text = text.replacen(
+        &context,
+        "#10 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('', '') );",
+        1,
+    );
     for id in ["#12 =", "#13 =", "#14 ="] {
-        let line = text.lines().find(|l| l.starts_with(id)).expect("unit line").to_string();
+        let line = text
+            .lines()
+            .find(|l| l.starts_with(id))
+            .expect("unit line")
+            .to_string();
         text = text.replacen(&format!("{line}\n"), "", 1);
     }
     assert!(!text.contains("_UNIT"), "no unit record is left");
@@ -143,11 +156,17 @@ fn an_entity_id_defined_twice_is_refused_by_name() {
 #[test]
 fn a_file_with_no_data_section_is_refused_by_its_old_text() {
     let text = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('X'));\nENDSEC;\nEND-ISO-10303-21;\n";
-    assert_eq!(read_tool_csys(text).err().as_deref(), Some("file has no DATA section"));
+    assert_eq!(
+        read_tool_csys(text).err().as_deref(),
+        Some("file has no DATA section")
+    );
     // An empty DATA section is a file that names no coordinate systems.
     let empty = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
     let r = read_tool_csys(empty).expect("an empty DATA section reads");
-    assert_eq!(r.none_found().as_deref(), Some("the file names no coordinate systems"));
+    assert_eq!(
+        r.none_found().as_deref(),
+        Some("the file names no coordinate systems")
+    );
 }
 
 #[test]
@@ -166,7 +185,10 @@ fn several_data_sections_are_read_as_one() {
 
 #[test]
 fn a_syntax_error_names_the_entity_and_its_line() {
-    let text = edited("#41 = CARTESIAN_POINT('', (0.0, 0.0, -40.0));", "#41 = CARTESIAN_POINT('', (0.0,, -40.0));");
+    let text = edited(
+        "#41 = CARTESIAN_POINT('', (0.0, 0.0, -40.0));",
+        "#41 = CARTESIAN_POINT('', (0.0,, -40.0));",
+    );
     let e = read_tool_csys(&text).expect_err("refused");
     assert!(e.contains("entity #41") && e.contains("line 20"), "{e}");
 }
@@ -177,9 +199,19 @@ fn a_syntax_error_names_the_entity_and_its_line() {
 /// read: the app's `step_nesting` suite pins the refusal.
 #[test]
 fn the_parser_alone_takes_an_empty_list_one_past_its_depth_cap() {
-    let deep = format!("#999999 = DEEP_LIST({}{});\n", "(".repeat(64), ")".repeat(64));
-    let text = edited("ENDSEC;\nEND-ISO-10303-21;", &format!("{deep}ENDSEC;\nEND-ISO-10303-21;"));
-    assert!(read_tool_csys(&text).is_ok(), "the parser has no law for this record");
+    let deep = format!(
+        "#999999 = DEEP_LIST({}{});\n",
+        "(".repeat(64),
+        ")".repeat(64)
+    );
+    let text = edited(
+        "ENDSEC;\nEND-ISO-10303-21;",
+        &format!("{deep}ENDSEC;\nEND-ISO-10303-21;"),
+    );
+    assert!(
+        read_tool_csys(&text).is_ok(),
+        "the parser has no law for this record"
+    );
 }
 
 #[test]
@@ -191,19 +223,35 @@ fn corrupt_input_is_a_clean_error_never_a_panic() {
         "ISO-10303-21;\nDATA;\n#1 = A('open);\nENDSEC;\nEND-ISO-10303-21;\n".into(),
         "ISO-10303-21;\nDATA;\n#1 = A(1);\n/* never closed\nENDSEC;\nEND-ISO-10303-21;\n".into(),
         "ISO-10303-21;\nDATA;\n#1 = A(\u{0});\nENDSEC;\nEND-ISO-10303-21;\n".into(),
-        format!("ISO-10303-21;\nDATA;\n#1 = A({});\nENDSEC;\nEND-ISO-10303-21;\n", "(".repeat(5000)),
+        format!(
+            "ISO-10303-21;\nDATA;\n#1 = A({});\nENDSEC;\nEND-ISO-10303-21;\n",
+            "(".repeat(5000)
+        ),
     ];
     // Every prefix of the fixture at a coarse step: truncated files.
     let step = (good.len() / 40).max(1);
-    cases.extend((0..good.len()).step_by(step).filter_map(|n| good.get(..n)).map(str::to_string));
+    cases.extend(
+        (0..good.len())
+            .step_by(step)
+            .filter_map(|n| good.get(..n))
+            .map(str::to_string),
+    );
     for text in &cases {
         let _ = read_tool_csys(text);
     }
     // A self-referencing placement refuses, never hangs (a unit that loops:
     // the `step_units` suite).
-    let looped = edited("#50 = AXIS2_PLACEMENT_3D('CIP', #51, #52, #53);", "#50 = AXIS2_PLACEMENT_3D('CIP', #50, #50, #50);");
+    let looped = edited(
+        "#50 = AXIS2_PLACEMENT_3D('CIP', #51, #52, #53);",
+        "#50 = AXIS2_PLACEMENT_3D('CIP', #50, #50, #50);",
+    );
     let r = read_tool_csys(&looped).expect("reads");
-    assert!(r.find(CsysRole::InProcess).is_err_and(|e| e.contains("#50")), "{:?}", r.refused);
+    assert!(
+        r.find(CsysRole::InProcess)
+            .is_err_and(|e| e.contains("#50")),
+        "{:?}",
+        r.refused
+    );
 }
 
 #[test]
@@ -215,10 +263,16 @@ fn mcs_insert_names_the_mounting_frame_and_two_mounts_are_ambiguous() {
         assert_eq!(CsysRole::classify(other), CsysRole::Other, "{other}");
     }
     let text = fixture("tool_csys_iso13399.step");
-    let renamed = text.replacen("AXIS2_PLACEMENT_3D('MCS',", "AXIS2_PLACEMENT_3D('MCS_INSERT',", 1);
+    let renamed = text.replacen(
+        "AXIS2_PLACEMENT_3D('MCS',",
+        "AXIS2_PLACEMENT_3D('MCS_INSERT',",
+        1,
+    );
     assert_ne!(renamed, text, "the fixture names an MCS");
     let r = read_tool_csys(&renamed).expect("reads");
-    let mount = r.find(CsysRole::Mounting).expect("MCS_INSERT is the mounting frame");
+    let mount = r
+        .find(CsysRole::Mounting)
+        .expect("MCS_INSERT is the mounting frame");
     assert_eq!(mount.name, "MCS_INSERT");
     assert!((mount.origin[2] + 40.0).abs() < 1e-12, "{:?}", mount.origin);
     // MCS and MCS_INSERT in one file: two mounting frames, refused by name.
@@ -230,5 +284,8 @@ fn mcs_insert_names_the_mounting_frame_and_two_mounts_are_ambiguous() {
     assert_ne!(both, text, "the fixture writes the MCS line");
     let r = read_tool_csys(&both).expect("reads");
     let err = r.find(CsysRole::Mounting).expect_err("two mounting frames");
-    assert!(err.contains("2 coordinate systems claim Mounting") && err.contains("MCS_INSERT"), "{err}");
+    assert!(
+        err.contains("2 coordinate systems claim Mounting") && err.contains("MCS_INSERT"),
+        "{err}"
+    );
 }

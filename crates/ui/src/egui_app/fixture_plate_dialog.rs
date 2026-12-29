@@ -75,7 +75,8 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut PlateDraft) {
     );
     ui.horizontal(|ui| {
         let l = ui.label("Thread");
-        ui.add(egui::TextEdit::singleline(&mut p.thread).desired_width(80.0)).labelled_by(l.id);
+        ui.add(egui::TextEdit::singleline(&mut p.thread).desired_width(80.0))
+            .labelled_by(l.id);
     });
     ui.checkbox(&mut d.dowels_on, "Dowel holes");
     if d.dowels_on {
@@ -96,16 +97,29 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut PlateDraft) {
     ui.checkbox(&mut d.counterbore_on, "Counterbored holes");
     if d.counterbore_on {
         let c = &mut d.counterbore;
-        grid(ui, "plate-cbore", u, vec![("Counterbore diameter", &mut c.diameter), ("Counterbore depth", &mut c.depth)]);
+        grid(
+            ui,
+            "plate-cbore",
+            u,
+            vec![
+                ("Counterbore diameter", &mut c.diameter),
+                ("Counterbore depth", &mut c.depth),
+            ],
+        );
     }
     ui.checkbox(&mut d.on_table, "Lay it on the machine table (centred)");
     if !d.on_table {
         for (k, axis) in ["Corner X", "Corner Y", "Top Z"].iter().enumerate() {
             prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
         }
-        prop_row(ui, "Turn about Z (yaw)", |ui| num_plain_row(ui, &mut d.yaw_deg));
+        prop_row(ui, "Turn about Z (yaw)", |ui| {
+            num_plain_row(ui, &mut d.yaw_deg)
+        });
     }
-    ui.label(RichText::new("The collision check sees the plate as a solid slab (holes drawn solid).").small());
+    ui.label(
+        RichText::new("The collision check sees the plate as a solid slab (holes drawn solid).")
+            .small(),
+    );
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }

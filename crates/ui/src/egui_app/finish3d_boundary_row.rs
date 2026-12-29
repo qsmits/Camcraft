@@ -17,8 +17,7 @@ pub(crate) const BOUNDARY_PASS_LABEL: &str = "Boundary pass first";
 const BOUNDARY_PASS_HINT: &str = "one pass around the edge of the raster before its lines, so the first line cuts only its stepover. Turn it on when the roughing left material at the edge";
 
 /// Why the box does nothing on another pattern: the consequence line.
-pub(crate) const BOUNDARY_PASS_PARALLEL_ONLY: &str =
-    "The boundary pass runs on the Parallel pattern only: with this pattern the operation is refused";
+pub(crate) const BOUNDARY_PASS_PARALLEL_ONLY: &str = "The boundary pass runs on the Parallel pattern only: with this pattern the operation is refused";
 
 /// The Feeds tab of one 3D Finish draft: the feed, the plunge feed and
 /// the climb box, then the boundary pass rows.
@@ -57,6 +56,17 @@ fn rows(
     }
     // #6888: the seed is the operation's own feed, from the one app law.
     let seed = auto_seed(kind, AutoField::BoundaryFeed, SeedInputs::new().feed(feed));
-    auto_opt(ui, "Boundary feed", "Auto", boundary_feed, "the operation's feed", seed, |ui, f| num_feed(ui, u, f));
-    hint(ui, "the feed of the boundary pass's cutting moves. Auto: the operation's feed");
+    auto_opt(
+        ui,
+        "Boundary feed",
+        "Auto",
+        boundary_feed,
+        "the operation's feed",
+        seed,
+        |ui, f| num_feed(ui, u, f),
+    );
+    hint(
+        ui,
+        "the feed of the boundary pass's cutting moves. Auto: the operation's feed",
+    );
 }

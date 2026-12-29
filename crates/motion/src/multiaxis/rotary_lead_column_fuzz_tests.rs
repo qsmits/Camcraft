@@ -34,7 +34,11 @@ fn unitv(a: V) -> V {
     mul(a, 1.0 / lenv(a))
 }
 fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 fn pv(a: V) -> Point3 {
     Point3::new(a[0], a[1], a[2])
@@ -85,7 +89,11 @@ impl Solid {
         let w = sub(p, t);
         let h = dotv(w, q);
         let rho = lenv(sub(w, mul(q, h)));
-        for (a, b, rad) in [(self.r, self.fl, self.r), (self.fl, self.fl + self.sl, self.sr), (self.fl + self.sl, self.top(), self.hr)] {
+        for (a, b, rad) in [
+            (self.r, self.fl, self.r),
+            (self.fl, self.fl + self.sl, self.sr),
+            (self.fl + self.sl, self.top(), self.hr),
+        ] {
             if b <= a {
                 continue;
             }
@@ -106,7 +114,11 @@ fn tri_min(s: &Solid, (c0, q): (V, V), (a, b, c): (V, V, V), best: &mut f64, dep
     if vg - rad >= best.min(2.0) || rad < 2e-4 || depth > 30 {
         return;
     }
-    let (ab, bc, ca) = (mul(addv(a, b), 0.5), mul(addv(b, c), 0.5), mul(addv(c, a), 0.5));
+    let (ab, bc, ca) = (
+        mul(addv(a, b), 0.5),
+        mul(addv(b, c), 0.5),
+        mul(addv(c, a), 0.5),
+    );
     for t in [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)] {
         tri_min(s, (c0, q), t, best, depth + 1);
     }
@@ -122,17 +134,35 @@ fn case(seed: u64) -> Option<f64> {
     let mut g = Rng(seed ^ 0x5eed_8018);
     let r = g.u(0.25, 3.0);
     let fl = g.u(r + 0.2, 25.0);
-    let sr = if g.p(0.3) { r * g.u(0.4, 0.95) } else { r * g.u(1.0, 3.0) };
+    let sr = if g.p(0.3) {
+        r * g.u(0.4, 0.95)
+    } else {
+        r * g.u(1.0, 3.0)
+    };
     let sl = g.u(1.0, 30.0);
-    let hr = if g.p(0.6) { g.u(15.0, 32.0) } else { g.u(sr.max(r) + 1.0, 15.0) };
+    let hr = if g.p(0.6) {
+        g.u(15.0, 32.0)
+    } else {
+        g.u(sr.max(r) + 1.0, 15.0)
+    };
     let hl = g.u(2.0, 50.0);
     let s = if g.p(0.5) { 0.0 } else { g.u(0.05, 1.0) };
     let grown = g.p(0.5);
-    let solid = Solid { r, fl, sr, sl, hr, hl };
+    let solid = Solid {
+        r,
+        fl,
+        sr,
+        sl,
+        hr,
+        hl,
+    };
     // The step, about the X axis, its centres near y = 20.
     let near = g.p(0.5);
     let p0 = unitv([g.u(-0.3, 0.3), 1.0, g.u(-0.3, 0.3)]);
-    let k = unitv(cross(p0, unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)])));
+    let k = unitv(cross(
+        p0,
+        unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)]),
+    ));
     let th = if near && g.p(0.6) {
         g.u(0.0, 12f64.to_radians())
     } else if g.p(0.3) {
@@ -141,9 +171,16 @@ fn case(seed: u64) -> Option<f64> {
         g.u(0.0, 100f64.to_radians())
     };
     let (ct, st) = (th.cos(), th.sin());
-    let p1 = unitv(addv(addv(mul(p0, ct), mul(cross(k, p0), st)), mul(k, dotv(k, p0) * (1.0 - ct))));
+    let p1 = unitv(addv(
+        addv(mul(p0, ct), mul(cross(k, p0), st)),
+        mul(k, dotv(k, p0) * (1.0 - ct)),
+    ));
     let c0 = [g.u(-2.0, 2.0), 20.0 + g.u(-1.0, 1.0), g.u(-2.0, 2.0)];
-    let c1 = if g.p(0.4) { c0 } else { addv(c0, [g.u(-3.0, 3.0), g.u(-3.0, 3.0), g.u(-3.0, 3.0)]) };
+    let c1 = if g.p(0.4) {
+        c0
+    } else {
+        addv(c0, [g.u(-3.0, 3.0), g.u(-3.0, 3.0), g.u(-3.0, 3.0)])
+    };
     let (hop, tol) = (g.u(20.0, 40.0), if g.p(0.5) { 0.01 } else { 0.05 });
     // The ball radius the column reads, and its centre law: the tips at
     // the step's ends run straight, the centre one radius up the pose.
@@ -155,7 +192,10 @@ fn case(seed: u64) -> Option<f64> {
     let u = g.u(0.0, 1.0);
     let q = nlerp(p0, p1, u);
     let tip = sub(centre(u), mul(q, r));
-    let side = unitv(cross(q, unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)])));
+    let side = unitv(cross(
+        q,
+        unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)]),
+    ));
     let (h, rad) = match (g.u(0.0, 1.0) * 4.0) as u32 {
         0 | 1 => (fl + sl, hr),
         2 => (fl, sr),
@@ -170,14 +210,29 @@ fn case(seed: u64) -> Option<f64> {
         }
     } else {
         let jit = if g.p(0.5) { 0.05 } else { 1.0 };
-        addv(addv(tip, mul(q, h + g.u(-jit, jit))), mul(side, rad + g.u(-jit, jit)))
+        addv(
+            addv(tip, mul(q, h + g.u(-jit, jit))),
+            mul(side, rad + g.u(-jit, jit)),
+        )
     };
     let size = if near { g.u(0.01, 0.3) } else { g.u(0.02, 1.5) };
     let e1 = unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)]);
-    let e2 = unitv(cross(e1, unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)])));
-    let (a, b, cc) = (addv(at, mul(e1, size)), addv(at, mul(e2, size)), sub(at, mul(addv(e1, e2), size * 0.7)));
+    let e2 = unitv(cross(
+        e1,
+        unitv([g.u(-1.0, 1.0), g.u(-1.0, 1.0), g.u(-1.0, 1.0)]),
+    ));
+    let (a, b, cc) = (
+        addv(at, mul(e1, size)),
+        addv(at, mul(e2, size)),
+        sub(at, mul(addv(e1, e2), size * 0.7)),
+    );
     let facets = vec![Triangle::new(pv(a), pv(b), pv(cc))];
-    let ext = |f: fn(&Point3) -> f64| (f(&facets[0].a).min(f(&facets[0].b)).min(f(&facets[0].c)), f(&facets[0].a).max(f(&facets[0].b)).max(f(&facets[0].c)));
+    let ext = |f: fn(&Point3) -> f64| {
+        (
+            f(&facets[0].a).min(f(&facets[0].b)).min(f(&facets[0].c)),
+            f(&facets[0].a).max(f(&facets[0].b)).max(f(&facets[0].c)),
+        )
+    };
     let ((x0, x1), (y0, y1), (z0, z1)) = (ext(|v| v.x), ext(|v| v.y), ext(|v| v.z));
     let bx = vec![[x0, y0, z0, x1, y1, z1]];
     // The cutter the column reads: the real one with `s`, or the one
@@ -192,10 +247,26 @@ fn case(seed: u64) -> Option<f64> {
         holder_radius: hr + g_,
         holder_len: hl,
     };
-    let cutter = Cutter { corner_r: r + g_, ..Cutter::flat(&geom) };
-    let col = Column { r: rc, s: s - g_, grown: g_, cutter: &cutter, tol, model: (&facets, &bx) };
+    let cutter = Cutter {
+        corner_r: r + g_,
+        ..Cutter::flat(&geom)
+    };
+    let col = Column {
+        r: rc,
+        s: s - g_,
+        grown: g_,
+        cutter: &cutter,
+        tol,
+        model: (&facets, &bx),
+    };
     let chain = [(pv(c0), p0), (pv(c1), p1)];
-    col.read(&|q: Point3| Some((q.y * q.y + q.z * q.z).sqrt()), &chain, hop, None).ok()?;
+    col.read(
+        &|q: Point3| Some((q.y * q.y + q.z * q.z).sqrt()),
+        &chain,
+        hop,
+        None,
+    )
+    .ok()?;
     // The exact sweep: no point of the tool moves more than 0.005 mm
     // between two samples.
     let reach = (solid.top().powi(2) + solid.maxr().powi(2)).sqrt();
@@ -205,7 +276,13 @@ fn case(seed: u64) -> Option<f64> {
     let mut best = f64::INFINITY;
     for i in 0..=m {
         let w = i as f64 / m as f64;
-        tri_min(&solid, (centre(w), nlerp(p0, p1, w)), (a, b, cc), &mut best, 0);
+        tri_min(
+            &solid,
+            (centre(w), nlerp(p0, p1, w)),
+            (a, b, cc),
+            &mut best,
+            0,
+        );
     }
     Some(best - s)
 }
@@ -214,7 +291,12 @@ fn case(seed: u64) -> Option<f64> {
 /// leave (less the 0.003 mm the exact sweep is read within).
 #[test]
 fn a_proved_step_keeps_the_real_tool_the_stock_to_leave_off_every_facet() {
-    let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let env = |k: &str, d: u64| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
     let (n, base) = (env("COLUMN_FUZZ_N", 3000), env("COLUMN_FUZZ_BASE", 0));
     let (mut proved, mut bad, mut worst) = (0, Vec::new(), f64::INFINITY);
     for seed in base..base + n {
@@ -226,7 +308,18 @@ fn a_proved_step_keeps_the_real_tool_the_stock_to_leave_off_every_facet() {
             }
         }
     }
-    eprintln!("column fuzz: {n} cases from {base}, {proved} proved, least clearance less the leave {worst:.4}, {} below", bad.len());
-    assert!(proved > n / 20, "too few cases proved to judge: {proved} of {n}");
-    assert!(bad.is_empty(), "{} of {proved} proved cases break the leave (worst {worst:.4}): {:?}", bad.len(), &bad[..bad.len().min(10)]);
+    eprintln!(
+        "column fuzz: {n} cases from {base}, {proved} proved, least clearance less the leave {worst:.4}, {} below",
+        bad.len()
+    );
+    assert!(
+        proved > n / 20,
+        "too few cases proved to judge: {proved} of {n}"
+    );
+    assert!(
+        bad.is_empty(),
+        "{} of {proved} proved cases break the leave (worst {worst:.4}): {:?}",
+        bad.len(),
+        &bad[..bad.len().min(10)]
+    );
 }

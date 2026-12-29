@@ -29,7 +29,9 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{ContourParams, Lead, PreHole, Side, SlotParams, TraceParams, contour, slot_drilled, trace};
+use camcraft_motion::machining2d::{
+    ContourParams, Lead, PreHole, Side, SlotParams, TraceParams, contour, slot_drilled, trace,
+};
 use camcraft_motion::plunge_law::column_cleared;
 
 const ASKED: [Entry3D; 2] = [Entry3D::Helix, Entry3D::Ramp];
@@ -57,10 +59,19 @@ fn restarts(t: &Toolpath, tool_r: f64) -> Vec<Restart> {
             continue;
         }
         let before = &t.moves[..i];
-        let engaged = before.iter().any(|q| q.kind != MoveKind::Rapid && (q.to.z - m.to.z).abs() < 1e-9);
+        let engaged = before
+            .iter()
+            .any(|q| q.kind != MoveKind::Rapid && (q.to.z - m.to.z).abs() < 1e-9);
         if engaged {
             let solid = !column_cleared(before, Point2::new(m.to.x, m.to.y), m.to.z, tool_r);
-            out.push(Restart { x: m.to.x, y: m.to.y, z: m.to.z, solid, kind: m.kind, feed: m.feed });
+            out.push(Restart {
+                x: m.to.x,
+                y: m.to.y,
+                z: m.to.z,
+                solid,
+                kind: m.kind,
+                feed: m.feed,
+            });
         }
     }
     out
@@ -69,7 +80,11 @@ fn restarts(t: &Toolpath, tool_r: f64) -> Vec<Restart> {
 /// The first descent of the path lands in material by the same reading -
 /// the control that `restarts`'s `solid` can tell stock from a cut column.
 fn first_descent_is_solid(t: &Toolpath, tool_r: f64) -> bool {
-    let Some(i) = t.moves.iter().position(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9) else {
+    let Some(i) = t
+        .moves
+        .iter()
+        .position(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9)
+    else {
         panic!("the path never descends")
     };
     let m = &t.moves[i];
@@ -102,7 +117,14 @@ fn slot_params(width: f64, entry: Entry3D, climb: bool, predrilled: bool) -> Slo
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links { approach: Approach { predrilled, center_cutting: true, ..Approach::DEFAULT }, ..Links::PLANAR },
+        links: Links {
+            approach: Approach {
+                predrilled,
+                center_cutting: true,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
     }
 }
 
@@ -123,14 +145,23 @@ fn a_slot_has_no_pass_start_after_the_first_of_a_level() {
             for climb in [true, false] {
                 let t = cut_slot(&slot_params(width, entry, climb, false), &[]);
                 let again = restarts(&t, SLOT_TOOL * 0.5);
-                assert!(again.is_empty(), "{entry:?}, width {width}, climb {climb}: a second pass start at a level: {again:?}");
-                assert!(t.moves.iter().any(|m| m.to.z <= -6.0 + 1e-9), "{entry:?}, width {width}: the slot reaches its floor");
+                assert!(
+                    again.is_empty(),
+                    "{entry:?}, width {width}, climb {climb}: a second pass start at a level: {again:?}"
+                );
+                assert!(
+                    t.moves.iter().any(|m| m.to.z <= -6.0 + 1e-9),
+                    "{entry:?}, width {width}: the slot reaches its floor"
+                );
             }
         }
     }
     // The control: the reading does see material under a first descent.
     let plunged = cut_slot(&slot_params(12.0, Entry3D::Plunge, true, false), &[]);
-    assert!(first_descent_is_solid(&plunged, SLOT_TOOL * 0.5), "the first plunge of a slot is into material");
+    assert!(
+        first_descent_is_solid(&plunged, SLOT_TOOL * 0.5),
+        "the first plunge of a slot is into material"
+    );
 }
 
 /// A seated pre-drilled hole is the one thing that splits the walk in
@@ -146,12 +177,24 @@ fn a_slot_split_on_a_pre_drilled_hole_restarts_on_a_column_it_just_cut() {
             for (hx, hy) in holes {
                 for floor in [-10.0, -3.0] {
                     let what = format!("{entry:?}, climb {climb}, hole ({hx}, {hy}) to Z {floor}");
-                    let hole = [PreHole { at: Point2::new(hx, hy), floor }];
+                    let hole = [PreHole {
+                        at: Point2::new(hx, hy),
+                        floor,
+                    }];
                     let t = cut_slot(&slot_params(12.0, entry, climb, true), &hole);
                     let again = restarts(&t, SLOT_TOOL * 0.5);
-                    assert_eq!(again.len(), SLOT_LEVELS, "{what}: one second pass a level: {again:?}; notes {:#?}", t.notes);
+                    assert_eq!(
+                        again.len(),
+                        SLOT_LEVELS,
+                        "{what}: one second pass a level: {again:?}; notes {:#?}",
+                        t.notes
+                    );
                     for r in &again {
-                        assert!(!r.solid, "{what}: the second pass starts in material at ({:.3}, {:.3}) Z {:.3}; notes {:#?}", r.x, r.y, r.z, t.notes);
+                        assert!(
+                            !r.solid,
+                            "{what}: the second pass starts in material at ({:.3}, {:.3}) Z {:.3}; notes {:#?}",
+                            r.x, r.y, r.z, t.notes
+                        );
                     }
                 }
             }
@@ -162,7 +205,12 @@ fn a_slot_split_on_a_pre_drilled_hole_restarts_on_a_column_it_just_cut() {
 // --------------------------------------------------------------- Trace
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+    let pts = vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ];
     match Loop::new(pts) {
         Ok(l) => l,
         Err(e) => panic!("fixture loop: {e:?}"),
@@ -196,22 +244,55 @@ fn a_trace_has_no_entry_to_ask_for_and_plunges_each_loop() {
         climb: true,
         stock_top: None,
     };
-    let TraceParams { clearance_z: _, retract_z: _, top_z: _, bottom_z: _, stepdown: _, feed: _, plunge_feed, climb: _, stock_top: _ } = p;
-    let two = region(vec![rect(-20.0, -15.0, 20.0, 15.0), rect(30.0, -5.0, 40.0, 5.0)]);
+    let TraceParams {
+        clearance_z: _,
+        retract_z: _,
+        top_z: _,
+        bottom_z: _,
+        stepdown: _,
+        feed: _,
+        plunge_feed,
+        climb: _,
+        stock_top: _,
+    } = p;
+    let two = region(vec![
+        rect(-20.0, -15.0, 20.0, 15.0),
+        rect(30.0, -5.0, 40.0, 5.0),
+    ]);
     let t = match trace(&two, &p) {
         Ok(t) => t,
         Err(e) => panic!("trace refused: {e:?}"),
     };
     // A 3 mm engraver's reading of "in material".
     let again = restarts(&t, 1.5);
-    assert_eq!(again.len(), 2, "the second loop is entered once a level: {again:?}");
+    assert_eq!(
+        again.len(),
+        2,
+        "the second loop is entered once a level: {again:?}"
+    );
     for r in &again {
         assert!(r.solid, "a fresh line is material: {r:?}");
-        assert_eq!((r.kind, r.feed), (MoveKind::Plunge, Some(plunge_feed)), "a straight plunge at the plunge feed: {r:?}");
+        assert_eq!(
+            (r.kind, r.feed),
+            (MoveKind::Plunge, Some(plunge_feed)),
+            "a straight plunge at the plunge feed: {r:?}"
+        );
     }
-    let sloped = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.from.x != m.to.x || m.from.y != m.to.y)).count();
+    let sloped = t
+        .moves
+        .iter()
+        .filter(|m| {
+            m.kind != MoveKind::Rapid
+                && m.to.z < m.from.z - 1e-9
+                && (m.from.x != m.to.x || m.from.y != m.to.y)
+        })
+        .count();
     assert_eq!(sloped, 0, "no helix or ramp move anywhere in a trace");
-    assert!(!t.notes.iter().any(|n| n.starts_with("entry:")), "no entry was asked, so none is substituted: {:#?}", t.notes);
+    assert!(
+        !t.notes.iter().any(|n| n.starts_with("entry:")),
+        "no entry was asked, so none is substituted: {:#?}",
+        t.notes
+    );
 }
 
 // ------------------------------------------------------------- Contour
@@ -222,7 +303,12 @@ const CONTOUR_LEVELS: usize = 3;
 /// Three 16 mm squares side by side, centres 30 mm apart: three rings a
 /// level on either side of the wall.
 fn three_squares() -> Region {
-    region([-30.0, 0.0, 30.0].iter().map(|&cx| rect(cx - 8.0, -8.0, cx + 8.0, 8.0)).collect())
+    region(
+        [-30.0, 0.0, 30.0]
+            .iter()
+            .map(|&cx| rect(cx - 8.0, -8.0, cx + 8.0, 8.0))
+            .collect(),
+    )
 }
 
 /// A 6 mm tool, levels -2, -4, -6, a 5 degree ramp.
@@ -266,7 +352,15 @@ fn cut_contour(p: &ContourParams) -> Toolpath {
 
 /// Every axial feed descent of the path, first of its level or not.
 fn axial_descents(t: &Toolpath) -> usize {
-    t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-9).count()
+    t.moves
+        .iter()
+        .filter(|m| {
+            m.kind != MoveKind::Rapid
+                && m.from.x == m.to.x
+                && m.from.y == m.to.y
+                && m.to.z < m.from.z - 1e-9
+        })
+        .count()
 }
 
 /// The baseline the law is read against: under the plunge entry each of
@@ -276,8 +370,16 @@ fn axial_descents(t: &Toolpath) -> usize {
 fn a_plunge_entry_contour_dives_at_every_ring() {
     for side in [Side::Inside, Side::Outside] {
         let t = cut_contour(&contour_params(side, Entry3D::Plunge, 0));
-        assert!(axial_descents(&t) >= RINGS * CONTOUR_LEVELS, "{side:?}: {} dives", axial_descents(&t));
-        assert!(restarts(&t, 3.0).len() >= (RINGS - 1) * CONTOUR_LEVELS, "{side:?}: the later rings dive too: {:?}", restarts(&t, 3.0));
+        assert!(
+            axial_descents(&t) >= RINGS * CONTOUR_LEVELS,
+            "{side:?}: {} dives",
+            axial_descents(&t)
+        );
+        assert!(
+            restarts(&t, 3.0).len() >= (RINGS - 1) * CONTOUR_LEVELS,
+            "{side:?}: the later rings dive too: {:?}",
+            restarts(&t, 3.0)
+        );
     }
 }
 
@@ -291,11 +393,27 @@ fn a_contour_ring_after_the_first_takes_the_asked_helix_or_ramp() {
         for entry in ASKED {
             let t = cut_contour(&contour_params(side, entry, 0));
             let again = restarts(&t, 3.0);
-            assert!(again.is_empty(), "{side:?} {entry:?}: a later ring dives: {again:?}; notes {:#?}", t.notes);
-            assert_eq!(axial_descents(&t), 0, "{side:?} {entry:?}: no ring dives at all; notes {:#?}", t.notes);
-            assert!(t.moves.iter().any(|m| m.to.z <= -6.0 + 1e-9), "{side:?} {entry:?}: the path reaches the floor");
+            assert!(
+                again.is_empty(),
+                "{side:?} {entry:?}: a later ring dives: {again:?}; notes {:#?}",
+                t.notes
+            );
+            assert_eq!(
+                axial_descents(&t),
+                0,
+                "{side:?} {entry:?}: no ring dives at all; notes {:#?}",
+                t.notes
+            );
+            assert!(
+                t.moves.iter().any(|m| m.to.z <= -6.0 + 1e-9),
+                "{side:?} {entry:?}: the path reaches the floor"
+            );
             if side == Side::Outside && entry == Entry3D::Helix {
-                assert!(t.notes.iter().any(|n| n.starts_with("entry: the helix")), "the helix's stand-in is named: {:#?}", t.notes);
+                assert!(
+                    t.notes.iter().any(|n| n.starts_with("entry: the helix")),
+                    "the helix's stand-in is named: {:#?}",
+                    t.notes
+                );
             }
         }
     }
@@ -311,13 +429,25 @@ fn a_contour_ring_on_a_tabbed_level_dives_by_name() {
         for entry in ASKED {
             let t = cut_contour(&contour_params(side, entry, 2));
             let again = restarts(&t, 3.0);
-            assert!(!again.is_empty(), "{side:?} {entry:?}: the tabbed level dives at its later rings");
+            assert!(
+                !again.is_empty(),
+                "{side:?} {entry:?}: the tabbed level dives at its later rings"
+            );
             // Tabs stand 2 mm over the floor (-6): only the last level is tabbed.
             for r in &again {
-                assert!(r.z < -4.0 - 1e-9, "{side:?} {entry:?}: a later ring dives over the tabs, at ({:.3}, {:.3}) Z {:.3}; notes {:#?}", r.x, r.y, r.z, t.notes);
+                assert!(
+                    r.z < -4.0 - 1e-9,
+                    "{side:?} {entry:?}: a later ring dives over the tabs, at ({:.3}, {:.3}) Z {:.3}; notes {:#?}",
+                    r.x,
+                    r.y,
+                    r.z,
+                    t.notes
+                );
             }
             assert!(
-                t.notes.iter().any(|n| n.starts_with("entry:") && n.contains("tab")),
+                t.notes
+                    .iter()
+                    .any(|n| n.starts_with("entry:") && n.contains("tab")),
                 "{side:?} {entry:?}: the dive on the tabbed level has no note naming it: {:#?}",
                 t.notes
             );

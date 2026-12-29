@@ -29,7 +29,8 @@ const GRIP_DEPTH_TIP: &str = "A grip jaw: how far below the jaw top the step's l
 const GRIP_WIDTH_TIP: &str = "A grip jaw: how far the ledge reaches in from each clamping face, under the stock's edge (typically 1.5 mm). Less than the jaw thickness; 0 for no step.";
 
 /// On a large job the hold is read when the user asks.
-pub(crate) const LARGE_JOB: &str = "This job is large. How the vise holds the stock, and what else fits, is read when you ask.";
+pub(crate) const LARGE_JOB: &str =
+    "This job is large. How the vise holds the stock, and what else fits, is read when you ask.";
 pub(crate) const CHECK_HOLD: &str = "Check the hold";
 
 /// The Place button's command for this draft.
@@ -89,7 +90,9 @@ fn too_wide(ui: &mut Ui, u: Unit, d: &ViseDraft, advice: &TurnAdvice) -> Option<
         TurnAdvice::FitsTurned { widths: w, .. } | TurnAdvice::TurnRefused { widths: w, .. } => {
             ui.colored_label(err, format!("This vise cannot be fitted to the stock as it stands: the stock is {} across the jaws; this vise opens to {}; turned 90° it is {}.", l(w.across), l(w.opens), l(w.turned)));
             let (at, moved, holds) = match advice {
-                TurnAdvice::FitsTurned { at, moved, holds, .. } => (at, moved, *holds),
+                TurnAdvice::FitsTurned {
+                    at, moved, holds, ..
+                } => (at, moved, *holds),
                 TurnAdvice::TurnRefused { why, .. } => {
                     ui.label(format!("The part cannot be turned for it: {why}."));
                     return None;
@@ -98,8 +101,15 @@ fn too_wide(ui: &mut Ui, u: Unit, d: &ViseDraft, advice: &TurnAdvice) -> Option<
             };
             // Where the vise stands, and that it holds, is read from the step that the
             // button runs.
-            let then = if holds { "the vise then holds it" } else { "the vise then goes to it" };
-            ui.label(format!("Turn the part 90° about Z: {then}, {}.", stands_words(d, at)));
+            let then = if holds {
+                "the vise then holds it"
+            } else {
+                "the vise then goes to it"
+            };
+            ui.label(format!(
+                "Turn the part 90° about Z: {then}, {}.",
+                stands_words(d, at)
+            ));
             if !moved.is_empty() {
                 ui.label(format!("The step moves these too: {}.", moved.join(", ")));
             }
@@ -112,20 +122,42 @@ fn too_wide(ui: &mut Ui, u: Unit, d: &ViseDraft, advice: &TurnAdvice) -> Option<
             // clamping range), then the turned width.
             let why = match &d.fit {
                 Some(VisePreview::Refused(why)) => why.clone(),
-                _ => format!("the stock is {} across the jaws; this vise opens to {}", l(w.across), l(w.opens)),
+                _ => format!(
+                    "the stock is {} across the jaws; this vise opens to {}",
+                    l(w.across),
+                    l(w.opens)
+                ),
             };
-            ui.colored_label(err, format!("This vise cannot be fitted to the stock: {why}."));
+            ui.colored_label(
+                err,
+                format!("This vise cannot be fitted to the stock: {why}."),
+            );
             let least = match &d.params.style {
                 ViseStyle::SelfCentering(sc) => sc.min_opening,
                 ViseStyle::Standard => 0.0,
             };
-            let why = if w.turned < least { format!("smaller than the least opening, {}", l(least)) } else { "still too wide".to_owned() };
-            ui.label(format!("Turned 90° the stock is {} across the jaws: {why}.", l(w.turned)));
+            let why = if w.turned < least {
+                format!("smaller than the least opening, {}", l(least))
+            } else {
+                "still too wide".to_owned()
+            };
+            ui.label(format!(
+                "Turned 90° the stock is {} across the jaws: {why}.",
+                l(w.turned)
+            ));
             match other.and_then(|o| vise::preset(o.size).map(|s| (o, s))) {
                 Some((o, s)) => {
                     // Tried out as "Choose" and "Place" put it there.
-                    let holds = if o.holds { " and holds it as it stands" } else { "" };
-                    ui.label(format!("The {} vise opens to {}{holds}.", s.label, l(s.max_opening)));
+                    let holds = if o.holds {
+                        " and holds it as it stands"
+                    } else {
+                        ""
+                    };
+                    ui.label(format!(
+                        "The {} vise opens to {}{holds}.",
+                        s.label,
+                        l(s.max_opening)
+                    ));
                     if super::layout::button(ui, format!("Choose {}", s.label)).clicked() {
                         act = Some(FitAct::Choose(o.size));
                     }
@@ -152,22 +184,40 @@ fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) -> Option<FitAct> {
                 "This setup has no stock yet. A vise grips the stock - the block the part is cut from -                  not the imported model. Set the stock on the Stock page to fit the vise to it,                  or place the vise by position below.",
             );
         }
-        Some(VisePreview::Fits { opening, at, centred, turn_deg }) if d.fit_stock => {
-            ui.label(RichText::new("The vise goes to the stock (set on the Stock page), not the imported model.").small());
+        Some(VisePreview::Fits {
+            opening,
+            at,
+            centred,
+            turn_deg,
+        }) if d.fit_stock => {
+            ui.label(
+                RichText::new(
+                    "The vise goes to the stock (set on the Stock page), not the imported model.",
+                )
+                .small(),
+            );
             let l = |v: f64| format!("{} {}", len(v, u, 3), u.suffix());
             let (x, y, z) = (l(at.x), l(at.y), l(at.z));
             let seat = d.params.seat_height();
             // That a jaw touches, and on what the stock sits, is said only where the seat
             // check has it so. Else: where the vise goes, and how far it is open.
             if !d.holds {
-                let low = if seat > 0.0 { "grip steps" } else { "jaw floor" };
+                let low = if seat > 0.0 {
+                    "grip steps"
+                } else {
+                    "jaw floor"
+                };
                 ui.label(format!("Goes to the stock at X {x}, Y {y}, with the jaws {} apart and the {low} at Z {z}.", l(*opening)));
                 if let Some(why) = &d.no_word {
                     ui.label(format!("{why}."));
                 }
                 return None;
             }
-            let width_axis = if *turn_deg == 90 || *turn_deg == 270 { "X" } else { "Y" };
+            let width_axis = if *turn_deg == 90 || *turn_deg == 270 {
+                "X"
+            } else {
+                "Y"
+            };
             if *centred && seat > 0.0 {
                 ui.label(format!(
                     "Centred on the stock at X {x}, Y {y}; the jaws close on its {} {width_axis} width; the stock sits on the grip steps (Z {z}), {} above the vise floor.",
@@ -193,10 +243,18 @@ fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) -> Option<FitAct> {
             }
         }
         Some(VisePreview::Refused(why)) if d.fit_stock => {
-            ui.colored_label(ui.visuals().error_fg_color, format!("This vise cannot be fitted to the stock: {why}"));
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                format!("This vise cannot be fitted to the stock: {why}"),
+            );
         }
         _ => {
-            ui.label(RichText::new("The vise goes to the stock (set on the Stock page), not the imported model.").small());
+            ui.label(
+                RichText::new(
+                    "The vise goes to the stock (set on the Stock page), not the imported model.",
+                )
+                .small(),
+            );
         }
     }
     None
@@ -211,7 +269,9 @@ pub(crate) fn no_stock(d: &ViseDraft) -> bool {
 
 /// The dialog body; `Some` is the command a click under a refused fit asks for.
 pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<CommandKind> {
-    ui.label(RichText::new("A generic vise built from these figures; edit them to match yours.").small());
+    ui.label(
+        RichText::new("A generic vise built from these figures; edit them to match yours.").small(),
+    );
     ui.add_space(4.0);
     let mut picked = None;
     for (title, self_centering) in [("Size (jaw width)", false), ("5-axis self-centering", true)] {
@@ -262,7 +322,11 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<CommandKin
         }
     });
     let centred = matches!(d.params.style, ViseStyle::SelfCentering(_));
-    let fit = if centred { "Fit to the stock (centred, jaws closed on it)" } else { "Fit to the stock (jaws open to it)" };
+    let fit = if centred {
+        "Fit to the stock (centred, jaws closed on it)"
+    } else {
+        "Fit to the stock (jaws open to it)"
+    };
     if matches!(d.fit, Some(VisePreview::NoStock)) {
         let mut off = false;
         ui.add_enabled(false, egui::Checkbox::new(&mut off, fit))
@@ -271,7 +335,12 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<CommandKin
         // Beside the tick: the lines under it can be below the edge of a small window.
         ui.horizontal(|ui| {
             ui.checkbox(&mut d.fit_stock, fit);
-            if fitting(d) && d.hold == HoldRead::Waits && super::layout::button(ui, CHECK_HOLD).on_hover_text(LARGE_JOB).clicked() {
+            if fitting(d)
+                && d.hold == HoldRead::Waits
+                && super::layout::button(ui, CHECK_HOLD)
+                    .on_hover_text(LARGE_JOB)
+                    .clicked()
+            {
                 d.hold = HoldRead::Asked;
             }
         });
@@ -279,25 +348,40 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<CommandKin
     let mut queued = None;
     match fit_lines(ui, u, d) {
         Some(FitAct::TurnAndPlace) => {
-            queued = Some(CommandKind::Holding(HoldingCmd::TurnAndPlace { setup: d.setup.clone(), params: d.params.clone(), yaw_deg: d.yaw_deg }));
+            queued = Some(CommandKind::Holding(HoldingCmd::TurnAndPlace {
+                setup: d.setup.clone(),
+                params: d.params.clone(),
+                yaw_deg: d.yaw_deg,
+            }));
         }
         Some(FitAct::Choose(k)) => d.pick(k),
         None => {}
     }
     let fit_on = fitting(d);
     if !fit_on {
-        prop_row(ui, "Jaw opening", |ui| num_row(ui, u, &mut d.params.opening));
-        let axes = if centred { ["Centre X", "Centre Y", "Floor Z"] } else { ["Fixed jaw X", "Fixed jaw Y", "Floor Z"] };
+        prop_row(ui, "Jaw opening", |ui| {
+            num_row(ui, u, &mut d.params.opening)
+        });
+        let axes = if centred {
+            ["Centre X", "Centre Y", "Floor Z"]
+        } else {
+            ["Fixed jaw X", "Fixed jaw Y", "Floor Z"]
+        };
         for (k, axis) in axes.iter().enumerate() {
             prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
         }
     }
     if fit_on {
-        prop_row_hint(ui, "Turn about Z (yaw)", "Quarter turn (0, 90, 180 or 270 degrees) while Fit to the stock is on. 0 is the usual placement: jaws along X, the fixed jaw at the back; to hold the part the other way, turn the part (Stock group, Part turned).", |ui| {
+        prop_row_hint(
+            ui,
+            "Turn about Z (yaw)",
+            "Quarter turn (0, 90, 180 or 270 degrees) while Fit to the stock is on. 0 is the usual placement: jaws along X, the fixed jaw at the back; to hold the part the other way, turn the part (Stock group, Part turned).",
+            |ui| num_plain_row(ui, &mut d.yaw_deg),
+        );
+    } else {
+        prop_row(ui, "Turn about Z (yaw)", |ui| {
             num_plain_row(ui, &mut d.yaw_deg)
         });
-    } else {
-        prop_row(ui, "Turn about Z (yaw)", |ui| num_plain_row(ui, &mut d.yaw_deg));
     }
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);

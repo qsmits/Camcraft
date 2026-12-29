@@ -4,11 +4,9 @@
 //! Provenance: original schema validator over public CNC controller option
 //! types; no vendor post source or template consulted.
 
-use super::js::Script;
-use super::options::{
-    DeclaredOption, EnumChoice, OptionKind, OptionValue, RESERVED_KEYS,
-};
 use super::PostError;
+use super::js::Script;
+use super::options::{DeclaredOption, EnumChoice, OptionKind, OptionValue, RESERVED_KEYS};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -72,14 +70,19 @@ pub fn declared_options_from(script: &mut Script) -> Result<Vec<DeclaredOption>,
         return Err(PostError::Script(msg.to_owned()));
     }
     let Some(entries) = parsed.get("entries").and_then(Value::as_array) else {
-        return Err(PostError::Script("declaredOptions: expected entries array".into()));
+        return Err(PostError::Script(
+            "declaredOptions: expected entries array".into(),
+        ));
     };
     let mut seen = BTreeSet::new();
     let mut schema = Vec::with_capacity(entries.len());
     for entry in entries {
         let opt = parse_entry(entry).map_err(PostError::Script)?;
         if !seen.insert(opt.key.clone()) {
-            return Err(PostError::Script(format!("declaredOptions: duplicate key '{}'", opt.key)));
+            return Err(PostError::Script(format!(
+                "declaredOptions: duplicate key '{}'",
+                opt.key
+            )));
         }
         schema.push(opt);
     }
@@ -97,7 +100,9 @@ fn parse_entry(raw: &Value) -> Result<DeclaredOption, String> {
         return Err("declaredOptions: option key must not be empty".into());
     }
     if RESERVED_KEYS.contains(&key.as_str()) {
-        return Err(format!("declaredOptions.{key}: key is reserved for built-in postOptions"));
+        return Err(format!(
+            "declaredOptions.{key}: key is reserved for built-in postOptions"
+        ));
     }
     let kind_str = raw
         .get("type")
@@ -113,9 +118,9 @@ fn parse_entry(raw: &Value) -> Result<DeclaredOption, String> {
 
     let (kind, default) = match kind_str {
         "boolean" => {
-            let b = def_val
-                .as_bool()
-                .ok_or_else(|| format!("declaredOptions.{key}: boolean option default must be true/false"))?;
+            let b = def_val.as_bool().ok_or_else(|| {
+                format!("declaredOptions.{key}: boolean option default must be true/false")
+            })?;
             (OptionKind::Boolean, OptionValue::Bool(b))
         }
         "integer" => {
@@ -124,11 +129,13 @@ fn parse_entry(raw: &Value) -> Result<DeclaredOption, String> {
             if let (Some(lo), Some(hi)) = (min, max)
                 && lo > hi
             {
-                return Err(format!("declaredOptions.{key}: min ({lo}) exceeds max ({hi})"));
+                return Err(format!(
+                    "declaredOptions.{key}: min ({lo}) exceeds max ({hi})"
+                ));
             }
-            let v = def_val
-                .as_i64()
-                .ok_or_else(|| format!("declaredOptions.{key}: integer option default must be a whole integer"))?;
+            let v = def_val.as_i64().ok_or_else(|| {
+                format!("declaredOptions.{key}: integer option default must be a whole integer")
+            })?;
             check_int_bounds(&key, v, min, max)?;
             (OptionKind::Integer { min, max }, OptionValue::Int(v))
         }
@@ -138,28 +145,31 @@ fn parse_entry(raw: &Value) -> Result<DeclaredOption, String> {
             if let (Some(lo), Some(hi)) = (min, max)
                 && lo > hi
             {
-                return Err(format!("declaredOptions.{key}: min ({lo}) exceeds max ({hi})"));
+                return Err(format!(
+                    "declaredOptions.{key}: min ({lo}) exceeds max ({hi})"
+                ));
             }
-            let f = def_val
-                .as_f64()
-                .filter(|v| v.is_finite())
-                .ok_or_else(|| format!("declaredOptions.{key}: number option default must be a finite number"))?;
+            let f = def_val.as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                format!("declaredOptions.{key}: number option default must be a finite number")
+            })?;
             check_num_bounds(&key, f, min, max)?;
             (OptionKind::Number { min, max }, OptionValue::Float(f))
         }
         "string" => {
-            let s = def_val
-                .as_str()
-                .ok_or_else(|| format!("declaredOptions.{key}: string option default must be a string"))?;
+            let s = def_val.as_str().ok_or_else(|| {
+                format!("declaredOptions.{key}: string option default must be a string")
+            })?;
             (OptionKind::String, OptionValue::Str(s.to_owned()))
         }
         "enum" => {
             let choices = parse_choices(raw.get("choices"), &key)?;
-            let s = def_val
-                .as_str()
-                .ok_or_else(|| format!("declaredOptions.{key}: enum option default must be a string id"))?;
+            let s = def_val.as_str().ok_or_else(|| {
+                format!("declaredOptions.{key}: enum option default must be a string id")
+            })?;
             if !choices.iter().any(|c| c.id == s) {
-                return Err(format!("declaredOptions.{key}: enum default '{s}' is not among choices"));
+                return Err(format!(
+                    "declaredOptions.{key}: enum default '{s}' is not among choices"
+                ));
             }
             (OptionKind::Enum { choices }, OptionValue::Str(s.to_owned()))
         }
@@ -169,7 +179,14 @@ fn parse_entry(raw: &Value) -> Result<DeclaredOption, String> {
             ));
         }
     };
-    Ok(DeclaredOption { key, title, description, group, kind, default })
+    Ok(DeclaredOption {
+        key,
+        title,
+        description,
+        group,
+        kind,
+        default,
+    })
 }
 
 fn opt_str(raw: &Value, field: &str) -> Result<Option<String>, String> {
@@ -205,24 +222,27 @@ fn parse_choices(raw: Option<&Value>, key: &str) -> Result<Vec<EnumChoice>, Stri
     let items = raw
         .and_then(Value::as_array)
         .filter(|a| !a.is_empty())
-        .ok_or_else(|| format!("declaredOptions.{key}: enum option requires a non-empty 'choices' array"))?;
+        .ok_or_else(|| {
+            format!("declaredOptions.{key}: enum option requires a non-empty 'choices' array")
+        })?;
     let mut seen = BTreeSet::new();
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let (id, title) = match item {
             Value::String(s) => (s.clone(), s.clone()),
             Value::Object(map) => {
-                let id = map
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| format!("declaredOptions.{key}: enum choice object needs string 'id'"))?;
+                let id = map.get("id").and_then(Value::as_str).ok_or_else(|| {
+                    format!("declaredOptions.{key}: enum choice object needs string 'id'")
+                })?;
                 let title = map.get("title").and_then(Value::as_str).unwrap_or(id);
                 (id.to_owned(), title.to_owned())
             }
             _ => return Err(format!("declaredOptions.{key}: invalid enum choice item")),
         };
         if !seen.insert(id.clone()) {
-            return Err(format!("declaredOptions.{key}: duplicate enum choice id '{id}'"));
+            return Err(format!(
+                "declaredOptions.{key}: duplicate enum choice id '{id}'"
+            ));
         }
         out.push(EnumChoice { id, title });
     }
@@ -233,12 +253,16 @@ fn check_int_bounds(key: &str, v: i64, min: Option<i64>, max: Option<i64>) -> Re
     if let Some(lo) = min
         && v < lo
     {
-        return Err(format!("post option '{key}' value {v} is below minimum {lo}"));
+        return Err(format!(
+            "post option '{key}' value {v} is below minimum {lo}"
+        ));
     }
     if let Some(hi) = max
         && v > hi
     {
-        return Err(format!("post option '{key}' value {v} exceeds maximum {hi}"));
+        return Err(format!(
+            "post option '{key}' value {v} exceeds maximum {hi}"
+        ));
     }
     Ok(())
 }
@@ -247,12 +271,16 @@ fn check_num_bounds(key: &str, v: f64, min: Option<f64>, max: Option<f64>) -> Re
     if let Some(lo) = min
         && v < lo
     {
-        return Err(format!("post option '{key}' value {v} is below minimum {lo}"));
+        return Err(format!(
+            "post option '{key}' value {v} is below minimum {lo}"
+        ));
     }
     if let Some(hi) = max
         && v > hi
     {
-        return Err(format!("post option '{key}' value {v} exceeds maximum {hi}"));
+        return Err(format!(
+            "post option '{key}' value {v} exceeds maximum {hi}"
+        ));
     }
     Ok(())
 }
@@ -345,7 +373,10 @@ pub fn parse_json_overrides(
 }
 
 /// Parse a CLI `key=value` override against `schema`.
-pub fn parse_cli_override(schema: &[DeclaredOption], spec: &str) -> Result<(String, OptionValue), String> {
+pub fn parse_cli_override(
+    schema: &[DeclaredOption],
+    spec: &str,
+) -> Result<(String, OptionValue), String> {
     let (key, raw) = spec
         .split_once('=')
         .ok_or_else(|| format!("--option expects key=value, got '{spec}'"))?;
@@ -361,7 +392,11 @@ pub fn parse_cli_override(schema: &[DeclaredOption], spec: &str) -> Result<(Stri
         OptionKind::Boolean => match raw.trim() {
             "true" | "1" => OptionValue::Bool(true),
             "false" | "0" => OptionValue::Bool(false),
-            _ => return Err(format!("post option '{key}' expects true or false, got '{raw}'")),
+            _ => {
+                return Err(format!(
+                    "post option '{key}' expects true or false, got '{raw}'"
+                ));
+            }
         },
         OptionKind::Integer { .. } => raw
             .trim()

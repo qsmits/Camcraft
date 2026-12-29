@@ -15,12 +15,20 @@
 use super::*;
 
 fn plate() -> String {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/thread_plate.step").display().to_string()
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/plate/thread_plate.step")
+        .display()
+        .to_string()
 }
 
 fn strip(v: &Value) -> Value {
     match v {
-        Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| k.as_str() != "modeled_thread_notes").map(|(k, x)| (k.clone(), strip(x))).collect()),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(k, _)| k.as_str() != "modeled_thread_notes")
+                .map(|(k, x)| (k.clone(), strip(x)))
+                .collect(),
+        ),
         Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
         other => other.clone(),
     }
@@ -31,7 +39,10 @@ fn strip(v: &Value) -> Value {
 /// loaded build host.
 fn ok_slow(s: &Session, id: i64, name: &str, args: Value) -> Value {
     s.call(id, name, args);
-    let line = s.output.recv_timeout(Duration::from_secs(900)).expect("an answer within 900 s");
+    let line = s
+        .output
+        .recv_timeout(Duration::from_secs(900))
+        .expect("an answer within 900 s");
     let reply: Value = serde_json::from_str(&line).expect("one JSON object per line");
     assert_eq!(reply["id"], json!(id), "{reply}");
     assert_eq!(reply["result"]["isError"], json!(false), "{name}: {reply}");
@@ -41,14 +52,39 @@ fn ok_slow(s: &Session, id: i64, name: &str, args: Value) -> Value {
 /// The plate with an "Open" Drill and a "Mill" Thread on the threaded group.
 fn plate_session() -> (Session, i64) {
     let s = Session::start();
-    ok_slow(&s, 1, "import_model", json!({ "path": plate(), "name": "part" }));
+    ok_slow(
+        &s,
+        1,
+        "import_model",
+        json!({ "path": plate(), "name": "part" }),
+    );
     let d = ok_slow(&s, 2, "detect_holes", json!({ "model": "part" }));
-    let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().is_some_and(|h| h.iter().any(|x| x["modeled_thread"]["label"] == json!("M8x1.25")))).expect("a threaded group");
+    let group = d["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .position(|g| {
+            g["holes"].as_array().is_some_and(|h| {
+                h.iter()
+                    .any(|x| x["modeled_thread"]["label"] == json!("M8x1.25"))
+            })
+        })
+        .expect("a threaded group");
     ok_slow(&s, 3, "set_stock", json!({ "from_model": "part" }));
     ok_slow(&s, 4, "add_tool", json!({ "catalog": "DR-0680" }));
     ok_slow(&s, 5, "add_tool", json!({ "catalog": "TM-0600-P125" }));
-    ok_slow(&s, 6, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
-    ok_slow(&s, 7, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
+    ok_slow(
+        &s,
+        6,
+        "detect_holes",
+        json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }),
+    );
+    ok_slow(
+        &s,
+        7,
+        "detect_holes",
+        json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }),
+    );
     (s, i64::try_from(group).expect("group"))
 }
 
@@ -59,7 +95,10 @@ fn the_background_rows_equal_the_synchronous_rows_and_carry_the_same_notes() {
     s.release();
     s.release();
     // A loaded build host can be slow: wait longer than the shared 120 s of `next`.
-    let line = s.output.recv_timeout(Duration::from_secs(900)).expect("an answer");
+    let line = s
+        .output
+        .recv_timeout(Duration::from_secs(900))
+        .expect("an answer");
     let done: Value = serde_json::from_str(&line).expect("JSON");
     assert_eq!(done["id"], json!(10), "{done}");
     let rows = done["result"]["structuredContent"]["generated"].clone();
@@ -72,7 +111,19 @@ fn the_background_rows_equal_the_synchronous_rows_and_carry_the_same_notes() {
     c.ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
     c.ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
     let sync = c.ok("generate", json!({}))["generated"].clone();
-    assert_eq!(rows, sync, "the background rows are the synchronous rows, notes included");
-    assert!(rows.to_string().matches("modeled_thread_notes").count() == 2, "both operations hold the threaded hole: {rows}");
-    assert_eq!(strip(&rows).to_string().matches("modeled_thread_notes").count(), 0);
+    assert_eq!(
+        rows, sync,
+        "the background rows are the synchronous rows, notes included"
+    );
+    assert!(
+        rows.to_string().matches("modeled_thread_notes").count() == 2,
+        "both operations hold the threaded hole: {rows}"
+    );
+    assert_eq!(
+        strip(&rows)
+            .to_string()
+            .matches("modeled_thread_notes")
+            .count(),
+        0
+    );
 }

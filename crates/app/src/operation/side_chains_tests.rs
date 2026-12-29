@@ -39,7 +39,10 @@ fn touching_picks_join_into_one_side() {
     ];
     let (chains, groups) = join_sides(&pts, &labels(2)).expect("joins");
     assert_eq!(chains.len(), 1);
-    assert_eq!(chains[0], vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(7.0, 3.0, 0.0)]);
+    assert_eq!(
+        chains[0],
+        vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(7.0, 3.0, 0.0)]
+    );
     assert_eq!(groups, vec![vec![0, 1]]);
 }
 
@@ -53,7 +56,10 @@ fn a_pick_wound_against_the_side_walks_backwards_in() {
         vec![p(7.0, 3.0, 0.0), p(4.0, 0.0, 0.0)],
     ];
     let (chains, _) = join_sides(&pts, &labels(2)).expect("joins");
-    assert_eq!(chains[0], vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(7.0, 3.0, 0.0)]);
+    assert_eq!(
+        chains[0],
+        vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(7.0, 3.0, 0.0)]
+    );
 }
 
 #[test]
@@ -63,7 +69,10 @@ fn a_pick_that_meets_the_head_prepends() {
         vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0)],
     ];
     let (chains, groups) = join_sides(&pts, &labels(2)).expect("joins");
-    assert_eq!(chains[0], vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(8.0, 0.0, 0.0)]);
+    assert_eq!(
+        chains[0],
+        vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(8.0, 0.0, 0.0)]
+    );
     assert_eq!(groups, vec![vec![0, 1]]);
 }
 
@@ -82,9 +91,21 @@ fn a_looping_group_closes_with_its_own_head() {
     let (chains, groups) = join_sides(&pts, &labels(4)).expect("joins");
     assert_eq!(chains.len(), 1);
     let c = &chains[0];
-    assert_eq!(c.first().map(pkey), c.last().map(pkey), "the loop is closed: {c:?}");
-    assert_eq!(c.first(), c.last(), "the wrap ran back onto the start point: {c:?}");
-    assert_eq!(c.len(), 5, "each pick carries one new point past the shared corner: {c:?}");
+    assert_eq!(
+        c.first().map(pkey),
+        c.last().map(pkey),
+        "the loop is closed: {c:?}"
+    );
+    assert_eq!(
+        c.first(),
+        c.last(),
+        "the wrap ran back onto the start point: {c:?}"
+    );
+    assert_eq!(
+        c.len(),
+        5,
+        "each pick carries one new point past the shared corner: {c:?}"
+    );
     assert_eq!(groups, vec![vec![0, 1, 2, 3]]);
 }
 
@@ -101,8 +122,16 @@ fn a_loop_closed_over_a_dust_gap_takes_the_head_back() {
     ];
     let (chains, _) = join_sides(&pts, &labels(4)).expect("joins");
     let c = &chains[0];
-    assert_eq!(c.first().map(pkey), c.last().map(pkey), "the loop is closed: {c:?}");
-    assert_eq!(c.last(), Some(&p(0.0, 0.0, 0.0)), "the dust gap closed with the head: {c:?}");
+    assert_eq!(
+        c.first().map(pkey),
+        c.last().map(pkey),
+        "the loop is closed: {c:?}"
+    );
+    assert_eq!(
+        c.last(),
+        Some(&p(0.0, 0.0, 0.0)),
+        "the dust gap closed with the head: {c:?}"
+    );
 }
 
 #[test]

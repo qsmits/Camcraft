@@ -94,9 +94,18 @@ impl ElectrodeBox {
     pub fn tool(&self) -> Tool {
         if self.body {
             let section = crate::sinker_electrode_body::section(self);
-            return camcraft_tools::electrode::electrode_outline_tool(&section, self.length, self.pickup);
+            return camcraft_tools::electrode::electrode_outline_tool(
+                &section,
+                self.length,
+                self.pickup,
+            );
         }
-        camcraft_tools::electrode::electrode_tool(self.face.0, self.face.1, self.length, self.pickup)
+        camcraft_tools::electrode::electrode_tool(
+            self.face.0,
+            self.face.1,
+            self.length,
+            self.pickup,
+        )
     }
 }
 
@@ -113,7 +122,10 @@ pub fn rect_of(ring: &[Point2], tol: f64) -> Option<(Point2, Point2)> {
     if ring.len() < 4 || !ring.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
         return None;
     }
-    let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let (mut lo, mut hi) = (
+        Point2::new(f64::INFINITY, f64::INFINITY),
+        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     for p in ring {
         lo = Point2::new(lo.x.min(p.x), lo.y.min(p.y));
         hi = Point2::new(hi.x.max(p.x), hi.y.max(p.y));
@@ -123,11 +135,17 @@ pub fn rect_of(ring: &[Point2], tol: f64) -> Option<(Point2, Point2)> {
         return None;
     }
     let near = |a: f64, b: f64| (a - b).abs() <= tol;
-    if !ring.iter().all(|p| near(p.x, lo.x) || near(p.x, hi.x) || near(p.y, lo.y) || near(p.y, hi.y)) {
+    if !ring
+        .iter()
+        .all(|p| near(p.x, lo.x) || near(p.x, hi.x) || near(p.y, lo.y) || near(p.y, hi.y))
+    {
         return None;
     }
     let corners = [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)];
-    if !corners.iter().all(|c| ring.iter().any(|p| near(p.x, c.0) && near(p.y, c.1))) {
+    if !corners
+        .iter()
+        .all(|c| ring.iter().any(|p| near(p.x, c.0) && near(p.y, c.1)))
+    {
         return None;
     }
     let n = ring.len();
@@ -142,11 +160,16 @@ pub fn rect_of(ring: &[Point2], tol: f64) -> Option<(Point2, Point2)> {
 
 fn check_spec(s: &ElectrodeSpec) -> Result<f64, GenError> {
     if !(s.undersize.is_finite() && s.undersize >= 0.0) {
-        return refuse(format!("the undersize {} is not a finite, non-negative number of mm", s.undersize));
+        return refuse(format!(
+            "the undersize {} is not a finite, non-negative number of mm",
+            s.undersize
+        ));
     }
     let orbit = s.orbit.unwrap_or(0.0);
     if !(orbit.is_finite() && orbit >= 0.0) {
-        return refuse(format!("the orbit radius {orbit} is not a finite, non-negative number of mm"));
+        return refuse(format!(
+            "the orbit radius {orbit} is not a finite, non-negative number of mm"
+        ));
     }
     if !(s.stub.is_finite() && s.stub >= MIN_SIDE) {
         return refuse(format!(
@@ -155,7 +178,10 @@ fn check_spec(s: &ElectrodeSpec) -> Result<f64, GenError> {
         ));
     }
     if !(s.pickup.is_finite() && s.pickup >= 0.0) {
-        return refuse(format!("the pickup offset {} is not a finite, non-negative number of mm", s.pickup));
+        return refuse(format!(
+            "the pickup offset {} is not a finite, non-negative number of mm",
+            s.pickup
+        ));
     }
     Ok(orbit)
 }
@@ -172,10 +198,16 @@ pub fn derive(cavity: &Cavity, spec: &ElectrodeSpec) -> Result<ElectrodeBox, Gen
     let orbit = check_spec(spec)?;
     let depth = cavity.top_z - cavity.floor_z;
     if !(cavity.floor_z.is_finite() && cavity.top_z.is_finite() && depth >= MIN_DEPTH) {
-        return refuse(format!("the cavity has no depth (floor Z {}, mouth Z {})", cavity.floor_z, cavity.top_z));
+        return refuse(format!(
+            "the cavity has no depth (floor Z {}, mouth Z {})",
+            cavity.floor_z, cavity.top_z
+        ));
     }
-    let ring = Loop::new(cavity.outline.clone())
-        .map_err(|e| GenError::Invalid(format!("electrode from faces: the floor's outline is not a boundary - {e}")))?;
+    let ring = Loop::new(cavity.outline.clone()).map_err(|e| {
+        GenError::Invalid(format!(
+            "electrode from faces: the floor's outline is not a boundary - {e}"
+        ))
+    })?;
     let region = Region::new(vec![ring]).map_err(|e| {
         GenError::Invalid(format!(
             "electrode from faces: the floor's outline is self-intersecting ({e}) - it bounds no cavity"
@@ -190,7 +222,8 @@ pub fn derive(cavity: &Cavity, spec: &ElectrodeSpec) -> Result<ElectrodeBox, Gen
     // The rectangle is read off the picked ring itself (exact corners);
     // the region's ring - the same shape on the offset's lattice - must
     // read as one too.
-    let rect = rect_of(&cavity.outline, TOL).filter(|_| rect_of(outer.points(), 2.0 * TOL).is_some());
+    let rect =
+        rect_of(&cavity.outline, TOL).filter(|_| rect_of(outer.points(), 2.0 * TOL).is_some());
     let Some((lo, hi)) = rect else {
         // #1152: any other outline is a body electrode's section.
         return crate::sinker_electrode_body::derive_body(cavity, spec, orbit, &region);
@@ -210,9 +243,11 @@ pub fn derive(cavity: &Cavity, spec: &ElectrodeSpec) -> Result<ElectrodeBox, Gen
     // The published offset, and the arithmetic it must agree with: a
     // rectangle's inward mitred offset is the rectangle shrunk per side.
     let shrunk = if inset > 0.0 {
-        region
-            .offset_sharp(-inset)
-            .map_err(|e| GenError::Invalid(format!("electrode from faces: the inward offset refused - {e}")))?
+        region.offset_sharp(-inset).map_err(|e| {
+            GenError::Invalid(format!(
+                "electrode from faces: the inward offset refused - {e}"
+            ))
+        })?
     } else {
         region.clone()
     };
@@ -228,7 +263,10 @@ pub fn derive(cavity: &Cavity, spec: &ElectrodeSpec) -> Result<ElectrodeBox, Gen
     };
     let agrees = rect_of(&outline, OFFSET_SLACK).is_some_and(|(a, b)| {
         let near = |p: f64, q: f64| (p - q).abs() <= OFFSET_SLACK;
-        near(a.x, lo.x + inset) && near(a.y, lo.y + inset) && near(b.x, hi.x - inset) && near(b.y, hi.y - inset)
+        near(a.x, lo.x + inset)
+            && near(a.y, lo.y + inset)
+            && near(b.x, hi.x - inset)
+            && near(b.y, hi.y - inset)
     });
     if !agrees {
         return refuse(
@@ -270,14 +308,20 @@ fn clip(poly: &[Point3], side: impl Fn(Point3) -> f64) -> Vec<Point3> {
     let n = poly.len();
     let mut out = Vec::with_capacity(n + 1);
     for i in 0..n {
-        let (Some(&a), Some(&b)) = (poly.get(i), poly.get((i + 1) % n)) else { continue };
+        let (Some(&a), Some(&b)) = (poly.get(i), poly.get((i + 1) % n)) else {
+            continue;
+        };
         let (da, db) = (side(a), side(b));
         if da > 0.0 {
             out.push(a);
         }
         if (da > 0.0) != (db > 0.0) && (da - db).abs() > 0.0 {
             let t = da / (da - db);
-            out.push(Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t));
+            out.push(Point3::new(
+                a.x + (b.x - a.x) * t,
+                a.y + (b.y - a.y) * t,
+                a.z + (b.z - a.z) * t,
+            ));
         }
     }
     out
@@ -332,7 +376,9 @@ fn standing_in_box(e: &ElectrodeBox, facets: &[Triangle]) -> Option<Point3> {
             continue;
         }
         let k = poly.len() as f64;
-        let c = poly.iter().fold(Point3::ZERO, |s, p| Point3::new(s.x + p.x / k, s.y + p.y / k, s.z + p.z / k));
+        let c = poly.iter().fold(Point3::ZERO, |s, p| {
+            Point3::new(s.x + p.x / k, s.y + p.y / k, s.z + p.z / k)
+        });
         if c.is_finite() {
             return Some(c);
         }

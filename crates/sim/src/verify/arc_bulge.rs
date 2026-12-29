@@ -68,13 +68,22 @@ pub(super) enum Bulge {
     Degenerate,
     /// The circle: in-plane centre, radius, start angle and the signed
     /// angle each chord turns.
-    Circle { plane: ArcPlane, cu: f64, cv: f64, r: f64, a0: f64, step: f64 },
+    Circle {
+        plane: ArcPlane,
+        cu: f64,
+        cv: f64,
+        r: f64,
+        a0: f64,
+        step: f64,
+    },
 }
 
 impl Bulge {
     /// The bulge of move `m`, cut into `n` chords.
     pub(super) fn of(m: &Move, n: usize) -> Self {
-        let Some(arc) = m.arc else { return Bulge::Straight };
+        let Some(arc) = m.arc else {
+            return Bulge::Straight;
+        };
         let pl = arc.plane;
         let (cu, cv) = pl.center_uv(arc.center);
         let (u0, v0, _) = pl.uvw(m.from);
@@ -94,7 +103,14 @@ impl Bulge {
             return Bulge::Degenerate;
         }
         let step = (if arc.ccw { d } else { -d }) / n.max(1) as f64;
-        Bulge::Circle { plane: pl, cu, cv, r, a0, step }
+        Bulge::Circle {
+            plane: pl,
+            cu,
+            cv,
+            r,
+            a0,
+            step,
+        }
     }
 
     /// `(across, along)`: the most the true path stands off a chord
@@ -126,7 +142,9 @@ impl Bulge {
     /// The radius pad for a vertical band swept along the chord `p`-`q`:
     /// the horizontal part of the deviation, [`ARC_PAD`] included.
     pub(super) fn horizontal(&self, p: Point3, q: Point3) -> f64 {
-        let Bulge::Circle { plane, r, step, .. } = *self else { return self.deviation() };
+        let Bulge::Circle { plane, r, step, .. } = *self else {
+            return self.deviation();
+        };
         let (across, along) = Self::offsets(r, step);
         if plane.is_xy() {
             return across.hypot(along) + ARC_PAD;
@@ -140,7 +158,11 @@ impl Bulge {
         // The horizontal in-plane axis: X is v in XZ, Y is u in YZ. The
         // in-plane normal is the chord turned a quarter, so its
         // horizontal share is the chord's vertical one.
-        let (t_h, n_h) = if plane == ArcPlane::Xz { (tv, tu) } else { (tu, tv) };
+        let (t_h, n_h) = if plane == ArcPlane::Xz {
+            (tv, tu)
+        } else {
+            (tu, tv)
+        };
         along * t_h.abs() + across * n_h.abs() + ARC_PAD
     }
 
@@ -149,7 +171,17 @@ impl Bulge {
     /// inside the chord, carried to it (module header).
     pub(super) fn z_span(&self, j: usize, p: Point3, q: Point3) -> (f64, f64) {
         let (mut lo, mut hi) = (p.z.min(q.z), p.z.max(q.z));
-        let Bulge::Circle { plane, cu, cv, r, a0, step } = *self else { return (lo, hi) };
+        let Bulge::Circle {
+            plane,
+            cu,
+            cv,
+            r,
+            a0,
+            step,
+        } = *self
+        else {
+            return (lo, hi);
+        };
         // z is u in XZ (top at angle 0) and v in YZ (top at pi/2).
         let (cz, top) = match plane {
             ArcPlane::Xy => return (lo, hi),
@@ -160,7 +192,12 @@ impl Bulge {
         let span = step.abs();
         let eps = 1e-9 * span;
         for (angle, ez) in [(top, cz + r), (top + PI, cz - r)] {
-            let off = (if step >= 0.0 { angle - start } else { start - angle }).rem_euclid(2.0 * PI);
+            let off = (if step >= 0.0 {
+                angle - start
+            } else {
+                start - angle
+            })
+            .rem_euclid(2.0 * PI);
             if off <= eps || off >= span - eps {
                 continue;
             }

@@ -5,7 +5,10 @@
 
 use camcraft_app::commands::CreateSetup;
 use camcraft_app::commands::operation::ReorderSetup;
-use camcraft_app::commands::{AlignPartToSetup, DeleteEntity, DeleteOperation, DeleteSetup, EditOperationParams, SetOperationSetup, SetSetupStockSource};
+use camcraft_app::commands::{
+    AlignPartToSetup, DeleteEntity, DeleteOperation, DeleteSetup, EditOperationParams,
+    SetOperationSetup, SetSetupStockSource,
+};
 use camcraft_app::operation::SrcRef;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock_one_piece::pieces;
@@ -19,7 +22,10 @@ struct Dice(u64);
 
 impl Dice {
     fn roll(&mut self, of: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         usize::try_from(self.0 >> 33).expect("a small number") % of
     }
 }
@@ -29,7 +35,10 @@ fn step(d: &mut Doc, dice: &mut Dice, made: &mut usize) -> Option<String> {
     let setups = setup::names(&d.w);
     let s = setups[dice.roll(setups.len())].clone();
     let i: usize = s.trim_start_matches("Setup").parse().expect("a number");
-    let ops: Vec<String> = setup::operation_order(&d.w).into_iter().map(|(n, _)| n).collect();
+    let ops: Vec<String> = setup::operation_order(&d.w)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     let op = (!ops.is_empty()).then(|| ops[dice.roll(ops.len())].clone());
     let m = [STEEL, BRASS, Some(WorkMaterial::Copper), None][dice.roll(4)];
     macro_rules! run {
@@ -48,12 +57,19 @@ fn step(d: &mut Doc, dice: &mut Dice, made: &mut usize) -> Option<String> {
             format!("{m:?} for the document")
         }
         5..=7 => {
-            let source = [StockSource::Own, StockSource::FromPrevious, StockSource::FromPrevious][dice.roll(3)];
+            let source = [
+                StockSource::Own,
+                StockSource::FromPrevious,
+                StockSource::FromPrevious,
+            ][dice.roll(3)];
             run!(SetSetupStockSource::new(&d.w, &s, source));
             format!("{source:?} for {s}")
         }
         8 => {
-            run!(DeleteEntity::new(&d.w, &setup::stock_entity_name(&d.w, Some(&s))));
+            run!(DeleteEntity::new(
+                &d.w,
+                &setup::stock_entity_name(&d.w, Some(&s))
+            ));
             format!("the stock of {s} is deleted")
         }
         9 => {
@@ -78,13 +94,24 @@ fn step(d: &mut Doc, dice: &mut Dice, made: &mut usize) -> Option<String> {
         13 | 14 => {
             d.on(i);
             *made += 1;
-            let face = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Face").expect("kind");
-            run!(CreateOperation::new(&d.w, &format!("New{made}"), "T", SrcRef::Stock, camcraft_app::operation::seed_params(face)));
+            let face = camcraft_app::operation::KindInfo::ALL
+                .iter()
+                .position(|k| k.label == "Face")
+                .expect("kind");
+            run!(CreateOperation::new(
+                &d.w,
+                &format!("New{made}"),
+                "T",
+                SrcRef::Stock,
+                camcraft_app::operation::seed_params(face)
+            ));
             format!("New{made} in {s}")
         }
         15 => {
             let op = op?;
-            let off = model::find_by_name(&d.w, &op).and_then(|e| model::operation_of(&d.w, &e)).is_some_and(|op| !op.suppressed);
+            let off = model::find_by_name(&d.w, &op)
+                .and_then(|e| model::operation_of(&d.w, &e))
+                .is_some_and(|op| !op.suppressed);
             run!(EditOperationParams::with_suppressed(&d.w, &op, off));
             format!("{op} off: {off}")
         }
@@ -106,30 +133,53 @@ fn step(d: &mut Doc, dice: &mut Dice, made: &mut usize) -> Option<String> {
             }
             format!("{s} turned {turn:?}")
         }
-        _ => {
-            super::answers::press(d, dice.roll(4))?
-        }
+        _ => super::answers::press(d, dice.roll(4))?,
     })
 }
 
 /// Held exactly where a pair is, and the lines name each one.
 fn judge(d: &Doc, said: &[String]) -> bool {
     let ((pairs, silent), pieces) = (oracle::law(d), pieces(&d.w));
-    let here = pieces.iter().flat_map(|p| p.differing().into_iter().map(|s| (s.setup.clone(), p.reference().to_owned()))).collect();
+    let here = pieces
+        .iter()
+        .flat_map(|p| {
+            p.differing()
+                .into_iter()
+                .map(|s| (s.setup.clone(), p.reference().to_owned()))
+        })
+        .collect();
     assert_eq!(pairs, here, "after {said:#?}");
-    let quiet = pieces.iter().filter(|p| !p.is_held()).flat_map(|p| p.silent().into_iter().map(|s| s.setup.clone())).collect();
+    let quiet = pieces
+        .iter()
+        .filter(|p| !p.is_held())
+        .flat_map(|p| p.silent().into_iter().map(|s| s.setup.clone()))
+        .collect();
     assert_eq!(silent, quiet, "no material, after {said:#?}");
-    assert_eq!(camcraft_app::stock_one_piece::Reading::of(&d.w).warnings(None).len(), pieces.iter().filter(|p| !p.is_held()).count());
+    assert_eq!(
+        camcraft_app::stock_one_piece::Reading::of(&d.w)
+            .warnings(None)
+            .len(),
+        pieces.iter().filter(|p| !p.is_held()).count()
+    );
     let lines: Vec<String> = super::held::problems(&d.w);
     assert_eq!(lines.is_empty(), pairs.is_empty());
-    assert!(pairs.iter().all(|(a, b)| lines.iter().any(|l| l.contains(a.as_str()) && l.contains(b.as_str()))), "{lines:?}, {pairs:?}");
+    assert!(
+        pairs.iter().all(|(a, b)| lines
+            .iter()
+            .any(|l| l.contains(a.as_str()) && l.contains(b.as_str()))),
+        "{lines:?}, {pairs:?}"
+    );
     !pairs.is_empty()
 }
 
 /// The project without the active setup: on `main` the undo of a deleted setup names the one that
 /// counts for active, also where the stored name is of a deleted one.
 fn text(project: &str) -> String {
-    project.lines().filter(|l| !l.contains("\"active_setup\"")).collect::<Vec<_>>().join("\n")
+    project
+        .lines()
+        .filter(|l| !l.contains("\"active_setup\""))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
@@ -164,7 +214,9 @@ fn the_post_is_held_exactly_where_a_pair_is() {
                     said.push("saved and opened".to_owned());
                 }
                 _ => {
-                    let Some(what) = step(&mut d, &mut dice, &mut made) else { continue };
+                    let Some(what) = step(&mut d, &mut dice, &mut made) else {
+                        continue;
+                    };
                     said.push(what);
                 }
             }
@@ -182,5 +234,8 @@ fn the_post_is_held_exactly_where_a_pair_is() {
         }
     }
     println!("held {held}, free {free}, undone {undone}, with four setups or more {chains}");
-    assert!(held > 600 && free > 3000 && undone > 400 && chains > 1000, "{held} {free} {undone} {chains}");
+    assert!(
+        held > 600 && free > 3000 && undone > 400 && chains > 1000,
+        "{held} {free} {undone} {chains}"
+    );
 }

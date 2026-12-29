@@ -39,7 +39,11 @@ pub fn spot_depth_note(cycles: &[Cycle], holes: &[Hole], unit: Unit) -> Option<S
     let (c, floor) = first?;
     let u = unit.suffix();
     let l = |v: f64| units::len(v, unit, 3);
-    let which = if hits == 1 { "the hole".to_string() } else { format!("{hits} holes, the first") };
+    let which = if hits == 1 {
+        "the hole".to_string()
+    } else {
+        format!("{hits} holes, the first")
+    };
     Some(format!(
         "{SPOT_DEPTH_NOTE} the spot cycle cuts {} {u} below each hole mouth (or to a shallower floor), not to the hole \
          floor - {which} at ({}, {}) spots to Z {} {u}, its floor is Z {} {u}; set bottom_z to state the spot depth",
@@ -57,29 +61,75 @@ mod tests {
     use crate::geo2d::Point2;
 
     fn hole(floor_z: f64) -> Hole {
-        Hole { xy: Point2::new(1.0, 2.0), radius: 3.0, entry_z: 10.0, floor_z, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(1.0, 2.0),
+            radius: 3.0,
+            entry_z: 10.0,
+            floor_z,
+            through: false,
+            stepped: false,
+        }
     }
 
     fn cycle(kind: CycleKind, bottom_z: f64) -> Cycle {
-        Cycle { kind, xy: Point2::new(1.0, 2.0), r_z: 12.0, bottom_z, entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0, deep: None }
+        Cycle {
+            kind,
+            xy: Point2::new(1.0, 2.0),
+            r_z: 12.0,
+            bottom_z,
+            entry_z: 10.0,
+            peck: 0.0,
+            dwell: 0.0,
+            first_move: 0,
+            deep: None,
+        }
     }
 
     #[test]
     fn a_spot_above_its_floor_names_the_depth_used_and_the_floor() {
-        let n = spot_depth_note(&[cycle(CycleKind::Spot, 8.0)], &[hole(7.25)], Unit::Millimeters);
+        let n = spot_depth_note(
+            &[cycle(CycleKind::Spot, 8.0)],
+            &[hole(7.25)],
+            Unit::Millimeters,
+        );
         let n = n.unwrap_or_default();
         assert!(n.starts_with(SPOT_DEPTH_NOTE), "{n}");
-        for w in ["2.000 mm below each hole mouth", "(1.000, 2.000)", "Z 8.000 mm", "floor is Z 7.250 mm", "bottom_z"] {
+        for w in [
+            "2.000 mm below each hole mouth",
+            "(1.000, 2.000)",
+            "Z 8.000 mm",
+            "floor is Z 7.250 mm",
+            "bottom_z",
+        ] {
             assert!(n.contains(w), "'{w}' in: {n}");
         }
-        let two = spot_depth_note(&[cycle(CycleKind::Spot, 8.0); 2], &[hole(7.25); 2], Unit::Millimeters).unwrap_or_default();
+        let two = spot_depth_note(
+            &[cycle(CycleKind::Spot, 8.0); 2],
+            &[hole(7.25); 2],
+            Unit::Millimeters,
+        )
+        .unwrap_or_default();
         assert!(two.contains("2 holes, the first"), "{two}");
     }
 
     #[test]
     fn a_spot_at_its_floor_or_another_cycle_says_nothing() {
-        assert_eq!(spot_depth_note(&[cycle(CycleKind::Spot, 9.0)], &[hole(9.0)], Unit::Millimeters), None);
-        assert_eq!(spot_depth_note(&[cycle(CycleKind::Drill, 8.0)], &[hole(7.25)], Unit::Millimeters), None);
+        assert_eq!(
+            spot_depth_note(
+                &[cycle(CycleKind::Spot, 9.0)],
+                &[hole(9.0)],
+                Unit::Millimeters
+            ),
+            None
+        );
+        assert_eq!(
+            spot_depth_note(
+                &[cycle(CycleKind::Drill, 8.0)],
+                &[hole(7.25)],
+                Unit::Millimeters
+            ),
+            None
+        );
         assert_eq!(spot_depth_note(&[], &[], Unit::Millimeters), None);
     }
 }

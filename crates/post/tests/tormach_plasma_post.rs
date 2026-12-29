@@ -12,8 +12,8 @@ mod marks;
 
 use camcraft_post::cl::MoveKind;
 use camcraft_post::post::cnc_torch::PlasmaRec;
-use camcraft_post::post::{cnc, engine, ProgramId};
-use serde_json::{json, Value};
+use camcraft_post::post::{ProgramId, cnc, engine};
+use serde_json::{Value, json};
 
 const CPS: &str = include_str!("../../../assets/posts/tormach-plasma.cps");
 const MACHINE_JSON: &str = include_str!("../../../assets/machines/tormach-1300pl.mch");
@@ -44,10 +44,22 @@ fn plasma_stream() -> String {
         mark: None,
     });
     cnc::serialize(&[
-        cnc::Record::Param { name: "OperationName".into(), value: json!("Cut1") },
-        cnc::Record::Param { name: "SetupName".into(), value: json!("Table") },
-        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
-        cnc::Record::Tool { number: 1, name: "Torch".into() },
+        cnc::Record::Param {
+            name: "OperationName".into(),
+            value: json!("Cut1"),
+        },
+        cnc::Record::Param {
+            name: "SetupName".into(),
+            value: json!("Table"),
+        },
+        cnc::Record::Param {
+            name: "WorkOffset".into(),
+            value: json!("G54"),
+        },
+        cnc::Record::Tool {
+            number: 1,
+            name: "Torch".into(),
+        },
         plasma_header,
         cnc::Record::Section { begin: true },
         rapid(0.0, 5.0),
@@ -85,18 +97,26 @@ fn active_comment_guard_protects_machine_name_on_plasma() {
 fn active_comment_guard_protects_user_comment_on_plasma() {
     let mch: Value = serde_json::from_str(MACHINE_JSON).expect("mch json");
     let id = ProgramId {
-        notes: vec!["MSG, operator torch inspection".into(), "DEBUG, test plasma feed".into()],
+        notes: vec![
+            "MSG, operator torch inspection".into(),
+            "DEBUG, test plasma feed".into(),
+        ],
         ..Default::default()
     };
-    let out = engine::run_program_with(CPS, &mch, &plasma_stream(), &json!(null), &id).expect("runs");
+    let out =
+        engine::run_program_with(CPS, &mch, &plasma_stream(), &json!(null), &id).expect("runs");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(
-        out.program.lines().any(|l| l == "(- MSG, operator torch inspection)"),
+        out.program
+            .lines()
+            .any(|l| l == "(- MSG, operator torch inspection)"),
         "expected guarded comment in:\n{}",
         out.program
     );
     assert!(
-        out.program.lines().any(|l| l == "(- DEBUG, test plasma feed)"),
+        out.program
+            .lines()
+            .any(|l| l == "(- DEBUG, test plasma feed)"),
         "expected guarded comment in:\n{}",
         out.program
     );
@@ -113,9 +133,18 @@ fn post_offset(n: u32, opts: Value) -> engine::PostOutput {
     let stated = format!("PARAM WorkOffset {n}\n");
     let text: String = plasma_stream()
         .lines()
-        .map(|l| if l.starts_with("PARAM WorkOffset ") { stated.clone() } else { format!("{l}\n") })
+        .map(|l| {
+            if l.starts_with("PARAM WorkOffset ") {
+                stated.clone()
+            } else {
+                format!("{l}\n")
+            }
+        })
         .collect();
-    assert!(text.contains(&stated), "the fixture states the offset:\n{text}");
+    assert!(
+        text.contains(&stated),
+        "the fixture states the offset:\n{text}"
+    );
     engine::run_with(CPS, &mch, &text, &opts).expect("runs")
 }
 
@@ -152,7 +181,11 @@ fn plasma_offsets_above_nine_post_as_g54_1_p() {
     for n in [10, 500] {
         let out = post_offset(n, json!(null));
         assert!(out.warnings.is_empty(), "offset {n}: {:?}", out.warnings);
-        assert_eq!(out.program, golden(&format!("G54.1 P{n}"), "G21", "M30\n"), "offset {n}");
+        assert_eq!(
+            out.program,
+            golden(&format!("G54.1 P{n}"), "G21", "M30\n"),
+            "offset {n}"
+        );
     }
 }
 
@@ -160,11 +193,17 @@ fn plasma_offsets_above_nine_post_as_g54_1_p() {
 fn plasma_offset_past_the_maximum_is_refused_by_setup_name() {
     let out = post_offset(501, json!(null));
     assert!(
-        out.warnings.iter().any(|w| w.contains("setup Table") && w.contains("work offset 501") && w.contains("1-500")),
+        out.warnings.iter().any(|w| w.contains("setup Table")
+            && w.contains("work offset 501")
+            && w.contains("1-500")),
         "{:?}",
         out.warnings
     );
-    assert!(!out.program.contains("P501"), "no word for a refused offset:\n{}", out.program);
+    assert!(
+        !out.program.contains("P501"),
+        "no word for a refused offset:\n{}",
+        out.program
+    );
 }
 
 #[test]
@@ -174,7 +213,10 @@ fn plasma_writes_the_end_unit_word_before_m30() {
     assert_eq!(mm.program, golden("G54", "G21", "G20\nM30\n"));
     let inch = post_offset(1, json!({ "Units": "inch", "EndUnits": "mm" }));
     assert!(inch.warnings.is_empty(), "{:?}", inch.warnings);
-    assert_eq!(inch.program, golden("G54", "G20", "G21\nM30\n").replace("KERF 1.5", "KERF 0.0591"));
+    assert_eq!(
+        inch.program,
+        golden("G54", "G20", "G21\nM30\n").replace("KERF 1.5", "KERF 0.0591")
+    );
     // The same unit asks for no word: the program is the plain one.
     for unit in ["mm", "inch"] {
         let plain = post_offset(1, json!({ "Units": unit }));

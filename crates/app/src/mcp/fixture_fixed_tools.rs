@@ -9,13 +9,13 @@
 //! vendor material consulted.
 
 use super::setup_tools::cmd_err;
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::commands::SetFixtureFixed;
 use crate::fixture;
 use crate::model;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_fixture_fixed",

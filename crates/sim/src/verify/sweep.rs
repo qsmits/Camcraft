@@ -39,8 +39,8 @@ const POSE_FRACS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 /// (box, lowest plane, footprint probes - built on demand -, the
 /// footprint's membership and the heights its bottom takes over a
 /// point, judged move).
-pub(super) type Hidden<'a> =
-    dyn Fn((Point2, Point2), f64, &dyn Fn() -> Vec<Point2>, &super::hidden::Heights<'_>, usize) -> bool + 'a;
+pub(super) type Hidden<'a> = dyn Fn((Point2, Point2), f64, &dyn Fn() -> Vec<Point2>, &super::hidden::Heights<'_>, usize) -> bool
+    + 'a;
 
 /// The reachable-set sweep of one path: for every cut move that
 /// CHANGES the commanded pose (the modal law threaded through the
@@ -88,7 +88,8 @@ pub(super) fn mid_turn_sweeps(
     // column's exact bits. Eager per column seen near any move's
     // sweep; the three laws are pure, so asking early asks the same
     // answer the old lazy ask would have got.
-    let mut reach: std::collections::HashMap<(u64, u64), (bool, Steps, bool)> = std::collections::HashMap::new();
+    let mut reach: std::collections::HashMap<(u64, u64), (bool, Steps, bool)> =
+        std::collections::HashMap::new();
     // The held letters, exactly as `sim::script` threads them (the
     // same modal law, the same canonical form): a path's first move
     // turns FROM home - the cross-operation swing belongs to the
@@ -101,7 +102,20 @@ pub(super) fn mid_turn_sweeps(
             && held != next
             && !shanked.contains(&i)
             && let Some(part) = swing_hit(
-                m, i + 1, held, next, bands, r, (gouge_tol, grow), chord_tol, samples, &mut reach, in_stock, surface, part_at, hidden,
+                m,
+                i + 1,
+                held,
+                next,
+                bands,
+                r,
+                (gouge_tol, grow),
+                chord_tol,
+                samples,
+                &mut reach,
+                in_stock,
+                surface,
+                part_at,
+                hidden,
             )
         {
             warns.push(Warning::SweepHit { at: i, part });
@@ -118,7 +132,9 @@ pub(super) fn held_after(m: &Move, held: [f64; 3]) -> [f64; 3] {
     if m.kind == MoveKind::Rapid || !(m.from.is_finite() && m.to.is_finite()) {
         held
     } else {
-        m.axis.and_then(normalize_axis).map_or([0.0; 3], axis_to_angles)
+        m.axis
+            .and_then(normalize_axis)
+            .map_or([0.0; 3], axis_to_angles)
     }
 }
 
@@ -200,9 +216,14 @@ pub(super) fn cells_hit(
     // Near columns in the stock, answers read once: the memo has them,
     // the three laws compute them on the first ask (all three are pure in q).
     let mut vals: Vec<(Point2, f64, bool)> = Vec::new();
-    for &q in samples.iter().filter(|q| q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) {
+    for &q in samples
+        .iter()
+        .filter(|q| q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1)
+    {
         let k = (q.x.to_bits(), q.y.to_bits());
-        let v = reach.entry(k).or_insert_with(|| (in_stock(q), surface(q), part_at(q)));
+        let v = reach
+            .entry(k)
+            .or_insert_with(|| (in_stock(q), surface(q), part_at(q)));
         if v.0 {
             vals.push((q, v.1.before(upto), v.2));
         }
@@ -273,7 +294,9 @@ pub(super) fn swing_hit(
         return None; // every band upright within the tool's radius: nothing to sweep
     }
     let kerf2 = (r + gouge_tol) * (r + gouge_tol);
-    let mut worst = cells_hit(&cells, upto, r, gouge_tol, samples, reach, in_stock, surface, part_at);
+    let mut worst = cells_hit(
+        &cells, upto, r, gouge_tol, samples, reach, in_stock, surface, part_at,
+    );
     // The overhang backstop (M13.7 B, [`super::hidden`]): stock hidden
     // under a ledge is in no column sample; asked only when the column
     // law found nothing, so it adds convictions, never removes one.
@@ -284,7 +307,15 @@ pub(super) fn swing_hit(
     if worst.is_none()
         && backstop_asks(&pieces, from_abc, to_abc, bands, r, grow)
             .iter()
-            .any(|a| hidden((a.lo, a.hi), a.plane, &|| a.probes(), &|q, hit| a.heights(q, kerf2, hit), upto))
+            .any(|a| {
+                hidden(
+                    (a.lo, a.hi),
+                    a.plane,
+                    &|| a.probes(),
+                    &|q, hit| a.heights(q, kerf2, hit),
+                    upto,
+                )
+            })
     {
         worst = Some(false);
     }
@@ -293,7 +324,11 @@ pub(super) fn swing_hit(
 /// The letters at each of [`POSE_FRACS`], lerped from `from` to `to`.
 fn pose_letters(from: [f64; 3], to: [f64; 3]) -> [[f64; 3]; 5] {
     POSE_FRACS.map(|g| {
-        [from[0] + (to[0] - from[0]) * g, from[1] + (to[1] - from[1]) * g, from[2] + (to[2] - from[2]) * g]
+        [
+            from[0] + (to[0] - from[0]) * g,
+            from[1] + (to[1] - from[1]) * g,
+            from[2] + (to[2] - from[2]) * g,
+        ]
     })
 }
 
@@ -301,8 +336,13 @@ fn pose_letters(from: [f64; 3], to: [f64; 3]) -> [[f64; 3]; 5] {
 /// lowest the band can reach between that pose and either neighbour
 /// where the lerp can lean past both samples ([`super::tilt_span`]);
 /// `+inf` inside the cap, where the samples bound the span.
-fn span_floor_at(poses: &[[f64; 3]; 5], k: usize, (above, band_r, band_len): (f64, f64, f64)) -> f64 {
-    let span = |j: usize| super::tilt_span::span_floor(&poses[j], &poses[k], above, band_r, band_len);
+fn span_floor_at(
+    poses: &[[f64; 3]; 5],
+    k: usize,
+    (above, band_r, band_len): (f64, f64, f64),
+) -> f64 {
+    let span =
+        |j: usize| super::tilt_span::span_floor(&poses[j], &poses[k], above, band_r, band_len);
     [k.checked_sub(1), Some(k + 1).filter(|&j| j < poses.len())]
         .into_iter()
         .flatten()

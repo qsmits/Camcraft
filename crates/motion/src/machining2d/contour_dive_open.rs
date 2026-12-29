@@ -35,7 +35,9 @@ pub(super) fn dive_open(moves: &[Move], solid: &StockSolid, xy: Point2, z: f64, 
     if !([xy.x, xy.y, z, r].iter().all(|v| v.is_finite()) && r > 0.0) {
         return false;
     }
-    let Some(stock) = solid.above(z) else { return false };
+    let Some(stock) = solid.above(z) else {
+        return false;
+    };
     let step = DISC_STEP * r;
     let delta = step * FRAC_1_SQRT_2;
     let reach = r - delta - CHORD_TOL;
@@ -79,7 +81,9 @@ fn near(stock: &Region, p: Point2, d: f64) -> bool {
     stock.contains(p)
         || stock.loops().iter().any(|l| {
             let q = l.points();
-            q.iter().zip(q.iter().cycle().skip(1)).any(|(a, b)| seg_dist(p, *a, *b) <= d)
+            q.iter()
+                .zip(q.iter().cycle().skip(1))
+                .any(|(a, b)| seg_dist(p, *a, *b) <= d)
         })
 }
 
@@ -87,7 +91,11 @@ fn near(stock: &Region, p: Point2, d: f64) -> bool {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (a.x + t * dx - p.x).hypot(a.y + t * dy - p.y)
 }
 
@@ -98,12 +106,22 @@ mod tests {
 
     fn solid() -> StockSolid {
         // A casting step: stock to Z 7 over x <= 0, none past it.
-        StockSolid::new(cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(0.0, 20.0, 7.0)).facets.to_vec(), 0.0)
-            .expect("solid")
+        StockSolid::new(
+            cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(0.0, 20.0, 7.0))
+                .facets
+                .to_vec(),
+            0.0,
+        )
+        .expect("solid")
     }
 
     fn feed(a: (f64, f64), b: (f64, f64), z: f64) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(a.0, a.1, z), Point3::new(b.0, b.1, z), Some(1000.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a.0, a.1, z),
+            Point3::new(b.0, b.1, z),
+            Some(1000.0),
+        )
     }
 
     #[test]
@@ -115,10 +133,16 @@ mod tests {
 
     #[test]
     fn a_disc_over_uncut_stock_is_not_open() {
-        assert!(!dive_open(&[], &solid(), Point2::new(2.0, 0.0), 6.0, 3.0), "1 mm of the disc over the casting");
+        assert!(
+            !dive_open(&[], &solid(), Point2::new(2.0, 0.0), 6.0, 3.0),
+            "1 mm of the disc over the casting"
+        );
         // Cut at Z 6.5 only: still over Z 6.
         let high = [feed((-1.0, -10.0), (-1.0, 10.0), 6.5)];
-        assert!(!dive_open(&high, &solid(), Point2::new(2.0, 0.0), 6.0, 3.0), "a cut above the level opens nothing");
+        assert!(
+            !dive_open(&high, &solid(), Point2::new(2.0, 0.0), 6.0, 3.0),
+            "a cut above the level opens nothing"
+        );
     }
 
     #[test]
@@ -133,8 +157,20 @@ mod tests {
 
     #[test]
     fn an_input_that_is_not_finite_proves_nothing() {
-        assert!(!dive_open(&[], &solid(), Point2::new(f64::NAN, 0.0), 6.0, 3.0));
+        assert!(!dive_open(
+            &[],
+            &solid(),
+            Point2::new(f64::NAN, 0.0),
+            6.0,
+            3.0
+        ));
         assert!(!dive_open(&[], &solid(), Point2::new(5.0, 0.0), 6.0, 0.0));
-        assert!(!dive_open(&[], &solid(), Point2::new(5.0, 0.0), f64::INFINITY, 3.0));
+        assert!(!dive_open(
+            &[],
+            &solid(),
+            Point2::new(5.0, 0.0),
+            f64::INFINITY,
+            3.0
+        ));
     }
 }

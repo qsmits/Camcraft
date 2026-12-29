@@ -131,14 +131,21 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     // The Setup home owns its scroll and has no footer: each field applies.
-    if matches!(t, UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..)) {
+    if matches!(
+        t,
+        UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..)
+    ) {
         super::setup_home::page(ui, state, &t, pal);
         return;
     }
     let has_close = matches!(&t, UiTarget::Model(_) | UiTarget::ModelGroup(_));
     // The Close row stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
-    let band = if has_close { super::layout::band_reserve(ui, "properties_close", 40.0) } else { 0.0 };
+    let band = if has_close {
+        super::layout::band_reserve(ui, "properties_close", 40.0)
+    } else {
+        0.0
+    };
     let content_height = (ui.available_height() - band).max(80.0);
     ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -147,23 +154,34 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             // #3390: keep the gap that the scroll bar needs on the right.
             super::layout::keep_scroll_gutter(ui, 120.0);
             match t {
-            UiTarget::None | UiTarget::Operation(_) | UiTarget::Tool(_) | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => {}
-            UiTarget::Model(n) => {
-                state.sync_setup_ui();
-                super::layout::card(ui, |ui| pages_model::model_page(ui, state, n));
-                setup_error(ui, state);
-            }
-            UiTarget::ModelGroup(key) => {
-                super::layout::card(ui, |ui| super::model_group_page::page(ui, state, key, pal));
-                setup_error(ui, state);
-            }
+                UiTarget::None
+                | UiTarget::Operation(_)
+                | UiTarget::Tool(_)
+                | UiTarget::Stock
+                | UiTarget::Wcs
+                | UiTarget::SetupNode(..) => {}
+                UiTarget::Model(n) => {
+                    state.sync_setup_ui();
+                    super::layout::card(ui, |ui| pages_model::model_page(ui, state, n));
+                    setup_error(ui, state);
+                }
+                UiTarget::ModelGroup(key) => {
+                    super::layout::card(ui, |ui| {
+                        super::model_group_page::page(ui, state, key, pal)
+                    });
+                    setup_error(ui, state);
+                }
             }
         });
     if has_close {
         let top = ui.cursor().min.y;
         ui.separator();
         let close = ui.button("Close").clicked();
-        super::layout::note_band(ui, "properties_close", ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
+        super::layout::note_band(
+            ui,
+            "properties_close",
+            ui.min_rect().bottom() - top + ui.spacing().item_spacing.y,
+        );
         if close {
             state.close_property_editor();
         }
@@ -172,7 +190,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 
 fn setup_error(ui: &mut Ui, state: &State) {
     if let Some(msg) = state.error_for(ErrorScope::Setup).map(str::to_owned) {
-        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
+        super::error_text::error_text(
+            ui,
+            super::colorvision::text_inks(ui, &state.session_prefs).error,
+            &msg,
+        );
     }
 }
 
@@ -196,7 +218,11 @@ mod pages_model;
 /// #7413: `clear` is the Issues card, or its pill when the card is folded:
 /// the window opens above it, so the card its refusal word points to stays
 /// in sight.
-pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, clear: Option<egui::Rect>) {
+pub(crate) fn tool_shape_editor_window(
+    ctx: &egui::Context,
+    state: &mut State,
+    clear: Option<egui::Rect>,
+) {
     let Some(_subject) = state.tool_shape_editor.clone() else {
         return;
     };
@@ -225,8 +251,13 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, c
             if err.is_some() {
                 super::issues_card::tool_library_reasons::refusal_word(ui, state);
             }
-            let (id, name) = (page_id::named(state, &state.tool_ui.name), state.tool_ui.name.clone());
-            super::fields::owner::owned(ui, &id, &name, |ui| super::tool_profile_page::editor(ui, state, exists, unit));
+            let (id, name) = (
+                page_id::named(state, &state.tool_ui.name),
+                state.tool_ui.name.clone(),
+            );
+            super::fields::owner::owned(ui, &id, &name, |ui| {
+                super::tool_profile_page::editor(ui, state, exists, unit)
+            });
         },
     );
     if closed {
@@ -243,9 +274,9 @@ mod turn_tests {
     //! The page tests that stayed with pages.rs; the WCS turn tests moved
     //! with `turn_wcs` to `wcs_page_tests` (#739).
 
-    use camcraft_app::tools;
-    use crate::actions;
     use super::*;
+    use crate::actions;
+    use camcraft_app::tools;
 
     /// #2397: opening the shape editor is pure view state - the named path
     /// re-fetches the draft from the world (every field starts at the

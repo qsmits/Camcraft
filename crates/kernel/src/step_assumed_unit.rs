@@ -21,7 +21,10 @@ const MAX_MM_PER_UNIT: f64 = 1000.0;
 const MIN_MM_PER_UNIT: f64 = 0.001;
 
 fn record(name: &str, params: Vec<Param>) -> Record {
-    Record { name: name.into(), params }
+    Record {
+        name: name.into(),
+        params,
+    }
 }
 
 /// A free entity id after every id of the file.
@@ -65,7 +68,10 @@ pub(crate) fn assume(ex: &mut Exchange, mm_per_unit: f64) -> Result<(), String> 
             records: vec![
                 record("LENGTH_UNIT", vec![]),
                 record("NAMED_UNIT", vec![Param::Derived]),
-                record("SI_UNIT", vec![Param::Enum("MILLI".into()), Param::Enum("METRE".into())]),
+                record(
+                    "SI_UNIT",
+                    vec![Param::Enum("MILLI".into()), Param::Enum("METRE".into())],
+                ),
             ],
         },
     );
@@ -78,7 +84,10 @@ pub(crate) fn assume(ex: &mut Exchange, mm_per_unit: f64) -> Result<(), String> 
             Entity {
                 records: vec![record(
                     "LENGTH_MEASURE_WITH_UNIT",
-                    vec![Param::Typed("LENGTH_MEASURE".into(), vec![Param::Real(mm_per_unit)]), Param::Ref(mm)],
+                    vec![
+                        Param::Typed("LENGTH_MEASURE".into(), vec![Param::Real(mm_per_unit)]),
+                        Param::Ref(mm),
+                    ],
                 )],
             },
         );
@@ -87,7 +96,13 @@ pub(crate) fn assume(ex: &mut Exchange, mm_per_unit: f64) -> Result<(), String> 
             conv,
             Entity {
                 records: vec![
-                    record("CONVERSION_BASED_UNIT", vec![Param::Str("STATED BY THE CALLER".into()), Param::Ref(measure)]),
+                    record(
+                        "CONVERSION_BASED_UNIT",
+                        vec![
+                            Param::Str("STATED BY THE CALLER".into()),
+                            Param::Ref(measure),
+                        ],
+                    ),
                     record("LENGTH_UNIT", vec![]),
                     record("NAMED_UNIT", vec![Param::Derived]),
                 ],
@@ -96,7 +111,9 @@ pub(crate) fn assume(ex: &mut Exchange, mm_per_unit: f64) -> Result<(), String> 
         conv
     };
     for ctx in contexts {
-        let Some(e) = ex.entities.get_mut(&ctx) else { continue };
+        let Some(e) = ex.entities.get_mut(&ctx) else {
+            continue;
+        };
         let listed = e
             .records
             .iter_mut()
@@ -105,7 +122,10 @@ pub(crate) fn assume(ex: &mut Exchange, mm_per_unit: f64) -> Result<(), String> 
         match listed {
             Some(Param::List(units)) => units.push(Param::Ref(unit)),
             Some(_) => return Err(format!("unit context #{ctx} has no unit list")),
-            None => e.records.push(record("GLOBAL_UNIT_ASSIGNED_CONTEXT", vec![Param::List(vec![Param::Ref(unit)])])),
+            None => e.records.push(record(
+                "GLOBAL_UNIT_ASSIGNED_CONTEXT",
+                vec![Param::List(vec![Param::Ref(unit)])],
+            )),
         }
     }
     Ok(())

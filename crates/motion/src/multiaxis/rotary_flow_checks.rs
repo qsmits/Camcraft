@@ -10,7 +10,7 @@
 //! consulted.
 
 use crate::geometry::Triangle;
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::ToolKind;
 
 use super::axis::Axis;

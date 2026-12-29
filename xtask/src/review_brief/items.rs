@@ -35,12 +35,18 @@ pub struct FileDiff {
 impl FileDiff {
     /// True when the head line `n` is a line that the diff writes.
     pub fn writes(&self, n: usize) -> bool {
-        self.hunks.iter().any(|h| (h.new.0..h.new.0 + h.new.1).contains(&n))
+        self.hunks
+            .iter()
+            .any(|h| (h.new.0..h.new.0 + h.new.1).contains(&n))
     }
 
     /// A rename with no changed line.
     pub fn only_moved(&self) -> bool {
-        !self.added && !self.deleted && !self.binary && self.path != self.old && self.hunks.is_empty()
+        !self.added
+            && !self.deleted
+            && !self.binary
+            && self.path != self.old
+            && self.hunks.is_empty()
     }
 }
 
@@ -52,19 +58,32 @@ fn hunk(line: &str) -> Option<Hunk> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
     let c = re(&RE, r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")?.captures(line)?;
     let n = |i: usize, or: usize| c.get(i).map_or(Some(or), |m| m.as_str().parse().ok());
-    Some(Hunk { old: (n(1, 0)?, n(2, 1)?), new: (n(3, 0)?, n(4, 1)?), header: line.to_string() })
+    Some(Hunk {
+        old: (n(1, 0)?, n(2, 1)?),
+        new: (n(3, 0)?, n(4, 1)?),
+        header: line.to_string(),
+    })
 }
 
 /// A path of a diff header: git quotes a name with a special character.
 fn header_path(s: &str) -> Option<String> {
     let s = s.trim_end_matches('\t').trim_matches('"');
-    (s != "/dev/null").then(|| s.strip_prefix("a/").or_else(|| s.strip_prefix("b/")).unwrap_or(s).to_string())
+    (s != "/dev/null").then(|| {
+        s.strip_prefix("a/")
+            .or_else(|| s.strip_prefix("b/"))
+            .unwrap_or(s)
+            .to_string()
+    })
 }
 
 /// The value of a diff line that defines `GENERATOR_OUTPUT_VERSION`. A line that only quotes the name gives nothing.
 fn version_of(body: &str) -> Option<String> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
-    let c = re(&RE, r"^[+-]\s*(?:pub(?:\s*\([^)]*\))?\s+)?const GENERATOR_OUTPUT_VERSION\b[^=]*=\s*([^;]*)")?.captures(body)?;
+    let c = re(
+        &RE,
+        r"^[+-]\s*(?:pub(?:\s*\([^)]*\))?\s+)?const GENERATOR_OUTPUT_VERSION\b[^=]*=\s*([^;]*)",
+    )?
+    .captures(body)?;
     Some(c[1].trim().to_string())
 }
 
@@ -77,8 +96,15 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
         if let Some(rest) = line.strip_prefix("diff --git ") {
             // `a/X b/X`: both halves are the same but for a rename, which has its own lines.
             let half = rest.len() / 2;
-            let path = rest.get(half + 1..).and_then(header_path).unwrap_or_default();
-            out.push(FileDiff { old: path.clone(), path, ..FileDiff::default() });
+            let path = rest
+                .get(half + 1..)
+                .and_then(header_path)
+                .unwrap_or_default();
+            out.push(FileDiff {
+                old: path.clone(),
+                path,
+                ..FileDiff::default()
+            });
             continue;
         }
         let Some(f) = out.last_mut() else { continue };
@@ -146,11 +172,19 @@ fn start_of(code: &str) -> Option<(Kind, String, bool)> {
     static OTHER: OnceLock<Option<Regex>> = OnceLock::new();
     static IMPL: OnceLock<Option<Regex>> = OnceLock::new();
     let public = |c: &regex::Captures| c.get(1).is_some() && c.get(2).is_none();
-    let f = re(&FN, &format!(r"{LEAD}(?:(?:default|const|async|unsafe|extern)\s+)*fn\s+(\w+)"))?;
+    let f = re(
+        &FN,
+        &format!(r"{LEAD}(?:(?:default|const|async|unsafe|extern)\s+)*fn\s+(\w+)"),
+    )?;
     if let Some(c) = f.captures(code) {
         return Some((Kind::Fn, c[3].to_string(), public(&c)));
     }
-    let o = re(&OTHER, &format!(r"{LEAD}(?:unsafe\s+)?(struct|enum|union|trait|type|const|static|mod|macro_rules!)\s+(?:mut\s+)?(\w+)"))?;
+    let o = re(
+        &OTHER,
+        &format!(
+            r"{LEAD}(?:unsafe\s+)?(struct|enum|union|trait|type|const|static|mod|macro_rules!)\s+(?:mut\s+)?(\w+)"
+        ),
+    )?;
     if let Some(c) = o.captures(code) {
         let kind = match &c[3] {
             "const" | "static" => Kind::Const,
@@ -158,9 +192,15 @@ fn start_of(code: &str) -> Option<(Kind, String, bool)> {
             _ => Kind::Type,
         };
         // `#[macro_export]` stands on a line of its own and a macro has no `pub`: take each one as open to other crates.
-        return Some((kind, c[4].to_string(), public(&c) || &c[3] == "macro_rules!"));
+        return Some((
+            kind,
+            c[4].to_string(),
+            public(&c) || &c[3] == "macro_rules!",
+        ));
     }
-    re(&IMPL, r"^\s*(?:unsafe\s+)?impl\b")?.is_match(code).then(|| (Kind::Impl, String::new(), false))
+    re(&IMPL, r"^\s*(?:unsafe\s+)?impl\b")?
+        .is_match(code)
+        .then(|| (Kind::Impl, String::new(), false))
 }
 
 /// The type of an `impl` header, and true for `impl Trait for Type`.
@@ -179,9 +219,16 @@ fn impl_of(header: &str) -> (String, bool) {
         last = c;
     }
     let flat = flat.split(" where ").next().unwrap_or_default();
-    let (of_trait, ty) = flat.split_once(" for ").map_or((false, flat), |(_, t)| (true, t));
+    let (of_trait, ty) = flat
+        .split_once(" for ")
+        .map_or((false, flat), |(_, t)| (true, t));
     let ty = ty.rsplit("::").next().unwrap_or(ty);
-    (ty.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect(), of_trait)
+    (
+        ty.chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_')
+            .collect(),
+        of_trait,
+    )
 }
 
 struct Open {
@@ -213,11 +260,27 @@ pub fn items(text: &str) -> Vec<Item> {
                 start -= 1;
             }
             let holder = parent.map(|p| (out[p].kind, out[p].name.clone(), of_trait[p]));
-            let owner = holder.as_ref().filter(|h| matches!(h.0, Kind::Impl | Kind::Type)).map(|h| h.1.clone());
+            let owner = holder
+                .as_ref()
+                .filter(|h| matches!(h.0, Kind::Impl | Kind::Type))
+                .map(|h| h.1.clone());
             let public = public || holder.is_some_and(|h| h.2);
-            out.push(Item { kind, name, owner, public, start: start + 1, end: i + 1, parent });
+            out.push(Item {
+                kind,
+                name,
+                owner,
+                public,
+                start: start + 1,
+                end: i + 1,
+                parent,
+            });
             of_trait.push(kind == Kind::Type && code.contains("trait "));
-            open.push(Open { item: out.len() - 1, depth, opened: false, header: String::new() });
+            open.push(Open {
+                item: out.len() - 1,
+                depth,
+                opened: false,
+                header: String::new(),
+            });
             round = 0;
         } else if let Some(p) = parent.filter(|&p| !in_header && out[p].kind == Kind::Type)
             && open.last().is_some_and(|o| depth == o.depth + 1)
@@ -225,7 +288,15 @@ pub fn items(text: &str) -> Vec<Item> {
             && c.get(1).is_some()
         {
             let owner = Some(out[p].name.clone());
-            out.push(Item { kind: Kind::Field, name: c[3].to_string(), owner, public: c.get(2).is_none(), start: i + 1, end: i + 1, parent });
+            out.push(Item {
+                kind: Kind::Field,
+                name: c[3].to_string(),
+                owner,
+                public: c.get(2).is_none(),
+                start: i + 1,
+                end: i + 1,
+                parent,
+            });
             of_trait.push(false);
         }
         for ch in code.chars() {
@@ -238,7 +309,10 @@ pub fn items(text: &str) -> Vec<Item> {
                 '{' => {
                     depth += 1;
                     // The `{` of a value (`const X: T = T { .. };`) opens no body: such an item ends at its `;`.
-                    if let Some(o) = open.last_mut().filter(|o| !o.opened && out[o.item].kind != Kind::Const) {
+                    if let Some(o) = open
+                        .last_mut()
+                        .filter(|o| !o.opened && out[o.item].kind != Kind::Const)
+                    {
                         o.opened = true;
                         if out[o.item].kind == Kind::Impl {
                             let (name, tr) = impl_of(&o.header);
@@ -249,7 +323,10 @@ pub fn items(text: &str) -> Vec<Item> {
                 }
                 '}' => {
                     depth -= 1;
-                    if open.last().is_some_and(|o| depth <= o.depth && (o.opened || depth < o.depth)) {
+                    if open
+                        .last()
+                        .is_some_and(|o| depth <= o.depth && (o.opened || depth < o.depth))
+                    {
                         close(&mut open, &mut out, i);
                     }
                 }
@@ -259,7 +336,8 @@ pub fn items(text: &str) -> Vec<Item> {
                 _ => {}
             }
         }
-        if !code.trim().is_empty() && open.last().is_some_and(|o| !o.opened)
+        if !code.trim().is_empty()
+            && open.last().is_some_and(|o| !o.opened)
             && let Some(o) = open.last_mut()
         {
             o.header.push(' ');
@@ -297,7 +375,9 @@ pub fn touched(text: &str, items: &[Item], ranges: &[(usize, usize)]) -> Vec<usi
             if lines.get(n.wrapping_sub(1)).is_none_or(|l| no_code(l)) {
                 continue;
             }
-            let Some(mut at) = items.iter().rposition(|t| t.start <= n && n <= t.end) else { continue };
+            let Some(mut at) = items.iter().rposition(|t| t.start <= n && n <= t.end) else {
+                continue;
+            };
             let mut up = items[at].parent;
             while let Some(p) = up {
                 if items[p].kind == Kind::Fn {
@@ -318,7 +398,9 @@ pub fn touched(text: &str, items: &[Item], ranges: &[(usize, usize)]) -> Vec<usi
 pub fn in_test_mod(items: &[Item], at: usize) -> bool {
     let mut up = items[at].parent;
     while let Some(p) = up {
-        if items[p].kind == Kind::Mod && (items[p].name == "tests" || items[p].name.ends_with("_tests")) {
+        if items[p].kind == Kind::Mod
+            && (items[p].name == "tests" || items[p].name.ends_with("_tests"))
+        {
             return true;
         }
         up = items[p].parent;

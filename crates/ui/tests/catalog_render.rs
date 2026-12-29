@@ -49,7 +49,11 @@ fn discover_projects(root: &Path) -> Vec<CatalogProject> {
     families.sort();
     let mut out = Vec::new();
     for fam in families {
-        let family = fam.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+        let family = fam
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_owned();
         let mut cases: Vec<PathBuf> = fs::read_dir(&fam)
             .unwrap_or_else(|e| panic!("read {}: {e}", fam.display()))
             .filter_map(Result::ok)
@@ -58,10 +62,18 @@ fn discover_projects(root: &Path) -> Vec<CatalogProject> {
             .collect();
         cases.sort();
         for case_dir in cases {
-            let name = case_dir.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+            let name = case_dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
             let project = case_dir.join(format!("{name}.camproj"));
             if project.is_file() {
-                out.push(CatalogProject { family: family.clone(), name, project });
+                out.push(CatalogProject {
+                    family: family.clone(),
+                    name,
+                    project,
+                });
             }
         }
     }
@@ -116,7 +128,9 @@ fn scene_parts(state: &State) -> Vec<GpuPart> {
 
 fn open_and_frame(project: &Path) -> State {
     let mut state = State::new();
-    state.pending.push_back(CommandKind::OpenProjectFile(project.to_path_buf()));
+    state
+        .pending
+        .push_back(CommandKind::OpenProjectFile(project.to_path_buf()));
     state.drain_actions();
     assert!(
         state.status.starts_with("opened"),
@@ -159,29 +173,53 @@ fn render_png(
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("catalog-screenshot-frame"),
     });
-    view.render(queue, &mut enc, &mvp, cam.eye_f32(), DisplayMode::ShadedEdges);
+    view.render(
+        queue,
+        &mut enc,
+        &mvp,
+        cam.eye_f32(),
+        DisplayMode::ShadedEdges,
+    );
     queue.submit([enc.finish()]);
     let (rgba, w, h) = view.snapshot_rgba(device, queue)?;
     let bg = rgba.first_chunk::<4>().copied()?;
-    let non_bg = rgba.as_chunks::<4>().0.iter().filter(|px| **px != bg).count();
-    assert!(non_bg > 200, "rendered catalog screenshot is blank ({non_bg} non-bg pixels)");
+    let non_bg = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| **px != bg)
+        .count();
+    assert!(
+        non_bg > 200,
+        "rendered catalog screenshot is blank ({non_bg} non-bg pixels)"
+    );
     let img = RgbaImage::from_raw(w, h, rgba)?;
     let mut buf = Cursor::new(Vec::new());
-    img.write_to(&mut buf, ImageFormat::Png).expect("encode PNG");
+    img.write_to(&mut buf, ImageFormat::Png)
+        .expect("encode PNG");
     Some(buf.into_inner())
 }
 
 #[test]
 fn catalog_capture_starts_blank_and_selects_one_operation() {
-    let mut state = open_and_frame(&repo_root().join("examples/catalog/2d/first-part/first-part.camproj"));
-    assert!(!state.show_all_paths, "catalog captures must show only the selected operation");
+    let mut state =
+        open_and_frame(&repo_root().join("examples/catalog/2d/first-part/first-part.camproj"));
+    assert!(
+        !state.show_all_paths,
+        "catalog captures must show only the selected operation"
+    );
     state.pending.push_back(CommandKind::Select(None));
     state.drain_actions();
     assert!(interact::toolpath_lines(&state).is_empty());
     for (name, _) in setup::operation_order(&state.world) {
-        state.pending.push_back(CommandKind::Select(Some(name.clone())));
+        state
+            .pending
+            .push_back(CommandKind::Select(Some(name.clone())));
         state.drain_actions();
-        assert!(!interact::toolpath_lines(&state).is_empty(), "missing path for {name}");
+        assert!(
+            !interact::toolpath_lines(&state).is_empty(),
+            "missing path for {name}"
+        );
     }
 }
 
@@ -189,13 +227,31 @@ fn catalog_capture_starts_blank_and_selects_one_operation() {
 fn catalog_cases_open_and_frame_cleanly() {
     let root = repo_root();
     let cases = discover_projects(&root);
-    assert!(!cases.is_empty(), "expected at least one catalog project under examples/catalog/");
+    assert!(
+        !cases.is_empty(),
+        "expected at least one catalog project under examples/catalog/"
+    );
     for case in &cases {
         let mut state = open_and_frame(&case.project);
         state.show_all_paths = true;
-        assert!(state.cam.dist.is_finite() && state.cam.dist > 0.0, "{}/{}: invalid cam", case.family, case.name);
-        assert!(!scene_parts(&state).is_empty(), "{}/{}: empty scene parts", case.family, case.name);
-        assert!(!interact::toolpath_lines(&state).is_empty(), "{}/{}: empty toolpath overlay", case.family, case.name);
+        assert!(
+            state.cam.dist.is_finite() && state.cam.dist > 0.0,
+            "{}/{}: invalid cam",
+            case.family,
+            case.name
+        );
+        assert!(
+            !scene_parts(&state).is_empty(),
+            "{}/{}: empty scene parts",
+            case.family,
+            case.name
+        );
+        assert!(
+            !interact::toolpath_lines(&state).is_empty(),
+            "{}/{}: empty toolpath overlay",
+            case.family,
+            case.name
+        );
     }
 }
 
@@ -207,9 +263,16 @@ fn render_all_catalog_screenshots() {
     let filter = std::env::var("CAMCRAFT_CATALOG_CASE").ok();
     let cases: Vec<CatalogProject> = discover_projects(&root)
         .into_iter()
-        .filter(|c| filter.as_deref().is_none_or(|want| format!("{}/{}", c.family, c.name) == want))
+        .filter(|c| {
+            filter
+                .as_deref()
+                .is_none_or(|want| format!("{}/{}", c.family, c.name) == want)
+        })
         .collect();
-    assert!(!cases.is_empty(), "no catalog cases matched filter {filter:?}");
+    assert!(
+        !cases.is_empty(),
+        "no catalog cases matched filter {filter:?}"
+    );
 
     let gpu = match camcraft_ui::headless_gpu::device_for_test("catalog_render") {
         Ok(Some(g)) => g,
@@ -222,7 +285,8 @@ fn render_all_catalog_screenshots() {
         let parts = scene_parts(&state);
         let mut shots = vec![("0-blank".to_owned(), None)];
         for (index, (name, _)) in setup::operation_order(&state.world).into_iter().enumerate() {
-            let slug: String = name.chars()
+            let slug: String = name
+                .chars()
                 .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
                 .collect();
             shots.push((format!("{}-{slug}", index + 1), Some(name)));
@@ -234,10 +298,17 @@ fn render_all_catalog_screenshots() {
             state.drain_actions();
             let paths = interact::toolpath_overlay(&state);
             let bytes = render_png(&gpu.device, &gpu.queue, &parts, &paths, &state.cam)
-                .unwrap_or_else(|| panic!("readback failed for {}/{}: {shot}", case.family, case.name));
+                .unwrap_or_else(|| {
+                    panic!("readback failed for {}/{}: {shot}", case.family, case.name)
+                });
             let dest = dir.join(format!("{shot}.png"));
             fs::write(&dest, bytes).unwrap_or_else(|e| panic!("write {}: {e}", dest.display()));
-            println!("rendered {}/{} -> {}", case.family, case.name, dest.display());
+            println!(
+                "rendered {}/{} -> {}",
+                case.family,
+                case.name,
+                dest.display()
+            );
         }
     }
 }

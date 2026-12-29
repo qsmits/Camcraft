@@ -15,11 +15,12 @@
 
 use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
-use camcraft_sim::geometry::{cube, Point3};
-use camcraft_sim::stock_sim::preview::{pack_cut, pack_field, LatticeMeta};
+use camcraft_sim::geometry::{Point3, cube};
+use camcraft_sim::stock_sim::preview::{LatticeMeta, pack_cut, pack_field};
 use camcraft_sim::stock_sim::{
-    cpu_layer_cutter, from_ordered_bits, layer_tool, twin_refusal, merge_max, ordered_bits, partial_move, run_twin, run_twin_items_onto,
-    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, ARC_TWIN_SAG_CELLS, UP32,
+    ARC_TWIN_SAG_CELLS, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, UP32,
+    cpu_layer_cutter, from_ordered_bits, layer_tool, merge_max, ordered_bits, partial_move,
+    run_twin, run_twin_items_onto, twin_cut, twin_items, twin_refusal, twin_work,
 };
 
 mod gpu_fixtures;
@@ -34,13 +35,22 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn feed(from: Point3, to: Point3) -> Move {
-    Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
+    Move {
+        rotary: None,
+        kind: MoveKind::Feed,
+        from,
+        to,
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+    }
 }
 
 /// A 16 x 16 x 8 block on a cell that is not a power of two (0.7),
 /// so the tile-relative rounding is real; band 4 -> cap 2.8.
 fn block() -> (SdfField, LatticeMeta) {
-    let f = SdfField::from_mesh(&cube(p(0.0, 0.0, 0.0), p(16.0, 16.0, 8.0)).facets, 0.7, 4).expect("the block builds");
+    let f = SdfField::from_mesh(&cube(p(0.0, 0.0, 0.0), p(16.0, 16.0, 8.0)).facets, 0.7, 4)
+        .expect("the block builds");
     let meta = pack_field(&f).expect("the block packs").meta;
     (f, meta)
 }
@@ -61,7 +71,14 @@ fn program() -> Vec<Move> {
 
 /// An XY arc feed about `(cx, cy)`.
 fn arc(from: Point3, to: Point3, cx: f64, cy: f64, ccw: bool) -> Move {
-    Move { arc: Some(ArcMove { center: Point2::new(cx, cy), ccw, plane: ArcPlane::Xy }), ..feed(from, to) }
+    Move {
+        arc: Some(ArcMove {
+            center: Point2::new(cx, cy),
+            ccw,
+            plane: ArcPlane::Xy,
+        }),
+        ..feed(from, to)
+    }
 }
 
 /// XY arcs about the block's middle (#2628): a level CCW quarter, a
@@ -77,12 +94,26 @@ fn arc_program() -> Vec<Move> {
 }
 
 const BALL: SdfTool = SdfTool::Ball { r: 2.5 };
-const FLAT: SdfTool = SdfTool::Flat { r: 3.0, flank: 10.0 };
+const FLAT: SdfTool = SdfTool::Flat {
+    r: 3.0,
+    flank: 10.0,
+};
 // #2628: the other tools of revolution and the shanked ball
 const TAPER: SdfTool = SdfTool::Taper { r: 6.0, cot: 0.5 }; // a wide (127 degree) V-bit: enough deep cells
-const DRILL: SdfTool = SdfTool::Drill { r: 2.5, cot: 0.6, flank: 10.0 }; // about 118 degrees
-const BULL: SdfTool = SdfTool::BullNose { r: 3.0, corner: 1.0, flank: 10.0 };
-const SHANKED: SdfTool = SdfTool::Shanked { r: 2.5, shank: 10.0 };
+const DRILL: SdfTool = SdfTool::Drill {
+    r: 2.5,
+    cot: 0.6,
+    flank: 10.0,
+}; // about 118 degrees
+const BULL: SdfTool = SdfTool::BullNose {
+    r: 3.0,
+    corner: 1.0,
+    flank: 10.0,
+};
+const SHANKED: SdfTool = SdfTool::Shanked {
+    r: 2.5,
+    shank: 10.0,
+};
 
 /// The f64 reference: the field's own cut, packed (f64 -> f32 rounds
 /// to nearest, which keeps order, so the one-sided bound stays exact).
@@ -118,8 +149,14 @@ fn parity_on(tool: SdfTool, moves: &[Move], slack: f32) {
     for (n, (g, w)) in got.iter().zip(want.iter()).enumerate() {
         assert!(g.is_finite() && w.is_finite(), "texel {n}: {g} / {w}");
         let (g, w) = (g.max(-cap), w.max(-cap));
-        assert!(g <= w, "texel {n}: the twin removes more than the f64 cut: {g} > {w}");
-        assert!(g >= w - tol, "texel {n}: the twin lags the f64 cut by more than {tol}: {g} < {w}");
+        assert!(
+            g <= w,
+            "texel {n}: the twin removes more than the f64 cut: {g} > {w}"
+        );
+        assert!(
+            g >= w - tol,
+            "texel {n}: the twin lags the f64 cut by more than {tol}: {g} < {w}"
+        );
         if w > -cap {
             claimed += 1;
         }
@@ -130,7 +167,10 @@ fn parity_on(tool: SdfTool, moves: &[Move], slack: f32) {
     // fixture sanity: the program claims many cells, and many of them
     // lie more than 1 mm inside the swept solid (the ball's 2.5 mm
     // radius never reaches the 2.8 mm cap, so "full" is no test here)
-    assert!(claimed > 200 && deep > 200, "{tool:?}: {claimed} claimed and {deep} deep texels");
+    assert!(
+        claimed > 200 && deep > 200,
+        "{tool:?}: {claimed} claimed and {deep} deep texels"
+    );
 }
 
 #[test]
@@ -151,10 +191,19 @@ fn the_ordered_key_keeps_the_order_of_negative_zero_and_positive() {
         f32::INFINITY,
     ];
     for w in vals.windows(2) {
-        assert!(ordered_bits(w[0]) < ordered_bits(w[1]), "{} vs {}", w[0], w[1]);
+        assert!(
+            ordered_bits(w[0]) < ordered_bits(w[1]),
+            "{} vs {}",
+            w[0],
+            w[1]
+        );
     }
     for v in vals {
-        assert_eq!(from_ordered_bits(ordered_bits(v)).to_bits(), v.to_bits(), "round trip of {v}");
+        assert_eq!(
+            from_ordered_bits(ordered_bits(v)).to_bits(),
+            v.to_bits(),
+            "round trip of {v}"
+        );
     }
 }
 
@@ -170,7 +219,10 @@ fn the_batch_answers_bit_for_bit_in_any_move_order() {
         rot.rotate_left(2);
         for other in [rev, rot] {
             let got = twin_cut(&other, &tool, &meta).expect("the twin cuts");
-            let same = base.iter().zip(got.iter()).all(|(a, b)| a.to_bits() == b.to_bits());
+            let same = base
+                .iter()
+                .zip(got.iter())
+                .all(|(a, b)| a.to_bits() == b.to_bits());
             assert!(same, "{tool:?}: the move order changed the result");
         }
     }
@@ -182,14 +234,28 @@ fn the_work_list_covers_every_claimed_cell_inside_its_bricks() {
     let mut moves = program();
     moves.push(feed(p(200.0, 200.0, 5.0), p(210.0, 200.0, 5.0))); // outside the lattice
     let work = twin_work(&moves, &FLAT, &meta).expect("the work list");
-    assert_eq!(work.chords.len(), 5, "four feeds and the far feed; the rapid has no chord");
-    assert!(work.items.iter().all(|w| w.chord != 4), "the far feed touches no brick");
-    assert!(work.items.windows(2).all(|w| (w[0].brick, w[0].chord) < (w[1].brick, w[1].chord)));
+    assert_eq!(
+        work.chords.len(),
+        5,
+        "four feeds and the far feed; the rapid has no chord"
+    );
+    assert!(
+        work.items.iter().all(|w| w.chord != 4),
+        "the far feed touches no brick"
+    );
+    assert!(
+        work.items
+            .windows(2)
+            .all(|w| (w[0].brick, w[0].chord) < (w[1].brick, w[1].chord))
+    );
     let hi = |a: usize| meta.origin[a] + meta.dims[a] as i32 - 1;
     for w in &work.items {
         for a in 0..3 {
             let b0 = w.brick[a] * 8;
-            assert!(b0 <= w.lo[a] && w.lo[a] <= w.hi[a] && w.hi[a] <= b0 + 7, "{w:?}");
+            assert!(
+                b0 <= w.lo[a] && w.lo[a] <= w.hi[a] && w.hi[a] <= b0 + 7,
+                "{w:?}"
+            );
             assert!(meta.origin[a] <= w.lo[a] && w.hi[a] <= hi(a), "{w:?}");
         }
     }
@@ -205,7 +271,10 @@ fn the_work_list_covers_every_claimed_cell_inside_its_bricks() {
             meta.origin[1] + (n / dx % dy) as i32,
             meta.origin[2] + (n / (dx * dy)) as i32,
         ];
-        let covered = work.items.iter().any(|w| (0..3).all(|a| w.lo[a] <= key[a] && key[a] <= w.hi[a]));
+        let covered = work
+            .items
+            .iter()
+            .any(|w| (0..3).all(|a| w.lo[a] <= key[a] && key[a] <= w.hi[a]));
         assert!(covered, "claimed cell {key:?} is in no work item");
     }
 }
@@ -213,7 +282,9 @@ fn the_work_list_covers_every_claimed_cell_inside_its_bricks() {
 fn refusal(moves: &[Move], tool: &SdfTool, needle: &str) {
     let (_, meta) = block();
     match twin_cut(moves, tool, &meta) {
-        Err(StockError::Invalid(msg)) => assert!(msg.contains(needle), "{msg:?} does not name {needle:?}"),
+        Err(StockError::Invalid(msg)) => {
+            assert!(msg.contains(needle), "{msg:?} does not name {needle:?}")
+        }
         other => panic!("expected a refusal naming {needle:?}, got {other:?}"),
     }
 }
@@ -221,12 +292,34 @@ fn refusal(moves: &[Move], tool: &SdfTool, needle: &str) {
 #[test]
 fn degenerate_input_refuses_with_a_clean_error() {
     let ok = [feed(p(2.0, 2.0, 5.0), p(9.0, 2.0, 5.0))];
-    refusal(&[feed(p(4.0, 4.0, 5.0), p(4.0, 4.0, 5.0))], &BALL, "zero-length");
+    refusal(
+        &[feed(p(4.0, 4.0, 5.0), p(4.0, 4.0, 5.0))],
+        &BALL,
+        "zero-length",
+    );
     refusal(&ok, &SdfTool::Ball { r: 0.0 }, "radius");
-    refusal(&ok, &SdfTool::Flat { r: 0.0, flank: 10.0 }, "radius");
+    refusal(
+        &ok,
+        &SdfTool::Flat {
+            r: 0.0,
+            flank: 10.0,
+        },
+        "radius",
+    );
     refusal(&ok, &SdfTool::Ball { r: f64::NAN }, "radius");
-    refusal(&ok, &SdfTool::Flat { r: 3.0, flank: f64::NAN }, "flank");
-    refusal(&[feed(p(f64::NAN, 2.0, 5.0), p(9.0, 2.0, 5.0))], &FLAT, "non-finite");
+    refusal(
+        &ok,
+        &SdfTool::Flat {
+            r: 3.0,
+            flank: f64::NAN,
+        },
+        "flank",
+    );
+    refusal(
+        &[feed(p(f64::NAN, 2.0, 5.0), p(9.0, 2.0, 5.0))],
+        &FLAT,
+        "non-finite",
+    );
     // #2628 S4: a tilted straight move cuts (`tilted.rs`); a zero
     // axis is no direction, and an arc on a tilted tool has no twin
     let mut no_axis = ok[0];
@@ -238,9 +331,16 @@ fn degenerate_input_refuses_with_a_clean_error() {
     // #2628: an XZ arc keeps its refusal; an arc with its centre on
     // its ends has no radius
     let mut xz = arc(p(4.0, 8.0, 5.0), p(12.0, 8.0, 5.0), 8.0, 8.0, true);
-    xz.arc = xz.arc.map(|a| ArcMove { plane: ArcPlane::Xz, ..a });
+    xz.arc = xz.arc.map(|a| ArcMove {
+        plane: ArcPlane::Xz,
+        ..a
+    });
     refusal(&[xz], &BALL, "XZ or YZ arc");
-    refusal(&[arc(p(4.0, 8.0, 5.0), p(4.0, 8.0, 3.0), 4.0, 8.0, true)], &FLAT, "degenerate arc");
+    refusal(
+        &[arc(p(4.0, 8.0, 5.0), p(4.0, 8.0, 3.0), 4.0, 8.0, true)],
+        &FLAT,
+        "degenerate arc",
+    );
 }
 
 #[test]
@@ -249,7 +349,9 @@ fn every_other_tool_refuses_by_name() {
     // #2628: the dovetail head cuts now (`undercut`); the lathe is the
     // field's own sweep and keeps its refusal
     let profile = camcraft_sim::stock_sim::LatheProfile::Nose { radius: 0.4 };
-    let lathe = SdfTool::Lathe { profile, axis: camcraft_sim::stock_sim::LatheAxis::Z };
+    let lathe = SdfTool::Lathe {
+        profile,
+        axis: camcraft_sim::stock_sim::LatheAxis::Z,
+    };
     refusal(&ok, &lathe, "lathe");
 }
-

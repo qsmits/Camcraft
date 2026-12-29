@@ -10,8 +10,8 @@ use camcraft_app::commands::SetSetupPost;
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::PostRef;
 use camcraft_app::setup_post_options;
-use egui::accesskit::Role;
 use egui::Vec2;
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::post_dialog_keys_tests::frame;
@@ -23,27 +23,39 @@ use crate::state::CommandKind;
 fn apply_stays_put_while_a_posts_options_overflow_the_list() {
     let mut state = postable_face();
     let post = PostRef::Named("Doosan DNM".into());
-    state.history.execute(&state.world,
-        SetSetupPost::new(&state.world, "Setup1", Some(post.clone())).expect("own post"));
+    state.history.execute(
+        &state.world,
+        SetSetupPost::new(&state.world, "Setup1", Some(post.clone())).expect("own post"),
+    );
     state.pending.push_back(CommandKind::PostProgramDialog);
     state.drain_actions();
     let dlg = state.post_dialog.as_mut().expect("dialog");
     assert_eq!(dlg.post, post, "the dialog shows the setup's own post");
-    dlg.values.insert("writeVersion".into(), OptionValue::Bool(true));
+    dlg.values
+        .insert("writeVersion".into(), OptionValue::Bool(true));
     // The Doosan post declares 16 options, more than the body holds.
-    let mut h = Harness::builder().with_size(Vec2::new(1100.0, 1100.0)).build_ui_state(frame, state);
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1100.0, 1100.0))
+        .build_ui_state(frame, state);
     h.run();
     let settled = h.get_by_role_and_label(Role::Button, "Apply").rect();
     for n in 1..=3 {
         h.run_steps(1);
         let now = h.get_by_role_and_label(Role::Button, "Apply").rect();
-        assert_eq!(now, settled, "Apply moved on frame {n} after the dialog settled");
+        assert_eq!(
+            now, settled,
+            "Apply moved on frame {n} after the dialog settled"
+        );
     }
     h.get_by_role_and_label(Role::Button, "Apply").click();
     h.run_steps(2);
     let doc = setup_post_options::script_document(&h.state().world);
     let key = setup_post_options::post_key(&post);
-    assert_eq!(doc.for_post(&key).get("writeVersion"), Some(&OptionValue::Bool(true)), "the click on Apply applies the option");
+    assert_eq!(
+        doc.for_post(&key).get("writeVersion"),
+        Some(&OptionValue::Bool(true)),
+        "the click on Apply applies the option"
+    );
 }
 
 /// A Doosan dialog on a screen too low for its 16 options, with the program
@@ -51,23 +63,31 @@ fn apply_stays_put_while_a_posts_options_overflow_the_list() {
 fn doosan(number: &str) -> Harness<'static, crate::state::State> {
     let mut state = postable_face();
     let post = PostRef::Named("Doosan DNM".into());
-    state.history.execute(&state.world,
-        SetSetupPost::new(&state.world, "Setup1", Some(post)).expect("own post"));
+    state.history.execute(
+        &state.world,
+        SetSetupPost::new(&state.world, "Setup1", Some(post)).expect("own post"),
+    );
     state.pending.push_back(CommandKind::PostProgramDialog);
     state.drain_actions();
     state.post_dialog.as_mut().expect("dialog").program_number = number.into();
-    let mut h = Harness::builder().with_size(Vec2::new(1100.0, 700.0)).build_ui_state(frame, state);
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1100.0, 700.0))
+        .build_ui_state(frame, state);
     h.run();
     h
 }
 
 fn number_top(h: &Harness<'static, crate::state::State>) -> f32 {
-    h.get_by_role_and_label(Role::TextInput, "Program number").rect().top()
+    h.get_by_role_and_label(Role::TextInput, "Program number")
+        .rect()
+        .top()
 }
 
 /// Scroll the body down with the wheel, the pointer over it.
 fn scroll_down(h: &mut Harness<'static, crate::state::State>) {
-    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(550.0, 350.0)));
+    h.input_mut()
+        .events
+        .push(egui::Event::PointerMoved(egui::pos2(550.0, 350.0)));
     h.input_mut().events.push(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -600.0),
@@ -88,9 +108,15 @@ fn the_body_keeps_its_scroll_offset_between_frames() {
     // The wheel scrolls with an animation: let it settle first.
     h.run_steps(40);
     let scrolled = number_top(&h);
-    assert!(scrolled < before - 10.0, "the wheel scrolled the body: {before} -> {scrolled}");
+    assert!(
+        scrolled < before - 10.0,
+        "the wheel scrolled the body: {before} -> {scrolled}"
+    );
     h.run_steps(4);
-    assert!((number_top(&h) - scrolled).abs() < 0.5, "the offset survives the next frames");
+    assert!(
+        (number_top(&h) - scrolled).abs() < 0.5,
+        "the offset survives the next frames"
+    );
 }
 
 /// A refusal before posting is visible with the body scrolled to the bottom:
@@ -103,13 +129,27 @@ fn a_refusal_stays_visible_while_the_body_is_scrolled() {
     assert!(number_top(&h) < before - 10.0, "the body is scrolled");
     h.get_by_role_and_label(Role::Button, "Post…").click();
     h.run_steps(3);
-    assert!(h.state().post_dialog.is_some(), "a refused post leaves the dialog open");
-    assert!(h.state().pending.is_empty(), "a refused post queues nothing");
-    let msg = h.get_by_label_contains("Program number must be an integer").rect();
+    assert!(
+        h.state().post_dialog.is_some(),
+        "a refused post leaves the dialog open"
+    );
+    assert!(
+        h.state().pending.is_empty(),
+        "a refused post queues nothing"
+    );
+    let msg = h
+        .get_by_label_contains("Program number must be an integer")
+        .rect();
     let post = h.get_by_role_and_label(Role::Button, "Post…").rect();
     let screen = h.ctx.content_rect();
-    assert!(screen.contains_rect(msg), "the refusal {msg:?} is on screen {screen:?}");
+    assert!(
+        screen.contains_rect(msg),
+        "the refusal {msg:?} is on screen {screen:?}"
+    );
     // #6191: the "footer row within 30 px" pin left; the refusal and Post
     // stay on the screen.
-    assert!(screen.contains_rect(post), "Post {post:?} is on screen {screen:?}");
+    assert!(
+        screen.contains_rect(post),
+        "Post {post:?} is on screen {screen:?}"
+    );
 }

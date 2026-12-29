@@ -8,7 +8,9 @@ use super::turn::{drill_holes, upright_drill};
 use super::turn_pattern::{notes, patterned};
 use super::*;
 use camcraft_app::commands::turn_places::VERSION as NOTE;
-use camcraft_app::commands::{ImportFixture, MarkOperationReviewed, SetSetupProbeWorkOffset, UpdateModel};
+use camcraft_app::commands::{
+    ImportFixture, MarkOperationReviewed, SetSetupProbeWorkOffset, UpdateModel,
+};
 use camcraft_app::project::{open, save_text};
 use camcraft_app::setup;
 
@@ -21,20 +23,35 @@ pub(super) fn turned(deg: f64) -> Vec<Triangle> {
 /// The plate mirrored in X: the two holes change places here too.
 fn mirrored() -> Vec<Triangle> {
     let p = |q: Point3| Point3::new(-q.x, q.y, q.z);
-    target().into_iter().map(|t| Triangle::new(p(t.a), p(t.c), p(t.b))).collect()
+    target()
+        .into_iter()
+        .map(|t| Triangle::new(p(t.a), p(t.c), p(t.b)))
+        .collect()
 }
 
 pub(super) fn update(world: &World, h: &mut History, name: &str, tris: Vec<Triangle>) {
-    h.execute(world, UpdateModel::new(world, name, Mesh::from_facets(tris)).expect("the new version"));
+    h.execute(
+        world,
+        UpdateModel::new(world, name, Mesh::from_facets(tris)).expect("the new version"),
+    );
 }
 
 pub(super) fn post(world: &World, h: &mut History) -> Result<String, String> {
-    h.execute(world, GenerateOperation::new(world, "Cut").expect("the operation generates"));
-    posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
+    h.execute(
+        world,
+        GenerateOperation::new(world, "Cut").expect("the operation generates"),
+    );
+    posting::post_setup_unwritten(world)
+        .map(|p| p.program)
+        .map_err(|e| e.to_string())
 }
 
 pub(super) fn own_notes(world: &World, op: &str) -> Vec<String> {
-    model::operation_meta_of(world, &model::find_by_name(world, op).expect("the operation")).needs_review
+    model::operation_meta_of(
+        world,
+        &model::find_by_name(world, op).expect("the operation"),
+    )
+    .needs_review
 }
 
 /// The Drill of the issue on the hole at X-20 alone, in no folder.
@@ -47,28 +64,51 @@ fn one_hole() -> (World, History) {
 fn keep_left(world: &World, h: &mut History) {
     let entity = model::find_by_name(world, "Cut").expect("op");
     let mut op = model::operation_of(world, &entity).expect("params");
-    let OpParams::Drill { holes, .. } = &mut op.params else { panic!("expected Drill") };
+    let OpParams::Drill { holes, .. } = &mut op.params else {
+        panic!("expected Drill")
+    };
     holes.retain(|q| q.xy.x < 0.0);
     assert_eq!(holes.len(), 1, "the hole at X-20");
-    h.execute(world, EditOperationParams::new(world, "Cut", op.params).expect("one hole"));
+    h.execute(
+        world,
+        EditOperationParams::new(world, "Cut", op.params).expect("one hole"),
+    );
 }
 
 /// The hold of one new version, its review and its undo.
 fn assert_asks(world: &World, h: &mut History, tris: Vec<Triangle>, what: &str) {
-    let before = post(world, h).unwrap_or_else(|why| panic!("{what}: posts before the new version: {why}"));
+    let before =
+        post(world, h).unwrap_or_else(|why| panic!("{what}: posts before the new version: {why}"));
     let holes = drill_holes(world);
     update(world, h, "part", tris);
     assert_eq!(drill_holes(world), holes, "{what}: the list is not guessed");
     let why = post(world, h).expect_err("the hole can be a different one");
     assert_eq!(own_notes(world, "Cut"), [NOTE], "{what}");
-    assert!(why.contains("Cut") && why.contains(NOTE), "{what}: the operation is named: {why}");
-    h.execute(world, MarkOperationReviewed::new(world, "Cut").expect("a note, not a refusal"));
+    assert!(
+        why.contains("Cut") && why.contains(NOTE),
+        "{what}: the operation is named: {why}"
+    );
+    h.execute(
+        world,
+        MarkOperationReviewed::new(world, "Cut").expect("a note, not a refusal"),
+    );
     assert!(notes(world, "Cut").is_empty(), "{what}: reviewed");
     assert!(h.undo(world), "the review");
-    assert_eq!(own_notes(world, "Cut"), [NOTE], "{what}: undo of the review");
+    assert_eq!(
+        own_notes(world, "Cut"),
+        [NOTE],
+        "{what}: undo of the review"
+    );
     assert!(h.undo(world) && h.undo(world), "the path and the version");
-    assert!(notes(world, "Cut").is_empty(), "{what}: undo removes the hold");
-    assert_eq!(post(world, h).expect("posts after undo"), before, "{what}: the old shape, the old program");
+    assert!(
+        notes(world, "Cut").is_empty(),
+        "{what}: undo removes the hold"
+    );
+    assert_eq!(
+        post(world, h).expect("posts after undo"),
+        before,
+        "{what}: the old shape, the old program"
+    );
 }
 
 /// The steps of the issue: on `main` each of these posted the old program.
@@ -93,8 +133,13 @@ fn a_new_version_holds_a_drill_in_a_folder_of_one_copy() {
 fn a_new_version_holds_a_drill_on_a_stock_copy() {
     let (p, tool) = params(OpType::Drill);
     let (world, mut h) = document(Case::Baked, tool);
-    let from_model = StockShape::FromModel { source: "part".into() };
-    h.execute(&world, SetStock::new(&world, from_model, Default::default()).expect("stock copy of the part"));
+    let from_model = StockShape::FromModel {
+        source: "part".into(),
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, from_model, Default::default()).expect("stock copy of the part"),
+    );
     detected(&world, &mut h, "Cut", tool, &SrcRef::Stock, p).expect("holes of the stock copy");
     keep_left(&world, &mut h);
     update(&world, &mut h, "part", turned(180.0));
@@ -113,9 +158,16 @@ fn each_kind_that_stores_a_place_asks() {
         let (p, tool) = params(kind);
         let (world, mut h) = document(Case::Baked, tool);
         let src = SrcRef::Entity("part".into());
-        h.execute(&world, CreateOperation::new(&world, "Cut", tool, src.clone(), p.clone()).expect("create"));
-        let found = operation::detect_holes(&world, "Cut", &p, Some("Setup1"), &src).expect("two upright holes");
-        h.execute(&world, EditOperationParams::new(&world, "Cut", found.params).expect("the list"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Cut", tool, src.clone(), p.clone()).expect("create"),
+        );
+        let found = operation::detect_holes(&world, "Cut", &p, Some("Setup1"), &src)
+            .expect("two upright holes");
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "Cut", found.params).expect("the list"),
+        );
         update(&world, &mut h, "part", turned(180.0));
         assert_eq!(own_notes(&world, "Cut"), [NOTE], "{kind:?}");
     }
@@ -123,11 +175,25 @@ fn each_kind_that_stores_a_place_asks() {
     for src in [SrcRef::Entity("part".into()), SrcRef::Stock] {
         let (world, mut h) = document(Case::Baked, tool);
         let slot = retype_params(&contour_params(), OpType::Slot as usize);
-        h.execute(&world, CreateOperation::new(&world, "Slot", tool, src.clone(), slot).expect("slot"));
-        h.execute(&world, CreateOperation::new(&world, "Outside", tool, src.clone(), contour_params()).expect("contour"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Slot", tool, src.clone(), slot).expect("slot"),
+        );
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Outside", tool, src.clone(), contour_params())
+                .expect("contour"),
+        );
         update(&world, &mut h, "part", turned(180.0));
-        assert_eq!(own_notes(&world, "Slot"), [NOTE], "{src:?}: a slot stores its two ends");
-        assert!(own_notes(&world, "Outside").is_empty(), "{src:?}: a contour reads the new shape");
+        assert_eq!(
+            own_notes(&world, "Slot"),
+            [NOTE],
+            "{src:?}: a slot stores its two ends"
+        );
+        assert!(
+            own_notes(&world, "Outside").is_empty(),
+            "{src:?}: a contour reads the new shape"
+        );
     }
 }
 
@@ -140,18 +206,34 @@ fn a_new_version_that_moves_no_place_asks_nothing() {
     update(&world, &mut h, "part", target());
     assert!(notes(&world, "Cut").is_empty(), "the same shape");
     assert_eq!(post(&world, &mut h).expect("still posts"), before);
-    h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(target())));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("other", Mesh::from_facets(target())),
+    );
     update(&world, &mut h, "other", turned(90.0));
-    assert!(notes(&world, "Cut").is_empty(), "the operation does not cut the other model");
+    assert!(
+        notes(&world, "Cut").is_empty(),
+        "the operation does not cut the other model"
+    );
     // A slot on the box stock takes its places from the part, not from a vise beside it.
     let tool = "EM-0400-2FL";
     let (world, mut h) = document(Case::Baked, tool);
     let beside = |tris| moved(tris, Point3::new(200.0, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
     let vise = |tris| ImportModel::from_mesh("Vise", Mesh::from_facets(beside(tris)));
-    h.execute(&world, ImportFixture::new(&world, vise(target()), None).expect("fixture"));
+    h.execute(
+        &world,
+        ImportFixture::new(&world, vise(target()), None).expect("fixture"),
+    );
     let slot = retype_params(&contour_params(), OpType::Slot as usize);
-    h.execute(&world, CreateOperation::new(&world, "Slot", tool, SrcRef::Stock, slot).expect("slot"));
-    h.execute(&world, ImportFixture::new(&world, vise(turned(180.0)), None).expect("a new version of the fixture"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Slot", tool, SrcRef::Stock, slot).expect("slot"),
+    );
+    h.execute(
+        &world,
+        ImportFixture::new(&world, vise(turned(180.0)), None)
+            .expect("a new version of the fixture"),
+    );
     assert!(own_notes(&world, "Slot").is_empty(), "a fixture");
 }
 
@@ -162,18 +244,34 @@ fn the_hold_stays_in_the_file_and_through_an_edit() {
     let (world, mut h) = one_hole();
     update(&world, &mut h, "part", turned(180.0));
     update(&world, &mut h, "part", mirrored());
-    assert_eq!(own_notes(&world, "Cut"), [NOTE], "one note for two versions");
+    assert_eq!(
+        own_notes(&world, "Cut"),
+        [NOTE],
+        "one note for two versions"
+    );
     let read = new_world();
     open(&read, &save_text(&world).expect("save")).expect("open");
     assert_eq!(own_notes(&read, "Cut"), [NOTE], "the file keeps the hold");
     let mut h = History::default();
     let entity = model::find_by_name(&read, "Cut").expect("op");
     let mut op = model::operation_of(&read, &entity).expect("params");
-    let OpParams::Drill { holes, .. } = &mut op.params else { panic!("expected Drill") };
+    let OpParams::Drill { holes, .. } = &mut op.params else {
+        panic!("expected Drill")
+    };
     holes[0].floor_z += 1.0;
-    h.execute(&read, EditOperationParams::new(&read, "Cut", op.params).expect("a depth"));
-    assert_eq!(own_notes(&read, "Cut"), [NOTE], "a depth is not a check of the place");
-    h.execute(&read, MarkOperationReviewed::new(&read, "Cut").expect("reviewed"));
+    h.execute(
+        &read,
+        EditOperationParams::new(&read, "Cut", op.params).expect("a depth"),
+    );
+    assert_eq!(
+        own_notes(&read, "Cut"),
+        [NOTE],
+        "a depth is not a check of the place"
+    );
+    h.execute(
+        &read,
+        MarkOperationReviewed::new(&read, "Cut").expect("reviewed"),
+    );
     let again = new_world();
     open(&again, &save_text(&read).expect("save")).expect("open");
     assert!(notes(&again, "Cut").is_empty(), "the file keeps the review");
@@ -186,9 +284,19 @@ fn a_new_version_holds_a_tilted_operation() {
     for src in [SrcRef::Entity("part".into()), SrcRef::Stock] {
         let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
         let mut p = contour_params();
-        let OpParams::Contour { tilt, .. } = &mut p else { panic!("expected Contour") };
-        *tilt = Some(operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0, 0.0, 5.0] });
-        h.execute(&world, CreateOperation::new(&world, "Tilted", "EM-0400-2FL", src.clone(), p).expect("tilted"));
+        let OpParams::Contour { tilt, .. } = &mut p else {
+            panic!("expected Contour")
+        };
+        *tilt = Some(operation::Tilt {
+            basis_version: 1,
+            a_deg: 0.0,
+            b_deg: 10.0,
+            origin: [0.0, 0.0, 5.0],
+        });
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Tilted", "EM-0400-2FL", src.clone(), p).expect("tilted"),
+        );
         update(&world, &mut h, "part", turned(180.0));
         assert_eq!(own_notes(&world, "Tilted"), [NOTE], "{src:?}");
     }
@@ -199,13 +307,34 @@ fn a_new_version_holds_a_tilted_operation() {
 #[test]
 fn a_new_version_asks_for_the_probe_of_the_user_and_not_for_that_of_the_setup() {
     let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
-    h.execute(&world, AddTool::new(&world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
-    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("probe the work offset"));
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            "PROBE-4",
+            camcraft_app::tools::probe_tool(4.0, 30.0),
+        )
+        .expect("probe"),
+    );
+    h.execute(
+        &world,
+        SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("probe the work offset"),
+    );
     let is_managed = |e: &_| model::operation_meta_of(&world, e).setup_work_offset_probe;
-    let (managed, e) = setup::operation_order(&world).into_iter().find(|(_, e)| is_managed(e)).expect("the probe of the setup");
+    let (managed, e) = setup::operation_order(&world)
+        .into_iter()
+        .find(|(_, e)| is_managed(e))
+        .expect("the probe of the setup");
     let op = model::operation_of(&world, &e).expect("params");
-    h.execute(&world, CreateOperation::new(&world, "Mine", &op.tool, op.src.clone(), op.params.clone()).expect("the probe of the user"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Mine", &op.tool, op.src.clone(), op.params.clone())
+            .expect("the probe of the user"),
+    );
     update(&world, &mut h, "part", turned(180.0));
-    assert!(own_notes(&world, &managed).is_empty(), "the probe of the setup");
+    assert!(
+        own_notes(&world, &managed).is_empty(),
+        "the probe of the setup"
+    );
     assert_eq!(own_notes(&world, "Mine"), [NOTE], "the probe of the user");
 }

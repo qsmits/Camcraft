@@ -48,7 +48,8 @@ fn bar(dx: f64, dy: f64) -> Mesh {
 fn prism() -> Mesh {
     let q = [(-10.0, -8.0), (12.0, -8.0), (12.0, 4.0), (-10.0, 10.0)];
     let p = |i: usize, z: f64| Point3::new(q[i % 4].0, q[i % 4].1, z);
-    let mut f = punched_bar::punched_x_face(12.0, (-8.0, 4.0), (-20.0, 20.0), (0.0, 10.0), 2.0, 6.0);
+    let mut f =
+        punched_bar::punched_x_face(12.0, (-8.0, 4.0), (-20.0, 20.0), (0.0, 10.0), 2.0, 6.0);
     for i in [0, 2, 3] {
         let (a, b, c, d) = (p(i, -20.0), p(i + 1, -20.0), p(i + 1, 20.0), p(i, 20.0));
         f.push(Triangle::new(a, b, c));
@@ -94,7 +95,8 @@ fn params(cross: Vec<CrossHole>) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![],
         cross,
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
@@ -108,17 +110,32 @@ fn op(cross: Vec<CrossHole>) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     }
 }
 
 fn world_with(word: &str, part: Mesh) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let m = Machine { model: format!("TestBench {word}"), kind: Some(word.into()), ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog entry");
-    history.execute(&world, AddTool::new(&world, "DR-0400", tool).expect("catalog tool"));
+    let m = Machine {
+        model: format!("TestBench {word}"),
+        kind: Some(word.into()),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0400")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0400", tool).expect("catalog tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("bar", part));
     // The stock IS the bar (stock from model): a raw stock wider than
     // the part moves every standoff out to it (issue #77,
@@ -127,7 +144,9 @@ fn world_with(word: &str, part: Mesh) -> (World, History) {
     // is the spindle frame's alone.
     let stock = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::FromModel { source: "bar".into() },
+        camcraft_app::stock::StockShape::FromModel {
+            source: "bar".into(),
+        },
         Location::default(),
     );
     history.execute(&world, stock.expect("stock from the bar"));
@@ -135,7 +154,10 @@ fn world_with(word: &str, part: Mesh) -> (World, History) {
 }
 
 fn place_g54(world: &World, history: &mut History, x: f64, y: f64) {
-    let at = Location { pos: Point3::new(x, y, 0.0), rot: IDENTITY_Q };
+    let at = Location {
+        pos: Point3::new(x, y, 0.0),
+        rot: IDENTITY_Q,
+    };
     history.execute(world, SetWcsOrigin::new(world, at).expect("set G54"));
 }
 
@@ -145,7 +167,10 @@ fn a_cross_drill_off_the_world_origin_under_a_moved_g54_drills_the_on_origin_cha
         let (world, _h) = world_with(word, bar(0.0, 0.0));
         let (plain, pw) = operation::generate(&world, &op(holes(0.0, 0.0)), "")
             .unwrap_or_else(|e| panic!("{word}: the on-origin bar drills: {e}"));
-        assert!(!pw.iter().any(|w| w.blocks_post()), "{word}: a clear cross drill is convicted: {pw:?}");
+        assert!(
+            !pw.iter().any(|w| w.blocks_post()),
+            "{word}: a clear cross drill is convicted: {pw:?}"
+        );
         // Non-integral offsets exercise subtraction residue as well as
         // the original G54 report. Topology, feed and pose stay exact;
         // only geometric coordinates get a tolerance (#151).
@@ -154,18 +179,38 @@ fn a_cross_drill_off_the_world_origin_under_a_moved_g54_drills_the_on_origin_cha
             place_g54(&world, &mut history, ox, oy);
             let (moved, mw) = operation::generate(&world, &op(holes(ox, oy)), "")
                 .unwrap_or_else(|e| panic!("{word}: the bar on its work offset drills: {e}"));
-            assert!(!mw.iter().any(|w| w.blocks_post()), "{word}: a clear cross drill is convicted: {mw:?}");
-            assert_eq!(plain.moves.len(), moved.moves.len(), "{word} G54 ({ox}, {oy}): same ordered chain");
+            assert!(
+                !mw.iter().any(|w| w.blocks_post()),
+                "{word}: a clear cross drill is convicted: {mw:?}"
+            );
+            assert_eq!(
+                plain.moves.len(),
+                moved.moves.len(),
+                "{word} G54 ({ox}, {oy}): same ordered chain"
+            );
             let relative = |p: Point3| Point3::new(p.x - ox, p.y - oy, p.z);
-            let near = |a: Point3, b: Point3| { let d = a - b; d.dot(d).sqrt() <= 1e-9 };
+            let near = |a: Point3, b: Point3| {
+                let d = a - b;
+                d.dot(d).sqrt() <= 1e-9
+            };
             for (i, (a, b)) in plain.moves.iter().zip(&moved.moves).enumerate() {
-                assert_eq!((a.kind, a.feed, a.axis, a.arc), (b.kind, b.feed, b.axis, b.arc), "{word}: move {i} vocabulary");
-                assert!(near(a.from, relative(b.from)) && near(a.to, relative(b.to)), "{word} G54 ({ox}, {oy}): move {i}: {a:?} != {b:?}");
+                assert_eq!(
+                    (a.kind, a.feed, a.axis, a.arc),
+                    (b.kind, b.feed, b.axis, b.arc),
+                    "{word}: move {i} vocabulary"
+                );
+                assert!(
+                    near(a.from, relative(b.from)) && near(a.to, relative(b.to)),
+                    "{word} G54 ({ox}, {oy}): move {i}: {a:?} != {b:?}"
+                );
             }
             assert!(moved.is_chained() && moved.all_finite());
             let first = moved.moves.first().expect("initial station").from;
             let radius = (first.x - ox).hypot(first.y - oy);
-            assert!((radius - 15.0).abs() <= 1e-9, "{word}: clearance stands r10 + 5 off the spindle, read {radius}");
+            assert!(
+                (radius - 15.0).abs() <= 1e-9,
+                "{word}: clearance stands r10 + 5 off the spindle, read {radius}"
+            );
         }
     }
 }
@@ -175,7 +220,10 @@ fn a_cross_drill_on_a_bar_off_an_unmoved_work_offset_is_refused_by_name() {
     for word in ["lathe", "mill-turn"] {
         let (world, _h) = world_with(word, bar(AT.0, AT.1));
         match operation::generate(&world, &op(holes(AT.0, AT.1)), "") {
-            Ok((t, _)) => panic!("{word}: a bar 10.770 mm off G54 drilled {} moves", t.moves.len()),
+            Ok((t, _)) => panic!(
+                "{word}: a bar 10.770 mm off G54 drilled {} moves",
+                t.moves.len()
+            ),
             Err(e) => {
                 let e = e.to_string();
                 for s in ["spindle", "10.770 mm", "G54"] {
@@ -203,7 +251,10 @@ fn a_lathe_cross_drill_on_a_part_that_reads_as_no_revolve_is_refused_by_name() {
     }];
     let (world, _h) = world_with("lathe", part);
     match operation::generate(&world, &op(hole.clone()), "") {
-        Ok((t, _)) => panic!("an unreadable part drilled {} moves on a lathe", t.moves.len()),
+        Ok((t, _)) => panic!(
+            "an unreadable part drilled {} moves on a lathe",
+            t.moves.len()
+        ),
         Err(e) => {
             let e = e.to_string();
             for s in ["cross drill", "cannot be read as turned", "mill-turn"] {
@@ -257,7 +308,10 @@ fn a_mill_turn_cross_hole_plunging_away_from_the_spindle_is_refused_by_name() {
                     && m.from.x.min(m.to.x) < 20.0
                     && (m.from.z - 10.0).abs() < 1e-9
             });
-            panic!("a hole plunging away from the spindle drilled {} moves (a rapid through the block: {through})", t.moves.len());
+            panic!(
+                "a hole plunging away from the spindle drilled {} moves (a rapid through the block: {through})",
+                t.moves.len()
+            );
         }
         Err(e) => {
             let e = e.to_string();
@@ -290,8 +344,14 @@ fn a_kernel_refusal_on_the_shifted_path_names_the_hole_in_world_coordinates() {
         Ok((t, _)) => panic!("a Z plunge drilled {} moves radially", t.moves.len()),
         Err(e) => {
             let e = e.to_string();
-            assert!(e.contains("(20, 4, 10)"), "the refusal names the world mouth: {e}");
-            assert!(!e.contains("(10, 0, 10)"), "no spindle-frame point leaks: {e}");
+            assert!(
+                e.contains("(20, 4, 10)"),
+                "the refusal names the world mouth: {e}"
+            );
+            assert!(
+                !e.contains("(10, 0, 10)"),
+                "no spindle-frame point leaks: {e}"
+            );
         }
     }
 }
@@ -301,18 +361,32 @@ fn a_work_offset_moved_after_a_mill_turn_cross_drill_stales_it_and_the_post_refu
     use camcraft_app::commands::{CreateOperation, GenerateOperation};
     use camcraft_app::operation::OpStatus;
     let (world, mut history) = world_with("mill-turn", bar(0.0, 0.0));
-    let create = CreateOperation::new(&world, "X1", "DR-0400", SrcRef::Entity("bar".into()), params(holes(0.0, 0.0)))
-        .expect("create");
+    let create = CreateOperation::new(
+        &world,
+        "X1",
+        "DR-0400",
+        SrcRef::Entity("bar".into()),
+        params(holes(0.0, 0.0)),
+    )
+    .expect("create");
     history.execute(&world, create);
-    history.execute(&world, GenerateOperation::new(&world, "X1").expect("the bar on G54 drills"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "X1").expect("the bar on G54 drills"),
+    );
     let e = camcraft_app::model::find_by_name(&world, "X1").expect("X1");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
 
     // G54 moved 1 mm in Y under the generated op: every standoff was
     // measured about a line the spindle no longer turns on.
     place_g54(&world, &mut history, 0.0, 1.0);
-    assert_eq!(operation::status_of(&world, &e), OpStatus::Stale, "the work offset is an input of the cross drill");
-    let err = camcraft_app::posting::stream_records(&world).expect_err("a moved spindle never posts");
+    assert_eq!(
+        operation::status_of(&world, &e),
+        OpStatus::Stale,
+        "the work offset is an input of the cross drill"
+    );
+    let err =
+        camcraft_app::posting::stream_records(&world).expect_err("a moved spindle never posts");
     for s in ["X1", "spindle", "G54"] {
         assert!(err.contains(s), "the post's refusal names '{s}': {err}");
     }
@@ -346,20 +420,28 @@ fn cross_after_the_machine_changes(word: &str, named: &str) {
         model: format!("TestBench {word}"),
         kind: Some(word.into()),
         axes: vec![
-            AxisLimits { name: "X".into(), ..Default::default() },
-            AxisLimits { name: "Y".into(), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                ..Default::default()
+            },
         ],
         ..Default::default()
     };
     history.execute(
         &world,
-        LoadMachine::new(&world, format!("{word}.mch"), Some(machine)).expect("the cutting machine mounts"),
+        LoadMachine::new(&world, format!("{word}.mch"), Some(machine))
+            .expect("the cutting machine mounts"),
     );
     match operation::generate(&world, &drill, "") {
         Ok((t, _)) => panic!("{word}: a cross drill ran {} moves", t.moves.len()),
         Err(e) => {
             let e = e.to_string();
-            let sentence = format!("cross holes are live-tooling work - the mounted machine is {named}");
+            let sentence =
+                format!("cross holes are live-tooling work - the mounted machine is {named}");
             assert!(e.contains(&sentence), "{word}: {e}");
         }
     }

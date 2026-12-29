@@ -45,7 +45,14 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot | Self::Face | Self::Circular | Self::Bore => true,
+            Self::Contour
+            | Self::Pocket
+            | Self::Adaptive2D
+            | Self::Offset2D
+            | Self::TrochoidalSlot
+            | Self::Face
+            | Self::Circular
+            | Self::Bore => true,
             Self::Engrave
             | Self::VCarve
             | Self::Chamfer2D
@@ -105,7 +112,9 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
     let not_yet = || match planner.check(kind) {
         Err(e) => Err(e),
         // Unreachable while `check` refuses every phase-1 kind under v2.
-        Ok(()) => Err(GenError::Invalid(format!("internal: the v2 path planner has no path for {kind}"))),
+        Ok(()) => Err(GenError::Invalid(format!(
+            "internal: the v2 path planner has no path for {kind}"
+        ))),
     };
     match V2Kind::of(kind) {
         // #7774: the Contour arm of `run_job_arms` reads the engine and
@@ -128,7 +137,12 @@ mod tests {
     fn every_phase_1_kind_has_its_own_v2_variant() {
         let variants: Vec<V2Kind> = PHASE1_KINDS.iter().filter_map(|&k| V2Kind::of(k)).collect();
         assert_eq!(variants.len(), PHASE1_KINDS.len());
-        assert!(variants.iter().enumerate().all(|(i, v)| !variants[..i].contains(v)));
+        assert!(
+            variants
+                .iter()
+                .enumerate()
+                .all(|(i, v)| !variants[..i].contains(v))
+        );
         assert_eq!(V2Kind::of(OpType::Drill), None);
     }
 
@@ -139,7 +153,11 @@ mod tests {
         use crate::operation::planner_choice::V2_PLANNED;
         assert!(V2_PLANNED.iter().all(|k| PHASE1_KINDS.contains(k)));
         for k in PHASE1_KINDS {
-            assert_eq!(V2_PLANNED.contains(&k), V2Kind::of(k).is_some_and(V2Kind::has_arm), "{k}");
+            assert_eq!(
+                V2_PLANNED.contains(&k),
+                V2Kind::of(k).is_some_and(V2Kind::has_arm),
+                "{k}"
+            );
         }
     }
 }

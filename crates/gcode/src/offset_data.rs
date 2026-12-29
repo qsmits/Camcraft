@@ -43,7 +43,11 @@ impl WcsTable {
 
 /// The work origins of `G54`..`G59` at program start: the caller's values.
 pub(crate) fn wcs_table(refs: &ReferencePositions) -> WcsTable {
-    WcsTable { known: refs.wcs_origins, written: [false; 6], default: refs.g53_origin }
+    WcsTable {
+        known: refs.wcs_origins,
+        written: [false; 6],
+        default: refs.g53_origin,
+    }
 }
 
 impl<'a> Interpreter<'a> {
@@ -61,7 +65,11 @@ impl<'a> Interpreter<'a> {
     }
 
     /// Run one `G10` block. Only `L2` with `P1`..`P6` in `G90` is read.
-    pub(crate) fn execute_offset_data(&mut self, b: &DecodedBlock, allow_h: bool) -> Result<(), GcodeError> {
+    pub(crate) fn execute_offset_data(
+        &mut self,
+        b: &DecodedBlock,
+        allow_h: bool,
+    ) -> Result<(), GcodeError> {
         let line = b.line;
         if b.group1.is_some() {
             return Err(GcodeError::InvalidModal {
@@ -98,7 +106,8 @@ impl<'a> Interpreter<'a> {
             return Err(GcodeError::UnsupportedCode {
                 line,
                 code: "G10 L2 in G91".to_string(),
-                reason: "G10 L2 values are read as absolute work origins only: set G90 before G10".to_string(),
+                reason: "G10 L2 values are read as absolute work origins only: set G90 before G10"
+                    .to_string(),
             });
         }
         let unit = self.require_unit(line)?;
@@ -111,19 +120,29 @@ impl<'a> Interpreter<'a> {
         }
         let old = self.wcs_origin(target);
         let new = match (old, x, y, z) {
-            (Some(o), ..) => Some(Point3::new(x.unwrap_or(o.x), y.unwrap_or(o.y), z.unwrap_or(o.z))),
+            (Some(o), ..) => Some(Point3::new(
+                x.unwrap_or(o.x),
+                y.unwrap_or(o.y),
+                z.unwrap_or(o.z),
+            )),
             (None, Some(x), Some(y), Some(z)) => Some(Point3::new(x, y, z)),
             // An omitted axis with no known value leaves the origin unknown.
             (None, ..) => None,
         };
-        let new = new.map(|o| check_point(line, "G10 L2 work origin", o)).transpose()?;
+        let new = new
+            .map(|o| check_point(line, "G10 L2 work origin", o))
+            .transpose()?;
         // The tool stays at its machine position: the cursor needs the two known
         // origins, also when both are unknown (the stated axes still change).
         if target == self.modal.work_offset && self.has_moved() {
             let (Some(o_old), Some(o_new)) = (old, new) else {
                 return Err(GcodeError::MissingReferencePosition {
                     line,
-                    code: format!("G10 L2 P{} after motion in G{}", target.number(), target.g_code()),
+                    code: format!(
+                        "G10 L2 P{} after motion in G{}",
+                        target.number(),
+                        target.g_code()
+                    ),
                 });
             };
             let moved = Point3::new(
@@ -151,10 +170,14 @@ pub(crate) fn offset_of_p(line: usize, p: f64) -> Result<WorkOffset, GcodeError>
         return Err(GcodeError::UnsupportedCode {
             line,
             code: "G10 L2 P0".to_string(),
-            reason: "the external work offset (P0) is not read; P1 to P6 (G54 to G59) are read".to_string(),
+            reason: "the external work offset (P0) is not read; P1 to P6 (G54 to G59) are read"
+                .to_string(),
         });
     }
-    let row = WorkOffset::ALL.iter().copied().find(|w| f64::from(w.number()) == p);
+    let row = WorkOffset::ALL
+        .iter()
+        .copied()
+        .find(|w| f64::from(w.number()) == p);
     row.ok_or_else(|| GcodeError::UnsupportedCode {
         line,
         code: format!("G10 L2 P{p}"),

@@ -99,7 +99,14 @@ fn lowest_near(
 /// near it is clean, its deviation the clamped `sim - lowest` (never
 /// positive - it read below the centre's top, so it is not rest); the
 /// rest are gouges at the centre's own depth, as before.
-pub(super) fn settle(d: &mut Deviation, facets: &[Triangle], x0: f64, y0: f64, part: &[f64], cands: &[Candidate]) {
+pub(super) fn settle(
+    d: &mut Deviation,
+    facets: &[Triangle],
+    x0: f64,
+    y0: f64,
+    part: &[f64],
+    cands: &[Candidate],
+) {
     if cands.is_empty() {
         return;
     }

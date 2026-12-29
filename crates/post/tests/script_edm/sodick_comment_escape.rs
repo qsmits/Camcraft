@@ -3,7 +3,7 @@
 
 use camcraft_post::post::cnc::{self, Record};
 use camcraft_post::post::{engine, js::ProgramId};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[test]
 fn sodick_comment_escape_golden() {

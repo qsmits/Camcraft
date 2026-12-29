@@ -10,7 +10,9 @@ use camcraft_app::posting::{self, scan_folder};
 use std::path::{Path, PathBuf};
 
 fn assets(kind: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(kind)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets")
+        .join(kind)
 }
 
 fn scratch(tag: &str) -> PathBuf {
@@ -37,10 +39,22 @@ fn the_machine_list_follows_its_folder() {
     std::fs::create_dir(dir.join("a_folder.mch")).expect("a folder named like a file");
 
     let at_start = scan_folder(&dir, "mch", posting::MACHINES, &[posting::DEFAULT_MCH_FILE]);
-    assert_eq!(at_start.present, ["VMC 3-axis", "Tilt-head 5-axis", "Lathe"]);
+    assert_eq!(
+        at_start.present,
+        ["VMC 3-axis", "Tilt-head 5-axis", "Lathe"]
+    );
     let extra: Vec<&str> = at_start.extra.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(extra, ["broken", "mine"], "other files by stem; the folder is skipped");
-    let names = |s: &posting::FolderScan| library::shipped_entries(s).iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        extra,
+        ["broken", "mine"],
+        "other files by stem; the folder is skipped"
+    );
+    let names = |s: &posting::FolderScan| {
+        library::shipped_entries(s)
+            .iter()
+            .map(|e| e.name.clone())
+            .collect::<Vec<_>>()
+    };
     let listed = names(&at_start);
     assert!(listed.iter().any(|n| n == "Lathe"), "{listed:?}");
     let broken = library::shipped_entries(&at_start)
@@ -55,14 +69,33 @@ fn the_machine_list_follows_its_folder() {
     copy("machines", "vmc.mch", &dir, "3axis-vmc.mch");
     std::fs::remove_file(dir.join("lathe.mch")).expect("remove");
     let refreshed = scan_folder(&dir, "mch", posting::MACHINES, &[posting::DEFAULT_MCH_FILE]);
-    assert_eq!(refreshed.present, ["VMC 3-axis", "Tilt-head 5-axis", "Tormach 770MX"]);
+    assert_eq!(
+        refreshed.present,
+        ["VMC 3-axis", "Tilt-head 5-axis", "Tormach 770MX"]
+    );
     assert!(refreshed.problem.is_none());
     let listed = names(&refreshed);
-    assert!(!listed.iter().any(|n| n == "Lathe"), "the removed file has no entry: {listed:?}");
+    assert!(
+        !listed.iter().any(|n| n == "Lathe"),
+        "the removed file has no entry: {listed:?}"
+    );
     assert!(listed.iter().any(|n| n == "Tormach 770MX"), "{listed:?}");
-    assert!(refreshed.extra.iter().any(|(n, _)| n == "added"), "{:?}", refreshed.extra);
-    assert!(!refreshed.extra.iter().any(|(n, _)| n == "3axis-vmc"), "the default machine file is not a list entry");
-    assert!(library::shipped_entries(&refreshed).iter().all(|e| e.refusals.iter().all(|r| !r.rule.contains("cannot be read") && !r.rule.contains("os error"))), "no file-not-found entry");
+    assert!(
+        refreshed.extra.iter().any(|(n, _)| n == "added"),
+        "{:?}",
+        refreshed.extra
+    );
+    assert!(
+        !refreshed.extra.iter().any(|(n, _)| n == "3axis-vmc"),
+        "the default machine file is not a list entry"
+    );
+    assert!(
+        library::shipped_entries(&refreshed).iter().all(|e| e
+            .refusals
+            .iter()
+            .all(|r| !r.rule.contains("cannot be read") && !r.rule.contains("os error"))),
+        "no file-not-found entry"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -79,16 +112,37 @@ fn machine_list_follows_registered_filename_resolution() {
         let resolves = dir.path().join("vmc.mch").is_file();
         let present: &[&str] = if resolves { &["VMC 3-axis"] } else { &[] };
         let extra = dir.path().join("mine.mch");
-        let scan = scan_folder(dir.path(), "mch", posting::MACHINES, &[posting::DEFAULT_MCH_FILE]);
-        assert!(scan.problem.is_none() && scan.skipped.is_empty(), "{scan:?}");
+        let scan = scan_folder(
+            dir.path(),
+            "mch",
+            posting::MACHINES,
+            &[posting::DEFAULT_MCH_FILE],
+        );
+        assert!(
+            scan.problem.is_none() && scan.skipped.is_empty(),
+            "{scan:?}"
+        );
         assert_eq!(scan.present, present, "wrong registry match for {filename}");
-        assert_eq!(scan.extra, [("mine".to_owned(), extra.clone())], "{filename}");
+        assert_eq!(
+            scan.extra,
+            [("mine".to_owned(), extra.clone())],
+            "{filename}"
+        );
 
         let entries = library::shipped_entries(&scan);
         assert_eq!(entries.len(), present.len() + 1, "{filename}");
-        assert_eq!(entries.iter().any(|e| e.source == MachineSource::Builtin("VMC 3-axis")), resolves, "{filename}");
+        assert_eq!(
+            entries
+                .iter()
+                .any(|e| e.source == MachineSource::Builtin("VMC 3-axis")),
+            resolves,
+            "{filename}"
+        );
         let extra_source = MachineSource::File(extra);
-        assert!(entries.iter().any(|e| e.source == extra_source), "{filename}");
+        assert!(
+            entries.iter().any(|e| e.source == extra_source),
+            "{filename}"
+        );
         for entry in entries {
             assert!(entry.is_valid(), "{filename}: {:?}", entry.refusals);
         }
@@ -100,7 +154,10 @@ fn machine_list_follows_registered_filename_resolution() {
 #[test]
 fn the_process_lists_read_the_shipped_folders() {
     posting::rescan();
-    assert_eq!(posting::machine_scan().present.len(), posting::MACHINES.len());
+    assert_eq!(
+        posting::machine_scan().present.len(),
+        posting::MACHINES.len()
+    );
     assert_eq!(posting::post_scan().present.len(), posting::BUILTINS.len());
     let why = posting::builtin_machine_text("Gone Machine").expect_err("not shipped");
     assert!(why.contains("Gone Machine"), "{why}");

@@ -58,12 +58,14 @@ pub struct HeadCount {
 
 fn agent_re() -> Option<&'static Regex> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?m)^Agent:\s*([^\r\n]+)").ok()).as_ref()
+    RE.get_or_init(|| Regex::new(r"(?m)^Agent:\s*([^\r\n]+)").ok())
+        .as_ref()
 }
 
 fn issue_re() -> Option<&'static Regex> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?:Fixes|Refs)\s+#([0-9]+)").ok()).as_ref()
+    RE.get_or_init(|| Regex::new(r"(?:Fixes|Refs)\s+#([0-9]+)").ok())
+        .as_ref()
 }
 
 /// Extract `(agent_id, account)` from the first `Agent: <id> [· <account>]` line.
@@ -133,7 +135,9 @@ fn extract_level(body: &str) -> Option<&'static str> {
         for (prefix, canon) in [("safety floor", "safety floor"), ("normal", "normal")] {
             if let Some(tail) = v.strip_prefix(prefix) {
                 let ok_tail = tail.is_empty()
-                    || tail.starts_with(|c: char| c.is_whitespace() || matches!(c, '(' | ':' | '·' | '-' | ','));
+                    || tail.starts_with(|c: char| {
+                        c.is_whitespace() || matches!(c, '(' | ':' | '·' | '-' | ',')
+                    });
                 if ok_tail {
                     return Some(canon);
                 }
@@ -146,7 +150,9 @@ fn extract_level(body: &str) -> Option<&'static str> {
 fn is_not_built(body: &str) -> bool {
     body.lines().any(|l| {
         let t = l.trim();
-        t.starts_with("Not built") || t.starts_with("**Verdict: Not built") || t.starts_with("Verdict: Not built")
+        t.starts_with("Not built")
+            || t.starts_with("**Verdict: Not built")
+            || t.starts_with("Verdict: Not built")
     })
 }
 
@@ -270,8 +276,15 @@ pub fn count_pr(
 pub fn format_counts(counts: &[HeadCount]) -> String {
     let mut out = String::new();
     for c in counts {
-        let agents = if c.agents.is_empty() { "-".to_string() } else { c.agents.join(",") };
-        out.push_str(&format!("{} {} {} {}/{} {}\n", c.number, c.author, c.head, c.have, c.need, agents));
+        let agents = if c.agents.is_empty() {
+            "-".to_string()
+        } else {
+            c.agents.join(",")
+        };
+        out.push_str(&format!(
+            "{} {} {} {}/{} {}\n",
+            c.number, c.author, c.head, c.have, c.need, agents
+        ));
     }
     out
 }
@@ -295,45 +308,147 @@ pub fn issue_is_p1_for_pr(events: &[(String, String, String)], pr_created_at: &s
 }
 
 /// The logins with push access and the time from which a review needs its `Agent:` line.
-pub(crate) fn counting_rule(repo: &str, gh: &mut impl FnMut(&[&str]) -> Result<String, String>) -> Result<(BTreeSet<String>, String), String> {
-    let collabs_raw = gh(&["api", &format!("repos/{repo}/collaborators"), "--paginate", "--jq", ".[] | select(.permissions.push) | .login"])?;
-    let collaborators = collabs_raw.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
-    let rule_from = gh(&["pr", "view", "5253", "--repo", repo, "--json", "mergedAt", "--jq", ".mergedAt // \"9999\""])?.trim().to_string();
+pub(crate) fn counting_rule(
+    repo: &str,
+    gh: &mut impl FnMut(&[&str]) -> Result<String, String>,
+) -> Result<(BTreeSet<String>, String), String> {
+    let collabs_raw = gh(&[
+        "api",
+        &format!("repos/{repo}/collaborators"),
+        "--paginate",
+        "--jq",
+        ".[] | select(.permissions.push) | .login",
+    ])?;
+    let collaborators = collabs_raw
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let rule_from = gh(&[
+        "pr",
+        "view",
+        "5253",
+        "--repo",
+        repo,
+        "--json",
+        "mergedAt",
+        "--jq",
+        ".mergedAt // \"9999\"",
+    ])?
+    .trim()
+    .to_string();
     Ok((collaborators, rule_from))
 }
 
 /// The answer of GitHub to `PR_QUERY` for one PR.
-pub(crate) fn fetch_pr(owner: &str, name: &str, num: u32, gh: &mut impl FnMut(&[&str]) -> Result<String, String>) -> Result<String, String> {
-    gh(&["api", "graphql", "-f", &format!("query={PR_QUERY}"), "-F", &format!("owner={owner}"), "-F", &format!("name={name}"), "-F", &format!("number={num}")])
+pub(crate) fn fetch_pr(
+    owner: &str,
+    name: &str,
+    num: u32,
+    gh: &mut impl FnMut(&[&str]) -> Result<String, String>,
+) -> Result<String, String> {
+    gh(&[
+        "api",
+        "graphql",
+        "-f",
+        &format!("query={PR_QUERY}"),
+        "-F",
+        &format!("owner={owner}"),
+        "-F",
+        &format!("name={name}"),
+        "-F",
+        &format!("number={num}"),
+    ])
 }
 
 /// The label events of an issue: (event, label, time).
-pub(crate) fn label_events(repo: &str, iss: u32, gh: &mut impl FnMut(&[&str]) -> Result<String, String>) -> Result<Vec<(String, String, String)>, String> {
-    let raw = gh(&["api", &format!("repos/{repo}/issues/{iss}/events"), "--paginate", "--jq", ".[] | select(.event==\"labeled\" or .event==\"unlabeled\") | [.event, .label.name, .created_at] | @tsv"])?;
+pub(crate) fn label_events(
+    repo: &str,
+    iss: u32,
+    gh: &mut impl FnMut(&[&str]) -> Result<String, String>,
+) -> Result<Vec<(String, String, String)>, String> {
+    let raw = gh(&[
+        "api",
+        &format!("repos/{repo}/issues/{iss}/events"),
+        "--paginate",
+        "--jq",
+        ".[] | select(.event==\"labeled\" or .event==\"unlabeled\") | [.event, .label.name, .created_at] | @tsv",
+    ])?;
     Ok(raw
         .lines()
         .filter_map(|l| {
             let mut it = l.split('\t');
-            Some((it.next()?.to_string(), it.next()?.to_string(), it.next()?.to_string()))
+            Some((
+                it.next()?.to_string(),
+                it.next()?.to_string(),
+                it.next()?.to_string(),
+            ))
         })
         .collect())
 }
 
 /// Query GitHub via `gh` and print reviewed-head counts for open ready PRs (or `filter_pr`).
-pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str]) -> Result<String, String>) -> Result<String, String> {
+pub fn run(
+    repo: Option<&str>,
+    filter_pr: Option<u32>,
+    mut gh: impl FnMut(&[&str]) -> Result<String, String>,
+) -> Result<String, String> {
     let repo = match repo {
         Some(r) => r.to_string(),
-        None => gh(&["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])?.trim().to_string(),
+        None => gh(&[
+            "repo",
+            "view",
+            "--json",
+            "nameWithOwner",
+            "--jq",
+            ".nameWithOwner",
+        ])?
+        .trim()
+        .to_string(),
     };
-    let (owner, name) = repo.split_once('/').ok_or_else(|| format!("bad repo '{repo}'"))?;
+    let (owner, name) = repo
+        .split_once('/')
+        .ok_or_else(|| format!("bad repo '{repo}'"))?;
     let (collaborators, rule_from) = counting_rule(&repo, &mut gh)?;
-    let p1_raw = gh(&["issue", "list", "--repo", &repo, "--label", "P1", "--state", "open", "--limit", "200", "--json", "number", "--jq", ".[].number"])?;
-    let open_p1: BTreeSet<u32> = p1_raw.lines().filter_map(|s| s.trim().parse().ok()).collect();
+    let p1_raw = gh(&[
+        "issue",
+        "list",
+        "--repo",
+        &repo,
+        "--label",
+        "P1",
+        "--state",
+        "open",
+        "--limit",
+        "200",
+        "--json",
+        "number",
+        "--jq",
+        ".[].number",
+    ])?;
+    let open_p1: BTreeSet<u32> = p1_raw
+        .lines()
+        .filter_map(|s| s.trim().parse().ok())
+        .collect();
 
     let pr_numbers: Vec<u32> = if let Some(n) = filter_pr {
         vec![n]
     } else {
-        let list = gh(&["pr", "list", "--repo", &repo, "--state", "open", "--limit", "200", "--json", "number,isDraft", "--jq", ".[] | select(.isDraft|not) | .number"])?;
+        let list = gh(&[
+            "pr",
+            "list",
+            "--repo",
+            &repo,
+            "--state",
+            "open",
+            "--limit",
+            "200",
+            "--json",
+            "number,isDraft",
+            "--jq",
+            ".[] | select(.isDraft|not) | .number",
+        ])?;
         list.lines().filter_map(|s| s.trim().parse().ok()).collect()
     };
 

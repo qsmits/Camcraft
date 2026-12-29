@@ -13,22 +13,19 @@ mod assets;
 mod boundary;
 mod braces;
 mod budget;
+#[cfg(test)]
+mod budget_tests;
 mod build_stop;
+#[cfg(test)]
+mod build_stop_tests;
 mod cache_probe;
 #[cfg(test)]
 mod cache_probe_tests;
-#[cfg(test)]
-mod build_stop_tests;
-#[cfg(test)]
-mod budget_tests;
 mod catalog;
 mod catalog_media;
 mod catalog_pdf;
 #[cfg(test)]
 mod catalog_tests;
-mod cut_times;
-#[cfg(test)]
-mod cut_times_tests;
 mod checkout;
 #[cfg(test)]
 mod checkout_tests;
@@ -36,16 +33,18 @@ mod contributors;
 mod cut_runners;
 #[cfg(test)]
 mod cut_runners_tests;
+#[cfg(all(test, unix))]
+mod cut_scripts_tests;
+mod cut_times;
+#[cfg(test)]
+mod cut_times_tests;
 mod decisions;
 mod direct;
 #[cfg(test)]
 mod direct_tests;
-mod docs_images;
-mod roots;
-#[cfg(test)]
-mod roots_tests;
 #[cfg(test)]
 mod directory_tests;
+mod docs_images;
 mod example_suites;
 #[cfg(test)]
 mod example_suites_tests;
@@ -53,6 +52,8 @@ mod exec;
 mod exit_status;
 mod fixture_inputs;
 mod gate_args;
+#[cfg(test)]
+mod gate_maps_tests;
 mod heavy;
 mod heavy_covers;
 #[cfg(test)]
@@ -62,30 +63,28 @@ mod heavy_files;
 mod heavy_files_tests;
 #[cfg(test)]
 mod heavy_gate_map_tests;
-mod lanes;
-mod light;
-#[cfg(test)]
-mod light_tests;
-#[cfg(test)]
-mod gate_maps_tests;
 #[cfg(test)]
 mod heavy_plan_tests;
 #[cfg(test)]
 mod heavy_tests;
 mod icon_font;
 mod icons;
+#[cfg(test)]
+mod icons_tests;
 mod json;
 mod known_fail;
 mod known_fail_scan;
 #[cfg(test)]
 mod known_fail_tests;
-#[cfg(test)]
-mod icons_tests;
 mod lane_split;
 #[cfg(test)]
 mod lane_split_tests;
+mod lanes;
 #[cfg(test)]
 mod lanes_tests;
+mod light;
+#[cfg(test)]
+mod light_tests;
 mod logo;
 #[cfg(test)]
 mod logo_tests;
@@ -99,20 +98,17 @@ mod merge_plan_out;
 mod merge_plan_tests;
 mod merge_review;
 mod merge_trial;
-mod package;
 #[cfg(test)]
 mod ownership_contract_tests;
+mod package;
+#[cfg(test)]
+mod package_paths_tests;
 mod path_mods;
 mod plan;
 mod process_bump;
-mod queue;
-mod review_brief;
-mod reviewed_heads;
-mod reviewed_heads_graphql;
-#[cfg(test)]
-mod reviewed_heads_tests;
 #[cfg(test)]
 mod process_bump_tests;
+mod queue;
 mod quick;
 mod release;
 mod release_bump;
@@ -124,19 +120,27 @@ mod release_notes_tests;
 mod release_pack;
 #[cfg(test)]
 mod release_tests;
+mod review_brief;
+mod reviewed_heads;
+mod reviewed_heads_graphql;
+#[cfg(test)]
+mod reviewed_heads_tests;
+mod roots;
+#[cfg(test)]
+mod roots_tests;
 mod scan;
 mod seed;
 #[cfg(test)]
 mod seed_tests;
 mod select;
+#[cfg(test)]
+mod select_tests;
 mod shard;
 mod shard_run;
 #[cfg(test)]
 mod shard_run_tests;
 #[cfg(test)]
 mod shard_tests;
-#[cfg(test)]
-mod select_tests;
 mod single;
 mod site_step;
 #[cfg(test)]
@@ -147,6 +151,8 @@ mod stale_base_tests;
 #[cfg(test)]
 mod step_tests;
 mod suites;
+#[cfg(test)]
+mod tests;
 mod ui_readers;
 #[cfg(test)]
 mod ui_readers_tests;
@@ -154,23 +160,17 @@ mod unit_env;
 mod unit_sweep;
 #[cfg(test)]
 mod unit_sweep_tests;
-#[cfg(test)]
-mod tests;
 mod verdict;
+#[cfg(test)]
+mod verdict_tests;
 mod watchdog;
 #[cfg(test)]
 mod watchdog_tests;
-#[cfg(test)]
-mod verdict_tests;
-#[cfg(test)]
-mod package_paths_tests;
-#[cfg(all(test, unix))]
-mod cut_scripts_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-pub use gate_args::{parse_gate, GateArgs};
+pub use gate_args::{GateArgs, parse_gate};
 
 pub(crate) const USAGE: &str = "\
 usage:
@@ -305,7 +305,9 @@ fn gate(root: &Path, g: &GateArgs) -> Result<i32, String> {
         "heavy" => {
             if !g.covers.is_empty() {
                 let t = heavy_covers::check(root, &g.covers, &g.base)?;
-                heavy_covers::header(&t).iter().for_each(|l| println!("{l}"));
+                heavy_covers::header(&t)
+                    .iter()
+                    .for_each(|l| println!("{l}"));
                 trial = Some(t);
             }
             let (_, changed, _) = changed_since(root, &g.base)?;
@@ -340,7 +342,9 @@ fn gate(root: &Path, g: &GateArgs) -> Result<i32, String> {
             match quick::plan_with(root, &diff, g.heavy, g.wide)? {
                 quick::Quick::Plan(p) => p,
                 quick::Quick::Batch(f) => {
-                    println!("a workspace manifest, or a file of a shared crate that selects no suite by Gate map, changed ({f}): quick falls back to batch");
+                    println!(
+                        "a workspace manifest, or a file of a shared crate that selects no suite by Gate map, changed ({f}): quick falls back to batch"
+                    );
                     run.lanes = true;
                     boundary::with(plan::batch(root))
                 }
@@ -391,7 +395,9 @@ fn changed_since(root: &Path, base: &str) -> Result<(String, Vec<String>, Vec<St
         .ok()
         .filter(|s| !s.is_empty())
         .ok_or_else(|| format!("no merge base with '{base}'"))?;
-    stale_base::warnings(root, base).iter().for_each(|w| println!("{w}"));
+    stale_base::warnings(root, base)
+        .iter()
+        .for_each(|w| println!("{w}"));
     let lines = |s: String| -> Vec<String> {
         s.lines()
             .filter(|l| !l.is_empty())

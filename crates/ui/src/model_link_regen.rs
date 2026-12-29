@@ -42,9 +42,13 @@ impl State {
     /// check queued it and the preference is on, the changed model's name
     /// and the operations Stale now. `None` for any other import. The mark
     /// goes either way, so it never reaches a later import.
-    pub(crate) fn link_import_landing(&mut self, file: Option<&Path>) -> Option<(String, Vec<String>)> {
+    pub(crate) fn link_import_landing(
+        &mut self,
+        file: Option<&Path>,
+    ) -> Option<(String, Vec<String>)> {
         let (path, name) = self.link_watch.queued.take()?;
-        (self.regenerate_linked && file == Some(path.as_path())).then(|| (name, stale_ops(&self.world)))
+        (self.regenerate_linked && file == Some(path.as_path()))
+            .then(|| (name, stale_ops(&self.world)))
     }
 
     /// The link check's update landed: regenerate now, or when the running
@@ -72,7 +76,9 @@ fn rev_of(world: &World, name: &str) -> u64 {
 /// preference went off or the model is no longer at the update's revision
 /// (an undo of the update, another update).
 pub(super) fn start_due(state: &mut State) {
-    let Some(due) = state.link_watch.due.as_ref() else { return };
+    let Some(due) = state.link_watch.due.as_ref() else {
+        return;
+    };
     if !state.regenerate_linked || due.rev != rev_of(&state.world, &due.name) {
         state.link_watch.due = None;
         return;
@@ -80,12 +86,20 @@ pub(super) fn start_due(state: &mut State) {
     if state.gen_jobs.busy() || state.import_in_progress() {
         return;
     }
-    let Some(due) = state.link_watch.due.take() else { return };
-    if stale_ops(&state.world).iter().all(|n| due.spared.contains(n)) {
+    let Some(due) = state.link_watch.due.take() else {
+        return;
+    };
+    if stale_ops(&state.world)
+        .iter()
+        .all(|n| due.spared.contains(n))
+    {
         return;
     }
     // No count here: a round can add an op. The result says how many.
-    let lead = format!("{}: its file changed - imported again, regenerating its Stale operations", due.name);
+    let lead = format!(
+        "{}: its file changed - imported again, regenerating its Stale operations",
+        due.name
+    );
     *state.status = lead.clone();
     state.regenerate_sparing(due.spared);
     if !state.gen_jobs.busy() {

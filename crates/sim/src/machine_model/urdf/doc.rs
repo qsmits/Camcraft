@@ -8,7 +8,7 @@
 //! `geometry` elements and their defaults); read with the shared XML 1.0
 //! reader of `camcraft-tools`.
 
-use camcraft_tools::xml::{parse_xml, XmlNode};
+use camcraft_tools::xml::{XmlNode, parse_xml};
 
 /// A rigid placement as the file states it: `xyz` in metres, `rpy` in
 /// radians (fixed-axis X-Y-Z). Unstated: zero.
@@ -126,8 +126,18 @@ fn err(owner: &str, why: &str) -> String {
 }
 
 /// `N` finite numbers from the text of attribute `key` of `<elem>`.
-fn numbers<const N: usize>(owner: &str, elem: &str, key: &str, raw: &str) -> Result<[f64; N], String> {
-    let bad = || err(owner, &format!("<{elem} {key}> must be {N} finite numbers (got \"{raw}\")"));
+fn numbers<const N: usize>(
+    owner: &str,
+    elem: &str,
+    key: &str,
+    raw: &str,
+) -> Result<[f64; N], String> {
+    let bad = || {
+        err(
+            owner,
+            &format!("<{elem} {key}> must be {N} finite numbers (got \"{raw}\")"),
+        )
+    };
     let mut out = [0.0; N];
     let mut words = raw.split_whitespace();
     for slot in &mut out {
@@ -144,13 +154,21 @@ fn numbers<const N: usize>(owner: &str, elem: &str, key: &str, raw: &str) -> Res
 }
 
 /// Attribute `key` of `node` as `N` numbers; `default` when unstated.
-fn attr_numbers<const N: usize>(owner: &str, node: &XmlNode, key: &str, default: [f64; N]) -> Result<[f64; N], String> {
-    node.attr(key).map_or(Ok(default), |raw| numbers(owner, &node.tag, key, raw))
+fn attr_numbers<const N: usize>(
+    owner: &str,
+    node: &XmlNode,
+    key: &str,
+    default: [f64; N],
+) -> Result<[f64; N], String> {
+    node.attr(key)
+        .map_or(Ok(default), |raw| numbers(owner, &node.tag, key, raw))
 }
 
 /// Attribute `key` of `node` as one number, which must be stated.
 fn required_number(owner: &str, node: &XmlNode, key: &str) -> Result<f64, String> {
-    let raw = node.attr(key).ok_or_else(|| err(owner, &format!("<{}> states no {key}", node.tag)))?;
+    let raw = node
+        .attr(key)
+        .ok_or_else(|| err(owner, &format!("<{}> states no {key}", node.tag)))?;
     numbers::<1>(owner, &node.tag, key, raw).map(|[v]| v)
 }
 
@@ -162,17 +180,34 @@ fn name_of(node: &XmlNode) -> Result<String, String> {
 }
 
 fn origin(owner: &str, node: Option<&XmlNode>) -> Result<UrdfOrigin, String> {
-    let Some(o) = node else { return Ok(UrdfOrigin::default()) };
-    Ok(UrdfOrigin { xyz: attr_numbers(owner, o, "xyz", [0.0; 3])?, rpy: attr_numbers(owner, o, "rpy", [0.0; 3])? })
+    let Some(o) = node else {
+        return Ok(UrdfOrigin::default());
+    };
+    Ok(UrdfOrigin {
+        xyz: attr_numbers(owner, o, "xyz", [0.0; 3])?,
+        rpy: attr_numbers(owner, o, "rpy", [0.0; 3])?,
+    })
 }
 
 fn geometry(owner: &str, node: &XmlNode) -> Result<UrdfGeometry, String> {
     let tag = &node.tag;
-    let geom = node.child("geometry").ok_or_else(|| err(owner, &format!("a <{tag}> states no <geometry>")))?;
+    let geom = node
+        .child("geometry")
+        .ok_or_else(|| err(owner, &format!("a <{tag}> states no <geometry>")))?;
     let shape = match geom.children.as_slice() {
-        [] => return Err(err(owner, &format!("the <geometry> of a <{tag}> states no shape"))),
+        [] => {
+            return Err(err(
+                owner,
+                &format!("the <geometry> of a <{tag}> states no shape"),
+            ));
+        }
         [one] => one,
-        _ => return Err(err(owner, &format!("the <geometry> of a <{tag}> states more than one shape"))),
+        _ => {
+            return Err(err(
+                owner,
+                &format!("the <geometry> of a <{tag}> states more than one shape"),
+            ));
+        }
     };
     let shape = match shape.tag.as_str() {
         "box" => UrdfShape::Box {
@@ -182,7 +217,9 @@ fn geometry(owner: &str, node: &XmlNode) -> Result<UrdfGeometry, String> {
             radius: required_number(owner, shape, "radius")?,
             length: required_number(owner, shape, "length")?,
         },
-        "sphere" => UrdfShape::Sphere { radius: required_number(owner, shape, "radius")? },
+        "sphere" => UrdfShape::Sphere {
+            radius: required_number(owner, shape, "radius")?,
+        },
         "mesh" => UrdfShape::Mesh {
             filename: shape
                 .attr("filename")
@@ -195,17 +232,26 @@ fn geometry(owner: &str, node: &XmlNode) -> Result<UrdfGeometry, String> {
         other => {
             return Err(err(
                 owner,
-                &format!("<{other}> is not a supported geometry (supported: <box>, <cylinder>, <sphere>, <mesh>)"),
-            ))
+                &format!(
+                    "<{other}> is not a supported geometry (supported: <box>, <cylinder>, <sphere>, <mesh>)"
+                ),
+            ));
         }
     };
-    Ok(UrdfGeometry { origin: origin(owner, node.child("origin"))?, shape })
+    Ok(UrdfGeometry {
+        origin: origin(owner, node.child("origin"))?,
+        shape,
+    })
 }
 
 fn link(node: &XmlNode) -> Result<UrdfLink, String> {
     let name = name_of(node)?;
     let owner = format!("link {name}");
-    let mut out = UrdfLink { name, collisions: Vec::new(), visuals: Vec::new() };
+    let mut out = UrdfLink {
+        name,
+        collisions: Vec::new(),
+        visuals: Vec::new(),
+    };
     for c in &node.children {
         match c.tag.as_str() {
             "collision" => out.collisions.push(geometry(&owner, c)?),
@@ -218,7 +264,11 @@ fn link(node: &XmlNode) -> Result<UrdfLink, String> {
 
 /// The `link` attribute of the `<parent>` or `<child>` of a joint.
 fn end(owner: &str, node: &XmlNode, which: &str) -> Result<String, String> {
-    match node.child(which).and_then(|c| c.attr("link")).map(str::trim) {
+    match node
+        .child(which)
+        .and_then(|c| c.attr("link"))
+        .map(str::trim)
+    {
         Some(l) if !l.is_empty() => Ok(l.to_owned()),
         _ => Err(err(owner, &format!("states no <{which} link>"))),
     }
@@ -227,7 +277,9 @@ fn end(owner: &str, node: &XmlNode, which: &str) -> Result<String, String> {
 fn joint(node: &XmlNode) -> Result<UrdfJoint, String> {
     let name = name_of(node)?;
     let owner = format!("joint {name}");
-    let kind = node.attr("type").ok_or_else(|| err(&owner, "states no type"))?;
+    let kind = node
+        .attr("type")
+        .ok_or_else(|| err(&owner, "states no type"))?;
     let limit = match node.child("limit") {
         Some(l) => Some(UrdfLimit {
             lower: attr_numbers(&owner, l, "lower", [0.0])?[0],
@@ -240,7 +292,9 @@ fn joint(node: &XmlNode) -> Result<UrdfJoint, String> {
         parent: end(&owner, node, "parent")?,
         child: end(&owner, node, "child")?,
         origin: origin(&owner, node.child("origin"))?,
-        axis: node.child("axis").map_or(Ok([1.0, 0.0, 0.0]), |a| attr_numbers(&owner, a, "xyz", [1.0, 0.0, 0.0]))?,
+        axis: node.child("axis").map_or(Ok([1.0, 0.0, 0.0]), |a| {
+            attr_numbers(&owner, a, "xyz", [1.0, 0.0, 0.0])
+        })?,
         limit,
         name,
     })
@@ -254,9 +308,15 @@ fn joint(node: &XmlNode) -> Result<UrdfJoint, String> {
 pub fn read_urdf(xml: &str) -> Result<UrdfDoc, String> {
     let root = parse_xml(xml).map_err(|e| err("", &format!("not readable XML ({e})")))?;
     if root.tag != "robot" {
-        return Err(err("", &format!("the root element is <{}>, not <robot>", root.tag)));
+        return Err(err(
+            "",
+            &format!("the root element is <{}>, not <robot>", root.tag),
+        ));
     }
-    let mut doc = UrdfDoc { name: root.attr("name").unwrap_or_default().to_owned(), ..UrdfDoc::default() };
+    let mut doc = UrdfDoc {
+        name: root.attr("name").unwrap_or_default().to_owned(),
+        ..UrdfDoc::default()
+    };
     for c in &root.children {
         match c.tag.as_str() {
             "link" => doc.links.push(link(c)?),

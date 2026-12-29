@@ -92,7 +92,12 @@ pub struct Legal<'a> {
 #[derive(Clone, Copy)]
 pub(super) enum El {
     Line(Point2, Point2),
-    Arc { from: Point2, center: Point2, ccw: bool, to: Point2 },
+    Arc {
+        from: Point2,
+        center: Point2,
+        ccw: bool,
+        to: Point2,
+    },
 }
 
 impl El {
@@ -106,7 +111,12 @@ impl El {
     pub(super) fn tangent(&self, start: bool) -> Option<Point2> {
         match *self {
             El::Line(a, b) => unit(b.x - a.x, b.y - a.y),
-            El::Arc { from, center, ccw, to } => {
+            El::Arc {
+                from,
+                center,
+                ccw,
+                to,
+            } => {
                 let p = if start { from } else { to };
                 let (dx, dy) = (p.x - center.x, p.y - center.y);
                 if ccw { unit(-dy, dx) } else { unit(dy, -dx) }
@@ -156,7 +166,12 @@ fn elements(walk: &[Seg], start: Point2) -> Vec<El> {
             }
             Seg::Arc { center, ccw, to } => {
                 if *to != at {
-                    els.push(El::Arc { from: at, center: *center, ccw: *ccw, to: *to });
+                    els.push(El::Arc {
+                        from: at,
+                        center: *center,
+                        ccw: *ccw,
+                        to: *to,
+                    });
                     at = *to;
                 }
             }
@@ -201,7 +216,10 @@ fn triangle_clear(legal: &Legal, v: Point2, t1: Point2, t2: Point2) -> bool {
         if chord_crosses_path(t1, t2, pts, true) {
             return false;
         }
-        if pts.iter().any(|&p| strictly_inside(p, v, t1, t2) || on_open_chord(p, t1, t2)) {
+        if pts
+            .iter()
+            .any(|&p| strictly_inside(p, v, t1, t2) || on_open_chord(p, t1, t2))
+        {
             return false;
         }
     }
@@ -230,7 +248,11 @@ fn judge(a: &El, b: &El, r_max: f64, floor: f64, legal: &Legal) -> Verdict {
     let tan_h = s.abs() / (1.0 + c);
     let sec_h = (2.0 / (1.0 + c)).sqrt();
     let room = 0.5 * len(p0, v).min(len(v, p2));
-    let r_max = if r_max.is_finite() && r_max > 0.0 { r_max } else { 0.0 };
+    let r_max = if r_max.is_finite() && r_max > 0.0 {
+        r_max
+    } else {
+        0.0
+    };
     let mut rho = r_max.min(room / tan_h);
     if !rho.is_finite() || rho < floor {
         return Verdict::Tiny;
@@ -242,9 +264,15 @@ fn judge(a: &El, b: &El, r_max: f64, floor: f64, legal: &Legal) -> Verdict {
         let t = rho * tan_h;
         let t1 = Point2::new(v.x - u.x * t, v.y - u.y * t);
         let t2 = Point2::new(v.x + w.x * t, v.y + w.y * t);
-        let n = if left { Point2::new(-u.y, u.x) } else { Point2::new(u.y, -u.x) };
+        let n = if left {
+            Point2::new(-u.y, u.x)
+        } else {
+            Point2::new(u.y, -u.x)
+        };
         let center = Point2::new(t1.x + n.x * rho, t1.y + n.y * rho);
-        let finite = [t1.x, t1.y, t2.x, t2.y, center.x, center.y].iter().all(|x| x.is_finite());
+        let finite = [t1.x, t1.y, t2.x, t2.y, center.x, center.y]
+            .iter()
+            .all(|x| x.is_finite());
         if finite && triangle_clear(legal, v, t1, t2) {
             return Verdict::Round(t1, t2, center, left, rho * (sec_h - 1.0));
         }
@@ -345,7 +373,9 @@ pub(super) fn fillet_corners_except(
                     at = end;
                 }
             }
-            El::Arc { center, ccw, to, .. } => {
+            El::Arc {
+                center, ccw, to, ..
+            } => {
                 if !line.is_empty() {
                     out.push(Seg::Line(std::mem::take(&mut line)));
                 }
@@ -353,9 +383,18 @@ pub(super) fn fillet_corners_except(
                 // (its start already sits at the previous fillet's T2).
                 let end = fillet.map_or(to, |(t1, ..)| t1);
                 if end != to {
-                    trace.push(Traced { to: end, center, ccw, source: Source::Trimmed(to) });
+                    trace.push(Traced {
+                        to: end,
+                        center,
+                        ccw,
+                        source: Source::Trimmed(to),
+                    });
                 }
-                out.push(Seg::Arc { center, ccw, to: end });
+                out.push(Seg::Arc {
+                    center,
+                    ccw,
+                    to: end,
+                });
                 at = end;
             }
         }
@@ -363,8 +402,17 @@ pub(super) fn fillet_corners_except(
             if !line.is_empty() {
                 out.push(Seg::Line(std::mem::take(&mut line)));
             }
-            trace.push(Traced { to: t2, center: c, ccw, source: Source::Corner(el.to()) });
-            out.push(Seg::Arc { center: c, ccw, to: t2 });
+            trace.push(Traced {
+                to: t2,
+                center: c,
+                ccw,
+                source: Source::Corner(el.to()),
+            });
+            out.push(Seg::Arc {
+                center: c,
+                ccw,
+                to: t2,
+            });
             at = t2;
         }
     }

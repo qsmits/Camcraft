@@ -39,7 +39,10 @@ pub(crate) const LINK_OFFLINE: &str = "Offline only: in Settings\u{2026}";
 /// A link to one section of the Settings window. True when it was clicked
 /// (the window is then open on `section`), so a menu can close.
 pub(crate) fn link(ui: &mut Ui, state: &mut State, text: &str, section: Section) -> bool {
-    let clicked = ui.link(text).on_hover_text("Open this setting in the Settings window.").clicked();
+    let clicked = ui
+        .link(text)
+        .on_hover_text("Open this setting in the Settings window.")
+        .clicked();
     if clicked {
         settings_window::open_at(state, section);
     }
@@ -51,7 +54,9 @@ pub(crate) fn link(ui: &mut Ui, state: &mut State, text: &str, section: Section)
 pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
     let help = "Show the name of each origin (for example G54) beside its axes in the view.";
     let mut on = state.show_gizmo_names;
-    let changed = solidcraft_ui_kit::checkbox(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed();
+    let changed = solidcraft_ui_kit::checkbox(ui, SHOW_ORIGIN_NAMES, &mut on)
+        .on_hover_text(help)
+        .changed();
     if changed {
         state.set_gizmo_names(on);
     }
@@ -66,13 +71,18 @@ pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     let help = "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.";
     let mut on = state.import_tool_holders;
-    let changed = solidcraft_ui_kit::checkbox(ui, IMPORT_HOLDERS, &mut on).on_hover_text(help).changed();
+    let changed = solidcraft_ui_kit::checkbox(ui, IMPORT_HOLDERS, &mut on)
+        .on_hover_text(help)
+        .changed();
     if changed {
         state.set_import_tool_holders(on);
     }
     let help = "When a linked model's file changes and is imported again, regenerate the operations that the change left Stale. It never posts or saves.";
     let mut on = state.regenerate_linked;
-    if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
+    if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on)
+        .on_hover_text(help)
+        .changed()
+    {
         set_regenerate_linked(state, on);
     }
     units::row(ui, state);
@@ -94,7 +104,9 @@ pub(crate) fn set_regenerate_linked(state: &mut State, on: bool) {
 pub(crate) fn ai(ui: &mut Ui, state: &mut State) {
     let help = "The AI Chat uses local models only. It never sends a request to a cloud provider.";
     let mut on = state.ai_chat.offline_only;
-    let changed = solidcraft_ui_kit::checkbox(ui, OFFLINE_ONLY, &mut on).on_hover_text(help).changed();
+    let changed = solidcraft_ui_kit::checkbox(ui, OFFLINE_ONLY, &mut on)
+        .on_hover_text(help)
+        .changed();
     if changed {
         set_offline_only(state, on);
     }

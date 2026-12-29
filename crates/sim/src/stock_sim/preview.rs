@@ -47,15 +47,15 @@ mod march;
 
 pub use eikonal::Renormalized;
 pub use march::LIGHT;
-pub use pack::{pack_cut, pack_field, pack_target, DistanceLattice, FieldLattice, LatticeMeta};
-pub use patch::{pack_cut_patch, CutPatch};
+pub use pack::{DistanceLattice, FieldLattice, LatticeMeta, pack_cut, pack_field, pack_target};
+pub use patch::{CutPatch, pack_cut_patch};
 
 use std::collections::HashMap;
 
 use super::field::SdfField;
 use super::kernel::StockError;
 use crate::geometry::Point3;
-use march::{add, scale, unit, Eye, Seen, STEP_EPS};
+use march::{Eye, STEP_EPS, Seen, add, scale, unit};
 
 /// The class gate, in cells, ADDED to `tol`: a pixel whose hit point
 /// sits within the march's own landing slack of the model is named
@@ -95,7 +95,12 @@ pub struct PreviewCamera {
 
 impl PreviewCamera {
     /// A camera at `eye` looking at `target`, levelled by `up_hint`.
-    pub fn look_at(eye: Point3, target: Point3, up_hint: Point3, tan_half_fov: f64) -> Result<Self, StockError> {
+    pub fn look_at(
+        eye: Point3,
+        target: Point3,
+        up_hint: Point3,
+        tan_half_fov: f64,
+    ) -> Result<Self, StockError> {
         let refuse = |s: &str| Err(StockError::Invalid(format!("preview camera: {s}")));
         if !(eye.is_finite() && target.is_finite() && up_hint.is_finite()) {
             return refuse("eye, target and up must be finite");
@@ -112,7 +117,14 @@ impl PreviewCamera {
             None => return refuse("the up hint is parallel to the view direction"),
         };
         let up = right.cross(fwd); // already unit: fwd, right orthonormal
-        Ok(PreviewCamera { eye, fwd, right, up, tan_half_fov, ortho_half_height: None })
+        Ok(PreviewCamera {
+            eye,
+            fwd,
+            right,
+            up,
+            tan_half_fov,
+            ortho_half_height: None,
+        })
     }
 
     /// The same eye made orthographic (#609): parallel rays over a
@@ -120,9 +132,14 @@ impl PreviewCamera {
     /// name unless finite and positive.
     pub fn orthographic(self, half_height: f64) -> Result<Self, StockError> {
         if !(half_height.is_finite() && half_height > 0.0) {
-            return Err(StockError::Invalid("preview camera: the orthographic half height must be finite and positive".into()));
+            return Err(StockError::Invalid(
+                "preview camera: the orthographic half height must be finite and positive".into(),
+            ));
         }
-        Ok(PreviewCamera { ortho_half_height: Some(half_height), ..self })
+        Ok(PreviewCamera {
+            ortho_half_height: Some(half_height),
+            ..self
+        })
     }
 
     /// The ray through pixel (`px`, `py`) of a `w` x `h` frame (row 0
@@ -136,7 +153,13 @@ impl PreviewCamera {
         };
         let (u, v) = pixel_uv(px, py, w, h);
         let a = hh * (w as f64 / h as f64);
-        (add(self.eye, add(scale(self.right, u * a), scale(self.up, v * hh))), self.fwd)
+        (
+            add(
+                self.eye,
+                add(scale(self.right, u * a), scale(self.up, v * hh)),
+            ),
+            self.fwd,
+        )
     }
 
     /// The direction through pixel (`px`, `py`) of a `w` x `h` frame
@@ -149,7 +172,13 @@ impl PreviewCamera {
         }
         let (u, v) = pixel_uv(px, py, w, h);
         let a = self.tan_half_fov * (w as f64 / h as f64);
-        let dir = add(self.fwd, add(scale(self.right, u * a), scale(self.up, v * self.tan_half_fov)));
+        let dir = add(
+            self.fwd,
+            add(
+                scale(self.right, u * a),
+                scale(self.up, v * self.tan_half_fov),
+            ),
+        );
         unit(dir).unwrap_or(self.fwd) // finite inputs: the norm cannot vanish
     }
 }
@@ -209,7 +238,9 @@ pub fn preview_lit(
         return refuse("frame size must be at least 1x1");
     }
     if (w as u64) * (h as u64) > 1 << 22 {
-        return refuse("frame exceeds 4M pixels - the fallback wants a thumbnail, not a render farm");
+        return refuse(
+            "frame exceeds 4M pixels - the fallback wants a thumbnail, not a render farm",
+        );
     }
     let cell = stock.cell();
     let b = stock.bounds();
@@ -230,7 +261,14 @@ pub fn preview_lit(
     // the frame: a borderline pixel is named clean, never accused.
     let tol = gate_tol(tol, cell);
     let n = (w as usize) * (h as usize);
-    let mut pv = Preview { w, h, depth: vec![f64::NAN; n], class: vec![3.0; n], shade: vec![0.0; n], unresolved: 0 };
+    let mut pv = Preview {
+        w,
+        h,
+        depth: vec![f64::NAN; n],
+        class: vec![3.0; n],
+        shade: vec![0.0; n],
+        unresolved: 0,
+    };
     for py in 0..h {
         for px in 0..w {
             let (origin, dir) = cam.ray(px, py, w, h);

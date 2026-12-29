@@ -14,12 +14,15 @@
 use super::pick::{pick_list_schema, pick_of, picks_of};
 use super::setup_tools::{cmd_err, loc_view, obj, setup_or_active};
 use super::tools::{Tool, opt_str, req_str};
-use crate::commands::{AlignPartToSetup, BoxPoint, OriginAt, SetWcsOrigin};
-use crate::setup_turn::TurnPivot;
 use crate::cl::ArcPlane;
-use crate::pick::{AxisPick, InPlaneAxes, InPlaneAxis, PlaneLay, PointsLay, TargetAxis, in_plane_turn_deg, plane_side, points_side};
+use crate::commands::{AlignPartToSetup, BoxPoint, OriginAt, SetWcsOrigin};
+use crate::pick::{
+    AxisPick, InPlaneAxes, InPlaneAxis, PlaneLay, PointsLay, TargetAxis, in_plane_turn_deg,
+    plane_side, points_side,
+};
 use crate::script::{Env, fnum};
 use crate::setup_align;
+use crate::setup_turn::TurnPivot;
 
 use serde_json::{Map, Value, json};
 
@@ -73,32 +76,56 @@ fn align_part_cylinder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     };
     let angle = match a.get("angle_deg") {
         None => 0.0,
-        Some(v) => v.as_f64().filter(|n| n.is_finite()).ok_or("\"angle_deg\" must be a finite number")?,
+        Some(v) => v
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or("\"angle_deg\" must be a finite number")?,
     };
-    let cmd = AlignPartToSetup::align_from_cylinder(env.session.world(), &setup, &pick, target, angle, flag(a, "flip")?)
-        .map_err(cmd_err)?;
+    let cmd = AlignPartToSetup::align_from_cylinder(
+        env.session.world(),
+        &setup,
+        &pick,
+        target,
+        angle,
+        flag(a, "flip")?,
+    )
+    .map_err(cmd_err)?;
     env.session.execute(cmd);
     let held = setup_align::stored(env.session.world(), &setup);
-    Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held) }))
+    Ok(
+        json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held) }),
+    )
 }
 
 fn turn_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first")?;
-    let deg = match a.get("deg").and_then(Value::as_array).map(|v| v.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>()) {
+    let deg = match a
+        .get("deg")
+        .and_then(Value::as_array)
+        .map(|v| v.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>())
+    {
         Some(Some(v)) if v.len() == 3 => [v[0], v[1], v[2]],
         _ => return Err("\"deg\" must be [x, y, z], three numbers in degrees".into()),
     };
     let pivot = match opt_str(a, "pivot")? {
         None | Some("wcs_origin") => TurnPivot::WcsOrigin,
         Some("part_centre") => TurnPivot::PartCentre,
-        Some(other) => return Err(format!("\"pivot\" must be wcs_origin or part_centre, got \"{other}\"")),
+        Some(other) => {
+            return Err(format!(
+                "\"pivot\" must be wcs_origin or part_centre, got \"{other}\""
+            ));
+        }
     };
     let in_vise = flag(a, "in_vise")?;
     if in_vise && !flag(a, "by")? {
-        return Err("\"in_vise\" turns the part from where it sits now: give \"by\": true too".into());
+        return Err(
+            "\"in_vise\" turns the part from where it sits now: give \"by\": true too".into(),
+        );
     }
     if in_vise {
-        let cmd = crate::commands::vise_refit::TurnInVise::new(env.session.world(), &setup, deg, pivot).map_err(cmd_err)?;
+        let cmd =
+            crate::commands::vise_refit::TurnInVise::new(env.session.world(), &setup, deg, pivot)
+                .map_err(cmd_err)?;
         let closed: Vec<Value> = cmd.refitted().iter().map(|c| {
             let pair = c.parallels.as_ref().map(|p| json!({ "fixture": p.name, "height": fnum(p.height), "gap": [fnum(p.gap.0), fnum(p.gap.1)] }));
             json!({ "fixture": c.vise, "opening": [fnum(c.opening.0), fnum(c.opening.1)], "above": [fnum(c.above.0), fnum(c.above.1)], "stock_low": [fnum(c.low.0), fnum(c.low.1)], "parallels": pair })
@@ -106,7 +133,9 @@ fn turn_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         let (left, moved) = (cmd.left().to_vec(), cmd.moved().to_vec());
         env.session.execute(cmd);
         let held = setup_align::stored(env.session.world(), &setup);
-        return Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held), "closed": closed, "moved": moved, "not_moved": left, "below_the_table": super::vise_tools::below(env, Some(&setup)) }));
+        return Ok(
+            json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held), "closed": closed, "moved": moved, "not_moved": left, "below_the_table": super::vise_tools::below(env, Some(&setup)) }),
+        );
     }
     let cmd = if flag(a, "by")? {
         AlignPartToSetup::turn_by(env.session.world(), &setup, deg, pivot)
@@ -116,7 +145,9 @@ fn turn_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     .map_err(cmd_err)?;
     env.session.execute(cmd);
     let held = setup_align::stored(env.session.world(), &setup);
-    Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held) }))
+    Ok(
+        json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held) }),
+    )
 }
 
 fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -126,7 +157,10 @@ fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
             if a.contains_key("point") {
                 return Err("\"point\" belongs to a box source, not vertex".into());
             }
-            OriginAt::Vertex(pick_of(env, a.get("pick").ok_or("\"pick\" is required for vertex")?)?)
+            OriginAt::Vertex(pick_of(
+                env,
+                a.get("pick").ok_or("\"pick\" is required for vertex")?,
+            )?)
         }
         source @ ("model_box" | "stock_box") => {
             if a.contains_key("pick") {
@@ -135,11 +169,23 @@ fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
             let point = match opt_str(a, "point")? {
                 None | Some("corner") => BoxPoint::Corner,
                 Some("centre") => BoxPoint::Centre,
-                Some(other) => return Err(format!("\"point\" must be corner or centre, got \"{other}\"")),
+                Some(other) => {
+                    return Err(format!(
+                        "\"point\" must be corner or centre, got \"{other}\""
+                    ));
+                }
             };
-            if source == "model_box" { OriginAt::ModelBox(point) } else { OriginAt::StockBox(point) }
+            if source == "model_box" {
+                OriginAt::ModelBox(point)
+            } else {
+                OriginAt::StockBox(point)
+            }
         }
-        other => return Err(format!("\"source\" must be model_box, stock_box or vertex, got \"{other}\"")),
+        other => {
+            return Err(format!(
+                "\"source\" must be model_box, stock_box or vertex, got \"{other}\""
+            ));
+        }
     };
     let cmd = SetWcsOrigin::moved_for_setup(env.session.world(), &setup, &at).map_err(cmd_err)?;
     let location = cmd.location();
@@ -150,32 +196,41 @@ fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
 }
 
 fn s_align_part_cylinder() -> Value {
-    obj(json!({
-        "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
-        "pick": pick_list_schema("One cylinder wall.")["items"].clone(),
-        "target": { "type": "string", "enum": ["x", "y", "z"], "default": "z" },
-        "angle_deg": { "type": "number", "default": 0 },
-        "flip": { "type": "boolean", "default": false }
-    }), &["pick"])
+    obj(
+        json!({
+            "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
+            "pick": pick_list_schema("One cylinder wall.")["items"].clone(),
+            "target": { "type": "string", "enum": ["x", "y", "z"], "default": "z" },
+            "angle_deg": { "type": "number", "default": 0 },
+            "flip": { "type": "boolean", "default": false }
+        }),
+        &["pick"],
+    )
 }
 
 fn s_turn_part() -> Value {
-    obj(json!({
-        "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
-        "deg": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Degrees about X, then Y, then Z." },
-        "by": { "type": "boolean", "default": false, "description": "Turn by the angles from where the parts sit now, not to them from as modelled." },
-        "pivot": { "type": "string", "enum": ["wcs_origin", "part_centre"], "default": "wcs_origin" },
-        "in_vise": { "type": "boolean", "default": false, "description": "With by: each built-in vise that holds the stock closes on the turned stock, with its parallels, in the same undo step (the setup page's Part turned row); closed gives each value as [before, after]. Refused by name when a vise cannot hold it, when its opening is not the width of the stock now, or when a jaw would meet an edge of the turned stock and no flat face (a block turns by quarters, a round stock by any angle). The turned setup is checked first: no two fixtures in one space, and the seat check finds nothing against a vise that moved. moved names each fixture that moved; the others are in not_moved." }
-    }), &["deg"])
+    obj(
+        json!({
+            "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
+            "deg": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Degrees about X, then Y, then Z." },
+            "by": { "type": "boolean", "default": false, "description": "Turn by the angles from where the parts sit now, not to them from as modelled." },
+            "pivot": { "type": "string", "enum": ["wcs_origin", "part_centre"], "default": "wcs_origin" },
+            "in_vise": { "type": "boolean", "default": false, "description": "With by: each built-in vise that holds the stock closes on the turned stock, with its parallels, in the same undo step (the setup page's Part turned row); closed gives each value as [before, after]. Refused by name when a vise cannot hold it, when its opening is not the width of the stock now, or when a jaw would meet an edge of the turned stock and no flat face (a block turns by quarters, a round stock by any angle). The turned setup is checked first: no two fixtures in one space, and the seat check finds nothing against a vise that moved. moved names each fixture that moved; the others are in not_moved." }
+        }),
+        &["deg"],
+    )
 }
 
 fn s_place_setup_origin() -> Value {
-    obj(json!({
-        "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
-        "source": { "type": "string", "enum": ["model_box", "stock_box", "vertex"] },
-        "point": { "type": "string", "enum": ["corner", "centre"], "default": "corner" },
-        "pick": pick_list_schema("One vertex.")["items"].clone()
-    }), &["source"])
+    obj(
+        json!({
+            "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
+            "source": { "type": "string", "enum": ["model_box", "stock_box", "vertex"] },
+            "point": { "type": "string", "enum": ["corner", "centre"], "default": "corner" },
+            "pick": pick_list_schema("One vertex.")["items"].clone()
+        }),
+        &["source"],
+    )
 }
 
 fn flag(a: &Map<String, Value>, key: &str) -> Result<bool, String> {
@@ -186,10 +241,18 @@ fn flag(a: &Map<String, Value>, key: &str) -> Result<bool, String> {
     }
 }
 
-fn axis_of(env: &Env, a: &Map<String, Value>, key: &str, flip: &str) -> Result<Option<AxisPick>, String> {
+fn axis_of(
+    env: &Env,
+    a: &Map<String, Value>,
+    key: &str,
+    flip: &str,
+) -> Result<Option<AxisPick>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        v => Ok(Some(AxisPick { picks: picks_of(env, v, key)?, flip: flag(a, flip)? })),
+        v => Ok(Some(AxisPick {
+            picks: picks_of(env, v, key)?,
+            flip: flag(a, flip)?,
+        })),
     }
 }
 
@@ -198,16 +261,29 @@ fn set_part_axes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
     let primary = match opt_str(a, "primary")? {
         None | Some("y") => InPlaneAxis::Y,
         Some("x") => InPlaneAxis::X,
-        Some(other) => return Err(format!("\"primary\" must be \"y\" or \"x\", got \"{other}\"")),
+        Some(other) => {
+            return Err(format!(
+                "\"primary\" must be \"y\" or \"x\", got \"{other}\""
+            ));
+        }
     };
-    let axes = InPlaneAxes { y: axis_of(env, a, "y", "flip_y")?, x: axis_of(env, a, "x", "flip_x")?, primary };
+    let axes = InPlaneAxes {
+        y: axis_of(env, a, "y", "flip_y")?,
+        x: axis_of(env, a, "x", "flip_x")?,
+        primary,
+    };
     // Both axes: the full 3D frame (#769) - no in-plane turn angle, and
     // a left-handed pair is honoured, as the GUI does. One axis: the
     // in-plane turn (#557), whose angle is reported.
     let full_3d = axes.y.as_ref().is_some_and(|p| !p.picks.is_empty())
         && axes.x.as_ref().is_some_and(|p| !p.picks.is_empty());
-    let turn = if full_3d { None } else { Some(in_plane_turn_deg(env.session.world(), &setup, &axes)?) };
-    let cmd = AlignPartToSetup::align_from_axes(env.session.world(), &setup, &axes).map_err(cmd_err)?;
+    let turn = if full_3d {
+        None
+    } else {
+        Some(in_plane_turn_deg(env.session.world(), &setup, &axes)?)
+    };
+    let cmd =
+        AlignPartToSetup::align_from_axes(env.session.world(), &setup, &axes).map_err(cmd_err)?;
     env.session.execute(cmd);
     let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({
@@ -239,7 +315,9 @@ fn plane_of(a: &Map<String, Value>) -> Result<ArcPlane, String> {
         None | Some("g17") => Ok(ArcPlane::Xy),
         Some("g18") => Ok(ArcPlane::Xz),
         Some("g19") => Ok(ArcPlane::Yz),
-        Some(other) => Err(format!("\"plane\" must be \"g17\", \"g18\" or \"g19\", got \"{other}\"")),
+        Some(other) => Err(format!(
+            "\"plane\" must be \"g17\", \"g18\" or \"g19\", got \"{other}\""
+        )),
     }
 }
 
@@ -257,9 +335,14 @@ fn lay_part_on_face(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         None => Value::Null,
     };
     let picks = picks_of(env, Some(&face), "face")?;
-    let lay = PlaneLay { plane, flip: flag(a, "flip")?, place };
+    let lay = PlaneLay {
+        plane,
+        flip: flag(a, "flip")?,
+        place,
+    };
     let side = plane_side(env.session.world(), &picks)?;
-    let cmd = AlignPartToSetup::lay_on_plane(env.session.world(), &setup, &picks, lay).map_err(cmd_err)?;
+    let cmd = AlignPartToSetup::lay_on_plane(env.session.world(), &setup, &picks, lay)
+        .map_err(cmd_err)?;
     env.session.execute(cmd);
     let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({
@@ -294,16 +377,28 @@ fn lay_part_on_points(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         None | Some("g17") => ArcPlane::Xy,
         Some("g18") => ArcPlane::Xz,
         Some("g19") => ArcPlane::Yz,
-        Some(other) => return Err(format!("\"plane\" must be \"g17\", \"g18\" or \"g19\", got \"{other}\"")),
+        Some(other) => {
+            return Err(format!(
+                "\"plane\" must be \"g17\", \"g18\" or \"g19\", got \"{other}\""
+            ));
+        }
     };
     let place = match a.get("place") {
         None | Some(Value::Null) => true,
         _ => flag(a, "place")?,
     };
     let picks = picks_of(env, a.get("points"), "points")?;
-    let pl = PointsLay { lay: PlaneLay { plane, flip: flag(a, "flip")?, place }, frame: flag(a, "frame")? };
+    let pl = PointsLay {
+        lay: PlaneLay {
+            plane,
+            flip: flag(a, "flip")?,
+            place,
+        },
+        frame: flag(a, "frame")?,
+    };
     let side = points_side(env.session.world(), &picks)?;
-    let cmd = AlignPartToSetup::lay_on_points(env.session.world(), &setup, &picks, pl).map_err(cmd_err)?;
+    let cmd = AlignPartToSetup::lay_on_points(env.session.world(), &setup, &picks, pl)
+        .map_err(cmd_err)?;
     env.session.execute(cmd);
     let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({

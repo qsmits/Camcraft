@@ -2,7 +2,7 @@
 //! Provenance: CamCraft's own read-back report (`camcraft_gcode::readback::Compared`).
 
 use camcraft_gcode::readback::{Compared, PlanValue};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// `{quantity, axis, unit, planned, posted}`, or null for a row that compares no such pair.
 pub(super) fn to_json(c: Option<&Compared>) -> Value {

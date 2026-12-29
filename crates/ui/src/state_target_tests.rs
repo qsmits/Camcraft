@@ -18,7 +18,11 @@ fn catalog_tool(name: &str) -> Tool {
 }
 
 fn face_params() -> OpParams {
-    OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -53,7 +57,11 @@ fn stock_and_tool(state: &mut State) {
         tool: catalog_tool("EM-0400-2FL"),
     });
     state.drain_actions();
-    assert!(state.status.contains("tool EM-0400-2FL added"), "{:?}", state.status);
+    assert!(
+        state.status.contains("tool EM-0400-2FL added"),
+        "{:?}",
+        state.status
+    );
 }
 
 fn create_face(state: &mut State) {
@@ -74,7 +82,9 @@ fn pane_target_routes_then_falls_back_to_selection() {
     create_face(&mut state);
 
     // Selection alone routes the pane (the fallback).
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
 
@@ -84,13 +94,17 @@ fn pane_target_routes_then_falls_back_to_selection() {
 
     // ...and a target whose entity disappears stops holding the pane by
     // itself: the fallback (the selected operation) takes over.
-    state.pending.push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
+    state
+        .pending
+        .push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
     state.drain_actions();
     assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
 
     // The stock page is a target even with no stock yet: creating it is
     // what that page is for.
-    state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
+    state
+        .pending
+        .push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
     state.drain_actions();
     state.ui_target = UiTarget::Stock;
     assert_eq!(state.pane_target(), UiTarget::Stock);
@@ -106,7 +120,9 @@ fn the_empty_tool_target_is_a_destination_not_a_ghost() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
 
     state.ui_target = UiTarget::Tool(String::new());
@@ -121,7 +137,9 @@ fn the_page_falls_from_target_and_selection_to_the_empty_state() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1");

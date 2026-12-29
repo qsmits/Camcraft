@@ -23,11 +23,11 @@ mod skin_lift;
 
 use flecs_ecs::prelude::World;
 
+use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
     AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
     RegenerateAll, SetStock,
 };
-use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, quat_from_yaw};
 use camcraft_app::machining2d::{GenError, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
@@ -35,7 +35,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -81,10 +81,7 @@ fn job_world() -> (World, History) {
         )
         .expect("box stock"),
     );
-    history.execute(
-        &world,
-        ImportModel::from_mesh("plate", plate_with_pocket()),
-    );
+    history.execute(&world, ImportModel::from_mesh("plate", plate_with_pocket()));
     (world, history)
 }
 
@@ -210,7 +207,10 @@ fn a_never_generated_prior_contributes_only_its_marker() {
     // stepdown under it), not an air skim at Z 20. Z 15 is the marker of
     // an unmasked B: A's cut at 15 and 12 clears it.
     assert!(!zs.contains(&20.0), "no air level at the stock top: {zs:?}");
-    assert!(zs.contains(&15.0), "unmasked B cuts its first level: {zs:?}");
+    assert!(
+        zs.contains(&15.0),
+        "unmasked B cuts its first level: {zs:?}"
+    );
     assert!(zs.contains(&10.0), "and cuts its own floor: {zs:?}");
     let op_b = model::operation_of(&world, &model::find_by_name(&world, "B").expect("B"))
         .expect("operation");
@@ -241,7 +241,8 @@ fn a_never_generated_prior_contributes_only_its_marker() {
     );
     let why = operation::stale_reason(&world, &model::find_by_name(&world, "B").expect("B"));
     assert!(
-        why.as_ref().is_some_and(|w| w.contains("ahead of it in the program")),
+        why.as_ref()
+            .is_some_and(|w| w.contains("ahead of it in the program")),
         "B's staleness names the program, not B's own inputs: {why:?}"
     );
     assert_eq!(
@@ -267,13 +268,9 @@ fn a_redundant_duplicate_refuses_rather_than_cutting_air() {
     assert_eq!(status(&world, "B2"), OpStatus::Never);
     // The refusal the user sees is the rest-aware one, not the bare
     // "the model fills the pocket" text.
-    let op_b2 = model::operation_of(
-        &world,
-        &model::find_by_name(&world, "B2").expect("B2"),
-    )
-    .expect("operation");
-    let err = operation::generate(&world, &op_b2, "B2")
-        .expect_err("masked duplicate refuses");
+    let op_b2 = model::operation_of(&world, &model::find_by_name(&world, "B2").expect("B2"))
+        .expect("operation");
+    let err = operation::generate(&world, &op_b2, "B2").expect_err("masked duplicate refuses");
     assert!(
         matches!(&err, GenError::Empty(m) if m.contains("already machined")),
         "{err:?}"
@@ -358,7 +355,10 @@ fn program_order_is_the_creation_order_not_the_name_order() {
     let zs = planar_z(&cache(&world, "Operation10").expect("op10 cache"));
     // #2004: the full path's first level is Z 15 (one stepdown under the
     // stock top Z 20), not an air skim at Z 20.
-    assert!(zs.contains(&15.0), "Operation2 is still Never: a full path: {zs:?}");
+    assert!(
+        zs.contains(&15.0),
+        "Operation2 is still Never: a full path: {zs:?}"
+    );
     generate(&world, &mut history, "Operation2");
     assert_eq!(
         status(&world, "Operation2"),

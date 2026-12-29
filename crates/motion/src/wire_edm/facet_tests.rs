@@ -31,7 +31,12 @@ fn params() -> WireParams {
 fn square(w: f64, r: f64, n: u32) -> Loop {
     let h = w * 0.5 - r;
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [(h, h, 0.0_f64), (-h, h, 90.0), (-h, -h, 180.0), (h, -h, 270.0)] {
+    for (cx, cy, a0) in [
+        (h, h, 0.0_f64),
+        (-h, h, 90.0),
+        (-h, -h, 180.0),
+        (h, -h, 270.0),
+    ] {
         for s in 0..=n {
             let t = (a0 + 90.0 * f64::from(s) / f64::from(n)).to_radians();
             pts.push(Point2::new(cx + r * t.cos(), cy + r * t.sin()));
@@ -74,7 +79,10 @@ fn coarse_fillets_without_arc_provenance_stay_refused() {
 fn a_meshed_fillet_under_the_minimum_and_a_sharp_corner_stay_refused() {
     for (r, n) in [(0.15, 4), (0.1, 4), (0.1, 30), (0.155, 3)] {
         let why = cut(r, n).expect_err("refused").to_string();
-        assert!(why.contains("inside corner") && why.contains("0.1620"), "r{r} in {n}: {why}");
+        assert!(
+            why.contains("inside corner") && why.contains("0.1620"),
+            "r{r} in {n}: {why}"
+        );
     }
     let sharp = Loop::new(vec![
         Point2::new(-5.0, -5.0),
@@ -83,7 +91,9 @@ fn a_meshed_fillet_under_the_minimum_and_a_sharp_corner_stay_refused() {
         Point2::new(-5.0, 5.0),
     ])
     .unwrap();
-    let why = wire_contour(&[sharp], &[], &params()).expect_err("refused").to_string();
+    let why = wire_contour(&[sharp], &[], &params())
+        .expect_err("refused")
+        .to_string();
     assert!(why.contains("inside corner"), "{why}");
 }
 
@@ -96,10 +106,18 @@ fn a_lone_kink_between_long_sides_stays_refused() {
     // inside corner is 0.162 * (1 / cos 11.25° - 1) = 3.2 µm.
     let d = 3.0 * 11.25_f64.to_radians().tan();
     let mut pts = square(10.0, 2.0, 30).points().to_vec();
-    let at = pts.iter().position(|q| (q.x - 3.0).abs() < 1e-9 && (q.y + 5.0).abs() < 1e-9).unwrap();
+    let at = pts
+        .iter()
+        .position(|q| (q.x - 3.0).abs() < 1e-9 && (q.y + 5.0).abs() < 1e-9)
+        .unwrap();
     pts.insert(at, Point2::new(0.0, -5.0 - d));
-    let why = wire_contour(&[Loop::new(pts).unwrap()], &[], &params()).expect_err("refused").to_string();
-    assert!(why.contains("inside corner") && why.contains("near X0.000 Y-5.597"), "{why}");
+    let why = wire_contour(&[Loop::new(pts).unwrap()], &[], &params())
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("inside corner") && why.contains("near X0.000 Y-5.597"),
+        "{why}"
+    );
 }
 
 /// A drawn polygon is not a mesh: a 16-sided die opening of radius 5
@@ -111,8 +129,13 @@ fn a_drawn_polygon_with_facet_sized_turns_stays_refused() {
         let t = (22.5 * f64::from(s)).to_radians();
         Point2::new(5.0 * t.cos(), 5.0 * t.sin())
     });
-    let why = wire_contour(&[Loop::new(pts.collect()).unwrap()], &[], &params()).expect_err("refused").to_string();
-    assert!(why.contains("inside corner") && why.contains("0.0032 mm standing"), "{why}");
+    let why = wire_contour(&[Loop::new(pts.collect()).unwrap()], &[], &params())
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("inside corner") && why.contains("0.0032 mm standing"),
+        "{why}"
+    );
 }
 
 /// The same drawn polygon at R0.5 passes the former radius and sag
@@ -138,12 +161,27 @@ fn a_small_drawn_polygon_with_facet_sized_turns_stays_refused() {
 fn a_short_notch_with_one_facet_sized_turn_stays_refused() {
     let d = 0.2 * 11.25_f64.to_radians().tan();
     let mut pts = square(10.0, 2.0, 30).points().to_vec();
-    let at = pts.iter().position(|q| (q.x - 3.0).abs() < 1e-9 && (q.y + 5.0).abs() < 1e-9).unwrap();
-    for (i, q) in [Point2::new(-0.2, -5.0), Point2::new(0.0, -5.0 - d), Point2::new(0.2, -5.0)].into_iter().enumerate() {
+    let at = pts
+        .iter()
+        .position(|q| (q.x - 3.0).abs() < 1e-9 && (q.y + 5.0).abs() < 1e-9)
+        .unwrap();
+    for (i, q) in [
+        Point2::new(-0.2, -5.0),
+        Point2::new(0.0, -5.0 - d),
+        Point2::new(0.2, -5.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         pts.insert(at + i, q);
     }
-    let why = wire_contour(&[Loop::new(pts).unwrap()], &[], &params()).expect_err("refused").to_string();
-    assert!(why.contains("inside corner") && why.contains("near X0.000 Y-5.040"), "{why}");
+    let why = wire_contour(&[Loop::new(pts).unwrap()], &[], &params())
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("inside corner") && why.contains("near X0.000 Y-5.040"),
+        "{why}"
+    );
 }
 
 /// An r0.25 hole in eight 45° facets (each chord 0.019 mm off its
@@ -154,6 +192,11 @@ fn a_round_in_facets_past_the_turn_cap_stays_refused() {
         let t = (45.0 * f64::from(s)).to_radians();
         Point2::new(0.25 * t.cos(), 0.25 * t.sin())
     });
-    let why = wire_contour(&[Loop::new(pts.collect()).unwrap()], &[], &params()).expect_err("refused").to_string();
-    assert!(why.contains("inside corner") && why.contains("0.0133 mm standing"), "{why}");
+    let why = wire_contour(&[Loop::new(pts.collect()).unwrap()], &[], &params())
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        why.contains("inside corner") && why.contains("0.0133 mm standing"),
+        "{why}"
+    );
 }

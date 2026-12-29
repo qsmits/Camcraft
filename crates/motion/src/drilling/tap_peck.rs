@@ -66,7 +66,11 @@ pub(super) fn chain(
     // the bottom. The count is at most MAX_PECKS, so the loop ends.
     let n = (travel / peck).ceil().max(1.0) as usize;
     for i in 1..=n {
-        let t = if i == n { bottom } else { (r_z - i as f64 * peck).max(bottom) };
+        let t = if i == n {
+            bottom
+        } else {
+            (r_z - i as f64 * peck).max(bottom)
+        };
         b.push(MoveKind::Feed, to(t), Some(tap_feed));
         // The back-out to R follows each peck, the last one too: the
         // last is the cycle's own feed out of the finished thread.

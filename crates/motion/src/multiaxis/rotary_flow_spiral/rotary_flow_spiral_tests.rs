@@ -1,12 +1,12 @@
-﻿//! The rotary_flow_spiral module's own unit tests: the range law's
+//! The rotary_flow_spiral module's own unit tests: the range law's
 //! first-turn rule, the full-band read, the spiral walk's one-stepover
 //! advance and one direction, the seam crossing's short way, and the
 //! stacked bands' shared chain. A child module of `rotary_flow_spiral`
 //! (`#[cfg(test)] mod` there), so the parent's private reads stay in
 //! reach while the module file itself keeps its 400-line shape.
 
-use super::{super::rotary_flow_unwrap::basis, rotary_flow_spiral_ring_tests::NO_RINGS};
 use super::*;
+use super::{super::rotary_flow_unwrap::basis, rotary_flow_spiral_ring_tests::NO_RINGS};
 use crate::geometry::Triangle;
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
@@ -199,9 +199,23 @@ fn the_spiral_walk_advances_one_stepover_per_revolution_and_one_direction() {
     let a = ring(24, 10.0, 2.0);
     let e = ring(24, 10.0, 6.0);
     let out = spiral_band(
-        &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, false, NO_RINGS,
+        &ax(),
+        &b,
+        &facets,
+        &boxes,
+        &a,
+        &e,
+        &drop,
+        0,
+        4,
+        4,
+        1e-6,
+        1.0,
+        0.01,
+        false,
+        NO_RINGS,
     )
-        .expect("the full band's spiral walks");
+    .expect("the full band's spiral walks");
     assert!(
         out.centers.len() >= 8,
         "the spiral held {} stations",
@@ -277,9 +291,23 @@ fn a_seam_gap_crosses_the_short_way_without_a_wrap() {
         "a gap under the stepover is development dust"
     );
     let out = spiral_band(
-        &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, false, NO_RINGS,
+        &ax(),
+        &b,
+        &facets,
+        &boxes,
+        &a,
+        &e,
+        &drop,
+        0,
+        4,
+        4,
+        1e-6,
+        1.0,
+        0.01,
+        false,
+        NO_RINGS,
     )
-        .expect("the gapped band's spiral walks");
+    .expect("the gapped band's spiral walks");
     let mut prev: Option<f64> = None;
     for c in &out.centers {
         let (_, th, _) = cyl_of(&ax(), &b, *c);
@@ -316,13 +344,30 @@ fn every_bands_first_turn_connects_to_the_previous_bands_end() {
     let facets = cylinder(48, 10.0, 2.0, 10.0);
     let boxes = super::super::rotary_flow_pass::boxes_of(&facets);
     let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
-    let chains = [ring(24, 10.0, 2.0), ring(24, 10.0, 6.0), ring(24, 10.0, 10.0)];
+    let chains = [
+        ring(24, 10.0, 2.0),
+        ring(24, 10.0, 6.0),
+        ring(24, 10.0, 10.0),
+    ];
     let mut prev_exit: Option<Point3> = None;
     for k in 0..2 {
         let (m0, m1) = spiral_range(false, 4).expect("the band's range is never empty");
         let out = spiral_band(
-            &ax(), &b, &facets, &boxes, &chains[k], &chains[k + 1], &drop, m0, m1, 4, 1e-6,
-            1.0, 0.01, false, EdgeRings::of(false, k),
+            &ax(),
+            &b,
+            &facets,
+            &boxes,
+            &chains[k],
+            &chains[k + 1],
+            &drop,
+            m0,
+            m1,
+            4,
+            1e-6,
+            1.0,
+            0.01,
+            false,
+            EdgeRings::of(false, k),
         )
         .expect("each stacked band's spiral walks");
         let entry = out.centers[0];
@@ -380,8 +425,15 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         centers: Vec::new(),
         depth_capped: false,
     };
-    walk.flatten(0.0, at(0.0).expect("the pin's own station"), 1.0, at(1.0).expect("the pin's own station"), 0, &mut out)
-        .expect("a chord that clears is accepted at the depth cap");
+    walk.flatten(
+        0.0,
+        at(0.0).expect("the pin's own station"),
+        1.0,
+        at(1.0).expect("the pin's own station"),
+        0,
+        &mut out,
+    )
+    .expect("a chord that clears is accepted at the depth cap");
     assert!(
         out.depth_capped,
         "the span the walk flattened at the depth cap is flagged"
@@ -409,7 +461,14 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         depth_capped: false,
     };
     let e = walk
-        .flatten(0.0, at(0.0).expect("the pin's own station"), 1.0, at(1.0).expect("the pin's own station"), 0, &mut out)
+        .flatten(
+            0.0,
+            at(0.0).expect("the pin's own station"),
+            1.0,
+            at(1.0).expect("the pin's own station"),
+            0,
+            &mut out,
+        )
         .expect_err("a chord the cap cannot clear is refused");
     let msg = format!("{e}");
     assert!(

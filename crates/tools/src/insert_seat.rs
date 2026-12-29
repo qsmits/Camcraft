@@ -5,8 +5,10 @@
 //! width, tool length and insert size. Our own parser over the
 //! position layout tool vendors publish; no standard text is copied.
 
-use crate::insert_codes::{Clearance, FixingHole, Hand, InsertShape, CLEARANCE_LETTERS, SHAPE_LETTERS};
-use crate::insert_iso1832::{normalize, two_digits, DesignationError, Thickness};
+use crate::insert_codes::{
+    CLEARANCE_LETTERS, Clearance, FixingHole, Hand, InsertShape, SHAPE_LETTERS,
+};
+use crate::insert_iso1832::{DesignationError, Thickness, normalize, two_digits};
 
 const STD: &str = "ISO 5608";
 
@@ -162,29 +164,55 @@ impl HolderDesignation {
             found,
             expected: expected.to_owned(),
         };
-        let clamping =
-            Clamping::from_letter(at(0)).ok_or_else(|| pos(1, "clamping", at(0).into(), CLAMPING_LETTERS))?;
-        let shape = InsertShape::from_letter(at(1)).ok_or_else(|| pos(2, "insert shape", at(1).into(), SHAPE_LETTERS))?;
-        let style = HolderStyle::from_letter(at(2)).ok_or_else(|| pos(3, "holder style", at(2).into(), STYLE_LETTERS))?;
-        let clearance =
-            Clearance::from_letter(at(3)).ok_or_else(|| pos(4, "insert clearance", at(3).into(), CLEARANCE_LETTERS))?;
+        let clamping = Clamping::from_letter(at(0))
+            .ok_or_else(|| pos(1, "clamping", at(0).into(), CLAMPING_LETTERS))?;
+        let shape = InsertShape::from_letter(at(1))
+            .ok_or_else(|| pos(2, "insert shape", at(1).into(), SHAPE_LETTERS))?;
+        let style = HolderStyle::from_letter(at(2))
+            .ok_or_else(|| pos(3, "holder style", at(2).into(), STYLE_LETTERS))?;
+        let clearance = Clearance::from_letter(at(3))
+            .ok_or_else(|| pos(4, "insert clearance", at(3).into(), CLEARANCE_LETTERS))?;
         let hand = Hand::from_letter(at(4)).ok_or_else(|| pos(5, "hand", at(4).into(), "R L N"))?;
         let mm = |p: u8, name, s: &str| {
-            two_digits(s).filter(|&n| n > 0).ok_or_else(|| pos(p, name, s.to_owned(), "two digits, 01 to 99 (mm)"))
+            two_digits(s)
+                .filter(|&n| n > 0)
+                .ok_or_else(|| pos(p, name, s.to_owned(), "two digits, 01 to 99 (mm)"))
         };
         let shank_h = mm(6, "shank height", &core[5..7])?;
         let shank_b = mm(7, "shank width", &core[7..9])?;
         let length = at(9);
         if length_mm(length).is_none() && length != 'X' {
-            return Err(pos(8, "tool length", length.into(), "A to Y without I, O and Z (X: special)"));
+            return Err(pos(
+                8,
+                "tool length",
+                length.into(),
+                "A to Y without I, O and Z (X: special)",
+            ));
         }
         let size = mm(9, "insert size", &core[10..12])?;
         let tail = core[12..].to_owned();
-        if let Some(bad) = tail.chars().find(|c| !(c.is_ascii_alphanumeric() || *c == '-')) {
+        if let Some(bad) = tail
+            .chars()
+            .find(|c| !(c.is_ascii_alphanumeric() || *c == '-'))
+        {
             return Err(pos(10, "suffix", bad.into(), "letters, digits or '-'"));
         }
-        let seat = InsertSeatSpec { clamping, shape, style, clearance, hand, size, thickness: None };
-        Ok(Self { seat, shank_h, shank_b, length, tail })
+        let seat = InsertSeatSpec {
+            clamping,
+            shape,
+            style,
+            clearance,
+            hand,
+            size,
+            thickness: None,
+        };
+        Ok(Self {
+            seat,
+            shank_h,
+            shank_b,
+            length,
+            tail,
+        })
     }
 
     /// The tool length (mm); `None` for a special length (X).

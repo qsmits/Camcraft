@@ -13,7 +13,10 @@ use camcraft_motion::machining2d::{
     ThreadPasses, bore_started, circular, thread_mill,
 };
 
-const SIDES: [(&str, PassStart); 2] = [("Inside", PassStart::Inside), ("Outside", PassStart::Outside)];
+const SIDES: [(&str, PassStart); 2] = [
+    ("Inside", PassStart::Inside),
+    ("Outside", PassStart::Outside),
+];
 const HOLE_R: f64 = 12.0;
 
 /// The spec of a hole in solid stock: the centre stays in the hole.
@@ -30,12 +33,16 @@ fn circular_readings_of_the_old_planner() {
         // #3755: the rings of a level link at depth: no lift, one entry.
         // #5872: tangent helix entry and tangent ring-to-ring arcs remove the
         // extra straight-step over-engagement on Outside (over 4->2, full 3->2).
-        ("disc Inside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 11 worst 180 full 1 | fallback 0",
-         "L6"),
-        ("disc Outside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2 worst 180 full 2 | fallback 0",
-         "L6"),
+        (
+            "disc Inside",
+            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 11 worst 180 full 1 | fallback 0",
+            "L6",
+        ),
+        (
+            "disc Outside",
+            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2 worst 180 full 2 | fallback 0",
+            "L6",
+        ),
     ];
     let square = region(vec![rect(-12.0, -12.0, 12.0, 12.0)]);
     let mut cases = Vec::new();
@@ -61,7 +68,11 @@ fn circular_readings_of_the_old_planner() {
             helix_radius: 1.5,
         };
         let path = circular(&square, &p).unwrap_or_else(|e| panic!("circular {sname}: {e}"));
-        cases.push((format!("disc {sname}"), path, hole_spec(planned_deg(STEP, R))));
+        cases.push((
+            format!("disc {sname}"),
+            path,
+            hole_spec(planned_deg(STEP, R)),
+        ));
     }
     pin("Circular", false, TABLE, cases);
 }
@@ -76,12 +87,16 @@ fn bore_readings_of_the_old_planner() {
         // is the law's own reading of a full-width cut outside a named
         // slot - Bore has no planned step (see the spec line below), and
         // Circular reads the same L6 above.
-        ("disc Inside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
-         "L6"),
-        ("disc Outside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
-         "L6"),
+        (
+            "disc Inside",
+            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
+            "L6",
+        ),
+        (
+            "disc Outside",
+            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
+            "L6",
+        ),
     ];
     let mut cases = Vec::new();
     for (sname, start) in SIDES {
@@ -120,11 +135,11 @@ fn bore_readings_of_the_old_planner() {
 
 #[test]
 fn thread_readings_of_the_old_planner() {
-    const TABLE: &[super::fixture::Row] = &[
-        ("disc hole",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 3 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 0 worst 0 full 0 | fallback 0",
-         "-"),
-    ];
+    const TABLE: &[super::fixture::Row] = &[(
+        "disc hole",
+        "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 3 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 0 worst 0 full 0 | fallback 0",
+        "-",
+    )];
     let p = ThreadParams {
         through_run: None,
         holes: vec![ThreadHole {
@@ -155,5 +170,10 @@ fn thread_readings_of_the_old_planner() {
     // a flat disc, so the engagement column is a reading only.
     let mut spec = Spec::new(R, stock(), TOP, 180.0);
     spec.holes = Some(disc());
-    pin("Thread", true, TABLE, vec![("disc hole".into(), path, spec)]);
+    pin(
+        "Thread",
+        true,
+        TABLE,
+        vec![("disc hole".into(), path, spec)],
+    );
 }

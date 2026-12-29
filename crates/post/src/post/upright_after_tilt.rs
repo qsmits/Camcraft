@@ -13,9 +13,9 @@
 //! (a user's own `PostRef::File`) gets no such program: the engine
 //! refuses it by name, because the cut would run at the old lean.
 
-use super::cnc::Record;
-use super::js::{is_true, Script};
 use super::PostError;
+use super::cnc::Record;
+use super::js::{Script, is_true};
 use serde_json::Value;
 
 /// An angle at or under this, in degrees, is zero.
@@ -37,7 +37,11 @@ fn declared(s: &mut Script, mch: &Value) -> Result<bool, PostError> {
 ///
 /// # Errors
 /// A script that cannot evaluate its manifest is a clean refusal.
-pub(super) fn refusal(s: &mut Script, mch: &Value, records: &[Record]) -> Result<Option<String>, PostError> {
+pub(super) fn refusal(
+    s: &mut Script,
+    mch: &Value,
+    records: &[Record],
+) -> Result<Option<String>, PostError> {
     if declared(s, mch)? {
         return Ok(None);
     }
@@ -62,7 +66,10 @@ fn first_unstated_return(records: &[Record]) -> Option<String> {
     let mut pose: Option<[f64; 3]> = None;
     // The operation that left the rotaries off zero.
     let mut tilted_by: Option<String> = None;
-    for chunk in super::wcs_rotate::chunk_bounds(records).into_iter().filter_map(|(a, b)| records.get(a..b)) {
+    for chunk in super::wcs_rotate::chunk_bounds(records)
+        .into_iter()
+        .filter_map(|(a, b)| records.get(a..b))
+    {
         let name = operation_name(chunk);
         // The first record that commands motion. A canned cycle or a
         // probe motion (`Guard`, `Touch`, `Retreat`) states no rotary
@@ -70,7 +77,9 @@ fn first_unstated_return(records: &[Record]) -> Option<String> {
         // the modal (old) lean, the same as an unstated move.
         let first = chunk.iter().find_map(|r| match r {
             Record::Move(m) => Some(m.abc),
-            Record::Cycle(_) | Record::Guard(_) | Record::Touch(_) | Record::Retreat(_) => Some(None),
+            Record::Cycle(_) | Record::Guard(_) | Record::Touch(_) | Record::Retreat(_) => {
+                Some(None)
+            }
             _ => None,
         });
         let Some(first_abc) = first else { continue };
@@ -91,7 +100,9 @@ fn first_unstated_return(records: &[Record]) -> Option<String> {
         if is_live_tool(chunk) {
             pose = pose.map(|[a, b, _]| [a, b, 0.0]);
         }
-        tilted_by = pose.filter(|p| p.iter().any(|v| v.abs() > TOL_DEG)).map(|_| name);
+        tilted_by = pose
+            .filter(|p| p.iter().any(|v| v.abs() > TOL_DEG))
+            .map(|_| name);
     }
     None
 }
@@ -109,7 +120,9 @@ fn operation_name(chunk: &[Record]) -> String {
 }
 
 fn is_live_tool(chunk: &[Record]) -> bool {
-    chunk.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "LiveTool"))
+    chunk
+        .iter()
+        .any(|r| matches!(r, Record::Param { name, .. } if name == "LiveTool"))
 }
 
 fn text(op: &str, prev: &str) -> String {
@@ -127,7 +140,10 @@ mod tests {
     use serde_json::json;
 
     fn op(name: &str) -> Record {
-        Record::Param { name: "OperationName".into(), value: json!(name) }
+        Record::Param {
+            name: "OperationName".into(),
+            value: json!(name),
+        }
     }
 
     fn mv(abc: Option<[f64; 3]>) -> Record {
@@ -153,9 +169,16 @@ mod tests {
 
     #[test]
     fn an_unstated_section_after_a_lean_is_refused_by_name() {
-        let r = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("Flat", vec![mv(None)])].concat();
+        let r = [
+            section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
+            section("Flat", vec![mv(None)]),
+        ]
+        .concat();
         let why = first_unstated_return(&r).expect("refused");
-        assert!(why.contains("\"Flat\"") && why.contains("\"Lean\"") && why.contains("uprightReturn"), "{why}");
+        assert!(
+            why.contains("\"Flat\"") && why.contains("\"Lean\"") && why.contains("uprightReturn"),
+            "{why}"
+        );
     }
 
     fn cycle() -> Record {
@@ -175,43 +198,84 @@ mod tests {
 
     #[test]
     fn a_cycle_only_section_after_a_lean_is_refused_by_name() {
-        let r = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("FlatDrill", vec![cycle()])].concat();
+        let r = [
+            section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
+            section("FlatDrill", vec![cycle()]),
+        ]
+        .concat();
         let why = first_unstated_return(&r).expect("refused");
-        assert!(why.contains("\"FlatDrill\"") && why.contains("\"Lean\""), "{why}");
+        assert!(
+            why.contains("\"FlatDrill\"") && why.contains("\"Lean\""),
+            "{why}"
+        );
     }
 
     #[test]
     fn a_cycle_before_a_later_stated_zero_is_refused() {
-        let r = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("FlatDrill", vec![cycle(), mv(Some([0.0; 3]))])].concat();
+        let r = [
+            section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
+            section("FlatDrill", vec![cycle(), mv(Some([0.0; 3]))]),
+        ]
+        .concat();
         assert!(first_unstated_return(&r).is_some());
     }
 
     fn guard() -> Record {
-        Record::Guard(GuardRec { to: [0.0, 0.0, 10.0], feed: 300.0 })
+        Record::Guard(GuardRec {
+            to: [0.0, 0.0, 10.0],
+            feed: 300.0,
+        })
     }
 
     fn touch() -> Record {
-        Record::Touch(TouchRec { target: [0.0, 0.0, -1.0], expect: [0.0, 0.0, 0.0], feed: 300.0, measure: Some(0) })
+        Record::Touch(TouchRec {
+            target: [0.0, 0.0, -1.0],
+            expect: [0.0, 0.0, 0.0],
+            feed: 300.0,
+            measure: Some(0),
+        })
     }
 
     fn retreat() -> Record {
-        Record::Retreat(RetreatRec { delta: [0.0, 0.0, 1.0], expect: [0.0, 0.0, 1.0], feed: 300.0 })
+        Record::Retreat(RetreatRec {
+            delta: [0.0, 0.0, 1.0],
+            expect: [0.0, 0.0, 1.0],
+            feed: 300.0,
+        })
     }
 
     #[test]
     fn a_probe_motion_opening_an_upright_section_after_a_lean_is_refused_by_name() {
-        for (label, rec) in [("guard", guard()), ("touch", touch()), ("retreat", retreat())] {
-            let only = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("FlatProbe", vec![rec.clone()])].concat();
-            let why = first_unstated_return(&only).unwrap_or_else(|| panic!("{label} alone must refuse"));
-            assert!(why.contains("\"FlatProbe\"") && why.contains("\"Lean\"") && why.contains("uprightReturn"), "{label}: {why}");
+        for (label, rec) in [
+            ("guard", guard()),
+            ("touch", touch()),
+            ("retreat", retreat()),
+        ] {
+            let only = [
+                section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
+                section("FlatProbe", vec![rec.clone()]),
+            ]
+            .concat();
+            let why =
+                first_unstated_return(&only).unwrap_or_else(|| panic!("{label} alone must refuse"));
+            assert!(
+                why.contains("\"FlatProbe\"")
+                    && why.contains("\"Lean\"")
+                    && why.contains("uprightReturn"),
+                "{label}: {why}"
+            );
 
             let before_zero = [
                 section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
                 section("FlatProbe", vec![rec, mv(Some([0.0; 3]))]),
             ]
             .concat();
-            let why_zero = first_unstated_return(&before_zero).unwrap_or_else(|| panic!("{label} before zero must refuse"));
-            assert!(why_zero.contains("\"FlatProbe\"") && why_zero.contains("\"Lean\""), "{label}: {why_zero}");
+            let why_zero = first_unstated_return(&before_zero)
+                .unwrap_or_else(|| panic!("{label} before zero must refuse"));
+            assert!(
+                why_zero.contains("\"FlatProbe\"") && why_zero.contains("\"Lean\""),
+                "{label}: {why_zero}"
+            );
         }
     }
 
@@ -221,26 +285,50 @@ mod tests {
         let flat = || section("Flat", vec![mv(Some([0.0; 3])), mv(None)]);
         assert!(first_section_tilted(&[lean(), flat()].concat()));
         assert!(!first_section_tilted(&[flat(), lean()].concat()));
-        assert!(first_section_tilted(&section("Table", vec![mv(Some([0.0, 0.0, 90.0]))])));
-        assert!(first_section_tilted(&section("Bad", vec![mv(Some([f64::NAN, 0.0, 0.0]))])));
+        assert!(first_section_tilted(&section(
+            "Table",
+            vec![mv(Some([0.0, 0.0, 90.0]))]
+        )));
+        assert!(first_section_tilted(&section(
+            "Bad",
+            vec![mv(Some([f64::NAN, 0.0, 0.0]))]
+        )));
         assert!(!first_section_tilted(&[]));
     }
 
     #[test]
     fn a_table_c_left_off_zero_is_a_tilt() {
-        let r = [section("Spin", vec![mv(Some([0.0, 0.0, 45.0]))]), section("Flat", vec![mv(None)])].concat();
+        let r = [
+            section("Spin", vec![mv(Some([0.0, 0.0, 45.0]))]),
+            section("Flat", vec![mv(None)]),
+        ]
+        .concat();
         assert!(first_unstated_return(&r).is_some());
     }
 
     #[test]
     fn a_stated_zero_and_a_live_tool_c_are_not_refused() {
-        let back = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0])), mv(Some([0.0; 3]))]), section("Flat", vec![mv(None)])].concat();
+        let back = [
+            section("Lean", vec![mv(Some([0.0, 20.0, 0.0])), mv(Some([0.0; 3]))]),
+            section("Flat", vec![mv(None)]),
+        ]
+        .concat();
         assert_eq!(first_unstated_return(&back), None);
         let mut live = section("Live", vec![mv(Some([0.0, 0.0, 90.0]))]);
-        live.insert(1, Record::Param { name: "LiveTool".into(), value: json!(1) });
+        live.insert(
+            1,
+            Record::Param {
+                name: "LiveTool".into(),
+                value: json!(1),
+            },
+        );
         let r = [live, section("Flat", vec![mv(None)])].concat();
         assert_eq!(first_unstated_return(&r), None);
-        let restated = [section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]), section("Lean2", vec![mv(Some([0.0, 30.0, 0.0]))])].concat();
+        let restated = [
+            section("Lean", vec![mv(Some([0.0, 20.0, 0.0]))]),
+            section("Lean2", vec![mv(Some([0.0, 30.0, 0.0]))]),
+        ]
+        .concat();
         assert_eq!(first_unstated_return(&restated), None);
     }
 }

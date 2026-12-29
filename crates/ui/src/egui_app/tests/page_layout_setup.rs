@@ -15,12 +15,30 @@ use crate::state::SetupPage;
 fn layout_page_setup_menu() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    h.get_by_label(crate::egui_app::setup_home::MENU_NAME).click();
+    h.get_by_label(crate::egui_app::setup_home::MENU_NAME)
+        .click();
     h.run_steps(3);
     let screen = h.ctx.content_rect();
     let mut last = f32::MIN;
-    for item in ["New setup", "New setup with this stock and work zero", "Guided setup…", "Regenerate stale", "Post the program…", "Export setup sheets…", "Machine…", "Add to the program", "Workholding", "Stock and work zero", "Delete setup"] {
-        let r = h.query_all_by_label(item).map(|n| n.rect()).filter(|r| r.top() > last).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("{item} under the one before it"));
+    for item in [
+        "New setup",
+        "New setup with this stock and work zero",
+        "Guided setup…",
+        "Regenerate stale",
+        "Post the program…",
+        "Export setup sheets…",
+        "Machine…",
+        "Add to the program",
+        "Workholding",
+        "Stock and work zero",
+        "Delete setup",
+    ] {
+        let r = h
+            .query_all_by_label(item)
+            .map(|n| n.rect())
+            .filter(|r| r.top() > last)
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .unwrap_or_else(|| panic!("{item} under the one before it"));
         assert!(screen.contains_rect(r), "{item} is on screen: {r:?}");
         last = r.top();
     }
@@ -34,12 +52,30 @@ fn layout_page_setup_settings() {
     // machine, so Machine opens; Stock, opened before it, folds when the
     // two do not fit the card (flow v1 design 2.4), and opens again on a
     // click of its header.
-    assert_page_layout(&h, "Setup home", &["Machine group", "Choose machine\u{2026}", "Change Machine", "Stock group"]);
+    assert_page_layout(
+        &h,
+        "Setup home",
+        &[
+            "Machine group",
+            "Choose machine\u{2026}",
+            "Change Machine",
+            "Stock group",
+        ],
+    );
     if h.query_by_label("Add sides").is_none() {
         h.get_by_label("Stock group").click();
         h.run_steps(4);
     }
-    assert_page_reachable(&mut h, "Setup home", &["Add sides", "Advanced: Stock", "Work zero group", "Workholding group"]);
+    assert_page_reachable(
+        &mut h,
+        "Setup home",
+        &[
+            "Add sides",
+            "Advanced: Stock",
+            "Work zero group",
+            "Workholding group",
+        ],
+    );
 }
 
 // #6570: the setup's machine page is in the Machines window; its layout
@@ -61,7 +97,11 @@ fn layout_page_setup_post() {
 fn layout_page_setup_fixtures() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures));
-    assert_page_layout(&h, "Setup fixtures", &["Workholding group", "Add workholding"]);
+    assert_page_layout(
+        &h,
+        "Setup fixtures",
+        &["Workholding group", "Add workholding"],
+    );
     assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
 }
 
@@ -69,8 +109,21 @@ fn layout_page_setup_fixtures() {
 fn layout_page_setup_tools() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Tools));
-    assert_page_layout(&h, "Setup tool list", &["Open tool library…", "Time and travel", "Export tool list…", "Export setup sheets…"]);
-    assert_page_reachable(&mut h, "Setup tool list", &["Export tool list…", "Export setup sheets…"]);
+    assert_page_layout(
+        &h,
+        "Setup tool list",
+        &[
+            "Open tool library…",
+            "Time and travel",
+            "Export tool list…",
+            "Export setup sheets…",
+        ],
+    );
+    assert_page_reachable(
+        &mut h,
+        "Setup tool list",
+        &["Export tool list…", "Export setup sheets…"],
+    );
 }
 
 #[test]
@@ -91,7 +144,12 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     assert!(h.query_by_label("Collet stick-out").is_some());
     assert!(h.query_by_label("Collet outer diameter").is_some());
 
-    h.state_mut().state.pending.push_back(crate::state::CommandKind::DeleteOperation("Contour1".into()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(crate::state::CommandKind::DeleteOperation(
+            "Contour1".into(),
+        ));
     h.state_mut().state.drain_actions();
     h.run();
 
@@ -115,11 +173,28 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     assert!(h.query_by_label("Machine mode: Turning").is_none());
     let wk = part_in_spindle::active_work_kind(&h.state().state.world);
     assert_eq!(wk, Kind::Lathe);
-    let row: Vec<&str> = super::ribbon_kit_row::drawn(&h).groups.iter().map(|g| g.title).collect();
-    assert_eq!(row, ["Setup", "Turning", "Drill", "Run"], "the row of a part in the spindle is the lathe's");
-    let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");
-    let contour = KindInfo::ALL.iter().find(|k| k.ty == OpType::Contour).expect("contour");
-    let turn = KindInfo::ALL.iter().find(|k| k.family() == Family::Turn).expect("turn");
+    let row: Vec<&str> = super::ribbon_kit_row::drawn(&h)
+        .groups
+        .iter()
+        .map(|g| g.title)
+        .collect();
+    assert_eq!(
+        row,
+        ["Setup", "Turning", "Drill", "Run"],
+        "the row of a part in the spindle is the lathe's"
+    );
+    let drill = KindInfo::ALL
+        .iter()
+        .find(|k| k.ty == OpType::Drill)
+        .expect("drill");
+    let contour = KindInfo::ALL
+        .iter()
+        .find(|k| k.ty == OpType::Contour)
+        .expect("contour");
+    let turn = KindInfo::ALL
+        .iter()
+        .find(|k| k.family() == Family::Turn)
+        .expect("turn");
     assert!(drill.admits(wk));
     assert!(turn.admits(wk));
     assert!(!contour.admits(wk));
@@ -130,7 +205,10 @@ fn wcs_evidence(h: &mut Harness<'static, ShellUi>, name: &str) {
         let _gpu = crate::headless_gpu::gpu_guard();
         let _ = std::fs::create_dir_all(&dir);
         let path = std::path::PathBuf::from(dir).join(format!("{name}.png"));
-        h.render().expect("render WCS shell").save(path).expect("save WCS evidence");
+        h.render()
+            .expect("render WCS shell")
+            .save(path)
+            .expect("save WCS evidence");
     }
 }
 
@@ -148,28 +226,44 @@ fn layout_page_wcs_probe_work_offset() {
     h.state_mut()
         .state
         .pending
-        .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        .push_back(CommandKind::CreateSetup {
+            name: None,
+            datum_from: None,
+        });
     h.run_steps(2);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
     h.run_steps(4);
 
     assert!(h.query_by_label("Probe work offset").is_some());
-    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().state.world, Some("Setup1")));
+    assert!(!SetSetupProbeWorkOffset::is_enabled(
+        &h.state().state.world,
+        Some("Setup1")
+    ));
     h.get_by_label("Probe work offset").scroll_to_me();
     h.run_steps(3);
     wcs_evidence(&mut h, "after-unchecked");
 
     h.get_by_label("Probe work offset").click();
     h.run_steps(4);
-    assert!(SetSetupProbeWorkOffset::is_enabled(&h.state().state.world, Some("Setup1")));
+    assert!(SetSetupProbeWorkOffset::is_enabled(
+        &h.state().state.world,
+        Some("Setup1")
+    ));
     let names: Vec<String> = camcraft_app::setup::operation_order(&h.state().state.world)
         .into_iter()
         .map(|(n, _)| n)
         .collect();
-    assert_eq!(names.first().map(String::as_str), Some("ProbeWCS1"), "{names:?}");
+    assert_eq!(
+        names.first().map(String::as_str),
+        Some("ProbeWCS1"),
+        "{names:?}"
+    );
     wcs_evidence(&mut h, "after-checked");
 
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
-    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().state.world, Some("Setup1")));
+    assert!(!SetSetupProbeWorkOffset::is_enabled(
+        &h.state().state.world,
+        Some("Setup1")
+    ));
 }

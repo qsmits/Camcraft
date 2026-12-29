@@ -6,11 +6,11 @@ use crate::rest::DrillAhead;
 use crate::turning::profile::Frame;
 use crate::verify::Warning;
 
+use super::OpParams;
 use super::drill_prior::{PriorCell, PriorRead};
 use super::kinds::Section;
 use super::turning_credit::pilots;
 use super::turning_outline::Revolved;
-use super::OpParams;
 
 /// Most stations one rapid is sampled at: a longer rapid samples more
 /// sparsely, never unboundedly.
@@ -86,9 +86,13 @@ pub(super) fn judge_axial_rapids(
     if params.kind().info().section != Section::Turning {
         return;
     }
-    let Ok(frame) = Frame::about(cx.part) else { return };
+    let Ok(frame) = Frame::about(cx.part) else {
+        return;
+    };
     let bore_links = match params {
-        OpParams::BoringTurning { .. } => super::turning_pick_verdict::Links::of(params, path, &frame),
+        OpParams::BoringTurning { .. } => {
+            super::turning_pick_verdict::Links::of(params, path, &frame)
+        }
         _ => None,
     };
     let proof = super::turning_pick_verdict::boring_rapids(params, path, &frame);
@@ -103,9 +107,15 @@ pub(super) fn judge_axial_rapids(
     // rapid off the turning plane (none of today's kernels makes one)
     // keeps the column's word.
     let axial = |at: usize| {
-        path.moves.get(at).is_some_and(|m| m.kind == MoveKind::Rapid && sm.in_plane(m.from, cx.z_tol) && sm.in_plane(m.to, cx.z_tol))
+        path.moves.get(at).is_some_and(|m| {
+            m.kind == MoveKind::Rapid
+                && sm.in_plane(m.from, cx.z_tol)
+                && sm.in_plane(m.to, cx.z_tol)
+        })
     };
-    let Some(part) = Revolved::of(cx.part, &frame) else { return };
+    let Some(part) = Revolved::of(cx.part, &frame) else {
+        return;
+    };
     let stock = match cx.stock {
         Some(s) => match Revolved::of(s, &frame) {
             Some(r) => Some(r),
@@ -122,11 +132,24 @@ pub(super) fn judge_axial_rapids(
         if !axial(i) {
             continue;
         }
-        let picked_bore = bore_links.as_ref().is_some_and(|links| links.role(i).is_some());
+        let picked_bore = bore_links
+            .as_ref()
+            .is_some_and(|links| links.role(i).is_some());
         let cx = if picked_bore { &exact } else { cx };
         let (a, b) = (sm.sr(m.from), sm.sr(m.to));
         let hit = |cap: Option<f64>| {
-            enters(a, b, i, path, &sm, &part, stock.as_ref(), cap, cx, picked_bore)
+            enters(
+                a,
+                b,
+                i,
+                path,
+                &sm,
+                &part,
+                stock.as_ref(),
+                cap,
+                cx,
+                picked_bore,
+            )
         };
         if !hit(None) {
             continue;
@@ -166,8 +189,16 @@ impl SignedMeridian {
             .find(|w| w.dot(*w) > 1e-12)
             .unwrap_or_else(|| f.point(1.0, 0.0) - origin);
         let n = radial.dot(radial).sqrt();
-        let radial = if n > 0.0 && n.is_finite() { Point3::new(radial.x / n, radial.y / n, radial.z / n) } else { f.point(1.0, 0.0) - origin };
-        Self { origin, dir, radial }
+        let radial = if n > 0.0 && n.is_finite() {
+            Point3::new(radial.x / n, radial.y / n, radial.z / n)
+        } else {
+            f.point(1.0, 0.0) - origin
+        };
+        Self {
+            origin,
+            dir,
+            radial,
+        }
     }
 
     /// Does `q` stand in the path's own meridian half planes (either
@@ -175,9 +206,17 @@ impl SignedMeridian {
     pub(super) fn in_plane(&self, q: Point3, tol: f64) -> bool {
         let d = q - self.origin;
         let s = d.dot(self.dir);
-        let w = Point3::new(d.x - self.dir.x * s, d.y - self.dir.y * s, d.z - self.dir.z * s);
+        let w = Point3::new(
+            d.x - self.dir.x * s,
+            d.y - self.dir.y * s,
+            d.z - self.dir.z * s,
+        );
         let r = w.dot(self.radial);
-        let off = Point3::new(w.x - self.radial.x * r, w.y - self.radial.y * r, w.z - self.radial.z * r);
+        let off = Point3::new(
+            w.x - self.radial.x * r,
+            w.y - self.radial.y * r,
+            w.z - self.radial.z * r,
+        );
         off.dot(off).sqrt() <= tol.max(1e-9) * (1.0 + r.abs())
     }
 
@@ -186,7 +225,11 @@ impl SignedMeridian {
     pub(super) fn suv(&self, q: Point3) -> (f64, f64, f64) {
         let d = q - self.origin;
         let s = d.dot(self.dir);
-        let w = Point3::new(d.x - self.dir.x * s, d.y - self.dir.y * s, d.z - self.dir.z * s);
+        let w = Point3::new(
+            d.x - self.dir.x * s,
+            d.y - self.dir.y * s,
+            d.z - self.dir.z * s,
+        );
         (s, w.dot(self.radial), w.dot(self.dir.cross(self.radial)))
     }
 
@@ -200,7 +243,11 @@ impl SignedMeridian {
     pub(super) fn sr(&self, q: Point3) -> (f64, f64) {
         let d = q - self.origin;
         let s = d.dot(self.dir);
-        let w = Point3::new(d.x - self.dir.x * s, d.y - self.dir.y * s, d.z - self.dir.z * s);
+        let w = Point3::new(
+            d.x - self.dir.x * s,
+            d.y - self.dir.y * s,
+            d.z - self.dir.z * s,
+        );
         let r = w.dot(w).sqrt();
         (s, if w.dot(self.radial) < 0.0 { -r } else { r })
     }
@@ -208,12 +255,27 @@ impl SignedMeridian {
 
 /// The station the program ahead faced the stock down to, or `None`
 /// when nothing ahead cut or it cannot be read (the raw stock stands).
-pub(super) fn faced_end(prior: &mut PriorCell, f: &Frame, sm: &SignedMeridian, cx: &Meridian) -> Option<f64> {
+pub(super) fn faced_end(
+    prior: &mut PriorCell,
+    f: &Frame,
+    sm: &SignedMeridian,
+    cx: &Meridian,
+) -> Option<f64> {
     let dex = prior.get()?;
     let c = sm.origin;
     // The whole face out to the stock's reach: the highest ring stands.
-    let reach = cx.stock.unwrap_or(cx.part).iter().flat_map(|t| [t.a, t.b, t.c]).map(|q| f.sr(q).1).fold(0.0f64, f64::max);
-    let top = PriorRead { dex, revolved: true }.surface(crate::geo2d::Point2::new(c.x, c.y), reach + cx.nose)?;
+    let reach = cx
+        .stock
+        .unwrap_or(cx.part)
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .map(|q| f.sr(q).1)
+        .fold(0.0f64, f64::max);
+    let top = PriorRead {
+        dex,
+        revolved: true,
+    }
+    .surface(crate::geo2d::Point2::new(c.x, c.y), reach + cx.nose)?;
     top.is_finite().then(|| f.station_of(top))
 }
 
@@ -232,9 +294,17 @@ fn enters(
     cx: &Meridian,
     picked_bore: bool,
 ) -> bool {
-    let rn = if cx.nose.is_finite() && cx.nose > 0.0 { cx.nose } else { 0.0 };
+    let rn = if cx.nose.is_finite() && cx.nose > 0.0 {
+        cx.nose
+    } else {
+        0.0
+    };
     let rd = (rn - cx.margin).max(0.0);
-    let band = if cx.band.is_finite() { (cx.band - cx.margin).max(0.0) } else { 0.0 };
+    let band = if cx.band.is_finite() {
+        (cx.band - cx.margin).max(0.0)
+    } else {
+        0.0
+    };
     // The pieces swept, each a station segment and the offsets sampled
     // about it: the nose disc and blade band on the rapid itself; a
     // bar's head carried `flute_len` up the axis from it, its shank the
@@ -242,19 +312,33 @@ fn enters(
     let toward = if a.1 < 0.0 { -1.0 } else { 1.0 };
     let ring: Vec<(f64, f64)> = (0..8)
         .map(|k| f64::from(k) * std::f64::consts::FRAC_PI_4)
-        .flat_map(|t| [(rd * t.cos(), rd * t.sin()), (0.5 * rd * t.cos(), 0.5 * rd * t.sin())])
+        .flat_map(|t| {
+            [
+                (rd * t.cos(), rd * t.sin()),
+                (0.5 * rd * t.cos(), 0.5 * rd * t.sin()),
+            ]
+        })
         .chain(std::iter::once((0.0, 0.0)))
         // The blade's edge across its band: flat for a groove or a form
         // gauge's widest reading, a thread's V rising |u| / tan(half
         // angle) outward of its tip.
-        .chain(spread(band).map(|ds| (ds, match cx.outward {
-            Some(k) if k.is_finite() && k > 0.0 => ds.abs() / k,
-            _ => 0.0,
-        })))
+        .chain(spread(band).map(|ds| {
+            (
+                ds,
+                match cx.outward {
+                    Some(k) if k.is_finite() && k > 0.0 => ds.abs() / k,
+                    _ => 0.0,
+                },
+            )
+        }))
         .collect();
     let (s_lo, s_hi) = (a.0.min(b.0), a.0.max(b.0));
     let mut pieces = vec![(s_lo, s_hi, ring)];
-    if let Some(bar) = cx.body.filter(|q| [q.head_d, q.shank_d, q.flute_len, q.shank_len].iter().all(|v| v.is_finite())) {
+    if let Some(bar) = cx.body.filter(|q| {
+        [q.head_d, q.shank_d, q.flute_len, q.shank_len]
+            .iter()
+            .all(|v| v.is_finite())
+    }) {
         let (lf, ls) = (bar.flute_len.max(0.0), bar.shank_len.max(0.0));
         let [head, shank] = crate::turning::bar_spans(bar.head_d, bar.shank_d);
         // A span shrunk by the margin, sampled across, signed toward
@@ -265,25 +349,46 @@ fn enters(
                 return Vec::new();
             }
             let mid = (lo + hi) * 0.5;
-            spread((hi - lo) * 0.5).chain(std::iter::once(0.0)).map(|k| (0.0, toward * (mid + k))).collect()
+            spread((hi - lo) * 0.5)
+                .chain(std::iter::once(0.0))
+                .map(|k| (0.0, toward * (mid + k)))
+                .collect()
         };
         pieces.push((s_lo, s_hi + lf, across(head)));
         pieces.push((s_lo + lf, s_hi + lf + ls, across(shank)));
     }
     let reach_s = rd.max(band);
-    let (lo, hi) = pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p.0), h.max(p.1)));
+    let (lo, hi) = pieces
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
+            (l.min(p.0), h.max(p.1))
+        });
     let (lo, hi) = (lo - reach_s, hi + reach_s);
     // This path's own earlier feeds that can reach the rapid's band.
     // ...and the turning ops ahead in the setup (#159: a finish's
     // retract across the band its rough cleared), each at its own nose.
-    let own = path.moves[..i.min(path.moves.len())].iter().map(|m| (m, rn, true));
-    let ahead = cx.ahead.iter().flat_map(|a| a.moves.iter().map(move |m| (m, a.nose, false)));
+    let own = path.moves[..i.min(path.moves.len())]
+        .iter()
+        .map(|m| (m, rn, true));
+    let ahead = cx
+        .ahead
+        .iter()
+        .flat_map(|a| a.moves.iter().map(move |m| (m, a.nose, false)));
     let wide = rd.max(band);
     let mut feeds: Vec<Kerf> = own
         .chain(ahead)
         .filter(|(m, _, _)| m.kind != MoveKind::Rapid)
-        .filter_map(|(m, nose, mine)| kerf_of(m, sm, cx.z_tol).map(|(p, q)| Kerf { p, q, reach: nose + cx.margin, mine }))
-        .filter(|k| k.p.0.max(k.q.0) + k.reach.max(wide) >= lo && k.p.0.min(k.q.0) - k.reach.max(wide) <= hi)
+        .filter_map(|(m, nose, mine)| {
+            kerf_of(m, sm, cx.z_tol).map(|(p, q)| Kerf {
+                p,
+                q,
+                reach: nose + cx.margin,
+                mine,
+            })
+        })
+        .filter(|k| {
+            k.p.0.max(k.q.0) + k.reach.max(wide) >= lo && k.p.0.min(k.q.0) - k.reach.max(wide) <= hi
+        })
         .collect();
     // This path's own first: the flank credit reads only those.
     feeds.sort_by_key(|k| !k.mine);
@@ -301,9 +406,18 @@ fn enters(
             // next float outside it (e.g. (5.6 + 0.4) - 5.6). Admit only
             // that arithmetic error in the selected bore's own cut credit.
             let reach = if picked_bore && mine {
-                let scale = s.abs().max(r).max(p.0.abs()).max(p.1.abs()).max(q.0.abs()).max(q.1.abs()).max(reach);
+                let scale = s
+                    .abs()
+                    .max(r)
+                    .max(p.0.abs())
+                    .max(p.1.abs())
+                    .max(q.0.abs())
+                    .max(q.1.abs())
+                    .max(reach);
                 reach + 8.0 * f64::EPSILON * scale
-            } else { reach };
+            } else {
+                reach
+            };
             spread(width).chain(std::iter::once(0.0)).any(|u| {
                 seg_dist((s + u, rho), p, q) <= reach || seg_dist((s + u, -rho), p, q) <= reach
             })
@@ -311,7 +425,9 @@ fn enters(
         // The blade's edge outward of its tip, along this path's own
         // feeds (the threading V behind its tip, the groove's band).
         let flank = |p: (f64, f64), q: (f64, f64)| {
-            let Some(k) = cx.outward.filter(|k| *k > 0.0) else { return false };
+            let Some(k) = cx.outward.filter(|k| *k > 0.0) else {
+                return false;
+            };
             let len = (q.0 - p.0).hypot(q.1 - p.1);
             let m = (len / 0.25).ceil().clamp(1.0, 4000.0) as usize;
             (0..=m).any(|j| {
@@ -333,7 +449,8 @@ fn enters(
         // The cheap outer reading first: the bodies' ray parity is
         // asked only inside their skins.
         part.solid(s, r, cx.margin)
-            || (cap.is_none_or(|c| s < c - cx.margin) && stock.is_some_and(|o| o.solid(s, r, cx.margin)))
+            || (cap.is_none_or(|c| s < c - cx.margin)
+                && stock.is_some_and(|o| o.solid(s, r, cx.margin)))
     };
     if (a.1 - b.1).abs() > cx.z_tol {
         // A rapid across radii (a radial retract, a lead): its own
@@ -341,13 +458,26 @@ fn enters(
         // up the axis from each - the pieces above are the axial
         // shortcut of the same sweep.
         let len = (b.0 - a.0).hypot(b.1 - a.1);
-        let n = (len / (rn * 0.5).max(0.05).max(len / MAX_SAMPLES)).ceil().max(1.0) as usize;
-        let up: Vec<(f64, Vec<(f64, f64)>)> = pieces.iter().skip(1).map(|(p0, p1, offs)| (p1 - p0 - (s_hi - s_lo), offs.clone())).collect();
-        let starts = [0.0, pieces.get(1).map_or(0.0, |p| p.1 - p.0 - (s_hi - s_lo))];
+        let n = (len / (rn * 0.5).max(0.05).max(len / MAX_SAMPLES))
+            .ceil()
+            .max(1.0) as usize;
+        let up: Vec<(f64, Vec<(f64, f64)>)> = pieces
+            .iter()
+            .skip(1)
+            .map(|(p0, p1, offs)| (p1 - p0 - (s_hi - s_lo), offs.clone()))
+            .collect();
+        let starts = [
+            0.0,
+            pieces.get(1).map_or(0.0, |p| p.1 - p.0 - (s_hi - s_lo)),
+        ];
         return (0..=n).any(|k| {
             let t = k as f64 / n as f64;
             let (s, rho) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            let flip = if (rho < 0.0) == (toward < 0.0) { 1.0 } else { -1.0 };
+            let flip = if (rho < 0.0) == (toward < 0.0) {
+                1.0
+            } else {
+                -1.0
+            };
             pieces[0].2.iter().any(|&(ds, dr)| solid(s + ds, rho + dr))
                 || up.iter().zip(starts).any(|((h, offs), h0)| {
                     let m = (h / 0.5).ceil().max(1.0) as usize;
@@ -393,25 +523,42 @@ struct Kerf {
 /// kernel, which rapids axially outside the work and radially out of
 /// its own groove at the helix's end station. A kernel that rapids
 /// ACROSS the threaded length below the crests must not lean on it.
-pub(super) fn kerf_of(m: &crate::cl::Move, sm: &SignedMeridian, tol: f64) -> Option<((f64, f64), (f64, f64))> {
+pub(super) fn kerf_of(
+    m: &crate::cl::Move,
+    sm: &SignedMeridian,
+    tol: f64,
+) -> Option<((f64, f64), (f64, f64))> {
     let (p, q) = (sm.sr(m.from), sm.sr(m.to));
-    let Some(arc) = m.arc.as_ref() else { return Some((p, q)) };
-    let on_axis = (arc.center.x - sm.origin.x).hypot(arc.center.y - sm.origin.y) <= tol.max(1e-9) * (1.0 + p.1.abs());
+    let Some(arc) = m.arc.as_ref() else {
+        return Some((p, q));
+    };
+    let on_axis = (arc.center.x - sm.origin.x).hypot(arc.center.y - sm.origin.y)
+        <= tol.max(1e-9) * (1.0 + p.1.abs());
     (arc.plane.is_xy() && on_axis).then(|| ((p.0, p.1.abs()), (q.0, q.1.abs())))
 }
 
 /// Offsets across `[-h, h]`, at most 0.25 mm apart, ends included (none
 /// for `h` = 0).
 pub(super) fn spread(h: f64) -> impl Iterator<Item = f64> {
-    let n = if h > 0.0 { (2.0 * h / 0.25).ceil().min(4000.0) as usize } else { 0 };
-    (0..=n).filter(move |_| n > 0).map(move |k| -h + 2.0 * h * k as f64 / n as f64)
+    let n = if h > 0.0 {
+        (2.0 * h / 0.25).ceil().min(4000.0) as usize
+    } else {
+        0
+    };
+    (0..=n)
+        .filter(move |_| n > 0)
+        .map(move |k| -h + 2.0 * h * k as f64 / n as f64)
 }
 
 /// Distance from `p` to the segment `a`-`b` in the meridian plane.
 pub(super) fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     let (vx, vy) = (b.0 - a.0, b.1 - a.1);
     let l2 = vx * vx + vy * vy;
-    let t = if l2 > 0.0 { (((p.0 - a.0) * vx + (p.1 - a.1) * vy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (((p.0 - a.0) * vx + (p.1 - a.1) * vy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.0 - a.0 - vx * t).hypot(p.1 - a.1 - vy * t)
 }
 

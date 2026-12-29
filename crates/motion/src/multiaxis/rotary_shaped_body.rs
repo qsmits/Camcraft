@@ -85,7 +85,11 @@ fn edge_top(p0: Point3, p1: Point3, b: &Body, over: Option<f64>) -> Option<f64> 
         return Some(ends);
     }
     if let Some(over) = over {
-        let near = if dd <= 1e-24 { lo } else { (-ad / dd).clamp(lo, hi) };
+        let near = if dd <= 1e-24 {
+            lo
+        } else {
+            (-ad / dd).clamp(lo, hi)
+        };
         let (x, y) = (p0.x + dx * near, p0.y + dy * near);
         let high = (p0.z + (p1.z - p0.z) * lo).max(p0.z + (p1.z - p0.z) * hi);
         if high - b.beta((x * x + y * y).sqrt().min(b.rho)) <= over {
@@ -98,29 +102,56 @@ fn edge_top(p0: Point3, p1: Point3, b: &Body, over: Option<f64>) -> Option<f64> 
         let q = (x * x + y * y).sqrt();
         let d = (q - b.flat).min(b.corner);
         let out = (ad + dd * s) / q.max(1e-300);
-        let rise = if d <= 0.0 { 0.0 } else { d / (b.corner * b.corner - d * d).max(0.0).sqrt() };
-        (p1.z - p0.z) - if out == 0.0 || rise == 0.0 { 0.0 } else { rise * out }
+        let rise = if d <= 0.0 {
+            0.0
+        } else {
+            d / (b.corner * b.corner - d * d).max(0.0).sqrt()
+        };
+        (p1.z - p0.z)
+            - if out == 0.0 || rise == 0.0 {
+                0.0
+            } else {
+                rise * out
+            }
     };
-    Some(ends.max(concave_top(at, slope, (lo, hi), over.unwrap_or(f64::NEG_INFINITY))))
+    Some(ends.max(concave_top(
+        at,
+        slope,
+        (lo, hi),
+        over.unwrap_or(f64::NEG_INFINITY),
+    )))
 }
 
 /// The largest value of the concave `f` of slope `g` on `[lo, hi]`, to
 /// [`CLOSE`], or some value of it when none is over `over`: two points on
 /// either side of the top are drawn together, and where their tangents
 /// meet bounds the top from above.
-fn concave_top(f: impl Fn(f64) -> f64, g: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64), over: f64) -> f64 {
+fn concave_top(
+    f: impl Fn(f64) -> f64,
+    g: impl Fn(f64) -> f64,
+    (mut lo, mut hi): (f64, f64),
+    over: f64,
+) -> f64 {
     let (mut fl, mut fh, mut gl, mut gh) = (f(lo), f(hi), g(lo), g(hi));
     let mut best = fl.max(fh);
     if gl <= 0.0 || gh >= 0.0 {
         return best;
     }
     for k in 0..MAX_CUTS {
-        let meet = if gl.is_finite() && gh.is_finite() { ((fh - fl) + gl * lo - gh * hi) / (gl - gh) } else { f64::NAN };
+        let meet = if gl.is_finite() && gh.is_finite() {
+            ((fh - fl) + gl * lo - gh * hi) / (gl - gh)
+        } else {
+            f64::NAN
+        };
         if meet.is_finite() && fl + gl * (meet - lo) <= best.max(over) + CLOSE {
             return best;
         }
         // Every other cut halves the span, so it closes however flat a tangent is.
-        let s = if k % 2 == 0 && meet > lo && meet < hi { meet } else { 0.5 * (lo + hi) };
+        let s = if k % 2 == 0 && meet > lo && meet < hi {
+            meet
+        } else {
+            0.5 * (lo + hi)
+        };
         let (fs, gs) = (f(s), g(s));
         best = best.max(fs);
         if gs > 0.0 {
@@ -199,25 +230,49 @@ mod tests {
     /// edges that cross the corner every way.
     #[test]
     fn the_top_of_an_edge_is_that_of_a_dense_walk() {
-        let b = Body { rho: 3.0, flat: 2.0, corner: 1.0, b0: 0.0 };
+        let b = Body {
+            rho: 3.0,
+            flat: 2.0,
+            corner: 1.0,
+            b0: 0.0,
+        };
         let mut seed = 11u64;
         let mut draw = |span: f64| {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * span
         };
         let mut inner = 0;
         for _ in 0..2000 {
-            let (p0, p1) = (Point3::new(draw(8.0), draw(8.0), draw(6.0)), Point3::new(draw(8.0), draw(8.0), draw(6.0)));
-            let Some(got) = edge_top(p0, p1, &b, None) else { continue };
+            let (p0, p1) = (
+                Point3::new(draw(8.0), draw(8.0), draw(6.0)),
+                Point3::new(draw(8.0), draw(8.0), draw(6.0)),
+            );
+            let Some(got) = edge_top(p0, p1, &b, None) else {
+                continue;
+            };
             let at = |s: f64| {
                 let q = (p0.x + (p1.x - p0.x) * s).hypot(p0.y + (p1.y - p0.y) * s);
-                if q > b.rho { None } else { Some(p0.z + (p1.z - p0.z) * s - b.beta(q)) }
+                if q > b.rho {
+                    None
+                } else {
+                    Some(p0.z + (p1.z - p0.z) * s - b.beta(q))
+                }
             };
-            let walked = (0..=4000).filter_map(|k| at(f64::from(k) / 4000.0)).fold(f64::NEG_INFINITY, f64::max);
+            let walked = (0..=4000)
+                .filter_map(|k| at(f64::from(k) / 4000.0))
+                .fold(f64::NEG_INFINITY, f64::max);
             // Never under the walk; over it by no more than one stride near
             // the corner's vertical tangent leaves.
-            assert!(got >= walked - 1e-9 && got <= walked + 0.1, "{p0:?} {p1:?}: {got} against {walked}");
-            let ends = [at(0.0), at(1.0)].into_iter().flatten().fold(f64::NEG_INFINITY, f64::max);
+            assert!(
+                got >= walked - 1e-9 && got <= walked + 0.1,
+                "{p0:?} {p1:?}: {got} against {walked}"
+            );
+            let ends = [at(0.0), at(1.0)]
+                .into_iter()
+                .flatten()
+                .fold(f64::NEG_INFINITY, f64::max);
             inner += usize::from(got > ends + 1e-6);
         }
         assert!(inner > 200, "{inner} tops inside an edge");

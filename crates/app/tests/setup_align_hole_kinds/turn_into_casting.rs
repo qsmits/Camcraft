@@ -8,15 +8,24 @@ use super::version_places::own_notes;
 use super::version_places_stock::stock_from;
 use super::*;
 use camcraft_app::commands::turn_places::{LOOSE, Places};
-use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportFixture, MoveFixture, MoveModel, SetSetupStockSource, TagFixture};
+use camcraft_app::commands::{
+    ActivateSetup, CreateSetup, ImportFixture, MoveFixture, MoveModel, SetSetupStockSource,
+    TagFixture,
+};
 use camcraft_app::setup_stock::StockSource;
 
 fn at(x: f64, y: f64) -> Location {
-    Location { pos: Point3::new(x, y, 0.0), rot: [0.0, 0.0, 0.0, 1.0] }
+    Location {
+        pos: Point3::new(x, y, 0.0),
+        rot: [0.0, 0.0, 0.0, 1.0],
+    }
 }
 
 fn jaw_to(world: &World, h: &mut History, x: f64, y: f64) {
-    h.execute(world, MoveFixture::new(world, "part", at(x, y)).expect("move the jaw"));
+    h.execute(
+        world,
+        MoveFixture::new(world, "part", at(x, y)).expect("move the jaw"),
+    );
 }
 
 fn to(world: &World, h: &mut History, name: &str, x: f64, y: f64) {
@@ -24,7 +33,10 @@ fn to(world: &World, h: &mut History, name: &str, x: f64, y: f64) {
 }
 
 fn turn(world: &World, h: &mut History, name: &str, angle: f64) {
-    h.execute(world, AlignPartToSetup::angles(world, name, [0.0, 0.0, angle]).expect("turn the setup"));
+    h.execute(
+        world,
+        AlignPartToSetup::angles(world, name, [0.0, 0.0, angle]).expect("turn the setup"),
+    );
 }
 
 fn half_turn(world: &World, h: &mut History) {
@@ -48,7 +60,10 @@ fn jaw_where_the_turn_goes(world: &World, h: &mut History, from: Option<f64>, an
     let new = middle();
     assert!(h.undo(world), "turn back");
     // The casting is 100 by 60, so it reaches 59 mm from its middle, and the jaw less.
-    assert!((new.0 - old.0).hypot(new.1 - old.1) > 120.0, "clear of it: {old:?}, {new:?}");
+    assert!(
+        (new.0 - old.0).hypot(new.1 - old.1) > 120.0,
+        "clear of it: {old:?}, {new:?}"
+    );
     jaw_to(world, h, new.0, new.1);
 }
 
@@ -59,13 +74,47 @@ type Step = fn(&World, &mut History);
 #[test]
 fn a_move_into_a_casting_holds_the_operation_on_that_stock() {
     let rows: [(&str, Step, Step); 7] = [
-        ("jaw", |w, h| { tag(w, h); jaw_to(w, h, 0.0, 200.0) }, |w, h| jaw_to(w, h, 5.0, 0.0)),
-        ("part", |w, h| to(w, h, "part", 0.0, 200.0), |w, h| to(w, h, "part", 5.0, 0.0)),
-        ("a different part", |_, _| {}, |w, h| to(w, h, "next part", -300.0, 0.0)),
-        ("casting onto the part", |w, h| to(w, h, "blank", 0.0, 200.0), |w, h| to(w, h, "blank", 5.0, 0.0)),
-        ("casting onto a jaw", |w, h| { tag(w, h); to(w, h, "blank", 0.0, 200.0) }, |w, h| to(w, h, "blank", 5.0, 0.0)),
-        ("turn of the setup onto a jaw", |w, h| jaw_where_the_turn_goes(w, h, None, 180.0), half_turn),
-        ("second turn of the setup onto a jaw", |w, h| jaw_where_the_turn_goes(w, h, Some(37.0), 90.0), |w, h| turn(w, h, "Setup1", 90.0)),
+        (
+            "jaw",
+            |w, h| {
+                tag(w, h);
+                jaw_to(w, h, 0.0, 200.0)
+            },
+            |w, h| jaw_to(w, h, 5.0, 0.0),
+        ),
+        (
+            "part",
+            |w, h| to(w, h, "part", 0.0, 200.0),
+            |w, h| to(w, h, "part", 5.0, 0.0),
+        ),
+        (
+            "a different part",
+            |_, _| {},
+            |w, h| to(w, h, "next part", -300.0, 0.0),
+        ),
+        (
+            "casting onto the part",
+            |w, h| to(w, h, "blank", 0.0, 200.0),
+            |w, h| to(w, h, "blank", 5.0, 0.0),
+        ),
+        (
+            "casting onto a jaw",
+            |w, h| {
+                tag(w, h);
+                to(w, h, "blank", 0.0, 200.0)
+            },
+            |w, h| to(w, h, "blank", 5.0, 0.0),
+        ),
+        (
+            "turn of the setup onto a jaw",
+            |w, h| jaw_where_the_turn_goes(w, h, None, 180.0),
+            half_turn,
+        ),
+        (
+            "second turn of the setup onto a jaw",
+            |w, h| jaw_where_the_turn_goes(w, h, Some(37.0), 90.0),
+            |w, h| turn(w, h, "Setup1", 90.0),
+        ),
     ];
     let mut bad = Vec::new();
     for ((what, out, into), z) in rows.into_iter().flat_map(|r| [6.0, 2.0].map(|z| (r, z))) {
@@ -76,11 +125,16 @@ fn a_move_into_a_casting_holds_the_operation_on_that_stock() {
         into(&world, &mut h);
         let said = own_notes(&world, "Slot");
         let result = program(&world, &mut h);
-        let held = result.as_ref().is_err_and(|why| why.contains("Slot") && why.contains(LOOSE));
+        let held = result
+            .as_ref()
+            .is_err_and(|why| why.contains("Slot") && why.contains(LOOSE));
         // The path, then the move.
         let back = h.undo(&world) && h.undo(&world) && own_notes(&world, "Slot").is_empty();
         if said != [LOOSE] || !held || !back {
-            bad.push(format!("{what}, Z{z}: {said:?}, {}, undo={back}", result.err().unwrap_or_else(|| "it posts".into())));
+            bad.push(format!(
+                "{what}, Z{z}: {said:?}, {}, undo={back}",
+                result.err().unwrap_or_else(|| "it posts".into())
+            ));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
@@ -90,9 +144,24 @@ fn a_move_into_a_casting_holds_the_operation_on_that_stock() {
 #[test]
 fn a_move_beside_a_casting_asks_nothing() {
     let quiet: [(&str, Step, Step); 3] = [
-        ("jaw", |w, h| { tag(w, h); jaw_to(w, h, 0.0, 200.0) }, |w, h| jaw_to(w, h, 5.0, 150.0)),
-        ("part", |w, h| to(w, h, "part", 0.0, 200.0), |w, h| to(w, h, "part", 5.0, 150.0)),
-        ("casting", |w, h| to(w, h, "blank", 0.0, 200.0), |w, h| to(w, h, "blank", 5.0, 150.0)),
+        (
+            "jaw",
+            |w, h| {
+                tag(w, h);
+                jaw_to(w, h, 0.0, 200.0)
+            },
+            |w, h| jaw_to(w, h, 5.0, 150.0),
+        ),
+        (
+            "part",
+            |w, h| to(w, h, "part", 0.0, 200.0),
+            |w, h| to(w, h, "part", 5.0, 150.0),
+        ),
+        (
+            "casting",
+            |w, h| to(w, h, "blank", 0.0, 200.0),
+            |w, h| to(w, h, "blank", 5.0, 150.0),
+        ),
     ];
     for (what, out, beside) in quiet {
         let (world, mut h) = casting();
@@ -104,9 +173,15 @@ fn a_move_beside_a_casting_asks_nothing() {
     // The jaws of a vise come up to the casting: the box is round it, the solids are not in it.
     let (world, mut h) = casting();
     let import = ImportModel::from_mesh("Vise", Mesh::from_facets(vise(0.0, 50.0)));
-    h.execute(&world, ImportFixture::new(&world, import, None).expect("the vise"));
+    h.execute(
+        &world,
+        ImportFixture::new(&world, import, None).expect("the vise"),
+    );
     for y in [300.0, 0.0] {
-        h.execute(&world, MoveFixture::new(&world, "Vise", at(0.0, y)).expect("move the vise"));
+        h.execute(
+            &world,
+            MoveFixture::new(&world, "Vise", at(0.0, y)).expect("move the vise"),
+        );
         assert!(own_notes(&world, "Slot").is_empty(), "vise at Y{y}");
     }
 }
@@ -116,10 +191,16 @@ fn a_move_beside_a_casting_asks_nothing() {
 fn a_turn_of_the_setup_beside_two_jaws_asks_nothing() {
     let (world, mut h) = casting();
     tag(&world, &mut h);
-    h.execute(&world, TagFixture::new(&world, "blank", Some("Setup2")).expect("the other jaw"));
+    h.execute(
+        &world,
+        TagFixture::new(&world, "blank", Some("Setup2")).expect("the other jaw"),
+    );
     reviewed(&world, &mut h);
     half_turn(&world, &mut h);
-    assert!(own_notes(&world, "Slot").is_empty(), "nothing under the slot moves");
+    assert!(
+        own_notes(&world, "Slot").is_empty(),
+        "nothing under the slot moves"
+    );
 }
 
 /// The body comes into the casting between the copy of the operation and its paste.
@@ -130,14 +211,27 @@ fn a_paste_after_a_move_into_the_casting_asks() {
         if tagged {
             tag(&world, &mut h);
         }
-        let go = |h: &mut History, x, y| if tagged { jaw_to(&world, h, x, y) } else { to(&world, h, "part", x, y) };
+        let go = |h: &mut History, x, y| {
+            if tagged {
+                jaw_to(&world, h, x, y)
+            } else {
+                to(&world, h, "part", x, y)
+            }
+        };
         go(&mut h, 0.0, 200.0);
-        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op"))
+            .expect("params");
         let places = Places::copy(&world, &op);
         go(&mut h, 5.0, y);
         let mut notes = Vec::new();
-        places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
-        assert_eq!(notes.iter().any(|n| n == LOOSE), y == 0.0, "tagged={tagged}, Y{y}: {notes:?}");
+        places
+            .place(&world, "Pasted", &mut op, &mut notes)
+            .expect("the paste is not refused");
+        assert_eq!(
+            notes.iter().any(|n| n == LOOSE),
+            y == 0.0,
+            "tagged={tagged}, Y{y}: {notes:?}"
+        );
     }
 }
 
@@ -147,27 +241,55 @@ fn a_paste_after_a_move_into_the_casting_asks() {
 #[test]
 fn a_paste_into_a_setup_with_an_equal_casting_asks() {
     let bodies = [(true, 0.0), (false, 0.0), (true, 150.0), (false, 150.0)];
-    for ((tagged, y), angle) in bodies.into_iter().flat_map(|b| [0.0, 90.0, 180.0].map(|a| (b, a))) {
+    for ((tagged, y), angle) in bodies
+        .into_iter()
+        .flat_map(|b| [0.0, 90.0, 180.0].map(|a| (b, a)))
+    {
         let (world, mut h) = casting();
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+        h.execute(
+            &world,
+            CreateSetup::new(&world, None, None).expect("Setup3"),
+        );
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+        );
         if angle != 0.0 {
             turn(&world, &mut h, "Setup2", angle);
         }
         stock_from(&world, &mut h, "blank");
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup1")).expect("activate"),
+        );
         if tagged {
-            h.execute(&world, TagFixture::new(&world, "part", Some("Setup3")).expect("the jaw of Setup3"));
+            h.execute(
+                &world,
+                TagFixture::new(&world, "part", Some("Setup3")).expect("the jaw of Setup3"),
+            );
         }
-        let go = |h: &mut History, x, y| if tagged { jaw_to(&world, h, x, y) } else { to(&world, h, "part", x, y) };
+        let go = |h: &mut History, x, y| {
+            if tagged {
+                jaw_to(&world, h, x, y)
+            } else {
+                to(&world, h, "part", x, y)
+            }
+        };
         go(&mut h, 0.0, 200.0);
-        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op"))
+            .expect("params");
         let places = Places::copy(&world, &op);
         go(&mut h, 5.0, y);
         op.setup = Some("Setup2".into());
         let mut notes = Vec::new();
-        places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
-        assert_eq!(notes.iter().filter(|n| *n == LOOSE).count(), usize::from(y == 0.0), "tagged={tagged}, Y{y}, Setup2 at {angle}: {notes:?}");
+        places
+            .place(&world, "Pasted", &mut op, &mut notes)
+            .expect("the paste is not refused");
+        assert_eq!(
+            notes.iter().filter(|n| *n == LOOSE).count(),
+            usize::from(y == 0.0),
+            "tagged={tagged}, Y{y}, Setup2 at {angle}: {notes:?}"
+        );
     }
 }
 
@@ -178,18 +300,30 @@ fn a_paste_into_a_setup_with_an_equal_casting_asks() {
 fn a_jaw_in_a_casting_that_a_turned_setup_carries_asks() {
     for turn_last in [false, true] {
         let (world, mut h) = casting();
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("the stock of Setup1"));
+        h.execute(
+            &world,
+            SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious)
+                .expect("the stock of Setup1"),
+        );
         let e = model::find_by_name(&world, "Slot").expect("the slot");
         let mut op = model::operation_of(&world, &e).expect("params");
         op.setup = Some("Setup2".into());
         e.entity_view(&world).set(op);
         tag(&world, &mut h);
         jaw_to(&world, &mut h, 0.0, 200.0);
-        let quarter = |h: &mut History| h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 90.0]).expect("turn Setup2"));
+        let quarter = |h: &mut History| {
+            h.execute(
+                &world,
+                AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 90.0]).expect("turn Setup2"),
+            )
+        };
         quarter(&mut h);
         let held = setup_align::stored(&world, "Setup2").expect("turned");
         let middle = transform_point(Point3::new(0.0, 0.0, 0.0), held.pos, held.rot);
-        assert!(middle.x.hypot(middle.y) > 100.0, "clear of the casting of Setup1: {middle:?}");
+        assert!(
+            middle.x.hypot(middle.y) > 100.0,
+            "clear of the casting of Setup1: {middle:?}"
+        );
         if turn_last {
             assert!(h.undo(&world), "turn back");
             jaw_to(&world, &mut h, middle.x, middle.y);
@@ -212,34 +346,76 @@ fn a_jaw_in_a_casting_that_a_turned_setup_carries_asks() {
 fn a_paste_into_a_setup_that_carries_the_casting_beside_a_box_asks() {
     let mut bad = Vec::new();
     let bodies = [(true, 0.0), (false, 0.0), (true, 150.0), (false, 150.0)];
-    for ((tagged, y), angle) in bodies.into_iter().flat_map(|b| [0.0, 90.0, 180.0].map(|a| (b, a))) {
+    for ((tagged, y), angle) in bodies
+        .into_iter()
+        .flat_map(|b| [0.0, 90.0, 180.0].map(|a| (b, a)))
+    {
         if tagged && y != 0.0 && angle != 0.0 {
             continue;
         }
         let (world, mut h) = casting();
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+        h.execute(
+            &world,
+            CreateSetup::new(&world, None, None).expect("Setup3"),
+        );
         if angle != 0.0 {
             turn(&world, &mut h, "Setup2", angle);
         }
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 90.0, dy: 50.0, dz: 20.0 }, Location::default()).expect("a box"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+        );
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 90.0,
+                    dy: 50.0,
+                    dz: 20.0,
+                },
+                Location::default(),
+            )
+            .expect("a box"),
+        );
         if !camcraft_app::setup_stock::uses_carried_stock(&world, Some("Setup2")) {
-            h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("the stock of Setup1"));
+            h.execute(
+                &world,
+                SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious)
+                    .expect("the stock of Setup1"),
+            );
         }
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup1")).expect("activate"),
+        );
         if tagged {
-            h.execute(&world, TagFixture::new(&world, "part", Some("Setup3")).expect("the jaw of Setup3"));
+            h.execute(
+                &world,
+                TagFixture::new(&world, "part", Some("Setup3")).expect("the jaw of Setup3"),
+            );
         }
-        let go = |h: &mut History, x, y| if tagged { jaw_to(&world, h, x, y) } else { to(&world, h, "part", x, y) };
+        let go = |h: &mut History, x, y| {
+            if tagged {
+                jaw_to(&world, h, x, y)
+            } else {
+                to(&world, h, "part", x, y)
+            }
+        };
         go(&mut h, 0.0, 200.0);
-        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op"))
+            .expect("params");
         let places = Places::copy(&world, &op);
         go(&mut h, 5.0, y);
         op.setup = Some("Setup2".into());
         let mut notes = Vec::new();
-        places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
+        places
+            .place(&world, "Pasted", &mut op, &mut notes)
+            .expect("the paste is not refused");
         if notes.iter().filter(|n| *n == LOOSE).count() != usize::from(y == 0.0) {
-            bad.push(format!("tagged={tagged}, Y{y}, Setup2 at {angle}: {notes:?}"));
+            bad.push(format!(
+                "tagged={tagged}, Y{y}, Setup2 at {angle}: {notes:?}"
+            ));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
@@ -253,14 +429,30 @@ fn a_paste_after_a_tag_that_puts_a_jaw_into_the_casting_asks() {
     to(&world, &mut h, "blank", 0.0, 200.0);
     turn(&world, &mut h, "Setup1", 90.0);
     let b = model::stock_world_aabb_for(&world, Some("Setup1")).expect("the casting");
-    to(&world, &mut h, "part", (b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+    to(
+        &world,
+        &mut h,
+        "part",
+        (b.min.x + b.max.x) / 2.0,
+        (b.min.y + b.max.y) / 2.0,
+    );
     reviewed(&world, &mut h);
-    let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
+    let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op"))
+        .expect("params");
     let places = Places::copy(&world, &op);
-    h.execute(&world, TagFixture::new(&world, "part", Some("Setup2")).expect("the jaw"));
-    assert_eq!(own_notes(&world, "Slot"), [LOOSE], "the tag asks the operation in the job");
+    h.execute(
+        &world,
+        TagFixture::new(&world, "part", Some("Setup2")).expect("the jaw"),
+    );
+    assert_eq!(
+        own_notes(&world, "Slot"),
+        [LOOSE],
+        "the tag asks the operation in the job"
+    );
     let mut notes = Vec::new();
-    places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
+    places
+        .place(&world, "Pasted", &mut op, &mut notes)
+        .expect("the paste is not refused");
     assert_eq!(notes, [LOOSE], "and the pasted one");
 }
 
@@ -269,14 +461,24 @@ fn a_paste_after_a_tag_that_puts_a_jaw_into_the_casting_asks() {
 #[test]
 fn a_jaw_in_the_carried_casting_asks_no_operation_of_the_first_setup() {
     let (world, mut h) = casting();
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("the stock of Setup1"));
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious)
+            .expect("the stock of Setup1"),
+    );
     turn(&world, &mut h, "Setup2", 90.0);
     tag(&world, &mut h);
     jaw_to(&world, &mut h, 0.0, 200.0);
     reviewed(&world, &mut h);
     let held = setup_align::stored(&world, "Setup2").expect("turned");
     let middle = transform_point(Point3::new(0.0, 0.0, 0.0), held.pos, held.rot);
-    assert!(middle.x.hypot(middle.y) > 120.0, "clear of the casting of Setup1: {middle:?}");
+    assert!(
+        middle.x.hypot(middle.y) > 120.0,
+        "clear of the casting of Setup1: {middle:?}"
+    );
     jaw_to(&world, &mut h, middle.x, middle.y);
-    assert!(own_notes(&world, "Slot").is_empty(), "the slot is in Setup1");
+    assert!(
+        own_notes(&world, "Slot").is_empty(),
+        "the slot is in Setup1"
+    );
 }

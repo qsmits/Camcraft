@@ -22,7 +22,13 @@ pub struct Neck {
 /// is all material more than `2 * d` outside the bounds of `part`. Each tab is measured with
 /// the other tabs taken out, so a wide tab does not hide a narrow one. The reading is good to
 /// about one cell.
-pub fn tab_necks(part: &Region, path: &Toolpath, d: f64, tab_top: f64, cell: f64) -> Result<Vec<Neck>, String> {
+pub fn tab_necks(
+    part: &Region,
+    path: &Toolpath,
+    d: f64,
+    tab_top: f64,
+    cell: f64,
+) -> Result<Vec<Neck>, String> {
     let r = 0.5 * d;
     let grid = Grid::for_region(part, cell, 3.0 * d)?;
     let Some((lo, hi)) = part.bounds() else {
@@ -34,7 +40,11 @@ pub fn tab_necks(part: &Region, path: &Toolpath, d: f64, tab_top: f64, cell: f64
     for mv in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         for (a, b) in mv.segments3(CHORD_TOL) {
             let seg = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
-            let mask = if a.z.min(b.z) < tab_top - 1e-6 { &mut below } else { &mut above };
+            let mask = if a.z.min(b.z) < tab_top - 1e-6 {
+                &mut below
+            } else {
+                &mut above
+            };
             grid.sweep_capsule(seg, r, (a.z, b.z), true, mask, &mut depth);
         }
     }
@@ -43,7 +53,10 @@ pub fn tab_necks(part: &Region, path: &Toolpath, d: f64, tab_top: f64, cell: f64
     let far: Vec<bool> = (0..n)
         .map(|i| {
             let c = grid.center(i % grid.w, i / grid.w);
-            c.x < lo.x - 2.0 * d || c.x > hi.x + 2.0 * d || c.y < lo.y - 2.0 * d || c.y > hi.y + 2.0 * d
+            c.x < lo.x - 2.0 * d
+                || c.x > hi.x + 2.0 * d
+                || c.y < lo.y - 2.0 * d
+                || c.y > hi.y + 2.0 * d
         })
         .collect();
     // The tabs: the patches of the kerf that stay, each with a core that is not grid noise.
@@ -55,8 +68,14 @@ pub fn tab_necks(part: &Region, path: &Toolpath, d: f64, tab_top: f64, cell: f64
         if !patch[s] || seen[s] {
             continue;
         }
-        let cells = flood(&grid, &[s], |i| patch[i] && !std::mem::replace(&mut seen[i], true));
-        let core = cells.iter().copied().max_by(|&x, &y| clear[x].total_cmp(&clear[y])).unwrap_or(s);
+        let cells = flood(&grid, &[s], |i| {
+            patch[i] && !std::mem::replace(&mut seen[i], true)
+        });
+        let core = cells
+            .iter()
+            .copied()
+            .max_by(|&x, &y| clear[x].total_cmp(&clear[y]))
+            .unwrap_or(s);
         if clear[core] >= 3.0 * cell {
             tabs.push((tabs.len() + 1, grid.center(core % grid.w, core / grid.w)));
             cells.iter().for_each(|&i| label[i] = tabs.len());
@@ -66,7 +85,11 @@ pub fn tab_necks(part: &Region, path: &Toolpath, d: f64, tab_top: f64, cell: f64
     let joins = |id: usize, t: f64| -> bool {
         let open = |i: usize| !below[i] && clear[i] >= t && (label[i] == 0 || label[i] == id);
         let mut seen = vec![false; n];
-        flood(&grid, &seeds, |i| open(i) && !std::mem::replace(&mut seen[i], true)).iter().any(|&i| far[i])
+        flood(&grid, &seeds, |i| {
+            open(i) && !std::mem::replace(&mut seen[i], true)
+        })
+        .iter()
+        .any(|&i| far[i])
     };
     let cap = lo.x.max(hi.x).abs().max(lo.y.max(hi.y).abs()) + 4.0 * d;
     Ok(tabs
@@ -80,7 +103,10 @@ pub fn tab_necks(part: &Region, path: &Toolpath, d: f64, tab_top: f64, cell: f64
                 let mid = 0.5 * (ok + bad);
                 if joins(id, mid) { ok = mid } else { bad = mid }
             }
-            Neck { at, width: (2.0 * ok - cell).max(0.0) }
+            Neck {
+                at,
+                width: (2.0 * ok - cell).max(0.0),
+            }
         })
         .collect())
 }
@@ -142,7 +168,9 @@ fn lower_envelope(f: &[f64]) -> Vec<f64> {
     let n = f.len();
     let mut hull: Vec<usize> = Vec::with_capacity(n);
     let mut from: Vec<f64> = Vec::with_capacity(n + 1);
-    let meet = |p: usize, q: usize| ((f[q] + (q * q) as f64) - (f[p] + (p * p) as f64)) / (2.0 * (q as f64 - p as f64));
+    let meet = |p: usize, q: usize| {
+        ((f[q] + (q * q) as f64) - (f[p] + (p * p) as f64)) / (2.0 * (q as f64 - p as f64))
+    };
     for q in 0..n {
         while let (Some(&p), Some(&z)) = (hull.last(), from.last()) {
             if hull.len() > 1 && meet(p, q) <= z {

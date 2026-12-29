@@ -36,7 +36,13 @@ pub(super) fn reach(region: &Region, inside: bool, tool_d: f64, path: &Toolpath)
     }
     Region::union_all(quads)
         .and_then(|swept| swept.difference(region))
-        .and_then(|swept| if band.is_empty() { Ok(swept) } else { swept.union(&band) })
+        .and_then(|swept| {
+            if band.is_empty() {
+                Ok(swept)
+            } else {
+                swept.union(&band)
+            }
+        })
         .ok()
         .filter(|reach| !reach.is_empty())
         .unwrap_or(band)
@@ -57,7 +63,11 @@ fn sweep(m: &Move, r: f64, out: &mut Vec<Loop>) {
             let t0 = (a.y - c.y).atan2(a.x - c.x);
             let t1 = (b.y - c.y).atan2(b.x - c.x);
             let tau = std::f64::consts::TAU;
-            let mut span = if arc.ccw { (t1 - t0).rem_euclid(tau) } else { (t0 - t1).rem_euclid(tau) };
+            let mut span = if arc.ccw {
+                (t1 - t0).rem_euclid(tau)
+            } else {
+                (t0 - t1).rem_euclid(tau)
+            };
             if span <= 1e-12 {
                 span = tau; // the same point: a whole circle
             }
@@ -86,10 +96,22 @@ fn segment(a: Point2, b: Point2, r: f64) -> Option<Loop> {
     if !(len.is_finite() && r.is_finite() && r > 0.0) {
         return None;
     }
-    let (ux, uy) = if len > 1e-9 { (dx / len, dy / len) } else { (1.0, 0.0) };
+    let (ux, uy) = if len > 1e-9 {
+        (dx / len, dy / len)
+    } else {
+        (1.0, 0.0)
+    };
     let (nx, ny) = (-uy, ux);
-    let p = |q: Point2, s: f64, t: f64| Point2::new(q.x + (ux * s + nx * t) * r, q.y + (uy * s + ny * t) * r);
-    Loop::new(vec![p(a, -1.0, -1.0), p(b, 1.0, -1.0), p(b, 1.0, 1.0), p(a, -1.0, 1.0)]).ok()
+    let p = |q: Point2, s: f64, t: f64| {
+        Point2::new(q.x + (ux * s + nx * t) * r, q.y + (uy * s + ny * t) * r)
+    };
+    Loop::new(vec![
+        p(a, -1.0, -1.0),
+        p(b, 1.0, -1.0),
+        p(b, 1.0, 1.0),
+        p(a, -1.0, 1.0),
+    ])
+    .ok()
 }
 
 #[cfg(test)]
@@ -99,34 +121,63 @@ mod tests {
     use crate::geometry::Point3;
 
     fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-        let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+        let pts = vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ];
         Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
     }
 
     fn covers(reach: &Region, x: f64, y: f64) -> bool {
-        !reach.intersect(&square(x - 0.01, y - 0.01, x + 0.01, y + 0.01)).expect("clip").is_empty()
+        !reach
+            .intersect(&square(x - 0.01, y - 0.01, x + 0.01, y + 0.01))
+            .expect("clip")
+            .is_empty()
     }
 
     #[test]
     fn a_lead_off_the_band_is_read_and_a_diagonal_move_reads_no_far_corner() {
         let part = square(-10.0, -10.0, 10.0, 10.0);
-        let feed = |a: (f64, f64), b: (f64, f64)| Move::new(MoveKind::Feed, Point3::new(a.0, a.1, 0.0), Point3::new(b.0, b.1, 0.0), Some(100.0));
-        let mut path = Toolpath::new(vec![feed((30.0, -13.0), (10.0, -13.0)), feed((10.0, -13.0), (-10.0, -13.0))]);
+        let feed = |a: (f64, f64), b: (f64, f64)| {
+            Move::new(
+                MoveKind::Feed,
+                Point3::new(a.0, a.1, 0.0),
+                Point3::new(b.0, b.1, 0.0),
+                Some(100.0),
+            )
+        };
+        let mut path = Toolpath::new(vec![
+            feed((30.0, -13.0), (10.0, -13.0)),
+            feed((10.0, -13.0), (-10.0, -13.0)),
+        ]);
         let reach = reach(&part, false, 6.0, &path);
         assert!(covers(&reach, 28.0, -13.0), "the lead's start is read");
         assert!(!covers(&reach, 0.0, 0.0), "the part's own footprint is not");
         path.moves = vec![feed((13.0, -10.0), (-10.0, 13.0))];
         let reach = super::reach(&part, false, 6.0, &path);
-        assert!(covers(&reach, 12.0, -8.0), "the diagonal's own sweep off the part is read");
+        assert!(
+            covers(&reach, 12.0, -8.0),
+            "the diagonal's own sweep off the part is read"
+        );
         // Off the band (7.8 mm from the part's corner), inside the move's
         // bounding box, 22 mm from the move itself.
-        assert!(!covers(&reach, 15.5, 15.5), "the far corner of its bounding box is not");
+        assert!(
+            !covers(&reach, 15.5, 15.5),
+            "the far corner of its bounding box is not"
+        );
     }
 
     #[test]
     fn inside_a_bore_the_region_stands() {
         let bore = square(-10.0, -10.0, 10.0, 10.0);
-        let path = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(50.0, 0.0, 0.0), Point3::new(60.0, 0.0, 0.0), Some(100.0))]);
+        let path = Toolpath::new(vec![Move::new(
+            MoveKind::Feed,
+            Point3::new(50.0, 0.0, 0.0),
+            Point3::new(60.0, 0.0, 0.0),
+            Some(100.0),
+        )]);
         let reach = reach(&bore, true, 6.0, &path);
         assert!(!covers(&reach, 55.0, 0.0) && covers(&reach, 0.0, 0.0));
     }

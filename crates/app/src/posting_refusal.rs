@@ -10,9 +10,12 @@
 //! `posting` give the same refusal as its reason alone.
 //! Provenance: our own post path; no HSMWorks material involved.
 
-use super::{agie, missing_setup_problem, mounts, per_op, post_script_as, post_script_body_with, script_of, shown_findings, GateProblemKind, GateReport, Posted, PostedFile, PostedMount};
-use crate::post::{engine::PostOutput, options::OptionValue, PostWarning};
-use crate::post_refusal_groups::{block_swallowed, warning_list, LIST_MAX};
+use super::{
+    GateProblemKind, GateReport, Posted, PostedFile, PostedMount, agie, missing_setup_problem,
+    mounts, per_op, post_script_as, post_script_body_with, script_of, shown_findings,
+};
+use crate::post::{PostWarning, engine::PostOutput, options::OptionValue};
+use crate::post_refusal_groups::{LIST_MAX, block_swallowed, warning_list};
 use crate::schema::PostRef;
 use flecs_ecs::prelude::{Entity, World};
 use std::collections::BTreeMap;
@@ -53,21 +56,45 @@ impl Refusal {
     /// The refusal of a program that came back with warnings. `scope` names
     /// the mount or the operation, and is empty for the one-file post.
     pub(super) fn by_warnings(scope: &str, out: &PostOutput, hint: String) -> Self {
-        let scope = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+        let scope = if scope.is_empty() {
+            String::new()
+        } else {
+            format!("{scope}: ")
+        };
         let shown = out.formatted_warnings();
         let reason = format!("post blocked - {scope}{}{hint}", warning_list(&shown));
-        Self { reason, findings: shown_findings(out), hint, ..Self::default() }
+        Self {
+            reason,
+            findings: shown_findings(out),
+            hint,
+            ..Self::default()
+        }
     }
 
     /// The refusal of a run in which `onCommand` swallowed records (#7820).
     pub(crate) fn by_swallowed(scope: &str, out: &PostOutput) -> Self {
-        Self { reason: block_swallowed(scope, out), beside: shown_findings(out), ..Self::default() }
+        Self {
+            reason: block_swallowed(scope, out),
+            beside: shown_findings(out),
+            ..Self::default()
+        }
     }
 
     /// The refusal of a gate with problems: `head`, then the problems joined.
     pub(super) fn by_gate(head: &str, report: &GateReport) -> Self {
-        let ops = |i: usize| report.problem_ops.iter().filter(|(k, _)| *k == i).flat_map(|(_, keys)| keys.clone()).collect();
-        let problem = |(i, p): (usize, &String)| GateProblem { kind: report.kind_of(i), text: p.clone(), ops: ops(i) };
+        let ops = |i: usize| {
+            report
+                .problem_ops
+                .iter()
+                .filter(|(k, _)| *k == i)
+                .flat_map(|(_, keys)| keys.clone())
+                .collect()
+        };
+        let problem = |(i, p): (usize, &String)| GateProblem {
+            kind: report.kind_of(i),
+            text: p.clone(),
+            ops: ops(i),
+        };
         Self {
             reason: format!("{head} - {}", report.problems.join("; ")),
             gate: report.problems.iter().enumerate().map(problem).collect(),
@@ -80,12 +107,22 @@ impl Refusal {
     /// also the gate problem that verify gives; each other one has its
     /// words only.
     pub(super) fn of_walk(world: &World, why: String) -> Self {
-        let missing = |(key, e): &(String, Entity)| missing_setup_problem(world, key, e).is_some_and(|w| w == why);
+        let missing = |(key, e): &(String, Entity)| {
+            missing_setup_problem(world, key, e).is_some_and(|w| w == why)
+        };
         if !crate::active_program::active(world).iter().any(missing) {
             return why.into();
         }
-        let problem = GateProblem { kind: Some(GateProblemKind::MissingSetup), text: why.clone(), ops: Vec::new() };
-        Self { reason: why, gate: vec![problem], ..Self::default() }
+        let problem = GateProblem {
+            kind: Some(GateProblemKind::MissingSetup),
+            text: why.clone(),
+            ops: Vec::new(),
+        };
+        Self {
+            reason: why,
+            gate: vec![problem],
+            ..Self::default()
+        }
     }
 
     /// The reason gives the warnings in groups, because they are longer
@@ -107,7 +144,10 @@ impl fmt::Display for Refusal {
 /// A refusal that no engine warning made.
 impl From<String> for Refusal {
     fn from(reason: String) -> Self {
-        Self { reason, ..Self::default() }
+        Self {
+            reason,
+            ..Self::default()
+        }
     }
 }
 
@@ -146,7 +186,13 @@ pub fn post_mounts_through(
     explicit: Option<(&PostRef, &str)>,
     extra: Overrides<'_>,
 ) -> Result<Vec<PostedMount>, Refusal> {
-    mounts::post_mounts_with(world, out_path, true, explicit.map(|(post, cps)| (Some(post), cps)), extra)
+    mounts::post_mounts_with(
+        world,
+        out_path,
+        true,
+        explicit.map(|(post, cps)| (Some(post), cps)),
+        extra,
+    )
 }
 
 /// [`super::post_per_op_with_script_options`], or with `explicit` its form
@@ -187,7 +233,12 @@ pub fn post_setup_unwritten(world: &World) -> Result<Posted, Refusal> {
     let (label, cps) = script_of(&post)?;
     let posted = post_script_body_with(world, &cps, Some(&label), Some(&post), None);
     match &posted {
-        Ok(p) => tracing::info!(bytes = p.program.len(), ops = p.ops, lines = p.lines, "NC program posted, not written"),
+        Ok(p) => tracing::info!(
+            bytes = p.program.len(),
+            ops = p.ops,
+            lines = p.lines,
+            "NC program posted, not written"
+        ),
         Err(why) => tracing::warn!("NC program not posted: {why}"),
     }
     posted

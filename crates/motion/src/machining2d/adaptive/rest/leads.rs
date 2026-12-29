@@ -83,7 +83,9 @@ impl Peel<'_> {
     /// The ways to reach and cut `run`, best first.
     pub(super) fn leads(&self, run: &Run) -> Vec<Lead> {
         let (r, center) = (self.lv.r, self.lv.center);
-        let Some(&first) = run.v.first() else { return Vec::new() };
+        let Some(&first) = run.v.first() else {
+            return Vec::new();
+        };
         let mut out: Vec<Lead> = Vec::new();
         let stay = STAY_PER_D * 2.0 * r;
         if run.closed {
@@ -99,11 +101,17 @@ impl Peel<'_> {
                 run_wall: None,
             };
             if let Some(cur) = self.cur
-                && ring(cur).first().is_some_and(|&s| dist(cur, s) <= stay && chord_clears(center, cur, s))
+                && ring(cur)
+                    .first()
+                    .is_some_and(|&s| dist(cur, s) <= stay && chord_clears(center, cur, s))
             {
                 out.push(lead(cur, false));
             }
-            let samples: Vec<Point2> = body.iter().step_by((body.len() / 16).max(1)).copied().collect();
+            let samples: Vec<Point2> = body
+                .iter()
+                .step_by((body.len() / 16).max(1))
+                .copied()
+                .collect();
             for e in self.entries.near(&samples, SPOTS) {
                 if ring(e).first().is_some_and(|&s| chord_clears(center, e, s)) {
                     out.push(lead(e, true));
@@ -121,12 +129,17 @@ impl Peel<'_> {
             v.extend(self.on_to_end(last));
         }
         let body: Vec<Point2> = v.iter().map(|q| q.p).collect();
-        let (Some(&head), end) = (v.first(), v.last().and_then(|q| q.at)) else { return out };
+        let (Some(&head), end) = (v.first(), v.last().and_then(|q| q.at)) else {
+            return out;
+        };
         let with = |lead: Vec<Point2>, hop: bool, start: Option<WallAt>| Lead {
             own: lead.len(),
             run_at: lead.len().saturating_sub(1) + pre_len,
             run_wall: first.at,
-            pts: lead.into_iter().chain(body.iter().skip(1).copied()).collect(),
+            pts: lead
+                .into_iter()
+                .chain(body.iter().skip(1).copied())
+                .collect(),
             hop,
             start,
             end,
@@ -134,7 +147,11 @@ impl Peel<'_> {
         if let Some(cur) = self.cur {
             // Landing further back along the wall where there is no
             // earlier landing to share.
-            let backs: &[f64] = if anchor.is_some() || head.at.is_none() { &[0.0] } else { &[0.0, r, 2.0 * r, 4.0 * r] };
+            let backs: &[f64] = if anchor.is_some() || head.at.is_none() {
+                &[0.0]
+            } else {
+                &[0.0, r, 2.0 * r, 4.0 * r]
+            };
             for &back in backs {
                 let (walk, at) = self.walk_back(head, back);
                 let Some(&t) = walk.first() else { continue };
@@ -154,7 +171,9 @@ impl Peel<'_> {
         // feed meets the wall at a shallow angle, never square onto it.
         if head.at.is_some() {
             for back in [2.0 * r, r, 4.0 * r] {
-                let Some(&t) = self.walk_back(head, back).0.first() else { continue };
+                let Some(&t) = self.walk_back(head, back).0.first() else {
+                    continue;
+                };
                 for e in self.entries.near(&[t], 2) {
                     if chord_clears(center, e, head.p) {
                         out.push(with(vec![e, head.p], true, head.at));
@@ -201,7 +220,15 @@ impl Peel<'_> {
             return None;
         }
         pts.extend(run.v.iter().skip(1).map(|q| q.p));
-        Some(Lead { pts, hop: false, own: run_at + 1, start: None, end: None, run_at, run_wall: Some(to) })
+        Some(Lead {
+            pts,
+            hop: false,
+            own: run_at + 1,
+            start: None,
+            end: None,
+            run_at,
+            run_wall: Some(to),
+        })
     }
 
     /// The wall vertices from `from` to `to` along one loop, both
@@ -235,7 +262,9 @@ impl Peel<'_> {
     /// wall up to (not including) `first`, in travel order, and that
     /// landing; nothing when `first` is off the wall or none is near.
     fn back_to_anchor(&self, first: Vtx) -> (Vec<Vtx>, Option<Anchor>) {
-        let Some(mut at) = first.at else { return (Vec::new(), None) };
+        let Some(mut at) = first.at else {
+            return (Vec::new(), None);
+        };
         let mut out: Vec<Vtx> = Vec::new();
         let (mut gone, mut p) = (0.0, first.p);
         let max = ANCHOR_PER_D * 2.0 * self.lv.r;
@@ -257,7 +286,9 @@ impl Peel<'_> {
     /// in travel order; nothing when `last` is off the wall or none is
     /// near.
     fn on_to_end(&self, last: Vtx) -> Vec<Vtx> {
-        let Some(mut at) = last.at else { return Vec::new() };
+        let Some(mut at) = last.at else {
+            return Vec::new();
+        };
         let mut out: Vec<Vtx> = Vec::new();
         let (mut gone, mut p) = (0.0, last.p);
         let max = ANCHOR_PER_D * 2.0 * self.lv.r;
@@ -279,7 +310,9 @@ impl Peel<'_> {
     /// wall), and the wall vertex the walk starts on.
     fn walk_back(&self, first: Vtx, len: f64) -> (Vec<Point2>, Option<WallAt>) {
         let mut out = vec![first.p];
-        let Some(mut at) = first.at else { return (out, None) };
+        let Some(mut at) = first.at else {
+            return (out, None);
+        };
         let mut gone = 0.0;
         while gone < len && out.len() < 4096 {
             at = self.canon.next(at, self.back_step());
@@ -325,7 +358,11 @@ fn seat(ring: &[Point2], from: Point2, legal: impl Fn(Point2) -> bool) -> Vec<Po
     if n < 2 {
         return ring.to_vec();
     }
-    let reach = ring.iter().map(|&q| dist(from, q)).fold(f64::INFINITY, f64::min).max(1e-9);
+    let reach = ring
+        .iter()
+        .map(|&q| dist(from, q))
+        .fold(f64::INFINITY, f64::min)
+        .max(1e-9);
     // Along the heading is best; a long chord costs a little.
     let score = |k: usize| {
         let (h, c) = (unit(ring[k], ring[k + 1]), unit(from, ring[k]));
@@ -333,7 +370,13 @@ fn seat(ring: &[Point2], from: Point2, legal: impl Fn(Point2) -> bool) -> Vec<Po
     };
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| score(b).total_cmp(&score(a)));
-    let nearest = (0..n).min_by(|&a, &b| dist(from, ring[a]).total_cmp(&dist(from, ring[b]))).unwrap_or(0);
-    let k = order.into_iter().take(8).find(|&k| legal(ring[k])).unwrap_or(nearest);
+    let nearest = (0..n)
+        .min_by(|&a, &b| dist(from, ring[a]).total_cmp(&dist(from, ring[b])))
+        .unwrap_or(0);
+    let k = order
+        .into_iter()
+        .take(8)
+        .find(|&k| legal(ring[k]))
+        .unwrap_or(nearest);
     (0..=n).map(|j| ring[(k + j) % n]).collect()
 }

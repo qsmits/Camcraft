@@ -52,24 +52,43 @@ impl Tool {
     /// Where the spindle nose is: one length over the tip.
     #[must_use]
     pub fn nose(&self) -> Option<Point3> {
-        self.length.map(|l| Point3::new(self.tip.x, self.tip.y, self.tip.z + l))
+        self.length
+            .map(|l| Point3::new(self.tip.x, self.tip.y, self.tip.z + l))
     }
 
     /// The lines that draw the tool from `camera`: its end, its two sides
     /// and a ring `6 * radius` up. It does not show the tool's length.
     #[must_use]
     pub fn outline(&self, camera: &Camera) -> Vec<Vec<Point3>> {
-        let Some(eye) = camera.preview() else { return Vec::new() };
+        let Some(eye) = camera.preview() else {
+            return Vec::new();
+        };
         let (p, r, side) = (self.tip, self.radius, eye.right);
         // The height of the lowest full circle.
         let low = if self.ball { r } else { 0.0 };
         let top = 6.0 * r;
-        let turn = |i: u32, of: u32| (f64::from(i) * std::f64::consts::TAU / f64::from(of)).sin_cos();
-        let ring = |z: f64| (0..=48).map(|i| turn(i, 48)).map(|(s, c)| Point3::new(p.x + r * c, p.y + r * s, p.z + z)).collect();
+        let turn =
+            |i: u32, of: u32| (f64::from(i) * std::f64::consts::TAU / f64::from(of)).sin_cos();
+        let ring = |z: f64| {
+            (0..=48)
+                .map(|i| turn(i, 48))
+                .map(|(s, c)| Point3::new(p.x + r * c, p.y + r * s, p.z + z))
+                .collect()
+        };
         let at = |a: f64, z: f64| Point3::new(p.x + side.x * a, p.y + side.y * a, p.z + z);
-        let mut lines: Vec<Vec<Point3>> = vec![ring(low), ring(top), vec![at(-r, low), at(-r, top)], vec![at(r, low), at(r, top)]];
+        let mut lines: Vec<Vec<Point3>> = vec![
+            ring(low),
+            ring(top),
+            vec![at(-r, low), at(-r, top)],
+            vec![at(r, low), at(r, top)],
+        ];
         if self.ball {
-            lines.push((24..=48).map(|i| turn(i, 48)).map(|(s, c)| at(r * c, r + r * s)).collect());
+            lines.push(
+                (24..=48)
+                    .map(|i| turn(i, 48))
+                    .map(|(s, c)| at(r * c, r + r * s))
+                    .collect(),
+            );
         }
         lines
     }
@@ -117,10 +136,16 @@ fn length(mv: &Move) -> f64 {
 }
 
 fn point(mv: &Move, f: f64) -> Point3 {
-    mv.arc.and_then(|a| a.point_at(mv.from, mv.to, f)).unwrap_or_else(|| {
-        let lerp = |a: f64, b: f64| a + (b - a) * f;
-        Point3::new(lerp(mv.from.x, mv.to.x), lerp(mv.from.y, mv.to.y), lerp(mv.from.z, mv.to.z))
-    })
+    mv.arc
+        .and_then(|a| a.point_at(mv.from, mv.to, f))
+        .unwrap_or_else(|| {
+            let lerp = |a: f64, b: f64| a + (b - a) * f;
+            Point3::new(
+                lerp(mv.from.x, mv.to.x),
+                lerp(mv.from.y, mv.to.y),
+                lerp(mv.from.z, mv.to.z),
+            )
+        })
 }
 
 /// The smallest side of the box `lo..hi`.
@@ -142,10 +167,23 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines, lengths, index_a, machine } = seed;
-        let moves: Vec<(Move, f64, bool)> =
-            inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (unturned(mv), op.radius, op.ball))).collect();
-        let turns: Vec<Turn> = inputs.ops.iter().flat_map(|op| op.moves.iter().map(Turn::of)).collect();
+        let PlaySeed {
+            mut inputs,
+            lines,
+            lengths,
+            index_a,
+            machine,
+        } = seed;
+        let moves: Vec<(Move, f64, bool)> = inputs
+            .ops
+            .iter()
+            .flat_map(|op| op.moves.iter().map(|mv| (unturned(mv), op.radius, op.ball)))
+            .collect();
+        let turns: Vec<Turn> = inputs
+            .ops
+            .iter()
+            .flat_map(|op| op.moves.iter().map(Turn::of))
+            .collect();
         let transport = Transport::new(moves.iter().map(|(mv, ..)| length(mv)).collect());
         let (lo, hi) = bounds(&inputs.stock_facets);
         let (x, y, z) = (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
@@ -206,7 +244,11 @@ impl Playback {
     /// `at`, or of the last move at the end; 0 when the part is not turned.
     #[must_use]
     pub fn index_a(&self, at: usize) -> f64 {
-        self.index_a.get(at).or(self.index_a.last()).copied().unwrap_or(0.0)
+        self.index_a
+            .get(at)
+            .or(self.index_a.last())
+            .copied()
+            .unwrap_or(0.0)
     }
 
     /// The box, in the work frame, around the uncut stock at each of its
@@ -239,8 +281,17 @@ impl Playback {
                 (mv, *radius, *ball, 1.0)
             }
         };
-        let length = self.lengths.get(at.min(self.moves.len().saturating_sub(1))).copied().flatten();
-        Some(Tool { tip: point(mv, f), radius, ball, length })
+        let length = self
+            .lengths
+            .get(at.min(self.moves.len().saturating_sub(1)))
+            .copied()
+            .flatten();
+        Some(Tool {
+            tip: point(mv, f),
+            radius,
+            ball,
+            length,
+        })
     }
 
     /// The machine, or why it is not drawn.
@@ -280,7 +331,9 @@ impl Playback {
         let rig = self.machine.as_ref().map_err(Clone::clone)?;
         let a = self.index_a(at);
         if a != 0.0 {
-            return Err(format!("the part is at A{a}, and the model's rotary axes stand at 0"));
+            return Err(format!(
+                "the part is at A{a}, and the model's rotary axes stand at 0"
+            ));
         }
         let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
         let nose = tool.nose().ok_or("the whole length of this tool is not stated (flute=, holder=): the spindle nose is not known")?;
@@ -313,8 +366,12 @@ impl Playback {
                 self.transport.seek(at);
                 None
             }
-            (Some(l), None) => Some(format!("Line {l} has no played move: the playhead did not move.")),
-            (None, None) => Some("This finding names no line of the program: the playhead did not move.".to_owned()),
+            (Some(l), None) => Some(format!(
+                "Line {l} has no played move: the playhead did not move."
+            )),
+            (None, None) => Some(
+                "This finding names no line of the program: the playhead did not move.".to_owned(),
+            ),
         };
     }
 

@@ -21,10 +21,28 @@ fn pt(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| pt([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let v = |i: usize| {
+        pt(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut t = Vec::with_capacity(12);
-    for q in [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)] {
+    for q in [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ] {
         t.extend(q);
     }
     t
@@ -134,7 +152,11 @@ fn small_stepdown_stepped_pocket_has_no_interlevel_crossings_and_keeps_rapid_mar
         ..VerifyContext::default()
     };
 
-    for strategy in [PocketStrategy::Adaptive, PocketStrategy::OffsetRings, PocketStrategy::Waterline] {
+    for strategy in [
+        PocketStrategy::Adaptive,
+        PocketStrategy::OffsetRings,
+        PocketStrategy::Waterline,
+    ] {
         let p = params(strategy, Entry3D::Helix, false);
         let path = pocket3d(&tris, &fp, &p).expect("stepped pocket generates");
         let crossed = crossed_pairs(&path, 0.01);
@@ -145,8 +167,14 @@ fn small_stepdown_stepped_pocket_has_no_interlevel_crossings_and_keeps_rapid_mar
             &crossed[..crossed.len().min(5)],
             path.notes
         );
-        let blocking: Vec<_> = verify(&path, &cx).into_iter().filter(|w| w.blocks_post()).collect();
-        assert!(blocking.is_empty(), "{strategy:?}: blocking warnings: {blocking:?}");
+        let blocking: Vec<_> = verify(&path, &cx)
+            .into_iter()
+            .filter(|w| w.blocks_post())
+            .collect();
+        assert!(
+            blocking.is_empty(),
+            "{strategy:?}: blocking warnings: {blocking:?}"
+        );
         assert!(
             !path.notes.iter().any(|n| n.contains("shell lifts legs")),
             "{strategy:?}: plain ladder must not emit shell fallback note: {:?}",
@@ -158,7 +186,8 @@ fn small_stepdown_stepped_pocket_has_no_interlevel_crossings_and_keeps_rapid_mar
         let mut lowest_cut_z = 12.0_f64;
         for m in &path.moves {
             if m.kind == MoveKind::Rapid && m.to.z < m.from.z {
-                let min_rapid = (lowest_cut_z + p.links.approach.plunge_height).min(p.retract_z.unwrap_or(p.clearance_z));
+                let min_rapid = (lowest_cut_z + p.links.approach.plunge_height)
+                    .min(p.retract_z.unwrap_or(p.clearance_z));
                 assert!(
                     m.to.z >= min_rapid - 1e-6,
                     "{strategy:?}: rapid dropped to Z {:.3} below margin {:.3} over floor {:.3}",
@@ -182,9 +211,14 @@ fn fallback_zig_never_emits_crossing_under_ramp_to_depth() {
     let p = params(PocketStrategy::Waterline, Entry3D::Ramp, true);
     let path = pocket3d(&tris, &fp, &p).expect("ramp_to_depth generates");
     let crossed = crossed_pairs(&path, 0.01);
-    assert!(crossed.is_empty(), "ramp_to_depth must never emit crossing ramps: {crossed:?}");
     assert!(
-        path.notes.iter().any(|n| n.contains("the ramp would cross an earlier cut")),
+        crossed.is_empty(),
+        "ramp_to_depth must never emit crossing ramps: {crossed:?}"
+    );
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("the ramp would cross an earlier cut")),
         "expected crossing ramp to stand down with named fallback note, got {:?}",
         path.notes
     );
@@ -213,7 +247,10 @@ fn fallback_zig_never_emits_crossing_under_ramp_to_depth() {
         .into_iter()
         .filter(|w| matches!(w, Warning::Crossing { .. }))
         .collect();
-    assert!(cross_warns.is_empty(), "no Crossing warnings expected: {cross_warns:?}");
+    assert!(
+        cross_warns.is_empty(),
+        "no Crossing warnings expected: {cross_warns:?}"
+    );
 }
 
 #[test]
@@ -254,14 +291,30 @@ fn ramp_arc_and_non_center_cutting_descents_avoid_interlevel_crossings() {
         p.links.approach.ramp_angle = ramp_angle;
         let path = pocket3d(&tris, &fp, &p).unwrap_or_else(|e| panic!("{label}: {e}"));
         let crossed = crossed_pairs(&path, 0.01);
-        assert!(crossed.is_empty(), "{label}: expected 0 crossings, got {:?}", &crossed[..crossed.len().min(5)]);
-        let blocking: Vec<_> = verify(&path, &cx).into_iter().filter(|w| w.blocks_post()).collect();
-        assert!(blocking.is_empty(), "{label}: blocking warnings: {blocking:?}");
+        assert!(
+            crossed.is_empty(),
+            "{label}: expected 0 crossings, got {:?}",
+            &crossed[..crossed.len().min(5)]
+        );
+        let blocking: Vec<_> = verify(&path, &cx)
+            .into_iter()
+            .filter(|w| w.blocks_post())
+            .collect();
+        assert!(
+            blocking.is_empty(),
+            "{label}: blocking warnings: {blocking:?}"
+        );
         let retries = count_prior_plane_retries(&path, p.links.approach.plunge_height, |m| {
-            m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-6 && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
+            m.kind == MoveKind::Feed
+                && m.to.z < m.from.z - 1e-6
+                && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
         });
         if label == "zig-ramp" {
-            assert!(retries >= 1, "zig-ramp must exercise prior_plane retry, got 0 (notes: {:?})", path.notes);
+            assert!(
+                retries >= 1,
+                "zig-ramp must exercise prior_plane retry, got 0 (notes: {:?})",
+                path.notes
+            );
         }
     }
 
@@ -269,12 +322,29 @@ fn ramp_arc_and_non_center_cutting_descents_avoid_interlevel_crossings() {
     // approach down to `prev_z` lands on an already-cleared column (never into solid).
     let mut p_ncc = params(PocketStrategy::Waterline, Entry3D::Helix, false);
     p_ncc.links.approach.center_cutting = false;
-    let path_ncc = pocket3d(&tris, &fp, &p_ncc).expect("non-center-cutting stepped pocket generates");
-    assert!(crossed_pairs(&path_ncc, 0.01).is_empty(), "non-center-cutting must have 0 crossings");
-    let blocking: Vec<_> = verify(&path_ncc, &cx).into_iter().filter(|w| w.blocks_post()).collect();
-    assert!(blocking.is_empty(), "non-center-cutting blocking warnings: {blocking:?}");
-    let solid = Solid { top: 12.0, footprint: Some(&fp) };
-    assert_eq!(first_solid_plunge(&path_ncc, 3.175, &solid), None, "non-center-cutting must not plunge into solid");
+    let path_ncc =
+        pocket3d(&tris, &fp, &p_ncc).expect("non-center-cutting stepped pocket generates");
+    assert!(
+        crossed_pairs(&path_ncc, 0.01).is_empty(),
+        "non-center-cutting must have 0 crossings"
+    );
+    let blocking: Vec<_> = verify(&path_ncc, &cx)
+        .into_iter()
+        .filter(|w| w.blocks_post())
+        .collect();
+    assert!(
+        blocking.is_empty(),
+        "non-center-cutting blocking warnings: {blocking:?}"
+    );
+    let solid = Solid {
+        top: 12.0,
+        footprint: Some(&fp),
+    };
+    assert_eq!(
+        first_solid_plunge(&path_ncc, 3.175, &solid),
+        None,
+        "non-center-cutting must not plunge into solid"
+    );
 }
 
 #[test]
@@ -318,12 +388,22 @@ fn keep_down_arc_transition_and_entry_keeps_rapid_margin() {
                 p.retract_z = Some(retract_z);
                 p.links.level = Link::KeepDown;
                 p.links.transition = transition;
-                let path = pocket3d(&tris, &fp, &p).unwrap_or_else(|e| panic!("{strategy:?} {label}: {e}"));
+                let path = pocket3d(&tris, &fp, &p)
+                    .unwrap_or_else(|e| panic!("{strategy:?} {label}: {e}"));
                 let crossed = crossed_pairs(&path, 0.01);
-                assert!(crossed.is_empty(), "{strategy:?} {label} retract={retract_z}: crossed={crossed:?}");
+                assert!(
+                    crossed.is_empty(),
+                    "{strategy:?} {label} retract={retract_z}: crossed={crossed:?}"
+                );
                 if check_verify && label == "arc-transition" {
-                    let blocking: Vec<_> = verify(&path, &cx).into_iter().filter(|w| w.blocks_post()).collect();
-                    assert!(blocking.is_empty(), "{strategy:?} {label} retract={retract_z}: {blocking:?}");
+                    let blocking: Vec<_> = verify(&path, &cx)
+                        .into_iter()
+                        .filter(|w| w.blocks_post())
+                        .collect();
+                    assert!(
+                        blocking.is_empty(),
+                        "{strategy:?} {label} retract={retract_z}: {blocking:?}"
+                    );
                 }
                 let mut lowest_cut_z = p.top_z;
                 for m in &path.moves {

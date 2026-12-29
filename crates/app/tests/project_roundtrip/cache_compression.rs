@@ -2,7 +2,7 @@
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath as ClToolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel};
-use camcraft_app::geometry::{cube, Point3};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
@@ -14,7 +14,9 @@ use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
 fn setup_world_with_moves(move_count: usize) -> (World, ClToolpath) {
-    setup_world_with_path(move_count, |i| Point3::new((i % 100) as f64 * 0.25, (i / 100) as f64 * 0.25, -1.0))
+    setup_world_with_path(move_count, |i| {
+        Point3::new((i % 100) as f64 * 0.25, (i / 100) as f64 * 0.25, -1.0)
+    })
 }
 
 /// The world of [`setup_world_with_moves`], its path through `at(i)`.
@@ -73,7 +75,11 @@ fn setup_world_with_path(move_count: usize, at: fn(usize) -> Point3) -> (World, 
     for i in 1..=move_count {
         let next = at(i);
         moves.push(Move::new(
-            if i == 1 { MoveKind::Rapid } else { MoveKind::Feed },
+            if i == 1 {
+                MoveKind::Rapid
+            } else {
+                MoveKind::Feed
+            },
             prev,
             next,
             if i == 1 { None } else { Some(600.0) },
@@ -82,7 +88,8 @@ fn setup_world_with_path(move_count: usize, at: fn(usize) -> Point3) -> (World, 
     }
     let path = ClToolpath::new(moves);
     let op_e = model::find_by_name(&world, "Pocket1").expect("op");
-    op_e.entity_view(&world).set(Toolpath::new(path.clone(), vec![]));
+    op_e.entity_view(&world)
+        .set(Toolpath::new(path.clone(), vec![]));
     (world, path)
 }
 
@@ -98,9 +105,19 @@ fn large_cached_toolpath_compresses_and_round_trips() {
         .iter()
         .find(|e| e["name"] == "Pocket1")
         .unwrap();
-    assert!(op_json["operation"]["cache"].is_null(), "large cache moved to cache_gz");
-    assert!(op_json["operation"]["cache_gz"].is_string(), "cache_gz present");
-    assert!(saved.len() < 250_000, "expected compressed size < 250 KB, got {}", saved.len());
+    assert!(
+        op_json["operation"]["cache"].is_null(),
+        "large cache moved to cache_gz"
+    );
+    assert!(
+        op_json["operation"]["cache_gz"].is_string(),
+        "cache_gz present"
+    );
+    assert!(
+        saved.len() < 250_000,
+        "expected compressed size < 250 KB, got {}",
+        saved.len()
+    );
 
     let loaded = new_world();
     project::open(&loaded, &saved).expect("reload");
@@ -122,8 +139,14 @@ fn threshold_5000_moves_stays_inline_and_legacy_inline_opens() {
         .iter()
         .find(|e| e["name"] == "Pocket1")
         .unwrap();
-    assert!(!op_json["operation"]["cache"].is_null(), "5000 moves stays inline");
-    assert!(op_json["operation"]["cache_gz"].is_null(), "5000 moves has no cache_gz");
+    assert!(
+        !op_json["operation"]["cache"].is_null(),
+        "5000 moves stays inline"
+    );
+    assert!(
+        op_json["operation"]["cache_gz"].is_null(),
+        "5000 moves has no cache_gz"
+    );
 
     let loaded = new_world();
     project::open(&loaded, &saved).expect("reload inline");
@@ -140,36 +163,49 @@ fn corrupt_cache_gz_variants_are_refused() {
     let saved = project::save_text(&world).expect("save_text");
     let base: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
 
-    let with_op_patch = |patch: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)| -> String {
-        let mut doc = base.clone();
-        let op = doc["entities"]
-            .as_array_mut()
-            .unwrap()
-            .iter_mut()
-            .find(|e| e["name"] == "Pocket1")
-            .unwrap()["operation"]
-            .as_object_mut()
-            .unwrap();
-        patch(op);
-        serde_json::to_string(&doc).unwrap()
-    };
+    let with_op_patch =
+        |patch: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)| -> String {
+            let mut doc = base.clone();
+            let op = doc["entities"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|e| e["name"] == "Pocket1")
+                .unwrap()["operation"]
+                .as_object_mut()
+                .unwrap();
+            patch(op);
+            serde_json::to_string(&doc).unwrap()
+        };
 
     // 1. Bad base64 (invalid character / non-canonical padding).
     let bad_b64 = with_op_patch(&|op| {
-        op.insert("cache_gz".into(), serde_json::Value::String("not!valid!b64".into()));
+        op.insert(
+            "cache_gz".into(),
+            serde_json::Value::String("not!valid!b64".into()),
+        );
     });
-    assert!(project::open(&new_world(), &bad_b64).is_err(), "bad base64 refused");
+    assert!(
+        project::open(&new_world(), &bad_b64).is_err(),
+        "bad base64 refused"
+    );
 
     let bad_pad = with_op_patch(&|op| {
         op.insert("cache_gz".into(), serde_json::Value::String("AB=C".into()));
     });
-    assert!(project::open(&new_world(), &bad_pad).is_err(), "non-canonical padding refused");
+    assert!(
+        project::open(&new_world(), &bad_pad).is_err(),
+        "non-canonical padding refused"
+    );
 
     // 2. Truncated / corrupt gzip.
     let bad_gzip = with_op_patch(&|op| {
         op.insert("cache_gz".into(), serde_json::Value::String("AAAA".into()));
     });
-    assert!(project::open(&new_world(), &bad_gzip).is_err(), "bad gzip refused");
+    assert!(
+        project::open(&new_world(), &bad_gzip).is_err(),
+        "bad gzip refused"
+    );
 
     // 3. Both `cache` and `cache_gz` set at once.
     let (small_world, _) = setup_world_with_moves(10);
@@ -185,7 +221,10 @@ fn corrupt_cache_gz_variants_are_refused() {
     let both_set = with_op_patch(&|op| {
         op.insert("cache".into(), small_cache.clone());
     });
-    assert!(project::open(&new_world(), &both_set).is_err(), "both cache and cache_gz refused");
+    assert!(
+        project::open(&new_world(), &both_set).is_err(),
+        "both cache and cache_gz refused"
+    );
 
     // 4. Oversized (> 64 MiB) decompressed payload is refused.
     use std::io::Write;
@@ -201,7 +240,10 @@ fn corrupt_cache_gz_variants_are_refused() {
         op.insert("cache_gz".into(), serde_json::Value::String(b64.clone()));
     });
     let err = project::open(&new_world(), &bomb).unwrap_err().to_string();
-    assert!(err.contains("limit"), "oversized cache_gz must fail with size limit error: {err}");
+    assert!(
+        err.contains("limit"),
+        "oversized cache_gz must fail with size limit error: {err}"
+    );
 }
 
 /// Save, then open: the reopened cache must be the saved one (#7085).
@@ -215,7 +257,12 @@ fn assert_reopens(world: &World, path: &ClToolpath) -> serde_json::Value {
     let tp_back = model::toolpath_of(&loaded, &op_back).expect("cached toolpath back");
     assert!(tp_back.path.moves == path.moves, "every move comes back");
     let v: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
-    let op = v["entities"].as_array().unwrap().iter().find(|e| e["name"] == "Pocket1").unwrap();
+    let op = v["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "Pocket1")
+        .unwrap();
     op["operation"].clone()
 }
 
@@ -225,34 +272,57 @@ fn assert_reopens(world: &World, path: &ClToolpath) -> serde_json::Value {
 fn wavy(i: usize) -> Point3 {
     let x = (i % 2000) as f64 * 0.150_7 + (i as f64 * 0.37).sin() * 1e-3;
     let y = (i / 2000) as f64 * 0.083_3;
-    Point3::new(x, y, 10.0 + 2.0 * (x * 0.314_159).sin() * (y * 0.418_879).cos())
+    Point3::new(
+        x,
+        y,
+        10.0 + 2.0 * (x * 0.314_159).sin() * (y * 0.418_879).cos(),
+    )
 }
 
 #[test]
 fn cache_over_64_mib_that_saves_also_opens() {
     let (world, path) = setup_world_with_path(560_000, wavy);
     let op = assert_reopens(&world, &path);
-    assert!(op["cache_gz"].is_string(), "a cache that compresses well stays in cache_gz");
+    assert!(
+        op["cache_gz"].is_string(),
+        "a cache that compresses well stays in cache_gz"
+    );
 }
 
 #[test]
 fn cache_over_64_mib_that_compresses_past_the_open_limit_saves_inline() {
     // One short move back and forth: the gzip stream is far smaller than
     // any real path, so `open` would read it as a bomb. Save keeps it inline.
-    let (world, path) = setup_world_with_path(1_000_000, |i| Point3::new((i % 2) as f64, 0.0, -1.0));
+    let (world, path) =
+        setup_world_with_path(1_000_000, |i| Point3::new((i % 2) as f64, 0.0, -1.0));
     let op = assert_reopens(&world, &path);
-    assert!(op["cache_gz"].is_null() && op["cache"].is_object(), "a bomb-like cache is written inline");
+    assert!(
+        op["cache_gz"].is_null() && op["cache"].is_object(),
+        "a bomb-like cache is written inline"
+    );
 }
 
 fn to_b64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
-        let (b0, b1, b2) = (chunk[0] as usize, *chunk.get(1).unwrap_or(&0) as usize, *chunk.get(2).unwrap_or(&0) as usize);
+        let (b0, b1, b2) = (
+            chunk[0] as usize,
+            *chunk.get(1).unwrap_or(&0) as usize,
+            *chunk.get(2).unwrap_or(&0) as usize,
+        );
         out.push(TABLE[b0 >> 2] as char);
         out.push(TABLE[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
-        out.push(if chunk.len() > 1 { TABLE[((b1 & 0x0f) << 2) | (b2 >> 6)] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[b2 & 0x3f] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((b1 & 0x0f) << 2) | (b2 >> 6)] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[b2 & 0x3f] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -263,10 +333,14 @@ fn to_b64(bytes: &[u8]) -> String {
 fn cache_gz_above_64_mib_opens_at_64_times_its_size_and_not_one_byte_more() {
     use std::io::Write;
     let (world, _) = setup_world_with_moves(5000);
-    let saved: serde_json::Value = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
     let pocket = |doc: &mut serde_json::Value| -> serde_json::Map<String, serde_json::Value> {
         let ops = doc["entities"].as_array_mut().unwrap();
-        ops.iter_mut().find(|e| e["name"] == "Pocket1").unwrap()["operation"].as_object_mut().unwrap().clone()
+        ops.iter_mut().find(|e| e["name"] == "Pocket1").unwrap()["operation"]
+            .as_object_mut()
+            .unwrap()
+            .clone()
     };
     let cache = serde_json::to_vec(&pocket(&mut saved.clone())["cache"]).unwrap();
     let gz_len = 3 << 19; // 1.5 MiB of gzip: 64 times it is 96 MiB
@@ -282,7 +356,12 @@ fn cache_gz_above_64_mib_opens_at_64_times_its_size_and_not_one_byte_more() {
         let mut op = pocket(&mut doc);
         op.remove("cache");
         op.insert("cache_gz".into(), to_b64(&gz).into());
-        let e = doc["entities"].as_array_mut().unwrap().iter_mut().find(|e| e["name"] == "Pocket1").unwrap();
+        let e = doc["entities"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|e| e["name"] == "Pocket1")
+            .unwrap();
         e["operation"] = op.into();
         project::open(&new_world(), &serde_json::to_string(&doc).unwrap())
     };

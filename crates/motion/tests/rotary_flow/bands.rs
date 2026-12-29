@@ -16,7 +16,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::Point3;
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
 use crate::fixture::*;
 
@@ -102,7 +102,9 @@ fn three_ordered_chains_cut_two_bands_and_the_boundary_once() {
         }
     }
     assert!(
-        path.notes.iter().any(|n| n.contains("boundary chain shared with band 1")),
+        path.notes
+            .iter()
+            .any(|n| n.contains("boundary chain shared with band 1")),
         "the notes do not state the shared boundary: {:?}",
         path.notes
     );
@@ -123,8 +125,14 @@ fn one_helical_chain_covers_the_full_revolution() {
     let tool = ball(6.0);
     let mut q = params(&tool, Some(2.0));
     q.clearance = 20.0; // the wall-adjacent pass pushes past the 14 mm helper's read
-    let path = rotary_flow(&[alone], &facets, &stated_axis(), &q, &AxisControl::default())
-        .unwrap();
+    let path = rotary_flow(
+        &[alone],
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     no_gouge(&path, &facets, 3.0);
     let ls = landings(&path, 3.0);
     assert_eq!(
@@ -140,7 +148,9 @@ fn one_helical_chain_covers_the_full_revolution() {
         "the first pass winds {span:.3} rad, not one full revolution"
     );
     assert!(
-        path.notes.iter().any(|n| n.contains("morphed a full revolution")),
+        path.notes
+            .iter()
+            .any(|n| n.contains("morphed a full revolution")),
         "the notes do not state the lap morph: {:?}",
         path.notes
     );
@@ -161,7 +171,14 @@ fn the_single_chain_lap_spirals_without_a_hop() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 20.0;
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let path = rotary_flow(&[alone], &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+    let path = rotary_flow(
+        &[alone],
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     no_gouge(&path, &facets, 3.0);
     // THIS fixture must SPIRAL: the lap's own diagonal seam
     // certifies, so the whole revolution is one continuous cut -
@@ -179,14 +196,19 @@ fn the_single_chain_lap_spirals_without_a_hop() {
         path.notes
     );
     assert!(
-        !path.notes.iter().any(|n| n.contains("takes the retract hop")),
+        !path
+            .notes
+            .iter()
+            .any(|n| n.contains("takes the retract hop")),
         "the spiral lap fell back to the hop without a change to the fixture: {:?}",
         path.notes
     );
     // The pitch author is unchanged: the notes still state the
     // full revolution's own division at the 2.0 mm stepover.
     assert!(
-        path.notes.iter().any(|n| n.contains("morphed a full revolution")),
+        path.notes
+            .iter()
+            .any(|n| n.contains("morphed a full revolution")),
         "the notes do not state the lap morph: {:?}",
         path.notes
     );
@@ -212,14 +234,26 @@ fn the_spiral_link_cuts_the_lens_band_the_lift_program_cuts() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 30.0;
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let spiral =
-        rotary_flow(&[a.clone(), b.clone()], &facets, &stated_axis(), &q, &AxisControl::default())
-            .unwrap();
+    let spiral = rotary_flow(
+        &[a.clone(), b.clone()],
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     no_gouge(&spiral, &facets, 3.0);
     // The control: the same band with Lift.
     let mut l = params(&tool, Some(2.0));
     l.clearance = 30.0;
-    let lift = rotary_flow(&[a, b], &facets, &stated_axis(), &l, &AxisControl::default()).unwrap();
+    let lift = rotary_flow(
+        &[a, b],
+        &facets,
+        &stated_axis(),
+        &l,
+        &AxisControl::default(),
+    )
+    .unwrap();
     // And the feed is comparable: the passes are never collapsed onto
     // their seams - the collapse measured 49.2 mm of feed against
     // Lift's 291.7 while the note still said "12 flow passes". The
@@ -281,12 +315,22 @@ fn a_crossing_between_non_adjacent_guides_is_refused_by_name() {
     let facets = prism(n, R_ROOT, 0.0, 32.0);
     let g1 = vec![gp(R_ROOT, 0.0, 0.0), gp(R_ROOT, 0.0, 4.0)];
     let g2 = vec![gp(R_ROOT, 3.0 * d, 10.0), gp(R_ROOT, 3.0 * d, 14.0)];
-    let g3 = vec![gp(R_ROOT, -d, 30.0), gp(R_ROOT, 0.0, 2.0), gp(R_ROOT, d, 30.0)];
+    let g3 = vec![
+        gp(R_ROOT, -d, 30.0),
+        gp(R_ROOT, 0.0, 2.0),
+        gp(R_ROOT, d, 30.0),
+    ];
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.clearance = 20.0;
-    let e = rotary_flow(&[g1, g2, g3], &facets, &stated_axis(), &q, &AxisControl::default())
-        .unwrap_err();
+    let e = rotary_flow(
+        &[g1, g2, g3],
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap_err();
     let msg = format!("{e}");
     assert!(
         msg.contains("guide chains 1 and 3 meet or cross each other")
@@ -321,9 +365,15 @@ fn a_clean_three_guide_set_on_the_prism_still_machines() {
     )
     .unwrap();
     no_gouge(&path, &facets, 1.0);
-    assert!(!landings(&path, 1.0).is_empty(), "no pass landed: {:?}", path.notes);
     assert!(
-        path.notes.iter().any(|n| n.contains("boundary chain shared with band 1")),
+        !landings(&path, 1.0).is_empty(),
+        "no pass landed: {:?}",
+        path.notes
+    );
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("boundary chain shared with band 1")),
         "the notes do not state the shared boundary: {:?}",
         path.notes
     );
@@ -356,8 +406,8 @@ fn reversing_only_the_middle_pick_preserves_the_cut_directions() {
         // The mixed winding: only the middle pick is reversed.
         let mut picks = root_trio(N_CIRC, 1, 0.0);
         picks[1].reverse();
-        let mixed = rotary_flow(&picks, &facets, &stated_axis(), &q, &AxisControl::default())
-            .unwrap();
+        let mixed =
+            rotary_flow(&picks, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
         // The cut-sense law (#6288): this +v band cuts climb winding
         // -theta, conventional winding +theta.
         let want = if climb { -TAU } else { TAU };
@@ -392,7 +442,10 @@ fn reversing_only_the_middle_pick_preserves_the_cut_directions() {
             mixed.notes
         );
         assert!(
-            aligned.notes.iter().all(|n| !n.contains("walked backwards")),
+            aligned
+                .notes
+                .iter()
+                .all(|n| !n.contains("walked backwards")),
             "an aligned set states a reversal: {:?}",
             aligned.notes
         );
@@ -420,7 +473,10 @@ fn a_single_closed_ring_refuses_the_zero_area_lap_family() {
     )
     .unwrap_err();
     let msg = format!("{e}");
-    assert!(msg.contains("guide chain 1"), "the refusal does not name the guide: {msg}");
+    assert!(
+        msg.contains("guide chain 1"),
+        "the refusal does not name the guide: {msg}"
+    );
     assert!(msg.contains("sweeps no band area"), "{msg}");
 }
 
@@ -432,9 +488,7 @@ fn a_single_open_ring_arc_refuses_the_zero_area_lap_family() {
     // either.
     let facets = prism(72, R_ROOT, 0.0, 4.0);
     let step = TAU / 72.0;
-    let arc: Vec<Point3> = (0..=36)
-        .map(|k| gp(R_ROOT, step * k as f64, 2.0))
-        .collect();
+    let arc: Vec<Point3> = (0..=36).map(|k| gp(R_ROOT, step * k as f64, 2.0)).collect();
     let tool = ball(2.0);
     let e = rotary_flow(
         &[arc],

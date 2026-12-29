@@ -26,18 +26,26 @@ fn at(s: &EvalSurface, q: [f64; 2]) -> Option<([f64; 3], f64, f64)> {
     let (p, du, dv) = s.derivs(q[0], q[1])?;
     let p = [p.x, p.y, p.z];
     let length = |d: solidcore_record::Vec3| (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
-    p.iter().all(|c| c.is_finite()).then_some((p, length(du), length(dv)))
+    p.iter()
+        .all(|c| c.is_finite())
+        .then_some((p, length(du), length(dv)))
 }
 
 /// The corners `q` of one triangle (in the face's parameters, `period` as
 /// the face's domain gives it) with each corner that sits on a pole given
 /// the mean of the other two corners' free parameter, those two taken on
 /// one side of the period. `None` when no corner sits on a pole: `q` holds.
-pub(crate) fn settle(s: &EvalSurface, period: [Option<f64>; 2], q: [[f64; 2]; 3]) -> Option<[[f64; 2]; 3]> {
+pub(crate) fn settle(
+    s: &EvalSurface,
+    period: [Option<f64>; 2],
+    q: [[f64; 2]; 3],
+) -> Option<[[f64; 2]; 3]> {
     let mut out = q;
     let mut moved = false;
     for k in 0..3 {
-        let Some((p, du, dv)) = at(s, q[k]) else { continue };
+        let Some((p, du, dv)) = at(s, q[k]) else {
+            continue;
+        };
         for a in 0..2 {
             let (along, across) = if a == 0 { (du, dv) } else { (dv, du) };
             if !(across > 0.0 && along <= FREE_RATIO * across) {
@@ -85,14 +93,20 @@ mod tests {
         let s = octant();
         let q = [[0.0, 1.0], [0.9, 0.98], [1.0, 0.98]];
         let out = settle(&s, [None, None], q).expect("the apex sits on the pole");
-        assert!((out[0][0] - 0.95).abs() < 1e-12 && out[0][1] == 1.0, "{out:?}");
+        assert!(
+            (out[0][0] - 0.95).abs() < 1e-12 && out[0][1] == 1.0,
+            "{out:?}"
+        );
         assert_eq!((out[1], out[2]), (q[1], q[2]), "the other corners hold");
     }
 
     #[test]
     fn a_triangle_off_the_pole_is_left_as_it_is() {
         let s = octant();
-        assert_eq!(settle(&s, [None, None], [[0.1, 0.5], [0.9, 0.5], [0.5, 0.9]]), None);
+        assert_eq!(
+            settle(&s, [None, None], [[0.1, 0.5], [0.9, 0.5], [0.5, 0.9]]),
+            None
+        );
     }
 
     #[test]
@@ -101,7 +115,12 @@ mod tests {
         // at u = 0.98 and 0.02 are 0.04 apart, so the apex takes u = 1.0
         // (or 0.0), never 0.5 across the surface.
         let s = octant();
-        let out = settle(&s, [Some(1.0), None], [[0.5, 1.0], [0.98, 0.98], [0.02, 0.98]]).expect("pole");
+        let out = settle(
+            &s,
+            [Some(1.0), None],
+            [[0.5, 1.0], [0.98, 0.98], [0.02, 0.98]],
+        )
+        .expect("pole");
         assert!((out[0][0] - 1.0).abs() < 1e-12, "{out:?}");
         assert!((out[2][0] - 1.02).abs() < 1e-12, "{out:?}");
     }

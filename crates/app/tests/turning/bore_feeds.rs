@@ -31,18 +31,38 @@ fn a_stepped_bar_whose_shank_rubs_the_wall_during_the_ride_is_convicted() {
     // law (and the solid law's band reading before it) names the ride
     // moves, and the post is refused by name.
     let (world, mut history) = bore_world();
-    let wide = revolve(&[(0.0, -50.0), (BLANK, -50.0), (BLANK, 50.0), (7.0, 50.0), (7.0, FLOOR), (0.0, FLOOR)]);
+    let wide = revolve(&[
+        (0.0, -50.0),
+        (BLANK, -50.0),
+        (BLANK, 50.0),
+        (7.0, 50.0),
+        (7.0, FLOOR),
+        (0.0, FLOOR),
+    ]);
     history.execute(&world, ImportModel::from_mesh("wide", wide));
     let mut bar = catalog_tool("BR-1000");
     bar.diameter = 8.0;
     bar.shank_d = 12.0;
-    history.execute(&world, AddTool::new(&world, "BR-0812", bar).expect("a sane bar"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "BR-0812", bar).expect("a sane bar"),
+    );
     let mut drill = catalog_tool("DR-0400");
     drill.flute_len = 70.0;
     drill.diameter = 13.0;
     drill.shank_d = 13.0;
-    history.execute(&world, AddTool::new(&world, "DR-1300-L", drill).expect("a sane drill"));
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 6.55, entry_z: 50.0, floor_z: -16.0, through: false, stepped: false };
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-1300-L", drill).expect("a sane drill"),
+    );
+    let hole = Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius: 6.55,
+        entry_z: 50.0,
+        floor_z: -16.0,
+        through: false,
+        stepped: false,
+    };
     let drill_params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -57,26 +77,50 @@ fn a_stepped_bar_whose_shank_rubs_the_wall_during_the_ride_is_convicted() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     };
-    create_on(&world, &mut history, "AX0", "DR-1300-L", "wide", drill_params);
+    create_on(
+        &world,
+        &mut history,
+        "AX0",
+        "DR-1300-L",
+        "wide",
+        drill_params,
+    );
     assert_eq!(status(&world, "AX0"), OpStatus::Ok, "the pilot drills");
-    create_on(&world, &mut history, "BR1", "BR-0812", "wide", bore_params());
+    create_on(
+        &world,
+        &mut history,
+        "BR1",
+        "BR-0812",
+        "wide",
+        bore_params(),
+    );
     let c = cache(&world, "BR1").expect("cached");
     let ride: Vec<usize> = (0..c.path.moves.len())
-        .filter(|&i| c.path.moves[i].kind != camcraft_app::cl::MoveKind::Rapid && c.path.moves[i].to.z > 0.0)
+        .filter(|&i| {
+            c.path.moves[i].kind != camcraft_app::cl::MoveKind::Rapid && c.path.moves[i].to.z > 0.0
+        })
         .collect();
     assert!(!ride.is_empty(), "the ride climbs the wall");
     let hit = c.warnings.iter().find_map(|w| match *w {
-        camcraft_app::verify::Warning::ShankHit { at, part: true, .. } if ride.contains(&at) => Some(at),
+        camcraft_app::verify::Warning::ShankHit { at, part: true, .. } if ride.contains(&at) => {
+            Some(at)
+        }
         _ => None,
     });
-    let Some(at) = hit else { panic!("the shank rode through the wall unnamed: {:?}", c.warnings) };
+    let Some(at) = hit else {
+        panic!("the shank rode through the wall unnamed: {:?}", c.warnings)
+    };
     let out = std::env::temp_dir().join(format!("camcraft-bore-146-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     match camcraft_app::posting::post_setup(&world, &out) {
         Ok(_) => panic!("a bar rubbing its shank on the wall posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains(&format!("move {at} ")), "refused, but not by the body law: {e}"),
+        Err(e) => assert!(
+            e.contains("post blocked") && e.contains(&format!("move {at} ")),
+            "refused, but not by the body law: {e}"
+        ),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }
@@ -94,21 +138,37 @@ fn a_bar_whose_head_rides_the_uncut_band_above_its_nose_is_convicted() {
     drill.flute_len = 70.0;
     drill.diameter = 10.6;
     drill.shank_d = 10.6;
-    history.execute(&world, AddTool::new(&world, "DR-1060", drill).expect("a sane drill"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-1060", drill).expect("a sane drill"),
+    );
     pilot_of(&world, &mut history, "DR-1060", 5.3);
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
     let hit = c.warnings.iter().find_map(|w| match *w {
-        camcraft_app::verify::Warning::ShankHit { at, part: false, .. } if c.path.moves[at].kind != camcraft_app::cl::MoveKind::Rapid => Some(at),
+        camcraft_app::verify::Warning::ShankHit {
+            at, part: false, ..
+        } if c.path.moves[at].kind != camcraft_app::cl::MoveKind::Rapid => Some(at),
         _ => None,
     });
-    let Some(at) = hit else { panic!("the head rode the uncut band unnamed: {:?}", c.warnings) };
-    assert!(!c.warnings.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "the approach fits the pilot: {:?}", c.warnings);
-    let out = std::env::temp_dir().join(format!("camcraft-bore-146-band-{}.nc", std::process::id()));
+    let Some(at) = hit else {
+        panic!("the head rode the uncut band unnamed: {:?}", c.warnings)
+    };
+    assert!(
+        !c.warnings
+            .contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }),
+        "the approach fits the pilot: {:?}",
+        c.warnings
+    );
+    let out =
+        std::env::temp_dir().join(format!("camcraft-bore-146-band-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     match camcraft_app::posting::post_setup(&world, &out) {
         Ok(_) => panic!("a bar riding its head through uncut stock posted"),
-        Err(e) => assert!(e.contains("post blocked") && e.contains(&format!("shank/holder at move {at} ")), "refused, but not by the body law: {e}"),
+        Err(e) => assert!(
+            e.contains("post blocked") && e.contains(&format!("shank/holder at move {at} ")),
+            "refused, but not by the body law: {e}"
+        ),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }
@@ -127,22 +187,49 @@ fn a_finishing_bar_riding_where_a_rougher_bar_cut_is_clean() {
     drill.flute_len = 70.0;
     drill.diameter = 10.9;
     drill.shank_d = 10.9;
-    history.execute(&world, AddTool::new(&world, "DR-1090", drill).expect("a sane drill"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-1090", drill).expect("a sane drill"),
+    );
     pilot_of(&world, &mut history, "DR-1090", 5.45);
     let mut rough = catalog_tool("BR-1000");
     rough.nose_radius = 0.8;
-    history.execute(&world, AddTool::new(&world, "BR-1008", rough).expect("a sane bar"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "BR-1008", rough).expect("a sane bar"),
+    );
     let full = || match bore_params() {
-        OpParams::BoringTurning { tolerance, clearance_z, bottom_z, feed, plunge_feed, .. } => {
-            OpParams::BoringTurning { tolerance, clearance_z, top_z: Height::fixed(50.0), bottom_z, feed, plunge_feed, picks: Default::default() }
-        }
+        OpParams::BoringTurning {
+            tolerance,
+            clearance_z,
+            bottom_z,
+            feed,
+            plunge_feed,
+            ..
+        } => OpParams::BoringTurning {
+            tolerance,
+            clearance_z,
+            top_z: Height::fixed(50.0),
+            bottom_z,
+            feed,
+            plunge_feed,
+            picks: Default::default(),
+        },
         p => p,
     };
     create_on(&world, &mut history, "BR1", "BR-1008", "bar", full());
     let c1 = cache(&world, "BR1").expect("cached");
-    assert!(c1.warnings.is_empty(), "the rougher bar rode clean: {:?}", c1.warnings);
+    assert!(
+        c1.warnings.is_empty(),
+        "the rougher bar rode clean: {:?}",
+        c1.warnings
+    );
     create_on(&world, &mut history, "BR2", "BR-1000", "bar", full());
     let c2 = cache(&world, "BR2").expect("cached");
-    assert!(c2.warnings.is_empty(), "the finishing bar rides the rougher's air: {:?}", c2.warnings);
+    assert!(
+        c2.warnings.is_empty(),
+        "the finishing bar rides the rougher's air: {:?}",
+        c2.warnings
+    );
     assert_eq!(status(&world, "BR2"), OpStatus::Ok);
 }

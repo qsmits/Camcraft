@@ -20,8 +20,10 @@
 //! Provenance: our own harness over our own goldens; no vendor material.
 
 use camcraft_app::geo2d::{Loop, Point2, Region};
-use camcraft_app::wire_edm::{wire_contour, wire_contour_tapered, WireCorner, WireParams, WireSide, WireTaper};
-use camcraft_app::verify::wire::{judge, CutSide, WireFinding, WireJob, WireSection, WireVerdict};
+use camcraft_app::verify::wire::{CutSide, WireFinding, WireJob, WireSection, WireVerdict, judge};
+use camcraft_app::wire_edm::{
+    WireCorner, WireParams, WireSide, WireTaper, wire_contour, wire_contour_tapered,
+};
 
 use super::golden;
 use crate::common::gen_to_cltext;
@@ -31,7 +33,12 @@ use crate::common::solid_part::{rect, region};
 fn outline() -> Loop {
     let (r, hx, hy) = (2.0, 18.0, 8.0);
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [(hx, hy, 0.0_f64), (-hx, hy, 90.0), (-hx, -hy, 180.0), (hx, -hy, 270.0)] {
+    for (cx, cy, a0) in [
+        (hx, hy, 0.0_f64),
+        (-hx, hy, 90.0),
+        (-hx, -hy, 180.0),
+        (hx, -hy, 270.0),
+    ] {
         for s in 0..=30 {
             let t = (a0 + 3.0 * f64::from(s)).to_radians();
             pts.push(Point2::new(cx + r * t.cos(), cy + r * t.sin()));
@@ -43,13 +50,51 @@ fn outline() -> Loop {
 /// The wire laws' verdict on the punch golden.
 pub fn wire_verdict() -> WireVerdict {
     let start = Point2::new(-30.0, 0.0);
-    let p = WireParams { wire_diameter: 0.25, gap: 0.04, condition: "C110".into(), side: WireSide::Punch, start: Some(start), plane_z: 0.0, stock: None, clearance: 1.0, tabs: None, sharp_corners: false, overlap: 0.0 };
+    let p = WireParams {
+        wire_diameter: 0.25,
+        gap: 0.04,
+        condition: "C110".into(),
+        side: WireSide::Punch,
+        start: Some(start),
+        plane_z: 0.0,
+        stock: None,
+        clearance: 1.0,
+        tabs: None,
+        sharp_corners: false,
+        overlap: 0.0,
+    };
     let t = wire_contour(&[outline()], &[], &p).expect("the punch generates");
-    assert_eq!(gen_to_cltext(&t), golden("wire_contour_punch.cl"), "wire_contour_punch.cl: the regenerated program is the golden");
+    assert_eq!(
+        gen_to_cltext(&t),
+        golden("wire_contour_punch.cl"),
+        "wire_contour_punch.cl: the regenerated program is the golden"
+    );
     let part = Region::new(vec![outline()]).expect("the profile region");
     let stock = region(&[rect(-40.0, -40.0, 40.0, 40.0)]);
-    let sections = [0.01, 6.0, 11.99].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect();
-    judge(&WireJob { path: &t, kerf_offset: 0.25 * 0.5 + 0.04, skim_offsets: Vec::new(), side: CutSide::Punch, start: Some(start), sections, burnout: false, cutoff_from: None, capture: true, taper: false, verify_tol: 0.0, taper_chord: false })
+    let sections = [0.01, 6.0, 11.99]
+        .into_iter()
+        .map(|z| WireSection {
+            z,
+            part: part.clone(),
+            stock: Some(stock.clone()),
+            material: None,
+            removed: None,
+        })
+        .collect();
+    judge(&WireJob {
+        path: &t,
+        kerf_offset: 0.25 * 0.5 + 0.04,
+        skim_offsets: Vec::new(),
+        side: CutSide::Punch,
+        start: Some(start),
+        sections,
+        burnout: false,
+        cutoff_from: None,
+        capture: true,
+        taper: false,
+        verify_tol: 0.0,
+        taper_chord: false,
+    })
 }
 
 /// The punch golden's findings at the wire laws, each one blocking.
@@ -60,14 +105,59 @@ pub fn wire_findings() -> Vec<WireFinding> {
 /// The wire laws' verdict on the tapered punch golden (#536).
 pub fn wire_taper_verdict() -> WireVerdict {
     let start = Point2::new(-30.0, 0.0);
-    let p = WireParams { wire_diameter: 0.25, gap: 0.04, condition: "C110".into(), side: WireSide::Punch, start: Some(start), plane_z: 0.0, stock: None, clearance: 1.0, tabs: None, sharp_corners: false, overlap: 0.0 };
+    let p = WireParams {
+        wire_diameter: 0.25,
+        gap: 0.04,
+        condition: "C110".into(),
+        side: WireSide::Punch,
+        start: Some(start),
+        plane_z: 0.0,
+        stock: None,
+        clearance: 1.0,
+        tabs: None,
+        sharp_corners: false,
+        overlap: 0.0,
+    };
     let part = region(&[rect(-20.0, -10.0, 20.0, 10.0)]);
-    let taper = WireTaper { angle_deg: 3.0, top_z: 12.0, max_deg: Some(15.0), machine: "Generic ISO Wire EDM fixture".into(), corner: WireCorner::Mitre };
-    let t = wire_contour_tapered(part.loops(), &[], &p, &taper).expect("the tapered punch generates");
-    assert_eq!(gen_to_cltext(&t), golden("wire_taper_punch.cl"), "wire_taper_punch.cl: the regenerated program is the golden");
+    let taper = WireTaper {
+        angle_deg: 3.0,
+        top_z: 12.0,
+        max_deg: Some(15.0),
+        machine: "Generic ISO Wire EDM fixture".into(),
+        corner: WireCorner::Mitre,
+    };
+    let t =
+        wire_contour_tapered(part.loops(), &[], &p, &taper).expect("the tapered punch generates");
+    assert_eq!(
+        gen_to_cltext(&t),
+        golden("wire_taper_punch.cl"),
+        "wire_taper_punch.cl: the regenerated program is the golden"
+    );
     let stock = region(&[rect(-40.0, -40.0, 40.0, 40.0)]);
-    let sections = [0.01, 6.0, 11.99].into_iter().map(|z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect();
-    judge(&WireJob { path: &t, kerf_offset: 0.25 * 0.5 + 0.04, skim_offsets: Vec::new(), side: CutSide::Punch, start: Some(start), sections, taper: true, burnout: false, cutoff_from: None, capture: true, verify_tol: 0.0, taper_chord: false })
+    let sections = [0.01, 6.0, 11.99]
+        .into_iter()
+        .map(|z| WireSection {
+            z,
+            part: part.clone(),
+            stock: Some(stock.clone()),
+            material: None,
+            removed: None,
+        })
+        .collect();
+    judge(&WireJob {
+        path: &t,
+        kerf_offset: 0.25 * 0.5 + 0.04,
+        skim_offsets: Vec::new(),
+        side: CutSide::Punch,
+        start: Some(start),
+        sections,
+        taper: true,
+        burnout: false,
+        cutoff_from: None,
+        capture: true,
+        verify_tol: 0.0,
+        taper_chord: false,
+    })
 }
 
 /// The tapered punch golden's findings at the wire laws.

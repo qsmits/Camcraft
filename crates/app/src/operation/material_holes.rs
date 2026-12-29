@@ -25,7 +25,12 @@ fn brep_centres(
 ) -> Vec<HoleCentreSource> {
     match src {
         SrcRef::Entity(name) => hole_brep::brep_hole_centres(world, setup, name, holes, facets),
-        _ => holes.iter().map(|_| HoleCentreSource::MeshFit { why: "the source is not one model".to_owned() }).collect(),
+        _ => holes
+            .iter()
+            .map(|_| HoleCentreSource::MeshFit {
+                why: "the source is not one model".to_owned(),
+            })
+            .collect(),
     }
 }
 
@@ -87,7 +92,11 @@ pub fn counterbores_of(
 /// The boss list of one source (#985): the same world-transformed
 /// facets, read for upright convex cylinders - what an external Thread
 /// operation mills its thread on.
-pub fn bosses_of(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Vec<crate::drilling::Hole>, GenError> {
+pub fn bosses_of(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Result<Vec<crate::drilling::Hole>, GenError> {
     let m = material_of(world, setup, src)?;
     Ok(crate::drilling::recognize_bosses(&m.facets))
 }
@@ -123,7 +132,15 @@ pub fn detect_holes(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<DetectedHoles, String> {
-    detect_holes_inner(world, name, params, setup, src, &super::HoleFilter::default(), false)
+    detect_holes_inner(
+        world,
+        name,
+        params,
+        setup,
+        src,
+        &super::HoleFilter::default(),
+        false,
+    )
 }
 
 /// Detect holes for the desktop app (#7641): same recognition and rules as
@@ -136,7 +153,15 @@ pub fn detect_holes_for_ui(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<DetectedHoles, String> {
-    detect_holes_inner(world, name, params, setup, src, &super::HoleFilter::default(), true)
+    detect_holes_inner(
+        world,
+        name,
+        params,
+        setup,
+        src,
+        &super::HoleFilter::default(),
+        true,
+    )
 }
 
 /// Detect holes with an optional diameter/type filter (#6131).
@@ -162,7 +187,12 @@ fn detect_holes_inner(
 ) -> Result<DetectedHoles, String> {
     let mut params = params.clone();
     // #985: an external Thread operation lists bosses, read the same way.
-    if let OpParams::Thread { external: true, holes, .. } = &mut params {
+    if let OpParams::Thread {
+        external: true,
+        holes,
+        ..
+    } = &mut params
+    {
         if filter.hole_type.is_some() {
             return Err("hole_type filter does not apply to external thread bosses".into());
         }
@@ -177,18 +207,28 @@ fn detect_holes_inner(
             } else {
                 super::detect_source::stock_hint(world, name, src)
             };
-            return Err(format!("no upright round bosses found in {place} - an external thread is milled on one{hint}"));
+            return Err(format!(
+                "no upright round bosses found in {place} - an external thread is milled on one{hint}"
+            ));
         }
         *holes = found;
-        return Ok(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new(), counterbores: Vec::new() });
+        return Ok(DetectedHoles {
+            params,
+            skipped: Vec::new(),
+            undersize: Vec::new(),
+            counterbores: Vec::new(),
+        });
     }
     let is_drill = matches!(params, OpParams::Drill { .. });
     let holes: &mut Vec<_> = match &mut params {
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
+        OpParams::Drill { holes, .. }
+        | OpParams::Bore { holes, .. }
+        | OpParams::Thread { holes, .. } => holes,
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let ((mut axial, mut found_cross, mut rings), misfits) = crate::drilling::analyze_noted(&mat.facets);
+    let ((mut axial, mut found_cross, mut rings), misfits) =
+        crate::drilling::analyze_noted(&mat.facets);
     // #6594 S2: before the filter, so it reads the B-rep diameter. The
     // counterbore rings follow their holes, so a Bore still finds each ring.
     let before = axial.clone();
@@ -207,14 +247,19 @@ fn detect_holes_inner(
     // and stays in the radial list. #3448: a mill has no turret, so
     // each other one is named in `skipped`. Only a Drill stores it.
     // #7012: a wall that missed its fit is named, never stored.
-    let mut bottom_notes: Vec<String> = misfits.iter().map(crate::drilling::Unfitted::note).collect();
-    found_cross.retain(|h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
-        Some(note) => {
-            bottom_notes.push(note);
-            false
-        }
-        None => true,
-    });
+    let mut bottom_notes: Vec<String> = misfits
+        .iter()
+        .map(crate::drilling::Unfitted::note)
+        .collect();
+    found_cross.retain(
+        |h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
+            Some(note) => {
+                bottom_notes.push(note);
+                false
+            }
+            None => true,
+        },
+    );
     let radial = if is_drill { found_cross } else { Vec::new() };
     let (radial, side) = super::cross_reach::keep_reachable(world, setup, radial);
     if axial.is_empty() && radial.is_empty() {
@@ -234,8 +279,16 @@ fn detect_holes_inner(
         } else {
             super::detect_source::stock_hint(world, name, src)
         };
-        let what = if is_drill { "drilled holes" } else { "Z-axis holes" };
-        let note = if is_drill { "Z or radial" } else { "this ride reads only those" };
+        let what = if is_drill {
+            "drilled holes"
+        } else {
+            "Z-axis holes"
+        };
+        let note = if is_drill {
+            "Z or radial"
+        } else {
+            "this ride reads only those"
+        };
         return Err(format!("no {what} found in {place} - {note}{hint}"));
     }
     *holes = axial;
@@ -263,5 +316,10 @@ fn detect_holes_inner(
     }
     // #2496: a hole wider than the drill stays (a pilot), named by size.
     let undersize = super::drill_size::detect_notes(world, name, &params);
-    Ok(DetectedHoles { params, skipped, undersize, counterbores: ring_notes })
+    Ok(DetectedHoles {
+        params,
+        skipped,
+        undersize,
+        counterbores: ring_notes,
+    })
 }

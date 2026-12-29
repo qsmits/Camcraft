@@ -74,17 +74,23 @@ pub fn triangulate(poly: &[(f64, f64)]) -> Result<Vec<[usize; 3]>, String> {
         let ear = (0..m).find(|&i| {
             let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
             cross(poly[a], poly[b], poly[c]) > 0.0
-                && !ring.iter().any(|&k| k != a && k != b && k != c && covers(poly[a], poly[b], poly[c], poly[k]))
+                && !ring.iter().any(|&k| {
+                    k != a && k != b && k != c && covers(poly[a], poly[b], poly[c], poly[k])
+                })
         });
         let Some(i) = ear else {
-            return Err("the vise profile could not be triangulated (degenerate dimensions)".into());
+            return Err(
+                "the vise profile could not be triangulated (degenerate dimensions)".into(),
+            );
         };
         out.push([ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]]);
         ring.remove(i);
     }
     if let [a, b, c] = ring[..] {
         if cross(poly[a], poly[b], poly[c]) <= 0.0 {
-            return Err("the vise profile could not be triangulated (degenerate dimensions)".into());
+            return Err(
+                "the vise profile could not be triangulated (degenerate dimensions)".into(),
+            );
         }
         out.push([a, b, c]);
     }

@@ -5,7 +5,7 @@ use camcraft_cl::cl::{ArcMove, ArcPlane, CycleKind, Move, MoveKind, Toolpath};
 use camcraft_cl::geo2d::Point2;
 use camcraft_cl::geometry::Point3;
 
-use super::flatten::{arc_extremes, to_arr, CHORD_TOL_MM};
+use super::flatten::{CHORD_TOL_MM, arc_extremes, to_arr};
 
 /// Tolerance of the level tests, the pass-depth merge and the retract/clearance compare, mm.
 /// Chaining is exact (`!=`): a gap of any size is `Unchained`.
@@ -19,7 +19,10 @@ pub struct PlanFrame {
 }
 
 impl PlanFrame {
-    pub const IDENTITY: Self = Self { origin: [0.0; 3], sign: [1.0; 3] };
+    pub const IDENTITY: Self = Self {
+        origin: [0.0; 3],
+        sign: [1.0; 3],
+    };
 }
 
 /// What the caller states about one posted operation. Heights are world Z.
@@ -107,7 +110,11 @@ pub enum PlanError {
 /// # Errors
 /// An empty or non-finite or unchained path, bad facts, a frame that turns Z over,
 /// or a path with a feature that read-back does not cover, gives a named error.
-pub fn plan_op(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Result<OpPlan, PlanError> {
+pub fn plan_op(
+    path: &Toolpath,
+    facts: &OpFacts<'_>,
+    frame: &PlanFrame,
+) -> Result<OpPlan, PlanError> {
     let op = || facts.name.to_string();
     if path.moves.is_empty() {
         return Err(PlanError::Empty { op: op() });
@@ -120,7 +127,10 @@ pub fn plan_op(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Resul
         return Err(PlanError::NonFinite { op: op(), at });
     }
     if let Some(c) = path.cycles.iter().find(|c| !cycle_finite(c)) {
-        return Err(PlanError::NonFinite { op: op(), at: c.first_move });
+        return Err(PlanError::NonFinite {
+            op: op(),
+            at: c.first_move,
+        });
     }
     if let Some(at) = (1..path.moves.len()).find(|&i| path.moves[i].from != path.moves[i - 1].to) {
         return Err(PlanError::Unchained { op: op(), at });
@@ -153,11 +163,17 @@ pub fn plan_op(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Resul
 
 /// The frame can overflow a finite input to inf: check every mapped value.
 /// `Err(Some(i))` names the move or cycle start, `Err(None)` a height.
-fn mapped_finite(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> Result<(), Option<usize>> {
+fn mapped_finite(
+    path: &Toolpath,
+    facts: &OpFacts<'_>,
+    frame: &PlanFrame,
+) -> Result<(), Option<usize>> {
     let ok3 = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
     for (i, raw) in path.moves.iter().enumerate() {
         let m = map_move(raw, frame);
-        let arc_ok = m.arc.is_none_or(|a| a.center.x.is_finite() && a.center.y.is_finite());
+        let arc_ok = m
+            .arc
+            .is_none_or(|a| a.center.x.is_finite() && a.center.y.is_finite());
         if !(ok3(m.from) && ok3(m.to) && arc_ok) {
             return Err(Some(i));
         }
@@ -191,13 +207,19 @@ fn check_facts(facts: &OpFacts<'_>, f: &PlanFrame) -> Result<(), ()> {
 }
 
 fn cycle_finite(c: &camcraft_cl::cl::Cycle) -> bool {
-    [c.xy.x, c.xy.y, c.r_z, c.bottom_z].iter().all(|v| v.is_finite())
+    [c.xy.x, c.xy.y, c.r_z, c.bottom_z]
+        .iter()
+        .all(|v| v.is_finite())
 }
 
 /// The cycles are in strict move order (one hole for each first move) and each starts inside the chain.
 fn cycles_agree(path: &Toolpath) -> bool {
     let n = path.moves.len();
-    path.cycles.iter().all(|c| c.first_move < n) && path.cycles.windows(2).all(|w| w[0].first_move < w[1].first_move)
+    path.cycles.iter().all(|c| c.first_move < n)
+        && path
+            .cycles
+            .windows(2)
+            .all(|w| w[0].first_move < w[1].first_move)
 }
 
 /// One world point in the work frame.
@@ -222,8 +244,15 @@ fn map_move(m: &Move, f: &PlanFrame) -> Move {
             ArcPlane::Yz => (1, 2),
         };
         out.arc = Some(ArcMove {
-            center: Point2::new((a.center.x - f.origin[u]) * f.sign[u], (a.center.y - f.origin[v]) * f.sign[v]),
-            ccw: if f.sign[u] * f.sign[v] < 0.0 { !a.ccw } else { a.ccw },
+            center: Point2::new(
+                (a.center.x - f.origin[u]) * f.sign[u],
+                (a.center.y - f.origin[v]) * f.sign[v],
+            ),
+            ccw: if f.sign[u] * f.sign[v] < 0.0 {
+                !a.ccw
+            } else {
+                a.ccw
+            },
             plane: a.plane,
         });
     }
@@ -237,11 +266,22 @@ fn build(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> OpPlan {
         .map(|c| {
             let lo = map_point(Point3::new(c.xy.x, c.xy.y, c.r_z), frame);
             let bottom = map_point(Point3::new(c.xy.x, c.xy.y, c.bottom_z), frame);
-            PlanCycle { kind: c.kind, xy: [lo.x, lo.y], r_z: lo.z, bottom_z: bottom.z }
+            PlanCycle {
+                kind: c.kind,
+                xy: [lo.x, lo.y],
+                r_z: lo.z,
+                bottom_z: bottom.z,
+            }
         })
         .collect();
-    let start = path.moves.first().map_or([0.0; 3], |m| to_arr(map_point(m.from, frame)));
-    let mut env = Envelope { min: start, max: start };
+    let start = path
+        .moves
+        .first()
+        .map_or([0.0; 3], |m| to_arr(map_point(m.from, frame)));
+    let mut env = Envelope {
+        min: start,
+        max: start,
+    };
     let mut moves = Vec::with_capacity(path.moves.len());
     let mut depths: Vec<f64> = cycles.iter().map(|c| c.bottom_z).collect();
     let mut hole = None;
@@ -274,7 +314,11 @@ fn build(path: &Toolpath, facts: &OpFacts<'_>, frame: &PlanFrame) -> OpPlan {
                 grow(&mut env, p);
             }
         }
-        moves.push(PlanMove { to: to_arr(m.to), arc: m.arc, kind });
+        moves.push(PlanMove {
+            to: to_arr(m.to),
+            arc: m.arc,
+            kind,
+        });
     }
     depths.sort_by(|a, b| b.total_cmp(a));
     depths.dedup_by(|b, a| (*a - *b).abs() <= EPS);

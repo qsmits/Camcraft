@@ -20,7 +20,9 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
-use camcraft_motion::machining2d::{PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy, RINGS_FALLBACK};
+use camcraft_motion::machining2d::{
+    PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy, RINGS_FALLBACK,
+};
 use camcraft_motion::machining3d::{Pocket3DParams, pocket3d};
 
 const R: f64 = 3.0;
@@ -39,12 +41,30 @@ fn square(x0: f64, y0: f64, s: f64) -> Region {
 
 /// The closed box `lo..hi`, outward normals.
 fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
-    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
-        .into_iter()
-        .flatten()
-        .collect()
+    let v = |i: usize| {
+        Point3::new(
+            [lo[0], hi[0]][i & 1],
+            [lo[1], hi[1]][(i >> 1) & 1],
+            [lo[2], hi[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
+    [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// A floor plate under the pocket and the island that stands through
@@ -104,7 +124,11 @@ fn ends(cuts: &[Point3]) -> (f64, f64) {
 }
 
 fn no_fallback(what: &str, t: &Toolpath) {
-    assert!(!t.notes.iter().any(|n| n.contains(RINGS_FALLBACK)), "{what}: no completeness fallback: {:?}", t.notes);
+    assert!(
+        !t.notes.iter().any(|n| n.contains(RINGS_FALLBACK)),
+        "{what}: no completeness fallback: {:?}",
+        t.notes
+    );
 }
 
 /// Inside starts on the island ring and walks out to the wall; Outside
@@ -119,24 +143,46 @@ fn inside_and_outside_force_the_ring_order_of_a_3d_level() {
         let outside = run(strategy, PassStart::Outside);
         for (what, t) in [("auto", &auto), ("inside", &inside), ("outside", &outside)] {
             let cuts = level_cuts(t);
-            assert!(cuts.len() > 10, "{strategy:?} {what}: the level cuts: {}", cuts.len());
+            assert!(
+                cuts.len() > 10,
+                "{strategy:?} {what}: the level cuts: {}",
+                cuts.len()
+            );
             for &q in &cuts {
                 let d = cheb(q);
-                assert!((7.0..=17.0 + 1e-6).contains(&d), "{strategy:?} {what}: cut {q:?} at {d} is off the band");
+                assert!(
+                    (7.0..=17.0 + 1e-6).contains(&d),
+                    "{strategy:?} {what}: cut {q:?} at {d} is off the band"
+                );
             }
             no_fallback(&format!("{strategy:?} {what}"), t);
         }
         let first = |t: &Toolpath| level_cuts(t).first().map_or(f64::NAN, |&q| cheb(q));
         let (fi, fo, fa) = (first(&inside), first(&outside), first(&auto));
-        assert!(fi <= 8.0 + 1e-6, "{strategy:?}: Inside starts on the island ring, at {fi}");
-        assert!((fo - 17.0).abs() < 1e-6, "{strategy:?}: Outside starts on the wall ring, at {fo}");
-        assert!(fa > 8.5 && fa < 16.5, "{strategy:?}: Auto starts inside the band (core first), at {fa}");
+        assert!(
+            fi <= 8.0 + 1e-6,
+            "{strategy:?}: Inside starts on the island ring, at {fi}"
+        );
+        assert!(
+            (fo - 17.0).abs() < 1e-6,
+            "{strategy:?}: Outside starts on the wall ring, at {fo}"
+        );
+        assert!(
+            fa > 8.5 && fa < 16.5,
+            "{strategy:?}: Auto starts inside the band (core first), at {fa}"
+        );
         let (i0, i1) = ends(&level_cuts(&inside));
         assert!(i0 < i1, "{strategy:?}: Inside walks out: {i0} -> {i1}");
         let (o0, o1) = ends(&level_cuts(&outside));
         assert!(o0 > o1, "{strategy:?}: Outside walks in: {o0} -> {o1}");
-        assert_ne!(auto.moves, inside.moves, "{strategy:?}: Inside changes the order");
-        assert_ne!(auto.moves, outside.moves, "{strategy:?}: Outside changes the order");
+        assert_ne!(
+            auto.moves, inside.moves,
+            "{strategy:?}: Inside changes the order"
+        );
+        assert_ne!(
+            auto.moves, outside.moves,
+            "{strategy:?}: Outside changes the order"
+        );
     }
 }
 
@@ -146,11 +192,21 @@ fn inside_and_outside_force_the_ring_order_of_a_3d_level() {
 fn zigzag_keeps_its_rows_and_names_the_unused_choice() {
     for strategy in [PocketStrategy::Zigzag, PocketStrategy::Auto] {
         let auto = run(strategy, PassStart::Auto);
-        assert!(!auto.notes.iter().any(|n| n == PASS_START_ZIGZAG_NOTE), "{strategy:?}: Auto says nothing");
+        assert!(
+            !auto.notes.iter().any(|n| n == PASS_START_ZIGZAG_NOTE),
+            "{strategy:?}: Auto says nothing"
+        );
         for start in [PassStart::Inside, PassStart::Outside] {
             let t = run(strategy, start);
-            assert_eq!(t.moves, auto.moves, "{strategy:?} {start:?}: the rows do not move");
-            let said = t.notes.iter().filter(|n| *n == PASS_START_ZIGZAG_NOTE).count();
+            assert_eq!(
+                t.moves, auto.moves,
+                "{strategy:?} {start:?}: the rows do not move"
+            );
+            let said = t
+                .notes
+                .iter()
+                .filter(|n| *n == PASS_START_ZIGZAG_NOTE)
+                .count();
             assert_eq!(said, 1, "{strategy:?} {start:?}: said once: {:?}", t.notes);
         }
     }
@@ -164,13 +220,34 @@ fn zigzag_keeps_its_rows_and_names_the_unused_choice() {
 fn zigzag_helix_re_entries_never_plunge_into_uncut_stock() {
     use camcraft_motion::plunge_law::{Solid, first_solid_plunge};
     for strategy in [PocketStrategy::Zigzag, PocketStrategy::Auto] {
-        let p = Pocket3DParams { entry: Entry3D::Helix, ..params(strategy, PassStart::Auto) };
-        assert!(p.links.approach.center_cutting, "the fixture tool cuts at its centre");
+        let p = Pocket3DParams {
+            entry: Entry3D::Helix,
+            ..params(strategy, PassStart::Auto)
+        };
+        assert!(
+            p.links.approach.center_cutting,
+            "the fixture tool cuts at its centre"
+        );
         let t = pocket3d(&model(), &square(0.0, 0.0, 40.0), &p).expect("3D pocket");
-        let hops = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z > m.from.z).count();
-        assert!(hops > 2, "{strategy:?}: the rows restart after hops ({hops})");
-        let solid = Solid { top: p.top_z, footprint: None };
-        assert_eq!(first_solid_plunge(&t, R, &solid), None, "{strategy:?}: a restart plunges into stock: {:?}", t.notes);
+        let hops = t
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Rapid && m.to.z > m.from.z)
+            .count();
+        assert!(
+            hops > 2,
+            "{strategy:?}: the rows restart after hops ({hops})"
+        );
+        let solid = Solid {
+            top: p.top_z,
+            footprint: None,
+        };
+        assert_eq!(
+            first_solid_plunge(&t, R, &solid),
+            None,
+            "{strategy:?}: a restart plunges into stock: {:?}",
+            t.notes
+        );
     }
 }
 
@@ -181,15 +258,32 @@ fn zigzag_helix_re_entries_never_plunge_into_uncut_stock() {
 #[test]
 fn zigzag_plunge_restarts_feed_only_from_the_plunge_height() {
     for strategy in [PocketStrategy::Zigzag, PocketStrategy::Auto] {
-        let p = Pocket3DParams { stepdown: 6.5, ..params(strategy, PassStart::Auto) };
+        let p = Pocket3DParams {
+            stepdown: 6.5,
+            ..params(strategy, PassStart::Auto)
+        };
         let h = p.links.approach.plunge_height;
-        assert!(h > 0.0 && h < p.clearance_z - p.top_z, "the fixture tells the plunge height from the hop plane");
+        assert!(
+            h > 0.0 && h < p.clearance_z - p.top_z,
+            "the fixture tells the plunge height from the hop plane"
+        );
         let t = pocket3d(&model(), &square(0.0, 0.0, 40.0), &p).expect("3D pocket");
-        let plunges: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
-        assert!(plunges.len() > 2, "{strategy:?}: the rows restart by plunges ({})", plunges.len());
+        let plunges: Vec<_> = t
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Plunge)
+            .collect();
+        assert!(
+            plunges.len() > 2,
+            "{strategy:?}: the rows restart by plunges ({})",
+            plunges.len()
+        );
         for m in plunges {
             let len = m.from.z - m.to.z;
-            assert!(len <= h + p.stepdown + 1e-6, "{strategy:?}: a plunge of {len} mm feeds from the hop plane: {m:?}");
+            assert!(
+                len <= h + p.stepdown + 1e-6,
+                "{strategy:?}: a plunge of {len} mm feeds from the hop plane: {m:?}"
+            );
         }
     }
 }

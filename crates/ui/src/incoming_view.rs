@@ -62,7 +62,11 @@ pub fn wanted(state: &State) -> Option<String> {
 }
 
 fn key_of(state: &State, name: String) -> Key {
-    (name, camcraft_app::setup::active(&state.world), state.doc_version)
+    (
+        name,
+        camcraft_app::setup::active(&state.world),
+        state.doc_version,
+    )
 }
 
 /// Measure when the wanted key moved; clear when nothing is wanted.

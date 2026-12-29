@@ -4,14 +4,16 @@
 //! behavior, and Do-not-touch surface keep-out scoping.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History, ImportModel,
+    SetStock,
 };
 use camcraft_app::finishing3d::{FinishPattern, GapLink};
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_app::model;
 use camcraft_app::operation::{
-    self, AreaControls, BoundaryMode, BoundaryShape, Containment, DoNotTouch, ExtraBoundary, FeatureSel, GeoSel, Height,
-    OpParams, SrcRef,
+    self, AreaControls, BoundaryMode, BoundaryShape, Containment, DoNotTouch, ExtraBoundary,
+    FeatureSel, GeoSel, Height, OpParams, SrcRef,
 };
 use camcraft_app::posting;
 use camcraft_app::schema::{Location, Operation, PatternKind, PatternOrder};
@@ -19,7 +21,6 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
-use camcraft_app::model;
 
 const TOOL: &str = "T3 BALL";
 
@@ -34,7 +35,11 @@ fn mesh_from_boxes(boxes: &[(Point3, Point3)]) -> Mesh {
 /// Ball on a narrow shank (< diameter) with short flutes so 25 mm I-bar
 /// overhangs stay within upright reach (#7588) while testing #7262 scoping.
 fn ball_tool(diameter: f64) -> Tool {
-    let base = catalog().into_iter().next().map(|(_, t)| t).expect("catalog tool");
+    let base = catalog()
+        .into_iter()
+        .next()
+        .map(|(_, t)| t)
+        .expect("catalog tool");
     Tool {
         kind: ToolKind::BallNose,
         diameter,
@@ -61,7 +66,8 @@ fn finish_op(src: SrcRef, top_z: f64, bottom_z: f64) -> Operation {
             direction_angle: 90.0,
             stepover: Some(1.2),
             tolerance: 0.01,
-            chord_tolerance: None, stock_to_leave: 0.0,
+            chord_tolerance: None,
+            stock_to_leave: 0.0,
             clearance_z: Height::fixed(65.0),
             retract_z: Some(Height::fixed(45.0)),
             top_z: Height::fixed(top_z),
@@ -102,28 +108,61 @@ fn finish3d_inside_containment_keeps_reachable_edge_hidden_rest() {
     // A 2.0 mm stock rib at X = 33.0 under the overhang is reachable and must block.
     let part = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
     ]);
     let stock = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
-        (Point3::new(-40.0, -20.0, 39.9), Point3::new(40.0, 20.0, 40.3)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 39.9),
+            Point3::new(40.0, 20.0, 40.3),
+        ),
         (Point3::new(32.5, -18.0, 4.9), Point3::new(33.5, 18.0, 7.0)),
     ]);
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("PART", part));
     h.execute(&world, ImportModel::from_mesh("STK", stock));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default()).expect("stock"));
-    h.execute(&world, AddTool::new(&world, TOOL, ball_tool(11.96)).expect("tool"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "STK".into(),
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, ball_tool(11.96)).expect("tool"),
+    );
 
     let mut op = finish_op(SrcRef::Entity("PART".into()), 41.3, 37.0);
-    op.area = AreaControls { containment: Some(Containment::Inside), ..Default::default() };
+    op.area = AreaControls {
+        containment: Some(Containment::Inside),
+        ..Default::default()
+    };
     let (_path, warns) = operation::generate(&world, &op, "Inside finish").expect("generate");
     assert!(
-        warns.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 1.5) && w.blocks_post()),
+        warns.iter().any(
+            |w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 1.5) && w.blocks_post()
+        ),
         "Inside containment must still catch reachable 2.0 mm hidden rest at X = 33, got: {warns:?}"
     );
 }
@@ -136,37 +175,84 @@ fn finish3d_narrow_picked_face_between_column_centers_blocks_post() {
     let cx = 25.1875;
     let part = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
-        (Point3::new(cx - 0.1, -18.0, 40.0), Point3::new(cx + 0.1, 18.0, 41.0)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
+        (
+            Point3::new(cx - 0.1, -18.0, 40.0),
+            Point3::new(cx + 0.1, 18.0, 41.0),
+        ),
     ]);
     let stock = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
-        (Point3::new(-40.0, -20.0, 39.9), Point3::new(40.0, 20.0, 41.3)),
-        (Point3::new(cx - 0.1, -18.0, 4.9), Point3::new(cx + 0.1, 18.0, 7.0)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 39.9),
+            Point3::new(40.0, 20.0, 41.3),
+        ),
+        (
+            Point3::new(cx - 0.1, -18.0, 4.9),
+            Point3::new(cx + 0.1, 18.0, 7.0),
+        ),
     ]);
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("PART", part));
     h.execute(&world, ImportModel::from_mesh("STK", stock));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default()).expect("stock"));
-    h.execute(&world, AddTool::new(&world, TOOL, ball_tool(11.96)).expect("tool"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "STK".into(),
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, ball_tool(11.96)).expect("tool"),
+    );
 
     let part_e = model::find_by_name(&world, "PART").expect("part");
     let feats = model::features_of(&world, &part_e).expect("features");
     let strip_top = feats
         .faces
         .iter()
-        .find(|f| matches!(f.kind, FaceKind::Planar) && f.normal[2] > 0.9 && (f.offset - 41.0).abs() < 1e-3)
+        .find(|f| {
+            matches!(f.kind, FaceKind::Planar)
+                && f.normal[2] > 0.9
+                && (f.offset - 41.0).abs() < 1e-3
+        })
         .map(|f| f.id)
         .expect("narrow strip top face");
 
-    let op = finish_op(SrcRef::Selection(vec![GeoSel { entity: "PART".into(), feature: FeatureSel::Face(strip_top) }]), 42.0, 39.5);
+    let op = finish_op(
+        SrcRef::Selection(vec![GeoSel {
+            entity: "PART".into(),
+            feature: FeatureSel::Face(strip_top),
+        }]),
+        42.0,
+        39.5,
+    );
     let (_path, warns) = operation::generate(&world, &op, "Narrow pick").expect("generate");
     assert!(
-        warns.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 1.5) && w.blocks_post()),
+        warns.iter().any(
+            |w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 1.5) && w.blocks_post()
+        ),
         "narrow picked face between column centers must still catch 2.0 mm hidden rest, got: {warns:?}"
     );
 }
@@ -178,10 +264,19 @@ fn finish3d_pattern_copy_over_overhang_blocks_post() {
     // Copy 1 alone is clean, but the 2-copy linear pattern must block post.
     let part = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
         (Point3::new(-8.0, -16.0, 40.0), Point3::new(8.0, 16.0, 42.0)),
-        (Point3::new(16.0, -16.0, 40.0), Point3::new(32.0, 16.0, 42.0)),
+        (
+            Point3::new(16.0, -16.0, 40.0),
+            Point3::new(32.0, 16.0, 42.0),
+        ),
     ]);
     let world = new_world();
     let mut h = History::default();
@@ -190,12 +285,19 @@ fn finish3d_pattern_copy_over_overhang_blocks_post() {
         &world,
         SetStock::new(
             &world,
-            StockShape::Box { dx: 80.0, dy: 40.0, dz: 42.3 },
+            StockShape::Box {
+                dx: 80.0,
+                dy: 40.0,
+                dz: 42.3,
+            },
             Location::default(),
         )
         .expect("stock"),
     );
-    h.execute(&world, AddTool::new(&world, TOOL, ball_tool(6.0)).expect("tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, ball_tool(6.0)).expect("tool"),
+    );
 
     let part_e = model::find_by_name(&world, "PART").expect("part");
     let part_facets = model::facets_of(&world, &part_e).expect("facets");
@@ -216,21 +318,44 @@ fn finish3d_pattern_copy_over_overhang_blocks_post() {
         .map(|f| f.id)
         .expect("pad 1 top face");
 
-    let op = finish_op(SrcRef::Selection(vec![GeoSel { entity: "PART".into(), feature: FeatureSel::Face(pad1_top) }]), 43.0, 41.0);
-    h.execute(&world, CreateOperation::new(&world, "Pad finish", &op.tool, op.src, op.params).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "Pad finish").expect("generate"));
+    let op = finish_op(
+        SrcRef::Selection(vec![GeoSel {
+            entity: "PART".into(),
+            feature: FeatureSel::Face(pad1_top),
+        }]),
+        43.0,
+        41.0,
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Pad finish", &op.tool, op.src, op.params).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Pad finish").expect("generate"),
+    );
     let copy1_gate = posting::verification_gate(&world);
-    assert!(copy1_gate.is_empty(), "copy 1 alone over solid web should be clean: {copy1_gate:?}");
+    assert!(
+        copy1_gate.is_empty(),
+        "copy 1 alone over solid web should be clean: {copy1_gate:?}"
+    );
 
     let pat = CreatePatternFolder::new(
         &world,
-        &PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 24.0 },
+        &PatternKind::Linear {
+            dir: [1.0, 0.0, 0.0],
+            count: 2,
+            spacing: 24.0,
+        },
         PatternOrder::ByTool,
         &["Pad finish".into()],
     )
     .expect("pattern folder");
     h.execute(&world, pat);
-    h.execute(&world, GenerateOperation::new(&world, "Pad finish").expect("again")); // #9281: judged at each copy.
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Pad finish").expect("again"),
+    ); // #9281: judged at each copy.
 
     let pat_gate = posting::verification_gate(&world);
     assert!(
@@ -246,10 +371,22 @@ fn finish3d_avoid_only_and_disjoint_area_pick_behave_safely() {
     //    surface up to `clearance` (not shrunk by tool radius).
     let part = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
-        (Point3::new(12.0, -20.0, 40.0), Point3::new(40.0, 20.0, 42.0)),
-        (Point3::new(-40.0, -20.0, 40.0), Point3::new(-12.0, 20.0, 42.0)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
+        (
+            Point3::new(12.0, -20.0, 40.0),
+            Point3::new(40.0, 20.0, 42.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 40.0),
+            Point3::new(-12.0, 20.0, 42.0),
+        ),
     ]);
     let world = new_world();
     let mut h = History::default();
@@ -258,12 +395,19 @@ fn finish3d_avoid_only_and_disjoint_area_pick_behave_safely() {
         &world,
         SetStock::new(
             &world,
-            StockShape::Box { dx: 80.0, dy: 40.0, dz: 42.3 },
+            StockShape::Box {
+                dx: 80.0,
+                dy: 40.0,
+                dz: 42.3,
+            },
             Location::default(),
         )
         .expect("stock"),
     );
-    h.execute(&world, AddTool::new(&world, TOOL, ball_tool(6.0)).expect("tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, ball_tool(6.0)).expect("tool"),
+    );
 
     let part_e = model::find_by_name(&world, "PART").expect("part");
     let part_facets = model::facets_of(&world, &part_e).expect("facets");
@@ -275,8 +419,15 @@ fn finish3d_avoid_only_and_disjoint_area_pick_behave_safely() {
     let wing_tops: Vec<GeoSel> = feats
         .faces
         .iter()
-        .filter(|f| matches!(f.kind, FaceKind::Planar) && f.normal[2] > 0.9 && (f.offset - 42.0).abs() < 1e-3)
-        .map(|f| GeoSel { entity: "PART".into(), feature: FeatureSel::Face(f.id) })
+        .filter(|f| {
+            matches!(f.kind, FaceKind::Planar)
+                && f.normal[2] > 0.9
+                && (f.offset - 42.0).abs() < 1e-3
+        })
+        .map(|f| GeoSel {
+            entity: "PART".into(),
+            feature: FeatureSel::Face(f.id),
+        })
         .collect();
     assert_eq!(wing_tops.len(), 2, "expected 2 wing top faces");
 
@@ -284,10 +435,16 @@ fn finish3d_avoid_only_and_disjoint_area_pick_behave_safely() {
     // and inside the overhang (X > 10.0), so avoid-only must STILL catch it (unlike tool-center keepout
     // which shrank to X <= 8.8!).
     let mut op = finish_op(SrcRef::Entity("PART".into()), 43.0, 39.0);
-    op.area.do_not_touch = DoNotTouch { picks: wing_tops.clone(), clearance: 0.2 };
+    op.area.do_not_touch = DoNotTouch {
+        picks: wing_tops.clone(),
+        clearance: 0.2,
+    };
     let (_path, warns) = operation::generate(&world, &op, "Avoid-only finish").expect("generate");
     assert!(
-        warns.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 10.0) && w.blocks_post()),
+        warns.iter().any(
+            |w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 10.0)
+                && w.blocks_post()
+        ),
         "avoid-only finish must still check reachable overhang band X in [10, 11.8], got: {warns:?}"
     );
 
@@ -299,7 +456,10 @@ fn finish3d_avoid_only_and_disjoint_area_pick_behave_safely() {
         .cloned()
         .expect("right wing");
     let mut disjoint = finish_op(SrcRef::Selection(vec![right_wing.clone()]), 43.0, 41.0);
-    disjoint.area.extra.push(ExtraBoundary { mode: BoundaryMode::Exclude, shape: BoundaryShape::Picks(vec![right_wing]) });
+    disjoint.area.extra.push(ExtraBoundary {
+        mode: BoundaryMode::Exclude,
+        shape: BoundaryShape::Picks(vec![right_wing]),
+    });
     match operation::generate(&world, &disjoint, "Disjoint finish") {
         Err(_) => {} // refused cleanly
         Ok((_p, ws)) => assert!(
@@ -315,38 +475,72 @@ fn finish3d_scoped_inside_web_ignores_overhang_outside_picked_face() {
     // and full rectangular block stock enclosing outer overhangs (|X| > 10).
     let part = mesh_from_boxes(&[
         (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
-        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
-        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
+        (
+            Point3::new(-10.0, -20.0, 5.0),
+            Point3::new(10.0, 20.0, 30.0),
+        ),
+        (
+            Point3::new(-40.0, -20.0, 30.0),
+            Point3::new(40.0, 20.0, 40.0),
+        ),
         (Point3::new(-8.0, -18.0, 40.0), Point3::new(8.0, 18.0, 42.0)),
     ]);
-    let stock = cube(Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 42.3));
+    let stock = cube(
+        Point3::new(-40.0, -20.0, 0.0),
+        Point3::new(40.0, 20.0, 42.3),
+    );
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("PART", part));
     h.execute(&world, ImportModel::from_mesh("STK", stock));
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default())
-            .expect("stock from model"),
+        SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "STK".into(),
+            },
+            Location::default(),
+        )
+        .expect("stock from model"),
     );
-    h.execute(&world, AddTool::new(&world, TOOL, ball_tool(6.0)).expect("ball"));
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, ball_tool(6.0)).expect("ball"),
+    );
     let part_e = model::find_by_name(&world, "PART").expect("part");
     let feats = model::features_of(&world, &part_e).expect("features");
     let pad_top = feats
         .faces
         .iter()
-        .find(|f| matches!(f.kind, FaceKind::Planar) && f.normal[2] > 0.9 && (f.offset - 42.0).abs() < 1e-3)
+        .find(|f| {
+            matches!(f.kind, FaceKind::Planar)
+                && f.normal[2] > 0.9
+                && (f.offset - 42.0).abs() < 1e-3
+        })
         .map(|f| f.id)
         .expect("center pad top face");
-    let op = finish_op(SrcRef::Selection(vec![GeoSel { entity: "PART".into(), feature: FeatureSel::Face(pad_top) }]), 43.0, 41.0);
-    let (_path, warns) = operation::generate(&world, &op, "Scoped web finish").expect("generate scoped 3D Finish");
+    let op = finish_op(
+        SrcRef::Selection(vec![GeoSel {
+            entity: "PART".into(),
+            feature: FeatureSel::Face(pad_top),
+        }]),
+        43.0,
+        41.0,
+    );
+    let (_path, warns) =
+        operation::generate(&world, &op, "Scoped web finish").expect("generate scoped 3D Finish");
     let blocking: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
-    assert!(blocking.is_empty(), "overhangs outside the picked face must not block post, got: {blocking:?}");
+    assert!(
+        blocking.is_empty(),
+        "overhangs outside the picked face must not block post, got: {blocking:?}"
+    );
 
     // Complementary pin: unscoped Finish3D on the same part still catches outer flange overhangs.
     let mut unscoped = op.clone();
     unscoped.src = SrcRef::Entity("PART".into());
-    let (_u_path, u_warns) = operation::generate(&world, &unscoped, "Unscoped finish").expect("generate unscoped 3D Finish");
+    let (_u_path, u_warns) = operation::generate(&world, &unscoped, "Unscoped finish")
+        .expect("generate unscoped 3D Finish");
     assert!(
         u_warns.iter().any(|w| w.blocks_post()),
         "unscoped Finish3D over the outer overhangs must still block post, got: {u_warns:?}"

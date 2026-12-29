@@ -37,22 +37,36 @@ fn params(dia: f64, clearance: f64, ramp: f64, link: Link) -> PocketParams {
         optimal_load: 0.1,
         blend_turns: false,
         blend_radius: None,
-        links: Links { ramp_angle: ramp, level: link, pass: link, ..Links::PLANAR },
+        links: Links {
+            ramp_angle: ramp,
+            level: link,
+            pass: link,
+            ..Links::PLANAR
+        },
     }
 }
 
 fn wall() -> Region {
-    let pts = (0..256).map(|i| f64::from(i) * TAU / 256.0).map(|a| Point2::new(25.0 * a.cos(), 25.0 * a.sin())).collect();
+    let pts = (0..256)
+        .map(|i| f64::from(i) * TAU / 256.0)
+        .map(|a| Point2::new(25.0 * a.cos(), 25.0 * a.sin()))
+        .collect();
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
 /// The moves down of each helix.
 fn helical(path: &Toolpath) -> Vec<&Move> {
-    path.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z - 1e-9).collect()
+    path.moves
+        .iter()
+        .filter(|m| m.arc.is_some() && m.to.z < m.from.z - 1e-9)
+        .collect()
 }
 
 fn highest(path: &Toolpath) -> f64 {
-    path.moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::NEG_INFINITY, f64::max)
+    path.moves
+        .iter()
+        .flat_map(|m| [m.from.z, m.to.z])
+        .fold(f64::NEG_INFINITY, f64::max)
 }
 
 type Plan = fn(&PocketParams, &Region, &CornerRelief) -> Result<Toolpath, GenError>;
@@ -66,8 +80,17 @@ fn sweep(dia: f64, link: Link, plan: Plan, clearances: &[f64], ramps: &[f64]) {
     for &clearance in clearances {
         for &ramp in ramps {
             let row = format!("D{dia} clearance {clearance} ramp {ramp} {link:?}");
-            let path = plan(&params(dia, clearance, ramp, link), &wall(), &CornerRelief::default()).unwrap_or_else(|e| panic!("{row}: {e}"));
-            assert!(highest(&path) <= clearance + 1e-9, "{row}: a move at Z{}", highest(&path));
+            let path = plan(
+                &params(dia, clearance, ramp, link),
+                &wall(),
+                &CornerRelief::default(),
+            )
+            .unwrap_or_else(|e| panic!("{row}: {e}"));
+            assert!(
+                highest(&path) <= clearance + 1e-9,
+                "{row}: a move at Z{}",
+                highest(&path)
+            );
             let down = helical(&path);
             assert!(!down.is_empty(), "{row}: a helix enters");
             let mut flattest = ramp;
@@ -79,12 +102,21 @@ fn sweep(dia: f64, link: Link, plan: Plan, clearances: &[f64], ramps: &[f64]) {
             // A helix that is flatter than the typed angle is said, with its angle.
             let said: Vec<f64> = path.notes.iter().filter_map(|n| said_angle(n)).collect();
             if flattest < ramp - 0.01 {
-                assert!(said.len() == 1 && (said[0] - flattest).abs() < 0.01, "{row}: {flattest} deg, {:?}", path.notes);
+                assert!(
+                    said.len() == 1 && (said[0] - flattest).abs() < 0.01,
+                    "{row}: {flattest} deg, {:?}",
+                    path.notes
+                );
             }
             // Each level is cut, as before.
             for z in [-2.0, -4.0] {
                 let on = |v: f64| (v - z).abs() < 1e-9;
-                assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && on(m.from.z) && on(m.to.z)), "{row}: no cut at Z{z}");
+                assert!(
+                    path.moves
+                        .iter()
+                        .any(|m| m.kind == MoveKind::Feed && on(m.from.z) && on(m.to.z)),
+                    "{row}: no cut at Z{z}"
+                );
             }
         }
     }
@@ -92,16 +124,32 @@ fn sweep(dia: f64, link: Link, plan: Plan, clearances: &[f64], ramps: &[f64]) {
 
 /// The angle that the note of a lowered helix gives; none for another note.
 fn said_angle(note: &str) -> Option<f64> {
-    note.split_once("the entry helix goes down at less than")?.1.split_once("down to ")?.1.split_once(" degrees")?.0.parse().ok()
+    note.split_once("the entry helix goes down at less than")?
+        .1
+        .split_once("down to ")?
+        .1
+        .split_once(" degrees")?
+        .0
+        .parse()
+        .ok()
 }
 
 /// The descent angle (degrees) of the helical arc `m`.
 fn descent(m: &Move) -> f64 {
     let arc = m.arc.as_ref().expect("an arc");
     let at = |p: crate::geometry::Point3| (p.y - arc.center.y).atan2(p.x - arc.center.x);
-    let turn = if arc.ccw { at(m.to) - at(m.from) } else { at(m.from) - at(m.to) }.rem_euclid(TAU);
+    let turn = if arc.ccw {
+        at(m.to) - at(m.from)
+    } else {
+        at(m.from) - at(m.to)
+    }
+    .rem_euclid(TAU);
     // An arc that ends over its start is a whole turn.
-    let sweep = if !(1e-6..=TAU - 1e-6).contains(&turn) { TAU } else { turn };
+    let sweep = if !(1e-6..=TAU - 1e-6).contains(&turn) {
+        TAU
+    } else {
+        turn
+    };
     let r = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
     ((m.from.z - m.to.z) / (r * sweep)).atan().to_degrees()
 }
@@ -118,12 +166,28 @@ fn a_small_tool_with_retract_links_stays_under_the_plane() {
 
 #[test]
 fn a_path_says_the_typed_angle_and_the_flattest_one() {
-    let plan = |f: Plan, clearance: f64| f(&params(6.0, clearance, 10.0, Link::Clearance), &wall(), &CornerRelief::default()).expect("path").notes;
-    let of = |notes: Vec<String>| notes.into_iter().filter(|n| said_angle(n).is_some()).collect::<Vec<_>>();
+    let plan = |f: Plan, clearance: f64| {
+        f(
+            &params(6.0, clearance, 10.0, Link::Clearance),
+            &wall(),
+            &CornerRelief::default(),
+        )
+        .expect("path")
+        .notes
+    };
+    let of = |notes: Vec<String>| {
+        notes
+            .into_iter()
+            .filter(|n| said_angle(n).is_some())
+            .collect::<Vec<_>>()
+    };
     let text = "the entry helix goes down at less than the ramp angle of 10.00 degrees, down to 7.55 degrees: so it starts at or under the clearance plane";
     assert_eq!(of(plan(pocket_v2, 1.0)), [format!("V2 pocket: {text}")]);
     assert_eq!(of(plan(offset_v2, 1.0)), [format!("V2 2D Offset: {text}")]);
-    assert!(of(plan(pocket_v2, 5.0)).is_empty(), "a helix at the typed angle has no such note");
+    assert!(
+        of(plan(pocket_v2, 5.0)).is_empty(),
+        "a helix at the typed angle has no such note"
+    );
 }
 
 /// One row for each test: the proof of a keep-down link takes seconds here.
@@ -168,14 +232,25 @@ fn an_offset_stays_under_the_plane() {
 }
 
 fn choice(angle: f64, r: f64) -> EntryChoice {
-    EntryChoice::new(EntryKind::Helix, 0.0, vec![]).expect("choice").with_material(MaterialChoice::new(angle, Some(r)).expect("material"))
+    EntryChoice::new(EntryKind::Helix, 0.0, vec![])
+        .expect("choice")
+        .with_material(MaterialChoice::new(angle, Some(r)).expect("material"))
 }
 
 /// The start of the kernel's helix of `c` over its floor.
 fn start_of(c: &EntryChoice, over: f64) -> (f64, u32) {
     use camcraft_pathkernel::entry::ExactHelix;
     let m = c.material();
-    let h = ExactHelix::new(Point2::new(0.0, 0.0), m.helix_radius().expect("radius"), m.angle(), 0.0, over, 0.0, true).expect("helix");
+    let h = ExactHelix::new(
+        Point2::new(0.0, 0.0),
+        m.helix_radius().expect("radius"),
+        m.angle(),
+        0.0,
+        over,
+        0.0,
+        true,
+    )
+    .expect("helix");
     (h.start_depth(), h.half_turns())
 }
 
@@ -187,8 +262,15 @@ fn a_helix_that_starts_under_the_plane_keeps_its_choice_to_the_bit() {
             for depth in [0.5, 2.0, 10.0, 37.3] {
                 let c = choice(angle, r);
                 let heights = Heights::new(depth, 0.5, depth + 5.0).expect("heights");
-                assert!(start_of(&c, heights.start()).0 <= heights.retract(), "the row is under the plane");
-                assert_eq!(under_clearance(&c, heights).expect("choice"), c, "{angle} {r} {depth}");
+                assert!(
+                    start_of(&c, heights.start()).0 <= heights.retract(),
+                    "the row is under the plane"
+                );
+                assert_eq!(
+                    under_clearance(&c, heights).expect("choice"),
+                    c,
+                    "{angle} {r} {depth}"
+                );
                 kept += 1;
             }
         }
@@ -215,7 +297,10 @@ fn a_fit_at_a_half_turn_boundary_keeps_the_count() {
                     let (now, m) = start_of(&fit, heights.start());
                     assert_eq!(n, m, "{row}");
                     // `FIT` raises the start by a part of the depth: 2e-9 mm at 1.9 m.
-                    assert!(now >= depth - 1e-9 && now <= depth + ON_PLANE + 2.0 * FIT * depth, "{row}: {now}");
+                    assert!(
+                        now >= depth - 1e-9 && now <= depth + ON_PLANE + 2.0 * FIT * depth,
+                        "{row}: {now}"
+                    );
                     assert!(fit.material().angle() <= angle, "{row}: never steeper");
                     if was <= depth + ON_PLANE {
                         assert_eq!(fit, c, "{row}: no fit is needed");
@@ -235,11 +320,29 @@ fn the_clearance_threshold_preserves_or_fits_the_choice() {
     for (angle, r) in [(3.0, 1.5), (10.0, 0.75), (30.0, 3.0)] {
         let c = choice(angle, r);
         let (start, _) = start_of(&c, 10.3);
-        assert!(start > 10.3 + 1e-3, "the row starts over the height asked: {start}");
-        for (plane, kept) in [(start + 1e-6, true), (start, true), (start - 0.5 * ON_PLANE, true), (start - 2.0 * ON_PLANE, false), (start - 1e-6, false)] {
-            let fit = under_clearance(&c, Heights::new(10.0, 0.3, plane).expect("heights")).expect("choice");
-            assert_eq!(fit == c, kept, "{angle} {r}: the plane {:e} from the start", plane - start);
-            assert!(start_of(&fit, 10.3).0 <= plane + ON_PLANE, "{angle} {r} {plane}");
+        assert!(
+            start > 10.3 + 1e-3,
+            "the row starts over the height asked: {start}"
+        );
+        for (plane, kept) in [
+            (start + 1e-6, true),
+            (start, true),
+            (start - 0.5 * ON_PLANE, true),
+            (start - 2.0 * ON_PLANE, false),
+            (start - 1e-6, false),
+        ] {
+            let fit = under_clearance(&c, Heights::new(10.0, 0.3, plane).expect("heights"))
+                .expect("choice");
+            assert_eq!(
+                fit == c,
+                kept,
+                "{angle} {r}: the plane {:e} from the start",
+                plane - start
+            );
+            assert!(
+                start_of(&fit, 10.3).0 <= plane + ON_PLANE,
+                "{angle} {r} {plane}"
+            );
         }
     }
 }
@@ -257,12 +360,19 @@ fn a_fitted_helix_keeps_its_count_of_half_turns_and_starts_on_the_height_asked()
                     let fit = under_clearance(&c, heights).expect("choice");
                     let (now, m) = start_of(&fit, heights.start());
                     assert_eq!(n, m, "{angle} {r} {depth} {air}");
-                    assert!((now - heights.start()).abs() < 1e-9, "{now} for {}", heights.start());
+                    assert!(
+                        (now - heights.start()).abs() < 1e-9,
+                        "{now} for {}",
+                        heights.start()
+                    );
                     assert!(fit.material().angle() <= angle, "never steeper");
                     fits += usize::from(was > heights.retract() + ON_PLANE);
                 }
             }
         }
     }
-    assert!(fits > 200, "{fits} of 216 rows start above the plane at the typed angle");
+    assert!(
+        fits > 200,
+        "{fits} of 216 rows start above the plane at the typed angle"
+    );
 }

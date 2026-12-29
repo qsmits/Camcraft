@@ -128,7 +128,10 @@ impl PartKerf {
     /// not finite).
     pub fn problem(self) -> Option<String> {
         (!self.back_stock.is_finite() || self.back_stock < 0.0).then(|| {
-            format!("the part-off back stock {} mm is not a size - it must be 0 or more", self.back_stock)
+            format!(
+                "the part-off back stock {} mm is not a size - it must be 0 or more",
+                self.back_stock
+            )
         })
     }
 }
@@ -146,8 +149,12 @@ fn side_words(w: WasteSide) -> &'static str {
 /// part; at an end of the model the model itself is the part. A model
 /// this cannot read answers `false`: the kernel refuses it by name.
 pub fn plane_inside_model(facets: &[Triangle], parting_z: f64, tol: f64) -> bool {
-    let Ok(f) = profile::Frame::about(facets) else { return false };
-    let Ok(pts) = profile::silhouette(facets, &f, tol * 0.25) else { return false };
+    let Ok(f) = profile::Frame::about(facets) else {
+        return false;
+    };
+    let Ok(pts) = profile::silhouette(facets, &f, tol * 0.25) else {
+        return false;
+    };
     match (pts.first(), pts.last()) {
         (Some(a), Some(b)) => rule_decides((a.0, b.0), f.station_of(parting_z), tol),
         _ => false,
@@ -157,7 +164,12 @@ pub fn plane_inside_model(facets: &[Triangle], parting_z: f64, tol: f64) -> bool
 /// The refusal for a plane with no part beyond it: the model stands
 /// wholly on the scrap side of the piece `kept` (#3469), so the cut
 /// would part nothing the model keeps - or would cut into the model.
-pub fn no_part_past_plane_for(f: &profile::Frame, d: (f64, f64), plane_z: f64, kept: PartKept) -> String {
+pub fn no_part_past_plane_for(
+    f: &profile::Frame,
+    d: (f64, f64),
+    plane_z: f64,
+    kept: PartKept,
+) -> String {
     let (side, part, other) = match kept {
         PartKept::CutOff => (
             "the chuck side (lower Z)",
@@ -201,7 +213,13 @@ pub fn bar_span(d: (f64, f64), stock: Option<super::stock::StockEnv>) -> (f64, f
 /// measure never reports silence). The band is the blade's own width,
 /// never wider. The side is read from the chuck alone, never from the
 /// path, so a kerf put on the wrong side by any cause is caught here.
-pub fn part_kerf_refusal(facets: &[Triangle], path: &Toolpath, width: f64, parting_z: f64, tol: f64) -> Option<String> {
+pub fn part_kerf_refusal(
+    facets: &[Triangle],
+    path: &Toolpath,
+    width: f64,
+    parting_z: f64,
+    tol: f64,
+) -> Option<String> {
     part_kerf_refusal_for(facets, path, width, parting_z, tol, PartKerf::default())
 }
 
@@ -219,7 +237,13 @@ pub fn part_kerf_refusal_for(
     if let Some(why) = kerf.problem() {
         return Some(why);
     }
-    if facets.is_empty() || !width.is_finite() || width <= 0.0 || !parting_z.is_finite() || !tol.is_finite() || tol <= 0.0 {
+    if facets.is_empty()
+        || !width.is_finite()
+        || width <= 0.0
+        || !parting_z.is_finite()
+        || !tol.is_finite()
+        || tol <= 0.0
+    {
         return Some("the part-off kerf cannot be judged: no model, or a blade width, plane or tolerance that is not a size".into());
     }
     let f = match profile::Frame::about(facets) {
@@ -228,7 +252,9 @@ pub fn part_kerf_refusal_for(
     };
     let pts = match profile::silhouette(facets, &f, tol * 0.25) {
         Ok(p) if !p.is_empty() => p,
-        Ok(_) => return Some("the part-off kerf cannot be judged: the model has no silhouette".into()),
+        Ok(_) => {
+            return Some("the part-off kerf cannot be judged: the model has no silhouette".into());
+        }
         Err(e) => return Some(format!("the part-off kerf cannot be judged: {e}")),
     };
     let sg = revolve::segs(&pts);
@@ -243,8 +269,14 @@ pub fn part_kerf_refusal_for(
     // the part's end, carried past the plane to the kerf's flank. Its
     // radius is the model's largest within that length of the face.
     let (zone, end_r) = match side {
-        WasteSide::Below => ((s_k, s_p), revolve::span_max(&sg, s_p, s_p + kerf.back_stock)),
-        WasteSide::Above => ((s_p, s_k), revolve::span_max(&sg, s_p - kerf.back_stock, s_p)),
+        WasteSide::Below => (
+            (s_k, s_p),
+            revolve::span_max(&sg, s_p, s_p + kerf.back_stock),
+        ),
+        WasteSide::Above => (
+            (s_p, s_k),
+            revolve::span_max(&sg, s_p - kerf.back_stock, s_p),
+        ),
     };
     let half = width * 0.5;
     for (i, m) in path.moves.iter().enumerate() {
@@ -264,7 +296,15 @@ pub fn part_kerf_refusal_for(
         }
         if top > ra.min(rb) + KERF_TOL {
             let (plo, phi) = side.into_part(s_p, lo, hi);
-            return Some(gouge_text(&f, i, width, (lo, hi), (phi - plo, ohi - olo), parting_z, kerf));
+            return Some(gouge_text(
+                &f,
+                i,
+                width,
+                (lo, hi),
+                (phi - plo, ohi - olo),
+                parting_z,
+                kerf,
+            ));
         }
     }
     None
@@ -273,14 +313,28 @@ pub fn part_kerf_refusal_for(
 /// The refusal of a part-off move whose blade band `(lo, hi)` takes
 /// part material: `depth.0` past the end face, `depth.1` past the
 /// kerf's flank (the face plus the back stock).
-fn gouge_text(f: &profile::Frame, i: usize, width: f64, band: (f64, f64), depth: (f64, f64), plane_z: f64, kerf: PartKerf) -> String {
+fn gouge_text(
+    f: &profile::Frame,
+    i: usize,
+    width: f64,
+    band: (f64, f64),
+    depth: (f64, f64),
+    plane_z: f64,
+    kerf: PartKerf,
+) -> String {
     let into = if depth.0 > KERF_TOL {
         let stock = if kerf.back_stock > 0.0 {
-            format!(" and through the {:.3} mm back stock the part keeps there", kerf.back_stock)
+            format!(
+                " and through the {:.3} mm back stock the part keeps there",
+                kerf.back_stock
+            )
         } else {
             String::new()
         };
-        format!("{:.3} mm past the part's end face at Z{plane_z:.3}{stock}", depth.0)
+        format!(
+            "{:.3} mm past the part's end face at Z{plane_z:.3}{stock}",
+            depth.0
+        )
     } else {
         format!(
             "{:.3} mm into the {:.3} mm back stock the part keeps at its end face Z{plane_z:.3}",

@@ -49,10 +49,15 @@ pub(super) fn render_tool_list(world: &World, ctx: Option<&str>, out: &mut Strin
                 }
                 out.push_str(&geo);
                 out.push('\n');
-                if let Some(holder) = model::find_by_name(world, &row.tool).and_then(|e| crate::tool_body::drill_chuck::holder(world, &e)) {
+                if let Some(holder) = model::find_by_name(world, &row.tool)
+                    .and_then(|e| crate::tool_body::drill_chuck::holder(world, &e))
+                {
                     out.push_str(&format!("      HOLDER {holder}\n"));
                     if !crate::tool_body::drill_chuck::axial(t.kind) {
-                        out.push_str(&format!("      REVIEW {}\n", crate::tool_body::drill_chuck::SIDE_LOAD));
+                        out.push_str(&format!(
+                            "      REVIEW {}\n",
+                            crate::tool_body::drill_chuck::SIDE_LOAD
+                        ));
                     }
                 }
                 if let Some(line) = catalog_line(&t.catalog) {
@@ -60,7 +65,10 @@ pub(super) fn render_tool_list(world: &World, ctx: Option<&str>, out: &mut Strin
                     out.push('\n');
                 }
             }
-            None => out.push_str(&format!("      (tool '{}' is no longer in the document)\n", row.tool)),
+            None => out.push_str(&format!(
+                "      (tool '{}' is no longer in the document)\n",
+                row.tool
+            )),
         }
     }
     // The total time speaks with tool_list's own voice (setup_minutes:

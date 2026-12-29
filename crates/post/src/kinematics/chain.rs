@@ -138,8 +138,10 @@ fn parallel(a: [f64; 3], b: [f64; 3]) -> bool {
 #[must_use]
 pub fn sign_factor(side: Side, sign: RotarySignConvention) -> f64 {
     match (side, sign) {
-        (Side::Head, RotarySignConvention::ToolRh) | (Side::Table, RotarySignConvention::TableRh) => 1.0,
-        (Side::Head, RotarySignConvention::TableRh) | (Side::Table, RotarySignConvention::ToolRh) => -1.0,
+        (Side::Head, RotarySignConvention::ToolRh)
+        | (Side::Table, RotarySignConvention::TableRh) => 1.0,
+        (Side::Head, RotarySignConvention::TableRh)
+        | (Side::Table, RotarySignConvention::ToolRh) => -1.0,
     }
 }
 
@@ -148,21 +150,30 @@ fn validate_rotary(
     machine_sign: Option<RotarySignConvention>,
 ) -> Result<ChainRotary, KinematicsError> {
     if r.letter.trim().is_empty() {
-        return Err(KinematicsError::ChainShape { message: "a rotary has no letter".to_owned() });
+        return Err(KinematicsError::ChainShape {
+            message: "a rotary has no letter".to_owned(),
+        });
     }
-    let axis = normalize_finite(r.axis, "rotary axis").map_err(|e| KinematicsError::Degenerate {
-        message: format!("axis {}: {e}", r.letter),
-    })?;
+    let axis =
+        normalize_finite(r.axis, "rotary axis").map_err(|e| KinematicsError::Degenerate {
+            message: format!("axis {}: {e}", r.letter),
+        })?;
     let point = finite3(r.point, "rotary point")?;
     if !r.zero_offset_deg.is_finite() {
-        return Err(KinematicsError::NonFiniteInput { field: "zero_offset_deg" });
+        return Err(KinematicsError::NonFiniteInput {
+            field: "zero_offset_deg",
+        });
     }
     let Some(sign) = r.sign.or(machine_sign) else {
-        return Err(KinematicsError::SignUnstated { axis: r.letter.clone() });
+        return Err(KinematicsError::SignUnstated {
+            axis: r.letter.clone(),
+        });
     };
     if let Some((lo, hi)) = r.travel {
         if !lo.is_finite() || !hi.is_finite() {
-            return Err(KinematicsError::NonFiniteInput { field: "rotary travel" });
+            return Err(KinematicsError::NonFiniteInput {
+                field: "rotary travel",
+            });
         }
         if lo > hi {
             return Err(KinematicsError::InvalidConfig {
@@ -213,7 +224,9 @@ impl RotaryChain {
         let r0 = validate_rotary(&spec.rotaries[0], spec.machine_sign)?;
         let r1 = validate_rotary(&spec.rotaries[1], spec.machine_sign)?;
         let spindle_axis = normalize_finite(spec.spindle_axis, "spindle axis").map_err(|e| {
-            KinematicsError::Degenerate { message: format!("spindle axis: {e}") }
+            KinematicsError::Degenerate {
+                message: format!("spindle axis: {e}"),
+            }
         })?;
         let class = match (r0.side, r1.side) {
             (Side::Table, Side::Table) => LayoutClass::TableTable,
@@ -237,7 +250,10 @@ impl RotaryChain {
             && parallel(h.axis, spindle_axis)
         {
             return Err(KinematicsError::Degenerate {
-                message: format!("axis {} is parallel to the spindle and only spins the tool", h.letter),
+                message: format!(
+                    "axis {} is parallel to the spindle and only spins the tool",
+                    h.letter
+                ),
             });
         }
         if class == LayoutClass::TableTable && parallel(r0.axis, spindle_axis) {
@@ -261,7 +277,9 @@ impl RotaryChain {
         let weights = spec.weights;
         if !weights.iter().all(|w| w.is_finite() && *w >= 0.0) || weights[0] + weights[1] <= 0.0 {
             return Err(KinematicsError::InvalidConfig {
-                message: format!("branch weights {weights:?} must be non-negative with a positive sum"),
+                message: format!(
+                    "branch weights {weights:?} must be non-negative with a positive sum"
+                ),
             });
         }
         if !(spec.pole_sin_tol > 0.0 && spec.pole_sin_tol < 1.0) {
@@ -290,11 +308,15 @@ impl RotaryChain {
 
     /// Indices of the table rotaries, from the machine frame toward the part.
     pub(crate) fn table_indices(&self) -> Vec<usize> {
-        (0..2).filter(|&i| self.rotaries[i].side == Side::Table).collect()
+        (0..2)
+            .filter(|&i| self.rotaries[i].side == Side::Table)
+            .collect()
     }
 
     /// Indices of the head rotaries, from the machine frame toward the tool.
     pub(crate) fn head_indices(&self) -> Vec<usize> {
-        (0..2).filter(|&i| self.rotaries[i].side == Side::Head).collect()
+        (0..2)
+            .filter(|&i| self.rotaries[i].side == Side::Head)
+            .collect()
     }
 }

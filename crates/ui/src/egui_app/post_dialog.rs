@@ -17,7 +17,9 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
+use super::post_dialog_tabs::{
+    draw_operations_tab, draw_output_section, draw_program_section, post_verdict,
+};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
@@ -122,9 +124,10 @@ impl PostDialogState {
         let number = if self.program_number.trim().is_empty() {
             None
         } else {
-            let n: u32 = self.program_number.trim().parse().map_err(|_| {
-                "Program number must be an integer between 1 and 9999".to_owned()
-            })?;
+            let n: u32 =
+                self.program_number.trim().parse().map_err(|_| {
+                    "Program number must be an integer between 1 and 9999".to_owned()
+                })?;
             Some(n)
         };
         let trimmed_comment = self.program_comment.trim();
@@ -163,7 +166,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // A refusal stays visible whatever the body's scroll: it stands in the
     // footer's left slot, which the kit pins under the scrolled body.
     let error = dlg.error.clone();
-    let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(ctx.global_style().visuals.panel_fill).error;
+    let error_ink = super::colorvision::palette_of(&state.session_prefs)
+        .text_on(ctx.global_style().visuals.panel_fill)
+        .error;
     // `fields`: Enter belongs to the text fields and never picks Post or
     // Apply. Escape closes an open picker first, then the top window.
     let id = egui::Id::unique("post-dialog");
@@ -178,7 +183,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                 |ui| body(ui, state, &mut dlg),
                 |ui| {
                     if let Some(err) = &error {
-                        ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
+                        ui.add(
+                            egui::Label::new(RichText::new(err).small().color(error_ink)).wrap(),
+                        );
                     }
                 },
             )
@@ -226,17 +233,13 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 }
 
 fn remember_target(state: &mut State, dlg: &PostDialogState) {
-    state.post_last_dir = (!dlg.target_dir.trim().is_empty())
-        .then(|| PathBuf::from(dlg.target_dir.trim()));
-    state.post_last_name = (!dlg.file_name.trim().is_empty())
-        .then(|| dlg.file_name.trim().to_owned());
+    state.post_last_dir =
+        (!dlg.target_dir.trim().is_empty()).then(|| PathBuf::from(dlg.target_dir.trim()));
+    state.post_last_name =
+        (!dlg.file_name.trim().is_empty()).then(|| dlg.file_name.trim().to_owned());
 }
 
-fn queue_post_after_apply(
-    state: &mut State,
-    mut dlg: PostDialogState,
-    edit: PostSettingsEdit,
-) {
+fn queue_post_after_apply(state: &mut State, mut dlg: PostDialogState, edit: PostSettingsEdit) {
     let dir_trim = dlg.target_dir.trim();
     if posting::agie::is_native(&dlg.post) {
         if !posting::agie::valid_name(&dlg.file_name) {
@@ -250,7 +253,9 @@ fn queue_post_after_apply(
             return;
         }
         let parent = if dir_trim.is_empty() {
-            crate::file_dialog::FileDialog::new().set_title("Choose a parent folder for the Agie Wire EDM job").pick_folder()
+            crate::file_dialog::FileDialog::new()
+                .set_title("Choose a parent folder for the Agie Wire EDM job")
+                .pick_folder()
         } else {
             Some(PathBuf::from(dir_trim))
         };
@@ -313,10 +318,7 @@ fn queue_post_after_apply(
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .map(PathBuf::from);
-        state.post_last_name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .map(str::to_owned);
+        state.post_last_name = path.file_name().and_then(|s| s.to_str()).map(str::to_owned);
         state.post_dialog = Some(dlg);
         state.pending.push_back(CommandKind::ApplyPostDialog {
             edit,
@@ -376,9 +378,14 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
                 true,
                 &mut dlg.reset_script,
             );
-            if changed && !dlg.values.iter().all(|(k, v)| {
-                dlg.schema.iter().find(|d| &d.key == k).is_some_and(|d| &d.default == v)
-            }) {
+            if changed
+                && !dlg.values.iter().all(|(k, v)| {
+                    dlg.schema
+                        .iter()
+                        .find(|d| &d.key == k)
+                        .is_some_and(|d| &d.default == v)
+                })
+            {
                 dlg.reset_script = false;
             }
         }

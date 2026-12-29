@@ -7,16 +7,18 @@
 //! perpendicular lead. The dexel block is 40 x 40 mm around the part, top at Z 5.
 
 use camcraft_app::cl::Move;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{cube, Point3};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::links::{Approach, Compensation, Links};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::{simulate, Dexel, SimOp};
-use camcraft_gcode::{parse_with, CutterRadii, ParseOptions};
+use camcraft_app::stock_sim::{Dexel, SimOp, simulate};
+use camcraft_gcode::{CutterRadii, ParseOptions, parse_with};
 
 const TOOL: &str = "EM-0600-4FL";
 const RADIUS: f64 = 3.0;
@@ -47,7 +49,13 @@ fn control_contour() -> OpParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links { approach: Approach { compensation: Compensation::Control, ..Approach::DEFAULT }, ..Links::PLANAR },
+        links: Links {
+            approach: Approach {
+                compensation: Compensation::Control,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        },
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
@@ -59,24 +67,59 @@ fn control_contour() -> OpParams {
 fn generated_centre_path() -> Vec<Move> {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 5.0 }, Default::default()).expect("stock"));
-    h.execute(&world, AddTool::new(&world, TOOL, super::catalog_tool(TOOL)).expect("tool"));
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
-    let op = CreateOperation::new(&world, "Contour1", TOOL, SrcRef::Entity("part".into()), control_contour());
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 100.0,
+                dy: 100.0,
+                dz: 5.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, super::catalog_tool(TOOL)).expect("tool"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
+    let op = CreateOperation::new(
+        &world,
+        "Contour1",
+        TOOL,
+        SrcRef::Entity("part".into()),
+        control_contour(),
+    );
     h.execute(&world, op.expect("contour"));
-    h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Contour1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "Contour1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cache");
-    assert_eq!(cache.path.comps.len(), 2, "the fixture has two compensated levels");
+    assert_eq!(
+        cache.path.comps.len(),
+        2,
+        "the fixture has two compensated levels"
+    );
     cache.path.moves.clone()
 }
 
 /// The golden program expanded to the cutter centre, up to [`LAST_CUT_LINE`].
 fn expanded_golden() -> Vec<Move> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/nc/contour_control_comp.nc");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/nc/contour_control_comp.nc");
     let text = std::fs::read_to_string(path).expect("the golden");
     let mut opts = ParseOptions {
-        cutter_radii: CutterRadii { d_registers: vec![(1, RADIUS)], tool_radii: Vec::new() },
+        cutter_radii: CutterRadii {
+            d_registers: vec![(1, RADIUS)],
+            tool_radii: Vec::new(),
+        },
         ..Default::default()
     };
     // The program starts on the clearance plane over the origin.
@@ -96,7 +139,13 @@ fn expanded_golden() -> Vec<Move> {
 
 fn cut(moves: &[Move]) -> Dexel {
     let mut dex = Dexel::block(-15.0, -15.0, 25.0, 25.0, 5.0, 0.2).expect("dexel block");
-    let op = SimOp { moves, radius: RADIUS, ball: false, cone: None, corner: None };
+    let op = SimOp {
+        moves,
+        radius: RADIUS,
+        ball: false,
+        cone: None,
+        corner: None,
+    };
     simulate(&mut dex, &[op]).expect("simulates");
     dex
 }
@@ -118,6 +167,14 @@ fn the_expanded_g41_golden_removes_the_stock_of_the_generated_centre_path() {
             differ.push((generated.center(k % generated.nx, k / generated.nx), a, b));
         }
     }
-    assert!(cut_cells > 100, "the generated path cuts the block: {cut_cells} cells");
-    assert!(differ.is_empty(), "{} of {cells} cells differ, first: {:?}", differ.len(), differ.first());
+    assert!(
+        cut_cells > 100,
+        "the generated path cuts the block: {cut_cells} cells"
+    );
+    assert!(
+        differ.is_empty(),
+        "{} of {cells} cells differ, first: {:?}",
+        differ.len(),
+        differ.first()
+    );
 }

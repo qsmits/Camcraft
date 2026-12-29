@@ -66,11 +66,17 @@ fn roof_stl(degrees: f64) -> String {
 
 /// The blocking findings of the program check for one job of the issue.
 fn blocking(pattern: &str, degrees: f64, stepover: f64, tolerance: f64) -> Vec<String> {
-    let dir = std::env::temp_dir().join(format!("camcraft-8191-{pattern}-{tolerance}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "camcraft-8191-{pattern}-{tolerance}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("roof.stl");
     std::fs::write(&path, roof_stl(degrees)).expect("write the fixture");
-    let mut c = Client { server: Server::new(), next: 1 };
+    let mut c = Client {
+        server: Server::new(),
+        next: 1,
+    };
     c.ok("import_model", json!({ "path": path.to_string_lossy() }));
     c.ok("set_stock", json!({ "from_model": "roof" }));
     c.ok(
@@ -86,7 +92,11 @@ fn blocking(pattern: &str, degrees: f64, stepover: f64, tolerance: f64) -> Vec<S
                 "feed": 1500.0, "plunge_feed": 300.0 } }),
     );
     let generated = c.ok("generate", json!({ "name": "F1" }));
-    assert_eq!(generated["generated"][0]["blocking"], json!(0), "F1 generates with nothing blocking: {generated}");
+    assert_eq!(
+        generated["generated"][0]["blocking"],
+        json!(0),
+        "F1 generates with nothing blocking: {generated}"
+    );
     let v = c.ok("verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(v["gate"]["skipped"].is_null(), "the program check ran: {v}");
@@ -95,12 +105,21 @@ fn blocking(pattern: &str, degrees: f64, stepover: f64, tolerance: f64) -> Vec<S
         .expect("findings")
         .iter()
         .filter(|f| f["blocks_post"] == json!(true))
-        .map(|f| f["message"].as_str().unwrap_or("a finding with no message").to_string())
+        .map(|f| {
+            f["message"]
+                .as_str()
+                .unwrap_or("a finding with no message")
+                .to_string()
+        })
         .collect()
 }
 
 fn passes(pattern: &str, degrees: f64, stepover: f64) {
-    assert_eq!(blocking(pattern, degrees, stepover, 0.05), Vec::<String>::new(), "{pattern}: no blocking finding");
+    assert_eq!(
+        blocking(pattern, degrees, stepover, 0.05),
+        Vec::<String>::new(),
+        "{pattern}: no blocking finding"
+    );
 }
 
 /// Red before #8191: one cell, 0.01 mm into the part.
@@ -137,5 +156,8 @@ fn a_parallel_finish_of_a_roof_passes_as_before() {
 /// beside a chord's middle can stand twice as deep in it.
 #[test]
 fn the_march_cap_is_half_of_the_program_checks_allowance() {
-    assert_eq!(camcraft_app::finishing3d::MARCH_CHORD_CAP * 2.0, camcraft_app::stock_sim::DEV_TOL);
+    assert_eq!(
+        camcraft_app::finishing3d::MARCH_CHORD_CAP * 2.0,
+        camcraft_app::stock_sim::DEV_TOL
+    );
 }

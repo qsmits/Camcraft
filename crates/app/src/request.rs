@@ -66,12 +66,19 @@ impl From<Unit> for LengthUnit {
 ///   for a named setup, `None` when the document has no setups) and refuse if
 ///   it does not match the active setup that the command would change.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields, remote = "Self")]
+#[serde(
+    tag = "op",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    remote = "Self"
+)]
 pub enum Request {
     // `{}` and not a unit variant: serde ignores the extra fields of a unit variant.
     Undo {},
     Redo {},
-    SetUnits { unit: LengthUnit },
+    SetUnits {
+        unit: LengthUnit,
+    },
     SetStockBox {
         #[serde(deserialize_with = "required_opt")]
         setup: Option<String>,
@@ -119,16 +126,27 @@ pub enum Request {
         flip: [bool; 3],
     },
     ClearMachine {},
-    LoadBuiltinMachine { name: String },
+    LoadBuiltinMachine {
+        name: String,
+    },
     SetToolNumber {
         name: String,
         #[serde(deserialize_with = "required_opt")]
         number: Option<u32>,
     },
-    DeleteTool { name: String },
-    DuplicateTool { name: String },
-    RenameTool { from: String, to: String },
-    DeleteEntity { name: String },
+    DeleteTool {
+        name: String,
+    },
+    DuplicateTool {
+        name: String,
+    },
+    RenameTool {
+        from: String,
+        to: String,
+    },
+    DeleteEntity {
+        name: String,
+    },
     DuplicateModel {
         source: String,
         #[serde(deserialize_with = "required_opt")]
@@ -186,7 +204,10 @@ impl Serialize for Request {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // JSON has no NaN or infinity: they become `null`, and a `null` clears a limit.
         if self.numbers().iter().any(|n| !n.is_finite()) {
-            return Err(serde::ser::Error::custom(format!("{}: a number is not finite, so it cannot be recorded", self.name())));
+            return Err(serde::ser::Error::custom(format!(
+                "{}: a number is not finite, so it cannot be recorded",
+                self.name()
+            )));
         }
         Self::serialize(self, serializer)
     }
@@ -278,31 +299,100 @@ impl Request {
     /// field does not compile until it is named here.
     fn numbers(&self) -> Vec<f64> {
         match self {
-            Request::SetStockBox { setup: _, dx, dy, dz, pos, rot } => [&[*dx, *dy, *dz][..], pos, rot].concat(),
-            Request::SetStockCylinder { setup: _, diameter, height, pos, rot } => [&[*diameter, *height][..], pos, rot].concat(),
+            Request::SetStockBox {
+                setup: _,
+                dx,
+                dy,
+                dz,
+                pos,
+                rot,
+            } => [&[*dx, *dy, *dz][..], pos, rot].concat(),
+            Request::SetStockCylinder {
+                setup: _,
+                diameter,
+                height,
+                pos,
+                rot,
+            } => [&[*diameter, *height][..], pos, rot].concat(),
             Request::SetWcs { setup: _, pos, rot } => [&pos[..], rot].concat(),
-            Request::SetSetupWorkholdingRpm { setup: _, max_rpm } => max_rpm.iter().copied().collect(),
-            Request::SetSetupWcsFromPivot { setup: _, value } => value.iter().flatten().copied().collect(),
-            Request::SetSheetJob { setup: _, job: Some(j) } => {
-                let SheetJob { length, width, thickness, z_zero: _, xy_zero: _, allowance, clamp_clearance } = j;
+            Request::SetSetupWorkholdingRpm { setup: _, max_rpm } => {
+                max_rpm.iter().copied().collect()
+            }
+            Request::SetSetupWcsFromPivot { setup: _, value } => {
+                value.iter().flatten().copied().collect()
+            }
+            Request::SetSheetJob {
+                setup: _,
+                job: Some(j),
+            } => {
+                let SheetJob {
+                    length,
+                    width,
+                    thickness,
+                    z_zero: _,
+                    xy_zero: _,
+                    allowance,
+                    clamp_clearance,
+                } = j;
                 vec![*length, *width, *thickness, *allowance, *clamp_clearance]
             }
-            Request::SetPartInSpindle { setup: _, holding: Some(h) } => {
-                let Holding { h_register: _, stick_out, collet_od } = h;
+            Request::SetPartInSpindle {
+                setup: _,
+                holding: Some(h),
+            } => {
+                let Holding {
+                    h_register: _,
+                    stick_out,
+                    collet_od,
+                } = h;
                 vec![*stick_out, *collet_od]
             }
-            Request::FaceToSize { setup: _, name: _, tool: _, stock, top_z, final_z, stepdown, stepover, climb: _, feed, plunge_feed } => {
+            Request::FaceToSize {
+                setup: _,
+                name: _,
+                tool: _,
+                stock,
+                top_z,
+                final_z,
+                stepdown,
+                stepover,
+                climb: _,
+                feed,
+                plunge_feed,
+            } => {
                 let stated = [*top_z, *final_z, *stepdown, *stepover];
-                stock.iter().flatten().chain(feed).chain(plunge_feed).copied().chain(stated).collect()
+                stock
+                    .iter()
+                    .flatten()
+                    .chain(feed)
+                    .chain(plunge_feed)
+                    .copied()
+                    .chain(stated)
+                    .collect()
             }
-            Request::SetSheetJob { setup: _, job: None }
-            | Request::SetPartInSpindle { setup: _, holding: None }
+            Request::SetSheetJob {
+                setup: _,
+                job: None,
+            }
+            | Request::SetPartInSpindle {
+                setup: _,
+                holding: None,
+            }
             | Request::Undo {}
             | Request::Redo {}
             | Request::SetUnits { unit: _ }
-            | Request::SetStockFromModel { setup: _, source: _ }
-            | Request::SetRawStockOnly { setup: _, raw_only: _ }
-            | Request::SetStockMaterial { setup: _, material: _ }
+            | Request::SetStockFromModel {
+                setup: _,
+                source: _,
+            }
+            | Request::SetRawStockOnly {
+                setup: _,
+                raw_only: _,
+            }
+            | Request::SetStockMaterial {
+                setup: _,
+                material: _,
+            }
             | Request::SetWcsFlip { setup: _, flip: _ }
             | Request::ClearMachine {}
             | Request::LoadBuiltinMachine { name: _ }
@@ -311,8 +401,15 @@ impl Request {
             | Request::DuplicateTool { name: _ }
             | Request::RenameTool { from: _, to: _ }
             | Request::DeleteEntity { name: _ }
-            | Request::DuplicateModel { source: _, new_name: _ }
-            | Request::SetTableStation { setup: _, tool: _, station: _ } => Vec::new(),
+            | Request::DuplicateModel {
+                source: _,
+                new_name: _,
+            }
+            | Request::SetTableStation {
+                setup: _,
+                tool: _,
+                station: _,
+            } => Vec::new(),
         }
     }
 

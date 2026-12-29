@@ -23,23 +23,41 @@ const D: f64 = 8.0;
 const CLEAR: f64 = 5.0;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
     let v = |i: usize| {
-        Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1])
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
     };
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut t = Vec::with_capacity(12);
-    for q in [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)] {
+    for q in [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ] {
         t.extend(q);
     }
     t
@@ -48,7 +66,13 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 fn p3(entry: Entry3D, strategy: PocketStrategy, limit: f64) -> Pocket3DParams {
     Pocket3DParams {
         pass_start: Default::default(),
-        links: Links { approach: Approach { max_engagement: limit, ..Approach::DEFAULT }, ..Links::ROUGH3D },
+        links: Links {
+            approach: Approach {
+                max_engagement: limit,
+                ..Approach::DEFAULT
+            },
+            ..Links::ROUGH3D
+        },
         tool_diameter: D,
         stepover: 3.0,
         stock_to_leave: 0.0,
@@ -80,9 +104,16 @@ fn flat(m: &Move) -> bool {
 /// (and at least one exists).
 fn split_of<'a>(moves: impl Iterator<Item = &'a Move>) -> (f64, bool) {
     let plane: Vec<&Move> = moves.filter(|m| flat(m)).collect();
-    let slowed: f64 = plane.iter().take_while(|m| m.feed == Some(SLOW)).map(|m| xy(m)).sum();
+    let slowed: f64 = plane
+        .iter()
+        .take_while(|m| m.feed == Some(SLOW))
+        .map(|m| xy(m))
+        .sum();
     let rest: Vec<_> = plane.iter().skip_while(|m| m.feed == Some(SLOW)).collect();
-    (slowed, !rest.is_empty() && rest.iter().all(|m| m.feed == Some(FEED)))
+    (
+        slowed,
+        !rest.is_empty() && rest.iter().all(|m| m.feed == Some(FEED)),
+    )
 }
 
 /// The 3-D ladder's levels: each climbs to clearance (the default level
@@ -107,26 +138,64 @@ fn the_3d_ladder_slows_exactly_the_first_diameter_of_each_level() {
             assert!(lv.len() >= 2, "{tag}: {} levels", lv.len());
             for (i, l) in lv.iter().enumerate() {
                 let (slowed, rest_at_feed) = split_of(l.iter());
-                assert!((slowed - D).abs() < 1e-5, "{tag} level {i}: {slowed} mm slowed, want exactly {D}");
-                assert!(rest_at_feed, "{tag} level {i}: the rest of the level is not at the cutting feed");
+                assert!(
+                    (slowed - D).abs() < 1e-5,
+                    "{tag} level {i}: {slowed} mm slowed, want exactly {D}"
+                );
+                assert!(
+                    rest_at_feed,
+                    "{tag} level {i}: the rest of the level is not at the cutting feed"
+                );
             }
             // Nothing else carries the scaled feed but the descents.
-            let slow_flat: f64 = on.moves.iter().filter(|m| flat(m) && m.feed == Some(SLOW)).map(xy).sum();
+            let slow_flat: f64 = on
+                .moves
+                .iter()
+                .filter(|m| flat(m) && m.feed == Some(SLOW))
+                .map(xy)
+                .sum();
             let want = D * lv.len() as f64;
-            assert!((slow_flat - want).abs() < 1e-5, "{tag}: {slow_flat} mm of plane cut slowed, want {want}");
-            assert!(on.notes.iter().any(|n| n.contains("over the 50% limit")), "{tag}: {:?}", on.notes);
+            assert!(
+                (slow_flat - want).abs() < 1e-5,
+                "{tag}: {slow_flat} mm of plane cut slowed, want {want}"
+            );
+            assert!(
+                on.notes.iter().any(|n| n.contains("over the 50% limit")),
+                "{tag}: {:?}",
+                on.notes
+            );
 
             // Off: every plane feed at the cutting feed, nothing scaled.
             let off = pocket3d(&facets, &footprint, &p3(entry, strategy, 0.0)).expect("pocket3d");
-            assert!(off.moves.iter().all(|m| m.feed != Some(SLOW)), "{tag}: limit off slowed a move");
-            assert!(!off.notes.iter().any(|n| n.contains("limit")), "{tag}: {:?}", off.notes);
-            assert!(off.moves.iter().filter(|m| flat(m)).all(|m| m.feed == Some(FEED)), "{tag}: limit off");
+            assert!(
+                off.moves.iter().all(|m| m.feed != Some(SLOW)),
+                "{tag}: limit off slowed a move"
+            );
+            assert!(
+                !off.notes.iter().any(|n| n.contains("limit")),
+                "{tag}: {:?}",
+                off.notes
+            );
+            assert!(
+                off.moves
+                    .iter()
+                    .filter(|m| flat(m))
+                    .all(|m| m.feed == Some(FEED)),
+                "{tag}: limit off"
+            );
             // The same path otherwise: only plane feeds split at the
             // stretch ends (one extra vertex per level at most).
             let other = |t: &Toolpath| t.moves.iter().filter(|m| !flat(m)).count();
-            assert_eq!(other(&on), other(&off), "{tag}: the limit changed more than plane feeds");
+            assert_eq!(
+                other(&on),
+                other(&off),
+                "{tag}: the limit changed more than plane feeds"
+            );
             let (n_on, n_off) = (on.moves.len(), off.moves.len());
-            assert!(n_on >= n_off && n_on <= n_off + lv.len(), "{tag}: {n_on} vs {n_off}");
+            assert!(
+                n_on >= n_off && n_on <= n_off + lv.len(),
+                "{tag}: {n_on} vs {n_off}"
+            );
         }
     }
 }
@@ -138,17 +207,26 @@ fn the_offset_shell_slows_whole_chords_never_less_than_a_diameter() {
     let facets = box_facets([-20.0, -20.0, -20.0], [20.0, 20.0, -10.0]);
     let footprint = rect(-20.0, -20.0, 20.0, 20.0);
     for entry in [Entry3D::Helix, Entry3D::Plunge, Entry3D::Ramp] {
-        let on = pocket3d_offset(&facets, &footprint, &p3(entry, PocketStrategy::Zigzag, 0.5)).expect("shell");
+        let on = pocket3d_offset(&facets, &footprint, &p3(entry, PocketStrategy::Zigzag, 0.5))
+            .expect("shell");
         let lv = levels(&on);
         assert!(lv.len() >= 2, "{entry:?}: {} levels", lv.len());
         for (i, l) in lv.iter().enumerate() {
             let (slowed, rest_at_feed) = split_of(l.iter());
-            assert!((D - 1e-5..D * 1.5).contains(&slowed), "{entry:?} level {i}: {slowed} mm slowed");
+            assert!(
+                (D - 1e-5..D * 1.5).contains(&slowed),
+                "{entry:?} level {i}: {slowed} mm slowed"
+            );
             assert!(rest_at_feed, "{entry:?} level {i}");
         }
-        let off = pocket3d_offset(&facets, &footprint, &p3(entry, PocketStrategy::Zigzag, 0.0)).expect("shell");
+        let off = pocket3d_offset(&facets, &footprint, &p3(entry, PocketStrategy::Zigzag, 0.0))
+            .expect("shell");
         assert!(off.moves.iter().all(|m| m.feed != Some(SLOW)), "{entry:?}");
-        assert_eq!(on.moves.len(), off.moves.len(), "{entry:?}: the shell never splits a chord");
+        assert_eq!(
+            on.moves.len(),
+            off.moves.len(),
+            "{entry:?}: the shell never splits a chord"
+        );
     }
 }
 
@@ -177,12 +255,22 @@ fn the_planar_ladder_still_slows_its_link_and_first_diameter() {
         blend_turns: false,
         links,
     };
-    let on = pocket(&r, &pp(Links { approach: Approach { max_engagement: 0.5, ..Approach::DEFAULT }, ..Links::PLANAR }))
-        .expect("pocket");
+    let on = pocket(
+        &r,
+        &pp(Links {
+            approach: Approach {
+                max_engagement: 0.5,
+                ..Approach::DEFAULT
+            },
+            ..Links::PLANAR
+        }),
+    )
+    .expect("pocket");
     let off = pocket(&r, &pp(Links::PLANAR)).expect("pocket");
     assert!(off.moves.iter().all(|m| m.feed != Some(SLOW)));
     for z in [-2.0, -4.0, -6.0] {
-        let (slowed, rest_at_feed) = split_of(on.moves.iter().filter(|m| m.from.z == z && m.to.z == z));
+        let (slowed, rest_at_feed) =
+            split_of(on.moves.iter().filter(|m| m.from.z == z && m.to.z == z));
         assert!(slowed >= 6.0 - 1e-6, "level {z}: only {slowed} mm slowed");
         assert!(rest_at_feed, "level {z}");
     }

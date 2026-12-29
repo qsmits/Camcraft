@@ -67,14 +67,19 @@ fn band(camera: PreviewCamera, from: u32, to: u32, h: u32) -> PreviewCamera {
 /// A camera that is not finite, an empty frame, or the refusal of the
 /// preview march.
 pub fn trace(shot: &Shot) -> Result<Picture, String> {
-    let camera = shot.turn.camera(shot.camera.preview().ok_or("the camera is not finite")?);
+    let camera = shot
+        .turn
+        .camera(shot.camera.preview().ok_or("the camera is not finite")?);
     // The lamp stands still over the machine, as the eye does.
     let light = shot.turn.to_part(LIGHT);
     let (w, h) = (shot.w, shot.h);
     if w == 0 || h == 0 {
         return Err("the picture has no pixel".to_owned());
     }
-    let threads = available_parallelism().map_or(1, NonZero::get).saturating_sub(1).max(1);
+    let threads = available_parallelism()
+        .map_or(1, NonZero::get)
+        .saturating_sub(1)
+        .max(1);
     let bands = u32::try_from(4 * threads).unwrap_or(1).min(h);
     let row = |i: u32| (u64::from(h) * u64::from(i) / u64::from(bands)) as u32;
     let next = AtomicU32::new(0);
@@ -86,7 +91,14 @@ pub fn trace(shot: &Shot) -> Result<Picture, String> {
                 return done;
             }
             let eye = band(camera, row(i), row(i + 1), h);
-            let seen = shot.stock.stock.preview_lit(None, &eye, light, w, row(i + 1) - row(i), shot.stock.tol);
+            let seen = shot.stock.stock.preview_lit(
+                None,
+                &eye,
+                light,
+                w,
+                row(i + 1) - row(i),
+                shot.stock.tol,
+            );
             done.push((i, seen.map_err(|e| e.to_string())));
         }
     };
@@ -104,10 +116,24 @@ pub fn trace(shot: &Shot) -> Result<Picture, String> {
     for (_, rows) in seen {
         let rows = rows?;
         unresolved += rows.unresolved;
-        let light = |(d, s): (&f64, &f32)| if d.is_finite() { 1 + (s.clamp(0.0, 1.0) * 254.0) as u8 } else { 0 };
+        let light = |(d, s): (&f64, &f32)| {
+            if d.is_finite() {
+                1 + (s.clamp(0.0, 1.0) * 254.0) as u8
+            } else {
+                0
+            }
+        };
         shade.extend(rows.depth.iter().zip(&rows.shade).map(light));
     }
-    Ok(Picture { camera: shot.camera, at: shot.at, frac: shot.frac, w, h, shade, unresolved })
+    Ok(Picture {
+        camera: shot.camera,
+        at: shot.at,
+        frac: shot.frac,
+        w,
+        h,
+        shade,
+        unresolved,
+    })
 }
 
 #[derive(Default)]
@@ -136,8 +162,14 @@ impl Tracer {
     pub fn spawn() -> Result<Self, String> {
         let shared = Arc::new(Shared::default());
         let inner = Arc::clone(&shared);
-        let worker = Builder::new().name("picture".to_owned()).spawn(move || run(&inner)).map_err(|e| format!("the picture thread did not start: {e}"))?;
-        Ok(Self { shared, worker: Some(worker) })
+        let worker = Builder::new()
+            .name("picture".to_owned())
+            .spawn(move || run(&inner))
+            .map_err(|e| format!("the picture thread did not start: {e}"))?;
+        Ok(Self {
+            shared,
+            worker: Some(worker),
+        })
     }
 
     /// Ask for `shot` in place of any request that is not started yet.
@@ -151,8 +183,15 @@ impl Tracer {
     /// The newest picture since the last take. A lost thread is an error.
     pub fn take(&self) -> Option<Result<Picture, String>> {
         let lost = || Err("the picture thread stopped".to_owned());
-        let Ok(mut mail) = self.shared.mail.lock() else { return Some(lost()) };
-        mail.done.take().or_else(|| self.worker.as_ref().is_some_and(JoinHandle::is_finished).then(lost))
+        let Ok(mut mail) = self.shared.mail.lock() else {
+            return Some(lost());
+        };
+        mail.done.take().or_else(|| {
+            self.worker
+                .as_ref()
+                .is_some_and(JoinHandle::is_finished)
+                .then(lost)
+        })
     }
 }
 
@@ -180,7 +219,8 @@ fn next(shared: &Shared) -> Option<Shot> {
 
 fn run(shared: &Shared) {
     while let Some(shot) = next(shared) {
-        let traced = catch_unwind(AssertUnwindSafe(|| trace(&shot))).unwrap_or_else(|_| Err("the picture stopped with an internal error".to_owned()));
+        let traced = catch_unwind(AssertUnwindSafe(|| trace(&shot)))
+            .unwrap_or_else(|_| Err("the picture stopped with an internal error".to_owned()));
         if let Ok(mut mail) = shared.mail.lock() {
             mail.done = Some(traced);
         }

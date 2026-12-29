@@ -50,11 +50,13 @@ impl ToolRecords {
             return Ok(None);
         };
         for (setup, entity) in crate::setup::setups(world) {
-            let used = entity.entity_view(world).try_get::<&crate::schema::SetupDef>(|def| {
-                def.part_in_spindle.as_ref().is_some_and(|mode| {
-                    mode.stations.iter().any(|station| station.tool == name)
-                })
-            });
+            let used = entity
+                .entity_view(world)
+                .try_get::<&crate::schema::SetupDef>(|def| {
+                    def.part_in_spindle.as_ref().is_some_and(|mode| {
+                        mode.stations.iter().any(|station| station.tool == name)
+                    })
+                });
             if used == Some(true) {
                 return Err(CommandError::Invalid(format!(
                     "tool '{name}' has a table station in setup '{setup}' - remove the station before deleting the tool"
@@ -72,9 +74,10 @@ impl ToolRecords {
 
     /// Writes every record back onto a respawned `entity`.
     pub(crate) fn land(&self, world: &World, entity: &Entity) {
-        entity
-            .entity_view(world)
-            .set(ToolDef { tool: self.tool.clone(), number: self.number });
+        entity.entity_view(world).set(ToolDef {
+            tool: self.tool.clone(),
+            number: self.number,
+        });
         crate::tool_body::set_body(world, entity, self.body.as_ref());
         crate::tool_cutter::set_cutter(world, entity, self.cutter.as_ref());
         crate::tool_assembly::set_assembly(world, entity, self.assembly.as_ref());

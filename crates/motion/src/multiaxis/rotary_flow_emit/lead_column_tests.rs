@@ -70,22 +70,39 @@ fn unit(d: Point3) -> Point3 {
 }
 
 fn cross(a: Point3, b: Point3) -> Point3 {
-    Point3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+    Point3::new(
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    )
 }
 
 /// A small plate about `c`, normal to `n`, `w` across.
 fn plate(c: Point3, n: Point3, w: f64) -> Vec<Triangle> {
     let n = unit(n);
-    let seed = if n.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
+    let seed = if n.x.abs() < 0.9 {
+        Point3::new(1.0, 0.0, 0.0)
+    } else {
+        Point3::new(0.0, 1.0, 0.0)
+    };
     let (u, v) = (unit(cross(n, seed)), unit(cross(n, cross(n, seed))));
-    let (a, b, cc, d) = (at(at(c, u, -w), v, -w), at(at(c, u, w), v, -w), at(at(c, u, w), v, w), at(at(c, u, -w), v, w));
+    let (a, b, cc, d) = (
+        at(at(c, u, -w), v, -w),
+        at(at(c, u, w), v, -w),
+        at(at(c, u, w), v, w),
+        at(at(c, u, -w), v, w),
+    );
     vec![Triangle::new(a, b, cc), Triangle::new(a, cc, d)]
 }
 
 fn boxes(f: &[Triangle]) -> Vec<[f64; 6]> {
     f.iter()
         .map(|t| {
-            let (xs, ys, zs) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y], [t.a.z, t.b.z, t.c.z]);
+            let (xs, ys, zs) = (
+                [t.a.x, t.b.x, t.c.x],
+                [t.a.y, t.b.y, t.c.y],
+                [t.a.z, t.b.z, t.c.z],
+            );
             let lo = |v: [f64; 3]| v.iter().copied().fold(f64::INFINITY, f64::min);
             let hi = |v: [f64; 3]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             [lo(xs), lo(ys), lo(zs), hi(xs), hi(ys), hi(zs)]
@@ -95,12 +112,27 @@ fn boxes(f: &[Triangle]) -> Vec<[f64; 6]> {
 
 /// The lead-in onto `pass` about the X axis under `c`, read against
 /// `model` with the column of `tool`.
-fn plan(c: &AxisControl, tool: &Tool, pass: &[Point3], (radius, hop): (f64, f64), model: &[Triangle]) -> Result<LeadPlan, String> {
-    let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
+fn plan(
+    c: &AxisControl,
+    tool: &Tool,
+    pass: &[Point3],
+    (radius, hop): (f64, f64),
+    model: &[Triangle],
+) -> Result<LeadPlan, String> {
+    let ax = Axis {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: Point3::new(1.0, 0.0, 0.0),
+    };
     let b = basis(&ax).map_err(|e| e.to_string())?;
     let r = 0.5 * tool.diameter;
     let bx = boxes(model);
-    let read = LeadRead { radius, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)) };
+    let read = LeadRead {
+        radius,
+        hop,
+        model: (model, &bx),
+        tol: 0.01,
+        column: Some(Body::of(tool)),
+    };
     let mut e = Emitter::new(&ax, &b, c, r, hop, 500.0, 200.0);
     e.aim(pass).map_err(|e| e.to_string())?;
     e.plan_in(read, pass, hop)
@@ -109,11 +141,25 @@ fn plan(c: &AxisControl, tool: &Tool, pass: &[Point3], (radius, hop): (f64, f64)
 /// The lead-out off `pass` about the X axis, the tool held radial at
 /// its end, rising onto the `rise` cylinder; the lead read under the
 /// `hop` cylinder against `model` with the column of `tool`.
-fn plan_out(tool: &Tool, pass: &[Point3], (radius, hop, rise): (f64, f64, f64), model: &[Triangle]) -> Result<LeadPlan, String> {
-    let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
+fn plan_out(
+    tool: &Tool,
+    pass: &[Point3],
+    (radius, hop, rise): (f64, f64, f64),
+    model: &[Triangle],
+) -> Result<LeadPlan, String> {
+    let ax = Axis {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: Point3::new(1.0, 0.0, 0.0),
+    };
     let b = basis(&ax).map_err(|e| e.to_string())?;
     let bx = boxes(model);
-    let read = LeadRead { radius, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)) };
+    let read = LeadRead {
+        radius,
+        hop,
+        model: (model, &bx),
+        tol: 0.01,
+        column: Some(Body::of(tool)),
+    };
     let c = AxisControl::default();
     let mut e = Emitter::new(&ax, &b, &c, 0.5 * tool.diameter, rise, 500.0, 200.0);
     e.held = Some([0.0, 1.0, 0.0]);
@@ -140,16 +186,45 @@ fn stub() -> Tool {
 #[test]
 fn a_plate_over_the_top_of_the_plunge_or_the_lift_is_read() {
     let tool = stub();
-    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    let pass: Vec<Point3> = (0..8)
+        .map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0))
+        .collect();
     let over = |x: f64| plate(Point3::new(x, 29.5, 0.0), Point3::new(0.0, 1.0, 0.0), 0.3);
-    assert!(plan(&AxisControl::default(), &tool, &pass, (2.0, 24.0), &over(-20.0)).is_ok(), "the lead-in plans");
-    let got = plan(&AxisControl::default(), &tool, &pass, (2.0, 24.0), &over(0.0));
+    assert!(
+        plan(
+            &AxisControl::default(),
+            &tool,
+            &pass,
+            (2.0, 24.0),
+            &over(-20.0)
+        )
+        .is_ok(),
+        "the lead-in plans"
+    );
+    let got = plan(
+        &AxisControl::default(),
+        &tool,
+        &pass,
+        (2.0, 24.0),
+        &over(0.0),
+    );
     assert!(got.is_err(), "the plunge's top is not read");
-    assert!(got.err().unwrap_or_default().contains("a face overhangs the lead"));
-    assert!(plan_out(&tool, &pass, (2.0, 24.0, 24.0), &over(-20.0)).is_ok(), "the lead-out plans");
+    assert!(
+        got.err()
+            .unwrap_or_default()
+            .contains("a face overhangs the lead")
+    );
+    assert!(
+        plan_out(&tool, &pass, (2.0, 24.0, 24.0), &over(-20.0)).is_ok(),
+        "the lead-out plans"
+    );
     let got = plan_out(&tool, &pass, (2.0, 24.0, 24.0), &over(3.5));
     assert!(got.is_err(), "the lift's top is not read");
-    assert!(got.err().unwrap_or_default().contains("a face overhangs the lead"));
+    assert!(
+        got.err()
+            .unwrap_or_default()
+            .contains("a face overhangs the lead")
+    );
 }
 
 /// A lead-out that rises past the hop (onto a retract cylinder at R 30)
@@ -157,11 +232,19 @@ fn a_plate_over_the_top_of_the_plunge_or_the_lift_is_read() {
 #[test]
 fn a_lift_past_the_hop_reads_the_tool_up_to_where_it_rises() {
     let tool = stub();
-    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    let pass: Vec<Point3> = (0..8)
+        .map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0))
+        .collect();
     let over = |x: f64| plate(Point3::new(x, 38.0, 0.0), Point3::new(0.0, 1.0, 0.0), 0.3);
-    assert!(plan_out(&tool, &pass, (2.0, 20.0, 30.0), &over(-20.0)).is_ok(), "the lead-out plans");
+    assert!(
+        plan_out(&tool, &pass, (2.0, 20.0, 30.0), &over(-20.0)).is_ok(),
+        "the lead-out plans"
+    );
     let got = plan_out(&tool, &pass, (2.0, 20.0, 30.0), &over(3.5));
-    assert!(got.is_err(), "the column stops at the hop, not at the retract");
+    assert!(
+        got.is_err(),
+        "the column stops at the hop, not at the retract"
+    );
 }
 
 #[test]
@@ -169,20 +252,34 @@ fn a_plate_on_the_upper_flute_of_a_leaned_lead_is_read() {
     // A pass along +X at R 13 (a 6 mm ball on R 10), the tool leaned 60
     // degrees, the hop at R 40: the old read stopped 30 mm up the pose.
     let tool = ball(6.0, 60.0);
-    let c = AxisControl { lead_deg: 60.0, ..AxisControl::default() };
-    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    let c = AxisControl {
+        lead_deg: 60.0,
+        ..AxisControl::default()
+    };
+    let pass: Vec<Point3> = (0..8)
+        .map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0))
+        .collect();
     let free = plan(&c, &tool, &pass, (2.0, 40.0), &[]).expect("with no part the lead plans");
     let up = Point3::new(free.pose[0], free.pose[1], free.pose[2]);
-    assert!(up.y < 0.6, "the pose leans 60 degrees off the radial: {up:?}");
+    assert!(
+        up.y < 0.6,
+        "the pose leans 60 degrees off the radial: {up:?}"
+    );
     // 40 mm up the pose from the join: R 33, under the hop less the
     // ball, 37 mm below the flute top.
     let p = at(pass[0], up, 40.0);
     assert!((p.y * p.y + p.z * p.z).sqrt() < 37.0, "{p:?}");
     let model = plate(p, up, 0.5);
     let got = plan(&c, &tool, &pass, (2.0, 40.0), &model);
-    assert!(got.is_err(), "a plate on the flute axis above the join is not read");
+    assert!(
+        got.is_err(),
+        "a plate on the flute axis above the join is not read"
+    );
     let why = got.err().unwrap_or_default();
-    assert!(why.contains("the tool above it") && why.contains("a face overhangs the lead"), "{why}");
+    assert!(
+        why.contains("the tool above it") && why.contains("a face overhangs the lead"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -191,7 +288,9 @@ fn a_plate_over_the_middle_of_a_lead_chord_is_read() {
     // the pass at the top of the circle.
     let tool = ball(0.5, 30.0);
     let c = AxisControl::default();
-    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 10.25, 0.0)).collect();
+    let pass: Vec<Point3> = (0..8)
+        .map(|k| Point3::new(f64::from(k) * 0.5, 10.25, 0.0))
+        .collect();
     let free = plan(&c, &tool, &pass, (6.0, 24.0), &[]).expect("with no part the lead plans");
     let (a, b) = (free.pts[0], free.pts[1]);
     let chord = (b - a).dot(b - a).sqrt();
@@ -201,7 +300,10 @@ fn a_plate_over_the_middle_of_a_lead_chord_is_read() {
     // 0.35 mm from either end's column (the flute radius is 0.25 mm).
     let model = plate(at(mid, Point3::new(0.0, 1.0, 0.0), 1.0), b - a, 0.05);
     let got = plan(&c, &tool, &pass, (6.0, 24.0), &model);
-    assert!(got.is_err(), "a plate over the middle of a chord is not read");
+    assert!(
+        got.is_err(),
+        "a plate over the middle of a chord is not read"
+    );
     let why = got.err().unwrap_or_default();
     assert!(why.contains("a face overhangs the lead"), "{why}");
 }
@@ -215,11 +317,19 @@ fn a_plate_inside_the_shank_at_the_join_is_not_excused() {
     let mut tool = ball(6.0, 6.0);
     tool.shank_d = 10.0;
     let c = AxisControl::default();
-    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
-    assert!(plan(&c, &tool, &pass, (2.0, 40.0), &[]).is_ok(), "with no part the lead plans");
+    let pass: Vec<Point3> = (0..8)
+        .map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0))
+        .collect();
+    assert!(
+        plan(&c, &tool, &pass, (2.0, 40.0), &[]).is_ok(),
+        "with no part the lead plans"
+    );
     let model = plate(Point3::new(4.5, 16.5, 2.9), Point3::new(0.0, 0.0, 1.0), 0.5);
     let got = plan(&c, &tool, &pass, (2.0, 40.0), &model);
-    assert!(got.is_err(), "a plate 4.94 mm off the 5 mm shank is not read");
+    assert!(
+        got.is_err(),
+        "a plate 4.94 mm off the 5 mm shank is not read"
+    );
     let why = got.err().unwrap_or_default();
     assert!(why.contains("the shank above it comes 4.9406 mm"), "{why}");
 }
@@ -232,8 +342,13 @@ fn a_plate_inside_the_shank_at_the_join_is_not_excused() {
 fn a_wide_holder_past_the_hop_on_a_leaned_lead_is_read() {
     let mut tool = ball(6.0, 40.0);
     (tool.shank_len, tool.holder_d) = (20.0, 32.0);
-    let c = AxisControl { lead_deg: 60.0, ..AxisControl::default() };
-    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    let c = AxisControl {
+        lead_deg: 60.0,
+        ..AxisControl::default()
+    };
+    let pass: Vec<Point3> = (0..8)
+        .map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0))
+        .collect();
     let free = plan(&c, &tool, &pass, (2.0, 40.0), &[]).expect("with no part the lead plans");
     let up = Point3::new(free.pose[0], free.pose[1], free.pose[2]);
     let foot = at(pass[0], up, 57.0);
@@ -241,11 +356,17 @@ fn a_wide_holder_past_the_hop_on_a_leaned_lead_is_read() {
     // 14 mm square off the pose from 60 mm up, on the axis side.
     let inward = unit(Point3::new(up.y * up.x, up.y * up.y - 1.0, 0.0));
     let p = at(at(pass[0], up, 60.0), inward, 14.0);
-    assert!(p.y < 37.0, "the plate stands under the hop less the ball: {p:?}");
+    assert!(
+        p.y < 37.0,
+        "the plate stands under the hop less the ball: {p:?}"
+    );
     let got = plan(&c, &tool, &pass, (2.0, 40.0), &plate(p, up, 0.5));
     assert!(got.is_err(), "the holder's foot over the plate is not read");
     let why = got.err().unwrap_or_default();
-    assert!(why.contains("the holder above it") && why.contains("inside its 16.000 mm radius"), "{why:?}");
+    assert!(
+        why.contains("the holder above it") && why.contains("inside its 16.000 mm radius"),
+        "{why:?}"
+    );
 }
 
 /// The leave kernels' grown tool (`rotary_leave::grown`) keeps the real
@@ -258,7 +379,10 @@ fn the_grown_tool_s_column_keeps_the_flute_top_and_grows_each_band() {
     (t.shank_d, t.shank_len, t.holder_d, t.holder_len) = (1.6, 10.0, 20.0, 30.0);
     let g = super::super::super::rotary_leave::grown(&t, 0.5);
     let got = spans(1.5, 0.0, &crate::verify::Cutter::of(&g), 0.0);
-    assert!(got.contains(&((0.0, 7.0), 1.5, "flute")), "the flute reads to the real top, 7 mm over the centre: {got:?}");
+    assert!(
+        got.contains(&((0.0, 7.0), 1.5, "flute")),
+        "the flute reads to the real top, 7 mm over the centre: {got:?}"
+    );
     assert!(got.contains(&((7.0, 17.0), 1.3, "shank")), "{got:?}");
     assert!(got.contains(&((17.0, 47.0), 10.5, "holder")), "{got:?}");
 }

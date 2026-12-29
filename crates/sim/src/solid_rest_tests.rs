@@ -28,10 +28,30 @@ fn closed_box(z0: f64, z1: f64) -> Vec<Triangle> {
             Triangle::new(q[0], q[2], q[3]),
         ]
     };
-    f.extend(wall([p(-1., -1., z0), p(1., -1., z0), p(1., -1., z1), p(-1., -1., z1)]));
-    f.extend(wall([p(1., -1., z0), p(1., 1., z0), p(1., 1., z1), p(1., -1., z1)]));
-    f.extend(wall([p(1., 1., z0), p(-1., 1., z0), p(-1., 1., z1), p(1., 1., z1)]));
-    f.extend(wall([p(-1., 1., z0), p(-1., -1., z0), p(-1., -1., z1), p(-1., 1., z1)]));
+    f.extend(wall([
+        p(-1., -1., z0),
+        p(1., -1., z0),
+        p(1., -1., z1),
+        p(-1., -1., z1),
+    ]));
+    f.extend(wall([
+        p(1., -1., z0),
+        p(1., 1., z0),
+        p(1., 1., z1),
+        p(1., -1., z1),
+    ]));
+    f.extend(wall([
+        p(1., 1., z0),
+        p(-1., 1., z0),
+        p(-1., 1., z1),
+        p(1., 1., z1),
+    ]));
+    f.extend(wall([
+        p(-1., 1., z0),
+        p(-1., -1., z0),
+        p(-1., -1., z1),
+        p(-1., 1., z1),
+    ]));
     f
 }
 
@@ -49,7 +69,12 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 f.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -177,8 +202,18 @@ fn a_level_facet_crosses_at_exactly_its_height() {
                 match column_crossings(&facets, x, y) {
                     Crossings::Paired(c) => {
                         assert_eq!(c.len(), 2, "({x}, {y})");
-                        assert_eq!(c[0].to_bits(), z0.to_bits(), "({x}, {y}): floor {} vs {z0}", c[0]);
-                        assert_eq!(c[1].to_bits(), z1.to_bits(), "({x}, {y}): top {} vs {z1}", c[1]);
+                        assert_eq!(
+                            c[0].to_bits(),
+                            z0.to_bits(),
+                            "({x}, {y}): floor {} vs {z0}",
+                            c[0]
+                        );
+                        assert_eq!(
+                            c[1].to_bits(),
+                            z1.to_bits(),
+                            "({x}, {y}): top {} vs {z1}",
+                            c[1]
+                        );
                     }
                     Crossings::Open { z } => panic!("({x}, {y}): open {z:?}"),
                 }
@@ -196,9 +231,15 @@ fn revolved_meridian_edge_and_v_root_keep_true_parity() {
     // exposes its downward ceiling as a hidden top.
     let cone = revolve(&[(0.0, 0.0), (10.0, 0.0), (5.0, 40.0), (0.0, 40.0)], 64);
     for (x, y) in [(5.0, 5.0), (-5.0, -5.0), (7.0, 0.0), (0.0, 0.0)] {
-        let ivs = column_crossings(&cone, x, y).intervals().expect("closed cone pairs on meridian and apex");
+        let ivs = column_crossings(&cone, x, y)
+            .intervals()
+            .expect("closed cone pairs on meridian and apex");
         assert_eq!(ivs.len(), 1, "cone at ({x}, {y}): {ivs:?}");
-        assert_eq!(column_crossings(&cone, x, y), column_crossings(&flip(&cone), x, y), "law c at ({x}, {y})");
+        assert_eq!(
+            column_crossings(&cone, x, y),
+            column_crossings(&flip(&cone), x, y),
+            "law c at ({x}, {y})"
+        );
     }
     // A bar with one 60-degree V-groove: on the 45-degree meridian at
     // rho = 4.1719 (inside the groove) the air gap is [lo_flank, hi_flank],
@@ -206,15 +247,41 @@ fn revolved_meridian_edge_and_v_root_keep_true_parity() {
     // ray grazes the root and stays one unbroken solid interval [0, 10].
     let half = 0.92 * 30.0_f64.to_radians().tan();
     let vbar = revolve(
-        &[(0.0, 0.0), (5.0, 0.0), (5.0, 5.0 - half), (4.08, 5.0), (5.0, 5.0 + half), (5.0, 10.0), (0.0, 10.0)],
+        &[
+            (0.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 5.0 - half),
+            (4.08, 5.0),
+            (5.0, 5.0 + half),
+            (5.0, 10.0),
+            (0.0, 10.0),
+        ],
         64,
     );
-    let ivs = column_crossings(&vbar, -2.95, -2.95).intervals().expect("vbar on 45-degree meridian");
-    assert_eq!(ivs.len(), 2, "two solid teeth, one air groove between them: {ivs:?}");
-    assert!(ivs[0].1 < 5.0 && ivs[1].0 > 5.0, "lower flank exits before 5, upper re-enters after 5: {ivs:?}");
-    let root = column_crossings(&vbar, 4.08, 0.0).intervals().expect("grazing V-root stays solid");
-    assert_eq!(root, vec![(0.0, 10.0)], "grazing V-root does not split the solid");
-    assert_eq!(column_crossings(&vbar, -2.95, -2.95), column_crossings(&flip(&vbar), -2.95, -2.95));
+    let ivs = column_crossings(&vbar, -2.95, -2.95)
+        .intervals()
+        .expect("vbar on 45-degree meridian");
+    assert_eq!(
+        ivs.len(),
+        2,
+        "two solid teeth, one air groove between them: {ivs:?}"
+    );
+    assert!(
+        ivs[0].1 < 5.0 && ivs[1].0 > 5.0,
+        "lower flank exits before 5, upper re-enters after 5: {ivs:?}"
+    );
+    let root = column_crossings(&vbar, 4.08, 0.0)
+        .intervals()
+        .expect("grazing V-root stays solid");
+    assert_eq!(
+        root,
+        vec![(0.0, 10.0)],
+        "grazing V-root does not split the solid"
+    );
+    assert_eq!(
+        column_crossings(&vbar, -2.95, -2.95),
+        column_crossings(&flip(&vbar), -2.95, -2.95)
+    );
 }
 
 #[test]

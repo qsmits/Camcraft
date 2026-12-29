@@ -125,7 +125,14 @@ impl FlatLaw {
     /// The flats of `facets` about `ax` for a ball of radius `r` at
     /// chord tolerance `tol`, or `None` when no face qualifies, or the
     /// frame is shifted, or the control leans the tool.
-    pub(super) fn of(facets: &[Triangle], ax: &Axis, b: &Basis, r: f64, tol: f64, c: &AxisControl) -> Option<Self> {
+    pub(super) fn of(
+        facets: &[Triangle],
+        ax: &Axis,
+        b: &Basis,
+        r: f64,
+        tol: f64,
+        c: &AxisControl,
+    ) -> Option<Self> {
         if b.shift != 0.0 || c.lead_deg != 0.0 || c.lag_deg != 0.0 || !(r > 0.0 && tol > 0.0) {
             return None;
         }
@@ -152,17 +159,37 @@ impl FlatLaw {
                 lo = lo.min(rel(v));
                 hi = hi.max(rel(v));
             }
-            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) || lifts(facets, ax, seed, z0, z1, tol) {
+            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol)
+                || lifts(facets, ax, seed, z0, z1, tol)
+            {
                 continue;
             }
             // Hold over the longest run whole within a cap, on its
             // narrowest section: never past the face's edge.
-            let Some((z0, z1, lo, hi)) = steady(&tris, ax, &rel, &|p| ax.dir.cross(seed.n).dot(p - ax.origin), (lo, hi), cap).filter(|s| s.1 - s.0 > tol && s.3 - s.2 > cap) else {
+            let Some((z0, z1, lo, hi)) = steady(
+                &tris,
+                ax,
+                &rel,
+                &|p| ax.dir.cross(seed.n).dot(p - ax.origin),
+                (lo, hi),
+                cap,
+            )
+            .filter(|s| s.1 - s.0 > tol && s.3 - s.2 > cap) else {
                 continue;
             };
             let pose = radial(b, seed.phi)?;
             let za = r.min(0.5 * (z1 - z0));
-            flats.push(Flat { phi: seed.phi, lo, hi, dl: 0.0, dh: 0.0, z0, z1, za, pose });
+            flats.push(Flat {
+                phi: seed.phi,
+                lo,
+                hi,
+                dl: 0.0,
+                dh: 0.0,
+                z0,
+                z1,
+                za,
+                pose,
+            });
         }
         // The room on each side of a flat: the ground to the nearest
         // other flat's span. A blend takes at most half of it, so two
@@ -183,9 +210,16 @@ impl FlatLaw {
                 left = left.min((a0 - b1).rem_euclid(TAU));
                 right = right.min((b0 - a1).rem_euclid(TAU));
             }
-            let (dl, dh) = ((-f.lo).max(cap).min(0.5 * left), f.hi.max(cap).min(0.5 * right));
+            let (dl, dh) = (
+                (-f.lo).max(cap).min(0.5 * left),
+                f.hi.max(cap).min(0.5 * right),
+            );
             if dl >= cap && dh >= cap {
-                keep.push(Flat { dl, dh, ..f.clone() });
+                keep.push(Flat {
+                    dl,
+                    dh,
+                    ..f.clone()
+                });
             }
         }
         let flats = keep;
@@ -241,9 +275,27 @@ impl FlatLaw {
 /// flat-face law of a ball of radius `r` when `flats` (a floored level
 /// plans on the radial, `rotary_ladder`). The flat-tool seat (#7523)
 /// reads the poses of this same law.
-pub(super) fn planned_basis(facets: &[Triangle], ax: &Axis, p: &super::RotaryFlowParams<'_>, r: f64, c: &AxisControl, flats: bool) -> Result<Basis, crate::machining2d::GenError> {
-    let mut basis = Basis { shift: p.lateral_shift, ..super::rotary_flow_unwrap::basis(ax)? };
-    basis.flats = FlatLaw::of(facets, ax, &basis, r, crate::machining2d::ARC_FIT_TOL.min(p.tolerance), c).filter(|_| flats);
+pub(super) fn planned_basis(
+    facets: &[Triangle],
+    ax: &Axis,
+    p: &super::RotaryFlowParams<'_>,
+    r: f64,
+    c: &AxisControl,
+    flats: bool,
+) -> Result<Basis, crate::machining2d::GenError> {
+    let mut basis = Basis {
+        shift: p.lateral_shift,
+        ..super::rotary_flow_unwrap::basis(ax)?
+    };
+    basis.flats = FlatLaw::of(
+        facets,
+        ax,
+        &basis,
+        r,
+        crate::machining2d::ARC_FIT_TOL.min(p.tolerance),
+        c,
+    )
+    .filter(|_| flats);
     Ok(basis)
 }
 
@@ -299,7 +351,9 @@ fn group(cands: &[Cand], facets: &[Triangle], ax: &Axis, dev: f64) -> Vec<Vec<us
         let fits = |g: &Vec<usize>| {
             let s = &cands[g[0]];
             wrap(c.phi - s.phi).abs() <= NEAR
-                && [t.a, t.b, t.c].iter().all(|&v| (s.n.dot(v - ax.origin) - s.h).abs() <= dev)
+                && [t.a, t.b, t.c]
+                    .iter()
+                    .all(|&v| (s.n.dot(v - ax.origin) - s.h).abs() <= dev)
         };
         // The seeds are sorted by azimuth: past NEAR behind, no seed fits.
         let at = groups
@@ -330,10 +384,15 @@ fn group(cands: &[Cand], facets: &[Triangle], ax: &Axis, dev: f64) -> Vec<Vec<us
             wrap(cands[hi[0]].phi - s.phi).abs() <= NEAR
                 && hi.iter().all(|&k| {
                     let t = &facets[cands[k].f];
-                    [t.a, t.b, t.c].iter().all(|&v| (s.n.dot(v - ax.origin) - s.h).abs() <= dev)
+                    [t.a, t.b, t.c]
+                        .iter()
+                        .all(|&v| (s.n.dot(v - ax.origin) - s.h).abs() <= dev)
                 })
         };
-        if let Some(j) = (0..i).take_while(|&j| cands[groups[j][0]].phi <= -PI + NEAR).find(|&j| holds(&groups[j])) {
+        if let Some(j) = (0..i)
+            .take_while(|&j| cands[groups[j][0]].phi <= -PI + NEAR)
+            .find(|&j| holds(&groups[j]))
+        {
             let moved = groups.remove(i);
             groups[j].extend(moved);
         }

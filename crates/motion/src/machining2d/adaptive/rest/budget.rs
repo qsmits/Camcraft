@@ -40,7 +40,10 @@ pub(super) struct Travel {
 /// in cut, the rest is air.
 pub(super) fn travel(mut stock: Raster, chains: &[Vec<Point2>], r: f64, graze: f64) -> Travel {
     let cell = stock.h * stock.h;
-    let mut t = Travel { hops: chains.len().saturating_sub(1), ..Travel::default() };
+    let mut t = Travel {
+        hops: chains.len().saturating_sub(1),
+        ..Travel::default()
+    };
     for chain in chains {
         if let Some(&s) = chain.first() {
             stock.cut_count(s, s, r);
@@ -62,7 +65,10 @@ pub(super) fn travel(mut stock: Raster, chains: &[Vec<Point2>], r: f64, graze: f
 /// the budget, refused by name past it.
 pub(super) fn check(t: &Travel, areas: usize, z: f64) -> Result<(), GenError> {
     let why = if t.air > REST_NONCUT_PER_CUT * t.cut {
-        format!("would feed {:.0} mm out of cut for {:.0} mm in cut (over {REST_NONCUT_PER_CUT:.1}x)", t.air, t.cut)
+        format!(
+            "would feed {:.0} mm out of cut for {:.0} mm in cut (over {REST_NONCUT_PER_CUT:.1}x)",
+            t.air, t.cut
+        )
     } else if t.hops > hop_budget(areas) {
         format!(
             "would reach {} passes by a retract (over {}: one for each of its {areas} rest areas after the first, and {HOP_BUDGET} more)",
@@ -72,7 +78,9 @@ pub(super) fn check(t: &Travel, areas: usize, z: f64) -> Result<(), GenError> {
     } else {
         return Ok(());
     };
-    Err(GenError::Invalid(format!("rest Adaptive at Z{z:.3} {why} - choose Waterline or Offset rings")))
+    Err(GenError::Invalid(format!(
+        "rest Adaptive at Z{z:.3} {why} - choose Waterline or Offset rings"
+    )))
 }
 
 /// Retract hops a depth may take: one to each rest area after the

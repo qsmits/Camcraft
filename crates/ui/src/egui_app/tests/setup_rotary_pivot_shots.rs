@@ -18,25 +18,33 @@ fn shot(h: &mut H, out: &std::path::Path, name: &str) {
     // No hover tip over the rows: the pointer leaves the window.
     h.input_mut().events.push(Event::PointerGone);
     h.run_steps(4);
-    h.render().expect("render").save(out.join(name)).expect("save image");
+    h.render()
+        .expect("render")
+        .save(out.join(name))
+        .expect("save image");
 }
 
 fn type_into(h: &mut H, axis: &str, text: &str) {
     let name = field_name(axis);
-    h.get_by_role_and_label(Role::SpinButton, &name).scroll_to_me();
+    h.get_by_role_and_label(Role::SpinButton, &name)
+        .scroll_to_me();
     h.run_steps(3);
     h.get_by_role_and_label(Role::SpinButton, &name).click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run();
-    h.get_by_role_and_label(Role::SpinButton, &name).type_text(text);
+    h.get_by_role_and_label(Role::SpinButton, &name)
+        .type_text(text);
     h.run();
     h.key_press(Key::Enter);
     h.run_steps(3);
 }
 
 fn post(h: &mut H, out: &std::path::Path) {
-    h.state_mut().state.pending.push_back(CommandKind::PostProgramFile(out.to_path_buf()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::PostProgramFile(out.to_path_buf()));
     h.run_steps(4);
 }
 
@@ -44,10 +52,14 @@ fn post(h: &mut H, out: &std::path::Path) {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_5465_SHOTS_OUT"]
 fn render_wcs_from_pivot_evidence_5465() {
     let _gpu = crate::headless_gpu::gpu_guard();
-    let Some(out) = std::env::var_os("CAMCRAFT_5465_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let Some(out) = std::env::var_os("CAMCRAFT_5465_SHOTS_OUT").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
     let _ = std::fs::create_dir_all(&out);
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let text = std::fs::read_to_string(root.join("examples/first-4axis-part.camproj")).expect("the shipped example");
+    let text = std::fs::read_to_string(root.join("examples/first-4axis-part.camproj"))
+        .expect("the shipped example");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("the example parses");
     if let Some(s) = doc["entities"]
         .as_array_mut()
@@ -57,17 +69,29 @@ fn render_wcs_from_pivot_evidence_5465() {
         s.remove("wcs_from_pivot");
     }
     let project = out.join("no-pivot.camproj.tmp");
-    std::fs::write(&project, serde_json::to_string_pretty(&doc).expect("json")).expect("write the project");
+    std::fs::write(&project, serde_json::to_string_pretty(&doc).expect("json"))
+        .expect("write the project");
     let nc = out.join("first-4axis-part.nc.tmp");
     for theme in ["dark", "light"] {
         let _ = std::fs::remove_file(&nc);
-        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1024.0)).build_ui_state(frame, ShellUi::seeded());
-        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
-        h.state_mut().state.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1366.0, 1024.0))
+            .build_ui_state(frame, ShellUi::seeded());
+        theme_set(
+            &mut h.state_mut().state.session_prefs,
+            &ThemeRef::Named(theme.to_owned()),
+        );
+        h.state_mut()
+            .state
+            .pending
+            .push_back(CommandKind::OpenProjectFile(project.clone()));
         h.run_steps(4);
         post(&mut h, &nc);
         shot(&mut h, &out, &format!("{theme}-1-post-refused.png"));
-        crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
+        crate::actions::target(
+            &mut h.state_mut().state,
+            UiTarget::SetupNode("Setup1".into(), SetupPage::Machine),
+        );
         h.run_steps(3);
         h.get_by_label(STATE_PIVOT).scroll_to_me();
         shot(&mut h, &out, &format!("{theme}-2-not-stated.png"));

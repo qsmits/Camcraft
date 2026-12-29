@@ -23,11 +23,11 @@ mod op;
 mod shape;
 mod walls;
 
-pub use create::{plan_operation, Planned};
+pub use create::{Planned, plan_operation};
 pub use op::{op_kind_of, operation_for};
 
 use crate::geo2d::Point2;
-use crate::geometry::feature::{face_rings, FaceId, FaceKind};
+use crate::geometry::feature::{FaceId, FaceKind, face_rings};
 use crate::model;
 use flecs_ecs::prelude::World;
 
@@ -117,7 +117,9 @@ pub fn pockets_of(world: &World, name: &str) -> Result<Vec<Pocket>, String> {
     // so a body whose outside cannot be trusted is refused first - an
     // inside-out cube otherwise reads its own outline as a part-deep
     // pocket. The verdict is #387's, the one the pick tools ask.
-    let all: Vec<u32> = (0..tris.len()).filter_map(|i| u32::try_from(i).ok()).collect();
+    let all: Vec<u32> = (0..tris.len())
+        .filter_map(|i| u32::try_from(i).ok())
+        .collect();
     let verdict = crate::pick::winding::verdict_for(&crate::pick::winding::winding_of(&tris), &all);
     if let Some(why) = winding_refusal(verdict) {
         return Err(format!("'{name}' {why}"));
@@ -134,7 +136,9 @@ pub fn pockets_of(world: &World, name: &str) -> Result<Vec<Pocket>, String> {
     };
     let mesh = walls::Mesh::new(&tris, &loc);
     if mesh.usable == 0 {
-        return Err(format!("'{name}' has no usable facets (every one degenerate or non-finite)"));
+        return Err(format!(
+            "'{name}' has no usable facets (every one degenerate or non-finite)"
+        ));
     }
     let features = model::features_of_local(&tris);
     let mut out = Vec::new();
@@ -153,7 +157,10 @@ pub fn pockets_of(world: &World, name: &str) -> Result<Vec<Pocket>, String> {
         // #2440: only material above the floor inside an inner ring (a
         // boss, also one deep in a recess) breaks a slot; a hole drilled
         // through its floor does not change the channel.
-        let bosses = inner.iter().filter(|l| mesh.rises_from(&features, fi, face, l, floor.z)).count();
+        let bosses = inner
+            .iter()
+            .filter(|l| mesh.rises_from(&features, fi, face, l, floor.z))
+            .count();
         if let Some(p) = shape::classify(name, face.id, floor, bosses, inner.len() - bosses) {
             out.push(p);
         }
@@ -161,8 +168,18 @@ pub fn pockets_of(world: &World, name: &str) -> Result<Vec<Pocket>, String> {
     out.sort_by(|a, b| {
         a.floor_z
             .total_cmp(&b.floor_z)
-            .then(a.boundary.first().map_or(0.0, |p| p.x).total_cmp(&b.boundary.first().map_or(0.0, |p| p.x)))
-            .then(a.boundary.first().map_or(0.0, |p| p.y).total_cmp(&b.boundary.first().map_or(0.0, |p| p.y)))
+            .then(
+                a.boundary
+                    .first()
+                    .map_or(0.0, |p| p.x)
+                    .total_cmp(&b.boundary.first().map_or(0.0, |p| p.x)),
+            )
+            .then(
+                a.boundary
+                    .first()
+                    .map_or(0.0, |p| p.y)
+                    .total_cmp(&b.boundary.first().map_or(0.0, |p| p.y)),
+            )
     });
     Ok(out)
 }

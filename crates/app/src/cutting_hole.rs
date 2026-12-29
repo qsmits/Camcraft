@@ -32,21 +32,30 @@ pub struct HolePlan {
 /// The hole-making tools the drill table speaks for.
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
-    matches!(kind, ToolKind::Drill | ToolKind::SpotDrill | ToolKind::CenterDrill)
+    matches!(
+        kind,
+        ToolKind::Drill | ToolKind::SpotDrill | ToolKind::CenterDrill
+    )
 }
 
 /// The diameter whose chip the feed per revolution is read at: the tool's
 /// own, but a center drill's PILOT - the weak part - not its body.
 #[must_use]
 pub fn feed_diameter(tool: &Tool) -> f64 {
-    if tool.kind == ToolKind::CenterDrill { tool.tip_diameter } else { tool.diameter }
+    if tool.kind == ToolKind::CenterDrill {
+        tool.tip_diameter
+    } else {
+        tool.diameter
+    }
 }
 
 /// The two feed fields of a Drill operation: the cutting feed and the
 /// plunge feed the cycles send. `None` for every other kind.
 pub fn hole_feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     match p {
-        OpParams::Drill { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
+        OpParams::Drill {
+            feed, plunge_feed, ..
+        } => Some((feed, plunge_feed)),
         _ => None,
     }
 }
@@ -106,15 +115,21 @@ pub fn compute(
     machine: Option<&crate::machine::Machine>,
 ) -> Result<Suggestion, String> {
     if !tabulated(tool.kind) {
-        return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
+        return Err(format!(
+            "the cutting-data table does not speak for a {}",
+            tool.kind
+        ));
     }
     let d = tool.diameter;
     if !(d.is_finite() && d > 0.0) {
-        return Err(format!("tool {tool_name} has invalid diameter {d} mm (must be positive and finite)"));
+        return Err(format!(
+            "tool {tool_name} has invalid diameter {d} mm (must be positive and finite)"
+        ));
     }
     let fd = feed_diameter(tool);
-    let mut frev = drill_data::feed_per_rev(material, tm, fd)
-        .ok_or_else(|| format!("tool {tool_name} has no usable diameter {fd} mm to read a feed at"))?;
+    let mut frev = drill_data::feed_per_rev(material, tm, fd).ok_or_else(|| {
+        format!("tool {tool_name} has no usable diameter {fd} mm to read a feed at")
+    })?;
     if tool.kind == ToolKind::SpotDrill {
         frev *= drill_data::SPOT_FEED_SHARE;
     }
@@ -123,7 +138,9 @@ pub fn compute(
     let mut notes = Vec::new();
     let mut rpm = camcraft_tools::cutting::rpm_for(vc, d).round();
     if !rpm.is_finite() || rpm < 1.0 {
-        return Err(format!("tool {tool_name} diameter {d} mm gives no usable spindle speed"));
+        return Err(format!(
+            "tool {tool_name} diameter {d} mm gives no usable spindle speed"
+        ));
     }
     if let Some(m) = machine {
         if let Some(hi) = m.spindle_max
@@ -135,16 +152,22 @@ pub fn compute(
         if let Some(lo) = m.spindle_min
             && rpm < lo
         {
-            notes.push(format!("{rpm:.0} rpm raised to the machine's minimum {lo:.0}"));
+            notes.push(format!(
+                "{rpm:.0} rpm raised to the machine's minimum {lo:.0}"
+            ));
             rpm = lo.ceil();
         }
     }
     if !(rpm.is_finite() && rpm >= 1.0) {
-        return Err(format!("the machine's limits leave no spindle speed ({rpm})"));
+        return Err(format!(
+            "the machine's limits leave no spindle speed ({rpm})"
+        ));
     }
     let mut feed = (frev * rpm).round();
     if !feed.is_finite() || feed < 1.0 {
-        return Err(format!("tool {tool_name} gives no usable feed ({feed} mm/min)"));
+        return Err(format!(
+            "tool {tool_name} gives no usable feed ({feed} mm/min)"
+        ));
     }
     if let Some(ceil) = machine.and_then(|m| m.feed_ceiling([0.0, 0.0, 1.0]))
         && feed > ceil
@@ -163,6 +186,9 @@ pub fn compute(
         feed,
         notes,
         turning: None,
-        hole: Some(HolePlan { diameter: fd, plunge_feed: feed }),
+        hole: Some(HolePlan {
+            diameter: fd,
+            plunge_feed: feed,
+        }),
     })
 }

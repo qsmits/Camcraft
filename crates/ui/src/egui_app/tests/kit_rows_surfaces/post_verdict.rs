@@ -15,8 +15,8 @@ use super::super::structural::painted;
 use super::super::*;
 use crate::egui_app::issues_card::rows::{self, Level};
 use crate::egui_app::post_dialog::PostDialogTab;
-use crate::egui_app::post_dialog_tabs::post_verdict::{self, Verdict};
 use crate::egui_app::post_dialog_tabs::op_status_label;
+use crate::egui_app::post_dialog_tabs::post_verdict::{self, Verdict};
 use crate::operation_state::Word;
 
 fn to_tab(h: &mut H, tab: PostDialogTab) {
@@ -28,7 +28,10 @@ fn to_tab(h: &mut H, tab: PostDialogTab) {
 }
 
 fn open(h: &mut H, tab: PostDialogTab) {
-    h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::PostProgramDialog);
     h.run_steps(2);
     to_tab(h, tab);
 }
@@ -81,19 +84,41 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     let mut h = seeded();
     let why = real_post(&h).expect_err("the seed is refused");
     assert_eq!(hold(&h), Err(why.clone()), "the dry hold is the post's");
-    assert!(matches!(verdict(&h), Verdict::Failed { .. }), "{:?}", verdict(&h));
+    assert!(
+        matches!(verdict(&h), Verdict::Failed { .. }),
+        "{:?}",
+        verdict(&h)
+    );
     open(&mut h, PostDialogTab::Settings);
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     assert!(has(&h, "Refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
-    assert!(!texts(&h).iter().any(|t| t.starts_with("Contour1:") || t.starts_with("post blocked")), "no reason in the dialog: {:?}", texts(&h));
-    assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.'))), "the card has the hold's text");
-    let Some(button) = h.query_by_role_and_label(egui::accesskit::Role::Button, "See Issues") else { panic!("{:?}", texts(&h)) };
+    assert!(
+        !texts(&h)
+            .iter()
+            .any(|t| t.starts_with("Contour1:") || t.starts_with("post blocked")),
+        "no reason in the dialog: {:?}",
+        texts(&h)
+    );
+    assert!(
+        issues(&h).iter().any(|r| r.level == Level::Failed
+            && r.cause.contains(
+                crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.')
+            )),
+        "the card has the hold's text"
+    );
+    let Some(button) = h.query_by_role_and_label(egui::accesskit::Role::Button, "See Issues")
+    else {
+        panic!("{:?}", texts(&h))
+    };
     button.click();
     h.run_steps(3);
-    assert!(h.state().state.issues_view.selected.is_some(), "the card opened");
+    assert!(
+        h.state().state.issues_view.selected.is_some(),
+        "the card opened"
+    );
 }
 
 /// A stale operation: the program was not judged. Not run, Needs regenerate, no Ready.
@@ -104,9 +129,17 @@ fn a_stale_program_reads_not_run_and_the_row_reads_needs_regenerate() {
     assert_eq!(verdict(&h), Verdict::NotRun { ops: 1 });
     assert!(real_post(&h).is_err(), "the hold refuses it too");
     open(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
+    assert!(
+        has(&h, "Verification: not run - 1 operation not generated"),
+        "{:?}",
+        texts(&h)
+    );
     assert!(has(&h, "Needs regenerate"), "{:?}", texts(&h));
-    assert!(!has(&h, "Ready") && !has(&h, "See Issues"), "{:?}", texts(&h));
+    assert!(
+        !has(&h, "Ready") && !has(&h, "See Issues"),
+        "{:?}",
+        texts(&h)
+    );
 }
 
 /// An operation with no toolpath: not run, Never generated, no Ready.
@@ -118,15 +151,24 @@ fn an_ungenerated_program_reads_not_run_and_the_row_reads_never_generated() {
         let e = model::find_by_name(w, "Contour1").expect("op");
         let mut path = model::toolpath_of(w, &e).expect("generated").path.clone();
         path.moves.clear();
-        e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
+        e.entity_view(w)
+            .set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
     }
     h.state_mut().state.doc_version += 1;
     assert_eq!(verdict(&h), Verdict::NotRun { ops: 1 });
     assert!(real_post(&h).is_err());
     open(&mut h, PostDialogTab::Settings);
-    assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
+    assert!(
+        has(&h, "Verification: not run - 1 operation not generated"),
+        "{:?}",
+        texts(&h)
+    );
     to_tab(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Never generated") && !has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(
+        has(&h, "Never generated") && !has(&h, "Ready"),
+        "{:?}",
+        texts(&h)
+    );
 }
 
 /// After a corrected job: the hold lets it through with every check run,
@@ -135,7 +177,11 @@ fn an_ungenerated_program_reads_not_run_and_the_row_reads_never_generated() {
 fn a_corrected_program_reads_passed_and_its_rows_read_up_to_date() {
     let mut h = seeded();
     generate_shallow(&mut h);
-    assert_eq!(real_post(&h), Ok(None), "the corrected seed posts, every check run");
+    assert_eq!(
+        real_post(&h),
+        Ok(None),
+        "the corrected seed posts, every check run"
+    );
     assert_eq!(hold(&h), Ok(None), "the dry hold is the post's");
     assert_eq!(verdict(&h), Verdict::Passed);
     open(&mut h, PostDialogTab::Operations);
@@ -158,8 +204,19 @@ fn an_unapplied_change_reads_not_run_and_no_row_says_ready() {
         None => panic!("the Post dialog is open"),
     }
     h.run_steps(3);
-    assert!(has(&h, "Verification: not run - apply the changes to check them"), "{:?}", texts(&h));
-    assert!(has(&h, "Up to date") && !has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(
+        has(
+            &h,
+            "Verification: not run - apply the changes to check them"
+        ),
+        "{:?}",
+        texts(&h)
+    );
+    assert!(
+        has(&h, "Up to date") && !has(&h, "Ready"),
+        "{:?}",
+        texts(&h)
+    );
 }
 
 /// A gouge only the program's gate finds: the hold refuses, the row
@@ -179,28 +236,51 @@ fn a_gate_refusal_is_failed_and_no_row_says_ready() {
                 a.center.x += 4.0;
             }
         }
-        e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
+        e.entity_view(w)
+            .set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
     }
     h.state_mut().state.doc_version += 1;
     let why = real_post(&h).expect_err("the gate refuses the gouge");
     assert!(why.contains("gouge:"), "{why}");
-    assert!(matches!(verdict(&h), Verdict::Failed { .. }), "{:?}", verdict(&h));
+    assert!(
+        matches!(verdict(&h), Verdict::Failed { .. }),
+        "{:?}",
+        verdict(&h)
+    );
     open(&mut h, PostDialogTab::Operations);
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
-    assert!(!texts(&h).iter().any(|t| t.contains("gouge:")), "the reason is the card's: {:?}", texts(&h));
-    assert!(has(&h, "Up to date"), "the row claims no check: {:?}", texts(&h));
+    assert!(
+        !texts(&h).iter().any(|t| t.contains("gouge:")),
+        "the reason is the card's: {:?}",
+        texts(&h)
+    );
+    assert!(
+        has(&h, "Up to date"),
+        "the row claims no check: {:?}",
+        texts(&h)
+    );
     assert!(!has(&h, "Ready") && !has(&h, "Refused"), "{:?}", texts(&h));
-    assert!(issues(&h).iter().any(|r| r.cause.contains("gouge:")), "the card names it");
+    assert!(
+        issues(&h).iter().any(|r| r.cause.contains("gouge:")),
+        "the card names it"
+    );
 }
 
 /// An operation whose tool is gone: the row says Refused, the hold refuses.
 #[test]
 fn a_blocked_operation_reads_failed_and_the_row_reads_refused() {
     let mut h = seeded();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
     h.run_steps(3);
     assert!(real_post(&h).is_err());
-    assert!(hold(&h).is_err() && !verdict(&h).passed(), "{:?}", verdict(&h));
+    assert!(
+        hold(&h).is_err() && !verdict(&h).passed(),
+        "{:?}",
+        verdict(&h)
+    );
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, "Refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
@@ -212,8 +292,23 @@ fn cube(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
         let pick = |b: usize, k: usize| if i & b == 0 { lo[k] } else { hi[k] };
         Point3::new(pick(1, 0), pick(2, 1), pick(4, 2))
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-    quads.iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    quads
+        .iter()
+        .flat_map(|q| {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
+                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
+            ]
+        })
+        .collect()
 }
 
 /// #5775/#7025: the corrected seed with workholding clear of the pass, on
@@ -229,7 +324,10 @@ fn housing_not_checked() -> H {
         let c = camcraft_app::testkit::model_with(w, "Clamp", block.into());
         camcraft_app::testkit::pin_rev(w, &c, 1);
         hist.execute(w, TagFixture::new(w, "Clamp", None).expect("tagged"));
-        hist.execute(w, GenerateOperation::new(w, "Contour1").expect("regenerate"));
+        hist.execute(
+            w,
+            GenerateOperation::new(w, "Contour1").expect("regenerate"),
+        );
         st.doc_version += 1;
     }
     h.run_steps(2);
@@ -242,16 +340,40 @@ fn housing_not_checked() -> H {
 #[test]
 fn a_check_that_did_not_run_reads_partial_and_no_row_says_ready() {
     let mut h = housing_not_checked();
-    let note = real_post(&h).expect("the post lets it through").expect("a not-run line");
+    let note = real_post(&h)
+        .expect("the post lets it through")
+        .expect("a not-run line");
     assert!(note.contains("spindle housing"), "{note}");
-    assert_eq!(hold(&h), Ok(Some(note.clone())), "the dry hold is the post's");
-    let Verdict::Partial { checks } = verdict(&h) else { panic!("{:?}", verdict(&h)) };
-    let line = format!("Verification: partial - {checks} check{} did not run", if checks == 1 { "" } else { "s" });
+    assert_eq!(
+        hold(&h),
+        Ok(Some(note.clone())),
+        "the dry hold is the post's"
+    );
+    let Verdict::Partial { checks } = verdict(&h) else {
+        panic!("{:?}", verdict(&h))
+    };
+    let line = format!(
+        "Verification: partial - {checks} check{} did not run",
+        if checks == 1 { "" } else { "s" }
+    );
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, &line), "{line:?} in {:?}", texts(&h));
-    assert!(has(&h, "Up to date") && !has(&h, "Ready"), "{:?}", texts(&h));
-    assert!(!texts(&h).iter().any(|t| t.contains("spindle housing")), "the reason is the card's: {:?}", texts(&h));
-    assert!(issues(&h).iter().any(|r| r.cause.contains("spindle housing")), "the card says it");
+    assert!(
+        has(&h, "Up to date") && !has(&h, "Ready"),
+        "{:?}",
+        texts(&h)
+    );
+    assert!(
+        !texts(&h).iter().any(|t| t.contains("spindle housing")),
+        "the reason is the card's: {:?}",
+        texts(&h)
+    );
+    assert!(
+        issues(&h)
+            .iter()
+            .any(|r| r.cause.contains("spindle housing")),
+        "the card says it"
+    );
     to_tab(&mut h, PostDialogTab::Settings);
     assert!(has(&h, &line), "{:?}", texts(&h));
 }
@@ -262,14 +384,35 @@ fn each_hold_answer_has_its_verdict() {
     let h = seeded();
     let w = &h.state().state;
     assert_eq!(post_verdict::of_hold(w, &Ok(None)), Verdict::Passed);
-    assert_eq!(post_verdict::of_hold(w, &Ok(Some("a; b".into()))), Verdict::Partial { checks: 2 });
-    assert_eq!(post_verdict::of_hold(w, &Err("post blocked - a; b; c".into())), Verdict::Failed { problems: 3 });
-    assert_eq!(post_verdict::of_hold(w, &Err("one".into())), Verdict::Failed { problems: 1 });
+    assert_eq!(
+        post_verdict::of_hold(w, &Ok(Some("a; b".into()))),
+        Verdict::Partial { checks: 2 }
+    );
+    assert_eq!(
+        post_verdict::of_hold(w, &Err("post blocked - a; b; c".into())),
+        Verdict::Failed { problems: 3 }
+    );
+    assert_eq!(
+        post_verdict::of_hold(w, &Err("one".into())),
+        Verdict::Failed { problems: 1 }
+    );
     let words = [
         (Verdict::Passed, "passed", None),
-        (Verdict::Partial { checks: 2 }, "partial", Some("2 checks did not run")),
-        (Verdict::NotRun { ops: 1 }, "not run", Some("1 operation not generated")),
-        (Verdict::Unapplied, "not run", Some("apply the changes to check them")),
+        (
+            Verdict::Partial { checks: 2 },
+            "partial",
+            Some("2 checks did not run"),
+        ),
+        (
+            Verdict::NotRun { ops: 1 },
+            "not run",
+            Some("1 operation not generated"),
+        ),
+        (
+            Verdict::Unapplied,
+            "not run",
+            Some("apply the changes to check them"),
+        ),
         (Verdict::Failed { problems: 1 }, "failed", Some("1 problem")),
     ];
     for (v, word, count) in words {
@@ -298,7 +441,13 @@ fn each_status_word_is_pinned() {
         assert_eq!(word.text(), text, "{word:?}");
     }
     let mut h = seeded();
-    h.state_mut().state.pending.push_back(CommandKind::SuppressOperation { name: "Contour1".into(), suppressed: true });
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SuppressOperation {
+            name: "Contour1".into(),
+            suppressed: true,
+        });
     h.run_steps(3);
     let st = &h.state().state;
     let e = model::find_by_name(&st.world, "Contour1").expect("op");

@@ -22,9 +22,9 @@
 
 use camcraft_motion::cl::{ArcPlane, Move, MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 use camcraft_motion::machining3d::Entry3D;
-use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext};
+use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, verify};
 use std::path::Path;
 
 const OBLIQUE: &str = "entry: oblique vertical arc posted as chords - no standard plane";
@@ -59,7 +59,8 @@ fn params(lead: Lead) -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Arc,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -68,7 +69,11 @@ fn params(lead: Lead) -> ContourParams {
 }
 
 fn vertical_arcs(t: &Toolpath) -> Vec<(usize, &Move)> {
-    t.moves.iter().enumerate().filter(|(_, m)| m.arc.is_some_and(|a| !a.plane.is_xy())).collect()
+    t.moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.arc.is_some_and(|a| !a.plane.is_xy()))
+        .collect()
 }
 
 /// Chords: feeds with no arc that drop while they travel in XY.
@@ -120,18 +125,34 @@ fn assert_true_entries(t: &Toolpath, plane: ArcPlane) {
             ArcPlane::Xz => ((a.center.x, m.to.y, a.center.y), m.to.x - m.from.x),
             _ => ((m.to.x, a.center.x, a.center.y), m.to.y - m.from.y),
         };
-        assert!((c.0 - m.to.x).abs() <= 1e-6 && (c.1 - m.to.y).abs() <= 1e-6, "center above the end: {m:?}");
-        assert!(m.from.x == m.to.x || m.from.y == m.to.y, "in the plane: {m:?}");
+        assert!(
+            (c.0 - m.to.x).abs() <= 1e-6 && (c.1 - m.to.y).abs() <= 1e-6,
+            "center above the end: {m:?}"
+        );
+        assert!(
+            m.from.x == m.to.x || m.from.y == m.to.y,
+            "in the plane: {m:?}"
+        );
         let r = c.2 - m.to.z;
         let rs = (m.from.x - c.0).hypot(m.from.y - c.1).hypot(m.from.z - c.2);
-        assert!(r > 0.0 && (rs - r).abs() <= 2e-6, "one circle, tangent at the bottom: {r} vs {rs}");
+        assert!(
+            r > 0.0 && (rs - r).abs() <= 2e-6,
+            "one circle, tangent at the bottom: {r} vs {rs}"
+        );
         // RS-274 from +normal: XZ's frame is (z, x), so travelling +X
         // at the bottom is G2; YZ's is (y, z), so travelling +Y is G3.
-        let g3 = if plane == ArcPlane::Xz { along < 0.0 } else { along > 0.0 };
+        let g3 = if plane == ArcPlane::Xz {
+            along < 0.0
+        } else {
+            along > 0.0
+        };
         assert_eq!(a.ccw, g3, "the sense: {m:?}");
         let d = unit(m.to.x - m.from.x, m.to.y - m.from.y);
         let n = leaves(&t.moves[i + 1]);
-        assert!(d.0 * n.0 + d.1 * n.1 > 0.999_999, "tangent to the first cut: {d:?} vs {n:?}");
+        assert!(
+            d.0 * n.0 + d.1 * n.1 > 0.999_999,
+            "tangent to the first cut: {d:?} vs {n:?}"
+        );
     }
 }
 
@@ -170,7 +191,9 @@ fn verify_bore(t: &Toolpath, region: &Region) -> Vec<camcraft_motion::verify::Wa
 /// writes today.
 fn guard_recording(name: &str, t: &Toolpath) {
     let text = camcraft_motion::cl::text::to_text(t).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../post/tests/recorded/inputs").join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../post/tests/recorded/inputs")
+        .join(name);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&path, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         return;
@@ -191,7 +214,11 @@ fn an_x_aligned_first_cut_enters_on_one_g18_arc_per_level() {
     let r = bore(0.0);
     let t = contour(&r, &params(Lead::Linear { length: 3.0 })).expect("contour");
     assert_true_entries(&t, ArcPlane::Xz);
-    assert_eq!(verify_bore(&t, &r), Vec::new(), "the true arc verifies silent");
+    assert_eq!(
+        verify_bore(&t, &r),
+        Vec::new(),
+        "the true arc verifies silent"
+    );
     guard_recording("vertical_arc_x.cl", &t);
 }
 
@@ -202,7 +229,11 @@ fn a_y_aligned_first_cut_enters_on_one_g19_arc_per_level() {
     let r = bore(0.0);
     let t = contour(&r, &params(Lead::Arc { radius: 3.0 })).expect("contour");
     assert_true_entries(&t, ArcPlane::Yz);
-    assert_eq!(verify_bore(&t, &r), Vec::new(), "the true arc verifies silent");
+    assert_eq!(
+        verify_bore(&t, &r),
+        Vec::new(),
+        "the true arc verifies silent"
+    );
     guard_recording("vertical_arc_y.cl", &t);
 }
 
@@ -213,9 +244,20 @@ fn an_oblique_first_cut_stays_chords_and_says_so_once() {
     let r = bore(30.0);
     let t = contour(&r, &params(Lead::Linear { length: 3.0 })).expect("contour");
     assert!(t.is_chained() && t.all_finite());
-    assert!(vertical_arcs(&t).is_empty(), "no axis-plane arc for an oblique cut");
-    assert!(chords(&t) >= 3 * 3, "each level still descends on a chord fan");
-    assert_eq!(t.notes.iter().filter(|n| *n == OBLIQUE).count(), 1, "said once: {:?}", t.notes);
+    assert!(
+        vertical_arcs(&t).is_empty(),
+        "no axis-plane arc for an oblique cut"
+    );
+    assert!(
+        chords(&t) >= 3 * 3,
+        "each level still descends on a chord fan"
+    );
+    assert_eq!(
+        t.notes.iter().filter(|n| *n == OBLIQUE).count(),
+        1,
+        "said once: {:?}",
+        t.notes
+    );
     assert_eq!(verify_bore(&t, &r), Vec::new(), "the fan verifies silent");
     guard_recording("vertical_arc_oblique.cl", &t);
 }

@@ -5,11 +5,11 @@
 //! writer of `stock_export`.
 
 use flecs_ecs::prelude::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 
-use crate::geometry::{cube, quat_rotate_point, Point3, Triangle};
+use crate::geometry::{Point3, Triangle, cube, quat_rotate_point};
 use crate::stock::StockShape;
 use crate::{fixture, model, model_fidelity, setup, setup_align, stock_export};
 
@@ -33,11 +33,17 @@ pub(super) struct Fixture {
 const MAX_COORD: f64 = 1.0e7;
 
 fn check_finite(what: &str, tris: &[Triangle]) -> Result<(), String> {
-    let ok = |p: Point3| [p.x, p.y, p.z].iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD);
+    let ok = |p: Point3| {
+        [p.x, p.y, p.z]
+            .iter()
+            .all(|v| v.is_finite() && v.abs() <= MAX_COORD)
+    };
     if tris.iter().all(|t| ok(t.a) && ok(t.b) && ok(t.c)) {
         Ok(())
     } else {
-        Err(format!("{what} has a coordinate that is not a finite length"))
+        Err(format!(
+            "{what} has a coordinate that is not a finite length"
+        ))
     }
 }
 
@@ -65,7 +71,9 @@ pub(super) fn stock(world: &World, setup: Option<&str>) -> Result<Stock, String>
     let no_stock = || format!("no stock: '{name}' is not set - set the stock before the sim job");
     let entity = setup::stock_entity(world, setup).ok_or_else(no_stock)?;
     let shape = model::stock_def_of(world, &entity).ok_or_else(no_stock)?;
-    let tris = model::world_facets(world, &entity).filter(|t| !t.is_empty()).ok_or_else(no_stock)?;
+    let tris = model::world_facets(world, &entity)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(no_stock)?;
     check_finite("the stock", &tris)?;
     let at = model::transform_of(world, &entity).unwrap_or_default();
     let bounds = model::stock_world_aabb_for(world, setup).ok_or_else(no_stock)?;
@@ -84,12 +92,19 @@ pub(super) fn stock(world: &World, setup: Option<&str>) -> Result<Stock, String>
     match shape {
         StockShape::Box { .. } if setup_align::is_identity_rot(at.rot) => {
             let size = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z];
-            Ok(analytic("rectangular", size, [lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]))
+            Ok(analytic(
+                "rectangular",
+                size,
+                [lo.x, lo.y, lo.z],
+                [hi.x, hi.y, hi.z],
+            ))
         }
         StockShape::Cylinder { diameter, height } => {
             let axis = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
             if axis.z.abs() < 1.0 - 1e-12 {
-                return Err(format!("'{name}': a tilted cylinder stock - the job cannot state it exactly"));
+                return Err(format!(
+                    "'{name}': a tilted cylinder stock - the job cannot state it exactly"
+                ));
             }
             let r = diameter / 2.0;
             Ok(analytic(
@@ -100,7 +115,8 @@ pub(super) fn stock(world: &World, setup: Option<&str>) -> Result<Stock, String>
             ))
         }
         _ => {
-            let (bytes, _) = stock_export::file_bytes(&tris).map_err(|e| format!("'{name}': {e}"))?;
+            let (bytes, _) =
+                stock_export::file_bytes(&tris).map_err(|e| format!("'{name}': {e}"))?;
             Ok(Stock::Mesh(bytes))
         }
     }
@@ -123,12 +139,15 @@ pub(super) fn workholding(world: &World, setup: Option<&str>) -> Result<Vec<Fixt
     let mut out = Vec::new();
     for (name, e) in fixture::tagged(world, setup) {
         // The laws grow the box of a chordal fixture; a mesh cannot say so.
-        if model_fidelity::chord_of(world, &e).is_some() || fixture::profile_collision_chord_error(world, &e) != 0.0 {
+        if model_fidelity::chord_of(world, &e).is_some()
+            || fixture::profile_collision_chord_error(world, &e) != 0.0
+        {
             return Err(format!(
                 "fixture '{name}' is a chordal approximation of its solid - the job cannot state its true size"
             ));
         }
-        let tris = model::world_facets(world, &e).ok_or_else(|| format!("fixture '{name}' has no geometry"))?;
+        let tris = model::world_facets(world, &e)
+            .ok_or_else(|| format!("fixture '{name}' has no geometry"))?;
         check_finite(&format!("fixture '{name}'"), &tris)?;
         out.push(solid(&tris, MODEL));
     }

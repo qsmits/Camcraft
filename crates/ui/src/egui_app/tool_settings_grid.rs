@@ -12,7 +12,9 @@ use egui::Ui;
 
 use crate::state::State;
 
-use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row};
+use super::fields::{
+    check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row,
+};
 use super::layout::{CTRL_W, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
@@ -50,8 +52,10 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
     // #4081: the kerf is its diameter; it turns no spindle.
     (tools::ToolKind::Laser, "Laser head"),
     // #3573, #897: a reamer's lead, a counterbore's pilot, a spot drill's point, a center drill's pilot and cone.
-    (tools::ToolKind::Reamer, "Reamer"), (tools::ToolKind::Counterbore, "Counterbore"),
-    (tools::ToolKind::SpotDrill, "Spot drill"), (tools::ToolKind::CenterDrill, "Center drill"),
+    (tools::ToolKind::Reamer, "Reamer"),
+    (tools::ToolKind::Counterbore, "Counterbore"),
+    (tools::ToolKind::SpotDrill, "Spot drill"),
+    (tools::ToolKind::CenterDrill, "Center drill"),
 ];
 
 /// #3930: the name of the tool kind at `index` (the draft's `kind`), for
@@ -69,14 +73,20 @@ pub(super) fn type_row(ui: &mut Ui, state: &mut State) {
     let (indices, labels): (Vec<usize>, Vec<&str>) = TOOL_KINDS
         .iter()
         .enumerate()
-        .filter(|&(i, (kind, _))| crate::machine_modes::tool_kind_offered(&state.world, *kind) || current == Some(i))
+        .filter(|&(i, (kind, _))| {
+            crate::machine_modes::tool_kind_offered(&state.world, *kind) || current == Some(i)
+        })
         .map(|(i, &(_, label))| (i, label))
         .unzip();
     let at = indices.iter().position(|&i| i == before);
     let missing = at.is_none().then(|| kind_name(before));
     let mut sel = at.unwrap_or(indices.len());
-    prop_row(ui, "Type", |ui| combo_with_missing(ui, "tool_kind", &mut sel, &labels, missing));
-    let Some(&chosen) = indices.get(sel) else { return };
+    prop_row(ui, "Type", |ui| {
+        combo_with_missing(ui, "tool_kind", &mut sel, &labels, missing)
+    });
+    let Some(&chosen) = indices.get(sel) else {
+        return;
+    };
     if chosen != before {
         let rpm0 = state.tool_ui.rpm;
         state.tool_ui.kind = chosen;
@@ -94,18 +104,27 @@ pub(super) fn diameter_row(ui: &mut Ui, state: &mut State) {
     match state.tool_ui.tool_kind() {
         tools::ToolKind::Electrode => {
             // #541: the burning face's two sides.
-            prop_row_hint(ui, "Electrode X size", "the burning face's width across X", |ui| {
-                num_row(ui, u, &mut state.tool_ui.diameter)
-            });
-            prop_row_hint(ui, "Electrode Y size", "the burning face's height across Y", |ui| {
-                num_row(ui, u, &mut state.tool_ui.width)
-            });
+            prop_row_hint(
+                ui,
+                "Electrode X size",
+                "the burning face's width across X",
+                |ui| num_row(ui, u, &mut state.tool_ui.diameter),
+            );
+            prop_row_hint(
+                ui,
+                "Electrode Y size",
+                "the burning face's height across Y",
+                |ui| num_row(ui, u, &mut state.tool_ui.width),
+            );
         }
         // #669 / #670: the kerf width IS the torch's diameter.
         tools::ToolKind::Torch | tools::ToolKind::Waterjet => {
-            prop_row_hint(ui, "Kerf width", "the cut's width; confirm it with a test cut", |ui| {
-                num_row(ui, u, &mut state.tool_ui.diameter)
-            });
+            prop_row_hint(
+                ui,
+                "Kerf width",
+                "the cut's width; confirm it with a test cut",
+                |ui| num_row(ui, u, &mut state.tool_ui.diameter),
+            );
         }
         tools::ToolKind::Wire => {
             prop_row_hint(
@@ -118,7 +137,9 @@ pub(super) fn diameter_row(ui: &mut Ui, state: &mut State) {
         // #3369: a form mill's diameter is its form's widest cut.
         tools::ToolKind::FormMill => form_length_row(ui, state, "Diameter", state.tool_ui.diameter),
         _ => {
-            prop_row(ui, "Diameter", |ui| num_row(ui, u, &mut state.tool_ui.diameter));
+            prop_row(ui, "Diameter", |ui| {
+                num_row(ui, u, &mut state.tool_ui.diameter)
+            });
         }
     }
 }
@@ -143,9 +164,18 @@ pub(super) fn corner_row(ui: &mut Ui, state: &mut State) {
     if state.tool_ui.tool_kind() == tools::ToolKind::BallNose {
         // #263: a ball's corner IS its ball, half the diameter - shown,
         // never edited, since no reader takes any other number.
-        prop_row_hint(ui, "Corner radius", "half the diameter - a ball nose's whole tip is its ball", |ui| {
-            ui.label(format!("{} {}", camcraft_app::units::len(state.tool_ui.diameter * 0.5, u, 3), u.suffix()));
-        });
+        prop_row_hint(
+            ui,
+            "Corner radius",
+            "half the diameter - a ball nose's whole tip is its ball",
+            |ui| {
+                ui.label(format!(
+                    "{} {}",
+                    camcraft_app::units::len(state.tool_ui.diameter * 0.5, u, 3),
+                    u.suffix()
+                ));
+            },
+        );
     } else if !matches!(
         state.tool_ui.tool_kind(),
         tools::ToolKind::Tap
@@ -160,7 +190,9 @@ pub(super) fn corner_row(ui: &mut Ui, state: &mut State) {
             | tools::ToolKind::Lollipop
             | tools::ToolKind::FormMill
     ) {
-        prop_row(ui, "Corner radius", |ui| num_row(ui, u, &mut state.tool_ui.corner_r));
+        prop_row(ui, "Corner radius", |ui| {
+            num_row(ui, u, &mut state.tool_ui.corner_r)
+        });
     }
 }
 
@@ -170,7 +202,9 @@ pub(super) fn flute_row(ui: &mut Ui, state: &mut State) {
     if state.tool_ui.tool_kind() == tools::ToolKind::FormMill {
         form_length_row(ui, state, "Flute length", state.tool_ui.flute_len);
     } else {
-        prop_row(ui, "Flute length", |ui| num_row(ui, u, &mut state.tool_ui.flute_len));
+        prop_row(ui, "Flute length", |ui| {
+            num_row(ui, u, &mut state.tool_ui.flute_len)
+        });
     }
 }
 
@@ -180,9 +214,16 @@ pub(super) const SHANK_OUT: &str = "Shank outside the holder";
 /// The shank's diameter and length.
 pub(super) fn shank_rows(ui: &mut Ui, state: &mut State) {
     let u = state.units();
-    prop_row(ui, "Shank diameter", |ui| num_row(ui, u, &mut state.tool_ui.shank_d));
+    prop_row(ui, "Shank diameter", |ui| {
+        num_row(ui, u, &mut state.tool_ui.shank_d)
+    });
     // #8277: the stored length is the visible part only.
-    prop_row_hint(ui, SHANK_OUT, "from the top of the flutes to the holder; not the part in the collet", |ui| num_row(ui, u, &mut state.tool_ui.shank_len));
+    prop_row_hint(
+        ui,
+        SHANK_OUT,
+        "from the top of the flutes to the holder; not the part in the collet",
+        |ui| num_row(ui, u, &mut state.tool_ui.shank_len),
+    );
 }
 
 /// The rows each tool kind reads, shown only where they feed a generator
@@ -212,14 +253,20 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
         };
     }
     if kind == 3 {
-        prop_row_hint(ui, "Point angle (deg)", "cone tip, 60 to 180; standard twist drill is 118", |ui| {
-            num_plain_row(ui, &mut state.tool_ui.tip_angle)
-        });
+        prop_row_hint(
+            ui,
+            "Point angle (deg)",
+            "cone tip, 60 to 180; standard twist drill is 118",
+            |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
+        );
     }
     if kind == 4 {
-        prop_row_hint(ui, "Thread pitch", "distance advanced per turn - M6 is 1.0, M8 is 1.25", |ui| {
-            num_row(ui, u, &mut state.tool_ui.pitch)
-        });
+        prop_row_hint(
+            ui,
+            "Thread pitch",
+            "distance advanced per turn - M6 is 1.0, M8 is 1.25",
+            |ui| num_row(ui, u, &mut state.tool_ui.pitch),
+        );
         let mut left = state.tool_ui.thread_hand == camcraft_app::tools::ThreadHand::Left;
         // #5366: the label is true for every post. The hint names the refusal.
         check_row(ui, "Left-hand tap", &mut left);
@@ -234,40 +281,64 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
         };
     }
     if kind == 5 {
-        prop_row_hint(ui, "Bar nose radius", "the ground tip circle the bar rides the hole wall on; inert on drilling cycles", |ui| {
-            num_row(ui, u, &mut state.tool_ui.nose_radius)
-        });
+        prop_row_hint(
+            ui,
+            "Bar nose radius",
+            "the ground tip circle the bar rides the hole wall on; inert on drilling cycles",
+            |ui| num_row(ui, u, &mut state.tool_ui.nose_radius),
+        );
     }
     if kind == 6 {
-        prop_row_hint(ui, "Insert nose radius", "the corner circle ground into the tip - it IS the cutting ball", |ui| {
-            num_row(ui, u, &mut state.tool_ui.nose_radius)
-        });
+        prop_row_hint(
+            ui,
+            "Insert nose radius",
+            "the corner circle ground into the tip - it IS the cutting ball",
+            |ui| num_row(ui, u, &mut state.tool_ui.nose_radius),
+        );
     }
     if kind == 7 {
-        prop_row_hint(ui, "Blade width", "the cutting edge along the axis - the kerf's width IS the tool", |ui| {
-            num_row(ui, u, &mut state.tool_ui.width)
-        });
+        prop_row_hint(
+            ui,
+            "Blade width",
+            "the cutting edge along the axis - the kerf's width IS the tool",
+            |ui| num_row(ui, u, &mut state.tool_ui.width),
+        );
     }
     if kind == 8 {
-        prop_row_hint(ui, "Blade width", "the V's crest width across the axis - 0.866 x the pitch it threads", |ui| {
-            num_row(ui, u, &mut state.tool_ui.width)
-        });
-        prop_row_hint(ui, "Form angle (deg)", "the included angle of the V's flanks - 60 for the metric and unified forms", |ui| {
-            num_plain_row(ui, &mut state.tool_ui.tip_angle)
-        });
+        prop_row_hint(
+            ui,
+            "Blade width",
+            "the V's crest width across the axis - 0.866 x the pitch it threads",
+            |ui| num_row(ui, u, &mut state.tool_ui.width),
+        );
+        prop_row_hint(
+            ui,
+            "Form angle (deg)",
+            "the included angle of the V's flanks - 60 for the metric and unified forms",
+            |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
+        );
     }
     if kind == 9 {
-        prop_row_hint(ui, "Band width", "the crown's ground edge across the axis - inside twice the crown radius", |ui| {
-            num_row(ui, u, &mut state.tool_ui.width)
-        });
-        prop_row_hint(ui, "Crown radius", "the arc of the ground edge in the work's meridian", |ui| {
-            num_row(ui, u, &mut state.tool_ui.nose_radius)
-        });
+        prop_row_hint(
+            ui,
+            "Band width",
+            "the crown's ground edge across the axis - inside twice the crown radius",
+            |ui| num_row(ui, u, &mut state.tool_ui.width),
+        );
+        prop_row_hint(
+            ui,
+            "Crown radius",
+            "the arc of the ground edge in the work's meridian",
+            |ui| num_row(ui, u, &mut state.tool_ui.nose_radius),
+        );
     }
     if kind == 10 {
-        prop_row_hint(ui, "Cone angle (deg)", "the included angle of the taper - 90 cuts a 45-degree face", |ui| {
-            num_plain_row(ui, &mut state.tool_ui.tip_angle)
-        });
+        prop_row_hint(
+            ui,
+            "Cone angle (deg)",
+            "the included angle of the taper - 90 cuts a 45-degree face",
+            |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
+        );
         // #3368: the tip form, and a flat tip's diameter.
         super::tool_taper_tip_row::tip_rows(ui, state);
     }
@@ -281,7 +352,11 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
 fn form_length_row(ui: &mut Ui, state: &State, label: &str, v: f64) {
     let u = state.units();
     prop_row_hint(ui, label, "set by the form outline", |ui| {
-        ui.label(format!("{} {}", camcraft_app::units::len(v, u, 3), u.suffix()));
+        ui.label(format!(
+            "{} {}",
+            camcraft_app::units::len(v, u, 3),
+            u.suffix()
+        ));
     });
 }
 
@@ -293,20 +368,34 @@ pub(super) fn holder(ui: &mut Ui, state: &mut State) {
     if let Some((entry, d, len)) = state.editor_library_holder() {
         let from = format!("from the library holder {entry} (Holder and stick-out)");
         prop_row(ui, "Holder diameter", |ui| {
-            ui.label(format!("{} {}", camcraft_app::units::len(d, u, 3), u.suffix()));
+            ui.label(format!(
+                "{} {}",
+                camcraft_app::units::len(d, u, 3),
+                u.suffix()
+            ));
             ui.label(&from);
         });
         prop_row(ui, "Holder length", |ui| {
-            ui.label(format!("{} {}", camcraft_app::units::len(len, u, 3), u.suffix()));
+            ui.label(format!(
+                "{} {}",
+                camcraft_app::units::len(len, u, 3),
+                u.suffix()
+            ));
             ui.label(from);
         });
     } else {
-        prop_row_hint(ui, "Holder diameter", "holder cylinder diameter used when no library holder or custom profile is set", |ui| {
-            num_row(ui, u, &mut state.tool_ui.holder_d)
-        });
-        prop_row_hint(ui, "Holder length", "holder cylinder length used when no library holder or custom profile is set", |ui| {
-            num_row(ui, u, &mut state.tool_ui.holder_len)
-        });
+        prop_row_hint(
+            ui,
+            "Holder diameter",
+            "holder cylinder diameter used when no library holder or custom profile is set",
+            |ui| num_row(ui, u, &mut state.tool_ui.holder_d),
+        );
+        prop_row_hint(
+            ui,
+            "Holder length",
+            "holder cylinder length used when no library holder or custom profile is set",
+            |ui| num_row(ui, u, &mut state.tool_ui.holder_len),
+        );
     }
 }
 
@@ -316,11 +405,18 @@ fn speeds(ui: &mut Ui, state: &mut State) {
     let kind = state.tool_ui.tool_kind();
     if !matches!(
         kind,
-        tools::ToolKind::Torch | tools::ToolKind::Waterjet | tools::ToolKind::Electrode | tools::ToolKind::Wire
+        tools::ToolKind::Torch
+            | tools::ToolKind::Waterjet
+            | tools::ToolKind::Electrode
+            | tools::ToolKind::Wire
     ) {
-        prop_row(ui, "Spindle rpm", |ui| num_plain_row(ui, &mut state.tool_ui.rpm));
+        prop_row(ui, "Spindle rpm", |ui| {
+            num_plain_row(ui, &mut state.tool_ui.rpm)
+        });
     }
-    prop_row(ui, &format!("Feed ({})", u.feed_suffix()), |ui| num_feed(ui, u, &mut state.tool_ui.feed));
+    prop_row(ui, &format!("Feed ({})", u.feed_suffix()), |ui| {
+        num_feed(ui, u, &mut state.tool_ui.feed)
+    });
 }
 
 /// #3930: the Cutting data rows that are not the per-material table - the
@@ -342,8 +438,17 @@ pub(super) fn centre_cutting_row(ui: &mut Ui, state: &mut State) {
 /// Details tab draws them without the helix angle (`helix`), which its
 /// Tool tab shows with the cutter.
 pub(super) fn catalog_facts(ui: &mut Ui, state: &mut State, helix: bool) {
-    text_row(ui, "Material group", &mut state.tool_ui.material_group, "tool_material_group", CTRL_W * 1.3);
-    super::layout::hint(ui, "workpiece material these base speeds and feeds are set for");
+    text_row(
+        ui,
+        "Material group",
+        &mut state.tool_ui.material_group,
+        "tool_material_group",
+        CTRL_W * 1.3,
+    );
+    super::layout::hint(
+        ui,
+        "workpiece material these base speeds and feeds are set for",
+    );
     super::tool_catalog_rows::catalog_rows(ui, &mut state.tool_ui, helix);
 }
 
@@ -358,6 +463,10 @@ pub(super) fn number_row(ui: &mut Ui, state: &mut State) {
         "controller tool number (T and H words); leave at 0 to assign the next unused number"
     };
     prop_row_hint(ui, "Tool number", help, |ui| {
-        int_range_row(ui, &mut state.tool_ui.number, min..=camcraft_app::tool_numbers::MAX)
+        int_range_row(
+            ui,
+            &mut state.tool_ui.number,
+            min..=camcraft_app::tool_numbers::MAX,
+        )
     });
 }

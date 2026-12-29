@@ -45,8 +45,16 @@ impl Ring {
         // The last vertex that is not past `sm`: `cum` never goes down.
         let i = self.cum.partition_point(|&c| c <= sm).saturating_sub(1);
         let (a, b) = (self.pts[i], self.pts[(i + 1) % n]);
-        let seg = if i + 1 < n { self.cum[i + 1] - self.cum[i] } else { self.len - self.cum[i] };
-        let t = if seg > 0.0 { ((sm - self.cum[i]) / seg).clamp(0.0, 1.0) } else { 0.0 };
+        let seg = if i + 1 < n {
+            self.cum[i + 1] - self.cum[i]
+        } else {
+            self.len - self.cum[i]
+        };
+        let t = if seg > 0.0 {
+            ((sm - self.cum[i]) / seg).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
     }
 
@@ -69,10 +77,7 @@ impl Ring {
         for m in m_lo..=m_hi {
             for i in 0..n {
                 let pos = self.cum[i] + m as f64 * l;
-                if pos > a + eps
-                    && pos < b - eps
-                    && out.last().is_none_or(|q| *q != self.pts[i])
-                {
+                if pos > a + eps && pos < b - eps && out.last().is_none_or(|q| *q != self.pts[i]) {
                     out.push(self.pts[i]);
                 }
             }
@@ -99,7 +104,14 @@ impl Ring {
         if hw >= spacing * 0.5 {
             return Vec::new();
         }
-        let ws: Vec<(f64, f64)> = (0..count).map(|i| ((i as f64 + 0.5) * spacing - hw, (i as f64 + 0.5) * spacing + hw)).collect();
+        let ws: Vec<(f64, f64)> = (0..count)
+            .map(|i| {
+                (
+                    (i as f64 + 0.5) * spacing - hw,
+                    (i as f64 + 0.5) * spacing + hw,
+                )
+            })
+            .collect();
         self.keeps_from_windows(&ws)
     }
 
@@ -119,7 +131,9 @@ impl Ring {
         if width >= spacing {
             return Vec::new();
         }
-        (0..count).map(|i| (i as f64 * spacing, (i + 1) as f64 * spacing - width)).collect()
+        (0..count)
+            .map(|i| (i as f64 * spacing, (i + 1) as f64 * spacing - width))
+            .collect()
     }
 
     /// The arc intervals left to cut when the windows `ws` (arc position
@@ -191,7 +205,11 @@ impl Ring {
 /// the tab, `tab_bridge::fit_tabs` grows the window until the true bridge
 /// (the closest approach of the cut on the two sides, less `D`) holds.
 pub(super) fn tab_window(tab_width: f64, tool_diameter: f64) -> f64 {
-    let d = if tool_diameter.is_finite() { tool_diameter.max(0.0) } else { 0.0 };
+    let d = if tool_diameter.is_finite() {
+        tool_diameter.max(0.0)
+    } else {
+        0.0
+    };
     tab_width + d
 }
 
@@ -304,5 +322,13 @@ pub(super) fn walked(pts: &[Point2], forward: bool, seam_last: bool) -> Vec<Poin
         return Vec::new();
     }
     let s = if seam_last { n - 1 } else { 0 };
-    (0..n).map(|k| if forward { pts[(s + k) % n] } else { pts[(s + n - k) % n] }).collect()
+    (0..n)
+        .map(|k| {
+            if forward {
+                pts[(s + k) % n]
+            } else {
+                pts[(s + n - k) % n]
+            }
+        })
+        .collect()
 }

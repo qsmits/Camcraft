@@ -4,7 +4,7 @@
 //! Gate map: `camcraft_post::machine::operator_side`.
 //! Provenance: our own tests over our own machine files.
 
-use camcraft_post::machine::{parse_mch, Kind, Machine, OperatorSide};
+use camcraft_post::machine::{Kind, Machine, OperatorSide, parse_mch};
 
 fn file(general: &str) -> String {
     format!(
@@ -17,7 +17,11 @@ fn file(general: &str) -> String {
 fn an_old_file_without_the_field_loads_and_takes_the_default_of_its_kind() {
     let m = parse_mch(&file("")).expect("an old file loads");
     assert_eq!(m.operator_side, None, "unstated stays unstated");
-    assert_eq!(OperatorSide::of(&m), OperatorSide::MinusY, "a mill is seen from the front");
+    assert_eq!(
+        OperatorSide::of(&m),
+        OperatorSide::MinusY,
+        "a mill is seen from the front"
+    );
     let null = parse_mch(&file(r#", "operator_side": null"#)).expect("null is unstated");
     assert_eq!(null.operator_side, None);
     // Each library file is an old file: it states no side and loads.
@@ -28,7 +32,8 @@ fn an_old_file_without_the_field_loads_and_takes_the_default_of_its_kind() {
         if path.extension().and_then(|s| s.to_str()) != Some("mch") {
             continue;
         }
-        let m = parse_mch(&std::fs::read_to_string(&path).expect("read")).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let m = parse_mch(&std::fs::read_to_string(&path).expect("read"))
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(m.operator_side, None, "{}", path.display());
         checked += 1;
     }
@@ -47,7 +52,10 @@ fn each_kind_has_its_documented_default_side() {
         (Kind::Lathe, OperatorSide::PlusY),
     ] {
         assert_eq!(OperatorSide::default_for(kind), side, "{kind:?}");
-        let m = Machine { kind: Some(kind.word().to_owned()), ..Machine::default() };
+        let m = Machine {
+            kind: Some(kind.word().to_owned()),
+            ..Machine::default()
+        };
         assert_eq!(OperatorSide::of(&m), side, "{kind:?} by its declared word");
     }
 }
@@ -55,7 +63,8 @@ fn each_kind_has_its_documented_default_side() {
 #[test]
 fn a_file_that_names_a_side_keeps_it_over_the_default() {
     for side in OperatorSide::ALL {
-        let m = parse_mch(&file(&format!(r#", "operator_side": "{}""#, side.word()))).expect("a stated side loads");
+        let m = parse_mch(&file(&format!(r#", "operator_side": "{}""#, side.word())))
+            .expect("a stated side loads");
         assert_eq!(m.operator_side, Some(side));
         assert_eq!(OperatorSide::of(&m), side);
     }
@@ -65,17 +74,29 @@ fn a_file_that_names_a_side_keeps_it_over_the_default() {
 fn a_wrong_word_refuses_the_file_by_name() {
     for bad in [r#""front""#, r#""""#, "1", "true", r#"["-Y"]"#] {
         let err = parse_mch(&file(&format!(r#", "operator_side": {bad}"#))).expect_err(bad);
-        assert!(err.contains("general.operator_side") && err.contains("\"-Y\""), "{bad}: {err}");
+        assert!(
+            err.contains("general.operator_side") && err.contains("\"-Y\""),
+            "{bad}: {err}"
+        );
     }
 }
 
 #[test]
 fn a_stored_machine_without_the_field_still_reads_and_a_stated_side_round_trips() {
     // A project file of an earlier version stores no `operator_side`.
-    let old: Machine = serde_json::from_str(r#"{ "model": "T", "vendor": "V", "axes": [] }"#).expect("old stored machine");
+    let old: Machine = serde_json::from_str(r#"{ "model": "T", "vendor": "V", "axes": [] }"#)
+        .expect("old stored machine");
     assert_eq!(old.operator_side, None);
-    assert!(!serde_json::to_string(&old).expect("write").contains("operator_side"), "unstated writes no key");
-    let stated = Machine { operator_side: Some(OperatorSide::PlusX), ..Machine::default() };
+    assert!(
+        !serde_json::to_string(&old)
+            .expect("write")
+            .contains("operator_side"),
+        "unstated writes no key"
+    );
+    let stated = Machine {
+        operator_side: Some(OperatorSide::PlusX),
+        ..Machine::default()
+    };
     let text = serde_json::to_string(&stated).expect("write");
     assert!(text.contains(r#""operator_side":"+X""#), "{text}");
     let back: Machine = serde_json::from_str(&text).expect("read");

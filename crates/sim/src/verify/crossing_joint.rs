@@ -27,7 +27,9 @@ pub(super) type End = (Point2, Point2, Option<Point2>);
 /// exactly shared vertex does: moving B by no more than `snap` puts both
 /// on one vertex.
 pub(super) fn joint_touch(ends_a: [End; 2], ends_b: [End; 2], snap: f64) -> bool {
-    ends_a.iter().any(|&ea| ends_b.iter().any(|&eb| walks_touch(ea, eb, snap)))
+    ends_a
+        .iter()
+        .any(|&ea| ends_b.iter().any(|&eb| walks_touch(ea, eb, snap)))
 }
 
 /// The joint rule for one pair of ends. True only when all hold:
@@ -45,7 +47,9 @@ pub(super) fn joint_touch(ends_a: [End; 2], ends_b: [End; 2], snap: f64) -> bool
 ///
 /// Every other case keeps the exact reading.
 fn walks_touch((p, u, w): End, (q, v, x): End, snap: f64) -> bool {
-    let (Some(w), Some(x)) = (w, x) else { return false };
+    let (Some(w), Some(x)) = (w, x) else {
+        return false;
+    };
     // NaN-safe: a non-finite distance never reads near; a non-finite
     // snap leaves no ray long enough below.
     let d = (p.x - q.x).hypot(p.y - q.y);

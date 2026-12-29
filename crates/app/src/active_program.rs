@@ -48,7 +48,9 @@ impl Membership {
     /// status of a suppressed operation is not read.
     #[must_use]
     pub fn is_fresh(&self, world: &World) -> bool {
-        self.active.iter().all(|(_, e)| operation::status_of(world, e) == OpStatus::Ok)
+        self.active
+            .iter()
+            .all(|(_, e)| operation::status_of(world, e) == OpStatus::Ok)
     }
 }
 
@@ -114,7 +116,10 @@ pub fn suppressed_dependencies(world: &World) -> Vec<Dependency> {
             crate::rest::suppressed_cuts_carried_in(world, &name, setup)
         };
         for gone in gone {
-            out.push(Dependency { name: name.clone(), gone });
+            out.push(Dependency {
+                name: name.clone(),
+                gone,
+            });
         }
     }
     out

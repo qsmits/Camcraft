@@ -10,7 +10,9 @@
 use camcraft_app::schema::AssemblyLink;
 use camcraft_app::tool_assembly as ta;
 
-use super::super::tool_library_assembly::{body, holder, open_body, pick, reference, tall_window, window};
+use super::super::tool_library_assembly::{
+    body, holder, open_body, pick, reference, tall_window, window,
+};
 use super::super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
 use super::super::tool_library_editor::{H, click_window_button, open_in_window, two_tools};
 use super::super::*;
@@ -22,12 +24,15 @@ const LATHE: &str = "TN-1600-0R8";
 
 fn landed(h: &H, name: &str) -> Option<camcraft_app::schema::ToolBody> {
     let st = &h.state().state;
-    model::find_by_name(&st.world, name).and_then(|e| camcraft_app::tool_body::body_of(&st.world, &e))
+    model::find_by_name(&st.world, name)
+        .and_then(|e| camcraft_app::tool_body::body_of(&st.world, &e))
 }
 
 fn stored_stack(h: &H, name: &str) -> Option<Vec<AssemblyLink>> {
     let st = &h.state().state;
-    model::find_by_name(&st.world, name).and_then(|e| ta::assembly_of(&st.world, &e)).map(|a| a.0)
+    model::find_by_name(&st.world, name)
+        .and_then(|e| ta::assembly_of(&st.world, &e))
+        .map(|a| a.0)
 }
 
 fn drafts(h: &H) -> Vec<&'static str> {
@@ -47,7 +52,11 @@ fn draft_stack(h: &mut H, wants: &[&str]) -> Vec<AssemblyLink> {
     }
     let doc = h.state().state.doc_version;
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
-        v.stack = Some(crate::state::StackDraft { tool: A.to_owned(), synced: doc, links: links.clone() });
+        v.stack = Some(crate::state::StackDraft {
+            tool: A.to_owned(),
+            synced: doc,
+            links: links.clone(),
+        });
     }
     h.run_steps(2);
     links
@@ -62,8 +71,11 @@ fn a_lathe_body_from_the_footer_is_applied() {
     rack(&mut h.state_mut().state, &[LATHE]);
     h.run();
     open_in_window(&mut h, LATHE);
-    let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/lathe_holder_offset.step");
-    h.state_mut().state.with_library_draft(|st, _| st.import_tool_body_from(&step));
+    let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/lathe_holder_offset.step");
+    h.state_mut()
+        .state
+        .with_library_draft(|st, _| st.import_tool_body_from(&step));
     h.run_steps(3);
     assert_eq!(drafts(&h), ["the body"], "the import is a draft");
     let before = done(&h);
@@ -71,12 +83,17 @@ fn a_lathe_body_from_the_footer_is_applied() {
     h.run_steps(6);
     let b = landed(&h, LATHE);
     assert!(
-        b.as_ref().is_some_and(|b| matches!(b.frame, camcraft_app::tool_body::BodyFrame::Lathe { .. })),
+        b.as_ref()
+            .is_some_and(|b| matches!(b.frame, camcraft_app::tool_body::BodyFrame::Lathe { .. })),
         "the lathe body landed; status: {}",
         h.state().state.status
     );
     assert_eq!(done(&h), before + 1, "one undo step");
-    assert!(drafts(&h).is_empty(), "the applied lathe body is not unapplied: {:?}", drafts(&h));
+    assert!(
+        drafts(&h).is_empty(),
+        "the applied lathe body is not unapplied: {:?}",
+        drafts(&h)
+    );
     click_window_button(&mut h, CLOSE_EDITOR);
     assert_eq!(open_tool(&h), None, "Cancel went back to the list");
 }
@@ -86,13 +103,23 @@ fn a_lathe_body_from_the_footer_is_applied() {
 #[test]
 fn the_footer_apply_writes_a_custom_outline() {
     let mut h = window();
-    h.state_mut().state.with_library_draft(|st, _| st.set_profile_custom(true));
+    h.state_mut()
+        .state
+        .with_library_draft(|st, _| st.set_profile_custom(true));
     h.run_steps(2);
-    assert!(drafts(&h).iter().any(|d| d.contains("holder")), "{:?}", drafts(&h));
+    assert!(
+        drafts(&h).iter().any(|d| d.contains("holder")),
+        "{:?}",
+        drafts(&h)
+    );
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(2);
-    assert!(landed(&h, TOOL).is_some_and(|b| b.spun.is_some()), "the drawn outline landed; status: {}", h.state().state.status);
+    assert!(
+        landed(&h, TOOL).is_some_and(|b| b.spun.is_some()),
+        "the drawn outline landed; status: {}",
+        h.state().state.status
+    );
     assert_eq!(done(&h), before + 1, "one undo step");
     assert!(drafts(&h).is_empty(), "{:?}", drafts(&h));
 }
@@ -105,13 +132,21 @@ fn an_emptied_stack_lands_as_detach() {
     let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
-    assert!(stored_stack(&h, A).is_some_and(|s| !s.is_empty()), "the tool has a stack");
+    assert!(
+        stored_stack(&h, A).is_some_and(|s| !s.is_empty()),
+        "the tool has a stack"
+    );
     draft_stack(&mut h, &[]);
     assert_eq!(drafts(&h), ["the component stack"]);
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(2);
-    assert_eq!(stored_stack(&h, A), None, "the stack was detached; status: {}", h.state().state.status);
+    assert_eq!(
+        stored_stack(&h, A),
+        None,
+        "the stack was detached; status: {}",
+        h.state().state.status
+    );
     assert_eq!(done(&h), before + 1, "one undo step");
     assert!(drafts(&h).is_empty(), "{:?}", drafts(&h));
     click_window_button(&mut h, CLOSE_EDITOR);
@@ -134,16 +169,34 @@ fn a_holder_and_a_stack_are_refused_together() {
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(3);
-    let status = crate::egui_app::tool_library_dialog::leave::tool_refusal(&h.state().state).expect("refused");
-    assert!(status.contains("the holder") && status.contains("the component stack"), "the refusal names both: {status}");
+    let status = crate::egui_app::tool_library_dialog::leave::tool_refusal(&h.state().state)
+        .expect("refused");
+    assert!(
+        status.contains("the holder") && status.contains("the component stack"),
+        "the refusal names both: {status}"
+    );
     assert_eq!(done(&h), before, "nothing landed");
-    assert_eq!((reference(&h, A), stored_stack(&h, A)), (None, None), "neither the holder nor the stack is the tool's");
+    assert_eq!(
+        (reference(&h, A), stored_stack(&h, A)),
+        (None, None),
+        "neither the holder nor the stack is the tool's"
+    );
     assert_eq!(drafts(&h).len(), 2, "both drafts stay: {:?}", drafts(&h));
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT40 ER32"), "the pick is kept");
+    assert_eq!(
+        holder(&mut h).library.as_deref(),
+        Some("BT40 ER32"),
+        "the pick is kept"
+    );
     // One alone lands, with nothing replaced after it.
-    h.state_mut().state.with_library_draft(|st, _| st.queue_apply_tool_holder());
+    h.state_mut()
+        .state
+        .with_library_draft(|st, _| st.queue_apply_tool_holder());
     h.run_steps(3);
-    assert_eq!(reference(&h, A).map(|r| r.entry), Some("BT40 ER32".to_owned()), "Apply holder lands the pick");
+    assert_eq!(
+        reference(&h, A).map(|r| r.entry),
+        Some("BT40 ER32".to_owned()),
+        "Apply holder lands the pick"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -164,15 +217,23 @@ fn a_holder_and_a_body_are_refused_together() {
     let before = done(&h);
     click_window_button(&mut h, APPLY);
     h.run_steps(3);
-    let status = crate::egui_app::tool_library_dialog::leave::tool_refusal(&h.state().state).expect("refused");
-    assert!(status.contains("the holder") && status.contains("the body"), "the refusal names both: {status}");
+    let status = crate::egui_app::tool_library_dialog::leave::tool_refusal(&h.state().state)
+        .expect("refused");
+    assert!(
+        status.contains("the holder") && status.contains("the body"),
+        "the refusal names both: {status}"
+    );
     assert_eq!(done(&h), before, "nothing landed");
     assert!(landed(&h, TOOL).is_none(), "the tool has no body");
     assert_eq!(body(&mut h).source, "holder.stl", "the import is kept");
     // The refusal says "Revert": the button is open.
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::REVERT);
     h.run_steps(3);
-    assert!(drafts(&h).is_empty() && done(&h) == before, "{:?}", drafts(&h));
+    assert!(
+        drafts(&h).is_empty() && done(&h) == before,
+        "{:?}",
+        drafts(&h)
+    );
     let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
 }
 
@@ -186,7 +247,11 @@ fn the_properties_door_never_loses_the_holder() {
     pick(&mut h, "BT30 ER20");
     crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, TOOL, None);
     h.run_steps(3);
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "the same tool keeps the pick");
+    assert_eq!(
+        holder(&mut h).library.as_deref(),
+        Some("BT30 ER20"),
+        "the same tool keeps the pick"
+    );
     crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, &other, None);
     h.run_steps(3);
     assert_eq!(open_tool(&h), Some(other));

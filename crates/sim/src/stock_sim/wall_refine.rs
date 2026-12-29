@@ -43,10 +43,10 @@
 //!   are counted. Past `PAIR_BUDGET` or `WORK_BUDGET` the refinement is a
 //!   stated refusal (`WALL_REFINE_REFUSAL`), never a silent pass.
 
-use super::cut::{subtract_moves, SimOp};
-use super::deviate::{deviate, Deviation};
+use super::cut::{SimOp, subtract_moves};
+use super::deviate::{Deviation, deviate};
 use super::dexel::Dexel;
-use super::kernel::{part_surface, StockError};
+use super::kernel::{StockError, part_surface};
 
 use crate::cl::{Move, MoveKind};
 use crate::geometry::{Point3, Triangle};
@@ -69,7 +69,12 @@ pub const WALL_REFINE_REFUSAL: &str =
 /// holds a part wall (`dev` is the verdict of `deviate(dex, facets,
 /// dev.tol)`). `ops` are the cuts that made `dex`, in the same frame.
 /// Returns the count of columns that the refinement convicted.
-pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: &[SimOp]) -> Result<usize, StockError> {
+pub fn refine_walls(
+    dev: &mut Deviation,
+    dex: &Dexel,
+    facets: &[Triangle],
+    ops: &[SimOp],
+) -> Result<usize, StockError> {
     let n = dex.nx.saturating_mul(dex.ny);
     if dev.cells_x != dex.nx || dev.cells_y != dex.ny || dev.dev.len() != n {
         return Err(StockError::Invalid(format!(
@@ -86,7 +91,11 @@ pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: 
     if walls.is_empty() {
         return Ok(0);
     }
-    let sub = if tol > 0.0 { ((dex.cell / (2.0 * tol)).ceil() as usize).clamp(1, MAX_SUB) } else { MAX_SUB };
+    let sub = if tol > 0.0 {
+        ((dex.cell / (2.0 * tol)).ceil() as usize).clamp(1, MAX_SUB)
+    } else {
+        MAX_SUB
+    };
     let moves = pair_moves(dex, &slot, walls.len(), ops, sub.saturating_mul(sub))?;
     let mut near: Vec<Vec<usize>> = vec![Vec::new(); walls.len()];
     for (fi, t) in facets.iter().enumerate() {
@@ -109,7 +118,9 @@ pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: 
     let a2 = dex.cell * dex.cell;
     let mut convicted = 0usize;
     for (w, &k) in walls.iter().enumerate() {
-        let Some(cuts) = moves.get(w).filter(|m| !m.is_empty()) else { continue };
+        let Some(cuts) = moves.get(w).filter(|m| !m.is_empty()) else {
+            continue;
+        };
         let (ix, iy) = (k % dex.nx, k / dex.nx);
         let (x0, y0) = (dex.x0 + ix as f64 * dex.cell, dex.y0 + iy as f64 * dex.cell);
         let mut patch = Dexel::block(x0, y0, x0 + dex.cell, y0 + dex.cell, dex.stock_z, fine)?;
@@ -121,7 +132,12 @@ pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: 
                 subtract_moves(&mut patch, op, one, chord_tol);
             }
         }
-        let local: Vec<Triangle> = near.get(w).into_iter().flatten().filter_map(|fi| facets.get(*fi).copied()).collect();
+        let local: Vec<Triangle> = near
+            .get(w)
+            .into_iter()
+            .flatten()
+            .filter_map(|fi| facets.get(*fi).copied())
+            .collect();
         let pd = deviate(&patch, &local, tol)?;
         if pd.gouge_cells == 0 || !pd.max_gouge.is_finite() {
             continue;
@@ -134,7 +150,11 @@ pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: 
         dev.gouge_volume += pd.gouge_volume.min(pd.max_gouge * a2);
         if pd.max_gouge > dev.max_gouge {
             dev.max_gouge = pd.max_gouge;
-            dev.max_gouge_at = pd.max_gouge_at.or(Some(Point3::new(x0 + dex.cell * 0.5, y0 + dex.cell * 0.5, dex.top_at(k))));
+            dev.max_gouge_at = pd.max_gouge_at.or(Some(Point3::new(
+                x0 + dex.cell * 0.5,
+                y0 + dex.cell * 0.5,
+                dex.top_at(k),
+            )));
         }
     }
     Ok(convicted)
@@ -163,7 +183,16 @@ fn wall_cells(dev: &Deviation, dex: &Dexel, part: &[f64], tol: f64) -> (Vec<usiz
         let absolved = p.is_finite() && sim - p < -tol;
         let (ix, iy) = ((k % dex.nx) as i64, (k / dex.nx) as i64);
         let mut wall = absolved;
-        for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+        for (dx, dy) in [
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+            (-1, 0),
+            (1, 0),
+            (-1, 1),
+            (0, 1),
+            (1, 1),
+        ] {
             if wall {
                 break;
             }
@@ -171,7 +200,10 @@ fn wall_cells(dev: &Deviation, dex: &Dexel, part: &[f64], tol: f64) -> (Vec<usiz
             if jx < 0 || jy < 0 || jx >= dex.nx as i64 || jy >= dex.ny as i64 {
                 continue;
             }
-            let q = part.get(jx as usize + jy as usize * dex.nx).copied().unwrap_or(f64::NAN);
+            let q = part
+                .get(jx as usize + jy as usize * dex.nx)
+                .copied()
+                .unwrap_or(f64::NAN);
             wall = steep(p, q);
         }
         if wall && let Some(s) = slot.get_mut(k) {
@@ -208,7 +240,9 @@ fn pair_moves(
             }
             for (lo, hi, blo, bhi) in pieces(m, op.radius, dex.cell) {
                 for k in cells_in(dex, lo, hi, blo, bhi) {
-                    let Some(w) = slot.get(k).copied().filter(|w| *w != usize::MAX) else { continue };
+                    let Some(w) = slot.get(k).copied().filter(|w| *w != usize::MAX) else {
+                        continue;
+                    };
                     if seen.get(w) == Some(&(oi, mi)) {
                         continue;
                     }
@@ -246,7 +280,12 @@ fn pieces(m: &Move, radius: f64, step: f64) -> Vec<(f64, f64, f64, f64)> {
             let (s0, s1) = (i as f64 / parts as f64, (i + 1) as f64 / parts as f64);
             let (ax, ay) = (f.x + (t.x - f.x) * s0, f.y + (t.y - f.y) * s0);
             let (bx, by) = (f.x + (t.x - f.x) * s1, f.y + (t.y - f.y) * s1);
-            (ax.min(bx) - grow, ax.max(bx) + grow, ay.min(by) - grow, ay.max(by) + grow)
+            (
+                ax.min(bx) - grow,
+                ax.max(bx) + grow,
+                ay.min(by) - grow,
+                ay.max(by) + grow,
+            )
         })
         .collect()
 }
@@ -257,8 +296,18 @@ fn pieces(m: &Move, radius: f64, step: f64) -> Vec<(f64, f64, f64, f64)> {
 fn arc_reach(m: &Move) -> f64 {
     let Some(arc) = m.arc else { return 0.0 };
     let (c, f) = (arc.center, m.from);
-    let pairs = [(f.x, f.y), (f.y, f.x), (f.x, f.z), (f.z, f.x), (f.y, f.z), (f.z, f.y)];
-    let r = pairs.iter().map(|(a, b)| (a - c.x).hypot(b - c.y)).fold(0.0f64, f64::max);
+    let pairs = [
+        (f.x, f.y),
+        (f.y, f.x),
+        (f.x, f.z),
+        (f.z, f.x),
+        (f.y, f.z),
+        (f.z, f.y),
+    ];
+    let r = pairs
+        .iter()
+        .map(|(a, b)| (a - c.x).hypot(b - c.y))
+        .fold(0.0f64, f64::max);
     if r.is_finite() { 2.0 * r } else { 0.0 }
 }
 

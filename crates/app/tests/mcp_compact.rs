@@ -13,10 +13,10 @@
 mod common;
 
 use camcraft_app::geometry::Triangle;
-use camcraft_app::mcp::provider::{self, Provider, ToolSet};
 use camcraft_app::mcp::Server;
+use camcraft_app::mcp::provider::{self, Provider, ToolSet};
 use common::solid_part::{circle, plate, rect};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn call(s: &mut Server, id: i64, name: &str, args: Value) -> (bool, Value) {
     let msg = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
@@ -348,22 +348,28 @@ fn list_features_retains_dxf_listings_and_compact_options() {
     assert_eq!(all["layers_total"], json!(2));
     let chains = all["chains"].as_array().expect("DXF chains");
     assert_eq!(chains.len(), 2);
-    assert!(chains.iter().all(|c| c["id"]
-        .as_str()
-        .is_some_and(|id| id.starts_with("sketch_chain:"))));
-    assert!(chains
-        .iter()
-        .any(|c| c["layer"] == json!("cut") && c["closed"] == json!(true)));
+    assert!(chains.iter().all(|c| {
+        c["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("sketch_chain:"))
+    }));
+    assert!(
+        chains
+            .iter()
+            .any(|c| c["layer"] == json!("cut") && c["closed"] == json!(true))
+    );
     assert_eq!(layers["layers"], all["layers"]);
     assert!(
         layers.get("chains").is_none(),
         "the DXF kind filter remains effective: {layers}"
     );
-    assert!(layers["layers"]
-        .as_array()
-        .expect("DXF layers")
-        .iter()
-        .any(|l| l["id"] == json!("sketch_layer:marks")));
+    assert!(
+        layers["layers"]
+            .as_array()
+            .expect("DXF layers")
+            .iter()
+            .any(|l| l["id"] == json!("sketch_layer:marks"))
+    );
 }
 
 #[test]
@@ -375,7 +381,11 @@ fn the_core_tool_set_is_a_small_subset_of_the_full_table() {
         provider::tools(Provider::Anthropic),
         "Full is today's table"
     );
-    assert_eq!(core.len(), 29, "core retains its existing tools, the three editing tools and set_model_link");
+    assert_eq!(
+        core.len(),
+        29,
+        "core retains its existing tools, the three editing tools and set_model_link"
+    );
     let names: Vec<&str> = full.iter().filter_map(|t| t["name"].as_str()).collect();
     for t in &core {
         let name = t["name"].as_str().expect("name");

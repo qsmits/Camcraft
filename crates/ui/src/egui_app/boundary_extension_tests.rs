@@ -22,7 +22,10 @@ fn field<'a>(h: &'a Harness<'static, State>, role: Role) -> egui_kittest::Node<'
 fn stored(h: &Harness<'static, State>) -> f64 {
     let st = h.state();
     let entity = model::find_by_name(&st.world, "Op").expect("operation entity");
-    model::operation_of(&st.world, &entity).expect("operation").area.extension
+    model::operation_of(&st.world, &entity)
+        .expect("operation")
+        .area
+        .extension
 }
 
 fn type_and_apply(h: &mut Harness<'static, State>, text: &str) {
@@ -57,9 +60,19 @@ fn negative_extension_is_refused_by_name_and_the_stored_value_stays() {
 
     type_and_apply(&mut h, "-1");
     assert_eq!(stored(&h), 2.0, "the value of before stays");
-    assert_eq!(h.state().op_ui.area.extension, -1.0, "the page keeps what was typed");
-    let why = h.state().error_for(ErrorScope::Operation).expect("a refusal");
-    assert!(why.contains("Extend past open edges (extension) must be 0 or more"), "{why}");
+    assert_eq!(
+        h.state().op_ui.area.extension,
+        -1.0,
+        "the page keeps what was typed"
+    );
+    let why = h
+        .state()
+        .error_for(ErrorScope::Operation)
+        .expect("a refusal");
+    assert!(
+        why.contains("Extend past open edges (extension) must be 0 or more"),
+        "{why}"
+    );
 
     type_and_apply(&mut h, "3");
     assert_eq!(stored(&h), 3.0, "a corrected value applies");

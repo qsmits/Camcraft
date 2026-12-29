@@ -8,8 +8,8 @@
 
 use camcraft_app::drilling::HoleGroup;
 use camcraft_app::operation::{
-    create_hole_group_batch, detect_hole_groups, pick_tool_for_hole_group,
-    plan_hole_group_operation, GroupOverride, HoleOpKind, PlannedHoleOp, SrcRef,
+    GroupOverride, HoleOpKind, PlannedHoleOp, SrcRef, create_hole_group_batch, detect_hole_groups,
+    pick_tool_for_hole_group, plan_hole_group_operation,
 };
 use camcraft_app::setup;
 
@@ -79,7 +79,10 @@ impl State {
             return;
         };
         let src = SrcRef::Entity(model.to_owned());
-        let ov = GroupOverride { op_kind: Some(op_kind), ..Default::default() };
+        let ov = GroupOverride {
+            op_kind: Some(op_kind),
+            ..Default::default()
+        };
         let mut reserved = Vec::new();
         match plan_hole_group_operation(&self.world, &src, &g, &ov, &mut reserved) {
             Ok(plan) => self.pending.push_back(CommandKind::CreateHoleOperations {
@@ -101,17 +104,29 @@ impl State {
             return;
         };
         if groups.is_empty() {
-            self.refuse(ErrorScope::Operation, format!("{model}: no hole groups to create"));
+            self.refuse(
+                ErrorScope::Operation,
+                format!("{model}: no hole groups to create"),
+            );
             return;
         }
         let src = SrcRef::Entity(model.to_owned());
         let mut reserved = Vec::new();
         let mut plans = Vec::with_capacity(groups.len());
         for g in &groups {
-            match plan_hole_group_operation(&self.world, &src, g, &GroupOverride::default(), &mut reserved) {
+            match plan_hole_group_operation(
+                &self.world,
+                &src,
+                g,
+                &GroupOverride::default(),
+                &mut reserved,
+            ) {
                 Ok(plan) => plans.push(plan),
                 Err(e) => {
-                    self.refuse(ErrorScope::Operation, format!("operations not created: {e}"));
+                    self.refuse(
+                        ErrorScope::Operation,
+                        format!("operations not created: {e}"),
+                    );
                     return;
                 }
             }
@@ -122,7 +137,11 @@ impl State {
         });
     }
 
-    pub(super) fn run_create_hole_operations(&mut self, doc_version: u64, plans: Vec<PlannedHoleOp>) {
+    pub(super) fn run_create_hole_operations(
+        &mut self,
+        doc_version: u64,
+        plans: Vec<PlannedHoleOp>,
+    ) {
         if self.doc_version != doc_version {
             self.refuse(
                 ErrorScope::Operation,
@@ -145,7 +164,10 @@ impl State {
                     format!("{count} hole operations created")
                 };
             }
-            Err(e) => self.refuse(ErrorScope::Operation, format!("operations not created: {e}")),
+            Err(e) => self.refuse(
+                ErrorScope::Operation,
+                format!("operations not created: {e}"),
+            ),
         }
     }
 }

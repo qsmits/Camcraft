@@ -23,11 +23,7 @@ pub struct SetOperationSetup {
 }
 
 impl SetOperationSetup {
-    pub fn new(
-        world: &World,
-        op_name: &str,
-        target: Option<&str>,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, op_name: &str, target: Option<&str>) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, op_name)
             .ok_or_else(|| CommandError::NotFound(op_name.to_string()))?;
         let prev = model::stored_operation_of(world, &entity)
@@ -47,7 +43,9 @@ impl SetOperationSetup {
             )));
         }
         // #3406: a part-in-spindle setup takes no milling operation.
-        crate::part_in_spindle::door(world, target, &prev.params).transpose().map_err(CommandError::Invalid)?;
+        crate::part_in_spindle::door(world, target, &prev.params)
+            .transpose()
+            .map_err(CommandError::Invalid)?;
         // #1862: a DXF profile belongs to one setup - an operation on it
         // does not move to a different one, and a 3D kind does not move
         // into a setup whose model is virtual.
@@ -65,7 +63,12 @@ impl SetOperationSetup {
             )));
         }
         let mut next_meta = prev_meta.clone();
-        crate::commands::turn_places::Places::copy(world, &prev).place(world, op_name, &mut next, &mut next_meta.needs_review)?;
+        crate::commands::turn_places::Places::copy(world, &prev).place(
+            world,
+            op_name,
+            &mut next,
+            &mut next_meta.needs_review,
+        )?;
         // #3022: the program order is the user's. A move that keeps the
         // effective setup (implicit `None` <-> the first setup) keeps its
         // position. A real move lands LAST in the target, as a new op
@@ -75,7 +78,10 @@ impl SetOperationSetup {
         let mut pinned = Vec::new();
         if setup::effective(world, prev.setup.as_deref()) != setup::effective(world, target) {
             let (siblings, order) = crate::commands::operation::append_position(world, target)?;
-            pinned = siblings.into_iter().filter(|(key, _, _)| key != op_name).collect();
+            pinned = siblings
+                .into_iter()
+                .filter(|(key, _, _)| key != op_name)
+                .collect();
             next_meta.order = Some(order);
         }
         Ok(SetOperationSetup {
@@ -92,7 +98,9 @@ impl SetOperationSetup {
 fn set_pinned(world: &World, rows: &[(String, OperationMeta, OperationMeta)], after: bool) {
     for (key, before, next) in rows {
         if let Some(entity) = model::find_by_name(world, key) {
-            entity.entity_view(world).set(if after { next.clone() } else { before.clone() });
+            entity
+                .entity_view(world)
+                .set(if after { next.clone() } else { before.clone() });
         }
     }
 }

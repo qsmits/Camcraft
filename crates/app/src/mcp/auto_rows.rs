@@ -9,7 +9,7 @@
 //!
 //! Provenance: our own view over this repo's operation seed law.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::operation::{AutoField, OpType, SeedInputs, auto_seed};
 
@@ -81,7 +81,7 @@ pub(super) fn annotate(index: usize, ty: OpType, rows: &mut [Value]) {
 mod tests {
     use super::*;
     use crate::operation::KindInfo;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     /// The rows that `list_operation_types` builds for one kind, before the
     /// annotations: the wide name, the type, and the default, then the
@@ -120,12 +120,20 @@ mod tests {
             let draft = crate::mcp::edit::seed(index);
             let inputs = SeedInputs::of_params(&draft);
             for row in &rows {
-                let Some(name) = row["name"].as_str() else { continue };
-                let Some(value) = row.get("auto") else { continue };
+                let Some(name) = row["name"].as_str() else {
+                    continue;
+                };
+                let Some(value) = row.get("auto") else {
+                    continue;
+                };
                 let Some(field) = field_of(name, ty) else {
                     panic!("no field of {ty:?} answers to the row {name}")
                 };
-                assert!(field.on(ty), "{ty:?} publishes {} for a field it has not", name);
+                assert!(
+                    field.on(ty),
+                    "{ty:?} publishes {} for a field it has not",
+                    name
+                );
                 match auto_seed(ty, field, inputs).number() {
                     Ok(want) => {
                         assert_eq!(value.as_f64(), Some(want), "{ty:?} {name}");
@@ -138,7 +146,10 @@ mod tests {
                 }
             }
         }
-        assert!(annotated >= 12, "only {annotated} seeds reached the catalog");
+        assert!(
+            annotated >= 12,
+            "only {annotated} seeds reached the catalog"
+        );
     }
 
     #[test]
@@ -166,7 +177,10 @@ mod tests {
             .cloned()
             .unwrap_or(Value::Null);
         assert_eq!(row["auto"].as_f64(), Some(own_feed), "{row}");
-        assert!(row.get("auto_note").is_none(), "a stated feed needs no note: {row}");
+        assert!(
+            row.get("auto_note").is_none(),
+            "a stated feed needs no note: {row}"
+        );
     }
 
     #[test]
@@ -189,14 +203,20 @@ mod tests {
             .cloned()
             .unwrap_or(Value::Null);
         let own_feed = feed_row["default"].as_f64().unwrap_or(0.0);
-        assert!(own_feed > 0.0, "the 2D Adaptive draft states no feed: {feed_row}");
+        assert!(
+            own_feed > 0.0,
+            "the 2D Adaptive draft states no feed: {feed_row}"
+        );
         let row = fields
             .iter()
             .find(|r| r["name"] == "return_feed")
             .cloned()
             .unwrap_or(Value::Null);
         assert_eq!(row["auto"].as_f64(), Some(own_feed), "{row}");
-        assert!(row.get("auto_note").is_none(), "a stated feed needs no note: {row}");
+        assert!(
+            row.get("auto_note").is_none(),
+            "a stated feed needs no note: {row}"
+        );
     }
 
     #[test]
@@ -235,10 +255,17 @@ mod tests {
         let (ty, mut rows) = rows_of(index);
         assert_eq!(ty, OpType::Contour5D);
         annotate(index, ty, &mut rows);
-        let row = rows.iter().find(|r| r["name"] == "chord_tolerance").cloned().unwrap_or(Value::Null);
+        let row = rows
+            .iter()
+            .find(|r| r["name"] == "chord_tolerance")
+            .cloned()
+            .unwrap_or(Value::Null);
         let draft = crate::mcp::edit::seed(index);
         let want = SeedInputs::of_params(&draft).tolerance.map(|t| t * 0.25);
-        assert!(want.is_some_and(|w| w > 0.0), "the draft states no cusp height");
+        assert!(
+            want.is_some_and(|w| w > 0.0),
+            "the draft states no cusp height"
+        );
         assert_eq!(row["auto"].as_f64(), want, "{row}");
     }
 
@@ -254,11 +281,16 @@ mod tests {
                 "params": { "name": "list_operation_types", "arguments": {} }
             }))
             .unwrap_or_default();
-        let note = reply["result"]["structuredContent"]["note"].as_str().unwrap_or_default();
+        let note = reply["result"]["structuredContent"]["note"]
+            .as_str()
+            .unwrap_or_default();
         let marker = "holds only for that input's default";
         let Some((list, _)) = note.split_once(marker) else {
             panic!("the note lost its default-only sentence: {reply}");
         };
-        assert!(list.contains("the operation's \"feed\" (return_feed, boundary_feed)"), "{note}");
+        assert!(
+            list.contains("the operation's \"feed\" (return_feed, boundary_feed)"),
+            "{note}"
+        );
     }
 }

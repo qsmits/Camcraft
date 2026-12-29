@@ -115,7 +115,8 @@ impl DecodedBlock {
     #[must_use]
     pub fn has_executable_words(&self) -> bool {
         // The reset and RPM mode words alone are inert in the reader.
-        self.non_modal.is_some_and(|code| code != NonModalG::ResetG92)
+        self.non_modal
+            .is_some_and(|code| code != NonModalG::ResetG92)
             || self.g53
             || self.group1.is_some()
             || self.cycle_cancel
@@ -163,7 +164,10 @@ impl DecodedBlock {
     }
 }
 
-pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -> Result<DecodedBlock, GcodeError> {
+pub fn decode_block(
+    parsed: &ParsedLine,
+    options: &crate::types::ParseOptions,
+) -> Result<DecodedBlock, GcodeError> {
     let line = parsed.line;
     let mut b = DecodedBlock {
         line,
@@ -181,7 +185,12 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
         match w.letter {
             // #2224: read for a continuous A axis only; `apply_g` refuses it by name.
             'G' if options.continuous_a && w.value == 93.0 => {
-                set_group(line, "Group 5 (feed mode)", &mut b.feed_mode, FeedMode::InverseTime)?;
+                set_group(
+                    line,
+                    "Group 5 (feed mode)",
+                    &mut b.feed_mode,
+                    FeedMode::InverseTime,
+                )?;
             }
             'G' => apply_g(line, &mut b, w, &options.dialect)?,
             'M' => apply_m(line, &mut b, w, &options.passive_m)?,
@@ -287,7 +296,10 @@ fn set_unique_int(
     if w.value < 0.0 || w.value.fract() != 0.0 || w.value > u32::MAX as f64 {
         return Err(GcodeError::Syntax {
             line,
-            message: format!("word '{letter}' requires a non-negative integer, got '{}'", w.raw),
+            message: format!(
+                "word '{letter}' requires a non-negative integer, got '{}'",
+                w.raw
+            ),
         });
     }
     *slot = Some(w.value as u32);

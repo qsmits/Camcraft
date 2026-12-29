@@ -31,8 +31,8 @@
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
-use crate::sinker::{check, stand, SinkerParams, ON_FLOOR};
-use crate::sinker_picks::{orbit_offsets_between, OrbitEnds};
+use crate::sinker::{ON_FLOOR, SinkerParams, check, stand};
+use crate::sinker_picks::{OrbitEnds, orbit_offsets_between};
 
 /// What an uncompensated burn says of itself, on its page and its path.
 pub const NOT_COMPENSATED: &str = "electrode wear: not compensated (no wear rate stated)";
@@ -137,9 +137,17 @@ pub fn burn_compensated(p: &SinkerParams, w: &SinkerWear) -> Result<Toolpath, Ge
 ///
 /// # Errors
 /// [`burn_compensated`]'s, and `sinker_picks::orbit_offsets_between`'s.
-pub fn burn_compensated_between(p: &SinkerParams, w: &SinkerWear, ends: &OrbitEnds) -> Result<Toolpath, GenError> {
+pub fn burn_compensated_between(
+    p: &SinkerParams,
+    w: &SinkerWear,
+    ends: &OrbitEnds,
+) -> Result<Toolpath, GenError> {
     let z = check(p)?;
-    let orbit = p.orbit.as_ref().map(|o| orbit_offsets_between(o, ends)).transpose()?;
+    let orbit = p
+        .orbit
+        .as_ref()
+        .map(|o| orbit_offsets_between(o, ends))
+        .transpose()?;
     let rate = match &w.comp {
         Some(c) => match rate_refusal(&c.from, c.rate) {
             Some(why) => return Err(GenError::Invalid(why)),
@@ -190,7 +198,11 @@ pub fn burn_compensated_between(p: &SinkerParams, w: &SinkerWear, ends: &OrbitEn
             // The orbit at this layer's worn tip (#544 meets #546): every
             // move at `tip`, which the bound above has just admitted.
             for &(dx, dy) in orbit.iter().flatten() {
-                b.push(MoveKind::Feed, Point3::new(p.x + dx, p.y + dy, tip), Some(p.feed));
+                b.push(
+                    MoveKind::Feed,
+                    Point3::new(p.x + dx, p.y + dy, tip),
+                    Some(p.feed),
+                );
             }
         }
     }
@@ -221,7 +233,7 @@ pub fn burn_compensated_between(p: &SinkerParams, w: &SinkerWear, ends: &OrbitEn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sinker::{burn_to_depth, SinkerDatum};
+    use crate::sinker::{SinkerDatum, burn_to_depth};
 
     fn params() -> SinkerParams {
         SinkerParams {
@@ -242,7 +254,11 @@ mod tests {
     }
 
     fn feeds(t: &Toolpath) -> Vec<f64> {
-        t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect()
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .map(|m| m.to.z)
+            .collect()
     }
 
     #[test]
@@ -251,13 +267,23 @@ mod tests {
         let off = burn_compensated(&p, &SinkerWear::default()).expect("burns");
         let plain = burn_to_depth(&p).expect("burns");
         assert_eq!(off.moves, plain.moves);
-        assert!(off.notes.iter().any(|n| n.contains("not compensated")), "{:?}", off.notes);
+        assert!(
+            off.notes.iter().any(|n| n.contains("not compensated")),
+            "{:?}",
+            off.notes
+        );
     }
 
     #[test]
     fn sinker_wear_deepens_each_layer_by_rate_times_depth() {
         let p = params();
-        let w = SinkerWear { comp: Some(WearComp { rate: 0.02, from: "test".into() }), layer: Some(2.0) };
+        let w = SinkerWear {
+            comp: Some(WearComp {
+                rate: 0.02,
+                from: "test".into(),
+            }),
+            layer: Some(2.0),
+        };
         let z = feeds(&burn_compensated(&p, &w).expect("burns"));
         // Layers at 2, 4, 6 below the top: 18 - 0.04, 16 - 0.08, 14 - 0.12, + gap.
         let want = [18.05 - 0.04, 16.05 - 0.08, 14.05 - 0.12];
@@ -274,7 +300,10 @@ mod tests {
     // #543 meets #546: a rough's undersize stand-off `s` (0.3 over a 0.05
     // gap) is where the compensated tip stops - never the gap.
     fn stood() -> SinkerParams {
-        SinkerParams { stand: Some(0.3), ..params() }
+        SinkerParams {
+            stand: Some(0.3),
+            ..params()
+        }
     }
 
     #[test]
@@ -289,17 +318,29 @@ mod tests {
     fn sinker_wear_stand_off_with_a_rate_wears_onto_floor_plus_stand() {
         // 0.1 layers: the first few stand above the work and wear nothing.
         let p = stood();
-        let w = SinkerWear { comp: Some(WearComp { rate: 0.02, from: "test".into() }), layer: Some(0.1) };
+        let w = SinkerWear {
+            comp: Some(WearComp {
+                rate: 0.02,
+                from: "test".into(),
+            }),
+            layer: Some(0.1),
+        };
         let path = burn_compensated(&p, &w).expect("burns");
         let z = feeds(&path);
         assert_eq!(z.len(), 60);
         for (i, t) in z.iter().enumerate() {
             let d = ((i + 1) as f64 * 0.1).min(6.0);
             let worn = worn_tip(*t, 20.0, 0.05, 0.02);
-            assert!((worn - (20.0 - d + 0.3)).abs() < 1e-9, "layer {d}: worn {worn} programmed {t}");
+            assert!(
+                (worn - (20.0 - d + 0.3)).abs() < 1e-9,
+                "layer {d}: worn {worn} programmed {t}"
+            );
         }
         let deepest = deepest_tip(&p, 0.02);
-        assert!((z[59] - deepest).abs() < 1e-9 && (worn_tip(deepest, 20.0, 0.05, 0.02) - 14.3).abs() < 1e-9);
+        assert!(
+            (z[59] - deepest).abs() < 1e-9
+                && (worn_tip(deepest, 20.0, 0.05, 0.02) - 14.3).abs() < 1e-9
+        );
         assert!(path.moves.iter().all(|m| m.to.z >= deepest - 1e-9));
     }
 
@@ -307,50 +348,111 @@ mod tests {
     fn sinker_wear_refuses_a_bad_rate_step_or_reach_by_name() {
         let mut p = params();
         for r in [f64::NAN, -0.1, 1.0, 1.5] {
-            let w = SinkerWear { comp: Some(WearComp { rate: r, from: "condition S1".into() }), layer: None };
+            let w = SinkerWear {
+                comp: Some(WearComp {
+                    rate: r,
+                    from: "condition S1".into(),
+                }),
+                layer: None,
+            };
             let e = burn_compensated(&p, &w).expect_err("refused");
             assert!(e.to_string().contains("not an axial wear rate"), "{e}");
         }
-        let w = SinkerWear { comp: None, layer: Some(0.0) };
-        assert!(burn_compensated(&p, &w).expect_err("step").to_string().contains("layer step"));
-        let w = SinkerWear { comp: None, layer: Some(1e-6) };
-        assert!(burn_compensated(&p, &w).expect_err("too fine").to_string().contains("layers"));
+        let w = SinkerWear {
+            comp: None,
+            layer: Some(0.0),
+        };
+        assert!(
+            burn_compensated(&p, &w)
+                .expect_err("step")
+                .to_string()
+                .contains("layer step")
+        );
+        let w = SinkerWear {
+            comp: None,
+            layer: Some(1e-6),
+        };
+        assert!(
+            burn_compensated(&p, &w)
+                .expect_err("too fine")
+                .to_string()
+                .contains("layers")
+        );
         // 6 mm burn at 0.5: programmed 9 below the top, the electrode is 8.
         p.electrode_len = 8.0;
-        let w = SinkerWear { comp: Some(WearComp { rate: 0.5, from: "t".into() }), layer: None };
+        let w = SinkerWear {
+            comp: Some(WearComp {
+                rate: 0.5,
+                from: "t".into(),
+            }),
+            layer: None,
+        };
         let e = burn_compensated(&p, &w).expect_err("holder");
         assert!(e.to_string().contains("with wear compensation"), "{e}");
     }
 
     fn orbit() -> crate::sinker_orbit::Orbit {
-        crate::sinker_orbit::Orbit { kind: crate::sinker_orbit::OrbitKind::Circular, radius: 0.2, vectors: 4, turns: 1 }
+        crate::sinker_orbit::Orbit {
+            kind: crate::sinker_orbit::OrbitKind::Circular,
+            radius: 0.2,
+            vectors: 4,
+            turns: 1,
+        }
     }
 
     #[test]
     fn sinker_wear_orbit_runs_at_each_worn_layer_tip_above_the_deepest() {
-        let p = SinkerParams { orbit: Some(orbit()), ..params() };
-        let w = SinkerWear { comp: Some(WearComp { rate: 0.02, from: "test".into() }), layer: Some(2.0) };
+        let p = SinkerParams {
+            orbit: Some(orbit()),
+            ..params()
+        };
+        let w = SinkerWear {
+            comp: Some(WearComp {
+                rate: 0.02,
+                from: "test".into(),
+            }),
+            layer: Some(2.0),
+        };
         let path = burn_compensated(&p, &w).expect("burns");
         let deepest = deepest_tip(&p, 0.02);
         let layer_z = [18.05 - 0.04, 16.05 - 0.08, 14.05 - 0.12];
-        let n = crate::sinker_orbit::orbit_offsets(&orbit()).expect("orbit").len();
-        let fs: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+        let n = crate::sinker_orbit::orbit_offsets(&orbit())
+            .expect("orbit")
+            .len();
+        let fs: Vec<_> = path
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .collect();
         assert_eq!(fs.len(), 3 * (1 + n), "a plunge and a full orbit per layer");
         for (i, want) in layer_z.iter().enumerate() {
             for m in &fs[i * (1 + n)..(i + 1) * (1 + n)] {
-                assert!((m.to.z - want).abs() < 1e-9, "layer {i}: {} vs {want}", m.to.z);
+                assert!(
+                    (m.to.z - want).abs() < 1e-9,
+                    "layer {i}: {} vs {want}",
+                    m.to.z
+                );
             }
         }
         // No move, plunge or orbit, below the deepest compensated tip; the
         // last layer's orbit sits on it.
-        assert!(path.moves.iter().all(|m| m.to.z >= deepest - 1e-9), "{deepest}");
+        assert!(
+            path.moves.iter().all(|m| m.to.z >= deepest - 1e-9),
+            "{deepest}"
+        );
         assert!((layer_z[2] - deepest).abs() < 1e-9);
-        assert!(fs.iter().any(|m| (m.to.x - 0.2).abs() < 1e-9), "the orbit reaches its radius");
+        assert!(
+            fs.iter().any(|m| (m.to.x - 0.2).abs() < 1e-9),
+            "the orbit reaches its radius"
+        );
     }
 
     #[test]
     fn sinker_wear_off_with_an_orbit_is_mains_orbit_burn() {
-        let p = SinkerParams { orbit: Some(orbit()), ..params() };
+        let p = SinkerParams {
+            orbit: Some(orbit()),
+            ..params()
+        };
         let off = burn_compensated(&p, &SinkerWear::default()).expect("burns");
         let plain = burn_to_depth(&p).expect("burns");
         assert_eq!(off.moves, plain.moves);
@@ -360,9 +462,19 @@ mod tests {
     fn sinker_wear_orbit_keys_the_electrode_law_on_the_worn_tip() {
         // Nominal tip buried 5.95 (fits a 6.0 electrode); worn at 0.05 it
         // is programmed 6.25 below the top - refused, orbit or not.
-        let p = SinkerParams { orbit: Some(orbit()), electrode_len: 6.0, ..params() };
+        let p = SinkerParams {
+            orbit: Some(orbit()),
+            electrode_len: 6.0,
+            ..params()
+        };
         assert!(burn_to_depth(&p).is_ok(), "the nominal burn fits");
-        let w = SinkerWear { comp: Some(WearComp { rate: 0.05, from: "t".into() }), layer: None };
+        let w = SinkerWear {
+            comp: Some(WearComp {
+                rate: 0.05,
+                from: "t".into(),
+            }),
+            layer: None,
+        };
         let e = burn_compensated(&p, &w).expect_err("worn tip buries the holder");
         assert!(e.to_string().contains("with wear compensation"), "{e}");
     }

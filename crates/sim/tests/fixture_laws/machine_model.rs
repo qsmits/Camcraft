@@ -13,23 +13,38 @@ use std::f64::consts::PI;
 
 use camcraft_sim::geometry::Triangle;
 use camcraft_sim::machine_model::{
-    self, Body, BodyKind, BodySource, JointKind, MachineSpec, PartSpec, SpindleSpec, ToolStationSpec, SIDES,
+    self, Body, BodyKind, BodySource, JointKind, MachineSpec, PartSpec, SIDES, SpindleSpec,
+    ToolStationSpec,
 };
 
 const EPS: f64 = 1e-9;
 
 fn linear(id: &str, parent: usize, axis: [f64; 3], travel: (f64, f64)) -> PartSpec {
-    PartSpec { axis: Some(axis), travel: Some(travel), ..PartSpec::new(id, Some(parent), JointKind::Linear) }
+    PartSpec {
+        axis: Some(axis),
+        travel: Some(travel),
+        ..PartSpec::new(id, Some(parent), JointKind::Linear)
+    }
 }
 
 fn rotary(id: &str, parent: usize, axis: [f64; 3]) -> PartSpec {
-    PartSpec { axis: Some(axis), travel: Some((-120.0, 120.0)), ..PartSpec::new(id, Some(parent), JointKind::Rotary) }
+    PartSpec {
+        axis: Some(axis),
+        travel: Some((-120.0, 120.0)),
+        ..PartSpec::new(id, Some(parent), JointKind::Rotary)
+    }
 }
 
 fn head(id: &str, parent: usize, d: f64, len: f64, tool_len: f64, tool_d: f64) -> PartSpec {
     PartSpec {
-        spindle: Some(SpindleSpec { diameter: Some(d), length: Some(len) }),
-        tool_station: Some(ToolStationSpec { max_tool_length: Some(tool_len), max_tool_diameter: Some(tool_d) }),
+        spindle: Some(SpindleSpec {
+            diameter: Some(d),
+            length: Some(len),
+        }),
+        tool_station: Some(ToolStationSpec {
+            max_tool_length: Some(tool_len),
+            max_tool_diameter: Some(tool_d),
+        }),
         ..PartSpec::new(id, Some(parent), JointKind::Fixed)
     }
 }
@@ -90,8 +105,10 @@ fn find<'a>(bodies: &'a [Body], id: &str, kind: BodyKind) -> &'a Body {
 fn assert_box(bodies: &[Body], id: &str, lo: [f64; 3], hi: [f64; 3]) {
     let (got_lo, got_hi) = bbox(find(bodies, id, BodyKind::Block));
     for k in 0..3 {
-        assert!((got_lo[k] - lo[k]).abs() < EPS && (got_hi[k] - hi[k]).abs() < EPS,
-            "block {id}: got {got_lo:?}..{got_hi:?}, want {lo:?}..{hi:?}");
+        assert!(
+            (got_lo[k] - lo[k]).abs() < EPS && (got_hi[k] - hi[k]).abs() < EPS,
+            "block {id}: got {got_lo:?}..{got_hi:?}, want {lo:?}..{hi:?}"
+        );
     }
 }
 
@@ -105,12 +122,20 @@ fn assert_cylinder(body: &Body, along: usize, from: f64, to: f64, centre: [f64; 
     let allow = r / (PI / SIDES as f64).cos() + EPS;
     for k in 0..3 {
         if k == along {
-            assert!((lo[k] - from).abs() < EPS && (hi[k] - to).abs() < EPS,
-                "cylinder of {}: axis {k} spans {}..{}, want {from}..{to}", body.part_id, lo[k], hi[k]);
+            assert!(
+                (lo[k] - from).abs() < EPS && (hi[k] - to).abs() < EPS,
+                "cylinder of {}: axis {k} spans {}..{}, want {from}..{to}",
+                body.part_id,
+                lo[k],
+                hi[k]
+            );
         } else {
             for reach in [centre[k] - lo[k], hi[k] - centre[k]] {
-                assert!(reach >= r - EPS && reach <= allow,
-                    "cylinder of {}: axis {k} reaches {reach} from the centre, want {r}..{allow}", body.part_id);
+                assert!(
+                    reach >= r - EPS && reach <= allow,
+                    "cylinder of {}: axis {k} reaches {reach} from the centre, want {r}..{allow}",
+                    body.part_id
+                );
             }
         }
     }
@@ -129,13 +154,30 @@ fn assert_closed(body: &Body, volume: f64) {
         }
         six_v += a.dot(b.cross(c));
     }
-    assert!(!edges.is_empty(), "body of {} has no triangle", body.part_id);
+    assert!(
+        !edges.is_empty(),
+        "body of {} has no triangle",
+        body.part_id
+    );
     for ((p, q), n) in &edges {
-        assert_eq!(*n, 1, "body of {}: an edge is used {n} times one way", body.part_id);
-        assert_eq!(edges.get(&(*q, *p)), Some(&1), "body of {}: an open edge", body.part_id);
+        assert_eq!(
+            *n, 1,
+            "body of {}: an edge is used {n} times one way",
+            body.part_id
+        );
+        assert_eq!(
+            edges.get(&(*q, *p)),
+            Some(&1),
+            "body of {}: an open edge",
+            body.part_id
+        );
     }
     let got = six_v / 6.0;
-    assert!((got - volume).abs() <= 1e-6 * volume, "body of {}: volume {got}, want {volume}", body.part_id);
+    assert!(
+        (got - volume).abs() <= 1e-6 * volume,
+        "body of {}: volume {got}, want {volume}",
+        body.part_id
+    );
 }
 
 fn cylinder_volume(r: f64, len: f64) -> f64 {
@@ -146,32 +188,89 @@ fn cylinder_volume(r: f64, len: f64) -> f64 {
 #[test]
 fn vmc_bodies_at_two_axis_positions() {
     let model = machine_model::generate(&vmc()).expect("the VMC generates");
-    assert!(model.notes.is_empty(), "each VMC part states its numbers: {:?}", model.notes);
-    let ids: Vec<(&str, BodyKind)> = model.bodies.iter().map(|b| (b.part_id.as_str(), b.kind)).collect();
-    assert_eq!(ids, [
-        ("base", BodyKind::Block), ("x", BodyKind::Block), ("y", BodyKind::Block), ("z", BodyKind::Block),
-        ("head", BodyKind::Spindle), ("head", BodyKind::ToolEnvelope),
-    ]);
+    assert!(
+        model.notes.is_empty(),
+        "each VMC part states its numbers: {:?}",
+        model.notes
+    );
+    let ids: Vec<(&str, BodyKind)> = model
+        .bodies
+        .iter()
+        .map(|b| (b.part_id.as_str(), b.kind))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("base", BodyKind::Block),
+            ("x", BodyKind::Block),
+            ("y", BodyKind::Block),
+            ("z", BodyKind::Block),
+            ("head", BodyKind::Spindle),
+            ("head", BodyKind::ToolEnvelope),
+        ]
+    );
 
     // Position 1: each axis at zero. The table stack hangs under z = 0,
     // the head stack stands over the spindle nose at z = 0.
-    let home = model.pose(&[("x", 0.0), ("y", 0.0), ("z", 0.0)]).expect("home pose");
+    let home = model
+        .pose(&[("x", 0.0), ("y", 0.0), ("z", 0.0)])
+        .expect("home pose");
     assert_box(&home, "y", [-62.5, -250.0, -125.0], [62.5, 250.0, 0.0]);
     assert_box(&home, "x", [-400.0, -100.0, -325.0], [400.0, 100.0, -125.0]);
-    assert_box(&home, "base", [-400.0, -250.0, -405.0], [400.0, 250.0, -325.0]);
+    assert_box(
+        &home,
+        "base",
+        [-400.0, -250.0, -405.0],
+        [400.0, 250.0, -325.0],
+    );
     assert_box(&home, "z", [-75.0, -75.0, 150.0], [75.0, 75.0, 750.0]);
-    assert_cylinder(find(&home, "head", BodyKind::Spindle), 2, 0.0, 150.0, [0.0; 3], 50.0);
-    assert_cylinder(find(&home, "head", BodyKind::ToolEnvelope), 2, -250.0, 0.0, [0.0; 3], 40.0);
+    assert_cylinder(
+        find(&home, "head", BodyKind::Spindle),
+        2,
+        0.0,
+        150.0,
+        [0.0; 3],
+        50.0,
+    );
+    assert_cylinder(
+        find(&home, "head", BodyKind::ToolEnvelope),
+        2,
+        -250.0,
+        0.0,
+        [0.0; 3],
+        40.0,
+    );
 
     // Position 2: X100 Y-50 Z-200. The table parts move against X and Y;
     // Y rides on X; the head rides on Z; the base stays.
-    let cut = model.pose(&[("z", -200.0), ("x", 100.0), ("y", -50.0)]).expect("cut pose");
+    let cut = model
+        .pose(&[("z", -200.0), ("x", 100.0), ("y", -50.0)])
+        .expect("cut pose");
     assert_box(&cut, "x", [-500.0, -100.0, -325.0], [300.0, 100.0, -125.0]);
     assert_box(&cut, "y", [-162.5, -200.0, -125.0], [-37.5, 300.0, 0.0]);
-    assert_box(&cut, "base", [-400.0, -250.0, -405.0], [400.0, 250.0, -325.0]);
+    assert_box(
+        &cut,
+        "base",
+        [-400.0, -250.0, -405.0],
+        [400.0, 250.0, -325.0],
+    );
     assert_box(&cut, "z", [-75.0, -75.0, -50.0], [75.0, 75.0, 550.0]);
-    assert_cylinder(find(&cut, "head", BodyKind::Spindle), 2, -200.0, -50.0, [0.0; 3], 50.0);
-    assert_cylinder(find(&cut, "head", BodyKind::ToolEnvelope), 2, -450.0, -200.0, [0.0; 3], 40.0);
+    assert_cylinder(
+        find(&cut, "head", BodyKind::Spindle),
+        2,
+        -200.0,
+        -50.0,
+        [0.0; 3],
+        50.0,
+    );
+    assert_cylinder(
+        find(&cut, "head", BodyKind::ToolEnvelope),
+        2,
+        -450.0,
+        -200.0,
+        [0.0; 3],
+        40.0,
+    );
 }
 
 #[test]
@@ -278,37 +377,124 @@ fn tilt_head_bodies_at_two_axis_positions() {
     // A rotary part states an angle, no length: no body, and a named note.
     assert_eq!(model.notes.len(), 2, "{:?}", model.notes);
     for id in ["tla", "tlb"] {
-        assert!(model.notes.iter().any(|n| n.contains(&format!("part {id}")) && n.contains("no body")),
-            "no note names {id}: {:?}", model.notes);
-        assert!(model.bodies.iter().all(|b| b.part_id != id), "{id} got a guessed body");
+        assert!(
+            model
+                .notes
+                .iter()
+                .any(|n| n.contains(&format!("part {id}")) && n.contains("no body")),
+            "no note names {id}: {:?}",
+            model.notes
+        );
+        assert!(
+            model.bodies.iter().all(|b| b.part_id != id),
+            "{id} got a guessed body"
+        );
     }
 
-    let zero = [("crl", 0.0), ("sld", 0.0), ("col", 0.0), ("tla", 0.0), ("tlb", 0.0)];
+    let zero = [
+        ("crl", 0.0),
+        ("sld", 0.0),
+        ("col", 0.0),
+        ("tla", 0.0),
+        ("tlb", 0.0),
+    ];
     let home = model.pose(&zero).expect("home pose");
     assert_box(&home, "sld", [-125.0, -500.0, -250.0], [125.0, 500.0, 0.0]);
-    assert_box(&home, "crl", [-600.0, -150.0, -550.0], [600.0, 150.0, -250.0]);
-    assert_box(&home, "base", [-600.0, -500.0, -670.0], [600.0, 500.0, -550.0]);
-    assert_box(&home, "col", [-125.0, -125.0, 110.0], [125.0, 125.0, 1110.0]);
-    assert_cylinder(find(&home, "hed", BodyKind::Spindle), 2, 0.0, 110.0, [0.0; 3], 45.0);
-    assert_cylinder(find(&home, "hed", BodyKind::ToolEnvelope), 2, -300.0, 0.0, [0.0; 3], 50.0);
+    assert_box(
+        &home,
+        "crl",
+        [-600.0, -150.0, -550.0],
+        [600.0, 150.0, -250.0],
+    );
+    assert_box(
+        &home,
+        "base",
+        [-600.0, -500.0, -670.0],
+        [600.0, 500.0, -550.0],
+    );
+    assert_box(
+        &home,
+        "col",
+        [-125.0, -125.0, 110.0],
+        [125.0, 125.0, 1110.0],
+    );
+    assert_cylinder(
+        find(&home, "hed", BodyKind::Spindle),
+        2,
+        0.0,
+        110.0,
+        [0.0; 3],
+        45.0,
+    );
+    assert_cylinder(
+        find(&home, "hed", BodyKind::ToolEnvelope),
+        2,
+        -300.0,
+        0.0,
+        [0.0; 3],
+        50.0,
+    );
 
     // X50 Z-100 A90 B90. B turns the spindle from +Z to +X; A about X
     // then leaves it there. (A applied first would lay it along -Y.)
     let tilted = model
-        .pose(&[("crl", 50.0), ("sld", 0.0), ("col", -100.0), ("tla", 90.0), ("tlb", 90.0)])
+        .pose(&[
+            ("crl", 50.0),
+            ("sld", 0.0),
+            ("col", -100.0),
+            ("tla", 90.0),
+            ("tlb", 90.0),
+        ])
         .expect("tilted pose");
     let centre = [0.0, 0.0, -100.0];
-    assert_cylinder(find(&tilted, "hed", BodyKind::Spindle), 0, 0.0, 110.0, centre, 45.0);
-    assert_cylinder(find(&tilted, "hed", BodyKind::ToolEnvelope), 0, -300.0, 0.0, centre, 50.0);
-    assert_box(&tilted, "col", [-125.0, -125.0, 10.0], [125.0, 125.0, 1010.0]);
-    assert_box(&tilted, "crl", [-650.0, -150.0, -550.0], [550.0, 150.0, -250.0]);
+    assert_cylinder(
+        find(&tilted, "hed", BodyKind::Spindle),
+        0,
+        0.0,
+        110.0,
+        centre,
+        45.0,
+    );
+    assert_cylinder(
+        find(&tilted, "hed", BodyKind::ToolEnvelope),
+        0,
+        -300.0,
+        0.0,
+        centre,
+        50.0,
+    );
+    assert_box(
+        &tilted,
+        "col",
+        [-125.0, -125.0, 10.0],
+        [125.0, 125.0, 1010.0],
+    );
+    assert_box(
+        &tilted,
+        "crl",
+        [-650.0, -150.0, -550.0],
+        [550.0, 150.0, -250.0],
+    );
     assert_box(&tilted, "sld", [-175.0, -500.0, -250.0], [75.0, 500.0, 0.0]);
 
     // A alone: +90 degrees about +X lays the spindle along -Y.
     let a90 = model
-        .pose(&[("crl", 0.0), ("sld", 0.0), ("col", 0.0), ("tla", 90.0), ("tlb", 0.0)])
+        .pose(&[
+            ("crl", 0.0),
+            ("sld", 0.0),
+            ("col", 0.0),
+            ("tla", 90.0),
+            ("tlb", 0.0),
+        ])
         .expect("A90 pose");
-    assert_cylinder(find(&a90, "hed", BodyKind::Spindle), 1, -110.0, 0.0, [0.0; 3], 45.0);
+    assert_cylinder(
+        find(&a90, "hed", BodyKind::Spindle),
+        1,
+        -110.0,
+        0.0,
+        [0.0; 3],
+        45.0,
+    );
 }
 
 #[test]
@@ -318,17 +504,37 @@ fn a_rotary_turns_about_its_pivot_and_a_part_sits_at_its_offset() {
     spec.parts[3].offset = [10.0, 20.0, 30.0];
     let model = machine_model::generate(&spec).expect("generates");
     let posed = model
-        .pose(&[("crl", 0.0), ("sld", 0.0), ("col", 0.0), ("tla", 180.0), ("tlb", 0.0)])
+        .pose(&[
+            ("crl", 0.0),
+            ("sld", 0.0),
+            ("col", 0.0),
+            ("tla", 180.0),
+            ("tlb", 0.0),
+        ])
         .expect("pose");
     // z -> 400 - z about the pivot line, then the column's offset.
-    assert_cylinder(find(&posed, "hed", BodyKind::Spindle), 2, 320.0, 430.0, [10.0, 20.0, 0.0], 45.0);
-    assert_box(&posed, "col", [-115.0, -105.0, 140.0], [135.0, 145.0, 1140.0]);
+    assert_cylinder(
+        find(&posed, "hed", BodyKind::Spindle),
+        2,
+        320.0,
+        430.0,
+        [10.0, 20.0, 0.0],
+        45.0,
+    );
+    assert_box(
+        &posed,
+        "col",
+        [-115.0, -105.0, 140.0],
+        [135.0, 145.0, 1140.0],
+    );
 }
 
 #[test]
 fn each_body_is_closed_and_marked_generated() {
     let model = machine_model::generate(&vmc()).expect("the VMC generates");
-    let posed = model.pose(&[("x", 100.0), ("y", -50.0), ("z", -200.0)]).expect("pose");
+    let posed = model
+        .pose(&[("x", 100.0), ("y", -50.0), ("z", -200.0)])
+        .expect("pose");
     for bodies in [&model.bodies, &posed] {
         assert_eq!(bodies.len(), 6);
         for b in bodies.iter() {
@@ -339,8 +545,14 @@ fn each_body_is_closed_and_marked_generated() {
         assert_closed(find(bodies, "x", BodyKind::Block), 800.0 * 200.0 * 200.0);
         assert_closed(find(bodies, "y", BodyKind::Block), 500.0 * 125.0 * 125.0);
         assert_closed(find(bodies, "z", BodyKind::Block), 600.0 * 150.0 * 150.0);
-        assert_closed(find(bodies, "head", BodyKind::Spindle), cylinder_volume(50.0, 150.0));
-        assert_closed(find(bodies, "head", BodyKind::ToolEnvelope), cylinder_volume(40.0, 250.0));
+        assert_closed(
+            find(bodies, "head", BodyKind::Spindle),
+            cylinder_volume(50.0, 150.0),
+        );
+        assert_closed(
+            find(bodies, "head", BodyKind::ToolEnvelope),
+            cylinder_volume(40.0, 250.0),
+        );
     }
 }
 
@@ -348,15 +560,30 @@ fn each_body_is_closed_and_marked_generated() {
 fn a_part_with_no_number_gets_no_body_and_a_named_note() {
     let mut spec = vmc();
     spec.parts[1].travel = None; // X states no travel
-    spec.parts[4].spindle = Some(SpindleSpec { diameter: Some(100.0), length: None });
+    spec.parts[4].spindle = Some(SpindleSpec {
+        diameter: Some(100.0),
+        length: None,
+    });
     spec.parts[4].tool_station = None;
     let model = machine_model::generate(&spec).expect("unstated numbers are not an error");
-    let kinds: Vec<(&str, BodyKind)> = model.bodies.iter().map(|b| (b.part_id.as_str(), b.kind)).collect();
+    let kinds: Vec<(&str, BodyKind)> = model
+        .bodies
+        .iter()
+        .map(|b| (b.part_id.as_str(), b.kind))
+        .collect();
     // No X travel: no X block, and no table block (its X size is unknown).
     assert_eq!(kinds, [("y", BodyKind::Block), ("z", BodyKind::Block)]);
     let note = |id: &str, word: &str| {
-        assert!(model.notes.iter().any(|n| n.starts_with(&format!("machine model: part {id}:"))
-            && n.contains(word) && n.contains("no body")), "no note for {id} / {word}: {:?}", model.notes);
+        assert!(
+            model
+                .notes
+                .iter()
+                .any(|n| n.starts_with(&format!("machine model: part {id}:"))
+                    && n.contains(word)
+                    && n.contains("no body")),
+            "no note for {id} / {word}: {:?}",
+            model.notes
+        );
     };
     note("base", "travel");
     note("x", "travel");
@@ -364,7 +591,9 @@ fn a_part_with_no_number_gets_no_body_and_a_named_note() {
     note("head", "tool station");
     assert_eq!(model.notes.len(), 4, "{:?}", model.notes);
     // The unsized X part still moves what it carries.
-    let posed = model.pose(&[("x", 100.0), ("y", 0.0), ("z", 0.0)]).expect("pose");
+    let posed = model
+        .pose(&[("x", 100.0), ("y", 0.0), ("z", 0.0)])
+        .expect("pose");
     assert_box(&posed, "y", [-162.5, -250.0, -125.0], [-37.5, 250.0, 0.0]);
     // With no spindle body under it, the Z block starts at the nose plane.
     assert_box(&posed, "z", [-75.0, -75.0, 0.0], [75.0, 75.0, 600.0]);

@@ -104,7 +104,11 @@ impl PathRules {
     /// No rule and no action point: the cut is untouched.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        !self.small_hole_thc_lock && self.corner.is_none() && self.cut_end.is_none() && self.lead_in.is_none() && self.actions.is_empty()
+        !self.small_hole_thc_lock
+            && self.corner.is_none()
+            && self.cut_end.is_none()
+            && self.lead_in.is_none()
+            && self.actions.is_empty()
     }
 
     /// Does any rule or point slow the feed?
@@ -121,12 +125,21 @@ impl PathRules {
     pub fn door(&self, v: Voice) -> Result<(), GenError> {
         let bad = |w: String| Err(v.invalid(format!("path rules: {w}")));
         let factor = |name: &str, f: f64| {
-            if factor_ok(f) { Ok(()) } else { bad(format!("the {name} feed factor must lie in (0, 1] (it is {f})")) }
+            if factor_ok(f) {
+                Ok(())
+            } else {
+                bad(format!(
+                    "the {name} feed factor must lie in (0, 1] (it is {f})"
+                ))
+            }
         };
         if let Some(c) = &self.corner {
             factor("corner", c.feed)?;
             if !(c.angle.is_finite() && c.angle > 0.0 && c.angle < 180.0) {
-                return bad(format!("the corner angle must lie between 0 and 180 degrees (it is {})", c.angle));
+                return bad(format!(
+                    "the corner angle must lie between 0 and 180 degrees (it is {})",
+                    c.angle
+                ));
             }
             if !(len_ok(c.before) && len_ok(c.after)) || c.before + c.after <= 0.0 {
                 return bad(format!(
@@ -144,7 +157,10 @@ impl PathRules {
         if let Some(e) = &self.cut_end {
             factor("cut end", e.feed)?;
             if !(e.distance.is_finite() && e.distance > 0.0) {
-                return bad(format!("the cut end distance must be a positive number (it is {})", e.distance));
+                return bad(format!(
+                    "the cut end distance must be a positive number (it is {})",
+                    e.distance
+                ));
             }
         }
         if let Some(l) = &self.lead_in {
@@ -157,7 +173,10 @@ impl PathRules {
                 return bad(format!("action point A{n} has no finite position"));
             }
             if !(a.length.is_finite() && a.length > 0.0) {
-                return bad(format!("action point A{n} needs a positive length (it is {})", a.length));
+                return bad(format!(
+                    "action point A{n} needs a positive length (it is {})",
+                    a.length
+                ));
             }
             if let Some(s) = a.signal.as_ref().filter(|s| !Signal::name_ok(s)) {
                 return bad(format!(
@@ -166,7 +185,9 @@ impl PathRules {
                 ));
             }
             if a.feed >= 1.0 && !a.thc_lock && a.signal.is_none() {
-                return bad(format!("action point A{n} does nothing - give it a feed factor under 1, a THC lock or a signal"));
+                return bad(format!(
+                    "action point A{n} does nothing - give it a feed factor under 1, a THC lock or a signal"
+                ));
             }
         }
         Ok(())

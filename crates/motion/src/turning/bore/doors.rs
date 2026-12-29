@@ -30,11 +30,7 @@ pub(super) fn bore_doors(
     d: f64,
 ) -> Result<(), GenError> {
     let mut stations: Vec<f64> = vec![s_lo, 0.5 * (s_lo + s_hi), s_hi];
-    stations.extend(
-        wall.iter()
-            .map(|q| q.0)
-            .filter(|&s| s_lo < s && s < s_hi),
-    );
+    stations.extend(wall.iter().map(|q| q.0).filter(|&s| s_lo < s && s < s_hi));
     stations.sort_unstable_by(f64::total_cmp);
     stations.dedup();
     let solid: Vec<f64> = stations
@@ -69,7 +65,9 @@ pub(super) fn bore_doors(
             .iter()
             .filter(|q| q.1 <= HAIR && q.0 <= s_lo + HAIR)
             .map(|q| q.0)
-            .fold(Option::<f64>::None, |m: Option<f64>, s| Some(m.map_or(s, |v| v.max(s))));
+            .fold(Option::<f64>::None, |m: Option<f64>, s| {
+                Some(m.map_or(s, |v| v.max(s)))
+            });
         return Err(GenError::Invalid(format!(
             "the window's bottom stands within the nose's reach of the hole's floor - \
              a ball of radius {d:.3} would bite it: raise bottom Z to at least \
@@ -82,7 +80,9 @@ pub(super) fn bore_doors(
             .iter()
             .filter(|q| q.1 <= HAIR && q.0 >= s_hi - HAIR)
             .map(|q| q.0)
-            .fold(Option::<f64>::None, |m: Option<f64>, s| Some(m.map_or(s, |v| v.min(s))));
+            .fold(Option::<f64>::None, |m: Option<f64>, s| {
+                Some(m.map_or(s, |v| v.min(s)))
+            });
         return Err(GenError::Invalid(format!(
             "the window's top stands within the nose's reach of a ceiling - a ball of \
              radius {d:.3} would bite it: lower top Z to at most {:.3}",
@@ -117,7 +117,11 @@ fn axis_in_steel(facets: &[Triangle], f: &Frame, s: f64) -> bool {
         } else {
             (-0.5, -0.866_025_403_784_438_6)
         };
-        let u = Point3::new(c * u0.x + sn * w.x, c * u0.y + sn * w.y, c * u0.z + sn * w.z);
+        let u = Point3::new(
+            c * u0.x + sn * w.x,
+            c * u0.y + sn * w.y,
+            c * u0.z + sn * w.z,
+        );
         let mut hits = 0usize;
         for t in facets {
             if ray_hits(o, u, t) {

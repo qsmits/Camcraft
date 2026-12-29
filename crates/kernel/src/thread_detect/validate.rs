@@ -5,7 +5,10 @@ use super::{FaceKind, ThreadInput, vec3};
 use crate::{KernelError, P3};
 
 fn invalid(detail: String) -> KernelError {
-    KernelError::InvalidInput { op: "thread detection", detail }
+    KernelError::InvalidInput {
+        op: "thread detection",
+        detail,
+    }
 }
 
 pub(super) fn validate(input: &ThreadInput<'_>) -> Result<(), KernelError> {
@@ -29,16 +32,30 @@ pub(super) fn validate(input: &ThreadInput<'_>) -> Result<(), KernelError> {
             return Err(invalid(format!("triangle {i} repeats a vertex")));
         }
     }
-    if let Some(i) = input.tri_face.iter().position(|&f| f as usize >= input.faces.len()) {
-        return Err(invalid(format!("triangle {i} names a face past {}", input.faces.len())));
+    if let Some(i) = input
+        .tri_face
+        .iter()
+        .position(|&f| f as usize >= input.faces.len())
+    {
+        return Err(invalid(format!(
+            "triangle {i} names a face past {}",
+            input.faces.len()
+        )));
     }
     for (i, f) in input.faces.iter().enumerate() {
         let ok = match f {
             FaceKind::Plane { origin, normal } => finite(origin) && vec3::norm(*normal) > 1e-12,
-            FaceKind::Cylinder { origin, axis, radius } => {
-                finite(origin) && vec3::norm(*axis) > 1e-12 && radius.is_finite() && *radius > 0.0
-            }
-            FaceKind::Cone { origin, axis, radius_at_origin, half_angle } => {
+            FaceKind::Cylinder {
+                origin,
+                axis,
+                radius,
+            } => finite(origin) && vec3::norm(*axis) > 1e-12 && radius.is_finite() && *radius > 0.0,
+            FaceKind::Cone {
+                origin,
+                axis,
+                radius_at_origin,
+                half_angle,
+            } => {
                 finite(origin)
                     && vec3::norm(*axis) > 1e-12
                     && radius_at_origin.is_finite()
@@ -49,7 +66,9 @@ pub(super) fn validate(input: &ThreadInput<'_>) -> Result<(), KernelError> {
         };
         // `norm > 1e-12` is false for a NaN, so a NaN direction lands here.
         if !ok {
-            return Err(invalid(format!("face {i} has a degenerate or non-finite surface")));
+            return Err(invalid(format!(
+                "face {i} has a degenerate or non-finite surface"
+            )));
         }
     }
     Ok(())

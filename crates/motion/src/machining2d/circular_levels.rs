@@ -1,10 +1,10 @@
 //! Circular depth ladders. Provenance: the clean-room paraboloid in
 //! `circular.rs` and the common maximum-axial-depth cut-level law.
 
-use super::{CircularParams, GenError, PassStart};
-use super::super::equal_steps::{cut_levels_for, ladder_stepdown};
 use super::super::arcs::Seg;
+use super::super::equal_steps::{cut_levels_for, ladder_stepdown};
 use super::super::levels::{Cert, Motion, WalkState, cut_levels, stock_over, walk_one_level};
+use super::{CircularParams, GenError, PassStart};
 use crate::cl::PathBuilder;
 use crate::entry::Entry3D;
 use crate::geo2d::Point2;
@@ -30,7 +30,10 @@ pub(super) fn vault_links(p: &CircularParams) -> Links {
         // #9269: no level opened the core of the ring under a Helix transition
         // after a different entry, so each of its turns drops at most one
         // stepdown (the rule of #8835).
-        if p.entry != Entry3D::Helix && links.transition == Some(Entry3D::Helix) && steep(links.helix_pitch) {
+        if p.entry != Entry3D::Helix
+            && links.transition == Some(Entry3D::Helix)
+            && steep(links.helix_pitch)
+        {
             links.helix_pitch = p.stepdown;
         }
         return links;
@@ -51,7 +54,9 @@ pub(super) fn vault_links(p: &CircularParams) -> Links {
 /// Can the transition fly a helix: the Helix transition, or the helix that
 /// stands in for a tool that is not centre-cutting?
 fn opens_a_column(p: &CircularParams) -> bool {
-    p.links.transition.is_some_and(|t| t == Entry3D::Helix || !p.links.approach.center_cutting)
+    p.links
+        .transition
+        .is_some_and(|t| t == Entry3D::Helix || !p.links.approach.center_cutting)
 }
 
 pub(super) fn stock_top(p: &CircularParams) -> f64 {
@@ -66,15 +71,25 @@ pub(super) fn stock_top(p: &CircularParams) -> f64 {
 pub(super) fn ring_levels(p: &CircularParams, k: usize, rho: f64) -> Result<Vec<f64>, GenError> {
     let a = &p.links.approach;
     let r = p.tool_diameter * 0.5;
-    let floor = if p.vault { p.bowl_z((rho + r).min(p.radius)) } else { p.bottom_z };
+    let floor = if p.vault {
+        p.bowl_z((rho + r).min(p.radius))
+    } else {
+        p.bottom_z
+    };
     let over = stock_over(p.top_z, Some(stock_top(p)), 1e-9 * p.top_z.abs().max(1.0));
     if p.pass_start != PassStart::Auto || (p.vault && k == 0 && over) {
         let top = stock_top(p);
         let mut zs = if top > p.top_z {
             cut_levels(top, p.top_z, ladder_stepdown(a, top, p.top_z, p.stepdown))?
-        } else { Vec::new() };
+        } else {
+            Vec::new()
+        };
         if floor < p.top_z || (!p.vault && zs.is_empty()) {
-            zs.extend(cut_levels(p.top_z, floor, ladder_stepdown(a, p.top_z, floor, p.stepdown))?);
+            zs.extend(cut_levels(
+                p.top_z,
+                floor,
+                ladder_stepdown(a, p.top_z, floor, p.stepdown),
+            )?);
         }
         return Ok(zs);
     }
@@ -97,7 +112,11 @@ pub(super) fn ring_levels(p: &CircularParams, k: usize, rho: f64) -> Result<Vec<
         zs.extend(below);
         zs
     };
-    Ok(if p.vault && !over { under_top(zs, p.top_z) } else { zs })
+    Ok(if p.vault && !over {
+        under_top(zs, p.top_z)
+    } else {
+        zs
+    })
 }
 
 /// Planes from the top of the material down to `opening`, `opening`
@@ -112,7 +131,11 @@ fn steps_down_to(p: &CircularParams, opening: f64) -> Result<Vec<f64>, GenError>
         Vec::new()
     };
     if p.top_z > opening {
-        zs.extend(cut_levels(p.top_z, opening, ladder_stepdown(a, p.top_z, opening, p.stepdown))?);
+        zs.extend(cut_levels(
+            p.top_z,
+            opening,
+            ladder_stepdown(a, p.top_z, opening, p.stepdown),
+        )?);
     }
     Ok(zs)
 }

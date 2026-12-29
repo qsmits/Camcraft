@@ -19,29 +19,44 @@
 
 use super::*;
 use camcraft_app::commands::{
-    ActivateSetup, CreateSetup, EditOperationParams, ReorderOperation, SelectPost, SetPostOptions, SetPostScriptOptions, SetSetupPost, SetSetupPostOptions,
-    SetSetupPostScriptOptions,
+    ActivateSetup, CreateSetup, EditOperationParams, ReorderOperation, SelectPost, SetPostOptions,
+    SetPostScriptOptions, SetSetupPost, SetSetupPostOptions, SetSetupPostScriptOptions,
 };
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{PostOptions, PostRef, PostScriptOptions};
 
 fn smoothing(world: &World, on: bool) {
-    let next = PostOptions { smoothing: on, ..camcraft_app::setup_post_options::document(world) };
+    let next = PostOptions {
+        smoothing: on,
+        ..camcraft_app::setup_post_options::document(world)
+    };
     History::default().execute(world, SetPostOptions::new(world, next).expect("smoothing"));
 }
 
 fn own_smoothing(world: &World, setup: &str, on: bool) {
-    let next = PostOptions { smoothing: on, ..camcraft_app::setup_post_options::document(world) };
-    History::default().execute(world, SetSetupPostOptions::new(world, setup, Some(next)).expect("own options"));
+    let next = PostOptions {
+        smoothing: on,
+        ..camcraft_app::setup_post_options::document(world)
+    };
+    History::default().execute(
+        world,
+        SetSetupPostOptions::new(world, setup, Some(next)).expect("own options"),
+    );
 }
 
 /// Setups S1 (ROUGH and OP, the first) and S2; S2 active.
 fn two_setups(world: &World) {
     let mut h = History::default();
     for s in ["S1", "S2"] {
-        h.execute(world, CreateSetup::new(world, Some(s), None).expect("setup"));
+        h.execute(
+            world,
+            CreateSetup::new(world, Some(s), None).expect("setup"),
+        );
     }
-    h.execute(world, ActivateSetup::new(world, Some("S2")).expect("activate"));
+    h.execute(
+        world,
+        ActivateSetup::new(world, Some("S2")).expect("activate"),
+    );
 }
 
 #[test]
@@ -53,13 +68,21 @@ fn with_smoothing_on_nothing_is_read_whatever_the_kind() {
     assert_eq!(status(&world, "OP"), OpStatus::Stale, "smoothing turned on");
     is_alone("smoothing on", &world);
     smoothing(&world, false);
-    assert_eq!(status(&world, "OP"), OpStatus::Stale, "smoothing turned off");
+    assert_eq!(
+        status(&world, "OP"),
+        OpStatus::Stale,
+        "smoothing turned off"
+    );
     generate(&world, "OP");
     reads("smoothing off again", &world);
     // A Face asks no tolerance, and a Doosan post still arms G5.1 on it.
     let world = face_ahead(end_mill(10.0));
     smoothing(&world, true);
-    assert_eq!(status(&world, "OP"), OpStatus::Stale, "smoothing turned on, a Face ahead");
+    assert_eq!(
+        status(&world, "OP"),
+        OpStatus::Stale,
+        "smoothing turned on, a Face ahead"
+    );
     is_alone("a Face under smoothing", &world);
 }
 
@@ -89,19 +112,32 @@ fn the_flag_of_the_active_setup_and_of_the_readers_own_setup_both_count() {
 
 pub(super) fn script_option(world: &World, post: &str, key: &str, value: OptionValue) {
     let mut next = PostScriptOptions::default();
-    next.by_post.entry(format!("builtin:{post}")).or_default().insert(key.to_owned(), value);
-    History::default().execute(world, SetPostScriptOptions::new(world, next).expect("script options"));
+    next.by_post
+        .entry(format!("builtin:{post}"))
+        .or_default()
+        .insert(key.to_owned(), value);
+    History::default().execute(
+        world,
+        SetPostScriptOptions::new(world, next).expect("script options"),
+    );
 }
 
 pub(super) fn select(world: &World, post: &str) {
-    History::default().execute(world, SelectPost::new(world, PostRef::Named(post.to_owned())).expect("post"));
+    History::default().execute(
+        world,
+        SelectPost::new(world, PostRef::Named(post.to_owned())).expect("post"),
+    );
 }
 
 #[test]
 fn a_post_that_blends_the_path_reads_nothing() {
     let world = face_ahead(end_mill(10.0));
     script_option(&world, "Fanuc", "aiContourControl", OptionValue::Bool(true));
-    assert_eq!(status(&world, "OP"), OpStatus::Stale, "AI contour control turned on");
+    assert_eq!(
+        status(&world, "OP"),
+        OpStatus::Stale,
+        "AI contour control turned on"
+    );
     is_alone("Fanuc G05.1", &world);
     let world = face_ahead(end_mill(10.0));
     select(&world, "Mach3");
@@ -109,19 +145,33 @@ fn a_post_that_blends_the_path_reads_nothing() {
     let world = face_ahead(end_mill(10.0));
     select(&world, "LinuxCNC");
     is_alone("LinuxCNC G64 P0.025", &world);
-    script_option(&world, "LinuxCNC", "pathControl", OptionValue::Str("exact".to_owned()));
+    script_option(
+        &world,
+        "LinuxCNC",
+        "pathControl",
+        OptionValue::Str("exact".to_owned()),
+    );
     generate(&world, "OP");
     reads("LinuxCNC G61", &world);
 }
 
 fn own_post(world: &World, setup: &str, post: &str) {
-    History::default().execute(world, SetSetupPost::new(world, setup, Some(PostRef::Named(post.to_owned()))).expect("own post"));
+    History::default().execute(
+        world,
+        SetSetupPost::new(world, setup, Some(PostRef::Named(post.to_owned()))).expect("own post"),
+    );
 }
 
 fn own_aicc(world: &World, setup: &str, on: bool) {
     let mut next = PostScriptOptions::default();
-    next.by_post.entry("builtin:Fanuc".to_owned()).or_default().insert("aiContourControl".to_owned(), OptionValue::Bool(on));
-    History::default().execute(world, SetSetupPostScriptOptions::for_setup(world, setup, Some(next)).expect("own script options"));
+    next.by_post
+        .entry("builtin:Fanuc".to_owned())
+        .or_default()
+        .insert("aiContourControl".to_owned(), OptionValue::Bool(on));
+    History::default().execute(
+        world,
+        SetSetupPostScriptOptions::for_setup(world, setup, Some(next)).expect("own script options"),
+    );
 }
 
 #[test]
@@ -140,14 +190,20 @@ fn a_setups_own_post_and_script_options_are_read_for_it() {
     let world = face_ahead(end_mill(10.0));
     two_setups(&world);
     own_aicc(&world, "S2", true);
-    is_alone("the active S2 owns AI contour control, the document's is off", &world);
+    is_alone(
+        "the active S2 owns AI contour control, the document's is off",
+        &world,
+    );
     let world = face_ahead(end_mill(10.0));
     two_setups(&world);
     script_option(&world, "Fanuc", "aiContourControl", OptionValue::Bool(true));
     own_aicc(&world, "S1", false);
     own_aicc(&world, "S2", false);
     generate(&world, "OP");
-    reads("both setups own AI contour control off, the document's is on", &world);
+    reads(
+        "both setups own AI contour control off, the document's is on",
+        &world,
+    );
 }
 
 fn probe(set_wcs: Option<u8>) -> OpParams {
@@ -176,10 +232,20 @@ fn probe(set_wcs: Option<u8>) -> OpParams {
 fn add_probe(world: &World, name: &str, set_wcs: Option<u8>, before: &str) {
     let mut h = History::default();
     if model::find_by_name(world, "PROBE-4").is_none() {
-        h.execute(world, AddTool::new(world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe tool"));
+        h.execute(
+            world,
+            AddTool::new(world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0))
+                .expect("probe tool"),
+        );
     }
-    h.execute(world, CreateOperation::new(world, name, "PROBE-4", SrcRef::Stock, probe(set_wcs)).expect("probe"));
-    h.execute(world, ReorderOperation::new(world, name, before, false).expect("ahead"));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, "PROBE-4", SrcRef::Stock, probe(set_wcs)).expect("probe"),
+    );
+    h.execute(
+        world,
+        ReorderOperation::new(world, name, before, false).expect("ahead"),
+    );
 }
 
 #[test]
@@ -188,10 +254,18 @@ fn nothing_cut_before_a_probe_that_sets_a_work_offset_is_read() {
         let world = face_ahead(end_mill(10.0));
         add_probe(&world, "PROBE", set_wcs, "OP");
         if read {
-            assert_eq!(status(&world, "OP"), OpStatus::Ok, "a probe that sets nothing changes no reading");
+            assert_eq!(
+                status(&world, "OP"),
+                OpStatus::Ok,
+                "a probe that sets nothing changes no reading"
+            );
             reads("a probe that sets nothing", &world);
         } else {
-            assert_eq!(status(&world, "OP"), OpStatus::Stale, "a probe that sets G54");
+            assert_eq!(
+                status(&world, "OP"),
+                OpStatus::Stale,
+                "a probe that sets G54"
+            );
             is_alone("a probe that sets G54", &world);
         }
     }
@@ -204,7 +278,10 @@ fn nothing_cut_before_a_probe_that_sets_a_work_offset_is_read() {
     add_probe(&world, "P2", Some(0), "OP");
     is_alone("ROUGH between two probes", &world);
     // A suppressed probe is not posted, and moves nothing.
-    History::default().execute(&world, EditOperationParams::with_suppressed(&world, "P2", true).expect("suppress"));
+    History::default().execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "P2", true).expect("suppress"),
+    );
     generate(&world, "OP");
     reads("the second probe suppressed", &world);
 }

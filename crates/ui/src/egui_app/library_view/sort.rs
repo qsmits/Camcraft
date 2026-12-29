@@ -19,7 +19,11 @@ pub struct Order {
 
 /// Draw the head of `column` as a sort control.
 pub(super) fn header(ui: &mut Ui, order: &mut Order, column: usize, label: &str) {
-    let mut sort = if order.column == column { order.sort } else { Sort::Listed };
+    let mut sort = if order.column == column {
+        order.sort
+    } else {
+        Sort::Listed
+    };
     let before = sort;
     sort_header(ui, label, &mut sort);
     if sort != before {
@@ -56,7 +60,9 @@ mod tests {
 
     fn sorted(column: usize, sort: Sort) -> Vec<&'static str> {
         let mut rows = ROWS;
-        apply(&mut rows, Order { column, sort }, |r, c| r.get(c).copied().unwrap_or(""));
+        apply(&mut rows, Order { column, sort }, |r, c| {
+            r.get(c).copied().unwrap_or("")
+        });
         rows.iter().map(|r| r[0]).collect()
     }
 

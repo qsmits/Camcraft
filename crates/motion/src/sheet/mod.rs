@@ -33,11 +33,11 @@ pub mod remnant;
 #[cfg(test)]
 mod remnant_tests;
 pub mod ring;
-pub mod start;
 pub mod rules;
 pub mod rules_apply;
 pub mod rules_dwell;
 pub mod rules_lay;
+pub mod start;
 pub mod tabs;
 pub mod tabs_auto;
 pub mod tabs_marks;
@@ -60,11 +60,27 @@ pub struct Voice {
 }
 
 impl Voice {
-    pub const PLASMA: Voice = Voice { who: "plasma profile", tool: "torch", short: "plasma" };
-    pub const WIRE: Voice = Voice { who: "wire contour", tool: "wire", short: "wire" };
-    pub const WATERJET: Voice = Voice { who: "waterjet profile", tool: "jet", short: "waterjet" };
+    pub const PLASMA: Voice = Voice {
+        who: "plasma profile",
+        tool: "torch",
+        short: "plasma",
+    };
+    pub const WIRE: Voice = Voice {
+        who: "wire contour",
+        tool: "wire",
+        short: "wire",
+    };
+    pub const WATERJET: Voice = Voice {
+        who: "waterjet profile",
+        tool: "jet",
+        short: "waterjet",
+    };
     /// #4081: the laser profile cut rides the waterjet generator.
-    pub const LASER: Voice = Voice { who: "laser profile", tool: "beam", short: "laser" };
+    pub const LASER: Voice = Voice {
+        who: "laser profile",
+        tool: "beam",
+        short: "laser",
+    };
 
     /// A refusal by name, prefixed with the operation's name.
     #[must_use]

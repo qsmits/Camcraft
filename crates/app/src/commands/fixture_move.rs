@@ -37,7 +37,10 @@ impl MoveFixture {
     pub fn new(world: &World, name: &str, location: Location) -> Result<Self, CommandError> {
         let mut command = Self::locating(world, name, location)?;
         // #819: a moved plate's riders are judged where they land too.
-        let mut warnings: Vec<String> = crate::fixture_clash::after_fixture_move(world, name, command.next).into_iter().collect();
+        let mut warnings: Vec<String> =
+            crate::fixture_clash::after_fixture_move(world, name, command.next)
+                .into_iter()
+                .collect();
         warnings.extend(command.rider_warnings(world));
         command.warning = crate::fixture_clash::join(warnings);
         Ok(command)
@@ -47,7 +50,10 @@ impl MoveFixture {
     /// they land (#826: a locate checks them like a move).
     #[must_use]
     pub(crate) fn rider_warnings(&self, world: &World) -> Vec<String> {
-        self.riders().iter().filter_map(|m| crate::fixture_clash::after_fixture_move(world, &m.name, m.after)).collect()
+        self.riders()
+            .iter()
+            .filter_map(|m| crate::fixture_clash::after_fixture_move(world, &m.name, m.after))
+            .collect()
     }
 
     /// The move a `LocateFixture` makes: no check here, the locate runs
@@ -59,13 +65,20 @@ impl MoveFixture {
         }
         let next = check_location(location, &format!("'{name}'"))?;
         let prev = model::transform_of(world, &entity).unwrap_or_default();
-        let mut moves = crate::plate::mount::carry(world, name, crate::plate::mount::delta(prev, next), &[]);
-        moves.push(RiderMove { name: name.to_owned(), before: prev, after: next });
-        let unmount = fixture::def_of(world, &entity).filter(|d| d.plate.mount.is_some()).map(|d| {
-            let mut off = d.clone();
-            off.plate.mount = None;
-            (d, off)
+        let mut moves =
+            crate::plate::mount::carry(world, name, crate::plate::mount::delta(prev, next), &[]);
+        moves.push(RiderMove {
+            name: name.to_owned(),
+            before: prev,
+            after: next,
         });
+        let unmount = fixture::def_of(world, &entity)
+            .filter(|d| d.plate.mount.is_some())
+            .map(|d| {
+                let mut off = d.clone();
+                off.plate.mount = None;
+                (d, off)
+            });
         Ok(MoveFixture {
             name: name.to_string(),
             next,
@@ -82,7 +95,10 @@ impl MoveFixture {
     }
 
     fn riders(&self) -> &[RiderMove] {
-        self.moves.list().split_last().map_or(&[], |(_, riders)| riders)
+        self.moves
+            .list()
+            .split_last()
+            .map_or(&[], |(_, riders)| riders)
     }
 
     /// The fixtures a moved plate carries with it (#819), by name.

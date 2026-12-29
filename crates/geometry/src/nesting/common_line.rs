@@ -157,8 +157,10 @@ pub fn find_common_lines(
         rings.push(detect::Ring::new(part.id, &part.outline)?);
     }
     // spans[part][edge]: the shared spans of that edge.
-    let mut spans: Vec<Vec<Vec<Span>>> =
-        rings.iter().map(|r| r.edges.iter().map(|_| Vec::new()).collect()).collect();
+    let mut spans: Vec<Vec<Vec<Span>>> = rings
+        .iter()
+        .map(|r| r.edges.iter().map(|_| Vec::new()).collect())
+        .collect();
     let mut lines = Vec::new();
     for (ia, ra) in rings.iter().enumerate() {
         for (ib, rb) in rings.iter().enumerate().skip(ia + 1) {
@@ -173,15 +175,28 @@ pub fn find_common_lines(
                         Ok(Some(hit)) => hit,
                         Ok(None) => continue,
                         Err(refusal) => {
-                            if refused.as_ref().is_none_or(|(r, ..)| refusal.overlap > r.overlap) {
+                            if refused
+                                .as_ref()
+                                .is_none_or(|(r, ..)| refusal.overlap > r.overlap)
+                            {
                                 refused = Some((refusal, ea, eb));
                             }
                             continue;
                         }
                     };
                     let line = lines.len();
-                    spans[ia][ea].push(Span { from: hit.a.0, to: hit.a.1, line, is_a: true });
-                    spans[ib][eb].push(Span { from: hit.b.0, to: hit.b.1, line, is_a: false });
+                    spans[ia][ea].push(Span {
+                        from: hit.a.0,
+                        to: hit.a.1,
+                        line,
+                        is_a: true,
+                    });
+                    spans[ib][eb].push(Span {
+                        from: hit.b.0,
+                        to: hit.b.1,
+                        line,
+                        is_a: false,
+                    });
                     let none = UnitRef { part: ia, unit: 0 };
                     lines.push(CommonLine {
                         a: none,
@@ -211,20 +226,47 @@ pub fn find_common_lines(
                     )));
                 }
                 if span.from - at > GAP_TOLERANCE {
-                    units.push(CutUnit { edge, from: at, to: span.from, line: None });
+                    units.push(CutUnit {
+                        edge,
+                        from: at,
+                        to: span.from,
+                        line: None,
+                    });
                 }
                 let unit = units.len();
                 if let Some(line) = lines.get_mut(span.line) {
-                    if span.is_a { line.a.unit = unit } else { line.b.unit = unit }
+                    if span.is_a {
+                        line.a.unit = unit
+                    } else {
+                        line.b.unit = unit
+                    }
                 }
-                units.push(CutUnit { edge, from: span.from, to: span.to, line: Some(span.line) });
+                units.push(CutUnit {
+                    edge,
+                    from: span.from,
+                    to: span.to,
+                    line: Some(span.line),
+                });
                 at = span.to;
             }
             if geometry.len - at > GAP_TOLERANCE {
-                units.push(CutUnit { edge, from: at, to: geometry.len, line: None });
+                units.push(CutUnit {
+                    edge,
+                    from: at,
+                    to: geometry.len,
+                    line: None,
+                });
             }
         }
-        out.push(PartUnits { id: ring.id, low_left: ring.low, units });
+        out.push(PartUnits {
+            id: ring.id,
+            low_left: ring.low,
+            units,
+        });
     }
-    Ok(CommonLineLayout { kerf, parts: out, lines })
+    Ok(CommonLineLayout {
+        kerf,
+        parts: out,
+        lines,
+    })
 }

@@ -20,7 +20,11 @@ use crate::pick::winding::{BodyWinding, winding_of};
 /// Returns the import note that says so, `None` when nothing changed.
 pub(super) fn turn_outward(mesh: &mut Mesh) -> Option<String> {
     let w = winding_of(&mesh.facets);
-    let inward: Vec<bool> = w.bodies.iter().map(|b| *b == BodyWinding::InsideOut).collect();
+    let inward: Vec<bool> = w
+        .bodies
+        .iter()
+        .map(|b| *b == BodyWinding::InsideOut)
+        .collect();
     let bodies = inward.iter().filter(|&&b| b).count();
     if bodies == 0 {
         return None;

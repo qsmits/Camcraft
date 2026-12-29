@@ -6,7 +6,7 @@
 //! Provenance: our own fixtures.
 
 use camcraft_sim::geo2d::Point2;
-use camcraft_sim::verify::plasma::{judge, CutRole, PlasmaCut, PlasmaFinding, PlasmaProgram};
+use camcraft_sim::verify::plasma::{CutRole, PlasmaCut, PlasmaFinding, PlasmaProgram, judge};
 
 fn p(x: f64, y: f64) -> Point2 {
     Point2::new(x, y)
@@ -18,7 +18,14 @@ fn square(x: f64, y: f64, s: f64) -> Vec<Point2> {
 }
 
 fn cut(contour: u32, role: CutRole, parent: Option<u32>, path: Vec<Point2>) -> PlasmaCut {
-    PlasmaCut { contour, role, parent, small: false, tabbed: false, path }
+    PlasmaCut {
+        contour,
+        role,
+        parent,
+        small: false,
+        tabbed: false,
+        path,
+    }
 }
 
 use CutRole::{Inner, Open, Outer};
@@ -27,8 +34,16 @@ use CutRole::{Inner, Open, Outer};
 fn plate(hole_first: bool) -> PlasmaProgram {
     let hole = cut(2, Inner, Some(1), square(40.0, 40.0, 20.0));
     let outer = cut(1, Outer, None, square(0.0, 0.0, 100.0));
-    let cuts = if hole_first { vec![hole, outer] } else { vec![outer, hole] };
-    PlasmaProgram { kerf: 1.5, cuts, rapids: vec![None, None] }
+    let cuts = if hole_first {
+        vec![hole, outer]
+    } else {
+        vec![outer, hole]
+    };
+    PlasmaProgram {
+        kerf: 1.5,
+        cuts,
+        rapids: vec![None, None],
+    }
 }
 
 #[test]
@@ -39,7 +54,13 @@ fn holes_before_the_outline_pass_clean() {
 #[test]
 fn an_outline_before_its_hole_is_refused_by_name() {
     let f = judge(&plate(false));
-    assert_eq!(f, vec![PlasmaFinding::CutOrder { contour: 2, enclosing: 1 }]);
+    assert_eq!(
+        f,
+        vec![PlasmaFinding::CutOrder {
+            contour: 2,
+            enclosing: 1
+        }]
+    );
     assert!(f[0].refuses());
 }
 
@@ -49,12 +70,33 @@ fn a_cut_within_a_kerf_of_an_earlier_one_is_warned() {
     // outline runs inside the first one's open kerf.
     let a = cut(1, Outer, None, square(0.0, 0.0, 50.0));
     let b = cut(2, Outer, None, square(51.0, 0.0, 50.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b], rapids: vec![None, None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::KerfCrossing { contour: 2, earlier: 1, .. }]), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a.clone(), b],
+        rapids: vec![None, None],
+    });
+    assert!(
+        matches!(
+            f.as_slice(),
+            [PlasmaFinding::KerfCrossing {
+                contour: 2,
+                earlier: 1,
+                ..
+            }]
+        ),
+        "{f:?}"
+    );
     assert!(!f[0].refuses(), "a warning, not a refusal");
     // 5 mm apart: clear.
     let c = cut(2, Outer, None, square(55.0, 0.0, 50.0));
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a, c], rapids: vec![None, None] }), vec![]);
+    assert_eq!(
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![a, c],
+            rapids: vec![None, None]
+        }),
+        vec![]
+    );
 }
 
 #[test]
@@ -64,29 +106,67 @@ fn a_rapid_over_a_freed_part_is_warned() {
     let a = cut(1, Outer, None, square(0.0, 0.0, 50.0));
     let b = cut(3, Outer, None, square(120.0, 0.0, 30.0));
     let over = Some((p(-10.0, 25.0), p(120.0, 0.0)));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b.clone()], rapids: vec![None, over] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 3, freed: 1, .. }]), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a.clone(), b.clone()],
+        rapids: vec![None, over],
+    });
+    assert!(
+        matches!(
+            f.as_slice(),
+            [PlasmaFinding::TipUp {
+                contour: 3,
+                freed: 1,
+                ..
+            }]
+        ),
+        "{f:?}"
+    );
     // Around it, below the part: clear.
     let around = Some((p(0.0, -10.0), p(120.0, -10.0)));
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b.clone()], rapids: vec![None, around] }), vec![]);
+    assert_eq!(
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![a.clone(), b.clone()],
+            rapids: vec![None, around]
+        }),
+        vec![]
+    );
     // #4585: held by tabs, part 1 is not cut free - the same rapid over
     // it is no tip-up.
     let held = PlasmaCut { tabbed: true, ..a };
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![held, b], rapids: vec![None, over] }), vec![]);
+    assert_eq!(
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![held, b],
+            rapids: vec![None, over]
+        }),
+        vec![]
+    );
 }
 
 #[test]
 fn a_malformed_program_is_refused_by_name() {
     for kerf in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        let f = judge(&PlasmaProgram { kerf, ..plate(true) });
-        assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("kerf")), "{kerf}: {f:?}");
+        let f = judge(&PlasmaProgram {
+            kerf,
+            ..plate(true)
+        });
+        assert!(
+            matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("kerf")),
+            "{kerf}: {f:?}"
+        );
     }
     let mut bad = plate(true);
     bad.cuts[0].path[1] = p(f64::NAN, 0.0);
-    assert!(matches!(judge(&bad).as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("non-finite")));
+    assert!(
+        matches!(judge(&bad).as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("non-finite"))
+    );
     let mut empty = plate(true);
     empty.cuts[1].path.truncate(1);
-    assert!(matches!(judge(&empty).as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("no cut path")));
+    assert!(
+        matches!(judge(&empty).as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("no cut path"))
+    );
 }
 
 /// Review of #675: an island (an outer contour inside a hole) cut after
@@ -96,10 +176,24 @@ fn an_island_after_its_hole_is_refused() {
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
     let hole = cut(2, Inner, Some(1), square(30.0, 30.0, 40.0));
     let island = cut(3, Outer, Some(2), square(45.0, 45.0, 10.0));
-    let good = PlasmaProgram { kerf: 1.5, cuts: vec![island.clone(), hole.clone(), outline.clone()], rapids: vec![None; 3] };
+    let good = PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![island.clone(), hole.clone(), outline.clone()],
+        rapids: vec![None; 3],
+    };
     assert_eq!(judge(&good), vec![], "island, hole, outline");
-    let bad = PlasmaProgram { kerf: 1.5, cuts: vec![hole, island, outline], rapids: vec![None; 3] };
-    assert_eq!(judge(&bad), vec![PlasmaFinding::CutOrder { contour: 3, enclosing: 2 }]);
+    let bad = PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![hole, island, outline],
+        rapids: vec![None; 3],
+    };
+    assert_eq!(
+        judge(&bad),
+        vec![PlasmaFinding::CutOrder {
+            contour: 3,
+            enclosing: 2
+        }]
+    );
 }
 
 /// Review of #675: parents, ids and rapids that can't be judged are
@@ -108,7 +202,10 @@ fn an_island_after_its_hole_is_refused() {
 fn bad_parents_ids_and_rapids_are_refused_by_name() {
     let mal = |p: PlasmaProgram, word: &str| {
         let f = judge(&p);
-        assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains(word)), "{word}: {f:?}");
+        assert!(
+            matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains(word)),
+            "{word}: {f:?}"
+        );
     };
     let mut p = plate(true);
     p.cuts[0].parent = Some(9);
@@ -137,12 +234,37 @@ fn small_holes_and_open_paths() {
     let mut dot = cut(2, Inner, Some(1), vec![p(50.0, 50.0)]);
     dot.small = true;
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![dot, outline], rapids: vec![None, None] }), vec![]);
+    assert_eq!(
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![dot, outline],
+            rapids: vec![None, None]
+        }),
+        vec![]
+    );
     // A slit (open) cut first, then a rapid across it: not a tip-up.
-    let slit = cut(1, Open, None, vec![p(0.0, 0.0), p(50.0, 0.0), p(50.0, 50.0), p(0.0, 50.0), p(0.0, 0.0)]);
+    let slit = cut(
+        1,
+        Open,
+        None,
+        vec![
+            p(0.0, 0.0),
+            p(50.0, 0.0),
+            p(50.0, 50.0),
+            p(0.0, 50.0),
+            p(0.0, 0.0),
+        ],
+    );
     let next = cut(3, Outer, None, square(120.0, 0.0, 30.0));
     let over = Some((p(-10.0, 25.0), p(120.0, 0.0)));
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![slit, next], rapids: vec![None, over] }), vec![]);
+    assert_eq!(
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![slit, next],
+            rapids: vec![None, over]
+        }),
+        vec![]
+    );
 }
 
 // ---- #672 step 2: the review's notes and the laws the CL reader allows ----
@@ -154,8 +276,15 @@ fn a_small_mark_on_anything_but_a_hole_is_refused() {
     let mut dot = cut(2, Outer, None, vec![p(50.0, 50.0)]);
     dot.small = true;
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![dot, outline], rapids: vec![None, None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("small hole") && m.contains("OUTER")), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![dot, outline],
+        rapids: vec![None, None],
+    });
+    assert!(
+        matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("small hole") && m.contains("OUTER")),
+        "{f:?}"
+    );
 }
 
 /// Review of #675: a one-point cut that is not a small hole has no path.
@@ -163,8 +292,15 @@ fn a_small_mark_on_anything_but_a_hole_is_refused() {
 fn a_one_point_cut_without_the_small_mark_is_refused() {
     let dot = cut(2, Inner, Some(1), vec![p(50.0, 50.0)]);
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![dot, outline], rapids: vec![None, None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("contour 2 has no cut path")), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![dot, outline],
+        rapids: vec![None, None],
+    });
+    assert!(
+        matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("contour 2 has no cut path")),
+        "{f:?}"
+    );
 }
 
 /// Review of #675: an open run encloses nothing, so a contour naming one
@@ -173,17 +309,36 @@ fn a_one_point_cut_without_the_small_mark_is_refused() {
 fn an_open_parent_is_malformed() {
     let slit = cut(1, Open, None, vec![p(0.0, 0.0), p(50.0, 0.0)]);
     let hole = cut(2, Inner, Some(1), square(10.0, 10.0, 5.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![hole, slit], rapids: vec![None, None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("open run")), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![hole, slit],
+        rapids: vec![None, None],
+    });
+    assert!(
+        matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("open run")),
+        "{f:?}"
+    );
 }
 
 /// A closed contour's cut must return to its start; a polyline that
 /// never closes under an OUTER or INNER role is refused by name.
 #[test]
 fn a_closed_contour_whose_cut_never_closes_is_refused() {
-    let open = cut(1, Outer, None, vec![p(0.0, 0.0), p(100.0, 0.0), p(100.0, 100.0), p(0.0, 100.0)]);
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![open], rapids: vec![None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("never returns to its start")), "{f:?}");
+    let open = cut(
+        1,
+        Outer,
+        None,
+        vec![p(0.0, 0.0), p(100.0, 0.0), p(100.0, 100.0), p(0.0, 100.0)],
+    );
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![open],
+        rapids: vec![None],
+    });
+    assert!(
+        matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains("never returns to its start")),
+        "{f:?}"
+    );
 }
 
 /// Review of #675: enclosure is recomputed from the rings, and a PARENT
@@ -192,20 +347,41 @@ fn a_closed_contour_whose_cut_never_closes_is_refused() {
 fn a_stated_parent_the_rings_disagree_with_is_refused() {
     let mal = |p: PlasmaProgram, word: &str| {
         let f = judge(&p);
-        assert!(matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains(word) && m.contains("disagree")), "{word}: {f:?}");
+        assert!(
+            matches!(f.as_slice(), [PlasmaFinding::Malformed(m)] if m.contains(word) && m.contains("disagree")),
+            "{word}: {f:?}"
+        );
     };
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
     // A "hole" placed outside the outline it names.
     let away = cut(2, Inner, Some(1), square(200.0, 200.0, 20.0));
-    mal(PlasmaProgram { kerf: 1.5, cuts: vec![away, outline.clone()], rapids: vec![None; 2] }, "no cut encloses it");
+    mal(
+        PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![away, outline.clone()],
+            rapids: vec![None; 2],
+        },
+        "no cut encloses it",
+    );
     // An outer contour inside the outline that names no parent.
     let unsaid = cut(3, Outer, None, square(40.0, 40.0, 20.0));
-    mal(PlasmaProgram { kerf: 1.5, cuts: vec![unsaid, outline.clone()], rapids: vec![None; 2] }, "names no parent but");
+    mal(
+        PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![unsaid, outline.clone()],
+            rapids: vec![None; 2],
+        },
+        "names no parent but",
+    );
     // An island naming the outline instead of the hole it sits in.
     let hole = cut(2, Inner, Some(1), square(30.0, 30.0, 40.0));
     let island = cut(3, Outer, Some(1), square(45.0, 45.0, 10.0));
     mal(
-        PlasmaProgram { kerf: 1.5, cuts: vec![island, hole, outline], rapids: vec![None; 3] },
+        PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![island, hole, outline],
+            rapids: vec![None; 3],
+        },
         "lies inside contour 2",
     );
 }
@@ -216,12 +392,33 @@ fn a_stated_parent_the_rings_disagree_with_is_refused() {
 fn a_ring_crossing_an_earlier_ring_is_refused() {
     let a = cut(1, Outer, None, square(0.0, 0.0, 50.0));
     let b = cut(2, Outer, None, square(40.0, 10.0, 50.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b], rapids: vec![None, None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::CutCrossing { contour: 2, earlier: 1, .. }]), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a.clone(), b],
+        rapids: vec![None, None],
+    });
+    assert!(
+        matches!(
+            f.as_slice(),
+            [PlasmaFinding::CutCrossing {
+                contour: 2,
+                earlier: 1,
+                ..
+            }]
+        ),
+        "{f:?}"
+    );
     assert!(f[0].refuses(), "a refusal");
     assert!(f[0].to_string().contains("near X"), "{}", f[0]);
     let clear = cut(2, Outer, None, square(60.0, 10.0, 50.0));
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a, clear], rapids: vec![None, None] }), vec![]);
+    assert_eq!(
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![a, clear],
+            rapids: vec![None, None]
+        }),
+        vec![]
+    );
 }
 
 /// A rapid that leaves from the edge of the part just freed (a cut with
@@ -232,11 +429,29 @@ fn a_rapid_leaving_a_freed_parts_edge_is_not_a_tip_up() {
     let a = cut(1, Outer, None, square(0.0, 0.0, 50.0));
     let b = cut(3, Outer, None, square(120.0, 0.0, 30.0));
     let from_edge = Some((p(50.0, 25.0), p(120.0, 0.0)));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b.clone()], rapids: vec![None, from_edge] });
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a.clone(), b.clone()],
+        rapids: vec![None, from_edge],
+    });
     assert_eq!(f, vec![]);
     let from_inside = Some((p(49.0, 25.0), p(120.0, 0.0)));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a, b], rapids: vec![None, from_inside] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 3, freed: 1, .. }]), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a, b],
+        rapids: vec![None, from_inside],
+    });
+    assert!(
+        matches!(
+            f.as_slice(),
+            [PlasmaFinding::TipUp {
+                contour: 3,
+                freed: 1,
+                ..
+            }]
+        ),
+        "{f:?}"
+    );
 }
 
 /// #791 review: a rapid in or out of a freed part through one of its
@@ -251,9 +466,17 @@ fn a_rapid_through_a_freed_parts_corner_is_a_tip_up() {
     let a = cut(1, Outer, None, square(0.0, 0.0, 50.0));
     let b = cut(3, Outer, None, square(120.0, 0.0, 30.0));
     let run = |from: Point2, to: Point2| {
-        judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b.clone()], rapids: vec![None, Some((from, to))] })
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![a.clone(), b.clone()],
+            rapids: vec![None, Some((from, to))],
+        })
     };
-    for (from, to) in [(p(50.0, 25.0), p(-50.0, -25.0)), (p(0.0, 0.0), p(70.0, 70.0)), (p(-10.0, -10.0), p(70.0, 70.0))] {
+    for (from, to) in [
+        (p(50.0, 25.0), p(-50.0, -25.0)),
+        (p(0.0, 0.0), p(70.0, 70.0)),
+        (p(-10.0, -10.0), p(70.0, 70.0)),
+    ] {
         let f = run(from, to);
         assert!(
             matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 3, freed: 1, slug: false, at }]
@@ -274,7 +497,11 @@ fn a_rapid_through_a_freed_parts_corner_is_a_tip_up() {
 fn an_overlapping_ring_meeting_only_at_vertices_and_edges_is_refused() {
     let a = cut(1, Outer, None, square(0.0, 0.0, 50.0));
     let over = cut(2, Outer, None, square(25.0, 0.0, 50.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), over], rapids: vec![None, None] });
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a.clone(), over],
+        rapids: vec![None, None],
+    });
     assert!(
         matches!(f.as_slice(), [PlasmaFinding::CutCrossing { contour: 2, earlier: 1, at }]
             if at.x > 0.0 && at.x < 50.0 && at.y > 0.0 && at.y < 50.0),
@@ -282,8 +509,22 @@ fn an_overlapping_ring_meeting_only_at_vertices_and_edges_is_refused() {
     );
     assert!(f[0].refuses());
     let shared = cut(2, Outer, None, square(50.0, 0.0, 50.0));
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a, shared], rapids: vec![None, None] });
-    assert!(matches!(f.as_slice(), [PlasmaFinding::KerfCrossing { contour: 2, earlier: 1, .. }]), "{f:?}");
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![a, shared],
+        rapids: vec![None, None],
+    });
+    assert!(
+        matches!(
+            f.as_slice(),
+            [PlasmaFinding::KerfCrossing {
+                contour: 2,
+                earlier: 1,
+                ..
+            }]
+        ),
+        "{f:?}"
+    );
     assert!(!f[0].refuses(), "common-line cutting is legal");
 }
 
@@ -297,8 +538,23 @@ fn an_overlapping_ring_meeting_only_at_vertices_and_edges_is_refused() {
 #[test]
 fn a_ring_inside_an_earlier_part_touching_its_edge_is_refused() {
     let e = cut(1, Outer, None, square(0.0, 0.0, 50.0));
-    let l = cut(2, Outer, None, vec![p(0.0, 0.0), p(25.0, 0.0), p(25.0, 50.0), p(0.0, 50.0), p(0.0, 0.0)]);
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![e, l], rapids: vec![None, None] });
+    let l = cut(
+        2,
+        Outer,
+        None,
+        vec![
+            p(0.0, 0.0),
+            p(25.0, 0.0),
+            p(25.0, 50.0),
+            p(0.0, 50.0),
+            p(0.0, 0.0),
+        ],
+    );
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![e, l],
+        rapids: vec![None, None],
+    });
     assert!(
         matches!(f.as_slice(), [PlasmaFinding::CutCrossing { contour: 2, earlier: 1, at }]
             if at.x > 0.0 && at.x < 50.0 && at.y > 0.0 && at.y < 50.0),
@@ -306,7 +562,17 @@ fn a_ring_inside_an_earlier_part_touching_its_edge_is_refused() {
     );
     assert!(f[0].refuses());
     let f = judge(&nested(true, &[0, 1, 2]));
-    assert!(matches!(f.as_slice(), [PlasmaFinding::KerfCrossing { contour: 2, earlier: 3, .. }]), "{f:?}");
+    assert!(
+        matches!(
+            f.as_slice(),
+            [PlasmaFinding::KerfCrossing {
+                contour: 2,
+                earlier: 3,
+                ..
+            }]
+        ),
+        "{f:?}"
+    );
 }
 
 // ---- #801: the third review of #791 ----
@@ -317,13 +583,32 @@ fn a_ring_inside_an_earlier_part_touching_its_edge_is_refused() {
 /// outline].
 fn nested(touching: bool, order: &[usize]) -> PlasmaProgram {
     let part = if touching {
-        cut(3, Outer, Some(1), vec![p(20.0, 30.0), p(50.0, 30.0), p(50.0, 60.0), p(20.0, 60.0), p(20.0, 30.0)])
+        cut(
+            3,
+            Outer,
+            Some(1),
+            vec![
+                p(20.0, 30.0),
+                p(50.0, 30.0),
+                p(50.0, 60.0),
+                p(20.0, 60.0),
+                p(20.0, 30.0),
+            ],
+        )
     } else {
         cut(3, Outer, Some(2), square(30.0, 30.0, 40.0))
     };
-    let all = [part, cut(2, Inner, Some(1), square(20.0, 20.0, 60.0)), cut(1, Outer, None, square(0.0, 0.0, 100.0))];
+    let all = [
+        part,
+        cut(2, Inner, Some(1), square(20.0, 20.0, 60.0)),
+        cut(1, Outer, None, square(0.0, 0.0, 100.0)),
+    ];
     let cuts: Vec<PlasmaCut> = order.iter().map(|&k| all[k].clone()).collect();
-    PlasmaProgram { kerf: 1.5, rapids: vec![None; cuts.len()], cuts }
+    PlasmaProgram {
+        kerf: 1.5,
+        rapids: vec![None; cuts.len()],
+        cuts,
+    }
 }
 
 /// #801 (the reverse of the delta review's case): L is cut first, then
@@ -333,8 +618,23 @@ fn nested(touching: bool, order: &[usize]) -> PlasmaProgram {
 #[test]
 fn a_part_cut_around_an_earlier_ring_running_through_it_is_refused() {
     let e = cut(1, Outer, None, square(0.0, 0.0, 50.0));
-    let l = cut(2, Outer, None, vec![p(0.0, 0.0), p(25.0, 0.0), p(25.0, 50.0), p(0.0, 50.0), p(0.0, 0.0)]);
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![l, e], rapids: vec![None, None] });
+    let l = cut(
+        2,
+        Outer,
+        None,
+        vec![
+            p(0.0, 0.0),
+            p(25.0, 0.0),
+            p(25.0, 50.0),
+            p(0.0, 50.0),
+            p(0.0, 0.0),
+        ],
+    );
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![l, e],
+        rapids: vec![None, None],
+    });
     assert!(
         matches!(f.as_slice(), [PlasmaFinding::CutCrossing { contour: 1, earlier: 2, at }]
             if at.x > 0.0 && at.x < 50.0 && at.y > 0.0 && at.y < 50.0),
@@ -345,7 +645,8 @@ fn a_part_cut_around_an_earlier_ring_running_through_it_is_refused() {
     assert_eq!(judge(&nested(false, &[0, 1, 2])), vec![]);
     // The nested part's own hole first, too: clean.
     let mut ph = nested(false, &[0, 1, 2]);
-    ph.cuts.insert(0, cut(4, Inner, Some(3), square(45.0, 45.0, 10.0)));
+    ph.cuts
+        .insert(0, cut(4, Inner, Some(3), square(45.0, 45.0, 10.0)));
     ph.rapids.push(None);
     assert_eq!(judge(&ph), vec![]);
     // The nested part touching the hole's wall, cut first: the shared
@@ -353,13 +654,31 @@ fn a_part_cut_around_an_earlier_ring_running_through_it_is_refused() {
     let f = judge(&nested(true, &[0, 1, 2]));
     assert!(f.iter().all(|x| !x.refuses()), "{f:?}");
     // The nested part cut after its hole: the cut-order refusal, as before.
-    assert_eq!(judge(&nested(false, &[1, 2, 0])), vec![PlasmaFinding::CutOrder { contour: 3, enclosing: 2 }]);
+    assert_eq!(
+        judge(&nested(false, &[1, 2, 0])),
+        vec![PlasmaFinding::CutOrder {
+            contour: 3,
+            enclosing: 2
+        }]
+    );
     // Side by side, sharing an edge or a corner, either order: warnings.
     for b in [square(50.0, 0.0, 50.0), square(50.0, 50.0, 50.0)] {
-        let (a, b) = (cut(1, Outer, None, square(0.0, 0.0, 50.0)), cut(2, Outer, None, b));
+        let (a, b) = (
+            cut(1, Outer, None, square(0.0, 0.0, 50.0)),
+            cut(2, Outer, None, b),
+        );
         for cuts in [vec![a.clone(), b.clone()], vec![b, a]] {
-            let f = judge(&PlasmaProgram { kerf: 1.5, cuts, rapids: vec![None, None] });
-            assert!(!f.is_empty() && f.iter().all(|x| matches!(x, PlasmaFinding::KerfCrossing { .. })), "{f:?}");
+            let f = judge(&PlasmaProgram {
+                kerf: 1.5,
+                cuts,
+                rapids: vec![None, None],
+            });
+            assert!(
+                !f.is_empty()
+                    && f.iter()
+                        .all(|x| matches!(x, PlasmaFinding::KerfCrossing { .. })),
+                "{f:?}"
+            );
         }
     }
 }
@@ -374,13 +693,35 @@ fn a_rapid_over_a_freed_hole_slug_is_a_tip_up_naming_the_hole() {
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
     let hole = |id: u32, x: f64| cut(id, Inner, Some(1), square(x, 40.0, 20.0));
     let (left, mid, right) = (hole(2, 10.0), hole(3, 40.0), hole(4, 70.0));
-    let run = |cuts: Vec<PlasmaCut>, rapids| judge(&PlasmaProgram { kerf: 1.5, cuts, rapids });
+    let run = |cuts: Vec<PlasmaCut>, rapids| {
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts,
+            rapids,
+        })
+    };
     // Left, middle, right, then the outline: each rapid leaves the hole
     // just cut (from inside its slug) and crosses no other - clean.
-    let rapids = vec![None, Some((p(20.0, 50.0), p(50.0, 50.0))), Some((p(50.0, 50.0), p(80.0, 50.0))), Some((p(80.0, 50.0), p(110.0, 50.0)))];
-    assert_eq!(run(vec![left.clone(), mid.clone(), right.clone(), outline.clone()], rapids), vec![]);
+    let rapids = vec![
+        None,
+        Some((p(20.0, 50.0), p(50.0, 50.0))),
+        Some((p(50.0, 50.0), p(80.0, 50.0))),
+        Some((p(80.0, 50.0), p(110.0, 50.0))),
+    ];
+    assert_eq!(
+        run(
+            vec![left.clone(), mid.clone(), right.clone(), outline.clone()],
+            rapids
+        ),
+        vec![]
+    );
     // Middle, left, right: the rapid left -> right crosses the middle slug.
-    let rapids = vec![None, Some((p(50.0, 50.0), p(20.0, 45.0))), Some((p(20.0, 50.0), p(80.0, 50.0))), Some((p(80.0, 50.0), p(110.0, 50.0)))];
+    let rapids = vec![
+        None,
+        Some((p(50.0, 50.0), p(20.0, 45.0))),
+        Some((p(20.0, 50.0), p(80.0, 50.0))),
+        Some((p(80.0, 50.0), p(110.0, 50.0))),
+    ];
     let f = run(vec![mid, left, right, outline], rapids);
     assert!(
         matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 4, freed: 3, slug: true, at }]
@@ -397,9 +738,21 @@ fn a_rapid_over_a_freed_hole_slug_is_a_tip_up_naming_the_hole() {
 #[test]
 fn a_rapid_leaving_a_hole_and_running_back_over_its_slug_is_a_tip_up() {
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
-    let l = vec![p(10.0, 10.0), p(30.0, 10.0), p(30.0, 15.0), p(15.0, 15.0), p(15.0, 30.0), p(10.0, 30.0), p(10.0, 10.0)];
+    let l = vec![
+        p(10.0, 10.0),
+        p(30.0, 10.0),
+        p(30.0, 15.0),
+        p(15.0, 15.0),
+        p(15.0, 30.0),
+        p(10.0, 30.0),
+        p(10.0, 10.0),
+    ];
     let hole = cut(2, Inner, Some(1), l);
-    let f = judge(&PlasmaProgram { kerf: 1.5, cuts: vec![hole, outline], rapids: vec![None, Some((p(12.0, 28.0), p(25.0, -5.0)))] });
+    let f = judge(&PlasmaProgram {
+        kerf: 1.5,
+        cuts: vec![hole, outline],
+        rapids: vec![None, Some((p(12.0, 28.0), p(25.0, -5.0)))],
+    });
     assert!(
         matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 1, freed: 2, slug: true, at }]
             if at.y > 10.0 && at.y < 15.0),
@@ -416,9 +769,16 @@ fn a_rapid_from_a_holes_wall_across_its_slug_is_a_tip_up() {
     let outline = cut(1, Outer, None, square(0.0, 0.0, 100.0));
     let hole = cut(2, Inner, Some(1), square(40.0, 40.0, 20.0));
     let run = |a: Point2, b: Point2| {
-        judge(&PlasmaProgram { kerf: 1.5, cuts: vec![hole.clone(), outline.clone()], rapids: vec![None, Some((a, b))] })
+        judge(&PlasmaProgram {
+            kerf: 1.5,
+            cuts: vec![hole.clone(), outline.clone()],
+            rapids: vec![None, Some((a, b))],
+        })
     };
-    for (a, b) in [(p(40.0, 50.0), p(110.0, 50.0)), (p(40.0, 40.0), p(110.0, 110.0))] {
+    for (a, b) in [
+        (p(40.0, 50.0), p(110.0, 50.0)),
+        (p(40.0, 40.0), p(110.0, 110.0)),
+    ] {
         let f = run(a, b);
         assert!(
             matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 1, freed: 2, slug: true, at }]

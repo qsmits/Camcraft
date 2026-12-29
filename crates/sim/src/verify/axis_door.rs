@@ -62,7 +62,10 @@ pub(crate) fn axis_door(path: &Toolpath) -> AxisDoor<'_> {
             }
         }
     }
-    AxisDoor { path: fixed.map_or(Cow::Borrowed(path), Cow::Owned), refused }
+    AxisDoor {
+        path: fixed.map_or(Cow::Borrowed(path), Cow::Owned),
+        refused,
+    }
 }
 
 #[cfg(test)]
@@ -74,7 +77,10 @@ mod tests {
         assert_eq!(unit([0.0, 0.0, 1.0]), Some([0.0, 0.0, 1.0]));
         assert_eq!(unit([0.0, 0.0, 7.0]), Some([0.0, 0.0, 1.0]));
         let u = unit([3.0, 0.0, 4.0]).unwrap_or_default();
-        assert!((u[0] - 0.6).abs() < 1e-15 && (u[2] - 0.8).abs() < 1e-15, "{u:?}");
+        assert!(
+            (u[0] - 0.6).abs() < 1e-15 && (u[2] - 0.8).abs() < 1e-15,
+            "{u:?}"
+        );
     }
 
     #[test]

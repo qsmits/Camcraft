@@ -8,11 +8,21 @@ use super::*;
 fn validate_op_rpm(name: &str, rpm: Option<f64>, params: &OpParams) -> Result<(), ProjectError> {
     let Some(rpm) = rpm else { return Ok(()) };
     if !rpm.is_finite() || rpm <= 0.0 {
-        return Err(corrupt(format!("'{name}' has invalid operation spindle speed {rpm}")));
+        return Err(corrupt(format!(
+            "'{name}' has invalid operation spindle speed {rpm}"
+        )));
     }
     let info = params.kind().info();
-    if !info.mounts_tool() || !info.tool_kinds.iter().any(|t| crate::posting::spins_spindle(*t)) {
-        return Err(corrupt(format!("'{name}' ({}) cannot carry a spindle speed override", params.kind())));
+    if !info.mounts_tool()
+        || !info
+            .tool_kinds
+            .iter()
+            .any(|t| crate::posting::spins_spindle(*t))
+    {
+        return Err(corrupt(format!(
+            "'{name}' ({}) cannot carry a spindle speed override",
+            params.kind()
+        )));
     }
     Ok(())
 }
@@ -23,7 +33,10 @@ fn validate_op_rpm(name: &str, rpm: Option<f64>, params: &OpParams) -> Result<()
 /// to the tool's spindle speed (a tapping cycle), is corrupt.
 pub(super) fn validate_ops(entities: &[EntityDto]) -> Result<(), ProjectError> {
     for dto in entities {
-        let Some(op) = dto.operation.as_ref().filter(|_| dto.kind.unwrap_or(EntityKind::Model) == EntityKind::Operation)
+        let Some(op) = dto
+            .operation
+            .as_ref()
+            .filter(|_| dto.kind.unwrap_or(EntityKind::Model) == EntityKind::Operation)
         else {
             continue;
         };
@@ -43,7 +56,12 @@ pub(super) fn validate_ops(entities: &[EntityDto]) -> Result<(), ProjectError> {
         // A tapping cycle feeds at the tool's pitch x rpm: the override
         // would post an S word that does not match the feed.
         if crate::posting::feed_depends_on_spindle(&params, tool.as_ref().map(|t| t.kind)) {
-            return Err(corrupt(format!("'{}': {} '{}'", dto.name, crate::posting::SYNCED_FEED_REFUSAL, op.tool)));
+            return Err(corrupt(format!(
+                "'{}': {} '{}'",
+                dto.name,
+                crate::posting::SYNCED_FEED_REFUSAL,
+                op.tool
+            )));
         }
         if let Some(tool) = tool
             && !crate::posting::spins_spindle(tool.kind)

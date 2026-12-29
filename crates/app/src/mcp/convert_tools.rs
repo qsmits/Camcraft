@@ -14,7 +14,7 @@ use crate::commands::ConvertToComponents;
 use crate::project::assembly_to_dto;
 use crate::schema::ToolAssembly;
 use crate::script::Env;
-use crate::tool_convert::{plan, ConvertRow, Verdict};
+use crate::tool_convert::{ConvertRow, Verdict, plan};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "convert_tools_to_components",
@@ -39,10 +39,16 @@ fn names(a: &Map<String, Value>) -> Result<Option<Vec<String>>, String> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(items)) => items
             .iter()
-            .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| format!("\"tools\" holds a non-string: {v}")))
+            .map(|v| {
+                v.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("\"tools\" holds a non-string: {v}"))
+            })
             .collect::<Result<Vec<_>, _>>()
             .map(Some),
-        Some(other) => Err(format!("\"tools\" must be an array of tool names, got {other}")),
+        Some(other) => Err(format!(
+            "\"tools\" must be an array of tool names, got {other}"
+        )),
     }
 }
 
@@ -71,7 +77,9 @@ fn convert_tools_to_components(env: &mut Env, a: &Map<String, Value>) -> Result<
     let names = names(a)?;
     if dry_run {
         let rows = plan(env.session.world(), names.as_deref().unwrap_or(&[]))?;
-        return Ok(json!({ "dry_run": true, "rows": rows.iter().map(row_json).collect::<Vec<_>>() }));
+        return Ok(
+            json!({ "dry_run": true, "rows": rows.iter().map(row_json).collect::<Vec<_>>() }),
+        );
     }
     let cmd = match &names {
         Some(n) => ConvertToComponents::new(env.session.world(), n),

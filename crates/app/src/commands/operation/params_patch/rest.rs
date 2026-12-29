@@ -22,13 +22,19 @@ use crate::operation::rest_op::edit::{FIELDS, Field, RestEdit, RestFields};
 use serde_json::Value;
 
 /// The words of `source`, as the project file spells them.
-const SOURCES: [(&str, RestSource); 2] =
-    [("entered_tool", RestSource::EnteredTool), ("previous_operations", RestSource::PreviousOperations)];
+const SOURCES: [(&str, RestSource); 2] = [
+    ("entered_tool", RestSource::EnteredTool),
+    ("previous_operations", RestSource::PreviousOperations),
+];
 
 /// `patch` over `base`: a 2D Pocket's `rest` key as a typed edit, every
 /// other key through the merge patch (`super::merged`). `tool_diameter`
 /// (mm) seeds the previous tool of a group that is turned on.
-pub(super) fn patched_with(base: &OpParams, patch: &Value, tool_diameter: Option<f64>) -> Result<OpParams, String> {
+pub(super) fn patched_with(
+    base: &OpParams,
+    patch: &Value,
+    tool_diameter: Option<f64>,
+) -> Result<OpParams, String> {
     let (OpParams::Pocket { .. }, Value::Object(p)) = (base, patch) else {
         return super::merged(base, patch);
     };
@@ -91,7 +97,9 @@ fn number(k: &str, x: &Value) -> Result<Field<f64>, String> {
     if x.is_null() {
         return Ok(Field::Reset);
     }
-    x.as_f64()
-        .map(Field::Set)
-        .ok_or_else(|| format!("bad params patch: rest.{k} - {x} is not a number (mm); null resets it to its default"))
+    x.as_f64().map(Field::Set).ok_or_else(|| {
+        format!(
+            "bad params patch: rest.{k} - {x} is not a number (mm); null resets it to its default"
+        )
+    })
 }

@@ -114,7 +114,15 @@ pub enum UiScale {
 }
 
 impl UiScale {
-    pub const ALL: [Self; 7] = [Self::P75, Self::P100, Self::P125, Self::P150, Self::P175, Self::P200, Self::P250];
+    pub const ALL: [Self; 7] = [
+        Self::P75,
+        Self::P100,
+        Self::P125,
+        Self::P150,
+        Self::P175,
+        Self::P200,
+        Self::P250,
+    ];
 
     /// The zoom factor: 1.0 is 100 %.
     #[must_use]
@@ -234,11 +242,20 @@ fn put<S: Serializer>(word: &str, s: S) -> Result<S::Ok, S::Error> {
 
 /// Read a file word back; a word (or a type) this build does not know is
 /// the default, never a refusal of the whole file.
-fn take<'de, D: Deserializer<'de>, T: Copy + Default>(d: D, all: &[T], word: fn(T) -> &'static str) -> Result<T, D::Error> {
+fn take<'de, D: Deserializer<'de>, T: Copy + Default>(
+    d: D,
+    all: &[T],
+    word: fn(T) -> &'static str,
+) -> Result<T, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
-    let found = v.as_str().and_then(|w| all.iter().copied().find(|x| word(*x) == w));
+    let found = v
+        .as_str()
+        .and_then(|w| all.iter().copied().find(|x| word(*x) == w));
     if found.is_none() {
-        tracing::warn!("view settings: '{v}' is not known - using {}", word(T::default()));
+        tracing::warn!(
+            "view settings: '{v}' is not known - using {}",
+            word(T::default())
+        );
     }
     Ok(found.unwrap_or_default())
 }
@@ -311,7 +328,10 @@ pub fn load(path: &Path) -> (ViewPrefs, Option<String>) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (ViewPrefs::default(), None),
         Err(e) => {
-            let why = format!("view settings not read ({}): {e} - starting with the defaults", path.display());
+            let why = format!(
+                "view settings not read ({}): {e} - starting with the defaults",
+                path.display()
+            );
             tracing::warn!("{why}");
             return (ViewPrefs::default(), Some(why));
         }
@@ -319,7 +339,10 @@ pub fn load(path: &Path) -> (ViewPrefs, Option<String>) {
     let disk: OnDisk = match serde_json::from_str(&text) {
         Ok(d) => d,
         Err(e) => {
-            let why = format!("view settings ignored ({}): not a view file ({e}) - starting with the defaults", path.display());
+            let why = format!(
+                "view settings ignored ({}): not a view file ({e}) - starting with the defaults",
+                path.display()
+            );
             tracing::warn!("{why}");
             return (ViewPrefs::default(), Some(why));
         }
@@ -340,7 +363,10 @@ pub fn load(path: &Path) -> (ViewPrefs, Option<String>) {
 /// when missing): a crash mid-write leaves the previous file whole. A
 /// refusal is logged here and returned.
 pub fn save(path: &Path, prefs: &ViewPrefs) -> Result<(), String> {
-    let disk = OnDisk { format: FORMAT.to_owned(), view: prefs.clone() };
+    let disk = OnDisk {
+        format: FORMAT.to_owned(),
+        view: prefs.clone(),
+    };
     let text = serde_json::to_string_pretty(&disk)
         .map_err(|e| format!("view settings not serialised: {e}"))?;
     super::machine::store::write_atomic(path, &text).map_err(|e| {

@@ -46,11 +46,29 @@ const NECK: Neck = Neck { d: 5.0, len: 10.0 };
 fn each_milling_kind_shows_the_parameters_its_outline_is_drawn_from() {
     let mut harness = cutter_tab();
     for label in ["cutter Ø", "flutes", "shank Ø", "shank length", "Neck"] {
-        assert!(harness.query_by_label(label).is_some(), "{label} stands in the cutter view");
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "{label} stands in the cutter view"
+        );
     }
-    let tips = ["ball R", "corner R", "point angle °", "cone angle °", "flank angle °"];
-    assert!(tips.iter().all(|l| harness.query_by_label(l).is_none()), "a flat end mill has no tip parameter");
-    for (kind, tip) in [(1, "ball R"), (2, "corner R"), (3, "point angle °"), (10, "cone angle °"), (20, "flank angle °")] {
+    let tips = [
+        "ball R",
+        "corner R",
+        "point angle °",
+        "cone angle °",
+        "flank angle °",
+    ];
+    assert!(
+        tips.iter().all(|l| harness.query_by_label(l).is_none()),
+        "a flat end mill has no tip parameter"
+    );
+    for (kind, tip) in [
+        (1, "ball R"),
+        (2, "corner R"),
+        (3, "point angle °"),
+        (10, "cone angle °"),
+        (20, "flank angle °"),
+    ] {
         harness.state_mut().state.tool_ui.kind = kind;
         if kind == 3 {
             harness.state_mut().state.tool_ui.tip_angle = 118.0;
@@ -65,7 +83,10 @@ fn each_milling_kind_shows_the_parameters_its_outline_is_drawn_from() {
         }
         harness.run();
         harness.run();
-        assert!(harness.query_by_label(tip).is_some(), "kind {kind} shows {tip}");
+        assert!(
+            harness.query_by_label(tip).is_some(),
+            "kind {kind} shows {tip}"
+        );
         let extra = if kind == 20 { Some("corner R") } else { None };
         assert_eq!(
             harness.query_by_label("corner R").is_some(),
@@ -79,7 +100,13 @@ fn each_milling_kind_shows_the_parameters_its_outline_is_drawn_from() {
             "kind {kind} shows only its tip fields"
         );
         // The drawn outline keeps agreeing with the numbers it shows.
-        assert!(harness.query_all_by_label_contains("cutter Ø 6.00").next().is_some(), "kind {kind} validates live");
+        assert!(
+            harness
+                .query_all_by_label_contains("cutter Ø 6.00")
+                .next()
+                .is_some(),
+            "kind {kind} validates live"
+        );
     }
 }
 
@@ -88,18 +115,38 @@ fn a_number_edit_redraws_parametric_and_carries_a_custom_neck() {
     let mut harness = cutter_tab();
     harness.state_mut().state.set_cutter_neck(Some(NECK));
     harness.run();
-    assert!(harness.state().state.tool_cutter_ui.custom, "a neck is a drawn outline");
+    assert!(
+        harness.state().state.tool_cutter_ui.custom,
+        "a neck is a drawn outline"
+    );
     assert_eq!(harness.state().state.cutter_neck(), Some(NECK));
-    assert!(harness.query_by_label("neck Ø").is_some() && harness.query_by_label("neck length").is_some());
+    assert!(
+        harness.query_by_label("neck Ø").is_some()
+            && harness.query_by_label("neck length").is_some()
+    );
     harness.state_mut().state.tool_ui.diameter = 7.0;
     harness.state_mut().state.tool_ui.flute_len = 20.0;
     harness.run();
     harness.run();
     let st = &harness.state().state;
-    assert_eq!(st.tool_cutter_ui.points.get(1).map(|p| p.r), Some(3.5), "the tip follows the diameter");
-    assert_eq!(st.cutter_neck(), Some(NECK), "the neck rode up with the flute top");
+    assert_eq!(
+        st.tool_cutter_ui.points.get(1).map(|p| p.r),
+        Some(3.5),
+        "the tip follows the diameter"
+    );
+    assert_eq!(
+        st.cutter_neck(),
+        Some(NECK),
+        "the neck rode up with the flute top"
+    );
     assert!(st.pending.is_empty(), "editing the draft is not a command");
-    assert!(harness.query_all_by_label_contains("cutter Ø 7.00").next().is_some(), "and the outline validates live");
+    assert!(
+        harness
+            .query_all_by_label_contains("cutter Ø 7.00")
+            .next()
+            .is_some(),
+        "and the outline validates live"
+    );
     // Neck off: back to the outline the numbers draw.
     harness.state_mut().state.set_cutter_neck(None);
     harness.run();
@@ -111,10 +158,17 @@ fn a_number_edit_redraws_parametric_and_carries_a_custom_neck() {
 fn a_neck_that_cannot_fit_is_refused_by_name() {
     let mut harness = cutter_tab();
     let before = harness.state().state.tool_cutter_ui.points.clone();
-    harness.state_mut().state.set_cutter_neck(Some(Neck { d: 9.0, len: 10.0 }));
+    harness
+        .state_mut()
+        .state
+        .set_cutter_neck(Some(Neck { d: 9.0, len: 10.0 }));
     harness.run();
     harness.run();
-    assert_eq!(harness.state().state.tool_cutter_ui.points, before, "the outline stays as it was");
+    assert_eq!(
+        harness.state().state.tool_cutter_ui.points,
+        before,
+        "the outline stays as it was"
+    );
     assert!(harness.query_all_by_label_contains("neck not drawn: the neck is Ø 9.000 mm - it must be above 0 and below the shank's Ø 8.000 mm").next().is_some());
 }
 
@@ -127,11 +181,24 @@ fn apply_cutter_lands_numbers_and_outline_in_one_undo_step() {
     harness.get_by_label("Apply cutter").click();
     harness.run();
     harness.run();
-    assert_eq!(landed(&harness.state().state), (7.0, Some(NECK), true), "status: {}", harness.state().state.status);
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    assert_eq!(
+        landed(&harness.state().state),
+        (7.0, Some(NECK), true),
+        "status: {}",
+        harness.state().state.status
+    );
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Undo);
     harness.run();
     harness.run();
-    assert_eq!(landed(&harness.state().state), (6.0, None, false), "one undo takes both back");
+    assert_eq!(
+        landed(&harness.state().state),
+        (6.0, None, false),
+        "one undo takes both back"
+    );
 }
 
 #[test]
@@ -151,9 +218,22 @@ fn the_editors_apply_carries_a_landed_cutter_onto_new_numbers() {
     harness.run();
     super::tool_library_editor::click_window_button(&mut harness, "Apply");
     let st = &harness.state().state;
-    assert_eq!(landed(st), (7.0, Some(NECK), true), "error: {:?}", st.error_for(crate::state::ErrorScope::Tool));
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    assert_eq!(
+        landed(st),
+        (7.0, Some(NECK), true),
+        "error: {:?}",
+        st.error_for(crate::state::ErrorScope::Tool)
+    );
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Undo);
     harness.run();
     harness.run();
-    assert_eq!(landed(&harness.state().state), (6.0, Some(NECK), true), "one undo restores the numbers and the outline");
+    assert_eq!(
+        landed(&harness.state().state),
+        (6.0, Some(NECK), true),
+        "one undo restores the numbers and the outline"
+    );
 }

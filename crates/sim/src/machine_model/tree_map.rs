@@ -72,12 +72,14 @@ pub struct TreeSpec {
 
 /// The letter (0 = X, 1 = Y, 2 = Z) that a linear part drives: its name, else its id.
 fn letter(p: &TreeRow<'_>) -> Option<usize> {
-    [p.name, p.id].iter().find_map(|w| match w.to_ascii_uppercase().as_str() {
-        "X" => Some(0),
-        "Y" => Some(1),
-        "Z" => Some(2),
-        _ => None,
-    })
+    [p.name, p.id]
+        .iter()
+        .find_map(|w| match w.to_ascii_uppercase().as_str() {
+            "X" => Some(0),
+            "Y" => Some(1),
+            "Z" => Some(2),
+            _ => None,
+        })
 }
 
 /// The model input of the tree `rows` (each parent ahead of its
@@ -120,5 +122,9 @@ pub fn spec_of_tree(rows: &[TreeRow<'_>]) -> Result<TreeSpec, String> {
         drives.push(drive);
         head_side.push(p.kind == TreeKind::Head || p.side == Some(TreeSide::Tool));
     }
-    Ok(TreeSpec { spec: MachineSpec { parts }, drives, head_side })
+    Ok(TreeSpec {
+        spec: MachineSpec { parts },
+        drives,
+        head_side,
+    })
 }

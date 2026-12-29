@@ -43,7 +43,10 @@ pub(super) fn unnamed<S>(h: &Harness<'static, S>) -> Vec<String> {
         .filter_map(|n| {
             let node = n.accesskit_node();
             let b = node.bounding_box()?;
-            let r = egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
+            let r = egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
             node.value().map(|v| (r, v.to_string()))
         })
         .collect();
@@ -53,7 +56,8 @@ pub(super) fn unnamed<S>(h: &Harness<'static, S>) -> Vec<String> {
         if !needs_name(node.role()) {
             continue;
         }
-        let named = node.labelled_by().next().is_some() || node.label().is_some_and(|l| !l.trim().is_empty());
+        let named = node.labelled_by().next().is_some()
+            || node.label().is_some_and(|l| !l.trim().is_empty());
         if named {
             continue;
         }
@@ -80,12 +84,22 @@ pub(super) fn census<S>(h: &Harness<'static, S>, who: &str) {
     let all = unnamed(h);
     if let Ok(path) = std::env::var("CAMCRAFT_NAME_CENSUS") {
         let lines: String = all.iter().map(|l| format!("{who}\t{l}\n")).collect();
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
             let _ = f.write_all(lines.as_bytes());
         }
     }
-    let ours: Vec<&String> = all.iter().filter(|l| !l.starts_with("Splitter\t")).collect();
-    assert!(ours.is_empty(), "{who}: widgets without an accessible name (role, row, value): {ours:#?}");
+    let ours: Vec<&String> = all
+        .iter()
+        .filter(|l| !l.starts_with("Splitter\t"))
+        .collect();
+    assert!(
+        ours.is_empty(),
+        "{who}: widgets without an accessible name (role, row, value): {ours:#?}"
+    );
 }
 
 /// The census guard fails on an unnamed field: a bare `DragValue` beside
@@ -96,18 +110,29 @@ fn census_catches_a_field_without_a_name() {
     let mut a = 1.0_f64;
     // The harness has its own unnamed-widget check (test_harness.rs), which
     // panics on this deliberately unnamed field before the census counts it.
-    let h = Harness::builder().with_accessibility_check(false).build_ui(move |ui| {
-        ui.horizontal(|ui| {
-            ui.label("Bare");
-            ui.add(egui::DragValue::new(&mut a));
+    let h = Harness::builder()
+        .with_accessibility_check(false)
+        .build_ui(move |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Bare");
+                ui.add(egui::DragValue::new(&mut a));
+            });
         });
-    });
     let found = unnamed(&h);
     assert_eq!(found.len(), 1, "one unnamed spin: {found:?}");
-    assert!(found[0].starts_with("SpinButton\tBare"), "the row label locates it: {found:?}");
+    assert!(
+        found[0].starts_with("SpinButton\tBare"),
+        "the row label locates it: {found:?}"
+    );
     let mut b = 1.0_f64;
     let h = Harness::new_ui(move |ui| {
-        crate::egui_app::layout::prop_row(ui, "Named", |ui| crate::egui_app::fields::num_plain(ui, &mut b));
+        crate::egui_app::layout::prop_row(ui, "Named", |ui| {
+            crate::egui_app::fields::num_plain(ui, &mut b)
+        });
     });
-    assert!(unnamed(&h).is_empty(), "prop_row names its field: {:?}", unnamed(&h));
+    assert!(
+        unnamed(&h).is_empty(),
+        "prop_row names its field: {:?}",
+        unnamed(&h)
+    );
 }

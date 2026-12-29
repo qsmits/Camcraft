@@ -21,7 +21,10 @@ type P = (f64, f64, f64);
 
 /// The feeds through `points`, in order.
 fn feeds(points: &[P]) -> Vec<Move> {
-    points.windows(2).map(|w| mv(MoveKind::Feed, w[0], w[1])).collect()
+    points
+        .windows(2)
+        .map(|w| mv(MoveKind::Feed, w[0], w[1]))
+        .collect()
 }
 
 /// The ramp from the stock top, `drop` down over 20 along X, as `n` feeds.
@@ -54,9 +57,17 @@ fn a_ramp_cut_into_short_feeds_reads_the_depth_of_the_one_ramp() {
     // 5 down over 20 is 14.04 deg. 501 and 1000 feeds drop under 0.01 each.
     for n in [1, 100, 501, 1000] {
         let w = judge(split_ramp(5.0, n), Some(5.0));
-        assert!((deepest(&w) - 5.0).abs() < 1e-9, "{n} feeds: {}", deepest(&w));
+        assert!(
+            (deepest(&w) - 5.0).abs() < 1e-9,
+            "{n} feeds: {}",
+            deepest(&w)
+        );
         let last = ramps(&w).last().map(|r| r.0);
-        assert_eq!(last, Some(n as usize - 1), "{n} feeds: the last one is the deepest");
+        assert_eq!(
+            last,
+            Some(n as usize - 1),
+            "{n} feeds: the last one is the deepest"
+        );
     }
 }
 
@@ -104,7 +115,12 @@ fn a_level_pass_between_two_ramps_starts_a_new_descent() {
     // The first ramp ends at Z -1 and a level pass follows. The second
     // ramp goes 2 down: what stands above Z -1 ahead of it is side cut.
     let w = judge(
-        feeds(&[(-20.0, 0.0, 0.0), (-16.0, 0.0, -1.0), (0.0, 0.0, -1.0), (8.0, 0.0, -3.0)]),
+        feeds(&[
+            (-20.0, 0.0, 0.0),
+            (-16.0, 0.0, -1.0),
+            (0.0, 0.0, -1.0),
+            (8.0, 0.0, -3.0),
+        ]),
         Some(5.0),
     );
     let found: Vec<(usize, f64)> = ramps(&w).iter().map(|r| (r.0, r.3)).collect();
@@ -114,10 +130,21 @@ fn a_level_pass_between_two_ramps_starts_a_new_descent() {
 #[test]
 fn the_program_ahead_acquits_short_feeds_only_where_it_cleared_the_stock() {
     let judged = |floor: f64| {
-        judge_on(split_ramp(5.0, 1000), &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&pocketed(floor)))
+        judge_on(
+            split_ramp(5.0, 1000),
+            &mill(0.0),
+            &block(),
+            Mode::Area,
+            Some(5.0),
+            Some(&pocketed(floor)),
+        )
     };
     let w = judged(-6.0);
-    assert!(w.is_empty(), "cleared below the whole ramp: {:?}", w.first());
+    assert!(
+        w.is_empty(),
+        "cleared below the whole ramp: {:?}",
+        w.first()
+    );
     // The pocket left the floor at Z -2: the last 3 mm take stock, as
     // they do on the one ramp.
     let w = judged(-2.0);
@@ -135,7 +162,9 @@ fn ridged(floor: f64) -> Dexel {
     for iy in 0..d.ny {
         for ix in 0..d.nx {
             let c = d.center(ix, iy);
-            if !(c.x > -5.0 && c.x < -4.75) && let Some(k) = d.col(c) {
+            if !(c.x > -5.0 && c.x < -4.75)
+                && let Some(k) = d.col(c)
+            {
                 d.lower(k, floor);
             }
         }
@@ -160,6 +189,13 @@ fn the_program_ahead_acquits_a_ramp_that_starts_below_a_prior_ridge() {
     let r = ramps(&found);
     assert_eq!(r.len(), 1, "{found:?}");
     assert!((r[0].3 - 0.1).abs() < 1e-9, "{}", r[0].3);
-    let w = judge_on(vec![ramp], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&ridged(-4.0)));
+    let w = judge_on(
+        vec![ramp],
+        &mill(0.0),
+        &block(),
+        Mode::Area,
+        Some(5.0),
+        Some(&ridged(-4.0)),
+    );
     assert!(ramps(&w).is_empty(), "{w:?}");
 }

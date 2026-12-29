@@ -13,17 +13,19 @@ use camcraft_motion::cl::MoveKind;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::machining2d::{
-    chamfer, chamfer_open_runs, circular, ChamferParams, CircularParams, GenError,
+    ChamferParams, CircularParams, GenError, chamfer, chamfer_open_runs, circular,
 };
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
+    Region::new(vec![
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .unwrap(),
     ])
-    .unwrap()])
     .unwrap()
 }
 
@@ -83,15 +85,25 @@ fn chamfer_rides_the_derived_corner() {
     let mut circuits = 0usize;
     for m in &t.moves {
         if m.kind == MoveKind::Feed {
-            assert!((m.from.z - z).abs() < 1e-12 && (m.to.z - z).abs() < 1e-12, "a feed move off the corner: {m:?}");
+            assert!(
+                (m.from.z - z).abs() < 1e-12 && (m.to.z - z).abs() < 1e-12,
+                "a feed move off the corner: {m:?}"
+            );
             circuits += 1;
         }
     }
     // One square loop, closed with its start repeated: 4 chords.
-    assert_eq!(circuits, 4, "one closed circuit of four chords per picked loop");
+    assert_eq!(
+        circuits, 4,
+        "one closed circuit of four chords per picked loop"
+    );
     assert!(t.is_chained() && t.all_finite());
     assert_eq!(t.moves.last().unwrap().kind, MoveKind::Rapid);
-    assert_eq!(t.moves.last().unwrap().to.z, 25.0, "the ride ends by lifting to clearance");
+    assert_eq!(
+        t.moves.last().unwrap().to.z,
+        25.0,
+        "the ride ends by lifting to clearance"
+    );
 }
 
 fn chamfer_path(p: &ChamferParams) -> camcraft_motion::cl::Toolpath {
@@ -113,7 +125,12 @@ fn the_corner_depth_is_not_45_only() {
     let z = 20.0 - 3.0 * 30f64.to_radians().tan();
     let t = chamfer_path(&p);
     assert!((z - p.corner_z()).abs() < 1e-12);
-    assert!(t.moves.iter().filter(|m| m.kind == MoveKind::Feed).all(|m| (m.to.z - z).abs() < 1e-12));
+    assert!(
+        t.moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .all(|m| (m.to.z - z).abs() < 1e-12)
+    );
 }
 
 #[test]
@@ -125,20 +142,44 @@ fn the_chamfer_declares_the_break_it_was_asked_to_cut() {
     p.width = 3.0;
     p.angle_deg = 30.0;
     let t = chamfer_path(&p);
-    assert_eq!(t.breaks.len(), 1, "one picked loop, one break: {:?}", t.breaks);
+    assert_eq!(
+        t.breaks.len(),
+        1,
+        "one picked loop, one break: {:?}",
+        t.breaks
+    );
     let b = &t.breaks[0];
     let tan = 30f64.to_radians().tan();
-    assert!((b.depth - 3.0 * tan).abs() < 1e-12 && (b.slope - tan).abs() < 1e-12, "{b:?}");
-    assert!((b.width() - 3.0).abs() < 1e-9, "the bevel meets the top plane at the stated width");
-    assert!(b.edge.iter().all(|q| q.z == 20.0), "the edge stands at the top plane: {b:?}");
-    assert_eq!(b.edge.first(), b.edge.last(), "the loop closes on its start");
+    assert!(
+        (b.depth - 3.0 * tan).abs() < 1e-12 && (b.slope - tan).abs() < 1e-12,
+        "{b:?}"
+    );
+    assert!(
+        (b.width() - 3.0).abs() < 1e-9,
+        "the bevel meets the top plane at the stated width"
+    );
+    assert!(
+        b.edge.iter().all(|q| q.z == 20.0),
+        "the edge stands at the top plane: {b:?}"
+    );
+    assert_eq!(
+        b.edge.first(),
+        b.edge.last(),
+        "the loop closes on its start"
+    );
     // The bevel itself: at the wall it is the corner depth, `width` in
     // it is the top plane, and past the width nothing is declared.
     let (wall, _) = b.floor_at(0.0, 30.0).expect("on the wall");
     assert!((wall - p.corner_z()).abs() < 1e-9, "{wall}");
     let (mid, edge_z) = b.floor_at(1.5, 30.0).expect("inside the width");
-    assert!((mid - (p.corner_z() + 1.5 * tan)).abs() < 1e-9 && edge_z == 20.0, "{mid}");
-    assert!(b.floor_at(3.5, 30.0).is_none(), "past the stated width nothing is the op's");
+    assert!(
+        (mid - (p.corner_z() + 1.5 * tan)).abs() < 1e-9 && edge_z == 20.0,
+        "{mid}"
+    );
+    assert!(
+        b.floor_at(3.5, 30.0).is_none(),
+        "past the stated width nothing is the op's"
+    );
 }
 
 #[test]
@@ -152,11 +193,15 @@ fn chamfer_refuses_its_own_numbers_by_name() {
     assert!(err(chamfer(&rect(0.0, 0.0, 1.0, 1.0), &p)).contains("between 0 and 90 degrees"));
     p = chamfer_params();
     p.clearance_z = 15.0;
-    assert!(err(chamfer(&rect(0.0, 0.0, 1.0, 1.0), &p)).contains("clearance plane below the chamfer's top plane"));
+    assert!(
+        err(chamfer(&rect(0.0, 0.0, 1.0, 1.0), &p))
+            .contains("clearance plane below the chamfer's top plane")
+    );
     p = chamfer_params();
     p.retract_z = Some(15.0);
     assert!(
-        err(chamfer(&rect(0.0, 0.0, 1.0, 1.0), &p)).contains("retract plane sits inside the material"),
+        err(chamfer(&rect(0.0, 0.0, 1.0, 1.0), &p))
+            .contains("retract plane sits inside the material"),
         "between the corner and the top the wall still stands"
     );
 }
@@ -164,10 +209,7 @@ fn chamfer_refuses_its_own_numbers_by_name() {
 #[test]
 fn an_open_chamfer_rides_one_edge_from_end_to_end() {
     let p = chamfer_params();
-    let run = vec![
-        Point2::new(-20.0, 20.0),
-        Point2::new(20.0, 20.0),
-    ];
+    let run = vec![Point2::new(-20.0, 20.0), Point2::new(20.0, 20.0)];
     let t = open_chamfer_path(std::slice::from_ref(&run), &p);
     assert_eq!(t.breaks.len(), 1, "one selected chain, one break");
     let b = &t.breaks[0];
@@ -178,7 +220,11 @@ fn an_open_chamfer_rides_one_edge_from_end_to_end() {
             .collect::<Vec<_>>(),
         "the selected points alone declare credit"
     );
-    assert_ne!(b.edge.first(), b.edge.last(), "the open break is not a loop");
+    assert_ne!(
+        b.edge.first(),
+        b.edge.last(),
+        "the open break is not a loop"
+    );
 
     let cut: Vec<_> = t
         .moves
@@ -187,16 +233,17 @@ fn an_open_chamfer_rides_one_edge_from_end_to_end() {
         .collect();
     assert_eq!(cut.len(), 3, "air lead in, selected edge, air lead out");
     assert!(
-        cut.iter().any(|m| (m.to.x + 20.0).abs() < 1e-9 && (m.to.y - 20.0).abs() < 1e-9),
+        cut.iter()
+            .any(|m| (m.to.x + 20.0).abs() < 1e-9 && (m.to.y - 20.0).abs() < 1e-9),
         "the first selected end is cut: {cut:?}"
     );
     assert!(
-        cut.iter().any(|m| (m.to.x - 20.0).abs() < 1e-9 && (m.to.y - 20.0).abs() < 1e-9),
+        cut.iter()
+            .any(|m| (m.to.x - 20.0).abs() < 1e-9 && (m.to.y - 20.0).abs() < 1e-9),
         "the last selected end is cut: {cut:?}"
     );
     assert!(
-        (cut[0].from.y - 22.0).abs() < 1e-9
-            && (cut[cut.len() - 1].to.y - 22.0).abs() < 1e-9,
+        (cut[0].from.y - 22.0).abs() < 1e-9 && (cut[cut.len() - 1].to.y - 22.0).abs() < 1e-9,
         "entry and exit stand off the wall in air: {cut:?}"
     );
     assert_eq!(
@@ -236,7 +283,8 @@ fn connected_open_chamfer_edges_are_one_run() {
         .filter(|m| m.kind == MoveKind::Feed && (m.to.z - p.corner_z()).abs() < 1e-9)
         .collect();
     assert!(
-        cut.iter().any(|m| (m.to.x - 20.0).abs() < 1e-9 && (m.to.y - 20.0).abs() < 1e-9),
+        cut.iter()
+            .any(|m| (m.to.x - 20.0).abs() < 1e-9 && (m.to.y - 20.0).abs() < 1e-9),
         "the connected chain crosses its corner: {cut:?}"
     );
 }
@@ -245,14 +293,8 @@ fn connected_open_chamfer_edges_are_one_run() {
 fn separate_open_chamfer_chains_are_separate_passes() {
     let p = chamfer_params();
     let runs = vec![
-        vec![
-            Point2::new(-20.0, 20.0),
-            Point2::new(20.0, 20.0),
-        ],
-        vec![
-            Point2::new(20.0, -20.0),
-            Point2::new(-20.0, -20.0),
-        ],
+        vec![Point2::new(-20.0, 20.0), Point2::new(20.0, 20.0)],
+        vec![Point2::new(20.0, -20.0), Point2::new(-20.0, -20.0)],
     ];
     let t = open_chamfer_path(&runs, &p);
     assert_eq!(t.breaks.len(), 2, "one break for each selected run");
@@ -299,10 +341,19 @@ fn flat_rings_step_inward_level_major() {
         if seen.last() != Some(&rho) {
             seen.push(rho);
         }
-        assert!([20.0, 15.0, 10.0].iter().any(|z| (m.to.z - z).abs() < 1e-12), "flat ladder levels only: {m:?}");
+        assert!(
+            [20.0, 15.0, 10.0]
+                .iter()
+                .any(|z| (m.to.z - z).abs() < 1e-12),
+            "flat ladder levels only: {m:?}"
+        );
     }
     let level = [21.0, 18.0, 15.0, 12.0, 9.0, 6.0, 3.0];
-    assert_eq!(seen, [level, level].concat(), "on each of the two levels the rings step in, never back out");
+    assert_eq!(
+        seen,
+        [level, level].concat(),
+        "on each of the two levels the rings step in, never back out"
+    );
     assert!(t.is_chained() && t.all_finite());
 }
 
@@ -320,7 +371,10 @@ fn the_vault_never_stands_below_its_own_bowl() {
             continue;
         }
         let rho = m.to.x.hypot(m.to.y);
-        assert!(m.to.z >= p.bowl_z(rho) - 1e-9, "a cut below the bowl at rho {rho}: {m:?}");
+        assert!(
+            m.to.z >= p.bowl_z(rho) - 1e-9,
+            "a cut below the bowl at rho {rho}: {m:?}"
+        );
         if m.to.z < last_floor - 1e-12 {
             last_floor = m.to.z;
         }
@@ -330,8 +384,14 @@ fn the_vault_never_stands_below_its_own_bowl() {
     // dome's own floor at the axis, honestly (the scallop's truth).
     let rho_min = 3.0f64;
     let want = p.bowl_z((rho_min + 4.0).min(25.0));
-    assert!((last_floor - want).abs() < 1e-9, "deepest plane {last_floor}, bowl at band edge {want}");
-    assert!(last_floor > 10.0, "the ring ladder stops above the axis floor - the rest scallop, stated not hidden");
+    assert!(
+        (last_floor - want).abs() < 1e-9,
+        "deepest plane {last_floor}, bowl at band edge {want}"
+    );
+    assert!(
+        last_floor > 10.0,
+        "the ring ladder stops above the axis floor - the rest scallop, stated not hidden"
+    );
 }
 
 #[test]
@@ -339,17 +399,24 @@ fn circular_refuses_no_room_and_the_uncut_core() {
     // The two reach doors the disk states alone.
     let mut p = circular_params(false, 5.0, 25.0);
     assert!(
-        err(circular(&rect(-1.0, -1.0, 1.0, 1.0), &p))
-            .contains("stepover must stay within the cutter radius - the last ring could leave an uncut core"),
+        err(circular(&rect(-1.0, -1.0, 1.0, 1.0), &p)).contains(
+            "stepover must stay within the cutter radius - the last ring could leave an uncut core"
+        ),
         "5 mm of step on a 8 mm cutter is past the radius"
     );
     p = circular_params(false, 3.0, 3.0);
-    assert!(err(circular(&rect(-1.0, -1.0, 1.0, 1.0), &p)).contains("the cutter has no room inside the circle"));
+    assert!(
+        err(circular(&rect(-1.0, -1.0, 1.0, 1.0), &p))
+            .contains("the cutter has no room inside the circle")
+    );
     // Leave a wall so thick that even the rim ring has no center to
     // ride: the same door, its other number.
     p = circular_params(false, 3.0, 6.0);
     p.stock_to_leave = 2.5;
-    assert!(err(circular(&rect(-1.0, -1.0, 1.0, 1.0), &p)).contains("the cutter has no room inside the circle"));
+    assert!(
+        err(circular(&rect(-1.0, -1.0, 1.0, 1.0), &p))
+            .contains("the cutter has no room inside the circle")
+    );
 }
 
 #[test]
@@ -371,13 +438,18 @@ fn closed_model_chamfer_preserves_circular_interpolation() {
                     ..chamfer_params()
                 };
                 let result = chamfer(&region, &p).expect("chamfer on the model boundary");
-                let feeds: Vec<_> = result.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+                let feeds: Vec<_> = result
+                    .moves
+                    .iter()
+                    .filter(|m| m.kind == MoveKind::Feed)
+                    .collect();
                 let arc_count = feeds.iter().filter(|m| m.arc.is_some()).count();
                 assert!(arc_count > 0, "the sampled model circle stayed linear");
                 assert!(feeds.len() < 64);
                 assert!(result.is_chained() && result.all_finite());
                 assert!(feeds.iter().all(|m| {
-                    (m.from.z - p.tip_z()).abs() < 1e-9 && (m.to.z - p.tip_z()).abs() < 1e-9
+                    (m.from.z - p.tip_z()).abs() < 1e-9
+                        && (m.to.z - p.tip_z()).abs() < 1e-9
                         && m.feed == Some(p.feed)
                         && m.arc.is_none_or(|arc| arc.ccw == (inside == climb))
                 }));

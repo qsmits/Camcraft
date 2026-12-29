@@ -44,8 +44,17 @@ pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 
 /// Draw `add` with number fields that belong to the setup and to its
 /// `mounted` machine or post (#8935).
-fn of_setup(ui: &mut Ui, state: &mut State, ctx: Option<&str>, mounted: &str, add: impl FnOnce(&mut Ui, &mut State)) {
-    let id = format!("{}|{mounted}", pages::page_id::named(state, ctx.unwrap_or_default()));
+fn of_setup(
+    ui: &mut Ui,
+    state: &mut State,
+    ctx: Option<&str>,
+    mounted: &str,
+    add: impl FnOnce(&mut Ui, &mut State),
+) {
+    let id = format!(
+        "{}|{mounted}",
+        pages::page_id::named(state, ctx.unwrap_or_default())
+    );
     super::fields::owner::owned(ui, &id, ctx.unwrap_or("The setup"), |ui| add(ui, state));
 }
 
@@ -54,7 +63,13 @@ fn of_setup(ui: &mut Ui, state: &mut State, ctx: Option<&str>, mounted: &str, ad
 /// "This setup" page and, when the window names another setup, by its
 /// Library page.
 pub(super) fn not_active_warning(ui: &mut Ui, name: &str) {
-    solidcraft_ui_kit::status_line(ui, &format!("{name} is not the active setup - activate it to edit its machine, post and fixtures."), solidcraft_ui_kit::StatusTone::Warning);
+    solidcraft_ui_kit::status_line(
+        ui,
+        &format!(
+            "{name} is not the active setup - activate it to edit its machine, post and fixtures."
+        ),
+        solidcraft_ui_kit::StatusTone::Warning,
+    );
 }
 
 /// Whether `ctx` is the active setup (or the unnamed one): the pages that edit
@@ -68,7 +83,9 @@ pub(super) fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> boo
     }
     not_active_warning(ui, name);
     if ui.button(format!("Activate {name}")).clicked() {
-        state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
+        state
+            .pending
+            .push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
     }
     false
 }
@@ -82,7 +99,11 @@ pub(super) enum Mount {
 /// The own / follow-the-document choice of a setup's machine or post.
 pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which: Mount) {
     let Some(name) = ctx else {
-        hint(ui, "own-none", "A document without setups uses the document's machine and post.");
+        hint(
+            ui,
+            "own-none",
+            "A document without setups uses the document's machine and post.",
+        );
         return;
     };
     let w = &state.world;
@@ -102,9 +123,18 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
     };
     let mut pick = owns;
     // The walk of 22 Dec: shop words, not the document model's.
-    own_choice(ui, (name, word), &mut pick, [same_label(word), own_label(word)]);
+    own_choice(
+        ui,
+        (name, word),
+        &mut pick,
+        [same_label(word), own_label(word)],
+    );
     if !owns {
-        hint(ui, "own-doc", &format!("Every setup without a {word} of its own uses {doc}."));
+        hint(
+            ui,
+            "own-doc",
+            &format!("Every setup without a {word} of its own uses {doc}."),
+        );
     }
     // #1515: say by name where a pick on this page lands - this setup's
     // own mount, or the document's (which every following setup reads).
@@ -112,7 +142,11 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
         Mount::Machine => state.machine_target(),
         Mount::Post => state.post_target(),
     };
-    hint(ui, "own-target", &target_line(word, name, target.as_deref() == Some(name)));
+    hint(
+        ui,
+        "own-target",
+        &target_line(word, name, target.as_deref() == Some(name)),
+    );
     if pick != owns {
         let setup = name.to_owned();
         state.pending.push_back(match which {
@@ -128,7 +162,13 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
     // like the machine page's own help line.
     // One setup has nothing to post one at a time: the line waits for a second.
     if setup::names(&state.world).len() > 1 {
-        hint(ui, "own-one-post", &format!("Setups with different {word}s post one at a time: one program for each machine."));
+        hint(
+            ui,
+            "own-one-post",
+            &format!(
+                "Setups with different {word}s post one at a time: one program for each machine."
+            ),
+        );
     }
 }
 
@@ -149,8 +189,17 @@ pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels
     let names = [labels[0].as_str(), labels[1].as_str()];
     // #7695 (review): this choice row takes the same guarded flag as every
     // other choice row, so the page does not keep a second look.
-    let config = solidcraft_ui_kit::Segments { intrinsic: true, primary: super::layout::choice_primary(ui, true), ..Default::default() };
-    if ui.push_id(("own-choice", key), |ui| solidcraft_ui_kit::segmented(ui, &mut at, &names, config)).inner {
+    let config = solidcraft_ui_kit::Segments {
+        intrinsic: true,
+        primary: super::layout::choice_primary(ui, true),
+        ..Default::default()
+    };
+    if ui
+        .push_id(("own-choice", key), |ui| {
+            solidcraft_ui_kit::segmented(ui, &mut at, &names, config)
+        })
+        .inner
+    {
         *pick = at == 1;
     }
 }

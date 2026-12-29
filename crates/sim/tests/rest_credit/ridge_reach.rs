@@ -54,7 +54,11 @@ fn raster(s: f64) -> Vec<Move> {
     let mut out = Vec::new();
     for k in 0..=n {
         let y = -10.0 + s * k as f64;
-        let (a, b) = if k % 2 == 0 { (-12.0, 12.0) } else { (12.0, -12.0) };
+        let (a, b) = if k % 2 == 0 {
+            (-12.0, 12.0)
+        } else {
+            (12.0, -12.0)
+        };
         out.push(feed(p(a, y, 0.0), p(b, y, 0.0)));
         if k < n {
             out.push(feed(p(b, y, 0.0), p(b, y + s, 0.0)));
@@ -76,9 +80,21 @@ fn a_flat_raster_past_the_near_reach_is_judged_at_its_cusp() {
         let cusp = (R * R + (s / 2.0) * (s / 2.0)).sqrt() - R;
         let floor = rep.cell * rep.cell / (2.0 * R);
         let lo = ((s / 2.0 - rep.cell / 2.0).powi(2) + R * R).sqrt() - R - floor - 1e-6;
-        assert!(rep.gouge_mm <= gate(rep.cell), "s {s}: a flat ride bites nothing: {}", rep.gouge_mm);
-        assert!(rep.rest_mm <= gate(rep.cell), "s {s}: scallop is its own reading, not rest: {}", rep.rest_mm);
-        assert!(rep.scallop_mm > gate(rep.cell), "s {s}: the cusp must convict: {}", rep.scallop_mm);
+        assert!(
+            rep.gouge_mm <= gate(rep.cell),
+            "s {s}: a flat ride bites nothing: {}",
+            rep.gouge_mm
+        );
+        assert!(
+            rep.rest_mm <= gate(rep.cell),
+            "s {s}: scallop is its own reading, not rest: {}",
+            rep.rest_mm
+        );
+        assert!(
+            rep.scallop_mm > gate(rep.cell),
+            "s {s}: the cusp must convict: {}",
+            rep.scallop_mm
+        );
         assert!(
             rep.scallop_mm <= cusp + 1e-6 && rep.scallop_mm >= lo,
             "s {s}: scallop {} reads the cusp {cusp} (lattice floor {lo}) at {:?}",
@@ -86,7 +102,11 @@ fn a_flat_raster_past_the_near_reach_is_judged_at_its_cusp() {
             rep.scallop_at
         );
         let row = (rep.scallop_at.y + 10.0) / s;
-        assert!((row - row.floor() - 0.5).abs() < 0.1, "s {s}: convicted off the cusp at {:?}", rep.scallop_at);
+        assert!(
+            (row - row.floor() - 0.5).abs() < 0.1,
+            "s {s}: convicted off the cusp at {:?}",
+            rep.scallop_at
+        );
     }
 }
 
@@ -96,9 +116,18 @@ fn the_wider_flank_never_softens_the_old_reading() {
     // cusp the M13.8 flank always read, and a sound spacing is quiet.
     let rep = stock_sim::envelope_scan(&plate(), &raster(2.8), R, TOL).expect("scan");
     let cusp = (R * R + 1.96f64).sqrt() - R;
-    assert!(rep.scallop_mm > gate(rep.cell) && rep.scallop_mm <= cusp + 1e-6, "s 2.8: {}", rep.scallop_mm);
+    assert!(
+        rep.scallop_mm > gate(rep.cell) && rep.scallop_mm <= cusp + 1e-6,
+        "s 2.8: {}",
+        rep.scallop_mm
+    );
     let rep = stock_sim::envelope_scan(&plate(), &raster(1.0), R, TOL).expect("scan");
-    assert!(rep.scallop_mm <= gate(rep.cell), "a sound raster read scallop {} at {:?}", rep.scallop_mm, rep.scallop_at);
+    assert!(
+        rep.scallop_mm <= gate(rep.cell),
+        "a sound raster read scallop {} at {:?}",
+        rep.scallop_mm,
+        rep.scallop_at
+    );
 }
 
 /// The hill of `ridge_rest.rs`: a sphere of radius 8 at the origin cut
@@ -145,7 +174,11 @@ fn helix(polar0: f64, lap: f64, turns: usize) -> Vec<Move> {
     let at = |k: usize| {
         let th = std::f64::consts::TAU * k as f64 / 96.0;
         let ph = polar0 + lap * k as f64 / 96.0;
-        p(11.0 * ph.sin() * th.cos(), 11.0 * ph.sin() * th.sin(), 11.0 * ph.cos() - R)
+        p(
+            11.0 * ph.sin() * th.cos(),
+            11.0 * ph.sin() * th.sin(),
+            11.0 * ph.cos() - R,
+        )
     };
     (0..96 * turns).map(|k| feed(at(k), at(k + 1))).collect()
 }
@@ -158,7 +191,11 @@ fn a_crown_above_the_top_lap_stays_rest_not_scallop() {
     // the flank's diameter, past the old reach. One lap curving
     // round a point is one pass: the crown is rest machining's ground.
     let rep = stock_sim::envelope_scan(&hill(), &helix(0.4, 0.125, 3), R, TOL).expect("scan");
-    assert!(rep.gouge_mm <= gate(rep.cell), "a tangent helix bites nothing: {}", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "a tangent helix bites nothing: {}",
+        rep.gouge_mm
+    );
     assert!(
         rep.scallop_mm <= gate(rep.cell),
         "the crown above the top lap read as scallop: {} at {:?}",
@@ -169,19 +206,49 @@ fn a_crown_above_the_top_lap_stays_rest_not_scallop() {
     // leave a cusp between laps, past the old reach: the flank
     // reads it there, on the flank, not at the crown.
     let rep = stock_sim::envelope_scan(&hill(), &helix(0.0, 0.7, 2), R, TOL).expect("scan");
-    assert!(rep.scallop_mm > gate(rep.cell), "the cusp between wide laps must convict: {}", rep.scallop_mm);
+    assert!(
+        rep.scallop_mm > gate(rep.cell),
+        "the cusp between wide laps must convict: {}",
+        rep.scallop_mm
+    );
     let rho = rep.scallop_at.x.hypot(rep.scallop_at.y);
-    assert!(rho > 1.0, "convicted at the crown, not between the laps, at {:?}", rep.scallop_at);
+    assert!(
+        rho > 1.0,
+        "convicted at the crown, not between the laps, at {:?}",
+        rep.scallop_at
+    );
 }
 
 /// A 20 x 20 x 10 box centred on the Z axis, bottom at z = 0.
 fn block() -> Vec<Triangle> {
     let q = |sx: f64, sy: f64, z: f64| p(sx * 10.0, sy * 10.0, z);
-    let (a, b, c, d) = (q(-1.0, -1.0, 0.0), q(1.0, -1.0, 0.0), q(1.0, 1.0, 0.0), q(-1.0, 1.0, 0.0));
-    let (e, f, g, h) = (q(-1.0, -1.0, 10.0), q(1.0, -1.0, 10.0), q(1.0, 1.0, 10.0), q(-1.0, 1.0, 10.0));
-    let quad = |s: [Point3; 4]| vec![Triangle::new(s[0], s[1], s[2]), Triangle::new(s[0], s[2], s[3])];
+    let (a, b, c, d) = (
+        q(-1.0, -1.0, 0.0),
+        q(1.0, -1.0, 0.0),
+        q(1.0, 1.0, 0.0),
+        q(-1.0, 1.0, 0.0),
+    );
+    let (e, f, g, h) = (
+        q(-1.0, -1.0, 10.0),
+        q(1.0, -1.0, 10.0),
+        q(1.0, 1.0, 10.0),
+        q(-1.0, 1.0, 10.0),
+    );
+    let quad = |s: [Point3; 4]| {
+        vec![
+            Triangle::new(s[0], s[1], s[2]),
+            Triangle::new(s[0], s[2], s[3]),
+        ]
+    };
     let mut out = Vec::new();
-    for s in [[e, f, g, h], [a, c, b, d], [a, b, f, e], [b, c, g, f], [c, d, h, g], [d, a, e, h]] {
+    for s in [
+        [e, f, g, h],
+        [a, c, b, d],
+        [a, b, f, e],
+        [b, c, g, f],
+        [c, d, h, g],
+        [d, a, e, h],
+    ] {
         out.extend(quad(s));
     }
     out
@@ -191,7 +258,10 @@ fn block() -> Vec<Triangle> {
 /// centres `off` outside the walls, the corners rounded by 8 chords.
 fn block_ring(z_tip: f64, off: f64) -> Vec<Move> {
     let mut pts = Vec::new();
-    for (k, (cx, cy)) in [(10.0, -10.0), (10.0, 10.0), (-10.0, 10.0), (-10.0, -10.0)].into_iter().enumerate() {
+    for (k, (cx, cy)) in [(10.0, -10.0), (10.0, 10.0), (-10.0, 10.0), (-10.0, -10.0)]
+        .into_iter()
+        .enumerate()
+    {
         let a0 = -std::f64::consts::FRAC_PI_2 + std::f64::consts::FRAC_PI_2 * k as f64;
         for j in 0..=8 {
             let a = a0 + std::f64::consts::FRAC_PI_2 * j as f64 / 8.0;
@@ -219,7 +289,11 @@ fn a_wall_top_edge_the_rings_run_beside_stays_rest_not_scallop() {
         moves.extend(block_ring(z, R));
     }
     let rep = stock_sim::envelope_scan(&block(), &moves, R, TOL).expect("scan");
-    assert!(rep.gouge_mm <= gate(rep.cell), "the rings bite nothing: {}", rep.gouge_mm);
+    assert!(
+        rep.gouge_mm <= gate(rep.cell),
+        "the rings bite nothing: {}",
+        rep.gouge_mm
+    );
     assert!(
         rep.scallop_mm <= gate(rep.cell),
         "the block's top edge read as scallop: {} at {:?}",
@@ -244,7 +318,11 @@ fn a_pass_clear_of_the_part_flanks_nothing() {
     let both = vec![row(-2.2, 0.0), row(2.2, 0.0)];
     let rep = stock_sim::envelope_scan(&plate(), &both, R, TOL).expect("scan");
     let cusp = (R * R + 2.2f64 * 2.2).sqrt() - R;
-    assert!(rep.scallop_mm > gate(rep.cell) && rep.scallop_mm <= cusp + 1e-6, "two contact rows: {}", rep.scallop_mm);
+    assert!(
+        rep.scallop_mm > gate(rep.cell) && rep.scallop_mm <= cusp + 1e-6,
+        "two contact rows: {}",
+        rep.scallop_mm
+    );
     let skim = vec![row(-2.2, 0.0), row(2.2, 1.0)];
     let rep = stock_sim::envelope_scan(&plate(), &skim, R, TOL).expect("scan");
     assert!(

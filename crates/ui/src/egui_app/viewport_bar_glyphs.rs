@@ -72,8 +72,10 @@ pub(super) fn draw(
             let (x0, x1) = (a.x + m, b.x - m);
             for (k, t) in [(0.0f32, 0.3f32), (1.0, 0.7), (2.0, 0.45)] {
                 let y = a.y + m + k * (NAV_PX - 2.0 * m) * 0.5;
-                ui.painter().line_segment([egui::pos2(x0, y), egui::pos2(x1, y)], s);
-                ui.painter().circle_filled(egui::pos2(x0 + (x1 - x0) * t, y), 2.2, s.color);
+                ui.painter()
+                    .line_segment([egui::pos2(x0, y), egui::pos2(x1, y)], s);
+                ui.painter()
+                    .circle_filled(egui::pos2(x0 + (x1 - x0) * t, y), 2.2, s.color);
             }
         }
         Nav::Paths => {
@@ -183,8 +185,15 @@ pub(super) fn draw(
                 );
             }
         }
-        Nav::Front | Nav::Back | Nav::Left | Nav::Right | Nav::Top | Nav::Bottom | Nav::Generate
-        | Nav::Simulate | Nav::Post => super::super::viewport_toolbar_glyphs::draw(ui, kind, r, s),
+        Nav::Front
+        | Nav::Back
+        | Nav::Left
+        | Nav::Right
+        | Nav::Top
+        | Nav::Bottom
+        | Nav::Generate
+        | Nav::Simulate
+        | Nav::Post => super::super::viewport_toolbar_glyphs::draw(ui, kind, r, s),
         Nav::Orbit => {
             // The orbit ring with the eye-satellite riding it.
             let c = r.center();

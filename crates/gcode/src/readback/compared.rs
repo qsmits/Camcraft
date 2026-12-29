@@ -61,7 +61,10 @@ impl Quantity {
     #[must_use]
     pub const fn axis(self) -> Option<char> {
         match self {
-            Quantity::PassDepth | Quantity::HoleBottom | Quantity::ClearanceHeight | Quantity::RetractHeight => Some('Z'),
+            Quantity::PassDepth
+            | Quantity::HoleBottom
+            | Quantity::ClearanceHeight
+            | Quantity::RetractHeight => Some('Z'),
             Quantity::ProgramUnit
             | Quantity::ToolNumber
             | Quantity::LengthOffset
@@ -74,7 +77,11 @@ impl Quantity {
     /// The unit of the values: a position is in mm, also for an inch program.
     #[must_use]
     pub const fn unit(self) -> Option<&'static str> {
-        if self.axis().is_some() { Some("mm") } else { None }
+        if self.axis().is_some() {
+            Some("mm")
+        } else {
+            None
+        }
     }
 }
 
@@ -109,12 +116,28 @@ impl Compared {
         })
     }
 
-    pub(crate) fn numbers(quantity: Quantity, planned: u32, posted: Option<u32>) -> Option<Compared> {
-        Some(Compared { quantity, planned: Some(PlanValue::Number(planned)), posted: posted.map(PlanValue::Number) })
+    pub(crate) fn numbers(
+        quantity: Quantity,
+        planned: u32,
+        posted: Option<u32>,
+    ) -> Option<Compared> {
+        Some(Compared {
+            quantity,
+            planned: Some(PlanValue::Number(planned)),
+            posted: posted.map(PlanValue::Number),
+        })
     }
 
-    pub(crate) fn words(quantity: Quantity, planned: Option<String>, posted: Option<String>) -> Option<Compared> {
-        Some(Compared { quantity, planned: planned.map(PlanValue::Word), posted: posted.map(PlanValue::Word) })
+    pub(crate) fn words(
+        quantity: Quantity,
+        planned: Option<String>,
+        posted: Option<String>,
+    ) -> Option<Compared> {
+        Some(Compared {
+            quantity,
+            planned: planned.map(PlanValue::Word),
+            posted: posted.map(PlanValue::Word),
+        })
     }
 }
 
@@ -129,24 +152,33 @@ mod tests {
             assert_eq!(Compared::mm(Quantity::PassDepth, bad, -2.0), None);
         }
         let large = Compared::mm(Quantity::PassDepth, -2.0, -1.0e300).expect("a finite pair");
-        assert_eq!((large.planned, large.posted), (Some(PlanValue::Mm(-2.0)), Some(PlanValue::Mm(-1.0e300))));
+        assert_eq!(
+            (large.planned, large.posted),
+            (Some(PlanValue::Mm(-2.0)), Some(PlanValue::Mm(-1.0e300)))
+        );
     }
 
     #[test]
     fn each_quantity_has_its_own_stable_id_and_only_a_position_has_an_axis_and_a_unit() {
-        let ids: Vec<_> = Quantity::ALL.iter().map(|q| (q.id(), q.axis(), q.unit())).collect();
+        let ids: Vec<_> = Quantity::ALL
+            .iter()
+            .map(|q| (q.id(), q.axis(), q.unit()))
+            .collect();
         let z = (Some('Z'), Some("mm"));
-        assert_eq!(ids, [
-            ("program-unit", None, None),
-            ("pass-depth", z.0, z.1),
-            ("hole-bottom", z.0, z.1),
-            ("tool-number", None, None),
-            ("length-offset", None, None),
-            ("work-offset", None, None),
-            ("cycle", None, None),
-            ("spindle-direction", None, None),
-            ("clearance-height", z.0, z.1),
-            ("retract-height", z.0, z.1),
-        ]);
+        assert_eq!(
+            ids,
+            [
+                ("program-unit", None, None),
+                ("pass-depth", z.0, z.1),
+                ("hole-bottom", z.0, z.1),
+                ("tool-number", None, None),
+                ("length-offset", None, None),
+                ("work-offset", None, None),
+                ("cycle", None, None),
+                ("spindle-direction", None, None),
+                ("clearance-height", z.0, z.1),
+                ("retract-height", z.0, z.1),
+            ]
+        );
     }
 }

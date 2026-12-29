@@ -84,17 +84,41 @@ const NESTED: &[(&str, &[&str])] = &[
 
 /// The seat's options for these settings, or the refusal of a setting
 /// that nobody has proved for a flat or bull-nose tool.
-pub(in crate::operation) fn shaped_options(params: &OpParams, wrap: bool, avoid: bool) -> Result<ShapedOptions, GenError> {
-    let leave = if let OpParams::RotaryParallel { stock_to_leave, .. } = params { *stock_to_leave } else { 0.0 };
-    let none = ShapedOptions { wrap, leave, avoid, stepdown: false, pass_lead: false };
+pub(in crate::operation) fn shaped_options(
+    params: &OpParams,
+    wrap: bool,
+    avoid: bool,
+) -> Result<ShapedOptions, GenError> {
+    let leave = if let OpParams::RotaryParallel { stock_to_leave, .. } = params {
+        *stock_to_leave
+    } else {
+        0.0
+    };
+    let none = ShapedOptions {
+        wrap,
+        leave,
+        avoid,
+        stepdown: false,
+        pass_lead: false,
+    };
     stated(&crate::project::params_to_json(params), none)
 }
 
 /// [`shaped_options`] for Rotary Flow, which has no wrap passes and no
 /// "Do not touch" items.
 pub(in crate::operation) fn flow_options(params: &OpParams) -> Result<ShapedOptions, GenError> {
-    let leave = if let OpParams::RotaryFlow { stock_to_leave, .. } = params { *stock_to_leave } else { 0.0 };
-    let none = ShapedOptions { wrap: false, leave, avoid: false, stepdown: false, pass_lead: false };
+    let leave = if let OpParams::RotaryFlow { stock_to_leave, .. } = params {
+        *stock_to_leave
+    } else {
+        0.0
+    };
+    let none = ShapedOptions {
+        wrap: false,
+        leave,
+        avoid: false,
+        stepdown: false,
+        pass_lead: false,
+    };
     stated_as(FLOW, &crate::project::params_to_json(params), none)
 }
 
@@ -102,21 +126,41 @@ fn stated(written: &Value, o: ShapedOptions) -> Result<ShapedOptions, GenError> 
     stated_as(PARALLEL, written, o)
 }
 
-fn stated_as((kind, key, read): Kind, written: &Value, mut o: ShapedOptions) -> Result<ShapedOptions, GenError> {
-    let refuse = |what: String| GenError::Invalid(format!("{kind} with a flat or bull-nose tool: {what} - use a ball-nose tool"));
-    let keys = written.get(key).and_then(Value::as_object).ok_or_else(|| refuse("its settings could not be read".into()))?;
+fn stated_as(
+    (kind, key, read): Kind,
+    written: &Value,
+    mut o: ShapedOptions,
+) -> Result<ShapedOptions, GenError> {
+    let refuse = |what: String| {
+        GenError::Invalid(format!(
+            "{kind} with a flat or bull-nose tool: {what} - use a ball-nose tool"
+        ))
+    };
+    let keys = written
+        .get(key)
+        .and_then(Value::as_object)
+        .ok_or_else(|| refuse("its settings could not be read".into()))?;
     for (key, v) in keys {
         match key.as_str() {
             "stepdown" | "max_passes" => o.stepdown = true,
             "pass_lead" => o.pass_lead = true,
             k if read.contains(&k) => {
                 let Some(inner) = v.as_object() else { continue };
-                let known = NESTED.iter().find(|(n, _)| *n == k).map_or(&[][..], |(_, ks)| *ks);
+                let known = NESTED
+                    .iter()
+                    .find(|(n, _)| *n == k)
+                    .map_or(&[][..], |(_, ks)| *ks);
                 if let Some(n) = inner.keys().find(|n| !known.contains(&n.as_str())) {
-                    return Err(refuse(format!("the setting '{k}.{n}' is not proved for it yet")));
+                    return Err(refuse(format!(
+                        "the setting '{k}.{n}' is not proved for it yet"
+                    )));
                 }
             }
-            k => return Err(refuse(format!("the setting '{k}' is not proved for it yet"))),
+            k => {
+                return Err(refuse(format!(
+                    "the setting '{k}' is not proved for it yet"
+                )));
+            }
         }
     }
     Ok(o)

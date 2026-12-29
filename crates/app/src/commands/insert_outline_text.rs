@@ -31,7 +31,7 @@ use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::schema::{LEGACY_WCS_NAMES, Location, STOCK_NAME, Sketch};
 use crate::sketch;
-use camcraft_geometry::outline_text::{self, OutlineSpec, MAX_FONT_BYTES};
+use camcraft_geometry::outline_text::{self, MAX_FONT_BYTES, OutlineSpec};
 
 /// What the caller states for a text in an outline font.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,7 +64,11 @@ pub struct InsertOutlineText {
 impl InsertOutlineText {
     /// Read the font, check `options` and make the shapes now, for
     /// `setup` (`None`: the active setup).
-    pub fn new(world: &World, setup: Option<&str>, options: &OutlineTextOptions) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        setup: Option<&str>,
+        options: &OutlineTextOptions,
+    ) -> Result<Self, CommandError> {
         let font = read_font(&options.font)?;
         Self::with_font(world, setup, &font, options)
     }
@@ -78,7 +82,9 @@ impl InsertOutlineText {
         options: &OutlineTextOptions,
     ) -> Result<Self, CommandError> {
         let setup = match setup {
-            Some(name) if !crate::setup::exists(world, name) => return Err(CommandError::NotFound(name.to_owned())),
+            Some(name) if !crate::setup::exists(world, name) => {
+                return Err(CommandError::NotFound(name.to_owned()));
+            }
             Some(name) => Some(name.to_owned()),
             None => crate::setup::active(world),
         };
@@ -87,14 +93,20 @@ impl InsertOutlineText {
             Ok(None) => {
                 return Err(CommandError::Invalid(format!(
                     "{} has no stock - make a stock first, then place the text on it",
-                    setup.as_deref().map_or_else(|| "the document".to_owned(), |s| format!("setup '{s}'"))
+                    setup
+                        .as_deref()
+                        .map_or_else(|| "the document".to_owned(), |s| format!("setup '{s}'"))
                 )));
             }
             Err(why) => return Err(CommandError::Invalid(why.into())),
         }
-        let OutlineTextOptions { x, y, angle_deg, .. } = *options;
+        let OutlineTextOptions {
+            x, y, angle_deg, ..
+        } = *options;
         if !(x.is_finite() && y.is_finite() && angle_deg.is_finite()) {
-            return Err(CommandError::Invalid("the text placement must be finite".to_owned()));
+            return Err(CommandError::Invalid(
+                "the text placement must be finite".to_owned(),
+            ));
         }
         if x.abs() > sketch::MAX_OFFSET || y.abs() > sketch::MAX_OFFSET {
             return Err(CommandError::Invalid(format!(
@@ -102,9 +114,15 @@ impl InsertOutlineText {
                 sketch::MAX_OFFSET
             )));
         }
-        let spec = OutlineSpec { font, text: &options.text, height: options.height, letter_spacing: options.letter_spacing };
+        let spec = OutlineSpec {
+            font,
+            text: &options.text,
+            height: options.height,
+            letter_spacing: options.letter_spacing,
+        };
         let data = outline_text::sketch(&spec).map_err(|e| match e {
-            outline_text::OutlineTextError::Font(_) | outline_text::OutlineTextError::FontTooLarge { .. } => {
+            outline_text::OutlineTextError::Font(_)
+            | outline_text::OutlineTextError::FontTooLarge { .. } => {
                 CommandError::Invalid(format!("{}: {e}", options.font.display()))
             }
             other => CommandError::Invalid(other.to_string()),
@@ -112,7 +130,15 @@ impl InsertOutlineText {
         let name = text_name(world, &options.text, options.name.as_deref())?;
         // One turn is every turn: keep the angle in (-180, 180], as `MoveSketch` does.
         let angle = 180.0 - (180.0 - angle_deg).rem_euclid(360.0);
-        Ok(InsertOutlineText { name, at: sketch::on_face(x, y, angle), sketch: Sketch { setup, data: Arc::new(data), recipe: None } })
+        Ok(InsertOutlineText {
+            name,
+            at: sketch::on_face(x, y, angle),
+            sketch: Sketch {
+                setup,
+                data: Arc::new(data),
+                recipe: None,
+            },
+        })
     }
 
     /// The name the profile lands under.
@@ -129,10 +155,15 @@ impl InsertOutlineText {
 }
 
 fn read_font(path: &Path) -> Result<Vec<u8>, CommandError> {
-    let read_err = |e: std::io::Error| CommandError::Invalid(format!("cannot read the font {}: {e}", path.display()));
+    let read_err = |e: std::io::Error| {
+        CommandError::Invalid(format!("cannot read the font {}: {e}", path.display()))
+    };
     let cap = u64::try_from(MAX_FONT_BYTES).unwrap_or(u64::MAX);
     if std::fs::metadata(path).map_err(read_err)?.len() > cap {
-        return Err(CommandError::Invalid(format!("the font {} is larger than the {cap} byte limit", path.display())));
+        return Err(CommandError::Invalid(format!(
+            "the font {} is larger than the {cap} byte limit",
+            path.display()
+        )));
     }
     std::fs::read(path).map_err(read_err)
 }
@@ -140,10 +171,16 @@ fn read_font(path: &Path) -> Result<Vec<u8>, CommandError> {
 /// A stated name must be free and must not be a setup-furniture name. A
 /// name made from the text is made unique (`Text A1`, `Text A1 (2)`).
 fn text_name(world: &World, text: &str, stated: Option<&str>) -> Result<String, CommandError> {
-    let reserved = |n: &str| n.eq_ignore_ascii_case(STOCK_NAME) || LEGACY_WCS_NAMES.contains(&n) || crate::setup::is_furniture_shape(n);
+    let reserved = |n: &str| {
+        n.eq_ignore_ascii_case(STOCK_NAME)
+            || LEGACY_WCS_NAMES.contains(&n)
+            || crate::setup::is_furniture_shape(n)
+    };
     if let Some(name) = stated {
         if name.trim().is_empty() || reserved(name) {
-            return Err(CommandError::Invalid(format!("'{name}' is not a usable name for a text profile")));
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is not a usable name for a text profile"
+            )));
         }
         if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));

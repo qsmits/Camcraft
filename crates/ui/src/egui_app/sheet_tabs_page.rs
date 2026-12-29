@@ -62,7 +62,12 @@ pub(super) fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<JetTabsOp>) {
         *tabs = None;
         return;
     }
-    let t = tabs.get_or_insert_with(|| JetTabsOp { count: 1, width: 1.0, at: vec![[0.0, 0.0]], ..JetTabsOp::default() });
+    let t = tabs.get_or_insert_with(|| JetTabsOp {
+        count: 1,
+        width: 1.0,
+        at: vec![[0.0, 0.0]],
+        ..JetTabsOp::default()
+    });
     prop_row(ui, "Tab width", |ui| num(ui, u, &mut t.width));
     auto_rows(ui, u, "tabs.auto", "Automatic tabs", &mut t.auto);
     let mut remove = None;
@@ -89,9 +94,19 @@ pub(super) fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<JetTabsOp>) {
     let mut drop = None;
     for (i, o) in t.overrides.iter_mut().enumerate() {
         let n = i + 1;
-        prop_row(ui, &format!("Contour {n} X"), |ui| num(ui, u, &mut o.near[0]));
-        prop_row(ui, &format!("Contour {n} Y"), |ui| num(ui, u, &mut o.near[1]));
-        auto_rows(ui, u, &format!("tabs.override.{n}"), &format!("Contour {n} tabs"), &mut o.auto);
+        prop_row(ui, &format!("Contour {n} X"), |ui| {
+            num(ui, u, &mut o.near[0])
+        });
+        prop_row(ui, &format!("Contour {n} Y"), |ui| {
+            num(ui, u, &mut o.near[1])
+        });
+        auto_rows(
+            ui,
+            u,
+            &format!("tabs.override.{n}"),
+            &format!("Contour {n} tabs"),
+            &mut o.auto,
+        );
         prop_row(ui, &format!("Contour {n} override"), |ui| {
             if button(ui, format!("Remove contour override {n}")).clicked() {
                 drop = Some(i);
@@ -103,13 +118,19 @@ pub(super) fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<JetTabsOp>) {
     }
     prop_row(ui, "Contour overrides", |ui| {
         if button_enabled(ui, t.overrides.len() < MAX_ROWS, "Add contour override").clicked() {
-            t.overrides.push(TabOverrideOp { near: [0.0, 0.0], auto: None });
+            t.overrides.push(TabOverrideOp {
+                near: [0.0, 0.0],
+                auto: None,
+            });
         }
     });
     offset_row(ui, u, t);
     suppress_rows(ui, u, t);
     t.count = u32::try_from(t.at.len()).unwrap_or(u32::MAX);
-    hint(ui, "each tab is an uncut gap of this width; automatic tabs go evenly around each outer contour, clear of sharp corners, the first one the start offset along the cut from the middle of the longest edge; a contour override gives the contour nearest its point its own automatic tabs, or none; a suppressed tab leaves out the automatic tab nearest its point, and the others stay where they are");
+    hint(
+        ui,
+        "each tab is an uncut gap of this width; automatic tabs go evenly around each outer contour, clear of sharp corners, the first one the start offset along the cut from the middle of the longest edge; a contour override gives the contour nearest its point its own automatic tabs, or none; a suppressed tab leaves out the automatic tab nearest its point, and the others stay where they are",
+    );
 }
 
 /// #5318: the start offset of the automatic tabs, a length along each
@@ -122,7 +143,9 @@ fn offset_row(ui: &mut Ui, u: Unit, t: &mut JetTabsOp) {
         t.start_offset = 0.0;
         return;
     }
-    prop_row(ui, "Automatic tabs start offset", |ui| num(ui, u, &mut t.start_offset));
+    prop_row(ui, "Automatic tabs start offset", |ui| {
+        num(ui, u, &mut t.start_offset)
+    });
 }
 
 /// #5169: one world XY per suppressed automatic tab. Only automatic tabs
@@ -137,8 +160,12 @@ fn suppress_rows(ui: &mut Ui, u: Unit, t: &mut JetTabsOp) {
     let mut remove = None;
     for (i, xy) in t.suppress.iter_mut().enumerate() {
         let n = i + 1;
-        prop_row(ui, &format!("Suppressed tab {n} X"), |ui| num(ui, u, &mut xy[0]));
-        prop_row(ui, &format!("Suppressed tab {n} Y"), |ui| num(ui, u, &mut xy[1]));
+        prop_row(ui, &format!("Suppressed tab {n} X"), |ui| {
+            num(ui, u, &mut xy[0])
+        });
+        prop_row(ui, &format!("Suppressed tab {n} Y"), |ui| {
+            num(ui, u, &mut xy[1])
+        });
         prop_row(ui, &format!("Suppressed tab {n}"), |ui| {
             if button(ui, format!("Remove suppressed tab {n}")).clicked() {
                 remove = Some(i);
@@ -174,11 +201,24 @@ pub(super) fn finish_fields(
             size: 2.0,
             shape: LoopShape::Triangle,
         });
-        prop_row(ui, "Minimum corner angle", |ui| num_unit(ui, &mut l.min_angle, "\u{b0}"));
+        prop_row(ui, "Minimum corner angle", |ui| {
+            num_unit(ui, &mut l.min_angle, "\u{b0}")
+        });
         prop_row(ui, "Loop size", |ui| num(ui, u, &mut l.size));
         let mut si = usize::from(l.shape == LoopShape::Arc);
-        prop_row(ui, "Loop shape", |ui| combo(ui, &format!("{id_prefix}.loop_shape"), &mut si, &LOOP_SHAPES));
-        l.shape = if si == 1 { LoopShape::Arc } else { LoopShape::Triangle };
+        prop_row(ui, "Loop shape", |ui| {
+            combo(
+                ui,
+                &format!("{id_prefix}.loop_shape"),
+                &mut si,
+                &LOOP_SHAPES,
+            )
+        });
+        l.shape = if si == 1 {
+            LoopShape::Arc
+        } else {
+            LoopShape::Triangle
+        };
     } else {
         finish.corner_loops = None;
     }

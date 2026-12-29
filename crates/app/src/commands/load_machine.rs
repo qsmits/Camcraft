@@ -11,7 +11,7 @@ use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::machine::library::{read_for_assign, MachineSource};
+use crate::machine::library::{MachineSource, read_for_assign};
 use crate::machine::{self, Machine};
 use crate::post_source::{self, PostSource};
 use crate::schema::PostRef;
@@ -29,7 +29,11 @@ impl LoadMachine {
     /// Mount a parsed machine, loaded from `path` for display. Passing
     /// `None` clears the setup - the checker then checks nothing, by
     /// the unstated-limit law, and that is stated, not silent.
-    pub fn new(world: &World, path: String, machine: Option<Machine>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        path: String,
+        machine: Option<Machine>,
+    ) -> Result<Self, CommandError> {
         if let Some(r) = machine.as_ref().and_then(machine::tooling_refusal) {
             return Err(CommandError::Invalid(format!("machine {r}")));
         }
@@ -43,9 +47,11 @@ impl LoadMachine {
         let kind = machine::kind(machine.as_ref());
         if kind != machine::Kind::Mill {
             for (setup, entity) in crate::setup::setups(world) {
-                let follows = entity.entity_view(world).try_get::<&crate::schema::SetupDef>(
-                    |def| def.machine.is_none() && def.part_in_spindle.is_some(),
-                );
+                let follows = entity
+                    .entity_view(world)
+                    .try_get::<&crate::schema::SetupDef>(|def| {
+                        def.machine.is_none() && def.part_in_spindle.is_some()
+                    });
                 if follows == Some(true) {
                     return Err(super::setup_mount::spindle_mode_mount_error(&setup, kind));
                 }
@@ -61,7 +67,10 @@ impl LoadMachine {
         }
         // #6542: a machine that names its post selects it, unless the user picked one.
         let named = post_source::named_by(machine.as_ref())?;
-        let post_prev = (crate::setup_mount::document_post(world), post_source::document(world));
+        let post_prev = (
+            crate::setup_mount::document_post(world),
+            post_source::document(world),
+        );
         let post_next = post_source::after_mount(&post_prev.0, post_prev.1, named.as_deref());
         Ok(Self {
             prev,
@@ -86,7 +95,10 @@ impl LoadMachine {
     pub fn builtin(world: &World, name: &str) -> Result<Self, CommandError> {
         // #2282: the shipped file is read from disk; a missing one refuses by
         // name, and so does one whose text a person broke (#9770).
-        Self::from_catalogue(world, &MachineSource::builtin(name).map_err(CommandError::Invalid)?)
+        Self::from_catalogue(
+            world,
+            &MachineSource::builtin(name).map_err(CommandError::Invalid)?,
+        )
     }
 
     /// Mount a machine picked in the Machines pane's catalogue (#384)
@@ -94,10 +106,7 @@ impl LoadMachine {
     /// (`library::read_for_assign`), so a refused file is refused at the
     /// front door by its first refusal. The ui routes the same read
     /// through the active setup's own machine when it owns one.
-    pub fn from_catalogue(
-        world: &World,
-        source: &MachineSource,
-    ) -> Result<Self, CommandError> {
+    pub fn from_catalogue(world: &World, source: &MachineSource) -> Result<Self, CommandError> {
         let (path, m) = read_for_assign(source).map_err(CommandError::Invalid)?;
         Self::new(world, path, Some(m))
     }

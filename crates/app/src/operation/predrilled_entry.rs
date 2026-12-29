@@ -44,8 +44,7 @@ pub const CLEARANCE: f64 = 0.1;
 
 /// A round-floor slot (#4741) is cut in centre-line rows that each dive
 /// on their own: pre-drilled entry is not read there yet (#1449).
-pub(super) const ROUND_FLOOR_NOTE: &str =
-    "entry: pre-drilled entry is not read on a round-floor slot yet - each row keeps the asked entry";
+pub(super) const ROUND_FLOOR_NOTE: &str = "entry: pre-drilled entry is not read on a round-floor slot yet - each row keeps the asked entry";
 
 /// Two hole centres closer than this (mm) are one hole.
 const SAME_HOLE: f64 = 1e-3;
@@ -71,18 +70,34 @@ fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
     let mut out: Vec<Drilled> = Vec::new();
     for d in drills {
         let cot = d.cone.unwrap_or(0.0).max(0.0);
-        for m in d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+        for m in d
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
+        {
             let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
-            if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
+            if !(vertical
+                && m.to.z < m.from.z
+                && m.to.x.is_finite()
+                && m.to.y.is_finite()
+                && m.to.z.is_finite())
+            {
                 continue;
             }
             let at = Point2::new(m.to.x, m.to.y);
             // Keep each flat face at its own depth when a pointed cut goes deeper.
             match out.iter_mut().find(|h| {
-                (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE && h.radius == d.radius && (h.cot == 0.0) == (cot == 0.0)
+                (h.at.x - at.x).hypot(h.at.y - at.y) <= SAME_HOLE
+                    && h.radius == d.radius
+                    && (h.cot == 0.0) == (cot == 0.0)
             }) {
                 Some(h) => h.tip = h.tip.min(m.to.z),
-                None => out.push(Drilled { at, radius: d.radius, tip: m.to.z, cot }),
+                None => out.push(Drilled {
+                    at,
+                    radius: d.radius,
+                    tip: m.to.z,
+                    cot,
+                }),
             }
         }
     }
@@ -93,7 +108,12 @@ fn drilled(drills: &[DrillAhead]) -> Vec<Drilled> {
 /// naming every hole left out. `prior` is the grid the program ahead
 /// leaves (`None`: nothing ahead could be read - nothing is proved);
 /// `posed` is a 3+2 frame, whose path the column grid does not read.
-pub(super) fn proved_holes(drills: &[DrillAhead], tool_r: f64, prior: Option<&Dexel>, posed: bool) -> (Vec<PreHole>, Vec<String>) {
+pub(super) fn proved_holes(
+    drills: &[DrillAhead],
+    tool_r: f64,
+    prior: Option<&Dexel>,
+    posed: bool,
+) -> (Vec<PreHole>, Vec<String>) {
     let holes = drilled(drills);
     let mut notes = Vec::new();
     if holes.is_empty() {
@@ -157,7 +177,12 @@ pub(super) fn rough3d<'a>(
         return (Vec::new(), Vec::new());
     }
     if let Some((_, what)) = unread.iter().find(|(runs, _)| *runs) {
-        return (Vec::new(), vec![format!("entry: pre-drilled entry is not read with {what} on the 3D Pocket yet - the asked entry stands")]);
+        return (
+            Vec::new(),
+            vec![format!(
+                "entry: pre-drilled entry is not read with {what} on the 3D Pocket yet - the asked entry stands"
+            )],
+        );
     }
     proved_holes(drills, tool_r, prior(), posed)
 }
@@ -176,8 +201,7 @@ pub const PREDRILLED_ONLY_POCKET_ONLY: &str =
     "pre-drilled only is read by the 2D Pocket only so far - turn it off for this operation kind";
 
 /// The refusal of "pre-drilled only" without pre-drilled entry.
-pub const PREDRILLED_ONLY_NEEDS_ENTRY: &str =
-    "pre-drilled only needs pre-drilled entry - turn pre-drilled entry on, or turn pre-drilled only off";
+pub const PREDRILLED_ONLY_NEEDS_ENTRY: &str = "pre-drilled only needs pre-drilled entry - turn pre-drilled entry on, or turn pre-drilled only off";
 
 impl OpParams {
     /// "Pre-drilled only" where it would be a silently dropped choice:
@@ -202,9 +226,18 @@ pub(super) fn only_refusal(a: &Approach, holes: &[PreHole], notes: &[String]) ->
     if !(a.predrilled && a.predrilled_only) || !holes.is_empty() {
         return None;
     }
-    let said: Vec<&str> = notes.iter().map(|n| n.strip_prefix("entry: ").unwrap_or(n)).collect();
-    let said = said.join("; ").replace(" - the asked entry stands", "").replace("; not used", "");
-    Some(format!("{} - no pre-drilled hole is proved open for this pocket: {said}", camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL))
+    let said: Vec<&str> = notes
+        .iter()
+        .map(|n| n.strip_prefix("entry: ").unwrap_or(n))
+        .collect();
+    let said = said
+        .join("; ")
+        .replace(" - the asked entry stands", "")
+        .replace("; not used", "");
+    Some(format!(
+        "{} - no pre-drilled hole is proved open for this pocket: {said}",
+        camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL
+    ))
 }
 
 /// The 2-D Adaptive plan that does not read pre-drilled holes yet (#1449,
@@ -234,9 +267,12 @@ pub(super) fn proved_for_adaptive(
     posed: bool,
 ) -> (Vec<PreHole>, Vec<String>) {
     match unread {
-        Some(plan) => {
-            (Vec::new(), vec![format!("entry: pre-drilled entry is not read by the 2D Adaptive {plan} yet - the asked entry stands")])
-        }
+        Some(plan) => (
+            Vec::new(),
+            vec![format!(
+                "entry: pre-drilled entry is not read by the 2D Adaptive {plan} yet - the asked entry stands"
+            )],
+        ),
         None => proved_holes(drills, tool_r, prior, posed),
     }
 }

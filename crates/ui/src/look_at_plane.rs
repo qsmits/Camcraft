@@ -64,7 +64,11 @@ fn tip(gizmo: &Gizmo, axis: usize, len: f64) -> Point3 {
     }
     let dir = gizmo.axis_dir(axis, &dir);
     let base = Point3::new(gizmo.pos[0], gizmo.pos[1], gizmo.pos[2]);
-    transform_point(Point3::new(dir[0] * len, dir[1] * len, dir[2] * len), base, gizmo.rot)
+    transform_point(
+        Point3::new(dir[0] * len, dir[1] * len, dir[2] * len),
+        base,
+        gizmo.rot,
+    )
 }
 
 /// The unit world direction of axis `axis` of `gizmo`; `None` when the
@@ -90,14 +94,24 @@ pub(crate) fn axis_marks(state: &State) -> Vec<AxisMark> {
     let shown = crate::view_frame::axes_shown(state);
     let mut out = Vec::new();
     for gizmo in crate::interact::gizmos(state) {
-        let Some(from) = crate::interact::project_uv(&mvp, gizmo.pos) else { continue };
+        let Some(from) = crate::interact::project_uv(&mvp, gizmo.pos) else {
+            continue;
+        };
         for axis in (0..3).filter(|a| shown.get(*a).copied().unwrap_or(false)) {
             let t = tip(&gizmo, axis, len);
-            let (Some(to), Some(normal)) = (crate::interact::project_uv(&mvp, [t.x, t.y, t.z]), normal_of(&gizmo, axis))
-            else {
+            let (Some(to), Some(normal)) = (
+                crate::interact::project_uv(&mvp, [t.x, t.y, t.z]),
+                normal_of(&gizmo, axis),
+            ) else {
                 continue;
             };
-            out.push(AxisMark { origin: gizmo.name.clone(), axis, normal, from: px(from), to: px(to) });
+            out.push(AxisMark {
+                origin: gizmo.name.clone(),
+                axis,
+                normal,
+                from: px(from),
+                to: px(to),
+            });
         }
     }
     out
@@ -108,7 +122,11 @@ pub(crate) fn axis_marks(state: &State) -> Vec<AxisMark> {
 fn segment_distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> (f32, f32) {
     let (ab, ap) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
     let len2 = ab[0] * ab[0] + ab[1] * ab[1];
-    let t = if len2 > 1e-12 { ((ap[0] * ab[0] + ap[1] * ab[1]) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 1e-12 {
+        ((ap[0] * ab[0] + ap[1] * ab[1]) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     ((ap[0] - ab[0] * t).hypot(ap[1] - ab[1] * t), t)
 }
 
@@ -126,9 +144,12 @@ pub(crate) fn pick(state: &State, p: [f32; 2]) -> Option<AxisMark> {
         })
         .filter(|(d, _, _)| d.is_finite() && *d <= REACH_PX)
         .min_by(|a, b| a.0.total_cmp(&b.0))?;
-    let on_origin = (p[0] - best.from[0]).hypot(p[1] - best.from[1]) <= ORIGIN_PX && at <= ORIGIN_SHARE;
+    let on_origin =
+        (p[0] - best.from[0]).hypot(p[1] - best.from[1]) <= ORIGIN_PX && at <= ORIGIN_SHARE;
     if on_origin
-        && let Some(z) = marks.iter().find(|m| m.axis == 2 && m.origin == best.origin && m.from == best.from)
+        && let Some(z) = marks
+            .iter()
+            .find(|m| m.axis == 2 && m.origin == best.origin && m.from == best.from)
     {
         return Some(z.clone());
     }
@@ -155,7 +176,13 @@ mod tests {
     use crate::interact::Gizmo;
 
     fn gizmo(rot: [f64; 4], flip: [bool; 3]) -> Gizmo {
-        Gizmo { pos: [5.0, -3.0, 2.0], rot, world_axes: false, name: "G54".into(), flip }
+        Gizmo {
+            pos: [5.0, -3.0, 2.0],
+            rot,
+            world_axes: false,
+            name: "G54".into(),
+            flip,
+        }
     }
 
     #[test]
@@ -169,9 +196,13 @@ mod tests {
         let x = normal_of(&turned, 0).expect("x");
         assert!((x[0] - 1.0).abs() < 1e-9, "{x:?}");
         let z = normal_of(&turned, 2).expect("z");
-        assert!(z[0].abs() < 1e-9 && (z[1].abs() - 1.0).abs() < 1e-9 && z[2].abs() < 1e-9, "{z:?}");
+        assert!(
+            z[0].abs() < 1e-9 && (z[1].abs() - 1.0).abs() < 1e-9 && z[2].abs() < 1e-9,
+            "{z:?}"
+        );
         // A reversed Z axis gives the other side of the same plane.
-        let flipped = normal_of(&gizmo([s, 0.0, 0.0, s], [false, false, true]), 2).expect("flipped z");
+        let flipped =
+            normal_of(&gizmo([s, 0.0, 0.0, s], [false, false, true]), 2).expect("flipped z");
         assert!((flipped[1] + z[1]).abs() < 1e-9, "{flipped:?} vs {z:?}");
         // A rotation that is not a number gives no direction and no failure.
         assert_eq!(normal_of(&gizmo([f64::NAN; 4], [false; 3]), 2), None);
@@ -181,8 +212,20 @@ mod tests {
     fn the_distance_to_an_axis_line_stops_at_its_ends() {
         let (a, b) = ([0.0, 0.0], [10.0, 0.0]);
         assert_eq!(segment_distance([5.0, 3.0], a, b), (3.0, 0.5));
-        assert_eq!(segment_distance([14.0, 3.0], a, b), (5.0, 1.0), "past the tip: the distance to the tip");
-        assert_eq!(segment_distance([-3.0, 4.0], a, b), (5.0, 0.0), "before the origin: the distance to the origin");
-        assert_eq!(segment_distance([3.0, 4.0], a, a), (5.0, 0.0), "a line of no length is its point");
+        assert_eq!(
+            segment_distance([14.0, 3.0], a, b),
+            (5.0, 1.0),
+            "past the tip: the distance to the tip"
+        );
+        assert_eq!(
+            segment_distance([-3.0, 4.0], a, b),
+            (5.0, 0.0),
+            "before the origin: the distance to the origin"
+        );
+        assert_eq!(
+            segment_distance([3.0, 4.0], a, a),
+            (5.0, 0.0),
+            "a line of no length is its point"
+        );
     }
 }

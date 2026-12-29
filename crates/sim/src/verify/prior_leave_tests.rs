@@ -5,7 +5,11 @@ use crate::cl::ArcMove;
 use crate::geo2d::Point2;
 
 fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
-    Triangle::new(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Point3::new(c[0], c[1], c[2]))
+    Triangle::new(
+        Point3::new(a[0], a[1], a[2]),
+        Point3::new(b[0], b[1], b[2]),
+        Point3::new(c[0], c[1], c[2]),
+    )
 }
 
 /// The issue's part: a base top at Z15 and a 60 x 40 tower to Z75.
@@ -13,7 +17,12 @@ fn tower() -> Vec<Triangle> {
     let (x0, x1, y0, y1, z0, z1) = (-30.0, 30.0, -20.0, 20.0, 15.0, 75.0);
     let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| [tri(a, b, c), tri(a, c, d)];
     let mut f = Vec::new();
-    f.extend(quad([-80.0, -80.0, z0], [80.0, -80.0, z0], [80.0, 80.0, z0], [-80.0, 80.0, z0]));
+    f.extend(quad(
+        [-80.0, -80.0, z0],
+        [80.0, -80.0, z0],
+        [80.0, 80.0, z0],
+        [-80.0, 80.0, z0],
+    ));
     f.extend(quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]));
     f.extend(quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]));
     f.extend(quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]));
@@ -23,11 +32,21 @@ fn tower() -> Vec<Triangle> {
 }
 
 fn rapid(from: [f64; 3], to: [f64; 3]) -> Move {
-    Move::new(MoveKind::Rapid, Point3::new(from[0], from[1], from[2]), Point3::new(to[0], to[1], to[2]), None)
+    Move::new(
+        MoveKind::Rapid,
+        Point3::new(from[0], from[1], from[2]),
+        Point3::new(to[0], to[1], to[2]),
+        None,
+    )
 }
 
 fn feed(from: [f64; 3], to: [f64; 3]) -> Move {
-    Move::new(MoveKind::Feed, Point3::new(from[0], from[1], from[2]), Point3::new(to[0], to[1], to[2]), Some(3600.0))
+    Move::new(
+        MoveKind::Feed,
+        Point3::new(from[0], from[1], from[2]),
+        Point3::new(to[0], to[1], to[2]),
+        Some(3600.0),
+    )
 }
 
 /// A ring pass along the wall at X-55 (axis 25 from it) at `z`, ending at (-55, 0).
@@ -60,7 +79,11 @@ fn the_disc_reads_the_wall_it_reaches_and_not_the_one_it_misses() {
 #[test]
 fn a_sloped_facet_peaks_up_its_slope_on_the_circle() {
     // z = x over a large facet: the disc about (0, 0) of radius 2 peaks at x = 2.
-    let f = [tri([-50.0, -50.0, -50.0], [50.0, -50.0, 50.0], [0.0, 50.0, 0.0])];
+    let f = [tri(
+        [-50.0, -50.0, -50.0],
+        [50.0, -50.0, 50.0],
+        [0.0, 50.0, 0.0],
+    )];
     let top = part_top_in_disc(&f, 0.0, 0.0, 2.0).unwrap_or(f64::NAN);
     assert!((top - 2.0).abs() < 1e-9, "{top}");
 }
@@ -83,10 +106,16 @@ fn the_issue_lift_runs_through_the_skin_and_one_above_it_does_not() {
     let above = [pass(15.001), rapid([-55.0, 0.0, 76.3], [-55.0, 0.0, 100.0])];
     assert_eq!(l.skin_top(&f, &above, 1), None);
     // Beside the wall, but with no skin: the op keeps the leave ahead.
-    let off = [feed([-55.31, -40.0, 15.001], [-55.31, 0.0, 15.001]), rapid([-55.31, 0.0, 15.001], [-55.31, 0.0, 100.0])];
+    let off = [
+        feed([-55.31, -40.0, 15.001], [-55.31, 0.0, 15.001]),
+        rapid([-55.31, 0.0, 15.001], [-55.31, 0.0, 100.0]),
+    ];
     assert_eq!(l.skin_top(&f, &off, 1), None);
     // Out in the open, after a pass there: only the floor's skin, which the pass cleared.
-    let open = [feed([-100.0, -40.0, 15.001], [-100.0, 0.0, 15.001]), rapid([-100.0, 0.0, 15.001], [-100.0, 0.0, 100.0])];
+    let open = [
+        feed([-100.0, -40.0, 15.001], [-100.0, 0.0, 15.001]),
+        rapid([-100.0, 0.0, 15.001], [-100.0, 0.0, 100.0]),
+    ];
     assert_eq!(l.skin_top(&f, &open, 1), None);
     // Where nothing of the op cut, the floor's skin stands too.
     let floor = l.skin_top(&f, &open[1..], 0);
@@ -117,7 +146,11 @@ fn a_top_above_the_wall_with_skipped_levels_still_meets_the_skin() {
     // A feed after the rapid, or one 1 mm off its axis, clears nothing for it.
     let late = [pass(15.001), lift(), pass(29.0)];
     assert_eq!(l.skin_top(&f, &late, 1), Some(75.3));
-    let wide = [pass(15.001), feed([-56.0, -40.0, 29.0], [-56.0, 40.0, 29.0]), lift()];
+    let wide = [
+        pass(15.001),
+        feed([-56.0, -40.0, 29.0], [-56.0, 40.0, 29.0]),
+        lift(),
+    ];
     assert_eq!(l.skin_top(&f, &wide, 2), Some(75.3));
 }
 
@@ -129,7 +162,11 @@ fn an_arc_feed_clears_its_band_where_its_sweep_crosses_the_axis() {
     let mut moves: Vec<Move> = Vec::new();
     for z in [61.0, 47.0, 33.0, 19.0] {
         let mut m = feed([-55.0, 20.0, z], [-55.0, 0.0, z]);
-        m.arc = Some(ArcMove { center: Point2::new(-55.0, 10.0), ccw: true, plane: ArcPlane::Xy });
+        m.arc = Some(ArcMove {
+            center: Point2::new(-55.0, 10.0),
+            ccw: true,
+            plane: ArcPlane::Xy,
+        });
         moves.push(m);
     }
     moves.push(pass(15.001));
@@ -139,7 +176,11 @@ fn an_arc_feed_clears_its_band_where_its_sweep_crosses_the_axis() {
     // sweeps through (-55, 0) and closes the gap; clockwise it passes (-55, 20).
     let half = |ccw: bool| {
         let mut m = feed([-65.0, 10.0, 75.0], [-45.0, 10.0, 75.0]);
-        m.arc = Some(ArcMove { center: Point2::new(-55.0, 10.0), ccw, plane: ArcPlane::Xy });
+        m.arc = Some(ArcMove {
+            center: Point2::new(-55.0, 10.0),
+            ccw,
+            plane: ArcPlane::Xy,
+        });
         m
     };
     let mut wide = moves.clone();
@@ -156,26 +197,45 @@ fn verify_convicts_the_rapid_through_the_skin_by_name() {
     let mut path = Toolpath::default();
     path.moves.push(pass(15.001));
     path.moves.push(lift());
-    path.moves.push(rapid([-55.0, 0.0, 100.0], [-150.0, 0.0, 100.0]));
-    path.moves.push(rapid([-150.0, 0.0, 100.0], [-150.0, 0.0, 20.0]));
-    path.moves.push(feed([-56.0, 0.0, 15.001], [-56.0, 0.0, 78.0]));
-    path.moves.push(rapid([-56.0, 0.0, 78.0], [-56.0, 0.0, 100.0]));
-    path.moves.push(rapid([-56.0, 0.0, 100.0], [-56.0, 0.0, 20.0]));
+    path.moves
+        .push(rapid([-55.0, 0.0, 100.0], [-150.0, 0.0, 100.0]));
+    path.moves
+        .push(rapid([-150.0, 0.0, 100.0], [-150.0, 0.0, 20.0]));
+    path.moves
+        .push(feed([-56.0, 0.0, 15.001], [-56.0, 0.0, 78.0]));
+    path.moves
+        .push(rapid([-56.0, 0.0, 78.0], [-56.0, 0.0, 100.0]));
+    path.moves
+        .push(rapid([-56.0, 0.0, 100.0], [-56.0, 0.0, 20.0]));
     let mut warns = vec![Warning::RapidInStock { at: 1 }];
     convict_rapids_through_leave(&path, &f, &l, &mut warns);
     // The drop at X-56 rides down the band its fed lift cleared (Z15.001 to Z92): clear.
     assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }]);
     // A drop beside the wall where nothing of the op fed: convicted.
-    path.moves.push(rapid([-56.0, 0.0, 20.0], [-56.0, 0.0, 100.0]));
-    path.moves.push(rapid([-56.0, 10.0, 100.0], [-56.0, 10.0, 16.0]));
+    path.moves
+        .push(rapid([-56.0, 0.0, 20.0], [-56.0, 0.0, 100.0]));
+    path.moves
+        .push(rapid([-56.0, 10.0, 100.0], [-56.0, 10.0, 16.0]));
     convict_rapids_through_leave(&path, &f, &l, &mut warns);
-    assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }, Warning::RapidInStock { at: 8 }]);
+    assert_eq!(
+        warns,
+        vec![
+            Warning::RapidInStock { at: 1 },
+            Warning::RapidInStock { at: 8 }
+        ]
+    );
 }
 
 #[test]
 fn a_rapid_that_drifts_more_than_the_vertical_tolerance_is_not_vertical() {
-    assert!(is_vertical_rapid(&rapid([0.0, 0.0, 0.0], [VERTICAL_TOL * 0.5, 0.0, 10.0])));
-    assert!(!is_vertical_rapid(&rapid([0.0, 0.0, 0.0], [VERTICAL_TOL * 2.0, 0.0, 10.0])));
+    assert!(is_vertical_rapid(&rapid(
+        [0.0, 0.0, 0.0],
+        [VERTICAL_TOL * 0.5, 0.0, 10.0]
+    )));
+    assert!(!is_vertical_rapid(&rapid(
+        [0.0, 0.0, 0.0],
+        [VERTICAL_TOL * 2.0, 0.0, 10.0]
+    )));
     assert!(!is_vertical_rapid(&feed([0.0, 0.0, 0.0], [0.0, 0.0, 10.0])));
 }
 
@@ -185,8 +245,17 @@ fn a_bull_nose_clears_the_full_radius_only_over_its_corner() {
     // paper the bands Z67..81, Z54..68, ... join; at the full radius each
     // starts 4 mm higher, so a strip of skin stands at every joint.
     let f = tower();
-    let Some(bull) = LeaveLaw::of(25.0, 0.3, 0.0, 14.0, 4.0) else { panic!("law") };
-    let moves = [pass(67.0), pass(54.0), pass(41.0), pass(28.0), pass(15.001), lift()];
+    let Some(bull) = LeaveLaw::of(25.0, 0.3, 0.0, 14.0, 4.0) else {
+        panic!("law")
+    };
+    let moves = [
+        pass(67.0),
+        pass(54.0),
+        pass(41.0),
+        pass(28.0),
+        pass(15.001),
+        lift(),
+    ];
     assert_eq!(bull.skin_top(&f, &moves, 5), Some(75.3));
     // A flat end mill's bands do join there.
     assert_eq!(law(0.3).skin_top(&f, &moves, 5), None);
@@ -248,10 +317,18 @@ fn a_ball_nose_rapid_down_into_its_corner_band_meets_the_skin() {
     assert_eq!(cornered(0.0).skin_top(&f, &[drop], 0), Some(12.0));
     // A feed whose tip passed the axis at Z8 swept the band with a corner as
     // wide at every height: the rapid down to Z8 runs where it cut.
-    let fed = [feed([-34.0, -10.0, 8.0], [-34.0, 10.0, 8.0]), rapid([-34.0, 10.0, 8.0], [-34.0, 10.0, 50.0]), drop];
+    let fed = [
+        feed([-34.0, -10.0, 8.0], [-34.0, 10.0, 8.0]),
+        rapid([-34.0, 10.0, 8.0], [-34.0, 10.0, 50.0]),
+        drop,
+    ];
     assert_eq!(cornered(5.0).skin_top(&f, &fed, 2), None);
     // One whose tip stayed 1 mm higher did not reach the band's foot.
-    let high = [feed([-34.0, -10.0, 9.0], [-34.0, 10.0, 9.0]), rapid([-34.0, 10.0, 9.0], [-34.0, 10.0, 50.0]), drop];
+    let high = [
+        feed([-34.0, -10.0, 9.0], [-34.0, 10.0, 9.0]),
+        rapid([-34.0, 10.0, 9.0], [-34.0, 10.0, 50.0]),
+        drop,
+    ];
     assert_eq!(cornered(5.0).skin_top(&f, &high, 2), Some(12.0));
 }
 
@@ -273,6 +350,10 @@ fn verify_convicts_the_corner_band_drops_of_a_ball_and_a_bull_nose() {
         path.moves.push(feed([-34.0, 0.0, lo], [-34.0, 10.0, lo]));
         let mut warns = Vec::new();
         convict_rapids_through_leave(&path, &f, &cornered(corner), &mut warns);
-        assert_eq!(warns, vec![Warning::RapidInStock { at: 0 }], "corner {corner}");
+        assert_eq!(
+            warns,
+            vec![Warning::RapidInStock { at: 0 }],
+            "corner {corner}"
+        );
     }
 }

@@ -8,12 +8,13 @@
 //! RS-274/NGC deep-hole peck cycle (feed only below the depth already
 //! cut, rapid out to R and back down).
 
-use crate::{tmp_dir, write_bored_disc_stl, Client};
+use crate::{Client, tmp_dir, write_bored_disc_stl};
 use serde_json::json;
 
 /// The number after `letter` in a block, if the block has that word.
 fn word(line: &str, letter: char) -> Option<f64> {
-    line.split_whitespace().find_map(|w| w.strip_prefix(letter).and_then(|v| v.parse().ok()))
+    line.split_whitespace()
+        .find_map(|w| w.strip_prefix(letter).and_then(|v| v.parse().ok()))
 }
 
 /// Feed seconds of the posted G83 holes: (R - Z) / F for each hole of a
@@ -53,22 +54,38 @@ fn a_deep_cycle_counts_only_the_fed_depth_of_each_hole() {
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 10.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 10.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "DR-0400" }));
-    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0400", "source": "disc", "name": "D1" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "drill", "tool": "DR-0400", "source": "disc", "name": "D1" }),
+    );
     c.ok("detect_holes", json!({ "name": "D1" }));
     // A 6 mm deep blind hole on a 4 mm drill: Deep pecks one diameter,
     // so the hole takes more than one peck.
-    c.ok("edit_operation", json!({ "name": "D1", "params": { "cycle": "deep" } }));
+    c.ok(
+        "edit_operation",
+        json!({ "name": "D1", "params": { "cycle": "deep" } }),
+    );
     c.ok("generate", json!({ "name": "D1" }));
     let nc = dir.join("deep.nc");
-    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    c.ok(
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
     let text = std::fs::read_to_string(&nc).expect("deep program");
     let (want, holes) = g83_feed_secs(&text);
     assert!(holes > 0 && want > 0.0, "no G83 hole posted:\n{text}");
 
     let job = c.ok("get_job", json!({}));
-    let op = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == "D1")).cloned().expect("D1");
+    let op = job["operations"]
+        .as_array()
+        .and_then(|o| o.iter().find(|o| o["name"] == "D1"))
+        .cloned()
+        .expect("D1");
     let got = op["est_cut_s"].as_f64().expect("est_cut_s");
     assert!(
         (got - want).abs() <= 0.02 * want + 0.05,

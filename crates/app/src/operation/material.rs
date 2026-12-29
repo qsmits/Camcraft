@@ -10,9 +10,9 @@
 
 use super::*;
 
+pub use super::material_holes::*;
 pub use super::material_region::*;
 pub(super) use super::material_source::*;
-pub use super::material_holes::*;
 
 /// The height expressions of a params set (the `for_each_height` soup
 /// collected once, for scanning).
@@ -62,13 +62,25 @@ pub(super) struct Material {
 /// `material_of`'s read, for a consumer outside the generator that
 /// must re-derive what the generator derived from them (the stock
 /// sim's lathe frame, #19: the turning kernels fit their axis here).
-pub(crate) fn source_facets(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Vec<Triangle>, String> {
-    material_of(world, setup, src).map(|m| m.facets).map_err(|e| e.to_string())
+pub(crate) fn source_facets(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Result<Vec<Triangle>, String> {
+    material_of(world, setup, src)
+        .map(|m| m.facets)
+        .map_err(|e| e.to_string())
 }
 
 /// The facets of a stock as an operation on it reads them. `None`: there is none.
-pub(crate) fn stock_facets(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<Vec<Triangle>> {
-    material_of(world, setup, src).ok().map(|m| m.facets.to_vec())
+pub(crate) fn stock_facets(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Option<Vec<Triangle>> {
+    material_of(world, setup, src)
+        .ok()
+        .map(|m| m.facets.to_vec())
 }
 
 pub(super) fn material_of(
@@ -80,7 +92,11 @@ pub(super) fn material_of(
         SrcRef::Stock => {
             if crate::setup_stock::uses_carried_stock(world, setup) {
                 if let Some((_, b, _)) = crate::setup_stock::carried_origin_stock(world, setup) {
-                    usable(crate::geometry::cube(b.min, b.max).facets.to_vec(), b.max.z, "the carried stock")
+                    usable(
+                        crate::geometry::cube(b.min, b.max).facets.to_vec(),
+                        b.max.z,
+                        "the carried stock",
+                    )
                 } else {
                     let msg = crate::setup_stock::carry_refusal_for(world, setup)
                         .map(|why| format!("{}: {why}", crate::rest::REST_CARRY_REFUSAL))
@@ -92,7 +108,9 @@ pub(super) fn material_of(
                 named_material(world, setup, &name, "no stock: set it up in Setup first")
             }
         }
-        SrcRef::Entity(name) => named_material(world, setup, name, &format!("no entity named '{name}'")),
+        SrcRef::Entity(name) => {
+            named_material(world, setup, name, &format!("no entity named '{name}'"))
+        }
         SrcRef::Selection(items) => {
             // Union of the distinct selected entities (stock is a legal
             // pick): what the generators stand in and what verification
@@ -119,7 +137,8 @@ pub(super) fn material_of(
                 let start = facets.len();
                 facets.extend(m.facets);
                 bodies.extend(m.bodies.iter().map(|b| b.start + start..b.end + start));
-                if m.bodies.is_empty() && facets.len() > start { // #917: or its own solids
+                if m.bodies.is_empty() && facets.len() > start {
+                    // #917: or its own solids
                     bodies.push(start..facets.len());
                 }
                 top = top.max(m.top);
@@ -144,7 +163,11 @@ pub(super) fn material_of(
 /// coarser model than the part must tighten them too. One number for
 /// every law - the worst of the two - so it only ever tightens, and the
 /// program gate reads the same pair (`model_fidelity::op_problem`).
-pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Material, GenError> {
+pub(super) fn judged_material(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Result<Material, GenError> {
     let mut m = material_of(world, setup, src)?;
     if !matches!(src, SrcRef::Stock)
         && let Some(stock) = crate::setup_stock::effective_stock_entity_name(world, setup)
@@ -166,8 +189,13 @@ pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) 
 /// chord is in the stamp itself.
 pub(super) fn judged_excess(world: &World, setup: Option<&str>, src: &SrcRef) -> f64 {
     use crate::model_fidelity::{chord_behind, excess, is_unknown};
-    let of = |name: &str| chord_behind(world, name).filter(|c| !is_unknown(*c)).map_or(0.0, excess);
-    let stock = || crate::setup_stock::effective_stock_entity_name(world, setup).map_or(0.0, |s| of(&s));
+    let of = |name: &str| {
+        chord_behind(world, name)
+            .filter(|c| !is_unknown(*c))
+            .map_or(0.0, excess)
+    };
+    let stock =
+        || crate::setup_stock::effective_stock_entity_name(world, setup).map_or(0.0, |s| of(&s));
     match src {
         // The carried stock is read as its box.
         SrcRef::Stock if crate::setup_stock::uses_carried_stock(world, setup) => 0.0,
@@ -180,7 +208,12 @@ pub(super) fn judged_excess(world: &World, setup: Option<&str>, src: &SrcRef) ->
 /// A named entity's facets in its setup's frame (#326: a part of an
 /// aligned setup reads turned; the stock and an unaligned setup read
 /// exactly the world facets they always did).
-pub(super) fn named_material(world: &World, setup: Option<&str>, name: &str, gone: &str) -> Result<Material, GenError> {
+pub(super) fn named_material(
+    world: &World,
+    setup: Option<&str>,
+    name: &str,
+    gone: &str,
+) -> Result<Material, GenError> {
     let Some(entity) = model::find_by_name(world, name) else {
         return Err(GenError::Invalid(gone.to_string()));
     };
@@ -190,7 +223,13 @@ pub(super) fn named_material(world: &World, setup: Option<&str>, name: &str, gon
                 "DXF profile '{name}' has no stock to lie on - set up stock first"
             )));
         };
-        return Ok(Material { facets: Vec::new(), top: pose.pos.z, bodies: Vec::new(), excess: 0.0, file_tolerance: false });
+        return Ok(Material {
+            facets: Vec::new(),
+            top: pose.pos.z,
+            bodies: Vec::new(),
+            excess: 0.0,
+            file_tolerance: false,
+        });
     }
     let facets = crate::setup_align::facets_in(world, &entity, setup).unwrap_or_default();
     let top = crate::setup_align::entity_aabb_in(world, &entity, setup)
@@ -215,14 +254,22 @@ pub(super) fn usable(facets: Vec<Triangle>, top: f64, label: &str) -> Result<Mat
             "'{label}' has no usable geometry to machine"
         )));
     }
-    Ok(Material { facets, top, bodies: Vec::new(), excess: 0.0, file_tolerance: false })
+    Ok(Material {
+        facets,
+        top,
+        bodies: Vec::new(),
+        excess: 0.0,
+        file_tolerance: false,
+    })
 }
 
 pub(super) fn from_slice(e: SliceError) -> GenError {
     match e {
         SliceError::Geo(g) => GenError::Geo(g),
         // #1407: a model fault, named as one - never "machining parameters".
-        e @ (SliceError::Open { .. } | SliceError::NonManifold { .. }) => GenError::Model(e.to_string()),
+        e @ (SliceError::Open { .. } | SliceError::NonManifold { .. }) => {
+            GenError::Model(e.to_string())
+        }
         other => GenError::Invalid(other.to_string()),
     }
 }
@@ -235,7 +282,11 @@ pub(super) fn from_slice(e: SliceError) -> GenError {
 /// and reads "no material" over a part that is plainly there. The
 /// section is only ever taken at Top of Part Z (`section_z_of`), so an
 /// empty answer names that height and the span that would answer.
-pub(super) fn section(facets: &[Triangle], bodies: &[std::ops::Range<usize>], z: f64) -> Result<Region, GenError> {
+pub(super) fn section(
+    facets: &[Triangle],
+    bodies: &[std::ops::Range<usize>],
+    z: f64,
+) -> Result<Region, GenError> {
     let first = match slice::slice_of(facets, bodies, z) {
         Ok(r) if !r.is_empty() => return Ok(r),
         other => other,
@@ -258,7 +309,9 @@ fn empty_at(facets: &[Triangle], z: f64) -> GenError {
         .iter()
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .filter(|v| v.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+            (lo.min(v), hi.max(v))
+        });
     if lo <= hi {
         GenError::Empty(format!(
             "no material at z = {z:.3} - the source spans Z{lo:.3} to Z{hi:.3}; set Top of Part Z inside that span, or pick the face or edges to machine"
@@ -315,7 +368,10 @@ pub(super) fn stadium(a: Point2, b: Point2, h: f64) -> Result<Region, GenError> 
     let phi = std::f64::consts::PI / n as f64;
     let rc = h / (phi * 0.5).cos();
     let mut pts = Vec::with_capacity(2 * n);
-    for (c, t0) in [(b, -std::f64::consts::FRAC_PI_2), (a, std::f64::consts::FRAC_PI_2)] {
+    for (c, t0) in [
+        (b, -std::f64::consts::FRAC_PI_2),
+        (a, std::f64::consts::FRAC_PI_2),
+    ] {
         for i in 0..n {
             let th = t0 + phi * (i as f64 + 0.5);
             let (ca, sa) = (th.cos(), th.sin());

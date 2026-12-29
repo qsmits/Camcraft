@@ -36,10 +36,10 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::ring::{dist, pt_ring};
-use super::run_out::{run_out_cut, RunOutCut};
-use crate::sheet::open::offset;
+use super::run_out::{RunOutCut, run_out_cut};
+use super::{MIN_LEAD, WireParams, WireSide, laws};
 use crate::sheet::Voice;
-use super::{laws, WireParams, WireSide, MIN_LEAD};
+use crate::sheet::open::offset;
 
 /// How far (mm) inside the stock's edge a run's end may stand and still
 /// count as reaching it: 1 µm, a picked edge drawn on the stock's face.
@@ -61,19 +61,23 @@ fn at(why: String, q: Point2, z: f64) -> GenError {
 /// How deep `q` stands inside the stock: positive inside, negative
 /// outside, the distance to the nearest edge either way.
 fn depth(stock: &Region, q: Point2) -> f64 {
-    let d = stock.loops().iter().map(|l| pt_ring(q, l.points())).fold(f64::INFINITY, f64::min);
-    if stock.contains(q) {
-        d
-    } else {
-        -d
-    }
+    let d = stock
+        .loops()
+        .iter()
+        .map(|l| pt_ring(q, l.points()))
+        .fold(f64::INFINITY, f64::min);
+    if stock.contains(q) { d } else { -d }
 }
 
 /// Cut the one open run in `chains` with the kerf on the stated side.
 ///
 /// # Errors
 /// Every refusal the module head lists, by name; none is a panic.
-pub(super) fn wire_open(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams) -> Result<Toolpath, GenError> {
+pub(super) fn wire_open(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    p: &WireParams,
+) -> Result<Toolpath, GenError> {
     let sign = match p.side {
         WireSide::Left => 1.0,
         WireSide::Right => -1.0,
@@ -131,7 +135,10 @@ pub(super) fn wire_open(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams) 
     if path.moves.is_empty() {
         return Err(invalid("the open run lays down no cut".into()));
     }
-    let wire: Vec<Point2> = std::iter::once(t0).chain(ride.iter().copied()).chain(std::iter::once(t1)).collect();
+    let wire: Vec<Point2> = std::iter::once(t0)
+        .chain(ride.iter().copied())
+        .chain(std::iter::once(t1))
+        .collect();
     let corner_rest = laws::cover_run(&run, false, &wire, false, p)?;
     // A centre slit (#3216) burns both sides by statement - no side is
     // kept, so the kerf law has no product to protect. The corner law
@@ -141,17 +148,23 @@ pub(super) fn wire_open(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams) 
         laws::kerf(&path, &run, false, k, z)?;
     }
     path.notes.extend(notes(p, t0, t1));
-    path.notes.extend(corner_rest.map(|r| laws::sharp_note(r, k)));
+    path.notes
+        .extend(corner_rest.map(|r| laws::sharp_note(r, k)));
     Ok(path)
 }
 
 /// The run's points, finite, with coincident neighbours dropped.
 fn clean(raw: &[Point2]) -> Result<Vec<Point2>, GenError> {
     if raw.len() > MAX_POINTS {
-        return Err(invalid(format!("the open run has {} points - more than {MAX_POINTS}", raw.len())));
+        return Err(invalid(format!(
+            "the open run has {} points - more than {MAX_POINTS}",
+            raw.len()
+        )));
     }
     if raw.iter().any(|q| !(q.x.is_finite() && q.y.is_finite())) {
-        return Err(invalid("the open run has a point that is not finite".into()));
+        return Err(invalid(
+            "the open run has a point that is not finite".into(),
+        ));
     }
     let mut out: Vec<Point2> = Vec::with_capacity(raw.len());
     for &q in raw {
@@ -160,7 +173,9 @@ fn clean(raw: &[Point2]) -> Result<Vec<Point2>, GenError> {
         }
     }
     if out.len() < 2 {
-        return Err(invalid("the open run has no length - there is nothing to cut along".into()));
+        return Err(invalid(
+            "the open run has no length - there is nothing to cut along".into(),
+        ));
     }
     Ok(out)
 }
@@ -177,11 +192,20 @@ fn cross(o: Point2, a: Point2, b: Point2) -> f64 {
 /// Whether segments a-b and c-d touch (collinear overlaps included).
 fn touch(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
     const E: f64 = 1e-12;
-    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+    let (d1, d2, d3, d4) = (
+        cross(c, d, a),
+        cross(c, d, b),
+        cross(a, b, c),
+        cross(a, b, d),
+    );
     let on = |p: Point2, q: Point2, r: Point2| {
-        r.x >= p.x.min(q.x) - E && r.x <= p.x.max(q.x) + E && r.y >= p.y.min(q.y) - E && r.y <= p.y.max(q.y) + E
+        r.x >= p.x.min(q.x) - E
+            && r.x <= p.x.max(q.x) + E
+            && r.y >= p.y.min(q.y) - E
+            && r.y <= p.y.max(q.y) + E
     };
-    if ((d1 > E && d2 < -E) || (d1 < -E && d2 > E)) && ((d3 > E && d4 < -E) || (d3 < -E && d4 > E)) {
+    if ((d1 > E && d2 < -E) || (d1 < -E && d2 > E)) && ((d3 > E && d4 < -E) || (d3 < -E && d4 > E))
+    {
         return true;
     }
     (d1.abs() <= E && on(c, d, a))
@@ -249,7 +273,8 @@ fn segment_enters(stock: &Region, p: Point2, q: Point2) -> bool {
         }
     }
     ts.sort_by(f64::total_cmp);
-    ts.windows(2).any(|w| depth(stock, at_t((w[0] + w[1]) * 0.5)) > EDGE_TOL)
+    ts.windows(2)
+        .any(|w| depth(stock, at_t((w[0] + w[1]) * 0.5)) > EDGE_TOL)
         || (0..=16).any(|j| depth(stock, at_t(f64::from(j) / 16.0)) > EDGE_TOL)
 }
 
@@ -272,7 +297,9 @@ fn reaches_edge(stock: &Region, run: &[Point2], z: f64) -> Result<(), GenError> 
     }
     let enters = run.windows(2).any(|w| segment_enters(stock, w[0], w[1]));
     if !enters {
-        return Err(invalid("the open run never enters the stock - it cuts nothing".into()));
+        return Err(invalid(
+            "the open run never enters the stock - it cuts nothing".into(),
+        ));
     }
     Ok(())
 }
@@ -281,7 +308,14 @@ fn reaches_edge(stock: &Region, run: &[Point2], z: f64) -> Result<(), GenError> 
 /// along `dir` until it stands `target` (kerf offset + clearance) off
 /// the stock. The run-out may not cut the stock deeper than the kerf
 /// offset `k` it already stands in at the run's end.
-fn run_out(stock: &Region, from: Point2, dir: Point2, target: f64, k: f64, z: f64) -> Result<Point2, GenError> {
+fn run_out(
+    stock: &Region,
+    from: Point2,
+    dir: Point2,
+    target: f64,
+    k: f64,
+    z: f64,
+) -> Result<Point2, GenError> {
     let along = |e: f64| Point2::new(from.x + dir.x * e, from.y + dir.y * e);
     let ok = |e: f64| -depth(stock, along(e)) >= target;
     let span = stock.bounds().map_or(0.0, |(a, b)| dist(a, b)) + 100.0 * target + 1.0;
@@ -314,8 +348,13 @@ fn run_out(stock: &Region, from: Point2, dir: Point2, target: f64, k: f64, z: f6
     // at its own points; the 256 samples stay as a second witness. #4974:
     // the kerf band beside the line is judged too.
     let samples = 256u32;
-    let sampled = (0..=samples).map(|j| along(hi * f64::from(j) / f64::from(samples))).find(|&q| depth(stock, q) > k + EDGE_TOL);
-    match (run_out_cut(stock, from, along(hi), k, |q| depth(stock, q)), sampled) {
+    let sampled = (0..=samples)
+        .map(|j| along(hi * f64::from(j) / f64::from(samples)))
+        .find(|&q| depth(stock, q) > k + EDGE_TOL);
+    match (
+        run_out_cut(stock, from, along(hi), k, |q| depth(stock, q)),
+        sampled,
+    ) {
         (Some(RunOutCut::Crosses(q, d)), _) => Err(at(
             format!(
                 "the wire's run-out near X{:.3} Y{:.3} crosses the stock ({d:.3} mm inside) after it leaves the run's end - the wire would cut stock the run does not cut; extend the run straight out past that stock, or clear the run-out line",
@@ -353,14 +392,25 @@ fn run_out(stock: &Region, from: Point2, dir: Point2, target: f64, k: f64, z: f6
 }
 
 fn notes(p: &WireParams, t0: Point2, t1: Point2) -> Vec<String> {
-    let cond = if p.condition.is_empty() { String::new() } else { format!(", condition {}", p.condition) };
+    let cond = if p.condition.is_empty() {
+        String::new()
+    } else {
+        format!(", condition {}", p.condition)
+    };
     let off = match p.side {
         WireSide::Centre => "on the run's line itself".to_owned(),
         _ => format!("{:.4} mm off the line", p.kerf_offset()),
     };
     let kept = match p.side {
         WireSide::Centre => "no side kept - the kerf burns both sides (#3216)".to_owned(),
-        _ => format!("the {} side kept", if p.side == WireSide::Left { "right" } else { "left" }),
+        _ => format!(
+            "the {} side kept",
+            if p.side == WireSide::Left {
+                "right"
+            } else {
+                "left"
+            }
+        ),
     };
     vec![
         format!(

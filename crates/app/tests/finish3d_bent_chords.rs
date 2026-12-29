@@ -43,7 +43,9 @@ fn relief_stl() -> String {
         let [x0, y0] = at(i, j);
         let (x, y) = (36.0 + x0, 8.0 + y0);
         let (u, v) = (x / 90.0 - 0.5, y / 90.0 - 0.5);
-        let dome = (1.0 - (u / 0.45).powi(2) - (v / 0.45).powi(2)).max(0.0).sqrt();
+        let dome = (1.0 - (u / 0.45).powi(2) - (v / 0.45).powi(2))
+            .max(0.0)
+            .sqrt();
         let rip = 0.10 * (tau * x / 11.0).sin() * (tau * y / 9.0).cos()
             + 0.05 * (tau * (x + y) / 5.0).sin()
             + 0.03 * (tau * (x - 2.0 * y) / 3.0).cos();
@@ -81,7 +83,10 @@ fn a_morph_finish_of_a_relief_is_not_held_for_its_own_chords() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("relief.stl");
     std::fs::write(&path, relief_stl()).expect("write the fixture");
-    let mut c = Client { server: Server::new(), next: 1 };
+    let mut c = Client {
+        server: Server::new(),
+        next: 1,
+    };
     c.ok("import_model", json!({ "path": path.to_string_lossy() }));
     c.ok("set_stock", json!({ "from_model": "relief" }));
     c.ok(
@@ -97,11 +102,19 @@ fn a_morph_finish_of_a_relief_is_not_held_for_its_own_chords() {
                 "feed": 1500.0, "plunge_feed": 300.0 } }),
     );
     let generated = c.ok("generate", json!({ "name": "F1" }));
-    assert_eq!(generated["generated"][0]["blocking"], json!(0), "F1 generates with nothing blocking: {generated}");
+    assert_eq!(
+        generated["generated"][0]["blocking"],
+        json!(0),
+        "F1 generates with nothing blocking: {generated}"
+    );
     let v = c.ok("verify", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(v["gate"]["skipped"].is_null(), "the program check ran: {v}");
-    let held: Vec<&Value> =
-        v["findings"].as_array().expect("findings").iter().filter(|f| f["blocks_post"] == json!(true)).collect();
+    let held: Vec<&Value> = v["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|f| f["blocks_post"] == json!(true))
+        .collect();
     assert!(held.is_empty(), "no blocking finding: {held:?}");
 }

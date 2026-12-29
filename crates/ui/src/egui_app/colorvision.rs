@@ -89,7 +89,6 @@ pub struct TextInks {
     pub missing: Color32,
 }
 
-
 /// The alpha of plain and of selected stock in `fs_stock`.
 pub const STOCK_ALPHA: f32 = 0.30;
 pub const STOCK_ALPHA_SELECTED: f32 = 0.70;
@@ -97,7 +96,11 @@ pub const STOCK_ALPHA_SELECTED: f32 = 0.70;
 /// An 8-bit token colour as the display floats of the palette tables.
 #[must_use]
 pub const fn ink3(c: Color32) -> [f32; 3] {
-    [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]
+    [
+        c.r() as f32 / 255.0,
+        c.g() as f32 / 255.0,
+        c.b() as f32 / 255.0,
+    ]
 }
 
 /// The selection inks, SolidCraft's `sel_face` and `sel_edge` of the live
@@ -134,7 +137,7 @@ const EDGE_WIRE: [f32; 3] = super::theme::LineInks::DARK_GROUND.edge_wire;
 
 impl Semantic {
     /// The pairs whose difference IS the message (the boundary roles since
-/// M11.5's pick UX), named for the gate's
+    /// M11.5's pick UX), named for the gate's
     /// refusal sentence.
     #[must_use]
     pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 22] {
@@ -151,19 +154,35 @@ impl Semantic {
             // #2261: an arrow sits on a feed, or on a warned feed in gouge.
             ("arrow/feed", self.arrow, self.feed),
             ("arrow/gouge", self.arrow, self.gouge),
-            ("selected/plain stock", self.stock_drawn(true), self.stock_drawn(false)),
+            (
+                "selected/plain stock",
+                self.stock_drawn(true),
+                self.stock_drawn(false),
+            ),
             ("selected/plain edge", self.select_warm, EDGE_DARK),
             ("selected/plain wire", self.select_hot, EDGE_WIRE),
             ("selected/unjudged", self.select_warm, self.unjudged),
-            ("include/exclude boundary", self.bound_include, self.bound_exclude),
+            (
+                "include/exclude boundary",
+                self.bound_include,
+                self.bound_exclude,
+            ),
             ("include/open boundary", self.bound_include, self.bound_open),
             ("exclude/open boundary", self.bound_exclude, self.bound_open),
             // #8695: the rapid line runs over the boundary edges and beside the arrows, and
             // a boundary edge is drawn over a selected face and edge.
             ("rapid/open boundary", self.rapid, self.bound_open),
             ("rapid/direction arrow", self.rapid, self.arrow),
-            ("selected face/include boundary", self.select_hot, self.bound_include),
-            ("selected edge/include boundary", self.select_warm, self.bound_include),
+            (
+                "selected face/include boundary",
+                self.select_hot,
+                self.bound_include,
+            ),
+            (
+                "selected edge/include boundary",
+                self.select_warm,
+                self.bound_include,
+            ),
         ]
     }
 
@@ -175,7 +194,11 @@ impl Semantic {
     /// at 0.55 the pair read 13 apart (#7557).
     #[must_use]
     pub fn stock_drawn(&self, selected: bool) -> [f32; 3] {
-        let (tint, alpha) = if selected { (self.select_warm, STOCK_ALPHA_SELECTED) } else { (self.clean, STOCK_ALPHA) };
+        let (tint, alpha) = if selected {
+            (self.select_warm, STOCK_ALPHA_SELECTED)
+        } else {
+            (self.clean, STOCK_ALPHA)
+        };
         let g = super::theme::LineInks::DARK_GROUND.grid_fade;
         [0, 1, 2].map(|i| tint[i] * alpha + g[i] * (1.0 - alpha))
     }
@@ -192,7 +215,11 @@ impl Semantic {
     /// panel, the dark set otherwise (WCAG luminance past mid-grey).
     #[must_use]
     pub fn text_on(&self, ground: Color32) -> TextInks {
-        if light_ground(ground) { self.text_light } else { self.text_dark }
+        if light_ground(ground) {
+            self.text_light
+        } else {
+            self.text_dark
+        }
     }
 
     /// The text pairs that must stay apart on this theme's panel:
@@ -208,7 +235,6 @@ impl Semantic {
         ]
     }
 }
-
 
 /// The palette a mode wears.
 #[must_use]
@@ -237,7 +263,10 @@ pub const fn palette_for(mode: ColorVision, light: bool) -> &'static Semantic {
 /// live theme's viewport ground.
 #[must_use]
 pub fn palette_of(session: &SessionPrefs) -> &'static Semantic {
-    palette_for(color_vision_of(session), light_ground(theme::current().viewport))
+    palette_for(
+        color_vision_of(session),
+        light_ground(theme::current().viewport),
+    )
 }
 
 /// A palette colour as egui ink (the located-verdict rings). Half-up
@@ -245,7 +274,11 @@ pub fn palette_of(session: &SessionPrefs) -> &'static Semantic {
 /// as: f32's 0.90 is 229.49999.. x 255, and the ring was always 230.
 #[must_use]
 pub fn ink(c: [f32; 3]) -> Color32 {
-    let u = |v: f32| (f64::from(v.clamp(0.0, 1.0)) * 255.0 + 0.5 + 1e-4).floor().min(255.0) as u8;
+    let u = |v: f32| {
+        (f64::from(v.clamp(0.0, 1.0)) * 255.0 + 0.5 + 1e-4)
+            .floor()
+            .min(255.0) as u8
+    };
     Color32::from_rgb(u(c[0]), u(c[1]), u(c[2]))
 }
 
@@ -257,7 +290,11 @@ pub fn text_inks(ui: &Ui, session: &SessionPrefs) -> TextInks {
 }
 
 fn rgb(c: Color32) -> [f64; 3] {
-    [f64::from(c.r()) / 255.0, f64::from(c.g()) / 255.0, f64::from(c.b()) / 255.0]
+    [
+        f64::from(c.r()) / 255.0,
+        f64::from(c.g()) / 255.0,
+        f64::from(c.b()) / 255.0,
+    ]
 }
 
 /// One ink as the given eye sees it, back on the 8-bit grid.
@@ -338,7 +375,11 @@ pub fn gate(mode: ColorVision, tokens: &Tokens) -> Option<String> {
 pub fn text_gate(mode: ColorVision, tokens: &Tokens) -> Option<String> {
     let p = palette(mode);
     let inks = p.text_on(tokens.ink);
-    for (role, c) in [("error", inks.error), ("warning", inks.warn), ("missing", inks.missing)] {
+    for (role, c) in [
+        ("error", inks.error),
+        ("warning", inks.warn),
+        ("missing", inks.missing),
+    ] {
         for (ground, bg) in [("ink", tokens.ink), ("ink_alt", tokens.ink_alt)] {
             let r = contrast::ratio(seen_ink(c, mode), seen_ink(bg, mode));
             if r < contrast::BODY {
@@ -361,4 +402,3 @@ pub fn text_gate(mode: ColorVision, tokens: &Tokens) -> Option<String> {
     }
     None
 }
-

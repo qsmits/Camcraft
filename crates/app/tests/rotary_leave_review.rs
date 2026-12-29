@@ -17,10 +17,10 @@ mod common;
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, DeleteOperation, EditOperationParams, GenerateOperation, History, ImportModel,
-    PasteOperation, SetStock,
+    AddTool, CreateOperation, DeleteOperation, EditOperationParams, GenerateOperation, History,
+    ImportModel, PasteOperation, SetStock,
 };
-use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, RadialHeight, SrcRef};
 use camcraft_app::schema::Location;
@@ -28,7 +28,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
-use common::rotary_bar::{params, world_for, Kind, BAR_R, HALF_L};
+use common::rotary_bar::{BAR_R, HALF_L, Kind, params, world_for};
 use flecs_ecs::prelude::World;
 
 fn leave_of(p: &OpParams) -> f64 {
@@ -67,9 +67,18 @@ fn a_stepover_past_the_real_ball_is_refused_with_an_allowance() {
             *stepover = Some(6.5);
         }
         set_leave(&mut p, s);
-        h.execute(&world, EditOperationParams::new(&world, "OP", p).expect("edit"));
-        let err = GenerateOperation::new(&world, "OP").map(|_| ()).expect_err("refused").to_string();
-        assert!(err.contains("stepover 6.5 mm reaches the scallop ceiling"), "{s}: {err}");
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "OP", p).expect("edit"),
+        );
+        let err = GenerateOperation::new(&world, "OP")
+            .map(|_| ())
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            err.contains("stepover 6.5 mm reaches the scallop ceiling"),
+            "{s}: {err}"
+        );
     }
 }
 
@@ -92,7 +101,10 @@ fn prism(ring: &[(f64, f64)], x0: f64, x1: f64) -> Vec<Triangle> {
 /// +y side over stations 20..40 (walls at z = +-5, floor at y = 6).
 fn keyed_bar() -> Vec<Triangle> {
     let arc = |n: usize, from: f64, to: f64| -> Vec<(f64, f64)> {
-        (0..=n).map(|j| from + (to - from) * j as f64 / n as f64).map(|th| (10.0 * th.cos(), 10.0 * th.sin())).collect()
+        (0..=n)
+            .map(|j| from + (to - from) * j as f64 / n as f64)
+            .map(|th| (10.0 * th.cos(), 10.0 * th.sin()))
+            .collect()
     };
     let tau = std::f64::consts::TAU;
     let a = 0.5f64.asin();
@@ -109,7 +121,10 @@ fn keyed_bar() -> Vec<Triangle> {
 /// reads it: the ball centre's radius less the real `r`. The cut is
 /// every Feed with no Rapid beside it (the relink's lifts lead to one).
 fn cut_span(moves: &[Move], r: f64) -> (f64, f64) {
-    let rapid = |i: Option<usize>| i.and_then(|i| moves.get(i)).is_some_and(|m| m.kind == MoveKind::Rapid);
+    let rapid = |i: Option<usize>| {
+        i.and_then(|i| moves.get(i))
+            .is_some_and(|m| m.kind == MoveKind::Rapid)
+    };
     let mut span = (f64::INFINITY, f64::NEG_INFINITY);
     for (i, m) in moves.iter().enumerate() {
         if m.kind != MoveKind::Feed || rapid(i.checked_sub(1)) || rapid(Some(i + 1)) {
@@ -128,11 +143,32 @@ fn cut_span(moves: &[Move], r: f64) -> (f64, f64) {
 fn a_stated_band_holds_the_cut_with_the_allowance() {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
-    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.4, height: 60.0 }, loc).expect("bar stock"));
-    h.execute(&world, ImportModel::from_mesh("key", Mesh::from_facets(keyed_bar())));
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Cylinder {
+                diameter: 20.4,
+                height: 60.0,
+            },
+            loc,
+        )
+        .expect("bar stock"),
+    );
+    h.execute(
+        &world,
+        ImportModel::from_mesh("key", Mesh::from_facets(keyed_bar())),
+    );
     let band = |s: f64| OpParams::RotaryParallel {
         pass_lead: Default::default(),
         tolerance: 0.1,
@@ -158,15 +194,34 @@ fn a_stated_band_holds_the_cut_with_the_allowance() {
         stepdown: None,
         max_passes: None,
     };
-    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), band(0.0)).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "OP",
+            "BN-0600",
+            SrcRef::Entity("key".into()),
+            band(0.0),
+        )
+        .expect("create"),
+    );
     for s in [0.0, 0.5] {
-        h.execute(&world, EditOperationParams::new(&world, "OP", band(s)).expect("edit"));
-        h.execute(&world, GenerateOperation::new(&world, "OP").expect("the band cuts"));
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "OP", band(s)).expect("edit"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "OP").expect("the band cuts"),
+        );
         let e = model::find_by_name(&world, "OP").expect("op");
         let path = model::toolpath_of(&world, &e).expect("cached").path;
         let (lo, hi) = cut_span(&path.moves, 3.0);
         // The trim's own edge read rides the chord budget (tol / 4).
-        assert!(lo >= 6.5 - 0.025 && hi <= 9.8 + 0.025, "{s}: the cut spans {lo:.4}..{hi:.4}, outside 6.5..9.8");
+        assert!(
+            lo >= 6.5 - 0.025 && hi <= 9.8 + 0.025,
+            "{s}: the cut spans {lo:.4}..{hi:.4}, outside 6.5..9.8"
+        );
     }
 }
 
@@ -177,9 +232,18 @@ fn an_allowance_no_ball_can_grow_by_is_refused_by_name() {
         let mut h = History::default();
         let mut p = params(kind);
         set_leave(&mut p, 1e308);
-        h.execute(&world, EditOperationParams::new(&world, "OP", p).expect("a finite value is storable"));
-        let err = GenerateOperation::new(&world, "OP").map(|_| ()).expect_err("refused").to_string();
-        assert!(err.contains("the stock to leave 1e308 mm is too large"), "{kind:?}: {err}");
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "OP", p).expect("a finite value is storable"),
+        );
+        let err = GenerateOperation::new(&world, "OP")
+            .map(|_| ())
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            err.contains("the stock to leave 1e308 mm is too large"),
+            "{kind:?}: {err}"
+        );
     }
 }
 
@@ -190,7 +254,10 @@ fn undo_redo_copy_and_delete_keep_the_allowance() {
         let mut h = History::default();
         let mut p = params(kind);
         set_leave(&mut p, 0.5);
-        h.execute(&world, EditOperationParams::new(&world, "OP", p).expect("edit"));
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "OP", p).expect("edit"),
+        );
         assert_eq!(leave_of(&op_params(&world, "OP")), 0.5, "{kind:?}");
         h.undo(&world);
         assert_eq!(leave_of(&op_params(&world, "OP")), 0.0, "{kind:?}: undo");
@@ -199,22 +266,39 @@ fn undo_redo_copy_and_delete_keep_the_allowance() {
         // Copy: the pasted op keeps the allowance and starts without a path.
         let e = model::find_by_name(&world, "OP").expect("op");
         let copied = model::operation_of(&world, &e).expect("operation");
-        h.execute(&world, PasteOperation::new(&world, "COPY", copied, Vec::new()).expect("paste"));
+        h.execute(
+            &world,
+            PasteOperation::new(&world, "COPY", copied, Vec::new()).expect("paste"),
+        );
         assert_eq!(leave_of(&op_params(&world, "COPY")), 0.5, "{kind:?}: copy");
         let c = model::find_by_name(&world, "COPY").expect("copy");
-        assert!(model::toolpath_of(&world, &c).is_none(), "{kind:?}: a copy starts without a path");
+        assert!(
+            model::toolpath_of(&world, &c).is_none(),
+            "{kind:?}: a copy starts without a path"
+        );
         // Delete, then undo: the definition comes back whole.
         h.execute(&world, DeleteOperation::new(&world, "OP").expect("delete"));
-        assert!(model::find_by_name(&world, "OP").is_none(), "{kind:?}: deleted");
+        assert!(
+            model::find_by_name(&world, "OP").is_none(),
+            "{kind:?}: deleted"
+        );
         h.undo(&world);
-        assert_eq!(leave_of(&op_params(&world, "OP")), 0.5, "{kind:?}: delete undone");
+        assert_eq!(
+            leave_of(&op_params(&world, "OP")),
+            0.5,
+            "{kind:?}: delete undone"
+        );
     }
 }
 
 /// The rotary finish's own verdict: its blocking and its rest findings.
 fn verdict(world: &World, name: &str) -> Vec<Warning> {
     let e = model::find_by_name(world, name).expect("op");
-    assert_eq!(operation::status_of(world, &e), OpStatus::Ok, "{name}: fresh");
+    assert_eq!(
+        operation::status_of(world, &e),
+        OpStatus::Ok,
+        "{name}: fresh"
+    );
     model::toolpath_of(world, &e).expect("cached").warnings
 }
 
@@ -229,17 +313,44 @@ fn the_next_rotary_finish_is_judged_against_the_declared_blank() {
         let world = world_for(Kind::Parallel);
         let mut h = History::default();
         let thick = BAR_R + 1.5;
-        let loc = Location { pos: Point3::new(-HALF_L, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
-        h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 2.0 * thick, height: 2.0 * HALF_L }, loc).expect("thick blank"));
+        let loc = Location {
+            pos: Point3::new(-HALF_L, 0.0, 0.0),
+            rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+        };
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Cylinder {
+                    diameter: 2.0 * thick,
+                    height: 2.0 * HALF_L,
+                },
+                loc,
+            )
+            .expect("thick blank"),
+        );
         let mut p = params(Kind::Parallel);
         set_leave(&mut p, 0.5);
-        h.execute(&world, EditOperationParams::new(&world, "OP", p).expect("edit"));
+        h.execute(
+            &world,
+            EditOperationParams::new(&world, "OP", p).expect("edit"),
+        );
         if with_pass {
-            h.execute(&world, GenerateOperation::new(&world, "OP").expect("the allowance pass"));
+            h.execute(
+                &world,
+                GenerateOperation::new(&world, "OP").expect("the allowance pass"),
+            );
         } else {
-            h.execute(&world, DeleteOperation::new(&world, "OP").expect("no pass ahead"));
+            h.execute(
+                &world,
+                DeleteOperation::new(&world, "OP").expect("no pass ahead"),
+            );
         }
-        let ball = catalog().into_iter().find(|(n, _)| *n == "BN-0300").map(|(_, t)| t).expect("3 mm ball");
+        let ball = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "BN-0300")
+            .map(|(_, t)| t)
+            .expect("3 mm ball");
         h.execute(&world, AddTool::new(&world, "BN-0300", ball).expect("tool"));
         let mut q = params(Kind::Parallel);
         if let OpParams::RotaryParallel { stepover, .. } = &mut q {
@@ -247,12 +358,18 @@ fn the_next_rotary_finish_is_judged_against_the_declared_blank() {
         }
         let fin = CreateOperation::new(&world, "FIN", "BN-0300", SrcRef::Entity("bar".into()), q);
         h.execute(&world, fin.expect("finish"));
-        h.execute(&world, GenerateOperation::new(&world, "FIN").expect("the finish"));
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "FIN").expect("the finish"),
+        );
         verdict(&world, "FIN")
     };
     let after_pass = finish(true);
     let alone = finish(false);
-    assert_eq!(after_pass, alone, "the finish reads the declared blank, not the stock the allowance pass left");
+    assert_eq!(
+        after_pass, alone,
+        "the finish reads the declared blank, not the stock the allowance pass left"
+    );
 }
 
 /// The three kinds' projects as main saved them before #7409 (the
@@ -266,24 +383,52 @@ fn the_next_rotary_finish_is_judged_against_the_declared_blank() {
 /// degrees on that guide, not 355
 /// (docs/decisions/7372-pre-7409-flow-pin.md).
 const PRE: [(&str, &str, &str); 3] = [
-    ("parallel", include_str!("fixtures/rotary_parallel_pre_7409.camproj"), include_str!("fixtures/rotary_parallel_pre_7409.nc")),
-    ("flow", include_str!("fixtures/rotary_flow_pre_7409.camproj"), include_str!("fixtures/rotary_flow_pre_7409.nc")),
-    ("guided", include_str!("fixtures/rotary_guided_pre_7409.camproj"), include_str!("fixtures/rotary_guided_pre_7409.nc")),
+    (
+        "parallel",
+        include_str!("fixtures/rotary_parallel_pre_7409.camproj"),
+        include_str!("fixtures/rotary_parallel_pre_7409.nc"),
+    ),
+    (
+        "flow",
+        include_str!("fixtures/rotary_flow_pre_7409.camproj"),
+        include_str!("fixtures/rotary_flow_pre_7409.nc"),
+    ),
+    (
+        "guided",
+        include_str!("fixtures/rotary_guided_pre_7409.camproj"),
+        include_str!("fixtures/rotary_guided_pre_7409.nc"),
+    ),
 ];
 
 #[test]
 fn a_pre_change_project_posts_the_same_nc_at_zero() {
     for (kind, text, want) in PRE {
-        assert!(!text.contains("stock_to_leave"), "{kind}: the file predates the key");
+        assert!(
+            !text.contains("stock_to_leave"),
+            "{kind}: the file predates the key"
+        );
         let world = new_world();
         camcraft_app::project::open(&world, text).expect("the saved project opens");
-        assert_eq!(leave_of(&op_params(&world, "OP")), 0.0, "{kind}: a missing key reads 0");
+        assert_eq!(
+            leave_of(&op_params(&world, "OP")),
+            0.0,
+            "{kind}: a missing key reads 0"
+        );
         let mut h = History::default();
-        h.execute(&world, GenerateOperation::new(&world, "OP").expect("regenerate"));
-        let out = std::env::temp_dir().join(format!("rotary-pre-7409-{kind}-{}.nc", std::process::id()));
-        let posted = camcraft_app::posting::post_setup(&world, &out).expect("posts").program;
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "OP").expect("regenerate"),
+        );
+        let out =
+            std::env::temp_dir().join(format!("rotary-pre-7409-{kind}-{}.nc", std::process::id()));
+        let posted = camcraft_app::posting::post_setup(&world, &out)
+            .expect("posts")
+            .program;
         let _ = std::fs::remove_file(out);
-        assert!(posted == want, "{kind}: the NC differs from main's program (first change at line {:?})",
-            posted.lines().zip(want.lines()).position(|(a, b)| a != b));
+        assert!(
+            posted == want,
+            "{kind}: the NC differs from main's program (first change at line {:?})",
+            posted.lines().zip(want.lines()).position(|(a, b)| a != b)
+        );
     }
 }

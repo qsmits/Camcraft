@@ -61,9 +61,17 @@ fn parse(k: usize, what: &str, text: &str) -> Result<f64, String> {
     if t.is_empty() {
         return Err(format!("Point {k} {what} needs a value in mm"));
     }
-    let v: f64 = t.parse().map_err(|_| format!("Point {k} {what}: \"{}\" is not a length in mm", text.trim()))?;
+    let v: f64 = t.parse().map_err(|_| {
+        format!(
+            "Point {k} {what}: \"{}\" is not a length in mm",
+            text.trim()
+        )
+    })?;
     if !v.is_finite() || !(0.0..=MAX_MM).contains(&v) {
-        return Err(format!("Point {k} {what} must be from 0 to {MAX_MM} mm, not {}", text.trim()));
+        return Err(format!(
+            "Point {k} {what} must be from 0 to {MAX_MM} mm, not {}",
+            text.trim()
+        ));
     }
     Ok(v)
 }
@@ -87,12 +95,20 @@ impl Points<'_> {
 
 impl GridSource for Points<'_> {
     fn columns(&self) -> Vec<GridColumn> {
-        let mm = || CellKind::Number { unit: "mm".to_owned() };
+        let mm = || CellKind::Number {
+            unit: "mm".to_owned(),
+        };
         vec![
             GridColumn::new("point", "Point", 1.0, CellKind::ReadOnly).flex(),
-            GridColumn::new("height", HEIGHT_HEAD, 2.0, mm()).flex().edit_on_click(),
-            GridColumn::new("radius", RADIUS_HEAD, 2.0, mm()).flex().edit_on_click(),
-            GridColumn::new("remove", "Remove", 0.0, CellKind::Custom).icon_only().min_content_width(self.bin),
+            GridColumn::new("height", HEIGHT_HEAD, 2.0, mm())
+                .flex()
+                .edit_on_click(),
+            GridColumn::new("radius", RADIUS_HEAD, 2.0, mm())
+                .flex()
+                .edit_on_click(),
+            GridColumn::new("remove", "Remove", 0.0, CellKind::Custom)
+                .icon_only()
+                .min_content_width(self.bin),
         ]
     }
 
@@ -144,7 +160,10 @@ fn apply(pts: &mut [SpunPoint], edits: &[Edit]) -> Result<(), String> {
         let RowRef::Existing(key) = e.row() else {
             return Err("the outline takes new points from Add point only".to_owned());
         };
-        let Some(i) = (1..=next.len()).find(|k| row_key(*k) == *key).map(|k| k - 1) else {
+        let Some(i) = (1..=next.len())
+            .find(|k| row_key(*k) == *key)
+            .map(|k| k - 1)
+        else {
             return Err(format!("{key} is gone"));
         };
         match e.col() {
@@ -173,10 +192,21 @@ pub(crate) fn forget(ctx: &Context, id: &str) {
 /// Draw the points of component `id`'s draft as the kit grid and apply
 /// what the user did to `pts` (view state; no command). Returns the cell
 /// still being typed in, if any: row key, column, text.
-pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) -> Option<(String, usize, String)> {
+pub(crate) fn show(
+    ui: &mut Ui,
+    id: &str,
+    pts: &mut Vec<SpunPoint>,
+) -> Option<(String, usize, String)> {
     let bin = ui.spacing().interact_size.y + ui.spacing().item_spacing.x * 2.0;
-    let mut src = Points { pts: pts.as_slice(), bin, remove: None };
-    let out = Grid::new(GRID).state(state(id)).compact().show(ui, &mut src);
+    let mut src = Points {
+        pts: pts.as_slice(),
+        bin,
+        remove: None,
+    };
+    let out = Grid::new(GRID)
+        .state(state(id))
+        .compact()
+        .show(ui, &mut src);
     let remove = src.remove;
     let ctx = ui.ctx().clone();
     if let Some(why) = out.refused {
@@ -206,8 +236,20 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut Vec<SpunPoint>) -> Option<(S
 
 /// Land the text of a cell still being typed in (Apply pressed before
 /// Enter), or why it is refused; the edit closes when it lands.
-pub(crate) fn commit_open(ctx: &Context, id: &str, pts: &mut [SpunPoint], (row, col, text): (String, usize, String)) -> Result<(), String> {
-    apply(pts, &[Edit::Set { row: RowRef::Existing(row), col, text }])?;
+pub(crate) fn commit_open(
+    ctx: &Context,
+    id: &str,
+    pts: &mut [SpunPoint],
+    (row, col, text): (String, usize, String),
+) -> Result<(), String> {
+    apply(
+        pts,
+        &[Edit::Set {
+            row: RowRef::Existing(row),
+            col,
+            text,
+        }],
+    )?;
     forget(ctx, id);
     Ok(())
 }
@@ -230,7 +272,11 @@ mod tests {
         assert_eq!(shown(12.5), "12.5 mm");
         assert_eq!(shown(3.0), "3 mm");
         assert_eq!(parse(2, "height", "0"), Ok(0.0), "0 mm is on the range");
-        assert_eq!(parse(2, "height", "1000 mm"), Ok(1000.0), "1000 mm is on the range");
+        assert_eq!(
+            parse(2, "height", "1000 mm"),
+            Ok(1000.0),
+            "1000 mm is on the range"
+        );
         for bad in ["abc", "", "-1", "1001", "-0.001", "1000.001", "NaN", "inf"] {
             let e = parse(2, "radius", bad).err().unwrap_or_default();
             assert!(e.starts_with("Point 2 radius"), "{bad:?} -> {e:?}");
@@ -239,34 +285,82 @@ mod tests {
 
     #[test]
     fn one_gesture_lands_whole_or_not_at_all() {
-        let mut pts = vec![SpunPoint::line(0.0, 0.0), SpunPoint::line(0.0, 10.0), SpunPoint::line(40.0, 0.0)];
-        let set = |k: usize, col: usize, text: &str| Edit::Set { row: RowRef::Existing(row_key(k)), col, text: text.to_owned() };
+        let mut pts = vec![
+            SpunPoint::line(0.0, 0.0),
+            SpunPoint::line(0.0, 10.0),
+            SpunPoint::line(40.0, 0.0),
+        ];
+        let set = |k: usize, col: usize, text: &str| Edit::Set {
+            row: RowRef::Existing(row_key(k)),
+            col,
+            text: text.to_owned(),
+        };
         let before = pts.clone();
-        let e = apply(&mut pts, &[set(2, RADIUS, "12"), set(3, HEIGHT, "x")]).err().unwrap_or_default();
+        let e = apply(&mut pts, &[set(2, RADIUS, "12"), set(3, HEIGHT, "x")])
+            .err()
+            .unwrap_or_default();
         assert!(e.starts_with("Point 3 height"), "{e}");
         assert_eq!(pts, before, "a refused paste changes nothing");
-        assert_eq!(apply(&mut pts, &[set(2, RADIUS, "12 mm"), set(3, HEIGHT, "45")]), Ok(()));
+        assert_eq!(
+            apply(&mut pts, &[set(2, RADIUS, "12 mm"), set(3, HEIGHT, "45")]),
+            Ok(())
+        );
         assert_eq!((pts[1].r, pts[2].z), (12.0, 45.0));
-        let new = Edit::Set { row: RowRef::New(0), col: HEIGHT, text: "1".into() };
-        assert!(apply(&mut pts, &[new]).is_err(), "a paste below the last point adds none");
-        let gone = apply(&mut pts, &[set(9, HEIGHT, "1")]).err().unwrap_or_default();
+        let new = Edit::Set {
+            row: RowRef::New(0),
+            col: HEIGHT,
+            text: "1".into(),
+        };
+        assert!(
+            apply(&mut pts, &[new]).is_err(),
+            "a paste below the last point adds none"
+        );
+        let gone = apply(&mut pts, &[set(9, HEIGHT, "1")])
+            .err()
+            .unwrap_or_default();
         assert_eq!(gone, "Point 9 is gone");
         let named = apply(&mut pts, &[set(2, 0, "1")]).err().unwrap_or_default();
-        assert_eq!(named, "Point 2 cannot change here", "the number column takes no edit");
-        let mut src = Points { pts: &pts, bin: 0.0, remove: None };
+        assert_eq!(
+            named, "Point 2 cannot change here",
+            "the number column takes no edit"
+        );
+        let mut src = Points {
+            pts: &pts,
+            bin: 0.0,
+            remove: None,
+        };
         assert!(src.set_cell(1, 0, "1").is_err() && src.set_cell(1, REMOVE, "1").is_err());
         assert_eq!(pts.len(), 3);
     }
 
     #[test]
     fn only_an_inner_point_of_four_or_more_has_a_bin() {
-        let line = |n: usize| (0..n).map(|i| SpunPoint::line(i as f64, 5.0)).collect::<Vec<_>>();
+        let line = |n: usize| {
+            (0..n)
+                .map(|i| SpunPoint::line(i as f64, 5.0))
+                .collect::<Vec<_>>()
+        };
         let three = line(3);
-        let src = Points { pts: &three, bin: 0.0, remove: None };
-        assert!((0..3).all(|i| !src.removable(i)), "three points: no bin (the profile needs three)");
+        let src = Points {
+            pts: &three,
+            bin: 0.0,
+            remove: None,
+        };
+        assert!(
+            (0..3).all(|i| !src.removable(i)),
+            "three points: no bin (the profile needs three)"
+        );
         let four = line(4);
-        let src = Points { pts: &four, bin: 0.0, remove: None };
+        let src = Points {
+            pts: &four,
+            bin: 0.0,
+            remove: None,
+        };
         let bins: Vec<bool> = (0..4).map(|i| src.removable(i)).collect();
-        assert_eq!(bins, [false, true, true, false], "four points: the two on the axis have none");
+        assert_eq!(
+            bins,
+            [false, true, true, false],
+            "four points: the two on the axis have none"
+        );
     }
 }

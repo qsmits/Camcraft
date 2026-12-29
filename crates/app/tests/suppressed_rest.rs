@@ -14,8 +14,11 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+    SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -29,14 +32,22 @@ use camcraft_app::world::new_world;
 /// part): the pocket void is the job.
 fn plate_with_pocket() -> Mesh {
     let mut facets = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     facets.extend(outer.facets[0..2].iter().cloned());
     facets.extend(outer.facets[4..12].iter().cloned());
-    let inner = cube(Point3::new(-10.0, -10.0, 10.0), Point3::new(10.0, 10.0, 20.0));
+    let inner = cube(
+        Point3::new(-10.0, -10.0, 10.0),
+        Point3::new(10.0, 10.0, 20.0),
+    );
     facets.extend(inner.facets[0..2].iter().cloned());
     facets.extend(inner.facets[4..12].iter().cloned());
-    let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)].map(|(x, y)| Point3::new(x, y, 20.0));
-    let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)].map(|(x, y)| Point3::new(x, y, 20.0));
+    let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
+        .map(|(x, y)| Point3::new(x, y, 20.0));
+    let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)]
+        .map(|(x, y)| Point3::new(x, y, 20.0));
     for k in 0..4 {
         let (a, b, c, d) = (o[k], o[(k + 1) % 4], i[(k + 1) % 4], i[k]);
         facets.push(Triangle::new(a, b, c));
@@ -77,10 +88,22 @@ fn rough_then_rest() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     for t in ["EM-0800-4FL", "EM-0400-2FL"] {
-        let tool = catalog().into_iter().find(|(n, _)| *n == t).map(|(_, t)| t).expect("catalog entry");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == t)
+            .map(|(_, t)| t)
+            .expect("catalog entry");
         history.execute(&world, AddTool::new(&world, t, tool).expect("catalog tool"));
     }
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
+        Location::default(),
+    );
     history.execute(&world, stock.expect("box stock"));
     history.execute(&world, ImportModel::from_mesh("plate", plate_with_pocket()));
     for (name, tool, params) in [
@@ -89,7 +112,10 @@ fn rough_then_rest() -> (World, History) {
     ] {
         let cmd = CreateOperation::new(&world, name, tool, SrcRef::Entity("plate".into()), params);
         history.execute(&world, cmd.expect("create"));
-        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        history.execute(
+            &world,
+            GenerateOperation::new(&world, name).expect("generate"),
+        );
     }
     (world, history)
 }
@@ -99,7 +125,10 @@ fn fanuc() -> &'static str {
 }
 
 fn scratch(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("camcraft-suppressed-rest-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "camcraft-suppressed-rest-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch folder");
     dir
@@ -108,8 +137,14 @@ fn scratch(tag: &str) -> std::path::PathBuf {
 #[test]
 fn suppressing_a_cut_a_later_op_was_generated_against_refuses_by_name() {
     let (world, mut history) = rough_then_rest();
-    assert!(posting::verification_report(&world).problems.is_empty(), "the whole program posts");
-    history.execute(&world, EditOperationParams::with_suppressed(&world, "Rough1", true).expect("suppress"));
+    assert!(
+        posting::verification_report(&world).problems.is_empty(),
+        "the whole program posts"
+    );
+    history.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Rough1", true).expect("suppress"),
+    );
 
     let want = "operation Rest2 was generated against the cut of suppressed Rough1; unsuppress Rough1 or suppress Rest2 too";
     let problems = posting::verification_report(&world).problems;
@@ -121,14 +156,25 @@ fn suppressing_a_cut_a_later_op_was_generated_against_refuses_by_name() {
     assert!(err.contains(want), "{err}");
     assert!(!out.exists(), "a refused post writes nothing");
     // One file per operation runs the same gate.
-    let err = posting::post_per_op_script(&world, &dir, "job", fanuc()).expect_err("per-op refuses too");
+    let err =
+        posting::post_per_op_script(&world, &dir, "job", fanuc()).expect_err("per-op refuses too");
     assert!(err.contains(want), "{err}");
-    assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "nothing written");
+    assert_eq!(
+        std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0),
+        0,
+        "nothing written"
+    );
 
     // Suppressing the dependent too is the stated way out.
-    history.execute(&world, EditOperationParams::with_suppressed(&world, "Rest2", true).expect("suppress"));
+    history.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Rest2", true).expect("suppress"),
+    );
     assert!(
-        !posting::verification_report(&world).problems.iter().any(|p| p.contains("generated against")),
+        !posting::verification_report(&world)
+            .problems
+            .iter()
+            .any(|p| p.contains("generated against")),
         "nothing posted depends on a suppressed cut"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -138,7 +184,10 @@ fn suppressing_a_cut_a_later_op_was_generated_against_refuses_by_name() {
 fn suppressing_an_op_nothing_depends_on_still_posts() {
     let (world, mut history) = rough_then_rest();
     // The last op: nothing posted after it was generated against its cut.
-    history.execute(&world, EditOperationParams::with_suppressed(&world, "Rest2", true).expect("suppress"));
+    history.execute(
+        &world,
+        EditOperationParams::with_suppressed(&world, "Rest2", true).expect("suppress"),
+    );
     assert!(posting::verification_report(&world).problems.is_empty());
     let dir = scratch("posts");
     let out = dir.join("job.nc");

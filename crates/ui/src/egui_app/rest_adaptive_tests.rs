@@ -9,11 +9,11 @@
 //! Provenance: our own page law over `camcraft_app::machining2d::RestParams`;
 //! no vendor material involved.
 
+use crate::egui_app::issues_card::rows::collect;
+use crate::egui_app::test_harness::Harness;
 use egui::Vec2;
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::{NodeT, Queryable};
-use crate::egui_app::issues_card::rows::collect;
-use crate::egui_app::test_harness::Harness;
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, SetUnits};
 use camcraft_app::geometry::{Point3, cube};
@@ -23,7 +23,8 @@ use camcraft_app::machining2d::{
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::rest_op::{
-    REST_ADAPTIVE_ARC_TURNS, REST_ADAPTIVE_CORNER_RELIEF, REST_ADAPTIVE_TILTED, REST_ADAPTIVE_TROCHOIDAL,
+    REST_ADAPTIVE_ARC_TURNS, REST_ADAPTIVE_CORNER_RELIEF, REST_ADAPTIVE_TILTED,
+    REST_ADAPTIVE_TROCHOIDAL,
 };
 use camcraft_app::operation::{Height, KindInfo, OpParams, OpType, SrcRef, Tilt};
 use camcraft_app::stock::StockShape;
@@ -36,11 +37,17 @@ use crate::state::{CommandKind, ErrorScope, State, UiTarget};
 const REST_FIELDS: [&str; 1] = ["Rest allowance"];
 
 fn kind_index(ty: OpType) -> usize {
-    KindInfo::ALL.iter().position(|k| k.ty == ty).expect("registered op kind")
+    KindInfo::ALL
+        .iter()
+        .position(|k| k.ty == ty)
+        .expect("registered op kind")
 }
 
 fn sec_index(name: &str) -> usize {
-    SECTIONS.iter().position(|s| *s == name).expect("registered section")
+    SECTIONS
+        .iter()
+        .position(|s| *s == name)
+        .expect("registered section")
 }
 
 /// A 2D Adaptive with the given rest group (the literal of
@@ -78,23 +85,48 @@ fn adaptive(rest: Option<RestParams>) -> OpParams {
 pub(crate) fn opened_adaptive(rest: Option<RestParams>) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
+        shape: StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    let em = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
-    state.history.execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
+    let em = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     state.history.execute(
         &state.world,
-        ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0))),
+        AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
     );
     state.history.execute(
         &state.world,
-        CreateOperation::new(&state.world, "A1", "EM-0400-2FL", SrcRef::Stock, adaptive(rest))
-            .expect("operation"),
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-20.0, -20.0, 0.0),
+                Point3::new(20.0, 20.0, 10.0),
+            ),
+        ),
     );
-    state.pending.push_back(CommandKind::Select(Some("A1".into())));
+    state.history.execute(
+        &state.world,
+        CreateOperation::new(
+            &state.world,
+            "A1",
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            adaptive(rest),
+        )
+        .expect("operation"),
+    );
+    state
+        .pending
+        .push_back(CommandKind::Select(Some("A1".into())));
     state.drain_actions();
     state.ui_target = UiTarget::Operation("A1".into());
     state.op_tab = sec_index("Passes");
@@ -105,11 +137,17 @@ pub(crate) fn opened_adaptive(rest: Option<RestParams>) -> State {
 pub(crate) fn page(state: State) -> Harness<'static, State> {
     Harness::builder()
         .with_size(Vec2::new(620.0, 1400.0))
-        .build_ui_state(|ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()), state)
+        .build_ui_state(
+            |ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()),
+            state,
+        )
 }
 
 fn live_rest(state: &State) -> Option<RestParams> {
-    match model::find_by_name(&state.world, "A1").and_then(|e| model::operation_of(&state.world, &e))?.params {
+    match model::find_by_name(&state.world, "A1")
+        .and_then(|e| model::operation_of(&state.world, &e))?
+        .params
+    {
         OpParams::Adaptive2D { rest, .. } => rest,
         _ => panic!("A1 must stay a 2D Adaptive"),
     }
@@ -158,13 +196,23 @@ fn rest_group_defaults_off_on_adaptive_passes_only_and_hides_fields_when_off() {
     let mut h = page(opened_adaptive(None));
     h.run();
 
-    assert!(h.query_by_label("Rest machining").is_some(), "Adaptive Passes shows Rest machining group");
+    assert!(
+        h.query_by_label("Rest machining").is_some(),
+        "Adaptive Passes shows Rest machining group"
+    );
     let switch = on_row(&h, "Rest machining", Role::CheckBox);
     assert_eq!(switch.accesskit_node().role(), Role::CheckBox);
-    assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False), "off by default");
+    assert_eq!(
+        switch.accesskit_node().toggled(),
+        Some(Toggled::False),
+        "off by default"
+    );
 
     for field in REST_FIELDS {
-        assert!(h.query_by_label(field).is_none(), "{field} stays hidden while rest is off");
+        assert!(
+            h.query_by_label(field).is_none(),
+            "{field} stays hidden while rest is off"
+        );
     }
 
     for tab in ["Geometry", "Heights", "Lead in / Lead out", "Feeds"] {
@@ -172,7 +220,10 @@ fn rest_group_defaults_off_on_adaptive_passes_only_and_hides_fields_when_off() {
         st.op_tab = sec_index(tab);
         st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
         h.run();
-        assert!(h.query_by_label("Rest machining").is_none(), "Rest machining must not appear on {tab}");
+        assert!(
+            h.query_by_label("Rest machining").is_none(),
+            "Rest machining must not appear on {tab}"
+        );
     }
 
     h.state_mut().op_tab = sec_index("Passes");
@@ -180,7 +231,10 @@ fn rest_group_defaults_off_on_adaptive_passes_only_and_hides_fields_when_off() {
         let cur = h.state().op_ui.params.clone();
         h.state_mut().op_ui.params = crate::operations::retype(&cur, kind_index(ty));
         h.run();
-        assert!(h.query_by_label("Rest machining").is_none(), "{ty} must not show the 2D Adaptive Rest machining group");
+        assert!(
+            h.query_by_label("Rest machining").is_none(),
+            "{ty} must not show the 2D Adaptive Rest machining group"
+        );
     }
 }
 
@@ -203,26 +257,47 @@ fn rest_group_toggles_edits_draft_commits_via_apply_and_undoes() {
         }),
         "switch arms rest machining in draft: the previous operations, allowance 0"
     );
-    assert_eq!(live_rest(h.state()), None, "switching in panel never writes the world");
+    assert_eq!(
+        live_rest(h.state()),
+        None,
+        "switching in panel never writes the world"
+    );
     assert!(
-        !h.state().pending.iter().any(|c| matches!(c, CommandKind::EditOperationParams { .. })),
+        !h.state()
+            .pending
+            .iter()
+            .any(|c| matches!(c, CommandKind::EditOperationParams { .. })),
         "toggling only edits the draft until Apply"
     );
     assert_eq!(
-        on_row(&h, "Rest machining", Role::CheckBox).accesskit_node().toggled(),
+        on_row(&h, "Rest machining", Role::CheckBox)
+            .accesskit_node()
+            .toggled(),
         Some(Toggled::True),
         "header checkbox reflects active state"
     );
 
-    assert_eq!(h.query_all_by_label("Rest machining").count(), 1, "Rest machining renders once on Passes");
+    assert_eq!(
+        h.query_all_by_label("Rest machining").count(),
+        1,
+        "Rest machining renders once on Passes"
+    );
     assert!(
-        h.query_by_label_contains("earlier operations of this setup").is_some(),
+        h.query_by_label_contains("earlier operations of this setup")
+            .is_some(),
         "the stock-source line says where the rest stock comes from"
     );
     for field in REST_FIELDS {
-        assert_eq!(h.query_all_by_label(field).count(), 1, "{field} is visible once while rest is on");
+        assert_eq!(
+            h.query_all_by_label(field).count(),
+            1,
+            "{field} is visible once while rest is on"
+        );
         let spin = on_row(&h, field, Role::SpinButton);
-        assert!(spin.accesskit_node().labelled_by().next().is_some(), "{field} spin button carries labelled_by");
+        assert!(
+            spin.accesskit_node().labelled_by().next().is_some(),
+            "{field} spin button carries labelled_by"
+        );
     }
 
     for tab in ["Geometry", "Heights", "Lead in / Lead out", "Feeds"] {
@@ -230,9 +305,15 @@ fn rest_group_toggles_edits_draft_commits_via_apply_and_undoes() {
         st.op_tab = sec_index(tab);
         st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
         h.run();
-        assert!(h.query_by_label("Rest machining").is_none(), "Rest machining must not appear on {tab} even when active");
+        assert!(
+            h.query_by_label("Rest machining").is_none(),
+            "Rest machining must not appear on {tab} even when active"
+        );
         for field in REST_FIELDS {
-            assert!(h.query_by_label(field).is_none(), "{field} must not appear on {tab} when rest is active");
+            assert!(
+                h.query_by_label(field).is_none(),
+                "{field} must not appear on {tab} when rest is active"
+            );
         }
     }
     h.state_mut().op_tab = sec_index("Passes");
@@ -247,11 +328,19 @@ fn rest_group_toggles_edits_draft_commits_via_apply_and_undoes() {
         previous_stock_to_leave: 0.0,
         allowance: 0.1,
     };
-    assert_eq!(draft_rest(h.state()), Some(want), "draft carries typed values");
+    assert_eq!(
+        draft_rest(h.state()),
+        Some(want),
+        "draft carries typed values"
+    );
     assert_eq!(live_rest(h.state()), None, "live op waits for Apply");
 
     click_apply(&mut h);
-    assert_eq!(live_rest(h.state()), Some(want), "Apply commits via EditOperationParams");
+    assert_eq!(
+        live_rest(h.state()),
+        Some(want),
+        "Apply commits via EditOperationParams"
+    );
 
     let st = h.state_mut();
     assert!(st.history.undo(&st.world));
@@ -263,17 +352,32 @@ fn rest_group_toggles_edits_draft_commits_via_apply_and_undoes() {
 
     on_row(&h, "Rest machining", Role::CheckBox).click();
     h.run();
-    assert_eq!(draft_rest(h.state()), None, "turning switch off clears draft rest to None");
+    assert_eq!(
+        draft_rest(h.state()),
+        None,
+        "turning switch off clears draft rest to None"
+    );
     for field in REST_FIELDS {
-        assert!(h.query_by_label(field).is_none(), "{field} hides when switched back off");
+        assert!(
+            h.query_by_label(field).is_none(),
+            "{field} hides when switched back off"
+        );
     }
-    assert_eq!(live_rest(h.state()), Some(want), "turning off still waits for Apply");
+    assert_eq!(
+        live_rest(h.state()),
+        Some(want),
+        "turning off still waits for Apply"
+    );
 
     click_apply(&mut h);
     assert_eq!(live_rest(h.state()), None, "Apply commits None");
     let st = h.state_mut();
     assert!(st.history.undo(&st.world));
-    assert_eq!(live_rest(st), Some(want), "undo after disabling restores previous rest params");
+    assert_eq!(
+        live_rest(st),
+        Some(want),
+        "undo after disabling restores previous rest params"
+    );
 }
 
 #[test]
@@ -283,18 +387,31 @@ fn rest_group_shows_the_refusals_in_the_group_and_on_apply() {
     h.run();
     on_row(&h, "Rest machining", Role::CheckBox).click();
     h.run();
-    assert_eq!(h.state().op_ui.params.named_refusal(), None, "Spiral + rest is not refused");
-    assert!(h.query_by_label_contains("Apply will be refused").is_none(), "no Apply hint for Spiral + rest");
+    assert_eq!(
+        h.state().op_ui.params.named_refusal(),
+        None,
+        "Spiral + rest is not refused"
+    );
+    assert!(
+        h.query_by_label_contains("Apply will be refused").is_none(),
+        "no Apply hint for Spiral + rest"
+    );
     click_apply(&mut h);
     let committed = live_rest(h.state()).expect("Spiral + rest commits on Apply");
-    assert!(h.state().error_for(ErrorScope::Operation).is_none(), "no refusal for Spiral + rest");
+    assert!(
+        h.state().error_for(ErrorScope::Operation).is_none(),
+        "no refusal for Spiral + rest"
+    );
 
     // The Trochoidal method (#1446): the group names it, Apply refuses it.
     if let OpParams::Adaptive2D { method, .. } = &mut h.state_mut().op_ui.params {
         *method = AdaptiveMethod::Trochoidal;
     }
     h.run();
-    assert!(h.query_by_label(REST_ADAPTIVE_TROCHOIDAL).is_some(), "the group shows the Trochoidal refusal");
+    assert!(
+        h.query_by_label(REST_ADAPTIVE_TROCHOIDAL).is_some(),
+        "the group shows the Trochoidal refusal"
+    );
     // #6300: Apply shows the refusal state word; the reason is an Issues row.
     assert!(
         h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(),
@@ -302,61 +419,123 @@ fn rest_group_shows_the_refusals_in_the_group_and_on_apply() {
     );
     let rows = collect(h.state());
     assert!(
-        rows.iter().any(|r| r.cause.contains(&format!("Apply will be refused: {REST_ADAPTIVE_TROCHOIDAL}"))),
+        rows.iter().any(|r| r.cause.contains(&format!(
+            "Apply will be refused: {REST_ADAPTIVE_TROCHOIDAL}"
+        ))),
         "the Issues row names the Trochoidal refusal: {rows:?}"
     );
     click_apply(&mut h);
-    assert_eq!(live_rest(h.state()), Some(committed), "the refused Apply keeps the committed rest");
-    let msg = h.state().error_for(ErrorScope::Operation).expect("Trochoidal refusal");
+    assert_eq!(
+        live_rest(h.state()),
+        Some(committed),
+        "the refused Apply keeps the committed rest"
+    );
+    let msg = h
+        .state()
+        .error_for(ErrorScope::Operation)
+        .expect("Trochoidal refusal");
     assert!(msg.contains(REST_ADAPTIVE_TROCHOIDAL), "{msg}");
 
     // Arc turns at corners.
-    if let OpParams::Adaptive2D { method, blend_turns, .. } = &mut h.state_mut().op_ui.params {
+    if let OpParams::Adaptive2D {
+        method,
+        blend_turns,
+        ..
+    } = &mut h.state_mut().op_ui.params
+    {
         *method = AdaptiveMethod::Spiral;
         *blend_turns = true;
     }
     h.run();
-    assert!(h.query_by_label(REST_ADAPTIVE_ARC_TURNS).is_some(), "the group shows the arc-turns refusal");
+    assert!(
+        h.query_by_label(REST_ADAPTIVE_ARC_TURNS).is_some(),
+        "the group shows the arc-turns refusal"
+    );
     let rows = collect(h.state());
     assert!(
-        rows.iter().any(|r| r.cause.contains(&format!("Apply will be refused: {REST_ADAPTIVE_ARC_TURNS}"))),
+        rows.iter().any(|r| r
+            .cause
+            .contains(&format!("Apply will be refused: {REST_ADAPTIVE_ARC_TURNS}"))),
         "the Issues row names the arc-turns refusal: {rows:?}"
     );
     click_apply(&mut h);
-    assert_eq!(live_rest(h.state()), Some(committed), "the refused Apply keeps the committed rest");
-    let msg = h.state().error_for(ErrorScope::Operation).expect("arc-turns refusal");
+    assert_eq!(
+        live_rest(h.state()),
+        Some(committed),
+        "the refused Apply keeps the committed rest"
+    );
+    let msg = h
+        .state()
+        .error_for(ErrorScope::Operation)
+        .expect("arc-turns refusal");
     assert!(msg.contains(REST_ADAPTIVE_ARC_TURNS), "{msg}");
 
     // Corner relief.
-    if let OpParams::Adaptive2D { blend_turns, corner_relief, .. } = &mut h.state_mut().op_ui.params {
+    if let OpParams::Adaptive2D {
+        blend_turns,
+        corner_relief,
+        ..
+    } = &mut h.state_mut().op_ui.params
+    {
         *blend_turns = false;
-        *corner_relief = CornerRelief { kind: CornerReliefKind::Dogbone, ..Default::default() };
+        *corner_relief = CornerRelief {
+            kind: CornerReliefKind::Dogbone,
+            ..Default::default()
+        };
     }
     h.run();
-    assert!(h.query_by_label(REST_ADAPTIVE_CORNER_RELIEF).is_some(), "the group shows the corner-relief refusal");
+    assert!(
+        h.query_by_label(REST_ADAPTIVE_CORNER_RELIEF).is_some(),
+        "the group shows the corner-relief refusal"
+    );
 
     // The tilt.
-    if let OpParams::Adaptive2D { corner_relief, tilt, .. } = &mut h.state_mut().op_ui.params {
+    if let OpParams::Adaptive2D {
+        corner_relief,
+        tilt,
+        ..
+    } = &mut h.state_mut().op_ui.params
+    {
         *corner_relief = Default::default();
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 20.0, b_deg: 0.0, origin: [0.0, 0.0, 10.0] });
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 20.0,
+            b_deg: 0.0,
+            origin: [0.0, 0.0, 10.0],
+        });
     }
     h.run();
-    assert!(h.query_by_label(REST_ADAPTIVE_TILTED).is_some(), "the group shows the tilt refusal");
+    assert!(
+        h.query_by_label(REST_ADAPTIVE_TILTED).is_some(),
+        "the group shows the tilt refusal"
+    );
     let rows = collect(h.state());
     assert!(
-        rows.iter().any(|r| r.cause.contains(&format!("Apply will be refused: {REST_ADAPTIVE_TILTED}"))),
+        rows.iter().any(|r| r
+            .cause
+            .contains(&format!("Apply will be refused: {REST_ADAPTIVE_TILTED}"))),
         "the Issues row names the tilt refusal: {rows:?}"
     );
     click_apply(&mut h);
-    assert_eq!(live_rest(h.state()), Some(committed), "the refused Apply keeps the committed rest");
-    let msg = h.state().error_for(ErrorScope::Operation).expect("tilt refusal");
+    assert_eq!(
+        live_rest(h.state()),
+        Some(committed),
+        "the refused Apply keeps the committed rest"
+    );
+    let msg = h
+        .state()
+        .error_for(ErrorScope::Operation)
+        .expect("tilt refusal");
     assert!(msg.contains(REST_ADAPTIVE_TILTED), "{msg}");
 }
 
 #[test]
 fn rest_group_respects_document_unit_lens() {
     let mut state = opened_adaptive(None);
-    state.history.execute(&state.world, SetUnits::new(&state.world, Unit::Inches).expect("units"));
+    state.history.execute(
+        &state.world,
+        SetUnits::new(&state.world, Unit::Inches).expect("units"),
+    );
     let mut h = page(state);
     h.run();
 
@@ -366,5 +545,9 @@ fn rest_group_respects_document_unit_lens() {
     click_apply(&mut h);
 
     let committed = live_rest(h.state()).expect("committed inch rest");
-    assert!((committed.allowance - 2.54).abs() < 1e-6, "0.1 in -> 2.54 mm, got {}", committed.allowance);
+    assert!(
+        (committed.allowance - 2.54).abs() < 1e-6,
+        "0.1 in -> 2.54 mm, got {}",
+        committed.allowance
+    );
 }

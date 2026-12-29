@@ -2,12 +2,12 @@
 //! Gate map (M4.4): covers ui::egui_app::op_page, ui::state_per_op, app::operation::agie_inspection.
 
 use super::super::dialog_tests::page;
+use crate::egui_app::test_harness::Harness;
 use crate::state::{CommandKind, State};
 use camcraft_app::commands::{DxfOptions, GenerateOperation, ImportDxf};
 use camcraft_app::operation::OpParams;
 use camcraft_app::{machine, model, project, sketch, stock::StockShape, wire_tools};
 use egui::accesskit::Role;
-use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 const BUTTON: &str = "Export Agie inspection setup";
@@ -99,7 +99,9 @@ fn unassigned_inspection_opening_survives_undo_redo_and_project_reopen() {
     };
     assert!(w.condition.is_empty() && !w.capture);
     assert_eq!(
-        w.picks.first(camcraft_app::path_picks::PickRole::Start).map(|p| [p.xy.x, p.xy.y]),
+        w.picks
+            .first(camcraft_app::path_picks::PickRole::Start)
+            .map(|p| [p.xy.x, p.xy.y]),
         Some([0.0, -1.0])
     );
     let camcraft_app::operation::SrcRef::Selection(picks) = op.src else {
@@ -199,7 +201,9 @@ fn setup_post_inspection_fields_and_submit_fit_the_visible_panel() {
 /// machine that is not the Agie machine. It has the same source shape as an
 /// inspection opening (one selected sketch chain, die side).
 fn plain_dxf_wire_page() -> State {
-    use camcraft_app::operation::{FeatureSel, GeoSel, Height, HeightReference, SrcRef, WireContourOp, WireSide};
+    use camcraft_app::operation::{
+        FeatureSel, GeoSel, Height, HeightReference, SrcRef, WireContourOp, WireSide,
+    };
     let (mut st, id) = drawing_state(WIRE_ISO_MCH);
     let params = OpParams::WireContour(WireContourOp {
         condition: "C110".into(),
@@ -208,8 +212,11 @@ fn plain_dxf_wire_page() -> State {
         bottom_z: Height::of(HeightReference::BottomOfStock, 0.0),
         side: WireSide::Die,
         picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(0.0, -1.0))],
-            exit: Vec::new(), tabs: Vec::new(),
+            start: vec![camcraft_app::path_picks::PathPick::xy(
+                camcraft_app::geo2d::Point2::new(0.0, -1.0),
+            )],
+            exit: Vec::new(),
+            tabs: Vec::new(),
         },
         tabs: None,
         capture: true,
@@ -224,10 +231,15 @@ fn plain_dxf_wire_page() -> State {
         lead_arc_radius: None,
         compensation: Default::default(),
     });
-    let src = SrcRef::Selection(vec![GeoSel { entity: "shape".into(), feature: FeatureSel::SketchChain(id) }]);
-    let cmd = camcraft_app::commands::CreateOperation::new(&st.world, "Die", "Wire", src, params).expect("die cut");
+    let src = SrcRef::Selection(vec![GeoSel {
+        entity: "shape".into(),
+        feature: FeatureSel::SketchChain(id),
+    }]);
+    let cmd = camcraft_app::commands::CreateOperation::new(&st.world, "Die", "Wire", src, params)
+        .expect("die cut");
     st.history.execute(&st.world, cmd);
-    st.pending.push_back(CommandKind::Select(Some("Die".into())));
+    st.pending
+        .push_back(CommandKind::Select(Some("Die".into())));
     st.ui_target = crate::state::UiTarget::Operation("Die".into());
     st.drain_actions();
     st.sync_ops_ui();
@@ -248,8 +260,14 @@ fn plain_dxf_wire_cut_on_another_machine_shows_no_agie_export() {
     );
     let mut h = page(st);
     h.run();
-    assert!(h.query_by_label("Close").is_some(), "the operation page shows");
-    assert!(h.query_by_label(BUTTON).is_none(), "no Agie export on a non-Agie job");
+    assert!(
+        h.query_by_label("Close").is_some(),
+        "the operation page shows"
+    );
+    assert!(
+        h.query_by_label(BUTTON).is_none(),
+        "no Agie export on a non-Agie job"
+    );
 }
 
 #[test]
@@ -265,7 +283,11 @@ fn post_page(state: State, ctx: String) -> Harness<'static, State> {
         .with_size(egui::vec2(750.0, 830.0))
         .build_ui_state(
             move |ui, st: &mut State| {
-                super::super::setup_pages::post_body(ui, st, Some(ctx.as_str()).filter(|c| !c.is_empty()));
+                super::super::setup_pages::post_body(
+                    ui,
+                    st,
+                    Some(ctx.as_str()).filter(|c| !c.is_empty()),
+                );
             },
             state,
         );
@@ -274,7 +296,10 @@ fn post_page(state: State, ctx: String) -> Harness<'static, State> {
 }
 
 fn with_setup(mut st: State) -> (State, String) {
-    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.pending.push_back(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
     st.drain_actions();
     let name = camcraft_app::setup::active(&st.world).expect("a setup");
     (st, name)
@@ -286,11 +311,17 @@ fn non_agie_setup_post_page_has_no_agie_inspection_section() {
     let (st, _) = drawing_state(WIRE_ISO_MCH);
     let (st, name) = with_setup(st);
     let h = post_page(st, name);
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_none());
+    assert!(
+        h.query_by_label_contains("Agie nominal inspection")
+            .is_none()
+    );
     assert!(h.query_by_label_contains("AGIECUT").is_none());
     let (st, _) = drawing_state(WIRE_ISO_MCH);
     let h = post_page(st, String::new());
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_none());
+    assert!(
+        h.query_by_label_contains("Agie nominal inspection")
+            .is_none()
+    );
 }
 
 /// A setup that mounts the Agie machine keeps the section.
@@ -299,5 +330,8 @@ fn agie_setup_post_page_keeps_the_agie_inspection_section() {
     let (st, _) = drawing_state(AGIE_MCH);
     let (st, name) = with_setup(st);
     let h = post_page(st, name);
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_some());
+    assert!(
+        h.query_by_label_contains("Agie nominal inspection")
+            .is_some()
+    );
 }

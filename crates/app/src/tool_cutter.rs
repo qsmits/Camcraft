@@ -20,7 +20,9 @@ use crate::schema::ToolCutter;
 /// The drawn cutter on a tool entity, if it has one.
 #[must_use]
 pub fn cutter_of(world: &World, entity: &Entity) -> Option<SpunProfile> {
-    entity.entity_view(world).try_get::<&ToolCutter>(|c| c.spun.clone())
+    entity
+        .entity_view(world)
+        .try_get::<&ToolCutter>(|c| c.spun.clone())
 }
 
 /// Land (`Some`) or clear (`None`) a tool's drawn cutter - the one
@@ -55,7 +57,9 @@ pub fn shown(tool: &Tool, drawn: Option<&SpunProfile>) -> Option<SpunProfile> {
 /// no drawn cutter, one that no longer agrees, or no neck.
 #[must_use]
 pub fn neck_of(world: &World, entity: &Entity, stored: &Tool) -> Vec<HolderBand> {
-    cutter_of(world, entity).map(|s| neck::neck_bands(stored, &s)).unwrap_or_default()
+    cutter_of(world, entity)
+        .map(|s| neck::neck_bands(stored, &s))
+        .unwrap_or_default()
 }
 
 /// The neck's term in an operation's stamp: nothing without one (no

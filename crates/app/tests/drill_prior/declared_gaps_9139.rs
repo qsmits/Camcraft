@@ -21,9 +21,14 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::verify::Warning;
 
-use super::declared_over_9073::{Doc, block, channel, disc, disc_at, posts, probe, refused, sources};
+use super::declared_over_9073::{
+    Doc, block, channel, disc, disc_at, posts, probe, refused, sources,
+};
 
-pub(super) const ROUND: StockShape = StockShape::Cylinder { diameter: 100.0, height: 30.0 };
+pub(super) const ROUND: StockShape = StockShape::Cylinder {
+    diameter: 100.0,
+    height: 30.0,
+};
 
 pub(super) fn full(dx: f64, dy: f64, dz: f64) -> StockShape {
     StockShape::Box { dx, dy, dz }
@@ -31,8 +36,19 @@ pub(super) fn full(dx: f64, dy: f64, dz: f64) -> StockShape {
 
 /// 100 x 40, 30 mm high at X < 0 and 10 mm high at X > 0.
 pub(super) fn stepped() -> Mesh {
-    let outline = [(-50.0, 0.0), (0.0, 0.0), (50.0, 0.0), (50.0, 10.0), (0.0, 10.0), (0.0, 30.0), (-50.0, 30.0)];
-    extruded(&outline, &[[0, 1, 4], [0, 4, 5], [0, 5, 6], [1, 2, 3], [1, 3, 4]])
+    let outline = [
+        (-50.0, 0.0),
+        (0.0, 0.0),
+        (50.0, 0.0),
+        (50.0, 10.0),
+        (0.0, 10.0),
+        (0.0, 30.0),
+        (-50.0, 30.0),
+    ];
+    extruded(
+        &outline,
+        &[[0, 1, 4], [0, 4, 5], [0, 5, 6], [1, 2, 3], [1, 3, 4]],
+    )
 }
 
 /// The outline (X, Z), counterclockwise and cut into `caps`, from Y-20 to Y20.
@@ -55,26 +71,48 @@ pub(super) fn round() -> Doc {
 }
 
 pub(super) fn from_step() -> Doc {
-    Doc::carrying(Some(stepped()), StockShape::FromModel { source: "blank".into() }, Location::default())
+    Doc::carrying(
+        Some(stepped()),
+        StockShape::FromModel {
+            source: "blank".into(),
+        },
+        Location::default(),
+    )
 }
 
 /// A box of 100 x 40 x 30 that Setup2 sees turned 45 degrees about Z.
 fn turned() -> Doc {
     let mut d = Doc::new(30.0, None);
     let w = &d.world;
-    d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 45.0]).expect("turn"));
+    d.history.execute(
+        w,
+        AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 45.0]).expect("turn"),
+    );
     d
 }
 
 /// A bar of 30 mm that lies along X, from Z0 to Z30.
 fn laid() -> Doc {
     let s = std::f64::consts::FRAC_1_SQRT_2;
-    let at = Location { pos: Point3::new(-50.0, 0.0, 15.0), rot: [0.0, s, 0.0, s] };
-    Doc::carrying(None, StockShape::Cylinder { diameter: 30.0, height: 100.0 }, at)
+    let at = Location {
+        pos: Point3::new(-50.0, 0.0, 15.0),
+        rot: [0.0, s, 0.0, s],
+    };
+    Doc::carrying(
+        None,
+        StockShape::Cylinder {
+            diameter: 30.0,
+            height: 100.0,
+        },
+        at,
+    )
 }
 
 pub(super) fn holder_hits(d: &Doc) -> bool {
-    d.verdict().1.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
+    d.verdict()
+        .1
+        .iter()
+        .any(|w| matches!(w, Warning::ShankHit { .. }))
 }
 
 pub(super) fn reach(d: &Doc, setup: &str) -> Option<DeclaredReach> {
@@ -88,7 +126,12 @@ type Job = (&'static str, fn() -> Doc, StockShape, (f64, f64));
 pub(super) fn jobs() -> [Job; 4] {
     [
         ("a round", round, full(100.0, 100.0, 30.0), (44.0, 58.0)),
-        ("a stepped model", from_step, full(100.0, 40.0, 30.0), (25.0, 28.0)),
+        (
+            "a stepped model",
+            from_step,
+            full(100.0, 40.0, 30.0),
+            (25.0, 28.0),
+        ),
         ("a turned box", turned, full(90.0, 90.0, 30.0), (38.0, 53.0)),
         // A hair under the top of the bar: its facets do not reach Z30.
         ("a lying bar", laid, full(100.0, 40.0, 29.0), (0.0, 28.0)),
@@ -105,7 +148,10 @@ fn a_block_over_an_empty_part_of_the_carried_stock_holds_the_post() {
             d.add("Disc", "Short", src.clone(), disc_at(x, y));
             assert_eq!(reach(&d, "Setup2"), None, "{what}: nothing is declared");
             d.declare(declared.clone());
-            assert!(!d.fresh("Disc"), "{what}, {src:?}: the declared block is judged: stale");
+            assert!(
+                !d.fresh("Disc"),
+                "{what}, {src:?}: the declared block is judged: stale"
+            );
             d.generate("Disc");
             assert!(d.fresh("Disc"), "{what}, {src:?}: stale one time only");
             assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps), "{what}");
@@ -162,8 +208,17 @@ fn a_cut_of_the_earlier_setup_stays_air_where_the_carried_stock_was() {
         own
     });
     d.add("Disc", "Short", SrcRef::Stock, disc_at(44.0, 58.0));
-    let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0).expect("readable").expect("a plan").simulate().expect("left");
-    let mask = rest::stage_prior(&d.world, "Disc", Some("Setup2"), 3.0).expect("staged").simulate().expect("cut").grid.expect("a mask");
+    let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0)
+        .expect("readable")
+        .expect("a plan")
+        .simulate()
+        .expect("left");
+    let mask = rest::stage_prior(&d.world, "Disc", Some("Setup2"), 3.0)
+        .expect("staged")
+        .simulate()
+        .expect("cut")
+        .grid
+        .expect("a mask");
     for (what, grid) in [("left", &left), ("mask", &mask)] {
         let top = |x: f64, y: f64| grid.top_at(grid.col(Point2::new(x, y)).expect("on the grid"));
         assert_eq!(top(0.0, 15.0), 10.0, "{what}: Setup1 cut it");
@@ -179,7 +234,9 @@ fn a_cut_of_the_earlier_setup_stays_air_where_the_carried_stock_was() {
 /// its stamp has no salt.
 #[test]
 fn a_declared_stock_equal_to_the_carried_one_changes_nothing() {
-    let same = StockShape::FromModel { source: "blank".into() };
+    let same = StockShape::FromModel {
+        source: "blank".into(),
+    };
     for (what, doc, declared, (x, y)) in [
         ("a round", round as fn() -> Doc, ROUND, (44.0, 44.0)),
         ("a stepped model", from_step, same, (25.0, 0.0)),
@@ -193,9 +250,16 @@ fn a_declared_stock_equal_to_the_carried_one_changes_nothing() {
             d.add("Channel", "Mill", SrcRef::Stock, channel());
             d.add("Disc", "Short", SrcRef::Stock, disc_at(x, y + 30.0));
             assert_eq!(notes(&d), Vec::<String>::new(), "{what}");
-            let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0).expect("readable").expect("a plan").simulate().expect("left");
+            let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0)
+                .expect("readable")
+                .expect("a plan")
+                .simulate()
+                .expect("left");
             let in_the_empty_part = left.col(Point2::new(x, y)).map(|c| left.top_at(c));
-            assert!(in_the_empty_part.is_none_or(|top| top < 29.0), "{what}: {in_the_empty_part:?}");
+            assert!(
+                in_the_empty_part.is_none_or(|top| top < 29.0),
+                "{what}: {in_the_empty_part:?}"
+            );
             read.push((left.stock_z, left.tops().collect::<Vec<_>>()));
         }
         assert!(read[0] == read[1], "{what}: the two grids are equal");
@@ -207,8 +271,17 @@ fn a_declared_stock_equal_to_the_carried_one_changes_nothing() {
 }
 
 pub(super) fn notes(d: &Doc) -> Vec<String> {
-    let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Disc").expect("op")).expect("path");
-    tp.path.notes.iter().filter(|n| n.starts_with(DECLARED_GAPS_NOTED)).cloned().collect()
+    let tp = model::toolpath_of(
+        &d.world,
+        &model::find_by_name(&d.world, "Disc").expect("op"),
+    )
+    .expect("path");
+    tp.path
+        .notes
+        .iter()
+        .filter(|n| n.starts_with(DECLARED_GAPS_NOTED))
+        .cloned()
+        .collect()
 }
 
 #[test]
@@ -218,7 +291,11 @@ fn the_path_names_the_two_setups_of_the_gap() {
     d.add("Disc", "Short", SrcRef::Stock, disc_at(44.0, 58.0));
     let said = notes(&d);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains("'Setup1'") && said[0].contains("'Setup2'"), "{}", said[0]);
+    assert!(
+        said[0].contains("'Setup1'") && said[0].contains("'Setup2'"),
+        "{}",
+        said[0]
+    );
 }
 
 /// An edit of the declared block after the path was made is read.
@@ -242,12 +319,18 @@ fn an_edit_of_the_declared_block_reads_stale() {
 /// degrees left slivers at the rim. A round that stands past it is read.
 #[test]
 fn an_equal_round_has_no_gap_after_a_turn_about_z() {
-    let wide = |diameter: f64| StockShape::Cylinder { diameter, height: 30.0 };
+    let wide = |diameter: f64| StockShape::Cylinder {
+        diameter,
+        height: 30.0,
+    };
     for turn in [30.0, 45.0, 60.0, 90.0] {
         let doc = || {
             let mut d = round();
             let w = &d.world;
-            d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, turn]).expect("turn"));
+            d.history.execute(
+                w,
+                AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, turn]).expect("turn"),
+            );
             d
         };
         for same in [ROUND, wide(90.0)] {
@@ -260,7 +343,11 @@ fn an_equal_round_has_no_gap_after_a_turn_about_z() {
         let mut d = doc();
         d.declare(wide(104.0));
         d.add("Disc", "Short", SrcRef::Stock, disc_at(0.0, 90.0));
-        assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps), "{turn} degrees: 2 mm past the carried round");
+        assert_eq!(
+            reach(&d, "Setup2"),
+            Some(DeclaredReach::Gaps),
+            "{turn} degrees: 2 mm past the carried round"
+        );
     }
 }
 
@@ -271,7 +358,13 @@ fn an_equal_round_has_no_gap_after_a_turn_about_z() {
 fn a_smaller_round_beside_the_axis_is_read() {
     for src in sources() {
         let mut d = round();
-        d.declare_at(StockShape::Cylinder { diameter: 60.0, height: 30.0 }, Point3::new(18.0, 18.0, 0.0));
+        d.declare_at(
+            StockShape::Cylinder {
+                diameter: 60.0,
+                height: 30.0,
+            },
+            Point3::new(18.0, 18.0, 0.0),
+        );
         d.add("Disc", "Short", src.clone(), disc_at(45.0, 45.0));
         assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps), "{src:?}");
         refused(&format!("{src:?}"), &d);
@@ -299,8 +392,14 @@ fn a_probe_ahead_does_not_refuse_the_gap() {
     let mut d = round();
     d.declare(full(100.0, 100.0, 30.0));
     let w = &d.world;
-    d.history.execute(w, AddTool::new(w, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
-    d.history.execute(w, CreateOperation::new(w, "Probe", "PROBE-4", SrcRef::Stock, probe()).expect("probe op"));
+    d.history.execute(
+        w,
+        AddTool::new(w, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"),
+    );
+    d.history.execute(
+        w,
+        CreateOperation::new(w, "Probe", "PROBE-4", SrcRef::Stock, probe()).expect("probe op"),
+    );
     d.add("Disc", "Short", SrcRef::Stock, disc_at(44.0, 58.0));
     // The probe has no path here, and that alone holds the post.
     let (feed, warns, _) = d.verdict();
@@ -313,7 +412,14 @@ fn a_probe_ahead_does_not_refuse_the_gap() {
 /// corner on `main` via `#9139`.
 #[test]
 fn a_carried_round_bar_in_a_declared_box_of_equal_height_refuses_on_main() {
-    let mut d = Doc::carrying(None, StockShape::Cylinder { diameter: 40.0, height: 30.0 }, Location::default());
+    let mut d = Doc::carrying(
+        None,
+        StockShape::Cylinder {
+            diameter: 40.0,
+            height: 30.0,
+        },
+        Location::default(),
+    );
     d.declare(full(40.0, 40.0, 30.0));
     d.add("Disc", "Short", SrcRef::Stock, disc_at(27.0, 27.0));
     assert_eq!(reach(&d, "Setup2"), Some(DeclaredReach::Gaps));

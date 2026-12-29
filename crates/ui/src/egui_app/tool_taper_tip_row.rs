@@ -28,7 +28,10 @@ pub(super) fn seed(draft: &mut ToolUi) {
         draft.tip_form = TaperTip::Sharp;
         // #3573: a reamer and a counterbore read the tip diameter
         // (`tool_hole_kind_row` keeps it sane).
-        if !matches!(draft.tool_kind(), ToolKind::Reamer | ToolKind::Counterbore | ToolKind::CenterDrill) {
+        if !matches!(
+            draft.tool_kind(),
+            ToolKind::Reamer | ToolKind::Counterbore | ToolKind::CenterDrill
+        ) {
             draft.tip_diameter = 0.0;
         }
         return;
@@ -58,15 +61,20 @@ pub(super) fn tip_rows(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let before = state.tool_ui.tip_form;
     let mut sel = TaperTip::ALL.iter().position(|f| *f == before).unwrap_or(0);
-    prop_row_hint(ui, "Tip form", "sharp is the cone's point; a flat or ball tip is not cut by any operation yet", |ui| {
-        combo(ui, "tool_tip_form", &mut sel, &FORMS)
-    });
+    prop_row_hint(
+        ui,
+        "Tip form",
+        "sharp is the cone's point; a flat or ball tip is not cut by any operation yet",
+        |ui| combo(ui, "tool_tip_form", &mut sel, &FORMS),
+    );
     state.tool_ui.tip_form = TaperTip::ALL.get(sel).copied().unwrap_or_default();
     if state.tool_ui.tip_form != before {
         seed(&mut state.tool_ui);
     }
     if state.tool_ui.tip_form == TaperTip::Flat {
-        prop_row(ui, "Tip diameter", |ui| num_row(ui, u, &mut state.tool_ui.tip_diameter));
+        prop_row(ui, "Tip diameter", |ui| {
+            num_row(ui, u, &mut state.tool_ui.tip_diameter)
+        });
     }
 }
 
@@ -75,7 +83,10 @@ mod tests {
     use super::*;
 
     fn taper_draft(form: TaperTip) -> ToolUi {
-        let mut d = ToolUi { kind: 10, ..ToolUi::default() };
+        let mut d = ToolUi {
+            kind: 10,
+            ..ToolUi::default()
+        };
         d.tip_angle = 90.0;
         d.tip_form = form;
         seed(&mut d);

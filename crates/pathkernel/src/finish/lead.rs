@@ -57,7 +57,11 @@ fn left(t: Point2) -> Point2 {
 /// positive sweep (climb), its right for a negative one (conventional, #7775).
 fn side(t: Point2, sweep: f64) -> Point2 {
     let n = left(t);
-    if sweep < 0.0 { Point2::new(-n.x, -n.y) } else { n }
+    if sweep < 0.0 {
+        Point2::new(-n.x, -n.y)
+    } else {
+        n
+    }
 }
 
 impl super::FinishInput {
@@ -65,7 +69,10 @@ impl super::FinishInput {
     /// against its loop (the interior on its right), the leads on the right.
     #[must_use]
     pub fn conventional(self) -> Self {
-        Self { conventional: true, ..self }
+        Self {
+            conventional: true,
+            ..self
+        }
     }
 
     /// The sign of the lead sweeps: 1 for climb, -1 for conventional.
@@ -123,7 +130,14 @@ pub(super) fn lead_in(kind: LeadKind, r: f64, sweep: f64, p: Point2, t: Point2) 
 /// to `lift` at the end, in proportion to the angle (a straight one: a
 /// line of length `r` square to the lap, to the cleared side, or along
 /// `t`; none: `p` alone; on the side of the signed `sweep`).
-pub(super) fn lead_out(kind: LeadKind, r: f64, sweep: f64, lift: f64, p: Point2, t: Point2) -> Vec<(Point2, f64)> {
+pub(super) fn lead_out(
+    kind: LeadKind,
+    r: f64,
+    sweep: f64,
+    lift: f64,
+    p: Point2,
+    t: Point2,
+) -> Vec<(Point2, f64)> {
     let n = side(t, sweep);
     let c = Point2::new(p.x + r * n.x, p.y + r * n.y);
     let ap = (p.y - c.y).atan2(p.x - c.x);
@@ -134,7 +148,10 @@ pub(super) fn lead_out(kind: LeadKind, r: f64, sweep: f64, lift: f64, p: Point2,
         LeadKind::Arc | LeadKind::S | LeadKind::Half => arc(c, r, ap, sweep),
     };
     let last = (pts.len() - 1).max(1) as f64;
-    pts.into_iter().enumerate().map(|(j, q)| (q, lift * j as f64 / last)).collect()
+    pts.into_iter()
+        .enumerate()
+        .map(|(j, q)| (q, lift * j as f64 / last))
+        .collect()
 }
 
 impl super::LeadIn {
@@ -150,7 +167,11 @@ impl super::LeadIn {
 
     /// No lead in ([`LeadKind::Plunge`]).
     pub const fn plunge() -> Self {
-        Self { kind: LeadKind::Plunge, radius: 0.0, sweep: std::f64::consts::FRAC_PI_2 }
+        Self {
+            kind: LeadKind::Plunge,
+            radius: 0.0,
+            sweep: std::f64::consts::FRAC_PI_2,
+        }
     }
 }
 
@@ -159,11 +180,25 @@ impl super::LeadOut {
     /// square, along the lap, a half circle or none, of `size`, rising by
     /// `lift`; an Arc or an S lead gets the tangent arc of `sweep`. Refused
     /// as [`super::LeadOut::new`]; no lead (Plunge) has no size and no lift.
-    pub fn of(kind: LeadKind, size: f64, sweep: f64, lift: f64) -> Result<Self, crate::verdict::Refusal> {
+    pub fn of(
+        kind: LeadKind,
+        size: f64,
+        sweep: f64,
+        lift: f64,
+    ) -> Result<Self, crate::verdict::Refusal> {
         match kind {
-            LeadKind::Plunge => Ok(Self { kind, radius: 0.0, sweep: std::f64::consts::FRAC_PI_2, lift: 0.0 }),
-            LeadKind::Half => Self::new(size, std::f64::consts::PI, lift).map(|o| Self { kind, ..o }),
-            LeadKind::Line | LeadKind::Along => Self::new(size, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { kind, ..o }),
+            LeadKind::Plunge => Ok(Self {
+                kind,
+                radius: 0.0,
+                sweep: std::f64::consts::FRAC_PI_2,
+                lift: 0.0,
+            }),
+            LeadKind::Half => {
+                Self::new(size, std::f64::consts::PI, lift).map(|o| Self { kind, ..o })
+            }
+            LeadKind::Line | LeadKind::Along => {
+                Self::new(size, std::f64::consts::FRAC_PI_2, lift).map(|o| Self { kind, ..o })
+            }
             LeadKind::Arc | LeadKind::S => Self::new(size, sweep, lift),
         }
     }

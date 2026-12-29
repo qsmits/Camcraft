@@ -39,10 +39,7 @@ pub fn credit_corner_reliefs(
         let q = Point2::new(c.x, c.y);
         reliefs
             .iter()
-            .filter(|rc| {
-                p <= rc.z_top + tol
-                    && dist_pt_seg(q, rc.start, rc.end) <= rc.radius + tol
-            })
+            .filter(|rc| p <= rc.z_top + tol && dist_pt_seg(q, rc.start, rc.end) <= rc.radius + tol)
             .map(|rc| rc.z_bottom)
             .fold(f64::INFINITY, f64::min)
     })

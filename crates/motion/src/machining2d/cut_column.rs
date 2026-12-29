@@ -32,7 +32,15 @@ const Z_EPS: f64 = 1e-6;
 /// (the island and the walls are outside it), misses the level's planned
 /// passes and, with the descent, crosses no prior cut. Named with `site`.
 /// `None`: no such column - the caller's last resort stands.
-pub(super) fn entry(b: &PathBuilder, l: &Lvl, e: Point2, z: f64, plane: f64, m: &Motion, site: &str) -> Option<Descent> {
+pub(super) fn entry(
+    b: &PathBuilder,
+    l: &Lvl,
+    e: Point2,
+    z: f64,
+    plane: f64,
+    m: &Motion,
+    site: &str,
+) -> Option<Descent> {
     let r = m.tool_r();
     if !(r.is_finite() && r > 0.0 && z.is_finite()) {
         return None;
@@ -49,9 +57,16 @@ pub(super) fn entry(b: &PathBuilder, l: &Lvl, e: Point2, z: f64, plane: f64, m: 
             let n = (len / step).ceil().clamp(1.0, 4096.0) as u32;
             for k in 0..=n {
                 let t = f64::from(k) / f64::from(n);
-                let q = Point2::new(lattice(a.x + (c.x - a.x) * t), lattice(a.y + (c.y - a.y) * t));
+                let q = Point2::new(
+                    lattice(a.x + (c.x - a.x) * t),
+                    lattice(a.y + (c.y - a.y) * t),
+                );
                 let d = (q.x - e.x).hypot(q.y - e.y);
-                if d > 1e-6 && d.is_finite() && l.cen.chord_ok(q, e) && !chord_hits_plan(q, e, l.passes) {
+                if d > 1e-6
+                    && d.is_finite()
+                    && l.cen.chord_ok(q, e)
+                    && !chord_hits_plan(q, e, l.passes)
+                {
                     cands.push((d, q));
                 }
             }
@@ -66,7 +81,10 @@ pub(super) fn entry(b: &PathBuilder, l: &Lvl, e: Point2, z: f64, plane: f64, m: 
         .find(|&q| moves_clear(b, &Descent::Plunge(q), l, z, plane, m))?;
     Some(Descent::Named(
         Box::new(Descent::Plunge(q)),
-        format!("entry: {site} - down the cut column at ({:.3}, {:.3}) {CUT_COLUMN_TAIL}", q.x, q.y),
+        format!(
+            "entry: {site} - down the cut column at ({:.3}, {:.3}) {CUT_COLUMN_TAIL}",
+            q.x, q.y
+        ),
     ))
 }
 

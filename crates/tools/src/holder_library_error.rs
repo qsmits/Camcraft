@@ -19,13 +19,25 @@ impl core::fmt::Display for LibraryError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unknown(n) => write!(f, "there is no holder '{n}' in the holder library"),
-            Self::NonFinite => write!(f, "the gauge length and the projection must be finite numbers"),
-            Self::BelowTip => write!(f, "the holder's nose cannot sit below the tool tip (projection < 0)"),
+            Self::NonFinite => write!(
+                f,
+                "the gauge length and the projection must be finite numbers"
+            ),
+            Self::BelowTip => write!(
+                f,
+                "the holder's nose cannot sit below the tool tip (projection < 0)"
+            ),
             Self::TooShort { min } => {
-                write!(f, "the gauge length is shorter than the flange and nose need ({min:.2} mm at least)")
+                write!(
+                    f,
+                    "the gauge length is shorter than the flange and nose need ({min:.2} mm at least)"
+                )
             }
             Self::TooLong => write!(f, "the gauge length is longer than {MAX_GAUGE} mm"),
-            Self::Shank { shank_d, takes } => write!(f, "a Ø{shank_d:.3} mm shank does not fit - the holder takes {takes}"),
+            Self::Shank { shank_d, takes } => write!(
+                f,
+                "a Ø{shank_d:.3} mm shank does not fit - the holder takes {takes}"
+            ),
         }
     }
 }

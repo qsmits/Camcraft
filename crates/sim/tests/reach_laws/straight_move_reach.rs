@@ -20,7 +20,12 @@ use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+    let pts = vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
+    ];
     match Loop::new(pts) {
         Ok(l) => l,
         Err(e) => panic!("loop: {e:?}"),
@@ -35,12 +40,25 @@ fn reg(loops: Vec<Loop>) -> Region {
 }
 
 fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
-    Move::new(MoveKind::Feed, Point3::new(a.0, a.1, a.2), Point3::new(b.0, b.1, b.2), Some(500.0))
+    Move::new(
+        MoveKind::Feed,
+        Point3::new(a.0, a.1, a.2),
+        Point3::new(b.0, b.1, b.2),
+        Some(500.0),
+    )
 }
 
 /// A 10 mm cutter with a 10 mm flute under a 24 mm shank.
 fn wide_shank() -> ToolGeom {
-    ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 10.0, shank_radius: 12.0, shank_len: 40.0, holder_radius: 0.0, holder_len: 0.0 }
+    ToolGeom {
+        radius: 5.0,
+        nose_radius: 0.0,
+        flute_len: 10.0,
+        shank_radius: 12.0,
+        shank_len: 40.0,
+        holder_radius: 0.0,
+        holder_len: 0.0,
+    }
 }
 
 /// A 200 x 64 pocket round an island X [90, 110], Y [14, 26] that stands
@@ -64,7 +82,15 @@ fn judge_island(moves: Vec<Move>) -> Vec<Warning> {
         ..Default::default()
     };
     let island = ([90.0, 14.0, 110.0, 26.0], 30.0);
-    verify_after_clearing(&Toolpath { moves, ..Toolpath::default() }, &cx, [0.0, 0.0, 200.0, 64.0], island)
+    verify_after_clearing(
+        &Toolpath {
+            moves,
+            ..Toolpath::default()
+        },
+        &cx,
+        [0.0, 0.0, 200.0, 64.0],
+        island,
+    )
 }
 
 /// A thin stock rib lies inside the current move's future flute sweep.
@@ -118,7 +144,12 @@ fn an_in_kerf_rib_hits_the_shank_in_both_directions() {
         )]);
         assert_eq!(
             long,
-            vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }],
+            vec![Warning::ShankHit {
+                at: 0,
+                part: false,
+                point: None,
+                short_mm: 0.0
+            }],
             "{long:?}"
         );
     }
@@ -176,14 +207,21 @@ fn hidden_in_kerf_stock_hits_the_shank_before_the_flute_clears_it() {
             &cx,
         );
         assert!(
-            w.contains(&Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }),
+            w.contains(&Warning::ShankHit {
+                at: 0,
+                part: false,
+                point: None,
+                short_mm: 0.0
+            }),
             "{w:?}"
         );
     }
 }
 
 fn shank_hits(w: &[Warning]) -> Vec<&Warning> {
-    w.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).collect()
+    w.iter()
+        .filter(|w| matches!(w, Warning::ShankHit { .. }))
+        .collect()
 }
 
 /// The audit reproduction of #4696. The cutter's rim passes 1 mm from the
@@ -193,10 +231,30 @@ fn shank_hits(w: &[Warning]) -> Vec<&Warning> {
 #[test]
 fn audit_f3_shank_only_at_move_end() {
     let w = judge_island(vec![feed((20.0, 32.0, 0.0), (180.0, 32.0, 0.0))]);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })), "{w:?}");
+    assert!(
+        w.iter().any(|w| matches!(
+            w,
+            Warning::ShankHit {
+                at: 0,
+                part: true,
+                ..
+            }
+        )),
+        "{w:?}"
+    );
     // The direction of travel does not change the verdict.
     let w = judge_island(vec![feed((180.0, 32.0, 0.0), (20.0, 32.0, 0.0))]);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })), "{w:?}");
+    assert!(
+        w.iter().any(|w| matches!(
+            w,
+            Warning::ShankHit {
+                at: 0,
+                part: true,
+                ..
+            }
+        )),
+        "{w:?}"
+    );
 }
 
 /// The control of the audit: the move that ends beside the island was
@@ -204,7 +262,16 @@ fn audit_f3_shank_only_at_move_end() {
 #[test]
 fn a_move_that_ends_beside_the_island_reports_once() {
     let w = judge_island(vec![feed((20.0, 32.0, 0.0), (100.0, 32.0, 0.0))]);
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{w:?}");
+    assert_eq!(
+        w,
+        vec![Warning::ShankHit {
+            at: 0,
+            part: true,
+            point: None,
+            short_mm: 0.0
+        }],
+        "{w:?}"
+    );
     let w = judge_island(vec![feed((20.0, 32.0, 0.0), (180.0, 32.0, 0.0))]);
     assert_eq!(shank_hits(&w).len(), 1, "one move, one report: {w:?}");
 }
@@ -221,12 +288,22 @@ fn a_long_move_clear_of_the_island_is_clean() {
 /// verdict on the island: the long move is convicted, as some short move is.
 #[test]
 fn a_long_move_and_its_short_pieces_agree() {
-    let pieces: Vec<Move> =
-        (0..160).map(|k| feed((20.0 + k as f64, 32.0, 0.0), (21.0 + k as f64, 32.0, 0.0))).collect();
+    let pieces: Vec<Move> = (0..160)
+        .map(|k| feed((20.0 + k as f64, 32.0, 0.0), (21.0 + k as f64, 32.0, 0.0)))
+        .collect();
     let short = judge_island(pieces);
-    assert!(short.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{short:?}");
+    assert!(
+        short
+            .iter()
+            .any(|w| matches!(w, Warning::ShankHit { part: true, .. })),
+        "{short:?}"
+    );
     let long = judge_island(vec![feed((20.0, 32.0, 0.0), (180.0, 32.0, 0.0))]);
-    assert!(long.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{long:?}");
+    assert!(
+        long.iter()
+            .any(|w| matches!(w, Warning::ShankHit { part: true, .. })),
+        "{long:?}"
+    );
 }
 
 /// A straight ramp is read at each sample's own Z, not at the Z of its
@@ -235,7 +312,17 @@ fn a_long_move_and_its_short_pieces_agree() {
 #[test]
 fn a_rising_ramp_that_leaves_the_island_low_is_a_shank_hit() {
     let w = judge_island(vec![feed((100.0, 32.0, 0.0), (180.0, 32.0, 25.0))]);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })), "{w:?}");
+    assert!(
+        w.iter().any(|w| matches!(
+            w,
+            Warning::ShankHit {
+                at: 0,
+                part: true,
+                ..
+            }
+        )),
+        "{w:?}"
+    );
 }
 
 /// The twin: this ramp passes the island with the shank's bottom above
@@ -256,12 +343,18 @@ fn a_falling_ramp_that_passes_the_island_high_has_no_shank_hit() {
 fn arc_past_the_island((z0, z1): (f64, f64), n: usize) -> Vec<Move> {
     let at = |f: f64| {
         let t = (240.0 + 60.0 * f).to_radians();
-        (100.0 + 46.0 * t.cos(), 80.0 + 46.0 * t.sin(), z0 + (z1 - z0) * f)
+        (
+            100.0 + 46.0 * t.cos(),
+            80.0 + 46.0 * t.sin(),
+            z0 + (z1 - z0) * f,
+        )
     };
     if n == 0 {
         return vec![feed(at(0.0), at(1.0)).with_arc(Point2::new(100.0, 80.0), true)];
     }
-    (0..n).map(|k| feed(at(k as f64 / n as f64), at((k + 1) as f64 / n as f64))).collect()
+    (0..n)
+        .map(|k| feed(at(k as f64 / n as f64), at((k + 1) as f64 / n as f64)))
+        .collect()
 }
 
 /// #5698: an arc is read at each point's own Z, as a straight move is.
@@ -271,9 +364,23 @@ fn arc_past_the_island((z0, z1): (f64, f64), n: usize) -> Vec<Move> {
 #[test]
 fn a_rising_arc_that_passes_the_island_low_is_a_shank_hit() {
     let chords = judge_island(arc_past_the_island((5.0, 25.0), 64));
-    assert!(chords.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{chords:?}");
+    assert!(
+        chords
+            .iter()
+            .any(|w| matches!(w, Warning::ShankHit { part: true, .. })),
+        "{chords:?}"
+    );
     let arc = judge_island(arc_past_the_island((5.0, 25.0), 0));
-    assert_eq!(arc, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{arc:?}");
+    assert_eq!(
+        arc,
+        vec![Warning::ShankHit {
+            at: 0,
+            part: true,
+            point: None,
+            short_mm: 0.0
+        }],
+        "{arc:?}"
+    );
 }
 
 /// The twin: this arc passes the island with the shank's bottom above
@@ -292,7 +399,16 @@ fn a_falling_arc_that_passes_the_island_high_has_no_shank_hit() {
 #[test]
 fn a_level_arc_past_the_island_is_a_shank_hit() {
     let w = judge_island(arc_past_the_island((15.0, 15.0), 0));
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{w:?}");
+    assert_eq!(
+        w,
+        vec![Warning::ShankHit {
+            at: 0,
+            part: true,
+            point: None,
+            short_mm: 0.0
+        }],
+        "{w:?}"
+    );
 }
 
 /// A degenerate straight move gives no panic and no hang. The non-finite
@@ -316,9 +432,16 @@ fn a_degenerate_long_move_does_not_panic_or_hang() {
 /// under a ledge X [-5, 15], Y [-5, 5], Z [10, 12]. Stock under the ledge
 /// at X (5, 15] is hidden from above.
 fn ledge_part(ledge: bool) -> Vec<Triangle> {
-    let mut f: Vec<Triangle> = cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)).facets.to_vec();
+    let mut f: Vec<Triangle> = cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))
+        .facets
+        .to_vec();
     if ledge {
-        f.extend(cube(Point3::new(-5.0, -5.0, 10.0), Point3::new(15.0, 5.0, 12.0)).facets.iter().cloned());
+        f.extend(
+            cube(Point3::new(-5.0, -5.0, 10.0), Point3::new(15.0, 5.0, 12.0))
+                .facets
+                .iter()
+                .cloned(),
+        );
     }
     f
 }
@@ -333,7 +456,15 @@ fn ledge_part(ledge: bool) -> Vec<Triangle> {
 fn judge_ledge(z: f64, x: f64, ledge: bool) -> Vec<Warning> {
     let outer = reg(vec![sq(-40.0, -40.0, 60.0, 60.0)]);
     let facets = ledge_part(ledge);
-    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 4.0, shank_radius: 6.0, shank_len: 4.0, holder_radius: 1.5, holder_len: 0.0 };
+    let tool = ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 4.0,
+        shank_radius: 6.0,
+        shank_len: 4.0,
+        holder_radius: 1.5,
+        holder_len: 0.0,
+    };
     let cx = VerifyContext {
         region: &outer,
         stock: Some(&outer),
@@ -347,14 +478,35 @@ fn judge_ledge(z: f64, x: f64, ledge: bool) -> Vec<Warning> {
         ..Default::default()
     };
     let moves = vec![feed((x, -25.0, z), (x, 25.0, z))];
-    let stands = if ledge { ([-5.0, -5.0, 15.0, 5.0], 12.0) } else { ([-5.0, -5.0, 5.0, 5.0], 10.0) };
-    verify_after_clearing(&Toolpath { moves, ..Toolpath::default() }, &cx, [-40.0, -40.0, 60.0, 60.0], stands)
+    let stands = if ledge {
+        ([-5.0, -5.0, 15.0, 5.0], 12.0)
+    } else {
+        ([-5.0, -5.0, 5.0, 5.0], 10.0)
+    };
+    verify_after_clearing(
+        &Toolpath {
+            moves,
+            ..Toolpath::default()
+        },
+        &cx,
+        [-40.0, -40.0, 60.0, 60.0],
+        stands,
+    )
 }
 
 #[test]
 fn a_shank_that_passes_under_the_ledge_mid_move_is_a_shank_hit() {
     let w = judge_ledge(0.0, 19.0, true);
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }], "{w:?}");
+    assert_eq!(
+        w,
+        vec![Warning::ShankHit {
+            at: 0,
+            part: false,
+            point: None,
+            short_mm: 0.0
+        }],
+        "{w:?}"
+    );
 }
 
 #[test]

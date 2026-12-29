@@ -32,12 +32,18 @@ fn drawn(state: &State) -> Option<Vec<(f64, f64)>> {
 }
 
 fn shows(h: &H, text: &str) -> bool {
-    library_window(h).query_all_by_label_contains(text).next().is_some()
+    library_window(h)
+        .query_all_by_label_contains(text)
+        .next()
+        .is_some()
 }
 
 /// The footer's one Apply (#8275: the holder had a button of its own).
 fn click_apply_holder(h: &mut H) {
-    super::tool_library_editor::click_window_button(h, crate::egui_app::tool_library_dialog::frame::APPLY);
+    super::tool_library_editor::click_window_button(
+        h,
+        crate::egui_app::tool_library_dialog::frame::APPLY,
+    );
 }
 
 /// #3930: the holder library heads the window's assembly group, and the
@@ -48,10 +54,27 @@ fn the_holder_library_heads_the_assembly_group_not_the_shape_window() {
     let mut h = editor();
     // #4336: the pick is the group's "Holder" row; the group's heading
     // says what it is for.
-    assert!(library_window(&h).query_all_by_label("Holder").next().is_some(), "the pick stands in the window's section");
-    assert!(library_window(&h).query_by_label("Apply holder").is_none(), "one Apply for the whole tool (#8275)");
-    let heading = library_window(&h).get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, crate::egui_app::tool_library_dialog::assembly_group::HEADING).rect();
-    let pick = library_window(&h).query_all_by_label("Holder").map(|n| n.rect()).find(|r| r.top() > heading.top());
+    assert!(
+        library_window(&h)
+            .query_all_by_label("Holder")
+            .next()
+            .is_some(),
+        "the pick stands in the window's section"
+    );
+    assert!(
+        library_window(&h).query_by_label("Apply holder").is_none(),
+        "one Apply for the whole tool (#8275)"
+    );
+    let heading = library_window(&h)
+        .get_by_role_and_label(
+            egui::accesskit::Role::DisclosureTriangle,
+            crate::egui_app::tool_library_dialog::assembly_group::HEADING,
+        )
+        .rect();
+    let pick = library_window(&h)
+        .query_all_by_label("Holder")
+        .map(|n| n.rect())
+        .find(|r| r.top() > heading.top());
     assert!(pick.is_some(), "the picker is under the group heading");
     crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
     h.run_steps(3);
@@ -59,23 +82,48 @@ fn the_holder_library_heads_the_assembly_group_not_the_shape_window() {
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("shape window");
-    for label in ["Stick-out (tip to holder)", "Holder gauge length", "Apply holder"] {
-        assert!(win.query_by_label(label).is_none(), "the shape window has no {label}");
+    for label in [
+        "Stick-out (tip to holder)",
+        "Holder gauge length",
+        "Apply holder",
+    ] {
+        assert!(
+            win.query_by_label(label).is_none(),
+            "the shape window has no {label}"
+        );
     }
-    assert!(win.query_by_label("Body").is_some(), "the Body tab is the default");
-    assert!(win.query_by_label("Import body…").is_some(), "the Body section is behind its tab");
-    assert!(win.query_by_label("Apply profile").is_none(), "the profile table is behind its tab");
+    assert!(
+        win.query_by_label("Body").is_some(),
+        "the Body tab is the default"
+    );
+    assert!(
+        win.query_by_label("Import body…").is_some(),
+        "the Body section is behind its tab"
+    );
+    assert!(
+        win.query_by_label("Apply profile").is_none(),
+        "the profile table is behind its tab"
+    );
 }
 
 #[test]
 fn apply_holder_lands_the_bt30_er20_and_undo_restores() {
     let mut harness = editor();
     pick(&mut harness, "BT30 ER20");
-    assert_eq!(holder(&mut harness).gauge, 60.0, "the entry's own gauge length");
-    assert!(shows(&harness, "BT30 flange Ø46"), "the pick names its flange");
+    assert_eq!(
+        holder(&mut harness).gauge,
+        60.0,
+        "the entry's own gauge length"
+    );
+    assert!(
+        shows(&harness, "BT30 flange Ø46"),
+        "the pick names its flange"
+    );
     assert!(shows(&harness, "ER20 nut Ø35"), "and its nut");
     click_apply_holder(&mut harness);
-    let want = holder_library::find("BT30 ER20").and_then(|e| e.points(55.0, 60.0)).expect("draws");
+    let want = holder_library::find("BT30 ER20")
+        .and_then(|e| e.points(55.0, 60.0))
+        .expect("draws");
     assert_eq!(
         drawn(&harness.state().state),
         Some(want.iter().map(|p| (p.z, p.r)).collect()),
@@ -84,12 +132,27 @@ fn apply_holder_lands_the_bt30_er20_and_undo_restores() {
     );
     let d = holder(&mut harness).clone();
     assert!(d.custom, "the landed holder edits as Custom");
-    assert_eq!(d.library.as_deref(), Some("BT30 ER20"), "the pick survives the landing");
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    assert_eq!(
+        d.library.as_deref(),
+        Some("BT30 ER20"),
+        "the pick survives the landing"
+    );
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Undo);
     harness.run();
     harness.run();
-    assert!(drawn(&harness.state().state).is_none(), "one undo restores the holder cylinder");
-    harness.state_mut().state.pending.push_back(CommandKind::Redo);
+    assert!(
+        drawn(&harness.state().state).is_none(),
+        "one undo restores the holder cylinder"
+    );
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Redo);
     harness.run();
     assert!(drawn(&harness.state().state).is_some(), "redo puts it back");
 }
@@ -98,13 +161,28 @@ fn apply_holder_lands_the_bt30_er20_and_undo_restores() {
 fn a_shank_the_holder_cannot_take_is_refused_by_name() {
     let mut harness = editor();
     pick(&mut harness, "BT30 Weldon 12 mm");
-    assert!(super::tool_library_assembly::reasons::posted_has(&harness, "does not fit"), "the live check names it in the hover text");
+    assert!(
+        super::tool_library_assembly::reasons::posted_has(&harness, "does not fit"),
+        "the live check names it in the hover text"
+    );
     click_apply_holder(&mut harness);
     assert!(drawn(&harness.state().state).is_none(), "nothing lands");
-    assert!(super::tool_library_assembly::reasons::row_has(&harness, "holder not set"), "Apply refuses by name, in the Issues card");
-    assert!(shows(&harness, "Refused - see Issues"), "the window shows the state word");
+    assert!(
+        super::tool_library_assembly::reasons::row_has(&harness, "holder not set"),
+        "Apply refuses by name, in the Issues card"
+    );
+    assert!(
+        shows(&harness, "Refused - see Issues"),
+        "the window shows the state word"
+    );
     let win = library_window(&harness);
-    assert!(win.rect().contains_rect(win.get_by_role_and_label(egui::accesskit::Role::Button, "Apply").rect()), "Apply stays inside the window with an error");
+    assert!(
+        win.rect().contains_rect(
+            win.get_by_role_and_label(egui::accesskit::Role::Button, "Apply")
+                .rect()
+        ),
+        "Apply stays inside the window with an error"
+    );
 }
 
 /// #792 (#800 review): the projection - nose face above the tip -
@@ -115,24 +193,43 @@ fn a_shank_the_holder_cannot_take_is_refused_by_name() {
 fn the_projection_lands_through_apply_holder_and_undoes() {
     let mut harness = editor();
     pick(&mut harness, "ER20 chuck");
-    assert!(shows(&harness, "Stick-out (tip to holder)"), "the projection (stick-out) field stands");
-    assert!(shows(&harness, "straight-shank chuck"), "the pick says what it is");
+    assert!(
+        shows(&harness, "Stick-out (tip to holder)"),
+        "the projection (stick-out) field stands"
+    );
+    assert!(
+        shows(&harness, "straight-shank chuck"),
+        "the pick says what it is"
+    );
     let d = holder(&mut harness).clone();
-    assert_eq!((d.gauge, d.projection), (45.0, 55.0), "entry gauge, tool stickout");
+    assert_eq!(
+        (d.gauge, d.projection),
+        (45.0, 55.0),
+        "entry gauge, tool stickout"
+    );
     holder(&mut harness).projection = 50.0;
     harness.run_steps(2);
     click_apply_holder(&mut harness);
-    let want = holder_library::find("ER20 chuck").and_then(|e| e.points(50.0, 45.0)).expect("draws");
+    let want = holder_library::find("ER20 chuck")
+        .and_then(|e| e.points(50.0, 45.0))
+        .expect("draws");
     assert_eq!(
         drawn(&harness.state().state),
         Some(want.iter().map(|p| (p.z, p.r)).collect()),
         "status: {}",
         harness.state().state.status
     );
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::Undo);
     harness.run();
     harness.run();
-    assert!(drawn(&harness.state().state).is_none(), "one undo restores the holder cylinder");
+    assert!(
+        drawn(&harness.state().state).is_none(),
+        "one undo restores the holder cylinder"
+    );
 }
 
 /// #794: the Library holder list carries the Tormach TTS holders, and a
@@ -142,7 +239,10 @@ fn the_projection_lands_through_apply_holder_and_undoes() {
 fn the_picker_lists_the_tts_holders_and_names_the_collar() {
     let mut harness = editor();
     library_window(&harness)
-        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("choose a holder"))
+        .get_by(|n| {
+            n.role() == egui::accesskit::Role::ComboBox
+                && n.value().as_deref() == Some("choose a holder")
+        })
         .click();
     harness.run();
     harness.run();
@@ -151,12 +251,18 @@ fn the_picker_lists_the_tts_holders_and_names_the_collar() {
     }
     // #2018: one Weldon row for the taper, not one for each bore.
     for n in ["TTS Weldon 3/8 in", "TTS Weldon 1/2 in", "TTS Weldon 6 mm"] {
-        assert!(harness.query_by_label(n).is_none(), "{n} is not a row of its own");
+        assert!(
+            harness.query_by_label(n).is_none(),
+            "{n} is not a row of its own"
+        );
     }
     pick(&mut harness, "TTS ER20");
     let d = holder(&mut harness).clone();
     assert_eq!((d.library.as_deref(), d.gauge), (Some("TTS ER20"), 52.0));
-    assert!(shows(&harness, "TTS collar Ø38.1"), "the pick names its collar");
+    assert!(
+        shows(&harness, "TTS collar Ø38.1"),
+        "the pick names its collar"
+    );
     assert!(shows(&harness, "ER20 nut Ø35"), "and its nut");
 }
 
@@ -170,9 +276,14 @@ fn one_weldon_row_for_each_taper_takes_the_bore_of_the_shank() {
     pick(&mut harness, "BT40 Weldon");
     let d = holder(&mut harness).clone();
     assert_eq!((d.library.as_deref(), d.gauge), (Some("BT40 Weldon"), 63.0));
-    assert!(shows(&harness, "Weldon bore Ø8.00, body Ø28.00"), "the bore of the shank");
+    assert!(
+        shows(&harness, "Weldon bore Ø8.00, body Ø28.00"),
+        "the bore of the shank"
+    );
     click_apply_holder(&mut harness);
-    let want = holder_library::find("BT40 Weldon 8 mm").and_then(|e| e.points(55.0, 63.0)).expect("draws");
+    let want = holder_library::find("BT40 Weldon 8 mm")
+        .and_then(|e| e.points(55.0, 63.0))
+        .expect("draws");
     assert_eq!(
         drawn(&harness.state().state),
         Some(want.iter().map(|p| (p.z, p.r)).collect()),
@@ -181,13 +292,25 @@ fn one_weldon_row_for_each_taper_takes_the_bore_of_the_shank() {
     );
     // The list: one Weldon row for each taper, none for each bore.
     library_window(&harness)
-        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("BT40 Weldon"))
+        .get_by(|n| {
+            n.role() == egui::accesskit::Role::ComboBox
+                && n.value().as_deref() == Some("BT40 Weldon")
+        })
         .click();
     harness.run();
     harness.run();
     for t in ["BT30", "BT40", "CAT40", "TTS"] {
-        assert!(harness.query_all_by_label(&format!("{t} Weldon")).count() >= 1, "{t} has a Weldon row");
+        assert!(
+            harness.query_all_by_label(&format!("{t} Weldon")).count() >= 1,
+            "{t} has a Weldon row"
+        );
     }
-    assert!(harness.query_by_label("BT40 Weldon 10 mm").is_none(), "no row for each bore");
-    assert!(harness.query_by_label("BT30 Weldon 6 mm").is_none(), "no row for each bore");
+    assert!(
+        harness.query_by_label("BT40 Weldon 10 mm").is_none(),
+        "no row for each bore"
+    );
+    assert!(
+        harness.query_by_label("BT30 Weldon 6 mm").is_none(),
+        "no row for each bore"
+    );
 }

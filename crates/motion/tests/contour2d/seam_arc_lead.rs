@@ -17,7 +17,12 @@ use camcraft_motion::verify::crossed_pairs;
 /// A `w` x `h` pocket outline with corner fillets of radius `rc`, each
 /// fillet tessellated into `n` chords (a made-up part).
 fn rounded(w: f64, h: f64, rc: f64, n: usize) -> Vec<Point2> {
-    let corners = [(w - rc, rc, -90.0), (w - rc, h - rc, 0.0), (rc, h - rc, 90.0), (rc, rc, 180.0_f64)];
+    let corners = [
+        (w - rc, rc, -90.0),
+        (w - rc, h - rc, 0.0),
+        (rc, h - rc, 90.0),
+        (rc, rc, 180.0_f64),
+    ];
     let mut v = Vec::new();
     for (cx, cy, a0) in corners {
         for k in 0..=n {
@@ -31,7 +36,9 @@ fn rounded(w: f64, h: f64, rc: f64, n: usize) -> Vec<Point2> {
 /// `pts` turned `deg` degrees about Z (the work frame turn of the report).
 fn turned(pts: &[Point2], deg: f64) -> Vec<Point2> {
     let (s, c) = deg.to_radians().sin_cos();
-    pts.iter().map(|q| Point2::new(q.x * c - q.y * s, q.x * s + q.y * c)).collect()
+    pts.iter()
+        .map(|q| Point2::new(q.x * c - q.y * s, q.x * s + q.y * c))
+        .collect()
 }
 
 fn params(tool: f64, climb: bool) -> ContourParams {
@@ -71,7 +78,11 @@ fn a_shrunk_arc_lead_at_a_tight_corner_seam_does_not_cross_its_ring() {
     // 12-chord R3.2 corner on a 40 x 25 pocket shrank it to 0.0625 mm.
     // After it: no size crosses there, so the ring starts mid-run on a
     // straight wall instead (the lead room's reseat), named in the notes.
-    let cases = [(30.0, 20.0, 3.2, 3, 6.0), (30.0, 20.0, 4.0, 3, 8.0), (40.0, 25.0, 3.2, 12, 6.0)];
+    let cases = [
+        (30.0, 20.0, 3.2, 3, 6.0),
+        (30.0, 20.0, 4.0, 3, 8.0),
+        (40.0, 25.0, 3.2, 12, 6.0),
+    ];
     for (w, h, rc, n, tool) in cases {
         for deg in [0.0, -90.0, 90.0] {
             for climb in [true, false] {
@@ -84,7 +95,11 @@ fn a_shrunk_arc_lead_at_a_tight_corner_seam_does_not_cross_its_ring() {
                     "{w}x{h} R{rc}/{n} Ø{tool} turned {deg} climb {climb}: feeds cross {crossed:?}\nnotes {:?}",
                     t.notes
                 );
-                assert!(t.notes.iter().any(|m| m.starts_with("lead:")), "the moved or shrunk lead is named: {:?}", t.notes);
+                assert!(
+                    t.notes.iter().any(|m| m.starts_with("lead:")),
+                    "the moved or shrunk lead is named: {:?}",
+                    t.notes
+                );
             }
         }
     }

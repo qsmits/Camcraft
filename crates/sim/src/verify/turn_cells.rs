@@ -77,7 +77,11 @@ pub(super) fn cell_count(reach: f64, rate: f64) -> usize {
 pub(super) fn cell_count_for(reach: f64, rate: f64, sag: f64, cap: usize) -> usize {
     let cap = cap.max(1);
     let want = rate * (reach / (8.0 * sag)).sqrt();
-    if want.is_finite() { (want.ceil() as usize).clamp(1, cap) } else { cap }
+    if want.is_finite() {
+        (want.ceil() as usize).clamp(1, cap)
+    } else {
+        cap
+    }
 }
 
 /// Law (c)'s column for one band at one pose, tip-relative: (offset,
@@ -87,12 +91,19 @@ fn column(a: [f64; 3], above: f64, band_r: f64, band_len: f64) -> ((f64, f64), f
     let mid = above + band_len * 0.5;
     let spread = (band_len * 0.5) * a[0].hypot(a[1]);
     let (za, zb) = (above * a[2], (above + band_len) * a[2]);
-    ((mid * a[0], mid * a[1]), band_r + spread, za.min(zb) - super::tilt_band::rim_dip(&a, band_r))
+    (
+        (mid * a[0], mid * a[1]),
+        band_r + spread,
+        za.min(zb) - super::tilt_band::rim_dip(&a, band_r),
+    )
 }
 
 /// The lowest end station over the tip and the rim sine at one pose.
 fn station_and_sine(a: [f64; 3], above: f64, band_len: f64) -> (f64, f64) {
-    ((above * a[2]).min((above + band_len) * a[2]), super::tilt_band::rim_sine(&a))
+    (
+        (above * a[2]).min((above + band_len) * a[2]),
+        super::tilt_band::rim_sine(&a),
+    )
 }
 
 /// Push the cells of one band `(above, radius, length)` over the tip
@@ -115,7 +126,17 @@ pub(super) fn push_cells(
     grow: f64,
     floors: &[(f64, f64)],
 ) {
-    push_cells_with(out, pieces, from, to, (above, band_r, band_len), r, grow, (SAG, MAX_CELLS), floors);
+    push_cells_with(
+        out,
+        pieces,
+        from,
+        to,
+        (above, band_r, band_len),
+        r,
+        grow,
+        (SAG, MAX_CELLS),
+        floors,
+    );
 }
 
 /// [`push_cells`] under a stated `(sag, cap)` cell budget, the span
@@ -137,12 +158,19 @@ pub(super) fn push_cells_with(
         return 0;
     }
     let reach = above.abs().max((above + band_len).abs());
-    let rate: f64 = (0..3).map(|k| (to[k] - from[k]).abs()).sum::<f64>().to_radians();
+    let rate: f64 = (0..3)
+        .map(|k| (to[k] - from[k]).abs())
+        .sum::<f64>()
+        .to_radians();
     let n = cell_count_for(reach, rate, sag_budget, cap);
     let w = rate / n as f64;
     // Non-finite letters cannot be bounded: the widest sag there is
     // (the axis is a unit vector, so no chord is off by more than 2).
-    let kappa = if w.is_finite() { (w * w / 8.0).min(2.0) } else { 2.0 };
+    let kappa = if w.is_finite() {
+        (w * w / 8.0).min(2.0)
+    } else {
+        2.0
+    };
     let sag = reach * kappa;
     for j in 0..n {
         let (g0, g1) = (j as f64 / n as f64, (j + 1) as f64 / n as f64);
@@ -157,18 +185,32 @@ pub(super) fn push_cells_with(
         // The rim dips by R·sin θ (#1303); over the cell the axis's
         // horizontal part strays from its chord by kappa at most, so
         // sin θ stays under the larger end's sine plus kappa.
-        let ((l0, s0), (l1, s1)) = (station_and_sine(a0, above, band_len), station_and_sine(a1, above, band_len));
+        let ((l0, s0), (l1, s1)) = (
+            station_and_sine(a0, above, band_len),
+            station_and_sine(a1, above, band_len),
+        );
         let dip = band_r * (s0.max(s1) + kappa).min(1.0);
         let b = if upright { above } else { l0.min(l1) - dip } - sag;
         // #1303's span floor at every sampled pose this cell holds.
-        let b = floors.iter().filter(|&&(g, _)| g0 <= g && g <= g1).fold(b, |b, &(_, f)| b.min(f));
+        let b = floors
+            .iter()
+            .filter(|&&(g, _)| g0 <= g && g <= g1)
+            .fold(b, |b, &(_, f)| b.min(f));
         // The highest the bottom stands at any pose of the cell: each
         // end station is `axis.z` times a length within `reach`, so it
         // strays from the chord of its end values by `sag` at most, and
         // the rim's dip only lowers it. Unbounded when not a number.
         let ends = |len: f64| (len * a0[2]).max(len * a1[2]);
-        let b_hi = if upright { above } else { ends(above).min(ends(above + band_len)) } + sag;
-        let rise = if b_hi - b >= 0.0 { b_hi - b } else { f64::INFINITY };
+        let b_hi = if upright {
+            above
+        } else {
+            ends(above).min(ends(above + band_len))
+        } + sag;
+        let rise = if b_hi - b >= 0.0 {
+            b_hi - b
+        } else {
+            f64::INFINITY
+        };
         let rad = [r0 + grow + sag + 1e-9, r1 + grow + sag + 1e-9];
         let flanks = flanks(o0, o1, rad);
         for (p, q) in pieces {
@@ -274,7 +316,10 @@ impl Cell {
         for i in 0..=stations {
             let s = i as f64 / stations as f64;
             let t = (self.t0.x + self.d.0 * s, self.t0.y + self.d.1 * s);
-            let mid = ((self.o[0].0 + self.o[1].0) * 0.5, (self.o[0].1 + self.o[1].1) * 0.5);
+            let mid = (
+                (self.o[0].0 + self.o[1].0) * 0.5,
+                (self.o[0].1 + self.o[1].1) * 0.5,
+            );
             out.push(Point2::new(t.0 + mid.0, t.1 + mid.1));
             for k in 0..2 {
                 let (c, rad) = ((t.0 + self.o[k].0, t.1 + self.o[k].1), self.r[k]);
@@ -282,7 +327,10 @@ impl Cell {
                 for f in [0.25, 0.5, 0.75, 1.0] {
                     for j in 0..PROBE_RING {
                         let a = std::f64::consts::TAU * j as f64 / PROBE_RING as f64;
-                        out.push(Point2::new(c.0 + f * rad * a.cos(), c.1 + f * rad * a.sin()));
+                        out.push(Point2::new(
+                            c.0 + f * rad * a.cos(),
+                            c.1 + f * rad * a.sin(),
+                        ));
                     }
                 }
             }
@@ -312,7 +360,12 @@ impl Cell {
     /// the first `true` ends the walk and is returned. The overhang
     /// backstop's reading (#1316): hidden stock is not monotone in the
     /// plane, so it is asked over the whole range, never at one end.
-    pub(super) fn heights_over(&self, q: Point2, kerf2: f64, hit: &mut dyn FnMut(f64, f64) -> bool) -> bool {
+    pub(super) fn heights_over(
+        &self,
+        q: Point2,
+        kerf2: f64,
+        hit: &mut dyn FnMut(f64, f64) -> bool,
+    ) -> bool {
         let z = |s: f64| self.z0 + (self.z1 - self.z0) * s;
         self.stretches(q, kerf2)
             .into_iter()
@@ -334,7 +387,11 @@ impl Cell {
             }
         };
         for k in 0..2 {
-            join(span((p.0 - self.o[k].0, p.1 - self.o[k].1), back, self.r[k] * self.r[k]));
+            join(span(
+                (p.0 - self.o[k].0, p.1 - self.o[k].1),
+                back,
+                self.r[k] * self.r[k],
+            ));
         }
         if let Some(planes) = &self.flanks {
             join(clip(p, back, planes));

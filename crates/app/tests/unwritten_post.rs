@@ -20,7 +20,8 @@ fn face(cut_z: f64) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -38,18 +39,39 @@ fn face(cut_z: f64) -> OpParams {
 fn one_face() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 20.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, stock.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog entry");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("catalog tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("catalog tool"),
+    );
     let cmd = CreateOperation::new(&world, "Face1", "EM-0600-4FL", SrcRef::Stock, face(19.5));
     history.execute(&world, cmd.expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "Face1").expect("generate"),
+    );
     (world, history)
 }
 
 fn temp(tag: &str, ext: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("camcraft-unwritten-{tag}-{}.{ext}", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "camcraft-unwritten-{tag}-{}.{ext}",
+        std::process::id()
+    ))
 }
 
 #[test]
@@ -60,7 +82,10 @@ fn the_unwritten_post_is_the_written_program_byte_for_byte() {
     let on_disk = std::fs::read_to_string(&path).expect("the program file");
     let _ = std::fs::remove_file(&path);
     let held = posting::post_setup_unwritten(&world).expect("the same gate passes");
-    assert_eq!(held.program, on_disk, "the download is what the desktop writes");
+    assert_eq!(
+        held.program, on_disk,
+        "the download is what the desktop writes"
+    );
     assert_eq!(held.program, written.program);
     assert_eq!((held.ops, held.lines), (written.ops, written.lines));
 }

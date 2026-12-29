@@ -5,8 +5,8 @@
 //! (`StockEye::new_async`). Provenance: our own code over std threads and
 //! the public wgpu docs (`Device` is `Send + Sync + Clone` on native).
 
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui_wgpu::wgpu;
 use winit::window::Window;
@@ -17,7 +17,11 @@ pub(super) type EyeRx = Receiver<Result<StockEye, String>>;
 
 /// Build the eye on a new thread; ask `window` for a frame when it is done.
 /// `None` when the thread cannot start: the shell then builds it here.
-pub(super) fn spawn(device: wgpu::Device, format: wgpu::TextureFormat, window: Arc<Window>) -> Option<EyeRx> {
+pub(super) fn spawn(
+    device: wgpu::Device,
+    format: wgpu::TextureFormat,
+    window: Arc<Window>,
+) -> Option<EyeRx> {
     let (tx, rx) = channel();
     std::thread::Builder::new()
         .name("stock-eye".into())
@@ -36,7 +40,9 @@ pub(super) fn take(rx: &mut Option<EyeRx>) -> Option<Result<StockEye, String>> {
     let got = match rx.as_ref()?.try_recv() {
         Ok(r) => Some(r),
         Err(TryRecvError::Empty) => return None,
-        Err(TryRecvError::Disconnected) => Some(Err("the stock eye thread ended without a result".to_owned())),
+        Err(TryRecvError::Disconnected) => {
+            Some(Err("the stock eye thread ended without a result".to_owned()))
+        }
     };
     *rx = None;
     got
@@ -51,7 +57,10 @@ mod tests {
         let (_tx, rx) = channel::<Result<StockEye, String>>();
         let mut slot = Some(rx);
         assert!(take(&mut slot).is_none());
-        assert!(slot.is_some(), "an empty channel must be polled again on the next frame");
+        assert!(
+            slot.is_some(),
+            "an empty channel must be polled again on the next frame"
+        );
     }
 
     #[test]

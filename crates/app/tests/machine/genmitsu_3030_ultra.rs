@@ -105,7 +105,12 @@ fn the_3030_ultra_tool_change_is_a_stop_after_a_lift_in_the_work_offset() {
 #[test]
 fn the_3030_ultra_feed_ceiling_is_2000_mm_per_min_on_each_move() {
     let m = shipped();
-    for d in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [3.0, 4.0, -1.0]] {
+    for d in [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, -1.0],
+        [3.0, 4.0, -1.0],
+    ] {
         assert_eq!(m.feed_ceiling(d), Some(2000.0), "{d:?}");
     }
 }

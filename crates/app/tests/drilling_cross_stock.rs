@@ -73,14 +73,16 @@ fn op() -> Operation {
             plunge_feed: 80.0,
             holes: vec![],
             cross: holes(),
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(),
+            deep_peck: None,
         },
         stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     }
 }
 
@@ -92,7 +94,12 @@ fn world_with(word: &str, stock: Option<(StockShape, f64)>) -> (World, History) 
 
 /// `world_with` with the bar (and its stock) centred on `at`, and the
 /// catalog DR-0400 re-ground by `grind` (a wider drill, a fatter shank).
-fn world_on(word: &str, stock: Option<(StockShape, f64)>, at: (f64, f64), grind: impl Fn(&mut Tool)) -> (World, History) {
+fn world_on(
+    word: &str,
+    stock: Option<(StockShape, f64)>,
+    at: (f64, f64),
+    grind: impl Fn(&mut Tool),
+) -> (World, History) {
     world_part(word, stock, at, grind, bar(PART_R, &holes()))
 }
 
@@ -107,20 +114,45 @@ fn world_part(
     let world = new_world();
     let mut history = History::default();
     if let Some((shape, z0)) = stock {
-        let at = Location { pos: Point3::new(at.0, at.1, z0), rot: IDENTITY_Q };
+        let at = Location {
+            pos: Point3::new(at.0, at.1, z0),
+            rot: IDENTITY_Q,
+        };
         history.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
     }
-    let m = Machine { model: format!("TestBench {word}"), kind: Some(word.into()), axes: rotaries(), ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog entry");
+    let m = Machine {
+        model: format!("TestBench {word}"),
+        kind: Some(word.into()),
+        axes: rotaries(),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"),
+    );
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0400")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     // A long-series flute (issue #84's reach law): the mouths on the raw
     // bar stand 16-24 mm above their floors, past the jobber's 12 mm.
     tool.flute_len = 30.0;
     grind(&mut tool);
-    history.execute(&world, AddTool::new(&world, "DR-0400", tool).expect("catalog tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0400", tool).expect("catalog tool"),
+    );
     let shift = |p: Point3| Point3::new(p.x + at.0, p.y + at.1, p.z);
-    let moved = part.facets.iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))).collect();
-    history.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(moved)));
+    let moved = part
+        .facets
+        .iter()
+        .map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c)))
+        .collect();
+    history.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(moved)),
+    );
     (world, history)
 }
 
@@ -128,20 +160,39 @@ fn world_part(
 /// poses ask for - so the machine-limits clause passes and the post
 /// gate's verdict on the rapids is the collision laws' own.
 fn rotaries() -> Vec<AxisLimits> {
-    let r = |name: &str, axis: [f64; 3]| AxisLimits { name: name.into(), rotary: true, axis: Some(axis), ..Default::default() };
-    vec![r("A", [1.0, 0.0, 0.0]), r("B", [0.0, 1.0, 0.0]), r("C", [0.0, 0.0, 1.0])]
+    let r = |name: &str, axis: [f64; 3]| AxisLimits {
+        name: name.into(),
+        rotary: true,
+        axis: Some(axis),
+        ..Default::default()
+    };
+    vec![
+        r("A", [1.0, 0.0, 0.0]),
+        r("B", [0.0, 1.0, 0.0]),
+        r("C", [0.0, 0.0, 1.0]),
+    ]
 }
 
 /// The raw r20 bar over the part's own Z span.
 fn raw_bar() -> Option<(StockShape, f64)> {
-    Some((StockShape::Cylinder { diameter: 2.0 * STOCK_R, height: 40.0 }, -20.0))
+    Some((
+        StockShape::Cylinder {
+            diameter: 2.0 * STOCK_R,
+            height: 40.0,
+        },
+        -20.0,
+    ))
 }
 
 /// Closest approach of a segment to the spindle (world Z) in XY.
 fn approach(a: Point3, b: Point3) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll <= 0.0 { 0.0 } else { (-(a.x * dx + a.y * dy) / ll).clamp(0.0, 1.0) };
+    let t = if ll <= 0.0 {
+        0.0
+    } else {
+        (-(a.x * dx + a.y * dy) / ll).clamp(0.0, 1.0)
+    };
     (a.x + t * dx).hypot(a.y + t * dy)
 }
 
@@ -179,15 +230,25 @@ fn a_cross_drill_on_raw_stock_wider_than_the_part_hops_outside_the_stock() {
         let (world, _h) = world_with(word, raw_bar());
         let (t, tw) = operation::generate(&world, &op(), "")
             .unwrap_or_else(|e| panic!("{word}: the raw-stock cross drill generates: {e}"));
-        assert!(!tw.iter().any(|w| w.blocks_post()), "{word}: a clear raw-stock cross drill is convicted: {tw:?}");
+        assert!(
+            !tw.iter().any(|w| w.blocks_post()),
+            "{word}: a clear raw-stock cross drill is convicted: {tw:?}"
+        );
         let floor = rapid_floor(&t);
-        let first = t.moves.first().map(|m| m.from.x.hypot(m.from.y)).unwrap_or(0.0);
+        let first = t
+            .moves
+            .first()
+            .map(|m| m.from.x.hypot(m.from.y))
+            .unwrap_or(0.0);
         // The drill's rim (d/2 = 2), not only its centre line, stays out.
         assert!(
             floor >= STOCK_R + 2.0 - 1e-9,
             "{word}: a rapid reaches r {floor:.3}, the r2 rim inside the r{STOCK_R} raw stock"
         );
-        assert!(first >= STOCK_R + 5.0 - 1e-9, "{word}: the clearance stands off the stock: {first:.3}");
+        assert!(
+            first >= STOCK_R + 5.0 - 1e-9,
+            "{word}: the clearance stands off the stock: {first:.3}"
+        );
     }
 }
 
@@ -198,10 +259,19 @@ fn a_cross_drill_with_the_stock_equal_to_the_part_drills_the_part_only_chain() {
         let (plain, pw) = operation::generate(&world, &op(), "")
             .unwrap_or_else(|e| panic!("{word}: the part-only cross drill generates: {e}"));
         // Issue #80: the clear chain is not convicted on either machine.
-        assert!(!pw.iter().any(|w| w.blocks_post()), "{word}: a clear cross drill is convicted: {pw:?}");
+        assert!(
+            !pw.iter().any(|w| w.blocks_post()),
+            "{word}: a clear cross drill is convicted: {pw:?}"
+        );
         // The stock modeled as the part itself (stock from model).
         let (world, mut history) = world_with(word, None);
-        let same = SetStock::new(&world, StockShape::FromModel { source: "bar".into() }, Location::default());
+        let same = SetStock::new(
+            &world,
+            StockShape::FromModel {
+                source: "bar".into(),
+            },
+            Location::default(),
+        );
         history.execute(&world, same.expect("stock from the part"));
         let (t, _) = operation::generate(&world, &op(), "")
             .unwrap_or_else(|e| panic!("{word}: the stock==part cross drill generates: {e}"));
@@ -212,7 +282,10 @@ fn a_cross_drill_with_the_stock_equal_to_the_part_drills_the_part_only_chain() {
                 "{word}: move {i} reads {q:?}, the part-only chain {p:?}"
             );
         }
-        assert!(rapid_floor(&t) >= PART_R - 1e-9, "{word}: the part-only chain hops outside the part");
+        assert!(
+            rapid_floor(&t) >= PART_R - 1e-9,
+            "{word}: the part-only chain hops outside the part"
+        );
     }
 }
 
@@ -233,7 +306,10 @@ fn a_station_change_with_mouths_off_their_centre_lines_hops_clear() {
         floor_d: -3.0,
         through: false,
     };
-    let pair = vec![h(8.0, -6.0, Point3::new(-1.0, 0.0, 0.0)), h(-6.0, 8.0, Point3::new(0.0, -1.0, 0.0))];
+    let pair = vec![
+        h(8.0, -6.0, Point3::new(-1.0, 0.0, 0.0)),
+        h(-6.0, 8.0, Point3::new(0.0, -1.0, 0.0)),
+    ];
     for word in ["lathe", "mill-turn"] {
         // The pair modelled in the bar (the #117 part law reads the model).
         let (world, _h) = world_part(word, None, (0.0, 0.0), |_| {}, bar(PART_R, &pair));
@@ -241,9 +317,13 @@ fn a_station_change_with_mouths_off_their_centre_lines_hops_clear() {
         if let OpParams::Drill { cross, .. } = &mut o.params {
             *cross = pair.clone();
         }
-        let (t, w) = operation::generate(&world, &o, "")
-            .unwrap_or_else(|e| panic!("{word}: the off-centre pair must hop clear, not refuse: {e}"));
-        assert!(!w.iter().any(|w| w.blocks_post()), "{word}: the off-centre pair is convicted: {w:?}");
+        let (t, w) = operation::generate(&world, &o, "").unwrap_or_else(|e| {
+            panic!("{word}: the off-centre pair must hop clear, not refuse: {e}")
+        });
+        assert!(
+            !w.iter().any(|w| w.blocks_post()),
+            "{word}: the off-centre pair is convicted: {w:?}"
+        );
         let floor = rapid_floor(&t);
         assert!(
             floor >= PART_R + 2.0 - 1e-9,
@@ -262,18 +342,39 @@ fn re_sizing_the_raw_stock_stales_the_cross_drill_and_the_post_refuses_it() {
     let o = op();
     let create = CreateOperation::new(&world, "CD1", "DR-0400", o.src.clone(), o.params.clone());
     history.execute(&world, create.expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "CD1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "CD1").expect("generate"),
+    );
     let status = || operation::status_of(&world, &model::find_by_name(&world, "CD1").expect("op"));
-    assert_eq!(status(), OpStatus::Ok, "the raw-stock cross drill generates fresh");
+    assert_eq!(
+        status(),
+        OpStatus::Ok,
+        "the raw-stock cross drill generates fresh"
+    );
     let path = std::env::temp_dir().join(format!("camcraft-77-{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_ok(), "the clear chain posts: {:?}", posted.err());
     // A wider raw bar after generation: the cached hops stand inside it.
-    let wider = Location { pos: Point3::new(0.0, 0.0, -20.0), rot: IDENTITY_Q };
-    let set = SetStock::new(&world, StockShape::Cylinder { diameter: 60.0, height: 40.0 }, wider);
+    let wider = Location {
+        pos: Point3::new(0.0, 0.0, -20.0),
+        rot: IDENTITY_Q,
+    };
+    let set = SetStock::new(
+        &world,
+        StockShape::Cylinder {
+            diameter: 60.0,
+            height: 40.0,
+        },
+        wider,
+    );
     history.execute(&world, set.expect("wider stock"));
-    assert_eq!(status(), OpStatus::Stale, "the stock the standoffs read moved");
+    assert_eq!(
+        status(),
+        OpStatus::Stale,
+        "the stock the standoffs read moved"
+    );
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     let e = posted.err().map(|e| e.to_string()).unwrap_or_default();
@@ -285,13 +386,25 @@ fn re_sizing_the_raw_stock_stales_the_cross_drill_and_the_post_refuses_it() {
 
 /// One hole on `dir`'s station at `origin`, 3 mm deep.
 fn one(origin: Point3, dir: Point3) -> CrossHole {
-    CrossHole { origin, dir, radius: 3.0, entry_d: 0.0, floor_d: -3.0, through: false }
+    CrossHole {
+        origin,
+        dir,
+        radius: 3.0,
+        entry_d: 0.0,
+        floor_d: -3.0,
+        through: false,
+    }
 }
 
 /// `op()` with `cross` and the clearance plane `clear` mm above Top Z.
 fn op_with(cross: Vec<CrossHole>, clear: f64) -> Operation {
     let mut o = op();
-    if let OpParams::Drill { cross: c, clearance_z, .. } = &mut o.params {
+    if let OpParams::Drill {
+        cross: c,
+        clearance_z,
+        ..
+    } = &mut o.params
+    {
         *c = cross;
         *clearance_z = Height::fixed(20.0 + clear);
     }
@@ -307,7 +420,10 @@ fn op_with(cross: Vec<CrossHole>, clear: f64) -> Operation {
 /// raw bar at rapid speed. Now the mouth is where the edge meets it.
 #[test]
 fn an_off_centre_hole_s_drill_edge_stays_outside_the_raw_stock_on_the_approach() {
-    let hole = one(Point3::new((PART_R * PART_R - 81.0).sqrt(), 9.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
+    let hole = one(
+        Point3::new((PART_R * PART_R - 81.0).sqrt(), 9.0, 0.0),
+        Point3::new(-1.0, 0.0, 0.0),
+    );
     for word in ["lathe", "mill-turn"] {
         // The r20 raw bar sets every standoff; the hole (y 6..12) would
         // be a notch in the r10 bar, so the part is an r5 core it never
@@ -319,10 +435,17 @@ fn an_off_centre_hole_s_drill_edge_stays_outside_the_raw_stock_on_the_approach()
         let (world, _h) = world_part(word, raw_bar(), (0.0, 0.0), grind, bar(5.0, &[]));
         let (t, _) = operation::generate(&world, &op_with(vec![hole], 1.0), "")
             .unwrap_or_else(|e| panic!("{word}: the off-centre hole drills: {e}"));
-        let entry = t.moves.iter().position(|m| m.kind == MoveKind::Plunge).map(|i| t.moves[i].from);
+        let entry = t
+            .moves
+            .iter()
+            .position(|m| m.kind == MoveKind::Plunge)
+            .map(|i| t.moves[i].from);
         let entry = entry.unwrap_or_else(|| panic!("{word}: the chain plunges"));
         let edge = entry.x.hypot(entry.y.abs() - 3.0);
-        assert!(edge >= STOCK_R - 1e-9, "{word}: the drill's edge stands at r{edge:.3} inside the r{STOCK_R} raw bar");
+        assert!(
+            edge >= STOCK_R - 1e-9,
+            "{word}: the drill's edge stands at r{edge:.3} inside the r{STOCK_R} raw bar"
+        );
     }
 }
 
@@ -337,8 +460,16 @@ fn the_end_face_swing_clears_a_shank_wider_than_the_drill() {
         one(Point3::new(PART_R, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)),
         one(Point3::new(-PART_R, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)),
     ];
-    let cross: Vec<CrossHole> = cross.into_iter().map(|h| CrossHole { radius: 1.5, ..h }).collect();
-    for (word, stock) in [("lathe", None), ("mill-turn", None), ("lathe", raw_bar()), ("mill-turn", raw_bar())] {
+    let cross: Vec<CrossHole> = cross
+        .into_iter()
+        .map(|h| CrossHole { radius: 1.5, ..h })
+        .collect();
+    for (word, stock) in [
+        ("lathe", None),
+        ("mill-turn", None),
+        ("lathe", raw_bar()),
+        ("mill-turn", raw_bar()),
+    ] {
         let grind = |t: &mut Tool| {
             t.diameter = 3.0;
             t.shank_d = 6.0;
@@ -346,10 +477,21 @@ fn the_end_face_swing_clears_a_shank_wider_than_the_drill() {
         let (world, _h) = world_part(word, stock, (0.0, 0.0), grind, bar(PART_R, &cross));
         let (t, _) = operation::generate(&world, &op_with(cross.clone(), 0.0), "")
             .unwrap_or_else(|e| panic!("{word}: the opposite pair drills: {e}"));
-        let swing = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && m.from.z.min(m.to.z) > 20.0);
-        let low = swing.map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min);
-        assert!(low.is_finite(), "{word}: the opposite pair swings over the end face");
-        assert!(low >= 20.0 + 3.0 - 1e-9, "{word}: the swing at z {low:.3} puts the r3 shank into the z20 end face");
+        let swing = t
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Rapid && m.from.z.min(m.to.z) > 20.0);
+        let low = swing
+            .map(|m| m.from.z.min(m.to.z))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            low.is_finite(),
+            "{word}: the opposite pair swings over the end face"
+        );
+        assert!(
+            low >= 20.0 + 3.0 - 1e-9,
+            "{word}: the swing at z {low:.3} puts the r3 shank into the z20 end face"
+        );
     }
 }
 
@@ -363,13 +505,32 @@ fn the_end_face_swing_clears_a_shank_wider_than_the_drill() {
 #[test]
 fn a_box_stock_and_an_off_origin_spindle_stand_off_the_raw_stock_plus_the_rim() {
     use camcraft_app::commands::SetWcsOrigin;
-    let boxed = Some((StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 }, -20.0));
-    let wide = Some((StockShape::Cylinder { diameter: 60.0, height: 40.0 }, -20.0));
+    let boxed = Some((
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 40.0,
+        },
+        -20.0,
+    ));
+    let wide = Some((
+        StockShape::Cylinder {
+            diameter: 60.0,
+            height: 40.0,
+        },
+        -20.0,
+    ));
     let at = (37.0, -12.0);
     for word in ["lathe", "mill-turn"] {
-        for (stock, (ox, oy), raw, face) in [(boxed.clone(), (0.0, 0.0), 800.0_f64.sqrt(), 20.0), (wide.clone(), at, 30.0, 30.0)] {
+        for (stock, (ox, oy), raw, face) in [
+            (boxed.clone(), (0.0, 0.0), 800.0_f64.sqrt(), 20.0),
+            (wide.clone(), at, 30.0, 30.0),
+        ] {
             let (world, mut history) = world_on(word, stock, (ox, oy), |_| {});
-            let g54 = Location { pos: Point3::new(ox, oy, 0.0), rot: IDENTITY_Q };
+            let g54 = Location {
+                pos: Point3::new(ox, oy, 0.0),
+                rot: IDENTITY_Q,
+            };
             history.execute(&world, SetWcsOrigin::new(&world, g54).expect("set G54"));
             let mut o = op();
             if let OpParams::Drill { cross, .. } = &mut o.params {
@@ -389,15 +550,33 @@ fn a_box_stock_and_an_off_origin_spindle_stand_off_the_raw_stock_plus_the_rim() 
                 let same = |a: f64, b: f64| (a - b).abs() <= 1e-9;
                 same(m.from.z, m.to.z) && (same(m.from.x, m.to.x) != same(m.from.y, m.to.y))
             };
-            hops.moves.retain(|m| m.kind != MoveKind::Rapid || !along(m));
+            hops.moves
+                .retain(|m| m.kind != MoveKind::Rapid || !along(m));
             let floor = rapid_floor(&hops);
-            for m in local.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.from.z == m.to.z) {
+            for m in local
+                .moves
+                .iter()
+                .filter(|m| m.kind == MoveKind::Plunge && m.from.z == m.to.z)
+            {
                 let at = m.from.x.abs().max(m.from.y.abs());
-                assert!(at >= face + 5.0 - 1e-9, "{word} raw r{raw:.2}: a feed entry at r{at:.3} inside the face {face}");
+                assert!(
+                    at >= face + 5.0 - 1e-9,
+                    "{word} raw r{raw:.2}: a feed entry at r{at:.3} inside the face {face}"
+                );
             }
-            assert!(floor >= raw + 2.0 - 1e-9, "{word} raw r{raw:.2}: a rapid reaches r{floor:.3}");
-            let first = local.moves.first().map(|m| m.from.x.hypot(m.from.y)).unwrap_or(0.0);
-            assert!(first >= raw + 5.0 - 1e-9, "{word} raw r{raw:.2}: the clearance stands off the stock: {first:.3}");
+            assert!(
+                floor >= raw + 2.0 - 1e-9,
+                "{word} raw r{raw:.2}: a rapid reaches r{floor:.3}"
+            );
+            let first = local
+                .moves
+                .first()
+                .map(|m| m.from.x.hypot(m.from.y))
+                .unwrap_or(0.0);
+            assert!(
+                first >= raw + 5.0 - 1e-9,
+                "{word} raw r{raw:.2}: the clearance stands off the stock: {first:.3}"
+            );
         }
     }
 }
@@ -407,8 +586,13 @@ fn a_hole_pointing_away_from_the_spindle_on_raw_stock_is_refused_by_name() {
     let away = one(Point3::new(PART_R, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     for word in ["lathe", "mill-turn"] {
         let (world, _h) = world_with(word, raw_bar());
-        let e = operation::generate(&world, &op_with(vec![away], 5.0), "").err().map(|e| e.to_string());
+        let e = operation::generate(&world, &op_with(vec![away], 5.0), "")
+            .err()
+            .map(|e| e.to_string());
         let e = e.unwrap_or_else(|| panic!("{word}: a hole plunging outward drilled"));
-        assert!(e.contains("away from the spindle"), "{word}: the refusal names it: {e}");
+        assert!(
+            e.contains("away from the spindle"),
+            "{word}: the refusal names it: {e}"
+        );
     }
 }

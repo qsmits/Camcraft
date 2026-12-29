@@ -155,7 +155,11 @@ pub fn parse_mch_tree(text: &str) -> Result<MachineTree, String> {
             return Ok(tree);
         }
         Some(Value::Array(list)) => list,
-        Some(other) => return Err(format!("machine file: kinematics.default.parts must be a list, not {other}")),
+        Some(other) => {
+            return Err(format!(
+                "machine file: kinematics.default.parts must be a list, not {other}"
+            ));
+        }
     };
     walk(list, None, "kinematics.default.parts", f, &mut tree.parts)?;
     mark_moving_sides(&mut tree.parts);
@@ -165,14 +169,24 @@ pub fn parse_mch_tree(text: &str) -> Result<MachineTree, String> {
 
 /// Read `list` into `out`, depth-first. `at` names the list in a refusal.
 /// serde_json bounds the nesting depth of the text, so the recursion ends.
-fn walk(list: &[Value], parent: Option<usize>, at: &str, f: f64, out: &mut Vec<TreePart>) -> Result<(), String> {
+fn walk(
+    list: &[Value],
+    parent: Option<usize>,
+    at: &str,
+    f: f64,
+    out: &mut Vec<TreePart>,
+) -> Result<(), String> {
     for (n, p) in list.iter().enumerate() {
         if !p.is_object() {
-            return Err(format!("machine file: {at}[{n}] must be a part object, not {p}"));
+            return Err(format!(
+                "machine file: {at}[{n}] must be a part object, not {p}"
+            ));
         }
         let id = part_id(p, at, n)?;
         if out.iter().any(|seen| seen.id == id) {
-            return Err(format!("machine file: part {id}: id is stated by two parts"));
+            return Err(format!(
+                "machine file: part {id}: id is stated by two parts"
+            ));
         }
         let ty = p.get("type").unwrap_or(&Value::Null);
         let kind = ty.as_str().and_then(PartKind::from_word).ok_or_else(|| {
@@ -181,7 +195,11 @@ fn walk(list: &[Value], parent: Option<usize>, at: &str, f: f64, out: &mut Vec<T
         let name = match p.get("name") {
             None | Some(Value::Null) => id.clone(),
             Some(Value::String(s)) if !s.is_empty() => s.clone(),
-            Some(other) => return Err(format!("machine file: part {id}: name must be a word, not {other}")),
+            Some(other) => {
+                return Err(format!(
+                    "machine file: part {id}: name must be a word, not {other}"
+                ));
+            }
         };
         let rotary = kind == PartKind::Rotary;
         // The trunnion reader owns `pivot` and `offset` (#1962): it scales
@@ -190,7 +208,11 @@ fn walk(list: &[Value], parent: Option<usize>, at: &str, f: f64, out: &mut Vec<T
             .map_err(|(key, why)| format!("machine file: part {key}: {why}"))?;
         let index = out.len();
         out.push(TreePart {
-            travel: super::stated_travel::stated_travel(&id, p.get("travel"), if rotary { 1.0 } else { f })?,
+            travel: super::stated_travel::stated_travel(
+                &id,
+                p.get("travel"),
+                if rotary { 1.0 } else { f },
+            )?,
             axis: axis(&id, p, rotary)?,
             pivot: tr.pivot,
             offset: tr.offset,
@@ -219,8 +241,14 @@ fn walk(list: &[Value], parent: Option<usize>, at: &str, f: f64, out: &mut Vec<T
         });
         match p.get("parts") {
             None | Some(Value::Null) => {}
-            Some(Value::Array(kids)) => walk(kids, Some(index), &format!("part {id}: parts"), f, out)?,
-            Some(other) => return Err(format!("machine file: part {id}: parts must be a list, not {other}")),
+            Some(Value::Array(kids)) => {
+                walk(kids, Some(index), &format!("part {id}: parts"), f, out)?
+            }
+            Some(other) => {
+                return Err(format!(
+                    "machine file: part {id}: parts must be a list, not {other}"
+                ));
+            }
         }
     }
     Ok(())
@@ -262,11 +290,13 @@ fn axis(id: &str, p: &Value, rotary: bool) -> Result<Option<[f64; 3]>, String> {
     let num = |i: usize| v.get(i).and_then(Value::as_f64).filter(|x| x.is_finite());
     let three = v.as_array().is_some_and(|a| a.len() == 3);
     match (three, num(0), num(1), num(2)) {
-        (true, Some(x), Some(y), Some(z)) if rotary && x == 0.0 && y == 0.0 && z == 0.0 => {
-            Err(format!("machine file: part {id}: axis states the zero direction"))
-        }
+        (true, Some(x), Some(y), Some(z)) if rotary && x == 0.0 && y == 0.0 && z == 0.0 => Err(
+            format!("machine file: part {id}: axis states the zero direction"),
+        ),
         (true, Some(x), Some(y), Some(z)) => Ok(Some([x, y, z])),
-        _ => Err(format!("machine file: part {id}: axis must be three finite numbers, not {v}")),
+        _ => Err(format!(
+            "machine file: part {id}: axis must be three finite numbers, not {v}"
+        )),
     }
 }
 
@@ -298,7 +328,9 @@ fn head_object<'a>(id: &str, p: &'a Value, key: &str) -> Result<Option<&'a Value
     match p.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) if v.is_object() => Ok(Some(v)),
-        Some(other) => Err(format!("machine file: part {id}: {key} must be an object, not {other}")),
+        Some(other) => Err(format!(
+            "machine file: part {id}: {key} must be an object, not {other}"
+        )),
     }
 }
 
@@ -325,7 +357,11 @@ fn mark_moving_sides(parts: &mut [TreePart]) {
     }
     for (part, carries) in parts.iter_mut().zip(carries_head) {
         if matches!(part.kind, PartKind::Linear | PartKind::Rotary) {
-            part.moving_side = Some(if carries { MovingSide::Tool } else { MovingSide::Table });
+            part.moving_side = Some(if carries {
+                MovingSide::Tool
+            } else {
+                MovingSide::Table
+            });
         }
     }
 }

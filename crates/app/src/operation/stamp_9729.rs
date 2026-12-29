@@ -17,7 +17,11 @@ use crate::verify::Mode;
 
 /// Whether this op can hold a rapid that #9729 judges.
 fn applies(params: &OpParams) -> bool {
-    super::first_traverse_posed::multi_axis(params) && !matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve)
+    super::first_traverse_posed::multi_axis(params)
+        && !matches!(
+            params.kind().info().mode,
+            Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve
+        )
 }
 
 /// Write the salt into `h` where [`applies`] holds.
@@ -55,13 +59,30 @@ mod tests {
     fn each_multi_axis_kind_reads_stale_at_each_tilt_cap() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        let ball = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
+        let ball = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "BN-0600")
+            .map(|(_, t)| t)
+            .expect("ball");
         h.execute(&world, AddTool::new(&world, "BN6", ball).expect("tool"));
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, Location::default()).expect("stock"));
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 80.0,
+                    dy: 50.0,
+                    dz: 30.0,
+                },
+                Location::default(),
+            )
+            .expect("stock"),
+        );
         let salted_with = |params: &OpParams| {
             let stamp = |before: bool| {
                 SKIP_SHORT_WAY_TURN_SALT.with(|c| c.set(before));
-                let s = current_stamp(&world, "BN6", &SrcRef::Stock, params, "Op", None).expect("digest");
+                let s = current_stamp(&world, "BN6", &SrcRef::Stock, params, "Op", None)
+                    .expect("digest");
                 SKIP_SHORT_WAY_TURN_SALT.with(|c| c.set(false));
                 s
             };
@@ -70,33 +91,80 @@ mod tests {
         let capped = |kind: OpType, cap: f64, lag: f64| {
             let mut p = seed_params(kind.ordinal());
             match &mut p {
-                OpParams::Contour5D { max_tilt_deg, lag_deg, .. }
-                | OpParams::Parallel5D { max_tilt_deg, lag_deg, .. }
-                | OpParams::Flow5D { max_tilt_deg, lag_deg, .. }
-                | OpParams::MultiAxisContour { max_tilt_deg, lag_deg, .. }
-                | OpParams::MultiAxisRough { max_tilt_deg, lag_deg, .. }
-                | OpParams::RotaryContour { max_tilt_deg, lag_deg, .. } => (*max_tilt_deg, *lag_deg) = (cap, lag),
+                OpParams::Contour5D {
+                    max_tilt_deg,
+                    lag_deg,
+                    ..
+                }
+                | OpParams::Parallel5D {
+                    max_tilt_deg,
+                    lag_deg,
+                    ..
+                }
+                | OpParams::Flow5D {
+                    max_tilt_deg,
+                    lag_deg,
+                    ..
+                }
+                | OpParams::MultiAxisContour {
+                    max_tilt_deg,
+                    lag_deg,
+                    ..
+                }
+                | OpParams::MultiAxisRough {
+                    max_tilt_deg,
+                    lag_deg,
+                    ..
+                }
+                | OpParams::RotaryContour {
+                    max_tilt_deg,
+                    lag_deg,
+                    ..
+                } => (*max_tilt_deg, *lag_deg) = (cap, lag),
                 OpParams::Swarf { max_tilt_deg, .. } => *max_tilt_deg = cap,
                 _ => panic!("unexpected op kind {kind:?}"),
             }
             p
         };
-        let kinds = [OpType::MultiAxisContour, OpType::Contour5D, OpType::Parallel5D, OpType::Swarf, OpType::Flow5D, OpType::MultiAxisRough];
+        let kinds = [
+            OpType::MultiAxisContour,
+            OpType::Contour5D,
+            OpType::Parallel5D,
+            OpType::Swarf,
+            OpType::Flow5D,
+            OpType::MultiAxisRough,
+        ];
         for kind in kinds {
             for (cap, lag) in [(60.0, 15.0), (60.0, 0.0), (90.0, 0.0), (110.0, 0.0)] {
-                assert!(salted_with(&capped(kind, cap, lag)), "{kind:?}, cap {cap}, lag {lag}: stale");
+                assert!(
+                    salted_with(&capped(kind, cap, lag)),
+                    "{kind:?}, cap {cap}, lag {lag}: stale"
+                );
             }
         }
         for kind in [OpType::AdvancedSwarf, OpType::MultiAxisDeburr] {
             assert!(salted_with(&seed_params(kind.ordinal())), "{kind:?}: stale");
         }
-        assert!(!salted_with(&capped(OpType::RotaryContour, 110.0, 0.0)), "the law does not read the rotary mode: kept");
-        for kind in [OpType::RotaryParallel, OpType::RotaryFlow, OpType::Pocket, OpType::Drill] {
+        assert!(
+            !salted_with(&capped(OpType::RotaryContour, 110.0, 0.0)),
+            "the law does not read the rotary mode: kept"
+        );
+        for kind in [
+            OpType::RotaryParallel,
+            OpType::RotaryFlow,
+            OpType::Pocket,
+            OpType::Drill,
+        ] {
             assert!(!salted_with(&seed_params(kind.ordinal())), "{kind:?}: kept");
         }
         let mut finish = seed_params(OpType::Finish3D.ordinal());
-        let OpParams::Finish3D { holder_tilt, .. } = &mut finish else { panic!("the 3D Finish seed") };
+        let OpParams::Finish3D { holder_tilt, .. } = &mut finish else {
+            panic!("the 3D Finish seed")
+        };
         *holder_tilt = Some(85.0);
-        assert!(!salted_with(&finish), "a holder tilt stays under 90 degrees from +Z: kept");
+        assert!(
+            !salted_with(&finish),
+            "a holder tilt stays under 90 degrees from +Z: kept"
+        );
     }
 }

@@ -3,7 +3,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -58,7 +60,12 @@ fn countersunk_plate() -> Mesh {
     for segment in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (segment[0], segment[1]);
         for j in 0..SEGS {
-            let (a1, a2, b1, b2) = (point(j, ra, za), point(j + 1, ra, za), point(j, rb, zb), point(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                point(j, ra, za),
+                point(j + 1, ra, za),
+                point(j, rb, zb),
+                point(j + 1, rb, zb),
+            );
             facets.push(Triangle::new(a1, a2, b2));
             facets.push(Triangle::new(a1, b2, b1));
         }
@@ -69,7 +76,11 @@ fn countersunk_plate() -> Mesh {
 /// The issue's tool: a 12.7 drill whose point is exactly the countersink's
 /// (82 degrees included, flute length the whole cone).
 fn countersink_tool() -> camcraft_app::tools::Tool {
-    let mut tool = catalog().into_iter().find(|(name, _)| *name == "DR-0600").map(|(_, tool)| tool).expect("catalog drill");
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(name, _)| *name == "DR-0600")
+        .map(|(_, tool)| tool)
+        .expect("catalog drill");
     tool.diameter = 12.7;
     tool.tip_angle = 2.0 * HALF;
     tool.flute_len = 6.35 / k();
@@ -84,9 +95,21 @@ fn countersink_op(bottom: f64) -> (World, Vec<Warning>) {
     history.execute(&world, ImportModel::from_mesh("plate", countersunk_plate()));
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: TOP }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 20.0,
+                dy: 20.0,
+                dz: TOP,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    history.execute(&world, AddTool::new(&world, "CSK82", countersink_tool()).expect("countersink tool"));
+    history.execute(
+        &world,
+        AddTool::new(&world, "CSK82", countersink_tool()).expect("countersink tool"),
+    );
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -99,15 +122,33 @@ fn countersink_op(bottom: f64) -> (World, Vec<Warning>) {
         dwell: 0.0,
         feed: 120.0,
         plunge_feed: 80.0,
-        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: CS_R, entry_z: TOP, floor_z: apex_z(), through: false, stepped: false }],
+        holes: vec![Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: CS_R,
+            entry_z: TOP,
+            floor_z: apex_z(),
+            through: false,
+            stepped: false,
+        }],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     };
     history.execute(
         &world,
-        CreateOperation::new(&world, "CSK", "CSK82", SrcRef::Entity("plate".into()), params).expect("create countersink op"),
+        CreateOperation::new(
+            &world,
+            "CSK",
+            "CSK82",
+            SrcRef::Entity("plate".into()),
+            params,
+        )
+        .expect("create countersink op"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "CSK").expect("generate countersink op"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "CSK").expect("generate countersink op"),
+    );
     let entity = model::find_by_name(&world, "CSK").expect("countersink entity");
     let cached = model::toolpath_of(&world, &entity).expect("countersink toolpath");
     (world, cached.warnings.clone())

@@ -31,7 +31,10 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::march::{emit_runs, march_curve};
-use super::params::{Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
+use super::params::{
+    Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover,
+    validate,
+};
 use super::raster::rings_and_tail;
 use super::support::{build_sups, plunge_support};
 
@@ -87,7 +90,9 @@ pub fn flow(
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut emitted = false;
     if x0 <= x1 {
-        let step = p.stepover.unwrap_or(scallop_stepover(r, p.tolerance) * mz_min);
+        let step = p
+            .stepover
+            .unwrap_or(scallop_stepover(r, p.tolerance) * mz_min);
         // Seeds live on the half-step lattice (SEED_FRAC's law);
         // the INTEGRATION step stays the commanded one - a finer
         // march would buy nothing, the march refines where the
@@ -166,7 +171,10 @@ pub fn flow(
                     }
                     if t >= len {
                         let d = norm2(line[seg].x - line[seg - 1].x, line[seg].y - line[seg - 1].y);
-                        return Point2::new(line[seg].x + d.0 * (t - len), line[seg].y + d.1 * (t - len));
+                        return Point2::new(
+                            line[seg].x + d.0 * (t - len),
+                            line[seg].y + d.1 * (t - len),
+                        );
                     }
                     let mut k = match cum.binary_search_by(|c| c.total_cmp(&t)) {
                         Ok(k) => k,
@@ -229,12 +237,14 @@ fn unit_of(d: (f64, f64), _q: Point2) -> (f64, f64) {
 
 /// Is `q`'s ground already claimed? Buckets at one cell per `step`,
 /// the 3x3 neighbourhood, point-to-segment distance under `claim`.
-fn claimed(traced: &HashMap<(i64, i64), Vec<(Point2, Point2)>>, q: Point2, claim: f64, step: f64) -> bool {
+fn claimed(
+    traced: &HashMap<(i64, i64), Vec<(Point2, Point2)>>,
+    q: Point2,
+    claim: f64,
+    step: f64,
+) -> bool {
     let c2 = claim * claim;
-    let (ci, cj) = (
-        (q.x / step).floor() as i64,
-        (q.y / step).floor() as i64,
-    );
+    let (ci, cj) = ((q.x / step).floor() as i64, (q.y / step).floor() as i64);
     for di in -1..=1 {
         for dj in -1..=1 {
             if let Some(segs) = traced.get(&(ci + di, cj + dj)) {
@@ -254,7 +264,10 @@ fn claimed(traced: &HashMap<(i64, i64), Vec<(Point2, Point2)>>, q: Point2, claim
 /// its ground).
 fn register(traced: &mut HashMap<(i64, i64), Vec<(Point2, Point2)>>, line: &[Point2], step: f64) {
     if line.len() < 2 {
-        let k = ((line[0].x / step).floor() as i64, (line[0].y / step).floor() as i64);
+        let k = (
+            (line[0].x / step).floor() as i64,
+            (line[0].y / step).floor() as i64,
+        );
         traced.entry(k).or_default().push((line[0], line[0]));
         return;
     }

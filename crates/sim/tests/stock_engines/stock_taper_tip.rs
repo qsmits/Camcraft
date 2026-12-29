@@ -19,19 +19,36 @@
 
 use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
-use camcraft_sim::geometry::{cube, Point3, Triangle};
-use camcraft_sim::stock_sim::{deviate, layer_tool, simulate, Backend, Dexel, SimOp, Stock, DEV_TOL, FIELD_BAND};
+use camcraft_sim::geometry::{Point3, Triangle, cube};
+use camcraft_sim::stock_sim::{
+    Backend, DEV_TOL, Dexel, FIELD_BAND, SimOp, Stock, deviate, layer_tool, simulate,
+};
 
 pub(super) fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
 pub(super) fn feed(from: Point3, to: Point3) -> Move {
-    Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
+    Move {
+        rotary: None,
+        kind: MoveKind::Feed,
+        from,
+        to,
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+    }
 }
 
 pub(super) fn arc(from: Point3, to: Point3, center: Point2, ccw: bool) -> Move {
-    Move { arc: Some(ArcMove { center, ccw, plane: ArcPlane::Xy }), ..feed(from, to) }
+    Move {
+        arc: Some(ArcMove {
+            center,
+            ccw,
+            plane: ArcPlane::Xy,
+        }),
+        ..feed(from, to)
+    }
 }
 
 /// cot of a half-angle of `deg` degrees from the axis.
@@ -49,7 +66,11 @@ const TB: (f64, f64, f64) = (0.5, 1.0, 0.8);
 pub(super) fn ball_bottom(rho: f64, c: f64, half_deg: f64) -> f64 {
     let a = half_deg.to_radians();
     let (rt, zt) = (c * a.cos(), c * (1.0 - a.sin()));
-    if rho <= rt { c - (c * c - rho * rho).sqrt() } else { zt + (rho - rt) / a.tan() }
+    if rho <= rt {
+        c - (c * c - rho * rho).sqrt()
+    } else {
+        zt + (rho - rt) / a.tan()
+    }
 }
 
 /// A flat-tip taper with a square corner: flat to `w`, the flank after.
@@ -58,11 +79,23 @@ pub(super) fn flat_bottom(rho: f64, w: f64, half_deg: f64) -> f64 {
 }
 
 pub(super) fn tapered_ball(moves: &[Move], c: f64, half_deg: f64, r: f64) -> SimOp<'_> {
-    SimOp { moves, radius: r, ball: true, cone: Some(cot(half_deg)), corner: Some(c) }
+    SimOp {
+        moves,
+        radius: r,
+        ball: true,
+        cone: Some(cot(half_deg)),
+        corner: Some(c),
+    }
 }
 
 pub(super) fn flat_tip(moves: &[Move], w: f64, half_deg: f64, r: f64) -> SimOp<'_> {
-    SimOp { moves, radius: r, ball: false, cone: Some(cot(half_deg)), corner: Some(w) }
+    SimOp {
+        moves,
+        radius: r,
+        ball: false,
+        cone: Some(cot(half_deg)),
+        corner: Some(w),
+    }
 }
 
 /// Every column of `dex` against `want(q)` (`None`: untouched, the top
@@ -87,7 +120,8 @@ fn a_tapered_ball_plunge_leaves_its_ball_and_flank() {
     let (c, half, r, top) = (1.0, 10.0, 3.0, 20.0);
     let moves = [feed(p(0.0, 0.0, 30.0), p(0.0, 0.0, 10.0))];
     let mut dex = Dexel::block(-4.0, -4.0, 4.0, 4.0, top, 0.1).expect("block");
-    simulate(&mut dex, &[tapered_ball(&moves, c, half, r)]).expect("a tapered ball is cut, not refused");
+    simulate(&mut dex, &[tapered_ball(&moves, c, half, r)])
+        .expect("a tapered ball is cut, not refused");
     let n = each_column(&dex, top, 1e-9, |q| {
         let rho = q.x.hypot(q.y);
         (rho <= r).then(|| 10.0 + ball_bottom(rho, c, half))
@@ -98,11 +132,20 @@ fn a_tapered_ball_plunge_leaves_its_ball_and_flank() {
     let mut dex = Dexel::block(-1.0, -1.0, 1.0, 1.0, 11.0, 0.05).expect("block");
     simulate(&mut dex, &[tapered_ball(&moves, c, half, r)]).expect("cut");
     for (x, want) in [(0.10, 0.010_102), (0.30, 0.1), (0.45, 0.282_055)] {
-        let k = dex.col(Point2::new(x + 0.001, 0.025 - 0.001)).expect("in the block");
+        let k = dex
+            .col(Point2::new(x + 0.001, 0.025 - 0.001))
+            .expect("in the block");
         let q = dex.center(k % dex.nx, k / dex.nx);
         let exact = 10.0 + ball_bottom(q.x.hypot(q.y), c, half);
-        assert!((dex.top_at(k) - exact).abs() < 1e-9, "{q:?}: {} vs {exact}", dex.top_at(k));
-        assert!((ball_bottom(x, c, half) - want).abs() < 1e-6, "the formula at {x}");
+        assert!(
+            (dex.top_at(k) - exact).abs() < 1e-9,
+            "{q:?}: {} vs {exact}",
+            dex.top_at(k)
+        );
+        assert!(
+            (ball_bottom(x, c, half) - want).abs() < 1e-6,
+            "the formula at {x}"
+        );
     }
 }
 
@@ -123,8 +166,13 @@ fn a_flat_tip_plunge_leaves_its_face_and_flank() {
 
 /// The width of the cut across `x = 0` (columns below `top`), mm.
 fn width_at_x0(dex: &Dexel, top: f64) -> f64 {
-    let ix = dex.col(Point2::new(0.0, dex.y0 + 0.5 * dex.cell)).expect("in the block") % dex.nx;
-    let cells = (0..dex.ny).filter(|&iy| dex.top_at(ix + iy * dex.nx) < top - 1e-9).count();
+    let ix = dex
+        .col(Point2::new(0.0, dex.y0 + 0.5 * dex.cell))
+        .expect("in the block")
+        % dex.nx;
+    let cells = (0..dex.ny)
+        .filter(|&iy| dex.top_at(ix + iy * dex.nx) < top - 1e-9)
+        .count();
     cells as f64 * dex.cell
 }
 
@@ -141,19 +189,42 @@ fn a_level_groove_is_as_wide_and_deep_as_the_tool() {
     let width = width_at_x0(&dex, top);
     let exact = 2.0 * (c * c - (c - (top - z)).powi(2)).sqrt();
     assert!((exact - 0.9165).abs() < 1e-4, "{exact}");
-    assert!((width - exact).abs() <= cell + 1e-9, "groove {width} mm wide, the tool cuts {exact}");
+    assert!(
+        (width - exact).abs() <= cell + 1e-9,
+        "groove {width} mm wide, the tool cuts {exact}"
+    );
     let floor = dex.tops().fold(f64::INFINITY, f64::min);
-    assert!(floor >= z && floor <= z + ball_bottom(cell, c, half), "groove floor {floor}");
+    assert!(
+        floor >= z && floor <= z + ball_bottom(cell, c, half),
+        "groove floor {floor}"
+    );
     // The same move through a pointed cone: the slit the sim saw before.
     let mut cone = Dexel::block(-1.5, -0.75, 1.5, 0.75, top, cell).expect("block");
-    simulate(&mut cone, &[SimOp { moves: &moves, radius: r, ball: false, cone: Some(cot(half)), corner: None }]).expect("cut");
-    assert!(width_at_x0(&cone, top) <= 2.0 * cell, "a pointed cone cuts a slit");
+    simulate(
+        &mut cone,
+        &[SimOp {
+            moves: &moves,
+            radius: r,
+            ball: false,
+            cone: Some(cot(half)),
+            corner: None,
+        }],
+    )
+    .expect("cut");
+    assert!(
+        width_at_x0(&cone, top) <= 2.0 * cell,
+        "a pointed cone cuts a slit"
+    );
     // A flat tip: the face's width plus the flank's, by formula.
     let (w, fh, fr) = (0.5, 3.0, 1.25);
     let mut flat = Dexel::block(-1.5, -1.5, 1.5, 1.5, top, cell).expect("block");
     simulate(&mut flat, &[flat_tip(&moves, w, fh, fr)]).expect("cut");
     let exact = 2.0 * (w + (top - z) * fh.to_radians().tan());
-    assert!((width_at_x0(&flat, top) - exact).abs() <= cell + 1e-9, "flat groove {} vs {exact}", width_at_x0(&flat, top));
+    assert!(
+        (width_at_x0(&flat, top) - exact).abs() <= cell + 1e-9,
+        "flat groove {} vs {exact}",
+        width_at_x0(&flat, top)
+    );
 }
 
 /// A self-made box part, 30 x 30, its top at `z`.
@@ -169,26 +240,44 @@ fn one_parallel_pass_set_removes_the_stock_on_the_rows() {
     // c - sqrt(c^2 - 0.4^2) = 0.2 mm between them (it left 0.5 mm on
     // all 90,000 cells when it swept the pointed cone).
     let (c, half, r) = TB;
-    let rows: Vec<Move> = (0..38).map(|i| -14.8 + 0.8 * f64::from(i)).map(|y| feed(p(-16.0, y, 10.0), p(16.0, y, 10.0))).collect();
+    let rows: Vec<Move> = (0..38)
+        .map(|i| -14.8 + 0.8 * f64::from(i))
+        .map(|y| feed(p(-16.0, y, 10.0), p(16.0, y, 10.0)))
+        .collect();
     let mut dex = Dexel::block(-15.0, -15.0, 15.0, 15.0, 10.5, 0.05).expect("block");
     simulate(&mut dex, &[tapered_ball(&rows, c, half, r)]).expect("cut");
     let d = deviate(&dex, &box_part(10.0), DEV_TOL).expect("deviate");
-    assert_eq!(d.gouge_cells, 0, "a pass at the part top cuts nothing below it");
+    assert_eq!(
+        d.gouge_cells, 0,
+        "a pass at the part top cuts nothing below it"
+    );
     // The cell centres stand 0.025 mm off the half step: the worst is at 0.375.
     let scallop = c - (c * c - 0.4_f64.powi(2)).sqrt();
     assert!((scallop - 0.2).abs() < 1e-12, "{scallop}");
     let worst = ball_bottom(0.375, c, half);
-    assert!(d.max_rest <= scallop && (d.max_rest - worst).abs() < 1e-9, "max rest {} vs scallop {scallop}", d.max_rest);
+    assert!(
+        d.max_rest <= scallop && (d.max_rest - worst).abs() < 1e-9,
+        "max rest {} vs scallop {scallop}",
+        d.max_rest
+    );
     for iy in 0..dex.ny {
         let y = dex.center(0, iy).y;
         let off = ((y + 14.8) / 0.8).round() * 0.8 - 14.8 - y;
         let want = ball_bottom(off.abs(), c, half);
         for ix in 0..dex.nx {
             let got = dex.top_at(ix + iy * dex.nx) - 10.0;
-            assert!((got - want.min(0.5)).abs() < 1e-9, "({}, {y}): rest {got} vs {want}", dex.center(ix, iy).x);
+            assert!(
+                (got - want.min(0.5)).abs() < 1e-9,
+                "({}, {y}): rest {got} vs {want}",
+                dex.center(ix, iy).x
+            );
         }
     }
-    assert!(d.rest_volume < 0.25 * 30.0 * 30.0 * 0.5, "rest volume {}", d.rest_volume);
+    assert!(
+        d.rest_volume < 0.25 * 30.0 * 30.0 * 0.5,
+        "rest volume {}",
+        d.rest_volume
+    );
 }
 
 #[test]
@@ -200,7 +289,12 @@ fn a_tapered_ball_flank_gouge_is_seen_by_the_verdict() {
     // pointed cone the plan swept before reached 0.882 mm at the top.
     let (c, half, r) = (1.0, 10.0, 3.0);
     let mut part = cube(p(-6.0, -6.0, -1.0), p(6.0, 6.0, 0.0)).facets.to_vec();
-    part.extend(cube(p(1.5, -6.0, -1.0), p(6.0, 6.0, 5.0)).facets.iter().cloned());
+    part.extend(
+        cube(p(1.5, -6.0, -1.0), p(6.0, 6.0, 5.0))
+            .facets
+            .iter()
+            .cloned(),
+    );
     let moves = [feed(p(0.0, -3.0, 0.0), p(0.0, 3.0, 0.0))];
     let mut dex = Dexel::block(-6.0, -6.0, 6.0, 6.0, 5.0, 0.02).expect("block");
     simulate(&mut dex, &[tapered_ball(&moves, c, half, r)]).expect("cut");
@@ -209,13 +303,30 @@ fn a_tapered_ball_flank_gouge_is_seen_by_the_verdict() {
     assert!((reach - 1.7208).abs() < 1e-3, "{reach}");
     assert!(d.gouge_cells > 0, "the flank's gouge is seen");
     let deepest = 5.0 - ball_bottom(1.5, c, half);
-    assert!(d.max_gouge <= deepest + 1e-9 && d.max_gouge > deepest - 0.2, "max gouge {} vs {deepest}", d.max_gouge);
+    assert!(
+        d.max_gouge <= deepest + 1e-9 && d.max_gouge > deepest - 0.2,
+        "max gouge {} vs {deepest}",
+        d.max_gouge
+    );
     let at = d.max_gouge_at.expect("located");
     assert!(at.x > 1.5 && at.x < reach, "gouge at {at:?}");
     // The pointed cone sees none.
     let mut cone = Dexel::block(-6.0, -6.0, 6.0, 6.0, 5.0, 0.02).expect("block");
-    simulate(&mut cone, &[SimOp { moves: &moves, radius: r, ball: false, cone: Some(cot(half)), corner: None }]).expect("cut");
-    assert_eq!(deviate(&cone, &part, DEV_TOL).expect("deviate").gouge_cells, 0);
+    simulate(
+        &mut cone,
+        &[SimOp {
+            moves: &moves,
+            radius: r,
+            ball: false,
+            cone: Some(cot(half)),
+            corner: None,
+        }],
+    )
+    .expect("cut");
+    assert_eq!(
+        deviate(&cone, &part, DEV_TOL).expect("deviate").gouge_cells,
+        0
+    );
 }
 
 #[test]
@@ -224,59 +335,162 @@ fn a_bad_tip_is_refused_by_name_and_old_pairs_stay_refused() {
     let mut dex = Dexel::block(-3.0, -3.0, 3.0, 3.0, 5.0, 0.5).expect("block");
     // A ball whose tangent circle lies outside the tool.
     let err = simulate(&mut dex, &[tapered_ball(&moves, 3.0, 10.0, 2.0)]).expect_err("too wide");
-    assert!(err.to_string().contains("tapered tip meets its cone"), "{err}");
+    assert!(
+        err.to_string().contains("tapered tip meets its cone"),
+        "{err}"
+    );
     let err = simulate(&mut dex, &[flat_tip(&moves, -0.5, 10.0, 2.0)]).expect_err("negative face");
     assert!(err.to_string().contains("tapered tip needs"), "{err}");
-    let ball_cone = SimOp { moves: &moves, radius: 2.0, ball: true, cone: Some(1.0), corner: None };
-    assert!(simulate(&mut dex, &[ball_cone]).expect_err("ball + cone").to_string().contains("a ball and a cone at once"));
-    let ball_corner = SimOp { moves: &moves, radius: 2.0, ball: true, cone: None, corner: Some(0.5) };
-    assert!(simulate(&mut dex, &[ball_corner]).expect_err("ball + corner").to_string().contains("bull-nose corner on a ball"));
+    let ball_cone = SimOp {
+        moves: &moves,
+        radius: 2.0,
+        ball: true,
+        cone: Some(1.0),
+        corner: None,
+    };
+    assert!(
+        simulate(&mut dex, &[ball_cone])
+            .expect_err("ball + cone")
+            .to_string()
+            .contains("a ball and a cone at once")
+    );
+    let ball_corner = SimOp {
+        moves: &moves,
+        radius: 2.0,
+        ball: true,
+        cone: None,
+        corner: Some(0.5),
+    };
+    assert!(
+        simulate(&mut dex, &[ball_corner])
+            .expect_err("ball + corner")
+            .to_string()
+            .contains("bull-nose corner on a ball")
+    );
     assert!(dex.tops().all(|v| v == 5.0), "a refusal lowers no column");
 }
 
 #[test]
 fn the_field_engine_refuses_a_tapered_tip_by_name() {
     let moves = [feed(p(-2.0, 0.0, 4.0), p(2.0, 0.0, 4.0))];
-    for op in [tapered_ball(&moves, 0.5, 5.0, 1.0), flat_tip(&moves, 0.3, 5.0, 1.0)] {
-        let mut field = Stock::block(Backend::Field { band: FIELD_BAND }, -5.0, -5.0, 5.0, 5.0, 5.0, 0.25).expect("field");
+    for op in [
+        tapered_ball(&moves, 0.5, 5.0, 1.0),
+        flat_tip(&moves, 0.3, 5.0, 1.0),
+    ] {
+        let mut field = Stock::block(
+            Backend::Field { band: FIELD_BAND },
+            -5.0,
+            -5.0,
+            5.0,
+            5.0,
+            5.0,
+            0.25,
+        )
+        .expect("field");
         // The verdict's cut, the display cut and the layer playback each
         // have their own guard: without it the picture shows another tool.
         let said = [
-            ("simulate", field.simulate(&[op]).expect_err("the field has no tip atom yet")),
-            ("simulate_display", field.simulate_display(&[op]).expect_err("nor has the display cut")),
-            ("layer_tool", layer_tool(&op, &field).expect_err("nor has the layer playback")),
+            (
+                "simulate",
+                field
+                    .simulate(&[op])
+                    .expect_err("the field has no tip atom yet"),
+            ),
+            (
+                "simulate_display",
+                field
+                    .simulate_display(&[op])
+                    .expect_err("nor has the display cut"),
+            ),
+            (
+                "layer_tool",
+                layer_tool(&op, &field).expect_err("nor has the layer playback"),
+            ),
         ];
         for (door, err) in said {
-            assert!(err.to_string().contains("field engine does not cut a flat- or ball-tip tapered mill"), "{door}: {err}");
+            assert!(
+                err.to_string()
+                    .contains("field engine does not cut a flat- or ball-tip tapered mill"),
+                "{door}: {err}"
+            );
         }
-        let mut column = Stock::block(Backend::Column, -5.0, -5.0, 5.0, 5.0, 5.0, 0.25).expect("column");
+        let mut column =
+            Stock::block(Backend::Column, -5.0, -5.0, 5.0, 5.0, 5.0, 0.25).expect("column");
         column.simulate(&[op]).expect("the column engine cuts it");
     }
 }
 
 /// FNV-1a over every column top's bits: a fingerprint of the stock.
-#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
 fn fingerprint(dex: &Dexel) -> u64 {
-    dex.tops().fold(0xcbf2_9ce4_8422_2325, |h, v| v.to_bits().to_le_bytes().iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3)))
+    dex.tops().fold(0xcbf2_9ce4_8422_2325, |h, v| {
+        v.to_bits()
+            .to_le_bytes()
+            .iter()
+            .fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
+    })
 }
 
 /// The old atoms' program: a straight ramp, a helical XY arc and a level arc.
 pub(super) fn old_atom_moves() -> [Move; 3] {
     [
         feed(p(-6.0, -3.0, 9.0), p(5.0, 2.0, 7.5)),
-        arc(p(5.0, 0.0, 9.5), p(0.0, 5.0, 8.0), Point2::new(0.0, 0.0), true),
-        arc(p(4.0, 0.0, 9.0), p(-4.0, 0.0, 9.0), Point2::new(0.0, 0.0), false),
+        arc(
+            p(5.0, 0.0, 9.5),
+            p(0.0, 5.0, 8.0),
+            Point2::new(0.0, 0.0),
+            true,
+        ),
+        arc(
+            p(4.0, 0.0, 9.0),
+            p(-4.0, 0.0, 9.0),
+            Point2::new(0.0, 0.0),
+            false,
+        ),
     ]
 }
 
 /// Disc, ball, chamfer cone, bull nose and drill cone on `moves`.
 pub(super) fn old_atoms(moves: &[Move]) -> [SimOp<'_>; 5] {
     [
-        SimOp { moves, radius: 1.5, ball: false, cone: None, corner: None },
-        SimOp { moves, radius: 1.5, ball: true, cone: None, corner: None },
-        SimOp { moves, radius: 2.0, ball: false, cone: Some(cot(30.0)), corner: None },
-        SimOp { moves, radius: 2.0, ball: false, cone: None, corner: Some(0.5) },
-        SimOp { moves, radius: 1.0, ball: false, cone: Some(cot(59.0)), corner: None },
+        SimOp {
+            moves,
+            radius: 1.5,
+            ball: false,
+            cone: None,
+            corner: None,
+        },
+        SimOp {
+            moves,
+            radius: 1.5,
+            ball: true,
+            cone: None,
+            corner: None,
+        },
+        SimOp {
+            moves,
+            radius: 2.0,
+            ball: false,
+            cone: Some(cot(30.0)),
+            corner: None,
+        },
+        SimOp {
+            moves,
+            radius: 2.0,
+            ball: false,
+            cone: None,
+            corner: Some(0.5),
+        },
+        SimOp {
+            moves,
+            radius: 1.0,
+            ball: false,
+            cone: Some(cot(59.0)),
+            corner: None,
+        },
     ]
 }
 
@@ -286,7 +500,10 @@ pub(super) fn old_atoms(moves: &[Move]) -> [SimOp<'_>; 5] {
 // aarch64 and macOS x86_64. There (and everywhere)
 // `stock_taper_tip_sweeps::the_old_atoms_stand_on_the_scan` holds the same
 // five atoms against their own geometry.
-#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
 #[test]
 fn the_old_atoms_keep_their_stock_bit_for_bit() {
     // The fingerprints were taken with main's sim sources and must not move.
@@ -302,10 +519,20 @@ fn the_old_atoms_keep_their_stock_bit_for_bit() {
 
 /// Linux x86_64: taken on `origin/main` before #3371 (the same test, same build).
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const OLD_ATOM_PRINTS: [u64; 5] =
-    [8_860_182_750_105_655_660, 10_527_821_911_467_269_775, 1_699_560_957_539_131_678, 2_923_084_123_348_582_889, 7_738_080_658_661_568_426];
+const OLD_ATOM_PRINTS: [u64; 5] = [
+    8_860_182_750_105_655_660,
+    10_527_821_911_467_269_775,
+    1_699_560_957_539_131_678,
+    2_923_084_123_348_582_889,
+    7_738_080_658_661_568_426,
+];
 
 /// macOS aarch64: taken with the sim sources of `main` `5f8a9adc8` (the same test).
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-const OLD_ATOM_PRINTS: [u64; 5] =
-    [14_619_500_581_368_503_461, 9_674_849_215_178_376_261, 14_924_554_661_117_449_117, 18_413_941_589_895_347_592, 8_650_530_843_537_376_141];
+const OLD_ATOM_PRINTS: [u64; 5] = [
+    14_619_500_581_368_503_461,
+    9_674_849_215_178_376_261,
+    14_924_554_661_117_449_117,
+    18_413_941_589_895_347_592,
+    8_650_530_843_537_376_141,
+];

@@ -81,8 +81,12 @@ pub fn acquit_by_stock_top(
     let e = excess.max(0.0);
     let Some(bands) = bands(tool, e) else { return };
     warns.retain(|w| {
-        let Warning::RapidInStock { at } = *w else { return true };
-        let Some(m) = path.moves.get(at) else { return true };
+        let Warning::RapidInStock { at } = *w else {
+            return true;
+        };
+        let Some(m) = path.moves.get(at) else {
+            return true;
+        };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
         let upright = m.axis.is_none_or(|a| is_upright(&a));
         if m.kind != MoveKind::Rapid || !upright {
@@ -113,24 +117,45 @@ pub(super) fn bands(t: &ToolGeom, e: f64) -> Option<[(f64, f64); 3]> {
     let shank_at = t.flute_len;
     let holder_at = t.flute_len + t.shank_len;
     // `f64::max` drops a NaN: every raw number is checked before it.
-    let raw = [t.radius, t.shank_radius, t.holder_radius, t.flute_len, t.shank_len];
+    let raw = [
+        t.radius,
+        t.shank_radius,
+        t.holder_radius,
+        t.flute_len,
+        t.shank_len,
+    ];
     if !raw.iter().all(|v| v.is_finite() && *v >= 0.0) {
         return None;
     }
     let above_shank = t.holder_radius.max(t.shank_radius);
-    let b = [(t.radius + e, 0.0), (t.shank_radius + e, shank_at), (above_shank + e, holder_at)];
-    b.iter().all(|&(r, h)| r.is_finite() && r >= 0.0 && h.is_finite() && h >= 0.0).then_some(b)
+    let b = [
+        (t.radius + e, 0.0),
+        (t.shank_radius + e, shank_at),
+        (above_shank + e, holder_at),
+    ];
+    b.iter()
+        .all(|&(r, h)| r.is_finite() && r >= 0.0 && h.is_finite() && h >= 0.0)
+        .then_some(b)
 }
 
 /// Whether every band of the stack, its tip at `tip` along the plan
 /// segment `trace` (one point for a dive), stands above the highest
 /// facet within its reach of it (less `z_tol`). The flute's reach must
 /// meet some facet - an empty reading is no proof.
-fn clear_of(solids: &[&[Triangle]], trace: (Point2, Point2), tip: f64, bands: &[(f64, f64); 3], z_tol: f64) -> bool {
-    bands.iter().enumerate().all(|(k, &(r, h))| match top_within(solids, trace, r) {
-        Some(top) => tip + h >= top - z_tol,
-        None => k > 0, // nothing under a stack band is air; under the flute it is unknown
-    })
+fn clear_of(
+    solids: &[&[Triangle]],
+    trace: (Point2, Point2),
+    tip: f64,
+    bands: &[(f64, f64); 3],
+    z_tol: f64,
+) -> bool {
+    bands
+        .iter()
+        .enumerate()
+        .all(|(k, &(r, h))| match top_within(solids, trace, r) {
+            Some(top) => tip + h >= top - z_tol,
+            None => k > 0, // nothing under a stack band is air; under the flute it is unknown
+        })
 }
 
 /// The highest vertex of any facet whose plan comes within `r` of the
@@ -158,14 +183,24 @@ pub(super) fn dist2_seg_tri(a: Point2, b: Point2, t: &Triangle) -> f64 {
     if a == b || ends == 0.0 {
         return ends;
     }
-    let (p, q, r) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
-    ends.min(dist2_segs(a, b, p, q)).min(dist2_segs(a, b, q, r)).min(dist2_segs(a, b, r, p))
+    let (p, q, r) = (
+        Point2::new(t.a.x, t.a.y),
+        Point2::new(t.b.x, t.b.y),
+        Point2::new(t.c.x, t.c.y),
+    );
+    ends.min(dist2_segs(a, b, p, q))
+        .min(dist2_segs(a, b, q, r))
+        .min(dist2_segs(a, b, r, p))
 }
 
 /// The squared plan distance from `p` to triangle `t` (0 inside it). A
 /// triangle whose plan is degenerate is read as its three edges.
 pub(super) fn dist2_tri(p: Point2, t: &Triangle) -> f64 {
-    let (a, b, c) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
+    let (a, b, c) = (
+        Point2::new(t.a.x, t.a.y),
+        Point2::new(t.b.x, t.b.y),
+        Point2::new(t.c.x, t.c.y),
+    );
     let cross = |u: Point2, v: Point2| (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x);
     let (d0, d1, d2) = (cross(a, b), cross(b, c), cross(c, a));
     let neg = d0 < 0.0 || d1 < 0.0 || d2 < 0.0;
@@ -174,9 +209,10 @@ pub(super) fn dist2_tri(p: Point2, t: &Triangle) -> f64 {
     if area != 0.0 && !(neg && pos) {
         return 0.0;
     }
-    dist2_seg(p, a, b).min(dist2_seg(p, b, c)).min(dist2_seg(p, c, a))
+    dist2_seg(p, a, b)
+        .min(dist2_seg(p, b, c))
+        .min(dist2_seg(p, c, a))
 }
-
 
 #[cfg(test)]
 #[path = "stock_top_tests.rs"]

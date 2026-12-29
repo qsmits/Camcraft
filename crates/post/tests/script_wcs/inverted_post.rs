@@ -25,8 +25,8 @@ use serde_json::json;
 fn inverted_x_goldens_for_fanuc_and_haas() {
     let write = std::env::var_os("WRITE_GOLDEN").is_some();
     for stem in ["fanuc", "haas"] {
-        let out =
-            engine::run(&cps(stem), &machine(&["X"]), &probe_stream()).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        let out = engine::run(&cps(stem), &machine(&["X"]), &probe_stream())
+            .unwrap_or_else(|e| panic!("{stem}: {e}"));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let rel = format!("crates/app/tests/golden/nc/inverted/{stem}_x.nc");
         if write {
@@ -35,7 +35,11 @@ fn inverted_x_goldens_for_fanuc_and_haas() {
             std::fs::write(&path, &out.program).expect("write golden");
             continue;
         }
-        assert_eq!(out.program, read(&rel), "{rel} is stale; regenerate with WRITE_GOLDEN=1");
+        assert_eq!(
+            out.program,
+            read(&rel),
+            "{rel} is stale; regenerate with WRITE_GOLDEN=1"
+        );
     }
 }
 
@@ -67,13 +71,25 @@ fn the_inverted_x_golden_carries_the_translated_words() {
     // X 50 - origin 10 = 40 in the program; the inverted controller reads -40.
     both("G01 X40. Y10. Z-1. F600", "G01 X-40. Y10. Z-1. F600");
     // G17: the CCW quarter becomes a G02; I stays 0 (it is an X increment).
-    both("G03 X50. Y20. Z-1. I0. J10.", "G02 X-50. Y20. Z-1. I0. J10.");
+    both(
+        "G03 X50. Y20. Z-1. I0. J10.",
+        "G02 X-50. Y20. Z-1. I0. J10.",
+    );
     // G18 holds X: the sense reverses and I flips sign.
-    both("G18 G03 X25. Y30. Z4. I-5. K0.", "G18 G02 X-25. Y30. Z4. I5. K0.");
+    both(
+        "G18 G03 X25. Y30. Z4. I-5. K0.",
+        "G18 G02 X-25. Y30. Z4. I5. K0.",
+    );
     // G19 holds no X: its sense and J/K are unchanged.
-    both("G19 G02 X25. Y25. Z-1. J-5. K0.", "G19 G02 X-25. Y25. Z-1. J-5. K0.");
+    both(
+        "G19 G02 X25. Y25. Z-1. J-5. K0.",
+        "G19 G02 X-25. Y25. Z-1. J-5. K0.",
+    );
     // Left compensation is right in the mirrored controller frame.
-    both("G17 G03 X25. Y15. Z-1. I0. J-5.", "G17 G02 X-25. Y15. Z-1. I0. J-5.");
+    both(
+        "G17 G03 X25. Y15. Z-1. I0. J-5.",
+        "G17 G02 X-25. Y15. Z-1. I0. J-5.",
+    );
     both("G01 G41 X25. Y10.", "G01 G42 X-25. Y10.");
     // The hole.
     both("G81 X60. Y0.", "G81 X-60. Y0.");
@@ -88,15 +104,25 @@ fn a_standard_machine_posts_byte_identical() {
             o.insert("invertedAxes".into(), json!([]));
         }
         let b = engine::run(&cps(stem), &no_key, &probe_stream()).expect("posts");
-        assert_eq!(a.program, b.program, "{stem}: an empty inverted list is a standard machine");
+        assert_eq!(
+            a.program, b.program,
+            "{stem}: an empty inverted list is a standard machine"
+        );
     }
     let records = probe_records();
-    assert_eq!(invert::translate(records.clone(), invert::Flip::default()), Ok(records));
+    assert_eq!(
+        invert::translate(records.clone(), invert::Flip::default()),
+        Ok(records)
+    );
 }
 
 #[test]
 fn the_mirror_states_the_inverted_axes_only_when_there_are_any() {
-    let axis = |n: &str, d| AxisLimits { name: n.into(), direction: d, ..Default::default() };
+    let axis = |n: &str, d| AxisLimits {
+        name: n.into(),
+        direction: d,
+        ..Default::default()
+    };
     let mut m = Machine {
         model: "Flip 1".into(),
         axes: vec![
@@ -106,14 +132,25 @@ fn the_mirror_states_the_inverted_axes_only_when_there_are_any() {
         ],
         ..Default::default()
     };
-    assert!(camcraft_post::post::machine::mirror(&m).get("invertedAxes").is_none());
+    assert!(
+        camcraft_post::post::machine::mirror(&m)
+            .get("invertedAxes")
+            .is_none()
+    );
     m.axes[1].direction = AxisDirection::Inverted;
-    assert_eq!(camcraft_post::post::machine::mirror(&m)["invertedAxes"], json!(["Y"]));
+    assert_eq!(
+        camcraft_post::post::machine::mirror(&m)["invertedAxes"],
+        json!(["Y"])
+    );
 }
 
 #[test]
 fn the_stock_box_and_origin_mirror() {
-    let f = invert::Flip { x: true, y: false, z: false };
+    let f = invert::Flip {
+        x: true,
+        y: false,
+        z: false,
+    };
     let out = invert::translate(probe_records(), f).expect("translates");
     let get = |k: &str| {
         out.iter()
@@ -123,9 +160,21 @@ fn the_stock_box_and_origin_mirror() {
             })
             .unwrap_or(f64::NAN)
     };
-    assert_eq!((get("StockXYLeft"), get("StockXYRight")), (-80.0, 0.0), "the box's edges swap as they flip");
-    assert_eq!((get("StockXYFront"), get("StockXYBack")), (0.0, 60.0), "a standard Y is untouched");
-    assert_eq!((get("OriginX"), get("OriginY")), (-10.0, 20.0), "the work-offset origin follows the sign rule");
+    assert_eq!(
+        (get("StockXYLeft"), get("StockXYRight")),
+        (-80.0, 0.0),
+        "the box's edges swap as they flip"
+    );
+    assert_eq!(
+        (get("StockXYFront"), get("StockXYBack")),
+        (0.0, 60.0),
+        "a standard Y is untouched"
+    );
+    assert_eq!(
+        (get("OriginX"), get("OriginY")),
+        (-10.0, 20.0),
+        "the work-offset origin follows the sign rule"
+    );
 }
 
 // ---------------------------------------------------------------- refusals
@@ -139,7 +188,10 @@ fn refused(stem: &str, letters: &[&str], records: &[Record]) -> String {
 
 fn with(extra: Vec<Record>) -> Vec<Record> {
     let mut r = vec![
-        Record::Param { name: "OperationName".into(), value: json!("Op1") },
+        Record::Param {
+            name: "OperationName".into(),
+            value: json!("Op1"),
+        },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, [10.0, 10.0, 5.0], None),
     ];
@@ -150,7 +202,16 @@ fn with(extra: Vec<Record>) -> Vec<Record> {
 
 #[test]
 fn a_helical_arc_refuses_by_name() {
-    let e = refused("fanuc", &["X"], &with(vec![arc([20.0, 10.0, 2.0], (15.0, 10.0), true, ArcPlane::Xy)]));
+    let e = refused(
+        "fanuc",
+        &["X"],
+        &with(vec![arc(
+            [20.0, 10.0, 2.0],
+            (15.0, 10.0),
+            true,
+            ArcPlane::Xy,
+        )]),
+    );
     assert_eq!(
         e,
         "machine VMC 3-AXIS has an inverted X axis: operation Op1: a helical arc is not supported for an inverted axis yet"
@@ -164,13 +225,28 @@ fn a_tilted_move_refuses_by_name() {
         r.abc = Some([0.0, 30.0, 0.0]);
     }
     let e = refused("fanuc", &["Y"], &with(vec![m]));
-    assert!(e.contains("inverted Y axis: operation Op1: a tilted (A/B/C rotary) move is not supported"), "{e}");
+    assert!(
+        e.contains("inverted Y axis: operation Op1: a tilted (A/B/C rotary) move is not supported"),
+        "{e}"
+    );
 }
 
 #[test]
 fn live_tooling_refuses_by_name() {
-    let e = refused("fanuc", &["X"], &with(vec![Record::Param { name: "LiveTool".into(), value: json!("radial") }]));
-    assert!(e.contains("C-axis live tooling (polar / G12.1 work) is not supported for an inverted axis"), "{e}");
+    let e = refused(
+        "fanuc",
+        &["X"],
+        &with(vec![Record::Param {
+            name: "LiveTool".into(),
+            value: json!("radial"),
+        }]),
+    );
+    assert!(
+        e.contains(
+            "C-axis live tooling (polar / G12.1 work) is not supported for an inverted axis"
+        ),
+        "{e}"
+    );
 }
 
 #[test]
@@ -196,7 +272,10 @@ fn a_threading_cycle_refuses_by_name() {
         taper: 0.0,
     }));
     let e = refused("fanuc", &["X"], &with(vec![t, Record::Thread(None)]));
-    assert!(e.contains("a threading cycle is not supported for an inverted axis"), "{e}");
+    assert!(
+        e.contains("a threading cycle is not supported for an inverted axis"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -211,8 +290,15 @@ fn probing_refuses_by_name() {
     // pinned by inverted_probe); a script that translates the motion but
     // does not declare its probing verified still refuses it.
     let haas = cps("haas");
-    let flag = haas.lines().find(|l| l.starts_with("probeAxisInversion = true;")).expect("haas declares it");
-    let e = match engine::run(&haas.replacen(flag, "", 1), &machine(&["X"]), &cnc::serialize(&with(vec![t]))) {
+    let flag = haas
+        .lines()
+        .find(|l| l.starts_with("probeAxisInversion = true;"))
+        .expect("haas declares it");
+    let e = match engine::run(
+        &haas.replacen(flag, "", 1),
+        &machine(&["X"]),
+        &cnc::serialize(&with(vec![t])),
+    ) {
         Ok(out) => panic!("must refuse, posted:\n{}", out.program),
         Err(e) => e.to_string(),
     };
@@ -230,7 +316,10 @@ fn every_refusal_is_named_once_in_one_run() {
         &with(vec![
             arc([20.0, 10.0, 2.0], (15.0, 10.0), true, ArcPlane::Xy),
             arc([20.0, 10.0, 4.0], (15.0, 10.0), true, ArcPlane::Xy),
-            Record::Param { name: "LiveTool".into(), value: json!("radial") },
+            Record::Param {
+                name: "LiveTool".into(),
+                value: json!("radial"),
+            },
         ]),
     );
     assert_eq!(e.matches("helical arc").count(), 1, "{e}");
@@ -241,10 +330,18 @@ fn every_refusal_is_named_once_in_one_run() {
 fn an_inverted_z_or_other_letter_refuses_by_name() {
     for letters in [&["Z"][..], &["X", "Z"]] {
         let e = refused("fanuc", letters, &probe_records());
-        assert!(e.contains("posting for an inverted Z is not supported yet - tool-length compensation (G43)"), "{e}");
+        assert!(
+            e.contains(
+                "posting for an inverted Z is not supported yet - tool-length compensation (G43)"
+            ),
+            "{e}"
+        );
     }
     let e = refused("fanuc", &["U"], &probe_records());
-    assert!(e.contains("inverted U is not supported yet - the post translates an inverted X or Y only"), "{e}");
+    assert!(
+        e.contains("inverted U is not supported yet - the post translates an inverted X or Y only"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -253,8 +350,16 @@ fn every_unverified_dialect_refuses_by_name() {
     // A script that does not - a lathe script, or a mill script of the
     // user's own without the line - is still refused.
     let undeclared = cps("sinumerik").replace("axisInversion = true;", "");
-    assert_ne!(undeclared, cps("sinumerik"), "the sinumerik script declares the flag");
-    for (stem, text) in [("fanuc-lathe", cps("fanuc-lathe")), ("tormach-lathe", cps("tormach-lathe")), ("sinumerik, flag removed", undeclared)] {
+    assert_ne!(
+        undeclared,
+        cps("sinumerik"),
+        "the sinumerik script declares the flag"
+    );
+    for (stem, text) in [
+        ("fanuc-lathe", cps("fanuc-lathe")),
+        ("tormach-lathe", cps("tormach-lathe")),
+        ("sinumerik, flag removed", undeclared),
+    ] {
         let e = match engine::run(&text, &machine(&["X"]), &probe_stream()) {
             Ok(out) => panic!("{stem}: must refuse, posted:\n{}", out.program),
             Err(e) => e.to_string(),
@@ -273,12 +378,24 @@ fn every_unverified_dialect_refuses_by_name() {
 fn an_unread_machine_word_refuses_by_name() {
     let mut m = machine(&[]);
     m["kinematics"]["static"]["axes"][0]["reversal"] = json!(true);
-    let e = engine::run(&cps("fanuc"), &m, &probe_stream()).map(|o| o.program).expect_err("refused").to_string();
-    assert!(e.contains("axis X states \"reversal\": true, which the post does not read"), "{e}");
+    let e = engine::run(&cps("fanuc"), &m, &probe_stream())
+        .map(|o| o.program)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        e.contains("axis X states \"reversal\": true, which the post does not read"),
+        "{e}"
+    );
     let mut m = machine(&[]);
     m["invertedAxes"] = json!("X");
-    let e = engine::run(&cps("fanuc"), &m, &probe_stream()).map(|o| o.program).expect_err("refused").to_string();
-    assert!(e.contains("invertedAxes must be a list of axis letters"), "{e}");
+    let e = engine::run(&cps("fanuc"), &m, &probe_stream())
+        .map(|o| o.program)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        e.contains("invertedAxes must be a list of axis letters"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -286,9 +403,16 @@ fn the_raw_door_reads_a_files_direction() {
     let file = json!({"general": {"model": "Flip 1"}, "kinematics": {"default": {"parts": [
         {"type": "linear", "name": "X", "direction": -1}]}}});
     let out = engine::run(&cps("fanuc"), &file, &probe_stream()).expect("an inverted X posts");
-    assert!(out.program.contains("G01 X-40. Y10. Z-1. F600"), "{}", out.program);
+    assert!(
+        out.program.contains("G01 X-40. Y10. Z-1. F600"),
+        "{}",
+        out.program
+    );
     let bad = json!({"general": {"model": "Flip 1"}, "kinematics": {"default": {"parts": [
         {"type": "linear", "name": "X", "direction": 2}]}}});
-    let e = engine::run(&cps("fanuc"), &bad, &probe_stream()).map(|o| o.program).expect_err("garbled").to_string();
+    let e = engine::run(&cps("fanuc"), &bad, &probe_stream())
+        .map(|o| o.program)
+        .expect_err("garbled")
+        .to_string();
     assert!(e.contains("axis X direction must be +1 or -1"), "{e}");
 }

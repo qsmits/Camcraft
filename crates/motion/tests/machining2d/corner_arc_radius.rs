@@ -13,7 +13,9 @@
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{corner_arc_radius, pocket, GenError, PocketParams, PocketStrategy};
+use camcraft_motion::machining2d::{
+    GenError, PocketParams, PocketStrategy, corner_arc_radius, pocket,
+};
 
 const TOOL_R: f64 = 4.0;
 
@@ -25,7 +27,11 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
 /// 40x30 pocket with a 10x8 island: convex ring corners and island
 /// corners both.
 fn pocket_with_island() -> Region {
-    Region::new(vec![rect(0.0, 0.0, 40.0, 30.0), rect(15.0, 11.0, 25.0, 19.0)]).unwrap()
+    Region::new(vec![
+        rect(0.0, 0.0, 40.0, 30.0),
+        rect(15.0, 11.0, 25.0, 19.0),
+    ])
+    .unwrap()
 }
 
 /// The fixture for a strategy. The HSM planner behind Adaptive takes
@@ -64,8 +70,11 @@ fn pp(strategy: PocketStrategy, blend: bool, radius: Option<f64>) -> PocketParam
 /// The fast strategies behind the kinds that carry the option: the
 /// Pocket's Zigzag and offset rings, 2D Offset's Waterline. 2D
 /// Adaptive's spiral has its own test (`fixture`).
-const STRATEGIES: [PocketStrategy; 3] =
-    [PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::OffsetRings];
+const STRATEGIES: [PocketStrategy; 3] = [
+    PocketStrategy::Zigzag,
+    PocketStrategy::Waterline,
+    PocketStrategy::OffsetRings,
+];
 
 // ---- measuring helpers ---------------------------------------------------
 
@@ -112,7 +121,11 @@ fn samples(m: &Move) -> Vec<Point2> {
             let s = (a.y - c.y).atan2(a.x - c.x);
             let e = (b.y - c.y).atan2(b.x - c.x);
             let tau = std::f64::consts::TAU;
-            let sweep = if arc.ccw { (e - s).rem_euclid(tau) } else { (s - e).rem_euclid(tau) };
+            let sweep = if arc.ccw {
+                (e - s).rem_euclid(tau)
+            } else {
+                (s - e).rem_euclid(tau)
+            };
             (0..=256)
                 .map(|k| {
                     let t = s + if arc.ccw { 1.0 } else { -1.0 } * sweep * k as f64 / 256.0;
@@ -150,7 +163,12 @@ fn tangent(m: &Move, start: bool) -> (f64, f64) {
 /// offset corner) that a fillet only trimmed - a trimmed arc keeps its
 /// center, and its untouched end keeps the sharp path's own joint.
 fn is_new_arc(m: &Move, sharp: &Toolpath) -> bool {
-    m.arc.is_some_and(|a| !sharp.moves.iter().any(|s| s.arc.is_some_and(|b| b.center == a.center)))
+    m.arc.is_some_and(|a| {
+        !sharp
+            .moves
+            .iter()
+            .any(|s| s.arc.is_some_and(|b| b.center == a.center))
+    })
 }
 
 /// The radii of the arcs the option added, each checked tangent to
@@ -159,14 +177,22 @@ fn is_new_arc(m: &Move, sharp: &Toolpath) -> bool {
 fn added_tangent_radii(blended: &Toolpath, sharp: &Toolpath, what: &str) -> Vec<f64> {
     let mut radii = Vec::new();
     for (i, m) in blended.moves.iter().enumerate() {
-        let Some(arc) = m.arc.filter(|_| is_new_arc(m, sharp)) else { continue };
+        let Some(arc) = m.arc.filter(|_| is_new_arc(m, sharp)) else {
+            continue;
+        };
         let rho = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
         let budget = 2e-6 / rho + 1e-9;
         let (before, after) = (&blended.moves[i - 1], &blended.moves[i + 1]);
-        for (u, w) in [(tangent(before, false), tangent(m, true)), (tangent(m, false), tangent(after, true))] {
+        for (u, w) in [
+            (tangent(before, false), tangent(m, true)),
+            (tangent(m, false), tangent(after, true)),
+        ] {
             let cross = u.0 * w.1 - u.1 * w.0;
             let dot = u.0 * w.0 + u.1 * w.1;
-            assert!(dot > 0.0 && cross.abs() <= budget, "{what}: kink {cross} at an arc turn end (move {i}: {before:?} / {m:?} / {after:?})");
+            assert!(
+                dot > 0.0 && cross.abs() <= budget,
+                "{what}: kink {cross} at an arc turn end (move {i}: {before:?} / {m:?} / {after:?})"
+            );
         }
         radii.push(rho);
     }
@@ -178,7 +204,11 @@ fn stated_rest(t: &Toolpath) -> f64 {
     let n: Vec<&String> = t.notes.iter().filter(|n| n.contains("rounded")).collect();
     let s = n.first().expect("a rounding note");
     let after = s.split("up to ").nth(1).expect("rest figure");
-    after.split(' ').next().and_then(|v| v.parse().ok()).expect("number")
+    after
+        .split(' ')
+        .next()
+        .and_then(|v| v.parse().ok())
+        .expect("number")
 }
 
 // ---- the radius ------------------------------------------------------------
@@ -195,17 +225,34 @@ fn corners_turn_on_tangent_arcs_of_the_given_radius() {
             let blended = pocket(&region, &pp(strategy, true, Some(1.0))).unwrap();
             assert!(blended.is_chained() && blended.all_finite(), "{strategy:?}");
             let radii = added_tangent_radii(&blended, &sharp, &format!("{strategy:?}"));
-            assert!(!radii.is_empty(), "{strategy:?}: no corner turned on an arc");
+            assert!(
+                !radii.is_empty(),
+                "{strategy:?}: no corner turned on an arc"
+            );
             // The law may shrink a corner without room, never grow one.
-            assert!(radii.iter().all(|r| *r <= 1.0 + 1e-6), "{strategy:?}: {radii:?}");
-            assert!(radii.iter().any(|r| (*r - 1.0).abs() < 1e-6), "{strategy:?}: no arc at the radius: {radii:?}");
+            assert!(
+                radii.iter().all(|r| *r <= 1.0 + 1e-6),
+                "{strategy:?}: {radii:?}"
+            );
+            assert!(
+                radii.iter().any(|r| (*r - 1.0).abs() < 1e-6),
+                "{strategy:?}: no arc at the radius: {radii:?}"
+            );
         });
         if let Err(why) = read {
-            let why = why.downcast_ref::<String>().cloned().or_else(|| why.downcast_ref::<&str>().map(|s| s.to_string()));
+            let why = why
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| why.downcast_ref::<&str>().map(|s| s.to_string()));
             failed.push(why.unwrap_or_else(|| format!("{strategy:?}")));
         }
     }
-    assert!(failed.is_empty(), "{} of {} strategies failed: {failed:#?}", failed.len(), STRATEGIES.len());
+    assert!(
+        failed.is_empty(),
+        "{} of {} strategies failed: {failed:#?}",
+        failed.len(),
+        STRATEGIES.len()
+    );
 }
 
 /// #2317: the crossing law holds on the rounded walks and costs no pass
@@ -220,20 +267,36 @@ fn the_crossing_law_keeps_the_arc_turns_and_crosses_nowhere() {
             let blended = pocket(&region, &pp(strategy, true, radius)).unwrap();
             for tol in [0.01, 0.0005] {
                 let crossed = camcraft_motion::verify::crossed_pairs(&blended, tol);
-                assert!(crossed.is_empty(), "{strategy:?} r={radius:?} tol={tol}: crossed {crossed:?}");
+                assert!(
+                    crossed.is_empty(),
+                    "{strategy:?} r={radius:?} tol={tol}: crossed {crossed:?}"
+                );
             }
             let lost: Vec<&String> = blended
                 .notes
                 .iter()
                 .filter(|n| n.starts_with("arc output") && !n.contains(" 0 could not be proved"))
                 .collect();
-            assert!(lost.is_empty(), "{strategy:?} r={radius:?}: a pass gave its arcs up whole: {lost:?}");
+            assert!(
+                lost.is_empty(),
+                "{strategy:?} r={radius:?}: a pass gave its arcs up whole: {lost:?}"
+            );
             let arcs = |t: &Toolpath| t.moves.iter().filter(|m| m.arc.is_some()).count();
-            assert!(arcs(&blended) > arcs(&sharp), "{strategy:?} r={radius:?}: no corner turned on an arc");
+            assert!(
+                arcs(&blended) > arcs(&sharp),
+                "{strategy:?} r={radius:?}: no corner turned on an arc"
+            );
             // At 1 mm no corner arc crosses: an arc that only touches the
             // line of a feed at its tangent end is not a crossing.
-            let refused = blended.notes.iter().any(|n| n.contains("an arc there would cross another feed"));
-            assert!(radius.is_none() || !refused, "{strategy:?} r={radius:?}: a touch read as a crossing: {:?}", blended.notes);
+            let refused = blended
+                .notes
+                .iter()
+                .any(|n| n.contains("an arc there would cross another feed"));
+            assert!(
+                radius.is_none() || !refused,
+                "{strategy:?} r={radius:?}: a touch read as a crossing: {:?}",
+                blended.notes
+            );
         }
     }
     // #2013: merging the crossing fix must also keep the real first
@@ -242,18 +305,23 @@ fn the_crossing_law_keeps_the_arc_turns_and_crosses_nowhere() {
     let mut params = pp(PocketStrategy::Waterline, true, None);
     params.links.approach.stock_top = Some(1.0);
     let under_stock = pocket(&region, &params).unwrap();
-    assert!(under_stock.moves.iter().any(|m| {
-        m.kind != MoveKind::Rapid
-            && (m.from.z - params.top_z).abs() < 1e-9
-            && (m.to.z - params.top_z).abs() < 1e-9
-    }), "stock over Top Z needs its first cut");
+    assert!(
+        under_stock.moves.iter().any(|m| {
+            m.kind != MoveKind::Rapid
+                && (m.from.z - params.top_z).abs() < 1e-9
+                && (m.to.z - params.top_z).abs() < 1e-9
+        }),
+        "stock over Top Z needs its first cut"
+    );
     assert!(camcraft_motion::verify::crossed_pairs(&under_stock, 0.0005).is_empty());
     // The refusal is stated: at the tool radius the Waterline rings have
     // corners whose arc would cross another feed.
     let region = fixture(PocketStrategy::Waterline);
     let full = pocket(&region, &pp(PocketStrategy::Waterline, true, None)).unwrap();
     assert!(
-        full.notes.iter().any(|n| n.contains("an arc there would cross another feed")),
+        full.notes
+            .iter()
+            .any(|n| n.contains("an arc there would cross another feed")),
         "the refused corners are not named: {:?}",
         full.notes
     );
@@ -287,7 +355,10 @@ fn the_corner_rest_is_stated_and_shrinks_with_the_radius() {
         let small = pocket(&region, &pp(strategy, true, Some(0.5))).unwrap();
         let full = pocket(&region, &pp(strategy, true, None)).unwrap();
         let (rs, rf) = (stated_rest(&small), stated_rest(&full));
-        assert!(rs > 0.0 && rs <= rf + 1e-9, "{strategy:?}: rest {rs} at 0.5 mm, {rf} at the tool radius");
+        assert!(
+            rs > 0.0 && rs <= rf + 1e-9,
+            "{strategy:?}: rest {rs} at 0.5 mm, {rf} at the tool radius"
+        );
     }
 }
 
@@ -321,17 +392,19 @@ fn the_door_refuses_a_radius_no_control_can_cut_by_name() {
     let region = pocket_with_island();
     for radius in [0.0, -1.0, 0.001, f64::NAN, f64::INFINITY, TOOL_R + 0.01] {
         match pocket(&region, &pp(PocketStrategy::Waterline, true, Some(radius))) {
-            Err(GenError::Invalid(why)) => assert!(why.contains("corner arc radius"), "{radius}: {why}"),
-            other => panic!("radius {radius} must be refused, got {:?}", other.map(|t| t.moves.len())),
+            Err(GenError::Invalid(why)) => {
+                assert!(why.contains("corner arc radius"), "{radius}: {why}")
+            }
+            other => panic!(
+                "radius {radius} must be refused, got {:?}",
+                other.map(|t| t.moves.len())
+            ),
         }
     }
     assert_eq!(corner_arc_radius(None, 8.0), Ok(4.0));
     assert_eq!(corner_arc_radius(Some(1.5), 8.0), Ok(1.5));
     assert!(corner_arc_radius(Some(4.5), 8.0).is_err());
 }
-
-
-
 
 #[test]
 fn the_adaptive_spiral_turns_on_arcs_of_the_radius_inside_the_wall() {
@@ -343,8 +416,17 @@ fn the_adaptive_spiral_turns_on_arcs_of_the_radius_inside_the_wall() {
     let radii = added_tangent_radii(&blended, &sharp, "Adaptive");
     assert!(!radii.is_empty(), "no corner turned on an arc");
     assert!(radii.iter().all(|r| *r <= 1.0 + 1e-6), "{radii:?}");
-    assert!(radii.iter().any(|r| (*r - 1.0).abs() < 1e-6), "no arc at the radius: {radii:?}");
-    let (d, d_sharp) = (min_to_wall(&blended, -2.0, &region), min_to_wall(&sharp, -2.0, &region));
-    assert!(d_sharp >= TOOL_R - 0.01 && d >= d_sharp - 1e-6, "center {d} mm from the wall (sharp {d_sharp})");
+    assert!(
+        radii.iter().any(|r| (*r - 1.0).abs() < 1e-6),
+        "no arc at the radius: {radii:?}"
+    );
+    let (d, d_sharp) = (
+        min_to_wall(&blended, -2.0, &region),
+        min_to_wall(&sharp, -2.0, &region),
+    );
+    assert!(
+        d_sharp >= TOOL_R - 0.01 && d >= d_sharp - 1e-6,
+        "center {d} mm from the wall (sharp {d_sharp})"
+    );
     assert!(stated_rest(&blended) > 0.0);
 }

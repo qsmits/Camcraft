@@ -10,7 +10,9 @@
 use crate::geo2d::Point2;
 
 use super::super::raster::Raster;
-use super::grid::{dilate_4, downsample_center_crop, edt_2d, erode_4, label_4, pruned_medial_ridge};
+use super::grid::{
+    dilate_4, downsample_center_crop, edt_2d, erode_4, label_4, pruned_medial_ridge,
+};
 use super::policy::{PieceMetrics, ThinWallPolicy};
 
 /// Wall-thickness and attachment monitor operating directly on CamCraft's stock grid.
@@ -37,7 +39,12 @@ pub(crate) struct WallMap {
 impl WallMap {
     /// Build a wall monitor from `ras0`, exposed axial height `height_mm`, tool
     /// diameter `diameter_mm`, and `policy`.
-    pub(crate) fn from_raster(ras0: &Raster, height_mm: f64, diameter_mm: f64, policy: ThinWallPolicy) -> Self {
+    pub(crate) fn from_raster(
+        ras0: &Raster,
+        height_mm: f64,
+        diameter_mm: f64,
+        policy: ThinWallPolicy,
+    ) -> Self {
         let (src_nx, src_ny) = ras0.dims();
         let (rx0, ry0) = ras0.origin();
         let target_h = if diameter_mm < 10.0 { 0.20 } else { 0.40 };
@@ -55,22 +62,49 @@ impl WallMap {
                 }
             }
         }
-        let pad = ((policy.threshold(height_mm, diameter_mm, None) * 2.0 / ras0.h).ceil() as usize).max(6 * stride);
+        let pad = ((policy.threshold(height_mm, diameter_mm, None) * 2.0 / ras0.h).ceil() as usize)
+            .max(6 * stride);
         let (crop_x0, crop_y0, cnx, cny) = if min_x <= max_x && min_y <= max_y {
             let cx0 = min_x.saturating_sub(pad);
             let cy0 = min_y.saturating_sub(pad);
             let cx1 = (max_x + pad).min(src_nx.saturating_sub(1));
             let cy1 = (max_y + pad).min(src_ny.saturating_sub(1));
-            (cx0, cy0, (cx1 - cx0 + 1).div_ceil(stride), (cy1 - cy0 + 1).div_ceil(stride))
+            (
+                cx0,
+                cy0,
+                (cx1 - cx0 + 1).div_ceil(stride),
+                (cy1 - cy0 + 1).div_ceil(stride),
+            )
         } else {
             (0, 0, src_nx.div_ceil(stride), src_ny.div_ceil(stride))
         };
         let h = ras0.h * stride as f64;
         let x0 = rx0 + crop_x0 as f64 * ras0.h;
         let y0 = ry0 + crop_y0 as f64 * ras0.h;
-        let initial_mask = downsample_center_crop(cells, src_nx, src_ny, crop_x0, crop_y0, cnx, cny, stride);
-        let protected_mask = downsample_center_crop(ras0.wall_mask(), src_nx, src_ny, crop_x0, crop_y0, cnx, cny, stride);
-        let mut wall = Self::from_masks(x0, y0, h, cnx, cny, height_mm, diameter_mm, policy, initial_mask, protected_mask);
+        let initial_mask =
+            downsample_center_crop(cells, src_nx, src_ny, crop_x0, crop_y0, cnx, cny, stride);
+        let protected_mask = downsample_center_crop(
+            ras0.wall_mask(),
+            src_nx,
+            src_ny,
+            crop_x0,
+            crop_y0,
+            cnx,
+            cny,
+            stride,
+        );
+        let mut wall = Self::from_masks(
+            x0,
+            y0,
+            h,
+            cnx,
+            cny,
+            height_mm,
+            diameter_mm,
+            policy,
+            initial_mask,
+            protected_mask,
+        );
         wall.stride = stride;
         wall.src_nx = src_nx;
         wall.src_ny = src_ny;
@@ -155,7 +189,11 @@ impl WallMap {
     }
 
     pub(crate) fn describe_raster(&self, ras: &Raster) -> (Vec<u32>, Vec<PieceMetrics>) {
-        if self.stride <= 1 && self.crop_x0 == 0 && self.crop_y0 == 0 && ras.dims() == (self.nx, self.ny) {
+        if self.stride <= 1
+            && self.crop_x0 == 0
+            && self.crop_y0 == 0
+            && ras.dims() == (self.nx, self.ny)
+        {
             return self.describe_mask(ras.cells());
         }
         let mask = downsample_center_crop(
@@ -184,7 +222,9 @@ impl WallMap {
         let (labels, bboxes) = label_4(&excess, nx, ny);
         let cut_neighbors = dilate_4(&cleared, nx, ny);
         let eroded_excess = erode_4(&excess, nx, ny);
-        let thr = self.policy.threshold(self.height_mm, self.diameter_mm, None);
+        let thr = self
+            .policy
+            .threshold(self.height_mm, self.diameter_mm, None);
 
         let mut rows = Vec::with_capacity(bboxes.len());
         for (idx, &(bx0, by0, bx1, by1, cnt)) in bboxes.iter().enumerate() {
@@ -216,7 +256,8 @@ impl WallMap {
             let mut core_only_thick = false;
             let mut cached_far: Option<Vec<bool>> = None;
             if thr > h && 2.0 * max_d - h > thr {
-                let core_mask: Vec<bool> = distance.iter().map(|&d| d > 0.5 * thr + 0.5 * h).collect();
+                let core_mask: Vec<bool> =
+                    distance.iter().map(|&d| d > 0.5 * thr + 0.5 * h).collect();
                 let (_, core_boxes) = label_4(&core_mask, lw, lh);
                 if !core_boxes.is_empty() {
                     let inv_core: Vec<bool> = core_mask.iter().map(|&c| !c).collect();
@@ -263,7 +304,11 @@ impl WallMap {
                 for lx in 0..lw {
                     let gi = grow + bx0 + lx;
                     if labels[gi] == lbl && !eroded_excess[gi] && cut_neighbors[gi] {
-                        angles.push((ly as f64 - cy).atan2(lx as f64 - cx).rem_euclid(std::f64::consts::TAU));
+                        angles.push(
+                            (ly as f64 - cy)
+                                .atan2(lx as f64 - cx)
+                                .rem_euclid(std::f64::consts::TAU),
+                        );
                     }
                 }
             }
@@ -273,7 +318,9 @@ impl WallMap {
                 for w in angles.windows(2) {
                     max_gap = max_gap.max(w[1] - w[0]);
                 }
-                (std::f64::consts::TAU - max_gap).to_degrees().clamp(0.0, 360.0)
+                (std::f64::consts::TAU - max_gap)
+                    .to_degrees()
+                    .clamp(0.0, 360.0)
             } else {
                 0.0
             };
@@ -299,10 +346,16 @@ impl WallMap {
                     && attachment_mm >= (2.0 * h).max(2.0 * thickness_mm)
             };
 
-            let centroid = Point2::new(self.x0 + (bx0 as f64 + cx + 0.5) * h, self.y0 + (by0 as f64 + cy + 0.5) * h);
+            let centroid = Point2::new(
+                self.x0 + (bx0 as f64 + cx + 0.5) * h,
+                self.y0 + (by0 as f64 + cy + 0.5) * h,
+            );
             let bounds = (
                 Point2::new(self.x0 + bx0 as f64 * h, self.y0 + by0 as f64 * h),
-                Point2::new(self.x0 + (bx1 + 1) as f64 * h, self.y0 + (by1 + 1) as f64 * h),
+                Point2::new(
+                    self.x0 + (bx1 + 1) as f64 * h,
+                    self.y0 + (by1 + 1) as f64 * h,
+                ),
             );
             rows.push(PieceMetrics {
                 label: lbl,

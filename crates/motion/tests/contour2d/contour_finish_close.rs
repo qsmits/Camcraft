@@ -12,13 +12,18 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::Point3;
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{ContourFinish, ContourParams, Lead, Side, contour_finish_bands};
+use camcraft_motion::machining2d::{
+    ContourFinish, ContourParams, Lead, Side, contour_finish_bands,
+};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 /// The issue's boss: 20 x 20 mm on the origin.
 fn boss() -> Region {
     let pts = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
-    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop")]).expect("boss")
+    Region::new(vec![
+        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop"),
+    ])
+    .expect("boss")
 }
 
 /// The hole of the issue's second table: 12.7 mm, a mesh of 720 sides.
@@ -81,7 +86,10 @@ fn holds(region: &Region, p: &ContourParams, t: &Toolpath) -> Vec<Warning> {
         z_tol: 0.05,
         ..VerifyContext::default()
     };
-    verify(t, &cx).into_iter().filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. })).collect()
+    verify(t, &cx)
+        .into_iter()
+        .filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. }))
+        .collect()
 }
 
 /// The text of a row that is held or refused, with the moves of its first
@@ -91,14 +99,27 @@ fn held(region: &Region, p: &ContourParams, f: &ContourFinish) -> Option<String>
         Ok(t) => t,
         Err(e) => return Some(format!("{:?} {f:?}: refused: {e}", p.lead)),
     };
-    let dives = t.moves.iter().filter(|m| m.from.z > p.bottom_z && m.to.z == p.bottom_z).count();
+    let dives = t
+        .moves
+        .iter()
+        .filter(|m| m.from.z > p.bottom_z && m.to.z == p.bottom_z)
+        .count();
     let bands = 1 + f.passes as usize + f.spring_passes as usize;
     let bad = holds(region, p, &t);
     if bad.is_empty() && dives >= bands {
         return None;
     }
-    let pair = bad.iter().find_map(|w| if let Warning::Crossing { moves } = w { Some(moves.map(|i| t.moves[i])) } else { None });
-    Some(format!("{:?} {f:?}: {dives} dives, {bad:?}\n    {pair:?}\n    notes {:?}", p.lead, t.notes))
+    let pair = bad.iter().find_map(|w| {
+        if let Warning::Crossing { moves } = w {
+            Some(moves.map(|i| t.moves[i]))
+        } else {
+            None
+        }
+    });
+    Some(format!(
+        "{:?} {f:?}: {dives} dives, {bad:?}\n    {pair:?}\n    notes {:?}",
+        p.lead, t.notes
+    ))
 }
 
 /// The first table: allowance 0.2 around the boss, one to three finishing
@@ -120,12 +141,25 @@ fn close_finish_bands_around_a_boss_are_not_held() {
                 for climb in [true, false] {
                     let mut p = params(Side::Outside, 10.0, 2.0, lead);
                     p.climb = climb;
-                    bad.extend(held(&boss(), &p, &ContourFinish { allowance: 0.2, passes, spring_passes }));
+                    bad.extend(held(
+                        &boss(),
+                        &p,
+                        &ContourFinish {
+                            allowance: 0.2,
+                            passes,
+                            spring_passes,
+                        },
+                    ));
                 }
             }
         }
     }
-    assert!(bad.is_empty(), "{} rows are held:\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} rows are held:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }
 
 /// The second table: the hole from the inside, one finishing pass at a
@@ -133,18 +167,42 @@ fn close_finish_bands_around_a_boss_are_not_held() {
 #[test]
 fn close_finish_bands_in_a_hole_are_not_held() {
     let mut bad = Vec::new();
-    for lead in [Lead::Arc { radius: 2.0 }, Lead::Linear { length: 1.5 }, Lead::None] {
-        for (allowance, passes) in [(0.13, 1), (0.08, 1), (0.05, 1), (0.03, 1), (0.25, 2), (0.1, 2)] {
+    for lead in [
+        Lead::Arc { radius: 2.0 },
+        Lead::Linear { length: 1.5 },
+        Lead::None,
+    ] {
+        for (allowance, passes) in [
+            (0.13, 1),
+            (0.08, 1),
+            (0.05, 1),
+            (0.03, 1),
+            (0.25, 2),
+            (0.1, 2),
+        ] {
             for spring_passes in [0, 1] {
                 for climb in [true, false] {
                     let mut p = params(Side::Inside, 4.7625, 6.0, lead);
                     p.climb = climb;
-                    bad.extend(held(&hole(), &p, &ContourFinish { allowance, passes, spring_passes }));
+                    bad.extend(held(
+                        &hole(),
+                        &p,
+                        &ContourFinish {
+                            allowance,
+                            passes,
+                            spring_passes,
+                        },
+                    ));
                 }
             }
         }
     }
-    assert!(bad.is_empty(), "{} rows are held:\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} rows are held:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }
 
 /// The second job of the issue: a plate 56 x 36 mm with R6 corners, an end
@@ -155,7 +213,10 @@ fn close_finish_bands_around_a_plate_with_round_corners_are_not_held() {
     let mut bad = Vec::new();
     for n in [6, 7, 16, 23] {
         let mut pts = Vec::new();
-        for (k, (cx, cy)) in [(22.0, 12.0), (-22.0, 12.0), (-22.0, -12.0), (22.0, -12.0)].into_iter().enumerate() {
+        for (k, (cx, cy)) in [(22.0, 12.0), (-22.0, 12.0), (-22.0, -12.0), (22.0, -12.0)]
+            .into_iter()
+            .enumerate()
+        {
             for i in 0..=n {
                 let a = (k as f64 + f64::from(i) / f64::from(n)) * std::f64::consts::FRAC_PI_2;
                 pts.push(Point2::new(cx + 6.0 * a.cos(), cy + 6.0 * a.sin()));
@@ -167,13 +228,26 @@ fn close_finish_bands_around_a_plate_with_round_corners_are_not_held() {
                 for passes in 1..=3 {
                     let mut p = params(Side::Outside, 16.0, 2.0, Lead::Linear { length: 8.0 });
                     (p.entry, p.climb) = (entry, climb);
-                    let row = held(&plate, &p, &ContourFinish { allowance: 0.2, passes, spring_passes: 0 });
+                    let row = held(
+                        &plate,
+                        &p,
+                        &ContourFinish {
+                            allowance: 0.2,
+                            passes,
+                            spring_passes: 0,
+                        },
+                    );
                     bad.extend(row.map(|r| format!("{n} chords, {entry:?}, climb {climb}: {r}")));
                 }
             }
         }
     }
-    assert!(bad.is_empty(), "{} rows are held:\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} rows are held:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }
 
 /// The distance between two bands decides, not the count of passes. The
@@ -181,18 +255,36 @@ fn close_finish_bands_around_a_plate_with_round_corners_are_not_held() {
 #[test]
 fn no_distance_between_two_bands_from_8_um_up_is_held() {
     let mut bad = Vec::new();
-    for (region, side, d, depth) in [(boss(), Side::Outside, 10.0, 2.0), (hole(), Side::Inside, 4.7625, 6.0)] {
-        for step in [0.008, 0.015, 0.04, 0.0999, 0.1, 0.1001, 0.101, 0.12, 0.1499, 0.15, 0.1501, 0.21] {
+    for (region, side, d, depth) in [
+        (boss(), Side::Outside, 10.0, 2.0),
+        (hole(), Side::Inside, 4.7625, 6.0),
+    ] {
+        for step in [
+            0.008, 0.015, 0.04, 0.0999, 0.1, 0.1001, 0.101, 0.12, 0.1499, 0.15, 0.1501, 0.21,
+        ] {
             for lead in [Lead::Linear { length: 8.0 }, Lead::Arc { radius: 1.0 }] {
                 for climb in [true, false] {
                     let mut p = params(side, d, depth, lead);
                     p.climb = climb;
-                    bad.extend(held(&region, &p, &ContourFinish { allowance: step, passes: 1, spring_passes: 0 }));
+                    bad.extend(held(
+                        &region,
+                        &p,
+                        &ContourFinish {
+                            allowance: step,
+                            passes: 1,
+                            spring_passes: 0,
+                        },
+                    ));
                 }
             }
         }
     }
-    assert!(bad.is_empty(), "{} rows are held:\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} rows are held:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }
 
 /// The rough band runs on the air side of each finishing band. No ring is in
@@ -200,18 +292,39 @@ fn no_distance_between_two_bands_from_8_um_up_is_held() {
 /// not shorten a lead and gives it no second dive.
 #[test]
 fn a_close_band_does_not_change_the_entry_of_the_rough_band() {
-    let close = |allowance| ContourFinish { allowance, passes: 1, spring_passes: 0 };
+    let close = |allowance| ContourFinish {
+        allowance,
+        passes: 1,
+        spring_passes: 0,
+    };
     let p = params(Side::Outside, 10.0, 2.0, Lead::Linear { length: 8.0 });
     let t = contour_finish_bands(&boss(), None, &p, &close(0.04), None).expect("bands");
-    let first = t.moves.iter().find(|m| m.kind == MoveKind::Feed).expect("a lead");
+    let first = t
+        .moves
+        .iter()
+        .find(|m| m.kind == MoveKind::Feed)
+        .expect("a lead");
     let length = (first.to.x - first.from.x).hypot(first.to.y - first.from.y);
-    assert!((length - 8.0).abs() < 1e-3, "the rough lead-in is {length} mm: {:?}", t.notes);
+    assert!(
+        (length - 8.0).abs() < 1e-3,
+        "the rough lead-in is {length} mm: {:?}",
+        t.notes
+    );
     for allowance in [0.02, 0.03, 0.04] {
         let p = params(Side::Inside, 4.7625, 6.0, Lead::None);
         let t = contour_finish_bands(&hole(), None, &p, &close(allowance), None).expect("bands");
-        let dive = t.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("a dive");
+        let dive = t
+            .moves
+            .iter()
+            .position(|m| m.kind == MoveKind::Plunge)
+            .expect("a dive");
         let next = t.moves[dive + 1].kind;
-        assert_eq!(next, MoveKind::Feed, "allowance {allowance}: the rough band feeds from its entry to the ring: {:?}", t.notes);
+        assert_eq!(
+            next,
+            MoveKind::Feed,
+            "allowance {allowance}: the rough band feeds from its entry to the ring: {:?}",
+            t.notes
+        );
     }
 }
 
@@ -220,17 +333,41 @@ fn a_close_band_does_not_change_the_entry_of_the_rough_band() {
 #[test]
 fn a_feed_across_the_close_rings_is_still_held() {
     let p = params(Side::Outside, 10.0, 2.0, Lead::Linear { length: 8.0 });
-    let mut t = contour_finish_bands(&boss(), None, &p, &ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0 }, None).expect("bands");
-    assert!(holds(&boss(), &p, &t).is_empty(), "the path is clean before the added feed");
+    let mut t = contour_finish_bands(
+        &boss(),
+        None,
+        &p,
+        &ContourFinish {
+            allowance: 0.2,
+            passes: 2,
+            spring_passes: 0,
+        },
+        None,
+    )
+    .expect("bands");
+    assert!(
+        holds(&boss(), &p, &t).is_empty(),
+        "the path is clean before the added feed"
+    );
     let at = t.moves.last().expect("moves").to;
-    let (a, b) = (Point3::new(0.0, -25.0, -2.0), Point3::new(0.0, -14.95, -2.0));
+    let (a, b) = (
+        Point3::new(0.0, -25.0, -2.0),
+        Point3::new(0.0, -14.95, -2.0),
+    );
     let up = |q: Point3| Point3::new(q.x, q.y, p.clearance_z);
     t.moves.push(Move::new(MoveKind::Rapid, at, up(a), None));
-    t.moves.push(Move::new(MoveKind::Plunge, up(a), a, Some(100.0)));
+    t.moves
+        .push(Move::new(MoveKind::Plunge, up(a), a, Some(100.0)));
     t.moves.push(Move::new(MoveKind::Feed, a, b, Some(500.0)));
     let added = t.moves.len() - 1;
-    let pairs = holds(&boss(), &p, &t).iter().filter(|w| matches!(w, Warning::Crossing { moves } if moves[1] == added)).count();
-    assert_eq!(pairs, 3, "the feed crosses the ring of each of the three bands");
+    let pairs = holds(&boss(), &p, &t)
+        .iter()
+        .filter(|w| matches!(w, Warning::Crossing { moves } if moves[1] == added))
+        .count();
+    assert_eq!(
+        pairs, 3,
+        "the feed crosses the ring of each of the three bands"
+    );
 }
 
 /// Steps from 0.005 mm through 0.012 mm with short or shrunk leads (including
@@ -269,7 +406,9 @@ fn close_finish_bands_5_to_12_um_do_not_cross_with_short_leads() {
                     let t = match contour_finish_bands(region, None, &p, &f, None) {
                         Ok(t) => t,
                         Err(e) => {
-                            bad.push(format!("{name} step={step} {lead:?} climb={climb}: refused: {e}"));
+                            bad.push(format!(
+                                "{name} step={step} {lead:?} climb={climb}: refused: {e}"
+                            ));
                             continue;
                         }
                     };
@@ -291,5 +430,10 @@ fn close_finish_bands_5_to_12_um_do_not_cross_with_short_leads() {
             }
         }
     }
-    assert!(bad.is_empty(), "{} rows crossed or held:\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} rows crossed or held:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }

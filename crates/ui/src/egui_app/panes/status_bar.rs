@@ -17,7 +17,11 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
     // #5233: the strip sits on the panel ground (revD), with a hairline at
     // its top edge, not on the lighter header ground of the ribbon.
     ui.painter().rect_filled(rect, 0.0, pal.ink);
-    ui.painter().hline(rect.x_range(), rect.top() + 0.5, egui::Stroke::new(1.0, pal.border));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.top() + 0.5,
+        egui::Stroke::new(1.0, pal.border),
+    );
     let stale = state.gen_jobs.counts.stale;
     ui.horizontal(|ui| {
         // The widgets stand at the strip's right end (#157: the Debug info

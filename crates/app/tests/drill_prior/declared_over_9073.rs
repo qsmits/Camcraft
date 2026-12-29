@@ -12,7 +12,10 @@
 //! app::operation (carried_stock, stamp_9073), app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::{ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock};
+use camcraft_app::commands::{
+    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    SetSetupStockSource, SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::links::{Link, Links};
@@ -37,7 +40,10 @@ pub(super) fn disc(y: f64) -> OpParams {
 pub(super) fn disc_at(x: f64, y: f64) -> OpParams {
     OpParams::Circular {
         pass_start: Default::default(),
-        links: Links { level: Link::Retract, ..Links::PLANAR },
+        links: Links {
+            level: Link::Retract,
+            ..Links::PLANAR
+        },
         center: Point2::new(x, y),
         radius: 6.0,
         vault: false,
@@ -131,22 +137,51 @@ impl Doc {
     /// Setup1 with `stock` at `at`, after the import of the model "blank", and
     /// Setup2, active, that takes its stock and declares none.
     pub(super) fn carrying(blank: Option<Mesh>, stock: StockShape, at: Location) -> Self {
-        let mut d = Self { world: camcraft_app::world::new_world(), history: History::default() };
+        let mut d = Self {
+            world: camcraft_app::world::new_world(),
+            history: History::default(),
+        };
         let w = &d.world;
-        d.history.execute(w, CreateSetup::new(w, Some("Setup1"), None).expect("Setup1"));
+        d.history.execute(
+            w,
+            CreateSetup::new(w, Some("Setup1"), None).expect("Setup1"),
+        );
         if let Some(mesh) = blank {
             d.history.execute(w, ImportModel::from_mesh("blank", mesh));
         }
-        d.history.execute(w, SetStock::new(w, stock, at).expect("stock"));
-        d.history.execute(w, CreateSetup::new(w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-        d.history.execute(w, SetSetupStockSource::new(w, "Setup2", StockSource::FromPrevious).expect("carry"));
-        d.history.execute(w, ActivateSetup::new(w, Some("Setup2")).expect("activate"));
-        let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-        let short = Tool { flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 20.0, holder_len: 25.0, ..mill.clone() };
+        d.history
+            .execute(w, SetStock::new(w, stock, at).expect("stock"));
+        d.history.execute(
+            w,
+            CreateSetup::new(w, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+        );
+        d.history.execute(
+            w,
+            SetSetupStockSource::new(w, "Setup2", StockSource::FromPrevious).expect("carry"),
+        );
+        d.history
+            .execute(w, ActivateSetup::new(w, Some("Setup2")).expect("activate"));
+        let mill = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0600-4FL")
+            .map(|(_, t)| t)
+            .expect("catalog");
+        let short = Tool {
+            flute_len: 8.0,
+            shank_d: 6.0,
+            shank_len: 4.0,
+            holder_d: 20.0,
+            holder_len: 25.0,
+            ..mill.clone()
+        };
         // Long enough for the walls of the channel, 20 mm deep.
-        let long = Tool { flute_len: 30.0, ..mill };
+        let long = Tool {
+            flute_len: 30.0,
+            ..mill
+        };
         for (name, tool) in [("Mill", long), ("Short", short)] {
-            d.history.execute(w, AddTool::new(w, name, tool).expect("tool"));
+            d.history
+                .execute(w, AddTool::new(w, name, tool).expect("tool"));
         }
         let part = cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0));
         d.history.execute(w, ImportModel::from_mesh("part", part));
@@ -155,7 +190,8 @@ impl Doc {
 
     pub(super) fn activate(&mut self, setup: &str) {
         let w = &self.world;
-        self.history.execute(w, ActivateSetup::new(w, Some(setup)).expect("activate"));
+        self.history
+            .execute(w, ActivateSetup::new(w, Some(setup)).expect("activate"));
     }
 
     pub(super) fn declare(&mut self, shape: StockShape) {
@@ -164,19 +200,30 @@ impl Doc {
 
     pub(super) fn declare_at(&mut self, shape: StockShape, pos: Point3) {
         let w = &self.world;
-        let at = Location { pos, ..Default::default() };
-        self.history.execute(w, SetStock::new(w, shape, at).expect("declared"));
+        let at = Location {
+            pos,
+            ..Default::default()
+        };
+        self.history
+            .execute(w, SetStock::new(w, shape, at).expect("declared"));
     }
 
     pub(super) fn add(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {
         let w = &self.world;
-        self.history.execute(w, CreateOperation::new(w, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        self.history.execute(
+            w,
+            CreateOperation::new(w, name, tool, src, params)
+                .unwrap_or_else(|e| panic!("{name}: {e:?}")),
+        );
         self.generate(name);
     }
 
     pub(super) fn generate(&mut self, name: &str) {
         let w = &self.world;
-        self.history.execute(w, GenerateOperation::new(w, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        self.history.execute(
+            w,
+            GenerateOperation::new(w, name).unwrap_or_else(|e| panic!("{name}: {e:?}")),
+        );
     }
 
     pub(super) fn fresh(&self, name: &str) -> bool {
@@ -187,11 +234,15 @@ impl Doc {
     /// Whether a feed of the disc is named for its holder, all its findings,
     /// and what the post says.
     pub(super) fn verdict(&self) -> (bool, Vec<Warning>, Result<(), String>) {
-        let tp = model::toolpath_of(&self.world, &model::find_by_name(&self.world, "Disc").expect("op")).expect("path");
-        let feed = |w: &Warning| {
-            matches!(w, Warning::ShankHit { at, .. } if tp.path.moves.get(*at).is_some_and(|m| m.kind != camcraft_app::cl::MoveKind::Rapid))
-        };
-        let posted = posting::post_setup_unwritten(&self.world).map(|_| ()).map_err(|e| format!("{e:?}"));
+        let tp = model::toolpath_of(
+            &self.world,
+            &model::find_by_name(&self.world, "Disc").expect("op"),
+        )
+        .expect("path");
+        let feed = |w: &Warning| matches!(w, Warning::ShankHit { at, .. } if tp.path.moves.get(*at).is_some_and(|m| m.kind != camcraft_app::cl::MoveKind::Rapid));
+        let posted = posting::post_setup_unwritten(&self.world)
+            .map(|_| ())
+            .map_err(|e| format!("{e:?}"));
         (tp.warnings.iter().any(feed), tp.warnings.clone(), posted)
     }
 }
@@ -204,7 +255,10 @@ pub(super) fn refused(what: &str, d: &Doc) {
     let (feed, warns, posted) = d.verdict();
     assert!(feed, "{what}: a feed must be named: {warns:?}");
     let refusal = posted.expect_err(what);
-    assert!(refusal.contains("shank/holder at move"), "{what}: {refusal}");
+    assert!(
+        refusal.contains("shank/holder at move"),
+        "{what}: {refusal}"
+    );
 }
 
 pub(super) fn posts(what: &str, d: &Doc) {
@@ -250,7 +304,10 @@ fn a_declared_block_that_is_not_taller_changes_nothing() {
             // The rapid law names the descent beside a carried 30 mm block
             // with or without this rule: a refusal, and not of the holder.
             let (_, warns, _) = d.verdict();
-            assert!(!warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "{what}: {warns:?}");
+            assert!(
+                !warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })),
+                "{what}: {warns:?}"
+            );
         }
     }
 }
@@ -263,10 +320,25 @@ fn a_descent_inside_the_declared_block_feeds_from_the_declared_top() {
     for src in sources() {
         let mut d = Doc::new(10.0, Some(block(100.0, 30.0)));
         d.add("Disc", "Short", src.clone(), disc(5.0));
-        let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Disc").expect("op")).expect("path");
-        let first_feed = tp.path.moves.iter().position(|m| m.kind != camcraft_app::cl::MoveKind::Rapid).expect("a feed");
-        let low = tp.path.moves[..first_feed].iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-        assert!(low >= 30.0, "{src:?}: a rapid ends at Z{low}, in the declared block");
+        let tp = model::toolpath_of(
+            &d.world,
+            &model::find_by_name(&d.world, "Disc").expect("op"),
+        )
+        .expect("path");
+        let first_feed = tp
+            .path
+            .moves
+            .iter()
+            .position(|m| m.kind != camcraft_app::cl::MoveKind::Rapid)
+            .expect("a feed");
+        let low = tp.path.moves[..first_feed]
+            .iter()
+            .map(|m| m.to.z)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            low >= 30.0,
+            "{src:?}: a rapid ends at Z{low}, in the declared block"
+        );
         refused(&format!("{src:?} at Y5"), &d);
     }
 }
@@ -290,7 +362,10 @@ fn raising_the_declared_block_over_the_carried_stock_reads_stale() {
         d.add("Disc", "Short", src.clone(), disc(28.0));
         posts(&format!("{src:?}: 10 over 10"), &d);
         d.declare(block(100.0, 30.0));
-        assert!(!d.fresh("Disc"), "{src:?}: the declared block is judged: stale");
+        assert!(
+            !d.fresh("Disc"),
+            "{src:?}: the declared block is judged: stale"
+        );
         d.generate("Disc");
         refused(&format!("{src:?}: 30 over 10"), &d);
         d.declare(block(100.0, 40.0));
@@ -306,15 +381,33 @@ fn a_probe_ahead_does_not_refuse_the_rest_mask_of_the_declared_block() {
     for declared in [10.0, 30.0] {
         let mut d = Doc::new(10.0, Some(block(100.0, declared)));
         let w = &d.world;
-        d.history.execute(w, AddTool::new(w, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
-        d.history.execute(w, CreateOperation::new(w, "Probe", "PROBE-4", SrcRef::Stock, probe()).expect("probe op"));
+        d.history.execute(
+            w,
+            AddTool::new(w, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"),
+        );
+        d.history.execute(
+            w,
+            CreateOperation::new(w, "Probe", "PROBE-4", SrcRef::Stock, probe()).expect("probe op"),
+        );
         d.add("Channel", "Mill", SrcRef::Stock, channel());
-        d.add("Rough", "Mill", SrcRef::Entity("part".into()), super::pocket(6.0));
-        assert!(d.fresh("Rough"), "declared {declared}: the pocket generates");
+        d.add(
+            "Rough",
+            "Mill",
+            SrcRef::Entity("part".into()),
+            super::pocket(6.0),
+        );
+        assert!(
+            d.fresh("Rough"),
+            "declared {declared}: the pocket generates"
+        );
         let staged = rest::stage_prior(&d.world, "Rough", Some("Setup2"), 3.0).expect("staged");
         let mask = staged.simulate().expect("cut").grid.expect("a mask");
         assert_eq!(mask.stock_z, declared, "declared {declared}");
-        assert_eq!(mask.top_at(mask.col(Point2::new(0.0, 15.0)).expect("on the grid")), 10.0, "the channel still cuts");
+        assert_eq!(
+            mask.top_at(mask.col(Point2::new(0.0, 15.0)).expect("on the grid")),
+            10.0,
+            "the channel still cuts"
+        );
     }
 }
 
@@ -338,8 +431,18 @@ fn a_taller_declared_block_is_named_on_the_path() {
             *retract_z = Some(Height::fixed(20.0));
         }
         d.add("Disc", "Short", SrcRef::Stock, high);
-        let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Disc").expect("op")).expect("path");
-        let said: Vec<String> = tp.path.notes.iter().filter(|n| n.starts_with(DECLARED_OVER_NOTED)).cloned().collect();
+        let tp = model::toolpath_of(
+            &d.world,
+            &model::find_by_name(&d.world, "Disc").expect("op"),
+        )
+        .expect("path");
+        let said: Vec<String> = tp
+            .path
+            .notes
+            .iter()
+            .filter(|n| n.starts_with(DECLARED_OVER_NOTED))
+            .cloned()
+            .collect();
         (said, d)
     };
     for same in [None, Some(30.0)] {
@@ -365,16 +468,33 @@ fn both_grids_start_at_the_declared_top() {
     let mut d = Doc::new(10.0, Some(block(60.0, 30.0)));
     d.add("Channel", "Mill", SrcRef::Stock, channel());
     d.add("Disc", "Short", SrcRef::Stock, disc(28.0));
-    let plan = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0).expect("readable").expect("a plan");
+    let plan = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0)
+        .expect("readable")
+        .expect("a plan");
     let left = plan.simulate().expect("left");
     let own = plan.simulate_setup_sure().expect("sure");
-    let mask = rest::stage_prior(&d.world, "Disc", Some("Setup2"), 3.0).expect("staged").simulate().expect("cut").grid.expect("a mask");
-    let top = |g: &camcraft_app::stock_sim::Dexel, x: f64, y: f64| g.top_at(g.col(Point2::new(x, y)).expect("on the grid"));
+    let mask = rest::stage_prior(&d.world, "Disc", Some("Setup2"), 3.0)
+        .expect("staged")
+        .simulate()
+        .expect("cut")
+        .grid
+        .expect("a mask");
+    let top = |g: &camcraft_app::stock_sim::Dexel, x: f64, y: f64| {
+        g.top_at(g.col(Point2::new(x, y)).expect("on the grid"))
+    };
     for (what, grid) in [("left", &left), ("mask", &mask)] {
         assert_eq!(grid.stock_z, 30.0, "{what}");
         assert_eq!(top(grid, 25.0, 0.0), 30.0, "{what}: declared and uncut");
         assert_eq!(top(grid, 0.0, 15.0), 10.0, "{what}: the channel");
-        assert_eq!(top(grid, 45.0, 0.0), 10.0, "{what}: beside the declared block");
+        assert_eq!(
+            top(grid, 45.0, 0.0),
+            10.0,
+            "{what}: beside the declared block"
+        );
     }
-    assert_eq!((own.stock_z, top(&own, 25.0, 0.0), top(&own, 0.0, 15.0)), (30.0, 30.0, 10.0), "sure");
+    assert_eq!(
+        (own.stock_z, top(&own, 25.0, 0.0), top(&own, 0.0, 15.0)),
+        (30.0, 30.0, 10.0),
+        "sure"
+    );
 }

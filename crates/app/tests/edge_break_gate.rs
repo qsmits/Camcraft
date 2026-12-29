@@ -8,7 +8,9 @@
 //! (verification_gate), app::project (the breaks key), motion::machining2d
 //! (chamfer), motion::finishing3d (deburr).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType, SrcRef};
@@ -37,24 +39,39 @@ fn seeded(ty: OpType) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     };
     operation::retype_params(&base, ty.ordinal())
 }
 
 fn brick(x0: f64) -> camcraft_app::geometry::Mesh {
-    cube(Point3::new(x0, -10.0, 0.0), Point3::new(x0 + 40.0, 10.0, 10.0))
+    cube(
+        Point3::new(x0, -10.0, 0.0),
+        Point3::new(x0 + 40.0, 10.0, 10.0),
+    )
 }
 
 fn add_cone(world: &World, h: &mut History) {
-    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == CONE)
+        .map(|(_, t)| t)
+        .expect("catalog cone");
     h.execute(world, AddTool::new(world, CONE, tool).expect("tool"));
 }
 
 fn generate(world: &World, h: &mut History, name: &str, model_name: &str, p: OpParams) {
-    h.execute(world, CreateOperation::new(world, name, CONE, SrcRef::Entity(model_name.into()), p).expect("create"));
-    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, CONE, SrcRef::Entity(model_name.into()), p)
+            .expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 /// The issue's job: the 40 x 20 x 10 brick, the stock IS the brick (a
@@ -63,7 +80,13 @@ fn finished_brick(p: OpParams) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("brick", brick(-20.0)));
-    let stock = SetStock::new(&world, StockShape::FromModel { source: "brick".into() }, Default::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::FromModel {
+            source: "brick".into(),
+        },
+        Default::default(),
+    );
     h.execute(&world, stock.expect("stock"));
     add_cone(&world, &mut h);
     generate(&world, &mut h, "OP", "brick", p);
@@ -84,12 +107,17 @@ fn tamper(world: &World, name: &str, f: impl Fn(Point3) -> Point3) {
 }
 
 fn gouge_line(world: &World) -> Option<String> {
-    posting::verification_gate(world).into_iter().find(|l| l.starts_with("gouge:"))
+    posting::verification_gate(world)
+        .into_iter()
+        .find(|l| l.starts_with("gouge:"))
 }
 
 fn assert_posts(world: &World, tag: &str) {
     let gate = posting::verification_gate(world);
-    assert!(gate.is_empty(), "{tag}: the gate refused its own break: {gate:?}");
+    assert!(
+        gate.is_empty(),
+        "{tag}: the gate refused its own break: {gate:?}"
+    );
     let path = std::env::temp_dir().join(format!("camcraft-303-{tag}-{}.nc", std::process::id()));
     let posted = posting::post_setup(world, &path);
     let _ = std::fs::remove_file(&path);
@@ -137,7 +165,10 @@ fn a_chamfer_ridden_deeper_than_its_stated_break_still_refuses() {
     let world = finished_brick(seeded(OpType::Chamfer2D));
     tamper(&world, "OP", |p| Point3::new(p.x, p.y, p.z - 0.3));
     let line = gouge_line(&world).expect("an over-deep chamfer posted");
-    assert!(line.contains("worst 0.30 mm"), "charged at its excess under the bevel: {line}");
+    assert!(
+        line.contains("worst 0.30 mm"),
+        "charged at its excess under the bevel: {line}"
+    );
 }
 
 #[test]
@@ -148,29 +179,55 @@ fn a_chamfer_on_an_edge_it_was_not_asked_to_break_still_refuses() {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("a", brick(-45.0)));
     h.execute(&world, ImportModel::from_mesh("b", brick(5.0)));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 110.0, dy: 40.0, dz: 10.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 110.0,
+            dy: 40.0,
+            dz: 10.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
     add_cone(&world, &mut h);
     generate(&world, &mut h, "OP", "a", seeded(OpType::Chamfer2D));
-    assert!(gouge_line(&world).is_none(), "brick A's own chamfer is its break");
+    assert!(
+        gouge_line(&world).is_none(),
+        "brick A's own chamfer is its break"
+    );
     tamper(&world, "OP", |p| Point3::new(p.x + 50.0, p.y, p.z));
     let line = gouge_line(&world).expect("a break on brick B nobody asked for posted");
     // #7192: the column is charged whole (0.74 mm down); the worst
     // stated is the bevel's reach into the part, 0.37 mm from its faces.
-    assert!(line.contains("a column cut 0.7"), "B's bevel is charged whole: {line}");
-    assert!(line.contains("worst 0.3"), "its reach into the part: {line}");
+    assert!(
+        line.contains("a column cut 0.7"),
+        "B's bevel is charged whole: {line}"
+    );
+    assert!(
+        line.contains("worst 0.3"),
+        "its reach into the part: {line}"
+    );
 }
 
 #[test]
 fn the_declared_break_survives_save_and_load() {
     let world = finished_brick(seeded(OpType::Chamfer2D));
-    let path = std::env::temp_dir().join(format!("camcraft-303-roundtrip-{}.ccp", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("camcraft-303-roundtrip-{}.ccp", std::process::id()));
     project::save(&world, &path).expect("save");
     let loaded = new_world();
     project::load(&loaded, &path).expect("load");
     let _ = std::fs::remove_file(&path);
-    let before = model::toolpath_of(&world, &model::find_by_name(&world, "OP").expect("op")).expect("cached");
-    let after = model::toolpath_of(&loaded, &model::find_by_name(&loaded, "OP").expect("op")).expect("cached");
-    assert_eq!(after.path.breaks, before.path.breaks, "the break rode the file");
-    assert!(gouge_line(&loaded).is_none(), "the loaded chamfer posts as it did");
+    let before = model::toolpath_of(&world, &model::find_by_name(&world, "OP").expect("op"))
+        .expect("cached");
+    let after = model::toolpath_of(&loaded, &model::find_by_name(&loaded, "OP").expect("op"))
+        .expect("cached");
+    assert_eq!(
+        after.path.breaks, before.path.breaks,
+        "the break rode the file"
+    );
+    assert!(
+        gouge_line(&loaded).is_none(),
+        "the loaded chamfer posts as it did"
+    );
 }

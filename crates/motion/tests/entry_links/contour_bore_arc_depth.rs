@@ -52,7 +52,11 @@ fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> C
         links: Links {
             level,
             transition,
-            approach: Approach { center_cutting: true, plunge_height: 1.0, ..Approach::DEFAULT },
+            approach: Approach {
+                center_cutting: true,
+                plunge_height: 1.0,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
         picks: Default::default(),
@@ -61,8 +65,17 @@ fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> C
     }
 }
 
-fn assert_whole_move_grid_within_stepdown(label: &str, t: &Toolpath, top_z: f64, tool_r: f64, stepdown: f64) {
-    assert!(t.is_chained() && t.all_finite(), "{label}: path must chain cleanly");
+fn assert_whole_move_grid_within_stepdown(
+    label: &str,
+    t: &Toolpath,
+    top_z: f64,
+    tool_r: f64,
+    stepdown: f64,
+) {
+    assert!(
+        t.is_chained() && t.all_finite(),
+        "{label}: path must chain cleanly"
+    );
     let cell = 0.25_f64;
     let reach = tool_r - 0.05;
     let half = 25.0_f64;
@@ -80,7 +93,9 @@ fn assert_whole_move_grid_within_stepdown(label: &str, t: &Toolpath, top_z: f64,
             // vertical, and a step in XY alone reads up to 1.7 mm of Z at once.
             let dz = b.z - a.z;
             let step = if dz.abs() > 1e-9 { 0.05 } else { cell };
-            let steps = ((b.x - a.x).hypot(b.y - a.y).hypot(dz) / step).ceil().max(1.0) as usize;
+            let steps = ((b.x - a.x).hypot(b.y - a.y).hypot(dz) / step)
+                .ceil()
+                .max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
                 let px = a.x + u * (b.x - a.x);
@@ -144,18 +159,29 @@ fn inside_arc_entry_second_level_never_cuts_deeper_than_one_stepdown() {
                     p.links.approach.plunge_height = plunge_height;
                     let t = contour(&bore, &p).expect("inside contour");
                     assert_whole_move_grid_within_stepdown(
-                        &format!("inside {entry:?}->Arc {level:?} bot={bottom_z} ph={plunge_height}"),
+                        &format!(
+                            "inside {entry:?}->Arc {level:?} bot={bottom_z} ph={plunge_height}"
+                        ),
                         &t,
                         p.top_z,
                         p.tool_diameter * 0.5,
                         p.stepdown,
                     );
                     if entry == Entry3D::Arc && bottom_z == -8.0 && plunge_height == 1.0 {
-                        let vertical_arcs: Vec<_> = t.moves.iter().filter(|m| m.arc.is_some_and(|a| !a.plane.is_xy())).collect();
-                        assert_eq!(vertical_arcs.len(), 2, "expected 1 arc per level (no duplicate pre-step): {vertical_arcs:?}");
+                        let vertical_arcs: Vec<_> = t
+                            .moves
+                            .iter()
+                            .filter(|m| m.arc.is_some_and(|a| !a.plane.is_xy()))
+                            .collect();
+                        assert_eq!(
+                            vertical_arcs.len(),
+                            2,
+                            "expected 1 arc per level (no duplicate pre-step): {vertical_arcs:?}"
+                        );
                         assert!(
                             (vertical_arcs[0].from.x - vertical_arcs[1].from.x).abs() <= 1e-6
-                                && (vertical_arcs[0].from.y - vertical_arcs[1].from.y).abs() <= 1e-6,
+                                && (vertical_arcs[0].from.y - vertical_arcs[1].from.y).abs()
+                                    <= 1e-6,
                             "second-level arc must start at the first-level arc XY: {:?} vs {:?}",
                             vertical_arcs[0].from,
                             vertical_arcs[1].from,

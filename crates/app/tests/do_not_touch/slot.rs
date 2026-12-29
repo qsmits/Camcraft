@@ -23,33 +23,52 @@ const CLEARANCE: f64 = 1.0;
 
 /// A ball tool with the SteppedMill's shank and holder, for the round floor.
 fn add_ball(c: &mut Client) {
-    c.ok("add_tool", json!({ "catalog": "BN-0600", "name": "SteppedBall" }));
-    c.ok("edit_tool", json!({ "name": "SteppedBall", "patch": {
+    c.ok(
+        "add_tool",
+        json!({ "catalog": "BN-0600", "name": "SteppedBall" }),
+    );
+    c.ok(
+        "edit_tool",
+        json!({ "name": "SteppedBall", "patch": {
         "diameter": 6.0, "flute_len": 15.0, "shank_d": 12.0, "shank_len": 12.0,
         "holder_d": 28.0, "holder_len": 20.0, "center_cutting": true
-    } }));
+    } }),
+    );
 }
 
 /// A 2 mm deep slot along y = `y` from x = -30 to 30 on the plate top (Z10),
 /// straight (8 wide) or with an R3 round floor (6 wide, the ball).
 fn add_slot(c: &mut Client, y: f64, round: bool) -> String {
-    let (tool, width, radius) = if round { ("SteppedBall", 6.0, 3.0) } else { ("SteppedMill", 8.0, 0.0) };
-    c.ok("add_operation", json!({
-        "kind": "Slot", "tool": tool,
-        "params": {
-            "a": [-30.0, y], "b": [30.0, y], "width": width, "floor_radius": radius,
-            "stepdown": 1.0,
-            "top_z": { "reference": "fixed", "offset": 10.0 },
-            "bottom_z": { "reference": "fixed", "offset": 8.0 },
-            "clearance_z": { "reference": "fixed", "offset": 50.0 },
-            "retract_z": { "reference": "fixed", "offset": 45.0 }
-        }
-    }))["operation"].as_str().expect("Slot name").to_owned()
+    let (tool, width, radius) = if round {
+        ("SteppedBall", 6.0, 3.0)
+    } else {
+        ("SteppedMill", 8.0, 0.0)
+    };
+    c.ok(
+        "add_operation",
+        json!({
+            "kind": "Slot", "tool": tool,
+            "params": {
+                "a": [-30.0, y], "b": [30.0, y], "width": width, "floor_radius": radius,
+                "stepdown": 1.0,
+                "top_z": { "reference": "fixed", "offset": 10.0 },
+                "bottom_z": { "reference": "fixed", "offset": 8.0 },
+                "clearance_z": { "reference": "fixed", "offset": 50.0 },
+                "retract_z": { "reference": "fixed", "offset": 45.0 }
+            }
+        }),
+    )["operation"]
+        .as_str()
+        .expect("Slot name")
+        .to_owned()
 }
 
 fn setup(tag: &str) -> (std::path::PathBuf, Client, Value) {
     let (dir, mut c, _, face, edge, _) = setup_plate_and_tower(tag);
-    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 10.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 10.0 } }),
+    );
     add_ball(&mut c);
     let picks = json!([{ "model": "tower", "id": face }, { "model": "tower", "id": edge }]);
     (dir, c, picks)
@@ -83,7 +102,10 @@ fn assert_whole_tool_clear(path: &Toolpath) {
             let (x, y, z) = (m.from.x + d.x * t, m.from.y + d.y * t, m.from.z + d.z * t);
             if z < TOWER_TOP + CLEARANCE {
                 let d = tower_xy(x, y);
-                assert!(d >= HOLDER_R + CLEARANCE, "move {i} {m:?}: the holder is {d:.3} mm from the tower");
+                assert!(
+                    d >= HOLDER_R + CLEARANCE,
+                    "move {i} {m:?}: the holder is {d:.3} mm from the tower"
+                );
             }
         }
     }
@@ -103,18 +125,26 @@ fn slot_beside_a_protected_tower_keeps_the_whole_tool_clear() {
         crate::common::status_word::assert_word(&gen_plain["generated"][0], &plain_ver);
         let original = saved_path(&mut c, &dir, &name);
         assert!(!original.moves.is_empty());
-        c.ok("set_operation_do_not_touch", json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }));
+        c.ok(
+            "set_operation_do_not_touch",
+            json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }),
+        );
         let got = c.ok("get_operation_do_not_touch", json!({ "operation": name }));
         assert_eq!(got["picks"].as_array().map(Vec::len), Some(2), "{got}");
         let gen_protected = c.ok("generate", json!({ "name": name }));
         let protected_ver = c.ok("verify", json!({ "name": name }));
         crate::common::status_word::assert_word(&gen_protected["generated"][0], &protected_ver);
         let clear = saved_path(&mut c, &dir, &name);
-        assert_eq!(clear.moves, original.moves, "a clear Slot keeps its authored line (round {round})");
+        assert_eq!(
+            clear.moves, original.moves,
+            "a clear Slot keeps its authored line (round {round})"
+        );
         assert_whole_tool_clear(&clear);
         let ver = c.ok("verify", json!({ "name": name }));
         assert!(
-            !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
+            !ver["findings"]
+                .as_array()
+                .is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
             "a clear Slot has no avoid_hit: {ver}"
         );
         c.ok("delete_operation", json!({ "name": name }));
@@ -131,10 +161,19 @@ fn slot_that_cannot_keep_clear_is_refused_naming_the_item_and_the_post_is_blocke
         // tower top (Z24), and reaches y = -6 at most - the tower side.
         let name = add_slot(&mut c, -13.0, round);
         c.ok("generate", json!({ "name": name }));
-        c.ok("set_operation_do_not_touch", json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }));
+        c.ok(
+            "set_operation_do_not_touch",
+            json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }),
+        );
         let problem = c.refused("generate", json!({ "name": name }));
-        assert!(problem.contains("Do not touch") && problem.contains("tower face"), "round {round}: {problem}");
-        assert!(problem.contains("Slot"), "the refusal names the operation kind: {problem}");
+        assert!(
+            problem.contains("Do not touch") && problem.contains("tower face"),
+            "round {round}: {problem}"
+        );
+        assert!(
+            problem.contains("Slot"),
+            "the refusal names the operation kind: {problem}"
+        );
         let file = dir.join("unsafe.nc");
         c.refused("post", json!({ "output": file, "post": "Fanuc" }));
         assert!(!file.exists(), "a refused Slot must never post");
@@ -147,13 +186,19 @@ fn slot_that_cannot_keep_clear_is_refused_naming_the_item_and_the_post_is_blocke
 fn live_post_check_catches_a_hand_edited_slot_hit() {
     let (dir, mut c, picks) = setup("slot-live");
     let name = add_slot(&mut c, -25.0, false);
-    c.ok("set_operation_do_not_touch", json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }));
+    c.ok(
+        "set_operation_do_not_touch",
+        json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }),
+    );
     c.ok("generate", json!({ "name": name }));
     let file = dir.join("slot.camproj");
     c.ok("save_project", json!({ "path": file }));
     let w = new_world();
     project::load(&w, &file).expect("reload the protected Slot");
-    assert!(operation::avoid::live_avoid_problems(&w).is_empty(), "the clean Slot passes the live check");
+    assert!(
+        operation::avoid::live_avoid_problems(&w).is_empty(),
+        "the clean Slot passes the live check"
+    );
     // Hand edit: the cached line moved 12 mm toward the tower (y = -13).
     let e = model::find_by_name(&w, &name).expect("Slot entity");
     let mut cache = model::toolpath_of(&w, &e).expect("cached Slot");
@@ -163,7 +208,11 @@ fn live_post_check_catches_a_hand_edited_slot_hit() {
     }
     e.entity_view(&w).set(cache);
     let live = operation::avoid::live_avoid_problems(&w);
-    assert!(live.iter().any(|why| why.contains(&name) && why.contains("tower face")), "{live:?}");
+    assert!(
+        live.iter()
+            .any(|why| why.contains(&name) && why.contains("tower face")),
+        "{live:?}"
+    );
     let nc = dir.join("hand-edited.nc");
     let err = posting::post_setup(&w, &nc).expect_err("the hand-edited hit must block the post");
     assert!(err.contains("Do not touch"), "{err}");
@@ -175,7 +224,10 @@ fn live_post_check_catches_a_hand_edited_slot_hit() {
 fn digest(path: &Toolpath) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for m in &path.moves {
-        let s = format!("{:?}|{:?}|{:?}|{:?}|{:?};", m.kind, m.from, m.to, m.feed, m.arc);
+        let s = format!(
+            "{:?}|{:?}|{:?}|{:?}|{:?};",
+            m.kind, m.from, m.to, m.feed, m.arc
+        );
         for b in s.bytes() {
             h ^= u64::from(b);
             h = h.wrapping_mul(0x0100_0000_01b3);
@@ -188,11 +240,19 @@ fn digest(path: &Toolpath) -> u64 {
 fn slot_without_protection_keeps_its_toolpath() {
     let (dir, mut c, _) = setup("slot-golden");
     // Pinned on main before #5370: the same moves, bit for bit.
-    for (round, want) in [(false, 1_040_787_905_393_690_857_u64), (true, 15_511_877_547_116_585_306_u64)] {
+    for (round, want) in [
+        (false, 1_040_787_905_393_690_857_u64),
+        (true, 15_511_877_547_116_585_306_u64),
+    ] {
         let name = add_slot(&mut c, -13.0, round);
         c.ok("generate", json!({ "name": name }));
         let path = saved_path(&mut c, &dir, &name);
-        assert_eq!(digest(&path), want, "round {round}: {} moves", path.moves.len());
+        assert_eq!(
+            digest(&path),
+            want,
+            "round {round}: {} moves",
+            path.moves.len()
+        );
         c.ok("delete_operation", json!({ "name": name }));
     }
     std::fs::remove_dir_all(dir).expect("remove test files");
@@ -201,22 +261,45 @@ fn slot_without_protection_keeps_its_toolpath() {
 #[test]
 fn retyping_to_a_slot_keeps_the_protected_items() {
     let (dir, mut c, picks) = setup("slot-retype");
-    let name = c.ok("add_operation", json!({ "kind": "2D Offset", "tool": "SteppedMill" }))["operation"]
-        .as_str().expect("2D Offset name").to_owned();
-    c.ok("set_operation_do_not_touch", json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }));
+    let name = c.ok(
+        "add_operation",
+        json!({ "kind": "2D Offset", "tool": "SteppedMill" }),
+    )["operation"]
+        .as_str()
+        .expect("2D Offset name")
+        .to_owned();
+    c.ok(
+        "set_operation_do_not_touch",
+        json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }),
+    );
     let file = dir.join("retype.camproj");
     c.ok("save_project", json!({ "path": file }));
     let w = new_world();
     project::load(&w, &file).expect("reload the protected 2D Offset");
-    let op = |w: &flecs_ecs::prelude::World| model::operation_of(w, &model::find_by_name(w, &name).expect("op")).expect("op");
+    let op = |w: &flecs_ecs::prelude::World| {
+        model::operation_of(w, &model::find_by_name(w, &name).expect("op")).expect("op")
+    };
     let before = op(&w).area.do_not_touch;
     assert!(!before.is_default());
     let mut h = History::default();
-    h.execute(&w, ChangeOperationKind::new(&w, &name, OpType::Slot.ordinal()).expect("a protected op retypes to a Slot"));
+    h.execute(
+        &w,
+        ChangeOperationKind::new(&w, &name, OpType::Slot.ordinal())
+            .expect("a protected op retypes to a Slot"),
+    );
     let slot = op(&w);
     assert_eq!(slot.params.kind(), OpType::Slot);
-    assert_eq!(slot.area, AreaControls { do_not_touch: before.clone(), ..AreaControls::default() }, "only the protection rides");
-    let why = ChangeOperationKind::new(&w, &name, OpType::TrochoidalSlot.ordinal()).err().expect("a Trochoidal slot takes no protection");
+    assert_eq!(
+        slot.area,
+        AreaControls {
+            do_not_touch: before.clone(),
+            ..AreaControls::default()
+        },
+        "only the protection rides"
+    );
+    let why = ChangeOperationKind::new(&w, &name, OpType::TrochoidalSlot.ordinal())
+        .err()
+        .expect("a Trochoidal slot takes no protection");
     assert!(why.to_string().contains("clear it on"), "{why}");
     std::fs::remove_dir_all(dir).expect("remove test files");
 }
@@ -229,13 +312,19 @@ fn slot_do_not_touch_with_turned_wcs_keeps_clear_and_refuses_hits() {
     ] {
         let (dir, mut c, picks) = setup(tag);
         let half = (deg * 0.5).to_radians();
-        c.ok("set_wcs", json!({
-            "origin": origin,
-            "rotation": [0.0, 0.0, half.sin(), half.cos()]
-        }));
+        c.ok(
+            "set_wcs",
+            json!({
+                "origin": origin,
+                "rotation": [0.0, 0.0, half.sin(), half.cos()]
+            }),
+        );
 
         let clear = add_slot(&mut c, -25.0, false);
-        c.ok("set_operation_do_not_touch", json!({ "operation": clear, "clearance": CLEARANCE, "picks": picks }));
+        c.ok(
+            "set_operation_do_not_touch",
+            json!({ "operation": clear, "clearance": CLEARANCE, "picks": picks }),
+        );
         let generated = c.ok("generate", json!({ "name": clear }));
         // #6123: the row reads the word of verify (the Slot cuts into the finished plate).
         let gen_ver = c.ok("verify", json!({ "name": clear }));
@@ -243,14 +332,22 @@ fn slot_do_not_touch_with_turned_wcs_keeps_clear_and_refuses_hits() {
         assert_whole_tool_clear(&saved_path(&mut c, &dir, &clear));
         let ver = c.ok("verify", json!({ "name": clear }));
         assert!(
-            !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
+            !ver["findings"]
+                .as_array()
+                .is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
             "{tag}: clear Slot under turned WCS must have zero avoid_hit: {ver}"
         );
 
         let hit = add_slot(&mut c, -13.0, false);
-        c.ok("set_operation_do_not_touch", json!({ "operation": hit, "clearance": CLEARANCE, "picks": picks }));
+        c.ok(
+            "set_operation_do_not_touch",
+            json!({ "operation": hit, "clearance": CLEARANCE, "picks": picks }),
+        );
         let problem = c.refused("generate", json!({ "name": hit }));
-        assert!(problem.contains("Do not touch") && problem.contains("tower face"), "{tag}: {problem}");
+        assert!(
+            problem.contains("Do not touch") && problem.contains("tower face"),
+            "{tag}: {problem}"
+        );
         let bad_nc = dir.join("unsafe_yaw.nc");
         c.refused("post", json!({ "output": bad_nc, "post": "Fanuc" }));
         assert!(!bad_nc.exists(), "{tag}: refused Slot must never post");

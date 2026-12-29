@@ -9,7 +9,7 @@
 
 use super::cnc::{CycleRec, MoveRec, Record};
 use crate::cl::MoveKind;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Two stream numbers are the same point (the stream carries micrometres).
@@ -29,7 +29,9 @@ pub(super) fn shift_of(c: &CycleRec, rest: &[Record]) -> Option<(f64, f64)> {
             _ => None,
         })
         .collect();
-    let [cut, shift, out, ..] = group.as_slice() else { return None };
+    let [cut, shift, out, ..] = group.as_slice() else {
+        return None;
+    };
     let on_axis = (cut.x - c.x).abs() < SAME && (cut.y - c.y).abs() < SAME;
     let at_bottom = |m: &MoveRec| (m.z - c.bottom_z).abs() < SAME;
     if cut.kind == MoveKind::Rapid || !on_axis || !at_bottom(cut) {
@@ -95,7 +97,10 @@ const SAME_XY: f64 = 1e-6;
 pub fn hop_z(c: &CycleRec, after: &[Record]) -> Option<f64> {
     for rec in after {
         let Record::Move(m) = rec else { return None };
-        if m.center.is_some() || !m.z.is_finite() || !((m.x - c.x).abs() < SAME_XY && (m.y - c.y).abs() < SAME_XY) {
+        if m.center.is_some()
+            || !m.z.is_finite()
+            || !((m.x - c.x).abs() < SAME_XY && (m.y - c.y).abs() < SAME_XY)
+        {
             return None;
         }
         if m.z > c.r_z + SAME_XY {
@@ -116,8 +121,14 @@ pub fn chain_props(c: &CycleRec, after: &[Record], props: &mut BTreeMap<String, 
             _ => None,
         })
         .collect();
-    props.insert("ChainFeedRate".into(), json!(chain.first().and_then(|m| m.feed)));
-    props.insert("ChainBottomZ".into(), json!(chain.iter().map(|m| m.z).reduce(f64::min)));
+    props.insert(
+        "ChainFeedRate".into(),
+        json!(chain.first().and_then(|m| m.feed)),
+    );
+    props.insert(
+        "ChainBottomZ".into(),
+        json!(chain.iter().map(|m| m.z).reduce(f64::min)),
+    );
     props.insert("HopZ".into(), json!(hop_z(c, after)));
 }
 
@@ -127,30 +138,65 @@ mod hop_tests {
     use crate::cl::ArcPlane;
 
     fn cycle() -> CycleRec {
-        CycleRec { kind: crate::cl::CycleKind::Drill, x: 5.0, y: 5.0, r_z: 11.0, bottom_z: 0.0, entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0, feed: Some(100.0) }
+        CycleRec {
+            kind: crate::cl::CycleKind::Drill,
+            x: 5.0,
+            y: 5.0,
+            r_z: 11.0,
+            bottom_z: 0.0,
+            entry_z: 10.0,
+            peck: 0.0,
+            dwell: 0.0,
+            first_move: 0,
+            feed: Some(100.0),
+        }
     }
 
     fn mv(kind: MoveKind, z: f64) -> Record {
-        Record::Move(MoveRec { kind, x: 5.0, y: 5.0, z, feed: None, center: None, ccw: false, plane: ArcPlane::Xy, abc: None })
+        Record::Move(MoveRec {
+            kind,
+            x: 5.0,
+            y: 5.0,
+            z,
+            feed: None,
+            center: None,
+            ccw: false,
+            plane: ArcPlane::Xy,
+            abc: None,
+        })
     }
 
     #[test]
     fn the_hop_is_the_first_rapid_above_r() {
-        let after = [mv(MoveKind::Plunge, 0.0), mv(MoveKind::Rapid, 11.0), mv(MoveKind::Rapid, 12.0), mv(MoveKind::Rapid, 15.0)];
+        let after = [
+            mv(MoveKind::Plunge, 0.0),
+            mv(MoveKind::Rapid, 11.0),
+            mv(MoveKind::Rapid, 12.0),
+            mv(MoveKind::Rapid, 15.0),
+        ];
         assert_eq!(hop_z(&cycle(), &after), Some(12.0));
     }
 
     #[test]
     fn a_cutting_move_above_r_ends_the_search() {
         // The probe of the #6563 review: plunge, rapid to R, feed above R, rapid.
-        let after = [mv(MoveKind::Plunge, 0.0), mv(MoveKind::Rapid, 11.0), mv(MoveKind::Feed, 11.5), mv(MoveKind::Rapid, 12.0)];
+        let after = [
+            mv(MoveKind::Plunge, 0.0),
+            mv(MoveKind::Rapid, 11.0),
+            mv(MoveKind::Feed, 11.5),
+            mv(MoveKind::Rapid, 12.0),
+        ];
         assert_eq!(hop_z(&cycle(), &after), None);
     }
 
     #[test]
     fn a_z_that_is_not_finite_ends_the_search() {
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            let after = [mv(MoveKind::Plunge, 0.0), mv(MoveKind::Rapid, bad), mv(MoveKind::Rapid, 12.0)];
+            let after = [
+                mv(MoveKind::Plunge, 0.0),
+                mv(MoveKind::Rapid, bad),
+                mv(MoveKind::Rapid, 12.0),
+            ];
             assert_eq!(hop_z(&cycle(), &after), None, "{bad}");
         }
     }
@@ -162,6 +208,16 @@ mod hop_tests {
             m.x = 6.0;
         }
         assert_eq!(hop_z(&cycle(), &[mv(MoveKind::Rapid, 11.0), other]), None);
-        assert_eq!(hop_z(&cycle(), &[mv(MoveKind::Rapid, 11.0), Record::warn("n"), mv(MoveKind::Rapid, 12.0)]), None);
+        assert_eq!(
+            hop_z(
+                &cycle(),
+                &[
+                    mv(MoveKind::Rapid, 11.0),
+                    Record::warn("n"),
+                    mv(MoveKind::Rapid, 12.0)
+                ]
+            ),
+            None
+        );
     }
 }

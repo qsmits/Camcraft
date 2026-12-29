@@ -223,28 +223,41 @@ impl Def {
 /// definition key, or a tool `Tool::is_sane` refuses each refuse the whole
 /// file, naming the tool. Order is kept - it is the display order.
 pub fn parse_catalog(text: &str) -> Result<Vec<(String, Tool)>, String> {
-    let env: Envelope = serde_json::from_str(text).map_err(|e| format!("tool catalog: bad JSON ({e})"))?;
+    let env: Envelope =
+        serde_json::from_str(text).map_err(|e| format!("tool catalog: bad JSON ({e})"))?;
     if env.format != FORMAT {
-        return Err(format!("tool catalog: format is '{}', not '{FORMAT}'", env.format));
+        return Err(format!(
+            "tool catalog: format is '{}', not '{FORMAT}'",
+            env.format
+        ));
     }
     if env.version != VERSION {
-        return Err(format!("tool catalog: version {} is not supported (this build reads {VERSION})", env.version));
+        return Err(format!(
+            "tool catalog: version {} is not supported (this build reads {VERSION})",
+            env.version
+        ));
     }
     if let Some(u) = env.units.as_deref()
         && u != "mm"
     {
-        return Err(format!("tool catalog: units '{u}' are not supported (lengths are mm)"));
+        return Err(format!(
+            "tool catalog: units '{u}' are not supported (lengths are mm)"
+        ));
     }
     let mut out: Vec<(String, Tool)> = Vec::with_capacity(env.tools.len());
     for (i, row) in env.tools.into_iter().enumerate() {
         let name = row.name.trim().to_owned();
         if name.is_empty() {
-            return Err(format!("tool catalog: tool #{} has no name", i.saturating_add(1)));
+            return Err(format!(
+                "tool catalog: tool #{} has no name",
+                i.saturating_add(1)
+            ));
         }
         if out.iter().any(|(n, _)| *n == name) {
             return Err(format!("tool catalog: tool '{name}' appears twice"));
         }
-        let def: Def = serde_json::from_value(row.definition).map_err(|e| format!("tool catalog: tool '{name}': {e}"))?;
+        let def: Def = serde_json::from_value(row.definition)
+            .map_err(|e| format!("tool catalog: tool '{name}': {e}"))?;
         let unstated_range = def.pitch_min.is_none();
         let mut tool = def.into_tool();
         // #3369: a preset form writes its own points.

@@ -29,7 +29,14 @@ impl Broke {
     /// The same run, with `point` of it said as the drill point (#2528).
     #[must_use]
     pub fn with_point(self, point: f64) -> Self {
-        Broke { point: if point.is_finite() { point.clamp(0.0, self.run.max(0.0)) } else { 0.0 }, ..self }
+        Broke {
+            point: if point.is_finite() {
+                point.clamp(0.0, self.run.max(0.0))
+            } else {
+                0.0
+            },
+            ..self
+        }
     }
 }
 
@@ -40,7 +47,11 @@ pub fn deepest(tips: impl IntoIterator<Item = (Point2, f64)>, run: f64) -> Optio
     tips.into_iter()
         .filter(|(_, z)| z.is_finite())
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(xy, z)| Broke { run, tip: Point3::new(xy.x, xy.y, z), point: 0.0 })
+        .map(|(xy, z)| Broke {
+            run,
+            tip: Point3::new(xy.x, xy.y, z),
+            point: 0.0,
+        })
 }
 
 /// The prefix of the note a break-through below the stock bottom carries.
@@ -56,7 +67,13 @@ pub const BELOW_STOCK_NOTE: &str = "Break-through below stock:";
 /// modelled, what the stock sits on is unknown (a table, a spoil board,
 /// parallels): the program posts as it always has, and the note says the
 /// tip leaves the stock and by how much.
-pub fn judge(mut path: Toolpath, broke: Option<Broke>, stock_bottom: Option<f64>, steel: bool, unit: Unit) -> Toolpath {
+pub fn judge(
+    mut path: Toolpath,
+    broke: Option<Broke>,
+    stock_bottom: Option<f64>,
+    steel: bool,
+    unit: Unit,
+) -> Toolpath {
     let Some(b) = broke else {
         return path;
     };
@@ -106,28 +123,63 @@ mod tests {
 
     #[test]
     fn the_deepest_tip_is_picked_and_said() {
-        let b = deepest([(Point2::new(1.0, 2.0), -1.0), (Point2::new(3.0, 4.0), -2.5)], 1.0).expect("a through hole");
+        let b = deepest(
+            [(Point2::new(1.0, 2.0), -1.0), (Point2::new(3.0, 4.0), -2.5)],
+            1.0,
+        )
+        .expect("a through hole");
         assert_eq!(b.tip, Point3::new(3.0, 4.0, -2.5));
         let p = judge(tp(), Some(b), None, false, Unit::Millimeters);
-        assert!(p.notes.iter().any(|n| n.contains("run 1.000 mm past the part bottom") && n.contains("Z-2.500")), "{:?}", p.notes);
+        assert!(
+            p.notes
+                .iter()
+                .any(|n| n.contains("run 1.000 mm past the part bottom") && n.contains("Z-2.500")),
+            "{:?}",
+            p.notes
+        );
         assert!(deepest(Vec::<(Point2, f64)>::new(), 1.0).is_none());
     }
 
     #[test]
     fn below_an_unmodelled_stock_bottom_is_said_and_modelled_steel_is_left_to_its_laws() {
         let below = |p: &Toolpath| p.notes.iter().any(|n| n.starts_with(BELOW_STOCK_NOTE));
-        let b = Some(Broke { run: 1.0, tip: Point3::new(0.0, 0.0, -1.0), point: 0.0 });
+        let b = Some(Broke {
+            run: 1.0,
+            tip: Point3::new(0.0, 0.0, -1.0),
+            point: 0.0,
+        });
         let p = judge(tp(), b, Some(0.0), false, Unit::Millimeters);
-        assert!(below(&p) && p.notes.iter().any(|n| n.contains("1.000 mm under the stock bottom Z0.000")), "{:?}", p.notes);
-        assert!(!below(&judge(tp(), b, Some(0.0), true, Unit::Millimeters)), "the fixture laws judge modelled steel");
-        assert!(!below(&judge(tp(), b, Some(-1.0), false, Unit::Millimeters)), "on the stock bottom exactly");
+        assert!(
+            below(&p)
+                && p.notes
+                    .iter()
+                    .any(|n| n.contains("1.000 mm under the stock bottom Z0.000")),
+            "{:?}",
+            p.notes
+        );
+        assert!(
+            !below(&judge(tp(), b, Some(0.0), true, Unit::Millimeters)),
+            "the fixture laws judge modelled steel"
+        );
+        assert!(
+            !below(&judge(tp(), b, Some(-1.0), false, Unit::Millimeters)),
+            "on the stock bottom exactly"
+        );
     }
 
     #[test]
     fn an_inch_document_reads_inches() {
-        let b = Some(Broke { run: 0.508, tip: Point3::new(0.0, 0.0, 5.0), point: 0.0 });
+        let b = Some(Broke {
+            run: 0.508,
+            tip: Point3::new(0.0, 0.0, 5.0),
+            point: 0.0,
+        });
         let p = judge(tp(), b, Some(0.0), false, Unit::Inches);
-        assert!(p.notes.iter().any(|n| n.contains("0.02000 in")), "{:?}", p.notes);
+        assert!(
+            p.notes.iter().any(|n| n.contains("0.02000 in")),
+            "{:?}",
+            p.notes
+        );
     }
 
     /// #2528: a 6 mm 118 deg drill with a 1 mm Break-through from the full
@@ -139,10 +191,27 @@ mod tests {
         let p = judge(tp(), b, None, false, Unit::Millimeters);
         let want = "run 2.803 mm past the part bottom (Break-through 1.000 mm from the full diameter, plus the 1.803 mm drill point)";
         assert!(p.notes.iter().any(|n| n.contains(want)), "{:?}", p.notes);
-        let plain = judge(tp(), deepest([(Point2::new(0.0, 0.0), -1.0)], 1.0), None, false, Unit::Millimeters);
-        assert!(plain.notes.iter().any(|n| n.contains("(Break-through), the deepest")), "{:?}", plain.notes);
+        let plain = judge(
+            tp(),
+            deepest([(Point2::new(0.0, 0.0), -1.0)], 1.0),
+            None,
+            false,
+            Unit::Millimeters,
+        );
+        assert!(
+            plain
+                .notes
+                .iter()
+                .any(|n| n.contains("(Break-through), the deepest")),
+            "{:?}",
+            plain.notes
+        );
         let wild = deepest([(Point2::new(0.0, 0.0), -1.0)], 1.0).map(|b| b.with_point(f64::NAN));
-        assert_eq!(wild.map(|b| b.point), Some(0.0), "a non-finite point is said as none");
+        assert_eq!(
+            wild.map(|b| b.point),
+            Some(0.0),
+            "a non-finite point is said as none"
+        );
     }
 
     /// #2528 review: the point stays inside `0..=run`. A point longer than
@@ -150,18 +219,41 @@ mod tests {
     /// point would say no point at all.
     #[test]
     fn the_point_is_clamped_to_the_run() {
-        let b = |point: f64| deepest([(Point2::new(0.0, 0.0), -1.0)], 1.0).map(|b| b.with_point(point));
-        assert_eq!(b(2.0).map(|b| b.point), Some(1.0), "a point past the run is the whole run");
-        assert_eq!(b(-0.5).map(|b| b.point), Some(0.0), "a negative point is none");
+        let b =
+            |point: f64| deepest([(Point2::new(0.0, 0.0), -1.0)], 1.0).map(|b| b.with_point(point));
+        assert_eq!(
+            b(2.0).map(|b| b.point),
+            Some(1.0),
+            "a point past the run is the whole run"
+        );
+        assert_eq!(
+            b(-0.5).map(|b| b.point),
+            Some(0.0),
+            "a negative point is none"
+        );
         let p = judge(tp(), b(2.0), None, false, Unit::Millimeters);
-        assert!(p.notes.iter().any(|n| n.contains("Break-through 0.000 mm from the full diameter")), "{:?}", p.notes);
-        assert!(!p.notes.iter().any(|n| n.contains("-1.000 mm")), "no negative field value: {:?}", p.notes);
+        assert!(
+            p.notes
+                .iter()
+                .any(|n| n.contains("Break-through 0.000 mm from the full diameter")),
+            "{:?}",
+            p.notes
+        );
+        assert!(
+            !p.notes.iter().any(|n| n.contains("-1.000 mm")),
+            "no negative field value: {:?}",
+            p.notes
+        );
     }
 
     #[test]
     fn a_negative_run_takes_no_point_and_does_not_panic() {
         // `f64::clamp` panics when min > max: the run floor keeps max >= 0.
         let b = deepest([(Point2::new(0.0, 0.0), -1.0)], -0.5).map(|b| b.with_point(0.3));
-        assert_eq!(b.map(|b| b.point), Some(0.0), "a negative run has no drill point");
+        assert_eq!(
+            b.map(|b| b.point),
+            Some(0.0),
+            "a negative run has no drill point"
+        );
     }
 }

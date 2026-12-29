@@ -25,7 +25,10 @@ pub(crate) const PREPARING_AFTER: std::time::Duration = std::time::Duration::fro
 
 /// Whether the hover has waited for the model long enough to say so.
 fn preparing(state: &State) -> bool {
-    state.frame_cache.preparing_since.is_some_and(|since| since.elapsed() >= PREPARING_AFTER)
+    state
+        .frame_cache
+        .preparing_since
+        .is_some_and(|since| since.elapsed() >= PREPARING_AFTER)
 }
 
 /// Paint the hint line at its placed rect: the controls at rest, the mode
@@ -57,6 +60,10 @@ pub(crate) fn paint(ui: &egui::Ui, furn: &Furniture, state: &State, font: &egui:
     let ink = super::ground_ink::hint_ink(&super::theme::current());
     ui.painter().galley_with_override_text_color(at, g, ink);
     // Hover only, like the pill's buttons: the viewport keeps its pointer.
-    let resp = ui.interact(r, ui.scope_id().with("viewport_hint_line"), egui::Sense::hover());
+    let resp = ui.interact(
+        r,
+        ui.scope_id().with("viewport_hint_line"),
+        egui::Sense::hover(),
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HINT_LABEL));
 }

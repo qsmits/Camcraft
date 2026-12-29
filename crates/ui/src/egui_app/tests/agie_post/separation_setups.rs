@@ -8,14 +8,19 @@ use super::super::pane_fold::H;
 use super::separation::{Fixture, built, choose_classic, punch, row_of, word_shown};
 use crate::egui_app::issues_card::rows::Fix;
 use crate::state::CommandKind;
-use camcraft_app::commands::{DeleteSetup, SetOperationSetup, SetSetupPost, SetSetupPostScriptOptions};
+use camcraft_app::commands::{
+    DeleteSetup, SetOperationSetup, SetSetupPost, SetSetupPostScriptOptions,
+};
 use camcraft_app::schema::PostScriptOptions;
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
 
 /// A document with one setup, which the operation joins (an operation that names none uses the first).
 fn with_setup(h: &mut H) {
     let st = &mut h.state_mut().state;
-    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.pending.push_back(CommandKind::CreateSetup {
+        name: None,
+        datum_from: None,
+    });
     st.settle();
     // Creating a setup moves the view to the setup's own page: go back to the Post page of the active setup, the one the pane shows.
     let name = camcraft_app::setup::active(&st.world).expect("the setup");
@@ -29,13 +34,21 @@ fn a_setups_own_post_is_an_input_of_the_gap() {
     choose_classic(&mut h);
     let b0 = built(&h);
     with_setup(&mut h);
-    assert_eq!(built(&h), b0 + 1, "a new setup is an input (the setup count)");
-    assert!(word_shown(&h), "the setup follows the document's Classic 2S post");
+    assert_eq!(
+        built(&h),
+        b0 + 1,
+        "a new setup is an input (the setup count)"
+    );
+    assert!(
+        word_shown(&h),
+        "the setup follows the document's Classic 2S post"
+    );
     let b = built(&h);
     // The command goes straight to the history: no `doc_version` moves, so only the value can tell.
     let st = &mut h.state_mut().state;
     let name = camcraft_app::setup::first(&st.world).expect("the setup");
-    let own = SetSetupPost::new(&st.world, &name, Some(PostRef::Builtin)).expect("a post of its own");
+    let own =
+        SetSetupPost::new(&st.world, &name, Some(PostRef::Builtin)).expect("a post of its own");
     st.history.execute(&st.world, own);
     h.run();
     assert_eq!(built(&h), b + 1, "the setup's own post is an input");
@@ -62,7 +75,8 @@ fn a_setups_own_script_options_are_an_input_of_the_gap() {
         &camcraft_app::setup_post_options::post_key(&PostRef::Named(agie::POST.into())),
         [("separationLengthMm".to_owned(), OptionValue::Float(1.0))].into(),
     );
-    let own = SetSetupPostScriptOptions::for_setup(&st.world, &name, Some(options)).expect("options of its own");
+    let own = SetSetupPostScriptOptions::for_setup(&st.world, &name, Some(options))
+        .expect("options of its own");
     st.history.execute(&st.world, own);
     h.run();
     assert_eq!(built(&h), b + 1, "the setup's own options are an input");
@@ -77,13 +91,16 @@ fn the_document_post_and_options_are_inputs_without_an_edit_revision() {
     let b = built(&h);
     // Commands go straight to the history: no `doc_version` moves, so only the value can tell.
     let st = &mut h.state_mut().state;
-    let other = camcraft_app::commands::SelectPost::new(&st.world, PostRef::Builtin).expect("another post");
+    let other =
+        camcraft_app::commands::SelectPost::new(&st.world, PostRef::Builtin).expect("another post");
     st.history.execute(&st.world, other);
     h.run();
     assert_eq!(built(&h), b + 1, "the document's post is an input");
     assert!(!word_shown(&h));
     let st = &mut h.state_mut().state;
-    let classic = camcraft_app::commands::SelectPost::new(&st.world, PostRef::Named(agie::POST.into())).expect("the post");
+    let classic =
+        camcraft_app::commands::SelectPost::new(&st.world, PostRef::Named(agie::POST.into()))
+            .expect("the post");
     st.history.execute(&st.world, classic);
     h.run();
     assert_eq!(built(&h), b + 2);
@@ -108,7 +125,11 @@ fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
     with_setup(&mut h);
     let st = &mut h.state_mut().state;
     assert_eq!(camcraft_app::setup::names(&st.world).len(), 2, "two setups");
-    assert_eq!(row_of(&h).expect("the row").fix, Fix::SetSeparation(String::new()), "the operation names no setup");
+    assert_eq!(
+        row_of(&h).expect("the row").fix,
+        Fix::SetSeparation(String::new()),
+        "the operation names no setup"
+    );
     let b = built(&h);
     // The operation moves to the second setup: its setup is an input, and the row names it.
     let st = &mut h.state_mut().state;
@@ -129,7 +150,8 @@ fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
     h.run();
     assert_eq!(built(&h), b + 2, "the operation's setup is an input");
     let st = &mut h.state_mut().state;
-    let del = DeleteSetup::new(&st.world, &camcraft_app::setup::names(&st.world)[1].clone()).expect("an empty setup");
+    let del = DeleteSetup::new(&st.world, &camcraft_app::setup::names(&st.world)[1].clone())
+        .expect("an empty setup");
     st.history.execute(&st.world, del);
     h.run();
     assert_eq!(built(&h), b + 3, "the number of setups is an input");
@@ -145,12 +167,20 @@ fn two_setups_first_is_classic(tag: &str) -> (Fixture, H) {
     let st = &mut h.state_mut().state;
     let names = camcraft_app::setup::names(&st.world);
     assert_eq!(names.len(), 2);
-    let a = SetSetupPost::new(&st.world, &names[0], Some(PostRef::Named(agie::POST.into()))).expect("Classic 2S");
+    let a = SetSetupPost::new(
+        &st.world,
+        &names[0],
+        Some(PostRef::Named(agie::POST.into())),
+    )
+    .expect("Classic 2S");
     st.history.execute(&st.world, a);
     let b = SetSetupPost::new(&st.world, &names[1], Some(PostRef::Builtin)).expect("another post");
     st.history.execute(&st.world, b);
     h.run();
-    assert!(word_shown(&h), "the first setup posts with Classic 2S and the separation is zero");
+    assert!(
+        word_shown(&h),
+        "the first setup posts with Classic 2S and the separation is zero"
+    );
     (fixture, h)
 }
 
@@ -165,10 +195,17 @@ fn the_order_of_the_setups_decides_which_one_an_operation_uses() {
     let mut def = camcraft_app::setup::def_of(&st.world, &first).expect("its definition");
     def.order = Some(9);
     e.entity_view(&st.world).set(def);
-    assert_ne!(camcraft_app::setup::names(&st.world)[0], first, "the other setup is first");
+    assert_ne!(
+        camcraft_app::setup::names(&st.world)[0],
+        first,
+        "the other setup is first"
+    );
     h.run();
     assert_eq!(built(&h), b + 1, "the order of the setups is an input");
-    assert!(!word_shown(&h), "the operation now uses the setup with the other post");
+    assert!(
+        !word_shown(&h),
+        "the operation now uses the setup with the other post"
+    );
 }
 
 #[test]
@@ -188,9 +225,14 @@ fn a_rename_that_swaps_two_setups_moves_an_operation_that_names_one() {
         camcraft_app::model::find_by_name(&st.world, &names[0]).expect("setup"),
         camcraft_app::model::find_by_name(&st.world, &names[1]).expect("setup"),
     );
-    e0.entity_view(&st.world).set(camcraft_app::schema::Name(names[1].clone()));
-    e1.entity_view(&st.world).set(camcraft_app::schema::Name(names[0].clone()));
+    e0.entity_view(&st.world)
+        .set(camcraft_app::schema::Name(names[1].clone()));
+    e1.entity_view(&st.world)
+        .set(camcraft_app::schema::Name(names[0].clone()));
     h.run();
     assert_eq!(built(&h), b + 1, "the names of the setups are an input");
-    assert!(!word_shown(&h), "the name now finds the setup with the other post");
+    assert!(
+        !word_shown(&h),
+        "the name now finds the setup with the other post"
+    );
 }

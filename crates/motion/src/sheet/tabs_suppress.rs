@@ -9,23 +9,33 @@
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 
+use super::Voice;
 use super::ring::dist;
 use super::tabs::Gap;
-use super::Voice;
 
 /// Remove from `out` (the gaps of each contour) the automatic tab that
 /// each point of `at` names: the automatic gap whose middle stands
 /// nearest the point, no farther than `reach` mm. A point that names no
 /// automatic tab, or a tab that another point already names, is refused
 /// by name: a stale suppression never passes silently.
-pub(super) fn apply(out: &mut [Vec<Gap>], at: &[Point2], reach: f64, v: Voice) -> Result<(), GenError> {
+pub(super) fn apply(
+    out: &mut [Vec<Gap>],
+    at: &[Point2],
+    reach: f64,
+    v: Voice,
+) -> Result<(), GenError> {
     let mut hits: Vec<(usize, usize, usize)> = Vec::with_capacity(at.len());
     for (i, p) in at.iter().enumerate() {
         let no = i + 1;
         let best = out
             .iter()
             .enumerate()
-            .flat_map(|(k, gaps)| gaps.iter().enumerate().filter(|(_, g)| g.auto).map(move |(j, g)| (k, j, dist(*p, g.mid))))
+            .flat_map(|(k, gaps)| {
+                gaps.iter()
+                    .enumerate()
+                    .filter(|(_, g)| g.auto)
+                    .map(move |(j, g)| (k, j, dist(*p, g.mid)))
+            })
             .min_by(|a, b| a.2.total_cmp(&b.2));
         let Some((k, j, _)) = best.filter(|b| b.2.is_finite() && b.2 <= reach) else {
             return Err(v.invalid(format!(
@@ -34,7 +44,9 @@ pub(super) fn apply(out: &mut [Vec<Gap>], at: &[Point2], reach: f64, v: Voice) -
             )));
         };
         if let Some(&(_, _, first)) = hits.iter().find(|h| h.0 == k && h.1 == j) {
-            return Err(v.invalid(format!("suppressed tabs {first} and {no} name the same automatic tab - keep one of them")));
+            return Err(v.invalid(format!(
+                "suppressed tabs {first} and {no} name the same automatic tab - keep one of them"
+            )));
         }
         hits.push((k, j, no));
     }

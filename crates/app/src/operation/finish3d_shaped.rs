@@ -10,9 +10,9 @@ use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::tools::Tool;
 
+use super::OpParams;
 use super::heights::ResolvedHeights;
 use super::material::req_z;
-use super::OpParams;
 
 /// The options the shaped Waterline does not read yet. Each one stated is
 /// refused by name - never silently dropped from the cut.
@@ -57,23 +57,46 @@ fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
     }
     let what = format!("3D Finish Waterline with the {kind} '{name}'");
     if stepdown.is_none() {
-        return Some(format!("{what} steps down by a stated amount - set the stepdown"));
+        return Some(format!(
+            "{what} steps down by a stated amount - set the stepdown"
+        ));
     }
     let unread = [
-        (!*waterlines, "with the waterline pass off - enable waterlines"),
+        (
+            !*waterlines,
+            "with the waterline pass off - enable waterlines",
+        ),
         (fill_openings.is_some(), "with 'Fill openings' - clear it"),
-        (*ramp || *entry_ramp, "with ramped entries - clear 'Ramp' and 'Entry ramp'"),
-        (*gap_link != GapLink::Jump, "with straight links - set the link to Jump"),
-        (chord_tolerance.is_some(), "with a stated chord tolerance - set it to Auto"),
+        (
+            *ramp || *entry_ramp,
+            "with ramped entries - clear 'Ramp' and 'Entry ramp'",
+        ),
+        (
+            *gap_link != GapLink::Jump,
+            "with straight links - set the link to Jump",
+        ),
+        (
+            chord_tolerance.is_some(),
+            "with a stated chord tolerance - set it to Auto",
+        ),
         // #5623: the tilt turns the tool about a ball's centre; this tool has none.
-        (holder_tilt.is_some(), "with a holder tilt, which needs a ball-nose tool - set it to Off"),
+        (
+            holder_tilt.is_some(),
+            "with a holder tilt, which needs a ball-nose tool - set it to Off",
+        ),
         (*boundary_pass, "with the boundary pass - turn it off"),
         (off.area_controls, "inside area controls - reset them"),
         (off.picked_faces, "on picked faces - clear the picks"),
         (off.avoid, "beside 'Do not touch' items - clear them"),
-        (off.path_picks, "from picked start or exit points - clear the picks"),
+        (
+            off.path_picks,
+            "from picked start or exit points - clear the picks",
+        ),
     ];
-    unread.into_iter().find(|(on, _)| *on).map(|(_, fix)| format!("{what} cannot run yet {fix}"))
+    unread
+        .into_iter()
+        .find(|(on, _)| *on)
+        .map(|(_, fix)| format!("{what} cannot run yet {fix}"))
 }
 
 /// Plan and cut the levels, then judge the entries under the
@@ -89,17 +112,29 @@ pub(super) fn generate(
     if let Some(why) = refusal(params, job, off) {
         return Err(GenError::Invalid(why));
     }
-    let OpParams::Finish3D { stepdown: Some(stepdown), feed, plunge_feed, climb, pattern: FinishPattern::Waterline, .. } =
-        params
+    let OpParams::Finish3D {
+        stepdown: Some(stepdown),
+        feed,
+        plunge_feed,
+        climb,
+        pattern: FinishPattern::Waterline,
+        ..
+    } = params
     else {
-        return Err(GenError::Invalid("3D Finish Waterline params expected".into()));
+        return Err(GenError::Invalid(
+            "3D Finish Waterline params expected".into(),
+        ));
     };
-    let stock_top_z = job
-        .stock_top
-        .ok_or_else(|| GenError::Invalid("3D Finish Waterline needs the top of the stock or model".into()))?;
+    let stock_top_z = job.stock_top.ok_or_else(|| {
+        GenError::Invalid("3D Finish Waterline needs the top of the stock or model".into())
+    })?;
     let spec = finishing3d::ShapedWaterline {
         diameter: job.tool.diameter,
-        corner_radius: if job.tool.kind == crate::tools::ToolKind::BullNose { job.tool.corner_r } else { 0.0 },
+        corner_radius: if job.tool.kind == crate::tools::ToolKind::BullNose {
+            job.tool.corner_r
+        } else {
+            0.0
+        },
         flute_len: job.tool.flute_len,
         top_z: req_z(job.hl.top, "Top of Part Z")?,
         bottom_z: req_z(job.hl.bottom, "Bottom of Part Z")?,

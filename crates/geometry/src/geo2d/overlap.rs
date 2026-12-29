@@ -43,8 +43,15 @@ pub fn triangle_overlaps_ring(tri: &[Point2; 3], ring: &[Point2], eps: f64) -> b
     if n < 3 || !eps.is_finite() || !tri.iter().chain(ring).all(|p| p.is_finite()) {
         return false;
     }
-    let c = Point2::new((tri[0].x + tri[1].x + tri[2].x) / 3.0, (tri[0].y + tri[1].y + tri[2].y) / 3.0);
-    if tri.iter().chain(std::iter::once(&c)).any(|&p| strictly_in_ring(p, ring, eps)) {
+    let c = Point2::new(
+        (tri[0].x + tri[1].x + tri[2].x) / 3.0,
+        (tri[0].y + tri[1].y + tri[2].y) / 3.0,
+    );
+    if tri
+        .iter()
+        .chain(std::iter::once(&c))
+        .any(|&p| strictly_in_ring(p, ring, eps))
+    {
         return true;
     }
     if ring.iter().any(|&p| strictly_in_triangle(p, tri, eps)) {
@@ -53,7 +60,9 @@ pub fn triangle_overlaps_ring(tri: &[Point2; 3], ring: &[Point2], eps: f64) -> b
     for i in 0..3 {
         let (a, b) = (tri[i], tri[(i + 1) % 3]);
         for j in 0..n {
-            let (Some(&p), Some(&q)) = (ring.get(j), ring.get((j + 1) % n)) else { continue };
+            let (Some(&p), Some(&q)) = (ring.get(j), ring.get((j + 1) % n)) else {
+                continue;
+            };
             if crosses(a, b, p, q, eps) {
                 return true;
             }
@@ -75,14 +84,20 @@ fn shared_patch(tri: &[Point2; 3], ring: &[Point2]) -> (f64, f64) {
     if turn == 0.0 || !turn.is_finite() {
         return (0.0, 0.0);
     }
-    let win = if turn > 0.0 { [tri[0], tri[1], tri[2]] } else { [tri[0], tri[2], tri[1]] };
+    let win = if turn > 0.0 {
+        [tri[0], tri[1], tri[2]]
+    } else {
+        [tri[0], tri[2], tri[1]]
+    };
     let mut poly: Vec<Point2> = ring.to_vec();
     for i in 0..3 {
         let (a, b) = (win[i], win[(i + 1) % 3]);
         let n = poly.len();
         let mut out = Vec::with_capacity(n + 2);
         for j in 0..n {
-            let (Some(&s), Some(&e)) = (poly.get((j + n - 1) % n), poly.get(j)) else { continue };
+            let (Some(&s), Some(&e)) = (poly.get((j + n - 1) % n), poly.get(j)) else {
+                continue;
+            };
             let (ds, de) = (orient(a, b, s), orient(a, b, e));
             if (ds >= 0.0) != (de >= 0.0) {
                 let t = ds / (ds - de);
@@ -112,14 +127,22 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
 /// Signed distance of `c` from the line `a b`; 0 for a zero-length span.
 fn side(a: Point2, b: Point2, c: Point2) -> f64 {
     let len = (b.x - a.x).hypot(b.y - a.y);
-    if len > 0.0 && len.is_finite() { orient(a, b, c) / len } else { 0.0 }
+    if len > 0.0 && len.is_finite() {
+        orient(a, b, c) / len
+    } else {
+        0.0
+    }
 }
 
 /// Distance from `p` to the segment `a b`.
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -128,7 +151,9 @@ fn strictly_in_ring(p: Point2, ring: &[Point2], eps: f64) -> bool {
     let n = ring.len();
     let mut is_in = false;
     for i in 0..n {
-        let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % n)) else { continue };
+        let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % n)) else {
+            continue;
+        };
         if seg_dist(p, a, b) <= eps {
             return false;
         }
@@ -155,7 +180,8 @@ fn strictly_in_triangle(p: Point2, t: &[Point2; 3], eps: f64) -> bool {
 fn crosses(a: Point2, b: Point2, p: Point2, q: Point2, eps: f64) -> bool {
     let (d1, d2) = (side(a, b, p), side(a, b, q));
     let (d3, d4) = (side(p, q, a), side(p, q, b));
-    ((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
+    ((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps))
+        && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
 }
 
 #[cfg(test)]
@@ -174,34 +200,70 @@ mod tests {
 
     #[test]
     fn a_triangle_inside_the_ring_overlaps_it() {
-        assert!(triangle_overlaps_ring(&[p(11.0, -0.5), p(13.0, -0.5), p(12.0, 0.5)], &diamond(), 1e-5));
+        assert!(triangle_overlaps_ring(
+            &[p(11.0, -0.5), p(13.0, -0.5), p(12.0, 0.5)],
+            &diamond(),
+            1e-5
+        ));
     }
 
     #[test]
     fn a_triangle_round_the_whole_ring_overlaps_it() {
-        assert!(triangle_overlaps_ring(&[p(0.0, -10.0), p(30.0, -10.0), p(12.0, 20.0)], &diamond(), 1e-5));
+        assert!(triangle_overlaps_ring(
+            &[p(0.0, -10.0), p(30.0, -10.0), p(12.0, 20.0)],
+            &diamond(),
+            1e-5
+        ));
     }
 
     #[test]
     fn a_strip_across_the_ring_overlaps_it() {
         // No corner of either is inside the other; the edges cross.
-        assert!(triangle_overlaps_ring(&[p(0.0, -0.5), p(30.0, -0.5), p(0.0, 0.5)], &diamond(), 1e-5));
+        assert!(triangle_overlaps_ring(
+            &[p(0.0, -0.5), p(30.0, -0.5), p(0.0, 0.5)],
+            &diamond(),
+            1e-5
+        ));
     }
 
     #[test]
     fn a_wall_that_only_touches_the_ring_does_not_overlap_it() {
         // A land beside the line x = 15, which meets the diamond at its
         // corner only, and a vertical wall seen from above.
-        assert!(!triangle_overlaps_ring(&[p(15.0, -20.0), p(25.0, 20.0), p(15.0, 20.0)], &diamond(), 1e-5));
-        assert!(!triangle_overlaps_ring(&[p(15.0, 0.0), p(15.0, 20.0), p(15.0, 20.0)], &diamond(), 1e-5));
-        assert!(!triangle_overlaps_ring(&[p(15.0, -20.0), p(15.0, 20.0), p(25.0, 0.0)], &diamond(), 1e-5));
+        assert!(!triangle_overlaps_ring(
+            &[p(15.0, -20.0), p(25.0, 20.0), p(15.0, 20.0)],
+            &diamond(),
+            1e-5
+        ));
+        assert!(!triangle_overlaps_ring(
+            &[p(15.0, 0.0), p(15.0, 20.0), p(15.0, 20.0)],
+            &diamond(),
+            1e-5
+        ));
+        assert!(!triangle_overlaps_ring(
+            &[p(15.0, -20.0), p(15.0, 20.0), p(25.0, 0.0)],
+            &diamond(),
+            1e-5
+        ));
     }
 
     #[test]
     fn a_triangle_off_the_ring_or_bad_input_overlaps_nothing() {
-        assert!(!triangle_overlaps_ring(&[p(20.0, 5.0), p(25.0, 5.0), p(22.0, 9.0)], &diamond(), 1e-5));
-        assert!(!triangle_overlaps_ring(&[p(f64::NAN, 0.0), p(13.0, 0.0), p(12.0, 1.0)], &diamond(), 1e-5));
-        assert!(!triangle_overlaps_ring(&[p(11.0, 0.0), p(13.0, 0.0), p(12.0, 1.0)], &diamond()[..2], 1e-5));
+        assert!(!triangle_overlaps_ring(
+            &[p(20.0, 5.0), p(25.0, 5.0), p(22.0, 9.0)],
+            &diamond(),
+            1e-5
+        ));
+        assert!(!triangle_overlaps_ring(
+            &[p(f64::NAN, 0.0), p(13.0, 0.0), p(12.0, 1.0)],
+            &diamond(),
+            1e-5
+        ));
+        assert!(!triangle_overlaps_ring(
+            &[p(11.0, 0.0), p(13.0, 0.0), p(12.0, 1.0)],
+            &diamond()[..2],
+            1e-5
+        ));
     }
 
     #[test]
@@ -211,15 +273,35 @@ mod tests {
         // No corner is strictly inside the other and no edges cross
         // properly, but they share 2 mm².
         let square = [p(0.0, 0.0), p(2.0, 0.0), p(2.0, 2.0), p(0.0, 2.0)];
-        assert!(triangle_overlaps_ring(&[p(0.0, 0.0), p(2.0, 2.0), p(10.0, 0.0)], &square, 1e-5));
+        assert!(triangle_overlaps_ring(
+            &[p(0.0, 0.0), p(2.0, 2.0), p(10.0, 0.0)],
+            &square,
+            1e-5
+        ));
         // The other half of the prism top that the review split along
         // (0, 0)-(2, 2), and the two halves in the other winding.
-        assert!(triangle_overlaps_ring(&[p(0.0, 0.0), p(2.0, 2.0), p(-8.0, 2.0)], &square, 1e-5));
-        assert!(triangle_overlaps_ring(&[p(0.0, 0.0), p(10.0, 0.0), p(2.0, 2.0)], &square, 1e-5));
-        assert!(triangle_overlaps_ring(&[p(-8.0, 2.0), p(2.0, 2.0), p(0.0, 0.0)], &square, 1e-5));
+        assert!(triangle_overlaps_ring(
+            &[p(0.0, 0.0), p(2.0, 2.0), p(-8.0, 2.0)],
+            &square,
+            1e-5
+        ));
+        assert!(triangle_overlaps_ring(
+            &[p(0.0, 0.0), p(10.0, 0.0), p(2.0, 2.0)],
+            &square,
+            1e-5
+        ));
+        assert!(triangle_overlaps_ring(
+            &[p(-8.0, 2.0), p(2.0, 2.0), p(0.0, 0.0)],
+            &square,
+            1e-5
+        ));
         // A triangle below the square, along its bottom edge, shares no
         // area.
-        assert!(!triangle_overlaps_ring(&[p(0.0, 0.0), p(2.0, -10.0), p(10.0, 0.0)], &square, 1e-5));
+        assert!(!triangle_overlaps_ring(
+            &[p(0.0, 0.0), p(2.0, -10.0), p(10.0, 0.0)],
+            &square,
+            1e-5
+        ));
     }
 
     #[test]
@@ -227,13 +309,31 @@ mod tests {
         // An L-shaped ring, area 12. A triangle round it shares all of it.
         // The half-plane x + y >= 5 cuts the tip off each arm: two pieces
         // of 0.5 mm² each, with the notch between them outside.
-        let ell = [p(0.0, 0.0), p(4.0, 0.0), p(4.0, 2.0), p(2.0, 2.0), p(2.0, 4.0), p(0.0, 4.0)];
+        let ell = [
+            p(0.0, 0.0),
+            p(4.0, 0.0),
+            p(4.0, 2.0),
+            p(2.0, 2.0),
+            p(2.0, 4.0),
+            p(0.0, 4.0),
+        ];
         let (a, _) = shared_patch(&[p(0.0, 0.0), p(6.0, 0.0), p(0.0, 6.0)], &ell);
         assert!((a - 12.0).abs() < 1e-9, "{a}");
         let (a, _) = shared_patch(&[p(-1.0, 6.0), p(6.0, -1.0), p(6.0, 6.0)], &ell);
         assert!((a - 1.0).abs() < 1e-9, "{a}");
-        assert!(shared_patch(&[p(5.0, 5.0), p(6.0, 5.0), p(5.0, 6.0)], &ell).0.abs() < 1e-12);
-        assert!(shared_patch(&[p(1.0, 1.0), p(2.0, 2.0), p(3.0, 3.0)], &ell).0.abs() < 1e-12, "no area");
+        assert!(
+            shared_patch(&[p(5.0, 5.0), p(6.0, 5.0), p(5.0, 6.0)], &ell)
+                .0
+                .abs()
+                < 1e-12
+        );
+        assert!(
+            shared_patch(&[p(1.0, 1.0), p(2.0, 2.0), p(3.0, 3.0)], &ell)
+                .0
+                .abs()
+                < 1e-12,
+            "no area"
+        );
     }
 
     #[test]
@@ -243,8 +343,18 @@ mod tests {
         // The far corner must not change the answer.
         let small = [p(0.0, 0.0), p(0.1, 0.0), p(0.1, 0.1), p(0.0, 0.1)];
         for far in [10.0, 300.0, 1.0e4] {
-            assert!(triangle_overlaps_ring(&[p(0.0, 0.0), p(0.1, 0.1), p(far, 0.0)], &small, 1e-5), "x {far}");
-            assert!(triangle_overlaps_ring(&[p(0.0, 0.0), p(0.1, 0.1), p(0.1 - far, 0.1)], &small, 1e-5), "x {far}");
+            assert!(
+                triangle_overlaps_ring(&[p(0.0, 0.0), p(0.1, 0.1), p(far, 0.0)], &small, 1e-5),
+                "x {far}"
+            );
+            assert!(
+                triangle_overlaps_ring(
+                    &[p(0.0, 0.0), p(0.1, 0.1), p(0.1 - far, 0.1)],
+                    &small,
+                    1e-5
+                ),
+                "x {far}"
+            );
         }
     }
 
@@ -254,8 +364,16 @@ mod tests {
         // the 2 x 2 square. The shared strip is narrower than the 10 µm
         // slack, so it is a touch, not an overlap. At 20 µm it overlaps.
         let square = [p(0.0, 0.0), p(2.0, 0.0), p(2.0, 2.0), p(0.0, 2.0)];
-        assert!(!triangle_overlaps_ring(&[p(-10.0, 5e-6), p(1.0, -10.0), p(12.0, 5e-6)], &square, 1e-5));
-        assert!(triangle_overlaps_ring(&[p(-10.0, 2e-5), p(1.0, -10.0), p(12.0, 2e-5)], &square, 1e-5));
+        assert!(!triangle_overlaps_ring(
+            &[p(-10.0, 5e-6), p(1.0, -10.0), p(12.0, 5e-6)],
+            &square,
+            1e-5
+        ));
+        assert!(triangle_overlaps_ring(
+            &[p(-10.0, 2e-5), p(1.0, -10.0), p(12.0, 2e-5)],
+            &square,
+            1e-5
+        ));
     }
 
     #[test]

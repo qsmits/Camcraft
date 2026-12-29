@@ -59,41 +59,39 @@
 //!   holds a wall again on a finer lattice (#2846, `wall_refine`), so a
 //!   cut past the wall between two centres still convicts.
 
-
-
 mod arc_true;
 // #6555: the stock at the start of one operation, and the first-level law.
 mod at_start;
 mod at_start_level;
-mod swept_top;
 mod backend;
 mod backend_build;
 mod backend_edit;
 mod carried;
 mod carried_boundary_scan;
+mod swept_top;
 // #7147: one shared work budget for the carried-stock boundary scans.
-mod carried_scan_work;
 mod carried_read;
+mod carried_scan_work;
 mod carry;
 mod carry_boundary;
-mod carry_bounds;
 mod carry_boundary_prune;
+mod carry_bounds;
+mod carry_cut;
+mod carry_exact;
+mod carry_history;
+mod carry_verdict;
 mod side_cap;
 mod side_reach;
 mod side_search;
-mod carry_verdict;
-mod carry_exact;
-mod carry_history;
-mod carry_cut;
 // #7307: a region reads the history cuts whose XY reach can meet it.
 mod cut_reach_index;
 // #5435: what a carried body held before a turn bounds what it holds after.
 mod carry_memory;
 // #9319: a body that meets itself when it is moved is one part.
+mod carry_capsule;
 pub mod carry_overlap;
 mod carry_profile;
 mod carry_round_cut;
-mod carry_capsule;
 // #874: the side-on quarter turns.
 mod carry_side;
 mod carry_side_section;
@@ -105,80 +103,80 @@ mod carry_cover;
 mod columns;
 mod cut;
 mod dexel;
+mod dexel_arc;
+mod dexel_ball;
 mod laid_cylinder;
 mod laid_outline;
-mod dexel_ball;
-mod dexel_arc;
 // #541: the sinker electrode's box atom.
 mod dexel_box;
 mod dexel_bull;
 mod dexel_tip;
 // #1152: the sinker body electrode's outline atom.
-mod dexel_outline;
 mod declared_gaps;
 mod declared_layers;
+mod dexel_outline;
 // #9331: the declared material that any part of a column touches.
-mod touched_gaps;
 mod deviate;
+mod touched_gaps;
 // #7192: how far a convicted gouge reaches into the part.
-mod overcut;
-mod edge_break;
 mod corner_relief;
+mod edge_break;
+mod overcut;
 // #7091: a through bore is air on its true circle, not on its chords.
 mod true_bore;
 // A declared wire thread insert's prep bore (STI): the cut past the drawn wall.
 mod insert_bore;
 mod wall_anchor;
 // #1595: the mark an Engrave or Trace declared.
-mod mark;
 mod display;
 mod dual;
+mod mark;
 // #2626: the f32 twin of the GPU cell cut and its brick work list.
 mod cut_twin;
 mod cut_twin_dist;
 mod cut_twin_lathe;
 mod cut_twin_work;
 // #2629 (GPU stock sim S3b): the playback layer of the twin-able ops.
-mod layer_play;
 mod field;
 mod field_arc;
 mod field_batch;
-mod field_brick;
+mod field_blade;
+mod field_body;
 mod field_box;
-mod field_prism;
+mod field_brick;
+mod field_bull;
 mod field_carry;
 mod field_carry_cut;
-mod field_body;
-mod field_floor;
-mod field_blade;
-mod field_bull;
-mod field_dove;
 mod field_cut;
+mod field_dove;
+mod field_floor;
 mod field_gen;
 mod field_lathe;
+mod field_prism;
 mod field_ray;
 mod field_rotary;
+mod layer_play;
 // #2268: the eye's rotary slice and the lathe plan, which playback reads.
-mod lathe_plan;
-mod rotary_slice;
 mod field_shell;
 mod field_solid;
 mod field_sweep;
 mod field_turn;
+mod lathe_plan;
+mod rotary_slice;
 // #1444: the undercut cutter's head and neck solids.
 mod field_undercut;
 mod gouge;
 // #7090: the gouge walk with 3-D box bounds per bin and per facet.
 mod gouge_index;
 mod hermite;
+pub mod iso;
 mod kernel;
 mod march;
 mod march_up;
 mod march_verdicts;
 mod partial;
-mod qef;
-pub mod iso;
 pub mod preview;
+mod qef;
 mod ridge;
 mod ridge_index;
 mod ridge_scan;
@@ -195,7 +193,9 @@ mod scan_near;
 mod scan_reach;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
-mod sure; mod sure_cover; pub(crate) use sure_cover::SureCuts; // #9581
+mod sure;
+mod sure_cover;
+pub(crate) use sure_cover::SureCuts; // #9581
 mod lay; // #9212
 // #9175: the stock that stands beside the own block of a setup.
 mod standing_rim;
@@ -208,73 +208,83 @@ mod wall_slack;
 // #2846: wall cells judged again on a finer lattice with the moves that cut them.
 mod wall_refine;
 
-pub use backend::{Backend, Stock, FIELD_BAND, FIELD_VERDICT_EPS, LATHE_COLUMN_REFUSAL};
+pub use at_start::{ProgramAhead, StockAtStart, first_level_top, region_top};
+pub use at_start_level::{LevelTop, STOCK_AT_START_NOTE, Unproven};
+pub use backend::{Backend, FIELD_BAND, FIELD_VERDICT_EPS, LATHE_COLUMN_REFUSAL, Stock};
 pub use backend_edit::SET_TOPS_FIELD_REFUSAL;
-pub use carried::{clip_columns_under, lattice_of_grid, CarriedStock, FieldBody};
-pub use carry::{Body, LatticeTurn, CARRY_TURN_REFUSAL};
-pub use carry_boundary::RegionStock;
+pub use carried::{CarriedStock, FieldBody, clip_columns_under, lattice_of_grid};
 pub use carried_boundary_scan::{
-    boundary_box_penetration, boundary_box_penetration_within, boundary_mesh_penetration, boundary_mesh_penetration_within,
+    boundary_box_penetration, boundary_box_penetration_within, boundary_mesh_penetration,
+    boundary_mesh_penetration_within,
 };
-pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
-pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
-pub use carry_tilt::{TiltTurn, FIELD_TILT_CARRY_REFUSAL};
+pub use carried_scan_work::{SCAN_WORK_BUDGET, ScanWork};
+pub use carry::{Body, CARRY_TURN_REFUSAL, LatticeTurn};
+pub use carry_boundary::RegionStock;
 pub use carry_cover::TiltRead;
-pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
-pub use at_start_level::{LevelTop, Unproven, STOCK_AT_START_NOTE};
-pub use swept_top::{swept_top, Capsule, SweptTop};
+pub use carry_side::{CarryTurn, FIELD_SIDE_CARRY_REFUSAL, SideTurn};
+pub use carry_tilt::{FIELD_TILT_CARRY_REFUSAL, TiltTurn};
 pub use columns::Columns;
-pub use partial::{clamp_frac, partial_move, PartialCut};
-pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
+pub use corner_relief::credit_corner_reliefs;
+pub use cut::{POSED_REFUSAL, SimOp, auto_cell, first_posed, simulate};
 pub(crate) use cut::{check_ops, subtract_moves};
+pub use declared_gaps::DeclaredGaps;
+pub use deviate::{
+    DEV_TOL, Deviation, OffPart, ProgramSim, SimSurface, color_classes, deviate, off_part,
+};
+pub use dexel::{Dexel, reach};
+pub use dexel_box::{BOX_ARC_REFUSAL, simulate_box};
+pub use dexel_outline::{OUTLINE_ARC_REFUSAL, simulate_outline};
+pub use edge_break::credit_breaks;
+pub use insert_bore::{InsertBore, credit_insert_bores};
+pub use laid_outline::LaidBar;
+pub use mark::{Mark, credit_marks};
+pub use overcut::{Overcut, overcut};
+pub use partial::{PartialCut, clamp_frac, partial_move};
 pub use standing_rim::{Rim, RimMet, RimPass, RimTool};
 pub use standing_rim_shape::OwnBlock;
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
-pub use declared_gaps::DeclaredGaps;
-pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
-pub use dexel::{reach, Dexel};
-pub use laid_outline::LaidBar;
-pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
-pub use overcut::{overcut, Overcut};
-pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
-pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
-pub use edge_break::credit_breaks;
-pub use wall_refine::{refine_walls, WALL_REFINE_REFUSAL};
-pub use corner_relief::credit_corner_reliefs;
-pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
-pub use insert_bore::{credit_insert_bores, InsertBore};
+pub use swept_top::{Capsule, SweptTop, swept_top};
+pub use taper_tip::{FIELD_TIP_REFUSAL, TaperTip};
+pub use true_bore::{BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT, ThroughBore, credit_through_bores};
 pub use wall_anchor::{models_a_bevel, on_walls};
-pub use mark::{credit_marks, Mark};
+pub use wall_refine::{WALL_REFINE_REFUSAL, refine_walls};
 // The floor a mark must leave on the part's underside (#1595).
 pub use crate::verify::MARK_FLOOR;
-pub use cut_twin::{cell_cut, KIND_LATHE, LATHE_HULL_MAX, from_ordered_bits, ordered_bits, TileChord, TwinChord, TwinTool, TWIN_TILT_ULPS, TWIN_ULPS, UP32};
-pub use cut_twin_work::{
-    run_twin, run_twin_items_onto, twin_cut, twin_items, twin_refusal, twin_work, TwinItem, TwinWork, WorkItem,
-    ARC_TWIN_SAG_CELLS, TWIN_MAX_CELLS_PER_CHORD,
+pub use cut_twin::{
+    KIND_LATHE, LATHE_HULL_MAX, TWIN_TILT_ULPS, TWIN_ULPS, TileChord, TwinChord, TwinTool, UP32,
+    cell_cut, from_ordered_bits, ordered_bits,
 };
-pub use layer_play::{
-    cpu_layer_cutter, lathe_layer_tool, layer_tool, merge_max, LayerCutter, LayerKey, LayerPlay, LayerSpan, LAYER_KEYS, LAYER_KEY_BUDGET,
+pub use cut_twin_work::{
+    ARC_TWIN_SAG_CELLS, TWIN_MAX_CELLS_PER_CHORD, TwinItem, TwinWork, WorkItem, run_twin,
+    run_twin_items_onto, twin_cut, twin_items, twin_refusal, twin_work,
 };
 pub use field::SdfField;
-pub use field_body::Lattice;
-pub use field_carry::{box_signed, CarriedField, Clip, ClipRefusal};
-pub use field_floor::{ColumnSpan, FloorRead};
 pub use field_batch::CutStats;
-pub use field_blade::{LatheProfile, CROWN_SAG_TOL};
+pub use field_blade::{CROWN_SAG_TOL, LatheProfile};
+pub use field_body::Lattice;
+pub use field_carry::{CarriedField, Clip, ClipRefusal, box_signed};
 pub use field_cut::SdfTool;
-pub use field_undercut::undercut_layer_pieces;
+pub use field_floor::{ColumnSpan, FloorRead};
 pub use field_lathe::{LatheAxis, MERIDIAN_TOL};
-pub use lathe_plan::LathePlan;
-pub use rotary_slice::{rotary_pose_tol, simulate_rotary_slice};
-pub use field_rotary::{rotary_chords, rotary_chords_law, ChordLaw, RotaryChordStats, MAX_SUBCHORDS, ROTARY_COLUMN_REFUSAL};
+pub use field_rotary::{
+    ChordLaw, MAX_SUBCHORDS, ROTARY_COLUMN_REFUSAL, RotaryChordStats, rotary_chords,
+    rotary_chords_law,
+};
+pub use field_undercut::undercut_layer_pieces;
 pub(crate) use gouge::dist_pt_tri;
 pub use gouge::dist_seg_tri;
-pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
-pub use preview::{preview, Preview, PreviewCamera};
-pub use scan::{
-    envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
-    envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
+pub use kernel::{StockError, StockReport, cells_across, measure, part_surface};
+pub use lathe_plan::LathePlan;
+pub use layer_play::{
+    LAYER_KEY_BUDGET, LAYER_KEYS, LayerCutter, LayerKey, LayerPlay, LayerSpan, cpu_layer_cutter,
+    lathe_layer_tool, layer_tool, merge_max,
 };
-pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};
+pub use preview::{Preview, PreviewCamera, preview};
+pub use rotary_slice::{rotary_pose_tol, simulate_rotary_slice};
+pub use scan::{
+    EnvelopeReport, envelope_scan, envelope_scan_centers, envelope_scan_turned,
+    envelope_scan_with_stock, envelope_scan_with_stock_scope, envelope_scan_within,
+};
 pub use scan_hidden::{HiddenRest, ScanBudget};
 pub use scan_leave::{envelope_scan_leave, envelope_scan_leave_scope};
+pub use scan_reach::{envelope_scan_upright, envelope_scan_upright_scope};

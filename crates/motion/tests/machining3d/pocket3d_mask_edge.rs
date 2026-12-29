@@ -17,7 +17,9 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::PocketStrategy;
-use camcraft_motion::machining3d::{open_sides, pocket3d_offset_prev, pocket3d_prev, stock_band, Entry3D, Pocket3DParams};
+use camcraft_motion::machining3d::{
+    Entry3D, Pocket3DParams, open_sides, pocket3d_offset_prev, pocket3d_prev, stock_band,
+};
 use camcraft_motion::stock_sim::{Columns, Dexel};
 
 /// The cutter radius.
@@ -36,10 +38,28 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// A solid axis box as twelve outward triangles.
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| p([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let v = |i: usize| {
+        p(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
+    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut t = Vec::with_capacity(12);
-    for q in [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)] {
+    for q in [
+        quad(4, 5, 7, 6),
+        quad(0, 2, 3, 1),
+        quad(0, 1, 5, 4),
+        quad(2, 6, 7, 3),
+        quad(1, 3, 7, 5),
+        quad(2, 0, 4, 6),
+    ] {
         t.extend(q);
     }
     t
@@ -103,13 +123,23 @@ fn params() -> Pocket3DParams {
 fn feed_samples(t: &Toolpath) -> Vec<Point3> {
     let mut out = Vec::new();
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        let len = ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2) + (m.to.z - m.from.z).powi(2)).sqrt();
+        let len = ((m.to.x - m.from.x).powi(2)
+            + (m.to.y - m.from.y).powi(2)
+            + (m.to.z - m.from.z).powi(2))
+        .sqrt();
         let n = ((len / 0.25).ceil() as usize).clamp(1, 4000);
         for k in 0..=n {
             let s = k as f64 / n as f64;
-            let q = m.arc.and_then(|a| a.point_at(m.from, m.to, s)).unwrap_or_else(|| {
-                p(m.from.x + (m.to.x - m.from.x) * s, m.from.y + (m.to.y - m.from.y) * s, m.from.z + (m.to.z - m.from.z) * s)
-            });
+            let q = m
+                .arc
+                .and_then(|a| a.point_at(m.from, m.to, s))
+                .unwrap_or_else(|| {
+                    p(
+                        m.from.x + (m.to.x - m.from.x) * s,
+                        m.from.y + (m.to.y - m.from.y) * s,
+                        m.from.z + (m.to.z - m.from.z) * s,
+                    )
+                });
             out.push(q);
         }
     }
@@ -119,18 +149,33 @@ fn feed_samples(t: &Toolpath) -> Vec<Point3> {
 /// The stock the path leaves over (x, y): the lowest tip whose flat-end
 /// disc covers the column, or the stock top where none does.
 fn carried(s: &[Point3], x: f64, y: f64) -> f64 {
-    s.iter().filter(|q| (q.x - x).hypot(q.y - y) <= R - 1e-6).map(|q| q.z).fold(STOCK_TOP, f64::min)
+    s.iter()
+        .filter(|q| (q.x - x).hypot(q.y - y) <= R - 1e-6)
+        .map(|q| q.z)
+        .fold(STOCK_TOP, f64::min)
 }
 
 /// No tip goes under the floor, and no disc enters the wall below its top.
 fn assert_no_gouge(s: &[Point3]) {
     for q in s {
-        assert!(q.z >= FLOOR - 1e-6, "tip at ({:.3}, {:.3}, {:.3}) is under the floor", q.x, q.y, q.z);
+        assert!(
+            q.z >= FLOOR - 1e-6,
+            "tip at ({:.3}, {:.3}, {:.3}) is under the floor",
+            q.x,
+            q.y,
+            q.z
+        );
         if q.z < TOP - 1e-6 {
             let dx = (-H - q.x).max(q.x).max(0.0);
             let dy = (-H - q.y).max(q.y - H).max(0.0);
             let d = dx.hypot(dy);
-            assert!(d >= R - 0.01, "tip at ({:.3}, {:.3}, {:.3}) is {d:.3} from the wall", q.x, q.y, q.z);
+            assert!(
+                d >= R - 0.01,
+                "tip at ({:.3}, {:.3}, {:.3}) is {d:.3} from the wall",
+                q.x,
+                q.y,
+                q.z
+            );
         }
     }
 }
@@ -142,7 +187,10 @@ fn assert_open_edge_cleared(s: &[Point3], what: &str) {
         let x = 0.05 + f64::from(k) * (H - 0.1) / 40.0;
         for y in [H - 0.05, -(H - 0.05)] {
             let left = carried(s, x, y);
-            assert!(left <= FLOOR + 1e-6, "{what}: stock stands at Z {left:.3} over ({x:.3}, {y:.3}); the floor is {FLOOR}");
+            assert!(
+                left <= FLOOR + 1e-6,
+                "{what}: stock stands at Z {left:.3} over ({x:.3}, {y:.3}); the floor is {FLOOR}"
+            );
         }
     }
 }
@@ -157,8 +205,14 @@ fn a_masked_pocket_still_clears_the_open_edge_beside_a_wall() {
     let grid = mask();
     let cols = Columns::of_grid(&grid);
     for (what, path) in [
-        ("plain ladder", pocket3d_prev(&f, &region, &params(), Some(&cols))),
-        ("offset shell", pocket3d_offset_prev(&f, &region, &params(), Some(&cols))),
+        (
+            "plain ladder",
+            pocket3d_prev(&f, &region, &params(), Some(&cols)),
+        ),
+        (
+            "offset shell",
+            pocket3d_offset_prev(&f, &region, &params(), Some(&cols)),
+        ),
     ] {
         let path = path.unwrap_or_else(|e| panic!("{what}: the notch generates: {e}"));
         let s = feed_samples(&path);
@@ -175,14 +229,24 @@ fn the_mask_still_keeps_the_cutter_off_cleared_ground() {
     let f = notched_part();
     let region = footprint(&f);
     let grid = mask();
-    let path = pocket3d_prev(&f, &region, &params(), Some(&Columns::of_grid(&grid))).expect("the notch generates");
+    let path = pocket3d_prev(&f, &region, &params(), Some(&Columns::of_grid(&grid)))
+        .expect("the notch generates");
     for q in feed_samples(&path) {
         let dx = (q.x.abs() - H).max(0.0);
         let dy = (q.y.abs() - H).max(0.0);
-        assert!(dx.hypot(dy) <= R + 0.01, "a cut at ({:.3}, {:.3}, {:.3}) touches no standing stock", q.x, q.y, q.z);
+        assert!(
+            dx.hypot(dy) <= R + 0.01,
+            "a cut at ({:.3}, {:.3}, {:.3}) touches no standing stock",
+            q.x,
+            q.y,
+            q.z
+        );
     }
     let done = Dexel::block(-30.0, -30.0, 30.0, 30.0, FLOOR, 0.5).expect("dexel");
-    assert!(pocket3d_prev(&f, &region, &params(), Some(&Columns::of_grid(&done))).is_err(), "nothing standing, nothing to cut");
+    assert!(
+        pocket3d_prev(&f, &region, &params(), Some(&Columns::of_grid(&done))).is_err(),
+        "nothing standing, nothing to cut"
+    );
 }
 
 /// Rounded-corner polyline extruded between `z0` and `z1`, star-shaped about `center`.
@@ -218,15 +282,64 @@ fn filleted_cube_notch() -> Vec<Triangle> {
     let f = 3.125;
     let h = 15.0;
     let mut base = Vec::new();
-    base.extend(arc_pts(h - f, h - f, f, 0.0, std::f64::consts::FRAC_PI_2, 8));
-    base.extend(arc_pts(-(h - f), h - f, f, std::f64::consts::FRAC_PI_2, std::f64::consts::PI, 8));
-    base.extend(arc_pts(-(h - f), -(h - f), f, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2, 8));
-    base.extend(arc_pts(h - f, -(h - f), f, 3.0 * std::f64::consts::FRAC_PI_2, std::f64::consts::TAU, 8));
+    base.extend(arc_pts(
+        h - f,
+        h - f,
+        f,
+        0.0,
+        std::f64::consts::FRAC_PI_2,
+        8,
+    ));
+    base.extend(arc_pts(
+        -(h - f),
+        h - f,
+        f,
+        std::f64::consts::FRAC_PI_2,
+        std::f64::consts::PI,
+        8,
+    ));
+    base.extend(arc_pts(
+        -(h - f),
+        -(h - f),
+        f,
+        std::f64::consts::PI,
+        3.0 * std::f64::consts::FRAC_PI_2,
+        8,
+    ));
+    base.extend(arc_pts(
+        h - f,
+        -(h - f),
+        f,
+        3.0 * std::f64::consts::FRAC_PI_2,
+        std::f64::consts::TAU,
+        8,
+    ));
     let mut wall = Vec::new();
     wall.extend(arc_pts(-f, h - f, f, 0.0, std::f64::consts::FRAC_PI_2, 8));
-    wall.extend(arc_pts(-(h - f), h - f, f, std::f64::consts::FRAC_PI_2, std::f64::consts::PI, 8));
-    wall.extend(arc_pts(-(h - f), -(h - f), f, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2, 8));
-    wall.extend(arc_pts(h - f, -(h - f), f, 3.0 * std::f64::consts::FRAC_PI_2, std::f64::consts::TAU, 8));
+    wall.extend(arc_pts(
+        -(h - f),
+        h - f,
+        f,
+        std::f64::consts::FRAC_PI_2,
+        std::f64::consts::PI,
+        8,
+    ));
+    wall.extend(arc_pts(
+        -(h - f),
+        -(h - f),
+        f,
+        std::f64::consts::PI,
+        3.0 * std::f64::consts::FRAC_PI_2,
+        8,
+    ));
+    wall.extend(arc_pts(
+        h - f,
+        -(h - f),
+        f,
+        3.0 * std::f64::consts::FRAC_PI_2,
+        std::f64::consts::TAU,
+        8,
+    ));
     wall.extend(arc_pts(h - f, -f, f, 0.0, std::f64::consts::FRAC_PI_2, 8));
     wall.push((0.0, 0.0));
     let mut tris = extrude_star(&base, (0.0, 0.0), 4.826, 19.826);
@@ -256,7 +369,14 @@ fn filleted_notch_after_outside_profile_clears_open_edge_corner_for_jaws() {
         .expect("stock loop"),
     ])
     .expect("stock region");
-    let region = open_sides(&silhouette, r, &Region::empty(), Some(&stock_rect), stock_band(r, false)).expect("open sides");
+    let region = open_sides(
+        &silhouette,
+        r,
+        &Region::empty(),
+        Some(&stock_rect),
+        stock_band(r, false),
+    )
+    .expect("open sides");
 
     // Outside-profile mask: cleared outside silhouette + 0.254 mm down to Z 3.81
     // at auto_cell(3.175, 35.08, 35.08) = 0.396875 mm.
@@ -292,7 +412,8 @@ fn filleted_notch_after_outside_profile_clears_open_edge_corner_for_jaws() {
         helix_radius: 1.524,
         optimal_load: 0.12,
     };
-    let path = pocket3d_offset_prev(&f, &region, &p3, Some(&cols)).expect("filleted notch generates");
+    let path =
+        pocket3d_offset_prev(&f, &region, &p3, Some(&cols)).expect("filleted notch generates");
     let s = feed_samples(&path);
     let carried_at = |x: f64, y: f64| {
         s.iter()
@@ -343,12 +464,20 @@ fn a_redundant_duplicate_with_stock_to_leave_refuses() {
     finish.stock_to_leave = 0.2;
     let pass = pocket3d_prev(&f, &region, &finish, Some(&cols))
         .expect("smaller stock_to_leave pass must still cut the roughing collar");
-    assert!(pass.moves.iter().any(|m| m.kind == MoveKind::Feed), "finish cuts remaining collar");
+    assert!(
+        pass.moves.iter().any(|m| m.kind == MoveKind::Feed),
+        "finish cuts remaining collar"
+    );
 }
 
 fn floor_fillet_part() -> (Vec<Triangle>, Region) {
     let mut tris = box_facets([-15.0, -15.0, 4.826], [15.0, 15.0, 19.826]);
-    let mut prof: Vec<(f64, f64)> = vec![(-15.0, 19.826), (-15.0, 34.826), (0.0, 34.826), (0.0, 22.951)];
+    let mut prof: Vec<(f64, f64)> = vec![
+        (-15.0, 19.826),
+        (-15.0, 34.826),
+        (0.0, 34.826),
+        (0.0, 22.951),
+    ];
     for k in 1..=8 {
         let a = std::f64::consts::PI + (std::f64::consts::FRAC_PI_2 * k as f64) / 8.0;
         prof.push((3.125 + 3.125 * a.cos(), 22.951 + 3.125 * a.sin()));
@@ -357,13 +486,36 @@ fn floor_fillet_part() -> (Vec<Triangle>, Region) {
     for k in 0..n {
         let (x0, z0) = prof[k];
         let (x1, z1) = prof[(k + 1) % n];
-        tris.push(Triangle::new(p(-7.5, -15.0, 25.0), p(x1, -15.0, z1), p(x0, -15.0, z0)));
-        tris.push(Triangle::new(p(-7.5, 15.0, 25.0), p(x0, 15.0, z0), p(x1, 15.0, z1)));
-        tris.push(Triangle::new(p(x0, -15.0, z0), p(x1, -15.0, z1), p(x1, 15.0, z1)));
-        tris.push(Triangle::new(p(x0, -15.0, z0), p(x1, 15.0, z1), p(x0, 15.0, z0)));
+        tris.push(Triangle::new(
+            p(-7.5, -15.0, 25.0),
+            p(x1, -15.0, z1),
+            p(x0, -15.0, z0),
+        ));
+        tris.push(Triangle::new(
+            p(-7.5, 15.0, 25.0),
+            p(x0, 15.0, z0),
+            p(x1, 15.0, z1),
+        ));
+        tris.push(Triangle::new(
+            p(x0, -15.0, z0),
+            p(x1, -15.0, z1),
+            p(x1, 15.0, z1),
+        ));
+        tris.push(Triangle::new(
+            p(x0, -15.0, z0),
+            p(x1, 15.0, z1),
+            p(x0, 15.0, z0),
+        ));
     }
     let sil = camcraft_motion::geometry::slice::project(&tris, 64).expect("floor fillet sil");
-    let reg = open_sides(&sil, 3.175, &Region::empty(), None, stock_band(3.175, false)).expect("floor fillet open sides");
+    let reg = open_sides(
+        &sil,
+        3.175,
+        &Region::empty(),
+        None,
+        stock_band(3.175, false),
+    )
+    .expect("floor fillet open sides");
     (tris, reg)
 }
 
@@ -408,7 +560,13 @@ fn adaptive_small_stepdown_microlift_and_helix_stay_crossing_free() {
     let t0 = Instant::now();
     let path_ulp = pocket(&reg, &p2).expect("ulp path");
     let c_ulp = crossed_pairs(&path_ulp, 0.01);
-    eprintln!("p_ulp ({:.2}s): moves={} notes={:?} crossings={}", t0.elapsed().as_secs_f64(), path_ulp.moves.len(), path_ulp.notes, c_ulp.len());
+    eprintln!(
+        "p_ulp ({:.2}s): moves={} notes={:?} crossings={}",
+        t0.elapsed().as_secs_f64(),
+        path_ulp.moves.len(),
+        path_ulp.notes,
+        c_ulp.len()
+    );
     assert!(c_ulp.is_empty(), "adaptive 0.15 ULP crossings: {c_ulp:?}");
 }
 
@@ -490,7 +648,18 @@ fn offset_shell_fillet_helix_and_floor_never_cross() {
         ..Default::default()
     };
     let warns = verify(&path, &cx);
-    let crossings: Vec<_> = warns.iter().filter(|w| matches!(w, Warning::Crossing { .. })).collect();
-    eprintln!("ff_shell ({:.2}s): total_warns={} crossings={}", t0.elapsed().as_secs_f64(), warns.len(), crossings.len());
-    assert!(crossings.is_empty(), "offset shell crossings: {crossings:?}");
+    let crossings: Vec<_> = warns
+        .iter()
+        .filter(|w| matches!(w, Warning::Crossing { .. }))
+        .collect();
+    eprintln!(
+        "ff_shell ({:.2}s): total_warns={} crossings={}",
+        t0.elapsed().as_secs_f64(),
+        warns.len(),
+        crossings.len()
+    );
+    assert!(
+        crossings.is_empty(),
+        "offset shell crossings: {crossings:?}"
+    );
 }

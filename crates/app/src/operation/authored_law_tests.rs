@@ -5,8 +5,8 @@
 //! (the Stock, `part_solid` false) is never judged - and the mark law
 //! Engrave and Trace take instead (#1595). Our own fixtures.
 
-use super::generate::{authored_law, depth_law_of, DepthLaw};
-use super::{seed_params, FeatureSel, GeoSel, OpParams, OpType, SrcRef};
+use super::generate::{DepthLaw, authored_law, depth_law_of};
+use super::{FeatureSel, GeoSel, OpParams, OpType, SrcRef, seed_params};
 
 fn circular() -> super::OpParams {
     seed_params(OpType::Circular.ordinal())
@@ -21,27 +21,42 @@ fn trochoid() -> super::OpParams {
 }
 
 fn picked() -> SrcRef {
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Chain(7) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Chain(7),
+    }])
 }
 
 #[test]
 fn a_whole_model_circular_is_judged_against_the_part() {
-    assert!(matches!(circular(), super::OpParams::Circular { .. }), "the seed is a Circular");
-    assert_eq!(depth_law_of(&circular(), &SrcRef::Entity("part".into()), true), DepthLaw::Section);
+    assert!(
+        matches!(circular(), super::OpParams::Circular { .. }),
+        "the seed is a Circular"
+    );
+    assert_eq!(
+        depth_law_of(&circular(), &SrcRef::Entity("part".into()), true),
+        DepthLaw::Section
+    );
 }
 
 #[test]
 fn a_picked_circular_is_judged_against_the_part() {
     // #1550: a ring typed below the picked floor gouges the part it
     // was picked off.
-    assert_eq!(depth_law_of(&circular(), &picked(), true), DepthLaw::Section);
+    assert_eq!(
+        depth_law_of(&circular(), &picked(), true),
+        DepthLaw::Section
+    );
 }
 
 #[test]
 fn a_source_that_is_not_the_part_is_never_judged() {
     for p in [circular(), slot(), trochoid()] {
         assert_eq!(depth_law_of(&p, &SrcRef::Stock, false), DepthLaw::None);
-        assert_eq!(depth_law_of(&p, &SrcRef::Entity("stock".into()), false), DepthLaw::None);
+        assert_eq!(
+            depth_law_of(&p, &SrcRef::Entity("stock".into()), false),
+            DepthLaw::None
+        );
         assert_eq!(depth_law_of(&p, &picked(), false), DepthLaw::None);
     }
 }
@@ -49,7 +64,10 @@ fn a_source_that_is_not_the_part_is_never_judged() {
 #[test]
 fn the_slot_answers_to_the_same_authored_law() {
     // #1504 / #1537: picked or whole model, the Slot keeps the part.
-    assert!(matches!(slot(), super::OpParams::Slot { .. }), "the seed is a Slot");
+    assert!(
+        matches!(slot(), super::OpParams::Slot { .. }),
+        "the seed is a Slot"
+    );
     for src in [SrcRef::Entity("part".into()), picked()] {
         assert_eq!(depth_law_of(&slot(), &src, true), authored_law(&src));
         assert_eq!(depth_law_of(&circular(), &src, true), authored_law(&src));
@@ -60,7 +78,10 @@ fn the_slot_answers_to_the_same_authored_law() {
 fn the_shared_authored_law_reads_the_source_alone() {
     // The one law Circular and Slot share: the finished part is judged,
     // picked or whole; the Stock never is.
-    assert_eq!(authored_law(&SrcRef::Entity("part".into())), DepthLaw::Section);
+    assert_eq!(
+        authored_law(&SrcRef::Entity("part".into())),
+        DepthLaw::Section
+    );
     assert_eq!(authored_law(&picked()), DepthLaw::Section);
     assert_eq!(authored_law(&SrcRef::Stock), DepthLaw::None);
 }
@@ -70,7 +91,10 @@ fn the_trochoidal_slot_answers_to_the_same_authored_law() {
     // #1593: its endpoints and width are typed like the Slot's, so a
     // channel through the wall or under the floor gouges the part,
     // picked or whole model.
-    assert!(matches!(trochoid(), super::OpParams::TrochoidalSlot { .. }), "the seed is a Trochoidal slot");
+    assert!(
+        matches!(trochoid(), super::OpParams::TrochoidalSlot { .. }),
+        "the seed is a Trochoidal slot"
+    );
     for src in [SrcRef::Entity("part".into()), picked()] {
         assert_eq!(depth_law_of(&trochoid(), &src, true), DepthLaw::Section);
     }
@@ -84,8 +108,16 @@ fn the_2d_chamfer_alone_stays_unjudged_on_the_part() {
     // and the program sim judges it against its declared break (#303).
     // Moving it is a decision, not a drift.
     let p = seed_params(OpType::Chamfer2D.ordinal());
-    assert_eq!(depth_law_of(&p, &SrcRef::Entity("part".into()), true), DepthLaw::None, "Chamfer2D whole");
-    assert_eq!(depth_law_of(&p, &picked(), true), DepthLaw::None, "Chamfer2D picked");
+    assert_eq!(
+        depth_law_of(&p, &SrcRef::Entity("part".into()), true),
+        DepthLaw::None,
+        "Chamfer2D whole"
+    );
+    assert_eq!(
+        depth_law_of(&p, &picked(), true),
+        DepthLaw::None,
+        "Chamfer2D picked"
+    );
 }
 
 #[test]
@@ -96,14 +128,37 @@ fn the_pocket_family_keeps_a_whole_model_and_sections_a_pick() {
     for t in [OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D] {
         let p = seed_params(t.ordinal());
         assert!(super::keep_law::is_keep_kind(&p), "{t:?}");
-        assert_eq!(depth_law_of(&p, &whole, true), DepthLaw::Keep, "{t:?} whole");
-        assert_eq!(depth_law_of(&p, &picked(), true), DepthLaw::Section, "{t:?} picked");
+        assert_eq!(
+            depth_law_of(&p, &whole, true),
+            DepthLaw::Keep,
+            "{t:?} whole"
+        );
+        assert_eq!(
+            depth_law_of(&p, &picked(), true),
+            DepthLaw::Section,
+            "{t:?} picked"
+        );
         // Not a `part_solid` job: the stock-source reading is the
         // job's `keep_parts`, never this table.
-        assert_eq!(depth_law_of(&p, &SrcRef::Stock, false), DepthLaw::None, "{t:?} stock");
+        assert_eq!(
+            depth_law_of(&p, &SrcRef::Stock, false),
+            DepthLaw::None,
+            "{t:?} stock"
+        );
     }
-    for t in [OpType::Contour, OpType::Face, OpType::Slot, OpType::Engrave, OpType::Trace, OpType::Chamfer2D, OpType::Drill] {
-        assert!(!super::keep_law::is_keep_kind(&seed_params(t.ordinal())), "{t:?}");
+    for t in [
+        OpType::Contour,
+        OpType::Face,
+        OpType::Slot,
+        OpType::Engrave,
+        OpType::Trace,
+        OpType::Chamfer2D,
+        OpType::Drill,
+    ] {
+        assert!(
+            !super::keep_law::is_keep_kind(&seed_params(t.ordinal())),
+            "{t:?}"
+        );
     }
 }
 
@@ -115,10 +170,26 @@ fn engrave_and_trace_on_the_part_answer_to_the_mark_law() {
     let whole = SrcRef::Entity("part".into());
     for t in [OpType::Trace, OpType::Engrave] {
         let p = seed_params(t.ordinal());
-        assert_eq!(depth_law_of(&p, &whole, true), DepthLaw::Mark, "{t:?} whole");
-        assert_eq!(depth_law_of(&p, &picked(), true), DepthLaw::Mark, "{t:?} picked");
-        assert_eq!(depth_law_of(&p, &SrcRef::Stock, false), DepthLaw::None, "{t:?} stock");
-        assert_eq!(depth_law_of(&p, &picked(), false), DepthLaw::None, "{t:?} picked off the stock");
+        assert_eq!(
+            depth_law_of(&p, &whole, true),
+            DepthLaw::Mark,
+            "{t:?} whole"
+        );
+        assert_eq!(
+            depth_law_of(&p, &picked(), true),
+            DepthLaw::Mark,
+            "{t:?} picked"
+        );
+        assert_eq!(
+            depth_law_of(&p, &SrcRef::Stock, false),
+            DepthLaw::None,
+            "{t:?} stock"
+        );
+        assert_eq!(
+            depth_law_of(&p, &picked(), false),
+            DepthLaw::None,
+            "{t:?} picked off the stock"
+        );
     }
 }
 
@@ -131,6 +202,10 @@ fn an_edge_follow_trace_answers_to_the_keep_law_not_the_mark_law() {
         *edge = Some(super::EdgeFollow::default());
     }
     assert_eq!(depth_law_of(&p, &picked(), true), DepthLaw::Keep);
-    assert_eq!(depth_law_of(&p, &picked(), false), DepthLaw::None, "off the stock");
+    assert_eq!(
+        depth_law_of(&p, &picked(), false),
+        DepthLaw::None,
+        "off the stock"
+    );
     assert!(!super::mark_law::is_mark_kind(&p));
 }

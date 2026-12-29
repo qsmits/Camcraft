@@ -49,20 +49,42 @@ fn ctrl_plus_minus_and_zero_step_the_ui_scale_and_keep_it() {
     assert_eq!(h.state().state.ui_scale, UiScale::default());
     assert!((zoom(&h) - 1.0).abs() < 1e-6, "100 % on a fresh state");
     ctrl(&mut h, egui::Key::Plus);
-    assert_eq!(h.state().state.ui_scale, UiScale::P125, "Ctrl+Plus is one step up");
-    assert!((zoom(&h) - 1.25).abs() < 1e-6, "egui draws at the new scale");
+    assert_eq!(
+        h.state().state.ui_scale,
+        UiScale::P125,
+        "Ctrl+Plus is one step up"
+    );
+    assert!(
+        (zoom(&h) - 1.25).abs() < 1e-6,
+        "egui draws at the new scale"
+    );
     assert_eq!(view::load(&file).0.ui_scale, UiScale::P125, "kept at once");
     ctrl(&mut h, egui::Key::Equals);
-    assert_eq!(h.state().state.ui_scale, UiScale::P150, "Ctrl+= is Ctrl+Plus without Shift");
+    assert_eq!(
+        h.state().state.ui_scale,
+        UiScale::P150,
+        "Ctrl+= is Ctrl+Plus without Shift"
+    );
     ctrl(&mut h, egui::Key::Minus);
-    assert_eq!(h.state().state.ui_scale, UiScale::P125, "Ctrl+Minus is one step down");
+    assert_eq!(
+        h.state().state.ui_scale,
+        UiScale::P125,
+        "Ctrl+Minus is one step down"
+    );
     ctrl(&mut h, egui::Key::Num0);
     assert_eq!(h.state().state.ui_scale, UiScale::P100, "Ctrl+0 resets");
     assert!((zoom(&h) - 1.0).abs() < 1e-6);
     ctrl(&mut h, egui::Key::Minus);
     ctrl(&mut h, egui::Key::Minus);
-    assert_eq!(h.state().state.ui_scale, UiScale::P75, "the smallest step holds");
-    assert!(h.state().state.pending.is_empty(), "the scale is a view setting, never a command");
+    assert_eq!(
+        h.state().state.ui_scale,
+        UiScale::P75,
+        "the smallest step holds"
+    );
+    assert!(
+        h.state().state.pending.is_empty(),
+        "the scale is a view setting, never a command"
+    );
 }
 
 #[test]
@@ -74,9 +96,13 @@ fn the_appearance_ui_scale_pick_zooms_and_reset_restores_it() {
     // The window is centred: let its sizing pass settle before a click.
     h.run_steps(4);
     super::settings_window::tab(&mut h, Section::Appearance);
-    let value = h.get_by_role_and_label(Role::ComboBox, settings::UI_SCALE).accesskit_node().value();
+    let value = h
+        .get_by_role_and_label(Role::ComboBox, settings::UI_SCALE)
+        .accesskit_node()
+        .value();
     assert_eq!(value.as_deref(), Some("100 %"));
-    h.get_by_role_and_label(Role::ComboBox, settings::UI_SCALE).click();
+    h.get_by_role_and_label(Role::ComboBox, settings::UI_SCALE)
+        .click();
     h.run();
     h.get_by_label("150 %").click();
     h.run_steps(3);
@@ -84,18 +110,36 @@ fn the_appearance_ui_scale_pick_zooms_and_reset_restores_it() {
     assert!((zoom(&h) - 1.5).abs() < 1e-6, "egui draws at 150 %");
     // #5957: at 150 % on this 1280 x 720 screen the footer stays on it.
     let screen = h.ctx.content_rect();
-    for part in ["settings:footer", "settings:ok", "settings:apply", "settings:cancel", "settings:defaults"] {
-        let r = solidcraft_ui_registry::rect_of(part).unwrap_or_else(|| panic!("{part} is published"));
-        assert!(screen.contains_rect(r), "{part} {r:?} leaves the screen {screen:?} at 150 %");
+    for part in [
+        "settings:footer",
+        "settings:ok",
+        "settings:apply",
+        "settings:cancel",
+        "settings:defaults",
+    ] {
+        let r =
+            solidcraft_ui_registry::rect_of(part).unwrap_or_else(|| panic!("{part} is published"));
+        assert!(
+            screen.contains_rect(r),
+            "{part} {r:?} leaves the screen {screen:?} at 150 %"
+        );
     }
     super::settings_window::press(&mut h, settings::APPLY);
     assert_eq!(view::load(&file).0.ui_scale, UiScale::P150, "kept on Apply");
     h.run_steps(4);
     super::settings_window::press(&mut h, settings::RESET);
-    assert_eq!(h.state().state.ui_scale, UiScale::P100, "the reset puts 100 % back");
+    assert_eq!(
+        h.state().state.ui_scale,
+        UiScale::P100,
+        "the reset puts 100 % back"
+    );
     h.run_steps(4);
     super::settings_window::press(&mut h, settings::APPLY);
-    assert_eq!(view::load(&file).0.ui_scale, UiScale::P100, "the reset is kept");
+    assert_eq!(
+        view::load(&file).0.ui_scale,
+        UiScale::P100,
+        "the reset is kept"
+    );
 }
 
 /// #6440: the UI-scale hint names the key that works: Cmd on macOS, Ctrl

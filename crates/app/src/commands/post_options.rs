@@ -25,7 +25,9 @@ impl SetPostOptions {
     pub fn new(world: &World, next: PostOptions) -> Result<Self, CommandError> {
         let prev = crate::setup_post_options::document(world);
         if prev == next {
-            return Err(CommandError::Invalid("those post options are already set".to_owned()));
+            return Err(CommandError::Invalid(
+                "those post options are already set".to_owned(),
+            ));
         }
         Ok(Self { prev, next })
     }

@@ -67,21 +67,36 @@ pub(super) struct Rot2 {
 impl Rot2 {
     fn new(origin: [f64; 2], angle_rad: f64) -> Self {
         let (s, c) = sin_cos_exact(angle_rad);
-        Self { ox: origin[0], oy: origin[1], s, c }
+        Self {
+            ox: origin[0],
+            oy: origin[1],
+            s,
+            c,
+        }
     }
 
     pub(super) fn p2(&self, p: Point2) -> Point2 {
         let (dx, dy) = (p.x - self.ox, p.y - self.oy);
-        Point2::new(self.ox + dx * self.c - dy * self.s, self.oy + dx * self.s + dy * self.c)
+        Point2::new(
+            self.ox + dx * self.c - dy * self.s,
+            self.oy + dx * self.s + dy * self.c,
+        )
     }
 
     fn p3(&self, p: Point3) -> Point3 {
         let (dx, dy) = (p.x - self.ox, p.y - self.oy);
-        Point3::new(self.ox + dx * self.c - dy * self.s, self.oy + dx * self.s + dy * self.c, p.z)
+        Point3::new(
+            self.ox + dx * self.c - dy * self.s,
+            self.oy + dx * self.s + dy * self.c,
+            p.z,
+        )
     }
 
     fn facets(&self, facets: &[Triangle]) -> Vec<Triangle> {
-        facets.iter().map(|t| Triangle::new(self.p3(t.a), self.p3(t.b), self.p3(t.c))).collect()
+        facets
+            .iter()
+            .map(|t| Triangle::new(self.p3(t.a), self.p3(t.b), self.p3(t.c)))
+            .collect()
     }
 
     fn aabb(&self, (lo, hi): (Point3, Point3)) -> (Point3, Point3) {
@@ -100,11 +115,17 @@ impl Rot2 {
     }
 
     pub(super) fn loop2(&self, l: &Loop) -> Result<Loop, GenError> {
-        Ok(Loop::new(l.points().iter().copied().map(|p| self.p2(p)).collect())?)
+        Ok(Loop::new(
+            l.points().iter().copied().map(|p| self.p2(p)).collect(),
+        )?)
     }
 
     fn region(&self, r: &Region) -> Result<Region, GenError> {
-        let loops = r.loops().iter().map(|l| self.loop2(l)).collect::<Result<Vec<_>, _>>()?;
+        let loops = r
+            .loops()
+            .iter()
+            .map(|l| self.loop2(l))
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Region::new(loops)?)
     }
 
@@ -133,7 +154,12 @@ impl Rot2 {
                 for (a, b) in m.segments3(chord_tol) {
                     let (a, b) = (self.p3(a), self.p3(b));
                     if a != b {
-                        moves.push(Move { from: a, to: b, arc: None, ..*m });
+                        moves.push(Move {
+                            from: a,
+                            to: b,
+                            arc: None,
+                            ..*m
+                        });
                     }
                 }
             } else {
@@ -144,7 +170,11 @@ impl Rot2 {
         let cycles = path
             .cycles
             .iter()
-            .map(|c| Cycle { xy: self.p2(c.xy), first_move: remap(c.first_move), ..*c })
+            .map(|c| Cycle {
+                xy: self.p2(c.xy),
+                first_move: remap(c.first_move),
+                ..*c
+            })
             .collect();
         let comps = path
             .comps
@@ -167,7 +197,13 @@ impl Rot2 {
                 if let Some(volume) = &mut rotated.volume {
                     // Cap frames are directions, so rotate without translating
                     // by the work-offset origin. Width and profile stay intact.
-                    let dir = |v: [f64; 3]| [v[0] * self.c - v[1] * self.s, v[0] * self.s + v[1] * self.c, v[2]];
+                    let dir = |v: [f64; 3]| {
+                        [
+                            v[0] * self.c - v[1] * self.s,
+                            v[0] * self.s + v[1] * self.c,
+                            v[2],
+                        ]
+                    };
                     for frame in &mut volume.frames {
                         frame.outward = dir(frame.outward);
                         frame.across = dir(frame.across);
@@ -194,7 +230,11 @@ impl Rot2 {
 /// True when `params` is an upright 3-axis milling operation that aligns to a
 /// pure Z-rotated WCS (`params.tilt()` is `None`).
 pub(crate) fn op_applies(kind: crate::machine::Kind, params: &OpParams) -> bool {
-    if !matches!(kind, crate::machine::Kind::Mill | crate::machine::Kind::MillTurn) || params.tilt().is_some() {
+    if !matches!(
+        kind,
+        crate::machine::Kind::Mill | crate::machine::Kind::MillTurn
+    ) || params.tilt().is_some()
+    {
         return false;
     }
     match params {
@@ -222,13 +262,21 @@ pub(crate) fn op_applies(kind: crate::machine::Kind, params: &OpParams) -> bool 
 
 impl WcsYaw {
     /// Read active Z-yaw from the setup's WCS when eligible for this operation.
-    pub(super) fn from_world(world: &World, setup: Option<&str>, kind: crate::machine::Kind, params: &OpParams) -> Option<Self> {
+    pub(super) fn from_world(
+        world: &World,
+        setup: Option<&str>,
+        kind: crate::machine::Kind,
+        params: &OpParams,
+    ) -> Option<Self> {
         if !op_applies(kind, params) {
             return None;
         }
         let deg = crate::posting::wcs_yaw(world, setup)?;
         let (_, origin) = crate::posting::wcs_context(world, setup);
-        Some(Self { origin: [origin[0], origin[1]], yaw_rad: deg.to_radians() })
+        Some(Self {
+            origin: [origin[0], origin[1]],
+            yaw_rad: deg.to_radians(),
+        })
     }
 
     /// Facets carried into `W_gen` the way [`Self::enter`] carries the stock
@@ -296,7 +344,10 @@ impl WcsYaw {
             *reg = r.region(reg)?;
         }
         if let Some(Ok((loops, runs, _))) = contour_sel {
-            *loops = loops.iter().map(|l| r.loop2(l)).collect::<Result<Vec<_>, _>>()?;
+            *loops = loops
+                .iter()
+                .map(|l| r.loop2(l))
+                .collect::<Result<Vec<_>, _>>()?;
             for run in runs {
                 for p in run {
                     *p = r.p2(*p);
@@ -323,7 +374,10 @@ impl WcsYaw {
             && let Some(dex) = &ps.grid
         {
             let rot_dex = dex.rotated_z_conservative(o2, -self.yaw_rad)?;
-            *ps = Arc::new(crate::rest::PriorState { grid: Some(rot_dex), digest: ps.digest });
+            *ps = Arc::new(crate::rest::PriorState {
+                grid: Some(rot_dex),
+                digest: ps.digest,
+            });
         }
         for d in drills_ahead {
             for m in &mut d.moves {
@@ -343,7 +397,9 @@ impl WcsYaw {
             if let Some((geom, _)) = &mut ctx.open {
                 match geom {
                     OpenGeom::Chain(pts) => pts.iter_mut().for_each(|p| *p = r.p2(*p)),
-                    OpenGeom::Chains(cs) => cs.iter_mut().for_each(|pts| pts.iter_mut().for_each(|p| *p = r.p2(*p))),
+                    OpenGeom::Chains(cs) => cs
+                        .iter_mut()
+                        .for_each(|pts| pts.iter_mut().for_each(|p| *p = r.p2(*p))),
                     OpenGeom::Ring(reg) => *reg = r.region(reg)?,
                 }
             }
@@ -374,7 +430,10 @@ impl WcsYaw {
     }
 
     /// Map a generated corner-relief zone back into Setup `S` (`+yaw` about `origin`).
-    pub(crate) fn exit_zone(self, mut z: crate::verify::CornerReliefZone) -> crate::verify::CornerReliefZone {
+    pub(crate) fn exit_zone(
+        self,
+        mut z: crate::verify::CornerReliefZone,
+    ) -> crate::verify::CornerReliefZone {
         let r = Rot2::new(self.origin, self.yaw_rad);
         z.corner = r.p2(z.corner);
         z.start = r.p2(z.start);
@@ -385,7 +444,8 @@ impl WcsYaw {
     /// Map a located refusal or ghost back into Setup `S` (`+yaw` about `origin`).
     pub(super) fn exit_err(self, e: GenError) -> GenError {
         let r = Rot2::new(self.origin, self.yaw_rad);
-        e.map_location(|p| r.p3(p)).map_ghost(|t| r.toolpath(t, machining2d::ARC_FIT_TOL))
+        e.map_location(|p| r.p3(p))
+            .map_ghost(|t| r.toolpath(t, machining2d::ARC_FIT_TOL))
     }
 }
 

@@ -39,14 +39,20 @@ impl ToolBodySpec {
     /// coordinate systems (#370). Refuses by name if the file is unreadable,
     /// holds no facets, or if coordinate systems are absent or ambiguous.
     pub fn from_step_auto(path: &Path) -> Result<Self, String> {
-        let data = crate::data_dir::read_bounded_bytes(path, crate::geometry::import::MAX_FILE_BYTES)
-            .map_err(|e| format!("I/O error: {e}"))?;
+        let data =
+            crate::data_dir::read_bounded_bytes(path, crate::geometry::import::MAX_FILE_BYTES)
+                .map_err(|e| format!("I/O error: {e}"))?;
         // #361: the one body-file door (a reduced-fidelity mesh is refused).
         let file = crate::tool_body_file::read(path)?;
         let report = crate::geometry::import::step_csys::read_tool_csys(&data)
             .map_err(|e| format!("coordinate systems unreadable: {e}"))?;
         let (axis, offset) = report.align_tool_body()?;
-        Ok(ToolBodySpec { source: file.source, facets: file.facets, axis, offset })
+        Ok(ToolBodySpec {
+            source: file.source,
+            facets: file.facets,
+            axis,
+            offset,
+        })
     }
 }
 
@@ -74,7 +80,9 @@ pub(crate) fn library_body(
     gauge_len: Option<f64>,
     projection: Option<f64>,
 ) -> Result<ToolBody, CommandError> {
-    let invalid = |e: holder_library::LibraryError| CommandError::Invalid(format!("tool '{name}': holder: {e}"));
+    let invalid = |e: holder_library::LibraryError| {
+        CommandError::Invalid(format!("tool '{name}': holder: {e}"))
+    };
     // #2018: a grouped Weldon pick ("BT40 Weldon") takes the bore for
     // the tool's shank; it is then that bore's entry, fit-checked alike.
     let e = holder_library::resolve(entry, tool.shank_d).map_err(invalid)?;
@@ -83,15 +91,21 @@ pub(crate) fn library_body(
     // #2016: the tool keeps the reference (the entry's exact name and
     // the two lengths, stated in full); the body is drawn from it.
     let reference = holder_library::HolderRef::to(&e, gauge_len.unwrap_or(e.gauge_len), nose);
-    let body = tool_body::build_library(&reference).map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
-    tool_body::fits(tool, &body).map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
+    let body = tool_body::build_library(&reference)
+        .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
+    tool_body::fits(tool, &body)
+        .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
     Ok(body)
 }
 
 /// The holder that `AddTool` assumes from the machine, and the one that the
 /// drawing of a new tool shows: assumed, not picked, so it is judged with the
 /// minimum collision envelope (#828).
-pub fn default_holder_body(tool: &crate::tools::Tool, name: &str, entry: &str) -> Result<ToolBody, CommandError> {
+pub fn default_holder_body(
+    tool: &crate::tools::Tool,
+    name: &str,
+    entry: &str,
+) -> Result<ToolBody, CommandError> {
     let mut body = library_body(tool, name, entry, None, None)?;
     body.machine_default = true;
     Ok(body)
@@ -114,7 +128,11 @@ pub struct SetToolBody {
 
 impl SetToolBody {
     /// Place and judge `spec` against tool `name` now; `None` clears.
-    pub fn new(world: &World, name: &str, spec: Option<ToolBodySpec>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        name: &str,
+        spec: Option<ToolBodySpec>,
+    ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
@@ -123,21 +141,31 @@ impl SetToolBody {
         let next = match spec {
             None => None,
             Some(s) => {
-                let placed = tool_body::place(&s.facets, s.axis, s.offset).map_err(CommandError::Invalid)?;
+                let placed =
+                    tool_body::place(&s.facets, s.axis, s.offset).map_err(CommandError::Invalid)?;
                 let body = tool_body::build(&s.source, s.axis, s.offset, placed)
                     .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
-                tool_body::fits(&tool, &body).map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
+                tool_body::fits(&tool, &body)
+                    .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
                 Some(body)
             }
         };
-        Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev: tool_body::body_of(world, &entity),
+            next,
+        })
     }
 
     /// Set (`Some`) a drawn spun holder profile (#93) as the tool's
     /// body, or clear it (`None`, back to the holder cylinder). The
     /// outline is validated here and refused by name ("holder profile:
     /// point 3 ..."), then judged against the tool like any body.
-    pub fn spun(world: &World, name: &str, points: Option<Vec<SpunPoint>>) -> Result<Self, CommandError> {
+    pub fn spun(
+        world: &World,
+        name: &str,
+        points: Option<Vec<SpunPoint>>,
+    ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
@@ -147,10 +175,12 @@ impl SetToolBody {
         let next = match points {
             None => None,
             Some(p) => {
-                let spun = SpunProfile::new(p)
-                    .map_err(|e| CommandError::Invalid(format!("tool '{name}': holder profile: {e}")))?;
+                let spun = SpunProfile::new(p).map_err(|e| {
+                    CommandError::Invalid(format!("tool '{name}': holder profile: {e}"))
+                })?;
                 let mut body = tool_body::build_spun(spun);
-                tool_body::fits(&tool, &body).map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
+                tool_body::fits(&tool, &body)
+                    .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
                 // #2016: the outline of the library holder the tool
                 // already sits in, applied unchanged, is still that
                 // holder: the reference stays. Any edit of a point
@@ -164,7 +194,11 @@ impl SetToolBody {
                 Some(body)
             }
         };
-        Ok(SetToolBody { name: name.to_string(), prev, next })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 
     /// #793: set a built-in library holder (`camcraft_tools::
@@ -191,7 +225,11 @@ impl SetToolBody {
         let tool = model::tool_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         let next = Some(library_body(&tool, name, entry, gauge_len, projection)?);
-        Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev: tool_body::body_of(world, &entity),
+            next,
+        })
     }
 
     /// The machine's holder `entry` on tool `name`, at the length that the tool
@@ -203,15 +241,36 @@ impl SetToolBody {
         let tool = model::tool_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         let next = Some(default_holder_body(&tool, name, entry)?);
-        Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev: tool_body::body_of(world, &entity),
+            next,
+        })
     }
 
     /// Read a STEP / STL / OBJ through the model importer and place it,
     /// preserving any named STEP coordinate systems on piece 0.
-    pub fn from_file(world: &World, name: &str, path: &Path, axis: [f64; 3], offset: f64) -> Result<Self, CommandError> {
+    pub fn from_file(
+        world: &World,
+        name: &str,
+        path: &Path,
+        axis: [f64; 3],
+        offset: f64,
+    ) -> Result<Self, CommandError> {
         let file = body_file(path)?;
-        let raw_csys = crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
-        Self::new_with_csys(world, name, ToolBodySpec { source: file.source, facets: file.facets, axis, offset }, raw_csys)
+        let raw_csys =
+            crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
+        Self::new_with_csys(
+            world,
+            name,
+            ToolBodySpec {
+                source: file.source,
+                facets: file.facets,
+                axis,
+                offset,
+            },
+            raw_csys,
+        )
     }
 
     /// Read a STEP file, align it automatically by its ISO 13399
@@ -219,7 +278,8 @@ impl SetToolBody {
     /// manual offsets, preserving its STEP coordinate systems on piece 0.
     pub fn from_step_auto(world: &World, name: &str, path: &Path) -> Result<Self, CommandError> {
         let spec = ToolBodySpec::from_step_auto(path).map_err(CommandError::Invalid)?;
-        let raw_csys = crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
+        let raw_csys =
+            crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
         Self::new_with_csys(world, name, spec, raw_csys)
     }
 
@@ -246,7 +306,11 @@ impl SetToolBody {
     /// Place and judge a lathe body (#369) against tool `name` now;
     /// `None` clears. Refused by name: no such tool, no lathe steel, a
     /// placement that is no frame, a mesh that is no body.
-    pub fn lathe(world: &World, name: &str, spec: Option<LatheBodySpec>) -> Result<Self, CommandError> {
+    pub fn lathe(
+        world: &World,
+        name: &str,
+        spec: Option<LatheBodySpec>,
+    ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
@@ -258,20 +322,41 @@ impl SetToolBody {
             Some(s) => {
                 crate::tool_body_lathe::fits(&tool, s.zone.as_ref()).map_err(invalid)?;
                 let placed = crate::tool_body_lathe::place(&s.facets, &s.place).map_err(invalid)?;
-                let body = crate::tool_body_lathe::build(&s.source, s.place, s.zone, placed).map_err(invalid)?;
+                let body = crate::tool_body_lathe::build(&s.source, s.place, s.zone, placed)
+                    .map_err(invalid)?;
                 tool_body::fits(&tool, &body).map_err(invalid)?;
                 Some(body)
             }
         };
-        Ok(SetToolBody { name: name.to_string(), prev: tool_body::body_of(world, &entity), next })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev: tool_body::body_of(world, &entity),
+            next,
+        })
     }
 
     /// Read a STEP / STL / OBJ through the model importer and place it
     /// as a lathe body, preserving any named STEP coordinate systems.
-    pub fn lathe_from_file(world: &World, name: &str, path: &Path, place: LathePlacement) -> Result<Self, CommandError> {
+    pub fn lathe_from_file(
+        world: &World,
+        name: &str,
+        path: &Path,
+        place: LathePlacement,
+    ) -> Result<Self, CommandError> {
         let file = body_file(path)?;
-        let raw_csys = crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
-        Self::lathe_with_csys(world, name, LatheBodySpec { source: file.source, facets: file.facets, place, zone: None }, raw_csys)
+        let raw_csys =
+            crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
+        Self::lathe_with_csys(
+            world,
+            name,
+            LatheBodySpec {
+                source: file.source,
+                facets: file.facets,
+                place,
+                zone: None,
+            },
+            raw_csys,
+        )
     }
 
     /// Variant of [`Self::lathe`] that also transforms model-frame CSYS onto piece 0.
@@ -304,8 +389,13 @@ impl SetToolBody {
     ) -> Result<Self, CommandError> {
         // Ensure body_file door handles any import vs body refusal consistently.
         let file = body_file(path)?;
-        let csys = crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
-        let piece = crate::tool_body_assembly::LoadedPiece { source: file.source, facets: file.facets, csys };
+        let csys =
+            crate::tool_body_assembly::read_csys_if_step(path).map_err(CommandError::Invalid)?;
+        let piece = crate::tool_body_assembly::LoadedPiece {
+            source: file.source,
+            facets: file.facets,
+            csys,
+        };
         Self::attach_loaded_piece(world, name, piece, place)
     }
 
@@ -328,9 +418,14 @@ impl SetToolBody {
             )));
         };
         let invalid = |e: String| CommandError::Invalid(format!("tool '{name}': {e}"));
-        let next = crate::tool_body_assembly::attach_piece(name, cur, piece, &place).map_err(invalid)?;
+        let next =
+            crate::tool_body_assembly::attach_piece(name, cur, piece, &place).map_err(invalid)?;
         tool_body::fits(&tool, &next).map_err(invalid)?;
-        Ok(SetToolBody { name: name.to_string(), prev, next: Some(next) })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev,
+            next: Some(next),
+        })
     }
 
     /// Remove modular piece `index` from `name`'s multi-piece body as one
@@ -343,19 +438,29 @@ impl SetToolBody {
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         let prev = tool_body::body_of(world, &entity);
         let Some(ref cur) = prev else {
-            return Err(CommandError::Invalid(format!("tool '{name}' has no body to remove a piece from")));
+            return Err(CommandError::Invalid(format!(
+                "tool '{name}' has no body to remove a piece from"
+            )));
         };
         let invalid = |e: String| CommandError::Invalid(format!("tool '{name}': {e}"));
         let next = crate::tool_body_assembly::remove_piece(name, cur, index).map_err(invalid)?;
         tool_body::fits(&tool, &next).map_err(invalid)?;
-        Ok(SetToolBody { name: name.to_string(), prev, next: Some(next) })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev,
+            next: Some(next),
+        })
     }
 
     /// Set (`Some`) or clear (`None`) the insert zone (#396) of tool
     /// `name`'s lathe body, keeping its mesh and placement. Refused by
     /// name: no such tool, no lathe body on it, a zone its inserts
     /// could not fill or that holds the whole body.
-    pub fn insert_zone(world: &World, name: &str, zone: Option<InsertZone>) -> Result<Self, CommandError> {
+    pub fn insert_zone(
+        world: &World,
+        name: &str,
+        zone: Option<InsertZone>,
+    ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
@@ -364,19 +469,28 @@ impl SetToolBody {
         let invalid = |e: String| CommandError::Invalid(format!("tool '{name}': {e}"));
         let prev = tool_body::body_of(world, &entity);
         let Some((source, place, pad, facets)) = prev.as_ref().and_then(|b| match b.frame {
-            tool_body::BodyFrame::Lathe { place, pad, .. } => Some((b.source.clone(), place, pad, b.facets.to_vec())),
+            tool_body::BodyFrame::Lathe { place, pad, .. } => {
+                Some((b.source.clone(), place, pad, b.facets.to_vec()))
+            }
             tool_body::BodyFrame::Spindle { .. } => None,
         }) else {
-            return Err(invalid("it carries no lathe body - an insert zone is part of one".to_owned()));
+            return Err(invalid(
+                "it carries no lathe body - an insert zone is part of one".to_owned(),
+            ));
         };
         crate::tool_body_lathe::fits(&tool, zone.as_ref()).map_err(invalid)?;
-        let mut body = crate::tool_body_lathe::build_padded(&source, place, zone, facets, pad).map_err(invalid)?;
+        let mut body = crate::tool_body_lathe::build_padded(&source, place, zone, facets, pad)
+            .map_err(invalid)?;
         if let Some(ref p) = prev
             && !p.pieces.is_empty()
         {
             body.pieces = p.pieces.clone();
         }
-        Ok(SetToolBody { name: name.to_string(), prev, next: Some(body) })
+        Ok(SetToolBody {
+            name: name.to_string(),
+            prev,
+            next: Some(body),
+        })
     }
 }
 
@@ -394,7 +508,7 @@ impl Command for SetToolBody {
     }
 }
 
-#[path = "tool_body_reapply.rs"]
-mod reapply;
 #[path = "tool_body_dxf.rs"]
 mod dxf;
+#[path = "tool_body_reapply.rs"]
+mod reapply;

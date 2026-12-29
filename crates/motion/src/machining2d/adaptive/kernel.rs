@@ -38,7 +38,10 @@ pub(super) fn centroid(reg: &Region) -> Option<Point2> {
 /// inward by `m` (a convex polygon, possibly empty).
 fn kernel(pts: &[Point2], m: f64) -> Vec<Point2> {
     let n = pts.len();
-    let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let (mut lo, mut hi) = (
+        Point2::new(f64::INFINITY, f64::INFINITY),
+        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     for p in pts {
         lo = Point2::new(lo.x.min(p.x), lo.y.min(p.y));
         hi = Point2::new(hi.x.max(p.x), hi.y.max(p.y));
@@ -89,7 +92,11 @@ fn nearest_in(k: &[Point2], p: Point2) -> Point2 {
         let (a, b) = (k[i], k[(i + 1) % n]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if dd > 0.0 {
+            (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let q = Point2::new(a.x + dx * t, a.y + dy * t);
         let d = (q.x - p.x).hypot(q.y - p.y);
         if d < best.0 {
@@ -103,7 +110,11 @@ fn nearest_in(k: &[Point2], p: Point2) -> Point2 {
 /// the point of the area's kernel - its corners rounded at `rho_c`, the
 /// spiral's last ring - shrunk by `margin`, nearest the centroid; `None`
 /// when the area has holes or no such kernel.
-pub(crate) fn preferred_seed(center: &Region, rho_c: f64, margin: f64) -> Result<Option<Point2>, GenError> {
+pub(crate) fn preferred_seed(
+    center: &Region,
+    rho_c: f64,
+    margin: f64,
+) -> Result<Option<Point2>, GenError> {
     if center.loops().len() != 1 {
         return Ok(None);
     }
@@ -117,7 +128,9 @@ pub(crate) fn preferred_seed(center: &Region, rho_c: f64, margin: f64) -> Result
     if k.len() < 3 {
         return Ok(None);
     }
-    let Some(c) = centroid(center) else { return Ok(None) };
+    let Some(c) = centroid(center) else {
+        return Ok(None);
+    };
     let q = nearest_in(&k, c);
     // A hair further in than the hull's edge, so the kernel test that
     // follows never stands on the margin's float noise.
@@ -129,7 +142,10 @@ pub(crate) fn preferred_seed(center: &Region, rho_c: f64, margin: f64) -> Result
     // Halfway from there to the kernel's own centroid: off its edge, so
     // no wall is seen at a grazing angle from the seed.
     let w = KERNEL_MIX;
-    let s = Point2::new(q.x + (kc.x - q.x) * w.max(1e-3), q.y + (kc.y - q.y) * w.max(1e-3));
+    let s = Point2::new(
+        q.x + (kc.x - q.x) * w.max(1e-3),
+        q.y + (kc.y - q.y) * w.max(1e-3),
+    );
     Ok(opened.contains(s).then_some(s))
 }
 
@@ -144,13 +160,22 @@ pub(crate) fn widest_point(center: &Region) -> Option<(Point2, f64)> {
         return None;
     }
     let h = span / 120.0;
-    let clear = |p: Point2| if center.contains(p) { super::loops::boundary_dist(center, p) } else { -1.0 };
+    let clear = |p: Point2| {
+        if center.contains(p) {
+            super::loops::boundary_dist(center, p)
+        } else {
+            -1.0
+        }
+    };
     let mut best = (-1.0f64, lo);
     // Ties (a channel's whole center line is widest) go to the point
     // nearest the centroid: the middle of the run, not its end.
     let mid = centroid(center).unwrap_or(lo);
     let off = |p: Point2| (p.x - mid.x).hypot(p.y - mid.y);
-    let (nx, ny) = (((hi.x - lo.x) / h).ceil() as usize, ((hi.y - lo.y) / h).ceil() as usize);
+    let (nx, ny) = (
+        ((hi.x - lo.x) / h).ceil() as usize,
+        ((hi.y - lo.y) / h).ceil() as usize,
+    );
     for iy in 0..=ny {
         for ix in 0..=nx {
             let p = Point2::new(lo.x + ix as f64 * h, lo.y + iy as f64 * h);
@@ -192,19 +217,28 @@ pub(crate) fn central_point(center: &Region) -> Option<(Point2, f64)> {
         return None;
     }
     let h = (span / 150.0).max(0.1);
-    let (nx, ny) = (((hi.x - lo.x) / h).ceil() as usize + 1, ((hi.y - lo.y) / h).ceil() as usize + 1);
+    let (nx, ny) = (
+        ((hi.x - lo.x) / h).ceil() as usize + 1,
+        ((hi.y - lo.y) / h).ceil() as usize + 1,
+    );
     let at = |i: usize, j: usize| Point2::new(lo.x + i as f64 * h, lo.y + j as f64 * h);
     let clear: Vec<f64> = (0..nx * ny)
         .map(|k| {
             let p = at(k % nx, k / nx);
-            if center.contains(p) { super::loops::boundary_dist(center, p) } else { -1.0 }
+            if center.contains(p) {
+                super::loops::boundary_dist(center, p)
+            } else {
+                -1.0
+            }
         })
         .collect();
     let cmax = clear.iter().copied().fold(0.0, f64::max);
     if cmax <= 0.0 {
         return None;
     }
-    let roomy: Vec<usize> = (0..clear.len()).filter(|&k| clear[k] >= ROOMY * cmax).collect();
+    let roomy: Vec<usize> = (0..clear.len())
+        .filter(|&k| clear[k] >= ROOMY * cmax)
+        .collect();
     let stride = (roomy.len() / MAX_CANDIDATES).max(1);
     let mut best: Option<(f64, f64, usize)> = None;
     for &k in roomy.iter().step_by(stride) {
@@ -240,7 +274,16 @@ fn eccentricity(clear: &[f64], (nx, ny): (usize, usize), h: f64, k: usize) -> f6
         }
         far = far.max(du);
         let (i, j) = ((u % nx) as i64, (u / nx) as i64);
-        for (di, dj, w) in [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0), (1, 1, 1.5), (1, -1, 1.5), (-1, 1, 1.5), (-1, -1, 1.5)] {
+        for (di, dj, w) in [
+            (1, 0, 1.0),
+            (-1, 0, 1.0),
+            (0, 1, 1.0),
+            (0, -1, 1.0),
+            (1, 1, 1.5),
+            (1, -1, 1.5),
+            (-1, 1, 1.5),
+            (-1, -1, 1.5),
+        ] {
             let (a, b) = (i + di, j + dj);
             if a < 0 || b < 0 || a >= nx as i64 || b >= ny as i64 {
                 continue;

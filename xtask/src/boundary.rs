@@ -14,7 +14,7 @@ pub mod counter;
 
 use crate::exec::Done;
 use crate::plan::{Plan, Step};
-use counter::{Hits, Parsed, Patterns, CLASSES};
+use counter::{CLASSES, Hits, Parsed, Patterns};
 
 /// The baseline file, relative to the root.
 pub const BASELINE: &str = "xtask/boundary-baseline.txt";
@@ -36,17 +36,31 @@ pub fn step() -> Step {
 
 /// The run of a step that is not a cargo command: the site tests (#4133) or this ratchet; `None` for a
 /// cargo step.
-pub(crate) fn not_cargo(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step) -> Option<Result<Done, String>> {
+pub(crate) fn not_cargo(
+    root: &Path,
+    log_dir: &Path,
+    dry: bool,
+    n: usize,
+    s: &Step,
+) -> Option<Result<Done, String>> {
     if s.internal {
         return Some(execute(root, log_dir, dry, n, s));
     }
-    s.site.map(|mode| crate::site_step::execute(root, log_dir, dry, n, s, mode))
+    s.site
+        .map(|mode| crate::site_step::execute(root, log_dir, dry, n, s, mode))
 }
 
 /// Runs the ratchet as gate step `n`: its lines go to the console and to the step's log; a rise, an
 /// unreadable baseline or tree is a FAIL row.
 fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step) -> Result<Done, String> {
-    let done = |ok: bool, secs: u64, note: String| Done { name: s.name.clone(), ok, stall: false, secs, note, built: None };
+    let done = |ok: bool, secs: u64, note: String| Done {
+        name: s.name.clone(),
+        ok,
+        stall: false,
+        secs,
+        note,
+        built: None,
+    };
     println!("[{n:02}] {}", s.name);
     println!("     (in-process) cargo xtask boundary: the counts against {BASELINE}");
     if dry {
@@ -59,14 +73,23 @@ fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step) -> Result
         .and_then(|base| measure(root).map(|(now, _)| compare(&now, &base)));
     let (lines, ok, note) = match verdict {
         Ok((lines, code)) => {
-            let rose: Vec<&str> = lines.iter().filter(|l| l.contains(" RISE ")).filter_map(|l| l.split_whitespace().next()).collect();
-            let note = if rose.is_empty() { "no class rose".to_string() } else { format!("rose: {}", rose.join(", ")) };
+            let rose: Vec<&str> = lines
+                .iter()
+                .filter(|l| l.contains(" RISE "))
+                .filter_map(|l| l.split_whitespace().next())
+                .collect();
+            let note = if rose.is_empty() {
+                "no class rose".to_string()
+            } else {
+                format!("rose: {}", rose.join(", "))
+            };
             (lines, code == 0, note)
         }
         Err(e) => (vec![e.clone()], false, e),
     };
     let log = log_dir.join(crate::exec::log_name(n, &s.name));
-    std::fs::write(&log, lines.join("\n") + "\n").map_err(|e| format!("write {}: {e}", log.display()))?;
+    std::fs::write(&log, lines.join("\n") + "\n")
+        .map_err(|e| format!("write {}: {e}", log.display()))?;
     lines.iter().for_each(|l| println!("     {l}"));
     let secs = t0.elapsed().as_secs();
     println!("     {} in {secs}s {note}", crate::exec::row(ok, false));
@@ -76,7 +99,9 @@ fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step) -> Result
 /// A changed path that can move a count: a scanned file, the baseline or the counter itself.
 pub fn touched(changed: &[String]) -> Option<&String> {
     changed.iter().find(|f| {
-        let cli = f.strip_prefix(counter::CLI_DIR).is_some_and(|r| r.starts_with("cli") && !r.contains('/'));
+        let cli = f
+            .strip_prefix(counter::CLI_DIR)
+            .is_some_and(|r| r.starts_with("cli") && !r.contains('/'));
         counter::TREES.iter().any(|t| f.starts_with(t))
             || cli
             || f.as_str() == BASELINE
@@ -87,7 +112,9 @@ pub fn touched(changed: &[String]) -> Option<&String> {
 /// Adds the step to a quick plan when `changed` reaches it.
 pub fn add(plan: &mut Plan, changed: &[String]) {
     if let Some(f) = touched(changed) {
-        plan.notes.push(format!("boundary ratchet: {f} changed (a scanned file, {BASELINE} or the counter)"));
+        plan.notes.push(format!(
+            "boundary ratchet: {f} changed (a scanned file, {BASELINE} or the counter)"
+        ));
         plan.steps.push(step());
     }
 }
@@ -106,12 +133,15 @@ pub fn measure(root: &Path) -> Result<Measured, String> {
     let p = Patterns::new()?;
     let mut files: BTreeMap<PathBuf, Parsed> = BTreeMap::new();
     for f in counter::candidates(root)? {
-        let text = std::fs::read_to_string(&f).map_err(|e| format!("boundary: cannot read {}: {e}", f.display()))?;
+        let text = std::fs::read_to_string(&f)
+            .map_err(|e| format!("boundary: cannot read {}: {e}", f.display()))?;
         files.insert(f, counter::parse(&text, &p));
     }
     let tests = counter::test_only(root, &files);
     if files.keys().all(|f| tests.contains(f)) {
-        return Err("boundary: no production file in the scanned scopes: the scan would count 0".into());
+        return Err(
+            "boundary: no production file in the scanned scopes: the scan would count 0".into(),
+        );
     }
     let mut total = [0usize; 5];
     let mut hits = Vec::new();
@@ -136,10 +166,18 @@ pub fn parse_baseline(text: &str) -> Result<[usize; 5], String> {
         if l.is_empty() || l.starts_with('#') {
             continue;
         }
-        let bad = || format!("{BASELINE}:{}: expected `<class> <count>`, got {l:?}", n + 1);
+        let bad = || {
+            format!(
+                "{BASELINE}:{}: expected `<class> <count>`, got {l:?}",
+                n + 1
+            )
+        };
         let (key, val) = l.split_once(char::is_whitespace).ok_or_else(bad)?;
         let val: usize = val.trim().parse().map_err(|_| bad())?;
-        let i = CLASSES.iter().position(|c| c.key == key).ok_or_else(|| format!("{BASELINE}:{}: unknown class {key:?}", n + 1))?;
+        let i = CLASSES
+            .iter()
+            .position(|c| c.key == key)
+            .ok_or_else(|| format!("{BASELINE}:{}: unknown class {key:?}", n + 1))?;
         if out[i].replace(val).is_some() {
             return Err(format!("{BASELINE}:{}: class {key} given twice", n + 1));
         }
@@ -170,7 +208,10 @@ pub fn compare(now: &[usize; 5], base: &[usize; 5]) -> (Vec<String>, i32) {
     for ((c, &n), &b) in CLASSES.iter().zip(now).zip(base) {
         let verdict = if n > b {
             code = 1;
-            format!("RISE {} -> {n}: FAIL - route the new site through a command, or remove it", b)
+            format!(
+                "RISE {} -> {n}: FAIL - route the new site through a command, or remove it",
+                b
+            )
         } else if n < b {
             format!("fell {b} -> {n}: lower the baseline (cargo xtask boundary --lower)")
         } else {
@@ -195,7 +236,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
         }
     }
     let path = root.join(BASELINE);
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("boundary: cannot read {BASELINE}: {e}"))?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("boundary: cannot read {BASELINE}: {e}"))?;
     let base = parse_baseline(&text)?;
     let (now, hits) = measure(root)?;
     if list {
@@ -209,7 +251,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
     let (lines, code) = compare(&now, &base);
     lines.iter().for_each(|l| println!("{l}"));
     if lower && code == 0 && now != base {
-        std::fs::write(&path, render_baseline(&now)).map_err(|e| format!("boundary: cannot write {BASELINE}: {e}"))?;
+        std::fs::write(&path, render_baseline(&now))
+            .map_err(|e| format!("boundary: cannot write {BASELINE}: {e}"))?;
         println!("lowered {BASELINE}");
     } else if lower && code != 0 {
         println!("not lowered: a class rose");

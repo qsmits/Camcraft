@@ -48,7 +48,11 @@ fn with_entry<R>(features: &Arc<Features>, f: impl FnOnce(&mut Entry) -> R) -> R
                 if m.len() >= CAP {
                     m.remove(0);
                 }
-                m.push(Entry { key, patches, rings: HashMap::new() });
+                m.push(Entry {
+                    key,
+                    patches,
+                    rings: HashMap::new(),
+                });
                 m.len() - 1
             }
         };
@@ -120,11 +124,25 @@ mod tests {
         assert!(!fresh.is_empty(), "a faceted tube welds into a patch");
         let before = patch_builds();
         assert_eq!(patches(&f).iter().map(|p| p.id).collect::<Vec<_>>(), fresh);
-        assert_eq!(patches(&f).iter().map(|p| (p.id, p.faces.clone())).collect::<Vec<_>>(),
-            feature::patches(&f).into_iter().map(|p| (p.id, p.faces)).collect::<Vec<_>>());
+        assert_eq!(
+            patches(&f)
+                .iter()
+                .map(|p| (p.id, p.faces.clone()))
+                .collect::<Vec<_>>(),
+            feature::patches(&f)
+                .into_iter()
+                .map(|p| (p.id, p.faces))
+                .collect::<Vec<_>>()
+        );
         assert_eq!(patch_builds() - before, 1, "the second ask is a hit");
 
-        let rings = |r: Option<Vec<feature::PatchRing>>| r.map(|v| v.into_iter().map(|r| (r.verts, r.closed)).collect::<Vec<_>>());
+        let rings = |r: Option<Vec<feature::PatchRing>>| {
+            r.map(|v| {
+                v.into_iter()
+                    .map(|r| (r.verts, r.closed))
+                    .collect::<Vec<_>>()
+            })
+        };
         let before = patch_builds();
         let want = rings(feature::patch_rings(&f, fresh[0]));
         assert!(want.is_some(), "the patch has rings");
@@ -138,6 +156,10 @@ mod tests {
         let g = Arc::new(features_of_facets(&tube()));
         let before = patch_builds();
         assert_eq!(patches(&g).iter().map(|p| p.id).collect::<Vec<_>>(), fresh);
-        assert_eq!(patch_builds() - before, 1, "another allocation never reads this one's answers");
+        assert_eq!(
+            patch_builds() - before,
+            1,
+            "another allocation never reads this one's answers"
+        );
     }
 }

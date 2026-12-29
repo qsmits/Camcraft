@@ -2,8 +2,8 @@
 //! disclosure that folds on a click, opens by its default, and keeps its body.
 //! Provenance: our own tests over the seam's group helper.
 
-use egui::accesskit::Role;
 use egui::Vec2;
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use crate::egui_app::test_harness::Harness;
@@ -13,13 +13,18 @@ use crate::egui_app::test_harness::Harness;
 /// egui fold state under the group's key before the first draw.
 fn harness(open: bool, fold: Option<bool>) -> Harness<'static> {
     let mut seeded = false;
-    let mut h = Harness::builder().with_size(Vec2::new(480.0, 240.0)).build_ui(move |ui| {
-        if let Some(old) = fold.filter(|_| !std::mem::replace(&mut seeded, true)) {
-            let id = ui.make_persistent_id(("camcraft.group", "Retract Z"));
-            egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, old).store(ui.ctx());
-        }
-        super::group_open(ui, "Retract Z", None, open, |ui| super::list_row(ui, "Offset 10.0 mm"));
-    });
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(480.0, 240.0))
+        .build_ui(move |ui| {
+            if let Some(old) = fold.filter(|_| !std::mem::replace(&mut seeded, true)) {
+                let id = ui.make_persistent_id(("camcraft.group", "Retract Z"));
+                egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, old)
+                    .store(ui.ctx());
+            }
+            super::group_open(ui, "Retract Z", None, open, |ui| {
+                super::list_row(ui, "Offset 10.0 mm")
+            });
+        });
     h.run();
     h
 }
@@ -35,13 +40,18 @@ fn shown(h: &Harness<'_>) -> bool {
 fn a_group_without_a_switch_is_a_kit_disclosure_that_folds() {
     let mut h = harness(true, None);
     assert!(shown(&h), "an open-by-default group draws its body");
-    assert!(h.query_by_role_and_label(Role::Label, "Retract Z").is_none(), "no old title label: the kit draws the header");
+    assert!(
+        h.query_by_role_and_label(Role::Label, "Retract Z")
+            .is_none(),
+        "no old title label: the kit draws the header"
+    );
     let header = h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z");
     header.click();
     h.run();
     h.run();
     assert!(!shown(&h), "a click folds the body");
-    h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z").click();
+    h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z")
+        .click();
     h.run();
     h.run();
     assert!(shown(&h), "a second click opens it again");
@@ -52,7 +62,8 @@ fn a_group_without_a_switch_is_a_kit_disclosure_that_folds() {
 fn a_group_that_starts_closed_draws_no_body() {
     let mut h = harness(false, None);
     assert!(!shown(&h), "a closed-by-default group draws no body");
-    h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z").click();
+    h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z")
+        .click();
     h.run();
     h.run();
     assert!(shown(&h), "a click opens it");
@@ -72,15 +83,25 @@ fn the_old_fold_state_carries_over_to_the_kit_section() {
 /// header switch yet): the switch is there and an off group draws no body.
 #[test]
 fn a_group_with_a_switch_keeps_its_header_and_hides_an_off_body() {
-    let mut h = Harness::builder().with_size(Vec2::new(480.0, 240.0)).build_ui_state(
-        |ui, on: &mut bool| {
-            super::group(ui, "Retract Z", Some(on), |ui| super::list_row(ui, "Offset 10.0 mm"));
-        },
-        false,
-    );
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(480.0, 240.0))
+        .build_ui_state(
+            |ui, on: &mut bool| {
+                super::group(ui, "Retract Z", Some(on), |ui| {
+                    super::list_row(ui, "Offset 10.0 mm")
+                });
+            },
+            false,
+        );
     h.run();
-    assert!(h.query_by_role_and_label(Role::CheckBox, "Use Retract Z").is_some());
-    assert!(h.query_by_label("Offset 10.0 mm").is_none(), "an off group draws no body");
+    assert!(
+        h.query_by_role_and_label(Role::CheckBox, "Use Retract Z")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label("Offset 10.0 mm").is_none(),
+        "an off group draws no body"
+    );
 }
 
 /// #6369 with #5962: a page's one-line summary under a closed group reads
@@ -88,20 +109,31 @@ fn a_group_with_a_switch_keeps_its_header_and_hides_an_off_body() {
 /// one shows it.
 #[test]
 fn a_summary_shows_only_under_a_folded_kit_group() {
-    let mut h = Harness::builder().with_size(Vec2::new(480.0, 240.0)).build_ui(|ui| {
-        super::group(ui, "Retract Z", None, |ui| super::list_row(ui, "Offset 10.0 mm"));
-        if !super::group_body_shown(ui, "Retract Z", true, true) {
-            super::list_row(ui, "Summary line");
-        }
-    });
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(480.0, 240.0))
+        .build_ui(|ui| {
+            super::group(ui, "Retract Z", None, |ui| {
+                super::list_row(ui, "Offset 10.0 mm")
+            });
+            if !super::group_body_shown(ui, "Retract Z", true, true) {
+                super::list_row(ui, "Summary line");
+            }
+        });
     h.run();
     assert!(shown(&h), "the group starts open");
-    assert!(h.query_by_label("Summary line").is_none(), "no summary under an open kit group");
-    h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z").click();
+    assert!(
+        h.query_by_label("Summary line").is_none(),
+        "no summary under an open kit group"
+    );
+    h.get_by_role_and_label(Role::DisclosureTriangle, "Retract Z")
+        .click();
     h.run();
     h.run();
     assert!(!shown(&h), "the click folds the group");
-    assert!(h.query_by_label("Summary line").is_some(), "a folded kit group shows its summary");
+    assert!(
+        h.query_by_label("Summary line").is_some(),
+        "a folded kit group shows its summary"
+    );
 }
 
 /// Where the kit's weight families are not bound (a bare context, as in
@@ -128,6 +160,13 @@ fn a_group_draws_the_old_heading_without_the_kit_fonts() {
         out.shapes.iter().for_each(|s| walk(&s.shape, &mut texts));
         out.drop_without_applying_deltas();
     }
-    assert_eq!(body, Some("drawn"), "the group draws its body without the kit fonts");
-    assert!(texts.iter().any(|t| t == "Retract Z"), "the old heading paints the title: {texts:?}");
+    assert_eq!(
+        body,
+        Some("drawn"),
+        "the group draws its body without the kit fonts"
+    );
+    assert!(
+        texts.iter().any(|t| t == "Retract Z"),
+        "the old heading paints the title: {texts:?}"
+    );
 }

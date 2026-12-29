@@ -56,7 +56,11 @@ fn can(top: &[(f64, f64, f64)]) -> Vec<Triangle> {
 fn coaxial_holes_split_by_a_cavity_stay_separate() {
     let mesh = can(&[(2.5, 90.0, 100.0)]);
     let holes = recognize(&mesh);
-    assert_eq!(holes.len(), 1, "only the top bore is a downward hole: {holes:?}");
+    assert_eq!(
+        holes.len(),
+        1,
+        "only the top bore is a downward hole: {holes:?}"
+    );
     let h = holes[0];
     assert_eq!(h.entry_z, 100.0, "{h:?}");
     assert_eq!(h.floor_z, 90.0, "the floor is the cavity ceiling: {h:?}");
@@ -162,8 +166,15 @@ fn a_groove_in_a_through_bore_keeps_one_through_hole() {
     assert_eq!((h.entry_z, h.floor_z), (20.0, 0.0), "{h:?}");
     assert_eq!(h.radius, 5.0);
     assert!(h.through, "the groove does not stop the drill: {h:?}");
-    assert!(h.stepped, "the groove is a wider ring the record cannot show: {h:?}");
-    assert!(recognize_cross(&mesh).is_empty(), "{:?}", recognize_cross(&mesh));
+    assert!(
+        h.stepped,
+        "the groove is a wider ring the record cannot show: {h:?}"
+    );
+    assert!(
+        recognize_cross(&mesh).is_empty(),
+        "{:?}",
+        recognize_cross(&mesh)
+    );
 }
 
 #[test]
@@ -219,7 +230,10 @@ fn a_stepped_chamber_of_groove_sized_walls_splits_the_bore() {
     assert!(!h.through && !h.stepped, "{h:?}");
     let cross = recognize_cross(&mesh);
     assert_eq!(cross.len(), 1, "{cross:?}");
-    assert_eq!((cross[0].origin.z, cross[0].dir.z, cross[0].floor_d), (0.0, 1.0, -4.0));
+    assert_eq!(
+        (cross[0].origin.z, cross[0].dir.z, cross[0].floor_d),
+        (0.0, 1.0, -4.0)
+    );
     assert_eq!(cross[0].radius, 5.0);
     assert!(!cross[0].through, "{cross:?}");
 }
@@ -263,7 +277,11 @@ fn a_stepped_groove_within_the_bore_diameter_keeps_one_through_hole() {
     assert_eq!((h.entry_z, h.floor_z), (20.0, 0.0), "{h:?}");
     assert_eq!(h.radius, 5.0);
     assert!(h.through && h.stepped, "{h:?}");
-    assert!(recognize_cross(&mesh).is_empty(), "{:?}", recognize_cross(&mesh));
+    assert!(
+        recognize_cross(&mesh).is_empty(),
+        "{:?}",
+        recognize_cross(&mesh)
+    );
 }
 
 #[test]
@@ -284,7 +302,10 @@ fn a_stepped_cavity_narrower_than_the_top_bore_does_not_extend_the_bottom_bore()
     assert!(!h.through && !h.stepped, "{h:?}");
     let cross = recognize_cross(&mesh);
     assert_eq!(cross.len(), 1, "{cross:?}");
-    assert_eq!((cross[0].origin.z, cross[0].dir.z, cross[0].floor_d), (0.0, 1.0, -10.0));
+    assert_eq!(
+        (cross[0].origin.z, cross[0].dir.z, cross[0].floor_d),
+        (0.0, 1.0, -10.0)
+    );
     assert_eq!(cross[0].radius, 2.5);
     assert!(!cross[0].through, "{cross:?}");
 }
@@ -303,6 +324,10 @@ fn a_double_counterbore_folds_into_one_stepped_hole_and_keeps_only_its_widest_ri
     let rings = super::recognize_counterbores(&mesh);
     assert_eq!(rings.len(), 1, "{rings:?}");
     let c = rings[0];
-    assert_eq!((c.radius, c.entry_z, c.floor_z, c.hole_radius), (7.5, 12.0, 10.0, 3.3), "{c:?}");
+    assert_eq!(
+        (c.radius, c.entry_z, c.floor_z, c.hole_radius),
+        (7.5, 12.0, 10.0, 3.3),
+        "{c:?}"
+    );
     assert!(c.at_mouth, "{c:?}");
 }

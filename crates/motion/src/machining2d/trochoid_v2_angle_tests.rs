@@ -26,14 +26,21 @@ impl Cuts {
         let lo = Point2::new(A.x.min(B.x) - 0.5 * w - CELL, A.y.min(B.y) - 0.5 * w - CELL);
         let count = |a: f64, b: f64| (((a - b).abs() + w) / CELL).ceil() as usize + 3;
         let (nx, ny) = (count(A.x, B.x), count(A.y, B.y));
-        Self { lo, nx, cells: vec![Some(Vec::new()); nx * ny] }
+        Self {
+            lo,
+            nx,
+            cells: vec![Some(Vec::new()); nx * ny],
+        }
     }
 
     fn push(&mut self, a: Point2, b: Point2) {
         let half = CELL * std::f64::consts::FRAC_1_SQRT_2;
         for (i, cell) in self.cells.iter_mut().enumerate() {
             let Some(near) = cell else { continue };
-            let mid = Point2::new(self.lo.x + ((i % self.nx) as f64 + 0.5) * CELL, self.lo.y + ((i / self.nx) as f64 + 0.5) * CELL);
+            let mid = Point2::new(
+                self.lo.x + ((i % self.nx) as f64 + 0.5) * CELL,
+                self.lo.y + ((i / self.nx) as f64 + 0.5) * CELL,
+            );
             let d = check::seg_dist(mid, a, b);
             if d + half < R {
                 *cell = None;
@@ -45,8 +52,15 @@ impl Cuts {
 
     /// No cut clears `q`, a point of the slot.
     fn stands(&self, q: Point2) -> bool {
-        let (ix, iy) = (((q.x - self.lo.x) / CELL) as usize, ((q.y - self.lo.y) / CELL) as usize);
-        self.cells[iy * self.nx + ix].as_ref().is_some_and(|near| near.iter().rev().all(|s| check::seg_dist(q, s.0, s.1) > CLEARS))
+        let (ix, iy) = (
+            ((q.x - self.lo.x) / CELL) as usize,
+            ((q.y - self.lo.y) / CELL) as usize,
+        );
+        self.cells[iy * self.nx + ix].as_ref().is_some_and(|near| {
+            near.iter()
+                .rev()
+                .all(|s| check::seg_dist(q, s.0, s.1) > CLEARS)
+        })
     }
 }
 
@@ -63,14 +77,24 @@ pub(super) fn true_angle(path: &Toolpath, w: f64) -> f64 {
         let low = m.from.z.min(m.to.z);
         let flat = m.from.z == m.to.z;
         after_helix |= flat && m.arc.is_none();
-        let tight = m.arc.is_some_and(|a| (m.from.x - a.center.x).hypot(m.from.y - a.center.y) < R);
+        let tight = m
+            .arc
+            .is_some_and(|a| (m.from.x - a.center.x).hypot(m.from.y - a.center.y) < R);
         let chords = m.segments3(if tight { 0.00002 } else { 0.0002 });
-        for (i, (a, b)) in chords.iter().enumerate().filter(|(_, (a, b))| a.z.max(b.z) <= low + 1e-6) {
+        for (i, (a, b)) in chords
+            .iter()
+            .enumerate()
+            .filter(|(_, (a, b))| a.z.max(b.z) <= low + 1e-6)
+        {
             let last = i + 1 == chords.len();
             let (a, b) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
             let (len, ahead) = ((b.x - a.x).hypot(b.y - a.y), (b.y - a.y).atan2(b.x - a.x));
             since += len;
-            let n = if flat && after_helix && (last || tight || since >= 0.1) { (len / 0.1).ceil().max(1.0) as usize } else { 0 };
+            let n = if flat && after_helix && (last || tight || since >= 0.1) {
+                (len / 0.1).ceil().max(1.0) as usize
+            } else {
+                0
+            };
             since = if n > 0 { 0.0 } else { since };
             for i in 1..=n {
                 let t = i as f64 / n as f64;
@@ -79,7 +103,9 @@ pub(super) fn true_angle(path: &Toolpath, w: f64) -> f64 {
                 for k in 0..360 {
                     let q = ahead - FRAC_PI_2 + PI * (f64::from(k) + 0.5) / 360.0;
                     let q = Point2::new(c.x + (R + 0.003) * q.cos(), c.y + (R + 0.003) * q.sin());
-                    let stands = check::seg_dist(q, A, B) <= 0.5 * w && check::seg_dist(q, a, c) > CLEARS && cut.stands(q);
+                    let stands = check::seg_dist(q, A, B) <= 0.5 * w
+                        && check::seg_dist(q, a, c) > CLEARS
+                        && cut.stands(q);
                     run = if stands { run + 1 } else { 0 };
                     most = most.max(run);
                 }

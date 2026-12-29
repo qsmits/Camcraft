@@ -22,7 +22,9 @@ const SAME_OUTLINE_AREA: f64 = 1e-2;
 fn from_slice(e: SliceError) -> GenError {
     match e {
         SliceError::Geo(g) => GenError::Geo(g),
-        e @ (SliceError::Open { .. } | SliceError::NonManifold { .. }) => GenError::Model(e.to_string()),
+        e @ (SliceError::Open { .. } | SliceError::NonManifold { .. }) => {
+            GenError::Model(e.to_string())
+        }
         other => GenError::Invalid(other.to_string()),
     }
 }
@@ -66,7 +68,12 @@ pub(super) fn next_region(
     if !emitted || ceiling <= z_next + SAME_LEVEL {
         return Ok((lower, false));
     }
-    let upper = whole_region_at(part, bodies, ceiling - p.stock_to_leave - SLICE_NUDGE, ceiling)?;
+    let upper = whole_region_at(
+        part,
+        bodies,
+        ceiling - p.stock_to_leave - SLICE_NUDGE,
+        ceiling,
+    )?;
     if upper.is_empty() || !outline_changes(&upper, &lower)? {
         return Ok((lower, false));
     }

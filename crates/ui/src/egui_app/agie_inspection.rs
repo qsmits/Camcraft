@@ -19,10 +19,12 @@ struct Draft {
 /// The setup context mounts the Agie wire machine: the test that the
 /// inspection export applies to the operation's setup.
 pub(super) fn agie_mounted(world: &World, ctx: Option<&str>) -> bool {
-    camcraft_app::setup_mount::machine_of(world, ctx).1.is_some_and(|m| {
-        m.model == "AGIECUT CLASSIC 2S"
-            && camcraft_app::machine::kind(Some(&m)) == camcraft_app::machine::Kind::WireEdm
-    })
+    camcraft_app::setup_mount::machine_of(world, ctx)
+        .1
+        .is_some_and(|m| {
+            m.model == "AGIECUT CLASSIC 2S"
+                && camcraft_app::machine::kind(Some(&m)) == camcraft_app::machine::Kind::WireEdm
+        })
 }
 
 /// The setup context is an Agie job: it mounts the Agie machine, or it
@@ -54,7 +56,9 @@ fn fields(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         "Import DXF drawing",
         "Place a drawing on the active setup",
     ) {
-        state.pending.push_back(CommandKind::ImportInspectionDrawing);
+        state
+            .pending
+            .push_back(CommandKind::ImportInspectionDrawing);
     }
     let id = ui.make_persistent_id(("agie-inspection-input", ctx));
     let mut draft = ui.data_mut(|d| d.get_temp::<Draft>(id)).unwrap_or_default();

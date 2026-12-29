@@ -47,7 +47,10 @@ fn type_ok(params: &OpParams, feature: &FeatureSel, items: &[GeoSel]) -> bool {
         // `slot_sketch`).
         OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } => matches!(
             feature,
-            FeatureSel::Face(_) | FeatureSel::Chain(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
+            FeatureSel::Face(_)
+                | FeatureSel::Chain(_)
+                | FeatureSel::SketchChain(_)
+                | FeatureSel::SketchLayer(_)
         ),
         // The cut keeps to picked faces (`rotary_picks`, `sinker_faces`).
         // A patch is the welded wall of those faces.
@@ -60,16 +63,23 @@ fn type_ok(params: &OpParams, feature: &FeatureSel, items: &[GeoSel]) -> bool {
         // the list must hold one. A chain that is not a height source
         // stays refused: it must not look like part of the cut.
         OpParams::Pocket3D { .. } | OpParams::Finish3D { .. } => {
-            matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_)) || height_edge_or_point(params, feature, items)
+            matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_))
+                || height_edge_or_point(params, feature, items)
         }
         // `rotary_picks`: these two refuse every selection by name.
         OpParams::RotaryContour { .. } | OpParams::RotaryOffset { .. } => false,
         // `probe_seed` reads a face, an edge, a wall or a corner.
-        OpParams::Probe { .. } => !matches!(feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)),
+        OpParams::Probe { .. } => !matches!(
+            feature,
+            FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
+        ),
         // A point bounds no region (the MCP door's older rule). A
         // mesh-driven kind that does not read the selection still stores
         // it; this door does not invent a refusal for that kind.
-        _ => !super::super::selection_drives_region(params) || !matches!(feature, FeatureSel::Vertex(_)),
+        _ => {
+            !super::super::selection_drives_region(params)
+                || !matches!(feature, FeatureSel::Vertex(_))
+        }
     }
 }
 
@@ -106,7 +116,9 @@ fn height_edge_or_point(params: &OpParams, feature: &FeatureSel, items: &[GeoSel
         return false;
     }
     if matches!(params, OpParams::Pocket3D { .. }) {
-        return items.iter().any(|g| matches!(g.feature, FeatureSel::Face(_) | FeatureSel::Patch(_)));
+        return items
+            .iter()
+            .any(|g| matches!(g.feature, FeatureSel::Face(_) | FeatureSel::Patch(_)));
     }
     true
 }
@@ -147,7 +159,9 @@ fn type_why(params: &OpParams, name: &str, feature: &FeatureSel) -> String {
         OpParams::RotaryContour { .. } | OpParams::RotaryOffset { .. } => format!(
             "{name} is not used - a {label} cannot yet keep to picked faces; set the geometry to the whole model, or finish the picked faces with Rotary Parallel"
         ),
-        OpParams::Probe { .. } => format!("{name} is a DXF sketch pick, which carries no 3D surface to probe"),
+        OpParams::Probe { .. } => {
+            format!("{name} is a DXF sketch pick, which carries no 3D surface to probe")
+        }
         _ => format!("{name} is a point - a {label} operation's area needs faces or edge chains"),
     }
 }

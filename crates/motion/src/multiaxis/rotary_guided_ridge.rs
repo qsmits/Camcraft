@@ -48,7 +48,11 @@ fn tangent(a: &Row, j: usize) -> Point3 {
 /// The length of `d` normal to the direction `t`.
 fn normal(d: Point3, t: Point3) -> f64 {
     let l2 = t.dot(t);
-    let n2 = if l2 > 0.0 { d.dot(d) - d.dot(t).powi(2) / l2 } else { d.dot(d) };
+    let n2 = if l2 > 0.0 {
+        d.dot(d) - d.dot(t).powi(2) / l2
+    } else {
+        d.dot(d)
+    };
     n2.max(0.0).sqrt()
 }
 
@@ -60,7 +64,9 @@ fn normal(d: Point3, t: Point3) -> f64 {
 pub(super) fn gap(f: &Field<'_>, a: &Row, b: &Row) -> (f64, usize) {
     let mut worst = (0.0f64, 0usize);
     for j in 0..a.len().min(b.len()) {
-        let (Some(p), Some(q)) = (a[j], b[j]) else { continue };
+        let (Some(p), Some(q)) = (a[j], b[j]) else {
+            continue;
+        };
         let n = normal(q - p, tangent(a, j)).max(normal(q - p, tangent(b, j)));
         let n = ridge_gap(f, a, b, j).map_or(n, |g| n.max(g));
         if n > worst.0 {
@@ -72,7 +78,11 @@ pub(super) fn gap(f: &Field<'_>, a: &Row, b: &Row) -> (f64, usize) {
 
 /// The point `a + (b - a) t`.
 pub(super) fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
-    Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+    Point3::new(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.z + (b.z - a.z) * t,
+    )
 }
 
 /// The point of pass `b` nearest `p`, about grid station `j`: the
@@ -83,7 +93,9 @@ pub(super) fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
 /// pass bends between grid stations by more than the cusp.
 pub(super) fn foot(f: &Field<'_>, b: &Row, j: usize, p: Point3) -> Option<Point3> {
     let q = b.get(j).copied().flatten()?;
-    let at = |i: Option<usize>| i.and_then(|i| Some((f.grid.get(i).copied()?, b.get(i).copied().flatten()?)));
+    let at = |i: Option<usize>| {
+        i.and_then(|i| Some((f.grid.get(i).copied()?, b.get(i).copied().flatten()?)))
+    };
     let (lo, hi) = (at(j.checked_sub(1)), at(Some(j + 1)));
     let v = f.grid[j];
     let curve = |s: f64| -> Point3 {
@@ -133,8 +145,19 @@ pub(super) fn nearest(f: &Field<'_>, c: Point3) -> Option<Point3> {
     let (facets, boxes) = f.near((c - f.ax.origin).dot(f.ax.dir));
     let (mut best, mut at) = (f64::INFINITY, None);
     for (t, b) in facets.iter().zip(boxes) {
-        let out = [c.x - b[3], b[0] - c.x, c.y - b[4], b[1] - c.y, c.z - b[5], b[2] - c.z];
-        let (ox, oy, oz) = (out[0].max(out[1]).max(0.0), out[2].max(out[3]).max(0.0), out[4].max(out[5]).max(0.0));
+        let out = [
+            c.x - b[3],
+            b[0] - c.x,
+            c.y - b[4],
+            b[1] - c.y,
+            c.z - b[5],
+            b[2] - c.z,
+        ];
+        let (ox, oy, oz) = (
+            out[0].max(out[1]).max(0.0),
+            out[2].max(out[3]).max(0.0),
+            out[4].max(out[5]).max(0.0),
+        );
         if ox * ox + oy * oy + oz * oz >= best * best {
             continue;
         }
@@ -158,9 +181,13 @@ fn ridge_gap(f: &Field<'_>, a: &Row, b: &Row, j: usize) -> Option<f64> {
     let mut out: Option<f64> = None;
     for (own, other) in [(a, b), (b, a)] {
         let Some(c) = own[j] else { continue };
-        let Some(o) = foot(f, other, j, c) else { continue };
+        let Some(o) = foot(f, other, j, c) else {
+            continue;
+        };
         let co = (o - c).dot(o - c).sqrt();
-        let Some(s) = nearest(f, lerp(c, o, 0.5)) else { continue };
+        let Some(s) = nearest(f, lerp(c, o, 0.5)) else {
+            continue;
+        };
         let reach = (s - c).dot(s - c).min((s - o).dot(s - o));
         let g = 2.0 * (reach - level * level).max(0.0).sqrt();
         if g > co + DEEP {

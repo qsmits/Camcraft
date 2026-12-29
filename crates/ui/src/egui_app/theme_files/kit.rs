@@ -16,7 +16,9 @@ use solidcraft_ui_kit::theme_files::{self as kit_files, ThemeFile};
 /// every pick and the preferences load call it first.
 pub fn install() {
     install_kit(builtins, read_file);
-    camcraft_app::commands::theme::install_builtins(|| kit_themes().iter().map(|k| k.id.clone()).collect());
+    camcraft_app::commands::theme::install_builtins(|| {
+        kit_themes().iter().map(|k| k.id.clone()).collect()
+    });
 }
 
 /// The kit's built-in themes, in the kit's order. A theme that the kit's
@@ -55,7 +57,12 @@ fn read_builtins() -> (Vec<KitTheme>, Vec<String>) {
             .unwrap_or(u64::MAX);
         match file.and_then(|file| {
             let kit = kit_files::resolve(&file);
-            from_kit(&kit, &origin).map(|tokens| KitTheme { id: file.id.clone(), name: file.name.clone(), tokens, kit })
+            from_kit(&kit, &origin).map(|tokens| KitTheme {
+                id: file.id.clone(),
+                name: file.name.clone(),
+                tokens,
+                kit,
+            })
         }) {
             Ok(theme) => read.push((order, theme)),
             Err(why) => refusals.push(why),
@@ -68,8 +75,20 @@ fn read_builtins() -> (Vec<KitTheme>, Vec<String>) {
 /// The top-level keys of the kit's format (what its reader and writer
 /// know, and the built-ins' `order` and `provenance`).
 const KIT_KEYS: [&str; 14] = [
-    "format", "id", "name", "base", "requires", "colors", "radii", "borders", "icon_palette", "tabs", "options",
-    "overlays", "order", "provenance",
+    "format",
+    "id",
+    "name",
+    "base",
+    "requires",
+    "colors",
+    "radii",
+    "borders",
+    "icon_palette",
+    "tabs",
+    "options",
+    "overlays",
+    "order",
+    "provenance",
 ];
 
 /// A note for each top-level key the kit's format does not know: the
@@ -83,7 +102,11 @@ fn unknown_keys(text: &str, origin: &str) -> Vec<String> {
     };
     top.keys()
         .filter(|k| !KIT_KEYS.contains(&k.as_str()))
-        .map(|k| format!("{origin}: unknown top-level key \"{k}\" ignored (reported, not silently dropped)"))
+        .map(|k| {
+            format!(
+                "{origin}: unknown top-level key \"{k}\" ignored (reported, not silently dropped)"
+            )
+        })
         .collect()
 }
 
@@ -100,7 +123,10 @@ fn without_icon_palette(text: &str) -> Result<(String, bool), String> {
         dropped |= top.remove("icon_palette").is_some();
         // An overlay can carry its own `icon_palette` table too.
         if let Some(serde_json::Value::Array(overlays)) = top.get_mut("overlays") {
-            for overlay in overlays.iter_mut().filter_map(serde_json::Value::as_object_mut) {
+            for overlay in overlays
+                .iter_mut()
+                .filter_map(serde_json::Value::as_object_mut)
+            {
                 dropped |= overlay.remove("icon_palette").is_some();
             }
         }
@@ -108,7 +134,9 @@ fn without_icon_palette(text: &str) -> Result<(String, bool), String> {
     if !dropped {
         return Ok((text.to_owned(), false));
     }
-    serde_json::to_string(&value).map(|t| (t, true)).map_err(|e| e.to_string())
+    serde_json::to_string(&value)
+        .map(|t| (t, true))
+        .map_err(|e| e.to_string())
 }
 
 /// CamCraft's colour corrections of kit built-in themes that read under
@@ -132,7 +160,12 @@ fn without_icon_palette(text: &str) -> Result<(String, bool), String> {
 const KIT_COLOUR_FIXES: &[(&str, &[(&str, &str)])] = &[
     (
         "solarized-light",
-        &[("text", "#4c5f66"), ("accent", "#1f6fa8"), ("form_primary", "#1f6fa8"), ("form_primary_fill", "#1f6fa8")],
+        &[
+            ("text", "#4c5f66"),
+            ("accent", "#1f6fa8"),
+            ("form_primary", "#1f6fa8"),
+            ("form_primary_fill", "#1f6fa8"),
+        ],
     ),
     ("solarized-dark", &[("on_accent", "#000000")]),
 ];
@@ -146,7 +179,10 @@ fn with_colour_fixes(id: &str, text: String) -> Result<String, String> {
     };
     let mut value: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("not a theme file: {e}"))?;
-    let Some(colors) = value.get_mut("colors").and_then(serde_json::Value::as_object_mut) else {
+    let Some(colors) = value
+        .get_mut("colors")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
         return Err("no colors table for CamCraft's contrast correction".to_owned());
     };
     for &(key, colour) in *fixes {
@@ -163,10 +199,20 @@ fn read_file(text: &str, origin: &str) -> Result<Theme, String> {
     let tokens = from_kit(&kit_files::resolve(&file), origin)?;
     let mut notes = unknown_keys(&text, origin);
     if dropped {
-        notes.push(format!("{origin}: icon_palette ignored - CamCraft draws its own icons, not the kit's SVG set"));
+        notes.push(format!(
+            "{origin}: icon_palette ignored - CamCraft draws its own icons, not the kit's SVG set"
+        ));
     }
     if !file.options.is_empty() || !file.overlays.is_empty() {
-        notes.push(format!("{origin}: the theme's options are worn at their defaults"));
+        notes.push(format!(
+            "{origin}: the theme's options are worn at their defaults"
+        ));
     }
-    Ok(Theme { name: file.name, creator: String::new(), description: String::new(), tokens, notes })
+    Ok(Theme {
+        name: file.name,
+        creator: String::new(),
+        description: String::new(),
+        tokens,
+        notes,
+    })
 }

@@ -43,7 +43,7 @@
 //! surface of revolution (Pottmann & Randrup, 1998). Written from
 //! those sources and our own design notes; no vendor material.
 
-use super::axis::{judge_at, line, Axis, Datum, REFINE_FLOOR, REL_TOL};
+use super::axis::{Axis, Datum, REFINE_FLOOR, REL_TOL, judge_at, line};
 
 /// Below this share of the answering area kept, the refit is not on
 /// the part's revolved surface but on a remnant, and is declined.
@@ -92,7 +92,12 @@ pub struct Fit {
 /// refit judged at the concurrency share `ok_share` (`axis.rs`'s plain
 /// gate, or the consensus gate of `axis_consensus.rs`).
 pub(super) fn reweigh(data: &[Datum], plain: Axis, a_total: f64, ok_share: f64) -> Fit {
-    let as_is = |share: f64, trusted: bool| Fit { axis: plain, plain, outlier_share: share, trusted };
+    let as_is = |share: f64, trusted: bool| Fit {
+        axis: plain,
+        plain,
+        outlier_share: share,
+        trusted,
+    };
     let Some((_, rho)) = line(data, plain.dir, a_total) else {
         return as_is(0.0, true); // cannot happen for a judged fit; keep it
     };
@@ -106,7 +111,12 @@ pub(super) fn reweigh(data: &[Datum], plain: Axis, a_total: f64, ok_share: f64) 
     let tol = (REL_TOL * rho).max(BAND_K * sigma).max(1e-9);
     let keep = inliers(data, plain, tol);
     let ans_all = answering(data, &all, plain).0;
-    let gate = Gate { rho, a_total, ans_all, ok_share };
+    let gate = Gate {
+        rho,
+        a_total,
+        ans_all,
+        ok_share,
+    };
     // The wide pass: trim at the sagitta band until the inliers settle,
     // taken only when it lowers the trimmed residual of every facet
     // (a noisy mesh's tails cut at the band would otherwise drift it).
@@ -114,7 +124,9 @@ pub(super) fn reweigh(data: &[Datum], plain: Axis, a_total: f64, ok_share: f64) 
         (plain, keep)
     } else {
         match settle(data, plain, keep, tol, &gate) {
-            Ok((ax, k)) if trimmed(data, None, ax, tol) < trimmed(data, None, plain, tol) => (ax, k),
+            Ok((ax, k)) if trimmed(data, None, ax, tol) < trimmed(data, None, plain, tol) => {
+                (ax, k)
+            }
             Ok(_) => (plain, inliers(data, plain, tol)),
             Err(keep) => return as_is(share(data, &keep, plain), false),
         }
@@ -125,7 +137,12 @@ pub(super) fn reweigh(data: &[Datum], plain: Axis, a_total: f64, ok_share: f64) 
     // The share is read at the wide band: the tight band's drop-outs on
     // a noisy mesh are its noise, not features to name.
     let aside = share(data, &inliers(data, ax, tol), ax);
-    Fit { axis: ax, plain, outlier_share: aside, trusted: true }
+    Fit {
+        axis: ax,
+        plain,
+        outlier_share: aside,
+        trusted: true,
+    }
 }
 
 /// The tightening (issue #116), done ONCE: the sagitta band admits
@@ -140,7 +157,14 @@ pub(super) fn reweigh(data: &[Datum], plain: Axis, a_total: f64, ok_share: f64) 
 /// noise). Taken only when it passes every gate and lowers the coarse
 /// inliers' trimmed residual; `None` keeps the settled fit. An exact
 /// revolve meets the band everywhere and keeps its bits.
-fn tighten(data: &[Datum], wide: Axis, coarse: &[bool], tol: f64, rho: f64, g: &Gate) -> Option<Axis> {
+fn tighten(
+    data: &[Datum],
+    wide: Axis,
+    coarse: &[bool],
+    tol: f64,
+    rho: f64,
+    g: &Gate,
+) -> Option<Axis> {
     let med = median_miss(data, coarse, wide)?;
     let band = (BAND_K * MAD_SIGMA * med).max(BAND_FLOOR * rho).max(1e-12);
     if band >= tol {
@@ -186,7 +210,13 @@ struct Gate {
 /// Refit on `keep` and re-trim at `tol` until the inlier set stops
 /// changing: the settled axis and its inliers, or (`Err`) the inlier
 /// set a backstop or the full judgement refused.
-fn settle(data: &[Datum], start: Axis, mut keep: Vec<bool>, tol: f64, g: &Gate) -> Result<(Axis, Vec<bool>), Vec<bool>> {
+fn settle(
+    data: &[Datum],
+    start: Axis,
+    mut keep: Vec<bool>,
+    tol: f64,
+    g: &Gate,
+) -> Result<(Axis, Vec<bool>), Vec<bool>> {
     let mut ax = start;
     for _ in 0..ROUNDS {
         let Some(next) = refit_on(data, &keep, ax, g) else {
@@ -213,7 +243,11 @@ fn refit_on(data: &[Datum], keep: &[bool], ax: Axis, g: &Gate) -> Option<Axis> {
         .iter()
         .zip(keep)
         .filter(|(_, k)| **k)
-        .map(|(d, _)| Datum { n: d.n, p: d.p, a: d.a })
+        .map(|(d, _)| Datum {
+            n: d.n,
+            p: d.p,
+            a: d.a,
+        })
         .collect();
     let a_kept: f64 = kept.iter().map(|d| d.a).sum();
     let next = refit(&kept, ax, a_kept)?;
@@ -236,10 +270,12 @@ pub(super) fn median_miss(data: &[Datum], keep: &[bool], ax: Axis) -> Option<f64
     }
     v.sort_by(|x, y| x.0.total_cmp(&y.0));
     let mut run = 0.0;
-    v.iter().find(|(_, a)| {
-        run += a;
-        run >= 0.5 * total
-    }).map(|(e, _)| *e)
+    v.iter()
+        .find(|(_, a)| {
+            run += a;
+            run >= 0.5 * total
+        })
+        .map(|(e, _)| *e)
 }
 
 /// The line over the kept facets about `ax`'s direction, then the
@@ -264,7 +300,9 @@ fn refit(kept: &[Datum], ax: Axis, a_kept: f64) -> Option<Axis> {
 /// Which facets' normal lines meet `ax` within `tol` (pole facets bear
 /// no row and are kept: they cannot bias the line).
 pub(super) fn inliers(data: &[Datum], ax: Axis, tol: f64) -> Vec<bool> {
-    data.iter().map(|d| dist(d, ax).is_none_or(|e| e <= tol)).collect()
+    data.iter()
+        .map(|d| dist(d, ax).is_none_or(|e| e <= tol))
+        .collect()
 }
 
 /// The normal line's miss of `ax`; `None` for a pole facet.
@@ -290,7 +328,11 @@ pub(super) fn answering(data: &[Datum], keep: &[bool], ax: Axis) -> (f64, usize)
 fn share(data: &[Datum], keep: &[bool], ax: Axis) -> f64 {
     let all = answering(data, &vec![true; data.len()], ax).0;
     let kept = answering(data, keep, ax).0;
-    if all > 0.0 { ((all - kept) / all).clamp(0.0, 1.0) } else { 0.0 }
+    if all > 0.0 {
+        ((all - kept) / all).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// Area-weighted RMS miss of the kept facets' lines.
@@ -302,7 +344,11 @@ fn rms(kept: &[Datum], ax: Axis) -> f64 {
             a += d.a;
         }
     }
-    if a > 0.0 { (sq / a).sqrt() } else { f64::INFINITY }
+    if a > 0.0 {
+        (sq / a).sqrt()
+    } else {
+        f64::INFINITY
+    }
 }
 
 #[cfg(test)]

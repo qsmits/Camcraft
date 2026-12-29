@@ -143,9 +143,16 @@ mod tests {
     /// piece's wall and leaves the area across the gap.
     #[test]
     fn a_chord_along_two_pieces_walls_across_the_gap_between_them_does_not_clear() {
-        let region = Region::new(vec![sq(-32.0, -32.0, -8.0, -8.0), sq(8.0, -32.0, 32.0, -8.0)]).expect("region");
+        let region = Region::new(vec![
+            sq(-32.0, -32.0, -8.0, -8.0),
+            sq(8.0, -32.0, 32.0, -8.0),
+        ])
+        .expect("region");
         let (a, b) = (Point2::new(-8.0, -32.0), Point2::new(32.0, -32.0));
-        assert!(!chord_clears(&region, a, b), "the gap x in (-8, 8) is outside the area");
+        assert!(
+            !chord_clears(&region, a, b),
+            "the gap x in (-8, 8) is outside the area"
+        );
         assert!(!chord_clears(&region, b, a), "either way along it");
         // Its two grazing halves on each piece's own wall still clear.
         assert!(chord_clears(&region, Point2::new(-32.0, -32.0), a));
@@ -157,10 +164,26 @@ mod tests {
     #[test]
     fn a_chord_grazing_one_pieces_wall_still_clears() {
         let region = Region::new(vec![sq(0.0, 0.0, 30.0, 30.0)]).expect("region");
-        assert!(chord_clears(&region, Point2::new(0.0, 0.0), Point2::new(30.0, 0.0)));
-        assert!(chord_clears(&region, Point2::new(5.0, 0.0), Point2::new(25.0, 0.0)));
-        assert!(chord_clears(&region, Point2::new(0.0, 0.0), Point2::new(30.0, 30.0)));
-        assert!(!chord_clears(&region, Point2::new(0.0, 0.0), Point2::new(31.0, 0.0)));
+        assert!(chord_clears(
+            &region,
+            Point2::new(0.0, 0.0),
+            Point2::new(30.0, 0.0)
+        ));
+        assert!(chord_clears(
+            &region,
+            Point2::new(5.0, 0.0),
+            Point2::new(25.0, 0.0)
+        ));
+        assert!(chord_clears(
+            &region,
+            Point2::new(0.0, 0.0),
+            Point2::new(30.0, 30.0)
+        ));
+        assert!(!chord_clears(
+            &region,
+            Point2::new(0.0, 0.0),
+            Point2::new(31.0, 0.0)
+        ));
     }
 
     /// The review's probe: the second piece's near corner is a 0.014 mm
@@ -172,10 +195,20 @@ mod tests {
     #[test]
     fn a_chord_end_a_hair_off_the_wall_line_still_splits_at_a_short_chamfer() {
         let p = Point2::new;
-        let chamfered = Loop::new(vec![p(8.01, -32.0), p(32.0, -32.0), p(32.0, -8.0), p(8.0, -8.0), p(8.0, -31.99)]).expect("loop");
+        let chamfered = Loop::new(vec![
+            p(8.01, -32.0),
+            p(32.0, -32.0),
+            p(32.0, -8.0),
+            p(8.0, -8.0),
+            p(8.0, -31.99),
+        ])
+        .expect("loop");
         let region = Region::new(vec![sq(-32.0, -32.0, -8.0, -8.0), chamfered]).expect("region");
         for d in [0.0, 1e-12, 1e-10, 5e-10, 9e-10, -5e-10] {
-            assert!(!chord_clears(&region, p(-8.0, -32.0), p(32.0, -32.0 - d)), "end {d:e} mm off the line: the gap x in (-8, 8) is outside");
+            assert!(
+                !chord_clears(&region, p(-8.0, -32.0), p(32.0, -32.0 - d)),
+                "end {d:e} mm off the line: the gap x in (-8, 8) is outside"
+            );
         }
     }
 
@@ -191,10 +224,18 @@ mod tests {
                 let far = p(len * 0.25, side * 1.1 * BOUNDARY_TOL);
                 let t = vertex_touch(a, d, near).expect("0.9 tol off the line touches");
                 assert!((t - 0.25).abs() < 1e-12, "at its foot on the chord: {t}");
-                assert_eq!(vertex_touch(a, d, far), None, "1.1 tol off the line does not touch (len {len})");
+                assert_eq!(
+                    vertex_touch(a, d, far),
+                    None,
+                    "1.1 tol off the line does not touch (len {len})"
+                );
             }
             assert_eq!(vertex_touch(a, d, a), None, "a chord end is not a split");
-            assert_eq!(vertex_touch(a, d, p(len * 1.5, 0.0)), None, "a vertex past the end is not a split");
+            assert_eq!(
+                vertex_touch(a, d, p(len * 1.5, 0.0)),
+                None,
+                "a vertex past the end is not a split"
+            );
         }
     }
 }

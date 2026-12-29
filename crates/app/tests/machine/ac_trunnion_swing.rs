@@ -14,12 +14,13 @@
 //! Gate map (M4.4): covers app::posting (index_swing, swing_standing, swing_chain, verification_gate), app::fixture (chain_links, chain_turning).
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SelectPost, SetFixtureFixed, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock, TagFixture,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
+    ImportModel, LoadMachine, SelectPost, SetFixtureFixed, SetSetupWcsFromPivot,
+    SetSetupWorkOffset, SetStock, TagFixture,
 };
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{cube, Point3};
-use camcraft_app::machine::{parse_mch, Machine};
+use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::machine::{Machine, parse_mch};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting::index_swing::MARGIN_MM;
@@ -34,7 +35,9 @@ use flecs_ecs::prelude::World;
 /// line (C `offset` (0, 0, -40)); the spindle nose 200 mm over the A
 /// line at the safe Z, the A line `face` mm over the bed.
 fn trunnion(face: f64, offset: Option<[f64; 3]>) -> String {
-    let off = offset.map_or(String::new(), |o| format!(r#""offset": [{}, {}, {}],"#, o[0], o[1], o[2]));
+    let off = offset.map_or(String::new(), |o| {
+        format!(r#""offset": [{}, {}, {}],"#, o[0], o[1], o[2])
+    });
     format!(
         r#"{{
   "general": {{ "model": "TEST AC TRUNNION", "vendor": "Camcraft", "kind": "mill" }},
@@ -77,17 +80,36 @@ pub(crate) fn pass_post(world: &World, tag: &str) {
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let text = camcraft_app::posting::builtin_post_text("Mach4").expect("mach4.cps");
-    let path = std::env::temp_dir().join(format!("camcraft_ac1973_pass_{tag}_{}_{n}.cps", std::process::id()));
-    std::fs::write(&path, format!("{text}\nvar trunnionInverseKinematics = true;\n")).expect("write the user's post");
+    let path = std::env::temp_dir().join(format!(
+        "camcraft_ac1973_pass_{tag}_{}_{n}.cps",
+        std::process::id()
+    ));
+    std::fs::write(
+        &path,
+        format!("{text}\nvar trunnionInverseKinematics = true;\n"),
+    )
+    .expect("write the user's post");
     let post = PostRef::File(path.to_string_lossy().into_owned());
-    History::default().execute(world, ok(SelectPost::new(world, post), "the declaring post"));
+    History::default().execute(
+        world,
+        ok(SelectPost::new(world, post), "the declaring post"),
+    );
 }
 
 pub(crate) fn machine(face: f64, offset: Option<[f64; 3]>) -> Machine {
-    let m = ok(parse_mch(&trunnion(face, offset)), "the test trunnion parses");
+    let m = ok(
+        parse_mch(&trunnion(face, offset)),
+        "the test trunnion parses",
+    );
     let c = m.axes.iter().find(|a| a.name == "C").expect("a C");
     assert_eq!(c.parent.as_deref(), Some("A"), "the tree nests C in A");
-    assert!(m.axes.iter().filter(|a| a.rotary).all(|a| a.turns_part == Some(true)), "both turn the work");
+    assert!(
+        m.axes
+            .iter()
+            .filter(|a| a.rotary)
+            .all(|a| a.turns_part == Some(true)),
+        "both turn the work"
+    );
     m
 }
 
@@ -97,11 +119,41 @@ pub(crate) fn machine(face: f64, offset: Option<[f64; 3]>) -> Machine {
 pub(crate) fn doc(m: Machine, len: f64) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
-    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Mach4".into())), "post"));
-    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
-    h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, at), "stock"));
-    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"),
+    );
+    h.execute(
+        &world,
+        ok(
+            SelectPost::new(&world, PostRef::Named("Mach4".into())),
+            "post",
+        ),
+    );
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Location::default()
+    };
+    h.execute(
+        &world,
+        ok(
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 40.0,
+                    dy: 40.0,
+                    dz: 20.0,
+                },
+                at,
+            ),
+            "stock",
+        ),
+    );
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
     t.diameter = 6.0;
     t.shank_d = 6.0;
     t.rpm = 8000.0;
@@ -134,8 +186,17 @@ pub(crate) fn doc(m: Machine, len: f64) -> World {
         extend_end: 0.0,
         picks: Default::default(),
     };
-    h.execute(&world, ok(CreateOperation::new(&world, "SLOT", "EM 6", SrcRef::Stock, slot), "op"));
-    h.execute(&world, ok(GenerateOperation::new(&world, "SLOT"), "generate"));
+    h.execute(
+        &world,
+        ok(
+            CreateOperation::new(&world, "SLOT", "EM 6", SrcRef::Stock, slot),
+            "op",
+        ),
+    );
+    h.execute(
+        &world,
+        ok(GenerateOperation::new(&world, "SLOT"), "generate"),
+    );
     world
 }
 
@@ -147,7 +208,10 @@ pub(crate) fn swept() -> f64 {
 }
 
 pub(crate) fn lines(world: &World, needle: &str) -> Vec<String> {
-    verification_gate(world).into_iter().filter(|p| p.contains(needle)).collect()
+    verification_gate(world)
+        .into_iter()
+        .filter(|p| p.contains(needle))
+        .collect()
 }
 
 fn refused_post(world: &World, tag: &str, needle: &str) {
@@ -164,15 +228,31 @@ fn the_tool_at_the_safe_z_is_judged_against_the_sweep_about_the_real_a_line() {
     let world = doc(machine(300.0, OFFSET), 200.0 - r - MARGIN_MM + 4.0);
     let swing = lines(&world, "index turns the work");
     assert_eq!(swing.len(), 1, "{:?}", verification_gate(&world));
-    assert!(swing[0].starts_with("SLOT: the A0.000 index turns the work under the tool"), "{}", swing[0]);
-    assert!(swing[0].contains(&format!("sweep {r:.3} mm")), "{}", swing[0]);
-    assert!(swing[0].contains("about the A centerline through every C turn"), "{}", swing[0]);
+    assert!(
+        swing[0].starts_with("SLOT: the A0.000 index turns the work under the tool"),
+        "{}",
+        swing[0]
+    );
+    assert!(
+        swing[0].contains(&format!("sweep {r:.3} mm")),
+        "{}",
+        swing[0]
+    );
+    assert!(
+        swing[0].contains("about the A centerline through every C turn"),
+        "{}",
+        swing[0]
+    );
     assert!(swing[0].contains("a clearance of 1.000 mm"), "{}", swing[0]);
     refused_post(&world, "nose", "index turns the work");
     // 4 mm outside it: nothing to say, and no refusal about the line.
     let world = doc(machine(300.0, OFFSET), 200.0 - r - MARGIN_MM - 4.0);
     let gate = verification_gate(&world);
-    assert!(gate.iter().all(|p| !p.contains("index") && !p.contains("pivot")), "{gate:?}");
+    assert!(
+        gate.iter()
+            .all(|p| !p.contains("index") && !p.contains("pivot")),
+        "{gate:?}"
+    );
 }
 
 #[test]
@@ -182,13 +262,21 @@ fn the_offset_is_used_not_assumed_zero() {
     // then the block's reach from the origin, sqrt(3) * 20.
     let len = 200.0 - swept() - MARGIN_MM + 4.0;
     let world = doc(machine(300.0, Some([0.0; 3])), len);
-    assert!(lines(&world, "index turns the work").is_empty(), "{:?}", verification_gate(&world));
+    assert!(
+        lines(&world, "index turns the work").is_empty(),
+        "{:?}",
+        verification_gate(&world)
+    );
     // Unstated: named, never judged as if zero.
     let world = doc(machine(300.0, None), len);
     let named = lines(&world, "states no offset");
     assert_eq!(named.len(), 1, "{:?}", verification_gate(&world));
     assert!(named[0].starts_with("SLOT: "), "{}", named[0]);
-    assert!(named[0].contains("rotary C states no offset from A's pivot"), "{}", named[0]);
+    assert!(
+        named[0].contains("rotary C states no offset from A's pivot"),
+        "{}",
+        named[0]
+    );
     assert!(named[0].contains("not judged"), "{}", named[0]);
 }
 
@@ -200,19 +288,36 @@ fn the_face_under_the_trunnion_is_judged_not_named_unjudged() {
     let world = doc(machine(r + MARGIN_MM - 4.0, OFFSET), short);
     let face = lines(&world, "swings the work into the face");
     assert_eq!(face.len(), 1, "{:?}", verification_gate(&world));
-    assert!(face[0].starts_with("SLOT: the A0.000 index swings the work into the face the rotary stands on"), "{}", face[0]);
-    assert!(face[0].contains(&format!("sweep {r:.3} mm about the A centerline")), "{}", face[0]);
+    assert!(
+        face[0].starts_with(
+            "SLOT: the A0.000 index swings the work into the face the rotary stands on"
+        ),
+        "{}",
+        face[0]
+    );
+    assert!(
+        face[0].contains(&format!("sweep {r:.3} mm about the A centerline")),
+        "{}",
+        face[0]
+    );
     assert!(face[0].contains("a clearance of 1.000 mm"), "{}", face[0]);
     let report = camcraft_app::posting::verification_report(&world);
     assert!(
-        report.not_judged.as_deref().is_none_or(|l| !l.contains("more than one rotary")),
+        report
+            .not_judged
+            .as_deref()
+            .is_none_or(|l| !l.contains("more than one rotary")),
         "two nested rotaries are judged: {:?}",
         report.not_judged
     );
     refused_post(&world, "face", "swings the work into the face");
     // 4 mm clear of it: silent.
     let world = doc(machine(r + MARGIN_MM + 4.0, OFFSET), short);
-    assert!(lines(&world, "swings the work into").is_empty(), "{:?}", verification_gate(&world));
+    assert!(
+        lines(&world, "swings the work into").is_empty(),
+        "{:?}",
+        verification_gate(&world)
+    );
 }
 
 /// A fixed (standing) box `name` from `lo` to `hi`.
@@ -229,24 +334,60 @@ fn standing_steel_is_judged_by_its_distance_from_the_real_a_line() {
     let world = doc(machine(300.0, OFFSET), 150.0);
     // The cradle's side plate beyond the work along A: clear, however
     // close to the line (the work's span along A is 20 * sqrt 2 each way).
-    stand(&world, "side", Point3::new(35.0, -60.0, 0.0), Point3::new(45.0, 60.0, 80.0));
+    stand(
+        &world,
+        "side",
+        Point3::new(35.0, -60.0, 0.0),
+        Point3::new(45.0, 60.0, 80.0),
+    );
     // A bridge 70 mm under the A line: clear of the 49 mm sweep - read
     // about the origin it would stand 30 mm off, inside the sphere.
-    stand(&world, "bridge", Point3::new(-30.0, -60.0, -40.0), Point3::new(30.0, 60.0, -30.0));
-    assert!(lines(&world, "swings the work into").is_empty(), "{:?}", verification_gate(&world));
+    stand(
+        &world,
+        "bridge",
+        Point3::new(-30.0, -60.0, -40.0),
+        Point3::new(30.0, 60.0, -30.0),
+    );
+    assert!(
+        lines(&world, "swings the work into").is_empty(),
+        "{:?}",
+        verification_gate(&world)
+    );
     // A riser 52 mm under the A line: inside the sweep plus the margin.
-    stand(&world, "riser", Point3::new(-30.0, -60.0, -20.0), Point3::new(30.0, 60.0, -12.0));
+    stand(
+        &world,
+        "riser",
+        Point3::new(-30.0, -60.0, -20.0),
+        Point3::new(30.0, 60.0, -12.0),
+    );
     let hit = lines(&world, "swings the work into standing fixture");
     assert_eq!(hit.len(), 1, "{hit:?}");
-    assert!(hit[0].starts_with("SLOT: the A0.000 index swings the work into standing fixture riser"), "{}", hit[0]);
-    assert!(hit[0].contains(&format!("sweeps {r:.3} mm about the A centerline through every C turn")), "{}", hit[0]);
-    assert!(hit[0].contains("riser stands 52.000 mm from it"), "{}", hit[0]);
+    assert!(
+        hit[0].starts_with("SLOT: the A0.000 index swings the work into standing fixture riser"),
+        "{}",
+        hit[0]
+    );
+    assert!(
+        hit[0].contains(&format!(
+            "sweeps {r:.3} mm about the A centerline through every C turn"
+        )),
+        "{}",
+        hit[0]
+    );
+    assert!(
+        hit[0].contains("riser stands 52.000 mm from it"),
+        "{}",
+        hit[0]
+    );
     refused_post(&world, "riser", "standing fixture riser");
 }
 
 /// The machine with its sign convention and zero offsets restated.
 fn signed(sign: &str, zeros: (f64, f64)) -> Machine {
-    let text = trunnion(300.0, OFFSET).replace(r#""sign_convention": "tool_rh""#, &format!(r#""sign_convention": "{sign}""#));
+    let text = trunnion(300.0, OFFSET).replace(
+        r#""sign_convention": "tool_rh""#,
+        &format!(r#""sign_convention": "{sign}""#),
+    );
     let mut m = ok(parse_mch(&text), "parses");
     for a in m.axes.iter_mut() {
         match a.name.as_str() {
@@ -260,20 +401,40 @@ fn signed(sign: &str, zeros: (f64, f64)) -> Machine {
 
 #[test]
 fn the_chain_places_the_work_exactly_as_the_post_solver_does() {
-    use camcraft_app::fixture_chain::{chain_of, ChainRead};
+    use camcraft_app::fixture_chain::{ChainRead, chain_of};
     use camcraft_app::verify::TurningChain;
-    use camcraft_post::kinematics::{forward_machine, PartPose};
+    use camcraft_post::kinematics::{PartPose, forward_machine};
     let wcs = [10.0, -5.0, 3.0];
     for sign in ["tool_rh", "table_rh"] {
         for zeros in [(0.0, 0.0), (10.0, -45.0)] {
-            let ChainRead::Chain(cm) = chain_of(&signed(sign, zeros)) else { panic!("a chain") };
-            let chain = TurningChain { links: camcraft_app::fixture::chain_links(&cm, wcs), track: Vec::new() };
+            let ChainRead::Chain(cm) = chain_of(&signed(sign, zeros)) else {
+                panic!("a chain")
+            };
+            let chain = TurningChain {
+                links: camcraft_app::fixture::chain_links(&cm, wcs),
+                track: Vec::new(),
+            };
             for (a, c) in [(0.0, 0.0), (-30.0, 45.0), (90.0, -120.0), (-110.0, 300.0)] {
                 for p in [[0.0, 0.0, 0.0], [12.0, -7.0, 18.0], [-20.0, 20.0, 0.0]] {
-                    let (mach, _) = ok(forward_machine(&cm.cfg, PartPose { tip: p, axis: [0.0, 0.0, 1.0] }, a, c), "fk");
+                    let (mach, _) = ok(
+                        forward_machine(
+                            &cm.cfg,
+                            PartPose {
+                                tip: p,
+                                axis: [0.0, 0.0, 1.0],
+                            },
+                            a,
+                            c,
+                        ),
+                        "fk",
+                    );
                     let j = [cm.physical(0, a), cm.physical(1, c)];
-                    let q = chain.place(&j, Point3::new(p[0] + wcs[0], p[1] + wcs[1], p[2] + wcs[2])).expect("placed");
-                    let d = (q.x - wcs[0] - mach.xyz[0]).hypot(q.y - wcs[1] - mach.xyz[1]).hypot(q.z - wcs[2] - mach.xyz[2]);
+                    let q = chain
+                        .place(&j, Point3::new(p[0] + wcs[0], p[1] + wcs[1], p[2] + wcs[2]))
+                        .expect("placed");
+                    let d = (q.x - wcs[0] - mach.xyz[0])
+                        .hypot(q.y - wcs[1] - mach.xyz[1])
+                        .hypot(q.z - wcs[2] - mach.xyz[2]);
                     assert!(d < 1e-9, "{sign} {zeros:?} A{a} C{c} {p:?}: {d}");
                 }
             }
@@ -284,7 +445,7 @@ fn the_chain_places_the_work_exactly_as_the_post_solver_does() {
 #[test]
 fn the_solved_track_stands_every_tilted_pose_upright() {
     use camcraft_app::cl::{Move, MoveKind, Toolpath};
-    use camcraft_app::fixture_chain::{chain_of, ChainRead};
+    use camcraft_app::fixture_chain::{ChainRead, chain_of};
     let tilt = |deg: f64, az: f64| {
         let (s, c) = deg.to_radians().sin_cos();
         let (sa, ca) = az.to_radians().sin_cos();
@@ -299,14 +460,28 @@ fn the_solved_track_stands_every_tilted_pose_upright() {
         Move::new(MoveKind::Rapid, p1, p0, None).with_axis([0.0, 0.0, 1.0]),
     ]);
     for sign in ["tool_rh", "table_rh"] {
-        let ChainRead::Chain(cm) = chain_of(&signed(sign, (10.0, -45.0))) else { panic!("a chain") };
-        let chain = camcraft_app::fixture::chain_turning(&cm, &path, [0.0; 3], camcraft_app::fixture_chain::Posting::Indexed);
+        let ChainRead::Chain(cm) = chain_of(&signed(sign, (10.0, -45.0))) else {
+            panic!("a chain")
+        };
+        let chain = camcraft_app::fixture::chain_turning(
+            &cm,
+            &path,
+            [0.0; 3],
+            camcraft_app::fixture_chain::Posting::Indexed,
+        );
         assert!(!chain.track.is_empty(), "{sign}: tracked");
-        assert!(chain.track.iter().all(|s| s.at >= 1), "the upright first move is left to the path frame");
+        assert!(
+            chain.track.iter().all(|s| s.at >= 1),
+            "the upright first move is left to the path frame"
+        );
         for s in &chain.track {
             for (j, a) in s.joints.iter().zip(s.axis) {
                 let up = chain.turn(j, a).expect("turned");
-                assert!(up[0].hypot(up[1]) < 1e-6 && up[2] > 0.0, "{sign} move {}: {up:?}", s.at);
+                assert!(
+                    up[0].hypot(up[1]) < 1e-6 && up[2] > 0.0,
+                    "{sign} move {}: {up:?}",
+                    s.at
+                );
             }
         }
     }
@@ -325,13 +500,38 @@ fn the_turned_setup_is_refused_by_name_and_the_known_zero_sweeps_the_same_number
     let len = 200.0 - r - MARGIN_MM + 4.0;
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(machine(300.0, OFFSET))), "machine"));
-    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Mach4".into())), "post"));
+    h.execute(
+        &world,
+        ok(
+            LoadMachine::new(&world, "test".into(), Some(machine(300.0, OFFSET))),
+            "machine",
+        ),
+    );
+    h.execute(
+        &world,
+        ok(
+            SelectPost::new(&world, PostRef::Named("Mach4".into())),
+            "post",
+        ),
+    );
     // The part for the alignment: a block inside the stock. The stock's
     // corners dominate the sweep (as in the single-setup pin, whose
     // block is the stock), so the number below does not move.
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0))));
-    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-15.0, -15.0, 0.0),
+                Point3::new(15.0, 15.0, 10.0),
+            ),
+        ),
+    );
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
     t.diameter = 6.0;
     t.shank_d = 6.0;
     t.rpm = 8000.0;
@@ -371,36 +571,93 @@ fn the_turned_setup_is_refused_by_name_and_the_known_zero_sweeps_the_same_number
         ("Setup3", "PIVOTED", None, Some([0.0; 3]), 2usize),
     ] {
         h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        h.execute(&world, ok(SetSetupWorkOffset::new(&world, s, Some(slot_n)), "G54"));
+        h.execute(
+            &world,
+            ok(SetSetupWorkOffset::new(&world, s, Some(slot_n)), "G54"),
+        );
         if let Some(deg) = turn {
             h.execute(&world, ok(AlignPartToSetup::angles(&world, s, deg), "turn"));
-            assert!(camcraft_app::setup_align::stored(&world, s).is_some(), "the turn is stored");
+            assert!(
+                camcraft_app::setup_align::stored(&world, s).is_some(),
+                "the turn is stored"
+            );
         }
         // #5455: the origin on the A B pivot - a figure the chain's lines
         // never read, and one that contradicts their meeting point 40 mm
         // over the origin (the C offset (0, 0, -40)).
         if let Some(v) = pivot {
-            h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, s, Some(v)), "pivot"));
+            h.execute(
+                &world,
+                ok(SetSetupWcsFromPivot::new(&world, s, Some(v)), "pivot"),
+            );
         }
-        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
-        h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, at), "stock"));
-        h.execute(&world, ok(CreateOperation::new(&world, name, "EM 6", SrcRef::Stock, slot.clone()), "op"));
+        let at = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            ..Location::default()
+        };
+        h.execute(
+            &world,
+            ok(
+                SetStock::new(
+                    &world,
+                    StockShape::Box {
+                        dx: 40.0,
+                        dy: 40.0,
+                        dz: 20.0,
+                    },
+                    at,
+                ),
+                "stock",
+            ),
+        );
+        h.execute(
+            &world,
+            ok(
+                CreateOperation::new(&world, name, "EM 6", SrcRef::Stock, slot.clone()),
+                "op",
+            ),
+        );
         h.execute(&world, ok(GenerateOperation::new(&world, name), "generate"));
     }
     // The plain setup reads the chain: the sweep is the same number the
     // single-setup pin pins, and it is the only sweep in the document.
     let swing = lines(&world, "index turns the work");
     assert_eq!(swing.len(), 1, "{:?}", verification_gate(&world));
-    assert!(swing[0].starts_with("SLOT: the A0.000 index turns the work under the tool"), "{}", swing[0]);
-    assert!(swing[0].contains(&format!("sweep {r:.3} mm")), "{}", swing[0]);
+    assert!(
+        swing[0].starts_with("SLOT: the A0.000 index turns the work under the tool"),
+        "{}",
+        swing[0]
+    );
+    assert!(
+        swing[0].contains(&format!("sweep {r:.3} mm")),
+        "{}",
+        swing[0]
+    );
     assert!(swing[0].contains("a clearance of 1.000 mm"), "{}", swing[0]);
-    assert_eq!(lines(&world, &format!("sweep {r:.3}")).len(), 1, "{:?}", verification_gate(&world));
+    assert_eq!(
+        lines(&world, &format!("sweep {r:.3}")).len(),
+        1,
+        "{:?}",
+        verification_gate(&world)
+    );
     // The turned setup is refused by name, before any read: no sweep.
     let turned = lines(&world, "holds the part turned");
     assert_eq!(turned.len(), 1, "{:?}", verification_gate(&world));
-    assert!(turned[0].starts_with("TURNED: setup 'Setup2' holds the part turned"), "{}", turned[0]);
-    assert!(turned[0].contains("its index swing is not judged, so the post is refused"), "{}", turned[0]);
-    assert!(!turned[0].contains(&format!("sweep {r:.3}")), "{}", turned[0]);
+    assert!(
+        turned[0].starts_with("TURNED: setup 'Setup2' holds the part turned"),
+        "{}",
+        turned[0]
+    );
+    assert!(
+        turned[0].contains("its index swing is not judged, so the post is refused"),
+        "{}",
+        turned[0]
+    );
+    assert!(
+        !turned[0].contains(&format!("sweep {r:.3}")),
+        "{}",
+        turned[0]
+    );
     // The stated zero that contradicts the chain's meeting point is
     // refused by name too: no sweep.
     let stated = lines(&world, "states its WCS origin from the rotary pivot");
@@ -410,13 +667,24 @@ fn the_turned_setup_is_refused_by_name_and_the_known_zero_sweeps_the_same_number
         "{}",
         stated[0]
     );
-    assert!(stated[0].contains("its index swing is not judged, so the post is refused"), "{}", stated[0]);
-    assert!(!stated[0].contains(&format!("sweep {r:.3}")), "{}", stated[0]);
+    assert!(
+        stated[0].contains("its index swing is not judged, so the post is refused"),
+        "{}",
+        stated[0]
+    );
+    assert!(
+        !stated[0].contains(&format!("sweep {r:.3}")),
+        "{}",
+        stated[0]
+    );
     // The standing clause names both setups not judged; the post is
     // refused by name and writes nothing.
     let report = camcraft_app::posting::verification_report(&world);
     let nj = report.not_judged.unwrap_or_default();
     assert!(nj.contains("holds the part turned"), "{nj}");
-    assert!(nj.contains("states its WCS origin from the rotary pivot"), "{nj}");
+    assert!(
+        nj.contains("states its WCS origin from the rotary pivot"),
+        "{nj}"
+    );
     refused_post(&world, "audit", "holds the part turned");
 }

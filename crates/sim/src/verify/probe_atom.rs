@@ -35,11 +35,19 @@ impl Atom {
             Prof::Frus { .. } => self.rho(lo).max(self.rho(hi)),
             Prof::Zone { rc, sc, rad } => {
                 let eq = self.z0 + sc;
-                if lo <= eq && eq <= hi { (rc + rad).max(0.0) } else { self.rho(lo).max(self.rho(hi)) }
+                if lo <= eq && eq <= hi {
+                    (rc + rad).max(0.0)
+                } else {
+                    self.rho(lo).max(self.rho(hi))
+                }
             }
             Prof::Ball(r) => {
                 let eq = self.z0 + r;
-                if lo <= eq && eq <= hi { r } else { self.rho(lo).max(self.rho(hi)) }
+                if lo <= eq && eq <= hi {
+                    r
+                } else {
+                    self.rho(lo).max(self.rho(hi))
+                }
             }
         }
     }

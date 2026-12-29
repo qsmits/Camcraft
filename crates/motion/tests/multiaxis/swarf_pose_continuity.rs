@@ -28,7 +28,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, swarf5d, swarf5d_advanced};
 
 use super::ruling::STACK;
 
@@ -121,7 +121,8 @@ fn lying(a: [f64; 3]) -> bool {
 /// count over 90, count over the guard, worst lying-to-lying turn).
 fn turn_ladder(path: &Toolpath) -> (f64, usize, usize, usize, f64) {
     let mut held: Option<[f64; 3]> = None;
-    let (mut max, mut at, mut over90, mut flips, mut lying_max) = (0.0f64, 0usize, 0usize, 0usize, 0.0f64);
+    let (mut max, mut at, mut over90, mut flips, mut lying_max) =
+        (0.0f64, 0usize, 0usize, 0usize, 0.0f64);
     for (i, m) in path.moves.iter().enumerate() {
         let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
         let p = held.unwrap_or([0.0, 0.0, 1.0]);
@@ -193,9 +194,18 @@ fn assert_continuous(name: &str, path: &Toolpath, max_links: usize) {
         path.moves.len(),
     );
     assert!(links > 0, "{name}: the blade's hand-offs ride air links");
-    assert!(links <= max_links, "{name}: {links} air links, the ratchet holds {max_links}");
-    assert_eq!(flips, 0, "{name}: a program the stamp handed back turns past its guard");
-    assert!(max <= GUARD_DEG, "{name}: the worst turn is {max:.1} deg at move {at}");
+    assert!(
+        links <= max_links,
+        "{name}: {links} air links, the ratchet holds {max_links}"
+    );
+    assert_eq!(
+        flips, 0,
+        "{name}: a program the stamp handed back turns past its guard"
+    );
+    assert!(
+        max <= GUARD_DEG,
+        "{name}: the worst turn is {max:.1} deg at move {at}"
+    );
     assert!(
         lying_max <= LYING_TURN_DEG,
         "{name}: two blade-lying cuts in a row changed end ({lying_max:.1} deg)"
@@ -212,7 +222,8 @@ fn swarf_poses_never_flip_between_consecutive_cuts() {
 #[test]
 fn advanced_swarf_poses_never_flip_between_consecutive_cuts() {
     let facets = blade();
-    let path = swarf5d_advanced(&facets, &params(1.0), &control(), &STACK, 2).expect("ladder on the blade");
+    let path = swarf5d_advanced(&facets, &params(1.0), &control(), &STACK, 2)
+        .expect("ladder on the blade");
     assert_continuous("advanced swarf", &path, LINKS_DEBUG.1);
 }
 
@@ -229,8 +240,16 @@ fn the_blade_reads_ruled_end_to_end_with_one_verdict_per_facet() {
     assert_eq!(f.ruled.len(), facets.len(), "one verdict per facet");
     let tube = 16 * 6 * 2;
     let unruled = f.ruled[..tube].iter().filter(|r| !**r).count();
-    assert_eq!(unruled, 0, "{unruled} of the tube's {tube} facets read unruled");
-    assert!(f.ux.abs() > 0.999, "the ruling runs along X: ({}, {})", f.ux, f.uy);
+    assert_eq!(
+        unruled, 0,
+        "{unruled} of the tube's {tube} facets read unruled"
+    );
+    assert!(
+        f.ux.abs() > 0.999,
+        "the ruling runs along X: ({}, {})",
+        f.ux,
+        f.uy
+    );
 }
 
 /// The exact distance from a point to the blade's solid (the 16-gon
@@ -274,10 +293,15 @@ fn no_swarf_pose_under_the_equator_is_upright_and_every_flank_clears_the_blade()
     let facets = blade();
     let (r, tol) = (3.0, 0.1);
     for (name, path, links) in [
-        ("swarf", swarf5d(&facets, &params(-11.0), &control(), &STACK).expect("swarf, full band"), LINKS_FULL.0),
+        (
+            "swarf",
+            swarf5d(&facets, &params(-11.0), &control(), &STACK).expect("swarf, full band"),
+            LINKS_FULL.0,
+        ),
         (
             "advanced swarf",
-            swarf5d_advanced(&facets, &params(-11.0), &control(), &STACK, 2).expect("ladder, full band"),
+            swarf5d_advanced(&facets, &params(-11.0), &control(), &STACK, 2)
+                .expect("ladder, full band"),
             LINKS_FULL.1,
         ),
     ] {
@@ -285,7 +309,10 @@ fn no_swarf_pose_under_the_equator_is_upright_and_every_flank_clears_the_blade()
         let (mut under, mut checked) = (0usize, 0usize);
         for (i, m) in path.moves.iter().enumerate() {
             let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
-            assert!(a[2] >= LEVEL, "{name}: a pose points under level at move {i}: {a:?}");
+            assert!(
+                a[2] >= LEVEL,
+                "{name}: a pose points under level at move {i}: {a:?}"
+            );
             if m.kind == MoveKind::Rapid || m.from.z >= CLEARANCE - 1e-9 {
                 continue;
             }
@@ -311,7 +338,10 @@ fn no_swarf_pose_under_the_equator_is_upright_and_every_flank_clears_the_blade()
             checked += 1;
         }
         eprintln!("{name}: {checked} cuts' flanks proved, {under} under the equator");
-        assert!(under >= 100, "{name}: only {under} cuts under the equator on the full band");
+        assert!(
+            under >= 100,
+            "{name}: only {under} cuts under the equator on the full band"
+        );
     }
 }
 
@@ -330,7 +360,11 @@ fn ruled_poses_ride_both_ends_of_the_ruling_and_never_down() {
         // dip under level by up to the stamp's 10-degree band (7.3 deg
         // here, 9.4 on the ladder); the facet's own plane holds the
         // ruling level, so no pose dips at all now.
-        assert!(a[2] >= LEVEL, "a pose points under level at {:?}: {a:?}", m.to);
+        assert!(
+            a[2] >= LEVEL,
+            "a pose points under level at {:?}: {a:?}",
+            m.to
+        );
         if m.kind != MoveKind::Rapid && lying(a) {
             if a[0] > 0.0 {
                 plus += 1;
@@ -339,7 +373,10 @@ fn ruled_poses_ride_both_ends_of_the_ruling_and_never_down() {
             }
         }
     }
-    assert!(plus >= 8 && minus >= 8, "the ruling's ends: {plus} +X, {minus} -X");
+    assert!(
+        plus >= 8 && minus >= 8,
+        "the ruling's ends: {plus} +X, {minus} -X"
+    );
 }
 
 /// #48: a raster line leaves the blade on a RAPID up Z under the pose
@@ -356,10 +393,16 @@ fn every_raster_exit_rise_is_a_rapid_holding_the_lying_pose() {
     let mut held: Option<[f64; 3]> = None;
     let mut rises = 0usize;
     for (i, m) in path.moves.iter().enumerate() {
-        let vertical_up = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9 && m.to.z > m.from.z + 1e-9;
+        let vertical_up =
+            (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9 && m.to.z > m.from.z + 1e-9;
         let leaning = held.is_some_and(|a| a[2] < 0.999_999);
         if vertical_up && leaning {
-            assert_eq!(m.kind, MoveKind::Rapid, "move {i}: an exit rise off a lean is a {:?}", m.kind);
+            assert_eq!(
+                m.kind,
+                MoveKind::Rapid,
+                "move {i}: an exit rise off a lean is a {:?}",
+                m.kind
+            );
         }
         if vertical_up && m.kind == MoveKind::Rapid && held.is_some_and(lying) {
             assert_eq!(m.axis, held, "move {i}: the rise turned the pose");
@@ -367,5 +410,8 @@ fn every_raster_exit_rise_is_a_rapid_holding_the_lying_pose() {
         }
         held = m.axis.or(held);
     }
-    assert!(rises >= 10, "only {rises} raster exits rose under the lying pose");
+    assert!(
+        rises >= 10,
+        "only {rises} raster exits rose under the lying pose"
+    );
 }

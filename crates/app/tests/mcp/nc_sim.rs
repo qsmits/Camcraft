@@ -190,18 +190,34 @@ fn simulates_an_unmodified_tormach_pathpilot_program_given_its_machine_positions
     super::write_box_stl(&block);
     let mut client = Client::new();
     client.ok("import_model", json!({ "path": block }));
-    client.ok("set_stock", json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }));
+    client.ok(
+        "set_stock",
+        json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }),
+    );
     client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    client.ok("edit_tool", json!({ "name": "EM-0400-2FL", "patch": { "rpm": 6000.0 } }));
-    client.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
+    client.ok(
+        "edit_tool",
+        json!({ "name": "EM-0400-2FL", "patch": { "rpm": 6000.0 } }),
+    );
+    client.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "EM-0400-2FL" }),
+    );
     let generated = client.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     client.ok("load_machine", json!({ "builtin": "Tormach 770MX" }));
     client.ok("select_post", json!({ "post": "Tormach PathPilot" }));
     let path = dir.path().join("tormach.nc");
     client.ok("post", json!({ "output": path }));
     let posted = fs::read_to_string(&path).expect("posted program");
-    assert!(posted.contains("G53 G0 Z0") && posted.contains("G30"), "{posted}");
+    assert!(
+        posted.contains("G53 G0 Z0") && posted.contains("G30"),
+        "{posted}"
+    );
 
     let mut input = args(&path);
     input["dialect"] = json!("tormach");
@@ -272,10 +288,16 @@ fn simulates_an_unmodified_tormach_pathpilot_program_given_its_machine_positions
         "{why}"
     );
     // Only rapids may come before the first tool call: a feed there still refuses.
-    fs::write(&home, "G21 G90 G54\nG53 G0 Z0\nG1 X5 F100\nT7 M6\nG0 Z9\nM30\n")
-        .expect("toolless feed fixture");
+    fs::write(
+        &home,
+        "G21 G90 G54\nG53 G0 Z0\nG1 X5 F100\nT7 M6\nG0 Z9\nM30\n",
+    )
+    .expect("toolless feed fixture");
     let why = client.refused(TOOL, input);
-    assert!(why.contains("line 2: the program moves before any tool call"), "{why}");
+    assert!(
+        why.contains("line 2: the program moves before any tool call"),
+        "{why}"
+    );
 }
 
 /// Review 6370189315 of #7190: `work_origin_machine_mm` is the zero of the
@@ -291,7 +313,10 @@ fn refuses_an_offset_change_whose_other_zero_is_unknown_without_a_machine() {
     super::write_box_stl(&block);
     let mut client = Client::new();
     client.ok("import_model", json!({ "path": block }));
-    client.ok("set_stock", json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }));
+    client.ok(
+        "set_stock",
+        json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }),
+    );
     client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     let path = dir.path().join("offsets.nc");
     fs::write(
@@ -320,8 +345,10 @@ fn refuses_an_offset_change_whose_other_zero_is_unknown_without_a_machine() {
     .expect("stated offsets fixture");
     let report = client.ok(TOOL, input);
     assert!(
-        report["findings"].as_array().is_some_and(|f| f.iter().any(|f| f["line"] == 6
-            && (f["kind"] == "rapid_in_part" || f["kind"] == "rapid_in_stock"))),
+        report["findings"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|f| f["line"] == 6
+                && (f["kind"] == "rapid_in_part" || f["kind"] == "rapid_in_stock"))),
         "with both zeros known the rapid on line 6 is a finding: {report}"
     );
 }

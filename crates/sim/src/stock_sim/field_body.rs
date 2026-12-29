@@ -36,14 +36,18 @@ fn read_column(c: &CarriedField, x: f64, y: f64) -> Result<Option<(f64, f64)>, S
         // column (review of #656 - an empty column is material the
         // verdict never sees).
         ColumnSpan::Material { top, floor } if !(top.is_finite() && floor.is_finite()) => {
-            Err(format!("the carried stock read a non-finite top or floor at ({x:.4}, {y:.4}) - refused rather than guessed"))
+            Err(format!(
+                "the carried stock read a non-finite top or floor at ({x:.4}, {y:.4}) - refused rather than guessed"
+            ))
         }
         ColumnSpan::Material { top, floor } => Ok(Some((top, floor))),
         ColumnSpan::Empty => Ok(None),
         ColumnSpan::CutFromBelow => Err(format!(
             "a bounded tool's cut reached the floor of the carried stock at ({x:.4}, {y:.4}) - an upward read there is not exact, refused rather than guessed"
         )),
-        ColumnSpan::Unreadable => Err(format!("the carried field cannot read its column at ({x:.4}, {y:.4})")),
+        ColumnSpan::Unreadable => Err(format!(
+            "the carried field cannot read its column at ({x:.4}, {y:.4})"
+        )),
     }
 }
 
@@ -57,12 +61,21 @@ impl CarriedField {
     /// A non-finite or empty lattice; a column the field cannot read; a
     /// floor a cut reached (see the module law).
     pub fn column_body(&self, lat: Lattice, judged_before: bool) -> Result<Body, String> {
-        if !(lat.x0.is_finite() && lat.y0.is_finite() && lat.cell.is_finite() && lat.cell > 0.0) || lat.nx == 0 || lat.ny == 0 {
+        if !(lat.x0.is_finite() && lat.y0.is_finite() && lat.cell.is_finite() && lat.cell > 0.0)
+            || lat.nx == 0
+            || lat.ny == 0
+        {
             return Err("the carried lattice is not a finite, non-empty grid".to_owned());
         }
-        let n = lat.nx.checked_mul(lat.ny).ok_or("the carried lattice is too large")?;
+        let n = lat
+            .nx
+            .checked_mul(lat.ny)
+            .ok_or("the carried lattice is too large")?;
         // The turn's Z: z' = s z + tz, with s = -1 on a flip.
-        let (s, tz) = (if self.turn.flips() { -1.0 } else { 1.0 }, self.turn.apply(Point3::new(0.0, 0.0, 0.0)).z);
+        let (s, tz) = (
+            if self.turn.flips() { -1.0 } else { 1.0 },
+            self.turn.apply(Point3::new(0.0, 0.0, 0.0)).z,
+        );
         let mut top = vec![f64::NEG_INFINITY; n];
         let mut floor = vec![f64::INFINITY; n];
         for jy in 0..lat.ny {
@@ -80,8 +93,14 @@ impl CarriedField {
                     None => (f64::NEG_INFINITY, f64::INFINITY),
                 };
                 let q = self.turn.unapply(Point3::new(cx, cy, 0.0));
-                let Some((t, f)) = read_column(self, q.x, q.y)? else { continue };
-                let (t, f) = if s > 0.0 { (t + tz, f + tz) } else { (tz - f, tz - t) };
+                let Some((t, f)) = read_column(self, q.x, q.y)? else {
+                    continue;
+                };
+                let (t, f) = if s > 0.0 {
+                    (t + tz, f + tz)
+                } else {
+                    (tz - f, tz - t)
+                };
                 let (t, f) = (t.min(hi_z), f.max(lo_z));
                 if t > f {
                     let j = jx + jy * lat.nx;
@@ -90,7 +109,11 @@ impl CarriedField {
                 }
             }
         }
-        let stock_z = top.iter().copied().filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+        let stock_z = top
+            .iter()
+            .copied()
+            .filter(|v| v.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
         let dex = Dexel::from_grid(lat.x0, lat.y0, lat.cell, lat.nx, lat.ny, stock_z, top);
         Body::from_parts(dex, floor, judged_before || self.flipped())

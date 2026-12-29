@@ -3,8 +3,8 @@
 //! Provenance: RS-274 / LinuxCNC G38.2/G38.3 straight-probe, G10 L2 XY rotation,
 //! and O-code block-skipping semantics; our own test code.
 
-use super::expr::Cursor;
 use super::Pt;
+use super::expr::Cursor;
 
 pub const STEP: f64 = 0.005;
 
@@ -75,7 +75,9 @@ pub fn sweep(material: &dyn Fn(Pt) -> bool, tlo: f64, from: Option<Pt>, to: Pt) 
         return material(p).then_some(p);
     };
     let n = samples(a, to);
-    (1..=n).map(|k| tip(lerp(a, to, k as f64 / n as f64))).find(|p| material(*p))
+    (1..=n)
+        .map(|k| tip(lerp(a, to, k as f64 / n as f64)))
+        .find(|p| material(*p))
 }
 
 pub fn probe_to(material: &dyn Fn(Pt) -> bool, tlo: f64, a: Pt, b: Pt) -> ProbeHit {

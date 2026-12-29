@@ -63,13 +63,22 @@ pub fn carving_shape(facets: &[Triangle], outline: &Region, top: f64) -> Result<
 
 /// How far under `top` the highest flat floor beside `outline` is.
 fn floor_beside(facets: &[Triangle], outline: &Region, top: f64) -> Result<Option<f64>, GenError> {
-    let floors: Vec<Triangle> = facets.iter().filter(|t| is_floor(t, top - LEAST_DEPTH)).copied().collect();
+    let floors: Vec<Triangle> = facets
+        .iter()
+        .filter(|t| is_floor(t, top - LEAST_DEPTH))
+        .copied()
+        .collect();
     if floors.is_empty() || !wide(&shadow_below(&floors, top)?.difference(outline)?)? {
         return Ok(None);
     }
-    let mid = |t: &Triangle| Point2::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0);
+    let mid =
+        |t: &Triangle| Point2::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0);
     let highest = |beside: bool| {
-        floors.iter().filter(|t| !beside || !outline.contains(mid(t))).map(|t| t.a.z).reduce(f64::max)
+        floors
+            .iter()
+            .filter(|t| !beside || !outline.contains(mid(t)))
+            .map(|t| t.a.z)
+            .reduce(f64::max)
     };
     Ok(highest(true).or_else(|| highest(false)).map(|z| top - z))
 }
@@ -92,16 +101,26 @@ fn closes_a_hole(facets: &[Triangle], outline: &Region, top: f64) -> Result<bool
     for (i, hole) in holes.iter().enumerate() {
         let mut void = hole.difference(outline)?;
         for (j, other) in holes.iter().enumerate() {
-            let inside = other.loops().first().and_then(|l| l.points().first()).is_some_and(|p| hole.contains(*p));
+            let inside = other
+                .loops()
+                .first()
+                .and_then(|l| l.points().first())
+                .is_some_and(|p| hole.contains(*p));
             if j != i && inside && other.area() < hole.area() {
                 void = void.difference(other)?;
             }
         }
-        let Some((lo, hi)) = void.bounds() else { continue };
+        let Some((lo, hi)) = void.bounds() else {
+            continue;
+        };
         if !wide(&void)? {
             continue;
         }
-        let near: Vec<Triangle> = facets.iter().filter(|t| meets(t, lo, hi)).copied().collect();
+        let near: Vec<Triangle> = facets
+            .iter()
+            .filter(|t| meets(t, lo, hi))
+            .copied()
+            .collect();
         let under = shadow_below(&near, top)?;
         if !under.is_empty() && !wide(&void.difference(&under)?)? {
             return Ok(true);
@@ -116,13 +135,17 @@ fn closes_a_hole(facets: &[Triangle], outline: &Region, top: f64) -> Result<bool
 /// over: an up-facing facet is a down-facing one of the mirror.
 fn shadow_below(facets: &[Triangle], z: f64) -> Result<Region, GenError> {
     let m = |p: Point3| Point3::new(p.x, p.y, -p.z);
-    let mirrored: Vec<Triangle> = facets.iter().map(|t| Triangle::new(m(t.a), m(t.c), m(t.b))).collect();
+    let mirrored: Vec<Triangle> = facets
+        .iter()
+        .map(|t| Triangle::new(m(t.a), m(t.c), m(t.b)))
+        .collect();
     slice::shadow_above(&mirrored, -z).map_err(from_slice)
 }
 
 /// Whether the XY box of `t` meets the box `lo`..`hi`.
 fn meets(t: &Triangle, lo: Point2, hi: Point2) -> bool {
-    let over = |v: [f64; 3], lo: f64, hi: f64| v.iter().any(|x| *x >= lo) && v.iter().any(|x| *x <= hi);
+    let over =
+        |v: [f64; 3], lo: f64, hi: f64| v.iter().any(|x| *x >= lo) && v.iter().any(|x| *x <= hi);
     let [a, b, c]: [Point3; 3] = [t.a, t.b, t.c];
     over([a.x, b.x, c.x], lo.x, hi.x) && over([a.y, b.y, c.y], lo.y, hi.y)
 }

@@ -7,9 +7,9 @@
 //!
 //! Provenance: synthetic geometric test fixtures only; no external data.
 
+use super::super::section_index::IndexedSection;
 use super::*;
 use crate::geometry::slice::{material_above_of, shadow_above};
-use super::super::section_index::IndexedSection;
 
 fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
     Triangle {
@@ -23,16 +23,28 @@ fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
 /// outward normals.
 fn closed_box(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
     let p = [
-        [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
-        [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y1, z0],
+        [x0, y1, z0],
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x1, y1, z1],
+        [x0, y1, z1],
     ];
     vec![
-        tri(p[0], p[3], p[2]), tri(p[0], p[2], p[1]),
-        tri(p[4], p[5], p[6]), tri(p[4], p[6], p[7]),
-        tri(p[0], p[1], p[5]), tri(p[0], p[5], p[4]),
-        tri(p[2], p[3], p[7]), tri(p[2], p[7], p[6]),
-        tri(p[3], p[0], p[4]), tri(p[3], p[4], p[7]),
-        tri(p[1], p[2], p[6]), tri(p[1], p[6], p[5]),
+        tri(p[0], p[3], p[2]),
+        tri(p[0], p[2], p[1]),
+        tri(p[4], p[5], p[6]),
+        tri(p[4], p[6], p[7]),
+        tri(p[0], p[1], p[5]),
+        tri(p[0], p[5], p[4]),
+        tri(p[2], p[3], p[7]),
+        tri(p[2], p[7], p[6]),
+        tri(p[3], p[0], p[4]),
+        tri(p[3], p[4], p[7]),
+        tri(p[1], p[2], p[6]),
+        tri(p[1], p[6], p[5]),
     ]
 }
 
@@ -89,7 +101,10 @@ fn shadow_index_matches_shadow_above_across_heights_straddles_and_slivers() {
     // beside the curved shelf must come from the 2D uniform grid cells.
     let base = filleted_overhang_mesh(30, 20);
     let mut grid_idx = ShadowIndex::new(&base);
-    assert!(grid_idx.large.is_empty(), "base mesh must route through grid cells, not large");
+    assert!(
+        grid_idx.large.is_empty(),
+        "base mesh must route through grid cells, not large"
+    );
     let shelf_probes = [
         Point2::new(30.0, 48.0), // directly under curved shelf
         Point2::new(30.0, 58.0), // 2 mm outside shelf
@@ -114,11 +129,22 @@ fn shadow_index_matches_shadow_above_across_heights_straddles_and_slivers() {
     // Pass 2 (`large` overflow + sub-nanometer sliver): 30 * 20 * 2 = 1,200+
     // down-facing tris -> grid has > 140 cells so a full-span triangle populates `large`.
     let mut facets = base;
-    facets.push(tri([-20.0, -20.0, 28.0], [-20.0, 110.0, 28.0], [110.0, 110.0, 28.0]));
-    facets.push(tri([100.0, 100.0, 20.0], [100.0, 110.0, 20.0], [100.0 + 1e-8, 105.0, 20.0]));
+    facets.push(tri(
+        [-20.0, -20.0, 28.0],
+        [-20.0, 110.0, 28.0],
+        [110.0, 110.0, 28.0],
+    ));
+    facets.push(tri(
+        [100.0, 100.0, 20.0],
+        [100.0, 110.0, 20.0],
+        [100.0 + 1e-8, 105.0, 20.0],
+    ));
 
     let mut idx = ShadowIndex::new(&facets);
-    assert!(!idx.large.is_empty(), "spanning triangle must exercise ShadowIndex.large");
+    assert!(
+        !idx.large.is_empty(),
+        "spanning triangle must exercise ShadowIndex.large"
+    );
 
     let probe_pts = [
         Point2::new(30.0, 48.0),   // directly under curved shelf
@@ -185,10 +211,23 @@ fn dense_filleted_overhang_ladder_is_fast_and_stops_at_overhang_floor() {
     let zs: Vec<f64> = (0..12).map(|k| 28.0 - 2.0 * k as f64).collect();
     let mut notes = Vec::new();
     let t0 = std::time::Instant::now();
-    let lad = super::super::ladder(&[clear_ring, shelf_ring], &facets, &[], &zs, 30.0, 3.0, 0.0, &mut notes).expect("not cancelled");
+    let lad = super::super::ladder(
+        &[clear_ring, shelf_ring],
+        &facets,
+        &[],
+        &zs,
+        30.0,
+        3.0,
+        0.0,
+        &mut notes,
+    )
+    .expect("not cancelled");
     let elapsed = t0.elapsed();
 
-    assert!(lad.unread[0].is_none() && lad.unread[1].is_none(), "readable mesh must not fail closed");
+    assert!(
+        lad.unread[0].is_none() && lad.unread[1].is_none(),
+        "readable mesh must not fail closed"
+    );
     assert_eq!(
         lad.ring(0).len(),
         zs.len(),
@@ -252,7 +291,10 @@ fn indexed_section_matches_clear_of_on_dense_holed_region() {
     ])
     .expect("dense holed region");
     let indexed = IndexedSection::new(region.clone());
-    assert!(indexed.large_len() > 0, "full-span hypotenuse must exercise SegGrid.large");
+    assert!(
+        indexed.large_len() > 0,
+        "full-span hypotenuse must exercise SegGrid.large"
+    );
 
     for &need in &[0.0, 2.0, 5.0] {
         let need2 = need * need;
@@ -261,7 +303,11 @@ fn indexed_section_matches_clear_of_on_dense_holed_region() {
                 let p = Point2::new(ix as f64 * 4.8, iy as f64 * 4.8);
                 let want = super::super::clear_of(&region, &[p], need2);
                 let got = indexed.clear(&[p], need);
-                assert_eq!(got, want, "section mismatch at need={need}, p=({}, {})", p.x, p.y);
+                assert_eq!(
+                    got, want,
+                    "section mismatch at need={need}, p=({}, {})",
+                    p.x, p.y
+                );
             }
         }
     }
@@ -282,17 +328,20 @@ fn indexed_section_flat_bounds_empty_and_unread_precedence() {
     let region = Region::new(vec![rect]).expect("flat region");
     let flat = IndexedSection::new(region.clone());
     let probes = [
-        Point2::new(5.0, 0.0),   // exact gy0 horizontal bottom edge
-        Point2::new(5.0, 10.0),  // exact gy1 horizontal top edge
-        Point2::new(0.0, 5.0),   // exact gx0 left edge
-        Point2::new(10.0, 5.0),  // exact gx1 right edge
-        Point2::new(5.0, 5.0),   // interior
-        Point2::new(12.0, 5.0),  // outside
+        Point2::new(5.0, 0.0),  // exact gy0 horizontal bottom edge
+        Point2::new(5.0, 10.0), // exact gy1 horizontal top edge
+        Point2::new(0.0, 5.0),  // exact gx0 left edge
+        Point2::new(10.0, 5.0), // exact gx1 right edge
+        Point2::new(5.0, 5.0),  // interior
+        Point2::new(12.0, 5.0), // outside
     ];
     for &need in &[-1.0_f64, 0.0, 1.5] {
         let need2 = need.max(0.0) * need.max(0.0);
         for &p in &probes {
-            assert_eq!(flat.clear(&[p], need), super::super::clear_of(&region, &[p], need2));
+            assert_eq!(
+                flat.clear(&[p], need),
+                super::super::clear_of(&region, &[p], need2)
+            );
         }
     }
     assert!(!flat.clear(&[Point2::new(12.0, 5.0)], f64::NAN));
@@ -318,8 +367,21 @@ fn indexed_section_flat_bounds_empty_and_unread_precedence() {
         Point2::new(5.0, 5.0),
     ];
     let mut notes = Vec::new();
-    let lad = super::super::ladder(&[ring], &open_with_shadow, &[], &[5.0], 10.0, 1.0, 0.0, &mut notes).expect("not cancelled");
-    assert!(lad.unread[0].is_some(), "#3518 unread section must still fail closed with shadow present");
+    let lad = super::super::ladder(
+        &[ring],
+        &open_with_shadow,
+        &[],
+        &[5.0],
+        10.0,
+        1.0,
+        0.0,
+        &mut notes,
+    )
+    .expect("not cancelled");
+    assert!(
+        lad.unread[0].is_some(),
+        "#3518 unread section must still fail closed with shadow present"
+    );
 }
 
 #[test]

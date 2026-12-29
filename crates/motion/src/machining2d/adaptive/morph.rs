@@ -88,7 +88,11 @@ pub(super) fn thin_curve(fine: &[Point2]) -> Vec<Point2> {
                 let p = fine[m];
                 let (dx, dy) = (b.x - a.x, b.y - a.y);
                 let dd = dx * dx + dy * dy;
-                let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+                let t = if dd > 0.0 {
+                    (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 (p.x - a.x - dx * t).hypot(p.y - a.y - dy * t) <= SAG
             });
         if ok {
@@ -142,7 +146,10 @@ impl RingFamily for Rings<'_> {
             let (lo, hi) = (self.star.min_rho(), self.star.max_rho());
             let rho = hi + (lo - hi) * u.powf(CORNER_EASE);
             let pole = self.star.seed;
-            let m = Point2::new(seed.x + (pole.x - seed.x) * u, seed.y + (pole.y - seed.y) * u);
+            let m = Point2::new(
+                seed.x + (pole.x - seed.x) * u,
+                seed.y + (pole.y - seed.y) * u,
+            );
             ((1.0 - u) * self.a_in + u * self.star.at(th, rho), m)
         };
         Point2::new(m.x + rr * th.cos(), m.y + rr * th.sin())
@@ -156,13 +163,23 @@ impl Planner<'_> {
     /// rest and once more over that share: the crescent its quick
     /// reach left is cut, and the wall ride after it bites the full
     /// step (a slow reach would leave a thin crescent - wall-side air).
-    fn revolution(&self, rings: &dyn RingFamily, (t, dt): (f64, f64), th0: f64, fin: bool) -> Vec<Point2> {
+    fn revolution(
+        &self,
+        rings: &dyn RingFamily,
+        (t, dt): (f64, f64),
+        th0: f64,
+        fin: bool,
+    ) -> Vec<Point2> {
         let dir = if self.s.climb { 1.0 } else { -1.0 };
         let n = (360.0 / FINE_DEG).round() as usize;
         let fs = FINAL_SHARE;
         // The extra share stops short of where the reach met the wall: the
         // two never touch (a shared wall point read twice is a crossing).
-        let (span, extra) = if fin { (fs, (0.85 * fs * n as f64).floor() as usize) } else { (1.0, 0) };
+        let (span, extra) = if fin {
+            (fs, (0.85 * fs * n as f64).floor() as usize)
+        } else {
+            (1.0, 0)
+        };
         let mut fine = Vec::with_capacity(n + extra + 1);
         for k in 0..=n + extra {
             let f = (k as f64 / n as f64 / span).min(1.0);
@@ -176,7 +193,13 @@ impl Planner<'_> {
     /// last when it reaches the end of the morph, `rem` away).
     /// `whole`: walk it to the end even past the bound (a fallback that
     /// is kept); otherwise a failing trial stops at its first overload.
-    fn rev_trial(&self, rings: &dyn RingFamily, (t, d): (f64, f64), th0: f64, (rem, whole): (f64, bool)) -> RevTrial {
+    fn rev_trial(
+        &self,
+        rings: &dyn RingFamily,
+        (t, d): (f64, f64),
+        th0: f64,
+        (rem, whole): (f64, bool),
+    ) -> RevTrial {
         let fin = d >= rem - 1e-12;
         let rev = self.revolution(rings, (t, d.min(rem)), th0, fin);
         let mut trial = self.ras.clone();
@@ -224,7 +247,13 @@ impl Planner<'_> {
     /// stands, at angle `th0`) to ring 1 and one lap on it, every
     /// revolution's step the largest the stock lets hold the load;
     /// `span` is the most a ring moves over the whole family (mm).
-    pub(super) fn spiral_over(&mut self, rings: &dyn RingFamily, span: f64, th0: f64, at: Point2) -> Result<(), GenError> {
+    pub(super) fn spiral_over(
+        &mut self,
+        rings: &dyn RingFamily,
+        span: f64,
+        th0: f64,
+        at: Point2,
+    ) -> Result<(), GenError> {
         let s = self.s;
         // No revolution steps further than the optimal width anywhere.
         let dt_cap = (self.width(1.0) / span).min(1.0);
@@ -262,7 +291,11 @@ impl Planner<'_> {
                     hi = cand;
                     tries.push(trial);
                 }
-                cand = if good.is_some() { 0.5 * (lo + hi) } else { hi * 0.6 };
+                cand = if good.is_some() {
+                    0.5 * (lo + hi)
+                } else {
+                    hi * 0.6
+                };
                 if cand < DT_MIN || (good.is_some() && hi - lo < 0.08 * hi) {
                     break;
                 }
@@ -283,7 +316,9 @@ impl Planner<'_> {
                     // whisker of the least overload is cut, and named.
                     overloaded = true;
                     let least = tries.iter().map(|k| k.3.0).fold(f64::INFINITY, f64::min);
-                    let Some(i) = tries.iter().position(|k| k.3.0 <= least * 1.02 + 1e-9) else { break };
+                    let Some(i) = tries.iter().position(|k| k.3.0 <= least * 1.02 + 1e-9) else {
+                        break;
+                    };
                     // The trials stopped at their first overload: the one
                     // kept is walked whole.
                     self.rev_trial(rings, (t, tries[i].0), th0, (rem, true))

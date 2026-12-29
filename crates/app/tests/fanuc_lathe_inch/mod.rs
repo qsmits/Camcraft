@@ -10,7 +10,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -27,7 +29,10 @@ pub const CPS: &str = include_str!("../../../../assets/posts/fanuc-lathe.cps");
 /// (inch golden name, the committed mm golden it must match in mm).
 pub const FIXTURES: &[(&str, Option<&str>)] = &[
     ("facing", Some("nc/fanuc-lathe/facing.nc")),
-    ("profile_rough_finish", Some("nc/fanuc-lathe/profile_rough_finish.nc")),
+    (
+        "profile_rough_finish",
+        Some("nc/fanuc-lathe/profile_rough_finish.nc"),
+    ),
     ("groove_part", Some("nc/fanuc-lathe/groove_part.nc")),
     ("axial_drill", Some("nc/fanuc-lathe/axial_drill.nc")),
     ("thread_g76", Some("nc/fanuc-lathe/thread_g76.nc")),
@@ -60,7 +65,12 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -81,7 +91,10 @@ fn lathe() -> Machine {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
+        coolants: vec![Coolant {
+            name: "Flood".into(),
+            m_code: "M8".into(),
+        }],
         ..Default::default()
     }
 }
@@ -93,11 +106,21 @@ pub fn lathe_mch() -> serde_json::Value {
 fn world(stock: StockShape, z0: f64, bar: Mesh, tools: &[&str]) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, z0), ..Location::default() };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, z0),
+        ..Location::default()
+    };
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"),
+    );
     for t in tools {
-        let tool = catalog().into_iter().find(|(n, _)| n == t).map(|(_, t)| t).expect("catalog entry");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| n == t)
+            .map(|(_, t)| t)
+            .expect("catalog entry");
         history.execute(&world, AddTool::new(&world, t, tool).expect("tool"));
     }
     history.execute(&world, ImportModel::from_mesh("bar", bar));
@@ -108,14 +131,29 @@ fn world(stock: StockShape, z0: f64, bar: Mesh, tools: &[&str]) -> (World, Histo
 fn bar_world(meridian: &[(f64, f64)], tools: &[&str]) -> (World, History) {
     let r = meridian.iter().map(|p| p.0).fold(0.0f64, f64::max);
     let z0 = meridian.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
-    let z1 = meridian.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
-    world(StockShape::Cylinder { diameter: 2.0 * r, height: z1 - z0 }, z0, revolve(meridian, 16), tools)
+    let z1 = meridian
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    world(
+        StockShape::Cylinder {
+            diameter: 2.0 * r,
+            height: z1 - z0,
+        },
+        z0,
+        revolve(meridian, 16),
+        tools,
+    )
 }
 
 fn create(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) {
-    let cmd = CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params).expect("create");
+    let cmd = CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params)
+        .expect("create");
     history.execute(world, cmd);
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
 }
 
 fn h(v: f64) -> Height {
@@ -127,27 +165,56 @@ pub fn fixture(name: &str) -> (World, PostOptions) {
     let plain = PostOptions::default();
     match name {
         "facing" => {
-            let bar = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+            let bar = [
+                (0.0, -16.0),
+                (6.0, -16.0),
+                (6.0, 2.0),
+                (5.0, 2.0),
+                (5.0, 16.0),
+                (0.0, 16.0),
+            ];
             let (w, mut hi) = bar_world(&bar, &["TN-1600-0R8"]);
             let p = OpParams::Facing {
-                tolerance: 0.05, clearance_z: h(25.0), top_z: h(16.0), bottom_z: h(14.0),
-                stepdown: 0.5, feed: 150.0, plunge_feed: 80.0,
+                tolerance: 0.05,
+                clearance_z: h(25.0),
+                top_z: h(16.0),
+                bottom_z: h(14.0),
+                stepdown: 0.5,
+                feed: 150.0,
+                plunge_feed: 80.0,
                 picks: Default::default(),
             };
             create(&w, &mut hi, "F1", "TN-1600-0R8", p);
             (w, plain)
         }
         "profile_rough_finish" => {
-            let bar = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.5, 2.0), (3.5, 16.0), (0.0, 16.0)];
+            let bar = [
+                (0.0, -16.0),
+                (6.0, -16.0),
+                (6.0, 2.0),
+                (3.5, 2.0),
+                (3.5, 16.0),
+                (0.0, 16.0),
+            ];
             let (w, mut hi) = bar_world(&bar, &["TN-1600-0R8"]);
             let rough = OpParams::ProfileRough {
-                tolerance: 0.05, clearance_z: h(25.0), top_z: h(16.0), bottom_z: h(-16.0),
-                stepdown: 0.8, stock_to_leave: 0.25, feed: 150.0, plunge_feed: 80.0,
+                tolerance: 0.05,
+                clearance_z: h(25.0),
+                top_z: h(16.0),
+                bottom_z: h(-16.0),
+                stepdown: 0.8,
+                stock_to_leave: 0.25,
+                feed: 150.0,
+                plunge_feed: 80.0,
                 picks: Default::default(),
             };
             let finish = OpParams::ProfileFinish {
-                tolerance: 0.05, clearance_z: h(25.0), top_z: h(16.0), bottom_z: h(2.0),
-                feed: 120.0, plunge_feed: 60.0,
+                tolerance: 0.05,
+                clearance_z: h(25.0),
+                top_z: h(16.0),
+                bottom_z: h(2.0),
+                feed: 120.0,
+                plunge_feed: 60.0,
                 picks: Default::default(),
             };
             create(&w, &mut hi, "R1", "TN-1600-0R8", rough);
@@ -155,17 +222,40 @@ pub fn fixture(name: &str) -> (World, PostOptions) {
             (w, plain)
         }
         "groove_part" => {
-            let bar = [(0.0, -16.0), (6.0, -16.0), (6.0, -6.8), (4.0, -6.8), (4.0, -3.6), (6.0, -3.6), (6.0, 28.0), (0.0, 28.0)];
+            let bar = [
+                (0.0, -16.0),
+                (6.0, -16.0),
+                (6.0, -6.8),
+                (4.0, -6.8),
+                (4.0, -3.6),
+                (6.0, -3.6),
+                (6.0, 28.0),
+                (0.0, 28.0),
+            ];
             let (w, mut hi) = bar_world(&bar, &["GT-0200", "GT-0300"]);
             let groove = OpParams::GrooveFinish {
-                tolerance: 0.05, clearance_z: h(20.0), top_z: h(-3.6), bottom_z: h(-6.8),
-                feed: 150.0, plunge_feed: 60.0,
+                tolerance: 0.05,
+                clearance_z: h(20.0),
+                top_z: h(-3.6),
+                bottom_z: h(-6.8),
+                feed: 150.0,
+                plunge_feed: 60.0,
                 picks: Default::default(),
             };
             let part = OpParams::Part {
-                tolerance: 0.05, clearance_z: h(20.0), top_z: h(28.0), bottom_z: h(-10.0), stepdown: 0.5,
-                feed: 150.0, plunge_feed: 60.0, bar_load: true, bar_advance: 30.0, bar_unload: true,
-                bar_transfer: false, inspect_tol: 0.0, kerf: Default::default(),
+                tolerance: 0.05,
+                clearance_z: h(20.0),
+                top_z: h(28.0),
+                bottom_z: h(-10.0),
+                stepdown: 0.5,
+                feed: 150.0,
+                plunge_feed: 60.0,
+                bar_load: true,
+                bar_advance: 30.0,
+                bar_unload: true,
+                bar_transfer: false,
+                inspect_tol: 0.0,
+                kerf: Default::default(),
                 picks: Default::default(),
             };
             create(&w, &mut hi, "G1", "GT-0200", groove);
@@ -173,15 +263,51 @@ pub fn fixture(name: &str) -> (World, PostOptions) {
             (w, plain)
         }
         "axial_drill" => {
-            let bar = revolve(&[(0.0, -20.0), (10.0, -20.0), (10.0, 20.0), (2.05, 20.0), (2.05, 10.0), (0.0, 10.0)], 64);
-            let (w, mut hi) = world(StockShape::Box { dx: 24.0, dy: 24.0, dz: 40.0 }, -20.0, bar, &["DR-0400"]);
-            let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 2.05, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false };
+            let bar = revolve(
+                &[
+                    (0.0, -20.0),
+                    (10.0, -20.0),
+                    (10.0, 20.0),
+                    (2.05, 20.0),
+                    (2.05, 10.0),
+                    (0.0, 10.0),
+                ],
+                64,
+            );
+            let (w, mut hi) = world(
+                StockShape::Box {
+                    dx: 24.0,
+                    dy: 24.0,
+                    dz: 40.0,
+                },
+                -20.0,
+                bar,
+                &["DR-0400"],
+            );
+            let hole = Hole {
+                xy: Point2::new(0.0, 0.0),
+                radius: 2.05,
+                entry_z: 20.0,
+                floor_z: 10.0,
+                through: false,
+                stepped: false,
+            };
             let p = OpParams::Drill {
                 break_through: None,
                 break_through_from: Default::default(),
-                clearance_z: h(30.0), retract_z: None, top_z: h(20.0), bottom_z: None, cycle: CycleChoice::Auto,
-                peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0, holes: vec![hole], cross: vec![],
-                picks: Default::default(), deep_peck: None,
+                clearance_z: h(30.0),
+                retract_z: None,
+                top_z: h(20.0),
+                bottom_z: None,
+                cycle: CycleChoice::Auto,
+                peck: 0.0,
+                dwell: 0.0,
+                feed: 120.0,
+                plunge_feed: 80.0,
+                holes: vec![hole],
+                cross: vec![],
+                picks: Default::default(),
+                deep_peck: None,
             };
             create(&w, &mut hi, "AX1", "DR-0400", p);
             (w, plain)
@@ -219,21 +345,50 @@ fn thread(g76: bool, dips: bool) -> (World, PostOptions) {
         40.0
     };
     m.push((0.0, bar_top));
-    let stock = StockShape::Cylinder { diameter: 12.0, height: bar_top - z0 };
+    let stock = StockShape::Cylinder {
+        diameter: 12.0,
+        height: bar_top - z0,
+    };
     let (w, mut hi) = world(stock, z0, revolve(&m, 16), &["TD-1732-60"]);
     let infeed_plan = if dips {
-        ThreadInfeed { dips: ThreadDips { interval: 4.0, height: 0.3, length: 0.0 }, ..ThreadInfeed::default() }
+        ThreadInfeed {
+            dips: ThreadDips {
+                interval: 4.0,
+                height: 0.3,
+                length: 0.0,
+            },
+            ..ThreadInfeed::default()
+        }
     } else {
         ThreadInfeed::default()
     };
     let top_z = if g76 { end + pitch + 0.3 } else { end + 0.3 };
     let p = OpParams::Threading {
-        tolerance: 0.05, clearance_z: h(end + 10.0), top_z: h(top_z), bottom_z: h(7.7), pitch, depth,
-        infeed: 0.4, feed: 120.0, plunge_feed: 40.0, hand: ThreadHand::Right, infeed_plan,
+        tolerance: 0.05,
+        clearance_z: h(end + 10.0),
+        top_z: h(top_z),
+        bottom_z: h(7.7),
+        pitch,
+        depth,
+        infeed: 0.4,
+        feed: 120.0,
+        plunge_feed: 40.0,
+        hand: ThreadHand::Right,
+        infeed_plan,
         thread_spec: None,
         picks: Default::default(),
     };
     create(&w, &mut hi, "TH1", "TD-1732-60", p);
-    let threading = if g76 { ThreadingOutput::G76Cycle } else { ThreadingOutput::G32Passes };
-    (w, PostOptions { threading, ..PostOptions::default() })
+    let threading = if g76 {
+        ThreadingOutput::G76Cycle
+    } else {
+        ThreadingOutput::G32Passes
+    };
+    (
+        w,
+        PostOptions {
+            threading,
+            ..PostOptions::default()
+        },
+    )
 }

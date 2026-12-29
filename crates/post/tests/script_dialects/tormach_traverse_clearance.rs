@@ -15,7 +15,9 @@ use camcraft_post::post::{engine, machine};
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -49,10 +51,15 @@ ENDSECTION
 
 #[test]
 fn the_first_traverse_after_a_tool_change_states_the_clearance_z_first() {
-    let out = post(&drill("PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n"));
+    let out = post(&drill(
+        "PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n",
+    ));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let g43 = lines.iter().position(|l| l.starts_with("G43 ")).expect("a G43");
+    let g43 = lines
+        .iter()
+        .position(|l| l.starts_with("G43 "))
+        .expect("a G43");
     let xy = lines
         .iter()
         .position(|l| *l == "G0 X20 Y10")
@@ -66,7 +73,11 @@ fn the_first_traverse_after_a_tool_change_states_the_clearance_z_first() {
     );
     // Nothing between the G43 and that Z rapid moves X or Y.
     for l in &lines[g43..xy - 1] {
-        assert!(!l.contains('X') && !l.contains('Y'), "an X/Y move before the clearance: {l}\n{}", out.program);
+        assert!(
+            !l.contains('X') && !l.contains('Y'),
+            "an X/Y move before the clearance: {l}\n{}",
+            out.program
+        );
     }
 }
 
@@ -75,7 +86,10 @@ fn the_retract_plane_serves_when_no_clearance_plane_is_stated() {
     let out = post(&drill("PARAM RetractPlane 12.7\n"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let xy = lines.iter().position(|l| *l == "G0 X20 Y10").expect("traverse");
+    let xy = lines
+        .iter()
+        .position(|l| *l == "G0 X20 Y10")
+        .expect("traverse");
     assert_eq!(lines.get(xy - 1), Some(&"G0 Z12.7"), "{}", out.program);
 }
 
@@ -83,7 +97,9 @@ fn the_retract_plane_serves_when_no_clearance_plane_is_stated() {
 fn a_first_traverse_with_no_stated_plane_is_refused_by_name() {
     let out = post(&drill(""));
     assert!(
-        out.warnings.iter().any(|w| w.contains("first X/Y traverse") && w.contains("no clearance height")),
+        out.warnings
+            .iter()
+            .any(|w| w.contains("first X/Y traverse") && w.contains("no clearance height")),
         "{:?}\n{}",
         out.warnings,
         out.program
@@ -95,11 +111,21 @@ fn a_first_traverse_with_no_stated_plane_is_refused_by_name() {
         .program
         .lines()
         .filter(|l| !l.trim_start().starts_with('('))
-        .filter(|l| l.split_whitespace().any(|w| w.starts_with('X') || w.starts_with('Y')))
+        .filter(|l| {
+            l.split_whitespace()
+                .any(|w| w.starts_with('X') || w.starts_with('Y'))
+        })
         .collect();
-    assert!(xy_words.is_empty(), "no X/Y motion at an unknown height: {xy_words:?}\n{}", out.program);
+    assert!(
+        xy_words.is_empty(),
+        "no X/Y motion at an unknown height: {xy_words:?}\n{}",
+        out.program
+    );
     assert_eq!(
-        out.warnings.iter().filter(|w| w.contains("first X/Y traverse")).count(),
+        out.warnings
+            .iter()
+            .filter(|w| w.contains("first X/Y traverse"))
+            .count(),
         1,
         "refused once per program: {:?}",
         out.warnings
@@ -121,7 +147,10 @@ ENDSECTION
     let out = post(s);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    let xy = lines.iter().position(|l| *l == "G0 X0 Y0").expect("traverse");
+    let xy = lines
+        .iter()
+        .position(|l| *l == "G0 X0 Y0")
+        .expect("traverse");
     assert_eq!(lines.get(xy - 1), Some(&"G0 Z50.8"), "{}", out.program);
 }
 
@@ -154,8 +183,16 @@ fn each_station_side_states_clearance_before_its_first_xy_traverse() {
         let out = post(&station(side));
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let lines: Vec<_> = out.program.lines().collect();
-        let xy = lines.iter().position(|line| line.starts_with("G0 X")).expect("station traverse");
-        assert_eq!(lines.get(xy - 1), Some(&"G0 Z25"), "{side}: {}", out.program);
+        let xy = lines
+            .iter()
+            .position(|line| line.starts_with("G0 X"))
+            .expect("station traverse");
+        assert_eq!(
+            lines.get(xy - 1),
+            Some(&"G0 Z25"),
+            "{side}: {}",
+            out.program
+        );
     }
 }
 
@@ -175,12 +212,20 @@ fn an_unreachable_station_clearance_alarms_before_any_xy_traverse() {
         let out = post(&station(side));
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let lines: Vec<_> = out.program.lines().collect();
-        let offset = lines.iter().position(|line| *line == "G43 H255").expect("stock offset");
-        let alarm = lines.iter().position(|line| *line == "G0 Z25").expect("unreachable clearance");
+        let offset = lines
+            .iter()
+            .position(|line| *line == "G43 H255")
+            .expect("stock offset");
+        let alarm = lines
+            .iter()
+            .position(|line| *line == "G0 Z25")
+            .expect("unreachable clearance");
         assert!(offset < alarm, "{}", out.program);
         assert!(
             lines[offset..alarm].iter().all(|line| {
-                !line.split_whitespace().any(|word| word.starts_with('X') || word.starts_with('Y'))
+                !line
+                    .split_whitespace()
+                    .any(|word| word.starts_with('X') || word.starts_with('Y'))
             }),
             "no X/Y move before the clearance alarm: {side}: {}",
             out.program

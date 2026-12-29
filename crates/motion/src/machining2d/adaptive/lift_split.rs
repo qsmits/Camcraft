@@ -39,7 +39,12 @@ pub(super) struct Piece {
 /// stretches (`marks <= bite`) at least [`MIN_GAP_PER_R`] radii long are
 /// dropped, less [`PAD`] each side. `anchored`: the first piece starts
 /// where the walk does (the entry ends there).
-pub(super) fn split(walk: &[Point2], marks: &[f64], (r, bite): (f64, f64), anchored: bool) -> Vec<Piece> {
+pub(super) fn split(
+    walk: &[Point2],
+    marks: &[f64],
+    (r, bite): (f64, f64),
+    anchored: bool,
+) -> Vec<Piece> {
     let n = walk.len();
     let air = |i: usize| marks.get(i).is_some_and(|&m| m <= bite);
     let mut gaps: Vec<(usize, usize)> = Vec::new();
@@ -64,8 +69,16 @@ pub(super) fn split(walk: &[Point2], marks: &[f64], (r, bite): (f64, f64), ancho
     let mut lead: Vec<Point2> = Vec::new();
     for &(g0, g1) in &gaps {
         // The piece runs on PAD into the gap; the next leaves PAD early.
-        let (end_seg, end_pt) = if g0 == 0 { (0, walk[0]) } else { along(walk, g0, PAD, true) };
-        let (beg_seg, beg_pt) = if g1 + 1 >= n { (g1, walk[g1]) } else { along(walk, g1, PAD, false) };
+        let (end_seg, end_pt) = if g0 == 0 {
+            (0, walk[0])
+        } else {
+            along(walk, g0, PAD, true)
+        };
+        let (beg_seg, beg_pt) = if g1 + 1 >= n {
+            (g1, walk[g1])
+        } else {
+            along(walk, g1, PAD, false)
+        };
         // The gap's air from this piece's end on: its tail, the next one's
         // lead.
         let mut gap: Vec<Point2> = vec![if g0 == 0 { walk[0] } else { end_pt }];
@@ -98,7 +111,12 @@ fn dedup(mut pts: Vec<Point2>) -> Vec<Point2> {
 fn push_piece(pieces: &mut Vec<Piece>, pts: Vec<Point2>, lead: Vec<Point2>, tail: Vec<Point2>) {
     let pts = dedup(pts);
     if pts.len() >= 2 {
-        pieces.push(Piece { pts, lead, tail, fine: None });
+        pieces.push(Piece {
+            pts,
+            lead,
+            tail,
+            fine: None,
+        });
     }
 }
 
@@ -116,7 +134,10 @@ fn along(walk: &[Point2], v: usize, d: f64, fwd: bool) -> (usize, Point2) {
             left -= l;
             i += 1;
         }
-        (walk.len().saturating_sub(1), walk[walk.len().saturating_sub(1)])
+        (
+            walk.len().saturating_sub(1),
+            walk[walk.len().saturating_sub(1)],
+        )
     } else {
         while i > 0 {
             let l = dist(walk[i - 1], walk[i]);
@@ -164,7 +185,9 @@ pub(super) fn thin_turn(fine: &[Point2], max_turn: f64, sag: f64) -> Vec<Point2>
                 break;
             }
             let d = dir(a, b);
-            if !((k + 1..i).all(|m| seg_dist(fine[m], a, b) <= sag) && prev.is_none_or(|p| turn(p, d) <= max_turn)) {
+            if !((k + 1..i).all(|m| seg_dist(fine[m], a, b) <= sag)
+                && prev.is_none_or(|p| turn(p, d) <= max_turn))
+            {
                 break;
             }
             if i + 1 >= n || turn(d, dir(fine[i], fine[i + 1])) <= max_turn {
@@ -223,12 +246,18 @@ pub(super) fn depends(pieces: &[Piece], reach: f64) -> Vec<Vec<usize>> {
     for j in 0..pieces.len() {
         for i in 0..j {
             let (a, b) = (boxes[i], boxes[j]);
-            let gap = (a.0.x - b.1.x).max(b.0.x - a.1.x).max(a.0.y - b.1.y).max(b.0.y - a.1.y);
+            let gap = (a.0.x - b.1.x)
+                .max(b.0.x - a.1.x)
+                .max(a.0.y - b.1.y)
+                .max(b.0.y - a.1.y);
             if gap > reach {
                 continue;
             }
             // Samples half a millimetre apart: a quarter of slack.
-            if samples[j].iter().any(|&q| dist(index[i].nearest(q), q) < reach + 0.25) {
+            if samples[j]
+                .iter()
+                .any(|&q| dist(index[i].nearest(q), q) < reach + 0.25)
+            {
                 deps[j].push(i);
             }
         }
@@ -237,7 +266,10 @@ pub(super) fn depends(pieces: &[Piece], reach: f64) -> Vec<Vec<usize>> {
 }
 
 fn bounds(p: &[Point2]) -> (Point2, Point2) {
-    let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let (mut lo, mut hi) = (
+        Point2::new(f64::INFINITY, f64::INFINITY),
+        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     for q in p {
         lo = Point2::new(lo.x.min(q.x), lo.y.min(q.y));
         hi = Point2::new(hi.x.max(q.x), hi.y.max(q.y));

@@ -61,7 +61,8 @@ pub(super) fn judge(path: &Toolpath, tool_r: f64, prior: Option<&Dexel>) -> Resu
         if dx.hypot(dy) > 1e-9 || m.to.z >= m.from.z {
             continue;
         }
-        let Some(top) = crate::verify::prior_surface(&cols, Point2::new(m.to.x, m.to.y), tool_r) else {
+        let Some(top) = crate::verify::prior_surface(&cols, Point2::new(m.to.x, m.to.y), tool_r)
+        else {
             continue;
         };
         if top > m.to.z + Z_SLACK {
@@ -81,40 +82,83 @@ mod tests {
     use crate::geometry::Point3;
 
     fn hole(entry_z: f64) -> Hole {
-        Hole { xy: Point2::new(0.0, 0.0), radius: 3.3, entry_z, floor_z: 8.0, through: false, stepped: false }
+        Hole {
+            xy: Point2::new(0.0, 0.0),
+            radius: 3.3,
+            entry_z,
+            floor_z: 8.0,
+            through: false,
+            stepped: false,
+        }
     }
 
     /// A rapid over the axis, the dive down to `r`, and the feed into the hole.
     fn path(r: f64) -> Toolpath {
         let mut t = Toolpath::default();
-        t.moves.push(Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 30.0), Point3::new(0.0, 0.0, r), None));
-        t.moves.push(Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, r), Point3::new(0.0, 0.0, 8.0), Some(100.0)));
+        t.moves.push(Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 30.0),
+            Point3::new(0.0, 0.0, r),
+            None,
+        ));
+        t.moves.push(Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, r),
+            Point3::new(0.0, 0.0, 8.0),
+            Some(100.0),
+        ));
         t
     }
 
     /// A block topped at `z`, its centre cut down to 5 out to `cut_r`.
     fn block(z: f64, cut_r: f64) -> Dexel {
         let mut d = Dexel::block(-10.0, -10.0, 10.0, 10.0, z, 0.25).expect("block");
-        d.cut_chord(Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, 5.0), cut_r);
+        d.cut_chord(
+            Point3::new(0.0, 0.0, 5.0),
+            Point3::new(0.0, 0.0, 5.0),
+            cut_r,
+        );
         d
     }
 
     #[test]
     fn a_fixed_r_plane_under_a_features_top_is_refused_at_the_door() {
         let low = door(Height::fixed(19.0), &[hole(20.0)], false).unwrap_or_default();
-        assert!(low.contains("the R plane at z 19 is below the top of the hole at (0, 0) at z 20"), "{low}");
-        assert!(door(Height::fixed(19.0), &[hole(20.0)], true).is_some_and(|m| m.contains("of the boss")));
+        assert!(
+            low.contains("the R plane at z 19 is below the top of the hole at (0, 0) at z 20"),
+            "{low}"
+        );
+        assert!(
+            door(Height::fixed(19.0), &[hole(20.0)], true)
+                .is_some_and(|m| m.contains("of the boss"))
+        );
         assert_eq!(door(Height::fixed(20.0), &[hole(20.0)], false), None);
-        assert!(door(Height::fixed(f64::NAN), &[hole(20.0)], false).is_some(), "a NaN plane is never above");
+        assert!(
+            door(Height::fixed(f64::NAN), &[hole(20.0)], false).is_some(),
+            "a NaN plane is never above"
+        );
         // A referenced height resolves at generate, where the kernel asks.
-        assert_eq!(door(Height::of(HeightReference::TopOfModel, -5.0), &[hole(20.0)], false), None);
+        assert_eq!(
+            door(
+                Height::of(HeightReference::TopOfModel, -5.0),
+                &[hole(20.0)],
+                false
+            ),
+            None
+        );
     }
 
     #[test]
     fn a_rapid_ending_inside_the_stock_left_ahead_is_refused_by_name() {
         // The stock stands 2 mm over the hole's mouth and only a Ø5 column under the Ø6 mill is open.
-        let msg = judge(&path(20.0), 3.0, Some(&block(22.0, 2.5))).err().map(|e| e.to_string()).unwrap_or_default();
-        assert!(msg.contains("ends at z 20.000") && msg.contains("standing at z 22.000"), "{msg}");
+        let msg = judge(&path(20.0), 3.0, Some(&block(22.0, 2.5)))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            msg.contains("ends at z 20.000") && msg.contains("standing at z 22.000"),
+            "{msg}"
+        );
         // A raised R plane over that stock, or the column opened under the whole mill, is air.
         assert!(judge(&path(22.0), 3.0, Some(&block(22.0, 2.5))).is_ok());
         assert!(judge(&path(20.0), 3.0, Some(&block(22.0, 3.3))).is_ok());
@@ -151,8 +195,15 @@ mod tests {
             picks: Default::default(),
         };
         let low = super::super::thread_op::door(&mill, &op(19.0)).unwrap_or_default();
-        assert!(low.contains("the R plane at z 19 is below the top of the hole"), "{low}");
-        assert_eq!(super::super::thread_op::door(&mill, &op(20.0)), None, "an unstated pitch alone is the generator's to name");
+        assert!(
+            low.contains("the R plane at z 19 is below the top of the hole"),
+            "{low}"
+        );
+        assert_eq!(
+            super::super::thread_op::door(&mill, &op(20.0)),
+            None,
+            "an unstated pitch alone is the generator's to name"
+        );
     }
 
     /// Only a vertical rapid DOWN is the dive onto the R plane: a
@@ -162,10 +213,29 @@ mod tests {
     fn only_the_dive_is_judged_against_the_stock_left_ahead() {
         let stock = block(22.0, 3.3);
         let mut side = path(22.0);
-        side.moves.insert(0, Move::new(MoveKind::Rapid, Point3::new(-8.0, 0.0, 25.0), Point3::new(8.0, 0.0, 21.0), None));
-        assert!(judge(&side, 3.0, Some(&stock)).is_ok(), "a sideways rapid, even descending, is no dive");
+        side.moves.insert(
+            0,
+            Move::new(
+                MoveKind::Rapid,
+                Point3::new(-8.0, 0.0, 25.0),
+                Point3::new(8.0, 0.0, 21.0),
+                None,
+            ),
+        );
+        assert!(
+            judge(&side, 3.0, Some(&stock)).is_ok(),
+            "a sideways rapid, even descending, is no dive"
+        );
         let mut up = path(22.0);
-        up.moves.push(Move::new(MoveKind::Rapid, Point3::new(8.0, 0.0, 20.0), Point3::new(8.0, 0.0, 21.0), None));
-        assert!(judge(&up, 3.0, Some(&stock)).is_ok(), "a rapid going up is no dive");
+        up.moves.push(Move::new(
+            MoveKind::Rapid,
+            Point3::new(8.0, 0.0, 20.0),
+            Point3::new(8.0, 0.0, 21.0),
+            None,
+        ));
+        assert!(
+            judge(&up, 3.0, Some(&stock)).is_ok(),
+            "a rapid going up is no dive"
+        );
     }
 }

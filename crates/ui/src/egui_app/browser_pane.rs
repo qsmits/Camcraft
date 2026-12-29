@@ -20,7 +20,8 @@ use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
 use super::layout::{
-    Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments, shelf_popup,
+    Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments,
+    shelf_popup,
 };
 use super::theme::{Tokens, clamp};
 
@@ -50,7 +51,8 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
                 // the default pane width: a short door and a small gap.
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.spacing_mut().button_padding.x = 3.0;
-                let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
+                let _ =
+                    kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
                 if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Open each setup and the models")
                     .clicked()
@@ -73,7 +75,9 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
 }
 
 fn fit_to_pane(ui: &mut Ui) {
-    let room = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width()).max(0.0);
+    let room = (ui.clip_rect().right() - ui.cursor().left())
+        .min(ui.available_width())
+        .max(0.0);
     ui.set_max_width(room);
 }
 
@@ -83,7 +87,10 @@ fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     // The kit's menus read the state while the kit holds the Browser's own
     // gesture state: take that out for the pass and put it back.
     let mut kit = std::mem::take(&mut state.browser);
-    let (drawn, acts) = browser_kit::show_with_menus(ui, &mut kit, &rows, &leaves, &setups, icons, &|ix| super::browser_menu::items(state, &leaves, ix));
+    let (drawn, acts) =
+        browser_kit::show_with_menus(ui, &mut kit, &rows, &leaves, &setups, icons, &|ix| {
+            super::browser_menu::items(state, &leaves, ix)
+        });
     state.browser = kit;
     let rename_row = super::model_group_menu::tree_rename(ui, state, &drawn, &leaves);
     for act in acts {
@@ -139,9 +146,21 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
         // The kit draws the menu (`browser_menu`): note its target.
         Act::Menu(ix) => state.tree_menu = super::browser_menu::target_of(leaves, ix),
         Act::MenuItem(ix, id) => super::browser_menu::pick(ctx, state, leaves, ix, &id),
-        Act::Move { source, target, after } => {
-            if let (Some(Leaf::Op(name) | Leaf::Entry(name)), Some(Leaf::Op(to) | Leaf::Entry(to))) = (leaf(source), leaf(target)) {
-                state.pending.push_back(CommandKind::ReorderOperation { name, target: to, after });
+        Act::Move {
+            source,
+            target,
+            after,
+        } => {
+            if let (
+                Some(Leaf::Op(name) | Leaf::Entry(name)),
+                Some(Leaf::Op(to) | Leaf::Entry(to)),
+            ) = (leaf(source), leaf(target))
+            {
+                state.pending.push_back(CommandKind::ReorderOperation {
+                    name,
+                    target: to,
+                    after,
+                });
             }
         }
         Act::Rename(ix) => match leaf(ix) {
@@ -172,7 +191,9 @@ pub(super) fn focus(state: &mut State, name: &str) {
     if name.is_empty() || setup::active(&state.world).as_deref() == Some(name) {
         return;
     }
-    state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
+    state
+        .pending
+        .push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
 }
 
 /// The View door's contents: the same switches the inline block used to
@@ -192,7 +213,12 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
-    if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
+    if super::settings_moved::link(
+        ui,
+        state,
+        super::settings_moved::LINK_ORIGIN_NAMES,
+        super::settings_window::Section::Graphics,
+    ) {
         close_view_door(ui);
     }
     let mut show_all_paths = state.show_all_paths;
@@ -218,33 +244,58 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     } else {
         "Mount a machine on the active setup to show its work envelope.".to_owned()
     };
-    ui.add_enabled_ui(mounted, |ui| kit_checkbox(ui, &mut state.show_work_envelope, "Show work envelope")).inner
-        .on_hover_text(tip)
-        .on_disabled_hover_text("Mount a machine on the active setup to show its work envelope.");
+    ui.add_enabled_ui(mounted, |ui| {
+        kit_checkbox(ui, &mut state.show_work_envelope, "Show work envelope")
+    })
+    .inner
+    .on_hover_text(tip)
+    .on_disabled_hover_text("Mount a machine on the active setup to show its work envelope.");
     // #2632: the operator-side arrow of the envelope. View state too.
     let envelope_on = mounted && state.show_work_envelope;
-    ui.add_enabled_ui(envelope_on, |ui| kit_checkbox(ui, &mut state.show_operator_side, crate::operator_side::SWITCH)).inner
-        .on_hover_text(crate::operator_side::TIP)
-        .on_disabled_hover_text(crate::operator_side::TIP_OFF);
+    ui.add_enabled_ui(envelope_on, |ui| {
+        kit_checkbox(
+            ui,
+            &mut state.show_operator_side,
+            crate::operator_side::SWITCH,
+        )
+    })
+    .inner
+    .on_hover_text(crate::operator_side::TIP)
+    .on_disabled_hover_text(crate::operator_side::TIP_OFF);
     // #6868: the generated model of the mounted 3-axis mill. View state
     // too; a machine with no picture disables the box and names why.
     let (can_show, tip) = crate::machine_view::switch(state);
-    ui.add_enabled_ui(can_show, |ui| kit_checkbox(ui, &mut state.show_machine, crate::machine_view::LABEL)).inner
-        .on_hover_text(&tip)
-        .on_disabled_hover_text(tip);
+    ui.add_enabled_ui(can_show, |ui| {
+        kit_checkbox(ui, &mut state.show_machine, crate::machine_view::LABEL)
+    })
+    .inner
+    .on_hover_text(&tip)
+    .on_disabled_hover_text(tip);
     // The display mode moved to the viewport's Display menu (#2818).
     // Projection is view state the same way (#434): orthographic keeps
     // a side view straight - parallel edges, no converging - which is
     // what CAM eyeballing wants most of the time.
     choice_line(ui, false, |ui| {
         ui.label("Projection");
-        let opts = [Seg::new(ProjectionMode::Perspective, "Perspective"), Seg::new(ProjectionMode::Orthographic, "Ortho")];
+        let opts = [
+            Seg::new(ProjectionMode::Perspective, "Perspective"),
+            Seg::new(ProjectionMode::Orthographic, "Ortho"),
+        ];
         // A nested dropdown would replace the View popup. Give the
         // segments their full width at the current theme's font size.
         let padding = solidcraft_theme::Tokens::get().space_16;
-        let width = opts.iter().map(|o| solidcraft_ui_kit::ContentWidth::name(ui, o.label) + padding).sum();
+        let width = opts
+            .iter()
+            .map(|o| solidcraft_ui_kit::ContentWidth::name(ui, o.label) + padding)
+            .sum();
         ui.set_min_width(width);
-        kit_segments(ui, "Projection", &mut state.cam.projection, &opts, Look::Inline);
+        kit_segments(
+            ui,
+            "Projection",
+            &mut state.cam.projection,
+            &opts,
+            Look::Inline,
+        );
     });
 }
 
@@ -255,7 +306,9 @@ fn close_view_door(ui: &mut Ui) {
 
 pub(super) fn eye(state: &mut State, leaf: &Leaf) {
     match leaf {
-        Leaf::Model(n) | Leaf::Sketch(_, n) => State::toggle_visibility(&mut state.hidden_models, n),
+        Leaf::Model(n) | Leaf::Sketch(_, n) => {
+            State::toggle_visibility(&mut state.hidden_models, n)
+        }
         Leaf::ModelGroup(key) => state.toggle_model_group_visibility(key),
         Leaf::Op(n) => State::toggle_visibility(&mut state.hidden_paths, n),
         Leaf::Setup(n) => state.toggle_setup_display(n),

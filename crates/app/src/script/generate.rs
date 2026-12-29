@@ -1,9 +1,9 @@
 //! `cam.generate` and the MCP `generate` tool (#6127): our own verb over the GenerateOperation command; no outside source.
 
-use super::api::{generate_targets, op_view, refusal_text};
 use super::Env;
+use super::api::{generate_targets, op_view, refusal_text};
 
-use crate::commands::{record_refusal, GenRead, GenerateOperation};
+use crate::commands::{GenRead, GenerateOperation, record_refusal};
 use crate::operation::OpStatus;
 
 use serde_json::Value;
@@ -24,7 +24,9 @@ pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, Strin
     let mut names = Vec::with_capacity(targets.len());
     let mut refused = Vec::new();
     for (name, entity) in targets {
-        if args.is_empty() && crate::operation::status_of(env.session.world(), &entity) == OpStatus::Ok {
+        if args.is_empty()
+            && crate::operation::status_of(env.session.world(), &entity) == OpStatus::Ok
+        {
             continue;
         }
         match GenerateOperation::new(env.session.world(), &name) {

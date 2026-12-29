@@ -73,7 +73,8 @@ pub fn fit(
 ) -> Result<(ViseParams, crate::schema::Location), FitRefusal> {
     if let Some(h) = held_stock::held(world, setup).map_err(FitRefusal::Refused)? {
         let q = vise::quarter_turn(turn_deg).map_err(FitRefusal::Refused)?;
-        let stock = vise_grip::on_floor(&h, params, q).map_err(|e| FitRefusal::Refused(by_position(&e)))?;
+        let stock =
+            vise_grip::on_floor(&h, params, q).map_err(|e| FitRefusal::Refused(by_position(&e)))?;
         return vise::fit_to_stock_turned(params, &stock, turn_deg).map_err(FitRefusal::Refused);
     }
     let stock = model::stock_world_aabb_for(world, setup).ok_or_else(|| {
@@ -97,7 +98,12 @@ pub enum VisePreview {
     NoStock,
     /// The vise would land here with its jaws open this far (mm), turned
     /// `turn_deg` (0, 90, 180 or 270 degrees about +Z).
-    Fits { opening: f64, at: Point3, centred: bool, turn_deg: i32 },
+    Fits {
+        opening: f64,
+        at: Point3,
+        centred: bool,
+        turn_deg: i32,
+    },
     /// The stock is there but the fit is refused (named).
     Refused(String),
 }
@@ -105,7 +111,12 @@ pub enum VisePreview {
 /// The preview of [`fit`] for the same arguments - the same call, so the
 /// two cannot disagree.
 #[must_use]
-pub fn preview(world: &World, params: &ViseParams, setup: Option<&str>, turn_deg: f64) -> VisePreview {
+pub fn preview(
+    world: &World,
+    params: &ViseParams,
+    setup: Option<&str>,
+    turn_deg: f64,
+) -> VisePreview {
     match fit(world, params, setup, turn_deg) {
         Ok((fitted, at)) => {
             let q = vise::quarter_turn(turn_deg).unwrap_or(0);

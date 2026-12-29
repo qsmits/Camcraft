@@ -11,7 +11,7 @@
 use camcraft_post::cl::{ArcPlane, MoveKind};
 use camcraft_post::post::cnc::{self, MoveRec, Record};
 use camcraft_post::post::engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const SODICK: &str = include_str!("../../../../assets/posts/sodick-wire.cps");
 const WIRE_ISO: &str = include_str!("../../../../assets/posts/wire-iso.cps");
@@ -72,7 +72,10 @@ fn run(script: &str, machine: &Value, records: &[Record]) -> engine::PostOutput 
 }
 
 fn body(out: &engine::PostOutput) -> Vec<&str> {
-    out.program.lines().filter(|l| !l.starts_with('(')).collect()
+    out.program
+        .lines()
+        .filter(|l| !l.starts_with('('))
+        .collect()
 }
 
 fn notes(out: &engine::PostOutput) -> Vec<&str> {
@@ -83,7 +86,11 @@ fn notes(out: &engine::PostOutput) -> Vec<&str> {
 /// word before the skim's C word.
 #[test]
 fn a_stated_skim_flushing_posts_its_t_word_before_the_skims_c_word() {
-    let out = run(SODICK, &machine(json!({ "flushing": "high", "skim_flushing": "low" })), &skimmed("Punch1"));
+    let out = run(
+        SODICK,
+        &machine(json!({ "flushing": "high", "skim_flushing": "low" })),
+        &skimmed("Punch1"),
+    );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(
         body(&out),
@@ -108,18 +115,38 @@ fn a_stated_skim_flushing_posts_its_t_word_before_the_skims_c_word() {
         out.program
     );
     let n = notes(&out);
-    assert!(n.contains(&"(T84 HIGH-PRESSURE FLUSHING AFTER THREADING)"), "{n:?}");
-    assert!(n.contains(&"(T85 LOW-PRESSURE FLUSHING BEFORE EACH SKIM PASS)"), "{n:?}");
+    assert!(
+        n.contains(&"(T84 HIGH-PRESSURE FLUSHING AFTER THREADING)"),
+        "{n:?}"
+    );
+    assert!(
+        n.contains(&"(T85 LOW-PRESSURE FLUSHING BEFORE EACH SKIM PASS)"),
+        "{n:?}"
+    );
 
     // The other way round, and the same word for both: the word is always
     // written, never left to what the rough cut selected.
-    for (rough, skim, words) in [("low", "high", ["T85", "T84"]), ("high", "high", ["T84", "T84"])] {
-        let out = run(SODICK, &machine(json!({ "flushing": rough, "skim_flushing": skim })), &skimmed("Punch1"));
+    for (rough, skim, words) in [
+        ("low", "high", ["T85", "T84"]),
+        ("high", "high", ["T84", "T84"]),
+    ] {
+        let out = run(
+            SODICK,
+            &machine(json!({ "flushing": rough, "skim_flushing": skim })),
+            &skimmed("Punch1"),
+        );
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let b = body(&out);
-        let t: Vec<&str> = b.iter().copied().filter(|l| *l == "T84" || *l == "T85").collect();
+        let t: Vec<&str> = b
+            .iter()
+            .copied()
+            .filter(|l| *l == "T84" || *l == "T85")
+            .collect();
         assert_eq!(t, words, "{}", out.program);
-        let c2 = b.iter().position(|l| *l == "C002").expect("the skim's C word");
+        let c2 = b
+            .iter()
+            .position(|l| *l == "C002")
+            .expect("the skim's C word");
         assert_eq!(b[c2 - 1], words[1], "{}", out.program);
     }
 }
@@ -130,10 +157,18 @@ fn a_stated_skim_flushing_posts_its_t_word_before_the_skims_c_word() {
 fn the_next_sections_rough_cut_selects_the_rough_flushing_again() {
     let mut stream = skimmed("Punch1");
     stream.extend(skimmed("Punch2"));
-    let out = run(SODICK, &machine(json!({ "flushing": "high", "skim_flushing": "low" })), &stream);
+    let out = run(
+        SODICK,
+        &machine(json!({ "flushing": "high", "skim_flushing": "low" })),
+        &stream,
+    );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let b = body(&out);
-    let t: Vec<&str> = b.iter().copied().filter(|l| *l == "T84" || *l == "T85").collect();
+    let t: Vec<&str> = b
+        .iter()
+        .copied()
+        .filter(|l| *l == "T84" || *l == "T85")
+        .collect();
     assert_eq!(t, ["T84", "T85", "T84", "T85"], "{}", out.program);
 }
 
@@ -141,17 +176,41 @@ fn the_next_sections_rough_cut_selects_the_rough_flushing_again() {
 /// programmed, the skim's is not stated - and the skim is refused by name.
 #[test]
 fn a_skim_on_a_machine_that_states_only_the_rough_flushing_is_refused_by_name() {
-    let out = run(SODICK, &machine(json!({ "flushing": "high" })), &skimmed("Punch1"));
-    let why = out.warnings.iter().find(|w| w.contains("edm.skim_flushing")).unwrap_or_else(|| panic!("{:?}", out.warnings));
-    assert!(why.contains("Punch1") && why.contains("Synthetic wire") && why.contains("edm.flushing"), "{why}");
+    let out = run(
+        SODICK,
+        &machine(json!({ "flushing": "high" })),
+        &skimmed("Punch1"),
+    );
+    let why = out
+        .warnings
+        .iter()
+        .find(|w| w.contains("edm.skim_flushing"))
+        .unwrap_or_else(|| panic!("{:?}", out.warnings));
+    assert!(
+        why.contains("Punch1") && why.contains("Synthetic wire") && why.contains("edm.flushing"),
+        "{why}"
+    );
     let b = body(&out);
-    assert!(!b.contains(&"C002") && !b.contains(&"G01 X-20.5 Y0."), "no word of the refused skim:\n{}", out.program);
+    assert!(
+        !b.contains(&"C002") && !b.contains(&"G01 X-20.5 Y0."),
+        "no word of the refused skim:\n{}",
+        out.program
+    );
 
     // Without a skim the same machine posts as before (#1499).
-    let rough: Vec<Record> = skimmed("Punch1").into_iter().enumerate().filter(|(i, _)| !(7..=9).contains(i)).map(|(_, r)| r).collect();
+    let rough: Vec<Record> = skimmed("Punch1")
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !(7..=9).contains(i))
+        .map(|(_, r)| r)
+        .collect();
     let out = run(SODICK, &machine(json!({ "flushing": "high" })), &rough);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(body(&out).contains(&"T84") && !body(&out).contains(&"C002"), "{}", out.program);
+    assert!(
+        body(&out).contains(&"T84") && !body(&out).contains(&"C002"),
+        "{}",
+        out.program
+    );
 }
 
 /// A skim flushing without the rough flushing would leave the skim's word
@@ -159,15 +218,36 @@ fn a_skim_on_a_machine_that_states_only_the_rough_flushing_is_refused_by_name() 
 #[test]
 fn a_skim_flushing_without_the_rough_flushing_or_an_unknown_word_is_refused_and_nothing_is_cut() {
     let cases = [
-        (json!({ "skim_flushing": "low" }), "edm.skim_flushing is stated without edm.flushing"),
-        (json!({ "flushing": "high", "skim_flushing": "medium" }), "edm.skim_flushing \"medium\" is not high or low"),
-        (json!({ "flushing": "high", "skim_flushing": true }), "edm.skim_flushing true is not high or low"),
+        (
+            json!({ "skim_flushing": "low" }),
+            "edm.skim_flushing is stated without edm.flushing",
+        ),
+        (
+            json!({ "flushing": "high", "skim_flushing": "medium" }),
+            "edm.skim_flushing \"medium\" is not high or low",
+        ),
+        (
+            json!({ "flushing": "high", "skim_flushing": true }),
+            "edm.skim_flushing true is not high or low",
+        ),
     ];
     for (edm, why) in cases {
         let out = run(SODICK, &machine(edm.clone()), &skimmed("Punch1"));
-        assert!(out.warnings.iter().any(|w| w.contains(why) && w.contains("Synthetic wire")), "{edm}: {:?}", out.warnings);
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.contains(why) && w.contains("Synthetic wire")),
+            "{edm}: {:?}",
+            out.warnings
+        );
         for word in ["T91", "C001", "C002", "G01", "G00", "T84", "T85"] {
-            assert!(!body(&out).iter().any(|l| l.split_whitespace().any(|w| w == word)), "{edm}: {word}\n{}", out.program);
+            assert!(
+                !body(&out)
+                    .iter()
+                    .any(|l| l.split_whitespace().any(|w| w == word)),
+                "{edm}: {word}\n{}",
+                out.program
+            );
         }
     }
 }
@@ -180,12 +260,29 @@ fn unstated_flushing_posts_a_skim_as_before() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(
         body(&out),
-        ["G21", "G90", "G54", "G40 G00 X-30. Y0.", "T91", "C001", "G01 X-20. Y0.", "G01 X-30. Y0.", "C002", "G01 X-20.5 Y0.", "G01 X-30. Y0.", "T90", "M02"],
+        [
+            "G21",
+            "G90",
+            "G54",
+            "G40 G00 X-30. Y0.",
+            "T91",
+            "C001",
+            "G01 X-20. Y0.",
+            "G01 X-30. Y0.",
+            "C002",
+            "G01 X-20.5 Y0.",
+            "G01 X-30. Y0.",
+            "T90",
+            "M02"
+        ],
         "{}",
         out.program
     );
     let n = notes(&out);
-    assert!(n.contains(&"(TANK FILL AND FLUSHING ARE NOT PROGRAMMED - SET THEM AT THE CONTROL)"), "{n:?}");
+    assert!(
+        n.contains(&"(TANK FILL AND FLUSHING ARE NOT PROGRAMMED - SET THEM AT THE CONTROL)"),
+        "{n:?}"
+    );
     assert!(!n.iter().any(|l| l.contains("SKIM PASS")), "{n:?}");
 }
 
@@ -196,7 +293,20 @@ fn the_generic_wire_post_notes_a_stated_skim_flushing_it_does_not_program() {
     let stated = machine(json!({ "flushing": "high", "skim_flushing": "low", "codes": codes }));
     let out = run(WIRE_ISO, &stated, &skimmed("Punch1"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(notes(&out).contains(&"(SKIM FLUSHING LOW IS STATED BUT NOT PROGRAMMED - SET IT AT THE CONTROL)"), "{}", out.program);
-    let plain = run(WIRE_ISO, &machine(json!({ "flushing": "high", "codes": codes })), &skimmed("Punch1"));
-    assert!(!plain.program.contains("SKIM FLUSHING"), "{}", plain.program);
+    assert!(
+        notes(&out)
+            .contains(&"(SKIM FLUSHING LOW IS STATED BUT NOT PROGRAMMED - SET IT AT THE CONTROL)"),
+        "{}",
+        out.program
+    );
+    let plain = run(
+        WIRE_ISO,
+        &machine(json!({ "flushing": "high", "codes": codes })),
+        &skimmed("Punch1"),
+    );
+    assert!(
+        !plain.program.contains("SKIM FLUSHING"),
+        "{}",
+        plain.program
+    );
 }

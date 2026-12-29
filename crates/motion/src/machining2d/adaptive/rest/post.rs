@@ -22,7 +22,12 @@ use super::stock::RestStock;
 /// pass can cut within the optimal load (#3696).
 pub const REST_HELD_BACK_NOTE_PREFIX: &str = "rest Adaptive leaves ";
 
-pub(super) fn post(p: &PocketParams, levels: &[(f64, usize)], plans: &[(Region, LevelPlan)], stock: &RestStock) -> Toolpath {
+pub(super) fn post(
+    p: &PocketParams,
+    levels: &[(f64, usize)],
+    plans: &[(Region, LevelPlan)],
+    stock: &RestStock,
+) -> Toolpath {
     let clearance = p.clearance_z;
     let hop = p.retract_z.unwrap_or(clearance).min(clearance);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, clearance));
@@ -33,7 +38,9 @@ pub(super) fn post(p: &PocketParams, levels: &[(f64, usize)], plans: &[(Region, 
     ));
     let mut said: Vec<usize> = Vec::new();
     for &(z, at) in levels {
-        let Some((_, plan)) = plans.get(at) else { continue };
+        let Some((_, plan)) = plans.get(at) else {
+            continue;
+        };
         if !said.contains(&at) && !plan.chains.is_empty() {
             said.push(at);
             b.note(format!(
@@ -54,16 +61,24 @@ pub(super) fn post(p: &PocketParams, levels: &[(f64, usize)], plans: &[(Region, 
             ));
         }
         for (ci, chain) in plan.chains.iter().enumerate() {
-            let Some((e, rest)) = chain.split_first() else { continue };
+            let Some((e, rest)) = chain.split_first() else {
+                continue;
+            };
             // A depth is reached over the clearance plane, a chain of
             // the same depth over the retract plane.
             let cur = b.at();
             let travel = cur.z.max(if ci == 0 { clearance } else { hop });
             b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, travel), None);
             b.push(MoveKind::Rapid, Point3::new(e.x, e.y, travel), None);
-            let above = (p.top_z + p.links.approach.plunge_height.max(0.0)).min(travel).max(z);
+            let above = (p.top_z + p.links.approach.plunge_height.max(0.0))
+                .min(travel)
+                .max(z);
             b.push(MoveKind::Rapid, Point3::new(e.x, e.y, above), None);
-            b.push(MoveKind::Plunge, Point3::new(e.x, e.y, z), Some(p.plunge_feed));
+            b.push(
+                MoveKind::Plunge,
+                Point3::new(e.x, e.y, z),
+                Some(p.plunge_feed),
+            );
             for q in rest {
                 b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(p.feed));
             }
@@ -80,9 +95,15 @@ pub(super) fn post(p: &PocketParams, levels: &[(f64, usize)], plans: &[(Region, 
 #[must_use]
 pub fn rest_held_back_move(path: &Toolpath) -> Option<(usize, f64)> {
     for note in &path.notes {
-        let Some(rest) = note.strip_prefix(REST_HELD_BACK_NOTE_PREFIX) else { continue };
-        let Some((area_str, tail)) = rest.split_once(" mm2 of rest material") else { continue };
-        let Ok(area_mm2) = area_str.trim().parse::<f64>() else { continue };
+        let Some(rest) = note.strip_prefix(REST_HELD_BACK_NOTE_PREFIX) else {
+            continue;
+        };
+        let Some((area_str, tail)) = rest.split_once(" mm2 of rest material") else {
+            continue;
+        };
+        let Ok(area_mm2) = area_str.trim().parse::<f64>() else {
+            continue;
+        };
         if !area_mm2.is_finite() {
             continue;
         }

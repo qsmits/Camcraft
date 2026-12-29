@@ -61,7 +61,9 @@ fn wall() -> Vec<Triangle> {
 /// picked closed loop as the resolver hands it over, #7381).
 fn rim(z: f64) -> Vec<Point3> {
     let s = section();
-    (0..=s.len()).map(|j| p3(s[j % s.len()].0, s[j % s.len()].1, z)).collect()
+    (0..=s.len())
+        .map(|j| p3(s[j % s.len()].0, s[j % s.len()].1, z))
+        .collect()
 }
 
 fn run(chains: &[Vec<Point3>], style: RotaryLinkStyle) -> Toolpath {
@@ -106,7 +108,14 @@ fn digest(path: &Toolpath) -> u64 {
         }
     };
     for m in &path.moves {
-        let p = |q: Point3| format!("{:.6},{:.6},{:.6}", lattice(q.x), lattice(q.y), lattice(q.z));
+        let p = |q: Point3| {
+            format!(
+                "{:.6},{:.6},{:.6}",
+                lattice(q.x),
+                lattice(q.y),
+                lattice(q.z)
+            )
+        };
         eat(format!("{:?}", m.kind));
         eat(p(m.from));
         eat(p(m.to));
@@ -126,11 +135,23 @@ fn a_full_band_spiral_reaches_both_guides() {
     no_gouge(&path, &wall(), 3.0);
     no_swept_gouge(&path, &wall(), 3.0);
     let count = |k: MoveKind| path.moves.iter().filter(|m| m.kind == k).count();
-    assert_eq!(count(MoveKind::Plunge), 1, "the band re-entered: {:?}", path.notes);
-    assert_eq!(count(MoveKind::Rapid), 1, "the band indexed mid-pass: {:?}", path.notes);
+    assert_eq!(
+        count(MoveKind::Plunge),
+        1,
+        "the band re-entered: {:?}",
+        path.notes
+    );
+    assert_eq!(
+        count(MoveKind::Rapid),
+        1,
+        "the band indexed mid-pass: {:?}",
+        path.notes
+    );
     assert!(
-        path.notes.iter().any(|n| n.contains("one continuous spiral of 8 revolutions")
-            && n.ends_with(", closed by a ring on each edge")),
+        path.notes
+            .iter()
+            .any(|n| n.contains("one continuous spiral of 8 revolutions")
+                && n.ends_with(", closed by a ring on each edge")),
         "the full band did not take the spiral: {:?}",
         path.notes
     );
@@ -144,7 +165,10 @@ fn a_full_band_spiral_reaches_both_guides() {
             .filter(|(_, d)| **d > 0.5 * STEP)
             .map(|(i, d)| format!("{} deg: {d:.2}", i * 5))
             .collect();
-        assert!(far.is_empty(), "the {edge} guide stands off the cut: {far:?}");
+        assert!(
+            far.is_empty(),
+            "the {edge} guide stands off the cut: {far:?}"
+        );
     }
 }
 
@@ -160,8 +184,16 @@ fn the_lap_link_and_open_bands_are_the_programs_before_the_rings() {
     // An open band - half rings on a round wall - takes the pass family
     // under the Spiral link.
     let half = |z: f64| ring(180, 10.0, z)[..=90].to_vec();
-    let open = run_on(&[half(0.0), half(Z1)], &prism(180, 10.0, 0.0, Z1), RotaryLinkStyle::Spiral);
-    assert!(!open.notes.iter().any(|n| n.contains("continuous spiral")), "{:?}", open.notes);
+    let open = run_on(
+        &[half(0.0), half(Z1)],
+        &prism(180, 10.0, 0.0, Z1),
+        RotaryLinkStyle::Spiral,
+    );
+    assert!(
+        !open.notes.iter().any(|n| n.contains("continuous spiral")),
+        "{:?}",
+        open.notes
+    );
     let open = digest(&open);
     // Read off the kernel without the rings (main 7a30cf27a; the Lap value
     // moved with #7278's pose-turn chord split, the open one did not).
@@ -169,5 +201,9 @@ fn the_lap_link_and_open_bands_are_the_programs_before_the_rings() {
     // nothing else: with the law off (`Basis::flats` none) this tree
     // still reads 0xc5065c8dd012cced, the value of main 83aab041c. The
     // open band is a round wall - no flat, the same program.
-    assert_eq!((lap, open), (0xf02ca7f3fc906eb7, 0xda6dab59cdc16899), "a program moved: {lap:#x} {open:#x}");
+    assert_eq!(
+        (lap, open),
+        (0xf02ca7f3fc906eb7, 0xda6dab59cdc16899),
+        "a program moved: {lap:#x} {open:#x}"
+    );
 }

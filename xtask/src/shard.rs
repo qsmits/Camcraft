@@ -73,24 +73,38 @@ pub fn whole_steps<'a>(names: impl IntoIterator<Item = &'a str>) -> usize {
             None => whole = whole.saturating_add(1),
         }
     }
-    whole.saturating_add(parts.iter().filter(|((_, n), seen)| seen.len() == *n).count())
+    whole.saturating_add(
+        parts
+            .iter()
+            .filter(|((_, n), seen)| seen.len() == *n)
+            .count(),
+    )
 }
 
 /// True for a step that can be split: one cargo `test` of one `--lib` or `--test <name>` target, whose
 /// libtest args are only `--test-threads=`, `--ignored` and `--skip <name>`. A step with a filter of its
 /// own, a known-fail check, a UI step, a build or a site step is never split.
 pub fn eligible(s: &Step) -> bool {
-    if s.in_ui || s.expect_fail.is_some() || s.site.is_some() || s.args.first().is_none_or(|a| a != "test") {
+    if s.in_ui
+        || s.expect_fail.is_some()
+        || s.site.is_some()
+        || s.args.first().is_none_or(|a| a != "test")
+    {
         return false;
     }
-    let Some(split) = s.args.iter().position(|a| a == "--") else { return false };
+    let Some(split) = s.args.iter().position(|a| a == "--") else {
+        return false;
+    };
     let (cargo, libtest) = (&s.args[..split], &s.args[split + 1..]);
-    if cargo.iter().any(|a| a == "--no-run") || !cargo.iter().any(|a| a == "--lib" || a == "--test") {
+    if cargo.iter().any(|a| a == "--no-run") || !cargo.iter().any(|a| a == "--lib" || a == "--test")
+    {
         return false;
     }
     let mut it = libtest.iter();
     while let Some(a) = it.next() {
-        let known = a.starts_with("--test-threads=") || a == "--ignored" || (a == "--skip" && it.next().is_some());
+        let known = a.starts_with("--test-threads=")
+            || a == "--ignored"
+            || (a == "--skip" && it.next().is_some());
         if !known {
             return false;
         }
@@ -112,13 +126,19 @@ pub fn parse_list(text: &str) -> Result<Vec<String>, String> {
         }
     }
     let &[(tests, benches)] = summary.as_slice() else {
-        return Err(format!("`--list` printed {} summary line(s), not one", summary.len()));
+        return Err(format!(
+            "`--list` printed {} summary line(s), not one",
+            summary.len()
+        ));
     };
     if benches != 0 {
         return Err(format!("`--list` names {benches} benchmark(s)"));
     }
     if tests != names.len() {
-        return Err(format!("`--list` names {} test(s), its summary says {tests}", names.len()));
+        return Err(format!(
+            "`--list` names {} test(s), its summary says {tests}",
+            names.len()
+        ));
     }
     let unique: BTreeSet<&str> = names.iter().map(String::as_str).collect();
     if unique.len() != names.len() {
@@ -141,13 +161,18 @@ fn summary_counts(line: &str) -> Option<(usize, usize)> {
 /// in each shard when the tests are few, else no more than the lanes and than `secs / SHARD_SECS` (two or
 /// more). Less than 2 means that the step is not split.
 pub fn count(tests: usize, lanes: usize, secs: u64) -> usize {
-    let by_time = usize::try_from(secs / SHARD_SECS).unwrap_or(usize::MAX).max(2);
+    let by_time = usize::try_from(secs / SHARD_SECS)
+        .unwrap_or(usize::MAX)
+        .max(2);
     tests.min(lanes).min(by_time)
 }
 
 /// The characters that `names` add to a command line: each name and one separator.
 pub fn name_chars(names: &[String]) -> usize {
-    names.iter().map(|n| n.len().saturating_add(1)).fold(0, usize::saturating_add)
+    names
+        .iter()
+        .map(|n| n.len().saturating_add(1))
+        .fold(0, usize::saturating_add)
 }
 
 /// `names` dealt in turn into `n` shards (the listed order is by name, so the tests of one module spread
@@ -225,15 +250,22 @@ pub fn names_of(step: &Step) -> &[String] {
     if base_of(&step.name).is_none() {
         return &[];
     }
-    let at = step.args.iter().position(|a| a == "--exact").map_or(step.args.len(), |i| i + 1);
+    let at = step
+        .args
+        .iter()
+        .position(|a| a == "--exact")
+        .map_or(step.args.len(), |i| i + 1);
     &step.args[at..]
 }
 
 /// `args` as the gate prints them. The names after `--exact` of a shard can be 16 KB: the line shows the
 /// first one and the count of the others. The step log has a result line for each name.
 pub fn shown(args: &[String]) -> String {
-    let Some(at) = args.iter().position(|a| a == "--exact") else { return args.join(" ") };
-    let (names, flags): (Vec<&String>, Vec<&String>) = args[at + 1..].iter().partition(|a| !a.starts_with("--"));
+    let Some(at) = args.iter().position(|a| a == "--exact") else {
+        return args.join(" ");
+    };
+    let (names, flags): (Vec<&String>, Vec<&String>) =
+        args[at + 1..].iter().partition(|a| !a.starts_with("--"));
     if names.len() < 3 {
         return args.join(" ");
     }
@@ -250,9 +282,15 @@ pub fn shown(args: &[String]) -> String {
 pub fn unrun(step: &Step, text: &str) -> Vec<String> {
     let mut ran: BTreeSet<&str> = BTreeSet::new();
     for l in text.lines() {
-        let Some(rest) = l.strip_prefix("test ") else { continue };
+        let Some(rest) = l.strip_prefix("test ") else {
+            continue;
+        };
         let name = rest.split_once(" ... ").map(|x| x.0).unwrap_or("");
         ran.insert(name.strip_suffix(" - should panic").unwrap_or(name));
     }
-    names_of(step).iter().filter(|n| !ran.contains(n.as_str())).cloned().collect()
+    names_of(step)
+        .iter()
+        .filter(|n| !ran.contains(n.as_str()))
+        .cloned()
+        .collect()
 }

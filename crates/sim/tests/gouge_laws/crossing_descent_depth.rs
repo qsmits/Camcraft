@@ -16,7 +16,10 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{DESCENT_DEPTH_TOL, crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+use camcraft_sim::verify::{
+    DESCENT_DEPTH_TOL, crossed_pairs, crossed_pairs_all, verify_crossed_pairs,
+    verify_crossed_pairs_all,
+};
 
 fn feed(a: Point3, b: Point3) -> Move {
     Move::new(MoveKind::Feed, a, b, Some(400.0))
@@ -25,11 +28,26 @@ fn feed(a: Point3, b: Point3) -> Move {
 /// The pairs, the same for the generators' exact law and the verifier's
 /// (no joint here for the #7035 rule to read), bucketed and all-pairs.
 fn pairs(moves: Vec<Move>) -> Vec<[usize; 2]> {
-    let t = Toolpath { moves, ..Toolpath::default() };
+    let t = Toolpath {
+        moves,
+        ..Toolpath::default()
+    };
     let all = crossed_pairs_all(&t, 0.01);
-    assert_eq!(crossed_pairs(&t, 0.01), all, "the bucketed law and the reference agree");
-    assert_eq!(verify_crossed_pairs(&t, 0.01), all, "the verifier reads the pair the same");
-    assert_eq!(verify_crossed_pairs_all(&t, 0.01), all, "the verifier's reference too");
+    assert_eq!(
+        crossed_pairs(&t, 0.01),
+        all,
+        "the bucketed law and the reference agree"
+    );
+    assert_eq!(
+        verify_crossed_pairs(&t, 0.01),
+        all,
+        "the verifier reads the pair the same"
+    );
+    assert_eq!(
+        verify_crossed_pairs_all(&t, 0.01),
+        all,
+        "the verifier's reference too"
+    );
     all
 }
 
@@ -37,7 +55,10 @@ fn pairs(moves: Vec<Move>) -> Vec<[usize; 2]> {
 /// it at y 0 descending from `z0` by 0.002 - the shape of the #7122 pair.
 fn ramp_and_cross(z0: f64) -> Vec<Move> {
     vec![
-        feed(Point3::new(-1.0, 0.0, z0), Point3::new(1.0, 0.0, z0 - 0.002)),
+        feed(
+            Point3::new(-1.0, 0.0, z0),
+            Point3::new(1.0, 0.0, z0 - 0.002),
+        ),
         feed(Point3::new(0.0, 3.0, 9.87), Point3::new(0.0, -3.0, 9.52)),
     ]
 }
@@ -62,7 +83,10 @@ fn descents_that_meet_at_one_depth_still_cross() {
     assert_eq!(pairs(at(0.9 * DESCENT_DEPTH_TOL)), vec![[0, 1]]);
     assert_eq!(pairs(at(-0.9 * DESCENT_DEPTH_TOL)), vec![[0, 1]]);
     assert_eq!(pairs(at(1.1 * DESCENT_DEPTH_TOL)), Vec::<[usize; 2]>::new());
-    assert_eq!(pairs(at(-1.1 * DESCENT_DEPTH_TOL)), Vec::<[usize; 2]>::new());
+    assert_eq!(
+        pairs(at(-1.1 * DESCENT_DEPTH_TOL)),
+        Vec::<[usize; 2]>::new()
+    );
 }
 
 #[test]
@@ -73,7 +97,10 @@ fn near_parallel_descents_keep_the_band_reading() {
     let moves = vec![
         feed(Point3::new(0.0, -10.0, 9.9), Point3::new(0.0, 10.0, 9.5)),
         // Passes y 0 at 9.56, the first leg there at 9.7.
-        feed(Point3::new(-10.0 * s, -10.0, 9.52), Point3::new(10.0 * s, 10.0, 9.6)),
+        feed(
+            Point3::new(-10.0 * s, -10.0, 9.52),
+            Point3::new(10.0 * s, 10.0, 9.6),
+        ),
     ];
     assert_eq!(pairs(moves), vec![[0, 1]]);
 }
@@ -102,11 +129,21 @@ fn a_one_chord_descending_arc_reads_its_depth_where_it_meets_a_leg() {
     // 9.6. At the meeting point the arc is half way round, at 9.7, 0.095
     // above the leg: no crossing (#8220; before, the band rule held it).
     let y = 9999f64.sqrt() - 100.0;
-    let arc = feed(Point3::new(-1.0, y, 9.9), Point3::new(1.0, y, 9.5)).with_arc(Point2::new(0.0, -100.0), false);
+    let arc = feed(Point3::new(-1.0, y, 9.9), Point3::new(1.0, y, 9.5))
+        .with_arc(Point2::new(0.0, -100.0), false);
     assert_eq!(arc.chords(0.01).len(), 1, "the arc fits in one chord");
-    let moves = vec![arc, feed(Point3::new(0.0, 3.0, 9.61), Point3::new(0.0, -3.0, 9.6))];
+    let moves = vec![
+        arc,
+        feed(Point3::new(0.0, 3.0, 9.61), Point3::new(0.0, -3.0, 9.6)),
+    ];
     assert_eq!(pairs(moves), Vec::<[usize; 2]>::new());
     // The same leg at the arc's depth there still crosses.
-    let moves = vec![arc, feed(Point3::new(0.0, 3.0, 9.7015), Point3::new(0.0, -3.0, 9.6985))];
+    let moves = vec![
+        arc,
+        feed(
+            Point3::new(0.0, 3.0, 9.7015),
+            Point3::new(0.0, -3.0, 9.6985),
+        ),
+    ];
     assert_eq!(pairs(moves), vec![[0, 1]]);
 }

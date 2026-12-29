@@ -66,9 +66,14 @@ pub fn effective(world: &World, declared: Option<&str>) -> Result<Option<Mount>,
             "setup '{name}' states a trunnion pivot or work datum, but no machine is mounted - mount its AC trunnion machine, or clear them"
         ));
     };
-    trunnion_mount::mount_of(&machine, pivot, datum.unwrap_or(WorkDatum::CPlatter), WCS_OFFSET)
-        .map(Some)
-        .map_err(|why| format!("setup '{name}': {why}"))
+    trunnion_mount::mount_of(
+        &machine,
+        pivot,
+        datum.unwrap_or(WorkDatum::CPlatter),
+        WCS_OFFSET,
+    )
+    .map(Some)
+    .map_err(|why| format!("setup '{name}': {why}"))
 }
 
 /// The posted zero's shift from the part WCS at A = C = 0, mm.
@@ -100,7 +105,11 @@ pub(crate) fn datum_shift(world: &World, declared: Option<&str>) -> Result<[f64;
 ///
 /// # Errors
 /// As [`effective`].
-pub fn insert(world: &World, declared: Option<&str>, records: &mut Vec<Record>) -> Result<(), String> {
+pub fn insert(
+    world: &World,
+    declared: Option<&str>,
+    records: &mut Vec<Record>,
+) -> Result<(), String> {
     if let Some(mount) = effective(world, declared)? {
         trunnion_mount::insert(records, &mount);
     }

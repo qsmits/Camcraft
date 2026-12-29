@@ -13,16 +13,16 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use camcraft_app::mcp::Server;
-use camcraft_app::operation::{seed_params, HeightReference, OpParams, OpType};
+use camcraft_app::operation::{HeightReference, OpParams, OpType, seed_params};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 // #9631: the start feeds of each turning kind, in the posted text.
-#[path = "feed_per_turn.rs"]
-mod feed_per_turn;
 #[path = "feed_only_lower.rs"]
 mod feed_only_lower;
+#[path = "feed_per_turn.rs"]
+mod feed_per_turn;
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
@@ -33,7 +33,11 @@ fn tmp_dir(tag: &str) -> PathBuf {
 }
 
 fn repo(rel: &str) -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel).display().to_string()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
+        .display()
+        .to_string()
 }
 
 /// A plain bar r `r`, z 0..`h`, as ASCII STL: the meridian
@@ -71,7 +75,10 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
+        let mut c = Self {
+            server: Server::new(),
+            next: 1,
+        };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -86,9 +93,16 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -105,13 +119,25 @@ fn facing_job(dir: &Path, part_h: f64, stock_h: f64) -> Client {
     let stl = dir.join("cyl.stl");
     write_bar_stl(&stl, 10.0, part_h);
     let mut c = Client::new();
-    c.ok("load_machine", json!({ "path": repo("assets/machines/lathe.mch") }));
+    c.ok(
+        "load_machine",
+        json!({ "path": repo("assets/machines/lathe.mch") }),
+    );
     // #8606: verify judges the post of the document too.
-    c.ok("select_post", json!({ "post": repo("assets/posts/fanuc-lathe.cps") }));
+    c.ok(
+        "select_post",
+        json!({ "post": repo("assets/posts/fanuc-lathe.cps") }),
+    );
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "cylinder": { "diameter": 20.0, "height": stock_h } }));
+    c.ok(
+        "set_stock",
+        json!({ "cylinder": { "diameter": 20.0, "height": stock_h } }),
+    );
     c.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
-    c.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1", "source": "cyl" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1", "source": "cyl" }),
+    );
     c
 }
 
@@ -120,19 +146,31 @@ fn a_seeded_facing_faces_the_allowance_not_the_part() {
     let dir = tmp_dir("allowance");
     let mut c = facing_job(&dir, 48.0, 50.0);
     let generated = c.ok("generate", json!({ "name": "F1" }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
 
     let ver = c.ok("verify", json!({}));
-    assert_eq!(ver["findings"], json!([]), "no gouge, no rapid in stock: {ver}");
+    assert_eq!(
+        ver["findings"],
+        json!([]),
+        "no gouge, no rapid in stock: {ver}"
+    );
     assert_eq!(ver["ok"], json!(true), "{ver}");
 
     let nc = dir.join("f1.nc");
-    c.ok("post", json!({ "post": repo("assets/posts/fanuc-lathe.cps"), "output": nc.display().to_string() }));
+    c.ok(
+        "post",
+        json!({ "post": repo("assets/posts/fanuc-lathe.cps"), "output": nc.display().to_string() }),
+    );
     let text = std::fs::read_to_string(&nc).expect("posted");
     // The passes cross the axis (X negative); every Z the program cuts
     // at stands on the 48..50 ladder, never inside the part.
     let z_of = |l: &str| {
-        l.split_whitespace().find_map(|w| w.strip_prefix('Z').and_then(|v| v.parse::<f64>().ok()))
+        l.split_whitespace()
+            .find_map(|w| w.strip_prefix('Z').and_then(|v| v.parse::<f64>().ok()))
     };
     // A pass is the feed that crosses the axis: `G01 X-1.6 Z..`.
     let passes: Vec<f64> = text
@@ -143,7 +181,11 @@ fn a_seeded_facing_faces_the_allowance_not_the_part() {
     // #2004: the stock end is Z50, so a pass with its nose tip at Z50
     // cuts air (decision 2004 item 5). Four passes take the 2 mm
     // allowance, each bite one stepdown, the last on the part at Z48.
-    assert_eq!(passes, vec![49.5, 49.0, 48.5, 48.0], "four passes Z49.5 down to Z48:\n{text}");
+    assert_eq!(
+        passes,
+        vec![49.5, 49.0, 48.5, 48.0],
+        "four passes Z49.5 down to Z48:\n{text}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -153,7 +195,10 @@ fn a_seeded_facing_on_a_part_at_length_reports_nothing_to_face() {
     let mut c = facing_job(&dir, 48.0, 48.0);
     let (err, body) = c.call("generate", json!({ "name": "F1" }));
     let said = body.to_string();
-    assert!(said.contains("nothing to face"), "the at-length part says so (err={err}): {said}");
+    assert!(
+        said.contains("nothing to face"),
+        "the at-length part says so (err={err}): {said}"
+    );
     assert!(err, "no path stands for an at-length part: {said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -162,11 +207,20 @@ fn a_seeded_facing_on_a_part_at_length_reports_nothing_to_face() {
 fn the_facing_seed_runs_from_the_stock_top_to_the_part_top() {
     // seed_params is the MCP add_operation's seed; the GUI quick-add
     // retypes the same Face draft (pinned in crates/ui operations.rs).
-    let OpParams::Facing { top_z, bottom_z, .. } = seed_params(OpType::Facing.ordinal()) else {
+    let OpParams::Facing {
+        top_z, bottom_z, ..
+    } = seed_params(OpType::Facing.ordinal())
+    else {
         panic!("the Facing row seeds a Facing");
     };
-    assert_eq!((top_z.reference, top_z.offset), (HeightReference::TopOfStock, 0.0));
-    assert_eq!((bottom_z.reference, bottom_z.offset), (HeightReference::TopOfModel, 0.0));
+    assert_eq!(
+        (top_z.reference, top_z.offset),
+        (HeightReference::TopOfStock, 0.0)
+    );
+    assert_eq!(
+        (bottom_z.reference, bottom_z.offset),
+        (HeightReference::TopOfModel, 0.0)
+    );
 }
 
 /// Edit `F1`'s window to Fixed `top` / `bottom` over the MCP
@@ -201,9 +255,15 @@ fn an_inverted_facing_window_is_refused_at_the_door() {
     let stl = short.join("cyl.stl");
     write_bar_stl(&stl, 10.0, 48.0);
     let mut s = Client::new();
-    s.ok("load_machine", json!({ "path": repo("assets/machines/lathe.mch") }));
+    s.ok(
+        "load_machine",
+        json!({ "path": repo("assets/machines/lathe.mch") }),
+    );
     s.ok("import_model", json!({ "path": stl.display().to_string() }));
-    s.ok("set_stock", json!({ "cylinder": { "diameter": 20.0, "height": 46.0 } }));
+    s.ok(
+        "set_stock",
+        json!({ "cylinder": { "diameter": 20.0, "height": 46.0 } }),
+    );
     s.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
     let (err, body) = s.call(
         "add_operation",
@@ -246,13 +306,26 @@ fn face_with_catalog_insert_posts_on_tormach_15l_without_rpm_limit_problem() {
     let stl = dir.join("cyl.stl");
     write_bar_stl(&stl, 10.0, 48.0);
     let mut c = Client::new();
-    c.ok("load_machine", json!({ "path": repo("assets/machines/tormach-15l-slant-pro.mch") }));
+    c.ok(
+        "load_machine",
+        json!({ "path": repo("assets/machines/tormach-15l-slant-pro.mch") }),
+    );
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "cylinder": { "diameter": 20.0, "height": 50.0 } }));
+    c.ok(
+        "set_stock",
+        json!({ "cylinder": { "diameter": 20.0, "height": 50.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
-    c.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1", "source": "cyl" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1", "source": "cyl" }),
+    );
     let generated = c.ok("generate", json!({ "name": "F1" }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     let nc = dir.join("f1.nc");
     let posted = c.ok("post", json!({ "post": repo("assets/posts/tormach-lathe.cps"), "output": nc.display().to_string() }));
     assert!(posted["path"].is_string(), "{posted}");

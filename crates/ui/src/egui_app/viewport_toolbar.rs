@@ -17,8 +17,16 @@ pub(crate) const MAX_ITEMS: usize = 12;
 
 /// The default set: view and orientation controls first (the standard
 /// views, the isometric, orbit, pan, zoom, fit to view).
-pub(crate) const DEFAULT: [Nav; 8] =
-    [Nav::Front, Nav::Top, Nav::Right, Nav::Iso, Nav::Orbit, Nav::Pan, Nav::Zoom, Nav::Frame];
+pub(crate) const DEFAULT: [Nav; 8] = [
+    Nav::Front,
+    Nav::Top,
+    Nav::Right,
+    Nav::Iso,
+    Nav::Orbit,
+    Nav::Pan,
+    Nav::Zoom,
+    Nav::Frame,
+];
 
 /// Every button a person may put on the bar, in the order the settings
 /// page offers them: views, then tools, then display, then job commands.
@@ -55,8 +63,17 @@ pub(in crate::egui_app) fn cmd_of(kind: Nav) -> Option<Cmd> {
         Nav::Generate => Some(Cmd::Run),
         Nav::Simulate => Some(Cmd::Simulate),
         Nav::Post => Some(Cmd::Post),
-        Nav::Front | Nav::Back | Nav::Left | Nav::Right | Nav::Top | Nav::Bottom | Nav::Iso | Nav::Wire
-        | Nav::Orbit | Nav::Pan | Nav::Zoom => Some(Cmd::Nav(kind)),
+        Nav::Front
+        | Nav::Back
+        | Nav::Left
+        | Nav::Right
+        | Nav::Top
+        | Nav::Bottom
+        | Nav::Iso
+        | Nav::Wire
+        | Nav::Orbit
+        | Nav::Pan
+        | Nav::Zoom => Some(Cmd::Nav(kind)),
         Nav::Display | Nav::Axes | Nav::PickThrough | Nav::Move | Nav::Rotate => None,
     }
 }
@@ -97,7 +114,9 @@ pub(crate) fn nav_of_id(id: &str) -> Option<Nav> {
 /// An explicit empty list is a choice and stays empty.
 #[must_use]
 pub(crate) fn items(state: &State) -> Vec<Nav> {
-    let Some(ids) = &state.viewport_toolbar else { return DEFAULT.to_vec() };
+    let Some(ids) = &state.viewport_toolbar else {
+        return DEFAULT.to_vec();
+    };
     let mut out: Vec<Nav> = Vec::new();
     for kind in ids.iter().filter_map(|id| nav_of_id(id)) {
         if !out.contains(&kind) && out.len() < MAX_ITEMS {
@@ -130,7 +149,12 @@ pub(crate) fn set(state: &mut State, list: &[Nav]) {
     state.viewport_toolbar = if list == DEFAULT {
         None
     } else {
-        Some(list.iter().filter_map(|k| id_of(*k)).map(str::to_owned).collect())
+        Some(
+            list.iter()
+                .filter_map(|k| id_of(*k))
+                .map(str::to_owned)
+                .collect(),
+        )
     };
     state.persist_prefs();
 }
@@ -140,7 +164,10 @@ pub(crate) fn set(state: &mut State, list: &[Nav]) {
 pub(crate) fn add(state: &mut State, kind: Nav) {
     let mut list = items(state);
     if !CATALOGUE.contains(&kind) || list.contains(&kind) {
-        *state.status = format!("{} is already on the toolbar", super::viewport_bar::label(kind));
+        *state.status = format!(
+            "{} is already on the toolbar",
+            super::viewport_bar::label(kind)
+        );
     } else if list.len() >= MAX_ITEMS {
         *state.status = format!("the toolbar holds {MAX_ITEMS} buttons - remove one first");
     } else {
@@ -159,8 +186,12 @@ pub(crate) fn remove(state: &mut State, kind: Nav) {
 /// Move `kind` one place left (`-1`) or right (`1`); the ends stay put.
 pub(crate) fn shift(state: &mut State, kind: Nav, by: isize) {
     let mut list = items(state);
-    let Some(at) = list.iter().position(|k| *k == kind) else { return };
-    let to = at.saturating_add_signed(by).min(list.len().saturating_sub(1));
+    let Some(at) = list.iter().position(|k| *k == kind) else {
+        return;
+    };
+    let to = at
+        .saturating_add_signed(by)
+        .min(list.len().saturating_sub(1));
     list.swap(at, to);
     set(state, &list);
 }

@@ -22,10 +22,25 @@ pub struct Shown {
 impl OpUi {
     /// The parameters to store for `params` on this page, and the feeds that nobody gave.
     pub(crate) fn stored_form(&self, mut params: OpParams) -> (OpParams, OpenFeeds) {
-        let (Some(shown), Some(now)) = (self.shown, pair(&params)) else { return (params, self.open) };
+        let (Some(shown), Some(now)) = (self.shown, pair(&params)) else {
+            return (params, self.open);
+        };
         let left = |open: bool, now: f64, runs: f64| open && now.to_bits() == runs.to_bits();
-        let open = OpenFeeds { feed: left(self.open.feed, now.0, shown.runs.0), plunge_feed: left(self.open.plunge_feed, now.1, shown.runs.1) };
-        put(&mut params, (if open.feed { shown.stored.0 } else { now.0 }, if open.plunge_feed { shown.stored.1 } else { now.1 }));
+        let open = OpenFeeds {
+            feed: left(self.open.feed, now.0, shown.runs.0),
+            plunge_feed: left(self.open.plunge_feed, now.1, shown.runs.1),
+        };
+        put(
+            &mut params,
+            (
+                if open.feed { shown.stored.0 } else { now.0 },
+                if open.plunge_feed {
+                    shown.stored.1
+                } else {
+                    now.1
+                },
+            ),
+        );
         (params, open)
     }
 
@@ -45,13 +60,25 @@ impl OpUi {
     /// text, as a field over the stored one takes it.
     pub(crate) fn give_feed_at(&mut self, at: usize, typed: f64) {
         let which = open_feeds::feed_at(&mut self.params, at);
-        let (Some(now), Some(shown), open) = (pair(&self.params), self.shown, self.to_store().1) else { return };
+        let (Some(now), Some(shown), open) = (pair(&self.params), self.shown, self.to_store().1)
+        else {
+            return;
+        };
         let given = |which: bool, open: bool, now: f64| if which && open { typed } else { now };
-        put(&mut self.params, (given(which.feed, open.feed, now.0), given(which.plunge_feed, open.plunge_feed, now.1)));
+        put(
+            &mut self.params,
+            (
+                given(which.feed, open.feed, now.0),
+                given(which.plunge_feed, open.plunge_feed, now.1),
+            ),
+        );
         // What is given is no more the number that runs for a mark.
         let left = open.without(which);
         self.shown = Some(Shown {
-            stored: (given(which.feed, open.feed, shown.stored.0), given(which.plunge_feed, open.plunge_feed, shown.stored.1)),
+            stored: (
+                given(which.feed, open.feed, shown.stored.0),
+                given(which.plunge_feed, open.plunge_feed, shown.stored.1),
+            ),
             ..shown
         });
         self.open = left;
@@ -61,22 +88,35 @@ impl OpUi {
 impl State {
     /// The fields of the operation `entity` as the document stores them.
     pub(crate) fn fields_of(&self, entity: &Entity) -> Option<Fields> {
-        Some(Fields::of(&model::stored_operation_of(&self.world, entity)?, open_feeds::of(&self.world, entity)))
+        Some(Fields::of(
+            &model::stored_operation_of(&self.world, entity)?,
+            open_feeds::of(&self.world, entity),
+        ))
     }
 
     pub(crate) fn stored_fields(&self, name: &str) -> Option<Fields> {
-        model::find_by_name(&self.world, name).filter(|_| !name.is_empty()).and_then(|e| self.fields_of(&e))
+        model::find_by_name(&self.world, name)
+            .filter(|_| !name.is_empty())
+            .and_then(|e| self.fields_of(&e))
     }
 
     /// The page shows the feeds that its draft runs, with its tool.
     pub(crate) fn show_running_feeds(&mut self) {
         self.op_ui.hide_running_feeds();
-        let (open, Some(stored)) = (self.op_ui.open, pair(&self.op_ui.params)) else { return };
+        let (open, Some(stored)) = (self.op_ui.open, pair(&self.op_ui.params)) else {
+            return;
+        };
         if !open.any() {
             return;
         }
         let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
-        open_feeds::lower(&self.world, &mut self.op_ui.params, open, &self.op_ui.tool, setup.as_deref());
+        open_feeds::lower(
+            &self.world,
+            &mut self.op_ui.params,
+            open,
+            &self.op_ui.tool,
+            setup.as_deref(),
+        );
         self.op_ui.shown = pair(&self.op_ui.params).map(|runs| Shown { stored, runs });
     }
 

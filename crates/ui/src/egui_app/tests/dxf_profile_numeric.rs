@@ -12,7 +12,8 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
     h.run();
     // #5962: under the kit's section headers the field can sit below the
     // pane's visible area; a user scrolls to it before the click.
-    h.get_by_role_and_label(egui::accesskit::Role::Label, "Profile X").scroll_to_me();
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Profile X")
+        .scroll_to_me();
     h.run();
     let bounds = h
         .get_by_role_and_label(egui::accesskit::Role::Label, "Profile X")
@@ -37,15 +38,27 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
             .and_then(|(e, _)| model::transform_of(w, &e))
             .and_then(sketch::face_placement)
     };
-    assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "typing waits for numeric commit");
+    assert_eq!(
+        at(&h),
+        Some((0.0, 0.0, 0.0)),
+        "typing waits for numeric commit"
+    );
     h.get_by_label("Place profile").scroll_to_me();
     h.run();
     h.get_by_label("Place profile").click();
     h.run();
-    assert_eq!(at(&h), Some((1.5, 0.0, 0.0)), "Place profile uses the pending text");
+    assert_eq!(
+        at(&h),
+        Some((1.5, 0.0, 0.0)),
+        "Place profile uses the pending text"
+    );
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run();
-    assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "one undo restores the placement");
+    assert_eq!(
+        at(&h),
+        Some((0.0, 0.0, 0.0)),
+        "one undo restores the placement"
+    );
 }
 
 #[test]
@@ -56,7 +69,10 @@ fn each_profile_field_is_named_by_its_row_label() {
     place(&mut h, bytes("plate.dxf", Some(4)), None);
     h.run();
     for label in ["Profile X", "Profile Y", "Profile angle (deg)"] {
-        let id = h.get_by_role_and_label(egui::accesskit::Role::Label, label).accesskit_node().id();
+        let id = h
+            .get_by_role_and_label(egui::accesskit::Role::Label, label)
+            .accesskit_node()
+            .id();
         let named = h
             .query_all_by_role(egui::accesskit::Role::SpinButton)
             .filter(|n| n.accesskit_node().labelled_by().any(|l| l.id() == id))
@@ -85,12 +101,22 @@ fn place_profile_in_inches_converts_typed_profile_x_to_mm() {
             .and_then(|(e, _)| model::transform_of(w, &e))
             .and_then(sketch::face_placement)
     };
-    assert_eq!(at(&h), Some((25.4, 0.0, 0.0)), "1 inch in Profile X stores 25.4 mm (status={})", h.state().state.status);
+    assert_eq!(
+        at(&h),
+        Some((25.4, 0.0, 0.0)),
+        "1 inch in Profile X stores 25.4 mm (status={})",
+        h.state().state.status
+    );
     assert!(
-        h.query_by_label("profile 'plate' extends 2.18 in (55.4 mm) off the stock top").is_some(),
+        h.query_by_label("profile 'plate' extends 2.18 in (55.4 mm) off the stock top")
+            .is_some(),
         "inch document also displays the off-stock warning on the Stock page"
     );
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run();
-    assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "one undo restores the placement");
+    assert_eq!(
+        at(&h),
+        Some((0.0, 0.0, 0.0)),
+        "one undo restores the placement"
+    );
 }

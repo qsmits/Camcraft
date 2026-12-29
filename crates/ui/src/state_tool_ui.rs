@@ -130,8 +130,10 @@ impl ToolUi {
                 ToolKind::FormMill => 22,
                 ToolKind::Laser => 23,
                 // #3573, #897: the reamer, the counterbore, the spot drill and the center drill append.
-                ToolKind::Reamer => 24, ToolKind::Counterbore => 25,
-                ToolKind::SpotDrill => 26, ToolKind::CenterDrill => 27,
+                ToolKind::Reamer => 24,
+                ToolKind::Counterbore => 25,
+                ToolKind::SpotDrill => 26,
+                ToolKind::CenterDrill => 27,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -158,8 +160,16 @@ impl ToolUi {
             part_number: t.catalog.part_number.clone().unwrap_or_default(),
             vendor: t.catalog.vendor.clone().unwrap_or_default(),
             coating: t.catalog.coating.clone().unwrap_or_default(),
-            helix_deg: t.catalog.helix_deg.map(|h| h.to_string()).unwrap_or_default(),
-            max_ramp_deg: t.catalog.max_ramp_deg.map(|a| a.to_string()).unwrap_or_default(),
+            helix_deg: t
+                .catalog
+                .helix_deg
+                .map(|h| h.to_string())
+                .unwrap_or_default(),
+            max_ramp_deg: t
+                .catalog
+                .max_ramp_deg
+                .map(|a| a.to_string())
+                .unwrap_or_default(),
             notes: t.catalog.notes.clone().unwrap_or_default(),
             cutting: t.cutting.clone(),
             turning: t.turning,
@@ -201,8 +211,10 @@ impl ToolUi {
             21 => ToolKind::Lollipop,
             22 => ToolKind::FormMill,
             23 => ToolKind::Laser,
-            24 => ToolKind::Reamer, 25 => ToolKind::Counterbore,
-            26 => ToolKind::SpotDrill, 27 => ToolKind::CenterDrill,
+            24 => ToolKind::Reamer,
+            25 => ToolKind::Counterbore,
+            26 => ToolKind::SpotDrill,
+            27 => ToolKind::CenterDrill,
             _ => ToolKind::EndMill,
         }
     }
@@ -212,7 +224,8 @@ impl ToolUi {
     #[must_use]
     pub fn catalog(&self) -> camcraft_app::catalog_fields::ToolCatalog {
         let some = |s: &str| Some(s.to_owned());
-        let num = |s: &str| (!s.trim().is_empty()).then(|| s.trim().parse::<f64>().unwrap_or(f64::NAN));
+        let num =
+            |s: &str| (!s.trim().is_empty()).then(|| s.trim().parse::<f64>().unwrap_or(f64::NAN));
         camcraft_app::catalog_fields::ToolCatalog {
             part_number: some(&self.part_number),
             vendor: some(&self.vendor),

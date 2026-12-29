@@ -12,7 +12,9 @@ use camcraft_app::units;
 use crate::state::{CommandKind, State};
 
 use super::fields::num_by;
-use super::fixture_profile_dialog::{axis_picker, extruded_points_editor, points, spun_points_editor};
+use super::fixture_profile_dialog::{
+    axis_picker, extruded_points_editor, points, spun_points_editor,
+};
 
 /// Render profile edit or STEP derive/export controls on fixture `name`'s row.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
@@ -36,7 +38,10 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let mut export_dxf = false;
 
     if let Some(step_src) = step {
-        ui.label(format!("STEP solid kept as source ({} bytes)", step_src.len()));
+        ui.label(format!(
+            "STEP solid kept as source ({} bytes)",
+            step_src.len()
+        ));
         if let Some(d) = state.profile_edits.get_mut(name) {
             ui.horizontal(|ui| {
                 if ui.small_button("Derive spun profile").clicked() {
@@ -50,14 +55,30 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
             });
             if let Some(ref p) = world_profile {
                 let summary = match p {
-                    FixtureProfile::Spun { points } => format!("Reference spun profile: {} pts", points.len()),
-                    FixtureProfile::Extruded { points, axis, depth } => {
-                        format!("Reference extruded profile ({}): {} pts, depth {}", axis.label(), points.len(), units::len(*depth, u, 2))
+                    FixtureProfile::Spun { points } => {
+                        format!("Reference spun profile: {} pts", points.len())
+                    }
+                    FixtureProfile::Extruded {
+                        points,
+                        axis,
+                        depth,
+                    } => {
+                        format!(
+                            "Reference extruded profile ({}): {} pts, depth {}",
+                            axis.label(),
+                            points.len(),
+                            units::len(*depth, u, 2)
+                        )
                     }
                 };
                 ui.horizontal(|ui| {
                     ui.label(summary);
-                    if crate::browser_files::button(ui, export_why, "Export DXF…", "Save derived profile as ASCII DXF") {
+                    if crate::browser_files::button(
+                        ui,
+                        export_why,
+                        "Export DXF…",
+                        "Save derived profile as ASCII DXF",
+                    ) {
                         export_dxf = true;
                     }
                 });
@@ -74,7 +95,11 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
                 let id = points::row_id(ui.ctx(), "row-spun", name);
                 spun_points_editor(ui, u, &id, points);
             }
-            FixtureProfile::Extruded { points, axis, depth } => {
+            FixtureProfile::Extruded {
+                points,
+                axis,
+                depth,
+            } => {
                 ui.horizontal(|ui| {
                     ui.label("Extrude axis");
                     axis_picker(ui, &format!("row-axis-{name}"), axis);
@@ -90,8 +115,12 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
                 // A value still being typed lands as Enter would, or is refused.
                 let ctx = ui.ctx().clone();
                 let settled = match &mut d.profile {
-                    FixtureProfile::Spun { points } => points::settle(&ctx, &points::row_id(&ctx, "row-spun", name), points, u),
-                    FixtureProfile::Extruded { points, .. } => points::settle(&ctx, &points::row_id(&ctx, "row-ext", name), points, u),
+                    FixtureProfile::Spun { points } => {
+                        points::settle(&ctx, &points::row_id(&ctx, "row-spun", name), points, u)
+                    }
+                    FixtureProfile::Extruded { points, .. } => {
+                        points::settle(&ctx, &points::row_id(&ctx, "row-ext", name), points, u)
+                    }
                 };
                 match settled {
                     Ok(()) => apply_profile = Some(d.profile.clone()),
@@ -101,7 +130,12 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
             if ui.small_button("Reset").clicked() {
                 reset = true;
             }
-            if crate::browser_files::button(ui, export_why, "Export DXF…", "Export fixture profile as ASCII DXF") {
+            if crate::browser_files::button(
+                ui,
+                export_why,
+                "Export DXF…",
+                "Export fixture profile as ASCII DXF",
+            ) {
                 export_dxf = true;
             }
         });
@@ -118,10 +152,16 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         d.error = None;
     }
     if let Some(profile) = apply_profile {
-        state.pending.push_back(CommandKind::SetFixtureProfile { name: name.to_owned(), profile });
+        state.pending.push_back(CommandKind::SetFixtureProfile {
+            name: name.to_owned(),
+            profile,
+        });
     }
     if let Some(axis) = derive_axis {
-        state.pending.push_back(CommandKind::DeriveFixtureProfile { name: name.to_owned(), axis });
+        state.pending.push_back(CommandKind::DeriveFixtureProfile {
+            name: name.to_owned(),
+            axis,
+        });
     }
     if export_dxf {
         state.export_fixture_dxf_dialog(name);

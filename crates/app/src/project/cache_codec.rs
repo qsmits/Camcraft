@@ -5,11 +5,11 @@
 
 use std::io::{Read, Write};
 
+use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
-use flate2::Compression;
 
-use super::{corrupt, OperationDto, PathDto, ProjectError};
+use super::{OperationDto, PathDto, ProjectError, corrupt};
 
 /// Above this move count, `cache` is gzip-compressed into `cache_gz`.
 pub const COMPRESS_THRESHOLD_MOVES: usize = 5_000;
@@ -34,12 +34,17 @@ struct Limits {
 ///   bytes each). One measured 3D Finish of 645 000 moves took 27 minutes
 ///   and more than 48 GB of memory to generate, so a sensible path stays
 ///   far below it. Save refuses a larger cache by name.
-const LIMITS: Limits = Limits { floor: 64 << 20, expansion: 64, ceiling: 1 << 30 };
+const LIMITS: Limits = Limits {
+    floor: 64 << 20,
+    expansion: 64,
+    ceiling: 1 << 30,
+};
 
 impl Limits {
     /// The largest JSON that `open` reads from `gz_len` compressed bytes.
     fn open_limit(self, gz_len: usize) -> usize {
-        self.floor.max(gz_len.saturating_mul(self.expansion).min(self.ceiling))
+        self.floor
+            .max(gz_len.saturating_mul(self.expansion).min(self.ceiling))
     }
 }
 
@@ -60,7 +65,11 @@ pub(super) fn compress_file(file: &mut super::ProjectFile) -> Result<(), Project
 /// Encode `dto` inline when small, or gzipped base64 in `cache_gz` when large.
 /// A cache that `open` would refuse from `cache_gz` (it expands past the
 /// expansion cap) stays inline. A cache past the ceiling is refused.
-fn encode_cache(dto: PathDto, name: &str, limits: Limits) -> Result<(Option<PathDto>, Option<String>), ProjectError> {
+fn encode_cache(
+    dto: PathDto,
+    name: &str,
+    limits: Limits,
+) -> Result<(Option<PathDto>, Option<String>), ProjectError> {
     if dto.moves.len() <= COMPRESS_THRESHOLD_MOVES {
         return Ok((Some(dto), None));
     }
@@ -122,8 +131,16 @@ fn encode_b64(bytes: &[u8]) -> String {
         let b2 = chunk.get(2).copied().unwrap_or(0) as usize;
         out.push(TABLE[b0 >> 2] as char);
         out.push(TABLE[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
-        out.push(if chunk.len() > 1 { TABLE[((b1 & 0x0f) << 2) | (b2 >> 6)] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[b2 & 0x3f] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((b1 & 0x0f) << 2) | (b2 >> 6)] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[b2 & 0x3f] as char
+        } else {
+            '='
+        });
     }
     out
 }

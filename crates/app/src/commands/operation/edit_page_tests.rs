@@ -15,12 +15,29 @@ const LARGE: &str = "EM-1000-4FL";
 fn slotted(width: f64) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 80.0, dz: 20.0 }, Location::default()).expect("stock"));
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 80.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
     for name in [SMALL, LARGE] {
-        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("catalog tool");
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
-    let made = CreateOperation::new(&world, "Slot1", SMALL, SrcRef::Stock, slot(width)).expect("a slot");
+    let made =
+        CreateOperation::new(&world, "Slot1", SMALL, SrcRef::Stock, slot(width)).expect("a slot");
     history.execute(&world, made);
     (world, history)
 }
@@ -34,7 +51,9 @@ fn slot(w: f64) -> OpParams {
 }
 
 fn live(world: &World) -> Operation {
-    model::find_by_name(world, "Slot1").and_then(|e| model::operation_of(world, &e)).expect("Slot1")
+    model::find_by_name(world, "Slot1")
+        .and_then(|e| model::operation_of(world, &e))
+        .expect("Slot1")
 }
 
 /// The wide tool does not fit the old slot and the wide slot needs no old
@@ -47,16 +66,34 @@ fn a_tool_and_the_width_that_it_needs_land_together() {
     if let OpParams::Slot { feed, .. } = &mut params {
         *feed = 321.0;
     }
-    let edit = PageEdit { tool: Some(LARGE.into()), params: Some(params.clone()), coolant: Some(CoolantMode::Mist), ..PageEdit::default() };
-    let tool_only = PageEdit { tool: Some(LARGE.into()), ..PageEdit::default() };
-    assert!(EditOperationPage::new(&world, "Slot1", &tool_only).is_err(), "a 10 mm cutter in a 6 mm slot");
-    assert_eq!(live(&world), before, "a refused edit leaves the operation as it was");
+    let edit = PageEdit {
+        tool: Some(LARGE.into()),
+        params: Some(params.clone()),
+        coolant: Some(CoolantMode::Mist),
+        ..PageEdit::default()
+    };
+    let tool_only = PageEdit {
+        tool: Some(LARGE.into()),
+        ..PageEdit::default()
+    };
+    assert!(
+        EditOperationPage::new(&world, "Slot1", &tool_only).is_err(),
+        "a 10 mm cutter in a 6 mm slot"
+    );
+    assert_eq!(
+        live(&world),
+        before,
+        "a refused edit leaves the operation as it was"
+    );
     let command = EditOperationPage::new(&world, "Slot1", &edit).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(live(&world), before, "a check writes nothing");
     let steps = history.done_len();
     history.execute(&world, command);
     let after = live(&world);
-    assert_eq!((after.tool.as_str(), after.coolant), (LARGE, CoolantMode::Mist));
+    assert_eq!(
+        (after.tool.as_str(), after.coolant),
+        (LARGE, CoolantMode::Mist)
+    );
     assert_eq!(after.params, params, "the page's feed, not the tool's own");
     assert_eq!(history.done_len(), steps + 1);
     assert!(history.undo(&world));
@@ -69,11 +106,39 @@ fn a_coolant_or_a_speed_keeps_the_stamp_and_a_parameter_drops_it() {
     let (world, _) = slotted(6.0);
     let e = model::find_by_name(&world, "Slot1").expect("Slot1");
     let stamp = crate::operation::op_stamp(&world, &live(&world), "Slot1");
-    e.entity_view(&world).set(Operation { stamp, ..live(&world) });
-    let next = |edit: PageEdit| EditOperationPage::new(&world, "Slot1", &edit).unwrap_or_else(|e| panic!("{e}")).next;
-    assert!(next(PageEdit { coolant: Some(CoolantMode::Mist), ..PageEdit::default() }).stamp.is_some());
-    assert!(next(PageEdit { spindle_rpm: Some(Some(4000.0)), ..PageEdit::default() }).stamp.is_some());
-    assert!(next(PageEdit { params: Some(slot(7.0)), ..PageEdit::default() }).stamp.is_none());
+    e.entity_view(&world).set(Operation {
+        stamp,
+        ..live(&world)
+    });
+    let next = |edit: PageEdit| {
+        EditOperationPage::new(&world, "Slot1", &edit)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .next
+    };
+    assert!(
+        next(PageEdit {
+            coolant: Some(CoolantMode::Mist),
+            ..PageEdit::default()
+        })
+        .stamp
+        .is_some()
+    );
+    assert!(
+        next(PageEdit {
+            spindle_rpm: Some(Some(4000.0)),
+            ..PageEdit::default()
+        })
+        .stamp
+        .is_some()
+    );
+    assert!(
+        next(PageEdit {
+            params: Some(slot(7.0)),
+            ..PageEdit::default()
+        })
+        .stamp
+        .is_none()
+    );
 }
 
 /// A check that passes at the first try writes nothing either: the operation
@@ -83,12 +148,27 @@ fn a_check_that_passes_at_the_first_try_writes_nothing() {
     let (world, _) = slotted(6.0);
     let before = live(&world);
     for edit in [
-        PageEdit { params: Some(slot(7.0)), ..PageEdit::default() },
-        PageEdit { coolant: Some(CoolantMode::Mist), ..PageEdit::default() },
-        PageEdit { tool: Some(LARGE.into()), params: Some(slot(12.0)), ..PageEdit::default() },
+        PageEdit {
+            params: Some(slot(7.0)),
+            ..PageEdit::default()
+        },
+        PageEdit {
+            coolant: Some(CoolantMode::Mist),
+            ..PageEdit::default()
+        },
+        PageEdit {
+            tool: Some(LARGE.into()),
+            params: Some(slot(12.0)),
+            ..PageEdit::default()
+        },
     ] {
-        let command = EditOperationPage::new(&world, "Slot1", &edit).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(live(&world), before, "{edit:?}: the check wrote into the document");
+        let command =
+            EditOperationPage::new(&world, "Slot1", &edit).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            live(&world),
+            before,
+            "{edit:?}: the check wrote into the document"
+        );
         drop(command);
     }
 }

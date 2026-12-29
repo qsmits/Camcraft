@@ -14,7 +14,8 @@ use super::lead_fit::slack;
 use super::ring::dist;
 
 /// Why a stay-down arc does not fit: its chord meets uncut stock.
-pub(super) const CHORD_UNCUT: &str = "the levels above left more than one stepdown of stock on the arc's lead chord";
+pub(super) const CHORD_UNCUT: &str =
+    "the levels above left more than one stepdown of stock on the arc's lead chord";
 
 /// Slack (mm) on heights and on the ends of a covered piece.
 const EPS: f64 = 1e-6;
@@ -47,26 +48,38 @@ pub(super) fn way_cut(p: &ContourParams, moves: &[Move], a: Point2, e: Point2, z
     let open = |q: Point2| {
         !p.over_stock(q)
             || crate::plunge_law::disc_cleared(moves, q, above, r)
-            || p.stock_solid.as_ref().is_some_and(|s| super::contour_dive_open::dive_open(moves, s, q, above, r))
+            || p.stock_solid
+                .as_ref()
+                .is_some_and(|s| super::contour_dive_open::dive_open(moves, s, q, above, r))
     };
     if len <= EPS {
         return open(a);
     }
     let at = |s: f64| Point2::new(a.x + (e.x - a.x) * s / len, a.y + (e.y - a.y) * s / len);
-    uncovered(moves, a, e, len, above, slack(p)).into_iter().all(|(s0, s1)| {
-        let n = ((s1 - s0) / (PITCH * r)).ceil().max(1.0);
-        if n.is_nan() || n > MAX_DISCS {
-            return false;
-        }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 1 <= n <= MAX_DISCS
-        let k = n as usize;
-        (0..=k).all(|i| open(at(s0 + (s1 - s0) * i as f64 / k as f64)))
-    })
+    uncovered(moves, a, e, len, above, slack(p))
+        .into_iter()
+        .all(|(s0, s1)| {
+            let n = ((s1 - s0) / (PITCH * r)).ceil().max(1.0);
+            if n.is_nan() || n > MAX_DISCS {
+                return false;
+            }
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            // 1 <= n <= MAX_DISCS
+            let k = n as usize;
+            (0..=k).all(|i| open(at(s0 + (s1 - s0) * i as f64 / k as f64)))
+        })
 }
 
 /// The pieces of the way `a`-`e` (by their distance from `a`) that lie on no
 /// centre line, within `tol`, of a cut wholly at or below `above`.
-fn uncovered(moves: &[Move], a: Point2, e: Point2, len: f64, above: f64, tol: f64) -> Vec<(f64, f64)> {
+fn uncovered(
+    moves: &[Move],
+    a: Point2,
+    e: Point2,
+    len: f64,
+    above: f64,
+    tol: f64,
+) -> Vec<(f64, f64)> {
     let (ux, uy) = ((e.x - a.x) / len, (e.y - a.y) / len);
     let mut on: Vec<(f64, f64)> = moves
         .iter()

@@ -27,7 +27,10 @@ const PROFILE: &str = "import or draw the profile again, move it to the place of
 /// The edited file, open and generated.
 fn open(dir: &Path, doc: &Value) -> Client {
     let mut c = Client::new();
-    c.ok("open_project", json!({ "path": write(dir, "edited.camproj", doc) }));
+    c.ok(
+        "open_project",
+        json!({ "path": write(dir, "edited.camproj", doc) }),
+    );
     c.ok("generate", json!({ "name": "Finish" }));
     c
 }
@@ -35,26 +38,43 @@ fn open(dir: &Path, doc: &Value) -> Client {
 /// The post refuses, and its text ends `why` with the step `step`. The text
 /// names no move: no command does one for these rows.
 fn refused(c: &mut Client, dir: &Path, why: &str, step: &str) {
-    let text = c.refused("post", json!({ "output": dir.join("out.nc"), "post": "Grbl 1.1" }));
+    let text = c.refused(
+        "post",
+        json!({ "output": dir.join("out.nc"), "post": "Grbl 1.1" }),
+    );
     assert!(text.contains(&format!("{why} - {step}")), "{text}");
     assert!(!text.contains("move the"), "{text}");
 }
 
 fn posts(c: &mut Client, dir: &Path) {
-    c.ok("post", json!({ "output": dir.join("out.nc"), "post": "Grbl 1.1" }));
+    c.ok(
+        "post",
+        json!({ "output": dir.join("out.nc"), "post": "Grbl 1.1" }),
+    );
 }
 
 #[test]
 fn a_suppressed_entry_of_a_missing_setup_ends_the_refusal() {
     let dir = tmp_dir("missing-setup-way-entry");
     let mut c = job(&dir);
-    let entry = c.ok("add_program_entry", json!({ "action": "program-stop", "after": "Finish" }));
+    let entry = c.ok(
+        "add_program_entry",
+        json!({ "action": "program-stop", "after": "Finish" }),
+    );
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["entry"]["setup"] = json!("Gone");
     let mut c = open(&dir, &doc);
-    refused(&mut c, &dir, &format!("{key}: its setup \"Gone\" is not in this document"), ENTRY);
-    c.ok("edit_program_entry", json!({ "name": key, "suppressed": true }));
+    refused(
+        &mut c,
+        &dir,
+        &format!("{key}: its setup \"Gone\" is not in this document"),
+        ENTRY,
+    );
+    c.ok(
+        "edit_program_entry",
+        json!({ "name": key, "suppressed": true }),
+    );
     posts(&mut c, &dir);
 }
 
@@ -72,7 +92,12 @@ fn a_pattern_folder_of_a_missing_setup_that_is_made_again_ends_the_refusal() {
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["pattern"]["setup"] = json!("Gone");
     let mut c = open(&dir, &doc);
-    refused(&mut c, &dir, &format!("{name}: its setup \"Gone\" is not in this document"), FOLDER);
+    refused(
+        &mut c,
+        &dir,
+        &format!("{name}: its setup \"Gone\" is not in this document"),
+        FOLDER,
+    );
     c.ok("delete_pattern_folder", json!({ "name": key }));
     c.ok("create_pattern_folder", folder);
     posts(&mut c, &dir);
@@ -80,11 +105,18 @@ fn a_pattern_folder_of_a_missing_setup_that_is_made_again_ends_the_refusal() {
 
 /// Generate `Cut` and read its path: each end point, in order.
 fn cut(world: &World) -> Vec<[f64; 3]> {
-    StagedGeneration::new(world, "Cut").expect("it stages").finish().expect("it generates").apply(world);
+    StagedGeneration::new(world, "Cut")
+        .expect("it stages")
+        .finish()
+        .expect("it generates")
+        .apply(world);
     let entity = model::find_by_name(world, "Cut").expect("the operation");
     let path = model::toolpath_of(world, &entity).expect("a toolpath").path;
     assert!(!path.moves.is_empty(), "a path with moves");
-    path.moves.iter().map(|m| [m.to.x, m.to.y, m.to.z]).collect()
+    path.moves
+        .iter()
+        .map(|m| [m.to.x, m.to.y, m.to.z])
+        .collect()
 }
 
 /// The profile was moved and turned, and an operation cuts it. The steps
@@ -99,9 +131,15 @@ fn a_moved_profile_of_a_missing_setup_that_is_made_again_cuts_the_same_place() {
     let mut c = job(&dir);
     let dxf = write_plate(&dir);
     c.ok("import_dxf", json!({ "path": dxf, "name": "plate" }));
-    c.ok("move_dxf_profile", json!({ "name": "plate", "position": [12.0, 7.0], "angle": 30.0 }));
+    c.ok(
+        "move_dxf_profile",
+        json!({ "name": "plate", "position": [12.0, 7.0], "angle": 30.0 }),
+    );
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "source": "plate", "name": "Cut" }));
+    c.ok(
+        "add_operation",
+        json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "source": "plate", "name": "Cut" }),
+    );
     c.ok("generate", json!({}));
     let mut doc = saved(&mut c, &dir);
     let valid = new_world();
@@ -113,30 +151,54 @@ fn a_moved_profile_of_a_missing_setup_that_is_made_again_cuts_the_same_place() {
     project::load(&world, &write(&dir, "edited.camproj", &doc)).expect("the whole file opens");
     let refusal = format!("plate: its setup \"Gone\" is not in this document - {PROFILE}");
     let still_refused = || {
-        let Err(why) = StagedGeneration::new(&world, "Cut") else { panic!("it staged in the frame of no setup") };
+        let Err(why) = StagedGeneration::new(&world, "Cut") else {
+            panic!("it staged in the frame of no setup")
+        };
         assert!(why.to_string().contains(&refusal), "{why}");
     };
     still_refused();
 
-    let import = ImportDxf::new(&world, None, Path::new(&dxf), &DxfOptions::default()).expect("the drawing imports again");
+    let import = ImportDxf::new(&world, None, Path::new(&dxf), &DxfOptions::default())
+        .expect("the drawing imports again");
     let new = import.name().to_owned();
     assert_ne!(new, "plate", "the old profile keeps its name");
     import.apply(&world);
     still_refused();
-    MoveSketch::new(&world, &new, 12.0, 7.0, 30.0).expect("the new profile moves").apply(&world);
-    EditOperationLinks::new(&world, "Cut", None, Some(SrcRef::Entity(new.clone()))).expect("it takes the new profile").apply(&world);
-    let op = model::operation_of(&world, &model::find_by_name(&world, "Cut").expect("the operation")).expect("an operation");
-    assert!(matches!(&op.src, SrcRef::Entity(name) if *name == new), "{:?}", op.src);
+    MoveSketch::new(&world, &new, 12.0, 7.0, 30.0)
+        .expect("the new profile moves")
+        .apply(&world);
+    EditOperationLinks::new(&world, "Cut", None, Some(SrcRef::Entity(new.clone())))
+        .expect("it takes the new profile")
+        .apply(&world);
+    let op = model::operation_of(
+        &world,
+        &model::find_by_name(&world, "Cut").expect("the operation"),
+    )
+    .expect("an operation");
+    assert!(
+        matches!(&op.src, SrcRef::Entity(name) if *name == new),
+        "{:?}",
+        op.src
+    );
     // The old profile holds the post until it is deleted: the last step.
     assert_eq!(cut(&world), before, "the same place as before");
     let nc = dir.join("out.nc");
     let why = posting::post_setup(&world, &nc).expect_err("the old profile names a gone setup");
     assert!(why.contains(&refusal), "{why}");
-    DeleteEntity::new(&world, "plate").expect("a profile can be deleted").apply(&world);
-    assert_eq!(sketch::sketches(&world).len(), 1, "only the new profile is left");
+    DeleteEntity::new(&world, "plate")
+        .expect("a profile can be deleted")
+        .apply(&world);
+    assert_eq!(
+        sketch::sketches(&world).len(),
+        1,
+        "only the new profile is left"
+    );
     assert_eq!(cut(&world), before, "the same place as before");
     let left = posting::verification_report(&world).problems;
-    assert!(!left.iter().any(|p| p.contains("is not in this document")), "{left:#?}");
+    assert!(
+        !left.iter().any(|p| p.contains("is not in this document")),
+        "{left:#?}"
+    );
 }
 
 /// The same steps for a profile that no operation uses end in a post.
@@ -153,9 +215,18 @@ fn a_profile_of_a_missing_setup_that_is_made_again_ends_the_refusal() {
     project::load(&world, &write(&dir, "edited.camproj", &doc)).expect("the whole file opens");
     let nc = dir.join("out.nc");
     let why = posting::post_setup(&world, &nc).expect_err("the profile names a gone setup");
-    assert!(why.contains(&format!("plate: its setup \"Gone\" is not in this document - {PROFILE}")), "{why}");
-    ImportDxf::new(&world, None, Path::new(&dxf), &DxfOptions::default()).expect("the drawing imports again").apply(&world);
-    DeleteEntity::new(&world, "plate").expect("a profile can be deleted").apply(&world);
+    assert!(
+        why.contains(&format!(
+            "plate: its setup \"Gone\" is not in this document - {PROFILE}"
+        )),
+        "{why}"
+    );
+    ImportDxf::new(&world, None, Path::new(&dxf), &DxfOptions::default())
+        .expect("the drawing imports again")
+        .apply(&world);
+    DeleteEntity::new(&world, "plate")
+        .expect("a profile can be deleted")
+        .apply(&world);
     posting::post_setup(&world, &nc).expect("the new profile is in a setup of the document");
 }
 
@@ -165,7 +236,10 @@ fn a_profile_of_a_missing_setup_that_is_made_again_ends_the_refusal() {
 fn an_entry_with_records_in_its_setup_name_gets_the_same_step() {
     let dir = tmp_dir("missing-setup-way-records");
     let mut c = job(&dir);
-    let entry = c.ok("add_program_entry", json!({ "action": "program-stop", "after": "Finish" }));
+    let entry = c.ok(
+        "add_program_entry",
+        json!({ "action": "program-stop", "after": "Finish" }),
+    );
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["entry"]["setup"] = json!(RECORDS);
@@ -180,10 +254,19 @@ fn an_operation_of_a_missing_setup_moves_as_its_refusal_says() {
     let mut doc = saved(&mut job(&dir), &dir);
     row(&mut doc, "Finish")["operation"]["setup"] = json!("Gone");
     let mut c = Client::new();
-    c.ok("open_project", json!({ "path": write(&dir, "edited.camproj", &doc) }));
+    c.ok(
+        "open_project",
+        json!({ "path": write(&dir, "edited.camproj", &doc) }),
+    );
     let why = c.refused("generate", json!({ "name": "Finish" }));
-    assert!(why.contains("is not in this document - move the operation to a setup that is"), "{why}");
-    c.ok("set_operation_setup", json!({ "operation": "Finish", "setup": "Top" }));
+    assert!(
+        why.contains("is not in this document - move the operation to a setup that is"),
+        "{why}"
+    );
+    c.ok(
+        "set_operation_setup",
+        json!({ "operation": "Finish", "setup": "Top" }),
+    );
     c.ok("generate", json!({ "name": "Finish" }));
     posts(&mut c, &dir);
 }

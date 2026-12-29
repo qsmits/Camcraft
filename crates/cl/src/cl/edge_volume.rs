@@ -33,9 +33,9 @@ pub struct EdgeBreakVolume {
 
 impl EdgeBreakVolume {
     pub(super) fn rotate(&mut self, frame: &super::TiltedFrame) {
-        let rotate = |v: [f64; 3]| std::array::from_fn(|i| {
-            v[0] * frame.u[i] + v[1] * frame.v[i] + v[2] * frame.axis[i]
-        });
+        let rotate = |v: [f64; 3]| {
+            std::array::from_fn(|i| v[0] * frame.u[i] + v[1] * frame.v[i] + v[2] * frame.axis[i])
+        };
         for f in &mut self.frames {
             f.outward = rotate(f.outward);
             f.across = rotate(f.across);
@@ -43,13 +43,19 @@ impl EdgeBreakVolume {
     }
 
     pub(super) fn is_sane(&self, edge: &[Point3], depth: f64) -> bool {
-        if !self.width.is_finite() || self.width <= 0.0 || depth > self.width
-            || edge.len() < 2 || self.frames.len() != edge.len() - 1
+        if !self.width.is_finite()
+            || self.width <= 0.0
+            || depth > self.width
+            || edge.len() < 2
+            || self.frames.len() != edge.len() - 1
         {
             return false;
         }
         if let Some(r) = self.radius()
-            && (!r.is_finite() || r < self.width / 2.0 || r <= 0.0 || sag(self.width / 2.0, r) > depth)
+            && (!r.is_finite()
+                || r < self.width / 2.0
+                || r <= 0.0
+                || sag(self.width / 2.0, r) > depth)
         {
             return false;
         }
@@ -60,7 +66,8 @@ impl EdgeBreakVolume {
                 return false;
             }
             let tangent = [delta.x / len, delta.y / len, delta.z / len];
-            unit(f.outward) && unit(f.across)
+            unit(f.outward)
+                && unit(f.across)
                 && dot(f.outward, f.across).abs() <= 1e-9
                 && dot(f.outward, tangent).abs() <= 1e-9
                 && dot(f.across, tangent).abs() <= 1e-9
@@ -70,7 +77,9 @@ impl EdgeBreakVolume {
     fn radius(&self) -> Option<f64> {
         match self.profile {
             BreakProfile::Flat => None,
-            BreakProfile::ConcaveBall { radius } | BreakProfile::ConvexRound { radius } => Some(radius),
+            BreakProfile::ConcaveBall { radius } | BreakProfile::ConvexRound { radius } => {
+                Some(radius)
+            }
         }
     }
 
@@ -78,7 +87,9 @@ impl EdgeBreakVolume {
         match self.profile {
             BreakProfile::Flat => depth,
             BreakProfile::ConcaveBall { radius } => depth - sag(s, radius),
-            BreakProfile::ConvexRound { radius } => depth - sag(self.width / 2.0, radius) + sag(s, radius),
+            BreakProfile::ConvexRound { radius } => {
+                depth - sag(self.width / 2.0, radius) + sag(s, radius)
+            }
         }
     }
 
@@ -96,7 +107,13 @@ impl EdgeBreakVolume {
             for i in 0..n {
                 let j = if i + 1 < n { i + 1 } else { 0 };
                 if j > i || ring {
-                    self.joint_spans((edge[i], edge[i + 1], self.frames[i]), (edge[j], edge[j + 1], self.frames[j]), depth, top, &mut spans);
+                    self.joint_spans(
+                        (edge[i], edge[i + 1], self.frames[i]),
+                        (edge[j], edge[j + 1], self.frames[j]),
+                        depth,
+                        top,
+                        &mut spans,
+                    );
                 }
             }
         }
@@ -124,7 +141,15 @@ impl EdgeBreakVolume {
         (bottom > 0.0 && floor.is_finite()).then_some(floor)
     }
 
-    fn column_spans(&self, a: Point3, b: Point3, f: BreakFrame, depth: f64, top: Point3, spans: &mut Vec<Span>) {
+    fn column_spans(
+        &self,
+        a: Point3,
+        b: Point3,
+        f: BreakFrame,
+        depth: f64,
+        top: Point3,
+        spans: &mut Vec<Span>,
+    ) {
         let delta = b - a;
         let len = delta.x.hypot(delta.y).hypot(delta.z);
         let tangent = [delta.x / len, delta.y / len, delta.z / len];
@@ -138,22 +163,42 @@ impl EdgeBreakVolume {
         let p = top - b;
         let p = [p.x, p.y, p.z];
         let (Some(from), Some(to), Some(cross), Some(inward)) = (
-            slab(dot(q, tangent), reach(q, tangent), -tangent[2], 0.0, f64::INFINITY),
-            slab(dot(p, tangent), reach(p, tangent), -tangent[2], f64::NEG_INFINITY, 0.0),
+            slab(
+                dot(q, tangent),
+                reach(q, tangent),
+                -tangent[2],
+                0.0,
+                f64::INFINITY,
+            ),
+            slab(
+                dot(p, tangent),
+                reach(p, tangent),
+                -tangent[2],
+                f64::NEG_INFINITY,
+                0.0,
+            ),
             slab(s, reach(q, f.across), ds, -half, half),
             slab(d, reach(q, f.outward), dd, 0.0, depth),
         ) else {
             return;
         };
         let slabs = [from, to, cross, inward];
-        let bounds = slabs.iter().fold((0.0_f64, len + self.width + depth), |b, s| (b.0.max(s.lo), b.1.min(s.hi)));
+        let bounds = slabs
+            .iter()
+            .fold((0.0_f64, len + self.width + depth), |b, s| {
+                (b.0.max(s.lo), b.1.min(s.hi))
+            });
         if !(bounds.0.is_finite() && bounds.1.is_finite() && bounds.1 > bounds.0) {
             return;
         }
         // How far roundoff can move each end of the interval: the error
         // of the plane that sets it, or of one that nearly does.
-        let late = slabs.iter().fold(0.0_f64, |w, s| w.max(s.lo + s.lo_error - bounds.0));
-        let early = slabs.iter().fold(0.0_f64, |w, s| w.max(bounds.1 - (s.hi - s.hi_error)));
+        let late = slabs
+            .iter()
+            .fold(0.0_f64, |w, s| w.max(s.lo + s.lo_error - bounds.0));
+        let early = slabs
+            .iter()
+            .fold(0.0_f64, |w, s| w.max(bounds.1 - (s.hi - s.hi_error)));
         let mut cuts = vec![bounds.0, bounds.1];
         let speed = ds.hypot(dd);
         if let Some(radius) = self.radius().filter(|_| speed > 0.0) {
@@ -184,13 +229,22 @@ impl EdgeBreakVolume {
         // planes, so it is no more certain than they are.
         let wobble = |h: f64| {
             let root = late.max(early) + ROUND * h.abs();
-            if h == bounds.0 { late } else if h == bounds.1 { early } else { root }
+            if h == bounds.0 {
+                late
+            } else if h == bounds.1 {
+                early
+            } else {
+                root
+            }
         };
         // Pieces that share a crossing are one span.
         let mut run: Option<(f64, f64)> = None;
         let mut close = |run: Option<(f64, f64)>| {
             if let Some((lo, hi)) = run {
-                let span = Span { start: lo + wobble(lo), end: hi - wobble(hi) };
+                let span = Span {
+                    start: lo + wobble(lo),
+                    end: hi - wobble(hi),
+                };
                 if span.end > span.start {
                     spans.push(span);
                 }
@@ -265,11 +319,20 @@ pub(super) fn slab(value: f64, reach: f64, rate: f64, min: f64, max: f64) -> Opt
     }
     if rate == 0.0 {
         let inside = value >= min && value <= max && ROUND * reach <= GAP;
-        return inside.then_some(Slab { lo: f64::NEG_INFINITY, hi: f64::INFINITY, lo_error: 0.0, hi_error: 0.0 });
+        return inside.then_some(Slab {
+            lo: f64::NEG_INFINITY,
+            hi: f64::INFINITY,
+            lo_error: 0.0,
+            hi_error: 0.0,
+        });
     }
     // An infinite plane is no bound: it has no crossing to be unsure of.
     let end = |plane: f64| {
-        let error = if plane.is_finite() { ROUND * (reach + plane.abs()) / rate.abs() } else { 0.0 };
+        let error = if plane.is_finite() {
+            ROUND * (reach + plane.abs()) / rate.abs()
+        } else {
+            0.0
+        };
         ((plane - value) / rate, error)
     };
     let (mut lo, mut hi) = (end(min), end(max));
@@ -277,7 +340,12 @@ pub(super) fn slab(value: f64, reach: f64, rate: f64, min: f64, max: f64) -> Opt
         std::mem::swap(&mut lo, &mut hi);
     }
     let known = !lo.0.is_nan() && !hi.0.is_nan() && lo.1.is_finite() && hi.1.is_finite();
-    known.then_some(Slab { lo: lo.0, hi: hi.0, lo_error: lo.1, hi_error: hi.1 })
+    known.then_some(Slab {
+        lo: lo.0,
+        hi: hi.0,
+        lo_error: lo.1,
+        hi_error: hi.1,
+    })
 }
 
 fn circle_roots(a: f64, b: f64, c: f64, bounds: (f64, f64), cuts: &mut Vec<f64>) -> bool {

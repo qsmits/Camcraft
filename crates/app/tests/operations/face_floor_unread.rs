@@ -9,8 +9,8 @@
 //! app::rest (across, upright), app::posting.
 
 use camcraft_app::commands::{
-    ActivateSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupRelative, SetSetupStockSource,
-    SetStock,
+    ActivateSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    SetSetupRelative, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef, Tilt};
@@ -25,7 +25,10 @@ const TILTED: &str = "cannot be read after a tilted cut, so Cut Z was checked on
 const NOTHING: &str = "left no stock thicker than 0.020 mm for this Face";
 
 fn make(world: &World, h: &mut History, name: &str, params: OpParams) {
-    h.execute(world, CreateOperation::new(world, name, "T", SrcRef::Stock, params).expect(name));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, "T", SrcRef::Stock, params).expect(name),
+    );
     h.execute(world, GenerateOperation::new(world, name).expect(name));
 }
 
@@ -33,7 +36,12 @@ fn make(world: &World, h: &mut History, name: &str, params: OpParams) {
 fn tilted() -> OpParams {
     let mut p = face(4.0, Height::fixed(20.0), 60.0);
     if let OpParams::Face { tilt, .. } = &mut p {
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 45.0, b_deg: 0.0, origin: [0.0; 3] });
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 45.0,
+            b_deg: 0.0,
+            origin: [0.0; 3],
+        });
     }
     p
 }
@@ -46,37 +54,99 @@ fn tilted() -> OpParams {
 fn turned_plate(lean: bool, top: f64) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(100.0, -10.0, -0.5), Point3::new(120.0, 10.0, 0.5))));
-    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 6.0 }, at).expect("stock"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(100.0, -10.0, -0.5),
+                Point3::new(120.0, 10.0, 0.5),
+            ),
+        ),
+    );
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -2.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 6.0,
+            },
+            at,
+        )
+        .expect("stock"),
+    );
     add_mill(&world, &mut h);
-    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+    );
     if lean {
         make(&world, &mut h, "Tilted", tilted());
     }
     make(&world, &mut h, "Top", face(4.0, Height::fixed(top), 40.0));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
-    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
-    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [180.0, 0.0, 0.0]).expect("turned over"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
+    h.execute(
+        &world,
+        SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"),
+    );
+    h.execute(
+        &world,
+        ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+    );
+    h.execute(
+        &world,
+        SetSetupRelative::link(&world, "Setup2", "Setup1", [180.0, 0.0, 0.0]).expect("turned over"),
+    );
     (world, h)
 }
 
 #[test]
 fn after_a_tilted_cut_a_face_under_the_upright_cuts_is_refused() {
     for lean in [false, true] {
-        for (z, legal) in [(-3.9, false), (-0.1, false), (-4.1, false), (0.0, true), (0.5, true)] {
+        for (z, legal) in [
+            (-3.9, false),
+            (-0.1, false),
+            (-4.1, false),
+            (0.0, true),
+            (0.5, true),
+        ] {
             let tag = format!("lean {lean}, Cut Z {z}");
             let (world, mut h) = turned_plate(lean, 0.0);
             match cut(&world, &mut h, face(4.0, Height::fixed(z), 40.0)) {
                 Ok(path) => {
-                    assert!(legal, "{tag}: generates under the stock, posts: {}, {:?}", posts(&world, "8903-under"), path.notes);
-                    assert_eq!(path.notes.iter().any(|n| n.contains(TILTED)), lean, "{tag}: {:?}", path.notes);
+                    assert!(
+                        legal,
+                        "{tag}: generates under the stock, posts: {}, {:?}",
+                        posts(&world, "8903-under"),
+                        path.notes
+                    );
+                    assert_eq!(
+                        path.notes.iter().any(|n| n.contains(TILTED)),
+                        lean,
+                        "{tag}: {:?}",
+                        path.notes
+                    );
                 }
                 Err(why) => {
                     assert!(!legal && why.contains(UNDER), "{tag}: {why}");
-                    assert!(why.contains(&format!("Cut Z {z:.3}")) && why.contains("stock bottom Z 0.000"), "{tag}: {why}");
-                    assert!(!posts(&world, &format!("8903-{lean}-{z}")), "{tag}: nothing posts");
+                    assert!(
+                        why.contains(&format!("Cut Z {z:.3}"))
+                            && why.contains("stock bottom Z 0.000"),
+                        "{tag}: {why}"
+                    );
+                    assert!(
+                        !posts(&world, &format!("8903-{lean}-{z}")),
+                        "{tag}: nothing posts"
+                    );
                 }
             }
         }
@@ -86,10 +156,21 @@ fn after_a_tilted_cut_a_face_under_the_upright_cuts_is_refused() {
 #[test]
 fn a_face_on_a_stock_with_nothing_left_says_so() {
     // Setup1 faces down to Z -1.99 (a film of 0.01 mm) or to the bottom Z -2.
-    for (lean, top, empty) in [(false, -1.99, true), (false, -2.0, true), (true, -2.0, true), (false, -1.9, false)] {
+    for (lean, top, empty) in [
+        (false, -1.99, true),
+        (false, -2.0, true),
+        (true, -2.0, true),
+        (false, -1.9, false),
+    ] {
         let (world, mut h) = turned_plate(lean, top);
-        let path = cut(&world, &mut h, face(4.0, Height::fixed(2.0), 40.0)).expect("at the top of the uncut block");
-        assert_eq!(path.notes.iter().any(|n| n.contains(NOTHING)), empty, "lean {lean}, top {top}: {:?}", path.notes);
+        let path = cut(&world, &mut h, face(4.0, Height::fixed(2.0), 40.0))
+            .expect("at the top of the uncut block");
+        assert_eq!(
+            path.notes.iter().any(|n| n.contains(NOTHING)),
+            empty,
+            "lean {lean}, top {top}: {:?}",
+            path.notes
+        );
     }
 }
 
@@ -99,12 +180,32 @@ fn the_refusal_of_a_tilted_face_states_the_heights_as_the_field_does() {
     // Z 0..20 is 30 / sqrt(2) = 21.213 under the origin, Z -16.213 as typed.
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 20.0 }, Location::default()).expect("stock"));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 50.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
     add_mill(&world, &mut h);
     let mut p = face(4.0, Height::fixed(-16.263), 60.0);
     if let OpParams::Face { tilt, .. } = &mut p {
-        *tilt = Some(Tilt { basis_version: 1, a_deg: 45.0, b_deg: 0.0, origin: [0.0, 0.0, 5.0] });
+        *tilt = Some(Tilt {
+            basis_version: 1,
+            a_deg: 45.0,
+            b_deg: 0.0,
+            origin: [0.0, 0.0, 5.0],
+        });
     }
     let why = cut(&world, &mut h, p).expect_err("under the tilted stock");
-    assert!(why.contains("Cut Z -16.263 is 0.050 mm below the stock bottom Z -16.213"), "{why}");
+    assert!(
+        why.contains("Cut Z -16.263 is 0.050 mm below the stock bottom Z -16.213"),
+        "{why}"
+    );
 }

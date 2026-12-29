@@ -233,7 +233,11 @@ pub fn tokenize_line(line: usize, raw: &str) -> Result<ParsedLine, GcodeError> {
     })
 }
 
-pub(crate) fn skip_paren_comment(line: usize, raw: &str, start: usize) -> Result<usize, GcodeError> {
+pub(crate) fn skip_paren_comment(
+    line: usize,
+    raw: &str,
+    start: usize,
+) -> Result<usize, GcodeError> {
     let bytes = raw.as_bytes();
     let mut i = start + 1;
     while i < bytes.len() {
@@ -262,7 +266,12 @@ fn scan_alpha(bytes: &[u8], start: usize) -> usize {
     i
 }
 
-pub(crate) fn scan_number(line: usize, letter: char, raw: &str, start: usize) -> Result<(&str, usize), GcodeError> {
+pub(crate) fn scan_number(
+    line: usize,
+    letter: char,
+    raw: &str,
+    start: usize,
+) -> Result<(&str, usize), GcodeError> {
     let bytes = raw.as_bytes();
     let len = bytes.len();
     let mut i = start;
@@ -351,8 +360,9 @@ fn parse_code_num(line: usize, letter: char, num_str: &str) -> Result<CodeNum, G
                     return Err(GcodeError::UnsupportedCode {
                         line,
                         code: format!("{letter}{num_str}"),
-                        reason: "codes with more than one significant decimal place are not supported"
-                            .to_string(),
+                        reason:
+                            "codes with more than one significant decimal place are not supported"
+                                .to_string(),
                     });
                 }
                 let m = trimmed.parse::<u32>().map_err(|_| GcodeError::Syntax {

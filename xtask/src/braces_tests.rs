@@ -57,10 +57,16 @@ fn a_test_after_an_attributed_fn_on_one_line_is_found_and_the_scan_ends() {
     // #3711: the attribute walk took the fn line above the test, and `scan::test_fns` never ended.
     let text = "#[allow(dead_code)] pub fn helper() {}\n#[test]\nfn a1() {}\n";
     let tests = crate::scan::test_fns(text).expect("scan");
-    let names: Vec<(&str, usize, usize)> = tests.iter().map(|t| (t.name.as_str(), t.start, t.end)).collect();
+    let names: Vec<(&str, usize, usize)> = tests
+        .iter()
+        .map(|t| (t.name.as_str(), t.start, t.end))
+        .collect();
     assert_eq!(names, [("a1", 2, 3)]);
     // A scoped `pub` fn line with attributes is a fn, not an attribute of the test below it.
-    for head in ["#[inline] pub(crate) fn h() {}", "#[inline] pub(in crate::x) const unsafe fn h() {}"] {
+    for head in [
+        "#[inline] pub(crate) fn h() {}",
+        "#[inline] pub(in crate::x) const unsafe fn h() {}",
+    ] {
         let text = format!("{head}\n#[test]\nfn a1() {{}}\n");
         let tests = crate::scan::test_fns(&text).expect("scan");
         let names: Vec<(&str, usize)> = tests.iter().map(|t| (t.name.as_str(), t.start)).collect();
@@ -70,7 +76,11 @@ fn a_test_after_an_attributed_fn_on_one_line_is_found_and_the_scan_ends() {
 
 /// Names, starts and ends of every scanned test fn, for compact assertions.
 fn spans(text: &str) -> Vec<(String, usize, usize)> {
-    crate::scan::test_fns(text).expect("scan").into_iter().map(|t| (t.name, t.start, t.end)).collect()
+    crate::scan::test_fns(text)
+        .expect("scan")
+        .into_iter()
+        .map(|t| (t.name, t.start, t.end))
+        .collect()
 }
 
 #[test]
@@ -88,6 +98,12 @@ fn braces_in_raw_strings_chars_comments_and_lifetimes_are_ignored() {
     let text = "#[test]\nfn raw() {\n    let a = r#\"{ \"} \"#;\n    let b = r\"{\";\n}\n#[test]\nfn ch() {\n    let c = '}';\n    let d = '\\'';\n    let e = '\\u{7d}';\n}\n#[test]\nfn cm() {\n    // a stray { in a comment\n}\n#[test]\nfn lt<'a>(x: &'a str) {\n    let _ = x;\n}\n#[test]\nfn last() {}\n";
     assert_eq!(
         spans(text),
-        [("raw".into(), 1, 5), ("ch".into(), 6, 11), ("cm".into(), 12, 15), ("lt".into(), 16, 19), ("last".into(), 20, 21)]
+        [
+            ("raw".into(), 1, 5),
+            ("ch".into(), 6, 11),
+            ("cm".into(), 12, 15),
+            ("lt".into(), 16, 19),
+            ("last".into(), 20, 21)
+        ]
     );
 }

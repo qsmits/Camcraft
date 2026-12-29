@@ -28,7 +28,13 @@ fn len(u: Unit, mm: f64) -> String {
 }
 
 fn xyz(u: Unit, p: [f64; 3]) -> String {
-    format!("X {} Y {} Z {} {}", num(u, p[0]), num(u, p[1]), num(u, p[2]), u.suffix())
+    format!(
+        "X {} Y {} Z {} {}",
+        num(u, p[0]),
+        num(u, p[1]),
+        num(u, p[2]),
+        u.suffix()
+    )
 }
 
 fn dir(v: [f64; 3]) -> String {
@@ -55,7 +61,9 @@ pub fn tolerance_line(world: &World, t: Tolerance) -> String {
     match t {
         Tolerance::Mm(mm) => format!("+/- {} (mesh tolerance)", len(units::of(world), mm)),
         Tolerance::AsGiven => "reads the mesh as given (tolerance not stated)".to_owned(),
-        Tolerance::Unknown => "fidelity not known - re-import the model for a stated tolerance".to_owned(),
+        Tolerance::Unknown => {
+            "fidelity not known - re-import the model for a stated tolerance".to_owned()
+        }
     }
 }
 
@@ -81,7 +89,12 @@ fn height(u: Unit, m: &Measured) -> Option<String> {
     if hi - lo <= LEVEL_MM {
         return Some(format!("height Z {} ({word})", len(u, hi)));
     }
-    Some(format!("Z {} to {}, centroid Z {} ({word})", num(u, lo), len(u, hi), len(u, m.anchor()[2])))
+    Some(format!(
+        "Z {} to {}, centroid Z {} ({word})",
+        num(u, lo),
+        len(u, hi),
+        len(u, m.anchor()[2])
+    ))
 }
 
 /// The lines of one reading `m` (read in world), shown in `frame`. A face
@@ -93,41 +106,81 @@ pub fn lines(world: &World, frame: Frame, m: &Measured) -> Vec<String> {
     let word = frame_word(frame);
     let mut out = Vec::new();
     match &f.reading {
-        Reading::Plane { normal, outward, area: a, .. } => {
+        Reading::Plane {
+            normal,
+            outward,
+            area: a,
+            ..
+        } => {
             out.push(format!("{}: flat face", f.label));
             out.extend(height(u, &f));
-            let other = if frame == Frame::Wcs { Frame::World } else { Frame::Wcs };
+            let other = if frame == Frame::Wcs {
+                Frame::World
+            } else {
+                Frame::Wcs
+            };
             out.extend(height(u, &in_frame(world, other, m)));
             out.push(area(u, *a));
-            let side = if *outward { "" } else { " - which side is outside is not known" };
+            let side = if *outward {
+                ""
+            } else {
+                " - which side is outside is not known"
+            };
             out.push(format!("normal {} ({word}){side}", dir(*normal)));
         }
-        Reading::Wall { centre, axis, diameter, depth, area: a } => {
+        Reading::Wall {
+            centre,
+            axis,
+            diameter,
+            depth,
+            area: a,
+        } => {
             out.push(format!("{}: cylinder wall", f.label));
             out.push(format!("diameter {}", len(u, *diameter)));
             out.push(format!("depth {}", len(u, *depth)));
-            out.push(format!("axis {} through {} ({word})", dir(*axis), xyz(u, *centre)));
+            out.push(format!(
+                "axis {} through {} ({word})",
+                dir(*axis),
+                xyz(u, *centre)
+            ));
             out.push(area(u, *a));
         }
         Reading::Surface { area: a, .. } => {
-            out.push(format!("{}: curved face, not one cylinder - no diameter", f.label));
+            out.push(format!(
+                "{}: curved face, not one cylinder - no diameter",
+                f.label
+            ));
             out.extend(height(u, &f));
             out.push(area(u, *a));
         }
-        Reading::Circle { centre, axis, diameter, closed } => {
+        Reading::Circle {
+            centre,
+            axis,
+            diameter,
+            closed,
+        } => {
             let what = if *closed { "circle" } else { "arc" };
             out.push(format!("{}: {what}", f.label));
             out.push(format!("diameter {}", len(u, *diameter)));
             out.push(format!("centre {} ({word})", xyz(u, *centre)));
             out.push(format!("axis {}", dir(*axis)));
         }
-        Reading::Edge { start, end, length, closed } => {
+        Reading::Edge {
+            start,
+            end,
+            length,
+            closed,
+        } => {
             out.push(format!("{}: edge", f.label));
             out.push(format!("length {}", len(u, *length)));
             if *closed {
                 out.push(format!("closed loop through {} ({word})", xyz(u, *start)));
             } else {
-                out.push(format!("from {} to {} ({word})", xyz(u, *start), xyz(u, *end)));
+                out.push(format!(
+                    "from {} to {} ({word})",
+                    xyz(u, *start),
+                    xyz(u, *end)
+                ));
             }
         }
         Reading::Point { at } => {

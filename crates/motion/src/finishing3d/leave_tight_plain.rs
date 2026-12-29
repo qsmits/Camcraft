@@ -11,7 +11,7 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::{closest_pt_tri, dist, Ground, TOUCH};
+use super::{Ground, TOUCH, closest_pt_tri, dist};
 
 /// The plain search reads a square of this many steps to each side of its
 /// middle, `ROUNDS` times, each time about the best stand and `FINER` as wide.
@@ -21,10 +21,15 @@ const FINER: f64 = 0.15;
 
 /// Whether `at` lies on a facet of `model`.
 pub(super) fn on(model: &[Triangle], at: Point3) -> bool {
-    let off = |v: f64, a: f64, b: f64, c: f64| v < a.min(b).min(c) - TOUCH || v > a.max(b).max(c) + TOUCH;
+    let off =
+        |v: f64, a: f64, b: f64, c: f64| v < a.min(b).min(c) - TOUCH || v > a.max(b).max(c) + TOUCH;
     model
         .iter()
-        .filter(|t| !(off(at.x, t.a.x, t.b.x, t.c.x) || off(at.y, t.a.y, t.b.y, t.c.y) || off(at.z, t.a.z, t.b.z, t.c.z)))
+        .filter(|t| {
+            !(off(at.x, t.a.x, t.b.x, t.c.x)
+                || off(at.y, t.a.y, t.b.y, t.c.y)
+                || off(at.z, t.a.z, t.b.z, t.c.z))
+        })
         .any(|t| dist(closest_pt_tri(at, &[t.a, t.b, t.c]), at) <= TOUCH)
 }
 
@@ -39,9 +44,13 @@ impl Ground<'_> {
             // A facet whose box is farther than `rho` in plan is not met, and
             // one whose highest point holds the ball no higher than `z` adds
             // nothing: both are left out, and the height is the same.
-            let out = |v: f64, a: f64, b: f64, c: f64| (a.min(b).min(c) - v).max(v - a.max(b).max(c)).max(0.0);
+            let out = |v: f64, a: f64, b: f64, c: f64| {
+                (a.min(b).min(c) - v).max(v - a.max(b).max(c)).max(0.0)
+            };
             let d2 = out(x, a.x, b.x, c.x).powi(2) + out(y, a.y, b.y, c.y).powi(2);
-            if d2 > rho * rho * (1.0 + 1.0e-9) || a.z.max(b.z).max(c.z) + (rho * rho - d2).max(0.0).sqrt() + 1.0e-9 <= z {
+            if d2 > rho * rho * (1.0 + 1.0e-9)
+                || a.z.max(b.z).max(c.z) + (rho * rho - d2).max(0.0).sqrt() + 1.0e-9 <= z
+            {
                 continue;
             }
             for (a, b) in [(a, b), (b, c), (c, a)] {
@@ -51,7 +60,10 @@ impl Ground<'_> {
                 }
                 let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z);
                 let h = dx.hypot(dy);
-                let (run, off) = (((x - a.x) * dx + (y - a.y) * dy) / h, ((x - a.x) * dy - (y - a.y) * dx) / h);
+                let (run, off) = (
+                    ((x - a.x) * dx + (y - a.y) * dy) / h,
+                    ((x - a.x) * dy - (y - a.y) * dx) / h,
+                );
                 if h < 1.0e-9 || off.abs() > rho {
                     continue; // an upright edge is met at its upper corner
                 }
@@ -64,10 +76,12 @@ impl Ground<'_> {
             if f.m.is_finite() && f.m.z > 1.0e-9 {
                 // The point of the facet's plane that the ball touches.
                 let (px, py) = (x - rho * f.m.x, y - rho * f.m.y);
-                let side = |p: Point3, q: Point3| (q.x - p.x) * (py - p.y) - (q.y - p.y) * (px - p.x);
+                let side =
+                    |p: Point3, q: Point3| (q.x - p.x) * (py - p.y) - (q.y - p.y) * (px - p.x);
                 let (s0, s1, s2) = (side(a, b), side(b, c), side(c, a));
                 if (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0) {
-                    z = z.max(a.z - (f.m.x * (px - a.x) + f.m.y * (py - a.y)) / f.m.z + rho * f.m.z);
+                    z = z
+                        .max(a.z - (f.m.x * (px - a.x) + f.m.y * (py - a.y)) / f.m.z + rho * f.m.z);
                 }
             }
         }
@@ -82,7 +96,13 @@ impl Ground<'_> {
     /// and ends the search. The rows of one square are read as parts; a stand
     /// that is farther off in plan than the least gap so far is not read,
     /// which changes no answer.
-    pub(super) fn plain(&self, p: Point3, rho: f64, fits: f64, tick: &(dyn Fn() -> Result<(), GenError> + Sync)) -> Result<(f64, Point3), GenError> {
+    pub(super) fn plain(
+        &self,
+        p: Point3,
+        rho: f64,
+        fits: f64,
+        tick: &(dyn Fn() -> Result<(), GenError> + Sync),
+    ) -> Result<(f64, Point3), GenError> {
         let stand = |x: f64, y: f64| Point3::new(x, y, self.drop(x, y, rho).max(p.z));
         let gap = |x: f64, y: f64| {
             if self.area.is_some_and(|a| !a.contains(Point2::new(x, y))) {

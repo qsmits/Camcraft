@@ -60,7 +60,8 @@ pub(crate) fn land_entity(world: &World, e: &Entity, proposed: bool) {
 /// not on furniture of its own.
 #[must_use]
 pub fn feeds_from_proposal(world: &World, declared: Option<&str>) -> bool {
-    crate::setup_stock::effective_stock_entity(world, declared).is_some_and(|e| is_proposed(world, &e))
+    crate::setup_stock::effective_stock_entity(world, declared)
+        .is_some_and(|e| is_proposed(world, &e))
 }
 
 /// Does the operation `name` wait for a stock that nobody stated? A refusal for
@@ -81,9 +82,14 @@ pub fn operation_waits_for_stock(world: &World, name: &str) -> bool {
 pub fn problem(world: &World, declared: Option<&str>) -> Option<String> {
     feeds_from_proposal(world, declared).then(|| {
         let carried = crate::setup_stock::uses_carried_stock(world, declared)
-            .then(|| crate::setup_stock::carried_origin_stock(world, declared).map(|(origin, _, _)| origin))
+            .then(|| {
+                crate::setup_stock::carried_origin_stock(world, declared)
+                    .map(|(origin, _, _)| origin)
+            })
             .flatten();
-        let whose = carried.or_else(|| setup::effective(world, declared)).unwrap_or_else(|| "the setup".to_owned());
+        let whose = carried
+            .or_else(|| setup::effective(world, declared))
+            .unwrap_or_else(|| "the setup".to_owned());
         format!("the stock of {whose} is only proposed - check its size, then use it or set it")
     })
 }
@@ -96,7 +102,9 @@ pub fn problem(world: &World, declared: Option<&str>) -> Option<String> {
 pub fn program_problems(world: &World) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else { continue };
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
+            continue;
+        };
         if let Some(why) = problem(world, op.setup.as_deref())
             && !out.contains(&why)
         {
@@ -118,11 +126,16 @@ pub fn propose(world: &World, margin: f64) -> Option<SetStock> {
     let named = model::named_entities(world);
     if setup::stock_entity(world, active.as_deref()).is_some()
         || named.iter().any(|(_, e)| model::is_operation(world, e))
-        || !matches!(crate::part_in_spindle::work_kind(world, active.as_deref()), Kind::Mill | Kind::Lathe | Kind::WireEdm)
+        || !matches!(
+            crate::part_in_spindle::work_kind(world, active.as_deref()),
+            Kind::Mill | Kind::Lathe | Kind::WireEdm
+        )
     {
         return None;
     }
-    stock_fit::fit_command(world, Raw::of(world, active.as_deref()).fit(margin)).ok().map(|(command, _)| command.into_proposal())
+    stock_fit::fit_command(world, Raw::of(world, active.as_deref()).fit(margin))
+        .ok()
+        .map(|(command, _)| command.into_proposal())
 }
 
 /// How much longer the proposed bar of a lathe is at the chuck side, mm: the
@@ -154,7 +167,10 @@ impl Raw {
     fn fit(self, margin: f64) -> FitKind {
         match self {
             Raw::Block => FitKind::Box(margin),
-            Raw::Bar => FitKind::Bar { margin, clamp: CLAMP },
+            Raw::Bar => FitKind::Bar {
+                margin,
+                clamp: CLAMP,
+            },
             Raw::Plate => FitKind::Sides([margin, margin, margin, margin, 0.0, 0.0]),
         }
     }
@@ -198,7 +214,14 @@ fn turned_radius(world: &World, declared: Option<&str>, parts: &Aabb, raw: Raw) 
     if raw != Raw::Bar {
         return None;
     }
-    stock_fit::part_radius_about_in(world, declared, [(parts.min.x + parts.max.x) * 0.5, (parts.min.y + parts.max.y) * 0.5])
+    stock_fit::part_radius_about_in(
+        world,
+        declared,
+        [
+            (parts.min.x + parts.max.x) * 0.5,
+            (parts.min.y + parts.max.y) * 0.5,
+        ],
+    )
 }
 
 /// The room of the setup's proposal around its parts.
@@ -220,7 +243,12 @@ pub fn fitted(world: &World, declared: Option<&str>) -> Option<Fitted> {
     }
     let parts = stock_fit::part_bounds(world, declared)?;
     let raw = Raw::of(world, declared);
-    Some(Fitted { parts, radius: turned_radius(world, declared, &parts, raw), room: room(world, declared)?, raw })
+    Some(Fitted {
+        parts,
+        radius: turned_radius(world, declared, &parts, raw),
+        room: room(world, declared)?,
+        raw,
+    })
 }
 
 /// A proposal follows the parts until somebody states the stock: when they are
@@ -235,9 +263,11 @@ pub fn follow(world: &World, declared: Option<&str>, last: &Fitted) -> bool {
         return false;
     }
     let now = Raw::of(world, declared);
-    if stock_fit::part_bounds(world, declared)
-        .is_none_or(|parts| parts == last.parts && now == last.raw && turned_radius(world, declared, &parts, now) == last.radius)
-    {
+    if stock_fit::part_bounds(world, declared).is_none_or(|parts| {
+        parts == last.parts
+            && now == last.raw
+            && turned_radius(world, declared, &parts, now) == last.radius
+    }) {
         return false;
     }
     let kind = match last.room {
@@ -245,8 +275,13 @@ pub fn follow(world: &World, declared: Option<&str>, last: &Fitted) -> bool {
         Room::Bar { margin, clamp } if now == last.raw => FitKind::Bar { margin, clamp },
         room => now.fit(room.margin()),
     };
-    let Ok((shape, at)) = stock_fit::fitted(world, declared, kind) else { return false };
-    let location = Location { pos: at, ..Location::default() };
+    let Ok((shape, at)) = stock_fit::fitted(world, declared, kind) else {
+        return false;
+    };
+    let location = Location {
+        pos: at,
+        ..Location::default()
+    };
     match SetStock::for_declared(world, declared, shape, location) {
         Ok(command) => {
             command.into_proposal().apply(world);

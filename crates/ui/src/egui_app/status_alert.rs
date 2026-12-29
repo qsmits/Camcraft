@@ -53,14 +53,28 @@ mod tests {
         assert!(is_alert(&state), "{}", *state.status);
         *state.status = "posted 1 file(s) to out".to_owned();
         state.warn_post("the stock was not judged");
-        assert!(state.status.ends_with("WARNING - see Issues"), "{}", *state.status);
-        assert!(!is_alert(&state), "a warning is not a refusal: {}", *state.status);
+        assert!(
+            state.status.ends_with("WARNING - see Issues"),
+            "{}",
+            *state.status
+        );
+        assert!(
+            !is_alert(&state),
+            "a warning is not a refusal: {}",
+            *state.status
+        );
     }
 
     #[test]
     fn ordinary_status_is_not_an_alert() {
         let mut state = State::new();
-        for s in ["ready", "saved /tmp/a.camproj", "generated Contour1: 105 moves", "stock set", ""] {
+        for s in [
+            "ready",
+            "saved /tmp/a.camproj",
+            "generated Contour1: 105 moves",
+            "stock set",
+            "",
+        ] {
             *state.status = s.to_owned();
             assert!(!is_alert(&state), "{s:?} read as an alert");
         }
@@ -106,8 +120,17 @@ mod tests {
         use crate::egui_app::theme::Tokens;
         for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
             let r = contrast::ratio(t.text, t.strip_fill());
-            assert!(r >= contrast::BODY, "{name}: status text {:?} on {:?} reads {r:.2}:1", t.text, t.strip_fill());
-            assert_eq!(t.visuals().override_text_color, Some(t.text), "{name}: the label ink is the body text");
+            assert!(
+                r >= contrast::BODY,
+                "{name}: status text {:?} on {:?} reads {r:.2}:1",
+                t.text,
+                t.strip_fill()
+            );
+            assert_eq!(
+                t.visuals().override_text_color,
+                Some(t.text),
+                "{name}: the label ink is the body text"
+            );
         }
     }
 
@@ -115,9 +138,15 @@ mod tests {
     fn a_command_refused_through_the_feedback_path_is_an_alert() {
         let mut state = State::new();
         // Deleting what is not there is refused by the command door.
-        state.pending.push_back(CommandKind::DeleteByName("nobody".into()));
+        state
+            .pending
+            .push_back(CommandKind::DeleteByName("nobody".into()));
         state.drain_actions();
-        assert!(state.feedback.is_some(), "the refusal is recorded: {}", state.status);
+        assert!(
+            state.feedback.is_some(),
+            "the refusal is recorded: {}",
+            state.status
+        );
         assert!(is_alert(&state), "{}", state.status);
         *state.status = "ready".into();
         assert!(!is_alert(&state), "a later status retires the alert");

@@ -10,8 +10,8 @@
 
 use crate::drilling::CycleChoice;
 use crate::machine::Kind;
-use crate::units::{self, Unit};
 use crate::operation::types::params::OpParams;
+use crate::units::{self, Unit};
 
 impl OpParams {
     /// The by-name refusal of a Drill operation whose deep-hole pecking
@@ -24,14 +24,26 @@ impl OpParams {
     /// (#740: stored values stay millimetres, the sentence is the edge).
     #[must_use]
     pub fn deep_peck_refusal(&self, unit: Unit) -> Option<String> {
-        let OpParams::Drill { cycle, peck, dwell, holes, cross, bottom_z, deep_peck: Some(dp), .. } = self else {
+        let OpParams::Drill {
+            cycle,
+            peck,
+            dwell,
+            holes,
+            cross,
+            bottom_z,
+            deep_peck: Some(dp),
+            ..
+        } = self
+        else {
             return None;
         };
         if *cycle != CycleChoice::Deep {
             return Some("deep-hole pecking needs cycle Deep: turn deep-hole pecking off before changing the cycle".into());
         }
         if !cross.is_empty() {
-            return Some("deep-hole pecking is for the mill's Z holes, not for radial (cross) holes".into());
+            return Some(
+                "deep-hole pecking is for the mill's Z holes, not for radial (cross) holes".into(),
+            );
         }
         if *dwell > 0.0 {
             return Some(
@@ -44,7 +56,10 @@ impl OpParams {
         }
         if bottom_z.is_none()
             && dp.start_depth > 0.0
-            && let Some((i, h)) = holes.iter().enumerate().find(|(_, h)| dp.start_depth >= h.entry_z - h.floor_z)
+            && let Some((i, h)) = holes
+                .iter()
+                .enumerate()
+                .find(|(_, h)| dp.start_depth >= h.entry_z - h.floor_z)
         {
             return Some(format!(
                 "deep-hole pecking: hole {} at ({}, {}): the deepened start {} {u} is not above the hole bottom ({} {u} deep)",
@@ -66,7 +81,12 @@ impl OpParams {
     /// [`Self::deep_peck_refusal`].
     #[must_use]
     pub fn deep_peck_machine_refusal(&self, kind: Kind) -> Option<String> {
-        let OpParams::Drill { deep_peck: Some(_), cross, .. } = self else {
+        let OpParams::Drill {
+            deep_peck: Some(_),
+            cross,
+            ..
+        } = self
+        else {
             return None;
         };
         (kind == Kind::Lathe && cross.is_empty()).then(|| {

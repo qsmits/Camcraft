@@ -6,13 +6,13 @@
 //! (#112, #869); no vendor material consulted.
 
 use super::edit::find_op;
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::commands::EditOperationParams;
 use crate::model;
 use crate::operation::CoolantMode;
 use crate::script::Env;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_operation_coolant",
@@ -36,10 +36,13 @@ fn word(m: CoolantMode) -> &'static str {
 /// `through_tool` and "Through tool" both serve.
 fn parse(s: &str) -> Result<CoolantMode, String> {
     let n = s.trim().to_ascii_lowercase().replace(['_', ' '], "-");
-    CoolantMode::ALL.into_iter().find(|m| word(*m) == n).ok_or_else(|| {
-        let all: Vec<&str> = CoolantMode::ALL.iter().map(|m| word(*m)).collect();
-        format!("unknown coolant '{s}' - one of {}", all.join(", "))
-    })
+    CoolantMode::ALL
+        .into_iter()
+        .find(|m| word(*m) == n)
+        .ok_or_else(|| {
+            let all: Vec<&str> = CoolantMode::ALL.iter().map(|m| word(*m)).collect();
+            format!("unknown coolant '{s}' - one of {}", all.join(", "))
+        })
 }
 
 /// A warning when the op's machine states coded coolants and none of
@@ -62,14 +65,18 @@ fn machine_warning(env: &Env, setup: Option<&str>, mode: CoolantMode) -> Option<
         None => mode == CoolantMode::Flood,
     });
     (!coded.is_empty() && !serves).then(|| {
-        format!("the machine has no coolant entry for '{}'; the post will refuse it", word(mode))
+        format!(
+            "the machine has no coolant entry for '{}'; the post will refuse it",
+            word(mode)
+        )
     })
 }
 
 fn set_operation_coolant(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
     let mode = parse(req_str(a, "coolant")?)?;
-    let cmd = EditOperationParams::with_coolant(env.session.world(), &key, mode).map_err(|e| e.to_string())?;
+    let cmd = EditOperationParams::with_coolant(env.session.world(), &key, mode)
+        .map_err(|e| e.to_string())?;
     env.session.execute(cmd);
     let setup = model::find_by_name(env.session.world(), &key)
         .and_then(|e| model::operation_of(env.session.world(), &e))

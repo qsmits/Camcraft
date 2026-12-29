@@ -14,8 +14,8 @@ use camcraft_app::warned_moves::{move_focus, warned_mask};
 
 use crate::egui_app::colorvision::Semantic;
 use crate::interact::{MAX_OVERLAY_VERTICES, arc_segments, push_line};
-use crate::path_arrows::ArrowWalk;
 use crate::operations::fold_warnings_located;
+use crate::path_arrows::ArrowWalk;
 
 /// The marker cross's half-arm, in chevron arms.
 const MARK_ARMS: f64 = 1.5;
@@ -82,7 +82,13 @@ pub(crate) struct PathDraw {
 /// the lines and the marks share, is spent (the caller stops drawing
 /// further paths); the truncation is logged, never silent. A full arrow
 /// list only stops the arrows.
-pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, dim: f32, arm: f64) -> bool {
+pub(crate) fn cache_lines(
+    d: &mut PathDraw,
+    cache: &Toolpath,
+    pal: &Semantic,
+    dim: f32,
+    arm: f64,
+) -> bool {
     let out = &mut d.lines;
     let moves = &cache.path.moves;
     let warned = warned_mask(&cache.warnings, moves.len());
@@ -111,7 +117,16 @@ pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, di
             return false;
         }
         // A rapid is a dashed line (#8695): the shader cuts the dashes.
-        push_line(out, m.from, m.to, if m.kind == MoveKind::Rapid { crate::viewport::dashed(c) } else { c });
+        push_line(
+            out,
+            m.from,
+            m.to,
+            if m.kind == MoveKind::Rapid {
+                crate::viewport::dashed(c)
+            } else {
+                c
+            },
+        );
         if walking && m.kind == MoveKind::Feed {
             walk.tag(u32::try_from(out.len()).unwrap_or(u32::MAX));
             walking = walk.feed(&mut d.arrows, m.from, m.to, ink);
@@ -126,8 +141,13 @@ pub(crate) fn cache_lines(d: &mut PathDraw, cache: &Toolpath, pal: &Semantic, di
     }
     let c = move_colour(pal, MoveKind::Feed, true, dim);
     let r = arm * MARK_ARMS;
-    for at in fold_warnings_located(&cache.warnings).into_iter().filter_map(|(_, at)| at) {
-        let Some(q) = move_focus(moves, at) else { continue };
+    for at in fold_warnings_located(&cache.warnings)
+        .into_iter()
+        .filter_map(|(_, at)| at)
+    {
+        let Some(q) = move_focus(moves, at) else {
+            continue;
+        };
         if !push_cross(&mut d.marks, d.lines.len(), q, r, c) {
             return false;
         }
@@ -162,7 +182,13 @@ const REFUSAL_ARMS: f64 = 3.0;
 /// gouge colour. Nothing was generated, so this is the only thing the
 /// refusal draws - no path, nothing that could post. A non-finite spot
 /// draws nothing.
-pub(crate) fn refusal_mark(out: &mut Vec<[f32; 6]>, used: usize, at: [f64; 3], pal: &Semantic, arm: f64) -> bool {
+pub(crate) fn refusal_mark(
+    out: &mut Vec<[f32; 6]>,
+    used: usize,
+    at: [f64; 3],
+    pal: &Semantic,
+    arm: f64,
+) -> bool {
     if !at.iter().all(|v| v.is_finite()) {
         return true;
     }
@@ -171,7 +197,13 @@ pub(crate) fn refusal_mark(out: &mut Vec<[f32; 6]>, used: usize, at: [f64; 3], p
         over_budget(out);
         return false;
     }
-    push_cross(out, used, Point3::new(at[0], at[1], at[2]), arm * REFUSAL_ARMS, pal.gouge)
+    push_cross(
+        out,
+        used,
+        Point3::new(at[0], at[1], at[2]),
+        arm * REFUSAL_ARMS,
+        pal.gouge,
+    )
 }
 
 /// Where each folded warning line of `cache` looks (#261), aligned with
@@ -182,7 +214,10 @@ pub(crate) fn refusal_mark(out: &mut Vec<[f32; 6]>, used: usize, at: [f64; 3], p
 pub fn warning_focus(cache: &Toolpath) -> Vec<Option<[f64; 3]>> {
     fold_warnings_located(&cache.warnings)
         .into_iter()
-        .map(|(_, at)| at.and_then(|i| move_focus(&cache.path.moves, i)).map(|q| [q.x, q.y, q.z]))
+        .map(|(_, at)| {
+            at.and_then(|i| move_focus(&cache.path.moves, i))
+                .map(|q| [q.x, q.y, q.z])
+        })
         .collect()
 }
 
@@ -200,17 +235,42 @@ mod tests {
     fn path() -> ClPath {
         let moves = vec![
             Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(0.0, 0.0, 2.0), None),
-            Move::new(MoveKind::Plunge, p(0.0, 0.0, 2.0), p(0.0, 0.0, -1.0), Some(100.0)),
-            Move::new(MoveKind::Feed, p(0.0, 0.0, -1.0), p(30.0, 0.0, -1.0), Some(500.0)),
-            Move::new(MoveKind::Feed, p(30.0, 0.0, -1.0), p(30.0, 30.0, -1.0), Some(500.0)),
-            Move::new(MoveKind::Rapid, p(30.0, 30.0, -1.0), p(30.0, 30.0, 10.0), None),
+            Move::new(
+                MoveKind::Plunge,
+                p(0.0, 0.0, 2.0),
+                p(0.0, 0.0, -1.0),
+                Some(100.0),
+            ),
+            Move::new(
+                MoveKind::Feed,
+                p(0.0, 0.0, -1.0),
+                p(30.0, 0.0, -1.0),
+                Some(500.0),
+            ),
+            Move::new(
+                MoveKind::Feed,
+                p(30.0, 0.0, -1.0),
+                p(30.0, 30.0, -1.0),
+                Some(500.0),
+            ),
+            Move::new(
+                MoveKind::Rapid,
+                p(30.0, 30.0, -1.0),
+                p(30.0, 30.0, 10.0),
+                None,
+            ),
         ];
-        ClPath { moves, ..ClPath::default() }
+        ClPath {
+            moves,
+            ..ClPath::default()
+        }
     }
 
     /// The colour of the line whose first vertex sits at `a`.
     fn colours_at(out: &[[f32; 6]], a: Point3) -> Vec<[f32; 3]> {
-        out.as_chunks::<2>().0.iter()
+        out.as_chunks::<2>()
+            .0
+            .iter()
             .filter(|l| l[0][0] == a.x as f32 && l[0][1] == a.y as f32 && l[0][2] == a.z as f32)
             .map(|l| [l[0][3], l[0][4], l[0][5]])
             .collect()
@@ -220,11 +280,23 @@ mod tests {
     fn a_clean_path_draws_exactly_as_before() {
         let pal = &Semantic::OFF;
         let mut d = PathDraw::default();
-        assert!(cache_lines(&mut d, &Toolpath::new(path(), Vec::new()), pal, 1.0, 0.6));
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(path(), Vec::new()),
+            pal,
+            1.0,
+            0.6
+        ));
         let out = d.lines;
         assert!(d.marks.is_empty(), "no warning mark on a clean path");
-        assert!(!out.iter().any(|v| v[3..6] == pal.gouge), "no gouge colour on a clean path");
-        assert_eq!(colours_at(&out, p(30.0, 0.0, -1.0)).first(), Some(&pal.feed));
+        assert!(
+            !out.iter().any(|v| v[3..6] == pal.gouge),
+            "no gouge colour on a clean path"
+        );
+        assert_eq!(
+            colours_at(&out, p(30.0, 0.0, -1.0)).first(),
+            Some(&pal.feed)
+        );
     }
 
     /// #2261: the direction marks are in their own list, in the arrow
@@ -233,14 +305,32 @@ mod tests {
     fn the_arrows_are_a_list_of_their_own_in_the_arrow_colour() {
         let pal = &Semantic::OFF;
         let mut d = PathDraw::default();
-        let w = vec![Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 }];
-        assert!(cache_lines(&mut d, &Toolpath::new(path(), w), pal, 1.0, 0.6));
+        let w = vec![Warning::ShankHit {
+            at: 3,
+            part: false,
+            point: None,
+            short_mm: 0.0,
+        }];
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(path(), w),
+            pal,
+            1.0,
+            0.6
+        ));
         // 60 mm of feed at the 60 mm floor spacing: one arrow at 30 mm,
         // the end of the first feed; the warned second feed is next.
         assert_eq!(d.arrows.len(), 2, "one arrow, one pair");
         assert!(d.arrows.iter().all(|v| v[3..6] == pal.arrow));
-        assert_eq!((d.arrows[0][0], d.arrows[0][1]), (30.0, 0.0), "half a spacing into the feed travel");
-        assert!(!d.lines.iter().any(|v| v[3..6] == pal.arrow), "the lines carry no arrow");
+        assert_eq!(
+            (d.arrows[0][0], d.arrows[0][1]),
+            (30.0, 0.0),
+            "half a spacing into the feed travel"
+        );
+        assert!(
+            !d.lines.iter().any(|v| v[3..6] == pal.arrow),
+            "the lines carry no arrow"
+        );
         assert_eq!(d.lines.len(), 5 * 2, "five move lines");
         assert_eq!(d.marks.len(), 6, "one warning cross, in its own list");
     }
@@ -255,13 +345,34 @@ mod tests {
         let moves = (0..4)
             .map(|k| {
                 let x = f64::from(k) * 60.0;
-                Move::new(MoveKind::Feed, p(x, 0.0, 0.0), p(x + 60.0, 0.0, 0.0), Some(500.0))
+                Move::new(
+                    MoveKind::Feed,
+                    p(x, 0.0, 0.0),
+                    p(x + 60.0, 0.0, 0.0),
+                    Some(500.0),
+                )
             })
             .collect();
         let mut d = PathDraw::default();
-        assert!(cache_lines(&mut d, &Toolpath::new(ClPath { moves, ..ClPath::default() }, Vec::new()), pal, 1.0, 0.6));
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(
+                ClPath {
+                    moves,
+                    ..ClPath::default()
+                },
+                Vec::new()
+            ),
+            pal,
+            1.0,
+            0.6
+        ));
         assert_eq!(d.arrows.len(), 2 * 4, "one arrow on each feed");
-        assert_eq!(d.arrow_at, [2, 4, 6, 8], "the arrow on feed k needs 2(k+1) line vertices");
+        assert_eq!(
+            d.arrow_at,
+            [2, 4, 6, 8],
+            "the arrow on feed k needs 2(k+1) line vertices"
+        );
     }
 
     /// #8694: the ink of a move. A rapid of the selected operation wears the rapid ink; a rapid of
@@ -271,14 +382,43 @@ mod tests {
     fn the_rapids_of_other_operations_have_their_own_ink_and_a_warned_one_stays_gouge() {
         use crate::egui_app::ground_ink::{dimmed, other_rapid};
         let ground = crate::egui_app::theme::current().viewport;
-        for pal in [&Semantic::OFF, &Semantic::RED_GREEN, &Semantic::TRITAN, &Semantic::OFF_LIGHT_GROUND] {
+        for pal in [
+            &Semantic::OFF,
+            &Semantic::RED_GREEN,
+            &Semantic::TRITAN,
+            &Semantic::OFF_LIGHT_GROUND,
+        ] {
             let dim = crate::path_overlay::OTHERS_DIM;
-            assert_eq!(move_colour(pal, MoveKind::Rapid, false, 1.0), pal.rapid, "selected rapid");
-            assert_eq!(move_colour(pal, MoveKind::Rapid, false, dim), other_rapid(pal.rapid_others, dim, ground), "plain rapid of another operation");
-            assert_ne!(move_colour(pal, MoveKind::Rapid, false, dim), dimmed(pal.rapid, dim, ground), "not the dimmed selected rapid ink");
-            assert_eq!(move_colour(pal, MoveKind::Rapid, true, dim), dimmed(pal.gouge, dim, ground), "warned rapid of another operation");
-            assert_eq!(move_colour(pal, MoveKind::Rapid, true, 1.0), pal.gouge, "warned selected rapid");
-            assert_eq!(move_colour(pal, MoveKind::Feed, false, dim), dimmed(pal.feed, dim, ground), "feed of another operation");
+            assert_eq!(
+                move_colour(pal, MoveKind::Rapid, false, 1.0),
+                pal.rapid,
+                "selected rapid"
+            );
+            assert_eq!(
+                move_colour(pal, MoveKind::Rapid, false, dim),
+                other_rapid(pal.rapid_others, dim, ground),
+                "plain rapid of another operation"
+            );
+            assert_ne!(
+                move_colour(pal, MoveKind::Rapid, false, dim),
+                dimmed(pal.rapid, dim, ground),
+                "not the dimmed selected rapid ink"
+            );
+            assert_eq!(
+                move_colour(pal, MoveKind::Rapid, true, dim),
+                dimmed(pal.gouge, dim, ground),
+                "warned rapid of another operation"
+            );
+            assert_eq!(
+                move_colour(pal, MoveKind::Rapid, true, 1.0),
+                pal.gouge,
+                "warned selected rapid"
+            );
+            assert_eq!(
+                move_colour(pal, MoveKind::Feed, false, dim),
+                dimmed(pal.feed, dim, ground),
+                "feed of another operation"
+            );
         }
     }
 
@@ -290,22 +430,42 @@ mod tests {
     fn a_rapid_is_flagged_dashed_and_a_feed_and_a_plunge_are_whole() {
         let pal = &Semantic::OFF;
         let mut d = PathDraw::default();
-        assert!(cache_lines(&mut d, &Toolpath::new(path(), Vec::new()), pal, 1.0, 0.6));
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(path(), Vec::new()),
+            pal,
+            1.0,
+            0.6
+        ));
         let lines = d.lines.as_chunks::<2>().0;
         assert_eq!(lines.len(), 5, "one segment for each move, as before");
         let ink = |l: &[[f32; 6]; 2]| [l[0][3], l[0][4], l[0][5]];
         for (i, l) in lines.iter().enumerate() {
             let rapid = i == 0 || i == 4;
-            let want = if rapid { crate::viewport::dashed(pal.rapid) } else { ink(l) };
+            let want = if rapid {
+                crate::viewport::dashed(pal.rapid)
+            } else {
+                ink(l)
+            };
             assert_eq!(ink(l), want, "move {i}");
-            assert_eq!(crate::viewport::is_dashed(&l[0]), rapid, "move {i}: dashed only for a rapid");
+            assert_eq!(
+                crate::viewport::is_dashed(&l[0]),
+                rapid,
+                "move {i}: dashed only for a rapid"
+            );
             assert_eq!(l[0][3..6], l[1][3..6], "both ends of a move have one ink");
         }
         // The flag survives to the bytes of the wide line, and only for a rapid.
         let bytes = crate::viewport::segment_bytes(&d.lines);
         let alpha = |i: usize| bytes[i * 32 + 27];
-        assert_eq!([alpha(0), alpha(1), alpha(2), alpha(3), alpha(4)], [254, 255, 255, 255, 254]);
-        assert_eq!(bytes[24], 242, "the ink is the rapid ink once the flag is taken off");
+        assert_eq!(
+            [alpha(0), alpha(1), alpha(2), alpha(3), alpha(4)],
+            [254, 255, 255, 255, 254]
+        );
+        assert_eq!(
+            bytes[24], 242,
+            "the ink is the rapid ink once the flag is taken off"
+        );
     }
 
     /// Frame cost (crates/ui/AGENTS.md): the dash is cut by the shader, so a path of 20,000 rapids is
@@ -316,26 +476,75 @@ mod tests {
         let moves: Vec<Move> = (0..20_000)
             .map(|k| {
                 let x = f64::from(k % 500);
-                Move::new(MoveKind::Rapid, p(x, 0.0, 10.0), p(x + 1.0, 0.0, 10.0), None)
+                Move::new(
+                    MoveKind::Rapid,
+                    p(x, 0.0, 10.0),
+                    p(x + 1.0, 0.0, 10.0),
+                    None,
+                )
             })
             .collect();
         let mut d = PathDraw::default();
-        assert!(cache_lines(&mut d, &Toolpath::new(ClPath { moves, ..ClPath::default() }, Vec::new()), &Semantic::OFF, 1.0, 0.6));
-        assert_eq!(d.lines.len(), 40_000, "one segment for each move, no dash is made on the CPU");
-        assert!(d.lines.iter().all(crate::viewport::is_dashed), "all flagged");
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(
+                ClPath {
+                    moves,
+                    ..ClPath::default()
+                },
+                Vec::new()
+            ),
+            &Semantic::OFF,
+            1.0,
+            0.6
+        ));
+        assert_eq!(
+            d.lines.len(),
+            40_000,
+            "one segment for each move, no dash is made on the CPU"
+        );
+        assert!(
+            d.lines.iter().all(crate::viewport::is_dashed),
+            "all flagged"
+        );
     }
 
     #[test]
     fn warned_moves_wear_the_gouge_colour_and_the_first_gets_a_cross() {
         let pal = &Semantic::OFF;
         // Move 3 is shank-hit; 99 (past the end) must be ignored, not indexed.
-        let w = vec![Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 }, Warning::Gouge { at: 99 }];
+        let w = vec![
+            Warning::ShankHit {
+                at: 3,
+                part: false,
+                point: None,
+                short_mm: 0.0,
+            },
+            Warning::Gouge { at: 99 },
+        ];
         let mut d = PathDraw::default();
-        assert!(cache_lines(&mut d, &Toolpath::new(path(), w), pal, 1.0, 0.6));
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(path(), w),
+            pal,
+            1.0,
+            0.6
+        ));
         let out = d.lines;
-        assert_eq!(colours_at(&out, p(30.0, 0.0, -1.0)).first(), Some(&pal.gouge), "move 3 is warned");
-        assert_eq!(colours_at(&out, p(0.0, 0.0, -1.0)).first(), Some(&pal.feed), "move 2 is not");
-        assert_eq!(colours_at(&out, p(0.0, 0.0, 2.0)).first(), Some(&pal.plunge));
+        assert_eq!(
+            colours_at(&out, p(30.0, 0.0, -1.0)).first(),
+            Some(&pal.gouge),
+            "move 3 is warned"
+        );
+        assert_eq!(
+            colours_at(&out, p(0.0, 0.0, -1.0)).first(),
+            Some(&pal.feed),
+            "move 2 is not"
+        );
+        assert_eq!(
+            colours_at(&out, p(0.0, 0.0, 2.0)).first(),
+            Some(&pal.plunge)
+        );
         // The cross at move 3's midpoint (30, 15, -1): its X arm starts
         // 0.9 left of it (1.5 chevron arms of 0.6).
         let x_arm = colours_at(&d.marks, p(30.0 - 0.9, 15.0, -1.0));
@@ -345,14 +554,31 @@ mod tests {
     #[test]
     fn each_folded_line_frames_its_first_moves_midpoint() {
         let w = vec![
-            Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 },
-            Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 },
+            Warning::ShankHit {
+                at: 3,
+                part: false,
+                point: None,
+                short_mm: 0.0,
+            },
+            Warning::ShankHit {
+                at: 4,
+                part: false,
+                point: None,
+                short_mm: 0.0,
+            },
             Warning::RapidInStock { at: 0 },
             Warning::Gouge { at: 99 },
-            Warning::RestUnjudged { at: 2, cells: 1, claims: 1 },
+            Warning::RestUnjudged {
+                at: 2,
+                cells: 1,
+                claims: 1,
+            },
         ];
         let f = warning_focus(&Toolpath::new(path(), w));
-        assert_eq!(f, vec![Some([30.0, 15.0, -1.0]), Some([0.0, 0.0, 6.0]), None, None]);
+        assert_eq!(
+            f,
+            vec![Some([30.0, 15.0, -1.0]), Some([0.0, 0.0, 6.0]), None, None]
+        );
     }
 
     #[test]
@@ -361,7 +587,10 @@ mod tests {
         let mut out = Vec::new();
         assert!(refusal_mark(&mut out, 0, [10.0, -55.5, 0.0], pal, 0.6));
         assert_eq!(out.len(), 6, "three arms, two vertices each");
-        assert!(out.iter().all(|v| v[3..6] == pal.gouge), "the palette's gouge colour");
+        assert!(
+            out.iter().all(|v| v[3..6] == pal.gouge),
+            "the palette's gouge colour"
+        );
         // The X arm spans 3 chevron arms each way (1.8 at arm 0.6):
         // twice a warned move's cross, so the two never read alike.
         assert_eq!(colours_at(&out, p(10.0 - 1.8, -55.5, 0.0)), vec![pal.gouge]);
@@ -375,8 +604,17 @@ mod tests {
         let pal = &Semantic::RED_GREEN;
         let w = vec![Warning::Gouge { at: 2 }];
         let mut d = PathDraw::default();
-        assert!(cache_lines(&mut d, &Toolpath::new(path(), w), pal, 0.5, 0.6));
+        assert!(cache_lines(
+            &mut d,
+            &Toolpath::new(path(), w),
+            pal,
+            0.5,
+            0.6
+        ));
         let g = pal.gouge;
-        assert_eq!(colours_at(&d.lines, p(0.0, 0.0, -1.0)).first(), Some(&[g[0] * 0.5, g[1] * 0.5, g[2] * 0.5]));
+        assert_eq!(
+            colours_at(&d.lines, p(0.0, 0.0, -1.0)).first(),
+            Some(&[g[0] * 0.5, g[1] * 0.5, g[2] * 0.5])
+        );
     }
 }

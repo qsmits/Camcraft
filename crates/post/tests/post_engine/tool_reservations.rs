@@ -16,7 +16,15 @@ fn refuses(reserved: Value) {
 
 #[test]
 fn malformed_reserved_tool_numbers_refuse_by_key() {
-    for number in [json!(0), json!(100_000), json!(-1), json!(1.5), json!("1"), json!(null), json!(true)] {
+    for number in [
+        json!(0),
+        json!(100_000),
+        json!(-1),
+        json!(1.5),
+        json!("1"),
+        json!(null),
+        json!(true),
+    ] {
         refuses(json!([{"number": number, "use": "probe"}]));
     }
 }
@@ -32,7 +40,9 @@ fn malformed_reserved_tool_entries_refuse_by_key() {
         json!({"name": "", "use": "probe"}),
         json!({"name": "   ", "use": "probe"}),
         json!({"name": 1, "use": "probe"}),
-        json!(null), json!(1), json!("probe"),
+        json!(null),
+        json!(1),
+        json!("probe"),
     ] {
         refuses(json!([entry]));
     }
@@ -77,7 +87,10 @@ fn invalid_stored_reservations_make_machine_insane() {
     ] {
         let machine: Machine = serde_json::from_value(json!({"reserved_tools": entries}))
             .expect("stored shape can deserialize before semantic validation");
-        assert!(!machine.is_sane(), "invalid stored reservations: {machine:?}");
+        assert!(
+            !machine.is_sane(),
+            "invalid stored reservations: {machine:?}"
+        );
     }
 }
 
@@ -95,8 +108,11 @@ fn shipped_machines_reserve_no_pocket_without_a_cited_manual() {
         }
         let text = std::fs::read_to_string(&path).expect("shipped machine");
         let value: Value = serde_json::from_str(&text).expect("machine JSON");
-        assert!(value.pointer("/tooling/reserved").is_none(),
-            "{} reserves a pocket with no cited public manual", path.display());
+        assert!(
+            value.pointer("/tooling/reserved").is_none(),
+            "{} reserves a pocket with no cited public manual",
+            path.display()
+        );
         read += 1;
     }
     assert!(read > 18, "read only {read} machine files");
@@ -120,12 +136,21 @@ fn a_waterjet_stream_obeys_the_reserved_pockets() {
     });
     let machine = parse_mch(&file.to_string()).expect("waterjet machine with a reserved pocket");
     let stream = |tool: &str| {
-        format!("; HSMW-CNC v1\nWATERJET ABRASIVE DWELL800 LAG300\n{tool}SECTION\nJET ON C0 OPEN\nJET OFF C0\nENDSECTION\n")
+        format!(
+            "; HSMW-CNC v1\nWATERJET ABRASIVE DWELL800 LAG300\n{tool}SECTION\nJET ON C0 OPEN\nJET OFF C0\nENDSECTION\n"
+        )
     };
     // The header comes before the TOOL record (the order of the app's stream).
-    assert_eq!(check_stream(&machine, &stream("TOOL 2 NOZZLE 1.0\n")), Ok(()));
-    let reserved = check_stream(&machine, &stream("TOOL 1 NOZZLE 1.0\n")).expect_err("a nozzle in the probe pocket");
-    assert!(reserved.contains("NOZZLE 1.0") && reserved.contains("(T1) is reserved for probe"), "{reserved}");
+    assert_eq!(
+        check_stream(&machine, &stream("TOOL 2 NOZZLE 1.0\n")),
+        Ok(())
+    );
+    let reserved = check_stream(&machine, &stream("TOOL 1 NOZZLE 1.0\n"))
+        .expect_err("a nozzle in the probe pocket");
+    assert!(
+        reserved.contains("NOZZLE 1.0") && reserved.contains("(T1) is reserved for probe"),
+        "{reserved}"
+    );
     // A jet with no TOOL record: the JET record itself must ask for the selector.
     let bare = "; HSMW-CNC v1\nWATERJET\nJET ON C0 OPEN\n";
     let missing = check_stream(&machine, bare).expect_err("a jet with no stated tool");

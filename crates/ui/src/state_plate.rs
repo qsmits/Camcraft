@@ -5,9 +5,9 @@
 //! undo unit. Drafts are view state, never history.
 //! Provenance: our own dialog state over our own plate commands.
 
+use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::commands::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlateGrid};
 use camcraft_app::fixture;
-use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::plate::{self, Counterbore, Dowels, MountAt, PlateParams};
@@ -59,9 +59,18 @@ impl PlateDraft {
                 counterbore: None,
             },
             dowels_on: false,
-            dowels: Dowels { pitch_x: 50.0, pitch_y: 50.0, offset_x: 25.0, offset_y: 25.0, diameter: 10.0 },
+            dowels: Dowels {
+                pitch_x: 50.0,
+                pitch_y: 50.0,
+                offset_x: 25.0,
+                offset_y: 25.0,
+                diameter: 10.0,
+            },
             counterbore_on: false,
-            counterbore: Counterbore { diameter: 16.0, depth: 10.0 },
+            counterbore: Counterbore {
+                diameter: 16.0,
+                depth: 10.0,
+            },
             on_table,
             pos: [0.0; 3],
             yaw_deg: 0.0,
@@ -73,7 +82,9 @@ impl PlateDraft {
 
     /// Pick preset `preset`: its figures replace the draft's.
     pub fn pick(&mut self, preset: usize) {
-        let Some(row) = plate::PRESETS.get(preset) else { return };
+        let Some(row) = plate::PRESETS.get(preset) else {
+            return;
+        };
         self.preset = preset;
         self.params = row.params();
         self.dowels_on = self.params.dowels.is_some();
@@ -130,40 +141,62 @@ impl State {
     pub fn plate_names(&self, except: &str) -> Vec<String> {
         model::named_entities(&self.world)
             .into_iter()
-            .filter(|(n, e)| n != except && fixture::def_of(&self.world, e).is_some_and(|d| d.plate.plate.is_some()))
+            .filter(|(n, e)| {
+                n != except
+                    && fixture::def_of(&self.world, e).is_some_and(|d| d.plate.plate.is_some())
+            })
             .map(|(n, _)| n)
             .collect()
     }
 
     /// Fixture `name`'s place-on-plate draft, made on first use.
     pub fn plate_place_draft(&mut self, name: &str) -> &mut PlatePlaceDraft {
-        self.plate_place.entry(name.to_owned()).or_insert_with(|| PlatePlaceDraft {
-            dowel_a: "A1".into(),
-            dowel_b: "A2".into(),
-            ..PlatePlaceDraft::default()
-        })
+        self.plate_place
+            .entry(name.to_owned())
+            .or_insert_with(|| PlatePlaceDraft {
+                dowel_a: "A1".into(),
+                dowel_b: "A2".into(),
+                ..PlatePlaceDraft::default()
+            })
     }
 
     /// Drop the place drafts of fixtures that are gone.
     pub fn retire_plate_place_drafts(&mut self) {
         let world = &self.world;
-        self.plate_place.retain(|name, _| model::find_by_name(world, name).is_some());
+        self.plate_place
+            .retain(|name, _| model::find_by_name(world, name).is_some());
     }
 
     /// Open "Add fixture plate…" over `setup`'s Fixtures node: the inch
     /// preset for an inch document, 300 mm otherwise; on the table when
     /// the setup's machine states one.
     pub fn open_plate_dialog(&mut self, setup: String) {
-        let want = if self.units() == camcraft_app::units::Unit::Inches { "12 x 12 in" } else { "300 x 300 mm" };
-        let preset = plate::PRESETS.iter().position(|p| p.label == want).unwrap_or(0);
+        let want = if self.units() == camcraft_app::units::Unit::Inches {
+            "12 x 12 in"
+        } else {
+            "300 x 300 mm"
+        };
+        let preset = plate::PRESETS
+            .iter()
+            .position(|p| p.label == want)
+            .unwrap_or(0);
         let declared = (!setup.is_empty()).then_some(setup.as_str());
         let on_table = fixture::table_box(&self.world, declared).is_some();
-        self.fixture_lib = Some(FixtureLibDialog::Plate(PlateDraft::new(setup, preset, on_table)));
+        self.fixture_lib = Some(FixtureLibDialog::Plate(PlateDraft::new(
+            setup, preset, on_table,
+        )));
     }
 
     /// `CommandKind::InsertFixturePlate`: one `InsertPlate`. Closes the
     /// dialog on success; a refusal is named in it and in the status.
-    pub(super) fn insert_fixture_plate(&mut self, setup: Option<String>, params: &PlateParams, on_table: bool, pos: [f64; 3], yaw_deg: f64) {
+    pub(super) fn insert_fixture_plate(
+        &mut self,
+        setup: Option<String>,
+        params: &PlateParams,
+        on_table: bool,
+        pos: [f64; 3],
+        yaw_deg: f64,
+    ) {
         let placement = if on_table {
             PlatePlacement::OnTable
         } else {
@@ -176,7 +209,10 @@ impl State {
                     return;
                 }
             };
-            PlatePlacement::At(Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot })
+            PlatePlacement::At(Location {
+                pos: Point3::new(pos[0], pos[1], pos[2]),
+                rot,
+            })
         };
         match InsertPlate::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {
@@ -197,7 +233,13 @@ impl State {
     }
 
     /// `CommandKind::PlaceOnPlate`: one `PlaceOnPlate`.
-    pub(super) fn place_fixture_on_plate(&mut self, fixture: &str, plate: &str, at: MountAt, yaw_deg: f64) {
+    pub(super) fn place_fixture_on_plate(
+        &mut self,
+        fixture: &str,
+        plate: &str,
+        at: MountAt,
+        yaw_deg: f64,
+    ) {
         let label = at.label();
         match PlaceOnPlate::new(&self.world, fixture, plate, at, yaw_deg) {
             Ok(command) => {
@@ -211,7 +253,11 @@ impl State {
 
     /// `CommandKind::DetectPlateGrid`: one `SetPlateGrid` (detect, or clear).
     pub(super) fn detect_plate_grid(&mut self, name: &str, clear: bool) {
-        let planned = if clear { SetPlateGrid::clear(&self.world, name) } else { SetPlateGrid::detect(&self.world, name) };
+        let planned = if clear {
+            SetPlateGrid::clear(&self.world, name)
+        } else {
+            SetPlateGrid::detect(&self.world, name)
+        };
         match planned {
             Ok(command) => {
                 let what = command.plate().map(|d| d.holes.extent());

@@ -39,7 +39,10 @@ impl State {
                 *self.status = format!("geometry selection updated for {name}");
             }
             Err(err) => {
-                self.refuse(ErrorScope::Operation, format!("geometry selection not updated: {err}"));
+                self.refuse(
+                    ErrorScope::Operation,
+                    format!("geometry selection not updated: {err}"),
+                );
             }
         }
     }

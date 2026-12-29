@@ -15,7 +15,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetOperationGeometry, SetStock,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetOperationGeometry,
+    SetStock,
 };
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -34,7 +35,14 @@ const N: usize = 96;
 /// Eight corners, bottom ring then top ring (CCW from above), as an
 /// outward-wound hexahedron.
 fn hexa(c: [Point3; 8]) -> Vec<Triangle> {
-    let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    let quads = [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+    ];
     let mut f = Vec::new();
     for q in quads {
         f.push(Triangle::new(c[q[0]], c[q[1]], c[q[2]]));
@@ -108,9 +116,21 @@ fn world_with(name: &str, mesh: Mesh) -> (World, History) {
     h.execute(&world, ImportModel::from_mesh(name, mesh));
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 30.0, dz: 10.0 }, Location::default()).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 30.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
     );
-    h.execute(&world, AddTool::new(&world, "PROBE-4", probe_tool(4.0, 30.0)).expect("tool"));
+    h.execute(
+        &world,
+        AddTool::new(&world, "PROBE-4", probe_tool(4.0, 30.0)).expect("tool"),
+    );
     (world, h)
 }
 
@@ -142,7 +162,11 @@ fn verts_of(world: &World, entity: &str, facets: &[u32]) -> Vec<[f64; 3]> {
         .iter()
         .flat_map(|&i| {
             let t = t[i as usize];
-            [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]]
+            [
+                [t.a.x, t.a.y, t.a.z],
+                [t.b.x, t.b.y, t.b.z],
+                [t.c.x, t.c.y, t.c.z],
+            ]
         })
         .collect()
 }
@@ -157,7 +181,10 @@ fn face(world: &World, entity: &str, on: impl Fn([f64; 3]) -> bool) -> GeoSel {
         .find(|fa| verts_of(world, entity, &fa.facets).into_iter().all(&on))
         .map(|fa| fa.id)
         .expect("the face");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Face(id) }
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Face(id),
+    }
 }
 
 /// The chain every point of which passes `on`.
@@ -169,14 +196,23 @@ fn chain(world: &World, entity: &str, on: impl Fn([f64; 3]) -> bool) -> GeoSel {
         .find(|c| feature::chain_points(&f, c).into_iter().all(&on))
         .map(|c| c.id)
         .expect("the chain");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Chain(id) }
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Chain(id),
+    }
 }
 
 fn vertex(world: &World, entity: &str, at: [f64; 3]) -> GeoSel {
     let e = model::find_by_name(world, entity).expect("entity");
     let f = model::features_of(world, &e).expect("features");
-    let vi = feature::corner_verts(&f).into_iter().find(|&v| f.verts[v as usize] == at).expect("the vertex");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Vertex(feature::vertex_id(&f, vi).expect("id")) }
+    let vi = feature::corner_verts(&f)
+        .into_iter()
+        .find(|&v| f.verts[v as usize] == at)
+        .expect("the vertex");
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Vertex(feature::vertex_id(&f, vi).expect("id")),
+    }
 }
 
 fn patch(world: &World, entity: &str) -> GeoSel {
@@ -184,7 +220,10 @@ fn patch(world: &World, entity: &str) -> GeoSel {
     let f = model::features_of(world, &e).expect("features");
     let ps = feature::patches(&f);
     assert_eq!(ps.len(), 1, "one round wall");
-    GeoSel { entity: entity.into(), feature: FeatureSel::Patch(ps[0].id) }
+    GeoSel {
+        entity: entity.into(),
+        feature: FeatureSel::Patch(ps[0].id),
+    }
 }
 
 fn seed(world: &World, sel: &GeoSel) -> ProbeSeed {
@@ -202,19 +241,36 @@ fn a_planar_face_seeds_a_face_touch_against_its_normal() {
     assert_eq!((top.mode, top.dir), (ProbeMode::Face, ProbeDir::ZNeg));
     assert!(near(top.target, [20.0, 15.0, 10.0], 1e-9), "{top:?}");
     let side = seed(&world, &face(&world, "part", |v| v[0] == 40.0));
-    assert_eq!((side.mode, side.dir), (ProbeMode::Face, ProbeDir::XNeg), "a +X face is touched travelling -X");
+    assert_eq!(
+        (side.mode, side.dir),
+        (ProbeMode::Face, ProbeDir::XNeg),
+        "a +X face is touched travelling -X"
+    );
     assert!(near(side.target, [40.0, 15.0, 5.0], 1e-9), "{side:?}");
     let front = seed(&world, &face(&world, "part", |v| v[1] == 0.0));
-    assert_eq!(front.dir, ProbeDir::YPos, "a -Y face is touched travelling +Y");
+    assert_eq!(
+        front.dir,
+        ProbeDir::YPos,
+        "a -Y face is touched travelling +Y"
+    );
 }
 
 #[test]
 fn a_straight_top_edge_seeds_an_edge_touch_on_the_wall_under_it() {
     let (world, _) = world_with("part", box_mesh(0.0));
-    let s = seed(&world, &chain(&world, "part", |v| v[1] == 0.0 && v[2] == 10.0));
+    let s = seed(
+        &world,
+        &chain(&world, "part", |v| v[1] == 0.0 && v[2] == 10.0),
+    );
     assert_eq!((s.mode, s.dir), (ProbeMode::Edge, ProbeDir::YPos));
-    assert!(near(s.target, [20.0, 0.0, 10.0], 1e-9), "the edge's midpoint: {s:?}");
-    let s = seed(&world, &chain(&world, "part", |v| v[0] == 40.0 && v[2] == 10.0));
+    assert!(
+        near(s.target, [20.0, 0.0, 10.0], 1e-9),
+        "the edge's midpoint: {s:?}"
+    );
+    let s = seed(
+        &world,
+        &chain(&world, "part", |v| v[0] == 40.0 && v[2] == 10.0),
+    );
     assert_eq!((s.mode, s.dir), (ProbeMode::Edge, ProbeDir::XNeg));
 }
 
@@ -222,7 +278,10 @@ fn a_straight_top_edge_seeds_an_edge_touch_on_the_wall_under_it() {
 fn a_vertex_seeds_an_outside_corner_from_its_two_walls() {
     let (world, _) = world_with("part", box_mesh(0.0));
     let s = seed(&world, &vertex(&world, "part", [0.0, 0.0, 10.0]));
-    assert_eq!((s.mode, s.dir, s.dir_y), (ProbeMode::Corner, ProbeDir::XPos, ProbeDir::YPos));
+    assert_eq!(
+        (s.mode, s.dir, s.dir_y),
+        (ProbeMode::Corner, ProbeDir::XPos, ProbeDir::YPos)
+    );
     assert_eq!(s.target, [0.0, 0.0, 10.0]);
     let s = seed(&world, &vertex(&world, "part", [40.0, 30.0, 10.0]));
     assert_eq!((s.dir, s.dir_y), (ProbeDir::XNeg, ProbeDir::YNeg));
@@ -242,7 +301,11 @@ fn a_round_wall_or_rim_seeds_a_bore_or_boss_centre() {
     let top = |v: [f64; 3]| ((v[0] - 100.0).hypot(v[1]) - 8.0).abs() < 1e-6 && v[2] == 12.0;
     for sel in [patch(&world, "boss"), chain(&world, "boss", top)] {
         let s = seed(&world, &sel);
-        assert_eq!(s.mode, ProbeMode::Boss, "{sel:?}: the wall faces away from its axis");
+        assert_eq!(
+            s.mode,
+            ProbeMode::Boss,
+            "{sel:?}: the wall faces away from its axis"
+        );
         assert!(near(s.target, [100.0, 0.0, 12.0], 1e-6), "{s:?}");
         assert!((s.radius.expect("a radius") - 8.0).abs() < 0.01, "{s:?}");
     }
@@ -257,15 +320,26 @@ fn picks_the_probe_cannot_touch_are_refused_by_name() {
     let w = why(chain(&world, "part", |v| v[0] == 0.0 && v[1] == 0.0));
     assert!(w.contains("not level"), "a vertical edge: {w}");
     let w = why(vertex(&world, "part", [0.0, 0.0, 0.0]));
-    assert!(w.contains("0 wall(s) facing X"), "a bottom vertex tops no wall: {w}");
+    assert!(
+        w.contains("0 wall(s) facing X"),
+        "a bottom vertex tops no wall: {w}"
+    );
 
     let (world, _) = world_with("ramp", box_mesh(5.0));
-    let slope = face(&world, "ramp", |v| (v[2] - (10.0 - v[0] / 8.0)).abs() < 1e-9);
+    let slope = face(&world, "ramp", |v| {
+        (v[2] - (10.0 - v[0] / 8.0)).abs() < 1e-9
+    });
     let w = operation::probe_seed(&world, None, &slope).expect_err("a sloped face");
     assert!(w.contains("off X, Y and Z"), "{w}");
-    let w = operation::probe_seed(&world, None, &vertex(&world, "ramp", [0.0, 0.0, 10.0])).expect_err("a sloped corner");
+    let w = operation::probe_seed(&world, None, &vertex(&world, "ramp", [0.0, 0.0, 10.0]))
+        .expect_err("a sloped corner");
     assert!(w.contains("off the axes"), "{w}");
-    let w = operation::probe_seed(&world, None, &chain(&world, "ramp", |v| v[1] == 0.0 && v[2] > 0.0)).expect_err("a sloped edge");
+    let w = operation::probe_seed(
+        &world,
+        None,
+        &chain(&world, "ramp", |v| v[1] == 0.0 && v[2] > 0.0),
+    )
+    .expect_err("a sloped edge");
     assert!(w.contains("not level"), "{w}");
 }
 
@@ -277,32 +351,65 @@ fn probe_op(world: &World) -> camcraft_app::schema::Operation {
 #[test]
 fn the_pick_command_seeds_the_probe_and_one_undo_takes_both_back() {
     let (world, mut h) = world_with("part", box_mesh(0.0));
-    h.execute(&world, CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, probe_params()).expect("create"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, probe_params())
+            .expect("create"),
+    );
     let before = probe_op(&world);
     let edge = chain(&world, "part", |v| v[1] == 0.0 && v[2] == 10.0);
-    h.execute(&world, SetOperationGeometry::new(&world, "Probe1", vec![edge.clone()]).expect("pick"));
+    h.execute(
+        &world,
+        SetOperationGeometry::new(&world, "Probe1", vec![edge.clone()]).expect("pick"),
+    );
     let after = probe_op(&world);
     assert_eq!(after.src, SrcRef::Selection(vec![edge.clone()]));
-    let OpParams::Probe { mode, dir, target, approach, .. } = after.params else { panic!("a probe") };
-    assert_eq!((mode, dir, target), (ProbeMode::Edge, ProbeDir::YPos, [20.0, 0.0, 10.0]));
-    assert!(matches!(before.params, OpParams::Probe { approach: a, .. } if a == approach), "the pick seeds, the numbers stay");
+    let OpParams::Probe {
+        mode,
+        dir,
+        target,
+        approach,
+        ..
+    } = after.params
+    else {
+        panic!("a probe")
+    };
+    assert_eq!(
+        (mode, dir, target),
+        (ProbeMode::Edge, ProbeDir::YPos, [20.0, 0.0, 10.0])
+    );
+    assert!(
+        matches!(before.params, OpParams::Probe { approach: a, .. } if a == approach),
+        "the pick seeds, the numbers stay"
+    );
     // The page's account names the seed.
     let (notes, refusal) = operation::selection_account(&world, None, &[edge], &after.params);
     assert_eq!(refusal, None);
-    assert!(notes.iter().any(|n| n.contains("Edge touch toward +Y")), "{notes:?}");
+    assert!(
+        notes.iter().any(|n| n.contains("Edge touch toward +Y")),
+        "{notes:?}"
+    );
 
     assert!(h.undo(&world));
     assert_eq!(probe_op(&world).src, before.src);
-    assert_eq!(probe_op(&world).params, before.params, "one undo restores the typed params too");
+    assert_eq!(
+        probe_op(&world).params,
+        before.params,
+        "one undo restores the typed params too"
+    );
     assert!(h.redo(&world));
     assert_eq!(probe_op(&world).params, after.params);
 
     // A pick the probe cannot touch, or two picks, change nothing.
     let down = face(&world, "part", |v| v[2] == 0.0);
-    let err = SetOperationGeometry::new(&world, "Probe1", vec![down.clone()]).err().expect("refused");
+    let err = SetOperationGeometry::new(&world, "Probe1", vec![down.clone()])
+        .err()
+        .expect("refused");
     assert!(err.to_string().contains("looks down"), "{err}");
     let top = face(&world, "part", |v| v[2] == 10.0);
-    let err = SetOperationGeometry::new(&world, "Probe1", vec![top.clone(), down.clone()]).err().expect("refused");
+    let err = SetOperationGeometry::new(&world, "Probe1", vec![top.clone(), down.clone()])
+        .err()
+        .expect("refused");
     assert!(err.to_string().contains("one pick"), "{err}");
     let (_, refusal) = operation::selection_account(&world, None, &[down], &after.params);
     assert!(refusal.is_some_and(|r| r.contains("looks down")));
@@ -311,22 +418,46 @@ fn the_pick_command_seeds_the_probe_and_one_undo_takes_both_back() {
 #[test]
 fn a_probe_created_from_a_pick_generates_clean() {
     for (name, mesh, sel_of) in [
-        ("part", box_mesh(0.0), Box::new(|w: &World| face(w, "part", |v| v[2] == 10.0)) as Box<dyn Fn(&World) -> GeoSel>),
-        ("part", box_mesh(0.0), Box::new(|w: &World| vertex(w, "part", [0.0, 0.0, 10.0]))),
-        ("plate", bored_plate(), Box::new(|w: &World| patch(w, "plate"))),
+        (
+            "part",
+            box_mesh(0.0),
+            Box::new(|w: &World| face(w, "part", |v| v[2] == 10.0))
+                as Box<dyn Fn(&World) -> GeoSel>,
+        ),
+        (
+            "part",
+            box_mesh(0.0),
+            Box::new(|w: &World| vertex(w, "part", [0.0, 0.0, 10.0])),
+        ),
+        (
+            "plate",
+            bored_plate(),
+            Box::new(|w: &World| patch(w, "plate")),
+        ),
     ] {
         let (world, mut h) = world_with(name, mesh);
         let sel = sel_of(&world);
-        let params = operation::probe_from_picks(&world, None, &probe_params(), std::slice::from_ref(&sel))
-            .expect("a probe")
-            .expect("seeded");
+        let params =
+            operation::probe_from_picks(&world, None, &probe_params(), std::slice::from_ref(&sel))
+                .expect("a probe")
+                .expect("seeded");
         let src = SrcRef::Selection(vec![sel]);
-        h.execute(&world, CreateOperation::new(&world, "Probe1", "PROBE-4", src, params).expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "Probe1", "PROBE-4", src, params).expect("create"),
+        );
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, "Probe1").expect("generate"),
+        );
         let e = model::find_by_name(&world, "Probe1").expect("op");
         let cache = model::toolpath_of(&world, &e).expect("cached");
         assert!(!cache.path.moves.is_empty());
-        assert!(cache.warnings.is_empty(), "{name}: a seeded touch is clean: {:?}", cache.warnings);
+        assert!(
+            cache.warnings.is_empty(),
+            "{name}: a seeded touch is clean: {:?}",
+            cache.warnings
+        );
         assert!(h.undo(&world) && h.undo(&world), "generate and create undo");
         assert!(model::find_by_name(&world, "Probe1").is_none());
     }
@@ -337,13 +468,25 @@ fn other_kinds_are_not_seeded() {
     let (world, _) = world_with("part", box_mesh(0.0));
     let face_params = operation::retype_params(&probe_params(), OpType::Face as usize);
     let top = face(&world, "part", |v| v[2] == 10.0);
-    assert!(operation::probe_from_picks(&world, None, &face_params, std::slice::from_ref(&top)).is_none());
+    assert!(
+        operation::probe_from_picks(&world, None, &face_params, std::slice::from_ref(&top))
+            .is_none()
+    );
     assert!(operation::probe_account(&world, None, &[top], &face_params).is_none());
 }
 
 /// An L-shaped block, Z 0..10: the notch's corner at (10, 10) is inside.
 fn l_block() -> Mesh {
-    let ring = [(0.0, 0.0), (10.0, 0.0), (40.0, 0.0), (40.0, 10.0), (10.0, 10.0), (10.0, 30.0), (0.0, 30.0), (0.0, 10.0)];
+    let ring = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (40.0, 0.0),
+        (40.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 30.0),
+        (0.0, 30.0),
+        (0.0, 10.0),
+    ];
     let p = |(x, y): (f64, f64), z: f64| Point3::new(x, y, z);
     let mut f = Vec::new();
     // Caps: three squares sharing every corner (no T-junctions).
@@ -365,8 +508,12 @@ fn l_block() -> Mesh {
 #[test]
 fn an_inside_corner_is_refused_and_an_outside_one_on_the_l_seeds() {
     let (world, _) = world_with("l", l_block());
-    let w = operation::probe_seed(&world, None, &vertex(&world, "l", [10.0, 10.0, 10.0])).expect_err("inside");
+    let w = operation::probe_seed(&world, None, &vertex(&world, "l", [10.0, 10.0, 10.0]))
+        .expect_err("inside");
     assert!(w.contains("inside corner"), "{w}");
     let s = seed(&world, &vertex(&world, "l", [40.0, 0.0, 10.0]));
-    assert_eq!((s.mode, s.dir, s.dir_y), (ProbeMode::Corner, ProbeDir::XNeg, ProbeDir::YPos));
+    assert_eq!(
+        (s.mode, s.dir, s.dir_y),
+        (ProbeMode::Corner, ProbeDir::XNeg, ProbeDir::YPos)
+    );
 }

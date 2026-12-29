@@ -41,8 +41,10 @@ use crate::machining2d::GenError;
 use crate::path_picks::{PathPick, PickRole};
 
 use super::grid::SupSet;
-use super::params::{validate, Finish3DParams, FinishPattern, TOUCH_EPS};
-use super::raster::{parallel_angle_refusal, parallel_with_angle, raster_pass_seamed, rings_and_tail};
+use super::params::{Finish3DParams, FinishPattern, TOUCH_EPS, validate};
+use super::raster::{
+    parallel_angle_refusal, parallel_with_angle, raster_pass_seamed, rings_and_tail,
+};
 use super::raster_seam::{RasterEnds, RasterSeam};
 use super::support::{build_sups, column_clear};
 
@@ -64,7 +66,13 @@ pub(super) fn parallel_direction(direction_angle: f64) -> (f64, f64) {
 /// "start point (x, y)" or "exit point (x, y, z)", the refusals' lead.
 fn named(role: PickRole, p: &PathPick) -> String {
     match p.z {
-        Some(z) => format!("{} point ({:.3}, {:.3}, {:.3})", role.word(), p.xy.x, p.xy.y, z),
+        Some(z) => format!(
+            "{} point ({:.3}, {:.3}, {:.3})",
+            role.word(),
+            p.xy.x,
+            p.xy.y,
+            z
+        ),
         None => format!("{} point ({:.3}, {:.3})", role.word(), p.xy.x, p.xy.y),
     }
 }
@@ -76,7 +84,9 @@ fn at(q: Point3) -> String {
 /// The first pick of the seam, with its role: the subject of a refusal
 /// that is not about one role.
 fn any_pick(seam: &RasterSeam) -> Option<(PickRole, PathPick)> {
-    seam.start.map(|q| (PickRole::Start, q)).or(seam.exit.map(|q| (PickRole::Exit, q)))
+    seam.start
+        .map(|q| (PickRole::Start, q))
+        .or(seam.exit.map(|q| (PickRole::Exit, q)))
 }
 
 /// The 3D Finish's Parallel raster at `direction_angle` degrees with the
@@ -110,7 +120,19 @@ pub fn finish_seamed(
     let sups = build_sups(facets, r);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let dir = parallel_direction(direction_angle);
-    let Some(ends) = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, seam, None, None)? else {
+    let Some(ends) = raster_pass_seamed(
+        &mut b,
+        p,
+        r,
+        &sups,
+        dir,
+        false,
+        p.tolerance,
+        seam,
+        None,
+        None,
+    )?
+    else {
         return Err(GenError::Invalid(format!(
             "{}: the raster has no pass to read it on - no shallow ground stands inside the depths",
             named(role, &q)
@@ -135,9 +157,18 @@ pub fn finish_seamed(
 /// the column's segment to each facet, no sampling). The raster's own
 /// ground law gives the same answer for each sample it keeps; this is
 /// the seam's own proof at the ends that a pick moves.
-pub(super) fn ends_clear(ends: RasterEnds, seam: &RasterSeam, r: f64, clearance_z: f64, sups: &SupSet) -> Result<(), GenError> {
+pub(super) fn ends_clear(
+    ends: RasterEnds,
+    seam: &RasterSeam,
+    r: f64,
+    clearance_z: f64,
+    sups: &SupSet,
+) -> Result<(), GenError> {
     let top = clearance_z + r;
-    let picked = [(seam.start, ends.start, PickRole::Start, "plunge column to"), (seam.exit, ends.exit, PickRole::Exit, "retract column from")];
+    let picked = [
+        (seam.start, ends.start, PickRole::Start, "plunge column to"),
+        (seam.exit, ends.exit, PickRole::Exit, "retract column from"),
+    ];
     for (pick, tip, role, what) in picked {
         let Some(q) = pick else { continue };
         if !column_clear(tip.x, tip.y, tip.z + r, top, r - TOUCH_EPS, sups) {
@@ -158,11 +189,31 @@ pub(super) fn ends_clear(ends: RasterEnds, seam: &RasterSeam, r: f64, clearance_
 /// on the raster's last tip when an exit is picked. Else the refusal
 /// names the pick, where the path starts or ends instead, the `cause`
 /// (what moved it) and the `fix`. A pick is never moved in silence.
-pub fn raster_ends_kept(path: &Toolpath, ends: RasterEnds, seam: &RasterSeam, cause: &str, fix: &str) -> Result<(), GenError> {
-    let same = |a: Point3, b: Point3| (a.x - b.x).abs() <= 1e-9 && (a.y - b.y).abs() <= 1e-9 && (a.z - b.z).abs() <= 1e-9;
-    let first = path.moves.iter().find(|m| m.kind != MoveKind::Rapid).map(|m| m.to);
-    let last = path.moves.iter().rev().find(|m| m.kind == MoveKind::Feed).map(|m| m.to);
-    let checks = [(seam.start, first, ends.start, PickRole::Start, "starts"), (seam.exit, last, ends.exit, PickRole::Exit, "ends")];
+pub fn raster_ends_kept(
+    path: &Toolpath,
+    ends: RasterEnds,
+    seam: &RasterSeam,
+    cause: &str,
+    fix: &str,
+) -> Result<(), GenError> {
+    let same = |a: Point3, b: Point3| {
+        (a.x - b.x).abs() <= 1e-9 && (a.y - b.y).abs() <= 1e-9 && (a.z - b.z).abs() <= 1e-9
+    };
+    let first = path
+        .moves
+        .iter()
+        .find(|m| m.kind != MoveKind::Rapid)
+        .map(|m| m.to);
+    let last = path
+        .moves
+        .iter()
+        .rev()
+        .find(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to);
+    let checks = [
+        (seam.start, first, ends.start, PickRole::Start, "starts"),
+        (seam.exit, last, ends.exit, PickRole::Exit, "ends"),
+    ];
     for (pick, got, want, role, verb) in checks {
         let Some(q) = pick else { continue };
         if got.is_some_and(|g| same(g, want)) {

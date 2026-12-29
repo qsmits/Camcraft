@@ -62,7 +62,11 @@ impl Shank {
     fn bands(&self) -> [(f64, f64, f64); 2] {
         [
             (self.flute_len, self.shank_r, self.shank_len),
-            (self.flute_len + self.shank_len, self.holder_r, self.holder_len),
+            (
+                self.flute_len + self.shank_len,
+                self.holder_r,
+                self.holder_len,
+            ),
         ]
     }
 }
@@ -95,7 +99,15 @@ pub(crate) fn bands_hit_at(
     facets: &[Triangle],
     boxes: &[[f64; 6]],
 ) -> bool {
-    bands_hit(super::retip::tip_of(c, Some(a), r), a, r, flute_len, bands, facets, boxes)
+    bands_hit(
+        super::retip::tip_of(c, Some(a), r),
+        a,
+        r,
+        flute_len,
+        bands,
+        facets,
+        boxes,
+    )
 }
 
 /// Does the flute above the ball's equator cut into the part when the
@@ -145,7 +157,12 @@ pub(crate) fn flute_hits_at(
         let dy = (bx[1] - m.y).max(m.y - bx[4]).max(0.0);
         let dz = (bx[2] - m.z).max(m.z - bx[5]).max(0.0);
         dx * dx + dy * dy + dz * dz <= reach * reach
-            && band_hits_face(&Triangle::new(local(f.a), local(f.b), local(f.c)), r, br, &planes)
+            && band_hits_face(
+                &Triangle::new(local(f.a), local(f.b), local(f.c)),
+                r,
+                br,
+                &planes,
+            )
     })
 }
 
@@ -204,10 +221,7 @@ fn bands_hit(
             },
         ];
         for (f, bx) in facets.iter().zip(boxes) {
-            if bx[3] < cx - reach
-                || bx[0] > cx + reach
-                || bx[4] < cy - reach
-                || bx[1] > cy + reach
+            if bx[3] < cx - reach || bx[0] > cx + reach || bx[4] < cy - reach || bx[1] > cy + reach
             {
                 continue;
             }
@@ -232,7 +246,10 @@ fn bands_hit(
 /// flute's top for the shank, the ball's centre for the flute) must not
 /// supply the radial overlap for an otherwise clear crossing face.
 fn band_hits_face(f: &Triangle, floor: f64, radius: f64, planes: &[Plane; 2]) -> bool {
-    if [f.a, f.b, f.c].into_iter().all(|q| q.is_finite() && q.z <= floor) {
+    if [f.a, f.b, f.c]
+        .into_iter()
+        .all(|q| q.is_finite() && q.z <= floor)
+    {
         return false; // Includes a face on the flute's end plane.
     }
     let Some(poly) = intersection(f, planes) else {
@@ -288,11 +305,7 @@ fn dxy(q: Point3, cx: f64, cy: f64) -> f64 {
 /// Same-side-of-all-edges test, in XY only.
 fn inside_2d(cx: f64, cy: f64, f: &Triangle) -> bool {
     let cr = |a: Point3, b: Point3| (b.x - a.x) * (cy - a.y) - (b.y - a.y) * (cx - a.x);
-    let (r1, r2, r3) = (
-        cr(f.a, f.b),
-        cr(f.b, f.c),
-        cr(f.c, f.a),
-    );
+    let (r1, r2, r3) = (cr(f.a, f.b), cr(f.b, f.c), cr(f.c, f.a));
     (r1 >= 0.0 && r2 >= 0.0 && r3 >= 0.0) || (r1 <= 0.0 && r2 <= 0.0 && r3 <= 0.0)
 }
 
@@ -361,7 +374,16 @@ pub(crate) fn escape_axis(
     // away-from-the-collision direction is never more than 22.5 deg
     // from one. Nominal itself is not a candidate - it is what hit.
     let mut cands: Vec<([f64; 3], f64, f64)> = Vec::new();
-    let thetas = [0.0, cap, cap * 0.5, cap * 0.25, cap * 0.75, th0, cap / 3.0, cap * 2.0 / 3.0];
+    let thetas = [
+        0.0,
+        cap,
+        cap * 0.5,
+        cap * 0.25,
+        cap * 0.75,
+        th0,
+        cap / 3.0,
+        cap * 2.0 / 3.0,
+    ];
     for th in thetas {
         let (ct, st) = (th.to_radians().cos(), th.to_radians().sin());
         for m in 0..8 {

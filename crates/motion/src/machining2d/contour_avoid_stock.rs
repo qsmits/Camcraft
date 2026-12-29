@@ -54,7 +54,11 @@ impl Opened {
                 continue;
             }
             for (a, b) in m.segments3(CHORD) {
-                let z = if a.x == b.x && a.y == b.y { a.z.min(b.z) } else { a.z.max(b.z) };
+                let z = if a.x == b.x && a.y == b.y {
+                    a.z.min(b.z)
+                } else {
+                    a.z.max(b.z)
+                };
                 self.remember(Point2::new(a.x, a.y), Point2::new(b.x, b.y), z);
             }
         }
@@ -70,7 +74,12 @@ impl Opened {
             c.z.to_bits() == z.to_bits() && c.path.last().is_some_and(|e| e.x == a.x && e.y == a.y)
         });
         if !joined {
-            self.cuts.push(Cut { path: vec![a], z, min: a, max: a });
+            self.cuts.push(Cut {
+                path: vec![a],
+                z,
+                min: a,
+                max: a,
+            });
         }
         if let Some(c) = self.cuts.last_mut() {
             c.path.push(b);
@@ -85,7 +94,10 @@ impl Opened {
             .iter()
             .rev()
             .filter(move |c| {
-                q.x >= c.min.x - reach && q.x <= c.max.x + reach && q.y >= c.min.y - reach && q.y <= c.max.y + reach
+                q.x >= c.min.x - reach
+                    && q.x <= c.max.x + reach
+                    && q.y >= c.min.y - reach
+                    && q.y <= c.max.y + reach
             })
             .flat_map(|c| c.path.windows(2).map(move |w| (w[0], w[1], c.z)))
             .filter(move |&(a, b, _)| dist2_seg(a, b, q) <= reach * reach)
@@ -95,7 +107,11 @@ impl Opened {
 fn dist2_seg(a: Point2, b: Point2, q: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ll > 0.0 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / ll).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let (x, y) = (a.x + dx * t - q.x, a.y + dy * t - q.y);
     x * x + y * y
 }
@@ -139,7 +155,11 @@ impl Disc<'_> {
         if hd <= self.leaf {
             return all;
         }
-        let mut known = if off <= self.r { known.max(self.floor(c, 0.0)) } else { known };
+        let mut known = if off <= self.r {
+            known.max(self.floor(c, 0.0))
+        } else {
+            known
+        };
         let k = h * 0.5;
         for (sx, sy) in [(-k, -k), (k, -k), (-k, k), (k, k)] {
             known = self.highest(Point2::new(c.x + sx, c.y + sy), k, known);
@@ -161,12 +181,22 @@ fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]
         // On a stretch that one cut already ran along, the disc is inside
         // that cut's own sweep (a swept disc is convex).
         let along = |a: Point2, b: Point2| {
-            opened.near(a, inset).any(|(c, d, z)| z <= low && dist2_seg(c, d, b) <= inset * inset)
+            opened
+                .near(a, inset)
+                .any(|(c, d, z)| z <= low && dist2_seg(c, d, b) <= inset * inset)
         };
         let mut at = |q: Point2| {
             if known < top && !opened.near(q, inset).any(|(_, _, z)| z <= known) {
                 let cuts: Vec<_> = opened.near(q, r + tool_r).collect();
-                known = Disc { cuts: &cuts, q, r, tool_r, top, leaf: inset * LEAF }.highest(q, r, known);
+                known = Disc {
+                    cuts: &cuts,
+                    q,
+                    r,
+                    tool_r,
+                    top,
+                    leaf: inset * LEAF,
+                }
+                .highest(q, r, known);
             }
         };
         if let Some(&q) = path.first() {
@@ -191,9 +221,25 @@ fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]
 /// the stock that stands under it. One pass when `target` is already
 /// within a step of the opened stock everywhere on `paths`. A pass opens
 /// every disc of its own path, so the next one is one step lower.
-pub(super) fn stock_planes(opened: &Opened, top: f64, step: f64, tool_r: f64, paths: &[&[Point2]], target: f64) -> Vec<f64> {
-    let sane = step > 0.0 && step.is_finite() && target.is_finite() && top.is_finite() && tool_r > 0.0 && tool_r.is_finite();
-    if !sane || paths.iter().any(|p| p.iter().any(|q| !(q.x.is_finite() && q.y.is_finite()))) {
+pub(super) fn stock_planes(
+    opened: &Opened,
+    top: f64,
+    step: f64,
+    tool_r: f64,
+    paths: &[&[Point2]],
+    target: f64,
+) -> Vec<f64> {
+    let sane = step > 0.0
+        && step.is_finite()
+        && target.is_finite()
+        && top.is_finite()
+        && tool_r > 0.0
+        && tool_r.is_finite();
+    if !sane
+        || paths
+            .iter()
+            .any(|p| p.iter().any(|q| !(q.x.is_finite() && q.y.is_finite())))
+    {
         return vec![target];
     }
     let low = target + step + 1e-6;
@@ -242,7 +288,11 @@ mod tests {
         let mut o = Opened::default();
         cut(&mut o, (0.0, 0.0), (20.0, 0.0), -4.0);
         for off in [0.5, 1.0, 2.0, 2.9] {
-            assert_eq!(planes(&o, &line((5.0, off), (15.0, off))), [-4.0, -8.0], "{off} mm beside the cut");
+            assert_eq!(
+                planes(&o, &line((5.0, off), (15.0, off))),
+                [-4.0, -8.0],
+                "{off} mm beside the cut"
+            );
         }
     }
 
@@ -267,7 +317,12 @@ mod tests {
     #[test]
     fn a_sharp_corner_over_a_thin_rest_of_a_rounded_one_steps_down() {
         let mut o = Opened::default();
-        let (t1, mid, v, t2) = ((-1.3205, -13.8758), (-1.1996, -13.8852), (-1.194, -13.918), (-1.0884, -13.8364));
+        let (t1, mid, v, t2) = (
+            (-1.3205, -13.8758),
+            (-1.1996, -13.8852),
+            (-1.194, -13.918),
+            (-1.0884, -13.8364),
+        );
         cut(&mut o, (-9.542, -11.132), t1, -4.0);
         cut(&mut o, t1, mid, -4.0);
         cut(&mut o, mid, t2, -4.0);
@@ -277,7 +332,14 @@ mod tests {
 
     #[test]
     fn uncut_stock_steps_down_from_the_top() {
-        let got = stock_planes(&Opened::default(), 0.0, 4.0, 3.0, &[&line((0.0, 0.0), (5.0, 0.0))], -10.0);
+        let got = stock_planes(
+            &Opened::default(),
+            0.0,
+            4.0,
+            3.0,
+            &[&line((0.0, 0.0), (5.0, 0.0))],
+            -10.0,
+        );
         assert_eq!(got, [-4.0, -8.0, -10.0]);
     }
 }

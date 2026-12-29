@@ -43,9 +43,12 @@ pub(super) fn read_request(s: &mut TcpStream) -> String {
 pub(super) fn recorded_ollama(
     steps: Vec<(&'static str, Option<&'static str>, Value)>,
 ) -> (Endpoint, std::thread::JoinHandle<Vec<String>>) {
-    recorded_ollama_delayed(steps.into_iter().map(|(line, model, answer)| {
-        (line, model, answer, Duration::ZERO)
-    }).collect())
+    recorded_ollama_delayed(
+        steps
+            .into_iter()
+            .map(|(line, model, answer)| (line, model, answer, Duration::ZERO))
+            .collect(),
+    )
 }
 
 pub(super) fn recorded_ollama_delayed(
@@ -79,16 +82,22 @@ pub(super) fn recorded_ollama_delayed(
                 body["model"] == model
             });
             requests.push(request);
-            let status = if matches_line && matches_model { "200 OK" } else { "404 Not Found" };
+            let status = if matches_line && matches_model {
+                "200 OK"
+            } else {
+                "404 Not Found"
+            };
             let body = if matches_line && matches_model {
                 answer.to_string()
             } else {
                 json!({"error":"unexpected model or endpoint in recorded fixture"}).to_string()
             };
             std::thread::sleep(delay);
-            let written = write!(stream,
+            let written = write!(
+                stream,
                 "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len());
+                body.len()
+            );
             // A delayed answer can arrive after the client closes on its deadline.
             if delay.is_zero() {
                 written.expect("fixture answer");
@@ -103,7 +112,10 @@ pub(super) fn recorded_ollama_delayed(
 }
 
 pub(super) fn local_request(id: &str) -> TransportRequest {
-    let preset = default_presets().into_iter().find(|p| p.id == id).expect("local preset");
+    let preset = default_presets()
+        .into_iter()
+        .find(|p| p.id == id)
+        .expect("local preset");
     TransportRequest {
         model: preset.default_model.clone(),
         fallback_mode: preset.fallback_mode,
@@ -123,7 +135,10 @@ fn cloud_presets_use_current_shared_model_defaults() {
         ("gemini", "gemini-4-hydrogen"),
     ] {
         let preset = presets.iter().find(|p| p.id == id).expect("cloud preset");
-        assert_eq!(preset.default_model, model, "{id} must use its current default");
+        assert_eq!(
+            preset.default_model, model,
+            "{id} must use its current default"
+        );
     }
 }
 
@@ -167,19 +182,35 @@ fn empty_cloud_request_uses_table_default_without_local_discovery() {
 fn ollama_defaults_discover_installed_tool_model_before_first_send() {
     for id in ["local-ollama", "local-prompt-json", "local-readonly"] {
         let steps = vec![
-            ("GET /api/tags HTTP/1.1", None,
-                json!({"models":[{"name":"embed:latest"},{"name":"installed-tool:latest"}]})),
-            ("POST /api/show HTTP/1.1", Some("embed:latest"),
-                json!({"capabilities":["embedding"]})),
-            ("POST /api/show HTTP/1.1", Some("installed-tool:latest"),
-                json!({"capabilities":["completion","tools"]})),
-            ("POST /v1/chat/completions HTTP/1.1", Some("installed-tool:latest"),
-                json!({"choices":[{"message":{"content":"ready"}}]})),
+            (
+                "GET /api/tags HTTP/1.1",
+                None,
+                json!({"models":[{"name":"embed:latest"},{"name":"installed-tool:latest"}]}),
+            ),
+            (
+                "POST /api/show HTTP/1.1",
+                Some("embed:latest"),
+                json!({"capabilities":["embedding"]}),
+            ),
+            (
+                "POST /api/show HTTP/1.1",
+                Some("installed-tool:latest"),
+                json!({"capabilities":["completion","tools"]}),
+            ),
+            (
+                "POST /v1/chat/completions HTTP/1.1",
+                Some("installed-tool:latest"),
+                json!({"choices":[{"message":{"content":"ready"}}]}),
+            ),
         ];
         let (ep, server) = recorded_ollama(steps);
-        let result = HttpTransport.complete_at(&local_request(id), &AtomicBool::new(false), &ep, None);
+        let result =
+            HttpTransport.complete_at(&local_request(id), &AtomicBool::new(false), &ep, None);
         let requests = server.join().expect("recorded server");
-        assert!(result.is_ok(), "{id} must use an installed tool-capable model: {result:?}");
+        assert!(
+            result.is_ok(),
+            "{id} must use an installed tool-capable model: {result:?}"
+        );
         assert_eq!(requests.len(), 4, "{id} must discover, probe, and send");
         assert!(requests[0].starts_with("GET /api/tags HTTP/1.1\r\n"));
     }
@@ -188,21 +219,40 @@ fn ollama_defaults_discover_installed_tool_model_before_first_send() {
 #[test]
 fn ollama_defaults_without_tool_models_give_install_guidance() {
     for empty in [false, true] {
-        let mut steps = vec![("GET /api/tags HTTP/1.1", None,
-            if empty { json!({"models":[]}) }
-            else { json!({"models":[{"name":"embed:latest"}]}) })];
+        let mut steps = vec![(
+            "GET /api/tags HTTP/1.1",
+            None,
+            if empty {
+                json!({"models":[]})
+            } else {
+                json!({"models":[{"name":"embed:latest"}]})
+            },
+        )];
         if !empty {
-            steps.push(("POST /api/show HTTP/1.1", Some("embed:latest"),
-                json!({"capabilities":["embedding"]})));
+            steps.push((
+                "POST /api/show HTTP/1.1",
+                Some("embed:latest"),
+                json!({"capabilities":["embedding"]}),
+            ));
         }
         let count = steps.len();
         let (ep, server) = recorded_ollama(steps);
         let result = HttpTransport.complete_at(
-            &local_request("local-ollama"), &AtomicBool::new(false), &ep, None);
+            &local_request("local-ollama"),
+            &AtomicBool::new(false),
+            &ep,
+            None,
+        );
         let requests = server.join().expect("recorded server");
         let message = result.expect_err("a model without tools must not receive chat");
-        assert!(message.contains("ollama pull ornith-1.5:35b"), "install command missing: {message}");
-        assert!(message.contains("https://ollama.com"), "model link missing: {message}");
+        assert!(
+            message.contains("ollama pull ornith-1.5:35b"),
+            "install command missing: {message}"
+        );
+        assert!(
+            message.contains("https://ollama.com"),
+            "model link missing: {message}"
+        );
         assert_eq!(requests.len(), count);
         assert!(requests.iter().all(|r| !r.starts_with("POST /v1/")));
     }
@@ -218,11 +268,21 @@ fn ollama_malformed_tags_are_refused_before_show_or_chat() {
     ] {
         let (ep, server) = recorded_ollama(vec![("GET /api/tags HTTP/1.1", None, answer)]);
         let result = HttpTransport.complete_at(
-            &local_request("local-ollama"), &AtomicBool::new(false), &ep, None);
+            &local_request("local-ollama"),
+            &AtomicBool::new(false),
+            &ep,
+            None,
+        );
         let requests = server.join().expect("recorded server");
         let message = result.expect_err("malformed discovery must stop before probing");
-        assert!(message.contains("Ollama /api/tags"), "endpoint missing: {message}");
-        assert!(message.contains(reason), "refusal reason missing: {message}");
+        assert!(
+            message.contains("Ollama /api/tags"),
+            "endpoint missing: {message}"
+        );
+        assert!(
+            message.contains(reason),
+            "refusal reason missing: {message}"
+        );
         assert_eq!(requests.len(), 1);
     }
 }
@@ -230,17 +290,26 @@ fn ollama_malformed_tags_are_refused_before_show_or_chat() {
 #[test]
 fn ollama_explicit_model_is_not_replaced_by_discovery() {
     let steps = vec![
-        ("POST /api/show HTTP/1.1", Some("chosen:latest"),
-            json!({"capabilities":["completion","tools"]})),
-        ("POST /v1/chat/completions HTTP/1.1", Some("chosen:latest"),
-            json!({"choices":[{"message":{"content":"ready"}}]})),
+        (
+            "POST /api/show HTTP/1.1",
+            Some("chosen:latest"),
+            json!({"capabilities":["completion","tools"]}),
+        ),
+        (
+            "POST /v1/chat/completions HTTP/1.1",
+            Some("chosen:latest"),
+            json!({"choices":[{"message":{"content":"ready"}}]}),
+        ),
     ];
     let (ep, server) = recorded_ollama(steps);
     let mut request = local_request("local-ollama");
     request.model = "chosen:latest".into();
     let result = HttpTransport.complete_at(&request, &AtomicBool::new(false), &ep, None);
     let requests = server.join().expect("recorded server");
-    assert!(result.is_ok(), "explicit model must remain selected: {result:?}");
+    assert!(
+        result.is_ok(),
+        "explicit model must remain selected: {result:?}"
+    );
     assert_eq!(requests.len(), 2);
     assert!(requests.iter().all(|r| !r.starts_with("GET /api/tags")));
 }

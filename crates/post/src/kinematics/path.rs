@@ -6,8 +6,8 @@ use camcraft_cl::cl::{MoveKind, Toolpath};
 
 use super::emit::{at_pole, emit_continuous_segment, emit_pole_c_reorient, platter_turn};
 use super::math::{
-    dot, ensure_finite_scalar, ensure_finite_vec, forward_machine_validated, forward_part_validated, norm,
-    normalize_finite, sub,
+    dot, ensure_finite_scalar, ensure_finite_vec, forward_machine_validated,
+    forward_part_validated, norm, normalize_finite, sub,
 };
 use super::solve::AcSolver;
 use super::types::{
@@ -132,7 +132,11 @@ fn solve_linked(
             _ => error,
         };
 
-        let stated = platter.get(source_index).copied().flatten().filter(|_| at_pole(&solver, p_to));
+        let stated = platter
+            .get(source_index)
+            .copied()
+            .flatten()
+            .filter(|_| at_pole(&solver, p_to));
         let m_from = match prev_end {
             Some((prev_part, prev_mach)) if same_part_pose(prev_part, p_from) => prev_mach,
             Some(_) => return Err(KinematicsError::DiscontinuousPath { source_index }),
@@ -143,7 +147,8 @@ fn solve_linked(
                 match stated {
                     Some(c) if at_pole(&solver, p_from) => {
                         let c = platter_turn(&solver, c, m.c_deg).map_err(at_move)?;
-                        let (m, _) = forward_machine_validated(solver.trunnion(), p_from, m.a_deg, c)?;
+                        let (m, _) =
+                            forward_machine_validated(solver.trunnion(), p_from, m.a_deg, c)?;
                         solver.set_modal_angles(m.a_deg, m.c_deg);
                         m
                     }
@@ -155,17 +160,50 @@ fn solve_linked(
         if let Some(c) = stated {
             let m_end = if at_pole(&solver, p_from) {
                 let c = platter_turn(&solver, c, m_from.c_deg).map_err(at_move)?;
-                emit_pole_c_reorient(&mut solver, source_index, mv.kind, mv.feed, opts, p_from, m_from, p_to, c, &mut out)
-                    .map_err(at_move)?
+                emit_pole_c_reorient(
+                    &mut solver,
+                    source_index,
+                    mv.kind,
+                    mv.feed,
+                    opts,
+                    p_from,
+                    m_from,
+                    p_to,
+                    c,
+                    &mut out,
+                )
+                .map_err(at_move)?
             } else {
-                let m = emit_continuous_segment(&mut solver, source_index, mv.kind, mv.feed, opts, p_from, m_from, p_to, 0, &mut out)
-                    .map_err(at_move)?;
+                let m = emit_continuous_segment(
+                    &mut solver,
+                    source_index,
+                    mv.kind,
+                    mv.feed,
+                    opts,
+                    p_from,
+                    m_from,
+                    p_to,
+                    0,
+                    &mut out,
+                )
+                .map_err(at_move)?;
                 let c = platter_turn(&solver, c, m.c_deg).map_err(at_move)?;
                 if (c - m.c_deg).abs() <= 1e-9 {
                     m
                 } else {
-                    emit_pole_c_reorient(&mut solver, source_index, mv.kind, mv.feed, opts, p_to, m, p_to, c, &mut out)
-                        .map_err(at_move)?
+                    emit_pole_c_reorient(
+                        &mut solver,
+                        source_index,
+                        mv.kind,
+                        mv.feed,
+                        opts,
+                        p_to,
+                        m,
+                        p_to,
+                        c,
+                        &mut out,
+                    )
+                    .map_err(at_move)?
                 }
             };
             prev_end = Some((p_to, m_end));
@@ -239,8 +277,7 @@ pub fn solve_toolpath(
         let same_axis = (axis[0] - prev_axis[0]).abs() <= 1e-9
             && (axis[1] - prev_axis[1]).abs() <= 1e-9
             && (axis[2] - prev_axis[2]).abs() <= 1e-9;
-        let safe_retract =
-            mv.kind == MoveKind::Rapid && dz > 1e-6 && xy_delta <= 1e-6 && same_axis;
+        let safe_retract = mv.kind == MoveKind::Rapid && dz > 1e-6 && xy_delta <= 1e-6 && same_axis;
 
         path_moves.push(PathMove {
             kind: mv.kind,

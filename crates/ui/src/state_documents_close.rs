@@ -23,7 +23,8 @@ impl State {
             return;
         }
         if self.document_work_busy() {
-            *self.status = String::from("document close refused: finish or cancel the running work first");
+            *self.status =
+                String::from("document close refused: finish or cancel the running work first");
             return;
         }
         if !self.discard_confirmed && !self.flush_open_page("the document stays open") {
@@ -45,7 +46,8 @@ impl State {
     }
 
     pub(crate) fn request_quit_documents(&mut self) {
-        if (self.unsaved_prompt.is_some() || self.mode_prompt.is_some()) && !self.documents.quitting {
+        if (self.unsaved_prompt.is_some() || self.mode_prompt.is_some()) && !self.documents.quitting
+        {
             *self.status = String::from("finish the current question before quitting");
             return;
         }
@@ -54,7 +56,9 @@ impl State {
             self.documents.quit_approved.clear();
         }
         if self.discard_confirmed {
-            self.documents.quit_approved.insert(self.documents.active_id);
+            self.documents
+                .quit_approved
+                .insert(self.documents.active_id);
         }
         if self.unsaved_prompt.is_some() {
             return;
@@ -93,7 +97,9 @@ impl State {
             return false;
         }
         if let Some(title) = self.document_with_a_new_tool() {
-            *self.status = format!("the document stays open: a new tool in {title} is not in the document yet. Add tool or Cancel there first");
+            *self.status = format!(
+                "the document stays open: a new tool in {title} is not in the document yet. Add tool or Cancel there first"
+            );
             self.cancel_document_quit();
             return false;
         }
@@ -101,15 +107,20 @@ impl State {
     }
 
     pub(crate) fn resume_document_quit(&mut self) {
-        if self.documents.quitting && self.unsaved_prompt.is_none() && self.mode_prompt.is_none()
-            && !self.post_jobs.busy() {
+        if self.documents.quitting
+            && self.unsaved_prompt.is_none()
+            && self.mode_prompt.is_none()
+            && !self.post_jobs.busy()
+        {
             self.request_quit_documents();
         }
     }
 
     pub(crate) fn approve_current_document_quit(&mut self) {
         self.documents.quitting = true;
-        self.documents.quit_approved.insert(self.documents.active_id);
+        self.documents
+            .quit_approved
+            .insert(self.documents.active_id);
     }
 
     pub(crate) fn cancel_document_quit(&mut self) {
@@ -122,7 +133,8 @@ impl State {
             return;
         }
         if self.document_work_busy() {
-            *self.status = String::from("document close refused: finish or cancel the running work first");
+            *self.status =
+                String::from("document close refused: finish or cancel the running work first");
             return;
         }
         if self.documents.count() == 1 {
@@ -184,8 +196,12 @@ impl State {
         if self.history.is_dirty() && !approved.contains(&self.documents.active_id) {
             return Some(self.documents.active_id);
         }
-        self.documents.slots.iter().filter_map(Option::as_ref).find_map(|slot| {
-            (slot.state.history.is_dirty() && !approved.contains(&slot.id)).then_some(slot.id)
-        })
+        self.documents
+            .slots
+            .iter()
+            .filter_map(Option::as_ref)
+            .find_map(|slot| {
+                (slot.state.history.is_dirty() && !approved.contains(&slot.id)).then_some(slot.id)
+            })
     }
 }

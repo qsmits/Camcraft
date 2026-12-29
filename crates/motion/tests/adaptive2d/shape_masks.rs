@@ -25,7 +25,9 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
         Point2::new(x0, y1),
     ]);
     let Ok(lp) = lp else { panic!("rect loop") };
-    let Ok(reg) = Region::new(vec![lp]) else { panic!("rect region") };
+    let Ok(reg) = Region::new(vec![lp]) else {
+        panic!("rect region")
+    };
     reg
 }
 
@@ -40,8 +42,14 @@ fn shape_mask_scratch_dirs_preserve_other_runs() {
     let sentinel = first.join("first-run.txt");
     fs::write(&sentinel, b"keep first run").expect("write first run sentinel");
     let second = scratch_dir("independent_runs");
-    assert!(sentinel.is_file(), "allocating a scratch directory deleted another run");
-    assert_ne!(first, second, "scratch directories must be unique per allocation");
+    assert!(
+        sentinel.is_file(),
+        "allocating a scratch directory deleted another run"
+    );
+    assert_ne!(
+        first, second,
+        "scratch directories must be unique per allocation"
+    );
     fs::remove_dir_all(first).expect("remove first run directory");
     if second.exists() {
         fs::remove_dir_all(second).expect("remove second run directory");
@@ -52,7 +60,10 @@ fn shape_mask_scratch_dirs_preserve_other_runs() {
 fn shape_mask_default_diff_dirs_are_independent() {
     let first = common::png::default_diff_dir();
     let second = common::png::default_diff_dir();
-    assert_ne!(first, second, "default diagnostic directories must not share output");
+    assert_ne!(
+        first, second,
+        "default diagnostic directories must not share output"
+    );
     fs::remove_dir_all(first).expect("remove first default directory");
     fs::remove_dir_all(second).expect("remove second default directory");
 }
@@ -60,11 +71,19 @@ fn shape_mask_default_diff_dirs_are_independent() {
 fn line_path(pts: &[(f64, f64, f64)]) -> Toolpath {
     let mut b = PathBuilder::approached(Point3::new(pts[0].0, pts[0].1, 5.0));
     b.push(MoveKind::Rapid, Point3::new(pts[0].0, pts[0].1, 5.0), None);
-    b.push(MoveKind::Plunge, Point3::new(pts[0].0, pts[0].1, pts[0].2), Some(200.0));
+    b.push(
+        MoveKind::Plunge,
+        Point3::new(pts[0].0, pts[0].1, pts[0].2),
+        Some(200.0),
+    );
     for &(x, y, z) in &pts[1..] {
         b.push(MoveKind::Feed, Point3::new(x, y, z), Some(600.0));
     }
-    b.push(MoveKind::Rapid, Point3::new(pts[pts.len() - 1].0, pts[pts.len() - 1].1, 5.0), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(pts[pts.len() - 1].0, pts[pts.len() - 1].1, 5.0),
+        None,
+    );
     b.finish()
 }
 
@@ -197,7 +216,9 @@ fn shape_mask_precleared_bore_respects_its_radius_and_depth() {
     };
     // A 5 mm starter bore leaves a 0.2 mm radial cut on this 4.2 mm orbit.
     mask.assert_max_engagement(0.5);
-    let Ok(solid) = ShapeMask::evaluate(&spec) else { panic!("evaluate solid") };
+    let Ok(solid) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate solid")
+    };
     assert!(catch_unwind(AssertUnwindSafe(|| solid.assert_max_engagement(0.5))).is_err());
 
     for (region, floor) in [(&circle(3.0), -2.0), (&bore, -1.0)] {
@@ -217,7 +238,10 @@ fn shape_mask_precleared_bore_respects_its_radius_and_depth() {
 
     // The same bore cannot conceal a full-width orbit outside its radius.
     let outside = orbit(6.0);
-    let outside_spec = MaskSpec { path: &outside, ..spec };
+    let outside_spec = MaskSpec {
+        path: &outside,
+        ..spec
+    };
     let Ok(outside_mask) = ShapeMask::evaluate_with_precleared(&outside_spec, &bore, -2.0) else {
         panic!("evaluate outside bore")
     };
@@ -240,13 +264,20 @@ fn shape_mask_catches_overcut_and_writes_diff_png() {
         depth: CutDepth::AllCut,
         diff_dir: Some(&dir),
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate")
+    };
     assert!(mask.metrics().overcut_cells > 0);
     let res = catch_unwind(AssertUnwindSafe(|| mask.assert_no_overcut()));
     assert!(res.is_err(), "expected overcut assertion to fail");
     let png_path = dir.join("overcut_unit.png");
-    let Ok(bytes) = fs::read(&png_path) else { panic!("expected diff png at {png_path:?}") };
-    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "invalid PNG signature");
+    let Ok(bytes) = fs::read(&png_path) else {
+        panic!("expected diff png at {png_path:?}")
+    };
+    assert!(
+        bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "invalid PNG signature"
+    );
     assert!(bytes.windows(4).any(|w| w == b"IHDR"));
     assert!(bytes.windows(4).any(|w| w == b"IDAT"));
     assert!(bytes.windows(4).any(|w| w == b"IEND"));
@@ -267,7 +298,9 @@ fn shape_mask_catches_out_of_grid_escape_without_oom() {
         depth: CutDepth::AllCut,
         diff_dir: Some(&dir),
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate should handle escape without OOM") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate should handle escape without OOM")
+    };
     assert!(mask.metrics().out_of_grid_moves > 0);
     assert!(catch_unwind(AssertUnwindSafe(|| mask.assert_no_overcut())).is_err());
     let _ = fs::remove_dir_all(&dir);
@@ -297,15 +330,21 @@ fn shape_mask_catches_disallowed_interior_leftover_and_allows_stated_corners() {
         depth: CutDepth::AllCut,
         diff_dir: Some(&dir),
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate")
+    };
     // Interior core [-4, 4] x [-4, 4] stays untouched -> must fail when no leftover allowed.
     assert!(mask.metrics().interior_uncut_cells > 0);
     assert!(catch_unwind(AssertUnwindSafe(|| mask.assert_bounded_leftover(25.0, None))).is_err());
 
     // When the unreached interior island + 4 corner cusps are explicitly allowed, and total area cap permits it, passes.
     let corners = expected.difference(&rect(-7.0, -7.0, 7.0, 7.0));
-    let Ok(corners) = corners else { panic!("corners") };
-    let Ok(allowed) = rect(-4.5, -4.5, 4.5, 4.5).union(&corners) else { panic!("allowed") };
+    let Ok(corners) = corners else {
+        panic!("corners")
+    };
+    let Ok(allowed) = rect(-4.5, -4.5, 4.5, 4.5).union(&corners) else {
+        panic!("allowed")
+    };
     mask.assert_bounded_leftover(100.0, Some(&allowed));
     let _ = fs::remove_dir_all(&dir);
 }
@@ -317,7 +356,11 @@ fn shape_mask_catches_over_stepover_engagement_on_planar_cut() {
     // Second pass at y=0 steps 7 mm into stock (> 3 mm stepover cap), while first move is a plunge.
     let mut b = PathBuilder::approached(Point3::new(-15.0, -7.0, 5.0));
     b.push(MoveKind::Rapid, Point3::new(-15.0, -7.0, 5.0), None);
-    b.push(MoveKind::Plunge, Point3::new(-15.0, -7.0, -2.0), Some(200.0));
+    b.push(
+        MoveKind::Plunge,
+        Point3::new(-15.0, -7.0, -2.0),
+        Some(200.0),
+    );
     b.push(MoveKind::Feed, Point3::new(15.0, -7.0, -2.0), Some(600.0));
     b.push(MoveKind::Rapid, Point3::new(15.0, -7.0, 5.0), None);
     b.push(MoveKind::Rapid, Point3::new(15.0, 0.0, 5.0), None);
@@ -335,7 +378,9 @@ fn shape_mask_catches_over_stepover_engagement_on_planar_cut() {
         depth: CutDepth::AllCut,
         diff_dir: Some(&dir),
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate")
+    };
     // Full slot at y=-7 measures ~10 mm (> 3 mm), failing engagement cap.
     assert!(catch_unwind(AssertUnwindSafe(|| mask.assert_max_engagement(3.0))).is_err());
 
@@ -343,7 +388,11 @@ fn shape_mask_catches_over_stepover_engagement_on_planar_cut() {
     // (15, -5) and side-mill back to (-15, -5) at 2 mm radial stepover.
     let mut ok = PathBuilder::approached(Point3::new(-15.0, -7.0, 5.0));
     ok.push(MoveKind::Rapid, Point3::new(-15.0, -7.0, 5.0), None);
-    ok.push(MoveKind::Plunge, Point3::new(-15.0, -7.0, -2.0), Some(200.0));
+    ok.push(
+        MoveKind::Plunge,
+        Point3::new(-15.0, -7.0, -2.0),
+        Some(200.0),
+    );
     ok.push(MoveKind::Feed, Point3::new(15.0, -7.0, -2.01), Some(400.0)); // the entire ramp reaches the measured floor
     ok.push(MoveKind::Rapid, Point3::new(15.0, -7.0, 5.0), None);
     ok.push(MoveKind::Rapid, Point3::new(15.0, -5.0, 5.0), None);
@@ -360,7 +409,9 @@ fn shape_mask_catches_over_stepover_engagement_on_planar_cut() {
         depth: CutDepth::NearZ { z: -2.0, tol: 1e-3 },
         diff_dir: Some(&dir),
     };
-    let Ok(mask_ok) = ShapeMask::evaluate(&spec_ok) else { panic!("evaluate ok") };
+    let Ok(mask_ok) = ShapeMask::evaluate(&spec_ok) else {
+        panic!("evaluate ok")
+    };
     mask_ok.assert_max_engagement(2.5);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -389,13 +440,20 @@ fn shape_mask_checks_symmetry_and_stock_extension() {
         depth: CutDepth::AllCut,
         diff_dir: Some(&dir),
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate")
+    };
     mask.assert_symmetric(Symmetry::MirrorX(0.0));
     mask.assert_symmetric(Symmetry::MirrorY(0.0));
     mask.assert_symmetric(Symmetry::Rotate180(0.0, 0.0));
     mask.assert_within_stock_extension(&stock, 2.0);
     // Tighter extension (1.0 < 2.0 actual overhang) must fail.
-    assert!(catch_unwind(AssertUnwindSafe(|| mask.assert_within_stock_extension(&stock, 1.0))).is_err());
+    assert!(
+        catch_unwind(AssertUnwindSafe(
+            || mask.assert_within_stock_extension(&stock, 1.0)
+        ))
+        .is_err()
+    );
 
     // Asymmetric cut inside symmetric region fails MirrorX.
     let asym = line_path(&[(-7.0, 0.0, -2.0), (2.0, 0.0, -2.0)]);
@@ -408,8 +466,15 @@ fn shape_mask_checks_symmetry_and_stock_extension() {
         depth: CutDepth::AllCut,
         diff_dir: Some(&dir),
     };
-    let Ok(mask_asym) = ShapeMask::evaluate(&spec_asym) else { panic!("evaluate asym") };
-    assert!(catch_unwind(AssertUnwindSafe(|| mask_asym.assert_symmetric(Symmetry::MirrorX(0.0)))).is_err());
+    let Ok(mask_asym) = ShapeMask::evaluate(&spec_asym) else {
+        panic!("evaluate asym")
+    };
+    assert!(
+        catch_unwind(AssertUnwindSafe(
+            || mask_asym.assert_symmetric(Symmetry::MirrorX(0.0))
+        ))
+        .is_err()
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -421,9 +486,15 @@ fn slot_extension_mask_matches_extended_stadium_and_stock_bounds() {
     let width = 8.0;
     let ext_start = 6.0;
     let ext_end = 4.0;
-    let Ok((ea, eb)) = slot_extended_ends(a, b, ext_start, ext_end) else { panic!("slot_extended_ends") };
-    let Ok(stock) = Region::sweep(&[vec![a, b]], 0.5 * width) else { panic!("stock") };
-    let Ok(expected) = Region::sweep(&[vec![ea, eb]], 0.5 * width) else { panic!("expected") };
+    let Ok((ea, eb)) = slot_extended_ends(a, b, ext_start, ext_end) else {
+        panic!("slot_extended_ends")
+    };
+    let Ok(stock) = Region::sweep(&[vec![a, b]], 0.5 * width) else {
+        panic!("stock")
+    };
+    let Ok(expected) = Region::sweep(&[vec![ea, eb]], 0.5 * width) else {
+        panic!("expected")
+    };
 
     let p = SlotParams {
         tool_diameter: 4.0,
@@ -439,10 +510,14 @@ fn slot_extension_mask_matches_extended_stadium_and_stock_bounds() {
         plunge_feed: 200.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
+        helix_radius: 1.0,
+        blend_turns: false,
+        blend_radius: None,
         links: Links::PLANAR,
     };
-    let Ok(path) = slot(ea, eb, &p) else { panic!("slot path") };
+    let Ok(path) = slot(ea, eb, &p) else {
+        panic!("slot path")
+    };
     let spec = MaskSpec {
         name: "slot_extension_1731",
         expected: &expected,
@@ -452,7 +527,9 @@ fn slot_extension_mask_matches_extended_stadium_and_stock_bounds() {
         depth: CutDepth::AtOrBelow(-4.0),
         diff_dir: None,
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate")
+    };
     mask.assert_no_overcut();
     mask.assert_bounded_leftover(10.0, None);
     mask.assert_symmetric(Symmetry::MirrorY(0.0));
@@ -486,9 +563,13 @@ fn open_band_mask_clears_band_within_open_end_extension() {
         blend_radius: None,
         links: Links::PLANAR,
     };
-    let Ok(path) = pocket(&expected, &p) else { panic!("open band pocket") };
+    let Ok(path) = pocket(&expected, &p) else {
+        panic!("open band pocket")
+    };
     // Corner cusps at the outer extended ends [-8,8] x [-(35+ext), (35+ext)] sit outside the stock strip.
-    let Ok(allowed_corners) = expected.difference(&stock) else { panic!("allowed corners") };
+    let Ok(allowed_corners) = expected.difference(&stock) else {
+        panic!("allowed corners")
+    };
     let spec = MaskSpec {
         name: "open_band_1735",
         expected: &expected,
@@ -498,7 +579,9 @@ fn open_band_mask_clears_band_within_open_end_extension() {
         depth: CutDepth::AtOrBelow(-5.0),
         diff_dir: None,
     };
-    let Ok(mask) = ShapeMask::evaluate(&spec) else { panic!("evaluate") };
+    let Ok(mask) = ShapeMask::evaluate(&spec) else {
+        panic!("evaluate")
+    };
     mask.assert_no_overcut();
     mask.assert_bounded_leftover(35.0, Some(&allowed_corners));
     mask.assert_symmetric(Symmetry::MirrorX(0.0));

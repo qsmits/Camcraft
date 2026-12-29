@@ -28,7 +28,9 @@ impl Grid {
             return Err(format!("grid cell must be finite and positive, got {cell}"));
         }
         if !pad.is_finite() || pad < 0.0 {
-            return Err(format!("grid pad must be finite and non-negative, got {pad}"));
+            return Err(format!(
+                "grid pad must be finite and non-negative, got {pad}"
+            ));
         }
         let Some((lo, hi)) = region.bounds() else {
             return Err("expected region is empty".into());
@@ -39,7 +41,9 @@ impl Grid {
         let y1 = (hi.y + pad).ceil();
         let w = ((x1 - x0) / cell).ceil().max(1.0) as usize;
         let h = ((y1 - y0) / cell).ceil().max(1.0) as usize;
-        let total = w.checked_mul(h).ok_or_else(|| "grid size overflow".to_string())?;
+        let total = w
+            .checked_mul(h)
+            .ok_or_else(|| "grid size overflow".to_string())?;
         if total > MAX_CELLS {
             return Err(format!("grid {w}x{h} ({total} cells) exceeds {MAX_CELLS}"));
         }
@@ -276,10 +280,19 @@ impl Grid {
     /// `p` to their centroid (along X when the centroid is at `p`), at most the
     /// diameter. Stock on one side of a straight edge reads its true overlap; solid
     /// stock, and a ring of stock round a smaller pilot hole, read the diameter.
-    pub fn plunge_width(&self, p: Point2, z: f64, r: f64, expected: &[bool], swept_z: &[f64]) -> f64 {
+    pub fn plunge_width(
+        &self,
+        p: Point2,
+        z: f64,
+        r: f64,
+        expected: &[bool],
+        swept_z: &[f64],
+    ) -> f64 {
         let mut standing = Vec::new();
         let reach = (r / self.cell).ceil() as i64 + 1;
-        let Some((cx, cy)) = self.cell_of(p) else { return 0.0 };
+        let Some((cx, cy)) = self.cell_of(p) else {
+            return 0.0;
+        };
         for iy in (cy as i64 - reach).max(0)..=(cy as i64 + reach).min(self.h as i64 - 1) {
             for ix in (cx as i64 - reach).max(0)..=(cx as i64 + reach).min(self.w as i64 - 1) {
                 let idx = self.idx(ix as usize, iy as usize);
@@ -294,11 +307,19 @@ impl Grid {
             return 0.0;
         }
         let n = standing.len() as f64;
-        let mean = standing.iter().fold((0.0, 0.0), |m, d| (m.0 + d.0 / n, m.1 + d.1 / n));
+        let mean = standing
+            .iter()
+            .fold((0.0, 0.0), |m, d| (m.0 + d.0 / n, m.1 + d.1 / n));
         let off = mean.0.hypot(mean.1);
-        let axis = if off > 0.5 * self.cell { (mean.0 / off, mean.1 / off) } else { (1.0, 0.0) };
+        let axis = if off > 0.5 * self.cell {
+            (mean.0 / off, mean.1 / off)
+        } else {
+            (1.0, 0.0)
+        };
         let along = standing.iter().map(|d| d.0 * axis.0 + d.1 * axis.1);
-        let (lo, hi) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| (lo.min(a), hi.max(a)));
+        let (lo, hi) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| {
+            (lo.min(a), hi.max(a))
+        });
         (hi - lo + self.cell).min(2.0 * r)
     }
 }

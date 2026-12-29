@@ -26,13 +26,18 @@ use camcraft_app::prefs::{self, FILE_NAME, FORMAT, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::world::new_world as world;
 
+#[path = "view_prefs/debug_v2_paths.rs"]
+mod debug_v2_paths;
+#[path = "view_prefs/library_marks.rs"]
+mod library_marks;
+#[path = "view_prefs/planner_compare.rs"]
+mod planner_compare;
+#[path = "view_prefs/planner_compare_slot.rs"]
+mod planner_compare_slot;
 #[path = "view_prefs/regenerate_linked.rs"]
 mod regenerate_linked;
-#[path = "view_prefs/library_marks.rs"] mod library_marks;
-#[path = "view_prefs/debug_v2_paths.rs"] mod debug_v2_paths;
-#[path = "view_prefs/planner_compare.rs"] mod planner_compare;
-#[path = "view_prefs/planner_compare_slot.rs"] mod planner_compare_slot;
-#[path = "view_prefs/v2_parity.rs"] mod v2_parity;
+#[path = "view_prefs/v2_parity.rs"]
+mod v2_parity;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -45,18 +50,29 @@ fn dir(tag: &str) -> PathBuf {
 #[test]
 fn the_preferences_survive_a_restart() {
     let path = dir("restart").join(FILE_NAME);
-    let chosen = ViewPrefs { theme: ThemeRef::Named("light".into()), color_vision: ColorVision::Tritan, ..ViewPrefs::default() };
+    let chosen = ViewPrefs {
+        theme: ThemeRef::Named("light".into()),
+        color_vision: ColorVision::Tritan,
+        ..ViewPrefs::default()
+    };
     prefs::save(&path, &chosen).expect("save");
     let (back, note) = prefs::load(&path);
     assert_eq!(back, chosen);
     assert_eq!(note, None);
     // A theme file rides its path; Dark and Off write no key.
-    let file = ViewPrefs { theme: ThemeRef::File("C:/themes/mine.json".into()), color_vision: ColorVision::Off, ..ViewPrefs::default() };
+    let file = ViewPrefs {
+        theme: ThemeRef::File("C:/themes/mine.json".into()),
+        color_vision: ColorVision::Off,
+        ..ViewPrefs::default()
+    };
     prefs::save(&path, &file).expect("save");
     assert_eq!(prefs::load(&path).0, file);
     prefs::save(&path, &ViewPrefs::default()).expect("save");
     let text = std::fs::read_to_string(&path).expect("written");
-    assert!(text.contains(FORMAT) && !text.contains("theme") && !text.contains("colorVision"), "{text}");
+    assert!(
+        text.contains(FORMAT) && !text.contains("theme") && !text.contains("colorVision"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -71,14 +87,21 @@ fn a_corrupt_or_foreign_file_starts_at_the_defaults_and_says_why() {
     let d = dir("corrupt");
     for (name, text, why) in [
         ("broken.json", "{ not json", "not a preferences file"),
-        ("foreign.json", r#"{"format": "camcraft-recent/1"}"#, "is not camcraft-prefs/1"),
+        (
+            "foreign.json",
+            r#"{"format": "camcraft-recent/1"}"#,
+            "is not camcraft-prefs/1",
+        ),
     ] {
         let path = d.join(name);
         std::fs::write(&path, text).expect("write fixture");
         let (p, note) = prefs::load(&path);
         assert_eq!(p, ViewPrefs::default(), "{name}");
         let note = note.expect("a reason");
-        assert!(note.contains(why) && note.contains("using the defaults"), "{note}");
+        assert!(
+            note.contains(why) && note.contains("using the defaults"),
+            "{note}"
+        );
     }
 }
 
@@ -91,12 +114,30 @@ fn an_unknown_value_falls_back_alone_and_is_named() {
     )
     .expect("write fixture");
     let (p, note) = prefs::load(&path);
-    assert_eq!(p, ViewPrefs { theme: ThemeRef::Dark, color_vision: ColorVision::Tritan, ..ViewPrefs::default() }, "the rest survives");
-    assert!(note.expect("named").contains("theme 'solarpunk' is not a built-in"));
-    std::fs::write(&path, r#"{"format": "camcraft-prefs/1", "colorVision": "sepia"}"#).expect("write fixture");
+    assert_eq!(
+        p,
+        ViewPrefs {
+            theme: ThemeRef::Dark,
+            color_vision: ColorVision::Tritan,
+            ..ViewPrefs::default()
+        },
+        "the rest survives"
+    );
+    assert!(
+        note.expect("named")
+            .contains("theme 'solarpunk' is not a built-in")
+    );
+    std::fs::write(
+        &path,
+        r#"{"format": "camcraft-prefs/1", "colorVision": "sepia"}"#,
+    )
+    .expect("write fixture");
     let (p, note) = prefs::load(&path);
     assert_eq!(p.color_vision, ColorVision::Off);
-    assert!(note.expect("named").contains("colour-vision mode 'sepia' is not known"));
+    assert!(
+        note.expect("named")
+            .contains("colour-vision mode 'sepia' is not known")
+    );
 }
 
 #[test]
@@ -107,7 +148,8 @@ fn a_pick_is_checked_by_name() {
     assert!(stranger.contains("solarpunk"), "{stranger}");
     let gone = std::env::temp_dir().join(format!("camcraft-gone-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&gone);
-    let missing = check_theme(&ThemeRef::File(gone.display().to_string())).expect_err("no such file");
+    let missing =
+        check_theme(&ThemeRef::File(gone.display().to_string())).expect_err("no such file");
     assert!(missing.contains("camcraft-gone"), "{missing}");
     // Existence is all the app seam checks; the parse is the shell's.
     let real = dir("pick").join("t.json");
@@ -123,10 +165,17 @@ fn the_project_file_never_carries_the_colour_vision_mode() {
     let (w, path) = (world(), dir("cvd").join("doc.camproj"));
     camcraft_app::project::save(&w, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read back");
-    assert!(!text.to_lowercase().contains("vision"), "the project file never carries it");
+    assert!(
+        !text.to_lowercase().contains("vision"),
+        "the project file never carries it"
+    );
     camcraft_app::project::load(&world(), &path).expect("open elsewhere");
     camcraft_app::project::load(&w, &path).expect("re-open here");
-    assert_eq!(color_vision_of(&session), ColorVision::Tritan, "the viewer's mode outlives the document");
+    assert_eq!(
+        color_vision_of(&session),
+        ColorVision::Tritan,
+        "the viewer's mode outlives the document"
+    );
     assert_eq!(theme_of(&session), ThemeRef::Dark);
 }
 
@@ -137,16 +186,26 @@ fn the_project_file_never_carries_the_colour_vision_mode() {
 fn the_tool_holder_import_choice_survives_a_restart() {
     let on = ViewPrefs::default();
     assert!(!on.skip_tool_holders, "holders are imported by default");
-    assert!(!on.to_json().contains("importToolHolders"), "on is the absent key: {}", on.to_json());
+    assert!(
+        !on.to_json().contains("importToolHolders"),
+        "on is the absent key: {}",
+        on.to_json()
+    );
     let path = dir("holders").join(FILE_NAME);
-    let off = ViewPrefs { skip_tool_holders: true, ..ViewPrefs::default() };
+    let off = ViewPrefs {
+        skip_tool_holders: true,
+        ..ViewPrefs::default()
+    };
     prefs::save(&path, &off).expect("save");
     let (back, note) = prefs::load(&path);
     assert_eq!(note, None);
     assert!(back.skip_tool_holders, "off survives: {back:?}");
     let older = format!("{{\"format\":\"{FORMAT}\",\"colorVision\":\"tritan\"}}");
     let (p, _) = ViewPrefs::from_json(&older).expect("an older file reads");
-    assert!(!p.skip_tool_holders, "a file without the key imports holders");
+    assert!(
+        !p.skip_tool_holders,
+        "a file without the key imports holders"
+    );
 }
 
 /// #1945: "Offline only" survives a restart (written only when on), and
@@ -155,7 +214,10 @@ fn the_tool_holder_import_choice_survives_a_restart() {
 #[test]
 fn offline_only_survives_and_the_file_stores_zero_keys() {
     let path = dir("ai").join(FILE_NAME);
-    assert!(!ViewPrefs::default().to_json().contains("aiOfflineOnly"), "off is the absent key");
+    assert!(
+        !ViewPrefs::default().to_json().contains("aiOfflineOnly"),
+        "off is the absent key"
+    );
     let all = ViewPrefs {
         theme: ThemeRef::Named("light".into()),
         color_vision: ColorVision::Tritan,
@@ -173,7 +235,12 @@ fn offline_only_survives_and_the_file_stores_zero_keys() {
     assert_eq!(back, all, "every preference survives");
     let text = std::fs::read_to_string(&path).expect("read back");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    let mut keys: Vec<&str> = v.as_object().expect("object").keys().map(String::as_str).collect();
+    let mut keys: Vec<&str> = v
+        .as_object()
+        .expect("object")
+        .keys()
+        .map(String::as_str)
+        .collect();
     keys.sort_unstable();
     assert_eq!(
         keys,
@@ -201,12 +268,18 @@ fn offline_only_survives_and_the_file_stores_zero_keys() {
 #[test]
 fn cadmpeg_path_survives_a_restart_and_old_preferences_still_load() {
     assert_eq!(ViewPrefs::default().cadmpeg_path, None);
-    assert!(!ViewPrefs::default().to_json().contains("cadmpegPath"), "not set is the absent key");
+    assert!(
+        !ViewPrefs::default().to_json().contains("cadmpegPath"),
+        "not set is the absent key"
+    );
     let older = format!("{{\"format\":\"{FORMAT}\",\"colorVision\":\"tritan\"}}");
     let (p, notes) = ViewPrefs::from_json(&older).expect("an older file reads");
     assert_eq!((p.cadmpeg_path, notes.len()), (None, 0));
     let path = dir("cadmpeg").join(FILE_NAME);
-    let set = ViewPrefs { cadmpeg_path: Some("/opt/CAD tools/cadmpeg".into()), ..ViewPrefs::default() };
+    let set = ViewPrefs {
+        cadmpeg_path: Some("/opt/CAD tools/cadmpeg".into()),
+        ..ViewPrefs::default()
+    };
     prefs::save(&path, &set).expect("save");
     let (back, note) = prefs::load(&path);
     assert_eq!(note, None);
@@ -221,8 +294,14 @@ fn cadmpeg_path_survives_a_restart_and_old_preferences_still_load() {
 fn a_relative_component_library_folder_is_refused_at_load() {
     let rel = format!("{{\"format\":\"{FORMAT}\",\"componentLibraryDir\":\"parts/lib\"}}");
     let (p, notes) = ViewPrefs::from_json(&rel).expect("a relative folder reads");
-    assert_eq!(p.component_library_dir, None, "a relative folder is not used");
-    assert!(notes.iter().any(|n| n.contains("componentLibraryDir")), "{notes:?}");
+    assert_eq!(
+        p.component_library_dir, None,
+        "a relative folder is not used"
+    );
+    assert!(
+        notes.iter().any(|n| n.contains("componentLibraryDir")),
+        "{notes:?}"
+    );
 }
 
 /// #2428: update check preference defaults to enabled (omitted from JSON),
@@ -266,12 +345,25 @@ fn update_check_preference_and_timestamp_survive_a_restart() {
 /// Read prefs text with this `externalMcpServers` list, and write it again:
 /// the written list, the written text and the load notes.
 fn rewrite(servers: &str) -> (Vec<serde_json::Value>, String, Vec<String>) {
-    let text = format!("{{\"format\":\"{FORMAT}\",\"colorVision\":\"tritan\",\"externalMcpServers\":{servers}}}");
+    let text = format!(
+        "{{\"format\":\"{FORMAT}\",\"colorVision\":\"tritan\",\"externalMcpServers\":{servers}}}"
+    );
     let (read, notes) = ViewPrefs::from_json(&text).expect("the rest of the file reads");
-    assert_eq!(read.color_vision, ColorVision::Tritan, "the other preferences survive");
+    assert_eq!(
+        read.color_vision,
+        ColorVision::Tritan,
+        "the other preferences survive"
+    );
     let written = read.to_json();
     let v: serde_json::Value = serde_json::from_str(&written).expect("json");
-    (v["externalMcpServers"].as_array().cloned().unwrap_or_default(), written, notes)
+    (
+        v["externalMcpServers"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default(),
+        written,
+        notes,
+    )
 }
 
 /// Read prefs text with this `externalMcpServers` list: the ids that the
@@ -279,7 +371,13 @@ fn rewrite(servers: &str) -> (Vec<serde_json::Value>, String, Vec<String>) {
 fn read(servers: &str) -> (Vec<String>, Vec<String>) {
     let text = format!("{{\"format\":\"{FORMAT}\",\"externalMcpServers\":{servers}}}");
     let (read, notes) = ViewPrefs::from_json(&text).expect("the rest of the file reads");
-    (read.external_mcp_servers.into_iter().map(|s| s.id).collect(), notes)
+    (
+        read.external_mcp_servers
+            .into_iter()
+            .map(|s| s.id)
+            .collect(),
+        notes,
+    )
 }
 
 /// #3812: an external MCP server survives a load and a save whole.
@@ -292,18 +390,27 @@ fn external_servers_round_trip_in_prefs_json() {
     let (kept, _, notes) = rewrite(&format!("[{entry}]"));
     assert_eq!(kept, [entry]);
     assert!(notes.is_empty(), "{notes:?}");
-    assert!(!ViewPrefs::default().to_json().contains("externalMcpServers"), "none is the absent key");
+    assert!(
+        !ViewPrefs::default()
+            .to_json()
+            .contains("externalMcpServers"),
+        "none is the absent key"
+    );
 }
 
 /// #3812: an entry that states no switch has each one off.
 #[test]
 fn external_server_defaults_are_off() {
-    let (kept, _, _) = rewrite(r#"[{"id":"solidcraft","command":"solidcraft-cli","args":["mcp"]}]"#);
+    let (kept, _, _) =
+        rewrite(r#"[{"id":"solidcraft","command":"solidcraft-cli","args":["mcp"]}]"#);
     assert_eq!(kept.len(), 1, "the entry is kept");
     for switch in ["enabled", "allowCloudData", "allowReadOnlyAuto"] {
         assert_ne!(kept[0][switch], true, "{switch} is off");
     }
-    assert!(kept[0].get("trustedHash").is_none(), "nothing is trusted yet");
+    assert!(
+        kept[0].get("trustedHash").is_none(),
+        "nothing is trusted yet"
+    );
 }
 
 /// #3812: no secret text of a bad entry reaches a note or the list that the
@@ -327,7 +434,12 @@ fn external_server_secrets_never_reach_the_file() {
     assert_eq!(ids, ["clean", "last"]);
     assert_eq!(notes.len(), 10, "each refused entry has a note: {notes:?}");
     assert!(!notes.join(" ").contains("HUSH"), "{notes:?}");
-    assert!(notes.iter().any(|n| n.contains("'flag'") && n.contains("secret")), "{notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("'flag'") && n.contains("secret")),
+        "{notes:?}"
+    );
 }
 
 /// #3812: the first entry of an id wins, and the other is named. A value
@@ -338,7 +450,11 @@ fn external_server_ids_are_unique() {
         r#"{{"format":"{FORMAT}","externalMcpServers":[{{"id":"one","command":"first"}},{{"id":"one","command":"second"}},{{"id":"two","command":"third"}}]}}"#
     );
     let (p, notes) = ViewPrefs::from_json(&text).expect("the file reads");
-    let commands: Vec<_> = p.external_mcp_servers.iter().map(|s| s.command.as_str()).collect();
+    let commands: Vec<_> = p
+        .external_mcp_servers
+        .iter()
+        .map(|s| s.command.as_str())
+        .collect();
     assert_eq!(commands, ["first", "third"]);
     assert!(notes.len() == 1 && notes[0].contains("'one'"), "{notes:?}");
     let (ids, notes) = read(r#"{"id":"one"}"#);
@@ -367,14 +483,22 @@ fn a_save_keeps_the_refused_external_servers() {
         }],
         ..ViewPrefs::default()
     };
-    assert!(!set.to_json().contains("HUSH"), "a list that the app sets is checked");
+    assert!(
+        !set.to_json().contains("HUSH"),
+        "a list that the app sets is checked"
+    );
 }
 
 #[test]
 fn the_toolbar_choice_survives_a_restart_in_order() {
     let path = dir("toolbar_order").join(FILE_NAME);
-    let ids: Vec<String> = ["view.top", "inspect.frame", "operation.run"].map(String::from).to_vec();
-    let chosen = ViewPrefs { viewport_toolbar: Some(ids.clone()), ..ViewPrefs::default() };
+    let ids: Vec<String> = ["view.top", "inspect.frame", "operation.run"]
+        .map(String::from)
+        .to_vec();
+    let chosen = ViewPrefs {
+        viewport_toolbar: Some(ids.clone()),
+        ..ViewPrefs::default()
+    };
     prefs::save(&path, &chosen).expect("save");
     let (back, note) = prefs::load(&path);
     assert_eq!(note, None);
@@ -384,11 +508,22 @@ fn the_toolbar_choice_survives_a_restart_in_order() {
 
 #[test]
 fn no_choice_writes_no_key_and_an_empty_bar_is_kept() {
-    assert!(!ViewPrefs::default().to_json().contains("viewportToolbar"), "the default is the absent key");
-    let empty = ViewPrefs { viewport_toolbar: Some(Vec::new()), ..ViewPrefs::default() };
+    assert!(
+        !ViewPrefs::default().to_json().contains("viewportToolbar"),
+        "the default is the absent key"
+    );
+    let empty = ViewPrefs {
+        viewport_toolbar: Some(Vec::new()),
+        ..ViewPrefs::default()
+    };
     let (back, _) = ViewPrefs::from_json(&empty.to_json()).expect("reads back");
-    assert_eq!(back.viewport_toolbar, Some(Vec::new()), "an empty bar is a choice");
-    let (old, notes) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1"}"#).expect("an older file");
+    assert_eq!(
+        back.viewport_toolbar,
+        Some(Vec::new()),
+        "an empty bar is a choice"
+    );
+    let (old, notes) =
+        ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1"}"#).expect("an older file");
     assert_eq!((old.viewport_toolbar, notes.is_empty()), (None, true));
 }
 
@@ -401,7 +536,11 @@ fn an_installed_builtin_theme_is_picked_and_restored() {
     assert!(check_theme(&ThemeRef::Named("test-kit-theme".into())).is_ok());
     assert!(check_theme(&ThemeRef::Named("solarpunk".into())).is_err());
     let path = dir("installed").join(FILE_NAME);
-    std::fs::write(&path, r#"{"format": "camcraft-prefs/1", "theme": {"named": "test-kit-theme"}}"#).expect("write fixture");
+    std::fs::write(
+        &path,
+        r#"{"format": "camcraft-prefs/1", "theme": {"named": "test-kit-theme"}}"#,
+    )
+    .expect("write fixture");
     let (p, note) = prefs::load(&path);
     assert_eq!(p.theme, ThemeRef::Named("test-kit-theme".into()));
     assert_eq!(note, None);
@@ -411,7 +550,10 @@ fn an_installed_builtin_theme_is_picked_and_restored() {
 #[test]
 fn wheel_settings_at_their_defaults_write_no_key() {
     let json = prefs::ViewPrefs::default().to_json();
-    assert!(!json.contains("\"wheel\""), "default wheel settings write no key: {json}");
+    assert!(
+        !json.contains("\"wheel\""),
+        "default wheel settings write no key: {json}"
+    );
 }
 
 /// #7558: a file without the "wheel" key reads the wheel defaults.
@@ -429,11 +571,19 @@ fn an_old_prefs_file_reads_the_wheel_defaults() {
 #[test]
 fn wheel_settings_round_trip() {
     let p = prefs::ViewPrefs {
-        wheel: prefs::WheelPrefs { zoom_reverse: true, zoom_to_cursor: false, wheel_zoom_speed: 2.5, smooth_wheel_zoom: false },
+        wheel: prefs::WheelPrefs {
+            zoom_reverse: true,
+            zoom_to_cursor: false,
+            wheel_zoom_speed: 2.5,
+            smooth_wheel_zoom: false,
+        },
         ..prefs::ViewPrefs::default()
     };
     let json = p.to_json();
-    assert!(json.contains("\"wheel\""), "a changed wheel writes its key: {json}");
+    assert!(
+        json.contains("\"wheel\""),
+        "a changed wheel writes its key: {json}"
+    );
     let (back, notes) = prefs::ViewPrefs::from_json(&json).expect("reads back");
     assert!(notes.is_empty());
     assert_eq!(back.wheel, p.wheel);
@@ -444,9 +594,13 @@ fn wheel_settings_round_trip() {
 #[test]
 fn a_bad_wheel_speed_is_clamped() {
     for (raw, want) in [("0", 0.25), ("-1", 0.25), ("100", 4.0)] {
-        let text = format!(r#"{{"format": "camcraft-prefs/1", "wheel": {{"wheelZoomSpeed": {raw}}}}}"#);
+        let text =
+            format!(r#"{{"format": "camcraft-prefs/1", "wheel": {{"wheelZoomSpeed": {raw}}}}}"#);
         let (p, _) = prefs::ViewPrefs::from_json(&text).expect("reads");
         assert_eq!(p.wheel.wheel_zoom_speed, want, "speed {raw}");
-        assert!(p.wheel.zoom_to_cursor && p.wheel.smooth_wheel_zoom && !p.wheel.zoom_reverse, "missing keys take the defaults");
+        assert!(
+            p.wheel.zoom_to_cursor && p.wheel.smooth_wheel_zoom && !p.wheel.zoom_reverse,
+            "missing keys take the defaults"
+        );
     }
 }

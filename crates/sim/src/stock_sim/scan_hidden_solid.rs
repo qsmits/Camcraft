@@ -22,7 +22,13 @@ type Key = [u64; 3];
 type EdgeUses = (Option<usize>, Option<usize>, u32);
 
 fn vert_key(p: Point3) -> Key {
-    let b = |v: f64| if v == 0.0 { 0.0f64.to_bits() } else { v.to_bits() };
+    let b = |v: f64| {
+        if v == 0.0 {
+            0.0f64.to_bits()
+        } else {
+            v.to_bits()
+        }
+    };
     [b(p.x), b(p.y), b(p.z)]
 }
 
@@ -76,7 +82,9 @@ pub(super) fn verified_components(facets: &[Triangle]) -> Option<Vec<u32>> {
     }
     let mut parent: Vec<usize> = (0..facets.len()).collect();
     for &(f, b, uses) in edges.values() {
-        let (Some(f), Some(b)) = (f, b) else { return None };
+        let (Some(f), Some(b)) = (f, b) else {
+            return None;
+        };
         if uses != 2 {
             return None;
         }
@@ -109,7 +117,11 @@ pub(super) fn verified_components(facets: &[Triangle]) -> Option<Vec<u32>> {
 /// Mathematical union of occupied Z-intervals inside `(hi, roof)` across all
 /// stock components present in `claims`. Returns `None` if `roof` is
 /// non-finite or any component's crossings are `Crossings::Open`.
-pub(super) fn union_intervals(claims: &[StockClaim], hi: f64, roof: f64) -> Option<Vec<(f64, f64)>> {
+pub(super) fn union_intervals(
+    claims: &[StockClaim],
+    hi: f64,
+    roof: f64,
+) -> Option<Vec<(f64, f64)>> {
     if !roof.is_finite() {
         return None;
     }
@@ -250,22 +262,42 @@ pub(super) fn cell_witness(
     poly[1] = (b.x, b.y);
     poly[2] = (c.x, c.y);
     let mut n = 3usize;
-    n = clip_halfplane(&poly[..n], &mut tmp, |p| p.0 >= x0, |p, q| {
-        let t = (x0 - p.0) / (q.0 - p.0);
-        (x0, p.1 + t * (q.1 - p.1))
-    });
-    n = clip_halfplane(&tmp[..n], &mut poly, |p| p.0 <= x1, |p, q| {
-        let t = (x1 - p.0) / (q.0 - p.0);
-        (x1, p.1 + t * (q.1 - p.1))
-    });
-    n = clip_halfplane(&poly[..n], &mut tmp, |p| p.1 >= y0, |p, q| {
-        let t = (y0 - p.1) / (q.1 - p.1);
-        (p.0 + t * (q.0 - p.0), y0)
-    });
-    n = clip_halfplane(&tmp[..n], &mut poly, |p| p.1 <= y1, |p, q| {
-        let t = (y1 - p.1) / (q.1 - p.1);
-        (p.0 + t * (q.0 - p.0), y1)
-    });
+    n = clip_halfplane(
+        &poly[..n],
+        &mut tmp,
+        |p| p.0 >= x0,
+        |p, q| {
+            let t = (x0 - p.0) / (q.0 - p.0);
+            (x0, p.1 + t * (q.1 - p.1))
+        },
+    );
+    n = clip_halfplane(
+        &tmp[..n],
+        &mut poly,
+        |p| p.0 <= x1,
+        |p, q| {
+            let t = (x1 - p.0) / (q.0 - p.0);
+            (x1, p.1 + t * (q.1 - p.1))
+        },
+    );
+    n = clip_halfplane(
+        &poly[..n],
+        &mut tmp,
+        |p| p.1 >= y0,
+        |p, q| {
+            let t = (y0 - p.1) / (q.1 - p.1);
+            (p.0 + t * (q.0 - p.0), y0)
+        },
+    );
+    n = clip_halfplane(
+        &tmp[..n],
+        &mut poly,
+        |p| p.1 <= y1,
+        |p, q| {
+            let t = (y1 - p.1) / (q.1 - p.1);
+            (p.0 + t * (q.0 - p.0), y1)
+        },
+    );
     if n < 3 {
         return None;
     }

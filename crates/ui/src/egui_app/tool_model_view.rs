@@ -48,20 +48,41 @@ impl View {
     /// As `new`, from the mesh's `bounds` (a caller that caches them
     /// walks no facet on a still frame).
     pub(super) fn fit(lo: [f64; 3], hi: [f64; 3], rect: Rect, orbit: &Orbit) -> Option<Self> {
-        let c = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5];
-        let reach = ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt() * 0.5;
+        let c = [
+            (lo[0] + hi[0]) * 0.5,
+            (lo[1] + hi[1]) * 0.5,
+            (lo[2] + hi[2]) * 0.5,
+        ];
+        let reach = ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2))
+            .sqrt()
+            * 0.5;
         if !(reach.is_finite() && reach > 1e-9) {
             return None;
         }
-        let (y, p) = (f64::from(YAW0 + orbit.yaw), f64::from((PITCH0 + orbit.pitch).clamp(-1.5, 1.5)));
+        let (y, p) = (
+            f64::from(YAW0 + orbit.yaw),
+            f64::from((PITCH0 + orbit.pitch).clamp(-1.5, 1.5)),
+        );
         let f = [-(p.cos() * y.cos()), -(p.cos() * y.sin()), -p.sin()];
         let r = norm([f[1], -f[0], 0.0]).unwrap_or([1.0, 0.0, 0.0]);
         let up = cross(r, f);
         let zoom = f64::from(crate::state::clamp_zoom(orbit.zoom, 0.0)).exp2();
         let s = f64::from(rect.width().min(rect.height())) * 0.45 / reach * zoom;
-        let pan = if orbit.pan.iter().all(|v| v.is_finite()) { orbit.pan } else { [0.0; 2] };
+        let pan = if orbit.pan.iter().all(|v| v.is_finite()) {
+            orbit.pan
+        } else {
+            [0.0; 2]
+        };
         let c = [0, 1, 2].map(|i| c[i] + r[i] * pan[0] + up[i] * pan[1]);
-        Some(Self { c, s, r, up, f, mid: rect.center(), reach })
+        Some(Self {
+            c,
+            s,
+            r,
+            up,
+            f,
+            mid: rect.center(),
+            reach,
+        })
     }
 
     pub(super) fn screen(&self, q: [f64; 3]) -> Pos2 {
@@ -73,17 +94,26 @@ impl View {
     }
 
     fn depth(&self, q: [f64; 3]) -> f64 {
-        dot([q[0] - self.c[0], q[1] - self.c[1], q[2] - self.c[2]], self.f)
+        dot(
+            [q[0] - self.c[0], q[1] - self.c[1], q[2] - self.c[2]],
+            self.f,
+        )
     }
 
     /// Screen point `at` as view units (right, up) off the view centre.
     pub(super) fn offset(&self, at: Pos2) -> [f64; 2] {
-        [f64::from(at.x - self.mid.x) / self.s, -f64::from(at.y - self.mid.y) / self.s]
+        [
+            f64::from(at.x - self.mid.x) / self.s,
+            -f64::from(at.y - self.mid.y) / self.s,
+        ]
     }
 
     /// The ray under screen point `at`: from in front of the body, into it.
     pub(super) fn ray(&self, at: Pos2) -> ([f64; 3], [f64; 3]) {
-        let (dx, dy) = (f64::from(at.x - self.mid.x) / self.s, -f64::from(at.y - self.mid.y) / self.s);
+        let (dx, dy) = (
+            f64::from(at.x - self.mid.x) / self.s,
+            -f64::from(at.y - self.mid.y) / self.s,
+        );
         let back = 4.0 * self.reach;
         let o = [0, 1, 2].map(|i| self.c[i] + self.r[i] * dx + self.up[i] * dy - self.f[i] * back);
         (o, self.f)
@@ -144,7 +174,11 @@ impl PartInks {
     /// The inks of the theme in use.
     pub(crate) fn current() -> Self {
         let t = crate::egui_app::theme::current();
-        Self { flute: t.tool_model_flute, shank: t.tool_model_shank, holder: t.tool_model_holder }
+        Self {
+            flute: t.tool_model_flute,
+            shank: t.tool_model_shank,
+            holder: t.tool_model_holder,
+        }
     }
 
     pub(crate) fn of(&self, p: Part) -> Color32 {
@@ -163,7 +197,11 @@ pub(crate) const SHADE_MIN: f32 = 0.45;
 /// [`SHADE_MIN`] of the ink up to the ink itself (a NaN light reads as
 /// the plain view's 0.3). The alpha is kept.
 pub(crate) fn shade(ink: Color32, lit: f64) -> Color32 {
-    let lit = if lit.is_finite() { lit.clamp(0.0, 1.0) } else { 0.3 };
+    let lit = if lit.is_finite() {
+        lit.clamp(0.0, 1.0)
+    } else {
+        0.3
+    };
     let k = SHADE_MIN + (1.0 - SHADE_MIN) * lit as f32;
     let ch = |c: u8| (f32::from(c) * k).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgba_unmultiplied(ch(ink.r()), ch(ink.g()), ch(ink.b()), ink.a())
@@ -172,8 +210,15 @@ pub(crate) fn shade(ink: Color32, lit: f64) -> Color32 {
 /// #4452: the screen mesh of `tris` with each facet in the ink of its
 /// part (`parts[i]`; a facet without a part is the holder), shaded as
 /// [`project`] shades.
-pub(super) fn project_parts(view: &View, tris: &[Triangle], parts: &[Part], inks: PartInks) -> Mesh {
-    project_with(view, tris, |i, lit| shade(inks.of(parts.get(i).copied().unwrap_or(Part::Holder)), lit))
+pub(super) fn project_parts(
+    view: &View,
+    tris: &[Triangle],
+    parts: &[Part],
+    inks: PartInks,
+) -> Mesh {
+    project_with(view, tris, |i, lit| {
+        shade(inks.of(parts.get(i).copied().unwrap_or(Part::Holder)), lit)
+    })
 }
 
 /// The projection itself: `ink(index, lit)` gives each facet's colour.
@@ -247,7 +292,11 @@ pub(super) fn apply(orbit: &mut Orbit, g: &Gesture) {
 }
 
 fn centroid(t: &Triangle) -> [f64; 3] {
-    [(t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0]
+    [
+        (t.a.x + t.b.x + t.c.x) / 3.0,
+        (t.a.y + t.b.y + t.c.y) / 3.0,
+        (t.a.z + t.b.z + t.c.z) / 3.0,
+    ]
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -259,7 +308,11 @@ fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 pub(super) fn norm(a: [f64; 3]) -> Option<[f64; 3]> {

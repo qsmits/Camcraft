@@ -26,7 +26,7 @@ use cross_support::*;
 use camcraft_app::cl::{Move, Toolpath};
 use camcraft_app::geo2d::{Loop, Region};
 use camcraft_app::machine::AxisLimits;
-use camcraft_app::verify::{verify, Mode, VerifyContext, Warning};
+use camcraft_app::verify::{Mode, VerifyContext, Warning, verify};
 
 /// Post the document; Err is the refusal text.
 fn post(world: &World, tag: &str) -> Result<(), String> {
@@ -60,7 +60,9 @@ fn judge_on_bar_stock(t: &Toolpath) -> Vec<Warning> {
         Point2::new(15.0, 5.0),
         Point2::new(-15.0, 5.0),
     ];
-    let stock = Loop::new(pts).and_then(|l| Region::new(vec![l])).expect("the bar footprint");
+    let stock = Loop::new(pts)
+        .and_then(|l| Region::new(vec![l]))
+        .expect("the bar footprint");
     let tool = catalog_tool("DR-0400").geom();
     let cx = VerifyContext {
         region: &stock,
@@ -98,12 +100,22 @@ fn a_station_hop_spliced_through_the_bar_is_named_and_the_post_refuses() {
     assert_eq!(status(&world, "CD1"), OpStatus::Ok);
     let e = model::find_by_name(&world, "CD1").expect("the op");
     let mut c = model::toolpath_of(&world, &e).expect("cached");
-    assert!(c.warnings.is_empty(), "the clean document reported: {:?}", c.warnings);
-    assert!(judge_on_bar_stock(&c.path).is_empty(), "the hand context disagrees with generation");
+    assert!(
+        c.warnings.is_empty(),
+        "the clean document reported: {:?}",
+        c.warnings
+    );
+    assert!(
+        judge_on_bar_stock(&c.path).is_empty(),
+        "the hand context disagrees with generation"
+    );
     post(&world, "bar_clean").expect("the clean cross drill posts");
 
     let last = c.path.moves.last().expect("a path").to;
-    assert!(last.x > 15.0, "the program ends outside the bar's +X face: {last:?}");
+    assert!(
+        last.x > 15.0,
+        "the program ends outside the bar's +X face: {last:?}"
+    );
     // The program ends on the through hole's axis (z -10): the hop
     // climbs to the mirror station at z 0, across the solid bar
     // between the holes - a straight run down that hole would ride
@@ -117,8 +129,13 @@ fn a_station_hop_spliced_through_the_bar_is_named_and_the_post_refuses() {
     assert_eq!(w, vec![Warning::RapidInStock { at }], "{w:?}");
     // Rebuilt, never edited in place: the cache's path signature is
     // taken at construction (#109 review B1).
-    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(c.path, w));
-    assert_eq!(status(&world, "CD1"), OpStatus::Ok, "the splice must not stale the op");
+    e.entity_view(&world)
+        .set(camcraft_app::schema::Toolpath::new(c.path, w));
+    assert_eq!(
+        status(&world, "CD1"),
+        OpStatus::Ok,
+        "the splice must not stale the op"
+    );
     match post(&world, "bar_spliced") {
         Ok(()) => panic!("a rapid through the bar posted"),
         Err(err) => assert!(
@@ -133,12 +150,16 @@ fn a_station_hop_spliced_through_the_bar_is_named_and_the_post_refuses() {
 /// before move `upto` - the test's own measure of "a rapid in uncut
 /// stock", independent of the verifier's.
 fn in_uncut_box(t: &Toolpath, upto: usize, p: Point3) -> bool {
-    let inside = p.x.abs() < 22.0 - 1e-6 && p.y.abs() < 22.0 - 1e-6 && p.z > 1e-6 && p.z < 44.0 - 1e-6;
-    let kerf = t.moves[..upto].iter().filter(|m| m.kind != MoveKind::Rapid).any(|m| {
-        let on_line = (p.y - m.to.y).abs() < 1e-6 && (p.z - m.to.z).abs() < 1e-6;
-        // Every plunge here runs -X with its body trailing out +X.
-        on_line && p.x >= m.to.x.min(m.from.x) - 1e-6
-    });
+    let inside =
+        p.x.abs() < 22.0 - 1e-6 && p.y.abs() < 22.0 - 1e-6 && p.z > 1e-6 && p.z < 44.0 - 1e-6;
+    let kerf = t.moves[..upto]
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .any(|m| {
+            let on_line = (p.y - m.to.y).abs() < 1e-6 && (p.z - m.to.z).abs() < 1e-6;
+            // Every plunge here runs -X with its body trailing out +X.
+            on_line && p.x >= m.to.x.min(m.from.x) - 1e-6
+        });
     inside && !kerf
 }
 
@@ -161,7 +182,9 @@ fn a_rapid_inside_the_raw_box_stock_never_posts_silently() {
         .moves
         .iter()
         .enumerate()
-        .filter(|(i, m)| m.kind == MoveKind::Rapid && (in_uncut_box(t, *i, m.from) || in_uncut_box(t, *i, m.to)))
+        .filter(|(i, m)| {
+            m.kind == MoveKind::Rapid && (in_uncut_box(t, *i, m.from) || in_uncut_box(t, *i, m.to))
+        })
         .map(|(i, _)| i)
         .collect();
     if through_stock.is_empty() {
@@ -177,7 +200,10 @@ fn a_rapid_inside_the_raw_box_stock_never_posts_silently() {
     match post(&world, "box") {
         Ok(()) => panic!("a radial program with rapids {through_stock:?} in raw stock posted"),
         Err(e) => assert!(
-            e.contains("post blocked") && through_stock.iter().all(|i| e.contains(&format!("rapid move {i} "))),
+            e.contains("post blocked")
+                && through_stock
+                    .iter()
+                    .all(|i| e.contains(&format!("rapid move {i} "))),
             "refused, but not by the rapid law: {e}"
         ),
     }

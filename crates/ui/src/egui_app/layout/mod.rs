@@ -12,9 +12,9 @@
 //! re-exported the same way, so the pages' call path did not change.
 
 mod controls;
+mod form;
 pub(crate) mod guide;
 mod row_name;
-mod form;
 // #6888: the Auto row over the app's one seed law (split from `form`).
 mod auto_row;
 // The compact card of the operation pages.
@@ -41,43 +41,43 @@ pub(crate) mod field_mark;
 pub(crate) mod field_find;
 // #1122: the page status banner and the action bar (split from `form`).
 mod status;
+pub(crate) use auto_row::*;
 pub(crate) use controls::*;
 pub(crate) use form::*;
-pub(crate) use auto_row::*;
-pub(crate) use status::*;
-pub(crate) use row_name::*;
-pub(crate) use kit_fill::{dropdown, field_width};
 #[cfg(test)]
 pub(crate) use kit_fill::book_len as fill_book_len;
+pub(crate) use kit_fill::{dropdown, field_width};
+pub(crate) use row_name::*;
 pub(crate) use segments::{Look, Seg, choice_line, choice_primary, kit_segments};
+pub(crate) use status::*;
 pub(crate) mod shelf_popup;
-pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]
 pub(crate) use kit_text::KIT_CLOSE;
 pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band, pane_cut};
+pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use solidcraft::{
     kit_button, kit_checkbox, kit_choice, kit_danger, kit_dropdown, kit_frame_start, kit_menu,
     kit_menu_compact, kit_number_field_preserving, kit_primary, solidcraft_check_row,
 };
 #[cfg(test)]
-pub(crate) mod auto_probe;
-#[cfg(test)]
 mod auto_opt_tests;
+#[cfg(test)]
+pub(crate) mod auto_probe;
 #[cfg(test)]
 mod banner_tests;
 #[cfg(test)]
-mod segments_tests;
-#[cfg(test)]
 mod form_seam_families;
 #[cfg(test)]
-mod form_seam_tests;
-#[cfg(test)]
 mod form_seam_ops_tests;
+#[cfg(test)]
+mod form_seam_tests;
 #[cfg(test)]
 mod frame_tests;
 #[cfg(test)]
 mod kit_section_tests;
+#[cfg(test)]
+mod segments_tests;
 
 use crate::state::Panel;
 

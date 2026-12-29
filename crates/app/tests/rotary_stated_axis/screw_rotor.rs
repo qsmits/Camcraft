@@ -15,13 +15,20 @@ fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
     // verify names the rest they leave and blocks the post (never
     // silent), and it finds no gouge.
     use camcraft_app::verify::Warning::Envelope;
-    for (op, kind) in [(parallel(None), "Rotary Parallel"), (contour(None), "Rotary Contour")] {
+    for (op, kind) in [
+        (parallel(None), "Rotary Parallel"),
+        (contour(None), "Rotary Contour"),
+    ] {
         let world = world_on(screw(2.0), op, Some(MICROARC));
         generate(&world).unwrap_or_else(|e| panic!("{kind} plans the proved passes: {e}"));
         let e = model::find_by_name(&world, "OP").expect("op");
         let cached = model::toolpath_of(&world, &e).expect("a cached path");
         let note = format!("{kind}: the model is not a shape of revolution");
-        assert!(cached.path.notes.iter().any(|n| n.contains(&note)), "{:?}", cached.path.notes);
+        assert!(
+            cached.path.notes.iter().any(|n| n.contains(&note)),
+            "{:?}",
+            cached.path.notes
+        );
         let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
         // The rotor still cannot be posted: the verify names the rest
         // left in the flutes (2.2 mm read at #7328) and blocks the post -
@@ -32,7 +39,9 @@ fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
             cached.warnings
         );
         assert!(
-            blocking.iter().all(|w| matches!(w, Envelope { gouge_mm, .. } if *gouge_mm == 0.0)),
+            blocking
+                .iter()
+                .all(|w| matches!(w, Envelope { gouge_mm, .. } if *gouge_mm == 0.0)),
             "{kind}: only rest blocks the post, never a gouge: {:?}",
             cached.warnings
         );

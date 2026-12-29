@@ -3,21 +3,30 @@
 //! Provenance: our own fixtures over plain re-clamp practice.
 
 use camcraft_app::commands::{ActivateSetup, AddTool, SetSetupMachine};
-use camcraft_app::geometry::{quat_mul, transform_point, Mesh, Point3, Triangle};
-use camcraft_app::nc_sim::{simulate_nc_text, NcFindingKind, NcSimError, NcSimOptions, NcSimReport};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_mul, transform_point};
+use camcraft_app::nc_sim::{
+    NcFindingKind, NcSimError, NcSimOptions, NcSimReport, simulate_nc_text,
+};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_follow::OBLIQUE_STOCK;
-use camcraft_app::stock_sim::{stock_bounds, stock_box_xy, stock_grid, CARRY_MACHINE_CHANGE_REFUSAL};
+use camcraft_app::stock_sim::{
+    CARRY_MACHINE_CHANGE_REFUSAL, stock_bounds, stock_box_xy, stock_grid,
+};
 use camcraft_app::tools::catalog;
 use camcraft_gcode::ParseOptions;
 
 use super::{
-    AlignPartToSetup, CreateSetup, History, ImportModel, SetSetupStockSource, SetStock, World, cube, new_world, TOOL,
+    AlignPartToSetup, CreateSetup, History, ImportModel, SetSetupStockSource, SetStock, TOOL,
+    World, cube, new_world,
 };
 
-const PLATE: StockShape = StockShape::Box { dx: 90.0, dy: 70.0, dz: 20.0 };
+const PLATE: StockShape = StockShape::Box {
+    dx: 90.0,
+    dy: 70.0,
+    dz: 20.0,
+};
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-3
@@ -32,22 +41,49 @@ fn same3(a: [f64; 3], b: [f64; 3]) -> bool {
 fn two(deg: [f64; 3]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 16.0))));
-    let at = Location { pos: Point3::new(10.0, 0.0, -2.0), ..Default::default() };
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-20.0, -20.0, 0.0),
+                Point3::new(20.0, 20.0, 16.0),
+            ),
+        ),
+    );
+    let at = Location {
+        pos: Point3::new(10.0, 0.0, -2.0),
+        ..Default::default()
+    };
     h.execute(&world, SetStock::new(&world, PLATE, at).expect("stock"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
+    );
     if deg != [0.0; 3] {
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", deg).expect("turn"));
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup2", deg).expect("turn"),
+        );
     }
     if setup_stock::effective(&world, "Setup2") != Some(StockSource::FromPrevious) {
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("source"));
+        h.execute(
+            &world,
+            SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("source"),
+        );
     }
     (world, h)
 }
 
 fn replace(world: &World, h: &mut History, shape: StockShape, at: Location) {
-    h.execute(world, ActivateSetup::new(world, Some("Setup1")).expect("activate"));
+    h.execute(
+        world,
+        ActivateSetup::new(world, Some("Setup1")).expect("activate"),
+    );
     h.execute(world, SetStock::new(world, shape, at).expect("stock"));
 }
 
@@ -56,7 +92,8 @@ fn replace(world: &World, h: &mut History, shape: StockShape, at: Location) {
 fn mesh_hull(world: &World) -> (Point3, Point3) {
     let e = camcraft_app::setup::stock_entity(world, Some("Setup1")).expect("source stock");
     let at = camcraft_app::model::transform_of(world, &e).unwrap_or_default();
-    let turn = camcraft_app::setup_relative::transform_between(world, "Setup1", "Setup2").expect("turn");
+    let turn =
+        camcraft_app::setup_relative::transform_between(world, "Setup1", "Setup2").expect("turn");
     let placed = Location {
         pos: transform_point(at.pos, turn.pos, turn.rot),
         rot: quat_mul(turn.rot, at.rot),
@@ -97,11 +134,15 @@ fn wedge() -> Mesh {
 #[test]
 fn old_copy_8681_turned_back_bounds_are_the_real_block() {
     let (world, mut h) = two([0.0, 0.0, -30.0]);
-    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), rot: quat_from_z(30.0) };
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -2.0),
+        rot: quat_from_z(30.0),
+    };
     replace(&world, &mut h, PLATE, at);
     let (lo, hi) = stock_bounds(&world, Some("Setup2")).expect("the real block");
     assert!(
-        same3([lo.x, lo.y, lo.z], [-45.0, -35.0, -2.0]) && same3([hi.x, hi.y, hi.z], [45.0, 35.0, 18.0]),
+        same3([lo.x, lo.y, lo.z], [-45.0, -35.0, -2.0])
+            && same3([hi.x, hi.y, hi.z], [45.0, 35.0, 18.0]),
         "bound {lo:?}..{hi:?}"
     );
     let solid = stock_grid(&world, Some("Setup2"), 2.0).expect("the grid is the same block");
@@ -127,28 +168,46 @@ fn old_copy_8681_oblique_box_is_the_holding_box() {
             "deg {deg:?} bound {lo:?}..{hi:?} box {aabb:?}"
         );
         stock_grid(&world, Some("Setup2"), 2.0).expect("the grid is the holding box");
-        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+        let tool = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == TOOL)
+            .map(|(_, t)| t)
+            .expect("tool");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let cx = (aabb.min.x + aabb.max.x) * 0.5;
         let cy = (aabb.min.y + aabb.max.y) * 0.5;
         let clear = aabb.max.z + 2.0;
         let above = nc_between(&world, cx, cy, clear, clear + 5.0);
         assert!(
-            above.findings.iter().all(|f| f.kind != NcFindingKind::RapidInStock),
+            above
+                .findings
+                .iter()
+                .all(|f| f.kind != NcFindingKind::RapidInStock),
             "deg {deg:?} air {:?}",
             above.findings
         );
         let into = nc_between(&world, cx, cy, clear, (aabb.min.z + aabb.max.z) * 0.5);
         assert!(
-            into.findings.iter().any(|f| f.kind == NcFindingKind::RapidInStock),
+            into.findings
+                .iter()
+                .any(|f| f.kind == NcFindingKind::RapidInStock),
             "deg {deg:?} centre {:?}",
             into.findings
         );
         // A corner of the holding box is outside the turned block. The check
         // still names it, so the box is the stock the reader cut.
-        let corner = nc_between(&world, aabb.min.x + 0.5, aabb.min.y + 0.5, clear, (aabb.min.z + aabb.max.z) * 0.5);
+        let corner = nc_between(
+            &world,
+            aabb.min.x + 0.5,
+            aabb.min.y + 0.5,
+            clear,
+            (aabb.min.z + aabb.max.z) * 0.5,
+        );
         assert!(
-            corner.findings.iter().any(|f| f.kind == NcFindingKind::RapidInStock),
+            corner
+                .findings
+                .iter()
+                .any(|f| f.kind == NcFindingKind::RapidInStock),
             "deg {deg:?} corner {:?}",
             corner.findings
         );
@@ -178,30 +237,73 @@ fn nc_between(world: &World, x: f64, y: f64, z0: f64, z1: f64) -> NcSimReport {
 #[test]
 fn old_copy_8681_bar_off_axis_has_no_bound() {
     let (world, mut h) = two([0.0, 0.0, 45.0]);
-    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
-    replace(&world, &mut h, StockShape::Cylinder { diameter: 90.0, height: 20.0 }, at);
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -2.0),
+        ..Default::default()
+    };
+    replace(
+        &world,
+        &mut h,
+        StockShape::Cylinder {
+            diameter: 90.0,
+            height: 20.0,
+        },
+        at,
+    );
     let err = stock_grid(&world, Some("Setup2"), 2.0).expect_err("oblique");
     assert!(err.contains(OBLIQUE_STOCK), "{err}");
-    assert!(stock_bounds(&world, Some("Setup2")).is_none(), "a refused bar has no bound");
+    assert!(
+        stock_bounds(&world, Some("Setup2")).is_none(),
+        "a refused bar has no bound"
+    );
 }
 
 /// The footprint is the block Setup2 takes over, after Setup1 grows.
 #[test]
 fn old_copy_8681_grown_source_sets_the_footprint() {
     let (world, mut h) = two([0.0; 3]);
-    let at = Location { pos: Point3::new(10.0, 0.0, -2.0), ..Default::default() };
-    replace(&world, &mut h, StockShape::Box { dx: 120.0, dy: 100.0, dz: 20.0 }, at);
+    let at = Location {
+        pos: Point3::new(10.0, 0.0, -2.0),
+        ..Default::default()
+    };
+    replace(
+        &world,
+        &mut h,
+        StockShape::Box {
+            dx: 120.0,
+            dy: 100.0,
+            dz: 20.0,
+        },
+        at,
+    );
     let (x0, x1, y0, y1) = stock_box_xy(&world, Some("Setup2")).expect("the grown box");
-    assert!(near(x0, -50.0) && near(x1, 70.0) && near(y0, -50.0) && near(y1, 50.0), "{x0}..{x1}, {y0}..{y1}");
+    assert!(
+        near(x0, -50.0) && near(x1, 70.0) && near(y0, -50.0) && near(y1, 50.0),
+        "{x0}..{x1}, {y0}..{y1}"
+    );
 }
 
 /// A bar is not an axis-aligned box, so the footprint is none.
 #[test]
 fn old_copy_8681_cylinder_source_has_no_footprint() {
     let (world, mut h) = two([0.0; 3]);
-    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
-    replace(&world, &mut h, StockShape::Cylinder { diameter: 90.0, height: 25.0 }, at);
-    assert!(stock_box_xy(&world, Some("Setup2")).is_none(), "a bar has no box footprint");
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -2.0),
+        ..Default::default()
+    };
+    replace(
+        &world,
+        &mut h,
+        StockShape::Cylinder {
+            diameter: 90.0,
+            height: 25.0,
+        },
+        at,
+    );
+    assert!(
+        stock_box_xy(&world, Some("Setup2")).is_none(),
+        "a bar has no box footprint"
+    );
 }
 
 /// The bound of a wedge is the wedge, turned, not the box it came in.
@@ -209,12 +311,23 @@ fn old_copy_8681_cylinder_source_has_no_footprint() {
 fn old_copy_8681_wedge_bound_is_the_mesh() {
     let (world, mut h) = two([0.0, 0.0, 30.0]);
     h.execute(&world, ImportModel::from_mesh("wedge", wedge()));
-    replace(&world, &mut h, StockShape::FromModel { source: "wedge".into() }, Location::default());
-    assert!(stock_box_xy(&world, Some("Setup2")).is_none(), "a mesh has no box footprint");
+    replace(
+        &world,
+        &mut h,
+        StockShape::FromModel {
+            source: "wedge".into(),
+        },
+        Location::default(),
+    );
+    assert!(
+        stock_box_xy(&world, Some("Setup2")).is_none(),
+        "a mesh has no box footprint"
+    );
     let (want_lo, want_hi) = mesh_hull(&world);
     let (lo, hi) = stock_bounds(&world, Some("Setup2")).expect("the mesh");
     assert!(
-        same3([lo.x, lo.y, lo.z], [want_lo.x, want_lo.y, want_lo.z]) && same3([hi.x, hi.y, hi.z], [want_hi.x, want_hi.y, want_hi.z]),
+        same3([lo.x, lo.y, lo.z], [want_lo.x, want_lo.y, want_lo.z])
+            && same3([hi.x, hi.y, hi.z], [want_hi.x, want_hi.y, want_hi.z]),
         "bound {lo:?}..{hi:?}, mesh {want_lo:?}..{want_hi:?}"
     );
 }
@@ -224,12 +337,34 @@ fn old_copy_8681_wedge_bound_is_the_mesh() {
 #[test]
 fn old_copy_8681_refused_carry_reads_no_old_copy() {
     let (world, mut h) = two([0.0; 3]);
-    let at = Location { pos: Point3::new(10.0, 0.0, -2.0), ..Default::default() };
-    replace(&world, &mut h, StockShape::Box { dx: 90.0, dy: 70.0, dz: 25.0 }, at);
-    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("machine"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let at = Location {
+        pos: Point3::new(10.0, 0.0, -2.0),
+        ..Default::default()
+    };
+    replace(
+        &world,
+        &mut h,
+        StockShape::Box {
+            dx: 90.0,
+            dy: 70.0,
+            dz: 25.0,
+        },
+        at,
+    );
+    h.execute(
+        &world,
+        SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("machine"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    assert!(setup_stock::effective_stock_aabb(&world, Some("Setup2")).is_none(), "the carry is refused");
+    assert!(
+        setup_stock::effective_stock_aabb(&world, Some("Setup2")).is_none(),
+        "the carry is refused"
+    );
     let err = match stock_grid(&world, Some("Setup2"), 2.0) {
         Err(err) => err,
         Ok(_) => panic!("the old copy was read"),
@@ -257,7 +392,9 @@ M30\n\
         ..NcSimOptions::default()
     };
     match simulate_nc_text(&world, text, &parse, &opts) {
-        Err(NcSimError::Refused(why)) => assert!(why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{why}"),
+        Err(NcSimError::Refused(why)) => {
+            assert!(why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{why}")
+        }
         other => panic!("the refused carry must not simulate: {other:?}"),
     }
 }

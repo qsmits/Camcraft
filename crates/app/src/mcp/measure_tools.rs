@@ -29,7 +29,9 @@ pub(super) const MEASURE: Tool = Tool {
 
 fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
     let Value::Object(m) = v else {
-        return Err(format!("a pick is an object {{\"model\", \"id\"}}, got {v}"));
+        return Err(format!(
+            "a pick is an object {{\"model\", \"id\"}}, got {v}"
+        ));
     };
     if let Some(k) = m.keys().find(|k| *k != "model" && *k != "id") {
         return Err(format!("a pick has \"model\" and \"id\" only, not \"{k}\""));
@@ -38,11 +40,15 @@ fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
     let w = env.session.world();
     // list_features' bodies: a part, a fixture (#561) or a stock (#2173).
     match model::find_by_name(w, name) {
-        Some(e) if model::is_model(w, &e) || model::is_fixture(w, &e) || model::is_stock(w, &e) => {}
+        Some(e) if model::is_model(w, &e) || model::is_fixture(w, &e) || model::is_stock(w, &e) => {
+        }
         Some(_) => return Err(format!("'{name}' is not a model, a fixture or a stock")),
         None => return Err(format!("no model, fixture or stock named '{name}'")),
     }
-    let pick = GeoSel { entity: name.to_owned(), feature: parse_feature_id(req_str(m, "id")?)? };
+    let pick = GeoSel {
+        entity: name.to_owned(),
+        feature: parse_feature_id(req_str(m, "id")?)?,
+    };
     crate::pick::check_pickable(w, &pick)?;
     Ok(pick)
 }
@@ -69,14 +75,26 @@ fn row(env: &Env, frame: Frame, m: &Measured) -> Value {
         "name": m.label,
     });
     match &f.reading {
-        Reading::Plane { centroid, normal, outward, area, .. } => {
+        Reading::Plane {
+            centroid,
+            normal,
+            outward,
+            area,
+            ..
+        } => {
             r["kind"] = json!("plane");
             r["centroid"] = p3(*centroid);
             r["normal"] = p3(*normal);
             r["outward_known"] = json!(outward);
             r["area"] = json!(fnum(*area));
         }
-        Reading::Wall { centre, axis, diameter, depth, area } => {
+        Reading::Wall {
+            centre,
+            axis,
+            diameter,
+            depth,
+            area,
+        } => {
             r["kind"] = json!("wall");
             r["centre"] = p3(*centre);
             r["axis"] = p3(*axis);
@@ -89,13 +107,23 @@ fn row(env: &Env, frame: Frame, m: &Measured) -> Value {
             r["centroid"] = p3(*centroid);
             r["area"] = json!(fnum(*area));
         }
-        Reading::Circle { centre, axis, diameter, closed } => {
+        Reading::Circle {
+            centre,
+            axis,
+            diameter,
+            closed,
+        } => {
             r["kind"] = json!(if *closed { "circle" } else { "arc" });
             r["centre"] = p3(*centre);
             r["axis"] = p3(*axis);
             r["diameter"] = json!(fnum(*diameter));
         }
-        Reading::Edge { start, end, length, closed } => {
+        Reading::Edge {
+            start,
+            end,
+            length,
+            closed,
+        } => {
             r["kind"] = json!("edge");
             r["start"] = p3(*start);
             r["end"] = p3(*end);
@@ -126,17 +154,26 @@ fn run_measure(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(other) => return Err(format!("\"frame\" is \"wcs\" or \"world\", got {other}")),
     };
     let picks = match a.get("picks") {
-        Some(Value::Array(items)) if (1..=2).contains(&items.len()) => {
-            items.iter().map(|p| pick_of(env, p)).collect::<Result<Vec<_>, _>>()?
-        }
+        Some(Value::Array(items)) if (1..=2).contains(&items.len()) => items
+            .iter()
+            .map(|p| pick_of(env, p))
+            .collect::<Result<Vec<_>, _>>()?,
         Some(Value::Array(items)) => {
-            return Err(format!("\"picks\" takes one or two picks, got {}", items.len()));
+            return Err(format!(
+                "\"picks\" takes one or two picks, got {}",
+                items.len()
+            ));
         }
-        None | Some(Value::Null) => return Err("\"picks\" is required: one or two {model, id}".into()),
+        None | Some(Value::Null) => {
+            return Err("\"picks\" is required: one or two {model, id}".into());
+        }
         Some(other) => return Err(format!("\"picks\" must be an array of picks, got {other}")),
     };
     let w = env.session.world();
-    let read: Vec<Measured> = picks.iter().map(|g| measure::read(w, g)).collect::<Result<_, _>>()?;
+    let read: Vec<Measured> = picks
+        .iter()
+        .map(|g| measure::read(w, g))
+        .collect::<Result<_, _>>()?;
     let active = setup::active(w);
     let wcs = measure::wcs_of(w).map(|_| setup::wcs_entity_name(w, active.as_deref()));
     let mut out = json!({
@@ -149,7 +186,10 @@ fn run_measure(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         "picks": read.iter().map(|m| row(env, frame, m)).collect::<Vec<_>>(),
     });
     if let [x, y] = read.as_slice() {
-        let p = measure::pair(&measure::in_frame(w, frame, x), &measure::in_frame(w, frame, y));
+        let p = measure::pair(
+            &measure::in_frame(w, frame, x),
+            &measure::in_frame(w, frame, y),
+        );
         let mut pr = json!({
             "dx": fnum(p.delta[0]),
             "dy": fnum(p.delta[1]),

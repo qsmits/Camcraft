@@ -20,11 +20,24 @@ const PARTS: usize = 100;
 
 /// The strokes of the recipe in the regular polygon with `n` corners at the radius `r`, the first at the angle `at`: tool R2, stock to leave 0.5, step 1.2, cap 6, start (0, 0).
 fn plan(n: usize, r: f64, at: f64) -> Result<HairpinPlan, String> {
-    let corners = (0..n).map(|i| at + TAU * i as f64 / n as f64).map(|a| p(r * a.cos(), r * a.sin())).collect();
+    let corners = (0..n)
+        .map(|i| at + TAU * i as f64 / n as f64)
+        .map(|a| p(r * a.cos(), r * a.sin()))
+        .collect();
     let mut s = setup(corners, vec![], p(0.0, 0.0));
     // The helix R3 of the setup is larger than this tool.
-    s.entry = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(3.0, Some(1.5)).unwrap()).with_pick(p(0.0, 0.0)).unwrap();
-    let rc = TrochoidalRecipe { tool: tool(2.0, false), leave: 0.5, step: STEP, cap: Some(6.0), ..recipe(&s, 0.0) };
+    s.entry = EntryChoice::new(EntryKind::Helix, 1.0, vec![])
+        .unwrap()
+        .with_material(MaterialChoice::new(3.0, Some(1.5)).unwrap())
+        .with_pick(p(0.0, 0.0))
+        .unwrap();
+    let rc = TrochoidalRecipe {
+        tool: tool(2.0, false),
+        leave: 0.5,
+        step: STEP,
+        cap: Some(6.0),
+        ..recipe(&s, 0.0)
+    };
     match trochoidal_recipe(&rc) {
         Ok(Verdict::Incomplete { out, .. } | Verdict::Done { out, .. }) => Ok(out.strokes),
         Ok(Verdict::Refused(e)) => Err(e.reason().to_string()),
@@ -37,19 +50,40 @@ fn above(plan: &HairpinPlan) -> f64 {
     let first = plan.strokes().iter().map(|s| s.front()).min().unwrap_or(0);
     let mut worst = f64::MIN;
     for s in plan.strokes().iter().filter(|s| s.front() > first) {
-        let earlier: Vec<&Arc2> = plan.strokes().iter().filter(|o| o.front() < s.front()).flat_map(|o| o.moves().iter().map(|m| m.arc())).collect();
+        let earlier: Vec<&Arc2> = plan
+            .strokes()
+            .iter()
+            .filter(|o| o.front() < s.front())
+            .flat_map(|o| o.moves().iter().map(|m| m.arc()))
+            .collect();
         for (i, m) in s.moves().iter().enumerate() {
-            let limit = if matches!(m.kind(), MoveKind::Cut | MoveKind::Return) { CUT_LIMIT } else { TURN_LIMIT };
+            let limit = if matches!(m.kind(), MoveKind::Cut | MoveKind::Return) {
+                CUT_LIMIT
+            } else {
+                TURN_LIMIT
+            };
             let a = m.arc();
             let read = |t: f64| {
                 let own = s.moves().iter().take(i).map(|b| b.arc());
-                earlier.iter().copied().chain(own).map(|b| to_arc(b, a.point(t))).fold(f64::MAX, f64::min) - limit
+                earlier
+                    .iter()
+                    .copied()
+                    .chain(own)
+                    .map(|b| to_arc(b, a.point(t)))
+                    .fold(f64::MAX, f64::min)
+                    - limit
             };
             let n = ((a.len() / PROBE).ceil() as usize).max(1);
             let coarse: Vec<f64> = (0..=n).map(|k| read(k as f64 / n as f64)).collect();
             worst = coarse.iter().copied().fold(worst, f64::max);
-            for (k, _) in coarse.windows(2).enumerate().filter(|(_, w)| (w[0] + w[1] + PROBE) / 2.0 > 0.0) {
-                worst = (1..PARTS).map(|j| read((k as f64 + j as f64 / PARTS as f64) / n as f64)).fold(worst, f64::max);
+            for (k, _) in coarse
+                .windows(2)
+                .enumerate()
+                .filter(|(_, w)| (w[0] + w[1] + PROBE) / 2.0 > 0.0)
+            {
+                worst = (1..PARTS)
+                    .map(|j| read((k as f64 + j as f64 / PARTS as f64) / n as f64))
+                    .fold(worst, f64::max);
             }
         }
     }
@@ -61,7 +95,10 @@ fn hairpin_load_between_two_reading_points_a_plan_is_at_its_limit_or_it_is_refus
     match plan(7, 32.93, 3.57) {
         Ok(plan) => {
             let w = above(&plan);
-            assert!(w <= 1.0e-6, "a move takes {w:.4} mm more new material than its limit");
+            assert!(
+                w <= 1.0e-6,
+                "a move takes {w:.4} mm more new material than its limit"
+            );
         }
         Err(e) => assert_eq!(e, HAIRPIN_LOAD),
     }
@@ -71,5 +108,8 @@ fn hairpin_load_between_two_reading_points_a_plan_is_at_its_limit_or_it_is_refus
 #[test]
 fn hairpin_load_between_a_biarc_exactly_at_its_limit_is_not_used() {
     let w = above(&plan(4, 20.9534, 4.4336).unwrap());
-    assert!(w < -0.1, "each move keeps room below its limit, read {w:.4} mm");
+    assert!(
+        w < -0.1,
+        "each move keeps room below its limit, read {w:.4} mm"
+    );
 }

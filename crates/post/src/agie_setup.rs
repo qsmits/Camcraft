@@ -43,7 +43,9 @@ mod inspection;
 mod publish;
 mod quality;
 pub use inspection::{INSPECTION_RECEIPT, InspectionProfile, InspectionSegment};
-pub use quality::{CCB035_OFFSETS_UM, CCB035_TECHNOLOGY, CCD030_OFFSETS_UM, CCD070_OFFSETS_UM, Quality};
+pub use quality::{
+    CCB035_OFFSETS_UM, CCB035_TECHNOLOGY, CCD030_OFFSETS_UM, CCD070_OFFSETS_UM, Quality,
+};
 
 /// Wire-centre offsets in µm of the rough pass and the three trims on a
 /// straight outside face, for each measured stock thickness in mm. Offline

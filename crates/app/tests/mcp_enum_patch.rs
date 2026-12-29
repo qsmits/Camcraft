@@ -84,13 +84,13 @@ fn nested_job_params_refusal_supplies_a_usable_flat_call() {
     let before = client.ok("get_job", json!({}));
     assert_eq!(before["can_redo"], json!(true));
     let mut nested = before["operations"][0]["params"].clone();
-    assert!(nested["pocket"].is_object(), "get_job kind wrapper: {nested}");
+    assert!(
+        nested["pocket"].is_object(),
+        "get_job kind wrapper: {nested}"
+    );
     assert_ne!(nested["pocket"]["stepdown"], json!(0.75));
     nested["pocket"]["stepdown"] = json!(0.75);
-    let result = client.call(
-        "edit_operation",
-        json!({ "name": name, "params": nested }),
-    );
+    let result = client.call("edit_operation", json!({ "name": name, "params": nested }));
     assert_eq!(result["isError"], json!(true), "nested edit: {result}");
     assert_eq!(client.ok("get_job", json!({})), before);
     let text = result["content"][0]["text"].as_str().expect("refusal text");
@@ -98,9 +98,14 @@ fn nested_job_params_refusal_supplies_a_usable_flat_call() {
         text.contains("Corrected call: edit_operation "),
         "nested kind refusal must include the corrected edit_operation call: {text}"
     );
-    let (_, call) = text.split_once("Corrected call: edit_operation ").expect("corrected call");
+    let (_, call) = text
+        .split_once("Corrected call: edit_operation ")
+        .expect("corrected call");
     let arguments: Value = serde_json::from_str(call).expect("corrected arguments are JSON");
-    assert_eq!(arguments, json!({ "name": name, "params": nested["pocket"] }));
+    assert_eq!(
+        arguments,
+        json!({ "name": name, "params": nested["pocket"] })
+    );
     // The old redo still works. Then retry the actual call from the refusal.
     client.ok("redo", json!({}));
     assert_eq!(client.params()["pocket"]["stepdown"], json!(1.25));
@@ -137,9 +142,16 @@ fn invalid_kind_wrappers_and_unknown_fields_remain_refused() {
             "edit_operation",
             json!({ "name": "Contour", "params": patch }),
         );
-        assert_eq!(result["isError"], json!(true), "invalid patch: {patch}: {result}");
+        assert_eq!(
+            result["isError"],
+            json!(true),
+            "invalid patch: {patch}: {result}"
+        );
         let text = result["content"][0]["text"].as_str().expect("refusal text");
-        assert!(!text.contains("Corrected call:"), "do not suggest a lossy call: {text}");
+        assert!(
+            !text.contains("Corrected call:"),
+            "do not suggest a lossy call: {text}"
+        );
         assert_eq!(client.ok("get_job", json!({})), before);
     }
 }
@@ -160,12 +172,17 @@ fn corrected_contour_call_preserves_nested_fields_and_null_removal() {
     assert_eq!(result["isError"], json!(true), "nested edit: {result}");
     assert_eq!(client.ok("get_job", json!({})), before);
     let text = result["content"][0]["text"].as_str().expect("refusal text");
-    let (_, call) = text.split_once("Corrected call: edit_operation ").expect("corrected call");
+    let (_, call) = text
+        .split_once("Corrected call: edit_operation ")
+        .expect("corrected call");
     let arguments: Value = serde_json::from_str(call).expect("corrected arguments are JSON");
     assert_eq!(arguments, json!({ "name": "Contour", "params": fields }));
     client.ok("edit_operation", arguments);
     assert_eq!(client.params()["contour"]["stepdown"], json!(0.75));
-    assert_eq!(client.params()["contour"]["lead"], json!({ "arc": { "radius": 3.0 } }));
+    assert_eq!(
+        client.params()["contour"]["lead"],
+        json!({ "arc": { "radius": 3.0 } })
+    );
     client.ok("undo", json!({}));
     assert_eq!(client.params(), before["operations"][0]["params"]);
 }

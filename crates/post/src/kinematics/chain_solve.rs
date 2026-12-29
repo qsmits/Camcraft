@@ -68,7 +68,11 @@ impl ChainSolver {
     /// A solver for a validated chain, with no modal pose.
     #[must_use]
     pub fn new(chain: RotaryChain) -> Self {
-        Self { chain, modal: None, preferred_tilt_sign: None }
+        Self {
+            chain,
+            modal: None,
+            preferred_tilt_sign: None,
+        }
     }
 
     /// The chain.
@@ -115,7 +119,9 @@ impl ChainSolver {
             return Err(KinematicsError::NonFiniteInput { field: "part tip" });
         }
         if !tool_length.is_finite() {
-            return Err(KinematicsError::NonFiniteInput { field: "tool length" });
+            return Err(KinematicsError::NonFiniteInput {
+                field: "tool length",
+            });
         }
         if tool_length < 0.0 {
             return Err(KinematicsError::InvalidConfig {
@@ -129,7 +135,9 @@ impl ChainSolver {
         // The tilt is solved for that held turn. A pose that still misses the pole tolerance (the
         // tilt cannot correct a miss along its own axis) is refused in the loop below.
         let hold_cmd = self.modal.map_or(0.0, |m| m[turn]);
-        let hold_cmd = self.chain.rotaries[turn].travel.map_or(hold_cmd, |(lo, hi)| hold_cmd.clamp(lo, hi));
+        let hold_cmd = self.chain.rotaries[turn]
+            .travel
+            .map_or(hold_cmd, |(lo, hi)| hold_cmd.clamp(lo, hi));
         let cands = orient_candidates(&self.chain, u, self.phi_of(turn, hold_cmd))?;
 
         let reference = self.modal.unwrap_or([0.0, 0.0]);
@@ -148,7 +156,11 @@ impl ChainSolver {
                 per_axis[i] = if cand.at_pole && i == turn {
                     vec![hold_cmd]
                 } else {
-                    turns(self.command_of(i, cand.phi[i]), r.travel, self.modal.map(|m| m[i]))
+                    turns(
+                        self.command_of(i, cand.phi[i]),
+                        r.travel,
+                        self.modal.map(|m| m[i]),
+                    )
                 };
                 if per_axis[i].is_empty() && rotary_err.is_none() {
                     let base = self.command_of(i, cand.phi[i]);
@@ -189,7 +201,11 @@ impl ChainSolver {
                     }
                     let cost = self.chain.weights[0] * (c0 - reference[0]).abs()
                         + self.chain.weights[1] * (c1 - reference[1]).abs();
-                    let pose = ChainPose { xyz, angles, at_pole: cand.at_pole };
+                    let pose = ChainPose {
+                        xyz,
+                        angles,
+                        at_pole: cand.at_pole,
+                    };
                     let better = match &best {
                         None => true,
                         Some((b, bc)) => {
@@ -214,16 +230,20 @@ impl ChainSolver {
                 self.modal = Some(pose.angles);
                 Ok(pose)
             }
-            None => Err(linear_err.or(rotary_err).or(pole_err).unwrap_or(KinematicsError::UnreachableOrientation {
-                axis_name: self.chain.rotaries[tilt].letter.clone(),
-                reason: "no solution of the tool axis".to_owned(),
-            })),
+            None => Err(linear_err.or(rotary_err).or(pole_err).unwrap_or(
+                KinematicsError::UnreachableOrientation {
+                    axis_name: self.chain.rotaries[tilt].letter.clone(),
+                    reason: "no solution of the tool axis".to_owned(),
+                },
+            )),
         }
     }
 
     pub(crate) fn linear_problem(&self, xyz: [f64; 3]) -> Option<KinematicsError> {
         if !xyz.iter().all(|v| v.is_finite()) {
-            return Some(KinematicsError::NonFiniteInput { field: "machine xyz" });
+            return Some(KinematicsError::NonFiniteInput {
+                field: "machine xyz",
+            });
         }
         for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
             if let Some((lo, hi)) = self.chain.linear_travel[k]
@@ -243,7 +263,8 @@ impl ChainSolver {
     /// True when `a` wins a tie against `b`.
     fn tie_prefers(&self, a: &ChainPose, b: &ChainPose, tilt: usize, turn: usize) -> bool {
         let sign = self.preferred_tilt_sign.or_else(|| {
-            self.modal.and_then(|m| (m[tilt].abs() > TIE_EPS).then(|| m[tilt].signum()))
+            self.modal
+                .and_then(|m| (m[tilt].abs() > TIE_EPS).then(|| m[tilt].signum()))
         });
         if let Some(s) = sign {
             let am = a.angles[tilt] * s > 0.0;
@@ -266,7 +287,10 @@ impl ChainSolver {
     /// The part-frame tool tip and tool axis of a machine pose (the forward chain).
     #[must_use]
     pub fn forward(&self, pose: &ChainPose, tool_length: f64) -> ([f64; 3], [f64; 3]) {
-        let phi = [self.phi_of(0, pose.angles[0]), self.phi_of(1, pose.angles[1])];
+        let phi = [
+            self.phi_of(0, pose.angles[0]),
+            self.phi_of(1, pose.angles[1]),
+        ];
         (
             tip_from_xyz(&self.chain, phi, pose.xyz, tool_length),
             tool_axis_in_part(&self.chain, phi),

@@ -14,8 +14,7 @@ pub const RETRACT_FEED_POCKET_ONLY: &str =
     "retract feed is read by the 2D Pocket only so far - clear it for this operation kind";
 
 /// The refusal of the level-end arc on a kind that does not read it.
-pub const LEVEL_EXIT_ROTARY_OFFSET_ONLY: &str =
-    "the lead-out arc at each level end is read by Rotary Offset only so far - set Level end to Straight lift for this operation kind";
+pub const LEVEL_EXIT_ROTARY_OFFSET_ONLY: &str = "the lead-out arc at each level end is read by Rotary Offset only so far - set Level end to Straight lift for this operation kind";
 
 /// Explicit vertical retract feed asked on a kind other than the 2-D Pocket (#4719).
 fn retract_feed_elsewhere(p: &OpParams) -> bool {
@@ -25,7 +24,8 @@ fn retract_feed_elsewhere(p: &OpParams) -> bool {
 
 /// The level-end arc asked on a kind other than Rotary Offset.
 fn level_exit_elsewhere(p: &OpParams) -> bool {
-    !matches!(p, OpParams::RotaryOffset { .. }) && p.links().is_some_and(|l| l.approach.level_exit_arc)
+    !matches!(p, OpParams::RotaryOffset { .. })
+        && p.links().is_some_and(|l| l.approach.level_exit_arc)
 }
 
 /// The first one-kind link choice `p` asks on a kind that does not read

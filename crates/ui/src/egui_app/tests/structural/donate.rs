@@ -133,8 +133,16 @@ fn layout_donate_top_right() {
 
 /// #5546: the colour of the painted text `label` inside `within`, and the
 /// fill of the one filled rect, no taller than `within`, under it.
-fn label_on_fill(h: &Harness<'static, ShellUi>, label: &str, within: egui::Rect) -> (egui::Color32, egui::Color32) {
-    fn walk(shape: &egui::Shape, texts: &mut Vec<egui::epaint::TextShape>, rects: &mut Vec<egui::epaint::RectShape>) {
+fn label_on_fill(
+    h: &Harness<'static, ShellUi>,
+    label: &str,
+    within: egui::Rect,
+) -> (egui::Color32, egui::Color32) {
+    fn walk(
+        shape: &egui::Shape,
+        texts: &mut Vec<egui::epaint::TextShape>,
+        rects: &mut Vec<egui::epaint::RectShape>,
+    ) {
         match shape {
             egui::Shape::Text(s) => texts.push(s.clone()),
             egui::Shape::Rect(r) if r.fill.a() > 0 => rects.push(r.clone()),
@@ -143,15 +151,39 @@ fn label_on_fill(h: &Harness<'static, ShellUi>, label: &str, within: egui::Rect)
         }
     }
     let (mut texts, mut rects) = (Vec::new(), Vec::new());
-    h.output().shapes.iter().for_each(|s| walk(&s.shape, &mut texts, &mut rects));
+    h.output()
+        .shapes
+        .iter()
+        .for_each(|s| walk(&s.shape, &mut texts, &mut rects));
     let room = within.expand(1.0);
-    let found: Vec<_> = texts.iter().filter(|s| s.galley.text() == label && room.contains(s.visual_bounding_rect().center())).collect();
+    let found: Vec<_> = texts
+        .iter()
+        .filter(|s| s.galley.text() == label && room.contains(s.visual_bounding_rect().center()))
+        .collect();
     assert_eq!(found.len(), 1, "one painted {label:?} in {within:?}");
     let at = found[0].visual_bounding_rect().center();
-    let under: Vec<_> = rects.iter().filter(|r| r.rect.contains(at) && r.rect.height() <= room.height()).collect();
-    assert_eq!(under.len(), 1, "one filled rect under {label:?}, found {under:?}");
-    let section = found[0].galley.job.sections.first().map_or(found[0].fallback_color, |s| s.format.color);
-    let ink = found[0].override_text_color.unwrap_or(if section == egui::Color32::PLACEHOLDER { found[0].fallback_color } else { section });
+    let under: Vec<_> = rects
+        .iter()
+        .filter(|r| r.rect.contains(at) && r.rect.height() <= room.height())
+        .collect();
+    assert_eq!(
+        under.len(),
+        1,
+        "one filled rect under {label:?}, found {under:?}"
+    );
+    let section = found[0]
+        .galley
+        .job
+        .sections
+        .first()
+        .map_or(found[0].fallback_color, |s| s.format.color);
+    let ink = found[0]
+        .override_text_color
+        .unwrap_or(if section == egui::Color32::PLACEHOLDER {
+            found[0].fallback_color
+        } else {
+            section
+        });
     (ink, under[0].fill)
 }
 
@@ -165,11 +197,22 @@ fn the_donate_pill_label_reads_at_the_body_tier_in_both_themes() {
     h.run_steps(3);
     for light in [false, true] {
         if light {
-            theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
+            theme_set(
+                &mut h.state_mut().state.session_prefs,
+                &ThemeRef::Named("light".to_owned()),
+            );
             h.run_steps(4);
         }
-        let want = if light { theme::Tokens::LIGHT } else { theme::Tokens::DARK };
-        assert!(theme::current() == want, "the frame is painted in the {} theme", if light { "light" } else { "dark" });
+        let want = if light {
+            theme::Tokens::LIGHT
+        } else {
+            theme::Tokens::DARK
+        };
+        assert!(
+            theme::current() == want,
+            "the frame is painted in the {} theme",
+            if light { "light" } else { "dark" }
+        );
         for hovered in [false, true] {
             if hovered {
                 h.get_by_label("Donate").hover();
@@ -178,7 +221,10 @@ fn the_donate_pill_label_reads_at_the_body_tier_in_both_themes() {
             let pill = h.get_by_label("Donate").rect();
             let (ink, fill) = label_on_fill(&h, "Donate", pill);
             let r = crate::egui_app::contrast::ratio(ink, fill);
-            assert!(r >= crate::egui_app::contrast::BODY, "light {light} hovered {hovered}: {ink:?} on {fill:?} reads {r:.2}:1");
+            assert!(
+                r >= crate::egui_app::contrast::BODY,
+                "light {light} hovered {hovered}: {ink:?} on {fill:?} reads {r:.2}:1"
+            );
         }
         h.hover_at(egui::Pos2::new(600.0, 400.0));
         h.run_steps(12);

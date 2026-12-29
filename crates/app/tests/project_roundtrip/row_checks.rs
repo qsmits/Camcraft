@@ -28,7 +28,10 @@ fn open_err(doc: &Value) -> String {
     let err = project::open(&world, &doc.to_string()).expect_err("a corrupt row must not load");
     // Refused before any world write: no row of the file is in the world.
     for name in ["Workpiece", "Stock", "Setup1", "Parallels"] {
-        assert!(model::find_by_name(&world, name).is_none(), "'{name}' was written: {err}");
+        assert!(
+            model::find_by_name(&world, name).is_none(),
+            "'{name}' was written: {err}"
+        );
     }
     err.to_string()
 }
@@ -42,11 +45,16 @@ fn the_unedited_guide_file_opens() {
 fn a_zero_norm_rotation_on_a_model_fixture_or_stock_row_is_refused_by_name() {
     for name in ["Workpiece", "Parallels", "Stock"] {
         let mut d = doc();
-        let row = rows(&mut d).iter_mut().find(|e| e["name"] == name).expect("row");
+        let row = rows(&mut d)
+            .iter_mut()
+            .find(|e| e["name"] == name)
+            .expect("row");
         row["rotation"] = json!([0.0, 0.0, 0.0, 0.0]);
         let err = open_err(&d);
         assert!(
-            err.contains(&format!("'{name}' has a non-finite or degenerate placement")),
+            err.contains(&format!(
+                "'{name}' has a non-finite or degenerate placement"
+            )),
             "{name}: {err}"
         );
     }
@@ -55,14 +63,21 @@ fn a_zero_norm_rotation_on_a_model_fixture_or_stock_row_is_refused_by_name() {
 #[test]
 fn two_rows_with_one_name_are_refused_by_name() {
     let mut d = doc();
-    let setup = rows(&mut d).iter().find(|e| e["name"] == "Setup1").expect("Setup1").clone();
+    let setup = rows(&mut d)
+        .iter()
+        .find(|e| e["name"] == "Setup1")
+        .expect("Setup1")
+        .clone();
     rows(&mut d).push(setup);
     let err = open_err(&d);
     assert!(err.contains("two entities are named 'Setup1'"), "{err}");
 
     // Two kinds with one name are refused too: a tool named as a model.
     let mut d = doc();
-    let tool = rows(&mut d).iter_mut().find(|e| e["kind"] == "tool").expect("a tool row");
+    let tool = rows(&mut d)
+        .iter_mut()
+        .find(|e| e["kind"] == "tool")
+        .expect("a tool row");
     tool["name"] = json!("Workpiece");
     let err = open_err(&d);
     assert!(err.contains("two entities are named 'Workpiece'"), "{err}");

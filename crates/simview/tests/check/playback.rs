@@ -13,10 +13,10 @@ use camcraft_simview::check::judge;
 use camcraft_simview::check::report::Report;
 use camcraft_simview::play_seed::seed;
 use camcraft_simview::playback::{Camera, Engine, Picture, Playback, SPEED, Transport};
-use camcraft_simview::viewer::{load, Model};
+use camcraft_simview::viewer::{Model, load};
 
 use super::viewer::args;
-use super::{program, tmp, TOOLS};
+use super::{TOOLS, program, tmp};
 
 /// The slot program: moves on lines 8 to 12, then line 13 and 14 from `extra`.
 pub fn loaded(name: &str, extra: &str) -> Model {
@@ -52,11 +52,19 @@ fn the_playhead_steps_plays_and_stops_at_the_ends() {
     t.advance(0.25 * 150.0 / SPEED);
     assert_eq!((t.position(), t.playing()), (3.0, true));
     t.advance(1e9);
-    assert_eq!((t.position(), t.playing()), (4.0, false), "it stops at the end");
+    assert_eq!(
+        (t.position(), t.playing()),
+        (4.0, false),
+        "it stops at the end"
+    );
     t.step_forward();
     assert_eq!(t.position(), 4.0);
     t.play();
-    assert_eq!((t.position(), t.playing()), (0.0, true), "play at the end starts again");
+    assert_eq!(
+        (t.position(), t.playing()),
+        (0.0, true),
+        "play at the end starts again"
+    );
     t.advance(f64::NAN);
     assert_eq!(t.position(), 0.0);
 }
@@ -86,18 +94,31 @@ fn the_line_of_the_playhead_and_the_tool_follow_the_moves() {
     assert_eq!(p.lines(), [8, 9, 10, 11, 12]);
     for (at, line) in p.lines().to_vec().into_iter().enumerate() {
         p.seek_line(Some(line));
-        assert_eq!((p.transport.at(), p.line(), p.note()), (at, Some(line), None));
+        assert_eq!(
+            (p.transport.at(), p.line(), p.note()),
+            (at, Some(line), None)
+        );
     }
     p.transport.seek(5);
     assert_eq!(p.line(), None);
     // Half way along the slot of line 11, from X-30 to X30 at Z-2.
     let tool = p.tool_at(3, 0.5).expect("a tool");
-    assert!(tool.tip.x.abs() < 1e-9 && (tool.tip.z + 2.0).abs() < 1e-9, "{:?}", tool.tip);
+    assert!(
+        tool.tip.x.abs() < 1e-9 && (tool.tip.z + 2.0).abs() < 1e-9,
+        "{:?}",
+        tool.tip
+    );
     assert!((tool.radius - 5.0).abs() < 1e-12 && !tool.ball);
     let end = p.tool_at(5, 0.0).expect("a tool at the end");
     assert!((end.tip.z - 10.0).abs() < 1e-9, "{:?}", end.tip);
     // The stock is 80 x 40 x 10 and keeps the cell of the check.
-    assert_eq!(p.bounds(), (Point3::new(-40.0, -20.0, -10.0), Point3::new(40.0, 20.0, 0.0)));
+    assert_eq!(
+        p.bounds(),
+        (
+            Point3::new(-40.0, -20.0, -10.0),
+            Point3::new(40.0, 20.0, 0.0)
+        )
+    );
     assert!((p.cell() - 0.625).abs() < 1e-9, "{}", p.cell());
 }
 
@@ -106,7 +127,10 @@ fn a_picture_that_lags_a_paused_playhead_says_so() {
     let mut p = slot("play-behind.nc");
     assert_eq!(p.behind(0), None);
     p.transport.seek(5);
-    assert_eq!(p.behind(2), Some("Still cutting: this picture has 2 of 5 moves, not 5".to_owned()));
+    assert_eq!(
+        p.behind(2),
+        Some("Still cutting: this picture has 2 of 5 moves, not 5".to_owned())
+    );
     assert_eq!(p.behind(5), None);
     p.transport.play();
     assert_eq!(p.behind(2), None, "a playing picture follows the playhead");
@@ -132,22 +156,43 @@ pub fn stocked(name: &str, x: f64, y: f64, z: f64) -> Playback {
 #[test]
 fn a_thin_sheet_is_drawn_in_cells_for_its_face() {
     // 1000 x 600 is the largest face of each, however the sheet stands.
-    for (i, (x, y, z)) in [(1000.0, 600.0, 3.0), (600.0, 3.0, 1000.0), (3.0, 1000.0, 600.0)].into_iter().enumerate() {
+    for (i, (x, y, z)) in [
+        (1000.0, 600.0, 3.0),
+        (600.0, 3.0, 1000.0),
+        (3.0, 1000.0, 600.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let p = stocked(&format!("play-sheet{i}.nc"), x, y, z);
         let cells = 1000.0 * 600.0 / p.cell().powi(2);
         assert!((cells - 7.0e4).abs() < 1.0, "{x} x {y} x {z}: {cells}");
     }
     // A block keeps the cell that its volume or the check gave it.
     let block = stocked("play-block.nc", 200.0, 160.0, 20.0);
-    assert!((block.cell() - 0.64_f64.cbrt()).abs() < 1e-9, "{}", block.cell());
+    assert!(
+        (block.cell() - 0.64_f64.cbrt()).abs() < 1e-9,
+        "{}",
+        block.cell()
+    );
     let small = stocked("play-small.nc", 80.0, 40.0, 10.0);
     assert!((small.cell() - 0.625).abs() < 1e-9, "{}", small.cell());
 }
 
 #[test]
 fn a_stock_at_most_a_cell_thick_is_known_in_each_direction() {
-    for (i, (x, y, z)) in [(1000.0, 600.0, 0.5), (0.5, 600.0, 1000.0), (600.0, 0.5, 1000.0)].into_iter().enumerate() {
-        assert!(stocked(&format!("play-foil{i}.nc"), x, y, z).at_most_a_cell_thick(), "{x} x {y} x {z}");
+    for (i, (x, y, z)) in [
+        (1000.0, 600.0, 0.5),
+        (0.5, 600.0, 1000.0),
+        (600.0, 0.5, 1000.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            stocked(&format!("play-foil{i}.nc"), x, y, z).at_most_a_cell_thick(),
+            "{x} x {y} x {z}"
+        );
     }
     // The face limit leaves a cell under the smallest side.
     assert!(!stocked("play-2mm.nc", 1000.0, 600.0, 2.0).at_most_a_cell_thick());
@@ -181,7 +226,12 @@ fn rounding_in_stock_thickness_still_reports_at_most_a_cell_thick() {
         a.cell = Some(cell);
         let p = Playback::new(seed(&a).expect("seeds"));
         assert_eq!(p.cell(), cell, "{name}");
-        assert!(p.at_most_a_cell_thick(), "{name}: hi-lo={} vs cell={}", zhi - zlo, p.cell());
+        assert!(
+            p.at_most_a_cell_thick(),
+            "{name}: hi-lo={} vs cell={}",
+            zhi - zlo,
+            p.cell()
+        );
     }
 }
 
@@ -194,9 +244,20 @@ fn a_stock_as_thick_as_the_volume_limits_cell_is_known() {
 
 #[test]
 fn the_face_limit_makes_no_cell_larger_than_the_smallest_side() {
-    for (i, (x, y, z)) in [(1000.0, 600.0, 2.0), (600.0, 2.0, 1000.0), (2.0, 1000.0, 600.0)].into_iter().enumerate() {
+    for (i, (x, y, z)) in [
+        (1000.0, 600.0, 2.0),
+        (600.0, 2.0, 1000.0),
+        (2.0, 1000.0, 600.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let p = stocked(&format!("play-cap{i}.nc"), x, y, z);
-        assert!((p.cell() - 1.998).abs() < 1e-9, "{x} x {y} x {z}: {}", p.cell());
+        assert!(
+            (p.cell() - 1.998).abs() < 1e-9,
+            "{x} x {y} x {z}: {}",
+            p.cell()
+        );
     }
     // A sheet thinner than the check's cell keeps that cell, or the volume's.
     let mut a = args(&tmp("play-half.nc", &program("")), TOOLS);
@@ -214,11 +275,19 @@ fn a_sheet_at_the_cell_of_its_thickness_is_drawn() {
     let mut a = args(&tmp("play-capped.nc", &program("")), TOOLS);
     a.stock = [-500.0, -300.0, -1.25, 500.0, 300.0, 1.25];
     let p = Playback::new(seed(&a).expect("seeds"));
-    assert!((p.cell() - 2.4975).abs() < 1e-9 && !p.at_most_a_cell_thick(), "{}", p.cell());
+    assert!(
+        (p.cell() - 2.4975).abs() < 1e-9 && !p.at_most_a_cell_thick(),
+        "{}",
+        p.cell()
+    );
     let (lo, hi) = p.bounds();
     let camera = Camera::fit(lo, hi, 160.0 / 120.0);
     let mut engine = Engine::spawn(&p).expect("threads");
-    let seen = picture(&mut engine, 0, camera).shade.iter().filter(|s| **s > 0).count();
+    let seen = picture(&mut engine, 0, camera)
+        .shade
+        .iter()
+        .filter(|s| **s > 0)
+        .count();
     assert!(seen > 2000, "{seen}");
 }
 
@@ -239,10 +308,17 @@ fn a_finding_takes_the_playhead_to_its_line_and_pauses() {
     let mut model = loaded("play-finding.nc", "G0 Z10.\nG0 X350.\n");
     let p = model.playback_mut().expect("a playback");
     p.transport.play();
-    let fail = model.findings().iter().position(|f| f.lines.as_ref().and_then(|l| l.first()) == Some(13)).expect("line 13");
+    let fail = model
+        .findings()
+        .iter()
+        .position(|f| f.lines.as_ref().and_then(|l| l.first()) == Some(13))
+        .expect("line 13");
     model.select_finding(fail);
     let p = model.playback_mut().expect("a playback");
-    assert_eq!((p.line(), p.transport.playing(), p.note()), (Some(13), false, None));
+    assert_eq!(
+        (p.line(), p.transport.playing(), p.note()),
+        (Some(13), false, None)
+    );
     p.transport.seek(0);
     assert!(model.select_line(13).is_some());
     assert_eq!(model.playback_mut().expect("a playback").line(), Some(13));
@@ -259,25 +335,59 @@ fn a_finding_on_a_line_with_no_move_leaves_the_playhead() {
     model.set_seed(seed(&a));
     let note = |model: &mut Model| {
         let p = model.playback_mut().expect("a playback");
-        (p.line(), p.transport.at(), p.note().unwrap_or_default().to_owned())
+        (
+            p.line(),
+            p.transport.at(),
+            p.note().unwrap_or_default().to_owned(),
+        )
     };
     model.select_finding(2);
     assert_eq!(note(&mut model), (Some(9), 1, String::new()));
     model.playback_mut().expect("a playback").transport.play();
     model.select_finding(0);
-    assert!(!model.playback_mut().expect("a playback").transport.playing(), "a click on a finding pauses");
-    assert_eq!(note(&mut model), (Some(9), 1, "Line 5 has no played move: the playhead did not move.".to_owned()));
+    assert!(
+        !model
+            .playback_mut()
+            .expect("a playback")
+            .transport
+            .playing(),
+        "a click on a finding pauses"
+    );
+    assert_eq!(
+        note(&mut model),
+        (
+            Some(9),
+            1,
+            "Line 5 has no played move: the playhead did not move.".to_owned()
+        )
+    );
     model.select_finding(1);
-    assert_eq!(note(&mut model), (Some(9), 1, "This finding names no line of the program: the playhead did not move.".to_owned()));
+    assert_eq!(
+        note(&mut model),
+        (
+            Some(9),
+            1,
+            "This finding names no line of the program: the playhead did not move.".to_owned()
+        )
+    );
 }
 
 #[test]
 fn a_refused_seed_keeps_the_findings_and_the_result() {
     // G55 has no --wcs: the check judges the program, the seed cannot place it.
-    let a = args(&tmp("play-refused.nc", &program("G55\nG0 X0. Y0. Z10.\n")), TOOLS);
+    let a = args(
+        &tmp("play-refused.nc", &program("G55\nG0 X0. Y0. Z10.\n")),
+        TOOLS,
+    );
     let model = load(&a).expect("the check runs");
     let why = seed(&a).expect_err("the seed refuses");
-    assert_eq!(model.playback().expect("a seed was given").expect_err("refused"), why);
+    assert_eq!(
+        model
+            .playback()
+            .expect("a seed was given")
+            .expect_err("refused"),
+        why
+    );
     let report = judge(&a).expect("judged");
     assert_eq!(model.exit_code(), report.exit_code());
     assert_eq!(model.findings(), report.findings());
@@ -289,29 +399,54 @@ fn the_playback_does_not_change_the_exit_code_or_the_verdict() {
     let report = judge(&a).expect("judged");
     let mut model = load(&a).expect("loaded");
     model.playback_mut().expect("a playback").transport.seek(99);
-    assert_eq!((model.exit_code(), model.verdict()), (report.exit_code(), "result: FAILED"));
+    assert_eq!(
+        (model.exit_code(), model.verdict()),
+        (report.exit_code(), "result: FAILED")
+    );
     assert!(model.playback().is_some_and(|p| p.is_ok()));
 }
 
 #[test]
 fn the_camera_projects_and_fits_the_whole_stock() {
-    let (lo, hi) = (Point3::new(-40.0, -20.0, -10.0), Point3::new(40.0, 20.0, 0.0));
+    let (lo, hi) = (
+        Point3::new(-40.0, -20.0, -10.0),
+        Point3::new(40.0, 20.0, 0.0),
+    );
     let centre = Point3::new(0.0, 0.0, -5.0);
     for (w, h) in [(640.0, 400.0), (300.0, 500.0)] {
         let mut camera = Camera::fit(lo, hi, w / h);
         let (x, y) = camera.project(centre, w, h).expect("in front");
-        assert!((x - w / 2.0).abs() < 1e-6 && (y - h / 2.0).abs() < 1e-6, "{x} {y}");
+        assert!(
+            (x - w / 2.0).abs() < 1e-6 && (y - h / 2.0).abs() < 1e-6,
+            "{x} {y}"
+        );
         for i in 0..8 {
             let pick = |bit: u32, a: f64, b: f64| if i >> bit & 1 == 0 { a } else { b };
-            let corner = Point3::new(pick(0, lo.x, hi.x), pick(1, lo.y, hi.y), pick(2, lo.z, hi.z));
+            let corner = Point3::new(
+                pick(0, lo.x, hi.x),
+                pick(1, lo.y, hi.y),
+                pick(2, lo.z, hi.z),
+            );
             let (x, y) = camera.project(corner, w, h).expect("in front");
-            assert!((0.0..=w).contains(&x) && (0.0..=h).contains(&y), "{w}x{h}: corner {i} at {x} {y}");
+            assert!(
+                (0.0..=w).contains(&x) && (0.0..=h).contains(&y),
+                "{w}x{h}: corner {i} at {x} {y}"
+            );
         }
         // Up in the world is up in the picture, and a pan carries the target.
-        assert!(camera.project(Point3::new(0.0, 0.0, 10.0), w, h).expect("in front").1 < h / 2.0);
+        assert!(
+            camera
+                .project(Point3::new(0.0, 0.0, 10.0), w, h)
+                .expect("in front")
+                .1
+                < h / 2.0
+        );
         camera.pan(30.0, 20.0, h);
         let (x, y) = camera.project(centre, w, h).expect("in front");
-        assert!((x - w / 2.0 - 30.0).abs() < 1e-6 && (y - h / 2.0 - 20.0).abs() < 1e-6, "{x} {y}");
+        assert!(
+            (x - w / 2.0 - 30.0).abs() < 1e-6 && (y - h / 2.0 - 20.0).abs() < 1e-6,
+            "{x} {y}"
+        );
         let far = camera.distance;
         camera.zoom(2.0);
         assert!((camera.distance - far / 2.0).abs() < 1e-9);
@@ -329,7 +464,9 @@ fn the_camera_projects_and_fits_the_whole_stock() {
 pub fn picture(engine: &mut Engine, at: usize, camera: Camera) -> Picture {
     let end = Instant::now() + Duration::from_secs(120);
     loop {
-        engine.drive(at, 0.0, camera, 160, 120).expect("the playback runs");
+        engine
+            .drive(at, 0.0, camera, 160, 120)
+            .expect("the playback runs");
         if let Some(p) = engine.picture().filter(|p| p.at == at && !engine.busy()) {
             return p.clone();
         }
@@ -347,19 +484,31 @@ fn the_picture_is_not_empty_and_changes_with_the_cut() {
     let uncut = picture(&mut engine, 0, camera);
     let cut = picture(&mut engine, 5, camera);
     for p in [&uncut, &cut] {
-        assert_eq!((p.w, p.h, p.shade.len(), p.unresolved), (160, 120, 160 * 120, 0));
+        assert_eq!(
+            (p.w, p.h, p.shade.len(), p.unresolved),
+            (160, 120, 160 * 120, 0)
+        );
         let seen = p.shade.iter().filter(|s| **s > 0).count();
         assert!((2000..16_000).contains(&seen), "{seen}");
     }
-    let changed = uncut.shade.iter().zip(&cut.shade).filter(|(a, b)| a != b).count();
+    let changed = uncut
+        .shade
+        .iter()
+        .zip(&cut.shade)
+        .filter(|(a, b)| a != b)
+        .count();
     assert!(changed > 200, "{changed}");
-    assert_eq!(picture(&mut engine, 0, camera).shade, uncut.shade, "back to the uncut stock");
+    assert_eq!(
+        picture(&mut engine, 0, camera).shade,
+        uncut.shade,
+        "back to the uncut stock"
+    );
 }
 
 #[test]
 fn the_banded_picture_is_the_picture_of_one_march() {
     use camcraft_sim::play::FieldPlay;
-    use camcraft_simview::playback::{trace, Shot, Turn};
+    use camcraft_simview::playback::{Shot, Turn, trace};
 
     let p = slot("play-bands.nc");
     let (lo, hi) = p.bounds();
@@ -367,14 +516,47 @@ fn the_banded_picture_is_the_picture_of_one_march() {
     let mut play = FieldPlay::from_seed(p.inputs().clone()).expect("builds");
     play.seek(5).expect("cuts");
     let view = std::sync::Arc::new(play.view());
-    let whole = view.stock.preview(None, &camera.preview().expect("a camera"), 160, 121, view.tol).expect("marched");
-    let banded = trace(&Shot { stock: view.clone(), turn: Turn::NONE, camera, w: 160, h: 121, at: 5, frac: 0.0 }).expect("traced");
-    let differ = whole.depth.iter().zip(&banded.shade).filter(|(d, s)| d.is_finite() != (**s > 0)).count();
+    let whole = view
+        .stock
+        .preview(
+            None,
+            &camera.preview().expect("a camera"),
+            160,
+            121,
+            view.tol,
+        )
+        .expect("marched");
+    let banded = trace(&Shot {
+        stock: view.clone(),
+        turn: Turn::NONE,
+        camera,
+        w: 160,
+        h: 121,
+        at: 5,
+        frac: 0.0,
+    })
+    .expect("traced");
+    let differ = whole
+        .depth
+        .iter()
+        .zip(&banded.shade)
+        .filter(|(d, s)| d.is_finite() != (**s > 0))
+        .count();
     assert!(differ <= 4, "{differ}");
     let light = |i: usize| 1 + (whole.shade[i].clamp(0.0, 1.0) * 254.0) as i32;
-    let off = (0..banded.shade.len()).filter(|&i| banded.shade[i] > 0 && (light(i) - i32::from(banded.shade[i])).abs() > 2).count();
+    let off = (0..banded.shade.len())
+        .filter(|&i| banded.shade[i] > 0 && (light(i) - i32::from(banded.shade[i])).abs() > 2)
+        .count();
     assert!(off <= 20, "{off}");
-    let none = trace(&Shot { stock: view, turn: Turn::NONE, camera, w: 0, h: 121, at: 5, frac: 0.0 });
+    let none = trace(&Shot {
+        stock: view,
+        turn: Turn::NONE,
+        camera,
+        w: 0,
+        h: 121,
+        at: 5,
+        frac: 0.0,
+    });
     assert_eq!(none, Err("the picture has no pixel".to_owned()));
 }
 
@@ -382,14 +564,30 @@ fn the_banded_picture_is_the_picture_of_one_march() {
 fn the_tool_outline_has_its_radius_and_a_round_end_for_a_ball() {
     use camcraft_simview::playback::Tool;
 
-    let camera = Camera::fit(Point3::new(-10.0, -10.0, -10.0), Point3::new(10.0, 10.0, 0.0), 1.0);
+    let camera = Camera::fit(
+        Point3::new(-10.0, -10.0, -10.0),
+        Point3::new(10.0, 10.0, 0.0),
+        1.0,
+    );
     let tip = Point3::new(1.0, 2.0, 3.0);
     for ball in [false, true] {
-        let lines = Tool { tip, radius: 4.0, ball, length: None }.outline(&camera);
+        let lines = Tool {
+            tip,
+            radius: 4.0,
+            ball,
+            length: None,
+        }
+        .outline(&camera);
         let all: Vec<&Point3> = lines.iter().flatten().collect();
         let low = all.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
-        assert!((low - tip.z).abs() < 1e-9, "ball {ball}: the lowest point is the tip, got {low}");
-        let wide = all.iter().map(|p| (p.x - tip.x).hypot(p.y - tip.y)).fold(0.0, f64::max);
+        assert!(
+            (low - tip.z).abs() < 1e-9,
+            "ball {ball}: the lowest point is the tip, got {low}"
+        );
+        let wide = all
+            .iter()
+            .map(|p| (p.x - tip.x).hypot(p.y - tip.y))
+            .fold(0.0, f64::max);
         assert!((wide - 4.0).abs() < 1e-9, "{wide}");
         // A flat end is a full circle at the tip; a ball has one point there.
         let at_tip = all.iter().filter(|p| (p.z - tip.z).abs() < 1e-9).count();

@@ -7,14 +7,17 @@
 //!
 //! Gate map (M4.4): covers camcraft_post::machine (tree).
 
-use camcraft_post::machine::{parse_mch, parse_mch_tree, AxisDirection, MachineTree, MovingSide, PartKind};
+use camcraft_post::machine::{
+    AxisDirection, MachineTree, MovingSide, PartKind, parse_mch, parse_mch_tree,
+};
 
 fn machines_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines")
 }
 
 fn shipped(name: &str) -> MachineTree {
-    let text = std::fs::read_to_string(machines_dir().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let text = std::fs::read_to_string(machines_dir().join(name))
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
     parse_mch_tree(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
@@ -25,11 +28,15 @@ fn chain(t: &MachineTree, id: &str) -> Vec<String> {
 }
 
 fn side(t: &MachineTree, id: &str) -> Option<MovingSide> {
-    t.part(id).unwrap_or_else(|| panic!("no part {id}")).moving_side
+    t.part(id)
+        .unwrap_or_else(|| panic!("no part {id}"))
+        .moving_side
 }
 
 fn tree(units: &str, parts: &str) -> String {
-    format!(r#"{{ "kinematics": {{ "default": {{ "units": {{ "length": "{units}" }}, "parts": {parts} }} }} }}"#)
+    format!(
+        r#"{{ "kinematics": {{ "default": {{ "units": {{ "length": "{units}" }}, "parts": {parts} }} }} }}"#
+    )
 }
 
 fn refusal(parts: &str) -> String {
@@ -48,11 +55,20 @@ fn every_shipped_machine_file_reads_as_a_tree() {
         let t = parse_mch_tree(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let m = parse_mch(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         // The tree and the flat list state the same driven axes.
-        let axes = t.parts.iter().filter(|p| matches!(p.kind, PartKind::Linear | PartKind::Rotary)).count();
+        let axes = t
+            .parts
+            .iter()
+            .filter(|p| matches!(p.kind, PartKind::Linear | PartKind::Rotary))
+            .count();
         assert_eq!(axes, m.axes.len(), "{}", path.display());
         // A parent is always listed ahead of its child.
         for (i, p) in t.parts.iter().enumerate() {
-            assert!(p.parent.is_none_or(|parent| parent < i), "{}: {}", path.display(), p.id);
+            assert!(
+                p.parent.is_none_or(|parent| parent < i),
+                "{}: {}",
+                path.display(),
+                p.id
+            );
         }
         read += 1;
     }
@@ -95,7 +111,10 @@ fn the_three_axis_vmc_keeps_its_parent_chain() {
     let body = head.spindle_body.expect("spindle body");
     assert_eq!((body.diameter, body.length), (Some(80.0), Some(60.0)));
     let station = head.tool_station.expect("tool station");
-    assert_eq!((station.max_tool_length, station.max_tool_diameter), (Some(300.0), Some(100.0)));
+    assert_eq!(
+        (station.max_tool_length, station.max_tool_diameter),
+        (Some(300.0), Some(100.0))
+    );
 }
 
 #[test]
@@ -119,17 +138,32 @@ fn the_tilt_head_puts_the_head_chain_on_the_tool_side() {
 #[test]
 fn an_inch_file_scales_lengths_and_keeps_angles() {
     let t = shipped("tormach-770mx-microarc4.mch");
-    assert_eq!(chain(&t, "arc4"), ["base", "ram", "sld", "arc4"], "the 4th axis rides the table");
-    assert_eq!(t.part("sld").expect("sld").travel, Some((-14.0 * 25.4, 14.0 * 25.4)));
-    assert_eq!(t.part("col").expect("col").travel, Some((-13.25 * 25.4, 13.25 * 25.4)));
+    assert_eq!(
+        chain(&t, "arc4"),
+        ["base", "ram", "sld", "arc4"],
+        "the 4th axis rides the table"
+    );
+    assert_eq!(
+        t.part("sld").expect("sld").travel,
+        Some((-14.0 * 25.4, 14.0 * 25.4))
+    );
+    assert_eq!(
+        t.part("col").expect("col").travel,
+        Some((-13.25 * 25.4, 13.25 * 25.4))
+    );
     let a = t.part("arc4").expect("arc4");
     assert_eq!(a.travel, None, "an unstated travel stays unstated");
     assert_eq!(a.moving_side, Some(MovingSide::Table));
     // The stated numbers of the tree and of the flat reader agree.
-    let text = std::fs::read_to_string(machines_dir().join("tormach-770mx-microarc4.mch")).expect("text");
+    let text =
+        std::fs::read_to_string(machines_dir().join("tormach-770mx-microarc4.mch")).expect("text");
     let m = parse_mch(&text).expect("machine");
     for axis in &m.axes {
-        let part = t.parts.iter().find(|p| p.name == axis.name).expect("axis part");
+        let part = t
+            .parts
+            .iter()
+            .find(|p| p.name == axis.name)
+            .expect("axis part");
         assert_eq!(part.travel, axis.travel, "{}", axis.name);
     }
 }
@@ -148,15 +182,26 @@ fn a_hand_written_inch_tree_scales_each_length_and_no_angle() {
     assert_eq!(z.travel, Some((-25.4, 50.8)));
     assert_eq!(z.direction, AxisDirection::Inverted);
     let b = t.part("b").expect("b");
-    assert_eq!(b.travel, Some((-90.0, 90.0)), "an angle is never unit-scaled");
+    assert_eq!(
+        b.travel,
+        Some((-90.0, 90.0)),
+        "an angle is never unit-scaled"
+    );
     assert_eq!(b.pivot, Some([25.4, 0.0, 50.8]));
     assert_eq!(t.part("c").expect("c").offset, Some([0.0, 12.7, 0.0]));
     let h = t.head().expect("head");
     assert_eq!(h.name, "h", "an unnamed part takes its id");
     let body = h.spindle_body.expect("body");
-    assert_eq!((body.diameter, body.length), (Some(4.0 * 25.4), None), "a zero length is unstated");
+    assert_eq!(
+        (body.diameter, body.length),
+        (Some(4.0 * 25.4), None),
+        "a zero length is unstated"
+    );
     let station = h.tool_station.expect("station");
-    assert_eq!((station.max_tool_length, station.max_tool_diameter), (Some(254.0), None));
+    assert_eq!(
+        (station.max_tool_length, station.max_tool_diameter),
+        (Some(254.0), None)
+    );
     for id in ["z", "b", "c"] {
         assert_eq!(side(&t, id), Some(MovingSide::Tool), "{id}");
     }
@@ -164,7 +209,11 @@ fn a_hand_written_inch_tree_scales_each_length_and_no_angle() {
 
 #[test]
 fn a_tree_with_no_head_states_no_moving_side() {
-    let t = parse_mch_tree(&tree("mm", r#"[{ "id": "x", "name": "X", "type": "linear" }]"#)).expect("tree");
+    let t = parse_mch_tree(&tree(
+        "mm",
+        r#"[{ "id": "x", "name": "X", "type": "linear" }]"#,
+    ))
+    .expect("tree");
     assert_eq!(side(&t, "x"), None);
     assert!(t.head().is_none());
 }
@@ -175,23 +224,59 @@ fn a_malformed_tree_refuses_by_part_id_and_key() {
         (r#"{ "id": "base" }"#, "kinematics.default.parts"),
         (r#"[{ "id": "base", "type": "gantry" }]"#, "part base: type"),
         (r#"[{ "id": "base" }]"#, "part base: type"),
-        (r#"[{ "name": "table", "type": "table" }]"#, "part table: id"),
+        (
+            r#"[{ "name": "table", "type": "table" }]"#,
+            "part table: id",
+        ),
         (r#"[{ "id": 7, "type": "table" }]"#, "id"),
-        (r#"[{ "id": "base", "type": "table", "parts": {} }]"#, "part base: parts"),
-        (r#"[{ "id": "base", "type": "table", "parts": [3] }]"#, "part base: parts[0]"),
+        (
+            r#"[{ "id": "base", "type": "table", "parts": {} }]"#,
+            "part base: parts",
+        ),
+        (
+            r#"[{ "id": "base", "type": "table", "parts": [3] }]"#,
+            "part base: parts[0]",
+        ),
         (
             r#"[{ "id": "a", "type": "table", "parts": [{ "id": "a", "type": "head" }] }]"#,
             "part a: id",
         ),
-        (r#"[{ "id": "z", "type": "linear", "direction": 2 }]"#, "part z: direction"),
-        (r#"[{ "id": "z", "type": "linear", "name": 4 }]"#, "part z: name"),
-        (r#"[{ "id": "a", "type": "rotary", "axis": [1, 0] }]"#, "part a: axis"),
-        (r#"[{ "id": "a", "type": "rotary", "axis": [0, 0, 0] }]"#, "part a: axis"),
-        (r#"[{ "id": "a", "type": "rotary", "direction": -1 }]"#, "part a: direction"),
-        (r#"[{ "id": "a", "type": "rotary", "pivot": "here" }]"#, "part a pivot"),
-        (r#"[{ "id": "z", "type": "linear", "offset": [1, 2, 3] }]"#, "part z offset"),
-        (r#"[{ "id": "h", "type": "head", "spindle": 5 }]"#, "part h: spindle"),
-        (r#"[{ "id": "h", "type": "head", "tool_station": [] }]"#, "part h: tool_station"),
+        (
+            r#"[{ "id": "z", "type": "linear", "direction": 2 }]"#,
+            "part z: direction",
+        ),
+        (
+            r#"[{ "id": "z", "type": "linear", "name": 4 }]"#,
+            "part z: name",
+        ),
+        (
+            r#"[{ "id": "a", "type": "rotary", "axis": [1, 0] }]"#,
+            "part a: axis",
+        ),
+        (
+            r#"[{ "id": "a", "type": "rotary", "axis": [0, 0, 0] }]"#,
+            "part a: axis",
+        ),
+        (
+            r#"[{ "id": "a", "type": "rotary", "direction": -1 }]"#,
+            "part a: direction",
+        ),
+        (
+            r#"[{ "id": "a", "type": "rotary", "pivot": "here" }]"#,
+            "part a pivot",
+        ),
+        (
+            r#"[{ "id": "z", "type": "linear", "offset": [1, 2, 3] }]"#,
+            "part z offset",
+        ),
+        (
+            r#"[{ "id": "h", "type": "head", "spindle": 5 }]"#,
+            "part h: spindle",
+        ),
+        (
+            r#"[{ "id": "h", "type": "head", "tool_station": [] }]"#,
+            "part h: tool_station",
+        ),
     ];
     for (parts, want) in cases {
         let e = refusal(parts);

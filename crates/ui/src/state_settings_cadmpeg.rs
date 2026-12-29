@@ -16,7 +16,9 @@ impl State {
     /// Write the held cadmpeg path; a refused write is noted in `failed`
     /// and, with `keep`, stays held.
     pub(super) fn write_held_cadmpeg(&mut self, keep: bool, failed: &mut Vec<String>) {
-        let Some(path) = self.prefs_hold.cadmpeg.take() else { return };
+        let Some(path) = self.prefs_hold.cadmpeg.take() else {
+            return;
+        };
         match self.write_cadmpeg_path(path.clone()) {
             Ok(()) => self.prefs_hold.wrote_cadmpeg = true,
             Err(why) => {
@@ -31,7 +33,9 @@ impl State {
     /// Keep the typed cadmpeg path, if one is typed and differs from the
     /// kept one; a refusal is named where it happens.
     pub(crate) fn commit_cadmpeg_draft(&mut self) -> Result<(), String> {
-        let Some(text) = self.prefs_hold.cadmpeg_draft.take() else { return Ok(()) };
+        let Some(text) = self.prefs_hold.cadmpeg_draft.take() else {
+            return Ok(());
+        };
         if text.trim() == self.cadmpeg_path().unwrap_or_default() || self.set_cadmpeg_path(&text) {
             return Ok(());
         }

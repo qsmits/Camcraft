@@ -87,7 +87,7 @@ use crate::fixture::FIXTURE_HIT_TOL;
 use crate::fixture_mesh::FixtureMesh;
 use crate::geometry::Point3;
 
-use super::mesh_steel::{chords, label, MeshSteel, Read};
+use super::mesh_steel::{MeshSteel, Read, chords, label};
 use super::midpose;
 use super::posed_steel::{off_axis, turn_about, upright_turn, wrap};
 use super::rotary::RotaryAxis;
@@ -140,7 +140,9 @@ pub(super) fn judge_posed(
         return Read::Unjudged;
     };
     let tol = tol_of(steel);
-    let Some(segs) = chords(m, tol) else { return Read::Unjudged };
+    let Some(segs) = chords(m, tol) else {
+        return Read::Unjudged;
+    };
     let chord = segs.iter().map(|s| s.2).fold(0.0f64, f64::max);
     let ivs = midpose::turn_intervals(m, a, b, far_reach(steel), tol);
     if ivs.is_empty() {
@@ -148,13 +150,25 @@ pub(super) fn judge_posed(
     }
     let mut out = Vec::with_capacity(ivs.len());
     for iv in &ivs {
-        let st = Stretch { p0: iv.p0, p1: iv.p1, axis: iv.am, swing: iv.swing, chord };
+        let st = Stretch {
+            p0: iv.p0,
+            p1: iv.p1,
+            axis: iv.am,
+            swing: iv.swing,
+            chord,
+        };
         let turn = match frame {
             None => None,
-            Some(ax) => match (upright_turn(ax, iv.am), upright_turn(ax, iv.a0), upright_turn(ax, iv.a1)) {
-                (Some(th), Some(t0), Some(t1)) => {
-                    Some(Turn { ax: *ax, th, dth: wrap(th - t0).abs().max(wrap(th - t1).abs()).max(iv.swing) })
-                }
+            Some(ax) => match (
+                upright_turn(ax, iv.am),
+                upright_turn(ax, iv.a0),
+                upright_turn(ax, iv.a1),
+            ) {
+                (Some(th), Some(t0), Some(t1)) => Some(Turn {
+                    ax: *ax,
+                    th,
+                    dth: wrap(th - t0).abs().max(wrap(th - t1).abs()).max(iv.swing),
+                }),
                 _ => return Read::Unjudged,
             },
         };
@@ -174,13 +188,20 @@ pub(super) fn judge_c(
     rapids: bool,
     fixed: bool,
 ) -> Read {
-    let (Some(c0), Some(c1)) = (c0, m.rotary) else { return Read::Unjudged };
-    if m.arc.is_some() || !(c0.is_finite() && c1.is_finite() && m.from.is_finite() && m.to.is_finite()) {
+    let (Some(c0), Some(c1)) = (c0, m.rotary) else {
+        return Read::Unjudged;
+    };
+    if m.arc.is_some()
+        || !(c0.is_finite() && c1.is_finite() && m.from.is_finite() && m.to.is_finite())
+    {
         return Read::Unjudged;
     }
     // The station tool lies radial - horizontal. A pose that is not
     // (an axial live tool, a lean) is not the tool this law places.
-    if !pose.and_then(unit).is_some_and(|a| a[2].abs() <= RADIAL_TOL) {
+    if !pose
+        .and_then(unit)
+        .is_some_and(|a| a[2].abs() <= RADIAL_TOL)
+    {
         return Read::Unjudged;
     }
     let (r0, r1) = (-c0.to_radians(), -c1.to_radians());
@@ -189,7 +210,13 @@ pub(super) fn judge_c(
             return Read::Unjudged; // the line is needed, and nothing places it
         }
         let axis = [r0.cos(), r0.sin(), 0.0];
-        let st = Stretch { p0: m.from, p1: m.to, axis, swing: 0.0, chord: 0.0 };
+        let st = Stretch {
+            p0: m.from,
+            p1: m.to,
+            axis,
+            swing: 0.0,
+            chord: 0.0,
+        };
         return judge_stretches(mesh, &[(st, None)], steel, rapids);
     }
     // The line: from = c + rho0 u0, to = c + rho1 u1 (XY), u = the tip's
@@ -202,7 +229,14 @@ pub(super) fn judge_c(
     }
     let w = [m.from.x - m.to.x, m.from.y - m.to.y];
     let (rho0, rho1) = (cr(w, u1) / den, cr(w, u0) / den);
-    let dust = 1e-9 * (1.0 + m.from.x.abs().max(m.from.y.abs()).max(m.to.x.abs()).max(m.to.y.abs()));
+    let dust = 1e-9
+        * (1.0
+            + m.from
+                .x
+                .abs()
+                .max(m.from.y.abs())
+                .max(m.to.x.abs())
+                .max(m.to.y.abs()));
     if !(rho0.is_finite() && rho1.is_finite() && rho0 >= -dust && rho1 >= -dust) {
         return Read::Unjudged;
     }
@@ -212,20 +246,46 @@ pub(super) fn judge_c(
     let m0 = Point3::new(cx + rho0, cy, m.from.z);
     let m1 = Point3::new(cx + rho1, cy, m.to.z);
     if fixed {
-        let st = Stretch { p0: m0, p1: m1, axis: STATION, swing: 0.0, chord: 0.0 };
+        let st = Stretch {
+            p0: m0,
+            p1: m1,
+            axis: STATION,
+            swing: 0.0,
+            chord: 0.0,
+        };
         return judge_stretches(mesh, &[(st, None)], steel, rapids);
     }
-    let ax = RotaryAxis { origin: Point3::new(cx, cy, 0.0), dir: [0.0, 0.0, 1.0] };
+    let ax = RotaryAxis {
+        origin: Point3::new(cx, cy, 0.0),
+        dir: [0.0, 0.0, 1.0],
+    };
     let turn = (c1 - c0).to_radians();
     let far = rho0.max(rho1) + far_reach(steel);
     let span = turn.abs() * far;
-    let n = if span.is_finite() { ((span / STEP).ceil() as usize).clamp(1, MAX_STEPS) } else { 1 };
+    let n = if span.is_finite() {
+        ((span / STEP).ceil() as usize).clamp(1, MAX_STEPS)
+    } else {
+        1
+    };
     let mut out = Vec::with_capacity(n);
     for j in 0..n {
         let (s0, s1) = (j as f64 / n as f64, (j + 1) as f64 / n as f64);
         let cm = c0 + (c1 - c0) * (0.5 * (s0 + s1));
-        let st = Stretch { p0: lerp(m0, m1, s0), p1: lerp(m0, m1, s1), axis: STATION, swing: 0.0, chord: 0.0 };
-        out.push((st, Some(Turn { ax, th: -cm.to_radians(), dth: 0.5 * turn.abs() / n as f64 })));
+        let st = Stretch {
+            p0: lerp(m0, m1, s0),
+            p1: lerp(m0, m1, s1),
+            axis: STATION,
+            swing: 0.0,
+            chord: 0.0,
+        };
+        out.push((
+            st,
+            Some(Turn {
+                ax,
+                th: -cm.to_radians(),
+                dth: 0.5 * turn.abs() / n as f64,
+            }),
+        ));
     }
     judge_stretches(mesh, &out, steel, rapids)
 }
@@ -233,8 +293,15 @@ pub(super) fn judge_c(
 /// Every band (the stack's order) along every stretch: the first band
 /// whose enclosure is not proven clear is the hit; then one inside test
 /// per band. Clear only on proof.
-fn judge_stretches(mesh: &FixtureMesh, stretches: &[(Stretch, Option<Turn>)], steel: &MeshSteel<'_>, rapids: bool) -> Read {
-    let Some(first) = stretches.first() else { return Read::Unjudged };
+fn judge_stretches(
+    mesh: &FixtureMesh,
+    stretches: &[(Stretch, Option<Turn>)],
+    steel: &MeshSteel<'_>,
+    rapids: bool,
+) -> Read {
+    let Some(first) = stretches.first() else {
+        return Read::Unjudged;
+    };
     for b in steel.stack {
         if !(b.lo.is_finite() && b.hi.is_finite() && b.r.is_finite()) {
             return label(b.part, rapids);
@@ -262,26 +329,45 @@ fn judge_stretches(mesh: &FixtureMesh, stretches: &[(Stretch, Option<Turn>)], st
 
 /// Does one band's enclosure over one stretch (module header) come
 /// within the hit tolerance of the mesh? Non-finite reads as a hit.
-fn enclosure_meets(mesh: &FixtureMesh, st: &Stretch, turn: Option<&Turn>, lo: f64, hi: f64, r: f64) -> bool {
+fn enclosure_meets(
+    mesh: &FixtureMesh,
+    st: &Stretch,
+    turn: Option<&Turn>,
+    lo: f64,
+    hi: f64,
+    r: f64,
+) -> bool {
     let pad = st.chord + st.swing * lo.abs().max(hi.abs()).hypot(r);
     let Some(t) = turn else {
         return mesh.band_meets_along(st.p0, st.p1, st.axis, lo, hi, r, FIXTURE_HIT_TOL + pad);
     };
-    let corners = [add(st.p0, st.axis, lo), add(st.p0, st.axis, hi), add(st.p1, st.axis, lo), add(st.p1, st.axis, hi)];
+    let corners = [
+        add(st.p0, st.axis, lo),
+        add(st.p0, st.axis, hi),
+        add(st.p1, st.axis, lo),
+        add(st.p1, st.axis, hi),
+    ];
     let rhos = corners.map(|c| off_axis(&t.ax, c));
     if !rhos.iter().all(|d| d.is_finite()) {
         return true;
     }
     let rho = rhos.into_iter().fold(0.0f64, f64::max);
     let grow = t.dth.abs() * (rho + r + pad);
-    let (p0, p1) = (turn_about(&t.ax, st.p0, t.th), turn_about(&t.ax, st.p1, t.th));
+    let (p0, p1) = (
+        turn_about(&t.ax, st.p0, t.th),
+        turn_about(&t.ax, st.p1, t.th),
+    );
     let tip = turn_about(&t.ax, add(st.p0, st.axis, 1.0), t.th);
     let axis = [tip.x - p0.x, tip.y - p0.y, tip.z - p0.z];
     mesh.band_meets_along(p0, p1, axis, lo, hi, r, FIXTURE_HIT_TOL + pad + grow)
 }
 
 fn tol_of(steel: &MeshSteel<'_>) -> f64 {
-    if steel.chord_tol.is_finite() && steel.chord_tol > 0.0 { steel.chord_tol } else { 0.01 }
+    if steel.chord_tol.is_finite() && steel.chord_tol > 0.0 {
+        steel.chord_tol
+    } else {
+        0.01
+    }
 }
 
 /// The farthest any band point stands from the tip (finite bands).
@@ -304,5 +390,9 @@ fn add(p: Point3, a: [f64; 3], s: f64) -> Point3 {
 }
 
 fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
-    Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
+    Point3::new(
+        a.x + (b.x - a.x) * s,
+        a.y + (b.y - a.y) * s,
+        a.z + (b.z - a.z) * s,
+    )
 }

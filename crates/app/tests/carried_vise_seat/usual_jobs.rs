@@ -5,28 +5,46 @@
 //! Provenance: our own fixtures over plain clamping practice.
 
 use super::*;
-use camcraft_app::commands::{Command, vise_follow::StockInVise, vise_raise::RaiseInVise, vise_refit::TurnInVise};
+use camcraft_app::commands::{
+    Command, vise_follow::StockInVise, vise_raise::RaiseInVise, vise_refit::TurnInVise,
+};
 use camcraft_app::vise::ViseStyle;
 
-const BOX: StockShape = StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 };
+const BOX: StockShape = StockShape::Box {
+    dx: 80.0,
+    dy: 50.0,
+    dz: 30.0,
+};
 
 /// A part 60 x 40 x 26 in `shape`, in Setup1, with nothing round it.
 fn job(shape: StockShape) -> (World, History) {
-    let mesh = cube(Point3::new(-30.0, -20.0, 1.0), Point3::new(30.0, 20.0, 27.0));
+    let mesh = cube(
+        Point3::new(-30.0, -20.0, 1.0),
+        Point3::new(30.0, 20.0, 27.0),
+    );
     let (world, mut h) = bare(Some(mesh), None, shape);
     activate(&world, &mut h, "Setup1");
     (world, h)
 }
 
 fn fitted(world: &World, h: &mut History, p: &ViseParams, turn: f64) -> Option<String> {
-    let cmd = InsertVise::new(world, p, Some("Setup1"), VisePlacement::FitStockTurned(turn)).ok()?;
+    let cmd = InsertVise::new(
+        world,
+        p,
+        Some("Setup1"),
+        VisePlacement::FitStockTurned(turn),
+    )
+    .ok()?;
     let name = cmd.name().to_owned();
     h.execute(world, cmd);
     Some(name)
 }
 
 fn add(world: &World, h: &mut History, a: &Accessory, to: AccessoryPlacement) {
-    h.execute(world, InsertAccessory::new(world, a, Some("Setup1"), to).expect("accessory"));
+    h.execute(
+        world,
+        InsertAccessory::new(world, a, Some("Setup1"), to).expect("accessory"),
+    );
 }
 
 fn kind(k: &str) -> Accessory {
@@ -35,7 +53,11 @@ fn kind(k: &str) -> Accessory {
 
 /// The holds of Setup1, in words.
 fn holds(world: &World) -> Vec<String> {
-    of(world, Level::Hold).into_iter().filter(|f| f.setup == "Setup1").map(|f| f.text()).collect()
+    of(world, Level::Hold)
+        .into_iter()
+        .filter(|f| f.setup == "Setup1")
+        .map(|f| f.text())
+        .collect()
 }
 
 fn free(world: &World, what: &str) {
@@ -56,7 +78,13 @@ fn stepped(p: &ViseParams, deep: f64) -> ViseParams {
 #[test]
 fn each_listed_vise_fits_and_is_not_held() {
     let mut seen = 0;
-    for shape in [BOX, StockShape::Cylinder { diameter: 60.0, height: 30.0 }] {
+    for shape in [
+        BOX,
+        StockShape::Cylinder {
+            diameter: 60.0,
+            height: 30.0,
+        },
+    ] {
         for size in vise::presets() {
             for turn in [0.0, 90.0, 180.0, 270.0] {
                 let mut kinds = vec![size.half_open()];
@@ -65,7 +93,9 @@ fn each_listed_vise_fits_and_is_not_held() {
                 }
                 for p in kinds {
                     let (world, mut h) = job(shape.clone());
-                    let Some(name) = fitted(&world, &mut h, &p, turn) else { continue };
+                    let Some(name) = fitted(&world, &mut h, &p, turn) else {
+                        continue;
+                    };
                     let what = format!("{} at {turn} on {shape:?}", size.label);
                     free(&world, &what);
                     seen += 1;
@@ -86,7 +116,12 @@ fn each_listed_vise_fits_and_is_not_held() {
 fn a_part_held_without_a_vise_is_not_held_up() {
     let clamp = |world: &World, h: &mut History| {
         for y in [-45.0, 45.0] {
-            add(world, h, &kind("strap_clamp"), AccessoryPlacement::At(at(0.0, y, 0.0)));
+            add(
+                world,
+                h,
+                &kind("strap_clamp"),
+                AccessoryPlacement::At(at(0.0, y, 0.0)),
+            );
         }
     };
     let (world, mut h) = job(BOX);
@@ -95,31 +130,85 @@ fn a_part_held_without_a_vise_is_not_held_up() {
 
     let (world, mut h) = job(BOX);
     let params = plate::preset("12 x 12 in").expect("preset").params();
-    h.execute(&world, InsertPlate::new(&world, &params, Some("Setup1"), PlatePlacement::At(at(-150.0, -150.0, 0.0))).expect("plate"));
+    h.execute(
+        &world,
+        InsertPlate::new(
+            &world,
+            &params,
+            Some("Setup1"),
+            PlatePlacement::At(at(-150.0, -150.0, 0.0)),
+        )
+        .expect("plate"),
+    );
     clamp(&world, &mut h);
     free(&world, "a plate and clamps");
 
     let (world, mut h) = job(BOX);
     for x in [-25.0, 25.0] {
-        add(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, AccessoryPlacement::At(at(x, 0.0, -20.0)));
+        add(
+            &world,
+            &mut h,
+            &Accessory::Block {
+                length: 20.0,
+                width: 40.0,
+                height: 20.0,
+            },
+            AccessoryPlacement::At(at(x, 0.0, -20.0)),
+        );
     }
     clamp(&world, &mut h);
     free(&world, "two blocks and clamps");
 
-    let (world, mut h) = job(StockShape::Cylinder { diameter: 60.0, height: 30.0 });
-    add(&world, &mut h, &kind("three_jaw_chuck"), AccessoryPlacement::OnStock);
+    let (world, mut h) = job(StockShape::Cylinder {
+        diameter: 60.0,
+        height: 30.0,
+    });
+    add(
+        &world,
+        &mut h,
+        &kind("three_jaw_chuck"),
+        AccessoryPlacement::OnStock,
+    );
     free(&world, "a round in a chuck");
 
     for stop in [false, true] {
         let (world, mut h) = job(BOX);
         for (n, y) in [("jaw back", 25.0), ("jaw front", -45.0)] {
-            h.execute(&world, ImportModel::from_mesh(n, cube(Point3::new(-50.0, y, -20.0), Point3::new(50.0, y + 20.0, 12.0))));
-            h.execute(&world, TagFixture::new(&world, n, Some("Setup1")).expect("tag"));
+            h.execute(
+                &world,
+                ImportModel::from_mesh(
+                    n,
+                    cube(
+                        Point3::new(-50.0, y, -20.0),
+                        Point3::new(50.0, y + 20.0, 12.0),
+                    ),
+                ),
+            );
+            h.execute(
+                &world,
+                TagFixture::new(&world, n, Some("Setup1")).expect("tag"),
+            );
         }
         if stop {
-            add(&world, &mut h, &Accessory::Block { length: 10.0, width: 20.0, height: 25.0 }, AccessoryPlacement::At(at(45.0, 0.0, 0.0)));
+            add(
+                &world,
+                &mut h,
+                &Accessory::Block {
+                    length: 10.0,
+                    width: 20.0,
+                    height: 25.0,
+                },
+                AccessoryPlacement::At(at(45.0, 0.0, 0.0)),
+            );
         }
-        free(&world, if stop { "an imported vise and a stop" } else { "an imported vise" });
+        free(
+            &world,
+            if stop {
+                "an imported vise and a stop"
+            } else {
+                "an imported vise"
+            },
+        );
     }
 }
 
@@ -128,7 +217,10 @@ struct Dice(u64);
 
 impl Dice {
     fn roll(&mut self, n: u64) -> u64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 33) % n
     }
 
@@ -139,8 +231,16 @@ impl Dice {
 
 /// What a fixture is and where it stands, for a comparison to the last bit.
 fn picture(world: &World) -> Vec<String> {
-    let mut all: Vec<String> =
-        fixture::tagged(world, Some("Setup1")).iter().map(|(n, e)| format!("{n} {:?} {:?}", model::transform_of(world, e), fixture::def_of(world, e))).collect();
+    let mut all: Vec<String> = fixture::tagged(world, Some("Setup1"))
+        .iter()
+        .map(|(n, e)| {
+            format!(
+                "{n} {:?} {:?}",
+                model::transform_of(world, e),
+                fixture::def_of(world, e)
+            )
+        })
+        .collect();
     all.sort();
     all
 }
@@ -151,14 +251,20 @@ fn a_vise_that_went_along_stands_right_and_one_undo_takes_all_back() {
     let sizes: Vec<ViseParams> = vise::presets().map(|s| s.half_open()).collect();
     let (mut went, mut stayed, mut refused) = (0, 0, 0);
     for k in 0..160 {
-        let block = |d: &mut Dice| StockShape::Box { dx: d.mm(62.0, 110.0), dy: d.mm(42.0, 90.0), dz: d.mm(28.0, 45.0) };
+        let block = |d: &mut Dice| StockShape::Box {
+            dx: d.mm(62.0, 110.0),
+            dy: d.mm(42.0, 90.0),
+            dz: d.mm(28.0, 45.0),
+        };
         let (world, mut h) = job(block(&mut d));
         let mut p = sizes[d.roll(sizes.len() as u64) as usize].clone();
         if d.roll(2) == 0 {
             p = stepped(&p, d.mm(0.5, 4.0));
         }
         let turn = 90.0 * d.roll(4) as f64;
-        let Some(name) = fitted(&world, &mut h, &p, turn) else { continue };
+        let Some(name) = fitted(&world, &mut h, &p, turn) else {
+            continue;
+        };
         if d.roll(2) == 0
             && let Ok(up) = RaiseInVise::new(&world, Some("Setup1"), &name, d.mm(1.0, 25.0))
         {
@@ -168,14 +274,23 @@ fn a_vise_that_went_along_stands_right_and_one_undo_takes_all_back() {
         let was = picture(&world);
         let step: Box<dyn Command> = if d.roll(2) == 0 {
             let to = at(d.mm(-3.0, 3.0), d.mm(-3.0, 3.0), d.mm(-4.0, 1.0));
-            let step = StockInVise::new(&world, Some("Setup1"), SetStock::new(&world, block(&mut d), to).expect("stock"));
+            let step = StockInVise::new(
+                &world,
+                Some("Setup1"),
+                SetStock::new(&world, block(&mut d), to).expect("stock"),
+            );
             if !step.stayed().is_empty() {
                 stayed += 1;
                 continue;
             }
             Box::new(step)
         } else {
-            let turn = [[0.0, 0.0, 90.0], [0.0, 0.0, 180.0], [180.0, 0.0, 0.0], [0.0, 180.0, 0.0]][d.roll(4) as usize];
+            let turn = [
+                [0.0, 0.0, 90.0],
+                [0.0, 0.0, 180.0],
+                [180.0, 0.0, 0.0],
+                [0.0, 180.0, 0.0],
+            ][d.roll(4) as usize];
             match TurnInVise::new(&world, "Setup1", turn, TurnPivot::PartCentre) {
                 Ok(step) => Box::new(step),
                 Err(_) => {
@@ -204,17 +319,40 @@ fn a_quarter_turn_in_the_second_setup_closes_the_vise_on_the_machined_stock() {
     activate(&world, &mut h, "Setup1");
     op(&world, &mut h, "Top", SrcRef::Stock, face(27.0));
     activate(&world, &mut h, "Setup2");
-    let cmd = InsertVise::new(&world, &low_vise(12.0), Some("Setup2"), VisePlacement::FitStock).expect("fits");
+    let cmd = InsertVise::new(
+        &world,
+        &low_vise(12.0),
+        Some("Setup2"),
+        VisePlacement::FitStock,
+    )
+    .expect("fits");
     let name = cmd.name().to_owned();
     h.execute(&world, cmd);
     let (before, wide) = (pose(&world, &name), opening(&world, &name));
     assert!(near(wide, 53.72), "{wide}");
-    let low = held_stock::held(&world, Some("Setup2")).expect("known").expect("taken over").whole().expect("box").min.z;
+    let low = held_stock::held(&world, Some("Setup2"))
+        .expect("known")
+        .expect("taken over")
+        .whole()
+        .expect("box")
+        .min
+        .z;
     assert!(near(before.z, low), "on the faced side: {} {low}", before.z);
-    h.execute(&world, TurnInVise::new(&world, "Setup2", [0.0, 0.0, 90.0], TurnPivot::PartCentre).expect("turns"));
-    assert!(near(opening(&world, &name), 64.0), "{}", opening(&world, &name));
+    h.execute(
+        &world,
+        TurnInVise::new(&world, "Setup2", [0.0, 0.0, 90.0], TurnPivot::PartCentre).expect("turns"),
+    );
+    assert!(
+        near(opening(&world, &name), 64.0),
+        "{}",
+        opening(&world, &name)
+    );
     assert!(near(pose(&world, &name).z, before.z), "the same height");
-    assert!(of(&world, Level::Hold).is_empty(), "{:?}", seat_check::findings(&world));
+    assert!(
+        of(&world, Level::Hold).is_empty(),
+        "{:?}",
+        seat_check::findings(&world)
+    );
     assert!(h.undo(&world));
     assert!(near(opening(&world, &name), 53.72) && near(pose(&world, &name).y, before.y));
 }

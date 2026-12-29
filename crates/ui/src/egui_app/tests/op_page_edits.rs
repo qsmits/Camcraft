@@ -20,10 +20,10 @@ use crate::egui_app::op_tabs::SEC_PASSES;
 mod page_look;
 #[path = "page_reads.rs"]
 mod page_reads;
-#[path = "typed_leaves.rs"]
-mod typed_leaves;
 #[path = "typed_doors.rs"]
 mod typed_doors;
+#[path = "typed_leaves.rs"]
+mod typed_leaves;
 #[path = "typed_walk.rs"]
 mod typed_walk;
 
@@ -37,7 +37,8 @@ fn passes() -> H {
     let mut h = shell_harness();
     let st = &mut h.state_mut().state;
     crate::actions::target(st, UiTarget::Operation(OP.into()));
-    st.op_groups.show_only(camcraft_app::operation::OpType::Contour, SEC_PASSES);
+    st.op_groups
+        .show_only(camcraft_app::operation::OpType::Contour, SEC_PASSES);
     st.op_tab = SEC_PASSES;
     h.run_steps(3);
     h
@@ -49,7 +50,8 @@ fn type_only(h: &mut H, text: &str) {
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run_steps(2);
-    h.get_by_role_and_label(Role::SpinButton, FIELD).type_text(text);
+    h.get_by_role_and_label(Role::SpinButton, FIELD)
+        .type_text(text);
     h.run_steps(2);
 }
 
@@ -72,18 +74,29 @@ fn draft(h: &H) -> f64 {
 
 fn stored(h: &H) -> f64 {
     let w = &h.state().state.world;
-    leave_of(&model::find_by_name(w, OP).and_then(|e| model::operation_of(w, &e)).expect("the operation").params)
+    leave_of(
+        &model::find_by_name(w, OP)
+            .and_then(|e| model::operation_of(w, &e))
+            .expect("the operation")
+            .params,
+    )
 }
 
 fn in_file(path: &std::path::Path) -> f64 {
     let world = camcraft_app::world::new_world();
     camcraft_app::project::load(&world, path).unwrap_or_else(|e| panic!("load: {e}"));
-    let params = model::find_by_name(&world, OP).and_then(|e| model::operation_of(&world, &e)).expect("the operation").params;
+    let params = model::find_by_name(&world, OP)
+        .and_then(|e| model::operation_of(&world, &e))
+        .expect("the operation")
+        .params;
     leave_of(&params)
 }
 
 fn temp(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("camcraft-op-page-{}-{name}.camproj", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "camcraft-op-page-{}-{name}.camproj",
+        std::process::id()
+    ))
 }
 
 fn esc(h: &mut H) {
@@ -103,25 +116,50 @@ fn the_footer_has_the_kit_order_and_says_what_is_not_applied() {
     // The footer's buttons: the ones on the Properties card.
     let pane = h.get_by_role_and_label(Role::Pane, "Properties").rect();
     let at = |h: &H, label: &str| {
-        h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).find(|r| pane.contains_rect(*r)).unwrap_or_else(|| panic!("{label}"))
+        h.query_all_by_role_and_label(Role::Button, label)
+            .map(|n| n.rect())
+            .find(|r| pane.contains_rect(*r))
+            .unwrap_or_else(|| panic!("{label}"))
     };
     let (close, apply, generate) = (at(&h, "Close"), at(&h, "Apply"), at(&h, "Generate"));
-    assert!(close.right() <= apply.left() && apply.right() <= generate.left(), "{close:?} {apply:?} {generate:?}");
-    assert!(pane.right() - generate.right() < 24.0, "the primary button is at the right edge: {generate:?} in {pane:?}");
-    assert!(h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
+    assert!(
+        close.right() <= apply.left() && apply.right() <= generate.left(),
+        "{close:?} {apply:?} {generate:?}"
+    );
+    assert!(
+        pane.right() - generate.right() < 24.0,
+        "the primary button is at the right edge: {generate:?} in {pane:?}"
+    );
+    assert!(
+        h.get_by_role_and_label(Role::Button, "Apply")
+            .accesskit_node()
+            .is_disabled()
+    );
     // The walk of 22 Dec: a page with nothing pending says nothing.
     assert!(!says(&h, "Esc closes this page"));
     type_and_enter(&mut h, "0.7");
     esc(&mut h); // the field gives the keys back
-    assert!(!h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
+    assert!(
+        !h.get_by_role_and_label(Role::Button, "Apply")
+            .accesskit_node()
+            .is_disabled()
+    );
     assert!(says(&h, "1 edit not applied \u{b7} Esc discards it"));
     // D34: the line stands beside the buttons, on their row.
-    let line = h.get_by_label("1 edit not applied \u{b7} Esc discards it").rect();
-    assert!(line.right() <= close.left() + 1.0 && close.y_range().contains(line.center().y), "{line:?} beside {close:?}");
+    let line = h
+        .get_by_label("1 edit not applied \u{b7} Esc discards it")
+        .rect();
+    assert!(
+        line.right() <= close.left() + 1.0 && close.y_range().contains(line.center().y),
+        "{line:?} beside {close:?}"
+    );
     h.get_by_role_and_label(Role::Button, "Apply").click();
     h.run_steps(3);
     assert_eq!(stored(&h), 0.7);
-    assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
+    assert!(
+        !says(&h, "Esc closes this page"),
+        "nothing pending: no line"
+    );
 }
 
 /// D34 with the real key: the field, the edits, the page. Undo brings a
@@ -132,21 +170,36 @@ fn esc_takes_the_field_then_the_edits_then_the_page() {
     let before = stored(&h);
     type_and_enter(&mut h, "0.7");
     type_only(&mut h, "0.9");
-    assert!(says(&h, "1 edit not applied \u{b7} Esc takes back this field"), "{}", h.state().state.esc_line());
+    assert!(
+        says(&h, "1 edit not applied \u{b7} Esc takes back this field"),
+        "{}",
+        h.state().state.esc_line()
+    );
     esc(&mut h);
     assert_eq!(draft(&h), 0.7, "only the field went back");
     assert!(says(&h, "1 edit not applied \u{b7} Esc discards it"));
     esc(&mut h);
     assert_eq!((draft(&h), stored(&h)), (before, before));
-    assert_eq!(h.state().state.pane_target(), UiTarget::Operation(OP.into()), "it stays on the page");
-    assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
+    assert_eq!(
+        h.state().state.pane_target(),
+        UiTarget::Operation(OP.into()),
+        "it stays on the page"
+    );
+    assert!(
+        !says(&h, "Esc closes this page"),
+        "nothing pending: no line"
+    );
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(3);
     assert_eq!(draft(&h), 0.7, "{}", *h.state().state.status);
     esc(&mut h);
     esc(&mut h);
     assert_eq!(h.state().state.pane_target(), UiTarget::None);
-    assert_eq!(stored(&h), before, "a discarded edit is not applied by the close");
+    assert_eq!(
+        stored(&h),
+        before,
+        "a discarded edit is not applied by the close"
+    );
 }
 
 /// "Discard edits" of the page's menu is the same as Esc.
@@ -199,7 +252,10 @@ fn ask(h: &mut H, name: &str, args: Value) -> std::sync::mpsc::Receiver<Option<S
 }
 
 fn reply(answer: &std::sync::mpsc::Receiver<Option<String>>) -> Value {
-    let line = answer.try_recv().expect("the frame answered").expect("a reply line");
+    let line = answer
+        .try_recv()
+        .expect("the frame answered")
+        .expect("a reply line");
     serde_json::from_str(&line).expect("json")
 }
 
@@ -222,7 +278,12 @@ fn an_agent_gets_the_number_that_the_page_shows() {
 fn an_agent_neither_skips_nor_drops_the_edits() {
     let mut h = passes();
     let path = temp("refused");
-    if let OpParams::Contour { stock_to_leave, stepdown, .. } = &mut h.state_mut().state.op_ui.params {
+    if let OpParams::Contour {
+        stock_to_leave,
+        stepdown,
+        ..
+    } = &mut h.state_mut().state.op_ui.params
+    {
         *stock_to_leave = 0.7;
         *stepdown = -1.0;
     }
@@ -230,14 +291,34 @@ fn an_agent_neither_skips_nor_drops_the_edits() {
     h.run_steps(3);
     let said = reply(&answer);
     assert_eq!(said["result"]["isError"], json!(true), "{said}");
-    assert!(said.to_string().contains("the edits of Contour1 are not applied"), "{said}");
+    assert!(
+        said.to_string()
+            .contains("the edits of Contour1 are not applied"),
+        "{said}"
+    );
     assert!(!path.exists());
 
-    let answer = ask(&mut h, "edit_operation", json!({ "name": OP, "params": { "feed": 777.0 } }));
+    let answer = ask(
+        &mut h,
+        "edit_operation",
+        json!({ "name": OP, "params": { "feed": 777.0 } }),
+    );
     h.run_steps(3);
     assert_eq!(reply(&answer)["result"]["isError"], json!(false));
-    let OpParams::Contour { stock_to_leave, stepdown, feed, .. } = &h.state().state.op_ui.params else { panic!("a contour") };
-    assert_eq!((*stock_to_leave, *stepdown, *feed), (0.7, -1.0, 777.0), "mine stay, the agent's feed comes in");
+    let OpParams::Contour {
+        stock_to_leave,
+        stepdown,
+        feed,
+        ..
+    } = &h.state().state.op_ui.params
+    else {
+        panic!("a contour")
+    };
+    assert_eq!(
+        (*stock_to_leave, *stepdown, *feed),
+        (0.7, -1.0, 777.0),
+        "mine stay, the agent's feed comes in"
+    );
 }
 
 /// The walk of 22 Dec: the picks sit in the Geometry group with no header of
@@ -248,13 +329,28 @@ fn the_geometry_group_holds_the_picks_with_no_second_header() {
     let mut h = shell_harness();
     let st = &mut h.state_mut().state;
     crate::actions::target(st, UiTarget::Operation(OP.into()));
-    st.op_groups.show_only(camcraft_app::operation::OpType::Contour, crate::egui_app::op_tabs::SEC_GEO);
+    st.op_groups.show_only(
+        camcraft_app::operation::OpType::Contour,
+        crate::egui_app::op_tabs::SEC_GEO,
+    );
     st.op_tab = crate::egui_app::op_tabs::SEC_GEO;
     h.run_steps(3);
-    let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
-    assert!(texts.iter().any(|t| t == "Click selects:"), "the picks are on the page: {texts:?}");
-    assert!(!texts.iter().any(|t| t == "SELECTION"), "no second group header: {texts:?}");
-    assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
+    let texts: Vec<String> = super::structural::painted(&h)
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    assert!(
+        texts.iter().any(|t| t == "Click selects:"),
+        "the picks are on the page: {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "SELECTION"),
+        "no second group header: {texts:?}"
+    );
+    assert!(
+        !says(&h, "Esc closes this page"),
+        "nothing pending: no line"
+    );
 }
 
 /// A window of the key-owner list (#8476) is open over the page: Esc is the
@@ -280,12 +376,24 @@ fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
         esc(&mut h);
         if draft(&h) != 0.7 {
             let st = &h.state().state;
-            lost.push(format!("{title}: draft {}, stored {}, page {:?}, status {:?}", draft(&h), stored(&h), st.pane_target(), *st.status));
+            lost.push(format!(
+                "{title}: draft {}, stored {}, page {:?}, status {:?}",
+                draft(&h),
+                stored(&h),
+                st.pane_target(),
+                *st.status
+            ));
         }
         opened += 1;
     }
-    assert!(lost.is_empty(), "Esc over these windows dropped the edit of the page: {lost:?}");
-    assert!(opened >= 10, "only {opened} windows were tried over the page");
+    assert!(
+        lost.is_empty(),
+        "Esc over these windows dropped the edit of the page: {lost:?}"
+    );
+    assert!(
+        opened >= 10,
+        "only {opened} windows were tried over the page"
+    );
 }
 
 /// Drawing a row writes nothing. A tab count of 100 is
@@ -296,26 +404,42 @@ fn opening_passes_changes_no_number_of_the_document() {
     let mut h = shell_harness();
     {
         let st = &mut h.state_mut().state;
-        let mut params = model::find_by_name(&st.world, OP).and_then(|e| model::operation_of(&st.world, &e)).expect("op").params;
-        let OpParams::Contour { tab_count, .. } = &mut params else { panic!("a contour") };
+        let mut params = model::find_by_name(&st.world, OP)
+            .and_then(|e| model::operation_of(&st.world, &e))
+            .expect("op")
+            .params;
+        let OpParams::Contour { tab_count, .. } = &mut params else {
+            panic!("a contour")
+        };
         *tab_count = 100;
-        st.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params });
+        st.pending.push_back(CommandKind::EditOperationParams {
+            name: OP.into(),
+            params,
+        });
         st.drain_actions();
         crate::actions::target(st, UiTarget::Operation(OP.into()));
-        st.op_groups.show_only(camcraft_app::operation::OpType::Contour, SEC_PASSES);
+        st.op_groups
+            .show_only(camcraft_app::operation::OpType::Contour, SEC_PASSES);
         st.op_tab = SEC_PASSES;
     }
     h.run_steps(5);
     let count = |h: &H| {
         let w = &h.state().state.world;
-        match model::find_by_name(w, OP).and_then(|e| model::operation_of(w, &e)).expect("op").params {
+        match model::find_by_name(w, OP)
+            .and_then(|e| model::operation_of(w, &e))
+            .expect("op")
+            .params
+        {
             OpParams::Contour { tab_count, .. } => tab_count,
             other => panic!("a contour, not {other:?}"),
         }
     };
     assert!(!h.state().state.has_page_edits(), "a look is no edit");
     let path = temp("look.camproj");
-    h.state_mut().state.pending.push_back(CommandKind::SaveProjectFile(path.clone()));
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::SaveProjectFile(path.clone()));
     h.run_steps(4);
     assert_eq!(count(&h), 100, "Save did not change the tab count");
     let _ = std::fs::remove_file(&path);
@@ -330,16 +454,30 @@ fn the_action_bar_carries_the_four_verbs() {
     // Flow slice 19: Close, Apply and Generate in the footer; Clear toolpath
     // and Delete operation in the page's menu.
     for verb in ["Close", "Apply", "Generate"] {
-        assert!(harness.query_by_label(verb).is_some(), "the bar shows {verb}");
+        assert!(
+            harness.query_by_label(verb).is_some(),
+            "the bar shows {verb}"
+        );
     }
     harness.get_by_label(op_page::MENU_NAME).click();
     harness.run();
     for verb in ["Clear toolpath", "Discard edits", "Delete operation"] {
-        assert!(harness.query_by_label(verb).is_some(), "the menu shows {verb}");
+        assert!(
+            harness.query_by_label(verb).is_some(),
+            "the menu shows {verb}"
+        );
     }
-    assert!(harness.query_by_label("Apply Parameters").is_none(), "the old footer is gone");
+    assert!(
+        harness.query_by_label("Apply Parameters").is_none(),
+        "the old footer is gone"
+    );
     // Nothing generated and nothing edited: the reasons are hovers, not lines.
-    assert!(harness.query_by_label_contains("no parameter differs").is_none(), "no extra sentence");
+    assert!(
+        harness
+            .query_by_label_contains("no parameter differs")
+            .is_none(),
+        "no extra sentence"
+    );
     harness.get_by_label("Delete operation").click();
     harness.run();
     assert!(

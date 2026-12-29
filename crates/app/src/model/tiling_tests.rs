@@ -1,13 +1,17 @@
 //! Gate map: app::model::tiling, brep_faces and source_faces.
 //! Provenance: CamCraft's source record tiling and mesh allocation rules.
 
+use super::valid;
+use crate::geometry::source_faces::{FaceName, SourceFaces};
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
-use crate::geometry::source_faces::{FaceName, SourceFaces};
-use super::valid;
 
 fn faces() -> Arc<SourceFaces> {
-    let name = FaceName { name: "floor".into(), verified: true, former: None };
+    let name = FaceName {
+        name: "floor".into(),
+        verified: true,
+        former: None,
+    };
     Arc::new(SourceFaces::from_tri_face(&[0, 0, 0], vec![name]).expect("single face"))
 }
 
@@ -62,7 +66,12 @@ fn validation_does_not_keep_a_replaced_table_alive() {
     Arc::make_mut(&mut a).names.clear();
     assert!(old.upgrade().is_none());
     assert!(!valid(&cache, &a, 3, SourceFaces::tiles));
-    assert!(cache.borrow().iter().all(|(record, _, _)| record.strong_count() > 0));
+    assert!(
+        cache
+            .borrow()
+            .iter()
+            .all(|(record, _, _)| record.strong_count() > 0)
+    );
 }
 
 #[test]

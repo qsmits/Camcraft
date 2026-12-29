@@ -57,12 +57,14 @@ use crate::cl::{EdgeBreak, PathBuilder, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::crease::{chain, cmp_pt, vkey, vkey_scale, Seg};
+use super::crease::{Seg, chain, cmp_pt, vkey, vkey_scale};
 use super::deburr_contact::contact_drop;
 use super::deburr_filter::{DeburrEdges, EdgeFilter};
+use super::deburr_scan::{EdgeScan, Exposed, scan};
 use super::deburr_seam::ChainSeam;
-use super::deburr_scan::{scan, EdgeScan, Exposed};
-use super::deburr_size::{clip, emit_runs, steep, BreakProfile, DeburrBreak, MAX_PASSES, RIM_WEDGE_DEG};
+use super::deburr_size::{
+    BreakProfile, DeburrBreak, MAX_PASSES, RIM_WEDGE_DEG, clip, emit_runs, steep,
+};
 
 /// What the ride does with an edge that is out of the cone's reach
 /// (#1889): an edge inside the programmed window that climbs steeper
@@ -140,9 +142,7 @@ impl DeburrParams {
             && self.feed.is_finite()
             && self.plunge_feed.is_finite())
         {
-            return Err(GenError::Invalid(
-                "deburr parameters must be finite".into(),
-            ));
+            return Err(GenError::Invalid("deburr parameters must be finite".into()));
         }
         if self.clearance_z < self.top_z {
             return Err(GenError::Invalid(
@@ -165,7 +165,8 @@ impl DeburrParams {
         }
         if !(0.0..180.0).contains(&self.tip_angle_deg) {
             return Err(GenError::Invalid(
-                "deburr needs a cone tool: an included angle of 0 or 180 deg cuts no chamfer".into(),
+                "deburr needs a cone tool: an included angle of 0 or 180 deg cuts no chamfer"
+                    .into(),
             ));
         }
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
@@ -193,7 +194,11 @@ pub fn deburr(facets: &[Triangle], p: &DeburrParams) -> Result<Toolpath, GenErro
 /// [`deburr`] with picked chains (#1888): `edges.include` narrows the
 /// ride to the exposed edges on those chains, `edges.exclude` leaves
 /// its chains out. The filter laws are `deburr_filter`'s.
-pub fn deburr_edges(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<'_>) -> Result<Toolpath, GenError> {
+pub fn deburr_edges(
+    facets: &[Triangle],
+    p: &DeburrParams,
+    edges: &DeburrEdges<'_>,
+) -> Result<Toolpath, GenError> {
     deburr_seamed(facets, p, edges, &ChainSeam::default())
 }
 
@@ -201,7 +206,12 @@ pub fn deburr_edges(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<'
 /// chain nearest the start pick is cut first from its point nearest it,
 /// the chain nearest the exit pick last to its point nearest it
 /// (`deburr_seam`). An empty `seam` is [`deburr_edges`], byte for byte.
-pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<'_>, seam: &ChainSeam) -> Result<Toolpath, GenError> {
+pub fn deburr_seamed(
+    facets: &[Triangle],
+    p: &DeburrParams,
+    edges: &DeburrEdges<'_>,
+    seam: &ChainSeam,
+) -> Result<Toolpath, GenError> {
     p.validate(facets)?;
     let drop = p.drop();
     if !drop.is_finite() || drop <= 0.0 {
@@ -216,7 +226,11 @@ pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<
     // scan's (#1894); the filter, the size and the reach stay here.
     let s = vkey_scale(facets);
     let mut filter = EdgeFilter::new(facets, p, edges, s)?;
-    let EdgeScan { edges: exposed, flips, manifold } = scan(facets, s);
+    let EdgeScan {
+        edges: exposed,
+        flips,
+        manifold,
+    } = scan(facets, s);
 
     // The cone's flank rises `slope` mm per plan mm (cot of the half-
     // angle). An edge climbing faster than that cannot be broken by a
@@ -279,10 +293,16 @@ pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<
     // and one declared break (a nanometre groups a depth's last bits).
     let mut groups: BTreeMap<i64, (f64, Vec<Seg>)> = BTreeMap::new();
     for (dr, sg) in segs {
-        groups.entry((dr * 1e9).round() as i64).or_insert_with(|| (dr, Vec::new())).1.push(sg);
+        groups
+            .entry((dr * 1e9).round() as i64)
+            .or_insert_with(|| (dr, Vec::new()))
+            .1
+            .push(sg);
     }
-    let mut runs: Vec<(Vec<Point3>, f64)> =
-        groups.into_values().flat_map(|(dr, gs)| chain(&gs).into_iter().map(move |r| (r, dr))).collect();
+    let mut runs: Vec<(Vec<Point3>, f64)> = groups
+        .into_values()
+        .flat_map(|(dr, gs)| chain(&gs).into_iter().map(move |r| (r, dr)))
+        .collect();
     if runs.is_empty() {
         if let Some(why) = filter.empty() {
             return Err(why);
@@ -294,12 +314,19 @@ pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<
     runs.sort_by(|a, b| cmp_pt(a.0[0], b.0[0]));
     // #3329: the picks order the chains before any motion; the breaks
     // below stay the automatic runs, the edges this ride cuts.
-    let closed: Vec<bool> = runs.iter().map(|(r, _)| r.len() >= 3 && r.first().map(|q| vkey(*q, s)) == r.last().map(|q| vkey(*q, s))).collect();
+    let closed: Vec<bool> = runs
+        .iter()
+        .map(|(r, _)| {
+            r.len() >= 3 && r.first().map(|q| vkey(*q, s)) == r.last().map(|q| vkey(*q, s))
+        })
+        .collect();
     let seamed = seam.order(&runs, &closed, facets, p.clearance_z)?;
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     if flips > 0 {
-        b.note(format!("deburr: {flips} shared edges skipped for inconsistent winding"));
+        b.note(format!(
+            "deburr: {flips} shared edges skipped for inconsistent winding"
+        ));
     }
     if manifold > 0 {
         b.note(format!(
@@ -322,14 +349,21 @@ pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<
     emit_runs(&mut b, seamed.as_deref().unwrap_or(&runs), p)?;
     let mut path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid("deburr path left the finite horizon".into()));
+        return Err(GenError::Invalid(
+            "deburr path left the finite horizon".into(),
+        ));
     }
     // The breaks this ride was asked to cut (#303): every run at the
     // edge's own height, the drop and the cone's slope - the edges the
     // window admitted, never read back off the moves.
     path.breaks = runs
         .iter()
-        .map(|(run, dr)| EdgeBreak { edge: run.clone(), depth: *dr, slope, volume: None })
+        .map(|(run, dr)| EdgeBreak {
+            edge: run.clone(),
+            depth: *dr,
+            slope,
+            volume: None,
+        })
         .filter(EdgeBreak::is_sane)
         .collect();
     // #5942: the edges out of the cone's reach mark the path incomplete;

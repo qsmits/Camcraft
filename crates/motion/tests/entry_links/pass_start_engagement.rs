@@ -22,8 +22,8 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{DEFAULT_RAMP_ANGLE, Links};
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{
-    CornerRelief, PassStart, PocketParams, PocketStrategy, StartSide, OUTSIDE_AIR_REFUSAL, entry_advice, entry_warnings, pocket_started,
-    pocket_started_on, rings_fallbacks,
+    CornerRelief, OUTSIDE_AIR_REFUSAL, PassStart, PocketParams, PocketStrategy, StartSide,
+    entry_advice, entry_warnings, pocket_started, pocket_started_on, rings_fallbacks,
 };
 use camcraft_motion::verify::Warning;
 
@@ -48,12 +48,19 @@ const RAMP_TOL_DEG: f64 = 0.05;
 const ON_PATH: f64 = 0.02;
 
 fn lp(pts: Vec<Point2>) -> Loop {
-    let Ok(l) = Loop::new(pts) else { panic!("fixture loop") };
+    let Ok(l) = Loop::new(pts) else {
+        panic!("fixture loop")
+    };
     l
 }
 
 fn rect(hx: f64, hy: f64) -> Loop {
-    lp(vec![Point2::new(-hx, -hy), Point2::new(hx, -hy), Point2::new(hx, hy), Point2::new(-hx, hy)])
+    lp(vec![
+        Point2::new(-hx, -hy),
+        Point2::new(hx, -hy),
+        Point2::new(hx, hy),
+        Point2::new(-hx, hy),
+    ])
 }
 
 fn circle(r: f64) -> Loop {
@@ -95,14 +102,23 @@ fn is_floor(m: &Move, floor: f64) -> bool {
 
 /// The XY chords of every planar floor feed of `path`: the pass paths.
 fn floor_chords(path: &Toolpath, floor: f64) -> Vec<(Point2, Point2)> {
-    path.moves.iter().filter(|m| is_floor(m, floor)).flat_map(|m| m.chords(0.005)).collect()
+    path.moves
+        .iter()
+        .filter(|m| is_floor(m, floor))
+        .flat_map(|m| m.chords(0.005))
+        .collect()
 }
 
 /// The steepest descent (deg) of a move, over its 3-D segments.
 fn steepness(m: &Move) -> f64 {
     m.segments3(0.005)
         .iter()
-        .map(|(a, b)| (a.z - b.z).abs().atan2((b.x - a.x).hypot(b.y - a.y)).to_degrees())
+        .map(|(a, b)| {
+            (a.z - b.z)
+                .abs()
+                .atan2((b.x - a.x).hypot(b.y - a.y))
+                .to_degrees()
+        })
         .fold(0.0, f64::max)
 }
 
@@ -112,7 +128,9 @@ fn steepness(m: &Move) -> f64 {
 fn is_ramp(m: &Move, paths: &[(Point2, Point2)]) -> bool {
     m.kind == MoveKind::Feed
         && steepness(m) <= RAMP_DEG + RAMP_TOL_DEG
-        && sweep(m).iter().all(|&q| paths.iter().any(|&(u, v)| seg_dist(q, u, v) <= ON_PATH))
+        && sweep(m)
+            .iter()
+            .all(|&q| paths.iter().any(|&(u, v)| seg_dist(q, u, v) <= ON_PATH))
 }
 
 /// The stock (mm^2) each later entry cut: each cutting move below the
@@ -152,7 +170,11 @@ fn start_side_path(start: PassStart, entry: Entry3D) -> (Toolpath, Region, Pocke
     if entry == Entry3D::Ramp {
         p.links.approach.ramp_angle = RAMP_DEG;
     }
-    let side = StartSide { start, stock: Some(stock.clone()), around_part: true };
+    let side = StartSide {
+        start,
+        stock: Some(stock.clone()),
+        around_part: true,
+    };
     let path = match pocket_started_on(&region, &p, &[], &CornerRelief::default(), &side) {
         Ok(t) => t,
         Err(e) => panic!("{e:?}"),
@@ -180,10 +202,20 @@ fn descends_below(m: &Move, top: f64) -> bool {
 fn outside_entries_after_the_first_land_in_cleared_stock() {
     let (path, stock, p) = start_side_path(PassStart::Outside, Entry3D::Helix);
     let late = late_entry_cut(&path, &stock, p.bottom_z, p.top_z);
-    assert!(late < 1.0, "the later entries cut {late:.2} mm^2 of uncut stock");
+    assert!(
+        late < 1.0,
+        "the later entries cut {late:.2} mm^2 of uncut stock"
+    );
     // The pin cannot pass empty: the band is cut at the floor.
-    let floor = path.moves.iter().filter(|m| is_floor(m, p.bottom_z)).count();
-    assert!(floor > 10, "only {floor} floor feeds, so the pin proves nothing");
+    let floor = path
+        .moves
+        .iter()
+        .filter(|m| is_floor(m, p.bottom_z))
+        .count();
+    assert!(
+        floor > 10,
+        "only {floor} floor feeds, so the pin proves nothing"
+    );
 }
 
 /// #3567 review item 2: the slope law of `is_ramp`. A straight descending
@@ -202,13 +234,21 @@ fn a_steep_straight_feed_is_not_a_ramp() {
     b.push(MoveKind::Feed, Point3::new(run, 0.0, 0.0), Some(300.0));
     b.push(MoveKind::Feed, Point3::new(run, 0.0, floor), Some(300.0));
     b.push(MoveKind::Rapid, Point3::new(run, 0.0, 0.0), None);
-    b.push(MoveKind::Feed, Point3::new(run + shallow, 0.0, floor), Some(300.0));
+    b.push(
+        MoveKind::Feed,
+        Point3::new(run + shallow, 0.0, floor),
+        Some(300.0),
+    );
     b.push(MoveKind::Feed, Point3::new(-20.0, 0.0, floor), Some(1000.0));
     b.push(MoveKind::Feed, Point3::new(200.0, 0.0, floor), Some(1000.0));
     let path = b.finish();
     let paths = floor_chords(&path, floor);
-    let kinds: Vec<bool> =
-        path.moves.iter().filter(|m| m.kind == MoveKind::Feed && !is_floor(m, floor)).map(|m| is_ramp(m, &paths)).collect();
+    let kinds: Vec<bool> = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && !is_floor(m, floor))
+        .map(|m| is_ramp(m, &paths))
+        .collect();
     // 60 deg down, vertical up, vertical down: not ramps; 3 deg down: a ramp.
     assert_eq!(kinds, vec![false, false, false, true], "{kinds:?}");
 }
@@ -227,27 +267,47 @@ fn start_side_pass_has_no_automatic_ramp() {
             .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && descends_below(m, p.top_z))
             .filter(|m| is_ramp(m, &paths))
             .count();
-        assert_eq!(ramps, 0, "{start:?}: {ramps} ramp move(s) along the pass: {:?}", path.notes);
-        assert!(path.moves.iter().any(is_helix), "{start:?}: the selected helix did not run: {:?}", path.notes);
+        assert_eq!(
+            ramps, 0,
+            "{start:?}: {ramps} ramp move(s) along the pass: {:?}",
+            path.notes
+        );
+        assert!(
+            path.moves.iter().any(is_helix),
+            "{start:?}: the selected helix did not run: {:?}",
+            path.notes
+        );
     }
 }
 
 /// #3748 pin 1: a selected Helix, Ramp or Plunge on Outside is used as
 /// selected, and the path names it exactly once, with the recommended Arc.
 #[test]
-fn a_selected_entry_is_kept_and_named_once() {    for kind in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Plunge] {
+fn a_selected_entry_is_kept_and_named_once() {
+    for kind in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Plunge] {
         let (path, _, p) = start_side_path(PassStart::Outside, kind);
-        let Some(advice) = entry_advice(PassStart::Outside, kind) else { panic!("{kind:?}: no advice") };
+        let Some(advice) = entry_advice(PassStart::Outside, kind) else {
+            panic!("{kind:?}: no advice")
+        };
         let named = path.notes.iter().filter(|n| n.contains(advice)).count();
-        assert_eq!(named, 1, "{kind:?}: the advice is named {named} time(s): {:?}", path.notes);
+        assert_eq!(
+            named, 1,
+            "{kind:?}: the advice is named {named} time(s): {:?}",
+            path.notes
+        );
         let mut down = path.moves.iter().filter(|m| descends_below(m, p.top_z));
         let kept = match kind {
             Entry3D::Helix => path.moves.iter().any(is_helix),
             Entry3D::Ramp => down.any(|m| m.kind == MoveKind::Feed && m.arc.is_none()),
             // The plunge stands in the stock box, not in the air outside it.
-            _ => down.any(|m| m.kind == MoveKind::Plunge && m.to.x.abs() < 50.0 && m.to.y.abs() < 20.0),
+            _ => down
+                .any(|m| m.kind == MoveKind::Plunge && m.to.x.abs() < 50.0 && m.to.y.abs() < 20.0),
         };
-        assert!(kept, "{kind:?}: the selected entry did not run: {:?}", path.notes);
+        assert!(
+            kept,
+            "{kind:?}: the selected entry did not run: {:?}",
+            path.notes
+        );
     }
 }
 
@@ -257,21 +317,48 @@ fn a_selected_entry_is_kept_and_named_once() {    for kind in [Entry3D::Helix, E
 #[test]
 fn the_arc_entry_has_no_helix_or_ramp_and_no_advice() {
     let (path, _, p) = start_side_path(PassStart::Outside, Entry3D::Arc);
-    assert!(!path.moves.iter().any(is_helix), "a helix move: {:?}", path.notes);
-    let descents: Vec<&Move> = path.moves.iter().filter(|m| descends_below(m, p.top_z)).collect();
-    let Some(first) = descents.first() else { panic!("no descent") };
+    assert!(
+        !path.moves.iter().any(is_helix),
+        "a helix move: {:?}",
+        path.notes
+    );
+    let descents: Vec<&Move> = path
+        .moves
+        .iter()
+        .filter(|m| descends_below(m, p.top_z))
+        .collect();
+    let Some(first) = descents.first() else {
+        panic!("no descent")
+    };
     let out = (first.to.x.abs() - 50.0).max(first.to.y.abs() - 20.0);
-    assert!(first.kind == MoveKind::Plunge && out >= R - 1e-6, "the first descent is not a plunge in the air: {first:?}");
-    let ramps: Vec<&&Move> = descents.iter().filter(|m| m.kind != MoveKind::Plunge).collect();
-    assert!(ramps.is_empty(), "a descent that is not a plunge (a ramp): {ramps:?}");
-    assert!(!path.notes.iter().any(|n| n.contains("is used as selected")), "{:?}", path.notes);
+    assert!(
+        first.kind == MoveKind::Plunge && out >= R - 1e-6,
+        "the first descent is not a plunge in the air: {first:?}"
+    );
+    let ramps: Vec<&&Move> = descents
+        .iter()
+        .filter(|m| m.kind != MoveKind::Plunge)
+        .collect();
+    assert!(
+        ramps.is_empty(),
+        "a descent that is not a plunge (a ramp): {ramps:?}"
+    );
+    assert!(
+        !path.notes.iter().any(|n| n.contains("is used as selected")),
+        "{:?}",
+        path.notes
+    );
 }
 
 fn band() -> (Region, Region) {
     // The machining region reaches one tool radius past the stock, as an
     // Outside containment's area does; the part is the hole.
-    let Ok(region) = Region::new(vec![rect(50.0 + R, 20.0 + R), circle(PART)]) else { panic!("region") };
-    let Ok(stock) = Region::new(vec![rect(50.0, 20.0), circle(PART)]) else { panic!("stock") };
+    let Ok(region) = Region::new(vec![rect(50.0 + R, 20.0 + R), circle(PART)]) else {
+        panic!("region")
+    };
+    let Ok(stock) = Region::new(vec![rect(50.0, 20.0), circle(PART)]) else {
+        panic!("stock")
+    };
     (region, stock)
 }
 
@@ -284,12 +371,25 @@ fn a_short_dead_end_no_longer_falls_back_to_auto() {
     let (region, _) = band();
     let mut p = params(true);
     p.links.approach.ramp_angle = 0.01;
-    let outside = match pocket_started(&region, &p, &[], &CornerRelief::default(), PassStart::Outside) {
+    let outside = match pocket_started(
+        &region,
+        &p,
+        &[],
+        &CornerRelief::default(),
+        PassStart::Outside,
+    ) {
         Ok(t) => t,
         Err(e) => panic!("{e:?}"),
     };
     assert_eq!(rings_fallbacks(&outside.notes), 0, "{:?}", outside.notes);
-    assert!(!outside.notes.iter().any(|n| n.contains("dead end") || n.contains("too short for a ramp")), "{:?}", outside.notes);
+    assert!(
+        !outside
+            .notes
+            .iter()
+            .any(|n| n.contains("dead end") || n.contains("too short for a ramp")),
+        "{:?}",
+        outside.notes
+    );
 }
 
 /// The pocket form of the band (no stock known, so no air room) with
@@ -299,7 +399,10 @@ fn band_pocket(entry: Entry3D) -> Result<(Toolpath, PocketParams), String> {
 }
 
 /// [`band_pocket`] with the pocket `strategy`.
-fn band_pocket_as(strategy: PocketStrategy, entry: Entry3D) -> Result<(Toolpath, PocketParams), String> {
+fn band_pocket_as(
+    strategy: PocketStrategy,
+    entry: Entry3D,
+) -> Result<(Toolpath, PocketParams), String> {
     let (region, _) = band();
     let mut p = params(true);
     p.strategy = strategy;
@@ -307,14 +410,26 @@ fn band_pocket_as(strategy: PocketStrategy, entry: Entry3D) -> Result<(Toolpath,
     if entry == Entry3D::Ramp {
         p.links.approach.ramp_angle = RAMP_DEG;
     }
-    pocket_started(&region, &p, &[], &CornerRelief::default(), PassStart::Outside).map(|t| (t, p)).map_err(|e| format!("{e:?}"))
+    pocket_started(
+        &region,
+        &p,
+        &[],
+        &CornerRelief::default(),
+        PassStart::Outside,
+    )
+    .map(|t| (t, p))
+    .map_err(|e| format!("{e:?}"))
 }
 
 /// The warnings that name the selected `entry` of `path`, as the op posts
 /// them: the advice (`EntryNotRecommended`) and the start-side warnings.
 fn named_warnings(path: &Toolpath, entry: Entry3D) -> usize {
-    let advised = entry_advice(PassStart::Outside, entry).is_some_and(|a| path.notes.iter().any(|n| n.contains(a)));
-    let plunges = entry_warnings(path, advised).iter().filter(|w| matches!(w, Warning::PlungeIntoStock { .. })).count();
+    let advised = entry_advice(PassStart::Outside, entry)
+        .is_some_and(|a| path.notes.iter().any(|n| n.contains(a)));
+    let plunges = entry_warnings(path, advised)
+        .iter()
+        .filter(|w| matches!(w, Warning::PlungeIntoStock { .. }))
+        .count();
     usize::from(advised) + plunges
 }
 
@@ -325,9 +440,16 @@ fn named_warnings(path: &Toolpath, entry: Entry3D) -> usize {
 fn outside_pocket_arc_without_air_is_refused() {
     // Adaptive too: with no stock outline it falls back to Offset rings,
     // which has no air room either (#3884 review: it dived into stock).
-    for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
+    for strategy in [
+        PocketStrategy::Waterline,
+        PocketStrategy::OffsetRings,
+        PocketStrategy::Adaptive,
+    ] {
         match band_pocket_as(strategy, Entry3D::Arc) {
-            Ok((path, _)) => panic!("{strategy:?}: the Arc entry with no air room was not refused: {:?}", path.notes),
+            Ok((path, _)) => panic!(
+                "{strategy:?}: the Arc entry with no air room was not refused: {:?}",
+                path.notes
+            ),
             Err(e) => assert!(e.contains(OUTSIDE_AIR_REFUSAL), "{strategy:?}: {e}"),
         }
     }
@@ -347,11 +469,26 @@ fn outside_pocket_selected_entry_keeps_one_warning() {
         };
         let mut down = path.moves.iter().filter(|m| descends_below(m, p.top_z));
         let kept = match entry {
-            Entry3D::Plunge => path.moves.iter().filter(|m| m.kind == MoveKind::Plunge && descends_below(m, p.top_z)).count() > 1,
+            Entry3D::Plunge => {
+                path.moves
+                    .iter()
+                    .filter(|m| m.kind == MoveKind::Plunge && descends_below(m, p.top_z))
+                    .count()
+                    > 1
+            }
             _ => down.any(|m| m.kind == MoveKind::Feed && m.arc.is_none()),
         };
-        assert!(kept, "{entry:?}: the selected entry did not run: {:?}", path.notes);
-        assert_eq!(named_warnings(&path, entry), 1, "{entry:?}: {:?}", path.notes);
+        assert!(
+            kept,
+            "{entry:?}: the selected entry did not run: {:?}",
+            path.notes
+        );
+        assert_eq!(
+            named_warnings(&path, entry),
+            1,
+            "{entry:?}: {:?}",
+            path.notes
+        );
     }
 }
 
@@ -365,7 +502,15 @@ fn the_replaced_helix_entry_is_named_once_on_the_band_path() {
     let (path, _, _) = start_side_path(PassStart::Outside, Entry3D::Helix);
     let advice = entry_advice(PassStart::Outside, Entry3D::Helix).expect("the Helix advice");
     let named = path.notes.iter().filter(|n| n.contains(advice)).count();
-    assert_eq!(named, 1, "the entry is named {named} time(s): {:?}", path.notes);
-    let stand_ins = path.notes.iter().filter(|n| n.contains(" - helix entry instead")).count();
+    assert_eq!(
+        named, 1,
+        "the entry is named {named} time(s): {:?}",
+        path.notes
+    );
+    let stand_ins = path
+        .notes
+        .iter()
+        .filter(|n| n.contains(" - helix entry instead"))
+        .count();
     assert_eq!(stand_ins, 0, "a helix stand-in is named: {:?}", path.notes);
 }

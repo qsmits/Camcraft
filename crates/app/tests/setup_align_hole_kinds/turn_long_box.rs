@@ -17,53 +17,101 @@ fn long_box(turns: [f64; 2], one_box: bool, other: [f64; 2]) -> (World, History)
     let (world, mut h) = document(Case::Baked, a_slot().1);
     let turn = |h: &mut History, name: &str, angle: f64| {
         if angle != 0.0 {
-            h.execute(&world, AlignPartToSetup::angles(&world, name, [0.0, 0.0, angle]).expect("turn the setup"));
+            h.execute(
+                &world,
+                AlignPartToSetup::angles(&world, name, [0.0, 0.0, angle]).expect("turn the setup"),
+            );
         }
     };
     turn(&mut h, "Setup1", turns[0]);
-    let shape = StockShape::Box { dx: BOX[0], dy: BOX[1], dz: BOX[2] };
-    let under = Location { pos: Point3::new(0.0, 0.0, -HALF_T), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, shape, under).expect("a long box"));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    let shape = StockShape::Box {
+        dx: BOX[0],
+        dy: BOX[1],
+        dz: BOX[2],
+    };
+    let under = Location {
+        pos: Point3::new(0.0, 0.0, -HALF_T),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, under).expect("a long box"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("Setup2"),
+    );
     activate(&world, &mut h, "Setup2");
     turn(&mut h, "Setup2", turns[1]);
     if one_box {
         let mut def = setup::def_of(&world, "Setup2").expect("Setup2");
         def.stock = setup::stock_entity_name(&world, Some("Setup1"));
-        model::find_by_name(&world, "Setup2").expect("Setup2").entity_view(&world).set(def);
+        model::find_by_name(&world, "Setup2")
+            .expect("Setup2")
+            .entity_view(&world)
+            .set(def);
     }
     let [x, y] = other;
-    import(&world, &mut h, "other", [x - 2.0, y - 2.0, -2.0], [x + 2.0, y + 2.0, 2.0]);
+    import(
+        &world,
+        &mut h,
+        "other",
+        [x - 2.0, y - 2.0, -2.0],
+        [x + 2.0, y + 2.0, 2.0],
+    );
     (world, h)
 }
 
 /// `Cut` on the stock of the setup, from the first point to the second one.
 fn slot(world: &World, h: &mut History, setup: &str, [ax, ay, bx, by]: [f64; 4]) {
     let (mut p, tool) = a_slot();
-    let OpParams::Slot { a, b, .. } = &mut p else { panic!("expected Slot") };
+    let OpParams::Slot { a, b, .. } = &mut p else {
+        panic!("expected Slot")
+    };
     (a.x, a.y, b.x, b.y) = (ax, ay, bx, by);
     activate(world, h, setup);
-    h.execute(world, CreateOperation::new(world, "Cut", tool, SrcRef::Stock, p).expect("create"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "Cut", tool, SrcRef::Stock, p).expect("create"),
+    );
 }
 
 /// The setup takes what is left, and has a block of its own made from the part.
 fn block_of_the_part(world: &World, h: &mut History, setup: &str) {
     activate(world, h, setup);
-    let block = StockShape::FromModel { source: "part".into() };
-    h.execute(world, SetStock::new(world, block, Location::default()).expect("a block of its own"));
+    let block = StockShape::FromModel {
+        source: "part".into(),
+    };
+    h.execute(
+        world,
+        SetStock::new(world, block, Location::default()).expect("a block of its own"),
+    );
     if !camcraft_app::setup_stock::uses_carried_stock(world, Some(setup)) {
-        h.execute(world, SetSetupStockSource::new(world, setup, StockSource::FromPrevious).expect("what is left"));
+        h.execute(
+            world,
+            SetSetupStockSource::new(world, setup, StockSource::FromPrevious)
+                .expect("what is left"),
+        );
     }
 }
 
 /// The part left the box, and the user confirmed it: the block says nothing of what is
 /// cut from now on.
 fn a_second_move_asks_and_takes_nothing_along(world: &World, h: &mut History, x: f64) {
-    h.execute(world, MarkOperationReviewed::new(world, "Cut").expect("checked"));
+    h.execute(
+        world,
+        MarkOperationReviewed::new(world, "Cut").expect("checked"),
+    );
     let there = cut(world).params;
-    h.execute(world, MoveModel::new(world, "part", at(x + 1.0, 0.0)).expect("a second move"));
+    h.execute(
+        world,
+        MoveModel::new(world, "part", at(x + 1.0, 0.0)).expect("a second move"),
+    );
     assert_eq!(notes(world, "Cut"), [LOOSE], "X{x}: the second move");
-    assert!(cut(world).params == there, "X{x}: nothing shows where the places go");
+    assert!(
+        cut(world).params == there,
+        "X{x}: nothing shows where the places go"
+    );
 }
 
 /// X100 of the document is Y100 in Setup1, out of the box.
@@ -75,11 +123,17 @@ fn the_part_asks_when_it_leaves_the_box_of_a_turned_setup() {
         slot(&world, &mut h, "Setup2", IN_THE_HOLE);
         posts(&world, &mut h).unwrap_or_else(|why| panic!("X{x}: before the move: {why}"));
         let before = cut(&world);
-        h.execute(&world, MoveModel::new(&world, "part", at(x, 0.0)).expect("move"));
+        h.execute(
+            &world,
+            MoveModel::new(&world, "part", at(x, 0.0)).expect("move"),
+        );
         assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(out)], "X{x}");
         assert!(cut(&world) != before, "X{x}: the places go along");
         if out {
-            assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "X{x}: held");
+            assert!(
+                posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)),
+                "X{x}: held"
+            );
             a_second_move_asks_and_takes_nothing_along(&world, &mut h, x);
         }
     }
@@ -96,9 +150,20 @@ fn a_second_body_asks_where_the_turned_setup_holds_it_in_the_box() {
             block_of_the_part(&world, &mut h, "Setup2");
             slot(&world, &mut h, "Setup2", IN_THE_HOLE);
             posts(&world, &mut h).unwrap_or_else(|why| panic!("{row}: before the move: {why}"));
-            h.execute(&world, MoveModel::new(&world, "other", at(x, 0.0)).expect("move"));
-            assert_eq!(notes(&world, "Cut"), vec![LOOSE; usize::from(asks)], "{row}");
-            assert_eq!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), asks, "{row}: held");
+            h.execute(
+                &world,
+                MoveModel::new(&world, "other", at(x, 0.0)).expect("move"),
+            );
+            assert_eq!(
+                notes(&world, "Cut"),
+                vec![LOOSE; usize::from(asks)],
+                "{row}"
+            );
+            assert_eq!(
+                posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)),
+                asks,
+                "{row}: held"
+            );
         }
     }
 }
@@ -124,10 +189,16 @@ fn a_body_in_the_box_of_two_setups_asks_as_each_of_them_holds_it() {
             posts(&world, &mut h).unwrap_or_else(|why| panic!("{row}: before the move: {why}"));
         }
         let before = cut(&world).params;
-        h.execute(&world, MoveModel::new(&world, "other", at(x, 0.0)).expect("move"));
+        h.execute(
+            &world,
+            MoveModel::new(&world, "other", at(x, 0.0)).expect("move"),
+        );
         assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}");
         assert!(cut(&world).params == before, "{row}: the places stay");
-        assert!(posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)), "{row}: held");
+        assert!(
+            posts(&world, &mut h).is_err_and(|why| why.contains(LOOSE)),
+            "{row}: held"
+        );
     }
 }
 
@@ -137,13 +208,22 @@ fn a_body_in_the_box_of_two_setups_asks_as_each_of_them_holds_it() {
 fn a_part_that_leaves_the_box_of_one_of_two_setups_asks() {
     for turns in [[0.0, 90.0], [90.0, 0.0]] {
         let (world, mut h) = long_box(turns, true, [600.0, 0.0]);
-        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+        h.execute(
+            &world,
+            CreateSetup::new(&world, None, None).expect("Setup3"),
+        );
         block_of_the_part(&world, &mut h, "Setup3");
         slot(&world, &mut h, "Setup3", IN_THE_HOLE);
         let before = cut(&world);
-        h.execute(&world, MoveModel::new(&world, "part", at(100.0, 0.0)).expect("move"));
+        h.execute(
+            &world,
+            MoveModel::new(&world, "part", at(100.0, 0.0)).expect("move"),
+        );
         assert_eq!(notes(&world, "Cut"), [LOOSE], "turns {turns:?}");
-        assert!(cut(&world) != before, "turns {turns:?}: the places go along");
+        assert!(
+            cut(&world) != before,
+            "turns {turns:?}: the places go along"
+        );
         a_second_move_asks_and_takes_nothing_along(&world, &mut h, 100.0);
     }
 }

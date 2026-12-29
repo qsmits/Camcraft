@@ -17,17 +17,47 @@ fn bool_choices() -> Vec<String> {
 /// The trunnion fields of the rotary `name` at `at`. `offset` is measured
 /// from a parent rotary, so it is a field only under one - or wherever
 /// the file states it, so that it can be cleared.
-pub(super) fn rotary_fields(g: &mut Grid<'_>, name: &str, at: &str, under_rotary: bool, part: &Value) {
+pub(super) fn rotary_fields(
+    g: &mut Grid<'_>,
+    name: &str,
+    at: &str,
+    under_rotary: bool,
+    part: &Value,
+) {
     let rk = |key: &str| [format!("{name} {key}")];
-    g.add(format!("{name} pivot"), format!("{name}.pivot (x, y, z)"), format!("{at}/pivot"), FieldKind::Vector3, &rk("pivot"));
+    g.add(
+        format!("{name} pivot"),
+        format!("{name}.pivot (x, y, z)"),
+        format!("{at}/pivot"),
+        FieldKind::Vector3,
+        &rk("pivot"),
+    );
     if under_rotary || part.get("offset").is_some() {
         let key = format!("{name}.offset (x, y, z from the parent rotary)");
-        g.add(format!("{name} offset"), key, format!("{at}/offset"), FieldKind::Vector3, &rk("offset"));
+        g.add(
+            format!("{name} offset"),
+            key,
+            format!("{at}/offset"),
+            FieldKind::Vector3,
+            &rk("offset"),
+        );
     }
     let key = format!("{name}.zero_offset (degrees)");
-    g.add(format!("{name} zero offset"), key, format!("{at}/zero_offset"), FieldKind::Number, &rk("zero_offset"));
+    g.add(
+        format!("{name} zero offset"),
+        key,
+        format!("{at}/zero_offset"),
+        FieldKind::Number,
+        &rk("zero_offset"),
+    );
     let key = format!("{name}.rollover (true or false)");
-    g.add(format!("{name} rollover"), key, format!("{at}/rollover"), FieldKind::Bool, &rk("rollover"));
+    g.add(
+        format!("{name} rollover"),
+        key,
+        format!("{at}/rollover"),
+        FieldKind::Bool,
+        &rk("rollover"),
+    );
     if let Some(f) = g.group.fields.last_mut() {
         f.choices = bool_choices();
     }
@@ -40,7 +70,13 @@ pub(super) fn rtcp_field(g: &mut Grid<'_>, any_rotary: bool) {
         return;
     }
     let key = ["controller.rtcp".to_owned()];
-    g.add("Tool-tip control (RTCP)".to_owned(), "controller.rtcp (true or false)".to_owned(), "/controller/rtcp".to_owned(), FieldKind::Bool, &key);
+    g.add(
+        "Tool-tip control (RTCP)".to_owned(),
+        "controller.rtcp (true or false)".to_owned(),
+        "/controller/rtcp".to_owned(),
+        FieldKind::Bool,
+        &key,
+    );
     if let Some(f) = g.group.fields.last_mut() {
         f.choices = bool_choices();
     }

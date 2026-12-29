@@ -53,12 +53,37 @@ pub struct PickKinds {
 }
 
 impl PickKinds {
-    pub const FACES: PickKinds = PickKinds { faces: true, edges: false, points: false, centres: false };
-    pub const EDGES: PickKinds = PickKinds { faces: false, edges: true, points: false, centres: false };
-    pub const POINTS: PickKinds = PickKinds { faces: false, edges: false, points: true, centres: false };
-    pub const CENTRES: PickKinds = PickKinds { faces: false, edges: false, points: false, centres: true };
+    pub const FACES: PickKinds = PickKinds {
+        faces: true,
+        edges: false,
+        points: false,
+        centres: false,
+    };
+    pub const EDGES: PickKinds = PickKinds {
+        faces: false,
+        edges: true,
+        points: false,
+        centres: false,
+    };
+    pub const POINTS: PickKinds = PickKinds {
+        faces: false,
+        edges: false,
+        points: true,
+        centres: false,
+    };
+    pub const CENTRES: PickKinds = PickKinds {
+        faces: false,
+        edges: false,
+        points: false,
+        centres: true,
+    };
     /// Faces, edges and points (centres stay opt-in).
-    pub const ALL: PickKinds = PickKinds { faces: true, edges: true, points: true, centres: false };
+    pub const ALL: PickKinds = PickKinds {
+        faces: true,
+        edges: true,
+        points: true,
+        centres: false,
+    };
 }
 
 /// One pick request.
@@ -86,14 +111,24 @@ pub struct PickQuery {
 pub enum PickTarget {
     Point(FeaturePoint),
     /// Index into [`FeatureGraph::arcs`].
-    Centre { arc: usize },
+    Centre {
+        arc: usize,
+    },
     /// Index into `features.edges` (one of [`FeatureGraph::edges`]).
-    Edge { edge: u32 },
+    Edge {
+        edge: u32,
+    },
     /// #1864: a joined chain (closed or open) on a DXF sketch profile.
-    SketchChain { id: crate::geometry::sketch_chains::ChainId },
+    SketchChain {
+        id: crate::geometry::sketch_chains::ChainId,
+    },
     /// The facet the ray hit and the welded face it belongs to (index into
     /// [`FeatureGraph::faces`]), with that face's selection key.
-    Face { facet: usize, face: u32, sel: Option<FeatureSel> },
+    Face {
+        facet: usize,
+        face: u32,
+        sel: Option<FeatureSel>,
+    },
 }
 
 /// A resolved pick.
@@ -132,9 +167,20 @@ impl PickBody {
     /// [`PickBody::new`] whose facets came from known source faces
     /// (#6582): their boundaries are edges too.
     #[must_use]
-    pub fn sourced(name: &str, tris: Arc<[Triangle]>, pose: Location, part: Option<&SourcePartition>) -> PickBody {
+    pub fn sourced(
+        name: &str,
+        tris: Arc<[Triangle]>,
+        pose: Location,
+        part: Option<&SourcePartition>,
+    ) -> PickBody {
         let graph = feature_graph_shared_in(&tris, part);
-        PickBody { name: name.to_string(), tris, graph, pose, stock: false }
+        PickBody {
+            name: name.to_string(),
+            tris,
+            graph,
+            pose,
+            stock: false,
+        }
     }
 }
 
@@ -190,14 +236,28 @@ pub(super) fn segment_near_ray(o: [f64; 3], d: [f64; 3], a: [f64; 3], b: [f64; 3
     let w0 = sub(a, o);
     let (ee, ed) = (dot(e, e), dot(e, d));
     let denom = ee - ed * ed; // |d| = 1
-    let u = if denom > 1e-12 * ee.max(1e-300) { (ed * dot(d, w0) - dot(e, w0)) / denom } else { 0.0 };
-    let u = if u.is_finite() { u.clamp(0.0, 1.0) } else { 0.0 };
+    let u = if denom > 1e-12 * ee.max(1e-300) {
+        (ed * dot(d, w0) - dot(e, w0)) / denom
+    } else {
+        0.0
+    };
+    let u = if u.is_finite() {
+        u.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     along(a, e, u)
 }
 
 /// Does any occluding facet cross the sight segment from `p` (world)
 /// back to the viewer before reaching `p`?
-pub(super) fn occluded(bodies: &[PickBody], own: usize, ray: &PickRay, d: [f64; 3], p: [f64; 3]) -> bool {
+pub(super) fn occluded(
+    bodies: &[PickBody],
+    own: usize,
+    ray: &PickRay,
+    d: [f64; 3],
+    p: [f64; 3],
+) -> bool {
     let eye = match ray.projection {
         Projection::Perspective => ray.origin,
         Projection::Ortho => along(p, d, -dot(sub(p, ray.origin), d)),
@@ -208,14 +268,19 @@ pub(super) fn occluded(bodies: &[PickBody], own: usize, ray: &PickRay, d: [f64; 
         return false; // the eye sits on the point: nothing in between
     }
     let cut = 1.0 - sight_tol(len) / len; // t along the segment: 1 is at p
-    bodies.iter().enumerate().filter(|(i, b)| !b.stock || *i == own).any(|(_, b)| {
-        let e_l = transform_inverse_point(p3(eye), b.pose.pos, b.pose.rot);
-        let p_l = transform_inverse_point(p3(p), b.pose.pos, b.pose.rot);
-        let dir = p_l - e_l;
-        e_l.is_finite()
-            && dir.is_finite()
-            && ray_index::facets(&b.tris, e_l, dir).any(|(_, t)| ray_triangle(*t, e_l, dir).is_some_and(|hit| hit < cut))
-    })
+    bodies
+        .iter()
+        .enumerate()
+        .filter(|(i, b)| !b.stock || *i == own)
+        .any(|(_, b)| {
+            let e_l = transform_inverse_point(p3(eye), b.pose.pos, b.pose.rot);
+            let p_l = transform_inverse_point(p3(p), b.pose.pos, b.pose.rot);
+            let dir = p_l - e_l;
+            e_l.is_finite()
+                && dir.is_finite()
+                && ray_index::facets(&b.tris, e_l, dir)
+                    .any(|(_, t)| ray_triangle(*t, e_l, dir).is_some_and(|hit| hit < cut))
+        })
 }
 
 /// At most this many samples of a round edge pay for a sight ray.
@@ -225,13 +290,25 @@ const ARC_SAMPLES: usize = 8;
 /// [`ARC_SAMPLES`] spread around the run) in sight? A hidden rim offers no
 /// centre unless the caller picks through.
 fn arc_seen(bodies: &[PickBody], own: usize, arc: usize, ray: &PickRay, d: [f64; 3]) -> bool {
-    let Some(b) = bodies.get(own) else { return false };
-    let Some(a) = b.graph.arcs.get(arc) else { return false };
+    let Some(b) = bodies.get(own) else {
+        return false;
+    };
+    let Some(a) = b.graph.arcs.get(arc) else {
+        return false;
+    };
     let step = a.edges.len().div_ceil(ARC_SAMPLES).max(1);
-    a.edges.iter().step_by(step).filter_map(|&e| b.graph.edge_ends(e)).any(|(p, r)| {
-        let mid = [(p[0] + r[0]) * 0.5, (p[1] + r[1]) * 0.5, (p[2] + r[2]) * 0.5];
-        !occluded(bodies, own, ray, d, world_of(b, mid))
-    })
+    a.edges
+        .iter()
+        .step_by(step)
+        .filter_map(|&e| b.graph.edge_ends(e))
+        .any(|(p, r)| {
+            let mid = [
+                (p[0] + r[0]) * 0.5,
+                (p[1] + r[1]) * 0.5,
+                (p[2] + r[2]) * 0.5,
+            ];
+            !occluded(bodies, own, ray, d, world_of(b, mid))
+        })
 }
 
 /// The front-most surface hit: (body, facet, t along the unit ray).
@@ -270,12 +347,20 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
         return None;
     }
     let d = [d0[0] / len, d0[1] / len, d0[2] / len];
-    let radius = if q.radius.is_finite() && q.radius > 0.0 { q.radius } else { 0.0 };
+    let radius = if q.radius.is_finite() && q.radius > 0.0 {
+        q.radius
+    } else {
+        0.0
+    };
     let hit = front_hit(bodies, o, d);
     let surface = hit.map(|(_, _, t)| along(o, d, t));
     // Perspective: one screen-space radius means a world radius growing
     // with depth, anchored at the surface hit.
-    let per_depth = if q.radius_per_depth.is_finite() && q.radius_per_depth > 0.0 { q.radius_per_depth } else { 0.0 };
+    let per_depth = if q.radius_per_depth.is_finite() && q.radius_per_depth > 0.0 {
+        q.radius_per_depth
+    } else {
+        0.0
+    };
     let reach = |depth: f64| match (q.ray.projection, hit) {
         (Projection::Perspective, _) if per_depth > 0.0 => per_depth * depth,
         (Projection::Perspective, Some((_, _, t))) if t > 0.0 => radius * depth / t,
@@ -295,7 +380,9 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
             }
         }
         if q.kinds.centres {
-            for (k, a) in ray_index::features(b, o, d, &reach, 1).filter_map(|i| g.arcs.get(i).map(|a| (i, a))) {
+            for (k, a) in ray_index::features(b, o, d, &reach, 1)
+                .filter_map(|i| g.arcs.get(i).map(|a| (i, a)))
+            {
                 let w = world_of(b, a.centre);
                 if let Some((depth, perp)) = keep(w) {
                     tiers[1].push((perp, depth, bi, PickTarget::Centre { arc: k }, w));
@@ -304,7 +391,9 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
         }
         if q.kinds.edges {
             for &ei in ray_index::features(b, o, d, &reach, 2).filter_map(|i| g.edges.get(i)) {
-                let Some((a, z)) = g.edge_ends(ei) else { continue };
+                let Some((a, z)) = g.edge_ends(ei) else {
+                    continue;
+                };
                 let w = segment_near_ray(o, d, world_of(b, a), world_of(b, z));
                 if let Some((depth, perp)) = keep(w) {
                     tiers[2].push((perp, depth, bi, PickTarget::Edge { edge: ei }, w));
@@ -318,7 +407,11 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
         // only the winners pay for the occlusion test.
         let nm = |perp: f64| (perp * 1e6).round();
         tier.sort_by(|a, b| nm(a.0).total_cmp(&nm(b.0)).then(a.1.total_cmp(&b.1)));
-        let tries = if q.through { usize::MAX } else { OCCLUSION_TRIES };
+        let tries = if q.through {
+            usize::MAX
+        } else {
+            OCCLUSION_TRIES
+        };
         let seen = |c: &Cand| match c.3 {
             // A centre floats in the air of its hole: it is offered when
             // its round EDGE is in sight (#692), not by its own position.
@@ -328,7 +421,12 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
         let found = tier.into_iter().take(tries).find(|c| q.through || seen(c));
         if let Some((_, _, bi, target, at)) = found {
             let entity = bodies.get(bi)?.name.clone();
-            return Some(FeaturePick { entity, target, at, surface });
+            return Some(FeaturePick {
+                entity,
+                target,
+                at,
+                surface,
+            });
         }
     }
     if !q.kinds.faces {
@@ -338,7 +436,12 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
     let b = bodies.get(bi)?;
     let face = *b.graph.face_of_facet.get(facet)?;
     let sel = b.graph.faces.get(face as usize)?.sel.clone();
-    Some(FeaturePick { entity: b.name.clone(), target: PickTarget::Face { facet, face, sel }, at: surface?, surface })
+    Some(FeaturePick {
+        entity: b.name.clone(),
+        target: PickTarget::Face { facet, face, sel },
+        at: surface?,
+        surface,
+    })
 }
 
 /// The world's pickable bodies - what the viewport draws: every named
@@ -347,7 +450,8 @@ pub fn pick_bodies(bodies: &[PickBody], q: &PickQuery) -> Option<FeaturePick> {
 /// setup's stock stands in the viewport), each at its view pose (#326).
 #[must_use]
 pub fn pick_bodies_of(world: &World, skip: impl Fn(&str) -> bool) -> Vec<PickBody> {
-    let shown_stock = crate::setup::stock_entity_name(world, crate::setup::active(world).as_deref());
+    let shown_stock =
+        crate::setup::stock_entity_name(world, crate::setup::active(world).as_deref());
     let mut out = Vec::new();
     for (name, entity) in model::named_entities(world) {
         if skip(&name) {
@@ -357,7 +461,9 @@ pub fn pick_bodies_of(world: &World, skip: impl Fn(&str) -> bool) -> Vec<PickBod
         if stock && name != shown_stock {
             continue;
         }
-        let Some(tris) = model::facets_of(world, &entity) else { continue };
+        let Some(tris) = model::facets_of(world, &entity) else {
+            continue;
+        };
         let pose = crate::setup_align::view_pose(world, &entity).unwrap_or_default();
         let part = super::source_partition(world, &entity);
         let mut body = PickBody::sourced(&name, tris, pose, part.as_ref());
@@ -369,7 +475,11 @@ pub fn pick_bodies_of(world: &World, skip: impl Fn(&str) -> bool) -> Vec<PickBod
 
 /// The app-wide pick: [`pick_bodies`] over the world's entities plus DXF sketch curves.
 #[must_use]
-pub fn pick_feature(world: &World, q: &PickQuery, skip: impl Fn(&str) -> bool) -> Option<FeaturePick> {
+pub fn pick_feature(
+    world: &World,
+    q: &PickQuery,
+    skip: impl Fn(&str) -> bool,
+) -> Option<FeaturePick> {
     let bodies = pick_bodies_of(world, &skip);
     let body_pick = pick_bodies(&bodies, q);
     let (o, d0) = (q.ray.origin, q.ray.dir);
@@ -380,14 +490,24 @@ pub fn pick_feature(world: &World, q: &PickQuery, skip: impl Fn(&str) -> bool) -
     let d = [d0[0] / len, d0[1] / len, d0[2] / len];
     let hit = front_hit(&bodies, o, d);
     let surface = hit.map(|(_, _, t)| along(o, d, t));
-    let radius = if q.radius.is_finite() && q.radius > 0.0 { q.radius } else { 0.0 };
-    let per_depth = if q.radius_per_depth.is_finite() && q.radius_per_depth > 0.0 { q.radius_per_depth } else { 0.0 };
+    let radius = if q.radius.is_finite() && q.radius > 0.0 {
+        q.radius
+    } else {
+        0.0
+    };
+    let per_depth = if q.radius_per_depth.is_finite() && q.radius_per_depth > 0.0 {
+        q.radius_per_depth
+    } else {
+        0.0
+    };
     let reach = |depth: f64| match (q.ray.projection, hit) {
         (Projection::Perspective, _) if per_depth > 0.0 => per_depth * depth,
         (Projection::Perspective, Some((_, _, t))) if t > 0.0 => radius * depth / t,
         _ => radius,
     };
-    let Some(sketch_cand) = super::sketch_pick::pick_sketches(world, &bodies, q, d, surface, reach, &skip) else {
+    let Some(sketch_cand) =
+        super::sketch_pick::pick_sketches(world, &bodies, q, d, surface, reach, &skip)
+    else {
         return body_pick;
     };
     match &body_pick {

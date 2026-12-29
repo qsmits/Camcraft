@@ -22,8 +22,8 @@
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
-use crate::sinker::{check, SinkerParams, ON_FLOOR};
-use crate::sinker_wear::{burn_compensated, deepest_tip, SinkerWear};
+use crate::sinker::{ON_FLOOR, SinkerParams, check};
+use crate::sinker_wear::{SinkerWear, burn_compensated, deepest_tip};
 
 /// Slack under which an amount counts as "at" the allowance, mm.
 const AT_ALLOWANCE: f64 = 1e-9;
@@ -116,7 +116,9 @@ pub fn allowance(s: &SideBurn, gap: f64) -> Result<f64, String> {
         return Err(why);
     }
     if !(gap.is_finite() && gap >= 0.0) {
-        return Err(format!("sinker side burn: the condition's spark gap {gap} is not finite and non-negative"));
+        return Err(format!(
+            "sinker side burn: the condition's spark gap {gap} is not finite and non-negative"
+        ));
     }
     if gap > s.undersize + AT_ALLOWANCE {
         return Err(format!(
@@ -186,7 +188,11 @@ pub fn side_burn(p: &SinkerParams, s: &SideBurn) -> Result<Toolpath, GenError> {
 ///
 /// # Errors
 /// [`side_burn`]'s refusals and `sinker_wear::burn_compensated`'s.
-pub fn side_burn_worn(p: &SinkerParams, s: &SideBurn, w: &SinkerWear) -> Result<Toolpath, GenError> {
+pub fn side_burn_worn(
+    p: &SinkerParams,
+    s: &SideBurn,
+    w: &SinkerWear,
+) -> Result<Toolpath, GenError> {
     // Uncompensated, or an orbit (which `side_burn` refuses by name).
     if (w.comp.is_none() && w.layer.is_none()) || p.orbit.is_some() {
         return side_burn(p, s);
@@ -196,7 +202,12 @@ pub fn side_burn_worn(p: &SinkerParams, s: &SideBurn, w: &SinkerWear) -> Result<
     let plunge = burn_compensated(p, w)?;
     let rate = w.comp.as_ref().map_or(0.0, |c| c.rate);
     let deepest = deepest_tip(p, rate);
-    let tip = plunge.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).next_back();
+    let tip = plunge
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to.z)
+        .next_back();
     let Some(tip) = tip.filter(|t| t.is_finite() && *t >= deepest - ON_FLOOR) else {
         return Err(GenError::Invalid(format!(
             "sinker side burn: the compensated plunge reaches no tip at or above the compensated floor Z {deepest:.3}"
@@ -207,7 +218,11 @@ pub fn side_burn_worn(p: &SinkerParams, s: &SideBurn, w: &SinkerWear) -> Result<
     for m in plunge.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
         b.push(MoveKind::Feed, m.to, m.feed);
     }
-    b.push(MoveKind::Feed, Point3::new(p.x + ux * s.amount, p.y + uy * s.amount, tip), Some(p.feed));
+    b.push(
+        MoveKind::Feed,
+        Point3::new(p.x + ux * s.amount, p.y + uy * s.amount, tip),
+        Some(p.feed),
+    );
     b.push(MoveKind::Feed, Point3::new(p.x, p.y, tip), Some(p.feed));
     b.push(MoveKind::Rapid, Point3::new(p.x, p.y, p.approach_z), None);
     for n in &plunge.notes {
@@ -249,44 +264,99 @@ mod tests {
     #[test]
     fn sinker_side_moves_along_its_axis_by_the_amount_and_back() {
         for d in SideDirection::ALL {
-            let s = SideBurn { direction: d, amount: 0.15, undersize: 0.2 };
+            let s = SideBurn {
+                direction: d,
+                amount: 0.15,
+                undersize: 0.2,
+            };
             let path = side_burn(&params(), &s).expect("burns");
-            let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+            let feeds: Vec<_> = path
+                .moves
+                .iter()
+                .filter(|m| m.kind == MoveKind::Feed)
+                .collect();
             assert_eq!(feeds.len(), 3, "{d:?}: plunge, out, back");
             let (ux, uy) = d.unit();
-            assert_eq!((feeds[1].to.x, feeds[1].to.y, feeds[1].to.z), (ux * 0.15, uy * 0.15, 14.05));
+            assert_eq!(
+                (feeds[1].to.x, feeds[1].to.y, feeds[1].to.z),
+                (ux * 0.15, uy * 0.15, 14.05)
+            );
             assert_eq!((feeds[2].to.x, feeds[2].to.y), (0.0, 0.0));
-            assert_eq!(path.moves.last().map(|m| (m.kind, m.to.z)), Some((MoveKind::Rapid, 25.0)));
+            assert_eq!(
+                path.moves.last().map(|m| (m.kind, m.to.z)),
+                Some((MoveKind::Rapid, 25.0))
+            );
         }
     }
 
     #[test]
     fn sinker_side_refuses_past_the_allowance_by_name() {
         let p = params();
-        let s = SideBurn { direction: SideDirection::MinusY, amount: 0.16, undersize: 0.2 };
+        let s = SideBurn {
+            direction: SideDirection::MinusY,
+            amount: 0.16,
+            undersize: 0.2,
+        };
         let e = side_burn(&p, &s).expect_err("past the allowance");
-        assert!(e.to_string().contains("toward -Y burns into the part - the side's allowance is 0.150"), "{e}");
+        assert!(
+            e.to_string()
+                .contains("toward -Y burns into the part - the side's allowance is 0.150"),
+            "{e}"
+        );
         let at = SideBurn { amount: 0.15, ..s };
-        assert!(side_burn(&p, &at).is_ok(), "exactly the allowance is admitted");
-        let thin = SideBurn { undersize: 0.04, amount: 0.01, ..s };
+        assert!(
+            side_burn(&p, &at).is_ok(),
+            "exactly the allowance is admitted"
+        );
+        let thin = SideBurn {
+            undersize: 0.04,
+            amount: 0.01,
+            ..s
+        };
         let e = side_burn(&p, &thin).expect_err("gap past the undersize");
-        assert!(e.to_string().contains("exceeds the electrode undersize 0.040"), "{e}");
+        assert!(
+            e.to_string()
+                .contains("exceeds the electrode undersize 0.040"),
+            "{e}"
+        );
         for amount in [0.0, -0.1, f64::NAN, f64::INFINITY] {
             let e = side_burn(&p, &SideBurn { amount, ..s }).expect_err("no amount");
             assert!(e.to_string().contains("moves no wall"), "{amount}: {e}");
         }
-        let orbit = crate::sinker_orbit::Orbit { kind: crate::sinker_orbit::OrbitKind::Circular, radius: 0.1, vectors: 4, turns: 1 };
-        let e = side_burn(&SinkerParams { orbit: Some(orbit), ..p }, &at).expect_err("an orbit");
+        let orbit = crate::sinker_orbit::Orbit {
+            kind: crate::sinker_orbit::OrbitKind::Circular,
+            radius: 0.1,
+            vectors: 4,
+            turns: 1,
+        };
+        let e = side_burn(
+            &SinkerParams {
+                orbit: Some(orbit),
+                ..p
+            },
+            &at,
+        )
+        .expect_err("an orbit");
         assert!(e.to_string().contains("takes no orbit"), "{e}");
     }
 
     fn worn(rate: f64, layer: Option<f64>) -> SinkerWear {
-        SinkerWear { comp: Some(crate::sinker_wear::WearComp { rate, from: "test".into() }), layer }
+        SinkerWear {
+            comp: Some(crate::sinker_wear::WearComp {
+                rate,
+                from: "test".into(),
+            }),
+            layer,
+        }
     }
 
     #[test]
     fn sinker_side_worn_off_is_the_plain_side_burn() {
-        let s = SideBurn { direction: SideDirection::PlusY, amount: 0.15, undersize: 0.2 };
+        let s = SideBurn {
+            direction: SideDirection::PlusY,
+            amount: 0.15,
+            undersize: 0.2,
+        };
         let off = side_burn_worn(&params(), &s, &SinkerWear::default()).expect("burns");
         let plain = side_burn(&params(), &s).expect("burns");
         assert_eq!((off.moves, off.notes), (plain.moves, plain.notes));
@@ -295,9 +365,17 @@ mod tests {
     #[test]
     fn sinker_side_worn_plunges_in_compensated_layers_and_moves_at_the_deepest_tip() {
         let p = params();
-        let s = SideBurn { direction: SideDirection::PlusX, amount: 0.15, undersize: 0.2 };
+        let s = SideBurn {
+            direction: SideDirection::PlusX,
+            amount: 0.15,
+            undersize: 0.2,
+        };
         let path = side_burn_worn(&p, &s, &worn(0.02, Some(2.0))).expect("burns");
-        let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+        let feeds: Vec<_> = path
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .collect();
         // Layers at 2, 4, 6 below the top, each deepened by 0.02 per mm
         // burned; then out and back at the last layer's tip.
         let want = [18.05 - 0.04, 16.05 - 0.08, 14.05 - 0.12];
@@ -311,19 +389,47 @@ mod tests {
         // No move below the compensated floor; the worn face rides the
         // floor one gap up through the lateral move.
         assert!(path.moves.iter().all(|m| m.to.z >= deepest - 1e-9));
-        assert!((crate::sinker_wear::worn_tip(feeds[3].to.z, 20.0, 0.05, 0.02) - 14.05).abs() < 1e-9);
-        assert_eq!(path.moves.last().map(|m| (m.kind, m.to.z)), Some((MoveKind::Rapid, 25.0)));
-        assert!(path.notes.iter().any(|n| n.contains("compensated in Z at 0.0200")), "{:?}", path.notes);
+        assert!(
+            (crate::sinker_wear::worn_tip(feeds[3].to.z, 20.0, 0.05, 0.02) - 14.05).abs() < 1e-9
+        );
+        assert_eq!(
+            path.moves.last().map(|m| (m.kind, m.to.z)),
+            Some((MoveKind::Rapid, 25.0))
+        );
+        assert!(
+            path.notes
+                .iter()
+                .any(|n| n.contains("compensated in Z at 0.0200")),
+            "{:?}",
+            path.notes
+        );
         // A layer step alone layers the plunge without compensation.
-        let layered = side_burn_worn(&p, &s, &SinkerWear { comp: None, layer: Some(3.0) }).expect("burns");
-        let z: Vec<_> = layered.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
+        let layered = side_burn_worn(
+            &p,
+            &s,
+            &SinkerWear {
+                comp: None,
+                layer: Some(3.0),
+            },
+        )
+        .expect("burns");
+        let z: Vec<_> = layered
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .map(|m| m.to.z)
+            .collect();
         assert_eq!(z, [17.05, 14.05, 14.05, 14.05]);
     }
 
     #[test]
     fn sinker_side_worn_keeps_every_refusal_by_name() {
         let p = params();
-        let s = SideBurn { direction: SideDirection::MinusX, amount: 0.16, undersize: 0.2 };
+        let s = SideBurn {
+            direction: SideDirection::MinusX,
+            amount: 0.16,
+            undersize: 0.2,
+        };
         let e = side_burn_worn(&p, &s, &worn(0.02, None)).expect_err("past the allowance");
         assert!(e.to_string().contains("burns into the part"), "{e}");
         let at = SideBurn { amount: 0.15, ..s };
@@ -331,13 +437,37 @@ mod tests {
             let e = side_burn_worn(&p, &at, &worn(r, None)).expect_err("rate");
             assert!(e.to_string().contains("not an axial wear rate"), "{r}: {e}");
         }
-        let e = side_burn_worn(&p, &at, &SinkerWear { comp: None, layer: Some(0.0) }).expect_err("step");
+        let e = side_burn_worn(
+            &p,
+            &at,
+            &SinkerWear {
+                comp: None,
+                layer: Some(0.0),
+            },
+        )
+        .expect_err("step");
         assert!(e.to_string().contains("layer step"), "{e}");
-        let short = SinkerParams { electrode_len: 6.0, ..p };
+        let short = SinkerParams {
+            electrode_len: 6.0,
+            ..p
+        };
         let e = side_burn_worn(&short, &at, &worn(0.05, None)).expect_err("holder");
         assert!(e.to_string().contains("with wear compensation"), "{e}");
-        let orbit = crate::sinker_orbit::Orbit { kind: crate::sinker_orbit::OrbitKind::Circular, radius: 0.1, vectors: 4, turns: 1 };
-        let e = side_burn_worn(&SinkerParams { orbit: Some(orbit), ..p }, &at, &worn(0.02, None)).expect_err("orbit");
+        let orbit = crate::sinker_orbit::Orbit {
+            kind: crate::sinker_orbit::OrbitKind::Circular,
+            radius: 0.1,
+            vectors: 4,
+            turns: 1,
+        };
+        let e = side_burn_worn(
+            &SinkerParams {
+                orbit: Some(orbit),
+                ..p
+            },
+            &at,
+            &worn(0.02, None),
+        )
+        .expect_err("orbit");
         assert!(e.to_string().contains("takes no orbit"), "{e}");
     }
 }

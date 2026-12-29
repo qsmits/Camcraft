@@ -20,7 +20,11 @@ pub fn idle_timeout_from(args: &[String], env: Option<&str>) -> Result<Duration,
         }
     });
     let text = match flag {
-        Some(None) => return Err(format!("{FLAG} needs non-negative whole seconds (0 disables idle expiry)")),
+        Some(None) => {
+            return Err(format!(
+                "{FLAG} needs non-negative whole seconds (0 disables idle expiry)"
+            ));
+        }
         Some(Some(v)) => v,
         None => match env.map(str::trim).filter(|v| !v.is_empty()) {
             Some(v) => v,

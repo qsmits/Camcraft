@@ -83,10 +83,20 @@ pub(super) fn assert_case_layout(case: &CatalogCase) {
     );
     // #2856: a refusal case records its refusal lines, not a program.
     let refused = super::refusal::expects_refusal(&case.dir);
-    let result = if refused { "refusal.txt".to_owned() } else { format!("{}.nc", case.name) };
+    let result = if refused {
+        "refusal.txt".to_owned()
+    } else {
+        format!("{}.nc", case.name)
+    };
     if refused {
         let nc = case.dir.join(format!("{}.nc", case.name));
-        assert!(!nc.exists(), "{}/{}: a refusal case has no {}", case.family, case.name, nc.display());
+        assert!(
+            !nc.exists(),
+            "{}/{}: a refusal case has no {}",
+            case.family,
+            case.name,
+            nc.display()
+        );
     }
     for req in [
         "build.camscript".to_owned(),
@@ -292,7 +302,7 @@ pub(super) fn rebuild(case: &CatalogCase) {
 // original payload, so a failed case is not reported as a timeout.
 pub(super) fn within(label: &str, budget: std::time::Duration, f: impl FnOnce() + Send + 'static) {
     use std::io::Write;
-    use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+    use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
     let start = std::time::Instant::now();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -308,16 +318,14 @@ pub(super) fn within(label: &str, budget: std::time::Duration, f: impl FnOnce() 
     match result {
         Ok(Ok(())) => {}
         Ok(Err(payload)) => resume_unwind(payload),
-        Err(_) => panic!("{label}: did not finish within {budget:?}; move this case to app heavy: example_catalog or reduce its model"),
+        Err(_) => panic!(
+            "{label}: did not finish within {budget:?}; move this case to app heavy: example_catalog or reduce its model"
+        ),
     }
 }
 
 // The full timing line of one case, with its newline, for one stderr write.
-fn timing_line(
-    label: &str,
-    elapsed: std::time::Duration,
-    budget: std::time::Duration,
-) -> String {
+fn timing_line(label: &str, elapsed: std::time::Duration, budget: std::time::Duration) -> String {
     format!(
         "catalog {label} elapsed={:.3}s budget={:.3}s\n",
         elapsed.as_secs_f64(),

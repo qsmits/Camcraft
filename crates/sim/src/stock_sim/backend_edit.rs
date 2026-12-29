@@ -20,8 +20,8 @@
 //!   no field meaning short of a solid union, so the field arm refuses
 //!   `set_tops` by name rather than pretend.
 
-use super::backend::{named_op, spanning_flank, Stock};
-use super::cut::{first_posed, POSED_REFUSAL};
+use super::backend::{Stock, named_op, spanning_flank};
+use super::cut::{POSED_REFUSAL, first_posed};
 use super::field_cut::SdfTool;
 use super::kernel::StockError;
 
@@ -30,8 +30,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 /// The field arm's refusal of a column-top rewrite, said once.
-pub const SET_TOPS_FIELD_REFUSAL: &str =
-    "column tops are rewritten on the column arm only - the field arm takes material as a solid, not as heights";
+pub const SET_TOPS_FIELD_REFUSAL: &str = "column tops are rewritten on the column arm only - the field arm takes material as a solid, not as heights";
 
 impl Stock {
     /// Lower the stock by one move of the upright flat tool of radius
@@ -50,8 +49,12 @@ impl Stock {
                 if m.kind == MoveKind::Rapid || !m.is_finite() {
                     return Ok(());
                 }
-                let tool = SdfTool::Flat { r, flank: spanning_flank(f) };
-                f.subtract_batch_fitted(std::slice::from_ref(m), &tool, chord_tol).map_err(|e| named_op(0, e))
+                let tool = SdfTool::Flat {
+                    r,
+                    flank: spanning_flank(f),
+                };
+                f.subtract_batch_fitted(std::slice::from_ref(m), &tool, chord_tol)
+                    .map_err(|e| named_op(0, e))
             }
         }
     }
@@ -59,7 +62,13 @@ impl Stock {
     /// [`Stock::subtract_flat`] for a tool with the corner radius `c`
     /// (#4967): a bull nose, and a ball at `c = r`. The moves carry tip
     /// positions. A `c` that is not over 0 is the flat call.
-    pub fn subtract_tip(&mut self, m: &Move, r: f64, c: f64, chord_tol: f64) -> Result<(), StockError> {
+    pub fn subtract_tip(
+        &mut self,
+        m: &Move,
+        r: f64,
+        c: f64,
+        chord_tol: f64,
+    ) -> Result<(), StockError> {
         if c.is_nan() || c <= 0.0 || r.is_nan() || r <= 0.0 {
             return self.subtract_flat(m, r, chord_tol);
         }
@@ -80,8 +89,13 @@ impl Stock {
                     return Ok(());
                 }
                 let corner = c.min(r);
-                let tool = SdfTool::BullNose { r, corner, flank: spanning_flank(f).max(corner) };
-                f.subtract_batch_fitted(std::slice::from_ref(m), &tool, chord_tol).map_err(|e| named_op(0, e))
+                let tool = SdfTool::BullNose {
+                    r,
+                    corner,
+                    flank: spanning_flank(f).max(corner),
+                };
+                f.subtract_batch_fitted(std::slice::from_ref(m), &tool, chord_tol)
+                    .map_err(|e| named_op(0, e))
             }
         }
     }
@@ -100,7 +114,10 @@ impl Stock {
                     return Ok(());
                 }
                 let chord_tol = (f.cell() * 0.25).max(1e-9);
-                let tool = SdfTool::Flat { r, flank: spanning_flank(f) };
+                let tool = SdfTool::Flat {
+                    r,
+                    flank: spanning_flank(f),
+                };
                 f.subtract_batch_fitted(&[Move::new(MoveKind::Feed, a, b, None)], &tool, chord_tol)
             }
         }
@@ -111,7 +128,10 @@ impl Stock {
     /// at `z` now. A column whose answer is its current top is left
     /// untouched (no tile is split for it). Column arm only - see
     /// [`SET_TOPS_FIELD_REFUSAL`].
-    pub fn set_tops(&mut self, mut top: impl FnMut(usize, Point2, f64) -> f64) -> Result<(), StockError> {
+    pub fn set_tops(
+        &mut self,
+        mut top: impl FnMut(usize, Point2, f64) -> f64,
+    ) -> Result<(), StockError> {
         match self {
             Stock::Column(d) => {
                 for iy in 0..d.ny {

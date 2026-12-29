@@ -41,7 +41,9 @@ pub fn feature_names_of(world: &World, entity: &Entity) -> Option<Arc<FeatureNam
     let rev = model::rev_of(world, entity);
     let key = Arc::downgrade(&tris);
     if let Some(hit) = view
-        .try_get::<&FeatureNamesMemo>(|m| (m.rev == rev && m.tris.ptr_eq(&key)).then(|| m.table.clone()))
+        .try_get::<&FeatureNamesMemo>(|m| {
+            (m.rev == rev && m.tris.ptr_eq(&key)).then(|| m.table.clone())
+        })
         .flatten()
     {
         return Some(hit);
@@ -85,7 +87,10 @@ pub fn feature_name_on(world: &World, entity: &Entity, sel: &FeatureSel) -> Opti
         return crate::sketch::sketch_of(world, entity).and_then(|s| {
             s.data.layers().iter().any(|l| l == layer).then(|| {
                 let n = s.data.chains().by_layer(layer).len();
-                format!("Layer '{layer}' ({n} chain{})", if n == 1 { "" } else { "s" })
+                format!(
+                    "Layer '{layer}' ({n} chain{})",
+                    if n == 1 { "" } else { "s" }
+                )
             })
         });
     }
@@ -94,7 +99,11 @@ pub fn feature_name_on(world: &World, entity: &Entity, sel: &FeatureSel) -> Opti
             let chains = s.data.chains();
             let c = chains.find(*id)?;
             let idx = chains.index_of(*id).unwrap_or(1);
-            let kind = if c.is_closed() { "Closed loop" } else { "Open chain" };
+            let kind = if c.is_closed() {
+                "Closed loop"
+            } else {
+                "Open chain"
+            };
             Some(format!("{kind} {idx} ({})", c.layer()))
         });
     }
@@ -189,11 +198,20 @@ mod tests {
     #[test]
     fn feature_names_cache_once_per_revision_for_model_and_stock() {
         let world = new_world();
-        ImportModel::from_mesh("box", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))).apply(&world);
-        ImportModel::from_mesh("cyl", cylinder(20.0, 10.0, 16)).apply(&world);
-        SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, Location::default())
-            .expect("stock")
+        ImportModel::from_mesh("box", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)))
             .apply(&world);
+        ImportModel::from_mesh("cyl", cylinder(20.0, 10.0, 16)).apply(&world);
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 20.0,
+                dy: 20.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock")
+        .apply(&world);
 
         let box_e = model::find_by_name(&world, "box").expect("box");
         let cyl_e = model::find_by_name(&world, "cyl").expect("cyl");
@@ -204,24 +222,58 @@ mod tests {
         let b1 = name_builds();
         assert_eq!(b1 - b0, 1, "first read builds once");
         let t_box_again = feature_names_of(&world, &box_e).expect("cached box names");
-        assert_eq!(name_builds(), b1, "repeated reads hit cache without rebuilding");
+        assert_eq!(
+            name_builds(),
+            b1,
+            "repeated reads hit cache without rebuilding"
+        );
         assert_eq!(t_box, t_box_again);
 
         let cyl_f = model::features_of(&world, &cyl_e).expect("cyl features");
-        let cyl_patch = crate::geometry::feature::patches(&cyl_f).into_iter().next().expect("patch");
-        let cyl_label = geo_label(&world, &GeoSel { entity: "cyl".into(), feature: FeatureSel::Patch(cyl_patch.id) });
+        let cyl_patch = crate::geometry::feature::patches(&cyl_f)
+            .into_iter()
+            .next()
+            .expect("patch");
+        let cyl_label = geo_label(
+            &world,
+            &GeoSel {
+                entity: "cyl".into(),
+                feature: FeatureSel::Patch(cyl_patch.id),
+            },
+        );
         assert_eq!(cyl_label, "Cylinder 1 of 'cyl'");
 
         let stock_f = model::features_of(&world, &stock_e).expect("stock features");
-        let stock_label = geo_label(&world, &GeoSel { entity: "Stock".into(), feature: FeatureSel::Face(stock_f.faces[0].id) });
-        assert!(stock_label.starts_with("Face ") && stock_label.ends_with(" of 'Stock'"), "{stock_label}");
+        let stock_label = geo_label(
+            &world,
+            &GeoSel {
+                entity: "Stock".into(),
+                feature: FeatureSel::Face(stock_f.faces[0].id),
+            },
+        );
+        assert!(
+            stock_label.starts_with("Face ") && stock_label.ends_with(" of 'Stock'"),
+            "{stock_label}"
+        );
 
         // Landing updated geometry invalidates memo and rebuilds once.
         let builds_before_update = name_builds();
-        model::set_facets(&world, &box_e, cube(Point3::ZERO, Point3::new(30.0, 10.0, 5.0)).facets);
+        model::set_facets(
+            &world,
+            &box_e,
+            cube(Point3::ZERO, Point3::new(30.0, 10.0, 5.0)).facets,
+        );
         let _t_box_updated = feature_names_of(&world, &box_e).expect("updated box names");
-        assert_eq!(name_builds() - builds_before_update, 1, "mesh change rebuilds once");
+        assert_eq!(
+            name_builds() - builds_before_update,
+            1,
+            "mesh change rebuilds once"
+        );
         let _t_box_updated2 = feature_names_of(&world, &box_e).expect("cached updated names");
-        assert_eq!(name_builds() - builds_before_update, 1, "subsequent read hits updated cache");
+        assert_eq!(
+            name_builds() - builds_before_update,
+            1,
+            "subsequent read hits updated cache"
+        );
     }
 }

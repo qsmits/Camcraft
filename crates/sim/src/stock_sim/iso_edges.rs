@@ -24,12 +24,21 @@ pub fn open_edges(tris: &[Triangle]) -> usize {
 /// however many facets it is on.
 #[must_use]
 pub fn unpaired_edges(tris: &[Triangle]) -> usize {
-    edge_uses(tris).iter().filter(|&(&(a, b), &c)| a == b || c != 2).count()
+    edge_uses(tris)
+        .iter()
+        .filter(|&(&(a, b), &c)| a == b || c != 2)
+        .count()
 }
 
 /// Each edge's facet count, its corners welded on the 1e-9 lattice.
 fn edge_uses(tris: &[Triangle]) -> HashMap<([i64; 3], [i64; 3]), u32> {
-    let key = |p: Point3| [(p.x * 1e9).round() as i64, (p.y * 1e9).round() as i64, (p.z * 1e9).round() as i64];
+    let key = |p: Point3| {
+        [
+            (p.x * 1e9).round() as i64,
+            (p.y * 1e9).round() as i64,
+            (p.z * 1e9).round() as i64,
+        ]
+    };
     let mut count: HashMap<([i64; 3], [i64; 3]), u32> = HashMap::new();
     for t in tris {
         for (a, b) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
@@ -59,12 +68,17 @@ mod tests {
 
     #[test]
     fn a_facet_collapsed_at_the_weld_counts_as_unpaired() {
-        let mut tris = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 1.0)).facets.to_vec();
+        let mut tris = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 1.0))
+            .facets
+            .to_vec();
         // Two facets whose first two corners meet at the weld, their third
         // corners apart: after the weld each is the edge v-v once and its
         // long edge twice, so every edge but v-v is on exactly two facets,
         // and v-v is on two as well. Only the corner-to-itself rule counts it.
-        let (v, w) = (Point3::new(0.5, 0.5, 0.5), Point3::new(0.5 + 1e-12, 0.5, 0.5));
+        let (v, w) = (
+            Point3::new(0.5, 0.5, 0.5),
+            Point3::new(0.5 + 1e-12, 0.5, 0.5),
+        );
         tris.push(Triangle::new(v, w, Point3::new(0.25, 0.5, 0.5)));
         tris.push(Triangle::new(v, w, Point3::new(0.5, 0.25, 0.5)));
         assert_eq!(open_edges(&tris), 0);

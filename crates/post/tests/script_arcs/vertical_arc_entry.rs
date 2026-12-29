@@ -15,8 +15,8 @@
 
 use crate::recorded;
 
-use camcraft_post::cl::{text, ArcPlane, Toolpath};
-use camcraft_post::post::{cnc, dump, engine, Dump};
+use camcraft_post::cl::{ArcPlane, Toolpath, text};
+use camcraft_post::post::{Dump, cnc, dump, engine};
 use std::path::{Path, PathBuf};
 
 /// A recorded contour path of motion's vertical_arc_entry.
@@ -25,11 +25,15 @@ fn path(name: &str) -> Toolpath {
 }
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
+    std::fs::read_to_string(repo(rel))
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))
+        .replace("\r\n", "\n")
 }
 
 fn post(stem: &str, t: &Toolpath) -> String {
@@ -45,7 +49,8 @@ fn post(stem: &str, t: &Toolpath) -> String {
         ..Dump::default()
     };
     let s = cnc::serialize(&dump(t, &d));
-    let mch: serde_json::Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine");
+    let mch: serde_json::Value =
+        serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine");
     let cps = read(&format!("assets/posts/{stem}.cps"));
     let out = engine::run(&cps, &mch, &s).unwrap_or_else(|e| panic!("{stem}: must post: {e}"));
     assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
@@ -65,19 +70,31 @@ fn assert_posts(t: &Toolpath, plane: ArcPlane) {
     for stem in ["fanuc", "haas", "sinumerik", "mazak"] {
         let out = post(stem, t);
         let has = |l: &str, w: &str| l.split(' ').any(|x| x == w);
-        assert!(out.lines().any(|l| has(l, word)), "{stem} states {word}:\n{out}");
-        assert!(!out.lines().any(|l| has(l, other)), "{stem} never {other}:\n{out}");
+        assert!(
+            out.lines().any(|l| has(l, word)),
+            "{stem} states {word}:\n{out}"
+        );
+        assert!(
+            !out.lines().any(|l| has(l, other)),
+            "{stem} never {other}:\n{out}"
+        );
         let blocks = out
             .lines()
             .filter(|l| {
-                let w = |k: char| l.split(' ').any(|x| x.starts_with(k) && x.len() > 1 && x[1..].parse::<f64>().is_ok());
+                let w = |k: char| {
+                    l.split(' ')
+                        .any(|x| x.starts_with(k) && x.len() > 1 && x[1..].parse::<f64>().is_ok())
+                };
                 w(centers.0) && w(centers.1)
             })
             .count();
         assert_eq!(blocks, 2, "{stem}: one {word} arc block per level:\n{out}");
     }
     let hh = post("heidenhain", t);
-    assert!(!hh.contains("G18") && !hh.contains("G19"), "Heidenhain switches no plane:\n{hh}");
+    assert!(
+        !hh.contains("G18") && !hh.contains("G19"),
+        "Heidenhain switches no plane:\n{hh}"
+    );
 }
 
 #[test]
@@ -99,9 +116,17 @@ fn an_oblique_first_cut_stays_chords_and_says_so_once() {
     // The bore turned 30 degrees: the lead runs along no axis, so no
     // G17/G18/G19 names its vertical plane.
     let t = path("vertical_arc_oblique.cl");
-    assert!(t.moves.iter().all(|m| m.arc.is_none_or(|a| a.plane.is_xy())), "no axis-plane arc for an oblique cut");
+    assert!(
+        t.moves
+            .iter()
+            .all(|m| m.arc.is_none_or(|a| a.plane.is_xy())),
+        "no axis-plane arc for an oblique cut"
+    );
     for stem in ["fanuc", "haas", "sinumerik", "mazak", "heidenhain"] {
         let out = post(stem, &t);
-        assert!(!out.contains("G18") && !out.contains("G19"), "{stem}: no vertical plane:\n{out}");
+        assert!(
+            !out.contains("G18") && !out.contains("G19"),
+            "{stem}: no vertical plane:\n{out}"
+        );
     }
 }

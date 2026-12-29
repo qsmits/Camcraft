@@ -11,7 +11,7 @@ use camcraft_app::model;
 use camcraft_app::project;
 use camcraft_app::units::{self, Unit};
 use camcraft_app::world::new_world;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Loads one broken setup over a populated inch world (see `refused_load_keeps_world`).
 fn refused_setup_keeps_world(field: &str, value: Value, why: &str) {
@@ -41,7 +41,11 @@ fn refused_load_keeps_world(entity: Value, name: &str, why: &str) {
     let error = project::open_noted(&world, &text).expect_err(why);
     let error = error.to_string();
     assert!(error.contains(name) && error.contains(why), "{error}");
-    assert_eq!(units::of(&world), Unit::Inches, "a refused load leaves the target world's units");
+    assert_eq!(
+        units::of(&world),
+        Unit::Inches,
+        "a refused load leaves the target world's units"
+    );
     assert_eq!(
         project::save_text(&world).expect("document after refusal"),
         before,
@@ -99,7 +103,11 @@ fn a_bad_sheet_job_keeps_the_world() {
 
 #[test]
 fn a_far_trunnion_pivot_keeps_the_world() {
-    refused_setup_keeps_world("trunnion_pivot", json!([0.0, 0.0, 200000.0]), "trunnion A pivot");
+    refused_setup_keeps_world(
+        "trunnion_pivot",
+        json!([0.0, 0.0, 200000.0]),
+        "trunnion A pivot",
+    );
 }
 
 #[test]
@@ -124,5 +132,9 @@ fn corrupt_probe_results_keep_the_world() {
 
 #[test]
 fn a_far_swing_pivot_keeps_the_world() {
-    refused_setup_keeps_world("wcs_from_pivot", json!([0.0, 0.0, 200000.0]), "from the rotary pivot");
+    refused_setup_keeps_world(
+        "wcs_from_pivot",
+        json!([0.0, 0.0, 200000.0]),
+        "from the rotary pivot",
+    );
 }

@@ -17,7 +17,9 @@
 mod pocket_support;
 
 use camcraft_app::cl::TiltedFrame;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::PocketStrategy;
@@ -31,11 +33,19 @@ use flecs_ecs::prelude::World;
 use pocket_support::block_with_pocket;
 
 fn from_stock(offset: f64) -> Height {
-    Height { reference: HeightReference::TopOfStock, offset }
+    Height {
+        reference: HeightReference::TopOfStock,
+        offset,
+    }
 }
 
 fn tilt(a_deg: f64) -> Tilt {
-    Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] }
+    Tilt {
+        basis_version: 1,
+        a_deg,
+        b_deg: 0.0,
+        origin: [0.0; 3],
+    }
 }
 
 fn frame(a_deg: f64) -> TiltedFrame {
@@ -52,17 +62,40 @@ fn mid_y(a_deg: f64) -> f64 {
 fn bench() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: 70.0 };
-    h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
-    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
-    assert!((tool.flute_len - 15.0).abs() < 1e-9, "the fixture: 15 mm flutes, got {}", tool.flute_len);
-    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
+    let stock = StockShape::Box {
+        dx: 60.0,
+        dy: 60.0,
+        dz: 70.0,
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Default::default()).expect("stock"),
+    );
+    let (_, tool) = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .expect("catalog");
+    assert!(
+        (tool.flute_len - 15.0).abs() < 1e-9,
+        "the fixture: 15 mm flutes, got {}",
+        tool.flute_len
+    );
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
     (world, h)
 }
 
 fn generate(world: &World, h: &mut History, src: SrcRef, params: OpParams) -> Vec<Warning> {
-    h.execute(world, CreateOperation::new(world, "Side", "EM-0600-4FL", src, params).expect("create"));
-    h.execute(world, GenerateOperation::new(world, "Side").expect("generate"));
+    h.execute(
+        world,
+        CreateOperation::new(world, "Side", "EM-0600-4FL", src, params).expect("create"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "Side").expect("generate"),
+    );
     let e = model::find_by_name(world, "Side").expect("op");
     let tp = model::toolpath_of(world, &e).expect("the side op generates");
     assert!(!tp.path.moves.is_empty(), "a path: {:?}", tp.path.notes);
@@ -109,11 +142,19 @@ fn side_pocket_part(a_deg: f64, depth: f64) -> Mesh {
     let block = block_with_pocket(30.0, 35.0, &ring, 60.0 - depth, 60.0);
     let (f, y) = (frame(a_deg), mid_y(a_deg));
     let w = |p: Point3| f.to_world(Point3::new(p.x, p.y + y, p.z - 30.0));
-    Mesh::from_facets(block.facets.iter().map(|t| Triangle::new(w(t.a), w(t.b), w(t.c))).collect())
+    Mesh::from_facets(
+        block
+            .facets
+            .iter()
+            .map(|t| Triangle::new(w(t.a), w(t.b), w(t.c)))
+            .collect(),
+    )
 }
 
 fn pocket(a_deg: f64, depth: f64) -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
         rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
@@ -140,12 +181,22 @@ fn pocket(a_deg: f64, depth: f64) -> OpParams {
 
 fn side_pocket(a_deg: f64, depth: f64) -> Vec<Warning> {
     let (world, mut h) = bench();
-    h.execute(&world, ImportModel::from_mesh("part", side_pocket_part(a_deg, depth)));
-    generate(&world, &mut h, SrcRef::Entity("part".into()), pocket(a_deg, depth))
+    h.execute(
+        &world,
+        ImportModel::from_mesh("part", side_pocket_part(a_deg, depth)),
+    );
+    generate(
+        &world,
+        &mut h,
+        SrcRef::Entity("part".into()),
+        pocket(a_deg, depth),
+    )
 }
 
 fn shank_hits(w: &[Warning]) -> Vec<&Warning> {
-    w.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).collect()
+    w.iter()
+        .filter(|w| matches!(w, Warning::ShankHit { .. }))
+        .collect()
 }
 
 #[test]
@@ -154,7 +205,11 @@ fn a_side_pocket_reads_the_local_stock_cap_not_the_world_top() {
     // 11 mm over the side face. On main the cap read the world top 70.
     for a in [90.0, -90.0] {
         let w = side_pocket(a, 4.0);
-        assert_eq!(shank_hits(&w), Vec::<&Warning>::new(), "A {a}: the shank stands clear of the cap 30: {w:?}");
+        assert_eq!(
+            shank_hits(&w),
+            Vec::<&Warning>::new(),
+            "A {a}: the shank stands clear of the cap 30: {w:?}"
+        );
     }
 }
 
@@ -164,7 +219,10 @@ fn a_shank_that_enters_the_side_face_still_convicts() {
     // under the side face - a real collision with uncut stock.
     for a in [90.0, -90.0] {
         let w = side_pocket(a, 20.0);
-        assert!(!shank_hits(&w).is_empty(), "A {a}: the shank 5 mm into the stock: {w:?}");
+        assert!(
+            !shank_hits(&w).is_empty(),
+            "A {a}: the shank 5 mm into the stock: {w:?}"
+        );
     }
 }
 
@@ -176,6 +234,10 @@ fn a_side_slot_reads_its_clearance_against_the_local_cap() {
     for a in [90.0, -90.0] {
         let (world, mut h) = bench();
         let w = generate(&world, &mut h, SrcRef::Stock, slot(a));
-        assert_eq!(w, Vec::<Warning>::new(), "A {a}: the clearance stands over the cap 30: {w:?}");
+        assert_eq!(
+            w,
+            Vec::<Warning>::new(),
+            "A {a}: the clearance stands over the cap 30: {w:?}"
+        );
     }
 }

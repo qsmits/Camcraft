@@ -5,8 +5,8 @@
 //! Provenance: our own fixtures (a 24-sided pin, a turned box, a tilted
 //! clamp, a clamp far outside the plate).
 
-use super::moves;
 use super::do_not_touch_support::{Client, tmp_dir};
+use super::moves;
 use camcraft_app::cl::MoveKind;
 use serde_json::json;
 use std::path::Path;
@@ -35,8 +35,18 @@ fn box_tris(h: [f64; 3], place: impl Fn([f64; 3]) -> [f64; 3]) -> Vec<Tri> {
             if i & 4 == 0 { -h[2] } else { h[2] },
         ])
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-    quads.iter().flat_map(|q| [[v(q[0]), v(q[1]), v(q[2])], [v(q[0]), v(q[2]), v(q[3])]]).collect()
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    quads
+        .iter()
+        .flat_map(|q| [[v(q[0]), v(q[1]), v(q[2])], [v(q[0]), v(q[2]), v(q[3])]])
+        .collect()
 }
 
 /// An upright pin: `n` sides of radius `r` about the Z axis, Z `0..h`.
@@ -71,15 +81,36 @@ fn turn(p: [f64; 3], axis: usize, deg: f64) -> [f64; 3] {
 /// and a staged Face of the plate to Cut Z 18 by 1 mm (`top`: an explicit
 /// Top Z, or none to stage from the stock top) clear of every face of the
 /// item. Gives the generate status, the verdict and the moves.
-fn staged_face(tag: &str, item: &[Tri], tool: &str, top: Option<f64>) -> (serde_json::Value, serde_json::Value, Vec<camcraft_app::cl::Move>) {
+fn staged_face(
+    tag: &str,
+    item: &[Tri],
+    tool: &str,
+    top: Option<f64>,
+) -> (
+    serde_json::Value,
+    serde_json::Value,
+    Vec<camcraft_app::cl::Move>,
+) {
     let dir = tmp_dir(&format!("staged_{tag}"));
     let (plate_stl, item_stl) = (dir.join("plate.stl"), dir.join("item.stl"));
-    write_stl(&plate_stl, &box_tris([40.0, 40.0, 5.0], |p| [p[0], p[1], p[2] + 5.0]));
+    write_stl(
+        &plate_stl,
+        &box_tris([40.0, 40.0, 5.0], |p| [p[0], p[1], p[2] + 5.0]),
+    );
     write_stl(&item_stl, item);
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": plate_stl.display().to_string(), "name": "plate" }));
-    c.ok("import_model", json!({ "path": item_stl.display().to_string(), "name": "item" }));
-    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 26.0 } }));
+    c.ok(
+        "import_model",
+        json!({ "path": plate_stl.display().to_string(), "name": "plate" }),
+    );
+    c.ok(
+        "import_model",
+        json!({ "path": item_stl.display().to_string(), "name": "item" }),
+    );
+    c.ok(
+        "set_stock",
+        json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 26.0 } }),
+    );
     c.ok("add_tool", json!({ "catalog": tool, "name": "Mill" }));
     let mut params = json!({
         "stepover": 4.0,
@@ -90,9 +121,15 @@ fn staged_face(tag: &str, item: &[Tri], tool: &str, top: Option<f64>) -> (serde_
     if let Some(t) = top {
         params["top_z"] = json!({ "reference": "fixed", "offset": t });
     }
-    let added = c.ok("add_operation", json!({ "kind": "Face", "tool": "Mill", "source": "plate", "params": params }));
+    let added = c.ok(
+        "add_operation",
+        json!({ "kind": "Face", "tool": "Mill", "source": "plate", "params": params }),
+    );
     let op = added["operation"].as_str().expect("op name").to_owned();
-    let feats = c.ok("list_features", json!({ "model": "item", "kinds": ["faces"] }));
+    let feats = c.ok(
+        "list_features",
+        json!({ "model": "item", "kinds": ["faces"] }),
+    );
     let picks: Vec<_> = feats["faces"]
         .as_array()
         .expect("item faces")
@@ -100,7 +137,10 @@ fn staged_face(tag: &str, item: &[Tri], tool: &str, top: Option<f64>) -> (serde_
         .map(|f| json!({ "model": "item", "id": f["id"].as_str().expect("face id") }))
         .collect();
     assert!(!picks.is_empty(), "the item has faces");
-    c.ok("set_operation_do_not_touch", json!({ "operation": op, "clearance": 1.5, "picks": picks }));
+    c.ok(
+        "set_operation_do_not_touch",
+        json!({ "operation": op, "clearance": 1.5, "picks": picks }),
+    );
     let generated = c.ok("generate", json!({ "name": op }));
     let ver = c.ok("verify", json!({ "name": op }));
     let ms = moves(&mut c, &dir, &op);
@@ -113,16 +153,30 @@ fn staged_face(tag: &str, item: &[Tri], tool: &str, top: Option<f64>) -> (serde_
 fn faces_all_levels(tag: &str, item: &[Tri], tool: &str) {
     for top in [None, Some(26.0)] {
         let (generated, ver, ms) = staged_face(tag, item, tool, top);
-        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{tag} (Top Z {top:?}): {generated}");
+        assert_eq!(
+            generated["generated"][0]["status"],
+            json!("ok"),
+            "{tag} (Top Z {top:?}): {generated}"
+        );
         assert_eq!(ver["ok"], json!(true), "{tag} (Top Z {top:?}): {ver}");
         assert!(
-            !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
+            !ver["findings"]
+                .as_array()
+                .is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
             "{tag} (Top Z {top:?}) must have no avoid_hit finding: {ver}"
         );
-        let mut zs: Vec<f64> = ms.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
+        let mut zs: Vec<f64> = ms
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed)
+            .map(|m| m.to.z)
+            .collect();
         zs.sort_by(|a, b| b.total_cmp(a));
         zs.dedup();
-        assert_eq!(zs, vec![25.0, 24.0, 23.0, 22.0, 21.0, 20.0, 19.0, 18.0], "{tag} (Top Z {top:?}) cuts each level");
+        assert_eq!(
+            zs,
+            vec![25.0, 24.0, 23.0, 22.0, 21.0, 20.0, 19.0, 18.0],
+            "{tag} (Top Z {top:?}) cuts each level"
+        );
     }
 }
 
@@ -133,7 +187,9 @@ fn a_staged_face_faces_beside_an_upright_round_pin() {
 
 #[test]
 fn a_staged_face_faces_beside_a_turned_upright_box() {
-    let item = box_tris([6.0, 6.0, 12.5], |p| turn([p[0], p[1], p[2] + 12.5], 2, 15.0));
+    let item = box_tris([6.0, 6.0, 12.5], |p| {
+        turn([p[0], p[1], p[2] + 12.5], 2, 15.0)
+    });
     faces_all_levels("turned_box", &item, "EM-0600-4FL");
 }
 

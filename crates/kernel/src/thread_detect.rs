@@ -20,11 +20,11 @@ pub(crate) mod vec3;
 
 use std::collections::HashMap;
 
-use solidcore::kernel::CancelToken;
 pub use crate::brep_view::{FaceKind, face_kind, faces_of};
 use crate::machining_mesh::MachiningMesh;
 use crate::solidcore_step::StepSolid;
 use crate::{KernelError, P3};
+use solidcore::kernel::CancelToken;
 
 /// Two axis directions are one line when they agree within 0.01 degrees.
 pub const AXIS_ANGLE_DEG: f64 = 0.01;
@@ -79,7 +79,9 @@ pub struct DetectLimits {
 
 impl Default for DetectLimits {
     fn default() -> Self {
-        DetectLimits { max_fit_faces: DEFAULT_MAX_FIT_FACES }
+        DetectLimits {
+            max_fit_faces: DEFAULT_MAX_FIT_FACES,
+        }
     }
 }
 
@@ -236,7 +238,10 @@ pub fn detect(
     let faces: usize = groups.iter().map(|g| g.fit_faces()).sum();
     if faces > limits.max_fit_faces {
         let budget = limits.max_fit_faces;
-        return Ok(Detection::NotChecked(NotChecked::OverBudget { faces, budget }));
+        return Ok(Detection::NotChecked(NotChecked::OverBudget {
+            faces,
+            budget,
+        }));
     }
     let mut finds = Vec::with_capacity(groups.len());
     for group in &groups {
@@ -246,9 +251,23 @@ pub fn detect(
         finds.push(profile::measure(input, &mesh, group));
     }
     finds.sort_by(|a, b| {
-        let ka = [a.axis_origin[0], a.axis_origin[1], a.axis_origin[2], a.bottom];
-        let kb = [b.axis_origin[0], b.axis_origin[1], b.axis_origin[2], b.bottom];
-        ka.iter().zip(kb.iter()).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal)
+        let ka = [
+            a.axis_origin[0],
+            a.axis_origin[1],
+            a.axis_origin[2],
+            a.bottom,
+        ];
+        let kb = [
+            b.axis_origin[0],
+            b.axis_origin[1],
+            b.axis_origin[2],
+            b.bottom,
+        ];
+        ka.iter()
+            .zip(kb.iter())
+            .map(|(x, y)| x.total_cmp(y))
+            .find(|o| o.is_ne())
+            .unwrap_or(std::cmp::Ordering::Equal)
     });
     Ok(Detection::Complete(finds))
 }
@@ -268,7 +287,11 @@ impl MeshIndex {
         let mut face_tris = vec![Vec::new(); input.faces.len()];
         for (t, tri) in input.triangles.iter().enumerate() {
             let t = t as u32;
-            if let Some(list) = input.tri_face.get(t as usize).and_then(|&f| face_tris.get_mut(f as usize)) {
+            if let Some(list) = input
+                .tri_face
+                .get(t as usize)
+                .and_then(|&f| face_tris.get_mut(f as usize))
+            {
                 list.push(t);
             }
             for k in 0..3 {
@@ -282,7 +305,11 @@ impl MeshIndex {
         }
         let open_sides = uses.values().filter(|u| u.0 != 2).count();
         let sides = uses.into_iter().map(|(k, (_, t))| (k, t)).collect();
-        MeshIndex { sides, face_tris, open_sides }
+        MeshIndex {
+            sides,
+            face_tris,
+            open_sides,
+        }
     }
 
     /// The face of triangle `t` (validated input: always in range).

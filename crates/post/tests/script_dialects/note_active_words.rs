@@ -17,8 +17,8 @@
 //! Explain's `_EXPLAIN_ACTIVE`).
 //! Lane shape (M4.4): all tests here run in milliseconds.
 
-use camcraft_post::post::{engine, ProgramId};
-use serde_json::{json, Value};
+use camcraft_post::post::{ProgramId, engine};
+use serde_json::{Value, json};
 use std::path::Path;
 
 const STREAM: &str = include_str!("../recorded/streams/empty_section.cnc");
@@ -74,7 +74,14 @@ const ARMED: &[(&str, &str)] = &[
 
 /// Plain comments post as typed.
 /// The word-end words keep their word end, so these near words stay plain.
-const PLAIN: &[&str] = &["ROUGH POCKET", "T1 6MM END MILL", "Message", "LOGO", "PRINTER", "AXES"];
+const PLAIN: &[&str] = &[
+    "ROUGH POCKET",
+    "T1 6MM END MILL",
+    "Message",
+    "LOGO",
+    "PRINTER",
+    "AXES",
+];
 
 /// The posts of #8170's table, each with a machine it posts on.
 const POSTS: &[(&str, &str)] = &[
@@ -90,7 +97,9 @@ const POSTS: &[(&str, &str)] = &[
 ];
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -99,7 +108,11 @@ fn machine(kind: &str) -> Value {
 }
 
 fn post(stem: &str, kind: &str, text: &str) -> String {
-    let id = ProgramId { comment: text.into(), notes: vec![text.into()], ..Default::default() };
+    let id = ProgramId {
+        comment: text.into(),
+        notes: vec![text.into()],
+        ..Default::default()
+    };
     let cps = read(&format!("assets/posts/{stem}.cps"));
     engine::run_program_with(&cps, &machine(kind), STREAM, &json!(null), &id)
         .unwrap_or_else(|e| panic!("{stem}: must post {text:?}: {e}"))
@@ -131,8 +144,14 @@ fn note_writes_plain_comments_as_typed_on_each_guarded_post() {
         for &text in PLAIN {
             let nc = post(stem, kind, text);
             let want = format!("({text})");
-            assert!(nc.lines().any(|l| l == want), "{stem}: {text:?} not posted as typed:\n{nc}");
-            assert!(!nc.contains(&format!("(- {text})")), "{stem}: {text:?} disabled:\n{nc}");
+            assert!(
+                nc.lines().any(|l| l == want),
+                "{stem}: {text:?} not posted as typed:\n{nc}"
+            );
+            assert!(
+                !nc.contains(&format!("(- {text})")),
+                "{stem}: {text:?} disabled:\n{nc}"
+            );
         }
     }
 }
@@ -148,7 +167,11 @@ fn explain_disables_an_active_word_by_the_same_rule() {
         );
         let out = engine::run_with(&cps, &Value::Null, "", &json!({ "Explain": true }))
             .unwrap_or_else(|e| panic!("{meaning:?}: the probe posts: {e}"));
-        out.program.lines().find(|l| l.starts_with('[')).unwrap_or_default().to_owned()
+        out.program
+            .lines()
+            .find(|l| l.starts_with('['))
+            .unwrap_or_default()
+            .to_owned()
     };
     assert_eq!(says("RPY 0 90 0"), "[(- RPY 0 90 0)]");
     assert_eq!(says("P Y R E L O A D"), "[(- P Y R E L O A D)]");
@@ -167,7 +190,11 @@ fn explain_semi_form_disables_an_active_word_by_the_same_rule() {
         );
         let out = engine::run_with(&cps, &Value::Null, "", &json!({ "Explain": true }))
             .unwrap_or_else(|e| panic!("{meaning:?}: the probe posts: {e}"));
-        out.program.lines().find(|l| l.starts_with('[')).unwrap_or_default().to_owned()
+        out.program
+            .lines()
+            .find(|l| l.starts_with('['))
+            .unwrap_or_default()
+            .to_owned()
     };
     assert_eq!(says("RPY 0 90 0"), "[; - RPY 0 90 0]");
     assert_eq!(says("MSG, hi"), "[; - MSG, hi]");
@@ -185,6 +212,10 @@ fn the_rule_skips_leading_whitespace() {
         );
         let out = engine::run_with(&cps, &Value::Null, "", &json!(null))
             .unwrap_or_else(|e| panic!("{text:?}: the probe posts: {e}"));
-        assert!(out.program.lines().any(|l| l == "[true]"), "{text:?} not caught:\n{}", out.program);
+        assert!(
+            out.program.lines().any(|l| l == "[true]"),
+            "{text:?} not caught:\n{}",
+            out.program
+        );
     }
 }

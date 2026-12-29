@@ -26,16 +26,48 @@ fn kernel_baseline_chamfer() {
     let square = region(vec![rect(0.0, 0.0, 60.0, 60.0)]);
     let cases: [(&str, ChamferParams); 5] = [
         ("outside", params()),
-        ("outside_conventional", ChamferParams { climb: false, ..params() }),
-        ("outside_30deg", ChamferParams { width: 3.0, angle_deg: 30.0, ..params() }),
-        ("inside", ChamferParams { inside: true, ..params() }),
-        ("inside_retract", ChamferParams { inside: true, retract_z: Some(22.0), ..params() }),
+        (
+            "outside_conventional",
+            ChamferParams {
+                climb: false,
+                ..params()
+            },
+        ),
+        (
+            "outside_30deg",
+            ChamferParams {
+                width: 3.0,
+                angle_deg: 30.0,
+                ..params()
+            },
+        ),
+        (
+            "inside",
+            ChamferParams {
+                inside: true,
+                ..params()
+            },
+        ),
+        (
+            "inside_retract",
+            ChamferParams {
+                inside: true,
+                retract_z: Some(22.0),
+                ..params()
+            },
+        ),
     ];
     for (case, p) in cases {
-        pin("chamfer", case, &chamfer(&square, &p).unwrap_or_else(|e| panic!("{case}: {e}")));
+        pin(
+            "chamfer",
+            case,
+            &chamfer(&square, &p).unwrap_or_else(|e| panic!("{case}: {e}")),
+        );
     }
     let run = vec![vec![Point2::new(-20.0, -20.0), Point2::new(20.0, -20.0)]];
-    let path = chamfer_open_runs(&run, &params(), &|_| Ok(Some(region(vec![rect(-20.0, -20.0, 20.0, 20.0)]))))
-        .expect("a legal open run");
+    let path = chamfer_open_runs(&run, &params(), &|_| {
+        Ok(Some(region(vec![rect(-20.0, -20.0, 20.0, 20.0)])))
+    })
+    .expect("a legal open run");
     pin("chamfer", "open_run", &path);
 }

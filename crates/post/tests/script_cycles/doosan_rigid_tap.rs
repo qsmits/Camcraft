@@ -21,11 +21,13 @@ use crate::recorded;
 
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -87,8 +89,13 @@ ENDSECTION
 "#;
 
 fn post(stream: &str, options: Value) -> engine::PostOutput {
-    engine::run_with(&read("assets/posts/doosan-dnm.cps"), &dnm(), stream, &options)
-        .unwrap_or_else(|e| panic!("post engine: {e}"))
+    engine::run_with(
+        &read("assets/posts/doosan-dnm.cps"),
+        &dnm(),
+        stream,
+        &options,
+    )
+    .unwrap_or_else(|e| panic!("post engine: {e}"))
 }
 
 fn lines(p: &str) -> Vec<&str> {
@@ -107,20 +114,46 @@ fn opts(text: &str) -> Value {
 fn doosan_rigid_tap_m29_s_precedes_each_g84_group_with_the_tap_speed() {
     for o in ON {
         let out = post(STREAM, opts(o));
-        assert!(out.warnings.is_empty(), "{o}: {:?}\n{}", out.warnings, out.program);
+        assert!(
+            out.warnings.is_empty(),
+            "{o}: {:?}\n{}",
+            out.warnings,
+            out.program
+        );
         let lines = lines(&out.program);
-        let g84: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("G84 ")).map(|(i, _)| i).collect();
+        let g84: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.starts_with("G84 "))
+            .map(|(i, _)| i)
+            .collect();
         // The hop law (#994) ends each group with G80, which ends rigid mode, so
         // each of the three holes opens its own G84 group.
         assert_eq!(g84.len(), 3, "{o}: three G84 groups:\n{}", out.program);
         let want = format!("M29 S{TAP_RPM}");
         for &i in &g84 {
-            assert!(i > 0 && lines[i - 1] == want, "{o}: {want} on the block right before G84:\n{}", out.program);
+            assert!(
+                i > 0 && lines[i - 1] == want,
+                "{o}: {want} on the block right before G84:\n{}",
+                out.program
+            );
         }
         // Each group after the first follows a G80, which ended rigid mode.
-        assert!(g84[1..].iter().all(|&i| lines[..i].iter().rev().find(|l| l.starts_with("G80") || l.starts_with("M29")) == Some(&"M29 S450")), "{o}: M29 again after G80:\n{}", out.program);
+        assert!(
+            g84[1..].iter().all(|&i| lines[..i]
+                .iter()
+                .rev()
+                .find(|l| l.starts_with("G80") || l.starts_with("M29"))
+                == Some(&"M29 S450")),
+            "{o}: M29 again after G80:\n{}",
+            out.program
+        );
         let m29 = lines.iter().filter(|l| l.starts_with("M29")).count();
-        assert_eq!(m29, 3, "{o}: one M29 per G84 group, none on the drill:\n{}", out.program);
+        assert_eq!(
+            m29, 3,
+            "{o}: one M29 per G84 group, none on the drill:\n{}",
+            out.program
+        );
     }
 }
 
@@ -131,18 +164,44 @@ fn doosan_rigid_tap_m29_s_precedes_each_g84_group_with_the_tap_speed() {
 fn doosan_rigid_tap_m29_in_inch_keeps_the_rpm_unconverted() {
     let inch_stream = STREAM.replace("F675000", "F571500");
     assert_ne!(inch_stream, STREAM);
-    for o in [json!({ "Units": "inch" }), json!({ "Units": "inch", "rigidTapM29": true })] {
+    for o in [
+        json!({ "Units": "inch" }),
+        json!({ "Units": "inch", "rigidTapM29": true }),
+    ] {
         let out = post(&inch_stream, o.clone());
-        assert!(out.warnings.is_empty(), "{o}: {:?}\n{}", out.warnings, out.program);
-        assert!(out.program.contains("G20"), "{o}: an inch program:\n{}", out.program);
+        assert!(
+            out.warnings.is_empty(),
+            "{o}: {:?}\n{}",
+            out.warnings,
+            out.program
+        );
+        assert!(
+            out.program.contains("G20"),
+            "{o}: an inch program:\n{}",
+            out.program
+        );
         let lines = lines(&out.program);
-        let g84: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("G84 ")).map(|(i, _)| i).collect();
+        let g84: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.starts_with("G84 "))
+            .map(|(i, _)| i)
+            .collect();
         assert_eq!(g84.len(), 3, "{o}: three G84 groups:\n{}", out.program);
         for &i in &g84 {
-            assert!(i > 0 && lines[i - 1] == "M29 S450", "{o}: M29 S450 right before G84:\n{}", out.program);
+            assert!(
+                i > 0 && lines[i - 1] == "M29 S450",
+                "{o}: M29 S450 right before G84:\n{}",
+                out.program
+            );
         }
         let m29: Vec<&&str> = lines.iter().filter(|l| l.starts_with("M29")).collect();
-        assert_eq!(m29.len(), 3, "{o}: one M29 per G84 group, none on the drill:\n{}", out.program);
+        assert_eq!(
+            m29.len(),
+            3,
+            "{o}: one M29 per G84 group, none on the drill:\n{}",
+            out.program
+        );
         assert!(m29.iter().all(|l| **l == "M29 S450"), "{o}: {m29:?}");
     }
 }
@@ -152,18 +211,42 @@ fn doosan_rigid_tap_m29_in_inch_keeps_the_rpm_unconverted() {
 #[test]
 fn doosan_rigid_tap_m29_off_posts_as_the_old_default() {
     let off = post(STREAM, json!({ "rigidTapM29": false }));
-    assert!(off.warnings.is_empty(), "{:?}\n{}", off.warnings, off.program);
-    assert!(off.program.contains("\nG84 "), "the tap posts:\n{}", off.program);
-    assert!(!off.program.contains("M29"), "no M29 with the option off:\n{}", off.program);
-    golden("crates/post/tests/golden/rigid_tap/doosan-dnm_off.nc", &off.program);
+    assert!(
+        off.warnings.is_empty(),
+        "{:?}\n{}",
+        off.warnings,
+        off.program
+    );
+    assert!(
+        off.program.contains("\nG84 "),
+        "the tap posts:\n{}",
+        off.program
+    );
+    assert!(
+        !off.program.contains("M29"),
+        "no M29 with the option off:\n{}",
+        off.program
+    );
+    golden(
+        "crates/post/tests/golden/rigid_tap/doosan-dnm_off.nc",
+        &off.program,
+    );
 }
 
 #[test]
 fn doosan_rigid_tap_m29_matches_its_golden() {
     for o in ON {
         let out = post(STREAM, opts(o));
-        assert!(out.warnings.is_empty(), "{o}: {:?}\n{}", out.warnings, out.program);
-        golden("crates/post/tests/golden/rigid_tap/doosan-dnm.nc", &out.program);
+        assert!(
+            out.warnings.is_empty(),
+            "{o}: {:?}\n{}",
+            out.warnings,
+            out.program
+        );
+        golden(
+            "crates/post/tests/golden/rigid_tap/doosan-dnm.nc",
+            &out.program,
+        );
     }
 }
 
@@ -172,7 +255,16 @@ fn doosan_rigid_tap_m29_matches_its_golden() {
 /// The default itself is pinned by `script_goldens::script_doosan_dnm`.
 #[test]
 fn doosan_rigid_tap_option_leaves_every_recorded_stream_as_posted() {
-    for case in ["arcs", "drill_full_diameter", "drill_retract", "empty_section", "extreme_coords", "full_circle", "full_circle_raw", "probe"] {
+    for case in [
+        "arcs",
+        "drill_full_diameter",
+        "drill_retract",
+        "empty_section",
+        "extreme_coords",
+        "full_circle",
+        "full_circle_raw",
+        "probe",
+    ] {
         let stream = read(&format!("crates/post/tests/recorded/streams/{case}.cnc"));
         let base = post(&stream, Value::Null);
         for v in [false, true] {
@@ -206,20 +298,29 @@ fn doosan_rigid_tap_m29_without_spindle_speed_is_refused_by_name() {
     for o in ON {
         let out = post(NO_RPM, opts(o));
         assert!(
-            out.warnings.iter().any(|w| w.contains("rigid tap M29 needs the section's spindle speed")),
+            out.warnings
+                .iter()
+                .any(|w| w.contains("rigid tap M29 needs the section's spindle speed")),
             "{o}: {:?}\n{}",
             out.warnings,
             out.program
         );
-        assert!(!out.program.contains("M29") && !out.program.contains("G84"), "{o}: {}", out.program);
+        assert!(
+            !out.program.contains("M29") && !out.program.contains("G84"),
+            "{o}: {}",
+            out.program
+        );
     }
 }
 
 #[test]
 fn doosan_rigid_tap_m29_option_is_declared_on() {
-    use camcraft_post::post::options::{declared_options, OptionValue};
+    use camcraft_post::post::options::{OptionValue, declared_options};
     let schema = declared_options(&read("assets/posts/doosan-dnm.cps")).expect("schema");
-    let o = schema.iter().find(|o| o.key == "rigidTapM29").expect("rigidTapM29 declared");
+    let o = schema
+        .iter()
+        .find(|o| o.key == "rigidTapM29")
+        .expect("rigidTapM29 declared");
     assert_eq!(o.default, OptionValue::Bool(true));
     assert_eq!(o.title, "Rigid tap M29 before G84");
     assert!(o.description.contains("On by default"), "{}", o.description);
@@ -231,13 +332,28 @@ fn doosan_rigid_tap_m29_option_is_declared_on() {
 /// default gives the same program and warnings as the option set on.
 #[test]
 fn doosan_rigid_tap_default_refuses_peck_and_left_hand_taps_as_the_option_on() {
-    let peck = STREAM.replacen("CYCLE TAP X14000 Y14000 Z-13000 R2000 F675000", "CYCLE TAP X14000 Y14000 Z-13000 R2000 Q5000 F675000", 1);
-    let left = STREAM.replacen("PARAM OperationName Tap\n", "PARAM OperationName Tap\nPARAM TapHand left\n", 1);
+    let peck = STREAM.replacen(
+        "CYCLE TAP X14000 Y14000 Z-13000 R2000 F675000",
+        "CYCLE TAP X14000 Y14000 Z-13000 R2000 Q5000 F675000",
+        1,
+    );
+    let left = STREAM.replacen(
+        "PARAM OperationName Tap\n",
+        "PARAM OperationName Tap\nPARAM TapHand left\n",
+        1,
+    );
     assert_ne!(peck, STREAM);
     assert_ne!(left, STREAM);
-    for (stream, why) in [(peck.as_str(), "chip-break tap"), (left.as_str(), "left-hand tap")] {
+    for (stream, why) in [
+        (peck.as_str(), "chip-break tap"),
+        (left.as_str(), "left-hand tap"),
+    ] {
         let on = post(stream, json!({ "rigidTapM29": true }));
-        assert!(on.warnings.iter().any(|w| w.contains(why)), "{why}: {:?}", on.warnings);
+        assert!(
+            on.warnings.iter().any(|w| w.contains(why)),
+            "{why}: {:?}",
+            on.warnings
+        );
         for o in ["null", "{}"] {
             let got = post(stream, opts(o));
             assert_eq!(got.program, on.program, "{why} with {o}");
@@ -256,5 +372,9 @@ fn golden(rel: &str, program: &str) {
         std::fs::write(p, &out).unwrap_or_else(|e| panic!("{rel}: {e}"));
         return;
     }
-    assert_eq!(out, read(rel), "{rel} is stale; regenerate with WRITE_GOLDEN=1");
+    assert_eq!(
+        out,
+        read(rel),
+        "{rel} is stale; regenerate with WRITE_GOLDEN=1"
+    );
 }

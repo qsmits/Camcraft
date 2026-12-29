@@ -52,23 +52,22 @@ use crate::cl::{PathBuilder, Toolpath, lattice};
 use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
-use crate::machining2d::{AdaptiveMethod, GenError, PassStart, PreHole, chord_clears, reseat_on_hole};
+use crate::machining2d::{
+    AdaptiveMethod, GenError, PassStart, PreHole, chord_clears, reseat_on_hole,
+};
 use crate::stock_sim::Columns;
 
 /// Height slack: a hole open exactly to the level's plane serves it.
 const Z_EPS: f64 = 1e-6;
 
 /// Said where the tool may not plunge down a hole it did not cut.
-pub const PREDRILLED_NOT_CENTER_CUTTING: &str =
-    "entry: pre-drilled entry not used - the tool is not centre-cutting, and the plunge law cannot yet read a hole it did not cut; the asked entry stands";
+pub const PREDRILLED_NOT_CENTER_CUTTING: &str = "entry: pre-drilled entry not used - the tool is not centre-cutting, and the plunge law cannot yet read a hole it did not cut; the asked entry stands";
 
 /// Said where the user's pass start orders the level's rings.
-pub const PREDRILLED_PASS_START: &str =
-    "entry: pre-drilled entry not used - Pass starts at (Inside / Outside) orders the passes of each level; the asked entry stands";
+pub const PREDRILLED_PASS_START: &str = "entry: pre-drilled entry not used - Pass starts at (Inside / Outside) orders the passes of each level; the asked entry stands";
 
 /// Said where the HSM plan spirals a level out of its own entry bore.
-pub const PREDRILLED_HSM: &str =
-    "entry: pre-drilled entry not used on the levels the Adaptive plan spirals - that plan is not seated on a hole yet; the asked entry stands";
+pub const PREDRILLED_HSM: &str = "entry: pre-drilled entry not used on the levels the Adaptive plan spirals - that plan is not seated on a hole yet; the asked entry stands";
 
 /// [`super::pocket3d_open_prev`] with the holes the caller proved open.
 /// With no hole, or with pre-drilled entry off in the approach, it is
@@ -84,7 +83,23 @@ pub fn pocket3d_predrilled(
     guard_input(facets, footprint, p)?;
     let step = coarse_step(p);
     let zs = cut_levels(facets, p, step)?;
-    ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), false, None, stock, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, holes)
+    ladder(
+        facets,
+        footprint,
+        p,
+        (&zs, Some(step)),
+        None,
+        mask,
+        home(p),
+        false,
+        None,
+        stock,
+        None,
+        AdaptiveMethod::Spiral,
+        p.stock_to_leave,
+        None,
+        holes,
+    )
 }
 
 fn usable(h: &PreHole) -> bool {
@@ -98,14 +113,22 @@ fn usable(h: &PreHole) -> bool {
 fn seated(passes: &[Vec<Point2>], h: &PreHole, center: &Region) -> Option<Vec<Vec<Point2>>> {
     let plan = reseat_on_hole(passes.to_vec(), std::slice::from_ref(h), center, true);
     let e = *plan.first()?.first()?;
-    (h.at == e || (chord_clears(center, h.at, e) && !chord_hits_plan(h.at, e, &plan))).then_some(plan)
+    (h.at == e || (chord_clears(center, h.at, e) && !chord_hits_plan(h.at, e, &plan)))
+        .then_some(plan)
 }
 
 /// The hole the level at plane `z` is entered down, its plan re-seated
 /// on it (see the module law); `None` - the plan untouched, the reason
 /// said - where no hole serves. `center` is the level's cutter-centre
 /// area before the re-machining mask.
-pub(super) fn seat(b: &mut PathBuilder, lp: &mut LevelPlan, holes: &[PreHole], center: &Region, p: &Pocket3DParams, z: f64) -> Option<Point2> {
+pub(super) fn seat(
+    b: &mut PathBuilder,
+    lp: &mut LevelPlan,
+    holes: &[PreHole],
+    center: &Region,
+    p: &Pocket3DParams,
+    z: f64,
+) -> Option<Point2> {
     let ap = &p.links.approach;
     if !ap.predrilled || !holes.iter().any(usable) || lp.air_entry {
         return None;
@@ -124,11 +147,24 @@ pub(super) fn seat(b: &mut PathBuilder, lp: &mut LevelPlan, holes: &[PreHole], c
     }
     // The hole's centre on the path's lattice: the moves posted at it
     // are then the very point the restart law reads.
-    let on_lattice = |h: &PreHole| PreHole { at: Point2::new(lattice(h.at.x), lattice(h.at.y)), floor: h.floor };
-    let mut open: Vec<PreHole> = holes.iter().filter(|h| usable(h) && h.floor <= z + Z_EPS).map(on_lattice).collect();
+    let on_lattice = |h: &PreHole| PreHole {
+        at: Point2::new(lattice(h.at.x), lattice(h.at.y)),
+        floor: h.floor,
+    };
+    let mut open: Vec<PreHole> = holes
+        .iter()
+        .filter(|h| usable(h) && h.floor <= z + Z_EPS)
+        .map(on_lattice)
+        .collect();
     let why = if open.is_empty() {
-        let deepest = holes.iter().filter(|h| usable(h)).map(|h| h.floor).fold(f64::INFINITY, f64::min);
-        format!("the deepest proved hole is open only to Z {deepest:.3}, above this level at Z {z:.3}")
+        let deepest = holes
+            .iter()
+            .filter(|h| usable(h))
+            .map(|h| h.floor)
+            .fold(f64::INFINITY, f64::min);
+        format!(
+            "the deepest proved hole is open only to Z {deepest:.3}, above this level at Z {z:.3}"
+        )
     } else {
         open.retain(|h| center.contains(h.at));
         open.sort_by(|a, b| a.floor.total_cmp(&b.floor));
@@ -142,9 +178,13 @@ pub(super) fn seat(b: &mut PathBuilder, lp: &mut LevelPlan, holes: &[PreHole], c
                 return Some(h.at);
             }
         }
-        format!("no hole open to Z {z:.3} lies where the tool stands clear of the part and the cut can leave it for a pass")
+        format!(
+            "no hole open to Z {z:.3} lies where the tool stands clear of the part and the cut can leave it for a pass"
+        )
     };
-    b.note_once(&format!("entry: pre-drilled entry not used here - {why}; the asked entry stands"));
+    b.note_once(&format!(
+        "entry: pre-drilled entry not used here - {why}; the asked entry stands"
+    ));
     None
 }
 
@@ -153,13 +193,25 @@ pub(super) fn seat(b: &mut PathBuilder, lp: &mut LevelPlan, holes: &[PreHole], c
 /// the rapid to the plunge height, the feed down) at the hole, then the
 /// one feed on the plane that [`seat`] proved onto the pass start - or
 /// the asked descent. Returns where it dove when not on the pass start.
-pub(super) fn descend(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, hole: Option<Point2>) -> Option<Point2> {
+pub(super) fn descend(
+    b: &mut PathBuilder,
+    lvl: &LevelCtx,
+    a: &Ask,
+    hole: Option<Point2>,
+) -> Option<Point2> {
     let Some(h) = hole else {
         return descent::descend(b, lvl, a);
     };
     let p = lvl.p;
     traverse(b, lvl, h);
-    feed_down(b, lvl, a, h, lvl.tip(h, 0.0), p.links.approach.plunge(p.plunge_feed));
+    feed_down(
+        b,
+        lvl,
+        a,
+        h,
+        lvl.tip(h, 0.0),
+        p.links.approach.plunge(p.plunge_feed),
+    );
     if h.x == a.entry.x && h.y == a.entry.y {
         return None;
     }

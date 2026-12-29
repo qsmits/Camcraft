@@ -9,8 +9,8 @@ mod a_turn_short; // #8085: which machines post a turn about X the short way
 mod ab_air_cut_kit; // the TR210 air-cut tester kit (#5315)
 mod ab_probe_armed; // a touch probe armed through every move, the solved A B section in G93 G31
 mod ab_trunnion_frame; // a turned or shifted setup's section through that pass
-mod ab_trunnion_opening_cut; // a solved section that opens with its plunge
 mod ab_trunnion_line_map; // a program line names its own record after the pass
+mod ab_trunnion_opening_cut; // a solved section that opens with its plunge
 mod ab_trunnion_pass; // a Haas TR's A carrying B, through the AC trunnion pass and haas.cps
 mod ab_trunnion_sections; // a solved section after another section, and a platter turned at the pole
 mod ac_trunnion_held_rapid; // a rapid that holds A and C under a turned table: proved, timed or refused (#6273)
@@ -21,12 +21,12 @@ mod ac_trunnion_pass_gates;
 mod ac_trunnion_path_safety;
 mod cold_start; // a machinist's tool change and restart rules for a trunnion mill (coldStart, toolChangeXY)
 mod doosan_lone_x_sign;
-mod g93_feed;
 mod fluidnc_a; // #8076: the FluidNC post writes the same A, line for line
-mod horizontal_ab_kit; // #7522: the horizontal A-swivel / B-rotary air-cut kit (MMS2 five-axis mill)
-mod horizontal_ab_limits; // #7522: its A travel and its endless B
+mod g93_feed;
 mod grbl_indexed_a; // #8076: the Grbl 1.1 post's indexed A about X
 mod grbl_turning_a; // #8076: the Grbl 1.1 post's turning A (G93)
+mod horizontal_ab_kit; // #7522: the horizontal A-swivel / B-rotary air-cut kit (MMS2 five-axis mill)
+mod horizontal_ab_limits; // #7522: its A travel and its endless B
 mod linuxcnc_rotary_a; // #6743: the LinuxCNC post's A about X, indexed and wrapped
 mod mach4_trunnion;
 mod opening_rotary_pose;

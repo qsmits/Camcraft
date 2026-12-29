@@ -14,16 +14,27 @@
 //! app::operation::generate, app::operation::job, app::fixture_table_head,
 //! sim::verify::table_turn.
 
-use super::super::{tmp_dir, Client};
-use serde_json::{json, Value};
+use super::super::{Client, tmp_dir};
+use serde_json::{Value, json};
 use std::path::Path;
 
 /// A box from `lo` to `hi` as ASCII STL, wound outward.
 pub(super) fn write_box(path: &Path, lo: [f64; 3], hi: [f64; 3]) {
     let v = |i: usize| -> [f64; 3] {
-        [if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }]
+        [
+            if i & 1 == 0 { lo[0] } else { hi[0] },
+            if i & 2 == 0 { lo[1] } else { hi[1] },
+            if i & 4 == 0 { lo[2] } else { hi[2] },
+        ]
     };
-    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    let quads = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
     let mut s = String::from("solid box\n");
     for q in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
@@ -65,19 +76,42 @@ fn a_fixture_is_marked_fixed_and_back_over_mcp_with_undo() {
     write_box(&dir.join("block.stl"), [0.0; 3], [30.0, 20.0, 10.0]);
     write_box(&dir.join("loose.stl"), [50.0, 0.0, 0.0], [60.0, 10.0, 10.0]);
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": dir.join("block.stl").display().to_string() }));
-    c.ok("import_model", json!({ "path": dir.join("loose.stl").display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("block.stl").display().to_string() }),
+    );
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("loose.stl").display().to_string() }),
+    );
     c.ok("add_fixture", json!({ "model": "block" }));
-    assert_eq!(job_fixed(&mut c, "block"), json!(false), "a new fixture turns with the work");
-    assert_eq!(job_fixed(&mut c, "loose"), Value::Null, "a model that is no fixture says nothing");
+    assert_eq!(
+        job_fixed(&mut c, "block"),
+        json!(false),
+        "a new fixture turns with the work"
+    );
+    assert_eq!(
+        job_fixed(&mut c, "loose"),
+        Value::Null,
+        "a model that is no fixture says nothing"
+    );
 
-    let r = c.ok("set_fixture_fixed", json!({ "name": "block", "fixed": true }));
-    assert_eq!(r, json!({ "fixture": "block", "fixed": true, "changed": true }));
+    let r = c.ok(
+        "set_fixture_fixed",
+        json!({ "name": "block", "fixed": true }),
+    );
+    assert_eq!(
+        r,
+        json!({ "fixture": "block", "fixed": true, "changed": true })
+    );
     assert_eq!(job_fixed(&mut c, "block"), json!(true));
     assert_eq!(findings_fixed(&mut c, "block"), json!(true));
 
     // The state it already has: changed false, and no undo step.
-    let same = c.ok("set_fixture_fixed", json!({ "name": "block", "fixed": true }));
+    let same = c.ok(
+        "set_fixture_fixed",
+        json!({ "name": "block", "fixed": true }),
+    );
     assert_eq!(same["changed"], json!(false), "{same}");
 
     // One undo takes back exactly the flag (the tag stays); redo sets it again.
@@ -85,7 +119,10 @@ fn a_fixture_is_marked_fixed_and_back_over_mcp_with_undo() {
     assert_eq!(job_fixed(&mut c, "block"), json!(false), "one undo step");
     c.ok("redo", json!({}));
     assert_eq!(job_fixed(&mut c, "block"), json!(true));
-    let back = c.ok("set_fixture_fixed", json!({ "name": "block", "fixed": false }));
+    let back = c.ok(
+        "set_fixture_fixed",
+        json!({ "name": "block", "fixed": false }),
+    );
     assert_eq!(back["changed"], json!(true), "{back}");
     assert_eq!(job_fixed(&mut c, "block"), json!(false));
     let _ = std::fs::remove_dir_all(&dir);
@@ -97,23 +134,45 @@ fn set_fixture_fixed_refuses_by_name_and_changes_nothing() {
     write_box(&dir.join("block.stl"), [0.0; 3], [30.0, 20.0, 10.0]);
     write_box(&dir.join("loose.stl"), [50.0, 0.0, 0.0], [60.0, 10.0, 10.0]);
     let mut c = Client::new();
-    c.ok("import_model", json!({ "path": dir.join("block.stl").display().to_string() }));
-    c.ok("import_model", json!({ "path": dir.join("loose.stl").display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("block.stl").display().to_string() }),
+    );
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("loose.stl").display().to_string() }),
+    );
     c.ok("add_fixture", json!({ "model": "block" }));
-    let m = c.refused("set_fixture_fixed", json!({ "name": "Nope", "fixed": true }));
+    let m = c.refused(
+        "set_fixture_fixed",
+        json!({ "name": "Nope", "fixed": true }),
+    );
     assert!(m.contains("Nope"), "{m}");
-    let m = c.refused("set_fixture_fixed", json!({ "name": "loose", "fixed": true }));
+    let m = c.refused(
+        "set_fixture_fixed",
+        json!({ "name": "loose", "fixed": true }),
+    );
     assert!(m.contains("'loose' is not a fixture"), "{m}");
-    let m = c.refused("set_fixture_fixed", json!({ "name": "Machine/Table", "fixed": true }));
+    let m = c.refused(
+        "set_fixture_fixed",
+        json!({ "name": "Machine/Table", "fixed": true }),
+    );
     assert!(m.contains("machine table"), "{m}");
-    let m = c.refused("set_fixture_fixed", json!({ "name": "block", "fixed": "yes" }));
+    let m = c.refused(
+        "set_fixture_fixed",
+        json!({ "name": "block", "fixed": "yes" }),
+    );
     assert!(m.contains("\"fixed\" must be true or false"), "{m}");
     let m = c.refused("set_fixture_fixed", json!({ "name": "block" }));
     assert!(m.contains("\"fixed\" is required"), "{m}");
     assert_eq!(job_fixed(&mut c, "block"), json!(false), "nothing changed");
     // The last undo step is still the tag, not a flag change.
     c.ok("undo", json!({}));
-    assert_eq!(job_fixed(&mut c, "block"), Value::Null, "the undo took back the tag");
+    assert_eq!(
+        job_fixed(&mut c, "block"),
+        Value::Null,
+        "the undo took back the tag"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -123,16 +182,35 @@ fn rotary_job(dir: &Path) -> Client {
     const IN: f64 = 25.4;
     let r = 0.375 * IN;
     let stick = 1.5 * IN;
-    write_box(&dir.join("block.stl"), [-150.0, -30.0, 200.0], [-110.0, 30.0, 250.0]);
+    write_box(
+        &dir.join("block.stl"),
+        [-150.0, -30.0, 200.0],
+        [-110.0, 30.0, 250.0],
+    );
     let mut c = Client::new();
-    c.ok("load_machine", json!({ "builtin": "Tormach 770MX + microARC 4" }));
+    c.ok(
+        "load_machine",
+        json!({ "builtin": "Tormach 770MX + microARC 4" }),
+    );
     c.ok("set_stock", json!({ "box": { "dx": stick, "dy": 2.0 * r, "dz": 2.0 * r }, "origin": [-stick / 2.0, 0.0, -r] }));
     c.ok("add_setup", json!({ "name": "Setup1" }));
-    c.ok("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": [0.0, 0.0, 0.0] }));
-    c.ok("add_tool", json!({ "name": "T1", "catalog": "EM-0600-4FL" }));
-    c.ok("add_operation", json!({ "kind": "face", "tool": "T1", "name": "Flat", "source": "stock" }));
+    c.ok(
+        "set_setup_wcs_from_pivot",
+        json!({ "setup": "Setup1", "wcs_from_pivot": [0.0, 0.0, 0.0] }),
+    );
+    c.ok(
+        "add_tool",
+        json!({ "name": "T1", "catalog": "EM-0600-4FL" }),
+    );
+    c.ok(
+        "add_operation",
+        json!({ "kind": "face", "tool": "T1", "name": "Flat", "source": "stock" }),
+    );
     c.ok("edit_operation", json!({ "name": "Flat", "params": { "tilt": { "a_deg": 90.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] } } }));
-    c.ok("import_model", json!({ "path": dir.join("block.stl").display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("block.stl").display().to_string() }),
+    );
     c.ok("add_fixture", json!({ "model": "block" }));
     c.ok("generate", json!({}));
     c
@@ -143,16 +221,27 @@ fn a_fixed_block_beside_a_rotary_posts_and_the_same_block_not_fixed_is_refused()
     let dir = tmp_dir("fixture_fixed_swing");
     let mut c = rotary_job(&dir);
     let nc = dir.join("out.nc");
-    let post = |c: &mut Client| c.call("post", json!({ "output": nc.display().to_string(), "post": "Tormach PathPilot" }));
+    let post = |c: &mut Client| {
+        c.call(
+            "post",
+            json!({ "output": nc.display().to_string(), "post": "Tormach PathPilot" }),
+        )
+    };
 
     // As today: not fixed, the block turns with the work, its corners sweep
     // 283 mm about the centre line and the post is refused by name.
     let (err, why) = post(&mut c);
-    assert!(err && why.to_string().contains("index turns the work"), "{why}");
+    assert!(
+        err && why.to_string().contains("index turns the work"),
+        "{why}"
+    );
     assert!(!nc.exists(), "a refused post writes nothing");
 
     // Fixed: the block stands where it is, clear of the swinging bar.
-    c.ok("set_fixture_fixed", json!({ "name": "block", "fixed": true }));
+    c.ok(
+        "set_fixture_fixed",
+        json!({ "name": "block", "fixed": true }),
+    );
     let (err, body) = post(&mut c);
     assert!(!err, "the fixed block must post: {body}");
     let g = std::fs::read_to_string(&nc).expect("nc");
@@ -161,7 +250,10 @@ fn a_fixed_block_beside_a_rotary_posts_and_the_same_block_not_fixed_is_refused()
     // One undo puts the block back in the sweep: refused again.
     c.ok("undo", json!({}));
     let (err, why) = post(&mut c);
-    assert!(err && why.to_string().contains("index turns the work"), "{why}");
+    assert!(
+        err && why.to_string().contains("index turns the work"),
+        "{why}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -206,32 +298,52 @@ pub(super) fn tilting_bar_clamp_job(
     let mut c = Client::new();
     let stock_dia = if kind == "rotary_offset" { 36.0 } else { 22.0 };
     c.ok("load_machine", json!({ "builtin": machine_name }));
-    c.ok("import_model", json!({ "path": dir.join("bar.stl").display().to_string() }));
-    c.ok("set_stock", json!({
-        "cylinder": { "diameter": stock_dia, "height": 30.0 },
-        "angles_deg": { "pitch": 90.0 },
-        "origin": [-15.0, 0.0, 0.0]
-    }));
-    c.ok("import_model", json!({ "path": dir.join("clamp.stl").display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("bar.stl").display().to_string() }),
+    );
+    c.ok(
+        "set_stock",
+        json!({
+            "cylinder": { "diameter": stock_dia, "height": 30.0 },
+            "angles_deg": { "pitch": 90.0 },
+            "origin": [-15.0, 0.0, 0.0]
+        }),
+    );
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("clamp.stl").display().to_string() }),
+    );
     c.ok("add_fixture", json!({ "model": "clamp" }));
     if fixed {
-        c.ok("set_fixture_fixed", json!({ "name": "clamp", "fixed": true }));
+        c.ok(
+            "set_fixture_fixed",
+            json!({ "name": "clamp", "fixed": true }),
+        );
     }
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
     let params = match kind {
         "rotary_contour" => json!({ "tolerance": 0.1, "max_tilt_deg": 90.0 }),
-        "rotary_offset" => json!({ "stepover": 2.0, "stepdown": 2.0, "tolerance": 0.1, "max_tilt_deg": 90.0 }),
+        "rotary_offset" => {
+            json!({ "stepover": 2.0, "stepdown": 2.0, "tolerance": 0.1, "max_tilt_deg": 90.0 })
+        }
         _ => json!({ "stepover": 2.0, "tolerance": 0.1, "max_tilt_deg": 90.0 }),
     };
-    c.ok("add_operation", json!({
-        "kind": kind,
-        "tool": "BN-0600",
-        "name": "R1",
-        "source": "bar",
-        "params": params
-    }));
+    c.ok(
+        "add_operation",
+        json!({
+            "kind": kind,
+            "tool": "BN-0600",
+            "name": "R1",
+            "source": "bar",
+            "params": params
+        }),
+    );
     if kind == "rotary_flow" {
-        let f = c.ok("list_features", json!({ "model": "bar", "kinds": ["chains"], "limit": 64 }));
+        let f = c.ok(
+            "list_features",
+            json!({ "model": "bar", "kinds": ["chains"], "limit": 64 }),
+        );
         let picks: Vec<Value> = f["chains"]
             .as_array()
             .expect("chains")
@@ -240,11 +352,17 @@ pub(super) fn tilting_bar_clamp_job(
             .map(|ch| json!({ "model": "bar", "id": ch["id"] }))
             .collect();
         assert!(!picks.is_empty(), "bar exposes chains: {f}");
-        c.ok("set_operation_geometry", json!({ "operation": "R1", "picks": picks }));
+        c.ok(
+            "set_operation_geometry",
+            json!({ "operation": "R1", "picks": picks }),
+        );
     }
     if machine_name == "LinuxCNC 4-axis" {
         c.ok("add_setup", json!({ "name": "Setup1" }));
-        c.ok("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": [0.0, 0.0, 0.0] }));
+        c.ok(
+            "set_setup_wcs_from_pivot",
+            json!({ "setup": "Setup1", "wcs_from_pivot": [0.0, 0.0, 0.0] }),
+        );
     }
     c.ok("generate", json!({ "name": "R1" }));
     c
@@ -252,7 +370,12 @@ pub(super) fn tilting_bar_clamp_job(
 
 #[test]
 fn tilting_head_rotary_parallel_reads_fixed_clamp_and_refuses_post() {
-    for kind in ["rotary_parallel", "rotary_contour", "rotary_offset", "rotary_flow"] {
+    for kind in [
+        "rotary_parallel",
+        "rotary_contour",
+        "rotary_offset",
+        "rotary_flow",
+    ] {
         let dir = tmp_dir(&format!("fixture_fixed_tilthead_{kind}"));
         let mut c = tilting_bar_clamp_job(
             &dir,
@@ -270,7 +393,10 @@ fn tilting_head_rotary_parallel_reads_fixed_clamp_and_refuses_post() {
         );
 
         let nc = dir.join("out.nc");
-        let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        let (err, why) = c.call(
+            "post",
+            json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+        );
         assert!(
             err && why.to_string().contains("strikes a fixture"),
             "{kind}: expected fixture strike refusal, got err={err}: {why}"
@@ -293,8 +419,14 @@ fn tilting_head_and_rotary_table_fixed_clamp_controls() {
             "rotary_parallel",
         );
         let nc = dir.join("out.nc");
-        let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-        assert!(err && why.to_string().contains("strikes a fixture"), "unfixed clamp must still refuse: {why}");
+        let (err, why) = c.call(
+            "post",
+            json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+        );
+        assert!(
+            err && why.to_string().contains("strikes a fixture"),
+            "unfixed clamp must still refuse: {why}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -309,9 +441,16 @@ fn tilting_head_and_rotary_table_fixed_clamp_controls() {
             "rotary_parallel",
         );
         let findings = c.ok("get_fixture_findings", json!({}));
-        assert_eq!(findings["findings"], json!([]), "rotary table turns part upright away from Y30..45 clamp: {findings}");
+        assert_eq!(
+            findings["findings"],
+            json!([]),
+            "rotary table turns part upright away from Y30..45 clamp: {findings}"
+        );
         let nc = dir.join("out.nc");
-        c.ok("post", json!({ "output": nc.display().to_string(), "post": "LinuxCNC" }));
+        c.ok(
+            "post",
+            json!({ "output": nc.display().to_string(), "post": "LinuxCNC" }),
+        );
         assert!(nc.exists(), "LinuxCNC 4-axis fixed clamp control must post");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -327,19 +466,32 @@ fn tilting_head_and_rotary_table_fixed_clamp_controls() {
             "rotary_parallel",
         );
         // Restrict to the upper crown so Tilt-head's -120..120 deg A/B travel is respected.
-        c.ok("edit_operation", json!({
-            "name": "R1",
-            "params": {
-                "top_z": { "reference": "fixed", "offset": 11.0 },
-                "bottom_z": { "reference": "fixed", "offset": 2.0 }
-            }
-        }));
+        c.ok(
+            "edit_operation",
+            json!({
+                "name": "R1",
+                "params": {
+                    "top_z": { "reference": "fixed", "offset": 11.0 },
+                    "bottom_z": { "reference": "fixed", "offset": 2.0 }
+                }
+            }),
+        );
         c.ok("generate", json!({ "name": "R1" }));
         let findings = c.ok("get_fixture_findings", json!({}));
-        assert_eq!(findings["findings"], json!([]), "clear fixed clamp at X90..110 Y90..110 must pass: {findings}");
+        assert_eq!(
+            findings["findings"],
+            json!([]),
+            "clear fixed clamp at X90..110 Y90..110 must pass: {findings}"
+        );
         let nc = dir.join("out.nc");
-        c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-        assert!(nc.exists(), "Tilt-head 5-axis clear fixed clamp control must post");
+        c.ok(
+            "post",
+            json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+        );
+        assert!(
+            nc.exists(),
+            "Tilt-head 5-axis clear fixed clamp control must post"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -369,7 +521,12 @@ fn table_head_job(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3])
 }
 
 /// [`table_head_job`] with the work zero at `from_pivot` from the rotary pivot.
-fn table_head_job_about(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3]), from_pivot: [f64; 3]) -> Client {
+fn table_head_job_about(
+    dir: &Path,
+    builtin: Option<&str>,
+    clamp: ([f64; 3], [f64; 3]),
+    from_pivot: [f64; 3],
+) -> Client {
     write_round_bar_x(&dir.join("bar.stl"), 0.0, 30.0, 10.0);
     write_box(&dir.join("clamp.stl"), clamp.0, clamp.1);
     let mut c = Client::new();
@@ -381,17 +538,29 @@ fn table_head_job_about(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f6
             c.ok("load_machine", json!({ "path": mch.display().to_string() }))
         }
     };
-    c.ok("import_model", json!({ "path": dir.join("bar.stl").display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("bar.stl").display().to_string() }),
+    );
     c.ok("set_stock", json!({
         "cylinder": { "diameter": 22.0, "height": 30.0 }, "angles_deg": { "pitch": 90.0 }, "origin": [0.0, 0.0, 0.0]
     }));
     c.ok("add_setup", json!({ "name": "Setup1" }));
     if builtin.is_none() {
-        c.ok("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": from_pivot }));
+        c.ok(
+            "set_setup_wcs_from_pivot",
+            json!({ "setup": "Setup1", "wcs_from_pivot": from_pivot }),
+        );
     }
-    c.ok("import_model", json!({ "path": dir.join("clamp.stl").display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "path": dir.join("clamp.stl").display().to_string() }),
+    );
     c.ok("add_fixture", json!({ "model": "clamp" }));
-    c.ok("set_fixture_fixed", json!({ "name": "clamp", "fixed": true }));
+    c.ok(
+        "set_fixture_fixed",
+        json!({ "name": "clamp", "fixed": true }),
+    );
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
     c.ok("add_operation", json!({
         "kind": "rotary_parallel", "tool": "BN-0600", "name": "R1", "source": "bar",
@@ -410,14 +579,29 @@ fn a_clamp_that_stands_still_is_judged_at_the_posted_table_angle() {
     let dir = tmp_dir("fixture_fixed_table_head");
     let mut c = table_head_job(&dir, None, FAR_CLAMP);
     let findings = c.ok("get_fixture_findings", json!({}));
-    assert_ne!(findings["findings"], json!([]), "at B180 the holder stands in the clamp: {findings}");
+    assert_ne!(
+        findings["findings"],
+        json!([]),
+        "at B180 the holder stands in the clamp: {findings}"
+    );
     let nc = dir.join("out.nc");
-    let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-    assert!(err && why.to_string().contains("strikes a fixture (clamp"), "{why}");
+    let (err, why) = c.call(
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
+    assert!(
+        err && why.to_string().contains("strikes a fixture (clamp"),
+        "{why}"
+    );
     assert!(!nc.exists(), "a refused post writes nothing");
     // The clearance report reads no table angle, and says so.
     let report = c.ok("get_fixture_clearance", json!({}));
-    assert!(report.to_string().contains("turning table and a tilting head"), "{report}");
+    assert!(
+        report
+            .to_string()
+            .contains("turning table and a tilting head"),
+        "{report}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -432,8 +616,14 @@ fn a_clamp_that_stands_still_is_judged_about_the_true_pivot() {
     let findings = c.ok("get_fixture_findings", json!({}));
     assert_ne!(findings["findings"], json!([]), "{findings}");
     let nc = dir.join("out.nc");
-    let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-    assert!(err && why.to_string().contains("strikes a fixture (clamp"), "{why}");
+    let (err, why) = c.call(
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
+    assert!(
+        err && why.to_string().contains("strikes a fixture (clamp"),
+        "{why}"
+    );
     assert!(!nc.exists(), "a refused post writes nothing");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -445,7 +635,10 @@ fn a_clamp_clear_of_the_turned_table_pose_posts_with_the_table_turned() {
     let findings = c.ok("get_fixture_findings", json!({}));
     assert_eq!(findings["findings"], json!([]), "{findings}");
     let nc = dir.join("out.nc");
-    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    c.ok(
+        "post",
+        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
+    );
     let g = std::fs::read_to_string(&nc).expect("nc");
     assert!(g.contains("B180"), "the job turns the table");
     let _ = std::fs::remove_dir_all(&dir);

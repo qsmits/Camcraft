@@ -28,7 +28,10 @@ pub struct ProgramEntryDto {
 }
 
 /// The payload for an entry row, `None` on every other entity.
-pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<ProgramEntryDto> {
+pub(super) fn collect(
+    world: &World,
+    entity: &flecs_ecs::prelude::Entity,
+) -> Option<ProgramEntryDto> {
     crate::program_entry::entry_of(world, entity).map(|e| ProgramEntryDto {
         action: e.action,
         order: model::operation_meta_of(world, entity).order,
@@ -46,7 +49,11 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
         return Err(corrupt(format!(
             "'{}' {}",
             dto.name,
-            if is_entry { "is an entry without its action" } else { "carries an entry's action but is not an entry" }
+            if is_entry {
+                "is an entry without its action"
+            } else {
+                "carries an entry's action but is not an entry"
+            }
         )));
     }
     if !is_entry {
@@ -55,22 +62,40 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
     if dto.name.is_empty() {
         return Err(corrupt("an entry must be named"));
     }
-    if dto.facets.is_some() || dto.stock.is_some() || dto.tool.is_some() || dto.operation.is_some() || dto.setup.is_some() {
-        return Err(corrupt(format!("'{}' is an entry, not a solid, tool, operation or setup", dto.name)));
+    if dto.facets.is_some()
+        || dto.stock.is_some()
+        || dto.tool.is_some()
+        || dto.operation.is_some()
+        || dto.setup.is_some()
+    {
+        return Err(corrupt(format!(
+            "'{}' is an entry, not a solid, tool, operation or setup",
+            dto.name
+        )));
     }
     if let Some(e) = &dto.entry {
         if e.action == AfterOperation::None {
-            return Err(corrupt(format!("entry '{}' asks nothing (continue)", dto.name)));
+            return Err(corrupt(format!(
+                "entry '{}' asks nothing (continue)",
+                dto.name
+            )));
         }
         if e.setup.as_deref().is_some_and(str::is_empty) {
-            return Err(corrupt(format!("entry '{}' names an empty setup", dto.name)));
+            return Err(corrupt(format!(
+                "entry '{}' names an empty setup",
+                dto.name
+            )));
         }
     }
     Ok(())
 }
 
 /// Land an entry row (validated already).
-pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Option<ProgramEntryDto>) -> Result<(), ProjectError> {
+pub(super) fn apply(
+    world: &World,
+    entity: &flecs_ecs::prelude::Entity,
+    dto: Option<ProgramEntryDto>,
+) -> Result<(), ProjectError> {
     let e = dto.ok_or_else(|| corrupt("entry entity without its action"))?;
     entity.entity_view(world).set(ProgramEntry {
         action: e.action,

@@ -58,9 +58,19 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
             // The UI flow's words (Issues causes): the contact is the cause,
             // the flutes a fact beside it, and the remedy its way out.
             if let Some(entity) = model::find_by_name(world, operation) {
-                let flute = Warning::FluteShort { at: first_short, flute_mm, depth_mm };
-                let groups = crate::egui_app::issues_card::causes::group(&[warning, flute], if turn { &[0] } else { &[] }, &crate::egui_app::issues_card::causes::Named::of(world, &entity), camcraft_app::units::of(world));
-                if let Some((group, sentence)) = crate::egui_app::issues_card::causes::lead(&groups) {
+                let flute = Warning::FluteShort {
+                    at: first_short,
+                    flute_mm,
+                    depth_mm,
+                };
+                let groups = crate::egui_app::issues_card::causes::group(
+                    &[warning, flute],
+                    if turn { &[0] } else { &[] },
+                    &crate::egui_app::issues_card::causes::Named::of(world, &entity),
+                    camcraft_app::units::of(world),
+                );
+                if let Some((group, sentence)) = crate::egui_app::issues_card::causes::lead(&groups)
+                {
                     cause = Some(format!("{operation}: {sentence}."));
                     let mut out = group.remedy.chars();
                     if let Some(first) = out.next() {
@@ -76,7 +86,9 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
                 turn: other_turn,
                 moves,
                 ..
-            } if *other_operation == operation && *other == key && *other_turn == turn => Some(moves),
+            } if *other_operation == operation && *other == key && *other_turn == turn => {
+                Some(moves)
+            }
             _ => None,
         }) {
             moves.push(at);
@@ -94,7 +106,11 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
     if let Some(last) = findings.last_mut() {
         last.push_str(&refusal.hint);
     }
-    has_moves.then_some(Summary { cause, ways_out, findings })
+    has_moves.then_some(Summary {
+        cause,
+        ways_out,
+        findings,
+    })
 }
 
 /// Whether the finding is on a rapid that a machine can turn either way round. It is read
@@ -102,7 +118,11 @@ pub(super) fn from_refusal(world: &World, refusal: &Refusal) -> Option<Summary> 
 fn on_a_turn(world: &World, operation: &str, warning: &Warning) -> bool {
     matches!(warning, Warning::ShankHit { part: false, .. })
         && model::find_by_name(world, operation)
-            .and_then(|e| model::with_toolpath(world, &e, |tp| operation::on_a_two_way_turn(warning, &tp.path)))
+            .and_then(|e| {
+                model::with_toolpath(world, &e, |tp| {
+                    operation::on_a_two_way_turn(warning, &tp.path)
+                })
+            })
             .unwrap_or(false)
 }
 
@@ -113,8 +133,14 @@ fn short_flute(world: &World, operation: &str) -> Option<(usize, f64, f64)> {
     let entity = model::find_by_name(world, operation)?;
     model::with_toolpath(world, &entity, |path| {
         path.warnings.iter().find_map(|warning| match *warning {
-            Warning::FluteShort { at, flute_mm, depth_mm }
-                if flute_mm.is_finite() && flute_mm > 0.0 && depth_mm.is_finite() && depth_mm > flute_mm =>
+            Warning::FluteShort {
+                at,
+                flute_mm,
+                depth_mm,
+            } if flute_mm.is_finite()
+                && flute_mm > 0.0
+                && depth_mm.is_finite()
+                && depth_mm > flute_mm =>
             {
                 Some((at, flute_mm, depth_mm))
             }
@@ -159,7 +185,12 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::Envelope { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::UndercutLift { at } => std::mem::take(at),
-        Warning::ShankHit { at, point, short_mm, .. } => {
+        Warning::ShankHit {
+            at,
+            point,
+            short_mm,
+            ..
+        } => {
             *point = None;
             *short_mm = 0.0;
             std::mem::take(at)
@@ -202,8 +233,14 @@ impl Row<'_> {
             } else {
                 "uncut stock"
             };
-            let why = if turn { format!(" - {}", operation::TWO_WAY_TURN) } else { String::new() };
-            format!("{operation}: shank/holder collides with {material} on {location} ({count}){why}")
+            let why = if turn {
+                format!(" - {}", operation::TWO_WAY_TURN)
+            } else {
+                String::new()
+            };
+            format!(
+                "{operation}: shank/holder collides with {material} on {location} ({count}){why}"
+            )
         } else {
             format!("{first_line} — {location} ({count})")
         }

@@ -31,16 +31,28 @@ const NOMINAL: f64 = 1.5;
 /// The STI minor radius the operation declares: (3.0 + 0.2165 x 0.5) / 2.
 const STI_MINOR: f64 = 1.5648;
 const MILL: &str = "TM-0240-P050";
-const M3: ThreadInsert = ThreadInsert { nominal_diameter: 3.0, pitch: 0.5 };
+const M3: ThreadInsert = ThreadInsert {
+    nominal_diameter: 3.0,
+    pitch: 0.5,
+};
 
 fn mill() -> Tool {
-    Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 15.0) }
+    Tool {
+        material_group: "steel".into(),
+        ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 15.0)
+    }
 }
 
 /// The STI thread at the origin (or at `x`), declaring `insert`.
 fn sti(x: f64, insert: Option<ThreadInsert>) -> OpParams {
     let mut p = thread(STI_MINOR, None, ThreadHand::Right, true);
-    if let OpParams::Thread { holes, insert: i, infeed, .. } = &mut p {
+    if let OpParams::Thread {
+        holes,
+        insert: i,
+        infeed,
+        ..
+    } = &mut p
+    {
         holes[0].xy = Point2::new(x, 0.0);
         *i = insert;
         *infeed = 0.1;
@@ -72,7 +84,13 @@ fn the_credited_bore_of_a_through_hole_ends_at_the_default_run() {
     for (starts, run) in [(1, 0.5), (4, 0.5), (5, 0.625), (8, 1.0)] {
         let mut p = sti(0.0, Some(M3));
         let mut exit = f64::NAN;
-        if let OpParams::Thread { holes, passes, break_through, .. } = &mut p {
+        if let OpParams::Thread {
+            holes,
+            passes,
+            break_through,
+            ..
+        } = &mut p
+        {
             holes[0].through = true;
             exit = holes[0].floor_z;
             passes.starts = starts;
@@ -80,16 +98,28 @@ fn the_credited_bore_of_a_through_hole_ends_at_the_default_run() {
         }
         let bores = camcraft_app::operation::thread_op::insert_bores(&mill(), &p);
         assert_eq!(bores.len(), 1, "{starts} starts");
-        assert!((bores[0].floor - (exit - run)).abs() < 1e-9, "{starts} starts: {} for the exit {exit}", bores[0].floor);
+        assert!(
+            (bores[0].floor - (exit - run)).abs() < 1e-9,
+            "{starts} starts: {} for the exit {exit}",
+            bores[0].floor
+        );
     }
 }
 
 #[test]
 fn the_same_cut_without_the_declaration_convicts() {
     let (world, blocks) = run(NOMINAL, sti(0.0, None));
-    assert!(blocks.iter().any(|w| w.contains("gouge") || w.contains("past the finish")), "{blocks:?}");
+    assert!(
+        blocks
+            .iter()
+            .any(|w| w.contains("gouge") || w.contains("past the finish")),
+        "{blocks:?}"
+    );
     let sim = simulate_document(&world).expect("the program simulates");
-    assert!(sim.dev.gouge_cells > 0, "the program sim sees the cut past the drawn wall");
+    assert!(
+        sim.dev.gouge_cells > 0,
+        "the program sim sees the cut past the drawn wall"
+    );
 }
 
 #[test]
@@ -97,20 +127,33 @@ fn a_nominal_that_is_not_the_models_wall_convicts() {
     // The model's hole is drawn at r 1.3: neither the insert's nominal
     // circle nor the STI minor's band holds it.
     let (_, blocks) = run(1.3, sti(0.0, Some(M3)));
-    assert!(!blocks.is_empty(), "the thread cuts past a wall the insert does not name");
+    assert!(
+        !blocks.is_empty(),
+        "the thread cuts past a wall the insert does not name"
+    );
     // Declared off the drawn wall's centre by more than the band: the
     // nominal circle about the declared axis is not the model's wall.
     let (_, blocks) = run(NOMINAL, sti(0.15, Some(M3)));
-    assert!(!blocks.is_empty(), "an off-centre declaration grants nothing");
+    assert!(
+        !blocks.is_empty(),
+        "an off-centre declaration grants nothing"
+    );
 }
 
 #[test]
 fn an_insert_at_another_pitch_is_refused_by_name() {
     let (world, _) = bare_world(NOMINAL, &[(MILL, mill())]);
-    let bad = sti(0.0, Some(ThreadInsert { nominal_diameter: 3.0, pitch: 0.45 }));
-    let err = match CreateOperation::new(&world, "Thread1", MILL, SrcRef::Entity("disc".into()), bad) {
-        Ok(_) => panic!("the door was meant to refuse"),
-        Err(e) => e.to_string(),
-    };
+    let bad = sti(
+        0.0,
+        Some(ThreadInsert {
+            nominal_diameter: 3.0,
+            pitch: 0.45,
+        }),
+    );
+    let err =
+        match CreateOperation::new(&world, "Thread1", MILL, SrcRef::Entity("disc".into()), bad) {
+            Ok(_) => panic!("the door was meant to refuse"),
+            Err(e) => e.to_string(),
+        };
     assert!(err.contains("insert's pitch"), "{err}");
 }

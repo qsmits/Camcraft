@@ -20,9 +20,9 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use flecs_ecs::prelude::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{live_env, refuse_before_dispatch, LiveAnswer, LiveOptions};
+use super::{LiveAnswer, LiveOptions, live_env, refuse_before_dispatch};
 use crate::commands::{CommandError, History};
 use crate::mcp::background::generate_call;
 use crate::mcp::{tool_err, tool_ok};
@@ -69,7 +69,11 @@ pub fn start_live_generate(
     let Some((id, names)) = generate_call(&msg) else {
         return LiveStart::Other;
     };
-    let args = msg.get("params").and_then(|p| p.get("arguments")).cloned().unwrap_or_else(|| json!({}));
+    let args = msg
+        .get("params")
+        .and_then(|p| p.get("arguments"))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     let args = if args.is_null() { json!({}) } else { args };
     if let Some(refused) = refuse_before_dispatch(&msg, "generate", &args, options) {
         return LiveStart::Answered(refused);
@@ -99,7 +103,9 @@ impl LiveGenerate {
     /// Ok one in a call with no name.
     pub fn next(&mut self, world: &World) -> Option<String> {
         while let Some(name) = self.queue.pop_front() {
-            let Some(entity) = model::find_by_name(world, &name) else { continue };
+            let Some(entity) = model::find_by_name(world, &name) else {
+                continue;
+            };
             if self.unnamed && crate::operation::status_of(world, &entity) == OpStatus::Ok {
                 continue;
             }
@@ -110,11 +116,21 @@ impl LiveGenerate {
 
     /// `name` landed through the History: its row goes in the answer.
     /// `Err` is the final answer when the operation is gone.
-    pub fn landed(&mut self, world: &World, history: &mut History, name: &str) -> Result<(), String> {
+    pub fn landed(
+        &mut self,
+        world: &World,
+        history: &mut History,
+        name: &str,
+    ) -> Result<(), String> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(self.ends_with(&format!("{name} - the operation no longer exists")));
         };
-        let env = live_env(world, std::mem::take(history), None, &LiveOptions::default());
+        let env = live_env(
+            world,
+            std::mem::take(history),
+            None,
+            &LiveOptions::default(),
+        );
         self.done.push(api::op_view(&env, name, &entity, false));
         *history = env.session.into_parts().1;
         Ok(())
@@ -136,17 +152,22 @@ impl LiveGenerate {
     #[must_use]
     pub fn finish(&self) -> String {
         let names = self.generated();
-        answer(&self.id, match api::outcome_text(&self.refused, &names) {
-            Some(text) => tool_err(&format!("generate: {text}")),
-            None => tool_ok(json!({ "generated": self.done })),
-        })
+        answer(
+            &self.id,
+            match api::outcome_text(&self.refused, &names) {
+                Some(text) => tool_err(&format!("generate: {text}")),
+                None => tool_ok(json!({ "generated": self.done })),
+            },
+        )
     }
 
     /// The answer when the result of `name` was discarded: its operation
     /// changed while it generated.
     #[must_use]
     pub fn discarded(&self, name: &str) -> String {
-        self.ends_with(&format!("{name} - discarded: the operation changed while it generated - generate it again"))
+        self.ends_with(&format!(
+            "{name} - discarded: the operation changed while it generated - generate it again"
+        ))
     }
 
     /// The answer when the run of `name` stopped with no result: a Cancel
@@ -186,17 +207,28 @@ impl LiveGenerate {
         if !names.is_empty() {
             lines.push(format!("generated: {}", names.join(", ")));
         }
-        answer(&self.id, tool_err(&format!("generate: {}", lines.join("\n"))))
+        answer(
+            &self.id,
+            tool_err(&format!("generate: {}", lines.join("\n"))),
+        )
     }
 
     fn generated(&self) -> Vec<String> {
-        self.done.iter().filter_map(|op| op["key"].as_str().map(str::to_owned)).collect()
+        self.done
+            .iter()
+            .filter_map(|op| op["key"].as_str().map(str::to_owned))
+            .collect()
     }
 
     /// The answer of a second call while this one runs.
     #[must_use]
     pub fn busy_answer(&self, running: &str) -> String {
-        answer(&self.id, tool_err(&format!("generate: another generate is running ({running}) - wait for its worker to finish")))
+        answer(
+            &self.id,
+            tool_err(&format!(
+                "generate: another generate is running ({running}) - wait for its worker to finish"
+            )),
+        )
     }
 }
 

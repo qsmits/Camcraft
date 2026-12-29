@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use camcraft_app::cl::{angles_to_axis, axis_to_angles, Move, MoveKind};
+use camcraft_app::cl::{Move, MoveKind, angles_to_axis, axis_to_angles};
 use camcraft_app::geometry::Point3;
 
 use super::common::rotary_bar::{BAR_R, CELL, R};
@@ -30,20 +30,37 @@ const MARCH_STEPS: usize = 4096;
 /// move at spacing `H`, the pose the letters hold at each.
 fn centers(moves: &[Move]) -> Vec<Sample> {
     let mut out = Vec::new();
-    let mut held = moves.first().and_then(|m| m.axis).unwrap_or([0.0, 0.0, 1.0]);
+    let mut held = moves
+        .first()
+        .and_then(|m| m.axis)
+        .unwrap_or([0.0, 0.0, 1.0]);
     for m in moves {
         let to = m.axis.unwrap_or(held);
         let (la, lb) = (axis_to_angles(held), axis_to_angles(to));
         if m.kind != MoveKind::Rapid {
-            let len = ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2) + (m.to.z - m.from.z).powi(2)).sqrt();
+            let len = ((m.to.x - m.from.x).powi(2)
+                + (m.to.y - m.from.y).powi(2)
+                + (m.to.z - m.from.z).powi(2))
+            .sqrt();
             let dth = ((la[0] - lb[0]).abs() + (la[1] - lb[1]).abs()).to_radians();
             let n = ((len.max(dth * (BAR_R + 2.0 * R)) / H).ceil() as usize).clamp(1, 40_000);
             for k in 0..=n {
                 let s = k as f64 / n as f64;
-                let l = [la[0] + (lb[0] - la[0]) * s, la[1] + (lb[1] - la[1]) * s, la[2] + (lb[2] - la[2]) * s];
+                let l = [
+                    la[0] + (lb[0] - la[0]) * s,
+                    la[1] + (lb[1] - la[1]) * s,
+                    la[2] + (lb[2] - la[2]) * s,
+                ];
                 let a = angles_to_axis(l).unwrap_or([0.0, 0.0, 1.0]);
-                let t = Point3::new(m.from.x + (m.to.x - m.from.x) * s, m.from.y + (m.to.y - m.from.y) * s, m.from.z + (m.to.z - m.from.z) * s);
-                out.push((Point3::new(t.x + R * a[0], t.y + R * a[1], t.z + R * a[2]), a));
+                let t = Point3::new(
+                    m.from.x + (m.to.x - m.from.x) * s,
+                    m.from.y + (m.to.y - m.from.y) * s,
+                    m.from.z + (m.to.z - m.from.z) * s,
+                );
+                out.push((
+                    Point3::new(t.x + R * a[0], t.y + R * a[1], t.z + R * a[2]),
+                    a,
+                ));
             }
         }
         held = to;
@@ -86,8 +103,10 @@ impl RadialLaw {
                 let direction = axis[dimension];
                 let end = FLUTE * direction;
                 let radius = R * axis[(dimension + 1) % 3].hypot(axis[(dimension + 2) % 3]);
-                lo[dimension] = grid_cell(center[dimension] + (-R).min(end.min(0.0) - radius) - padding);
-                hi[dimension] = grid_cell(center[dimension] + R.max(end.max(0.0) + radius) + padding);
+                lo[dimension] =
+                    grid_cell(center[dimension] + (-R).min(end.min(0.0) - radius) - padding);
+                hi[dimension] =
+                    grid_cell(center[dimension] + R.max(end.max(0.0) + radius) + padding);
             }
             for z in lo[2]..=hi[2] {
                 for y in lo[1]..=hi[1] {
@@ -136,7 +155,11 @@ fn law_cut<'a>(cs: impl IntoIterator<Item = &'a Sample>, p: Point3) -> (f64, boo
         let t = w[0] * a[0] + w[1] * a[1] + w[2] * a[2];
         let rho = (ww - t * t).max(0.0).sqrt();
         let (dr, dt) = (rho - R, (-t).max(t - FLUTE));
-        let d = if dr > 0.0 || dt > 0.0 { dr.max(0.0).hypot(dt.max(0.0)) } else { dr.max(dt) };
+        let d = if dr > 0.0 || dt > 0.0 {
+            dr.max(0.0).hypot(dt.max(0.0))
+        } else {
+            dr.max(dt)
+        };
         if d < best {
             (best, sphere) = (d, false);
         }
@@ -185,7 +208,9 @@ pub(super) fn law_floor(law: &RadialLaw, x: f64, y: f64, skin: f64) -> Floor {
         }
         (z_in, d_in) = (z, d);
     }
-    let Some(mut z_out) = exit else { return Floor::Unreadable };
+    let Some(mut z_out) = exit else {
+        return Floor::Unreadable;
+    };
     while z_in - z_out > MARCH_EPS {
         let zm = 0.5 * (z_in + z_out);
         if at(zm).0 >= 0.0 {
@@ -227,7 +252,10 @@ fn indexed_law_cut_matches_the_linear_scan() {
     // Outside the indexed boxes, the original cutoff can still return
     // finite clearance or leave the result at infinity.
     assert_eq!(law.cut(Point3::new(R + 5.0, 0.0, 1.0 + R)), (2.0, true));
-    assert_eq!(law.cut(Point3::new(64.0, 64.0, 64.0)), (f64::INFINITY, false));
+    assert_eq!(
+        law.cut(Point3::new(64.0, 64.0, 64.0)),
+        (f64::INFINITY, false)
+    );
 
     // The first flute's padded bound crosses a grid plane only with its projection.
     // The second sample can return at the clearance bound without a linear scan.

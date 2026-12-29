@@ -58,7 +58,9 @@ pub fn with_facet_budget<R>(budget: usize, f: impl FnOnce() -> R) -> R {
 }
 
 fn facet_budget(asked: usize) -> usize {
-    BUDGET_OVERRIDE.with(std::cell::Cell::get).map_or(asked, |b| b.min(asked))
+    BUDGET_OVERRIDE
+        .with(std::cell::Cell::get)
+        .map_or(asked, |b| b.min(asked))
 }
 
 pub fn parse(data: &[u8]) -> Result<Mesh, ImportError> {
@@ -90,7 +92,10 @@ pub fn parse_noted(data: &[u8], budget: usize) -> Result<(Mesh, f64, Vec<String>
 /// [`parse_noted`], with a solid that meshes with faces left out kept and
 /// its hole named (#1610): every left-out face with the mesher's reason.
 /// For the model import, which lands it incomplete; never a whole model.
-pub fn parse_open(data: &[u8], budget: usize) -> Result<(Mesh, f64, Vec<String>, Option<String>), ImportError> {
+pub fn parse_open(
+    data: &[u8],
+    budget: usize,
+) -> Result<(Mesh, f64, Vec<String>, Option<String>), ImportError> {
     parse_with_cause(data, budget).map(|(mesh, chord, notes, open, ..)| (mesh, chord, notes, open))
 }
 
@@ -116,7 +121,11 @@ pub fn parse_with_cause(data: &[u8], budget: usize) -> Result<GradedStep, Import
 /// [`parse_with_cause`], with the caller's length unit for a file that
 /// states none (#1874). The length unit that the model was read in is the
 /// last note: the file's own, or the caller's.
-pub fn parse_with_cause_in(data: &[u8], budget: usize, units: Option<Unit>) -> Result<GradedStep, ImportError> {
+pub fn parse_with_cause_in(
+    data: &[u8],
+    budget: usize,
+    units: Option<Unit>,
+) -> Result<GradedStep, ImportError> {
     // The file's own syntax is checked before the kernel reads it, so the
     // refusals keep their wording: a nesting depth past the cap (#1075),
     // the bad entity by `#id` and line, a string or comment that never
@@ -125,11 +134,18 @@ pub fn parse_with_cause_in(data: &[u8], budget: usize, units: Option<Unit>) -> R
     if data.is_empty() {
         return Err(ImportError::Empty);
     }
-    let text = std::str::from_utf8(data).map_err(|_| ImportError::Step("file is not valid UTF-8".into()))?;
+    let text = std::str::from_utf8(data)
+        .map_err(|_| ImportError::Step("file is not valid UTF-8".into()))?;
     if let Some(found) = camcraft_geometry::step_diag::locate(text) {
         return Err(ImportError::Step(found.to_string()));
     }
-    let read = camcraft_geometry::step::parse_open_assuming(data, facet_budget(budget), CHORD_CAP, units.map(mm_per)).map_err(|e| match e {
+    let read = camcraft_geometry::step::parse_open_assuming(
+        data,
+        facet_budget(budget),
+        CHORD_CAP,
+        units.map(mm_per),
+    )
+    .map_err(|e| match e {
         camcraft_geometry::step::StepError::TooLarge => ImportError::TooLarge,
         camcraft_geometry::step::StepError::MissingUnits => ImportError::StepUnitsMissing,
         camcraft_geometry::step::StepError::Refused(reason) => ImportError::Step(reason),
@@ -138,7 +154,9 @@ pub fn parse_with_cause_in(data: &[u8], budget: usize, units: Option<Unit>) -> R
     })?;
     let chord = read.chord_mm;
     if !(chord.is_finite() && chord > 0.0) {
-        return Err(ImportError::Step(format!("tessellation reported a chord error of {chord} mm")));
+        return Err(ImportError::Step(format!(
+            "tessellation reported a chord error of {chord} mm"
+        )));
     }
     if read.mesh.facets.is_empty() {
         return Err(ImportError::Empty);
@@ -176,7 +194,13 @@ fn mm_per(unit: Unit) -> f64 {
 /// or `ft`, else the number of millimetres.
 #[must_use]
 pub fn unit_name(mm: f64) -> String {
-    const NAMED: [(f64, &str); 5] = [(1.0, "mm"), (10.0, "cm"), (1000.0, "m"), (MM_PER_INCH, "in"), (304.8, "ft")];
+    const NAMED: [(f64, &str); 5] = [
+        (1.0, "mm"),
+        (10.0, "cm"),
+        (1000.0, "m"),
+        (MM_PER_INCH, "in"),
+        (304.8, "ft"),
+    ];
     NAMED
         .iter()
         .find(|(k, _)| ((mm - k) / k).abs() <= 1e-9)
@@ -192,7 +216,9 @@ pub fn unit_note(stated_mm: &[f64], assumed_mm: Option<f64>, asked: Option<Unit>
     let list = names.join(", ");
     let plural = if names.len() > 1 { "s" } else { "" };
     match (assumed_mm, asked) {
-        (Some(_), _) => format!("length unit: {list} (stated at import; the file states no length unit)"),
+        (Some(_), _) => {
+            format!("length unit: {list} (stated at import; the file states no length unit)")
+        }
         (None, Some(asked)) => format!(
             "length unit{plural}: {list} (stated by the file; the {} stated at import is not used)",
             asked.as_str()
@@ -217,7 +243,9 @@ fn consequence(chord_mm: f64, file_tolerance: bool) -> &'static str {
         "Gouge checks against this model use a wider true-surface bound than the normal 0.010 mm. \
          Each posted program states this bound and names this model in its header. \
          An operation that they cannot check is refused at the post."
-    } else if crate::verify::excess_floor_for(crate::stock_sim::DEV_TOL, excess, file_tolerance).is_none() {
+    } else if crate::verify::excess_floor_for(crate::stock_sim::DEV_TOL, excess, file_tolerance)
+        .is_none()
+    {
         "A program cannot be posted while this model is in the document. \
          Export the file again with a tighter tolerance to post one."
     } else {

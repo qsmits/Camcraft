@@ -46,9 +46,9 @@ use super::rotary_flow_pass::{PUSH_CAP, PushFail, ball_center, boxes_of};
 use super::rotary_flow_unwrap::Basis;
 use super::rotary_guided_band::Span;
 use super::rotary_guided_pass::{guard_row, on_flank, touch_reach};
-use super::rotary_guided_stop::{Stop, stop_at_flanks, stop_at_shoulders, stop_at_steps};
 use super::rotary_guided_ridge::gap;
 use super::rotary_guided_scan::{advance, holds, reach_of};
+use super::rotary_guided_stop::{Stop, stop_at_flanks, stop_at_shoulders, stop_at_steps};
 use super::rotary_guided_twist::{KIND, Twist};
 
 /// One pass's centres at the grid stations; `None` is air.
@@ -91,17 +91,28 @@ impl<'a> Field<'a> {
         margin: f64,
         grid: Vec<f64>,
     ) -> Self {
-        let (lo, hi) = (grid.first().copied().unwrap_or(0.0), grid.last().copied().unwrap_or(0.0));
+        let (lo, hi) = (
+            grid.first().copied().unwrap_or(0.0),
+            grid.last().copied().unwrap_or(0.0),
+        );
         let width = r.max(1e-6);
         let n = (((hi - lo) / width).ceil().max(1.0) as usize).min(4096);
         let width = ((hi - lo) / n as f64).max(1e-9);
         // The guard's touch band, the widest any reader reads.
         let reach = touch_reach(r, margin) + 1e-6;
         let along = |q: Point3| (q - ax.origin).dot(ax.dir);
-        let mut bins: Vec<Bin> = (0..n).map(|_| Bin { facets: Vec::new(), boxes: Vec::new() }).collect();
+        let mut bins: Vec<Bin> = (0..n)
+            .map(|_| Bin {
+                facets: Vec::new(),
+                boxes: Vec::new(),
+            })
+            .collect();
         for f in facets {
             let s = [along(f.a), along(f.b), along(f.c)];
-            let (a, b) = (s[0].min(s[1]).min(s[2]) - reach, s[0].max(s[1]).max(s[2]) + reach);
+            let (a, b) = (
+                s[0].min(s[1]).min(s[2]) - reach,
+                s[0].max(s[1]).max(s[2]) + reach,
+            );
             for (i, bin) in bins.iter_mut().enumerate() {
                 let (b0, b1) = (lo + width * i as f64, lo + width * (i + 1) as f64);
                 if b >= b0 && a <= b1 {
@@ -112,12 +123,27 @@ impl<'a> Field<'a> {
         for bin in &mut bins {
             bin.boxes = boxes_of(&bin.facets);
         }
-        Field { ax, basis, drop, twist, r, margin, grid, bins, lo, width }
+        Field {
+            ax,
+            basis,
+            drop,
+            twist,
+            r,
+            margin,
+            grid,
+            bins,
+            lo,
+            width,
+        }
     }
 
     fn bin(&self, v: f64) -> Option<&Bin> {
         let k = ((v - self.lo) / self.width).floor();
-        let k = if k.is_finite() && k > 0.0 { k as usize } else { 0 };
+        let k = if k.is_finite() && k > 0.0 {
+            k as usize
+        } else {
+            0
+        };
         self.bins.get(k.min(self.bins.len().saturating_sub(1)))
     }
 
@@ -148,29 +174,41 @@ impl<'a> Field<'a> {
         let Some(bin) = self.bin(v) else {
             return Ok(Ok(None));
         };
-        ball_center(self.ax, b, &bin.facets, &bin.boxes, th, v, touch, r, self.margin, Some(touch))
-            .map(|c| Ok(Some(c)))
-            .map_err(|why| {
-                let msg = match why {
-                    PushFail::Blocked | PushFail::Precision => format!(
-                        "{KIND}: the ball cannot clear the part within {PUSH_CAP} radii of its \
+        ball_center(
+            self.ax,
+            b,
+            &bin.facets,
+            &bin.boxes,
+            th,
+            v,
+            touch,
+            r,
+            self.margin,
+            Some(touch),
+        )
+        .map(|c| Ok(Some(c)))
+        .map_err(|why| {
+            let msg = match why {
+                PushFail::Blocked | PushFail::Precision => format!(
+                    "{KIND}: the ball cannot clear the part within {PUSH_CAP} radii of its \
                          touch at axial station {v:.3} mm - the ground is narrower than the tool \
                          there; use a smaller ball"
-                    ),
-                    PushFail::OutOfReach => format!(
-                        "{KIND}: the {:.3} mm lateral shift puts the ball beside the part at axial \
+                ),
+                PushFail::OutOfReach => format!(
+                    "{KIND}: the {:.3} mm lateral shift puts the ball beside the part at axial \
                          station {v:.3} mm - the part's {touch:.3} mm radius plus the {r:.3} mm \
                          ball does not reach it; lower the lateral shift",
-                        b.shift
-                    ),
-                };
-                GenError::invalid_at(msg, spot)
-            })
+                    b.shift
+                ),
+            };
+            GenError::invalid_at(msg, spot)
+        })
     }
 
     /// The facets near station `v` (the contact read).
     pub(super) fn near(&self, v: f64) -> (&[Triangle], &[[f64; 6]]) {
-        self.bin(v).map_or((&[], &[]), |b| (&b.facets[..], &b.boxes[..]))
+        self.bin(v)
+            .map_or((&[], &[]), |b| (&b.facets[..], &b.boxes[..]))
     }
 
     /// Pass `off`'s centres at every grid station it keeps: `None` in
@@ -210,18 +248,24 @@ impl<'a> Field<'a> {
         let (keep, stops) = stop_at_steps(self.r, &self.grid, &phi, &rho, &over, k);
         // An end station on the flank is an end face beside the ball:
         // only the ends of the kept range are read (a few contact reads).
-        let (keep, stops) =
-            stop_at_flanks(&self.grid, &rho, keep, stops, k, |i| row[i].is_some_and(|c| on_flank(self, c)));
+        let (keep, stops) = stop_at_flanks(&self.grid, &rho, keep, stops, k, |i| {
+            row[i].is_some_and(|c| on_flank(self, c))
+        });
         // A shoulder inside the kept range whose wall a station meets on
         // the flank (#7340): the stations within the touch band only.
         let reach = touch_reach(self.r, self.margin);
-        let (keep, stops) = stop_at_shoulders(&self.grid, &rho, keep, stops, k, self.r, reach, |i| {
-            row[i].is_some_and(|c| on_flank(self, c))
-        });
+        let (keep, stops) =
+            stop_at_shoulders(&self.grid, &rho, keep, stops, k, self.r, reach, |i| {
+                row[i].is_some_and(|c| on_flank(self, c))
+            });
         if let Some((_, e)) = crossed.into_iter().find(|(j, _)| keep.contains(j)) {
             return Err(e);
         }
-        let row = row.into_iter().enumerate().map(|(j, c)| if keep.contains(&j) { c } else { None }).collect();
+        let row = row
+            .into_iter()
+            .enumerate()
+            .map(|(j, c)| if keep.contains(&j) { c } else { None })
+            .collect();
         Ok((row, stops))
     }
 
@@ -296,7 +340,11 @@ pub(super) fn family(f: &Field<'_>, step: f64, cap: usize, span: Span) -> Result
         if rows.len() >= cap {
             return Err(too_many(rows.len() + 1));
         }
-        let (at, row) = if done { (span.to, f.row(span.to)?) } else { (th + dx, row) };
+        let (at, row) = if done {
+            (span.to, f.row(span.to)?)
+        } else {
+            (th + dx, row)
+        };
         guard_row(f, &row, k + 2)?;
         offs.push(at);
         rows.push(row);
@@ -315,8 +363,13 @@ pub(super) fn family(f: &Field<'_>, step: f64, cap: usize, span: Span) -> Result
         if n + shut > cap {
             break;
         }
-        let u: Vec<f64> = (0..n + shut).map(|k| span.from + w * k as f64 / n as f64).collect();
-        let urows = u.iter().map(|&o| f.row(o)).collect::<Result<Vec<Row>, _>>()?;
+        let u: Vec<f64> = (0..n + shut)
+            .map(|k| span.from + w * k as f64 / n as f64)
+            .collect();
+        let urows = u
+            .iter()
+            .map(|&o| f.row(o))
+            .collect::<Result<Vec<Row>, _>>()?;
         let hold = |ok: bool, k: usize| -> Result<bool, GenError> {
             Ok(ok && holds(f, &urows[k], u[k], w / n as f64, step * (1.0 + 1e-9))?)
         };
@@ -324,8 +377,16 @@ pub(super) fn family(f: &Field<'_>, step: f64, cap: usize, span: Span) -> Result
             for (k, row) in urows.iter().enumerate() {
                 guard_row(f, row, k + 1)?;
             }
-            return Ok(Family { offs: u, rows: urows, uniform: true });
+            return Ok(Family {
+                offs: u,
+                rows: urows,
+                uniform: true,
+            });
         }
     }
-    Ok(Family { offs, rows, uniform: false })
+    Ok(Family {
+        offs,
+        rows,
+        uniform: false,
+    })
 }

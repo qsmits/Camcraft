@@ -33,7 +33,11 @@ pub(crate) struct Section {
 impl Section {
     /// Rows with no heading.
     pub(crate) fn plain(rows: Vec<Row>) -> Self {
-        Self { key: String::new(), label: String::new(), rows }
+        Self {
+            key: String::new(),
+            label: String::new(),
+            rows,
+        }
     }
 }
 
@@ -61,7 +65,10 @@ pub(crate) fn rows(ui: &mut Ui, spec: &Spec<'_>, sections: &[Section]) -> Option
             if !s.label.is_empty() {
                 let fold = ui.scope_id().with((spec.id, "fold", &s.key));
                 let mut open = ui.data_mut(|d| *d.get_temp_mut_or(fold, true));
-                if table.group(ui, &s.key, &s.label, s.rows.len(), &mut open).changed() {
+                if table
+                    .group(ui, &s.key, &s.label, s.rows.len(), &mut open)
+                    .changed()
+                {
                     ui.data_mut(|d| d.insert_temp(fold, open));
                 }
                 if !open {
@@ -76,7 +83,12 @@ pub(crate) fn rows(ui: &mut Ui, spec: &Spec<'_>, sections: &[Section]) -> Option
                     for (i, value) in r.cells.iter().enumerate() {
                         let clicked = row.cell(|ui| {
                             if i == 0 {
-                                revealed(ui, &mut reveal, |ui| solidcraft_ui_kit::name_cell_with_hint(ui, value, false, spec.hint)).clicked()
+                                revealed(ui, &mut reveal, |ui| {
+                                    solidcraft_ui_kit::name_cell_with_hint(
+                                        ui, value, false, spec.hint,
+                                    )
+                                })
+                                .clicked()
                             } else {
                                 solidcraft_ui_kit::text(ui, value, Text::Cell).clicked()
                             }
@@ -87,7 +99,8 @@ pub(crate) fn rows(ui: &mut Ui, spec: &Spec<'_>, sections: &[Section]) -> Option
                 // The kit row says "selected" as a button state; the picked
                 // row is also the AccessKit selected item, as the old
                 // selectable name was.
-                ui.ctx().accesskit_node_builder(row.id, |b| b.set_selected(selected));
+                ui.ctx()
+                    .accesskit_node_builder(row.id, |b| b.set_selected(selected));
                 if cell_click || row.clicked() {
                     picked = Some(r.id.clone());
                 }
@@ -107,9 +120,19 @@ fn columns<'a>(ui: &Ui, heads: &'a [&'a str], sections: &[Section]) -> Vec<Colum
         .iter()
         .enumerate()
         .map(|(i, head)| {
-            let texts = sections.iter().flat_map(|s| &s.rows).filter_map(|r| r.cells.get(i)).map(String::as_str);
+            let texts = sections
+                .iter()
+                .flat_map(|s| &s.rows)
+                .filter_map(|r| r.cells.get(i))
+                .map(String::as_str);
             let w = cell_width(ui, std::iter::once(*head).chain(texts), Face::Cell);
-            if i == 0 { Column::new(head, 2.0).flex().min_content_width(w.min(160.0)) } else { Column::new(head, 0.0).min_content_width(w) }
+            if i == 0 {
+                Column::new(head, 2.0)
+                    .flex()
+                    .min_content_width(w.min(160.0))
+            } else {
+                Column::new(head, 0.0).min_content_width(w)
+            }
         })
         .collect()
 }
@@ -122,9 +145,16 @@ fn keys(sections: &[Section]) -> Vec<Vec<String>> {
     let all: Vec<&Row> = sections.iter().flat_map(|s| &s.rows).collect();
     let key = |r: &Row| {
         let n = name(r);
-        if all.iter().filter(|o| name(o) == n).count() > 1 { format!("{n} ({})", r.id) } else { n }
+        if all.iter().filter(|o| name(o) == n).count() > 1 {
+            format!("{n} ({})", r.id)
+        } else {
+            n
+        }
     };
-    sections.iter().map(|s| s.rows.iter().map(key).collect()).collect()
+    sections
+        .iter()
+        .map(|s| s.rows.iter().map(key).collect())
+        .collect()
 }
 
 #[cfg(test)]

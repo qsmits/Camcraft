@@ -17,17 +17,59 @@ pub const SLOW_BINARIES: &[&str] = &[
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
 pub const BATCH_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint",
+    "geometry",
+    "pathkernel",
+    "kernel",
+    "cl",
+    "gcode",
+    "tools",
+    "post",
+    "sim",
+    "simview",
+    "motion",
+    "app",
+    "gpu",
+    "ui-kit",
+    "i18n",
+    "nclint",
 ];
 pub const ALL_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
-    "i18n", "nclint", "ui",
+    "geometry",
+    "pathkernel",
+    "kernel",
+    "cl",
+    "gcode",
+    "tools",
+    "post",
+    "sim",
+    "simview",
+    "motion",
+    "app",
+    "gpu",
+    "ui-kit",
+    "i18n",
+    "nclint",
+    "ui",
 ];
 /// The crates that most others use. A change of one outside its `src/` (or of the workspace manifest) makes
 /// quick a batch; a changed source file selects by Gate map (#3557).
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
-    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint", "ui",
+    "geometry",
+    "pathkernel",
+    "cl",
+    "gcode",
+    "tools",
+    "post",
+    "sim",
+    "simview",
+    "motion",
+    "app",
+    "gpu",
+    "ui-kit",
+    "i18n",
+    "nclint",
+    "ui",
 ];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
@@ -107,7 +149,10 @@ pub fn ps_cmp(a: &str, b: &str) -> Ordering {
         };
         (class, c.to_ascii_lowercase())
     }
-    a.chars().map(key).cmp(b.chars().map(key)).then_with(|| a.cmp(b))
+    a.chars()
+        .map(key)
+        .cmp(b.chars().map(key))
+        .then_with(|| a.cmp(b))
 }
 
 pub fn ps_sorted<I: IntoIterator<Item = String>>(items: I) -> Vec<String> {
@@ -177,7 +222,15 @@ pub fn debug_build(dirs: &[&str]) -> Step {
 pub fn debug_build_crate(d: &str) -> Step {
     Step::new(
         format!("debug build: {d} (--no-run)"),
-        &["test", "-j", J, "-p", &pkg(d), "--no-run", crate::direct::JSON],
+        &[
+            "test",
+            "-j",
+            J,
+            "-p",
+            &pkg(d),
+            "--no-run",
+            crate::direct::JSON,
+        ],
         d,
     )
 }
@@ -213,19 +266,40 @@ pub fn batch(root: &Path) -> Plan {
     }
     plan.steps.push(Step::new(
         "debug build: xtask (--no-run)",
-        &["test", "-j", J, "-p", "xtask", "--no-run", crate::direct::JSON],
+        &[
+            "test",
+            "-j",
+            J,
+            "-p",
+            "xtask",
+            "--no-run",
+            crate::direct::JSON,
+        ],
         "",
     ));
     plan.steps.extend(run_suites(root, BATCH_CRATES, true));
     plan.steps.extend(run_suites(root, &["ui"], false));
-    plan.steps.push(Step::new("xtask unit tests", &["test", "-j", J, "-p", "xtask", "--", T], ""));
+    plan.steps.push(Step::new(
+        "xtask unit tests",
+        &["test", "-j", J, "-p", "xtask", "--", T],
+        "",
+    ));
     plan.steps.push(clippy());
-    plan.steps.push(crate::site_step::step(crate::site_step::Missing::Skip));
+    plan.steps
+        .push(crate::site_step::step(crate::site_step::Missing::Skip));
     plan
 }
 
 /// Crate dirs whose `#[ignore]`d tests run in release (the heavy lanes).
-pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "pathkernel", "post", "sim", "motion", "app"];
+pub const HEAVY_CRATES: &[&str] = &[
+    "kernel",
+    "geometry",
+    "pathkernel",
+    "post",
+    "sim",
+    "motion",
+    "app",
+];
 
 /// True when the integration binary `b` can hold an `#[ignore]`d test. The entry file and each module
 /// file it declares (including resolved single-line `#[path = "..."] mod ...;` files) are read
@@ -243,14 +317,18 @@ fn may_run_ignored(root: &Path, d: &str, b: &str) -> bool {
     let Ok(cfg_path) = crate::scan::re(r"#\s*!?\s*\[\s*cfg_attr\b[^\]]*\bpath\s*=") else {
         return true;
     };
-    let Ok(ignore_attr) = crate::scan::re(r"#\s*\[\s*(?:ignore\b|cfg_attr\b[^\]]*\bignore\b)") else {
+    let Ok(ignore_attr) = crate::scan::re(r"#\s*\[\s*(?:ignore\b|cfg_attr\b[^\]]*\bignore\b)")
+    else {
         return true;
     };
-    let Ok((sources, missing)) = crate::suites::sources_and_missing(&entry) else { return true };
+    let Ok((sources, missing)) = crate::suites::sources_and_missing(&entry) else {
+        return true;
+    };
     missing > 0
         || sources.is_empty()
         || sources.iter().any(|s| {
-            std::fs::read_to_string(&s.path).map_or(true, |t| text_may_run_ignored(&t, &cfg_path, &ignore_attr))
+            std::fs::read_to_string(&s.path)
+                .map_or(true, |t| text_may_run_ignored(&t, &cfg_path, &ignore_attr))
         })
 }
 
@@ -349,7 +427,11 @@ pub fn release_with(root: &Path, snapshots: bool) -> Plan {
             "--no-snapshots: the ui pixel-snapshot lanes are skipped (Windows-made goldens); run them locally at the cut".into(),
         );
     }
-    plan.notes.extend(crate::known_fail::entries(root).iter().map(crate::known_fail::note));
+    plan.notes.extend(
+        crate::known_fail::entries(root)
+            .iter()
+            .map(crate::known_fail::note),
+    );
     let non_ui: Vec<&str> = ALL_CRATES.iter().copied().filter(|d| *d != "ui").collect();
     plan.steps.push(debug_build(ALL_CRATES));
     let mut heavy = heavy_steps(root).into_iter();
@@ -360,7 +442,8 @@ pub fn release_with(root: &Path, snapshots: bool) -> Plan {
     plan.steps.extend(run_suites(root, &non_ui, false));
     plan.steps.extend(run_suites(root, &["ui"], false));
     plan.steps.push(clippy());
-    plan.steps.push(crate::site_step::step(crate::site_step::Missing::Fail));
+    plan.steps
+        .push(crate::site_step::step(crate::site_step::Missing::Fail));
     if !snapshots {
         return plan;
     }
@@ -370,7 +453,19 @@ pub fn release_with(root: &Path, snapshots: bool) -> Plan {
     let p = pkg("ui");
     plan.steps.push(Step::new(
         "ui snapshot lane (debug --ignored, cwd crates/ui)",
-        &["test", "-j", J, "-p", &p, "--lib", "--no-fail-fast", "--", T, "--ignored", "snapshot"],
+        &[
+            "test",
+            "-j",
+            J,
+            "-p",
+            &p,
+            "--lib",
+            "--no-fail-fast",
+            "--",
+            T,
+            "--ignored",
+            "snapshot",
+        ],
         "ui",
     ));
     // The docs-picture goldens (#525, #854) live in the gpu_render integration binary, which `--lib`
@@ -379,7 +474,20 @@ pub fn release_with(root: &Path, snapshots: bool) -> Plan {
     plan.steps.push(
         Step::new(
             "ui gpu_render snapshot lane (debug --ignored)",
-            &["test", "-j", J, "-p", &p, "--test", "gpu_render", "--no-fail-fast", "--", T, "--ignored", "snapshot"],
+            &[
+                "test",
+                "-j",
+                J,
+                "-p",
+                &p,
+                "--test",
+                "gpu_render",
+                "--no-fail-fast",
+                "--",
+                T,
+                "--ignored",
+                "snapshot",
+            ],
             "ui",
         )
         .with_env("CAMCRAFT_REQUIRE_GPU", "1"),

@@ -41,10 +41,18 @@ fn screw_with(ball: &str) -> World {
 fn post(world: &World) -> Result<String, String> {
     twisted_bar::state_pivot(world);
     let mut h = History::default();
-    h.execute(world, SelectPost::new(world, PostRef::Named("Tormach PathPilot".into())).expect("post"));
-    h.execute(world, GenerateOperation::new(world, "OP").expect("generate"));
+    h.execute(
+        world,
+        SelectPost::new(world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
+    );
+    h.execute(
+        world,
+        GenerateOperation::new(world, "OP").expect("generate"),
+    );
     let out = std::env::temp_dir().join(format!("camcraft_guided_screw_{}.nc", std::process::id()));
-    let posted = camcraft_app::posting::post_setup(world, &out).map(|p| p.program).map_err(|e| e.to_string());
+    let posted = camcraft_app::posting::post_setup(world, &out)
+        .map(|p| p.program)
+        .map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&out);
     posted
 }
@@ -53,22 +61,37 @@ fn post(world: &World) -> Result<String, String> {
 #[ignore = "heavy lane (#6462 the screw with an R1.5 ball): 31 passes over the fine screw mesh, ~60 s debug - run with -- --ignored"]
 fn a_ball_that_fits_the_screws_fold_posts_clean_on_the_microarc() {
     let world = screw_with("BN-0300");
-    let mut tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0300").map(|(_, t)| t).expect("ball");
+    let mut tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0300")
+        .map(|(_, t)| t)
+        .expect("ball");
     tool.rpm = 10000.0;
-    History::default().execute(&world, ChangeTool::new(&world, "BN-0300", tool).expect("the mill's top speed"));
-    let (path, warns) = generate(&world).unwrap_or_else(|e| panic!("the screw generates with the BN-0300: {e}"));
+    History::default().execute(
+        &world,
+        ChangeTool::new(&world, "BN-0300", tool).expect("the mill's top speed"),
+    );
+    let (path, warns) =
+        generate(&world).unwrap_or_else(|e| panic!("the screw generates with the BN-0300: {e}"));
     let notes = path.notes.join("\n");
-    assert!(!notes.contains("folds concavely"), "an R1.5 ball fits the 2.4 mm fold: {notes}");
+    assert!(
+        !notes.contains("folds concavely"),
+        "an R1.5 ball fits the 2.4 mm fold: {notes}"
+    );
     let held: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
     assert!(held.is_empty(), "verify holds the post: {held:?}");
     let nc = post(&world).unwrap_or_else(|e| panic!("the screw posts with the BN-0300: {e}"));
-    assert!(nc.contains("BN-0300") && nc.lines().any(|l| l.contains("G93")), "a turning program");
+    assert!(
+        nc.contains("BN-0300") && nc.lines().any(|l| l.contains("G93")),
+        "a turning program"
+    );
 }
 
 #[test]
 fn the_bn0600_on_the_screw_names_the_fold_and_the_ball_that_fits() {
     let world = screw_with("BN-0600");
-    let (path, warns) = generate(&world).unwrap_or_else(|e| panic!("the screw generates with the BN-0600: {e}"));
+    let (path, warns) =
+        generate(&world).unwrap_or_else(|e| panic!("the screw generates with the BN-0600: {e}"));
     let notes = path.notes.join("\n");
     assert!(
         notes.contains("folds concavely across the passes tighter than the 3.000 mm ball radius")
@@ -79,5 +102,8 @@ fn the_bn0600_on_the_screw_names_the_fold_and_the_ball_that_fits() {
         Warning::Scallop { mm, gate_mm, .. } if mm > gate_mm => Some(*mm),
         _ => None,
     });
-    assert!(rest.is_some(), "verify reads the rest the fold leaves: {warns:?}");
+    assert!(
+        rest.is_some(),
+        "verify reads the rest the fold leaves: {warns:?}"
+    );
 }

@@ -57,8 +57,14 @@ fn quantize(v: f64) -> Option<i64> {
 }
 
 fn turn_i128(o: (i64, i64), a: (i64, i64), b: (i64, i64)) -> i128 {
-    let (ax, ay) = (i128::from(a.0) - i128::from(o.0), i128::from(a.1) - i128::from(o.1));
-    let (bx, by) = (i128::from(b.0) - i128::from(o.0), i128::from(b.1) - i128::from(o.1));
+    let (ax, ay) = (
+        i128::from(a.0) - i128::from(o.0),
+        i128::from(a.1) - i128::from(o.1),
+    );
+    let (bx, by) = (
+        i128::from(b.0) - i128::from(o.0),
+        i128::from(b.1) - i128::from(o.1),
+    );
     ax * by - ay * bx
 }
 
@@ -100,7 +106,10 @@ fn quantized_hull_4(pts: &[Point2], n: usize) -> ([Point2; 4], usize) {
     let (upper, un2) = chain_4(g[..un].iter().rev().copied());
     let mut out = [Point2::new(0.0, 0.0); 4];
     let mut on = 0usize;
-    for &(x, y) in lower[..ln.saturating_sub(1)].iter().chain(&upper[..un2.saturating_sub(1)]) {
+    for &(x, y) in lower[..ln.saturating_sub(1)]
+        .iter()
+        .chain(&upper[..un2.saturating_sub(1)])
+    {
         if on < 4 {
             out[on] = Point2::new(x as f64 / SCALE, y as f64 / SCALE);
             on += 1;
@@ -180,9 +189,14 @@ impl ShadowIndex {
             }
             let n = (t.b - t.a).cross(t.c - t.a);
             let max_z = t.a.z.max(t.b.z).max(t.c.z);
-            if !n.z.is_finite() || (n.z < 0.0 && v.iter().any(|p| {
-                p.x.abs() >= COORD_LIMIT || p.y.abs() >= COORD_LIMIT || p.z.abs() >= COORD_LIMIT
-            })) {
+            if !n.z.is_finite()
+                || (n.z < 0.0
+                    && v.iter().any(|p| {
+                        p.x.abs() >= COORD_LIMIT
+                            || p.y.abs() >= COORD_LIMIT
+                            || p.z.abs() >= COORD_LIMIT
+                    }))
+            {
                 unread_above = unread_above.max(max_z);
                 continue;
             }
@@ -207,7 +221,13 @@ impl ShadowIndex {
             global_max_z = global_max_z.max(max_z);
             (gx0, gy0) = (gx0.min(bounds[0]), gy0.min(bounds[1]));
             (gx1, gy1) = (gx1.max(bounds[2]), gy1.max(bounds[3]));
-            tris.push(DownTri { v, min_z, max_z, bounds, full_hull });
+            tris.push(DownTri {
+                v,
+                min_z,
+                max_z,
+                bounds,
+                full_hull,
+            });
         }
 
         let count = tris.len();
@@ -237,8 +257,14 @@ impl ShadowIndex {
         let span_y = (gy1 - gy0).max(1e-3);
         let target = ((count as f64) / 8.0).clamp(1.0, (MAX_GRID_DIM * MAX_GRID_DIM) as f64);
         let aspect = (span_x / span_y).clamp(1.0 / 64.0, 64.0);
-        let nx = (target * aspect).sqrt().round().clamp(1.0, MAX_GRID_DIM as f64) as usize;
-        let ny = (target / aspect).sqrt().round().clamp(1.0, MAX_GRID_DIM as f64) as usize;
+        let nx = (target * aspect)
+            .sqrt()
+            .round()
+            .clamp(1.0, MAX_GRID_DIM as f64) as usize;
+        let ny = (target / aspect)
+            .sqrt()
+            .round()
+            .clamp(1.0, MAX_GRID_DIM as f64) as usize;
         let (inv_dx, inv_dy) = (nx as f64 / span_x, ny as f64 / span_y);
         let cells = nx * ny;
         let cell_x = |x: f64| ((x - gx0) * inv_dx).floor().clamp(0.0, (nx - 1) as f64) as usize;
@@ -374,7 +400,8 @@ impl ShadowIndex {
                     if self.cell_max_z[cell] <= c {
                         continue;
                     }
-                    for &ti in &self.cell_tris[self.cell_offsets[cell]..self.cell_offsets[cell + 1]] {
+                    for &ti in &self.cell_tris[self.cell_offsets[cell]..self.cell_offsets[cell + 1]]
+                    {
                         let t = &self.tris[ti];
                         if t.max_z <= c {
                             break;

@@ -18,8 +18,8 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{
-    AdaptiveTrochParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side,
-    adaptive_trochoidal_with, contour, contour_avoid, face, pocket, pocket_avoid,
+    AdaptiveTrochParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy,
+    Side, adaptive_trochoidal_with, contour, contour_avoid, face, pocket, pocket_avoid,
 };
 use camcraft_motion::progress::{self, Progress};
 use camcraft_motion::tools::ToolGeom;
@@ -27,8 +27,13 @@ use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     Region::new(vec![
-        Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)])
-            .expect("loop"),
+        Loop::new(vec![
+            Point2::new(x0, y0),
+            Point2::new(x1, y0),
+            Point2::new(x1, y1),
+            Point2::new(x0, y1),
+        ])
+        .expect("loop"),
     ])
     .expect("region")
 }
@@ -122,11 +127,27 @@ fn cutter() -> Cutter {
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
     let v = |i: usize| {
-        Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1])
+        Point3::new(
+            [min[0], max[0]][i & 1],
+            [min[1], max[1]][(i >> 1) & 1],
+            [min[2], max[2]][(i >> 2) & 1],
+        )
     };
-    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let quad = |a: usize, b: usize, c: usize, d: usize| {
+        [
+            Triangle::new(v(a), v(b), v(c)),
+            Triangle::new(v(a), v(c), v(d)),
+        ]
+    };
     let mut t = Vec::new();
-    for q in [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3), (2, 6, 4, 0)] {
+    for q in [
+        (0, 1, 3, 2),
+        (4, 6, 7, 5),
+        (0, 4, 5, 1),
+        (2, 3, 7, 6),
+        (1, 5, 7, 3),
+        (2, 6, 4, 0),
+    ] {
         t.extend(quad(q.0, q.1, q.2, q.3));
     }
     t
@@ -135,7 +156,11 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 /// A pin that stands over the top in the east end of the 36 x 16 channel.
 fn pin() -> AvoidSpec {
     AvoidSpec {
-        items: vec![AvoidItem { label: "east pin".into(), tris: box_facets([28.0, 5.0, -10.0], [33.0, 11.0, 2.0]), edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "east pin".into(),
+            tris: box_facets([28.0, 5.0, -10.0], [33.0, 11.0, 2.0]),
+            edges: vec![],
+        }],
         cutter: cutter(),
         clearance: 1.0,
     }
@@ -147,29 +172,57 @@ fn pin() -> AvoidSpec {
 ///    each one at a cancel point, and so shows a percentage;
 /// 3. a set flag refuses with `Cancelled` at the first cancel point (an
 ///    inner point of the adaptive planner counts too).
-fn cancels_at_each_boundary(label: &str, levels: u64, run: impl Fn() -> Result<Toolpath, GenError>) {
-    let plain = run().unwrap_or_else(|e| panic!("{label}: the fixture cuts without a scope: {e:?}"));
+fn cancels_at_each_boundary(
+    label: &str,
+    levels: u64,
+    run: impl Fn() -> Result<Toolpath, GenError>,
+) {
+    let plain =
+        run().unwrap_or_else(|e| panic!("{label}: the fixture cuts without a scope: {e:?}"));
     {
         let _clear = Scope::install(flag(false));
-        assert_eq!(run().as_ref(), Ok(&plain), "{label}: a clear flag cuts the same path");
+        assert_eq!(
+            run().as_ref(),
+            Ok(&plain),
+            "{label}: a clear flag cuts the same path"
+        );
     }
     let sink = Arc::new(Progress::new());
     let passed = {
         let _sink = progress::Scope::install(Arc::clone(&sink));
         let n0 = points_reached();
-        assert_eq!(run().as_ref(), Ok(&plain), "{label}: a watched run cuts the same path");
+        assert_eq!(
+            run().as_ref(),
+            Ok(&plain),
+            "{label}: a watched run cuts the same path"
+        );
         points_reached().wrapping_sub(n0)
     };
     let r = sink.reading();
-    assert!(r.total >= levels, "{label}: {} steps announced, {levels} levels at least", r.total);
+    assert!(
+        r.total >= levels,
+        "{label}: {} steps announced, {levels} levels at least",
+        r.total
+    );
     assert_eq!(r.steps, r.total, "{label}: each announced step is counted");
     assert_eq!(passed, r.steps, "{label}: each step is a cancel point");
-    assert!(r.percent.is_some(), "{label}: an announced total gives a percentage");
+    assert!(
+        r.percent.is_some(),
+        "{label}: an announced total gives a percentage"
+    );
     let _scope = Scope::install(flag(true));
     let all = || points_reached().wrapping_add(inner_points_reached());
     let n0 = all();
-    assert_eq!(run(), Err(GenError::Cancelled), "{label}: a set flag refuses with no path");
-    assert_eq!(all().wrapping_sub(n0), 1, "{label}: it stops at the first cancel point");
+    assert_eq!(
+        run(),
+        Err(GenError::Cancelled),
+        "{label}: a set flag refuses with no path"
+    );
+    assert_eq!(
+        all().wrapping_sub(n0),
+        1,
+        "{label}: it stops at the first cancel point"
+    );
 }
 
 #[test]
@@ -182,11 +235,17 @@ fn a_2d_contour_cancels_at_each_ring_of_each_level() {
 fn a_2d_contour_with_a_protected_item_cancels_at_each_ring_of_each_level() {
     let reg = rect(0.0, 0.0, 36.0, 16.0);
     let spec = AvoidSpec {
-        items: vec![AvoidItem { label: "far pin".into(), tris: box_facets([80.0, 80.0, -10.0], [85.0, 85.0, 2.0]), edges: vec![] }],
+        items: vec![AvoidItem {
+            label: "far pin".into(),
+            tris: box_facets([80.0, 80.0, -10.0], [85.0, 85.0, 2.0]),
+            edges: vec![],
+        }],
         cutter: cutter(),
         clearance: 1.0,
     };
-    cancels_at_each_boundary("contour avoid", 3, || contour_avoid(&reg, &contour_params(), &spec));
+    cancels_at_each_boundary("contour avoid", 3, || {
+        contour_avoid(&reg, &contour_params(), &spec)
+    });
 }
 
 #[test]
@@ -198,25 +257,33 @@ fn a_face_cancels_at_each_level() {
 #[test]
 fn an_offset_pocket_cancels_at_each_level() {
     let reg = rect(0.0, 0.0, 36.0, 16.0);
-    cancels_at_each_boundary("offset pocket", 3, || pocket(&reg, &pocket_params(PocketStrategy::OffsetRings)));
+    cancels_at_each_boundary("offset pocket", 3, || {
+        pocket(&reg, &pocket_params(PocketStrategy::OffsetRings))
+    });
 }
 
 #[test]
 fn an_adaptive_spiral_pocket_cancels_at_each_level() {
     let reg = rect(0.0, 0.0, 36.0, 16.0);
-    cancels_at_each_boundary("adaptive spiral", 3, || pocket(&reg, &pocket_params(PocketStrategy::Adaptive)));
+    cancels_at_each_boundary("adaptive spiral", 3, || {
+        pocket(&reg, &pocket_params(PocketStrategy::Adaptive))
+    });
 }
 
 #[test]
 fn a_pocket_with_a_protected_item_cancels_at_each_level() {
     let reg = rect(0.0, 0.0, 36.0, 16.0);
     let spec = pin();
-    cancels_at_each_boundary("pocket avoid", 3, || pocket_avoid(&reg, &pocket_params(PocketStrategy::OffsetRings), &spec));
+    cancels_at_each_boundary("pocket avoid", 3, || {
+        pocket_avoid(&reg, &pocket_params(PocketStrategy::OffsetRings), &spec)
+    });
 }
 
 #[test]
 fn a_trochoidal_adaptive_cancels_at_each_layout_of_each_level() {
     let reg = rect(0.0, 0.0, 36.0, 16.0);
     let t = AdaptiveTrochParams::default();
-    cancels_at_each_boundary("trochoidal", 3, || adaptive_trochoidal_with(&reg, &pocket_params(PocketStrategy::Adaptive), &t));
+    cancels_at_each_boundary("trochoidal", 3, || {
+        adaptive_trochoidal_with(&reg, &pocket_params(PocketStrategy::Adaptive), &t)
+    });
 }

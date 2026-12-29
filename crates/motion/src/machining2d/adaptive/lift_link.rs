@@ -28,7 +28,13 @@ const RAMP_RUNS: [f64; 5] = [1.0, 0.6, 1.5, 2.2, 3.0];
 /// The lifts a return's traverse is tried at (mm), in order: two
 /// traverses cross only on one plane (the verifier's law), so a return
 /// crossing another at the first lift crosses over it at the next.
-pub(super) const LIFTS: [f64; 5] = [MICROLIFT, 2.0 * MICROLIFT, 3.0 * MICROLIFT, 4.0 * MICROLIFT, 5.0 * MICROLIFT];
+pub(super) const LIFTS: [f64; 5] = [
+    MICROLIFT,
+    2.0 * MICROLIFT,
+    3.0 * MICROLIFT,
+    4.0 * MICROLIFT,
+    5.0 * MICROLIFT,
+];
 
 /// A return's swept disc may graze standing stock by this much (mm,
 /// the measuring law's in-cut width: half a percent of a D10) - above
@@ -87,7 +93,10 @@ pub(super) fn ramps_of(p: &Piece) -> Vec<Vec<Point2>> {
             acc += dist(p.lead[k - 1], p.lead[k]);
             k -= 1;
         }
-        if p.lead.len() >= 2 && acc >= want && out.last().is_none_or(|r| r.len() != p.lead.len() - k) {
+        if p.lead.len() >= 2
+            && acc >= want
+            && out.last().is_none_or(|r| r.len() != p.lead.len() - k)
+        {
             out.push(p.lead[k..].to_vec());
         }
     }
@@ -98,7 +107,9 @@ pub(super) fn ramps_of(p: &Piece) -> Vec<Vec<Point2>> {
 /// The legs of the return from `a`, as `microlift` posts it.
 pub(super) fn legs(a: Point2, ret: &Return) -> Vec<Leg> {
     let p = crate::machining2d::microlift::profile(a, ret);
-    p.windows(2).map(|w| (w[0].0, w[1].0, w[0].1, w[1].1)).collect()
+    p.windows(2)
+        .map(|w| (w[0].0, w[1].0, w[0].1, w[1].1))
+        .collect()
 }
 
 /// The first [`RAMP_RUN`] of `tail` past its first point (all of it
@@ -121,7 +132,10 @@ impl LinkLaw<'_> {
     /// off the orbit, its disc on no wall and on no stock but a graze of
     /// [`GRAZE`] (lifted over the floor: it never cuts).
     fn leg_ok(&self, a: Point2, b: Point2) -> bool {
-        dist(a, b) < ZERO_LEG || (chord_clears(self.center, a, b) && self.off_orbit(a, b) && self.ras.capsule_clear(a, b, self.r - GRAZE))
+        dist(a, b) < ZERO_LEG
+            || (chord_clears(self.center, a, b)
+                && self.off_orbit(a, b)
+                && self.ras.capsule_clear(a, b, self.r - GRAZE))
     }
 
     fn off_orbit(&self, a: Point2, b: Point2) -> bool {
@@ -139,11 +153,18 @@ impl LinkLaw<'_> {
     /// [`Self::legal`] but for the crossing law: everything the lift
     /// height does not change.
     fn legal_xy(&self, a: Point2, ret: &Return) -> bool {
-        let Some(&t) = ret.down.first() else { return false };
+        let Some(&t) = ret.down.first() else {
+            return false;
+        };
         let lg = legs(a, ret);
         let (climb, lead) = (ret.up.len(), ret.down.len().saturating_sub(1));
-        let traverse = &lg[climb.min(lg.len())..lg.len().saturating_sub(lead).max(climb.min(lg.len()))];
-        let down: Vec<Point2> = if lead > 0 { ret.down.clone() } else { lg.last().map_or(vec![t], |l| vec![l.0, l.1]) };
+        let traverse =
+            &lg[climb.min(lg.len())..lg.len().saturating_sub(lead).max(climb.min(lg.len()))];
+        let down: Vec<Point2> = if lead > 0 {
+            ret.down.clone()
+        } else {
+            lg.last().map_or(vec![t], |l| vec![l.0, l.1])
+        };
         // A descent down the chord ends in a plunge onto the piece's
         // first point: the whole rim there must read nothing (the hop's
         // landing law, `landing`), not only the half facing the traverse.
@@ -158,23 +179,46 @@ impl LinkLaw<'_> {
     /// ended) onto piece `p` - climbing along the tail, else straight up;
     /// down one of its ramps; straight across, or - `routed` - through
     /// the cleared area; at the lowest lift no earlier return crosses.
-    pub(super) fn find(&self, a: Point2, tail: &[Point2], p: &Piece, routed: Option<&[f64]>) -> Option<Return> {
+    pub(super) fn find(
+        &self,
+        a: Point2,
+        tail: &[Point2],
+        p: &Piece,
+        routed: Option<&[f64]>,
+    ) -> Option<Return> {
         let climb = climb_of(tail);
-        let climbs: Vec<Vec<Point2>> = if climb.is_empty() { vec![climb] } else { vec![climb, Vec::new()] };
+        let climbs: Vec<Vec<Point2>> = if climb.is_empty() {
+            vec![climb]
+        } else {
+            vec![climb, Vec::new()]
+        };
         for up in &climbs {
             for down in ramps_of(p) {
                 // The route (when asked) is the same at every lift.
                 let via = match routed {
                     Some(clear) => {
                         let from = up.last().copied().unwrap_or(a);
-                        match route(self.ras, clear, from, down[0], (self.r - GRAZE, self.orbit, ORBIT_GAP), &|u, v| self.leg_ok(u, v)) {
+                        match route(
+                            self.ras,
+                            clear,
+                            from,
+                            down[0],
+                            (self.r - GRAZE, self.orbit, ORBIT_GAP),
+                            &|u, v| self.leg_ok(u, v),
+                        ) {
                             Some(via) => via,
                             None => continue,
                         }
                     }
                     None => Vec::new(),
                 };
-                let mut ret = Return { lift: LIFTS[0], high: false, up: up.clone(), via, down };
+                let mut ret = Return {
+                    lift: LIFTS[0],
+                    high: false,
+                    up: up.clone(),
+                    via,
+                    down,
+                };
                 if !self.legal_xy(a, &ret) {
                     continue;
                 }
@@ -204,10 +248,19 @@ impl LinkLaw<'_> {
         let mut run = 0.0;
         for k in (0..n.saturating_sub(1)).rev() {
             run += dist(p.lead[k], p.lead[k + 1]);
-            if run < RAMP_RUN || !self.ras.stock_clear(p.lead[k], self.r) || !self.swept.covers(p.lead[k], self.r - EDGE) {
+            if run < RAMP_RUN
+                || !self.ras.stock_clear(p.lead[k], self.r)
+                || !self.swept.covers(p.lead[k], self.r - EDGE)
+            {
                 continue;
             }
-            let ret = Return { lift: LIFTS[0], high: true, up: Vec::new(), via: Vec::new(), down: p.lead[k..].to_vec() };
+            let ret = Return {
+                lift: LIFTS[0],
+                high: true,
+                up: Vec::new(),
+                via: Vec::new(),
+                down: p.lead[k..].to_vec(),
+            };
             let lg = legs(p.lead[k], &ret);
             let ok = lg.iter().all(|l| self.off_orbit(l.0, l.1))
                 && self.ras.peek(&ret.down, self.rim, self.step) <= self.bite
@@ -232,11 +285,17 @@ impl LinkLaw<'_> {
     /// RECOMMENDED "M11.4 C round 6": their 22 mm leads graze 20 deg to
     /// the last 3 mm, which hold stock inside the tool disc).
     pub(super) fn late(&self, at: Point2, tail: &[Point2], p: &mut Piece) -> Option<Return> {
-        let marks = self.ras.clone().walk_marks(&p.lead, (self.r, self.rim, self.step));
+        let marks = self
+            .ras
+            .clone()
+            .walk_marks(&p.lead, (self.r, self.rim, self.step));
         let mut g = marks.len();
         while let Some(end) = marks[..g].iter().rposition(|&m| m > self.bite) {
             // The graze run `end` closes starts after the last air mark.
-            let j = marks[..end].iter().rposition(|&m| m <= self.bite).map_or(0, |k| k + 1);
+            let j = marks[..end]
+                .iter()
+                .rposition(|&m| m <= self.bite)
+                .map_or(0, |k| k + 1);
             if j == 0 {
                 return None;
             }
@@ -261,9 +320,22 @@ pub(super) fn free_map(ras: &Raster) -> Vec<f64> {
 /// proper XY crossing on one plane, or across a shared height range)?
 pub(super) fn crosses_any(p: &[Leg], links: &[Vec<Leg>]) -> bool {
     let bx = |q: &[Leg]| {
-        q.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, v| {
-            (b.0.min(v.0.x).min(v.1.x), b.1.min(v.0.y).min(v.1.y), b.2.max(v.0.x).max(v.1.x), b.3.max(v.0.y).max(v.1.y))
-        })
+        q.iter().fold(
+            (
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ),
+            |b, v| {
+                (
+                    b.0.min(v.0.x).min(v.1.x),
+                    b.1.min(v.0.y).min(v.1.y),
+                    b.2.max(v.0.x).max(v.1.x),
+                    b.3.max(v.0.y).max(v.1.y),
+                )
+            },
+        )
     };
     let z_hit = |u: &Leg, v: &Leg| {
         if u.2 == u.3 && v.2 == v.3 {
@@ -279,7 +351,10 @@ pub(super) fn crosses_any(p: &[Leg], links: &[Vec<Leg>]) -> bool {
             && b.0 <= a.2
             && a.1 <= b.3
             && b.1 <= a.3
-            && p.iter().any(|u| l.iter().any(|v| z_hit(u, v) && super::guard::proper(u.0, u.1, v.0, v.1)))
+            && p.iter().any(|u| {
+                l.iter()
+                    .any(|v| z_hit(u, v) && super::guard::proper(u.0, u.1, v.0, v.1))
+            })
     })
 }
 
@@ -295,8 +370,15 @@ pub(super) fn crosses_any(p: &[Leg], links: &[Vec<Leg>]) -> bool {
 pub(super) fn landing(ras: &Raster, swept: &Swept, p: &Piece, (r, rim): (f64, f64)) -> Point2 {
     let rad = rim + ras.h;
     let first = p.pts[0];
-    let spots = || std::iter::once(first).chain(p.lead.iter().rev().copied()).filter(|&q| ras.stock_clear(q, rad));
-    spots().find(|&q| swept.covers(q, r - EDGE)).or_else(|| spots().next()).unwrap_or(first)
+    let spots = || {
+        std::iter::once(first)
+            .chain(p.lead.iter().rev().copied())
+            .filter(|&q| ras.stock_clear(q, rad))
+    };
+    spots()
+        .find(|&q| swept.covers(q, r - EDGE))
+        .or_else(|| spots().next())
+        .unwrap_or(first)
 }
 
 /// Start `p` at `st` (a point of its lead): the lead from there on is
@@ -305,7 +387,9 @@ pub(super) fn extend(p: &mut Piece, st: Point2) {
     if dist(st, p.pts[0]) <= 1e-12 {
         return;
     }
-    let Some(k) = p.lead.iter().position(|&q| dist(q, st) <= 1e-12) else { return };
+    let Some(k) = p.lead.iter().position(|&q| dist(q, st) <= 1e-12) else {
+        return;
+    };
     let grow = |pts: &[Point2]| {
         let mut out: Vec<Point2> = p.lead[k..].to_vec();
         out.extend(pts.iter().skip(1).copied());

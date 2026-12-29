@@ -240,7 +240,10 @@ fn a_slot_whose_chain_pick_set_its_numbers_does_not_follow() {
     );
     assert_eq!(src_of(&world, OP), vec![on_part(front)], "the pick stays");
     // #8811: the numbers are places on the old shape, so they ask.
-    assert_eq!(review_of(&world, OP), [camcraft_app::commands::turn_places::VERSION]);
+    assert_eq!(
+        review_of(&world, OP),
+        [camcraft_app::commands::turn_places::VERSION]
+    );
     assert_eq!(report.lost.len(), 1);
     let why = report.lost[0].why.as_deref().unwrap_or("");
     assert!(why.contains("set the operation's numbers"), "{why}");

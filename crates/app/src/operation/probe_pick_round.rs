@@ -25,14 +25,23 @@ fn vertical(n: Point3) -> bool {
 /// and the ring's height. Refused by name when the ring tilts or the
 /// fit finds no circle.
 fn ring_circle(pts: &[Point3], what: &str) -> Result<(Point2, f64, f64), String> {
-    let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p.z), h.max(p.z)));
+    let (lo, hi) = pts
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
+            (l.min(p.z), h.max(p.z))
+        });
     if !(hi.is_finite() && lo.is_finite()) || hi - lo > PICK_TOL {
-        return Err(format!("the picked {what} is not level - a bore or boss centre is found on a vertical round wall"));
+        return Err(format!(
+            "the picked {what} is not level - a bore or boss centre is found on a vertical round wall"
+        ));
     }
-    let not_round = || format!("the picked {what} is not a circle - a bore or boss centre needs a round wall");
-    let ring = Loop::new(pts.iter().map(|p| Point2::new(p.x, p.y)).collect()).map_err(|_| not_round())?;
+    let not_round =
+        || format!("the picked {what} is not a circle - a bore or boss centre needs a round wall");
+    let ring =
+        Loop::new(pts.iter().map(|p| Point2::new(p.x, p.y)).collect()).map_err(|_| not_round())?;
     let region = Region::new(vec![ring]).map_err(|_| not_round())?;
-    let (c, r) = super::circle_of_region(&region, crate::units::Unit::Millimeters).map_err(|_| not_round())?;
+    let (c, r) = super::circle_of_region(&region, crate::units::Unit::Millimeters)
+        .map_err(|_| not_round())?;
     Ok((c, r, hi))
 }
 
@@ -42,7 +51,9 @@ fn side_of(cx: &PickCtx, faces: &[usize], c: Point2, what: &str) -> Result<Probe
     let mut lean = 0.0f64;
     let mut walls = 0usize;
     for &fi in faces {
-        let (Some(n), Some(m), Some(f)) = (cx.outward(fi), cx.centroid(fi), cx.features.faces.get(fi)) else {
+        let (Some(n), Some(m), Some(f)) =
+            (cx.outward(fi), cx.centroid(fi), cx.features.faces.get(fi))
+        else {
             continue;
         };
         if !vertical(n) {
@@ -52,24 +63,37 @@ fn side_of(cx: &PickCtx, faces: &[usize], c: Point2, what: &str) -> Result<Probe
         lean += f.area * (n.x * (m.x - c.x) + n.y * (m.y - c.y)).signum();
     }
     if walls == 0 {
-        return Err(format!("the picked {what} has no vertical wall - a bore or boss centre is touched on one"));
+        return Err(format!(
+            "the picked {what} has no vertical wall - a bore or boss centre is touched on one"
+        ));
     }
     if lean < 0.0 {
         Ok(ProbeMode::Bore)
     } else if lean > 0.0 {
         Ok(ProbeMode::Boss)
     } else {
-        Err(format!("the picked {what} faces neither into a hole nor out of a boss"))
+        Err(format!(
+            "the picked {what} faces neither into a hole nor out of a boss"
+        ))
     }
 }
 
 fn seed(mode: ProbeMode, c: Point2, r: f64, z: f64) -> ProbeSeed {
-    ProbeSeed { mode, dir: ProbeDir::ZNeg, dir_y: ProbeDir::YPos, target: [c.x, c.y, z], radius: Some(r) }
+    ProbeSeed {
+        mode,
+        dir: ProbeDir::ZNeg,
+        dir_y: ProbeDir::YPos,
+        target: [c.x, c.y, z],
+        radius: Some(r),
+    }
 }
 
 /// A closed rim chain: its circle, and the wall under it decides the side.
 pub(super) fn rim_seed(cx: &PickCtx, chain: &Chain) -> Result<ProbeSeed, String> {
-    let pts: Vec<Point3> = feature::chain_points(&cx.features, chain).iter().map(|p| cx.world(*p)).collect();
+    let pts: Vec<Point3> = feature::chain_points(&cx.features, chain)
+        .iter()
+        .map(|p| cx.world(*p))
+        .collect();
     let (c, r, z) = ring_circle(&pts, "rim")?;
     let below: Vec<usize> = cx
         .faces_of_edges(chain.edges.iter().copied())
@@ -83,7 +107,10 @@ pub(super) fn rim_seed(cx: &PickCtx, chain: &Chain) -> Result<ProbeSeed, String>
 /// circle at the rim, the strips' winding deciding the side.
 pub(super) fn wall_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
     let gone = "the picked wall is no longer in the model - re-pick it";
-    let patch = feature::patches(&cx.features).into_iter().find(|p| p.id == id).ok_or(gone)?;
+    let patch = feature::patches(&cx.features)
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or(gone)?;
     let rings = feature::patch_rings(&cx.features, id).ok_or(gone)?;
     let faces: Vec<usize> = cx
         .features
@@ -93,7 +120,10 @@ pub(super) fn wall_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
         .filter(|(_, f)| patch.faces.contains(&f.id))
         .map(|(i, _)| i)
         .collect();
-    if faces.iter().any(|&fi| cx.outward(fi).is_none_or(|n| !vertical(n))) {
+    if faces
+        .iter()
+        .any(|&fi| cx.outward(fi).is_none_or(|n| !vertical(n)))
+    {
         return Err("the picked wall is not vertical (a cone, fillet or tilted wall) - a bore or boss centre is found on a vertical round wall".into());
     }
     let mut top: Option<(Point2, f64, f64)> = None;
@@ -107,6 +137,8 @@ pub(super) fn wall_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
             top = Some(fit);
         }
     }
-    let (c, r, z) = top.ok_or("the picked wall has no closed rim - a bore or boss centre needs a full round wall")?;
+    let (c, r, z) = top.ok_or(
+        "the picked wall has no closed rim - a bore or boss centre needs a full round wall",
+    )?;
     Ok(seed(side_of(cx, &faces, c, "wall")?, c, r, z))
 }

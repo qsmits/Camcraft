@@ -17,7 +17,9 @@ use super::report::Report;
 
 /// The note on the drill T`n`: how the stock check reads its point.
 pub(super) fn point_note(n: u32, angle: f64) -> String {
-    format!("T{n}: a drill with a {angle} degree point, cut with its cone; a rapid that does not go straight up reads its full disc (it can only over-report)")
+    format!(
+        "T{n}: a drill with a {angle} degree point, cut with its cone; a rapid that does not go straight up reads its full disc (it can only over-report)"
+    )
 }
 
 /// The cotangent of half the point angle `angle` of a drill, in degrees: the slope of the cone
@@ -83,7 +85,12 @@ pub(super) struct Cutter {
 impl Cutter {
     /// The cutter of `tool`, as its T map or its sim job states it.
     pub(super) fn of(tool: &ToolSpec) -> Self {
-        Self { r: 0.5 * tool.diameter, ball: tool.ball, corner: tool.corner, point: tool.cone() }
+        Self {
+            r: 0.5 * tool.diameter,
+            ball: tool.ball,
+            corner: tool.corner,
+            point: tool.cone(),
+        }
     }
 }
 
@@ -92,9 +99,19 @@ pub(super) fn cut(stock: &mut Stock, pending: &mut Vec<Move>, t: Cutter) -> Resu
     if pending.is_empty() {
         return Ok(());
     }
-    let op = [SimOp { moves: pending, radius: t.r, ball: t.ball, cone: t.point, corner: t.corner }];
+    let op = [SimOp {
+        moves: pending,
+        radius: t.r,
+        ball: t.ball,
+        cone: t.point,
+        corner: t.corner,
+    }];
     // A drill keeps its full diameter above its point; a plain cone op would end there.
-    let done = if t.point.is_some() { stock.simulate_drill(&op) } else { stock.simulate(&op) };
+    let done = if t.point.is_some() {
+        stock.simulate_drill(&op)
+    } else {
+        stock.simulate(&op)
+    };
     done.map_err(|e| e.to_string())?;
     pending.clear();
     Ok(())
@@ -102,7 +119,10 @@ pub(super) fn cut(stock: &mut Stock, pending: &mut Vec<Move>, t: Cutter) -> Resu
 
 /// Whether a move goes straight up (or stands), the way a drill leaves its hole.
 pub(super) fn straight_up(mv: &Move) -> bool {
-    mv.arc.is_none() && (mv.to.x - mv.from.x).abs() <= 1e-9 && (mv.to.y - mv.from.y).abs() <= 1e-9 && mv.to.z >= mv.from.z
+    mv.arc.is_none()
+        && (mv.to.x - mv.from.x).abs() <= 1e-9
+        && (mv.to.y - mv.from.y).abs() <= 1e-9
+        && mv.to.z >= mv.from.z
 }
 
 /// Whether an upright drill with its apex at `p` holds material deeper than `thr`, on a
@@ -111,7 +131,14 @@ pub(super) fn straight_up(mv: &Move) -> bool {
 /// `floor` the lowest plane that shows material over the stock bottom.
 #[allow(clippy::too_many_arguments)] // the stock and its Z span, the tool and the budget
 pub(super) fn point_in_material(
-    st: &Stock, p: Point3, (r, cot): (f64, f64), flute_top: f64, z: [f64; 2], floor: f64, thr: f64, reads: &mut usize,
+    st: &Stock,
+    p: Point3,
+    (r, cot): (f64, f64),
+    flute_top: f64,
+    z: [f64; 2],
+    floor: f64,
+    thr: f64,
+    reads: &mut usize,
 ) -> Result<bool, ()> {
     let top = p.z + flute_top;
     if p.z > z[1] || top <= z[0] {

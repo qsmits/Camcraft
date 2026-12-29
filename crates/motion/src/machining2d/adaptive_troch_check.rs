@@ -20,8 +20,10 @@ use super::trochoid_slot::LaneLayout;
 pub(super) const CLEANUP_LADDER: &[f64] = &[1.0, 0.75, 0.5, 0.35, 0.25];
 
 /// Note prefix emitted when trochoidal clean-up passes exceed the engagement limit (#3849).
-pub const CLEANUP_ENGAGEMENT_NOTE_PREFIX: &str = "2D Adaptive (Trochoidal): clean-up engagement measured ";
-const CLEANUP_ENGAGEMENT_NOTE_PREFIX_3D: &str = "3D Adaptive (Trochoidal): clean-up engagement measured ";
+pub const CLEANUP_ENGAGEMENT_NOTE_PREFIX: &str =
+    "2D Adaptive (Trochoidal): clean-up engagement measured ";
+const CLEANUP_ENGAGEMENT_NOTE_PREFIX_3D: &str =
+    "3D Adaptive (Trochoidal): clean-up engagement measured ";
 
 /// Checked clean-up plan for a level: chains, swept region, and engagement status.
 pub(super) struct CleanPlan {
@@ -51,10 +53,17 @@ fn parse_note(notes: &[String]) -> Option<(f64, f64, Option<Point3>)> {
             .strip_prefix(CLEANUP_ENGAGEMENT_NOTE_PREFIX)
             .or_else(|| note.strip_prefix(CLEANUP_ENGAGEMENT_NOTE_PREFIX_3D));
         let Some(rest) = rest else { continue };
-        let Some((m_str, tail)) = rest.split_once(" deg") else { continue };
-        let Some((at_str, l_tail)) = tail.split_once("above the ") else { continue };
-        let Some((l_str, _)) = l_tail.split_once(" deg limit") else { continue };
-        if let (Ok(measured), Ok(limit)) = (m_str.trim().parse::<f64>(), l_str.trim().parse::<f64>())
+        let Some((m_str, tail)) = rest.split_once(" deg") else {
+            continue;
+        };
+        let Some((at_str, l_tail)) = tail.split_once("above the ") else {
+            continue;
+        };
+        let Some((l_str, _)) = l_tail.split_once(" deg limit") else {
+            continue;
+        };
+        if let (Ok(measured), Ok(limit)) =
+            (m_str.trim().parse::<f64>(), l_str.trim().parse::<f64>())
             && measured.is_finite()
             && limit.is_finite()
         {
@@ -67,7 +76,11 @@ fn parse_note(notes: &[String]) -> Option<(f64, f64, Option<Point3>)> {
 /// The `(x, y, z)` of the note's ` at (x, y, z), ` tail.
 fn parse_point(s: &str) -> Option<Point3> {
     let inner = s.split_once('(')?.1.split_once(')')?.0;
-    let v: Vec<f64> = inner.split(',').map(|c| c.trim().parse::<f64>()).collect::<Result<_, _>>().ok()?;
+    let v: Vec<f64> = inner
+        .split(',')
+        .map(|c| c.trim().parse::<f64>())
+        .collect::<Result<_, _>>()
+        .ok()?;
     match v[..] {
         [x, y, z] if x.is_finite() && y.is_finite() && z.is_finite() => Some(Point3::new(x, y, z)),
         _ => None,
@@ -98,7 +111,11 @@ fn nearest_feed(path: &Toolpath, q: Point3) -> Option<usize> {
         if m.kind != MoveKind::Feed || !level {
             continue;
         }
-        let d = m.segments3(0.01).iter().map(|&(a, b)| seg_dist(q, a, b)).fold(f64::INFINITY, f64::min);
+        let d = m
+            .segments3(0.01)
+            .iter()
+            .map(|&(a, b)| seg_dist(q, a, b))
+            .fold(f64::INFINITY, f64::min);
         match best {
             _ if !d.is_finite() => {}
             None => best = Some((i, d)),
@@ -114,7 +131,11 @@ fn nearest_feed(path: &Toolpath, q: Point3) -> Option<usize> {
 fn proj(q: Point2, a: Point3, b: Point3) -> (f64, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 1e-18 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if len2 > 1e-18 {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     ((q.x - (a.x + t * dx)).hypot(q.y - (a.y + t * dy)), t)
 }
 
@@ -145,7 +166,11 @@ fn chain_outside(pts: &[Point3], grown: &Region) -> Result<Option<Point3>, GenEr
     }
     if pts.len() >= 2 {
         let xy: Vec<Point2> = pts.iter().map(|q| Point2::new(q.x, q.y)).collect();
-        if let Some(s) = grown.clip_polyline(&xy, false)?.into_iter().find(|s| s.len() >= 2) {
+        if let Some(s) = grown
+            .clip_polyline(&xy, false)?
+            .into_iter()
+            .find(|s| s.len() >= 2)
+        {
             let mid = Point2::new(0.5 * (s[0].x + s[1].x), 0.5 * (s[0].y + s[1].y));
             return Ok(Some(point3_at(pts, mid)));
         }
@@ -195,7 +220,17 @@ pub(super) fn plan_cleanup_checked(
     p: &PocketParams,
     t: &AdaptiveTrochParams,
 ) -> Result<CleanPlan, GenError> {
-    plan_cleanup_on(CLEANUP_LADDER, region, center, reach, layouts, used_center, cleared, p, t)
+    plan_cleanup_on(
+        CLEANUP_LADDER,
+        region,
+        center,
+        reach,
+        layouts,
+        used_center,
+        cleared,
+        p,
+        t,
+    )
 }
 
 /// One measured ladder step.
@@ -222,38 +257,92 @@ pub(super) fn plan_cleanup_on(
     t: &AdaptiveTrochParams,
 ) -> Result<CleanPlan, GenError> {
     let plan = |scale: f64| {
-        plan_cleanup_step(center, reach, used_center, cleared, p.tool_diameter, p.optimal_load, p.climb, t, scale)
+        plan_cleanup_step(
+            center,
+            reach,
+            used_center,
+            cleared,
+            p.tool_diameter,
+            p.optimal_load,
+            p.climb,
+            t,
+            scale,
+        )
     };
     let (chains, base_cleared) = plan(ladder.first().copied().unwrap_or(1.0))?;
     let Some(start) = first_point(&chains) else {
-        return Ok(CleanPlan { chains, cleared: base_cleared, max_deg: 0.0, step_reduced: false, exceeded: None });
+        return Ok(CleanPlan {
+            chains,
+            cleared: base_cleared,
+            max_deg: 0.0,
+            step_reduced: false,
+            exceeded: None,
+        });
     };
     let spec = crate::quality::QualitySpec::new(p.tool_diameter);
     let lane_path = lane_model(layouts)?;
     let measure = |chains: &[CleanChain], start: Point2| -> Result<(f64, Point3), GenError> {
-        let err = |e| GenError::Invalid(format!("2D Adaptive (Trochoidal): measuring clean-up stock: {e}"));
-        let mut stock = crate::quality::stock_for(region, 1.0, 0.0, p.tool_diameter, &spec).map_err(err)?;
+        let err = |e| {
+            GenError::Invalid(format!(
+                "2D Adaptive (Trochoidal): measuring clean-up stock: {e}"
+            ))
+        };
+        let mut stock =
+            crate::quality::stock_for(region, 1.0, 0.0, p.tool_diameter, &spec).map_err(err)?;
         crate::quality::measure(&lane_path, &mut stock, &spec).map_err(err)?;
-        let one_p = PocketParams { top_z: 1.0, bottom_z: 0.0, stepdown: 1.0, clearance_z: 3.0, retract_z: Some(2.0), ..*p };
+        let one_p = PocketParams {
+            top_z: 1.0,
+            bottom_z: 0.0,
+            stepdown: 1.0,
+            clearance_z: 3.0,
+            retract_z: Some(2.0),
+            ..*p
+        };
         let mut cb = PathBuilder::approached(Point3::new(lattice(start.x), lattice(start.y), 2.0));
         emit_cleanup(&mut cb, chains, &one_p, 0.0, 1.0, 2.0)?;
         let q = crate::quality::measure(&cb.finish(), &mut stock, &spec).map_err(err)?;
         Ok((q.max_deg, Point3::new(q.max_at.x, q.max_at.y, p.bottom_z)))
     };
     let (deg, at) = measure(&chains, start)?;
-    let mut best = Candidate { chains, cleared: base_cleared, deg, at, reduced: false };
+    let mut best = Candidate {
+        chains,
+        cleared: base_cleared,
+        deg,
+        at,
+        reduced: false,
+    };
     if best.deg <= t.max_engagement {
-        return Ok(CleanPlan { chains: best.chains, cleared: best.cleared, max_deg: deg, step_reduced: false, exceeded: None });
+        return Ok(CleanPlan {
+            chains: best.chains,
+            cleared: best.cleared,
+            max_deg: deg,
+            step_reduced: false,
+            exceeded: None,
+        });
     }
     for &scale in ladder.iter().skip(1) {
         let (chains, cur_cleared) = plan(scale)?;
-        let Some(start) = first_point(&chains) else { continue };
+        let Some(start) = first_point(&chains) else {
+            continue;
+        };
         let (deg, at) = measure(&chains, start)?;
         if deg <= t.max_engagement {
-            return Ok(CleanPlan { chains, cleared: cur_cleared, max_deg: deg, step_reduced: true, exceeded: None });
+            return Ok(CleanPlan {
+                chains,
+                cleared: cur_cleared,
+                max_deg: deg,
+                step_reduced: true,
+                exceeded: None,
+            });
         }
         if deg < best.deg {
-            best = Candidate { chains, cleared: cur_cleared, deg, at, reduced: true };
+            best = Candidate {
+                chains,
+                cleared: cur_cleared,
+                deg,
+                at,
+                reduced: true,
+            };
         }
     }
     Ok(CleanPlan {
@@ -279,7 +368,9 @@ fn lane_model(layouts: &[LaneLayout]) -> Result<Toolpath, GenError> {
     }
     let p3 = |q: Point2, zz: f64| Point3::new(lattice(q.x), lattice(q.y), lattice(zz));
     let (hop, above) = (2.0, 1.0);
-    let from = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT).min(hop).max(above);
+    let from = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT)
+        .min(hop)
+        .max(above);
     for (li, lay) in layouts.iter().enumerate() {
         if li > 0 {
             let at = bld.at();

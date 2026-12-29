@@ -13,9 +13,9 @@
 
 use std::sync::Arc;
 
-use super::field::{center_of, SdfField};
-use super::field_shell::validate_shell;
+use super::field::{SdfField, center_of};
 use super::field_box::Analytic;
+use super::field_shell::validate_shell;
 use super::kernel::StockError;
 use crate::geometry::{Point3, Triangle};
 
@@ -61,13 +61,16 @@ fn hull(mut pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     if pts.len() < 3 {
         return pts;
     }
-    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
     let rev: Vec<[f64; 2]> = pts.iter().rev().copied().collect();
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(pts.len() + 1);
     for pass in [&pts, &rev] {
         let start = out.len();
         for &p in pass.iter() {
-            while out.len() >= start + 2 && cross(out[out.len() - 2], out[out.len() - 1], p) <= 0.0 {
+            while out.len() >= start + 2 && cross(out[out.len() - 2], out[out.len() - 1], p) <= 0.0
+            {
                 out.pop();
             }
             out.push(p);
@@ -87,18 +90,35 @@ impl AnalyticPrism {
     pub fn of_shell(facets: &[Triangle]) -> Option<AnalyticPrism> {
         let pts: Vec<Point3> = facets.iter().flat_map(|t| [t.a, t.b, t.c]).collect();
         (0..3).find_map(|axis| {
-            let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
-                (l.min(coord(*p, axis)), h.max(coord(*p, axis)))
-            });
+            let (lo, hi) = pts
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
+                    (l.min(coord(*p, axis)), h.max(coord(*p, axis)))
+                });
             if !(lo.is_finite() && hi.is_finite() && lo < hi) {
                 return None;
             }
-            if pts.iter().any(|p| coord(*p, axis) != lo && coord(*p, axis) != hi) {
+            if pts
+                .iter()
+                .any(|p| coord(*p, axis) != lo && coord(*p, axis) != hi)
+            {
                 return None;
             }
-            let ring_at = |w: f64| hull(pts.iter().filter(|p| coord(**p, axis) == w).map(|p| section(axis, *p)).collect());
+            let ring_at = |w: f64| {
+                hull(
+                    pts.iter()
+                        .filter(|p| coord(**p, axis) == w)
+                        .map(|p| section(axis, *p))
+                        .collect(),
+                )
+            };
             let ring = ring_at(lo);
-            (ring.len() >= 3 && ring == ring_at(hi)).then(|| AnalyticPrism { axis, lo, hi, ring: ring.into() })
+            (ring.len() >= 3 && ring == ring_at(hi)).then(|| AnalyticPrism {
+                axis,
+                lo,
+                hi,
+                ring: ring.into(),
+            })
         })
     }
 
@@ -137,7 +157,11 @@ impl AnalyticPrism {
     /// The distance at lattice cell `key`'s centre.
     #[must_use]
     pub fn at_cell(&self, key: [i32; 3], cell: f64) -> f64 {
-        self.distance(Point3::new(center_of(key[0], cell), center_of(key[1], cell), center_of(key[2], cell)))
+        self.distance(Point3::new(
+            center_of(key[0], cell),
+            center_of(key[1], cell),
+            center_of(key[2], cell),
+        ))
     }
 
     /// The same prism with every point moved by `map`, a signed axis
@@ -145,11 +169,28 @@ impl AnalyticPrism {
     /// the moved prism is the moved solid bit for bit; the hull is taken
     /// again because a mirror reverses the ring's turn.
     pub(crate) fn mapped(&self, map: impl Fn(Point3) -> Point3) -> AnalyticPrism {
-        let (a, b) = (map(place(self.axis, self.lo, [0.0, 0.0])), map(place(self.axis, self.hi, [0.0, 0.0])));
-        let axis = (0..3).find(|&k| coord(a, k) != coord(b, k)).unwrap_or(self.axis);
-        let (lo, hi) = (coord(a, axis).min(coord(b, axis)), coord(a, axis).max(coord(b, axis)));
-        let pts: Vec<[f64; 2]> = self.ring.iter().map(|q| section(axis, map(place(self.axis, self.lo, *q)))).collect();
-        AnalyticPrism { axis, lo, hi, ring: hull(pts).into() }
+        let (a, b) = (
+            map(place(self.axis, self.lo, [0.0, 0.0])),
+            map(place(self.axis, self.hi, [0.0, 0.0])),
+        );
+        let axis = (0..3)
+            .find(|&k| coord(a, k) != coord(b, k))
+            .unwrap_or(self.axis);
+        let (lo, hi) = (
+            coord(a, axis).min(coord(b, axis)),
+            coord(a, axis).max(coord(b, axis)),
+        );
+        let pts: Vec<[f64; 2]> = self
+            .ring
+            .iter()
+            .map(|q| section(axis, map(place(self.axis, self.lo, *q))))
+            .collect();
+        AnalyticPrism {
+            axis,
+            lo,
+            hi,
+            ring: hull(pts).into(),
+        }
     }
 }
 
@@ -162,9 +203,17 @@ impl SdfField {
     pub fn from_prism(facets: &[Triangle], cell: f64, band: u32) -> Result<SdfField, StockError> {
         validate_shell(facets, cell, band)?;
         let prism = AnalyticPrism::of_shell(facets).ok_or_else(|| {
-            StockError::Invalid("sdf field: the stock shell is not a straight prism - no closed-form distance".into())
+            StockError::Invalid(
+                "sdf field: the stock shell is not a straight prism - no closed-form distance"
+                    .into(),
+            )
         })?;
-        Ok(super::field_box::closed_form(facets.to_vec(), cell, band, Analytic::Prism(prism)))
+        Ok(super::field_box::closed_form(
+            facets.to_vec(),
+            cell,
+            band,
+            Analytic::Prism(prism),
+        ))
     }
 }
 

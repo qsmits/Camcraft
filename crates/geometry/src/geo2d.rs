@@ -43,8 +43,8 @@ pub use segments::{point_segment_distance, segment_gap, segments_cross};
 pub use side_offset::{SidePiece, offset_side};
 
 use clipper2_rust::{
-    EndType, FillRule, JoinType, Paths64, inflate_paths_64, intersect_64,
-    difference_64, union_64, union_subjects_64,
+    EndType, FillRule, JoinType, Paths64, difference_64, inflate_paths_64, intersect_64, union_64,
+    union_subjects_64,
 };
 
 /// Millimeters to Clipper units and back: 1e6, so a unit is a nanometre.
@@ -127,12 +127,19 @@ impl Region {
     /// are. Nesting is not read: it cannot place a loop that lies on
     /// another within the grid.
     pub(crate) fn from_wound(loops: &[Loop]) -> Result<Region, GeoError> {
-        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::NonZero)))
+        Ok(Self::from_paths(union_subjects_64(
+            &to_paths(loops)?,
+            FillRule::NonZero,
+        )))
     }
 
     /// The area (mm^2) where such loops wind inside out, below zero.
     pub(crate) fn inside_out_area(loops: &[Loop]) -> Result<f64, GeoError> {
-        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::Negative)).area().abs())
+        Ok(
+            Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::Negative))
+                .area()
+                .abs(),
+        )
     }
 
     /// Region from loops that are all material - a pure union, with no
@@ -162,8 +169,16 @@ impl Region {
         //    A simple loop yields exactly one path either way. A strictly
         //    convex single-turn quantized polygon cannot cross itself, so
         //    skip the per-loop Clipper pass for it.
-        let mut simple: Vec<Loop> = if parity { Vec::with_capacity(loops.len()) } else { Vec::new() };
-        let mut units: Vec<Paths64> = if parity { Vec::new() } else { Vec::with_capacity(loops.len()) };
+        let mut simple: Vec<Loop> = if parity {
+            Vec::with_capacity(loops.len())
+        } else {
+            Vec::new()
+        };
+        let mut units: Vec<Paths64> = if parity {
+            Vec::new()
+        } else {
+            Vec::with_capacity(loops.len())
+        };
         for l in &loops {
             let path = l.to_path64()?;
             if !decompose_crossings && union_all::is_simple_convex_ccw(&path) {
@@ -201,9 +216,7 @@ impl Region {
                     let depth = simple
                         .iter()
                         .enumerate()
-                        .filter(|(j, o)| {
-                            *j != i && o.holds_all(l.points())
-                        })
+                        .filter(|(j, o)| *j != i && o.holds_all(l.points()))
                         .count();
                     if (depth % 2 == 0) == l.is_ccw() {
                         l.clone()

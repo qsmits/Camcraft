@@ -6,7 +6,7 @@ mod pocket_support;
 
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn call(server: &mut Server, id: &mut i64, name: &str, args: Value) -> Result<Value, String> {
     *id += 1;

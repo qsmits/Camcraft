@@ -6,8 +6,8 @@
 //!
 //! Gate map: covers assets/posts/tormach-lathe.cps, camcraft_post::post::engine.
 
-use camcraft_post::post::{engine, ProgramId};
-use serde_json::{json, Value};
+use camcraft_post::post::{ProgramId, engine};
+use serde_json::{Value, json};
 
 const CPS: &str = include_str!("../../../assets/posts/tormach-lathe.cps");
 const MACHINE_JSON: &str = include_str!("../../../assets/machines/tormach-8l.mch");
@@ -53,7 +53,10 @@ fn active_comment_guard_protects_machine_name_on_lathe() {
 fn active_comment_guard_protects_user_comment_on_lathe() {
     let mch = static_machine();
     let id = ProgramId {
-        notes: vec!["MSG, operator pause".into(), "DEBUG, check tool offset".into()],
+        notes: vec![
+            "MSG, operator pause".into(),
+            "DEBUG, check tool offset".into(),
+        ],
         ..Default::default()
     };
     let out = engine::run_program_with(CPS, &mch, STREAM, &json!(null), &id).expect("runs");
@@ -64,7 +67,9 @@ fn active_comment_guard_protects_user_comment_on_lathe() {
         out.program
     );
     assert!(
-        out.program.lines().any(|l| l == "(- DEBUG, check tool offset)"),
+        out.program
+            .lines()
+            .any(|l| l == "(- DEBUG, check tool offset)"),
         "expected guarded comment in:\n{}",
         out.program
     );

@@ -12,7 +12,7 @@
 
 use serde_json::{Map, Value};
 
-use super::validate::{head_parts, Refusal};
+use super::validate::{Refusal, head_parts};
 
 const SPEEDS: &str = "/controller/synced_configuration/parts";
 const SPINDLE_FORM: &str = "{ \"min_speed\": .., \"max_speed\": .. }";
@@ -21,35 +21,74 @@ const AXIS_FORM: &str = "{ \"max_normal_speed\": .., \"max_rapid_speed\": .. }";
 /// Each limit that the reader cannot see because of its level. `axes` has
 /// the names of the axes of the kinematics tree.
 pub(super) fn validate(v: &Value, axes: &[&str], out: &mut Vec<Refusal>) {
-    block("kinematics.default.units", v.pointer("/kinematics/default/units"), "{ \"length\": \"mm\" }", out);
-    block("tooling", v.get("tooling"), "{ \"number_of_tools\": .. }", out);
+    block(
+        "kinematics.default.units",
+        v.pointer("/kinematics/default/units"),
+        "{ \"length\": \"mm\" }",
+        out,
+    );
+    block(
+        "tooling",
+        v.get("tooling"),
+        "{ \"number_of_tools\": .. }",
+        out,
+    );
     for head in head_parts(v) {
         block("spindle", head.get("spindle"), SPINDLE_FORM, out);
-        block("tool_station", head.get("tool_station"), "{ \"max_tool_length\": .. }", out);
+        block(
+            "tool_station",
+            head.get("tool_station"),
+            "{ \"max_tool_length\": .. }",
+            out,
+        );
         for k in ["min_speed", "max_speed", "power"] {
             if let Some(x) = head.get(k).filter(|x| !x.is_null()) {
-                out.push(refusal(format!("spindle {k}"), format!("{x} stands on the head, it must stand in its \"spindle\" object")));
+                out.push(refusal(
+                    format!("spindle {k}"),
+                    format!("{x} stands on the head, it must stand in its \"spindle\" object"),
+                ));
             }
         }
     }
     let controller = v.get("controller");
     let synced = v.pointer("/controller/synced_configuration");
-    block("controller", controller, "{ \"synced_configuration\": { .. } }", out);
-    block("controller.synced_configuration", synced, "{ \"parts\": { \"X\": { .. } } }", out);
-    for (at, map) in [("controller", controller), ("controller.synced_configuration", synced)] {
+    block(
+        "controller",
+        controller,
+        "{ \"synced_configuration\": { .. } }",
+        out,
+    );
+    block(
+        "controller.synced_configuration",
+        synced,
+        "{ \"parts\": { \"X\": { .. } } }",
+        out,
+    );
+    for (at, map) in [
+        ("controller", controller),
+        ("controller.synced_configuration", synced),
+    ] {
         if let Some(map) = map.and_then(Value::as_object) {
             beside_the_parts(at, map, axes, out);
         }
     }
     if let Some(parts) = v.pointer(SPEEDS).and_then(Value::as_object) {
         for (letter, x) in parts {
-            block(&format!("controller.synced_configuration.parts.{letter}"), Some(x), AXIS_FORM, out);
+            block(
+                &format!("controller.synced_configuration.parts.{letter}"),
+                Some(x),
+                AXIS_FORM,
+                out,
+            );
         }
     }
 }
 
 fn refusal(key: impl Into<String>, rule: String) -> Refusal {
-    Refusal { key: key.into(), rule }
+    Refusal {
+        key: key.into(),
+        rule,
+    }
 }
 
 /// A stated block must be an object.

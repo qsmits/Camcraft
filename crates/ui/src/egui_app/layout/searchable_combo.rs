@@ -20,7 +20,13 @@ pub(crate) struct SearchItem {
 
 impl SearchItem {
     pub fn new(label: impl Into<String>, selected: bool) -> Self {
-        Self { label: label.into(), selected, enabled: true, sep_before: false, hover: None }
+        Self {
+            label: label.into(),
+            selected,
+            enabled: true,
+            sep_before: false,
+            hover: None,
+        }
     }
 }
 
@@ -36,74 +42,106 @@ struct Open {
 /// Indices of `items` whose label holds `filter`, ignoring case.
 pub(crate) fn matching(items: &[SearchItem], filter: &str) -> Vec<usize> {
     let f = filter.trim().to_lowercase();
-    items.iter().enumerate().filter(|(_, it)| f.is_empty() || it.label.to_lowercase().contains(&f)).map(|(i, _)| i).collect()
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| f.is_empty() || it.label.to_lowercase().contains(&f))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The combo: `shown` is the closed text. Gives the combo's response and
 /// the index of the entry picked in this frame, if any. The caller names
 /// the response (`name_by_row` / `named`, #1119).
-pub(crate) fn searchable_combo(ui: &mut Ui, id: &str, shown: &str, width: f32, items: &[SearchItem]) -> (Response, Option<usize>) {
+pub(crate) fn searchable_combo(
+    ui: &mut Ui,
+    id: &str,
+    shown: &str,
+    width: f32,
+    items: &[SearchItem],
+) -> (Response, Option<usize>) {
     let mut pick = None;
     let state_id = ui.make_persistent_id(("searchable_combo", id));
-    let r = egui::ComboBox::from_id_salt(id).width(width).truncate().selected_text(shown).show_ui(ui, |ui| {
-        let pass = ui.ctx().cumulative_pass_nr();
-        let mut st: Open = ui.data_mut(|d| d.get_temp(state_id)).unwrap_or_default();
-        let fresh = st.last_pass + 1 < pass;
-        if fresh {
-            st = Open::default();
-            // Enter at once keeps the current value (review NIT).
-            st.cursor = items.iter().position(|it| it.selected).unwrap_or(0);
-        }
-        st.last_pass = pass;
-        let edit = ui.add(TextEdit::singleline(&mut st.filter).hint_text("Type to search").desired_width(f32::INFINITY));
-        if fresh {
-            edit.request_focus();
-        }
-        if edit.changed() {
-            st.cursor = 0;
-            st.moved = false;
-        }
-        let shown_ix = matching(items, &st.filter);
-        if st.cursor >= shown_ix.len() {
-            st.cursor = shown_ix.len().saturating_sub(1);
-        }
-        let (down, up, enter) = ui.input_mut(|i| {
-            (i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::Enter))
-        });
-        if down && st.cursor + 1 < shown_ix.len() {
-            st.cursor += 1;
-        }
-        if up {
-            st.cursor = st.cursor.saturating_sub(1);
-        }
-        st.moved |= down || up;
-        if enter && let Some(&i) = shown_ix.get(st.cursor) && items[i].enabled {
-            pick = Some(i);
-        }
-        for (row, &i) in shown_ix.iter().enumerate() {
-            let it = &items[i];
-            if it.sep_before && st.filter.is_empty() {
-                ui.separator();
+    let r = egui::ComboBox::from_id_salt(id)
+        .width(width)
+        .truncate()
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            let pass = ui.ctx().cumulative_pass_nr();
+            let mut st: Open = ui.data_mut(|d| d.get_temp(state_id)).unwrap_or_default();
+            let fresh = st.last_pass + 1 < pass;
+            if fresh {
+                st = Open::default();
+                // Enter at once keeps the current value (review NIT).
+                st.cursor = items.iter().position(|it| it.selected).unwrap_or(0);
             }
-            let mut r = ui.add_enabled(it.enabled, egui::Button::selectable(it.selected || (row == st.cursor && (!st.filter.is_empty() || st.moved)), &it.label));
-            if let Some(h) = &it.hover {
-                r = r.on_hover_text(h);
+            st.last_pass = pass;
+            let edit = ui.add(
+                TextEdit::singleline(&mut st.filter)
+                    .hint_text("Type to search")
+                    .desired_width(f32::INFINITY),
+            );
+            if fresh {
+                edit.request_focus();
             }
-            if row == st.cursor && (down || up) {
-                r.scroll_to_me(None);
+            if edit.changed() {
+                st.cursor = 0;
+                st.moved = false;
             }
-            if r.clicked() {
+            let shown_ix = matching(items, &st.filter);
+            if st.cursor >= shown_ix.len() {
+                st.cursor = shown_ix.len().saturating_sub(1);
+            }
+            let (down, up, enter) = ui.input_mut(|i| {
+                (
+                    i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
+                    i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
+                    i.consume_key(egui::Modifiers::NONE, Key::Enter),
+                )
+            });
+            if down && st.cursor + 1 < shown_ix.len() {
+                st.cursor += 1;
+            }
+            if up {
+                st.cursor = st.cursor.saturating_sub(1);
+            }
+            st.moved |= down || up;
+            if enter
+                && let Some(&i) = shown_ix.get(st.cursor)
+                && items[i].enabled
+            {
                 pick = Some(i);
             }
-        }
-        if shown_ix.is_empty() {
-            ui.weak("No match");
-        }
-        ui.data_mut(|d| d.insert_temp(state_id, st));
-        if pick.is_some() {
-            ui.close();
-        }
-    });
+            for (row, &i) in shown_ix.iter().enumerate() {
+                let it = &items[i];
+                if it.sep_before && st.filter.is_empty() {
+                    ui.separator();
+                }
+                let mut r = ui.add_enabled(
+                    it.enabled,
+                    egui::Button::selectable(
+                        it.selected || (row == st.cursor && (!st.filter.is_empty() || st.moved)),
+                        &it.label,
+                    ),
+                );
+                if let Some(h) = &it.hover {
+                    r = r.on_hover_text(h);
+                }
+                if row == st.cursor && (down || up) {
+                    r.scroll_to_me(None);
+                }
+                if r.clicked() {
+                    pick = Some(i);
+                }
+            }
+            if shown_ix.is_empty() {
+                ui.weak("No match");
+            }
+            ui.data_mut(|d| d.insert_temp(state_id, st));
+            if pick.is_some() {
+                ui.close();
+            }
+        });
     (r.response, pick)
 }
 
@@ -119,7 +157,11 @@ mod tests {
     fn build() -> Harness<'static, usize> {
         Harness::builder().build_ui_state(
             |ui, sel: &mut usize| {
-                let items: Vec<SearchItem> = NAMES.iter().enumerate().map(|(i, n)| SearchItem::new(*n, i == *sel)).collect();
+                let items: Vec<SearchItem> = NAMES
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| SearchItem::new(*n, i == *sel))
+                    .collect();
                 let (r, p) = searchable_combo(ui, "t", NAMES[*sel], 160.0, &items);
                 crate::egui_app::fields::named(r, "Machine library");
                 if let Some(p) = p {
@@ -131,7 +173,8 @@ mod tests {
     }
 
     fn open(h: &mut Harness<'static, usize>) {
-        h.get_by_role_and_label(Role::ComboBox, "Machine library").click();
+        h.get_by_role_and_label(Role::ComboBox, "Machine library")
+            .click();
         h.run_steps(3);
     }
 
@@ -158,7 +201,9 @@ mod tests {
         open(&mut h);
         h.event(egui::Event::Text("d".into()));
         h.run_steps(2);
-        assert!(h.query_by_label("Beta drill").is_some() && h.query_by_label("Gamma Mill").is_none());
+        assert!(
+            h.query_by_label("Beta drill").is_some() && h.query_by_label("Gamma Mill").is_none()
+        );
         h.key_press(Key::Enter);
         h.run_steps(3);
         assert_eq!(*h.state(), 1, "the first match is picked");

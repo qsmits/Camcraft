@@ -72,7 +72,10 @@ fn face_target(dir: FaceDir) -> [f64; 3] {
 }
 
 fn finite(l: Location) -> bool {
-    [l.pos.x, l.pos.y, l.pos.z].iter().chain(&l.rot).all(|v| v.is_finite())
+    [l.pos.x, l.pos.y, l.pos.z]
+        .iter()
+        .chain(&l.rot)
+        .all(|v| v.is_finite())
 }
 
 /// A unit quaternion that `normalize_quat` returns unchanged, so the
@@ -91,9 +94,12 @@ fn settled(mut q: [f64; 4]) -> Option<[f64; 4]> {
 /// The model and its picked face, checked: a live part, and exactly one
 /// flat face of that part. The refusals name what is wrong.
 fn checked_datum(world: &World, name: &str, picks: &[GeoSel]) -> Result<(Entity, Datum), String> {
-    let entity = model::find_by_name(world, name).ok_or_else(|| format!("'{name}' is no longer in the document"))?;
+    let entity = model::find_by_name(world, name)
+        .ok_or_else(|| format!("'{name}' is no longer in the document"))?;
     if model::is_fixture(world, &entity) {
-        return Err(format!("'{name}' is a fixture - the Fixtures page places it; select a part"));
+        return Err(format!(
+            "'{name}' is a fixture - the Fixtures page places it; select a part"
+        ));
     }
     if !setup_align::is_part(world, &entity) {
         return Err(format!("'{name}' is not a part - select an imported model"));
@@ -102,11 +108,16 @@ fn checked_datum(world: &World, name: &str, picks: &[GeoSel]) -> Result<(Entity,
         return Err(format!("no face is picked - pick a flat face of '{name}'"));
     }
     if let Some(g) = picks.iter().find(|g| g.entity != name) {
-        let steel = model::find_by_name(world, &g.entity).is_some_and(|e| model::is_fixture(world, &e));
+        let steel =
+            model::find_by_name(world, &g.entity).is_some_and(|e| model::is_fixture(world, &e));
         return Err(if steel {
             format!("'{}' is a fixture - pick a flat face of '{name}'", g.entity)
         } else {
-            format!("{} is on '{}', not on '{name}' - pick a flat face of '{name}'", super::geo_label(world, g), g.entity)
+            format!(
+                "{} is on '{}', not on '{name}' - pick a flat face of '{name}'",
+                super::geo_label(world, g),
+                g.entity
+            )
         });
     }
     // The shared reader: one flat face, with the edge, vertex, curved,
@@ -141,24 +152,41 @@ pub fn align_model_to_z(
     let held = stored.unwrap_or_default();
     if !finite(held) {
         let s = setup.as_deref().unwrap_or_default();
-        return Err(format!("setup '{s}' holds the parts with a transform that is not finite - reset its part alignment"));
+        return Err(format!(
+            "setup '{s}' holds the parts with a transform that is not finite - reset its part alignment"
+        ));
     }
     let doc = model::transform_of(world, &entity).unwrap_or_default();
     if !finite(doc) {
-        return Err(format!("'{name}' has a pose that is not finite - type its position on the Model page"));
+        return Err(format!(
+            "'{name}' has a pose that is not finite - type its position on the Model page"
+        ));
     }
     let now = setup_align::compose(held, doc);
     let datum = datum.through(held);
-    let tris = model::facets_of(world, &entity).ok_or_else(|| format!("'{name}' has no geometry to align"))?;
-    let b = setup_align::bounds(tris.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| transform_point(p, now.pos, now.rot)))
+    let tris = model::facets_of(world, &entity)
         .ok_or_else(|| format!("'{name}' has no geometry to align"))?;
-    let c = Point3::new(0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), 0.5 * (b.min.z + b.max.z));
+    let b = setup_align::bounds(
+        tris.iter()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .map(|p| transform_point(p, now.pos, now.rot)),
+    )
+    .ok_or_else(|| format!("'{name}' has no geometry to align"))?;
+    let c = Point3::new(
+        0.5 * (b.min.x + b.max.x),
+        0.5 * (b.min.y + b.max.y),
+        0.5 * (b.min.z + b.max.z),
+    );
     let target = face_target(lay.dir);
-    let unusable = || format!("the picked face of '{name}' does not make a usable turn - pick another face");
+    let unusable =
+        || format!("the picked face of '{name}' does not make a usable turn - pick another face");
     let rot = shortest_arc(datum.normal, target, ArcPlane::Xy).ok_or_else(unusable)?;
     // Prove the landing by the sine of the miss, as `plane::lay_datum`
     // does: a turn that misses the axis is refused, never stored.
-    let landed = quat_rotate_point(rot, Point3::new(datum.normal[0], datum.normal[1], datum.normal[2]));
+    let landed = quat_rotate_point(
+        rot,
+        Point3::new(datum.normal[0], datum.normal[1], datum.normal[2]),
+    );
     let landed = [landed.x, landed.y, landed.z];
     if !(dot(landed, target) > 0.0 && norm(cross(landed, target)) <= LAND_TOL_RAD) {
         return Err(unusable());
@@ -168,12 +196,18 @@ pub fn align_model_to_z(
     let rc = quat_rotate_point(rot, c);
     let mut pos = Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z);
     if lay.place {
-        let a = transform_point(Point3::new(datum.anchor[0], datum.anchor[1], datum.anchor[2]), pos, rot);
+        let a = transform_point(
+            Point3::new(datum.anchor[0], datum.anchor[1], datum.anchor[2]),
+            pos,
+            rot,
+        );
         pos.z -= a.z;
     }
     let step = Location { pos, rot };
     if !finite(step) {
-        return Err(format!("the alignment of '{name}' is not finite - pick another face"));
+        return Err(format!(
+            "the alignment of '{name}' is not finite - pick another face"
+        ));
     }
     let still = |v: f64| v.abs() <= STILL_MM;
     if setup_align::is_identity_rot(rot) && still(pos.x) && still(pos.y) && still(pos.z) {
@@ -192,7 +226,14 @@ pub fn align_model_to_z(
     };
     pose.rot = settled(pose.rot).ok_or_else(unusable)?;
     if !(finite(pose) && finite(setup_pose)) {
-        return Err(format!("the solved pose of '{name}' is not finite - pick another face"));
+        return Err(format!(
+            "the solved pose of '{name}' is not finite - pick another face"
+        ));
     }
-    Ok(ModelZAlign { pose, setup_pose, target, setup })
+    Ok(ModelZAlign {
+        pose,
+        setup_pose,
+        target,
+        setup,
+    })
 }

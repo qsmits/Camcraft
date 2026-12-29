@@ -48,7 +48,7 @@ use crate::geometry::Point3;
 use crate::tools::ToolGeom;
 use camcraft_tools::holder_profile::HolderStack;
 
-use super::posed_steel::{sweep, Verdict};
+use super::posed_steel::{Verdict, sweep};
 use super::rotary::RotaryAxis;
 use super::types::{FixturePart, Warning};
 
@@ -109,14 +109,23 @@ pub(super) fn fixed_hits(
         return out;
     }
     let line = line_of(path, axis);
-    let fail = if rapids { FixturePart::Rapid } else { FixturePart::Flute };
+    let fail = if rapids {
+        FixturePart::Rapid
+    } else {
+        FixturePart::Flute
+    };
     for (i, m) in path.moves.iter().enumerate() {
         if m.rotary.is_none() || (m.kind == crate::cl::MoveKind::Rapid) != rapids {
             continue;
         }
         let machine = line.filter(|_| m.arc.is_none()).and_then(|c| {
             let (m0, m1) = (on_station(m.from, c), on_station(m.to, c));
-            (m0.is_finite() && m1.is_finite()).then_some(Move { from: m0, to: m1, axis: Some(STATION), ..*m })
+            (m0.is_finite() && m1.is_finite()).then_some(Move {
+                from: m0,
+                to: m1,
+                axis: Some(STATION),
+                ..*m
+            })
         });
         let Some(mm) = machine else {
             out[i] = Some(fail);
@@ -144,7 +153,9 @@ pub(super) fn merge(warns: Vec<Warning>, add: &[Option<FixturePart>]) -> Vec<War
     let mut other = Vec::new();
     for w in warns {
         match w {
-            Warning::FixtureHit { at, fixture_part } if at < slot.len() => slot[at] = Some(fixture_part),
+            Warning::FixtureHit { at, fixture_part } if at < slot.len() => {
+                slot[at] = Some(fixture_part)
+            }
             w => other.push(w),
         }
     }
@@ -192,7 +203,9 @@ fn from_path(path: &Toolpath) -> Option<[f64; 2]> {
         .filter(|(p, u)| p.is_finite() && u.iter().all(|v| v.is_finite()))
         .collect();
     let &(p0, u0) = tips.first()?;
-    let &(p1, u1) = tips.iter().max_by(|a, b| cross(u0, a.1).abs().total_cmp(&cross(u0, b.1).abs()))?;
+    let &(p1, u1) = tips
+        .iter()
+        .max_by(|a, b| cross(u0, a.1).abs().total_cmp(&cross(u0, b.1).abs()))?;
     let den = cross(u0, u1);
     if den.abs() < MIN_CROSS {
         return None;
@@ -239,7 +252,8 @@ mod tests {
     use crate::cl::MoveKind;
 
     fn c_move(to: Point3, c: f64) -> Move {
-        let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), to, Some(100.0)).with_axis([1.0, 0.0, 0.0]);
+        let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), to, Some(100.0))
+            .with_axis([1.0, 0.0, 0.0]);
         m.rotary = Some(c);
         m
     }
@@ -248,9 +262,15 @@ mod tests {
     fn the_line_is_recovered_from_two_turned_tips_and_checked_against_all() {
         // Line at (3, -2): a tip at azimuth 0 (C 0) and one at azimuth
         // 90 (C -90), radius 10.
-        let path = Toolpath::new(vec![c_move(Point3::new(13.0, -2.0, 0.0), 0.0), c_move(Point3::new(3.0, 8.0, 0.0), -90.0)]);
+        let path = Toolpath::new(vec![
+            c_move(Point3::new(13.0, -2.0, 0.0), 0.0),
+            c_move(Point3::new(3.0, 8.0, 0.0), -90.0),
+        ]);
         let c = line_of(&path, None);
-        assert!(c.is_some_and(|c| (c[0] - 3.0).abs() < 1e-9 && (c[1] + 2.0).abs() < 1e-9), "{c:?}");
+        assert!(
+            c.is_some_and(|c| (c[0] - 3.0).abs() < 1e-9 && (c[1] + 2.0).abs() < 1e-9),
+            "{c:?}"
+        );
         // A third tip off its ray: no line is stated.
         let mut bad = path.clone();
         bad.moves.push(c_move(Point3::new(3.0, -12.0, 0.0), 0.0));
@@ -259,22 +279,46 @@ mod tests {
 
     #[test]
     fn a_path_that_never_turns_takes_the_stated_axis_when_its_tips_agree() {
-        let path = Toolpath::new(vec![c_move(Point3::new(10.0, 0.0, 0.0), 0.0), c_move(Point3::new(10.0, 0.0, -5.0), 0.0)]);
+        let path = Toolpath::new(vec![
+            c_move(Point3::new(10.0, 0.0, 0.0), 0.0),
+            c_move(Point3::new(10.0, 0.0, -5.0), 0.0),
+        ]);
         assert_eq!(line_of(&path, None), None, "parallel rays place no line");
-        let z = RotaryAxis { origin: Point3::new(0.0, 0.0, 7.0), dir: [0.0, 0.0, -1.0] };
+        let z = RotaryAxis {
+            origin: Point3::new(0.0, 0.0, 7.0),
+            dir: [0.0, 0.0, -1.0],
+        };
         assert_eq!(line_of(&path, Some(&z)), Some([0.0, 0.0]));
-        let off = RotaryAxis { origin: Point3::new(0.0, 4.0, 0.0), dir: [0.0, 0.0, 1.0] };
-        assert_eq!(line_of(&path, Some(&off)), None, "a line the tips do not stand on");
-        let x = RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] };
+        let off = RotaryAxis {
+            origin: Point3::new(0.0, 4.0, 0.0),
+            dir: [0.0, 0.0, 1.0],
+        };
+        assert_eq!(
+            line_of(&path, Some(&off)),
+            None,
+            "a line the tips do not stand on"
+        );
+        let x = RotaryAxis {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: [1.0, 0.0, 0.0],
+        };
         assert_eq!(line_of(&path, Some(&x)), None, "an A line is no spindle C");
     }
 
     #[test]
     fn the_station_pose_is_read_from_c_and_other_paths_stay_borrowed() {
-        let plain = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), None)]);
+        let plain = Toolpath::new(vec![Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            None,
+        )]);
         assert!(matches!(station_poses(&plain), Cow::Borrowed(_)));
         let path = Toolpath::new(vec![c_move(Point3::new(0.0, 10.0, 0.0), -90.0)]);
         let a = station_poses(&path).moves[0].axis.unwrap_or([0.0; 3]);
-        assert!(a[0].abs() < 1e-12 && (a[1] - 1.0).abs() < 1e-12 && a[2] == 0.0, "{a:?}");
+        assert!(
+            a[0].abs() < 1e-12 && (a[1] - 1.0).abs() < 1e-12 && a[2] == 0.0,
+            "{a:?}"
+        );
     }
 }

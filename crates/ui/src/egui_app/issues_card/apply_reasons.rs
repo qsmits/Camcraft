@@ -20,7 +20,9 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     if n != state.op_ui.name || draft_name != &n || *draft_version != state.doc_version {
         return;
     }
-    let Some(live) = model::find_by_name(&state.world, &n).and_then(|e| model::operation_of(&state.world, &e)) else {
+    let Some(live) =
+        model::find_by_name(&state.world, &n).and_then(|e| model::operation_of(&state.world, &e))
+    else {
         return;
     };
     if live.params == state.op_ui.params && live.area == state.op_ui.area {
@@ -30,8 +32,17 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
         return;
     };
     let core = why.trim_end_matches('.');
-    if out.iter().any(|r| r.operation() == Some(n.as_str()) && r.cause.contains(core)) {
+    if out
+        .iter()
+        .any(|r| r.operation() == Some(n.as_str()) && r.cause.contains(core))
+    {
         return;
     }
-    out.push(IssueRow { level: Level::Failed, cause: format!("{n}: Apply will be refused: {why}"), fix: Fix::Open(n.clone()), op: Some(n.clone()), say: Default::default() });
+    out.push(IssueRow {
+        level: Level::Failed,
+        cause: format!("{n}: Apply will be refused: {why}"),
+        fix: Fix::Open(n.clone()),
+        op: Some(n.clone()),
+        say: Default::default(),
+    });
 }

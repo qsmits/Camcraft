@@ -5,7 +5,7 @@
 //! Gate map: covers camcraft_simview::check::inputs.
 
 use camcraft_gcode::Dialect;
-use camcraft_simview::check::inputs::{dialect_named, DIALECTS};
+use camcraft_simview::check::inputs::{DIALECTS, dialect_named};
 
 #[test]
 fn the_linuxcnc_name_reads_with_the_linuxcnc_dialect() {

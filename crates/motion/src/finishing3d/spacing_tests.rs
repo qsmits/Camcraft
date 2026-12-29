@@ -5,7 +5,9 @@
 use crate::cl::MoveKind;
 use crate::geometry::{Point3, Triangle};
 
-use super::params::{line_spacing, scallop_stepover, Finish3DParams, FinishPattern, GapLink, SpacingSource};
+use super::params::{
+    Finish3DParams, FinishPattern, GapLink, SpacingSource, line_spacing, scallop_stepover,
+};
 
 #[test]
 fn a_stated_stepover_is_an_override_and_the_cusp_height_is_not_read() {
@@ -22,12 +24,22 @@ fn no_stepover_reads_the_cusp_height_by_the_scallop_law() {
     assert_eq!(src, SpacingSource::CuspHeight);
     assert_eq!(v, scallop_stepover(3.0, 0.05));
     let (_, on_slope) = line_spacing(None, 3.0, 0.05, 0.5);
-    assert_eq!(on_slope, v * 0.5, "the slope's cosine scales the derived spacing");
+    assert_eq!(
+        on_slope,
+        v * 0.5,
+        "the slope's cosine scales the derived spacing"
+    );
 }
 
 #[test]
 fn hostile_inputs_give_zero_spacing_that_the_generator_refuses() {
-    for (r, tol) in [(0.0, 0.05), (3.0, 0.0), (f64::NAN, 0.05), (3.0, f64::INFINITY), (-1.0, 0.05)] {
+    for (r, tol) in [
+        (0.0, 0.05),
+        (3.0, 0.0),
+        (f64::NAN, 0.05),
+        (3.0, f64::INFINITY),
+        (-1.0, 0.05),
+    ] {
         let (src, v) = line_spacing(None, r, tol, 1.0);
         assert_eq!(src, SpacingSource::CuspHeight);
         assert_eq!(v, 0.0, "r {r} tol {tol} collapses to zero");
@@ -68,7 +80,11 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
         waterlines: true,
     };
     let path = super::parallel(&plate(), &p).expect("a flat plate cuts");
-    let feed: Vec<&crate::cl::Move> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let feed: Vec<&crate::cl::Move> = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .collect();
     let distinct = |f: &dyn Fn(&crate::cl::Move) -> f64| {
         let mut v: Vec<f64> = feed.iter().map(|m| f(m)).collect();
         v.sort_by(f64::total_cmp);
@@ -97,7 +113,10 @@ fn the_generator_spaces_its_lines_by_the_rule() {
     for tol in [0.05, 0.2] {
         let want = line_spacing(None, 3.0, tol, 1.0).1;
         let got = line_gap(None, tol);
-        assert!((got - want).abs() < 2e-3, "auto at cusp {tol}: {got} vs {want}");
+        assert!(
+            (got - want).abs() < 2e-3,
+            "auto at cusp {tol}: {got} vs {want}"
+        );
     }
     // Override: the gap is the stated value, whatever the cusp height.
     for tol in [0.05, 0.2] {
@@ -124,8 +143,14 @@ fn the_page_check_matches_the_generator_check() {
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert!(!spacing_accepted(bad, 0.05, None, None), "diameter {bad}");
         assert!(!spacing_accepted(6.0, bad, None, None), "cusp {bad}");
-        assert!(!spacing_accepted(6.0, 0.05, Some(bad), None), "stepover {bad}");
-        assert!(!spacing_accepted(6.0, 0.05, None, Some(bad)), "steep stepover {bad}");
+        assert!(
+            !spacing_accepted(6.0, 0.05, Some(bad), None),
+            "stepover {bad}"
+        );
+        assert!(
+            !spacing_accepted(6.0, 0.05, None, Some(bad)),
+            "steep stepover {bad}"
+        );
     }
 }
 
@@ -134,7 +159,12 @@ fn the_page_check_matches_the_generator_check() {
 #[test]
 fn the_generator_refuses_what_the_page_check_refuses_on_the_steep_stepover() {
     let plate = plate();
-    for (steep, accepted) in [(None, true), (Some(2.0), true), (Some(6.5), false), (Some(0.0), false)] {
+    for (steep, accepted) in [
+        (None, true),
+        (Some(2.0), true),
+        (Some(6.5), false),
+        (Some(0.0), false),
+    ] {
         let p = Finish3DParams {
             gap_link: GapLink::Jump,
             pattern: FinishPattern::Parallel,
@@ -157,7 +187,15 @@ fn the_generator_refuses_what_the_page_check_refuses_on_the_steep_stepover() {
             pencil_reference: None,
             waterlines: true,
         };
-        assert_eq!(super::params::spacing_accepted(6.0, 0.05, None, steep), accepted, "page check {steep:?}");
-        assert_eq!(super::parallel(&plate, &p).is_ok(), accepted, "generator {steep:?}");
+        assert_eq!(
+            super::params::spacing_accepted(6.0, 0.05, None, steep),
+            accepted,
+            "page check {steep:?}"
+        );
+        assert_eq!(
+            super::parallel(&plate, &p).is_ok(),
+            accepted,
+            "generator {steep:?}"
+        );
     }
 }

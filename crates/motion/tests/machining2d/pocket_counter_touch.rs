@@ -4,8 +4,8 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{pocket, PocketParams, PocketStrategy};
-use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext};
+use camcraft_motion::machining2d::{PocketParams, PocketStrategy, pocket};
+use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, verify};
 
 /// A 1/16 in end mill, as in the issue.
 const D: f64 = 1.5875;

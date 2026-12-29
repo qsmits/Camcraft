@@ -13,7 +13,7 @@
 //! Lane shape: every law here runs in seconds; nothing is ignored.
 
 use camcraft_motion::cl::MoveKind;
-use camcraft_motion::finishing3d::{deburr, DeburrParams, UnreachableEdges};
+use camcraft_motion::finishing3d::{DeburrParams, UnreachableEdges, deburr};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 
@@ -45,7 +45,11 @@ fn params(unreachable: UnreachableEdges) -> DeburrParams {
 /// and in the window, its two side rims are vertical (out of reach).
 fn curtain() -> Vec<Triangle> {
     vec![
-        Triangle::new(p3(0.0, 0.0, -10.0), p3(10.0, 0.0, -10.0), p3(10.0, 0.0, 0.0)),
+        Triangle::new(
+            p3(0.0, 0.0, -10.0),
+            p3(10.0, 0.0, -10.0),
+            p3(10.0, 0.0, 0.0),
+        ),
         Triangle::new(p3(0.0, 0.0, -10.0), p3(10.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
     ]
 }
@@ -59,18 +63,32 @@ fn patch(z: f64) -> Vec<Triangle> {
 }
 
 fn feeds(t: &camcraft_motion::cl::Toolpath) -> Vec<Point3> {
-    t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to).collect()
+    t.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to)
+        .collect()
 }
 
 #[test]
 fn skip_with_note_is_the_default_and_names_the_skipped_count() {
     assert_eq!(UnreachableEdges::default(), UnreachableEdges::SkipWithNote);
-    let t = deburr(&curtain(), &params(UnreachableEdges::SkipWithNote)).expect("the level rim is in reach");
-    assert!(t.notes.iter().any(|n| n.contains("2 edges climb steeper") && n.contains("skipped")), "{:?}", t.notes);
+    let t = deburr(&curtain(), &params(UnreachableEdges::SkipWithNote))
+        .expect("the level rim is in reach");
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.contains("2 edges climb steeper") && n.contains("skipped")),
+        "{:?}",
+        t.notes
+    );
     let cut = feeds(&t);
     assert!(!cut.is_empty(), "the level rim rides");
     for c in &cut {
-        assert!((c.z + 2.0).abs() < 1e-9, "only the level rim rides, the tip 2 under it: {c:?}");
+        assert!(
+            (c.z + 2.0).abs() < 1e-9,
+            "only the level rim rides, the tip 2 under it: {c:?}"
+        );
     }
 }
 
@@ -78,7 +96,8 @@ fn skip_with_note_is_the_default_and_names_the_skipped_count() {
 fn a_skipped_edge_counts_on_the_path_and_a_complete_path_counts_zero() {
     // #5942: the count of skipped stretches rides with the path, so the
     // document can mark it incomplete without reading the notes.
-    let t = deburr(&curtain(), &params(UnreachableEdges::SkipWithNote)).expect("the level rim is in reach");
+    let t = deburr(&curtain(), &params(UnreachableEdges::SkipWithNote))
+        .expect("the level rim is in reach");
     assert_eq!(t.skipped, 2, "the two vertical rims are skipped");
     let whole = deburr(&patch(0.0), &params(UnreachableEdges::SkipWithNote)).expect("level rim");
     assert_eq!(whole.skipped, 0, "every edge is in reach");
@@ -86,21 +105,32 @@ fn a_skipped_edge_counts_on_the_path_and_a_complete_path_counts_zero() {
 
 #[test]
 fn refuse_stops_the_ride_by_name_when_an_edge_is_out_of_reach() {
-    let e = deburr(&curtain(), &params(UnreachableEdges::Refuse)).expect_err("two rims are out of reach");
+    let e = deburr(&curtain(), &params(UnreachableEdges::Refuse))
+        .expect_err("two rims are out of reach");
     let GenError::Invalid(msg) = &e else {
         panic!("a refusal by name is Invalid, got {e:?}");
     };
     assert!(msg.contains("deburr"), "{msg}");
-    assert!(msg.contains("2 edges climb steeper"), "the refusal names the count: {msg}");
-    assert!(msg.contains("Refuse") && msg.contains("Skip with note"), "it names the setting and the way out: {msg}");
+    assert!(
+        msg.contains("2 edges climb steeper"),
+        "the refusal names the count: {msg}"
+    );
+    assert!(
+        msg.contains("Refuse") && msg.contains("Skip with note"),
+        "it names the setting and the way out: {msg}"
+    );
 }
 
 #[test]
 fn refuse_passes_when_every_candidate_edge_is_in_reach() {
     let skip = deburr(&patch(0.0), &params(UnreachableEdges::SkipWithNote)).expect("level rim");
-    let refuse = deburr(&patch(0.0), &params(UnreachableEdges::Refuse)).expect("nothing is out of reach");
+    let refuse =
+        deburr(&patch(0.0), &params(UnreachableEdges::Refuse)).expect("nothing is out of reach");
     assert!(refuse.notes.is_empty(), "{:?}", refuse.notes);
-    assert_eq!(skip.moves, refuse.moves, "the policy changes no move when every edge is in reach");
+    assert_eq!(
+        skip.moves, refuse.moves,
+        "the policy changes no move when every edge is in reach"
+    );
     assert_eq!(feeds(&refuse).len(), 4, "the closed rim rides whole");
 }
 
@@ -110,20 +140,34 @@ fn refuse_does_not_count_an_edge_the_window_leaves_out() {
     // rim whole. That is the programmed window, not a reach failure.
     let mut mesh = patch(0.0);
     mesh.extend(patch(-50.0));
-    let t = deburr(&mesh, &params(UnreachableEdges::Refuse)).expect("the window is not a reach limit");
+    let t =
+        deburr(&mesh, &params(UnreachableEdges::Refuse)).expect("the window is not a reach limit");
     for c in feeds(&t) {
-        assert!((c.z + 2.0).abs() < 1e-9, "only the patch in the window rides: {c:?}");
+        assert!(
+            (c.z + 2.0).abs() < 1e-9,
+            "only the patch in the window rides: {c:?}"
+        );
     }
 }
 
 #[test]
 fn refuse_names_reach_before_empty_when_every_candidate_is_out_of_reach() {
     // Only the vertical side rims stand in this window (tip -9..-5).
-    let p = DeburrParams { top_z: -5.0, bottom_z: -9.0, ..params(UnreachableEdges::Refuse) };
+    let p = DeburrParams {
+        top_z: -5.0,
+        bottom_z: -9.0,
+        ..params(UnreachableEdges::Refuse)
+    };
     let e = deburr(&curtain(), &p).expect_err("no edge is in reach");
-    assert!(matches!(&e, GenError::Invalid(m) if m.contains("2 edges climb steeper")), "{e:?}");
+    assert!(
+        matches!(&e, GenError::Invalid(m) if m.contains("2 edges climb steeper")),
+        "{e:?}"
+    );
     // The default still answers Empty by name, as before.
-    let p = DeburrParams { unreachable: UnreachableEdges::SkipWithNote, ..p };
+    let p = DeburrParams {
+        unreachable: UnreachableEdges::SkipWithNote,
+        ..p
+    };
     assert!(matches!(deburr(&curtain(), &p), Err(GenError::Empty(_))));
 }
 
@@ -137,9 +181,21 @@ fn active_edge_filters_preserve_the_unreachable_refusal() {
         ..params(UnreachableEdges::Refuse)
     };
     let e = deburr(&curtain(), &p).expect_err("the unfiltered vertical rims are out of reach");
-    assert!(matches!(&e, GenError::Invalid(m) if m.contains("2 edges climb steeper") && m.contains("Refuse")), "{e:?}");
-    let skip = DeburrParams { unreachable: UnreachableEdges::SkipWithNote, ..p };
+    assert!(
+        matches!(&e, GenError::Invalid(m) if m.contains("2 edges climb steeper") && m.contains("Refuse")),
+        "{e:?}"
+    );
+    let skip = DeburrParams {
+        unreachable: UnreachableEdges::SkipWithNote,
+        ..p
+    };
     let t = deburr(&curtain(), &skip).expect("the level rim remains in reach with active filters");
     assert!(!feeds(&t).is_empty());
-    assert!(t.notes.iter().any(|n| n.contains("2 edges climb steeper") && n.contains("skipped")), "{:?}", t.notes);
+    assert!(
+        t.notes
+            .iter()
+            .any(|n| n.contains("2 edges climb steeper") && n.contains("skipped")),
+        "{:?}",
+        t.notes
+    );
 }

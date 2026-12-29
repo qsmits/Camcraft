@@ -11,8 +11,8 @@ use super::*;
 
 use crate::links::Compensation;
 use crate::operation::{
-    WireContourOp, WireFourAxis, WirePairingRule, WireSide, WireSkim, WireSyncPair, WireTabs, WireWidening,
-    FOUR_AXIS_TOLERANCE,
+    FOUR_AXIS_TOLERANCE, WireContourOp, WireFourAxis, WirePairingRule, WireSide, WireSkim,
+    WireSyncPair, WireTabs, WireWidening,
 };
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,7 +106,10 @@ pub struct WireContourDto {
     pub burnout_clearance: Option<f64>,
     /// An open run's run-out clearance, mm (#1109); absent is the
     /// seed's, so a closed cut's file reads and writes as before.
-    #[serde(default = "default_clearance", skip_serializing_if = "is_default_clearance")]
+    #[serde(
+        default = "default_clearance",
+        skip_serializing_if = "is_default_clearance"
+    )]
     pub clearance: f64,
     /// The skim passes after the rough cut (#538), in cut order; absent
     /// is the rough pass alone, so a file without skims reads as before.
@@ -240,7 +243,14 @@ impl WireContourDto {
                     WirePairingRule::ArcLength => WirePairingDto::ArcLength,
                     WirePairingRule::SyncPoints => WirePairingDto::SyncPoints,
                 },
-                sync: f.sync.iter().map(|s| WireSyncDto { upper: s.upper, lower: s.lower }).collect(),
+                sync: f
+                    .sync
+                    .iter()
+                    .map(|s| WireSyncDto {
+                        upper: s.upper,
+                        lower: s.lower,
+                    })
+                    .collect(),
                 tolerance: f.tolerance,
                 widening: match f.widening {
                     WireWidening::PerRuling => WireWideningDto::PerRuling,
@@ -250,7 +260,14 @@ impl WireContourDto {
             }),
             burnout_clearance: p.burnout,
             clearance: p.clearance,
-            skims: p.skims.iter().map(|s| WireSkimDto { condition: s.condition.clone(), reverse: s.reverse }).collect(),
+            skims: p
+                .skims
+                .iter()
+                .map(|s| WireSkimDto {
+                    condition: s.condition.clone(),
+                    reverse: s.reverse,
+                })
+                .collect(),
             sharp_corners: p.sharp_corners,
             overlap: p.overlap,
             lead_arc_radius: p.lead_arc_radius,
@@ -286,7 +303,14 @@ impl WireContourDto {
                     WirePairingDto::ArcLength => WirePairingRule::ArcLength,
                     WirePairingDto::SyncPoints => WirePairingRule::SyncPoints,
                 },
-                sync: f.sync.iter().map(|s| WireSyncPair { upper: s.upper, lower: s.lower }).collect(),
+                sync: f
+                    .sync
+                    .iter()
+                    .map(|s| WireSyncPair {
+                        upper: s.upper,
+                        lower: s.lower,
+                    })
+                    .collect(),
                 tolerance: f.tolerance,
                 widening: match f.widening {
                     WireWideningDto::PerRuling => WireWidening::PerRuling,
@@ -296,7 +320,14 @@ impl WireContourDto {
             }),
             burnout: self.burnout_clearance,
             clearance: self.clearance,
-            skims: self.skims.iter().map(|s| WireSkim { condition: s.condition.clone(), reverse: s.reverse }).collect(),
+            skims: self
+                .skims
+                .iter()
+                .map(|s| WireSkim {
+                    condition: s.condition.clone(),
+                    reverse: s.reverse,
+                })
+                .collect(),
             sharp_corners: self.sharp_corners,
             overlap: self.overlap,
             lead_arc_radius: self.lead_arc_radius,
@@ -320,7 +351,8 @@ mod tests {
             side: WireSide::Die,
             picks: crate::path_picks::PathPicks {
                 start: vec![crate::path_picks::PathPick::xy(Point2::new(0.0, 0.0))],
-                exit: Vec::new(), tabs: Vec::new(),
+                exit: Vec::new(),
+                tabs: Vec::new(),
             },
             tabs,
             capture,
@@ -342,7 +374,12 @@ mod tests {
     fn the_tab_keys_round_trip_and_are_absent_when_off() {
         let off = serde_json::to_string(&WireContourDto::from_op(&op(None, false))).expect("json");
         assert!(!off.contains("tabs") && !off.contains("capture"), "{off}");
-        let tabs = WireTabs { count: Some(2), width: Some(1.0), at: vec![[0.0, 10.0], [0.0, -10.0]], cutoff_condition: "C120".into() };
+        let tabs = WireTabs {
+            count: Some(2),
+            width: Some(1.0),
+            at: vec![[0.0, 10.0], [0.0, -10.0]],
+            cutoff_condition: "C120".into(),
+        };
         let on = op(Some(tabs), true);
         let text = serde_json::to_string(&WireContourDto::from_op(&on)).expect("json");
         let back: WireContourDto = serde_json::from_str(&text).expect("reads");
@@ -354,7 +391,9 @@ mod tests {
         )
         .or_else(|_| serde_json::from_str(&text.replace(r#""width":1.0,"#, "")))
         .expect("a partial tab statement loads");
-        let OpParams::WireContour(p) = partial.to_params() else { unreachable!() };
+        let OpParams::WireContour(p) = partial.to_params() else {
+            unreachable!()
+        };
         assert!(p.tabs.is_some_and(|t| t.width.is_none()));
     }
 
@@ -366,11 +405,21 @@ mod tests {
         let old = serde_json::to_string(&WireContourDto::from_op(&original)).unwrap();
         assert!(!old.contains("both_pieces_restrained"));
         assert!(!old.contains("stock_centered_in_xy_travel"));
-        assert_eq!(serde_json::from_str::<WireContourDto>(&old).unwrap().to_params(), OpParams::WireContour(original.clone()));
+        assert_eq!(
+            serde_json::from_str::<WireContourDto>(&old)
+                .unwrap()
+                .to_params(),
+            OpParams::WireContour(original.clone())
+        );
         original.both_pieces_restrained = true;
         original.stock_centered_in_xy_travel = true;
         let saved = serde_json::to_string(&WireContourDto::from_op(&original)).unwrap();
-        assert_eq!(serde_json::from_str::<WireContourDto>(&saved).unwrap().to_params(), OpParams::WireContour(original));
+        assert_eq!(
+            serde_json::from_str::<WireContourDto>(&saved)
+                .unwrap()
+                .to_params(),
+            OpParams::WireContour(original)
+        );
     }
 
     /// #3991: the straight lead writes no key (no existing file changes),
@@ -381,11 +430,24 @@ mod tests {
         let straight = op(None, true);
         let text = serde_json::to_string(&WireContourDto::from_op(&straight)).unwrap();
         assert!(!text.contains("lead_arc_radius"), "{text}");
-        assert_eq!(serde_json::from_str::<WireContourDto>(&text).unwrap().to_params(), OpParams::WireContour(straight.clone()));
-        let arc = WireContourOp { lead_arc_radius: Some(0.75), ..straight };
+        assert_eq!(
+            serde_json::from_str::<WireContourDto>(&text)
+                .unwrap()
+                .to_params(),
+            OpParams::WireContour(straight.clone())
+        );
+        let arc = WireContourOp {
+            lead_arc_radius: Some(0.75),
+            ..straight
+        };
         let text = serde_json::to_string(&WireContourDto::from_op(&arc)).unwrap();
         assert!(text.contains(r#""lead_arc_radius":0.75"#), "{text}");
-        assert_eq!(serde_json::from_str::<WireContourDto>(&text).unwrap().to_params(), OpParams::WireContour(arc));
+        assert_eq!(
+            serde_json::from_str::<WireContourDto>(&text)
+                .unwrap()
+                .to_params(),
+            OpParams::WireContour(arc)
+        );
     }
 
     /// #4134: computer compensation writes no key (no existing file
@@ -396,12 +458,31 @@ mod tests {
         let computer = op(None, true);
         let text = serde_json::to_string(&WireContourDto::from_op(&computer)).unwrap();
         assert!(!text.contains("compensation"), "{text}");
-        assert_eq!(serde_json::from_str::<WireContourDto>(&text).unwrap().to_params(), OpParams::WireContour(computer.clone()));
-        for (mode, word) in [(Compensation::Control, "control"), (Compensation::Wear, "wear")] {
-            let on = WireContourOp { compensation: mode, ..computer.clone() };
+        assert_eq!(
+            serde_json::from_str::<WireContourDto>(&text)
+                .unwrap()
+                .to_params(),
+            OpParams::WireContour(computer.clone())
+        );
+        for (mode, word) in [
+            (Compensation::Control, "control"),
+            (Compensation::Wear, "wear"),
+        ] {
+            let on = WireContourOp {
+                compensation: mode,
+                ..computer.clone()
+            };
             let text = serde_json::to_string(&WireContourDto::from_op(&on)).unwrap();
-            assert!(text.contains(&format!(r#""compensation":"{word}""#)), "{text}");
-            assert_eq!(serde_json::from_str::<WireContourDto>(&text).unwrap().to_params(), OpParams::WireContour(on));
+            assert!(
+                text.contains(&format!(r#""compensation":"{word}""#)),
+                "{text}"
+            );
+            assert_eq!(
+                serde_json::from_str::<WireContourDto>(&text)
+                    .unwrap()
+                    .to_params(),
+                OpParams::WireContour(on)
+            );
         }
     }
 }

@@ -2,15 +2,15 @@
 //!
 //! Provenance: CamCraft's own UI tests over the app's group commands.
 
-use camcraft_app::testkit;
+use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
 use camcraft_app::commands::{
     CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers,
 };
 use camcraft_app::model_group;
-use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
+use camcraft_app::testkit;
 
-use super::super::shell::Tab;
 use super::super::browser_tree::BrowserSection;
+use super::super::shell::Tab;
 use super::*;
 
 #[path = "model_groups_picker_keys.rs"]
@@ -22,8 +22,7 @@ fn part(state: &mut State, name: &str) {
 
 fn group(state: &mut State, label: &str, members: &[&str]) -> String {
     let members: Vec<String> = members.iter().map(|name| (*name).to_owned()).collect();
-    let command =
-        CreateModelGroup::new(&state.world, Some(label), &members).expect("create group");
+    let command = CreateModelGroup::new(&state.world, Some(label), &members).expect("create group");
     let key = command.name().to_owned();
     state.history.execute(&state.world, command);
     key
@@ -112,7 +111,14 @@ fn generated_group_rename_commits_on_enter_and_escape_clears_only_draft() {
         .type_text("Discard");
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
-    assert!(harness.state().state.model_groups.rename_model_group.is_none());
+    assert!(
+        harness
+            .state()
+            .state
+            .model_groups
+            .rename_model_group
+            .is_none()
+    );
     assert_eq!(
         model_group::group_label(&harness.state().state.world, "ModelGroup1").as_deref(),
         Some("Assembly"),
@@ -190,13 +196,17 @@ fn rename_reveals_a_collapsed_models_section_and_closed_browser() {
     harness.run_steps(4);
     assert!(harness.state().state.section_open(BrowserSection::Models));
     assert!(harness.state().dock.is_open(&Tab::Browser));
-    assert!(harness.state().state.model_groups.rename_model_group.is_some());
     assert!(
         harness
-            .query_by_role_and_label(
-                egui::accesskit::Role::TextInput,
-                "Model group name",
-            )
+            .state()
+            .state
+            .model_groups
+            .rename_model_group
+            .is_some()
+    );
+    assert!(
+        harness
+            .query_by_role_and_label(egui::accesskit::Role::TextInput, "Model group name",)
             .is_some()
     );
 }
@@ -218,7 +228,12 @@ fn grouped_shell() -> Harness<'static, ShellUi> {
 }
 
 fn picker_open(harness: &Harness<'static, ShellUi>) -> bool {
-    harness.state().state.model_groups.model_group_picker.is_some()
+    harness
+        .state()
+        .state
+        .model_groups
+        .model_group_picker
+        .is_some()
 }
 
 /// #6302: the group chooser is a kit menu. A group row adds the model with
@@ -226,7 +241,10 @@ fn picker_open(harness: &Harness<'static, ShellUi>) -> bool {
 #[test]
 fn choose_group_row_adds_the_model_and_closes_the_chooser() {
     let mut harness = grouped_shell();
-    harness.state_mut().state.open_model_group_choice("Block", 0);
+    harness
+        .state_mut()
+        .state
+        .open_model_group_choice("Block", 0);
     harness.run_steps(3);
     assert!(picker_open(&harness));
     harness.get_by_label("Assembly (0)").click();
@@ -253,7 +271,10 @@ fn choose_group_row_of_the_current_group_is_a_no_op() {
         }));
     harness.run_steps(3);
     let undo_before = harness.state().state.history.can_undo();
-    harness.state_mut().state.open_model_group_choice("Block", 0);
+    harness
+        .state_mut()
+        .state
+        .open_model_group_choice("Block", 0);
     harness.run_steps(3);
     harness.get_by_label("Assembly (1)").click();
     harness.run_steps(3);

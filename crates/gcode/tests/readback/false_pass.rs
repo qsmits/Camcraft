@@ -6,7 +6,8 @@ use camcraft_cl::cl::CycleKind;
 use camcraft_gcode::readback::{RuleId, Status};
 
 use super::{
-    assert_clean, drop_line, fanuc_contour, fanuc_drill, fanuc_pocket, has, insert_line, mutate, status,
+    assert_clean, drop_line, fanuc_contour, fanuc_drill, fanuc_pocket, has, insert_line, mutate,
+    status,
 };
 
 #[test]
@@ -16,7 +17,12 @@ fn a_planned_row_done_at_rapid_fails_coverage() {
     assert!(has(&r, RuleId::Coverage, 15), "{:#?}", r.findings);
     let wall = fanuc_contour();
     let r = wall.with_text(mutate(&wall.text, 17, "G01", "G00")).run();
-    assert_eq!(status(&r, RuleId::Coverage), Status::Fail, "{:#?}", r.findings);
+    assert_eq!(
+        status(&r, RuleId::Coverage),
+        Status::Fail,
+        "{:#?}",
+        r.findings
+    );
 }
 
 #[test]
@@ -54,7 +60,9 @@ fn a_cut_from_an_unknown_position_fails_plan_match() {
     let t = insert_line(&t, 28, "G01 X24.01 Y10.01 Z-2. F400.");
     let r = case.with_text(t).run();
     assert!(
-        r.findings.iter().any(|f| f.rule == RuleId::PlanMatch && f.line == 28 && f.message.contains("cannot place")),
+        r.findings.iter().any(|f| f.rule == RuleId::PlanMatch
+            && f.line == 28
+            && f.message.contains("cannot place")),
         "{:#?}",
         r.findings
     );
@@ -73,7 +81,11 @@ fn a_wrong_or_missing_length_offset_fails_plan_match() {
     let case = fanuc_pocket();
     let r = case.with_text(mutate(&case.text, 9, "H03", "H05")).run();
     assert!(has(&r, RuleId::PlanMatch, 14), "{:#?}", r.findings);
-    assert!(r.findings.iter().any(|f| f.message.contains("H5") && f.message.contains("H3")));
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.message.contains("H5") && f.message.contains("H3"))
+    );
     let r = case.with_text(drop_line(&case.text, 9)).run();
     assert!(has(&r, RuleId::PlanMatch, 13), "{:#?}", r.findings);
 }
@@ -95,7 +107,11 @@ fn a_hole_with_the_wrong_cycle_kind_fails_plan_match() {
     let case = fanuc_drill();
     let r = case.with_text(mutate(&case.text, 15, "G81", "G85")).run();
     assert!(has(&r, RuleId::PlanMatch, 15), "{:#?}", r.findings);
-    assert!(r.findings.iter().any(|f| f.message.contains("G85") && f.message.contains("G81")));
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.message.contains("G85") && f.message.contains("G81"))
+    );
 }
 
 /// The drilling golden with both holes planned as `kind`, and both G81 words (lines 16 and 22) replaced.
@@ -120,7 +136,9 @@ fn a_right_hand_tap_passes_and_a_reversed_tap_fails() {
     assert!(!r.passed(), "{:#?}", r.findings);
     assert!(has(&r, RuleId::Readable, 15), "{:#?}", r.findings);
     assert!(
-        r.findings.iter().any(|f| f.message.contains("G84") && f.message.contains("reverse (M4)")),
+        r.findings
+            .iter()
+            .any(|f| f.message.contains("G84") && f.message.contains("reverse (M4)")),
         "{:#?}",
         r.findings
     );

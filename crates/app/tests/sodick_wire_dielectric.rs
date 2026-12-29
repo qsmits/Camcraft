@@ -16,9 +16,11 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
-use camcraft_app::machine::{parse_mch, Flushing, Machine, Tank};
+use camcraft_app::machine::{Flushing, Machine, Tank, parse_mch};
 use camcraft_app::operation::{self, Height, OpParams, SrcRef, WireContourOp, WireSide};
 use camcraft_app::posting;
 use camcraft_app::world::new_world;
@@ -40,8 +42,16 @@ fn slug() -> Mesh {
     let mut f = Vec::new();
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 12.0), p(a, 12.0), p(b, 12.0)));
-        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), p(b, 0.0), p(a, 0.0)));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 12.0),
+            p(a, 12.0),
+            p(b, 12.0),
+        ));
+        f.push(Triangle::new(
+            Point3::new(0.0, 0.0, 0.0),
+            p(b, 0.0),
+            p(a, 0.0),
+        ));
         f.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 12.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 12.0), p(a, 12.0)));
     }
@@ -62,8 +72,19 @@ fn machine(tank: Option<Tank>, flushing: Option<Flushing>) -> Machine {
 fn punch_doc(m: Machine) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, LoadMachine::new(&world, "wire.mch".into(), Some(m)).expect("mount"));
-    h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire tool"));
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "wire.mch".into(), Some(m)).expect("mount"),
+    );
+    h.execute(
+        &world,
+        AddTool::new(
+            &world,
+            "EDM-W025",
+            camcraft_app::wire_tools::wire_tool(0.25),
+        )
+        .expect("wire tool"),
+    );
     h.execute(&world, ImportModel::from_mesh("slug", slug()));
     let op = WireContourOp {
         overlap: 0.0,
@@ -73,7 +94,13 @@ fn punch_doc(m: Machine) -> World {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks {
+            start: vec![camcraft_app::path_picks::PathPick::xy(
+                camcraft_app::geo2d::Point2::new(-30.0, 0.0),
+            )],
+            exit: Vec::new(),
+            tabs: Vec::new(),
+        },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,
@@ -85,14 +112,27 @@ fn punch_doc(m: Machine) -> World {
         skims: Vec::new(),
         sharp_corners: false,
     };
-    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("slug".into()), OpParams::WireContour(op)).expect("op");
+    let c = CreateOperation::new(
+        &world,
+        "Punch1",
+        "EDM-W025",
+        SrcRef::Entity("slug".into()),
+        OpParams::WireContour(op),
+    )
+    .expect("op");
     h.execute(&world, c);
-    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Punch1").expect("generates"),
+    );
     world
 }
 
 fn post(world: &World, tag: &str) -> String {
-    let out = std::env::temp_dir().join(format!("camcraft-sodick-dielectric-{tag}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "camcraft-sodick-dielectric-{tag}-{}.nc",
+        std::process::id()
+    ));
     let posted = posting::post_script(world, &out, cps()).expect("the wire program posts");
     let _ = std::fs::remove_file(&out);
     posted.program
@@ -102,12 +142,18 @@ fn post(world: &World, tag: &str) -> String {
 /// the manual's order to a new golden.
 #[test]
 fn a_submerged_high_flush_punch_posts_its_golden_through_the_gate() {
-    let text = post(&punch_doc(machine(Some(Tank::Submerged), Some(Flushing::High))), "stated");
+    let text = post(
+        &punch_doc(machine(Some(Tank::Submerged), Some(Flushing::High))),
+        "stated",
+    );
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(GOLDEN, &text).expect("write golden");
     }
     let want = std::fs::read_to_string(GOLDEN).expect("golden present");
-    assert_eq!(text, want, "the Sodick flushed program drifted from its golden");
+    assert_eq!(
+        text, want,
+        "the Sodick flushed program drifted from its golden"
+    );
 
     // The golden against the #617 one: the header's tank / flushing line
     // becomes the two programmed words' lines, and T84 T94 stand between
@@ -147,10 +193,19 @@ fn the_tank_and_flushing_round_trip_through_the_machine_json() {
     assert_eq!(v["edm"]["flushing"], serde_json::json!("low"));
     let back: Machine = serde_json::from_value(v).expect("reads back");
     assert_eq!(back, m);
-    let stated = FIXTURE.replace("\"awt\": true,", "\"awt\": true, \"tank\": \"submerged\", \"flushing\": \"high\",");
+    let stated = FIXTURE.replace(
+        "\"awt\": true,",
+        "\"awt\": true, \"tank\": \"submerged\", \"flushing\": \"high\",",
+    );
     let parsed = parse_mch(&stated).expect("a stated .mch parses");
-    assert_eq!(parsed.edm.as_ref().map(|e| (e.tank, e.flushing)), Some((Some(Tank::Submerged), Some(Flushing::High))));
+    assert_eq!(
+        parsed.edm.as_ref().map(|e| (e.tank, e.flushing)),
+        Some((Some(Tank::Submerged), Some(Flushing::High)))
+    );
     let garbled = FIXTURE.replace("\"awt\": true,", "\"awt\": true, \"flushing\": \"medium\",");
     let err = parse_mch(&garbled).err().unwrap_or_default();
-    assert!(err.contains("edm.flushing must be one of high, low, not \"medium\""), "{err}");
+    assert!(
+        err.contains("edm.flushing must be one of high, low, not \"medium\""),
+        "{err}"
+    );
 }

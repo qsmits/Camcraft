@@ -11,9 +11,21 @@ use super::support::{assert_same_mounts, copy_of, open, repo};
 fn catalog_cases() -> Vec<String> {
     let root = repo("examples/catalog");
     let mut out = Vec::new();
-    for family in std::fs::read_dir(&root).expect("catalog").flatten().filter(|e| e.path().is_dir()) {
-        for case in std::fs::read_dir(family.path()).expect("family").flatten().filter(|e| e.path().is_dir()) {
-            out.push(format!("{}/{}", family.file_name().to_string_lossy(), case.file_name().to_string_lossy()));
+    for family in std::fs::read_dir(&root)
+        .expect("catalog")
+        .flatten()
+        .filter(|e| e.path().is_dir())
+    {
+        for case in std::fs::read_dir(family.path())
+            .expect("family")
+            .flatten()
+            .filter(|e| e.path().is_dir())
+        {
+            out.push(format!(
+                "{}/{}",
+                family.file_name().to_string_lossy(),
+                case.file_name().to_string_lossy()
+            ));
         }
     }
     out.sort();
@@ -42,12 +54,19 @@ fn first_examples() -> Vec<PathBuf> {
 
 fn posts_the_same(cases: &[PathBuf]) {
     for path in cases {
-        let label = path.file_stem().and_then(|s| s.to_str()).unwrap_or("case").to_owned();
+        let label = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("case")
+            .to_owned();
         let started = std::time::Instant::now();
         let live = open(path);
         let copy = copy_of(&live);
         assert_same_mounts(&label, &live, &copy);
-        eprintln!("copy-post {label} elapsed={:.1}s", started.elapsed().as_secs_f64());
+        eprintln!(
+            "copy-post {label} elapsed={:.1}s",
+            started.elapsed().as_secs_f64()
+        );
     }
 }
 
@@ -111,7 +130,10 @@ mod the_copy_posts_the_catalog_byte_for_byte {
 /// text as collect on the live world.
 #[test]
 fn a_copy_of_a_collected_document_collects_the_same() {
-    for path in first_examples().iter().chain([case_file("2d/first-part"), case_file("3d/rest")].iter()) {
+    for path in first_examples()
+        .iter()
+        .chain([case_file("2d/first-part"), case_file("3d/rest")].iter())
+    {
         let live = open(path);
         let copy = copy_of(&live);
         let a = project::save_text(&live).expect("save live");
@@ -130,6 +152,10 @@ fn a_copy_has_no_load_notes() {
         let copy = world::new_world();
         let notes = project::apply_noted(&copy, file).expect("the copy opens");
         assert!(notes.is_empty(), "{}: notes {notes:?}", path.display());
-        assert!(Staged::of(&live).and_then(Staged::into_world).is_ok(), "{}", path.display());
+        assert!(
+            Staged::of(&live).and_then(Staged::into_world).is_ok(),
+            "{}",
+            path.display()
+        );
     }
 }

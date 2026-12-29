@@ -28,8 +28,20 @@ const SEND_QUEUE: usize = 256;
 /// the display; on Windows also the system folder and the Windows names of
 /// the same things.
 const PASSED_NAMES: &[&str] = &[
-    "PATH", "HOME", "USER", "LANG", "TMPDIR", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",
-    "SystemRoot", "PATHEXT", "USERPROFILE", "USERNAME", "TEMP", "TMP",
+    "PATH",
+    "HOME",
+    "USER",
+    "LANG",
+    "TMPDIR",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "SystemRoot",
+    "PATHEXT",
+    "USERPROFILE",
+    "USERNAME",
+    "TEMP",
+    "TMP",
 ];
 
 /// A running server. Dropping it stops the child.
@@ -51,26 +63,50 @@ impl ServerProcess {
         grace: Duration,
     ) -> Result<Self, String> {
         let mut builder = Command::new(command);
-        builder.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        builder
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         builder.env_clear();
         for (name, value) in std::env::vars_os() {
             let text = name.to_string_lossy();
-            let same = |passed: &str| if cfg!(windows) { passed.eq_ignore_ascii_case(&text) } else { passed == text };
-            if PASSED_NAMES.iter().copied().chain(pass_env.iter().map(String::as_str)).any(same) {
+            let same = |passed: &str| {
+                if cfg!(windows) {
+                    passed.eq_ignore_ascii_case(&text)
+                } else {
+                    passed == text
+                }
+            };
+            if PASSED_NAMES
+                .iter()
+                .copied()
+                .chain(pass_env.iter().map(String::as_str))
+                .any(same)
+            {
                 builder.env(&name, value);
             }
         }
         let mut child = builder.spawn().map_err(|e| format!("not started: {e}"))?;
         let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
         // From here each early return drops `process`, which stops the child.
-        let mut process = Self { child, input: None, output: None, grace };
+        let mut process = Self {
+            child,
+            input: None,
+            output: None,
+            grace,
+        };
         let (Some(mut stdin), Some(stdout)) = (stdin, stdout) else {
             return Err("not started: the child has no pipes".into());
         };
         let (input, lines) = mpsc::sync_channel::<String>(SEND_QUEUE);
         thread("mcp-external-write", move || {
             for line in lines {
-                if stdin.write_all(line.as_bytes()).and_then(|()| stdin.flush()).is_err() {
+                if stdin
+                    .write_all(line.as_bytes())
+                    .and_then(|()| stdin.flush())
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -94,11 +130,16 @@ impl ServerProcess {
     /// Queue one message. Never blocks: a child that reads nothing fills
     /// the queue, and that is an error.
     pub(super) fn send(&self, message: &Value) -> Result<(), String> {
-        let sent = self.input.as_ref().map(|input| input.try_send(format!("{message}\n")));
+        let sent = self
+            .input
+            .as_ref()
+            .map(|input| input.try_send(format!("{message}\n")));
         match sent {
             Some(Ok(())) => Ok(()),
             Some(Err(TrySendError::Full(_))) => Err("the server does not read its input".into()),
-            Some(Err(TrySendError::Disconnected(_))) | None => Err("the server closed its input".into()),
+            Some(Err(TrySendError::Disconnected(_))) | None => {
+                Err("the server closed its input".into())
+            }
         }
     }
 
@@ -108,7 +149,9 @@ impl ServerProcess {
         match self.output.as_ref().map(|output| output.recv_timeout(wait)) {
             Some(Ok(message)) => message.map(Some),
             Some(Err(RecvTimeoutError::Timeout)) => Ok(None),
-            Some(Err(RecvTimeoutError::Disconnected)) | None => Err("the server closed its output".into()),
+            Some(Err(RecvTimeoutError::Disconnected)) | None => {
+                Err("the server closed its output".into())
+            }
         }
     }
 
@@ -156,7 +199,11 @@ fn read_message(reader: &mut impl BufRead, max_line: usize) -> Result<Value, Str
     loop {
         let mut line = Vec::new();
         let limit = (max_line as u64).saturating_add(1);
-        reader.by_ref().take(limit).read_until(b'\n', &mut line).map_err(|e| format!("reading the server failed: {e}"))?;
+        reader
+            .by_ref()
+            .take(limit)
+            .read_until(b'\n', &mut line)
+            .map_err(|e| format!("reading the server failed: {e}"))?;
         if line.last() != Some(&b'\n') {
             return Err(if line.len() > max_line {
                 format!("the server sent a line longer than {max_line} bytes")

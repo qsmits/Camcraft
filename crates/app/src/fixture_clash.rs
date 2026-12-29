@@ -101,7 +101,12 @@ pub(crate) struct Solid<'a> {
 
 impl<'a> Solid<'a> {
     pub(crate) fn new(tris: &'a [Triangle]) -> Self {
-        Self { tris, bounds: bounds(tris), mesh: std::cell::OnceCell::new(), sure: std::cell::OnceCell::new() }
+        Self {
+            tris,
+            bounds: bounds(tris),
+            mesh: std::cell::OnceCell::new(),
+            sure: std::cell::OnceCell::new(),
+        }
     }
 
     /// The closed solid; `None` for a mesh that cannot say, which is logged.
@@ -117,12 +122,16 @@ impl<'a> Solid<'a> {
     /// Is this a closed solid with an inside? A surface that is drawn in the
     /// two windings pairs its edges, but nothing is inside it.
     fn sure(&self) -> bool {
-        *self.sure.get_or_init(|| self.mesh().is_some_and(|m| !m.has_sheet()))
+        *self
+            .sure
+            .get_or_init(|| self.mesh().is_some_and(|m| !m.has_sheet()))
     }
 
     /// Are the boxes of the two apart? Then the bodies are.
     pub(crate) fn apart(&self, other: &Self) -> bool {
-        let (Some(a), Some(b)) = (self.bounds, other.bounds) else { return false };
+        let (Some(a), Some(b)) = (self.bounds, other.bounds) else {
+            return false;
+        };
         (0..3).any(|i| a.0[i] > b.1[i] || b.0[i] > a.1[i])
     }
 
@@ -130,7 +139,9 @@ impl<'a> Solid<'a> {
     /// `depth` on each axis, and one of the two is not a closed solid.
     pub(crate) fn unread(&self, other: &Self, depth: f64) -> bool {
         let near = match (self.bounds, other.bounds) {
-            (Some(a), Some(b)) => (0..3).all(|i| a.0[i] + depth < b.1[i] && b.0[i] + depth < a.1[i]),
+            (Some(a), Some(b)) => {
+                (0..3).all(|i| a.0[i] + depth < b.1[i] && b.0[i] + depth < a.1[i])
+            }
             _ => !(self.tris.is_empty() || other.tris.is_empty()),
         };
         near && !(self.sure() && other.sure())
@@ -146,7 +157,11 @@ impl<'a> Solid<'a> {
         let (a, b) = (self.mesh(), other.mesh());
         b.and_then(|b| sunk(self.tris, a, b, depth))
             .or_else(|| a.and_then(|a| sunk(other.tris, b, a, depth)))
-            .or_else(|| a.zip(b).and_then(|(a, b)| a.overlap(b, depth)).map(|p| [p.x, p.y, p.z]))
+            .or_else(|| {
+                a.zip(b)
+                    .and_then(|(a, b)| a.overlap(b, depth))
+                    .map(|p| [p.x, p.y, p.z])
+            })
     }
 }
 
@@ -179,7 +194,11 @@ pub fn join(mut all: Vec<String>) -> Option<String> {
 /// Every setup context of the document: each setup, or the implicit one.
 fn contexts(world: &World) -> Vec<Option<String>> {
     let names = crate::setup::names(world);
-    if names.is_empty() { vec![None] } else { names.into_iter().map(Some).collect() }
+    if names.is_empty() {
+        vec![None]
+    } else {
+        names.into_iter().map(Some).collect()
+    }
 }
 
 /// After a Model-page move (#582): the part `part` placed at `at` (its
@@ -187,7 +206,12 @@ fn contexts(world: &World) -> Vec<Option<String>> {
 /// move leaves them, judged against every fixture of every setup. `None`
 /// when clear or when no setup has a fixture.
 #[must_use]
-pub fn after_part_move(world: &World, part: &str, at: Location, stocks: &[(String, Vec<Triangle>)]) -> Option<String> {
+pub fn after_part_move(
+    world: &World,
+    part: &str,
+    at: Location,
+    stocks: &[(String, Vec<Triangle>)],
+) -> Option<String> {
     let entity = model::find_by_name(world, part)?;
     if !setup_align::is_part(world, &entity) {
         return None;
@@ -204,11 +228,16 @@ pub fn after_part_move(world: &World, part: &str, at: Location, stocks: &[(Strin
         }
         // A part without facets has no body to judge; its stock still is,
         // and warnings from earlier setups stand.
-        let pose = setup_align::alignment(world, ctx.as_deref()).map_or(at, |a| setup_align::compose(a, at));
-        let body: Option<Vec<Triangle>> = tris.as_ref().map(|raw| raw.iter().map(|t| place(*t, pose)).collect());
+        let pose = setup_align::alignment(world, ctx.as_deref())
+            .map_or(at, |a| setup_align::compose(a, at));
+        let body: Option<Vec<Triangle>> = tris
+            .as_ref()
+            .map(|raw| raw.iter().map(|t| place(*t, pose)).collect());
         let own = crate::setup::stock_entity_name(world, ctx.as_deref());
         for (fname, fe) in steel_list {
-            let Some(steel) = model::world_facets(world, &fe) else { continue };
+            let Some(steel) = model::world_facets(world, &fe) else {
+                continue;
+            };
             if let Some(hit) = body.as_deref().and_then(|b| clash(b, &steel)) {
                 warnings.push(part_message(part, &fname, hit, MOVE_HINT));
             }
@@ -234,7 +263,12 @@ pub fn after_fixture_move(world: &World, fixture: &str, at: Location) -> Option<
 /// The same check for fixture `fixture` with the mesh `facets` (its own
 /// frame - a plate edit judges the plate's NEW slab before it lands).
 #[must_use]
-pub fn after_fixture_shape(world: &World, fixture: &str, facets: &[Triangle], at: Location) -> Option<String> {
+pub fn after_fixture_shape(
+    world: &World,
+    fixture: &str,
+    facets: &[Triangle],
+    at: Location,
+) -> Option<String> {
     let fe = model::find_by_name(world, fixture)?;
     let ctx = crate::fixture::def_of(world, &fe).and_then(|d| d.setup);
     let steel: Vec<Triangle> = facets.iter().map(|t| place(*t, at)).collect();
@@ -243,16 +277,29 @@ pub fn after_fixture_shape(world: &World, fixture: &str, facets: &[Triangle], at
         if !setup_align::is_part(world, &pe) {
             continue;
         }
-        let Some(body) = setup_align::facets_in(world, &pe, ctx.as_deref()) else { continue };
+        let Some(body) = setup_align::facets_in(world, &pe, ctx.as_deref()) else {
+            continue;
+        };
         if let Some(hit) = clash(&body, &steel) {
-            warnings.push(part_message(&pname, fixture, hit, "check the fixture's place"));
+            warnings.push(part_message(
+                &pname,
+                fixture,
+                hit,
+                "check the fixture's place",
+            ));
         }
     }
     let own = crate::setup::stock_entity_name(world, ctx.as_deref());
-    if let Some(body) = model::find_by_name(world, &own).and_then(|e| model::world_facets(world, &e))
+    if let Some(body) =
+        model::find_by_name(world, &own).and_then(|e| model::world_facets(world, &e))
         && let Some(hit) = clash(&body, &steel)
     {
-        warnings.push(stock_message(&own, fixture, hit, "check the fixture's place, or the stock's allowance"));
+        warnings.push(stock_message(
+            &own,
+            fixture,
+            hit,
+            "check the fixture's place, or the stock's allowance",
+        ));
     }
     join(warnings)
 }
@@ -269,23 +316,36 @@ pub const HELD_MM: f64 = 0.1;
 /// stock last.
 #[must_use]
 pub fn held_by(world: &World, fixture: &str, at: Location) -> Vec<String> {
-    let Some(fe) = model::find_by_name(world, fixture) else { return Vec::new() };
-    let Some(own) = model::facets_of(world, &fe) else { return Vec::new() };
+    let Some(fe) = model::find_by_name(world, fixture) else {
+        return Vec::new();
+    };
+    let Some(own) = model::facets_of(world, &fe) else {
+        return Vec::new();
+    };
     let steel: Vec<Triangle> = own.iter().map(|t| place(*t, at)).collect();
-    let Some(sb) = bounds(&steel) else { return Vec::new() };
+    let Some(sb) = bounds(&steel) else {
+        return Vec::new();
+    };
     let ctx = crate::fixture::def_of(world, &fe).and_then(|d| d.setup);
     let meets = |body: &[Triangle]| {
-        bounds(body).is_some_and(|(lo, hi)| (0..3).all(|i| lo[i] <= sb.1[i] + HELD_MM && sb.0[i] <= hi[i] + HELD_MM))
+        bounds(body).is_some_and(|(lo, hi)| {
+            (0..3).all(|i| lo[i] <= sb.1[i] + HELD_MM && sb.0[i] <= hi[i] + HELD_MM)
+        })
     };
     let mut out: Vec<String> = model::model_entities(world)
         .into_iter()
         .filter(|(n, pe)| n != fixture && setup_align::is_part(world, pe))
-        .filter(|(_, pe)| setup_align::facets_in(world, pe, ctx.as_deref()).is_some_and(|b| meets(&b)))
+        .filter(|(_, pe)| {
+            setup_align::facets_in(world, pe, ctx.as_deref()).is_some_and(|b| meets(&b))
+        })
         .map(|(n, _)| n)
         .collect();
     out.sort();
     let stock = crate::setup::stock_entity_name(world, ctx.as_deref());
-    if model::find_by_name(world, &stock).and_then(|e| model::world_facets(world, &e)).is_some_and(|b| meets(&b)) {
+    if model::find_by_name(world, &stock)
+        .and_then(|e| model::world_facets(world, &e))
+        .is_some_and(|b| meets(&b))
+    {
         out.push(stock);
     }
     out
@@ -309,7 +369,12 @@ fn bounds(tris: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
 /// a facet centre (less [`TIE_MM`]) that stands in the mesh and in the body
 /// itself (`own`, its closed solid, if it has one), or a facet with its two
 /// sides in the mesh.
-fn sunk(body: &[Triangle], own: Option<&FixtureMesh>, mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
+fn sunk(
+    body: &[Triangle],
+    own: Option<&FixtureMesh>,
+    mesh: &FixtureMesh,
+    depth: f64,
+) -> Option<[f64; 3]> {
     let stride = body.len().div_ceil(MAX_SAMPLES).max(1);
     let reach = depth - TIE_MM;
     body.iter().step_by(stride).find_map(|t| {

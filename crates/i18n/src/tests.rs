@@ -6,9 +6,16 @@ use super::*;
 #[test]
 fn the_shipped_chinese_catalogue_reads_clean() {
     let n = report(Lang::ZhCn).expect("the shipped zh-CN catalogue is refused");
-    assert!(n > 300, "the catalogue should cover the ribbon, tree and property rows, has {n}");
+    assert!(
+        n > 300,
+        "the catalogue should cover the ribbon, tree and property rows, has {n}"
+    );
     let cat = shipped(Lang::ZhCn).expect("shipped");
-    assert!(cat.refused().is_empty(), "refused lines: {:?}", cat.refused());
+    assert!(
+        cat.refused().is_empty(),
+        "refused lines: {:?}",
+        cat.refused()
+    );
 }
 
 #[test]
@@ -89,7 +96,12 @@ fn a_system_locale_names_its_language() {
 #[test]
 fn the_system_locale_names_the_language() {
     let env = |pairs: &'static [(&'static str, &'static str)]| {
-        move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| (*v).to_owned())
+        move |k: &str| {
+            pairs
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| (*v).to_owned())
+        }
     };
     assert_eq!(system_lang_from(|_: &str| None), Lang::En);
     // LC_ALL wins over LC_MESSAGES and LANG.
@@ -102,15 +114,30 @@ fn the_system_locale_names_the_language() {
         Lang::ZhCn
     );
     assert_eq!(
-        system_lang_from(env(&[("LC_MESSAGES", "zh_CN.UTF-8"), ("LANG", "en_US.UTF-8")])),
+        system_lang_from(env(&[
+            ("LC_MESSAGES", "zh_CN.UTF-8"),
+            ("LANG", "en_US.UTF-8")
+        ])),
         Lang::ZhCn
     );
-    assert_eq!(system_lang_from(env(&[("LANG", "zh_CN.UTF-8")])), Lang::ZhCn);
+    assert_eq!(
+        system_lang_from(env(&[("LANG", "zh_CN.UTF-8")])),
+        Lang::ZhCn
+    );
     // `C`/`POSIX` mean "no locale": the search goes on, and alone they are
     // English.
-    assert_eq!(system_lang_from(env(&[("LC_ALL", "C"), ("LANG", "zh_CN.UTF-8")])), Lang::ZhCn);
-    assert_eq!(system_lang_from(env(&[("LC_ALL", "C"), ("LANG", "C.UTF-8")])), Lang::En);
-    assert_eq!(system_lang_from(env(&[("LC_ALL", "  "), ("LANG", "POSIX")])), Lang::En);
+    assert_eq!(
+        system_lang_from(env(&[("LC_ALL", "C"), ("LANG", "zh_CN.UTF-8")])),
+        Lang::ZhCn
+    );
+    assert_eq!(
+        system_lang_from(env(&[("LC_ALL", "C"), ("LANG", "C.UTF-8")])),
+        Lang::En
+    );
+    assert_eq!(
+        system_lang_from(env(&[("LC_ALL", "  "), ("LANG", "POSIX")])),
+        Lang::En
+    );
     // A locale this build does not speak is English, not an error.
     assert_eq!(system_lang_from(env(&[("LANG", "fr_FR.UTF-8")])), Lang::En);
     assert_eq!(system_lang_from(env(&[("LANG", "C.UTF-8")])), Lang::En);
@@ -181,10 +208,18 @@ fn the_override_seam_sets_and_clears_the_flag() {
     assert_eq!(lang(), Lang::ZhCn);
     assert!(env_override(), "a shipped tag sets the override");
 
-    assert_eq!(init_from(Some("de")), system_lang(), "an unshipped tag is not an override");
+    assert_eq!(
+        init_from(Some("de")),
+        system_lang(),
+        "an unshipped tag is not an override"
+    );
     assert!(!env_override(), "an unshipped tag clears the override");
 
-    assert_eq!(init_from(None), system_lang(), "no tag follows the system locale");
+    assert_eq!(
+        init_from(None),
+        system_lang(),
+        "no tag follows the system locale"
+    );
     assert!(!env_override(), "no tag clears the override");
 
     init_from(None); // leave the source language for whatever follows

@@ -4,12 +4,12 @@
 
 use camcraft_cl::cl::{Move, MoveKind, Toolpath};
 use camcraft_cl::geometry::Point3;
-use camcraft_gcode::readback::{plan_op, OpFacts, PlanFrame, RuleId, Status, Unit};
-use camcraft_gcode::{parse_with, Dialect, GcodeError};
+use camcraft_gcode::readback::{OpFacts, PlanFrame, RuleId, Status, Unit, plan_op};
+use camcraft_gcode::{Dialect, GcodeError, parse_with};
 
 use super::{
-    assert_clean, fanuc_contour, fanuc_contour_inch, fanuc_drill, fanuc_pocket, has, insert_line, line_of,
-    linuxcnc_contour, mutate, status, Case,
+    Case, assert_clean, fanuc_contour, fanuc_contour_inch, fanuc_drill, fanuc_pocket, has,
+    insert_line, line_of, linuxcnc_contour, mutate, status,
 };
 
 #[test]
@@ -40,16 +40,32 @@ fn the_clean_linuxcnc_contour_passes() {
 #[test]
 fn a_program_at_the_planned_depth_matches() {
     let case = fanuc_pocket();
-    assert_clean(&case.with_text(mutate(&case.text, 15, "Z-2.", "Z-2.000")).run());
+    assert_clean(
+        &case
+            .with_text(mutate(&case.text, 15, "Z-2.", "Z-2.000"))
+            .run(),
+    );
 }
 
 #[test]
 fn a_deeper_cut_fails_plan_match_and_names_both_depths() {
     let case = fanuc_pocket();
-    let r = case.with_text(mutate(&case.text, 15, "Z-2.", "Z-2.5")).run();
+    let r = case
+        .with_text(mutate(&case.text, 15, "Z-2.", "Z-2.5"))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 15), "{:#?}", r.findings);
-    let f = r.findings.iter().find(|f| f.line == 16 && f.rule == RuleId::PlanMatch).expect("finding");
-    assert!(f.message.contains("Z-2.500") && f.message.contains("Z-2.000") && f.message.contains("Pocket1"), "{}", f.message);
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.line == 16 && f.rule == RuleId::PlanMatch)
+        .expect("finding");
+    assert!(
+        f.message.contains("Z-2.500")
+            && f.message.contains("Z-2.000")
+            && f.message.contains("Pocket1"),
+        "{}",
+        f.message
+    );
     assert_eq!(status(&r, RuleId::PlanMatch), Status::Fail);
     assert!(r.blocks_post());
 }
@@ -57,16 +73,24 @@ fn a_deeper_cut_fails_plan_match_and_names_both_depths() {
 #[test]
 fn a_cut_shifted_in_xy_at_a_legal_depth_fails() {
     let case = fanuc_pocket();
-    let r = case.with_text(mutate(&case.text, 15, "X4.01", "X5.01")).run();
+    let r = case
+        .with_text(mutate(&case.text, 15, "X4.01", "X5.01"))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 15), "{:#?}", r.findings);
 }
 
 #[test]
 fn a_wrong_tool_fails_plan_match_on_the_first_cut() {
     let case = fanuc_pocket();
-    let r = case.with_text(mutate(&case.text, 8, "T03 M6", "T05 M6")).run();
+    let r = case
+        .with_text(mutate(&case.text, 8, "T03 M6", "T05 M6"))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 14), "{:#?}", r.findings);
-    assert!(r.findings.iter().any(|f| f.message.contains("T5") && f.message.contains("T3")));
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.message.contains("T5") && f.message.contains("T3"))
+    );
 }
 
 #[test]
@@ -74,7 +98,11 @@ fn a_wrong_work_offset_fails() {
     let case = fanuc_pocket();
     let r = case.with_text(mutate(&case.text, 6, "G54", "G55")).run();
     assert!(has(&r, RuleId::PlanMatch, 14), "{:#?}", r.findings);
-    assert!(r.findings.iter().any(|f| f.message.contains("G55") && f.message.contains("G54")));
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.message.contains("G55") && f.message.contains("G54"))
+    );
 }
 
 #[test]
@@ -113,7 +141,10 @@ fn an_arc_with_the_sense_swapped_fails() {
 fn an_arc_with_a_moved_centre_fails() {
     let case = fanuc_contour();
     let one = mutate(&case.text, 18, "I0.", "I1.");
-    assert!(matches!(parse_with(&one, &case.options), Err(GcodeError::InvalidArc { line: 18, .. })));
+    assert!(matches!(
+        parse_with(&one, &case.options),
+        Err(GcodeError::InvalidArc { line: 18, .. })
+    ));
     assert!(has(&case.with_text(one).run(), RuleId::Readable, 18));
     let both = mutate(&case.text, 18, "I0. J3.", "I1. J4.");
     let r = case.with_text(both).run();
@@ -123,7 +154,9 @@ fn an_arc_with_a_moved_centre_fails() {
 #[test]
 fn an_extra_cut_back_to_an_earlier_place_fails() {
     let case = fanuc_pocket();
-    let r = case.with_text(insert_line(&case.text, 30, &line_of(&case.text, 15))).run();
+    let r = case
+        .with_text(insert_line(&case.text, 30, &line_of(&case.text, 15)))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 30), "{:#?}", r.findings);
 }
 
@@ -131,13 +164,23 @@ fn an_extra_cut_back_to_an_earlier_place_fails() {
 fn a_duplicated_cutting_line_is_not_a_finding() {
     // Known limit of the ordered cursor: the copy cuts nothing that the plan does not.
     let case = fanuc_pocket();
-    assert_clean(&case.with_text(insert_line(&case.text, 16, &line_of(&case.text, 15))).run());
+    assert_clean(
+        &case
+            .with_text(insert_line(&case.text, 16, &line_of(&case.text, 15)))
+            .run(),
+    );
 }
 
 #[test]
 fn machine_frame_rapids_are_judged_by_no_rule() {
     let case = fanuc_pocket();
-    let g28: Vec<usize> = case.text.lines().enumerate().filter(|(_, l)| l.contains("G28")).map(|(i, _)| i + 1).collect();
+    let g28: Vec<usize> = case
+        .text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| l.contains("G28"))
+        .map(|(i, _)| i + 1)
+        .collect();
     assert_eq!(g28.len(), 2);
     assert_clean(&case.run());
 }
@@ -145,7 +188,9 @@ fn machine_frame_rapids_are_judged_by_no_rule() {
 #[test]
 fn a_feed_with_a_g53_word_is_judged() {
     let case = fanuc_pocket();
-    let r = case.with_text(insert_line(&case.text, 16, "G53 G01 Z-50. F100.")).run();
+    let r = case
+        .with_text(insert_line(&case.text, 16, "G53 G01 Z-50. F100."))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 16), "{:#?}", r.findings);
 }
 
@@ -154,13 +199,19 @@ fn a_feed_with_a_g53_word_is_judged() {
 #[test]
 fn a_shift_of_9_micrometres_passes_in_mm() {
     let case = fanuc_contour();
-    assert_clean(&case.with_text(mutate(&case.text, 17, "Y-3.", "Y-3.009")).run());
+    assert_clean(
+        &case
+            .with_text(mutate(&case.text, 17, "Y-3.", "Y-3.009"))
+            .run(),
+    );
 }
 
 #[test]
 fn a_shift_of_20_micrometres_fails_in_mm() {
     let case = fanuc_contour();
-    let r = case.with_text(mutate(&case.text, 17, "Y-3.", "Y-3.02")).run();
+    let r = case
+        .with_text(mutate(&case.text, 17, "Y-3.", "Y-3.02"))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 17), "{:#?}", r.findings);
 }
 
@@ -169,13 +220,19 @@ fn a_shift_of_20_micrometres_fails_in_mm() {
 #[test]
 fn a_shift_of_half_a_thousandth_passes_in_inch() {
     let case = fanuc_contour_inch();
-    assert_clean(&case.with_text(mutate(&case.text, 17, "Y-0.1181", "Y-0.1186")).run());
+    assert_clean(
+        &case
+            .with_text(mutate(&case.text, 17, "Y-0.1181", "Y-0.1186"))
+            .run(),
+    );
 }
 
 #[test]
 fn a_shift_of_one_thousandth_fails_in_inch() {
     let case = fanuc_contour_inch();
-    let r = case.with_text(mutate(&case.text, 17, "Y-0.1181", "Y-0.1191")).run();
+    let r = case
+        .with_text(mutate(&case.text, 17, "Y-0.1181", "Y-0.1191"))
+        .run();
     assert!(has(&r, RuleId::PlanMatch, 17), "{:#?}", r.findings);
 }
 
@@ -187,7 +244,12 @@ fn large_arc(word: &str) -> Case {
         "%\nO0003\nG21\nG90 G17 G94 G54\nT01 M6\nG43 H01\nG00 Z5.\nG00 X-100. Y0.\nG01 Z-1. F100.\n{word} X100. Y0. I100. J0. F500.\nG00 Z5.\nM30\n%\n"
     );
     let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
-    let mut moves = vec![Move::new(MoveKind::Plunge, p(-100.0, 0.0, 5.0), p(-100.0, 0.0, -1.0), Some(100.0))];
+    let mut moves = vec![Move::new(
+        MoveKind::Plunge,
+        p(-100.0, 0.0, 5.0),
+        p(-100.0, 0.0, -1.0),
+        Some(100.0),
+    )];
     let at = |k: u32| {
         let t = std::f64::consts::PI * (1.0 - f64::from(k) / 280.0);
         p(100.0 * t.cos(), 100.0 * t.sin(), -1.0)
@@ -199,7 +261,13 @@ fn large_arc(word: &str) -> Case {
         last = next;
     }
     moves.push(Move::new(MoveKind::Rapid, last, p(100.0, 0.0, 5.0), None));
-    let facts = OpFacts { name: "Arc", tool_number: 1, clearance_z: 5.0, retract_z: 5.0, work_offset: Some(1) };
+    let facts = OpFacts {
+        name: "Arc",
+        tool_number: 1,
+        clearance_z: 5.0,
+        retract_z: 5.0,
+        work_offset: Some(1),
+    };
     let plan = plan_op(&Toolpath::new(moves), &facts, &PlanFrame::IDENTITY).expect("plans");
     Case::new(&text, Dialect::fanuc(), Unit::Millimeters, vec![plan])
 }

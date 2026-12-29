@@ -20,8 +20,14 @@ use crate::verify::Warning;
 pub(super) fn core_tool(tool: &Tool, params: &OpParams, pair: Option<f64>) -> Option<Tool> {
     if let Some(allow) = pair.filter(|_| tool.kind != ToolKind::Tap) {
         let diameter = tool.diameter - allow;
-        return (matches!(params, OpParams::Drill { .. }) && diameter.is_finite() && diameter > 0.0 && diameter < tool.diameter)
-            .then(|| Tool { diameter, ..tool.clone() });
+        return (matches!(params, OpParams::Drill { .. })
+            && diameter.is_finite()
+            && diameter > 0.0
+            && diameter < tool.diameter)
+            .then(|| Tool {
+                diameter,
+                ..tool.clone()
+            });
     }
     if tool.kind != ToolKind::Tap {
         return None;
@@ -37,8 +43,10 @@ pub(super) fn core_tool(tool: &Tool, params: &OpParams, pair: Option<f64>) -> Op
     }
     let core = super::tool_law::cutting_radius(tool).ok()?;
     let diameter = core * 2.0;
-    (diameter.is_finite() && diameter > 0.0 && diameter < tool.diameter)
-        .then(|| Tool { diameter, ..tool.clone() })
+    (diameter.is_finite() && diameter > 0.0 && diameter < tool.diameter).then(|| Tool {
+        diameter,
+        ..tool.clone()
+    })
 }
 
 /// Drop each `Gouge` in `warns` that the same laws, run with the tap's
@@ -70,11 +78,19 @@ pub(super) fn acquit(
     judge: impl FnOnce(&Tool) -> Vec<Warning>,
 ) {
     let on_axis = |at: usize| {
-        let (Some((_, path)), OpParams::Drill { holes, .. }) = (pair, params) else { return false };
-        let near = |h: &crate::drilling::Hole, x: f64, y: f64| (h.xy.x - x).hypot(h.xy.y - y) <= super::tap_pair::PAIR_AXIS_TOL;
+        let (Some((_, path)), OpParams::Drill { holes, .. }) = (pair, params) else {
+            return false;
+        };
+        let near = |h: &crate::drilling::Hole, x: f64, y: f64| {
+            (h.xy.x - x).hypot(h.xy.y - y) <= super::tap_pair::PAIR_AXIS_TOL
+        };
         // Both ends on ONE hole's axis: a rapid from one hole to the next
         // has both ends on an axis too, but not on the same one.
-        path.moves.get(at).is_some_and(|m| holes.iter().any(|h| near(h, m.from.x, m.from.y) && near(h, m.to.x, m.to.y)))
+        path.moves.get(at).is_some_and(|m| {
+            holes
+                .iter()
+                .any(|h| near(h, m.from.x, m.from.y) && near(h, m.to.x, m.to.y))
+        })
     };
     let rapids = pair.is_some() && tool.kind != ToolKind::Tap;
     let reread = |w: &Warning| match w {
@@ -85,12 +101,18 @@ pub(super) fn acquit(
     if !warns.iter().any(reread) {
         return;
     }
-    let Some(core) = core_tool(tool, params, pair.map(|(allow, _)| allow)) else { return };
+    let Some(core) = core_tool(tool, params, pair.map(|(allow, _)| allow)) else {
+        return;
+    };
     let at_core = judge(&core);
     let dropped: Vec<usize> = warns
         .iter()
         .filter_map(|w| match w {
-            Warning::Gouge { at } | Warning::RapidInPart { at } if reread(w) && !at_core.contains(w) => Some(*at),
+            Warning::Gouge { at } | Warning::RapidInPart { at }
+                if reread(w) && !at_core.contains(w) =>
+            {
+                Some(*at)
+            }
             _ => None,
         })
         .collect();

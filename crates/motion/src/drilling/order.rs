@@ -87,7 +87,10 @@ pub fn hole_order(holes: &[(Point2, f64)], picks: &PathPicks) -> Result<Vec<usiz
 /// list is skipped, never a panic.
 #[must_use]
 pub fn in_order<T: Clone>(items: &[T], order: &[usize]) -> Vec<T> {
-    order.iter().filter_map(|&i| items.get(i).cloned()).collect()
+    order
+        .iter()
+        .filter_map(|&i| items.get(i).cloned())
+        .collect()
 }
 
 #[cfg(test)]
@@ -95,39 +98,72 @@ mod tests {
     use super::*;
 
     fn row() -> Vec<(Point2, f64)> {
-        (0..4).map(|k| (Point2::new(10.0 * f64::from(k), 0.0), 2.0)).collect()
+        (0..4)
+            .map(|k| (Point2::new(10.0 * f64::from(k), 0.0), 2.0))
+            .collect()
     }
 
     fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
-        let one = |p: Option<(f64, f64)>| p.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-        PathPicks { start: one(start), exit: one(exit), tabs: Vec::new() }
+        let one = |p: Option<(f64, f64)>| {
+            p.map(|(x, y)| PathPick::xy(Point2::new(x, y)))
+                .into_iter()
+                .collect()
+        };
+        PathPicks {
+            start: one(start),
+            exit: one(exit),
+            tabs: Vec::new(),
+        }
     }
 
     #[test]
     fn no_pick_is_the_list_order() {
-        assert_eq!(hole_order(&row(), &PathPicks::default()), Ok(vec![0, 1, 2, 3]));
+        assert_eq!(
+            hole_order(&row(), &PathPicks::default()),
+            Ok(vec![0, 1, 2, 3])
+        );
         assert_eq!(hole_order(&[], &picks(Some((1.0, 1.0)), None)), Ok(vec![]));
     }
 
     #[test]
     fn the_start_rotates_the_list_and_the_exit_goes_last() {
-        assert_eq!(hole_order(&row(), &picks(Some((20.0, 0.0)), None)), Ok(vec![2, 3, 0, 1]));
-        assert_eq!(hole_order(&row(), &picks(None, Some((10.0, 0.0)))), Ok(vec![0, 2, 3, 1]));
-        assert_eq!(hole_order(&row(), &picks(Some((20.0, 0.0)), Some((30.0, 0.0)))), Ok(vec![2, 0, 1, 3]));
+        assert_eq!(
+            hole_order(&row(), &picks(Some((20.0, 0.0)), None)),
+            Ok(vec![2, 3, 0, 1])
+        );
+        assert_eq!(
+            hole_order(&row(), &picks(None, Some((10.0, 0.0)))),
+            Ok(vec![0, 2, 3, 1])
+        );
+        assert_eq!(
+            hole_order(&row(), &picks(Some((20.0, 0.0)), Some((30.0, 0.0)))),
+            Ok(vec![2, 0, 1, 3])
+        );
         // A pick inside the circle, off the centre, is on that hole.
-        assert_eq!(hole_order(&row(), &picks(Some((11.5, 1.0)), None)), Ok(vec![1, 2, 3, 0]));
+        assert_eq!(
+            hole_order(&row(), &picks(Some((11.5, 1.0)), None)),
+            Ok(vec![1, 2, 3, 0])
+        );
     }
 
     #[test]
     fn a_pick_off_every_hole_and_two_picks_on_one_hole_are_refused_by_name() {
-        let off = hole_order(&row(), &picks(None, Some((5.0, 0.0)))).expect_err("between two holes");
-        assert!(off.contains("exit point (5.000, 0.000) is not on a hole"), "{off}");
+        let off =
+            hole_order(&row(), &picks(None, Some((5.0, 0.0)))).expect_err("between two holes");
+        assert!(
+            off.contains("exit point (5.000, 0.000) is not on a hole"),
+            "{off}"
+        );
         let nan = hole_order(&row(), &picks(Some((f64::NAN, 0.0)), None)).expect_err("not finite");
         assert!(nan.contains("start point"), "{nan}");
-        let same = hole_order(&row(), &picks(Some((10.0, 0.0)), Some((10.5, 0.0)))).expect_err("one hole");
+        let same =
+            hole_order(&row(), &picks(Some((10.0, 0.0)), Some((10.5, 0.0)))).expect_err("one hole");
         assert!(same.contains("same hole"), "{same}");
         // One hole: the first hole is also the last one.
-        assert_eq!(hole_order(&row()[..1], &picks(Some((0.0, 0.0)), Some((0.5, 0.0)))), Ok(vec![0]));
+        assert_eq!(
+            hole_order(&row()[..1], &picks(Some((0.0, 0.0)), Some((0.5, 0.0)))),
+            Ok(vec![0])
+        );
     }
 
     #[test]

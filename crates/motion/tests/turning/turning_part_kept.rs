@@ -16,7 +16,7 @@ use camcraft_motion::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    part_in, part_kerf_refusal_for, PartKept, PartKerf, PartParams, StockEnv, CHUCK_NOTE, KERF_TOL,
+    CHUCK_NOTE, KERF_TOL, PartKept, PartKerf, PartParams, StockEnv, part_in, part_kerf_refusal_for,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -33,7 +33,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -49,7 +54,16 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The #3452 pin: Ø30, Z-70..0, a 1 x 45° chamfer at the back face.
 fn pin() -> Vec<Triangle> {
-    revolve(32, &[(0.0, -70.0), (14.0, -70.0), (15.0, -69.0), (15.0, 0.0), (0.0, 0.0)])
+    revolve(
+        32,
+        &[
+            (0.0, -70.0),
+            (14.0, -70.0),
+            (15.0, -69.0),
+            (15.0, 0.0),
+            (0.0, 0.0),
+        ],
+    )
 }
 
 /// A part held end for end: the finished part Z0..70 is in the chuck,
@@ -60,7 +74,12 @@ fn chucked_with_stub() -> Vec<Triangle> {
 
 fn bar(part: &[Triangle], z0: f64, z1: f64) -> Option<StockEnv> {
     let f = Frame::about(part).expect("the part revolves");
-    Some(StockEnv { r_out: 17.0, clearance: 1.0, s_top: f.station_of(z1), s_bot: f.station_of(z0) })
+    Some(StockEnv {
+        r_out: 17.0,
+        clearance: 1.0,
+        s_top: f.station_of(z1),
+        s_bot: f.station_of(z0),
+    })
 }
 
 fn params(parting_z: f64, top_z: f64, kerf: PartKerf) -> PartParams {
@@ -88,7 +107,10 @@ fn kerf_spans(f: &Frame, t: &Toolpath) -> Vec<(f64, f64)> {
         .filter(|m| m.kind != MoveKind::Rapid)
         .map(|m| {
             let (sa, sb) = (f.sr(m.from).0, f.sr(m.to).0);
-            (f.height_of(sa.min(sb) - W * 0.5), f.height_of(sa.max(sb) + W * 0.5))
+            (
+                f.height_of(sa.min(sb) - W * 0.5),
+                f.height_of(sa.max(sb) + W * 0.5),
+            )
         })
         .collect()
 }
@@ -97,7 +119,10 @@ fn assert_kerf(f: &Frame, t: &Toolpath, lo: f64, hi: f64, what: &str) {
     let spans = kerf_spans(f, t);
     assert!(!spans.is_empty(), "{what}: the part-off cuts");
     for &(a, b) in &spans {
-        assert!((a - lo).abs() < KERF_TOL && (b - hi).abs() < KERF_TOL, "{what}: kerf Z{a}..Z{b}, wanted Z{lo}..Z{hi}");
+        assert!(
+            (a - lo).abs() < KERF_TOL && (b - hi).abs() < KERF_TOL,
+            "{what}: kerf Z{a}..Z{b}, wanted Z{lo}..Z{hi}"
+        );
     }
 }
 
@@ -113,12 +138,24 @@ fn plunge_at(f: &Frame, z: f64) -> Toolpath {
 
 #[test]
 fn the_default_setting_parts_the_3452_case_as_before() {
-    assert_eq!(PartKerf::default(), kerf(PartKept::CutOff, 0.0), "the default is the #3452 rule");
+    assert_eq!(
+        PartKerf::default(),
+        kerf(PartKept::CutOff, 0.0),
+        "the default is the #3452 rule"
+    );
     let part = pin();
     let f = Frame::about(&part).expect("upright");
-    let t = part_in(&part, &params(-70.0, 0.0, PartKerf::default()), bar(&part, -84.0, 0.0)).expect("parts");
+    let t = part_in(
+        &part,
+        &params(-70.0, 0.0, PartKerf::default()),
+        bar(&part, -84.0, 0.0),
+    )
+    .expect("parts");
     assert_kerf(&f, &t, -73.0, -70.0, "default");
-    assert_eq!(part_kerf_refusal_for(&part, &t, W, -70.0, TOL, PartKerf::default()), None);
+    assert_eq!(
+        part_kerf_refusal_for(&part, &t, W, -70.0, TOL, PartKerf::default()),
+        None
+    );
 }
 
 #[test]
@@ -128,10 +165,19 @@ fn a_back_stock_moves_the_whole_kerf_into_the_bar() {
     let k = kerf(PartKept::CutOff, 0.5);
     let t = part_in(&part, &params(-70.0, 0.0, k), bar(&part, -84.0, 0.0)).expect("parts");
     assert_kerf(&f, &t, -73.5, -70.5, "0.5 mm back stock");
-    assert_eq!(part_kerf_refusal_for(&part, &t, W, -70.0, TOL, k), None, "the verdict passes its own kerf");
+    assert_eq!(
+        part_kerf_refusal_for(&part, &t, W, -70.0, TOL, k),
+        None,
+        "the verdict passes its own kerf"
+    );
     // The default kerf (Z-73..-70) takes the 0.5 mm that the part keeps.
-    let why = part_kerf_refusal_for(&part, &plunge_at(&f, -71.5), W, -70.0, TOL, k).expect("refused");
-    for want in ["cuts into the finished part", "0.500 mm back stock", "Z-70.000"] {
+    let why =
+        part_kerf_refusal_for(&part, &plunge_at(&f, -71.5), W, -70.0, TOL, k).expect("refused");
+    for want in [
+        "cuts into the finished part",
+        "0.500 mm back stock",
+        "Z-70.000",
+    ] {
         assert!(why.contains(want), "the refusal names {want:?}: {why}");
     }
 }
@@ -141,14 +187,27 @@ fn the_chuck_piece_turns_the_kerf_to_the_free_end() {
     let part = chucked_with_stub();
     let f = Frame::about(&part).expect("upright");
     let k = kerf(PartKept::Chuck, 0.0);
-    let t = part_in(&part, &params(70.0, 84.0, k), bar(&part, 0.0, 84.0)).expect("the stub comes off");
+    let t =
+        part_in(&part, &params(70.0, 84.0, k), bar(&part, 0.0, 84.0)).expect("the stub comes off");
     assert_kerf(&f, &t, 70.0, 73.0, "the chuck piece");
-    assert!(!t.notes.iter().any(|n| n == CHUCK_NOTE), "the user stated the side: no rule note: {:?}", t.notes);
-    assert_eq!(part_kerf_refusal_for(&part, &t, W, 70.0, TOL, k), None, "the verdict passes it");
+    assert!(
+        !t.notes.iter().any(|n| n == CHUCK_NOTE),
+        "the user stated the side: no rule note: {:?}",
+        t.notes
+    );
+    assert_eq!(
+        part_kerf_refusal_for(&part, &t, W, 70.0, TOL, k),
+        None,
+        "the verdict passes it"
+    );
     // The default rule on the same model cuts Z67..70, into the piece
     // in the chuck: the chuck-piece verdict refuses it by name.
     let why = part_kerf_refusal_for(&part, &plunge_at(&f, 68.5), W, 70.0, TOL, k).expect("a gouge");
-    for want in ["cuts into the finished part", "3.000 mm past", "free-end side (higher Z)"] {
+    for want in [
+        "cuts into the finished part",
+        "3.000 mm past",
+        "free-end side (higher Z)",
+    ] {
         assert!(why.contains(want), "the refusal names {want:?}: {why}");
     }
     // With a back stock the stub's kerf moves up the bar.
@@ -166,11 +225,16 @@ fn the_chuck_piece_with_no_model_below_the_plane_is_refused_by_name() {
     let k = kerf(PartKept::Chuck, 0.0);
     let err = part_in(&part, &params(-70.0, 0.0, k), bar(&part, -84.0, 0.0)).expect_err("refused");
     let why = format!("{err:?}");
-    for want in ["nothing to part", "free-end side (higher Z)", "Z-70.000 to Z0.000"] {
+    for want in [
+        "nothing to part",
+        "free-end side (higher Z)",
+        "Z-70.000 to Z0.000",
+    ] {
         assert!(why.contains(want), "the kernel names {want:?}: {why}");
     }
     let f = Frame::about(&part).expect("upright");
-    let why = part_kerf_refusal_for(&part, &plunge_at(&f, -68.5), W, -70.0, TOL, k).expect("refused");
+    let why =
+        part_kerf_refusal_for(&part, &plunge_at(&f, -68.5), W, -70.0, TOL, k).expect("refused");
     assert!(why.contains("nothing to part"), "{why}");
 }
 
@@ -180,9 +244,11 @@ fn a_back_stock_that_is_not_a_size_is_refused() {
     let f = Frame::about(&part).expect("upright");
     for bad in [-0.1, f64::NAN, f64::INFINITY] {
         let k = kerf(PartKept::CutOff, bad);
-        let err = part_in(&part, &params(-70.0, 0.0, k), bar(&part, -84.0, 0.0)).expect_err("refused");
+        let err =
+            part_in(&part, &params(-70.0, 0.0, k), bar(&part, -84.0, 0.0)).expect_err("refused");
         assert!(format!("{err:?}").contains("back stock"), "{bad}: {err:?}");
-        let why = part_kerf_refusal_for(&part, &plunge_at(&f, -71.5), W, -70.0, TOL, k).expect("refused");
+        let why =
+            part_kerf_refusal_for(&part, &plunge_at(&f, -71.5), W, -70.0, TOL, k).expect("refused");
         assert!(why.contains("back stock"), "{bad}: {why}");
     }
 }

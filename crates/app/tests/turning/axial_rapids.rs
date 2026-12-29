@@ -12,7 +12,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
 use camcraft_app::model;
@@ -34,7 +36,12 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -73,15 +80,49 @@ const PART_TOP: f64 = 16.0;
 fn rough_in(diameter: f64, bar_top: f64) -> (World, Vec<Warning>, Vec<camcraft_app::cl::Move>) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
-    let cmd = SetStock::new(&world, StockShape::Cylinder { diameter, height: bar_top + 16.0 }, at);
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -16.0),
+        ..Location::default()
+    };
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Cylinder {
+            diameter,
+            height: bar_top + 16.0,
+        },
+        at,
+    );
     history.execute(&world, cmd.expect("bar stock"));
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"));
-    history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe())).expect("lathe"),
+    );
+    history.execute(
+        &world,
+        camcraft_app::commands::SelectPost::new(
+            &world,
+            camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
+        )
+        .expect("lathe post"),
+    );
     let name = "TN-1600-0R8";
-    let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog");
     history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
-    let bar = revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.5, 2.0), (3.5, 16.0), (0.0, 16.0)], 16);
+    let bar = revolve(
+        &[
+            (0.0, -16.0),
+            (6.0, -16.0),
+            (6.0, 2.0),
+            (3.5, 2.0),
+            (3.5, 16.0),
+            (0.0, 16.0),
+        ],
+        16,
+    );
     history.execute(&world, ImportModel::from_mesh("bar", bar));
     let rough = OpParams::ProfileRough {
         tolerance: 0.05,
@@ -96,7 +137,10 @@ fn rough_in(diameter: f64, bar_top: f64) -> (World, Vec<Warning>, Vec<camcraft_a
     };
     let cmd = CreateOperation::new(&world, "R1", name, SrcRef::Entity("bar".into()), rough);
     history.execute(&world, cmd.expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "R1").expect("generate"));
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "R1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "R1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cache");
     (world, cache.warnings.clone(), cache.path.moves.clone())
@@ -121,15 +165,41 @@ fn a_rough_in_a_wider_bar_approaches_from_the_bar_and_posts_clean() {
     let (nose, stepdown, leave) = (0.8, 0.8, 0.25);
     let rho = |q: Point3| q.x.hypot(q.y);
     let m0 = moves.first().expect("a path");
-    assert!(m0.kind == MoveKind::Rapid && rho(m0.to) >= 10.0 + nose + 1.0 - 1e-9, "the approach clears the bar's OD: {m0:?}");
-    for m in moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.from.z - m.to.z).abs() > 1e-9) {
-        assert!(rho(m.from) >= 10.0 + nose + 1.0 - 1e-9, "an axial rapid inside the bar: {m:?}");
+    assert!(
+        m0.kind == MoveKind::Rapid && rho(m0.to) >= 10.0 + nose + 1.0 - 1e-9,
+        "the approach clears the bar's OD: {m0:?}"
+    );
+    for m in moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && (m.from.z - m.to.z).abs() > 1e-9)
+    {
+        assert!(
+            rho(m.from) >= 10.0 + nose + 1.0 - 1e-9,
+            "an axial rapid inside the bar: {m:?}"
+        );
     }
-    let flange: Vec<f64> = moves.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < 1.0).map(|m| rho(m.to) - nose).collect();
-    assert!(flange.iter().any(|&r| r < 10.0 && r >= 10.0 - stepdown - 1e-6), "no pass starts at the bar's skin: {flange:?}");
+    let flange: Vec<f64> = moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.to.z < 1.0)
+        .map(|m| rho(m.to) - nose)
+        .collect();
+    assert!(
+        flange
+            .iter()
+            .any(|&r| r < 10.0 && r >= 10.0 - stepdown - 1e-6),
+        "no pass starts at the bar's skin: {flange:?}"
+    );
     let floor = flange.iter().copied().fold(f64::INFINITY, f64::min);
-    assert!((floor - (6.0 + leave)).abs() < 0.05, "the ladder ends at the part plus the leave: {floor}");
-    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
+    assert!(
+        (floor - (6.0 + leave)).abs() < 0.05,
+        "the ladder ends at the part plus the leave: {floor}"
+    );
+    assert!(
+        !warns
+            .iter()
+            .any(|w| matches!(w, Warning::RapidInStock { .. })),
+        "{warns:?}"
+    );
     let out = tmp_nc("wide");
     let posted = posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
@@ -139,7 +209,12 @@ fn a_rough_in_a_wider_bar_approaches_from_the_bar_and_posts_clean() {
 #[test]
 fn the_same_approach_beside_a_bar_the_parts_size_is_clean() {
     let (world, warns, _) = rough_in_bar(12.0);
-    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
+    assert!(
+        !warns
+            .iter()
+            .any(|w| matches!(w, Warning::RapidInStock { .. })),
+        "{warns:?}"
+    );
     let out = tmp_nc("snug");
     let posted = posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
@@ -152,7 +227,12 @@ fn the_same_approach_beside_a_bar_the_parts_size_is_clean() {
 #[test]
 fn a_rough_in_a_bar_longer_than_the_part_posts_clean() {
     let (world, warns, _) = rough_in(20.0, PART_TOP + 8.0);
-    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
+    assert!(
+        !warns
+            .iter()
+            .any(|w| matches!(w, Warning::RapidInStock { .. })),
+        "{warns:?}"
+    );
     let out = tmp_nc("long");
     let posted = posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);

@@ -21,14 +21,21 @@ impl HasDisplayHandle for NoDisplay {
 fn the_window_instance_holds_the_display_where_gles_needs_it() {
     let desc = instance_descriptor(wgpu::Backends::GL, NoDisplay);
     assert_eq!(desc.backends, wgpu::Backends::GL);
-    let needed = cfg!(all(unix, not(target_vendor = "apple"), not(target_os = "android")));
+    let needed = cfg!(all(
+        unix,
+        not(target_vendor = "apple"),
+        not(target_os = "android")
+    ));
     assert_eq!(desc.display.is_some(), needed);
 }
 
 /// A driver that panics on the display path still gets the instance it had.
 #[test]
 fn a_panic_with_the_display_retries_without_it() {
-    assert!(open_or_without_display("gl", |with| with), "no panic: the display is used");
+    assert!(
+        open_or_without_display("gl", |with| with),
+        "no panic: the display is used"
+    );
     assert!(!open_or_without_display("gl", |with| {
         assert!(!with, "driver panic");
         with

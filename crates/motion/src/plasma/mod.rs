@@ -36,20 +36,20 @@ mod emit;
 mod path_rules;
 mod roles;
 mod seat;
-mod tabbed;
 mod tab_marks;
+mod tabbed;
 
 use crate::cl::{ContourRole, PlasmaCut, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PathPicks;
-use crate::sheet::{nest, order, ContourFinish, Voice};
+use crate::sheet::{ContourFinish, Voice, nest, order};
 
+pub use crate::sheet::Contour;
 pub use crate::sheet::lead::LeadStyle;
 pub use crate::sheet::lead_plan::{ContourLead, LeadPlan};
 pub use crate::sheet::rules::{ActionPoint, CornerRule, EndRule, LeadInRule, PathRules};
 pub use crate::sheet::tabs::{AutoTabs, SheetTabs, TabOverride};
-pub use crate::sheet::Contour;
 /// The plasma voice of the refusals (for the app's command door).
 pub const PLASMA_VOICE: Voice = Voice::PLASMA;
 pub use crate::sheet::picks::{EXIT_WITH_CONTROL_COMP, PICK_REACH_KERFS};
@@ -135,7 +135,8 @@ impl PlasmaParams {
     /// excess more than it could at full fidelity.
     #[must_use]
     pub fn kerf_tol(&self) -> f64 {
-        crate::verify::excess_floor_for(KERF_TOL, self.model_excess, self.file_tolerance).unwrap_or(KERF_TOL)
+        crate::verify::excess_floor_for(KERF_TOL, self.model_excess, self.file_tolerance)
+            .unwrap_or(KERF_TOL)
     }
 
     /// The door: every refusal of the numbers by name, before any
@@ -143,7 +144,10 @@ impl PlasmaParams {
     pub fn door(&self) -> Result<(), GenError> {
         let bad = |w: String| Err(GenError::Invalid(format!("plasma profile: {w}")));
         if !(self.kerf.is_finite() && self.kerf > 0.0) {
-            return bad(format!("the kerf width must be a positive number (it is {})", self.kerf));
+            return bad(format!(
+                "the kerf width must be a positive number (it is {})",
+                self.kerf
+            ));
         }
         for (name, v) in [
             ("lead-in", self.lead_in),
@@ -156,14 +160,19 @@ impl PlasmaParams {
                 return bad(format!("the {name} must be zero or more (it is {v})"));
             }
         }
-        if !(self.small_hole_feed.is_finite() && self.small_hole_feed > 0.0 && self.small_hole_feed <= 1.0) {
+        if !(self.small_hole_feed.is_finite()
+            && self.small_hole_feed > 0.0
+            && self.small_hole_feed <= 1.0)
+        {
             return bad(format!(
                 "the small-hole feed factor must lie in (0, 1] (it is {})",
                 self.small_hole_feed
             ));
         }
         if self.feed.is_some_and(|f| !(f.is_finite() && f > 0.0)) {
-            return bad("a stated feed must be positive - leave it blank for the controller's".into());
+            return bad(
+                "a stated feed must be positive - leave it blank for the controller's".into(),
+            );
         }
         for (name, v) in [
             ("pierce height", self.pierce_height),
@@ -171,17 +180,23 @@ impl PlasmaParams {
             ("pierce delay", self.pierce_delay),
         ] {
             if v.is_some_and(|x| !(x.is_finite() && x >= 0.0)) {
-                return bad(format!("a stated {name} must be zero or more - leave it blank for the controller's"));
+                return bad(format!(
+                    "a stated {name} must be zero or more - leave it blank for the controller's"
+                ));
             }
         }
-        if !(self.clearance_z.is_finite() && self.cut_z.is_finite() && self.clearance_z > self.cut_z) {
+        if !(self.clearance_z.is_finite()
+            && self.cut_z.is_finite()
+            && self.clearance_z > self.cut_z)
+        {
             return bad(format!(
                 "the clearance plane ({}) must stand above the cut plane ({})",
                 self.clearance_z, self.cut_z
             ));
         }
         self.finish.door(self.control_comp, Voice::PLASMA)?;
-        self.leads.door(Voice::PLASMA, self.control_comp.then_some(self.kerf * 0.5))?;
+        self.leads
+            .door(Voice::PLASMA, self.control_comp.then_some(self.kerf * 0.5))?;
         self.rules.door(Voice::PLASMA)?;
         if let Some(t) = &self.tabs {
             t.door(Voice::PLASMA)?;
@@ -320,9 +335,9 @@ mod nest_part_tests;
 #[cfg(test)]
 mod picks_tests;
 #[cfg(test)]
-mod rules_tests;
-#[cfg(test)]
 mod refusal_tests;
+#[cfg(test)]
+mod rules_tests;
 #[cfg(test)]
 mod tab_lead_tests;
 #[cfg(test)]

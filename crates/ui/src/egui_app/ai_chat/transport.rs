@@ -8,7 +8,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
 use camcraft_app::mcp::provider::{
-    CORE_TOOLS, FallbackMode, Provider, ToolSet, is_read_only_tool, prompt_context, qa_context, tools_in,
+    CORE_TOOLS, FallbackMode, Provider, ToolSet, is_read_only_tool, prompt_context, qa_context,
+    tools_in,
 };
 use camcraft_app::mcp::requires_approval;
 use serde_json::Value;
@@ -117,7 +118,11 @@ impl ChatTransport for DefaultTransport {
         if cancel.load(Ordering::Relaxed) {
             return Err("cancelled".to_owned());
         }
-        check_offline_policy(req.offline_only, req.preset.endpoint_kind, &req.preset.label)?;
+        check_offline_policy(
+            req.offline_only,
+            req.preset.endpoint_kind,
+            &req.preset.label,
+        )?;
         Err(format!(
             "no live transport endpoint is configured for '{}'",
             req.preset.label
@@ -142,7 +147,8 @@ pub(crate) fn default_presets() -> Vec<ProviderPreset> {
             label: "OpenAI (ChatGPT models)".to_owned(),
             provider: Provider::OpenAiResponses,
             endpoint_kind: EndpointKind::Cloud,
-            default_model: camcraft_app::ai::presets::default_model(Provider::OpenAiResponses).to_owned(),
+            default_model: camcraft_app::ai::presets::default_model(Provider::OpenAiResponses)
+                .to_owned(),
             fallback_mode: FallbackMode::Native,
         },
         ProviderPreset {
@@ -215,14 +221,27 @@ pub(crate) fn requires_confirmation(
 /// Build the provider/fallback tool schema payload sent alongside chat messages.
 /// `set` picks the whole tool table or the core subset (#1944).
 #[must_use]
-pub(crate) fn build_tools_payload(provider: Provider, mode: FallbackMode, set: ToolSet, project: &Value) -> Value {
+pub(crate) fn build_tools_payload(
+    provider: Provider,
+    mode: FallbackMode,
+    set: ToolSet,
+    project: &Value,
+) -> Value {
     match mode {
         // #3425: a Native turn carries the rules and the document names too.
-        FallbackMode::Native => camcraft_app::mcp::provider::native_context(project, tools_in(provider, set)),
+        FallbackMode::Native => {
+            camcraft_app::mcp::provider::native_context(project, tools_in(provider, set))
+        }
         FallbackMode::PromptJson => {
             let mut context = prompt_context(project);
-            if set == ToolSet::Core && let Some(tools) = context["tools"].as_array_mut() {
-                tools.retain(|tool| tool["name"].as_str().is_some_and(|name| CORE_TOOLS.contains(&name)));
+            if set == ToolSet::Core
+                && let Some(tools) = context["tools"].as_array_mut()
+            {
+                tools.retain(|tool| {
+                    tool["name"]
+                        .as_str()
+                        .is_some_and(|name| CORE_TOOLS.contains(&name))
+                });
             }
             context
         }
@@ -342,16 +361,25 @@ mod tests {
 
     #[test]
     fn native_confirmation_covers_every_published_delete_tool() {
-        let deletes: Vec<_> = camcraft_app::mcp::catalog::tool_names().into_iter()
-            .filter(|name| name.starts_with("delete_")).collect();
-        assert!(!deletes.is_empty(), "the published delete tools must be covered");
+        let deletes: Vec<_> = camcraft_app::mcp::catalog::tool_names()
+            .into_iter()
+            .filter(|name| name.starts_with("delete_"))
+            .collect();
+        assert!(
+            !deletes.is_empty(),
+            "the published delete tools must be covered"
+        );
         for name in deletes {
-            assert!(requires_confirmation(name, &json!({}), FallbackMode::Native),
-                "native {name} must wait for Allow/Deny");
+            assert!(
+                requires_confirmation(name, &json!({}), FallbackMode::Native),
+                "native {name} must wait for Allow/Deny"
+            );
         }
         for name in ["get_job", "add_operation"] {
-            assert!(!requires_confirmation(name, &json!({}), FallbackMode::Native),
-                "ordinary {name} must retain its native policy");
+            assert!(
+                !requires_confirmation(name, &json!({}), FallbackMode::Native),
+                "ordinary {name} must retain its native policy"
+            );
         }
     }
 
@@ -360,12 +388,20 @@ mod tests {
     #[test]
     fn a_native_payload_carries_the_system_prompt_with_the_tools() {
         let job = json!({ "units": "mm", "models": [{ "name": "plate" }], "operations": [{ "name": "Face1", "kind": "Face" }] });
-        let payload = build_tools_payload(Provider::OpenAiChat, FallbackMode::Native, ToolSet::Core, &job);
+        let payload = build_tools_payload(
+            Provider::OpenAiChat,
+            FallbackMode::Native,
+            ToolSet::Core,
+            &job,
+        );
         assert!(!payload["tools"].as_array().expect("tools").is_empty());
         let (tools, system) = camcraft_app::ai::wire::split_payload(&payload);
         assert!(!tools.is_empty());
         let system = system.expect("a Native turn has a system prompt");
-        assert!(system.contains("models: plate") && system.contains("Face1 (Face)"), "{system}");
+        assert!(
+            system.contains("models: plate") && system.contains("Face1 (Face)"),
+            "{system}"
+        );
         assert!(system.contains("edit_operation"), "{system}");
     }
 

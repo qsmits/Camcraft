@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::def::{kind, Kind, Machine};
+use super::def::{Kind, Machine, kind};
 
 /// The key of the block in a `.mch` file.
 pub const KEY: &str = "tooling.marking_head";
@@ -47,18 +47,25 @@ impl MarkingHead {
             return Some(format!("{KEY}: dx and dy must be numbers"));
         }
         if self.dx == 0.0 && self.dy == 0.0 {
-            return Some(format!("{KEY}: an offset of zero is the cutting head itself - state where the marking head stands"));
+            return Some(format!(
+                "{KEY}: an offset of zero is the cutting head itself - state where the marking head stands"
+            ));
         }
         for (name, code) in [("on_code", self.on_code), ("off_code", self.off_code)] {
             if !(1..=999).contains(&code) {
                 return Some(format!("{KEY}.{name}: M{code} must be in M1-M999"));
             }
             if taken(code) {
-                return Some(format!("{KEY}.{name}: the control already gives M{code} a meaning - state the code that works the marking head"));
+                return Some(format!(
+                    "{KEY}.{name}: the control already gives M{code} a meaning - state the code that works the marking head"
+                ));
             }
         }
         if self.on_code == self.off_code {
-            return Some(format!("{KEY}: on_code and off_code are both M{} - the head could never be switched off", self.on_code));
+            return Some(format!(
+                "{KEY}: on_code and off_code are both M{} - the head could never be switched off",
+                self.on_code
+            ));
         }
         None
     }
@@ -76,7 +83,9 @@ pub fn sheet_kind(k: Kind) -> bool {
 pub fn refusal(m: &Machine) -> Option<String> {
     let head = m.marking_head.as_ref()?;
     if !sheet_kind(kind(Some(m))) {
-        return Some(format!("{KEY}: only a plasma, waterjet or laser machine states a marking head"));
+        return Some(format!(
+            "{KEY}: only a plasma, waterjet or laser machine states a marking head"
+        ));
     }
     head.refusal()
 }
@@ -87,7 +96,8 @@ pub(super) fn parse(v: &Value, f: f64) -> Result<Option<MarkingHead>, String> {
     let Some(block) = v.pointer("/tooling/marking_head").filter(|b| !b.is_null()) else {
         return Ok(None);
     };
-    let mut head = serde_json::from_value::<MarkingHead>(block.clone()).map_err(|why| format!("{KEY}: {why}"))?;
+    let mut head = serde_json::from_value::<MarkingHead>(block.clone())
+        .map_err(|why| format!("{KEY}: {why}"))?;
     head.dx *= f;
     head.dy *= f;
     Ok(Some(head))
@@ -108,13 +118,30 @@ mod tests {
 
     #[test]
     fn the_head_reads_in_millimetres_and_round_trips() {
-        let m = parse_mch(&file("plasma", r#"{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }"#)).unwrap();
+        let m = parse_mch(&file(
+            "plasma",
+            r#"{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }"#,
+        ))
+        .unwrap();
         let head = m.marking_head.expect("the head");
-        assert_eq!(head, MarkingHead { dx: 50.8, dy: -25.4, on_code: 110, off_code: 111 });
+        assert_eq!(
+            head,
+            MarkingHead {
+                dx: 50.8,
+                dy: -25.4,
+                on_code: 110,
+                off_code: 111
+            }
+        );
         let again: Machine = serde_json::from_str(&serde_json::to_string(&m).unwrap()).unwrap();
         assert_eq!(again.marking_head, Some(head));
         assert!(again.is_sane());
-        assert!(parse_mch(&file("plasma", "null")).unwrap().marking_head.is_none());
+        assert!(
+            parse_mch(&file("plasma", "null"))
+                .unwrap()
+                .marking_head
+                .is_none()
+        );
     }
 
     #[test]
@@ -124,21 +151,56 @@ mod tests {
             r#"{ "dx": 1, "dy": -1e308, "on_code": 110, "off_code": 111 }"#,
         ] {
             let why = parse_mch(&file("plasma", head)).unwrap_err();
-            assert!(why.contains(KEY) && why.contains("dx and dy must be numbers"), "{why}");
+            assert!(
+                why.contains(KEY) && why.contains("dx and dy must be numbers"),
+                "{why}"
+            );
         }
     }
 
     #[test]
     fn a_head_that_cannot_be_meant_is_refused_by_name() {
         for (kind, head, want) in [
-            ("plasma", r#"{ "dx": 0, "dy": 0, "on_code": 110, "off_code": 111 }"#, "an offset of zero"),
-            ("plasma", r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 110 }"#, "both M110"),
-            ("plasma", r#"{ "dx": 1, "dy": 0, "on_code": 205, "off_code": 111 }"#, "already gives M205 a meaning"),
-            ("plasma", r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 30 }"#, "already gives M30 a meaning"),
-            ("plasma", r#"{ "dx": 1, "dy": 0, "on_code": 1000, "off_code": 111 }"#, "must be in M1-M999"),
-            ("plasma", r#"{ "dx": 1, "dy": 0, "on_code": 110 }"#, "missing field `off_code`"),
-            ("plasma", r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 111, "dz": 1 }"#, "unknown field `dz`"),
-            ("mill", r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 111 }"#, "only a plasma, waterjet or laser machine"),
+            (
+                "plasma",
+                r#"{ "dx": 0, "dy": 0, "on_code": 110, "off_code": 111 }"#,
+                "an offset of zero",
+            ),
+            (
+                "plasma",
+                r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 110 }"#,
+                "both M110",
+            ),
+            (
+                "plasma",
+                r#"{ "dx": 1, "dy": 0, "on_code": 205, "off_code": 111 }"#,
+                "already gives M205 a meaning",
+            ),
+            (
+                "plasma",
+                r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 30 }"#,
+                "already gives M30 a meaning",
+            ),
+            (
+                "plasma",
+                r#"{ "dx": 1, "dy": 0, "on_code": 1000, "off_code": 111 }"#,
+                "must be in M1-M999",
+            ),
+            (
+                "plasma",
+                r#"{ "dx": 1, "dy": 0, "on_code": 110 }"#,
+                "missing field `off_code`",
+            ),
+            (
+                "plasma",
+                r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 111, "dz": 1 }"#,
+                "unknown field `dz`",
+            ),
+            (
+                "mill",
+                r#"{ "dx": 1, "dy": 0, "on_code": 110, "off_code": 111 }"#,
+                "only a plasma, waterjet or laser machine",
+            ),
         ] {
             let why = parse_mch(&file(kind, head)).unwrap_err();
             assert!(why.contains(KEY) && why.contains(want), "{want}: {why}");

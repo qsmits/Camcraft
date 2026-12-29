@@ -3,10 +3,10 @@
 //! numbered steps for a new operator as an option.
 //! Provenance: our own tool surface over `setup_sheet::pdf`.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::setup_tools::obj;
-use super::tools::{req_str, Tool};
+use super::tools::{Tool, req_str};
 use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
@@ -34,6 +34,7 @@ fn export_setup_sheet_pdf(env: &mut Env, a: &Map<String, Value>) -> Result<Value
         Some(_) => return Err("\"detailed_steps\" must be true or false".to_string()),
     };
     let bytes = crate::setup_sheet::pdf::render_pdf(env.session.world(), steps);
-    std::fs::write(path, &bytes).map_err(|e| format!("setup sheet PDF not written to {path}: {e}"))?;
+    std::fs::write(path, &bytes)
+        .map_err(|e| format!("setup sheet PDF not written to {path}: {e}"))?;
     Ok(json!({ "path": path, "bytes": bytes.len(), "detailed_steps": steps }))
 }

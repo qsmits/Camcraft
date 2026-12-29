@@ -24,7 +24,10 @@ fn run_rewrites_the_file_and_refuses_arguments() {
     std::fs::create_dir_all(&claude).expect("temp dir");
     std::fs::write(claude.join("PROCESS_VERSION"), "41\n").expect("seed");
     assert_eq!(run(&dir, &[]), Ok(0));
-    assert_eq!(std::fs::read_to_string(claude.join("PROCESS_VERSION")).expect("read"), "42\n");
+    assert_eq!(
+        std::fs::read_to_string(claude.join("PROCESS_VERSION")).expect("read"),
+        "42\n"
+    );
     assert!(run(&dir, &["--x".into()]).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }

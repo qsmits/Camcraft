@@ -26,7 +26,13 @@ pub(super) fn contour() -> Toolpath {
     b.push(MoveKind::Plunge, p(-5.0, 0.0, -2.0), Some(100.0));
     b.push(MoveKind::Feed, p(0.0, 0.0, -2.0), Some(500.0));
     b.push(MoveKind::Feed, p(10.0, 0.0, -2.0), Some(500.0));
-    b.push_arc(MoveKind::Feed, p(10.0, 10.0, -2.0), Some(500.0), Point2::new(10.0, 5.0), true);
+    b.push_arc(
+        MoveKind::Feed,
+        p(10.0, 10.0, -2.0),
+        Some(500.0),
+        Point2::new(10.0, 5.0),
+        true,
+    );
     b.push(MoveKind::Feed, p(0.0, 10.0, -2.0), Some(500.0));
     b.push(MoveKind::Feed, p(0.0, 0.0, -2.0), Some(500.0));
     b.push(MoveKind::Feed, p(0.0, -5.0, -2.0), Some(500.0));
@@ -49,7 +55,12 @@ pub(super) fn contour() -> Toolpath {
 fn drilled() -> Toolpath {
     let mut t = Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(4.0, 2.0, 10.0), None),
-        Move::new(MoveKind::Plunge, p(4.0, 2.0, 10.0), p(4.0, 2.0, -6.0), Some(80.0)),
+        Move::new(
+            MoveKind::Plunge,
+            p(4.0, 2.0, 10.0),
+            p(4.0, 2.0, -6.0),
+            Some(80.0),
+        ),
         Move::new(MoveKind::Rapid, p(4.0, 2.0, -6.0), p(4.0, 2.0, 10.0), None),
     ]);
     t.cycles.push(Cycle {
@@ -60,9 +71,15 @@ fn drilled() -> Toolpath {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 0, deep: None,
+        first_move: 0,
+        deep: None,
     });
-    t.breaks.push(EdgeBreak { edge: vec![p(0.0, 0.0, 0.0), p(5.0, 0.0, 0.0)], depth: 0.5, slope: 1.0, volume: None });
+    t.breaks.push(EdgeBreak {
+        edge: vec![p(0.0, 0.0, 0.0), p(5.0, 0.0, 0.0)],
+        depth: 0.5,
+        slope: 1.0,
+        volume: None,
+    });
     t
 }
 
@@ -75,7 +92,10 @@ fn translate_shifts_every_record_to_the_micron() {
     assert_eq!(out.moves.len(), src.moves.len());
     assert!(out.is_chained());
     for (a, b) in src.moves.iter().zip(&out.moves) {
-        assert!(near(b.from, shift(a.from)) && near(b.to, shift(a.to)), "{a:?} -> {b:?}");
+        assert!(
+            near(b.from, shift(a.from)) && near(b.to, shift(a.to)),
+            "{a:?} -> {b:?}"
+        );
         assert_eq!(a.kind, b.kind);
     }
     let arc = out.moves[5].arc.expect("the arc stays an arc");
@@ -85,7 +105,10 @@ fn translate_shifts_every_record_to_the_micron() {
     assert!(c.is_sane(&out.moves));
     let dr = translate(&drilled(), d).expect("a drilled path translates");
     let cy = dr.cycles[0];
-    assert_eq!((cy.xy.x, cy.xy.y, cy.r_z, cy.bottom_z, cy.entry_z), (5.5, -0.25, 2.125, -5.875, 0.125));
+    assert_eq!(
+        (cy.xy.x, cy.xy.y, cy.r_z, cy.bottom_z, cy.entry_z),
+        (5.5, -0.25, 2.125, -5.875, 0.125)
+    );
     assert!(near(dr.breaks[0].edge[1], p(6.5, -2.25, 0.125)));
 }
 
@@ -96,10 +119,22 @@ fn fine_bore_refuses_an_xy_turn_and_a_mirror_and_translates() {
     let mut t = drilled();
     t.cycles[0].kind = CycleKind::FineBore;
     let o = Point2::new(0.0, 0.0);
-    assert_eq!(transform_xy(&t, 0.0, 0.0, 180.0, o), Err(TransformError::FineBoreShift));
-    assert_eq!(transform_xy(&t, 0.0, 0.0, 90.0, o), Err(TransformError::FineBoreShift));
-    let plane = MirrorPlane { point: p(0.0, 0.0, 0.0), normal: [1.0, 0.0, 0.0] };
-    assert_eq!(mirror_plane(&t, plane, MirrorMode::GeometricMirror), Err(TransformError::FineBoreShift));
+    assert_eq!(
+        transform_xy(&t, 0.0, 0.0, 180.0, o),
+        Err(TransformError::FineBoreShift)
+    );
+    assert_eq!(
+        transform_xy(&t, 0.0, 0.0, 90.0, o),
+        Err(TransformError::FineBoreShift)
+    );
+    let plane = MirrorPlane {
+        point: p(0.0, 0.0, 0.0),
+        normal: [1.0, 0.0, 0.0],
+    };
+    assert_eq!(
+        mirror_plane(&t, plane, MirrorMode::GeometricMirror),
+        Err(TransformError::FineBoreShift)
+    );
     // A shift, or a whole turn, keeps the shift direction.
     assert!(translate(&t, [1.0, 2.0, 0.5]).is_ok());
     assert!(transform_xy(&t, 3.0, 0.0, 360.0, o).is_ok());
@@ -110,8 +145,14 @@ fn fine_bore_refuses_an_xy_turn_and_a_mirror_and_translates() {
 
 #[test]
 fn translate_refuses_a_non_finite_offset() {
-    assert!(matches!(translate(&contour(), [f64::NAN, 0.0, 0.0]), Err(TransformError::BadInput(_))));
-    assert!(matches!(translate(&contour(), [f64::MAX, 0.0, 0.0]), Err(TransformError::BadInput(_))));
+    assert!(matches!(
+        translate(&contour(), [f64::NAN, 0.0, 0.0]),
+        Err(TransformError::BadInput(_))
+    ));
+    assert!(matches!(
+        translate(&contour(), [f64::MAX, 0.0, 0.0]),
+        Err(TransformError::BadInput(_))
+    ));
 }
 
 #[test]
@@ -122,7 +163,11 @@ fn transform_xy_turns_a_quarter_about_the_pivot_then_shifts() {
     let src = contour();
     let out = transform_xy(&src, 1.0, 2.0, 90.0, pivot).expect("an XY turn maps");
     for (a, b) in src.moves.iter().zip(&out.moves) {
-        assert_eq!((b.from, b.to), (map(a.from), map(a.to)), "a quarter turn is exact");
+        assert_eq!(
+            (b.from, b.to),
+            (map(a.from), map(a.to)),
+            "a quarter turn is exact"
+        );
     }
     let arc = out.moves[5].arc.expect("an XY arc stays an XY arc");
     assert_eq!((arc.center.x, arc.center.y, arc.ccw), (6.0, 2.0, true));
@@ -133,7 +178,13 @@ fn transform_xy_turns_a_quarter_about_the_pivot_then_shifts() {
 #[test]
 fn transform_xy_at_thirty_degrees_is_micron_accurate() {
     let (s, c) = 30f64.to_radians().sin_cos();
-    let map = |q: Point3| p(3.0 + (q.x - 3.0) * c - (q.y - 4.0) * s, 4.0 + (q.x - 3.0) * s + (q.y - 4.0) * c, q.z);
+    let map = |q: Point3| {
+        p(
+            3.0 + (q.x - 3.0) * c - (q.y - 4.0) * s,
+            4.0 + (q.x - 3.0) * s + (q.y - 4.0) * c,
+            q.z,
+        )
+    };
     let src = contour();
     let out = transform_xy(&src, 0.0, 0.0, 30.0, Point2::new(3.0, 4.0)).expect("maps");
     assert!(out.is_chained());
@@ -141,27 +192,50 @@ fn transform_xy_at_thirty_degrees_is_micron_accurate() {
         assert!(near(b.from, map(a.from)) && near(b.to, map(a.to)));
     }
     let arc = out.moves[5].arc.expect("arc");
-    assert!(near(p(arc.center.x, arc.center.y, 0.0), map(p(10.0, 5.0, 0.0))));
+    assert!(near(
+        p(arc.center.x, arc.center.y, 0.0),
+        map(p(10.0, 5.0, 0.0))
+    ));
 }
 
 #[test]
 fn transform_xy_refuses_a_vertical_arc_it_cannot_keep() {
-    let m = Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(10.0, 0.0, 10.0), Some(300.0))
-        .with_arc_in(Point2::new(10.0, 0.0), true, crate::cl::ArcPlane::Xz);
+    let m = Move::new(
+        MoveKind::Feed,
+        p(0.0, 0.0, 0.0),
+        p(10.0, 0.0, 10.0),
+        Some(300.0),
+    )
+    .with_arc_in(Point2::new(10.0, 0.0), true, crate::cl::ArcPlane::Xz);
     let t = Toolpath::new(vec![m]);
-    assert_eq!(transform_xy(&t, 0.0, 0.0, 90.0, Point2::new(0.0, 0.0)), Err(TransformError::VerticalArc));
+    assert_eq!(
+        transform_xy(&t, 0.0, 0.0, 90.0, Point2::new(0.0, 0.0)),
+        Err(TransformError::VerticalArc)
+    );
     // A pure shift keeps the plane, so the arc rides it.
-    let kept = transform_xy(&t, 5.0, 0.0, 0.0, Point2::new(0.0, 0.0)).expect("a shift keeps the plane");
-    assert_eq!(kept.moves[0].arc.map(|a| (a.center.x, a.center.y)), Some((15.0, 0.0)));
+    let kept =
+        transform_xy(&t, 5.0, 0.0, 0.0, Point2::new(0.0, 0.0)).expect("a shift keeps the plane");
+    assert_eq!(
+        kept.moves[0].arc.map(|a| (a.center.x, a.center.y)),
+        Some((15.0, 0.0))
+    );
 }
 
 #[test]
 fn rotate_about_a_turns_the_point_and_states_the_axis() {
     // Rx(90): (x, y, z) -> (x, -z, y); the tool axis +Z leans to -Y,
     // which pose.rs reads back as A = 90.
-    let t = Toolpath::new(vec![Move::new(MoveKind::Feed, p(1.0, 2.0, 10.0), p(5.0, 2.0, 10.0), Some(400.0))]);
+    let t = Toolpath::new(vec![Move::new(
+        MoveKind::Feed,
+        p(1.0, 2.0, 10.0),
+        p(5.0, 2.0, 10.0),
+        Some(400.0),
+    )]);
     let out = rotate_about_axis(&t, RotaryAxis::A, p(0.0, 0.0, 0.0), 90.0, 0.01).expect("turns");
-    assert_eq!((out.moves[0].from, out.moves[0].to), (p(1.0, -10.0, 2.0), p(5.0, -10.0, 2.0)));
+    assert_eq!(
+        (out.moves[0].from, out.moves[0].to),
+        (p(1.0, -10.0, 2.0), p(5.0, -10.0, 2.0))
+    );
     let axis = out.moves[0].axis.expect("a tilted move states its axis");
     assert_eq!(crate::cl::axis_to_angles(axis)[0], 90.0);
 }
@@ -181,8 +255,15 @@ fn rotate_about_b_flattens_arcs_within_the_chord_tolerance() {
     assert!(out.moves.len() > src.moves.len(), "the arc is now chords");
     let centre = ry(p(10.0, 5.0, -2.0));
     for m in &out.moves {
-        assert_eq!(m.axis.map(crate::cl::axis_to_angles).map(|a| (a[1] * 1e6).round() / 1e6), Some(30.0));
-        let r = |q: Point3| ((q.x - centre.x).powi(2) + (q.y - centre.y).powi(2) + (q.z - centre.z).powi(2)).sqrt();
+        assert_eq!(
+            m.axis
+                .map(crate::cl::axis_to_angles)
+                .map(|a| (a[1] * 1e6).round() / 1e6),
+            Some(30.0)
+        );
+        let r = |q: Point3| {
+            ((q.x - centre.x).powi(2) + (q.y - centre.y).powi(2) + (q.z - centre.z).powi(2)).sqrt()
+        };
         if m.from.z != m.to.z && m.kind == MoveKind::Feed && r(m.from) < 5.01 && r(m.to) < 5.01 {
             assert!((r(m.from) - 5.0).abs() < 2e-6 && (r(m.to) - 5.0).abs() < 2e-6);
         }
@@ -313,7 +394,11 @@ fn rotate_about_a_preserves_the_axis_when_an_arc_collapses() {
         let out = rotate_about_axis(&src, RotaryAxis::A, p(0.0, 0.0, 0.0), 90.0, 0.01)
             .expect("finite transform");
         assert!(out.is_chained() && !out.has_arcs());
-        assert_eq!(out.moves.len(), 2, "arc={use_arc}: the pose change is real motion");
+        assert_eq!(
+            out.moves.len(),
+            2,
+            "arc={use_arc}: the pose change is real motion"
+        );
         assert_eq!(out.moves[0].axis, Some([1.0, 0.0, 0.0]));
         let last = out.moves.last().expect("the pose change remains");
         assert_eq!((last.from, last.to), (p(1.0, 0.0, 0.0), p(1.0, 0.0, 0.0)));
@@ -338,7 +423,8 @@ fn rotate_about_a_preserves_the_axis_when_an_arc_collapses() {
 #[test]
 fn rotate_about_an_axis_by_zero_is_the_identity() {
     let src = contour();
-    let out = rotate_about_axis(&src, RotaryAxis::A, p(3.0, 3.0, 3.0), 360.0, 0.01).expect("identity");
+    let out =
+        rotate_about_axis(&src, RotaryAxis::A, p(3.0, 3.0, 3.0), 360.0, 0.01).expect("identity");
     assert_eq!(out, src);
 }
 
@@ -353,11 +439,21 @@ fn rotate_about_an_axis_refuses_a_tilted_canned_cycle() {
 #[test]
 fn every_transform_refuses_thread_cycles_probe_touches_and_c_moves() {
     let mut probed = contour();
-    probed.probes.push(ProbeTouch { index: 3, measure: None, target: p(1.0, 0.0, -2.0) });
-    assert_eq!(translate(&probed, [1.0, 0.0, 0.0]), Err(TransformError::ProbeTouch));
+    probed.probes.push(ProbeTouch {
+        index: 3,
+        measure: None,
+        target: p(1.0, 0.0, -2.0),
+    });
+    assert_eq!(
+        translate(&probed, [1.0, 0.0, 0.0]),
+        Err(TransformError::ProbeTouch)
+    );
     let mut c_live = contour();
     c_live.moves[4] = c_live.moves[4].with_rotary(30.0);
-    assert_eq!(transform_xy(&c_live, 0.0, 0.0, 10.0, Point2::new(0.0, 0.0)), Err(TransformError::RotaryMove));
+    assert_eq!(
+        transform_xy(&c_live, 0.0, 0.0, 10.0, Point2::new(0.0, 0.0)),
+        Err(TransformError::RotaryMove)
+    );
     let mut threaded = contour();
     threaded.threads.push(ThreadCycle {
         start: p(0.0, 0.0, 0.0),

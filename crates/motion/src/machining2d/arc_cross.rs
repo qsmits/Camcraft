@@ -39,13 +39,20 @@ const MAX_SIDE: f64 = 1024.0;
 pub(super) type Key = (u64, u64, u64, u64, bool);
 
 pub(super) fn key(to: Point2, center: Point2, ccw: bool) -> Key {
-    (to.x.to_bits(), to.y.to_bits(), lattice(center.x).to_bits(), lattice(center.y).to_bits(), ccw)
+    (
+        to.x.to_bits(),
+        to.y.to_bits(),
+        lattice(center.x).to_bits(),
+        lattice(center.y).to_bits(),
+        ccw,
+    )
 }
 
 /// The key of a posted planar XY feed arc.
 fn move_key(m: &Move) -> Option<Key> {
     let a = m.arc?;
-    (m.kind == MoveKind::Feed && a.plane.is_xy() && m.from.z == m.to.z).then(|| key(Point2::new(m.to.x, m.to.y), a.center, a.ccw))
+    (m.kind == MoveKind::Feed && a.plane.is_xy() && m.from.z == m.to.z)
+        .then(|| key(Point2::new(m.to.x, m.to.y), a.center, a.ccw))
 }
 
 /// Every fitted arc's key over the walks.
@@ -97,7 +104,12 @@ fn crosses(p: &Chord, q: &Chord) -> bool {
     }
     let (oa, ob) = (orient(p.a, p.b, q.a), orient(p.a, p.b, q.b));
     let (oc, od) = (orient(q.a, q.b, p.a), orient(q.a, q.b, p.b));
-    oa != 0.0 && ob != 0.0 && oc != 0.0 && od != 0.0 && ((oa > 0.0) != (ob > 0.0)) && ((oc > 0.0) != (od > 0.0))
+    oa != 0.0
+        && ob != 0.0
+        && oc != 0.0
+        && od != 0.0
+        && ((oa > 0.0) != (ob > 0.0))
+        && ((oc > 0.0) != (od > 0.0))
 }
 
 /// The feed chords of `path`: a fitted arc (by key) as its bracket's
@@ -114,7 +126,12 @@ fn chords(path: &Toolpath, keys: &HashSet<Key>, blends: &HashSet<Key>) -> (Vec<C
         let own = move_key(m).filter(|k| keys.contains(k));
         let bracketed = own.and_then(|_| {
             let a = m.arc?;
-            bracket(Point2::new(m.from.x, m.from.y), a.center, a.ccw, Point2::new(m.to.x, m.to.y))
+            bracket(
+                Point2::new(m.from.x, m.from.y),
+                a.center,
+                a.ccw,
+                Point2::new(m.to.x, m.to.y),
+            )
         });
         match bracketed {
             Some((fan, hull)) => {
@@ -127,10 +144,26 @@ fn chords(path: &Toolpath, keys: &HashSet<Key>, blends: &HashSet<Key>) -> (Vec<C
                         touches.len() - 1
                     });
                 for poly in [fan, hull] {
-                    out.extend(poly.windows(2).map(|w| Chord { mv: i, a: w[0], b: w[1], z0, z1, own, touch }));
+                    out.extend(poly.windows(2).map(|w| Chord {
+                        mv: i,
+                        a: w[0],
+                        b: w[1],
+                        z0,
+                        z1,
+                        own,
+                        touch,
+                    }));
                 }
             }
-            None => out.extend(m.chords(ARC_FIT_TOL).into_iter().map(|(a, b)| Chord { mv: i, a, b, z0, z1, own, touch: None })),
+            None => out.extend(m.chords(ARC_FIT_TOL).into_iter().map(|(a, b)| Chord {
+                mv: i,
+                a,
+                b,
+                z0,
+                z1,
+                own,
+                touch: None,
+            })),
         }
     }
     (out, touches)
@@ -142,11 +175,24 @@ fn chords(path: &Toolpath, keys: &HashSet<Key>, blends: &HashSet<Key>) -> (Vec<C
 /// (`blends`, by key) does not cross a chord that only touches the
 /// tangent at one of its ends (`arc_touch`, #2317); no other arc has
 /// that allowance.
-pub(super) fn crossing_arcs(path: &Toolpath, keys: &HashSet<Key>, blends: &HashSet<Key>) -> HashSet<Key> {
+pub(super) fn crossing_arcs(
+    path: &Toolpath,
+    keys: &HashSet<Key>,
+    blends: &HashSet<Key>,
+) -> HashSet<Key> {
     let (cs, touches) = chords(path, keys, blends);
-    let grazes = |c: &Chord, q: &Chord| c.touch.and_then(|t| touches.get(t)).is_some_and(|t| t.grazes(q.a, q.b));
-    let finite = |c: &Chord| c.a.x.is_finite() && c.a.y.is_finite() && c.b.x.is_finite() && c.b.y.is_finite();
-    let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let grazes = |c: &Chord, q: &Chord| {
+        c.touch
+            .and_then(|t| touches.get(t))
+            .is_some_and(|t| t.grazes(q.a, q.b))
+    };
+    let finite = |c: &Chord| {
+        c.a.x.is_finite() && c.a.y.is_finite() && c.b.x.is_finite() && c.b.y.is_finite()
+    };
+    let (mut lo, mut hi) = (
+        Point2::new(f64::INFINITY, f64::INFINITY),
+        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     for c in cs.iter().filter(|c| finite(c)) {
         lo = Point2::new(lo.x.min(c.a.x).min(c.b.x), lo.y.min(c.a.y).min(c.b.y));
         hi = Point2::new(hi.x.max(c.a.x).max(c.b.x), hi.y.max(c.a.y).max(c.b.y));
@@ -156,12 +202,23 @@ pub(super) fn crossing_arcs(path: &Toolpath, keys: &HashSet<Key>, blends: &HashS
         return hit;
     }
     let (w, h) = ((hi.x - lo.x).max(1e-6), (hi.y - lo.y).max(1e-6));
-    let cell = ((w * h / cs.len() as f64).sqrt() * 2.0).max(w / MAX_SIDE).max(h / MAX_SIDE).max(1e-6);
-    let (nx, ny) = ((w / cell).floor() as usize + 1, (h / cell).floor() as usize + 1);
+    let cell = ((w * h / cs.len() as f64).sqrt() * 2.0)
+        .max(w / MAX_SIDE)
+        .max(h / MAX_SIDE)
+        .max(1e-6);
+    let (nx, ny) = (
+        (w / cell).floor() as usize + 1,
+        (h / cell).floor() as usize + 1,
+    );
     let span = |c: &Chord| -> [usize; 4] {
         let ix = |x: f64| (((x - lo.x) / cell).floor().max(0.0) as usize).min(nx - 1);
         let iy = |y: f64| (((y - lo.y) / cell).floor().max(0.0) as usize).min(ny - 1);
-        [ix(c.a.x.min(c.b.x)), ix(c.a.x.max(c.b.x)), iy(c.a.y.min(c.b.y)), iy(c.a.y.max(c.b.y))]
+        [
+            ix(c.a.x.min(c.b.x)),
+            ix(c.a.x.max(c.b.x)),
+            iy(c.a.y.min(c.b.y)),
+            iy(c.a.y.max(c.b.y)),
+        ]
     };
     let mut cells: Vec<Vec<usize>> = vec![Vec::new(); nx.saturating_mul(ny)];
     for (k, c) in cs.iter().enumerate().filter(|(_, c)| finite(c)) {
@@ -184,7 +241,11 @@ pub(super) fn crossing_arcs(path: &Toolpath, keys: &HashSet<Key>, blends: &HashS
         'cells: for y in y0..=y1 {
             for x in x0..=x1 {
                 for &o in cells.get(y * nx + x).map(Vec::as_slice).unwrap_or(&[]) {
-                    if o != k && cs.get(o).is_some_and(|q| crosses(c, q) && !grazes(c, q) && !grazes(q, c)) {
+                    if o != k
+                        && cs
+                            .get(o)
+                            .is_some_and(|q| crosses(c, q) && !grazes(c, q) && !grazes(q, c))
+                    {
                         hit.insert(own);
                         break 'cells;
                     }
@@ -196,7 +257,12 @@ pub(super) fn crossing_arcs(path: &Toolpath, keys: &HashSet<Key>, blends: &HashS
 }
 
 /// Hand every arc of `runs` keyed in `keys` back to its chords.
-pub(super) fn refuse(passes: &[Vec<Point2>], runs: &mut [Vec<Seg>], keys: &HashSet<Key>, tally: &mut ProofTally) {
+pub(super) fn refuse(
+    passes: &[Vec<Point2>],
+    runs: &mut [Vec<Seg>],
+    keys: &HashSet<Key>,
+    tally: &mut ProofTally,
+) {
     for (pass, segs) in passes.iter().zip(runs.iter_mut()) {
         let judged = judge(pass, std::mem::take(segs), |_, group| {
             let cross = group.iter().any(|s| matches!(s, Seg::Arc { center, ccw, to } if keys.contains(&key(*to, *center, *ccw))));
@@ -227,9 +293,15 @@ pub(super) fn post_crossing_free(
 ) -> Toolpath {
     // Each retry starts with the same builder, including its pending
     // opening rapid. A bare cursor loses that clearance-position command.
-    crossing_free_from(|| b.clone(), passes, runs, tally, |bb, runs| {
-        post(bb, Some(runs));
-    })
+    crossing_free_from(
+        || b.clone(),
+        passes,
+        runs,
+        tally,
+        |bb, runs| {
+            post(bb, Some(runs));
+        },
+    )
     .0
 }
 
@@ -279,9 +351,9 @@ fn crossing_free_from(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use super::super::arc_proof::tests::{disc, ring};
     use super::super::arc_proof::fit_proved;
+    use super::super::arc_proof::tests::{disc, ring};
+    use super::*;
 
     /// The crossing law: a ring fitted as arcs, with a straight feed
     /// posted across it at the same plane, gives those arcs up; the same
@@ -296,24 +368,55 @@ mod tests {
         assert!(kept >= 2);
         let post_at = |dz: f64| {
             move |b: &mut PathBuilder, runs: Option<&[Vec<Seg>]>| {
-                let Some(segs) = runs.and_then(|r| r.first()) else { return };
+                let Some(segs) = runs.and_then(|r| r.first()) else {
+                    return;
+                };
                 super::super::arcs::push_segs(b, segs, -1.0, 500.0);
                 b.push(MoveKind::Rapid, Point3::new(-8.0, 0.0, 5.0), None);
-                b.push(MoveKind::Feed, Point3::new(-8.0, 0.0, -1.0 + dz), Some(100.0));
-                b.push(MoveKind::Feed, Point3::new(8.0, 0.0, -1.0 + dz), Some(500.0));
+                b.push(
+                    MoveKind::Feed,
+                    Point3::new(-8.0, 0.0, -1.0 + dz),
+                    Some(100.0),
+                );
+                b.push(
+                    MoveKind::Feed,
+                    Point3::new(8.0, 0.0, -1.0 + dz),
+                    Some(500.0),
+                );
             }
         };
         let b = PathBuilder::approached(Point3::new(6.0, 0.0, -1.0));
         let mut t2 = t;
-        let path = post_crossing_free(b, std::slice::from_ref(&pass), runs.clone(), &mut t2, post_at(0.0));
-        assert_eq!(path.moves[0].kind, MoveKind::Rapid, "a crossing retry keeps the opening rapid");
+        let path = post_crossing_free(
+            b,
+            std::slice::from_ref(&pass),
+            runs.clone(),
+            &mut t2,
+            post_at(0.0),
+        );
+        assert_eq!(
+            path.moves[0].kind,
+            MoveKind::Rapid,
+            "a crossing retry keeps the opening rapid"
+        );
         let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
-        assert!(arcs < kept && t2.crossed >= 1, "arcs {arcs} of {kept}, {t2:?}");
-        assert!(crate::verify::crossed_pairs(&path, 0.01).iter().all(|p| p.iter().all(|&i| path.moves[i].arc.is_none())));
+        assert!(
+            arcs < kept && t2.crossed >= 1,
+            "arcs {arcs} of {kept}, {t2:?}"
+        );
+        assert!(
+            crate::verify::crossed_pairs(&path, 0.01)
+                .iter()
+                .all(|p| p.iter().all(|&i| path.moves[i].arc.is_none()))
+        );
         let b = PathBuilder::new(Point3::new(6.0, 0.0, -1.0));
         let mut t3 = t;
         let path = post_crossing_free(b, &[pass], runs, &mut t3, post_at(1.0));
-        assert_eq!(path.moves.iter().filter(|m| m.arc.is_some()).count(), kept, "{t3:?}");
+        assert_eq!(
+            path.moves.iter().filter(|m| m.arc.is_some()).count(),
+            kept,
+            "{t3:?}"
+        );
         assert_eq!(t3.crossed, 0);
     }
 }

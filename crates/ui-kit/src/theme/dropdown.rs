@@ -64,7 +64,13 @@ impl DropGeom {
 
     /// Anchor `(top_left, width)` for a browser context popup hung under `row_ix`.
     #[must_use]
-    pub fn tree_anchor(&self, pane_rect: Rect, bounds: Rect, row_ix: usize, row_h: f32) -> (Pos2, f32) {
+    pub fn tree_anchor(
+        &self,
+        pane_rect: Rect,
+        bounds: Rect,
+        row_ix: usize,
+        row_h: f32,
+    ) -> (Pos2, f32) {
         let width = self.fit_width(self.menu_width, bounds.width());
         let left = self.fit_left(pane_rect.left(), bounds, width);
         let top = pane_rect.top() + (row_ix + 1) as f32 * row_h + self.gap;

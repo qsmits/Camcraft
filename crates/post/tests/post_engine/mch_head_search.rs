@@ -9,7 +9,9 @@
 use camcraft_post::machine::parse_mch;
 
 fn machine(parts: &str) -> String {
-    format!(r#"{{ "general": {{ "model": "T" }}, "kinematics": {{ "default": {{ "units": {{ "length": "mm" }}, "parts": {parts} }} }} }}"#)
+    format!(
+        r#"{{ "general": {{ "model": "T" }}, "kinematics": {{ "default": {{ "units": {{ "length": "mm" }}, "parts": {parts} }} }} }}"#
+    )
 }
 
 const HEAD: &str = r#"{ "type": "head", "spindle": { "min_speed": 100, "max_speed": 10000 } }"#;

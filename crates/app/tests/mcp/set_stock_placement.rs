@@ -22,7 +22,10 @@ fn call(server: &mut Server, id: i64, name: &str, args: Value) -> Result<Value, 
     let reply = server.handle(&msg).expect("a response");
     let result = &reply["result"];
     if result["isError"] == json!(true) {
-        Err(result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+        Err(result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
     } else {
         Ok(result["structuredContent"].clone())
     }
@@ -36,7 +39,10 @@ fn block_stl(tag: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("block.stl");
     let mut s = String::from("solid block\n");
-    for t in cube(Point3::new(10.0, 5.0, 0.0), Point3::new(50.0, 25.0, 8.0)).facets.iter() {
+    for t in cube(Point3::new(10.0, 5.0, 0.0), Point3::new(50.0, 25.0, 8.0))
+        .facets
+        .iter()
+    {
         s.push_str(" facet normal 0 0 0\n  outer loop\n");
         for p in [t.a, t.b, t.c] {
             s.push_str(&format!("   vertex {} {} {}\n", p.x, p.y, p.z));
@@ -62,30 +68,94 @@ fn near(a: &Value, b: [[f64; 3]; 2]) -> bool {
 fn set_stock_after_fit_stock_keeps_the_fitted_placement() {
     let stl = block_stl("fit");
     let mut s = Server::new();
-    call(&mut s, 1, "import_model", json!({ "path": stl.display().to_string() })).expect("import");
-    let first = call(&mut s, 2, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } })).expect("stock");
+    call(
+        &mut s,
+        1,
+        "import_model",
+        json!({ "path": stl.display().to_string() }),
+    )
+    .expect("import");
+    let first = call(
+        &mut s,
+        2,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } }),
+    )
+    .expect("stock");
     let origin_box = [[-20.0, -10.0, 0.0], [20.0, 10.0, 8.0]];
-    assert!(near(&bounds(&mut s, 3), origin_box), "{}", bounds(&mut s, 3));
+    assert!(
+        near(&bounds(&mut s, 3), origin_box),
+        "{}",
+        bounds(&mut s, 3)
+    );
     let fitted = call(&mut s, 4, "fit_stock", json!({ "margin": 0.0 })).expect("fit");
-    assert_eq!(fitted["stock"], json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } }), "{fitted}");
+    assert_eq!(
+        fitted["stock"],
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } }),
+        "{fitted}"
+    );
     let part_box = [[10.0, 5.0, 0.0], [50.0, 25.0, 8.0]];
-    assert!(near(&bounds(&mut s, 5), part_box), "fit_stock wraps the part: {}", bounds(&mut s, 5));
+    assert!(
+        near(&bounds(&mut s, 5), part_box),
+        "fit_stock wraps the part: {}",
+        bounds(&mut s, 5)
+    );
     // The agent's sequence: the same box restated after the fit.
-    let again = call(&mut s, 6, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } })).expect("stock");
-    assert!(near(&bounds(&mut s, 7), part_box), "set_stock keeps the fitted placement: {again} {}", bounds(&mut s, 7));
+    let again = call(
+        &mut s,
+        6,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } }),
+    )
+    .expect("stock");
+    assert!(
+        near(&bounds(&mut s, 7), part_box),
+        "set_stock keeps the fitted placement: {again} {}",
+        bounds(&mut s, 7)
+    );
     // The reply names the placement used (checked after the geometry, so old code fails on the bug itself).
-    assert_eq!(first["origin"], json!([0.0, 0.0, 0.0]), "no stock yet: the origin, as before: {first}");
+    assert_eq!(
+        first["origin"],
+        json!([0.0, 0.0, 0.0]),
+        "no stock yet: the origin, as before: {first}"
+    );
     assert_eq!(again["origin"], json!([30.0, 15.0, 0.0]), "{again}");
     // A bigger box grows about the same bottom-centre.
-    call(&mut s, 8, "set_stock", json!({ "box": { "dx": 44.0, "dy": 24.0, "dz": 10.0 } })).expect("stock");
-    assert!(near(&bounds(&mut s, 9), [[8.0, 3.0, 0.0], [52.0, 27.0, 10.0]]), "{}", bounds(&mut s, 9));
+    call(
+        &mut s,
+        8,
+        "set_stock",
+        json!({ "box": { "dx": 44.0, "dy": 24.0, "dz": 10.0 } }),
+    )
+    .expect("stock");
+    assert!(
+        near(&bounds(&mut s, 9), [[8.0, 3.0, 0.0], [52.0, 27.0, 10.0]]),
+        "{}",
+        bounds(&mut s, 9)
+    );
     // `origin` places it; one undo puts back the kept placement.
-    let placed = call(&mut s, 10, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 }, "origin": [0.0, 0.0, -2.0] }))
-        .expect("stock at an origin");
+    let placed = call(
+        &mut s,
+        10,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 }, "origin": [0.0, 0.0, -2.0] }),
+    )
+    .expect("stock at an origin");
     assert_eq!(placed["origin"], json!([0.0, 0.0, -2.0]), "{placed}");
-    assert!(near(&bounds(&mut s, 11), [[-20.0, -10.0, -2.0], [20.0, 10.0, 6.0]]), "{}", bounds(&mut s, 11));
+    assert!(
+        near(
+            &bounds(&mut s, 11),
+            [[-20.0, -10.0, -2.0], [20.0, 10.0, 6.0]]
+        ),
+        "{}",
+        bounds(&mut s, 11)
+    );
     call(&mut s, 12, "undo", json!({})).expect("undo");
-    assert!(near(&bounds(&mut s, 13), [[8.0, 3.0, 0.0], [52.0, 27.0, 10.0]]), "{}", bounds(&mut s, 13));
+    assert!(
+        near(&bounds(&mut s, 13), [[8.0, 3.0, 0.0], [52.0, 27.0, 10.0]]),
+        "{}",
+        bounds(&mut s, 13)
+    );
     let _ = std::fs::remove_dir_all(stl.parent().expect("dir"));
 }
 
@@ -93,19 +163,49 @@ fn set_stock_after_fit_stock_keeps_the_fitted_placement() {
 fn origin_is_refused_for_a_stock_from_a_model_and_must_be_three_numbers() {
     let stl = block_stl("refuse");
     let mut s = Server::new();
-    call(&mut s, 1, "import_model", json!({ "path": stl.display().to_string() })).expect("import");
+    call(
+        &mut s,
+        1,
+        "import_model",
+        json!({ "path": stl.display().to_string() }),
+    )
+    .expect("import");
     let job = call(&mut s, 2, "get_job", json!({})).expect("job");
-    let model = job["models"][0]["name"].as_str().unwrap_or("block").to_owned();
-    let err = call(&mut s, 3, "set_stock", json!({ "from_model": model, "origin": [0.0, 0.0, 0.0] })).expect_err("refused");
+    let model = job["models"][0]["name"]
+        .as_str()
+        .unwrap_or("block")
+        .to_owned();
+    let err = call(
+        &mut s,
+        3,
+        "set_stock",
+        json!({ "from_model": model, "origin": [0.0, 0.0, 0.0] }),
+    )
+    .expect_err("refused");
     assert!(err.contains("sits on its model"), "{err}");
-    let short = call(&mut s, 4, "set_stock", json!({ "box": { "dx": 1.0, "dy": 1.0, "dz": 1.0 }, "origin": [0.0, 0.0] }))
-        .expect_err("refused");
+    let short = call(
+        &mut s,
+        4,
+        "set_stock",
+        json!({ "box": { "dx": 1.0, "dy": 1.0, "dz": 1.0 }, "origin": [0.0, 0.0] }),
+    )
+    .expect_err("refused");
     assert!(short.contains("origin"), "{short}");
     // A box after a stock from a model starts at the origin, as before:
     // the model stock's placement point is no bottom-centre.
     call(&mut s, 5, "set_stock", json!({ "from_model": model })).expect("model stock");
-    let boxed = call(&mut s, 6, "set_stock", json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } })).expect("box");
+    let boxed = call(
+        &mut s,
+        6,
+        "set_stock",
+        json!({ "box": { "dx": 40.0, "dy": 20.0, "dz": 8.0 } }),
+    )
+    .expect("box");
     assert_eq!(boxed["origin"], json!([0.0, 0.0, 0.0]), "{boxed}");
-    assert!(near(&bounds(&mut s, 7), [[-20.0, -10.0, 0.0], [20.0, 10.0, 8.0]]), "{}", bounds(&mut s, 7));
+    assert!(
+        near(&bounds(&mut s, 7), [[-20.0, -10.0, 0.0], [20.0, 10.0, 8.0]]),
+        "{}",
+        bounds(&mut s, 7)
+    );
     let _ = std::fs::remove_dir_all(stl.parent().expect("dir"));
 }

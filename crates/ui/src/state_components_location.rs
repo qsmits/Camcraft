@@ -27,20 +27,26 @@ impl State {
             return Err(fail(format!("{} is not an absolute path", dir.display())));
         }
         if !dir.is_dir() {
-            return Err(fail(format!("{} is not a folder that exists", dir.display())));
+            return Err(fail(format!(
+                "{} is not a folder that exists",
+                dir.display()
+            )));
         }
         let target = store::library_path(&dir);
         if target.exists() {
-            store::load(&target).map_err(|e| fail(format!("the library file there is not read: {e}")))?;
+            store::load(&target)
+                .map_err(|e| fail(format!("the library file there is not read: {e}")))?;
         } else {
             // Copy the library in force, so the move loses nothing. The
             // built-ins are not saved; only the user's own entries are.
             let now = self.component_library();
             let mine: Vec<_> = match &now.path {
-                Some(p) => store::load(p).map_err(|e| fail(format!("the current library is not read: {e}")))?,
+                Some(p) => store::load(p)
+                    .map_err(|e| fail(format!("the current library is not read: {e}")))?,
                 None => Vec::new(),
             };
-            store::save(&target, &mine).map_err(|e| fail(format!("the copy is not written: {e}")))?;
+            store::save(&target, &mine)
+                .map_err(|e| fail(format!("the copy is not written: {e}")))?;
         }
         self.component_lib.custom = Some(dir);
         self.reload_component_library();
@@ -73,11 +79,18 @@ mod tests {
         s.component_lib.dir = None;
         s.component_lib.custom = Some(old.clone());
         assert!(s.set_library_location(Some(new.clone())).is_ok());
-        assert!(store::library_path(&new).exists(), "the copy of the old library is written");
+        assert!(
+            store::library_path(&new).exists(),
+            "the copy of the old library is written"
+        );
         assert_eq!(s.component_library().path, Some(store::library_path(&new)));
         let mut again = State::new();
         again.load_prefs_from(cfg);
-        assert_eq!(again.component_library().path, Some(store::library_path(&new)), "restart keeps it");
+        assert_eq!(
+            again.component_library().path,
+            Some(store::library_path(&new)),
+            "restart keeps it"
+        );
     }
 
     #[test]
@@ -88,7 +101,9 @@ mod tests {
         s.component_lib.custom = Some(old.clone());
         let e = s.set_library_location(Some(bad)).expect_err("refused");
         assert!(e.contains("My library location not changed"), "{e}");
-        let e2 = s.set_library_location(Some(old.join("missing"))).expect_err("refused");
+        let e2 = s
+            .set_library_location(Some(old.join("missing")))
+            .expect_err("refused");
         assert!(e2.contains("not a folder that exists"), "{e2}");
         assert_eq!(s.component_lib.custom, Some(old), "the old place stays");
     }

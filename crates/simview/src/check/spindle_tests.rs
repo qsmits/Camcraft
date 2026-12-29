@@ -14,7 +14,10 @@ fn judge_text(tag: &str, text: &str, tools: &str) -> super::report::Report {
 
 /// `judge_text` with the dialect `dialect`.
 fn judge_text_in(dialect: &str, tag: &str, text: &str, tools: &str) -> super::report::Report {
-    let path = std::env::temp_dir().join(format!("camcraft-7966-{dialect}-{tag}-{}.nc", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft-7966-{dialect}-{tag}-{}.nc",
+        std::process::id()
+    ));
     std::fs::write(&path, text).expect("write program");
     let args = vec![
         path.display().to_string(),
@@ -93,12 +96,16 @@ fn a_running_spindle_is_not_a_stopped_cut() {
 /// The spindle lines of a report that name NC line `n`.
 fn spindle_lines(text: &str, n: usize) -> Vec<&str> {
     let needle = format!("line {n}:");
-    text.lines().filter(|l| l.contains("spindle") && l.contains(&needle)).collect()
+    text.lines()
+        .filter(|l| l.contains("spindle") && l.contains(&needle))
+        .collect()
 }
 
 /// The program `CUT` with other cut lines 5 to 8 (the approach, the plunge and the feed).
 fn cut_with(approach: &str, plunge: &str, feed: &str) -> String {
-    format!("G21\nG90 G17 G94 G54 G40 G49 G80\nT1 M6\nG43 H1\n{approach}\nG0 Z2.\n{plunge}\n{feed}\nG0 Z10.\nM30\n")
+    format!(
+        "G21\nG90 G17 G94 G54 G40 G49 G80\nT1 M6\nG43 H1\n{approach}\nG0 Z2.\n{plunge}\n{feed}\nG0 Z10.\nM30\n"
+    )
 }
 
 /// Review of #7979: a cut thinner than the rapid probe's tolerance (one cell, 0.625 mm
@@ -109,7 +116,12 @@ fn assert_never_passes(tag: &str, nc: &str, lines: &[usize], exit: u8) {
     assert!(!text.contains("PASS        spindle"), "{text}");
     for &n in lines {
         let named = spindle_lines(&text, n);
-        assert!(named.iter().any(|l| l.starts_with("FAIL") || l.starts_with("NOT JUDGED")), "line {n}: {text}");
+        assert!(
+            named
+                .iter()
+                .any(|l| l.starts_with("FAIL") || l.starts_with("NOT JUDGED")),
+            "line {n}: {text}"
+        );
     }
     assert_eq!(report.exit_code(), exit, "{text}");
 }
@@ -138,7 +150,12 @@ fn a_cut_below_the_stock_resolution_is_not_judged_on_its_line() {
     let report = judge_text("sliver", &nc, "T1=10:flute=20:holder=40x50");
     let text = report.text();
     assert!(!text.contains("PASS        spindle"), "{text}");
-    assert!(spindle_lines(&text, 8).iter().any(|l| l.starts_with("NOT JUDGED")), "{text}");
+    assert!(
+        spindle_lines(&text, 8)
+            .iter()
+            .any(|l| l.starts_with("NOT JUDGED")),
+        "{text}"
+    );
     assert_eq!(report.exit_code(), EXIT_NOT_JUDGED, "{text}");
 }
 
@@ -158,7 +175,12 @@ fn a_cut_after_a_tool_change_with_no_new_spindle_word_fails() {
     let nc = CUT.replace("T1 M6\n", "S8000 M3\nT1 M6\n");
     let report = judge_text("m6", &nc, "T1=10:flute=20:holder=40x50");
     let text = report.text();
-    assert!(spindle_lines(&text, 9).iter().any(|l| l.starts_with("FAIL")), "{text}");
+    assert!(
+        spindle_lines(&text, 9)
+            .iter()
+            .any(|l| l.starts_with("FAIL")),
+        "{text}"
+    );
     assert_eq!(report.exit_code(), EXIT_FAILED, "{text}");
 }
 
@@ -196,10 +218,20 @@ fn a_haas_tap_with_no_m3_is_not_a_stopped_cut_and_the_cut_after_it_is() {
     let report = judge_text_in("haas", "tap", TAP_THEN_CUT, "T1=6:flute=20:holder=40x50");
     let text = report.text();
     assert!(spindle_lines(&text, 7).is_empty(), "{text}");
-    assert!(spindle_lines(&text, 10).iter().any(|l| l.starts_with("FAIL")), "{text}");
+    assert!(
+        spindle_lines(&text, 10)
+            .iter()
+            .any(|l| l.starts_with("FAIL")),
+        "{text}"
+    );
     assert_eq!(report.exit_code(), EXIT_FAILED, "{text}");
     let fanuc = judge_text("tap", TAP_THEN_CUT, "T1=6:flute=20:holder=40x50").text();
-    assert!(spindle_lines(&fanuc, 7).iter().any(|l| l.starts_with("FAIL")), "{fanuc}");
+    assert!(
+        spindle_lines(&fanuc, 7)
+            .iter()
+            .any(|l| l.starts_with("FAIL")),
+        "{fanuc}"
+    );
 }
 
 /// The pre-review of #8122: a Haas tap with no `S` word, or `S0`, has no speed to start, so
@@ -213,7 +245,12 @@ fn a_haas_tap_with_no_speed_or_a_left_hand_tap_is_a_stopped_cut() {
     for (tag, nc) in [("nos", no_s), ("s0", s0), ("g74", left)] {
         let report = judge_text_in("haas", tag, &nc, "T1=6:flute=20:holder=40x50");
         let text = report.text();
-        assert!(spindle_lines(&text, 7).iter().any(|l| l.starts_with("FAIL")), "{tag}: {text}");
+        assert!(
+            spindle_lines(&text, 7)
+                .iter()
+                .any(|l| l.starts_with("FAIL")),
+            "{tag}: {text}"
+        );
         assert_eq!(report.exit_code(), EXIT_FAILED, "{tag}: {text}");
     }
 }
@@ -234,7 +271,11 @@ fn names(text: &str, kind: &str, check: &str, n: usize) -> bool {
 /// the last sample point.
 #[test]
 fn a_long_arc_with_the_spindle_stopped_is_not_judged_on_its_line() {
-    let nc = cut_with("G0 X23.397 Y-184.698 Z10.", "G0 Z8.", "G3 X-5.084 Y-140.841 Z-2. I236.403 J184.698 F600.");
+    let nc = cut_with(
+        "G0 X23.397 Y-184.698 Z10.",
+        "G0 Z8.",
+        "G3 X-5.084 Y-140.841 Z-2. I236.403 J184.698 F600.",
+    );
     let report = judge_text("longarc", &nc, SMALL);
     let text = report.text();
     assert!(names(&text, "NOT JUDGED", "spindle", 8), "{text}");
@@ -276,7 +317,11 @@ fn a_long_rapid_is_not_judged_for_the_stock_and_the_holder() {
 /// With the spindle running, only the holder law reads the points of a feed.
 #[test]
 fn a_long_feed_is_not_judged_for_the_holder_law() {
-    let nc = cut_with("S8000 M3\nG0 X-30. Y0. Z10.", "G1 Z2. F300.", "G1 X2000. F600.");
+    let nc = cut_with(
+        "S8000 M3\nG0 X-30. Y0. Z10.",
+        "G1 Z2. F300.",
+        "G1 X2000. F600.",
+    );
     let report = judge_text("longfeed", &nc, SMALL);
     let text = report.text();
     assert!(names(&text, "NOT JUDGED", "holder law", 9), "{text}");
@@ -296,7 +341,14 @@ fn a_move_within_the_sample_limit_is_judged_whole() {
     assert!(text.contains("PASS        spindle"), "{text}");
 
     let step = 0.5;
-    let line = |len: f64| Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(len, 0.0, 0.0), None);
+    let line = |len: f64| {
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(len, 0.0, 0.0),
+            None,
+        )
+    };
     assert!(samples(&line(10_000.0), step).1);
     assert!(!samples(&line(10_000.5), step).1);
 }

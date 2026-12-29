@@ -27,7 +27,7 @@
 //! ([`crate::cl::axis_to_angles`]); the pole split is our own. No vendor
 //! material consulted.
 
-use crate::cl::{angles_to_axis, axis_to_angles, Move};
+use crate::cl::{Move, angles_to_axis, axis_to_angles};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
@@ -98,10 +98,22 @@ fn through_pole(m: &Move, a: Point3, b: Point3) -> Option<Vec<Move>> {
         }
         // A turn that starts (ends) on the pole flips its letters there,
         // before (after) any travel.
-        let u = if ta <= SHORT { 0.0 } else if tb <= SHORT { 1.0 } else { ta / t };
+        let u = if ta <= SHORT {
+            0.0
+        } else if tb <= SHORT {
+            1.0
+        } else {
+            ta / t
+        };
         let (u0, u1) = ((u - SHORT / t).max(0.0), (u + SHORT / t).min(1.0));
         let (g1, g2) = (slerp(a, b, u0), slerp(a, b, u1));
-        let tip = if u == 0.0 { m.from } else if u == 1.0 { m.to } else { lerp(m.from, m.to, u) };
+        let tip = if u == 0.0 {
+            m.from
+        } else if u == 1.0 {
+            m.to
+        } else {
+            lerp(m.from, m.to, u)
+        };
         let piece = |from: Point3, to: Point3, pose: Point3| {
             let mut p = *m;
             (p.from, p.to, p.axis) = (from, to, Some([pose.x, pose.y, pose.z]));
@@ -126,10 +138,17 @@ fn through_pole(m: &Move, a: Point3, b: Point3) -> Option<Vec<Move>> {
 
 /// Does the letters' walk from `a` to `b` stand on their great circle?
 fn on_circle(a: Point3, b: Point3) -> bool {
-    let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
+    let (la, lb) = (
+        axis_to_angles([a.x, a.y, a.z]),
+        axis_to_angles([b.x, b.y, b.z]),
+    );
     (1..PROBES).all(|k| {
         let u = k as f64 / PROBES as f64;
-        let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, la[2] + (lb[2] - la[2]) * u];
+        let l = [
+            la[0] + (lb[0] - la[0]) * u,
+            la[1] + (lb[1] - la[1]) * u,
+            la[2] + (lb[2] - la[2]) * u,
+        ];
         angles_to_axis(l).is_some_and(|w| angle(p3(w), slerp(a, b, u)) <= ON_CIRCLE)
     })
 }
@@ -139,7 +158,11 @@ fn on_circle(a: Point3, b: Point3) -> bool {
 fn angle(a: Point3, b: Point3) -> f64 {
     let c = a.cross(b);
     let t = c.dot(c).sqrt().atan2(a.dot(b));
-    if t.is_finite() { t } else { std::f64::consts::PI }
+    if t.is_finite() {
+        t
+    } else {
+        std::f64::consts::PI
+    }
 }
 
 #[cfg(test)]

@@ -21,8 +21,7 @@ pub enum FeedStart {
 pub const FEED_START_REFUSAL: &str = "entry refused: the feed-start height";
 
 /// The door refusal of a feed-start value that is not a usable number.
-pub const FEED_START_VALUE_REFUSAL: &str =
-    "the feed-start height must be a finite offset of zero or more above the material, or a finite absolute Z";
+pub const FEED_START_VALUE_REFUSAL: &str = "the feed-start height must be a finite offset of zero or more above the material, or a finite absolute Z";
 
 /// The largest offset or absolute Z magnitude (mm) the door takes.
 const LIMIT: f64 = 100_000.0;
@@ -35,7 +34,11 @@ impl FeedStart {
             FeedStart::AboveMaterial(h) => h.is_finite() && (0.0..=LIMIT).contains(&h),
             FeedStart::AbsoluteZ(z) => z.is_finite() && z.abs() <= LIMIT,
         };
-        if ok { Ok(()) } else { Err(FEED_START_VALUE_REFUSAL) }
+        if ok {
+            Ok(())
+        } else {
+            Err(FEED_START_VALUE_REFUSAL)
+        }
     }
 
     /// The stated height over `mat_top`, or `None` for [`FeedStart::Auto`].
@@ -54,10 +57,17 @@ impl FeedStart {
     /// earlier path); a stated height is taken as stated - above the tool,
     /// the caller feeds the whole descent. `Err` refuses a stated height
     /// under the material.
-    pub fn rapid_stop(self, plunge_height: f64, mat_top: f64, hop_z: f64) -> Result<Option<f64>, String> {
+    pub fn rapid_stop(
+        self,
+        plunge_height: f64,
+        mat_top: f64,
+        hop_z: f64,
+    ) -> Result<Option<f64>, String> {
         match self.stated(mat_top) {
             Some(z) => Self::under_material(z, mat_top).map_or(Ok(Some(z)), Err),
-            None => Ok((plunge_height > 0.0).then(|| (mat_top + plunge_height).min(hop_z.max(mat_top)))),
+            None => Ok(
+                (plunge_height > 0.0).then(|| (mat_top + plunge_height).min(hop_z.max(mat_top)))
+            ),
         }
     }
 

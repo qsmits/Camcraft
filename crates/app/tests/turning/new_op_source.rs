@@ -24,24 +24,31 @@
 
 use camcraft_app::commands::{History, ImportModel};
 use camcraft_app::geometry::Mesh;
-use camcraft_app::mcp::{answer_live_with, LiveGate, LiveOptions};
+use camcraft_app::mcp::{LiveGate, LiveOptions, answer_live_with};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-new-op-source-{tag}-{}", std::process::id()));
+    p.push(format!(
+        "camcraft-new-op-source-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
 }
 
 fn repo(rel: &str) -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel).display().to_string()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
+        .display()
+        .to_string()
 }
 
 /// A turned body as ASCII STL: the meridian `rz` (radius, z), from the
@@ -57,7 +64,10 @@ fn write_revolved_stl(path: &Path, rz: &[(f64, f64)]) {
     for w in rz.windows(2) {
         let (a, b) = (w[0], w[1]);
         for j in 0..n {
-            for t in [[p(j, a), p(j + 1, a), p(j + 1, b)], [p(j, a), p(j + 1, b), p(j, b)]] {
+            for t in [
+                [p(j, a), p(j + 1, a), p(j + 1, b)],
+                [p(j, a), p(j + 1, b), p(j, b)],
+            ] {
                 if t[0] == t[1] || t[1] == t[2] || t[0] == t[2] {
                     continue;
                 }
@@ -75,7 +85,14 @@ fn write_revolved_stl(path: &Path, rz: &[(f64, f64)]) {
 
 /// The issue's part: d 40 from Z 0 to the shoulder at Z 20, d 30 above
 /// it to Z 40.
-const SHOULDERED: [(f64, f64); 6] = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (15.0, 20.0), (15.0, 40.0), (0.0, 40.0)];
+const SHOULDERED: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (20.0, 0.0),
+    (20.0, 20.0),
+    (15.0, 20.0),
+    (15.0, 40.0),
+    (0.0, 40.0),
+];
 
 struct Doc {
     world: World,
@@ -85,7 +102,11 @@ struct Doc {
 
 impl Doc {
     fn new() -> Self {
-        Self { world: new_world(), history: History::default(), next: 1 }
+        Self {
+            world: new_world(),
+            history: History::default(),
+            next: 1,
+        }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -96,13 +117,24 @@ impl Doc {
         .to_string();
         // Each call is the one the user allowed in the window (the live
         // gate holds `load_machine` and `post` for that).
-        let options = LiveOptions { gate: LiveGate::allow_once(name, args), ..LiveOptions::default() };
+        let options = LiveOptions {
+            gate: LiveGate::allow_once(name, args),
+            ..LiveOptions::default()
+        };
         let answer = answer_live_with(&self.world, &mut self.history, None, &line, &options);
-        let reply: Value = serde_json::from_str(&answer.reply.expect("a tools/call gets a reply")).expect("JSON");
+        let reply: Value =
+            serde_json::from_str(&answer.reply.expect("a tools/call gets a reply")).expect("JSON");
         let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
+        assert!(
+            result.is_object(),
+            "tools/call answers with a result: {reply}"
+        );
         let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
+        let body = if is_err {
+            result["content"][0]["text"].clone()
+        } else {
+            result["structuredContent"].clone()
+        };
         (is_err, body)
     }
 
@@ -114,7 +146,9 @@ impl Doc {
 
     fn src_of(&self, op: &str) -> SrcRef {
         let e = model::find_by_name(&self.world, op).expect("the operation by name");
-        model::operation_of(&self.world, &e).expect("an operation").src
+        model::operation_of(&self.world, &e)
+            .expect("an operation")
+            .src
     }
 }
 
@@ -122,18 +156,30 @@ impl Doc {
 /// along X by `dx`), the issue's stock (d 44, Z -2..42) and the insert.
 fn lathe_doc(dir: &Path, parts: &[(&str, f64)]) -> Doc {
     let mut d = Doc::new();
-    d.ok("load_machine", json!({ "path": repo("assets/machines/lathe.mch") }));
+    d.ok(
+        "load_machine",
+        json!({ "path": repo("assets/machines/lathe.mch") }),
+    );
     // #8606: verify judges the post of the document too.
-    d.ok("select_post", json!({ "post": repo("assets/posts/fanuc-lathe.cps") }));
+    d.ok(
+        "select_post",
+        json!({ "post": repo("assets/posts/fanuc-lathe.cps") }),
+    );
     for (name, dx) in parts {
         let stl = dir.join(format!("{name}.stl"));
         write_revolved_stl(&stl, &SHOULDERED);
         d.ok("import_model", json!({ "path": stl.display().to_string() }));
         if *dx != 0.0 {
-            d.ok("move_model", json!({ "name": name, "position": [dx, 0.0, 0.0] }));
+            d.ok(
+                "move_model",
+                json!({ "name": name, "position": [dx, 0.0, 0.0] }),
+            );
         }
     }
-    d.ok("set_stock", json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }));
+    d.ok(
+        "set_stock",
+        json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }),
+    );
     d.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
     d
 }
@@ -142,17 +188,38 @@ fn lathe_doc(dir: &Path, parts: &[(&str, f64)]) -> Doc {
 fn a_new_facing_takes_the_one_part_as_its_source_and_posts() {
     let dir = tmp_dir("one-part");
     let mut d = lathe_doc(&dir, &[("bar", 0.0)]);
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
-    assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "the one part is the new Facing's source");
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }),
+    );
+    assert_eq!(
+        d.src_of("F1"),
+        SrcRef::Entity("bar".into()),
+        "the one part is the new Facing's source"
+    );
 
     let generated = d.ok("generate", json!({ "name": "F1" }));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert_eq!(
+        generated["generated"][0]["status"],
+        json!("ok"),
+        "{generated}"
+    );
     let ver = d.ok("verify", json!({}));
-    assert_eq!(ver["findings"], json!([]), "no finish-envelope gouge on the part's face: {ver}");
+    assert_eq!(
+        ver["findings"],
+        json!([]),
+        "no finish-envelope gouge on the part's face: {ver}"
+    );
     assert_eq!(ver["ok"], json!(true), "{ver}");
     let nc = dir.join("f1.nc");
-    d.ok("post", json!({ "post": repo("assets/posts/fanuc-lathe.cps"), "output": nc.display().to_string() }));
-    assert!(std::fs::read_to_string(&nc).is_ok_and(|t| t.contains("G01")), "the Facing posts");
+    d.ok(
+        "post",
+        json!({ "post": repo("assets/posts/fanuc-lathe.cps"), "output": nc.display().to_string() }),
+    );
+    assert!(
+        std::fs::read_to_string(&nc).is_ok_and(|t| t.contains("G01")),
+        "the Facing posts"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -160,16 +227,32 @@ fn a_new_facing_takes_the_one_part_as_its_source_and_posts() {
 fn every_new_turning_kind_takes_the_one_part_but_a_lathe_drill_keeps_the_stock() {
     let dir = tmp_dir("kinds");
     let mut d = lathe_doc(&dir, &[("bar", 0.0)]);
-    let body = d.ok("add_operation", json!({ "kind": "profile_rough", "tool": "TN-1600-0R8" }));
-    let name = body["operation"].as_str().expect("the operation's name").to_owned();
-    assert_eq!(d.src_of(&name), SrcRef::Entity("bar".into()), "Profile Rough cuts to the part, not along the raw bar");
+    let body = d.ok(
+        "add_operation",
+        json!({ "kind": "profile_rough", "tool": "TN-1600-0R8" }),
+    );
+    let name = body["operation"]
+        .as_str()
+        .expect("the operation's name")
+        .to_owned();
+    assert_eq!(
+        d.src_of(&name),
+        SrcRef::Entity("bar".into()),
+        "Profile Rough cuts to the part, not along the raw bar"
+    );
     // A named source still wins over the seed.
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F2", "source": "stock" }));
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F2", "source": "stock" }),
+    );
     assert_eq!(d.src_of("F2"), SrcRef::Stock, "a stated source is kept");
     // A lathe Drill is admitted on the lathe but is no turning kind: the
     // seed leaves its source as it was.
     d.ok("add_tool", json!({ "catalog": "DR-0600" }));
-    d.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0600", "name": "D1" }));
+    d.ok(
+        "add_operation",
+        json!({ "kind": "drill", "tool": "DR-0600", "name": "D1" }),
+    );
     assert_eq!(d.src_of("D1"), SrcRef::Stock, "a Drill keeps the stock");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -178,13 +261,27 @@ fn every_new_turning_kind_takes_the_one_part_but_a_lathe_drill_keeps_the_stock()
 fn with_no_part_or_two_parts_a_new_facing_keeps_the_stock() {
     let none = tmp_dir("no-part");
     let mut d = lathe_doc(&none, &[]);
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
-    assert_eq!(d.src_of("F1"), SrcRef::Stock, "no part: the stock stays the source");
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }),
+    );
+    assert_eq!(
+        d.src_of("F1"),
+        SrcRef::Stock,
+        "no part: the stock stays the source"
+    );
 
     let two = tmp_dir("two-parts");
     let mut d = lathe_doc(&two, &[("bar", 0.0), ("bar2", 100.0)]);
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
-    assert_eq!(d.src_of("F1"), SrcRef::Stock, "two parts: no one part to take, the stock stays");
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }),
+    );
+    assert_eq!(
+        d.src_of("F1"),
+        SrcRef::Stock,
+        "two parts: no one part to take, the stock stays"
+    );
     let _ = std::fs::remove_dir_all(&none);
     let _ = std::fs::remove_dir_all(&two);
 }
@@ -196,18 +293,34 @@ fn a_blank_marked_raw_stock_only_is_no_part() {
     // the finished bar.
     let dir = tmp_dir("blank");
     let mut d = Doc::new();
-    d.ok("load_machine", json!({ "path": repo("assets/machines/lathe.mch") }));
+    d.ok(
+        "load_machine",
+        json!({ "path": repo("assets/machines/lathe.mch") }),
+    );
     let blank = dir.join("blank.stl");
-    write_revolved_stl(&blank, &[(0.0, -2.0), (22.0, -2.0), (22.0, 42.0), (0.0, 42.0)]);
-    d.ok("import_model", json!({ "path": blank.display().to_string() }));
+    write_revolved_stl(
+        &blank,
+        &[(0.0, -2.0), (22.0, -2.0), (22.0, 42.0), (0.0, 42.0)],
+    );
+    d.ok(
+        "import_model",
+        json!({ "path": blank.display().to_string() }),
+    );
     let bar = dir.join("bar.stl");
     write_revolved_stl(&bar, &SHOULDERED);
     d.ok("import_model", json!({ "path": bar.display().to_string() }));
     d.ok("set_stock", json!({ "from_model": "blank" }));
     d.ok("set_raw_stock_only", json!({ "on": true }));
     d.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
-    assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "the blank is stock, the bar is the one part");
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }),
+    );
+    assert_eq!(
+        d.src_of("F1"),
+        SrcRef::Entity("bar".into()),
+        "the blank is stock, the bar is the one part"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -219,11 +332,21 @@ fn a_chuck_jaw_fixture_beside_the_bar_is_no_part() {
     let dir = tmp_dir("fixture");
     let mut d = lathe_doc(&dir, &[("bar", 0.0)]);
     let jaw = dir.join("jaw.stl");
-    write_revolved_stl(&jaw, &[(0.0, -30.0), (40.0, -30.0), (40.0, -5.0), (0.0, -5.0)]);
+    write_revolved_stl(
+        &jaw,
+        &[(0.0, -30.0), (40.0, -30.0), (40.0, -5.0), (0.0, -5.0)],
+    );
     d.ok("import_model", json!({ "path": jaw.display().to_string() }));
     d.ok("add_fixture", json!({ "model": "jaw" }));
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
-    assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "the jaw is workholding, the bar is the one part");
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }),
+    );
+    assert_eq!(
+        d.src_of("F1"),
+        SrcRef::Entity("bar".into()),
+        "the jaw is workholding, the bar is the one part"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -233,9 +356,20 @@ fn a_model_with_no_facets_is_no_part() {
     // review): beside the bar it does not make a second part.
     let dir = tmp_dir("empty");
     let mut d = lathe_doc(&dir, &[("bar", 0.0)]);
-    d.history.execute(&d.world, ImportModel::from_mesh("empty", Mesh::default()));
-    assert!(model::find_by_name(&d.world, "empty").is_some(), "the empty model is in the document");
-    d.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }));
-    assert_eq!(d.src_of("F1"), SrcRef::Entity("bar".into()), "an empty model is no part, the bar is the one part");
+    d.history
+        .execute(&d.world, ImportModel::from_mesh("empty", Mesh::default()));
+    assert!(
+        model::find_by_name(&d.world, "empty").is_some(),
+        "the empty model is in the document"
+    );
+    d.ok(
+        "add_operation",
+        json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1" }),
+    );
+    assert_eq!(
+        d.src_of("F1"),
+        SrcRef::Entity("bar".into()),
+        "an empty model is no part, the bar is the one part"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

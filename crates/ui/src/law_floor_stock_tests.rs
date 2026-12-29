@@ -44,7 +44,11 @@ fn contour(clearance_z: Height) -> OpParams {
 fn state_with(name: &str, params: OpParams) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+        shape: StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 20.0,
+        },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -54,22 +58,31 @@ fn state_with(name: &str, params: OpParams) -> State {
         .find(|(n, _)| *n == "EM-0400-2FL")
         .map(|(_, t)| t)
         .expect("catalog entry");
-    state
-        .history
-        .execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
+    state.history.execute(
+        &state.world,
+        AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
+    );
     state.history.execute(
         &state.world,
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
     );
     state.history.execute(
         &state.world,
-        CreateOperation::new(&state.world, name, "EM-0400-2FL", SrcRef::Stock, params.clone())
-            .expect("operation"),
+        CreateOperation::new(
+            &state.world,
+            name,
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            params.clone(),
+        )
+        .expect("operation"),
     );
     state.op_ui.name = name.into();
     state.op_ui.tool = "EM-0400-2FL".into();
     state.op_ui.params = params;
-    state.pending.push_back(CommandKind::Select(Some(name.into())));
+    state
+        .pending
+        .push_back(CommandKind::Select(Some(name.into())));
     state.drain_actions();
     state
 }
@@ -77,15 +90,30 @@ fn state_with(name: &str, params: OpParams) -> State {
 #[test]
 fn floor_stock_is_explained_on_the_effective_bottom_plane() {
     let mut params = contour(Height::fixed(25.0));
-    let OpParams::Contour { bottom_z, floor_stock, .. } = &mut params else {
+    let OpParams::Contour {
+        bottom_z,
+        floor_stock,
+        ..
+    } = &mut params
+    else {
         panic!("contour");
     };
     *bottom_z = Height::of(HeightReference::TopOfStock, -15.0);
     *floor_stock = 1.0;
     let state = state_with("C1", params);
-    let cut = height_planes(&state).into_iter().find(|p| p.name == "Bottom").expect("bottom plane");
+    let cut = height_planes(&state)
+        .into_iter()
+        .find(|p| p.name == "Bottom")
+        .expect("bottom plane");
     assert_eq!(cut.z, 6.0);
     let rows = crate::egui_app::heights_key::rows(&state);
-    let row = rows.iter().find(|row| row.name == "Bottom").expect("bottom row");
-    assert!(row.value.contains("Z +6.000 mm") && row.value.contains("Floor stock +1.00"), "{}", row.value);
+    let row = rows
+        .iter()
+        .find(|row| row.name == "Bottom")
+        .expect("bottom row");
+    assert!(
+        row.value.contains("Z +6.000 mm") && row.value.contains("Floor stock +1.00"),
+        "{}",
+        row.value
+    );
 }

@@ -14,15 +14,24 @@
 use egui::Ui;
 
 use camcraft_app::links::{Approach, Compensation, FeedStart};
-use camcraft_app::operation::{AutoField, OpType, SeedInputs, auto_seed};
 use camcraft_app::machining2d::{Lead, PassStart};
 use camcraft_app::machining3d::Entry3D;
+use camcraft_app::operation::{AutoField, OpType, SeedInputs, auto_seed};
 use camcraft_app::units::Unit;
 
 use super::fields::{combo, num, num_feed, num_unit};
-use super::layout::{auto_opt, auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
+use super::layout::{
+    auto_opt, auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint,
+};
 
-const LEAD_OUTS: [&str; 6] = ["Same as lead-in", "None", "Linear", "Arc", "Tangential", "Perpendicular"];
+const LEAD_OUTS: [&str; 6] = [
+    "Same as lead-in",
+    "None",
+    "Linear",
+    "Arc",
+    "Tangential",
+    "Perpendicular",
+];
 const COMPS: [&str; 3] = ["In computer", "In control (G41/G42)", "Wear (G41/G42)"];
 
 /// The entry arm's own numbers (`arm` - the first entry, or the level
@@ -36,26 +45,91 @@ pub(super) fn arm_fields(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach) {
 pub(super) fn arm_fields_as(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach, ramp_auto: &str) {
     match arm {
         Entry3D::Ramp => {
-            auto_value(ui, "Ramp angle", "Auto", &mut a.ramp_angle, ramp_auto, 3.0, |ui, v| {
-                num_unit(ui, v, "°");
-            });
-            hint(ui, "set an angle and the ramp zig-zags along the first cut, never steeper");
-            auto_value(ui, "Max ramp leg", "No limit", &mut a.ramp_max_len, "no limit", 10.0, |ui, v| num(ui, u, v));
+            auto_value(
+                ui,
+                "Ramp angle",
+                "Auto",
+                &mut a.ramp_angle,
+                ramp_auto,
+                3.0,
+                |ui, v| {
+                    num_unit(ui, v, "°");
+                },
+            );
+            hint(
+                ui,
+                "set an angle and the ramp zig-zags along the first cut, never steeper",
+            );
+            auto_value(
+                ui,
+                "Max ramp leg",
+                "No limit",
+                &mut a.ramp_max_len,
+                "no limit",
+                10.0,
+                |ui, v| num(ui, u, v),
+            );
             check_row(ui, "Ramp from the top every level", &mut a.ramp_to_depth);
         }
         Entry3D::Helix => {
-            auto_value(ui, "Minimum radius", "Auto", &mut a.helix_min_radius, "set radius only", 0.5, |ui, v| {
-                num(ui, u, v);
-            });
-            auto_value(ui, "Helix pitch", "Auto", &mut a.helix_pitch, "1 turn / helix Ø", 1.0, |ui, v| num(ui, u, v));
-            auto_value(ui, "Helix angle", "Auto", &mut a.helix_angle, "by pitch", 2.0, |ui, v| num_unit(ui, v, "°"));
+            auto_value(
+                ui,
+                "Minimum radius",
+                "Auto",
+                &mut a.helix_min_radius,
+                "set radius only",
+                0.5,
+                |ui, v| {
+                    num(ui, u, v);
+                },
+            );
+            auto_value(
+                ui,
+                "Helix pitch",
+                "Auto",
+                &mut a.helix_pitch,
+                "1 turn / helix Ø",
+                1.0,
+                |ui, v| num(ui, u, v),
+            );
+            auto_value(
+                ui,
+                "Helix angle",
+                "Auto",
+                &mut a.helix_angle,
+                "by pitch",
+                2.0,
+                |ui, v| num_unit(ui, v, "°"),
+            );
             check_row(ui, "Clockwise (G2)", &mut a.helix_cw);
-            consequence(ui, "where the helix cannot fit, a ramp and then a plunge stand in");
+            consequence(
+                ui,
+                "where the helix cannot fit, a ramp and then a plunge stand in",
+            );
         }
         Entry3D::Arc => {
-            auto_value(ui, "Arc radius", "Auto", &mut a.arc_radius, "tool Ø", 3.0, |ui, v| num(ui, u, v));
-            auto_value(ui, "Arc sweep", "Auto", &mut a.arc_sweep, "covers the drop", 90.0, |ui, v| num_unit(ui, v, "°"));
-            hint(ui, "a shorter sweep covers less of the drop; the rest feeds straight down at the arc's start");
+            auto_value(
+                ui,
+                "Arc radius",
+                "Auto",
+                &mut a.arc_radius,
+                "tool Ø",
+                3.0,
+                |ui, v| num(ui, u, v),
+            );
+            auto_value(
+                ui,
+                "Arc sweep",
+                "Auto",
+                &mut a.arc_sweep,
+                "covers the drop",
+                90.0,
+                |ui, v| num_unit(ui, v, "°"),
+            );
+            hint(
+                ui,
+                "a shorter sweep covers less of the drop; the rest feeds straight down at the arc's start",
+            );
             consequence(ui, "where the arc cannot fit, a plunge stands in");
         }
         Entry3D::Plunge => {}
@@ -71,9 +145,28 @@ pub(super) fn pocket_arc_group(ui: &mut Ui, u: Unit, entry: Entry3D, a: &mut App
         return;
     }
     group(ui, "Horizontal arc entry", Some(&mut a.arc_xy), |ui| {
-        auto_value(ui, "Arc radius", "Auto", &mut a.arc_radius, "tool Ø", 3.0, |ui, v| num(ui, u, v));
-        auto_value(ui, "Arc sweep", "Auto", &mut a.arc_sweep, "90°", 90.0, |ui, v| num_unit(ui, v, "°"));
-        consequence(ui, "the arc stays inside the pocket - shrunk where it cannot fit, then left out, named in the status");
+        auto_value(
+            ui,
+            "Arc radius",
+            "Auto",
+            &mut a.arc_radius,
+            "tool Ø",
+            3.0,
+            |ui, v| num(ui, u, v),
+        );
+        auto_value(
+            ui,
+            "Arc sweep",
+            "Auto",
+            &mut a.arc_sweep,
+            "90°",
+            90.0,
+            |ui, v| num_unit(ui, v, "°"),
+        );
+        consequence(
+            ui,
+            "the arc stays inside the pocket - shrunk where it cannot fit, then left out, named in the status",
+        );
     });
 }
 
@@ -82,9 +175,12 @@ pub(super) fn pocket_arc_group(ui: &mut Ui, u: Unit, entry: Entry3D, a: &mut App
 pub(super) fn plunge_group(ui: &mut Ui, u: Unit, a: &mut Approach) {
     let mut on = a.plunge_height > 0.0;
     let g = group(ui, "Plunge", Some(&mut on), |ui| {
-        prop_row_hint(ui, "Height above material", "rapid down to this height over the material, feed only the rest", |ui| {
-            num(ui, u, &mut a.plunge_height)
-        });
+        prop_row_hint(
+            ui,
+            "Height above material",
+            "rapid down to this height over the material, feed only the rest",
+            |ui| num(ui, u, &mut a.plunge_height),
+        );
     });
     if g.toggled {
         a.plunge_height = if on { 2.0 } else { 0.0 };
@@ -108,9 +204,19 @@ pub(super) fn feed_start_group(ui: &mut Ui, u: Unit, tag: &str, a: &mut Approach
             FeedStart::AboveMaterial(v) => (1, v),
             FeedStart::AbsoluteZ(v) => (2, v),
         };
-        prop_row_hint(ui, FEED_START_LABEL, "where a plunge changes from rapid to feed", |ui| {
-            combo(ui, &format!("{tag}_feed_start"), &mut idx, &FEED_START_MODES)
-        });
+        prop_row_hint(
+            ui,
+            FEED_START_LABEL,
+            "where a plunge changes from rapid to feed",
+            |ui| {
+                combo(
+                    ui,
+                    &format!("{tag}_feed_start"),
+                    &mut idx,
+                    &FEED_START_MODES,
+                )
+            },
+        );
         a.feed_start = match idx {
             1 => FeedStart::AboveMaterial(v),
             2 => FeedStart::AbsoluteZ(v),
@@ -118,10 +224,15 @@ pub(super) fn feed_start_group(ui: &mut Ui, u: Unit, tag: &str, a: &mut Approach
         };
         match &mut a.feed_start {
             FeedStart::Auto => consequence(ui, "the Plunge height decides"),
-            FeedStart::AboveMaterial(v) => prop_row(ui, "Height above material", |ui| num(ui, u, v)),
+            FeedStart::AboveMaterial(v) => {
+                prop_row(ui, "Height above material", |ui| num(ui, u, v))
+            }
             FeedStart::AbsoluteZ(v) => {
                 prop_row(ui, "Z", |ui| num(ui, u, v));
-                consequence(ui, "a Z under the material top is refused when the path is made");
+                consequence(
+                    ui,
+                    "a Z under the material top is refused when the path is made",
+                );
             }
         }
     });
@@ -131,8 +242,7 @@ pub(super) fn feed_start_group(ui: &mut Ui, u: Unit, tag: &str, a: &mut Approach
 pub(crate) const APPROACH_DISTANCE_LABEL: &str = "Approach distance";
 
 /// The row's hover text (#3745).
-pub(crate) const APPROACH_DISTANCE_HINT: &str =
-    "how far outside the stock edge the tool goes down to the cut depth, in air, before it moves in to the first cut";
+pub(crate) const APPROACH_DISTANCE_HINT: &str = "how far outside the stock edge the tool goes down to the cut depth, in air, before it moves in to the first cut";
 
 /// Where the entry of an Inside or Outside pass starts (#3745): a
 /// distance outside the stock edge. Auto keeps the kind's own entry, so
@@ -142,7 +252,9 @@ pub(super) fn approach_distance_group(ui: &mut Ui, u: Unit, start: PassStart, a:
         return;
     }
     group(ui, "Approach", None, |ui| {
-        prop_row_hint(ui, APPROACH_DISTANCE_LABEL, APPROACH_DISTANCE_HINT, |ui| num(ui, u, &mut a.approach_distance));
+        prop_row_hint(ui, APPROACH_DISTANCE_LABEL, APPROACH_DISTANCE_HINT, |ui| {
+            num(ui, u, &mut a.approach_distance)
+        });
     });
 }
 
@@ -154,15 +266,44 @@ pub(crate) const RETRACT_FEED_LABEL: &str = "Retract feed";
 /// that do not.
 pub(super) fn feeds_group(ui: &mut Ui, u: Unit, a: &mut Approach, retract_kind: Option<OpType>) {
     group(ui, "Entry feeds", None, |ui| {
-        auto_value(ui, "Ramp / helix / arc feed", "Auto", &mut a.ramp_feed, "cutting feed", 300.0, |ui, v| {
-            num_feed(ui, u, v);
-        });
-        auto_value(ui, "Entry plunge feed", "Auto", &mut a.plunge_feed, "plunge feed", 150.0, |ui, v| num_feed(ui, u, v));
+        auto_value(
+            ui,
+            "Ramp / helix / arc feed",
+            "Auto",
+            &mut a.ramp_feed,
+            "cutting feed",
+            300.0,
+            |ui, v| {
+                num_feed(ui, u, v);
+            },
+        );
+        auto_value(
+            ui,
+            "Entry plunge feed",
+            "Auto",
+            &mut a.plunge_feed,
+            "plunge feed",
+            150.0,
+            |ui, v| num_feed(ui, u, v),
+        );
         if let Some(kind) = retract_kind {
-            auto_opt(ui, RETRACT_FEED_LABEL, "Rapid", &mut a.retract_feed, "rapid", auto_seed(kind, AutoField::RetractFeed, SeedInputs::new()), |ui, v| num_feed(ui, u, v));
-            hint(ui, "vertical lift feeds to the level's switch height, then rapids");
+            auto_opt(
+                ui,
+                RETRACT_FEED_LABEL,
+                "Rapid",
+                &mut a.retract_feed,
+                "rapid",
+                auto_seed(kind, AutoField::RetractFeed, SeedInputs::new()),
+                |ui, v| num_feed(ui, u, v),
+            );
+            hint(
+                ui,
+                "vertical lift feeds to the level's switch height, then rapids",
+            );
         }
-        prop_row(ui, "Lead-in feed", |ui| num_unit(ui, &mut a.lead_feed_pct, "%"));
+        prop_row(ui, "Lead-in feed", |ui| {
+            num_unit(ui, &mut a.lead_feed_pct, "%")
+        });
         hint(ui, "a share of the cutting feed");
     });
 }
@@ -193,8 +334,7 @@ pub(super) fn engagement_group(ui: &mut Ui, a: &mut Approach) {
 }
 
 /// What the entry Engagement limit does and does not change (#1512).
-pub(super) const ENGAGEMENT_SCOPE: &str =
-    "entry feeds only: the path keeps its shape - the side load of the passes is Stepover or Optimal load on Passes";
+pub(super) const ENGAGEMENT_SCOPE: &str = "entry feeds only: the path keeps its shape - the side load of the passes is Stepover or Optimal load on Passes";
 
 fn lead_idx(l: Option<Lead>) -> usize {
     match l {
@@ -217,9 +357,12 @@ pub(super) fn contour_leads_editor(
     group(ui, "Lead out", None, |ui| {
         let mut i = lead_idx(a.lead_out);
         let before = i;
-        prop_row_hint(ui, "Type", "every lead and extension stays in the legal room - shrunk, then refused by name", |ui| {
-            combo(ui, "c_lead_out", &mut i, &LEAD_OUTS)
-        });
+        prop_row_hint(
+            ui,
+            "Type",
+            "every lead and extension stays in the legal room - shrunk, then refused by name",
+            |ui| combo(ui, "c_lead_out", &mut i, &LEAD_OUTS),
+        );
         if i != before {
             a.lead_out = match i {
                 1 => Some(Lead::None),
@@ -243,8 +386,12 @@ pub(super) fn contour_leads_editor(
     group(ui, "Extensions", None, |ui| {
         prop_row(ui, "Before lead-in", |ui| num(ui, u, &mut a.ext_in));
         prop_row(ui, "After lead-out", |ui| num(ui, u, &mut a.ext_out));
-        prop_row(ui, "Vertical lead-in height", |ui| num(ui, u, &mut a.lead_height));
-        prop_row(ui, "Overlap past the start", |ui| num(ui, u, &mut a.overlap));
+        prop_row(ui, "Vertical lead-in height", |ui| {
+            num(ui, u, &mut a.lead_height)
+        });
+        prop_row(ui, "Overlap past the start", |ui| {
+            num(ui, u, &mut a.overlap)
+        });
     });
     group(ui, "Axis-aligned start", Some(&mut a.axis_start), |ui| {
         prop_row_hint(
@@ -295,10 +442,16 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
             };
         }
         if a.compensation == Compensation::Wear {
-            consequence(ui, "set the D register to the wear delta only - a full radius there cuts the part a radius undersize");
+            consequence(
+                ui,
+                "set the D register to the wear delta only - a full radius there cuts the part a radius undersize",
+            );
         }
         if a.compensation.in_control() {
-            consequence(ui, "needs a Perpendicular lead at least a tool radius long; a Linear lead, tabs, corner blends, overlap, keep-down links and non-Fanuc posts are refused by name");
+            consequence(
+                ui,
+                "needs a Perpendicular lead at least a tool radius long; a Linear lead, tabs, corner blends, overlap, keep-down links and non-Fanuc posts are refused by name",
+            );
         }
     });
 }
@@ -314,7 +467,12 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     for n in notes {
         // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910 and C5: an operation that removes nothing is a warning line.
         let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
-        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || camcraft_app::operation::is_air_note(n) || n.starts_with(camcraft_app::operation::FACE_AIR_LEAD) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        if ring
+            || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING)
+            || camcraft_app::operation::is_air_note(n)
+            || n.starts_with(camcraft_app::operation::FACE_AIR_LEAD)
+            || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE)
+        {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -323,7 +481,10 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             continue;
         }
         // #4739: the levels the level ladder skipped keep material; #8033: a spiral level dives deeper than a stepdown; rings that run at another feed than the page shows.
-        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) || n.contains(camcraft_app::multiaxis::DIVE_WORDS) || n.contains(camcraft_app::machining2d::ring_feed::RING_FEED_WORDS) {
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS)
+            || n.contains(camcraft_app::multiaxis::DIVE_WORDS)
+            || n.contains(camcraft_app::machining2d::ring_feed::RING_FEED_WORDS)
+        {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -332,7 +493,10 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             "fix: a centre-cutting tool, or a Helix / Ramp entry that fits"
         } else if n.contains("second dive") {
             "fix: a helix radius that fits at the first cut's start, or Keep down links"
-        } else if n.contains("axial dive") || n.contains("fits nowhere") || n.contains("stands down to a ramp") {
+        } else if n.contains("axial dive")
+            || n.contains("fits nowhere")
+            || n.contains("stands down to a ramp")
+        {
             "fix: a smaller helix radius (or a minimum radius), a pre-drilled start hole, or a smaller tool"
         } else if n.contains("horizontal arc") {
             "fix: a smaller arc radius or sweep, or a smaller stepover"
@@ -355,14 +519,26 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
 mod top_stock_tests {
     #[test]
     fn the_top_stock_note_is_a_visible_warning_not_an_entry_fallback() {
-        let note = format!("{} top Z5.000, stock Z10.000 - raise Top or face first", camcraft_app::operation::TOP_STOCK_WARNING);
-        assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        let note = format!(
+            "{} top Z5.000, stock Z10.000 - raise Top or face first",
+            camcraft_app::operation::TOP_STOCK_WARNING
+        );
+        assert_eq!(
+            super::entry_status_lines(std::slice::from_ref(&note)),
+            vec![format!("warning: {note}")]
+        );
     }
 
     #[test]
     fn the_waterlines_off_note_is_a_visible_warning() {
-        let note = format!("{} 6 steep flank facet(s) (>45 deg) left uncut", camcraft_app::finishing3d::WATERLINES_OFF_NOTE);
-        assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        let note = format!(
+            "{} 6 steep flank facet(s) (>45 deg) left uncut",
+            camcraft_app::finishing3d::WATERLINES_OFF_NOTE
+        );
+        assert_eq!(
+            super::entry_status_lines(std::slice::from_ref(&note)),
+            vec![format!("warning: {note}")]
+        );
     }
 
     /// #4739: the 3D Pocket note that names its skipped levels reaches the
@@ -373,11 +549,17 @@ mod top_stock_tests {
             "{} for the 8 mm tool and 0 mm stock to leave. Material stays at these levels: Z15.8, Z14.5, Z14.1",
             camcraft_app::machining3d::SKIPPED_LEVELS
         );
-        assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        assert_eq!(
+            super::entry_status_lines(std::slice::from_ref(&note)),
+            vec![format!("warning: {note}")]
+        );
         // #4967: the same note with the name of a different operation.
         for op in ["Multi-Axis Rough", "Rotary Offset"] {
             let note = format!("{op} {}", camcraft_app::machining3d::SKIPPED_WORDS);
-            assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+            assert_eq!(
+                super::entry_status_lines(std::slice::from_ref(&note)),
+                vec![format!("warning: {note}")]
+            );
         }
     }
 
@@ -397,7 +579,13 @@ mod top_stock_tests {
         ];
         let lines = super::entry_status_lines(&notes);
         assert_eq!(lines.len(), 4, "{lines:?}");
-        assert!(lines.iter().all(|l| l.starts_with("warning: Entry: ")), "{lines:?}");
-        assert!(lines[0].contains("ramp along the pass instead"), "{lines:?}");
+        assert!(
+            lines.iter().all(|l| l.starts_with("warning: Entry: ")),
+            "{lines:?}"
+        );
+        assert!(
+            lines[0].contains("ramp along the pass instead"),
+            "{lines:?}"
+        );
     }
 }

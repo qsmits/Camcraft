@@ -39,7 +39,10 @@ const fn era() -> usize {
 /// swarf cache saved before its rapid turns were lifted by the tool's
 /// reach reads Stale too.
 pub(super) fn salt(params: &OpParams) -> Option<&'static [u8]> {
-    if !matches!(params, OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. }) {
+    if !matches!(
+        params,
+        OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. }
+    ) {
         return None;
     }
     era().checked_sub(1).and_then(|i| SALTS.get(i).copied())
@@ -58,24 +61,78 @@ mod tests {
     fn the_6021_6232_and_6264_salts_move_a_swarf_stamp_only() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 35.0 }, Default::default()).expect("stock"));
-        let t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+        h.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 60.0,
+                    dy: 60.0,
+                    dz: 35.0,
+                },
+                Default::default(),
+            )
+            .expect("stock"),
+        );
+        let t = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0600-4FL")
+            .map(|(_, t)| t)
+            .expect("catalog");
         h.execute(&world, AddTool::new(&world, "EM", t).expect("tool"));
-        let (clearance_z, top_z, bottom_z) = (Height::fixed(60.0), Height::fixed(30.0), Height::fixed(10.0));
+        let (clearance_z, top_z, bottom_z) = (
+            Height::fixed(60.0),
+            Height::fixed(30.0),
+            Height::fixed(10.0),
+        );
         let swarf = OpParams::Swarf {
-            tolerance: 0.05, chord_tolerance: None, stepover: None, clearance_z, retract_z: None, top_z, bottom_z,
-            feed: 1200.0, plunge_feed: 300.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 90.0,
+            tolerance: 0.05,
+            chord_tolerance: None,
+            stepover: None,
+            clearance_z,
+            retract_z: None,
+            top_z,
+            bottom_z,
+            feed: 1200.0,
+            plunge_feed: 300.0,
+            climb: true,
+            lead_deg: 0.0,
+            lag_deg: 0.0,
+            max_tilt_deg: 90.0,
             picks: PathPicks::default(),
         };
         let advanced = OpParams::AdvancedSwarf {
-            tolerance: 0.05, chord_tolerance: None, stepover: None, clearance_z, retract_z: None, top_z, bottom_z,
-            feed: 1200.0, plunge_feed: 300.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 90.0,
-            passes: 2, picks: PathPicks::default(),
+            tolerance: 0.05,
+            chord_tolerance: None,
+            stepover: None,
+            clearance_z,
+            retract_z: None,
+            top_z,
+            bottom_z,
+            feed: 1200.0,
+            plunge_feed: 300.0,
+            climb: true,
+            lead_deg: 0.0,
+            lag_deg: 0.0,
+            max_tilt_deg: 90.0,
+            passes: 2,
+            picks: PathPicks::default(),
         };
         let face = OpParams::Face {
-            floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
-            clearance_z, cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
-            feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+            floor_stock: 0.0,
+            holes: Default::default(),
+            blend_turns: false,
+            blend_radius: None,
+            tilt: None,
+            stepover: 4.0,
+            clearance_z,
+            cut_z: Height::fixed(32.0),
+            top_z: None,
+            stepdown: None,
+            feed: 1200.0,
+            plunge_feed: 300.0,
+            climb: true,
+            picks: Default::default(),
         };
         let stamp = |p: &OpParams, era: usize| {
             ERA.with(|c| c.set(era));
@@ -86,10 +143,26 @@ mod tests {
         // Era 0: before #6021. Era 1: #6021's salt alone. Era 2: #6232.
         // Era 3: today (#6264).
         for (kind, p) in [("Swarf", &swarf), ("Advanced Swarf", &advanced)] {
-            assert_ne!(stamp(p, 3), stamp(p, 2), "a {kind} cache saved under #6232's salt reads Stale (#6264)");
-            assert_ne!(stamp(p, 2), stamp(p, 0), "a {kind} cache saved before #6021 reads Stale");
-            assert_ne!(stamp(p, 2), stamp(p, 1), "a {kind} cache saved under #6021's salt reads Stale (#6232)");
-            assert_ne!(stamp(p, 1), stamp(p, 0), "#6021's salt moved a {kind} stamp");
+            assert_ne!(
+                stamp(p, 3),
+                stamp(p, 2),
+                "a {kind} cache saved under #6232's salt reads Stale (#6264)"
+            );
+            assert_ne!(
+                stamp(p, 2),
+                stamp(p, 0),
+                "a {kind} cache saved before #6021 reads Stale"
+            );
+            assert_ne!(
+                stamp(p, 2),
+                stamp(p, 1),
+                "a {kind} cache saved under #6021's salt reads Stale (#6232)"
+            );
+            assert_ne!(
+                stamp(p, 1),
+                stamp(p, 0),
+                "#6021's salt moved a {kind} stamp"
+            );
         }
         for era in [0, 1, 2] {
             assert_eq!(stamp(&face, 3), stamp(&face, era), "a Face keeps its stamp");

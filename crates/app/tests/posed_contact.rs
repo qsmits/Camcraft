@@ -17,8 +17,10 @@ use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::finishing3d::{self, Finish3DParams, FinishPattern};
 use camcraft_app::geo2d::{Loop, Point2, Region};
 use camcraft_app::geometry::{Point3, Triangle};
-use camcraft_app::multiaxis::{contour5d, AxisControl};
-use camcraft_app::verify::{Cutter, Mode, ToolGeom, VerifyContext, Warning, cuts_no_material, verify};
+use camcraft_app::multiaxis::{AxisControl, contour5d};
+use camcraft_app::verify::{
+    Cutter, Mode, ToolGeom, VerifyContext, Warning, cuts_no_material, verify,
+};
 
 const TAU: f64 = std::f64::consts::TAU;
 const R: f64 = 3.0;
@@ -37,7 +39,12 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -102,7 +109,12 @@ fn ball() -> ToolGeom {
 }
 
 fn square(h: f64) -> Region {
-    let pts = vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)];
+    let pts = vec![
+        Point2::new(-h, -h),
+        Point2::new(h, -h),
+        Point2::new(h, h),
+        Point2::new(-h, h),
+    ];
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
@@ -112,7 +124,10 @@ fn ctx<'a>(region: &'a Region, facets: &'a [Triangle], tool: &'a ToolGeom) -> Ve
         stock: None,
         model: Some(facets),
         tool,
-        cutter: Some(Cutter { corner_r: tool.radius, ..Cutter::flat(tool) }),
+        cutter: Some(Cutter {
+            corner_r: tool.radius,
+            ..Cutter::flat(tool)
+        }),
         mode: Mode::Envelope,
         stock_top_z: 20.0,
         clearance_z: 40.0,
@@ -143,8 +158,17 @@ fn shove(t: &Toolpath, d: f64) -> Toolpath {
             };
             let from = prev_to.unwrap_or(m.from);
             prev_to = Some(to);
-            let arc = if to == m.to && from == m.from { m.arc } else { None };
-            Move { from, to, arc, ..*m }
+            let arc = if to == m.to && from == m.from {
+                m.arc
+            } else {
+                None
+            };
+            Move {
+                from,
+                to,
+                arc,
+                ..*m
+            }
         })
         .collect();
     Toolpath::new(moves)
@@ -167,12 +191,25 @@ fn tip_pivot(t: &Toolpath) -> Toolpath {
             let to = if camcraft_app::cl::is_vertical(&held) {
                 m.to
             } else {
-                p3(m.to.x + R * held[0], m.to.y + R * held[1], m.to.z + R * held[2] - R)
+                p3(
+                    m.to.x + R * held[0],
+                    m.to.y + R * held[1],
+                    m.to.z + R * held[2] - R,
+                )
             };
             let from = prev_to.unwrap_or(m.from);
             prev_to = Some(to);
-            let arc = if to == m.to && from == m.from { m.arc } else { None };
-            Move { from, to, arc, ..*m }
+            let arc = if to == m.to && from == m.from {
+                m.arc
+            } else {
+                None
+            };
+            Move {
+                from,
+                to,
+                arc,
+                ..*m
+            }
         })
         .collect();
     Toolpath::new(moves)
@@ -180,7 +217,9 @@ fn tip_pivot(t: &Toolpath) -> Toolpath {
 
 fn envelope(w: &[Warning]) -> Option<(f64, f64)> {
     w.iter().find_map(|w| match w {
-        Warning::Envelope { gouge_mm, rest_mm, .. } => Some((*gouge_mm, *rest_mm)),
+        Warning::Envelope {
+            gouge_mm, rest_mm, ..
+        } => Some((*gouge_mm, *rest_mm)),
         _ => None,
     })
 }
@@ -199,9 +238,20 @@ fn a_correct_posed_contour_verifies_with_zero_warnings() {
     // whose finishing worlds buy their stock from the model.)
     let ball_verdicts: Vec<_> = w
         .iter()
-        .filter(|w| matches!(w, Warning::Envelope { .. } | Warning::Gouge { .. } | Warning::RestUnjudged { .. } | Warning::NonFinite { .. }))
+        .filter(|w| {
+            matches!(
+                w,
+                Warning::Envelope { .. }
+                    | Warning::Gouge { .. }
+                    | Warning::RestUnjudged { .. }
+                    | Warning::NonFinite { .. }
+            )
+        })
         .collect();
-    assert!(ball_verdicts.is_empty(), "the pivot-law program must verify silent: {ball_verdicts:?}");
+    assert!(
+        ball_verdicts.is_empty(),
+        "the pivot-law program must verify silent: {ball_verdicts:?}"
+    );
 }
 
 #[test]
@@ -214,8 +264,12 @@ fn a_tip_pivoted_program_is_convicted_as_rest() {
     let bad = tip_pivot(&t);
     let (region, tool) = (square(25.0), ball());
     let w = verify(&bad, &ctx(&region, &f, &tool));
-    let (_, rest) = envelope(&w).unwrap_or_else(|| panic!("the tip-pivot bug verified silent: {w:?}"));
-    assert!(rest > 1.0, "the measured air should be most of a radius, got {rest}");
+    let (_, rest) =
+        envelope(&w).unwrap_or_else(|| panic!("the tip-pivot bug verified silent: {w:?}"));
+    assert!(
+        rest > 1.0,
+        "the measured air should be most of a radius, got {rest}"
+    );
 }
 
 #[test]
@@ -226,7 +280,10 @@ fn a_ball_backed_off_its_skin_is_convicted_and_a_buried_one_gouges() {
     // 0.5 mm of air at every claimed contact: rest, by name.
     let w = verify(&shove(&t, 0.5), &ctx(&region, &f, &tool));
     let (_, rest) = envelope(&w).unwrap_or_else(|| panic!("an air finish verified silent: {w:?}"));
-    assert!((rest - 0.5).abs() < 0.05, "rest {rest} should read the 0.5 mm stand-off");
+    assert!(
+        (rest - 0.5).abs() < 0.05,
+        "rest {rest} should read the 0.5 mm stand-off"
+    );
     // 0.3 mm into the wall: the facet gouge law convicts.
     let w = verify(&shove(&t, -0.3), &ctx(&region, &f, &tool));
     let (gouge, _) = envelope(&w).unwrap_or_else(|| panic!("a buried ball verified silent: {w:?}"));
@@ -250,7 +307,11 @@ fn lift(t: &Toolpath, dz: f64) -> Toolpath {
     let moves = t
         .moves
         .iter()
-        .map(|m| Move { from: p3(m.from.x, m.from.y, m.from.z + dz), to: p3(m.to.x, m.to.y, m.to.z + dz), ..*m })
+        .map(|m| Move {
+            from: p3(m.from.x, m.from.y, m.from.z + dz),
+            to: p3(m.to.x, m.to.y, m.to.z + dz),
+            ..*m
+        })
         .collect();
     Toolpath::new(moves)
 }
@@ -269,27 +330,64 @@ fn an_upright_all_air_finish_is_judged_clean_and_cutting_nothing() {
     // The bar's top and the stock top are both Z 20; the lowest ring
     // is at Z 2, so a 30 mm lift puts every cut at Z >= 32.
     let air = lift(&t, 30.0);
-    assert_eq!(verify(&air, &c), Vec::new(), "an all-air pass gouges and leaves nothing it was near");
-    assert!(cuts_no_material(&air, c.model, c.stock_top_z, &tool, c.gouge_tol), "the all-air pass is proven clean");
+    assert_eq!(
+        verify(&air, &c),
+        Vec::new(),
+        "an all-air pass gouges and leaves nothing it was near"
+    );
+    assert!(
+        cuts_no_material(&air, c.model, c.stock_top_z, &tool, c.gouge_tol),
+        "the all-air pass is proven clean"
+    );
 
     // The finish on the part is NOT all-air: it cuts.
-    assert!(!cuts_no_material(&t, c.model, c.stock_top_z, &tool, c.gouge_tol));
+    assert!(!cuts_no_material(
+        &t,
+        c.model,
+        c.stock_top_z,
+        &tool,
+        c.gouge_tol
+    ));
     // A lift that leaves the low rings inside the stock's height is
     // not proven either (it may cut stock above the part).
-    assert!(!cuts_no_material(&lift(&t, 10.0), c.model, c.stock_top_z, &tool, c.gouge_tol));
+    assert!(!cuts_no_material(
+        &lift(&t, 10.0),
+        c.model,
+        c.stock_top_z,
+        &tool,
+        c.gouge_tol
+    ));
     // One cut back down at the part ends the proof.
     let mut one = air.clone();
     if let Some(k) = one.moves.iter().position(|m| m.kind != MoveKind::Rapid) {
         one.moves[k].to.z = 19.0;
     }
-    assert!(!cuts_no_material(&one, c.model, c.stock_top_z, &tool, c.gouge_tol));
+    assert!(!cuts_no_material(
+        &one,
+        c.model,
+        c.stock_top_z,
+        &tool,
+        c.gouge_tol
+    ));
     // A posed all-air pass is not this law's: a leaning stack can
     // reach below its tip's plane, and (f2) judges leans.
     let mut posed = air.clone();
     for m in &mut posed.moves {
         m.axis = Some([0.5_f64.sqrt(), 0.0, 0.5_f64.sqrt()]);
     }
-    assert!(!cuts_no_material(&posed, c.model, c.stock_top_z, &tool, c.gouge_tol));
+    assert!(!cuts_no_material(
+        &posed,
+        c.model,
+        c.stock_top_z,
+        &tool,
+        c.gouge_tol
+    ));
     // No cut at all states nothing.
-    assert!(!cuts_no_material(&Toolpath::new(Vec::new()), c.model, c.stock_top_z, &tool, c.gouge_tol));
+    assert!(!cuts_no_material(
+        &Toolpath::new(Vec::new()),
+        c.model,
+        c.stock_top_z,
+        &tool,
+        c.gouge_tol
+    ));
 }

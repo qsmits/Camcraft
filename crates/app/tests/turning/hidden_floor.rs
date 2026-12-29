@@ -23,30 +23,72 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
 
 const PLAIN: &[(f64, f64)] = &[(0.0, 0.0), (10.0, 0.0), (10.0, 48.0), (0.0, 48.0)];
-const STEPPED: &[(f64, f64)] =
-    &[(0.0, 0.0), (10.0, 0.0), (10.0, 20.0), (7.0, 20.0), (7.0, 40.0), (5.0, 40.0), (5.0, 48.0), (0.0, 48.0)];
-const WIDER_AT_FREE_END: &[(f64, f64)] =
-    &[(0.0, 0.0), (7.0, 0.0), (7.0, 20.0), (10.0, 20.0), (10.0, 48.0), (0.0, 48.0)];
+const STEPPED: &[(f64, f64)] = &[
+    (0.0, 0.0),
+    (10.0, 0.0),
+    (10.0, 20.0),
+    (7.0, 20.0),
+    (7.0, 40.0),
+    (5.0, 40.0),
+    (5.0, 48.0),
+    (0.0, 48.0),
+];
+const WIDER_AT_FREE_END: &[(f64, f64)] = &[
+    (0.0, 0.0),
+    (7.0, 0.0),
+    (7.0, 20.0),
+    (10.0, 20.0),
+    (10.0, 48.0),
+    (0.0, 48.0),
+];
 const GROOVE: &[(f64, f64)] = &[
-    (0.0, 0.0), (10.0, 0.0), (10.0, 34.0), (5.5, 34.0), (5.5, 37.0), (10.0, 37.0), (10.0, 48.0), (0.0, 48.0),
+    (0.0, 0.0),
+    (10.0, 0.0),
+    (10.0, 34.0),
+    (5.5, 34.0),
+    (5.5, 37.0),
+    (10.0, 37.0),
+    (10.0, 48.0),
+    (0.0, 48.0),
 ];
 const GROOVE_NEAR_TOP: &[(f64, f64)] = &[
-    (0.0, 0.0), (10.0, 0.0), (10.0, 44.0), (8.0, 44.0), (8.0, 46.0), (10.0, 46.0), (10.0, 48.0), (0.0, 48.0),
+    (0.0, 0.0),
+    (10.0, 0.0),
+    (10.0, 44.0),
+    (8.0, 44.0),
+    (8.0, 46.0),
+    (10.0, 46.0),
+    (10.0, 48.0),
+    (0.0, 48.0),
 ];
 const SHAFT: &[(f64, f64)] = &[
-    (0.0, 0.0), (10.0, 0.0), (10.0, 20.0), (7.0, 20.0), (7.0, 34.0), (5.5, 34.0), (5.5, 37.0), (7.0, 37.0),
-    (7.0, 40.0), (5.0, 40.0), (5.0, 48.0), (0.0, 48.0),
+    (0.0, 0.0),
+    (10.0, 0.0),
+    (10.0, 20.0),
+    (7.0, 20.0),
+    (7.0, 34.0),
+    (5.5, 34.0),
+    (5.5, 37.0),
+    (7.0, 37.0),
+    (7.0, 40.0),
+    (5.0, 40.0),
+    (5.0, 48.0),
+    (0.0, 48.0),
 ];
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog entry")
 }
 
 /// A closed revolve about Z of a meridian, `segs` turns - the issue's
@@ -60,7 +102,12 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -79,15 +126,26 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
 fn bar_world(meridian: &[(f64, f64)]) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    let lathe = Machine {
+        model: "TestBench lathe".into(),
+        kind: Some("lathe".into()),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
+    );
     let cmd = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::Cylinder { diameter: 20.0, height: 50.0 },
+        camcraft_app::stock::StockShape::Cylinder {
+            diameter: 20.0,
+            height: 50.0,
+        },
         Location::default(),
     );
     history.execute(&world, cmd.expect("bar stock"));
-    let tool = AddTool::new(&world, "TN-1600-0R8", catalog_tool("TN-1600-0R8")).expect("catalog tool");
+    let tool =
+        AddTool::new(&world, "TN-1600-0R8", catalog_tool("TN-1600-0R8")).expect("catalog tool");
     history.execute(&world, tool);
     history.execute(&world, ImportModel::from_mesh("bar", revolve(meridian, 64)));
     (world, history)
@@ -136,16 +194,34 @@ const LATHE_CPS: &str = include_str!("../../../../assets/posts/fanuc-lathe.cps")
 
 /// `meridian`'s bar with `ops` created and generated in order; each
 /// op's warnings that block the post, by name.
-fn generated(meridian: &[(f64, f64)], ops: &[(&str, OpParams)]) -> (World, Vec<(String, Vec<Warning>)>) {
+fn generated(
+    meridian: &[(f64, f64)],
+    ops: &[(&str, OpParams)],
+) -> (World, Vec<(String, Vec<Warning>)>) {
     let (world, mut history) = bar_world(meridian);
     let mut out = Vec::new();
     for (name, params) in ops {
-        let cmd = CreateOperation::new(&world, name, "TN-1600-0R8", SrcRef::Entity("bar".into()), params.clone());
+        let cmd = CreateOperation::new(
+            &world,
+            name,
+            "TN-1600-0R8",
+            SrcRef::Entity("bar".into()),
+            params.clone(),
+        );
         history.execute(&world, cmd.expect("create"));
-        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        history.execute(
+            &world,
+            GenerateOperation::new(&world, name).expect("generate"),
+        );
         let e = model::find_by_name(&world, name).expect("op");
         let t = model::toolpath_of(&world, &e).expect("the op generated a path");
-        out.push((name.to_string(), t.warnings.into_iter().filter(Warning::blocks_post).collect()));
+        out.push((
+            name.to_string(),
+            t.warnings
+                .into_iter()
+                .filter(Warning::blocks_post)
+                .collect(),
+        ));
     }
     (world, out)
 }
@@ -163,7 +239,11 @@ fn post(world: &World, tag: &str) -> Result<String, String> {
 fn assert_posts(meridian: &[(f64, f64)], ops: &[(&str, OpParams)], tag: &str) {
     let (world, verdicts) = generated(meridian, ops);
     for (name, w) in &verdicts {
-        assert!(w.is_empty(), "{tag}: {name} carries a blocking finding: {:?}", w.iter().map(ToString::to_string).collect::<Vec<_>>());
+        assert!(
+            w.is_empty(),
+            "{tag}: {name} carries a blocking finding: {:?}",
+            w.iter().map(ToString::to_string).collect::<Vec<_>>()
+        );
     }
     let program = post(&world, tag).unwrap_or_else(|why| panic!("{tag}: {why}"));
     assert!(program.contains("G18"), "{tag}: a lathe program: {program}");
@@ -175,7 +255,11 @@ fn a_facing_over_a_grooved_bar_posts() {
     // the near-top groove) under the faced band is no nose's of this
     // Facing - its stations stop at z 48 - so the band clause excuses
     // it, and the program posts as it does on the plain bar.
-    for (tag, bar) in [("groove", GROOVE), ("groove_top", GROOVE_NEAR_TOP), ("shaft_facing", SHAFT)] {
+    for (tag, bar) in [
+        ("groove", GROOVE),
+        ("groove_top", GROOVE_NEAR_TOP),
+        ("shaft_facing", SHAFT),
+    ] {
         assert_posts(bar, &[("F2", facing(48.0))], tag);
     }
 }
@@ -187,7 +271,11 @@ fn the_shafts_facing_and_profiles_post() {
     // turned the work; the inner corner a 0.8 nose cannot reach and
     // the rough's own 0.25 leave are not rest either. All three ops
     // clean, the program written.
-    let ops = [("F2", facing(48.0)), ("R1", profile_rough()), ("S1", profile_finish())];
+    let ops = [
+        ("F2", facing(48.0)),
+        ("R1", profile_rough()),
+        ("S1", profile_finish()),
+    ];
     assert_posts(SHAFT, &ops, "shaft");
 }
 
@@ -197,8 +285,15 @@ fn the_profiles_post_over_both_grooves() {
     // groove is 2 mm wide, under the rough's 0.8 nose plus its 0.25
     // leave each side - the rough cannot enter it, and the finish
     // (which can) owns it.
-    for (tag, bar) in [("groove_prof", GROOVE), ("groove_top_prof", GROOVE_NEAR_TOP)] {
-        let ops = [("F2", facing(48.0)), ("R1", profile_rough()), ("S1", profile_finish())];
+    for (tag, bar) in [
+        ("groove_prof", GROOVE),
+        ("groove_top_prof", GROOVE_NEAR_TOP),
+    ] {
+        let ops = [
+            ("F2", facing(48.0)),
+            ("R1", profile_rough()),
+            ("S1", profile_finish()),
+        ];
         assert_posts(bar, &ops, tag);
     }
 }
@@ -206,15 +301,29 @@ fn the_profiles_post_over_both_grooves() {
 #[test]
 fn bars_without_a_groove_post_as_before() {
     assert_posts(PLAIN, &[("F2", facing(48.0))], "plain");
-    let ops = [("F2", facing(48.0)), ("R1", profile_rough()), ("S1", profile_finish())];
+    let ops = [
+        ("F2", facing(48.0)),
+        ("R1", profile_rough()),
+        ("S1", profile_finish()),
+    ];
     assert_posts(STEPPED, &ops, "stepped");
     let (_, verdicts) = generated(WIDER_AT_FREE_END, &[("F2", facing(48.0))]);
-    assert!(verdicts.iter().all(|(_, w)| w.is_empty()), "wider at the free end: {verdicts:?}");
+    assert!(
+        verdicts.iter().all(|(_, w)| w.is_empty()),
+        "wider at the free end: {verdicts:?}"
+    );
 }
 
 fn profile_finish_to(bottom: f64) -> OpParams {
     match profile_finish() {
-        OpParams::ProfileFinish { tolerance, clearance_z, top_z, feed, plunge_feed, .. } => OpParams::ProfileFinish {
+        OpParams::ProfileFinish {
+            tolerance,
+            clearance_z,
+            top_z,
+            feed,
+            plunge_feed,
+            ..
+        } => OpParams::ProfileFinish {
             tolerance,
             clearance_z,
             top_z,
@@ -238,12 +347,17 @@ fn a_finish_that_stops_short_of_the_groove_floor_is_refused() {
     let (world, verdicts) = generated(GROOVE, &[("S1", profile_finish_to(35.5))]);
     let w = &verdicts[0].1;
     assert!(
-        w.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 0.3)),
+        w.iter()
+            .any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 0.3)),
         "the floor under the short finish is its rest: {:?}",
         w.iter().map(ToString::to_string).collect::<Vec<_>>()
     );
-    let why = post(&world, "short").expect_err("a finish that stops short of the floor must not post");
-    assert!(why.contains("post blocked") && why.contains("S1") && why.contains("finish envelope"), "{why}");
+    let why =
+        post(&world, "short").expect_err("a finish that stops short of the floor must not post");
+    assert!(
+        why.contains("post blocked") && why.contains("S1") && why.contains("finish envelope"),
+        "{why}"
+    );
     assert_posts(GROOVE, &[("F2", facing(48.0))], "groove_facing_still");
 }
 
@@ -255,12 +369,16 @@ fn a_facing_that_gouges_the_grooved_bar_still_blocks_by_name() {
     let (world, verdicts) = generated(GROOVE, &[("F2", facing(47.0))]);
     let w = &verdicts[0].1;
     assert!(
-        w.iter().any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 0.5)),
+        w.iter()
+            .any(|w| matches!(w, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 0.5)),
         "the gouge stands: {:?}",
         w.iter().map(ToString::to_string).collect::<Vec<_>>()
     );
     let why = post(&world, "gouge").expect_err("a gouging facing must not post");
-    assert!(why.contains("post blocked") && why.contains("F2") && why.contains("finish envelope"), "{why}");
+    assert!(
+        why.contains("post blocked") && why.contains("F2") && why.contains("finish envelope"),
+        "{why}"
+    );
 }
 
 /// #2880: the #2394 cone-neck-thread meridian: collar D20 Z0..20, cone
@@ -295,15 +413,23 @@ fn cone_neck_thread() -> Vec<(f64, f64)> {
 fn bar_world_sized(meridian: &[(f64, f64)], diameter: f64, height: f64) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    let lathe = Machine {
+        model: "TestBench lathe".into(),
+        kind: Some("lathe".into()),
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
+    );
     let cmd = SetStock::new(
         &world,
         camcraft_app::stock::StockShape::Cylinder { diameter, height },
         Location::default(),
     );
     history.execute(&world, cmd.expect("bar stock"));
-    let tool = AddTool::new(&world, "TN-1600-0R8", catalog_tool("TN-1600-0R8")).expect("catalog tool");
+    let tool =
+        AddTool::new(&world, "TN-1600-0R8", catalog_tool("TN-1600-0R8")).expect("catalog tool");
     history.execute(&world, tool);
     history.execute(&world, ImportModel::from_mesh("bar", revolve(meridian, 64)));
     (world, history)
@@ -318,12 +444,27 @@ fn generated_sized(
     let (world, mut history) = bar_world_sized(meridian, diameter, height);
     let mut out = Vec::new();
     for (name, params) in ops {
-        let cmd = CreateOperation::new(&world, name, "TN-1600-0R8", SrcRef::Entity("bar".into()), params.clone());
+        let cmd = CreateOperation::new(
+            &world,
+            name,
+            "TN-1600-0R8",
+            SrcRef::Entity("bar".into()),
+            params.clone(),
+        );
         history.execute(&world, cmd.expect("create"));
-        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        history.execute(
+            &world,
+            GenerateOperation::new(&world, name).expect("generate"),
+        );
         let e = model::find_by_name(&world, name).expect("op");
         let t = model::toolpath_of(&world, &e).expect("the op generated a path");
-        out.push((name.to_string(), t.warnings.into_iter().filter(Warning::blocks_post).collect()));
+        out.push((
+            name.to_string(),
+            t.warnings
+                .into_iter()
+                .filter(Warning::blocks_post)
+                .collect(),
+        ));
     }
     (world, out)
 }
@@ -372,10 +513,15 @@ fn profile_finish_over_cone_neck_and_thread_posts() {
     let (world, verdicts) = generated_sized(&bar, 22.0, 70.0, &[("S1", finish_window(61.5, 69.0))]);
     let w = &verdicts[0].1;
     assert!(
-        w.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 0.2)),
+        w.iter()
+            .any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 0.2)),
         "stopping short inside the neck must still convict: {:?}",
         w.iter().map(ToString::to_string).collect::<Vec<_>>()
     );
-    let why = post(&world, "neck_short").expect_err("a pass stopping short inside the neck must not post");
-    assert!(why.contains("post blocked") && why.contains("S1") && why.contains("finish envelope"), "{why}");
+    let why = post(&world, "neck_short")
+        .expect_err("a pass stopping short inside the neck must not post");
+    assert!(
+        why.contains("post blocked") && why.contains("S1") && why.contains("finish envelope"),
+        "{why}"
+    );
 }

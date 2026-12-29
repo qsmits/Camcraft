@@ -21,7 +21,9 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -70,7 +72,8 @@ enum Reading {
 }
 
 fn word(l: &str, k: char) -> Option<f64> {
-    l.split(' ').find_map(|w| w.strip_prefix(k).and_then(|v| v.parse::<f64>().ok()))
+    l.split(' ')
+        .find_map(|w| w.strip_prefix(k).and_then(|v| v.parse::<f64>().ok()))
 }
 
 /// Reads every posted motion block back, the axes modal, and checks each
@@ -88,7 +91,9 @@ fn assert_within_in(program: &str, reading: Reading, a_rate: f64, mm: f64) -> us
     let mut at = [0.0_f64; 4]; // X Y Z A
     let mut turned = 0;
     for l in program.lines() {
-        let g = l.split(' ').find(|w| matches!(*w, "G00" | "G01" | "G02" | "G03"));
+        let g = l
+            .split(' ')
+            .find(|w| matches!(*w, "G00" | "G01" | "G02" | "G03"));
         let Some(g) = g else { continue };
         let next = [
             word(l, 'X').unwrap_or(at[0]),
@@ -96,12 +101,21 @@ fn assert_within_in(program: &str, reading: Reading, a_rate: f64, mm: f64) -> us
             word(l, 'Z').unwrap_or(at[2]),
             word(l, 'A').unwrap_or(at[3]),
         ];
-        let d = [next[0] - at[0], next[1] - at[1], next[2] - at[2], next[3] - at[3]];
+        let d = [
+            next[0] - at[0],
+            next[1] - at[1],
+            next[2] - at[2],
+            next[3] - at[3],
+        ];
         if g != "G00" && d[3].abs() > 1e-9 {
             let f = word(l, 'F').unwrap_or_else(|| panic!("feed block without F: {l}"));
             // An arc is judged over its chord in the plane (XY here): at
             // most the length any reading of its F is measured along.
-            let lin = if g == "G01" { (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() } else { (d[0] * d[0] + d[1] * d[1]).sqrt() };
+            let lin = if g == "G01" {
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+            } else {
+                (d[0] * d[0] + d[1] * d[1]).sqrt()
+            };
             let (lin_rate, a) = match (reading, g) {
                 (Reading::Composite, "G01") => {
                     let lcmd = (lin * lin + d[3] * d[3]).sqrt();
@@ -111,7 +125,10 @@ fn assert_within_in(program: &str, reading: Reading, a_rate: f64, mm: f64) -> us
                 _ => (0.0, f),
             };
             assert!(lin_rate <= FEED_MAX * 1.0005, "linear past {FEED_MAX}: {l}");
-            assert!(a <= a_rate * 1.0005, "A at {a:.1} deg/min past {a_rate}: {l}");
+            assert!(
+                a <= a_rate * 1.0005,
+                "A at {a:.1} deg/min past {a_rate}: {l}"
+            );
             turned += 1;
         }
         at = next;
@@ -126,19 +143,31 @@ fn brake() -> Value {
 
 /// Post `cps` (the Doosan one with the brake words stated).
 fn post(cps: &str, mch: &Value, stream: &str) -> engine::PostOutput {
-    let opts = if cps.contains("doosan") { brake() } else { json!({}) };
+    let opts = if cps.contains("doosan") {
+        brake()
+    } else {
+        json!({})
+    };
     engine::run_with(&read(cps), mch, stream, &opts).expect("post")
 }
 
 /// [`post`] in the program unit `units` ("mm" or "inch", #902).
 fn post_units(cps: &str, mch: &Value, stream: &str, units: &str) -> engine::PostOutput {
-    let mut opts = if cps.contains("doosan") { brake() } else { json!({}) };
+    let mut opts = if cps.contains("doosan") {
+        brake()
+    } else {
+        json!({})
+    };
     opts["Units"] = json!(units);
     engine::run_with(&read(cps), mch, stream, &opts).expect("post")
 }
 
 fn feeds(program: &str) -> Vec<f64> {
-    program.lines().filter(|l| l.contains("G01") || l.contains("G02") || l.contains("G03")).filter_map(|l| word(l, 'F')).collect()
+    program
+        .lines()
+        .filter(|l| l.contains("G01") || l.contains("G02") || l.contains("G03"))
+        .filter_map(|l| word(l, 'F'))
+        .collect()
 }
 
 #[test]
@@ -146,21 +175,47 @@ fn fanuc_tcp_feed_holds_the_stated_a_rate() {
     let out = post("assets/posts/fanuc.cps", &trunnion(Some(A_RATE)), STREAM);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(out.program.contains("G43.4"), "{}", out.program);
-    assert_eq!(assert_within(&out.program, Reading::Path, A_RATE), 5, "{}", out.program);
+    assert_eq!(
+        assert_within(&out.program, Reading::Path, A_RATE),
+        5,
+        "{}",
+        out.program
+    );
     // 0.1 mm of tip for 30 degrees: 1000 * 0.1 / 30 = 3.33 -> F3.3, floored.
-    assert!(out.program.contains("G01 X10.1 Y0. Z0. A30. F3.3"), "{}", out.program);
+    assert!(
+        out.program.contains("G01 X10.1 Y0. Z0. A30. F3.3"),
+        "{}",
+        out.program
+    );
     // The tip still while A turns: F is the A rate itself.
-    assert!(out.program.contains("G01 X10.1 Y0. Z0. A60. F1000"), "{}", out.program);
+    assert!(
+        out.program.contains("G01 X10.1 Y0. Z0. A60. F1000"),
+        "{}",
+        out.program
+    );
     // A long move with a small turn is under the rate: the op's F stands.
-    assert!(out.program.contains("G01 X40. Y0. Z0. A61. F2000"), "{}", out.program);
+    assert!(
+        out.program.contains("G01 X40. Y0. Z0. A61. F2000"),
+        "{}",
+        out.program
+    );
 }
 
 #[test]
 fn doosan_tcp_feed_holds_the_stated_a_rate() {
-    let out = post("assets/posts/doosan-dnm.cps", &trunnion(Some(A_RATE)), STREAM);
+    let out = post(
+        "assets/posts/doosan-dnm.cps",
+        &trunnion(Some(A_RATE)),
+        STREAM,
+    );
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(out.program.contains("G43.4"), "{}", out.program);
-    assert_eq!(assert_within(&out.program, Reading::Path, A_RATE), 5, "{}", out.program);
+    assert_eq!(
+        assert_within(&out.program, Reading::Path, A_RATE),
+        5,
+        "{}",
+        out.program
+    );
     assert!(out.program.contains("A30. F3.3"), "{}", out.program);
 }
 
@@ -172,19 +227,40 @@ fn doosan_fourth_axis_composite_feed_holds_the_stated_a_rate() {
     // after it is held at the stated rate.
     let placed = post("assets/posts/doosan-dnm.cps", &plain_fourth(rate), STREAM);
     assert!(placed.warnings.is_empty(), "{:?}", placed.warnings);
-    assert!(placed.program.contains("G00 X10. Y0. Z5. A0."), "{}", placed.program);
-    assert_eq!(assert_within(&placed.program, Reading::Composite, rate), 5, "{}", placed.program);
+    assert!(
+        placed.program.contains("G00 X10. Y0. Z5. A0."),
+        "{}",
+        placed.program
+    );
+    assert_eq!(
+        assert_within(&placed.program, Reading::Composite, rate),
+        5,
+        "{}",
+        placed.program
+    );
     // A program whose rapid writes an A word places the table first.
-    let stream = STREAM.replace("Rapid X 10000 Y 0 Z 5000 A 0 ", "Rapid X 10000 Y 0 Z 5000 A 1000 ");
+    let stream = STREAM.replace(
+        "Rapid X 10000 Y 0 Z 5000 A 0 ",
+        "Rapid X 10000 Y 0 Z 5000 A 1000 ",
+    );
     let out = post("assets/posts/doosan-dnm.cps", &plain_fourth(rate), &stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(!out.program.contains("G43.4"), "{}", out.program);
     // Six: the opening feed also turns A1 back to A0.
-    assert_eq!(assert_within(&out.program, Reading::Composite, rate), 6, "{}", out.program);
+    assert_eq!(
+        assert_within(&out.program, Reading::Composite, rate),
+        6,
+        "{}",
+        out.program
+    );
     // Composite: lcmd = sqrt(0.1^2 + 30^2); A runs at F * 30 / lcmd <= 600.
     let lcmd = (0.1_f64 * 0.1 + 900.0).sqrt();
     let want = (rate * lcmd / 30.0 * 10.0).floor() / 10.0;
-    assert!(out.program.contains(&format!("A30. F{want}")), "want F{want}: {}", out.program);
+    assert!(
+        out.program.contains(&format!("A30. F{want}")),
+        "want F{want}: {}",
+        out.program
+    );
 }
 
 #[test]
@@ -192,7 +268,13 @@ fn an_unstated_rate_caps_nothing() {
     for cps in ["assets/posts/fanuc.cps", "assets/posts/doosan-dnm.cps"] {
         let out = post(cps, &trunnion(None), STREAM);
         assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
-        assert!(feeds(&out.program).iter().all(|&f| (f - 2000.0).abs() < 1e-9), "{cps}: {}", out.program);
+        assert!(
+            feeds(&out.program)
+                .iter()
+                .all(|&f| (f - 2000.0).abs() < 1e-9),
+            "{cps}: {}",
+            out.program
+        );
     }
 }
 
@@ -212,7 +294,9 @@ ENDSECTION
         let out = post(cps, &trunnion(Some(A_RATE)), stream);
         assert_eq!(
             out.warnings,
-            vec!["a feed that turns A from an angle the post does not know - the stated A rate cannot be held"],
+            vec![
+                "a feed that turns A from an angle the post does not know - the stated A rate cannot be held"
+            ],
             "{cps}"
         );
     }
@@ -225,24 +309,47 @@ ENDSECTION
 #[test]
 fn an_inch_program_posts_the_capped_feed_in_inch() {
     for (cps, want) in [
-        ("assets/posts/fanuc.cps", ["A30. F0.13", "A60. F39.37", "A70. F4.377"]),
-        ("assets/posts/doosan-dnm.cps", ["A30. F0.13", "A60. F39.37", "A70. F4.377"]),
+        (
+            "assets/posts/fanuc.cps",
+            ["A30. F0.13", "A60. F39.37", "A70. F4.377"],
+        ),
+        (
+            "assets/posts/doosan-dnm.cps",
+            ["A30. F0.13", "A60. F39.37", "A70. F4.377"],
+        ),
     ] {
         let mch = trunnion(Some(A_RATE));
         let mm = post_units(cps, &mch, STREAM, "mm");
         let inch = post_units(cps, &mch, STREAM, "inch");
-        assert!(mm.warnings.is_empty() && inch.warnings.is_empty(), "{cps}: {:?} {:?}", mm.warnings, inch.warnings);
+        assert!(
+            mm.warnings.is_empty() && inch.warnings.is_empty(),
+            "{cps}: {:?} {:?}",
+            mm.warnings,
+            inch.warnings
+        );
         assert!(inch.program.contains("G20"), "{cps}: {}", inch.program);
-        assert_eq!(assert_within_in(&inch.program, Reading::Path, A_RATE, 25.4), 5, "{cps}: {}", inch.program);
+        assert_eq!(
+            assert_within_in(&inch.program, Reading::Path, A_RATE, 25.4),
+            5,
+            "{cps}: {}",
+            inch.program
+        );
         for w in want {
-            assert!(inch.program.contains(w), "{cps}: want {w}: {}", inch.program);
+            assert!(
+                inch.program.contains(w),
+                "{cps}: want {w}: {}",
+                inch.program
+            );
         }
         let (fm, fi) = (feeds(&mm.program), feeds(&inch.program));
         assert_eq!(fm.len(), fi.len(), "{cps}");
         for (m, i) in fm.iter().zip(&fi) {
             // Each floored under the same cap: 0.1 mm/min, 0.001 in/min,
             // and an inch move's posted length a little shorter.
-            assert!((m - i * 25.4).abs() <= 0.15_f64.max(m * 0.01), "{cps}: F{m} mm/min against F{i} in/min");
+            assert!(
+                (m - i * 25.4).abs() <= 0.15_f64.max(m * 0.01),
+                "{cps}: F{m} mm/min against F{i} in/min"
+            );
         }
     }
 }
@@ -284,17 +391,32 @@ fn the_slow_feed_refusal_is_judged_in_mm_in_both_units() {
         let mch = trunnion(Some(300.0));
         let mm = post_units(cps, &mch, STREAM, "mm");
         let inch = post_units(cps, &mch, STREAM, "inch");
-        assert!(mm.warnings.is_empty() && inch.warnings.is_empty(), "{cps}: {:?} {:?}", mm.warnings, inch.warnings);
-        assert!(mm.program.contains("A30. F1.\n") || mm.program.contains("A30. F1.\r"), "{cps}: {}", mm.program);
+        assert!(
+            mm.warnings.is_empty() && inch.warnings.is_empty(),
+            "{cps}: {:?} {:?}",
+            mm.warnings,
+            inch.warnings
+        );
+        assert!(
+            mm.program.contains("A30. F1.\n") || mm.program.contains("A30. F1.\r"),
+            "{cps}: {}",
+            mm.program
+        );
         // The inch move posts 0.0039 in (0.09906 mm): 0.9906 mm/min.
-        assert!(inch.program.contains("A30. F0.039"), "{cps}: {}", inch.program);
+        assert!(
+            inch.program.contains("A30. F0.039"),
+            "{cps}: {}",
+            inch.program
+        );
         // 10 deg/min: 0.033 mm/min, refused by name in both units.
         let slow = trunnion(Some(10.0));
         for u in ["mm", "inch"] {
             let out = post_units(cps, &slow, STREAM, u);
             assert_eq!(
                 out.warnings,
-                vec!["a feed that turns a rotary over too short a move - the stated rotary rate leaves under 0.1 mm/min"],
+                vec![
+                    "a feed that turns a rotary over too short a move - the stated rotary rate leaves under 0.1 mm/min"
+                ],
                 "{cps} {u}: {}",
                 out.program
             );
@@ -306,7 +428,9 @@ fn the_slow_feed_refusal_is_judged_in_mm_in_both_units() {
 fn a_feeds(program: &str) -> Vec<f64> {
     program
         .lines()
-        .filter(|l| (l.contains("G01") || l.contains("G02") || l.contains("G03")) && word(l, 'A').is_some())
+        .filter(|l| {
+            (l.contains("G01") || l.contains("G02") || l.contains("G03")) && word(l, 'A').is_some()
+        })
         .filter_map(|l| word(l, 'F'))
         .collect()
 }
@@ -317,7 +441,13 @@ fn a_capped_rotary_feed_is_posted_in_the_programs_unit() {
     // (25.4x the cap). Mm and inch must post the same physical feed.
     for cps in ["assets/posts/fanuc.cps", "assets/posts/doosan-dnm.cps"] {
         let mch = trunnion(Some(A_RATE));
-        let opts = if cps.contains("doosan") { let mut o = brake(); o["Units"] = json!("inch"); o } else { json!({ "Units": "inch" }) };
+        let opts = if cps.contains("doosan") {
+            let mut o = brake();
+            o["Units"] = json!("inch");
+            o
+        } else {
+            json!({ "Units": "inch" })
+        };
         let mm = post(cps, &mch, STREAM);
         let inch = engine::run_with(&read(cps), &mch, STREAM, &opts).expect("post");
         assert!(inch.warnings.is_empty(), "{cps}: {:?}", inch.warnings);
@@ -334,11 +464,23 @@ fn a_capped_rotary_feed_is_posted_in_the_programs_unit() {
             // The mm word is itself floored to 0.1, so the true cap is within 0.1 above it; the inch word floors to 0.001 in/min (0.0254 mm).
             // The cap is judged over the move's length as posted, which an inch word rounds by up to 0.00127 mm a coordinate (1 mm of Z posts
             // as 0.0394 in = 1.00076 mm, a 0.08 % longer move at the same A rate): the band allows that, never 25.4x.
-            assert!(back <= (fm + 0.1) * 1.001 + 1e-6 && back >= fm * 0.99 - 0.26, "{cps}: mm F{fm} posted as inch F{fi}: {}", inch.program);
+            assert!(
+                back <= (fm + 0.1) * 1.001 + 1e-6 && back >= fm * 0.99 - 0.26,
+                "{cps}: mm F{fm} posted as inch F{fi}: {}",
+                inch.program
+            );
         }
         assert!(capped >= 3, "{cps}: {}", inch.program);
-        assert!(inch.program.contains("A30. F0.13"), "{cps}: {}", inch.program);
-        assert!(inch.program.contains("A60. F39.37"), "{cps}: {}", inch.program);
+        assert!(
+            inch.program.contains("A30. F0.13"),
+            "{cps}: {}",
+            inch.program
+        );
+        assert!(
+            inch.program.contains("A60. F39.37"),
+            "{cps}: {}",
+            inch.program
+        );
     }
 }
 
@@ -368,7 +510,12 @@ ENDSECTION
         assert!(inch.program.contains("G20"), "{cps}: {}", inch.program);
         // The origin-relative X posts as one 0.0001 in step: 5 degrees
         // over it caps F far under the 2000 mm/min the op asked.
-        assert_eq!(assert_within_in(&inch.program, Reading::Path, A_RATE, 25.4), 1, "{cps}: {}", inch.program);
+        assert_eq!(
+            assert_within_in(&inch.program, Reading::Path, A_RATE, 25.4),
+            1,
+            "{cps}: {}",
+            inch.program
+        );
         let f = a_feeds(&inch.program)[0] * 25.4;
         assert!(f < 100.0, "{cps}: F {f} mm/min is no cap: {}", inch.program);
     }
@@ -399,10 +546,19 @@ ENDSECTION
             let mm = if u == "inch" { 25.4 } else { 1.0 };
             // The limit over the length as posted (the X words read back),
             // strict: no tolerance beyond float noise.
-            let xs: Vec<f64> = out.program.lines().filter(|l| l.contains("G01")).filter_map(|l| word(l, 'X')).collect();
+            let xs: Vec<f64> = out
+                .program
+                .lines()
+                .filter(|l| l.contains("G01"))
+                .filter_map(|l| word(l, 'X'))
+                .collect();
             let f = a_feeds(&out.program)[0] * mm;
             let lim = A_RATE * ((xs[1] - xs[0]) * mm) / 3.0;
-            assert!(f <= lim + 1e-6, "{cps} {u}: F{f} over the cap {lim}: {}", out.program);
+            assert!(
+                f <= lim + 1e-6,
+                "{cps} {u}: F{f} over the cap {lim}: {}",
+                out.program
+            );
         }
     }
 }

@@ -47,7 +47,9 @@
 //! Cutter::judged).
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geo2d::Region;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, slice};
 use camcraft_app::machining2d::{Lead, Side};
@@ -84,7 +86,10 @@ fn fillet() -> Vec<(f64, f64)> {
             k if k == FILLET_N => (WALL, FLOOR + FILLET_R),
             k => {
                 let phi = (270.0 - 90.0 * k as f64 / FILLET_N as f64).to_radians();
-                (WALL + FILLET_R + FILLET_R * phi.cos(), FLOOR + FILLET_R + FILLET_R * phi.sin())
+                (
+                    WALL + FILLET_R + FILLET_R * phi.cos(),
+                    FLOOR + FILLET_R + FILLET_R * phi.sin(),
+                )
             }
         })
         .collect()
@@ -97,9 +102,20 @@ fn fillet() -> Vec<(f64, f64)> {
 fn part() -> Mesh {
     // The profile, counter-clockwise in (x, z); every cap piece's corner
     // is one of these vertices or an interior point.
-    let mut prof: Vec<(f64, f64)> = vec![(-10.0, -5.0), (WALL, -5.0), (WALL + FILLET_R, -5.0), (30.0, -5.0), (30.0, FLOOR)];
+    let mut prof: Vec<(f64, f64)> = vec![
+        (-10.0, -5.0),
+        (WALL, -5.0),
+        (WALL + FILLET_R, -5.0),
+        (30.0, -5.0),
+        (30.0, FLOOR),
+    ];
     prof.extend(fillet());
-    prof.extend([(WALL, TOP), (-10.0, TOP), (-10.0, FLOOR + FILLET_R), (-10.0, FLOOR)]);
+    prof.extend([
+        (WALL, TOP),
+        (-10.0, TOP),
+        (-10.0, FLOOR + FILLET_R),
+        (-10.0, FLOOR),
+    ]);
     let (y0, y1) = (-10.0, 10.0);
     let mut f: Vec<Triangle> = Vec::new();
     for k in 0..prof.len() {
@@ -135,11 +151,16 @@ fn part() -> Mesh {
 }
 
 fn tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog tool")
 }
 
 fn contour_op(leave: f64) -> OpParams {
-    OpParams::Contour { floor_stock: 0.0,
+    OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: leave,
         clearance_z: Height::fixed(20.0),
         retract_z: Height::fixed(15.0),
@@ -157,7 +178,8 @@ fn contour_op(leave: f64) -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -172,9 +194,27 @@ fn world_with(tool_name: &str) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let loc = Location { pos: Point3::new(10.0, 0.0, -5.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 50.0, dz: 15.0 }, loc).expect("stock"));
-    h.execute(&world, AddTool::new(&world, tool_name, tool(tool_name)).expect("tool"));
+    let loc = Location {
+        pos: Point3::new(10.0, 0.0, -5.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 70.0,
+                dy: 50.0,
+                dz: 15.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    h.execute(
+        &world,
+        AddTool::new(&world, tool_name, tool(tool_name)).expect("tool"),
+    );
     (world, h)
 }
 
@@ -195,14 +235,18 @@ fn boss_top(world: &World) -> SrcRef {
         .iter()
         .find(|fa| {
             fa.normal[2] > 0.99
-                && fa.loops
-                    .iter()
-                    .flat_map(|l| l.verts.iter())
-                    .all(|&v| f.verts.get(v as usize).is_some_and(|p| (p[2] - TOP).abs() < 1e-9))
+                && fa.loops.iter().flat_map(|l| l.verts.iter()).all(|&v| {
+                    f.verts
+                        .get(v as usize)
+                        .is_some_and(|p| (p[2] - TOP).abs() < 1e-9)
+                })
         })
         .map(|fa| fa.id)
         .expect("boss top face");
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(id),
+    }])
 }
 
 /// The same, with `tool_name` from the catalog.
@@ -210,7 +254,10 @@ fn generate_with(tool_name: &str, leave: f64) -> (Toolpath, Vec<Warning>) {
     let (world, mut h) = world_with(tool_name);
     let op = CreateOperation::new(&world, "C1", tool_name, boss_top(&world), contour_op(leave));
     h.execute(&world, op.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "C1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "C1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     (tp.path.clone(), tp.warnings.clone())
@@ -262,7 +309,11 @@ fn gouged_moves(w: &[Warning]) -> Vec<usize> {
 
 /// The deepest cutting plane of the path.
 fn deepest(t: &Toolpath) -> f64 {
-    t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min)
+    t.moves
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .map(|m| m.to.z)
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// The fillet's vertex plane just below the wall, and how far that
@@ -290,9 +341,18 @@ fn relevel(path: &Toolpath, from_z: f64, to_z: f64) -> Toolpath {
 #[test]
 fn a_ball_end_contour_is_refused_at_the_tool_door() {
     let (world, _h) = world_with(BALL);
-    let op = CreateOperation::new(&world, "C1", BALL, SrcRef::Entity("part".into()), contour_op(0.0));
+    let op = CreateOperation::new(
+        &world,
+        "C1",
+        BALL,
+        SrcRef::Entity("part".into()),
+        contour_op(0.0),
+    );
     let err = op.err().map(|e| format!("{e:?}")).unwrap_or_default();
-    assert!(err.contains("flat end mill or bull-nose"), "a ball-end Contour is refused by name: {err:?}");
+    assert!(
+        err.contains("flat end mill or bull-nose"),
+        "a ball-end Contour is refused by name: {err:?}"
+    );
 }
 
 #[test]
@@ -301,9 +361,15 @@ fn a_bull_nose_contour_along_a_filleted_wall_is_clean_with_its_tip_and_convicted
     // The fixture sits in the window the module law names: outside the
     // verdict's 0.01 tolerance (so outside the ladder's 0.008 slack
     // too), inside the old 0.02 ladder slack with the 0.005 arc sag.
-    assert!(lean > 0.01 && lean + 0.005 < 0.02, "fillet seam leans {lean}");
+    assert!(
+        lean > 0.01 && lean + 0.005 < 0.02,
+        "fillet seam leans {lean}"
+    );
     let real_tip = Cutter::of(&tool(BULL));
-    assert!(real_tip.corner_r > 0.0 && real_tip.tip_height() > 0.0, "{real_tip:?}");
+    assert!(
+        real_tip.corner_r > 0.0 && real_tip.tip_height() > 0.0,
+        "{real_tip:?}"
+    );
 
     let (path, warns) = generate(0.0);
     assert!(!path.moves.is_empty(), "{:?}", path.notes);
@@ -311,30 +377,53 @@ fn a_bull_nose_contour_along_a_filleted_wall_is_clean_with_its_tip_and_convicted
     // wall's foot, never on the fillet - the whole foot is the next
     // op's rest.
     let low = deepest(&path);
-    assert!((low - FOOT).abs() < 1e-9, "ring floor {low}, foot {FOOT}: {:?}", path.notes);
+    assert!(
+        (low - FOOT).abs() < 1e-9,
+        "ring floor {low}, foot {FOOT}: {:?}",
+        path.notes
+    );
 
     // The app's own verdict, with the op's real tip: no gouge.
-    assert_eq!(gouged_moves(&warns), Vec::<usize>::new(), "app warnings {warns:?}");
+    assert_eq!(
+        gouged_moves(&warns),
+        Vec::<usize>::new(),
+        "app warnings {warns:?}"
+    );
     // The re-run with the same real tip agrees with the app; at the
     // foot the square stack is clean too (the ladder is stricter than
     // the verdict, so nothing generated is convicted square).
     let real = judge(&path, Some(real_tip), 0.0);
-    assert_eq!(gouged_moves(&real), Vec::<usize>::new(), "real-tip re-run {real:?}");
+    assert_eq!(
+        gouged_moves(&real),
+        Vec::<usize>::new(),
+        "real-tip re-run {real:?}"
+    );
     let square = judge(&path, None, 0.0);
-    assert_eq!(gouged_moves(&square), Vec::<usize>::new(), "square at the foot {square:?}");
+    assert_eq!(
+        gouged_moves(&square),
+        Vec::<usize>::new(),
+        "square at the foot {square:?}"
+    );
 
     // Hand-placed (see the module law): the floor level moved down to
     // the fillet's seam. The real tip is still clear there...
     let path = relevel(&path, low, seam_z);
     assert!((deepest(&path) - seam_z).abs() < 1e-12);
     let real = judge(&path, Some(real_tip), 0.0);
-    assert_eq!(gouged_moves(&real), Vec::<usize>::new(), "real tip at the seam {real:?}");
+    assert_eq!(
+        gouged_moves(&real),
+        Vec::<usize>::new(),
+        "real tip at the seam {real:?}"
+    );
     // ...and the square stack on the very same path convicts: its rim
     // at the tip plane bites the fillet's first facet by more than
     // tolerance.
     let square = judge(&path, None, 0.0);
     let convicted = gouged_moves(&square);
-    assert!(!convicted.is_empty(), "the square stack must convict: {square:?}");
+    assert!(
+        !convicted.is_empty(),
+        "the square stack must convict: {square:?}"
+    );
     for at in &convicted {
         let m = &path.moves[*at];
         assert!(
@@ -355,19 +444,34 @@ fn the_same_contour_pushed_into_the_floor_still_convicts() {
     assert!((deepest(&sunk) - sunk_z).abs() < 1e-12);
     let real = judge(&sunk, Some(Cutter::of(&tool(BULL))), 0.0);
     let convicted = gouged_moves(&real);
-    assert!(!convicted.is_empty(), "into the floor is a gouge with the real tip: {real:?}");
+    assert!(
+        !convicted.is_empty(),
+        "into the floor is a gouge with the real tip: {real:?}"
+    );
     for at in &convicted {
         let m = &sunk.moves[*at];
-        assert!(m.from.z.min(m.to.z) <= sunk_z + 1e-9, "only the sunk level is convicted: {m:?}");
+        assert!(
+            m.from.z.min(m.to.z) <= sunk_z + 1e-9,
+            "only the sunk level is convicted: {m:?}"
+        );
     }
 
     // (2) The app never lets the op itself get there, which is why (1)
     // drives the path by hand. A negative stock to leave on the part is
     // refused at creation, before any path exists (#7434).
     let (world, _h) = world_with(BULL);
-    let op = CreateOperation::new(&world, "C1", BULL, SrcRef::Entity("part".into()), contour_op(-0.5));
+    let op = CreateOperation::new(
+        &world,
+        "C1",
+        BULL,
+        SrcRef::Entity("part".into()),
+        contour_op(-0.5),
+    );
     let err = op.err().map(|e| format!("{e:?}")).unwrap_or_default();
-    assert!(err.contains("is cut on drawn chains only"), "negative leave is refused at creation: {err:?}");
+    assert!(
+        err.contains("is cut on drawn chains only"),
+        "negative leave is refused at creation: {err:?}"
+    );
     // A Bottom below the floor is held by the ladder: the ring still
     // ends at the wall's foot, never in the plate, and stays clean.
     let (world, mut h) = world_with(BULL);
@@ -375,12 +479,27 @@ fn the_same_contour_pushed_into_the_floor_still_convicts() {
     if let OpParams::Contour { bottom_z, .. } = &mut deep {
         *bottom_z = Height::fixed(FLOOR - 2.0);
     }
-    h.execute(&world, CreateOperation::new(&world, "C2", BULL, boss_top(&world), deep).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "C2").expect("generate"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C2", BULL, boss_top(&world), deep).expect("create"),
+    );
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "C2").expect("generate"),
+    );
     let e = model::find_by_name(&world, "C2").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
-    assert!((deepest(&tp.path) - FOOT).abs() < 1e-9, "bottom below the floor: {:?}", tp.path.notes);
-    assert_eq!(gouged_moves(&tp.warnings), Vec::<usize>::new(), "{:?}", tp.warnings);
+    assert!(
+        (deepest(&tp.path) - FOOT).abs() < 1e-9,
+        "bottom below the floor: {:?}",
+        tp.path.notes
+    );
+    assert_eq!(
+        gouged_moves(&tp.warnings),
+        Vec::<usize>::new(),
+        "{:?}",
+        tp.warnings
+    );
 }
 
 #[test]
@@ -392,12 +511,22 @@ fn a_flat_end_contour_beside_a_leaning_facet_verifies_clean() {
     // IS square) convicted a gouge that is not real and blocked the
     // post. The ladder now stops where its own verifier is clean.
     let (seam_z, lean) = seam();
-    assert!(lean > 0.01, "the fixture's facet must lean past tolerance: {lean}");
+    assert!(
+        lean > 0.01,
+        "the fixture's facet must lean past tolerance: {lean}"
+    );
     let (path, warns) = generate_with(FLAT, 0.0);
     assert!(!path.moves.is_empty(), "{:?}", path.notes);
     let low = deepest(&path);
-    assert!(low > seam_z + 1e-6, "the flat ring must stop above the leaning facet: floor {low}, seam {seam_z}");
-    assert!((low - FOOT).abs() < 1e-9, "ring floor {low}, foot {FOOT}: {:?}", path.notes);
+    assert!(
+        low > seam_z + 1e-6,
+        "the flat ring must stop above the leaning facet: floor {low}, seam {seam_z}"
+    );
+    assert!(
+        (low - FOOT).abs() < 1e-9,
+        "ring floor {low}, foot {FOOT}: {:?}",
+        path.notes
+    );
     assert!(
         !warns.iter().any(|w| matches!(w, Warning::Gouge { .. })),
         "the generated flat-end Contour must verify clean: {warns:?}"

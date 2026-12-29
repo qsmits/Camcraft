@@ -77,7 +77,11 @@ impl<S> HarnessBuilder<S> {
         self
     }
     #[track_caller]
-    pub(crate) fn build_ui_state<'a>(self, app: impl FnMut(&mut egui::Ui, &mut S) + 'a, state: S) -> Harness<'a, S> {
+    pub(crate) fn build_ui_state<'a>(
+        self,
+        app: impl FnMut(&mut egui::Ui, &mut S) + 'a,
+        state: S,
+    ) -> Harness<'a, S> {
         Harness::settled(self.inner.build_ui_state(app, state), self.check)
     }
 }
@@ -106,7 +110,11 @@ impl<'a, S> Harness<'a, S> {
     #[track_caller]
     fn settled(inner: egui_kittest::Harness<'a, S>, check: bool) -> Self {
         let h = Self { inner, check };
-        let root = h.inner.output().viewport_output.get(&egui::ViewportId::ROOT);
+        let root = h
+            .inner
+            .output()
+            .viewport_output
+            .get(&egui::ViewportId::ROOT);
         if root.is_some_and(|v| v.repaint_delay != Duration::ZERO) {
             h.check_names();
         }
@@ -176,7 +184,8 @@ impl<'a, S> Harness<'a, S> {
             self.get_by_role_and_label(Role::ComboBox, name).click();
             self.run_steps(3);
         } else {
-            self.get_by_role_and_label(Role::Button, option).scroll_to_me();
+            self.get_by_role_and_label(Role::Button, option)
+                .scroll_to_me();
             self.run();
         }
         self.get_by_role_and_label(Role::Button, option).click();
@@ -201,7 +210,11 @@ impl<'a, S> Harness<'a, S> {
     }
 
     #[track_caller]
-    pub(crate) fn snapshot_options(&mut self, name: impl Into<String>, options: &egui_kittest::SnapshotOptions) {
+    pub(crate) fn snapshot_options(
+        &mut self,
+        name: impl Into<String>,
+        options: &egui_kittest::SnapshotOptions,
+    ) {
         self.check_names();
         self.inner.snapshot_options(name, options);
     }
@@ -223,10 +236,12 @@ pub(crate) fn unnamed_widgets<S>(h: &egui_kittest::Harness<'_, S>) -> Vec<String
 
 fn has_name(node: &AccessKitNode<'_>) -> bool {
     let label = node.label().is_some_and(|l| !l.trim().is_empty());
-    let placeholder = node.data().placeholder().is_some_and(|p| !p.trim().is_empty());
+    let placeholder = node
+        .data()
+        .placeholder()
+        .is_some_and(|p| !p.trim().is_empty());
     label || placeholder
 }
-
 
 fn describe(node: &AccessKitNode<'_>) -> String {
     let ancestor = std::iter::successors(node.parent(), AccessKitNode::parent)

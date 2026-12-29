@@ -73,7 +73,11 @@ pub fn threshold_of(world: &World, declared: Option<&str>) -> f64 {
 
 /// Set or clear the clearance warning threshold for the document (`setup == None`)
 /// or a declared setup (`setup == Some(name)`). `mm == None` resets to default / follow.
-pub fn set_threshold(world: &World, setup_name: Option<&str>, mm: Option<f64>) -> Result<f64, String> {
+pub fn set_threshold(
+    world: &World,
+    setup_name: Option<&str>,
+    mm: Option<f64>,
+) -> Result<f64, String> {
     if let Some(s) = setup_name
         && !setup::exists(world, s)
     {
@@ -82,9 +86,15 @@ pub fn set_threshold(world: &World, setup_name: Option<&str>, mm: Option<f64>) -
     let validated = mm.map(validate_threshold).transpose()?;
     let mut cur = stored_thresholds(world);
     match (setup_name, validated) {
-        (Some(s), Some(v)) => { cur.setups.insert(s.to_owned(), v); }
-        (Some(s), None) => { cur.setups.remove(s); }
-        (None, v) => { cur.document_mm = v; }
+        (Some(s), Some(v)) => {
+            cur.setups.insert(s.to_owned(), v);
+        }
+        (Some(s), None) => {
+            cur.setups.remove(s);
+        }
+        (None, v) => {
+            cur.document_mm = v;
+        }
     }
     world.set(cur);
     Ok(threshold_of(world, setup_name))
@@ -99,19 +109,34 @@ pub struct SetFixtureClearanceThreshold {
 }
 
 impl SetFixtureClearanceThreshold {
-    pub fn new(world: &World, setup_name: Option<&str>, mm: Option<f64>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        setup_name: Option<&str>,
+        mm: Option<f64>,
+    ) -> Result<Self, CommandError> {
         if let Some(s) = setup_name
             && !setup::exists(world, s)
         {
-            return Err(CommandError::NotFound(format!("no setup named '{s}' in this document")));
+            return Err(CommandError::NotFound(format!(
+                "no setup named '{s}' in this document"
+            )));
         }
-        let validated = mm.map(validate_threshold).transpose().map_err(CommandError::Invalid)?;
+        let validated = mm
+            .map(validate_threshold)
+            .transpose()
+            .map_err(CommandError::Invalid)?;
         let prev = stored_thresholds(world);
         let mut next = prev.clone();
         match (setup_name, validated) {
-            (Some(s), Some(v)) => { next.setups.insert(s.to_owned(), v); }
-            (Some(s), None) => { next.setups.remove(s); }
-            (None, v) => { next.document_mm = v; }
+            (Some(s), Some(v)) => {
+                next.setups.insert(s.to_owned(), v);
+            }
+            (Some(s), None) => {
+                next.setups.remove(s);
+            }
+            (None, v) => {
+                next.document_mm = v;
+            }
         }
         Ok(Self { prev, next })
     }

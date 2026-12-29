@@ -18,10 +18,10 @@
 pub mod provider;
 // #1947: the tool reference and local prompt, generated from the tool table.
 pub mod catalog;
-pub mod tips;
-mod provider_calls;
 mod fallback;
 mod origin_answer;
+mod provider_calls;
+pub mod tips;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
 // #6883: the nested-key checks live with the operation commands' params patch.
@@ -44,44 +44,44 @@ mod do_not_touch;
 mod document_tools;
 mod edit;
 // #3812: external stdio MCP servers - their tools' names, and the client.
-pub mod external_tools;
 #[cfg(not(target_arch = "wasm32"))]
 mod external_child;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod external_client;
+pub mod external_tools;
 mod features;
 mod fixture_clearance_tools;
-mod fixture_profile_tools;
 mod fixture_fixed_tools;
+mod fixture_profile_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
-mod holders;
 mod holder_dxf_tools;
+mod holders;
 mod job;
 mod kind_fields;
 mod kind_ranges;
 // #6888: the Auto seed of each off-till-stated field.
 mod auto_rows;
-mod listen;
-mod probe_fields;
 pub mod link;
 pub(crate) mod link_client;
 pub mod link_owner;
-mod port_flag;
-mod wire;
+mod listen;
 mod live;
 mod live_approval;
 mod live_approval_paths;
 mod model_align_tools;
+mod port_flag;
+mod probe_fields;
+mod wire;
 // #6918: a 3+2 tilt from a picked face.
-mod tilt_face_tools;
 mod model_tools;
+mod tilt_face_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
 mod model_group_transform_tools;
 // #1862: DXF profiles placed on a setup's stock.
-mod sketch_tools;
 mod sketch_recipe_tools;
+mod sketch_tools;
 mod svg_tools;
 // #3072: typed text in an outline font as a profile of closed shapes.
 mod outline_text_tools;
@@ -106,10 +106,10 @@ mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
 mod nc_sim_tools;
-mod post_options_tools;
 mod output_schemas;
-mod post_tools;
 mod post_offer_view;
+mod post_options_tools;
+mod post_tools;
 // #6885: what a machine mount leaves unfit, in the `load_machine` answer.
 mod switch_findings_view;
 // #7729: the controller's probe log, imported onto its probe operation.
@@ -125,18 +125,18 @@ mod setup_tools;
 mod source_names;
 mod tool_delete;
 mod tool_duplicate;
-mod tool_rename;
 mod tool_edit;
+mod tool_rename;
 // #128: the tool library export and import doors.
+mod accessory_tools;
+mod measure_tools;
+mod modvise_tools;
+mod plate_tools;
+mod stack_tools;
 mod tool_library_tools;
 mod tools;
-mod wcs_circle;
-mod measure_tools;
 mod vise_tools;
-mod stack_tools;
-mod accessory_tools;
-mod plate_tools;
-mod modvise_tools;
+mod wcs_circle;
 // #547: a sinker electrode generated from a cavity's picked faces.
 mod sim_job_tools;
 mod sinker_tools;
@@ -146,18 +146,24 @@ mod planner_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod replace_threads; mod op_thread_notes;
+mod detect_threads;
+mod hole_thread_view;
+mod op_thread_notes;
+mod replace_threads;
+mod stock_tools;
+mod thread_tools;
+mod tool_number_tools;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
 // #2463: link a model to its source file, or unlink it.
 mod model_link_tools;
 // #1339: vouch for a mesh of unknown fidelity.
-mod vouch_tools;
 mod rotary_tools;
+mod vouch_tools;
 // #3592: a setup's trunnion pivot and work datum.
-mod trunnion_tools;
 mod thread_infeed_tools;
+mod trunnion_tools;
 mod workholding_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
@@ -181,41 +187,45 @@ mod recipe_tools;
 // #3647: tool components, assemblies and the component library.
 mod assembly_tools;
 // #6543: create an indexable mill from a body, an insert and a lead angle.
-mod indexable_mill_tools;
 mod component_library_tools;
-mod component_tools;
 mod component_mesh_tools;
+mod component_tools;
+mod indexable_mill_tools;
 // #4391: edit a user holder by its shape fields (the holder form's door).
 mod holder_shape_tools;
 // #4389: holder files.
-mod holder_file_tools;
 mod convert_tools;
+mod holder_file_tools;
 // #6645: toggle a setup's leading Probe work-offset operation.
-mod setup_probe_tools;
 #[cfg(test)]
 mod session_env_tests;
+mod setup_probe_tools;
 
 // #183: the same tool table served live from inside the GUI, over a
 // loopback socket, against the app's own document and History.
 pub use bridge::bridge;
-pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
-pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
-pub use port_flag::{idle_timeout_from, port_from};
-pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
-pub use live::{
-    answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
-    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveOptions, start_live_generate, LiveGenerate,
-    LiveStart,
+pub use link_client::{
+    LinkError, Select, bridge as link_bridge, call as link_call, connect as link_connect,
 };
+pub use listen::{HELLO_TIMEOUT, IDLE_TIMEOUT, Inbox, Request, Wake};
+pub use live::{
+    ApprovedCall, GateKind, LiveAnswer, LiveGate, LiveGenerate, LiveOptions, LiveStart,
+    answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
+    start_live_generate,
+};
+pub use live_approval::{
+    ApprovalRequest, LIFETIME as APPROVAL_LIFETIME, LiveApproval, Verdict, Window as ApprovalWindow,
+};
+pub use port_flag::{idle_timeout_from, port_from};
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;
 
 use crate::script::Env;
 pub(crate) use rpc::refusal_json;
-use rpc::{initialize, parse_error, rpc_error, tool_err, tool_ok, tool_refused};
 use rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR};
+use rpc::{initialize, parse_error, rpc_error, tool_err, tool_ok, tool_refused};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
 /// The protocol revisions this server speaks, newest first. A client
@@ -242,7 +252,12 @@ impl Default for Server {
 impl Server {
     #[must_use]
     pub fn new() -> Self {
-        Self { env: Env::fresh(), headless: true, bg: None, gate: None }
+        Self {
+            env: Env::fresh(),
+            headless: true,
+            bg: None,
+            gate: None,
+        }
     }
 
     /// Test hook (#3035): each generate worker that [`serve_with`] starts
@@ -279,7 +294,11 @@ impl Server {
         }
         let reply = match serde_json::from_str::<Value>(text) {
             Ok(msg) => self.handle(&msg),
-            Err(e) => Some(rpc_error(Value::Null, PARSE_ERROR, &format!("parse error: {e}"))),
+            Err(e) => Some(rpc_error(
+                Value::Null,
+                PARSE_ERROR,
+                &format!("parse error: {e}"),
+            )),
         };
         reply.map(|v| v.to_string())
     }
@@ -290,12 +309,20 @@ impl Server {
         let Value::Object(obj) = msg else {
             // Batches left the protocol at 2025-06-18; a bare array or
             // scalar is an invalid request, answered once.
-            return Some(rpc_error(Value::Null, INVALID_REQUEST, "a single JSON-RPC object was expected"));
+            return Some(rpc_error(
+                Value::Null,
+                INVALID_REQUEST,
+                "a single JSON-RPC object was expected",
+            ));
         };
         let id = obj.get("id").cloned();
         if id == Some(Value::Null) {
             // MCP: a request id is a string or a number, never null.
-            return Some(rpc_error(Value::Null, INVALID_REQUEST, "\"id\" must be a string or a number, not null"));
+            return Some(rpc_error(
+                Value::Null,
+                INVALID_REQUEST,
+                "\"id\" must be a string or a number, not null",
+            ));
         }
         if obj.get("jsonrpc") != Some(&json!("2.0")) {
             return id.map(|id| rpc_error(id, INVALID_REQUEST, "\"jsonrpc\" must be \"2.0\""));
@@ -342,10 +369,14 @@ impl Server {
         let env = &mut self.env;
         env.refused.clear();
         let headless = self.headless;
-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args, headless)));
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tools::call(env, name, &args, headless)
+        }));
         let outcome = match run {
             Ok(r) => r,
-            Err(_) => Err(format!("{name}: internal error - the tool stopped unexpectedly (a bug; please report it)")),
+            Err(_) => Err(format!(
+                "{name}: internal error - the tool stopped unexpectedly (a bug; please report it)"
+            )),
         };
         Ok(match outcome {
             Ok(value) => tool_ok(value),
@@ -377,7 +408,11 @@ pub fn serve(input: impl BufRead + Send + 'static, output: impl Write) -> std::i
 
 /// [`serve`] over a given session (tests set [`Server::hold_generations`]).
 #[doc(hidden)]
-pub fn serve_with(server: Server, input: impl BufRead + Send + 'static, output: impl Write) -> std::io::Result<()> {
+pub fn serve_with(
+    server: Server,
+    input: impl BufRead + Send + 'static,
+    output: impl Write,
+) -> std::io::Result<()> {
     background::serve_with(server, input, output)
 }
 

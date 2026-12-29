@@ -27,7 +27,7 @@ use crate::state::State;
 use crate::trace::eye::StockEye;
 use crate::viewport::View3D;
 
-use super::shell::{shell_layout, VIEW3D_FORMAT};
+use super::shell::{VIEW3D_FORMAT, shell_layout};
 use super::workspace::Workspace;
 use super::{gpu, icons, theme, view_pass, world};
 
@@ -97,7 +97,10 @@ fn console_log(line: &str) {
 /// Put `text` and a machine-readable `data-state` on the status element.
 /// A page without one still gets the console line - never an error here.
 fn report(state: &str, text: &str) {
-    let Some(el) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(STATUS_ID)) else {
+    let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(STATUS_ID))
+    else {
         return;
     };
     el.set_text_content(Some(text));
@@ -144,7 +147,8 @@ impl WebShell {
         // `target_extent` holds the pixel ratio to 0.1..=8 like every later
         // frame: a ratio the browser reports as zero or absurd still gives a
         // usable first target.
-        let (vw, vh) = view_pass::target_extent(viewport_points, f64::from(cc.egui_ctx.pixels_per_point()));
+        let (vw, vh) =
+            view_pass::target_extent(viewport_points, f64::from(cc.egui_ctx.pixels_per_point()));
         let mut view = View3D::new(&rs.device, VIEW3D_FORMAT, vw, vh);
         let scene = world::collect(&state);
         let mut scene_gate = super::scene_gate::SceneGate::default();
@@ -154,10 +158,11 @@ impl WebShell {
         view.set_overlay(&rs.device, &rs.queue, &scene.overlay.flat());
         view.set_arrows(&rs.device, &rs.queue, &scene.arrows.flat());
         view.set_marks(&rs.device, &rs.queue, &scene.marks.flat());
-        let view_tex =
-            rs.renderer
-                .write()
-                .register_native_texture(&rs.device, view.color_view(), wgpu::FilterMode::Linear);
+        let view_tex = rs.renderer.write().register_native_texture(
+            &rs.device,
+            view.color_view(),
+            wgpu::FilterMode::Linear,
+        );
         theme::apply(&cc.egui_ctx);
         // A file the async picker reads wakes the next frame to land it.
         crate::file_pick::set_repaint(&cc.egui_ctx);
@@ -166,7 +171,8 @@ impl WebShell {
         // Until it lands (or if the device refuses it) the sheet stands.
         let eye_slot: EyeSlot = Rc::new(RefCell::new(None));
         {
-            let (slot, device, ctx) = (Rc::clone(&eye_slot), rs.device.clone(), cc.egui_ctx.clone());
+            let (slot, device, ctx) =
+                (Rc::clone(&eye_slot), rs.device.clone(), cc.egui_ctx.clone());
             wasm_bindgen_futures::spawn_local(async move {
                 let built = StockEye::new_async(&device, VIEW3D_FORMAT).await;
                 if let Ok(mut s) = slot.try_borrow_mut() {
@@ -194,7 +200,11 @@ impl WebShell {
 
     /// The awaited eye, once: taken into the shell or refused by name.
     fn take_eye(&mut self) {
-        let landed = self.eye_slot.try_borrow_mut().ok().and_then(|mut s| s.take());
+        let landed = self
+            .eye_slot
+            .try_borrow_mut()
+            .ok()
+            .and_then(|mut s| s.take());
         match landed {
             Some(Ok(eye)) => self.stock_eye = Some(eye),
             Some(Err(err)) => diag_warn!("stock eye: {err} - the deviate sheet stands in"),
@@ -231,7 +241,11 @@ impl eframe::App for WebShell {
         // Size the 3D target from last frame's layout, like the native shell.
         let scale = f64::from(ui.ctx().pixels_per_point()).clamp(0.1, 8.0);
         // #5354: the ground under the cards when the view lies in it.
-        let points = super::view_lens::target_points(self.state.viewport_rect, self.state.ground_rect, self.viewport_points);
+        let points = super::view_lens::target_points(
+            self.state.viewport_rect,
+            self.state.ground_rect,
+            self.viewport_points,
+        );
         let want = view_pass::target_extent(points, scale);
         if view_pass::fit_target(&mut self.view, device, want) {
             // Rebind the SAME egui texture id to the recreated view.
@@ -263,7 +277,15 @@ impl eframe::App for WebShell {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("egui-shell-web-frame"),
         });
-        view_pass::encode(&mut self.state, &mut self.view, &mut self.stock_eye, device, queue, &mut encoder, scale);
+        view_pass::encode(
+            &mut self.state,
+            &mut self.view,
+            &mut self.stock_eye,
+            device,
+            queue,
+            &mut encoder,
+            scale,
+        );
         queue.submit([encoder.finish()]);
         // eframe keeps egui's own repaint timer; the document adds its own
         // (queued commands, an import, a playing simulation, a pending CPU
@@ -287,7 +309,9 @@ impl eframe::App for WebShell {
         if !self.first_frame_said {
             self.first_frame_said = true;
             let (w, h) = self.view.extent();
-            console_log(&format!("camcraft-web: first frame drawn (viewport target {w}x{h})"));
+            console_log(&format!(
+                "camcraft-web: first frame drawn (viewport target {w}x{h})"
+            ));
             report("running", "CamCraft: first frame drawn");
         }
     }

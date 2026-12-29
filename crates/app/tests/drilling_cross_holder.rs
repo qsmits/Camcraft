@@ -17,7 +17,9 @@ mod punched_bar;
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+};
 use camcraft_app::drilling::{CrossHole, CycleChoice};
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, cube};
 use camcraft_app::machine::{AxisLimits, Machine};
@@ -62,7 +64,8 @@ fn op() -> Operation {
             plunge_feed: 80.0,
             holes: vec![],
             cross: vec![hole()],
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(),
+            deep_peck: None,
         },
         stamp: None,
         setup: None,
@@ -80,16 +83,51 @@ fn op() -> Operation {
 fn world(word: &str, part: Mesh) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location { pos: Point3::new(0.0, 0.0, -20.0), rot: IDENTITY_Q };
-    let s = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 40.0 }, at);
+    let at = Location {
+        pos: Point3::new(0.0, 0.0, -20.0),
+        rot: IDENTITY_Q,
+    };
+    let s = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 60.0,
+            dz: 40.0,
+        },
+        at,
+    );
     history.execute(&world, s.expect("stock"));
-    let r = |name: &str, axis: [f64; 3]| AxisLimits { name: name.into(), rotary: true, axis: Some(axis), ..Default::default() };
-    let axes = vec![r("A", [1.0, 0.0, 0.0]), r("B", [0.0, 1.0, 0.0]), r("C", [0.0, 0.0, 1.0])];
-    let m = Machine { model: format!("TestBench {word}"), kind: Some(word.into()), axes, ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog entry");
+    let r = |name: &str, axis: [f64; 3]| AxisLimits {
+        name: name.into(),
+        rotary: true,
+        axis: Some(axis),
+        ..Default::default()
+    };
+    let axes = vec![
+        r("A", [1.0, 0.0, 0.0]),
+        r("B", [0.0, 1.0, 0.0]),
+        r("C", [0.0, 0.0, 1.0]),
+    ];
+    let m = Machine {
+        model: format!("TestBench {word}"),
+        kind: Some(word.into()),
+        axes,
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"),
+    );
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0400")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     (tool.flute_len, tool.shank_len) = (24.0, 6.0);
-    assert_eq!(tool.holder_d, 44.0, "the catalog holder this suite measures");
+    assert_eq!(
+        tool.holder_d, 44.0,
+        "the catalog holder this suite measures"
+    );
     history.execute(&world, AddTool::new(&world, "DR-0400", tool).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("bar", part));
     (world, history)
@@ -108,17 +146,33 @@ fn a_holder_clearing_the_box_face_but_not_its_corner_circle_generates_and_posts(
         let (world, mut history) = world(word, drilled());
         let o = op();
         let r = operation::generate(&world, &o, "");
-        assert!(r.is_ok(), "{word}: the holder at x37 clears the r30 face: {:?}", r.err());
-        let create = CreateOperation::new(&world, "CD1", "DR-0400", o.src.clone(), o.params.clone());
+        assert!(
+            r.is_ok(),
+            "{word}: the holder at x37 clears the r30 face: {:?}",
+            r.err()
+        );
+        let create =
+            CreateOperation::new(&world, "CD1", "DR-0400", o.src.clone(), o.params.clone());
         history.execute(&world, create.expect("create"));
-        history.execute(&world, GenerateOperation::new(&world, "CD1").expect("generate"));
+        history.execute(
+            &world,
+            GenerateOperation::new(&world, "CD1").expect("generate"),
+        );
         let op_e = model::find_by_name(&world, "CD1").expect("op");
-        assert_eq!(operation::status_of(&world, &op_e), OpStatus::Ok, "{word}: generates fresh");
+        assert_eq!(
+            operation::status_of(&world, &op_e),
+            OpStatus::Ok,
+            "{word}: generates fresh"
+        );
         if word == "mill-turn" {
             let path = std::env::temp_dir().join(format!("camcraft-119-{}.nc", std::process::id()));
             let posted = posting::post_setup(&world, &path);
             let _ = std::fs::remove_file(&path);
-            assert!(posted.is_ok(), "{word}: the box cross drill posts: {:?}", posted.err());
+            assert!(
+                posted.is_ok(),
+                "{word}: the box cross drill posts: {:?}",
+                posted.err()
+            );
         }
     }
 }
@@ -131,12 +185,27 @@ fn a_holder_clearing_the_box_face_but_not_its_corner_circle_generates_and_posts(
 #[test]
 fn a_holder_meeting_material_in_its_footprint_on_box_stock_is_refused_by_name() {
     let mut f = drilled().facets.to_vec();
-    f.extend(cube(Point3::new(8.0, 6.0, -3.0), Point3::new(40.0, 12.0, 3.0)).facets.iter().copied());
+    f.extend(
+        cube(Point3::new(8.0, 6.0, -3.0), Point3::new(40.0, 12.0, 3.0))
+            .facets
+            .iter()
+            .copied(),
+    );
     let (world, _h) = world("mill-turn", Mesh::from_facets(f));
-    let e = operation::generate(&world, &op(), "").err().map(|e| e.to_string());
+    let e = operation::generate(&world, &op(), "")
+        .err()
+        .map(|e| e.to_string());
     let e = e.unwrap_or_else(|| panic!("the holder sank into the block at x40"));
-    for s in ["DR-0400's holder", "dia. 44.000", "30.000 mm behind the tip", "37.000 mm out along its hole's line"] {
+    for s in [
+        "DR-0400's holder",
+        "dia. 44.000",
+        "30.000 mm behind the tip",
+        "37.000 mm out along its hole's line",
+    ] {
         assert!(e.contains(s), "the refusal names '{s}': {e}");
     }
-    assert!(e.contains("inside material 40.000 mm out on that line"), "read at the block, not a corner: {e}");
+    assert!(
+        e.contains("inside material 40.000 mm out on that line"),
+        "read at the block, not a corner: {e}"
+    );
 }

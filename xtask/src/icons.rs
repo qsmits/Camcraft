@@ -47,12 +47,25 @@ pub fn masters(root: &Path) -> Result<Vec<PathBuf>, String> {
 pub fn lint(text: &str) -> Vec<String> {
     let mut bad = Vec::new();
     let lower = text.to_ascii_lowercase();
-    for banned in ["<image", "<script", "<text", "<foreignobject", "<style", "href", "url(", "font", "@import"] {
+    for banned in [
+        "<image",
+        "<script",
+        "<text",
+        "<foreignobject",
+        "<style",
+        "href",
+        "url(",
+        "font",
+        "@import",
+    ] {
         if lower.contains(banned) {
             bad.push(format!("contains '{banned}' (shapes only)"));
         }
     }
-    let root_tag = lower.split_once("<svg").map(|(_, r)| r.split('>').next().unwrap_or("")).unwrap_or("");
+    let root_tag = lower
+        .split_once("<svg")
+        .map(|(_, r)| r.split('>').next().unwrap_or(""))
+        .unwrap_or("");
     if root_tag.is_empty() {
         bad.push("no <svg> root".into());
     }
@@ -67,7 +80,9 @@ pub fn lint(text: &str) -> Vec<String> {
             bad.push(format!("'{cap}' cap/join (round only)"));
         }
     }
-    if !root_tag.contains("stroke-linecap=\"round\"") || !root_tag.contains("stroke-linejoin=\"round\"") {
+    if !root_tag.contains("stroke-linecap=\"round\"")
+        || !root_tag.contains("stroke-linejoin=\"round\"")
+    {
         bad.push("root must set stroke-linecap and stroke-linejoin to round".into());
     }
     let mut rest = lower.as_str();
@@ -75,7 +90,10 @@ pub fn lint(text: &str) -> Vec<String> {
         let tail = &rest[i + 14..];
         let v = tail.split('"').next().unwrap_or("");
         if !WEIGHTS.contains(&v) {
-            bad.push(format!("stroke-width {v} (allowed: {})", WEIGHTS.join(", ")));
+            bad.push(format!(
+                "stroke-width {v} (allowed: {})",
+                WEIGHTS.join(", ")
+            ));
         }
         rest = tail;
     }
@@ -102,18 +120,38 @@ fn stem(p: &Path) -> Result<String, String> {
 pub fn check_one(master: &Path, png_dir: &Path) -> Result<Vec<String>, String> {
     let name = stem(master)?;
     let bytes = std::fs::read(master).map_err(|e| format!("{}: {e}", master.display()))?;
-    let mut bad: Vec<String> = lint(&String::from_utf8_lossy(&bytes)).into_iter().map(|b| format!("{name}.svg: {b}")).collect();
+    let mut bad: Vec<String> = lint(&String::from_utf8_lossy(&bytes))
+        .into_iter()
+        .map(|b| format!("{name}.svg: {b}"))
+        .collect();
     let fresh = render(&bytes, PNG_PX).map_err(|e| format!("{name}.svg: {e}"))?;
     let png = png_dir.join(format!("{name}.png"));
-    match std::fs::read(&png).map_err(|e| e.to_string()).and_then(|b| Pixmap::decode_png(&b).map_err(|e| e.to_string())) {
-        Err(e) => bad.push(format!("{name}.png: missing or unreadable ({e}) - run `cargo xtask icons`")),
+    match std::fs::read(&png)
+        .map_err(|e| e.to_string())
+        .and_then(|b| Pixmap::decode_png(&b).map_err(|e| e.to_string()))
+    {
+        Err(e) => bad.push(format!(
+            "{name}.png: missing or unreadable ({e}) - run `cargo xtask icons`"
+        )),
         Ok(old) if old.width() != PNG_PX || old.height() != PNG_PX => {
-            bad.push(format!("{name}.png: {}x{}, want {PNG_PX}x{PNG_PX}", old.width(), old.height()));
+            bad.push(format!(
+                "{name}.png: {}x{}, want {PNG_PX}x{PNG_PX}",
+                old.width(),
+                old.height()
+            ));
         }
         Ok(old) => {
-            let worst = old.data().iter().zip(fresh.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            let worst = old
+                .data()
+                .iter()
+                .zip(fresh.data())
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap_or(0);
             if worst > TOLERANCE {
-                bad.push(format!("{name}.png: differs from its master by {worst} - run `cargo xtask icons`"));
+                bad.push(format!(
+                    "{name}.png: differs from its master by {worst} - run `cargo xtask icons`"
+                ));
             }
         }
     }
@@ -143,7 +181,8 @@ pub fn build(root: &Path) -> Result<usize, String> {
         }
         let pm = render(&bytes, PNG_PX).map_err(|e| format!("{name}.svg: {e}"))?;
         let png = pm.encode_png().map_err(|e| format!("{name}: {e}"))?;
-        std::fs::write(png_dir.join(format!("{name}.png")), png).map_err(|e| format!("{name}.png: {e}"))?;
+        std::fs::write(png_dir.join(format!("{name}.png")), png)
+            .map_err(|e| format!("{name}.png: {e}"))?;
         n += 1;
     }
     Ok(n)
@@ -170,7 +209,10 @@ pub fn sheet(root: &Path, px: u32, cols: u32, zoom: u32) -> Result<Pixmap, Strin
             }
         }
     };
-    let bands: [(u32, [u8; 3], [u8; 3]); 2] = [(0, [30, 30, 32], [235, 235, 235]), (band, [246, 246, 246], [32, 36, 44])];
+    let bands: [(u32, [u8; 3], [u8; 3]); 2] = [
+        (0, [30, 30, 32], [235, 235, 235]),
+        (band, [246, 246, 246], [32, 36, 44]),
+    ];
     for (y0, bg, _) in bands {
         fill(&mut base, y0, bg);
     }
@@ -235,7 +277,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
             let out = args.get(1).ok_or("--sheet needs an output path")?;
             let num = |flag: &str, d: u32| -> Result<u32, String> {
                 match args.iter().position(|a| a == flag) {
-                    Some(i) => args.get(i + 1).and_then(|v| v.parse().ok()).ok_or(format!("{flag} needs a number")),
+                    Some(i) => args
+                        .get(i + 1)
+                        .and_then(|v| v.parse().ok())
+                        .ok_or(format!("{flag} needs a number")),
                     None => Ok(d),
                 }
             };
@@ -246,6 +291,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
             }
             Ok(0)
         }
-        Some(o) => Err(format!("unknown icons option '{o}' (none | --check | --sheet <out.png>)")),
+        Some(o) => Err(format!(
+            "unknown icons option '{o}' (none | --check | --sheet <out.png>)"
+        )),
     }
 }

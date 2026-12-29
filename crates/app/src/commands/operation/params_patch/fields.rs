@@ -19,34 +19,51 @@ fn same_number(a: &Value, b: &Value) -> bool {
 
 /// Validate overlapping `Contour` legacy/modern keys in `patch` and expand
 /// `base.links` into `fields["links"]` before merging a `links` patch (#6822).
-pub(super) fn prepare_links_patch(base: &OpParams, patch: &Map<String, Value>, fields: &mut Map<String, Value>) -> Result<(), String> {
+pub(super) fn prepare_links_patch(
+    base: &OpParams,
+    patch: &Map<String, Value>,
+    fields: &mut Map<String, Value>,
+) -> Result<(), String> {
     let OpParams::Contour { links, .. } = base else {
         return Ok(());
     };
     let lp = patch.get("links").and_then(Value::as_object);
     if let (Some(top), Some(nested)) = (
         patch.get("ramp_angle").filter(|v| !v.is_null()),
-        lp.and_then(|o| o.get("ramp_angle")).filter(|v| !v.is_null()),
+        lp.and_then(|o| o.get("ramp_angle"))
+            .filter(|v| !v.is_null()),
     ) && !same_number(top, nested)
     {
-        return Err("bad params patch: conflicting ramp_angle and links.ramp_angle - set only one".into());
+        return Err(
+            "bad params patch: conflicting ramp_angle and links.ramp_angle - set only one".into(),
+        );
     }
     if let (Some(ll), Some(lp)) = (patch.get("level_link").and_then(Value::as_str), lp) {
         let bad_transition = match ll {
-            "stay_down_ramp" => lp.get("transition").is_some_and(|v| !v.is_null() && v.as_str() != Some("ramp")),
+            "stay_down_ramp" => lp
+                .get("transition")
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some("ramp")),
             "retract_reenter" => lp.get("transition").is_some_and(|v| !v.is_null()),
             _ => false,
         };
         if bad_transition {
-            return Err(format!("bad params patch: conflicting level_link \"{ll}\" and links.transition - set only one"));
+            return Err(format!(
+                "bad params patch: conflicting level_link \"{ll}\" and links.transition - set only one"
+            ));
         }
         let bad_level = match ll {
-            "stay_down_ramp" => lp.get("level").is_some_and(|v| !v.is_null() && v.as_str() != Some("keep_down")),
-            "retract_reenter" => lp.get("level").is_some_and(|v| !v.is_null() && v.as_str() != Some("clearance")),
+            "stay_down_ramp" => lp
+                .get("level")
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some("keep_down")),
+            "retract_reenter" => lp
+                .get("level")
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some("clearance")),
             _ => false,
         };
         if bad_level {
-            return Err(format!("bad params patch: conflicting level_link \"{ll}\" and links.level - set only one"));
+            return Err(format!(
+                "bad params patch: conflicting level_link \"{ll}\" and links.level - set only one"
+            ));
         }
     }
     if !patch.contains_key("links") || patch.contains_key("level_link") {
@@ -64,7 +81,11 @@ pub(super) fn prepare_links_patch(base: &OpParams, patch: &Map<String, Value>, f
 
 /// Clear shadowed `Contour` `links` fields after merge and refuse mutually
 /// exclusive `links.approach` compensation flags across all `links`-bearing ops.
-pub(super) fn finalize_links_fields(base: &OpParams, patch: &Map<String, Value>, fields: &mut Map<String, Value>) -> Result<(), String> {
+pub(super) fn finalize_links_fields(
+    base: &OpParams,
+    patch: &Map<String, Value>,
+    fields: &mut Map<String, Value>,
+) -> Result<(), String> {
     if matches!(base, OpParams::Contour { .. })
         && let Some(Value::Object(fl)) = fields.get_mut("links")
     {
@@ -83,7 +104,10 @@ pub(super) fn finalize_links_fields(base: &OpParams, patch: &Map<String, Value>,
         }
     }
     if base.links().is_some()
-        && let Some(approach) = fields.get("links").and_then(|l| l.get("approach")).and_then(Value::as_object)
+        && let Some(approach) = fields
+            .get("links")
+            .and_then(|l| l.get("approach"))
+            .and_then(Value::as_object)
         && approach.get("control_comp") == Some(&Value::Bool(true))
         && approach.get("wear_comp") == Some(&Value::Bool(true))
     {
@@ -137,21 +161,32 @@ pub(super) fn prepare_infeed_plan_patch(
 pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, Value>) {
     // Typed rows keep explicit clearing patches known without hiding unknown keys.
     if matches!(next, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
-        back.insert("chain_overrides".into(), json!(next.chain_overrides().iter().map(|row| json!({
-            "entity": row.entity, "chain": row.chain.to_string(),
-            "side": row.side.map(ChainSide::word), "reverse": row.reverse,
-        })).collect::<Vec<_>>()));
+        back.insert(
+            "chain_overrides".into(),
+            json!(
+                next.chain_overrides()
+                    .iter()
+                    .map(|row| json!({
+                        "entity": row.entity, "chain": row.chain.to_string(),
+                        "side": row.side.map(ChainSide::word), "reverse": row.reverse,
+                    }))
+                    .collect::<Vec<_>>()
+            ),
+        );
     }
     // #6822: Contour's `contour_links_dto` encodes a stay-down ramp under the
     // legacy `level_link`/`ramp_angle` keys and skips `links`, and `links_to_dto`
     // skips default fields across all links-bearing operations. Restore all
     // listed fields from `next` only when `next` actually reflects them.
     if let OpParams::Contour { links, .. } = next {
-        back.entry("ramp_angle".to_owned()).or_insert_with(|| json!(links.ramp_angle));
+        back.entry("ramp_angle".to_owned())
+            .or_insert_with(|| json!(links.ramp_angle));
         if links.transition.is_none() && links.level == Link::Clearance {
-            back.entry("level_link".to_owned()).or_insert_with(|| json!("retract_reenter"));
+            back.entry("level_link".to_owned())
+                .or_insert_with(|| json!("retract_reenter"));
         } else if links.transition == Some(Entry3D::Ramp) && links.level == Link::KeepDown {
-            back.entry("level_link".to_owned()).or_insert_with(|| json!("stay_down_ramp"));
+            back.entry("level_link".to_owned())
+                .or_insert_with(|| json!("stay_down_ramp"));
         }
     }
     if let Some(links) = next.links()
@@ -169,7 +204,10 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
         _ => None,
     };
     if let (Some(t), Some(Value::Object(bt))) = (tabs, back.get_mut("tabs")) {
-        for (k, empty) in [("suppress", t.suppress.is_empty()), ("overrides", t.overrides.is_empty())] {
+        for (k, empty) in [
+            ("suppress", t.suppress.is_empty()),
+            ("overrides", t.overrides.is_empty()),
+        ] {
             if empty && !bt.contains_key(k) {
                 bt.insert(k.into(), json!([]));
             }
@@ -193,19 +231,30 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
     }
     // #9151: `Thread` and `Threading` omit default pass/infeed fields on save,
     // so an explicit patch to a default value stays a known field.
-    if let OpParams::Thread { external, passes, .. } = next {
+    if let OpParams::Thread {
+        external, passes, ..
+    } = next
+    {
         let schedule = match passes.schedule {
             PassSchedule::Equal => "equal",
             PassSchedule::ConstantArea => "constant_area",
         };
-        back.entry("external".to_owned()).or_insert_with(|| json!(external));
-        back.entry("pass_schedule".to_owned()).or_insert_with(|| json!(schedule));
-        back.entry("finish_depth".to_owned()).or_insert_with(|| json!(passes.finish));
-        back.entry("spring_passes".to_owned()).or_insert_with(|| json!(passes.spring));
-        back.entry("depth_allowance".to_owned()).or_insert_with(|| json!(passes.allowance));
-        back.entry("spindle_reverse".to_owned()).or_insert_with(|| json!(passes.spindle_reverse));
-        back.entry("cutter_left_hand".to_owned()).or_insert_with(|| json!(passes.cutter_left));
-        back.entry("thread_starts".to_owned()).or_insert_with(|| json!(passes.starts));
+        back.entry("external".to_owned())
+            .or_insert_with(|| json!(external));
+        back.entry("pass_schedule".to_owned())
+            .or_insert_with(|| json!(schedule));
+        back.entry("finish_depth".to_owned())
+            .or_insert_with(|| json!(passes.finish));
+        back.entry("spring_passes".to_owned())
+            .or_insert_with(|| json!(passes.spring));
+        back.entry("depth_allowance".to_owned())
+            .or_insert_with(|| json!(passes.allowance));
+        back.entry("spindle_reverse".to_owned())
+            .or_insert_with(|| json!(passes.spindle_reverse));
+        back.entry("cutter_left_hand".to_owned())
+            .or_insert_with(|| json!(passes.cutter_left));
+        back.entry("thread_starts".to_owned())
+            .or_insert_with(|| json!(passes.starts));
     }
     if let OpParams::Threading { infeed_plan, .. } = next {
         back.insert("infeed_plan".into(), full_infeed_plan(infeed_plan));
@@ -220,12 +269,23 @@ pub(super) fn merged_key_context(base: &Value, merged: &Value, path: &str, out: 
     };
     for (key, value) in merged {
         if let Some(old) = base.get(key) {
-            let child = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
+            let child = if path.is_empty() {
+                key.clone()
+            } else {
+                format!("{path}.{key}")
+            };
             merged_key_context(old, value, &child, out);
         }
     }
-    if !path.is_empty() && base.len() == 1 && merged.len() > 1 && base.keys().all(|k| merged.contains_key(k)) {
-        out.push(format!("{path}: {}", merged.keys().cloned().collect::<Vec<_>>().join(", ")));
+    if !path.is_empty()
+        && base.len() == 1
+        && merged.len() > 1
+        && base.keys().all(|k| merged.contains_key(k))
+    {
+        out.push(format!(
+            "{path}: {}",
+            merged.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
     }
 }
 
@@ -282,7 +342,10 @@ mod tests {
             "thread_starts": 1
         });
         let p = patched_with(&base, &defaults, None).expect("default thread fields are accepted");
-        let OpParams::Thread { external, passes, .. } = &p else {
+        let OpParams::Thread {
+            external, passes, ..
+        } = &p
+        else {
             panic!("expected Thread params");
         };
         assert!(!external);
@@ -329,7 +392,8 @@ mod tests {
                 "dips": { "interval": 0.0, "height": 0.0, "length": 0.0 }
             }
         });
-        let p = patched_with(&base, &defaults, None).expect("default infeed_plan fields are accepted");
+        let p =
+            patched_with(&base, &defaults, None).expect("default infeed_plan fields are accepted");
         let edited = patched_with(&p, &json!({ "infeed_plan": { "starts": 2 } }), None)
             .expect("setting infeed_plan.starts to 2 is accepted");
         let reset = patched_with(&edited, &json!({ "infeed_plan": { "starts": 1 } }), None)
@@ -341,9 +405,16 @@ mod tests {
         assert_eq!(infeed_plan.taper, 0.0);
         assert!(!infeed_plan.repeat_each_depth);
 
-        let err = patched_with(&base, &json!({ "infeed_plan": { "not_a_real_field": 1 } }), None)
-            .expect_err("unknown infeed_plan field is refused");
-        assert!(err.contains("unknown field infeed_plan.not_a_real_field"), "{err}");
+        let err = patched_with(
+            &base,
+            &json!({ "infeed_plan": { "not_a_real_field": 1 } }),
+            None,
+        )
+        .expect_err("unknown infeed_plan field is refused");
+        assert!(
+            err.contains("unknown field infeed_plan.not_a_real_field"),
+            "{err}"
+        );
 
         let err = patched_with(
             &base,
@@ -351,7 +422,10 @@ mod tests {
             None,
         )
         .expect_err("unknown infeed_plan.dips field is refused");
-        assert!(err.contains("unknown field infeed_plan.dips.not_a_real_field"), "{err}");
+        assert!(
+            err.contains("unknown field infeed_plan.dips.not_a_real_field"),
+            "{err}"
+        );
 
         for empty in [json!([]), json!(""), json!({})] {
             let err = patched_with(
@@ -360,14 +434,20 @@ mod tests {
                 None,
             )
             .expect_err("unknown empty-value infeed_plan field is refused");
-            assert!(err.contains("unknown field infeed_plan.not_a_real_field"), "{err}");
+            assert!(
+                err.contains("unknown field infeed_plan.not_a_real_field"),
+                "{err}"
+            );
             let err = patched_with(
                 &base,
                 &json!({ "infeed_plan": { "dips": { "not_a_real_field": empty } } }),
                 None,
             )
             .expect_err("unknown empty-value infeed_plan.dips field is refused");
-            assert!(err.contains("unknown field infeed_plan.dips.not_a_real_field"), "{err}");
+            assert!(
+                err.contains("unknown field infeed_plan.dips.not_a_real_field"),
+                "{err}"
+            );
         }
     }
 }

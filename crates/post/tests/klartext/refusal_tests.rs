@@ -162,7 +162,13 @@ fn conflicting_definitions_of_one_tool_preserve_the_cli_destination() {
 
 #[test]
 fn milling_cutter_kinds_are_explicit_and_incompatible_tools_refuse_the_cli_save() {
-    for kind in ["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "thread mill"] {
+    for kind in [
+        "flat end mill",
+        "ball-nose",
+        "bull-nose",
+        "chamfer mill",
+        "thread mill",
+    ] {
         let stream = STREAM.replace("Flat end mill", kind);
         assert!(post(MCH, &stream, &Value::Null).is_ok(), "{kind}");
     }
@@ -230,8 +236,8 @@ fn contour_feed_above_picomax_maximum_is_refused_and_at_limit_posts() {
 
     for over in ["F 11001000", "F 20000000"] {
         let stream = STREAM.replace("F 220000", over);
-        let why = post(MCH, &stream, &Value::Null)
-            .expect_err("feed above 11,000 mm/min must be refused");
+        let why =
+            post(MCH, &stream, &Value::Null).expect_err("feed above 11,000 mm/min must be refused");
         assert!(why.contains("within the machine maximum"), "{over}: {why}");
     }
 
@@ -247,9 +253,19 @@ fn a_tip_formed_tool_is_refused_by_name() {
     // #3372: this post's TOOL DEF states one diameter and corner radius,
     // so the tip data of a flat or ball tipped chamfer mill or a form
     // mill refuses the program by name instead of riding as a plain cutter.
-    for param in ["PARAM ToolTipForm flat", "PARAM ToolTipDiameter 2", "PARAM ToolFormPreset Roundover"] {
-        let stream = STREAM.replace("PARAM ToolDiameter 6\n", &format!("PARAM ToolDiameter 6\n{param}\n"));
+    for param in [
+        "PARAM ToolTipForm flat",
+        "PARAM ToolTipDiameter 2",
+        "PARAM ToolFormPreset Roundover",
+    ] {
+        let stream = STREAM.replace(
+            "PARAM ToolDiameter 6\n",
+            &format!("PARAM ToolDiameter 6\n{param}\n"),
+        );
         let err = post(MCH, &stream, &Value::Null).unwrap_err();
-        assert!(err.contains("tip-formed tool") && err.contains("TOOL DEF"), "{param}: {err}");
+        assert!(
+            err.contains("tip-formed tool") && err.contains("TOOL DEF"),
+            "{param}: {err}"
+        );
     }
 }

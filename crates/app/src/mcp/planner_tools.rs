@@ -39,7 +39,11 @@ fn set_planner(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let v2 = match req_str(a, "planner")? {
         "v1" => false,
         "v2" => true,
-        other => return Err(format!("\"planner\" must be \"v1\" or \"v2\", not \"{other}\"")),
+        other => {
+            return Err(format!(
+                "\"planner\" must be \"v1\" or \"v2\", not \"{other}\""
+            ));
+        }
     };
     planner_choice::set_planner_choice(env.session.world(), v2);
     let planner = Planner::of(env.session.world());

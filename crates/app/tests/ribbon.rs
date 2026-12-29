@@ -11,7 +11,7 @@
 
 use camcraft_app::commands::{History, SetRibbonPins};
 use camcraft_app::machine::Kind;
-use camcraft_app::operation::{self, Family, KindInfo, Section, KIND_COUNT};
+use camcraft_app::operation::{self, Family, KIND_COUNT, KindInfo, Section};
 use camcraft_app::project;
 use camcraft_app::ribbon::{pinned_of, pinned_set};
 use camcraft_app::schema::RibbonPins;
@@ -93,15 +93,31 @@ fn shown_for_is_the_machine_filter() {
     // listed, whatever else changes.
     assert_eq!(
         operation::shown_for(Kind::Mill),
-        [Section::Mill2D, Section::Mill3D, Section::Drilling, Section::Probing, Section::MultiAxis]
+        [
+            Section::Mill2D,
+            Section::Mill3D,
+            Section::Drilling,
+            Section::Probing,
+            Section::MultiAxis
+        ]
     );
-    assert_eq!(operation::shown_for(Kind::Lathe), [Section::Drilling, Section::Turning]);
+    assert_eq!(
+        operation::shown_for(Kind::Lathe),
+        [Section::Drilling, Section::Turning]
+    );
     // A mill-turn shows every section but the plasma table's (#670):
     // it spins steel, it strikes no arc - and a plasma table shows its
     // own section alone.
     assert_eq!(
         operation::shown_for(Kind::MillTurn),
-        [Section::Mill2D, Section::Mill3D, Section::Drilling, Section::Probing, Section::MultiAxis, Section::Turning]
+        [
+            Section::Mill2D,
+            Section::Mill3D,
+            Section::Drilling,
+            Section::Probing,
+            Section::MultiAxis,
+            Section::Turning
+        ]
     );
     assert_eq!(operation::shown_for(Kind::Plasma), [Section::Plasma]);
     // The per-kind word behind the section list: a section shows
@@ -116,7 +132,10 @@ fn shown_for_is_the_machine_filter() {
                 "{s:?} on a {machine:?}: shown iff a kind is admitted"
             );
             for i in kinds {
-                assert!(KindInfo::ALL[i].admits(machine), "row {i} listed but refused");
+                assert!(
+                    KindInfo::ALL[i].admits(machine),
+                    "row {i} listed but refused"
+                );
             }
         }
     }
@@ -146,10 +165,8 @@ fn pins_clean_on_write_and_strangers_on_read() {
 #[test]
 fn pins_ride_the_project_and_the_default_writes_no_key() {
     // v42: an unpinned document pays nothing for the field...
-    let path = std::env::temp_dir().join(format!(
-        "camcraft_ribbon_rt_{}.camproj",
-        std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("camcraft_ribbon_rt_{}.camproj", std::process::id()));
     let world = new_world();
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
@@ -227,7 +244,11 @@ fn v43_pins_shift_for_the_m24b_row_insert() {
     )
     .expect("a v43 pinned file steps up");
     let pins = pinned_of(&world);
-    assert_eq!(pins, vec![6, 11, 37], "below the insert stays, from Drill up shifts");
+    assert_eq!(
+        pins,
+        vec![6, 11, 37],
+        "below the insert stays, from Drill up shifts"
+    );
     assert_eq!(KindInfo::ALL[pins[0]].ty, operation::OpType::Offset2D);
     assert_eq!(KindInfo::ALL[pins[1]].ty, operation::OpType::Drill);
     assert_eq!(KindInfo::ALL[pins[2]].ty, operation::OpType::BoringTurning);
@@ -258,12 +279,24 @@ fn v44_pins_take_the_two_boundary_step() {
         "below Thread stays, Drill +1, from Pocket3D up +2, from the seat up +1 more"
     );
     assert_eq!(KindInfo::ALL[pins[0]].ty, operation::OpType::Trace);
-    assert_eq!(KindInfo::ALL[pins[1]].ty, operation::OpType::Drill, "the drill took the +1");
+    assert_eq!(
+        KindInfo::ALL[pins[1]].ty,
+        operation::OpType::Drill,
+        "the drill took the +1"
+    );
     assert_eq!(KindInfo::ALL[pins[2]].ty, operation::OpType::Threading);
     assert_eq!(KindInfo::ALL[pins[3]].ty, operation::OpType::BoringTurning);
     // And the two new rows sit where the rungs' arithmetic says.
-    assert_eq!(KindInfo::ALL[10].ty, operation::OpType::Thread, "Thread closes Mill2D");
-    assert_eq!(KindInfo::ALL[12].ty, operation::OpType::Bore, "Bore joins Drilling");
+    assert_eq!(
+        KindInfo::ALL[10].ty,
+        operation::OpType::Thread,
+        "Thread closes Mill2D"
+    );
+    assert_eq!(
+        KindInfo::ALL[12].ty,
+        operation::OpType::Bore,
+        "Bore joins Drilling"
+    );
 }
 
 #[test]
@@ -280,7 +313,11 @@ fn v47_pins_take_the_deburr_seat_shift() {
     )
     .expect("a v47 pinned file steps up");
     let pins = pinned_of(&world);
-    assert_eq!(pins, vec![4, 14, 16, 37], "below the seat stays, from Contour5D up slides");
+    assert_eq!(
+        pins,
+        vec![4, 14, 16, 37],
+        "below the seat stays, from Contour5D up slides"
+    );
     assert_eq!(KindInfo::ALL[pins[0]].ty, operation::OpType::Trace);
     assert_eq!(
         KindInfo::ALL[pins[1]].ty,
@@ -333,15 +370,41 @@ fn the_probe_appends_its_id_and_lists_in_probing() {
     assert_eq!(KindInfo::ALL[48].ty, operation::OpType::RotaryFlow);
     assert_eq!(KindInfo::ALL[49].ty, operation::OpType::LaserProfile);
     assert_eq!(KindInfo::ALL[50].ty, operation::OpType::CenterPunch);
-    assert_eq!(KindInfo::ALL[KIND_COUNT - 1].ty, operation::OpType::RotaryGuided);
-    assert_eq!(KindInfo::ALL[13].ty, operation::OpType::Pocket3D, "Pocket3D keeps id 13");
-    assert_eq!(KindInfo::ALL[37].ty, operation::OpType::BoringTurning, "the turning tail keeps 37");
-    let of = |s: Section| -> Vec<operation::OpType> { s.kinds().into_iter().map(|i| KindInfo::ALL[i].ty).collect() };
-    assert_eq!(of(Section::Drilling), [operation::OpType::Drill, operation::OpType::Bore]);
-    assert_eq!(of(Section::Probing), [operation::OpType::Probe], "Drill, Bore and Thread are not probing");
+    assert_eq!(
+        KindInfo::ALL[KIND_COUNT - 1].ty,
+        operation::OpType::RotaryGuided
+    );
+    assert_eq!(
+        KindInfo::ALL[13].ty,
+        operation::OpType::Pocket3D,
+        "Pocket3D keeps id 13"
+    );
+    assert_eq!(
+        KindInfo::ALL[37].ty,
+        operation::OpType::BoringTurning,
+        "the turning tail keeps 37"
+    );
+    let of = |s: Section| -> Vec<operation::OpType> {
+        s.kinds().into_iter().map(|i| KindInfo::ALL[i].ty).collect()
+    };
+    assert_eq!(
+        of(Section::Drilling),
+        [operation::OpType::Drill, operation::OpType::Bore]
+    );
+    assert_eq!(
+        of(Section::Probing),
+        [operation::OpType::Probe],
+        "Drill, Bore and Thread are not probing"
+    );
     assert_eq!(Section::Probing.kinds_for(Kind::Mill), vec![38]);
-    assert!(Section::Probing.kinds_for(Kind::Lathe).is_empty(), "a lathe has no probe row");
-    assert!(!operation::shown_for(Kind::Plasma).contains(&Section::Probing), "a cutting table has none");
+    assert!(
+        Section::Probing.kinds_for(Kind::Lathe).is_empty(),
+        "a lathe has no probe row"
+    );
+    assert!(
+        !operation::shown_for(Kind::Plasma).contains(&Section::Probing),
+        "a cutting table has none"
+    );
     // #6552 (maintainer, 2026-12-11): the section never names a spindle.
     assert_eq!(Section::Probing.label(), "Probing");
 }
@@ -353,7 +416,10 @@ fn the_trochoidal_slot_appends_its_id_and_lists_in_mill2d() {
     assert_eq!(KindInfo::ALL[40].ty, operation::OpType::TrochoidalSlot);
     assert_eq!(operation::OpType::TrochoidalSlot.ordinal(), 40);
     assert!(Section::Mill2D.kinds_for(Kind::Mill).contains(&40));
-    assert!(!Section::Mill2D.kinds_for(Kind::Lathe).contains(&40), "a lathe has no trochoid row");
+    assert!(
+        !Section::Mill2D.kinds_for(Kind::Lathe).contains(&40),
+        "a lathe has no trochoid row"
+    );
 }
 
 /// Issue #143: a pin goes through the history. Undo puts the previous
@@ -366,7 +432,11 @@ fn a_pin_is_a_command_undo_restores_the_previous_pins() {
     let mut history = History::default();
     let pin = SetRibbonPins::new(&world, &[3, 3, KIND_COUNT, 7]).expect("a new pin list");
     history.execute(&world, pin);
-    assert_eq!(pinned_of(&world), vec![3, 7], "the command writes the cleaned list");
+    assert_eq!(
+        pinned_of(&world),
+        vec![3, 7],
+        "the command writes the cleaned list"
+    );
     assert!(history.can_undo(), "the pin is on the undo stack");
 
     let unpin = SetRibbonPins::new(&world, &[7]).expect("an unpin");
@@ -374,14 +444,24 @@ fn a_pin_is_a_command_undo_restores_the_previous_pins() {
     assert_eq!(pinned_of(&world), vec![7]);
 
     assert!(history.undo(&world));
-    assert_eq!(pinned_of(&world), vec![3, 7], "undo restores the unpinned kind");
+    assert_eq!(
+        pinned_of(&world),
+        vec![3, 7],
+        "undo restores the unpinned kind"
+    );
     assert!(history.undo(&world));
-    assert!(pinned_of(&world).is_empty(), "undo restores the unpinned ribbon");
+    assert!(
+        pinned_of(&world).is_empty(),
+        "undo restores the unpinned ribbon"
+    );
     assert!(history.redo(&world));
     assert_eq!(pinned_of(&world), vec![3, 7], "redo re-applies the pin");
 
     // The same list again (after cleaning) is refused, not pushed.
-    assert!(SetRibbonPins::new(&world, &[3, 7, 3]).is_err(), "a no-op pin is refused");
+    assert!(
+        SetRibbonPins::new(&world, &[3, 7, 3]).is_err(),
+        "a no-op pin is refused"
+    );
 }
 
 #[test]
@@ -392,12 +472,27 @@ fn the_multiaxis_deburr_appends_its_id_and_lists_in_multiaxis() {
     assert_eq!(KindInfo::ALL[47].ty, operation::OpType::MultiAxisDeburr);
     assert_eq!(operation::OpType::MultiAxisDeburr.ordinal(), 47);
     assert_eq!(KindInfo::ALL[47].section, Section::MultiAxis);
-    assert_eq!(KindInfo::ALL[15].ty, operation::OpType::Deburr, "the 3D Deburr keeps id 15");
-    let multi: Vec<operation::OpType> = Section::MultiAxis.kinds().into_iter().map(|i| KindInfo::ALL[i].ty).collect();
+    assert_eq!(
+        KindInfo::ALL[15].ty,
+        operation::OpType::Deburr,
+        "the 3D Deburr keeps id 15"
+    );
+    let multi: Vec<operation::OpType> = Section::MultiAxis
+        .kinds()
+        .into_iter()
+        .map(|i| KindInfo::ALL[i].ty)
+        .collect();
     // #2826: the Rotary Flow band appends behind the deburr, and #6462's
     // Rotary Guided behind it - the ribbon lists the two side by side.
     let n = multi.len();
-    assert_eq!(multi[n - 2..], [operation::OpType::RotaryFlow, operation::OpType::RotaryGuided], "{multi:?}");
+    assert_eq!(
+        multi[n - 2..],
+        [
+            operation::OpType::RotaryFlow,
+            operation::OpType::RotaryGuided
+        ],
+        "{multi:?}"
+    );
     assert!(multi.contains(&operation::OpType::MultiAxisDeburr));
     assert!(multi.contains(&operation::OpType::MultiAxisContour));
 }

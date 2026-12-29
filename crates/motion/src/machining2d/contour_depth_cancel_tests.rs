@@ -17,7 +17,8 @@ use crate::cancel::{Scope, inner_points_reached, points_reached};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{
-    GenError, Side, contour_on_part, contour_on_picked, contour_on_picked_avoid, contour_whole_bodies, contour_whole_bodies_with_avoid,
+    GenError, Side, contour_on_part, contour_on_picked, contour_on_picked_avoid,
+    contour_whole_bodies, contour_whole_bodies_with_avoid,
 };
 use crate::verify::{AvoidItem, AvoidSpec, Cutter};
 
@@ -36,13 +37,33 @@ fn pocket_block(bands: usize) -> Vec<Triangle> {
     };
     for k in 0..4 {
         let ((x0, y0), (x1, y1)) = (outer[k], outer[(k + 1) % 4]);
-        quad(&mut f, p(x0, y0, 0.0), p(x1, y1, 0.0), p(x1, y1, top), p(x0, y0, top));
+        quad(
+            &mut f,
+            p(x0, y0, 0.0),
+            p(x1, y1, 0.0),
+            p(x1, y1, top),
+            p(x0, y0, top),
+        );
         let ((i0x, i0y), (i1x, i1y)) = (inner[k], inner[(k + 1) % 4]);
-        quad(&mut f, p(x0, y0, top), p(x1, y1, top), p(i1x, i1y, top), p(i0x, i0y, top));
+        quad(
+            &mut f,
+            p(x0, y0, top),
+            p(x1, y1, top),
+            p(i1x, i1y, top),
+            p(i0x, i0y, top),
+        );
         // Pocket walls face into the pocket: walk the inner square clockwise.
-        let zs: Vec<f64> = (0..=bands).map(|i| floor + (top - floor) * i as f64 / bands as f64).collect();
+        let zs: Vec<f64> = (0..=bands)
+            .map(|i| floor + (top - floor) * i as f64 / bands as f64)
+            .collect();
         for w in zs.windows(2) {
-            quad(&mut f, p(i1x, i1y, w[0]), p(i0x, i0y, w[0]), p(i0x, i0y, w[1]), p(i1x, i1y, w[1]));
+            quad(
+                &mut f,
+                p(i1x, i1y, w[0]),
+                p(i0x, i0y, w[0]),
+                p(i0x, i0y, w[1]),
+                p(i1x, i1y, w[1]),
+            );
         }
     }
     let c = |k: usize, z: f64| p(outer[k].0, outer[k].1, z);
@@ -54,7 +75,16 @@ fn pocket_block(bands: usize) -> Vec<Triangle> {
 
 /// The center ring of a 6 mm cutter inside the pocket.
 fn pocket_ring() -> Vec<Point2> {
-    [(13.0, 13.0), (27.0, 13.0), (27.0, 27.0), (13.0, 27.0), (13.0, 13.0)].iter().map(|&(x, y)| Point2::new(x, y)).collect()
+    [
+        (13.0, 13.0),
+        (27.0, 13.0),
+        (27.0, 27.0),
+        (13.0, 27.0),
+        (13.0, 13.0),
+    ]
+    .iter()
+    .map(|&(x, y)| Point2::new(x, y))
+    .collect()
 }
 
 const BANDS: usize = 120;
@@ -78,9 +108,17 @@ fn the_floor_search_reaches_a_cancel_point_at_each_candidate_plane() {
         let n0 = inner_points_reached();
         let lad = run(picked, &mut notes).expect("no cancel without a scope");
         let reached = inner_points_reached().wrapping_sub(n0);
-        assert_eq!(lad.per_ring[0].last().copied(), Some(4.0), "the fixture searches down to the pocket floor: {lad:?}");
+        assert_eq!(
+            lad.per_ring[0].last().copied(),
+            Some(4.0),
+            "the fixture searches down to the pocket floor: {lad:?}"
+        );
         // Candidates between level 7 and the floor at Z 4: BANDS / 2 wall heights.
-        assert!(reached as usize > BANDS / 2, "picked {picked}: {reached} cancel points for {} floor candidates", BANDS / 2);
+        assert!(
+            reached as usize > BANDS / 2,
+            "picked {picked}: {reached} cancel points for {} floor candidates",
+            BANDS / 2
+        );
     }
 }
 
@@ -89,13 +127,23 @@ fn the_level_walk_reaches_a_cancel_point_at_each_level() {
     // A ring that never stops: no floor search, one cancel point per level.
     let facets = pocket_block(4);
     let zs: Vec<f64> = (1..=9).rev().map(f64::from).collect();
-    let ring = vec![Point2::new(-10.0, -10.0), Point2::new(50.0, -10.0), Point2::new(50.0, 50.0), Point2::new(-10.0, 50.0)];
+    let ring = vec![
+        Point2::new(-10.0, -10.0),
+        Point2::new(50.0, -10.0),
+        Point2::new(50.0, 50.0),
+        Point2::new(-10.0, 50.0),
+    ];
     let mut notes = Vec::new();
     let n0 = inner_points_reached();
-    let lad = ladder(&[ring], &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes).expect("no cancel without a scope");
+    let lad = ladder(&[ring], &facets, &[], &zs, 10.0, 3.0, 0.0, &mut notes)
+        .expect("no cancel without a scope");
     let reached = inner_points_reached().wrapping_sub(n0);
     assert_eq!(lad.per_ring[0], zs, "every level is walked");
-    assert!(reached as usize >= zs.len(), "{reached} cancel points for {} levels", zs.len());
+    assert!(
+        reached as usize >= zs.len(),
+        "{reached} cancel points for {} levels",
+        zs.len()
+    );
 }
 
 #[test]
@@ -107,14 +155,29 @@ fn a_set_flag_cancels_the_ladder_and_a_clear_flag_changes_nothing() {
             let _clear = Scope::install(Arc::new(AtomicBool::new(false)));
             let mut notes = Vec::new();
             let lad = run(picked, &mut notes).expect("a clear flag does not cancel");
-            assert_eq!(format!("{lad:?}"), format!("{plain:?}"), "picked {picked}: a clear flag keeps the levels");
-            assert_eq!(notes, plain_notes, "picked {picked}: a clear flag keeps the notes");
+            assert_eq!(
+                format!("{lad:?}"),
+                format!("{plain:?}"),
+                "picked {picked}: a clear flag keeps the levels"
+            );
+            assert_eq!(
+                notes, plain_notes,
+                "picked {picked}: a clear flag keeps the notes"
+            );
         }
         let _set = Scope::install(Arc::new(AtomicBool::new(true)));
         let mut notes = Vec::new();
         let n0 = inner_points_reached();
-        assert_eq!(run(picked, &mut notes).map(|l| l.per_ring), Err(GenError::Cancelled), "picked {picked}: a set flag cancels");
-        assert_eq!(inner_points_reached().wrapping_sub(n0), 1, "picked {picked}: it stops at the first cancel point");
+        assert_eq!(
+            run(picked, &mut notes).map(|l| l.per_ring),
+            Err(GenError::Cancelled),
+            "picked {picked}: a set flag cancels"
+        );
+        assert_eq!(
+            inner_points_reached().wrapping_sub(n0),
+            1,
+            "picked {picked}: it stops at the first cancel point"
+        );
     }
 }
 
@@ -131,11 +194,24 @@ fn a_cancel_set_during_the_floor_search_stops_it_at_the_next_candidate() {
         let got = run(picked, &mut notes);
         let reached = inner_points_reached().wrapping_sub(n0);
         CANCEL_ON_READ.with(|c| c.set(None));
-        assert!(flag.load(std::sync::atomic::Ordering::Relaxed), "picked {picked}: the flag was set inside the search");
-        assert_eq!(got.map(|l| l.per_ring), Err(GenError::Cancelled), "picked {picked}: the search ends as a cancel");
-        assert!(notes.iter().all(|n| !n.contains("cannot be sectioned")), "picked {picked}: not an unread plane: {notes:?}");
+        assert!(
+            flag.load(std::sync::atomic::Ordering::Relaxed),
+            "picked {picked}: the flag was set inside the search"
+        );
+        assert_eq!(
+            got.map(|l| l.per_ring),
+            Err(GenError::Cancelled),
+            "picked {picked}: the search ends as a cancel"
+        );
+        assert!(
+            notes.iter().all(|n| !n.contains("cannot be sectioned")),
+            "picked {picked}: not an unread plane: {notes:?}"
+        );
         // Three levels, the first candidate, then the check in front of the second one.
-        assert_eq!(reached, 5, "picked {picked}: it stops at the next candidate");
+        assert_eq!(
+            reached, 5,
+            "picked {picked}: it stops at the next candidate"
+        );
     }
 }
 
@@ -156,11 +232,19 @@ type Entry<'a> = dyn Fn() -> Result<(), GenError> + 'a;
 fn a_cancel_inside_the_ladder_ends_the_public_contour_as_cancelled() {
     let facets = pocket_block(BANDS);
     let square = |a: f64, b: f64| {
-        let pts = vec![Point2::new(a, a), Point2::new(b, a), Point2::new(b, b), Point2::new(a, b)];
+        let pts = vec![
+            Point2::new(a, a),
+            Point2::new(b, a),
+            Point2::new(b, b),
+            Point2::new(a, b),
+        ];
         Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
     };
     let (pocket, outline) = (square(10.0, 30.0), square(0.0, 40.0));
-    let (inside, outside) = (params(Side::Inside, 10.0, 2.0), params(Side::Outside, 10.0, 2.0));
+    let (inside, outside) = (
+        params(Side::Inside, 10.0, 2.0),
+        params(Side::Outside, 10.0, 2.0),
+    );
     // No caller may turn the ladder's cancel into a uniform ladder or a refusal. An Inside
     // whole-model contour is the region one, so the whole-model ladder runs Outside.
     let on_part = || contour_on_part(&pocket, &facets, &inside).map(|_| ());
@@ -178,22 +262,57 @@ fn a_cancel_inside_the_ladder_ends_the_public_contour_as_cancelled() {
         holder_len: 20.0,
     };
     let p3 = |x: f64, y: f64| Point3::new(x, y, 5.0);
-    let clamp = AvoidItem { label: "clamp".into(), tris: vec![Triangle::new(p3(200.0, 200.0), p3(210.0, 200.0), p3(200.0, 210.0))], edges: vec![] };
-    let avoid = AvoidSpec { items: vec![clamp], cutter: Cutter::flat(&geom), clearance: 1.0 };
-    let picked_avoid = || contour_on_picked_avoid(&pocket, &facets, &[], &inside, &avoid).map(|_| ());
-    let whole_avoid = || contour_whole_bodies_with_avoid(&outline, &facets, &[], &outside, &avoid, &mut Ok).map(|_| ());
-    let runs: [(&str, &Entry); 5] =
-        [("on_part", &on_part), ("picked", &picked), ("whole", &whole), ("picked_avoid", &picked_avoid), ("whole_avoid", &whole_avoid)];
+    let clamp = AvoidItem {
+        label: "clamp".into(),
+        tris: vec![Triangle::new(
+            p3(200.0, 200.0),
+            p3(210.0, 200.0),
+            p3(200.0, 210.0),
+        )],
+        edges: vec![],
+    };
+    let avoid = AvoidSpec {
+        items: vec![clamp],
+        cutter: Cutter::flat(&geom),
+        clearance: 1.0,
+    };
+    let picked_avoid =
+        || contour_on_picked_avoid(&pocket, &facets, &[], &inside, &avoid).map(|_| ());
+    let whole_avoid = || {
+        contour_whole_bodies_with_avoid(&outline, &facets, &[], &outside, &avoid, &mut Ok)
+            .map(|_| ())
+    };
+    let runs: [(&str, &Entry); 5] = [
+        ("on_part", &on_part),
+        ("picked", &picked),
+        ("whole", &whole),
+        ("picked_avoid", &picked_avoid),
+        ("whole_avoid", &whole_avoid),
+    ];
     for (name, run) in runs {
-        assert_eq!(run(), Ok(()), "{name}: the fixture contours without a cancel");
+        assert_eq!(
+            run(),
+            Ok(()),
+            "{name}: the fixture contours without a cancel"
+        );
         CANCEL_SET_AT.with(|c| c.set(None));
         let (got, fired) = cancel_during((3.0, 6.99), run);
         let after = points_reached().wrapping_add(inner_points_reached());
         assert!(fired, "{name}: the cancel lands at a plane read");
-        assert_eq!(got, Err(GenError::Cancelled), "{name}: the contour ends as a cancel");
+        assert_eq!(
+            got,
+            Err(GenError::Cancelled),
+            "{name}: the contour ends as a cancel"
+        );
         // A swallowed cancel would still end as one at a later cancel point of the generator.
-        let set_at = CANCEL_SET_AT.with(std::cell::Cell::get).expect("the hook set the flag");
-        assert_eq!(after.wrapping_sub(set_at), 1, "{name}: the first cancel point after the read ends the contour");
+        let set_at = CANCEL_SET_AT
+            .with(std::cell::Cell::get)
+            .expect("the hook set the flag");
+        assert_eq!(
+            after.wrapping_sub(set_at),
+            1,
+            "{name}: the first cancel point after the read ends the contour"
+        );
     }
 }
 
@@ -204,7 +323,11 @@ fn a_cancel_during_the_last_plane_read_still_cancels_the_ladder() {
         // is followed by no loop check.
         let (got, fired) = cancel_during((3.99, 4.01), || run(picked, &mut Vec::new()));
         assert!(fired, "picked {picked}: the cancel lands at the floor read");
-        assert_eq!(got.map(|l| l.per_ring), Err(GenError::Cancelled), "picked {picked}: a late cancel is a cancel");
+        assert_eq!(
+            got.map(|l| l.per_ring),
+            Err(GenError::Cancelled),
+            "picked {picked}: a late cancel is a cancel"
+        );
     }
 }
 
@@ -226,8 +349,15 @@ fn a_cancel_set_during_the_level_read_stops_before_the_top_z_read() {
         });
         let reads = FRESH_READS.with(std::cell::Cell::get);
         assert!(fired, "picked {picked}: the cancel lands at the level read");
-        assert_eq!(got.map(|l| l.per_ring), Err(GenError::Cancelled), "picked {picked}: the ladder ends as a cancel");
-        assert_eq!(reads, 1, "picked {picked}: no plane is read after the cancel, Top Z included");
+        assert_eq!(
+            got.map(|l| l.per_ring),
+            Err(GenError::Cancelled),
+            "picked {picked}: the ladder ends as a cancel"
+        );
+        assert_eq!(
+            reads, 1,
+            "picked {picked}: no plane is read after the cancel, Top Z included"
+        );
     }
 }
 
@@ -237,10 +367,21 @@ fn an_unreadable_top_z_in_the_floor_search_names_the_plane() {
     let facets = pocket_block(4);
     SHADOW_FAULT.with(|f| f.set(Some(10.0)));
     let mut notes = Vec::new();
-    let got = ladder(&[pocket_ring()], &facets, &[], &[2.0], 10.0, 3.0, 0.0, &mut notes);
+    let got = ladder(
+        &[pocket_ring()],
+        &facets,
+        &[],
+        &[2.0],
+        10.0,
+        3.0,
+        0.0,
+        &mut notes,
+    );
     SHADOW_FAULT.with(|f| f.set(None));
     let lad = got.expect("not cancelled");
-    let why = lad.unread[0].as_deref().expect("an unreadable Top Z must refuse by name");
+    let why = lad.unread[0]
+        .as_deref()
+        .expect("an unreadable Top Z must refuse by name");
     assert!(why.contains("injected shadow failure"), "{why}");
     assert!(lad.per_ring[0].is_empty(), "{lad:?}");
     assert!(notes.iter().all(|n| !n.contains("not walked")), "{notes:?}");
@@ -257,21 +398,65 @@ fn ledge_block(bands: usize) -> Vec<Triangle> {
         f.push(Triangle::new(a, b, c));
         f.push(Triangle::new(a, c, d));
     };
-    let low: Vec<f64> = (0..=bands).map(|i| 4.0 + 2.0 * i as f64 / bands as f64).collect();
+    let low: Vec<f64> = (0..=bands)
+        .map(|i| 4.0 + 2.0 * i as f64 / bands as f64)
+        .collect();
     for k in 0..4 {
         let n = (k + 1) % 4;
         let at = |s: &[(f64, f64); 4], i: usize, z: f64| p(s[i].0, s[i].1, z);
-        quad(&mut f, at(&outer, k, 0.0), at(&outer, n, 0.0), at(&outer, n, 10.0), at(&outer, k, 10.0));
-        quad(&mut f, at(&outer, k, 10.0), at(&outer, n, 10.0), at(&big, n, 10.0), at(&big, k, 10.0));
-        quad(&mut f, at(&big, n, 6.0), at(&big, k, 6.0), at(&big, k, 10.0), at(&big, n, 10.0));
-        quad(&mut f, at(&big, k, 6.0), at(&big, n, 6.0), at(&small, n, 6.0), at(&small, k, 6.0));
+        quad(
+            &mut f,
+            at(&outer, k, 0.0),
+            at(&outer, n, 0.0),
+            at(&outer, n, 10.0),
+            at(&outer, k, 10.0),
+        );
+        quad(
+            &mut f,
+            at(&outer, k, 10.0),
+            at(&outer, n, 10.0),
+            at(&big, n, 10.0),
+            at(&big, k, 10.0),
+        );
+        quad(
+            &mut f,
+            at(&big, n, 6.0),
+            at(&big, k, 6.0),
+            at(&big, k, 10.0),
+            at(&big, n, 10.0),
+        );
+        quad(
+            &mut f,
+            at(&big, k, 6.0),
+            at(&big, n, 6.0),
+            at(&small, n, 6.0),
+            at(&small, k, 6.0),
+        );
         for w in low.windows(2) {
-            quad(&mut f, at(&small, n, w[0]), at(&small, k, w[0]), at(&small, k, w[1]), at(&small, n, w[1]));
+            quad(
+                &mut f,
+                at(&small, n, w[0]),
+                at(&small, k, w[0]),
+                at(&small, k, w[1]),
+                at(&small, n, w[1]),
+            );
         }
     }
     let c = |s: &[(f64, f64); 4], k: usize, z: f64| p(s[k].0, s[k].1, z);
-    quad(&mut f, c(&outer, 0, 0.0), c(&outer, 3, 0.0), c(&outer, 2, 0.0), c(&outer, 1, 0.0));
-    quad(&mut f, c(&small, 0, 4.0), c(&small, 1, 4.0), c(&small, 2, 4.0), c(&small, 3, 4.0));
+    quad(
+        &mut f,
+        c(&outer, 0, 0.0),
+        c(&outer, 3, 0.0),
+        c(&outer, 2, 0.0),
+        c(&outer, 1, 0.0),
+    );
+    quad(
+        &mut f,
+        c(&small, 0, 4.0),
+        c(&small, 1, 4.0),
+        c(&small, 2, 4.0),
+        c(&small, 3, 4.0),
+    );
     f
 }
 
@@ -281,8 +466,25 @@ fn the_floor_search_stops_at_the_first_illegal_candidate() {
     // so the search ends at the first of them instead of trying all of them.
     let mut notes = Vec::new();
     let n0 = inner_points_reached();
-    let lad = ladder(&[pocket_ring()], &ledge_block(BANDS), &[], &[9.0, 2.0], 10.0, 3.0, 0.0, &mut notes).expect("not cancelled");
+    let lad = ladder(
+        &[pocket_ring()],
+        &ledge_block(BANDS),
+        &[],
+        &[9.0, 2.0],
+        10.0,
+        3.0,
+        0.0,
+        &mut notes,
+    )
+    .expect("not cancelled");
     let reached = inner_points_reached().wrapping_sub(n0);
-    assert_eq!(lad.per_ring[0].last().copied(), Some(6.0), "the ring ends on the ledge: {lad:?} {notes:?}");
-    assert!((reached as usize) < 10, "{reached} cancel points for {BANDS} candidates under the ledge");
+    assert_eq!(
+        lad.per_ring[0].last().copied(),
+        Some(6.0),
+        "the ring ends on the ledge: {lad:?} {notes:?}"
+    );
+    assert!(
+        (reached as usize) < 10,
+        "{reached} cancel points for {BANDS} candidates under the ledge"
+    );
 }

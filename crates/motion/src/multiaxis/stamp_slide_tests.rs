@@ -10,7 +10,13 @@ use crate::multiaxis::stamp_split::split_turns;
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
-const STACK: Shank = Shank { flute_len: 12.0, shank_r: R, shank_len: 20.0, holder_r: 10.0, holder_len: 25.0 };
+const STACK: Shank = Shank {
+    flute_len: 12.0,
+    shank_r: R,
+    shank_len: 20.0,
+    holder_r: 10.0,
+    holder_len: 25.0,
+};
 const X: [f64; 3] = [1.0, 0.0, 0.0];
 const NX: [f64; 3] = [-1.0, 0.0, 0.0];
 
@@ -22,7 +28,11 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 fn tube() -> Vec<Triangle> {
     let v = |j: usize, i: usize| {
         let th = std::f64::consts::TAU * j as f64 / 32.0;
-        p3(-30.0 + 60.0 * i as f64 / 8.0, 12.0 * th.cos(), 12.0 * th.sin())
+        p3(
+            -30.0 + 60.0 * i as f64 / 8.0,
+            12.0 * th.cos(),
+            12.0 * th.sin(),
+        )
     };
     let mut t = Vec::new();
     for j in 0..32 {
@@ -37,9 +47,30 @@ fn tube() -> Vec<Triangle> {
 
 /// The 12 triangles of the box `[-h, h]^3`.
 fn closed_box(h: f64) -> Vec<Triangle> {
-    let c = |i: usize| p3(if i & 1 == 0 { -h } else { h }, if i & 2 == 0 { -h } else { h }, if i & 4 == 0 { -h } else { h });
-    let quads = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
-    quads.iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
+    let c = |i: usize| {
+        p3(
+            if i & 1 == 0 { -h } else { h },
+            if i & 2 == 0 { -h } else { h },
+            if i & 4 == 0 { -h } else { h },
+        )
+    };
+    let quads = [
+        [0, 1, 3, 2],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 3, 7, 6],
+        [0, 2, 6, 4],
+        [1, 3, 7, 5],
+    ];
+    quads
+        .iter()
+        .flat_map(|q| {
+            [
+                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
+                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
+            ]
+        })
+        .collect()
 }
 
 fn mv(kind: MoveKind, a: Point3, b: Point3, axis: [f64; 3], feed: Option<f64>) -> Move {
@@ -69,12 +100,28 @@ fn bore_path() -> Toolpath {
 /// do not prove.
 fn unproved(path: &Toolpath, facets: &[Triangle]) -> Vec<usize> {
     let boxes = facet_boxes(facets);
-    let ctx = Ctx { mesh: Mesh::new(facets, &boxes), verts: Vec::new(), r: R, tol: TOL, stack: &STACK, top: None };
+    let ctx = Ctx {
+        mesh: Mesh::new(facets, &boxes),
+        verts: Vec::new(),
+        r: R,
+        tol: TOL,
+        stack: &STACK,
+        top: None,
+    };
     let mut held = X;
     let mut out = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
         let a1 = m.axis.unwrap_or(held);
-        if !ctx.proved(m.kind, m.arc.is_some(), Motion { tip0: m.from, a0: held, tip1: m.to, a1 }) {
+        if !ctx.proved(
+            m.kind,
+            m.arc.is_some(),
+            Motion {
+                tip0: m.from,
+                a0: held,
+                tip1: m.to,
+                a1,
+            },
+        ) {
             out.push(i);
         }
         held = a1;
@@ -94,16 +141,36 @@ fn a_link_through_the_bore_wall_leaves_along_the_tool_axis_and_is_proved() {
     assert_eq!(lifts, 1, "the half turn is lifted over the tube");
     assert_eq!(unproved(&lifted, &facets), Vec::<usize>::new());
     // The cuts are the plan's: the same first and last move, end to end.
-    assert_eq!(slid.moves.first().map(|m| (m.from, m.to)), path.moves.first().map(|m| (m.from, m.to)));
-    assert_eq!(slid.moves.last().map(|m| (m.from, m.to)), path.moves.last().map(|m| (m.from, m.to)));
-    assert!(slid.moves.windows(2).all(|w| w[0].to == w[1].from), "the route is not continuous");
+    assert_eq!(
+        slid.moves.first().map(|m| (m.from, m.to)),
+        path.moves.first().map(|m| (m.from, m.to))
+    );
+    assert_eq!(
+        slid.moves.last().map(|m| (m.from, m.to)),
+        path.moves.last().map(|m| (m.from, m.to))
+    );
+    assert!(
+        slid.moves.windows(2).all(|w| w[0].to == w[1].from),
+        "the route is not continuous"
+    );
     // It leaves past the tube's +X end under [1 0 0] and comes back in past
     // its -X end under [-1 0 0].
-    assert!(slid.moves.iter().any(|m| m.axis == Some(X) && m.to.x > 30.0));
-    assert!(slid.moves.iter().any(|m| m.axis == Some(NX) && m.from.x < -30.0));
+    assert!(
+        slid.moves
+            .iter()
+            .any(|m| m.axis == Some(X) && m.to.x > 30.0)
+    );
+    assert!(
+        slid.moves
+            .iter()
+            .any(|m| m.axis == Some(NX) && m.from.x < -30.0)
+    );
     // The re-entry is a short plunge onto the cut's start, under its pose.
     let plunge = slid.moves[slid.moves.len() - 2];
-    assert_eq!((plunge.kind, plunge.to, plunge.axis), (MoveKind::Plunge, p3(13.0, 0.0, -9.0), Some(NX)));
+    assert_eq!(
+        (plunge.kind, plunge.to, plunge.axis),
+        (MoveKind::Plunge, p3(13.0, 0.0, -9.0), Some(NX))
+    );
     let d = plunge.from - plunge.to;
     assert!(d.dot(d).sqrt() <= R + 1e-9);
     // The station split has nothing to do on these straight cuts.

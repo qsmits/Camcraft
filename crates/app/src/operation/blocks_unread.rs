@@ -14,16 +14,33 @@ const NAMED: usize = 3;
 
 /// `None` for a finding with a different cause.
 pub(super) fn text(world: &World, op_name: &str, op: &Operation, w: &Warning) -> Option<String> {
-    let Warning::FirstTraverseLow { at, height_mm, top_mm, fixture: false, .. } = w else { return None };
+    let Warning::FirstTraverseLow {
+        at,
+        height_mm,
+        top_mm,
+        fixture: false,
+        ..
+    } = w
+    else {
+        return None;
+    };
     let setup = op.setup.as_deref();
     let frame = OpFrame::of(op).checked_frame().ok()?;
     // A start under the first part is too low without a second one too.
     let above = |p: Point3| frame.as_ref().map_or(p.z, |f| f.z_local(p) + f.origin.z);
     let own = crate::setup_stock::effective_stock_facets(world, setup).unwrap_or_default();
-    if own.iter().flat_map(|t| [t.a, t.b, t.c]).any(|p| *height_mm <= above(p) + crate::verify::POSTED_ROUNDING) {
+    if own
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .any(|p| *height_mm <= above(p) + crate::verify::POSTED_ROUNDING)
+    {
         return None;
     }
-    let along = |v: [f64; 3]| frame.as_ref().map_or(v[2], |f| f.z_local(Point3::new(v[0], v[1], v[2])));
+    let along = |v: [f64; 3]| {
+        frame
+            .as_ref()
+            .map_or(v[2], |f| f.z_local(Point3::new(v[0], v[1], v[2])))
+    };
     let height = |v: [f64; 3]| along(v) - along([0.0; 3]);
     // Only a block that is higher along the tool than the first one asks for a higher start.
     let mut places = blocks_past_the_first(world, op_name, setup).ok()?;
@@ -33,7 +50,10 @@ pub(super) fn text(world: &World, op_name: &str, op: &Operation, w: &Warning) ->
     if cuts.is_empty() || top_mm - lower >= *height_mm {
         return None;
     }
-    let mut members: Vec<String> = crate::pattern_folder::folders(world).into_iter().flat_map(|(_, p)| p.members).collect();
+    let mut members: Vec<String> = crate::pattern_folder::folders(world)
+        .into_iter()
+        .flat_map(|(_, p)| p.members)
+        .collect();
     members.sort();
     members.dedup();
     Some(format!(

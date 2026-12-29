@@ -55,7 +55,10 @@ pub(crate) fn act_id() -> egui::Id {
 pub fn arm(state: &mut State, role: StartExitRole) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::StartExit);
     state.op_ui.start_exit_pick = Some(role);
-    *state.status = format!("Picking {}: click on the part or stock in the viewport", role.label());
+    *state.status = format!(
+        "Picking {}: click on the part or stock in the viewport",
+        role.label()
+    );
 }
 
 /// Disarm viewport picking.
@@ -90,11 +93,13 @@ pub(crate) fn pick_tab(params: &OpParams) -> Option<usize> {
         | OpParams::Bore { .. }
         | OpParams::Offset2D { .. }
         | OpParams::Circular { .. }
-        | OpParams::Adaptive2D { .. } => {
-            Some(SEC_LEADS)
-        }
+        | OpParams::Adaptive2D { .. } => Some(SEC_LEADS),
         OpParams::Face { .. } | OpParams::Drill { .. } | OpParams::Thread { .. } => {
-            Some(if has_section(params.kind(), SEC_LEADS) { SEC_LEADS } else { SEC_GEO })
+            Some(if has_section(params.kind(), SEC_LEADS) {
+                SEC_LEADS
+            } else {
+                SEC_GEO
+            })
         }
         _ => None,
     }
@@ -141,9 +146,15 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     }
     // #3960: a hole kind takes the centre of the hole that the click is on.
     let mut at = Point2::new(x, y);
-    if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } = &state.op_ui.params {
+    if let OpParams::Drill { holes, .. }
+    | OpParams::Bore { holes, .. }
+    | OpParams::Thread { holes, .. } = &state.op_ui.params
+    {
         let Some(centre) = hole_under_click(holes, at) else {
-            *state.status = format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label());
+            *state.status = format!(
+                "{kind}: that click is on no hole of this operation - click on one of its holes for the {}",
+                role.label()
+            );
             return;
         };
         at = centre;
@@ -213,17 +224,47 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
         return (start_segs, exit_segs);
     }
     let (picks, top_z) = match &state.op_ui.params {
-        OpParams::Contour { picks, top_z, tilt: None, .. }
-        | OpParams::Offset2D { picks, top_z, tilt: None, .. }
-        | OpParams::Circular { picks, top_z, tilt: None, .. }
-        | OpParams::Adaptive2D { picks, top_z, tilt: None, .. }
-        | OpParams::Slot { picks, top_z, tilt: None, .. }
+        OpParams::Contour {
+            picks,
+            top_z,
+            tilt: None,
+            ..
+        }
+        | OpParams::Offset2D {
+            picks,
+            top_z,
+            tilt: None,
+            ..
+        }
+        | OpParams::Circular {
+            picks,
+            top_z,
+            tilt: None,
+            ..
+        }
+        | OpParams::Adaptive2D {
+            picks,
+            top_z,
+            tilt: None,
+            ..
+        }
+        | OpParams::Slot {
+            picks,
+            top_z,
+            tilt: None,
+            ..
+        }
         | OpParams::Bore { picks, top_z, .. }
         | OpParams::Drill { picks, top_z, .. }
         | OpParams::Thread { picks, top_z, .. } => (picks, top_z),
         OpParams::TrochoidalSlot { picks, top_z, .. } => (&picks.path, top_z),
         // #3998: the Face's rows are cut at `cut_z`.
-        OpParams::Face { picks, cut_z, tilt: None, .. } => (&picks.path, cut_z),
+        OpParams::Face {
+            picks,
+            cut_z,
+            tilt: None,
+            ..
+        } => (&picks.path, cut_z),
         _ => return (start_segs, exit_segs),
     };
     let Some(op) = model::find_by_name(&state.world, &state.op_ui.name)
@@ -239,10 +280,18 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
         return (start_segs, exit_segs);
     };
     let mvp = state.cam.mvp(aspect);
-    if let Some(p) = picks.first(camcraft_app::path_picks::PickRole::Start).map(|k| k.xy).filter(|p| p.x.is_finite() && p.y.is_finite()) {
+    if let Some(p) = picks
+        .first(camcraft_app::path_picks::PickRole::Start)
+        .map(|k| k.xy)
+        .filter(|p| p.x.is_finite() && p.y.is_finite())
+    {
         crate::vertex_pick::vertex_marker(&mvp, [p.x, p.y, z], aspect, &mut start_segs);
     }
-    if let Some(p) = picks.first(camcraft_app::path_picks::PickRole::Exit).map(|k| k.xy).filter(|p| p.x.is_finite() && p.y.is_finite()) {
+    if let Some(p) = picks
+        .first(camcraft_app::path_picks::PickRole::Exit)
+        .map(|k| k.xy)
+        .filter(|p| p.x.is_finite() && p.y.is_finite())
+    {
         x_marker(&mvp, [p.x, p.y, z], aspect, &mut exit_segs);
     }
     (start_segs, exit_segs)
@@ -283,7 +332,11 @@ mod tests {
     fn wall_hit(entity: &str, at: [f64; 3]) -> FeaturePick {
         FeaturePick {
             entity: entity.to_owned(),
-            target: PickTarget::Face { facet: 0, face: 0, sel: None },
+            target: PickTarget::Face {
+                facet: 0,
+                face: 0,
+                sel: None,
+            },
             at,
             surface: None,
         }
@@ -293,8 +346,12 @@ mod tests {
     fn marks_draw_for_picked_start_and_exit_and_hide_elsewhere() {
         let mut st = contour_state();
         if let OpParams::Contour { picks, .. } = &mut st.op_ui.params {
-            picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(30.0, 0.0))];
-            picks.exit = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(60.0, 30.0))];
+            picks.start = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+                30.0, 0.0,
+            ))];
+            picks.exit = vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+                60.0, 30.0,
+            ))];
         }
         let (start, exit) = marks(&st, 1.5);
         assert_eq!(start.len(), 4, "start point renders a 4-segment diamond");
@@ -302,19 +359,32 @@ mod tests {
 
         st.op_tab = crate::egui_app::op_tabs::SEC_GEO;
         st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
-        assert_eq!(marks(&st, 1.5), (Vec::new(), Vec::new()), "marks hide off the Lead tab");
+        assert_eq!(
+            marks(&st, 1.5),
+            (Vec::new(), Vec::new()),
+            "marks hide off the Lead tab"
+        );
 
         st.op_tab = crate::egui_app::op_tabs::SEC_LEADS;
         st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
         st.properties_shown = false;
-        assert_eq!(marks(&st, 1.5), (Vec::new(), Vec::new()), "marks hide when properties are hidden");
+        assert_eq!(
+            marks(&st, 1.5),
+            (Vec::new(), Vec::new()),
+            "marks hide when properties are hidden"
+        );
     }
 
     #[test]
     fn tilted_contour_pick_is_refused_by_name() {
         let mut st = contour_state();
         if let OpParams::Contour { tilt, .. } = &mut st.op_ui.params {
-            *tilt = Some(Tilt { basis_version: 1, a_deg: 15.0, b_deg: 0.0, origin: [0.0; 3] });
+            *tilt = Some(Tilt {
+                basis_version: 1,
+                a_deg: 15.0,
+                b_deg: 0.0,
+                origin: [0.0; 3],
+            });
         }
         arm(&mut st, StartExitRole::Start);
         take(&mut st, &wall_hit("Block", [60.0, 18.0, 15.0]));
@@ -328,27 +398,44 @@ mod tests {
     fn a_slot_takes_the_viewport_pick_and_shows_its_marks() {
         // #3325: the Slot's Lead tab collects the same pick as the contour's.
         let mut st = contour_state();
-        let slot = operation::KindInfo::ALL.iter().position(|k| k.label == "Slot").expect("the Slot");
+        let slot = operation::KindInfo::ALL
+            .iter()
+            .position(|k| k.label == "Slot")
+            .expect("the Slot");
         st.op_ui.params = crate::operations::retype(&st.op_ui.params, slot);
         assert!(matches!(st.op_ui.params, OpParams::Slot { .. }));
         // Flow slice 18a: the Slot's page opens its Entry and exit group.
-        st.op_groups.show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_LEADS);
+        st.op_groups
+            .show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_LEADS);
         arm(&mut st, StartExitRole::Exit);
         assert!(collecting(&st), "an armed Slot page collects the click");
         take(&mut st, &wall_hit("Block", [60.0, 18.0, 15.0]));
         assert!(st.status.starts_with("Slot exit point"), "{}", st.status);
         let picks = st.op_ui.params.path_picks();
         assert!(picks.start.is_empty());
-        assert_eq!(picks.exit, vec![camcraft_app::path_picks::PathPick::xy(Point2::new(60.0, 18.0))]);
-        assert_eq!(marks(&st, 1.5).1.len(), 2, "the exit point renders its X-cross");
+        assert_eq!(
+            picks.exit,
+            vec![camcraft_app::path_picks::PathPick::xy(Point2::new(
+                60.0, 18.0
+            ))]
+        );
+        assert_eq!(
+            marks(&st, 1.5).1.len(),
+            2,
+            "the exit point renders its X-cross"
+        );
     }
 
     #[test]
     fn a_trochoidal_slot_takes_both_viewport_picks_and_shows_their_marks() {
         let mut st = contour_state();
-        st.op_ui.params = crate::operations::retype(&st.op_ui.params, operation::OpType::TrochoidalSlot.ordinal());
+        st.op_ui.params = crate::operations::retype(
+            &st.op_ui.params,
+            operation::OpType::TrochoidalSlot.ordinal(),
+        );
         // Flow slice 18c: the page opens its Entry and exit group.
-        st.op_groups.show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_LEADS);
+        st.op_groups
+            .show_only(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_LEADS);
         let OpParams::TrochoidalSlot { a, b, .. } = &st.op_ui.params else {
             panic!("expected a Trochoidal Slot");
         };
@@ -357,13 +444,22 @@ mod tests {
             arm(&mut st, role);
             assert!(collecting(&st), "the armed Lead tab collects the click");
             take(&mut st, &wall_hit("Block", [at.x, at.y, 15.0]));
-            assert!(st.status.starts_with(&format!("Trochoidal slot {}", role.label())), "{}", st.status);
+            assert!(
+                st.status
+                    .starts_with(&format!("Trochoidal slot {}", role.label())),
+                "{}",
+                st.status
+            );
         }
         let picks = st.op_ui.params.path_picks();
         assert_eq!(picks.start[0].xy, b);
         assert_eq!(picks.exit[0].xy, a);
         let (start, exit) = marks(&st, 1.5);
-        assert_eq!((start.len(), exit.len()), (4, 2), "the bore and exit both have viewport marks");
+        assert_eq!(
+            (start.len(), exit.len()),
+            (4, 2),
+            "the bore and exit both have viewport marks"
+        );
     }
 
     #[test]

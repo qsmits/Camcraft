@@ -41,7 +41,10 @@ struct FacetKey {
 
 impl FacetKey {
     fn of(facets: &Arc<[Triangle]>) -> Self {
-        FacetKey { facets: Arc::downgrade(facets), len: facets.len() }
+        FacetKey {
+            facets: Arc::downgrade(facets),
+            len: facets.len(),
+        }
     }
 
     fn is(&self, facets: &Arc<[Triangle]>) -> bool {
@@ -82,7 +85,9 @@ pub(crate) struct ShadeCache {
 
 impl ShadeCache {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The shadow mesh of `bodies` on the floor at `floor`.
@@ -91,10 +96,9 @@ impl ShadeCache {
         if let Some(e) = &inner.shadow
             && e.floor == floor.to_bits()
             && e.bodies.len() == bodies.len()
-            && e.bodies
-                .iter()
-                .zip(bodies)
-                .all(|((key, pose, view), b)| key.is(&b.facets) && *pose == b.pose && *view == b.view)
+            && e.bodies.iter().zip(bodies).all(|((key, pose, view), b)| {
+                key.is(&b.facets) && *pose == b.pose && *view == b.view
+            })
         {
             return Arc::clone(&e.mesh);
         }
@@ -102,7 +106,10 @@ impl ShadeCache {
         let mesh = Arc::new(crate::ground_shadow::mesh(&soups, floor));
         inner.shadow_builds = inner.shadow_builds.saturating_add(1);
         inner.shadow = Some(ShadowEntry {
-            bodies: bodies.iter().map(|b| (FacetKey::of(&b.facets), b.pose, b.view)).collect(),
+            bodies: bodies
+                .iter()
+                .map(|b| (FacetKey::of(&b.facets), b.pose, b.view))
+                .collect(),
             floor: floor.to_bits(),
             mesh: Arc::clone(&mesh),
         });
@@ -113,7 +120,9 @@ impl ShadeCache {
     /// `tail` open values for the model vertices that are not of a body.
     fn occlusion(&self, bodies: &[ModelSrc], tail: usize) -> Arc<Vec<f32>> {
         let mut inner = self.lock();
-        inner.bodies.retain(|(key, _)| key.facets.strong_count() > 0);
+        inner
+            .bodies
+            .retain(|(key, _)| key.facets.strong_count() > 0);
         let mut parts = Vec::with_capacity(bodies.len());
         for b in bodies {
             if let Some((_, values)) = inner.bodies.iter().find(|(key, _)| key.is(&b.facets)) {
@@ -122,7 +131,9 @@ impl ShadeCache {
             }
             let values = Arc::new(crate::occlusion::vertex_occlusion(&b.facets));
             inner.occlusion_builds = inner.occlusion_builds.saturating_add(1);
-            inner.bodies.push((FacetKey::of(&b.facets), Arc::clone(&values)));
+            inner
+                .bodies
+                .push((FacetKey::of(&b.facets), Arc::clone(&values)));
             parts.push(values);
         }
         if let Some(e) = &inner.joined
@@ -135,7 +146,11 @@ impl ShadeCache {
         let mut joined: Vec<f32> = parts.iter().flat_map(|p| p.iter().copied()).collect();
         joined.resize(joined.len() + tail, 1.0);
         let values = Arc::new(joined);
-        inner.joined = Some(JoinedEntry { parts, tail, values: Arc::clone(&values) });
+        inner.joined = Some(JoinedEntry {
+            parts,
+            tail,
+            values: Arc::clone(&values),
+        });
         values
     }
 
@@ -171,7 +186,11 @@ pub(crate) fn collect(state: &State, parts: &[GpuPart], bodies: &[ModelSrc]) -> 
         let _span = crate::frame_cost::span("scene/shade.occlusion");
         // The model vertices in upload order are the bodies, then the rest
         // (the simulation tool body): the rest reads open.
-        let model: usize = parts.iter().filter(|p| !p.stock && !p.fill).map(|p| p.verts.len()).sum();
+        let model: usize = parts
+            .iter()
+            .filter(|p| !p.stock && !p.fill)
+            .map(|p| p.verts.len())
+            .sum();
         let of_bodies: usize = bodies.iter().map(|b| b.verts.len()).sum();
         shade.occlusion = cache.occlusion(bodies, model.saturating_sub(of_bodies));
     }

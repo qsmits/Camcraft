@@ -11,8 +11,8 @@ pub mod separation;
 mod spacing;
 mod tangent_profile;
 mod work;
-pub use crate::agie_setup::{MAX_PUNCH_WORKS, Quality};
 pub use crate::agie_setup::valid_stem as valid_name;
+pub use crate::agie_setup::{MAX_PUNCH_WORKS, Quality};
 pub use group::export_group_with_review;
 pub use opening::export_opening_with_review;
 pub use round_profile::export_round_with_review;
@@ -103,7 +103,10 @@ fn work_files(job: &AgieJob, program: &str) -> Result<JobFiles, String> {
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(JobFiles { files, controller_review: setup.controller_review })
+    Ok(JobFiles {
+        files,
+        controller_review: setup.controller_review,
+    })
 }
 
 /// Publish one closed punch with the requested work quality (#2966).
@@ -155,7 +158,10 @@ fn punch_files(job: &AgieJob, quality: Quality, program: &str) -> Result<JobFile
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(JobFiles { files, controller_review: setup.controller_review })
+    Ok(JobFiles {
+        files,
+        controller_review: setup.controller_review,
+    })
 }
 
 /// The nominal ISO geometry of one work, with CRLF line ends.

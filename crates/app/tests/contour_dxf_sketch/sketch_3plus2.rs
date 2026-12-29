@@ -14,7 +14,9 @@
 
 use flecs_ecs::prelude::*;
 
-use camcraft_app::commands::{AlignPartToSetup, CreateSetup, DxfOptions, History, ImportDxf, ImportModel, ImportSvg, SetStock};
+use camcraft_app::commands::{
+    AlignPartToSetup, CreateSetup, DxfOptions, History, ImportDxf, ImportModel, ImportSvg, SetStock,
+};
 use camcraft_app::geometry::{Point3, cube, quat_rotate_point, transform_point};
 use camcraft_app::schema::{Facets, Location};
 use camcraft_app::sketch;
@@ -23,10 +25,15 @@ use camcraft_app::units::Unit;
 use camcraft_app::world::new_world;
 
 /// One LINE from (-200, 0) to (200, 0): the "fence" of the reproduction.
-const FENCE: &[u8] = b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n-200\n20\n0\n11\n200\n21\n0\n0\nENDSEC\n0\nEOF\n";
+const FENCE: &[u8] =
+    b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n-200\n20\n0\n11\n200\n21\n0\n0\nENDSEC\n0\nEOF\n";
 
 fn opts(name: &str) -> DxfOptions {
-    DxfOptions { units: Some(Unit::Millimeters), join_tolerance: None, name: Some(name.to_owned()) }
+    DxfOptions {
+        units: Some(Unit::Millimeters),
+        join_tolerance: None,
+        name: Some(name.to_owned()),
+    }
 }
 
 /// A part 100 x 40 x 60 (x -50..50, y -20..20, z 0..60), its stock copied
@@ -36,19 +43,43 @@ fn opts(name: &str) -> DxfOptions {
 fn two_setups(turn: bool) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 60.0))));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    let stock = StockShape::FromModel { source: "Part".into() };
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock from the model"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "Part",
+            cube(
+                Point3::new(-50.0, -20.0, 0.0),
+                Point3::new(50.0, 20.0, 60.0),
+            ),
+        ),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+    );
+    let stock = StockShape::FromModel {
+        source: "Part".into(),
+    };
+    h.execute(
+        &world,
+        SetStock::new(&world, stock, Location::default()).expect("stock from the model"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
     if turn {
-        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [-90.0, 0.0, 0.0]).expect("A -90"));
+        h.execute(
+            &world,
+            AlignPartToSetup::angles(&world, "Setup2", [-90.0, 0.0, 0.0]).expect("A -90"),
+        );
     }
     world
 }
 
 fn import(world: &World, setup: &str, name: &str) -> Location {
-    let cmd = ImportDxf::from_bytes(world, Some(setup), "fence.dxf", FENCE, &opts(name)).expect("the fence imports");
+    let cmd = ImportDxf::from_bytes(world, Some(setup), "fence.dxf", FENCE, &opts(name))
+        .expect("the fence imports");
     let mut h = History::default();
     h.execute(world, cmd);
     let (entity, _) = sketch::find(world, name).expect("the profile is in the document");
@@ -66,18 +97,29 @@ fn near(a: Point3, b: [f64; 3], what: &str) {
 #[test]
 fn a_dxf_in_a_3plus2_setup_lies_on_the_setups_top_plane() {
     let world = two_setups(true);
-    let stock = camcraft_app::setup::stock_entity(&world, Some("Setup2")).expect("Setup2 has a stock");
+    let stock =
+        camcraft_app::setup::stock_entity(&world, Some("Setup2")).expect("Setup2 has a stock");
     let at = camcraft_app::model::transform_of(&world, &stock).expect("a stock pose");
     let up = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
-    assert!(up.z.abs() < 1e-9, "the carried stock is turned on its side: {up:?}");
+    assert!(
+        up.z.abs() < 1e-9,
+        "the carried stock is turned on its side: {up:?}"
+    );
 
     let pose = import(&world, "Setup2", "Fence");
     let start = transform_point(Point3::new(-200.0, 0.0, 0.0), pose.pos, pose.rot);
     let end = transform_point(Point3::new(200.0, 0.0, 0.0), pose.pos, pose.rot);
-    near(start, [-200.0, 0.0, 50.0], "the start lies on the setup top");
+    near(
+        start,
+        [-200.0, 0.0, 50.0],
+        "the start lies on the setup top",
+    );
     near(end, [200.0, 0.0, 50.0], "the end lies on the setup top");
     let normal = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, 1.0));
-    assert!(normal.z > 1.0 - 1e-9, "the profile is flat in the setup frame: {normal:?}");
+    assert!(
+        normal.z > 1.0 - 1e-9,
+        "the profile is flat in the setup frame: {normal:?}"
+    );
 }
 
 /// A plain 3-axis setup keeps its placement: the stock's own top (Z 60)
@@ -91,7 +133,11 @@ fn a_dxf_in_a_plain_3_axis_setup_keeps_the_stock_top() {
         assert_eq!(pose.rot, [0.0, 0.0, 0.0, 1.0], "{setup}: unturned");
     }
     let turned = two_setups(true);
-    near(import(&turned, "Setup1", "Fence1").pos, [0.0, 0.0, 60.0], "Setup1 beside a turned Setup2");
+    near(
+        import(&turned, "Setup1", "Fence1").pos,
+        [0.0, 0.0, 60.0],
+        "Setup1 beside a turned Setup2",
+    );
 }
 
 /// No plane, no place: a missing setup and a model stock tilted without
@@ -100,17 +146,42 @@ fn a_dxf_in_a_plain_3_axis_setup_keeps_the_stock_top() {
 fn a_dxf_with_no_setup_plane_is_refused_by_name() {
     let world = two_setups(true);
     let missing = ImportDxf::from_bytes(&world, Some("Nope"), "fence.dxf", FENCE, &opts("F"));
-    assert!(matches!(&missing, Err(e) if e.to_string().contains("Nope")), "missing setup named");
+    assert!(
+        matches!(&missing, Err(e) if e.to_string().contains("Nope")),
+        "missing setup named"
+    );
 
     let tilted = new_world();
     let mut h = History::default();
-    h.execute(&tilted, ImportModel::from_mesh("Part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0))));
+    h.execute(
+        &tilted,
+        ImportModel::from_mesh(
+            "Part",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)),
+        ),
+    );
     let half = (-45.0_f64).to_radians() / 2.0;
-    let at = Location { pos: Point3::ZERO, rot: [half.sin(), 0.0, 0.0, half.cos()] };
-    h.execute(&tilted, SetStock::new(&tilted, StockShape::FromModel { source: "Part".into() }, at).expect("tilted stock"));
+    let at = Location {
+        pos: Point3::ZERO,
+        rot: [half.sin(), 0.0, 0.0, half.cos()],
+    };
+    h.execute(
+        &tilted,
+        SetStock::new(
+            &tilted,
+            StockShape::FromModel {
+                source: "Part".into(),
+            },
+            at,
+        )
+        .expect("tilted stock"),
+    );
     assert_eq!(sketch::stock_face(&tilted, None), Err(sketch::NO_TOP_FACE));
     let refused = ImportDxf::from_bytes(&tilted, None, "fence.dxf", FENCE, &opts("F"));
-    assert!(matches!(&refused, Err(e) if e.to_string().contains("no flat top face")), "tilt refused by name");
+    assert!(
+        matches!(&refused, Err(e) if e.to_string().contains("no flat top face")),
+        "tilt refused by name"
+    );
 }
 
 /// A model stock turned by its alignment but with no mesh left has no top
@@ -118,11 +189,18 @@ fn a_dxf_with_no_setup_plane_is_refused_by_name() {
 #[test]
 fn a_dxf_on_a_turned_stock_with_no_mesh_is_refused_as_no_stock_top() {
     let world = two_setups(true);
-    let stock = camcraft_app::setup::stock_entity(&world, Some("Setup2")).expect("Setup2 has a stock");
+    let stock =
+        camcraft_app::setup::stock_entity(&world, Some("Setup2")).expect("Setup2 has a stock");
     stock.entity_view(&world).remove(Facets::id());
-    assert_eq!(sketch::stock_face(&world, Some("Setup2")), Err(sketch::NO_STOCK_TOP));
+    assert_eq!(
+        sketch::stock_face(&world, Some("Setup2")),
+        Err(sketch::NO_STOCK_TOP)
+    );
     let refused = ImportDxf::from_bytes(&world, Some("Setup2"), "fence.dxf", FENCE, &opts("F"));
-    assert!(matches!(&refused, Err(e) if e.to_string().contains("no finite top")), "no top refused by name");
+    assert!(
+        matches!(&refused, Err(e) if e.to_string().contains("no finite top")),
+        "no top refused by name"
+    );
 }
 
 /// The SVG import names the real reason when the stock has no flat top
@@ -131,10 +209,29 @@ fn a_dxf_on_a_turned_stock_with_no_mesh_is_refused_as_no_stock_top() {
 fn an_svg_on_a_tilted_stock_names_the_missing_top_face() {
     let tilted = new_world();
     let mut h = History::default();
-    h.execute(&tilted, ImportModel::from_mesh("Part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0))));
+    h.execute(
+        &tilted,
+        ImportModel::from_mesh(
+            "Part",
+            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)),
+        ),
+    );
     let half = (-45.0_f64).to_radians() / 2.0;
-    let at = Location { pos: Point3::ZERO, rot: [half.sin(), 0.0, 0.0, half.cos()] };
-    h.execute(&tilted, SetStock::new(&tilted, StockShape::FromModel { source: "Part".into() }, at).expect("tilted stock"));
+    let at = Location {
+        pos: Point3::ZERO,
+        rot: [half.sin(), 0.0, 0.0, half.cos()],
+    };
+    h.execute(
+        &tilted,
+        SetStock::new(
+            &tilted,
+            StockShape::FromModel {
+                source: "Part".into(),
+            },
+            at,
+        )
+        .expect("tilted stock"),
+    );
     let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0 L10 0\"/></svg>";
     let refused = ImportSvg::from_bytes(&tilted, None, "a.svg", svg, &opts("S"));
     assert!(

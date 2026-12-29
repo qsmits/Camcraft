@@ -34,7 +34,9 @@ pub(crate) struct Trace {
 
 impl Trace {
     pub fn mv<'p>(&self, prog: &'p ParsedProgram, r: &ReadMove) -> Option<&'p Move> {
-        prog.sections.get(r.sec).and_then(|s| s.toolpath.moves.get(r.idx))
+        prog.sections
+            .get(r.sec)
+            .and_then(|s| s.toolpath.moves.get(r.idx))
     }
 
     /// The read move cuts: it is not a rapid and not a machine-frame move.
@@ -59,9 +61,20 @@ pub(crate) fn trace(prog: &ParsedProgram, lines: &[&str]) -> Trace {
                 }
                 scanned = scanned.saturating_add(1);
             }
-            let src = line.checked_sub(1).and_then(|i| lines.get(i)).copied().unwrap_or("");
+            let src = line
+                .checked_sub(1)
+                .and_then(|i| lines.get(i))
+                .copied()
+                .unwrap_or("");
             let machine_frame = m.kind == MoveKind::Rapid && machine_frame_words(src);
-            moves.push(ReadMove { sec, idx, line, machine_frame, start_unknown: after_machine, motion });
+            moves.push(ReadMove {
+                sec,
+                idx,
+                line,
+                machine_frame,
+                start_unknown: after_machine,
+                motion,
+            });
             after_machine = machine_frame;
         }
     }
@@ -80,7 +93,11 @@ pub(crate) fn trace(prog: &ParsedProgram, lines: &[&str]) -> Trace {
         _ => 1.0,
     };
     intermediate_legs(&mut moves, prog, lines, scale);
-    Trace { moves, unit, klartext: false }
+    Trace {
+        moves,
+        unit,
+        klartext: false,
+    }
 }
 
 /// A `G28`/`G30` line goes first to its intermediate point, a work-frame position named by the
@@ -93,7 +110,9 @@ fn intermediate_legs(moves: &mut [ReadMove], prog: &ParsedProgram, lines: &[&str
     let mut incremental = false;
     let mut scanned = 0usize;
     for i in 0..moves.len() {
-        let Some(here) = moves.get(i).copied() else { continue };
+        let Some(here) = moves.get(i).copied() else {
+            continue;
+        };
         while scanned < here.line.min(lines.len()) {
             let code = without_comments(lines.get(scanned).copied().unwrap_or(""));
             if has_whole_g(&code, 91) {
@@ -103,22 +122,38 @@ fn intermediate_legs(moves: &mut [ReadMove], prog: &ParsedProgram, lines: &[&str
             }
             scanned = scanned.saturating_add(1);
         }
-        let src = here.line.checked_sub(1).and_then(|k| lines.get(k)).copied().unwrap_or("");
+        let src = here
+            .line
+            .checked_sub(1)
+            .and_then(|k| lines.get(k))
+            .copied()
+            .unwrap_or("");
         if !here.machine_frame || !reference_return_words(src) {
             continue;
         }
-        let same = |j: Option<usize>| j.and_then(|j| moves.get(j)).is_some_and(|m| m.line == here.line);
+        let same = |j: Option<usize>| {
+            j.and_then(|j| moves.get(j))
+                .is_some_and(|m| m.line == here.line)
+        };
         let to_intermediate = if same(i.checked_add(1)) {
             true
         } else if same(i.checked_sub(1)) {
             false
         } else {
-            let start = prog.sections.get(here.sec).and_then(|s| s.toolpath.moves.get(here.idx)).map(|m| m.from);
+            let start = prog
+                .sections
+                .get(here.sec)
+                .and_then(|s| s.toolpath.moves.get(here.idx))
+                .map(|m| m.from);
             start.is_some_and(|p| {
                 let from = [p.x, p.y, p.z];
                 (0..3).any(|a| {
                     axis_word(src, a).is_some_and(|v| {
-                        let target = if incremental { from[a] + v * scale } else { v * scale };
+                        let target = if incremental {
+                            from[a] + v * scale
+                        } else {
+                            v * scale
+                        };
                         (target - from[a]).abs() > 1e-6
                     })
                 })
@@ -153,7 +188,10 @@ pub fn machine_frame_words(source_line: &str) -> bool {
 /// The code of a G word: `10 * major + first decimal digit`, plus one (`G81` is 811, `G84.2` is 843,
 /// `G0` is 1). 0 means no word.
 pub(crate) const fn motion_code(major: u16, minor: u16) -> u16 {
-    major.saturating_mul(10).saturating_add(minor).saturating_add(1)
+    major
+        .saturating_mul(10)
+        .saturating_add(minor)
+        .saturating_add(1)
 }
 
 /// The text of a motion code, for a message (`843` gives `"G84.2"`, a Klartext cycle code
@@ -163,13 +201,39 @@ pub(crate) fn motion_name(code: u16) -> String {
         return format!("CYCL DEF {n}");
     }
     let v = code.saturating_sub(1);
-    if v.is_multiple_of(10) { format!("G{}", v / 10) } else { format!("G{}.{}", v / 10, v % 10) }
+    if v.is_multiple_of(10) {
+        format!("G{}", v / 10)
+    } else {
+        format!("G{}.{}", v / 10, v % 10)
+    }
 }
 
 /// The motion-group words (RS-274/NGC group 1 and the canned cycles).
 const MOTION: [(u16, u16); 25] = [
-    (0, 0), (1, 0), (2, 0), (3, 0), (33, 0), (33, 1), (38, 2), (38, 3), (38, 4), (38, 5), (73, 0), (74, 0),
-    (76, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (84, 2), (84, 3), (85, 0), (86, 0), (87, 0), (88, 0),
+    (0, 0),
+    (1, 0),
+    (2, 0),
+    (3, 0),
+    (33, 0),
+    (33, 1),
+    (38, 2),
+    (38, 3),
+    (38, 4),
+    (38, 5),
+    (73, 0),
+    (74, 0),
+    (76, 0),
+    (80, 0),
+    (81, 0),
+    (82, 0),
+    (83, 0),
+    (84, 0),
+    (84, 2),
+    (84, 3),
+    (85, 0),
+    (86, 0),
+    (87, 0),
+    (88, 0),
     (89, 0),
 ];
 
@@ -190,7 +254,9 @@ fn last_motion_word(line: &str) -> Option<u16> {
             let (mut major, mut minor, mut digits) = (0u16, 0u16, 0usize);
             let mut j = i + 1;
             while j < b.len() && b[j].is_ascii_digit() {
-                major = major.saturating_mul(10).saturating_add(u16::from(b[j] - b'0'));
+                major = major
+                    .saturating_mul(10)
+                    .saturating_add(u16::from(b[j] - b'0'));
                 digits = digits.saturating_add(1);
                 j += 1;
             }
@@ -266,7 +332,10 @@ mod tests {
 
     #[test]
     fn the_last_motion_word_of_a_line() {
-        assert_eq!(last_motion_word("G99 G081 X1 Z-1 R0 F50"), Some(motion_code(81, 0)));
+        assert_eq!(
+            last_motion_word("G99 G081 X1 Z-1 R0 F50"),
+            Some(motion_code(81, 0))
+        );
         assert_eq!(last_motion_word("G00 X0 (G81)"), Some(motion_code(0, 0)));
         assert_eq!(last_motion_word("G84.2 X1 ; G01"), Some(motion_code(84, 2)));
         assert_eq!(last_motion_word("G21 G90 X2"), None);

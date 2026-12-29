@@ -8,11 +8,11 @@
 //! Provenance: the `tracing` / `tracing-subscriber` crates' documented
 //! fmt + EnvFilter setup. Our own wiring, no vendor material.
 
-use std::path::Path;
 use crate::clock::Instant;
+use std::path::Path;
 
-use tracing_subscriber::util::SubscriberInitExt as _;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::util::SubscriberInitExt as _;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "logging_desktop.rs"]
@@ -32,8 +32,10 @@ pub fn elapsed_ms(started: Instant) -> u64 {
 /// directory layout. A path with no final name shows as given.
 #[must_use]
 pub fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// Quiet by default: the app's own info lines, the GPU stack's warnings.

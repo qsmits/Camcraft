@@ -6,7 +6,7 @@
 //! geometry; a revolved concave profile is convex (Boyd and
 //! Vandenberghe, Convex Optimization, 3.2.5). Our own design.
 
-use super::{Meridian, MeridianError, EPS};
+use super::{EPS, Meridian, MeridianError};
 use crate::spun::SpunPoint;
 
 /// Most frusta one concave arc splits into.

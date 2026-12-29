@@ -21,7 +21,11 @@ pub(in crate::egui_app) fn of(state: &State) -> String {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) => entity(state, n),
         other => format!("{other:?}"),
     };
-    let setup = if matches!(target, UiTarget::Operation(_)) { None } else { camcraft_app::setup::active(&state.world) };
+    let setup = if matches!(target, UiTarget::Operation(_)) {
+        None
+    } else {
+        camcraft_app::setup::active(&state.world)
+    };
     // The page of a setup is one page: its rows in the Browser only open a group.
     if let UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) = &target {
         let of = match &target {
@@ -45,7 +49,10 @@ pub(in crate::egui_app) fn named(state: &State, name: &str) -> String {
 pub(in crate::egui_app) fn in_library(state: &State) -> (String, String) {
     let view = state.tool_library.as_ref();
     if let Some(d) = view.and_then(|v| v.component_edit.as_ref()) {
-        return (format!("component {}|{}", d.id, state.document_key()), d.name.clone());
+        return (
+            format!("component {}|{}", d.id, state.document_key()),
+            d.name.clone(),
+        );
     }
     match view.and_then(|v| v.open_tool()) {
         Some(tool) => (named(state, tool), tool.to_owned()),
@@ -54,15 +61,25 @@ pub(in crate::egui_app) fn in_library(state: &State) -> (String, String) {
 }
 
 fn entity(state: &State, name: &str) -> String {
-    model::find_by_name(&state.world, name).map_or_else(|| format!("new {name}"), |e| format!("{e:?}"))
+    model::find_by_name(&state.world, name)
+        .map_or_else(|| format!("new {name}"), |e| format!("{e:?}"))
 }
 
 /// A word for the page that a typed number was left on.
 pub(in crate::egui_app) fn label(state: &State) -> String {
     match state.pane_target() {
-        UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) | UiTarget::SetupNode(n, _) if !n.is_empty() => n,
+        UiTarget::Operation(n)
+        | UiTarget::Tool(n)
+        | UiTarget::Model(n)
+        | UiTarget::SetupNode(n, _)
+            if !n.is_empty() =>
+        {
+            n
+        }
         // The page of the active setup, with any of its groups open.
-        UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => camcraft_app::setup::active(&state.world).unwrap_or_else(|| "The setup".to_owned()),
+        UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) => {
+            camcraft_app::setup::active(&state.world).unwrap_or_else(|| "The setup".to_owned())
+        }
         _ => "The page".to_owned(),
     }
 }

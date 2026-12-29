@@ -100,7 +100,14 @@ pub(crate) fn edges(g: &Grid) -> HashMap<EdgeKey, Hermite> {
                     let (va, vb) = (g.val(s), g.val(e));
                     if inside(va) != inside(vb) {
                         let sum = va.abs() + vb.abs();
-                        raw.insert((s, a), Raw { t: crossing(va, vb), lower_in: inside(va), sum });
+                        raw.insert(
+                            (s, a),
+                            Raw {
+                                t: crossing(va, vb),
+                                lower_in: inside(va),
+                                sum,
+                            },
+                        );
                     }
                 }
             }
@@ -126,19 +133,35 @@ pub(crate) fn edges(g: &Grid) -> HashMap<EdgeKey, Hermite> {
         let pa = g.at(s);
         let mut p = [pa.x, pa.y, pa.z];
         p[k] += r.t * g.step;
-        out.insert(*key, Hermite { p, n, tight: tight_of(key, r, n) });
+        out.insert(
+            *key,
+            Hermite {
+                p,
+                n,
+                tight: tight_of(key, r, n),
+            },
+        );
     }
     out
 }
 
 /// The sheet-slope normal of edge `key`; `None` when some cross axis
 /// has no accepted neighbour crossing the same way.
-fn sheet_normal(raw: &HashMap<EdgeKey, Raw>, key: EdgeKey, r: &Raw, accept: impl Fn(&EdgeKey) -> bool) -> Option<V3> {
+fn sheet_normal(
+    raw: &HashMap<EdgeKey, Raw>,
+    key: EdgeKey,
+    r: &Raw,
+    accept: impl Fn(&EdgeKey) -> bool,
+) -> Option<V3> {
     let (s, k) = key;
     let out = if r.lower_in { 1.0 } else { -1.0 };
     let mut n = [0.0; 3];
     n[k] = out;
-    let read = |nb: EdgeKey| raw.get(&nb).filter(|q| q.lower_in == r.lower_in && accept(&nb)).map(|q| q.t);
+    let read = |nb: EdgeKey| {
+        raw.get(&nb)
+            .filter(|q| q.lower_in == r.lower_in && accept(&nb))
+            .map(|q| q.t)
+    };
     for j in (0..3).filter(|&j| j != k) {
         let mut up = s;
         up[j] += 1;

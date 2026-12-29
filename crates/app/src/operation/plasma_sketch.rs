@@ -48,7 +48,8 @@ impl SketchPlasmaPlan {
 /// True when `params` is a `PlasmaProfile` and `src` names at least one DXF sketch profile.
 #[must_use]
 pub(crate) fn is_sketch_plasma(world: &World, src: &SrcRef, params: &OpParams) -> bool {
-    matches!(params, OpParams::PlasmaProfile(_)) && !crate::sketch_model::source_profiles(world, src).is_empty()
+    matches!(params, OpParams::PlasmaProfile(_))
+        && !crate::sketch_model::source_profiles(world, src).is_empty()
 }
 
 pub(super) fn resolve_plan(
@@ -61,7 +62,14 @@ pub(super) fn resolve_plan(
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
     super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Plasma)?;
-    let items = collect_chains(world, src, SKETCH_CHORD_TOL, Side::Auto, true, &op.chain_overrides)?;
+    let items = collect_chains(
+        world,
+        src,
+        SKETCH_CHORD_TOL,
+        Side::Auto,
+        true,
+        &op.chain_overrides,
+    )?;
 
     let mut loops = Vec::new();
     let mut loop_overrides = Vec::new();
@@ -88,7 +96,10 @@ pub(super) fn resolve_plan(
                     None
                 }
             };
-            loop_overrides.push(ContourOverride { role, reverse: item.reverse });
+            loop_overrides.push(ContourOverride {
+                role,
+                reverse: item.reverse,
+            });
         } else {
             let mut pts = item.pts.clone();
             if item.reverse {
@@ -156,7 +167,8 @@ pub(super) fn account(
 ) -> (Vec<String>, Option<String>, Option<bool>) {
     match resolve_plan(world, src, params) {
         Ok(plan) => {
-            let control = matches!(params, OpParams::PlasmaProfile(op) if op.comp == PlasmaComp::Control);
+            let control =
+                matches!(params, OpParams::PlasmaProfile(op) if op.comp == PlasmaComp::Control);
             let refusal = validate_plan(&plan, control).err().map(|e| match e {
                 GenError::Invalid(s) | GenError::Empty(s) => s,
                 other => other.to_string(),

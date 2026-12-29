@@ -38,7 +38,7 @@
 //! motion is standard multi-axis practice. Our own design notes; no
 //! vendor material consulted.
 
-use crate::cl::{is_vertical, MoveKind, Toolpath};
+use crate::cl::{MoveKind, Toolpath, is_vertical};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
@@ -91,7 +91,9 @@ fn dist(p: Point3, q: Point3) -> f64 {
 }
 
 fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0).acos()
+    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
+        .clamp(-1.0, 1.0)
+        .acos()
 }
 
 /// The axis at time `t`: the slerp of `a0` to `a1` (turn `th`).
@@ -100,7 +102,11 @@ fn slerp(a0: [f64; 3], a1: [f64; 3], th: f64, t: f64) -> [f64; 3] {
         return a0;
     }
     let (w0, w1) = (((1.0 - t) * th).sin() / th.sin(), (t * th).sin() / th.sin());
-    [w0 * a0[0] + w1 * a1[0], w0 * a0[1] + w1 * a1[1], w0 * a0[2] + w1 * a1[2]]
+    [
+        w0 * a0[0] + w1 * a1[0],
+        w0 * a0[1] + w1 * a1[1],
+        w0 * a0[2] + w1 * a1[2],
+    ]
 }
 
 /// The most the true sweep of one cell leaves its two triangles: the
@@ -121,10 +127,20 @@ pub(super) fn sweep_proved(
     bounds: &[f64; 6],
 ) -> Sweep {
     let finite = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
-    if !(unit_axis(m.a0) && unit_axis(m.a1) && finite(m.tip0) && finite(m.tip1) && r.is_finite() && r > 0.0) {
+    if !(unit_axis(m.a0)
+        && unit_axis(m.a1)
+        && finite(m.tip0)
+        && finite(m.tip1)
+        && r.is_finite()
+        && r > 0.0)
+    {
         return Sweep::Unproved;
     }
-    let tol = if tol.is_finite() { tol.max(0.0) } else { return Sweep::Unproved };
+    let tol = if tol.is_finite() {
+        tol.max(0.0)
+    } else {
+        return Sweep::Unproved;
+    };
     let floor = (r - tol).max(1e-6);
     let th = angle(m.a0, m.a1);
     // An axis pair a half turn apart has no one great circle.
@@ -150,9 +166,21 @@ pub(super) fn sweep_proved(
     let mut reach = 0.0f64;
     for k in 0..8 {
         let q = Point3::new(
-            if k & 1 == 0 { bounds[0] - floor } else { bounds[3] + floor },
-            if k & 2 == 0 { bounds[1] - floor } else { bounds[4] + floor },
-            if k & 4 == 0 { bounds[2] - floor } else { bounds[5] + floor },
+            if k & 1 == 0 {
+                bounds[0] - floor
+            } else {
+                bounds[3] + floor
+            },
+            if k & 2 == 0 {
+                bounds[1] - floor
+            } else {
+                bounds[4] + floor
+            },
+            if k & 4 == 0 {
+                bounds[2] - floor
+            } else {
+                bounds[5] + floor
+            },
         );
         reach = reach.max(dist(c0, q));
     }
@@ -172,7 +200,11 @@ pub(super) fn sweep_proved(
         let (p01, _) = at(s1, t0);
         let (p11, _) = at(s1, t1);
         let thc = th * (t1 - t0);
-        let twist = (s1 - s0) * dist(Point3::new(b0[0], b0[1], b0[2]), Point3::new(b1[0], b1[1], b1[2]));
+        let twist = (s1 - s0)
+            * dist(
+                Point3::new(b0[0], b0[1], b0[2]),
+                Point3::new(b1[0], b1[1], b1[2]),
+            );
         let e = cell_error(r + s1, thc, twist);
         let cap = floor + e + 1.0;
         let g = cell_gap(&[p00, p10, p11, p01], facets, boxes, bounds, cap);
@@ -185,7 +217,10 @@ pub(super) fn sweep_proved(
         if g + e < floor - SLACK || e < SLACK * 0.5 {
             // In the part: the depth past the tolerance the triangles
             // prove, at the cell's middle time.
-            return Sweep::In { depth: (floor - g - e).max(0.0), t: (t0 + t1) * 0.5 };
+            return Sweep::In {
+                depth: (floor - g - e).max(0.0),
+                t: (t0 + t1) * 0.5,
+            };
         }
         let ext_t = dist(p00, p10).max(dist(p01, p11));
         let ext_s = s1 - s0;
@@ -205,7 +240,13 @@ pub(super) fn sweep_proved(
 /// The distance from the cell's two triangles (`q` in patch order) to
 /// the nearest facet, no more than `cap`; a NaN read is zero (fails
 /// closed).
-fn cell_gap(q: &[Point3; 4], facets: &[Triangle], boxes: &[[f64; 6]], bounds: &[f64; 6], cap: f64) -> f64 {
+fn cell_gap(
+    q: &[Point3; 4],
+    facets: &[Triangle],
+    boxes: &[[f64; 6]],
+    bounds: &[f64; 6],
+    cap: f64,
+) -> f64 {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
     for c in q {
@@ -214,7 +255,12 @@ fn cell_gap(q: &[Point3; 4], facets: &[Triangle], boxes: &[[f64; 6]], bounds: &[
             hi[i] = hi[i].max(x);
         }
     }
-    let gap = |bx: &[f64; 6]| (0..3).map(|i| (bx[i] - hi[i]).max(lo[i] - bx[i + 3]).max(0.0).powi(2)).sum::<f64>().sqrt();
+    let gap = |bx: &[f64; 6]| {
+        (0..3)
+            .map(|i| (bx[i] - hi[i]).max(lo[i] - bx[i + 3]).max(0.0).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
     // A cell the whole shell stands `cap` from reads no facet.
     if gap(bounds) >= cap {
         return cap;
@@ -242,7 +288,9 @@ fn cell_gap(q: &[Point3; 4], facets: &[Triangle], boxes: &[[f64; 6]], bounds: &[
 pub(super) fn between_refusal(mv: usize, v: Sweep, m: Motion, tol: f64, after: &str) -> GenError {
     let turn = angle(m.a0, m.a1).to_degrees();
     let what = match v {
-        Sweep::In { depth, t } => format!("stands at least {depth:.3} mm past the tolerance {tol} near {t:.2} of the move"),
+        Sweep::In { depth, t } => format!(
+            "stands at least {depth:.3} mm past the tolerance {tol} near {t:.2} of the move"
+        ),
         _ => format!("is not proved in air to the tolerance {tol}"),
     };
     GenError::Invalid(format!(
@@ -254,7 +302,8 @@ pub(super) fn between_refusal(mv: usize, v: Sweep, m: Motion, tol: f64, after: &
 }
 
 /// What the refusal of a leaning arc says the law tried.
-const ARC: &str = "on the linked path (the move is an arc, and the sweep proof reads a straight tip line only)";
+const ARC: &str =
+    "on the linked path (the move is an arc, and the sweep proof reads a straight tip line only)";
 
 /// The axis-aligned box of each facet (non-finite vertices propagate as NaN).
 pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
@@ -285,13 +334,24 @@ pub(super) fn facet_boxes(facets: &[Triangle]) -> Vec<[f64; 6]> {
 /// arc that holds a lean at either end is never proved. A move stating
 /// no pose holds the pose before it (the modal law); the opening pose
 /// is upright. `stack` is the tool a rapid turn is proved for.
-pub(super) fn guard_between(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64, stack: &Shank) -> Result<(), GenError> {
+pub(super) fn guard_between(
+    path: &Toolpath,
+    facets: &[Triangle],
+    r: f64,
+    tol: f64,
+    stack: &Shank,
+) -> Result<(), GenError> {
     let boxes = facet_boxes(facets);
     let mesh = Mesh::new(facets, &boxes);
     let mut held = UP;
     for (i, mv) in path.moves.iter().enumerate() {
         let a1 = mv.axis.unwrap_or(held);
-        let m = Motion { tip0: mv.from, a0: held, tip1: mv.to, a1 };
+        let m = Motion {
+            tip0: mv.from,
+            a0: held,
+            tip1: mv.to,
+            a1,
+        };
         held = a1;
         if is_vertical(&m.a0) && is_vertical(&m.a1) {
             continue;

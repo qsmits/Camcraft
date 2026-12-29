@@ -39,7 +39,10 @@ impl Ghost {
         if kept.is_empty() || !kept.iter().all(|m| m.is_finite()) {
             return None;
         }
-        Some(Ghost { moves: kept.into(), truncated: kept.len() < moves.len() })
+        Some(Ghost {
+            moves: kept.into(),
+            truncated: kept.len() < moves.len(),
+        })
     }
 
     /// The moves, in the order the generator built them.
@@ -71,7 +74,10 @@ impl Ghost {
     /// to show - never a ghost drawn in the wrong frame.
     #[must_use]
     pub fn map_path(&self, f: impl FnOnce(&Toolpath) -> Toolpath) -> Option<Ghost> {
-        let local = Toolpath { moves: self.moves.to_vec(), ..Toolpath::default() };
+        let local = Toolpath {
+            moves: self.moves.to_vec(),
+            ..Toolpath::default()
+        };
         let mut g = Ghost::of(&f(&local))?;
         g.truncated |= self.truncated;
         Some(g)
@@ -86,7 +92,12 @@ impl Ghost {
     /// inner ghost alone); the cap and its flag hold over the join.
     #[must_use]
     pub fn after(&self, outer: &[Move]) -> Option<Ghost> {
-        let all: Vec<Move> = outer.iter().chain(self.moves.iter()).take(Self::MAX_MOVES + 1).copied().collect();
+        let all: Vec<Move> = outer
+            .iter()
+            .chain(self.moves.iter())
+            .take(Self::MAX_MOVES + 1)
+            .copied()
+            .collect();
         let mut g = Ghost::of_moves(&all)?;
         g.truncated |= self.truncated;
         Some(g)
@@ -95,7 +106,12 @@ impl Ghost {
 
 impl std::fmt::Debug for Ghost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Ghost({} moves{})", self.moves.len(), if self.truncated { ", truncated" } else { "" })
+        write!(
+            f,
+            "Ghost({} moves{})",
+            self.moves.len(),
+            if self.truncated { ", truncated" } else { "" }
+        )
     }
 }
 
@@ -106,14 +122,27 @@ mod tests {
     use crate::geometry::Point3;
 
     fn feed(x: f64) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(x, 0.0, -1.0), Point3::new(x + 1.0, 0.0, -1.0), Some(500.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(x, 0.0, -1.0),
+            Point3::new(x + 1.0, 0.0, -1.0),
+            Some(500.0),
+        )
     }
 
     #[test]
     fn an_empty_or_non_finite_path_has_no_ghost() {
         assert!(Ghost::of(&Toolpath::default()).is_none());
-        let bad = Move::new(MoveKind::Feed, Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Some(1.0));
-        assert!(Ghost::of_moves(&[feed(0.0), bad]).is_none(), "no NaN may reach the camera");
+        let bad = Move::new(
+            MoveKind::Feed,
+            Point3::new(f64::NAN, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Some(1.0),
+        );
+        assert!(
+            Ghost::of_moves(&[feed(0.0), bad]).is_none(),
+            "no NaN may reach the camera"
+        );
     }
 
     #[test]
@@ -122,7 +151,10 @@ mod tests {
         let g = Ghost::of_moves(&moves).expect("ghost");
         assert_eq!(g.len(), Ghost::MAX_MOVES);
         assert!(g.truncated());
-        assert_eq!(format!("{g:?}"), format!("Ghost({} moves, truncated)", Ghost::MAX_MOVES));
+        assert_eq!(
+            format!("{g:?}"),
+            format!("Ghost({} moves, truncated)", Ghost::MAX_MOVES)
+        );
         let small = Ghost::of_moves(&moves[..3]).expect("ghost");
         assert!(!small.truncated() && small.len() == 3 && !small.is_empty());
     }
@@ -152,7 +184,12 @@ mod tests {
         let xs: Vec<f64> = g.moves().iter().map(|m| m.from.x).collect();
         assert_eq!(xs, vec![0.0, 1.0, 10.0]);
         assert!(!g.truncated());
-        let bad = Move::new(MoveKind::Feed, Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Some(1.0));
+        let bad = Move::new(
+            MoveKind::Feed,
+            Point3::new(f64::NAN, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Some(1.0),
+        );
         assert!(inner.after(&[bad]).is_none(), "no NaN may reach the camera");
         // The cap holds over the join, and says so.
         let outer: Vec<Move> = (0..Ghost::MAX_MOVES).map(|i| feed(i as f64)).collect();

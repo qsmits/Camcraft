@@ -5,7 +5,7 @@
 
 use camcraft_post::cl::MoveKind;
 use camcraft_post::post::{cnc, engine};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 const MILL: &str = "PARAM SpindleSpeed 6000

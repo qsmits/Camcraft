@@ -8,8 +8,8 @@
 //! Provenance: our own pick law, specced from public CAM conventions
 //! (chain/loop selection); no vendor material involved.
 
-use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef};
 use camcraft_app::model;
+use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef};
 
 use crate::interact::{Mods, queue_feature_pick};
 use crate::state::{CommandKind, State};
@@ -61,7 +61,11 @@ fn toggle(state: &mut State, pick: GeoSel) {
             mine.iter().all(|x| e.contains(x))
         }
     };
-    let Some(i) = items.iter().position(|g| *g == pick).or_else(|| items.iter().position(covers)) else {
+    let Some(i) = items
+        .iter()
+        .position(|g| *g == pick)
+        .or_else(|| items.iter().position(covers))
+    else {
         queue_feature_pick(state, pick, true);
         return;
     };
@@ -69,18 +73,33 @@ fn toggle(state: &mut State, pick: GeoSel) {
     items.remove(i);
     *state.status = format!("{what} removed from {name}");
     if items.is_empty() {
-        state.pending.push_back(CommandKind::EditOperationLinks { name, tool: None, src: Some(SrcRef::Stock) });
+        state.pending.push_back(CommandKind::EditOperationLinks {
+            name,
+            tool: None,
+            src: Some(SrcRef::Stock),
+        });
     } else {
-        state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
+        state
+            .pending
+            .push_back(CommandKind::SetOperationGeometry { name, items });
     }
 }
 
 /// Every edge a chain pick covers (empty for a face/vertex pick or a
 /// chain no longer in the model).
 fn edges_of(state: &State, g: &GeoSel) -> Vec<u32> {
-    let FeatureSel::Chain(id) = g.feature else { return Vec::new() };
+    let FeatureSel::Chain(id) = g.feature else {
+        return Vec::new();
+    };
     model::find_by_name(&state.world, &g.entity)
-        .and_then(|e| camcraft_app::pick::resolve_chain_of(&state.world, &e, &model::features_of(&state.world, &e)?, id))
+        .and_then(|e| {
+            camcraft_app::pick::resolve_chain_of(
+                &state.world,
+                &e,
+                &model::features_of(&state.world, &e)?,
+                id,
+            )
+        })
         .map_or(Vec::new(), |c| c.edges)
 }
 
@@ -125,5 +144,7 @@ fn take_loop(state: &mut State, pick: GeoSel) {
     *state.status = format!("{what} closed around its loop ({n} runs) in {name}");
     // #7559: the loop is the second click of a double-click, so it takes the
     // place of the first click's step (`set_geometry`'s replace).
-    state.pending.push_back(CommandKind::ReplaceOperationGeometry { name, items });
+    state
+        .pending
+        .push_back(CommandKind::ReplaceOperationGeometry { name, items });
 }

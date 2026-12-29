@@ -12,8 +12,18 @@ fn free(facets: &[Triangle]) -> bool {
 /// its two walls: they are not at one place.
 #[test]
 fn a_thin_plate_about_a_wall_is_closed() {
-    let blocks = [block([0.0, 0.0, -10.0], [20.0, 20.0, 0.0]), block([20.0, 0.0, -10.0], [30.0, 20.0, 0.0])].concat();
-    for (below, above) in [(0.000_55, 0.000_55), (0.000_75, 0.000_75), (0.000_95, 0.000_95), (0.000_3, 0.000_9), (0.000_9, 0.000_3)] {
+    let blocks = [
+        block([0.0, 0.0, -10.0], [20.0, 20.0, 0.0]),
+        block([20.0, 0.0, -10.0], [30.0, 20.0, 0.0]),
+    ]
+    .concat();
+    for (below, above) in [
+        (0.000_55, 0.000_55),
+        (0.000_75, 0.000_75),
+        (0.000_95, 0.000_95),
+        (0.000_3, 0.000_9),
+        (0.000_9, 0.000_3),
+    ] {
         let plate = block([-5.0, -5.0, -below], [35.0, 25.0, above]);
         let facets = [blocks.clone(), plate].concat();
         assert!(!free(&facets), "{below} below, {above} above");
@@ -25,7 +35,13 @@ fn a_thin_plate_about_a_wall_is_closed() {
 /// The place beside the wall is not between the facets at the start.
 #[test]
 fn thick_blocks_with_gaps_of_the_tolerance_are_closed() {
-    for (low, high) in [(0.000_99, 0.001_05), (0.000_6, 0.001_05), (0.000_8, 0.001_5), (0.000_99, 0.001_9), (0.000_5, 0.001_01)] {
+    for (low, high) in [
+        (0.000_99, 0.001_05),
+        (0.000_6, 0.001_05),
+        (0.000_8, 0.001_5),
+        (0.000_99, 0.001_9),
+        (0.000_5, 0.001_01),
+    ] {
         let facets = [
             block([0.0, 0.0, -10.0], [20.0, 20.0, 0.0]),
             block([1.0, 1.0, low], [19.0, 19.0, 10.0]),
@@ -43,7 +59,8 @@ fn thick_blocks_with_gaps_of_the_tolerance_are_closed() {
 /// there, but the four walls at the end of the gap are walls of the start.
 #[test]
 fn the_place_beside_a_wall_is_behind_all_facets_at_the_start() {
-    let on = |low: f64, wide: f64, top: f64| block([-wide, -wide, low], [20.0 + wide, 20.0 + wide, top]);
+    let on =
+        |low: f64, wide: f64, top: f64| block([-wide, -wide, low], [20.0 + wide, 20.0 + wide, top]);
     let facets = [
         block([0.0, 0.0, -10.0], [20.0, 20.0, 0.0]),
         on(0.000_99, 1.0, 10.0),

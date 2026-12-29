@@ -10,7 +10,12 @@
 use super::*;
 
 fn feed() -> Vec<Move> {
-    vec![Move::new(MoveKind::Feed, Point3::ZERO, Point3::new(1.0, 0.0, 0.0), Some(100.0))]
+    vec![Move::new(
+        MoveKind::Feed,
+        Point3::ZERO,
+        Point3::new(1.0, 0.0, 0.0),
+        Some(100.0),
+    )]
 }
 
 #[test]
@@ -20,12 +25,27 @@ fn a_level_that_meets_no_stock_is_dropped_and_named() {
     let mut seen = Vec::new();
     let cut = ladder_levels(&floors, 0.25, &mut notes, &mut |floor, above| {
         seen.push((floor, above));
-        Ok((if floor == Some(6.0) { Vec::new() } else { feed() }, 3))
+        Ok((
+            if floor == Some(6.0) {
+                Vec::new()
+            } else {
+                feed()
+            },
+            3,
+        ))
     })
     .expect("the loop cuts");
-    assert_eq!(seen, [(Some(7.0), None), (Some(6.0), Some(7.0)), (None, Some(6.0))], "each level reads the floor above");
+    assert_eq!(
+        seen,
+        [(Some(7.0), None), (Some(6.0), Some(7.0)), (None, Some(6.0))],
+        "each level reads the floor above"
+    );
     let kept: Vec<Option<f64>> = cut.iter().map(|(f, _)| *f).collect();
-    assert_eq!(kept, [Some(7.0), None], "the empty level is not in the program");
+    assert_eq!(
+        kept,
+        [Some(7.0), None],
+        "the empty level is not in the program"
+    );
     assert_eq!(
         notes,
         [

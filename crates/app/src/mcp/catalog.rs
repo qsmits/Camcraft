@@ -42,7 +42,13 @@ fn arguments(schema: &Value) -> Vec<String> {
         .map(|props| {
             props
                 .keys()
-                .map(|k| if required.contains(&k.as_str()) { k.clone() } else { format!("{k}?") })
+                .map(|k| {
+                    if required.contains(&k.as_str()) {
+                        k.clone()
+                    } else {
+                        format!("{k}?")
+                    }
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -50,7 +56,10 @@ fn arguments(schema: &Value) -> Vec<String> {
 
 /// One line of table text: no line breaks, no bare column bars.
 fn cell(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "\\|")
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('|', "\\|")
 }
 
 /// The first sentence of a description, for the compact prompt.
@@ -78,8 +87,17 @@ pub fn reference_markdown() -> String {
     out.push_str("| Tool | Arguments | What it does |\n|---|---|---|\n");
     for t in all {
         let args = arguments(&(t.schema)());
-        let args = if args.is_empty() { "-".to_owned() } else { format!("`{}`", args.join("`, `")) };
-        out.push_str(&format!("| `{}` | {} | {} |\n", t.name, args, cell(t.description)));
+        let args = if args.is_empty() {
+            "-".to_owned()
+        } else {
+            format!("`{}`", args.join("`, `"))
+        };
+        out.push_str(&format!(
+            "| `{}` | {} | {} |\n",
+            t.name,
+            args,
+            cell(t.description)
+        ));
     }
     out
 }
@@ -120,7 +138,12 @@ pub fn local_prompt() -> String {
     out.push_str("\n\nTools, as name(arguments): what it does. An argument with ? is optional.\n");
     for t in tools::all(true) {
         let args = arguments(&(t.schema)()).join(", ");
-        out.push_str(&format!("- {}({}): {}\n", t.name, args, first_sentence(t.description)));
+        out.push_str(&format!(
+            "- {}({}): {}\n",
+            t.name,
+            args,
+            first_sentence(t.description)
+        ));
     }
     out
 }

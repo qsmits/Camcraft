@@ -11,33 +11,50 @@
 
 use super::*;
 
-use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use crate::geometry::{cube, Mesh, Point3, Triangle};
+use crate::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use crate::geometry::{Mesh, Point3, Triangle, cube};
 use crate::machining2d::{AdaptiveMethod, PassStart, PocketStrategy};
 use crate::machining3d::Entry3D;
 use crate::schema::Location;
 use crate::stock::StockShape;
-use crate::tools::{catalog, ToolKind};
+use crate::tools::{ToolKind, catalog};
 
 const TOOL: &str = "FACE D50 R4";
 
 /// The salt a stamp saved under the #5680 skin law carries.
 const SALT_5680: &[u8] = b"pocket3d-skin-lift-5680";
 
-fn stamp_before_5680(world: &World, tool: &str, src: &SrcRef, params: &OpParams, name: &str, setup: Option<&str>) -> Option<GenStamp> {
+fn stamp_before_5680(
+    world: &World,
+    tool: &str,
+    src: &SrcRef,
+    params: &OpParams,
+    name: &str,
+    setup: Option<&str>,
+) -> Option<GenStamp> {
     stamp_skin_era(world, tool, src, params, name, setup, b"")
 }
 
 /// The issue's part: a 160 x 160 x 15 base with a 60 x 40 tower to Z75.
 fn part() -> Mesh {
     let mut facets = Vec::new();
-    let base = cube(Point3::new(-80.0, -80.0, 0.0), Point3::new(80.0, 80.0, 15.0));
+    let base = cube(
+        Point3::new(-80.0, -80.0, 0.0),
+        Point3::new(80.0, 80.0, 15.0),
+    );
     facets.extend(base.facets[0..2].iter().cloned());
     facets.extend(base.facets[4..12].iter().cloned());
-    let tower = cube(Point3::new(-30.0, -20.0, 15.0), Point3::new(30.0, 20.0, 75.0));
+    let tower = cube(
+        Point3::new(-30.0, -20.0, 15.0),
+        Point3::new(30.0, 20.0, 75.0),
+    );
     facets.extend(tower.facets[2..12].iter().cloned());
-    let o = [(-80.0, -80.0), (80.0, -80.0), (80.0, 80.0), (-80.0, 80.0)].map(|(x, y)| Point3::new(x, y, 15.0));
-    let i = [(-30.0, -20.0), (30.0, -20.0), (30.0, 20.0), (-30.0, 20.0)].map(|(x, y)| Point3::new(x, y, 15.0));
+    let o = [(-80.0, -80.0), (80.0, -80.0), (80.0, 80.0), (-80.0, 80.0)]
+        .map(|(x, y)| Point3::new(x, y, 15.0));
+    let i = [(-30.0, -20.0), (30.0, -20.0), (30.0, 20.0), (-30.0, 20.0)]
+        .map(|(x, y)| Point3::new(x, y, 15.0));
     for k in 0..4 {
         let (a, b, c, d) = (o[k], o[(k + 1) % 4], i[(k + 1) % 4], i[k]);
         facets.push(Triangle::new(a, b, c));
@@ -104,7 +121,11 @@ fn pocket2d() -> OpParams {
 fn rough_then_floor() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
-    let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog entry");
+    let mut tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-1000-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     tool.kind = ToolKind::BullNose;
     tool.diameter = 50.0;
     tool.corner_r = 4.0;
@@ -115,8 +136,19 @@ fn rough_then_floor() -> World {
     tool.holder_len = 70.0;
     tool.flutes = Some(4);
     tool.center_cutting = false;
-    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("the face mill"));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 170.0, dy: 170.0, dz: 80.0 }, Location::default());
+    h.execute(
+        &world,
+        AddTool::new(&world, TOOL, tool).expect("the face mill"),
+    );
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 170.0,
+            dy: 170.0,
+            dz: 80.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("box stock"));
     h.execute(&world, ImportModel::from_mesh("PART", part()));
     for (name, params) in [
@@ -125,7 +157,10 @@ fn rough_then_floor() -> World {
     ] {
         let cmd = CreateOperation::new(&world, name, TOOL, SrcRef::Entity("PART".into()), params);
         h.execute(&world, cmd.expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, name).expect("generate"),
+        );
     }
     world
 }
@@ -138,16 +173,28 @@ fn the_salt_moves_only_a_3d_pocket_stamp_behind_a_thicker_leave() {
     let floor = pocket3d(15.6, 15.001, 0.6, 0.0, Entry3D::Plunge);
     let now = current_stamp(&world, TOOL, &src, &floor, "floor", None).expect("digests");
     let before = stamp_before_5680(&world, TOOL, &src, &floor, "floor", None).expect("digests");
-    assert_ne!(now, before, "a 3D Pocket behind a thicker leave reads a new stamp");
+    assert_ne!(
+        now, before,
+        "a 3D Pocket behind a thicker leave reads a new stamp"
+    );
     // Keeping the same leave as the rough: no skin, the stamp stays.
     let same = pocket3d(15.6, 15.001, 0.6, 0.3, Entry3D::Plunge);
-    assert_eq!(current_stamp(&world, TOOL, &src, &same, "floor", None), stamp_before_5680(&world, TOOL, &src, &same, "floor", None));
+    assert_eq!(
+        current_stamp(&world, TOOL, &src, &same, "floor", None),
+        stamp_before_5680(&world, TOOL, &src, &same, "floor", None)
+    );
     // The rough has nothing ahead: its stamp stays.
     let rough = pocket3d(80.0, 15.3, 6.0, 0.3, Entry3D::Helix);
-    assert_eq!(current_stamp(&world, TOOL, &src, &rough, "rough", None), stamp_before_5680(&world, TOOL, &src, &rough, "rough", None));
+    assert_eq!(
+        current_stamp(&world, TOOL, &src, &rough, "rough", None),
+        stamp_before_5680(&world, TOOL, &src, &rough, "rough", None)
+    );
     // A 2D Pocket in the floor's place keeps its stamp.
     let flat = pocket2d();
-    assert_eq!(current_stamp(&world, TOOL, &src, &flat, "floor", None), stamp_before_5680(&world, TOOL, &src, &flat, "floor", None));
+    assert_eq!(
+        current_stamp(&world, TOOL, &src, &flat, "floor", None),
+        stamp_before_5680(&world, TOOL, &src, &flat, "floor", None)
+    );
 }
 
 /// Saves the generated floor pass with the stamp of an older skin law and
@@ -158,10 +205,23 @@ fn floor_cache_of_old_law_reads_stale(salt: &[u8], tag: &str) {
     assert_eq!(status_of(&world, &e), OpStatus::Ok, "the cache is current");
     let op = crate::model::operation_of(&world, &e).expect("op");
     let current = op.stamp.expect("generated").0;
-    let old = stamp_skin_era(&world, &op.tool, &op.src, &op.params, "floor", op.setup.as_deref(), salt).expect("digests").0;
+    let old = stamp_skin_era(
+        &world,
+        &op.tool,
+        &op.src,
+        &op.params,
+        "floor",
+        op.setup.as_deref(),
+        salt,
+    )
+    .expect("digests")
+    .0;
     assert_ne!(current, old);
 
-    let path = std::env::temp_dir().join(format!("camcraft-{tag}-skin-salt-{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "camcraft-{tag}-skin-salt-{}.camproj",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&path);
     crate::project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
@@ -173,9 +233,18 @@ fn floor_cache_of_old_law_reads_stale(salt: &[u8], tag: &str) {
     crate::project::load(&back, &path).expect("load the old file");
     let _ = std::fs::remove_file(&path);
     let e = crate::model::find_by_name(&back, "floor").expect("the floor op loads");
-    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved under the {tag} law reads stale");
-    let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
-    assert!(err.contains("floor: inputs moved since generation"), "{err}");
+    assert_eq!(
+        status_of(&back, &e),
+        OpStatus::Stale,
+        "the cache saved under the {tag} law reads stale"
+    );
+    let err = crate::posting::post_setup_unwritten(&back)
+        .map(|_| ())
+        .expect_err("a stale cache never posts");
+    assert!(
+        err.contains("floor: inputs moved since generation"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -196,9 +265,19 @@ fn the_6190_salt_moves_only_the_stamps_the_5680_salt_moved() {
     let src = SrcRef::Entity("PART".into());
     let floor = pocket3d(15.6, 15.001, 0.6, 0.0, Entry3D::Plunge);
     let at_5680 = stamp_skin_era(&world, TOOL, &src, &floor, "floor", None, SALT_5680);
-    assert_ne!(current_stamp(&world, TOOL, &src, &floor, "floor", None), at_5680, "a 3D Pocket behind a thicker leave moves again");
+    assert_ne!(
+        current_stamp(&world, TOOL, &src, &floor, "floor", None),
+        at_5680,
+        "a 3D Pocket behind a thicker leave moves again"
+    );
     let same = pocket3d(15.6, 15.001, 0.6, 0.3, Entry3D::Plunge);
-    assert_eq!(current_stamp(&world, TOOL, &src, &same, "floor", None), stamp_skin_era(&world, TOOL, &src, &same, "floor", None, SALT_5680));
+    assert_eq!(
+        current_stamp(&world, TOOL, &src, &same, "floor", None),
+        stamp_skin_era(&world, TOOL, &src, &same, "floor", None, SALT_5680)
+    );
     let flat = pocket2d();
-    assert_eq!(current_stamp(&world, TOOL, &src, &flat, "floor", None), stamp_skin_era(&world, TOOL, &src, &flat, "floor", None, SALT_5680));
+    assert_eq!(
+        current_stamp(&world, TOOL, &src, &flat, "floor", None),
+        stamp_skin_era(&world, TOOL, &src, &flat, "floor", None, SALT_5680)
+    );
 }

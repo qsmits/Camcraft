@@ -29,17 +29,23 @@ impl ModelList {
     pub fn mode_of(&self, model: &str) -> Option<FallbackMode> {
         let model = model.trim();
         if model.is_empty() {
-            let native = self.rows.iter().any(|row| row.mode == Some(FallbackMode::Native));
+            let native = self
+                .rows
+                .iter()
+                .any(|row| row.mode == Some(FallbackMode::Native));
             return native.then_some(FallbackMode::Native);
         }
         // Ollama reads a name without a tag as ":latest".
-        let same = |row: &&ModelRow| row.id == model || row.id.strip_suffix(":latest") == Some(model);
+        let same =
+            |row: &&ModelRow| row.id == model || row.id.strip_suffix(":latest") == Some(model);
         self.rows.iter().find(same).and_then(|row| row.mode)
     }
 
     /// The models to offer: not those that a probe shows cannot chat.
     fn choices(&self) -> impl Iterator<Item = &ModelRow> {
-        self.rows.iter().filter(|row| row.mode != Some(FallbackMode::ReadOnly))
+        self.rows
+            .iter()
+            .filter(|row| row.mode != Some(FallbackMode::ReadOnly))
     }
 
     /// Drop another provider's list and take a finished answer. A local list
@@ -47,7 +53,10 @@ impl ModelList {
     fn sync(&mut self, backend: &Arc<dyn SettingsBackend>, request: &SettingsRequest) {
         let provider = (request.preset_id.clone(), request.offline_only);
         if self.provider.as_ref() != Some(&provider) {
-            *self = Self { provider: Some(provider), ..Self::default() };
+            *self = Self {
+                provider: Some(provider),
+                ..Self::default()
+            };
             if request.preset_id.starts_with("local-") {
                 self.fetch(backend, request);
             }
@@ -80,7 +89,10 @@ impl ModelList {
         let job = move || {
             let _ = tx.send(backend.models(&request));
         };
-        match std::thread::Builder::new().name("ai-model-list".into()).spawn(job) {
+        match std::thread::Builder::new()
+            .name("ai-model-list".into())
+            .spawn(job)
+        {
             Ok(_) => {
                 self.pending = Some(rx);
                 self.note = "Loading the model list...".into();
@@ -91,17 +103,29 @@ impl ModelList {
 }
 
 /// The "Choose model" list. A click fills the Model field, which stays editable.
-pub(crate) fn draw(ui: &mut Ui, settings: &mut Settings, model_input: &mut String, request: &SettingsRequest) {
+pub(crate) fn draw(
+    ui: &mut Ui,
+    settings: &mut Settings,
+    model_input: &mut String,
+    request: &SettingsRequest,
+) {
     let backend = Arc::clone(&settings.backend);
     let list = &mut settings.models;
     list.sync(&backend, request);
     let combo = egui::ComboBox::from_label("Choose model")
-        .selected_text(if model_input.trim().is_empty() { "Default" } else { model_input.trim() })
+        .selected_text(if model_input.trim().is_empty() {
+            "Default"
+        } else {
+            model_input.trim()
+        })
         .width(185.0)
         .show_ui(ui, |ui| {
             let mut picked = None;
             for row in list.choices() {
-                if ui.selectable_label(row.id == *model_input, &row.id).clicked() {
+                if ui
+                    .selectable_label(row.id == *model_input, &row.id)
+                    .clicked()
+                {
                     picked = Some(row.id.clone());
                 }
             }
@@ -155,16 +179,26 @@ mod tests {
     }
 
     fn row(id: &str, mode: Option<FallbackMode>) -> ModelRow {
-        ModelRow { id: id.into(), mode }
+        ModelRow {
+            id: id.into(),
+            mode,
+        }
     }
 
     fn panel(provider: &str, answer: Answer) -> (Harness<'static, Panel>, Arc<Lists>) {
         let backend = Arc::new(Lists(answer, Mutex::default()));
         let mut settings = Settings::default();
         settings.backend = backend.clone();
-        let request =
-            SettingsRequest { preset_id: provider.into(), model: String::new(), offline_only: false };
-        let state = Panel { settings, model: String::new(), request };
+        let request = SettingsRequest {
+            preset_id: provider.into(),
+            model: String::new(),
+            offline_only: false,
+        };
+        let state = Panel {
+            settings,
+            model: String::new(),
+            request,
+        };
         let h = Harness::new_ui_state(
             |ui, p: &mut Panel| draw(ui, &mut p.settings, &mut p.model, &p.request),
             state,
@@ -175,7 +209,10 @@ mod tests {
     fn wait(h: &mut Harness<'static, Panel>) {
         let deadline = Instant::now() + Duration::from_secs(120);
         while h.state().settings.models.pending.is_some() {
-            assert!(Instant::now() < deadline, "hang guard: the list never arrived");
+            assert!(
+                Instant::now() < deadline,
+                "hang guard: the list never arrived"
+            );
             std::thread::sleep(Duration::from_millis(5));
             h.step();
         }
@@ -183,14 +220,18 @@ mod tests {
     }
 
     fn open(h: &mut Harness<'static, Panel>) {
-        h.get_by_role_and_label(Role::ComboBox, "Choose model").click();
+        h.get_by_role_and_label(Role::ComboBox, "Choose model")
+            .click();
         h.run_steps(2);
         wait(h);
     }
 
     #[test]
     fn picking_a_listed_model_fills_the_model_field() {
-        let (mut h, _) = panel("anthropic", Ok(vec![row("model-a", None), row("model-b", None)]));
+        let (mut h, _) = panel(
+            "anthropic",
+            Ok(vec![row("model-a", None), row("model-b", None)]),
+        );
         h.run_steps(2);
         open(&mut h);
         h.get_by_role_and_label(Role::Button, "model-b").click();
@@ -202,7 +243,10 @@ mod tests {
     fn selecting_a_cloud_provider_fetches_no_list_and_opening_fetches_one() {
         let (mut h, backend) = panel("anthropic", Ok(vec![row("model-a", None)]));
         h.run_steps(5);
-        assert!(backend.1.lock().expect("lock").is_empty(), "nothing is sent on selection");
+        assert!(
+            backend.1.lock().expect("lock").is_empty(),
+            "nothing is sent on selection"
+        );
         open(&mut h);
         h.run_steps(5);
         assert_eq!(*backend.1.lock().expect("lock"), ["anthropic"]);
@@ -217,7 +261,10 @@ mod tests {
         h.state_mut().settings.models.pending = Some(rx);
         h.state_mut().request.preset_id = "gemini".into();
         h.run_steps(2);
-        assert!(tx.send(Ok(vec![row("stale", None)])).is_err(), "the old request is dropped");
+        assert!(
+            tx.send(Ok(vec![row("stale", None)])).is_err(),
+            "the old request is dropped"
+        );
         assert!(h.state().settings.models.rows.is_empty());
     }
 
@@ -226,7 +273,10 @@ mod tests {
         let (mut h, _) = panel("anthropic", Err("the key is missing.".into()));
         h.run_steps(2);
         open(&mut h);
-        assert!(h.query_by_label("No model list: the key is missing. Type a model name.").is_some());
+        assert!(
+            h.query_by_label("No model list: the key is missing. Type a model name.")
+                .is_some()
+        );
         assert_eq!(h.state().model, "");
     }
 
@@ -241,7 +291,11 @@ mod tests {
         let (mut h, backend) = panel("local-ollama", Ok(rows));
         h.run_steps(2);
         wait(&mut h);
-        assert_eq!(backend.1.lock().expect("lock").len(), 1, "a local list loads on selection");
+        assert_eq!(
+            backend.1.lock().expect("lock").len(),
+            1,
+            "a local list loads on selection"
+        );
         let list = &h.state().settings.models;
         for (model, text) in [
             ("", mode_text(FallbackMode::Native)),
@@ -251,12 +305,20 @@ mod tests {
             ("unprobed:1", UNKNOWN),
             ("other", UNKNOWN),
         ] {
-            assert_eq!(mode_line(FallbackMode::Native, true, model, list), text, "{model}");
+            assert_eq!(
+                mode_line(FallbackMode::Native, true, model, list),
+                text,
+                "{model}"
+            );
         }
         // A mode that the user chose stays, also for a model with tools.
         for mode in [FallbackMode::PromptJson, FallbackMode::ReadOnly] {
             for model in ["", "tools", "unprobed:1"] {
-                assert_eq!(mode_line(mode, true, model, list), mode_text(mode), "{model}");
+                assert_eq!(
+                    mode_line(mode, true, model, list),
+                    mode_text(mode),
+                    "{model}"
+                );
             }
             assert_eq!(mode_line(mode, true, "embed:1", list), CANNOT_CHAT);
         }

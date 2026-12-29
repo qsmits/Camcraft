@@ -14,7 +14,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{is_builtin_id, parse, to_text, LibraryComponent};
+use super::{LibraryComponent, is_builtin_id, parse, to_text};
 
 /// The override: an absolute folder that holds the library file.
 pub const ENV_VAR: &str = "CAMCRAFT_COMPONENTS";
@@ -69,18 +69,25 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
     for (i, e) in entries.iter().enumerate() {
         let id = e.component.id();
         if is_builtin_id(id) {
-            return Err(format!("tool component '{id}' is built in - it is not saved to the user library"));
+            return Err(format!(
+                "tool component '{id}' is built in - it is not saved to the user library"
+            ));
         }
         if entries[..i].iter().any(|o| o.component.id() == id) {
             return Err(format!("tool component '{id}' is saved twice"));
         }
     }
     let text = to_text(entries)?;
-    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES)
+        .map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| format!("{}: {e}", path.display());
-    let dir = path.parent().ok_or_else(|| format!("{} has no folder", path.display()))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("{} has no folder", path.display()))?;
     std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "components".into(), |n| n.to_string_lossy().into_owned());
+    let name = path
+        .file_name()
+        .map_or_else(|| "components".into(), |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let wrote = (|| {
         let mut f = std::fs::File::create(&tmp)?;
@@ -99,7 +106,10 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
 /// Add `entry` to the library at `path`, or replace the entry of its id.
 pub fn put(path: &Path, entry: LibraryComponent) -> Result<(), String> {
     let mut lib = load(path)?;
-    match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
+    match lib
+        .iter_mut()
+        .find(|e| e.component.id() == entry.component.id())
+    {
         Some(slot) => *slot = entry,
         None => lib.push(entry),
     }
@@ -111,7 +121,9 @@ pub fn put(path: &Path, entry: LibraryComponent) -> Result<(), String> {
 pub fn delete(path: &Path, id: &str) -> Result<(), String> {
     let id = id.trim();
     if is_builtin_id(id) {
-        return Err(format!("tool component '{id}' is built in - it can not be deleted"));
+        return Err(format!(
+            "tool component '{id}' is built in - it can not be deleted"
+        ));
     }
     let mut lib = load(path)?;
     let before = lib.len();

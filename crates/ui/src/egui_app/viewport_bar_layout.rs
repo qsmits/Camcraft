@@ -16,7 +16,11 @@ pub(crate) const fn full_w_for(n: usize) -> f32 {
 #[must_use]
 pub(crate) fn bar_width_for(pane_w: f32, n: usize) -> f32 {
     let full = full_w_for(n);
-    if pane_w >= full + ROOM_BESIDE { full } else { COMPACT_W }
+    if pane_w >= full + ROOM_BESIDE {
+        full
+    } else {
+        COMPACT_W
+    }
 }
 
 /// True when the pill has shrunk to the Display button: the
@@ -46,7 +50,10 @@ pub(crate) fn bar_rect(pane: egui::Rect) -> egui::Rect {
 #[must_use]
 pub(crate) fn bar_rect_for(pane: egui::Rect, n: usize) -> egui::Rect {
     let w = bar_width_for(pane.width(), n);
-    let min = egui::pos2(pane.center().x - w * 0.5, pane.max.y - BOTTOM_MARGIN - BAR_H);
+    let min = egui::pos2(
+        pane.center().x - w * 0.5,
+        pane.max.y - BOTTOM_MARGIN - BAR_H,
+    );
     egui::Rect::from_min_size(min, egui::vec2(w, BAR_H))
 }
 
@@ -54,7 +61,11 @@ pub(crate) fn bar_rect_for(pane: egui::Rect, n: usize) -> egui::Rect {
 /// upward by the Move / Rotate controls row when either mode is active.
 #[must_use]
 pub(crate) fn panel_rect(pane: egui::Rect, expanded: bool) -> egui::Rect {
-    panel_rect_for(pane, expanded, crate::egui_app::viewport_toolbar::DEFAULT.len())
+    panel_rect_for(
+        pane,
+        expanded,
+        crate::egui_app::viewport_toolbar::DEFAULT.len(),
+    )
 }
 
 /// `panel_rect` for `n` toolbar buttons.
@@ -68,7 +79,10 @@ pub(crate) fn panel_rect_for(pane: egui::Rect, expanded: bool, n: usize) -> egui
     // centred, and never past the pane.
     let w = CTRL_W.min(pane.width() - 2.0 * PAD).max(base.width());
     let (x0, x1) = (base.center().x - w * 0.5, base.center().x + w * 0.5);
-    egui::Rect::from_min_max(egui::pos2(x0, base.min.y - CTRL_H - ROW_GAP), egui::pos2(x1, base.max.y))
+    egui::Rect::from_min_max(
+        egui::pos2(x0, base.min.y - CTRL_H - ROW_GAP),
+        egui::pos2(x1, base.max.y),
+    )
 }
 
 /// The inner strip inside an expanded bar that holds the axis, typed
@@ -98,8 +112,13 @@ pub(crate) fn buttons_for(bar: egui::Rect, items: &[Nav]) -> Vec<(Nav, egui::Rec
     let shown = std::iter::once(Nav::Display).chain(items.iter().copied().take_while(|_| full));
     shown
         .map(|kind| {
-            let w = if kind == Nav::Display { DISPLAY_W } else { NAV_PX };
-            let r = egui::Rect::from_min_size(egui::pos2(x, bar.min.y + PAD), egui::vec2(w, NAV_PX));
+            let w = if kind == Nav::Display {
+                DISPLAY_W
+            } else {
+                NAV_PX
+            };
+            let r =
+                egui::Rect::from_min_size(egui::pos2(x, bar.min.y + PAD), egui::vec2(w, NAV_PX));
             x += w + NAV_GAP;
             (kind, r)
         })

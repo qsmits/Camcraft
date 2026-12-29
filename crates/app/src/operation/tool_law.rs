@@ -106,7 +106,8 @@ pub const SWARF: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind
 /// own drop along the radial (`multiaxis::rotary_parallel_shaped`). The
 /// options that slice does not prove for them refuse by name at the
 /// generator; the other rotary kinds stay on [`BALL`].
-pub const ROTARY_PARALLEL: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+pub const ROTARY_PARALLEL: &[ToolKind] =
+    &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
 
 /// The generator door of the rotary twins (#7523): None for a ball (the
 /// kinds as they were), the cutter for a flat end mill or a bull nose on
@@ -116,11 +117,20 @@ pub(super) fn rotary_twin_cutter(
     tool: &crate::tools::Tool,
     tool_name: &str,
 ) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
-    let kind = if is_contour { "Rotary Contour" } else { "Rotary Parallel" };
+    let kind = if is_contour {
+        "Rotary Contour"
+    } else {
+        "Rotary Parallel"
+    };
     match tool.kind {
         ToolKind::BallNose => Ok(None),
-        ToolKind::EndMill | ToolKind::BullNose if !is_contour => crate::multiaxis::ShapedCutter::of(kind, tool).map(Some),
-        _ if is_contour => Err(crate::machining2d::GenError::Invalid(format!("{kind} needs a ball-nose tool, '{tool_name}' is a {}", tool.kind))),
+        ToolKind::EndMill | ToolKind::BullNose if !is_contour => {
+            crate::multiaxis::ShapedCutter::of(kind, tool).map(Some)
+        }
+        _ if is_contour => Err(crate::machining2d::GenError::Invalid(format!(
+            "{kind} needs a ball-nose tool, '{tool_name}' is a {}",
+            tool.kind
+        ))),
         _ => Err(crate::machining2d::GenError::Invalid(format!(
             "{kind} needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}",
             tool.kind
@@ -136,11 +146,19 @@ pub const ROTARY_FLOW: &[ToolKind] = ROTARY_PARALLEL;
 /// The generator door of Rotary Flow (#7523): None for a ball (the kind
 /// as it was), the cutter for a flat end mill or a bull nose, and a
 /// refusal by name for anything else.
-pub(super) fn rotary_flow_cutter(tool: &crate::tools::Tool, tool_name: &str) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
+pub(super) fn rotary_flow_cutter(
+    tool: &crate::tools::Tool,
+    tool_name: &str,
+) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
     match tool.kind {
         ToolKind::BallNose => Ok(None),
-        ToolKind::EndMill | ToolKind::BullNose => crate::multiaxis::ShapedCutter::of("Rotary Flow", tool).map(Some),
-        _ => Err(crate::machining2d::GenError::Invalid(format!("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}", tool.kind))),
+        ToolKind::EndMill | ToolKind::BullNose => {
+            crate::multiaxis::ShapedCutter::of("Rotary Flow", tool).map(Some)
+        }
+        _ => Err(crate::machining2d::GenError::Invalid(format!(
+            "Rotary Flow needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}",
+            tool.kind
+        ))),
     }
 }
 
@@ -239,15 +257,25 @@ pub fn cutting_radius(tool: &crate::tools::Tool) -> Result<f64, String> {
     let radius = tool.diameter * 0.5;
     // A thread mill sweeps its tooth roots the same way (#894): the
     // teeth cut only the thread band, at its coarsest pitch.
-    if !matches!(tool.kind, ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle) {
+    if !matches!(
+        tool.kind,
+        ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle
+    ) {
         return Ok(radius);
     }
     // #987: a thread mill's teeth stand the internal depth of its own
     // form high; a tap keeps the ISO reading (no other tap form is cut).
-    let form = if tool.kind == ToolKind::Tap { crate::machining2d::ThreadForm::Iso60 } else { tool.thread_form };
+    let form = if tool.kind == ToolKind::Tap {
+        crate::machining2d::ThreadForm::Iso60
+    } else {
+        tool.thread_form
+    };
     let core = radius - form.depth(tool.pitch, false);
     if !(core.is_finite() && core > 0.0) {
-        return Err(format!("{} leaves no thread core (diameter {}, pitch {})", tool.kind, tool.diameter, tool.pitch));
+        return Err(format!(
+            "{} leaves no thread core (diameter {}, pitch {})",
+            tool.kind, tool.diameter, tool.pitch
+        ));
     }
     Ok(core)
 }
@@ -259,7 +287,12 @@ pub const ELECTRODE: &[ToolKind] = &[ToolKind::Electrode];
 /// The undercut cutters (#1444): a head wider than its neck cuts
 /// sideways only, so only the Slot Undercut kind mounts them, and it
 /// mounts nothing else - an end mill has no overhang to cut a roof with.
-pub const UNDERCUT: &[ToolKind] = &[ToolKind::TSlot, ToolKind::Keyseat, ToolKind::Dovetail, ToolKind::Lollipop];
+pub const UNDERCUT: &[ToolKind] = &[
+    ToolKind::TSlot,
+    ToolKind::Keyseat,
+    ToolKind::Dovetail,
+    ToolKind::Lollipop,
+];
 
 /// The wire EDM wire (#2011): the wire operations mount nothing else,
 /// and no cutting kind mounts a wire.
@@ -270,24 +303,45 @@ mod rotary_twin_tests {
     use super::*;
 
     fn tool(name: &str) -> crate::tools::Tool {
-        crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
+        crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("catalog")
     }
 
     /// #7523: the ball keeps both twins as they were; Rotary Parallel seats
     /// a flat end mill or a bull nose; Rotary Contour keeps its ball door.
     #[test]
     fn rotary_parallel_opens_to_a_flat_tool_and_rotary_contour_does_not() {
-        assert_eq!(rotary_twin_cutter(false, &tool("BN-0600"), "b").ok(), Some(None));
-        assert_eq!(rotary_twin_cutter(true, &tool("BN-0600"), "b").ok(), Some(None));
+        assert_eq!(
+            rotary_twin_cutter(false, &tool("BN-0600"), "b").ok(),
+            Some(None)
+        );
+        assert_eq!(
+            rotary_twin_cutter(true, &tool("BN-0600"), "b").ok(),
+            Some(None)
+        );
         for name in ["EM-0600-4FL", "BB-0600-R1"] {
-            assert!(rotary_twin_cutter(false, &tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
+            assert!(
+                rotary_twin_cutter(false, &tool(name), name).is_ok_and(|c| c.is_some()),
+                "{name}"
+            );
             let e = rotary_twin_cutter(true, &tool(name), name).expect_err(name);
-            assert!(e.to_string().contains("Rotary Contour needs a ball-nose tool"), "{e}");
+            assert!(
+                e.to_string()
+                    .contains("Rotary Contour needs a ball-nose tool"),
+                "{e}"
+            );
         }
         let mut drill = tool("EM-0600-4FL");
         drill.kind = ToolKind::Drill;
         let e = rotary_twin_cutter(false, &drill, "d").expect_err("a drill");
-        assert!(e.to_string().contains("Rotary Parallel needs a ball-nose, flat end mill or bull-nose tool"), "{e}");
+        assert!(
+            e.to_string()
+                .contains("Rotary Parallel needs a ball-nose, flat end mill or bull-nose tool"),
+            "{e}"
+        );
     }
 
     /// #7523 slice 2: Rotary Flow keeps the ball as it was and seats a flat
@@ -296,11 +350,18 @@ mod rotary_twin_tests {
     fn rotary_flow_opens_to_a_flat_tool_and_a_bull_nose() {
         assert_eq!(rotary_flow_cutter(&tool("BN-0600"), "b").ok(), Some(None));
         for name in ["EM-0600-4FL", "BB-0600-R1"] {
-            assert!(rotary_flow_cutter(&tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
+            assert!(
+                rotary_flow_cutter(&tool(name), name).is_ok_and(|c| c.is_some()),
+                "{name}"
+            );
         }
         let mut drill = tool("EM-0600-4FL");
         drill.kind = ToolKind::Drill;
         let e = rotary_flow_cutter(&drill, "d").expect_err("a drill");
-        assert!(e.to_string().contains("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool"), "{e}");
+        assert!(
+            e.to_string()
+                .contains("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool"),
+            "{e}"
+        );
     }
 }

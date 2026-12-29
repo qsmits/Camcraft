@@ -15,16 +15,16 @@ use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PickRole;
-use crate::sheet::corner::{self, overcut_tail, ride_looped_spans, Detour};
-use crate::sheet::lead::{cross, lead, ride, LeadAsk, Piece, LEAD_TRIES};
+use crate::sheet::Voice;
+use crate::sheet::corner::{self, Detour, overcut_tail, ride_looped_spans};
+use crate::sheet::lead::{LEAD_TRIES, LeadAsk, Piece, cross, lead, ride};
 use crate::sheet::lead_plan::ContourLeads;
 use crate::sheet::nest::Contour;
 use crate::sheet::ring::{dist, longest_mid, nearest, unit, walk_from};
-use crate::sheet::start::{corner_seats, edge_lead, edge_seat, CORNER_MIN_TURN};
-use crate::sheet::Voice;
+use crate::sheet::start::{CORNER_MIN_TURN, corner_seats, edge_lead, edge_seat};
 
-use crate::sheet::picks::{length, run_on, Ask};
 use super::PlasmaParams;
+use crate::sheet::picks::{Ask, length, run_on};
 
 /// What a lead must stay clear of, and the plate that an edge start
 /// leaves: the part grown by the kerf radius, and the plate outline.
@@ -142,7 +142,11 @@ impl Seat<'_> {
     /// of a CCW walk; a hole's waste is its interior, an outline's its
     /// exterior.
     fn waste(&self, t: Point2) -> Point2 {
-        if (self.c.role == ContourRole::Inner) == self.ccw() { Point2::new(-t.y, t.x) } else { Point2::new(t.y, -t.x) }
+        if (self.c.role == ContourRole::Inner) == self.ccw() {
+            Point2::new(-t.y, t.x)
+        } else {
+            Point2::new(t.y, -t.x)
+        }
     }
 
     /// The one entry rule of a closed cut (#4586, #4585), for a whole
@@ -150,7 +154,14 @@ impl Seat<'_> {
     /// lead-in onto `ask.s`. `edge` is the pierce point of an edge start -
     /// the lead-in is then the straight line from off the plate, already
     /// judged for room. `None` when the lead finds no room.
-    fn enter(&self, ask: LeadAsk, edge: Option<Point2>, tries: u32, notes: &mut Vec<String>, label: &str) -> Option<(Point2, Vec<Piece>)> {
+    fn enter(
+        &self,
+        ask: LeadAsk,
+        edge: Option<Point2>,
+        tries: u32,
+        notes: &mut Vec<String>,
+        label: &str,
+    ) -> Option<(Point2, Vec<Piece>)> {
         match edge {
             // A start that stands off the plate already needs no lead.
             Some(pierce) if dist(pierce, ask.s) <= 1e-9 => Some((ask.s, Vec::new())),
@@ -165,7 +176,12 @@ impl Seat<'_> {
     /// edge start a straight lead from off the plate onto the start of
     /// the stretch - refused by name when the plate is not known or no
     /// clear path reaches that start. `here` names the stretch.
-    pub(super) fn stretch(&self, run: &[Point2], here: &str, notes: &mut Vec<String>) -> Result<Seated, GenError> {
+    pub(super) fn stretch(
+        &self,
+        run: &[Point2],
+        here: &str,
+        notes: &mut Vec<String>,
+    ) -> Result<Seated, GenError> {
         let (leads, forbidden) = (self.leads, self.ground.forbidden);
         let (&[s, after, ..], &[.., before, e]) = (run, run) else {
             return Err(invalid(format!("{here} lays down no cut")));
@@ -181,16 +197,44 @@ impl Seat<'_> {
             None
         };
         let (t_in, t_out) = (unit(s, after), unit(before, e));
-        let ask_in = LeadAsk { s, t: t_in, n: self.waste(t_in), len: leads.lead_in, style: leads.style_in, entry: true };
-        let ask_out = LeadAsk { s: e, t: t_out, n: self.waste(t_out), len: leads.lead_out, style: leads.style_out, entry: false };
-        let refuse = |end: &str| invalid(format!("{here}: the lead-{end} beside a tab finds no room - move the tab, or shorten the lead"));
-        let (pierce, lead_in) = self.enter(ask_in, edge, LEAD_TRIES, notes, here).ok_or_else(|| refuse("in"))?;
-        let (_, lead_out) = lead(ask_out, forbidden, LEAD_TRIES, notes, ("plasma", here)).ok_or_else(|| refuse("out"))?;
+        let ask_in = LeadAsk {
+            s,
+            t: t_in,
+            n: self.waste(t_in),
+            len: leads.lead_in,
+            style: leads.style_in,
+            entry: true,
+        };
+        let ask_out = LeadAsk {
+            s: e,
+            t: t_out,
+            n: self.waste(t_out),
+            len: leads.lead_out,
+            style: leads.style_out,
+            entry: false,
+        };
+        let refuse = |end: &str| {
+            invalid(format!(
+                "{here}: the lead-{end} beside a tab finds no room - move the tab, or shorten the lead"
+            ))
+        };
+        let (pierce, lead_in) = self
+            .enter(ask_in, edge, LEAD_TRIES, notes, here)
+            .ok_or_else(|| refuse("in"))?;
+        let (_, lead_out) = lead(ask_out, forbidden, LEAD_TRIES, notes, ("plasma", here))
+            .ok_or_else(|| refuse("out"))?;
         let (n_in, n_out) = (lead_in.len(), lead_out.len());
         let mut lit = lead_in;
         lit.extend(ride(run));
         lit.extend(lead_out);
-        Ok(Seated { pierce, lit, comp: None, n_in, n_out, detours: Vec::new() })
+        Ok(Seated {
+            pierce,
+            lit,
+            comp: None,
+            n_in,
+            n_out,
+            detours: Vec::new(),
+        })
     }
 
     /// The edge start: a straight lead from off the plate to the start
@@ -234,13 +278,33 @@ impl Seat<'_> {
     /// Lay the cut from `s` on edge `seg` of the ring. `edge` is the
     /// pierce point of an edge start: the lead-in is then the straight
     /// line from it, already judged for room.
-    fn at(&self, seg: usize, s: Point2, edge: Option<Point2>, notes: &mut Vec<String>) -> Result<Seated, GenError> {
+    fn at(
+        &self,
+        seg: usize,
+        s: Point2,
+        edge: Option<Point2>,
+        notes: &mut Vec<String>,
+    ) -> Result<Seated, GenError> {
         self.try_at(seg, s, edge, notes).map_err(GenError::from)
     }
 
     /// [`Self::at`], with the kind of each refusal kept apart.
-    fn try_at(&self, seg: usize, s: Point2, edge: Option<Point2>, notes: &mut Vec<String>) -> Result<Seated, Miss> {
-        let Seat { c, ring, p, leads, ask, label, .. } = self;
+    fn try_at(
+        &self,
+        seg: usize,
+        s: Point2,
+        edge: Option<Point2>,
+        notes: &mut Vec<String>,
+    ) -> Result<Seated, Miss> {
+        let Seat {
+            c,
+            ring,
+            p,
+            leads,
+            ask,
+            label,
+            ..
+        } = self;
         let (ask, forbidden) = (*ask, self.ground.forbidden);
         let ccw = self.ccw();
         let walk = walk_from(ring, seg, s, ccw);
@@ -249,7 +313,9 @@ impl Seat<'_> {
         // #4584: with no exit pick the overcut is that run-on; an exit pick
         // stands at or past the overcut, the small hole's overburn law.
         let ext = match ask.exit {
-            None => overcut_tail(&walk, p.finish.overcut, Voice::PLASMA, label).map_err(Miss::Law)?,
+            None => {
+                overcut_tail(&walk, p.finish.overcut, Voice::PLASMA, label).map_err(Miss::Law)?
+            }
             Some(q) => run_on(&walk, nearest(ring, q.foot).1),
         };
         if let Some(q) = ask.exit
@@ -263,9 +329,17 @@ impl Seat<'_> {
             ))));
         }
         let e = ext.last().copied().unwrap_or(s);
-        let before_e = if ext.len() >= 2 { ext[ext.len() - 2] } else { s };
+        let before_e = if ext.len() >= 2 {
+            ext[ext.len() - 2]
+        } else {
+            s
+        };
         let t_in = unit(s, walk.get(1).copied().unwrap_or(s));
-        let t_out = if ext.is_empty() { unit(walk[walk.len().saturating_sub(2)], s) } else { unit(before_e, e) };
+        let t_out = if ext.is_empty() {
+            unit(walk[walk.len().saturating_sub(2)], s)
+        } else {
+            unit(before_e, e)
+        };
         let (n_in, n_out) = (self.waste(t_in), self.waste(t_out));
         // A pick is never moved: a lead with no room at a picked point is
         // refused in the pick's name. The automatic seam keeps its words.
@@ -287,23 +361,56 @@ impl Seat<'_> {
         // Under G41/G42 each lead is a straight line, tried one time: its
         // length is the entry rule's.
         let (style_in, style_out, tries) = if p.control_comp {
-            (leads.style_in.straightened(), leads.style_out.straightened(), 1)
+            (
+                leads.style_in.straightened(),
+                leads.style_out.straightened(),
+                1,
+            )
         } else {
             (leads.style_in, leads.style_out, LEAD_TRIES)
         };
-        let ask_in = LeadAsk { s, t: t_in, n: n_in, len: leads.lead_in, style: style_in, entry: true };
-        let ask_out = LeadAsk { s: e, t: t_out, n: n_out, len: leads.lead_out, style: style_out, entry: false };
-        let (pierce, lead_in) = self.enter(ask_in, edge, tries, notes, label).ok_or_else(|| Miss::Room(refuse("in")))?;
-        let (_, lead_out) = lead(ask_out, forbidden, tries, notes, ("plasma", label)).ok_or_else(|| Miss::Room(refuse("out")))?;
+        let ask_in = LeadAsk {
+            s,
+            t: t_in,
+            n: n_in,
+            len: leads.lead_in,
+            style: style_in,
+            entry: true,
+        };
+        let ask_out = LeadAsk {
+            s: e,
+            t: t_out,
+            n: n_out,
+            len: leads.lead_out,
+            style: style_out,
+            entry: false,
+        };
+        let (pierce, lead_in) = self
+            .enter(ask_in, edge, tries, notes, label)
+            .ok_or_else(|| Miss::Room(refuse("in")))?;
+        let (_, lead_out) = lead(ask_out, forbidden, tries, notes, ("plasma", label))
+            .ok_or_else(|| Miss::Room(refuse("out")))?;
         let mut lit = lead_in.clone();
         // #4584: the ride with a loop at each sharp outside corner, then
         // the overcut (or the run-on to the exit pick).
-        let looped = corner::Seat { c, r: p.kerf * 0.5, ccw, forbidden, voice: Voice::PLASMA, label };
-        let (ridden, detours) = ride_looped_spans(&walk, p.finish.corner_loops.as_ref(), looped, notes).map_err(Miss::Law)?;
+        let looped = corner::Seat {
+            c,
+            r: p.kerf * 0.5,
+            ccw,
+            forbidden,
+            voice: Voice::PLASMA,
+            label,
+        };
+        let (ridden, detours) =
+            ride_looped_spans(&walk, p.finish.corner_loops.as_ref(), looped, notes)
+                .map_err(Miss::Law)?;
         lit.extend(ridden);
         lit.extend(ext.iter().copied().map(Piece::Line));
         if ask.exit.is_none() && !ext.is_empty() {
-            notes.push(format!("plasma: {label} is cut on {:.3} mm past its start (overcut)", p.finish.overcut));
+            notes.push(format!(
+                "plasma: {label} is cut on {:.3} mm past its start (overcut)",
+                p.finish.overcut
+            ));
         }
         lit.extend(lead_out.iter().copied());
         if let Some(q) = ask.start {
@@ -326,10 +433,24 @@ impl Seat<'_> {
             prog.extend(ride(&nominal));
             prog.push(Piece::Line(far));
             let left = cross(t_in, n_in) > 0.0;
-            Some((if left { CompSide::Left } else { CompSide::Right }, prog))
+            Some((
+                if left {
+                    CompSide::Left
+                } else {
+                    CompSide::Right
+                },
+                prog,
+            ))
         } else {
             None
         };
-        Ok(Seated { pierce, lit, comp, n_in: lead_in.len(), n_out: lead_out.len(), detours })
+        Ok(Seated {
+            pierce,
+            lit,
+            comp,
+            n_in: lead_in.len(),
+            n_out: lead_out.len(),
+            detours,
+        })
     }
 }

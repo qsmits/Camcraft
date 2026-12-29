@@ -176,7 +176,11 @@ fn generate(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle) -> R
     generate_at(world, style, None)
 }
 
-fn generate_at(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle, stepdown: Option<f64>) -> Result<(), String> {
+fn generate_at(
+    world: &World,
+    style: camcraft_app::multiaxis::RotaryLinkStyle,
+    stepdown: Option<f64>,
+) -> Result<(), String> {
     let op = OpParams::RotaryFlow {
         tolerance: 0.05,
         stepover: Some(2.0),
@@ -205,7 +209,8 @@ fn generate_at(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle, s
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     };
     camcraft_app::operation::generate(world, &op, "B")
         .map(|_| ())
@@ -246,7 +251,9 @@ fn a_spiral_stepdown_keeps_the_limited_c_door() {
     // #8033: a stepdown lifts between its levels, but a level is still a
     // whole spiral with no place to unwind the C at.
     let style = camcraft_app::multiaxis::RotaryLinkStyle::Spiral;
-    let why = generate_at(&bar_world(mill_turn_with_c_travel()), style, Some(0.5)).expect_err("the limited C held the spiral");
+    let why = generate_at(&bar_world(mill_turn_with_c_travel()), style, Some(0.5))
+        .expect_err("the limited C held the spiral");
     assert!(why.contains("spiral link") && why.contains("Lift"), "{why}");
-    generate_at(&bar_world(mill_turn_unlimited_c()), style, Some(0.5)).expect("no stated C travel: the levels generate");
+    generate_at(&bar_world(mill_turn_unlimited_c()), style, Some(0.5))
+        .expect("no stated C travel: the levels generate");
 }

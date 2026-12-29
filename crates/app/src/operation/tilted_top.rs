@@ -27,9 +27,14 @@ pub(super) fn tilted_stock_top(
 ) -> f64 {
     let exact = stock.filter(|s| !s.is_empty());
     let mut top = match exact {
-        Some(s) => s.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| f.z_local(p)).fold(f64::NEG_INFINITY, f64::max),
-        None => stock_aabb
-            .map_or(f64::NEG_INFINITY, |(min, max)| verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p))),
+        Some(s) => s
+            .iter()
+            .flat_map(|t| [t.a, t.b, t.c])
+            .map(|p| f.z_local(p))
+            .fold(f64::NEG_INFINITY, f64::max),
+        None => stock_aabb.map_or(f64::NEG_INFINITY, |(min, max)| {
+            verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p))
+        }),
     };
     if exact.is_some() && part_is_stock {
         return top;
@@ -78,14 +83,22 @@ mod tests {
     /// A box laid along the frame, from local `lo` to `hi`, placed in the
     /// world.
     fn laid(f: &TiltedFrame, lo: Point3, hi: Point3) -> Vec<Triangle> {
-        cube(lo, hi).facets.iter().map(|t| Triangle::new(f.to_world(t.a), f.to_world(t.b), f.to_world(t.c))).collect()
+        cube(lo, hi)
+            .facets
+            .iter()
+            .map(|t| Triangle::new(f.to_world(t.a), f.to_world(t.b), f.to_world(t.c)))
+            .collect()
     }
 
     /// The compound a 30 / b 20 frame (the tool axis off every machine
     /// axis) and a box laid along it: local -10..70 x -10..50 x -40..10.
     fn turned() -> (TiltedFrame, Vec<Triangle>) {
         let f = TiltedFrame::from_angles(Point3::new(0.0, 0.0, 0.0), 30.0, 20.0).expect("a frame");
-        let stock = laid(&f, Point3::new(-10.0, -10.0, -40.0), Point3::new(70.0, 50.0, 10.0));
+        let stock = laid(
+            &f,
+            Point3::new(-10.0, -10.0, -40.0),
+            Point3::new(70.0, 50.0, 10.0),
+        );
         (f, stock)
     }
 
@@ -97,7 +110,10 @@ mod tests {
         let aabb = facet_bounds(&stock);
         let own = exact_stock(true, None, true, &stock);
         let exact = tilted_stock_top(&f, aabb, own, true, &stock);
-        assert!((exact - 10.0).abs() < 1e-9, "the turned box's top is its own face: {exact}");
+        assert!(
+            (exact - 10.0).abs() < 1e-9,
+            "the turned box's top is its own face: {exact}"
+        );
         let boxed = tilted_stock_top(&f, aabb, None, true, &stock);
         assert!(boxed > exact + 5.0, "its world box reads higher: {boxed}");
     }
@@ -119,9 +135,16 @@ mod tests {
     #[test]
     fn a_part_above_the_turned_stock_still_raises_the_top() {
         let (f, stock) = turned();
-        let part = laid(&f, Point3::new(0.0, 0.0, 30.0), Point3::new(10.0, 10.0, 40.0));
+        let part = laid(
+            &f,
+            Point3::new(0.0, 0.0, 30.0),
+            Point3::new(10.0, 10.0, 40.0),
+        );
         let own = exact_stock(true, Some(&stock), false, &part);
         let top = tilted_stock_top(&f, facet_bounds(&stock), own, false, &part);
-        assert!(top >= 40.0 - 1e-9, "the part's top (local 40) is read: {top}");
+        assert!(
+            top >= 40.0 - 1e-9,
+            "the part's top (local 40) is read: {top}"
+        );
     }
 }

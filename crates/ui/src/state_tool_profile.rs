@@ -13,9 +13,9 @@
 use std::sync::Arc;
 
 use camcraft_app::commands::SetToolBody;
+use camcraft_app::geometry::Triangle;
 use camcraft_app::holder_library;
 use camcraft_app::model;
-use camcraft_app::geometry::Triangle;
 use camcraft_app::spun::{SpunPoint, SpunProfile};
 use camcraft_app::tools::{Tool, ToolKind};
 
@@ -67,14 +67,19 @@ pub struct ToolProfileUi {
 /// Is `kind` a milling tool - one a spun profile describes?
 #[must_use]
 pub fn is_spun_kind(kind: ToolKind) -> bool {
-    !matches!(kind, ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form)
+    !matches!(
+        kind,
+        ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form
+    )
 }
 
 /// The parametric holder of `tool` as table points (empty when it has
 /// no holder).
 #[must_use]
 pub fn parametric_points(tool: &Tool) -> Vec<SpunPoint> {
-    SpunProfile::holder_of(tool).map(|s| s.points().to_vec()).unwrap_or_default()
+    SpunProfile::holder_of(tool)
+        .map(|s| s.points().to_vec())
+        .unwrap_or_default()
 }
 
 impl State {
@@ -85,13 +90,23 @@ impl State {
     pub(crate) fn sync_tool_profile_ui(&mut self) {
         let landed = self.editor_tool_body();
         let facets = landed.as_ref().map(|b| Arc::clone(&b.facets));
-        if self.tool_profile_ui.tool != self.tool_ui.name || !self.tool_profile_ui.mirrors(facets.as_ref()) {
+        if self.tool_profile_ui.tool != self.tool_ui.name
+            || !self.tool_profile_ui.mirrors(facets.as_ref())
+        {
             let column = self.tool_profile_ui.column;
-            let mut d = ToolProfileUi { tool: self.tool_ui.name.clone(), column, ..ToolProfileUi::default() };
+            let mut d = ToolProfileUi {
+                tool: self.tool_ui.name.clone(),
+                column,
+                ..ToolProfileUi::default()
+            };
             // The holder pick is the user's choice for this tool: it
             // survives a re-mirror after its own Apply (#8275).
             let pick = self.tool_profile_ui.library.as_deref();
-            if self.tool_profile_ui.tool == self.tool_ui.name && pick.is_some_and(|p| self.holder_pick_landed(&self.tool_ui.name, p, landed.as_ref())) {
+            if self.tool_profile_ui.tool == self.tool_ui.name
+                && pick.is_some_and(|p| {
+                    self.holder_pick_landed(&self.tool_ui.name, p, landed.as_ref())
+                })
+            {
                 // Its numbers are those of the body that is there now: after an
                 // Undo the numbers of the draft are the ones that were undone.
                 let r = landed.as_ref().and_then(|b| b.library.as_ref());
@@ -137,7 +152,12 @@ impl State {
             let t = self.tool_ui.to_tool();
             let zs = (t.flute_len + t.shank_len).max(0.0);
             let r = (t.shank_d * 0.5).max(1.0) + 5.0;
-            d.points = vec![SpunPoint::line(zs, 0.0), SpunPoint::line(zs, r), SpunPoint::line(zs + 20.0, r), SpunPoint::line(zs + 20.0, 0.0)];
+            d.points = vec![
+                SpunPoint::line(zs, 0.0),
+                SpunPoint::line(zs, r),
+                SpunPoint::line(zs + 20.0, r),
+                SpunPoint::line(zs + 20.0, 0.0),
+            ];
         }
     }
 
@@ -166,7 +186,10 @@ impl State {
     pub(crate) fn queue_apply_tool_profile(&mut self) {
         let d = &self.tool_profile_ui;
         let points = d.custom.then(|| d.points.clone());
-        self.pending.push_back(CommandKind::SetToolProfile { name: self.tool_ui.name.clone(), points });
+        self.pending.push_back(CommandKind::SetToolProfile {
+            name: self.tool_ui.name.clone(),
+            points,
+        });
     }
 
     /// The command handler: validate and judge now; a refusal lands on
@@ -199,14 +222,26 @@ impl State {
     /// editor can explain the refusal.
     pub(crate) fn pick_library_holder(&mut self, entry: &str) {
         use holder_library::PickerRow::{Hydraulic, Shrink, Weldon};
-        let key = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
-        let group = holder_library::picker_rows().into_iter().find_map(|r| match &r {
-            Weldon { bores, .. } | Shrink { bores, .. } | Hydraulic { bores, .. } if key(&r.name()) == key(entry) => {
-                let fit = holder_library::resolve(entry, self.tool_ui.shank_d).ok();
-                Some((r.name(), fit.or_else(|| holder_library::resolve(entry, *bores.first()?).ok())?))
-            }
-            _ => None,
-        });
+        let key = |s: &str| {
+            s.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_ascii_lowercase()
+        };
+        let group = holder_library::picker_rows()
+            .into_iter()
+            .find_map(|r| match &r {
+                Weldon { bores, .. } | Shrink { bores, .. } | Hydraulic { bores, .. }
+                    if key(&r.name()) == key(entry) =>
+                {
+                    let fit = holder_library::resolve(entry, self.tool_ui.shank_d).ok();
+                    Some((
+                        r.name(),
+                        fit.or_else(|| holder_library::resolve(entry, *bores.first()?).ok())?,
+                    ))
+                }
+                _ => None,
+            });
         let pick = group.or_else(|| holder_library::find(entry).ok().map(|e| (e.name(), e)));
         let d = &mut self.tool_profile_ui;
         match pick {
@@ -243,19 +278,39 @@ impl State {
         let d = &self.tool_profile_ui;
         if let Some(entry) = d.library.clone() {
             let (gauge, projection) = (Some(d.gauge), Some(d.projection));
-            self.pending.push_back(CommandKind::SetToolHolder { name: self.tool_ui.name.clone(), entry, gauge, projection });
+            self.pending.push_back(CommandKind::SetToolHolder {
+                name: self.tool_ui.name.clone(),
+                entry,
+                gauge,
+                projection,
+            });
         }
     }
 
     /// The command handler: the tool keeps the reference to the entry
     /// (#2016) until a point of its profile is edited and applied.
-    pub(crate) fn run_set_tool_holder(&mut self, name: &str, entry: &str, gauge: Option<f64>, projection: Option<f64>) {
-        self.land_tool_holder(name, entry, SetToolBody::library(&self.world, name, entry, gauge, projection));
+    pub(crate) fn run_set_tool_holder(
+        &mut self,
+        name: &str,
+        entry: &str,
+        gauge: Option<f64>,
+        projection: Option<f64>,
+    ) {
+        self.land_tool_holder(
+            name,
+            entry,
+            SetToolBody::library(&self.world, name, entry, gauge, projection),
+        );
     }
 
     /// A refusal lands on the Tool pane by name; a landed holder
     /// re-mirrors as a Custom (editable) profile.
-    pub(super) fn land_tool_holder(&mut self, name: &str, entry: &str, command: Result<SetToolBody, camcraft_app::commands::CommandError>) {
+    pub(super) fn land_tool_holder(
+        &mut self,
+        name: &str,
+        entry: &str,
+        command: Result<SetToolBody, camcraft_app::commands::CommandError>,
+    ) {
         match command {
             Ok(command) => {
                 self.history.execute(&self.world, command);
@@ -277,7 +332,10 @@ impl State {
             return;
         }
         self.tool_profile_ui.refused = None;
-        if !self.error_for(ErrorScope::Tool).is_some_and(|m| m.starts_with(PROFILE_REFUSED)) {
+        if !self
+            .error_for(ErrorScope::Tool)
+            .is_some_and(|m| m.starts_with(PROFILE_REFUSED))
+        {
             return;
         }
         if let Some((_, msg)) = self.feedback.take()
@@ -291,7 +349,11 @@ impl State {
 
 impl State {
     fn clear_tool_scope_refusal(&mut self) {
-        if self.feedback.as_ref().is_some_and(|(s, _)| *s == ErrorScope::Tool) {
+        if self
+            .feedback
+            .as_ref()
+            .is_some_and(|(s, _)| *s == ErrorScope::Tool)
+        {
             if let Some((_, msg)) = self.feedback.take()
                 && self.status == msg
             {
@@ -319,7 +381,10 @@ impl State {
         self.tool_profile_ui.custom = true;
         self.tool_profile_ui.refused = None;
         self.clear_tool_scope_refusal();
-        *self.status = format!("tool {}: loaded half-profile from {label}; edit or Apply profile", self.tool_ui.name);
+        *self.status = format!(
+            "tool {}: loaded half-profile from {label}; edit or Apply profile",
+            self.tool_ui.name
+        );
     }
 
     /// "Import DXF…": pick an ASCII DXF file and load its half-profile.
@@ -343,7 +408,10 @@ impl State {
             .and_then(|bytes| camcraft_app::tool_profile_dxf::dxf_to_spun(&bytes))
         {
             Ok(spun) => self.apply_imported_spun(spun, label),
-            Err(err) => self.refuse(ErrorScope::Tool, format!("DXF half-profile not imported: {err}")),
+            Err(err) => self.refuse(
+                ErrorScope::Tool,
+                format!("DXF half-profile not imported: {err}"),
+            ),
         }
     }
 
@@ -354,7 +422,11 @@ impl State {
         }
         let default_name = format!(
             "{}_holder.dxf",
-            if self.tool_ui.name.trim().is_empty() { "tool" } else { self.tool_ui.name.trim() }
+            if self.tool_ui.name.trim().is_empty() {
+                "tool"
+            } else {
+                self.tool_ui.name.trim()
+            }
         );
         if let Some(path) = crate::file_dialog::FileDialog::new()
             .add_filter("DXF", &["dxf"])
@@ -369,7 +441,8 @@ impl State {
     /// Write the active half-profile or tool body to `path` as ASCII DXF (mm).
     pub(crate) fn export_profile_dxf_to(&self, path: &std::path::Path) -> Result<(), String> {
         let dxf = self.export_profile_dxf_string()?;
-        camcraft_app::export_files::write_to(path, dxf).map_err(|e| format!("DXF not exported: {e}"))
+        camcraft_app::export_files::write_to(path, dxf)
+            .map_err(|e| format!("DXF not exported: {e}"))
     }
 
     /// "Import STEP…": pick a STEP file with ISO 13399 CSYS and convert to profile.
@@ -390,7 +463,10 @@ impl State {
         let label = path.file_name().and_then(|s| s.to_str()).unwrap_or("STEP");
         match camcraft_app::tool_profile_dxf::step_to_spun_profile(path) {
             Ok(spun) => self.apply_imported_spun(spun, label),
-            Err(err) => self.refuse(ErrorScope::Tool, format!("STEP profile not imported: {err}")),
+            Err(err) => self.refuse(
+                ErrorScope::Tool,
+                format!("STEP profile not imported: {err}"),
+            ),
         }
     }
 
@@ -399,17 +475,25 @@ impl State {
     pub(crate) fn convert_body_draft_to_profile(&mut self) {
         let d = &self.tool_body_ui;
         if d.facets.is_empty() {
-            self.refuse(ErrorScope::Tool, "cannot convert body: no body draft loaded".into());
+            self.refuse(
+                ErrorScope::Tool,
+                "cannot convert body: no body draft loaded".into(),
+            );
             return;
         }
         if d.lathe.is_some() {
             self.refuse(
                 ErrorScope::Tool,
-                "cannot convert body: lathe tool bodies have no revolved spindle half-profile".into(),
+                "cannot convert body: lathe tool bodies have no revolved spindle half-profile"
+                    .into(),
             );
             return;
         }
-        if let Some(reason) = d.align_note.as_deref().and_then(|s| s.strip_prefix("numeric placement (")) {
+        if let Some(reason) = d
+            .align_note
+            .as_deref()
+            .and_then(|s| s.strip_prefix("numeric placement ("))
+        {
             let why = reason.strip_suffix(')').unwrap_or(reason);
             self.refuse(
                 ErrorScope::Tool,
@@ -435,7 +519,10 @@ impl State {
                 self.tool_profile_ui.column = ToolColumn::Profile;
                 *self.status = format!("tool {name}: converted body to half-profile");
             }
-            Err(err) => self.refuse(ErrorScope::Tool, format!("holder profile not converted: {err}")),
+            Err(err) => self.refuse(
+                ErrorScope::Tool,
+                format!("holder profile not converted: {err}"),
+            ),
         }
     }
 }

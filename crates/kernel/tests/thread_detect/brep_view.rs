@@ -16,9 +16,12 @@ use camcraft_kernel::solidcore_step::{StepSolid, import_step};
 const TOL: f64 = 0.005;
 
 fn solid(file: &str) -> StepSolid {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(file);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(file);
     let bytes = std::fs::read(&path).unwrap_or_default();
-    let mut import = import_step(&mut SolidcoreKernel::default(), &bytes, &CancelToken::new()).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let mut import = import_step(&mut SolidcoreKernel::default(), &bytes, &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{file}: {e}"));
     assert_eq!(import.solids.len(), 1, "{file}: one solid expected");
     import.solids.remove(0)
 }
@@ -31,14 +34,24 @@ fn solid(file: &str) -> StepSolid {
 fn tri_face_is_one_record_face_per_triangle_and_covers_every_face() {
     for file in ["box.step", "filleted_block.step", "Milling-test.step"] {
         let s = solid(file);
-        let m = machining_mesh(&s, TOL, &CancelToken::new()).unwrap_or_else(|e| panic!("{file}: {e}"));
-        assert_eq!(m.tri_face.len(), m.triangles.len(), "{file}: one entry per triangle");
+        let m =
+            machining_mesh(&s, TOL, &CancelToken::new()).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(
+            m.tri_face.len(),
+            m.triangles.len(),
+            "{file}: one entry per triangle"
+        );
         let mut seen = vec![false; s.record.faces.len()];
         for &f in &m.tri_face {
-            let slot = seen.get_mut(f as usize).unwrap_or_else(|| panic!("{file}: face {f} is past the record"));
+            let slot = seen
+                .get_mut(f as usize)
+                .unwrap_or_else(|| panic!("{file}: face {f} is past the record"));
             *slot = true;
         }
-        assert!(seen.iter().all(|x| *x), "{file}: every record face keeps a triangle");
+        assert!(
+            seen.iter().all(|x| *x),
+            "{file}: every record face keeps a triangle"
+        );
     }
 }
 
@@ -60,8 +73,28 @@ fn the_record_view_reads_a_box_and_a_filleted_block() {
     }
     assert!(b.face_edges.iter().all(|e| e.len() == 4));
     let f = record_view(&solid("filleted_block.step").record).expect("the block reads");
-    assert!(f.faces.iter().any(|k| matches!(k, FaceKind::Cylinder { .. })), "the fillets are cylinders");
-    let sweeps: Vec<f64> = f.edges.iter().filter_map(|e| if let EdgeKind::Circle { sweep, .. } = e.kind { Some(sweep) } else { None }).collect();
+    assert!(
+        f.faces
+            .iter()
+            .any(|k| matches!(k, FaceKind::Cylinder { .. })),
+        "the fillets are cylinders"
+    );
+    let sweeps: Vec<f64> = f
+        .edges
+        .iter()
+        .filter_map(|e| {
+            if let EdgeKind::Circle { sweep, .. } = e.kind {
+                Some(sweep)
+            } else {
+                None
+            }
+        })
+        .collect();
     assert!(!sweeps.is_empty(), "the fillet ends are circle arcs");
-    assert!(sweeps.iter().all(|s| *s > 0.0 && *s <= std::f64::consts::TAU + 1e-9), "{sweeps:?}");
+    assert!(
+        sweeps
+            .iter()
+            .all(|s| *s > 0.0 && *s <= std::f64::consts::TAU + 1e-9),
+        "{sweeps:?}"
+    );
 }

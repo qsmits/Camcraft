@@ -42,8 +42,14 @@ pub(super) fn spun_points_editor(
 ) {
     points::show(ui, id_salt, points, u);
     if ui.small_button("Add point").clicked() {
-        let next = points.last().copied().unwrap_or(camcraft_app::fixture_profile::SpunPoint::line(0.0, 0.0));
-        points.push(camcraft_app::fixture_profile::SpunPoint::line(next.z + 10.0, next.r));
+        let next = points
+            .last()
+            .copied()
+            .unwrap_or(camcraft_app::fixture_profile::SpunPoint::line(0.0, 0.0));
+        points.push(camcraft_app::fixture_profile::SpunPoint::line(
+            next.z + 10.0,
+            next.r,
+        ));
     }
 }
 
@@ -56,8 +62,14 @@ pub(super) fn extruded_points_editor(
 ) {
     points::show(ui, id_salt, points, u);
     if ui.small_button("Add point").clicked() {
-        let next = points.last().copied().unwrap_or(camcraft_app::fixture_profile::ProfilePoint::line(0.0, 0.0));
-        points.push(camcraft_app::fixture_profile::ProfilePoint::line(next.u + 10.0, next.v));
+        let next = points
+            .last()
+            .copied()
+            .unwrap_or(camcraft_app::fixture_profile::ProfilePoint::line(0.0, 0.0));
+        points.push(camcraft_app::fixture_profile::ProfilePoint::line(
+            next.u + 10.0,
+            next.v,
+        ));
     }
 }
 
@@ -71,7 +83,11 @@ pub(super) fn body(
     let mut act = None;
     ui.horizontal(|ui| {
         ui.selectable_value(&mut d.kind, ProfileKindChoice::Spun, "Spun (revolved)");
-        ui.selectable_value(&mut d.kind, ProfileKindChoice::Extruded, "Extruded (closed 2D)");
+        ui.selectable_value(
+            &mut d.kind,
+            ProfileKindChoice::Extruded,
+            "Extruded (closed 2D)",
+        );
     });
     ui.horizontal(|ui| {
         let l = ui.label("Fixture name");
@@ -103,17 +119,23 @@ pub(super) fn body(
     }
     ui.add_space(4.0);
     // #5960: the kit rows are taller than the old ones; 180 hid "Add point".
-    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| match d.kind {
-        ProfileKindChoice::Spun => spun_points_editor(ui, u, "profile-dlg-spun", &mut d.spun_points),
-        ProfileKindChoice::Extruded => {
-            extruded_points_editor(ui, u, "profile-dlg-ext", &mut d.extrude_points)
-        }
-    });
+    egui::ScrollArea::vertical()
+        .max_height(260.0)
+        .show(ui, |ui| match d.kind {
+            ProfileKindChoice::Spun => {
+                spun_points_editor(ui, u, "profile-dlg-spun", &mut d.spun_points)
+            }
+            ProfileKindChoice::Extruded => {
+                extruded_points_editor(ui, u, "profile-dlg-ext", &mut d.extrude_points)
+            }
+        });
     ui.add_space(4.0);
     for (k, axis) in ["Origin X", "Origin Y", "Origin Z"].iter().enumerate() {
         prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
     }
-    prop_row(ui, "Turn about Z (yaw)", |ui| num_plain_row(ui, &mut d.yaw_deg));
+    prop_row(ui, "Turn about Z (yaw)", |ui| {
+        num_plain_row(ui, &mut d.yaw_deg)
+    });
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
@@ -135,10 +157,16 @@ pub(crate) fn insert_command(d: &FixtureProfileDraft) -> CommandKind {
 /// The footer's Insert, #5960: a value still being typed in a vertex cell
 /// lands as Enter would; text that is no length refuses the insert by the
 /// cell's name (the editor line of the dialog, nothing is inserted).
-pub(crate) fn settled_insert(ctx: &egui::Context, u: Unit, d: &mut FixtureProfileDraft) -> Option<CommandKind> {
+pub(crate) fn settled_insert(
+    ctx: &egui::Context,
+    u: Unit,
+    d: &mut FixtureProfileDraft,
+) -> Option<CommandKind> {
     let settled = match d.kind {
         ProfileKindChoice::Spun => points::settle(ctx, "profile-dlg-spun", &mut d.spun_points, u),
-        ProfileKindChoice::Extruded => points::settle(ctx, "profile-dlg-ext", &mut d.extrude_points, u),
+        ProfileKindChoice::Extruded => {
+            points::settle(ctx, "profile-dlg-ext", &mut d.extrude_points, u)
+        }
     };
     match settled {
         Ok(()) => Some(insert_command(d)),

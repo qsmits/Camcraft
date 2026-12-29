@@ -11,11 +11,11 @@
 //! program state (pierce height, cut height, pierce delay); behaviour
 //! only, our own code.
 
-use super::js::Script;
 use super::PostError;
 use super::cnc_signal::SignalRec;
+use super::js::Script;
 use crate::cl::{ContourRole, PlasmaCut, Signal, TorchSpan};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub mod dwell;
@@ -75,7 +75,11 @@ impl PlasmaRec {
             reversed: self.reversed,
             edge_start: self.edge_start,
             torches: Vec::new(),
-            marks: self.mark.map(|(dwell, head)| crate::cl::MarkSet { dwell, head, at: Vec::new() }),
+            marks: self.mark.map(|(dwell, head)| crate::cl::MarkSet {
+                dwell,
+                head,
+                at: Vec::new(),
+            }),
             signals: Vec::new(),
             dwells: Vec::new(),
         }
@@ -95,7 +99,14 @@ impl PlasmaRec {
     pub fn props(&self) -> BTreeMap<String, Value> {
         let mut m = BTreeMap::new();
         m.insert("PlasmaKerf".into(), json!(self.kerf));
-        m.insert("PlasmaCompensation".into(), json!(if self.control_comp { "control" } else { "computer" }));
+        m.insert(
+            "PlasmaCompensation".into(),
+            json!(if self.control_comp {
+                "control"
+            } else {
+                "computer"
+            }),
+        );
         if let Some(h) = self.pierce_height {
             m.insert("PierceHeight".into(), json!(h));
         }
@@ -105,7 +116,10 @@ impl PlasmaRec {
         if let Some(d) = self.pierce_delay {
             m.insert("PierceDelay".into(), json!(d));
         }
-        m.insert("PlasmaFeed".into(), json!(if self.auto_feed { "auto" } else { "stated" }));
+        m.insert(
+            "PlasmaFeed".into(),
+            json!(if self.auto_feed { "auto" } else { "stated" }),
+        );
         m.insert("PlasmaReversed".into(), json!(self.reversed));
         if self.edge_start {
             m.insert("PlasmaEdgeStart".into(), json!(true));
@@ -113,7 +127,10 @@ impl PlasmaRec {
         // #4587: a marking section says how long a mark lasts and who makes it.
         if let Some((dwell, head)) = self.mark {
             m.insert("MarkDwell".into(), json!(dwell));
-            m.insert("MarkHead".into(), json!(if head { "marker" } else { "torch" }));
+            m.insert(
+                "MarkHead".into(),
+                json!(if head { "marker" } else { "torch" }),
+            );
         }
         m
     }
@@ -121,9 +138,16 @@ impl PlasmaRec {
     #[must_use]
     pub fn label(&self) -> String {
         let mark = self.mark.map_or_else(String::new, |(d, head)| {
-            format!(" · marks {d:.3} s by the {}", if head { "marking head" } else { "torch" })
+            format!(
+                " · marks {d:.3} s by the {}",
+                if head { "marking head" } else { "torch" }
+            )
         });
-        format!("plasma · kerf {:.3} mm{}{mark}", self.kerf, if self.control_comp { " · G41/G42" } else { "" })
+        format!(
+            "plasma · kerf {:.3} mm{}{mark}",
+            self.kerf,
+            if self.control_comp { " · G41/G42" } else { "" }
+        )
     }
 }
 
@@ -144,7 +168,10 @@ pub const KEYS: [&str; 10] = [
 impl TorchRec {
     #[must_use]
     pub fn on(t: &TorchSpan) -> Self {
-        TorchRec { contour: t.contour, on: Some((t.role, t.parent, t.small)) }
+        TorchRec {
+            contour: t.contour,
+            on: Some((t.role, t.parent, t.small)),
+        }
     }
 
     #[must_use]
@@ -153,7 +180,15 @@ impl TorchRec {
     }
 
     fn span(&self) -> Option<TorchSpan> {
-        self.on.map(|(role, parent, small)| TorchSpan { contour: self.contour, role, parent, on: 0, off: 0, small, tabbed: false })
+        self.on.map(|(role, parent, small)| TorchSpan {
+            contour: self.contour,
+            role,
+            parent,
+            on: 0,
+            off: 0,
+            small,
+            tabbed: false,
+        })
     }
 
     /// The canonical line: the `.cl` record without its `; `.
@@ -161,8 +196,16 @@ impl TorchRec {
     pub fn line(&self) -> String {
         let l = match self.span() {
             Some(s) => s.on_line(),
-            None => TorchSpan { contour: self.contour, role: ContourRole::Open, parent: None, on: 0, off: 0, small: None, tabbed: false }
-                .off_line(),
+            None => TorchSpan {
+                contour: self.contour,
+                role: ContourRole::Open,
+                parent: None,
+                on: 0,
+                off: 0,
+                small: None,
+                tabbed: false,
+            }
+            .off_line(),
         };
         format!("{}\n", l.trim_start_matches("; "))
     }
@@ -173,7 +216,10 @@ impl TorchRec {
         m.insert("Contour".into(), json!(self.contour));
         if let Some((role, parent, small)) = self.on {
             m.insert("command".into(), json!("TorchOn"));
-            m.insert("ContourRole".into(), json!(role.word().to_ascii_lowercase()));
+            m.insert(
+                "ContourRole".into(),
+                json!(role.word().to_ascii_lowercase()),
+            );
             if let Some(p) = parent {
                 m.insert("ParentContour".into(), json!(p));
             }
@@ -189,7 +235,11 @@ impl TorchRec {
     #[must_use]
     pub fn label(&self) -> String {
         match self.on {
-            Some((role, _, _)) => format!("torch on · C{} {}", self.contour, role.word().to_ascii_lowercase()),
+            Some((role, _, _)) => format!(
+                "torch on · C{} {}",
+                self.contour,
+                role.word().to_ascii_lowercase()
+            ),
             None => format!("torch off · C{}", self.contour),
         }
     }
@@ -206,8 +256,14 @@ pub fn parse_header(words: &str) -> Result<PlasmaRec, String> {
     if !ok(p.pierce_height) || !ok(p.cut_height) || !ok(p.pierce_delay) {
         return Err("PLASMA heights and delay must not be negative".into());
     }
-    if p.marks.as_ref().is_some_and(|m| !crate::cl::mark_dwell_ok(m.dwell)) {
-        return Err(format!("PLASMA MARK must be from 1 ms to {:.0} s", crate::cl::MAX_MARK_DWELL));
+    if p.marks
+        .as_ref()
+        .is_some_and(|m| !crate::cl::mark_dwell_ok(m.dwell))
+    {
+        return Err(format!(
+            "PLASMA MARK must be from 1 ms to {:.0} s",
+            crate::cl::MAX_MARK_DWELL
+        ));
     }
     Ok(PlasmaRec::from_cut(&p))
 }
@@ -217,7 +273,9 @@ pub fn parse_torch(words: &str) -> Result<TorchRec, String> {
     let w = words.trim_start();
     if let Some(rest) = w.strip_prefix("ON ") {
         let t = crate::cl::parse_torch_on(rest, 0)?;
-        if t.small.is_some_and(|f| !(f.is_finite() && f > 0.0 && f <= 1.0)) {
+        if t.small
+            .is_some_and(|f| !(f.is_finite() && f > 0.0 && f <= 1.0))
+        {
             return Err("TORCH SMALL must be a feed factor in (0, 1] (the SMALL word is that factor x 1000)".into());
         }
         return Ok(TorchRec::on(&t));
@@ -243,7 +301,11 @@ pub struct TorchLaw {
 }
 
 fn who(base: &BTreeMap<String, Value>) -> String {
-    match base.get("OperationName").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    match base
+        .get("OperationName")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
         Some(op) => format!("operation {op}: "),
         None => String::new(),
     }
@@ -252,9 +314,17 @@ fn who(base: &BTreeMap<String, Value>) -> String {
 impl TorchLaw {
     /// A `PLASMA` header: publish it (the caller merges `props`) and
     /// refuse a script that cannot voice a torch at all.
-    pub fn header(&mut self, s: &Script, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) {
+    pub fn header(
+        &mut self,
+        s: &Script,
+        base: &BTreeMap<String, Value>,
+        warnings: &mut Vec<String>,
+    ) {
         if self.header {
-            warnings.push(format!("{}plasma: a second PLASMA header in one section - refused", who(base)));
+            warnings.push(format!(
+                "{}plasma: a second PLASMA header in one section - refused",
+                who(base)
+            ));
         }
         self.header = true;
         if !(s.hook_exists("onTorchOn") && s.hook_exists("onTorchOff")) {
@@ -266,15 +336,26 @@ impl TorchLaw {
     }
 
     /// A `TORCH` record: true when the hook may fire.
-    pub fn torch(&mut self, t: &TorchRec, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) -> bool {
+    pub fn torch(
+        &mut self,
+        t: &TorchRec,
+        base: &BTreeMap<String, Value>,
+        warnings: &mut Vec<String>,
+    ) -> bool {
         let w = who(base);
         if !self.header {
-            warnings.push(format!("{w}plasma: TORCH C{} with no PLASMA header in force - refused", t.contour));
+            warnings.push(format!(
+                "{w}plasma: TORCH C{} with no PLASMA header in force - refused",
+                t.contour
+            ));
             return false;
         }
         match (t.on.is_some(), self.lit) {
             (true, Some(c)) => {
-                warnings.push(format!("{w}plasma: C{} is struck while C{c} is still lit - refused", t.contour));
+                warnings.push(format!(
+                    "{w}plasma: C{} is struck while C{c} is still lit - refused",
+                    t.contour
+                ));
                 false
             }
             (true, None) => {
@@ -283,7 +364,10 @@ impl TorchLaw {
             }
             (false, Some(c)) if c == t.contour => {
                 if let Some(g) = self.open.first() {
-                    warnings.push(format!("{w}plasma: C{c} goes out while {} is still open - refused", super::cnc_signal::word(g, true)));
+                    warnings.push(format!(
+                        "{w}plasma: C{c} goes out while {} is still open - refused",
+                        super::cnc_signal::word(g, true)
+                    ));
                     self.open.clear();
                 }
                 self.lit = None;
@@ -293,7 +377,10 @@ impl TorchLaw {
                 warnings.push(format!(
                     "{w}plasma: TORCH OFF C{} but {} - refused",
                     t.contour,
-                    lit.map_or_else(|| "no torch is lit".to_owned(), |c| format!("C{c} is the lit contour"))
+                    lit.map_or_else(
+                        || "no torch is lit".to_owned(),
+                        |c| format!("C{c} is the lit contour")
+                    )
                 ));
                 false
             }
@@ -304,10 +391,17 @@ impl TorchLaw {
     /// needs a header that states the dwell, a dark torch, and a script
     /// that can voice it - a mark posted as nothing is a hole never
     /// marked, and a mark made under a lit torch is a pierce.
-    pub fn mark(&self, s: &Script, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) -> bool {
+    pub fn mark(
+        &self,
+        s: &Script,
+        base: &BTreeMap<String, Value>,
+        warnings: &mut Vec<String>,
+    ) -> bool {
         let w = who(base);
         if !self.header || !base.contains_key("MarkDwell") {
-            warnings.push(format!("{w}plasma: MARK with no PLASMA header that states MARK<ms> in force - refused"));
+            warnings.push(format!(
+                "{w}plasma: MARK with no PLASMA header that states MARK<ms> in force - refused"
+            ));
             return false;
         }
         if let Some(c) = self.lit {
@@ -327,7 +421,13 @@ impl TorchLaw {
     /// start only when its signal is not open, an end only when it is.
     /// True when the hook may fire; a script without the hooks is
     /// refused by name - a THC lock or a signal is never dropped.
-    pub fn signal(&mut self, g: &SignalRec, s: &Script, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) -> bool {
+    pub fn signal(
+        &mut self,
+        g: &SignalRec,
+        s: &Script,
+        base: &BTreeMap<String, Value>,
+        warnings: &mut Vec<String>,
+    ) -> bool {
         let w = who(base);
         let word = super::cnc_signal::word(&g.signal, g.start);
         let Some(c) = self.lit else {
@@ -341,18 +441,24 @@ impl TorchLaw {
                 self.open.remove(k);
             }
             (true, Some(_)) => {
-                warnings.push(format!("{w}plasma: {word} on C{c} while the same signal is already open - refused"));
+                warnings.push(format!(
+                    "{w}plasma: {word} on C{c} while the same signal is already open - refused"
+                ));
                 return false;
             }
             (false, None) => {
-                warnings.push(format!("{w}plasma: {word} on C{c} closes no open signal - refused"));
+                warnings.push(format!(
+                    "{w}plasma: {word} on C{c} closes no open signal - refused"
+                ));
                 return false;
             }
         }
         let (on, off) = g.hooks();
         if !(s.hook_exists(on) && s.hook_exists(off)) {
             let what = match &g.signal {
-                Signal::ThcLock => "lock the torch height control (THC) where the path rules ask for it".to_owned(),
+                Signal::ThcLock => {
+                    "lock the torch height control (THC) where the path rules ask for it".to_owned()
+                }
                 Signal::Named(n) => format!("hold the signal {n} an action point asks for"),
             };
             warnings.push(format!(
@@ -366,14 +472,20 @@ impl TorchLaw {
     /// A rapid: never while lit.
     pub fn rapid(&self, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) {
         if let Some(c) = self.lit {
-            warnings.push(format!("{}plasma: a rapid move while C{c} is lit - refused", who(base)));
+            warnings.push(format!(
+                "{}plasma: a rapid move while C{c} is lit - refused",
+                who(base)
+            ));
         }
     }
 
     /// The section ends: nothing may stay lit, and the header retires.
     pub fn section_end(&mut self, base: &mut BTreeMap<String, Value>, warnings: &mut Vec<String>) {
         if let Some(c) = self.lit.take() {
-            warnings.push(format!("{}plasma: C{c} is never put out - refused", who(base)));
+            warnings.push(format!(
+                "{}plasma: C{c} is never put out - refused",
+                who(base)
+            ));
         }
         self.header = false;
         for k in KEYS {
@@ -391,6 +503,13 @@ impl TorchLaw {
 
 /// Fire the torch hook for a record the law admitted.
 pub fn fire(s: &mut Script, t: &TorchRec) -> Result<(), PostError> {
-    s.call(if t.on.is_some() { "onTorchOn" } else { "onTorchOff" }, "")?;
+    s.call(
+        if t.on.is_some() {
+            "onTorchOn"
+        } else {
+            "onTorchOff"
+        },
+        "",
+    )?;
     Ok(())
 }

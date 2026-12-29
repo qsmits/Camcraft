@@ -23,8 +23,15 @@ pub(crate) fn toothed(t: &Tool, steel: &[(f64, f64)]) -> Option<Vec<(f64, f64)>>
     let len = t.flute_len;
     // The steel from the top of the cutting length on: of the points at
     // that height only the last one, the radius the steel goes on with.
-    let above: Vec<(f64, f64)> = steel.iter().copied().filter(|&(z, r)| z.is_finite() && r.is_finite() && z > len - 1e-9).collect();
-    let first = above.iter().rposition(|&(z, _)| z <= len + 1e-9).unwrap_or(0);
+    let above: Vec<(f64, f64)> = steel
+        .iter()
+        .copied()
+        .filter(|&(z, r)| z.is_finite() && r.is_finite() && z > len - 1e-9)
+        .collect();
+    let first = above
+        .iter()
+        .rposition(|&(z, _)| z <= len + 1e-9)
+        .unwrap_or(0);
     let mut out = teeth;
     out.extend(above.into_iter().skip(first));
     Some(out)
@@ -38,7 +45,10 @@ pub(crate) fn teeth(t: &Tool) -> Option<Vec<(f64, f64)>> {
     }
     let (r, len, pitch) = (t.diameter * 0.5, t.flute_len, t.pitch);
     let half = (t.tip_angle * 0.5).to_radians();
-    let ok = [r, len, pitch, half].iter().all(|v| v.is_finite() && *v > 0.0) && t.tip_angle < 180.0;
+    let ok = [r, len, pitch, half]
+        .iter()
+        .all(|v| v.is_finite() && *v > 0.0)
+        && t.tip_angle < 180.0;
     if !ok {
         return None;
     }
@@ -69,7 +79,10 @@ mod tests {
     use camcraft_app::thread_mill::thread_mill;
 
     fn radii_between(p: &[(f64, f64)], z0: f64, z1: f64) -> Vec<f64> {
-        p.iter().filter(|q| q.0 >= z0 - 1e-9 && q.0 <= z1 + 1e-9).map(|q| q.1).collect()
+        p.iter()
+            .filter(|q| q.0 >= z0 - 1e-9 && q.0 <= z1 + 1e-9)
+            .map(|q| q.1)
+            .collect()
     }
 
     #[test]
@@ -83,8 +96,15 @@ mod tests {
         let core = 3.0 - thread_mill::EXTERNAL_DEPTH_PER_PITCH * 1.25;
         let min = p.iter().skip(1).map(|q| q.1).fold(f64::INFINITY, f64::min);
         assert!((min - core).abs() < 1e-9, "the roots are the core: {min}");
-        assert!(p.iter().all(|q| q.1 <= 3.0 + 1e-12), "no point leaves the crest cylinder");
-        assert_eq!(p.last().copied(), Some((10.0, core)), "the teeth end on the core at the cutting length");
+        assert!(
+            p.iter().all(|q| q.1 <= 3.0 + 1e-12),
+            "no point leaves the crest cylinder"
+        );
+        assert_eq!(
+            p.last().copied(),
+            Some((10.0, core)),
+            "the teeth end on the core at the cutting length"
+        );
     }
 
     #[test]
@@ -92,26 +112,63 @@ mod tests {
         // A single-form mill, 2 mm tooth, with a neck of 4 mm under a
         // 6 mm shank as a drawn cutter states it.
         let t = thread_mill(6.0, 1.5, 0.5, 2.0);
-        let steel = [(0.0, 0.0), (0.0, 3.0), (2.0, 3.0), (2.0, 2.0), (14.0, 2.0), (14.0, 3.0), (42.0, 3.0)];
+        let steel = [
+            (0.0, 0.0),
+            (0.0, 3.0),
+            (2.0, 3.0),
+            (2.0, 2.0),
+            (14.0, 2.0),
+            (14.0, 3.0),
+            (42.0, 3.0),
+        ];
         let p = toothed(&t, &steel).unwrap_or_default();
-        let crests = p.iter().filter(|q| (q.1 - 3.0).abs() < 1e-9 && q.0 < 2.0).count();
+        let crests = p
+            .iter()
+            .filter(|q| (q.1 - 3.0).abs() < 1e-9 && q.0 < 2.0)
+            .count();
         assert_eq!(crests, 1, "one tooth: {p:?}");
-        assert!(p.windows(2).any(|w| w[0] == (2.0, 2.0) && w[1] == (14.0, 2.0)), "the neck keeps its diameter and length: {p:?}");
+        assert!(
+            p.windows(2)
+                .any(|w| w[0] == (2.0, 2.0) && w[1] == (14.0, 2.0)),
+            "the neck keeps its diameter and length: {p:?}"
+        );
         let teeth = radii_between(&p, 0.0, 2.0);
-        assert!(teeth.iter().all(|r| *r <= 3.0 + 1e-12), "the tooth stays inside the crest: {teeth:?}");
+        assert!(
+            teeth.iter().all(|r| *r <= 3.0 + 1e-12),
+            "the tooth stays inside the crest: {teeth:?}"
+        );
         assert_eq!(p.last().copied(), Some((42.0, 3.0)), "the shank is kept");
-        let at_len: Vec<f64> = p.iter().filter(|q| (q.0 - 2.0).abs() < 1e-9).map(|q| q.1).collect();
-        assert_eq!(at_len.len(), 2, "the core steps once to the neck at the cutting length: {at_len:?}");
+        let at_len: Vec<f64> = p
+            .iter()
+            .filter(|q| (q.0 - 2.0).abs() < 1e-9)
+            .map(|q| q.1)
+            .collect();
+        assert_eq!(
+            at_len.len(),
+            2,
+            "the core steps once to the neck at the cutting length: {at_len:?}"
+        );
     }
 
     #[test]
     fn the_profile_shank_follows_the_teeth() {
         let t = thread_mill(8.0, 1.5, 0.0, 12.0);
-        let steel = Tool { holder_len: 0.0, ..t.clone() }.profile();
+        let steel = Tool {
+            holder_len: 0.0,
+            ..t.clone()
+        }
+        .profile();
         let p = toothed(&t, &steel).unwrap_or_default();
         let zs = t.flute_len + t.shank_len;
-        assert!(p.iter().any(|q| (q.0 - zs).abs() < 1e-9 && (q.1 - 4.0).abs() < 1e-9), "the shank top is kept: {p:?}");
-        assert!(p.windows(2).all(|w| w[1].0 >= w[0].0 - 1e-12), "the meridian rises: {p:?}");
+        assert!(
+            p.iter()
+                .any(|q| (q.0 - zs).abs() < 1e-9 && (q.1 - 4.0).abs() < 1e-9),
+            "the shank top is kept: {p:?}"
+        );
+        assert!(
+            p.windows(2).all(|w| w[1].0 >= w[0].0 - 1e-12),
+            "the meridian rises: {p:?}"
+        );
     }
 
     #[test]

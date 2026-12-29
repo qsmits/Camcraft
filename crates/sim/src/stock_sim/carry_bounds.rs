@@ -125,15 +125,19 @@ impl Body {
         let h = cell * 0.5;
         let (ix, iy) = (k % self.dex.nx, k / self.dex.nx);
         let c = self.dex.center(ix, iy);
-        let (x_in, y_in) = (c.x - h >= bx0 && c.x + h <= bx1, c.y - h >= by0 && c.y + h <= by1);
+        let (x_in, y_in) = (
+            c.x - h >= bx0 && c.x + h <= bx1,
+            c.y - h >= by0 && c.y + h <= by1,
+        );
         if x_in && y_in {
             return cell * cell;
         }
-        self.clipped_cell_xy(ix, iy, xy).map_or(0.0, |(x0, x1, y0, y1)| {
-            let wx = if x_in { cell } else { x1 - x0 };
-            let wy = if y_in { cell } else { y1 - y0 };
-            wx * wy
-        })
+        self.clipped_cell_xy(ix, iy, xy)
+            .map_or(0.0, |(x0, x1, y0, y1)| {
+                let wx = if x_in { cell } else { x1 - x0 };
+                let wy = if y_in { cell } else { y1 - y0 };
+                wx * wy
+            })
     }
 
     /// Where the material on lattice line `line` (a row for `along_x`,
@@ -149,8 +153,16 @@ impl Body {
             let (ix, iy) = cell(s);
             self.stands_at(ix + iy * d.nx)
         };
-        let outer = if outward < 0.0 { (0..steps).find(|&s| filled(s))? } else { (0..steps).rev().find(|&s| filled(s))? };
-        let beyond = if outward < 0.0 { outer.checked_sub(1)? } else { Some(outer + 1).filter(|&s| s < steps)? };
+        let outer = if outward < 0.0 {
+            (0..steps).find(|&s| filled(s))?
+        } else {
+            (0..steps).rev().find(|&s| filled(s))?
+        };
+        let beyond = if outward < 0.0 {
+            outer.checked_sub(1)?
+        } else {
+            Some(outer + 1).filter(|&s| s < steps)?
+        };
         let (bx, by) = cell(beyond);
         let c = d.center(bx, by);
         let (empty, fixed) = if along_x { (c.x, c.y) } else { (c.y, c.x) };
@@ -160,7 +172,8 @@ impl Body {
         let at = |t: f64| if along_x { (t, fixed) } else { (fixed, t) };
         let has = |t: f64| {
             let (x, y) = at(t);
-            self.continuous_spans_at(x, y).map_or(true, |s| s.iter().any(|(lo, hi)| hi - lo > Self::FILM))
+            self.continuous_spans_at(x, y)
+                .map_or(true, |s| s.iter().any(|(lo, hi)| hi - lo > Self::FILM))
         };
         if self.dex.history.is_none() {
             return Some(empty);
@@ -197,7 +210,12 @@ impl Dexel {
             return None;
         }
         let (lo, hi) = (&h.lo, &h.hi);
-        (lo.x.is_finite() && hi.x.is_finite() && lo.y.is_finite() && hi.y.is_finite() && lo.x <= hi.x && lo.y <= hi.y)
+        (lo.x.is_finite()
+            && hi.x.is_finite()
+            && lo.y.is_finite()
+            && hi.y.is_finite()
+            && lo.x <= hi.x
+            && lo.y <= hi.y)
             .then_some((lo.x, hi.x, lo.y, hi.y))
     }
 }
@@ -207,7 +225,12 @@ impl Dexel {
 /// need not be a lattice (#8289: the blank rides the carry).
 pub(super) fn image_box(blank: (f64, f64, f64, f64), turn: &LatticeTurn) -> (f64, f64, f64, f64) {
     let (x0, x1, y0, y1) = blank;
-    let (mut bx0, mut bx1, mut by0, mut by1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    let (mut bx0, mut bx1, mut by0, mut by1) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
     for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
         let p = turn.apply(Point3::new(x, y, 0.0));
         bx0 = bx0.min(p.x);
@@ -224,14 +247,20 @@ pub(super) fn image_box(blank: (f64, f64, f64, f64), turn: &LatticeTurn) -> (f64
 /// the column arm keeps no history either, so both arms read alike.
 pub(super) fn mesh_blank(facets: &[Triangle]) -> Option<(f64, f64, f64, f64)> {
     crate::fixture_mesh::FixtureMesh::build(facets).ok()?;
-    let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut x1, mut y0, mut y1) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
     for p in facets.iter().flat_map(|t| [t.a, t.b, t.c]) {
         x0 = x0.min(p.x);
         x1 = x1.max(p.x);
         y0 = y0.min(p.y);
         y1 = y1.max(p.y);
     }
-    (x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()).then_some((x0, x1, y0, y1))
+    (x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite())
+        .then_some((x0, x1, y0, y1))
 }
 
 #[cfg(test)]
@@ -278,18 +307,26 @@ mod tests {
         let (blo, bhi) = body.bounds().expect("bounds");
         assert_eq!((blo.x, bhi.x), (1.0, 3.0));
         let (hlo, hhi) = body.holding_bounds().expect("holding bounds");
-        assert!(hlo.x >= 0.8 && hhi.x <= 3.2, "bisected edge must clamp to blank [0.8, 3.2]: {hlo:?}..{hhi:?}");
+        assert!(
+            hlo.x >= 0.8 && hhi.x <= 3.2,
+            "bisected edge must clamp to blank [0.8, 3.2]: {hlo:?}..{hhi:?}"
+        );
         assert!((hlo.x - 0.8).abs() < 1e-12 && (hhi.x - 3.2).abs() < 1e-12);
     }
 
     #[test]
     fn a_side_turn_past_the_exact_read_leaves_a_hull() {
         let mut dex = Dexel::block(0.0, 0.0, 4.0, 4.0, 2.0, 1.0).expect("block");
-        dex.history = Some(std::sync::Arc::new(History::block(0.0, 0.0, 4.0, 4.0, 2.0, 1.0)));
+        dex.history = Some(std::sync::Arc::new(History::block(
+            0.0, 0.0, 4.0, 4.0, 2.0, 1.0,
+        )));
         let n = dex.nx * dex.ny;
         let mut body = Body::from_parts(dex, vec![0.0; n], false).expect("body");
         assert!(!body.is_hull(), "with its history");
-        let side = crate::stock_sim::SideTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]], [0.0; 3]);
+        let side = crate::stock_sim::SideTurn::from_matrix(
+            [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+            [0.0; 3],
+        );
         body.dex.history = body.history_through(&side.expect("a side turn"));
         assert!(body.is_hull(), "the history rides along unread");
         body.dex.history = None;
@@ -326,8 +363,11 @@ mod tests {
         // A carried history keeps `lo` and `hi` in the frame it was built
         // in and moves the frame instead: a blank in another frame is
         // refused, not read (#8309).
-        let q = LatticeTurn::from_matrix([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], [0.0, 0.0, 0.0])
-            .expect("a lattice turn");
+        let q = LatticeTurn::from_matrix(
+            [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            [0.0, 0.0, 0.0],
+        )
+        .expect("a lattice turn");
         let mut carried = grid();
         carried.history = Some(std::sync::Arc::new(hist.turned(Frame::lattice(&q))));
         assert_eq!(carried.blank_xy(), None);

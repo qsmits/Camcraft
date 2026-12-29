@@ -26,7 +26,9 @@ use std::collections::HashSet;
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 
-use super::arc_cross::{CROSS_ROUNDS, Key, crossing_arcs, key, own_keys, post_crossing_free, refuse};
+use super::arc_cross::{
+    CROSS_ROUNDS, Key, crossing_arcs, key, own_keys, post_crossing_free, refuse,
+};
 use super::arc_proof::ProofTally;
 use super::arcs::{ARC_FIT_TOL, Seg};
 use super::fillet::{Legal, Source, Traced, fillet_corners_except};
@@ -71,15 +73,26 @@ impl Rounded {
 
 /// Round every pass's walk (`base[i]` walks `passes[i]` past its first
 /// point), the banned corners kept sharp.
-pub(super) fn round_walks(passes: &[Vec<Point2>], base: &[Vec<Seg>], blend: &Blend, bans: &Bans) -> Rounded {
-    let mut out = Rounded { runs: Vec::with_capacity(base.len()), tally: FilletTally::default(), trace: Vec::new() };
+pub(super) fn round_walks(
+    passes: &[Vec<Point2>],
+    base: &[Vec<Seg>],
+    blend: &Blend,
+    bans: &Bans,
+) -> Rounded {
+    let mut out = Rounded {
+        runs: Vec::with_capacity(base.len()),
+        tally: FilletTally::default(),
+        trace: Vec::new(),
+    };
     for (i, (pass, walk)) in passes.iter().zip(base).enumerate() {
         let Some(first) = pass.first() else {
             out.runs.push(Vec::new());
             continue;
         };
-        let banned = |v: Point2| bans.all || bans.corners.contains(&(i, v.x.to_bits(), v.y.to_bits()));
-        let (walk, t, trace) = fillet_corners_except(walk, *first, blend.rho, ARC_FIT_TOL, &blend.legal, &banned);
+        let banned =
+            |v: Point2| bans.all || bans.corners.contains(&(i, v.x.to_bits(), v.y.to_bits()));
+        let (walk, t, trace) =
+            fillet_corners_except(walk, *first, blend.rho, ARC_FIT_TOL, &blend.legal, &banned);
         out.tally.add(t);
         out.trace.extend(trace.into_iter().map(|t| (i, t)));
         out.runs.push(walk);
@@ -113,11 +126,21 @@ pub(super) fn post_blended_crossing_free(
         post(&mut bb, Some(rounded.runs.as_slice()));
         let path = bb.finish();
         let keys = own_keys(&rounded.runs);
-        let traced: Vec<(Key, usize, &Source)> =
-            rounded.trace.iter().map(|(i, t)| (key(t.to, t.center, t.ccw), *i, &t.source)).collect();
-        let blends: HashSet<Key> =
-            traced.iter().filter(|(.., s)| matches!(s, Source::Corner(_))).map(|(k, ..)| *k).collect();
-        let crossing = if keys.is_empty() { HashSet::new() } else { crossing_arcs(&path, &keys, &blends) };
+        let traced: Vec<(Key, usize, &Source)> = rounded
+            .trace
+            .iter()
+            .map(|(i, t)| (key(t.to, t.center, t.ccw), *i, &t.source))
+            .collect();
+        let blends: HashSet<Key> = traced
+            .iter()
+            .filter(|(.., s)| matches!(s, Source::Corner(_)))
+            .map(|(k, ..)| *k)
+            .collect();
+        let crossing = if keys.is_empty() {
+            HashSet::new()
+        } else {
+            crossing_arcs(&path, &keys, &blends)
+        };
         if crossing.is_empty() {
             return path;
         }
@@ -169,15 +192,29 @@ mod tests {
     /// mismatch and the feed stands exactly `y` inside that tangent.
     /// Returns "does the corner keep its arc" and the notes.
     fn corner_arc_with_a_feed_inside_its_tangent(y: f64, dz: f64) -> (bool, Vec<String>) {
-        let pts = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)].map(|(x, y)| Point2::new(x, y));
-        let Ok(square) = Loop::new(pts.to_vec()) else { panic!("loop") };
-        let Ok(region) = Region::new(vec![square]) else { panic!("region") };
+        let pts =
+            [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)].map(|(x, y)| Point2::new(x, y));
+        let Ok(square) = Loop::new(pts.to_vec()) else {
+            panic!("loop")
+        };
+        let Ok(region) = Region::new(vec![square]) else {
+            panic!("region")
+        };
         let mut pass = pts.to_vec();
         pass.push(pts[0]);
         let base = vec![vec![Seg::Line(pass[1..].to_vec())]];
-        let blend = Blend { rho: 1.0, legal: Legal { region: &region, inside: true, air_left: None } };
+        let blend = Blend {
+            rho: 1.0,
+            legal: Legal {
+                region: &region,
+                inside: true,
+                air_left: None,
+            },
+        };
         let post = |b: &mut PathBuilder, runs: Option<&[Vec<Seg>]>| {
-            let Some(segs) = runs.and_then(|r| r.first()) else { return };
+            let Some(segs) = runs.and_then(|r| r.first()) else {
+                return;
+            };
             push_segs(b, segs, -1.0, 500.0);
             b.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 5.0), None);
             b.push(MoveKind::Rapid, Point3::new(5.0, y, 5.0), None);
@@ -186,9 +223,25 @@ mod tests {
         };
         let b = PathBuilder::new(Point3::new(0.0, 0.0, -1.0));
         let mut tally = ProofTally::default();
-        let path = post_blended_crossing_free(b, &[pass], base, &blend, &Bans::default(), &mut tally, post);
-        let arc_about = |x: f64, y: f64| path.moves.iter().any(|m| m.arc.is_some_and(|a| a.center == Point2::new(x, y)));
-        assert!(arc_about(9.0, 9.0) && arc_about(1.0, 9.0), "a ban changes no other corner: {:?}", path.notes);
+        let path = post_blended_crossing_free(
+            b,
+            &[pass],
+            base,
+            &blend,
+            &Bans::default(),
+            &mut tally,
+            post,
+        );
+        let arc_about = |x: f64, y: f64| {
+            path.moves
+                .iter()
+                .any(|m| m.arc.is_some_and(|a| a.center == Point2::new(x, y)))
+        };
+        assert!(
+            arc_about(9.0, 9.0) && arc_about(1.0, 9.0),
+            "a ban changes no other corner: {:?}",
+            path.notes
+        );
         (arc_about(9.0, 1.0), path.notes)
     }
 
@@ -200,19 +253,32 @@ mod tests {
     /// crossing: the corner stays sharp and the note says so.
     #[test]
     fn a_feed_inside_the_end_tangent_is_a_crossing_past_the_bound() {
-        let refused = |notes: &[String]| notes.iter().any(|n| n.contains("an arc there would cross another feed"));
+        let refused = |notes: &[String]| {
+            notes
+                .iter()
+                .any(|n| n.contains("an arc there would cross another feed"))
+        };
         let bound: f64 = 1e-5;
         for y in [0.9e-5, bound] {
             let (kept, notes) = corner_arc_with_a_feed_inside_its_tangent(y, 0.0);
-            assert!(kept && !refused(&notes), "{y} mm inside the tangent is a touch: {notes:?}");
+            assert!(
+                kept && !refused(&notes),
+                "{y} mm inside the tangent is a touch: {notes:?}"
+            );
         }
         for y in [f64::from_bits(bound.to_bits() + 1), 1.1e-5, 1e-3] {
             let (kept, notes) = corner_arc_with_a_feed_inside_its_tangent(y, 0.0);
-            assert!(!kept && refused(&notes), "{y} mm inside the tangent is a crossing: {notes:?}");
+            assert!(
+                !kept && refused(&notes),
+                "{y} mm inside the tangent is a crossing: {notes:?}"
+            );
         }
         // The same feed one plane up crosses nothing: the refusal above
         // is the crossing law's, not the fixture's.
         let (kept, notes) = corner_arc_with_a_feed_inside_its_tangent(1e-3, 1.0);
-        assert!(kept && !refused(&notes), "a feed at another plane: {notes:?}");
+        assert!(
+            kept && !refused(&notes),
+            "a feed at another plane: {notes:?}"
+        );
     }
 }

@@ -69,13 +69,34 @@ fn assert_same(got: &Workspace, want: &Snap) {
             (y.tab, y.surface, y.zone, y.slot, y.active, y.folded),
             "same panel, place and state"
         );
-        assert!((x.width - y.width).abs() < 1.0, "{} back at its saved width: {} vs {}", x.tab, x.width, y.width);
-        assert!((x.weight - y.weight).abs() < 0.01, "{} back at its saved share: {} vs {}", x.tab, x.weight, y.weight);
-        assert!(same_rect(x.float, y.float), "{} back at its float rect: {:?} vs {:?}", x.tab, x.float, y.float);
+        assert!(
+            (x.width - y.width).abs() < 1.0,
+            "{} back at its saved width: {} vs {}",
+            x.tab,
+            x.width,
+            y.width
+        );
+        assert!(
+            (x.weight - y.weight).abs() < 0.01,
+            "{} back at its saved share: {} vs {}",
+            x.tab,
+            x.weight,
+            y.weight
+        );
+        assert!(
+            same_rect(x.float, y.float),
+            "{} back at its float rect: {:?} vs {:?}",
+            x.tab,
+            x.float,
+            y.float
+        );
     }
     assert_eq!(fa.len(), fb.len(), "floating cards: {fa:?} vs {fb:?}");
     for (x, y) in fa.iter().zip(fb) {
-        assert!(same_rect(*x, *y), "the floating card back at its saved rect: {x:?} vs {y:?}");
+        assert!(
+            same_rect(*x, *y),
+            "the floating card back at its saved rect: {x:?} vs {y:?}"
+        );
     }
 }
 
@@ -102,7 +123,10 @@ fn save_then_load_restores_the_panel_setup() {
     h.run_steps(2);
     let saved = snap(&h.state().dock);
     // The window opens from the command search, the way the user opens it.
-    let hit = panes::search_hits(&h.state().state, "Panels").into_iter().find(|x| x.cmd == Cmd::View).expect("a result");
+    let hit = panes::search_hits(&h.state().state, "Panels")
+        .into_iter()
+        .find(|x| x.cmd == Cmd::View)
+        .expect("a result");
     assert!(panes::search_run(&mut h.state_mut().state, &hit));
     h.run_steps(3);
     assert!(
@@ -236,8 +260,9 @@ fn a_corrupt_setup_loads_the_default_layout_with_a_diagnostic() {
         state.status
     );
     let mut dock = Workspace::default_layout();
-    dock.apply(crate::state::LayoutRequest::Toggle(crate::state::Panel::Browser),
-    );
+    dock.apply(crate::state::LayoutRequest::Toggle(
+        crate::state::Panel::Browser,
+    ));
     state.panel_setup_ask = Some(PanelSetupAsk::Load(String::from("Old")));
     dock.settle(&mut state);
     assert_same(&dock, &snap(&Workspace::default_layout()));
@@ -293,7 +318,10 @@ fn a_viewport_in_a_float_is_refused() {
     let saved = PanelSetups {
         auto_load: true,
         last: Some(String::from("Float")),
-        setups: vec![SavedSetup { name: String::from("Float"), dock: workspace::old_setup("viewport_floating_bad") }],
+        setups: vec![SavedSetup {
+            name: String::from("Float"),
+            dock: workspace::old_setup("viewport_floating_bad"),
+        }],
         at_close: None,
     };
     prefs::save_setups(&path, &saved).expect("the file lands on disk");
@@ -319,17 +347,42 @@ fn a_saved_setup_with_the_old_tool_library_tab_still_loads() {
     let mut old = workspace::old_setup("old_build_with_tools_tab");
     let mut float = workspace::old_setup("machines_floating")["surfaces"][1].clone();
     float["Window"][0]["nodes"][0]["Leaf"]["tabs"] = serde_json::json!(["Tools"]);
-    old["surfaces"].as_array_mut().expect("surfaces").push(float);
-    let setup = SavedSetup { name: String::from("Old"), dock: old };
-    let saved = PanelSetups { auto_load: true, last: Some(String::from("Old")), setups: vec![setup], at_close: None };
+    old["surfaces"]
+        .as_array_mut()
+        .expect("surfaces")
+        .push(float);
+    let setup = SavedSetup {
+        name: String::from("Old"),
+        dock: old,
+    };
+    let saved = PanelSetups {
+        auto_load: true,
+        last: Some(String::from("Old")),
+        setups: vec![setup],
+        at_close: None,
+    };
     prefs::save_setups(&path, &saved).expect("the file lands on disk");
     let mut state = State::new();
     state.load_panel_setups_from(path);
     let started = Workspace::start(&mut state);
-    assert!(!started.is_open(&Tab::Tools), "the retired tab is dropped on load");
-    assert!(floats(&started).is_empty(), "the float that held only the old tab goes too");
-    assert!(started.is_open(&Tab::Properties), "the saved setup loaded: {}", state.status);
-    assert!(!state.status.contains("panel setup"), "no refusal: {}", state.status);
+    assert!(
+        !started.is_open(&Tab::Tools),
+        "the retired tab is dropped on load"
+    );
+    assert!(
+        floats(&started).is_empty(),
+        "the float that held only the old tab goes too"
+    );
+    assert!(
+        started.is_open(&Tab::Properties),
+        "the saved setup loaded: {}",
+        state.status
+    );
+    assert!(
+        !state.status.contains("panel setup"),
+        "no refusal: {}",
+        state.status
+    );
 }
 
 /// #6570: the Machines tab is a window now. A setup of this build's form
@@ -340,7 +393,10 @@ fn a_saved_setup_with_the_retired_machines_tab_loads_without_it() {
     state.load_panel_setups_from(store("retired-machines"));
     let mut dock = Workspace::default_layout();
     dock.add_tab_beside(&Tab::Properties, Tab::Machines);
-    assert!(dock.is_open(&Tab::Machines), "the tab is in the layout to save");
+    assert!(
+        dock.is_open(&Tab::Machines),
+        "the tab is in the layout to save"
+    );
     state.panel_setup_ask = Some(PanelSetupAsk::Save(String::from("Mach")));
     dock.settle(&mut state);
     assert_eq!(state.status, "panel setup 'Mach' saved");
@@ -348,8 +404,14 @@ fn a_saved_setup_with_the_retired_machines_tab_loads_without_it() {
     state.panel_setup_ask = Some(PanelSetupAsk::Load(String::from("Mach")));
     back.settle(&mut state);
     assert_eq!(state.status, "panel setup 'Mach' loaded");
-    assert!(!back.is_open(&Tab::Machines), "the retired tab is dropped on load");
-    assert!(back.is_open(&Tab::Properties) && back.is_open(&Tab::Browser), "the rest stays");
+    assert!(
+        !back.is_open(&Tab::Machines),
+        "the retired tab is dropped on load"
+    );
+    assert!(
+        back.is_open(&Tab::Properties) && back.is_open(&Tab::Browser),
+        "the rest stays"
+    );
 }
 
 /// #5229: an older build's setup loads through the converter, and the
@@ -361,7 +423,10 @@ fn an_old_setup_loads_and_its_file_stays_as_it_was() {
     let saved = PanelSetups {
         auto_load: true,
         last: Some(String::from("Old")),
-        setups: vec![SavedSetup { name: String::from("Old"), dock: workspace::old_setup("machines_beside_properties") }],
+        setups: vec![SavedSetup {
+            name: String::from("Old"),
+            dock: workspace::old_setup("machines_beside_properties"),
+        }],
         at_close: None,
     };
     prefs::save_setups(&path, &saved).expect("the file lands on disk");
@@ -370,12 +435,27 @@ fn an_old_setup_loads_and_its_file_stays_as_it_was() {
     state.load_panel_setups_from(path.clone());
     let started = Workspace::start(&mut state);
     // #6570: the retired Machines tab is dropped; its old neighbours stay.
-    assert!(!started.is_open(&Tab::Machines), "the retired tab is dropped: {}", state.status);
-    assert!(started.same_pane(&Tab::Properties, &Tab::AiChat), "the old tab group: {}", state.status);
+    assert!(
+        !started.is_open(&Tab::Machines),
+        "the retired tab is dropped: {}",
+        state.status
+    );
+    assert!(
+        started.same_pane(&Tab::Properties, &Tab::AiChat),
+        "the old tab group: {}",
+        state.status
+    );
     let mut dock = Workspace::default_layout();
     state.panel_setup_ask = Some(PanelSetupAsk::Load(String::from("Old")));
     dock.settle(&mut state);
     assert_eq!(state.status, "panel setup 'Old' loaded");
-    assert!(dock.same_pane(&Tab::Properties, &Tab::AiChat), "loaded, not the default");
-    assert_eq!(std::fs::read(&path).expect("the file"), before, "the load leaves the file as it was");
+    assert!(
+        dock.same_pane(&Tab::Properties, &Tab::AiChat),
+        "loaded, not the default"
+    );
+    assert_eq!(
+        std::fs::read(&path).expect("the file"),
+        before,
+        "the load leaves the file as it was"
+    );
 }

@@ -60,14 +60,19 @@ impl Drop for Turn {
 fn turn(stop: &CancelToken) -> Result<Turn, MeshRefusal> {
     let mut said = false;
     loop {
-        if LIVE.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        if LIVE
+            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
             return Ok(Turn);
         }
         if stop.is_cancelled() {
             return Err(MeshRefusal::TimedOut(WAIT));
         }
         if !said {
-            tracing::info!("machining mesh: {STAGE} waits for an earlier run, one a cancel left running, to end");
+            tracing::info!(
+                "machining mesh: {STAGE} waits for an earlier run, one a cancel left running, to end"
+            );
             said = true;
         }
         std::thread::sleep(POLL);
@@ -97,7 +102,11 @@ pub(crate) fn display_or_constrained(
         .over_tolerance
         .iter()
         .filter(|o| !o.within)
-        .map(|o| Capped { face: o.face, sag: o.sag, tol: o.tol })
+        .map(|o| Capped {
+            face: o.face,
+            sag: o.sag,
+            tol: o.tol,
+        })
         .collect();
     let Some(first) = capped.first() else {
         return Ok((display.0, display.1, Vec::new()));
@@ -105,7 +114,12 @@ pub(crate) fn display_or_constrained(
     if stop.is_cancelled() {
         return Err(MeshRefusal::TimedOut(STAGE));
     }
-    let failed = |why: String| MeshRefusal::FallbackFailed { face: first.face, sag: first.sag, tol: first.tol, why };
+    let failed = |why: String| MeshRefusal::FallbackFailed {
+        face: first.face,
+        sag: first.sag,
+        tol: first.tol,
+        why,
+    };
     let (plan, stats) = run(record, chord, size, stop)?.map_err(failed)?;
     let notes = capped
         .iter()
@@ -131,9 +145,11 @@ fn run(
     stop: &CancelToken,
 ) -> Result<Result<(TessPlan, PlanStats), String>, MeshRefusal> {
     let mesh = move |record: &Brep| {
-        catch_unwind(AssertUnwindSafe(|| solidcore_tess::mesh(record, &MeshSpec::chord(chord), size, None)))
-            .map_err(|_| "the constrained mesher panicked".to_string())
-            .and_then(|r| r.map_err(|e| e.to_string()))
+        catch_unwind(AssertUnwindSafe(|| {
+            solidcore_tess::mesh(record, &MeshSpec::chord(chord), size, None)
+        }))
+        .map_err(|_| "the constrained mesher panicked".to_string())
+        .and_then(|r| r.map_err(|e| e.to_string()))
     };
     // The worker owns its copy of the record: it may outlive this call.
     let owned = record.clone();
@@ -148,7 +164,9 @@ fn run(
             let _held = held;
             let _span = span.enter();
             if tx.send(mesh(&owned)).is_err() {
-                tracing::debug!("machining mesh: {STAGE} ended after its cancel; its plan is dropped");
+                tracing::debug!(
+                    "machining mesh: {STAGE} ended after its cancel; its plan is dropped"
+                );
             }
         });
     if let Err(e) = spawned {
@@ -165,7 +183,9 @@ fn run(
         match rx.recv_timeout(POLL) {
             Ok(done) => return Ok(done),
             Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return Ok(Err(format!("{STAGE} stopped without a plan"))),
+            Err(RecvTimeoutError::Disconnected) => {
+                return Ok(Err(format!("{STAGE} stopped without a plan")));
+            }
         }
     }
 }

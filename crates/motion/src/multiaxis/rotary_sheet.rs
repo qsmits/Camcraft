@@ -50,7 +50,10 @@ impl Basis {
             self.e1.y * cs + self.e2.y * sn,
             self.e1.z * cs + self.e2.z * sn,
         );
-        Basis { e1, e2: u.cross(e1) }
+        Basis {
+            e1,
+            e2: u.cross(e1),
+        }
     }
 }
 
@@ -62,7 +65,11 @@ pub(super) fn polar(ax: &axis::Axis, b: Basis, rho_eps: f64, q0: Point3) -> (f64
     let v = d.dot(u);
     let w = Point3::new(d.x - u.x * v, d.y - u.y * v, d.z - u.z * v);
     let rho = (w.dot(w)).sqrt();
-    let th = if rho <= rho_eps { 0.0 } else { w.dot(b.e2).atan2(w.dot(b.e1)) };
+    let th = if rho <= rho_eps {
+        0.0
+    } else {
+        w.dot(b.e2).atan2(w.dot(b.e1))
+    };
     (th, v, rho)
 }
 
@@ -77,7 +84,13 @@ pub(super) fn polar(ax: &axis::Axis, b: Basis, rho_eps: f64, q0: Point3) -> (f64
 /// below instead, so a mesh vertex keeps ONE developed coordinate in
 /// every facet sharing it. The mesh is then duplicated a full period
 /// so the seam's chords meet their own copy's ends.
-pub(super) fn lay(facets: &[Triangle], ax: &axis::Axis, b: Basis, rho_ref: f64, rho_eps: f64) -> Sheet {
+pub(super) fn lay(
+    facets: &[Triangle],
+    ax: &axis::Axis,
+    b: Basis,
+    rho_ref: f64,
+    rho_eps: f64,
+) -> Sheet {
     lay_cut(facets, &[], ax, b, rho_ref, rho_eps)
 }
 
@@ -99,7 +112,14 @@ pub(super) enum Lap {
 /// piece that stands ON the branch has an azimuth of +π or -π by
 /// rounding alone; the stated lap decides it, so the piece never rides
 /// the wrong end of the cover.
-pub(super) fn lay_cut(facets: &[Triangle], laps: &[Lap], ax: &axis::Axis, b: Basis, rho_ref: f64, rho_eps: f64) -> Sheet {
+pub(super) fn lay_cut(
+    facets: &[Triangle],
+    laps: &[Lap],
+    ax: &axis::Axis,
+    b: Basis,
+    rho_ref: f64,
+    rho_eps: f64,
+) -> Sheet {
     let period = TAU * rho_ref;
     let mut wrap: Vec<Triangle> = Vec::with_capacity(facets.len() * 3);
     let (mut s_lo, mut s_hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -125,7 +145,9 @@ pub(super) fn lay_cut(facets: &[Triangle], laps: &[Lap], ax: &axis::Axis, b: Bas
                 [(ta, ra), (tb, rb), (tc, rc)]
                     .into_iter()
                     .filter(|&(_, rho)| rho > rho_eps)
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (th, _)| (lo.min(th), hi.max(th)))
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (th, _)| {
+                        (lo.min(th), hi.max(th))
+                    })
             };
             let base = if mx - mn > PI { mx } else { mn };
             if shift == 0.0 && mx - mn > PI {
@@ -142,7 +164,8 @@ pub(super) fn lay_cut(facets: &[Triangle], laps: &[Lap], ax: &axis::Axis, b: Bas
                 // facet that shares the vertex, or the weld splits.
                 rho_ref * (base + PI - (PI - (th - base)).rem_euclid(TAU)) + shift
             };
-            let n_off = usize::from(ra > rho_eps) + usize::from(rb > rho_eps) + usize::from(rc > rho_eps);
+            let n_off =
+                usize::from(ra > rho_eps) + usize::from(rb > rho_eps) + usize::from(rc > rho_eps);
             if n_off == 2 {
                 // The wedge: axis row running under both rim columns,
                 // rim row the meridian segment itself.
@@ -153,7 +176,10 @@ pub(super) fn lay_cut(facets: &[Triangle], laps: &[Lap], ax: &axis::Axis, b: Bas
                 } else {
                     ((vc, rc), (s(ta), va, ra), (s(tb), vb, rb))
                 };
-                let (a0, a1) = (Point3::new(b.0, axv.0, axv.1), Point3::new(c.0, axv.0, axv.1));
+                let (a0, a1) = (
+                    Point3::new(b.0, axv.0, axv.1),
+                    Point3::new(c.0, axv.0, axv.1),
+                );
                 let (pb, pc) = (Point3::new(b.0, b.1, b.2), Point3::new(c.0, c.1, c.2));
                 wrap.push(Triangle::new(a0, a1, pc));
                 wrap.push(Triangle::new(a0, pc, pb));
@@ -186,5 +212,11 @@ pub(super) fn lay_cut(facets: &[Triangle], laps: &[Lap], ax: &axis::Axis, b: Bas
             }
         }
     }
-    Sheet { wrap, edges, seam_cols, s_lo, s_hi }
+    Sheet {
+        wrap,
+        edges,
+        seam_cols,
+        s_lo,
+        s_hi,
+    }
 }

@@ -20,11 +20,11 @@
 //! `cargo test --release -p camcraft-app -- --ignored`.
 
 use camcraft_motion::cl::MoveKind;
-use camcraft_motion::finishing3d::{flow, scallop_stepover, Finish3DParams, FinishPattern};
+use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, flow, scallop_stepover};
 use camcraft_motion::geo2d::Point2;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::multiaxis::{flow3d, flow5d, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, flow3d, flow5d};
 
 const TAU: f64 = std::f64::consts::TAU;
 const R: f64 = 3.0;
@@ -62,7 +62,10 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
 /// A grid of quads over the graph z = f(x,y).
 fn graph_grid(n: usize, span: f64, f: impl Fn(f64, f64) -> f64) -> Vec<Triangle> {
     let g = |i: usize, j: usize| {
-        let (x, y) = (-span + 2.0 * span * i as f64 / n as f64, -span + 2.0 * span * j as f64 / n as f64);
+        let (x, y) = (
+            -span + 2.0 * span * i as f64 / n as f64,
+            -span + 2.0 * span * j as f64 / n as f64,
+        );
         p3(x, y, f(x, y))
     };
     let mut v = Vec::new();
@@ -81,7 +84,11 @@ fn graph_grid(n: usize, span: f64, f: impl Fn(f64, f64) -> f64) -> Vec<Triangle>
 fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())
+        p3(
+            -x_len + 2.0 * x_len * i as f64 / n_x as f64,
+            radius * th.cos(),
+            radius * th.sin(),
+        )
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -99,7 +106,11 @@ fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangl
 fn wall(n_circ: usize, n_z: usize, radius: f64, height: f64) -> Vec<Triangle> {
     let v = |j: usize, k: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        p3(radius * th.cos(), radius * th.sin(), height * k as f64 / n_z as f64)
+        p3(
+            radius * th.cos(),
+            radius * th.sin(),
+            height * k as f64 / n_z as f64,
+        )
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -158,9 +169,20 @@ fn flow_covers_straight_ground_to_the_half_step_law() {
     let n = 30;
     for i in 0..=n {
         for j in 0..=n {
-            let q = Point2::new(-38.0 + 76.0 * i as f64 / n as f64, -38.0 + 76.0 * j as f64 / n as f64);
-            let d = cs.iter().map(|(a, b)| dist2_seg(q, *a, *b)).fold(f64::INFINITY, f64::min);
-            assert!(d <= 0.6 * step, "({:?}) stands {d:.3} from every line (law {:.3})", q, 0.5 * step);
+            let q = Point2::new(
+                -38.0 + 76.0 * i as f64 / n as f64,
+                -38.0 + 76.0 * j as f64 / n as f64,
+            );
+            let d = cs
+                .iter()
+                .map(|(a, b)| dist2_seg(q, *a, *b))
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                d <= 0.6 * step,
+                "({:?}) stands {d:.3} from every line (law {:.3})",
+                q,
+                0.5 * step
+            );
         }
     }
 }
@@ -187,17 +209,26 @@ fn flow_lines_turn_with_a_turning_field() {
             across += 1;
         }
     }
-    assert!(along > 20 && across > 20, "the swirl never turned the path: {along} along, {across} across");
+    assert!(
+        along > 20 && across > 20,
+        "the swirl never turned the path: {along} along, {across} across"
+    );
     // Coverage still holds, a little looser where the circles'
     // radial spacing quantizes: the CLAIM + half-seed bound.
     let n = 20;
     for i in 0..=n {
         for j in 0..=n {
-            let q = Point2::new(-36.0 + 72.0 * i as f64 / n as f64, -36.0 + 72.0 * j as f64 / n as f64);
+            let q = Point2::new(
+                -36.0 + 72.0 * i as f64 / n as f64,
+                -36.0 + 72.0 * j as f64 / n as f64,
+            );
             if q.x.hypot(q.y) > 36.0 {
                 continue;
             }
-            let d = cs.iter().map(|(a, b)| dist2_seg(q, *a, *b)).fold(f64::INFINITY, f64::min);
+            let d = cs
+                .iter()
+                .map(|(a, b)| dist2_seg(q, *a, *b))
+                .fold(f64::INFINITY, f64::min);
             assert!(d <= 1.1 * step, "swirl left ({:?}) {d:.3} uncovered", q);
         }
     }
@@ -225,13 +256,23 @@ fn flow_keeps_its_cusp_over_a_diverging_field() {
     let t = flow(&plate, &p, &radial).expect("flow over a radial field");
     assert!(t.all_finite());
     let cs = chords(&t);
-    assert!(cs.len() > 40, "only {} chords over a radial field", cs.len());
+    assert!(
+        cs.len() > 40,
+        "only {} chords over a radial field",
+        cs.len()
+    );
     let mut worst = 0.0f64;
     let n = 24;
     for i in 0..=n {
         for j in 0..=n {
-            let q = Point2::new(-38.0 + 76.0 * i as f64 / n as f64, -38.0 + 76.0 * j as f64 / n as f64);
-            let d = cs.iter().map(|(a, b)| dist2_seg(q, *a, *b)).fold(f64::INFINITY, f64::min);
+            let q = Point2::new(
+                -38.0 + 76.0 * i as f64 / n as f64,
+                -38.0 + 76.0 * j as f64 / n as f64,
+            );
+            let d = cs
+                .iter()
+                .map(|(a, b)| dist2_seg(q, *a, *b))
+                .fold(f64::INFINITY, f64::min);
             worst = worst.max(d);
         }
     }
@@ -264,7 +305,11 @@ fn a_wall_only_model_is_left_to_the_rings() {
 #[test]
 fn degenerate_ground_refuses_or_stays_whole_never_crashes() {
     assert!(flow(&[], &finish(2.0, 0.0), &straight).err().is_some());
-    let sliver = vec![Triangle::new(p3(0.0, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(2.0, 0.0, 0.0))];
+    let sliver = vec![Triangle::new(
+        p3(0.0, 0.0, 0.0),
+        p3(1.0, 0.0, 0.0),
+        p3(2.0, 0.0, 0.0),
+    )];
     if let Ok(t) = flow(&sliver, &finish(2.0, -0.5), &straight) {
         // Tracing a sliver is allowed; half-tracing it is not. The
         // refusal branch is the other honest answer - either way the
@@ -286,12 +331,22 @@ fn flow5d_states_an_axis_on_every_cut_move() {
     let mut n = 0;
     // #3300: the moves before the first lean state the upright Z
     // column (the post's known start); the lead law reads from there.
-    let first_lean = t.moves.iter().position(|m| m.axis.is_some_and(|a| a[2] < 1.0 - 1e-9)).unwrap_or(0);
-    for m in t.moves[first_lean..].iter().filter(|m| m.kind != MoveKind::Rapid) {
+    let first_lean = t
+        .moves
+        .iter()
+        .position(|m| m.axis.is_some_and(|a| a[2] < 1.0 - 1e-9))
+        .unwrap_or(0);
+    for m in t.moves[first_lean..]
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+    {
         let Some(a) = m.axis else { continue };
         let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
         assert!((l - 1.0).abs() < 1e-9, "axis {a:?} is not unit");
-        assert!(a[2] < 1.0 - 1e-9, "the 15-degree lead posed a vertical axis");
+        assert!(
+            a[2] < 1.0 - 1e-9,
+            "the 15-degree lead posed a vertical axis"
+        );
         n += 1;
     }
     assert!(n > 20, "only {n} posed moves over a plate");
@@ -300,7 +355,8 @@ fn flow5d_states_an_axis_on_every_cut_move() {
 #[test]
 fn flow5d_runs_with_the_blade_it_reads() {
     let blade = tube_about(32, 8, 12.0, 30.0);
-    let t = flow5d(&blade, &finish(11.0, -11.0), &AxisControl::default(), None).expect("a tube flows");
+    let t =
+        flow5d(&blade, &finish(11.0, -11.0), &AxisControl::default(), None).expect("a tube flows");
     assert!(t.all_finite());
     // The tube's least-curving direction is x-hat everywhere it is
     // shallow: the body's chords must lie along it.
@@ -321,7 +377,10 @@ fn flow5d_runs_with_the_blade_it_reads() {
         }
     }
     assert!(total > 40, "only {total} body chords over a whole tube");
-    assert!(along * 10 > total * 9, "{along}/{total} body chords left the blade's direction");
+    assert!(
+        along * 10 > total * 9,
+        "{along}/{total} body chords left the blade's direction"
+    );
 }
 
 #[test]
@@ -334,8 +393,14 @@ fn two_runs_of_the_field_speak_the_same_path() {
     let b = flow5d(&blade, &p, &AxisControl::default(), None).unwrap();
     assert_eq!(a.moves.len(), b.moves.len());
     for (x, y) in a.moves.iter().zip(&b.moves) {
-        assert_eq!((x.from.x, x.from.y, x.from.z, x.to.x, x.to.y, x.to.z), (y.from.x, y.from.y, y.from.z, y.to.x, y.to.y, y.to.z));
-        assert_eq!(x.axis.map(|v| v.map(lattice_bits)), y.axis.map(|v| v.map(lattice_bits)));
+        assert_eq!(
+            (x.from.x, x.from.y, x.from.z, x.to.x, x.to.y, x.to.z),
+            (y.from.x, y.from.y, y.from.z, y.to.x, y.to.y, y.to.z)
+        );
+        assert_eq!(
+            x.axis.map(|v| v.map(lattice_bits)),
+            y.axis.map(|v| v.map(lattice_bits))
+        );
     }
 }
 
@@ -348,16 +413,36 @@ fn lattice_bits(v: f64) -> i64 {
 fn dome_flow_is_envelope_clean() {
     use camcraft_motion::stock_sim::envelope_scan;
     let facets = sphere_cap(20.0, std::f64::consts::FRAC_PI_4, 12, 96);
-    let t = flow5d(&facets, &finish(18.0, 20.0 * std::f64::consts::FRAC_1_SQRT_2 - 0.5), &AxisControl::default(), None)
-        .expect("dome flow");
+    let t = flow5d(
+        &facets,
+        &finish(18.0, 20.0 * std::f64::consts::FRAC_1_SQRT_2 - 0.5),
+        &AxisControl::default(),
+        None,
+    )
+    .expect("dome flow");
     let rep = envelope_scan(&facets, &t.moves, R, 0.05).expect("fixture-sized grid");
     let gate = 0.05 + rep.cell * rep.cell / (2.0 * R) + 1e-9;
-    assert!(rep.gouge_mm <= gate, "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate, "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate,
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate,
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
     // M13.9: the ridge flank law's spacing scallop answers to the gate
     // itself - the 0.156 it read before the march's skip-phase stride
     // ladder was runs the flow lines dropped between fold gaps.
-    assert!(rep.scallop_mm <= gate, "scallop {} mm at {:?} over the gate {gate}", rep.scallop_mm, rep.scallop_at);
+    assert!(
+        rep.scallop_mm <= gate,
+        "scallop {} mm at {:?} over the gate {gate}",
+        rep.scallop_mm,
+        rep.scallop_at
+    );
 }
 
 /// The spherical cap of the stage-B finishing tests, restated here
@@ -427,7 +512,12 @@ fn the_flow_pattern_walks_the_same_ground_as_the_five_axis_kind() {
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid)
         .flat_map(|m| m.segments3(1e-4))
-        .map(|(a, b)| (Point3::new(a.x, a.y, a.z + r), Point3::new(b.x, b.y, b.z + r)))
+        .map(|(a, b)| {
+            (
+                Point3::new(a.x, a.y, a.z + r),
+                Point3::new(b.x, b.y, b.z + r),
+            )
+        })
         .collect();
     let mut held = [0.0, 0.0, 1.0];
     for m in &five.moves {
@@ -437,18 +527,29 @@ fn the_flow_pattern_walks_the_same_ground_as_the_five_axis_kind() {
         if m.kind == MoveKind::Rapid {
             continue;
         }
-        let c = Point3::new(m.to.x + r * held[0], m.to.y + r * held[1], m.to.z + r * held[2]);
+        let c = Point3::new(
+            m.to.x + r * held[0],
+            m.to.y + r * held[1],
+            m.to.z + r * held[2],
+        );
         let off = plan
             .iter()
             .map(|(a, b)| {
                 let d = *b - *a;
                 let l2 = d.dot(d);
-                let t = if l2 > 0.0 { ((c - *a).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let t = if l2 > 0.0 {
+                    ((c - *a).dot(d) / l2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 let e = c - Point3::new(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t);
                 e.dot(e).sqrt()
             })
             .fold(f64::INFINITY, f64::min);
-        assert!(off < 1e-3, "the two doors walked different metal: {c:?} is {off} off");
+        assert!(
+            off < 1e-3,
+            "the two doors walked different metal: {c:?} is {off} off"
+        );
     }
     assert!(
         three.moves.iter().all(|m| m.axis.is_none()),
@@ -483,7 +584,10 @@ fn flow3d_lines_turn_with_the_grain_they_read() {
         }
     }
     assert!(total > 40, "only {total} body chords over a whole tube");
-    assert!(along * 10 > total * 9, "{along}/{total} body chords left the blade's direction");
+    assert!(
+        along * 10 > total * 9,
+        "{along}/{total} body chords left the blade's direction"
+    );
 }
 
 #[test]
@@ -518,14 +622,32 @@ fn two_runs_of_the_flow_pattern_speak_the_same_path() {
 fn dome_flow3d_is_envelope_clean() {
     use camcraft_motion::stock_sim::envelope_scan;
     let facets = sphere_cap(20.0, std::f64::consts::FRAC_PI_4, 12, 96);
-    let p = ball(&mut finish(18.0, 20.0 * std::f64::consts::FRAC_1_SQRT_2 - 0.5), FinishPattern::Flow);
+    let p = ball(
+        &mut finish(18.0, 20.0 * std::f64::consts::FRAC_1_SQRT_2 - 0.5),
+        FinishPattern::Flow,
+    );
     let t = flow3d(&facets, &p).expect("dome flow, upright");
     let rep = envelope_scan(&facets, &t.moves, R, 0.05).expect("fixture-sized grid");
     let gate = 0.05 + rep.cell * rep.cell / (2.0 * R) + 1e-9;
-    assert!(rep.gouge_mm <= gate, "gouged {} mm at {:?}", rep.gouge_mm, rep.at);
-    assert!(rep.rest_mm <= gate, "left {} mm of rest at {:?}", rep.rest_mm, rep.at);
+    assert!(
+        rep.gouge_mm <= gate,
+        "gouged {} mm at {:?}",
+        rep.gouge_mm,
+        rep.at
+    );
+    assert!(
+        rep.rest_mm <= gate,
+        "left {} mm of rest at {:?}",
+        rep.rest_mm,
+        rep.at
+    );
     // M13.9: the ridge flank law's spacing scallop answers to the gate
     // itself - the 0.156 it read before the march's skip-phase stride
     // ladder was runs the flow lines dropped between fold gaps.
-    assert!(rep.scallop_mm <= gate, "scallop {} mm at {:?} over the gate {gate}", rep.scallop_mm, rep.scallop_at);
+    assert!(
+        rep.scallop_mm <= gate,
+        "scallop {} mm at {:?} over the gate {gate}",
+        rep.scallop_mm,
+        rep.scallop_at
+    );
 }

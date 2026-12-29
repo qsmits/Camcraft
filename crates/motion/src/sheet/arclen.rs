@@ -42,10 +42,18 @@ impl<'a> ArcRing<'a> {
             return self.pts.first().copied().unwrap_or(Point2::new(0.0, 0.0));
         }
         let s = s.rem_euclid(self.len);
-        let i = self.cum.partition_point(|c| *c <= s).saturating_sub(1).min(n - 1);
+        let i = self
+            .cum
+            .partition_point(|c| *c <= s)
+            .saturating_sub(1)
+            .min(n - 1);
         let (a, b) = (self.pts[i], self.pts[(i + 1) % n]);
         let l = self.cum[i + 1] - self.cum[i];
-        let t = if l > 0.0 { ((s - self.cum[i]) / l).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if l > 0.0 {
+            ((s - self.cum[i]) / l).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y))
     }
 
@@ -82,7 +90,11 @@ impl<'a> ArcRing<'a> {
             let ((sa, pa), (sb, pb)) = (w[0], w[1]);
             let (dx, dy) = (pb.x - pa.x, pb.y - pa.y);
             let dd = dx * dx + dy * dy;
-            let t = if dd > 0.0 { (((p.x - pa.x) * dx + (p.y - pa.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if dd > 0.0 {
+                (((p.x - pa.x) * dx + (p.y - pa.y) * dy) / dd).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let d = dist(p, Point2::new(pa.x + t * dx, pa.y + t * dy));
             if d < best.1 {
                 best = (sa + t * (sb - sa), d);
@@ -98,7 +110,11 @@ impl<'a> ArcRing<'a> {
         let mut v: Vec<Point2> = if a <= b {
             self.between(a, b).into_iter().map(|(_, p)| p).collect()
         } else {
-            self.between(b, a).into_iter().rev().map(|(_, p)| p).collect()
+            self.between(b, a)
+                .into_iter()
+                .rev()
+                .map(|(_, p)| p)
+                .collect()
         };
         v.push(self.at(b));
         v

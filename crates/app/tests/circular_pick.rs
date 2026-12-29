@@ -12,7 +12,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::feature::{self, FaceKind};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -79,13 +81,29 @@ fn square(h: f64) -> impl Fn(f64) -> (f64, f64) {
 fn world_with(mesh: Mesh, c: Point2) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     history.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("part", mesh));
-    let at = Location { pos: Point3::new(c.x - 20.0, c.y - 20.0, 0.0), ..Location::default() };
+    let at = Location {
+        pos: Point3::new(c.x - 20.0, c.y - 20.0, 0.0),
+        ..Location::default()
+    };
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 8.0,
+            },
+            at,
+        )
+        .expect("stock"),
     );
     (world, history)
 }
@@ -115,7 +133,10 @@ fn circular(bottom: f64) -> OpParams {
 }
 
 fn pick(f: FeatureSel) -> SrcRef {
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: f }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: f,
+    }])
 }
 
 /// The closed top rim chain of the hole about `c`.
@@ -127,7 +148,9 @@ fn rim_chain(world: &World, c: Point2, r: f64) -> FeatureSel {
         .find(|ch| {
             let p = feature::chain_points(&f, ch);
             p.len() > 8
-                && p.iter().all(|q| ((q[0] - c.x).hypot(q[1] - c.y) - r).abs() < 1e-6 && (q[2] - 8.0).abs() < 1e-6)
+                && p.iter().all(|q| {
+                    ((q[0] - c.x).hypot(q[1] - c.y) - r).abs() < 1e-6 && (q[2] - 8.0).abs() < 1e-6
+                })
         })
         .map(|ch| ch.id)
         .expect("the bore's rim chain");
@@ -149,25 +172,61 @@ fn floor_face(world: &World, z: f64) -> FeatureSel {
 }
 
 fn op(src: SrcRef, params: OpParams) -> Operation {
-    Operation { tool: TOOL.into(), src, params, stamp: None, setup: None, area: Default::default(), coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None }
+    Operation {
+        tool: TOOL.into(),
+        src,
+        params,
+        stamp: None,
+        setup: None,
+        area: Default::default(),
+        coolant: Default::default(),
+        after: Default::default(),
+        suppressed: false,
+        spindle_rpm: None,
+    }
 }
 
-fn generated(world: &World, history: &mut History, name: &str, src: SrcRef, params: OpParams) -> Toolpath {
-    history.execute(world, CreateOperation::new(world, name, TOOL, src, params).expect("create"));
-    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
-    model::find_by_name(world, name).and_then(|e| model::toolpath_of(world, &e)).expect("generated").path
+fn generated(
+    world: &World,
+    history: &mut History,
+    name: &str,
+    src: SrcRef,
+    params: OpParams,
+) -> Toolpath {
+    history.execute(
+        world,
+        CreateOperation::new(world, name, TOOL, src, params).expect("create"),
+    );
+    history.execute(
+        world,
+        GenerateOperation::new(world, name).expect("generate"),
+    );
+    model::find_by_name(world, name)
+        .and_then(|e| model::toolpath_of(world, &e))
+        .expect("generated")
+        .path
 }
 
 /// Every feed move stands inside the ring at `rho` about `c`, and the
 /// outermost ring reaches it on both sides of the centre.
 fn rings_about(path: &Toolpath, c: Point2, rho: f64) {
-    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let feeds: Vec<_> = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .collect();
     assert!(!feeds.is_empty(), "rings were cut");
     let d = |m: &&camcraft_app::cl::Move| (m.to.x - c.x).hypot(m.to.y - c.y);
     let far = feeds.iter().map(d).fold(0.0f64, f64::max);
     assert!((far - rho).abs() < 1e-3, "outermost ring {far} vs {rho}");
-    assert!(feeds.iter().any(|m| m.to.x > c.x + rho - 1e-3), "ring reaches +x");
-    assert!(feeds.iter().any(|m| m.to.x < c.x - rho + 1e-3), "ring reaches -x");
+    assert!(
+        feeds.iter().any(|m| m.to.x > c.x + rho - 1e-3),
+        "ring reaches +x"
+    );
+    assert!(
+        feeds.iter().any(|m| m.to.x < c.x - rho + 1e-3),
+        "ring reaches -x"
+    );
 }
 
 #[test]
@@ -177,7 +236,10 @@ fn a_picked_bore_rim_centres_the_rings_on_the_bore() {
     let src = pick(rim_chain(&world, c, 10.0));
     let fit = operation::circular_fit_of(&world, &op(src.clone(), circular(1.0)));
     let (fc, fr) = fit.expect("a selection").expect("a circle");
-    assert!((fc.x - 10.0).abs() < 1e-6 && (fc.y - 5.0).abs() < 1e-6 && (fr - 10.0).abs() < 1e-6, "{fc:?} {fr}");
+    assert!(
+        (fc.x - 10.0).abs() < 1e-6 && (fc.y - 5.0).abs() < 1e-6 && (fr - 10.0).abs() < 1e-6,
+        "{fc:?} {fr}"
+    );
     let path = generated(&world, &mut history, "C1", src, circular(1.0));
     rings_about(&path, c, 10.0 - 3.0 - 0.5);
 }
@@ -200,8 +262,14 @@ fn a_picked_square_pocket_is_refused_by_name() {
         Ok((p, _)) => panic!("a square must be refused, got {} moves", p.moves.len()),
         Err(e) => e.to_string(),
     };
-    assert!(msg.contains("the selection is not a circle (deviation"), "{msg}");
-    assert!(msg.contains("clear the selection to use the typed centre and radius"), "{msg}");
+    assert!(
+        msg.contains("the selection is not a circle (deviation"),
+        "{msg}"
+    );
+    assert!(
+        msg.contains("clear the selection to use the typed centre and radius"),
+        "{msg}"
+    );
     let fit = operation::circular_fit_of(&world, &o).expect("a selection");
     assert!(fit.is_err(), "the page echoes the refusal");
 }
@@ -215,6 +283,11 @@ fn without_a_selection_the_typed_circle_rules_unchanged() {
     assert!(operation::circular_fit_of(&world, &o).is_none());
     let stock = generated(&world, &mut history, "C3", SrcRef::Stock, circular(1.0));
     rings_about(&stock, Point2::new(-3.0, 7.0), 12.0 - 3.0 - 0.5);
-    let direct = operation::generate(&world, &op(SrcRef::Stock, circular(1.0)), "").expect("typed").0;
-    assert_eq!(direct, stock, "the typed circle is the same path every time");
+    let direct = operation::generate(&world, &op(SrcRef::Stock, circular(1.0)), "")
+        .expect("typed")
+        .0;
+    assert_eq!(
+        direct, stock,
+        "the typed circle is the same path every time"
+    );
 }

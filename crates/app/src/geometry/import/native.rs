@@ -11,8 +11,9 @@ use std::path::Path;
 /// The extensions that cadmpeg's public description lists as inputs, in
 /// lower case. An import refuses each of them by name while it is not in
 /// [`QUALIFIED`]. `prt` is both NX and Creo: a container-only format.
-pub const KNOWN: &[&str] =
-    &["iges", "igs", "sldprt", "f3d", "fcstd", "ipt", "iam", "3dm", "catpart", "prt", "sat", "sab"];
+pub const KNOWN: &[&str] = &[
+    "iges", "igs", "sldprt", "f3d", "fcstd", "ipt", "iam", "3dm", "catpart", "prt", "sat", "sab",
+];
 
 /// The shared qualified-extension table, in lower case. It is empty until
 /// the format qualification (#1875) proves, with real files, that a format
@@ -56,7 +57,10 @@ pub fn route_in(table: &[&str], path: &Path) -> Route {
 /// The extension of `path` in lower case; empty when it has none.
 #[must_use]
 pub fn extension(path: &Path) -> String {
-    path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default()
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default()
 }
 
 /// The browser's refusal of a qualified native file (#1876): a browser
@@ -64,7 +68,9 @@ pub fn extension(path: &Path) -> String {
 /// export. `ext` is the file's extension in lower case.
 #[must_use]
 pub fn browser_refusal_text(ext: &str) -> String {
-    format!("Not available in the browser: importing .{ext} requires the desktop app with cadmpeg. Export to STEP first.")
+    format!(
+        "Not available in the browser: importing .{ext} requires the desktop app with cadmpeg. Export to STEP first."
+    )
 }
 
 /// [`browser_refusal_in`] over [`QUALIFIED`].

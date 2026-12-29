@@ -15,7 +15,10 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     };
     vec![IssueRow {
         level: Level::Failed,
-        cause: format!("Preferences not saved: {}. The next save tries again.", why.trim_end_matches('.')),
+        cause: format!(
+            "Preferences not saved: {}. The next save tries again.",
+            why.trim_end_matches('.')
+        ),
         fix: Fix::OpenSettings,
         op: None,
         say: Default::default(),

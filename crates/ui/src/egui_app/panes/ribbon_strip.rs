@@ -36,7 +36,12 @@ const ROW_TAIL: f32 = 4.5;
 /// above and below it.
 #[must_use]
 pub fn ribbon_panel_h(pal: &Tokens, folded: bool) -> f32 {
-    2.0 * RIBBON_GAP_Y + if folded { pal.ribbon_tab_h } else { kit::GROUP_HEIGHT }
+    2.0 * RIBBON_GAP_Y
+        + if folded {
+            pal.ribbon_tab_h
+        } else {
+            kit::GROUP_HEIGHT
+        }
 }
 
 /// The ribbon card inside the panel rect `panel`.
@@ -59,7 +64,13 @@ pub fn ribbon(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
         p.rect_filled(panel, 0.0, pal.viewport);
         let r = egui::CornerRadius::same(pal.radius_window);
         p.add(egui::Shape::Rect(card_shadow(pal).as_shape(rect, r)));
-        p.rect(rect, r, pal.ink, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+        p.rect(
+            rect,
+            r,
+            pal.ink,
+            egui::Stroke::new(1.0, pal.border),
+            egui::StrokeKind::Inside,
+        );
     }
     let base = ui.scope_id().with("ribbon");
     // #5499: S puts the focus in the command search (no text field typing).
@@ -83,7 +94,13 @@ pub fn ribbon(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
 /// 2.2 says the kit allows), and the other groups in the room left of it,
 /// each family with as many kinds as fit. One `RowDrawn` for both, so that
 /// the group menus and the tests see one row.
-fn rows(ui: &mut Ui, state: &mut State, (pal, icons, base): (&Tokens, Option<&IconSet>, egui::Id), body: Rect, facts: &RowFacts) -> RowDrawn {
+fn rows(
+    ui: &mut Ui,
+    state: &mut State,
+    (pal, icons, base): (&Tokens, Option<&IconSet>, egui::Id),
+    body: Rect,
+    facts: &RowFacts,
+) -> RowDrawn {
     let painter = ui.painter().clone();
     let run = run_group();
     let run_panel = kit::panel_width(&widths_of(&painter, &run));
@@ -91,11 +108,24 @@ fn rows(ui: &mut Ui, state: &mut State, (pal, icons, base): (&Tokens, Option<&Ic
     let split = (body.right() - run_w).max(body.left());
     let left = Rect::from_min_max(body.min, egui::pos2(split, body.bottom()));
     let right = Rect::from_min_max(egui::pos2(split, body.top()), body.max);
-    let setup_w = left_groups(facts, &[]).first().map_or(0.0, |g| kit::panel_width(&widths_of(&painter, g)) + kit::PANEL_GAP);
+    let setup_w = left_groups(facts, &[]).first().map_or(0.0, |g| {
+        kit::panel_width(&widths_of(&painter, g)) + kit::PANEL_GAP
+    });
     let counts = fitted(ui, &facts.families, left.width() - ROW_TAIL - setup_w);
-    let mut drawn = row(ui, state, pal, icons, base, left, &left_groups(facts, &counts));
+    let mut drawn = row(
+        ui,
+        state,
+        pal,
+        icons,
+        base,
+        left,
+        &left_groups(facts, &counts),
+    );
     ui.painter().line_segment(
-        [egui::pos2(split, body.top() + 4.0), egui::pos2(split, body.bottom() - 3.0)],
+        [
+            egui::pos2(split, body.top() + 4.0),
+            egui::pos2(split, body.bottom() - 3.0),
+        ],
         solidcraft_theme::Tokens::get().tertiary_border(pal.border),
     );
     let pinned = ui
@@ -104,7 +134,15 @@ fn rows(ui: &mut Ui, state: &mut State, (pal, icons, base): (&Tokens, Option<&Ic
             // so its own would stand beside the card's rim.
             let end = split + run_panel - 1.0;
             ui.set_clip_rect(ui.clip_rect().intersect(Rect::everything_left_of(end)));
-            row(ui, state, pal, icons, base, right, std::slice::from_ref(&run))
+            row(
+                ui,
+                state,
+                pal,
+                icons,
+                base,
+                right,
+                std::slice::from_ref(&run),
+            )
         })
         .inner;
     drawn.cells.extend(pinned.cells);
@@ -128,20 +166,43 @@ fn fitted(ui: &Ui, families: &[Family], room: f32) -> Vec<usize> {
     let key = egui::Id::unique("camcraft.ribbon.fit");
     let font = solidcraft_theme::Tokens::get().font_body;
     let scale = ui.ctx().pixels_per_point();
-    let same = |f: &Fitted| f.families == families && [f.room, f.font, f.scale].map(f32::to_bits) == [room, font, scale].map(f32::to_bits);
+    let same = |f: &Fitted| {
+        f.families == families
+            && [f.room, f.font, f.scale].map(f32::to_bits) == [room, font, scale].map(f32::to_bits)
+    };
     if let Some(f) = ui.data(|d| d.get_temp::<Fitted>(key)).filter(same) {
         return f.counts;
     }
     let p = ui.painter();
     let widths: Vec<FamilyWidths> = families
         .iter()
-        .map(|f| FamilyWidths { kinds: f.kinds.iter().map(|i| width_of(p, Cmd::Create(*i))).collect(), first: f.first })
+        .map(|f| FamilyWidths {
+            kinds: f
+                .kinds
+                .iter()
+                .map(|i| width_of(p, Cmd::Create(*i)))
+                .collect(),
+            first: f.first,
+        })
         .collect();
-    let more = families.first().map_or(0.0, |f| width_of(p, Cmd::More(f.section)));
+    let more = families
+        .first()
+        .map_or(0.0, |f| width_of(p, Cmd::More(f.section)));
     let counts = shown(&widths, more, room);
     #[cfg(test)]
     ui.data_mut(|d| *d.get_temp_mut_or_default::<u64>(egui::Id::unique(FITS_KEY)) += 1);
-    ui.data_mut(|d| d.insert_temp(key, Fitted { families: families.to_vec(), room, font, scale, counts: counts.clone() }));
+    ui.data_mut(|d| {
+        d.insert_temp(
+            key,
+            Fitted {
+                families: families.to_vec(),
+                room,
+                font,
+                scale,
+                counts: counts.clone(),
+            },
+        )
+    });
     counts
 }
 

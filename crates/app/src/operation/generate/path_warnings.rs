@@ -19,7 +19,11 @@ pub fn strategy_fallback(path: &Toolpath) -> Option<Warning> {
     if areas == 0 {
         return None;
     }
-    let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+    let at = path
+        .moves
+        .iter()
+        .position(|m| m.kind != crate::cl::MoveKind::Rapid)
+        .unwrap_or(0);
     let cause = if crate::machining2d::pass_start_fallbacks(&path.notes) == areas {
         crate::verify::FallbackCause::PassStart
     } else {
@@ -33,14 +37,20 @@ pub fn strategy_fallback(path: &Toolpath) -> Option<Warning> {
 /// `vcarve_op::carve` writes.
 #[must_use]
 fn carves_round_recess(path: &Toolpath) -> Option<Warning> {
-    let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+    let at = path
+        .moves
+        .iter()
+        .position(|m| m.kind != crate::cl::MoveKind::Rapid)
+        .unwrap_or(0);
     crate::machining2d::goes_round_recess(&path.notes).then_some(Warning::CarvesRoundRecess { at })
 }
 
 /// The warnings that only a note of the path carries: the rings fallback
 /// and the carve round a lower shape.
 pub(super) fn noted(path: &Toolpath) -> impl Iterator<Item = Warning> {
-    strategy_fallback(path).into_iter().chain(carves_round_recess(path))
+    strategy_fallback(path)
+        .into_iter()
+        .chain(carves_round_recess(path))
 }
 
 /// #3748: the start-side pass whose user selected a Helix, Ramp or Plunge
@@ -55,11 +65,22 @@ pub fn entry_not_recommended(path: &Toolpath) -> Option<Warning> {
     use crate::machining3d::Entry3D;
     let starts = [PassStart::Inside, PassStart::Outside];
     let kinds = [Entry3D::Helix, Entry3D::Ramp, Entry3D::Plunge];
-    let (entry, inside) = starts.iter().flat_map(|&s| kinds.iter().map(move |&k| (s, k))).find_map(|(s, k)| {
-        let note = entry_advice(s, k)?;
-        path.notes.iter().any(|n| n.contains(note)).then(|| advised(s, k)).flatten()
-    })?;
-    let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+    let (entry, inside) = starts
+        .iter()
+        .flat_map(|&s| kinds.iter().map(move |&k| (s, k)))
+        .find_map(|(s, k)| {
+            let note = entry_advice(s, k)?;
+            path.notes
+                .iter()
+                .any(|n| n.contains(note))
+                .then(|| advised(s, k))
+                .flatten()
+        })?;
+    let at = path
+        .moves
+        .iter()
+        .position(|m| m.kind != crate::cl::MoveKind::Rapid)
+        .unwrap_or(0);
     Some(Warning::EntryNotRecommended { at, entry, inside })
 }
 
@@ -71,7 +92,11 @@ pub fn entry_not_recommended(path: &Toolpath) -> Option<Warning> {
 #[must_use]
 pub fn cleanup_engagement_warning(path: &Toolpath) -> Option<Warning> {
     let (at, measured_deg, limit_deg) = crate::machining2d::cleanup_engagement_move(path)?;
-    Some(Warning::EngagementExceeded { at, measured_deg, limit_deg })
+    Some(Warning::EngagementExceeded {
+        at,
+        measured_deg,
+        limit_deg,
+    })
 }
 
 /// #5566: threading tool form carried into both the planner and the
@@ -80,10 +105,12 @@ pub fn cleanup_engagement_warning(path: &Toolpath) -> Option<Warning> {
 #[must_use]
 pub(super) fn thread_tool_form(tool: &crate::tools::Tool) -> crate::turning::ThreadToolForm {
     match tool.kind {
-        crate::tools::ToolKind::Groove => {
-            crate::turning::ThreadToolForm::GrooveBlade { corner_r: tool.corner_r }
-        }
-        _ => crate::turning::ThreadToolForm::VInsert { form_angle: tool.tip_angle },
+        crate::tools::ToolKind::Groove => crate::turning::ThreadToolForm::GrooveBlade {
+            corner_r: tool.corner_r,
+        },
+        _ => crate::turning::ThreadToolForm::VInsert {
+            form_angle: tool.tip_angle,
+        },
     }
 }
 
@@ -108,7 +135,11 @@ pub(super) fn thread_warnings(
     );
     out.extend(crate::turning::thread_hand_warnings(path, hand));
     if tool.kind == crate::tools::ToolKind::Groove {
-        let at = path.moves.iter().position(|m| m.kind != crate::cl::MoveKind::Rapid).unwrap_or(0);
+        let at = path
+            .moves
+            .iter()
+            .position(|m| m.kind != crate::cl::MoveKind::Rapid)
+            .unwrap_or(0);
         out.push(Warning::GrooveThreadPattern { at });
     }
     out

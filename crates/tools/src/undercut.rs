@@ -6,8 +6,8 @@
 //! `neck_r`. The solid is the head over `[0, head_top]` united with the
 //! neck cylinder from `height` up.
 
-use crate::spun::SpunPoint;
 pub use crate::fixture_geom::fixture_geom;
+use crate::spun::SpunPoint;
 use crate::tools::{Tool, ToolKind, add_pt, dome_radius};
 
 /// The head's shape above the tip.
@@ -43,7 +43,14 @@ impl DoveGeom {
         let h = 1.0_f64.hypot(cot);
         let s_tan = if c > 0.0 { c * (1.0 + cot / h) } else { 0.0 };
         let r_tan = if c > 0.0 { r - c + c / h } else { r };
-        Self { r, c, cot, h, s_tan, r_tan }
+        Self {
+            r,
+            c,
+            cot,
+            h,
+            s_tan,
+            r_tan,
+        }
     }
 
     fn rho(&self, s: f64) -> f64 {
@@ -74,7 +81,11 @@ impl DoveGeom {
         // Rationalize c - sqrt(c² - arc_offset²) to avoid overflow and cancellation.
         let drop = arc_offset * u / (1.0 + (1.0 - u * u).max(0.0).sqrt());
         let top = self.r - drop;
-        if offset < tangent { top.max(0.0) } else { top - (offset - tangent) * self.cot }
+        if offset < tangent {
+            top.max(0.0)
+        } else {
+            top - (offset - tangent) * self.cot
+        }
     }
 }
 
@@ -93,7 +104,10 @@ pub struct Undercut {
 /// Is `kind` one of the undercut cutter kinds?
 #[must_use]
 pub fn is_kind(kind: ToolKind) -> bool {
-    matches!(kind, ToolKind::TSlot | ToolKind::Keyseat | ToolKind::Dovetail | ToolKind::Lollipop)
+    matches!(
+        kind,
+        ToolKind::TSlot | ToolKind::Keyseat | ToolKind::Dovetail | ToolKind::Lollipop
+    )
 }
 
 impl Undercut {
@@ -110,9 +124,16 @@ impl Undercut {
                 corner_r: tool.corner_r,
             },
             ToolKind::Lollipop => Head::Ball,
-            _ => Head::Disc { corner_r: tool.corner_r },
+            _ => Head::Disc {
+                corner_r: tool.corner_r,
+            },
         };
-        Some(Self { r: tool.diameter * 0.5, height: tool.flute_len, neck_r: tool.shank_d * 0.5, head })
+        Some(Self {
+            r: tool.diameter * 0.5,
+            height: tool.flute_len,
+            neck_r: tool.shank_d * 0.5,
+            head,
+        })
     }
 
     /// The top of the head solid above the tip: the neck start, or the
@@ -178,30 +199,46 @@ pub(crate) fn refusal_with_corner_hold(tool: &Tool, allow_held_corner: bool) -> 
     }
     let (kind, d, sd, fl) = (tool.kind, tool.diameter, tool.shank_d, tool.flute_len);
     let (r, sr) = (d * 0.5, sd * 0.5);
-    if [d, sd, fl, tool.shank_len, tool.tip_angle, tool.corner_r].iter().any(|v| !v.is_finite()) {
+    if [d, sd, fl, tool.shank_len, tool.tip_angle, tool.corner_r]
+        .iter()
+        .any(|v| !v.is_finite())
+    {
         return Some(format!("a {kind}'s sizes must be finite numbers"));
     }
     if !(sd > 0.0 && sd < d) {
-        return Some(format!("a {kind}'s neck (shank diameter) {sd} mm must be over 0 and under its {d} mm head diameter"));
+        return Some(format!(
+            "a {kind}'s neck (shank diameter) {sd} mm must be over 0 and under its {d} mm head diameter"
+        ));
     }
     if fl <= 0.0 {
-        return Some(format!("a {kind}'s head height (flute length) {fl} mm must be over 0"));
+        return Some(format!(
+            "a {kind}'s head height (flute length) {fl} mm must be over 0"
+        ));
     }
     if tool.shank_len <= 0.0 {
-        return Some(format!("a {kind}'s neck length (shank length) {} mm must be over 0", tool.shank_len));
+        return Some(format!(
+            "a {kind}'s neck length (shank length) {} mm must be over 0",
+            tool.shank_len
+        ));
     }
     match kind {
         ToolKind::Dovetail => {
             let a = tool.tip_angle;
             if !(a > 0.0 && a < 90.0) {
-                return Some(format!("a dovetail cutter's flank angle {a} degrees must be over 0 and under 90"));
+                return Some(format!(
+                    "a dovetail cutter's flank angle {a} degrees must be over 0 and under 90"
+                ));
             }
             let c = tool.corner_r;
             if c < 0.0 {
-                return Some(format!("a dovetail cutter's corner radius {c} mm must not be negative"));
+                return Some(format!(
+                    "a dovetail cutter's corner radius {c} mm must not be negative"
+                ));
             }
             if !allow_held_corner && c > r {
-                return Some(format!("a dovetail cutter's corner radius {c} mm cannot exceed half its {d} mm head diameter"));
+                return Some(format!(
+                    "a dovetail cutter's corner radius {c} mm cannot exceed half its {d} mm head diameter"
+                ));
             }
             let g = DoveGeom::new(r, 1.0 / a.to_radians().tan(), c);
             if !allow_held_corner && c > 0.0 && g.s_tan > fl + NECK_MEETS {
@@ -242,7 +279,8 @@ pub(crate) fn refusal_with_corner_hold(tool: &Tool, allow_held_corner: bool) -> 
             if tool.shank_len < d - fl {
                 return Some(format!(
                     "a lollipop cutter's neck length (shank length) {} mm must be at least {} mm so flute + shank reaches the {d} mm ball top",
-                    tool.shank_len, d - fl
+                    tool.shank_len,
+                    d - fl
                 ));
             }
             None
@@ -314,7 +352,9 @@ pub(crate) fn head_outline(tool: &Tool, p: &mut Vec<(f64, f64)>) -> f64 {
         let low = zc.min(2.0 * r);
         let top = meet.min(neck_top).max(low);
         let steps = 24u32;
-        let mut zs: Vec<f64> = (1..=steps).map(|i| top * f64::from(i) / f64::from(steps)).collect();
+        let mut zs: Vec<f64> = (1..=steps)
+            .map(|i| top * f64::from(i) / f64::from(steps))
+            .collect();
         if r < top {
             zs.push(r);
         }
@@ -325,9 +365,19 @@ pub(crate) fn head_outline(tool: &Tool, p: &mut Vec<(f64, f64)>) -> f64 {
         }
         return top;
     }
-    let cr = if tool.corner_r.is_finite() { tool.corner_r.clamp(0.0, r) } else { 0.0 };
+    let cr = if tool.corner_r.is_finite() {
+        tool.corner_r.clamp(0.0, r)
+    } else {
+        0.0
+    };
     let tan = tool.tip_angle.to_radians().tan();
-    if cr > 0.0 && tool.tip_angle.is_finite() && tool.tip_angle > 0.0 && tool.tip_angle < 90.0 && tan.is_finite() && tan > 0.0 {
+    if cr > 0.0
+        && tool.tip_angle.is_finite()
+        && tool.tip_angle > 0.0
+        && tool.tip_angle < 90.0
+        && tan.is_finite()
+        && tan > 0.0
+    {
         let g = DoveGeom::new(r, 1.0 / tan, cr);
         let arc_end = g.s_tan.min(zc);
         if cr.hypot(cr) >= crate::spun::MIN_SEGMENT {
@@ -349,11 +399,19 @@ pub(crate) fn head_outline(tool: &Tool, p: &mut Vec<(f64, f64)>) -> f64 {
                 push_arc(p, -std::f64::consts::FRAC_PI_2, 0.0);
                 add_pt(p, cr, r);
                 push_arc(p, 0.0, alpha_end);
-                let end_r = if zc >= g.s_tan { g.r_tan } else { g.rho(arc_end) };
+                let end_r = if zc >= g.s_tan {
+                    g.r_tan
+                } else {
+                    g.rho(arc_end)
+                };
                 add_pt(p, arc_end, end_r.clamp(0.0, r));
             } else {
                 push_arc(p, -std::f64::consts::FRAC_PI_2, alpha_end);
-                let end_r = if (arc_end - cr).abs() <= 1e-12 { r } else { g.rho(arc_end) };
+                let end_r = if (arc_end - cr).abs() <= 1e-12 {
+                    r
+                } else {
+                    g.rho(arc_end)
+                };
                 add_pt(p, arc_end, end_r.clamp(0.0, r));
             }
         }
@@ -363,7 +421,11 @@ pub(crate) fn head_outline(tool: &Tool, p: &mut Vec<(f64, f64)>) -> f64 {
         return zc;
     }
     add_pt(p, 0.0, r);
-    let top = if tan.is_finite() && tan > 0.0 { (r - zc / tan).clamp(0.0, r) } else { r };
+    let top = if tan.is_finite() && tan > 0.0 {
+        (r - zc / tan).clamp(0.0, r)
+    } else {
+        r
+    };
     add_pt(p, zc, top);
     zc
 }
@@ -389,7 +451,11 @@ pub(crate) fn dovetail_meridian_points(tool: &Tool, r: f64, fl: f64) -> Vec<Spun
         p.push(line(g.s_tan, g.r_tan));
         p.push(line(fl, g.flank_rho(fl).max(0.0)));
     } else {
-        let top = if fl >= g.s_tan { g.flank_rho(fl) } else { g.rho(fl) };
+        let top = if fl >= g.s_tan {
+            g.flank_rho(fl)
+        } else {
+            g.rho(fl)
+        };
         p.push(line(fl, top.max(0.0)));
     }
     p

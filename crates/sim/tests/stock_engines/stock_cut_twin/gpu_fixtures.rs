@@ -18,9 +18,12 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
     let twin = run_twin(&work, &meta).expect("the twin cuts");
     let h = |v: f32| format!("{:08x}", v.to_bits());
     // FNV-1a over the twin layer's bits, in slot order
-    let fnv = twin.iter().flat_map(|v| v.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
-        (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
+    let fnv = twin
+        .iter()
+        .flat_map(|v| v.to_bits().to_le_bytes())
+        .fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
+            (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
     let mut s = format!(
         "# {name}: the f32 cut twin (#2626) on the block and {what}\n\
          # of crates/sim/tests/stock_engines/stock_cut_twin/gpu_fixtures.rs, for the GPU kernel parity of #2627.\n\
@@ -31,7 +34,11 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
          # t: slot step from the last t line, f64 reference (texels off the floor).\n"
     );
     let [dx, dy, dz] = meta.dims;
-    s += &format!("grid {dx} {dy} {dz} {} {}\n", h(meta.cell as f32), h(meta.cap as f32));
+    s += &format!(
+        "grid {dx} {dy} {dz} {} {}\n",
+        h(meta.cell as f32),
+        h(meta.cap as f32)
+    );
     for it in &items {
         let t = &it.tile;
         let v3 = |p: [f32; 3]| format!("{} {} {}", h(p[0]), h(p[1]), h(p[2]));
@@ -61,7 +68,10 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
         // #2628: a turning item then carries its hull count and vertices
         if t.kind == KIND_LATHE {
             s.pop();
-            let verts: Vec<String> = t.hull[..t.hull_n as usize].iter().map(|v| format!("{} {}", h(v[0]), h(v[1]))).collect();
+            let verts: Vec<String> = t.hull[..t.hull_n as usize]
+                .iter()
+                .map(|v| format!("{} {}", h(v[0]), h(v[1])))
+                .collect();
             s += &format!(" {} {}\n", t.hull_n, verts.join(" "));
         }
     }
@@ -91,36 +101,109 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
     for (tool, name, moves, what) in [
         (BALL, "cut_twin_ball_2627", &lines, "the first three moves"),
         (FLAT, "cut_twin_flat_2627", &lines, "the first three moves"),
-        (BALL, "cut_twin_ball_arc_2628", &arcs, "the four XY arcs of arc_program"),
-        (FLAT, "cut_twin_flat_arc_2628", &arcs, "the four XY arcs of arc_program"),
+        (
+            BALL,
+            "cut_twin_ball_arc_2628",
+            &arcs,
+            "the four XY arcs of arc_program",
+        ),
+        (
+            FLAT,
+            "cut_twin_flat_arc_2628",
+            &arcs,
+            "the four XY arcs of arc_program",
+        ),
         // #2628: the other tools on the same three lines (the bull's
         // level and plunge closed forms and its ramp's golden section)
-        (TAPER, "cut_twin_taper_2628", &lines, "the first three moves"),
-        (DRILL, "cut_twin_drill_2628", &lines, "the first three moves"),
+        (
+            TAPER,
+            "cut_twin_taper_2628",
+            &lines,
+            "the first three moves",
+        ),
+        (
+            DRILL,
+            "cut_twin_drill_2628",
+            &lines,
+            "the first three moves",
+        ),
         (BULL, "cut_twin_bull_2628", &lines, "the first three moves"),
-        (SHANKED, "cut_twin_shanked_2628", &lines, "the first three moves"),
+        (
+            SHANKED,
+            "cut_twin_shanked_2628",
+            &lines,
+            "the first three moves",
+        ),
         // #2628 S4: tilted poses - the general profile, the flat's and
         // the bull's golden section off +Z, the shank along the axis
-        (FLAT, "cut_twin_flat_tilted_2628", &tilted, "the first three moves of tilted_program"),
-        (BULL, "cut_twin_bull_tilted_2628", &tilted, "the first three moves of tilted_program"),
-        (SHANKED, "cut_twin_shanked_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        (
+            FLAT,
+            "cut_twin_flat_tilted_2628",
+            &tilted,
+            "the first three moves of tilted_program",
+        ),
+        (
+            BULL,
+            "cut_twin_bull_tilted_2628",
+            &tilted,
+            "the first three moves of tilted_program",
+        ),
+        (
+            SHANKED,
+            "cut_twin_shanked_tilted_2628",
+            &tilted,
+            "the first three moves of tilted_program",
+        ),
         // #2628: the dovetail head, rounded and sharp (golden section on
         // every move, the corner arc and the narrowing flank)
-        (super::undercut::DOVE, "cut_twin_dove_2628", &lines, "the first three moves"),
-        (super::undercut::DOVE_SHARP, "cut_twin_dove_sharp_2628", &lines, "the first three moves"),
+        (
+            super::undercut::DOVE,
+            "cut_twin_dove_2628",
+            &lines,
+            "the first three moves",
+        ),
+        (
+            super::undercut::DOVE_SHARP,
+            "cut_twin_dove_sharp_2628",
+            &lines,
+            "the first three moves",
+        ),
         // #2628: turning on the +X spindle - the nose's bare chord, a
         // blade's and a thread's swept hull
-        (lathe::tool(lathe::NOSE), "cut_twin_lathe_nose_2628", &turning, "the three feeds of lathe::turning"),
-        (lathe::tool(lathe::BLADE), "cut_twin_lathe_blade_2628", &turning, "the three feeds of lathe::turning"),
-        (lathe::tool(lathe::THREAD), "cut_twin_lathe_thread_2628", &turning, "the three feeds of lathe::turning"),
+        (
+            lathe::tool(lathe::NOSE),
+            "cut_twin_lathe_nose_2628",
+            &turning,
+            "the three feeds of lathe::turning",
+        ),
+        (
+            lathe::tool(lathe::BLADE),
+            "cut_twin_lathe_blade_2628",
+            &turning,
+            "the three feeds of lathe::turning",
+        ),
+        (
+            lathe::tool(lathe::THREAD),
+            "cut_twin_lathe_thread_2628",
+            &turning,
+            "the three feeds of lathe::turning",
+        ),
     ] {
-        let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+        let path = format!(
+            "{}/../gpu/tests/fixtures/{name}.txt",
+            env!("CARGO_MANIFEST_DIR")
+        );
         let text = gpu_fixture(tool, name, moves, what);
         if std::env::var("CAMCRAFT_BLESS").is_ok_and(|v| v == "1") {
             std::fs::write(&path, &text).expect("write the fixture");
             continue;
         }
-        let have = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
-        assert!(have == text, "{path} is stale or missing; CAMCRAFT_BLESS=1 writes it again");
+        let have = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        assert!(
+            have == text,
+            "{path} is stale or missing; CAMCRAFT_BLESS=1 writes it again"
+        );
     }
 }

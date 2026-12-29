@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::super::links::metadata::{self, Expect};
-use super::super::{validate_layout, CatalogCase};
-use super::{check, lines, FILE};
+use super::super::{CatalogCase, validate_layout};
+use super::{FILE, check, lines};
 
 struct Scratch(PathBuf);
 
@@ -25,7 +25,10 @@ fn write(path: &Path, text: &str) {
 /// A built case `2d/sample` with `expect`, its project and no program.
 fn case(tag: &str, expect: &str) -> (Scratch, CatalogCase) {
     let dir = std::env::temp_dir()
-        .join(format!("xtask-catalog-refusal-{tag}-{}", std::process::id()))
+        .join(format!(
+            "xtask-catalog-refusal-{tag}-{}",
+            std::process::id()
+        ))
         .join("2d/sample");
     let _ = fs::remove_dir_all(&dir);
     write(&dir.join("model/sample.obj"), "v 0 0 0\n");
@@ -36,8 +39,16 @@ fn case(tag: &str, expect: &str) -> (Scratch, CatalogCase) {
         &dir.join("case.toml"),
         &format!("kinds = [\"Drill\"]\nmachine = \"3-axis mill\"\nexpect = \"{expect}\"\n"),
     );
-    let root = dir.parent().and_then(Path::parent).expect("scratch root").to_path_buf();
-    let case = CatalogCase { family: "2d".into(), name: "sample".into(), dir };
+    let root = dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("scratch root")
+        .to_path_buf();
+    let case = CatalogCase {
+        family: "2d".into(),
+        name: "sample".into(),
+        dir,
+    };
     (Scratch(root), case)
 }
 
@@ -47,7 +58,10 @@ fn catalog_expect_takes_post_or_refusal_only() {
     assert!(metadata::parse(&text("post")).is_ok());
     assert!(metadata::parse(&text("refusal")).is_ok());
     let err = metadata::parse(&text("Drill the holes")).expect_err("free text must refuse");
-    assert!(err.contains("expect") && err.contains("refusal"), "got: {err}");
+    assert!(
+        err.contains("expect") && err.contains("refusal"),
+        "got: {err}"
+    );
     let (_tmp, c) = case("expect-of", "refusal");
     assert_eq!(metadata::expect_of(&c.dir), Ok(Expect::Refusal));
 }

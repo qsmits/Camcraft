@@ -53,7 +53,7 @@ use super::retip::radial_at;
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::TOUCH;
-use super::rotary_lead::{add, half_circle, scale, RotaryLead};
+use super::rotary_lead::{RotaryLead, add, half_circle, scale};
 
 #[path = "rotary_lead_posed_column.rs"]
 mod column;
@@ -80,7 +80,15 @@ const UP: [f64; 3] = [0.0, 0.0, 1.0];
 /// (0: none) and the tool the stack laws judge (its shank and holder
 /// bands) and `tol` the chord tolerance of the circles. `kind` names the
 /// notes. A radius or a stock to leave that does not read is refused.
-pub fn rotary_lead_posed(path: Toolpath, facets: &[Triangle], ax: &Axis, tool: (f64, f64, &Cutter), lead: RotaryLead, tol: f64, kind: &'static str) -> Result<Toolpath, GenError> {
+pub fn rotary_lead_posed(
+    path: Toolpath,
+    facets: &[Triangle],
+    ax: &Axis,
+    tool: (f64, f64, &Cutter),
+    lead: RotaryLead,
+    tol: f64,
+    kind: &'static str,
+) -> Result<Toolpath, GenError> {
     rotary_lead_posed_avoiding(path, (facets, None), ax, tool, lead, tol, kind)
 }
 
@@ -105,15 +113,35 @@ pub fn rotary_lead_posed_avoiding(
             "{kind}: the tangential lead needs a ball radius above 0 mm and a stock to leave of 0 or more mm, not {r} and {s}"
         )));
     }
-    if path.moves.iter().any(|m| m.arc.is_some()) || !path.cycles.is_empty() || !path.comps.is_empty() {
+    if path.moves.iter().any(|m| m.arc.is_some())
+        || !path.cycles.is_empty()
+        || !path.comps.is_empty()
+    {
         path.notes.push(format!(
             "{kind}: no tangential lead is written - the path holds arcs, cycles or compensated spans that the lead does not read"
         ));
         return Ok(path);
     }
     let bx = boxes(facets);
-    let grown = if s > 0.0 { format!(" (the ball read grown by the {s:.3} mm stock to leave)") } else { String::new() };
-    let mut p = Plan { ax, r, g: r + s, grown, cutter, avoid, radius, tol, model: (facets, &bx), kind, said: Vec::new(), written: (0, 0) };
+    let grown = if s > 0.0 {
+        format!(" (the ball read grown by the {s:.3} mm stock to leave)")
+    } else {
+        String::new()
+    };
+    let mut p = Plan {
+        ax,
+        r,
+        g: r + s,
+        grown,
+        cutter,
+        avoid,
+        radius,
+        tol,
+        model: (facets, &bx),
+        kind,
+        said: Vec::new(),
+        written: (0, 0),
+    };
     let ms = std::mem::take(&mut path.moves);
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let mut pass = 0usize;
@@ -129,8 +157,18 @@ pub fn rotary_lead_posed_avoiding(
                     let tips: Vec<Point3> = pts.iter().map(|&c| tip(c, pose, r)).collect();
                     let cut = next.and_then(|n| n.feed);
                     for (j, &t) in tips.iter().enumerate() {
-                        let (k, feed) = if j == 0 { (MoveKind::Plunge, m.feed) } else { (MoveKind::Feed, cut) };
-                        push(&mut out, Move { axis: Some(pose), ..Move::new(k, t, t, feed) });
+                        let (k, feed) = if j == 0 {
+                            (MoveKind::Plunge, m.feed)
+                        } else {
+                            (MoveKind::Feed, cut)
+                        };
+                        push(
+                            &mut out,
+                            Move {
+                                axis: Some(pose),
+                                ..Move::new(k, t, t, feed)
+                            },
+                        );
                     }
                     continue;
                 }
@@ -144,7 +182,13 @@ pub fn rotary_lead_posed_avoiding(
                     p.written.1 += 1;
                     for &c in &pts {
                         let t = tip(c, pose, r);
-                        push(&mut out, Move { axis: Some(pose), ..Move::new(MoveKind::Feed, t, t, m.feed) });
+                        push(
+                            &mut out,
+                            Move {
+                                axis: Some(pose),
+                                ..Move::new(MoveKind::Feed, t, t, m.feed)
+                            },
+                        );
                     }
                 }
                 Err(why) => p.refused(pass, "out", "lift", &why),
@@ -219,7 +263,9 @@ impl Plan<'_> {
     /// Whether the move from centre `low` out to centre `high` runs along
     /// the station radial at `low`, outward.
     fn radial(&self, low: Point3, high: Point3) -> bool {
-        let Some(n) = radial_at(self.ax, low) else { return false };
+        let Some(n) = radial_at(self.ax, low) else {
+            return false;
+        };
         let d = high - low;
         let l = d.dot(d).sqrt();
         let along = d.dot(pt(n));
@@ -247,10 +293,21 @@ impl Plan<'_> {
     /// starts with `ms[i + 1]`: its ball centres (the first is where the
     /// plunge stops, the last the pass start) and the pose held.
     fn lead_in(&self, ms: &[Move], i: usize) -> Result<(Vec<Point3>, [f64; 3]), String> {
-        let (above, plunge, first) = (&ms[i - 1], &ms[i], ms.get(i + 1).ok_or("the pass holds no cut move")?);
-        let (top, join, c1) = (centre(above, self.r), centre(plunge, self.r), centre(first, self.r));
+        let (above, plunge, first) = (
+            &ms[i - 1],
+            &ms[i],
+            ms.get(i + 1).ok_or("the pass holds no cut move")?,
+        );
+        let (top, join, c1) = (
+            centre(above, self.r),
+            centre(plunge, self.r),
+            centre(first, self.r),
+        );
         // A radial feed retract after a one-move pass is a link, not a station.
-        let c2 = ms.get(i + 2).filter(|m| m.kind == MoveKind::Feed && !self.is_retract(ms, i + 2)).map(|m| centre(m, self.r));
+        let c2 = ms
+            .get(i + 2)
+            .filter(|m| m.kind == MoveKind::Feed && !self.is_retract(ms, i + 2))
+            .map(|m| centre(m, self.r));
         if !self.radial(join, top) {
             return Err("the plunge does not run along the station radial".into());
         }
@@ -263,7 +320,12 @@ impl Plan<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         self.prove(&chain, join)?;
         self.column(&chain, top, join)?;
-        items::clear(self.avoid, above, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), None)?;
+        items::clear(
+            self.avoid,
+            above,
+            pts.iter().map(|&q| (tip(q, pose, self.r), pose)),
+            None,
+        )?;
         Ok((pts, pose))
     }
 
@@ -271,7 +333,9 @@ impl Plan<'_> {
     /// a cut feed followed by a radial feed retract and a rapid, or by the
     /// radial exit rapid.
     fn is_cut_end(&self, ms: &[Move], i: usize) -> bool {
-        let (Some(m), Some(lift)) = (ms.get(i), ms.get(i + 1)) else { return false };
+        let (Some(m), Some(lift)) = (ms.get(i), ms.get(i + 1)) else {
+            return false;
+        };
         if m.kind != MoveKind::Feed || i == 0 {
             return false;
         }
@@ -295,14 +359,26 @@ impl Plan<'_> {
     /// `ms[i + 1]`: its ball centres (the join not listed) and the pose.
     fn lead_out(&self, ms: &[Move], i: usize) -> Result<(Vec<Point3>, [f64; 3]), String> {
         let (last, lift) = (&ms[i], ms.get(i + 1).ok_or("the pass is not lifted")?);
-        let (prev, join, top) = (centre(&ms[i - 1], self.r), centre(last, self.r), centre(lift, self.r));
-        let prev2 = (i >= 2 && ms[i - 1].kind == MoveKind::Feed).then(|| centre(&ms[i - 2], self.r));
+        let (prev, join, top) = (
+            centre(&ms[i - 1], self.r),
+            centre(last, self.r),
+            centre(lift, self.r),
+        );
+        let prev2 =
+            (i >= 2 && ms[i - 1].kind == MoveKind::Feed).then(|| centre(&ms[i - 2], self.r));
         if !self.radial(join, top) {
             return Err("the lift does not run along the station radial".into());
         }
         let pose = last.axis.ok_or("the pass states no pose at its end")?;
         let n = radial_at(self.ax, join).ok_or("the pass end stands on the axis line")?;
-        let pts = half_circle(join, scale(tangent(join, prev, prev2), -1.0), n, self.radius, self.tol, false)?;
+        let pts = half_circle(
+            join,
+            scale(tangent(join, prev, prev2), -1.0),
+            n,
+            self.radius,
+            self.tol,
+            false,
+        )?;
         self.fits(&pts, top)?;
         let mut chain = Vec::with_capacity(pts.len() + 2);
         chain.push((join, pose));
@@ -310,7 +386,12 @@ impl Plan<'_> {
         chain.push((top, pose_of(lift)));
         self.prove(&chain, join)?;
         self.column(&chain, top, join)?;
-        items::clear(self.avoid, last, pts.iter().map(|&q| (tip(q, pose, self.r), pose)), Some(lift))?;
+        items::clear(
+            self.avoid,
+            last,
+            pts.iter().map(|&q| (tip(q, pose, self.r), pose)),
+            Some(lift),
+        )?;
         Ok((pts, pose))
     }
 
@@ -335,7 +416,8 @@ impl Plan<'_> {
             if got.is_nan() || got < need {
                 return Err(format!(
                     "its swept ball comes {:.4} mm from the part, inside the {r:.3} mm ball radius - it would gouge{}",
-                    got.max(0.0), self.grown
+                    got.max(0.0),
+                    self.grown
                 ));
             }
         }

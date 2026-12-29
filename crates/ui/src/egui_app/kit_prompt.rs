@@ -18,8 +18,8 @@
 //!
 //! Provenance: our own glue over the kit's public `Confirm`; no vendor material.
 
-use egui::{Id, Ui};
 use crate::state::State;
+use egui::{Id, Ui};
 use solidcraft_ui_kit::{Action, Confirm, Tone};
 
 /// The answers of a prompt: the primary (rightmost), the optional secondary
@@ -75,27 +75,43 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
         Prompt::CutRecipe => false,
         Prompt::LiveApproval => state.live_approval.pending().is_some(),
-        Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
-        Prompt::ToolLibraryToolDelete => state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_some() || v.shelf.unused.is_some()),
-        Prompt::FixtureLibrary => matches!(
-            state.fixture_lib.as_ref(),
-            Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()
-        ) || matches!(
-            state.fixture_lib.as_ref(),
-            Some(crate::state::FixtureLibDialog::Insert(d)) if d.confirm_delete.is_some()
-        ),
+        Prompt::ToolLibraryDelete => state
+            .tool_library
+            .as_ref()
+            .is_some_and(|v| v.components.delete_ask.is_some()),
+        Prompt::ToolLibraryToolDelete => state
+            .tool_library
+            .as_ref()
+            .is_some_and(|v| v.tool_delete_ask.is_some() || v.shelf.unused.is_some()),
+        Prompt::FixtureLibrary => {
+            matches!(
+                state.fixture_lib.as_ref(),
+                Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()
+            ) || matches!(
+                state.fixture_lib.as_ref(),
+                Some(crate::state::FixtureLibDialog::Insert(d)) if d.confirm_delete.is_some()
+            )
+        }
     }
 }
 
 /// True when `me` is the topmost active prompt: only that one takes keys.
 pub(crate) fn takes_keys(state: &State, me: Prompt) -> bool {
-    ORDER.iter().rev().find(|p| active(state, **p)).is_none_or(|top| *top == me)
+    ORDER
+        .iter()
+        .rev()
+        .find(|p| active(state, **p))
+        .is_none_or(|top| *top == me)
 }
 
 /// True when a prompt that the shell draws over `me` is open: `me` would be
 /// buried and could not take its answer (#7033).
 pub(crate) fn covered(state: &State, me: Prompt) -> bool {
-    ORDER.iter().skip_while(|p| **p != me).skip(1).any(|p| active(state, *p))
+    ORDER
+        .iter()
+        .skip_while(|p| **p != me)
+        .skip(1)
+        .any(|p| active(state, *p))
 }
 
 /// The title of the topmost open prompt, for the status line of a scene key
@@ -143,9 +159,10 @@ pub(crate) fn ask(
         })
     };
     let enter_pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter));
-    let mut confirm = Confirm::new(id, icon, title)
-        .tone(tone)
-        .actions(labels.ok, labels.cancel, labels.left);
+    let mut confirm =
+        Confirm::new(id, icon, title)
+            .tone(tone)
+            .actions(labels.ok, labels.cancel, labels.left);
     if labels.left.is_some() {
         confirm = confirm.secondary_left();
     }
@@ -154,7 +171,11 @@ pub(crate) fn ask(
         ctx.input_mut(|i| i.events.extend(held));
     }
     // No default answer: the kit's Enter answer is dropped, a click is not.
-    let action = if keys && enter_pressed && action == Action::Ok { Action::None } else { action };
+    let action = if keys && enter_pressed && action == Action::Ok {
+        Action::None
+    } else {
+        action
+    };
     if !keys {
         return None;
     }

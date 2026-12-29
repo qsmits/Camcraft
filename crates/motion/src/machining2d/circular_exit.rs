@@ -34,9 +34,12 @@ pub(super) fn refusal(p: &CircularParams) -> Option<String> {
         }
     };
     if p.vault {
-        return Some("a vault Circular takes no lead-out yet - its rings are cut one by one".into());
+        return Some(
+            "a vault Circular takes no lead-out yet - its rings are cut one by one".into(),
+        );
     }
-    (!(length.is_finite() && length > 0.0)).then(|| "a Circular's lead-out must have a finite, positive length".into())
+    (!(length.is_finite() && length > 0.0))
+        .then(|| "a Circular's lead-out must have a finite, positive length".into())
 }
 
 /// The level's rapid-to-feed switch height, as its way down reads it
@@ -45,7 +48,11 @@ pub(super) fn refusal(p: &CircularParams) -> Option<String> {
 /// the way down began to feed.
 fn switch_z(m: &Motion) -> f64 {
     let a = &m.links.approach;
-    let h = if a.plunge_height.is_finite() && a.plunge_height > 0.0 { a.plunge_height } else { 0.0 };
+    let h = if a.plunge_height.is_finite() && a.plunge_height > 0.0 {
+        a.plunge_height
+    } else {
+        0.0
+    };
     match a.feed_start.rapid_stop(h, m.top_z, m.hop_z) {
         Ok(Some(z)) if z.is_finite() => z,
         _ => m.hop_z.max(m.top_z),
@@ -61,7 +68,15 @@ fn switch_z(m: &Motion) -> f64 {
 /// Returns the fed lift held back by `lift: false` in a ring with no room
 /// (the height and the feed): the level link that cannot stay down after
 /// all feeds it before it lifts (`fed_retract::feed_up`, #6797).
-pub(super) fn leave(b: &mut PathBuilder, p: &CircularParams, length: f64, rc: f64, z: f64, m: &Motion, lift: bool) -> Option<(f64, f64)> {
+pub(super) fn leave(
+    b: &mut PathBuilder,
+    p: &CircularParams,
+    length: f64,
+    rc: f64,
+    z: f64,
+    m: &Motion,
+    lift: bool,
+) -> Option<(f64, f64)> {
     let at = b.at();
     let (dx, dy) = (at.x - p.center.x, at.y - p.center.y);
     let rho = dx.hypot(dy);
@@ -73,7 +88,8 @@ pub(super) fn leave(b: &mut PathBuilder, p: &CircularParams, length: f64, rc: f6
             "Circular: no room to lead out of the ring of radius {rho:.3} (the lead-out is {length:.3} long) - the tool feeds straight up out of its cut"
         ));
         let hz = switch_z(m);
-        let up = (hz.is_finite() && hz > at.z + TOL).then(|| (hz, m.links.approach.plunge(m.plunge_feed)));
+        let up = (hz.is_finite() && hz > at.z + TOL)
+            .then(|| (hz, m.links.approach.plunge(m.plunge_feed)));
         if !lift {
             return up;
         }
@@ -82,6 +98,10 @@ pub(super) fn leave(b: &mut PathBuilder, p: &CircularParams, length: f64, rc: f6
         }
         return None;
     }
-    b.push(MoveKind::Feed, Point3::new(at.x - dx / rho * length, at.y - dy / rho * length, z), Some(m.feed));
+    b.push(
+        MoveKind::Feed,
+        Point3::new(at.x - dx / rho * length, at.y - dy / rho * length, z),
+        Some(m.feed),
+    );
     None
 }

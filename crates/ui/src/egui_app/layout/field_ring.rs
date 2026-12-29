@@ -55,12 +55,30 @@ pub fn begin(ui: &Ui) {
     // modifier state may already read the Shift as released.
     let (tab, shift, enter) = ui.input(|i| {
         let tab = i.events.iter().find_map(|e| match e {
-            egui::Event::Key { key: Key::Tab, pressed: true, modifiers, .. } => Some(modifiers.shift),
+            egui::Event::Key {
+                key: Key::Tab,
+                pressed: true,
+                modifiers,
+                ..
+            } => Some(modifiers.shift),
             _ => None,
         });
-        (tab.is_some(), tab.unwrap_or(false), i.key_pressed(Key::Enter))
+        (
+            tab.is_some(),
+            tab.unwrap_or(false),
+            i.key_pressed(Key::Enter),
+        )
     });
-    with(ui.ctx(), |r| *r = Ring { open: true, was, tab, shift, enter, ..Ring::default() });
+    with(ui.ctx(), |r| {
+        *r = Ring {
+            open: true,
+            was,
+            tab,
+            shift,
+            enter,
+            ..Ring::default()
+        }
+    });
 }
 
 /// Register a value field drawn inside the open ring. Outside the pane
@@ -104,7 +122,13 @@ pub fn in_group<R>(ui: &mut Ui, group: Id, add: impl FnOnce(&mut Ui) -> R) -> R 
 pub fn finish(ui: &Ui) {
     let (fields, was, tab, shift, enter) = with(ui.ctx(), |r| {
         r.open = false;
-        (std::mem::take(&mut r.fields), r.was, r.tab, r.shift, r.enter)
+        (
+            std::mem::take(&mut r.fields),
+            r.was,
+            r.tab,
+            r.shift,
+            r.enter,
+        )
     });
     if let Some(to) = target(&fields, was, tab, shift, enter) {
         with(ui.ctx(), |r| r.pending = Some(to));
@@ -113,16 +137,29 @@ pub fn finish(ui: &Ui) {
 }
 
 /// The field the keys move to from `was`, if any: the pure rule.
-fn target(fields: &[(Id, Option<Id>)], was: Option<Id>, tab: bool, shift: bool, enter: bool) -> Option<Id> {
+fn target(
+    fields: &[(Id, Option<Id>)],
+    was: Option<Id>,
+    tab: bool,
+    shift: bool,
+    enter: bool,
+) -> Option<Id> {
     let at = fields.iter().position(|(id, _)| Some(*id) == was)?;
     let n = fields.len();
     if tab {
-        let to = if shift { (at + n - 1) % n } else { (at + 1) % n };
+        let to = if shift {
+            (at + n - 1) % n
+        } else {
+            (at + 1) % n
+        };
         return (to != at).then(|| fields[to].0);
     }
     if enter {
         let group = fields[at].1;
-        return fields.get(at + 1).filter(|(_, g)| *g == group).map(|(id, _)| *id);
+        return fields
+            .get(at + 1)
+            .filter(|(_, g)| *g == group)
+            .map(|(id, _)| *id);
     }
     None
 }
@@ -133,31 +170,73 @@ mod tests {
 
     fn ring() -> Vec<(Id, Option<Id>)> {
         let (a, b) = (Some(Id::unique("A")), Some(Id::unique("B")));
-        vec![(Id::unique(1), a), (Id::unique(2), a), (Id::unique(3), b), (Id::unique(4), b)]
+        vec![
+            (Id::unique(1), a),
+            (Id::unique(2), a),
+            (Id::unique(3), b),
+            (Id::unique(4), b),
+        ]
     }
 
     #[test]
     fn tab_and_shift_tab_walk_the_ring_and_wrap() {
         let f = ring();
-        assert_eq!(target(&f, Some(Id::unique(2)), true, false, false), Some(Id::unique(3)), "Tab crosses into the next group");
-        assert_eq!(target(&f, Some(Id::unique(4)), true, false, false), Some(Id::unique(1)), "Tab wraps");
-        assert_eq!(target(&f, Some(Id::unique(3)), true, true, false), Some(Id::unique(2)), "Shift+Tab goes back");
-        assert_eq!(target(&f, Some(Id::unique(1)), true, true, false), Some(Id::unique(4)), "Shift+Tab wraps");
+        assert_eq!(
+            target(&f, Some(Id::unique(2)), true, false, false),
+            Some(Id::unique(3)),
+            "Tab crosses into the next group"
+        );
+        assert_eq!(
+            target(&f, Some(Id::unique(4)), true, false, false),
+            Some(Id::unique(1)),
+            "Tab wraps"
+        );
+        assert_eq!(
+            target(&f, Some(Id::unique(3)), true, true, false),
+            Some(Id::unique(2)),
+            "Shift+Tab goes back"
+        );
+        assert_eq!(
+            target(&f, Some(Id::unique(1)), true, true, false),
+            Some(Id::unique(4)),
+            "Shift+Tab wraps"
+        );
     }
 
     #[test]
     fn enter_moves_within_the_group_only() {
         let f = ring();
-        assert_eq!(target(&f, Some(Id::unique(1)), false, false, true), Some(Id::unique(2)));
-        assert_eq!(target(&f, Some(Id::unique(2)), false, false, true), None, "the group's last field keeps egui's commit");
+        assert_eq!(
+            target(&f, Some(Id::unique(1)), false, false, true),
+            Some(Id::unique(2))
+        );
+        assert_eq!(
+            target(&f, Some(Id::unique(2)), false, false, true),
+            None,
+            "the group's last field keeps egui's commit"
+        );
     }
 
     #[test]
     fn a_focus_outside_the_ring_or_no_key_moves_nothing() {
         let f = ring();
-        assert_eq!(target(&f, Some(Id::unique(9)), true, false, false), None, "a combo or a button keeps egui's order");
+        assert_eq!(
+            target(&f, Some(Id::unique(9)), true, false, false),
+            None,
+            "a combo or a button keeps egui's order"
+        );
         assert_eq!(target(&f, None, true, false, false), None);
         assert_eq!(target(&f, Some(Id::unique(1)), false, false, false), None);
-        assert_eq!(target(&[(Id::unique(1), None)], Some(Id::unique(1)), true, false, false), None, "one field: nowhere to go");
+        assert_eq!(
+            target(
+                &[(Id::unique(1), None)],
+                Some(Id::unique(1)),
+                true,
+                false,
+                false
+            ),
+            None,
+            "one field: nowhere to go"
+        );
     }
 }

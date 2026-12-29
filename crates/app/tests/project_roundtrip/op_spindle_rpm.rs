@@ -18,45 +18,87 @@ use flecs_ecs::prelude::World;
 fn with_face(spindle_rpm: Option<f64>) -> World {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 10.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 10.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
+    );
     let params = seed_params(OpType::Face.ordinal());
     h.execute(
         &world,
-        CreateOperation::with_spindle_rpm(&world, "F1", "EM-0400-2FL", SrcRef::Stock, params, spindle_rpm, false)
-            .expect("create"),
+        CreateOperation::with_spindle_rpm(
+            &world,
+            "F1",
+            "EM-0400-2FL",
+            SrcRef::Stock,
+            params,
+            spindle_rpm,
+            false,
+        )
+        .expect("create"),
     );
     world
 }
 
 fn version(text: &str) -> u64 {
-    serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].as_u64().expect("version")
+    serde_json::from_str::<serde_json::Value>(text).expect("json")["version"]
+        .as_u64()
+        .expect("version")
 }
 
 fn op_rpm(world: &World) -> Option<f64> {
     let e = model::find_by_name(world, "F1").expect("op");
-    model::operation_of(world, &e).expect("operation").spindle_rpm
+    model::operation_of(world, &e)
+        .expect("operation")
+        .spindle_rpm
 }
 
 #[test]
 fn op_spindle_rpm_round_trips_and_steps_the_version() {
     let world = with_face(Some(5400.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(OP_SPINDLE_RPM_PROJECT_VERSION), "override steps the file version");
+    assert_eq!(
+        version(&text),
+        u64::from(OP_SPINDLE_RPM_PROJECT_VERSION),
+        "override steps the file version"
+    );
     let back = new_world();
     project::open(&back, &text).expect("open");
     assert_eq!(op_rpm(&back), Some(5400.0));
-    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    assert_eq!(
+        project::save_text(&back).expect("save again"),
+        text,
+        "byte-identical round trip"
+    );
 }
 
 #[test]
 fn an_operation_without_spindle_rpm_keeps_its_version_and_keys() {
     let world = with_face(None);
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(PROJECT_VERSION), "no override, no version step");
-    assert!(!text.contains("spindle_rpm"), "no spindle_rpm key written when blank: {text}");
+    assert_eq!(
+        version(&text),
+        u64::from(PROJECT_VERSION),
+        "no override, no version step"
+    );
+    assert!(
+        !text.contains("spindle_rpm"),
+        "no spindle_rpm key written when blank: {text}"
+    );
     let back = new_world();
     project::open(&back, &text).expect("open");
     assert_eq!(op_rpm(&back), None);
@@ -87,7 +129,11 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 101);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), 101, "a file with an override never says a version that an older reader accepts");
+    assert_eq!(
+        version(&text),
+        101,
+        "a file with an override never says a version that an older reader accepts"
+    );
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();
@@ -104,27 +150,71 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
 fn floor_stock_and_an_override_save_as_v101_and_clearing_the_override_returns_to_v98() {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 40.0,
+            dy: 40.0,
+            dz: 10.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
+    );
     let mut params = seed_params(OpType::Pocket.ordinal());
     if let OpParams::Pocket { floor_stock, .. } = &mut params {
         *floor_stock = 0.5;
     }
-    let create = CreateOperation::with_spindle_rpm(&world, "F1", "EM-0400-2FL", SrcRef::Stock, params, Some(4800.0), false);
+    let create = CreateOperation::with_spindle_rpm(
+        &world,
+        "F1",
+        "EM-0400-2FL",
+        SrcRef::Stock,
+        params,
+        Some(4800.0),
+        false,
+    );
     h.execute(&world, create.expect("create"));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above floor stock");
+    assert_eq!(
+        version(&text),
+        u64::from(OP_SPINDLE_RPM_PROJECT_VERSION),
+        "the override steps above floor stock"
+    );
     let back = new_world();
     project::open(&back, &text).expect("open");
     assert_eq!(op_rpm(&back), Some(4800.0));
     let e = model::find_by_name(&back, "F1").expect("op");
-    assert_eq!(model::operation_of(&back, &e).expect("operation").params.floor_stock(), Some(0.5));
-    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
-    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
+    assert_eq!(
+        model::operation_of(&back, &e)
+            .expect("operation")
+            .params
+            .floor_stock(),
+        Some(0.5)
+    );
+    assert_eq!(
+        project::save_text(&back).expect("save again"),
+        text,
+        "byte-identical round trip"
+    );
+    h.execute(
+        &world,
+        EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"),
+    );
     let cleared = project::save_text(&world).expect("save cleared");
-    assert_eq!(version(&cleared), u64::from(project::FLOOR_STOCK_PROJECT_VERSION), "floor stock alone is v98");
+    assert_eq!(
+        version(&cleared),
+        u64::from(project::FLOOR_STOCK_PROJECT_VERSION),
+        "floor stock alone is v98"
+    );
 }
 
 /// #6132 and #5172: a document work offset (v99) and an override say v101,
@@ -135,16 +225,31 @@ fn a_document_work_offset_and_an_override_save_as_v101_and_clearing_the_override
     let world = with_face(Some(5000.0));
     camcraft_app::setup::set_document_work_offset(&world, Some(1));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), u64::from(OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above v99");
+    assert_eq!(
+        version(&text),
+        u64::from(OP_SPINDLE_RPM_PROJECT_VERSION),
+        "the override steps above v99"
+    );
     let back = new_world();
     project::open(&back, &text).expect("open v101");
     assert_eq!(op_rpm(&back), Some(5000.0));
     assert_eq!(camcraft_app::setup::document_work_offset(&back), Some(1));
-    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    assert_eq!(
+        project::save_text(&back).expect("save again"),
+        text,
+        "byte-identical round trip"
+    );
     let mut h = History::default();
-    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
+    h.execute(
+        &world,
+        EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"),
+    );
     let cleared = project::save_text(&world).expect("save cleared");
-    assert_eq!(version(&cleared), u64::from(project::DOC_WORK_OFFSET_PROJECT_VERSION), "the work offset alone is v99");
+    assert_eq!(
+        version(&cleared),
+        u64::from(project::DOC_WORK_OFFSET_PROJECT_VERSION),
+        "the work offset alone is v99"
+    );
     let v99 = new_world();
     project::open(&v99, &cleared).expect("open v99");
     assert_eq!(camcraft_app::setup::document_work_offset(&v99), Some(1));
@@ -177,7 +282,10 @@ fn a_downgraded_op_spindle_rpm_file_keeps_its_override_and_restores_the_barrier(
     project::open(&back, &doc.to_string()).expect("current reader keeps spindle_rpm");
     assert_eq!(op_rpm(&back), Some(6100.0));
     let saved = project::save_text(&back).expect("save restored");
-    assert!(version(&saved) > u64::from(PROJECT_VERSION), "spindle_rpm restores the barrier");
+    assert!(
+        version(&saved) > u64::from(PROJECT_VERSION),
+        "spindle_rpm restores the barrier"
+    );
 }
 
 #[test]
@@ -186,14 +294,20 @@ fn corrupt_op_spindle_rpm_is_refused() {
     let text = project::save_text(&world).expect("save");
     let bad = text.replace("5400.0", "-50.0");
     assert!(
-        matches!(project::open(&new_world(), &bad), Err(project::ProjectError::Corrupt(_))),
+        matches!(
+            project::open(&new_world(), &bad),
+            Err(project::ProjectError::Corrupt(_))
+        ),
         "negative spindle_rpm must be refused as Corrupt"
     );
     let mut h = History::default();
     let e = model::find_by_name(&world, "F1").expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
     assert!(matches!(op.params, OpParams::Face { .. }));
-    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
+    h.execute(
+        &world,
+        EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"),
+    );
     assert_eq!(op_rpm(&world), None);
 }
 
@@ -204,13 +318,40 @@ fn corrupt_op_spindle_rpm_is_refused() {
 fn project_load_refuses_spindle_rpm_on_a_tapping_operation() {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 10.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 10.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("stock"));
-    let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("tap");
-    h.execute(&world, AddTool::new(&world, "TAP-M6", tap).expect("tap tool"));
+    let tap = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TAP-M6")
+        .map(|(_, t)| t)
+        .expect("tap");
+    h.execute(
+        &world,
+        AddTool::new(&world, "TAP-M6", tap).expect("tap tool"),
+    );
     let params = seed_params(OpType::Drill.ordinal());
-    assert!(matches!(params, OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. }), "the seed is the Auto cycle");
-    h.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M6", SrcRef::Stock, params).expect("tap op"));
+    assert!(
+        matches!(
+            params,
+            OpParams::Drill {
+                cycle: camcraft_app::drilling::CycleChoice::Auto,
+                ..
+            }
+        ),
+        "the seed is the Auto cycle"
+    );
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Tap1", "TAP-M6", SrcRef::Stock, params).expect("tap op"),
+    );
     let text = project::save_text(&world).expect("save");
     project::open(&new_world(), &text).expect("a tap without an override loads");
 
@@ -226,9 +367,16 @@ fn project_load_refuses_spindle_rpm_on_a_tapping_operation() {
     assert!(patched, "the tap operation must be in the saved json");
     match project::open(&new_world(), &doc.to_string()) {
         Err(project::ProjectError::Corrupt(why)) => {
-            assert!(why.contains("Tap1") && why.contains("a tapping cycle feeds at the tool's pitch x rpm"), "{why}");
+            assert!(
+                why.contains("Tap1")
+                    && why.contains("a tapping cycle feeds at the tool's pitch x rpm"),
+                "{why}"
+            );
         }
-        other => panic!("a tap with spindle_rpm must be refused as Corrupt, got {:?}", other.map(|_| ())),
+        other => panic!(
+            "a tap with spindle_rpm must be refused as Corrupt, got {:?}",
+            other.map(|_| ())
+        ),
     }
 }
 
@@ -238,14 +386,30 @@ fn project_load_refuses_spindle_rpm_on_non_spindle_op_or_tool() {
     // tool kinds turn no spindle -> project load must refuse `spindle_rpm`.
     let probe_world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(&probe_world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 10.0 }, Location::default());
+    let stock = SetStock::new(
+        &probe_world,
+        StockShape::Box {
+            dx: 60.0,
+            dy: 50.0,
+            dz: 10.0,
+        },
+        Location::default(),
+    );
     h.execute(&probe_world, stock.expect("stock"));
-    let probe = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").map(|(_, t)| t).expect("probe");
-    h.execute(&probe_world, AddTool::new(&probe_world, "PRB-0400", probe).expect("probe tool"));
+    let probe = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "PRB-0400")
+        .map(|(_, t)| t)
+        .expect("probe");
+    h.execute(
+        &probe_world,
+        AddTool::new(&probe_world, "PRB-0400", probe).expect("probe tool"),
+    );
     let probe_params = seed_params(OpType::Probe.ordinal());
     h.execute(
         &probe_world,
-        CreateOperation::new(&probe_world, "P1", "PRB-0400", SrcRef::Stock, probe_params).expect("probe op"),
+        CreateOperation::new(&probe_world, "P1", "PRB-0400", SrcRef::Stock, probe_params)
+            .expect("probe op"),
     );
     let text = project::save_text(&probe_world).expect("save probe");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
@@ -257,9 +421,15 @@ fn project_load_refuses_spindle_rpm_on_non_spindle_op_or_tool() {
             patched_op = true;
         }
     }
-    assert!(patched_op, "probe operation entity must exist in saved json");
     assert!(
-        matches!(project::open(&new_world(), &doc.to_string()), Err(project::ProjectError::Corrupt(_))),
+        patched_op,
+        "probe operation entity must exist in saved json"
+    );
+    assert!(
+        matches!(
+            project::open(&new_world(), &doc.to_string()),
+            Err(project::ProjectError::Corrupt(_))
+        ),
         "Probe op with spindle_rpm in project file must be refused as Corrupt"
     );
 
@@ -277,7 +447,10 @@ fn project_load_refuses_spindle_rpm_on_non_spindle_op_or_tool() {
     }
     assert!(patched_tool, "tool entity must exist in saved json");
     assert!(
-        matches!(project::open(&new_world(), &mill_doc.to_string()), Err(project::ProjectError::Corrupt(_))),
+        matches!(
+            project::open(&new_world(), &mill_doc.to_string()),
+            Err(project::ProjectError::Corrupt(_))
+        ),
         "operation with spindle_rpm and non-spindle tool in project file must be refused as Corrupt"
     );
 }

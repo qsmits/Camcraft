@@ -5,11 +5,11 @@ use super::*;
 
 use crate::commands::{AddTool, History, ImportModel, SetStock};
 use crate::geometry::{Point3, cube};
-use crate::stock::StockShape;
 use crate::links::Links;
 use crate::machining2d::{AdaptiveMethod, PocketStrategy};
 use crate::machining3d::Entry3D;
 use crate::operation::Height;
+use crate::stock::StockShape;
 use crate::tools::catalog;
 
 const TOOL: &str = "EM-1000-4FL";
@@ -25,9 +25,34 @@ pub(super) fn skip_salt() -> bool {
 fn world() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 20.0))));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 32.0, dy: 32.0, dz: 22.0 }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-15.0, -15.0, 0.0),
+                Point3::new(15.0, 15.0, 20.0),
+            ),
+        ),
+    );
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 32.0,
+                dy: 32.0,
+                dz: 22.0,
+            },
+            Default::default(),
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }

@@ -24,6 +24,8 @@
 //! its module name, so `turning_bore::x` names the same test as before.
 
 mod common;
+#[path = "turning/final_picks.rs"]
+mod final_picks;
 #[path = "turning/axial_rapids.rs"]
 mod turning_axial_rapids;
 #[path = "turning/blade.rs"]
@@ -40,12 +42,8 @@ mod turning_contour_stock;
 mod turning_face_approach;
 #[path = "turning/face_seed.rs"]
 mod turning_face_seed;
-#[path = "turning/new_op_source.rs"]
-mod turning_new_op_source;
 #[path = "turning/form.rs"]
 mod turning_form;
-#[path = "turning/final_picks.rs"]
-mod final_picks;
 #[path = "turning/haas_lathe_dry_run.rs"]
 mod turning_haas_lathe_dry_run;
 #[path = "turning/hidden_floor.rs"]
@@ -56,6 +54,8 @@ mod turning_holder;
 mod turning_holder_steel;
 #[path = "turning/insert_zone.rs"]
 mod turning_insert_zone;
+#[path = "turning/new_op_source.rs"]
+mod turning_new_op_source;
 #[path = "turning/profile.rs"]
 mod turning_profile;
 #[path = "turning/stock_approach.rs"]
@@ -85,7 +85,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::schema::{Location, Toolpath};
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -106,7 +106,11 @@ fn add_tool(world: &World, history: &mut History, name: &str) {
 fn box_stock(world: &World, history: &mut History, d: f64) {
     let cmd = SetStock::new(
         world,
-        camcraft_app::stock::StockShape::Box { dx: d, dy: d, dz: d },
+        camcraft_app::stock::StockShape::Box {
+            dx: d,
+            dy: d,
+            dz: d,
+        },
         Location::default(),
     );
     history.execute(world, cmd.expect("box stock"));
@@ -130,12 +134,24 @@ fn bar_mesh() -> Mesh {
         Point3::new(r * th.cos(), r * th.sin(), z)
     };
     let mut facets = Vec::new();
-    for seg in [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)]
-        .windows(2)
+    for seg in [
+        (0.0, -16.0),
+        (6.0, -16.0),
+        (6.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 16.0),
+        (0.0, 16.0),
+    ]
+    .windows(2)
     {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            let (a1, a2, b1, b2) = (
+                v(j, ra, za),
+                v(j + 1, ra, za),
+                v(j, rb, zb),
+                v(j + 1, rb, zb),
+            );
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -197,32 +213,57 @@ fn the_family_door_names_both_sides() {
     // say what is turning work and what to mount. The ribbon's
     // darkening is a courtesy; this door is the law.
     let (world, mut history) = bar_world();
-    let Err(err) =
-        CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("bar".into()), facing_params(14.0))
-    else {
+    let Err(err) = CreateOperation::new(
+        &world,
+        "F1",
+        "TN-1600-0R8",
+        SrcRef::Entity("bar".into()),
+        facing_params(14.0),
+    ) else {
         panic!("a turning op on a mill document must refuse");
     };
     let msg = err.to_string();
     assert!(msg.contains("turning") && msg.contains("lathe"), "{msg}");
     assert!(msg.contains("Facing"), "{msg}");
     // #1291: no machine is mounted, so the words say so - never "a mill".
-    assert!(msg.contains("the setup has no machine mounted - mount a lathe (or a mill-turn) first"), "{msg}");
+    assert!(
+        msg.contains("the setup has no machine mounted - mount a lathe (or a mill-turn) first"),
+        "{msg}"
+    );
     assert!(!msg.contains("is a mill"), "{msg}");
-    assert!(model::find_by_name(&world, "F1").is_none(), "a refusal creates nothing");
+    assert!(
+        model::find_by_name(&world, "F1").is_none(),
+        "a refusal creates nothing"
+    );
     // The lathe mount opens it - through the command, so the history
     // owns the change and undo shuts the door again.
     mount(&world, &mut history, "lathe");
     assert!(
-        CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("bar".into()), facing_params(14.0))
-            .is_ok(),
+        CreateOperation::new(
+            &world,
+            "F1",
+            "TN-1600-0R8",
+            SrcRef::Entity("bar".into()),
+            facing_params(14.0)
+        )
+        .is_ok(),
         "the mounted lathe admits its own family"
     );
     assert!(history.undo(&world), "the create rides the history");
     assert!(history.undo(&world), "and so does the mount");
-    assert_eq!(camcraft_app::machine::kind_of(&world), camcraft_app::machine::Kind::Mill);
+    assert_eq!(
+        camcraft_app::machine::kind_of(&world),
+        camcraft_app::machine::Kind::Mill
+    );
     assert!(
-        CreateOperation::new(&world, "F2", "TN-1600-0R8", SrcRef::Entity("bar".into()), facing_params(14.0))
-            .is_err(),
+        CreateOperation::new(
+            &world,
+            "F2",
+            "TN-1600-0R8",
+            SrcRef::Entity("bar".into()),
+            facing_params(14.0)
+        )
+        .is_err(),
         "undoing the mount shuts the turning door again"
     );
 }
@@ -255,14 +296,16 @@ fn a_lathe_shuts_the_mill_door_and_a_millturn_opens_both() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
         picks: Default::default(),
     };
-    let Err(err) = CreateOperation::new(&world, "C1", "EM-0400-2FL", SrcRef::Stock, contour.clone())
+    let Err(err) =
+        CreateOperation::new(&world, "C1", "EM-0400-2FL", SrcRef::Stock, contour.clone())
     else {
         panic!("a mill op on a lathe document must refuse");
     };
@@ -312,23 +355,43 @@ fn a_facing_pass_set_generates_and_verifies_clean() {
         )
         .expect("create"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "F1").expect("generate"));
-    assert_eq!(status(&world, "F1"), OpStatus::Ok, "the envelope verdict came back inside the gate");
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "F1").expect("generate"),
+    );
+    assert_eq!(
+        status(&world, "F1"),
+        OpStatus::Ok,
+        "the envelope verdict came back inside the gate"
+    );
     let t = cache(&world, "F1").expect("cached").path;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     let mut ends = 0usize;
     for m in &t.moves {
         if m.kind == camcraft_app::cl::MoveKind::Feed && rho(m.to) < 1e-9 {
             ends += 1;
-            assert!(rho(m.from) >= 5.8 - 1e-9, "a pass that started inside the skin: {:?}", m.from);
+            assert!(
+                rho(m.from) >= 5.8 - 1e-9,
+                "a pass that started inside the skin: {:?}",
+                m.from
+            );
         }
         for q in [m.from, m.to] {
-            assert!(q.z >= 14.0 + 0.8 - 1e-9 && q.z <= 25.0 + 0.8 + 1e-9, "a CL point off the ladder: {q:?}");
+            assert!(
+                q.z >= 14.0 + 0.8 - 1e-9 && q.z <= 25.0 + 0.8 + 1e-9,
+                "a CL point off the ladder: {q:?}"
+            );
         }
     }
-    assert_eq!(ends, 5, "the 14..16 ladder is five stations of infeed at 0.5");
+    assert_eq!(
+        ends, 5,
+        "the 14..16 ladder is five stations of infeed at 0.5"
+    );
     let last = t.moves.last().expect("a path has an end");
-    assert!(last.kind == camcraft_app::cl::MoveKind::Rapid && last.to.z > 25.0, "the program ends home above the rapids plane: {last:?}");
+    assert!(
+        last.kind == camcraft_app::cl::MoveKind::Rapid && last.to.z > 25.0,
+        "the program ends home above the rapids plane: {last:?}"
+    );
 }
 
 #[test]
@@ -351,18 +414,34 @@ fn the_facing_seed_faces_the_bar() {
     assert_eq!(stepdown, 0.5, "the mill fold's 5.0 must not be carried");
     history.execute(
         &world,
-        CreateOperation::new(&world, "S1", "TN-1600-0R8", SrcRef::Entity("bar".into()), params)
-            .expect("create from the seed"),
+        CreateOperation::new(
+            &world,
+            "S1",
+            "TN-1600-0R8",
+            SrcRef::Entity("bar".into()),
+            params,
+        )
+        .expect("create from the seed"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
-    assert_eq!(status(&world, "S1"), OpStatus::Ok, "the seed's own numbers stand");
+    history.execute(
+        &world,
+        GenerateOperation::new(&world, "S1").expect("generate"),
+    );
+    assert_eq!(
+        status(&world, "S1"),
+        OpStatus::Ok,
+        "the seed's own numbers stand"
+    );
     // The facing plane is the part's top (z 16): no CL point sinks
     // below its tangency, so the seed faces only the stock above.
     let t = cache(&world, "S1").expect("cached").path;
     assert!(!t.moves.is_empty(), "the stock above the part is faced");
     for m in &t.moves {
         for q in [m.from, m.to] {
-            assert!(q.z >= 16.0 + 0.8 - 1e-9, "a CL point inside the part: {q:?}");
+            assert!(
+                q.z >= 16.0 + 0.8 - 1e-9,
+                "a CL point inside the part: {q:?}"
+            );
         }
     }
 }
@@ -376,12 +455,22 @@ fn facing_refuses_a_mill_tool_by_name() {
     let (world, mut history) = bar_world();
     mount(&world, &mut history, "lathe");
     add_tool(&world, &mut history, "EM-0400-2FL");
-    common::create_past_the_tool_law(&world, &mut history, "F1", "EM-0400-2FL", SrcRef::Entity("bar".into()), facing_params(14.0));
+    common::create_past_the_tool_law(
+        &world,
+        &mut history,
+        "F1",
+        "EM-0400-2FL",
+        SrcRef::Entity("bar".into()),
+        facing_params(14.0),
+    );
     let Err(err) = common::generate_past_the_tool_law(&world, "F1") else {
         panic!("a flat nose cannot face a lathe");
     };
     let msg = err.to_string();
-    assert!(msg.contains("turning insert") && msg.contains("EM-0400-2FL"), "{msg}");
+    assert!(
+        msg.contains("turning insert") && msg.contains("EM-0400-2FL"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -390,11 +479,18 @@ fn a_mounted_mill_refusal_names_the_mill() {
     // named, and the mount that opens the door is the same as before.
     let (world, mut history) = bar_world();
     mount(&world, &mut history, "mill");
-    let Err(err) =
-        CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("bar".into()), facing_params(14.0))
-    else {
+    let Err(err) = CreateOperation::new(
+        &world,
+        "F1",
+        "TN-1600-0R8",
+        SrcRef::Entity("bar".into()),
+        facing_params(14.0),
+    ) else {
         panic!("a turning op on a mounted mill must refuse");
     };
     let msg = err.to_string();
-    assert!(msg.contains("the setup's machine is a mill - mount a lathe (or a mill-turn) first"), "{msg}");
+    assert!(
+        msg.contains("the setup's machine is a mill - mount a lathe (or a mill-turn) first"),
+        "{msg}"
+    );
 }

@@ -65,17 +65,40 @@ pub fn first_traverse_low(
     if !start.z.is_finite() {
         return None;
     }
-    let fixture_top = steel.iter().map(|b| box_top(b, &z_of)).filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+    let fixture_top = steel
+        .iter()
+        .map(|b| box_top(b, &z_of))
+        .filter(|z| z.is_finite())
+        .fold(f64::NEG_INFINITY, f64::max);
     verdict(start.z, stock_top, fixture_top, z_tol)
 }
 
 /// One verdict over the two tops: the higher one names the cause.
 fn verdict(height: f64, stock_top: f64, fixture_top: f64, z_tol: f64) -> Option<Warning> {
-    let stock_top = if stock_top.is_finite() { stock_top } else { f64::NEG_INFINITY };
-    let fixture_top = if fixture_top.is_finite() { fixture_top } else { f64::NEG_INFINITY };
-    let (top, fixture) = if fixture_top > stock_top { (fixture_top, true) } else { (stock_top, false) };
-    (height.is_finite() && top.is_finite() && height < top - z_tol)
-        .then_some(Warning::FirstTraverseLow { at: 0, height_mm: height, top_mm: top, fixture, tilted: false })
+    let stock_top = if stock_top.is_finite() {
+        stock_top
+    } else {
+        f64::NEG_INFINITY
+    };
+    let fixture_top = if fixture_top.is_finite() {
+        fixture_top
+    } else {
+        f64::NEG_INFINITY
+    };
+    let (top, fixture) = if fixture_top > stock_top {
+        (fixture_top, true)
+    } else {
+        (stock_top, false)
+    };
+    (height.is_finite() && top.is_finite() && height < top - z_tol).then_some(
+        Warning::FirstTraverseLow {
+            at: 0,
+            height_mm: height,
+            top_mm: top,
+            fixture,
+            tilted: false,
+        },
+    )
 }
 
 /// The unit of `v`, or `None` when it has no finite direction.
@@ -99,7 +122,11 @@ pub fn swept_top(q: Point3, ax: &RotaryAxis) -> f64 {
     let d = unit(ax.dir).unwrap_or([0.0, 0.0, 1.0]);
     let w = [q.x - ax.origin.x, q.y - ax.origin.y, q.z - ax.origin.z];
     let along = dot(w, d);
-    let perp = [w[0] - along * d[0], w[1] - along * d[1], w[2] - along * d[2]];
+    let perp = [
+        w[0] - along * d[0],
+        w[1] - along * d[1],
+        w[2] - along * d[2],
+    ];
     let r = dot(perp, perp).sqrt();
     ax.origin.z + along * d[2] + r * (1.0 - d[2] * d[2]).max(0.0).sqrt()
 }
@@ -161,16 +188,32 @@ pub fn first_traverse_low_swept(
         o.z + dot(t, w)
     } else {
         let along = dot(w, d);
-        let perp = [w[0] - along * d[0], w[1] - along * d[1], w[2] - along * d[2]];
+        let perp = [
+            w[0] - along * d[0],
+            w[1] - along * d[1],
+            w[2] - along * d[2],
+        ];
         o.z + along * d[2] - dot(perp, perp).sqrt() * (1.0 - d[2] * d[2]).max(0.0).sqrt()
     };
-    let finite_max = |it: &mut dyn Iterator<Item = f64>| it.filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+    let finite_max = |it: &mut dyn Iterator<Item = f64>| {
+        it.filter(|z| z.is_finite())
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
     let stock_top = finite_max(&mut rides.iter().map(|q| swept_top(*q, ax)));
-    let turning = finite_max(&mut steel.turning.iter().map(|b| box_top(b, |p| swept_top(p, ax))));
+    let turning = finite_max(
+        &mut steel
+            .turning
+            .iter()
+            .map(|b| box_top(b, |p| swept_top(p, ax))),
+    );
     let fixed = finite_max(&mut steel.fixed.iter().map(|b| box_top(b, |p| p.z)));
     // The post rapids Z to the higher of the clearance height and the
     // start, and traverses X/Y there.
-    let height = if clearance.is_finite() { height.max(clearance) } else { height };
+    let height = if clearance.is_finite() {
+        height.max(clearance)
+    } else {
+        height
+    };
     verdict(height, stock_top, turning.max(fixed), z_tol)
 }
 
@@ -187,29 +230,71 @@ mod tests {
     }
 
     fn clamp(top: f64) -> FixtureBox {
-        FixtureBox { min: Point3::new(200.0, 200.0, 0.0), max: Point3::new(210.0, 210.0, top) }
+        FixtureBox {
+            min: Point3::new(200.0, 200.0, 0.0),
+            max: Point3::new(210.0, 210.0, top),
+        }
     }
 
     #[test]
     fn a_start_under_the_stock_top_is_named_with_both_heights() {
         let w = first_traverse_low(&opening(8.0), 10.0, &[], |p| p.z, 1e-6);
-        assert_eq!(w, Some(Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false }));
+        assert_eq!(
+            w,
+            Some(Warning::FirstTraverseLow {
+                at: 0,
+                height_mm: 8.0,
+                top_mm: 10.0,
+                fixture: false,
+                tilted: false
+            })
+        );
         assert!(w.is_some_and(|w| w.blocks_post()));
     }
 
     #[test]
     fn a_far_fixture_taller_than_the_start_is_named() {
-        let w = first_traverse_low(&opening(15.0), 10.0, &[clamp(12.0), clamp(20.0)], |p| p.z, 1e-6);
-        assert_eq!(w, Some(Warning::FirstTraverseLow { at: 0, height_mm: 15.0, top_mm: 20.0, fixture: true, tilted: false }));
+        let w = first_traverse_low(
+            &opening(15.0),
+            10.0,
+            &[clamp(12.0), clamp(20.0)],
+            |p| p.z,
+            1e-6,
+        );
+        assert_eq!(
+            w,
+            Some(Warning::FirstTraverseLow {
+                at: 0,
+                height_mm: 15.0,
+                top_mm: 20.0,
+                fixture: true,
+                tilted: false
+            })
+        );
     }
 
     #[test]
     fn a_start_at_or_over_every_top_passes() {
-        assert_eq!(first_traverse_low(&opening(25.0), 10.0, &[clamp(20.0)], |p| p.z, 1e-6), None);
-        assert_eq!(first_traverse_low(&opening(10.0), 10.0, &[clamp(10.0)], |p| p.z, 1e-6), None);
-        assert_eq!(first_traverse_low(&opening(5.0), f64::NEG_INFINITY, &[], |p| p.z, 1e-6), None);
-        assert_eq!(first_traverse_low(&Toolpath::new(Vec::new()), 10.0, &[], |p| p.z, 1e-6), None);
-        assert_eq!(first_traverse_low(&opening(f64::NAN), 10.0, &[], |p| p.z, 1e-6), None);
+        assert_eq!(
+            first_traverse_low(&opening(25.0), 10.0, &[clamp(20.0)], |p| p.z, 1e-6),
+            None
+        );
+        assert_eq!(
+            first_traverse_low(&opening(10.0), 10.0, &[clamp(10.0)], |p| p.z, 1e-6),
+            None
+        );
+        assert_eq!(
+            first_traverse_low(&opening(5.0), f64::NEG_INFINITY, &[], |p| p.z, 1e-6),
+            None
+        );
+        assert_eq!(
+            first_traverse_low(&Toolpath::new(Vec::new()), 10.0, &[], |p| p.z, 1e-6),
+            None
+        );
+        assert_eq!(
+            first_traverse_low(&opening(f64::NAN), 10.0, &[], |p| p.z, 1e-6),
+            None
+        );
     }
 
     #[test]
@@ -219,24 +304,53 @@ mod tests {
         let along_x = |p: Point3| p.x;
         assert_eq!(box_top(&clamp(1.0), along_x), 210.0);
         let w = first_traverse_low(&opening(150.0), 100.0, &[clamp(1.0)], along_x, 1e-6);
-        assert_eq!(w, Some(Warning::FirstTraverseLow { at: 0, height_mm: 150.0, top_mm: 210.0, fixture: true, tilted: false }));
+        assert_eq!(
+            w,
+            Some(Warning::FirstTraverseLow {
+                at: 0,
+                height_mm: 150.0,
+                top_mm: 210.0,
+                fixture: true,
+                tilted: false
+            })
+        );
     }
 
     /// #2991: a cache saved before the `tilted` field reads as upright,
     /// with the upright text it had.
     #[test]
     fn a_verdict_saved_before_tilted_reads_as_upright() {
-        let old = r#"{"first_traverse_low":{"at":0,"height_mm":8.0,"top_mm":10.0,"fixture":false}}"#;
+        let old =
+            r#"{"first_traverse_low":{"at":0,"height_mm":8.0,"top_mm":10.0,"fixture":false}}"#;
         let w: Warning = serde_json::from_str(old).expect("an old cache loads");
-        assert_eq!(w, Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false });
-        assert!(w.to_string().contains("raise the clearance height above Z10.000"), "{w}");
+        assert_eq!(
+            w,
+            Warning::FirstTraverseLow {
+                at: 0,
+                height_mm: 8.0,
+                top_mm: 10.0,
+                fixture: false,
+                tilted: false
+            }
+        );
+        assert!(
+            w.to_string()
+                .contains("raise the clearance height above Z10.000"),
+            "{w}"
+        );
     }
 
     /// #2991: the 3+2 text says that the heights are along the tilted tool
     /// axis, names the raise, and has no Z value or axis letters.
     #[test]
     fn a_tilted_verdict_names_the_raise_not_a_z_value() {
-        let w = Warning::FirstTraverseLow { at: 0, height_mm: 30.0, top_mm: 31.114, fixture: true, tilted: true };
+        let w = Warning::FirstTraverseLow {
+            at: 0,
+            height_mm: 30.0,
+            top_mm: 31.114,
+            fixture: true,
+            tilted: true,
+        };
         let text = w.to_string();
         assert_eq!(
             text,
@@ -245,33 +359,79 @@ mod tests {
              clearance height by at least 1.114 mm"
         );
         let json = serde_json::to_string(&w).expect("serializes");
-        assert_eq!(serde_json::from_str::<Warning>(&json).expect("round trip"), w);
+        assert_eq!(
+            serde_json::from_str::<Warning>(&json).expect("round trip"),
+            w
+        );
     }
 
     /// #9272: a start on the top is not under it, and the raise that the text
     /// asks for is over the rounding of the posted number.
     #[test]
     fn a_start_on_the_top_says_so_and_asks_for_a_step_over_it() {
-        let on = |height_mm, tilted| Warning::FirstTraverseLow { at: 0, height_mm, top_mm: 80.0, fixture: false, tilted }.to_string();
+        let on = |height_mm, tilted| {
+            Warning::FirstTraverseLow {
+                at: 0,
+                height_mm,
+                top_mm: 80.0,
+                fixture: false,
+                tilted,
+            }
+            .to_string()
+        };
         for (height, named) in [(80.0, "Z80.000"), (80.001, "Z80.001")] {
             let text = on(height, false);
-            assert!(text.contains(&format!("clearance height {named}, on the stock top at Z80.000")), "{text}");
-            assert!(text.ends_with("raise the clearance height to Z80.010 or over"), "{text}");
+            assert!(
+                text.contains(&format!(
+                    "clearance height {named}, on the stock top at Z80.000"
+                )),
+                "{text}"
+            );
+            assert!(
+                text.ends_with("raise the clearance height to Z80.010 or over"),
+                "{text}"
+            );
         }
         let text = on(80.0, true);
-        assert!(text.contains("80.000 mm, on the stock top at 80.000 mm") && text.ends_with("by at least 0.010 mm"), "{text}");
-        assert!(on(79.99, false).contains("under the stock top"), "{}", on(79.99, false));
+        assert!(
+            text.contains("80.000 mm, on the stock top at 80.000 mm")
+                && text.ends_with("by at least 0.010 mm"),
+            "{text}"
+        );
+        assert!(
+            on(79.99, false).contains("under the stock top"),
+            "{}",
+            on(79.99, false)
+        );
         const { assert!(STEP_OVER_TOP > POSTED_ROUNDING + 0.0005) };
     }
 
     /// #2965: a 40 x 40 square bar along X, turned about the X axis.
-    const A: RotaryAxis = RotaryAxis { origin: Point3 { x: 0.0, y: 0.0, z: 0.0 }, dir: [2.0, 0.0, 0.0] };
+    const A: RotaryAxis = RotaryAxis {
+        origin: Point3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        dir: [2.0, 0.0, 0.0],
+    };
 
     fn square_bar() -> Vec<Point3> {
-        (0..8).map(|i| Point3::new([0.0, 80.0][(i >> 2) & 1], [-20.0, 20.0][(i >> 1) & 1], [-20.0, 20.0][i & 1])).collect()
+        (0..8)
+            .map(|i| {
+                Point3::new(
+                    [0.0, 80.0][(i >> 2) & 1],
+                    [-20.0, 20.0][(i >> 1) & 1],
+                    [-20.0, 20.0][i & 1],
+                )
+            })
+            .collect()
     }
 
-    const NO_STEEL: SweptSteel<'static> = SweptSteel { turning: &[], fixed: &[] };
+    const NO_STEEL: SweptSteel<'static> = SweptSteel {
+        turning: &[],
+        fixed: &[],
+    };
     const NONE: f64 = f64::NEG_INFINITY;
 
     #[test]
@@ -280,11 +440,42 @@ mod tests {
         assert!((swept_top(Point3::new(0.0, 20.0, 20.0), &A) - top).abs() < 1e-12);
         // Upright the bar's top is Z20, so Z25 clears it; turned 45 deg
         // its edge stands at Z28.284 and the traverse runs through it.
-        let w = first_traverse_low_swept(Point3::new(5.0, 0.0, 25.0), [0.0, 0.0, 1.0], NONE, &A, &square_bar(), NO_STEEL, 1e-6);
-        let Some(Warning::FirstTraverseLow { at: 0, height_mm, top_mm, fixture: false, tilted: false }) = w else { panic!("{w:?}") };
-        assert!((height_mm - 25.0).abs() < 1e-12 && (top_mm - top).abs() < 1e-12, "{w:?}");
+        let w = first_traverse_low_swept(
+            Point3::new(5.0, 0.0, 25.0),
+            [0.0, 0.0, 1.0],
+            NONE,
+            &A,
+            &square_bar(),
+            NO_STEEL,
+            1e-6,
+        );
+        let Some(Warning::FirstTraverseLow {
+            at: 0,
+            height_mm,
+            top_mm,
+            fixture: false,
+            tilted: false,
+        }) = w
+        else {
+            panic!("{w:?}")
+        };
+        assert!(
+            (height_mm - 25.0).abs() < 1e-12 && (top_mm - top).abs() < 1e-12,
+            "{w:?}"
+        );
         assert!(w.is_some_and(|w| w.blocks_post()));
-        assert_eq!(first_traverse_low_swept(Point3::new(5.0, 0.0, 30.0), [0.0, 0.0, 1.0], NONE, &A, &square_bar(), NO_STEEL, 1e-6), None);
+        assert_eq!(
+            first_traverse_low_swept(
+                Point3::new(5.0, 0.0, 30.0),
+                [0.0, 0.0, 1.0],
+                NONE,
+                &A,
+                &square_bar(),
+                NO_STEEL,
+                1e-6
+            ),
+            None
+        );
     }
 
     #[test]
@@ -293,9 +484,14 @@ mod tests {
         let radial = [0.0, s, s];
         for (r, refused) in [(25.0, true), (30.0, false)] {
             let start = Point3::new(5.0, r * s, r * s);
-            let w = first_traverse_low_swept(start, radial, NONE, &A, &square_bar(), NO_STEEL, 1e-6);
+            let w =
+                first_traverse_low_swept(start, radial, NONE, &A, &square_bar(), NO_STEEL, 1e-6);
             match w {
-                Some(Warning::FirstTraverseLow { height_mm, fixture: false, .. }) if refused => assert!((height_mm - r).abs() < 1e-9, "{w:?}"),
+                Some(Warning::FirstTraverseLow {
+                    height_mm,
+                    fixture: false,
+                    ..
+                }) if refused => assert!((height_mm - r).abs() < 1e-9, "{w:?}"),
                 None if !refused => {}
                 _ => panic!("radius {r}: {w:?}"),
             }
@@ -304,36 +500,144 @@ mod tests {
 
     #[test]
     fn a_chuck_turns_with_the_work_and_a_tailstock_stands_still() {
-        let chuck = FixtureBox { min: Point3::new(-30.0, -50.0, -50.0), max: Point3::new(-20.0, 50.0, 50.0) };
-        let tail = FixtureBox { min: Point3::new(100.0, -10.0, -45.0), max: Point3::new(110.0, 10.0, 45.0) };
+        let chuck = FixtureBox {
+            min: Point3::new(-30.0, -50.0, -50.0),
+            max: Point3::new(-20.0, 50.0, 50.0),
+        };
+        let tail = FixtureBox {
+            min: Point3::new(100.0, -10.0, -45.0),
+            max: Point3::new(110.0, 10.0, 45.0),
+        };
         let start = Point3::new(5.0, 0.0, 60.0);
         let up = [0.0, 0.0, 1.0];
-        let turning = SweptSteel { turning: &[chuck], fixed: &[] };
+        let turning = SweptSteel {
+            turning: &[chuck],
+            fixed: &[],
+        };
         let w = first_traverse_low_swept(start, up, NONE, &A, &square_bar(), turning, 1e-6);
-        let Some(Warning::FirstTraverseLow { top_mm, fixture: true, .. }) = w else { panic!("{w:?}") };
-        assert!((top_mm - 50.0 * 2f64.sqrt()).abs() < 1e-9, "the chuck's corner radius: {top_mm}");
+        let Some(Warning::FirstTraverseLow {
+            top_mm,
+            fixture: true,
+            ..
+        }) = w
+        else {
+            panic!("{w:?}")
+        };
+        assert!(
+            (top_mm - 50.0 * 2f64.sqrt()).abs() < 1e-9,
+            "the chuck's corner radius: {top_mm}"
+        );
         // The same box standing still: its top is Z45, not its radius 46.1.
-        let fixed = SweptSteel { turning: &[], fixed: &[tail] };
-        assert_eq!(first_traverse_low_swept(Point3::new(5.0, 0.0, 45.5), up, NONE, &A, &square_bar(), fixed, 1e-6), None);
-        let w = first_traverse_low_swept(Point3::new(5.0, 0.0, 40.0), up, NONE, &A, &square_bar(), fixed, 1e-6);
-        assert_eq!(w, Some(Warning::FirstTraverseLow { at: 0, height_mm: 40.0, top_mm: 45.0, fixture: true, tilted: false }));
+        let fixed = SweptSteel {
+            turning: &[],
+            fixed: &[tail],
+        };
+        assert_eq!(
+            first_traverse_low_swept(
+                Point3::new(5.0, 0.0, 45.5),
+                up,
+                NONE,
+                &A,
+                &square_bar(),
+                fixed,
+                1e-6
+            ),
+            None
+        );
+        let w = first_traverse_low_swept(
+            Point3::new(5.0, 0.0, 40.0),
+            up,
+            NONE,
+            &A,
+            &square_bar(),
+            fixed,
+            1e-6,
+        );
+        assert_eq!(
+            w,
+            Some(Warning::FirstTraverseLow {
+                at: 0,
+                height_mm: 40.0,
+                top_mm: 45.0,
+                fixture: true,
+                tilted: false
+            })
+        );
     }
 
     #[test]
     fn the_swept_top_follows_the_axis_tilt_and_refuses_no_input() {
-        let vertical = RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [0.0, 0.0, 1.0] };
+        let vertical = RotaryAxis {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: [0.0, 0.0, 1.0],
+        };
         assert_eq!(swept_top(Point3::new(30.0, 0.0, 7.0), &vertical), 7.0);
         // A radial live tool beside a C axis: no turn stands it upright,
         // so its start is read at its own Z, which a C turn keeps.
-        let w = first_traverse_low_swept(Point3::new(30.0, 0.0, 7.0), [1.0, 0.0, 0.0], NONE, &vertical, &[Point3::new(0.0, 0.0, 10.0)], NO_STEEL, 1e-6);
-        assert_eq!(w, Some(Warning::FirstTraverseLow { at: 0, height_mm: 7.0, top_mm: 10.0, fixture: false, tilted: false }));
+        let w = first_traverse_low_swept(
+            Point3::new(30.0, 0.0, 7.0),
+            [1.0, 0.0, 0.0],
+            NONE,
+            &vertical,
+            &[Point3::new(0.0, 0.0, 10.0)],
+            NO_STEEL,
+            1e-6,
+        );
+        assert_eq!(
+            w,
+            Some(Warning::FirstTraverseLow {
+                at: 0,
+                height_mm: 7.0,
+                top_mm: 10.0,
+                fixture: false,
+                tilted: false
+            })
+        );
         // The same start under a clearance height of 12: the post
         // traverses at Z12, over the top.
-        assert_eq!(first_traverse_low_swept(Point3::new(30.0, 0.0, 7.0), [1.0, 0.0, 0.0], 12.0, &vertical, &[Point3::new(0.0, 0.0, 10.0)], NO_STEEL, 1e-6), None);
-        let leaning = RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 1.0] };
-        assert!((swept_top(Point3::new(0.0, 10.0, 0.0), &leaning) - 10.0 * 0.5f64.sqrt()).abs() < 1e-12);
+        assert_eq!(
+            first_traverse_low_swept(
+                Point3::new(30.0, 0.0, 7.0),
+                [1.0, 0.0, 0.0],
+                12.0,
+                &vertical,
+                &[Point3::new(0.0, 0.0, 10.0)],
+                NO_STEEL,
+                1e-6
+            ),
+            None
+        );
+        let leaning = RotaryAxis {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: [1.0, 0.0, 1.0],
+        };
+        assert!(
+            (swept_top(Point3::new(0.0, 10.0, 0.0), &leaning) - 10.0 * 0.5f64.sqrt()).abs() < 1e-12
+        );
         let nan = Point3::new(f64::NAN, 0.0, 0.0);
-        assert_eq!(first_traverse_low_swept(nan, [0.0, 0.0, 1.0], NONE, &A, &square_bar(), NO_STEEL, 1e-6), None);
-        assert_eq!(first_traverse_low_swept(Point3::new(0.0, 0.0, 1.0), [0.0, 0.0, 1.0], NONE, &A, &[], NO_STEEL, 1e-6), None);
+        assert_eq!(
+            first_traverse_low_swept(
+                nan,
+                [0.0, 0.0, 1.0],
+                NONE,
+                &A,
+                &square_bar(),
+                NO_STEEL,
+                1e-6
+            ),
+            None
+        );
+        assert_eq!(
+            first_traverse_low_swept(
+                Point3::new(0.0, 0.0, 1.0),
+                [0.0, 0.0, 1.0],
+                NONE,
+                &A,
+                &[],
+                NO_STEEL,
+                1e-6
+            ),
+            None
+        );
     }
 }

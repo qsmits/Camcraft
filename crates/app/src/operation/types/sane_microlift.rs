@@ -15,12 +15,17 @@ impl OpParams {
     #[must_use]
     pub fn microlift_refusal(&self, clearance: f64, top: f64) -> Option<String> {
         let (who, height) = match self {
-            OpParams::TrochoidalSlot { ret: crate::machining2d::TrochoidReturn::Microlift { height }, .. } => {
-                ("the trochoidal slot's", *height)
-            }
+            OpParams::TrochoidalSlot {
+                ret: crate::machining2d::TrochoidReturn::Microlift { height },
+                ..
+            } => ("the trochoidal slot's", *height),
             OpParams::Adaptive2D {
                 method: crate::machining2d::AdaptiveMethod::Trochoidal,
-                troch: crate::machining2d::AdaptiveTrochParams { ret: Some(crate::machining2d::TrochoidReturn::Microlift { height }), .. },
+                troch:
+                    crate::machining2d::AdaptiveTrochParams {
+                        ret: Some(crate::machining2d::TrochoidReturn::Microlift { height }),
+                        ..
+                    },
                 ..
             } => ("the 2D Adaptive (Trochoidal)", *height),
             _ => return None,

@@ -21,7 +21,10 @@ pub(super) fn is_drawing(path: &Path) -> bool {
 }
 
 fn label(path: &Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// Place the one dropped `.dxf` or `.svg`, or refuse it by name.
@@ -44,8 +47,18 @@ pub(super) fn take(state: &mut State, file: &std::sync::Arc<dyn egui::DroppedFil
             return;
         }
         match file.bytes() {
-            Ok(data) => state.import_dxf(DxfSource::Bytes { name, data: data.into() }, None),
-            Err(why) => state.fail("Drop", "drop refused", format!("{name} is not a readable file ({why})")),
+            Ok(data) => state.import_dxf(
+                DxfSource::Bytes {
+                    name,
+                    data: data.into(),
+                },
+                None,
+            ),
+            Err(why) => state.fail(
+                "Drop",
+                "drop refused",
+                format!("{name} is not a readable file ({why})"),
+            ),
         }
     }
     #[cfg(target_arch = "wasm32")]

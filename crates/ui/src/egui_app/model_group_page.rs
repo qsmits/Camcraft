@@ -30,7 +30,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, key: String, pal: &Tokens) {
             )));
     }
     if state
-        .model_groups.rename_model_group
+        .model_groups
+        .rename_model_group
         .as_ref()
         .is_some_and(|(rename_key, _)| rename_key == &key)
     {
@@ -53,20 +54,24 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, key: String, pal: &Tokens) {
                 .on_hover_text(format!("Remove {member} from this group"))
                 .clicked()
             {
-                state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
-                    key: key.clone(),
-                    members,
-                }));
+                state
+                    .pending
+                    .push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+                        key: key.clone(),
+                        members,
+                    }));
             }
         });
     }
     let add = ui.button("Add models…");
     if add.clicked() {
-        state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::OpenMembers {
-            group: key.clone(),
-            row: None,
-            anchor: Some([add.rect.left(), add.rect.bottom()]),
-        }));
+        state
+            .pending
+            .push_back(CommandKind::ModelGroup(ModelGroupAction::OpenMembers {
+                group: key.clone(),
+                row: None,
+                anchor: Some([add.rect.left(), add.rect.bottom()]),
+            }));
     }
     ui.add_space(6.0);
     if ui.button("Delete group (keep models)").clicked() {

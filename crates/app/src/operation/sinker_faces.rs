@@ -14,12 +14,12 @@
 use flecs_ecs::prelude::World;
 
 use crate::geometry::feature::{self, FaceId, FaceKind, LoopKind};
-use crate::geometry::{transform_point, Point3};
+use crate::geometry::{Point3, transform_point};
 use crate::machine::{ConditionField, Kind};
 use crate::machining2d::GenError;
 use crate::model;
-use crate::sinker_cavity::{cavity_of, welded_wall, PickedFace};
-use crate::sinker_electrode::{derive, standing_in, ElectrodeBox, ElectrodeSpec};
+use crate::sinker_cavity::{PickedFace, cavity_of, welded_wall};
+use crate::sinker_electrode::{ElectrodeBox, ElectrodeSpec, derive, standing_in};
 
 use super::types::{FeatureSel, GeoSel};
 
@@ -36,7 +36,9 @@ fn words(e: GenError) -> String {
 /// # Errors
 /// Picks on different models, or on something that is no part.
 fn model_of(world: &World, picks: &[GeoSel]) -> Result<Option<String>, String> {
-    let Some(first) = picks.first() else { return Ok(None) };
+    let Some(first) = picks.first() else {
+        return Ok(None);
+    };
     if let Some(other) = picks.iter().find(|g| g.entity != first.entity) {
         return Err(format!(
             "electrode from faces: the picks are on different models ('{}' and '{}') - one cavity is cut in one part",
@@ -44,9 +46,12 @@ fn model_of(world: &World, picks: &[GeoSel]) -> Result<Option<String>, String> {
         ));
     }
     let name = &first.entity;
-    let e = model::find_by_name(world, name).ok_or_else(|| format!("electrode from faces: no model named '{name}'"))?;
+    let e = model::find_by_name(world, name)
+        .ok_or_else(|| format!("electrode from faces: no model named '{name}'"))?;
     if !model::is_model(world, &e) || model::is_fixture(world, &e) {
-        return Err(format!("electrode from faces: '{name}' is not a part - pick the faces of the part's cavity"));
+        return Err(format!(
+            "electrode from faces: '{name}' is not a part - pick the faces of the part's cavity"
+        ));
     }
     Ok(Some(name.clone()))
 }
@@ -74,10 +79,16 @@ fn faces_of(world: &World, setup: Option<&str>, g: &GeoSel) -> Result<Vec<Picked
     let gone = || format!("electrode from faces: {label} is no longer in the model: re-pick it");
     let e = model::find_by_name(world, &g.entity).ok_or_else(gone)?;
     let features = model::features_of(world, &e).ok_or_else(gone)?;
-    let patch = feature::patches(&features).into_iter().find(|p| p.id == pid).ok_or_else(gone)?;
+    let patch = feature::patches(&features)
+        .into_iter()
+        .find(|p| p.id == pid)
+        .ok_or_else(gone)?;
     let mut strips = Vec::with_capacity(patch.faces.len());
     for &fid in &patch.faces {
-        let s = GeoSel { entity: g.entity.clone(), feature: FeatureSel::Face(fid) };
+        let s = GeoSel {
+            entity: g.entity.clone(),
+            feature: FeatureSel::Face(fid),
+        };
         let strip = format!("{} (a strip of {label})", crate::pick::geo_label(world, &s));
         strips.push(face_of(world, setup, &s, fid, strip)?);
     }
@@ -87,14 +98,30 @@ fn faces_of(world: &World, setup: Option<&str>, g: &GeoSel) -> Result<Vec<Picked
 /// The planar-face pick `g` (face `fid`) as a setup-frame face, named
 /// `label`. A face whose rings refused to close comes back marked open:
 /// the cavity read refuses it by name.
-fn face_of(world: &World, setup: Option<&str>, g: &GeoSel, fid: FaceId, label: String) -> Result<PickedFace, String> {
-    let blank = |open: bool| PickedFace { label: label.clone(), normal: Point3::new(0.0, 0.0, 1.0), curved: false, open, outer: Vec::new() };
+fn face_of(
+    world: &World,
+    setup: Option<&str>,
+    g: &GeoSel,
+    fid: FaceId,
+    label: String,
+) -> Result<PickedFace, String> {
+    let blank = |open: bool| PickedFace {
+        label: label.clone(),
+        normal: Point3::new(0.0, 0.0, 1.0),
+        curved: false,
+        open,
+        outer: Vec::new(),
+    };
     // #692: the one pick rule - an id is taken only if a click could land on it.
     crate::pick::check_pickable(world, g).map_err(|why| format!("electrode from faces: {why}"))?;
     let gone = || format!("electrode from faces: {label} is no longer in the model: re-pick it");
     let e = model::find_by_name(world, &g.entity).ok_or_else(gone)?;
     let features = model::features_of(world, &e).ok_or_else(gone)?;
-    let f = features.faces.iter().find(|f| f.id == fid).ok_or_else(gone)?;
+    let f = features
+        .faces
+        .iter()
+        .find(|f| f.id == fid)
+        .ok_or_else(gone)?;
     if !matches!(f.kind, FaceKind::Planar) {
         return Err(format!(
             "electrode from faces: {label} is a degenerate face (zero-area or non-finite facets) - it bounds nothing"
@@ -102,9 +129,11 @@ fn face_of(world: &World, setup: Option<&str>, g: &GeoSel, fid: FaceId, label: S
     }
     // The outside by the facets' winding; an open, inside-out or
     // non-manifold body is refused by name there (#366).
-    let n = crate::pick::align::outward_normal(world, g, |w, entity| crate::setup_align::pose_in(w, entity, setup))
-        .map_err(|why| format!("electrode from faces: {why}"))?
-        .ok_or_else(|| format!("electrode from faces: {label} has no usable plane - re-pick it"))?;
+    let n = crate::pick::align::outward_normal(world, g, |w, entity| {
+        crate::setup_align::pose_in(w, entity, setup)
+    })
+    .map_err(|why| format!("electrode from faces: {why}"))?
+    .ok_or_else(|| format!("electrode from faces: {label} has no usable plane - re-pick it"))?;
     let Some(outer) = f.loops.iter().find(|l| matches!(l.kind, LoopKind::Outer)) else {
         return Ok(blank(true));
     };
@@ -115,10 +144,23 @@ fn face_of(world: &World, setup: Option<&str>, g: &GeoSel, fid: FaceId, label: S
     let ring: Option<Vec<Point3>> = outer
         .verts
         .iter()
-        .map(|&v| features.verts.get(v as usize).map(|p| transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot)))
+        .map(|&v| {
+            features
+                .verts
+                .get(v as usize)
+                .map(|p| transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot))
+        })
         .collect();
-    let Some(ring) = ring else { return Ok(blank(true)) };
-    Ok(PickedFace { label, normal: Point3::new(n[0], n[1], n[2]), curved: false, open: false, outer: ring })
+    let Some(ring) = ring else {
+        return Ok(blank(true));
+    };
+    Ok(PickedFace {
+        label,
+        normal: Point3::new(n[0], n[1], n[2]),
+        curved: false,
+        open: false,
+        outer: ring,
+    })
 }
 
 /// Derive an electrode in the active setup (defaulting to document frame
@@ -126,7 +168,11 @@ fn face_of(world: &World, setup: Option<&str>, g: &GeoSel, fid: FaceId, label: S
 ///
 /// # Errors
 /// Every refusal of [`electrode_from_faces_in`].
-pub fn electrode_from_faces(world: &World, picks: &[GeoSel], spec: &ElectrodeSpec) -> Result<ElectrodeBox, String> {
+pub fn electrode_from_faces(
+    world: &World,
+    picks: &[GeoSel],
+    spec: &ElectrodeSpec,
+) -> Result<ElectrodeBox, String> {
     let active = crate::setup::active(world);
     electrode_from_faces_in(world, active.as_deref(), picks, spec)
 }
@@ -198,7 +244,9 @@ pub fn condition_undersize(world: &World, setup: Option<&str>, id: &str) -> Resu
     let label = crate::setup_mount::machine_label(&mounted);
     let id = id.trim();
     if id.is_empty() {
-        return Err(format!("no EDM condition is named - name one of machine {label}'s conditions (its undersize sizes the electrode)"));
+        return Err(format!(
+            "no EDM condition is named - name one of machine {label}'s conditions (its undersize sizes the electrode)"
+        ));
     }
     let edm = mounted
         .1
@@ -206,7 +254,8 @@ pub fn condition_undersize(world: &World, setup: Option<&str>, id: &str) -> Resu
         .and_then(|m| m.edm.as_ref())
         .ok_or_else(|| format!("machine {label} states no EDM section, so no condition {id:?}"))?;
     let c = edm.condition(&label, id, &[ConditionField::Undersize])?;
-    c.undersize.ok_or_else(|| format!("machine {label}: EDM condition {id:?} states no undersize"))
+    c.undersize
+        .ok_or_else(|| format!("machine {label}: EDM condition {id:?} states no undersize"))
 }
 
 /// A warning by name for a stated undersize of 0 (review of #1156): the

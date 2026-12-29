@@ -7,7 +7,9 @@
 //! motion::machining2d (contour_finish), sim::verify.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, feature};
 use camcraft_app::machining2d::{ContourFinish, Lead, Side};
 use camcraft_app::machining3d::Entry3D;
@@ -33,7 +35,10 @@ fn block_with_hole() -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, 0.0),
+        Point3::new(20.0, 20.0, 20.0),
+    );
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-H, -H), (H, -H), (H, H), (-H, H)];
@@ -53,9 +58,28 @@ pub(super) fn world() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", block_with_hole()));
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, loc).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 60.0,
+                dy: 60.0,
+                dz: 20.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     (world, h)
 }
@@ -69,15 +93,28 @@ pub(super) fn hole(world: &World) -> SrcRef {
         .iter()
         .filter(|face| face.normal[2] > 0.99)
         .find(|face| {
-            face.loops.iter().filter(|l| l.kind == feature::LoopKind::Outer).any(|l| {
-                l.verts.iter().filter_map(|&v| f.verts.get(v as usize)).all(|p| (p[2] - FLOOR).abs() < 1e-4)
-            })
+            face.loops
+                .iter()
+                .filter(|l| l.kind == feature::LoopKind::Outer)
+                .any(|l| {
+                    l.verts
+                        .iter()
+                        .filter_map(|&v| f.verts.get(v as usize))
+                        .all(|p| (p[2] - FLOOR).abs() < 1e-4)
+                })
         })
         .expect("the floor face");
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: FeatureSel::Face(face.id),
+    }])
 }
 
-pub(super) fn contour(finish: Option<ContourFinish>, finish_feed: Option<f64>, tab_count: u32) -> OpParams {
+pub(super) fn contour(
+    finish: Option<ContourFinish>,
+    finish_feed: Option<f64>,
+    tab_count: u32,
+) -> OpParams {
     OpParams::Contour {
         floor_stock: 0.0,
         stock_to_leave: 0.0,
@@ -118,14 +155,19 @@ pub(super) fn op(src: SrcRef, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     }
 }
 
 fn generate(world: &World, src: SrcRef, params: OpParams) -> Result<Toolpath, String> {
     match operation::generate(world, &op(src, params), "") {
         Ok((t, w)) => {
-            let blocking: Vec<String> = w.iter().filter(|w| w.blocks_post()).map(ToString::to_string).collect();
+            let blocking: Vec<String> = w
+                .iter()
+                .filter(|w| w.blocks_post())
+                .map(ToString::to_string)
+                .collect();
             assert!(blocking.is_empty(), "verify blocks the path: {blocking:?}");
             Ok(t)
         }
@@ -143,7 +185,10 @@ fn walls_at(path: &Toolpath, feed: f64) -> (Vec<f64>, usize) {
         .filter(|m| (m.from.z - FLOOR).abs() < 1e-9 && (m.to.z - FLOOR).abs() < 1e-9)
         .filter(|m| (m.from.x - m.to.x).abs() > 5.0 || (m.from.y - m.to.y).abs() > 5.0)
         .collect();
-    let mut gaps: Vec<f64> = moves.iter().map(|m| H - m.to.x.abs().max(m.to.y.abs())).collect();
+    let mut gaps: Vec<f64> = moves
+        .iter()
+        .map(|m| H - m.to.x.abs().max(m.to.y.abs()))
+        .collect();
     gaps.sort_by(f64::total_cmp);
     gaps.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     (gaps, moves.len())
@@ -152,30 +197,53 @@ fn walls_at(path: &Toolpath, feed: f64) -> (Vec<f64>, usize) {
 #[test]
 fn the_research_example_cuts_rough_finish_and_spring_bands() {
     let (world, _h) = world();
-    let f = ContourFinish { allowance: 0.30, passes: 2, spring_passes: 1 };
+    let f = ContourFinish {
+        allowance: 0.30,
+        passes: 2,
+        spring_passes: 1,
+    };
     let path = generate(&world, hole(&world), contour(Some(f), Some(650.0), 0)).expect("bands");
     let (rough, _) = walls_at(&path, 1200.0);
     assert_eq!(rough.len(), 1, "one rough offset: {rough:?}");
-    assert!((rough[0] - (R + 0.30)).abs() < 1e-6, "the rough wall stands at r + S + A: {rough:?}");
+    assert!(
+        (rough[0] - (R + 0.30)).abs() < 1e-6,
+        "the rough wall stands at r + S + A: {rough:?}"
+    );
     let (fin, count) = walls_at(&path, 650.0);
     assert_eq!(fin.len(), 2, "two finishing offsets: {fin:?}");
-    assert!((fin[0] - R).abs() < 1e-6 && (fin[1] - (R + 0.15)).abs() < 1e-6, "{fin:?}");
+    assert!(
+        (fin[0] - R).abs() < 1e-6 && (fin[1] - (R + 0.15)).abs() < 1e-6,
+        "{fin:?}"
+    );
     // The final offset is cut by the last finishing pass and by the
     // spring pass: twice the moves of the middle finishing pass.
     let at = |gap: f64| {
         path.moves
             .iter()
             .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && m.feed == Some(650.0))
-            .filter(|m| (m.to.z - FLOOR).abs() < 1e-9 && (m.from.x - m.to.x).abs() + (m.from.y - m.to.y).abs() > 5.0)
+            .filter(|m| {
+                (m.to.z - FLOOR).abs() < 1e-9
+                    && (m.from.x - m.to.x).abs() + (m.from.y - m.to.y).abs() > 5.0
+            })
             .filter(|m| (H - m.to.x.abs().max(m.to.y.abs()) - gap).abs() < 1e-6)
             .count()
     };
-    assert_eq!(at(R), 2 * at(R + 0.15), "the spring pass repeats the final wall ({count} finish moves)");
+    assert_eq!(
+        at(R),
+        2 * at(R + 0.15),
+        "the spring pass repeats the final wall ({count} finish moves)"
+    );
     // The lead arcs ride the active wall feed of their band, never the
     // rough feed after the rough band.
-    let first_finish = path.moves.iter().position(|m| m.feed == Some(650.0)).expect("a finish move");
+    let first_finish = path
+        .moves
+        .iter()
+        .position(|m| m.feed == Some(650.0))
+        .expect("a finish move");
     assert!(
-        path.moves[first_finish..].iter().all(|m| m.feed.is_none_or(|v| v <= 650.0)),
+        path.moves[first_finish..]
+            .iter()
+            .all(|m| m.feed.is_none_or(|v| v <= 650.0)),
         "a finishing or spring move runs faster than the finish feed"
     );
 }
@@ -184,14 +252,26 @@ fn the_research_example_cuts_rough_finish_and_spring_bands() {
 fn the_finish_feed_follows_the_wall_feed_and_has_no_effect_alone() {
     let (world, _h) = world();
     let plain = generate(&world, hole(&world), contour(None, None, 0)).expect("plain");
-    let fed = generate(&world, hole(&world), contour(None, Some(650.0), 0)).expect("override alone");
-    assert_eq!(plain.moves, fed.moves, "a finish feed without a finish sequence changes no move");
-    let f = ContourFinish { allowance: 0.0, passes: 2, spring_passes: 0 };
+    let fed =
+        generate(&world, hole(&world), contour(None, Some(650.0), 0)).expect("override alone");
+    assert_eq!(
+        plain.moves, fed.moves,
+        "a finish feed without a finish sequence changes no move"
+    );
+    let f = ContourFinish {
+        allowance: 0.0,
+        passes: 2,
+        spring_passes: 0,
+    };
     let path = generate(&world, hole(&world), contour(Some(f), None, 0)).expect("zero allowance");
     let (gaps, count) = walls_at(&path, 1200.0);
     let (_, one) = walls_at(&plain, 1200.0);
     assert_eq!(gaps.len(), 1, "every band stands at S: {gaps:?}");
-    assert_eq!(count, 3 * one, "a zero allowance keeps the rough and both finishing passes");
+    assert_eq!(
+        count,
+        3 * one,
+        "a zero allowance keeps the rough and both finishing passes"
+    );
 }
 
 #[test]
@@ -199,49 +279,110 @@ fn forms_outside_this_slice_are_refused_by_name() {
     let (world, _h) = world();
     let f = Some(ContourFinish::DEFAULT);
     let err = generate(&world, hole(&world), contour(f, None, 2)).expect_err("tabs");
-    assert!(err.contains("finish sequence") && err.contains("tabs"), "{err}");
+    assert!(
+        err.contains("finish sequence") && err.contains("tabs"),
+        "{err}"
+    );
     // #4308: a whole-model source takes the bands (contour_finish/whole_model.rs).
     // A rough band that the bore cannot hold refuses the operation.
-    let f = ContourFinish { allowance: 6.0, passes: 1, spring_passes: 0 };
-    let err = generate(&world, hole(&world), contour(Some(f), None, 0)).expect_err("rough band collapses");
+    let f = ContourFinish {
+        allowance: 6.0,
+        passes: 1,
+        spring_passes: 0,
+    };
+    let err = generate(&world, hole(&world), contour(Some(f), None, 0))
+        .expect_err("rough band collapses");
     assert!(err.contains("rough band 1 of 2"), "{err}");
 }
 
 #[test]
 fn the_command_door_refuses_bad_values_and_the_digest_moves() {
     let (world, mut h) = world();
-    let bad = ContourFinish { allowance: 0.2, passes: 0, spring_passes: 0 };
-    let err = CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(Some(bad), None, 0)).err().expect("refused");
-    assert!(err.to_string().contains("finishing passes must be 1 to 64, not 0"), "{err}");
-    let err = CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(None, Some(-5.0), 0)).err().expect("refused");
+    let bad = ContourFinish {
+        allowance: 0.2,
+        passes: 0,
+        spring_passes: 0,
+    };
+    let err = CreateOperation::new(
+        &world,
+        "C1",
+        TOOL,
+        hole(&world),
+        contour(Some(bad), None, 0),
+    )
+    .err()
+    .expect("refused");
+    assert!(
+        err.to_string()
+            .contains("finishing passes must be 1 to 64, not 0"),
+        "{err}"
+    );
+    let err = CreateOperation::new(
+        &world,
+        "C1",
+        TOOL,
+        hole(&world),
+        contour(None, Some(-5.0), 0),
+    )
+    .err()
+    .expect("refused");
     assert!(err.to_string().contains("finish feed"), "{err}");
-    h.execute(&world, CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(None, None, 0)).expect("create"));
-    let bad = ContourFinish { allowance: f64::NAN, passes: 1, spring_passes: 0 };
-    let err = EditOperationParams::new(&world, "C1", contour(Some(bad), None, 0)).err().expect("refused");
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(None, None, 0))
+            .expect("create"),
+    );
+    let bad = ContourFinish {
+        allowance: f64::NAN,
+        passes: 1,
+        spring_passes: 0,
+    };
+    let err = EditOperationParams::new(&world, "C1", contour(Some(bad), None, 0))
+        .err()
+        .expect("refused");
     assert!(err.to_string().contains("finish allowance"), "{err}");
 
-    let stamp = |p: OpParams| operation::current_stamp(&world, TOOL, &hole(&world), &p, "C1", None).expect("stamp");
+    let stamp = |p: OpParams| {
+        operation::current_stamp(&world, TOOL, &hole(&world), &p, "C1", None).expect("stamp")
+    };
     let f = ContourFinish::DEFAULT;
     let base = stamp(contour(None, None, 0));
     let mut seen = vec![base];
     for p in [
         contour(Some(f), None, 0),
-        contour(Some(ContourFinish { allowance: 0.3, ..f }), None, 0),
+        contour(
+            Some(ContourFinish {
+                allowance: 0.3,
+                ..f
+            }),
+            None,
+            0,
+        ),
         contour(Some(ContourFinish { passes: 2, ..f }), None, 0),
-        contour(Some(ContourFinish { spring_passes: 1, ..f }), None, 0),
+        contour(
+            Some(ContourFinish {
+                spring_passes: 1,
+                ..f
+            }),
+            None,
+            0,
+        ),
         contour(None, Some(650.0), 0),
         contour(Some(f), Some(650.0), 0),
     ] {
         let s = stamp(p);
-        assert!(!seen.contains(&s), "a present finish field must move the digest");
+        assert!(
+            !seen.contains(&s),
+            "a present finish field must move the digest"
+        );
         seen.push(s);
     }
     assert_eq!(stamp(contour(None, None, 0)), base, "the digest is stable");
 }
 
-#[path = "contour_finish/review_pins.rs"]
-mod review_pins;
 #[path = "contour_finish/open_runs.rs"]
 mod open_runs;
+#[path = "contour_finish/review_pins.rs"]
+mod review_pins;
 #[path = "contour_finish/whole_model.rs"]
 mod whole_model;

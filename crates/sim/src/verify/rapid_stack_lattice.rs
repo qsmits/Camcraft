@@ -34,8 +34,18 @@ impl Lattice {
         // The grid of the program ahead on its own cells, else an eighth of
         // the narrowest band over the bands' own box.
         let (ox, oy, cell, most) = match stock.prior {
-            Some(p) => (p.origin().x, p.origin().y, p.cell(), (p.nx() as f64, p.ny() as f64)),
-            None => (x0, y0, (span(&|p| p.band.1) / 8.0).clamp(0.2, 0.5), (f64::INFINITY, f64::INFINITY)),
+            Some(p) => (
+                p.origin().x,
+                p.origin().y,
+                p.cell(),
+                (p.nx() as f64, p.ny() as f64),
+            ),
+            None => (
+                x0,
+                y0,
+                (span(&|p| p.band.1) / 8.0).clamp(0.2, 0.5),
+                (f64::INFINITY, f64::INFINITY),
+            ),
         };
         if !(cell > 0.0 && [cell, ox, oy, x0, x1, y0, y1].iter().all(|v| v.is_finite())) {
             return Err(());
@@ -52,7 +62,15 @@ impl Lattice {
         if points.is_nan() || points > MAX_POINTS {
             return Err(());
         }
-        Ok(Some(Self { x0: ox + ix * cell, y0: oy + iy * cell, cell, nx: nx as usize, ny: ny as usize, ix: ix as usize, iy: iy as usize }))
+        Ok(Some(Self {
+            x0: ox + ix * cell,
+            y0: oy + iy * cell,
+            cell,
+            nx: nx as usize,
+            ny: ny as usize,
+            ix: ix as usize,
+            iy: iy as usize,
+        }))
     }
 }
 
@@ -71,11 +89,21 @@ pub(super) struct Points {
 impl Points {
     pub(super) fn new(l: &Lattice, shift: f64, extra: usize) -> Self {
         let (nx, ny) = (l.nx + extra, l.ny + extra);
-        Self { x0: l.x0 + shift * l.cell, y0: l.y0 + shift * l.cell, cell: l.cell, nx, ny, span: vec![(f64::INFINITY, f64::NEG_INFINITY); nx * ny] }
+        Self {
+            x0: l.x0 + shift * l.cell,
+            y0: l.y0 + shift * l.cell,
+            cell: l.cell,
+            nx,
+            ny,
+            span: vec![(f64::INFINITY, f64::NEG_INFINITY); nx * ny],
+        }
     }
 
     pub(super) fn at(&self, ix: usize, iy: usize) -> Point2 {
-        Point2::new(self.x0 + ix as f64 * self.cell, self.y0 + iy as f64 * self.cell)
+        Point2::new(
+            self.x0 + ix as f64 * self.cell,
+            self.y0 + iy as f64 * self.cell,
+        )
     }
 
     /// Lay `p` over the points; `tops` also keeps the highest heights.
@@ -84,9 +112,16 @@ impl Points {
         let range = |c: f64, o: f64, n: usize| {
             let lo = ((c - p.r - o) / self.cell).ceil().max(0.0);
             let hi = ((c + p.r - o) / self.cell).floor().min(n as f64 - 1.0);
-            if hi < lo { 0..0 } else { lo as usize..hi as usize + 1 }
+            if hi < lo {
+                0..0
+            } else {
+                lo as usize..hi as usize + 1
+            }
         };
-        let (xs, ys) = (range(p.c.x, self.x0, self.nx), range(p.c.y, self.y0, self.ny));
+        let (xs, ys) = (
+            range(p.c.x, self.x0, self.nx),
+            range(p.c.y, self.y0, self.ny),
+        );
         // The band upside down: its lowest point is the band's highest.
         let down = [p.a[0], p.a[1], -p.a[2]];
         let col = tilt_band::lean(&p.a, above, r, len);
@@ -126,8 +161,14 @@ pub(super) fn cell_tops(solid: &[Triangle], l: &Lattice) -> Vec<f64> {
         };
         for iy in range([t.a.y, t.b.y, t.c.y], l.y0, l.ny) {
             for ix in range([t.a.x, t.b.x, t.c.x], l.x0, l.nx) {
-                let c = Point2::new(l.x0 + (ix as f64 + 0.5) * l.cell, l.y0 + (iy as f64 + 0.5) * l.cell);
-                if let (Some(z), Some(top)) = (top_over(std::iter::once(t), c, c, half), tops.get_mut(iy * l.nx + ix)) {
+                let c = Point2::new(
+                    l.x0 + (ix as f64 + 0.5) * l.cell,
+                    l.y0 + (iy as f64 + 0.5) * l.cell,
+                );
+                if let (Some(z), Some(top)) = (
+                    top_over(std::iter::once(t), c, c, half),
+                    tops.get_mut(iy * l.nx + ix),
+                ) {
                     *top = top.max(z);
                 }
             }

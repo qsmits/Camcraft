@@ -16,8 +16,21 @@ fn upright_reach_salt_covers_the_milling_envelope_kinds() {
     const TOOL: &str = "EM-1000-4FL";
     let world = crate::world::new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0))));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
+    h.execute(
+        &world,
+        ImportModel::from_mesh(
+            "part",
+            cube(
+                Point3::new(-10.0, -10.0, 0.0),
+                Point3::new(10.0, 10.0, 10.0),
+            ),
+        ),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let src = SrcRef::Entity("part".into());
     for (ty, expect) in [

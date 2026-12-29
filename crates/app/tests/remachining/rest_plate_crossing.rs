@@ -13,7 +13,9 @@
 //! grid height field here. No vendor material.
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{AdaptiveMethod, PassStart, PocketStrategy};
 use camcraft_app::machining3d::Entry3D;
@@ -21,7 +23,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{catalog, ToolKind};
+use camcraft_app::tools::{ToolKind, catalog};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
@@ -80,7 +82,10 @@ fn height(x: f64, y: f64) -> f64 {
         (11.0, -20.0, 12.0, -12.0),
         (11.0, -13.0, 16.0, -12.0),
     ];
-    if (x + 26.0).hypot(y + 13.0) <= 5.0 || inside(x, y, (-17.0, -18.0, -7.0, -8.0)) || engraved.iter().any(|r| inside(x, y, *r)) {
+    if (x + 26.0).hypot(y + 13.0) <= 5.0
+        || inside(x, y, (-17.0, -18.0, -7.0, -8.0))
+        || engraved.iter().any(|r| inside(x, y, *r))
+    {
         return SUNK;
     }
     TOP
@@ -127,24 +132,51 @@ fn field(height: impl Fn(f64, f64) -> f64, levels: &[f64]) -> Mesh {
             if z <= 0.0 {
                 continue;
             }
-            quad(&mut f, Point3::new(x0, y0, z), Point3::new(x1, y0, z), Point3::new(x1, y1, z), Point3::new(x0, y1, z));
+            quad(
+                &mut f,
+                Point3::new(x0, y0, z),
+                Point3::new(x1, y0, z),
+                Point3::new(x1, y1, z),
+                Point3::new(x0, y1, z),
+            );
             if hollow {
-                quad(&mut f, Point3::new(x0, y0, 0.0), Point3::new(x0, y1, 0.0), Point3::new(x1, y1, 0.0), Point3::new(x1, y0, 0.0));
+                quad(
+                    &mut f,
+                    Point3::new(x0, y0, 0.0),
+                    Point3::new(x0, y1, 0.0),
+                    Point3::new(x1, y1, 0.0),
+                    Point3::new(x1, y0, 0.0),
+                );
             }
         }
     }
     // Walls on x = const edges: between cell (i-1, j) and (i, j).
     for j in 0..NY {
         for i in 0..=NX {
-            let (lo, hi) = (cell_h(&grid, i as isize - 1, j as isize), cell_h(&grid, i as isize, j as isize));
+            let (lo, hi) = (
+                cell_h(&grid, i as isize - 1, j as isize),
+                cell_h(&grid, i as isize, j as isize),
+            );
             let (x, y0, y1) = (px(i), py(j), py(j + 1));
             for w in levels.windows(2) {
                 let (za, zb) = (w[0], w[1]);
                 if lo <= za && hi >= zb {
                     // Solid on +x, faces -x.
-                    quad(&mut f, Point3::new(x, y1, za), Point3::new(x, y0, za), Point3::new(x, y0, zb), Point3::new(x, y1, zb));
+                    quad(
+                        &mut f,
+                        Point3::new(x, y1, za),
+                        Point3::new(x, y0, za),
+                        Point3::new(x, y0, zb),
+                        Point3::new(x, y1, zb),
+                    );
                 } else if hi <= za && lo >= zb {
-                    quad(&mut f, Point3::new(x, y0, za), Point3::new(x, y1, za), Point3::new(x, y1, zb), Point3::new(x, y0, zb));
+                    quad(
+                        &mut f,
+                        Point3::new(x, y0, za),
+                        Point3::new(x, y1, za),
+                        Point3::new(x, y1, zb),
+                        Point3::new(x, y0, zb),
+                    );
                 }
             }
         }
@@ -152,15 +184,30 @@ fn field(height: impl Fn(f64, f64) -> f64, levels: &[f64]) -> Mesh {
     // Walls on y = const edges: between cell (i, j-1) and (i, j).
     for j in 0..=NY {
         for i in 0..NX {
-            let (lo, hi) = (cell_h(&grid, i as isize, j as isize - 1), cell_h(&grid, i as isize, j as isize));
+            let (lo, hi) = (
+                cell_h(&grid, i as isize, j as isize - 1),
+                cell_h(&grid, i as isize, j as isize),
+            );
             let (y, x0, x1) = (py(j), px(i), px(i + 1));
             for w in levels.windows(2) {
                 let (za, zb) = (w[0], w[1]);
                 if lo <= za && hi >= zb {
                     // Solid on +y, faces -y.
-                    quad(&mut f, Point3::new(x0, y, za), Point3::new(x1, y, za), Point3::new(x1, y, zb), Point3::new(x0, y, zb));
+                    quad(
+                        &mut f,
+                        Point3::new(x0, y, za),
+                        Point3::new(x1, y, za),
+                        Point3::new(x1, y, zb),
+                        Point3::new(x0, y, zb),
+                    );
                 } else if hi <= za && lo >= zb {
-                    quad(&mut f, Point3::new(x1, y, za), Point3::new(x0, y, za), Point3::new(x0, y, zb), Point3::new(x1, y, zb));
+                    quad(
+                        &mut f,
+                        Point3::new(x1, y, za),
+                        Point3::new(x0, y, za),
+                        Point3::new(x0, y, zb),
+                        Point3::new(x1, y, zb),
+                    );
                 }
             }
         }
@@ -177,13 +224,21 @@ fn field(height: impl Fn(f64, f64) -> f64, levels: &[f64]) -> Mesh {
     let c = Point3::new(0.0, 0.0, 0.0);
     for k in 0..rim.len() {
         let (a, b) = (rim[k], rim[(k + 1) % rim.len()]);
-        f.push(Triangle::new(c, Point3::new(b.0, b.1, 0.0), Point3::new(a.0, a.1, 0.0)));
+        f.push(Triangle::new(
+            c,
+            Point3::new(b.0, b.1, 0.0),
+            Point3::new(a.0, a.1, 0.0),
+        ));
     }
     Mesh::from_facets(f)
 }
 
 fn cutter(name: &str, kind: ToolKind, d: f64, corner_r: f64) -> camcraft_app::tools::Tool {
-    let mut t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry");
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     t.kind = kind;
     t.diameter = d;
     t.corner_r = corner_r;
@@ -194,7 +249,15 @@ fn cutter(name: &str, kind: ToolKind, d: f64, corner_r: f64) -> camcraft_app::to
 }
 
 /// One of the issue's 3D Pockets, entered by helix (the issue's case).
-fn pocket(load: f64, stepdown: f64, leave: f64, bottom: f64, strategy: PocketStrategy, d: f64, rest: bool) -> OpParams {
+fn pocket(
+    load: f64,
+    stepdown: f64,
+    leave: f64,
+    bottom: f64,
+    strategy: PocketStrategy,
+    d: f64,
+    rest: bool,
+) -> OpParams {
     OpParams::Pocket3D {
         pass_start: PassStart::default(),
         links: camcraft_app::links::Links::ROUGH3D,
@@ -225,21 +288,67 @@ fn run(rest: OpParams) -> (Toolpath, Vec<Warning>, Vec<String>) {
     let world = new_world();
     let mut h = History::default();
     for (name, base, kind, d, cr) in [
-        ("BN 12.7 R0.508", "EM-1200-2FL", ToolKind::BullNose, 12.7, 0.508),
-        ("BN 6.35 R0.0762", "EM-0800-4FL", ToolKind::BullNose, 6.35, 0.0762),
+        (
+            "BN 12.7 R0.508",
+            "EM-1200-2FL",
+            ToolKind::BullNose,
+            12.7,
+            0.508,
+        ),
+        (
+            "BN 6.35 R0.0762",
+            "EM-0800-4FL",
+            ToolKind::BullNose,
+            6.35,
+            0.0762,
+        ),
         ("EM 3.175", "EM-0400-2FL", ToolKind::EndMill, 3.175, 0.0),
     ] {
-        h.execute(&world, AddTool::new(&world, name, cutter(base, kind, d, cr)).expect("tool"));
+        h.execute(
+            &world,
+            AddTool::new(&world, name, cutter(base, kind, d, cr)).expect("tool"),
+        );
     }
-    let stock = SetStock::new(&world, StockShape::Box { dx: 76.2 + 6.35, dy: 50.8 + 6.35, dz: BOSS }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 76.2 + 6.35,
+            dy: 50.8 + 6.35,
+            dz: BOSS,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("box stock"));
     h.execute(&world, ImportModel::from_mesh("PLATE", plate()));
-    let rough = pocket(0.4, 2.54, 0.254, -0.508, PocketStrategy::OffsetRings, 12.7, false);
-    let finish = pocket(0.3, 1.27, 0.0, -0.508, PocketStrategy::OffsetRings, 6.35, true);
-    for (name, tool, params) in [("A rough", "BN 12.7 R0.508", rough), ("B finish", "BN 6.35 R0.0762", finish), ("C rest", "EM 3.175", rest)] {
+    let rough = pocket(
+        0.4,
+        2.54,
+        0.254,
+        -0.508,
+        PocketStrategy::OffsetRings,
+        12.7,
+        false,
+    );
+    let finish = pocket(
+        0.3,
+        1.27,
+        0.0,
+        -0.508,
+        PocketStrategy::OffsetRings,
+        6.35,
+        true,
+    );
+    for (name, tool, params) in [
+        ("A rough", "BN 12.7 R0.508", rough),
+        ("B finish", "BN 6.35 R0.0762", finish),
+        ("C rest", "EM 3.175", rest),
+    ] {
         let cmd = CreateOperation::new(&world, name, tool, SrcRef::Entity("PLATE".into()), params);
         h.execute(&world, cmd.expect("create"));
-        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        h.execute(
+            &world,
+            GenerateOperation::new(&world, name).expect("generate"),
+        );
     }
     let e = model::find_by_name(&world, "C rest").expect("rest op");
     let tp = model::toolpath_of(&world, &e).expect("rest toolpath");
@@ -247,7 +356,9 @@ fn run(rest: OpParams) -> (Toolpath, Vec<Warning>, Vec<String>) {
 }
 
 fn bad(w: &[Warning]) -> Vec<&Warning> {
-    w.iter().filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. })).collect()
+    w.iter()
+        .filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. }))
+        .collect()
 }
 
 /// The 3.175 mm rest pass with a helix entry. At stepdown 0.635, before
@@ -258,22 +369,41 @@ fn bad(w: &[Warning]) -> Vec<&Warning> {
 fn rest_pass_is_clean(strategy: PocketStrategy, stepdown: f64) {
     let rest = pocket(0.3, stepdown, 0.0, 0.0, strategy, 3.175, true);
     let (path, warns, notes) = run(rest);
-    assert!(path.moves.len() > 1000, "{strategy:?}: the rest pass cuts ({} moves)", path.moves.len());
+    assert!(
+        path.moves.len() > 1000,
+        "{strategy:?}: the rest pass cuts ({} moves)",
+        path.moves.len()
+    );
     let found = bad(&warns);
     assert!(
         found.is_empty(),
         "{strategy:?} at stepdown {stepdown}: {} crossing/gouge findings on {} moves, first {:#?}; notes {:?}",
         found.len(),
         path.moves.len(),
-        found.iter().take(5).map(|w| (w, with_moves(&path, w))).collect::<Vec<_>>(),
+        found
+            .iter()
+            .take(5)
+            .map(|w| (w, with_moves(&path, w)))
+            .collect::<Vec<_>>(),
         notes
     );
 }
 
 /// The two moves of a crossing, each with the move before it (its start).
 fn with_moves(path: &Toolpath, w: &Warning) -> Vec<String> {
-    let Warning::Crossing { moves } = w else { return Vec::new() };
-    moves.iter().map(|&i| format!("{i}: {:?} -> {:?}", path.moves.get(i.wrapping_sub(1)), path.moves.get(i))).collect()
+    let Warning::Crossing { moves } = w else {
+        return Vec::new();
+    };
+    moves
+        .iter()
+        .map(|&i| {
+            format!(
+                "{i}: {:?} -> {:?}",
+                path.moves.get(i.wrapping_sub(1)),
+                path.moves.get(i)
+            )
+        })
+        .collect()
 }
 
 #[test]

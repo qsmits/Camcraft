@@ -14,9 +14,9 @@
 //! Stock::preview seam, end to end.
 
 use camcraft_sim::cl::{Move, MoveKind};
-use camcraft_sim::geometry::{cube, Point3};
+use camcraft_sim::geometry::{Point3, cube};
 use camcraft_sim::stock_sim::{
-    preview, Backend, Deviation, PreviewCamera, SimOp, Stock, DEV_TOL, FIELD_BAND,
+    Backend, DEV_TOL, Deviation, FIELD_BAND, PreviewCamera, SimOp, Stock, preview,
 };
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -143,7 +143,8 @@ fn a_lateral_ray_hits_the_wall_it_flyswats_into() {
     // jump is exact, so the first thing the eye meets is the box's
     // own face at x = 0.
     let stock = box_stock();
-    let cam = PreviewCamera::look_at(p(-30.0, 5.0, 2.5), p(5.0, 5.0, 2.5), p(0.0, 0.0, 1.0), 0.2).unwrap();
+    let cam = PreviewCamera::look_at(p(-30.0, 5.0, 2.5), p(5.0, 5.0, 2.5), p(0.0, 0.0, 1.0), 0.2)
+        .unwrap();
     let pv = stock.preview(None, &cam, 32, 32, DEV_TOL).unwrap();
     let i = (16 * 32 + 16) as usize;
     assert!((pv.depth[i] - 30.0).abs() < 0.1, "depth {}", pv.depth[i]);
@@ -157,11 +158,20 @@ fn empty_sky_carries_no_verdict() {
     // this distance, pointed ACROSS the world, legitimately sees the
     // box's bottom face.)
     let stock = box_stock();
-    let cam = PreviewCamera::look_at(p(-50.0, 50.0, 45.0), p(-50.0, 50.0, 60.0), p(0.0, 1.0, 0.0), 0.5).unwrap();
+    let cam = PreviewCamera::look_at(
+        p(-50.0, 50.0, 45.0),
+        p(-50.0, 50.0, 60.0),
+        p(0.0, 1.0, 0.0),
+        0.5,
+    )
+    .unwrap();
     let pv = stock.preview(None, &cam, 16, 16, DEV_TOL).unwrap();
     assert!(pv.depth.iter().all(|d| d.is_nan()), "sky answers no depth");
     assert!(pv.class.iter().all(|&c| c == 3.0), "sky judges nothing");
-    assert_eq!(pv.unresolved, 0, "missing the world is an answer, not a bail");
+    assert_eq!(
+        pv.unresolved, 0,
+        "missing the world is an answer, not a bail"
+    );
 }
 
 #[test]
@@ -170,20 +180,36 @@ fn the_column_arm_refuses_the_march_by_name() {
     // vertical and a lateral ray would thread its walls.
     let f = cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 5.0));
     let stock = Stock::from_facets(Backend::Column, &f.facets, CELL).unwrap();
-    let e = stock.preview(None, &top_down(), 16, 16, DEV_TOL).unwrap_err();
+    let e = stock
+        .preview(None, &top_down(), 16, 16, DEV_TOL)
+        .unwrap_err();
     assert!(format!("{e}").contains("field arm"), "{e}");
 }
 
 #[test]
 fn cameras_and_frames_refuse_their_own_bad_numbers() {
     // Degenerate frames and nonsense bases: named, never guessed at.
-    let e = PreviewCamera::look_at(p(1.0, 1.0, 1.0), p(1.0, 1.0, 1.0), p(0.0, 0.0, 1.0), 0.5).unwrap_err();
+    let e = PreviewCamera::look_at(p(1.0, 1.0, 1.0), p(1.0, 1.0, 1.0), p(0.0, 0.0, 1.0), 0.5)
+        .unwrap_err();
     assert!(format!("{e}").contains("coincide"), "{e}");
-    let e = PreviewCamera::look_at(p(0.0, 0.0, 5.0), p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0), 0.5).unwrap_err();
+    let e = PreviewCamera::look_at(p(0.0, 0.0, 5.0), p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0), 0.5)
+        .unwrap_err();
     assert!(format!("{e}").contains("parallel"), "{e}");
-    let e = PreviewCamera::look_at(p(0.0, 0.0, 5.0), p(0.0, 0.0, 0.0), p(0.0, 1.0, 0.0), f64::NAN).unwrap_err();
+    let e = PreviewCamera::look_at(
+        p(0.0, 0.0, 5.0),
+        p(0.0, 0.0, 0.0),
+        p(0.0, 1.0, 0.0),
+        f64::NAN,
+    )
+    .unwrap_err();
     assert!(format!("{e}").contains("field of view"), "{e}");
-    let e = PreviewCamera::look_at(p(f64::NAN, 0.0, 5.0), p(0.0, 0.0, 0.0), p(0.0, 1.0, 0.0), 0.5).unwrap_err();
+    let e = PreviewCamera::look_at(
+        p(f64::NAN, 0.0, 5.0),
+        p(0.0, 0.0, 0.0),
+        p(0.0, 1.0, 0.0),
+        0.5,
+    )
+    .unwrap_err();
     assert!(format!("{e}").contains("finite"), "{e}");
 
     let stock = box_stock();
@@ -213,7 +239,10 @@ fn the_free_function_matches_the_seam() {
             || via_seam.class[i] != direct.class[i]
             || via_seam.shade[i] != direct.shade[i]
     });
-    assert!(diff.is_none(), "seam and free function differ at pixel {diff:?}");
+    assert!(
+        diff.is_none(),
+        "seam and free function differ at pixel {diff:?}"
+    );
     assert_eq!(via_seam.unresolved, direct.unresolved);
 }
 
@@ -248,7 +277,11 @@ const FACE_Z: f64 = 4.5;
 
 fn faced_box() -> Stock {
     let mut stock = box_stock();
-    let row = |y: f64| Move { from: p(-3.0, y, FACE_Z), to: p(13.0, y, FACE_Z), ..pocket(FACE_Z).remove(0) };
+    let row = |y: f64| Move {
+        from: p(-3.0, y, FACE_Z),
+        to: p(13.0, y, FACE_Z),
+        ..pocket(FACE_Z).remove(0)
+    };
     let moves: Vec<Move> = (0..5).map(|r| row(-1.0 + 3.0 * r as f64)).collect();
     cut(&mut stock, &moves);
     stock
@@ -301,7 +334,11 @@ fn grazing_frame(stock: &Stock, deg: f64) -> Grazing {
     let start = std::time::Instant::now();
     let pv = stock.preview(None, &cam, w, h, DEV_TOL).unwrap();
     let millis = start.elapsed().as_secs_f64() * 1e3;
-    let mut g = Grazing { unresolved: pv.unresolved, millis, ..Grazing::default() };
+    let mut g = Grazing {
+        unresolved: pv.unresolved,
+        millis,
+        ..Grazing::default()
+    };
     // One cell of slack on each side of the analytic box: the lattice
     // rounds edges and corners inside that band, never past it.
     let m = CELL;
@@ -350,11 +387,20 @@ fn a_grazing_faced_floor_resolves_and_stays_see_through() {
             "grazing {deg:>5.2} deg: unresolved {:>4}, sure hits {:>4} (missed {}), sure misses {:>4} (painted {}), {:.1} ms",
             g.unresolved, g.sure_hits, g.missed_hits, g.sure_misses, g.painted_misses, g.millis
         );
-        assert!(g.sure_hits > 1000, "{deg} deg: the floor fills the frame's lower half");
-        assert_eq!(g.painted_misses, 0, "{deg} deg: a ray that misses the box was painted");
+        assert!(
+            g.sure_hits > 1000,
+            "{deg} deg: the floor fills the frame's lower half"
+        );
+        assert_eq!(
+            g.painted_misses, 0,
+            "{deg} deg: a ray that misses the box was painted"
+        );
         if deg >= 1.0 {
             assert_eq!(g.unresolved, 0, "{deg} deg: rays ran out of march steps");
-            assert_eq!(g.missed_hits, 0, "{deg} deg: rays that meet the box read as a miss");
+            assert_eq!(
+                g.missed_hits, 0,
+                "{deg} deg: rays that meet the box read as a miss"
+            );
         }
     }
 }
@@ -372,23 +418,43 @@ fn an_orthographic_eye_casts_parallel_rays_from_its_view_plane() {
     for py in 0..h {
         for px in 0..w {
             let (o, d) = cam.ray(px, py, w, h);
-            assert_eq!((d.x, d.y, d.z), (cam.fwd.x, cam.fwd.y, cam.fwd.z), "every ray is the view axis");
-            assert!((o.z - 40.0).abs() < 1e-9, "every origin sits on the eye plane");
+            assert_eq!(
+                (d.x, d.y, d.z),
+                (cam.fwd.x, cam.fwd.y, cam.fwd.z),
+                "every ray is the view axis"
+            );
+            assert!(
+                (o.z - 40.0).abs() < 1e-9,
+                "every origin sits on the eye plane"
+            );
             // Pixel centre in world XY: 1 unit pixels about (5, 5), row 0 at +Y.
             let (x, y) = (o.x, o.y);
             let depth = pv.depth[(py * w + px) as usize];
             let inside = (1.0..=9.0).contains(&x) && (1.0..=9.0).contains(&y);
             let outside = !(-2.0..=12.0).contains(&x) || !(-2.0..=12.0).contains(&y);
             if inside {
-                assert!((depth - 35.0).abs() < 0.1, "pixel ({px},{py}) over ({x},{y}) reads the top at {depth}");
+                assert!(
+                    (depth - 35.0).abs() < 0.1,
+                    "pixel ({px},{py}) over ({x},{y}) reads the top at {depth}"
+                );
             }
             if outside {
-                assert!(depth.is_nan(), "pixel ({px},{py}) over ({x},{y}) is off the box, yet hit at {depth}");
+                assert!(
+                    depth.is_nan(),
+                    "pixel ({px},{py}) over ({x},{y}) is off the box, yet hit at {depth}"
+                );
             }
         }
     }
     assert_eq!(pv.unresolved, 0);
-    let flat = PreviewCamera { ortho_half_height: None, ..cam };
-    assert_eq!(flat.ray(3, 7, w, h), (flat.eye, flat.ray_dir(3, 7, w, h)), "perspective rays still leave the eye");
+    let flat = PreviewCamera {
+        ortho_half_height: None,
+        ..cam
+    };
+    assert_eq!(
+        flat.ray(3, 7, w, h),
+        (flat.eye, flat.ray_dir(3, 7, w, h)),
+        "perspective rays still leave the eye"
+    );
     assert!(top_down().orthographic(0.0).is_err() && top_down().orthographic(f64::NAN).is_err());
 }

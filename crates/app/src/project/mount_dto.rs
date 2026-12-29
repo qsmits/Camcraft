@@ -38,21 +38,33 @@ pub enum SetupPostDto {
 impl SetupMachineDto {
     #[must_use]
     pub fn from_def(d: &MachineDef) -> Self {
-        Self { path: d.path.clone(), machine: d.machine.clone() }
+        Self {
+            path: d.path.clone(),
+            machine: d.machine.clone(),
+        }
     }
 
     /// The live value; a machine stating an impossible limit is a corrupt
     /// file, refused by the setup's name.
     pub fn to_def(&self, setup: &str) -> Result<MachineDef, String> {
-        if let Some(r) = self.machine.as_ref().and_then(crate::machine::tooling_refusal) {
+        if let Some(r) = self
+            .machine
+            .as_ref()
+            .and_then(crate::machine::tooling_refusal)
+        {
             return Err(format!("setup '{setup}' mounts a machine whose {r}"));
         }
         if let Some(m) = &self.machine
             && !m.is_sane()
         {
-            return Err(format!("setup '{setup}' mounts a machine that states a limit that cannot be meant"));
+            return Err(format!(
+                "setup '{setup}' mounts a machine that states a limit that cannot be meant"
+            ));
         }
-        Ok(MachineDef { path: self.path.clone(), machine: self.machine.clone() })
+        Ok(MachineDef {
+            path: self.path.clone(),
+            machine: self.machine.clone(),
+        })
     }
 }
 
@@ -70,7 +82,9 @@ impl SetupPostDto {
     pub fn to_ref(&self) -> PostRef {
         match self {
             SetupPostDto::Builtin => PostRef::Builtin,
-            SetupPostDto::Named(n) => crate::posting::aliases::current_ref(PostRef::Named(n.clone())),
+            SetupPostDto::Named(n) => {
+                crate::posting::aliases::current_ref(PostRef::Named(n.clone()))
+            }
             SetupPostDto::File(f) => PostRef::File(f.clone()),
         }
     }

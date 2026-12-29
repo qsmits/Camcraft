@@ -77,7 +77,9 @@ fn arc(ccw: bool) -> Toolpath {
     let at = |a: f64| Point3::new(RAD * a.cos(), RAD * a.sin(), -1.0);
     let (a0, a1) = if ccw { (0.0, SWEEP) } else { (SWEEP, 0.0) };
     Toolpath {
-        moves: vec![Move::new(MoveKind::Feed, at(a0), at(a1), Some(500.0)).with_arc(p2(0.0, 0.0), ccw)],
+        moves: vec![
+            Move::new(MoveKind::Feed, at(a0), at(a1), Some(500.0)).with_arc(p2(0.0, 0.0), ccw),
+        ],
         ..Toolpath::default()
     }
 }
@@ -90,9 +92,17 @@ fn region_at(d: f64, outward: bool) -> (Region, Point2) {
     let (ux, uy) = (s * MID.cos(), s * MID.sin()); // away from the arc
     let (tx, ty) = (-MID.sin(), MID.cos()); // along it
     let v = p2(RAD * MID.cos() + ux * d, RAD * MID.sin() + uy * d);
-    let side = |k: f64| p2(v.x + ux * 20.0 + tx * 5.0 * k, v.y + uy * 20.0 + ty * 5.0 * k);
+    let side = |k: f64| {
+        p2(
+            v.x + ux * 20.0 + tx * 5.0 * k,
+            v.y + uy * 20.0 + ty * 5.0 * k,
+        )
+    };
     let island = Loop::new(vec![v, side(1.0), side(-1.0)]).expect("island");
-    (Region::new(vec![rect(150.0, -50.0, 260.0, 60.0), island]).expect("region"), v)
+    (
+        Region::new(vec![rect(150.0, -50.0, 260.0, 60.0), island]).expect("region"),
+        v,
+    )
 }
 
 /// The nearest any joint of the arc comes to `v`, at the whole tolerance
@@ -120,12 +130,23 @@ fn a_corner_between_an_arcs_joints_past_the_floor_is_a_gouge() {
             // and read the vertex clear, so the joint reading passed it.
             let (region, v) = region_at(3.90, outward);
             let seen = joint_clearance(&t.moves[0], v);
-            assert!(seen >= floor(), "the joints read it clear: {seen} (outward {outward})");
-            assert_eq!(boundary(&t, &region), vec![Warning::Gouge { at: 0 }], "outward {outward}, ccw {ccw}");
+            assert!(
+                seen >= floor(),
+                "the joints read it clear: {seen} (outward {outward})"
+            );
+            assert_eq!(
+                boundary(&t, &region),
+                vec![Warning::Gouge { at: 0 }],
+                "outward {outward}, ccw {ccw}"
+            );
             // Deeper and shallower past the floor: convicted too.
             for d in [3.5, 3.8, 3.98] {
                 let (region, _) = region_at(d, outward);
-                assert_eq!(boundary(&t, &region), vec![Warning::Gouge { at: 0 }], "d {d}, outward {outward}, ccw {ccw}");
+                assert_eq!(
+                    boundary(&t, &region),
+                    vec![Warning::Gouge { at: 0 }],
+                    "d {d}, outward {outward}, ccw {ccw}"
+                );
             }
         }
     }
@@ -139,7 +160,11 @@ fn the_same_corner_just_inside_the_floor_stays_clean() {
             for d in [3.995, 4.0, 4.5] {
                 assert!(d >= floor());
                 let (region, _) = region_at(d, outward);
-                assert_eq!(boundary(&t, &region), Vec::new(), "d {d}, outward {outward}, ccw {ccw}");
+                assert_eq!(
+                    boundary(&t, &region),
+                    Vec::new(),
+                    "d {d}, outward {outward}, ccw {ccw}"
+                );
             }
         }
     }
@@ -153,7 +178,10 @@ fn area_mode_verdicts_on_the_corner_are_unchanged() {
     let g = tool();
     let t = arc(true);
     let (past, _) = region_at(3.90, true);
-    assert_eq!(verify(&t, &ctx(&past, &g, Mode::Area)), vec![Warning::Gouge { at: 0 }]);
+    assert_eq!(
+        verify(&t, &ctx(&past, &g, Mode::Area)),
+        vec![Warning::Gouge { at: 0 }]
+    );
     let (clear, _) = region_at(4.0, true);
     assert_eq!(verify(&t, &ctx(&clear, &g, Mode::Area)), Vec::new());
 }
@@ -188,18 +216,37 @@ fn the_whole_arc_reading_answers_to_a_coarse_models_tightened_floor() {
                 assert!(d >= floor() + 0.003 && d < tight);
                 let (region, v) = region_at(d, outward);
                 // No joint comes near: only the whole-arc reading sees it.
-                assert!(joint_clearance(&t.moves[0], v) >= tight, "the joints read it clear of the tightened floor too");
-                assert_eq!(judge(&t, &region, 0.0), Vec::new(), "full fidelity, d {d}, outward {outward}, ccw {ccw}");
-                assert_eq!(judge(&t, &region, excess), vec![Warning::Gouge { at: 0 }], "coarse model, d {d}, outward {outward}, ccw {ccw}");
+                assert!(
+                    joint_clearance(&t.moves[0], v) >= tight,
+                    "the joints read it clear of the tightened floor too"
+                );
+                assert_eq!(
+                    judge(&t, &region, 0.0),
+                    Vec::new(),
+                    "full fidelity, d {d}, outward {outward}, ccw {ccw}"
+                );
+                assert_eq!(
+                    judge(&t, &region, excess),
+                    vec![Warning::Gouge { at: 0 }],
+                    "coarse model, d {d}, outward {outward}, ccw {ccw}"
+                );
                 // An excess that uses the whole tolerance reads untightened
                 // (the program gate refuses instead).
-                assert_eq!(judge(&t, &region, 0.02), Vec::new(), "past the tolerance, d {d}");
+                assert_eq!(
+                    judge(&t, &region, 0.02),
+                    Vec::new(),
+                    "past the tolerance, d {d}"
+                );
             }
             // Outside the tightened floor: clean either way.
             for d in [4.001, 4.01, 4.5] {
                 assert!(d >= tight + 0.003);
                 let (region, _) = region_at(d, outward);
-                assert_eq!(judge(&t, &region, excess), Vec::new(), "coarse model, d {d}, outward {outward}, ccw {ccw}");
+                assert_eq!(
+                    judge(&t, &region, excess),
+                    Vec::new(),
+                    "coarse model, d {d}, outward {outward}, ccw {ccw}"
+                );
             }
             // Inside the plain floor: a gouge either way.
             let (region, _) = region_at(3.98, outward);

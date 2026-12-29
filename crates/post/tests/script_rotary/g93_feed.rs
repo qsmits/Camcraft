@@ -6,9 +6,7 @@
 use std::path::Path;
 
 use camcraft_post::cl::MoveKind;
-use camcraft_post::kinematics::{
-    AcTrunnionConfig, PathMove, PathOptions, SolvedMove, solve_path,
-};
+use camcraft_post::kinematics::{AcTrunnionConfig, PathMove, PathOptions, SolvedMove, solve_path};
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::g93::{
     AxisSpeedLimits, G93Decision, G93Error, G93Options, G93SegmentInput, LinearUnit,
@@ -123,16 +121,36 @@ fn a_turning_rapid_is_timed_by_the_axis_limits_only_when_asked() {
         rotary_deg_to: [30.0, 0.0, 0.0],
         feed_mm_per_min: None,
     };
-    let timed = G93Options { time_turning_rapids: true, ..G93Options::default() };
-    let solve = |seg: &G93SegmentInput, opts: &G93Options| solve_g93_segment(seg, &limits, opts).expect("solves");
-    assert_eq!(solve(&turn, &G93Options::default()), G93Decision::Rapid, "unasked, a rapid stays a G0");
-    let G93Decision::Feed(t) = solve(&turn, &timed) else { panic!("a turning rapid is timed") };
-    assert!((t.dt_min - 0.02).abs() < 1e-12 && t.dt_cut_min == 0.0, "{t:?}");
+    let timed = G93Options {
+        time_turning_rapids: true,
+        ..G93Options::default()
+    };
+    let solve = |seg: &G93SegmentInput, opts: &G93Options| {
+        solve_g93_segment(seg, &limits, opts).expect("solves")
+    };
+    assert_eq!(
+        solve(&turn, &G93Options::default()),
+        G93Decision::Rapid,
+        "unasked, a rapid stays a G0"
+    );
+    let G93Decision::Feed(t) = solve(&turn, &timed) else {
+        panic!("a turning rapid is timed")
+    };
+    assert!(
+        (t.dt_min - 0.02).abs() < 1e-12 && t.dt_cut_min == 0.0,
+        "{t:?}"
+    );
     assert!((t.f_inv_min - 50.0).abs() < 1e-9, "{t:?}");
     // One that holds every rotary, or turns B (no stated rate), stays a G0.
-    let held = G93SegmentInput { rotary_deg_to: [0.0; 3], ..turn };
+    let held = G93SegmentInput {
+        rotary_deg_to: [0.0; 3],
+        ..turn
+    };
     assert_eq!(solve(&held, &timed), G93Decision::Rapid);
-    let unrated = G93SegmentInput { rotary_deg_to: [0.0, 30.0, 0.0], ..turn };
+    let unrated = G93SegmentInput {
+        rotary_deg_to: [0.0, 30.0, 0.0],
+        ..turn
+    };
     assert_eq!(solve(&unrated, &timed), G93Decision::Rapid);
 }
 
@@ -150,12 +168,23 @@ fn a_timed_rapid_too_slow_for_the_least_f_is_refused() {
         rotary_deg_to: [1.0, 0.0, 0.0],
         feed_mm_per_min: None,
     };
-    let timed = G93Options { time_turning_rapids: true, ..G93Options::default() };
-    let rate = |a: f64| AxisSpeedLimits { linear_mm_per_min: [None; 3], rotary_deg_per_min: [Some(a), None, None] };
+    let timed = G93Options {
+        time_turning_rapids: true,
+        ..G93Options::default()
+    };
+    let rate = |a: f64| AxisSpeedLimits {
+        linear_mm_per_min: [None; 3],
+        rotary_deg_per_min: [Some(a), None, None],
+    };
     let err = solve_g93_segment(&turn, &rate(0.0001), &timed).expect_err("too slow for F0.001");
     assert!(matches!(err, G93Error::BlockTooSlow { .. }), "{err:?}");
-    let G93Decision::Feed(t) = solve_g93_segment(&turn, &rate(1.0), &timed).expect("solves") else { panic!("timed") };
-    assert!((t.dt_min - 1.0).abs() < 1e-12 && (t.f_inv_min - 1.0).abs() < 1e-12, "{t:?}");
+    let G93Decision::Feed(t) = solve_g93_segment(&turn, &rate(1.0), &timed).expect("solves") else {
+        panic!("timed")
+    };
+    assert!(
+        (t.dt_min - 1.0).abs() < 1e-12 && (t.f_inv_min - 1.0).abs() < 1e-12,
+        "{t:?}"
+    );
 }
 
 #[test]
@@ -199,17 +228,25 @@ fn rotary_only_reorientation_uses_limit_or_fallback_and_never_divides_by_zero() 
     assert!((t2.f_inv_min - 10.0).abs() < 1e-9);
 
     // Unstated limits and no configured angular speed: uses finite v_prog fallback (90 / 500 = 0.18 min -> F = 5.555...).
-    let G93Decision::Feed(t3) = solve_g93_segment(&seg, &AxisSpeedLimits::default(), &G93Options::default())
-        .expect("rotary-only with v_prog fallback")
+    let G93Decision::Feed(t3) =
+        solve_g93_segment(&seg, &AxisSpeedLimits::default(), &G93Options::default())
+            .expect("rotary-only with v_prog fallback")
     else {
         panic!("expected Feed");
     };
     assert!(t3.f_inv_min.is_finite() && (t3.f_inv_min - (500.0 / 90.0)).abs() < 1e-9);
 
     // Rotary-only with NEITHER feed NOR limits MUST refuse cleanly, never return NaN/Inf.
-    let no_speed = G93SegmentInput { feed_mm_per_min: None, ..seg };
-    let err = solve_g93_segment(&no_speed, &AxisSpeedLimits::default(), &G93Options::default())
-        .expect_err("rotary-only without feed or rotary limits must refuse");
+    let no_speed = G93SegmentInput {
+        feed_mm_per_min: None,
+        ..seg
+    };
+    let err = solve_g93_segment(
+        &no_speed,
+        &AxisSpeedLimits::default(),
+        &G93Options::default(),
+    )
+    .expect_err("rotary-only without feed or rotary limits must refuse");
     assert!(matches!(err, G93Error::MissingFeedAndLimits { .. }));
 }
 
@@ -243,8 +280,8 @@ fn duplicate_zero_motion_skips_and_bounds_clamp_and_bad_inputs_refuse() {
         feed_mm_per_min: Some(10_000.0),
     };
     let opts = G93Options::default();
-    let G93Decision::Feed(clamped_hi) = solve_g93_segment(&tiny, &AxisSpeedLimits::default(), &opts)
-        .expect("tiny move clamps")
+    let G93Decision::Feed(clamped_hi) =
+        solve_g93_segment(&tiny, &AxisSpeedLimits::default(), &opts).expect("tiny move clamps")
     else {
         panic!("expected Feed");
     };
@@ -272,7 +309,10 @@ fn duplicate_zero_motion_skips_and_bounds_clamp_and_bad_inputs_refuse() {
     assert_eq!(format_g93_feed_word(12.34569), "12.3456");
 
     // Non-positive or non-finite feed rate refuses by name.
-    let bad_feed = G93SegmentInput { feed_mm_per_min: Some(0.0), ..huge };
+    let bad_feed = G93SegmentInput {
+        feed_mm_per_min: Some(0.0),
+        ..huge
+    };
     let err = solve_g93_segment(&bad_feed, &AxisSpeedLimits::default(), &opts)
         .expect_err("zero feed refuses");
     assert!(matches!(err, G93Error::InvalidFeedRate(_)));
@@ -281,8 +321,12 @@ fn duplicate_zero_motion_skips_and_bounds_clamp_and_bad_inputs_refuse() {
         linear_mm_per_min: [Some(-10.0), None, None],
         rotary_deg_per_min: [None; 3],
     };
-    let err_lim = solve_g93_segment(&huge, &neg_limit, &opts).expect_err("negative axis limit refuses");
-    assert!(matches!(err_lim, G93Error::InvalidAxisLimit { axis: "X", .. }));
+    let err_lim =
+        solve_g93_segment(&huge, &neg_limit, &opts).expect_err("negative axis limit refuses");
+    assert!(matches!(
+        err_lim,
+        G93Error::InvalidAxisLimit { axis: "X", .. }
+    ));
 
     let bad_rot = AxisSpeedLimits {
         linear_mm_per_min: [None; 3],
@@ -292,7 +336,11 @@ fn duplicate_zero_motion_skips_and_bounds_clamp_and_bad_inputs_refuse() {
         solve_g93_segment(&huge, &bad_rot, &opts),
         Err(G93Error::InvalidAxisLimit { axis: "B", .. })
     ));
-    let bad_opt = G93Options { f_min: 10.0, f_max: 5.0, ..G93Options::default() };
+    let bad_opt = G93Options {
+        f_min: 10.0,
+        f_max: 5.0,
+        ..G93Options::default()
+    };
     assert!(matches!(
         solve_g93_segment(&huge, &AxisSpeedLimits::default(), &bad_opt),
         Err(G93Error::InvalidOptions(_))
@@ -325,7 +373,8 @@ fn g20_inch_and_g21_mm_produce_identical_g93_f_and_integrates_with_ik_and_mch() 
         rotary_deg_per_min: [Some(600.0), None, Some(1200.0)],
     };
     let opts = G93Options::default();
-    let res_mm = solve_g93_segment_in_units(LinearUnit::Mm, &seg_mm, &limits_mm, &opts).expect("mm");
+    let res_mm =
+        solve_g93_segment_in_units(LinearUnit::Mm, &seg_mm, &limits_mm, &opts).expect("mm");
 
     let seg_in = G93SegmentInput {
         kind: MoveKind::Feed,
@@ -341,7 +390,8 @@ fn g20_inch_and_g21_mm_produce_identical_g93_f_and_integrates_with_ik_and_mch() 
         linear_mm_per_min: [Some(100.0), Some(50.0), Some(100.0)], // ipm when unit = Inch
         rotary_deg_per_min: [Some(600.0), None, Some(1200.0)],     // deg/min stays deg/min
     };
-    let res_in = solve_g93_segment_in_units(LinearUnit::Inch, &seg_in, &limits_in, &opts).expect("inch");
+    let res_in =
+        solve_g93_segment_in_units(LinearUnit::Inch, &seg_in, &limits_in, &opts).expect("inch");
 
     let (G93Decision::Feed(t_mm), G93Decision::Feed(t_in)) = (res_mm, res_in) else {
         panic!("expected Feed in both units");
@@ -355,10 +405,17 @@ fn g20_inch_and_g21_mm_produce_identical_g93_f_and_integrates_with_ik_and_mch() 
 
     // Load real machine definitions and integrate with kinematics::solve_path.
     let mch_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
-    let mch = parse_mch(&std::fs::read_to_string(&mch_path).expect("tilthead.mch")).expect("parse mch");
+    let mch =
+        parse_mch(&std::fs::read_to_string(&mch_path).expect("tilthead.mch")).expect("parse mch");
     let mch_limits = AxisSpeedLimits::from_machine(&mch);
-    assert_eq!(mch_limits.linear_mm_per_min, [Some(5000.0), Some(5000.0), Some(3000.0)]);
-    assert_eq!(mch_limits.rotary_deg_per_min, [Some(2000.0), Some(2000.0), None]);
+    assert_eq!(
+        mch_limits.linear_mm_per_min,
+        [Some(5000.0), Some(5000.0), Some(3000.0)]
+    );
+    assert_eq!(
+        mch_limits.rotary_deg_per_min,
+        [Some(2000.0), Some(2000.0), None]
+    );
 
     let path_moves = vec![
         PathMove {
@@ -376,14 +433,22 @@ fn g20_inch_and_g21_mm_produce_identical_g93_f_and_integrates_with_ik_and_mch() 
             from_tip: [10.0, 0.0, 10.0],
             to_tip: [20.0, 5.0, 10.0],
             from_axis: [0.0, 0.0, 1.0],
-            to_axis: [0.0, (25.0_f64).to_radians().sin(), (25.0_f64).to_radians().cos()],
+            to_axis: [
+                0.0,
+                (25.0_f64).to_radians().sin(),
+                (25.0_f64).to_radians().cos(),
+            ],
             safe_retract: false,
         },
     ];
     let cfg = trunnion_cfg();
-    let solved: Vec<SolvedMove> = solve_path(&cfg, &path_moves, &PathOptions::default()).expect("ik path");
-    let g93_out = solve_g93_solved_moves(&solved, &mch_limits, &opts).expect("g93 over solved path");
+    let solved: Vec<SolvedMove> =
+        solve_path(&cfg, &path_moves, &PathOptions::default()).expect("ik path");
+    let g93_out =
+        solve_g93_solved_moves(&solved, &mch_limits, &opts).expect("g93 over solved path");
     assert_eq!(g93_out.len(), solved.len());
     assert_eq!(g93_out[0].1, G93Decision::Rapid);
-    assert!(matches!(g93_out[1].1, G93Decision::Feed(t) if t.f_inv_min > 0.0 && t.f_inv_min.is_finite()));
+    assert!(
+        matches!(g93_out[1].1, G93Decision::Feed(t) if t.f_inv_min > 0.0 && t.f_inv_min.is_finite())
+    );
 }

@@ -9,7 +9,9 @@ use solidcore::kernel::CancelToken;
 
 use crate::KernelError;
 use crate::solidcore_impl::SolidcoreKernel;
-use crate::solidcore_step::{NAME, SHEET, StepRead, StepRefusal, StepSolid, read_step, read_step_assuming};
+use crate::solidcore_step::{
+    NAME, SHEET, StepRead, StepRefusal, StepSolid, read_step, read_step_assuming,
+};
 use crate::step_edge_gap::EdgeGap;
 
 /// A surface model of a STEP file (`SHELL_BASED_SURFACE_MODEL` of open
@@ -89,7 +91,11 @@ pub fn import_step(
 ) -> Result<StepImport, KernelError> {
     let mut read = read_step(k, bytes, stop)?;
     for s in read.sheets.drain(..) {
-        read.refused.push(StepRefusal { item: s.item, stage: "read", reason: SHEET.into() });
+        read.refused.push(StepRefusal {
+            item: s.item,
+            stage: "read",
+            reason: SHEET.into(),
+        });
     }
     read.refused.sort_by_key(|r| r.item);
     if let Some(e) = refused("import_step", &read, read.solids.len()) {

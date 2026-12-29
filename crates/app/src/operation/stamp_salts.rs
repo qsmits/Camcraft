@@ -16,7 +16,13 @@ mod stamp_9057;
 /// Write the salts that `op` takes; one of the three switches off is the
 /// stamp of a project saved before that fix (the test seams; #8397 has its
 /// own, below).
-pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063: bool, h: &mut std::hash::DefaultHasher) {
+pub(super) fn write(
+    op: &Operation,
+    salt_5678: bool,
+    salt_5998: bool,
+    salt_8063: bool,
+    h: &mut std::hash::DefaultHasher,
+) {
     let a = &op.area;
     // #5678: a 3D Pocket on picked faces whose one Boundary edit is a
     // positive offset now grows the picked footprint. A path cached before
@@ -35,7 +41,10 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     }
     // #8063: a 3D Finish whose include limits nothing is no longer clipped;
     // a path cached before had its arcs chorded into the part's corners.
-    if salt_8063 && matches!(op.params, OpParams::Finish3D { .. }) && a.extra.iter().any(|b| b.mode == BoundaryMode::Include) {
+    if salt_8063
+        && matches!(op.params, OpParams::Finish3D { .. })
+        && a.extra.iter().any(|b| b.mode == BoundaryMode::Include)
+    {
         h.write(b"camcraft-finish3d-include-8063");
     }
     // #8397: a 2D Contour beside "Do not touch" items steps down where the
@@ -83,13 +92,15 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
 /// lead-in. A path cached before can hold a rapid into stock, or a feed of two
 /// stepdowns, on each side.
 fn lead_height_beside_an_item(op: &Operation) -> bool {
-    matches!(&op.params, OpParams::Contour { links, .. } if links.approach.lead_height > 0.0) && !op.area.do_not_touch.is_empty()
+    matches!(&op.params, OpParams::Contour { links, .. } if links.approach.lead_height > 0.0)
+        && !op.area.do_not_touch.is_empty()
 }
 
 /// #8472: a "Do not touch" item that trims a tabbed 2D Contour no longer
 /// takes its tabs away. A path cached before can cut through all of them.
 fn tabs_beside_an_item(op: &Operation) -> bool {
-    matches!(op.params, OpParams::Contour { tab_count, .. } if tab_count > 0) && !op.area.do_not_touch.picks.is_empty()
+    matches!(op.params, OpParams::Contour { tab_count, .. } if tab_count > 0)
+        && !op.area.do_not_touch.picks.is_empty()
 }
 
 #[cfg(test)]
@@ -200,7 +211,10 @@ mod tests {
                 *tab_count = tabs;
             }
             if item {
-                op.area.do_not_touch.picks.push(GeoSel { entity: "clamp".into(), feature: FeatureSel::Face(0) });
+                op.area.do_not_touch.picks.push(GeoSel {
+                    entity: "clamp".into(),
+                    feature: FeatureSel::Face(0),
+                });
             }
             // The #8397, #8499, #8529, #8864 and #9133 salts take every contour with an item.
             crate::operation::stamp_9133::SKIP_9133.set(true);
@@ -217,10 +231,22 @@ mod tests {
             SKIP_8864.set(false);
             h.finish() != std::hash::DefaultHasher::new().finish()
         };
-        assert!(case(OpType::Contour, 3, true), "the cache without its tabs reads stale");
-        assert!(!case(OpType::Contour, 3, false), "no item: the stamp is the one it had");
-        assert!(!case(OpType::Contour, 0, true), "no tabs: the stamp is the one it had");
-        assert!(!case(OpType::Pocket, 0, true), "another kind keeps its stamp");
+        assert!(
+            case(OpType::Contour, 3, true),
+            "the cache without its tabs reads stale"
+        );
+        assert!(
+            !case(OpType::Contour, 3, false),
+            "no item: the stamp is the one it had"
+        );
+        assert!(
+            !case(OpType::Contour, 0, true),
+            "no tabs: the stamp is the one it had"
+        );
+        assert!(
+            !case(OpType::Pocket, 0, true),
+            "another kind keeps its stamp"
+        );
     }
 
     #[test]
@@ -238,19 +264,29 @@ mod tests {
                 suppressed: false,
                 spindle_rpm: None,
             };
-            if let OpParams::Contour { links, .. } | OpParams::Pocket { links, .. } = &mut op.params {
+            if let OpParams::Contour { links, .. } | OpParams::Pocket { links, .. } = &mut op.params
+            {
                 links.approach.lead_height = height;
             }
             if item {
-                op.area.do_not_touch.picks.push(GeoSel { entity: "clamp".into(), feature: FeatureSel::Face(0) });
+                op.area.do_not_touch.picks.push(GeoSel {
+                    entity: "clamp".into(),
+                    feature: FeatureSel::Face(0),
+                });
             }
             let mut h = std::hash::DefaultHasher::new();
             write(&op, true, true, true, &mut h);
             h.finish()
         };
         let moves = |kind: OpType, item: bool| digest(kind, 2.0, item) != digest(kind, 0.0, item);
-        assert!(moves(OpType::Contour, true), "the cache with the deep dive reads stale");
-        assert!(!moves(OpType::Contour, false), "no item: the stamp is the one it had");
+        assert!(
+            moves(OpType::Contour, true),
+            "the cache with the deep dive reads stale"
+        );
+        assert!(
+            !moves(OpType::Contour, false),
+            "no item: the stamp is the one it had"
+        );
         assert!(!moves(OpType::Pocket, true), "another kind keeps its stamp");
     }
 }

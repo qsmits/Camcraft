@@ -71,7 +71,10 @@ mod tests {
             "ui.close",
         ] {
             let text = solidcraft_ui_text::format(id, &[("name", "Issues"), ("axis", "Z")]);
-            assert!(!text.is_empty() && text != id && !text.starts_with("ui."), "{id} reads as its id: {text}");
+            assert!(
+                !text.is_empty() && text != id && !text.starts_with("ui."),
+                "{id} reads as its id: {text}"
+            );
         }
     }
 
@@ -79,10 +82,20 @@ mod tests {
     fn the_kit_reads_our_words_for_its_ids() {
         super::ensure_installed();
         assert_eq!(solidcraft_ui_text::tr_by_id("ui.close"), super::KIT_CLOSE);
-        assert_eq!(solidcraft_ui_text::tr_by_id("ui.crash_card.report"), "Report");
-        assert_eq!(solidcraft_ui_text::tr_by_id("ui.delete"), "Delete - not available for issues");
-        assert_eq!(solidcraft_ui_text::format("ui.viewport_status_clear", &[("name", "Issues")]), "Issues cannot be cleared");
-        let hint = solidcraft_ui_text::format("ui.viewport_status_clear_hint", &[("name", "Issues")]);
+        assert_eq!(
+            solidcraft_ui_text::tr_by_id("ui.crash_card.report"),
+            "Report"
+        );
+        assert_eq!(
+            solidcraft_ui_text::tr_by_id("ui.delete"),
+            "Delete - not available for issues"
+        );
+        assert_eq!(
+            solidcraft_ui_text::format("ui.viewport_status_clear", &[("name", "Issues")]),
+            "Issues cannot be cleared"
+        );
+        let hint =
+            solidcraft_ui_text::format("ui.viewport_status_clear_hint", &[("name", "Issues")]);
         assert!(!hint.contains("Esc"), "no key is wired: {hint}");
     }
 }

@@ -27,7 +27,10 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 }];
 
 fn s_list_threads() -> Value {
-    obj(json!({ "model": { "type": "string", "description": "The model to read." } }), &["model"])
+    obj(
+        json!({ "model": { "type": "string", "description": "The model to read." } }),
+        &["model"],
+    )
 }
 
 fn hand_name(h: Option<ScanHand>) -> Value {
@@ -51,7 +54,9 @@ fn fit_json(fit: &Fit) -> Value {
     match fit {
         Fit::Recognized(spec) => json!({ "kind": "recognized", "thread": spec_json(spec) }),
         Fit::LeftHand(spec) => json!({ "kind": "left_hand", "thread": spec_json(spec) }),
-        Fit::Ambiguous(names) => json!({ "kind": "ambiguous", "candidates": names.iter().map(|n| n.designation()).collect::<Vec<_>>() }),
+        Fit::Ambiguous(names) => {
+            json!({ "kind": "ambiguous", "candidates": names.iter().map(|n| n.designation()).collect::<Vec<_>>() })
+        }
         Fit::NoStandard => json!({ "kind": "no_standard" }),
     }
 }
@@ -60,10 +65,24 @@ fn count(ranges: &[std::ops::Range<usize>]) -> usize {
     ranges.iter().map(|r| r.end.saturating_sub(r.start)).sum()
 }
 
-fn thread_json(t: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>, replaced: Option<Value>, fixture: bool) -> Value {
+fn thread_json(
+    t: &ModeledThread,
+    ranges_valid: bool,
+    incomplete: Option<&str>,
+    replaced: Option<Value>,
+    fixture: bool,
+) -> Value {
     let f = &t.found;
-    let blocker = if replaced.is_some() { None } else { crate::thread_callouts::replace_blocker(t, ranges_valid, incomplete, fixture) };
-    let (state, cause) = if replaced.is_some() { ("replaced", String::new()) } else { t.state_cause(ranges_valid, incomplete) };
+    let blocker = if replaced.is_some() {
+        None
+    } else {
+        crate::thread_callouts::replace_blocker(t, ranges_valid, incomplete, fixture)
+    };
+    let (state, cause) = if replaced.is_some() {
+        ("replaced", String::new())
+    } else {
+        t.state_cause(ranges_valid, incomplete)
+    };
     json!({
         "id": t.id,
         "solid": f.solid,
@@ -96,11 +115,16 @@ fn thread_json(t: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>, 
 
 fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
-    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("list_threads: no model named {name:?}"))?;
+    let entity = model::find_by_name(env.session.world(), name)
+        .ok_or_else(|| format!("list_threads: no model named {name:?}"))?;
     if !model::is_model(env.session.world(), &entity) {
         return Err(format!("list_threads: {name:?} is not a model"));
     }
-    Ok(readout(env.session.world(), name, &crate::modeled_threads::read(env.session.world(), &entity)))
+    Ok(readout(
+        env.session.world(),
+        name,
+        &crate::modeled_threads::read(env.session.world(), &entity),
+    ))
 }
 
 /// The readout of one model's threads (shared with `detect_threads`).
@@ -114,18 +138,43 @@ pub(super) fn readout(world: &World, name: &str, read: &Read) -> Value {
             "model": name, "checked": "not_checked", "threads": [],
             "reason": "threads not checked: the model has STEP text and no scan record (a project saved before the scan existed, or an update that did not scan)",
         }),
-        Read::Record { record, ranges_valid, replaced } => {
+        Read::Record {
+            record,
+            ranges_valid,
+            replaced,
+        } => {
             let (record, ranges_valid) = (record, *ranges_valid);
-            let fixture = model::find_by_name(world, name).is_some_and(|e| crate::fixture::def_of(world, &e).is_some());
-            let cut_by = if replaced.is_some() { crate::thread_callout_ops::cut_by(world, name) } else { Ok(Default::default()) };
+            let fixture = model::find_by_name(world, name)
+                .is_some_and(|e| crate::fixture::def_of(world, &e).is_some());
+            let cut_by = if replaced.is_some() {
+                crate::thread_callout_ops::cut_by(world, name)
+            } else {
+                Ok(Default::default())
+            };
             let callout = |id: u32| {
                 // Not known is null, never an empty list.
-                let cut_by = cut_by.as_ref().ok().map(|by| by.get(&id).cloned().unwrap_or_default());
+                let cut_by = cut_by
+                    .as_ref()
+                    .ok()
+                    .map(|by| by.get(&id).cloned().unwrap_or_default());
                 let c = replaced.as_ref()?.callout(id)?;
-                Some(json!({ "thread": spec_json(&c.spec), "tap_drill_mm": fnum(c.tap_drill_mm), "cut_by": cut_by }))
+                Some(
+                    json!({ "thread": spec_json(&c.spec), "tap_drill_mm": fnum(c.tap_drill_mm), "cut_by": cut_by }),
+                )
             };
-            let threads: Vec<Value> =
-                record.threads.iter().map(|t| thread_json(t, ranges_valid, record.not_checked(), callout(t.id), fixture)).collect();
+            let threads: Vec<Value> = record
+                .threads
+                .iter()
+                .map(|t| {
+                    thread_json(
+                        t,
+                        ranges_valid,
+                        record.not_checked(),
+                        callout(t.id),
+                        fixture,
+                    )
+                })
+                .collect();
             let mut out = json!({
                 "model": name,
                 "checked": if record.not_checked().is_some() { "not_checked" } else { "complete" },
@@ -134,13 +183,20 @@ pub(super) fn readout(world: &World, name: &str, read: &Read) -> Value {
                 "threads": threads,
             });
             if let Err(why) = &cut_by {
-                out["cut_by_unknown"] = json!(format!("the operations that cut the threads are not known until the program is generated: {why}"));
+                out["cut_by_unknown"] = json!(format!(
+                    "the operations that cut the threads are not known until the program is generated: {why}"
+                ));
             }
             if replaced.is_some() && !ranges_valid {
-                out["callouts_stale"] = json!("the replaced threads do not match the facets of the model and the post is held: restore all of them, or import the file again");
+                out["callouts_stale"] = json!(
+                    "the replaced threads do not match the facets of the model and the post is held: restore all of them, or import the file again"
+                );
             }
             if let (Some(why), Some(map)) = (record.not_checked(), out.as_object_mut()) {
-                map.insert("reason".to_owned(), json!(format!("threads not checked: {why}")));
+                map.insert(
+                    "reason".to_owned(),
+                    json!(format!("threads not checked: {why}")),
+                );
             }
             out
         }

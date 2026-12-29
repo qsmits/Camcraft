@@ -81,7 +81,9 @@ pub(super) fn open_to(
         return Ok(());
     }
     let grid = (|| -> Result<(), Shut> {
-        let Some(dex) = prior.get() else { return Err(Shut::NothingAhead(raw.flatten())) };
+        let Some(dex) = prior.get() else {
+            return Err(Shut::NothingAhead(raw.flatten()));
+        };
         let read = PriorRead { dex, revolved };
         let Some(ahead) = read.material_top(hole.xy, (r - dex.cell.abs()).max(0.0), Z_SLACK) else {
             return Err(Shut::Unreadable);
@@ -94,18 +96,31 @@ pub(super) fn open_to(
         // stock's lowest point - nothing of the stock is left in it, and
         // under the stock is air (as a gap the stock carries is, #5622).
         let through = stock.and_then(lowest).is_some_and(|b| ahead <= b + Z_SLACK);
-        if open(top) || through { Ok(()) } else { Err(Shut::Stands(top.unwrap_or(ahead))) }
+        if open(top) || through {
+            Ok(())
+        } else {
+            Err(Shut::Stands(top.unwrap_or(ahead)))
+        }
     })();
     // A lathe hole is read in the meridian; this credit is the mill's XY.
     // #9212: the hole must be right at each place of a pattern folder.
     drills.each().try_for_each(|drills| {
-        let credited = (!revolved).then(|| drilled_radius(drills, hole, low)).flatten();
-        answer(grid, credited, r, || Shut::Stands(raw.flatten().unwrap_or(low)))
+        let credited = (!revolved)
+            .then(|| drilled_radius(drills, hole, low))
+            .flatten();
+        answer(grid, credited, r, || {
+            Shut::Stands(raw.flatten().unwrap_or(low))
+        })
     })
 }
 
 /// What the grid says, and the widest drill that is `credited` at the centre.
-fn answer(grid: Result<(), Shut>, credited: Option<f64>, r: f64, narrow: impl Fn() -> Shut) -> Result<(), Shut> {
+fn answer(
+    grid: Result<(), Shut>,
+    credited: Option<f64>,
+    r: f64,
+    narrow: impl Fn() -> Shut,
+) -> Result<(), Shut> {
     // The diameter answers a cell. It does not invent a program ahead
     // the column grid could not read (#1631, a turned stock).
     let Some(open_r) = credited else { return grid };
@@ -129,15 +144,29 @@ pub(super) fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Op
     let mut best: Option<f64> = None;
     for d in drills {
         let cot = d.cone.unwrap_or(0.0).max(0.0);
-        for m in d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+        for m in d
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
+        {
             let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
-            if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
+            if !(vertical
+                && m.to.z < m.from.z
+                && m.to.x.is_finite()
+                && m.to.y.is_finite()
+                && m.to.z.is_finite())
+            {
                 continue;
             }
-            if (m.to.x - hole.xy.x).hypot(m.to.y - hole.xy.y) > SAME_HOLE || m.to.z > low + Z_SLACK {
+            if (m.to.x - hole.xy.x).hypot(m.to.y - hole.xy.y) > SAME_HOLE || m.to.z > low + Z_SLACK
+            {
                 continue;
             }
-            let open = if cot <= f64::EPSILON { d.radius } else { ((low - m.to.z) / cot).min(d.radius).max(0.0) };
+            let open = if cot <= f64::EPSILON {
+                d.radius
+            } else {
+                ((low - m.to.z) / cot).min(d.radius).max(0.0)
+            };
             if open.is_finite() {
                 best = Some(best.map_or(open, |b| b.max(open)));
             }
@@ -213,7 +242,9 @@ fn bar(
     let advice = "a boring bar cuts at its wall and has no edge on the hole's axis - add a drilling operation, \
                   as deep as the bar's lowest point, before the boring bar";
     for hole in holes {
-        let Some(low) = lowest_in(path, hole) else { continue };
+        let Some(low) = lowest_in(path, hole) else {
+            continue;
+        };
         let (x, y) = (hole.xy.x, hole.xy.y);
         let why = match open_to(hole, BAR_CENTRE, low, stock, prior, revolved, drills) {
             Ok(()) => continue,
@@ -230,7 +261,9 @@ fn bar(
             ),
         };
         return Err(GenError::invalid_at(
-            format!("the hole at ({x:.3}, {y:.3}) has no hole ahead of the boring bar: {why} - {advice}"),
+            format!(
+                "the hole at ({x:.3}, {y:.3}) has no hole ahead of the boring bar: {why} - {advice}"
+            ),
             crate::geometry::Point3::new(x, y, hole.entry_z),
         ));
     }
@@ -253,10 +286,14 @@ fn pilot(
     revolved: bool,
     drills: &DrillsAhead,
 ) -> Result<(), GenError> {
-    let Some((pr, _)) = camcraft_tools::hole_kinds::pilot(tool) else { return Ok(()) };
+    let Some((pr, _)) = camcraft_tools::hole_kinds::pilot(tool) else {
+        return Ok(());
+    };
     let d = 2.0 * pr;
     for hole in holes {
-        let Some(low) = lowest_in(path, hole) else { continue };
+        let Some(low) = lowest_in(path, hole) else {
+            continue;
+        };
         let (x, y) = (hole.xy.x, hole.xy.y);
         let advice = format!(
             "a counterbore's pilot guides in a bore and does not cut - add a drilling operation of at least the \

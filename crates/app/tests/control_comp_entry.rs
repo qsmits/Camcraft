@@ -13,8 +13,10 @@ mod control_comp_support;
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{cube, Point3};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::links::Compensation;
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
@@ -28,21 +30,55 @@ use control_comp_support::{contour_params, post_text, stream, world_with_entry};
 
 /// #3888: the box contour of `world_with` on `side` with `entry`, three
 /// levels deep, generated; `Err` carries the generation's refusal.
-fn ramped_world(comp: Compensation, side: Side, entry: camcraft_app::machining3d::Entry3D) -> (World, Result<(), String>) {
+fn ramped_world(
+    comp: Compensation,
+    side: Side,
+    entry: camcraft_app::machining3d::Entry3D,
+) -> (World, Result<(), String>) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 5.0 }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 5.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(40.0, 40.0, 5.0))));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(40.0, 40.0, 5.0))),
+    );
     let mut params = contour_params(comp);
-    if let OpParams::Contour { side: s, entry: e, links, .. } = &mut params {
+    if let OpParams::Contour {
+        side: s,
+        entry: e,
+        links,
+        ..
+    } = &mut params
+    {
         *s = side;
         *e = entry;
         links.approach.ramp_angle = 5.0;
     }
-    let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), params);
+    let cmd = CreateOperation::new(
+        &world,
+        "Contour1",
+        "EM-0600-4FL",
+        SrcRef::Entity("part".into()),
+        params,
+    );
     history.execute(&world, cmd.expect("create contour"));
     match GenerateOperation::new(&world, "Contour1") {
         Ok(cmd) => {
@@ -71,9 +107,15 @@ fn a_ramp_or_helix_before_g41_under_control_or_wear_is_refused_and_posts_nothing
                 let want = format!("{} compensation does not ride a {name} entry", comp.label());
                 assert!(why.contains(&want), "{comp:?} {side:?} {name}: {why}");
                 let e = model::find_by_name(&world, "Contour1").expect("op");
-                assert!(model::toolpath_of(&world, &e).is_none(), "no path under a refused generation");
+                assert!(
+                    model::toolpath_of(&world, &e).is_none(),
+                    "no path under a refused generation"
+                );
                 let mut path = std::env::temp_dir();
-                path.push(format!("camcraft_3888_{}_{comp:?}_{side:?}_{name}.nc", std::process::id()));
+                path.push(format!(
+                    "camcraft_3888_{}_{comp:?}_{side:?}_{name}.nc",
+                    std::process::id()
+                ));
                 if let Ok(posted) = posting::post_setup(&world, &path) {
                     assert!(
                         !posted.program.contains("G41") && !posted.program.contains("G42"),
@@ -97,29 +139,72 @@ fn a_wall_side_ramp_in_computer_posts_its_ramp_without_comp_words() {
     let cache = model::toolpath_of(&world, &e).expect("cache");
     assert!(cache.path.comps.is_empty());
     let ramps = cache.path.moves.iter().filter(|m| {
-        m.kind == camcraft_app::cl::MoveKind::Feed && m.to.z < m.from.z && (m.to.x != m.from.x || m.to.y != m.from.y)
+        m.kind == camcraft_app::cl::MoveKind::Feed
+            && m.to.z < m.from.z
+            && (m.to.x != m.from.x || m.to.y != m.from.y)
     });
-    assert!(ramps.count() >= 2, "the zig-zag ramp stands: {:?}", cache.path.notes);
-    let out = engine::run(&post_text("fanuc"), &posting::machine_value(&world), &stream(&world)).unwrap();
-    assert!(!out.program.contains("G41") && !out.program.contains("G42"), "{}", out.program);
+    assert!(
+        ramps.count() >= 2,
+        "the zig-zag ramp stands: {:?}",
+        cache.path.notes
+    );
+    let out = engine::run(
+        &post_text("fanuc"),
+        &posting::machine_value(&world),
+        &stream(&world),
+    )
+    .unwrap();
+    assert!(
+        !out.program.contains("G41") && !out.program.contains("G42"),
+        "{}",
+        out.program
+    );
 }
 
 /// #3891: a Contour under control or wear with a Linear lead-in or
 /// lead-out, generated; `Err` carries the generation's refusal.
-fn linear_world(comp: Compensation, lead: Lead, lead_out: Option<Lead>) -> (World, Result<(), String>) {
+fn linear_world(
+    comp: Compensation,
+    lead: Lead,
+    lead_out: Option<Lead>,
+) -> (World, Result<(), String>) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 5.0 }, Default::default());
+    let cmd = SetStock::new(
+        &world,
+        StockShape::Box {
+            dx: 100.0,
+            dy: 100.0,
+            dz: 5.0,
+        },
+        Default::default(),
+    );
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    history.execute(
+        &world,
+        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
+    );
     let mut params = contour_params(comp);
     if let OpParams::Contour { lead: l, links, .. } = &mut params {
         *l = lead;
         links.approach.lead_out = lead_out;
     }
-    let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), params);
+    let cmd = CreateOperation::new(
+        &world,
+        "Contour1",
+        "EM-0600-4FL",
+        SrcRef::Entity("part".into()),
+        params,
+    );
     history.execute(&world, cmd.expect("create contour"));
     match GenerateOperation::new(&world, "Contour1") {
         Ok(cmd) => {
@@ -142,18 +227,36 @@ fn a_linear_lead_in_or_out_under_control_or_wear_is_refused_and_posts_nothing() 
     // motion pin `a_linear_lead_under_control_or_wear_is_refused_by_name_on_both_sides`.
     for comp in [Compensation::Control, Compensation::Wear] {
         for (lead, lead_out, end) in [
-            (Lead::Linear { length: 6.0 }, Some(Lead::Perpendicular { length: 6.0 }), "lead-in"),
-            (Lead::Perpendicular { length: 6.0 }, Some(Lead::Linear { length: 6.0 }), "lead-out"),
+            (
+                Lead::Linear { length: 6.0 },
+                Some(Lead::Perpendicular { length: 6.0 }),
+                "lead-in",
+            ),
+            (
+                Lead::Perpendicular { length: 6.0 },
+                Some(Lead::Linear { length: 6.0 }),
+                "lead-out",
+            ),
         ] {
             let (world, made) = linear_world(comp, lead, lead_out);
             let why = made.expect_err("a Linear lead under compensation must refuse");
             let want = format!("{} compensation does not ride a Linear {end}", comp.label());
             assert!(why.contains(&want), "{comp:?} {end}: {why}");
-            assert!(why.contains("pick the Perpendicular"), "{comp:?} {end}: {why}");
+            assert!(
+                why.contains("pick the Perpendicular"),
+                "{comp:?} {end}: {why}"
+            );
             let e = model::find_by_name(&world, "Contour1").expect("op");
-            assert!(model::toolpath_of(&world, &e).is_none(), "no path under a refused generation");
+            assert!(
+                model::toolpath_of(&world, &e).is_none(),
+                "no path under a refused generation"
+            );
             let mut path = std::env::temp_dir();
-            path.push(format!("camcraft_3891_linear_{}_{}_{comp:?}_{end}.nc", std::process::id(), lead_out.is_some()));
+            path.push(format!(
+                "camcraft_3891_linear_{}_{}_{comp:?}_{end}.nc",
+                std::process::id(),
+                lead_out.is_some()
+            ));
             if let Ok(posted) = posting::post_setup(&world, &path) {
                 assert!(
                     !posted.program.contains("G41") && !posted.program.contains("G42"),
@@ -233,7 +336,8 @@ fn under_g40_stands(program: &str) -> Vec<(f64, f64)> {
 }
 
 #[test]
-fn the_entry_descents_before_g41_hold_the_wall_clear_under_an_oversized_register_and_positive_wear() {
+fn the_entry_descents_before_g41_hold_the_wall_clear_under_an_oversized_register_and_positive_wear()
+{
     use camcraft_app::machining3d::Entry3D;
     // #3891: the pre-engage moves post at the nominal centre under G40.
     // An oversized register - 5.0 mm on the Ø6 tool, 2 mm over its
@@ -249,11 +353,28 @@ fn the_entry_descents_before_g41_hold_the_wall_clear_under_an_oversized_register
         };
         for entry in [Entry3D::Plunge, Entry3D::Arc] {
             let (world, _) = world_with_entry(comp, entry);
-            let out = engine::run(&post_text("fanuc"), &posting::machine_value(&world), &stream(&world)).unwrap();
-            assert!(out.warnings.is_empty(), "{comp:?} {entry:?}: {:?}", out.warnings);
-            assert!(out.program.contains("G41"), "{comp:?} {entry:?}: a compensated program: {}", out.program);
+            let out = engine::run(
+                &post_text("fanuc"),
+                &posting::machine_value(&world),
+                &stream(&world),
+            )
+            .unwrap();
+            assert!(
+                out.warnings.is_empty(),
+                "{comp:?} {entry:?}: {:?}",
+                out.warnings
+            );
+            assert!(
+                out.program.contains("G41"),
+                "{comp:?} {entry:?}: a compensated program: {}",
+                out.program
+            );
             let stands = under_g40_stands(&out.program);
-            assert!(stands.len() >= 2, "{comp:?} {entry:?}: the program states its stands: {}", out.program);
+            assert!(
+                stands.len() >= 2,
+                "{comp:?} {entry:?}: the program states its stands: {}",
+                out.program
+            );
             let gaps: Vec<f64> = stands.iter().map(|&(x, y)| wall_clear(x, y)).collect();
             let worst = gaps.iter().copied().fold(f64::INFINITY, f64::min);
             assert!(

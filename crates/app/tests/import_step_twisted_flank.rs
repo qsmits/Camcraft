@@ -18,7 +18,9 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, model_fidelity};
 
 fn fixture(name: &str) -> PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models")
+        .join(name)
 }
 
 /// Signed volume of a closed mesh (divergence theorem).
@@ -27,7 +29,9 @@ fn volume(m: &Mesh) -> f64 {
         .iter()
         .map(|t| {
             let (a, b, c) = (t.a, t.b, t.c);
-            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)) / 6.0
+            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x)
+                + a.z * (b.x * c.y - b.y * c.x))
+                / 6.0
         })
         .sum()
 }
@@ -38,7 +42,11 @@ fn the_twisted_flank_imports_at_full_fidelity_and_its_volume() {
         Ok(c) => c,
         Err(e) => panic!("twisted_flank.step must import: {e}"),
     };
-    assert_eq!(cmd.coarse_mm(), None, "the model meets the importer's promise");
+    assert_eq!(
+        cmd.coarse_mm(),
+        None,
+        "the model meets the importer's promise"
+    );
     let v = volume(cmd.mesh());
     // The kernel twin's tolerance: 0.8 mm3 in 8000.
     assert!((v - 8000.0).abs() <= 0.8, "volume {v} mm3, want 8000");
@@ -46,18 +54,28 @@ fn the_twisted_flank_imports_at_full_fidelity_and_its_volume() {
     let mut h = History::default();
     h.execute(&world, cmd.renamed("flank"));
     let e = model::find_by_name(&world, "flank").expect("the model lands");
-    assert_eq!(model_fidelity::chord_of(&world, &e), None, "landed at full fidelity");
+    assert_eq!(
+        model_fidelity::chord_of(&world, &e),
+        None,
+        "landed at full fidelity"
+    );
 }
 
 #[test]
 fn the_twisted_flank_with_a_vertex_off_its_curves_is_refused_by_name() {
     match ImportModel::new(&fixture("twisted_flank_off.step")) {
-        Ok(c) => panic!("twisted_flank_off.step must be refused, read {} facets", c.mesh().facets.len()),
+        Ok(c) => panic!(
+            "twisted_flank_off.step must be refused, read {} facets",
+            c.mesh().facets.len()
+        ),
         Err(e) => {
             let s = format!("{e}");
             // #3767: solidcore fa67b3f5 refuses at its vertex check, which
             // names the solid and the vertex fault, not face #93.
-            assert!(s.contains("#117 at check: a vertex sits"), "the refusal names the solid: {s}");
+            assert!(
+                s.contains("#117 at check: a vertex sits"),
+                "the refusal names the solid: {s}"
+            );
             assert!(s.contains("mm off its edges"), "the refusal says why: {s}");
             assert!(
                 s.contains("vertex (40.000000, 40.000000, 60.500000) mm"),

@@ -28,8 +28,13 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 /// radius out from the tip) whose centre runs from radius 16 down to
 /// `end`.
 fn plunge(end: f64) -> Toolpath {
-    let m = Move::new(MoveKind::Plunge, p3(15.0, 0.0, 0.0), p3(end - 1.0, 0.0, 0.0), Some(100.0))
-        .with_axis([1.0, 0.0, 0.0]);
+    let m = Move::new(
+        MoveKind::Plunge,
+        p3(15.0, 0.0, 0.0),
+        p3(end - 1.0, 0.0, 0.0),
+        Some(100.0),
+    )
+    .with_axis([1.0, 0.0, 0.0]);
     Toolpath {
         moves: vec![m],
         ..Toolpath::default()
@@ -38,7 +43,11 @@ fn plunge(end: f64) -> Toolpath {
 
 /// The facet floating at radius 13.5 over the station at radius 11.
 fn overhang() -> Vec<Triangle> {
-    vec![Triangle::new(p3(13.5, -0.5, -0.5), p3(13.5, 0.5, -0.5), p3(13.5, 0.0, 0.5))]
+    vec![Triangle::new(
+        p3(13.5, -0.5, -0.5),
+        p3(13.5, 0.5, -0.5),
+        p3(13.5, 0.0, 0.5),
+    )]
 }
 
 #[test]
@@ -52,7 +61,10 @@ fn a_radial_plunge_through_an_overhang_is_refused_as_a_plunge() {
     let e = prove_path("Rotary Flow", &plunge(11.0), &facets, &boxes, 1.0, 0.01)
         .expect_err("a plunge through the overhang is refused");
     let msg = e.to_string();
-    assert!(msg.contains("(a plunge)") && msg.contains("sweeps the ball"), "{msg}");
+    assert!(
+        msg.contains("(a plunge)") && msg.contains("sweeps the ball"),
+        "{msg}"
+    );
     let at = e.location().expect("the refusal names its spot");
     assert!(
         at.x < 13.5 && at.y.abs() < 0.5 && at.z.abs() < 0.5,
@@ -67,10 +79,25 @@ fn a_radial_plunge_through_an_overhang_is_refused_as_a_plunge() {
 fn the_guard_allows_its_slack_under_the_ball_and_no_more() {
     let facets = overhang();
     let boxes = boxes_of(&facets);
-    let at = |depth: f64, slack: f64| prove_within("Rotary Parallel", &plunge(14.5 - depth), &facets, &boxes, 1.0, 0.01, slack);
+    let at = |depth: f64, slack: f64| {
+        prove_within(
+            "Rotary Parallel",
+            &plunge(14.5 - depth),
+            &facets,
+            &boxes,
+            1.0,
+            0.01,
+            slack,
+        )
+    };
     at(0.0499, 0.05).expect("a plunge 0.0499 mm under the ball is within a 0.05 mm slack");
-    let msg = at(0.0501, 0.05).expect_err("a plunge 0.0501 mm under the ball is past a 0.05 mm slack").to_string();
-    assert!(msg.contains("(a plunge)") && msg.contains("sweeps the ball"), "{msg}");
+    let msg = at(0.0501, 0.05)
+        .expect_err("a plunge 0.0501 mm under the ball is past a 0.05 mm slack")
+        .to_string();
+    assert!(
+        msg.contains("(a plunge)") && msg.contains("sweeps the ball"),
+        "{msg}"
+    );
     at(0.0499, 0.0).expect_err("with no slack the same plunge is refused");
 }
 
@@ -90,8 +117,13 @@ fn turning_feed() -> Toolpath {
     let s = 40f64.to_radians();
     let plunge = Move::new(MoveKind::Plunge, p3(0.0, 0.0, 5.0), p3(0.0, 0.0, 0.0), None)
         .with_axis([0.0, 0.0, 1.0]);
-    let feed = Move::new(MoveKind::Feed, p3(0.0, 0.0, 0.0), p3(10.0, 0.0, 0.0), Some(100.0))
-        .with_axis([s.sin(), 0.0, s.cos()]);
+    let feed = Move::new(
+        MoveKind::Feed,
+        p3(0.0, 0.0, 0.0),
+        p3(10.0, 0.0, 0.0),
+        Some(100.0),
+    )
+    .with_axis([s.sin(), 0.0, s.cos()]);
     Toolpath {
         moves: vec![plunge, feed],
         ..Toolpath::default()
@@ -110,8 +142,15 @@ fn a_refusal_between_the_ball_and_the_demand_states_the_demand_and_its_parts() {
     let need = r - TOUCH + drift;
     let off = r + 0.5 * drift; // between the ball radius and the demand
     let facets = wall(off);
-    let e = prove_path("Rotary Flow", &turning_feed(), &facets, &boxes_of(&facets), r, 0.01)
-        .expect_err("a sweep inside the demanded clearance stays refused");
+    let e = prove_path(
+        "Rotary Flow",
+        &turning_feed(),
+        &facets,
+        &boxes_of(&facets),
+        r,
+        0.01,
+    )
+    .expect_err("a sweep inside the demanded clearance stays refused");
     let msg = e.to_string();
     for want in [
         "move 2 (a feed move)".to_string(),
@@ -120,7 +159,10 @@ fn a_refusal_between_the_ball_and_the_demand_states_the_demand_and_its_parts() {
         "ball 1.000".to_string(),
         format!("axis turn +{drift:.4}"),
     ] {
-        assert!(msg.contains(&want), "the refusal must state `{want}`: {msg}");
+        assert!(
+            msg.contains(&want),
+            "the refusal must state `{want}`: {msg}"
+        );
     }
     assert!(
         !msg.contains("inside its") && !msg.contains("arc chord") && !msg.contains("pivot"),
@@ -137,8 +179,19 @@ fn the_proof_still_draws_its_line_at_the_demand_not_at_the_ball() {
     let need = r - TOUCH + axis_drift([0.0, 0.0, 1.0], [s.sin(), 0.0, s.cos()], r);
     for (off, proved) in [(need - 1e-5, false), (need + 1e-5, true), (r + 1e-3, false)] {
         let facets = wall(off);
-        let got = prove_path("Rotary Flow", &turning_feed(), &facets, &boxes_of(&facets), r, 0.01);
-        assert_eq!(got.is_ok(), proved, "a wall {off:.6} off, demand {need:.6}: {got:?}");
+        let got = prove_path(
+            "Rotary Flow",
+            &turning_feed(),
+            &facets,
+            &boxes_of(&facets),
+            r,
+            0.01,
+        );
+        assert_eq!(
+            got.is_ok(),
+            proved,
+            "a wall {off:.6} off, demand {need:.6}: {got:?}"
+        );
     }
 }
 
@@ -149,10 +202,19 @@ fn a_half_turn_pivot_refusal_names_the_pivot_and_the_arc_chord() {
     // degenerate, a half-turn pivot whose whole radius the demand adds.
     let up = Move::new(MoveKind::Plunge, p3(2.0, 0.0, 5.0), p3(2.0, 0.0, 0.0), None)
         .with_axis([0.0, 0.0, 1.0]);
-    let arc = Move::new(MoveKind::Feed, p3(2.0, 0.0, 0.0), p3(0.0, 0.0, 0.0), Some(100.0))
-        .with_arc(Point2::new(1.0, 0.0), true)
-        .attach_axis(Some([0.0, 0.0, -1.0]));
-    assert_eq!(arc.segments3(0.08).len(), 4, "the pin needs a joint at the half-turn");
+    let arc = Move::new(
+        MoveKind::Feed,
+        p3(2.0, 0.0, 0.0),
+        p3(0.0, 0.0, 0.0),
+        Some(100.0),
+    )
+    .with_arc(Point2::new(1.0, 0.0), true)
+    .attach_axis(Some([0.0, 0.0, -1.0]));
+    assert_eq!(
+        arc.segments3(0.08).len(),
+        4,
+        "the pin needs a joint at the half-turn"
+    );
     let path = Toolpath {
         moves: vec![up, arc],
         ..Toolpath::default()
@@ -167,7 +229,13 @@ fn a_half_turn_pivot_refusal_names_the_pivot_and_the_arc_chord() {
     let e = prove_path("Rotary Flow", &path, &facets, &boxes_of(&facets), 1.0, 0.08)
         .expect_err("a pivot inside its demand is refused");
     let msg = e.to_string();
-    for want in ["move 2 (a feed move)", "the proof demands", "ball 1.000", "arc chord +0.0", "half-turn pivot +1.000"] {
+    for want in [
+        "move 2 (a feed move)",
+        "the proof demands",
+        "ball 1.000",
+        "arc chord +0.0",
+        "half-turn pivot +1.000",
+    ] {
         assert!(msg.contains(want), "the refusal must state `{want}`: {msg}");
     }
 }

@@ -78,7 +78,11 @@ pub(super) struct Sizes {
 /// helix starts with a way straight down.
 pub(super) fn largest_helix(rc: f64, step: f64) -> f64 {
     let clear = rc - wall_margin(rc);
-    if rc <= SHORT_ROOM { clear } else { clear.min(rc - WALL_ALLOWANCE.min(step)) }
+    if rc <= SHORT_ROOM {
+        clear
+    } else {
+        clear.min(rc - WALL_ALLOWANCE.min(step))
+    }
 }
 
 impl Sizes {
@@ -88,31 +92,66 @@ impl Sizes {
             Way::Axis if self.ring.is_none() && rc <= step => Self { r0: 0.0, ..self },
             Way::Axis => {
                 let ring = rc - WALL_ALLOWANCE.min(step);
-                Self { r0: 0.0, ring: Some(ring), turns: (ring / step - 1e-9).ceil().max(1.0) }
+                Self {
+                    r0: 0.0,
+                    ring: Some(ring),
+                    turns: (ring / step - 1e-9).ceil().max(1.0),
+                }
             }
-            Way::Helix(_) if self.ring.is_some_and(|ring| (ring - self.r0).abs() < 1e-9) => Self { ring: None, turns: 0.0, ..self },
+            Way::Helix(_) if self.ring.is_some_and(|ring| (ring - self.r0).abs() < 1e-9) => Self {
+                ring: None,
+                turns: 0.0,
+                ..self
+            },
             _ => self,
         }
     }
 }
 
 /// The start, the ring and the turns in the room `rc` of a tool of radius `r` at the stepover `step`.
-pub(super) fn sizes(lead: &str, rc: f64, r: f64, step: f64, start: Start) -> Result<Sizes, GenError> {
+pub(super) fn sizes(
+    lead: &str,
+    rc: f64,
+    r: f64,
+    step: f64,
+    start: Start,
+) -> Result<Sizes, GenError> {
     let ring = rc - WALL_ALLOWANCE.min(step);
     // The helix starts with a way straight down, and that is never on the wall.
     let clear = rc - wall_margin(rc);
-    let short = Sizes { r0: 0.5 * rc, ring: None, turns: 0.0 };
-    let spiral = |r0: f64| Sizes { r0, ring: Some(ring), turns: ((ring - r0) / step - 1e-9).ceil().max(0.0) };
+    let short = Sizes {
+        r0: 0.5 * rc,
+        ring: None,
+        turns: 0.0,
+    };
+    let spiral = |r0: f64| Sizes {
+        r0,
+        ring: Some(ring),
+        turns: ((ring - r0) / step - 1e-9).ceil().max(0.0),
+    };
     match start {
         Start::Plunge if rc <= SHORT_ROOM && 0.5 * rc <= step => Ok(short),
         Start::Plunge => Ok(spiral((step / 3.0).min(r / 3.0).min(0.5 * ring))),
         // A helix that ends just inside the ring would need a turn next to it: the ring is then the circle of the helix.
-        Start::Helix(h) if h <= ring.min(clear) + 1e-9 && ring - h < NEAR_RING && rc - h <= step + 1e-9 => Ok(Sizes { r0: h.min(ring), ring: Some(h.min(ring)), turns: 0.0 }),
+        Start::Helix(h)
+            if h <= ring.min(clear) + 1e-9 && ring - h < NEAR_RING && rc - h <= step + 1e-9 =>
+        {
+            Ok(Sizes {
+                r0: h.min(ring),
+                ring: Some(h.min(ring)),
+                turns: 0.0,
+            })
+        }
         Start::Helix(h) if h <= ring.min(clear) + 1e-9 => Ok(spiral(h.min(ring))),
         Start::Helix(h) if rc <= SHORT_ROOM && h <= clear => Ok(Sizes { r0: h, ..short }),
         Start::Helix(h) => {
             let largest = largest_helix(rc, step).min(r);
-            Err(refused(lead, &format!("has no room for a helix of radius {h:.3} mm: the largest that fits this hole is {largest:.3} mm")))
+            Err(refused(
+                lead,
+                &format!(
+                    "has no room for a helix of radius {h:.3} mm: the largest that fits this hole is {largest:.3} mm"
+                ),
+            ))
         }
     }
 }
@@ -128,7 +167,11 @@ pub(super) fn track(s: Sizes, rc: f64, r: f64, over: f64) -> Track {
             pitch = (ring - s.r0) / turns as f64;
         }
         for k in 1..=2 * turns {
-            let at = if k == 2 * turns { ring } else { s.r0 + 0.5 * pitch * k as f64 };
+            let at = if k == 2 * turns {
+                ring
+            } else {
+                s.r0 + 0.5 * pitch * k as f64
+            };
             xs.push(if k % 2 == 0 { at } else { -at });
         }
         xs.extend([-ring, ring]);
@@ -137,7 +180,14 @@ pub(super) fn track(s: Sizes, rc: f64, r: f64, over: f64) -> Track {
     // Away from the wall by half the tool, or by half the room where that is less.
     let away = (0.25 * rc).min(0.5 * r);
     xs.extend([-rc, rc, -rc, 2.0 * away - rc]);
-    Track { xs, turns, pitch, onto, rc, rise: RISE.min(away).min(0.5 * over) }
+    Track {
+        xs,
+        turns,
+        pitch,
+        onto,
+        rc,
+        rise: RISE.min(away).min(0.5 * over),
+    }
 }
 
 /// One half circle of a track: its centre and radius, and the side of the X axis that it is on.
@@ -151,14 +201,22 @@ pub(super) struct Half {
 impl Track {
     pub(super) fn halves(&self) -> impl Iterator<Item = Half> + '_ {
         // Counter-clockwise: from +X to -X over the top, and back under it.
-        self.xs.windows(2).map(|w| Half { cx: 0.5 * (w[0] + w[1]), rad: 0.5 * (w[1] - w[0]).abs(), upper: w[1] < w[0] })
+        self.xs.windows(2).map(|w| Half {
+            cx: 0.5 * (w[0] + w[1]),
+            rad: 0.5 * (w[1] - w[0]).abs(),
+            upper: w[1] < w[0],
+        })
     }
 
     /// The points of the half circle `k`, its two ends exact.
     pub(super) fn points(&self, k: usize) -> Vec<Point2> {
-        let (Some(&a), Some(&b)) = (self.xs.get(k), self.xs.get(k + 1)) else { return Vec::new() };
+        let (Some(&a), Some(&b)) = (self.xs.get(k), self.xs.get(k + 1)) else {
+            return Vec::new();
+        };
         let (cx, rad) = (0.5 * (a + b), 0.5 * (b - a).abs());
-        let n = (std::f64::consts::PI / (2.0 * (1.0 - (SAG / rad).min(0.5)).acos())).ceil().clamp(8.0, 65_536.0) as usize;
+        let n = (std::f64::consts::PI / (2.0 * (1.0 - (SAG / rad).min(0.5)).acos()))
+            .ceil()
+            .clamp(8.0, 65_536.0) as usize;
         let side = if b < a { 1.0 } else { -1.0 };
         let mut out = vec![Point2::new(a, 0.0)];
         out.extend((1..n).map(|i| {
@@ -176,15 +234,33 @@ impl Track {
         for (k, half) in self.halves().enumerate().take(to).skip(from) {
             let one = self.points(k);
             // Only the half circle after the wall circle leaves the depth of the level.
-            let rise = if k == self.onto + 2 { self.rise / (one.len().max(2) - 1) as f64 } else { 0.0 };
-            let run: Vec<(Point2, f64)> = one.iter().enumerate().map(|(i, q)| (*q, rise * i as f64)).collect();
+            let rise = if k == self.onto + 2 {
+                self.rise / (one.len().max(2) - 1) as f64
+            } else {
+                0.0
+            };
+            let run: Vec<(Point2, f64)> = one
+                .iter()
+                .enumerate()
+                .map(|(i, q)| (*q, rise * i as f64))
+                .collect();
             let arc = match named(lead, fit_round(&run))? {
                 Verdict::Done { out, .. } if out.len() == 1 => out.first().copied(),
                 _ => None,
             };
-            let exact = |a: &FitArc| (a.centre().x - half.cx).hypot(a.centre().y) <= EXACT && (a.radius() - half.rad).abs() <= EXACT && a.ccw();
+            let exact = |a: &FitArc| {
+                (a.centre().x - half.cx).hypot(a.centre().y) <= EXACT
+                    && (a.radius() - half.rad).abs() <= EXACT
+                    && a.ccw()
+            };
             let Some(arc) = arc.filter(exact) else {
-                return Err(refused(lead, &format!("cannot write the half circle of radius {:.3} mm as one exact arc", half.rad)));
+                return Err(refused(
+                    lead,
+                    &format!(
+                        "cannot write the half circle of radius {:.3} mm as one exact arc",
+                        half.rad
+                    ),
+                ));
             };
             arcs.push(arc);
             for (q, z) in run.iter().skip(usize::from(k > from)) {
@@ -196,8 +272,14 @@ impl Track {
 
     /// The finish step of the level: the clearing up to the wall, the wall circle, the way off the wall.
     pub(super) fn step(&self, lead: &str) -> Result<FinishStep, GenError> {
-        let (a, b) = (self.run(lead, 0, self.onto)?, self.run(lead, self.onto, self.onto + 2)?);
-        named(lead, FinishStep::new(a, b, self.run(lead, self.onto + 2, self.onto + 3)?))
+        let (a, b) = (
+            self.run(lead, 0, self.onto)?,
+            self.run(lead, self.onto, self.onto + 2)?,
+        );
+        named(
+            lead,
+            FinishStep::new(a, b, self.run(lead, self.onto + 2, self.onto + 3)?),
+        )
     }
 }
 
@@ -206,11 +288,19 @@ impl Track {
 pub(super) fn placed(path: &Toolpath, at: Point2, mirror: bool) -> Toolpath {
     let side = if mirror { -1.0 } else { 1.0 };
     let place = |q: Point3| Point3::new(at.x + q.x, at.y + side * q.y, q.z);
-    let Some(from) = path.start() else { return Toolpath::new(Vec::new()) };
+    let Some(from) = path.start() else {
+        return Toolpath::new(Vec::new());
+    };
     let mut b = PathBuilder::new(place(from));
     for m in &path.moves {
         match m.arc {
-            Some(arc) => b.push_arc(m.kind, place(m.to), m.feed, Point2::new(at.x + arc.center.x, at.y + side * arc.center.y), arc.ccw != mirror),
+            Some(arc) => b.push_arc(
+                m.kind,
+                place(m.to),
+                m.feed,
+                Point2::new(at.x + arc.center.x, at.y + side * arc.center.y),
+                arc.ccw != mirror,
+            ),
             None => b.push(m.kind, place(m.to), m.feed),
         }
     }

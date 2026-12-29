@@ -43,7 +43,11 @@ pub fn opted_out() -> bool {
 
 /// `of`, unless the environment opts out.
 pub fn chosen(s: &Step, args: &[String], built: &Built, cargo: &str) -> Option<Direct> {
-    if opted_out() { None } else { of(s, args, built, cargo) }
+    if opted_out() {
+        None
+    } else {
+        of(s, args, built, cargo)
+    }
 }
 
 /// A step as a direct run: the executables (in cargo's order), their working directory, args and variables.
@@ -83,18 +87,36 @@ pub fn of(s: &Step, args: &[String], built: &Built, cargo: &str) -> Option<Direc
     let exes: Vec<TestExe> = match target? {
         ("--lib", _) => p.lib.clone(),
         ("--bins", _) => p.bins.clone(),
-        (_, name) => p.tests.iter().filter(|(n, _)| n == name).map(|(_, e)| e.clone()).collect(),
+        (_, name) => p
+            .tests
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, e)| e.clone())
+            .collect(),
     };
     if exes.is_empty() || !keep_going {
         return None;
     }
     let mut env: Vec<(String, OsString)> = vec![("CARGO".into(), cargo.into())];
     env.extend(p.env.iter().map(|(k, v)| (k.clone(), OsString::from(v))));
-    env.extend(s.env.iter().map(|(k, v)| ((*k).to_string(), OsString::from(v))));
-    if let Some(v) = lib_path(&p.lib_paths, std::env::var_os(LIB_PATH_VAR), std::env::var_os("HOME")) {
+    env.extend(
+        s.env
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), OsString::from(v))),
+    );
+    if let Some(v) = lib_path(
+        &p.lib_paths,
+        std::env::var_os(LIB_PATH_VAR),
+        std::env::var_os("HOME"),
+    ) {
         env.push((LIB_PATH_VAR.into(), v));
     }
-    Some(Direct { exes, cwd: p.dir.clone(), args: args.get(split + 1..).unwrap_or(&[]).to_vec(), env })
+    Some(Direct {
+        exes,
+        cwd: p.dir.clone(),
+        args: args.get(split + 1..).unwrap_or(&[]).to_vec(),
+        env,
+    })
 }
 
 /// The variable of the dynamic library search path, as cargo chooses it.
@@ -109,7 +131,11 @@ pub const LIB_PATH_VAR: &str = if cfg!(windows) {
 /// `first` before the current value of the variable. Under `cargo xtask` that value already has the
 /// toolchain's library directories. On macOS an unset variable gets the system's default fallback, as
 /// cargo adds it. `None` when a path cannot be joined: the variable then stays as it is.
-pub fn lib_path(first: &[PathBuf], current: Option<OsString>, home: Option<OsString>) -> Option<OsString> {
+pub fn lib_path(
+    first: &[PathBuf],
+    current: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<OsString> {
     let mut all: Vec<PathBuf> = first.to_vec();
     match current {
         Some(v) => all.extend(std::env::split_paths(&v)),
@@ -125,11 +151,18 @@ pub fn lib_path(first: &[PathBuf], current: Option<OsString>, home: Option<OsStr
 /// The line the gate prints for a direct step.
 pub fn describe(d: &Direct, root: &Path) -> String {
     let exes: Vec<String> = d.exes.iter().map(|e| shown(&e.exe, root)).collect();
-    format!("{} {} (direct, from the build's cargo JSON artifacts)", exes.join(" + "), crate::shard::shown(&d.args))
+    format!(
+        "{} {} (direct, from the build's cargo JSON artifacts)",
+        exes.join(" + "),
+        crate::shard::shown(&d.args)
+    )
 }
 
 fn shown(p: &Path, root: &Path) -> String {
-    p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")
+    p.strip_prefix(root)
+        .unwrap_or(p)
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 /// Runs each executable of `d` with its output in `log`, after a `Running` line in cargo's form. All of
@@ -161,7 +194,12 @@ pub fn run(d: &Direct, root: &Path, mut log: File, limit: Duration) -> Result<(i
                 (c, None) => c,
             },
             Err(e) => {
-                writeln!(log, "error: could not start the test executable {}: {e}", t.exe.display()).map_err(io)?;
+                writeln!(
+                    log,
+                    "error: could not start the test executable {}: {e}",
+                    t.exe.display()
+                )
+                .map_err(io)?;
                 -1
             }
         };
@@ -188,7 +226,15 @@ pub fn run(d: &Direct, root: &Path, mut log: File, limit: Duration) -> Result<(i
 /// so nothing is recorded and the suite steps start cargo.
 ///
 /// The result is `Watched`: the step code, the JSON of a capture, and whether the watchdog killed it.
-pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir: &Path, mut log: File, capture: Option<&Path>, limit: Duration) -> Result<crate::direct::Watched, String> {
+pub fn cargo(
+    cargo: &str,
+    env: Vec<(&'static str, String)>,
+    args: &[String],
+    dir: &Path,
+    mut log: File,
+    capture: Option<&Path>,
+    limit: Duration,
+) -> Result<crate::direct::Watched, String> {
     let fail = |e: std::io::Error| format!("cargo {}: {e}", args.join(" "));
     let mut cmd = Command::new(cargo);
     crate::unit_env::apply(&mut cmd);
@@ -198,19 +244,36 @@ pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir
     // `test <name> ...` and a rustc `error:` are not at the start of a line (#7295).
     cmd.env("CARGO_TERM_COLOR", "never");
     cmd.env("CARGO_TERM_PROGRESS_WHEN", "never");
-    cmd.envs(env).args(args).current_dir(dir).stdin(Stdio::null());
+    cmd.envs(env)
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null());
     let err = log.try_clone().map_err(fail)?;
     let Some(path) = capture else {
-        let mut child = cmd.stdout(log.try_clone().map_err(fail)?).stderr(err).spawn().map_err(fail)?;
-        let (code, stalled) = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?, &mut log)?;
+        let mut child = cmd
+            .stdout(log.try_clone().map_err(fail)?)
+            .stderr(err)
+            .spawn()
+            .map_err(fail)?;
+        let (code, stalled) = code_of(
+            watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?,
+            &mut log,
+        )?;
         return Ok((code, None, stalled));
     };
     let json = match JsonFile::create(path) {
         Ok(j) => j,
         Err(why) => {
             // The JSON has no other use than the record: drop it, the readable output goes to the log.
-            let mut child = cmd.stdout(Stdio::null()).stderr(err).spawn().map_err(fail)?;
-            let (code, stalled) = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?, &mut log)?;
+            let mut child = cmd
+                .stdout(Stdio::null())
+                .stderr(err)
+                .spawn()
+                .map_err(fail)?;
+            let (code, stalled) = code_of(
+                watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?,
+                &mut log,
+            )?;
             return Ok((code, Some(Err(why)), stalled));
         }
     };
@@ -219,18 +282,39 @@ pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir
         Ok(out) => {
             let mut child = cmd.stdout(out).stderr(err).spawn().map_err(fail)?;
             // The size from the open handle: a directory entry of a file in work can show an old size on Windows.
-            code_of(watchdog::wait(&mut child, &log, &|| json.out.metadata().map(|m| m.len()).unwrap_or(0), limit).map_err(fail)?, &mut log)?
+            code_of(
+                watchdog::wait(
+                    &mut child,
+                    &log,
+                    &|| json.out.metadata().map(|m| m.len()).unwrap_or(0),
+                    limit,
+                )
+                .map_err(fail)?,
+                &mut log,
+            )?
         }
         Err(why) => {
-            let mut child = cmd.stdout(Stdio::null()).stderr(err).spawn().map_err(fail)?;
-            let end = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?, &mut log)?;
+            let mut child = cmd
+                .stdout(Stdio::null())
+                .stderr(err)
+                .spawn()
+                .map_err(fail)?;
+            let end = code_of(
+                watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?,
+                &mut log,
+            )?;
             return Ok((end.0, Some(Err(why)), end.1));
         }
     };
-    let text = std::fs::read(&json.path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| json.error("read", &e));
+    let text = std::fs::read(&json.path)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map_err(|e| json.error("read", &e));
     // stderr of `--message-format=json-render-diagnostics` can be only `error: could not compile`.
     // The rustc text then lives in the JSON, which this function deletes (#7295).
-    if end.0 != 0 && !end.1 && let Ok(messages) = &text {
+    if end.0 != 0
+        && !end.1
+        && let Ok(messages) = &text
+    {
         copy_rendered_error(&mut log, messages)?;
     }
     Ok((end.0, Some(text), end.1))
@@ -249,8 +333,15 @@ pub struct JsonFile {
 impl JsonFile {
     /// Creates `path` as a new file. An entry at `path` (a stale file, a link) is an error, not followed.
     pub fn create(path: &Path) -> Result<JsonFile, String> {
-        let out = std::fs::OpenOptions::new().write(true).create_new(true).open(path);
-        out.map(|out| JsonFile { path: path.to_path_buf(), out }).map_err(|e| format!("create {}: {e}", path.display()))
+        let out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path);
+        out.map(|out| JsonFile {
+            path: path.to_path_buf(),
+            out,
+        })
+        .map_err(|e| format!("create {}: {e}", path.display()))
     }
 
     fn error(&self, what: &str, e: &std::io::Error) -> String {
@@ -277,7 +368,8 @@ fn code_of(end: End, log: &mut File) -> Result<(i32, bool), String> {
         End::Exited(st) => {
             let (code, how) = crate::exit_status::read(st);
             if let Some(how) = how {
-                writeln!(log, "{} {how}", crate::exit_status::STOPPED).map_err(|e| format!("gate log: {e}"))?;
+                writeln!(log, "{} {how}", crate::exit_status::STOPPED)
+                    .map_err(|e| format!("gate log: {e}"))?;
             }
             Ok((code, false))
         }
@@ -291,7 +383,8 @@ fn copy_rendered_error(log: &mut File, messages: &str) -> Result<(), String> {
     let Some(rendered) = crate::exit_status::first_rendered_error(messages) else {
         return Ok(());
     };
-    writeln!(log, "gate: rustc error from the build JSON:\n{rendered}").map_err(|e| format!("gate log: {e}"))
+    writeln!(log, "gate: rustc error from the build JSON:\n{rendered}")
+        .map_err(|e| format!("gate log: {e}"))
 }
 
 /// The package of a green recording build, from its JSON `messages` and one `cargo metadata --no-deps`
@@ -304,7 +397,10 @@ pub fn record(root: &Path, cargo: &str, name: &str, messages: &str) -> Result<Pa
         .output()
         .map_err(|e| format!("cargo metadata: {e}"))?;
     if !out.status.success() {
-        return Err(format!("cargo metadata failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     artifacts::package(name, &String::from_utf8_lossy(&out.stdout), messages)
 }

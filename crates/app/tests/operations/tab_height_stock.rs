@@ -42,12 +42,31 @@ const TAB_HEIGHT: f64 = 1.5;
 fn plate_world() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("plate", cube(Point3::new(-HX, -HY, 0.0), Point3::new(HX, HY, THICK))));
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 80.0, dz: THICK }, Location::default()).expect("stock"),
+        ImportModel::from_mesh(
+            "plate",
+            cube(Point3::new(-HX, -HY, 0.0), Point3::new(HX, HY, THICK)),
+        ),
     );
-    let em = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 120.0,
+                dy: 80.0,
+                dz: THICK,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    let em = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, em).expect("tool"));
     (world, h)
 }
@@ -60,7 +79,13 @@ fn cut_out(world: &World, bottom_z: f64, tab_count: u32) -> Toolpath {
 
 /// `cut_out` under an optional tilt, from `top` down to `bottom_z`, both
 /// heights in the tilt's own frame.
-fn cut_out_in(world: &World, tilt_of: Option<Tilt>, top: f64, bottom_z: f64, tab_count: u32) -> Toolpath {
+fn cut_out_in(
+    world: &World,
+    tilt_of: Option<Tilt>,
+    top: f64,
+    bottom_z: f64,
+    tab_count: u32,
+) -> Toolpath {
     let mut params = super::contour_dive_stock::contour_params(Lead::None, Entry3D::Plunge);
     let OpParams::Contour {
         stock_to_leave,
@@ -100,13 +125,19 @@ fn cut_out_in(world: &World, tilt_of: Option<Tilt>, top: f64, bottom_z: f64, tab
         suppressed: false,
         spindle_rpm: None,
     };
-    operation::generate(world, &op, "cut out").unwrap_or_else(|e| panic!("Bottom Z {bottom_z} generates: {e}")).0
+    operation::generate(world, &op, "cut out")
+        .unwrap_or_else(|e| panic!("Bottom Z {bottom_z} generates: {e}"))
+        .0
 }
 
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ll > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -121,7 +152,9 @@ fn tab_tops(t: &Toolpath, bottom: f64) -> Vec<f64> {
         .map(|m| (m.to.z, m.chords(0.001)))
         .collect();
     let on = |p: Point2, z: f64| {
-        passes.iter().any(|(pz, ch)| (pz - z).abs() < 1e-9 && ch.iter().any(|&(a, b)| seg_dist(p, a, b) < 1e-6))
+        passes.iter().any(|(pz, ch)| {
+            (pz - z).abs() < 1e-9 && ch.iter().any(|&(a, b)| seg_dist(p, a, b) < 1e-6)
+        })
     };
     let mut zs: Vec<f64> = passes.iter().map(|(z, _)| *z).collect();
     zs.sort_by(|a, b| b.total_cmp(a));
@@ -130,12 +163,22 @@ fn tab_tops(t: &Toolpath, bottom: f64) -> Vec<f64> {
     for k in 0..=200 {
         let f = f64::from(k) / 200.0;
         let (x, y) = (-HX + 2.0 * HX * f, -HY + 2.0 * HY * f);
-        for p in [Point2::new(x, -HY - R), Point2::new(HX + R, y), Point2::new(x, HY + R), Point2::new(-HX - R, y)] {
+        for p in [
+            Point2::new(x, -HY - R),
+            Point2::new(HX + R, y),
+            Point2::new(x, HY + R),
+            Point2::new(-HX - R, y),
+        ] {
             if on(p, bottom) {
                 continue;
             }
             // `zs` goes down, so the last level that passes `p` is the lowest one.
-            out.push(zs.iter().copied().rfind(|&z| on(p, z)).unwrap_or(f64::INFINITY));
+            out.push(
+                zs.iter()
+                    .copied()
+                    .rfind(|&z| on(p, z))
+                    .unwrap_or(f64::INFINITY),
+            );
         }
     }
     out
@@ -148,9 +191,16 @@ fn tab_note(t: &Toolpath) -> Option<&String> {
 /// Every tab's top is at `top`, and there are tabs to measure.
 fn assert_tab_tops(t: &Toolpath, bottom: f64, top: f64) {
     let tops = tab_tops(t, bottom);
-    assert!(tops.len() >= 8, "tabs stand at the bottom level: {} points", tops.len());
+    assert!(
+        tops.len() >= 8,
+        "tabs stand at the bottom level: {} points",
+        tops.len()
+    );
     for z in &tops {
-        assert!((z - top).abs() < 1e-9, "a tab's top is at Z{z}, not Z{top} (Bottom Z {bottom})");
+        assert!(
+            (z - top).abs() < 1e-9,
+            "a tab's top is at Z{z}, not Z{top} (Bottom Z {bottom})"
+        );
     }
 }
 
@@ -161,8 +211,16 @@ fn a_cut_through_into_the_spoil_board_leaves_tabs_of_the_tab_height_in_the_plate
     // was at Z0.5, half a millimetre of tab in the plate.
     let t = cut_out(&world, -1.0, 4);
     assert_tab_tops(&t, -1.0, TAB_HEIGHT);
-    let note = tab_note(&t).unwrap_or_else(|| panic!("the path says where the tab height counts from: {:?}", t.notes));
-    assert!(note.contains("1.000 mm under the stock bottom") && note.ends_with("Z1.500"), "{note}");
+    let note = tab_note(&t).unwrap_or_else(|| {
+        panic!(
+            "the path says where the tab height counts from: {:?}",
+            t.notes
+        )
+    });
+    assert!(
+        note.contains("1.000 mm under the stock bottom") && note.ends_with("Z1.500"),
+        "{note}"
+    );
 }
 
 #[test]
@@ -171,7 +229,11 @@ fn a_cut_to_the_stock_bottom_or_above_it_counts_the_tab_height_from_bottom_z() {
     for bottom in [0.0, 2.0] {
         let t = cut_out(&world, bottom, 4);
         assert_tab_tops(&t, bottom, bottom + TAB_HEIGHT);
-        assert_eq!(tab_note(&t), None, "Bottom Z {bottom}: nothing changed, nothing said");
+        assert_eq!(
+            tab_note(&t),
+            None,
+            "Bottom Z {bottom}: nothing changed, nothing said"
+        );
     }
 }
 
@@ -180,7 +242,10 @@ fn a_cut_through_with_no_tabs_carries_no_tab_note() {
     let (world, _h) = plate_world();
     let t = cut_out(&world, -1.0, 0);
     assert_eq!(tab_note(&t), None);
-    assert!(tab_tops(&t, -1.0).is_empty(), "the bottom level passes every point of the line");
+    assert!(
+        tab_tops(&t, -1.0).is_empty(),
+        "the bottom level passes every point of the line"
+    );
 }
 
 /// #5653 review (SHOULD-FIX of the first counted review): a tilted frame
@@ -192,10 +257,20 @@ fn a_cut_through_with_no_tabs_carries_no_tab_note() {
 #[test]
 fn a_tilted_frame_counts_the_tab_height_from_bottom_z_and_says_nothing() {
     let (world, _h) = plate_world();
-    let flip = Tilt { basis_version: 1, a_deg: 0.0, b_deg: 180.0, origin: [0.0; 3] };
+    let flip = Tilt {
+        basis_version: 1,
+        a_deg: 0.0,
+        b_deg: 180.0,
+        origin: [0.0; 3],
+    };
     let bottom = -(THICK + 1.0);
     let t = cut_out_in(&world, Some(flip), 0.0, bottom, 4);
-    assert_eq!(tab_note(&t), None, "a tilted frame gets no stock-bottom raise: {:?}", t.notes);
+    assert_eq!(
+        tab_note(&t),
+        None,
+        "a tilted frame gets no stock-bottom raise: {:?}",
+        t.notes
+    );
     // The tab top is a level of its own: local Z -9.5, world Z 9.5.
     let tab_top_world = -(bottom + TAB_HEIGHT);
     assert!(

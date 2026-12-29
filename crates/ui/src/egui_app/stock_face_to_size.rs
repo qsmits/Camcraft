@@ -97,7 +97,10 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     prop_grid(ui, "stock_face_to_size_tool_grid", |ui| {
         ui.label("Tool");
         let mut idx = tools.iter().position(|t| *t == d.spec.tool()).unwrap_or(0);
-        super::fields::named(combo_owned(ui, "face_to_size_tool", &mut idx, &tools), "Facing tool");
+        super::fields::named(
+            combo_owned(ui, "face_to_size_tool", &mut idx, &tools),
+            "Facing tool",
+        );
         d.spec.set_tool(tools.get(idx).cloned().unwrap_or_default());
         ui.end_row();
     });
@@ -106,7 +109,10 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     ui.checkbox(&mut set_stock, SET_STOCK);
     prop_grid(ui, "stock_face_to_size_grid", |ui| {
         if set_stock {
-            for (label, v) in ["Block length (X)", "Block width (Y)", "Block height (Z)"].into_iter().zip(d.size.iter_mut()) {
+            for (label, v) in ["Block length (X)", "Block width (Y)", "Block height (Z)"]
+                .into_iter()
+                .zip(d.size.iter_mut())
+            {
                 ui.label(label);
                 num_named(ui, u, v, label);
                 ui.end_row();
@@ -144,27 +150,42 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
         let typed = feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut feed, "Feed"));
         if typed.is_some() || feed != shown {
             // A given one has the rule of each field: the shown number typed again keeps it.
-            d.spec.set_feed(typed.filter(|_| d.spec.feed().is_none()).unwrap_or(feed));
+            d.spec
+                .set_feed(typed.filter(|_| d.spec.feed().is_none()).unwrap_or(feed));
         }
         ui.end_row();
         ui.label("Plunge feed");
         let (_, shown) = face_to_size_feeds(&state.world, &d.spec).unwrap_or_default();
         let mut plunge_feed = shown;
-        let typed = feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed"));
+        let typed = feed_of_text(ui, u, |ui| {
+            num_feed_named(ui, u, &mut plunge_feed, "Plunge feed")
+        });
         if typed.is_some() || plunge_feed != shown {
-            d.spec.set_plunge_feed(typed.filter(|_| d.spec.plunge_feed().is_none()).unwrap_or(plunge_feed));
+            d.spec.set_plunge_feed(
+                typed
+                    .filter(|_| d.spec.plunge_feed().is_none())
+                    .unwrap_or(plunge_feed),
+            );
         }
         ui.end_row();
     });
     d.spec.set_stock(set_stock.then_some(d.size));
     let passes = ((d.spec.top_z() - d.spec.final_z()) / d.spec.stepdown()).ceil();
     if passes.is_finite() && passes >= 1.0 {
-        ui.label(RichText::new(format!("{passes:.0} pass(es) from the top Z down to the final Z; Z values are program Z")).small().weak());
+        ui.label(
+            RichText::new(format!(
+                "{passes:.0} pass(es) from the top Z down to the final Z; Z values are program Z"
+            ))
+            .small()
+            .weak(),
+        );
     }
     let hover = "Adds a Face on the stock (and sets the stock when ticked), as one undo step. \
                  Generate, verify and post it as any other operation.";
     if ui.button(APPLY).on_hover_text(hover).clicked() {
-        state.pending.push_back(CommandKind::FaceToSize(d.spec.clone()));
+        state
+            .pending
+            .push_back(CommandKind::FaceToSize(d.spec.clone()));
     }
     ui.data_mut(|m| m.insert_temp(id, d));
 }

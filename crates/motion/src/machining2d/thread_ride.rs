@@ -7,7 +7,7 @@
 //! helix's own rate per unit of path, at the feed that keeps the tooth at
 //! the stated one there (#9391).
 
-use crate::cl::{lattice, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{MoveKind, PathBuilder, Toolpath, lattice};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -28,7 +28,11 @@ fn stations(p: &ThreadParams, x: &ThreadHole, q: &Pass) -> (Point2, Point2, Poin
     let a = p.tool_diameter * 0.5;
     let side = if p.ccw() { a } else { -a };
     let cx = x.xy.x + q.rho + a;
-    (Point2::new(cx, x.xy.y - side), Point2::new(cx, x.xy.y + side), Point2::new(cx, x.xy.y))
+    (
+        Point2::new(cx, x.xy.y - side),
+        Point2::new(cx, x.xy.y + side),
+        Point2::new(cx, x.xy.y),
+    )
 }
 
 /// A turn about a feature's axis (#4740): start `k` of `n` is the ride
@@ -47,11 +51,15 @@ impl Turn {
         let quarters = 4 * u32::from(k);
         let n = u32::from(n.max(1));
         if quarters.is_multiple_of(n) {
-            let (cos, sin) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][((quarters / n) % 4) as usize];
+            let (cos, sin) =
+                [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][((quarters / n) % 4) as usize];
             return Self { cos, sin };
         }
         let a = std::f64::consts::TAU * f64::from(k) / f64::from(n);
-        Self { cos: a.cos(), sin: a.sin() }
+        Self {
+            cos: a.cos(),
+            sin: a.sin(),
+        }
     }
 
     fn is_none(self) -> bool {
@@ -64,20 +72,38 @@ impl Turn {
             return q;
         }
         let (dx, dy) = (q.x - c.x, q.y - c.y);
-        Point2::new(c.x + dx * self.cos - dy * self.sin, c.y + dx * self.sin + dy * self.cos)
+        Point2::new(
+            c.x + dx * self.cos - dy * self.sin,
+            c.y + dx * self.sin + dy * self.cos,
+        )
     }
 }
 
 /// One level of one pass: station, lead-in, `turns` helical turns in
 /// half-arcs, lead-out, station. `low` is the level's lowest tip height;
 /// `turn` is the start's angle about the axis.
-fn ride(b: &mut PathBuilder, p: &ThreadParams, x: &ThreadHole, plan: &HolePlan, q: &Pass, low: f64, turn: Turn) {
+fn ride(
+    b: &mut PathBuilder,
+    p: &ThreadParams,
+    x: &ThreadHole,
+    plan: &HolePlan,
+    q: &Pass,
+    low: f64,
+    turn: Turn,
+) {
     let (s_in, s_out, lead_c) = stations(p, x, q);
-    let (s_in, s_out, lead_c) = (turn.about(x.xy, s_in), turn.about(x.xy, s_out), turn.about(x.xy, lead_c));
+    let (s_in, s_out, lead_c) = (
+        turn.about(x.xy, s_in),
+        turn.about(x.xy, s_out),
+        turn.about(x.xy, lead_c),
+    );
     let zs = low + plan.lead_max;
     let ze = zs + f64::from(plan.turns) * p.lead();
-    let (z0, z1, z2, z3) =
-        if p.rising() { (zs - q.lead_z, zs, ze, ze + q.lead_z) } else { (ze + q.lead_z, ze, zs, zs - q.lead_z) };
+    let (z0, z1, z2, z3) = if p.rising() {
+        (zs - q.lead_z, zs, ze, ze + q.lead_z)
+    } else {
+        (ze + q.lead_z, ze, zs, zs - q.lead_z)
+    };
     let ccw = p.ccw();
     // The lead arcs turn with the orbit inside a hole (internal
     // tangency) and against it beside a boss (external tangency).
@@ -90,14 +116,26 @@ fn ride(b: &mut PathBuilder, p: &ThreadParams, x: &ThreadHole, plan: &HolePlan, 
     b.push(MoveKind::Feed, pt(s_in.x, s_in.y, z0), Some(p.plunge_feed));
     let east = turn.about(x.xy, Point2::new(x.xy.x + q.rho, x.xy.y));
     let west = turn.about(x.xy, Point2::new(x.xy.x - q.rho, x.xy.y));
-    b.push_arc(MoveKind::Feed, pt(east.x, east.y, z1), Some(q.lead_feed), lead_c, lead_ccw);
+    b.push_arc(
+        MoveKind::Feed,
+        pt(east.x, east.y, z1),
+        Some(q.lead_feed),
+        lead_c,
+        lead_ccw,
+    );
     let halves = 2 * plan.turns;
     for j in 1..=halves {
         let z = z1 + (z2 - z1) * f64::from(j) / f64::from(halves);
         let to = if j % 2 == 1 { west } else { east };
         b.push_arc(MoveKind::Feed, pt(to.x, to.y, z), Some(q.feed), x.xy, ccw);
     }
-    b.push_arc(MoveKind::Feed, pt(s_out.x, s_out.y, z3), Some(q.lead_feed), lead_c, lead_ccw);
+    b.push_arc(
+        MoveKind::Feed,
+        pt(s_out.x, s_out.y, z3),
+        Some(q.lead_feed),
+        lead_c,
+        lead_ccw,
+    );
 }
 
 /// From the last station of one start to the first station of the next
@@ -112,8 +150,18 @@ fn transfer(b: &mut PathBuilder, p: &ThreadParams, x: &ThreadHole, to: Point2) {
         return;
     }
     let s = to_r / from_r;
-    b.push(MoveKind::Feed, pt(x.xy.x + dx * s, x.xy.y + dy * s, here.z), Some(p.feed));
-    b.push_arc(MoveKind::Feed, pt(to.x, to.y, here.z), Some(p.feed), x.xy, p.ccw());
+    b.push(
+        MoveKind::Feed,
+        pt(x.xy.x + dx * s, x.xy.y + dy * s, here.z),
+        Some(p.feed),
+    );
+    b.push_arc(
+        MoveKind::Feed,
+        pt(to.x, to.y, here.z),
+        Some(p.feed),
+        x.xy,
+        p.ccw(),
+    );
 }
 
 /// Helical thread milling over a feature list. Per feature: rapid above
@@ -145,19 +193,34 @@ pub fn thread_mill(p: &ThreadParams) -> Result<Toolpath, GenError> {
             for q in &plan.passes {
                 // A rising helix works its levels bottom-up, a falling one
                 // top-down, so the tool never passes an uncut level.
-                let levels: Box<dyn Iterator<Item = &f64>> =
-                    if rising { Box::new(plan.lows.iter()) } else { Box::new(plan.lows.iter().rev()) };
+                let levels: Box<dyn Iterator<Item = &f64>> = if rising {
+                    Box::new(plan.lows.iter())
+                } else {
+                    Box::new(plan.lows.iter().rev())
+                };
                 for low in levels {
                     ride(&mut b, p, x, &plan, q, *low, turn);
                 }
             }
         }
         let end = b.at();
-        b.push(MoveKind::Feed, Point3::new(end.x, end.y, lattice(plan.rapid_z)), Some(p.feed));
-        b.push(MoveKind::Rapid, Point3::new(end.x, end.y, lattice(p.link_z())), None);
+        b.push(
+            MoveKind::Feed,
+            Point3::new(end.x, end.y, lattice(plan.rapid_z)),
+            Some(p.feed),
+        );
+        b.push(
+            MoveKind::Rapid,
+            Point3::new(end.x, end.y, lattice(p.link_z())),
+            None,
+        );
     }
     let end = b.at();
-    b.push(MoveKind::Rapid, Point3::new(end.x, end.y, lattice(p.clearance_z)), None);
+    b.push(
+        MoveKind::Rapid,
+        Point3::new(end.x, end.y, lattice(p.clearance_z)),
+        None,
+    );
     let mut path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

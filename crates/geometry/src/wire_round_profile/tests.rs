@@ -178,12 +178,23 @@ fn a_convex_tangent_loop_keeps_its_arcs_and_bounds_and_a_racetrack_stays_round()
         start: Point2::new(-16., -14.),
         end: Point2::new(14., -14.),
     };
-    let WireProfile::Tangent(shape) = WireProfile::from_chain(&closed(rounded(flat))).unwrap() else {
+    let WireProfile::Tangent(shape) = WireProfile::from_chain(&closed(rounded(flat))).unwrap()
+    else {
         panic!("a tangent loop");
     };
     assert_eq!(shape.segments().len(), 8);
-    assert_eq!(shape.segments().iter().filter(|s| s.center.is_some()).count(), 4);
-    assert_eq!(shape.bounds(), [Point2::new(-20., -14.), Point2::new(20., 14.)]);
+    assert_eq!(
+        shape
+            .segments()
+            .iter()
+            .filter(|s| s.center.is_some())
+            .count(),
+        4
+    );
+    assert_eq!(
+        shape.bounds(),
+        [Point2::new(-20., -14.), Point2::new(20., 14.)]
+    );
     assert!(WireProfile::Tangent(shape).preview().is_ok());
     assert!(matches!(
         WireProfile::from_chain(&closed(racetrack(PI))),

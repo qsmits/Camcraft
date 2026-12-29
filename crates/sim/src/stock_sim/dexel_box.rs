@@ -17,8 +17,7 @@ use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 
 /// The refusal of an arc under the box atom, said once.
-pub const BOX_ARC_REFUSAL: &str =
-    "a sinker electrode's box atom sweeps straight moves only - an arc under a rectangular electrode is not modelled";
+pub const BOX_ARC_REFUSAL: &str = "a sinker electrode's box atom sweeps straight moves only - an arc under a rectangular electrode is not modelled";
 
 /// The window of `t` in `[0, 1]` where `|w - t*d| <= h` on one axis,
 /// or `None` when the face never covers the column on that axis.
@@ -37,7 +36,13 @@ impl Dexel {
     /// window. Exact for a straight chord: Z is linear in `t`, so its
     /// minimum over the window is at one of the window's ends.
     pub fn cut_box(&mut self, a: Point3, b: Point3, hx: f64, hy: f64) {
-        if !(a.is_finite() && b.is_finite() && hx.is_finite() && hy.is_finite() && hx >= 0.0 && hy >= 0.0) {
+        if !(a.is_finite()
+            && b.is_finite()
+            && hx.is_finite()
+            && hy.is_finite()
+            && hx >= 0.0
+            && hy >= 0.0)
+        {
             return; // the gate in `simulate_box` refuses before this
         }
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -53,8 +58,12 @@ impl Dexel {
         for iy in lo_y..=hi_y {
             for ix in lo_x..=hi_x {
                 let q = self.center(ix, iy);
-                let Some((x0, x1)) = axis_window(q.x - a.x, dx, hx) else { continue };
-                let Some((y0, y1)) = axis_window(q.y - a.y, dy, hy) else { continue };
+                let Some((x0, x1)) = axis_window(q.x - a.x, dx, hx) else {
+                    continue;
+                };
+                let Some((y0, y1)) = axis_window(q.y - a.y, dy, hy) else {
+                    continue;
+                };
                 let (t0, t1) = (x0.max(y0), x1.min(y1));
                 if t0 > t1 {
                     continue;
@@ -75,25 +84,42 @@ impl Dexel {
 /// nothing (RS-274 G0, as for every atom); a non-finite move, a posed
 /// cutting move, an arc, or a garbled face is refused by name BEFORE
 /// any column is lowered, so a refusal never leaves a half-run grid.
-pub fn simulate_box(dex: &mut Dexel, moves: &[Move], hx: f64, hy: f64, gap: f64) -> Result<(), StockError> {
+pub fn simulate_box(
+    dex: &mut Dexel,
+    moves: &[Move],
+    hx: f64,
+    hy: f64,
+    gap: f64,
+) -> Result<(), StockError> {
     if !(hx.is_finite() && hy.is_finite() && hx > 0.0 && hy > 0.0) {
         return Err(StockError::Invalid(format!(
             "electrode face half sizes {hx} x {hy} are not finite-positive"
         )));
     }
     if !(gap.is_finite() && gap >= 0.0) {
-        return Err(StockError::Invalid(format!("electrode spark gap {gap} is not finite and non-negative")));
+        return Err(StockError::Invalid(format!(
+            "electrode spark gap {gap} is not finite and non-negative"
+        )));
     }
     if !moves.iter().all(|m| m.is_finite()) {
         return Err(StockError::Invalid(
-            "an electrode move is non-finite - the sim refuses instead of cutting nothing silently".into(),
+            "an electrode move is non-finite - the sim refuses instead of cutting nothing silently"
+                .into(),
         ));
     }
     if let Some(k) = super::cut::first_posed(moves) {
-        return Err(StockError::Invalid(format!("electrode move {k}: {}", super::cut::POSED_REFUSAL)));
+        return Err(StockError::Invalid(format!(
+            "electrode move {k}: {}",
+            super::cut::POSED_REFUSAL
+        )));
     }
-    if let Some(k) = moves.iter().position(|m| m.kind != MoveKind::Rapid && m.arc.is_some()) {
-        return Err(StockError::Invalid(format!("electrode move {k}: {BOX_ARC_REFUSAL}")));
+    if let Some(k) = moves
+        .iter()
+        .position(|m| m.kind != MoveKind::Rapid && m.arc.is_some())
+    {
+        return Err(StockError::Invalid(format!(
+            "electrode move {k}: {BOX_ARC_REFUSAL}"
+        )));
     }
     let down = |p: Point3| Point3::new(p.x, p.y, p.z - gap);
     for m in moves.iter().filter(|m| m.kind != MoveKind::Rapid) {

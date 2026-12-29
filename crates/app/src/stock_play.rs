@@ -9,8 +9,8 @@ use crate::stock_sim::Planned;
 use crate::stock_view::display_inputs_of;
 
 pub use camcraft_sim::play::{
-    progress, settle_frac, Clock, FieldPlay, Keyframes, PlayIndex, PlayInputs, PlayOpPlan, Precalc, Progress,
-    MAX_CHECKPOINTS, MAX_KEYFRAMES, MIN_STRIDE, PRECALC_BUDGET,
+    Clock, FieldPlay, Keyframes, MAX_CHECKPOINTS, MAX_KEYFRAMES, MIN_STRIDE, PRECALC_BUDGET,
+    PlayIndex, PlayInputs, PlayOpPlan, Precalc, Progress, progress, settle_frac,
 };
 
 #[path = "stock_play_nc.rs"] // #2218: a seed over an external NC program's plan
@@ -28,16 +28,35 @@ impl PlaySeed {
     /// `texels` cells. `judged`: carry the model's field so the eye
     /// classes each hit (the Deviate cell is armed); otherwise the
     /// picture is unjudged material.
-    pub fn gather(world: &flecs_ecs::prelude::World, judged: bool, texels: f64) -> Result<Self, String> {
+    pub fn gather(
+        world: &flecs_ecs::prelude::World,
+        judged: bool,
+        texels: f64,
+    ) -> Result<Self, String> {
         // #2280: the program plays up to the first op with no toolpath.
         let (planned, rest) = crate::stock_sim::plan_program_until_ungenerated(world)?;
-        let setup = rest.first().and_then(|(_, e)| crate::model::operation_of(world, e)).and_then(|op| op.setup);
+        let setup = rest
+            .first()
+            .and_then(|(_, e)| crate::model::operation_of(world, e))
+            .and_then(|op| op.setup);
         let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup)?;
-        let part = if judged { Some(crate::stock_sim::part_facets(world)?) } else { None };
+        let part = if judged {
+            Some(crate::stock_sim::part_facets(world)?)
+        } else {
+            None
+        };
         let tol = crate::model_fidelity::program_tol(world);
         let rest = rest.into_iter().map(|(name, _)| name).collect();
         let ops = planned.into_iter().map(op_plan).collect();
-        Ok(PlaySeed(PlayInputs { stock_facets, ops, cell, part, tol, rest, clock: crate::clock::monotonic }))
+        Ok(PlaySeed(PlayInputs {
+            stock_facets,
+            ops,
+            cell,
+            part,
+            tol,
+            rest,
+            clock: crate::clock::monotonic,
+        }))
     }
 
     /// The move table the transport maps onto (cheap; no field built).
@@ -83,7 +102,11 @@ pub trait FieldPlayWorld: Sized {
 
     /// `new` at a display budget of `texels` cells (the
     /// `field_view_with` twin: coarser is cheaper, never less honest).
-    fn with_budget(world: &flecs_ecs::prelude::World, judged: bool, texels: f64) -> Result<Self, String>;
+    fn with_budget(
+        world: &flecs_ecs::prelude::World,
+        judged: bool,
+        texels: f64,
+    ) -> Result<Self, String>;
 }
 
 impl FieldPlayWorld for FieldPlay {
@@ -91,7 +114,11 @@ impl FieldPlayWorld for FieldPlay {
         Self::with_budget(world, judged, crate::stock_view::DEFAULT_TEXELS)
     }
 
-    fn with_budget(world: &flecs_ecs::prelude::World, judged: bool, texels: f64) -> Result<Self, String> {
+    fn with_budget(
+        world: &flecs_ecs::prelude::World,
+        judged: bool,
+        texels: f64,
+    ) -> Result<Self, String> {
         FieldPlay::from_seed(PlaySeed::gather(world, judged, texels)?)
     }
 }

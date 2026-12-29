@@ -15,7 +15,10 @@ use crate::egui_app::shell::sim_place;
 /// A 2 s seg at the pose letters [10, 20, 0], whose rotary leg runs the
 /// whole block: the place line reads the frame at `t` of it.
 fn seg(rot: Option<([f64; 3], [f64; 3])>) -> sim::Script {
-    let mut sc = sim::Script { ops: vec!["H".into()], ..Default::default() };
+    let mut sc = sim::Script {
+        ops: vec!["H".into()],
+        ..Default::default()
+    };
     sc.segs.push(sim::Seg {
         from: Point3::new(0.0, 0.0, 0.0),
         to: Point3::new(10.0, 0.0, 0.0),

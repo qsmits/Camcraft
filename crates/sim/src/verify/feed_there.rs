@@ -31,7 +31,9 @@ fn parts(m: &Move, chord_tol: f64) -> Option<Vec<(Point2, Point2, f64)>> {
     if !(m.from.is_finite() && m.to.is_finite() && m.axis.is_none_or(|a| is_upright(&a))) {
         return None;
     }
-    let part = |(a, b): (crate::geometry::Point3, crate::geometry::Point3)| (Point2::new(a.x, a.y), Point2::new(b.x, b.y), a.z.min(b.z));
+    let part = |(a, b): (crate::geometry::Point3, crate::geometry::Point3)| {
+        (Point2::new(a.x, a.y), Point2::new(b.x, b.y), a.z.min(b.z))
+    };
     Some(m.segments3(chord_tol).into_iter().map(part).collect())
 }
 
@@ -39,7 +41,13 @@ fn parts(m: &Move, chord_tol: f64) -> Option<Vec<(Point2, Point2, f64)>> {
 fn bands(cx: &VerifyContext) -> Vec<(f64, f64)> {
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     let more = cx.model_excess.max(0.0) + cx.gouge_tol.max(0.0);
-    cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > 0.0).map(|(above, r, _)| (above, r + more)).collect()
+    cutter
+        .shank_bands()
+        .into_iter()
+        .chain(cutter.holder_bands())
+        .filter(|b| b.2 > 0.0 && b.1 > 0.0)
+        .map(|(above, r, _)| (above, r + more))
+        .collect()
 }
 
 /// The feeds of `path` with a band of the shank or the holder under the top of the stock. Cheap: no solid and no cut is read.
@@ -49,30 +57,74 @@ pub fn feed_suspects(path: &Toolpath, cx: &VerifyContext) -> Vec<usize> {
         return Vec::new();
     }
     let bands = bands(cx);
-    let cycles = path.cycles.iter().map(|c| c.first_move).min().unwrap_or(usize::MAX);
+    let cycles = path
+        .cycles
+        .iter()
+        .map(|c| c.first_move)
+        .min()
+        .unwrap_or(usize::MAX);
     let under = |m: &Move| {
         // The ends hold the low point of each move, an arc too.
-        let ends = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y), m.from.z.min(m.to.z));
-        let upright = m.from.is_finite() && m.to.is_finite() && m.axis.is_none_or(|a| is_upright(&a));
+        let ends = (
+            Point2::new(m.from.x, m.from.y),
+            Point2::new(m.to.x, m.to.y),
+            m.from.z.min(m.to.z),
+        );
+        let upright =
+            m.from.is_finite() && m.to.is_finite() && m.axis.is_none_or(|a| is_upright(&a));
         !bands.is_empty() && !(upright && bands.iter().all(|b| over_the_top(cx, ends, *b)))
     };
-    path.moves.iter().enumerate().take(cycles).filter(|(_, m)| m.kind != MoveKind::Rapid && under(m)).map(|(i, _)| i).collect()
+    path.moves
+        .iter()
+        .enumerate()
+        .take(cycles)
+        .filter(|(_, m)| m.kind != MoveKind::Rapid && under(m))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The feeds of `suspects` with a band that `solid`, a closed shell, does not clear. The stock is inside of it, grown by
 /// `cx.model_excess`.
 #[must_use]
-pub fn feeds_unproved(path: &Toolpath, cx: &VerifyContext, solid: &[Triangle], suspects: &[usize]) -> Vec<usize> {
+pub fn feeds_unproved(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    solid: &[Triangle],
+    suspects: &[usize],
+) -> Vec<usize> {
     let bands = bands(cx);
-    let none = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-    let [x0, y0, x1, y1] = solid.iter().flat_map(|t| [t.a, t.b, t.c]).fold(none, |s, p| [s[0].min(p.x), s[1].min(p.y), s[2].max(p.x), s[3].max(p.y)]);
+    let none = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    let [x0, y0, x1, y1] = solid
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .fold(none, |s, p| {
+            [s[0].min(p.x), s[1].min(p.y), s[2].max(p.x), s[3].max(p.y)]
+        });
     let widest = bands.iter().map(|b| b.1).fold(0.0, f64::max);
     // The box round the solid answers for almost each part of a long path.
-    let far = |(a, b, _): (Point2, Point2, f64)| a.x.max(b.x) + widest < x0 || a.x.min(b.x) - widest > x1 || a.y.max(b.y) + widest < y0 || a.y.min(b.y) - widest > y1;
+    let far = |(a, b, _): (Point2, Point2, f64)| {
+        a.x.max(b.x) + widest < x0
+            || a.x.min(b.x) - widest > x1
+            || a.y.max(b.y) + widest < y0
+            || a.y.min(b.y) - widest > y1
+    };
     let clear = |i: usize| {
-        path.moves.get(i).and_then(|m| parts(m, cx.gouge_tol)).is_some_and(|parts| {
-            parts.iter().all(|&at| far(at) || bands.iter().all(|&band| over_the_top(cx, at, band) || clears(cx, at, band, solid)))
-        })
+        path.moves
+            .get(i)
+            .and_then(|m| parts(m, cx.gouge_tol))
+            .is_some_and(|parts| {
+                parts.iter().all(|&at| {
+                    far(at)
+                        || bands
+                            .iter()
+                            .all(|&band| over_the_top(cx, at, band) || clears(cx, at, band, solid))
+                })
+            })
     };
     suspects.iter().copied().filter(|&i| !clear(i)).collect()
 }
@@ -87,8 +139,16 @@ pub struct FeedsThere<'c, 'a> {
 impl<'c, 'a> FeedsThere<'c, 'a> {
     /// `cx.stock_top_z` is at or over the top of all the stock that is read. `bodies` as [`super::verify_bodies`] reads them.
     #[must_use]
-    pub fn new(path: &'c Toolpath, cx: &'c VerifyContext<'a>, bodies: &'c [std::ops::Range<usize>]) -> Self {
-        Self { path, cx, rest: Rest::new(path, cx, cx.gouge_tol, bodies) }
+    pub fn new(
+        path: &'c Toolpath,
+        cx: &'c VerifyContext<'a>,
+        bodies: &'c [std::ops::Range<usize>],
+    ) -> Self {
+        Self {
+            path,
+            cx,
+            rest: Rest::new(path, cx, cx.gouge_tol, bodies),
+        }
     }
 
     /// The feeds of `suspects` whose shank or holder meets the stock of `there`: what the program ahead left at that place, air
@@ -107,11 +167,30 @@ impl<'c, 'a> FeedsThere<'c, 'a> {
         let wide = Law::of(cx, &self.rest, self.path, tol, true);
         let ahead = Ahead::of(there, cx.z_tol);
         let meets = |i: usize| {
-            let Some(m) = self.path.moves.get(i) else { return true };
+            let Some(m) = self.path.moves.get(i) else {
+                return true;
+            };
             // The grid comes first: it is a look at a few cells, and over air what this path cut says nothing.
-            let left = Left { rest: &self.rest, path: self.path, cutter: &cutter, at: i, tol: cx.tightened(tol) };
-            let top = |q: Point2| column_ahead(there, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t));
-            buried(m, cx, &kerf, (tol, step), &|q, h| left.stands(q, top(q), h), &|_| true) || wide.as_ref().is_some_and(|law| law.meets(m, i, Some(&ahead)))
+            let left = Left {
+                rest: &self.rest,
+                path: self.path,
+                cutter: &cutter,
+                at: i,
+                tol: cx.tightened(tol),
+            };
+            let top = |q: Point2| {
+                column_ahead(there, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t))
+            };
+            buried(
+                m,
+                cx,
+                &kerf,
+                (tol, step),
+                &|q, h| left.stands(q, top(q), h),
+                &|_| true,
+            ) || wide
+                .as_ref()
+                .is_some_and(|law| law.meets(m, i, Some(&ahead)))
         };
         let mut hit = Vec::new();
         for &i in suspects {
@@ -123,7 +202,11 @@ impl<'c, 'a> FeedsThere<'c, 'a> {
                 hit.push(i);
             }
         }
-        if self.rest.law_failed() { suspects.to_vec() } else { hit }
+        if self.rest.law_failed() {
+            suspects.to_vec()
+        } else {
+            hit
+        }
     }
 }
 

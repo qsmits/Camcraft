@@ -13,7 +13,9 @@ use camcraft_app::post::{engine, machine};
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../")
+        .join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -23,7 +25,9 @@ fn dnm_post() -> String {
 
 /// The shipped DNM machine: its A states a direction, so G43.4 (TCP).
 fn dnm_machine() -> serde_json::Value {
-    machine::mirror(&parse_mch(&read("assets/machines/doosan-dnm.mch")).expect("dnm machine parses"))
+    machine::mirror(
+        &parse_mch(&read("assets/machines/doosan-dnm.mch")).expect("dnm machine parses"),
+    )
 }
 
 /// A 4th axis stating no direction: no TCP (`machine.rtcp` false).
@@ -60,15 +64,29 @@ ENDSECTION
         let out = engine::run_with(&dnm_post(), &mch, stream, &options).expect("posts");
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let lines: Vec<&str> = out.program.lines().collect();
-        let t2 = lines.iter().position(|l| l.starts_with("T02")).expect("second tool change");
-        let a30 = lines.iter().position(|l| l.contains("G00") && l.contains("A30")).expect("A30 written");
+        let t2 = lines
+            .iter()
+            .position(|l| l.starts_with("T02"))
+            .expect("second tool change");
+        let a30 = lines
+            .iter()
+            .position(|l| l.contains("G00") && l.contains("A30"))
+            .expect("A30 written");
         assert!(a30 < t2, "{}", out.program);
-        let a0 = lines[t2..].iter().position(|l| l.contains("G00") && l.split(' ').any(|w| w == "A0."));
+        let a0 = lines[t2..]
+            .iter()
+            .position(|l| l.contains("G00") && l.split(' ').any(|w| w == "A0."));
         let a0 = t2 + a0.unwrap_or_else(|| panic!("second tool writes no A0:\n{}", out.program));
         assert_eq!(lines[a0 - 1].trim(), "M11", "{}", out.program);
         assert_eq!(lines[a0 + 1].trim(), "M10", "{}", out.program);
         // The feed at the same A holds it modal: no second A word.
-        assert!(!lines[a0 + 1..].iter().any(|l| l.contains('A') && l.contains("G01")), "{}", out.program);
+        assert!(
+            !lines[a0 + 1..]
+                .iter()
+                .any(|l| l.contains('A') && l.contains("G01")),
+            "{}",
+            out.program
+        );
     }
 }
 
@@ -89,5 +107,9 @@ ENDSECTION
     let out = engine::run_with(&dnm_post(), &plain_fourth(), stream, &options).expect("posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(!out.program.contains("G43.4"), "{}", out.program);
-    assert!(out.program.contains("M11\nG00 X0. Y0. Z5. A0.\nM10"), "{}", out.program);
+    assert!(
+        out.program.contains("M11\nG00 X0. Y0. Z5. A0.\nM10"),
+        "{}",
+        out.program
+    );
 }

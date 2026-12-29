@@ -119,7 +119,10 @@ fn fine_bore_shift(m: &Value) -> Option<Value> {
         return Some(v.clone());
     }
     if m.pointer("/kinematics/default/parts").is_some() {
-        return machine::parse_mch(&m.to_string()).ok()?.fine_bore_shift.map(Value::from);
+        return machine::parse_mch(&m.to_string())
+            .ok()?
+            .fine_bore_shift
+            .map(Value::from);
     }
     None
 }
@@ -149,7 +152,9 @@ fn spindle_direction_output(m: &Value) -> Option<bool> {
         return v.as_bool();
     }
     if m.pointer("/kinematics/default/parts").is_some() {
-        return machine::parse_mch(&m.to_string()).ok()?.spindle_direction_output;
+        return machine::parse_mch(&m.to_string())
+            .ok()?
+            .spindle_direction_output;
     }
     None
 }
@@ -177,7 +182,10 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
         }
         props["linearAxes"] = json!(axes);
     }
-    if let Some(control) = m.pointer("/controller/haas_control").filter(|v| !v.is_null()) {
+    if let Some(control) = m
+        .pointer("/controller/haas_control")
+        .filter(|v| !v.is_null())
+    {
         props["haasControl"] = control.clone();
     }
     // #5556: the one key, general.pallet_changer. checked_input already
@@ -185,16 +193,28 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     if matches!(installation::pallet_changer(m), Ok(true)) {
         props["palletChanger"] = serde_json::json!(true);
     }
-    if let Some(system) = m.pointer("/controller/g_code_system").filter(|v| !v.is_null()) {
+    if let Some(system) = m
+        .pointer("/controller/g_code_system")
+        .filter(|v| !v.is_null())
+    {
         props["gCodeSystem"] = system.clone();
     }
-    if let Some(control) = m.pointer("/controller/grbl_control").filter(|v| !v.is_null()) {
+    if let Some(control) = m
+        .pointer("/controller/grbl_control")
+        .filter(|v| !v.is_null())
+    {
         props["grblControl"] = control.clone();
     }
-    if let Some(lang) = m.pointer("/controller/sinumerik_language").filter(|v| !v.is_null()) {
+    if let Some(lang) = m
+        .pointer("/controller/sinumerik_language")
+        .filter(|v| !v.is_null())
+    {
         props["sinumerikLanguage"] = lang.clone();
     }
-    if let Some(c832) = m.pointer("/controller/sinumerik_cycle832").filter(|v| !v.is_null()) {
+    if let Some(c832) = m
+        .pointer("/controller/sinumerik_cycle832")
+        .filter(|v| !v.is_null())
+    {
         props["sinumerikCycle832"] = c832.clone();
     }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
@@ -208,14 +228,20 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     if let Some(tol) = m
         .pointer("/controller/arc_tolerance")
         .and_then(Value::as_f64)
-        .or_else(|| m.pointer("/controller/arcTolerance").and_then(Value::as_f64))
+        .or_else(|| {
+            m.pointer("/controller/arcTolerance")
+                .and_then(Value::as_f64)
+        })
         .or_else(|| m.get("arc_tolerance").and_then(Value::as_f64))
         .or_else(|| m.get("arcTolerance").and_then(Value::as_f64))
     {
         props["arcTolerance"] = json!(tol);
     }
     // #4087: absent when unstated; the posts keep their own limit then.
-    if let Some(n) = m.pointer("/tooling/max_tool_number").and_then(Value::as_u64) {
+    if let Some(n) = m
+        .pointer("/tooling/max_tool_number")
+        .and_then(Value::as_u64)
+    {
         props["toolNumberMax"] = json!(n);
     }
     // #4292: true only when the file STATES a spindle direction output.

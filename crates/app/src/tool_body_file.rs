@@ -14,8 +14,8 @@
 
 use std::path::Path;
 
-use crate::geometry::import::{self, step, Graded};
 use crate::geometry::Triangle;
+use crate::geometry::import::{self, Graded, step};
 
 /// A body file as read: its display name and its model-frame facets.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,7 +27,10 @@ pub struct BodyFile {
 /// The file name a body is called by (the whole path when it has none).
 #[must_use]
 pub fn source_name(path: &Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |f| f.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |f| f.to_string_lossy().into_owned(),
+    )
 }
 
 /// Why a body meshed at `chord_mm` is not taken.
@@ -49,7 +52,10 @@ pub fn accept(path: &Path, graded: Graded) -> Result<BodyFile, String> {
     if graded.mesh.facets.is_empty() {
         return Err(format!("{source} holds no facets"));
     }
-    Ok(BodyFile { source, facets: graded.mesh.facets.to_vec() })
+    Ok(BodyFile {
+        source,
+        facets: graded.mesh.facets.to_vec(),
+    })
 }
 
 /// Read `path` through the model importer and [`accept`] it.

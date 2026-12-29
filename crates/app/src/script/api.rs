@@ -5,7 +5,7 @@
 //! do its whole job returns `Err(reason)`; the dispatcher records it,
 //! and the script sees a catchable `Error` whose text is the reason.
 
-use super::{arg_opt, arg_str, inventory, only_keys, Env};
+use super::{Env, arg_opt, arg_str, inventory, only_keys};
 // #6127: the verb lives in its own module; callers keep `api::v_generate`, and
 // the MCP background lane shares its refusal text.
 pub(crate) use super::generate::{outcome_text, v_generate};
@@ -13,10 +13,11 @@ pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view
 
 use crate::commands::{ImportMode, ImportModel, ImportTools};
 use crate::{model, operation::OpStatus, posting};
-#[path = "gate_ops.rs"] mod gate_ops; // #4812: the gate's problem_ops
+#[path = "gate_ops.rs"]
+mod gate_ops; // #4812: the gate's problem_ops
 
 use flecs_ecs::prelude::Entity;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// `cam.load(path)` - open a project file into this run's world. The
@@ -49,11 +50,18 @@ fn slots(env: &mut Env) -> crate::project::DocumentSlots<'_> {
 /// program changed it since, unless `options.overwrite` is true.
 pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if args.len() > 2 {
-        return Err(format!("save takes a path and one options object, got {} arguments", args.len()));
+        return Err(format!(
+            "save takes a path and one options object, got {} arguments",
+            args.len()
+        ));
     }
     let path = match arg_opt(&args, 0, "a project path")? {
         Some(p) => PathBuf::from(p),
-        None => env.session.path().map(Path::to_path_buf).ok_or("no document was loaded to save over - pass a path")?,
+        None => env
+            .session
+            .path()
+            .map(Path::to_path_buf)
+            .ok_or("no document was loaded to save over - pass a path")?,
     };
     let overwrite = super::save_guard::overwrite(args.get(1))?;
     // #6881: the app's one save; a script or an agent words the changed-on-disk refusal with its override.
@@ -82,27 +90,36 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let explicit = crate::geometry::import::step_budget::from_json(args.get(2))?;
     // #1185: no budget given -> a re-import keeps the model's recorded one.
     let given_name = arg_opt(&args, 1, "a model name")?;
-    let budget = explicit.or_else(|| crate::model_fidelity::reimport_budget(env.session.world(), &path, given_name.as_deref()));
+    let budget = explicit.or_else(|| {
+        crate::model_fidelity::reimport_budget(env.session.world(), &path, given_name.as_deref())
+    });
     let units = match arg_opt(&args, 3, "a length unit")? {
         None => None,
-        Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
+        Some(u) => Some(
+            crate::units::Unit::parse(&u)
+                .ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?,
+        ),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
     let notes = imp.notes().to_vec();
-    let landed =
-        super::model_import::land(env, &path, imp, given_name.as_deref())?;
+    let landed = super::model_import::land(env, &path, imp, given_name.as_deref())?;
     let entity = model::find_by_name(env.session.world(), &landed.name);
-    let facets = entity.and_then(|e| model::facets_of(env.session.world(), &e)).map_or(0, |a| a.len());
+    let facets = entity
+        .and_then(|e| model::facets_of(env.session.world(), &e))
+        .map_or(0, |a| a.len());
     let mut out = json!({ "model": landed.name, "facets": facets });
     if let Some(names) = landed.updated_models {
         out["updated_models"] = json!(names);
     }
     // #864: a mesh imported coarser than the importer promises says so,
     // with the error it carries; a full-fidelity import adds nothing.
-    if let Some((e, chord)) = entity.and_then(|e| crate::model_fidelity::chord_of(env.session.world(), &e).map(|c| (e, c))) {
+    if let Some((e, chord)) = entity
+        .and_then(|e| crate::model_fidelity::chord_of(env.session.world(), &e).map(|c| (e, c)))
+    {
         out["reduced_fidelity"] = crate::mesh_open::facts(env.session.world(), &e, chord);
     }
-    if let Some(b) = entity.and_then(|e| crate::model_fidelity::budget_of(env.session.world(), &e)) {
+    if let Some(b) = entity.and_then(|e| crate::model_fidelity::budget_of(env.session.world(), &e))
+    {
         out["facet_budget"] = json!(b);
     }
     // #1573 review: what the importer changed (a STEP face flipped to agree
@@ -123,7 +140,10 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
 /// table, or a Hurco WinMax `.TCM` tool library (#300, #2566).
 pub(crate) fn v_export_tools(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if args.is_empty() || args.len() > 3 {
-        return Err(format!("exportTools takes 1 to 3 arguments, got {}", args.len()));
+        return Err(format!(
+            "exportTools takes 1 to 3 arguments, got {}",
+            args.len()
+        ));
     }
     let path = PathBuf::from(arg_str(&args, 0, "a tool library path")?);
     let explicit_format = match arg_opt(&args, 1, "format")? {
@@ -144,7 +164,12 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let out = crate::tool_table::export_for_path(env.session.world(), path, explicit_format, explicit_unit)?;
+    let out = crate::tool_table::export_for_path(
+        env.session.world(),
+        path,
+        explicit_format,
+        explicit_unit,
+    )?;
     let count = model::named_entities(env.session.world())
         .iter()
         .filter(|(_, e)| model::tool_of(env.session.world(), e).is_some())
@@ -160,7 +185,10 @@ pub(crate) fn export_tools(
 /// `ImportTools`, one undo step (#300, #889, #899, #2566).
 pub(crate) fn v_import_tools(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if args.is_empty() || args.len() > 5 {
-        return Err(format!("importTools takes 1 to 5 arguments, got {}", args.len()));
+        return Err(format!(
+            "importTools takes 1 to 5 arguments, got {}",
+            args.len()
+        ));
     }
     let path = PathBuf::from(arg_str(&args, 0, "a tool library path")?);
     let mode = match args.get(1) {
@@ -238,14 +266,14 @@ pub(crate) fn v_operations(env: &mut Env, _args: Vec<Value>) -> Result<Value, St
 pub(crate) fn generate_targets(env: &Env, args: &[Value]) -> Result<Vec<(String, Entity)>, String> {
     let all = inventory(env);
     Ok(if args.is_empty() {
-        all.iter()
-            .map(|(n, e, _)| (n.clone(), *e))
-            .collect()
+        all.iter().map(|(n, e, _)| (n.clone(), *e)).collect()
     } else {
         let mut out = Vec::with_capacity(args.len());
         for i in 0..args.len() {
             let name = arg_str(args, i, "an operation name")?;
-            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(env.session.world(), n, e) == name) {
+            match all.iter().find(|(n, e, _)| {
+                *n == name || model::operation_label(env.session.world(), n, e) == name
+            }) {
                 Some((key, e, _)) => out.push((key.clone(), *e)),
                 None => return Err(format!("no operation named '{name}'")),
             }
@@ -305,7 +333,9 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         let mut out = Vec::with_capacity(args.len());
         for i in 0..args.len() {
             let name = arg_str(&args, i, "an operation name")?;
-            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(env.session.world(), n, e) == name) {
+            match all.iter().find(|(n, e, _)| {
+                *n == name || model::operation_label(env.session.world(), n, e) == name
+            }) {
                 Some(row) => out.push(row.clone()),
                 None => return Err(format!("no operation named '{name}'")),
             }
@@ -346,9 +376,11 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         json!({ "ok": false, "problems": [], "problem_kinds": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
     // #5942: an incomplete path is current and correct; it does not gate.
-    let ops_ok = operations
-        .iter()
-        .all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok") || o["status"] == json!("incomplete"));
+    let ops_ok = operations.iter().all(|o| {
+        o["suppressed"] == json!(true)
+            || o["status"] == json!("ok")
+            || o["status"] == json!("incomplete")
+    });
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
@@ -358,7 +390,9 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     // carries the program's freshness too.
     let asked_for_absent = named && !not_in_program.is_empty();
     let ok = ops_ok && gate["ok"] == json!(true) && held_by.is_empty() && !asked_for_absent;
-    Ok(json!({ "ok": ok, "operations": operations, "gate": gate, "held_by": held_by, "not_in_program": not_in_program }))
+    Ok(
+        json!({ "ok": ok, "operations": operations, "gate": gate, "held_by": held_by, "not_in_program": not_in_program }),
+    )
 }
 
 /// #3456: the program laws' non-blocking findings (a plasma tip-up or
@@ -376,8 +410,10 @@ fn gate_warnings(env: &Env, warnings: &[posting::GateWarning], operations: &mut 
         {
             list.push(json!(w.message));
         }
-        let label = model::find_by_name(env.session.world(), &w.op)
-            .map_or_else(|| w.op.clone(), |e| model::operation_label(env.session.world(), &w.op, &e));
+        let label = model::find_by_name(env.session.world(), &w.op).map_or_else(
+            || w.op.clone(),
+            |e| model::operation_label(env.session.world(), &w.op, &e),
+        );
         out.push(json!({ "op": label, "kind": w.kind, "message": w.message }));
     }
     Value::Array(out)
@@ -403,7 +439,11 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let to = match opts.get("to") {
         Some(Value::String(s)) => PathBuf::from(s),
         Some(_) => return Err("\"to\" must be a path string".into()),
-        None => return Err("a \"to\" path is required - a program that exists nowhere is not a result".into()),
+        None => {
+            return Err(
+                "a \"to\" path is required - a program that exists nowhere is not a result".into(),
+            );
+        }
     };
     // Omitted: each mount's own post (#388); named: that script for all.
     let cps = match opts.get("cps") {
@@ -423,17 +463,39 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     if posting::post_options(env.session.world()).per_op {
         let (dir, program) = super::report::per_op_target(&to)?;
         let target = crate::post_run::PostTarget::PerOp { dir, program };
-        let run = crate::post_run::run_post(env.session.world(), target, cps.as_ref(), extra.as_ref())
-            .map_err(|e| crate::post_refusal_note::refused_in_folder(env.refuse(e), dir))?;
+        let run =
+            crate::post_run::run_post(env.session.world(), target, cps.as_ref(), extra.as_ref())
+                .map_err(|e| crate::post_refusal_note::refused_in_folder(env.refuse(e), dir))?;
         let files = run.files.into_per_op()?;
-        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
-        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, run.warning.as_deref()));
+        super::report::log_post_warnings(
+            env,
+            files.iter().map(|f| &f.posted),
+            run.warning.as_deref(),
+        );
+        return Ok(super::report::posted_per_op_view(
+            env,
+            dir,
+            program,
+            files,
+            with_program,
+            run.warning.as_deref(),
+        ));
     }
-    let run = crate::post_run::run_post(env.session.world(), crate::post_run::PostTarget::Mounts(&to), cps.as_ref(), extra.as_ref())
-        .map_err(|e| crate::post_refusal_note::refused(env.refuse(e), &to))?;
+    let run = crate::post_run::run_post(
+        env.session.world(),
+        crate::post_run::PostTarget::Mounts(&to),
+        cps.as_ref(),
+        extra.as_ref(),
+    )
+    .map_err(|e| crate::post_refusal_note::refused(env.refuse(e), &to))?;
     let files = run.files.into_mounts()?;
     super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
-    Ok(super::report::posted_view(env, files, with_program, run.warning.as_deref()))
+    Ok(super::report::posted_view(
+        env,
+        files,
+        with_program,
+        run.warning.as_deref(),
+    ))
 }
 
 /// `cam.report()` - the job on one page: the tree, the tool list, the

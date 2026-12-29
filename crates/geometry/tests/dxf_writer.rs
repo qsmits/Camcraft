@@ -1,11 +1,11 @@
 //! #743: clean-room ASCII DXF writer round-trip and named refusal pins.
 //! Gate map (M4.4): covers camcraft_geometry::dxf.
 
-use camcraft_geometry::dxf::{DxfError, parse, write, write_bytes};
 use camcraft_geometry::drawing::{
     Drawing as Document, Entity2D as Primitive, Layer, LayeredEntity as LayeredPrimitive, Unit,
     Units,
 };
+use camcraft_geometry::dxf::{DxfError, parse, write, write_bytes};
 use camcraft_geometry::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -89,10 +89,7 @@ fn write_and_parse_round_trip_lines_arcs_circles_layers_and_units() {
     for (got, want) in reparsed.primitives.iter().zip(doc.primitives.iter()) {
         assert_eq!(got.layer, want.layer);
         match (&got.primitive, &want.primitive) {
-            (
-                Primitive::Line { start: gs, end: ge },
-                Primitive::Line { start: ws, end: we },
-            ) => {
+            (Primitive::Line { start: gs, end: ge }, Primitive::Line { start: ws, end: we }) => {
                 near(gs.x, ws.x);
                 near(gs.y, ws.y);
                 near(ge.x, we.x);
@@ -120,8 +117,14 @@ fn write_and_parse_round_trip_lines_arcs_circles_layers_and_units() {
                 near(*gsw, *wsw);
             }
             (
-                Primitive::Circle { center: gc, radius: gr },
-                Primitive::Circle { center: wc, radius: wr },
+                Primitive::Circle {
+                    center: gc,
+                    radius: gr,
+                },
+                Primitive::Circle {
+                    center: wc,
+                    radius: wr,
+                },
             ) => {
                 near(gc.x, wc.x);
                 near(gc.y, wc.y);
@@ -194,5 +197,8 @@ fn merged_export_writer_retains_main_zero_length_line_refusal() {
     };
     let err = to_text(Some(Unit::Millimeters), &[], &[entity], &[])
         .expect_err("main's writer must still refuse zero-length LINE after the merge");
-    assert!(err.0.contains("LINE") && err.0.contains("zero-length"), "{err}");
+    assert!(
+        err.0.contains("LINE") && err.0.contains("zero-length"),
+        "{err}"
+    );
 }

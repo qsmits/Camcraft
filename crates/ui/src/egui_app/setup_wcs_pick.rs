@@ -42,15 +42,24 @@ fn entry_text(t: &WorkOffsets, slot: Option<usize>) -> String {
 /// tests' view of what the combo shows).
 #[cfg(test)]
 #[must_use]
-pub(super) fn pick_text(world: &flecs_ecs::prelude::World, setup: &str, slot: Option<usize>) -> String {
-    entry_text(&camcraft_app::setup::work_offset_names(world, Some(setup)), slot)
+pub(super) fn pick_text(
+    world: &flecs_ecs::prelude::World,
+    setup: &str,
+    slot: Option<usize>,
+) -> String {
+    entry_text(
+        &camcraft_app::setup::work_offset_names(world, Some(setup)),
+        slot,
+    )
 }
 
 /// The stored picks the combo lists: the post's offsets `1..=max`,
 /// plus a stored pick beyond them so it stays visible as itself (never
 /// shown as offset 1, and the only entry past the post's range).
 fn entries(t: &WorkOffsets, current: Option<usize>) -> Vec<usize> {
-    let max = usize::try_from(t.max).unwrap_or(0).min(setup_offsets::MAX_SLOT.saturating_add(1));
+    let max = usize::try_from(t.max)
+        .unwrap_or(0)
+        .min(setup_offsets::MAX_SLOT.saturating_add(1));
     let mut out: Vec<usize> = (0..max).collect();
     if let Some(c) = current.filter(|c| *c >= max) {
         out.push(c);
@@ -99,12 +108,13 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
                 setup: s.to_owned(),
                 slot: chosen,
             }),
-            None => state.pending.push_back(CommandKind::SetDocumentWorkOffset {
-                slot: chosen,
-            }),
+            None => state
+                .pending
+                .push_back(CommandKind::SetDocumentWorkOffset { slot: chosen }),
         }
     }
-    let mut probe_wcs = camcraft_app::commands::SetSetupProbeWorkOffset::is_enabled(&state.world, setup);
+    let mut probe_wcs =
+        camcraft_app::commands::SetSetupProbeWorkOffset::is_enabled(&state.world, setup);
     if ui
         .checkbox(&mut probe_wcs, "Probe work offset")
         .on_hover_text(
@@ -112,9 +122,11 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
         )
         .changed()
     {
-        state.pending.push_back(CommandKind::SetSetupProbeWorkOffset {
-            setup: setup.map(str::to_owned),
-            enabled: probe_wcs,
-        });
+        state
+            .pending
+            .push_back(CommandKind::SetSetupProbeWorkOffset {
+                setup: setup.map(str::to_owned),
+                enabled: probe_wcs,
+            });
     }
 }

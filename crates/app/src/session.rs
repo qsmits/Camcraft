@@ -70,8 +70,18 @@ impl Session {
     /// takes the window's world and history for one line and gives them
     /// back with [`Session::into_parts`]. No content changes, so the
     /// revision is the history's own.
-    pub(crate) fn from_parts(world: World, history: History, path: Option<PathBuf>, stamp: Option<DiskStamp>) -> Self {
-        Self { world, history, path, stamp }
+    pub(crate) fn from_parts(
+        world: World,
+        history: History,
+        path: Option<PathBuf>,
+        stamp: Option<DiskStamp>,
+    ) -> Self {
+        Self {
+            world,
+            history,
+            path,
+            stamp,
+        }
     }
 
     /// The world, the history, the file and the stamp, for the owner that
@@ -203,9 +213,17 @@ impl Session {
     /// stopping at the first refusal (#6898). The requests before the refused
     /// one stay applied: the error says which one refused, and the document is
     /// then only a part of the log.
-    pub fn replay(&mut self, requests: &[crate::request::Request]) -> Result<Vec<bool>, crate::request::ReplayRefusal> {
+    pub fn replay(
+        &mut self,
+        requests: &[crate::request::Request],
+    ) -> Result<Vec<bool>, crate::request::ReplayRefusal> {
         let run = |(index, r): (usize, &crate::request::Request)| {
-            self.apply(r).map_err(|reason| crate::request::ReplayRefusal { index, request: r.name(), reason })
+            self.apply(r)
+                .map_err(|reason| crate::request::ReplayRefusal {
+                    index,
+                    request: r.name(),
+                    reason,
+                })
         };
         requests.iter().enumerate().map(run).collect()
     }

@@ -14,7 +14,9 @@ use super::*;
 
 /// The labels of the comparison that have `part`.
 fn cells(h: &H, part: &str) -> Vec<String> {
-    h.query_all_by_label_contains(part).filter_map(|n| n.accesskit_node().value()).collect()
+    h.query_all_by_label_contains(part)
+        .filter_map(|n| n.accesskit_node().value())
+        .collect()
 }
 
 /// The document has [`FAST`] as it lands here, with another diameter; the
@@ -23,7 +25,11 @@ fn compared(mine: bool, unit: Unit, material: Option<WorkMaterial>, dir: &std::p
     let mut h = shell_harness();
     h.run_steps(2);
     slow_mill(&mut h);
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == FAST).expect("shipped").1;
+    let tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == FAST)
+        .expect("shipped")
+        .1;
     if material.is_some() {
         let s = &mut h.state_mut().state;
         let set = SetWorkMaterial::new(&s.world, material).expect("material");
@@ -31,17 +37,51 @@ fn compared(mine: bool, unit: Unit, material: Option<WorkMaterial>, dir: &std::p
         s.doc_version += 1;
     }
     store::add_tool(FAST, tool.clone(), &store::library_path(dir)).expect("saved");
-    run(&mut h, CommandKind::AddCatalogTool { name: FAST.into(), tool });
+    run(
+        &mut h,
+        CommandKind::AddCatalogTool {
+            name: FAST.into(),
+            tool,
+        },
+    );
     let (own, body) = landed(&h, FAST);
-    assert!(own.rpm == 6000.0 && body.is_some_and(|b| b.machine_default), "{}", status(&h));
-    run(&mut h, CommandKind::ChangeTool { name: FAST.into(), tool: Tool { diameter: 2.9, ..own } });
+    assert!(
+        own.rpm == 6000.0 && body.is_some_and(|b| b.machine_default),
+        "{}",
+        status(&h)
+    );
+    run(
+        &mut h,
+        CommandKind::ChangeTool {
+            name: FAST.into(),
+            tool: Tool {
+                diameter: 2.9,
+                ..own
+            },
+        },
+    );
     run(&mut h, CommandKind::SetUnits(unit));
     open(&mut h, dir, ToolSource::Catalog);
     segment(&mut h, ALL);
-    select(&mut h, &if mine { format!("mine:{FAST}") } else { FAST.to_owned() });
+    select(
+        &mut h,
+        &if mine {
+            format!("mine:{FAST}")
+        } else {
+            FAST.to_owned()
+        },
+    );
     click_window_button(&mut h, list::ADD);
     h.run_steps(3);
-    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.choice.is_some()), "both are shown: {}", status(&h));
+    assert!(
+        h.state()
+            .state
+            .tool_library
+            .as_ref()
+            .is_some_and(|v| v.choice.is_some()),
+        "both are shown: {}",
+        status(&h)
+    );
     h
 }
 
@@ -55,18 +95,37 @@ fn the_comparison_shows_what_lands_and_nothing_that_is_equal() {
         (false, Unit::Millimeters, Some(WorkMaterial::ALL[0])),
         (true, Unit::Millimeters, Some(WorkMaterial::ALL[0])),
     ] {
-        let said = format!("{} {unit:?} {material:?}", if mine { "My tools" } else { "Shipped" });
+        let said = format!(
+            "{} {unit:?} {material:?}",
+            if mine { "My tools" } else { "Shipped" }
+        );
         let dir = folder("lands");
         let h = compared(mine, unit, material, &dir);
-        assert!(cells(&h, "Diameter").iter().any(|c| c == "Diameter"), "{said}: the diameters differ");
+        assert!(
+            cells(&h, "Diameter").iter().any(|c| c == "Diameter"),
+            "{said}: the diameters differ"
+        );
         let speeds: Vec<String> = cells(&h, "Speed and feed");
-        assert!(speeds.is_empty(), "{said}: the speed that lands is the one of the document: {:?}", cells(&h, " mm/min"));
-        assert!(cells(&h, "different shape").is_empty(), "{said}: the two holders are one: {:?}", cells(&h, DEFAULT_HOLDER));
+        assert!(
+            speeds.is_empty(),
+            "{said}: the speed that lands is the one of the document: {:?}",
+            cells(&h, " mm/min")
+        );
+        assert!(
+            cells(&h, "different shape").is_empty(),
+            "{said}: the two holders are one: {:?}",
+            cells(&h, DEFAULT_HOLDER)
+        );
         let holders = cells(&h, "gauge ");
         assert_eq!(holders.len(), 2, "{said}: {holders:?}");
         assert_eq!(holders[0], holders[1], "{said}");
         let suffix = if unit == Unit::Inches { " in" } else { " mm" };
-        assert!(holders[0].contains(DEFAULT_HOLDER) && holders[0].contains(suffix) && (unit == Unit::Millimeters || !holders[0].contains(" mm")), "{said}: {holders:?}");
+        assert!(
+            holders[0].contains(DEFAULT_HOLDER)
+                && holders[0].contains(suffix)
+                && (unit == Unit::Millimeters || !holders[0].contains(" mm")),
+            "{said}: {holders:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -78,12 +137,23 @@ fn a_moved_holder_is_said_beside_the_one_that_lands() {
     let mut h = compared(false, Unit::Millimeters, None, &dir);
     h.get_by_role_and_label(Role::Button, "Cancel").click();
     h.run_steps(3);
-    run(&mut h, CommandKind::SetToolHolder { name: FAST.into(), entry: DEFAULT_HOLDER.into(), gauge: None, projection: Some(33.0) });
+    run(
+        &mut h,
+        CommandKind::SetToolHolder {
+            name: FAST.into(),
+            entry: DEFAULT_HOLDER.into(),
+            gauge: None,
+            projection: Some(33.0),
+        },
+    );
     click_window_button(&mut h, list::ADD);
     h.run_steps(3);
     let holders = cells(&h, "gauge ");
     assert_eq!(holders.len(), 2, "{holders:?} {}", status(&h));
-    assert!(holders.iter().any(|w| w.contains("stick-out 33 mm")) && holders[0] != holders[1], "{holders:?}");
+    assert!(
+        holders.iter().any(|w| w.contains("stick-out 33 mm")) && holders[0] != holders[1],
+        "{holders:?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -94,9 +164,24 @@ fn two_holders_that_read_the_same_are_said_to_differ() {
     let dir = folder("near");
     let mut h = shell_harness();
     h.run_steps(2);
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == FAST).expect("shipped").1;
-    run(&mut h, CommandKind::AddCatalogTool { name: FAST.into(), tool });
-    let hold = |projection| CommandKind::SetToolHolder { name: FAST.into(), entry: DEFAULT_HOLDER.into(), gauge: None, projection: Some(projection) };
+    let tool = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == FAST)
+        .expect("shipped")
+        .1;
+    run(
+        &mut h,
+        CommandKind::AddCatalogTool {
+            name: FAST.into(),
+            tool,
+        },
+    );
+    let hold = |projection| CommandKind::SetToolHolder {
+        name: FAST.into(),
+        entry: DEFAULT_HOLDER.into(),
+        gauge: None,
+        projection: Some(projection),
+    };
     run(&mut h, hold(33.0));
     store::add_from(&h.state().state.world, FAST, &store::library_path(&dir)).expect("saved");
     run(&mut h, hold(33.00001));
@@ -108,7 +193,12 @@ fn two_holders_that_read_the_same_are_said_to_differ() {
     h.run_steps(3);
     let holders = cells(&h, "gauge ");
     assert_eq!(holders.len(), 2, "{holders:?} {}", status(&h));
-    assert!(holders.iter().any(|w| w.ends_with(" in (different shape or setting)")), "{holders:?}");
+    assert!(
+        holders
+            .iter()
+            .any(|w| w.ends_with(" in (different shape or setting)")),
+        "{holders:?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -123,28 +213,73 @@ fn a_longer_flute_is_the_one_difference_of_a_shipped_tool() {
         let mut h = shell_harness();
         h.run_steps(2);
         slow_mill(&mut h);
-        let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == FAST).expect("shipped").1;
-        let longer = |t: &Tool| Tool { flute_len: t.flute_len + 3.0, ..t.clone() };
+        let tool = camcraft_app::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == FAST)
+            .expect("shipped")
+            .1;
+        let longer = |t: &Tool| Tool {
+            flute_len: t.flute_len + 3.0,
+            ..t.clone()
+        };
         if ground_later {
-            run(&mut h, CommandKind::AddCatalogTool { name: FAST.into(), tool });
+            run(
+                &mut h,
+                CommandKind::AddCatalogTool {
+                    name: FAST.into(),
+                    tool,
+                },
+            );
             let long = longer(&landed(&h, FAST).0);
-            run(&mut h, CommandKind::ChangeTool { name: FAST.into(), tool: long });
+            run(
+                &mut h,
+                CommandKind::ChangeTool {
+                    name: FAST.into(),
+                    tool: long,
+                },
+            );
         } else {
-            run(&mut h, CommandKind::AddCatalogTool { name: FAST.into(), tool: longer(&tool) });
+            run(
+                &mut h,
+                CommandKind::AddCatalogTool {
+                    name: FAST.into(),
+                    tool: longer(&tool),
+                },
+            );
         }
         open(&mut h, &dir, ToolSource::Catalog);
         segment(&mut h, ALL);
         select(&mut h, FAST);
         click_window_button(&mut h, list::ADD);
         h.run_steps(3);
-        assert!(cells(&h, "Flute length").iter().any(|c| c == "Flute length"), "{}", status(&h));
-        assert!(cells(&h, "Speed and feed").is_empty() && cells(&h, "different shape").is_empty(), "{:?}", cells(&h, "mm"));
+        assert!(
+            cells(&h, "Flute length")
+                .iter()
+                .any(|c| c == "Flute length"),
+            "{}",
+            status(&h)
+        );
+        assert!(
+            cells(&h, "Speed and feed").is_empty() && cells(&h, "different shape").is_empty(),
+            "{:?}",
+            cells(&h, "mm")
+        );
         let holders = cells(&h, "gauge ");
-        assert!(holders.len() == 2 && (holders[0] == holders[1]) == ground_later && holders.iter().all(|w| w.contains(DEFAULT_HOLDER)), "{holders:?}");
-        h.get_by_role_and_label(Role::Button, "Add library tool").click();
+        assert!(
+            holders.len() == 2
+                && (holders[0] == holders[1]) == ground_later
+                && holders.iter().all(|w| w.contains(DEFAULT_HOLDER)),
+            "{holders:?}"
+        );
+        h.get_by_role_and_label(Role::Button, "Add library tool")
+            .click();
         h.run_steps(4);
         let (added, body) = landed(&h, &format!("{FAST} (2)"));
-        assert!((added.rpm, added.feed) == (6000.0, 360.0) && body.is_some_and(|b| b.machine_default), "{}", status(&h));
+        assert!(
+            (added.rpm, added.feed) == (6000.0, 360.0) && body.is_some_and(|b| b.machine_default),
+            "{}",
+            status(&h)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

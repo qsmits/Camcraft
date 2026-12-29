@@ -11,15 +11,18 @@
 
 use std::path::{Path, PathBuf};
 
+use camcraft_app::machine::Kind;
 use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::fields::{self, FieldGroup};
 use camcraft_app::machine::library::MachineSource;
-use camcraft_app::machine::Kind;
 use serde_json::Value;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("camcraft_machine_key_order_{tag}_{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!(
+        "camcraft_machine_key_order_{tag}_{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).expect("make the test folder");
     d
@@ -86,7 +89,12 @@ fn a_saved_file_keeps_its_key_order_and_new_keys_go_last() {
     want.insert(at, "spindle".to_owned());
     want.insert(at + 1, "max_speed".to_owned());
     assert_eq!(keys_in(&saved), want, "saved:\n{saved}");
-    assert_eq!(read_json(&p).pointer("/kinematics/default/parts/0/parts/0/travel/max").and_then(Value::as_f64), Some(175.0));
+    assert_eq!(
+        read_json(&p)
+            .pointer("/kinematics/default/parts/0/parts/0/travel/max")
+            .and_then(Value::as_f64),
+        Some(175.0)
+    );
 }
 
 #[test]

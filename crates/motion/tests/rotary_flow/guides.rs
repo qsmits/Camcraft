@@ -10,7 +10,7 @@ use std::time::Duration;
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::axis::Axis;
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
 use crate::fixture::*;
 
@@ -56,18 +56,55 @@ fn the_lap_spiral_rides_the_closed_lap_without_a_hop() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::SpiralLap;
-    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+    let path = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    )
+    .unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
-    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    assert_eq!(plunges, 1, "the spiral lap hopped between passes: {:?}", path.notes);
-    let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
-    assert_eq!(rapids, 1, "the spiral lap indexed between passes: {:?}", path.notes);
+    let plunges = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    assert_eq!(
+        plunges, 1,
+        "the spiral lap hopped between passes: {:?}",
+        path.notes
+    );
+    let rapids = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid)
+        .count();
+    assert_eq!(
+        rapids, 1,
+        "the spiral lap indexed between passes: {:?}",
+        path.notes
+    );
     // The control: the same band with Lift hops at every pass.
-    let lifted = rotary_flow(&chains, &facets, &stated_axis(), &params(&tool, Some(0.9)), &AxisControl::default())
-        .unwrap();
-    let lifted_plunges = lifted.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    assert!(lifted_plunges > 1, "the Lift control did not hop: {:?}", lifted.notes);
+    let lifted = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &params(&tool, Some(0.9)),
+        &AxisControl::default(),
+    )
+    .unwrap();
+    let lifted_plunges = lifted
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
+    assert!(
+        lifted_plunges > 1,
+        "the Lift control did not hop: {:?}",
+        lifted.notes
+    );
     // The pitch: the cross advance each seam rides is the band's own
     // division - the 4.0 mm width over the Lift pass count's spans,
     // at most the 0.9 mm stepover - read on the centers' axial
@@ -80,7 +117,10 @@ fn the_lap_spiral_rides_the_closed_lap_without_a_hop() {
         .collect();
     let spans = lifted_plunges - 1;
     let pitch = 4.0 / spans as f64;
-    assert!(pitch <= 0.9 + 1e-9, "the division overshoots the stepover: {pitch}");
+    assert!(
+        pitch <= 0.9 + 1e-9,
+        "the division overshoots the stepover: {pitch}"
+    );
     let mut seams = 0;
     let mut run = 0.0f64;
     for w in centers.windows(2) {
@@ -119,7 +159,11 @@ fn the_lap_spiral_rides_the_closed_lap_without_a_hop() {
     let mut wind_neg = 0.0f64;
     for w in centers.windows(2) {
         let d = cyl(w[1]).0 - cyl(w[0]).0;
-        let d = if d.abs() > std::f64::consts::PI { d - d.signum() * TAU } else { d };
+        let d = if d.abs() > std::f64::consts::PI {
+            d - d.signum() * TAU
+        } else {
+            d
+        };
         if d > 0.0 {
             wind_pos += d;
         } else {
@@ -191,7 +235,11 @@ fn the_band_width_is_read_at_every_guide_knot() {
     .unwrap();
     let peak = R_ROOT * 5.0 * d;
     let want = (peak / 0.9).ceil() as usize + 1;
-    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    let plunges = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .count();
     assert!(
         plunges >= want,
         "the band divided into {plunges} passes; its {peak:.3} mm peak needs {want}: {:?}",
@@ -207,7 +255,11 @@ fn extreme_finite_coordinates_end_in_a_refusal_not_a_hang() {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let x = 1e16;
-        let facets = vec![Triangle::new(p3(x, -1.0, 0.0), p3(x, 1.0, 0.0), p3(x, 0.0, 1.0))];
+        let facets = vec![Triangle::new(
+            p3(x, -1.0, 0.0),
+            p3(x, 1.0, 0.0),
+            p3(x, 0.0, 1.0),
+        )];
         let chains = vec![
             vec![p3(x, -0.5, 0.0), p3(x, 0.0, 0.5)],
             vec![p3(x, 0.5, 0.0), p3(x, 0.0, 0.6)],

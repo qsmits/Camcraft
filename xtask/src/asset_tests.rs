@@ -7,13 +7,21 @@ use std::path::{Path, PathBuf};
 use crate::quick::{self, Diff, Quick};
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf).unwrap_or_default()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default()
 }
 
 fn plan_for(root: &Path, files: &[&str]) -> crate::plan::Plan {
     let changed: Vec<String> = files.iter().map(|s| s.to_string()).collect();
     let hunks = |_: &str| -> Vec<String> { Vec::new() };
-    let diff = Diff { changed: &changed, untracked: &[], hunks: &hunks, before: &|_| None };
+    let diff = Diff {
+        changed: &changed,
+        untracked: &[],
+        hunks: &hunks,
+        before: &|_| None,
+    };
     match quick::plan(root, &diff, false) {
         Ok(Quick::Plan(p)) => p,
         other => panic!("{files:?} did not plan: {other:?}"),
@@ -29,7 +37,11 @@ fn bins_of(p: &crate::plan::Plan, krate: Option<&str>) -> Vec<String> {
             None => s.name.contains(" suites: "),
         })
         .flat_map(|s| {
-            s.args.iter().enumerate().filter(|(_, x)| *x == "--test").filter_map(|(i, _)| s.args.get(i + 1).cloned())
+            s.args
+                .iter()
+                .enumerate()
+                .filter(|(_, x)| *x == "--test")
+                .filter_map(|(i, _)| s.args.get(i + 1).cloned())
         })
         .collect()
 }
@@ -52,7 +64,11 @@ fn cps_only_change_selects_the_suites_posting_through_it() {
     for must in ["script_dialects", "conformance"] {
         assert!(got.iter().any(|b| b == must), "{must} missing from {got:?}");
     }
-    assert!(!p.notes.iter().any(|n| n.contains("no tests to run")), "{:?}", p.notes);
+    assert!(
+        !p.notes.iter().any(|n| n.contains("no tests to run")),
+        "{:?}",
+        p.notes
+    );
 }
 
 #[test]
@@ -73,8 +89,14 @@ fn mch_only_change_selects_the_suites_using_that_machine() {
     for must in ["script_arcs", "conformance"] {
         assert!(got.iter().any(|b| b == must), "{must} missing from {got:?}");
     }
-    let post = suites(&plan_for(&root(), &["assets/machines/3axis-vmc.mch"]), "post");
-    assert!(post.iter().any(|b| b == "script_dialects"), "script_dialects missing from {post:?}");
+    let post = suites(
+        &plan_for(&root(), &["assets/machines/3axis-vmc.mch"]),
+        "post",
+    );
+    assert!(
+        post.iter().any(|b| b == "script_dialects"),
+        "script_dialects missing from {post:?}"
+    );
 }
 
 #[test]
@@ -86,11 +108,17 @@ fn an_asset_no_suite_covers_is_reported_not_skipped() {
     let p = plan_for(&dir, &["assets/posts/orphan-lathe.cps"]);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
-        p.notes.iter().any(|n| n.contains("assets/posts/orphan-lathe.cps") && n.contains("NO SUITE")),
+        p.notes
+            .iter()
+            .any(|n| n.contains("assets/posts/orphan-lathe.cps") && n.contains("NO SUITE")),
         "{:?}",
         p.notes
     );
-    assert!(!p.notes.iter().any(|n| n.contains("no tests to run")), "{:?}", p.notes);
+    assert!(
+        !p.notes.iter().any(|n| n.contains("no tests to run")),
+        "{:?}",
+        p.notes
+    );
 }
 
 #[test]

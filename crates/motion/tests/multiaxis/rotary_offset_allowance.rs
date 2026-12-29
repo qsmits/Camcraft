@@ -10,7 +10,9 @@ use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::PocketStrategy;
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams};
-use camcraft_motion::multiaxis::{AxisControl, RadialHeights, rotary_offset_in, rotary_offset_radial};
+use camcraft_motion::multiaxis::{
+    AxisControl, RadialHeights, rotary_offset_in, rotary_offset_radial,
+};
 
 const TAU: f64 = std::f64::consts::TAU;
 const SKIN: f64 = 10.0;
@@ -53,12 +55,20 @@ fn stepped(n: usize) -> Vec<Triangle> {
     };
     let mut t = Vec::new();
     for j in 0..n {
-        let (a, b, c, d) =
-            (v(SKIN, j, 0.0), v(SKIN, j + 1, 0.0), v(SKIN, j, 10.0), v(SKIN, j + 1, 10.0));
+        let (a, b, c, d) = (
+            v(SKIN, j, 0.0),
+            v(SKIN, j + 1, 0.0),
+            v(SKIN, j, 10.0),
+            v(SKIN, j + 1, 10.0),
+        );
         t.push(Triangle::new(a, b, d));
         t.push(Triangle::new(a, d, c));
-        let (e, f, g, h) =
-            (v(NECK, j, 10.0), v(NECK, j + 1, 10.0), v(NECK, j, 20.0), v(NECK, j + 1, 20.0));
+        let (e, f, g, h) = (
+            v(NECK, j, 10.0),
+            v(NECK, j + 1, 10.0),
+            v(NECK, j, 20.0),
+            v(NECK, j + 1, 20.0),
+        );
         t.push(Triangle::new(e, f, h));
         t.push(Triangle::new(e, h, g));
         // The shoulder at z=10 faces up: skin below, neck above.
@@ -106,7 +116,11 @@ fn a_skin_level_keeps_the_radial_stock_allowance() {
         &part,
         Some(&stock),
         &params(),
-        &AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None },
+        &AxisControl {
+            lead_deg: 0.0,
+            lag_deg: 0.0,
+            max_tilt_deg: None,
+        },
     )
     .expect("the fatter stock and the part's skin make a wrap ladder");
 
@@ -120,7 +134,11 @@ fn a_skin_level_keeps_the_radial_stock_allowance() {
         .map(|m| tip_radius(m.to))
         .filter(|r| *r >= SKIN - 0.1 && *r <= SKIN + 0.75)
         .collect();
-    assert!(skin_cuts.len() > 100, "the skin has too few cuts: {}", skin_cuts.len());
+    assert!(
+        skin_cuts.len() > 100,
+        "the skin has too few cuts: {}",
+        skin_cuts.len()
+    );
     let wanted = SKIN + LEAVE;
     let deepest = skin_cuts.iter().fold(f64::INFINITY, |a, b| a.min(*b));
     let highest = skin_cuts.iter().fold(0.0f64, |a, b| a.max(*b));
@@ -142,7 +160,11 @@ fn a_stair_neck_never_keeps_less_than_the_leave() {
         &part,
         Some(&stock),
         &params(),
-        &AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None },
+        &AxisControl {
+            lead_deg: 0.0,
+            lag_deg: 0.0,
+            max_tilt_deg: None,
+        },
     )
     .expect("the stepped part and its bar make a wrap ladder");
 
@@ -208,12 +230,21 @@ fn a_stated_band_narrows_the_ladder_but_never_dips_under_the_skin_plus_leave() {
     // way; a rule that floors at the band (R0) or at the bare skin
     // (R0.0, the leave lost) runs the last plane one leave under the
     // mesh and reads it as air.
-    let radial = RadialHeights { clearance: None, retract: None, top: None, bottom: Some(0.0) };
+    let radial = RadialHeights {
+        clearance: None,
+        retract: None,
+        top: None,
+        bottom: Some(0.0),
+    };
     let path = rotary_offset_radial(
         &part,
         Some(&stock),
         &params(),
-        &AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None },
+        &AxisControl {
+            lead_deg: 0.0,
+            lag_deg: 0.0,
+            max_tilt_deg: None,
+        },
         radial,
     )
     .expect("the banded wrap ladder generates");
@@ -226,7 +257,11 @@ fn a_stated_band_narrows_the_ladder_but_never_dips_under_the_skin_plus_leave() {
         .filter(|m| m.kind != MoveKind::Rapid)
         .map(|m| tip_radius(m.to))
         .collect();
-    assert!(cuts.len() > 100, "the band ladder has too few cuts: {}", cuts.len());
+    assert!(
+        cuts.len() > 100,
+        "the band ladder has too few cuts: {}",
+        cuts.len()
+    );
     let wanted = SKIN + LEAVE;
     let deepest = cuts.iter().fold(f64::INFINITY, |a, b| a.min(*b));
     assert!(
@@ -237,7 +272,16 @@ fn a_stated_band_narrows_the_ladder_but_never_dips_under_the_skin_plus_leave() {
 
 /// A bar of radius [`SKIN`] with a groove 2 wide and 2 deep about its middle, capped.
 fn grooved(n: usize) -> Vec<Triangle> {
-    let meridian = [(0.0, 0.0), (SKIN, 0.0), (SKIN, 9.0), (SKIN - 2.0, 9.0), (SKIN - 2.0, 11.0), (SKIN, 11.0), (SKIN, 20.0), (0.0, 20.0)];
+    let meridian = [
+        (0.0, 0.0),
+        (SKIN, 0.0),
+        (SKIN, 9.0),
+        (SKIN - 2.0, 9.0),
+        (SKIN - 2.0, 11.0),
+        (SKIN, 11.0),
+        (SKIN, 20.0),
+        (0.0, 20.0),
+    ];
     let v = |(radius, z): (f64, f64), j: usize| {
         let th = TAU * (j % n) as f64 / n as f64;
         p3(radius * th.cos(), radius * th.sin(), z)
@@ -266,8 +310,13 @@ fn grooved(n: usize) -> Vec<Triangle> {
 fn the_skipped_levels_note_names_rotary_offset() {
     let mut p = params();
     p.stock_to_leave = 0.0;
-    let err = rotary_offset_in(&grooved(48), Some(&cylinder(STOCK, 48)), &p, &AxisControl::default())
-        .expect_err("stock stands beside the groove and no level beside it cuts");
+    let err = rotary_offset_in(
+        &grooved(48),
+        Some(&cylinder(STOCK, 48)),
+        &p,
+        &AxisControl::default(),
+    )
+    .expect_err("stock stands beside the groove and no level beside it cuts");
     let msg = err.to_string();
     assert!(
         msg.contains("Rotary Offset cut no level beside the model")

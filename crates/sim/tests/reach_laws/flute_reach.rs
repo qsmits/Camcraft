@@ -18,7 +18,11 @@ fn mv(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
         kind,
         from: Point3::new(a.0, a.1, a.2),
         to: Point3::new(b.0, b.1, b.2),
-        feed: if kind == MoveKind::Rapid { None } else { Some(800.0) },
+        feed: if kind == MoveKind::Rapid {
+            None
+        } else {
+            Some(800.0)
+        },
         arc: None,
         axis: None,
     }
@@ -34,19 +38,45 @@ fn levels() -> Toolpath {
         moves.push(mv(MoveKind::Feed, (0.0, 0.0, z), (30.0, 0.0, z)));
         moves.push(mv(MoveKind::Rapid, (30.0, 0.0, z), (30.0, 0.0, 32.0)));
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
+    Toolpath {
+        moves,
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    }
 }
 
 /// An 8 mm cutter with `flute` mm of flute and a 10 mm shank 40 mm long
 /// under a 44 mm holder.
 fn mill(flute: f64) -> ToolGeom {
-    ToolGeom { radius: 4.0, nose_radius: 0.0, flute_len: flute, shank_radius: 5.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 }
+    ToolGeom {
+        radius: 4.0,
+        nose_radius: 0.0,
+        flute_len: flute,
+        shank_radius: 5.0,
+        shank_len: 40.0,
+        holder_radius: 22.0,
+        holder_len: 35.0,
+    }
 }
 
 #[test]
 fn a_cut_past_the_flute_is_named_at_the_first_deep_move() {
     let w = flute_reach(&levels(), &mill(10.0), 22.0);
-    let Some(w @ Warning::FluteShort { at, flute_mm, depth_mm }) = w else {
+    let Some(
+        w @ Warning::FluteShort {
+            at,
+            flute_mm,
+            depth_mm,
+        },
+    ) = w
+    else {
         panic!("a finding: {w:?}");
     };
     // The plunge to Z 12 is 10 mm deep: within the flute. The plunge to

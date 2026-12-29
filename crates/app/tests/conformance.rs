@@ -18,13 +18,14 @@
 //! Gate map (M4.4): covers cl::cl, post::post, app::posting.
 
 mod common;
-#[path = "common/conformance_lathe_opts.rs"] mod lathe_opts;
+#[path = "common/conformance_lathe_opts.rs"]
+mod lathe_opts;
 
 use camcraft_app::cl::{CycleKind, MoveKind};
 use camcraft_app::machine::parse_mch;
+use camcraft_app::post::{cnc, engine, machine};
 use camcraft_app::posting;
 use common::legacy_program::as_program;
-use camcraft_app::post::{cnc, engine, machine};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -59,7 +60,10 @@ fn registry() -> Vec<(&'static str, &'static str)> {
     posting::BUILTINS
         .iter()
         .map(|(name, file)| {
-            let stem = file.0.strip_suffix(".cps").unwrap_or_else(|| panic!("{name}: {} is not a .cps file", file.0));
+            let stem = file
+                .0
+                .strip_suffix(".cps")
+                .unwrap_or_else(|| panic!("{name}: {} is not a .cps file", file.0));
             (*name, stem)
         })
         .collect()
@@ -67,12 +71,20 @@ fn registry() -> Vec<(&'static str, &'static str)> {
 
 /// The registry entries of one family list of `posting`, in registry order.
 fn family(names: &[&str]) -> Vec<(&'static str, &'static str)> {
-    registry().into_iter().filter(|(n, _)| names.contains(n)).collect()
+    registry()
+        .into_iter()
+        .filter(|(n, _)| names.contains(n))
+        .collect()
 }
 
 /// The families that are not milling dialects: the registry's own lists.
-const NON_MILL: [&[&str]; 5] =
-    [posting::LATHE_POSTS, posting::PLASMA_POSTS, posting::WIRE_POSTS, posting::SINKER_POSTS, posting::LASER_POSTS];
+const NON_MILL: [&[&str]; 5] = [
+    posting::LATHE_POSTS,
+    posting::PLASMA_POSTS,
+    posting::WIRE_POSTS,
+    posting::SINKER_POSTS,
+    posting::LASER_POSTS,
+];
 
 /// Fanuc's goldens are at the top of `golden/nc/` (M1.7b); each other
 /// milling dialect has a subdirectory with its stem as the name.
@@ -171,10 +183,13 @@ fn every_sinker_post_refuses_every_mill_golden_by_name() {
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
         for g in GOLDENS {
             let stream = read(&format!("crates/app/tests/golden/{g}.cl"));
-            let out = engine::run(&cps, &mch, &stream)
-                .unwrap_or_else(|e| panic!("{name} on {g}: the engine runs, the script refuses: {e}"));
+            let out = engine::run(&cps, &mch, &stream).unwrap_or_else(|e| {
+                panic!("{name} on {g}: the engine runs, the script refuses: {e}")
+            });
             assert!(
-                out.warnings.iter().any(|w| w.contains("is not declared a sinker EDM")),
+                out.warnings
+                    .iter()
+                    .any(|w| w.contains("is not declared a sinker EDM")),
                 "{name} on {g}: a mill machine must be refused by name, got {:?}",
                 out.warnings
             );
@@ -190,7 +205,9 @@ fn every_lathe_post_refuses_every_mill_golden_by_name() {
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
         for g in GOLDENS {
             let stream = read(&format!("crates/app/tests/golden/{g}.cl"));
-            let out = lathe_opts::run(&cps, cps_stem, &mch, &stream).unwrap_or_else(|e| panic!("{name} on {g}: the engine runs, the script refuses: {e}"));
+            let out = lathe_opts::run(&cps, cps_stem, &mch, &stream).unwrap_or_else(|e| {
+                panic!("{name} on {g}: the engine runs, the script refuses: {e}")
+            });
             // A path that leaves every meridian is milling work; a
             // path that happens to ride one (the centerline slot) is
             // still a legacy stream with no spindle, which G99 feed
@@ -302,18 +319,42 @@ fn synth_stream_with(wcs: &str, tap: bool) -> String {
         })
     };
     let mut recs = vec![
-        R::Param { name: "SpindleSpeed".into(), value: json!(12000) },
-        R::Param { name: "WorkOffset".into(), value: json!(wcs) },
-        R::Param { name: "OriginX".into(), value: json!(10.0) },
-        R::Param { name: "OriginY".into(), value: json!(20.0) },
-        R::Param { name: "OriginZ".into(), value: json!(5.0) },
+        R::Param {
+            name: "SpindleSpeed".into(),
+            value: json!(12000),
+        },
+        R::Param {
+            name: "WorkOffset".into(),
+            value: json!(wcs),
+        },
+        R::Param {
+            name: "OriginX".into(),
+            value: json!(10.0),
+        },
+        R::Param {
+            name: "OriginY".into(),
+            value: json!(20.0),
+        },
+        R::Param {
+            name: "OriginZ".into(),
+            value: json!(5.0),
+        },
         // #1028: the planes a generator states for every section (as in
         // the recorded drill_retract stream): the clearance, and the hop
         // the holes traverse at - above their R plane 2. The holes below
         // carry no leaving rapids, so each cycle is seated at this hop.
-        R::Param { name: "ClearancePlane".into(), value: json!(10.0) },
-        R::Param { name: "RetractPlane".into(), value: json!(5.0) },
-        R::Tool { number: 2, name: "10MM END MILL".into() },
+        R::Param {
+            name: "ClearancePlane".into(),
+            value: json!(10.0),
+        },
+        R::Param {
+            name: "RetractPlane".into(),
+            value: json!(5.0),
+        },
+        R::Tool {
+            number: 2,
+            name: "10MM END MILL".into(),
+        },
         R::Section { begin: true },
         // The contour: moves 0..2, no cycle anchored at or below 2
         // until the hole group opens, so all three post as motion.
@@ -365,7 +406,11 @@ fn synth_stream_with(wcs: &str, tap: bool) -> String {
                     if t <= bottom {
                         break;
                     }
-                    let up = if kind == CycleKind::Peck { (t + 1.0).min(r_z) } else { r_z };
+                    let up = if kind == CycleKind::Peck {
+                        (t + 1.0).min(r_z)
+                    } else {
+                        r_z
+                    };
                     chain.push(rec(MoveKind::Rapid, x, y, up, None));
                     t = (t - peck).max(bottom);
                 }
@@ -406,12 +451,18 @@ fn the_synthesized_stream_locks_the_tool_and_spindle_words() {
             "carvera" => synth_stream_with("G55", false),
             // #1914: one work origin (the pendant zero), no tap.
             "richauto" => synth_stream_with("G54", false),
-            "grblhal" | "tinyg" | "linuxcnc" | "grbl" | "fluidnc" | "mach3" => synth_stream_with("G55", false),
+            "grblhal" | "tinyg" | "linuxcnc" | "grbl" | "fluidnc" | "mach3" => {
+                synth_stream_with("G55", false)
+            }
             _ => synth_stream(),
         };
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
         // #4569: Mazak refuses G84 until the control's tapping mode is stated.
-        let options = if cps_stem == "mazak" { json!({ "tapMode": "asynchronous" }) } else { serde_json::Value::Null };
+        let options = if cps_stem == "mazak" {
+            json!({ "tapMode": "asynchronous" })
+        } else {
+            serde_json::Value::Null
+        };
         let out = engine::run_with(&cps, &mch, &stream, &options)
             .unwrap_or_else(|e| panic!("{name} on the synth stream: must post: {e}"));
         assert!(
@@ -459,18 +510,29 @@ fn the_dialects_actually_differ() {
     // (brake, conveyor, AICC); with its defaults it writes Fanuc's drill
     // program. A pair that matches there must differ on a rotary index
     // with the brake option, on the DNM machine file.
-    let dnm = machine::mirror(&parse_mch(&read("assets/machines/doosan-dnm.mch")).expect("dnm machine"));
+    let dnm =
+        machine::mirror(&parse_mch(&read("assets/machines/doosan-dnm.mch")).expect("dnm machine"));
     let index = "PARAM ClearancePlane 50\nTOOL 1 10MM END MILL\nPARAM SpindleSpeed 5000\nSECTION\n\
         Rapid 0 0 10000 A90000\nFeed 50000 0 -1000 F400000\nSECTION END\n";
     let brake = json!({ "rotaryBrake": true });
     let on_dnm = |stem: &str| {
-        engine::run_with(&read(&format!("assets/posts/{stem}.cps")), &dnm, index, &brake).ok().map(|o| o.program)
+        engine::run_with(
+            &read(&format!("assets/posts/{stem}.cps")),
+            &dnm,
+            index,
+            &brake,
+        )
+        .ok()
+        .map(|o| o.program)
     };
     for (i, (a, sa, x)) in texts.iter().enumerate() {
         for (b, sb, y) in &texts[i + 1..] {
             if x == y {
                 let (p, q) = (on_dnm(sa), on_dnm(sb));
-                assert!((p.is_some() || q.is_some()) && p != q, "posts {a} and {b} emit identical programs");
+                assert!(
+                    (p.is_some() || q.is_some()) && p != q,
+                    "posts {a} and {b} emit identical programs"
+                );
             }
         }
     }
@@ -483,17 +545,34 @@ fn every_builtin_registry_entry_compiles() {
     // names, a shipped file for each, and each entry in exactly one
     // family. Entry 0 is Fanuc and stays Fanuc (`PostRef::Builtin`).
     let reg = registry();
-    assert_eq!(reg.first(), Some(&("Fanuc", "fanuc")), "entry 0 of the registry stays Fanuc");
+    assert_eq!(
+        reg.first(),
+        Some(&("Fanuc", "fanuc")),
+        "entry 0 of the registry stays Fanuc"
+    );
     for (i, (name, stem)) in reg.iter().enumerate() {
-        assert!(!reg[..i].iter().any(|(n, _)| n == name), "{name} is in the registry two times");
-        assert!(repo(&format!("assets/posts/{stem}.cps")).is_file(), "{name}: assets/posts/{stem}.cps is not shipped");
+        assert!(
+            !reg[..i].iter().any(|(n, _)| n == name),
+            "{name} is in the registry two times"
+        );
+        assert!(
+            repo(&format!("assets/posts/{stem}.cps")).is_file(),
+            "{name}: assets/posts/{stem}.cps is not shipped"
+        );
     }
     for list in NON_MILL {
         for n in list {
-            assert!(reg.iter().any(|(r, _)| r == n), "{n} is in a family list of posting.rs but not in BUILTINS");
+            assert!(
+                reg.iter().any(|(r, _)| r == n),
+                "{n} is in a family list of posting.rs but not in BUILTINS"
+            );
         }
     }
-    assert_eq!(family(&[KLARTEXT.0]), vec![KLARTEXT], "Klartext is a registry entry with its own file");
+    assert_eq!(
+        family(&[KLARTEXT.0]),
+        vec![KLARTEXT],
+        "Klartext is a registry entry with its own file"
+    );
     let mills = mill_posts();
     let mut sorted: Vec<&str> = mills.iter().map(|(n, _, _)| *n).collect();
     sorted.push(KLARTEXT.0);
@@ -503,26 +582,37 @@ fn every_builtin_registry_entry_compiles() {
     sorted.sort_unstable();
     let mut names: Vec<&str> = reg.iter().map(|(n, _)| *n).collect();
     names.sort_unstable();
-    assert_eq!(sorted, names, "each registry entry is in exactly one family");
+    assert_eq!(
+        sorted, names,
+        "each registry entry is in exactly one family"
+    );
 }
 
 use lathe_opts::NOT_NC;
 
 /// The top-level `extension = "..."` manifest line's value.
 fn declared_extension(script: &str) -> Option<&str> {
-    script
-        .lines()
-        .find_map(|l| l.strip_prefix("extension = \"")?.split_once('"').map(|(e, _)| e))
+    script.lines().find_map(|l| {
+        l.strip_prefix("extension = \"")?
+            .split_once('"')
+            .map(|(e, _)| e)
+    })
 }
 
 #[test]
 fn every_builtin_declares_its_controls_file_extension() {
     let reg = registry();
     for (stem, _) in NOT_NC {
-        assert!(reg.iter().any(|(_, s)| s == stem), "{stem}: a NOT_NC row for a post that is not in the registry");
+        assert!(
+            reg.iter().any(|(_, s)| s == stem),
+            "{stem}: a NOT_NC row for a post that is not in the registry"
+        );
     }
     for (_, stem) in reg {
-        let want = NOT_NC.iter().find(|(s, _)| *s == stem).map_or("nc", |(_, e)| *e);
+        let want = NOT_NC
+            .iter()
+            .find(|(s, _)| *s == stem)
+            .map_or("nc", |(_, e)| *e);
         let cps = read(&format!("assets/posts/{stem}.cps"));
         assert_eq!(
             declared_extension(&cps),

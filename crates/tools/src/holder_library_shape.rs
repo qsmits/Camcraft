@@ -21,7 +21,7 @@
 //! docs/decisions/793-taper-holders.md and 792-er-collets.md); no HSMWorks
 //! material involved.
 
-use super::{library, Clamp, ErSize, HolderEntry, Taper, ER_SIZES, SHRINK_MARGIN, WELDON_SCREW};
+use super::{Clamp, ER_SIZES, ErSize, HolderEntry, SHRINK_MARGIN, Taper, WELDON_SCREW, library};
 use crate::component::ComponentKind;
 use crate::component_geometry::ComponentGeometry;
 use crate::connection_code::{ConnectionCode, MAX_D};
@@ -32,7 +32,10 @@ pub enum ShapeClamp {
     /// An ER collet chuck of a standard size: the size states the collet
     /// range and the nut's length.
     Er(ErSize),
-    DrillChuck { min_shank: f64, max_shank: f64 },
+    DrillChuck {
+        min_shank: f64,
+        max_shank: f64,
+    },
     /// A Weldon side-lock bore.
     Weldon,
     /// A shrink-fit bore.
@@ -82,7 +85,10 @@ impl core::fmt::Display for ShapeError {
             Self::NotPositive(what) => write!(f, "the {what} must be a positive number"),
             Self::BoreTooLarge(d) => write!(f, "the bore Ø{d} mm is larger than Ø{MAX_D} mm"),
             Self::NoseTooSmall { nose_d, inner } => {
-                write!(f, "the nose diameter Ø{nose_d} mm must be larger than the Ø{inner} mm it clamps")
+                write!(
+                    f,
+                    "the nose diameter Ø{nose_d} mm must be larger than the Ø{inner} mm it clamps"
+                )
             }
             Self::BodyBelowNose { largest_d, nose_d } => write!(
                 f,
@@ -128,7 +134,10 @@ fn grid(v: f64) -> f64 {
 pub(crate) fn settled(points: &[crate::spun::SpunPoint]) -> Vec<(f64, f64)> {
     let mut out: Vec<(f64, f64)> = Vec::with_capacity(points.len());
     for p in points {
-        if out.last().is_none_or(|q: &(f64, f64)| (p.z - q.0).hypot(p.r - q.1) >= 1e-4) {
+        if out
+            .last()
+            .is_none_or(|q: &(f64, f64)| (p.z - q.0).hypot(p.r - q.1) >= 1e-4)
+        {
             out.push((p.z, p.r));
         }
     }
@@ -141,7 +150,11 @@ pub(crate) fn settled(points: &[crate::spun::SpunPoint]) -> Vec<(f64, f64)> {
 const NUDGE: f64 = 1e-3;
 
 fn positive(v: f64, what: &'static str) -> Result<f64, ShapeError> {
-    if v.is_finite() && v > 0.0 { Ok(v) } else { Err(ShapeError::NotPositive(what)) }
+    if v.is_finite() && v > 0.0 {
+        Ok(v)
+    } else {
+        Err(ShapeError::NotPositive(what))
+    }
 }
 
 impl HolderShape {
@@ -149,7 +162,10 @@ impl HolderShape {
     #[must_use]
     pub fn clamps(&self) -> (f64, f64) {
         match self.clamp {
-            ShapeClamp::DrillChuck { min_shank, max_shank } => (min_shank, max_shank),
+            ShapeClamp::DrillChuck {
+                min_shank,
+                max_shank,
+            } => (min_shank, max_shank),
             ShapeClamp::Er(er) => (er.min_bore, er.max_bore),
             ShapeClamp::Weldon | ShapeClamp::Shrink => (self.bore, self.bore),
         }
@@ -162,21 +178,40 @@ impl HolderShape {
         let nose_d = positive(self.nose_d, "nose diameter")?;
         let largest_d = positive(self.largest_d, "largest diameter")?;
         let clamp = match self.clamp {
-            ShapeClamp::DrillChuck { min_shank, max_shank } => {
+            ShapeClamp::DrillChuck {
+                min_shank,
+                max_shank,
+            } => {
                 self.codes()?;
                 if nose_d <= max_shank {
-                    return Err(ShapeError::NoseTooSmall { nose_d, inner: max_shank });
+                    return Err(ShapeError::NoseTooSmall {
+                        nose_d,
+                        inner: max_shank,
+                    });
                 }
                 if largest_d < nose_d {
-                    return Err(ShapeError::Outline("the drill chuck sleeve cannot be narrower than the nose".to_owned()));
+                    return Err(ShapeError::Outline(
+                        "the drill chuck sleeve cannot be narrower than the nose".to_owned(),
+                    ));
                 }
-                Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d: largest_d }
+                Clamp::DrillChuck {
+                    min_shank,
+                    max_shank,
+                    nose_d,
+                    body_d: largest_d,
+                }
             }
             ShapeClamp::Er(er) => {
                 if nose_d <= er.max_bore {
-                    return Err(ShapeError::NoseTooSmall { nose_d, inner: er.max_bore });
+                    return Err(ShapeError::NoseTooSmall {
+                        nose_d,
+                        inner: er.max_bore,
+                    });
                 }
-                Clamp::Er(ErSize { nut_d: nose_d, ..er })
+                Clamp::Er(ErSize {
+                    nut_d: nose_d,
+                    ..er
+                })
             }
             ShapeClamp::Weldon | ShapeClamp::Shrink => {
                 let bore = positive(self.bore, "bore")?;
@@ -184,30 +219,55 @@ impl HolderShape {
                     return Err(ShapeError::BoreTooLarge(bore));
                 }
                 if nose_d <= bore {
-                    return Err(ShapeError::NoseTooSmall { nose_d, inner: bore });
+                    return Err(ShapeError::NoseTooSmall {
+                        nose_d,
+                        inner: bore,
+                    });
                 }
                 if self.clamp == ShapeClamp::Weldon {
-                    Clamp::Weldon { bore, body_d: nose_d }
+                    Clamp::Weldon {
+                        bore,
+                        body_d: nose_d,
+                    }
                 } else {
                     if largest_d < nose_d {
                         return Err(ShapeError::BodyBelowNose { largest_d, nose_d });
                     }
-                    Clamp::Shrink { bore, nose_d, body_d: largest_d }
+                    Clamp::Shrink {
+                        bore,
+                        nose_d,
+                        body_d: largest_d,
+                    }
                 }
             }
         };
-        if matches!(self.clamp, ShapeClamp::Er(_) | ShapeClamp::Weldon) && (largest_d - nose_d).abs() > 1e-9 {
+        if matches!(self.clamp, ShapeClamp::Er(_) | ShapeClamp::Weldon)
+            && (largest_d - nose_d).abs() > 1e-9
+        {
             return Err(ShapeError::OneBody { largest_d, nose_d });
         }
-        Ok(HolderEntry { taper: Some(self.taper), clamp, gauge_len: self.gauge_len, label: "" })
+        Ok(HolderEntry {
+            taper: Some(self.taper),
+            clamp,
+            gauge_len: self.gauge_len,
+            label: "",
+        })
     }
 
     /// The machine side (the taper) and the workpiece side (the collet or
     /// the bore), as the built-in holder components state them.
     pub fn codes(&self) -> Result<(ConnectionCode, ConnectionCode), ShapeError> {
-        let mcs = ConnectionCode::parse(self.taper.name).map_err(|_| ShapeError::Taper(self.taper.name.to_owned()))?;
+        let mcs = ConnectionCode::parse(self.taper.name)
+            .map_err(|_| ShapeError::Taper(self.taper.name.to_owned()))?;
         let csw = match self.clamp {
-            ShapeClamp::DrillChuck { min_shank, max_shank } => ConnectionCode::DrillChuck { min_shank, max_shank }.canonical(),
+            ShapeClamp::DrillChuck {
+                min_shank,
+                max_shank,
+            } => ConnectionCode::DrillChuck {
+                min_shank,
+                max_shank,
+            }
+            .canonical(),
             ShapeClamp::Er(er) => ConnectionCode::parse(er.name),
             ShapeClamp::Weldon => ConnectionCode::parse(&format!("WELDON {}", self.bore)),
             ShapeClamp::Shrink => ConnectionCode::parse(&format!("CYL {}", self.bore)),
@@ -226,7 +286,8 @@ impl HolderShape {
     /// the library's outline of this shape.
     pub fn geometry(&self, port: &str) -> Result<ComponentGeometry, ShapeError> {
         let entry = self.entry()?;
-        ComponentGeometry::holder(&entry, port, self.gauge_len).map_err(|e| ShapeError::Outline(e.to_string()))
+        ComponentGeometry::holder(&entry, port, self.gauge_len)
+            .map_err(|e| ShapeError::Outline(e.to_string()))
     }
 
     /// The component kind and geometry this shape writes, when the
@@ -244,7 +305,11 @@ impl HolderShape {
                 && near(b.nose_d, self.nose_d)
                 && near(b.largest_d, self.largest_d)
         });
-        if kept { Ok((kind, geometry)) } else { Err(ShapeError::NotKept) }
+        if kept {
+            Ok((kind, geometry))
+        } else {
+            Err(ShapeError::NotKept)
+        }
     }
 
     /// The shape of a holder component, when its outline is the one this
@@ -257,20 +322,35 @@ impl HolderShape {
         let ComponentKind::AdaptiveItem { mcs, csw } = kind else {
             return None;
         };
-        let taper = tapers().into_iter().find(|t| ConnectionCode::parse(t.name).is_ok_and(|c| &c == mcs))?;
+        let taper = tapers()
+            .into_iter()
+            .find(|t| ConnectionCode::parse(t.name).is_ok_and(|c| &c == mcs))?;
         let (clamp, bore) = match csw {
-            ConnectionCode::DrillChuck { min_shank, max_shank } => (
-                ShapeClamp::DrillChuck { min_shank: *min_shank, max_shank: *max_shank }, 0.0,
+            ConnectionCode::DrillChuck {
+                min_shank,
+                max_shank,
+            } => (
+                ShapeClamp::DrillChuck {
+                    min_shank: *min_shank,
+                    max_shank: *max_shank,
+                },
+                0.0,
             ),
             ConnectionCode::Er { size } => {
                 let name = format!("ER{size}");
-                (ShapeClamp::Er(*ER_SIZES.iter().find(|e| e.name == name)?), 0.0)
+                (
+                    ShapeClamp::Er(*ER_SIZES.iter().find(|e| e.name == name)?),
+                    0.0,
+                )
             }
             ConnectionCode::Weldon { d } => (ShapeClamp::Weldon, *d),
             ConnectionCode::Cylindrical { d } => (ShapeClamp::Shrink, *d),
             _ => return None,
         };
-        let gauge_len = geometry.port(port).map(|f| grid(-f.origin()[2])).filter(|g| g.is_finite() && *g > 0.0)?;
+        let gauge_len = geometry
+            .port(port)
+            .map(|f| grid(-f.origin()[2]))
+            .filter(|g| g.is_finite() && *g > 0.0)?;
         let points = geometry.body()?.profile().points();
         // Each radius of the outline is a candidate for the nose and the
         // body; the margins the library adds come off again.
@@ -284,31 +364,62 @@ impl HolderShape {
         };
         let want = settled(points);
         let same = |s: &Self| {
-            s.geometry(port).ok().and_then(|g| g.body().map(|b| settled(b.profile().points()))).is_some_and(|p| {
-                p.len() == want.len() && p.iter().zip(&want).all(|(a, b)| (a.0 - b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5)
-            })
+            s.geometry(port)
+                .ok()
+                .and_then(|g| g.body().map(|b| settled(b.profile().points())))
+                .is_some_and(|p| {
+                    p.len() == want.len()
+                        && p.iter()
+                            .zip(&want)
+                            .all(|(a, b)| (a.0 - b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5)
+                })
         };
-        let base = Self { taper, clamp, bore, gauge_len, nose_d: 0.0, largest_d: 0.0 };
+        let base = Self {
+            taper,
+            clamp,
+            bore,
+            gauge_len,
+            nose_d: 0.0,
+            largest_d: 0.0,
+        };
         // A shrink-fit value the outline does not fix: a wider body or a
         // narrower nose draws the same outline.
         let fixed = |s: &Self| {
             s.clamp != ShapeClamp::Shrink
-                || !(same(&Self { largest_d: grid(s.largest_d + NUDGE), ..*s })
-                    || (s.nose_d > NUDGE && same(&Self { nose_d: grid(s.nose_d - NUDGE), ..*s })))
+                || !(same(&Self {
+                    largest_d: grid(s.largest_d + NUDGE),
+                    ..*s
+                }) || (s.nose_d > NUDGE
+                    && same(&Self {
+                        nose_d: grid(s.nose_d - NUDGE),
+                        ..*s
+                    })))
         };
         for &rn in &radii {
             let nose_d = grid(2.0 * (rn - margin));
             if matches!(clamp, ShapeClamp::Shrink | ShapeClamp::DrillChuck { .. }) {
                 // A radius on the nose cone stands for a body the cone does
                 // not reach: a micrometre more keeps it out of the outline.
-                for rb in radii.iter().filter(|r| **r >= rn).flat_map(|r| [*r, r + 1e-3]) {
-                    let s = Self { nose_d, largest_d: grid(2.0 * (rb - margin)), ..base };
+                for rb in radii
+                    .iter()
+                    .filter(|r| **r >= rn)
+                    .flat_map(|r| [*r, r + 1e-3])
+                {
+                    let s = Self {
+                        nose_d,
+                        largest_d: grid(2.0 * (rb - margin)),
+                        ..base
+                    };
                     if same(&s) {
                         return fixed(&s).then_some(s);
                     }
                 }
             } else {
-                let s = Self { nose_d, largest_d: nose_d, ..base };
+                let s = Self {
+                    nose_d,
+                    largest_d: nose_d,
+                    ..base
+                };
                 if same(&s) {
                     return Some(s);
                 }

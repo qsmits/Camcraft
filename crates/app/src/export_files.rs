@@ -42,7 +42,11 @@ pub fn export_setup_sheets_to(world: &World, path: &Path) -> Result<usize, Strin
 
 /// Write `setup`'s tool list to `path` - CSV for `.csv`, text otherwise;
 /// the number of tools written.
-pub fn export_tool_list_to(world: &World, setup: Option<&str>, path: &Path) -> Result<usize, String> {
+pub fn export_tool_list_to(
+    world: &World,
+    setup: Option<&str>,
+    path: &Path,
+) -> Result<usize, String> {
     let text = tool_list_export::for_path(world, setup, path);
     write_to(path, text)?;
     Ok(tool_list_export::rows(world, setup).len())
@@ -50,7 +54,11 @@ pub fn export_tool_list_to(world: &World, setup: Option<&str>, path: &Path) -> R
 
 /// Write `setup`'s sheet job report to `path`: CSV, HTML or JSON by its
 /// extension (CSV when it has none).
-pub fn export_sheet_report_to(world: &World, setup: Option<&str>, path: &Path) -> Result<(), String> {
+pub fn export_sheet_report_to(
+    world: &World,
+    setup: Option<&str>,
+    path: &Path,
+) -> Result<(), String> {
     let text = sheet_report::render(world, setup, sheet_report::Format::of_path(path));
     write_to(path, text)
 }
@@ -59,7 +67,8 @@ pub fn export_sheet_report_to(world: &World, setup: Option<&str>, path: &Path) -
 /// number of holders written. A document with no user holder is refused.
 pub fn export_holders_to(world: &World, path: &Path) -> Result<usize, String> {
     let text = crate::commands::export_holders(world)?;
-    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES)
+        .map_err(|e| e.to_string())?;
     write_to(path, text)?;
     Ok(crate::commands::holder_file::user_holders(world).len())
 }
@@ -67,7 +76,8 @@ pub fn export_holders_to(world: &World, path: &Path) -> Result<usize, String> {
 /// Fixture `name`'s editable profile and its DXF text; refused by name
 /// when there is no such fixture or it has no profile.
 pub fn fixture_dxf(world: &World, name: &str) -> Result<(FixtureProfile, String), String> {
-    let entity = model::find_by_name(world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
+    let entity =
+        model::find_by_name(world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
     let profile = fixture::def_of(world, &entity)
         .ok_or_else(|| format!("'{name}' is not a fixture"))?
         .profile
@@ -81,7 +91,8 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("camcraft-export-files-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("camcraft-export-files-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         dir.join(name)
     }
@@ -91,12 +102,18 @@ mod tests {
         let world = crate::world::new_world();
         let sheets = scratch("sheets.txt");
         let n = export_setup_sheets_to(&world, &sheets).expect("sheets written");
-        assert_eq!(std::fs::read_to_string(&sheets).ok(), Some(setup_sheets_text(&world).0));
+        assert_eq!(
+            std::fs::read_to_string(&sheets).ok(),
+            Some(setup_sheets_text(&world).0)
+        );
         assert_eq!(n, setup_sheets_text(&world).1);
 
         let list = scratch("tools.csv");
         let count = export_tool_list_to(&world, None, &list).expect("tool list written");
-        assert_eq!(std::fs::read_to_string(&list).ok(), Some(tool_list_export::for_path(&world, None, &list)));
+        assert_eq!(
+            std::fs::read_to_string(&list).ok(),
+            Some(tool_list_export::for_path(&world, None, &list))
+        );
         assert_eq!(count, tool_list_export::rows(&world, None).len());
 
         let report = scratch("report.json");
@@ -113,7 +130,10 @@ mod tests {
         assert!(err.contains(&bad.display().to_string()), "{err}");
 
         let holders = scratch("holders.camcomponents");
-        assert!(export_holders_to(&world, &holders).is_err(), "no user holder is refused");
+        assert!(
+            export_holders_to(&world, &holders).is_err(),
+            "no user holder is refused"
+        );
         assert!(!holders.exists(), "a refused export writes no file");
 
         let err = fixture_dxf(&world, "Ghost").expect_err("unknown fixture");

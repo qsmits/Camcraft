@@ -30,7 +30,9 @@ pub struct Inputs {
 
 impl std::fmt::Debug for Inputs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Inputs").field("script_count", &self.scripts.len()).finish_non_exhaustive()
+        f.debug_struct("Inputs")
+            .field("script_count", &self.scripts.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -39,13 +41,22 @@ impl Inputs {
     pub fn capture(world: &World, request: &PostRequest) -> Self {
         let mounts = crate::setup_mount::program_mounts(world, true);
         let mut scripts = Scripts::new();
-        for post in mounts.iter().map(|mount| mount.post.clone()).chain(mounts.is_empty().then(|| posting::post_of(world))) {
+        for post in mounts
+            .iter()
+            .map(|mount| mount.post.clone())
+            .chain(mounts.is_empty().then(|| posting::post_of(world)))
+        {
             if let PostRef::File(path) = post {
-                scripts.entry(path).or_insert_with_key(|path| read_script(path));
+                scripts
+                    .entry(path)
+                    .or_insert_with_key(|path| read_script(path));
             }
         }
         let split = crate::posting::setup_change::split(world, mounts).len() > 1;
-        Self { scripts: Arc::new(scripts), destination: Arc::new(Destination::capture(request, split)) }
+        Self {
+            scripts: Arc::new(scripts),
+            destination: Arc::new(Destination::capture(request, split)),
+        }
     }
 
     /// Check the disk before a queued or failed-copy job falls back to the window.
@@ -58,7 +69,10 @@ impl Inputs {
         self.verify_scripts()?;
         let destination = self.destination()?;
         destination.verify_folder()?;
-        outputs.iter().map(|path| destination.checked_target(path)).collect()
+        outputs
+            .iter()
+            .map(|path| destination.checked_target(path))
+            .collect()
     }
 
     /// The window fallback uses the actual output names at its write step.
@@ -69,7 +83,9 @@ impl Inputs {
                 WINDOW_DESTINATION.with(|slot| slot.replace(self.0.take()));
             }
         }
-        let _restore = Restore(WINDOW_DESTINATION.with(|slot| slot.replace(Some(Arc::clone(&self.destination)))));
+        let _restore = Restore(
+            WINDOW_DESTINATION.with(|slot| slot.replace(Some(Arc::clone(&self.destination)))),
+        );
         post()
     }
 
@@ -81,7 +97,9 @@ impl Inputs {
     pub fn verify_scripts(&self) -> Result<(), String> {
         for (path, staged) in self.scripts.iter() {
             if &read_script(path) != staged {
-                return Err(format!("post script {path} changed while the post was checking it; press Post again"));
+                return Err(format!(
+                    "post script {path} changed while the post was checking it; press Post again"
+                ));
             }
         }
         Ok(())
@@ -107,7 +125,9 @@ pub(in crate::posting) fn snapshot_script(path: &str) -> Option<Result<String, S
     SNAPSHOT.with(|slot| {
         let slot = slot.borrow();
         slot.as_ref().map(|scripts| {
-            scripts.get(path).cloned().unwrap_or_else(|| Err(format!("post script {path} was not captured for this post")))
+            scripts.get(path).cloned().unwrap_or_else(|| {
+                Err(format!("post script {path} was not captured for this post"))
+            })
         })
     })
 }

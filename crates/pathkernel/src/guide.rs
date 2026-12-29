@@ -31,10 +31,12 @@ pub mod trace;
 
 pub use all::Guides;
 pub use choice::{
-    BAD_OFFSET, Circle, GuideChoice, Hand, HelixChoice, MAX_TURNS, RingRef, RingsChoice, RowsChoice, TOO_MANY_TURNS, TraceOffset,
-    ZERO_COUNT,
+    BAD_OFFSET, Circle, GuideChoice, Hand, HelixChoice, MAX_TURNS, RingRef, RingsChoice,
+    RowsChoice, TOO_MANY_TURNS, TraceOffset, ZERO_COUNT,
 };
-pub use cover::{BAD_TOL, GUIDE_GEOMETRY, GUIDE_GEOMETRY_INVALID, NOT_AN_AREA, NOT_PLANAR, STEP_ABOVE_DIAMETER};
+pub use cover::{
+    BAD_TOL, GUIDE_GEOMETRY, GUIDE_GEOMETRY_INVALID, NOT_AN_AREA, NOT_PLANAR, STEP_ABOVE_DIAMETER,
+};
 pub use helix::HelixPlanner;
 pub use lead::{HELIX_NEEDS_LEAD, Lead, NOT_ON_HELIX};
 pub use mark::{Mark, MarkKind, Span};
@@ -73,17 +75,24 @@ pub const BAD_CURVE: &str = "a curve needs two or more points when open, three o
 /// Refusal reason: a curve of zero length.
 pub const ZERO_LENGTH: &str = "a curve must have a length above the kernel tolerance";
 /// Refusal reason: a closed curve whose last point repeats its first.
-pub const REPEATED_START: &str = "a closed curve must not repeat its first point at the end: the closure is implicit";
+pub const REPEATED_START: &str =
+    "a closed curve must not repeat its first point at the end: the closure is implicit";
 
 /// The total order of two points: y, then x, then depth.
 fn cmp_pt(a: &PlanePoint, b: &PlanePoint) -> Ordering {
     let (p, q) = (a.at(), b.at());
-    p.y.total_cmp(&q.y).then(p.x.total_cmp(&q.x)).then(a.depth().total_cmp(&b.depth()))
+    p.y.total_cmp(&q.y)
+        .then(p.x.total_cmp(&q.x))
+        .then(a.depth().total_cmp(&b.depth()))
 }
 
 /// The lexicographic order of two point sequences.
 fn cmp_seq(a: &[PlanePoint], b: &[PlanePoint]) -> Ordering {
-    a.iter().zip(b).map(|(p, q)| cmp_pt(p, q)).find(|o| o.is_ne()).unwrap_or_else(|| a.len().cmp(&b.len()))
+    a.iter()
+        .zip(b)
+        .map(|(p, q)| cmp_pt(p, q))
+        .find(|o| o.is_ne())
+        .unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
 fn cmp_arc(a: Option<Circle>, b: Option<Circle>) -> Ordering {
@@ -92,20 +101,38 @@ fn cmp_arc(a: Option<Circle>, b: Option<Circle>) -> Ordering {
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Less,
         (Some(_), None) => Ordering::Greater,
-        (Some(x), Some(y)) => x.iter().zip(&y).map(|(p, q)| p.total_cmp(q)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal),
+        (Some(x), Some(y)) => x
+            .iter()
+            .zip(&y)
+            .map(|(p, q)| p.total_cmp(q))
+            .find(|o| o.is_ne())
+            .unwrap_or(Ordering::Equal),
     }
 }
 
 impl Curve {
     /// A curve of any family but [`Family::Helix`] (see [`Curve::helix`]).
-    pub fn new(pts: Vec<PlanePoint>, arc: Option<Circle>, closed: bool, k: u32, family: Family) -> Result<Self, Refusal> {
+    pub fn new(
+        pts: Vec<PlanePoint>,
+        arc: Option<Circle>,
+        closed: bool,
+        k: u32,
+        family: Family,
+    ) -> Result<Self, Refusal> {
         if family == Family::Helix {
             return Err(Refusal::new(Stage::Guide, HELIX_NEEDS_LEAD));
         }
         Self::checked(pts, arc, closed, k, family, None)
     }
 
-    fn checked(pts: Vec<PlanePoint>, arc: Option<Circle>, closed: bool, k: u32, family: Family, lead: Option<Lead>) -> Result<Self, Refusal> {
+    fn checked(
+        pts: Vec<PlanePoint>,
+        arc: Option<Circle>,
+        closed: bool,
+        k: u32,
+        family: Family,
+        lead: Option<Lead>,
+    ) -> Result<Self, Refusal> {
         let need = if closed { 3 } else { 2 };
         if pts.len() < need {
             return Err(Refusal::new(Stage::Guide, BAD_CURVE));
@@ -113,11 +140,21 @@ impl Curve {
         if closed && pts.first().zip(pts.last()).is_some_and(|(a, b)| a.near(b)) {
             return Err(Refusal::new(Stage::Guide, REPEATED_START));
         }
-        let length: f64 = pts.windows(2).map(|w| (w[1].at().x - w[0].at().x).hypot(w[1].at().y - w[0].at().y)).sum();
+        let length: f64 = pts
+            .windows(2)
+            .map(|w| (w[1].at().x - w[0].at().x).hypot(w[1].at().y - w[0].at().y))
+            .sum();
         if !finite(&[length]) || length <= KERNEL_TOL {
             return Err(Refusal::new(Stage::Guide, ZERO_LENGTH));
         }
-        Ok(Self { pts, arc, closed, k, family, lead })
+        Ok(Self {
+            pts,
+            arc,
+            closed,
+            k,
+            family,
+            lead,
+        })
     }
     #[must_use]
     pub fn pts(&self) -> &[PlanePoint] {
@@ -163,7 +200,10 @@ impl Curve {
     /// point to its last (a helix as it cuts).
     #[must_use]
     pub(crate) fn descends(&self) -> bool {
-        self.pts.first().zip(self.pts.last()).is_some_and(|(a, b)| b.depth() < a.depth() - KERNEL_TOL)
+        self.pts
+            .first()
+            .zip(self.pts.last())
+            .is_some_and(|(a, b)| b.depth() < a.depth() - KERNEL_TOL)
     }
 
     /// The canonical form: a closed curve starts at its lowest point (least
@@ -172,7 +212,13 @@ impl Curve {
     fn canonical(mut self) -> Self {
         if self.closed {
             let n = self.pts.len();
-            let rot = |s: usize| -> Vec<PlanePoint> { self.pts[s..].iter().chain(&self.pts[..s]).copied().collect() };
+            let rot = |s: usize| -> Vec<PlanePoint> {
+                self.pts[s..]
+                    .iter()
+                    .chain(&self.pts[..s])
+                    .copied()
+                    .collect()
+            };
             let low = self.pts.iter().min_by(|a, b| cmp_pt(a, b)).copied();
             let best = (0..n)
                 .filter(|&i| low.is_some_and(|l| cmp_pt(&self.pts[i], &l).is_eq()))
@@ -220,7 +266,12 @@ impl Curve {
             _ => false,
         };
         let lead_same = lead::same_lead(self.lead, other.lead);
-        if self.k != other.k || self.family != other.family || self.closed != other.closed || !arc_same || !lead_same {
+        if self.k != other.k
+            || self.family != other.family
+            || self.closed != other.closed
+            || !arc_same
+            || !lead_same
+        {
             return None;
         }
         let n = self.pts.len();
@@ -228,7 +279,8 @@ impl Curve {
             return None;
         }
         let rev: Vec<PlanePoint> = self.pts.iter().rev().copied().collect();
-        let matches = |seq: &[PlanePoint], s: usize| (0..n).all(|j| seq[(s + j) % n].near(&other.pts[j]));
+        let matches =
+            |seq: &[PlanePoint], s: usize| (0..n).all(|j| seq[(s + j) % n].near(&other.pts[j]));
         let starts = if self.closed { n } else { 1 };
         if (0..starts).any(|s| matches(&self.pts, s)) {
             return Some(false);
@@ -252,7 +304,10 @@ impl GuideSet {
     pub fn new(curves: Vec<Curve>) -> Self {
         let mut curves: Vec<Curve> = curves.into_iter().map(Curve::canonical).collect();
         curves.sort_by(Curve::cmp_set);
-        Self { curves, marks: Vec::new() }
+        Self {
+            curves,
+            marks: Vec::new(),
+        }
     }
 
     /// The canonical set with its marks. Each mark names a curve by its
@@ -260,7 +315,11 @@ impl GuideSet {
     /// for a mark on a curve that is not in `curves`, or a marked stretch
     /// with a point off its curve.
     pub fn with_marks(curves: Vec<Curve>, marks: Vec<Mark>) -> Result<Self, Refusal> {
-        let mut tagged: Vec<(usize, Curve)> = curves.into_iter().map(Curve::canonical).enumerate().collect();
+        let mut tagged: Vec<(usize, Curve)> = curves
+            .into_iter()
+            .map(Curve::canonical)
+            .enumerate()
+            .collect();
         tagged.sort_by(|a, b| a.1.cmp_set(&b.1));
         let mut at = vec![0usize; tagged.len()];
         for (new, (old, _)) in tagged.iter().enumerate() {
@@ -269,8 +328,13 @@ impl GuideSet {
         let curves: Vec<Curve> = tagged.into_iter().map(|(_, c)| c).collect();
         let mut out = Vec::with_capacity(marks.len());
         for m in marks {
-            let i = at.get(m.curve()).copied().ok_or(Refusal::new(Stage::Guide, mark::MARK_NO_CURVE))?;
-            let c = curves.get(i).ok_or(Refusal::new(Stage::Guide, mark::MARK_NO_CURVE))?;
+            let i = at
+                .get(m.curve())
+                .copied()
+                .ok_or(Refusal::new(Stage::Guide, mark::MARK_NO_CURVE))?;
+            let c = curves
+                .get(i)
+                .ok_or(Refusal::new(Stage::Guide, mark::MARK_NO_CURVE))?;
             out.push(m.onto(i, c)?);
         }
         out.sort_by(Mark::cmp_set);
@@ -289,5 +353,10 @@ impl GuideSet {
 
 /// A guide planner: a pure function of the region and the choice (law 1).
 pub trait GuidePlanner {
-    fn guide(&self, r: &KernelRegion, g: &GuideChoice, tol: f64) -> Result<Verdict<GuideSet>, Refusal>;
+    fn guide(
+        &self,
+        r: &KernelRegion,
+        g: &GuideChoice,
+        tol: f64,
+    ) -> Result<Verdict<GuideSet>, Refusal>;
 }

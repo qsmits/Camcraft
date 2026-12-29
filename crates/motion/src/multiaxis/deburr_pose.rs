@@ -72,7 +72,10 @@ pub(super) fn unit(v: Point3) -> Option<Point3> {
 
 /// The angle between two unit axes, degrees.
 pub(super) fn ang(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0).acos().to_degrees()
+    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
+        .clamp(-1.0, 1.0)
+        .acos()
+        .to_degrees()
 }
 
 /// The chamfer plane of one segment, per unit setback.
@@ -130,7 +133,12 @@ pub(super) fn cross(e0: Point3, e1: Point3, kind: &Exposed, facets: &[Triangle])
     if dot(n, o1) > 0.0 {
         n = scale(n, -1.0);
     }
-    Some(Cross { o1, c, n, wedge_deg })
+    Some(Cross {
+        o1,
+        c,
+        n,
+        wedge_deg,
+    })
 }
 
 /// One candidate pose: the unit axis and the unit generatrix that lies
@@ -161,7 +169,10 @@ impl Lean {
     fn pose(&self, cr: &Cross, t: Point3, side: f64, l: f64) -> Pose {
         let g = add(scale(cr.c, side * l.cos()), scale(t, l.sin()));
         let a = add(scale(g, self.half.cos()), scale(cr.n, self.half.sin()));
-        Pose { a: [a.x, a.y, a.z], g }
+        Pose {
+            a: [a.x, a.y, a.z],
+            g,
+        }
     }
 
     /// The tip of `pose` at edge point `e` and setback `s`: the chord

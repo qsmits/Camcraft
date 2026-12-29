@@ -112,7 +112,7 @@ pub(super) fn on_sample(
 
 #[cfg(test)]
 mod tests {
-    use super::{on_sample, Slot};
+    use super::{Slot, on_sample};
 
     /// A leaning axis with no band cannot be read as a cylinder. A sample
     /// whose column floor is inside the face must convict, not pass.
@@ -121,7 +121,17 @@ mod tests {
         let lean = [0.17, 0.0, 0.985];
         let got = on_sample(Slot::Open, Some(lean), None, 0.0, 1.0, 0.0, -2.0, 0.0, true);
         assert!(got == Slot::Part, "no band must convict the part");
-        let got = on_sample(Slot::Open, Some(lean), None, 0.0, 1.0, 0.0, -2.0, 0.0, false);
+        let got = on_sample(
+            Slot::Open,
+            Some(lean),
+            None,
+            0.0,
+            1.0,
+            0.0,
+            -2.0,
+            0.0,
+            false,
+        );
         assert!(got == Slot::Stock, "no band must convict the stock");
         // A column floor above the surface stays clear.
         let got = on_sample(Slot::Open, Some(lean), None, 0.0, 1.0, 0.0, 2.0, 0.0, true);

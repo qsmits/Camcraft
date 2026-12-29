@@ -14,7 +14,9 @@
 //! no vendor material.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
@@ -42,7 +44,10 @@ fn fillet() -> Vec<(f64, f64)> {
             k if k == FILLET_N => (WALL, FLOOR + FILLET_R),
             k => {
                 let phi = (270.0 - 90.0 * k as f64 / FILLET_N as f64).to_radians();
-                (WALL + FILLET_R + FILLET_R * phi.cos(), FLOOR + FILLET_R + FILLET_R * phi.sin())
+                (
+                    WALL + FILLET_R + FILLET_R * phi.cos(),
+                    FLOOR + FILLET_R + FILLET_R * phi.sin(),
+                )
             }
         })
         .collect()
@@ -52,9 +57,20 @@ fn fillet() -> Vec<(f64, f64)> {
 /// Z [-5, 0] that runs out to x 30, an R3 fillet between the boss's +x
 /// wall and the plate top. One closed, outward-wound shell.
 fn part() -> Mesh {
-    let mut prof: Vec<(f64, f64)> = vec![(-10.0, -5.0), (WALL, -5.0), (WALL + FILLET_R, -5.0), (30.0, -5.0), (30.0, FLOOR)];
+    let mut prof: Vec<(f64, f64)> = vec![
+        (-10.0, -5.0),
+        (WALL, -5.0),
+        (WALL + FILLET_R, -5.0),
+        (30.0, -5.0),
+        (30.0, FLOOR),
+    ];
     prof.extend(fillet());
-    prof.extend([(WALL, TOP), (-10.0, TOP), (-10.0, FLOOR + FILLET_R), (-10.0, FLOOR)]);
+    prof.extend([
+        (WALL, TOP),
+        (-10.0, TOP),
+        (-10.0, FLOOR + FILLET_R),
+        (-10.0, FLOOR),
+    ]);
     let (y0, y1) = (-10.0, 10.0);
     let mut f: Vec<Triangle> = Vec::new();
     for k in 0..prof.len() {
@@ -86,7 +102,11 @@ fn part() -> Mesh {
 }
 
 fn tool(name: &str) -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
+    catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog tool")
 }
 
 fn contour_op() -> OpParams {
@@ -108,7 +128,8 @@ fn contour_op() -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -126,12 +147,39 @@ fn generate_whole(tool_name: &str) -> (Toolpath, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let loc = Location { pos: Point3::new(10.0, 0.0, -5.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 50.0, dz: 15.0 }, loc).expect("stock"));
-    h.execute(&world, AddTool::new(&world, tool_name, tool(tool_name)).expect("tool"));
-    let op = CreateOperation::new(&world, "C1", tool_name, SrcRef::Entity("part".into()), contour_op());
+    let loc = Location {
+        pos: Point3::new(10.0, 0.0, -5.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 70.0,
+                dy: 50.0,
+                dz: 15.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    h.execute(
+        &world,
+        AddTool::new(&world, tool_name, tool(tool_name)).expect("tool"),
+    );
+    let op = CreateOperation::new(
+        &world,
+        "C1",
+        tool_name,
+        SrcRef::Entity("part".into()),
+        contour_op(),
+    );
     h.execute(&world, op.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "C1").expect("generate"),
+    );
     let e = model::find_by_name(&world, "C1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     (tp.path.clone(), tp.warnings.clone())
@@ -139,8 +187,12 @@ fn generate_whole(tool_name: &str) -> (Toolpath, Vec<Warning>) {
 
 /// The Z of every level feed pass, descending.
 fn levels(path: &Toolpath) -> Vec<f64> {
-    let mut zs: Vec<f64> =
-        path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9).map(|m| m.to.z).collect();
+    let mut zs: Vec<f64> = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9)
+        .map(|m| m.to.z)
+        .collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     zs
@@ -154,11 +206,24 @@ fn a_whole_part_contour_past_a_filleted_foot_verifies_clean_with_its_real_tip() 
         // The boss ring ends at the fillet's foot (Z 3), and the whole-model
         // contour goes on under it, around the wider sections, to Bottom Z.
         let zs = levels(&path);
-        assert!(zs.iter().any(|&z| (z - (FLOOR + FILLET_R)).abs() < 1e-9), "{name}: foot level in {zs:?}");
-        assert!(zs.iter().any(|&z| z < FLOOR + FILLET_R - 1e-6), "{name}: passes under the foot in {zs:?}");
-        assert_eq!(zs.last().copied(), Some(FLOOR), "{name}: down to Bottom Z in {zs:?}");
+        assert!(
+            zs.iter().any(|&z| (z - (FLOOR + FILLET_R)).abs() < 1e-9),
+            "{name}: foot level in {zs:?}"
+        );
+        assert!(
+            zs.iter().any(|&z| z < FLOOR + FILLET_R - 1e-6),
+            "{name}: passes under the foot in {zs:?}"
+        );
+        assert_eq!(
+            zs.last().copied(),
+            Some(FLOOR),
+            "{name}: down to Bottom Z in {zs:?}"
+        );
         // The app's own verdict (the op's real tip for the bull nose) finds
         // no gouge on the generated path.
-        assert!(!warns.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{name}: {warns:?}");
+        assert!(
+            !warns.iter().any(|w| matches!(w, Warning::Gouge { .. })),
+            "{name}: {warns:?}"
+        );
     }
 }

@@ -21,9 +21,9 @@ use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle};
+use crate::model;
 use crate::schema::{ToolBody, Toolpath};
 use crate::tool_body::BodyFrame;
-use crate::model;
 
 /// Most a supplied frame's two directions may stand off square (a
 /// cosine), the placement's own tolerance.
@@ -43,7 +43,10 @@ impl LatheAxes {
     #[must_use]
     pub fn new(radial: [f64; 3], along: [f64; 3]) -> Option<Self> {
         let (x, z) = (unit(radial)?, unit(along)?);
-        (dot(x, z).abs() <= SQUARE_TOL).then_some(Self { radial: x, along: z })
+        (dot(x, z).abs() <= SQUARE_TOL).then_some(Self {
+            radial: x,
+            along: z,
+        })
     }
 
     /// +y = z x x, normal to the working plane.
@@ -62,7 +65,10 @@ pub fn posed(facets: &[Triangle], tip: [f64; 3], axes: &LatheAxes) -> Vec<Triang
         let w = |k: usize| tip[k] + p.x * x[k] + p.y * y[k] + p.z * z[k];
         Point3::new(w(0), w(1), w(2))
     };
-    facets.iter().map(|t| Triangle::new(map(t.a), map(t.b), map(t.c))).collect()
+    facets
+        .iter()
+        .map(|t| Triangle::new(map(t.a), map(t.b), map(t.c)))
+        .collect()
 }
 
 /// A lathe body's tool-frame facets with the world frame they are posed in.
@@ -96,21 +102,40 @@ impl LatheBodyCache {
     /// path yet (draw as before), `Err` naming why a lathe body cannot
     /// be posed.
     pub fn of(&mut self, world: &World, op: &str) -> Result<Option<Drawn>, String> {
-        let Some(e) = model::find_by_name(world, op) else { return self.none() };
-        let Some(o) = model::operation_of(world, &e) else { return self.none() };
-        let Some(body) = lathe_body(world, &o.tool) else { return self.none() };
-        let Some(sig) = e.entity_view(world).try_get::<&Toolpath>(Toolpath::path_sig) else { return self.none() };
-        let key = Key { op: op.to_owned(), sig, facets: Arc::clone(&body.facets) };
+        let Some(e) = model::find_by_name(world, op) else {
+            return self.none();
+        };
+        let Some(o) = model::operation_of(world, &e) else {
+            return self.none();
+        };
+        let Some(body) = lathe_body(world, &o.tool) else {
+            return self.none();
+        };
+        let Some(sig) = e
+            .entity_view(world)
+            .try_get::<&Toolpath>(Toolpath::path_sig)
+        else {
+            return self.none();
+        };
+        let key = Key {
+            op: op.to_owned(),
+            sig,
+            facets: Arc::clone(&body.facets),
+        };
         if let Some((held, axes)) = &self.built
             && held.same(&key)
         {
             return Ok(Some((key.facets, *axes)));
         }
         self.built = None;
-        let path = model::toolpath_of(world, &e).ok_or_else(|| format!("{op}: its path went away"))?;
-        let part = crate::operation::source_facets(world, o.setup.as_deref(), &o.src).map_err(|e| format!("{op}: the lathe frame needs the op's source: {e}"))?;
-        let (radial, along) = crate::operation::lathe_body_axes(&part, &path.path).map_err(|e| format!("{op}: the lathe body has no frame: {e}"))?;
-        let axes = LatheAxes::new(radial, along).ok_or_else(|| format!("{op}: the lathe body's frame is not square"))?;
+        let path =
+            model::toolpath_of(world, &e).ok_or_else(|| format!("{op}: its path went away"))?;
+        let part = crate::operation::source_facets(world, o.setup.as_deref(), &o.src)
+            .map_err(|e| format!("{op}: the lathe frame needs the op's source: {e}"))?;
+        let (radial, along) = crate::operation::lathe_body_axes(&part, &path.path)
+            .map_err(|e| format!("{op}: the lathe body has no frame: {e}"))?;
+        let axes = LatheAxes::new(radial, along)
+            .ok_or_else(|| format!("{op}: the lathe body's frame is not square"))?;
         self.built = Some((key.clone(), axes));
         Ok(Some((key.facets, axes)))
     }
@@ -144,7 +169,11 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 fn unit(a: [f64; 3]) -> Option<[f64; 3]> {

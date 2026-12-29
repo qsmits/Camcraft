@@ -6,7 +6,7 @@
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::Triangle;
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
+use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
 use crate::fixture::*;
 
@@ -29,7 +29,11 @@ fn every_move_of_the_rotor_sweeps_the_ball_clear_of_the_part() {
     no_swept_gouge(&path, &facets, 1.0);
     // The pin reaches the cut: the swept moves include the flow
     // chords, not only the links.
-    let feeds = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
+    let feeds = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .count();
     assert!(feeds > 1000, "the pin judged only {feeds} feed moves");
 }
 
@@ -55,7 +59,13 @@ fn a_radial_plunge_through_an_overhang_is_refused_by_name() {
     // The overhang stands over the as-picked entry: the conventional
     // walk of this band (#6288), so the program opens under it.
     q.climb = false;
-    let got = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default());
+    let got = rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    );
     let e = match got {
         Ok(path) => panic!(
             "the kernel posted a path through the overhang: {} moves",
@@ -68,7 +78,10 @@ fn a_radial_plunge_through_an_overhang_is_refused_by_name() {
         msg.contains("sweeps the ball") && msg.contains("material stands over the flow line"),
         "the refusal does not name the overhang: {msg}"
     );
-    assert!(!msg.contains("smaller ball"), "a smaller ball does not reach under it: {msg}");
+    assert!(
+        !msg.contains("smaller ball"),
+        "a smaller ball does not reach under it: {msg}"
+    );
     // Under the facet: below its plane, and within one ball radius
     // (1 mm) of its 0.5 mm half-width - the jump's low station stands
     // at the edge of the facet's shadow, not on the plunge's own line.
@@ -101,7 +114,13 @@ fn a_mid_pass_overhang_is_refused_not_posted_under_the_shank() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.clearance = 16.0;
-    let e = match rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()) {
+    let e = match rotary_flow(
+        &chains,
+        &facets,
+        &stated_axis(),
+        &q,
+        &AxisControl::default(),
+    ) {
         Ok(path) => {
             // What main posted: the shank (12 mm up the move's own
             // axis from the ball centre) of how many cut moves passes
@@ -124,9 +143,15 @@ fn a_mid_pass_overhang_is_refused_not_posted_under_the_shank() {
         Err(e) => e,
     };
     let msg = format!("{e}");
-    assert!(msg.contains("material stands over the flow line"), "the refusal does not name the overhang: {msg}");
+    assert!(
+        msg.contains("material stands over the flow line"),
+        "the refusal does not name the overhang: {msg}"
+    );
     // At the facet: on its side of the axis, within its half-width
     // plus one ball radius (the jump's ends stand at its shadow edge).
     let at = e.location().expect("the refusal names its spot");
-    assert!(at.x < -8.0 && at.y.abs() < 0.5 + 1.0, "the refusal stands at {at:?}");
+    assert!(
+        at.x < -8.0 && at.y.abs() < 0.5 + 1.0,
+        "the refusal stands at {at:?}"
+    );
 }

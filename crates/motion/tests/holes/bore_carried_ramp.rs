@@ -47,7 +47,8 @@ pub(super) fn bore(entry: Entry3D, stepdown: f64, links: Links) -> ContourParams
         tab_height: 0.0,
         entry,
         helix_radius: 1.5,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         links,
         picks: Default::default(),
         stock_footprint: None,
@@ -58,12 +59,24 @@ pub(super) fn bore(entry: Entry3D, stepdown: f64, links: Links) -> ContourParams
 fn seg_dist(p: Point2, a: Point3, b: Point3) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dd > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }
 
 fn check(t: &Toolpath, region: &Region, stock_top_z: f64) -> Vec<Warning> {
-    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 };
+    let tool = ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 30.0,
+        shank_radius: 3.0,
+        shank_len: 40.0,
+        holder_radius: 20.0,
+        holder_len: 60.0,
+    };
     let cx = VerifyContext {
         region,
         stock: None,
@@ -95,17 +108,34 @@ fn the_bore_dive_under_carried_stock_passes_verify() {
     const CARRIED: f64 = 5.0;
     let hole = round(10.0);
     let mut bad = Vec::new();
-    for (ln, links) in [("planar", Links::PLANAR), ("retract", Links { level: Link::Retract, ..Links::PLANAR })] {
+    for (ln, links) in [
+        ("planar", Links::PLANAR),
+        (
+            "retract",
+            Links {
+                level: Link::Retract,
+                ..Links::PLANAR
+            },
+        ),
+    ] {
         let mut links = links;
         links.approach.material_top = Some(CARRIED);
         links.approach.stock_top = Some(CARRIED);
         let t = contour(&hole, &bore(Entry3D::Ramp, 2.0, links)).expect("bore contour");
-        assert!(t.notes.iter().any(|n| n.contains("axial dive")), "{ln}: the case takes no substituted dive: {:?}", t.notes);
+        assert!(
+            t.notes.iter().any(|n| n.contains("axial dive")),
+            "{ln}: the case takes no substituted dive: {:?}",
+            t.notes
+        );
         let w = check(&t, &hole, CARRIED);
         if !w.is_empty() {
             bad.push(format!("{ln}: verify {w:?} notes {:?}", t.notes));
         }
-        let first = t.moves.iter().find(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9).map(|m| m.to.z);
+        let first = t
+            .moves
+            .iter()
+            .find(|m| m.kind == MoveKind::Feed && (m.to.z - m.from.z).abs() <= 1e-9)
+            .map(|m| m.to.z);
         if first != Some(0.0) {
             bad.push(format!("{ln}: first level {first:?}, not Top Z 0"));
         }
@@ -126,8 +156,18 @@ fn the_later_bore_dives_start_over_the_plane_above() {
     links.approach.stock_top = Some(5.0);
     let h = links.approach.plunge_height;
     let t = contour(&hole, &bore(Entry3D::Ramp, 2.0, links)).expect("bore contour");
-    let starts: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.from.z).collect();
-    assert_eq!(starts, vec![0.0 + h, -2.0 + h, -4.0 + h], "plunge starts; notes {:?}", t.notes);
+    let starts: Vec<f64> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge)
+        .map(|m| m.from.z)
+        .collect();
+    assert_eq!(
+        starts,
+        vec![0.0 + h, -2.0 + h, -4.0 + h],
+        "plunge starts; notes {:?}",
+        t.notes
+    );
 }
 
 /// #2301's start-Z law for the Plunge arm: a Ramp entry, a Plunge
@@ -146,15 +186,28 @@ fn a_bore_dive_rapid_stops_over_the_material_at_its_point() {
     const R: f64 = 3.0;
     let hole = round(10.0);
     for (ln, level) in [("planar", Link::Clearance), ("retract", Link::Retract)] {
-        let mut links = Links { level, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+        let mut links = Links {
+            level,
+            transition: Some(Entry3D::Plunge),
+            ..Links::PLANAR
+        };
         links.approach.material_top = Some(CARRIED);
         links.approach.stock_top = Some(CARRIED);
         let h = links.approach.plunge_height;
         let mut p = bore(Entry3D::Ramp, 2.0, links);
         p.lead = Lead::None;
         let t = contour(&hole, &p).expect("bore contour");
-        assert!(t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "{ln}: the case takes no plunge; notes {:?}", t.notes);
-        for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Plunge) {
+        assert!(
+            t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
+            "{ln}: the case takes no plunge; notes {:?}",
+            t.notes
+        );
+        for (i, m) in t
+            .moves
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind == MoveKind::Plunge)
+        {
             let xy = Point2::new(m.to.x, m.to.y);
             // The material top at the dive's XY: the carried top, lowered
             // to the lowest Z of any earlier cut whose chords pass within
@@ -162,7 +215,11 @@ fn a_bore_dive_rapid_stops_over_the_material_at_its_point() {
             let top = t.moves[..i]
                 .iter()
                 .filter(|q| q.kind != MoveKind::Rapid)
-                .filter(|q| q.segments3(0.01).iter().any(|(a, b)| seg_dist(xy, *a, *b) <= R - 0.05))
+                .filter(|q| {
+                    q.segments3(0.01)
+                        .iter()
+                        .any(|(a, b)| seg_dist(xy, *a, *b) <= R - 0.05)
+                })
                 .map(|q| q.from.z.min(q.to.z))
                 .fold(CARRIED, f64::min);
             assert!(
@@ -180,7 +237,12 @@ fn a_bore_dive_rapid_stops_over_the_material_at_its_point() {
 
 /// Worst axial bite (mm) on a 0.5 mm height grid initially at `stock_top`
 /// for every cutting move after the first level's rapid lift above `first_z`.
-fn max_lower_level_bite(t: &Toolpath, stock_top: f64, first_z: f64, tool_r: f64) -> (f64, usize, f64, MoveKind) {
+fn max_lower_level_bite(
+    t: &Toolpath,
+    stock_top: f64,
+    first_z: f64,
+    tool_r: f64,
+) -> (f64, usize, f64, MoveKind) {
     let mut saw_first = false;
     let mut from_move = usize::MAX;
     for (idx, m) in t.moves.iter().enumerate() {
@@ -196,7 +258,12 @@ fn max_lower_level_bite(t: &Toolpath, stock_top: f64, first_z: f64, tool_r: f64)
 
 /// Worst axial bite (mm) of the cutting moves from index `from_move` on,
 /// over the material that every earlier move left.
-pub(super) fn max_bite_from(t: &Toolpath, stock_top: f64, from_move: usize, tool_r: f64) -> (f64, usize, f64, MoveKind) {
+pub(super) fn max_bite_from(
+    t: &Toolpath,
+    stock_top: f64,
+    from_move: usize,
+    tool_r: f64,
+) -> (f64, usize, f64, MoveKind) {
     let cell = 0.5;
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
@@ -268,12 +335,20 @@ fn plunge_transition_on_bore_with_carried_stock_never_cuts_deeper_than_one_stepd
     for (label, entry, lead) in [
         ("Ramp+None", Entry3D::Ramp, Lead::None),
         ("Helix+None", Entry3D::Helix, Lead::None),
-        ("Arc+ShortLinear", Entry3D::Arc, Lead::Linear { length: 0.1 }),
+        (
+            "Arc+ShortLinear",
+            Entry3D::Arc,
+            Lead::Linear { length: 0.1 },
+        ),
         ("Plunge+None", Entry3D::Plunge, Lead::None),
     ] {
         for level in [Link::Clearance, Link::Retract] {
             for (carried, stepdown) in [(0.0, 2.0), (5.0, 2.0), (9.0, 3.0)] {
-                let mut links = Links { level, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+                let mut links = Links {
+                    level,
+                    transition: Some(Entry3D::Plunge),
+                    ..Links::PLANAR
+                };
                 if carried > 0.0 {
                     links.approach.material_top = Some(carried);
                     links.approach.stock_top = Some(carried);
@@ -281,7 +356,10 @@ fn plunge_transition_on_bore_with_carried_stock_never_cuts_deeper_than_one_stepd
                 let mut p = bore(entry, stepdown, links);
                 p.lead = lead;
                 let t = contour(&hole, &p).expect("bore contour");
-                assert!(t.is_chained() && t.all_finite(), "{label} {level:?}: chained");
+                assert!(
+                    t.is_chained() && t.all_finite(),
+                    "{label} {level:?}: chained"
+                );
                 let w = check(&t, &hole, carried);
                 assert!(w.is_empty(), "{label} {level:?}: verify {w:?}");
                 let first_z = if carried > 0.0 { 0.0 } else { -stepdown };
@@ -298,7 +376,10 @@ fn plunge_transition_on_bore_with_carried_stock_never_cuts_deeper_than_one_stepd
                         .iter()
                         .filter(|m| m.kind == MoveKind::Plunge && m.to.z < first_z - 1e-6)
                         .collect();
-                    assert!(!lower_plunges.is_empty(), "{label} {level:?}: expected lower plunges");
+                    assert!(
+                        !lower_plunges.is_empty(),
+                        "{label} {level:?}: expected lower plunges"
+                    );
                     for m in lower_plunges {
                         let r = m.to.x.hypot(m.to.y);
                         assert!(

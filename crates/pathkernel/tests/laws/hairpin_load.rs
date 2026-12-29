@@ -18,8 +18,16 @@ const TURN_LIMIT: f64 = 3.2;
 pub(super) fn to_arc(a: &Arc2, q: Point2) -> f64 {
     let (c, ends) = (a.centre(), dist(q, a.point(0.0)).min(dist(q, a.point(1.0))));
     let ang = (q.y - c.y).atan2(q.x - c.x);
-    let delta = if a.sweep() >= 0.0 { (ang - a.start()).rem_euclid(TAU) } else { (a.start() - ang).rem_euclid(TAU) };
-    if delta <= a.sweep().abs() { (dist(q, c) - a.radius()).abs().min(ends) } else { ends }
+    let delta = if a.sweep() >= 0.0 {
+        (ang - a.start()).rem_euclid(TAU)
+    } else {
+        (a.start() - ang).rem_euclid(TAU)
+    };
+    if delta <= a.sweep().abs() {
+        (dist(q, c) - a.radius()).abs().min(ends)
+    } else {
+        ends
+    }
 }
 
 /// The deepest new material (mm) of the moves of the kind `kind` of the plan, over each stroke after the first front, cut in front order.
@@ -28,17 +36,42 @@ fn deepest(plan: &HairpinPlan, kind: MoveKind) -> f64 {
 }
 
 /// The same for the cut order that `is_before` gives: it tells of two strokes, each with its place in the list, if the first one is cut before the second one.
-fn deepest_with(plan: &HairpinPlan, kind: MoveKind, is_before: impl Fn((usize, &Stroke), (usize, &Stroke)) -> bool) -> f64 {
+fn deepest_with(
+    plan: &HairpinPlan,
+    kind: MoveKind,
+    is_before: impl Fn((usize, &Stroke), (usize, &Stroke)) -> bool,
+) -> f64 {
     let first = plan.strokes().iter().map(|s| s.front()).min().unwrap_or(0);
     let mut worst = 0.0_f64;
-    for (at, s) in plan.strokes().iter().enumerate().filter(|(_, s)| s.front() > first) {
-        let before: Vec<&Arc2> = plan.strokes().iter().enumerate().filter(|o| is_before(*o, (at, s))).flat_map(|(_, o)| o.moves().iter().map(|m| m.arc())).collect();
-        for (i, m) in s.moves().iter().enumerate().filter(|(_, m)| m.kind() == kind) {
+    for (at, s) in plan
+        .strokes()
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.front() > first)
+    {
+        let before: Vec<&Arc2> = plan
+            .strokes()
+            .iter()
+            .enumerate()
+            .filter(|o| is_before(*o, (at, s)))
+            .flat_map(|(_, o)| o.moves().iter().map(|m| m.arc()))
+            .collect();
+        for (i, m) in s
+            .moves()
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.kind() == kind)
+        {
             let a = m.arc();
             let n = ((a.len() / PROBE).ceil() as usize).max(1);
             for k in 0..=n {
                 let q = a.point(k as f64 / n as f64);
-                let near = before.iter().copied().chain(s.moves().iter().take(i).map(|m| m.arc())).map(|b| to_arc(b, q)).fold(f64::MAX, f64::min);
+                let near = before
+                    .iter()
+                    .copied()
+                    .chain(s.moves().iter().take(i).map(|m| m.arc()))
+                    .map(|b| to_arc(b, q))
+                    .fold(f64::MAX, f64::min);
                 worst = worst.max(near);
             }
         }
@@ -47,17 +80,35 @@ fn deepest_with(plan: &HairpinPlan, kind: MoveKind, is_before: impl Fn((usize, &
 }
 
 fn within(plan: &HairpinPlan, what: &str) {
-    for kind in [MoveKind::Cut, MoveKind::Turn, MoveKind::Return, MoveKind::Biarc] {
-        let limit = if matches!(kind, MoveKind::Cut | MoveKind::Return) { CUT_LIMIT } else { TURN_LIMIT };
+    for kind in [
+        MoveKind::Cut,
+        MoveKind::Turn,
+        MoveKind::Return,
+        MoveKind::Biarc,
+    ] {
+        let limit = if matches!(kind, MoveKind::Cut | MoveKind::Return) {
+            CUT_LIMIT
+        } else {
+            TURN_LIMIT
+        };
         let w = deepest(plan, kind);
-        assert!(w <= limit + 1.0e-6, "{what}: a {kind:?} move takes {w:.3} mm of new material, above {limit:.3}");
+        assert!(
+            w <= limit + 1.0e-6,
+            "{what}: a {kind:?} move takes {w:.3} mm of new material, above {limit:.3}"
+        );
     }
 }
 
 #[test]
 fn hairpin_load_control_4_and_the_diamond_take_at_most_the_limit_of_new_material() {
-    assert!((input().depth_limit() - CUT_LIMIT).abs() <= 1e-9, "1.25 steps at the step 1.6");
-    assert!((input().turn_depth_limit() - TURN_LIMIT).abs() <= 1e-9, "2 steps at the step 1.6");
+    assert!(
+        (input().depth_limit() - CUT_LIMIT).abs() <= 1e-9,
+        "1.25 steps at the step 1.6"
+    );
+    assert!(
+        (input().turn_depth_limit() - TURN_LIMIT).abs() <= 1e-9,
+        "2 steps at the step 1.6"
+    );
     within(&control_4().plan, "control 4");
     within(&diamond().plan, "diamond R25");
 }
@@ -66,14 +117,33 @@ fn hairpin_load_control_4_and_the_diamond_take_at_most_the_limit_of_new_material
 #[test]
 fn hairpin_load_the_list_of_the_diamond_is_not_a_cut_order_and_the_front_order_is() {
     let plan = &diamond().plan;
-    let swaps = plan.strokes().iter().any(|s| plan.strokes().iter().any(|o| o.front() == s.front() + 1 && o.branch() == s.branch() && o.rank() != s.rank()));
-    let not_front = plan.strokes().windows(2).any(|w| w[1].front() < w[0].front());
-    assert!(not_front, "the list puts a later front before an earlier front");
+    let swaps = plan.strokes().iter().any(|s| {
+        plan.strokes()
+            .iter()
+            .any(|o| o.front() == s.front() + 1 && o.branch() == s.branch() && o.rank() != s.rank())
+    });
+    let not_front = plan
+        .strokes()
+        .windows(2)
+        .any(|w| w[1].front() < w[0].front());
+    assert!(
+        not_front,
+        "the list puts a later front before an earlier front"
+    );
     let listed = deepest_with(plan, MoveKind::Cut, |(i, _), (at, _)| i < at);
     let fronts = deepest(plan, MoveKind::Cut);
-    assert!(fronts <= CUT_LIMIT + 1.0e-6, "the front order takes {fronts:.3} mm in one cut");
-    assert!(!swaps, "a branch changes its rank from front to front, and the list order takes {listed:.3} mm in one cut");
-    assert!(listed <= CUT_LIMIT + 1.0e-6, "stable ranks keep the list order at {listed:.3} mm");
+    assert!(
+        fronts <= CUT_LIMIT + 1.0e-6,
+        "the front order takes {fronts:.3} mm in one cut"
+    );
+    assert!(
+        !swaps,
+        "a branch changes its rank from front to front, and the list order takes {listed:.3} mm in one cut"
+    );
+    assert!(
+        listed <= CUT_LIMIT + 1.0e-6,
+        "stable ranks keep the list order at {listed:.3} mm"
+    );
 }
 
 /// The round pocket R50 with a round pin of the radius `pin`, planned from (28, 0) with the first front 12.
@@ -91,7 +161,11 @@ fn within_or_refused(pin: f64) {
     match plan_pin(pin) {
         Ok(plan) => within(&plan, &format!("pocket R50 with a pin R{pin}")),
         Err(e) => {
-            assert_eq!((e.stage(), e.reason()), (Stage::Hairpin, HAIRPIN_LOAD), "{e}");
+            assert_eq!(
+                (e.stage(), e.reason()),
+                (Stage::Hairpin, HAIRPIN_LOAD),
+                "{e}"
+            );
             assert!(e.place().is_some() && e.fix_text().is_some());
         }
     }

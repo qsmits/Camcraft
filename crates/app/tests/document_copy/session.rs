@@ -2,18 +2,22 @@
 // (#7054 S1, plan 1.3 and 1.4 steps 2-3).
 use camcraft_app::cl::{CompSide, CompSpan, EdgeBreak};
 use camcraft_app::commands::{DeleteOperation, GenerateOperation, History};
-use camcraft_app::schema::Toolpath;
-use camcraft_app::document_copy::{census, Staged};
+use camcraft_app::document_copy::{Staged, census};
 use camcraft_app::operation::SrcRef;
+use camcraft_app::schema::Toolpath;
 use camcraft_app::{model, session_files, setup};
 use flecs_ecs::prelude::*;
 
-use super::fixtures::{bore, casting, casting_job, op, two_setups, TOOL};
-use super::support::{assert_same_post, copy_of, open, repo, Outcome};
+use super::fixtures::{TOOL, bore, casting, casting_job, op, two_setups};
+use super::support::{Outcome, assert_same_post, copy_of, open, repo};
 
 /// Each census compare of `live` against its copy: no difference.
 fn assert_same_components(label: &str, live: &World, copy: &World) {
-    let diffs: Vec<String> = census::rows().iter().filter_map(|r| r.compare).flat_map(|c| c(live, copy)).collect();
+    let diffs: Vec<String> = census::rows()
+        .iter()
+        .filter_map(|r| r.compare)
+        .flat_map(|c| c(live, copy))
+        .collect();
     assert!(diffs.is_empty(), "{label}: the copy differs: {diffs:#?}");
 }
 
@@ -24,9 +28,14 @@ fn a_copy_keeps_the_incoming_stock_acknowledgement() {
     let live = casting_job(true);
     let copy = copy_of(&live);
     let posted = assert_same_post("acknowledged", &live, &copy);
-    let Outcome::Posted(files) = posted else { panic!("the acknowledged job is refused: {posted:?}") };
+    let Outcome::Posted(files) = posted else {
+        panic!("the acknowledged job is refused: {posted:?}")
+    };
     let note = files[0].not_judged.as_deref().unwrap_or_default();
-    assert!(note.starts_with("note: incoming stock 'casting' already has "), "{note}");
+    assert!(
+        note.starts_with("note: incoming stock 'casting' already has "),
+        "{note}"
+    );
     assert_same_components("acknowledged", &live, copy.world());
 }
 
@@ -36,7 +45,9 @@ fn the_copy_refuses_in_the_posts_own_words() {
     let live = casting_job(false);
     let copy = copy_of(&live);
     match assert_same_post("refused", &live, &copy) {
-        Outcome::Refused(why) => assert!(why.contains("gouge"), "refused, but not as a gouge: {why}"),
+        Outcome::Refused(why) => {
+            assert!(why.contains("gouge"), "refused, but not as a gouge: {why}")
+        }
         posted => panic!("the unacknowledged step posted: {posted:?}"),
     }
 }
@@ -49,11 +60,35 @@ fn the_copy_refuses_in_the_posts_own_words() {
 #[test]
 fn an_edited_session_document_posts_the_same_on_the_copy() {
     let (live, mut h) = casting(true);
-    op(&live, &mut h, "Zeta", TOOL, SrcRef::Entity("part".into()), bore(8.0, 10.0));
-    op(&live, &mut h, "Alpha", TOOL, SrcRef::Entity("part".into()), bore(6.0, 12.0));
+    op(
+        &live,
+        &mut h,
+        "Zeta",
+        TOOL,
+        SrcRef::Entity("part".into()),
+        bore(8.0, 10.0),
+    );
+    op(
+        &live,
+        &mut h,
+        "Alpha",
+        TOOL,
+        SrcRef::Entity("part".into()),
+        bore(6.0, 12.0),
+    );
     // Delete and make again: the new entity takes another id (flecs may recycle one).
-    h.execute(&live, DeleteOperation::new(&live, "Zeta").expect("delete Zeta"));
-    op(&live, &mut h, "Zeta", TOOL, SrcRef::Entity("part".into()), bore(7.0, 11.0));
+    h.execute(
+        &live,
+        DeleteOperation::new(&live, "Zeta").expect("delete Zeta"),
+    );
+    op(
+        &live,
+        &mut h,
+        "Zeta",
+        TOOL,
+        SrcRef::Entity("part".into()),
+        bore(7.0, 11.0),
+    );
     let copy = copy_of(&live);
     assert_same_components("casting", &live, copy.world());
     assert_same_post("edited", &live, &copy);
@@ -66,7 +101,10 @@ fn an_edited_session_document_posts_the_same_on_the_copy() {
     let live = open(&repo("examples/first-part.camproj"));
     let mut h = History::default();
     for (name, _) in setup::operation_order(&live) {
-        h.execute(&live, GenerateOperation::new(&live, &name).expect("regenerate"));
+        h.execute(
+            &live,
+            GenerateOperation::new(&live, &name).expect("regenerate"),
+        );
     }
     let copy = copy_of(&live);
     assert_same_components("first-part", &live, copy.world());
@@ -80,7 +118,9 @@ fn an_edited_session_document_posts_the_same_on_the_copy() {
 fn a_session_post_never_posts_from_the_worker() {
     let live = casting_job(true);
     session_files::add_post("session-only.cps", "// a session post\n").expect("add a session post");
-    let refused = Staged::of(&live).err().expect("a document with a session post is not copied");
+    let refused = Staged::of(&live)
+        .err()
+        .expect("a document with a session post is not copied");
     assert!(refused.cause.contains("session-only.cps"), "{refused}");
 }
 
@@ -99,13 +139,20 @@ fn an_unclassified_component_on_the_world_routes_the_post_in_the_frame() {
     let live = casting_job(true);
     assert!(Staged::of(&live).is_ok(), "the plain job is copyable");
     live.entity_named("stray").set(Unclassified { _mark: 1 });
-    let refused = Staged::of(&live).err().expect("an unclassified component is not copied");
-    assert!(refused.cause.starts_with("unclassified component "), "{refused}");
+    let refused = Staged::of(&live)
+        .err()
+        .expect("an unclassified component is not copied");
+    assert!(
+        refused.cause.starts_with("unclassified component "),
+        "{refused}"
+    );
     assert!(refused.cause.contains("Unclassified"), "{refused}");
 
     let tagged = casting_job(true);
     tagged.entity_named("stray").add(UnclassifiedTag);
-    let refused = Staged::of(&tagged).err().expect("an unclassified tag is not copied");
+    let refused = Staged::of(&tagged)
+        .err()
+        .expect("an unclassified tag is not copied");
     assert!(refused.cause.contains("UnclassifiedTag"), "{refused}");
 }
 
@@ -130,11 +177,22 @@ fn a_copy_that_does_not_collect_the_same_is_refused() {
     let tp = model::toolpath_of(&live, &op1).expect("Op1 toolpath");
     let warnings = tp.warnings;
     let mut path = tp.path;
-    path.breaks.push(EdgeBreak { edge: Vec::new(), depth: 0.0, slope: 0.0, volume: None });
+    path.breaks.push(EdgeBreak {
+        edge: Vec::new(),
+        depth: 0.0,
+        slope: 0.0,
+        volume: None,
+    });
     op1.entity_view(&live).set(Toolpath::new(path, warnings));
     let staged = Staged::of(&live).expect("the guard passes");
-    let refused = staged.into_world().err().expect("a copy that saves other text is refused");
-    assert!(refused.cause.contains("does not save as the document"), "{refused}");
+    let refused = staged
+        .into_world()
+        .err()
+        .expect("a copy that saves other text is refused");
+    assert!(
+        refused.cause.contains("does not save as the document"),
+        "{refused}"
+    );
 }
 
 /// A copy that opens with load notes is refused before posting (#9714).
@@ -147,12 +205,28 @@ fn a_copy_that_opens_with_notes_is_refused() {
     let tp = model::toolpath_of(&live, &op1).expect("Op1 toolpath");
     let warnings = tp.warnings;
     let mut path = tp.path;
-    path.comps.push(CompSpan { side: CompSide::Left, radius: 4.0, wear: false, first: 0, last: 0, programmed: Vec::new() });
+    path.comps.push(CompSpan {
+        side: CompSide::Left,
+        radius: 4.0,
+        wear: false,
+        first: 0,
+        last: 0,
+        programmed: Vec::new(),
+    });
     op1.entity_view(&live).set(Toolpath::new(path, warnings));
     let staged = Staged::of(&live).expect("the guard passes");
-    let refused = staged.into_world().err().expect("a copy that opens with notes is refused");
-    assert!(refused.cause.contains("the copy opened with notes"), "{refused}");
-    assert!(refused.cause.contains("Op1") && refused.cause.contains("compensation spans"), "{refused}");
+    let refused = staged
+        .into_world()
+        .err()
+        .expect("a copy that opens with notes is refused");
+    assert!(
+        refused.cause.contains("the copy opened with notes"),
+        "{refused}"
+    );
+    assert!(
+        refused.cause.contains("Op1") && refused.cause.contains("compensation spans"),
+        "{refused}"
+    );
 }
 
 /// #7480: the post judges kept parts and corner reliefs through `collect_job`, which reads the
@@ -160,10 +234,16 @@ fn a_copy_that_opens_with_notes_is_refused() {
 #[test]
 fn a_planner_choice_on_the_world_keeps_the_post_in_the_window() {
     let live = casting_job(true);
-    assert!(Staged::of(&live).is_ok(), "no choice on the world: the document copies");
+    assert!(
+        Staged::of(&live).is_ok(),
+        "no choice on the world: the document copies"
+    );
     for v2 in [true, false] {
         camcraft_app::operation::planner_choice::set_planner_choice(&live, v2);
-        let cause = Staged::of(&live).err().expect("a choice on the world is not copied").cause;
+        let cause = Staged::of(&live)
+            .err()
+            .expect("a choice on the world is not copied")
+            .cause;
         assert!(cause.contains("PlannerChoice"), "v2 {v2}: {cause}");
     }
 }

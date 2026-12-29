@@ -9,11 +9,11 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::json::{self, Json};
-use crate::reviewed_heads::{self, ReadyPr};
-use crate::reviewed_heads_graphql::{left_out, read_list};
 use crate::review_brief::items::FileDiff;
 use crate::review_brief::page::{list, plain};
 use crate::review_brief::picture::Issue;
+use crate::reviewed_heads::{self, ReadyPr};
+use crate::reviewed_heads_graphql::{left_out, read_list};
 
 pub type Gh<'a> = &'a dyn Fn(&[&str]) -> Result<String, String>;
 
@@ -30,18 +30,32 @@ pub struct Pull {
 }
 
 pub fn pull(gh: Gh, repo: &str, number: u32) -> Result<Pull, String> {
-    let (owner, name) = repo.split_once('/').ok_or_else(|| format!("bad repo '{repo}'"))?;
+    let (owner, name) = repo
+        .split_once('/')
+        .ok_or_else(|| format!("bad repo '{repo}'"))?;
     let raw = reviewed_heads::fetch_pr(owner, name, number, &mut |a: &[&str]| gh(a))?;
-    let pr = reviewed_heads::parse_pr(&raw, owner, name, number, true, gh)?.ok_or_else(|| format!("no PR #{number}"))?;
+    let pr = reviewed_heads::parse_pr(&raw, owner, name, number, true, gh)?
+        .ok_or_else(|| format!("no PR #{number}"))?;
     // The REST answer: an older `gh` (2.46) has no `baseRefOid` in `gh pr view --json`.
     let more = gh(&["api", &format!("repos/{repo}/pulls/{number}")])?;
     let more = json::parse(more.trim()).ok_or_else(|| format!("bad JSON for PR #{number}"))?;
-    let text = |j: Option<&Json>, k: &str| j.and_then(|j| j.text(k)).unwrap_or_default().to_string();
+    let text =
+        |j: Option<&Json>, k: &str| j.and_then(|j| j.text(k)).unwrap_or_default().to_string();
     let is = |k: &str| more.get(k).is_some_and(Json::is_true);
-    let state = if is("merged") { "merged".to_string() } else { text(Some(&more), "state").to_lowercase() };
+    let state = if is("merged") {
+        "merged".to_string()
+    } else {
+        text(Some(&more), "state").to_lowercase()
+    };
     let draft = if is("draft") { ", draft" } else { "" };
     let base = more.get("base");
-    Ok(Pull { pr, title: text(Some(&more), "title"), state: state + draft, base_name: text(base, "ref"), base: text(base, "sha") })
+    Ok(Pull {
+        pr,
+        title: text(Some(&more), "title"),
+        state: state + draft,
+        base_name: text(base, "ref"),
+        base: text(base, "sha"),
+    })
 }
 
 /// The numbers of the issues that the brief reads, and of the linked ones that it does not read: the ones that the PR
@@ -59,10 +73,23 @@ pub fn issue_numbers(pr: &ReadyPr) -> (Vec<u32>, Vec<u32>) {
 pub fn issues(gh: Gh, repo: &str, numbers: &[u32]) -> Result<Vec<Issue>, String> {
     let mut out = Vec::new();
     for &number in numbers {
-        let raw = gh(&["issue", "view", &number.to_string(), "--repo", repo, "--json", "title,body,comments"])?;
+        let raw = gh(&[
+            "issue",
+            "view",
+            &number.to_string(),
+            "--repo",
+            repo,
+            "--json",
+            "title,body,comments",
+        ])?;
         let j = json::parse(raw.trim()).ok_or_else(|| format!("bad JSON for issue #{number}"))?;
         let comments = j.get("comments").map(|c| c.items().len());
-        out.push(Issue { number, comments, title: j.text("title").unwrap_or_default().into(), body: j.text("body").unwrap_or_default().into() });
+        out.push(Issue {
+            number,
+            comments,
+            title: j.text("title").unwrap_or_default().into(),
+            body: j.text("body").unwrap_or_default().into(),
+        });
     }
     Ok(out)
 }
@@ -114,9 +141,19 @@ pub fn level(gh: Gh, repo: &str, pr: &ReadyPr, files: &[FileDiff]) -> Level {
 /// The head of the last counted review, and its agents. `paths` gives the paths that a reviewed head itself changes, or
 /// `None` for a head that does not belong here or that nobody could read: a review is judged by the files of its own
 /// head, never by `ReadyPr::files` of the newest one.
-pub fn last_counted(gh: Gh, repo: &str, pr: &ReadyPr, p1: &BTreeSet<u32>, paths: &dyn Fn(&str) -> Option<Vec<String>>) -> Result<Option<(String, Vec<String>)>, String> {
+pub fn last_counted(
+    gh: Gh,
+    repo: &str,
+    pr: &ReadyPr,
+    p1: &BTreeSet<u32>,
+    paths: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> Result<Option<(String, Vec<String>)>, String> {
     let (collaborators, rule_from) = reviewed_heads::counting_rule(repo, &mut |a: &[&str]| gh(a))?;
-    let mut records: Vec<_> = pr.records.iter().filter_map(|r| Some((&r.timestamp, marker(&r.body)?))).collect();
+    let mut records: Vec<_> = pr
+        .records
+        .iter()
+        .filter_map(|r| Some((&r.timestamp, marker(&r.body)?)))
+        .collect();
     records.sort_by(|a, b| b.0.cmp(a.0));
     let mut seen = BTreeSet::new();
     for (_, sha) in records {
@@ -125,7 +162,12 @@ pub fn last_counted(gh: Gh, repo: &str, pr: &ReadyPr, p1: &BTreeSet<u32>, paths:
         }
         let Some(files) = paths(&sha) else { continue };
         let committed = pr.head_committed_date.clone().filter(|_| sha == pr.head);
-        let at = ReadyPr { head: sha.clone(), head_committed_date: committed, files, ..pr.clone() };
+        let at = ReadyPr {
+            head: sha.clone(),
+            head_committed_date: committed,
+            files,
+            ..pr.clone()
+        };
         let c = reviewed_heads::count_pr(&at, &collaborators, &rule_from, p1);
         if c.have > 0 {
             return Ok(Some((sha, c.agents)));
@@ -136,7 +178,10 @@ pub fn last_counted(gh: Gh, repo: &str, pr: &ReadyPr, p1: &BTreeSet<u32>, paths:
 
 /// The head that a review record names.
 pub fn marker(body: &str) -> Option<String> {
-    let sha = body.strip_prefix("<!-- pr-reviewer: ")?.split(" -->").next()?;
+    let sha = body
+        .strip_prefix("<!-- pr-reviewer: ")?
+        .split(" -->")
+        .next()?;
     (sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sha.to_string())
 }
 
@@ -155,8 +200,13 @@ pub struct Finding {
 /// The lines of a review that start a finding. "0 BLOCKER" and a row of a table are none.
 pub fn finding_lines(body: &str) -> Vec<String> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^[\s#>*`_\-\[(]*(?:\d+[.)]\s*)?[\s*`_\[(]*(?:BLOCKER|SHOULD-FIX)\b").ok());
-    body.lines().filter(|l| re.as_ref().is_some_and(|r| r.is_match(l))).map(|l| l.trim().to_string()).collect()
+    let re = RE.get_or_init(|| {
+        Regex::new(r"^[\s#>*`_\-\[(]*(?:\d+[.)]\s*)?[\s*`_\[(]*(?:BLOCKER|SHOULD-FIX)\b").ok()
+    });
+    body.lines()
+        .filter(|l| re.as_ref().is_some_and(|r| r.is_match(l)))
+        .map(|l| l.trim().to_string())
+        .collect()
 }
 
 pub(super) const THREADS: &str = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { reviewThreads(first:100) { totalCount nodes { isResolved path line originalLine comments(first:100) { totalCount nodes { body url author { login } originalCommit { oid } } } } } } } }";
@@ -174,8 +224,23 @@ pub fn findings(gh: Gh, repo: &str, number: u32) -> Findings {
     if let Err(e) = threads(gh, repo, number, &mut out) {
         out.not_read.push(format!("the inline comments ({e})"));
     }
-    for (what, path) in [("the reviews", format!("repos/{repo}/pulls/{number}/reviews")), ("the comments", format!("repos/{repo}/issues/{number}/comments"))] {
-        match gh(&["api", &path, "--paginate", "--jq", ".[] | {body, url: .html_url, login: .user.login} | tojson"]) {
+    for (what, path) in [
+        (
+            "the reviews",
+            format!("repos/{repo}/pulls/{number}/reviews"),
+        ),
+        (
+            "the comments",
+            format!("repos/{repo}/issues/{number}/comments"),
+        ),
+    ] {
+        match gh(&[
+            "api",
+            &path,
+            "--paginate",
+            "--jq",
+            ".[] | {body, url: .html_url, login: .user.login} | tojson",
+        ]) {
             Ok(raw) => {
                 let mut broken = 0;
                 for line in raw.lines().filter(|l| !l.trim().is_empty()) {
@@ -184,7 +249,13 @@ pub fn findings(gh: Gh, repo: &str, number: u32) -> Findings {
                         continue;
                     };
                     let body = j.text("body").unwrap_or_default();
-                    let new = |text| Finding { text, author: j.text("login").unwrap_or_default().into(), url: j.text("url").unwrap_or_default().into(), head: marker(body), place: None };
+                    let new = |text| Finding {
+                        text,
+                        author: j.text("login").unwrap_or_default().into(),
+                        url: j.text("url").unwrap_or_default().into(),
+                        head: marker(body),
+                        place: None,
+                    };
                     out.open.extend(finding_lines(body).into_iter().map(new));
                 }
                 if broken > 0 {
@@ -199,12 +270,33 @@ pub fn findings(gh: Gh, repo: &str, number: u32) -> Findings {
 
 fn threads(gh: Gh, repo: &str, number: u32, out: &mut Findings) -> Result<(), String> {
     let (owner, name) = repo.split_once('/').ok_or("bad repo")?;
-    let raw = gh(&["api", "graphql", "-f", &format!("query={THREADS}"), "-F", &format!("owner={owner}"), "-F", &format!("name={name}"), "-F", &format!("number={number}")])?;
+    let raw = gh(&[
+        "api",
+        "graphql",
+        "-f",
+        &format!("query={THREADS}"),
+        "-F",
+        &format!("owner={owner}"),
+        "-F",
+        &format!("name={name}"),
+        "-F",
+        &format!("number={number}"),
+    ])?;
     let doc = json::parse(raw.trim()).ok_or("bad JSON")?;
-    let conn = ["data", "repository", "pullRequest", "reviewThreads"].iter().try_fold(&doc, |j, k| j.get(k)).ok_or("no reviewThreads")?;
+    let conn = ["data", "repository", "pullRequest", "reviewThreads"]
+        .iter()
+        .try_fold(&doc, |j, k| j.get(k))
+        .ok_or("no reviewThreads")?;
     let (list, missing) = read_list(Some(conn));
-    out.not_read.extend(left_out("threads of inline comments", missing(0)));
-    let number = |j: Option<&Json>| if let Some(Json::Num(n)) = j { Some(*n as usize) } else { None };
+    out.not_read
+        .extend(left_out("threads of inline comments", missing(0)));
+    let number = |j: Option<&Json>| {
+        if let Some(Json::Num(n)) = j {
+            Some(*n as usize)
+        } else {
+            None
+        }
+    };
     let mut replies = Some(0);
     for t in list {
         let (nodes, missing) = read_list(t.get("comments"));
@@ -213,20 +305,34 @@ fn threads(gh: Gh, repo: &str, number: u32, out: &mut Findings) -> Result<(), St
         let line = number(t.get("line")).or_else(|| number(t.get("originalLine")));
         let path = t.text("path").unwrap_or_default();
         // Each finding of each comment: a comment can hold two, and a reply can bring a new one.
-        for (c, text) in nodes.iter().flat_map(|c| finding_lines(c.text("body").unwrap_or_default()).into_iter().map(move |l| (c, l))) {
+        for (c, text) in nodes.iter().flat_map(|c| {
+            finding_lines(c.text("body").unwrap_or_default())
+                .into_iter()
+                .map(move |l| (c, l))
+        }) {
             if resolved {
                 out.resolved += 1;
                 continue;
             }
             out.open.push(Finding {
                 text,
-                author: c.get("author").and_then(|a| a.text("login")).unwrap_or_default().into(),
+                author: c
+                    .get("author")
+                    .and_then(|a| a.text("login"))
+                    .unwrap_or_default()
+                    .into(),
                 url: c.text("url").unwrap_or_default().into(),
-                head: c.get("originalCommit").and_then(|o| o.text("oid")).map(str::to_string),
+                head: c
+                    .get("originalCommit")
+                    .and_then(|o| o.text("oid"))
+                    .map(str::to_string),
                 place: Some(line.map_or_else(|| path.to_string(), |l| format!("{path}:{l}"))),
             });
         }
     }
-    out.not_read.extend(left_out("replies in long threads of inline comments", replies));
+    out.not_read.extend(left_out(
+        "replies in long threads of inline comments",
+        replies,
+    ));
     Ok(())
 }

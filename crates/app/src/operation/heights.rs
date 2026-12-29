@@ -1,5 +1,3 @@
-
-
 use super::*;
 
 impl Height {
@@ -16,11 +14,7 @@ impl Height {
     /// No operation source is in hand, so a Selection reference reads
     /// None here - callers holding the op use [`resolve_height`].
     #[must_use]
-    pub fn z_for(
-        &self,
-        world: &flecs_ecs::prelude::World,
-        setup: Option<&str>,
-    ) -> Option<f64> {
+    pub fn z_for(&self, world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Option<f64> {
         resolve_height(world, setup, None, *self)
     }
 
@@ -34,7 +28,6 @@ impl Height {
     ) -> Option<f64> {
         resolve_height(world, setup, src, *self)
     }
-
 }
 
 /// Resolve one height to a world Z. `Fixed` reads through; the other
@@ -59,8 +52,16 @@ pub fn resolve_height(
 ) -> Option<f64> {
     let base = match h.reference {
         HeightReference::Fixed => return (h.offset.is_finite()).then_some(h.offset),
-        HeightReference::TopOfStock => crate::setup_stock::effective_stock_aabb(world, setup)?.max.z,
-        HeightReference::BottomOfStock => crate::setup_stock::effective_stock_aabb(world, setup)?.min.z,
+        HeightReference::TopOfStock => {
+            crate::setup_stock::effective_stock_aabb(world, setup)?
+                .max
+                .z
+        }
+        HeightReference::BottomOfStock => {
+            crate::setup_stock::effective_stock_aabb(world, setup)?
+                .min
+                .z
+        }
         // #326: the parts' bounds in the setup's frame - a flipped
         // part's top is its former bottom. #1529: the parts only - a
         // vise, accessory or tagged fixture (of any setup) is never
@@ -70,7 +71,10 @@ pub fn resolve_height(
         HeightReference::WorkOffset => {
             // #329, #342: the setup's one WCS, never the height's own.
             let entity = crate::setup::wcs_entity(world, setup)?;
-            model::transform_of(world, &entity).unwrap_or_default().pos.z
+            model::transform_of(world, &entity)
+                .unwrap_or_default()
+                .pos
+                .z
         }
         HeightReference::TopOfSelection | HeightReference::BottomOfSelection => {
             selection_base(world, setup, src, h.reference)?
@@ -102,9 +106,15 @@ pub fn missing_source(
         HeightReference::TopOfModel | HeightReference::BottomOfModel => {
             // #1862: a virtual model reference is a model with no solid,
             // so it has no top or bottom - said by name, not "no model".
-            crate::setup_align::part_aabb_in(world, setup).is_none().then(|| {
-                if crate::sketch_model::of(world, setup).is_some() { crate::sketch_model::NO_SOLID_HEIGHT } else { "no model loaded" }
-            })
+            crate::setup_align::part_aabb_in(world, setup)
+                .is_none()
+                .then(|| {
+                    if crate::sketch_model::of(world, setup).is_some() {
+                        crate::sketch_model::NO_SOLID_HEIGHT
+                    } else {
+                        "no model loaded"
+                    }
+                })
         }
         HeightReference::WorkOffset => crate::setup::wcs_entity(world, setup)
             .is_none()
@@ -154,7 +164,9 @@ pub fn resolve_params(
     src: Option<&SrcRef>,
     params: &OpParams,
 ) -> Result<ResolvedHeights, String> {
-    resolve_params_with(world, setup, src, params, &|h| resolve_height(world, setup, src, h))
+    resolve_params_with(world, setup, src, params, &|h| {
+        resolve_height(world, setup, src, h)
+    })
 }
 
 /// [`resolve_params`] with the per-height resolve handed in: the 3+2
@@ -411,7 +423,13 @@ pub fn resolve_params_with(
         ),
     };
     let bottom = super::floor_stock::offset(params, bottom, top.or(face_top))?;
-    Ok(ResolvedHeights { clearance, top, bottom, face_top, retract })
+    Ok(ResolvedHeights {
+        clearance,
+        top,
+        bottom,
+        face_top,
+        retract,
+    })
 }
 
 /// The resolved depth pair for the verify context and the level list:

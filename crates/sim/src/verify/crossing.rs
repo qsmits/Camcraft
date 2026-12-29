@@ -63,7 +63,10 @@ pub(super) fn crossings(path: &Toolpath, cx: &VerifyContext, chord_tol: f64) -> 
     // Mode::Carve stands it down too (#1443): a V-carve rides each
     // branch of the medial axis from its two walls, and the two rides
     // lie on one another within the chord tolerance.
-    if matches!(cx.mode, Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Rotary | Mode::Carve | Mode::Undercut) {
+    if matches!(
+        cx.mode,
+        Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Rotary | Mode::Carve | Mode::Undercut
+    ) {
         return Vec::new();
     }
     // #5811: an op whose source is open drawn centre-line chains runs the
@@ -95,9 +98,9 @@ fn chords(path: &Toolpath, chord_tol: f64) -> Vec<Chord> {
         // A straight move is its one chord, Z linear along it (#7122); an
         // XY arc is read by its whole curve (#8220).
         let whole = cs.len() == 1
-            && cs
-                .first()
-                .is_some_and(|(a, b)| a.x == m.from.x && a.y == m.from.y && b.x == m.to.x && b.y == m.to.y);
+            && cs.first().is_some_and(|(a, b)| {
+                a.x == m.from.x && a.y == m.from.y && b.x == m.to.x && b.y == m.to.y
+            });
         let k = along(m, whole);
         for (a, b) in cs {
             feeds.push((i, a, b, m.from.z, m.to.z, k));
@@ -114,7 +117,14 @@ fn chords(path: &Toolpath, chord_tol: f64) -> Vec<Chord> {
 fn walk_ends(feeds: &[Chord]) -> Vec<Ends> {
     let near = |p: Point2, q: Point2| (p.x - q.x).hypot(p.y - q.y) <= CROSSING_TOUCH;
     let far = |k: usize, back: bool| {
-        let (mut j, mut joint) = (k, if back { feeds.get(k)?.1 } else { feeds.get(k)?.2 });
+        let (mut j, mut joint) = (
+            k,
+            if back {
+                feeds.get(k)?.1
+            } else {
+                feeds.get(k)?.2
+            },
+        );
         let origin = joint;
         for _ in 0..DEGENERATE_RUN {
             j = if back { j.checked_sub(1)? } else { j + 1 };
@@ -130,7 +140,9 @@ fn walk_ends(feeds: &[Chord]) -> Vec<Ends> {
         }
         None
     };
-    (0..feeds.len()).map(|k| [far(k, true), far(k, false)]).collect()
+    (0..feeds.len())
+        .map(|k| [far(k, true), far(k, false)])
+        .collect()
 }
 
 /// Neighbour chords shorter than the touch skipped at most, looking for
@@ -192,8 +204,15 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Optio
     // the proof over both whole moves (`crossing_apart`), never by this
     // chord pair alone. Near-parallel straight pairs and vertical-plane
     // arcs keep the band.
-    let (read, straight) = (!planar_pair && wa != Along::Band && wb != Along::Band, (wa, wb) == (Along::Line, Along::Line));
-    let z_hit = z_hit && !(read && straight && meet_depths((a0, a1, za0, za1), (b0, b1, zb0, zb1)).is_some_and(|(za, zb)| (za - zb).abs() > DESCENT_DEPTH_TOL));
+    let (read, straight) = (
+        !planar_pair && wa != Along::Band && wb != Along::Band,
+        (wa, wb) == (Along::Line, Along::Line),
+    );
+    let z_hit = z_hit
+        && !(read
+            && straight
+            && meet_depths((a0, a1, za0, za1), (b0, b1, zb0, zb1))
+                .is_some_and(|(za, zb)| (za - zb).abs() > DESCENT_DEPTH_TOL));
     let unless_apart = read && !straight;
     // A shared vertex a rounding apart (within `CROSSING_TOUCH`) is a
     // touch, as an exact one always was (#1129).
@@ -214,12 +233,22 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Optio
 /// Pair crossing predicate shared by both [`crossed_pairs`] and
 /// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
 /// Each chord comes with its [`walk_ends`].
-fn crosses_moves(path: &Toolpath, (runs, proofs): (&[usize], &mut Proofs), (chord_tol, snap): (f64, Option<f64>), (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
+fn crosses_moves(
+    path: &Toolpath,
+    (runs, proofs): (&[usize], &mut Proofs),
+    (chord_tol, snap): (f64, Option<f64>),
+    (a, na): (&Chord, Ends),
+    (b, nb): (&Chord, Ends),
+) -> bool {
     let Some(unless_apart) = crosses(a, b, na, nb, snap) else {
         return false;
     };
-    if let (Some(ra), Some(rb), Some(ma), Some(mb)) = (runs.get(a.0), runs.get(b.0), path.moves.get(a.0), path.moves.get(b.0))
-        && ra == rb
+    if let (Some(ra), Some(rb), Some(ma), Some(mb)) = (
+        runs.get(a.0),
+        runs.get(b.0),
+        path.moves.get(a.0),
+        path.moves.get(b.0),
+    ) && ra == rb
         && planar_circles_non_crossing(ma, mb, chord_tol)
     {
         return false;
@@ -252,7 +281,13 @@ fn pairs_all(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec<[usi
     let mut crossed = Vec::new();
     for (k, (a, na)) in feeds.iter().zip(&ends).enumerate() {
         for (b, nb) in feeds.iter().zip(&ends).skip(k + 1) {
-            if crosses_moves(path, (&runs, &mut proofs), (chord_tol, snap), (a, *na), (b, *nb)) {
+            if crosses_moves(
+                path,
+                (&runs, &mut proofs),
+                (chord_tol, snap),
+                (a, *na),
+                (b, *nb),
+            ) {
                 crossed.push([a.0.min(b.0), a.0.max(b.0)]);
             }
         }
@@ -290,15 +325,23 @@ impl Grid {
             n += 1;
         }
         let (w, h) = (hi.x - lo.x, hi.y - lo.y);
-        let mut cell = if n > 0 { (total / n as f64).max((w * h / n as f64).sqrt()) } else { 1.0 };
+        let mut cell = if n > 0 {
+            (total / n as f64).max((w * h / n as f64).sqrt())
+        } else {
+            1.0
+        };
         let side = w.max(h);
         if !(cell.is_finite() && cell > 0.0) {
             cell = side.max(1.0);
         }
         cell = cell.max(side / MAX_SIDE).max(1e-9);
         // Saturating float-to-int casts: NaN and negatives read 0.
-        let nx = ((w / cell).floor() as usize).min(MAX_SIDE as usize).saturating_add(1);
-        let ny = ((h / cell).floor() as usize).min(MAX_SIDE as usize).saturating_add(1);
+        let nx = ((w / cell).floor() as usize)
+            .min(MAX_SIDE as usize)
+            .saturating_add(1);
+        let ny = ((h / cell).floor() as usize)
+            .min(MAX_SIDE as usize)
+            .saturating_add(1);
         Grid { lo, cell, nx, ny }
     }
 
@@ -308,9 +351,16 @@ impl Grid {
         if !finite(c) {
             return None;
         }
-        let ix = |x: f64| (((x - self.lo.x) / self.cell).floor().max(0.0) as usize).min(self.nx - 1);
-        let iy = |y: f64| (((y - self.lo.y) / self.cell).floor().max(0.0) as usize).min(self.ny - 1);
-        let s = [ix(c.1.x.min(c.2.x)), iy(c.1.y.min(c.2.y)), ix(c.1.x.max(c.2.x)), iy(c.1.y.max(c.2.y))];
+        let ix =
+            |x: f64| (((x - self.lo.x) / self.cell).floor().max(0.0) as usize).min(self.nx - 1);
+        let iy =
+            |y: f64| (((y - self.lo.y) / self.cell).floor().max(0.0) as usize).min(self.ny - 1);
+        let s = [
+            ix(c.1.x.min(c.2.x)),
+            iy(c.1.y.min(c.2.y)),
+            ix(c.1.x.max(c.2.x)),
+            iy(c.1.y.max(c.2.y)),
+        ];
         let cells = s[2]
             .saturating_sub(s[0])
             .saturating_add(1)
@@ -363,8 +413,15 @@ fn pairs_bucketed(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec
     let mut proofs = Proofs::default();
     let mut test = |p: usize, q: usize| {
         let (lo, hi) = (p.min(q), p.max(q));
-        if let (Some(a), Some(b), Some(na), Some(nb)) = (feeds.get(lo), feeds.get(hi), ends.get(lo), ends.get(hi))
-            && crosses_moves(path, (&runs, &mut proofs), (chord_tol, snap), (a, *na), (b, *nb))
+        if let (Some(a), Some(b), Some(na), Some(nb)) =
+            (feeds.get(lo), feeds.get(hi), ends.get(lo), ends.get(hi))
+            && crosses_moves(
+                path,
+                (&runs, &mut proofs),
+                (chord_tol, snap),
+                (a, *na),
+                (b, *nb),
+            )
         {
             crossed.push([a.0.min(b.0), a.0.max(b.0)]);
         }
@@ -372,9 +429,13 @@ fn pairs_bucketed(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec
     for (ci, list) in cells.iter().enumerate() {
         let (cx, cy) = (ci % grid.nx, ci / grid.nx);
         for (u, &p) in list.iter().enumerate() {
-            let Some(Some(sp)) = spans.get(p) else { continue };
+            let Some(Some(sp)) = spans.get(p) else {
+                continue;
+            };
             for &q in list.iter().skip(u + 1) {
-                let Some(Some(sq)) = spans.get(q) else { continue };
+                let Some(Some(sq)) = spans.get(q) else {
+                    continue;
+                };
                 // Tested once: in the first cell both boxes cover.
                 if sp[0].max(sq[0]) == cx && sp[1].max(sq[1]) == cy {
                     test(p, q);

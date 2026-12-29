@@ -23,8 +23,14 @@ use egui::Color32;
 fn both_builtin_columns_clear_their_own_gate() {
     assert_eq!(contrast::readable(&Tokens::DARK), None, "dark must read");
     assert_eq!(contrast::readable(&Tokens::LIGHT), None, "light must read");
-    assert!((contrast::ratio(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01, "the formula's ceiling");
-    assert!((contrast::ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001, "and its floor");
+    assert!(
+        (contrast::ratio(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01,
+        "the formula's ceiling"
+    );
+    assert!(
+        (contrast::ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001,
+        "and its floor"
+    );
     // #655: SolidCraft's dark accent is light enough that black reads
     // better on it (5.9:1 against white's 3.5:1).
     assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::BLACK);
@@ -36,7 +42,10 @@ fn both_builtin_columns_clear_their_own_gate() {
     // test below); the arithmetic itself stays pinned here.
     assert_eq!(contrast::on_fill(Tokens::DARK.accent_hover), Color32::BLACK);
     // #655: SolidCraft's light hover step is darker, so white reads on it.
-    assert_eq!(contrast::on_fill(Tokens::LIGHT.accent_hover), Color32::WHITE);
+    assert_eq!(
+        contrast::on_fill(Tokens::LIGHT.accent_hover),
+        Color32::WHITE
+    );
 }
 
 /// The follow law is an identity on its own base (the built-ins stay
@@ -45,9 +54,18 @@ fn both_builtin_columns_clear_their_own_gate() {
 #[test]
 fn the_follow_law_round_trips_and_translates() {
     for base in [Tokens::DARK, Tokens::LIGHT] {
-        assert_eq!(contrast::follow(base.accent, &base, base.accent_hover), base.accent_hover);
-        assert_eq!(contrast::follow(base.accent, &base, base.field_active), base.field_active);
-        assert_eq!(contrast::follow(base.accent, &base, base.selection_bg), base.selection_bg);
+        assert_eq!(
+            contrast::follow(base.accent, &base, base.accent_hover),
+            base.accent_hover
+        );
+        assert_eq!(
+            contrast::follow(base.accent, &base, base.field_active),
+            base.field_active
+        );
+        assert_eq!(
+            contrast::follow(base.accent, &base, base.selection_bg),
+            base.selection_bg
+        );
     }
     // Hover's step on both columns is a lift; onto a rust accent it
     // stays a lift. The number is the law's - pinned.
@@ -71,16 +89,28 @@ fn an_accent_only_file_derives_its_family_and_says_so() {
     )
     .expect("a red accent is legal - the derivation carries the family with it");
     assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xCB, 0x74, 0x59)); // lifts (#655 dark base)
-    assert_eq!(t.tokens.selection_stroke, t.tokens.accent_hover, "the stroke rides the hover");
+    assert_eq!(
+        t.tokens.selection_stroke, t.tokens.accent_hover,
+        "the stroke rides the hover"
+    );
     // #655: the dark base's pressed fill is its soft accent, as is its
     // selection fill, so both translate to the same red.
     assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBD, 0x00, 0x00));
     assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBD, 0x00, 0x00));
     assert_eq!(t.notes.len(), 4, "{:?}", t.notes); // hover, active, bg, stroke
-    for kw in ["accent_hover", "field_active", "selection_bg", "selection_stroke"] {
+    for kw in [
+        "accent_hover",
+        "field_active",
+        "selection_bg",
+        "selection_stroke",
+    ] {
         assert!(t.notes.iter().any(|n| n.contains(kw)), "{:?}", t.notes);
     }
-    assert_eq!(contrast::readable(&t.tokens), None, "and the derived table still reads");
+    assert_eq!(
+        contrast::readable(&t.tokens),
+        None,
+        "and the derived table still reads"
+    );
 }
 
 /// The gate's refusals, each named with its pair and its ratio: an
@@ -111,17 +141,33 @@ fn strong_text_reads_on_every_ground_in_both_themes() {
     for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
         let v = t.visuals();
         let strong = v.strong_text_color();
-        for (ground, bg) in [("panel", v.panel_fill), ("window", v.window_fill), ("well", v.extreme_bg_color)] {
+        for (ground, bg) in [
+            ("panel", v.panel_fill),
+            ("window", v.window_fill),
+            ("well", v.extreme_bg_color),
+        ] {
             let r = contrast::ratio(strong, bg);
             // Strong text is a bold label: the 3:1 tier (#655 contrast rule).
-            assert!(r >= contrast::DIM, "{name}: strong text on the {ground} reads {r:.2}:1");
+            assert!(
+                r >= contrast::DIM,
+                "{name}: strong text on the {ground} reads {r:.2}:1"
+            );
         }
         let pressed = &v.widgets.active;
-        for (fill, bg) in [("weak fill", pressed.weak_bg_fill), ("fill", pressed.bg_fill)] {
+        for (fill, bg) in [
+            ("weak fill", pressed.weak_bg_fill),
+            ("fill", pressed.bg_fill),
+        ] {
             // Button labels draw in the override ink in every state.
-            for (ink, c) in [("pressed ink", pressed.fg_stroke.color), ("label ink", t.text)] {
+            for (ink, c) in [
+                ("pressed ink", pressed.fg_stroke.color),
+                ("label ink", t.text),
+            ] {
                 let r = contrast::ratio(c, bg);
-                assert!(r >= contrast::BODY, "{name}: {ink} on the pressed {fill} reads {r:.2}:1");
+                assert!(
+                    r >= contrast::BODY,
+                    "{name}: {ink} on the pressed {fill} reads {r:.2}:1"
+                );
             }
         }
     }
@@ -135,11 +181,21 @@ fn the_text_cursor_reads_on_the_text_field_in_both_themes() {
     for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
         let v = t.visuals();
         let cursor = v.text_cursor.stroke;
-        assert!(cursor.width >= 2.0, "{name}: the cursor is {} px wide", cursor.width);
-        for (ground, bg) in [("text edit ground", v.text_edit_bg_color()), ("field", t.field_bg)] {
+        assert!(
+            cursor.width >= 2.0,
+            "{name}: the cursor is {} px wide",
+            cursor.width
+        );
+        for (ground, bg) in [
+            ("text edit ground", v.text_edit_bg_color()),
+            ("field", t.field_bg),
+        ] {
             let r = contrast::ratio(cursor.color, bg);
             // The cursor is a mark: the 3:1 tier (#655 contrast rule).
-            assert!(r >= contrast::UI, "{name}: the cursor on the {ground} reads {r:.2}:1");
+            assert!(
+                r >= contrast::UI,
+                "{name}: the cursor on the {ground} reads {r:.2}:1"
+            );
         }
     }
 }
@@ -153,12 +209,25 @@ fn the_text_cursor_reads_on_the_text_field_in_both_themes() {
 #[test]
 fn the_faint_ink_is_the_disabled_tier_and_live_dim_text_reads() {
     for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
-        for (ground, bg) in [("ink", t.ink), ("ink_alt", t.ink_alt), ("strip", t.strip_fill())] {
+        for (ground, bg) in [
+            ("ink", t.ink),
+            ("ink_alt", t.ink_alt),
+            ("strip", t.strip_fill()),
+        ] {
             let dim = contrast::ratio(t.text_dim, bg);
             let faint = contrast::ratio(t.text_faint, bg);
-            assert!(dim >= contrast::DIM, "{name}: text_dim on {ground} reads {dim:.2}:1");
-            assert!(faint < dim, "{name}: text_faint on {ground} ({faint:.2}:1) must stay under text_dim ({dim:.2}:1)");
-            assert!(faint >= 2.0, "{name}: disabled text on {ground} reads {faint:.2}:1, under 2:1 it vanishes");
+            assert!(
+                dim >= contrast::DIM,
+                "{name}: text_dim on {ground} reads {dim:.2}:1"
+            );
+            assert!(
+                faint < dim,
+                "{name}: text_faint on {ground} ({faint:.2}:1) must stay under text_dim ({dim:.2}:1)"
+            );
+            assert!(
+                faint >= 2.0,
+                "{name}: disabled text on {ground} reads {faint:.2}:1, under 2:1 it vanishes"
+            );
         }
     }
 }

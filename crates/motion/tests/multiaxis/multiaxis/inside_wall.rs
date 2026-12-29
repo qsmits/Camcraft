@@ -33,19 +33,34 @@ fn walls(f: &mut Vec<Triangle>, r: Rect, z0: f64, z1: f64, out: bool) {
     }
     for k in 0..4 {
         let (a, b) = (v[k], v[(k + 1) % 4]);
-        quad(f, [a.0, a.1, z0], [b.0, b.1, z0], [b.0, b.1, z1], [a.0, a.1, z1]);
+        quad(
+            f,
+            [a.0, a.1, z0],
+            [b.0, b.1, z0],
+            [b.0, b.1, z1],
+            [a.0, a.1, z1],
+        );
     }
 }
 
 /// A horizontal face over `r`, facing up or down.
 fn cap(f: &mut Vec<Triangle>, r: Rect, z: f64, up: bool) {
     let (a, b, c, d) = ([r.0, r.1, z], [r.2, r.1, z], [r.2, r.3, z], [r.0, r.3, z]);
-    if up { quad(f, a, b, c, d) } else { quad(f, a, d, c, b) }
+    if up {
+        quad(f, a, b, c, d)
+    } else {
+        quad(f, a, d, c, b)
+    }
 }
 
 /// A horizontal face over `o` less the hole `i`, as four rectangles.
 fn frame(f: &mut Vec<Triangle>, o: Rect, i: Rect, z: f64, up: bool) {
-    for r in [(o.0, o.1, o.2, i.1), (o.0, i.3, o.2, o.3), (o.0, i.1, i.0, i.3), (i.2, i.1, o.2, i.3)] {
+    for r in [
+        (o.0, o.1, o.2, i.1),
+        (o.0, i.3, o.2, o.3),
+        (o.0, i.1, i.0, i.3),
+        (i.2, i.1, o.2, i.3),
+    ] {
         cap(f, r, z, up);
     }
 }
@@ -99,7 +114,13 @@ fn cavity_with_mouth(at: f64) -> Vec<Triangle> {
     };
     for k in 0..n {
         let (a, b) = (v(k + 1), v(k));
-        quad(&mut f, [a.0, a.1, 0.0], [b.0, b.1, 0.0], [b.0, b.1, ROOF], [a.0, a.1, ROOF]);
+        quad(
+            &mut f,
+            [a.0, a.1, 0.0],
+            [b.0, b.1, 0.0],
+            [b.0, b.1, ROOF],
+            [a.0, a.1, ROOF],
+        );
     }
     frame(&mut f, sq, shaft, ROOF, false);
     walls(&mut f, shaft, ROOF, 16.0, false);
@@ -110,21 +131,41 @@ fn cavity_with_mouth(at: f64) -> Vec<Triangle> {
 
 #[test]
 fn contour5d_refuses_a_long_buried_hole_with_a_short_open_mouth() {
-    let e = contour5d(&cavity_with_mouth(0.3), &finish(6.0, 5.0), &control(15.0, 0.0, Some(60.0)), None).err();
+    let e = contour5d(
+        &cavity_with_mouth(0.3),
+        &finish(6.0, 5.0),
+        &control(15.0, 0.0, Some(60.0)),
+        None,
+    )
+    .err();
     match e {
         Some(GenError::Invalid(why)) => {
-            assert!(why.contains("5-Axis Contour") && why.contains("inside wall"), "{why}");
+            assert!(
+                why.contains("5-Axis Contour") && why.contains("inside wall"),
+                "{why}"
+            );
         }
-        other => panic!("#5643: the open mouth of a long hole loop must be refused by name, got {other:?}"),
+        other => panic!(
+            "#5643: the open mouth of a long hole loop must be refused by name, got {other:?}"
+        ),
     }
 }
 
 #[test]
 fn contour5d_refuses_a_band_in_a_through_window_by_name() {
-    let e = contour5d(&window_block(), &finish(14.0, 4.0), &control(15.0, 0.0, Some(60.0)), None).err();
+    let e = contour5d(
+        &window_block(),
+        &finish(14.0, 4.0),
+        &control(15.0, 0.0, Some(60.0)),
+        None,
+    )
+    .err();
     match e {
         Some(GenError::Invalid(why)) => {
-            assert!(why.contains("5-Axis Contour") && why.contains("inside wall"), "{why}");
+            assert!(
+                why.contains("5-Axis Contour") && why.contains("inside wall"),
+                "{why}"
+            );
         }
         other => panic!("#5643: a band in a through window must be refused by name, got {other:?}"),
     }
@@ -132,13 +173,19 @@ fn contour5d_refuses_a_band_in_a_through_window_by_name() {
 
 #[test]
 fn contour5d_keeps_a_hole_whose_columns_cross_the_solid() {
-    let got = contour5d(&pocket_from_below(), &finish(8.0, 3.0), &control(15.0, 0.0, Some(60.0)), None)
-        .expect("a pocket open from below is no inside wall the ladder could reach");
+    let got = contour5d(
+        &pocket_from_below(),
+        &finish(8.0, 3.0),
+        &control(15.0, 0.0, Some(60.0)),
+        None,
+    )
+    .expect("a pocket open from below is no inside wall the ladder could reach");
     assert!(!got.moves.is_empty());
 }
 
 #[test]
 fn the_three_axis_waterline_over_the_window_is_unchanged() {
-    let got = waterline(&window_block(), &finish(14.0, 4.0)).expect("the 3-axis waterline still rides the outside");
+    let got = waterline(&window_block(), &finish(14.0, 4.0))
+        .expect("the 3-axis waterline still rides the outside");
     assert!(!got.moves.is_empty());
 }

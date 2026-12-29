@@ -72,7 +72,12 @@ mod tests {
     use crate::geometry::Point3;
 
     fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
-        Move::new(MoveKind::Feed, Point3::new(a.0, a.1, a.2), Point3::new(b.0, b.1, b.2), Some(1000.0))
+        Move::new(
+            MoveKind::Feed,
+            Point3::new(a.0, a.1, a.2),
+            Point3::new(b.0, b.1, b.2),
+            Some(1000.0),
+        )
     }
 
     fn chained(moves: &[Move]) -> bool {
@@ -98,11 +103,20 @@ mod tests {
         let mut mv = vec![
             feed((0.0, 0.0, 0.0), (5.0, 0.0, 0.0)),
             feed((5.0, 0.0, 0.0), (5.0, 0.0009, 0.0)),
-            Move::new(MoveKind::Rapid, Point3::new(5.0, 0.0009, 0.0), Point3::new(5.0, 0.0009, 9.0), None),
+            Move::new(
+                MoveKind::Rapid,
+                Point3::new(5.0, 0.0009, 0.0),
+                Point3::new(5.0, 0.0009, 9.0),
+                None,
+            ),
         ];
         merge_short_feeds(&mut mv);
         assert_eq!(mv.len(), 2, "{mv:?}");
-        assert_eq!(mv[0].to, Point3::new(5.0, 0.0009, 0.0), "the rapid starts where the feeds end");
+        assert_eq!(
+            mv[0].to,
+            Point3::new(5.0, 0.0009, 0.0),
+            "the rapid starts where the feeds end"
+        );
         assert!(chained(&mv));
     }
 
@@ -119,17 +133,30 @@ mod tests {
 
     #[test]
     fn a_short_feed_without_a_straight_neighbour_stays() {
-        let plunge = Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, 0.0), Some(300.0));
+        let plunge = Move::new(
+            MoveKind::Plunge,
+            Point3::new(0.0, 0.0, 5.0),
+            Point3::new(0.0, 0.0, 0.0),
+            Some(300.0),
+        );
         let short = feed((0.0, 0.0, 0.0), (0.0002, 0.0, 0.0));
-        let arc = feed((0.0002, 0.0, 0.0), (2.0002, 0.0, 0.0)).with_arc(crate::geo2d::Point2::new(1.0002, 0.0), true);
+        let arc = feed((0.0002, 0.0, 0.0), (2.0002, 0.0, 0.0))
+            .with_arc(crate::geo2d::Point2::new(1.0002, 0.0), true);
         let mut mv = vec![plunge, short, arc];
         merge_short_feeds(&mut mv);
-        assert_eq!(mv, vec![plunge, short, arc], "a plunge and an arc never take a short move");
+        assert_eq!(
+            mv,
+            vec![plunge, short, arc],
+            "a plunge and an arc never take a short move"
+        );
     }
 
     #[test]
     fn a_resolution_step_or_more_stays() {
-        let mut mv = vec![feed((0.0, 0.0, 0.0), (0.001, 0.0, 0.0)), feed((0.001, 0.0, 0.0), (4.0, 0.0, 0.0))];
+        let mut mv = vec![
+            feed((0.0, 0.0, 0.0), (0.001, 0.0, 0.0)),
+            feed((0.001, 0.0, 0.0), (4.0, 0.0, 0.0)),
+        ];
         let before = mv.clone();
         merge_short_feeds(&mut mv);
         assert_eq!(mv, before);

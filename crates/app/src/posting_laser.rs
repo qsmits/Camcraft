@@ -29,9 +29,15 @@ pub(super) fn insert(params: &OpParams, records: &mut Vec<Record>) {
     };
     let mut add = Vec::new();
     if p.power.is_finite() {
-        add.push(Record::Param { name: "LaserPower".into(), value: json!(p.power) });
+        add.push(Record::Param {
+            name: "LaserPower".into(),
+            value: json!(p.power),
+        });
         if p.pierce_time.is_finite() {
-            add.push(Record::Param { name: "LaserPierce".into(), value: json!(p.pierce_time) });
+            add.push(Record::Param {
+                name: "LaserPierce".into(),
+                value: json!(p.pierce_time),
+            });
         }
     }
     let at = records

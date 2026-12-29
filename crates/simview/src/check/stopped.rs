@@ -9,7 +9,7 @@
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::Stock;
 
-use super::posed::{ring_least, Column};
+use super::posed::{Column, ring_least};
 
 /// A read deeper in material than this many cells proves a cut (over √3 / 2).
 const DEEP: f64 = 0.9;
@@ -49,7 +49,14 @@ pub enum Cut {
 /// `Err(())` when the reads exceed `reads`.
 #[allow(clippy::too_many_arguments)] // the stock, the move's points, the tool and the read frame
 pub fn judge(
-    st: &Stock, pts: &[Point3], r: f64, core: f64, flute_top: f64, z: [f64; 2], column: Option<&Column>, reads: &mut usize,
+    st: &Stock,
+    pts: &[Point3],
+    r: f64,
+    core: f64,
+    flute_top: f64,
+    z: [f64; 2],
+    column: Option<&Column>,
+    reads: &mut usize,
 ) -> Result<Cut, ()> {
     let res = st.cell().max(0.01);
     let (deep, clear) = (DEEP * res, CLEAR * res);

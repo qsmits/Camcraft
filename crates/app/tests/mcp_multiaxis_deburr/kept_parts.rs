@@ -58,20 +58,33 @@ fn import_drawn(c: &mut Client, dir: &std::path::Path) {
     }
     let path = dir.join("drawn.stl");
     write_stl(&path, "drawn", &tris);
-    c.ok("import_model", json!({ "name": "drawn", "path": path.display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "name": "drawn", "path": path.display().to_string() }),
+    );
 }
 
 /// The moves of `M1` as generated on the clear source job.
 fn generated_moves(c: &mut Client, dir: &std::path::Path) -> Vec<Move> {
     use camcraft_app::{commands, model, project, world};
     let saved = dir.join("pose_probe.camcraft");
-    c.ok("save_project", json!({ "path": saved.display().to_string() }));
+    c.ok(
+        "save_project",
+        json!({ "path": saved.display().to_string() }),
+    );
     let w = world::new_world();
     project::load(&w, &saved).expect("load probe project");
     let mut history = commands::History::default();
-    history.execute(&w, commands::GenerateOperation::new(&w, "M1").expect("generate probe"));
+    history.execute(
+        &w,
+        commands::GenerateOperation::new(&w, "M1").expect("generate probe"),
+    );
     let e = model::find_by_name(&w, "M1").expect("M1");
-    model::toolpath_of(&w, &e).expect("M1 toolpath").path.moves.clone()
+    model::toolpath_of(&w, &e)
+        .expect("M1 toolpath")
+        .path
+        .moves
+        .clone()
 }
 
 /// Read the midpoint tip and posed tool axis of the first tilted cut move
@@ -119,12 +132,18 @@ fn import_riser_at(c: &mut Client, dir: &std::path::Path, center: Point3) {
     let tris: Vec<[Point3; 3]> = mesh.facets.iter().map(|t| [t.a, t.b, t.c]).collect();
     let path = dir.join("riser.stl");
     write_stl(&path, "riser", &tris);
-    c.ok("import_model", json!({ "name": "riser", "path": path.display().to_string() }));
+    c.ok(
+        "import_model",
+        json!({ "name": "riser", "path": path.display().to_string() }),
+    );
 }
 
 /// Pick the vertical corner chains of `part` at each (x, y) of `corners`.
 fn pick_corners(c: &mut Client, corners: &[(f64, f64)]) {
-    let features = c.ok("list_features", json!({ "model": "part", "kinds": ["chains"] }));
+    let features = c.ok(
+        "list_features",
+        json!({ "model": "part", "kinds": ["chains"] }),
+    );
     let chains = features["chains"].as_array().expect("chains list");
     let picks: Vec<Value> = corners
         .iter()
@@ -145,7 +164,10 @@ fn pick_corners(c: &mut Client, corners: &[(f64, f64)]) {
             json!({ "model": "part", "id": chain["id"] })
         })
         .collect();
-    c.ok("set_operation_geometry", json!({ "operation": "M1", "picks": picks }));
+    c.ok(
+        "set_operation_geometry",
+        json!({ "operation": "M1", "picks": picks }),
+    );
 }
 
 fn corner_params() -> Value {
@@ -163,10 +185,13 @@ fn corner_job(tag: &str) -> (Client, PathBuf) {
     let (mut c, dir) = job(tag);
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("load_machine", json!({ "builtin": "Tilt-head 5-axis" }));
-    c.ok("edit_operation", json!({
-        "name": "M1",
-        "params": corner_params(),
-    }));
+    c.ok(
+        "edit_operation",
+        json!({
+            "name": "M1",
+            "params": corner_params(),
+        }),
+    );
     pick_corners(&mut c, &[(20.0, 20.0)]);
     (c, dir)
 }
@@ -175,7 +200,10 @@ fn corner_job(tag: &str) -> (Client, PathBuf) {
 /// wide sweep would cover the places that only a link move reaches.
 fn bare_tool_job(tag: &str, corners: &[(f64, f64)]) -> (Client, PathBuf) {
     let (mut c, dir) = corner_job(tag);
-    c.ok("edit_tool", json!({ "name": "CM-0600-90", "patch": { "holder_d": 0.0, "holder_len": 0.0 } }));
+    c.ok(
+        "edit_tool",
+        json!({ "name": "CM-0600-90", "patch": { "holder_d": 0.0, "holder_len": 0.0 } }),
+    );
     pick_corners(&mut c, corners);
     (c, dir)
 }
@@ -186,7 +214,11 @@ fn clear_second_kept_part_generates_verifies_and_posts() {
     import_drawn(&mut c, &dir);
     c.ok("generate", json!({ "name": "M1" }));
     let v = c.ok("verify", json!({ "name": "M1" }));
-    assert_eq!(v["ok"], json!(true), "clear chamfered part verifies clean: {v}");
+    assert_eq!(
+        v["ok"],
+        json!(true),
+        "clear chamfered part verifies clean: {v}"
+    );
     assert_eq!(v["findings"], json!([]), "{v}");
     let out = dir.join("drawn.nc");
     let posted = c.ok("post", json!({ "output": out.display().to_string() }));
@@ -214,10 +246,16 @@ fn posed_shank_hit_on_second_kept_part_convicts_and_refuses_post() {
     import_riser(&mut c, &dir, tip, axis);
     c.ok("generate", json!({ "name": "M1" }));
     let v = c.ok("verify", json!({ "name": "M1" }));
-    assert_eq!(v["ok"], json!(false), "posed shank hit must fail verify: {v}");
+    assert_eq!(
+        v["ok"],
+        json!(false),
+        "posed shank hit must fail verify: {v}"
+    );
     let findings = v["findings"].as_array().expect("findings array");
     assert!(
-        findings.iter().any(|f| f["kind"] == json!("shank_hit") && f["blocks_post"] == json!(true)),
+        findings
+            .iter()
+            .any(|f| f["kind"] == json!("shank_hit") && f["blocks_post"] == json!(true)),
         "verify must convict the shank hit in riser: {v}"
     );
     let out = dir.join("riser.nc");
@@ -236,9 +274,15 @@ fn posed_shank_hit_added_after_generation_refuses_cached_post_by_name() {
     let out = dir.join("riser_cached.nc");
     let why = c.refused("post", json!({ "output": out.display().to_string() }));
     for want in ["M1", "now cuts part 'riser'", "shank"] {
-        assert!(why.contains(want), "live re-judge refusal must name {want}: {why}");
+        assert!(
+            why.contains(want),
+            "live re-judge refusal must name {want}: {why}"
+        );
     }
-    assert!(!out.exists(), "cached path hitting riser must not write an NC file");
+    assert!(
+        !out.exists(),
+        "cached path hitting riser must not write an NC file"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -248,18 +292,29 @@ fn posed_shank_hit_added_after_generation_refuses_cached_post_by_name() {
 fn assert_only_rapid_hits(c: &mut Client, dir: &std::path::Path, center: Point3, at: usize) {
     c.ok("generate", json!({ "name": "M1" }));
     let v = c.ok("verify", json!({ "name": "M1" }));
-    assert_eq!(v["findings"], json!([]), "the path is clear without riser: {v}");
+    assert_eq!(
+        v["findings"],
+        json!([]),
+        "the path is clear without riser: {v}"
+    );
 
     import_riser_at(c, dir, center);
     let out = dir.join("link.nc");
     let why = c.refused("post", json!({ "output": out.display().to_string() }));
     for want in ["M1", "riser", "rapid"] {
-        assert!(why.contains(want), "live re-judge refusal must name {want}: {why}");
+        assert!(
+            why.contains(want),
+            "live re-judge refusal must name {want}: {why}"
+        );
     }
 
     c.ok("generate", json!({ "name": "M1" }));
     let v = c.ok("verify", json!({ "name": "M1" }));
-    assert_eq!(v["ok"], json!(false), "the rapid through riser must fail verify: {v}");
+    assert_eq!(
+        v["ok"],
+        json!(false),
+        "the rapid through riser must fail verify: {v}"
+    );
     let findings = v["findings"].as_array().expect("findings array");
     assert_eq!(findings.len(), 1, "only the rapid enters riser: {v}");
     assert_eq!(findings[0]["kind"], json!("rapid_in_part"), "{v}");
@@ -283,12 +338,23 @@ fn second_kept_part_entered_only_by_a_rapid_is_refused() {
     let a = last.axis.expect("a posed retract");
     assert_eq!(first.axis, Some(a), "one corner holds one pose");
     // From the approach line to the retract line, square to the axis.
-    let d = [last.to.x - first.to.x, last.to.y - first.to.y, last.to.z - first.to.z];
+    let d = [
+        last.to.x - first.to.x,
+        last.to.y - first.to.y,
+        last.to.z - first.to.z,
+    ];
     let along = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
-    let side = [d[0] - along * a[0], d[1] - along * a[1], d[2] - along * a[2]];
+    let side = [
+        d[0] - along * a[0],
+        d[1] - along * a[1],
+        d[2] - along * a[2],
+    ];
     let gap = (side[0] * side[0] + side[1] * side[1] + side[2] * side[2]).sqrt();
     // Clear of the approach by more than the 4 mm shank radius and the cube.
-    assert!(gap + 2.5 > 5.0, "the retract must run beside the approach: {gap}");
+    assert!(
+        gap + 2.5 > 5.0,
+        "the retract must run beside the approach: {gap}"
+    );
     let k = 2.5 / gap;
     let center = Point3::new(
         last.from.x + 100.0 * a[0] + k * side[0],
@@ -311,8 +377,15 @@ fn second_kept_part_entered_only_between_two_poses_is_refused() {
         .expect("a link rapid that changes the pose");
     let m = &moves[at];
     let (from, to) = (moves[at - 1].axis.expect("posed"), m.axis.expect("posed"));
-    assert!(from[0] * to[0] < 0.0 && from[2] < 0.7 && to[2] < 0.7, "opposite leans: {from:?} {to:?}");
-    let center = Point3::new(0.5 * (m.from.x + m.to.x), 0.5 * (m.from.y + m.to.y), m.to.z + 42.0);
+    assert!(
+        from[0] * to[0] < 0.0 && from[2] < 0.7 && to[2] < 0.7,
+        "opposite leans: {from:?} {to:?}"
+    );
+    let center = Point3::new(
+        0.5 * (m.from.x + m.to.x),
+        0.5 * (m.from.y + m.to.y),
+        m.to.z + 42.0,
+    );
     assert_only_rapid_hits(&mut c, &dir, center, at);
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -64,10 +64,18 @@ impl State {
             ModelGroupAction::OpenMembers { group, row, anchor } => {
                 self.open_model_group_members(&group, row, anchor);
             }
-            ModelGroupAction::MoveBy { group, axis, distance } => {
+            ModelGroupAction::MoveBy {
+                group,
+                axis,
+                distance,
+            } => {
                 self.move_model_group_by(&group, axis, distance);
             }
-            ModelGroupAction::TurnBy { group, axis, angle_rad } => {
+            ModelGroupAction::TurnBy {
+                group,
+                axis,
+                angle_rad,
+            } => {
                 self.turn_model_group_by(&group, axis, angle_rad);
             }
             ModelGroupAction::ToggleVisibility(key) => {

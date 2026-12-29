@@ -14,9 +14,10 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
-    History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement, SeatFixture, SetStock, SetVise,
-    TagFixture, VisePlacement,
+    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup,
+    EditOperationParams, GenerateOperation, History, ImportModel, InsertAccessory, InsertPlate,
+    InsertVise, PlaceModVisePair, PlatePlacement, SeatFixture, SetStock, SetVise, TagFixture,
+    VisePlacement,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::links::Links;
@@ -110,7 +111,10 @@ fn face(cut: f64) -> OpParams {
 }
 
 fn op(world: &World, h: &mut History, name: &str, src: SrcRef, p: OpParams) {
-    h.execute(world, CreateOperation::new(world, name, TOOL, src, p).expect(name));
+    h.execute(
+        world,
+        CreateOperation::new(world, name, TOOL, src, p).expect(name),
+    );
     h.execute(world, GenerateOperation::new(world, name).expect(name));
 }
 
@@ -119,27 +123,55 @@ fn part() -> SrcRef {
 }
 
 fn activate(world: &World, h: &mut History, setup: &str) {
-    h.execute(world, ActivateSetup::new(world, Some(setup)).expect("activate"));
+    h.execute(
+        world,
+        ActivateSetup::new(world, Some(setup)).expect("activate"),
+    );
 }
 
 /// The part (60 x 48 x 27 when `mesh` is none) in the raw block, both setups, no operation.
 fn bare(mesh: Option<Mesh>, preset: Option<AlignPreset>, shape: StockShape) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let mesh = mesh.unwrap_or_else(|| cube(Point3::new(-30.0, -24.0, 0.0), Point3::new(30.0, 24.0, 27.0)));
+    let mesh = mesh.unwrap_or_else(|| {
+        cube(
+            Point3::new(-30.0, -24.0, 0.0),
+            Point3::new(30.0, 24.0, 27.0),
+        )
+    });
     h.execute(&world, ImportModel::from_mesh("part", mesh));
-    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(
+        &world,
+        SetStock::new(&world, shape, Location::default()).expect("stock"),
+    );
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+    );
+    h.execute(
+        &world,
+        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+    );
     if let Some(p) = preset {
-        h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", p).expect("turn"));
+        h.execute(
+            &world,
+            AlignPartToSetup::preset(&world, "Setup2", p).expect("turn"),
+        );
     }
     (world, h)
 }
 
-const RAW: StockShape = StockShape::Box { dx: 64.0, dy: 53.72, dz: 29.0 };
+const RAW: StockShape = StockShape::Box {
+    dx: 64.0,
+    dy: 53.72,
+    dz: 29.0,
+};
 
 /// [`bare`], faced to Z 27 in Setup1, and its sides milled to the part.
 fn job(sides: bool, preset: Option<AlignPreset>) -> (World, History) {
@@ -161,7 +193,10 @@ fn low_vise(jaw: f64) -> ViseParams {
 }
 
 fn at(x: f64, y: f64, z: f64) -> Location {
-    Location { pos: Point3::new(x, y, z), ..Default::default() }
+    Location {
+        pos: Point3::new(x, y, z),
+        ..Default::default()
+    }
 }
 
 fn near(a: f64, b: f64) -> bool {
@@ -169,7 +204,13 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 fn fit(world: &World, turn: f64) -> Result<InsertVise, String> {
-    InsertVise::new(world, &low_vise(12.0), Some("Setup2"), VisePlacement::FitStockTurned(turn)).map_err(|e| e.to_string())
+    InsertVise::new(
+        world,
+        &low_vise(12.0),
+        Some("Setup2"),
+        VisePlacement::FitStockTurned(turn),
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// (seat Z, opening) of a fit.
@@ -180,23 +221,37 @@ fn seat(cmd: &InsertVise) -> (f64, f64) {
 /// A vise as the program placed it before: under the raw block of the turned setup.
 fn vise_on_raw(world: &World, h: &mut History, jaw: f64) -> String {
     let p = low_vise(jaw).with_opening(53.72);
-    let cmd = InsertVise::new(world, &p, Some("Setup2"), VisePlacement::At(at(0.0, 26.86, -2.0))).expect("vise");
+    let cmd = InsertVise::new(
+        world,
+        &p,
+        Some("Setup2"),
+        VisePlacement::At(at(0.0, 26.86, -2.0)),
+    )
+    .expect("vise");
     let name = cmd.name().to_owned();
     h.execute(world, cmd);
     name
 }
 
 fn pose(world: &World, name: &str) -> Point3 {
-    model::transform_of(world, &model::find_by_name(world, name).expect(name)).unwrap_or_default().pos
+    model::transform_of(world, &model::find_by_name(world, name).expect(name))
+        .unwrap_or_default()
+        .pos
 }
 
 fn opening(world: &World, name: &str) -> f64 {
-    fixture::def_of(world, &model::find_by_name(world, name).expect(name)).and_then(|d| d.vise).expect("vise").opening
+    fixture::def_of(world, &model::find_by_name(world, name).expect(name))
+        .and_then(|d| d.vise)
+        .expect("vise")
+        .opening
 }
 
 /// What the post gate says of fixtures that do not stand at the stock.
 fn held_lines(world: &World) -> Vec<String> {
-    posting::verification_gate(world).into_iter().filter(|p| p.contains("fixture '") && p.contains("setup 'Setup2'")).collect()
+    posting::verification_gate(world)
+        .into_iter()
+        .filter(|p| p.contains("fixture '") && p.contains("setup 'Setup2'"))
+        .collect()
 }
 
 #[test]
@@ -204,14 +259,24 @@ fn a_fitted_vise_stands_under_the_faced_side_and_the_cut_into_its_jaws_is_refuse
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let cmd = fit(&world, 0.0).expect("fits");
     let (z, open) = seat(&cmd);
-    assert!(near(z, 0.0) && near(open, 53.72), "at the faced side, not at the raw block's Z -2: {z} {open}");
+    assert!(
+        near(z, 0.0) && near(open, 53.72),
+        "at the faced side, not at the raw block's Z -2: {z} {open}"
+    );
     h.execute(&world, cmd);
     // One mm under the real jaw top, one over the jaw top of the raw seat.
     op(&world, &mut h, "Outline", part(), contour(27.0, 11.0));
     let gate = posting::verification_gate(&world);
-    assert!(gate.iter().any(|p| p.contains("strikes a fixture")), "{gate:?}");
+    assert!(
+        gate.iter().any(|p| p.contains("strikes a fixture")),
+        "{gate:?}"
+    );
     assert!(posting::post_setup_unwritten(&world).is_err());
-    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    assert!(
+        seat_check::findings(&world).is_empty(),
+        "{:?}",
+        seat_check::findings(&world)
+    );
 }
 
 #[test]
@@ -221,7 +286,12 @@ fn a_cut_over_the_real_jaws_posts() {
     h.execute(&world, cmd);
     op(&world, &mut h, "Outline", part(), contour(27.0, 13.0));
     let gate = posting::verification_report(&world);
-    assert!(gate.problems.is_empty() && gate.warnings.is_empty(), "{:?} {:?}", gate.problems, gate.warnings);
+    assert!(
+        gate.problems.is_empty() && gate.warnings.is_empty(),
+        "{:?} {:?}",
+        gate.problems,
+        gate.warnings
+    );
 }
 
 #[test]
@@ -229,7 +299,11 @@ fn the_jaws_close_on_milled_sides() {
     let (world, _) = job(true, Some(AlignPreset::FlipX));
     let cmd = fit(&world, 0.0).expect("fits");
     let (z, open) = seat(&cmd);
-    assert!(near(z, 0.0) && near(open, 48.0) && near(cmd.location().pos.y, 24.0), "{z} {open} {:?}", cmd.location().pos);
+    assert!(
+        near(z, 0.0) && near(open, 48.0) && near(cmd.location().pos.y, 24.0),
+        "{z} {open} {:?}",
+        cmd.location().pos
+    );
     let (z, open) = seat(&fit(&world, 90.0).expect("fits turned"));
     assert!(near(z, 0.0) && near(open, 60.0), "{z} {open}");
     // Turned about Z: the faced side is up, the film under the contour is no stock.
@@ -238,7 +312,11 @@ fn the_jaws_close_on_milled_sides() {
     assert!(near(z, 0.0) && near(open, 60.0), "{z} {open}");
     // On its side: the milled wall is the seat, the faced height is the width.
     let (world, mut h) = job(true, None);
-    h.execute(&world, AlignPartToSetup::turn_by(&world, "Setup2", [90.0, 0.0, 0.0], TurnPivot::PartCentre).expect("side on"));
+    h.execute(
+        &world,
+        AlignPartToSetup::turn_by(&world, "Setup2", [90.0, 0.0, 0.0], TurnPivot::PartCentre)
+            .expect("side on"),
+    );
     let (z, open) = seat(&fit(&world, 0.0).expect("fits"));
     assert!(near(z, -10.5) && near(open, 27.0), "{z} {open}");
 }
@@ -252,7 +330,13 @@ fn the_jaws_close_on_the_band_between_them_not_on_a_wider_one_above() {
     let (z, open) = seat(&fit(&world, 0.0).expect("fits"));
     assert!(near(z, 0.0) && near(open, 48.0), "{z} {open}");
     // Jaws that reach past the shoulder close on the shoulder.
-    let tall = InsertVise::new(&world, &low_vise(20.0), Some("Setup2"), VisePlacement::FitStock).expect("fits");
+    let tall = InsertVise::new(
+        &world,
+        &low_vise(20.0),
+        Some("Setup2"),
+        VisePlacement::FitStock,
+    )
+    .expect("fits");
     assert!(near(seat(&tall).1, 53.72), "{:?}", tall.params());
 }
 
@@ -260,7 +344,11 @@ fn the_jaws_close_on_the_band_between_them_not_on_a_wider_one_above() {
 fn a_setup_with_a_stock_of_its_own_fits_as_before() {
     for sides in [false, true] {
         let (world, _) = job(sides, None);
-        assert!(held_stock::held(&world, Some("Setup2")).expect("own").is_none());
+        assert!(
+            held_stock::held(&world, Some("Setup2"))
+                .expect("own")
+                .is_none()
+        );
         let (z, open) = seat(&fit(&world, 0.0).expect("fits"));
         assert!(near(z, 0.0) && near(open, 53.72), "{z} {open}");
     }
@@ -271,31 +359,56 @@ fn a_stock_that_is_not_known_refuses_every_fit_by_name() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let name = vise_on_raw(&world, &mut h, 25.0);
     activate(&world, &mut h, "Setup1");
-    h.execute(&world, EditOperationParams::new(&world, "Top", face(26.0)).expect("edit"));
+    h.execute(
+        &world,
+        EditOperationParams::new(&world, "Top", face(26.0)).expect("edit"),
+    );
     let par = Accessory::default_of("parallels").expect("parallels");
     let chuck = Accessory::default_of("three_jaw_chuck").expect("chuck");
-    let place = AccessoryPlacement::UnderStockInVise { vise: name.clone(), above: 8.0 };
+    let place = AccessoryPlacement::UnderStockInVise {
+        vise: name.clone(),
+        above: 8.0,
+    };
     let refusals = [
         fit(&world, 0.0).err(),
-        SetVise::opening_from_stock(&world, &name).err().map(|e| e.to_string()),
-        InsertAccessory::new(&world, &par, Some("Setup2"), place).err().map(|e| e.to_string()),
-        InsertAccessory::new(&world, &chuck, Some("Setup2"), AccessoryPlacement::OnStock).err().map(|e| e.to_string()),
+        SetVise::opening_from_stock(&world, &name)
+            .err()
+            .map(|e| e.to_string()),
+        InsertAccessory::new(&world, &par, Some("Setup2"), place)
+            .err()
+            .map(|e| e.to_string()),
+        InsertAccessory::new(&world, &chuck, Some("Setup2"), AccessoryPlacement::OnStock)
+            .err()
+            .map(|e| e.to_string()),
         SeatFixture::new(&world, &name).err().map(|e| e.to_string()),
-        held_stock::box_to_hold(&world, Some("Setup2"), "the holder under").err().map(|e| e.message().to_owned()),
+        held_stock::box_to_hold(&world, Some("Setup2"), "the holder under")
+            .err()
+            .map(|e| e.message().to_owned()),
     ];
     for why in refusals {
         let why = why.expect("refused");
-        assert!(why.contains("Setup1") && why.contains("not known") && why.contains("Top has no current toolpath"), "{why}");
+        assert!(
+            why.contains("Setup1")
+                && why.contains("not known")
+                && why.contains("Top has no current toolpath"),
+            "{why}"
+        );
     }
     // The refusal's own step works: generate it, and the fit reads 3 mm.
-    h.execute(&world, GenerateOperation::new(&world, "Top").expect("again"));
+    h.execute(
+        &world,
+        GenerateOperation::new(&world, "Top").expect("again"),
+    );
     assert!(near(seat(&fit(&world, 0.0).expect("fits")).0, 1.0));
 }
 
 #[test]
 fn an_operation_of_the_setup_itself_does_not_make_its_stock_unknown() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
-    h.execute(&world, CreateOperation::new(&world, "Later", TOOL, part(), contour(27.0, 13.0)).expect("op"));
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Later", TOOL, part(), contour(27.0, 13.0)).expect("op"),
+    );
     assert!(near(seat(&fit(&world, 0.0).expect("fits")).0, 0.0));
 }
 
@@ -303,7 +416,12 @@ fn an_operation_of_the_setup_itself_does_not_make_its_stock_unknown() {
 fn recessed() -> Mesh {
     let p = Point3::new;
     let ring = |x: f64, y: f64, z: f64| [p(-x, -y, z), p(x, -y, z), p(x, y, z), p(-x, y, z)];
-    let (low, high, rim, floor) = (ring(30.0, 24.0, 0.0), ring(30.0, 24.0, 27.0), ring(17.0, 13.0, 27.0), ring(17.0, 13.0, 22.0));
+    let (low, high, rim, floor) = (
+        ring(30.0, 24.0, 0.0),
+        ring(30.0, 24.0, 27.0),
+        ring(17.0, 13.0, 27.0),
+        ring(17.0, 13.0, 22.0),
+    );
     let mut t: Vec<Triangle> = Vec::new();
     let mut quad = |a, b, c, d| t.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
     quad(low[3], low[2], low[1], low[0]);
@@ -323,13 +441,31 @@ fn a_part_with_a_pocket_in_its_seat_face_stands_on_the_rim() {
     activate(&world, &mut h, "Setup1");
     op(&world, &mut h, "Top", SrcRef::Stock, face(27.0));
     let mut p = retype_params(&face(22.0), OpType::Pocket.ordinal());
-    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepover, stepdown, .. } = &mut p {
-        (*clearance_z, *retract_z, *top_z, *bottom_z) = (Height::fixed(50.0), None, Height::fixed(27.0), Height::fixed(22.0));
+    if let OpParams::Pocket {
+        clearance_z,
+        retract_z,
+        top_z,
+        bottom_z,
+        stepover,
+        stepdown,
+        ..
+    } = &mut p
+    {
+        (*clearance_z, *retract_z, *top_z, *bottom_z) = (
+            Height::fixed(50.0),
+            None,
+            Height::fixed(27.0),
+            Height::fixed(22.0),
+        );
         (*stepover, *stepdown) = (4.0, 5.0);
     }
     op(&world, &mut h, "Hollow", part(), p);
-    let held = held_stock::held(&world, Some("Setup2")).expect("known").expect("carried");
-    let middle = held.heights(&held_stock::Plan::WORLD, ((-5.0, 5.0), (-5.0, 5.0))).expect("over the recess");
+    let held = held_stock::held(&world, Some("Setup2"))
+        .expect("known")
+        .expect("carried");
+    let middle = held
+        .heights(&held_stock::Plan::WORLD, ((-5.0, 5.0), (-5.0, 5.0)))
+        .expect("over the recess");
     assert!(near(middle.0, 5.0), "the recess was cut: {middle:?}");
     let (z, open) = seat(&fit(&world, 0.0).expect("fits"));
     assert!(near(z, 0.0) && near(open, 53.72), "{z} {open}");
@@ -343,17 +479,32 @@ fn parallels_carry_the_faced_side() {
     let vise = cmd.name().to_owned();
     h.execute(&world, cmd);
     let par = Accessory::default_of("parallels").expect("parallels");
-    let place = AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: 8.0 };
+    let place = AccessoryPlacement::UnderStockInVise {
+        vise: vise.clone(),
+        above: 8.0,
+    };
     let cmd = InsertAccessory::new(&world, &par, Some("Setup2"), place).expect("fits");
-    let Some(Accessory::Parallels { height, .. }) = cmd.params().cloned() else { panic!("parallels") };
+    let Some(Accessory::Parallels { height, .. }) = cmd.params().cloned() else {
+        panic!("parallels")
+    };
     let rails = cmd.name().to_owned();
     h.execute(&world, cmd);
     // 27 mm of stock, its top 8 over the 25 mm jaws: 6 mm parallels.
     assert!(near(height, 6.0), "{height}");
-    assert!(near(pose(&world, &vise).z, -6.0) && near(pose(&world, &rails).z, -6.0), "their tops at Z 0");
-    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    assert!(
+        near(pose(&world, &vise).z, -6.0) && near(pose(&world, &rails).z, -6.0),
+        "their tops at Z 0"
+    );
+    assert!(
+        seat_check::findings(&world).is_empty(),
+        "{:?}",
+        seat_check::findings(&world)
+    );
     assert!(h.undo(&world));
-    assert!(near(pose(&world, &vise).z, 0.0), "one undo takes the drop back");
+    assert!(
+        near(pose(&world, &vise).z, 0.0),
+        "one undo takes the drop back"
+    );
 }
 
 #[test]
@@ -363,16 +514,36 @@ fn parallels_close_the_jaws_on_the_band_that_they_leave_between_them() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     activate(&world, &mut h, "Setup1");
     op(&world, &mut h, "Sides", part(), contour(27.0, 12.0));
-    let cmd = InsertVise::new(&world, &low_vise(20.0), Some("Setup2"), VisePlacement::FitStock).expect("vise");
+    let cmd = InsertVise::new(
+        &world,
+        &low_vise(20.0),
+        Some("Setup2"),
+        VisePlacement::FitStock,
+    )
+    .expect("vise");
     let vise = cmd.name().to_owned();
     h.execute(&world, cmd);
     assert!(near(opening(&world, &vise), 53.72));
     let par = Accessory::default_of("parallels").expect("parallels");
-    let place = AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: 15.0 };
+    let place = AccessoryPlacement::UnderStockInVise {
+        vise: vise.clone(),
+        above: 15.0,
+    };
     let cmd = InsertAccessory::new(&world, &par, Some("Setup2"), place).expect("fits");
     h.execute(&world, cmd);
-    assert!(near(opening(&world, &vise), 48.0) && near(pose(&world, &vise).y, 24.0), "{}", opening(&world, &vise));
-    assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    assert!(
+        near(opening(&world, &vise), 48.0) && near(pose(&world, &vise).y, 24.0),
+        "{}",
+        opening(&world, &vise)
+    );
+    assert!(
+        seat_check::findings(&world).is_empty(),
+        "{:?}",
+        seat_check::findings(&world)
+    );
     assert!(h.undo(&world));
-    assert!(near(opening(&world, &vise), 53.72), "one undo opens them again");
+    assert!(
+        near(opening(&world, &vise), 53.72),
+        "one undo opens them again"
+    );
 }

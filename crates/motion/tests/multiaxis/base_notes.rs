@@ -15,7 +15,7 @@ use camcraft_motion::finishing3d::{self, Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::machining2d::PocketStrategy;
-use camcraft_motion::machining3d::{pocket3d, Entry3D, Pocket3DParams};
+use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, pocket3d};
 use camcraft_motion::multiaxis::{self, AxisControl};
 
 const R: f64 = 3.0;
@@ -179,14 +179,23 @@ fn swarf5d_keeps_the_swarf_rasters_notes() {
     p.waterlines = false;
     let f = multiaxis::ruling::analyze(&t).expect("the tube is ruled");
     let base = finishing3d::swarf(&t, &p, f.ux, f.uy);
-    let said = |n: &str| base.as_ref().is_ok_and(|b| b.notes.iter().any(|x| x.starts_with(n)));
-    assert!(said("raster:") && said("waterlines off:"), "the fixture makes both base notes speak");
+    let said = |n: &str| {
+        base.as_ref()
+            .is_ok_and(|b| b.notes.iter().any(|x| x.starts_with(n)))
+    };
+    assert!(
+        said("raster:") && said("waterlines off:"),
+        "the fixture makes both base notes speak"
+    );
     // #6264: a swarf rapid not proved between its move ends refuses the
     // tube by name; else the posted path carries each base note.
     match multiaxis::swarf5d(&t, &p, &control(), &super::ruling::STACK) {
         Err(e) if format!("{e:?}").contains("swarf rapid") => {
             let msg = format!("{e:?}");
-            assert!(msg.contains("refused"), "swarf5d: the refusal names the unproved swarf rapid: {msg}");
+            assert!(
+                msg.contains("refused"),
+                "swarf5d: the refusal names the unproved swarf rapid: {msg}"
+            );
         }
         posed => assert_carries("swarf5d", base, posed),
     }

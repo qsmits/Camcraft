@@ -62,7 +62,12 @@ impl Camera {
     /// `width` x `height` canvas with a 6 % margin. `None` when there is
     /// no finite point to frame, or the size is outside the accepted edge.
     #[must_use]
-    pub fn fit(dir: ViewDir, pts: impl Iterator<Item = Point3>, width: u32, height: u32) -> Option<Self> {
+    pub fn fit(
+        dir: ViewDir,
+        pts: impl Iterator<Item = Point3>,
+        width: u32,
+        height: u32,
+    ) -> Option<Self> {
         if !(MIN_EDGE..=MAX_EDGE).contains(&width) || !(MIN_EDGE..=MAX_EDGE).contains(&height) {
             return None;
         }
@@ -72,9 +77,18 @@ impl Camera {
                 let r = unit(Point3::new(0.0, 0.0, 1.0).cross(t));
                 (t, r, t.cross(r))
             }
-            ViewDir::Top => (Point3::new(0.0, 0.0, 1.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)),
+            ViewDir::Top => (
+                Point3::new(0.0, 0.0, 1.0),
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+            ),
         };
-        let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut x1, mut y0, mut y1) = (
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        );
         for p in pts.filter(|p| p.is_finite()) {
             let (sx, sy) = (p.dot(right), p.dot(up));
             x0 = x0.min(sx);
@@ -98,7 +112,17 @@ impl Camera {
             toward.y * 0.6 - right.y * 0.35 + up.y * 0.5,
             toward.z * 0.6 - right.z * 0.35 + up.z * 0.5,
         ));
-        Some(Self { right, up, toward, light, mid_x: (x0 + x1) * 0.5, mid_y: (y0 + y1) * 0.5, scale, width, height })
+        Some(Self {
+            right,
+            up,
+            toward,
+            light,
+            mid_x: (x0 + x1) * 0.5,
+            mid_y: (y0 + y1) * 0.5,
+            scale,
+            width,
+            height,
+        })
     }
 
     /// Screen x, screen y (pixels, y down) and depth of a world point.
@@ -125,7 +149,11 @@ impl Canvas {
         for _ in 0..n {
             rgb.extend_from_slice(&background);
         }
-        Self { cam, rgb, depth: vec![f64::NEG_INFINITY; n] }
+        Self {
+            cam,
+            rgb,
+            depth: vec![f64::NEG_INFINITY; n],
+        }
     }
 
     fn put(&mut self, x: i64, y: i64, z: f64, c: [u8; 3], test: bool) {
@@ -133,8 +161,12 @@ impl Canvas {
         if x < 0 || y < 0 || x >= w || y >= h {
             return;
         }
-        let Ok(k) = usize::try_from(y * w + x) else { return };
-        let Some(d) = self.depth.get_mut(k) else { return };
+        let Ok(k) = usize::try_from(y * w + x) else {
+            return;
+        };
+        let Some(d) = self.depth.get_mut(k) else {
+            return;
+        };
         if test {
             if z <= *d {
                 return;
@@ -157,7 +189,11 @@ impl Canvas {
         let lit = 0.3 + 0.7 * n.dot(self.cam.light).abs();
         let shade = |v: u8| -> u8 { (f64::from(v) * lit).round().clamp(0.0, 255.0) as u8 };
         let col = [shade(base[0]), shade(base[1]), shade(base[2])];
-        let (p0, p1, p2) = (self.cam.project(a), self.cam.project(b), self.cam.project(c));
+        let (p0, p1, p2) = (
+            self.cam.project(a),
+            self.cam.project(b),
+            self.cam.project(c),
+        );
         let area = (p1.0 - p0.0) * (p2.1 - p0.1) - (p1.1 - p0.1) * (p2.0 - p0.0);
         if !area.is_finite() || area.abs() < 1e-12 {
             return;
@@ -167,7 +203,9 @@ impl Canvas {
         let x_hi = p0.0.max(p1.0).max(p2.0).ceil().clamp(0.0, w) as i64;
         let y_lo = p0.1.min(p1.1).min(p2.1).floor().clamp(0.0, h) as i64;
         let y_hi = p0.1.max(p1.1).max(p2.1).ceil().clamp(0.0, h) as i64;
-        let edge = |p: (f64, f64, f64), q: (f64, f64, f64), x: f64, y: f64| (q.0 - p.0) * (y - p.1) - (q.1 - p.1) * (x - p.0);
+        let edge = |p: (f64, f64, f64), q: (f64, f64, f64), x: f64, y: f64| {
+            (q.0 - p.0) * (y - p.1) - (q.1 - p.1) * (x - p.0)
+        };
         for y in y_lo..y_hi {
             let py = y as f64 + 0.5;
             for x in x_lo..x_hi {
@@ -224,7 +262,8 @@ impl Canvas {
         enc.set_color(png::ColorType::Rgb);
         enc.set_depth(png::BitDepth::Eight);
         let mut wr = enc.write_header().map_err(|e| format!("png header: {e}"))?;
-        wr.write_image_data(&self.rgb).map_err(|e| format!("png data: {e}"))?;
+        wr.write_image_data(&self.rgb)
+            .map_err(|e| format!("png data: {e}"))?;
         wr.finish().map_err(|e| format!("png finish: {e}"))?;
         Ok(out)
     }

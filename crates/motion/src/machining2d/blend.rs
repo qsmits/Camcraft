@@ -106,7 +106,11 @@ pub(super) fn corner_turn(stride: f64, r: f64, rho: f64) -> Result<Turn, Sharp> 
     const SAME: f64 = 1e-9;
     if ok && gap > SAME {
         let shrunk = stride * 0.5 - MIN_BLEND_RADIUS * 0.5;
-        return if shrunk >= MIN_BLEND_RADIUS { Ok(Turn::Corners(shrunk)) } else { Err(Sharp::Tiny) };
+        return if shrunk >= MIN_BLEND_RADIUS {
+            Ok(Turn::Corners(shrunk))
+        } else {
+            Err(Sharp::Tiny)
+        };
     }
     reversal_radius(stride, r).map(|_| Turn::Semicircle)
 }
@@ -118,7 +122,12 @@ pub(super) fn corner_turn(stride: f64, r: f64, rho: f64) -> Result<Turn, Sharp> 
 /// corner-arc radius (`None`: the semicircle). The notes name every
 /// sharp corner the law refused (counted per reason), so a facing that
 /// asked for blends and got fewer says so on the status line.
-pub(super) fn plan_reversals(ys: &[f64], r: f64, enabled: bool, radius: Option<f64>) -> (Vec<Option<Turn>>, Vec<String>) {
+pub(super) fn plan_reversals(
+    ys: &[f64],
+    r: f64,
+    enabled: bool,
+    radius: Option<f64>,
+) -> (Vec<Option<Turn>>, Vec<String>) {
     let turns = ys.len().saturating_sub(1);
     if !enabled {
         return (vec![None; turns], Vec::new());
@@ -172,7 +181,10 @@ mod law {
         assert_eq!(corner_turn(12.0, 5.0, f64::NAN), Err(Sharp::Wide));
         assert_eq!(corner_turn(0.001, 5.0, 2.0), Err(Sharp::Tiny));
         let (plan, notes) = plan_reversals(&[0.0, 12.0, 20.0, 20.001], 5.0, true, Some(3.0));
-        assert_eq!(plan, vec![Some(Turn::Corners(3.0)), Some(Turn::Corners(3.0)), None]);
+        assert_eq!(
+            plan,
+            vec![Some(Turn::Corners(3.0)), Some(Turn::Corners(3.0)), None]
+        );
         assert_eq!(notes.len(), 1, "{notes:?}");
     }
 

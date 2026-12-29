@@ -86,7 +86,13 @@ mod tests {
             "Pass starts at Outside: the Helix entry is used as selected, but Arc is recommended, because an Arc entry \
              starts in the air outside the stock where it fits and never plunges into the material"
         );
-        assert!(entry_advice(AdvisedEntry::Ramp, true).starts_with("Pass starts at Inside: the Ramp entry"));
-        assert!(entry_advice(AdvisedEntry::Plunge, false).contains("the Plunge entry is used as selected"));
+        assert!(
+            entry_advice(AdvisedEntry::Ramp, true)
+                .starts_with("Pass starts at Inside: the Ramp entry")
+        );
+        assert!(
+            entry_advice(AdvisedEntry::Plunge, false)
+                .contains("the Plunge entry is used as selected")
+        );
     }
 }

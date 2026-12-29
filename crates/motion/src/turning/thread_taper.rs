@@ -42,7 +42,9 @@ pub const MIN_TAPER: f64 = 1e-6;
 #[must_use]
 pub fn refusal(taper: f64, dips_on: bool) -> Option<String> {
     if !taper.is_finite() {
-        return Some(format!("a thread taper of {taper} is not a number - give 0 for a straight thread"));
+        return Some(format!(
+            "a thread taper of {taper} is not a number - give 0 for a straight thread"
+        ));
     }
     if taper.abs() >= MAX_TAPER {
         return Some(format!(
@@ -106,7 +108,10 @@ impl Line {
         if !top.is_finite() {
             top = ref_top + g * s_hi;
         }
-        Line { g, c: top - ref_top }
+        Line {
+            g,
+            c: top - ref_top,
+        }
     }
 
     /// A tip radius `t` (laid below the straight crest) at station `s`
@@ -126,7 +131,11 @@ pub fn slope_of(f: &Frame, rec: &ThreadCycle) -> f64 {
     if rec.taper == 0.0 {
         return 0.0;
     }
-    let dir = if f.sr(rec.end).0 < f.sr(rec.start).0 { -1.0 } else { 1.0 };
+    let dir = if f.sr(rec.end).0 < f.sr(rec.start).0 {
+        -1.0
+    } else {
+        1.0
+    };
     dir * rec.taper * 0.5
 }
 

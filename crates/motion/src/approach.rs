@@ -249,7 +249,8 @@ pub struct Approach {
 }
 
 /// The note prefix of a non-centre-cutting fallback.
-pub const NOT_CENTER_CUTTING: &str = "entry: the tool is not centre-cutting and may not plunge into solid";
+pub const NOT_CENTER_CUTTING: &str =
+    "entry: the tool is not centre-cutting and may not plunge into solid";
 /// The note that refuses an operation: no legal entry arm for a tool
 /// that is not centre-cutting. Generators turn it into their error.
 pub const CENTER_CUT_REFUSAL: &str = "entry refused: the tool is not centre-cutting";
@@ -260,8 +261,7 @@ pub const CENTER_CUT_REFUSAL: &str = "entry refused: the tool is not centre-cutt
 /// never a steep chord or a plunge into solid. The text does not advise
 /// "set a ramp angle": with an angle set a pass restart with no clear ramp or
 /// helix still takes the old named plunge until #5730 lands.
-pub const RAMP_ENTRY_REFUSAL: &str =
-    "entry refused: no ramp at the default ramp angle and no helix fits; try a smaller helix radius or another entry";
+pub const RAMP_ENTRY_REFUSAL: &str = "entry refused: no ramp at the default ramp angle and no helix fits; try a smaller helix radius or another entry";
 
 /// A low return crossed an earlier feed and has no proved rapid landing.
 pub const MICROLIFT_REFUSAL: &str = "entry refused: a crossing microlift has no proved rapid landing; use another entry or pocket strategy";
@@ -273,8 +273,7 @@ pub const AIR_ENTRY_REFUSAL: &str = "entry refused: the start-side pass has no s
 /// #3884 (the maintainer's rule on #3741: an Outside pass goes down in air
 /// outside the stock, never by a helix or a ramp): a selected Arc on an
 /// Outside ring pass that has no entry in air.
-pub const OUTSIDE_AIR_REFUSAL: &str =
-    "entry refused: no air room for an Outside entry: set a stock, or choose an Inside start or a Helix, Ramp or Plunge entry";
+pub const OUTSIDE_AIR_REFUSAL: &str = "entry refused: no air room for an Outside entry: set a stock, or choose an Inside start or a Helix, Ramp or Plunge entry";
 
 /// #1449: "pre-drilled only" is on, and a descent into material has no
 /// proved hole to go down.
@@ -283,22 +282,24 @@ pub const PREDRILLED_ONLY_REFUSAL: &str = "entry refused: pre-drilled only is on
 /// #8368: a 2D Contour keep-down ring-to-ring link that lifted for stock
 /// the level above did not cut, with no column at the next ring's lead-in
 /// that the level above opened.
-pub const KEEP_DOWN_DIVE_REFUSAL: &str = "entry refused: the keep-down ring-to-ring dive has no opened column";
+pub const KEEP_DOWN_DIVE_REFUSAL: &str =
+    "entry refused: the keep-down ring-to-ring dive has no opened column";
 
 /// #8368: a 2D Contour bore-side level whose asked entry did not fit and
 /// whose stand-in axial dive finds no point (its own, nor the lead-in's
 /// start) where the level above cleared the tool disc.
-pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive has no column the level above opened";
+pub const CONTOUR_DIVE_REFUSAL: &str =
+    "entry refused: the stand-in axial dive has no column the level above opened";
 
 /// #8610: a 3-D rough's straight feed would take more than one stepdown of
 /// the stock that stands there now, no helix or ramp stands in, and the tool
 /// is not centre-cutting, so it may not go down in steps.
-pub const DEEP_PLUNGE_REFUSAL: &str = "entry refused: a straight plunge would take more than one stepdown of standing stock";
+pub const DEEP_PLUNGE_REFUSAL: &str =
+    "entry refused: a straight plunge would take more than one stepdown of standing stock";
 
 /// #9269: a vault helix over a steeper turn or a standing core needs more turns
 /// of one stepdown than one helix may take. The steep helix would cut deep.
-pub const HELIX_TURNS_REFUSAL: &str =
-    "entry refused: the helix needs too many turns; use a larger stepdown, a smaller plunge height or another entry";
+pub const HELIX_TURNS_REFUSAL: &str = "entry refused: the helix needs too many turns; use a larger stepdown, a smaller plunge height or another entry";
 
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
@@ -341,7 +342,8 @@ pub const DEFAULT_PLUNGE_HEIGHT: f64 = 2.0;
 pub const DEFAULT_APPROACH_DISTANCE: f64 = 2.0;
 
 /// The refusal of an approach distance that is negative or not finite.
-pub const APPROACH_DISTANCE_REFUSAL: &str = "the approach distance outside the stock must be zero or a positive length in mm";
+pub const APPROACH_DISTANCE_REFUSAL: &str =
+    "the approach distance outside the stock must be zero or a positive length in mm";
 
 impl Default for Approach {
     fn default() -> Self {
@@ -350,4 +352,5 @@ impl Default for Approach {
 }
 
 /// The note an over-limit entry leaves, said once.
-pub const ENGAGEMENT_NOTE: &str = "entry: a descent and the cut out of it engage the full tool diameter";
+pub const ENGAGEMENT_NOTE: &str =
+    "entry: a descent and the cut out of it engage the full tool diameter";

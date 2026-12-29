@@ -69,7 +69,9 @@ pub fn edit_state_of(world: &World, entity: &Entity) -> EditState {
         OpStatus::Failed => EditState::Failed,
         OpStatus::Stale => match unresolved_of(world, entity) {
             Some(why) => EditState::UnresolvedSelection(why),
-            None if crate::operation::boundary_ctx::rest_term::only_rest_moved(world, entity) => EditState::RerunCheck,
+            None if crate::operation::boundary_ctx::rest_term::only_rest_moved(world, entity) => {
+                EditState::RerunCheck
+            }
             None => EditState::Regenerate,
         },
     }

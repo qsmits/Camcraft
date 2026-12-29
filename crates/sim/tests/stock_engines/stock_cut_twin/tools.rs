@@ -53,9 +53,16 @@ pub(super) fn arc_slack(tool: &SdfTool, moves: &[Move]) -> f32 {
     let work = twin_work(moves, tool, &meta).expect("the work list");
     let extra = work.chords.iter().map(|c| c.extra).fold(0.0f64, f64::max);
     // the fixture's arcs are cut in pieces, each with a real margin
-    assert!(work.chords.len() > moves.len() && extra > 0.0, "{} chords, extra {extra}", work.chords.len());
+    assert!(
+        work.chords.len() > moves.len() && extra > 0.0,
+        "{} chords, extra {extra}",
+        work.chords.len()
+    );
     // a level piece's margin is its sagitta, at most the budget
-    assert!(work.chords.iter().all(|c| c.extra >= 0.0), "a negative margin");
+    assert!(
+        work.chords.iter().all(|c| c.extra >= 0.0),
+        "a negative margin"
+    );
     (2.0 * extra) as f32
 }
 
@@ -90,15 +97,31 @@ fn a_level_arc_is_cut_as_chords_within_the_sagitta_budget() {
     let m = arc_program()[0];
     let work = twin_work(&[m], &FLAT, &meta).expect("the work list");
     let budget = ARC_TWIN_SAG_CELLS * meta.cell;
-    assert!(work.chords.len() > 1, "a quarter turn of r 4 at a 0.07 mm sagitta is more than one chord");
+    assert!(
+        work.chords.len() > 1,
+        "a quarter turn of r 4 at a 0.07 mm sagitta is more than one chord"
+    );
     for c in &work.chords {
-        assert!(c.extra > 0.0 && c.extra <= budget * (1.0 + 1e-9), "margin {} over the budget {budget}", c.extra);
+        assert!(
+            c.extra > 0.0 && c.extra <= budget * (1.0 + 1e-9),
+            "margin {} over the budget {budget}",
+            c.extra
+        );
         for q in [c.a, c.b] {
             let r = (q[0] - 8.0).hypot(q[1] - 8.0);
-            assert!((r - 4.0).abs() < 1e-9 && q[2] == 5.0, "a chord end off the arc: {q:?}");
+            assert!(
+                (r - 4.0).abs() < 1e-9 && q[2] == 5.0,
+                "a chord end off the arc: {q:?}"
+            );
         }
     }
     let (first, last) = (work.chords[0].a, work.chords[work.chords.len() - 1].b);
-    assert!((first[0] - 12.0).abs() < 1e-9 && (first[1] - 8.0).abs() < 1e-9, "starts at the move's start: {first:?}");
-    assert!((last[0] - 8.0).abs() < 1e-9 && (last[1] - 12.0).abs() < 1e-9, "ends at the move's end: {last:?}");
+    assert!(
+        (first[0] - 12.0).abs() < 1e-9 && (first[1] - 8.0).abs() < 1e-9,
+        "starts at the move's start: {first:?}"
+    );
+    assert!(
+        (last[0] - 8.0).abs() < 1e-9 && (last[1] - 12.0).abs() < 1e-9,
+        "ends at the move's end: {last:?}"
+    );
 }

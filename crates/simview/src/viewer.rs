@@ -60,16 +60,26 @@ impl Model {
     pub fn new(text: &str, report: &Report) -> Self {
         let lines: Vec<String> = text.lines().map(str::to_owned).collect();
         let count = lines.len();
-        let width = lines.iter().map(|l| l.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum()).max().unwrap_or(0);
+        let width = lines
+            .iter()
+            .map(|l| l.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum())
+            .max()
+            .unwrap_or(0);
         let mut marks = BTreeMap::<usize, Mark>::new();
         for (finding, f) in report.findings().iter().enumerate() {
             let mut mark = |line: usize| {
                 if !(1..=count).contains(&line) {
                     return;
                 }
-                let m = marks.entry(line).or_insert(Mark { kind: f.kind, finding });
+                let m = marks.entry(line).or_insert(Mark {
+                    kind: f.kind,
+                    finding,
+                });
                 if rank(f.kind) > rank(m.kind) {
-                    *m = Mark { kind: f.kind, finding };
+                    *m = Mark {
+                        kind: f.kind,
+                        finding,
+                    };
                 }
             };
             match &f.lines {
@@ -81,7 +91,12 @@ impl Model {
         }
         // The check's own result line. The text report names what did not run
         // above that line; a window lists it elsewhere.
-        let verdict = report.text().lines().next_back().unwrap_or_default().replace("is named above", "is named in the list");
+        let verdict = report
+            .text()
+            .lines()
+            .next_back()
+            .unwrap_or_default()
+            .replace("is named above", "is named in the list");
         let count_of = |kind| report.findings().iter().filter(|f| f.kind == kind).count();
         Self {
             fail_count: count_of(Kind::Fail),
@@ -106,7 +121,9 @@ impl Model {
 
     #[must_use]
     pub fn playback(&self) -> Option<Result<&Playback, &str>> {
-        self.playback.as_ref().map(|p| p.as_deref().map_err(String::as_str))
+        self.playback
+            .as_ref()
+            .map(|p| p.as_deref().map_err(String::as_str))
     }
 
     pub fn playback_mut(&mut self) -> Option<&mut Playback> {
@@ -223,16 +240,23 @@ pub fn load(a: &Args) -> Result<Model, String> {
 ///
 /// # Errors
 /// As [`load`].
-pub fn load_with(a: &Args, check: impl FnOnce(&Args) -> Result<Report, String>) -> Result<Model, String> {
+pub fn load_with(
+    a: &Args,
+    check: impl FnOnce(&Args) -> Result<Report, String>,
+) -> Result<Model, String> {
     let before = std::fs::read_to_string(&a.program);
     let report = check(a)?;
-    let played = catch_unwind(AssertUnwindSafe(|| seed(a))).unwrap_or_else(|_| Err("the play seed stopped with an internal error".to_owned()));
+    let played = catch_unwind(AssertUnwindSafe(|| seed(a)))
+        .unwrap_or_else(|_| Err("the play seed stopped with an internal error".to_owned()));
     match (before, std::fs::read_to_string(&a.program)) {
         (Ok(text), Ok(after)) if text == after => {
             let mut model = Model::new(&text, &report);
             model.set_seed(played);
             Ok(model)
         }
-        _ => Err(format!("{} changed while it was checked: start the check again", a.program)),
+        _ => Err(format!(
+            "{} changed while it was checked: start the check again",
+            a.program
+        )),
     }
 }

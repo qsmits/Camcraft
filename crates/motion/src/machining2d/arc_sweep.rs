@@ -25,13 +25,7 @@ pub(super) const ARC_MICRO_BACKSTEP: f64 = 5e-6;
 /// `min(ARC_MICRO_BACKSTEP, tol * 1e-2)` in both chord length and cumulative
 /// retreat behind the furthest forward angle reached) is subtracted from the
 /// net sweep instead of splitting the arc on last-bit platform differences.
-pub(super) fn checked_sweep(
-    run: &[Point2],
-    c: Point2,
-    r: f64,
-    ccw: bool,
-    tol: f64,
-) -> Option<f64> {
+pub(super) fn checked_sweep(run: &[Point2], c: Point2, r: f64, ccw: bool, tol: f64) -> Option<f64> {
     let sag_bound = 1.0 - tol / r;
     let micro_back = ARC_MICRO_BACKSTEP.min(tol * 1e-2);
     let mut total = 0.0;

@@ -68,7 +68,11 @@ impl Path {
 
 #[test]
 fn a_path_in_air_reads_nothing() {
-    let p = Path::at(-30.0, -15.0).plunge().feed(-30.0, 15.0, Z).feed(30.0, 15.0, Z).path;
+    let p = Path::at(-30.0, -15.0)
+        .plunge()
+        .feed(-30.0, 15.0, Z)
+        .feed(30.0, 15.0, Z)
+        .path;
     let r = measure(&p, &spec()).expect("measure");
     assert_eq!(
         r.row(),
@@ -124,7 +128,11 @@ fn a_crossing_feed_is_read_with_its_place() {
 fn a_feed_out_of_the_reach_is_read() {
     let mut s = spec();
     s.reach = Some(rect(-50.0, -20.0, -26.0, 20.0));
-    let p = Path::at(-30.0, -15.0).plunge().feed(-30.0, 15.0, Z).feed(-22.0, 15.0, Z).path;
+    let p = Path::at(-30.0, -15.0)
+        .plunge()
+        .feed(-30.0, 15.0, Z)
+        .feed(-22.0, 15.0, Z)
+        .path;
     let r = measure(&p, &s).expect("measure");
     assert_eq!(r.leaves.count, 1);
     assert!(r.leaves.places[0].x > -26.0);
@@ -132,7 +140,12 @@ fn a_feed_out_of_the_reach_is_read() {
 
 #[test]
 fn an_entry_in_air_and_one_into_solid() {
-    let p = Path::at(-30.0, 0.0).plunge().lift().rapid(0.0, 0.0, UP).plunge().path;
+    let p = Path::at(-30.0, 0.0)
+        .plunge()
+        .lift()
+        .rapid(0.0, 0.0, UP)
+        .plunge()
+        .path;
     let r = measure(&p, &spec()).expect("measure");
     let starts: Vec<_> = r.entries.iter().map(|e| (e.kind, e.start)).collect();
     assert_eq!(
@@ -148,7 +161,10 @@ fn an_entry_in_air_and_one_into_solid() {
 
 #[test]
 fn a_ramp_and_a_helix_into_solid_are_not_plunges() {
-    let mut p = Path::at(-10.0, 0.0).rapid(-10.0, 0.0, 0.5).feed(-4.0, 0.0, Z).lift();
+    let mut p = Path::at(-10.0, 0.0)
+        .rapid(-10.0, 0.0, 0.5)
+        .feed(-4.0, 0.0, Z)
+        .lift();
     p = p.rapid(10.0, 0.0, 0.5);
     let helix = Move {
         arc: Some(ArcMove {
@@ -196,9 +212,16 @@ fn a_full_width_slot_reads_180_degrees() {
     let at = r.full_width.places[0];
     // The first place: the centre on the stock edge, where the whole
     // front half of the rim meets the stock.
-    assert!((-20.0..20.0).contains(&at.x), "the place is in the stock: {at:?}");
+    assert!(
+        (-20.0..20.0).contains(&at.x),
+        "the place is in the stock: {at:?}"
+    );
     assert_eq!(r.breaks(false), "L6");
-    assert_eq!(r.breaks(true), "-", "a named slot cuts at full width by plan");
+    assert_eq!(
+        r.breaks(true),
+        "-",
+        "a named slot cuts at full width by plan"
+    );
 }
 
 #[test]
@@ -213,8 +236,12 @@ fn a_side_cut_reads_its_engagement() {
 
 #[test]
 fn fallback_notes_are_told_from_other_notes() {
-    assert!(is_fallback("entry: an axial dive on the floor instead of the helix"));
-    assert!(!is_fallback("link: the tool lifted to the clearance plane 2 time(s) instead of x"));
+    assert!(is_fallback(
+        "entry: an axial dive on the floor instead of the helix"
+    ));
+    assert!(!is_fallback(
+        "link: the tool lifted to the clearance plane 2 time(s) instead of x"
+    ));
     assert!(!is_fallback("pass start: Outside"));
 }
 
@@ -260,17 +287,31 @@ fn a_helix_posted_as_chords_reads_as_a_helix_and_a_ramp_as_a_ramp() {
     let r = measure(&chord_descent(8.0, 2.0, 24, 1.0), &s).expect("measure");
     let kinds: Vec<_> = r.entries.iter().map(|e| (e.kind, e.start)).collect();
     assert_eq!(kinds, vec![(EntryKind::Helix, EntryStart::Solid)]);
-    assert_eq!((r.substituted(), r.breaks(false).as_str()), (0, "-"), "an asked helix posted as chords is no substitute");
+    assert_eq!(
+        (r.substituted(), r.breaks(false).as_str()),
+        (0, "-"),
+        "an asked helix posted as chords is no substitute"
+    );
     // A ramp that goes back and forth on a line is a ramp: it breaks L4
     // with no fallback note.
-    let ramp = Path::at(-10.0, 0.0).rapid(-10.0, 0.0, 0.5).go(MoveKind::Plunge, -4.0, 0.0, -0.25).go(MoveKind::Plunge, -10.0, 0.0, Z).path;
+    let ramp = Path::at(-10.0, 0.0)
+        .rapid(-10.0, 0.0, 0.5)
+        .go(MoveKind::Plunge, -4.0, 0.0, -0.25)
+        .go(MoveKind::Plunge, -10.0, 0.0, Z)
+        .path;
     let r = measure(&ramp, &s).expect("measure");
-    assert_eq!(r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), vec![EntryKind::Ramp]);
+    assert_eq!(
+        r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+        vec![EntryKind::Ramp]
+    );
     assert_eq!(r.substituted(), 1);
     // A ramp along a circular wall wider than the tool (radius 6 against
     // the tool radius 2) is a ramp, not a helix.
     let r = measure(&chord_descent(6.0, 6.0, 12, 0.25), &s).expect("measure");
-    assert_eq!(r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), vec![EntryKind::Ramp]);
+    assert_eq!(
+        r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+        vec![EntryKind::Ramp]
+    );
     assert_eq!(r.substituted(), 1);
 }
 
@@ -278,22 +319,53 @@ fn a_helix_posted_as_chords_reads_as_a_helix_and_a_ramp_as_a_ramp() {
 fn a_chord_helix_is_read_at_each_close_and_only_from_a_ramp_on_one_circle() {
     let mut s = spec();
     s.asked_entry = Some(EntryKind::Helix);
-    let kinds = |path: &Toolpath| measure(path, &s).expect("measure").entries.iter().map(|e| e.kind).collect::<Vec<_>>();
+    let kinds = |path: &Toolpath| {
+        measure(path, &s)
+            .expect("measure")
+            .entries
+            .iter()
+            .map(|e| e.kind)
+            .collect::<Vec<_>>()
+    };
     // A chord helix followed by a cut at the level closes in the walk,
     // not at its end: it is a helix there too.
-    assert_eq!(kinds(&chord_path(MoveKind::Plunge, 8.0, 2.0, 24, 1.0).feed(0.0, 0.0, Z).path), vec![EntryKind::Helix]);
+    assert_eq!(
+        kinds(
+            &chord_path(MoveKind::Plunge, 8.0, 2.0, 24, 1.0)
+                .feed(0.0, 0.0, Z)
+                .path
+        ),
+        vec![EntryKind::Helix]
+    );
     // A ring whose three spanning points lie on a circle of radius 2, but
     // whose fourth point lies off it, is not one circle: a ramp.
-    let ring = Path::at(10.0, 0.0).rapid(10.0, 0.0, 0.5).go(MoveKind::Plunge, 8.0, 2.0, 0.0).go(MoveKind::Plunge, 6.0, 0.0, -0.4);
-    assert_eq!(kinds(&ring.go(MoveKind::Plunge, 8.0, -1.0, -0.7).go(MoveKind::Plunge, 10.0, 0.0, Z).path), vec![EntryKind::Ramp]);
+    let ring = Path::at(10.0, 0.0)
+        .rapid(10.0, 0.0, 0.5)
+        .go(MoveKind::Plunge, 8.0, 2.0, 0.0)
+        .go(MoveKind::Plunge, 6.0, 0.0, -0.4);
+    assert_eq!(
+        kinds(
+            &ring
+                .go(MoveKind::Plunge, 8.0, -1.0, -0.7)
+                .go(MoveKind::Plunge, 10.0, 0.0, Z)
+                .path
+        ),
+        vec![EntryKind::Ramp]
+    );
     // A rapid descent on a small circle stays a rapid: only a ramp is read
     // as a chord helix.
-    assert_eq!(kinds(&chord_path(MoveKind::Rapid, 8.0, 2.0, 24, 1.0).path), vec![EntryKind::Rapid]);
+    assert_eq!(
+        kinds(&chord_path(MoveKind::Rapid, 8.0, 2.0, 24, 1.0).path),
+        vec![EntryKind::Rapid]
+    );
 }
 
 /// `x` moved by `k` ulps (up or down), for a finite `x >= 0`.
 fn ulps(x: f64, k: i64) -> f64 {
-    let bits = i64::try_from(x.to_bits()).unwrap_or(0).saturating_add(k).max(0);
+    let bits = i64::try_from(x.to_bits())
+        .unwrap_or(0)
+        .saturating_add(k)
+        .max(0);
     f64::from_bits(u64::try_from(bits).unwrap_or(0))
 }
 
@@ -319,7 +391,11 @@ fn the_over_count_is_the_same_when_the_load_moves_by_a_few_ulps() {
             let deg = angle(ae, r);
             assert_eq!(deg, exact, "n {n}: ae {ae:e} reads {deg}, not {exact}");
             for limit in [0.0, 30.0, 45.0, 60.0, 90.0, 120.0] {
-                assert_eq!(is_over(deg, limit), exact > limit + 2.5 + LIMIT_TOL_DEG, "n {n} limit {limit}");
+                assert_eq!(
+                    is_over(deg, limit),
+                    exact > limit + 2.5 + LIMIT_TOL_DEG,
+                    "n {n} limit {limit}"
+                );
                 // The old compare on the raw angle: it flips at the cap.
                 let raw = (1.0 - ae / r).clamp(-1.0, 1.0).acos().to_degrees();
                 if (raw > limit + 2.5) != (exact > limit + 2.5) {
@@ -330,7 +406,10 @@ fn the_over_count_is_the_same_when_the_load_moves_by_a_few_ulps() {
         // An angle moved by a nano-degree at the cap is at the cap.
         for limit in [45.0, 90.0] {
             let cap = limit + 2.5;
-            assert!(!is_over(cap + 1e-9, limit) && !is_over(cap - 1e-9, limit), "limit {limit}");
+            assert!(
+                !is_over(cap + 1e-9, limit) && !is_over(cap - 1e-9, limit),
+                "limit {limit}"
+            );
             assert!(is_over(cap + 2.5, limit), "limit {limit}");
         }
     }
@@ -347,8 +426,14 @@ fn the_walk_decides_over_on_the_snapped_angle() {
     let limit = 72.499_998_999_999_99;
     for k in 1..=4 {
         let raw = ulps(75.0, -k);
-        assert!(!is_over(raw, limit), "k {k}: the case must split raw from snapped");
-        assert!(is_over_raw(raw, limit), "k {k}: raw {raw} snaps to 75, over {limit}");
+        assert!(
+            !is_over(raw, limit),
+            "k {k}: the case must split raw from snapped"
+        );
+        assert!(
+            is_over_raw(raw, limit),
+            "k {k}: raw {raw} snaps to 75, over {limit}"
+        );
     }
     // Far from the cap the snap still decides: 74 snaps to 75, 73.6 to 72.5.
     assert!(is_over_raw(74.0, 72.0) && !is_over(74.0, 72.0));
@@ -374,7 +459,11 @@ fn the_walk_decides_over_on_the_snapped_angle() {
             s.limit_deg = limit;
             let r = measure(&p, &s).expect("measure");
             let want = is_over_raw(worst, limit);
-            assert_eq!(r.over.count, usize::from(want), "y {y}: worst {worst} limit {limit}");
+            assert_eq!(
+                r.over.count,
+                usize::from(want),
+                "y {y}: worst {worst} limit {limit}"
+            );
             if want != is_over(worst, limit) {
                 splits += 1;
             }

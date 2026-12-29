@@ -35,10 +35,14 @@ use super::adaptive::{Spine, medial_spine, widest_point};
 pub(super) use super::adaptive_troch_check::confined;
 use super::adaptive_troch_check::{cleanup_engagement_note, plan_cleanup_checked};
 use super::adaptive_troch_clean::{cleanup_peck_count, emit_cleanup};
-use super::adaptive_troch_lanes::{clearance, narrow_err, plan_all_lanes, rest_share, straightened, trochoid_params};
+use super::adaptive_troch_lanes::{
+    clearance, narrow_err, plan_all_lanes, rest_share, straightened, trochoid_params,
+};
 use super::face::GenError;
 use super::pocket::{PocketParams, PocketStrategy};
-use super::trochoid_slot::{DEFAULT_MAX_ENGAGEMENT, MIN_BAND_PER_D, TrochoidReturn, emit_level, plan_lane};
+use super::trochoid_slot::{
+    DEFAULT_MAX_ENGAGEMENT, MIN_BAND_PER_D, TrochoidReturn, emit_level, plan_lane,
+};
 
 /// The name every refusal and note of the method starts with.
 const WHO: &str = "2D Adaptive (Trochoidal)";
@@ -82,7 +86,12 @@ pub struct AdaptiveTrochParams {
 
 impl Default for AdaptiveTrochParams {
     fn default() -> Self {
-        Self { max_engagement: DEFAULT_MAX_ENGAGEMENT, ret: None, return_feed: None, loop_width: None }
+        Self {
+            max_engagement: DEFAULT_MAX_ENGAGEMENT,
+            ret: None,
+            return_feed: None,
+            loop_width: None,
+        }
     }
 }
 
@@ -130,7 +139,11 @@ pub fn adaptive_trochoidal(region: &Region, p: &PocketParams) -> Result<Toolpath
 
 /// 2D Adaptive's trochoidal planner with explicit engagement, return,
 /// return-feed, and loop-width controls (#1588).
-pub fn adaptive_trochoidal_with(region: &Region, p: &PocketParams, t: &AdaptiveTrochParams) -> Result<Toolpath, GenError> {
+pub fn adaptive_trochoidal_with(
+    region: &Region,
+    p: &PocketParams,
+    t: &AdaptiveTrochParams,
+) -> Result<Toolpath, GenError> {
     trochoidal_inside(region, p, t, None)
 }
 
@@ -145,7 +158,10 @@ pub(super) fn trochoidal_inside(
     keepout: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
     // The Adaptive doors (finite numbers, the load in (0, 50] % of D).
-    let p = &PocketParams { strategy: PocketStrategy::Adaptive, ..*p };
+    let p = &PocketParams {
+        strategy: PocketStrategy::Adaptive,
+        ..*p
+    };
     p.validate()?;
     t.validate()?;
     if p.optimal_load < 0.04 {
@@ -169,15 +185,30 @@ pub(super) fn trochoidal_inside(
         _ => center,
     };
     if center.is_empty() {
-        return Err(GenError::Invalid(format!("{WHO}: no cutter position stays clear of the protected items")));
+        return Err(GenError::Invalid(format!(
+            "{WHO}: no cutter position stays clear of the protected items"
+        )));
     }
     let planned = plan_all_lanes(region, &center, p, t)?;
-    let reach = if p.stock_to_leave > 0.0 { region.offset(-p.stock_to_leave)? } else { region.clone() };
-    let clean =
-        plan_cleanup_checked(region, &center, &reach, &planned.layouts, &planned.used_center, &planned.cleared, p, t)?;
+    let reach = if p.stock_to_leave > 0.0 {
+        region.offset(-p.stock_to_leave)?
+    } else {
+        region.clone()
+    };
+    let clean = plan_cleanup_checked(
+        region,
+        &center,
+        &reach,
+        &planned.layouts,
+        &planned.used_center,
+        &planned.cleared,
+        p,
+        t,
+    )?;
     let final_cleared = clean.cleared;
 
-    let zs = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach,p.bottom_z, p.stepdown)?;
+    let zs =
+        super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let hop = p.retract_z.unwrap_or(p.clearance_z);
     let p3 = |q: Point2, z: f64| Point3::new(lattice(q.x), lattice(q.y), lattice(z));
     let first_entry = planned.layouts[0].entry;
@@ -186,7 +217,9 @@ pub(super) fn trochoidal_inside(
     // #1559: over stock carried above the top of the cut, the first
     // level's entry starts at its plunge height and feeds down.
     let mut above = p.links.approach.entry_top(p.top_z);
-    if !clean.chains.is_empty() && let Some(&z0) = zs.first() {
+    if !clean.chains.is_empty()
+        && let Some(&z0) = zs.first()
+    {
         cleanup_peck_count(above, z0, p.stepdown).map_err(renamed)?;
     }
     crate::progress::expect(zs.len().saturating_mul(planned.layouts.len())); // #6956: one step per layout of each level
@@ -200,15 +233,23 @@ pub(super) fn trochoidal_inside(
                 }
                 bld.push(MoveKind::Rapid, p3(lay.entry, hop), None);
             }
-            let from = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT).min(hop).max(above);
+            let from = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT)
+                .min(hop)
+                .max(above);
             bld.push(MoveKind::Rapid, p3(lay.entry, from), None);
-            emit_level(&mut bld, &lay.lay, &lay.tp, z, from, true, lay.open).map_err(|e| renamed(e).with_ghost_moves(bld.moves()))?;
+            emit_level(&mut bld, &lay.lay, &lay.tp, z, from, true, lay.open)
+                .map_err(|e| renamed(e).with_ghost_moves(bld.moves()))?;
         }
-        emit_cleanup(&mut bld, &clean.chains, p, z, above, hop).map_err(|e| renamed(e).with_ghost_moves(bld.moves()))?;
+        emit_cleanup(&mut bld, &clean.chains, p, z, above, hop)
+            .map_err(|e| renamed(e).with_ghost_moves(bld.moves()))?;
         above = z;
     }
     let at = bld.at();
-    bld.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
+    bld.push(
+        MoveKind::Rapid,
+        Point3::new(at.x, at.y, p.clearance_z),
+        None,
+    );
 
     let mut total_loops = 0usize;
     let mut max_deg = 0.0_f64;
@@ -232,7 +273,10 @@ pub(super) fn trochoidal_inside(
         ));
     }
     if !clean.chains.is_empty() {
-        bld.note(format!("{WHO}: {} corner/wall clean-up pass(es) emitted", clean.chains.len()));
+        bld.note(format!(
+            "{WHO}: {} corner/wall clean-up pass(es) emitted",
+            clean.chains.len()
+        ));
     }
     if clean.step_reduced {
         bld.note(format!(
@@ -262,10 +306,11 @@ pub(super) fn trochoidal_inside(
     // clean-up check above only steps the peel down first).
     if t.max_engagement != DEFAULT_MAX_ENGAGEMENT {
         let spec = crate::quality::QualitySpec::new(p.tool_diameter);
-        let mut stock = crate::quality::stock_for(region, p.top_z, p.bottom_z, p.tool_diameter, &spec)
+        let mut stock =
+            crate::quality::stock_for(region, p.top_z, p.bottom_z, p.tool_diameter, &spec)
+                .map_err(|e| GenError::Invalid(format!("{WHO}: measuring stock: {e}")))?;
+        let quality = crate::quality::measure(&path, &mut stock, &spec)
             .map_err(|e| GenError::Invalid(format!("{WHO}: measuring stock: {e}")))?;
-        let quality =
-            crate::quality::measure(&path, &mut stock, &spec).map_err(|e| GenError::Invalid(format!("{WHO}: measuring stock: {e}")))?;
         if quality.max_deg > t.max_engagement {
             return Err(GenError::Invalid(format!(
                 "{WHO}: cleanup and lanes exceed the {:.1} deg engagement limit (measured {:.1} deg)",
@@ -279,19 +324,33 @@ pub(super) fn trochoidal_inside(
 /// Final production checks apply to lanes and cleanup together.
 fn check_path(path: &Toolpath, center: &Region) -> Result<(), GenError> {
     if !path.all_finite() {
-        return Err(GenError::Invalid(format!("{WHO}: path left the finite horizon")));
+        return Err(GenError::Invalid(format!(
+            "{WHO}: path left the finite horizon"
+        )));
     }
     if let Some(at) = confined(path, center)? {
         return Err(GenError::invalid_at(
-            format!("{WHO}: a move at ({:.3}, {:.3}) would leave the region - nothing is cut", at.x, at.y),
+            format!(
+                "{WHO}: a move at ({:.3}, {:.3}) would leave the region - nothing is cut",
+                at.x, at.y
+            ),
             at,
         )
         .with_ghost(path));
     }
-    if let Some([i, j]) = crate::verify::crossed_pairs(path, super::ARC_FIT_TOL).first().copied() {
-        let at = path.moves.get(i).map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
+    if let Some([i, j]) = crate::verify::crossed_pairs(path, super::ARC_FIT_TOL)
+        .first()
+        .copied()
+    {
+        let at = path
+            .moves
+            .get(i)
+            .map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
         return Err(GenError::invalid_at(
-            format!("{WHO}: the loops would cross themselves (moves {i} and {j}, near ({:.3}, {:.3}))", at.x, at.y),
+            format!(
+                "{WHO}: the loops would cross themselves (moves {i} and {j}, near ({:.3}, {:.3}))",
+                at.x, at.y
+            ),
             at,
         )
         .with_ghost(path));
@@ -302,10 +361,16 @@ fn check_path(path: &Toolpath, center: &Region) -> Result<(), GenError> {
 /// The lane of `center`: its straightened medial line and the loop
 /// band's half-width, kept for targeted tests of `cut_lane`.
 #[cfg_attr(not(test), allow(dead_code))]
-fn lane(region: &Region, center: &Region, p: &PocketParams) -> Result<(Vec<Point2>, f64), GenError> {
+fn lane(
+    region: &Region,
+    center: &Region,
+    p: &PocketParams,
+) -> Result<(Vec<Point2>, f64), GenError> {
     let (d, r) = (p.tool_diameter, 0.5 * p.tool_diameter);
     let other = |why: &str| {
-        GenError::Invalid(format!("{WHO}: {why} - the trochoidal method loops along one channel; use the Spiral method for this region"))
+        GenError::Invalid(format!(
+            "{WHO}: {why} - the trochoidal method loops along one channel; use the Spiral method for this region"
+        ))
     };
     let Some((_, widest)) = widest_point(center) else {
         return Err(narrow_err(0.0, p));
@@ -320,7 +385,11 @@ fn lane(region: &Region, center: &Region, p: &PocketParams) -> Result<(Vec<Point
     };
     let chain = straightened(&pts, SPINE_TOL * half);
     let b = clearance(center, &chain) - WALL_MARGIN;
-    let reach = if p.stock_to_leave > 0.0 { region.offset(-p.stock_to_leave)? } else { region.clone() };
+    let reach = if p.stock_to_leave > 0.0 {
+        region.offset(-p.stock_to_leave)?
+    } else {
+        region.clone()
+    };
     let swept = Region::sweep(std::slice::from_ref(&chain), r + b)?;
     let rest = rest_share(&reach, &swept);
     if rest > REST_MAX {
@@ -336,13 +405,22 @@ fn lane(region: &Region, center: &Region, p: &PocketParams) -> Result<(Vec<Point
 /// The lane cut: loops of band half-width `b` along `chain`, planned by
 /// the measured-engagement ladder, then held to `center` move by move.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn cut_lane(center: &Region, chain: &[Point2], b: f64, p: &PocketParams, t: &AdaptiveTrochParams) -> Result<Toolpath, GenError> {
+pub(super) fn cut_lane(
+    center: &Region,
+    chain: &[Point2],
+    b: f64,
+    p: &PocketParams,
+    t: &AdaptiveTrochParams,
+) -> Result<Toolpath, GenError> {
     let r = 0.5 * p.tool_diameter;
     let tp = trochoid_params(b, p, t);
     let mut path = plan_lane(chain, &tp, true).map_err(renamed)?.path;
     if let Some(at) = confined(&path, center)? {
         return Err(GenError::invalid_at(
-            format!("{WHO}: a loop at ({:.3}, {:.3}) would leave the region - nothing is cut", at.x, at.y),
+            format!(
+                "{WHO}: a loop at ({:.3}, {:.3}) would leave the region - nothing is cut",
+                at.x, at.y
+            ),
             at,
         )
         .with_ghost(&path));
@@ -374,8 +452,15 @@ fn rename(msg: &str) -> String {
 pub(super) fn renamed(e: GenError) -> GenError {
     match e {
         GenError::Invalid(msg) => GenError::Invalid(rename(&msg)),
-        GenError::At { msg, at } => GenError::At { msg: rename(&msg), at },
-        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: rename(&msg), at, ghost },
+        GenError::At { msg, at } => GenError::At {
+            msg: rename(&msg),
+            at,
+        },
+        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted {
+            msg: rename(&msg),
+            at,
+            ghost,
+        },
         other => other,
     }
 }

@@ -89,13 +89,22 @@ pub enum Unmeasured {
 
 /// Measures every triangle of `plan` (see [`Deviation`]), adaptively tightening
 /// between-sample continuous bounds up to `N = 32`.
-pub fn measure(plan: &TessPlan, record: &brep::Brep, stop: &CancelToken) -> Result<Deviation, Unmeasured> {
+pub fn measure(
+    plan: &TessPlan,
+    record: &brep::Brep,
+    stop: &CancelToken,
+) -> Result<Deviation, Unmeasured> {
     measure_inner(plan, record, None, None, stop)
 }
 
 /// Measures every triangle of `plan`, refining sub-triangles only where needed
 /// to decide whether the continuous deviation stays within `tol_mm`.
-pub fn measure_within(plan: &TessPlan, record: &brep::Brep, tol_mm: f64, stop: &CancelToken) -> Result<Deviation, Unmeasured> {
+pub fn measure_within(
+    plan: &TessPlan,
+    record: &brep::Brep,
+    tol_mm: f64,
+    stop: &CancelToken,
+) -> Result<Deviation, Unmeasured> {
     measure_inner(plan, record, Some(tol_mm), None, stop)
 }
 
@@ -132,11 +141,32 @@ impl ProbeStop {
 /// a partial one: `largest()` is a lower bound of the full figure, and
 /// every judged test on it gives the full sweep's side. A sweep that never
 /// stops is byte-identical to [`measure_within`].
-pub fn measure_probe(plan: &TessPlan, record: &brep::Brep, tol_mm: f64, snap_mm: f64, stop: &CancelToken) -> Result<Deviation, Unmeasured> {
-    measure_inner(plan, record, Some(tol_mm), Some(ProbeStop { tol: tol_mm, snap: snap_mm }), stop)
+pub fn measure_probe(
+    plan: &TessPlan,
+    record: &brep::Brep,
+    tol_mm: f64,
+    snap_mm: f64,
+    stop: &CancelToken,
+) -> Result<Deviation, Unmeasured> {
+    measure_inner(
+        plan,
+        record,
+        Some(tol_mm),
+        Some(ProbeStop {
+            tol: tol_mm,
+            snap: snap_mm,
+        }),
+        stop,
+    )
 }
 
-fn measure_inner(plan: &TessPlan, record: &brep::Brep, tol_mm: Option<f64>, probe: Option<ProbeStop>, stop: &CancelToken) -> Result<Deviation, Unmeasured> {
+fn measure_inner(
+    plan: &TessPlan,
+    record: &brep::Brep,
+    tol_mm: Option<f64>,
+    probe: Option<ProbeStop>,
+    stop: &CancelToken,
+) -> Result<Deviation, Unmeasured> {
     // The sweep is parallel over faces (#4200). The refinement budget is
     // the serial cap, one shared atomic: a split reserves 3 samples from
     // it. As long as the plan's total refinement demand is under
@@ -188,7 +218,15 @@ fn measure_inner(plan: &TessPlan, record: &brep::Brep, tol_mm: Option<f64>, prob
         if stopped {
             over.store(true, Ordering::Relaxed);
         }
-        Ok(Some(FaceOut { face: f.face, p, a, r, g, n, analytic: has_analytic }))
+        Ok(Some(FaceOut {
+            face: f.face,
+            p,
+            a,
+            r,
+            g,
+            n,
+            analytic: has_analytic,
+        }))
     };
     // The faces' findings, one slot per face in plan order (the parallel
     // collect keeps plan order).
@@ -198,7 +236,12 @@ fn measure_inner(plan: &TessPlan, record: &brep::Brep, tol_mm: Option<f64>, prob
             .map(&one)
             .collect::<Vec<Result<Option<FaceOut>, Unmeasured>>>()
     };
-    let serial = || plan.faces.iter().map(&one).collect::<Vec<Result<Option<FaceOut>, Unmeasured>>>();
+    let serial = || {
+        plan.faces
+            .iter()
+            .map(&one)
+            .collect::<Vec<Result<Option<FaceOut>, Unmeasured>>>()
+    };
     let results = if plan.faces.len() > 1 {
         match sweep_pool() {
             Some(pool) => pool.install(run),

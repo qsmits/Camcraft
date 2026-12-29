@@ -15,7 +15,10 @@ use camcraft_pathkernel::order::{OrderChoice, OrderPlanner, OrderedSet, StartSid
 use camcraft_pathkernel::region::{KernelRegion, MaterialSide};
 use camcraft_pathkernel::{Refusal, Region, Verdict};
 
-use super::kit::{Law, LawVerdict, MATCH_TOL, Measure, assert_broken, assert_held, dist, judge, planar, rebuild, seq_gap};
+use super::kit::{
+    Law, LawVerdict, MATCH_TOL, Measure, assert_broken, assert_held, dist, judge, planar, rebuild,
+    seq_gap,
+};
 use super::standins::{RingGuide, SideOrder, order_curves, resolve, rings_choice, square_region};
 
 /// The compile-level half: a region stage is a function of the material
@@ -28,8 +31,15 @@ fn sym_diff(a: &Region, b: &Region) -> f64 {
     one(a, b) + one(b, a)
 }
 
-fn ordered(o: &dyn OrderPlanner, g: &GuideSet, r: &KernelRegion, oc: &OrderChoice) -> Option<OrderedSet> {
-    o.order(g.clone(), r, oc, None).ok().and_then(|v| v.out().cloned())
+fn ordered(
+    o: &dyn OrderPlanner,
+    g: &GuideSet,
+    r: &KernelRegion,
+    oc: &OrderChoice,
+) -> Option<OrderedSet> {
+    o.order(g.clone(), r, oc, None)
+        .ok()
+        .and_then(|v| v.out().cloned())
 }
 
 /// L2 over the region stage `region` and the order stage `order` on the
@@ -47,26 +57,49 @@ pub fn check_l2(
             (Ok(pa), Ok(pb)) => {
                 let d = sym_diff(pa.center(), pb.center());
                 let same = usize::from(d <= MATCH_TOL);
-                m.push(Measure::count(same, format!("region: Inside and Outside centres differ by {d:.4} mm2"), None));
+                m.push(Measure::count(
+                    same,
+                    format!("region: Inside and Outside centres differ by {d:.4} mm2"),
+                    None,
+                ));
             }
             (Err(e), _) | (_, Err(e)) => m.push(Measure::refusal("region: a centre", &e)),
         },
         (Err(e), Err(_)) => m.push(Measure::refusal("region: both material sides", e)),
         (Err(e), Ok(_)) | (Ok(_), Err(e)) => {
             let side = if inside.is_err() { "Inside" } else { "Outside" };
-            m.push(Measure::new(f64::INFINITY, 0.0, format!("region: the {side} side refused ({})", e.reason()), None));
+            m.push(Measure::new(
+                f64::INFINITY,
+                0.0,
+                format!("region: the {side} side refused ({})", e.reason()),
+                None,
+            ));
         }
     }
     let flipped = inside.as_ref().map_err(Clone::clone).and_then(|i| {
         let p = planar(i)?;
-        rebuild(p, MaterialSide::Outside, p.center().clone(), p.part_walls().to_vec()).map(|f| (i, f))
+        rebuild(
+            p,
+            MaterialSide::Outside,
+            p.center().clone(),
+            p.part_walls().to_vec(),
+        )
+        .map(|f| (i, f))
     });
     let (inside, flipped) = match &flipped {
         Ok((i, f)) => (*i, f),
         // The Inside region was given, and the kit cannot flip its side:
         // the order leg is not read, so the law is broken, not skipped.
         Err(e) if inside.is_ok() => {
-            m.push(Measure::new(f64::INFINITY, 0.0, format!("order: the kit cannot flip the material side ({})", e.reason()), None));
+            m.push(Measure::new(
+                f64::INFINITY,
+                0.0,
+                format!(
+                    "order: the kit cannot flip the material side ({})",
+                    e.reason()
+                ),
+                None,
+            ));
             return judge(Law::L2, m);
         }
         Err(e) => {
@@ -75,16 +108,33 @@ pub fn check_l2(
         }
     };
     for side in [StartSide::Auto, StartSide::Inside, StartSide::Outside] {
-        let oc = OrderChoice { start: side, direction: choice.direction };
+        let oc = OrderChoice {
+            start: side,
+            direction: choice.direction,
+        };
         let place = format!("order, start side {side:?}: the material side changed");
-        match (ordered(order, guide, inside, &oc), ordered(order, guide, flipped, &oc)) {
+        match (
+            ordered(order, guide, inside, &oc),
+            ordered(order, guide, flipped, &oc),
+        ) {
             (Some(a), Some(b)) => {
-                let (x, y): (Vec<_>, Vec<_>) = (a.curves().iter().collect(), b.curves().iter().collect());
+                let (x, y): (Vec<_>, Vec<_>) =
+                    (a.curves().iter().collect(), b.curves().iter().collect());
                 let (g, at) = seq_gap(&x, &y);
-                m.push(Measure::new(g.max(dist(a.start(), b.start())), MATCH_TOL, format!("{place} {at}"), Some(a.start())));
+                m.push(Measure::new(
+                    g.max(dist(a.start(), b.start())),
+                    MATCH_TOL,
+                    format!("{place} {at}"),
+                    Some(a.start()),
+                ));
             }
             (None, None) => m.push(Measure::unread(place, "the order stage refused both times")),
-            _ => m.push(Measure::new(f64::INFINITY, MATCH_TOL, format!("{place}: refused one time"), None)),
+            _ => m.push(Measure::new(
+                f64::INFINITY,
+                MATCH_TOL,
+                format!("{place}: refused one time"),
+                None,
+            )),
         }
     }
     judge(Law::L2, m)
@@ -99,35 +149,68 @@ fn blind_region(_m: MaterialSide) -> Result<KernelRegion, Refusal> {
 struct MaterialOrder;
 
 impl OrderPlanner for MaterialOrder {
-    fn order(&self, g: GuideSet, r: &KernelRegion, o: &OrderChoice, _s: Option<&Region>) -> Result<Verdict<OrderedSet>, Refusal> {
+    fn order(
+        &self,
+        g: GuideSet,
+        r: &KernelRegion,
+        o: &OrderChoice,
+        _s: Option<&Region>,
+    ) -> Result<Verdict<OrderedSet>, Refusal> {
         let side = match planar(r)?.material() {
             MaterialSide::Outside => StartSide::Outside,
             MaterialSide::Inside => resolve(o.start),
         };
-        Ok(Verdict::done(order_curves(&g, g.curves().to_vec(), side, o.direction)?))
+        Ok(Verdict::done(order_curves(
+            &g,
+            g.curves().to_vec(),
+            side,
+            o.direction,
+        )?))
     }
 }
 
 fn guide() -> GuideSet {
     use camcraft_pathkernel::guide::GuidePlanner;
     let r = square_region(MaterialSide::Inside).unwrap();
-    RingGuide { extra: 0.0 }.guide(&r, &rings_choice().unwrap(), 1e-3).unwrap().out().unwrap().clone()
+    RingGuide { extra: 0.0 }
+        .guide(&r, &rings_choice().unwrap(), 1e-3)
+        .unwrap()
+        .out()
+        .unwrap()
+        .clone()
 }
 
 #[test]
 fn l2_holds_for_a_region_and_an_order_that_keep_the_sides_apart() {
-    assert_held(&check_l2(square_region, &SideOrder, &guide(), OrderChoice::default()));
+    assert_held(&check_l2(
+        square_region,
+        &SideOrder,
+        &guide(),
+        OrderChoice::default(),
+    ));
 }
 
 #[test]
 fn l2_breaks_for_a_region_that_ignores_the_material_side() {
-    assert_broken(&check_l2(blind_region, &SideOrder, &guide(), OrderChoice::default()), Law::L2, "region: Inside and Outside");
+    assert_broken(
+        &check_l2(blind_region, &SideOrder, &guide(), OrderChoice::default()),
+        Law::L2,
+        "region: Inside and Outside",
+    );
 }
 
 #[test]
 fn l2_breaks_for_an_order_that_reads_the_material_side() {
-    let v = check_l2(square_region, &MaterialOrder, &guide(), OrderChoice::default());
+    let v = check_l2(
+        square_region,
+        &MaterialOrder,
+        &guide(),
+        OrderChoice::default(),
+    );
     assert_broken(&v, Law::L2, "order, start side");
-    assert!(!v.worst.place.contains("Outside"), "the Outside start reads the same for both sides: {v}");
+    assert!(
+        !v.worst.place.contains("Outside"),
+        "the Outside start reads the same for both sides: {v}"
+    );
     assert!(v.worst.value > 1.0, "{v}");
 }

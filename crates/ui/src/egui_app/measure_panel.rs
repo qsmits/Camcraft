@@ -53,8 +53,14 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, pane: egui::Rect) {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    clear = ui.button(CLEAR).on_hover_text("Forget the picks and measure again.").clicked();
-                    close = ui.button(CLOSE).on_hover_text("Stop measuring. The view's clicks pick as before.").clicked();
+                    clear = ui
+                        .button(CLEAR)
+                        .on_hover_text("Forget the picks and measure again.")
+                        .clicked();
+                    close = ui
+                        .button(CLOSE)
+                        .on_hover_text("Stop measuring. The view's clicks pick as before.")
+                        .clicked();
                 });
             });
         });
@@ -68,7 +74,8 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, pane: egui::Rect) {
     let others_want_escape = state.display_menu_open
         || egui::Popup::is_any_open(ctx)
         || ctx.memory(|m| m.top_modal_layer().is_some() || m.focused().is_some());
-    let escape = !others_want_escape && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let escape = !others_want_escape
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     if close || escape {
         crate::measure_pick::disarm(state);
     }

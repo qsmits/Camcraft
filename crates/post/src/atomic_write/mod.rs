@@ -49,7 +49,11 @@ pub fn write_atomic_with(
     let result = result.and_then(|()| fs::rename(&temp, &target));
     result.map_err(|e| {
         let _ = fs::remove_file(&temp); // only a temp file that this run created
-        let kept = if old.is_some() { "; the old file is kept" } else { "" };
+        let kept = if old.is_some() {
+            "; the old file is kept"
+        } else {
+            ""
+        };
         format!("cannot write {name}: {e}{kept}")
     })
 }
@@ -58,7 +62,9 @@ pub fn write_atomic_with(
 /// refused by name rather than silently turned into a different file.
 fn check_replaceable(name: &str, meta: &fs::Metadata) -> Result<(), String> {
     if !meta.is_file() {
-        return Err(format!("{name} is not a regular file; refusing to replace it"));
+        return Err(format!(
+            "{name} is not a regular file; refusing to replace it"
+        ));
     }
     if meta.permissions().readonly() {
         return Err(format!("{name} is read-only; refusing to replace it"));
@@ -82,7 +88,11 @@ fn create_temp(dir: &Path) -> io::Result<(fs::File, PathBuf)> {
     for _ in 0..TEMP_TRIES {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         let temp = dir.join(format!(".post-write-{}-{n}.tmp", std::process::id()));
-        match fs::OpenOptions::new().write(true).create_new(true).open(&temp) {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+        {
             Ok(file) => return Ok((file, temp)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -118,7 +128,9 @@ fn stage(
 #[cfg(unix)]
 fn refuse_foreign_file(file: &fs::File, target: &Path, old: &fs::Metadata) -> io::Result<()> {
     use std::os::unix::fs::MetadataExt;
-    if file.metadata()?.uid() != old.uid() && fs::OpenOptions::new().write(true).open(target).is_err() {
+    if file.metadata()?.uid() != old.uid()
+        && fs::OpenOptions::new().write(true).open(target).is_err()
+    {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "the file belongs to another user and is not writable by this one",

@@ -35,7 +35,10 @@ fn cylinder() -> Vec<Triangle> {
 }
 
 fn z_axis() -> Axis {
-    Axis { origin: Point3::ZERO, dir: Point3::new(0.0, 0.0, 1.0) }
+    Axis {
+        origin: Point3::ZERO,
+        dir: Point3::new(0.0, 0.0, 1.0),
+    }
 }
 
 /// Ball centres at `rho` and station 20, from azimuth 0 to `sweep` in
@@ -66,7 +69,10 @@ fn a_link_chord_that_cuts_the_corner_is_refused_at_its_spot() {
     // Two stations a quarter turn apart: the chord dips to 12.01 cos 45
     // = 8.5, through the cylinder.
     let e = prove(&chain(12.01, TAU / 4.0, 1)).expect_err("the corner cut is refused");
-    assert!(e.contains("its swept ball comes 0.0000 mm from the part"), "{e}");
+    assert!(
+        e.contains("its swept ball comes 0.0000 mm from the part"),
+        "{e}"
+    );
     assert!(e.contains("at axial station 20.000 mm"), "{e}");
 }
 
@@ -98,7 +104,10 @@ fn a_link_that_climbs_a_wall_is_refused_and_a_slope_is_not() {
     // 2.4 mm up over 0.4 mm of azimuth at radius 12: a wall.
     let e = wall(&climb(|f| 12.0 + 2.4 * f.clamp(0.4, 0.6) / 0.2 - 4.8, 50)).expect_err("the wall");
     assert!(e.contains("within half a ball radius of travel"), "{e}");
-    assert!(e.contains("more than the 2.000 mm ball radius - a wall"), "{e}");
+    assert!(
+        e.contains("more than the 2.000 mm ball radius - a wall"),
+        "{e}"
+    );
     // The same rise spread over the whole link (2.4 mm of azimuth): a slope.
     wall(&climb(|f| 12.0 + 2.4 * f, 50)).expect("the slope");
 }
@@ -106,18 +115,37 @@ fn a_link_that_climbs_a_wall_is_refused_and_a_slope_is_not() {
 /// A box lug: azimuth `th`, 0.3 mm either side across the radial,
 /// radius 9.5 to 13, stations `z0` to `z1`.
 fn lug(th: f64, z0: f64, z1: f64) -> Vec<Triangle> {
-    let (u, t) = (Point3::new(th.cos(), th.sin(), 0.0), Point3::new(-th.sin(), th.cos(), 0.0));
+    let (u, t) = (
+        Point3::new(th.cos(), th.sin(), 0.0),
+        Point3::new(-th.sin(), th.cos(), 0.0),
+    );
     let q = |rho: f64, w: f64, z: f64| Point3::new(u.x * rho + t.x * w, u.y * rho + t.y * w, z);
-    let c = [q(9.5, -0.3, z0), q(13.0, -0.3, z0), q(13.0, 0.3, z0), q(9.5, 0.3, z0)];
-    let d = [q(9.5, -0.3, z1), q(13.0, -0.3, z1), q(13.0, 0.3, z1), q(9.5, 0.3, z1)];
+    let c = [
+        q(9.5, -0.3, z0),
+        q(13.0, -0.3, z0),
+        q(13.0, 0.3, z0),
+        q(9.5, 0.3, z0),
+    ];
+    let d = [
+        q(9.5, -0.3, z1),
+        q(13.0, -0.3, z1),
+        q(13.0, 0.3, z1),
+        q(9.5, 0.3, z1),
+    ];
     let mut f = Vec::new();
     for i in 0..4 {
         let j = (i + 1) % 4;
         f.push(Triangle::new(c[i], d[i], d[j]));
         f.push(Triangle::new(c[i], d[j], c[j]));
     }
-    f.extend([Triangle::new(c[0], c[2], c[1]), Triangle::new(c[0], c[3], c[2])]);
-    f.extend([Triangle::new(d[0], d[1], d[2]), Triangle::new(d[0], d[2], d[3])]);
+    f.extend([
+        Triangle::new(c[0], c[2], c[1]),
+        Triangle::new(c[0], c[3], c[2]),
+    ]);
+    f.extend([
+        Triangle::new(d[0], d[1], d[2]),
+        Triangle::new(d[0], d[2], d[3]),
+    ]);
     f
 }
 
@@ -154,7 +182,12 @@ fn link_to(facets: &[Triangle], to: f64) -> Result<PassOut, String> {
         keep: None,
         air: None,
     };
-    let end = |off: f64| field.ball(20.0, twist.phi(20.0) + off).expect("a station").expect("solid");
+    let end = |off: f64| {
+        field
+            .ball(20.0, twist.phi(20.0) + off)
+            .expect("a station")
+            .expect("solid")
+    };
     end_ramp(&lp, (end(0.0), 0.0), (end(to), to), 2)
 }
 
@@ -171,10 +204,18 @@ fn a_face_at_the_balls_equator_sends_the_link_to_the_hop() {
     let mut lugged = bar;
     lugged.extend(lug(0.1, 22.015, 25.0));
     let e = match link_over(&lugged) {
-        Ok(out) => panic!("the link past the lug stayed in the cut: {} stations", out.centers.len()),
+        Ok(out) => panic!(
+            "the link past the lug stayed in the cut: {} stations",
+            out.centers.len()
+        ),
         Err(e) => e,
     };
-    assert!(e.contains("the link touches the part at or above the ball's equator at axial station 20.000 mm"), "{e}");
+    assert!(
+        e.contains(
+            "the link touches the part at or above the ball's equator at axial station 20.000 mm"
+        ),
+        "{e}"
+    );
 }
 
 /// A pad prism over stations 10 to 30 whose section rises from radius
@@ -192,8 +233,14 @@ fn ramp_pad() -> Vec<Triangle> {
         f.push(Triangle::new(c[i], d[i], d[j]));
         f.push(Triangle::new(c[i], d[j], c[j]));
     }
-    f.extend([Triangle::new(c[0], c[2], c[1]), Triangle::new(c[0], c[3], c[2])]);
-    f.extend([Triangle::new(d[0], d[1], d[2]), Triangle::new(d[0], d[2], d[3])]);
+    f.extend([
+        Triangle::new(c[0], c[2], c[1]),
+        Triangle::new(c[0], c[3], c[2]),
+    ]);
+    f.extend([
+        Triangle::new(d[0], d[1], d[2]),
+        Triangle::new(d[0], d[2], d[3]),
+    ]);
     f
 }
 
@@ -206,9 +253,15 @@ fn a_link_that_rides_up_a_steep_flank_is_refused_as_a_wall() {
     let mut padded = cylinder();
     padded.extend(ramp_pad());
     let e = match link_to(&padded, 0.5) {
-        Ok(out) => panic!("the link up the flank stayed in the cut: {} stations", out.centers.len()),
+        Ok(out) => panic!(
+            "the link up the flank stayed in the cut: {} stations",
+            out.centers.len()
+        ),
         Err(e) => e,
     };
     assert!(e.contains("within half a ball radius of travel"), "{e}");
-    assert!(e.contains("more than the 2.000 mm ball radius - a wall"), "{e}");
+    assert!(
+        e.contains("more than the 2.000 mm ball radius - a wall"),
+        "{e}"
+    );
 }

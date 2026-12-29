@@ -95,7 +95,11 @@ fn end_dir(from: Point2, segs: &[Seg]) -> Option<(Point2, Point2)> {
             }
             Seg::Arc { center, ccw, to } => {
                 let (rx, ry) = (to.x - center.x, to.y - center.y);
-                dir = Some(if *ccw { Point2::new(-ry, rx) } else { Point2::new(ry, -rx) });
+                dir = Some(if *ccw {
+                    Point2::new(-ry, rx)
+                } else {
+                    Point2::new(ry, -rx)
+                });
                 at = *to;
             }
         }
@@ -133,7 +137,9 @@ pub(super) fn extend_leads(
     let tol = slack(p);
     let (mut entry, mut lead, mut lead_off) = (entry, lead, lead_off);
     if a.ext_in > 0.0 {
-        let u = start_dir(entry, &lead).and_then(unit).unwrap_or_else(|| walk_tangent(walk, poly, true));
+        let u = start_dir(entry, &lead)
+            .and_then(unit)
+            .unwrap_or_else(|| walk_tangent(walk, poly, true));
         let mut done = false;
         for k in 0..=EXT_SHRINKS {
             let len = a.ext_in * 0.5f64.powi(k as i32);
@@ -142,7 +148,13 @@ pub(super) fn extend_leads(
             let with: Vec<Seg> = ext.iter().cloned().chain(lead.iter().cloned()).collect();
             if segs_hold(legal, q, &ext, tol) && !crosses(q, &with, e, &lead_off) {
                 if k > 0 {
-                    say(notes, format!("lead: the {:.3} mm extension before the lead-in at ({:.3}, {:.3}) leaves the legal cutter region - shrunk to {len:.3} mm", a.ext_in, entry.x, entry.y));
+                    say(
+                        notes,
+                        format!(
+                            "lead: the {:.3} mm extension before the lead-in at ({:.3}, {:.3}) leaves the legal cutter region - shrunk to {len:.3} mm",
+                            a.ext_in, entry.x, entry.y
+                        ),
+                    );
                 }
                 entry = q;
                 lead = with;
@@ -151,20 +163,37 @@ pub(super) fn extend_leads(
             }
         }
         if !done {
-            say(notes, format!("lead: no extension before the lead-in fits the legal cutter region at ({:.3}, {:.3}) - refused", entry.x, entry.y));
+            say(
+                notes,
+                format!(
+                    "lead: no extension before the lead-in fits the legal cutter region at ({:.3}, {:.3}) - refused",
+                    entry.x, entry.y
+                ),
+            );
         }
     }
     if a.ext_out > 0.0 {
-        let (end, u) = end_dir(e, &lead_off).unwrap_or_else(|| (e, walk_tangent(walk, poly, false)));
+        let (end, u) =
+            end_dir(e, &lead_off).unwrap_or_else(|| (e, walk_tangent(walk, poly, false)));
         let mut done = false;
         for k in 0..=EXT_SHRINKS {
             let len = a.ext_out * 0.5f64.powi(k as i32);
             let q = Point2::new(end.x + u.x * len, end.y + u.y * len);
             let ext = [Seg::Line(vec![q])];
-            let with: Vec<Seg> = lead_off.iter().cloned().chain(ext.iter().cloned()).collect();
+            let with: Vec<Seg> = lead_off
+                .iter()
+                .cloned()
+                .chain(ext.iter().cloned())
+                .collect();
             if segs_hold(legal, end, &ext, tol) && !crosses(entry, &lead, e, &with) {
                 if k > 0 {
-                    say(notes, format!("lead: the {:.3} mm extension after the lead-out at ({:.3}, {:.3}) leaves the legal cutter region - shrunk to {len:.3} mm", a.ext_out, end.x, end.y));
+                    say(
+                        notes,
+                        format!(
+                            "lead: the {:.3} mm extension after the lead-out at ({:.3}, {:.3}) leaves the legal cutter region - shrunk to {len:.3} mm",
+                            a.ext_out, end.x, end.y
+                        ),
+                    );
                 }
                 lead_off = with;
                 done = true;
@@ -172,7 +201,13 @@ pub(super) fn extend_leads(
             }
         }
         if !done {
-            say(notes, format!("lead: no extension after the lead-out fits the legal cutter region at ({:.3}, {:.3}) - refused", end.x, end.y));
+            say(
+                notes,
+                format!(
+                    "lead: no extension after the lead-out fits the legal cutter region at ({:.3}, {:.3}) - refused",
+                    end.x, end.y
+                ),
+            );
         }
     }
     (entry, lead, lead_off)
@@ -197,14 +232,20 @@ pub(super) fn extend_open(
     };
     let (mut entry, mut lead, mut lead_off) = (entry, lead, lead_off);
     if a.ext_in > 0.0 && a.ext_in.is_finite() {
-        let u = start_dir(entry, &lead).and_then(unit).unwrap_or_else(|| walk_tangent(walk, poly, true));
+        let u = start_dir(entry, &lead)
+            .and_then(unit)
+            .unwrap_or_else(|| walk_tangent(walk, poly, true));
         let q = Point2::new(entry.x - u.x * a.ext_in, entry.y - u.y * a.ext_in);
         lead.insert(0, Seg::Line(vec![entry]));
         entry = q;
     }
     if a.ext_out > 0.0 && a.ext_out.is_finite() {
-        let (end, u) = end_dir(e, &lead_off).unwrap_or_else(|| (e, walk_tangent(walk, poly, false)));
-        lead_off.push(Seg::Line(vec![Point2::new(end.x + u.x * a.ext_out, end.y + u.y * a.ext_out)]));
+        let (end, u) =
+            end_dir(e, &lead_off).unwrap_or_else(|| (e, walk_tangent(walk, poly, false)));
+        lead_off.push(Seg::Line(vec![Point2::new(
+            end.x + u.x * a.ext_out,
+            end.y + u.y * a.ext_out,
+        )]));
     }
     (entry, lead, lead_off)
 }
@@ -219,7 +260,11 @@ pub(super) fn arc_sweep(from: Point2, center: Point2, ccw: bool, to: Point2) -> 
     let a0 = (from.y - center.y).atan2(from.x - center.x);
     let a1 = (to.y - center.y).atan2(to.x - center.x);
     let sw = if ccw { a1 - a0 } else { a0 - a1 }.rem_euclid(std::f64::consts::TAU);
-    if sw > std::f64::consts::TAU - 1e-9 { 0.0 } else { sw }
+    if sw > std::f64::consts::TAU - 1e-9 {
+        0.0
+    } else {
+        sw
+    }
 }
 
 /// The length of `segs` walked from `from`.
@@ -267,15 +312,29 @@ pub(super) fn push_lead_down(b: &mut PathBuilder, segs: &[Seg], z_top: f64, z: f
                     run += dist(from, q);
                     from = q;
                     let last = i + 1 == n && j + 1 == qs.len();
-                    let zq = if last { z } else { z_top - (z_top - z) * (run / total) };
+                    let zq = if last {
+                        z
+                    } else {
+                        z_top - (z_top - z) * (run / total)
+                    };
                     b.push(MoveKind::Feed, Point3::new(q.x, q.y, zq), Some(feed));
                 }
             }
             Seg::Arc { center, ccw, to } => {
                 run += length(from, std::slice::from_ref(seg));
                 from = *to;
-                let zq = if i + 1 == n { z } else { z_top - (z_top - z) * (run / total) };
-                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, zq), Some(feed), *center, *ccw);
+                let zq = if i + 1 == n {
+                    z
+                } else {
+                    z_top - (z_top - z) * (run / total)
+                };
+                b.push_arc(
+                    MoveKind::Feed,
+                    Point3::new(to.x, to.y, zq),
+                    Some(feed),
+                    *center,
+                    *ccw,
+                );
             }
         }
     }
@@ -331,7 +390,13 @@ mod reseat_tests {
         // #2849: a fine chord 0.93 degrees off X held the start, and the
         // arc entry on it had no standard plane. The exact edge wins.
         let off = 0.93_f64.to_radians().tan();
-        let pts = [Point2::new(10.0, -10.0), Point2::new(9.0, -10.0 + off), Point2::new(-10.0, 0.0), Point2::new(-10.0, -12.0), Point2::new(4.0, -13.0)];
+        let pts = [
+            Point2::new(10.0, -10.0),
+            Point2::new(9.0, -10.0 + off),
+            Point2::new(-10.0, 0.0),
+            Point2::new(-10.0, -12.0),
+            Point2::new(4.0, -13.0),
+        ];
         let v = axis_reseat(&pts, 1.0).expect("reseated");
         assert_eq!(v[0], Point2::new(-10.0, -6.0));
         assert_eq!(v.len(), pts.len() + 1);
@@ -339,10 +404,19 @@ mod reseat_tests {
 
     #[test]
     fn an_exact_first_edge_and_a_first_edge_that_is_the_best_keep_the_start() {
-        let exact = [Point2::new(0.0, 0.0), Point2::new(5.0, 0.0), Point2::new(5.0, 9.0), Point2::new(0.0, 4.0)];
+        let exact = [
+            Point2::new(0.0, 0.0),
+            Point2::new(5.0, 0.0),
+            Point2::new(5.0, 9.0),
+            Point2::new(0.0, 4.0),
+        ];
         assert!(axis_reseat(&exact, 1.0).is_none());
         let off = 0.5_f64.to_radians().tan();
-        let best = [Point2::new(0.0, 0.0), Point2::new(10.0, 10.0 * off), Point2::new(3.0, 9.0)];
+        let best = [
+            Point2::new(0.0, 0.0),
+            Point2::new(10.0, 10.0 * off),
+            Point2::new(3.0, 9.0),
+        ];
         assert!(axis_reseat(&best, 1.0).is_none());
     }
 }

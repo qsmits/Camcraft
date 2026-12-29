@@ -55,21 +55,31 @@ impl OpenFeeds {
     /// Those that `given` does not name.
     #[must_use]
     pub fn without(self, given: Self) -> Self {
-        Self { feed: self.feed && !given.feed, plunge_feed: self.plunge_feed && !given.plunge_feed }
+        Self {
+            feed: self.feed && !given.feed,
+            plunge_feed: self.plunge_feed && !given.plunge_feed,
+        }
     }
 }
 
 /// The marks of the operation `entity`.
 #[must_use]
 pub fn of(world: &World, entity: &Entity) -> OpenFeeds {
-    entity.entity_view(world).try_get::<&OpenFeeds>(|o| *o).unwrap_or_default()
+    entity
+        .entity_view(world)
+        .try_get::<&OpenFeeds>(|o| *o)
+        .unwrap_or_default()
 }
 
 /// Set the marks of the operation `entity`; without a mark it has no component, and only a
 /// Face takes one.
 pub fn set(world: &World, entity: &Entity, open: OpenFeeds) {
     let view = entity.entity_view(world);
-    if open.any() && view.try_get::<&Operation>(|o| matches!(o.params, OpParams::Face { .. })).unwrap_or_default() {
+    if open.any()
+        && view
+            .try_get::<&Operation>(|o| matches!(o.params, OpParams::Face { .. }))
+            .unwrap_or_default()
+    {
         view.set(open);
     } else {
         view.remove(world.component::<OpenFeeds>());
@@ -80,7 +90,10 @@ pub fn set(world: &World, entity: &Entity, open: OpenFeeds) {
 /// least 1, because a post can write less as F0, and never above `feed`.
 #[must_use]
 pub fn plunge_of(feed: f64) -> f64 {
-    (PLUNGE_SHARE * feed.min(MOST) + 1e-6).floor().max(1.0).min(feed)
+    (PLUNGE_SHARE * feed.min(MOST) + 1e-6)
+        .floor()
+        .max(1.0)
+        .min(feed)
 }
 
 fn usable(feed: f64) -> Option<f64> {
@@ -92,14 +105,19 @@ fn usable(feed: f64) -> Option<f64> {
 /// can write less as F0. `None`: the tool states no feed.
 #[must_use]
 pub fn cap(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
-    row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed)).map(|f| f.max(1.0))
+    row_in(tool, material)
+        .and_then(|r| usable(r.feed))
+        .or_else(|| usable(tool.feed))
+        .map(|f| f.max(1.0))
 }
 
 /// The cutting and the plunge feed of a Face, the one kind that has marks: a face to size
 /// makes a Face, and a change of kind drops them (`ChangeOperationKind`).
 fn feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     match p {
-        OpParams::Face { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
+        OpParams::Face {
+            feed, plunge_feed, ..
+        } => Some((feed, plunge_feed)),
         _ => None,
     }
 }
@@ -120,21 +138,40 @@ pub fn put(p: &mut OpParams, (feed, plunge): (f64, f64)) {
 /// The feeds that run where `stored` are the stored ones.
 #[must_use]
 pub fn capped((feed, plunge): (f64, f64), open: OpenFeeds, cap: Option<f64>) -> (f64, f64) {
-    let Some(cap) = cap else { return (feed, plunge) };
+    let Some(cap) = cap else {
+        return (feed, plunge);
+    };
     let runs = if open.feed { feed.min(cap) } else { feed };
-    (runs, if open.plunge_feed { plunge.min(plunge_of(runs.min(cap))) } else { plunge })
+    (
+        runs,
+        if open.plunge_feed {
+            plunge.min(plunge_of(runs.min(cap)))
+        } else {
+            plunge
+        },
+    )
 }
 
 /// The feeds that the stored operation `op` runs when its tool has the numbers of `tool`.
 #[must_use]
-pub fn with_tool(world: &World, op: &Operation, open: OpenFeeds, tool: &Tool) -> Option<(f64, f64)> {
-    let cap = cap(tool, crate::stock_material::in_force(world, op.setup.as_deref()));
+pub fn with_tool(
+    world: &World,
+    op: &Operation,
+    open: OpenFeeds,
+    tool: &Tool,
+) -> Option<(f64, f64)> {
+    let cap = cap(
+        tool,
+        crate::stock_material::in_force(world, op.setup.as_deref()),
+    );
     pair(&op.params).map(|stored| capped(stored, open, cap))
 }
 
 /// Lower the open feeds of `p` to what they run with the tool `tool` on the setup `setup`.
 pub fn lower(world: &World, p: &mut OpParams, open: OpenFeeds, tool: &str, setup: Option<&str>) {
-    let Some((feed, plunge)) = feeds_mut(p).filter(|_| open.any()) else { return };
+    let Some((feed, plunge)) = feeds_mut(p).filter(|_| open.any()) else {
+        return;
+    };
     (*feed, *plunge) = capped((*feed, *plunge), open, cap_of(world, tool, setup));
 }
 
@@ -175,7 +212,11 @@ fn cap_of(world: &World, tool: &str, setup: Option<&str>) -> Option<f64> {
         let tool = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;
         cap(&tool, crate::stock_material::in_force(world, setup))
     };
-    let key = (std::ptr::from_ref(world).addr(), tool.to_owned(), setup.map(str::to_owned));
+    let key = (
+        std::ptr::from_ref(world).addr(),
+        tool.to_owned(),
+        setup.map(str::to_owned),
+    );
     if let Some(known) = CAPS.with_borrow(|caps| caps.as_ref().and_then(|c| c.get(&key).copied())) {
         return known;
     }
@@ -201,12 +242,18 @@ pub fn running(world: &World, mut op: Operation, open: OpenFeeds) -> Operation {
 #[must_use]
 pub fn feed_at(p: &mut OpParams, at: usize) -> OpenFeeds {
     let here = |v: &f64| std::ptr::from_ref(v).addr() == at;
-    feeds_mut(p).map_or_else(OpenFeeds::default, |(f, d)| OpenFeeds { feed: here(f), plunge_feed: here(d) })
+    feeds_mut(p).map_or_else(OpenFeeds::default, |(f, d)| OpenFeeds {
+        feed: here(f),
+        plunge_feed: here(d),
+    })
 }
 
 /// The feeds that a parameter patch names.
 #[must_use]
 pub fn named(patch: &serde_json::Value) -> OpenFeeds {
     let has = |key: &str| patch.get(key).is_some_and(|v| !v.is_null());
-    OpenFeeds { feed: has("feed"), plunge_feed: has("plunge_feed") }
+    OpenFeeds {
+        feed: has("feed"),
+        plunge_feed: has("plunge_feed"),
+    }
 }

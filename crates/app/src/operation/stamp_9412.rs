@@ -14,8 +14,17 @@ use flecs_ecs::prelude::World;
 use super::SrcRef;
 
 /// Write the salt into `h` where the box of the job moved.
-pub(in crate::operation) fn write(world: &World, op_name: &str, setup: Option<&str>, src: &SrcRef, h: &mut std::hash::DefaultHasher) {
-    if !skip_salt() && super::round_top::carried_box(world, setup, src).is_some() && !crate::rest::crosses_setup(world, op_name, setup) {
+pub(in crate::operation) fn write(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    src: &SrcRef,
+    h: &mut std::hash::DefaultHasher,
+) {
+    if !skip_salt()
+        && super::round_top::carried_box(world, setup, src).is_some()
+        && !crate::rest::crosses_setup(world, op_name, setup)
+    {
         h.write(b"carried-round-source-9412");
     }
 }
@@ -39,7 +48,9 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{ActivateSetup, AddTool, CreateSetup, History, SetSetupStockSource, SetStock};
+    use crate::commands::{
+        ActivateSetup, AddTool, CreateSetup, History, SetSetupStockSource, SetStock,
+    };
     use crate::geometry::{Point3, quat_from_axis_angle, quat_mul};
     use crate::operation::{OpType, current_stamp, seed_params};
     use crate::schema::Location;
@@ -51,23 +62,46 @@ mod tests {
     fn salted(shape: StockShape, turn: f64, source: StockSource) -> bool {
         let world = crate::world::new_world();
         let mut h = History::default();
-        let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+        let mill = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0800-4FL")
+            .map(|(_, t)| t)
+            .expect("end mill");
         h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
         let lay = quat_from_axis_angle(0, -std::f64::consts::FRAC_PI_2);
-        let at = Location { pos: Point3::ZERO, rot: quat_mul(lay, quat_from_axis_angle(2, turn.to_radians())) };
-        h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
-        h.execute(&world, SetStock::new(&world, shape.clone(), at).expect("stock"));
-        h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+        let at = Location {
+            pos: Point3::ZERO,
+            rot: quat_mul(lay, quat_from_axis_angle(2, turn.to_radians())),
+        };
+        h.execute(
+            &world,
+            CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"),
+        );
+        h.execute(
+            &world,
+            SetStock::new(&world, shape.clone(), at).expect("stock"),
+        );
+        h.execute(
+            &world,
+            CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"),
+        );
+        h.execute(
+            &world,
+            ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
+        );
         h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
         // Its own stock is the default here, and the command refuses no change.
         if source == StockSource::FromPrevious {
-            h.execute(&world, SetSetupStockSource::new(&world, "Setup2", source).expect("source"));
+            h.execute(
+                &world,
+                SetSetupStockSource::new(&world, "Setup2", source).expect("source"),
+            );
         }
         let p = seed_params(OpType::Face.ordinal());
         let stamp = |before: bool| {
             SKIP_SOURCE_SALT.with(|c| c.set(before));
-            let s = current_stamp(&world, "EM8", &SrcRef::Stock, &p, "Op", Some("Setup2")).expect("digest");
+            let s = current_stamp(&world, "EM8", &SrcRef::Stock, &p, "Op", Some("Setup2"))
+                .expect("digest");
             SKIP_SOURCE_SALT.with(|c| c.set(false));
             s
         };
@@ -76,10 +110,30 @@ mod tests {
 
     #[test]
     fn a_stored_path_reads_stale_where_the_box_of_the_mesh_is_too_small() {
-        let round = || StockShape::Cylinder { diameter: 100.0, height: 30.0 };
-        assert!(salted(round(), 5.625, StockSource::FromPrevious), "a side of the mesh on top");
-        assert!(!salted(round(), 0.0, StockSource::FromPrevious), "a corner on each side: the box is exact");
+        let round = || StockShape::Cylinder {
+            diameter: 100.0,
+            height: 30.0,
+        };
+        assert!(
+            salted(round(), 5.625, StockSource::FromPrevious),
+            "a side of the mesh on top"
+        );
+        assert!(
+            !salted(round(), 0.0, StockSource::FromPrevious),
+            "a corner on each side: the box is exact"
+        );
         assert!(!salted(round(), 5.625, StockSource::Own), "its own stock");
-        assert!(!salted(StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, 5.625, StockSource::FromPrevious), "a box is exact");
+        assert!(
+            !salted(
+                StockShape::Box {
+                    dx: 80.0,
+                    dy: 50.0,
+                    dz: 30.0
+                },
+                5.625,
+                StockSource::FromPrevious
+            ),
+            "a box is exact"
+        );
     }
 }

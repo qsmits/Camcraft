@@ -21,7 +21,16 @@ pub struct ModelRow {
 
 /// Parts of OpenAI model ids that are not chat models.
 const NOT_CHAT: &[&str] = &[
-    "embedding", "whisper", "tts", "dall-e", "image", "moderation", "realtime", "transcribe", "audio", "sora",
+    "embedding",
+    "whisper",
+    "tts",
+    "dall-e",
+    "image",
+    "moderation",
+    "realtime",
+    "transcribe",
+    "audio",
+    "sora",
 ];
 
 /// Read the model ids from a provider's list answer. A name that cannot go
@@ -38,7 +47,9 @@ pub fn parse_list(provider: Provider, answer: &Value) -> Result<Vec<String>, Str
         .ok_or("the provider did not answer a model list")?;
     let mut ids = Vec::new();
     for entry in entries {
-        let Some(id) = entry.get(name).and_then(Value::as_str) else { continue };
+        let Some(id) = entry.get(name).and_then(Value::as_str) else {
+            continue;
+        };
         let id = match provider {
             Provider::Gemini => id.strip_prefix("models/").unwrap_or(id),
             _ => id,
@@ -48,7 +59,9 @@ pub fn parse_list(provider: Provider, answer: &Value) -> Result<Vec<String>, Str
                 .get("supportedGenerationMethods")
                 .and_then(Value::as_array)
                 .is_some_and(|all| all.iter().any(|m| m.as_str() == Some("generateContent"))),
-            Provider::OpenAiChat | Provider::OpenAiResponses => !NOT_CHAT.iter().any(|part| id.contains(part)),
+            Provider::OpenAiChat | Provider::OpenAiResponses => {
+                !NOT_CHAT.iter().any(|part| id.contains(part))
+            }
             Provider::Anthropic => true,
         };
         if chat && check_model(id).is_ok() {
@@ -94,7 +107,10 @@ pub fn list_cloud(
         .request_json_cancellable(ep, path, &headers, Some(auth), None, cancel)
         .map_err(without_body)?;
     let ids = parse_list(provider, &answer)?;
-    Ok(ids.into_iter().map(|id| ModelRow { id, mode: None }).collect())
+    Ok(ids
+        .into_iter()
+        .map(|id| ModelRow { id, mode: None })
+        .collect())
 }
 
 /// Ask an Ollama server for its installed models and what each one can do.
@@ -106,7 +122,9 @@ pub fn list_ollama(
     ep: &super::Endpoint,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<Vec<ModelRow>, String> {
-    use super::http::{Client, DISCOVERY_STEP, DISCOVERY_TOTAL, Timeouts, probe_ollama_cancellable};
+    use super::http::{
+        Client, DISCOVERY_STEP, DISCOVERY_TOTAL, Timeouts, probe_ollama_cancellable,
+    };
 
     let start = crate::clock::Instant::now();
     let step = Client {
@@ -125,16 +143,23 @@ pub fn list_ollama(
         .ok_or("Ollama did not answer a model list")?;
     let mut rows: Vec<ModelRow> = Vec::new();
     for entry in entries {
-        let Some(id) = entry.get("name").and_then(Value::as_str) else { continue };
+        let Some(id) = entry.get("name").and_then(Value::as_str) else {
+            continue;
+        };
         if check_model(id).is_err() || rows.iter().any(|row| row.id == id) {
             continue;
         }
         let mode = if start.elapsed() < DISCOVERY_TOTAL {
-            probe_ollama_cancellable(&step, ep, id, cancel).ok().map(|caps| caps.mode)
+            probe_ollama_cancellable(&step, ep, id, cancel)
+                .ok()
+                .map(|caps| caps.mode)
         } else {
             None
         };
-        rows.push(ModelRow { id: id.to_owned(), mode });
+        rows.push(ModelRow {
+            id: id.to_owned(),
+            mode,
+        });
     }
     Ok(rows)
 }
@@ -164,17 +189,28 @@ mod tests {
                     let n = s.read(&mut chunk).expect("request");
                     got.extend_from_slice(&chunk[..n]);
                     let text = String::from_utf8_lossy(&got).to_string();
-                    let Some((head, rest)) = text.split_once("\r\n\r\n") else { continue };
+                    let Some((head, rest)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
                     let length = head
                         .lines()
-                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length: ")?.parse().ok())
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length: ")?
+                                .parse()
+                                .ok()
+                        })
                         .unwrap_or(0);
                     if rest.len() >= length {
                         break;
                     }
                 }
-                write!(s, "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
-                    .expect("answer");
+                write!(
+                    s,
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("answer");
                 seen.push(String::from_utf8_lossy(&got).to_string());
             }
             seen
@@ -185,14 +221,27 @@ mod tests {
     #[test]
     fn each_provider_list_shape_gives_chat_models() {
         let data = json!({"data":[{"id":"b-model"},{"id":"a-model"},{"id":"a-model"},{"id":"bad name?"},{}]});
-        assert_eq!(parse_list(Provider::Anthropic, &data), Ok(vec!["a-model".into(), "b-model".into()]));
+        assert_eq!(
+            parse_list(Provider::Anthropic, &data),
+            Ok(vec!["a-model".into(), "b-model".into()])
+        );
         let openai = json!({"data":[{"id":"gpt-x"},{"id":"text-embedding-3"},{"id":"whisper-1"}]});
-        assert_eq!(parse_list(Provider::OpenAiResponses, &openai), Ok(vec!["gpt-x".into()]));
+        assert_eq!(
+            parse_list(Provider::OpenAiResponses, &openai),
+            Ok(vec!["gpt-x".into()])
+        );
         let gemini = json!({"models":[
             {"name":"models/gemini-x","supportedGenerationMethods":["generateContent"]},
             {"name":"models/embed-x","supportedGenerationMethods":["embedContent"]}]});
-        assert_eq!(parse_list(Provider::Gemini, &gemini), Ok(vec!["gemini-x".into()]));
-        for provider in [Provider::Anthropic, Provider::OpenAiResponses, Provider::Gemini] {
+        assert_eq!(
+            parse_list(Provider::Gemini, &gemini),
+            Ok(vec!["gemini-x".into()])
+        );
+        for provider in [
+            Provider::Anthropic,
+            Provider::OpenAiResponses,
+            Provider::Gemini,
+        ] {
             for bad in [Value::Null, json!([]), json!({"data":"x","models":1})] {
                 assert!(parse_list(provider, &bad).is_err(), "{provider:?} {bad}");
             }
@@ -204,13 +253,28 @@ mod tests {
         let key = ApiKey::new(PLACEHOLDER).expect("key");
         let (ep, server) = serve(vec![
             (200, json!({"data":[{"id":"gpt-x"}]}).to_string()),
-            (401, json!({"error":{"message":format!("body-text {PLACEHOLDER}")}}).to_string()),
+            (
+                401,
+                json!({"error":{"message":format!("body-text {PLACEHOLDER}")}}).to_string(),
+            ),
         ]);
-        let list = || list_cloud(&Client::new(true), &ep, Provider::OpenAiResponses, &key, &AtomicBool::new(false));
+        let list = || {
+            list_cloud(
+                &Client::new(true),
+                &ep,
+                Provider::OpenAiResponses,
+                &key,
+                &AtomicBool::new(false),
+            )
+        };
         assert_eq!(list().expect("list")[0].id, "gpt-x");
         let error = list().expect_err("401");
         let seen = server.join().expect("server");
-        assert!(seen[0].starts_with("GET /v1/models HTTP/1.1"), "{}", seen[0]);
+        assert!(
+            seen[0].starts_with("GET /v1/models HTTP/1.1"),
+            "{}",
+            seen[0]
+        );
         assert!(seen[0].contains(&format!("authorization: Bearer {PLACEHOLDER}")));
         assert_eq!(error, "127.0.0.1 answered HTTP 401");
     }
@@ -219,8 +283,13 @@ mod tests {
     fn cloud_list_is_refused_offline_before_a_socket() {
         let key = ApiKey::new(PLACEHOLDER).expect("key");
         let ep = Endpoint::parse("https://api.openai.com/v1").expect("endpoint");
-        let result =
-            list_cloud(&Client::new(true), &ep, Provider::OpenAiResponses, &key, &AtomicBool::new(false));
+        let result = list_cloud(
+            &Client::new(true),
+            &ep,
+            Provider::OpenAiResponses,
+            &key,
+            &AtomicBool::new(false),
+        );
         assert!(result.expect_err("offline").contains("offline-only"));
     }
 

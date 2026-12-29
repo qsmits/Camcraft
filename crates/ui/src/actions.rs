@@ -119,7 +119,8 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     }
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
-            let u = state.units(); state.clear_reason("Deviate");
+            let u = state.units();
+            state.clear_reason("Deviate");
             *state.status = crate::program_readout::program_readout(&sim, u); // #7052: the off-part clause too
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
@@ -149,7 +150,11 @@ pub(crate) fn toggle_deviate(state: &mut State) {
 pub(crate) fn ensure_field_view(state: &mut State) {
     let playing = state.sim.is_some();
     let judged = state.program_sim.is_some();
-    let mode = (playing || judged).then_some((playing, judged, if playing { state.doc_version } else { 0 }));
+    let mode = (playing || judged).then_some((
+        playing,
+        judged,
+        if playing { state.doc_version } else { 0 },
+    ));
     if mode != state.field_mode {
         state.field_mode = mode;
         state.field_view = None;
@@ -193,7 +198,7 @@ fn walk_whole_program(state: &mut State) {
 /// newest picture. Never waits: the worker cuts (and packs) off this
 /// thread, and until its first publication the sheet stands.
 fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
-    use camcraft_app::stock_play::{progress, PlaySeed};
+    use camcraft_app::stock_play::{PlaySeed, progress};
     use camcraft_app::stock_view::DEFAULT_TEXELS;
     if state.field_play.is_none() {
         let seed = PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS)?;
@@ -249,11 +254,22 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
     }
     // #669: what the machine's kind put outside the check is said, never
     // silently read as "within limits" (a plasma table's Z and rpm).
-    let skipped = if notes.is_empty() { String::new() } else { format!(" - not judged: {}", notes.join("; ")) };
+    let skipped = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" - not judged: {}", notes.join("; "))
+    };
     Some(if problems == 0 {
         format!("; machine: within limits{skipped}")
     } else {
-        format!("; machine: {problems} limit problem(s){}{skipped}", if more > 0 { format!(" (+{more})") } else { String::new() })
+        format!(
+            "; machine: {problems} limit problem(s){}{skipped}",
+            if more > 0 {
+                format!(" (+{more})")
+            } else {
+                String::new()
+            }
+        )
     })
 }
 
@@ -270,7 +286,9 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
 /// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+    state.cam = state
+        .cam
+        .oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -338,8 +356,14 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         .unwrap_or_default();
     // #532: a kind that mounts no library tool (the wire EDM's) is
     // created naming none - its door then asks for what it does need.
-    let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
-    let picked = if toolless { Some(String::new()) } else { fitting.last().cloned().or_else(|| state.tool_names().pop()) };
+    let toolless = camcraft_app::operation::KindInfo::ALL
+        .get(kind)
+        .is_some_and(|k| !k.mounts_tool());
+    let picked = if toolless {
+        Some(String::new())
+    } else {
+        fitting.last().cloned().or_else(|| state.tool_names().pop())
+    };
     let Some(tool) = picked else {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
@@ -352,6 +376,8 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
 /// so a visible dirty draft is applied before generating from here too.
 pub(crate) fn generate_selected(state: &mut State) {
     if let Some(name) = state.selected_operation() {
-        state.pending.push_back(CommandKind::GenerateOperationDraft(name));
+        state
+            .pending
+            .push_back(CommandKind::GenerateOperationDraft(name));
     }
 }

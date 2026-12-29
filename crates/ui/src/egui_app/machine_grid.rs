@@ -13,7 +13,10 @@ use solidcraft_ui_kit::value_row;
 /// Draw `m` as label | value rows, plus any `extra` rows (e.g. Source).
 pub(super) fn machine_grid(ui: &mut Ui, m: &Machine, unit: Unit, extra: &[(&str, String)]) {
     let rows = m.rows(unit);
-    let all = rows.iter().map(|(k, v)| (*k, v.as_str())).chain(extra.iter().map(|(k, v)| (*k, v.as_str())));
+    let all = rows
+        .iter()
+        .map(|(k, v)| (*k, v.as_str()))
+        .chain(extra.iter().map(|(k, v)| (*k, v.as_str())));
     for (label, value) in all {
         value_row(ui, label, value);
     }

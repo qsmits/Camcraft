@@ -88,8 +88,15 @@ pub(crate) enum Fix {
     Reselect(String),
     ShowStockSource(String), // #6300: open the setup's stock, where its source is set
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
-    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
-    SetWorkZero(String), KeepModelOrigin(String), OnePiece(Box<super::one_piece_rows::Ask>), // open the work zero that nobody placed; place it at the model origin; #9632: an answer to a piece with two materials
+    SeatFixture(String),
+    ConfirmHang(String),
+    ConfirmHeld(String),
+    ConfirmSeat(String),
+    ConfirmGap(String),
+    CheckStock(String), // CheckStock: open the stock that is only proposed
+    SetWorkZero(String),
+    KeepModelOrigin(String),
+    OnePiece(Box<super::one_piece_rows::Ask>), // open the work zero that nobody placed; place it at the model origin; #9632: an answer to a piece with two materials
 }
 
 impl Fix {
@@ -115,9 +122,15 @@ impl Fix {
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
-            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
+            Fix::SeatFixture(_) => "Seat on the stock",
+            Fix::ConfirmHang(_) => "Part hangs here",
+            Fix::ConfirmHeld(_) => "Held by something else",
+            Fix::ConfirmSeat(_) => "I checked the seat",
+            Fix::ConfirmGap(_) => "Gap is right",
             Fix::CheckStock(_) => "Check stock",
-            Fix::SetWorkZero(_) => "Set work zero", Fix::KeepModelOrigin(_) => super::setup_refusals::MODEL_ORIGIN_RIGHT, Fix::OnePiece(_) => "One material",
+            Fix::SetWorkZero(_) => "Set work zero",
+            Fix::KeepModelOrigin(_) => super::setup_refusals::MODEL_ORIGIN_RIGHT,
+            Fix::OnePiece(_) => "One material",
         }
     }
 }
@@ -159,17 +172,36 @@ pub(crate) struct Say {
 impl Say {
     /// A row of the post's own refusal.
     pub(crate) fn stops() -> Self {
-        Self { stops: true, state: Some(Word::PostRefused), ..Self::default() }
+        Self {
+            stops: true,
+            state: Some(Word::PostRefused),
+            ..Self::default()
+        }
     }
 
     /// A choice that the user did not make yet, and that the post waits for.
     pub(super) fn waits() -> Self {
-        Self { stops: true, waits: true, ..Self::default() }
+        Self {
+            stops: true,
+            waits: true,
+            ..Self::default()
+        }
     }
 
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
-        let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, waits: false, quiet: false, groups: Arc::default() }
+        let stops = matches!(
+            word,
+            Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale
+        );
+        Self {
+            title: Some(title),
+            state: Some(word),
+            facts,
+            stops,
+            waits: false,
+            quiet: false,
+            groups: Arc::default(),
+        }
     }
 }
 
@@ -194,8 +226,16 @@ impl IssueRow {
 
     /// The second line: the state word, then the count and the remedy.
     pub(crate) fn subtitle(&self) -> String {
-        let word = if self.say.waits { WAITS } else { self.say.state.map_or(self.level.word(), Word::text) };
-        if self.say.facts.is_empty() { word.to_owned() } else { format!("{word} \u{b7} {}", self.say.facts) }
+        let word = if self.say.waits {
+            WAITS
+        } else {
+            self.say.state.map_or(self.level.word(), Word::text)
+        };
+        if self.say.facts.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{word} \u{b7} {}", self.say.facts)
+        }
     }
 
     /// The row's place in the list: what stops the post first, then the
@@ -233,17 +273,34 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
-            Fix::OnePiece(ask) => Some(ask.setup()), Fix::ShowRefusal => Some("Post"),
+            Fix::ChooseMachine(s)
+            | Fix::ChoosePost(s)
+            | Fix::ChooseOffset(s)
+            | Fix::ShowStockSource(s)
+            | Fix::CheckStock(s)
+            | Fix::SetWorkZero(s)
+            | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::OnePiece(ask) => Some(ask.setup()),
+            Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
+            Fix::ShowFixture(n)
+            | Fix::ShowModel(n)
+            | Fix::ConfirmGap(n)
+            | Fix::SeatFixture(n)
+            | Fix::ConfirmHang(n)
+            | Fix::ConfirmHeld(n)
+            | Fix::ConfirmSeat(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
             Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Field(..) | Fix::ShowMove(..) => None,
+            Fix::Regenerate(_)
+            | Fix::ChooseTool(_)
+            | Fix::Open(_)
+            | Fix::Field(..)
+            | Fix::ShowMove(..) => None,
         })
     }
 
@@ -252,16 +309,30 @@ impl IssueRow {
         // Dismissible events can share the same cause, so hash the event ID as well.
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        if !matches!(self.fix, Fix::OnePiece(_)) { self.cause.hash(&mut h); } // #9632: its buttons stay when the words change under the pointer
+        if !matches!(self.fix, Fix::OnePiece(_)) {
+            self.cause.hash(&mut h);
+        } // #9632: its buttons stay when the words change under the pointer
         if let Fix::Dismiss(id) = &self.fix {
             id.hash(&mut h);
         }
-        format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
+        format!(
+            "{}:{}:{}:{:016x}",
+            self.fix.label(),
+            self.subject().unwrap_or_default(),
+            self.level.word(),
+            h.finish()
+        )
     }
 }
 
 fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
-    IssueRow { level, cause, fix, op: None, say: Say::default() }
+    IssueRow {
+        level,
+        cause,
+        fix,
+        op: None,
+        say: Say::default(),
+    }
 }
 
 /// The rows of the setups: a setup without a machine, or a setup whose
@@ -269,8 +340,11 @@ fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
 fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let w = &state.world;
     let names = setup::names(w);
-    let contexts: Vec<Option<&str>> =
-        if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
+    let contexts: Vec<Option<&str>> = if names.is_empty() {
+        vec![None]
+    } else {
+        names.iter().map(|n| Some(n.as_str())).collect()
+    };
     let many = contexts.len() > 1;
     for ctx in contexts {
         let (path, machine) = setup_mount::machine_of(w, ctx);
@@ -279,8 +353,14 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
                 Some(n) if many => format!(" for {n}"),
                 _ => String::new(),
             };
-            let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
-            out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
+            let cause = format!(
+                "No machine{which}: travel and fixture checks did not run. They are not passed."
+            );
+            out.push(row(
+                Level::Note,
+                cause,
+                Fix::ChooseMachine(ctx.unwrap_or_default().to_owned()),
+            ));
             continue;
         }
         let post = setup_mount::post_of(w, ctx);
@@ -289,7 +369,11 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
                 Some(n) if many => format!("{n}: {msg}"),
                 _ => msg,
             };
-            out.push(row(Level::Note, cause, Fix::ChoosePost(ctx.unwrap_or_default().to_owned())));
+            out.push(row(
+                Level::Note,
+                cause,
+                Fix::ChoosePost(ctx.unwrap_or_default().to_owned()),
+            ));
         }
     }
 }
@@ -300,11 +384,23 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     // The whole reason, its lines joined: a refusal is never cut to its
     // first line. A closing full stop goes, as the sentence adds its own.
     let shown = r.shown();
-    let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let whole = shown
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let whole = whole.trim_end_matches('.');
-    let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
+    let since = if r.doc_version == state.doc_version {
+        ""
+    } else {
+        " The document has changed since."
+    };
     let cause = format!("Post refused: {whole}. Nothing was written.{since}");
-    Some(IssueRow { say: Say::stops(), ..row(Level::Failed, cause, Fix::ShowRefusal) })
+    Some(IssueRow {
+        say: Say::stops(),
+        ..row(Level::Failed, cause, Fix::ShowRefusal)
+    })
 }
 
 /// #5955: the row of a failed import, until an import lands or the
@@ -317,11 +413,21 @@ fn import_row(state: &State) -> Option<IssueRow> {
 /// Every operation is suppressed: the program is empty, and the post refuses
 /// it.
 fn no_program_row(w: &flecs_ecs::prelude::World) -> Option<IssueRow> {
-    let ops: Vec<_> = setup::operation_order(w).into_iter().filter_map(|(n, e)| model::operation_of(w, &e).map(|op| (n, op.suppressed))).collect();
+    let ops: Vec<_> = setup::operation_order(w)
+        .into_iter()
+        .filter_map(|(n, e)| model::operation_of(w, &e).map(|op| (n, op.suppressed)))
+        .collect();
     let (first, _) = ops.first().filter(|_| ops.iter().all(|(_, out)| *out))?;
     let title = "Every operation is suppressed: there is no program to post.".to_owned();
-    let say = Say { title: Some(title.clone()), facts: "bring an operation back".to_owned(), ..Say::stops() };
-    Some(IssueRow { say, ..row(Level::Failed, title, Fix::Open(first.clone())) })
+    let say = Say {
+        title: Some(title.clone()),
+        facts: "bring an operation back".to_owned(),
+        ..Say::stops()
+    };
+    Some(IssueRow {
+        say,
+        ..row(Level::Failed, title, Fix::Open(first.clone()))
+    })
 }
 
 /// Every open issue of the document: what stops the post first, then the
@@ -339,12 +445,23 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(no_program_row(w));
     out.extend(super::suppressed_rows::rows(state));
     // #6185: the cached lines of an operation that is no longer Stale go.
-    let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
+    let live: Vec<String> = out
+        .iter()
+        .filter(|r| r.level == Level::Stale)
+        .filter_map(|r| r.subject().map(str::to_owned))
+        .collect();
     state.checks_cache.stale_lines.retain(&live);
-    state.checks_cache.causes.retain(|name| out.iter().any(|r| r.op.as_deref() == Some(name) && !r.say.groups.is_empty()));
+    state.checks_cache.causes.retain(|name| {
+        out.iter()
+            .any(|r| r.op.as_deref() == Some(name) && !r.say.groups.is_empty())
+    });
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
-    out.extend(super::seat_rows::rows(state).into_iter().chain(super::block_rows::rows(state))); // #8305, #9357
+    out.extend(
+        super::seat_rows::rows(state)
+            .into_iter()
+            .chain(super::block_rows::rows(state)),
+    ); // #8305, #9357
     out.extend(super::gap_rows::rows(state)); // #8329
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
@@ -359,7 +476,9 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);
     super::apply_reasons::collect(state, &mut out);
-    out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
+    out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(
+        state, &out,
+    )); // #7037: the Post dialog's hold, last
     out.sort_by_key(IssueRow::rank);
     out
 }
@@ -371,16 +490,28 @@ fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
         return;
     }
     // A draft that mirrors an operation that has changed since is old: it is not what the page would apply.
-    let still = state.stored_fields(&state.op_ui.name).is_some_and(|now| state.op_ui.base.as_deref() == Some(&now));
+    let still = state
+        .stored_fields(&state.op_ui.name)
+        .is_some_and(|now| state.op_ui.base.as_deref() == Some(&now));
     if !still {
         return;
     }
-    let camcraft_app::operation::OpParams::Pocket { strategy, rest: Some(_), links, .. } = &state.op_ui.params else {
+    let camcraft_app::operation::OpParams::Pocket {
+        strategy,
+        rest: Some(_),
+        links,
+        ..
+    } = &state.op_ui.params
+    else {
         return;
     };
     let op = &state.op_ui.name;
     if *strategy == camcraft_app::machining2d::PocketStrategy::Adaptive {
-        out.push(row(Level::Failed, camcraft_app::operation::POCKET_ADAPTIVE_RETIRED.to_owned(), Fix::Open(op.clone())));
+        out.push(row(
+            Level::Failed,
+            camcraft_app::operation::POCKET_ADAPTIVE_RETIRED.to_owned(),
+            Fix::Open(op.clone()),
+        ));
     }
     if let Err(err) = camcraft_app::machining2d::rest_strategy(*strategy) {
         let text = match &err {
@@ -393,6 +524,10 @@ fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
         out.push(row(Level::Failed, text, Fix::Open(op.clone())));
     }
     if links.approach.predrilled {
-        out.push(row(Level::Failed, camcraft_app::operation::REST_PREDRILLED.to_owned(), Fix::Open(op.clone())));
+        out.push(row(
+            Level::Failed,
+            camcraft_app::operation::REST_PREDRILLED.to_owned(),
+            Fix::Open(op.clone()),
+        ));
     }
 }

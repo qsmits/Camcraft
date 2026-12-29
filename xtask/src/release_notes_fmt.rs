@@ -87,7 +87,10 @@ pub fn extract_changelog_line(body: &str) -> Option<ChangelogEntry> {
 
 /// Collapses newlines/whitespace to single spaces and escapes Markdown table pipes.
 pub fn sanitize_cell(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "\\|")
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('|', "\\|")
 }
 
 /// The issues that `body` names with a GitHub closing keyword (`close[sd]`, `fix[es|ed]`,
@@ -147,7 +150,11 @@ fn ref_suffix(issues: &[u32], pr: u32) -> String {
 }
 
 /// Builds one `CHANGELOG.md` row, or `None` when the PR says `Changelog: none`.
-pub fn build_changelog_row(commit: &MergedCommit, meta: Option<&PrMeta>, version: &str) -> Option<String> {
+pub fn build_changelog_row(
+    commit: &MergedCommit,
+    meta: Option<&PrMeta>,
+    version: &str,
+) -> Option<String> {
     let text = match meta.and_then(|m| extract_changelog_line(&m.body)) {
         Some(ChangelogEntry::None) => return None,
         Some(ChangelogEntry::Text(t)) => t,
@@ -162,7 +169,10 @@ pub fn build_changelog_row(commit: &MergedCommit, meta: Option<&PrMeta>, version
     } else {
         format!("{text} {}", ref_suffix(&issues, commit.pr))
     };
-    Some(format!("| {} | {} | {} | {} |", commit.sha, commit.date, change, version))
+    Some(format!(
+        "| {} | {} | {} | {} |",
+        commit.sha, commit.date, change, version
+    ))
 }
 
 /// Builds all `CHANGELOG.md` rows in `commits` order (newest first).
@@ -210,7 +220,11 @@ fn rewrite_unreleased(row: &str, version: &str) -> String {
 }
 
 /// Inserts `new_rows` after the `|---|---|---|...|` separator and promotes `Unreleased` rows.
-pub fn update_changelog(existing: &str, new_rows: &[String], version: &str) -> Result<String, String> {
+pub fn update_changelog(
+    existing: &str,
+    new_rows: &[String],
+    version: &str,
+) -> Result<String, String> {
     let sep_idx = existing
         .lines()
         .position(|l| l.trim().starts_with("|---"))
@@ -218,7 +232,8 @@ pub fn update_changelog(existing: &str, new_rows: &[String], version: &str) -> R
     let lines: Vec<&str> = existing.lines().collect();
     let (head, tail) = (&lines[..=sep_idx], &lines[sep_idx + 1..]);
 
-    let new_keys: Vec<(String, Option<u32>)> = new_rows.iter().filter_map(|r| row_pr_and_sha(r)).collect();
+    let new_keys: Vec<(String, Option<u32>)> =
+        new_rows.iter().filter_map(|r| row_pr_and_sha(r)).collect();
     let mut seen_prs: BTreeSet<u32> = BTreeSet::new();
     let mut seen_shas: BTreeSet<String> = BTreeSet::new();
     let mut kept_tail: Vec<String> = Vec::new();
@@ -258,29 +273,50 @@ pub fn update_changelog(existing: &str, new_rows: &[String], version: &str) -> R
 /// Renders one `RELEASE_NOTES.md` section (without the trailing `---` separator).
 pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
     let mut out = String::new();
-    out.push_str(&format!("# CamCraft {} (clean-room implementation)\n\n", input.version));
+    out.push_str(&format!(
+        "# CamCraft {} (clean-room implementation)\n\n",
+        input.version
+    ));
     out.push_str(&format!("Released {}.\n", input.date));
 
     let breaking: Vec<(&MergedCommit, &PrMeta)> = input
         .commits
         .iter()
-        .filter_map(|c| input.prs.get(&c.pr).filter(|m| is_breaking(&m.title, &m.body)).map(|m| (c, m)))
+        .filter_map(|c| {
+            input
+                .prs
+                .get(&c.pr)
+                .filter(|m| is_breaking(&m.title, &m.body))
+                .map(|m| (c, m))
+        })
         .collect();
     if !breaking.is_empty() {
         out.push_str("\n## Breaking\n");
         out.push_str("This release has breaking changes.\n");
         for (c, m) in breaking {
             let issues = extract_issue_refs(&m.body);
-            out.push_str(&format!("- **{}** {}\n", sanitize_cell(&m.title), ref_suffix(&issues, c.pr)));
+            out.push_str(&format!(
+                "- **{}** {}\n",
+                sanitize_cell(&m.title),
+                ref_suffix(&issues, c.pr)
+            ));
         }
     }
 
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     for c in input.commits {
-        let title = input.prs.get(&c.pr).map(|m| m.title.as_str()).unwrap_or(&c.subject);
+        let title = input
+            .prs
+            .get(&c.pr)
+            .map(|m| m.title.as_str())
+            .unwrap_or(&c.subject);
         *counts.entry(title_kind(title)).or_default() += 1;
     }
-    out.push_str(&format!("\n{} pull request(s) merged since {}.", input.commits.len(), input.from));
+    out.push_str(&format!(
+        "\n{} pull request(s) merged since {}.",
+        input.commits.len(),
+        input.from
+    ));
     if !counts.is_empty() {
         let parts: Vec<String> = counts.iter().map(|(k, v)| format!("{v} `{k}`")).collect();
         out.push_str(&format!(" By title prefix: {}.", parts.join(", ")));
@@ -297,7 +333,9 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
                 Some(ChangelogEntry::Text(t)) => t,
                 None => sanitize_cell(&c.subject),
             };
-            let issues = meta.map(|m| extract_issue_refs(&m.body)).unwrap_or_default();
+            let issues = meta
+                .map(|m| extract_issue_refs(&m.body))
+                .unwrap_or_default();
             Some(format!("- {text} {}", ref_suffix(&issues, c.pr)))
         })
         .collect();
@@ -319,7 +357,12 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
         out.push_str("None.\n");
     } else {
         for ki in input.known_issues {
-            out.push_str(&format!("- #{} ({}): {}\n", ki.number, ki.priority, sanitize_cell(&ki.title)));
+            out.push_str(&format!(
+                "- #{} ({}): {}\n",
+                ki.number,
+                ki.priority,
+                sanitize_cell(&ki.title)
+            ));
         }
     }
 
@@ -327,7 +370,9 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
         && old_pv != new_pv
     {
         out.push_str("\n## Process changes\n");
-        out.push_str(&format!("`PROCESS_VERSION` went from {old_pv} to {new_pv} (pinned issue #681).\n"));
+        out.push_str(&format!(
+            "`PROCESS_VERSION` went from {old_pv} to {new_pv} (pinned issue #681).\n"
+        ));
     }
 
     out.trim_end().to_string()
@@ -336,12 +381,18 @@ pub fn render_release_notes_section(input: &NotesInput<'_>) -> String {
 /// The complete version token of a `# CamCraft <version> ...` section header.
 pub fn header_version(line: &str) -> Option<&str> {
     let mut words = line.trim_start_matches('#').split_whitespace();
-    (line.starts_with('#') && words.next() == Some("CamCraft")).then(|| words.next()).flatten()
+    (line.starts_with('#') && words.next() == Some("CamCraft"))
+        .then(|| words.next())
+        .flatten()
 }
 
 /// Prepends (or replaces an existing top section for `version` in) `RELEASE_NOTES.md`, then validates with `check_notes`.
 /// Refuses to replace a top section that also holds an older version (#9491).
-pub fn update_release_notes(existing: &str, version: &str, section: &str) -> Result<String, String> {
+pub fn update_release_notes(
+    existing: &str,
+    version: &str,
+    section: &str,
+) -> Result<String, String> {
     let trimmed = existing.trim_start_matches('\u{feff}');
     let updated = if trimmed.is_empty() {
         format!("{section}\n\n---\n")

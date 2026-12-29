@@ -29,7 +29,11 @@ impl State {
         let base = format!("{} Copy", clip.label);
         let mut suffix = 1usize;
         let name = loop {
-            let candidate = if suffix == 1 { base.clone() } else { format!("{base} {suffix}") };
+            let candidate = if suffix == 1 {
+                base.clone()
+            } else {
+                format!("{base} {suffix}")
+            };
             if row_names::is_free(&self.world, &candidate) {
                 break candidate;
             }
@@ -41,10 +45,20 @@ impl State {
         };
         // #8412: the part can have turned since the copy, and it can lie another
         // way in the setup that the copy goes to.
-        if let Err(why) = clip.places.place(&self.world, &name, &mut clip.operation, &mut clip.needs_review) {
+        if let Err(why) = clip.places.place(
+            &self.world,
+            &name,
+            &mut clip.operation,
+            &mut clip.needs_review,
+        ) {
             *self.status = format!("paste failed: {why}");
             return;
         }
-        self.queue(CommandKind::PasteOperation { name, operation: clip.operation, needs_review: clip.needs_review, open: clip.open });
+        self.queue(CommandKind::PasteOperation {
+            name,
+            operation: clip.operation,
+            needs_review: clip.needs_review,
+            open: clip.open,
+        });
     }
 }

@@ -66,7 +66,11 @@ fn disc(l: &Loop) -> Result<Region, Refusal> {
 fn piece_from(r: &Region, outer: &Loop) -> Result<Region, Refusal> {
     let d = disc(outer)?;
     let mut piece = d.intersect(r).map_err(geo)?;
-    for m in r.loops().iter().filter(|m| m.is_ccw() && m.area().abs() < outer.area().abs()) {
+    for m in r
+        .loops()
+        .iter()
+        .filter(|m| m.is_ccw() && m.area().abs() < outer.area().abs())
+    {
         if m.points().first().is_some_and(|q| d.contains(*q)) {
             piece = piece.difference(&disc(m)?).map_err(geo)?;
         }
@@ -76,7 +80,11 @@ fn piece_from(r: &Region, outer: &Loop) -> Result<Region, Refusal> {
 
 /// The connected pieces of `r`, one for each outer loop.
 pub(super) fn pieces(r: &Region) -> Result<Vec<Region>, Refusal> {
-    r.loops().iter().filter(|l| l.is_ccw()).map(|l| piece_from(r, l)).collect()
+    r.loops()
+        .iter()
+        .filter(|l| l.is_ccw())
+        .map(|l| piece_from(r, l))
+        .collect()
 }
 
 /// The piece of `r` that holds `at`, if any.
@@ -99,24 +107,47 @@ pub(super) fn opened(piece: &Region, rho: f64, at: Point2) -> Result<Option<Regi
     if rho == 0.0 {
         return Ok(Some(piece.clone()));
     }
-    piece_of(&piece.offset(-rho).map_err(geo)?.offset(rho).map_err(geo)?, at)
+    piece_of(
+        &piece.offset(-rho).map_err(geo)?.offset(rho).map_err(geo)?,
+        at,
+    )
 }
 
 /// The pieces that the opening cuts off, deeper than `tol`: the corner
 /// places (each with its exact round `rho`, grown by `tool_r`) and the
 /// other pieces (passages and spurs), which are no place.
-pub(super) fn places(piece: &Region, open: &Region, rho: f64, tol: f64, tool_r: f64) -> Result<(Vec<CornerPlace>, Vec<Region>), Refusal> {
+pub(super) fn places(
+    piece: &Region,
+    open: &Region,
+    rho: f64,
+    tol: f64,
+    tool_r: f64,
+) -> Result<(Vec<CornerPlace>, Vec<Region>), Refusal> {
     let (mut out, mut cut) = (Vec::new(), Vec::new());
     for sliver in pieces(&piece.difference(open).map_err(geo)?)? {
-        let deep = sliver.loops().iter().flat_map(|l| l.points()).any(|q| to_loops(*q, open.loops()) > tol);
+        let deep = sliver
+            .loops()
+            .iter()
+            .flat_map(|l| l.points())
+            .any(|q| to_loops(*q, open.loops()) > tol);
         if !deep {
             continue;
         }
-        let corner = sliver.loops().iter().find(|l| l.is_ccw()).and_then(|l| corner_walls(l, piece, open, tol));
+        let corner = sliver
+            .loops()
+            .iter()
+            .find(|l| l.is_ccw())
+            .and_then(|l| corner_walls(l, piece, open, tol));
         match corner.and_then(|(v, a, b)| round(v, a, b, rho).map(|r| (v, r))) {
             Some((vertex, (centre, tangents))) => {
                 let place = sliver.offset(tool_r).map_err(geo)?;
-                out.push(CornerPlace { vertex, centre, tangents, sliver, place });
+                out.push(CornerPlace {
+                    vertex,
+                    centre,
+                    tangents,
+                    sliver,
+                    place,
+                });
             }
             None => cut.push(sliver),
         }
@@ -129,20 +160,43 @@ pub(super) fn places(piece: &Region, open: &Region, rho: f64, tol: f64, tool_r: 
 /// its points on the wall of `piece` must form one run, made of two straight
 /// pieces (within `tol`) that meet at the point deepest from `open`, and the
 /// chord of the run must lie in `open` (the vertex is convex).
-fn corner_walls(l: &Loop, piece: &Region, open: &Region, tol: f64) -> Option<(Point2, Point2, Point2)> {
+fn corner_walls(
+    l: &Loop,
+    piece: &Region,
+    open: &Region,
+    tol: f64,
+) -> Option<(Point2, Point2, Point2)> {
     let pts = l.points();
     let n = pts.len();
-    let on: Vec<bool> = pts.iter().map(|q| to_loops(*q, piece.loops()) <= tol).collect();
+    let on: Vec<bool> = pts
+        .iter()
+        .map(|q| to_loops(*q, piece.loops()) <= tol)
+        .collect();
     let starts: Vec<usize> = (0..n).filter(|&i| on[i] && !on[(i + n - 1) % n]).collect();
     let [start] = starts[..] else { return None };
-    let run: Vec<Point2> = (0..n).map(|i| (start + i) % n).take_while(|&i| on[i]).map(|i| pts[i]).collect();
+    let run: Vec<Point2> = (0..n)
+        .map(|i| (start + i) % n)
+        .take_while(|&i| on[i])
+        .map(|i| pts[i])
+        .collect();
     let depth = |q: &Point2| to_loops(*q, open.loops());
-    let (k, _) = run.iter().enumerate().max_by(|a, b| depth(a.1).total_cmp(&depth(b.1)))?;
+    let (k, _) = run
+        .iter()
+        .enumerate()
+        .max_by(|a, b| depth(a.1).total_cmp(&depth(b.1)))?;
     let v = run[k];
-    let far = |side: &[Point2]| side.iter().copied().max_by(|a, b| dist(*a, v).total_cmp(&dist(*b, v)));
+    let far = |side: &[Point2]| {
+        side.iter()
+            .copied()
+            .max_by(|a, b| dist(*a, v).total_cmp(&dist(*b, v)))
+    };
     let (a, b) = (far(&run[..k])?, far(&run[k + 1..])?);
-    let straight = run[..k].iter().all(|q| seg_dist(*q, a, v) <= tol) && run[k + 1..].iter().all(|q| seg_dist(*q, v, b) <= tol);
-    let chord_in = open.contains(Point2::new(0.5 * (run[0].x + run[run.len() - 1].x), 0.5 * (run[0].y + run[run.len() - 1].y)));
+    let straight = run[..k].iter().all(|q| seg_dist(*q, a, v) <= tol)
+        && run[k + 1..].iter().all(|q| seg_dist(*q, v, b) <= tol);
+    let chord_in = open.contains(Point2::new(
+        0.5 * (run[0].x + run[run.len() - 1].x),
+        0.5 * (run[0].y + run[run.len() - 1].y),
+    ));
     (straight && chord_in).then_some((v, a, b))
 }
 
@@ -154,7 +208,10 @@ fn dist(a: Point2, b: Point2) -> f64 {
 /// its centre and its two tangent points. None for walls with no angle.
 fn round(v: Point2, a: Point2, b: Point2, rho: f64) -> Option<(Point2, [Point2; 2])> {
     let (la, lb) = (dist(a, v), dist(b, v));
-    let (ea, eb) = (Point2::new((a.x - v.x) / la, (a.y - v.y) / la), Point2::new((b.x - v.x) / lb, (b.y - v.y) / lb));
+    let (ea, eb) = (
+        Point2::new((a.x - v.x) / la, (a.y - v.y) / la),
+        Point2::new((b.x - v.x) / lb, (b.y - v.y) / lb),
+    );
     let half = 0.5 * (ea.x * eb.x + ea.y * eb.y).clamp(-1.0, 1.0).acos();
     let (bx, by) = (ea.x + eb.x, ea.y + eb.y);
     let bl = bx.hypot(by);
@@ -163,21 +220,44 @@ fn round(v: Point2, a: Point2, b: Point2, rho: f64) -> Option<(Point2, [Point2; 
     }
     let (d, t) = (rho / half.sin(), rho / half.tan());
     let centre = Point2::new(v.x + d * bx / bl, v.y + d * by / bl);
-    Some((centre, [Point2::new(v.x + t * ea.x, v.y + t * ea.y), Point2::new(v.x + t * eb.x, v.y + t * eb.y)]))
+    Some((
+        centre,
+        [
+            Point2::new(v.x + t * ea.x, v.y + t * ea.y),
+            Point2::new(v.x + t * eb.x, v.y + t * eb.y),
+        ],
+    ))
 }
 
 /// The pieces of `piece` outside the spiral disc set (the star polygon of
 /// the rays, grown by `tol`) and outside the places, as gaps.
-pub(super) fn uncovered(piece: &Region, rays: &[Ray], at: Point2, places: &[CornerPlace], tol: f64) -> Result<Vec<Gap>, Refusal> {
-    let star: Vec<Point2> = rays.iter().map(|r| Point2::new(at.x + r.r() * r.phi().cos(), at.y + r.r() * r.phi().sin())).collect();
-    let star = Region::new(vec![Loop::new(star).map_err(geo)?]).map_err(geo)?.offset(tol).map_err(geo)?;
+pub(super) fn uncovered(
+    piece: &Region,
+    rays: &[Ray],
+    at: Point2,
+    places: &[CornerPlace],
+    tol: f64,
+) -> Result<Vec<Gap>, Refusal> {
+    let star: Vec<Point2> = rays
+        .iter()
+        .map(|r| Point2::new(at.x + r.r() * r.phi().cos(), at.y + r.r() * r.phi().sin()))
+        .collect();
+    let star = Region::new(vec![Loop::new(star).map_err(geo)?])
+        .map_err(geo)?
+        .offset(tol)
+        .map_err(geo)?;
     let mut rest = piece.difference(&star).map_err(geo)?;
     for p in places {
         rest = rest.difference(p.place()).map_err(geo)?;
     }
     let mut gaps = Vec::new();
     for gap in pieces(&rest)? {
-        let (area, at) = (gap.area(), gap.loops().first().and_then(|l| l.points().first().copied()));
+        let (area, at) = (
+            gap.area(),
+            gap.loops()
+                .first()
+                .and_then(|l| l.points().first().copied()),
+        );
         if let (true, Some(q)) = (area > 0.0, at) {
             gaps.push(Gap::new(area, q)?);
         }

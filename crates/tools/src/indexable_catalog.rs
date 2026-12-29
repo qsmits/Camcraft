@@ -112,13 +112,20 @@ pub struct StarterCatalogError {
 
 impl StarterCatalogError {
     fn new(entry: impl Into<String>, reason: impl Into<String>) -> Self {
-        Self { entry: entry.into(), reason: reason.into() }
+        Self {
+            entry: entry.into(),
+            reason: reason.into(),
+        }
     }
 }
 
 impl std::fmt::Display for StarterCatalogError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "starter indexable catalog entry '{}': {}", self.entry, self.reason)
+        write!(
+            f,
+            "starter indexable catalog entry '{}': {}",
+            self.entry, self.reason
+        )
     }
 }
 
@@ -146,7 +153,10 @@ fn make_body(
     let mcs = ConnectionCode::Cylindrical { d: 20.0 };
     let kind = ComponentKind::ToolItem {
         mcs,
-        seats: vec![InsertSeat { port: "CSW1".into(), spec: seat }],
+        seats: vec![InsertSeat {
+            port: "CSW1".into(),
+            spec: seat,
+        }],
     };
     let component = ToolComponent::new(id, name, kind)
         .map_err(|e| StarterCatalogError::new(id, e.to_string()))?;
@@ -170,7 +180,12 @@ fn make_body(
         body_material: Some(BodyMaterial::AlloySteel),
         engaged_edges_per_insert: Some(1),
     };
-    Ok(StarterBody { family, component, geometry, milling })
+    Ok(StarterBody {
+        family,
+        component,
+        geometry,
+        milling,
+    })
 }
 
 fn make_insert(
@@ -181,8 +196,8 @@ fn make_insert(
     insert_grade: &'static str,
     cutting: Vec<CuttingRow>,
 ) -> Result<StarterInsert, StarterCatalogError> {
-    let spec = InsertSpec::parse(iso_code)
-        .map_err(|e| StarterCatalogError::new(id, e.to_string()))?;
+    let spec =
+        InsertSpec::parse(iso_code).map_err(|e| StarterCatalogError::new(id, e.to_string()))?;
     let component = ToolComponent::new(
         id,
         name,
@@ -226,29 +241,77 @@ pub fn starter_bodies() -> Result<Vec<StarterBody>, StarterCatalogError> {
             IndexableFamily::SquareShoulder90,
             "builtin:body:square-shoulder-25-apmt1135",
             "Square-shoulder mill Ø25 (APMT 1135)",
-            seat("builtin:body:square-shoulder-25-apmt1135", InsertShape::A, 'A', Clearance::P, 11, "35")?,
-            25.0, 90.0, 9.0, 3, 3.0, 45.0,
+            seat(
+                "builtin:body:square-shoulder-25-apmt1135",
+                InsertShape::A,
+                'A',
+                Clearance::P,
+                11,
+                "35",
+            )?,
+            25.0,
+            90.0,
+            9.0,
+            3,
+            3.0,
+            45.0,
         )?,
         make_body(
             IndexableFamily::FaceMill45,
             "builtin:body:face-mill-50-se1204",
             "45° face mill Ø50 (SEKT/SEHT 1204)",
-            seat("builtin:body:face-mill-50-se1204", InsertShape::S, 'D', Clearance::E, 12, "04")?,
-            50.0, 45.0, 5.0, 5, 0.0, 45.0,
+            seat(
+                "builtin:body:face-mill-50-se1204",
+                InsertShape::S,
+                'D',
+                Clearance::E,
+                12,
+                "04",
+            )?,
+            50.0,
+            45.0,
+            5.0,
+            5,
+            0.0,
+            45.0,
         )?,
         make_body(
             IndexableFamily::HighFeed,
             "builtin:body:high-feed-32-wnmu0604",
             "High-feed mill Ø32 (WNMU 0604)",
-            seat("builtin:body:high-feed-32-wnmu0604", InsertShape::W, 'A', Clearance::N, 6, "04")?,
-            32.0, 15.0, 1.5, 4, 2.0, 45.0,
+            seat(
+                "builtin:body:high-feed-32-wnmu0604",
+                InsertShape::W,
+                'A',
+                Clearance::N,
+                6,
+                "04",
+            )?,
+            32.0,
+            15.0,
+            1.5,
+            4,
+            2.0,
+            45.0,
         )?,
         make_body(
             IndexableFamily::RoundInsert,
             "builtin:body:round-insert-32-rpmt1204",
             "Round-insert mill Ø32 (RPMT 1204)",
-            seat("builtin:body:round-insert-32-rpmt1204", InsertShape::R, 'A', Clearance::P, 12, "04")?,
-            32.0, 90.0, 5.0, 3, 4.0, 45.0,
+            seat(
+                "builtin:body:round-insert-32-rpmt1204",
+                InsertShape::R,
+                'A',
+                Clearance::P,
+                12,
+                "04",
+            )?,
+            32.0,
+            90.0,
+            5.0,
+            3,
+            4.0,
+            45.0,
         )?,
     ])
 }
@@ -344,7 +407,11 @@ pub fn starter_inserts() -> Result<Vec<StarterInsert>, StarterCatalogError> {
             "RPMT 1204M0-AL (Ø12 round, N10 uncoated)",
             "RPMT1204M0-AL",
             "N10 uncoated carbide",
-            vec![CuttingRow::plain(Some(WorkMaterial::Aluminium6061), 4200.0, 2200.0)],
+            vec![CuttingRow::plain(
+                Some(WorkMaterial::Aluminium6061),
+                4200.0,
+                2200.0,
+            )],
         )?,
         make_insert(
             IndexableFamily::RoundInsert,
@@ -360,7 +427,11 @@ pub fn starter_inserts() -> Result<Vec<StarterInsert>, StarterCatalogError> {
             "RPMT 1204M0-SM (Ø12 round, M25 PVD)",
             "RPMT1204M0-SM",
             "M25 PVD carbide",
-            vec![CuttingRow::plain(Some(WorkMaterial::Stainless304), 1300.0, 720.0)],
+            vec![CuttingRow::plain(
+                Some(WorkMaterial::Stainless304),
+                1300.0,
+                720.0,
+            )],
         )?,
     ])
 }

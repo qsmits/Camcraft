@@ -72,7 +72,11 @@ pub fn rows(t: &Tool) -> u32 {
         return 1;
     }
     let n = (t.flute_len / t.pitch + 1e-9).floor();
-    if n.is_finite() && n >= 1.0 { n.min(4096.0) as u32 } else { 1 }
+    if n.is_finite() && n >= 1.0 {
+        n.min(4096.0) as u32
+    } else {
+        1
+    }
 }
 
 /// The pitch a thread-milling operation cuts with `t`, or the refusal by
@@ -85,7 +89,9 @@ pub fn resolve_pitch(t: &Tool, stated: Option<f64>) -> Result<f64, String> {
     if let Some(p) = stated
         && !(p.is_finite() && p > 0.0)
     {
-        return Err(format!("the thread pitch must be positive (it states {p} mm)"));
+        return Err(format!(
+            "the thread pitch must be positive (it states {p} mm)"
+        ));
     }
     match t.kind {
         ToolKind::ThreadMill if t.pitch <= 0.0 => Err(
@@ -175,7 +181,11 @@ pub fn core_radius(t: &Tool) -> Option<f64> {
 pub fn thread_mill(d: f64, pitch: f64, pitch_min: f64, cutting_len: f64) -> Tool {
     let single = pitch_min > 0.0;
     Tool {
-        kind: if single { ToolKind::ThreadMillSingle } else { ToolKind::ThreadMill },
+        kind: if single {
+            ToolKind::ThreadMillSingle
+        } else {
+            ToolKind::ThreadMill
+        },
         diameter: d,
         corner_r: 0.0,
         tip_angle: FORM_ANGLE,
@@ -223,7 +233,10 @@ mod tests {
         assert_eq!(resolve_pitch(&t, None), Ok(1.5));
         assert_eq!(resolve_pitch(&t, Some(1.5)), Ok(1.5));
         let err = resolve_pitch(&t, Some(1.0)).unwrap_err();
-        assert!(err.contains("only its own 1.5 mm pitch") && err.contains("1 mm"), "{err}");
+        assert!(
+            err.contains("only its own 1.5 mm pitch") && err.contains("1 mm"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -233,40 +246,119 @@ mod tests {
         assert_eq!(rows(&t), 1);
         assert_eq!(resolve_pitch(&t, Some(0.5)), Ok(0.5));
         assert_eq!(resolve_pitch(&t, Some(1.5)), Ok(1.5));
-        assert!(resolve_pitch(&t, None).unwrap_err().contains("state the thread's pitch"));
+        assert!(
+            resolve_pitch(&t, None)
+                .unwrap_err()
+                .contains("state the thread's pitch")
+        );
         let err = resolve_pitch(&t, Some(2.0)).unwrap_err();
-        assert!(err.contains("outside") && err.contains("0.5 to 1.5 mm"), "{err}");
+        assert!(
+            err.contains("outside") && err.contains("0.5 to 1.5 mm"),
+            "{err}"
+        );
         for bad in [0.0, -1.0, f64::NAN] {
-            assert!(resolve_pitch(&t, Some(bad)).unwrap_err().contains("must be positive"));
+            assert!(
+                resolve_pitch(&t, Some(bad))
+                    .unwrap_err()
+                    .contains("must be positive")
+            );
         }
     }
 
     #[test]
     fn nonsense_thread_mills_are_refused() {
         let multi = thread_mill(8.0, 1.5, 0.0, 12.0);
-        assert!(!Tool { pitch: 0.0, ..multi.clone() }.is_sane(), "no pitch");
-        assert!(!Tool { tip_angle: 0.0, ..multi.clone() }.is_sane(), "no form");
-        assert!(!Tool { flute_len: 1.0, ..multi.clone() }.is_sane(), "not one row of teeth");
-        assert!(!Tool { diameter: 1.5, ..multi.clone() }.is_sane(), "teeth deeper than the cutter's radius");
-        assert!(!Tool { pitch_min: -0.1, ..multi.clone() }.is_sane());
+        assert!(
+            !Tool {
+                pitch: 0.0,
+                ..multi.clone()
+            }
+            .is_sane(),
+            "no pitch"
+        );
+        assert!(
+            !Tool {
+                tip_angle: 0.0,
+                ..multi.clone()
+            }
+            .is_sane(),
+            "no form"
+        );
+        assert!(
+            !Tool {
+                flute_len: 1.0,
+                ..multi.clone()
+            }
+            .is_sane(),
+            "not one row of teeth"
+        );
+        assert!(
+            !Tool {
+                diameter: 1.5,
+                ..multi.clone()
+            }
+            .is_sane(),
+            "teeth deeper than the cutter's radius"
+        );
+        assert!(
+            !Tool {
+                pitch_min: -0.1,
+                ..multi.clone()
+            }
+            .is_sane()
+        );
         let single = thread_mill(6.0, 1.5, 0.5, 2.0);
-        assert!(!Tool { pitch_min: 0.0, ..single.clone() }.is_sane(), "a range needs its finest pitch");
-        assert!(!Tool { pitch_min: 2.0, ..single }.is_sane(), "finest above coarsest");
+        assert!(
+            !Tool {
+                pitch_min: 0.0,
+                ..single.clone()
+            }
+            .is_sane(),
+            "a range needs its finest pitch"
+        );
+        assert!(
+            !Tool {
+                pitch_min: 2.0,
+                ..single
+            }
+            .is_sane(),
+            "finest above coarsest"
+        );
         // Another kind never reads as a thread mill.
-        let tap = Tool { kind: ToolKind::Tap, ..multi };
-        assert!(resolve_pitch(&tap, None).unwrap_err().contains("not a thread mill"));
+        let tap = Tool {
+            kind: ToolKind::Tap,
+            ..multi
+        };
+        assert!(
+            resolve_pitch(&tap, None)
+                .unwrap_err()
+                .contains("not a thread mill")
+        );
     }
 
     #[test]
     fn an_unstated_range_reads_as_the_one_stated_pitch() {
-        let mut t = Tool { pitch_min: 0.0, ..thread_mill(6.0, 1.5, 0.5, 2.0) };
+        let mut t = Tool {
+            pitch_min: 0.0,
+            ..thread_mill(6.0, 1.5, 0.5, 2.0)
+        };
         assert!(!t.is_sane(), "in memory, no range is still refused");
         read_unstated_range(&mut t);
         assert_eq!(t.pitch_min, 1.5);
         assert!(t.is_sane());
         assert_eq!(resolve_pitch(&t, Some(1.5)), Ok(1.5));
-        assert!(resolve_pitch(&t, Some(1.0)).unwrap_err().contains("outside"), "a finer pitch is refused");
-        assert!(resolve_pitch(&t, Some(2.0)).unwrap_err().contains("outside"), "a coarser pitch is refused");
+        assert!(
+            resolve_pitch(&t, Some(1.0))
+                .unwrap_err()
+                .contains("outside"),
+            "a finer pitch is refused"
+        );
+        assert!(
+            resolve_pitch(&t, Some(2.0))
+                .unwrap_err()
+                .contains("outside"),
+            "a coarser pitch is refused"
+        );
         // A stated range and every other kind stay as they are.
         let mut ranged = thread_mill(6.0, 1.5, 0.5, 2.0);
         read_unstated_range(&mut ranged);
@@ -280,7 +372,10 @@ mod tests {
     fn the_form_door_names_another_angle() {
         let t = thread_mill(8.0, 1.5, 0.0, 12.0);
         assert_eq!(form_refusal(&t), None);
-        let w = Tool { tip_angle: 55.0, ..t.clone() };
+        let w = Tool {
+            tip_angle: 55.0,
+            ..t.clone()
+        };
         assert!(w.is_sane(), "a 55-degree mill is a real tool");
         assert!(form_refusal(&w).is_some_and(|m| m.contains("55 degrees")));
         assert!((core_radius(&t).unwrap() - (4.0 - 0.5413 * 1.5)).abs() < 1e-12);
@@ -290,17 +385,32 @@ mod tests {
     /// door, and its readings take the BS 84 depth.
     #[test]
     fn whitworth_thread_mill_has_a_supported_form() {
-        let w = Tool { tip_angle: 55.0, thread_form: ThreadForm::Whitworth55, ..thread_mill(8.0, 1.5, 0.0, 12.0) };
+        let w = Tool {
+            tip_angle: 55.0,
+            thread_form: ThreadForm::Whitworth55,
+            ..thread_mill(8.0, 1.5, 0.0, 12.0)
+        };
         assert_eq!(form_refusal(&w), None);
         assert!(w.is_sane());
         assert!((core_radius(&w).unwrap() - (4.0 - 0.640327 * 1.5)).abs() < 1e-12);
         // The tooth is 0.640327 x pitch high: a 1.9 mm mill at 1.5 mm
         // pitch keeps an ISO core (0.9201) and no Whitworth core (0.9605).
-        let thin = Tool { diameter: 1.9, ..thread_mill(8.0, 1.5, 0.0, 12.0) };
+        let thin = Tool {
+            diameter: 1.9,
+            ..thread_mill(8.0, 1.5, 0.0, 12.0)
+        };
         assert!(thin.is_sane());
-        let thin_w = Tool { tip_angle: 55.0, thread_form: ThreadForm::Whitworth55, ..thin };
+        let thin_w = Tool {
+            tip_angle: 55.0,
+            thread_form: ThreadForm::Whitworth55,
+            ..thin
+        };
         assert!(!thin_w.is_sane(), "the Whitworth tooth leaves no core");
-        assert!(thin_w.why_not_sane().is_some_and(|m| m.contains("leaves no core")));
+        assert!(
+            thin_w
+                .why_not_sane()
+                .is_some_and(|m| m.contains("leaves no core"))
+        );
     }
 
     /// #7153: a mill that a table without a pitch column landed states
@@ -311,19 +421,35 @@ mod tests {
     fn a_mill_with_no_pitch_set_asks_for_the_pitch_by_name() {
         let multi = thread_mill(8.0, 0.0, 0.0, 12.0);
         let err = resolve_pitch(&multi, None).unwrap_err();
-        assert!(err.contains("states no pitch") && err.contains("set the mill's pitch on the tool"), "{err}");
+        assert!(
+            err.contains("states no pitch") && err.contains("set the mill's pitch on the tool"),
+            "{err}"
+        );
         // A stated pitch on a mill that states none is refused by name too.
         let err = resolve_pitch(&multi, Some(1.5)).unwrap_err();
         assert!(err.contains("states no pitch"), "{err}");
-        let single = Tool { pitch: 0.0, pitch_min: 0.0, ..thread_mill(6.0, 1.5, 0.5, 2.0) };
+        let single = Tool {
+            pitch: 0.0,
+            pitch_min: 0.0,
+            ..thread_mill(6.0, 1.5, 0.5, 2.0)
+        };
         assert_eq!(single.kind, ToolKind::ThreadMillSingle);
         let err = resolve_pitch(&single, None).unwrap_err();
-        assert!(err.contains("states no pitch") && err.contains("finest pitch"), "{err}");
+        assert!(
+            err.contains("states no pitch") && err.contains("finest pitch"),
+            "{err}"
+        );
         let err = resolve_pitch(&single, Some(1.5)).unwrap_err();
         assert!(err.contains("states no pitch"), "{err}");
         // A mill that states its pitch reads as before #7153.
-        assert_eq!(resolve_pitch(&thread_mill(8.0, 1.5, 0.0, 12.0), None), Ok(1.5));
-        assert_eq!(resolve_pitch(&thread_mill(6.0, 1.5, 0.5, 2.0), Some(1.0)), Ok(1.0));
+        assert_eq!(
+            resolve_pitch(&thread_mill(8.0, 1.5, 0.0, 12.0), None),
+            Ok(1.5)
+        );
+        assert_eq!(
+            resolve_pitch(&thread_mill(6.0, 1.5, 0.5, 2.0), Some(1.0)),
+            Ok(1.0)
+        );
     }
 
     /// #987: the angle and the stated form must agree, and a form with no
@@ -332,16 +458,43 @@ mod tests {
     fn a_form_that_the_angle_does_not_agree_with_is_refused_by_name() {
         let iso = thread_mill(8.0, 1.5, 0.0, 12.0);
         // A 60-degree mill that states the Whitworth form.
-        let m = form_refusal(&Tool { thread_form: ThreadForm::Whitworth55, ..iso.clone() }).unwrap_or_default();
-        assert!(m.contains("states the 55-degree Whitworth form") && m.contains("ground to 60 degrees"), "{m}");
+        let m = form_refusal(&Tool {
+            thread_form: ThreadForm::Whitworth55,
+            ..iso.clone()
+        })
+        .unwrap_or_default();
+        assert!(
+            m.contains("states the 55-degree Whitworth form") && m.contains("ground to 60 degrees"),
+            "{m}"
+        );
         // A 55-degree record that states no form: refused as before #987,
         // and the message names the form to state.
-        let m = form_refusal(&Tool { tip_angle: 55.0, ..iso.clone() }).unwrap_or_default();
-        assert!(m.contains("ground to 55 degrees") && m.contains("whitworth55"), "{m}");
+        let m = form_refusal(&Tool {
+            tip_angle: 55.0,
+            ..iso.clone()
+        })
+        .unwrap_or_default();
+        assert!(
+            m.contains("ground to 55 degrees") && m.contains("whitworth55"),
+            "{m}"
+        );
         // Trapezoidal (30), ACME (29) and any other angle: no form to state.
-        for (angle, form) in [(30.0, ThreadForm::Iso60), (29.0, ThreadForm::Iso60), (30.0, ThreadForm::Whitworth55), (43.6, ThreadForm::Iso60)] {
-            let m = form_refusal(&Tool { tip_angle: angle, thread_form: form, ..iso.clone() }).unwrap_or_default();
-            assert!(m.contains(&format!("ground to {angle} degrees")), "{angle}: {m}");
+        for (angle, form) in [
+            (30.0, ThreadForm::Iso60),
+            (29.0, ThreadForm::Iso60),
+            (30.0, ThreadForm::Whitworth55),
+            (43.6, ThreadForm::Iso60),
+        ] {
+            let m = form_refusal(&Tool {
+                tip_angle: angle,
+                thread_form: form,
+                ..iso.clone()
+            })
+            .unwrap_or_default();
+            assert!(
+                m.contains(&format!("ground to {angle} degrees")),
+                "{angle}: {m}"
+            );
             assert!(!m.contains("state the thread form"), "{angle}: {m}");
         }
     }

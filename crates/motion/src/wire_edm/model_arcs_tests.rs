@@ -7,7 +7,7 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use super::arc_span::Span;
-use super::model_arcs::{fit_ring, FIT_TOL, MIN_CHORD};
+use super::model_arcs::{FIT_TOL, MIN_CHORD, fit_ring};
 use super::*;
 
 const K: f64 = 0.165;
@@ -36,17 +36,24 @@ fn p(x: f64, y: f64) -> Point2 {
 
 /// A circle of radius `r` about `c` as an `n`-gon, vertices on it.
 fn ngon(c: (f64, f64), r: f64, n: usize) -> Vec<Point2> {
-    (0..n).map(|i| {
-        let t = TAU * i as f64 / n as f64;
-        p(c.0 + r * t.cos(), c.1 + r * t.sin())
-    }).collect()
+    (0..n)
+        .map(|i| {
+            let t = TAU * i as f64 / n as f64;
+            p(c.0 + r * t.cos(), c.1 + r * t.sin())
+        })
+        .collect()
 }
 
 /// A `2hx` x `2hy` rectangle with corner fillets of radius `r`, each
 /// meshed with `steps` chords (vertices on the fillet).
 fn rounded(hx: f64, hy: f64, r: f64, steps: usize) -> Vec<Point2> {
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [(hx - r, hy - r, 0.0), (r - hx, hy - r, FRAC_PI_2), (r - hx, r - hy, PI), (hx - r, r - hy, 1.5 * PI)] {
+    for (cx, cy, a0) in [
+        (hx - r, hy - r, 0.0),
+        (r - hx, hy - r, FRAC_PI_2),
+        (r - hx, r - hy, PI),
+        (hx - r, r - hy, 1.5 * PI),
+    ] {
         for s in 0..=steps {
             let t = a0 + FRAC_PI_2 * s as f64 / steps as f64;
             pts.push(p(cx + r * t.cos(), cy + r * t.sin()));
@@ -56,10 +63,14 @@ fn rounded(hx: f64, hy: f64, r: f64, steps: usize) -> Vec<Point2> {
 }
 
 fn arcs_of(chain: &ArcChain) -> Vec<(Point2, f64)> {
-    chain.spans().iter().filter_map(|s| match *s {
-        Span::Arc { c, r, .. } => Some((c, r)),
-        Span::Line { .. } => None,
-    }).collect()
+    chain
+        .spans()
+        .iter()
+        .filter_map(|s| match *s {
+            Span::Arc { c, r, .. } => Some((c, r)),
+            Span::Line { .. } => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -74,9 +85,20 @@ fn a_meshed_hole_is_read_back_as_one_circle_and_cut_as_true_arcs() {
     assert!(c.x.hypot(c.y) < 1e-9 && (r - 4.0).abs() < 1e-9, "{c:?} {r}");
     assert!(m.worst_sag <= CHORD, "{}", m.worst_sag);
     let path = wire_contour_model_arcs(&m, &params(WireSide::Die, (0.0, 0.0))).expect("cuts");
-    assert!(path.moves.iter().filter(|mv| mv.arc.is_some()).count() >= 2, "{:?}", path.moves);
-    assert!(path.moves.iter().filter(|mv| mv.arc.is_none()).count() <= 2, "only the lead in and out are lines");
-    assert!(path.notes.iter().any(|n| n.starts_with(MODEL_ARCS_NOTE)), "{:?}", path.notes);
+    assert!(
+        path.moves.iter().filter(|mv| mv.arc.is_some()).count() >= 2,
+        "{:?}",
+        path.moves
+    );
+    assert!(
+        path.moves.iter().filter(|mv| mv.arc.is_none()).count() <= 2,
+        "only the lead in and out are lines"
+    );
+    assert!(
+        path.notes.iter().any(|n| n.starts_with(MODEL_ARCS_NOTE)),
+        "{:?}",
+        path.notes
+    );
 }
 
 #[test]
@@ -85,14 +107,27 @@ fn meshed_fillets_are_read_as_arcs_between_the_straight_sides() {
     let ring = rounded(20.0, 10.0, 2.0, 30);
     let m = fit_ring(&ring, CHORD).expect("the fillets read as arcs");
     assert_eq!(m.arcs, 4);
-    let lines = m.chain.spans().iter().filter(|s| matches!(s, Span::Line { .. })).count();
+    let lines = m
+        .chain
+        .spans()
+        .iter()
+        .filter(|s| matches!(s, Span::Line { .. }))
+        .count();
     assert_eq!(lines, 4, "{:?}", m.chain.spans());
     for (c, r) in arcs_of(&m.chain) {
         assert!((r - 2.0).abs() < 1e-9, "{r}");
-        assert!(((c.x.abs() - 18.0).abs() < 1e-9) && ((c.y.abs() - 8.0).abs() < 1e-9), "{c:?}");
+        assert!(
+            ((c.x.abs() - 18.0).abs() < 1e-9) && ((c.y.abs() - 8.0).abs() < 1e-9),
+            "{c:?}"
+        );
     }
     let path = wire_contour_model_arcs(&m, &params(WireSide::Die, (0.0, 0.0))).expect("cuts");
-    assert_eq!(path.moves.iter().filter(|mv| mv.arc.is_some()).count(), 4, "{:?}", path.moves);
+    assert_eq!(
+        path.moves.iter().filter(|mv| mv.arc.is_some()).count(),
+        4,
+        "{:?}",
+        path.moves
+    );
     // A punch round the same outline cuts the same arcs outside it.
     let punch = wire_contour_model_arcs(&m, &params(WireSide::Punch, (-30.0, 0.0))).expect("cuts");
     assert_eq!(punch.moves.iter().filter(|mv| mv.arc.is_some()).count(), 4);
@@ -102,7 +137,10 @@ fn meshed_fillets_are_read_as_arcs_between_the_straight_sides() {
 fn collinear_vertices_on_a_side_do_not_break_the_read() {
     let mut ring = rounded(20.0, 10.0, 2.0, 30);
     // Extra vertices along the top side (a mesh fan's split points).
-    let at = ring.iter().position(|q| (q.y - 10.0).abs() < 1e-12 && q.x < 0.0).expect("the top side ends");
+    let at = ring
+        .iter()
+        .position(|q| (q.y - 10.0).abs() < 1e-12 && q.x < 0.0)
+        .expect("the top side ends");
     ring.insert(at, p(0.0, 10.0));
     ring.insert(at, p(10.0, 10.0));
     let m = fit_ring(&ring, CHORD).expect("arcs");
@@ -111,7 +149,12 @@ fn collinear_vertices_on_a_side_do_not_break_the_read() {
 
 #[test]
 fn a_profile_with_no_arcs_is_not_read() {
-    let rect = vec![p(20.0, 10.0), p(-20.0, 10.0), p(-20.0, -10.0), p(20.0, -10.0)];
+    let rect = vec![
+        p(20.0, 10.0),
+        p(-20.0, 10.0),
+        p(-20.0, -10.0),
+        p(20.0, -10.0),
+    ];
     assert!(fit_ring(&rect, CHORD).is_none());
     // An octagon's vertices lie on a circle, but its sides bow 0.76 mm
     // off it: far past what a mesh at 5 um hides. It stays a polygon.
@@ -126,15 +169,19 @@ fn degenerate_runs_stay_lines() {
     assert!(fit_ring(&rounded(20.0, 10.0, 0.05, 2), CHORD).is_none());
     // A near-straight run: a radius 5000 mm bow of 20 mm meshed in 8
     // chords stays lines (past the 1000 mm radius).
-    let mut flat: Vec<Point2> = (0..=8).map(|i| {
-        let x = -10.0 + 2.5 * f64::from(i);
-        p(x, 5000.0 - (5000.0f64 * 5000.0 - x * x).sqrt())
-    }).collect();
+    let mut flat: Vec<Point2> = (0..=8)
+        .map(|i| {
+            let x = -10.0 + 2.5 * f64::from(i);
+            p(x, 5000.0 - (5000.0f64 * 5000.0 - x * x).sqrt())
+        })
+        .collect();
     flat.extend([p(10.0, 20.0), p(-10.0, 20.0)]);
     assert!(fit_ring(&flat, CHORD).is_none());
     // A run whose vertices all stand within the fit tolerance of the
     // end chord is a line, never an arc.
-    let mut wobble: Vec<Point2> = (0..=6).map(|i| p(f64::from(i), if i % 2 == 1 { 0.5 * FIT_TOL } else { 0.0 })).collect();
+    let mut wobble: Vec<Point2> = (0..=6)
+        .map(|i| p(f64::from(i), if i % 2 == 1 { 0.5 * FIT_TOL } else { 0.0 }))
+        .collect();
     wobble.extend([p(6.0, 6.0), p(0.0, 6.0)]);
     assert!(fit_ring(&wobble, CHORD).is_none());
 }
@@ -143,11 +190,19 @@ fn degenerate_runs_stay_lines() {
 fn a_vertex_off_the_circle_is_never_read_into_an_arc() {
     let mut ring = ngon((0.0, 0.0), 4.0, 63);
     // One facet vertex 2 um off the circle: no single circle holds it.
-    ring[20] = p(ring[20].x * (1.0 + 0.002 / 4.0), ring[20].y * (1.0 + 0.002 / 4.0));
+    ring[20] = p(
+        ring[20].x * (1.0 + 0.002 / 4.0),
+        ring[20].y * (1.0 + 0.002 / 4.0),
+    );
     let m = fit_ring(&ring, CHORD).expect("the rest still reads as arcs");
     for s in m.chain.spans() {
         if let Span::Arc { c, r, .. } = *s {
-            assert!((ring[20].x - c.x).hypot(ring[20].y - c.y) - r > FIT_TOL || s.start() == ring[20] || s.end() == ring[20], "{s:?}");
+            assert!(
+                (ring[20].x - c.x).hypot(ring[20].y - c.y) - r > FIT_TOL
+                    || s.start() == ring[20]
+                    || s.end() == ring[20],
+                "{s:?}"
+            );
         }
     }
 }
@@ -166,13 +221,17 @@ fn the_laws_judge_the_read_arcs_and_catch_a_2_um_mutation() {
             q.y *= f;
         }
     }
-    let why = arc_laws::kerf(&bad, &m.chain, K, -12.0).unwrap_err().to_string();
+    let why = arc_laws::kerf(&bad, &m.chain, K, -12.0)
+        .unwrap_err()
+        .to_string();
     assert!(why.contains("burn into the product"), "{why}");
     let mut chords = good;
     for mv in &mut chords.moves {
         mv.arc = None;
     }
-    let why = arc_laws::cover(&chords, &m.chain, &prm).unwrap_err().to_string();
+    let why = arc_laws::cover(&chords, &m.chain, &prm)
+        .unwrap_err()
+        .to_string();
     assert!(why.contains("tighter than the wire can cut"), "{why}");
 }
 
@@ -181,8 +240,14 @@ fn a_meshed_inside_fillet_tighter_than_the_offset_is_refused_by_name() {
     // A die whose 0.1 mm corners (8 chords each) the 0.165 offset
     // cannot reach.
     let m = fit_ring(&rounded(10.0, 5.0, 0.1, 8), CHORD).expect("the fillets read as arcs");
-    let why = wire_contour_model_arcs(&m, &params(WireSide::Die, (0.0, 0.0))).unwrap_err().to_string();
-    assert!(why.contains("inside arc of radius 0.1000") && why.contains("minimum inside radius is 0.1650"), "{why}");
+    let why = wire_contour_model_arcs(&m, &params(WireSide::Die, (0.0, 0.0)))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        why.contains("inside arc of radius 0.1000")
+            && why.contains("minimum inside radius is 0.1650"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -213,7 +278,12 @@ fn split_points_beside_polygon_corners_are_never_read_as_tiny_arcs() {
     for i in 0..n {
         let (a, b) = (base[i], base[(i + 1) % n]);
         let l = (b.x - a.x).hypot(b.y - a.y);
-        let at = |d: f64, off: f64| p(a.x + (b.x - a.x) * d / l - (b.y - a.y) * off / l, a.y + (b.y - a.y) * d / l + (b.x - a.x) * off / l);
+        let at = |d: f64, off: f64| {
+            p(
+                a.x + (b.x - a.x) * d / l - (b.y - a.y) * off / l,
+                a.y + (b.y - a.y) * d / l + (b.x - a.x) * off / l,
+            )
+        };
         ring.push(a);
         if l > 0.1 {
             ring.push(at(0.012, 0.4e-3));
@@ -228,12 +298,29 @@ fn fillets_on_a_nanometre_lattice_meet_their_sides_tangent_with_no_pivot() {
     // A section's vertices stand on a 1e-6 mm lattice: the fitted circles
     // miss tangency by nanoradians. The arcs are made tangent, so the
     // cut writes one arc per fillet and no pivot arc of no length.
-    let ring: Vec<Point2> = rounded(20.0, 10.0, 2.0, 30).iter().map(|q| p((q.x * 1e6).round() / 1e6, (q.y * 1e6).round() / 1e6)).collect();
+    let ring: Vec<Point2> = rounded(20.0, 10.0, 2.0, 30)
+        .iter()
+        .map(|q| p((q.x * 1e6).round() / 1e6, (q.y * 1e6).round() / 1e6))
+        .collect();
     let m = fit_ring(&ring, CHORD).expect("arcs");
     assert_eq!(m.arcs, 4);
-    for prm in [params(WireSide::Die, (0.0, 0.0)), params(WireSide::Punch, (-30.0, 0.0))] {
+    for prm in [
+        params(WireSide::Die, (0.0, 0.0)),
+        params(WireSide::Punch, (-30.0, 0.0)),
+    ] {
         let path = wire_contour_model_arcs(&m, &prm).expect("cuts");
-        assert_eq!(path.moves.iter().filter(|mv| mv.arc.is_some()).count(), 4, "{:?}", path.moves);
-        assert!(path.moves.iter().all(|mv| (mv.to.x - mv.from.x).hypot(mv.to.y - mv.from.y) > 1e-3), "no move of no length: {:?}", path.moves);
+        assert_eq!(
+            path.moves.iter().filter(|mv| mv.arc.is_some()).count(),
+            4,
+            "{:?}",
+            path.moves
+        );
+        assert!(
+            path.moves
+                .iter()
+                .all(|mv| (mv.to.x - mv.from.x).hypot(mv.to.y - mv.from.y) > 1e-3),
+            "no move of no length: {:?}",
+            path.moves
+        );
     }
 }

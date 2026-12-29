@@ -43,7 +43,11 @@ fn refusal(world: &World, op: &Operation, why: &str) -> String {
 
 /// A catalog tool, re-ground by `grind`.
 fn tool(name: &str, grind: impl Fn(&mut Tool)) -> Tool {
-    let mut t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry");
+    let mut t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     grind(&mut t);
     t
 }
@@ -66,14 +70,16 @@ fn drill_op(src: &str, top: f64, clear: f64, holes: Vec<Hole>, cross: Vec<CrossH
             plunge_feed: 80.0,
             holes,
             cross,
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(),
+            deep_peck: None,
         },
         stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     }
 }
 
@@ -85,17 +91,47 @@ fn mill_world(stock_top: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     if let Some(top) = stock_top {
-        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
-        let s = SetStock::new(&world, StockShape::Box { dx: 50.0, dy: 50.0, dz: top }, at);
+        let at = Location {
+            pos: Point3::new(0.0, 0.0, 0.0),
+            rot: IDENTITY_Q,
+        };
+        let s = SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 50.0,
+                dy: 50.0,
+                dz: top,
+            },
+            at,
+        );
         history.execute(&world, s.expect("stock"));
     }
-    history.execute(&world, AddTool::new(&world, "DR-0400", tool("DR-0400", |_| {})).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0))));
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0400", tool("DR-0400", |_| {})).expect("tool"),
+    );
+    history.execute(
+        &world,
+        ImportModel::from_mesh(
+            "block",
+            cube(
+                Point3::new(-20.0, -20.0, 0.0),
+                Point3::new(20.0, 20.0, 20.0),
+            ),
+        ),
+    );
     (world, history)
 }
 
 fn z_hole(floor_z: f64) -> Hole {
-    Hole { xy: Point2::new(0.0, 0.0), radius: 2.0, entry_z: 20.0, floor_z, through: false, stepped: false }
+    Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius: 2.0,
+        entry_z: 20.0,
+        floor_z,
+        through: false,
+        stepped: false,
+    }
 }
 
 #[test]
@@ -103,18 +139,39 @@ fn an_axial_reach_refusal_speaks_the_document_unit() {
     // 15 mm from the part top: past DR-0400's 12 mm flute.
     let (world, _h) = mill_world(None);
     let op = drill_op("block", 20.0, 10.0, vec![z_hole(5.0)], vec![]);
-    let e = refusal(&world, &op, "the 15 mm hole on a 12 mm flute must refuse in mm");
-    for s in ["hole at (0.000, 0.000)", "15.000 mm deep from the stock surface", "DR-0400", "12.000 mm"] {
+    let e = refusal(
+        &world,
+        &op,
+        "the 15 mm hole on a 12 mm flute must refuse in mm",
+    );
+    for s in [
+        "hole at (0.000, 0.000)",
+        "15.000 mm deep from the stock surface",
+        "DR-0400",
+        "12.000 mm",
+    ] {
         assert!(e.contains(s), "the mm refusal names '{s}': {e}");
     }
     // The very same world, the document switched to inches: the same
     // numbers through the lens, sentence by sentence.
     units::set(&world, Unit::Inches);
-    let e = refusal(&world, &op, "the 15 mm hole on a 12 mm flute must refuse in inches");
-    for s in ["hole at (0.00000, 0.00000)", "0.59055 in deep from the stock surface", "DR-0400", "0.47244 in"] {
+    let e = refusal(
+        &world,
+        &op,
+        "the 15 mm hole on a 12 mm flute must refuse in inches",
+    );
+    for s in [
+        "hole at (0.00000, 0.00000)",
+        "0.59055 in deep from the stock surface",
+        "DR-0400",
+        "0.47244 in",
+    ] {
         assert!(e.contains(s), "the inch refusal names '{s}': {e}");
     }
-    assert!(!e.contains(" mm"), "an inch document reads no millimeters: {e}");
+    assert!(
+        !e.contains(" mm"),
+        "an inch document reads no millimeters: {e}"
+    );
 }
 
 // ---- B: the cross arm's reach naming (cross_spindle) ------------------
@@ -122,7 +179,12 @@ fn an_axial_reach_refusal_speaks_the_document_unit() {
 /// The finished bar of radius `r`, z in [-80, 20], revolved about world
 /// Z, with this suite's cross holes modelled.
 fn bar(r: f64) -> Mesh {
-    punched_bar::punched_bar(r, punched_bar::FOOT, punched_bar::TOP, &[cross_hole(r, -1.0, -6.0), cross_hole(-r, 1.0, -3.0)])
+    punched_bar::punched_bar(
+        r,
+        punched_bar::FOOT,
+        punched_bar::TOP,
+        &[cross_hole(r, -1.0, -6.0), cross_hole(-r, 1.0, -3.0)],
+    )
 }
 
 /// A `word` machine (live-tooling rotaries stated) with the r10 bar,
@@ -131,15 +193,45 @@ fn turret_world(word: &str, raw: bool, grind: impl Fn(&mut Tool)) -> (World, His
     let world = new_world();
     let mut history = History::default();
     if raw {
-        let at = Location { pos: Point3::new(0.0, 0.0, -20.0), rot: IDENTITY_Q };
-        let s = SetStock::new(&world, StockShape::Cylinder { diameter: 40.0, height: 40.0 }, at);
+        let at = Location {
+            pos: Point3::new(0.0, 0.0, -20.0),
+            rot: IDENTITY_Q,
+        };
+        let s = SetStock::new(
+            &world,
+            StockShape::Cylinder {
+                diameter: 40.0,
+                height: 40.0,
+            },
+            at,
+        );
         history.execute(&world, s.expect("stock"));
     }
-    let r = |name: &str, axis: [f64; 3]| AxisLimits { name: name.into(), rotary: true, axis: Some(axis), ..Default::default() };
-    let axes = vec![r("A", [1.0, 0.0, 0.0]), r("B", [0.0, 1.0, 0.0]), r("C", [0.0, 0.0, 1.0])];
-    let m = Machine { model: format!("TestBench {word}"), kind: Some(word.into()), axes, ..Default::default() };
-    history.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
-    history.execute(&world, AddTool::new(&world, "DR-0400", tool("DR-0400", grind)).expect("tool"));
+    let r = |name: &str, axis: [f64; 3]| AxisLimits {
+        name: name.into(),
+        rotary: true,
+        axis: Some(axis),
+        ..Default::default()
+    };
+    let axes = vec![
+        r("A", [1.0, 0.0, 0.0]),
+        r("B", [0.0, 1.0, 0.0]),
+        r("C", [0.0, 0.0, 1.0]),
+    ];
+    let m = Machine {
+        model: format!("TestBench {word}"),
+        kind: Some(word.into()),
+        axes,
+        ..Default::default()
+    };
+    history.execute(
+        &world,
+        LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"),
+    );
+    history.execute(
+        &world,
+        AddTool::new(&world, "DR-0400", tool("DR-0400", grind)).expect("tool"),
+    );
     history.execute(&world, ImportModel::from_mesh("bar", bar(PART_R)));
     (world, history)
 }
@@ -158,15 +250,30 @@ fn cross_hole(x: f64, dir: f64, floor_d: f64) -> CrossHole {
 /// One +X hole 6 mm into the r10 part: on the raw r20 bar its mouth
 /// stands at r20, 16 mm above the floor - past DR-0400's 12 mm flute.
 fn raw_cross_op() -> Operation {
-    drill_op("bar", 20.0, 5.0, vec![], vec![cross_hole(PART_R, -1.0, -6.0)])
+    drill_op(
+        "bar",
+        20.0,
+        5.0,
+        vec![],
+        vec![cross_hole(PART_R, -1.0, -6.0)],
+    )
 }
 
 #[test]
 fn a_cross_reach_refusal_speaks_the_document_unit() {
     let (world, _h) = turret_world("lathe", true, |_| {});
     let op = raw_cross_op();
-    let e = refusal(&world, &op, "the 16 mm raw-bar cross hole must refuse in mm");
-    for s in ["cross hole 0 at (10.000, 0.000, 0.000)", "16.000 mm deep from the stock surface", "DR-0400", "12.000 mm"] {
+    let e = refusal(
+        &world,
+        &op,
+        "the 16 mm raw-bar cross hole must refuse in mm",
+    );
+    for s in [
+        "cross hole 0 at (10.000, 0.000, 0.000)",
+        "16.000 mm deep from the stock surface",
+        "DR-0400",
+        "12.000 mm",
+    ] {
         assert!(e.contains(s), "the mm refusal names '{s}': {e}");
     }
     units::set(&world, Unit::Inches);
@@ -174,12 +281,24 @@ fn a_cross_reach_refusal_speaks_the_document_unit() {
         .err()
         .unwrap_or_else(|| panic!("the raw-bar cross hole must refuse in inches"));
     // The At mark stays millimeters: the lens is for the sentence.
-    assert_eq!(err.location(), Some(Point3::new(10.0, 0.0, 0.0)), "the location stays millimeters");
+    assert_eq!(
+        err.location(),
+        Some(Point3::new(10.0, 0.0, 0.0)),
+        "the location stays millimeters"
+    );
     let e = err.to_string();
-    for s in ["cross hole 0 at (0.39370, 0.00000, 0.00000)", "0.62992 in deep from the stock surface", "DR-0400", "0.47244 in"] {
+    for s in [
+        "cross hole 0 at (0.39370, 0.00000, 0.00000)",
+        "0.62992 in deep from the stock surface",
+        "DR-0400",
+        "0.47244 in",
+    ] {
         assert!(e.contains(s), "the inch refusal names '{s}': {e}");
     }
-    assert!(!e.contains(" mm"), "an inch document reads no millimeters: {e}");
+    assert!(
+        !e.contains(" mm"),
+        "an inch document reads no millimeters: {e}"
+    );
 }
 
 // ---- C: the shank-fit sentence in a pre-cut hole (drill_reach) --------
@@ -199,7 +318,10 @@ fn block_with_hole(h: f64) -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-20.0, -20.0, -10.0), Point3::new(20.0, 20.0, TOP));
+    let outer = cube(
+        Point3::new(-20.0, -20.0, -10.0),
+        Point3::new(20.0, 20.0, TOP),
+    );
     f.extend(outer.facets[4..12].iter().cloned());
     f.extend(outer.facets[0..2].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
@@ -219,12 +341,22 @@ fn fit_world(hole_h: f64, name: &str, t: Tool) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, AddTool::new(&world, name, t).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("block", block_with_hole(hole_h)));
+    history.execute(
+        &world,
+        ImportModel::from_mesh("block", block_with_hole(hole_h)),
+    );
     (world, history)
 }
 
 fn params(radius: f64, cycle: CycleChoice) -> OpParams {
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: FLOOR, through: false, stepped: false };
+    let hole = Hole {
+        xy: Point2::new(0.0, 0.0),
+        radius,
+        entry_z: TOP,
+        floor_z: FLOOR,
+        through: false,
+        stepped: false,
+    };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -239,12 +371,24 @@ fn params(radius: f64, cycle: CycleChoice) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(),
+        deep_peck: None,
     }
 }
 
 fn raw_op(tool_name: &str, p: OpParams) -> Operation {
-    Operation { tool: tool_name.into(), src: SrcRef::Entity("block".into()), params: p, stamp: None, setup: None, area: Default::default(), coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None }
+    Operation {
+        tool: tool_name.into(),
+        src: SrcRef::Entity("block".into()),
+        params: p,
+        stamp: None,
+        setup: None,
+        area: Default::default(),
+        coolant: Default::default(),
+        after: Default::default(),
+        suppressed: false,
+        spindle_rpm: None,
+    }
 }
 
 #[test]
@@ -256,17 +400,39 @@ fn a_shank_fit_refusal_speaks_the_document_unit() {
         .err()
         .unwrap_or_else(|| panic!("the Ø14 shank in a Ø12 hole must refuse in mm"));
     let at = err.location();
-    assert!(at.is_some_and(|p| p.x == 0.0 && p.y == 0.0 && p.z.is_finite()), "marks the hole at (0, 0): {at:?}");
+    assert!(
+        at.is_some_and(|p| p.x == 0.0 && p.y == 0.0 && p.z.is_finite()),
+        "marks the hole at (0, 0): {at:?}"
+    );
     let e = err.to_string();
-    for s in ["Bore cycle at (0.000, 0.000)", "25.000 mm deep", "BR-1000's 20.000 mm flute", "shank dia. 14.000", "dia. 12.000 hole"] {
+    for s in [
+        "Bore cycle at (0.000, 0.000)",
+        "25.000 mm deep",
+        "BR-1000's 20.000 mm flute",
+        "shank dia. 14.000",
+        "dia. 12.000 hole",
+    ] {
         assert!(e.contains(s), "the mm refusal names '{s}': {e}");
     }
     units::set(&world, Unit::Inches);
-    let e = refusal(&world, &op, "the Ø14 shank in a Ø12 hole must refuse in inches");
-    for s in ["Bore cycle at (0.00000, 0.00000)", "0.98425 in deep", "BR-1000's 0.78740 in flute", "shank dia. 0.55118", "dia. 0.47244 hole"] {
+    let e = refusal(
+        &world,
+        &op,
+        "the Ø14 shank in a Ø12 hole must refuse in inches",
+    );
+    for s in [
+        "Bore cycle at (0.00000, 0.00000)",
+        "0.98425 in deep",
+        "BR-1000's 0.78740 in flute",
+        "shank dia. 0.55118",
+        "dia. 0.47244 hole",
+    ] {
         assert!(e.contains(s), "the inch refusal names '{s}': {e}");
     }
-    assert!(!e.contains(" mm"), "an inch document reads no millimeters: {e}");
+    assert!(
+        !e.contains(" mm"),
+        "an inch document reads no millimeters: {e}"
+    );
 }
 
 // ---- D: circle_fit's deviation sentence (Circular) --------------------
@@ -323,13 +489,29 @@ fn square(h: f64) -> impl Fn(f64) -> (f64, f64) {
 fn disc_world(mesh: Mesh, c: Point2) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let t = catalog().into_iter().find(|(n, _)| *n == DISC_TOOL).map(|(_, t)| t).expect("tool");
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == DISC_TOOL)
+        .map(|(_, t)| t)
+        .expect("tool");
     history.execute(&world, AddTool::new(&world, DISC_TOOL, t).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("part", mesh));
-    let at = Location { pos: Point3::new(c.x - 20.0, c.y - 20.0, 0.0), ..Location::default() };
+    let at = Location {
+        pos: Point3::new(c.x - 20.0, c.y - 20.0, 0.0),
+        ..Location::default()
+    };
     history.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"),
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 8.0,
+            },
+            at,
+        )
+        .expect("stock"),
     );
     (world, history)
 }
@@ -359,7 +541,10 @@ fn circular(bottom: f64) -> OpParams {
 }
 
 fn pick(f: FeatureSel) -> SrcRef {
-    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: f }])
+    SrcRef::Selection(vec![GeoSel {
+        entity: "part".into(),
+        feature: f,
+    }])
 }
 
 /// The upward planar face standing at `z`.
@@ -377,7 +562,18 @@ fn floor_face(world: &World, z: f64) -> FeatureSel {
 }
 
 fn disc_op(src: SrcRef, p: OpParams) -> Operation {
-    Operation { tool: DISC_TOOL.into(), src, params: p, stamp: None, setup: None, area: Default::default(), coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None }
+    Operation {
+        tool: DISC_TOOL.into(),
+        src,
+        params: p,
+        stamp: None,
+        setup: None,
+        area: Default::default(),
+        coolant: Default::default(),
+        after: Default::default(),
+        suppressed: false,
+        spindle_rpm: None,
+    }
 }
 
 #[test]
@@ -395,11 +591,26 @@ fn a_circle_fit_refusal_speaks_the_document_unit() {
     }
     units::set(&world, Unit::Inches);
     let e = refusal(&world, &op, "the square pocket pick must refuse in inches");
-    assert!(e.contains("the selection is not a circle (deviation"), "the inch refusal: {e}");
-    assert!(e.contains("deviation 0.11482 in at (0.39370, 0.39370))"), "the inch refusal names the deviation and point in inches: {e}");
-    assert!(e.contains("clear the selection to use the typed centre and radius"), "the inch refusal: {e}");
-    assert!(!e.contains("2.917"), "the deviation number itself crosses the lens: {e}");
-    assert!(!e.contains(" mm"), "an inch document reads no millimeters: {e}");
+    assert!(
+        e.contains("the selection is not a circle (deviation"),
+        "the inch refusal: {e}"
+    );
+    assert!(
+        e.contains("deviation 0.11482 in at (0.39370, 0.39370))"),
+        "the inch refusal names the deviation and point in inches: {e}"
+    );
+    assert!(
+        e.contains("clear the selection to use the typed centre and radius"),
+        "the inch refusal: {e}"
+    );
+    assert!(
+        !e.contains("2.917"),
+        "the deviation number itself crosses the lens: {e}"
+    );
+    assert!(
+        !e.contains(" mm"),
+        "an inch document reads no millimeters: {e}"
+    );
 }
 
 // ---- E: the part-fills-the-selection sentence (pocket on a pick) ------
@@ -426,7 +637,10 @@ fn block_with_boss() -> Mesh {
         }
     };
     let mut f = Vec::new();
-    let outer = cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 20.0));
+    let outer = cube(
+        Point3::new(-25.0, -25.0, 0.0),
+        Point3::new(25.0, 25.0, 20.0),
+    );
     f.extend(outer.facets[0..2].iter().cloned()); // bottom
     f.extend(outer.facets[4..12].iter().cloned()); // block walls
     ring(25.0, H, 20.0, &mut f); // top
@@ -444,10 +658,32 @@ fn boss_world() -> (World, String) {
     let import = ImportModel::from_mesh("part", block_with_boss());
     let name = import.name().to_string();
     h.execute(&world, import);
-    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 20.0 }, loc).expect("stock"));
-    let t = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
-    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", t).expect("tool"));
+    let loc = Location {
+        pos: Point3::new(0.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 70.0,
+                dy: 70.0,
+                dz: 20.0,
+            },
+            loc,
+        )
+        .expect("stock"),
+    );
+    let t = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-1000-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    h.execute(
+        &world,
+        AddTool::new(&world, "EM-1000-4FL", t).expect("tool"),
+    );
     (world, name)
 }
 
@@ -457,23 +693,37 @@ fn ring_of(pts: &[[f64; 3]]) -> (f64, f64, f64, f64) {
     let cx = pts.iter().map(|p| p[0]).sum::<f64>() / n;
     let cy = pts.iter().map(|p| p[1]).sum::<f64>() / n;
     let z = pts.iter().map(|p| p[2]).sum::<f64>() / n;
-    let r = pts.iter().map(|p| (p[0] - cx).hypot(p[1] - cy)).fold(0.0, f64::max);
+    let r = pts
+        .iter()
+        .map(|p| (p[0] - cx).hypot(p[1] - cy))
+        .fold(0.0, f64::max);
     (r, z, cx, cy)
 }
 
 /// Every way to pick one ring: the up-facing faces whose outer loop
 /// `fits`, the closed chains that do, the patches with a ring that does.
-fn picks_of(world: &World, name: &str, fits: impl Fn(f64, f64, f64, f64) -> bool) -> Vec<(String, FeatureSel)> {
+fn picks_of(
+    world: &World,
+    name: &str,
+    fits: impl Fn(f64, f64, f64, f64) -> bool,
+) -> Vec<(String, FeatureSel)> {
     let e = model::find_by_name(world, name).expect("model");
     let f = model::features_of(world, &e).expect("features");
-    let vs = |vi: &[u32]| vi.iter().filter_map(|&v| f.verts.get(v as usize).copied()).collect::<Vec<_>>();
+    let vs = |vi: &[u32]| {
+        vi.iter()
+            .filter_map(|&v| f.verts.get(v as usize).copied())
+            .collect::<Vec<_>>()
+    };
     let ok = |pts: &[[f64; 3]]| {
         let (r, z, cx, cy) = ring_of(pts);
         (fits(r, z, cx, cy), z)
     };
     let mut out = Vec::new();
     for face in f.faces.iter().filter(|face| face.normal[2] > 0.99) {
-        if let Some(l) = face.loops.iter().find(|l| l.kind == feature::LoopKind::Outer)
+        if let Some(l) = face
+            .loops
+            .iter()
+            .find(|l| l.kind == feature::LoopKind::Outer)
             && let (true, z) = ok(&vs(&l.verts))
         {
             out.push((format!("face z {z:.1}"), FeatureSel::Face(face.id)));
@@ -485,8 +735,14 @@ fn picks_of(world: &World, name: &str, fits: impl Fn(f64, f64, f64, f64) -> bool
         }
     }
     for p in feature::patches(&f) {
-        let Some(rings) = feature::patch_rings(&f, p.id) else { continue };
-        if rings.iter().filter(|r| r.closed).any(|r| ok(&vs(&r.verts)).0) {
+        let Some(rings) = feature::patch_rings(&f, p.id) else {
+            continue;
+        };
+        if rings
+            .iter()
+            .filter(|r| r.closed)
+            .any(|r| ok(&vs(&r.verts)).0)
+        {
             out.push(("wall patch".to_owned(), FeatureSel::Patch(p.id)));
         }
     }
@@ -494,7 +750,10 @@ fn picks_of(world: &World, name: &str, fits: impl Fn(f64, f64, f64, f64) -> bool
 }
 
 fn pocket(top: f64, bottom: f64) -> OpParams {
-    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
+    OpParams::Pocket {
+        floor_stock: 0.0,
+        pass_start: Default::default(),
+        rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 4.0,
@@ -523,24 +782,54 @@ fn a_part_fills_the_selection_refusal_speaks_the_document_unit() {
     // The boss's top face encloses nothing but the boss: the refusal
     // names the Z plane it checked.
     let (world, name) = boss_world();
-    let top = picks_of(&world, &name, |r, z, _, _| (r - 18f64.sqrt()).abs() < 0.01 && (z - 12.0).abs() < 1e-9);
-    let face = top.iter().find(|(l, _)| l.starts_with("face")).map(|(_, s)| s.clone()).expect("boss top face");
+    let top = picks_of(&world, &name, |r, z, _, _| {
+        (r - 18f64.sqrt()).abs() < 0.01 && (z - 12.0).abs() < 1e-9
+    });
+    let face = top
+        .iter()
+        .find(|(l, _)| l.starts_with("face"))
+        .map(|(_, s)| s.clone())
+        .expect("boss top face");
     let op = Operation {
         tool: "EM-1000-4FL".into(),
-        src: SrcRef::Selection(vec![GeoSel { entity: name.clone(), feature: face }]),
+        src: SrcRef::Selection(vec![GeoSel {
+            entity: name.clone(),
+            feature: face,
+        }]),
         params: pocket(12.0, 5.0),
         stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None,
+        suppressed: false,
+        spindle_rpm: None,
     };
-    let e = refusal(&world, &op, "a pick of solid part material must refuse in mm");
-    assert!(e.contains("the part fills the whole selection at Z 7.000"), "the mm refusal: {e}");
+    let e = refusal(
+        &world,
+        &op,
+        "a pick of solid part material must refuse in mm",
+    );
+    assert!(
+        e.contains("the part fills the whole selection at Z 7.000"),
+        "the mm refusal: {e}"
+    );
     units::set(&world, Unit::Inches);
-    let e = refusal(&world, &op, "a pick of solid part material must refuse in inches");
-    assert!(e.contains("the part fills the whole selection"), "the inch refusal: {e}");
-    assert!(e.contains(" at Z 0.27559"), "the inch refusal names the plane in inches: {e}");
-    assert!(!e.contains(" mm"), "an inch document reads no millimeters: {e}");
+    let e = refusal(
+        &world,
+        &op,
+        "a pick of solid part material must refuse in inches",
+    );
+    assert!(
+        e.contains("the part fills the whole selection"),
+        "the inch refusal: {e}"
+    );
+    assert!(
+        e.contains(" at Z 0.27559"),
+        "the inch refusal names the plane in inches: {e}"
+    );
+    assert!(
+        !e.contains(" mm"),
+        "an inch document reads no millimeters: {e}"
+    );
 }

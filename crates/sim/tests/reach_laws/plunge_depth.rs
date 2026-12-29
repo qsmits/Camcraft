@@ -45,7 +45,11 @@ fn at(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
         kind,
         from: Point3::new(a.0, a.1, a.2),
         to: Point3::new(b.0, b.1, b.2),
-        feed: if kind == MoveKind::Rapid { None } else { Some(80.0) },
+        feed: if kind == MoveKind::Rapid {
+            None
+        } else {
+            Some(80.0)
+        },
         arc: None,
         axis: None,
     }
@@ -64,7 +68,18 @@ fn square(m: &mut Vec<Move>, cx: f64, cy: f64, h: f64, z: f64) {
 
 /// `moves` on a flat tool of radius 3 over a stock box whose top is Z 0.
 fn judge(moves: Vec<Move>, stepdown: Option<f64>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let p = Toolpath {
+        moves,
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+        lost: Vec::new(),
+    };
     let region = rect(40.0);
     let tool = ToolGeom {
         radius: 3.0,
@@ -124,7 +139,15 @@ const DIVE: usize = 14;
 #[test]
 fn a_feed_plunge_deeper_than_one_stepdown_below_uncut_stock_is_named() {
     let w = judge(tabbed_program(), Some(STEP));
-    assert_eq!(w, vec![Warning::PlungeTooDeep { at: DIVE, mm: 18.0, limit_mm: STEP }], "{w:?}");
+    assert_eq!(
+        w,
+        vec![Warning::PlungeTooDeep {
+            at: DIVE,
+            mm: 18.0,
+            limit_mm: STEP
+        }],
+        "{w:?}"
+    );
 }
 
 #[test]
@@ -178,8 +201,17 @@ fn a_dive_just_past_one_stepdown_below_the_floor_is_named() {
     m.push(at(MoveKind::Plunge, (0.0, 0.0, 12.0), (0.0, 0.0, -13.6)));
     let w = judge(m, Some(STEP));
     match w.as_slice() {
-        [Warning::PlungeTooDeep { at: 13, mm, limit_mm }] => {
-            assert!((mm - 4.6).abs() < 1e-9, "the depth below the floor reads 4.6, not {mm}");
+        [
+            Warning::PlungeTooDeep {
+                at: 13,
+                mm,
+                limit_mm,
+            },
+        ] => {
+            assert!(
+                (mm - 4.6).abs() < 1e-9,
+                "the depth below the floor reads 4.6, not {mm}"
+            );
             assert!((*limit_mm - STEP).abs() < 1e-12);
         }
         other => panic!("one finding at the dive, not {other:?}"),
@@ -221,9 +253,15 @@ fn a_feed_that_a_rapid_already_stood_inside_stock_answers_for_its_own_bite_only(
         Some(STEP),
     );
     // The rapid's own crime is named - the fixture is the buried start.
-    assert!(w.contains(&Warning::RapidInStock { at: 0 }), "the rapid that broke the surface went unnamed: {w:?}");
+    assert!(
+        w.contains(&Warning::RapidInStock { at: 0 }),
+        "the rapid that broke the surface went unnamed: {w:?}"
+    );
     // The feed's bite is 2.4 mm, one stepdown of its own take.
-    assert!(!w.iter().any(|x| matches!(x, Warning::PlungeTooDeep { .. })), "{w:?}");
+    assert!(
+        !w.iter().any(|x| matches!(x, Warning::PlungeTooDeep { .. })),
+        "{w:?}"
+    );
 }
 
 #[test]
@@ -277,10 +315,21 @@ const DRILL: ToolGeom = ToolGeom {
     holder_radius: 15.0,
     holder_len: 40.0,
 };
-const CYCLE_HIT: Warning = Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 };
+const CYCLE_HIT: Warning = Warning::ShankHit {
+    at: 1,
+    part: true,
+    point: None,
+    short_mm: 0.0,
+};
 
 /// #4697: the plate edges are 100 mm from the cycle, outside both band radii.
-fn judge_cycle(tool: &ToolGeom, cutter: Option<Cutter>, entry_z: f64, r_z: f64, bottom_z: f64) -> Vec<Warning> {
+fn judge_cycle(
+    tool: &ToolGeom,
+    cutter: Option<Cutter>,
+    entry_z: f64,
+    r_z: f64,
+    bottom_z: f64,
+) -> Vec<Warning> {
     judge_cycle_of(CycleKind::Drill, tool, cutter, entry_z, r_z, bottom_z)
 }
 
@@ -306,7 +355,8 @@ fn judge_cycle_of(
             entry_z,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 1, deep: None,
+            first_move: 1,
+            deep: None,
         }],
         ..Toolpath::default()
     };
@@ -338,17 +388,31 @@ fn cycle_reach_measures_from_the_hole_mouth_to_the_first_wider_band() {
     assert!(judge_cycle(&DRILL, None, 7.0, 11.0, -43.0).is_empty());
     assert_eq!(judge_cycle(&DRILL, None, 7.0, 11.0, -43.125), [CYCLE_HIT]);
 
-    let wider_shank = ToolGeom { shank_radius: 5.0, ..DRILL };
+    let wider_shank = ToolGeom {
+        shank_radius: 5.0,
+        ..DRILL
+    };
     assert!(judge_cycle(&wider_shank, None, 0.0, 0.0, -20.0).is_empty());
-    assert_eq!(judge_cycle(&wider_shank, None, 0.0, 0.0, -20.125), [CYCLE_HIT]);
+    assert_eq!(
+        judge_cycle(&wider_shank, None, 0.0, 0.0, -20.125),
+        [CYCLE_HIT]
+    );
 }
 
 #[test]
 fn cycle_reach_credits_a_profiled_holder_nose_that_fits() {
     let stack = HolderStack {
         bands: vec![
-            HolderBand { above: 50.0, r: 4.0, len: 10.0 },
-            HolderBand { above: 60.0, r: 15.0, len: 30.0 },
+            HolderBand {
+                above: 50.0,
+                r: 4.0,
+                len: 10.0,
+            },
+            HolderBand {
+                above: 60.0,
+                r: 15.0,
+                len: 30.0,
+            },
         ],
         top: 90.0,
         neck: Vec::new(),
@@ -356,18 +420,30 @@ fn cycle_reach_credits_a_profiled_holder_nose_that_fits() {
     let cutter = Cutter::flat(&DRILL).with_body(&DRILL, &stack);
     assert!(cutter.body.is_some());
     assert!(judge_cycle(&DRILL, Some(cutter), 0.0, 0.0, -55.0).is_empty());
-    assert_eq!(judge_cycle(&DRILL, Some(cutter), 0.0, 0.0, -61.0), [CYCLE_HIT]);
+    assert_eq!(
+        judge_cycle(&DRILL, Some(cutter), 0.0, 0.0, -61.0),
+        [CYCLE_HIT]
+    );
 }
 
 #[test]
 fn cycle_reach_keeps_the_total_limit_when_no_band_is_wider() {
-    let matched = ToolGeom { holder_radius: 4.0, ..DRILL };
+    let matched = ToolGeom {
+        holder_radius: 4.0,
+        ..DRILL
+    };
     assert!(judge_cycle(&matched, None, 0.0, 0.0, -90.0).is_empty());
     assert_eq!(judge_cycle(&matched, None, 0.0, 0.0, -91.0), [CYCLE_HIT]);
 
-    let no_holder = ToolGeom { holder_len: 0.0, ..DRILL };
+    let no_holder = ToolGeom {
+        holder_len: 0.0,
+        ..DRILL
+    };
     assert!(judge_cycle(&no_holder, None, 0.0, 0.0, -50.0).is_empty());
-    assert_eq!(judge_cycle(&matched, None, f64::NAN, 0.0, -10.0), [CYCLE_HIT]);
+    assert_eq!(
+        judge_cycle(&matched, None, f64::NAN, 0.0, -10.0),
+        [CYCLE_HIT]
+    );
 }
 
 /// #4697 review: a tap, bore or ream runs in a hole that an earlier
@@ -394,13 +470,35 @@ fn cycle_reach_keeps_the_full_limit_for_a_tool_in_a_prior_hole() {
         CycleKind::FineBore,
     ];
     for kind in in_a_prior_hole {
-        assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0).is_empty(), "{kind:?}");
-        assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -93.0).is_empty(), "{kind:?}");
-        assert_eq!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -93.125), [CYCLE_HIT], "{kind:?}");
+        assert!(
+            judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0).is_empty(),
+            "{kind:?}"
+        );
+        assert!(
+            judge_cycle_of(kind, &tap, None, 0.0, 0.0, -93.0).is_empty(),
+            "{kind:?}"
+        );
+        assert_eq!(
+            judge_cycle_of(kind, &tap, None, 0.0, 0.0, -93.125),
+            [CYCLE_HIT],
+            "{kind:?}"
+        );
     }
-    for kind in [CycleKind::Spot, CycleKind::Drill, CycleKind::Peck, CycleKind::Deep] {
-        assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -18.0).is_empty(), "{kind:?}");
-        assert_eq!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0), [CYCLE_HIT], "{kind:?}");
+    for kind in [
+        CycleKind::Spot,
+        CycleKind::Drill,
+        CycleKind::Peck,
+        CycleKind::Deep,
+    ] {
+        assert!(
+            judge_cycle_of(kind, &tap, None, 0.0, 0.0, -18.0).is_empty(),
+            "{kind:?}"
+        );
+        assert_eq!(
+            judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0),
+            [CYCLE_HIT],
+            "{kind:?}"
+        );
     }
 }
 
@@ -420,9 +518,17 @@ fn a_named_dive_stands_as_the_floor_for_a_later_re_entry() {
         .expect("the mid-level re-entry plunge");
     assert!(reentry > DIVE, "the re-entry comes after the dive");
     let w = judge(program.clone(), Some(STEP));
-    assert!(w.contains(&Warning::PlungeTooDeep { at: DIVE, mm: 18.0, limit_mm: STEP }), "the dive is named: {w:?}");
     assert!(
-        !w.iter().any(|x| matches!(x, Warning::PlungeTooDeep { at, .. } if *at == reentry)),
+        w.contains(&Warning::PlungeTooDeep {
+            at: DIVE,
+            mm: 18.0,
+            limit_mm: STEP
+        }),
+        "the dive is named: {w:?}"
+    );
+    assert!(
+        !w.iter()
+            .any(|x| matches!(x, Warning::PlungeTooDeep { at, .. } if *at == reentry)),
         "the re-entry reads the dive's column as cleared: {w:?}"
     );
     // The control: the same re-entry at the same station, with no dive
@@ -432,5 +538,13 @@ fn a_named_dive_stands_as_the_floor_for_a_later_re_entry() {
         at(MoveKind::Plunge, (0.0, 0.0, 12.0), (0.0, 0.0, -13.5)),
     ];
     let w = judge(control, Some(STEP));
-    assert_eq!(w, vec![Warning::PlungeTooDeep { at: 1, mm: 13.5, limit_mm: STEP }], "without the dive the re-entry is named: {w:?}");
+    assert_eq!(
+        w,
+        vec![Warning::PlungeTooDeep {
+            at: 1,
+            mm: 13.5,
+            limit_mm: STEP
+        }],
+        "without the dive the re-entry is named: {w:?}"
+    );
 }

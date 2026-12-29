@@ -7,7 +7,7 @@
 //! strategy consulted.
 
 use super::crest::Crest;
-use super::revolve::{keep, Alert, BandMove, Floor, HAIR};
+use super::revolve::{Alert, BandMove, Floor, HAIR, keep};
 
 /// The floor a move holds at a station: its tip, plus the steel's
 /// climb where the move carries a form. A crown reads only inside
@@ -16,15 +16,19 @@ use super::revolve::{keep, Alert, BandMove, Floor, HAIR};
 /// rounding's, not a license for an over-wide band.
 pub(crate) fn floor_at(m: &BandMove, s: f64) -> f64 {
     let d = (s - (m.a + m.b) * 0.5).abs();
-    m.tip + match m.floor {
-        Floor::Flat => 0.0,
-        Floor::Wave(cot) => d * cot,
-        Floor::Crown(r) => r - (r * r - (d.min(r) * d.min(r))).max(0.0).sqrt(),
-        Floor::BladeCorner { flat_half, corner_r } => {
-            let dx = (d - flat_half).max(0.0).min(corner_r);
-            corner_r - (corner_r * corner_r - dx * dx).max(0.0).sqrt()
+    m.tip
+        + match m.floor {
+            Floor::Flat => 0.0,
+            Floor::Wave(cot) => d * cot,
+            Floor::Crown(r) => r - (r * r - (d.min(r) * d.min(r))).max(0.0).sqrt(),
+            Floor::BladeCorner {
+                flat_half,
+                corner_r,
+            } => {
+                let dx = (d - flat_half).max(0.0).min(corner_r);
+                corner_r - (corner_r * corner_r - dx * dx).max(0.0).sqrt()
+            }
         }
-    }
 }
 
 /// Push the flat-to-corner transition stations (`center +- flat_half`) of a
@@ -55,12 +59,19 @@ pub(crate) fn scan_peaks(
     }
     for &(_, mi) in heap {
         let mv = &moves[mi];
-        if let Floor::BladeCorner { flat_half, corner_r } = mv.floor
+        if let Floor::BladeCorner {
+            flat_half,
+            corner_r,
+        } = mv.floor
             && corner_r > HAIR
         {
             let c = (mv.a + mv.b) * 0.5;
             let dx = corner_r * slope.abs() / (1.0 + slope * slope).sqrt();
-            let s_star = if slope > 0.0 { c + flat_half + dx } else { c - flat_half - dx };
+            let s_star = if slope > 0.0 {
+                c + flat_half + dx
+            } else {
+                c - flat_half - dx
+            };
             if s_star > u && s_star < v {
                 let e_star = e_u + slope * (s_star - u);
                 let mut f_star = floor_at(mv, s_star);
@@ -69,7 +80,14 @@ pub(crate) fn scan_peaks(
                 }
                 let g_star = e_star - f_star;
                 if g_star > gouge_gate {
-                    keep(gouge, Alert { mm: g_star, at: (s_star, e_star), move_i: mv.at });
+                    keep(
+                        gouge,
+                        Alert {
+                            mm: g_star,
+                            at: (s_star, e_star),
+                            move_i: mv.at,
+                        },
+                    );
                 }
             }
         }

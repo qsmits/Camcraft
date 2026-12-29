@@ -69,36 +69,60 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     match state.tool_ui.tool_kind() {
         ToolKind::Reamer => {
-            prop_row_hint(ui, "Lead angle (deg)", "the included angle of the lead chamfer - 90 is a 45-degree lead; 0 is a square front", |ui| {
-                num_plain_row(ui, &mut state.tool_ui.tip_angle)
-            });
-            prop_row_hint(ui, "Front diameter", "the diameter the lead chamfer starts at; 0 is a square front", |ui| {
-                num_row(ui, u, &mut state.tool_ui.tip_diameter)
-            });
+            prop_row_hint(
+                ui,
+                "Lead angle (deg)",
+                "the included angle of the lead chamfer - 90 is a 45-degree lead; 0 is a square front",
+                |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
+            );
+            prop_row_hint(
+                ui,
+                "Front diameter",
+                "the diameter the lead chamfer starts at; 0 is a square front",
+                |ui| num_row(ui, u, &mut state.tool_ui.tip_diameter),
+            );
         }
         ToolKind::Counterbore => {
-            prop_row_hint(ui, "Pilot diameter", "0 is no pilot; no operation cuts with a piloted counterbore yet", |ui| {
-                num_row(ui, u, &mut state.tool_ui.tip_diameter)
-            });
-            prop_row_hint(ui, "Pilot length", "the pilot below the cutting face; the flute length includes it", |ui| {
-                num_row(ui, u, &mut state.tool_ui.width)
-            });
+            prop_row_hint(
+                ui,
+                "Pilot diameter",
+                "0 is no pilot; no operation cuts with a piloted counterbore yet",
+                |ui| num_row(ui, u, &mut state.tool_ui.tip_diameter),
+            );
+            prop_row_hint(
+                ui,
+                "Pilot length",
+                "the pilot below the cutting face; the flute length includes it",
+                |ui| num_row(ui, u, &mut state.tool_ui.width),
+            );
         }
         ToolKind::SpotDrill => {
-            prop_row_hint(ui, "Point angle (deg)", "the included angle of the point - 90 or 120 are common; one 90-degree head also cuts a chamfer", |ui| {
-                num_plain_row(ui, &mut state.tool_ui.tip_angle)
-            });
+            prop_row_hint(
+                ui,
+                "Point angle (deg)",
+                "the included angle of the point - 90 or 120 are common; one 90-degree head also cuts a chamfer",
+                |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
+            );
         }
         ToolKind::CenterDrill => {
-            prop_row_hint(ui, "Cone angle (deg)", "the included angle of the countersink cone behind the pilot - 60 by the standards", |ui| {
-                num_plain_row(ui, &mut state.tool_ui.tip_angle)
-            });
-            prop_row_hint(ui, "Pilot diameter", "the diameter of the pilot at the tip; no operation cuts with a center drill yet", |ui| {
-                num_row(ui, u, &mut state.tool_ui.tip_diameter)
-            });
-            prop_row_hint(ui, "Pilot length", "the pilot below the cone; the flute length includes it", |ui| {
-                num_row(ui, u, &mut state.tool_ui.width)
-            });
+            prop_row_hint(
+                ui,
+                "Cone angle (deg)",
+                "the included angle of the countersink cone behind the pilot - 60 by the standards",
+                |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
+            );
+            prop_row_hint(
+                ui,
+                "Pilot diameter",
+                "the diameter of the pilot at the tip; no operation cuts with a center drill yet",
+                |ui| num_row(ui, u, &mut state.tool_ui.tip_diameter),
+            );
+            prop_row_hint(
+                ui,
+                "Pilot length",
+                "the pilot below the cone; the flute length includes it",
+                |ui| num_row(ui, u, &mut state.tool_ui.width),
+            );
         }
         _ => {}
     }
@@ -109,7 +133,10 @@ mod tests {
     use super::*;
 
     fn draft(kind: usize) -> ToolUi {
-        let mut d = ToolUi { kind, ..ToolUi::default() };
+        let mut d = ToolUi {
+            kind,
+            ..ToolUi::default()
+        };
         d.diameter = 10.0;
         d.flute_len = 20.0;
         d.rpm = 2000.0;
@@ -145,7 +172,10 @@ mod tests {
         // A drill's point angle and no front: the seed gives the lead.
         d.tip_angle = 0.0;
         seed(&mut d);
-        assert_eq!((d.tip_angle, d.tip_diameter, d.center_cutting), (90.0, 8.0, false));
+        assert_eq!(
+            (d.tip_angle, d.tip_diameter, d.center_cutting),
+            (90.0, 8.0, false)
+        );
         let tool = d.to_tool();
         assert_eq!(tool.kind, ToolKind::Reamer);
         assert_eq!(tool.why_not_sane(), None);

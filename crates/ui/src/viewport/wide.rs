@@ -210,7 +210,11 @@ pub fn segment_bytes(lines: &[[f32; 6]]) -> Vec<u8> {
 #[must_use]
 pub fn line_px(points: f32, scale: f64) -> f32 {
     let px = f64::from(points) * scale;
-    if px.is_finite() { (px as f32).clamp(MIN_LINE_PX, MAX_LINE_PX) } else { MIN_LINE_PX }
+    if px.is_finite() {
+        (px as f32).clamp(MIN_LINE_PX, MAX_LINE_PX)
+    } else {
+        MIN_LINE_PX
+    }
 }
 
 /// The sample count to build: `want` when the device offers it, else the
@@ -218,23 +222,38 @@ pub fn line_px(points: f32, scale: f64) -> f32 {
 /// else 1.
 #[must_use]
 pub fn effective_samples(want: u32, offered: &[u32]) -> u32 {
-    offered.iter().copied().filter(|n| *n <= want).max().unwrap_or(1)
+    offered
+        .iter()
+        .copied()
+        .filter(|n| *n <= want)
+        .max()
+        .unwrap_or(1)
 }
 
 /// The sample counts `adapter` offers for the colour `format` and the
 /// depth target together. Without the adapter-specific format feature on
 /// the device, only WebGPU's guaranteed pair is valid.
 #[must_use]
-pub fn offered_samples(adapter: &wgpu::Adapter, device_features: wgpu::Features, format: wgpu::TextureFormat) -> Vec<u32> {
+pub fn offered_samples(
+    adapter: &wgpu::Adapter,
+    device_features: wgpu::Features,
+    format: wgpu::TextureFormat,
+) -> Vec<u32> {
     if !device_features.contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES) {
         return GUARANTEED_SAMPLES.to_vec();
     }
     let both = |n: u32| {
-        [format, super::DEPTH_FORMAT]
-            .iter()
-            .all(|f| adapter.get_texture_format_features(*f).flags.sample_count_supported(n))
+        [format, super::DEPTH_FORMAT].iter().all(|f| {
+            adapter
+                .get_texture_format_features(*f)
+                .flags
+                .sample_count_supported(n)
+        })
     };
-    let mut out: Vec<u32> = [1, 2, 4].into_iter().filter(|n| *n == 1 || both(*n)).collect();
+    let mut out: Vec<u32> = [1, 2, 4]
+        .into_iter()
+        .filter(|n| *n == 1 || both(*n))
+        .collect();
     if !out.contains(&4) {
         // WebGPU guarantees 4 for these formats; keep it offered.
         out.push(4);

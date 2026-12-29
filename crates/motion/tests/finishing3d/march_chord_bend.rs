@@ -20,7 +20,8 @@
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, contour, flow, morph, morphed_spiral, project, radial, spiral,
+    Finish3DParams, FinishPattern, GapLink, contour, flow, morph, morphed_spiral, project, radial,
+    spiral,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 
@@ -41,11 +42,17 @@ fn relief() -> Vec<Triangle> {
     let top = |i: usize, j: usize| {
         let (x, y) = (36.0 + i as f64 * CELL, 8.0 + j as f64 * CELL);
         let (u, v) = (x / 90.0 - 0.5, y / 90.0 - 0.5);
-        let dome = (1.0 - (u / 0.45).powi(2) - (v / 0.45).powi(2)).max(0.0).sqrt();
+        let dome = (1.0 - (u / 0.45).powi(2) - (v / 0.45).powi(2))
+            .max(0.0)
+            .sqrt();
         let rip = 0.10 * (tau * x / 11.0).sin() * (tau * y / 9.0).cos()
             + 0.05 * (tau * (x + y) / 5.0).sin()
             + 0.03 * (tau * (x - 2.0 * y) / 3.0).cos();
-        Point3::new(i as f64 * CELL, j as f64 * CELL, 8.0 + 8.0 * (dome * (0.85 + rip)).max(0.0))
+        Point3::new(
+            i as f64 * CELL,
+            j as f64 * CELL,
+            8.0 + 8.0 * (dome * (0.85 + rip)).max(0.0),
+        )
     };
     let mut f = Vec::new();
     for i in 0..NI {
@@ -122,7 +129,11 @@ fn to_segment(p: V, a: V, b: V) -> f64 {
 fn to_triangle(p: V, t: &Triangle) -> f64 {
     let [a, b, c] = [t.a, t.b, t.c].map(|q| [q.x, q.y, q.z]);
     let (u, v, w) = (sub(b, a), sub(c, a), sub(p, a));
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
     let (nn, d) = (dot(n, n), dot(w, n));
     let f = along(w, n, -d / nn);
     let (uu, uv, vv, fu, fv) = (dot(u, u), dot(u, v), dot(v, v), dot(f, u), dot(f, v));
@@ -131,7 +142,9 @@ fn to_triangle(p: V, t: &Triangle) -> f64 {
     if s >= 0.0 && r >= 0.0 && s + r <= 1.0 {
         return d.abs() / nn.sqrt();
     }
-    to_segment(p, a, b).min(to_segment(p, b, c)).min(to_segment(p, c, a))
+    to_segment(p, a, b)
+        .min(to_segment(p, b, c))
+        .min(to_segment(p, c, a))
 }
 
 /// How far the ball with its tip at `tip` reaches into the relief, mm.
@@ -139,7 +152,10 @@ fn into_part(tip: V, facets: &[Triangle]) -> f64 {
     let c = [tip[0], tip[1], tip[2] + R];
     let span = |v: f64, n: usize| {
         let k = (v / CELL).floor();
-        ((k - 5.0).max(0.0) as usize, (k + 6.0).clamp(0.0, n as f64) as usize)
+        (
+            (k - 5.0).max(0.0) as usize,
+            (k + 6.0).clamp(0.0, n as f64) as usize,
+        )
     };
     let ((i0, i1), (j0, j1)) = (span(c[0], NI), span(c[1], NJ));
     let mut near = f64::INFINITY;
@@ -161,7 +177,13 @@ fn chords(path: &Toolpath) -> Vec<(usize, V, V)> {
         .windows(3)
         .enumerate()
         .filter(|(_, w)| w.iter().all(travels) && w[1].arc.is_none())
-        .map(|(i, w)| (i + 1, [w[1].from.x, w[1].from.y, w[1].from.z], [w[1].to.x, w[1].to.y, w[1].to.z]))
+        .map(|(i, w)| {
+            (
+                i + 1,
+                [w[1].from.x, w[1].from.y, w[1].from.z],
+                [w[1].to.x, w[1].to.y, w[1].to.z],
+            )
+        })
         .collect()
 }
 
@@ -185,10 +207,17 @@ fn deepest(chords: &[(usize, V, V)], stations: &[f64], facets: &[Triangle]) -> (
 fn holds_the_budget_at_its_middles(pattern: FinishPattern) {
     let facets = relief();
     let chords = chords(&cut(&facets, pattern));
-    assert!(chords.len() > 100, "{pattern:?}: the relief is cut: {} chords", chords.len());
+    assert!(
+        chords.len() > 100,
+        "{pattern:?}: the relief is cut: {} chords",
+        chords.len()
+    );
     let (depth, i) = deepest(&chords, &[0.5], &facets);
     // `march_chord::STRAIGHT` lets a bend of 0.001 mm stand, times the slope.
-    assert!(depth <= CHORD + 0.001, "{pattern:?}: the middle of move {i} is {depth:.4} mm into the relief");
+    assert!(
+        depth <= CHORD + 0.001,
+        "{pattern:?}: the middle of move {i} is {depth:.4} mm into the relief"
+    );
 }
 
 /// Red before #8208: the deepest chord goes 0.0242 mm into the relief.
@@ -196,10 +225,21 @@ fn holds_the_budget_at_its_middles(pattern: FinishPattern) {
 fn a_morph_loft_does_not_cut_the_hill_it_goes_around() {
     let facets = relief();
     let chords = chords(&cut(&facets, FinishPattern::Morph));
-    let lofts: Vec<_> = chords.iter().copied().filter(|(_, a, b)| a[2] != b[2]).collect();
-    assert!(lofts.len() > 1000, "the lofts are there: {} chords", lofts.len());
+    let lofts: Vec<_> = chords
+        .iter()
+        .copied()
+        .filter(|(_, a, b)| a[2] != b[2])
+        .collect();
+    assert!(
+        lofts.len() > 1000,
+        "the lofts are there: {} chords",
+        lofts.len()
+    );
     let (depth, i) = deepest(&chords, &[0.0, 0.25, 0.5, 0.75, 1.0], &facets);
-    assert!(depth <= DEV_TOL, "move {i} is {depth:.4} mm into the relief, the check allows {DEV_TOL}");
+    assert!(
+        depth <= DEV_TOL,
+        "move {i} is {depth:.4} mm into the relief, the check allows {DEV_TOL}"
+    );
 }
 
 #[test]

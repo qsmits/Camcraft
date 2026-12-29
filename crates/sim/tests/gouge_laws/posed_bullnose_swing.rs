@@ -15,10 +15,12 @@
 //!
 //! Gate map (#8168): covers camcraft_sim::verify (finish, posed_gouge, posed_erode).
 
-use camcraft_sim::cl::{angles_to_axis, Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{Move, MoveKind, Toolpath, angles_to_axis};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{verify, Cutter, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_sim::verify::{
+    Cutter, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning, verify,
+};
 
 const R: f64 = 3.0;
 const HALF: f64 = 30.0;
@@ -50,10 +52,22 @@ fn solid_box(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
             if i & 4 == 0 { lo[2] } else { hi[2] },
         )
     };
-    let quads = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+    let quads = [
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+    ];
     quads
         .iter()
-        .flat_map(|q| [Triangle::new(p(q[0]), p(q[1]), p(q[2])), Triangle::new(p(q[0]), p(q[2]), p(q[3]))])
+        .flat_map(|q| {
+            [
+                Triangle::new(p(q[0]), p(q[1]), p(q[2])),
+                Triangle::new(p(q[0]), p(q[2]), p(q[3])),
+            ]
+        })
         .collect()
 }
 
@@ -63,7 +77,12 @@ fn turning_path(poses: &[[f64; 3]]) -> Toolpath {
     let tip = Point3::new(0.0, 0.0, 0.0);
     let ax = |l: [f64; 3]| angles_to_axis(l);
     let mut moves = vec![
-        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 25.0), None),
+        Move::new(
+            MoveKind::Rapid,
+            Point3::new(0.0, 0.0, 25.0),
+            Point3::new(0.0, 0.0, 25.0),
+            None,
+        ),
         Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), tip, None),
         Move::new(MoveKind::Plunge, tip, tip, Some(300.0)),
     ];
@@ -78,12 +97,31 @@ fn turning_path(poses: &[[f64; 3]]) -> Toolpath {
         moves.push(m);
         at = next;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), lost: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath {
+        moves,
+        cycles: Vec::new(),
+        notes: Vec::new(),
+        lost: Vec::new(),
+        comps: Vec::new(),
+        threads: Vec::new(),
+        probes: Vec::new(),
+        breaks: Vec::new(),
+        plasma: None,
+        skipped: 0,
+    }
 }
 
 fn judge(path: &Toolpath, facets: &[Triangle], corner_r: f64) -> Vec<Warning> {
     let wall = region();
-    let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 15.0, shank_radius: R, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
+    let tool = ToolGeom {
+        radius: R,
+        nose_radius: 0.0,
+        flute_len: 15.0,
+        shank_radius: R,
+        shank_len: 40.0,
+        holder_radius: 22.0,
+        holder_len: 35.0,
+    };
     let cx = VerifyContext {
         region: &wall,
         model: Some(facets),
@@ -94,7 +132,10 @@ fn judge(path: &Toolpath, facets: &[Triangle], corner_r: f64) -> Vec<Warning> {
         gouge_tol: 0.01,
         z_tol: 1e-6,
         finish_tol: Some(TOL),
-        cutter: Some(Cutter { corner_r, ..Cutter::flat(&tool) }),
+        cutter: Some(Cutter {
+            corner_r,
+            ..Cutter::flat(&tool)
+        }),
         ..Default::default()
     };
     verify(path, &cx)
@@ -127,7 +168,11 @@ fn low_point(a: f64, b: f64, cr: f64) -> f64 {
 fn pass_over(depth: f64, cr: f64) -> Vec<Warning> {
     let top = low_point(A_LEAN, B_TURN, cr) + depth;
     let plate = solid_box([-HALF, -HALF, -10.0], [HALF, HALF, top]);
-    let path = turning_path(&[[A_LEAN, -B_TURN, 0.0], [A_LEAN, 0.0, 0.0], [A_LEAN, B_TURN, 0.0]]);
+    let path = turning_path(&[
+        [A_LEAN, -B_TURN, 0.0],
+        [A_LEAN, 0.0, 0.0],
+        [A_LEAN, B_TURN, 0.0],
+    ]);
     judge(&path, &plate, cr)
 }
 
@@ -139,15 +184,24 @@ fn a_bull_nose_corner_inside_the_allowance_on_a_turning_pass_reads_clean() {
     // middle pose, over the 0.026 that the pose swing left of the
     // allowance. Before #8168 this read `Gouge`.
     let warns = pass_over(0.010, 1.0);
-    assert!(!gouges(&warns), "a 0.010 mm bull-nose graze on a turning pass is no gouge at tol 0.05: {warns:?}");
-    assert!(unjudged(&warns).is_empty(), "the pass is judged, not skipped: {warns:?}");
+    assert!(
+        !gouges(&warns),
+        "a 0.010 mm bull-nose graze on a turning pass is no gouge at tol 0.05: {warns:?}"
+    );
+    assert!(
+        unjudged(&warns).is_empty(),
+        "the pass is judged, not skipped: {warns:?}"
+    );
 }
 
 #[test]
 fn a_bull_nose_corner_past_the_allowance_on_a_turning_pass_is_a_gouge() {
     // True depth 0.06 mm, past the allowance 0.05: still a gouge.
     let warns = pass_over(0.06, 1.0);
-    assert!(gouges(&warns), "a 0.06 mm bull-nose cut on a turning pass is a gouge: {warns:?}");
+    assert!(
+        gouges(&warns),
+        "a 0.06 mm bull-nose cut on a turning pass is a gouge: {warns:?}"
+    );
     // Just past it, on the corner where the cut is read across the slope.
     let just = pass_over(TOL + 0.002, 1.0);
     assert!(gouges(&just), "0.052 mm past 0.05 is a gouge: {just:?}");
@@ -180,10 +234,16 @@ fn a_held_leaning_bull_nose_reads_its_true_depth_against_the_allowance() {
     // the radial reading flagged it (about 0.049 / sin 15 across the
     // corner). A dip of 0.052, past the allowance, is still a gouge.
     let inside = held_over(0.049, 1.0);
-    assert!(!gouges(&inside), "a held 0.049 mm corner dip at tol 0.05 is no gouge: {inside:?}");
+    assert!(
+        !gouges(&inside),
+        "a held 0.049 mm corner dip at tol 0.05 is no gouge: {inside:?}"
+    );
     assert!(unjudged(&inside).is_empty(), "{inside:?}");
     let past = held_over(TOL + 0.002, 1.0);
-    assert!(gouges(&past), "a held 0.052 mm corner dip past tol 0.05 is a gouge: {past:?}");
+    assert!(
+        gouges(&past),
+        "a held 0.052 mm corner dip past tol 0.05 is a gouge: {past:?}"
+    );
 }
 
 /// A held lean of A `lean` (degrees) beside a vertical wall that stands
@@ -195,12 +255,23 @@ fn held_beside_wall(r: f64, cr: f64, fl: f64, lean: f64, dip: f64) -> Vec<Warnin
     // Axis (0, -sin t, cos t): a point at height s, radius rho(s), stands
     // at Y = rho(s) cos t - s sin t at its farthest.
     let n = 20_000;
-    let far = (0..=n).map(|i| fl * i as f64 / n as f64).map(|s| rho(s) * t.cos() - s * t.sin()).fold(f64::NEG_INFINITY, f64::max);
+    let far = (0..=n)
+        .map(|i| fl * i as f64 / n as f64)
+        .map(|s| rho(s) * t.cos() - s * t.sin())
+        .fold(f64::NEG_INFINITY, f64::max);
     let wall = solid_box([-HALF, far - dip, -10.0], [HALF, HALF, 10.0]);
     let pose = [lean, 0.0, 0.0];
     let path = turning_path(&[pose, pose, pose]);
     let region = region();
-    let tool = ToolGeom { radius: r, nose_radius: 0.0, flute_len: fl, shank_radius: 1.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
+    let tool = ToolGeom {
+        radius: r,
+        nose_radius: 0.0,
+        flute_len: fl,
+        shank_radius: 1.0,
+        shank_len: 40.0,
+        holder_radius: 22.0,
+        holder_len: 35.0,
+    };
     let cx = VerifyContext {
         region: &region,
         model: Some(&wall),
@@ -211,7 +282,10 @@ fn held_beside_wall(r: f64, cr: f64, fl: f64, lean: f64, dip: f64) -> Vec<Warnin
         gouge_tol: 0.01,
         z_tol: 1e-6,
         finish_tol: Some(TOL),
-        cutter: Some(Cutter { corner_r: cr, ..Cutter::flat(&tool) }),
+        cutter: Some(Cutter {
+            corner_r: cr,
+            ..Cutter::flat(&tool)
+        }),
         ..Default::default()
     };
     verify(&path, &cx)
@@ -225,7 +299,13 @@ fn a_bull_nose_whose_flute_ends_inside_its_corner_still_reads_a_rim_cut() {
     // which reads them as before. R 6 / corner 5 / flute 1 at 1.3 x tol,
     // and a round insert R 16 / corner 6 / flute 5 at 1.01 x tol.
     let stub = held_beside_wall(6.0, 5.0, 1.0, 3.0, 1.3 * TOL);
-    assert!(gouges(&stub), "a 1.3 x tol rim cut of a 1 mm flute on a 5 mm corner is a gouge: {stub:?}");
+    assert!(
+        gouges(&stub),
+        "a 1.3 x tol rim cut of a 1 mm flute on a 5 mm corner is a gouge: {stub:?}"
+    );
     let insert = held_beside_wall(16.0, 6.0, 5.0, 3.0, 1.01 * TOL);
-    assert!(gouges(&insert), "a 1.01 x tol rim cut of a round insert is a gouge: {insert:?}");
+    assert!(
+        gouges(&insert),
+        "a 1.01 x tol rim cut of a round insert is a gouge: {insert:?}"
+    );
 }

@@ -25,24 +25,46 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{chain_of, Ahead, CarryTurn, Chain, Segment};
+use super::{Ahead, CarryTurn, Chain, Segment, chain_of};
 use crate::rest::ahead::{ahead_of, all_ahead};
 
 /// The program ahead of `name`, one segment for each setup that the stock
 /// passes; the last one is the consumer's. A setup with no operation has an
 /// empty segment. Each operation is a stop, also one that the sim leaves out.
-pub(super) fn all_segments(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
-    passed(world, all_ahead(world, name, with_moves), crate::setup::effective(world, setup))
+pub(super) fn all_segments(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+) -> Vec<Segment> {
+    passed(
+        world,
+        all_ahead(world, name, with_moves),
+        crate::setup::effective(world, setup),
+    )
 }
 
 /// [`all_segments`], keeping active pattern-folder members whose copy 1 is off (#9266).
-pub(super) fn all_segments_placed(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
-    passed(world, crate::rest::ahead::all_ahead_placed(world, name, with_moves), crate::setup::effective(world, setup))
+pub(super) fn all_segments_placed(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+    with_moves: bool,
+) -> Vec<Segment> {
+    passed(
+        world,
+        crate::rest::ahead::all_ahead_placed(world, name, with_moves),
+        crate::setup::effective(world, setup),
+    )
 }
 
 /// The operations of `segments` that are a step of the sim or have a cut on record.
 pub(super) fn steps_of(segments: Vec<Segment>) -> Vec<Ahead> {
-    segments.into_iter().flat_map(|s| s.ops).filter(|a| a.step || a.cut).collect()
+    segments
+        .into_iter()
+        .flat_map(|s| s.ops)
+        .filter(|a| a.step || a.cut)
+        .collect()
 }
 
 /// [`all_segments`] for the operations `ahead`, in program order.
@@ -51,17 +73,33 @@ pub(super) fn passed(world: &World, ahead: Vec<Ahead>, consumer: Option<String>)
     for a in ahead {
         match segments.last_mut() {
             Some(s) if s.setup == a.setup => s.ops.push(a),
-            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
+            _ => segments.push(Segment {
+                setup: a.setup.clone(),
+                turn: None,
+                ops: vec![a],
+            }),
         }
     }
     if segments.last().is_none_or(|s| s.setup != consumer) {
-        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
+        segments.push(Segment {
+            setup: consumer,
+            turn: None,
+            ops: Vec::new(),
+        });
     }
     let mut passed: Vec<Segment> = Vec::with_capacity(segments.len());
     for s in segments {
-        let mut way = crate::stock_sim::route::route(world, passed.last().and_then(|p| p.setup.as_deref()), s.setup.as_deref());
+        let mut way = crate::stock_sim::route::route(
+            world,
+            passed.last().and_then(|p| p.setup.as_deref()),
+            s.setup.as_deref(),
+        );
         way.pop();
-        passed.extend(way.into_iter().map(|setup| Segment { setup, turn: None, ops: Vec::new() }));
+        passed.extend(way.into_iter().map(|setup| Segment {
+            setup,
+            turn: None,
+            ops: Vec::new(),
+        }));
         passed.push(s);
     }
     passed
@@ -72,7 +110,9 @@ pub(super) fn passed(world: &World, ahead: Vec<Ahead>, consumer: Option<String>)
 /// the way of the stock is then another one, and the caller asks again.
 pub(super) fn skip_before(segments: &mut [Segment], start: usize) -> bool {
     let last = segments.iter_mut().take(start).rfind(|s| !s.ops.is_empty());
-    let Some(last) = last.filter(|s| s.ops.iter().all(|a| !a.step)) else { return false };
+    let Some(last) = last.filter(|s| s.ops.iter().all(|a| !a.step)) else {
+        return false;
+    };
     last.ops.clear();
     true
 }
@@ -102,15 +142,30 @@ pub fn suppressed_cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> 
 /// does not read the cuts of its own setup. A refused carry refuses generation.
 #[must_use]
 pub fn suppressed_cuts_carried_in(world: &World, name: &str, setup: Option<&str>) -> Vec<String> {
-    let Ok(mut chain) = chain_of(world, name, setup, false) else { return Vec::new() };
+    let Ok(mut chain) = chain_of(world, name, setup, false) else {
+        return Vec::new();
+    };
     chain.segments.pop();
-    chain.into_ops().into_iter().filter(|a| a.cut && a.suppressed).map(|a| a.name).collect()
+    chain
+        .into_ops()
+        .into_iter()
+        .filter(|a| a.cut && a.suppressed)
+        .map(|a| a.name)
+        .collect()
 }
 
 /// #9330: the turns that the body takes on its way into the setup of `name`.
 ///
 /// # Errors
 /// A refused carry.
-pub fn carried_turns(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<CarryTurn>, String> {
-    Ok(chain_of(world, name, setup, false)?.segments.iter().filter_map(|s| s.turn).collect())
+pub fn carried_turns(
+    world: &World,
+    name: &str,
+    setup: Option<&str>,
+) -> Result<Vec<CarryTurn>, String> {
+    Ok(chain_of(world, name, setup, false)?
+        .segments
+        .iter()
+        .filter_map(|s| s.turn)
+        .collect())
 }

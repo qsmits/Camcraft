@@ -26,8 +26,16 @@ const TURN: f64 = 1e-3;
 /// kerf. `from_end`: `path` starts at the last point of `line` (the cut
 /// after the tab). `to_start`: `path` ends at `line[0]` (the cut before it).
 /// A NaN distance reads as a touch: the caller holds the loop.
-pub(super) fn kerf_gap(path: &[Point2], line: &[Point2], from_end: bool, to_start: bool, d: f64) -> f64 {
-    let (Some(&s), Some(&e)) = (line.first(), line.last()) else { return f64::INFINITY };
+pub(super) fn kerf_gap(
+    path: &[Point2],
+    line: &[Point2],
+    from_end: bool,
+    to_start: bool,
+    d: f64,
+) -> f64 {
+    let (Some(&s), Some(&e)) = (line.first(), line.last()) else {
+        return f64::INFINITY;
+    };
     if path.len() < 2 {
         return f64::INFINITY;
     }
@@ -59,11 +67,19 @@ pub(super) fn kerf_gap(path: &[Point2], line: &[Point2], from_end: bool, to_star
         }
         ts.sort_by(f64::total_cmp);
         for t in ts.windows(2) {
-            let at = |u: f64| Point2::new(w[0].x + (w[1].x - w[0].x) * u, w[0].y + (w[1].y - w[0].y) * u);
+            let at = |u: f64| {
+                Point2::new(
+                    w[0].x + (w[1].x - w[0].x) * u,
+                    w[0].y + (w[1].y - w[0].y) * u,
+                )
+            };
             let mid = run + 0.5 * (t[0] + t[1]) * len;
             // A NaN arc compares false: the piece is read as far, the strict
             // class. A piece of no length on the mark (to a rounding) is near.
-            let (ne, ns) = (from_end && mid <= a_e + SLACK, to_start && mid >= a_s - SLACK);
+            let (ne, ns) = (
+                from_end && mid <= a_e + SLACK,
+                to_start && mid >= a_s - SLACK,
+            );
             let pieces = match (ne, ns) {
                 (false, false) => &far,
                 (true, false) => &near_e,
@@ -78,7 +94,11 @@ pub(super) fn kerf_gap(path: &[Point2], line: &[Point2], from_end: bool, to_star
         }
         run += len;
     }
-    if total.is_nan() || line_len.is_nan() { 0.0 } else { best }
+    if total.is_nan() || line_len.is_nan() {
+        0.0
+    } else {
+        best
+    }
 }
 
 /// The arc length along `path` (it starts at `end`) where it stops being
@@ -98,11 +118,20 @@ fn leave(path: &[Point2], end: Point2, d: f64) -> f64 {
         if r1 >= d || r1.is_nan() || d.is_nan() {
             // Leaves on this piece: bisect for the point (the distance from
             // `end` along a segment that starts inside the disc).
-            let at = |u: f64| Point2::new(w[0].x + (w[1].x - w[0].x) * u, w[0].y + (w[1].y - w[0].y) * u);
+            let at = |u: f64| {
+                Point2::new(
+                    w[0].x + (w[1].x - w[0].x) * u,
+                    w[0].y + (w[1].y - w[0].y) * u,
+                )
+            };
             let (mut lo, mut hi) = (0.0, 1.0);
             for _ in 0..40 {
                 let mid = 0.5 * (lo + hi);
-                if dist(at(mid), end) >= d { hi = mid } else { lo = mid }
+                if dist(at(mid), end) >= d {
+                    hi = mid
+                } else {
+                    lo = mid
+                }
             }
             return run + lo * len;
         }
@@ -120,14 +149,20 @@ fn core(line: &[Point2], lo: f64, hi: f64, holes: &[Point2], r: f64) -> Vec<(Poi
     for w in line.windows(2) {
         let (a, b) = (w[0], w[1]);
         let len = dist(a, b);
-        let (t0, t1) = if len > 0.0 { (((lo - run) / len).max(0.0), ((hi - run) / len).min(1.0)) } else { (0.0, 0.0) };
+        let (t0, t1) = if len > 0.0 {
+            (((lo - run) / len).max(0.0), ((hi - run) / len).min(1.0))
+        } else {
+            (0.0, 0.0)
+        };
         run += len;
         if t1 < t0 || t0.is_nan() || t1.is_nan() || len <= 0.0 {
             continue;
         }
         let mut spans = vec![(t0, t1)];
         for &c in holes {
-            let Some((r0, r1)) = inside(a, b, c, r) else { continue };
+            let Some((r0, r1)) = inside(a, b, c, r) else {
+                continue;
+            };
             spans = spans
                 .into_iter()
                 .flat_map(|(u0, u1)| [(u0, u1.min(r0)), (u0.max(r1), u1)])

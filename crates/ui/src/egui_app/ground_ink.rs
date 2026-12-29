@@ -92,7 +92,14 @@ pub struct CubeInk {
 /// table.
 #[must_use]
 pub fn cube_ink(light: bool) -> CubeInk {
-    cube_ink_on(if light { &theme::Tokens::LIGHT } else { &theme::Tokens::DARK }, light)
+    cube_ink_on(
+        if light {
+            &theme::Tokens::LIGHT
+        } else {
+            &theme::Tokens::DARK
+        },
+        light,
+    )
 }
 
 /// The cube inks for a ground, from a token table (#1120, #5425): the
@@ -101,7 +108,11 @@ pub fn cube_ink(light: bool) -> CubeInk {
 #[must_use]
 pub fn cube_ink_on(t: &theme::Tokens, light: bool) -> CubeInk {
     CubeInk {
-        rim: if light { t.border } else { theme::with_alpha(t.border, DARK_RIM_ALPHA) },
+        rim: if light {
+            t.border
+        } else {
+            theme::with_alpha(t.border, DARK_RIM_ALPHA)
+        },
         bar: theme::with_alpha(t.ink, BAR_ALPHA),
         button: t.field_bg,
         button_hover: t.field_hover,
@@ -137,7 +148,11 @@ pub fn cube() -> CubeInk {
 pub fn hint_ink(t: &theme::Tokens) -> Color32 {
     let ground = t.viewport;
     let ink = over(t.viewport_hint, ground);
-    if super::contrast::ratio(ink, ground) >= super::contrast::BODY { ink } else { super::contrast::on_fill(ground) }
+    if super::contrast::ratio(ink, ground) >= super::contrast::BODY {
+        ink
+    } else {
+        super::contrast::on_fill(ground)
+    }
 }
 
 /// Text drawn on the 3D view (#5545) takes its ink from the line or mark
@@ -162,7 +177,11 @@ pub fn text_ink_on(ink: [f32; 3], ground: Color32) -> Color32 {
     };
     let mut best = base;
     for k in 1..=64u16 {
-        best = Color32::from_rgb(mix(base.r(), pole.r(), k), mix(base.g(), pole.g(), k), mix(base.b(), pole.b(), k));
+        best = Color32::from_rgb(
+            mix(base.r(), pole.r(), k),
+            mix(base.g(), pole.g(), k),
+            mix(base.b(), pole.b(), k),
+        );
         if super::contrast::ratio(best, ground) >= super::contrast::BODY {
             break;
         }
@@ -183,7 +202,11 @@ fn over(ink: Color32, ground: Color32) -> Color32 {
         let v = u16::from(i) + (u16::from(g) * keep + 127) / 255;
         u8::try_from(v.min(255)).unwrap_or(u8::MAX)
     };
-    Color32::from_rgb(ch(ink.r(), ground.r()), ch(ink.g(), ground.g()), ch(ink.b(), ground.b()))
+    Color32::from_rgb(
+        ch(ink.r(), ground.r()),
+        ch(ink.g(), ground.g()),
+        ch(ink.b(), ground.b()),
+    )
 }
 
 /// The alpha of the veil over a hovered facet of the machined part.
@@ -224,7 +247,11 @@ const LIGHT_RAPID_KEEP: f32 = 0.7;
 /// The rapid ink `base` of an unselected path (`dim` below 1.0), #7557.
 #[must_use]
 pub(crate) fn other_rapid(base: [f32; 3], dim: f32, ground: Color32) -> [f32; 3] {
-    if light_ground(ground) { faded(base, LIGHT_RAPID_KEEP, ground) } else { dimmed(base, dim, ground) }
+    if light_ground(ground) {
+        faded(base, LIGHT_RAPID_KEEP, ground)
+    } else {
+        dimmed(base, dim, ground)
+    }
 }
 
 /// `base` faded toward `ground`, keeping `keep` of its own colour: the

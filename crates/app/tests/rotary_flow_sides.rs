@@ -38,8 +38,10 @@ mod common;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{feature, Mesh, Point3, Triangle};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
+};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
 use camcraft_app::model;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::Location;
@@ -113,7 +115,7 @@ fn oval_prism() -> Vec<Triangle> {
 // The Rotary Flow params fixture lives in its own file (the 400-line law).
 #[path = "rotary_flow_sides/flow_params.rs"]
 mod flow_params;
-use flow_params::{flow};
+use flow_params::flow;
 
 /// A world with the ball, a snug round stock along X and the oval
 /// prism; the op is added by the caller, because its picks read the
@@ -121,18 +123,31 @@ use flow_params::{flow};
 fn oval_world() -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     h.execute(
         &world,
         SetStock::new(
             &world,
-            StockShape::Cylinder { diameter: 24.0, height: 36.0 },
-            Location { pos: Point3::new(-HALF_L - 1.0, 0.0, 0.0), rot: camcraft_app::geometry::IDENTITY_Q },
+            StockShape::Cylinder {
+                diameter: 24.0,
+                height: 36.0,
+            },
+            Location {
+                pos: Point3::new(-HALF_L - 1.0, 0.0, 0.0),
+                rot: camcraft_app::geometry::IDENTITY_Q,
+            },
         )
         .expect("stock"),
     );
-    h.execute(&world, ImportModel::from_mesh("oval", Mesh::from_facets(oval_prism())));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("oval", Mesh::from_facets(oval_prism())),
+    );
     world
 }
 
@@ -156,15 +171,18 @@ fn loop_picks(world: &World, on: &dyn Fn(&[f64; 3]) -> bool) -> Vec<GeoSel> {
         .into_iter()
         .filter_map(|c| {
             let pts = feature::chain_points(&f, &c);
-            if pts.len() < 2
-                || !pts.iter().all(on)
-                || pts.iter().any(at_centroid)
-            {
+            if pts.len() < 2 || !pts.iter().all(on) || pts.iter().any(at_centroid) {
                 return None;
             }
             let mut keys: Vec<f64> = pts.iter().map(|p| azimuth(p[1], p[2])).collect();
             keys.sort_by(f64::total_cmp);
-            Some((keys, GeoSel { entity: "oval".into(), feature: FeatureSel::Chain(c.id) }))
+            Some((
+                keys,
+                GeoSel {
+                    entity: "oval".into(),
+                    feature: FeatureSel::Chain(c.id),
+                },
+            ))
         })
         .collect();
     // The loop's own order: the chains' azimuth keys, compared whole -
@@ -199,7 +217,10 @@ fn is_ok(world: &World) -> bool {
 
 fn notes(world: &World) -> Vec<String> {
     let e = model::find_by_name(world, "OP").expect("op");
-    model::toolpath_of(world, &e).expect("a cached path").path.notes
+    model::toolpath_of(world, &e)
+        .expect("a cached path")
+        .path
+        .notes
 }
 
 /// The band the side picks owe: ONE band, at the two loops' own
@@ -211,24 +232,48 @@ fn assert_band_and_full_wrap(world: &World) {
     let width: f64 = notes
         .iter()
         .find(|n| n.contains("band 1 spans"))
-        .and_then(|n| n.split("band 1 spans ").nth(1)?.split(" mm").next()?.parse().ok())
+        .and_then(|n| {
+            n.split("band 1 spans ")
+                .nth(1)?
+                .split(" mm")
+                .next()?
+                .parse()
+                .ok()
+        })
         .expect("the band's width is stated");
-    assert!(notes.iter().any(|n| n.contains("band 1 spans")) && !notes.iter().any(|n| n.contains("band 2 spans")), "the sides did not span ONE band: {notes:?}");
-    assert!((33.0..=37.0).contains(&width), "the band width {width} is not the loops' own offset");
+    assert!(
+        notes.iter().any(|n| n.contains("band 1 spans"))
+            && !notes.iter().any(|n| n.contains("band 2 spans")),
+        "the sides did not span ONE band: {notes:?}"
+    );
+    assert!(
+        (33.0..=37.0).contains(&width),
+        "the band width {width} is not the loops' own offset"
+    );
     let e = model::find_by_name(world, "OP").expect("op");
-    let ms = model::toolpath_of(world, &e).expect("a cached path").path.moves;
+    let ms = model::toolpath_of(world, &e)
+        .expect("a cached path")
+        .path
+        .moves;
     // Along each cutting feed (within 20 mm of the axis), not at its ends: one chord crosses a flat (#7344).
     let near = |p: Point3| p.y.hypot(p.z) < 20.0;
-    let cuts = ms.windows(2).filter(|w| w[1].kind == MoveKind::Feed && near(w[0].to) && near(w[1].to));
+    let cuts = ms
+        .windows(2)
+        .filter(|w| w[1].kind == MoveKind::Feed && near(w[0].to) && near(w[1].to));
     let at = |a: Point3, b: Point3, t: f64| azimuth(a.y + t * (b.y - a.y), a.z + t * (b.z - a.z));
-    let mut azs: Vec<f64> = cuts.flat_map(|w| (0..=16).map(move |k| at(w[0].to, w[1].to, k as f64 / 16.0))).collect();
+    let mut azs: Vec<f64> = cuts
+        .flat_map(|w| (0..=16).map(move |k| at(w[0].to, w[1].to, k as f64 / 16.0)))
+        .collect();
     assert!(azs.len() > 50, "a wrap of cut moves, got {}", azs.len());
     azs.sort_by(|a, b| a.total_cmp(b));
     let mut worst = TAU + azs[0] - azs[azs.len() - 1];
     for w in azs.windows(2) {
         worst = worst.max(w[1] - w[0]);
     }
-    assert!(worst < 0.35, "an azimuth of the wrap is left unmachined: worst gap {worst:.3} rad");
+    assert!(
+        worst < 0.35,
+        "an azimuth of the wrap is left unmachined: worst gap {worst:.3} rad"
+    );
 }
 
 #[test]
@@ -243,13 +288,21 @@ fn the_whole_end_loops_group_into_two_sides_and_cover_the_wrap() {
     let miter = |p: &[f64; 3]| (p[0] - HALF_L - TILT * p[1]).abs() < 1e-6;
     let mut picks = loop_picks(&world, &flat);
     picks.extend(loop_picks(&world, &miter));
-    assert_eq!(picks.len(), 8, "four chains per end loop, got {}", picks.len());
+    assert_eq!(
+        picks.len(),
+        8,
+        "four chains per end loop, got {}",
+        picks.len()
+    );
     // The panel's side door: the flat end's four picks read Side A,
     // the miter end's Side B - the grouping order.
     let sides = operation::rotary_flow_sides(&world, &picks);
     assert_eq!(
         sides.iter().map(|s| s.as_deref()).collect::<Vec<_>>(),
-        vec![Some("Side A"); 4].into_iter().chain(vec![Some("Side B"); 4]).collect::<Vec<_>>(),
+        vec![Some("Side A"); 4]
+            .into_iter()
+            .chain(vec![Some("Side B"); 4])
+            .collect::<Vec<_>>(),
         "the side door disagrees with the grouping: {sides:?}"
     );
     add_op(&world, SrcRef::Selection(picks));
@@ -257,7 +310,9 @@ fn the_whole_end_loops_group_into_two_sides_and_cover_the_wrap() {
     assert!(is_ok(&world), "the whole loops group and generate");
     let notes = notes(&world);
     assert!(
-        notes.iter().any(|n| n.contains("group into 2 sides - Side A, Side B")),
+        notes
+            .iter()
+            .any(|n| n.contains("group into 2 sides - Side A, Side B")),
         "the notes do not state the two sides: {notes:?}"
     );
     assert_band_and_full_wrap(&world);
@@ -288,9 +343,15 @@ fn closed_sides_picked_at_mismatched_corners_pair_vertex_to_vertex() {
     picks.extend(b);
     add_op(&world, SrcRef::Selection(picks));
     generate(&world);
-    assert!(is_ok(&world), "mismatched pick start refused: {:?}", notes(&world));
     assert!(
-        notes(&world).iter().any(|n| n.contains("winds from the vertex nearest")),
+        is_ok(&world),
+        "mismatched pick start refused: {:?}",
+        notes(&world)
+    );
+    assert!(
+        notes(&world)
+            .iter()
+            .any(|n| n.contains("winds from the vertex nearest")),
         "the pairing law does not say it re-anchored the closed side: {:?}",
         notes(&world)
     );
@@ -308,16 +369,32 @@ fn closed_sides_picked_backwards_pair_vertex_to_vertex() {
     picks.extend(b);
     add_op(&world, SrcRef::Selection(picks));
     generate(&world);
-    assert!(is_ok(&world), "reverse pick order refused: {:?}", notes(&world));
+    assert!(
+        is_ok(&world),
+        "reverse pick order refused: {:?}",
+        notes(&world)
+    );
     let notes = notes(&world);
     let width: f64 = notes
         .iter()
         .find(|n| n.contains("band 1 spans"))
-        .and_then(|n| n.split("band 1 spans ").nth(1)?.split(" mm").next()?.parse().ok())
+        .and_then(|n| {
+            n.split("band 1 spans ")
+                .nth(1)?
+                .split(" mm")
+                .next()?
+                .parse()
+                .ok()
+        })
         .expect("the band's width is stated");
-    assert!((33.0..=37.0).contains(&width), "the band width {width} is not the loops' own offset");
     assert!(
-        notes.iter().any(|n| n.contains("winds from the vertex nearest")),
+        (33.0..=37.0).contains(&width),
+        "the band width {width} is not the loops' own offset"
+    );
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("winds from the vertex nearest")),
         "the pairing law does not say it re-anchored the closed side: {notes:?}"
     );
 }
@@ -352,10 +429,19 @@ fn a_partial_side_refuses_the_full_wrap_by_name_and_falls_back() {
     let picks = vec![arc_of(&flat), arc_of(&miter)];
     add_op(&world, SrcRef::Selection(picks));
     generate(&world);
-    assert!(is_ok(&world), "the partial sides fall back and still machine the band");
+    assert!(
+        is_ok(&world),
+        "the partial sides fall back and still machine the band"
+    );
     let notes = notes(&world);
-    let refusals = notes.iter().filter(|n| n.contains("does not close for the full wrap")).count();
-    assert_eq!(refusals, 2, "each partial side refuses the full wrap by name: {notes:?}");
+    let refusals = notes
+        .iter()
+        .filter(|n| n.contains("does not close for the full wrap"))
+        .count();
+    assert_eq!(
+        refusals, 2,
+        "each partial side refuses the full wrap by name: {notes:?}"
+    );
     // The winding each note states is the arc's own fraction of a turn
     // (a third of the way around, the walk's own sign either way) -
     // never a whole turn, never a silent pass.
@@ -363,7 +449,14 @@ fn a_partial_side_refuses_the_full_wrap_by_name_and_falls_back() {
         notes
             .iter()
             .find(|n| n.contains(side) && n.contains("winds"))
-            .and_then(|n| n.split("winds ").nth(1)?.split(" turns").next()?.parse::<f64>().ok())
+            .and_then(|n| {
+                n.split("winds ")
+                    .nth(1)?
+                    .split(" turns")
+                    .next()?
+                    .parse::<f64>()
+                    .ok()
+            })
             .expect(side)
     };
     let (a, b) = (winding("Side A"), winding("Side B"));
@@ -377,11 +470,15 @@ fn a_partial_side_refuses_the_full_wrap_by_name_and_falls_back() {
         "Side B's stated winding {b} is not the arc's fraction of a turn"
     );
     assert!(
-        notes.iter().any(|n| n.contains("Side A winds") && n.contains("falls back to the lap band")),
+        notes
+            .iter()
+            .any(|n| n.contains("Side A winds") && n.contains("falls back to the lap band")),
         "Side A's winding is not stated with the fallback: {notes:?}"
     );
     assert!(
-        notes.iter().any(|n| n.contains("Side B winds") && n.contains("falls back to the lap band")),
+        notes
+            .iter()
+            .any(|n| n.contains("Side B winds") && n.contains("falls back to the lap band")),
         "Side B's winding is not stated with the fallback: {notes:?}"
     );
 }

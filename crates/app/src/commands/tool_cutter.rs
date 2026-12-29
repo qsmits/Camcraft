@@ -12,9 +12,9 @@ use camcraft_tools::cutter_profile;
 use camcraft_tools::spun::{SpunPoint, SpunProfile};
 
 use crate::commands::{ChangeTool, Command, CommandError};
-use crate::tools::Tool;
 use crate::model;
 use crate::tool_cutter;
+use crate::tools::Tool;
 
 /// Set (`Some`) or clear (`None`, back to the outline the numbers draw)
 /// a tool's drawn cutter.
@@ -29,7 +29,11 @@ impl SetToolCutter {
     /// Validate `points` against tool `name` now. Refused by name: no
     /// such tool, not a tool, a turning tool, and every
     /// `cutter_profile::check` refusal ("tool 'T1': cutter profile: ...").
-    pub fn new(world: &World, name: &str, points: Option<Vec<SpunPoint>>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        name: &str,
+        points: Option<Vec<SpunPoint>>,
+    ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
@@ -37,12 +41,15 @@ impl SetToolCutter {
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         let next = match points {
             None => None,
-            Some(p) => Some(
-                cutter_profile::check(&tool, p)
-                    .map_err(|e| CommandError::Invalid(format!("tool '{name}': cutter profile: {e}")))?,
-            ),
+            Some(p) => Some(cutter_profile::check(&tool, p).map_err(|e| {
+                CommandError::Invalid(format!("tool '{name}': cutter profile: {e}"))
+            })?),
         };
-        Ok(SetToolCutter { name: name.to_string(), prev: tool_cutter::cutter_of(world, &entity), next })
+        Ok(SetToolCutter {
+            name: name.to_string(),
+            prev: tool_cutter::cutter_of(world, &entity),
+            next,
+        })
     }
 
     /// The outline this command lands (`None`: a clear).
@@ -83,17 +90,26 @@ pub struct ReshapeTool {
 impl ReshapeTool {
     /// Refused by name: every `ChangeTool` refusal, and every
     /// `cutter_profile::check` refusal against `tool`.
-    pub fn new(world: &World, name: &str, tool: Tool, points: Option<Vec<SpunPoint>>) -> Result<Self, CommandError> {
+    pub fn new(
+        world: &World,
+        name: &str,
+        tool: Tool,
+        points: Option<Vec<SpunPoint>>,
+    ) -> Result<Self, CommandError> {
         let next = match points {
             None => None,
-            Some(p) => Some(
-                cutter_profile::check(&tool, p)
-                    .map_err(|e| CommandError::Invalid(format!("tool '{name}': cutter profile: {e}")))?,
-            ),
+            Some(p) => Some(cutter_profile::check(&tool, p).map_err(|e| {
+                CommandError::Invalid(format!("tool '{name}': cutter profile: {e}"))
+            })?),
         };
         let numbers = ChangeTool::judged(world, name, tool, false)?;
         let prev = model::find_by_name(world, name).and_then(|e| tool_cutter::cutter_of(world, &e));
-        Ok(ReshapeTool { numbers, name: name.to_string(), prev, next })
+        Ok(ReshapeTool {
+            numbers,
+            name: name.to_string(),
+            prev,
+            next,
+        })
     }
 
     /// The outline this command lands (`None`: the numbers' own).

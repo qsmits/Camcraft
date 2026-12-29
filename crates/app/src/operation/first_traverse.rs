@@ -6,9 +6,9 @@ use crate::geometry::Point3;
 use crate::machine::AxisLimits;
 use crate::verify::{self, Warning};
 
+use super::OpParams;
 use super::kinds::Section;
 use super::material::Z_TOL;
-use super::OpParams;
 
 /// What the first traverse must ride over: the start stock's top in the
 /// path's frame, and the setup's steel in the world (`fixture::
@@ -49,12 +49,27 @@ pub(super) struct Turned<'a> {
 /// The points that ride the rotary: each vertex of the start stock and
 /// of the part (the part can stand outside a stock that a user drew too
 /// small). A box with no facets gives its eight corners.
-pub(super) fn rides_of(stock: Option<&[crate::geometry::Triangle]>, aabb: Option<(Point3, Point3)>, part: &[crate::geometry::Triangle]) -> Vec<Point3> {
-    let mut out: Vec<Point3> = stock.unwrap_or(&[]).iter().chain(part).flat_map(|t| [t.a, t.b, t.c]).collect();
+pub(super) fn rides_of(
+    stock: Option<&[crate::geometry::Triangle]>,
+    aabb: Option<(Point3, Point3)>,
+    part: &[crate::geometry::Triangle],
+) -> Vec<Point3> {
+    let mut out: Vec<Point3> = stock
+        .unwrap_or(&[])
+        .iter()
+        .chain(part)
+        .flat_map(|t| [t.a, t.b, t.c])
+        .collect();
     if stock.is_none_or(<[_]>::is_empty)
         && let Some((lo, hi)) = aabb
     {
-        out.extend((0..8).map(|i| Point3::new([lo.x, hi.x][(i >> 2) & 1], [lo.y, hi.y][(i >> 1) & 1], [lo.z, hi.z][i & 1])));
+        out.extend((0..8).map(|i| {
+            Point3::new(
+                [lo.x, hi.x][(i >> 2) & 1],
+                [lo.y, hi.y][(i >> 1) & 1],
+                [lo.z, hi.z][i & 1],
+            )
+        }));
     }
     out
 }
@@ -63,13 +78,30 @@ pub(super) fn rides_of(stock: Option<&[crate::geometry::Triangle]>, aabb: Option
 /// machine that posts the mill order ([`mill_order`]): the job's (`fixture::rotary_axis_of`), else the same fit of
 /// the same facets that the generator ran. `Ok(None)` for every other
 /// kind. No axis: refused by name, as the law cannot judge the work.
-pub(super) fn turned_axis(params: &OpParams, mill: bool, job: Option<verify::RotaryAxis>, facets: &[crate::geometry::Triangle]) -> Result<Option<verify::RotaryAxis>, String> {
+pub(super) fn turned_axis(
+    params: &OpParams,
+    mill: bool,
+    job: Option<verify::RotaryAxis>,
+    facets: &[crate::geometry::Triangle],
+) -> Result<Option<verify::RotaryAxis>, String> {
     if !mill || params.kind().info().mode != verify::Mode::Rotary {
         return Ok(None);
     }
-    job.or_else(|| crate::multiaxis::axis::fit(facets).ok().map(|a| verify::RotaryAxis { origin: a.origin, dir: [a.dir.x, a.dir.y, a.dir.z] }))
-        .map(Some)
-        .ok_or_else(|| format!("{}: no rotary axis can be fitted to the part, so its first traverse cannot be judged", params.kind().info().label))
+    job.or_else(|| {
+        crate::multiaxis::axis::fit(facets)
+            .ok()
+            .map(|a| verify::RotaryAxis {
+                origin: a.origin,
+                dir: [a.dir.x, a.dir.y, a.dir.z],
+            })
+    })
+    .map(Some)
+    .ok_or_else(|| {
+        format!(
+            "{}: no rotary axis can be fitted to the part, so its first traverse cannot be judged",
+            params.kind().info().label
+        )
+    })
 }
 
 /// The rotary inventory of `job.machine_rotaries` as [`Over::rotaries`].
@@ -80,7 +112,9 @@ pub(super) fn rotaries_of(m: Option<&(String, Vec<AxisLimits>)>) -> Option<&[Axi
 // The 3+2 tilted-table reading (#2987, #3081) lives in its own module,
 // split along the domain seam (#3288). Re-exported here so callers keep
 // reading them through `first_traverse`.
-pub(super) use super::first_traverse_table::{TABLE_UNJUDGED_NOTE, TableRead, table_read, tilting_all, work_tilts};
+pub(super) use super::first_traverse_table::{
+    TABLE_UNJUDGED_NOTE, TableRead, table_read, tilting_all, work_tilts,
+};
 
 /// Whether the operation's first traverse comes from an unknown X/Y on
 /// a machine that posts the mill order (`mill`, [`mill_order`]): the planar and 3-D milling kinds, the hole kinds (the cross
@@ -90,7 +124,14 @@ pub(super) use super::first_traverse_table::{TABLE_UNJUDGED_NOTE, TableRead, tab
 /// or axes; the rapid laws judge their moves (decision #2901). A lathe's
 /// live-tool cross drill is not a mill's: decision #2965.
 pub(super) fn answers(params: &OpParams, mill: bool) -> bool {
-    mill && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D | Section::Drilling | Section::Probing | Section::MultiAxis)
+    mill && matches!(
+        params.kind().info().section,
+        Section::Mill2D
+            | Section::Mill3D
+            | Section::Drilling
+            | Section::Probing
+            | Section::MultiAxis
+    )
 }
 
 /// #3083: whether the machine posts a milling tool's first traverse
@@ -129,7 +170,8 @@ pub(super) fn newly_judged_on(kind: crate::machine::Kind, params: &OpParams) -> 
 /// rotary kinds and the cross drill. Their op stamp takes one more
 /// word, so a cache judged without the law reads Stale once.
 pub(super) fn newly_judged(params: &OpParams) -> bool {
-    params.kind().info().section == Section::MultiAxis || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
+    params.kind().info().section == Section::MultiAxis
+        || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
 }
 
 /// The height of the first X/Y traverse that the post writes for a path
@@ -158,16 +200,28 @@ pub(super) fn posted_height(params: &OpParams, start: f64, clearance: f64) -> f6
 /// The rotary kinds' law (#2965): the path's first point and its tool
 /// axis, carried to the world when the path is in a tilted frame, read
 /// against the work swept about its axis.
-fn judge_turned(path: &Toolpath, frame: Option<&TiltedFrame>, clearance: f64, t: &Turned<'_>) -> Option<Warning> {
+fn judge_turned(
+    path: &Toolpath,
+    frame: Option<&TiltedFrame>,
+    clearance: f64,
+    t: &Turned<'_>,
+) -> Option<Warning> {
     let first = path.moves.first()?;
     let (start, axis) = match frame {
         Some(f) => (f.to_world(first.from), f.axis),
         None => (first.from, first.axis.unwrap_or([0.0, 0.0, 1.0])),
     };
-    let steel = verify::SweptSteel { turning: t.turning, fixed: t.fixed };
+    let steel = verify::SweptSteel {
+        turning: t.turning,
+        fixed: t.fixed,
+    };
     // A tilted frame's clearance is a local height: carried to the world
     // it is no Z, so only the upright path's clearance lifts the start.
-    let clearance = if frame.is_some() { f64::NEG_INFINITY } else { clearance };
+    let clearance = if frame.is_some() {
+        f64::NEG_INFINITY
+    } else {
+        clearance
+    };
     verify::first_traverse_low_swept(start, axis, clearance, &t.axis, t.rides, steel, Z_TOL)
 }
 
@@ -200,7 +254,14 @@ fn judge_turned(path: &Toolpath, frame: Option<&TiltedFrame>, clearance: f64, t:
 /// their tip: a TCP post writes the tip in the part frame, so Z then
 /// X/Y run on the part's own plane, and the tool leans up from the tip
 /// in each pose that cuts from above (decision #2965).
-pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Option<&TiltedFrame>, over: &Over<'_>, warns: &mut Vec<Warning>) -> Option<String> {
+pub(super) fn judge(
+    path: &Toolpath,
+    params: &OpParams,
+    mill: bool,
+    frame: Option<&TiltedFrame>,
+    over: &Over<'_>,
+    warns: &mut Vec<Warning>,
+) -> Option<String> {
     if !answers(params, mill) {
         return None;
     }
@@ -209,10 +270,18 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Optio
     // turns, so only the tip law reads it. On one whose work alone
     // tilts, the post writes machine heights, so only the swept law.
     // An unstated machine, or a mixed one, answers to both.
-    let swept = over.turned.as_ref().filter(|_| !tilting(false)).and_then(|t| judge_turned(path, frame, over.clearance, t));
+    let swept = over
+        .turned
+        .as_ref()
+        .filter(|_| !tilting(false))
+        .and_then(|t| judge_turned(path, frame, over.clearance, t));
     // The start, moved to the height the post traverses at.
     let moved;
-    let path = match path.moves.first().map(|m| (*m, posted_height(params, m.from.z, over.clearance))) {
+    let path = match path
+        .moves
+        .first()
+        .map(|m| (*m, posted_height(params, m.from.z, over.clearance)))
+    {
         Some((mut m, height)) if height != m.from.z && height.is_finite() => {
             m.from.z = height;
             moved = Toolpath::new(vec![m]);
@@ -230,26 +299,42 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Optio
             let work_turns = over.rotaries.is_some_and(work_tilts);
             let is_table = |i: usize| over.names.get(i).is_some_and(|n| n == MACHINE_TABLE);
             let start_h = path.start().map(|p| p.z).filter(|z| z.is_finite());
-            let stroke = over.z_stroke.filter(|s| s.is_finite() && *s >= 0.0).unwrap_or(0.0);
+            let stroke = over
+                .z_stroke
+                .filter(|s| s.is_finite() && *s >= 0.0)
+                .unwrap_or(0.0);
             let mut steel: Vec<FixtureBox> = Vec::with_capacity(over.fixtures.len());
             for (i, b) in over.fixtures.iter().enumerate() {
                 if !is_table(i) {
                     steel.push(*b);
                     continue;
                 }
-                match start_h.filter(|_| !work_turns).map(|h| (h, table_read(b, f, h, stroke))) {
+                match start_h
+                    .filter(|_| !work_turns)
+                    .map(|h| (h, table_read(b, f, h, stroke)))
+                {
                     Some((_, TableRead::Counts(face))) => steel.push(face),
                     Some((height_mm, TableRead::Under { limit })) => {
-                        under = Some(in_user_frame(Warning::FirstTraverseUnderTable { at: 0, height_mm, limit_mm: limit }, f));
+                        under = Some(in_user_frame(
+                            Warning::FirstTraverseUnderTable {
+                                at: 0,
+                                height_mm,
+                                limit_mm: limit,
+                            },
+                            f,
+                        ));
                     }
                     Some((_, TableRead::Clear)) | None => {}
                 }
             }
             let has_table = (0..over.fixtures.len()).any(is_table);
             if over.rotaries.is_some() && !work_turns && !has_table {
-                note = Some(format!("{TABLE_UNJUDGED_NOTE}: the machine does not state all of the X, Y and Z travel, so the first traverse is judged against the stock and the fixtures only"));
+                note = Some(format!(
+                    "{TABLE_UNJUDGED_NOTE}: the machine does not state all of the X, Y and Z travel, so the first traverse is judged against the stock and the fixtures only"
+                ));
             }
-            verify::first_traverse_low(path, over.stock_top, &steel, |p| f.z_local(p), Z_TOL).map(|w| in_user_frame(w, f))
+            verify::first_traverse_low(path, over.stock_top, &steel, |p| f.z_local(p), Z_TOL)
+                .map(|w| in_user_frame(w, f))
         }
         None => verify::first_traverse_low(path, over.stock_top, over.fixtures, |p| p.z, Z_TOL),
     };
@@ -272,10 +357,22 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Optio
 /// pass unchanged.
 pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
     match w {
-        Warning::FirstTraverseUnderTable { at, height_mm, limit_mm } => {
-            Warning::FirstTraverseUnderTable { at, height_mm: height_mm + f.origin.z, limit_mm: limit_mm + f.origin.z }
-        }
-        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, .. } => Warning::FirstTraverseLow {
+        Warning::FirstTraverseUnderTable {
+            at,
+            height_mm,
+            limit_mm,
+        } => Warning::FirstTraverseUnderTable {
+            at,
+            height_mm: height_mm + f.origin.z,
+            limit_mm: limit_mm + f.origin.z,
+        },
+        Warning::FirstTraverseLow {
+            at,
+            height_mm,
+            top_mm,
+            fixture,
+            ..
+        } => Warning::FirstTraverseLow {
             at,
             height_mm: height_mm + f.origin.z,
             top_mm: top_mm + f.origin.z,
@@ -353,10 +450,16 @@ mod tests {
         assert!(mill_order(Kind::Mill, false, &f) && mill_order(Kind::Mill, false, &r));
         assert!(mill_order(Kind::MillTurn, false, &f));
         assert!(!mill_order(Kind::MillTurn, true, &f), "a lathe tool");
-        assert!(!mill_order(Kind::MillTurn, false, &r), "the radial live tool of a mill-turn's C");
+        assert!(
+            !mill_order(Kind::MillTurn, false, &r),
+            "the radial live tool of a mill-turn's C"
+        );
         assert!(!mill_order(Kind::Lathe, false, &f));
         assert!(newly_judged_on(Kind::MillTurn, &f));
         assert!(!newly_judged_on(Kind::Mill, &f), "no mill's stamp moves");
-        assert!(!newly_judged_on(Kind::MillTurn, &r), "an unjudged kind's stamp stays");
+        assert!(
+            !newly_judged_on(Kind::MillTurn, &r),
+            "an unjudged kind's stamp stays"
+        );
     }
 }

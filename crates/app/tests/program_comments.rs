@@ -232,7 +232,13 @@ fn user_text_never_breaks_a_comment() {
         }
         // Capped: the operation's name is cut at 40 characters.
         // #4531: Mazak writes the same text in upper case.
-        let iso = |s: &str| if *stem == "mazak" { s.to_uppercase() } else { s.to_string() };
+        let iso = |s: &str| {
+            if *stem == "mazak" {
+                s.to_uppercase()
+            } else {
+                s.to_string()
+            }
+        };
         assert!(
             nc.contains(&iso("OPERATION: Pocket rough 50 ?t? and a very long name")),
             "{stem}:\n{nc}"
@@ -290,7 +296,8 @@ fn a_document_posts_its_setup_operation_kind_and_tool_kind() {
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),

@@ -23,8 +23,8 @@
 use std::f64::consts::TAU;
 use std::fmt::Write as _;
 
-use camcraft_app::geometry::import::step;
 use camcraft_app::geometry::Point3;
+use camcraft_app::geometry::import::step;
 
 const ARC_DEG: f64 = 36.0;
 const PITCH: f64 = 1.95;
@@ -88,8 +88,9 @@ fn trimmed(u: f64, v: f64) -> bool {
 fn flank_step(turns: usize) -> String {
     let arcs = turns * (360.0 / ARC_DEG) as usize;
     let knots: Vec<String> = (0..=arcs).map(|i| real(i as f64 / arcs as f64)).collect();
-    let mults: Vec<String> =
-        (0..=arcs).map(|i| if i == 0 || i == arcs { "3" } else { "2" }.to_string()).collect();
+    let mults: Vec<String> = (0..=arcs)
+        .map(|i| if i == 0 || i == arcs { "3" } else { "2" }.to_string())
+        .collect();
     let (knots, mults) = (knots.join(", "), mults.join(", "));
     let (outer, ws) = rail(OUTER, turns);
     let (inner, _) = rail(INNER, turns);
@@ -119,7 +120,12 @@ fn flank_step(turns: usize) -> String {
         format!("#{id}")
     };
     let mut point = |out: &mut String, p: [f64; 3]| -> String {
-        let body = format!("CARTESIAN_POINT('', ({}, {}, {}))", real(p[0]), real(p[1]), real(p[2]));
+        let body = format!(
+            "CARTESIAN_POINT('', ({}, {}, {}))",
+            real(p[0]),
+            real(p[1]),
+            real(p[2])
+        );
         ent(out, body)
     };
     // The points first, so `ent` is free for the rest.
@@ -128,7 +134,12 @@ fn flank_step(turns: usize) -> String {
     let p_start: Vec<String> = cap_start.iter().map(|p| point(&mut out, *p)).collect();
     let p_end: Vec<String> = cap_end.iter().map(|p| point(&mut out, *p)).collect();
     // Corners: (0, 0), (1, CAP), (1, 1), (0, 1 - CAP).
-    let corners = [cap_start[0], cap_start[CAP_POINTS], cap_end[0], cap_end[CAP_POINTS]];
+    let corners = [
+        cap_start[0],
+        cap_start[CAP_POINTS],
+        cap_end[0],
+        cap_end[CAP_POINTS],
+    ];
     let v: Vec<String> = corners.iter().map(|p| point(&mut out, *p)).collect();
     let mut e = |body: String| ent(&mut out, body);
     let surface = e(format!(
@@ -144,7 +155,9 @@ fn flank_step(turns: usize) -> String {
     // curve in an exported file ends at its vertices.
     let mut curve = |cps: &[String], (a0, a1): (usize, usize)| {
         let knots: Vec<String> = (a0..=a1).map(|i| real(i as f64 / arcs as f64)).collect();
-        let mults: Vec<&str> = (a0..=a1).map(|i| if i == a0 || i == a1 { "3" } else { "2" }).collect();
+        let mults: Vec<&str> = (a0..=a1)
+            .map(|i| if i == a0 || i == a1 { "3" } else { "2" })
+            .collect();
         let weights: Vec<String> = ws[2 * a0..=2 * a1].iter().map(|w| real(*w)).collect();
         e(format!(
             "( BOUNDED_CURVE() B_SPLINE_CURVE(2, ({}), .UNSPECIFIED., .F., .F.) \
@@ -162,7 +175,9 @@ fn flank_step(turns: usize) -> String {
     let mut e = |body: String| ent(&mut out, body);
     let mut polyline = |pts: &[String]| {
         let n = pts.len() - 1;
-        let mults: Vec<&str> = (0..=n).map(|i| if i == 0 || i == n { "2" } else { "1" }).collect();
+        let mults: Vec<&str> = (0..=n)
+            .map(|i| if i == 0 || i == n { "2" } else { "1" })
+            .collect();
         let knots: Vec<String> = (0..=n).map(|i| real(i as f64 / n as f64)).collect();
         e(format!(
             "B_SPLINE_CURVE_WITH_KNOTS('', 1, ({}), .POLYLINE_FORM., .F., .F., ({}), ({}), .UNSPECIFIED.)",
@@ -174,17 +189,34 @@ fn flank_step(turns: usize) -> String {
     let l_start = polyline(&p_start);
     let l_end = polyline(&p_end);
     let mut e = |body: String| ent(&mut out, body);
-    let vp: Vec<String> = v.iter().map(|p| e(format!("VERTEX_POINT('', {p})"))).collect();
-    let start = e(format!("EDGE_CURVE('', {}, {}, {l_start}, .T.)", vp[0], vp[1]));
+    let vp: Vec<String> = v
+        .iter()
+        .map(|p| e(format!("VERTEX_POINT('', {p})")))
+        .collect();
+    let start = e(format!(
+        "EDGE_CURVE('', {}, {}, {l_start}, .T.)",
+        vp[0], vp[1]
+    ));
     let rail_in = e(format!("EDGE_CURVE('', {}, {}, {h_in}, .T.)", vp[1], vp[2]));
-    let end = e(format!("EDGE_CURVE('', {}, {}, {l_end}, .T.)", vp[2], vp[3]));
-    let rail_out = e(format!("EDGE_CURVE('', {}, {}, {h_out}, .T.)", vp[0], vp[3]));
+    let end = e(format!(
+        "EDGE_CURVE('', {}, {}, {l_end}, .T.)",
+        vp[2], vp[3]
+    ));
+    let rail_out = e(format!(
+        "EDGE_CURVE('', {}, {}, {h_out}, .T.)",
+        vp[0], vp[3]
+    ));
     // Counter-clockwise in (u, v): across the start, up the inner rail,
     // back across the end, down the outer rail.
-    let oriented: Vec<String> = [(start, ".T."), (rail_in, ".T."), (end, ".T."), (rail_out, ".F.")]
-        .into_iter()
-        .map(|(edge, sense)| e(format!("ORIENTED_EDGE('', *, *, {edge}, {sense})")))
-        .collect();
+    let oriented: Vec<String> = [
+        (start, ".T."),
+        (rail_in, ".T."),
+        (end, ".T."),
+        (rail_out, ".F."),
+    ]
+    .into_iter()
+    .map(|(edge, sense)| e(format!("ORIENTED_EDGE('', *, *, {edge}, {sense})")))
+    .collect();
     let lp = e(format!("EDGE_LOOP('', ({}))", oriented.join(", ")));
     let bound = e(format!("FACE_OUTER_BOUND('', {lp}, .T.)"));
     let face = e(format!("ADVANCED_FACE('', ({bound}), {surface}, .T.)"));
@@ -219,7 +251,10 @@ fn ideal_area(turns: usize) -> f64 {
     for i in 0..nu {
         for j in 0..nt {
             let (u0, u1) = (i as f64 / nu as f64, (i + 1) as f64 / nu as f64);
-            let (t0, t1) = (span * j as f64 / nt as f64, span * (j + 1) as f64 / nt as f64);
+            let (t0, t1) = (
+                span * j as f64 / nt as f64,
+                span * (j + 1) as f64 / nt as f64,
+            );
             if !trimmed((u0 + u1) / 2.0, (j as f64 + 0.5) / nt as f64) {
                 continue;
             }
@@ -261,20 +296,45 @@ fn a_four_turn_thread_flank_meshes_at_full_fidelity_in_a_bounded_count() {
     // #2844: solidcore-tess plans the strip isotropically (391338 facets
     // after a replan at half the chord); the kernel seam divides it over
     // its boundary nodes (`camcraft_kernel::mesh_redivide`, 1150 facets).
-    assert!(facets.len() < 5_000, "facet count over the bound: {} facets for a four-turn strip", facets.len());
-    assert!(step::coarse(chord).is_none(), "meshed at the promised chord, not reduced: {chord} mm");
+    assert!(
+        facets.len() < 5_000,
+        "facet count over the bound: {} facets for a four-turn strip",
+        facets.len()
+    );
+    assert!(
+        step::coarse(chord).is_none(),
+        "meshed at the promised chord, not reduced: {chord} mm"
+    );
     // No triangle crosses the turns: the longest edge a sound mesh has is
     // the strip's own diagonal (1.47 mm across, ~0.5 mm a step).
-    let longest = facets.iter().map(|t| edge(t.a, t.b).max(edge(t.b, t.c)).max(edge(t.c, t.a))).fold(0.0, f64::max);
-    assert!(longest < 2.0, "a triangle {longest} mm long cuts across the turns");
-    let area: f64 = facets.iter().map(|t| len((t.b - t.a).cross(t.c - t.a)) / 2.0).sum();
+    let longest = facets
+        .iter()
+        .map(|t| edge(t.a, t.b).max(edge(t.b, t.c)).max(edge(t.c, t.a)))
+        .fold(0.0, f64::max);
+    assert!(
+        longest < 2.0,
+        "a triangle {longest} mm long cuts across the turns"
+    );
+    let area: f64 = facets
+        .iter()
+        .map(|t| len((t.b - t.a).cross(t.c - t.a)) / 2.0)
+        .sum();
     let ideal = ideal_area(turns);
-    assert!((area - ideal).abs() < 0.01 * ideal, "mesh area {area} mm2 against the flank's {ideal} mm2");
+    assert!(
+        (area - ideal).abs() < 0.01 * ideal,
+        "mesh area {area} mm2 against the flank's {ideal} mm2"
+    );
     // Every facet lies on the flank: its centre within the chord promise
     // (and the micron the rational arcs differ from the ideal helicoid).
     let worst = facets
         .iter()
-        .map(|t| axial_gap(Point3::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0)))
+        .map(|t| {
+            axial_gap(Point3::new(
+                (t.a.x + t.b.x + t.c.x) / 3.0,
+                (t.a.y + t.b.y + t.c.y) / 3.0,
+                (t.a.z + t.b.z + t.c.z) / 3.0,
+            ))
+        })
         .fold(0.0, f64::max);
     assert!(worst < 0.01, "a facet stands {worst} mm off the flank");
     // No wall-clock assert (PR #1638 review item 7, the issue-1605 class):

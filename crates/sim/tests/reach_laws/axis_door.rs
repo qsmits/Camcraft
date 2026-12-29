@@ -35,15 +35,33 @@ fn tilt(rad: f64) -> [f64; 3] {
 }
 
 fn mv(kind: MoveKind, from: Point3, to: Point3, axis: Option<[f64; 3]>) -> Move {
-    Move { rotary: None, kind, from, to, feed: Some(500.0), arc: None, axis }
+    Move {
+        rotary: None,
+        kind,
+        from,
+        to,
+        feed: Some(500.0),
+        arc: None,
+        axis,
+    }
 }
 
 /// A plunge to Z -25 at the pocket centre, then a feed along X to 2,
 /// every move held at `axis`.
 fn program(axis: Option<[f64; 3]>) -> Toolpath {
     Toolpath::new(vec![
-        mv(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, -25.0), axis),
-        mv(MoveKind::Feed, Point3::new(0.0, 0.0, -25.0), Point3::new(2.0, 0.0, -25.0), axis),
+        mv(
+            MoveKind::Plunge,
+            Point3::new(0.0, 0.0, 5.0),
+            Point3::new(0.0, 0.0, -25.0),
+            axis,
+        ),
+        mv(
+            MoveKind::Feed,
+            Point3::new(0.0, 0.0, -25.0),
+            Point3::new(2.0, 0.0, -25.0),
+            axis,
+        ),
     ])
 }
 
@@ -114,7 +132,11 @@ fn the_upright_fixture_convicts_the_shank() {
 /// name on every move that states it.
 #[test]
 fn a_non_finite_axis_is_refused_by_name() {
-    for bad in [[1e-12, 0.0, f64::INFINITY], [f64::NAN, 0.0, 1.0], [0.0, f64::NEG_INFINITY, 0.0]] {
+    for bad in [
+        [1e-12, 0.0, f64::INFINITY],
+        [f64::NAN, 0.0, 1.0],
+        [0.0, f64::NEG_INFINITY, 0.0],
+    ] {
         let w = judge(&program(Some(bad)));
         assert_eq!(refused(&w), vec![0, 1], "{bad:?}: {w:?}");
     }

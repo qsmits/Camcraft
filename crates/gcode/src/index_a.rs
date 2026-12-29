@@ -3,7 +3,7 @@
 //! and the pose convention of `camcraft_cl::cl::pose` (`axis = Rx(A) z`); the rotation about an
 //! axis is the textbook one.
 
-use camcraft_cl::cl::{angles_to_axis, Move};
+use camcraft_cl::cl::{Move, angles_to_axis};
 use camcraft_geometry::geometry::Point3;
 
 /// The largest A index that a program may state (degrees): a typo, never a real index.

@@ -30,11 +30,24 @@ pub struct PassRead {
 /// The undersize of the burn's condition, by the same door as its gap
 /// (`sinker_op::condition_gap`): a sinker EDM, a named condition that
 /// states an undersize.
-fn condition_undersize(world: &World, setup: Option<&str>, op: &SinkerBurnOp) -> Result<f64, String> {
-    let c = super::sinker_op::condition(world, setup, op, &[ConditionField::Gap, ConditionField::Undersize])?;
+fn condition_undersize(
+    world: &World,
+    setup: Option<&str>,
+    op: &SinkerBurnOp,
+) -> Result<f64, String> {
+    let c = super::sinker_op::condition(
+        world,
+        setup,
+        op,
+        &[ConditionField::Gap, ConditionField::Undersize],
+    )?;
     let id = op.condition.trim();
-    c.undersize
-        .ok_or_else(|| format!("EDM condition {id:?} states no undersize - a {} burn reads it", op.pass.label()))
+    c.undersize.ok_or_else(|| {
+        format!(
+            "EDM condition {id:?} states no undersize - a {} burn reads it",
+            op.pass.label()
+        )
+    })
 }
 
 /// Does `other` burn the same cavity at the same point as `op`?
@@ -45,7 +58,11 @@ fn same_cavity(op: &SinkerBurnOp, other: &SinkerBurnOp) -> bool {
         && near(op.cavity_x, other.cavity_x)
         && near(op.cavity_y, other.cavity_y)
         && op.cavity_outline.len() == other.cavity_outline.len()
-        && op.cavity_outline.iter().zip(&other.cavity_outline).all(|(a, b)| near(a[0], b[0]) && near(a[1], b[1]))
+        && op
+            .cavity_outline
+            .iter()
+            .zip(&other.cavity_outline)
+            .all(|(a, b)| near(a[0], b[0]) && near(a[1], b[1]))
 }
 
 /// The rough burn a finish follows: the nearest Sinker Burn before it
@@ -53,7 +70,12 @@ fn same_cavity(op: &SinkerBurnOp, other: &SinkerBurnOp) -> bool {
 /// burning the same cavity at the same point - with its condition's
 /// undersize. A rough whose own condition does not read is skipped: its
 /// own generation refuses it by name.
-fn rough_before(world: &World, op_name: &str, setup: Option<&str>, op: &SinkerBurnOp) -> Option<(String, f64)> {
+fn rough_before(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    op: &SinkerBurnOp,
+) -> Option<(String, f64)> {
     let mine = crate::setup::effective(world, setup);
     let order = crate::setup::operation_order(world);
     let at = order.iter().position(|(n, _)| n == op_name)?;
@@ -62,7 +84,9 @@ fn rough_before(world: &World, op_name: &str, setup: Option<&str>, op: &SinkerBu
         if o.suppressed || crate::setup::effective(world, o.setup.as_deref()) != mine {
             return None;
         }
-        let OpParams::SinkerBurn(r) = &o.params else { return None };
+        let OpParams::SinkerBurn(r) = &o.params else {
+            return None;
+        };
         if r.pass != SinkerPass::Rough || !same_cavity(op, r) {
             return None;
         }
@@ -76,12 +100,21 @@ fn rough_before(world: &World, op_name: &str, setup: Option<&str>, op: &SinkerBu
 ///
 /// # Errors
 /// The condition refusals of `condition_undersize`, by name.
-pub fn read_pass(world: &World, op_name: &str, setup: Option<&str>, op: &SinkerBurnOp) -> Option<Result<PassRead, String>> {
+pub fn read_pass(
+    world: &World,
+    op_name: &str,
+    setup: Option<&str>,
+    op: &SinkerBurnOp,
+) -> Option<Result<PassRead, String>> {
     if op.pass == SinkerPass::Single {
         return None;
     }
-    Some(condition_undersize(world, setup, op).map(|undersize| PassRead {
-        undersize,
-        rough: (op.pass == SinkerPass::Finish).then(|| rough_before(world, op_name, setup, op)).flatten(),
+    Some(condition_undersize(world, setup, op).map(|undersize| {
+        PassRead {
+            undersize,
+            rough: (op.pass == SinkerPass::Finish)
+                .then(|| rough_before(world, op_name, setup, op))
+                .flatten(),
+        }
     }))
 }

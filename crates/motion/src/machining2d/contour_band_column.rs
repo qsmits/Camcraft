@@ -16,8 +16,8 @@ use crate::plunge_law::{CORE, column_cleared};
 
 use super::arcs::ARC_FIT_TOL;
 use super::chord_clear::chord_clears_on_lattice;
-use super::contour_entry::Engage;
 use super::contour_bore::BoreStep;
+use super::contour_entry::Engage;
 use super::cross_prior::seg_crosses_prior;
 use super::descent::Lvl;
 use super::descent_dive::feed_down_over;
@@ -43,13 +43,32 @@ const OFF_CUT: f64 = 1e-6;
 /// of the band's own planned paths. Over it, a rapid, the feed down from the
 /// level's start plane, then the link at the lead-in feed. `None` (nothing
 /// posted) for the first band, or where no site proves out.
-pub(super) fn opened_column_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl) -> Option<Point2> {
-    let Engage { p, center, m, prior, .. } = *eng;
+pub(super) fn opened_column_entry(
+    b: &mut PathBuilder,
+    eng: &Engage,
+    s: &BoreStep,
+    lvl: &Lvl,
+) -> Option<Point2> {
+    let Engage {
+        p,
+        center,
+        m,
+        prior,
+        ..
+    } = *eng;
     if prior.is_empty() || !(s.e2.x.is_finite() && s.e2.y.is_finite() && s.z.is_finite()) {
         return None;
     }
     let (e2, z) = (s.e2, s.z);
-    let site = pick_site(&Site { prior, own: b.moves(), center, passes: lvl.passes, e2, z, tool_r: m.tool_r() })?;
+    let site = pick_site(&Site {
+        prior,
+        own: b.moves(),
+        center,
+        passes: lvl.passes,
+        e2,
+        z,
+        tool_r: m.tool_r(),
+    })?;
     let cur = b.at();
     if cur.x != site.x || cur.y != site.y {
         b.push(MoveKind::Rapid, Point3::new(site.x, site.y, s.tz), None);
@@ -62,7 +81,11 @@ pub(super) fn opened_column_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreSte
     if site == e2 {
         return None;
     }
-    b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, z), Some(a.lead_feed(p.feed)));
+    b.push(
+        MoveKind::Feed,
+        Point3::new(e2.x, e2.y, z),
+        Some(a.lead_feed(p.feed)),
+    );
     Some(site)
 }
 
@@ -81,7 +104,15 @@ struct Site<'a> {
 
 /// The site of [`opened_column_entry`], or `None` where none proves out.
 fn pick_site(c: &Site) -> Option<Point2> {
-    let Site { prior, own, center, passes, e2, z, tool_r } = *c;
+    let Site {
+        prior,
+        own,
+        center,
+        passes,
+        e2,
+        z,
+        tool_r,
+    } = *c;
     let reach = tool_r * (1.0 - CORE);
     if !(reach.is_finite() && reach > 0.0) {
         return None;
@@ -89,7 +120,11 @@ fn pick_site(c: &Site) -> Option<Point2> {
     // The nearest point of each earlier feed chord cut on this plane.
     let mut sites: Vec<(f64, Point2)> = prior
         .iter()
-        .filter(|mv| mv.kind == MoveKind::Feed && (mv.from.z - z).abs() <= SAME_Z && (mv.to.z - z).abs() <= SAME_Z)
+        .filter(|mv| {
+            mv.kind == MoveKind::Feed
+                && (mv.from.z - z).abs() <= SAME_Z
+                && (mv.to.z - z).abs() <= SAME_Z
+        })
         .flat_map(|mv| mv.chords(ARC_FIT_TOL))
         .filter_map(|(a, c)| {
             let q = nearest_on(a, c, e2);
@@ -103,14 +138,18 @@ fn pick_site(c: &Site) -> Option<Point2> {
     // start rests on the earlier cut, its end on the band's own ring. Each
     // site lies on a feed cut at `z`, so `column_cleared` holds by this
     // construction; it stays as the plunge law's own proof of the column.
-    sites.into_iter().take(TRIES).map(|(d, q)| off_cut(q, e2, d)).find(|&q| {
-        let (u, v) = (off_cut(q, e2, dist(q, e2)), off_cut(e2, q, dist(q, e2)));
-        column_cleared(prior, q, z, tool_r)
-            && chord_clears_on_lattice(center, q, e2)
-            && !chord_hits_plan(u, v, passes)
-            && !seg_crosses_prior(u, v, z, z, prior)
-            && !seg_crosses_prior(u, v, z, z, own)
-    })
+    sites
+        .into_iter()
+        .take(TRIES)
+        .map(|(d, q)| off_cut(q, e2, d))
+        .find(|&q| {
+            let (u, v) = (off_cut(q, e2, dist(q, e2)), off_cut(e2, q, dist(q, e2)));
+            column_cleared(prior, q, z, tool_r)
+                && chord_clears_on_lattice(center, q, e2)
+                && !chord_hits_plan(u, v, passes)
+                && !seg_crosses_prior(u, v, z, z, prior)
+                && !seg_crosses_prior(u, v, z, z, own)
+        })
 }
 
 /// `q` moved `OFF_CUT` toward `e` (it is `d` from it), so a link from it
@@ -128,7 +167,11 @@ fn off_cut(q: Point2, e: Point2, d: f64) -> Point2 {
 fn nearest_on(a: Point2, c: Point2, q: Point2) -> Point2 {
     let (dx, dy) = (c.x - a.x, c.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 && l2.is_finite() { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 && l2.is_finite() {
+        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Point2::new(a.x + dx * t, a.y + dy * t)
 }
 
@@ -154,7 +197,13 @@ mod tests {
     /// A wide square center, so the lattice law never refuses a link here.
     fn center() -> Region {
         let p = Point2::new;
-        let sq = Loop::new(vec![p(-10.0, -10.0), p(10.0, -10.0), p(10.0, 10.0), p(-10.0, 10.0)]).expect("loop");
+        let sq = Loop::new(vec![
+            p(-10.0, -10.0),
+            p(10.0, -10.0),
+            p(10.0, 10.0),
+            p(-10.0, 10.0),
+        ])
+        .expect("loop");
         Region::new(vec![sq]).expect("center")
     }
 
@@ -171,7 +220,15 @@ mod tests {
 
     fn pick(prior: &[Move], own: &[Move], passes: &[Vec<Point2>]) -> Option<Point2> {
         let center = center();
-        pick_site(&Site { prior, own, center: &center, passes, e2: Point2::new(0.0, 0.0), z: Z, tool_r: 4.0 })
+        pick_site(&Site {
+            prior,
+            own,
+            center: &center,
+            passes,
+            e2: Point2::new(0.0, 0.0),
+            z: Z,
+            tool_r: 4.0,
+        })
     }
 
     fn near_to(q: Option<Point2>, x: f64, y: f64) -> bool {
@@ -183,8 +240,14 @@ mod tests {
     #[test]
     fn the_nearest_site_goes_first_and_a_planned_pass_turns_it_away() {
         let (near, far, blocker) = shape();
-        assert!(near_to(pick(&[near, far], &[], &[]), 0.0, 1.0), "the near cut's site");
-        assert!(near_to(pick(&[far], &[], &blocker), 1.0, 1.5), "with no near cut, the far site links");
+        assert!(
+            near_to(pick(&[near, far], &[], &[]), 0.0, 1.0),
+            "the near cut's site"
+        );
+        assert!(
+            near_to(pick(&[far], &[], &blocker), 1.0, 1.5),
+            "with no near cut, the far site links"
+        );
     }
 
     /// #7587: where the nearest site is refused, a farther one whose link at
@@ -195,7 +258,10 @@ mod tests {
     fn a_site_whose_link_crosses_an_earlier_feed_is_refused() {
         let (near, far, blocker) = shape();
         let got = pick(&[near, far], &[], &blocker);
-        assert_eq!(got, None, "the far site's link crosses the near cut at (2/3, 1): {got:?}");
+        assert_eq!(
+            got, None,
+            "the far site's link crosses the near cut at (2/3, 1): {got:?}"
+        );
     }
 
     /// #7587: a link at depth that crosses a feed the band itself cut on
@@ -205,6 +271,9 @@ mod tests {
     fn a_site_whose_link_crosses_a_feed_of_the_band_is_refused() {
         let (near, far, blocker) = shape();
         let got = pick(&[far], &[near], &blocker);
-        assert_eq!(got, None, "the far site's link crosses the band's own cut at (2/3, 1): {got:?}");
+        assert_eq!(
+            got, None,
+            "the far site's link crosses the band's own cut at (2/3, 1): {got:?}"
+        );
     }
 }

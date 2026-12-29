@@ -91,9 +91,18 @@ impl Ask {
     /// per cell and stretch, the first `true` is returned. No range:
     /// no position of the ask stands the band over `q` outside the
     /// flutes' kerf.
-    pub(super) fn heights(&self, q: Point2, kerf2: f64, hit: &mut dyn FnMut(f64, f64) -> bool) -> bool {
+    pub(super) fn heights(
+        &self,
+        q: Point2,
+        kerf2: f64,
+        hit: &mut dyn FnMut(f64, f64) -> bool,
+    ) -> bool {
         self.cells.iter().any(|c| {
-            q.x >= c.lo.x && q.x <= c.hi.x && q.y >= c.lo.y && q.y <= c.hi.y && c.heights_over(q, kerf2, hit)
+            q.x >= c.lo.x
+                && q.x <= c.hi.x
+                && q.y >= c.lo.y
+                && q.y <= c.hi.y
+                && c.heights_over(q, kerf2, hit)
         })
     }
 }
@@ -120,7 +129,17 @@ pub(super) fn backstop_asks(
         // its floor, so every ask's plane is at most the sampled
         // backstop's column bottom there.
         let floors = band_floors(from, to, band);
-        let n = push_cells_with(&mut cells, pieces, from, to, band, r, grow, (BACKSTOP_SAG, BACKSTOP_PLANES), &floors);
+        let n = push_cells_with(
+            &mut cells,
+            pieces,
+            from,
+            to,
+            band,
+            r,
+            grow,
+            (BACKSTOP_SAG, BACKSTOP_PLANES),
+            &floors,
+        );
         if n == 0 || cells.is_empty() {
             continue;
         }
@@ -161,12 +180,28 @@ mod tests {
     fn a_move_asks_at_most_twenty_planes_per_band() {
         let bands = [(100.0, 4.0, 4.0), (20.0, 6.0, 10.0)];
         let one = [(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 0.0, -1.0))];
-        let many: Vec<(Point3, Point3)> =
-            (0..50).map(|i| (Point3::new(i as f64, 0.0, 0.0), Point3::new(i as f64 + 1.0, 0.0, -0.1 * i as f64))).collect();
+        let many: Vec<(Point3, Point3)> = (0..50)
+            .map(|i| {
+                (
+                    Point3::new(i as f64, 0.0, 0.0),
+                    Point3::new(i as f64 + 1.0, 0.0, -0.1 * i as f64),
+                )
+            })
+            .collect();
         for pieces in [&one[..], &many[..]] {
-            for to in [[0.0, 1.0, 0.0], [0.0, 10.0, 0.0], [0.0, 90.0, 0.0], [45.0, 80.0, 120.0], [f64::NAN, 1.0, 0.0]] {
+            for to in [
+                [0.0, 1.0, 0.0],
+                [0.0, 10.0, 0.0],
+                [0.0, 90.0, 0.0],
+                [45.0, 80.0, 120.0],
+                [f64::NAN, 1.0, 0.0],
+            ] {
                 let asks = backstop_asks(pieces, [0.0; 3], to, &bands, 3.0, 0.0);
-                assert!(asks.len() <= BACKSTOP_PLANES * bands.len(), "{to:?}: {} asks", asks.len());
+                assert!(
+                    asks.len() <= BACKSTOP_PLANES * bands.len(),
+                    "{to:?}: {} asks",
+                    asks.len()
+                );
                 let mut planes: Vec<u64> = asks.iter().map(|a| a.plane.to_bits()).collect();
                 planes.sort_unstable();
                 planes.dedup();
@@ -184,7 +219,14 @@ mod tests {
         // The #1316 fixture's swing: a holder 100 mm up, B 0 -> 80. At
         // B 30 its disc is centred at X ~51; some ask must cover it.
         let pieces = [(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, -1.0))];
-        let asks = backstop_asks(&pieces, [0.0; 3], [0.0, 80.0, 0.0], &[(100.0, 4.0, 4.0)], 3.0, 0.0);
+        let asks = backstop_asks(
+            &pieces,
+            [0.0; 3],
+            [0.0, 80.0, 0.0],
+            &[(100.0, 4.0, 4.0)],
+            3.0,
+            0.0,
+        );
         let q = Point2::new(102.0 * 30f64.to_radians().sin(), 0.0);
         assert!(asks.iter().any(|a| a.covers(q, 9.0)), "{} asks", asks.len());
     }

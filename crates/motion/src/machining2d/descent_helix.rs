@@ -44,20 +44,35 @@ pub(super) fn plan_helix(
         };
         if let Cert::RingDisk { center, radius, .. } = l.cen {
             if let Some(c) = super::circular_helix::tangent_center(*center, *radius, e, r) {
-                return Ok(Hel { start: e, center: c, turns: t, r, from, link_arc: None });
+                return Ok(Hel {
+                    start: e,
+                    center: c,
+                    turns: t,
+                    r,
+                    from,
+                    link_arc: None,
+                });
             }
             why = "no helix fits inside this ring with a chord long enough to post";
             continue;
         }
         // On the pass start, else on the first pass a little along it
         // (linked back to the start at depth on the pass's own line).
-        let starts = std::iter::once(e).chain(along_pass(l, m).into_iter().filter(|&q| links_to(l, q, e)));
+        let starts =
+            std::iter::once(e).chain(along_pass(l, m).into_iter().filter(|&q| links_to(l, q, e)));
         for q in starts {
             for k in 0..8 {
                 let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
                 let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
                 if disc_clears(room, c, r + 1e-3) {
-                    return Ok(Hel { start: q, center: c, turns: t, r, from, link_arc: None });
+                    return Ok(Hel {
+                        start: q,
+                        center: c,
+                        turns: t,
+                        r,
+                        from,
+                        link_arc: None,
+                    });
                 }
             }
         }
@@ -67,7 +82,14 @@ pub(super) fn plan_helix(
         if let Some(c) = dive_room(room, r + 1e-3) {
             let s = Point2::new(lattice(c.x - r), lattice(c.y));
             let center = Point2::new(lattice(s.x + r), lattice(s.y));
-            return Ok(Hel { start: s, center, turns: t, r, from, link_arc: None });
+            return Ok(Hel {
+                start: s,
+                center,
+                turns: t,
+                r,
+                from,
+                link_arc: None,
+            });
         }
     }
     Err(why)

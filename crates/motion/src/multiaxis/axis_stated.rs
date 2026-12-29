@@ -69,9 +69,9 @@
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::axis::{self, data_of, judge, judge_admitting, line, signed, Axis, Datum, Fit, REL_TOL};
-use super::axis_robust::MIN_KEPT;
+use super::axis::{self, Axis, Datum, Fit, REL_TOL, data_of, judge, judge_admitting, line, signed};
 use super::axis_consensus::CONSENSUS_SHARE;
+use super::axis_robust::MIN_KEPT;
 
 /// One stated line as the caller names it (the machine's rotary
 /// letter, or "the operation's stated axis") - the refusal names what
@@ -112,7 +112,9 @@ pub fn holds(facets: &[Triangle], line: Axis) -> Option<Axis> {
 #[must_use]
 pub fn holds_any(facets: &[Triangle], lines: &[Axis]) -> Option<Axis> {
     let (data, verts, a_total) = data_of(facets);
-    lines.iter().find_map(|l| holds_data(&data, &verts, a_total, *l))
+    lines
+        .iter()
+        .find_map(|l| holds_data(&data, &verts, a_total, *l))
 }
 
 /// [`holds_any`] that refuses by name when no stated line holds: the
@@ -254,7 +256,11 @@ fn holds_data(data: &[Datum], verts: &[[Point3; 3]], a_total: f64, line: Axis) -
         if k.dot(k) <= 1e-8 {
             continue;
         }
-        let rel = Point3::new(d.p.x - ax.origin.x, d.p.y - ax.origin.y, d.p.z - ax.origin.z);
+        let rel = Point3::new(
+            d.p.x - ax.origin.x,
+            d.p.y - ax.origin.y,
+            d.p.z - ax.origin.z,
+        );
         let s = rel.dot(u);
         let cp = Point3::new(rel.x - u.x * s, rel.y - u.y * s, rel.z - u.z * s);
         let rr = cp.dot(cp).sqrt();
@@ -281,7 +287,11 @@ fn canonical_line(line: Axis) -> Option<Axis> {
     let u = signed(line.dir)?;
     let t = line.origin.dot(u);
     Some(Axis {
-        origin: Point3::new(line.origin.x - u.x * t, line.origin.y - u.y * t, line.origin.z - u.z * t),
+        origin: Point3::new(
+            line.origin.x - u.x * t,
+            line.origin.y - u.y * t,
+            line.origin.z - u.z * t,
+        ),
         dir: u,
     })
 }

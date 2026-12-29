@@ -59,7 +59,12 @@ impl Section {
     /// `None` elsewhere.
     #[must_use]
     pub fn lift(&self) -> Option<f64> {
-        let only_gauge = || self.gauge.iter().zip(&self.skip).all(|(g, skip)| *skip || *g == [true, true]);
+        let only_gauge = || {
+            self.gauge
+                .iter()
+                .zip(&self.skip)
+                .all(|(g, skip)| *skip || *g == [true, true])
+        };
         self.length.or_else(|| only_gauge().then_some(0.0))
     }
 }
@@ -95,7 +100,13 @@ impl Program {
         let mut out: Vec<usize> = self
             .sections
             .iter()
-            .flat_map(|s| s.skip.iter().zip(&s.lines).filter(|(k, _)| **k).map(|(_, l)| *l))
+            .flat_map(|s| {
+                s.skip
+                    .iter()
+                    .zip(&s.lines)
+                    .filter(|(k, _)| **k)
+                    .map(|(_, l)| *l)
+            })
             .collect();
         out.dedup();
         out
@@ -125,7 +136,9 @@ pub(super) fn g_words(line: &str) -> Vec<f64> {
     let mut rest = text.as_str();
     while let Some(at) = rest.find('G') {
         let tail = &rest[at + 1..];
-        let end = tail.find(|c: char| !(c.is_ascii_digit() || c == '.' || matches!(c, ' ' | '\t'))).unwrap_or(tail.len());
+        let end = tail
+            .find(|c: char| !(c.is_ascii_digit() || c == '.' || matches!(c, ' ' | '\t')))
+            .unwrap_or(tail.len());
         let word: String = tail[..end].chars().filter(|c| !c.is_whitespace()).collect();
         if let Ok(v) = word.parse::<f64>() {
             out.push(v);
@@ -139,7 +152,12 @@ pub(super) fn g_words(line: &str) -> Vec<f64> {
 ///
 /// # Errors
 /// The parser's line-numbered refusal, as text.
-pub fn read(text: &str, dialect: Dialect, wcs: &BTreeMap<u8, [f64; 3]>, start: Option<[f64; 3]>) -> Result<Program, String> {
+pub fn read(
+    text: &str,
+    dialect: Dialect,
+    wcs: &BTreeMap<u8, [f64; 3]>,
+    start: Option<[f64; 3]>,
+) -> Result<Program, String> {
     read_with(text, dialect, wcs, start, &[], None, None)
 }
 
@@ -163,10 +181,21 @@ pub fn read_with(
     indexed_a: Option<camcraft_gcode::IndexedA>,
     comp: Option<(DReading, &[(u32, f64)])>,
 ) -> Result<Program, String> {
-    let cutter_radii = comp.map(|(reading, tools)| reading.radii(tools)).unwrap_or_default();
+    let cutter_radii = comp
+        .map(|(reading, tools)| reading.radii(tools))
+        .unwrap_or_default();
     // The parse below gets the caller's passive M codes and indexed A axis.
     let parse_with = |text: &str, options: &ParseOptions| {
-        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, cutter_radii: cutter_radii.clone(), keep_nose_moves: true, ..options.clone() })
+        camcraft_gcode::parse_with(
+            text,
+            &ParseOptions {
+                passive_m: passive_m.to_vec(),
+                indexed_a,
+                cutter_radii: cutter_radii.clone(),
+                keep_nose_moves: true,
+                ..options.clone()
+            },
+        )
     };
     let mut references = ReferencePositions {
         g28: Some(Point3::ZERO),
@@ -181,18 +210,41 @@ pub fn read_with(
     // Each `--wcs` value is a known origin of its offset.
     for (i, slot) in references.wcs_origins.iter_mut().enumerate() {
         let n = u8::try_from(i + 1).unwrap_or(u8::MAX);
-        let Some(at) = wcs.get(&n).copied() else { continue };
+        let Some(at) = wcs.get(&n).copied() else {
+            continue;
+        };
         *slot = Some(Point3::new(at[0], at[1], at[2]));
     }
-    let parsed = parse_with(text, &ParseOptions { dialect, references, ..Default::default() }).map_err(|e| e.to_string())?;
+    let parsed = parse_with(
+        text,
+        &ParseOptions {
+            dialect,
+            references,
+            ..Default::default()
+        },
+    )
+    .map_err(|e| e.to_string())?;
     // #4784: under the radius reading a D word must name the cutting tool.
     if let Some((DReading::Radius, tools)) = comp {
         camcraft_gcode::check_span_tools(&parsed, tools).map_err(|e| e.to_string())?;
     }
-    let turns = parsed.index_turns.iter().map(|t| (t.line, t.from_deg, t.to_deg)).collect();
-    let smoothing = parsed.smoothing.into_iter().map(|s| (s.line, s.block)).collect();
+    let turns = parsed
+        .index_turns
+        .iter()
+        .map(|t| (t.line, t.from_deg, t.to_deg))
+        .collect();
+    let smoothing = parsed
+        .smoothing
+        .into_iter()
+        .map(|s| (s.line, s.block))
+        .collect();
     let source: Vec<&str> = text.lines().collect();
-    let words_at = |line: usize| source.get(line.wrapping_sub(1)).map(|l| g_words(l)).unwrap_or_default();
+    let words_at = |line: usize| {
+        source
+            .get(line.wrapping_sub(1))
+            .map(|l| g_words(l))
+            .unwrap_or_default()
+    };
     let mut sections = Vec::with_capacity(parsed.sections.len());
     // The end of the last move is a point that this run cannot know.
     let mut end_unknown = false;
@@ -204,21 +256,37 @@ pub fn read_with(
         let origin = s.work_origin.map(|o| [o.x, o.y, o.z]);
         // A change of frame after motion moves the cursor by the two
         // origins; with one of them unknown, the next start is unknown.
-        if last_frame.is_some_and(|(o, at)| (o, at) != (offset, origin) && (origin.is_none() || at.is_none())) {
+        if last_frame.is_some_and(|(o, at)| {
+            (o, at) != (offset, origin) && (origin.is_none() || at.is_none())
+        }) {
             end_unknown = true;
         }
         last_frame = Some((offset, origin));
         let mut skip = Vec::with_capacity(s.toolpath.moves.len());
         let mut blind = Vec::with_capacity(s.toolpath.moves.len());
         for (k, line) in s.move_lines.iter().enumerate() {
-            let reference = words_at(*line).iter().any(|g| [28.0, 30.0, 53.0].contains(g));
+            let reference = words_at(*line)
+                .iter()
+                .any(|g| [28.0, 30.0, 53.0].contains(g));
             let here = origin.is_none() && reference;
             skip.push(here || end_unknown);
-            let feed = s.toolpath.moves.get(k).is_none_or(|mv| mv.kind != MoveKind::Rapid && mv.arc.is_none());
+            let feed = s
+                .toolpath
+                .moves
+                .get(k)
+                .is_none_or(|mv| mv.kind != MoveKind::Rapid && mv.arc.is_none());
             blind.push(heights.take(*line, feed, end_unknown, here));
             end_unknown = here;
         }
-        let z_word = s.move_lines.iter().map(|line| source.get(line.wrapping_sub(1)).is_some_and(|text| has_z_word(&code(text)))).collect();
+        let z_word = s
+            .move_lines
+            .iter()
+            .map(|line| {
+                source
+                    .get(line.wrapping_sub(1))
+                    .is_some_and(|text| has_z_word(&code(text)))
+            })
+            .collect();
         sections.push(Section {
             tool: s.tool_number,
             offset,
@@ -241,14 +309,27 @@ pub fn read_with(
     let mut first_sweep = None;
     // `--start` is in the work frame: it cannot start a part-frame move (#5091).
     let first = sections.iter_mut().find_map(|s| {
-        let at = (s.lines.first().copied()?, s.skip.first().copied().unwrap_or(true) || s.index_a.is_some());
-        s.moves.first_mut().zip(s.blind.first_mut()).zip(s.gauge.first_mut()).map(|m| (m, at))
+        let at = (
+            s.lines.first().copied()?,
+            s.skip.first().copied().unwrap_or(true) || s.index_a.is_some(),
+        );
+        s.moves
+            .first_mut()
+            .zip(s.blind.first_mut())
+            .zip(s.gauge.first_mut())
+            .map(|m| (m, at))
     });
     if let Some((((mv, blind), gauge), (line, skip))) = first {
-        let why = if start.is_none() { Some(NO_START) } else { start_refusal(&source, line, mv, skip) };
+        let why = if start.is_none() {
+            Some(NO_START)
+        } else {
+            start_refusal(&source, line, mv, skip)
+        };
         match (start, why) {
             // `--start` states the height that the first move starts from.
-            (Some(at), None) => (mv.from, *blind, gauge[0]) = (Point3::new(at[0], at[1], at[2]), false, false),
+            (Some(at), None) => {
+                (mv.from, *blind, gauge[0]) = (Point3::new(at[0], at[1], at[2]), false, false)
+            }
             (_, why) => {
                 (mv.from, gauge[0]) = (mv.to, gauge[1]);
                 mv.arc = None;
@@ -257,7 +338,14 @@ pub fn read_with(
         }
     }
     let all: Vec<f64> = source.iter().flat_map(|l| g_words(l)).collect();
-    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep, turns, smoothing })
+    Ok(Program {
+        sections,
+        inch: all.contains(&20.0),
+        mm: all.contains(&21.0),
+        first_sweep,
+        turns,
+        smoothing,
+    })
 }
 
 const NO_START: &str = "no --start is given";
@@ -265,14 +353,20 @@ const NO_START: &str = "no --start is given";
 /// Whether `text` (from [`code`]) has the axis word `letter` with a value.
 pub(super) fn has_axis(text: &str, letter: char) -> bool {
     text.char_indices().any(|(i, c)| {
-        c == letter && text[i + c.len_utf8()..].trim_start().starts_with(|d: char| d.is_ascii_digit() || matches!(d, '-' | '+' | '.'))
+        c == letter
+            && text[i + c.len_utf8()..]
+                .trim_start()
+                .starts_with(|d: char| d.is_ascii_digit() || matches!(d, '-' | '+' | '.'))
     })
 }
 
 /// Whether `text` (from [`code`]) has a Z word (#9518): a number, a parameter (`Z#500`) or an
 /// expression (`Z[#1+2.]`).
 fn has_z_word(text: &str) -> bool {
-    has_axis(text, 'Z') || text.match_indices('Z').any(|(i, z)| text[i + z.len()..].trim_start().starts_with(['#', '[']))
+    has_axis(text, 'Z')
+        || text
+            .match_indices('Z')
+            .any(|(i, z)| text[i + z.len()..].trim_start().starts_with(['#', '[']))
 }
 
 /// Why `--start` cannot start the first move (NC `line`), or `None`.
@@ -298,7 +392,10 @@ fn start_refusal(source: &[&str], line: usize, mv: &Move, skip: bool) -> Option<
             }
         }
     }
-    let here = source.get(line.wrapping_sub(1)).copied().unwrap_or_default();
+    let here = source
+        .get(line.wrapping_sub(1))
+        .copied()
+        .unwrap_or_default();
     let reference = g_words(here).iter().any(|g| [28.0, 30.0, 53.0].contains(g));
     let text = code(here);
     let axes = ['X', 'Y', 'Z'].iter().all(|a| has_axis(&text, *a));

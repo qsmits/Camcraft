@@ -1,8 +1,8 @@
 //! Selection staleness lookup helpers for [`super::stale_reason`].
 //! Provenance: our own lookup over our own feature ids; no HSMWorks material.
 
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use flecs_ecs::prelude::{Entity, World};
@@ -38,25 +38,34 @@ impl EntityIds {
     fn contains(&mut self, sel: &FeatureSel) -> (bool, &'static str) {
         match *sel {
             FeatureSel::Face(id) => {
-                let ids = self.faces.get_or_insert_with(|| revision::face_ids(&self.features));
+                let ids = self
+                    .faces
+                    .get_or_insert_with(|| revision::face_ids(&self.features));
                 (ids.binary_search(&id).is_ok(), "face")
             }
             FeatureSel::Patch(id) => {
-                let ids = self.patches.get_or_insert_with(|| revision::patch_ids(&self.features));
+                let ids = self
+                    .patches
+                    .get_or_insert_with(|| revision::patch_ids(&self.features));
                 (ids.binary_search(&id).is_ok(), "welded face")
             }
             FeatureSel::Chain(id) => {
-                let ids = self.chains.get_or_insert_with(|| revision::chain_ids_in(&self.features, self.sides.as_deref()));
+                let ids = self.chains.get_or_insert_with(|| {
+                    revision::chain_ids_in(&self.features, self.sides.as_deref())
+                });
                 // A tangent chain id is in the sorted list. A Run pick or
                 // an Alt (segment) pick is not: ask the resolver the
                 // generator asks (#6962), memoized per feature set, with
                 // the pick graph's source sides (#6930).
                 let present = ids.binary_search(&id).is_ok()
-                    || crate::model::resolve_chain_in(&self.features, self.sides.as_ref(), id).is_some();
+                    || crate::model::resolve_chain_in(&self.features, self.sides.as_ref(), id)
+                        .is_some();
                 (present, "edge chain")
             }
             FeatureSel::Vertex(id) => {
-                let ids = self.vertices.get_or_insert_with(|| feature::vertex_ids(&self.features));
+                let ids = self
+                    .vertices
+                    .get_or_insert_with(|| feature::vertex_ids(&self.features));
                 (ids.binary_search(&id).is_ok(), "vertex")
             }
             FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => (false, "sketch feature"),
@@ -67,7 +76,11 @@ impl EntityIds {
 /// The source question of [`super::stale_reason`] (#6387: one copy, also
 /// read by the edit state): is the stock, the source body or each picked
 /// feature still there. None when the source stands.
-pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<String> {
+pub(super) fn source_stale_reason(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Option<String> {
     match src {
         SrcRef::Stock => {
             let missing = if crate::setup_stock::uses_carried_stock(world, setup) {
@@ -164,16 +177,26 @@ mod tests {
         let feats = model::features_of(&world, &ent).expect("features");
         let chains: Vec<GeoSel> = feature::chains(&feats)
             .iter()
-            .map(|c| GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(c.id) })
+            .map(|c| GeoSel {
+                entity: "plate".into(),
+                feature: FeatureSel::Chain(c.id),
+            })
             .collect();
         assert!(!chains.is_empty());
 
         let d0 = model::feature_digests();
         assert_eq!(selection_stale_reason(&world, &chains), None);
-        assert_eq!(model::feature_digests() - d0, 0, "selection check must hit shared features_of");
+        assert_eq!(
+            model::feature_digests() - d0,
+            0,
+            "selection check must hit shared features_of"
+        );
 
         let mut with_missing = chains;
-        with_missing.push(GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(u64::MAX) });
+        with_missing.push(GeoSel {
+            entity: "plate".into(),
+            feature: FeatureSel::Chain(u64::MAX),
+        });
         let reason = selection_stale_reason(&world, &with_missing).expect("missing chain reported");
         assert!(reason.contains("edge chain"), "unexpected reason: {reason}");
     }
@@ -199,26 +222,56 @@ mod tests {
         };
         let (mut tris, mut faces) = (Vec::new(), Vec::new());
         for i in 0..n {
-            let (a0, a1, b0, b1) = (at(i, r, 0.0), at(i + 1, r, 0.0), at(i, r, 5.0), at(i + 1, r, 5.0));
+            let (a0, a1, b0, b1) = (
+                at(i, r, 0.0),
+                at(i + 1, r, 0.0),
+                at(i, r, 5.0),
+                at(i + 1, r, 5.0),
+            );
             let (c0, c1) = (at(i, r - 1.0, 8.0), at(i + 1, r - 1.0, 8.0));
-            tris.extend([tri(a0, a1, b1), tri(a0, b1, b0), tri(b0, b1, c1), tri(b0, c1, c0)]);
+            tris.extend([
+                tri(a0, a1, b1),
+                tri(a0, b1, b0),
+                tri(b0, b1, c1),
+                tri(b0, c1, c0),
+            ]);
             faces.extend([0, 0, 1, 1]);
         }
-        let names = (0..2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
+        let names = (0..2)
+            .map(|f| FaceName {
+                name: format!("F{f}"),
+                verified: true,
+                former: None,
+            })
+            .collect();
         let record = SourceFaces::from_tri_face(&faces, names).expect("named");
-        let cmd = ImportModel::from_mesh("band", Mesh { facets: tris.into(), solids: Arc::from(Vec::new()) })
-            .with_source_faces(Some(Arc::new(record)));
+        let cmd = ImportModel::from_mesh(
+            "band",
+            Mesh {
+                facets: tris.into(),
+                solids: Arc::from(Vec::new()),
+            },
+        )
+        .with_source_faces(Some(Arc::new(record)));
         let world = crate::world::new_world();
         let mut h = History::default();
         h.execute(&world, cmd);
         let g = crate::pick::graph_of(&world, "band").expect("graph");
         let at_5 = |e: &u32| {
             let te = g.features.edges[*e as usize];
-            [te.a, te.b].iter().all(|&v| (g.features.verts[v as usize][2] - 5.0).abs() < 1e-9)
+            [te.a, te.b]
+                .iter()
+                .all(|&v| (g.features.verts[v as usize][2] - 5.0).abs() < 1e-9)
         };
-        let joined = crate::pick::feature_chains(&g).into_iter().find(|c| c.edges.iter().all(at_5)).expect("the source line");
+        let joined = crate::pick::feature_chains(&g)
+            .into_iter()
+            .find(|c| c.edges.iter().all(at_5))
+            .expect("the source line");
         assert_eq!(joined.edges.len(), n, "the source line is one chain");
-        let pick = GeoSel { entity: "band".into(), feature: FeatureSel::Chain(joined.id) };
+        let pick = GeoSel {
+            entity: "band".into(),
+            feature: FeatureSel::Chain(joined.id),
+        };
         assert_eq!(selection_stale_reason(&world, &[pick]), None);
     }
 }

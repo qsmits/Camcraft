@@ -19,7 +19,9 @@ use crate::links::Link;
 use super::arcs::{fit_arcs_sided, walk_tangent};
 use super::contour::{ContourParams, Lead, air_side};
 use super::contour_comp::{self, refused, refused_as, side_of, wanted, wear};
-use super::contour_comp_open_geom::{open_corners, push_prog_lead_in, push_prog_lead_out, push_prog_walk};
+use super::contour_comp_open_geom::{
+    open_corners, push_prog_lead_in, push_prog_lead_out, push_prog_walk,
+};
 use super::contour_comp_room as room;
 use super::contour_run_offset::offset_run_side;
 use super::face::GenError;
@@ -35,9 +37,15 @@ pub(super) struct OpenRide {
 /// Build the programmed wall polyline at `leave` mm from `source` on
 /// the cutter's side (`tool_left`), oriented in climb order (finished
 /// material on its RIGHT, cutter on its LEFT).
-pub fn open_wall_at_leave(source: &[Point2], leave: f64, tool_left: bool) -> Result<Vec<Point2>, GenError> {
+pub fn open_wall_at_leave(
+    source: &[Point2],
+    leave: f64,
+    tool_left: bool,
+) -> Result<Vec<Point2>, GenError> {
     if source.len() < 2 {
-        return Err(GenError::Empty("an open contour wall needs at least two points".into()));
+        return Err(GenError::Empty(
+            "an open contour wall needs at least two points".into(),
+        ));
     }
     if leave < -1e-9 {
         // #7434: an undersize wall stands on the material side of the
@@ -74,24 +82,46 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     let r = p.tool_diameter * 0.5;
     let tol = p.tolerance.max(1e-6);
     let a = &p.links.approach;
-    for (end, lead, ext) in [("in", p.lead, a.ext_in), ("out", p.lead_out_shape(), a.ext_out)] {
+    for (end, lead, ext) in [
+        ("in", p.lead, a.ext_in),
+        ("out", p.lead_out_shape(), a.ext_out),
+    ] {
         check_end(p, end, lead, ext, r, tol)?;
     }
     if p.tab_count > 0 {
-        return Err(refused_as(p, "does not ride tabs - a tab window has no lead to engage on"));
+        return Err(refused_as(
+            p,
+            "does not ride tabs - a tab window has no lead to engage on",
+        ));
     }
     if p.blend_turns {
-        return Err(refused_as(p, "does not ride corner blends - the control rounds the offset corners itself"));
+        return Err(refused_as(
+            p,
+            "does not ride corner blends - the control rounds the offset corners itself",
+        ));
     }
     if a.overlap > 0.0 {
-        return Err(refused_as(p, "does not ride an overlap past the start - an open contour ends at its endpoint"));
+        return Err(refused_as(
+            p,
+            "does not ride an overlap past the start - an open contour ends at its endpoint",
+        ));
     }
     if p.links.level == Link::KeepDown || p.links.pass == Link::KeepDown {
-        return Err(refused_as(p, "needs Clearance or Retract links - a keep-down link engages the next cut without a lead"));
+        return Err(refused_as(
+            p,
+            "needs Clearance or Retract links - a keep-down link engages the next cut without a lead",
+        ));
     }
-    for (what, arm) in [("entry", Some(p.entry)), ("level transition", p.links.transition)] {
+    for (what, arm) in [
+        ("entry", Some(p.entry)),
+        ("level transition", p.links.transition),
+    ] {
         if let Some(arm @ (Entry3D::Ramp | Entry3D::Helix)) = arm {
-            let name = if arm == Entry3D::Ramp { "Ramp" } else { "Helix" };
+            let name = if arm == Entry3D::Ramp {
+                "Ramp"
+            } else {
+                "Helix"
+            };
             return Err(refused_as(
                 p,
                 format!(
@@ -104,19 +134,31 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     Ok(())
 }
 
-fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f64) -> Result<(), GenError> {
+fn check_end(
+    p: &ContourParams,
+    end: &str,
+    lead: Lead,
+    ext: f64,
+    r: f64,
+    tol: f64,
+) -> Result<(), GenError> {
     match lead {
         Lead::Perpendicular { length } | Lead::Linear { length } => {
             if !length.is_finite() || length + 1e-9 < r {
                 return Err(refused_as(
                     p,
-                    format!("needs a straight lead-{end} of at least the tool radius ({r:.3} mm) - the lead-{end} is {length:.3} mm"),
+                    format!(
+                        "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) - the lead-{end} is {length:.3} mm"
+                    ),
                 ));
             }
         }
         Lead::Arc { radius } => {
             if !radius.is_finite() || radius <= tol {
-                return Err(refused_as(p, format!("needs a positive arc lead-{end} radius")));
+                return Err(refused_as(
+                    p,
+                    format!("needs a positive arc lead-{end} radius"),
+                ));
             }
             if !ext.is_finite() || ext <= 0.0 {
                 return Err(refused_as(
@@ -186,10 +228,16 @@ pub(super) fn push_span(
     let (first, last) = span_bounds(p, lead_at, walk_at, out_at, out_end)?;
     let moves = b.moves();
     let (Some(&m_in), Some(&m_out)) = (moves.get(first), moves.get(last)) else {
-        return Err(refused_as(p, "found no lead-in or lead-out move to engage on"));
+        return Err(refused_as(
+            p,
+            "found no lead-in or lead-out move to engage on",
+        ));
     };
     if first >= last || m_in.arc.is_some() || m_out.arc.is_some() {
-        return Err(refused_as(p, "needs straight lead moves to engage and cancel on"));
+        return Err(refused_as(
+            p,
+            "needs straight lead moves to engage and cancel on",
+        ));
     }
     let xy = |q: Point3| Point2::new(q.x, q.y);
     let s_c = xy(moves[walk_at].from);
@@ -207,23 +255,40 @@ pub(super) fn push_span(
             ));
         }
     }
-    if moves[first..=last]
-        .iter()
-        .any(|m| (m.from.z - z).abs() > 1e-9 || (m.to.z - z).abs() > 1e-9 || m.kind != MoveKind::Feed)
-    {
-        return Err(refused_as(p, "needs one planar feed walk between its leads"));
+    if moves[first..=last].iter().any(|m| {
+        (m.from.z - z).abs() > 1e-9 || (m.to.z - z).abs() > 1e-9 || m.kind != MoveKind::Feed
+    }) {
+        return Err(refused_as(
+            p,
+            "needs one planar feed walk between its leads",
+        ));
     }
     if wear(p) {
         let programmed = moves[first..=last].to_vec();
-        let span = CompSpan { side: side_of(p), radius: r, wear: true, first, last, programmed };
+        let span = CompSpan {
+            side: side_of(p),
+            radius: r,
+            wear: true,
+            first,
+            last,
+            programmed,
+        };
         if !span.is_sane(moves) {
-            return Err(refused_as(p, format!("could not chain its centre walk at ({:.3}, {:.3})", s_c.x, s_c.y)));
+            return Err(refused_as(
+                p,
+                format!(
+                    "could not chain its centre walk at ({:.3}, {:.3})",
+                    s_c.x, s_c.y
+                ),
+            ));
         }
         b.push_comp(span);
         return Ok(());
     }
     let Some(wall_climb) = wall else {
-        return Err(refused("needs a sided part contour for an open chain - choose Wear or In computer"));
+        return Err(refused(
+            "needs a sided part contour for an open chain - choose Wear or In computer",
+        ));
     };
     let wall_poly: Vec<Point2> = if p.climb {
         wall_climb.to_vec()
@@ -238,7 +303,10 @@ pub(super) fn push_span(
     room::arcs(&prog_walk, wall_poly[0], p)?;
 
     let (s_p, e_p) = (wall_poly[0], wall_poly[wall_poly.len() - 1]);
-    let (t0, t1) = (walk_tangent(&prog_walk, &wall_poly, true), walk_tangent(&prog_walk, &wall_poly, false));
+    let (t0, t1) = (
+        walk_tangent(&prog_walk, &wall_poly, true),
+        walk_tangent(&prog_walk, &wall_poly, false),
+    );
     let (air0, air1) = (air_side(t0, p.climb), air_side(t1, p.climb));
     let tol = p.tolerance.max(1e-6);
     let ds = dist(s_c, Point2::new(s_p.x + air0.x * r, s_p.y + air0.y * r));
@@ -261,7 +329,16 @@ pub(super) fn push_span(
     let (s3, e3) = (Point3::new(s_p.x, s_p.y, z), Point3::new(e_p.x, e_p.y, z));
     push_prog_lead_in(&mut programmed, p.lead, moves, first, walk_at, s3, r, tol)?;
     push_prog_walk(&mut programmed, &prog_walk, s3, e3, z, feed);
-    push_prog_lead_out(&mut programmed, p.lead_out_shape(), moves, out_at, last, e3, r, tol)?;
+    push_prog_lead_out(
+        &mut programmed,
+        p.lead_out_shape(),
+        moves,
+        out_at,
+        last,
+        e3,
+        r,
+        tol,
+    )?;
 
     for (end, m) in [("in", programmed.first()), ("out", programmed.last())] {
         if let Some(m) = m {
@@ -273,9 +350,19 @@ pub(super) fn push_span(
             }
         }
     }
-    let span = CompSpan { side: side_of(p), radius: r, wear: false, first, last, programmed };
+    let span = CompSpan {
+        side: side_of(p),
+        radius: r,
+        wear: false,
+        first,
+        last,
+        programmed,
+    };
     if !span.is_sane(moves) {
-        return Err(refused(format!("could not chain its programmed open contour at ({:.3}, {:.3})", s_c.x, s_c.y)));
+        return Err(refused(format!(
+            "could not chain its programmed open contour at ({:.3}, {:.3})",
+            s_c.x, s_c.y
+        )));
     }
     b.push_comp(span);
     Ok(())
@@ -289,27 +376,46 @@ fn span_bounds(
     out_end: usize,
 ) -> Result<(usize, usize), GenError> {
     if walk_at <= lead_at || out_at <= walk_at || out_end <= out_at {
-        return Err(refused_as(p, "needs a lead-in, cutting pass, and lead-out to engage and cancel on"));
+        return Err(refused_as(
+            p,
+            "needs a lead-in, cutting pass, and lead-out to engage and cancel on",
+        ));
     }
     let first = match p.lead {
         Lead::Perpendicular { .. } | Lead::Linear { .. } => walk_at - 1,
         Lead::Arc { .. } | Lead::Tangential { .. } => {
             if walk_at < lead_at + 2 {
-                return Err(refused_as(p, "needs a straight lead-in extension before the arc to engage G41/G42"));
+                return Err(refused_as(
+                    p,
+                    "needs a straight lead-in extension before the arc to engage G41/G42",
+                ));
             }
             lead_at
         }
-        _ => return Err(refused_as(p, "needs a straight lead-in or an Arc lead-in with a straight extension")),
+        _ => {
+            return Err(refused_as(
+                p,
+                "needs a straight lead-in or an Arc lead-in with a straight extension",
+            ));
+        }
     };
     let last = match p.lead_out_shape() {
         Lead::Perpendicular { .. } | Lead::Linear { .. } => out_at,
         Lead::Arc { .. } | Lead::Tangential { .. } => {
             if out_end < out_at + 2 {
-                return Err(refused_as(p, "needs a straight lead-out extension after the arc to cancel G40"));
+                return Err(refused_as(
+                    p,
+                    "needs a straight lead-out extension after the arc to cancel G40",
+                ));
             }
             out_end - 1
         }
-        _ => return Err(refused_as(p, "needs a straight lead-out or an Arc lead-out with a straight extension")),
+        _ => {
+            return Err(refused_as(
+                p,
+                "needs a straight lead-out or an Arc lead-out with a straight extension",
+            ));
+        }
     };
     Ok((first, last))
 }

@@ -21,7 +21,9 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
-use super::rotary_flow_pass::{PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, station};
+use super::rotary_flow_pass::{
+    PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, station,
+};
 use super::rotary_flow_unwrap::{Basis, Unwrapped};
 
 /// The world station of the blend at cross fraction `t`, place `x` -
@@ -84,7 +86,10 @@ pub(super) fn flow_ramp(
                     );
                 }
             };
-            GenError::invalid_at(format!("Rotary Flow: {msg}"), station(ax, basis, th, v, rho))
+            GenError::invalid_at(
+                format!("Rotary Flow: {msg}"),
+                station(ax, basis, th, v, rho),
+            )
         })
     };
     // A uniform seed over the seam's own parameter; the walk bisects
@@ -237,7 +242,11 @@ pub(super) fn seam_link(
                 // The next pass's own station cannot stand, so the pass
                 // itself refuses by name right after; the hop does not
                 // hide it.
-                Err(why) => return SeamLink::Hop { why: why.to_string() },
+                Err(why) => {
+                    return SeamLink::Hop {
+                        why: why.to_string(),
+                    };
+                }
             };
             if !lands {
                 return SeamLink::Hop {
@@ -252,6 +261,8 @@ pub(super) fn seam_link(
         Ok(_) => SeamLink::Hop {
             why: "Rotary Flow: the spiral seam held no chord to walk".into(),
         },
-        Err(why) => SeamLink::Hop { why: format!("{why}") },
+        Err(why) => SeamLink::Hop {
+            why: format!("{why}"),
+        },
     }
 }

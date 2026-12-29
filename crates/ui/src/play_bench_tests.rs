@@ -1,4 +1,4 @@
-﻿//! Traced playback, measured (2026-11 perf report): the UI-side cost of
+//! Traced playback, measured (2026-11 perf report): the UI-side cost of
 //! `ensure_field_view` per frame while the transport plays a dense
 //! program, the time to a published view after a full-length jump, and
 //! the bytes cloned per frame; plus the debug-lane law that the shown
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, SetStock};
-use camcraft_app::geometry::{Point3, IDENTITY_Q};
+use camcraft_app::geometry::{IDENTITY_Q, Point3};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -26,12 +26,32 @@ use crate::state::{Sim, State};
 fn faced_doc(side: f64, stepover: f64, stepdown: f64) -> State {
     let mut state = State::new();
     let w = &state.world;
-    let loc = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
-    let cmd = SetStock::new(w, StockShape::Box { dx: side, dy: side, dz: 20.0 }, loc).expect("box stock");
+    let loc = Location {
+        pos: Point3::ZERO,
+        rot: IDENTITY_Q,
+    };
+    let cmd = SetStock::new(
+        w,
+        StockShape::Box {
+            dx: side,
+            dy: side,
+            dz: 20.0,
+        },
+        loc,
+    )
+    .expect("box stock");
     state.history.execute(w, cmd);
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
-    state.history.execute(w, AddTool::new(w, "EM-0400-2FL", tool).expect("add tool"));
-    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .map(|(_, t)| t)
+        .expect("tool");
+    state
+        .history
+        .execute(w, AddTool::new(w, "EM-0400-2FL", tool).expect("add tool"));
+    let params = OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
         tilt: None,
         stepover,
         clearance_z: Height::fixed(25.0),
@@ -41,12 +61,16 @@ fn faced_doc(side: f64, stepover: f64, stepdown: f64) -> State {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         picks: Default::default(),
     };
-    let cmd = CreateOperation::new(w, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("create face");
+    let cmd = CreateOperation::new(w, "Face1", "EM-0400-2FL", SrcRef::Stock, params)
+        .expect("create face");
     state.history.execute(w, cmd);
-    state.history.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    state
+        .history
+        .execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
     state.doc_version += 1;
     state
 }
@@ -76,15 +100,23 @@ fn ui_frame(state: &mut State, last: &mut Option<Arc<FieldView>>, sent: &mut usi
             Some(p) => {
                 // The eye's choice (M13.1): the patch when its chain
                 // covers the resident frame, else the whole layer.
-                let held = last.as_ref().and_then(|l| l.packed.as_ref()).filter(|h| Arc::ptr_eq(&h.base, &p.base));
+                let held = last
+                    .as_ref()
+                    .and_then(|l| l.packed.as_ref())
+                    .filter(|h| Arc::ptr_eq(&h.base, &p.base));
                 let bytes = match &p.cut {
-                    CutLayer::Patch { patch, .. } if held.is_some_and(|h| p.patches(h.seq)) => patch.bytes(),
+                    CutLayer::Patch { patch, .. } if held.is_some_and(|h| p.patches(h.seq)) => {
+                        patch.bytes()
+                    }
                     _ => p.base.mesh.len() * 4,
                 };
                 *sent += bytes;
             }
             None => {
-                let _ = fv.stock.field().and_then(camcraft_app::stock_sim::preview::pack_field);
+                let _ = fv
+                    .stock
+                    .field()
+                    .and_then(camcraft_app::stock_sim::preview::pack_field);
             }
         }
         *last = Some(Arc::clone(fv));
@@ -114,9 +146,15 @@ fn traced_playback_cost_per_frame_and_per_jump() {
         std::thread::sleep(Duration::from_millis(16)); // the frame's remainder
     }
     let (mean, max) = stats(&times);
-    println!("(a) ui frame while playing: mean {mean:.3} ms, max {max:.3} ms over {frames} frames; {views} new views shown, at move {:?}", shown(&state));
+    println!(
+        "(a) ui frame while playing: mean {mean:.3} ms, max {max:.3} ms over {frames} frames; {views} new views shown, at move {:?}",
+        shown(&state)
+    );
     let worker_bytes = match &state.field_view {
-        Some(Ok(fv)) => fv.stock.field().map_or(0, |f| f.cut_layer_bytes()) + fv.packed.as_ref().map_or(0, |p| p.cut_bytes()),
+        Some(Ok(fv)) => {
+            fv.stock.field().map_or(0, |f| f.cut_layer_bytes())
+                + fv.packed.as_ref().map_or(0, |p| p.cut_bytes())
+        }
         _ => 0,
     };
     let full = match &state.field_view {
@@ -134,14 +172,21 @@ fn traced_playback_cost_per_frame_and_per_jump() {
         let sc = cached_script(&mut state);
         let t = state.sim.as_ref().map_or(0.0, |s| s.t);
         let p = camcraft_app::stock_play::progress(&sc, t);
-        state.field_play.as_ref().and_then(|w| p.and_then(|p| w.index().index_at(&p))).unwrap_or(0)
+        state
+            .field_play
+            .as_ref()
+            .and_then(|w| p.and_then(|p| w.index().index_at(&p)))
+            .unwrap_or(0)
     };
     let tc = Instant::now();
     while shown(&state) != Some(half) && tc.elapsed() < Duration::from_secs(120) {
         let _ = ui_frame(&mut state, &mut last, &mut sent);
         std::thread::sleep(Duration::from_millis(16));
     }
-    println!("    caught up to move {half} in {:.1} s more", tc.elapsed().as_secs_f64());
+    println!(
+        "    caught up to move {half} in {:.1} s more",
+        tc.elapsed().as_secs_f64()
+    );
     let t0 = Instant::now();
     if let Some(s) = state.sim.as_mut() {
         s.t = total;
@@ -196,9 +241,15 @@ fn a_full_length_jump_on_the_worker_costs_no_more_than_the_direct_seek() {
         frames += u32::from(matches!(w.take(), Some(Ok(_))));
     }
     let jump = t2.elapsed().as_secs_f64();
-    println!("worker jump 0 -> {total}: {jump:.2} s ({frames} frames taken); direct {direct:.2} s; ratio {:.2}", jump / direct.max(1e-9));
+    println!(
+        "worker jump 0 -> {total}: {jump:.2} s ({frames} frames taken); direct {direct:.2} s; ratio {:.2}",
+        jump / direct.max(1e-9)
+    );
     assert_eq!(w.shown_at(), Some(total), "the jump lands");
-    assert!(jump <= 2.0 * direct.max(0.5), "a worker jump ({jump:.2} s) stays within 2x the direct seek ({direct:.2} s)");
+    assert!(
+        jump <= 2.0 * direct.max(0.5),
+        "a worker jump ({jump:.2} s) stays within 2x the direct seek ({direct:.2} s)"
+    );
 }
 
 #[test]
@@ -217,7 +268,10 @@ fn the_shown_stock_follows_the_playhead_without_blocking() {
         let want = loop {
             let _ = ui_frame(&mut state, &mut last, &mut sent);
             let sc = cached_script(&mut state);
-            let w = state.field_play.as_ref().expect("the transport is up: a worker runs");
+            let w = state
+                .field_play
+                .as_ref()
+                .expect("the transport is up: a worker runs");
             let p = camcraft_app::stock_play::progress(&sc, total * f64::from(step) / 8.0);
             let k = p.and_then(|p| w.index().index_at(&p)).unwrap_or(0);
             if shown(&state) == Some(k) || t0.elapsed() > Duration::from_secs(60) {
@@ -225,18 +279,41 @@ fn the_shown_stock_follows_the_playhead_without_blocking() {
             }
             std::thread::sleep(Duration::from_millis(5));
         };
-        assert_eq!(shown(&state), Some(want), "step {step}: the stock reached the playhead");
-        assert!(matches!(state.field_view, Some(Ok(_))), "step {step}: a view is shown: {}", state.status);
+        assert_eq!(
+            shown(&state),
+            Some(want),
+            "step {step}: the stock reached the playhead"
+        );
+        assert!(
+            matches!(state.field_view, Some(Ok(_))),
+            "step {step}: a view is shown: {}",
+            state.status
+        );
         ats.push(want);
     }
-    assert!(ats.windows(2).all(|w| w[0] <= w[1]), "the shown cut advances with the playhead: {ats:?}");
-    assert!(ats.first() < ats.last(), "the model updates as the cutter moves: {ats:?}");
+    assert!(
+        ats.windows(2).all(|w| w[0] <= w[1]),
+        "the shown cut advances with the playhead: {ats:?}"
+    );
+    assert!(
+        ats.first() < ats.last(),
+        "the model updates as the cutter moves: {ats:?}"
+    );
     // The script is built once for the document, not per frame.
     let a = cached_script(&mut state);
-    assert!(Arc::ptr_eq(&a, &cached_script(&mut state)), "one timeline per document version");
+    assert!(
+        Arc::ptr_eq(&a, &cached_script(&mut state)),
+        "one timeline per document version"
+    );
     state.doc_version += 1;
-    assert!(!Arc::ptr_eq(&a, &cached_script(&mut state)), "an edit rebuilds it");
+    assert!(
+        !Arc::ptr_eq(&a, &cached_script(&mut state)),
+        "an edit rebuilds it"
+    );
     state.sim = None;
     ensure_field_view(&mut state);
-    assert!(state.field_play.is_none(), "the transport down stops (and joins) the worker");
+    assert!(
+        state.field_play.is_none(),
+        "the transport down stops (and joins) the worker"
+    );
 }

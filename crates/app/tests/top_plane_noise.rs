@@ -43,7 +43,8 @@ fn contour(top_z: Height) -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Arc,
         helix_radius: 1.0,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         tilt: None,
         links: Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -75,7 +76,11 @@ fn noisy_top_box() -> Mesh {
 fn world_with_box() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog entry");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == TOOL)
+        .map(|(_, t)| t)
+        .expect("catalog entry");
     history.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("box", noisy_top_box()));
     (world, history)
@@ -85,26 +90,60 @@ fn world_with_box() -> (World, History) {
 fn a_whole_model_contour_at_a_noisy_top_sections_the_part() {
     let (world, mut history) = world_with_box();
     let top = Height::of(HeightReference::TopOfModel, 0.0);
-    history.execute(&world, CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("box".into()), contour(top)).expect("create"));
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "C1",
+            TOOL,
+            SrcRef::Entity("box".into()),
+            contour(top),
+        )
+        .expect("create"),
+    );
     let made = GenerateOperation::new(&world, "C1");
-    let cmd = made.unwrap_or_else(|e| panic!("the box's top section is the box, not 'no material': {e}"));
+    let cmd =
+        made.unwrap_or_else(|e| panic!("the box's top section is the box, not 'no material': {e}"));
     history.execute(&world, cmd);
     let e = model::find_by_name(&world, "C1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cache");
     // The cutter rides outside the 20x20 outline, a radius (3) off it.
-    let feeds: Vec<_> = tp.path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed).collect();
+    let feeds: Vec<_> = tp
+        .path
+        .moves
+        .iter()
+        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
+        .collect();
     assert!(!feeds.is_empty());
     let off = |x: f64, y: f64| (x - x.clamp(0.0, 20.0)).hypot(y - y.clamp(0.0, 20.0));
-    assert!(feeds.iter().all(|m| off(m.to.x, m.to.y) >= 3.0 - 0.02), "no cut inside a radius of the box");
+    assert!(
+        feeds.iter().all(|m| off(m.to.x, m.to.y) >= 3.0 - 0.02),
+        "no cut inside a radius of the box"
+    );
     assert!(tp.warnings.is_empty(), "{:?}", tp.warnings);
 }
 
 #[test]
 fn a_top_plane_above_the_part_still_refuses_and_names_the_span() {
     let (world, mut history) = world_with_box();
-    history.execute(&world, CreateOperation::new(&world, "C2", TOOL, SrcRef::Entity("box".into()), contour(Height::fixed(9.0))).expect("create"));
-    let err = GenerateOperation::new(&world, "C2").err().expect("a plane above the part sections nothing");
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "C2",
+            TOOL,
+            SrcRef::Entity("box".into()),
+            contour(Height::fixed(9.0)),
+        )
+        .expect("create"),
+    );
+    let err = GenerateOperation::new(&world, "C2")
+        .err()
+        .expect("a plane above the part sections nothing");
     let msg = err.to_string();
     assert!(msg.contains("no material at z = 9.000"), "{msg}");
-    assert!(msg.contains("the source spans Z0.000 to Z5.000") && msg.contains("Top of Part Z"), "{msg}");
+    assert!(
+        msg.contains("the source spans Z0.000 to Z5.000") && msg.contains("Top of Part Z"),
+        "{msg}"
+    );
 }

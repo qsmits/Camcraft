@@ -47,11 +47,22 @@ impl FaceTilt {
 /// read in the frame of the setup `setup` declares (`None`: the first
 /// setup, the implicit-setup law of `crate::setup`) - the frame a tilted
 /// operation of that setup machines in. Every refusal names the pick.
-pub fn tilt_from_face(world: &World, setup: Option<&str>, picks: &[GeoSel]) -> Result<FaceTilt, String> {
+pub fn tilt_from_face(
+    world: &World,
+    setup: Option<&str>,
+    picks: &[GeoSel],
+) -> Result<FaceTilt, String> {
     let datum = datum_of(world, picks)?;
     let datum = datum.through(setup_align::alignment(world, setup).unwrap_or_default());
-    let what = picks.first().map_or_else(|| "the face".to_owned(), |g| super::geo_label(world, g));
+    let what = picks
+        .first()
+        .map_or_else(|| "the face".to_owned(), |g| super::geo_label(world, g));
     let [a_deg, b_deg] = crate::cl::tilt_letters(datum.normal)
         .ok_or_else(|| format!("{what} gives no tool direction - pick another flat face"))?;
-    Ok(FaceTilt { a_deg, b_deg, normal: datum.normal, anchor: datum.anchor })
+    Ok(FaceTilt {
+        a_deg,
+        b_deg,
+        normal: datum.normal,
+        anchor: datum.anchor,
+    })
 }

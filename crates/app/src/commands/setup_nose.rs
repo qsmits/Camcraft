@@ -30,7 +30,8 @@ impl SetSetupNoseToAxis {
     /// Refused: an unknown setup, a figure that is not a finite length
     /// over zero (or past `MAX_NOSE_MM`), or no change.
     pub fn new(world: &World, setup: &str, next: Option<f64>) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, setup).ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
+        let entity = model::find_by_name(world, setup)
+            .ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
         let prev = entity
             .entity_view(world)
             .try_get::<&SetupDef>(|d| d.nose_to_axis)
@@ -48,7 +49,11 @@ impl SetSetupNoseToAxis {
                 Some(v) => format!("setup '{setup}' already states nose_to_axis {v} mm"),
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev, next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev,
+            next,
+        })
     }
 
     /// The figure the command lands.

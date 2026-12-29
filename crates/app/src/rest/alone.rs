@@ -53,8 +53,12 @@ pub(crate) fn same_as_alone(world: &World, name: &str, setup: Option<&str>) -> b
     if Placing::of(world, name).is_none() {
         return true;
     }
-    let Ok(Credited::Whole(open)) = credited(world, name, setup, false) else { return false };
-    let Ok(shut) = as_alone(|| chain_of(world, name, setup, false)) else { return false };
+    let Ok(Credited::Whole(open)) = credited(world, name, setup, false) else {
+        return false;
+    };
+    let Ok(shut) = as_alone(|| chain_of(world, name, setup, false)) else {
+        return false;
+    };
     declares(world, &open).is_none() && same(&open, &shut)
 }
 
@@ -64,7 +68,13 @@ pub(crate) fn leave_ahead(world: &World, name: &str, setup: Option<&str>) -> f64
     if Placing::of(world, name).is_none() {
         return 0.0;
     }
-    chain_of(world, name, setup, false).map_or(0.0, |chain| chain.ops().filter(|a| a.cut).map(|a| a.leave).fold(0.0, f64::max))
+    chain_of(world, name, setup, false).map_or(0.0, |chain| {
+        chain
+            .ops()
+            .filter(|a| a.cut)
+            .map(|a| a.leave)
+            .fold(0.0, f64::max)
+    })
 }
 
 /// The tool that the cell of a grid for `name` must resolve, not larger than `tool_r`. For a member of a folder it is the least one of
@@ -73,12 +83,23 @@ pub(super) fn least_radius(world: &World, name: &str, setup: Option<&str>, tool_
     if Placing::of(world, name).is_none() {
         return tool_r;
     }
-    let Ok(chain) = chain_of(world, name, setup, false) else { return tool_r };
-    chain.ops().filter(|a| a.cut).map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min)
+    let Ok(chain) = chain_of(world, name, setup, false) else {
+        return tool_r;
+    };
+    chain
+        .ops()
+        .filter(|a| a.cut)
+        .map(|a| a.nose.unwrap_or(a.radius))
+        .filter(|r| *r > 0.0)
+        .fold(tool_r, f64::min)
 }
 
 fn same(a: &Chain, b: &Chain) -> bool {
-    a.segments.len() == b.segments.len() && a.segments.iter().zip(&b.segments).all(|(a, b)| a.setup == b.setup && a.turn == b.turn && a.ops == b.ops)
+    a.segments.len() == b.segments.len()
+        && a.segments
+            .iter()
+            .zip(&b.segments)
+            .all(|(a, b)| a.setup == b.setup && a.turn == b.turn && a.ops == b.ops)
 }
 
 #[cfg(test)]

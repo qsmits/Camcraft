@@ -127,15 +127,34 @@ fn helix_prior_plane_retry_and_double_crossing_fallback() {
     let n0 = b.moves().len();
     descend(&mut b, &lvl, &a);
     let added = &b.moves()[n0..];
-    assert!(!moves_cross_prior(added, &b.moves()[..n0]), "helix retry must not cross");
-    assert!(b.notes().is_empty(), "expected clean helix retry, not fallback: {:?}", b.notes());
-    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind == MoveKind::Feed && m.arc.is_some() && m.to.z < m.from.z));
+    assert!(
+        !moves_cross_prior(added, &b.moves()[..n0]),
+        "helix retry must not cross"
+    );
+    assert!(
+        b.notes().is_empty(),
+        "expected clean helix retry, not fallback: {:?}",
+        b.notes()
+    );
+    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind
+        == MoveKind::Feed
+        && m.arc.is_some()
+        && m.to.z < m.from.z));
     // Prior descents Z 9.9..9.4 cross both elevated and prev_cut helices -> stands down with plain-ladder bore note.
     let mut b2 = seed(9.9, 9.4);
     let n2 = b2.moves().len();
     descend(&mut b2, &lvl, &a);
-    assert!(!moves_cross_prior(&b2.moves()[n2..], &b2.moves()[..n2]), "helix stand-down must not cross");
-    assert!(b2.notes().iter().any(|n| n.contains("the bore would cross an earlier cut")), "{:?}", b2.notes());
+    assert!(
+        !moves_cross_prior(&b2.moves()[n2..], &b2.moves()[..n2]),
+        "helix stand-down must not cross"
+    );
+    assert!(
+        b2.notes()
+            .iter()
+            .any(|n| n.contains("the bore would cross an earlier cut")),
+        "{:?}",
+        b2.notes()
+    );
 }
 
 #[test]
@@ -156,8 +175,15 @@ fn zig_ramp_prior_plane_retry_and_double_crossing_fallback() {
     descend(&mut b, &lvl, &a);
     let added = &b.moves()[n0..];
     assert!(!moves_cross_prior(added, &b.moves()[..n0]));
-    assert!(b.notes().is_empty(), "expected zig retry without fallback: {:?}", b.notes());
-    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind == MoveKind::Feed && m.to.z < m.from.z && m.to.x > m.from.x));
+    assert!(
+        b.notes().is_empty(),
+        "expected zig retry without fallback: {:?}",
+        b.notes()
+    );
+    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind
+        == MoveKind::Feed
+        && m.to.z < m.from.z
+        && m.to.x > m.from.x));
 
     // Both elevated and prev_cut zig cross Z 9.9..9.4 -> stands down to fallback.
     let mut b2 = PathBuilder::new(Point3::new(5.0, 0.5, 16.0));
@@ -167,7 +193,13 @@ fn zig_ramp_prior_plane_retry_and_double_crossing_fallback() {
     let n2 = b2.moves().len();
     descend(&mut b2, &lvl, &a);
     assert!(!moves_cross_prior(&b2.moves()[n2..], &b2.moves()[..n2]));
-    assert!(b2.notes().iter().any(|n| n.contains("the ramp would cross an earlier cut")), "{:?}", b2.notes());
+    assert!(
+        b2.notes()
+            .iter()
+            .any(|n| n.contains("the ramp would cross an earlier cut")),
+        "{:?}",
+        b2.notes()
+    );
 }
 
 #[test]
@@ -188,8 +220,15 @@ fn diag_ramp_prior_plane_retry_and_double_crossing_fallback() {
     descend(&mut b, &lvl, &a);
     let added = &b.moves()[n0..];
     assert!(!moves_cross_prior(added, &b.moves()[..n0]));
-    assert!(b.notes().is_empty(), "expected diag-ramp retry without fallback: {:?}", b.notes());
-    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind == MoveKind::Feed && m.to.z < m.from.z && m.to.x > m.from.x));
+    assert!(
+        b.notes().is_empty(),
+        "expected diag-ramp retry without fallback: {:?}",
+        b.notes()
+    );
+    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind
+        == MoveKind::Feed
+        && m.to.z < m.from.z
+        && m.to.x > m.from.x));
 
     // Both elevated and prev_cut diagonals cross Z 9.9..9.4 -> stands down to fallback.
     let mut b2 = PathBuilder::new(Point3::new(5.0, 0.5, 16.0));
@@ -199,7 +238,13 @@ fn diag_ramp_prior_plane_retry_and_double_crossing_fallback() {
     let n2 = b2.moves().len();
     descend(&mut b2, &lvl, &a);
     assert!(!moves_cross_prior(&b2.moves()[n2..], &b2.moves()[..n2]));
-    assert!(b2.notes().iter().any(|n| n.contains("the ramp would cross an earlier cut")), "{:?}", b2.notes());
+    assert!(
+        b2.notes()
+            .iter()
+            .any(|n| n.contains("the ramp would cross an earlier cut")),
+        "{:?}",
+        b2.notes()
+    );
 }
 
 #[test]
@@ -220,8 +265,15 @@ fn arc_entry_prior_plane_retry_and_double_crossing_fallback() {
     descend(&mut b, &lvl, &a);
     let added = &b.moves()[n0..];
     assert!(!moves_cross_prior(added, &b.moves()[..n0]));
-    assert!(b.notes().is_empty(), "expected arc retry without fallback: {:?}", b.notes());
-    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind == MoveKind::Feed && m.to.z < m.from.z && m.to.x > m.from.x));
+    assert!(
+        b.notes().is_empty(),
+        "expected arc retry without fallback: {:?}",
+        b.notes()
+    );
+    assert!(has_retry_plunge(added, 10.0, 2.0, |m| m.kind
+        == MoveKind::Feed
+        && m.to.z < m.from.z
+        && m.to.x > m.from.x));
 
     // Prior descent Z 9.9..9.4 crosses both elevated and prev_cut arcs -> stands down to fallback.
     let mut b2 = PathBuilder::new(Point3::new(9.2, 1.0, 16.0));
@@ -231,7 +283,13 @@ fn arc_entry_prior_plane_retry_and_double_crossing_fallback() {
     let n2 = b2.moves().len();
     descend(&mut b2, &lvl, &a);
     assert!(!moves_cross_prior(&b2.moves()[n2..], &b2.moves()[..n2]));
-    assert!(b2.notes().iter().any(|n| n.contains("the arc entry would cross an earlier cut")), "{:?}", b2.notes());
+    assert!(
+        b2.notes()
+            .iter()
+            .any(|n| n.contains("the arc entry would cross an earlier cut")),
+        "{:?}",
+        b2.notes()
+    );
 }
 
 #[test]
@@ -249,7 +307,12 @@ fn zig_fallback_keeps_approach_angle_on_transitions() {
     assert_eq!(zig_fallback(&lvl, &a_plain), zig_fallback(&lvl, &a_trans));
 }
 
-fn kept_ctx<'a>(cen: &'a Region, passes: &'a [Vec<Point2>], p: &'a Pocket3DParams, prev_z: f64) -> LevelCtx<'a> {
+fn kept_ctx<'a>(
+    cen: &'a Region,
+    passes: &'a [Vec<Point2>],
+    p: &'a Pocket3DParams,
+    prev_z: f64,
+) -> LevelCtx<'a> {
     LevelCtx {
         cen,
         passes,
@@ -271,7 +334,9 @@ fn kept_ctx<'a>(cen: &'a Region, passes: &'a [Vec<Point2>], p: &'a Pocket3DParam
 
 fn assert_kept_hop_stops_at_margin(added: &[Move], hop_z: f64, min_rapid: f64, target_z: f64) {
     assert!(
-        added.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - hop_z).abs() < 1e-6),
+        added
+            .iter()
+            .any(|m| m.kind == MoveKind::Rapid && (m.to.z - hop_z).abs() < 1e-6),
         "expected a hop up to {hop_z}: {added:?}"
     );
     for m in added {
@@ -285,7 +350,9 @@ fn assert_kept_hop_stops_at_margin(added: &[Move], hop_z: f64, min_rapid: f64, t
         }
     }
     assert!(
-        added.iter().any(|m| m.kind == MoveKind::Plunge && (m.from.z - min_rapid).abs() < 1e-6 && (m.to.z - target_z).abs() < 1e-6),
+        added.iter().any(|m| m.kind == MoveKind::Plunge
+            && (m.from.z - min_rapid).abs() < 1e-6
+            && (m.to.z - target_z).abs() < 1e-6),
         "expected vertical feed from {min_rapid:.3} to {target_z:.3}: {added:?}"
     );
 }
@@ -332,13 +399,26 @@ fn kept_hop_traverse_callers_stop_at_plunge_height_or_retract_plane() {
     let a_zig = ask(Entry3D::Ramp, Point2::new(10.0, 5.0), &passes[0]);
     let mut b_zig = PathBuilder::new(Point3::new(4.0, 5.0, 10.0));
     let pre = vec![Point2::new(10.0, 5.0), Point2::new(16.0, 5.0)];
-    assert!(super::push_zig_at(&mut b_zig, &lvl_zig, &a_zig, (&pre, 1, 10.0), 3.0, false));
+    assert!(super::push_zig_at(
+        &mut b_zig,
+        &lvl_zig,
+        &a_zig,
+        (&pre, 1, 10.0),
+        3.0,
+        false
+    ));
     assert_kept_hop_stops_at_margin(b_zig.moves(), 16.0, 12.0, 10.0);
 
     // 5. substituted_dive (Some and None arms) after a KeepDown link when standing away from destination.
     for spot in [Some(Point2::new(12.0, 5.0)), None] {
         let mut b_sub = PathBuilder::new(Point3::new(4.0, 5.0, 10.0));
-        super::super::level_ctx::substituted_dive(&mut b_sub, &lvl, Point2::new(10.0, 5.0), spot, "test");
+        super::super::level_ctx::substituted_dive(
+            &mut b_sub,
+            &lvl,
+            Point2::new(10.0, 5.0),
+            spot,
+            "test",
+        );
         for m in b_sub.moves() {
             if m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6 {
                 assert!(
@@ -350,7 +430,10 @@ fn kept_hop_traverse_callers_stop_at_plunge_height_or_retract_plane() {
             }
         }
         assert!(
-            b_sub.moves().iter().any(|m| m.kind == MoveKind::Plunge && (m.to.z - 9.3).abs() < 1e-6),
+            b_sub
+                .moves()
+                .iter()
+                .any(|m| m.kind == MoveKind::Plunge && (m.to.z - 9.3).abs() < 1e-6),
             "substituted_dive must feed down to 9.3: {:?}",
             b_sub.moves()
         );

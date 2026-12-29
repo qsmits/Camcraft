@@ -31,10 +31,19 @@ pub fn changed_assets(changed: &[String]) -> Vec<Asset> {
     let mut out = Vec::new();
     for f in changed {
         for (dir, ext) in KINDS {
-            let Some(name) = f.strip_prefix(&format!("assets/{dir}/")) else { continue };
-            let Some(stem) = name.strip_suffix(&format!(".{ext}")) else { continue };
+            let Some(name) = f.strip_prefix(&format!("assets/{dir}/")) else {
+                continue;
+            };
+            let Some(stem) = name.strip_suffix(&format!(".{ext}")) else {
+                continue;
+            };
             if !stem.is_empty() && !stem.contains('/') {
-                out.push(Asset { path: f.clone(), dir, ext, stem: stem.to_string() });
+                out.push(Asset {
+                    path: f.clone(),
+                    dir,
+                    ext,
+                    stem: stem.to_string(),
+                });
             }
         }
     }
@@ -45,7 +54,10 @@ pub fn changed_assets(changed: &[String]) -> Vec<Asset> {
 pub fn suites_for(root: &Path, a: &Asset) -> Result<Vec<(String, String)>, String> {
     let file = re(&format!(r"(?i)\b{}\.{}\b", escape(&a.stem), a.ext))?;
     let quoted = re(&format!(r#"(?i)"{}""#, escape(&a.stem)))?;
-    let walk = re(&format!(r#"(?i)assets/{}/\{{|read_dir\([^)]*{}"#, a.dir, a.dir))?;
+    let walk = re(&format!(
+        r#"(?i)assets/{}/\{{|read_dir\([^)]*{}"#,
+        a.dir, a.dir
+    ))?;
     let mut out = Vec::new();
     for d in ALL_CRATES {
         for b in scan::binaries(root, d) {

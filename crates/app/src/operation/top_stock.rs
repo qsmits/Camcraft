@@ -7,10 +7,10 @@ use super::{GenError, Loop, Point2, Region, Triangle, Z_TOL};
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
 mod level_stock;
-pub(super) use level_stock::{LevelStock, reads_along};
-pub use level_stock::AIR_PASS_NOTE;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
+pub use level_stock::AIR_PASS_NOTE;
+pub(super) use level_stock::{LevelStock, reads_along};
 
 // #6549: the stock top of a staged Face, read over its final path.
 mod face_top;
@@ -138,7 +138,11 @@ pub(super) fn dives_into(
 /// tool's disc a column centre can be and still answer for a sample in
 /// the disc. A cell size that no number can read pads by nothing.
 pub(super) fn law_pad(cell: f64) -> f64 {
-    if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
+    if cell.is_finite() && cell > 0.0 {
+        cell * std::f64::consts::FRAC_1_SQRT_2
+    } else {
+        0.0
+    }
 }
 
 /// The tool's disc at `q` as a region (32 chords, circumscribed so it
@@ -184,9 +188,18 @@ pub const CARRIED_STOCK_NOTE: &str = "Carried stock:";
 /// The stock over the Top that the ladder carried, and the most its first level
 /// engages. A Circular vault with Pass start Auto starts each ring over that
 /// stock and cuts it in steps (#9237). Each other ladder takes it whole.
-pub(super) fn carried_over(params: &super::OpParams, top: Option<f64>, a: &camcraft_motion::approach::Approach) -> (Option<f64>, f64) {
+pub(super) fn carried_over(
+    params: &super::OpParams,
+    top: Option<f64>,
+    a: &camcraft_motion::approach::Approach,
+) -> (Option<f64>, f64) {
     match params {
-        super::OpParams::Circular { vault: true, pass_start: crate::machining2d::PassStart::Auto, stepdown, .. } => {
+        super::OpParams::Circular {
+            vault: true,
+            pass_start: crate::machining2d::PassStart::Auto,
+            stepdown,
+            ..
+        } => {
             let over = a.stock_top.filter(|&m| top.is_some_and(|t| m > t + Z_TOL));
             (a.material_top.or(over), *stepdown)
         }
@@ -194,7 +207,11 @@ pub(super) fn carried_over(params: &super::OpParams, top: Option<f64>, a: &camcr
     }
 }
 
-pub(super) fn carried_note(path: &mut Toolpath, top: Option<f64>, (material_top, step): (Option<f64>, f64)) {
+pub(super) fn carried_note(
+    path: &mut Toolpath,
+    top: Option<f64>,
+    (material_top, step): (Option<f64>, f64),
+) {
     if let (Some(top), Some(m)) = (top, material_top) {
         let first = step.min(m - top);
         path.notes.push(format!(
@@ -341,14 +358,25 @@ mod tests {
     /// `StockAtStart`, lowered by the grid the program ahead leaves.
     #[test]
     fn carried_and_remaining_tops_are_lowered_by_the_stock_at_start() {
-        let stock = cube(Point3::ZERO, Point3::new(5.0, 5.0, 10.0)).facets.to_vec();
+        let stock = cube(Point3::ZERO, Point3::new(5.0, 5.0, 10.0))
+            .facets
+            .to_vec();
         let grid = || Dexel::block(0.0, 0.0, 5.0, 5.0, 7.0, 0.25).expect("grid");
         let mut cell = PriorCell::of_grids(Some(grid()), None);
-        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut cell)), Some(7.0));
-        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, None), Some(10.0));
+        assert_eq!(
+            carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut cell)),
+            Some(7.0)
+        );
+        assert_eq!(
+            carried(Some(5.0), &patch(1.0, 3.0), &stock, None),
+            Some(10.0)
+        );
         assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut cell), Some(7.0));
         let mut unknown = PriorCell::of_grids(None, None);
-        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut unknown)), Some(10.0));
+        assert_eq!(
+            carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut unknown)),
+            Some(10.0)
+        );
         assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut unknown), None);
     }
 }

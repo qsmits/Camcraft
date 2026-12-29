@@ -98,7 +98,10 @@ impl Composite {
 
     /// `new`, awaiting the device's verdict instead of blocking on it: a
     /// browser answers the error scope from its event loop (#31).
-    pub async fn new_async(device: &wgpu::Device, format: wgpu::TextureFormat) -> Result<Self, String> {
+    pub async fn new_async(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+    ) -> Result<Self, String> {
         if device.limits().max_storage_buffers_per_shader_stage == 0 {
             return Err("the device binds no storage buffers to a fragment shader".into());
         }
@@ -147,7 +150,15 @@ impl Composite {
         if let Some(err) = scope.pop().await {
             return Err(format!("the device refused the composite pipeline ({err})"));
         }
-        Ok(Composite { pipeline, bgl, uniform, module, layout, format, samples: 1 })
+        Ok(Composite {
+            pipeline,
+            bgl,
+            uniform,
+            module,
+            layout,
+            format,
+            samples: 1,
+        })
     }
 
     /// #2958: rebuild the pipeline for the viewport pass's sample count.
@@ -172,8 +183,14 @@ impl Composite {
             label: Some("trace-composite-bg"),
             layout: &self.bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: frame.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: frame.as_entire_binding(),
+                },
             ],
         })
     }
@@ -217,7 +234,10 @@ fn pipeline_for(
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
-        multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
+        multisample: wgpu::MultisampleState {
+            count: samples,
+            ..Default::default()
+        },
         fragment: Some(wgpu::FragmentState {
             module,
             entry_point: Some("fs_composite"),
@@ -251,7 +271,10 @@ pub fn uniform_bytes(mvp: &[[f32; 4]; 4], g: &FrameGeom) -> Vec<u8> {
     v4(g.fwd, g.view.0 as f32);
     v4(g.right, g.view.1 as f32);
     v4(g.up, g.k as f32);
-    v4([g.trace.0 as f32, g.trace.1 as f32, g.ortho_half_height], 0.0);
+    v4(
+        [g.trace.0 as f32, g.trace.1 as f32, g.ortho_half_height],
+        0.0,
+    );
     for c in g.verdict {
         v4(c, 1.0);
     }
@@ -286,7 +309,12 @@ mod tests {
             origin: (30, 40),
             k: 2,
             trace: (320, 240),
-            verdict: [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6], [0.7, 0.8, 0.9], [1.0, 0.0, 0.5]],
+            verdict: [
+                [0.1, 0.2, 0.3],
+                [0.4, 0.5, 0.6],
+                [0.7, 0.8, 0.9],
+                [1.0, 0.0, 0.5],
+            ],
             turn: None,
         };
         let b = uniform_bytes(&[[0.0; 4]; 4], &g);

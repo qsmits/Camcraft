@@ -51,15 +51,33 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     };
     let file = prompt.source.label();
-    let title = if prompt.source.is_svg() { "SVG units" } else { "DXF units" };
+    let title = if prompt.source.is_svg() {
+        "SVG units"
+    } else {
+        "DXF units"
+    };
     let [mm, inch] = readings(prompt.width, prompt.height);
-    let labels = super::kit_prompt::Labels { ok: "Millimeters", left: Some("Inches"), cancel: "Cancel" };
-    let answer = super::kit_prompt::ask(ctx, Id::unique("dxf-units-prompt"), ("help", title, Tone::Info), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::DxfUnits), |ui| {
-        super::kit_prompt::message(ui, format!("{file} does not state its units. Choose the unit of its coordinates."));
-        ui.add_space(4.0);
-        super::kit_prompt::message(ui, mm);
-        super::kit_prompt::message(ui, inch);
-    });
+    let labels = super::kit_prompt::Labels {
+        ok: "Millimeters",
+        left: Some("Inches"),
+        cancel: "Cancel",
+    };
+    let answer = super::kit_prompt::ask(
+        ctx,
+        Id::unique("dxf-units-prompt"),
+        ("help", title, Tone::Info),
+        &labels,
+        super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::DxfUnits),
+        |ui| {
+            super::kit_prompt::message(
+                ui,
+                format!("{file} does not state its units. Choose the unit of its coordinates."),
+            );
+            ui.add_space(4.0);
+            super::kit_prompt::message(ui, mm);
+            super::kit_prompt::message(ui, inch);
+        },
+    );
     if let Some(action) = answer {
         let units = match action {
             Action::Ok => Some(Unit::Millimeters),

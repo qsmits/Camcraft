@@ -20,7 +20,14 @@ use super::super::super::levels::Motion;
 /// the orbits meet. The band test of `descent_dive::moves_clear` refuses each
 /// helix beside the helix of a neighbor ring, also where the two pass that
 /// place at different depths.
-pub(super) fn ring_descent_clear(b: &PathBuilder, d: &Descent, l: &Lvl, z: f64, plane: f64, m: &Motion) -> bool {
+pub(super) fn ring_descent_clear(
+    b: &PathBuilder,
+    d: &Descent,
+    l: &Lvl,
+    z: f64,
+    plane: f64,
+    m: &Motion,
+) -> bool {
     let mut trial = b.clone();
     push(&mut trial, d, l, z, plane, m);
     trial
@@ -32,7 +39,11 @@ pub(super) fn ring_descent_clear(b: &PathBuilder, d: &Descent, l: &Lvl, z: f64, 
 /// The drop of the last turn that landed over `z` on the orbit of the helix
 /// `d`; the inner `None` is an orbit no level above flew. `None`: no helix.
 fn turn_above(done: &[Move], d: &Descent, z: f64) -> Option<Option<f64>> {
-    let d = if let Descent::Named(inner, _) = d { inner } else { d };
+    let d = if let Descent::Named(inner, _) = d {
+        inner
+    } else {
+        d
+    };
     helix_parts(d).map(|(start, center, ..)| floor_drop(done, &[], start, center, z))
 }
 
@@ -57,7 +68,13 @@ pub(in super::super) fn over_a_high_floor(done: &[Move], d: &Descent, prev_z: f6
 /// level flew holds the standing core: an endless `up`, except on the `first`
 /// level, where the stock over the level is one step. A helix that needs more
 /// turns than [`MAX_HELIX_TURNS`] is refused by name.
-pub(super) fn over_a_steeper_turn(done: &[Move], d: Descent, z: f64, stepdown: f64, first: bool) -> Descent {
+pub(super) fn over_a_steeper_turn(
+    done: &[Move],
+    d: Descent,
+    z: f64,
+    stepdown: f64,
+    first: bool,
+) -> Descent {
     let up = match turn_above(done, &d, z) {
         Some(Some(up)) => up,
         Some(None) if !first => f64::INFINITY,
@@ -94,7 +111,12 @@ pub(super) fn over_a_steeper_turn(done: &[Move], d: Descent, z: f64, stepdown: f
 /// more, where that plan is `clear`. Another count of turns moves the depth at
 /// which two orbits meet. The turn must drop at most one `stepdown`: that is
 /// safe over each floor. Else, or past [`MAX_HELIX_TURNS`], `d` comes back as it was.
-pub(super) fn one_turn_more(mut d: Descent, z: f64, stepdown: f64, clear: impl Fn(&Descent) -> bool) -> Descent {
+pub(super) fn one_turn_more(
+    mut d: Descent,
+    z: f64,
+    stepdown: f64,
+    clear: impl Fn(&Descent) -> bool,
+) -> Descent {
     fn helix(d: &mut Descent) -> Option<&mut Hel> {
         match d {
             Descent::Helix(h) => Some(h),
@@ -102,11 +124,18 @@ pub(super) fn one_turn_more(mut d: Descent, z: f64, stepdown: f64, clear: impl F
             _ => None,
         }
     }
-    let Some(turns) = helix(&mut d).map(|h| h.turns).filter(|t| t + 1.0 <= MAX_HELIX_TURNS) else { return d };
-    let set = |d: &mut Descent, n: f64| helix(d).map(|h| {
-        h.turns = n;
-        (h.from - z) / n
-    });
+    let Some(turns) = helix(&mut d)
+        .map(|h| h.turns)
+        .filter(|t| t + 1.0 <= MAX_HELIX_TURNS)
+    else {
+        return d;
+    };
+    let set = |d: &mut Descent, n: f64| {
+        helix(d).map(|h| {
+            h.turns = n;
+            (h.from - z) / n
+        })
+    };
     let drop = set(&mut d, turns + 1.0);
     if !(drop.is_some_and(|drop| drop <= stepdown + TOUCH) && clear(&d)) {
         set(&mut d, turns);

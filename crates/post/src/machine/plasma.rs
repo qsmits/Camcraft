@@ -17,11 +17,12 @@
 
 use serde_json::Value;
 
-use super::def::{kind, Kind, Machine};
-use super::no_spindle::{head_refusals, NoSpindle};
+use super::def::{Kind, Machine, kind};
+use super::no_spindle::{NoSpindle, head_refusals};
 
 /// Why a plasma table states no spindle: one sentence, every refusal.
-const NO_SPINDLE: &str = "a plasma machine has no spindle - a torch states no rpm, power, speed range or tapping";
+const NO_SPINDLE: &str =
+    "a plasma machine has no spindle - a torch states no rpm, power, speed range or tapping";
 
 /// The plasma rules over a file's raw JSON, as `(key, rule)` pairs in
 /// file order. The caller has already read the declared kind as
@@ -44,7 +45,10 @@ pub fn plasma_refusals(v: &Value) -> Vec<(String, String)> {
     };
     let (mut out, rotaries) = head_refusals(v, &rules);
     for name in rotaries {
-        out.push((name, "a plasma table cuts flat sheet in X and Y - it states no rotary axis".to_owned()));
+        out.push((
+            name,
+            "a plasma table cuts flat sheet in X and Y - it states no rotary axis".to_owned(),
+        ));
     }
     out
 }

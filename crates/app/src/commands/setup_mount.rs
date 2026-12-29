@@ -13,7 +13,7 @@ use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::machine::library::{read_for_assign, MachineSource};
+use crate::machine::library::{MachineSource, read_for_assign};
 use crate::machine::{self, Machine};
 use crate::model;
 use crate::post_source::{self, PostSource};
@@ -75,7 +75,10 @@ fn mount_post(
     let named = post_source::named_by(machine.as_ref())?;
     let (current, source) = match &def.post {
         Some(p) => (p.clone(), def.post_source),
-        None => (crate::setup_mount::document_post(world), post_source::document(world)),
+        None => (
+            crate::setup_mount::document_post(world),
+            post_source::document(world),
+        ),
     };
     if def.post.is_none() && (source == PostSource::User || named.is_none()) {
         return Ok((None, PostSource::Default));
@@ -135,7 +138,13 @@ impl SetSetupMachine {
         }
         let post_prev = (def.post.clone(), def.post_source);
         let post_next = mount_post(world, def, next.as_ref())?;
-        Ok(Self { setup: setup.to_owned(), prev: def.machine.clone(), next, post_prev, post_next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev: def.machine.clone(),
+            next,
+            post_prev,
+            post_next,
+        })
     }
 
     pub(super) fn apply_to_def(&self, def: &mut SetupDef) {
@@ -146,12 +155,20 @@ impl SetSetupMachine {
     /// Mount a shipped library machine by NAME (the `LoadMachine::builtin`
     /// law: a stale name refuses, never mounts another machine).
     pub fn builtin(world: &World, setup: &str, name: &str) -> Result<Self, CommandError> {
-        Self::from_catalogue(world, setup, &MachineSource::builtin(name).map_err(CommandError::Invalid)?)
+        Self::from_catalogue(
+            world,
+            setup,
+            &MachineSource::builtin(name).map_err(CommandError::Invalid)?,
+        )
     }
 
     /// Read and validate a `.mch` file, then mount it; the refusal names the
     /// file and the field (#9770, the `LoadMachine::from_file` law).
-    pub fn from_file(world: &World, setup: &str, path: &std::path::Path) -> Result<Self, CommandError> {
+    pub fn from_file(
+        world: &World,
+        setup: &str,
+        path: &std::path::Path,
+    ) -> Result<Self, CommandError> {
         Self::from_catalogue(world, setup, &MachineSource::File(path.to_path_buf()))
     }
 
@@ -210,7 +227,12 @@ impl SetSetupPost {
                 Some(_) => format!("setup '{setup}' already posts with that post"),
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev: def.post, prev_source: def.post_source, next })
+        Ok(Self {
+            setup: setup.to_owned(),
+            prev: def.post,
+            prev_source: def.post_source,
+            next,
+        })
     }
 }
 
@@ -218,7 +240,11 @@ impl Command for SetSetupPost {
     fn apply(&self, world: &World) {
         let next = self.next.clone();
         // A hand pick is the user's; following the document again states no choice.
-        let source = if next.is_some() { PostSource::User } else { PostSource::Default };
+        let source = if next.is_some() {
+            PostSource::User
+        } else {
+            PostSource::Default
+        };
         write(world, &self.setup, |d| {
             d.post = next;
             d.post_source = source;

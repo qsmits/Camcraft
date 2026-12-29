@@ -12,7 +12,9 @@ impl State {
     /// view.
     pub(crate) fn open_operation(&self) -> Option<&str> {
         let name = self.op_ui.name.as_str();
-        (!name.is_empty() && matches!(self.pane_target(), UiTarget::Operation(open) if open == name)).then_some(name)
+        (!name.is_empty()
+            && matches!(self.pane_target(), UiTarget::Operation(open) if open == name))
+        .then_some(name)
     }
 
     /// The name that a click in the view edits; empty without an open page.
@@ -26,11 +28,18 @@ impl State {
         let name = self.op_ui.name.clone();
         // Edits on their way into the document land in the mirror by themselves.
         let lands = |c: &CommandKind| matches!(c, CommandKind::EditOperationPage { name: n, .. } if *n == name);
-        if name.is_empty() || self.has_page_edits() || self.op_page.left.iter().any(|d| d.name == name) || self.pending.iter().any(lands) {
+        if name.is_empty()
+            || self.has_page_edits()
+            || self.op_page.left.iter().any(|d| d.name == name)
+            || self.pending.iter().any(lands)
+        {
             return;
         }
         let found = model::find_by_name(&self.world, &name);
-        match found.as_ref().and_then(|e| model::operation_of(&self.world, e)) {
+        match found
+            .as_ref()
+            .and_then(|e| model::operation_of(&self.world, e))
+        {
             Some(op) => {
                 self.op_ui.base = None;
                 self.mirror_operation(&name, &op);
@@ -81,13 +90,17 @@ impl State {
         };
         let meta = model::operation_meta_of(&self.world, &entity);
         if meta.setup_work_offset_probe {
-            *self.status = format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
+            *self.status =
+                format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
             return;
         }
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
-            places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
-            needs_review: meta.needs_review, open: camcraft_app::open_feeds::of(&self.world, &entity),
+            places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation),
+            label: label.clone(),
+            operation,
+            needs_review: meta.needs_review,
+            open: camcraft_app::open_feeds::of(&self.world, &entity),
         });
         *self.status = format!("copied operation {label}");
     }
@@ -95,10 +108,17 @@ impl State {
     /// At the end of a frame's commands: what was applied is said, also when a
     /// later command had a line of its own.
     pub(crate) fn say_applied_edits(&mut self) {
-        if let Some(line) = self.op_page.dropped_places.take().filter(|line| !self.status.contains(line)) {
+        if let Some(line) = self
+            .op_page
+            .dropped_places
+            .take()
+            .filter(|line| !self.status.contains(line))
+        {
             *self.status = format!("{line} - {}", self.status.as_str());
         }
-        let Some(note) = self.op_page.note.take() else { return };
+        let Some(note) = self.op_page.note.take() else {
+            return;
+        };
         if self.feedback.is_none() && !self.status.contains(&note) {
             *self.status = format!("{note} - {}", self.status.as_str());
         }
@@ -115,17 +135,34 @@ impl State {
 
     /// Why the document refuses the edits of the open page, in the numbers of
     /// the page where its own sentence has others.
-    pub(super) fn refusal_words(&self, name: &str, why: &camcraft_app::commands::CommandError) -> String {
-        let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
-        let words = crate::feedback::apply_refusal(live.as_ref().map(|op| &op.params), &self.op_ui.params)
-            .or_else(|| crate::feedback::face_order(&self.world, live.as_ref()?.setup.as_deref(), &self.op_ui))
-            .unwrap_or_else(|| why.to_string());
+    pub(super) fn refusal_words(
+        &self,
+        name: &str,
+        why: &camcraft_app::commands::CommandError,
+    ) -> String {
+        let live = model::find_by_name(&self.world, name)
+            .and_then(|e| model::operation_of(&self.world, &e));
+        let words =
+            crate::feedback::apply_refusal(live.as_ref().map(|op| &op.params), &self.op_ui.params)
+                .or_else(|| {
+                    crate::feedback::face_order(
+                        &self.world,
+                        live.as_ref()?.setup.as_deref(),
+                        &self.op_ui,
+                    )
+                })
+                .unwrap_or_else(|| why.to_string());
         words.trim_end_matches('.').to_owned()
     }
 
     /// The line of an applied edit. A speed that was held to the machine's
     /// maximum stays said after the apply, while it is the speed applied.
-    pub(super) fn applied_line(&mut self, name: &str, n: usize, edit: &camcraft_app::commands::PageEdit) -> String {
+    pub(super) fn applied_line(
+        &mut self,
+        name: &str,
+        n: usize,
+        edit: &camcraft_app::commands::PageEdit,
+    ) -> String {
         let line = format!("{}: {} applied", self.op_label(name), super::count(n));
         match self.op_page.speed_held.take() {
             Some((rpm, note)) if edit.spindle_rpm == Some(Some(rpm)) => format!("{line} - {note}"),

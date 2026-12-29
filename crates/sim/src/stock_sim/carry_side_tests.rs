@@ -172,7 +172,11 @@ fn past_the_read_budget_a_turned_body_cuts_its_columns() {
     // Under the skim's middle the top is down from 12 to 11.
     let d = &after.dex;
     let k = ((10.25 - d.x0) / d.cell) as usize + ((-5.25 - d.y0) / d.cell) as usize * d.nx;
-    assert!((d.top_at(k) - 11.0).abs() < 1e-6, "top under the skim {}", d.top_at(k));
+    assert!(
+        (d.top_at(k) - 11.0).abs() < 1e-6,
+        "top under the skim {}",
+        d.top_at(k)
+    );
 }
 
 /// The turn back from `side`: the old y onto the tool axis again.
@@ -203,7 +207,8 @@ fn the_broad_phase_reads_what_every_cut_reads() {
     // wrote (each column testing only its tile's cuts) is the column read
     // against every cut.
     let mut stock = CarriedStock::Column(machined());
-    let xy = feed((16.0, 4.0, 7.0), (12.0, 8.0, 7.0)).with_arc(crate::geo2d::Point2::new(16.0, 8.0), false);
+    let xy = feed((16.0, 4.0, 7.0), (12.0, 8.0, 7.0))
+        .with_arc(crate::geo2d::Point2::new(16.0, 8.0), false);
     // A quarter of a vertical circle, down from z 9 to z 7 (a vertical
     // arc never passes a z extreme inside its sweep).
     let xz = feed((14.0, 2.0, 9.0), (16.0, 2.0, 7.0)).with_arc_in(
@@ -212,8 +217,20 @@ fn the_broad_phase_reads_what_every_cut_reads() {
         crate::cl::ArcPlane::Xz,
     );
     cut_with(&mut stock, &[xy, xz], 1.0, false, None);
-    cut_with(&mut stock, &[feed((15.0, 10.0, 8.0), (19.0, 10.0, 6.0))], 1.5, true, None);
-    cut_with(&mut stock, &[feed((2.0, 10.0, 10.5), (2.0, 10.0, 7.0))], 1.0, false, Some(0.6));
+    cut_with(
+        &mut stock,
+        &[feed((15.0, 10.0, 8.0), (19.0, 10.0, 6.0))],
+        1.5,
+        true,
+        None,
+    );
+    cut_with(
+        &mut stock,
+        &[feed((2.0, 10.0, 10.5), (2.0, 10.0, 7.0))],
+        1.0,
+        false,
+        Some(0.6),
+    );
     let body = stock.into_body().expect("column body");
     let exact = body
         .exact_side(&side())
@@ -224,7 +241,10 @@ fn the_broad_phase_reads_what_every_cut_reads() {
     let mut culled = 0;
     for iy in 0..d.ny {
         for ix in 0..d.nx {
-            let (x, y) = (d.x0 + (ix as f64 + 0.5) * d.cell, d.y0 + (iy as f64 + 0.5) * d.cell);
+            let (x, y) = (
+                d.x0 + (ix as f64 + 0.5) * d.cell,
+                d.y0 + (iy as f64 + 0.5) * d.cell,
+            );
             culled += h
                 .cuts
                 .iter()
@@ -244,7 +264,10 @@ fn the_broad_phase_reads_what_every_cut_reads() {
             }
         }
     }
-    assert!(culled > 0, "no cut was ever skipped: the broad phase was not tested");
+    assert!(
+        culled > 0,
+        "no cut was ever skipped: the broad phase was not tested"
+    );
 }
 
 #[test]
@@ -287,7 +310,10 @@ fn past_the_read_budget_the_hull_keeps_the_cuts_for_the_turn_back() {
     let hull = body.carry_side(&side()).expect("the column hull");
     let kept = hull.dex.history.as_ref().expect("the hull keeps the cuts");
     assert!(!kept.active, "the hull's cuts wait for the next turn");
-    assert_eq!(kept.cuts.len(), body.dex.history.as_ref().expect("retained cuts").cuts.len());
+    assert_eq!(
+        kept.cuts.len(),
+        body.dex.history.as_ref().expect("retained cuts").cuts.len()
+    );
     // A 2 mm drill into the face the turn put up, at the old (15, z 5),
     // 4 deep: the columns take it and so do the kept cuts.
     let mut stock = CarriedStock::Column(hull);
@@ -303,10 +329,17 @@ fn past_the_read_budget_the_hull_keeps_the_cuts_for_the_turn_back() {
         .expect("column body")
         .carry_side(&back())
         .expect("turned back");
-    assert!(back.dex.history.as_ref().is_some_and(|h| h.active), "read exactly");
+    assert!(
+        back.dex.history.as_ref().is_some_and(|h| h.active),
+        "read exactly"
+    );
     let d = &back.dex;
     let k = ((10.05 - d.x0) / d.cell) as usize + ((6.05 - d.y0) / d.cell) as usize * d.nx;
-    assert!((d.top_at(k) - 3.0).abs() < 1e-6, "top in the hole {}", d.top_at(k));
+    assert!(
+        (d.top_at(k) - 3.0).abs() < 1e-6,
+        "top in the hole {}",
+        d.top_at(k)
+    );
     // The side hole crosses the column at (15, 10) from z 4 to z 6.
     let k = ((15.05 - d.x0) / d.cell) as usize + ((10.05 - d.y0) / d.cell) as usize * d.nx;
     let spans = back.material_spans_at(k).expect("exact spans");
@@ -358,5 +391,9 @@ fn a_hole_across_the_turn_comes_back_past_the_old_budget() {
     let back = turned.carry_side(&back()).expect("turned back");
     let d = &back.dex;
     let k = ((10.05 - d.x0) / d.cell) as usize + ((6.05 - d.y0) / d.cell) as usize * d.nx;
-    assert!((d.top_at(k) - 3.0).abs() < 1e-6, "the hole stands at {}", d.top_at(k));
+    assert!(
+        (d.top_at(k) - 3.0).abs() < 1e-6,
+        "the hole stands at {}",
+        d.top_at(k)
+    );
 }

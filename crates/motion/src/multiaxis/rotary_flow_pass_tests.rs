@@ -30,8 +30,23 @@ fn a_seed_far_below_the_touch_marches_out_to_it() {
     )];
     let boxes = boxes_of(&facets);
     let th = -std::f64::consts::FRAC_PI_2;
-    let c = ball_center(&ax, &b, &facets, &boxes, th, 0.3, 5.0, 1.0, 0.01, Some(21.0)).unwrap();
-    assert!(c.x >= 21.0 - 1e-9 && c.x < 21.1, "the station stands at {c:?}, not on the touch");
+    let c = ball_center(
+        &ax,
+        &b,
+        &facets,
+        &boxes,
+        th,
+        0.3,
+        5.0,
+        1.0,
+        0.01,
+        Some(21.0),
+    )
+    .unwrap();
+    assert!(
+        c.x >= 21.0 - 1e-9 && c.x < 21.1,
+        "the station stands at {c:?}, not on the touch"
+    );
     // No touch: the seed in the air stays where it is.
     let c = ball_center(&ax, &b, &facets, &boxes, th, 0.3, 5.0, 1.0, 0.01, None).unwrap();
     assert!((c.x - 5.0).abs() < 1e-9, "{c:?}");
@@ -65,9 +80,27 @@ fn a_flat_face_chord_is_split_until_its_pose_drift_fits_the_guard() {
     let boxes = boxes_of(&facets);
     let at = |x: f64| Ok(Point3::new(face + r + tol, -10.0 + 20.0 * x, 0.0));
     let walk = |frame| {
-        let walk = Walk { at: &at, facets: &facets, boxes: &boxes, r, tol, what: "pin", kind: "Rotary Flow" };
-        let mut out = PassOut { centers: vec![at(0.0).unwrap()], depth_capped: false };
-        walk.flatten_framed(frame, (0.0, at(0.0).unwrap()), (1.0, at(1.0).unwrap()), 0, &mut out).unwrap();
+        let walk = Walk {
+            at: &at,
+            facets: &facets,
+            boxes: &boxes,
+            r,
+            tol,
+            what: "pin",
+            kind: "Rotary Flow",
+        };
+        let mut out = PassOut {
+            centers: vec![at(0.0).unwrap()],
+            depth_capped: false,
+        };
+        walk.flatten_framed(
+            frame,
+            (0.0, at(0.0).unwrap()),
+            (1.0, at(1.0).unwrap()),
+            0,
+            &mut out,
+        )
+        .unwrap();
         assert!(!out.depth_capped);
         out.centers
     };
@@ -83,7 +116,10 @@ fn a_flat_face_chord_is_split_until_its_pose_drift_fits_the_guard() {
         for k in 1..moves.len() {
             moves[k].from = moves[k - 1].to;
         }
-        Toolpath { moves, ..Toolpath::default() }
+        Toolpath {
+            moves,
+            ..Toolpath::default()
+        }
     };
     // Without the turn test (no frame) the run is one chord, and the
     // guard refuses it: the pin's fixture is the reporter's failure.
@@ -93,10 +129,17 @@ fn a_flat_face_chord_is_split_until_its_pose_drift_fits_the_guard() {
     let centers = walk(Some((&ax, &b)));
     assert!(centers.len() > 2, "the run was not split");
     for w in centers.windows(2) {
-        let (a, c) = (station_radial(&ax, &b, w[0]).unwrap(), station_radial(&ax, &b, w[1]).unwrap());
-        assert!(axis_drift(a, c, r) <= 0.5 * tol + 1e-12, "a chord turns the pose too far");
+        let (a, c) = (
+            station_radial(&ax, &b, w[0]).unwrap(),
+            station_radial(&ax, &b, w[1]).unwrap(),
+        );
+        assert!(
+            axis_drift(a, c, r) <= 0.5 * tol + 1e-12,
+            "a chord turns the pose too far"
+        );
     }
-    prove_path("Rotary Flow", &posed(&centers), &facets, &boxes, r, tol).expect("the split run is proved");
+    prove_path("Rotary Flow", &posed(&centers), &facets, &boxes, r, tol)
+        .expect("the split run is proved");
 }
 
 #[test]
@@ -125,11 +168,18 @@ fn a_flow_pass_over_a_flat_face_keeps_every_chord_turn_in_budget() {
     let drop = RadialDrop::new(&facets, &ax, r).expect("a valid kernel");
     let g0 = unwrap(&ax, &b, &[q(-10.0, -1.0), q(10.0, -1.0)]);
     let g1 = unwrap(&ax, &b, &[q(-10.0, 1.0), q(10.0, 1.0)]);
-    let out = flow_pass(&ax, &b, &facets, &boxes, &g0, &g1, 0.5, r, tol, &drop).expect("the pass plans");
+    let out =
+        flow_pass(&ax, &b, &facets, &boxes, &g0, &g1, 0.5, r, tol, &drop).expect("the pass plans");
     assert!(!out.depth_capped);
     assert!(out.centers.len() > 2, "the pass was not split");
     for w in out.centers.windows(2) {
-        let (a, c) = (station_radial(&ax, &b, w[0]).unwrap(), station_radial(&ax, &b, w[1]).unwrap());
-        assert!(axis_drift(a, c, r) <= 0.5 * tol + 1e-12, "a pass chord turns the pose too far");
+        let (a, c) = (
+            station_radial(&ax, &b, w[0]).unwrap(),
+            station_radial(&ax, &b, w[1]).unwrap(),
+        );
+        assert!(
+            axis_drift(a, c, r) <= 0.5 * tol + 1e-12,
+            "a pass chord turns the pose too far"
+        );
     }
 }

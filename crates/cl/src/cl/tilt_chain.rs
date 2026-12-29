@@ -90,7 +90,10 @@ fn tilting(rotaries: &[Value], letter: &str, k: usize) -> Option<Rotary> {
             .and_then(Value::as_str)
             .is_some_and(|n| n.eq_ignore_ascii_case(letter))
     })?;
-    let d = r.get("direction").and_then(Value::as_array).filter(|d| d.len() == 3)?;
+    let d = r
+        .get("direction")
+        .and_then(Value::as_array)
+        .filter(|d| d.len() == 3)?;
     let direction = [num(d.first())?, num(d.get(1))?, num(d.get(2))?];
     let n2 = direction.iter().map(|v| v * v).sum::<f64>();
     if !(n2 > 0.0 && direction[k] * direction[k] >= 0.998 * n2) {
@@ -106,7 +109,10 @@ fn tilting(rotaries: &[Value], letter: &str, k: usize) -> Option<Rotary> {
         name: letter.to_owned(),
         direction,
         travel,
-        parent: r.get("parent").and_then(Value::as_str).map(str::to_ascii_uppercase),
+        parent: r
+            .get("parent")
+            .and_then(Value::as_str)
+            .map(str::to_ascii_uppercase),
         turns_part: r.get("turnsPart").and_then(Value::as_bool),
         table_rh: r.get("signConvention").and_then(Value::as_str) == Some("table_rh"),
         multi_turn,
@@ -138,7 +144,11 @@ pub fn tilt_nest(a: &Rotary, b: &Rotary) -> TiltNest {
         (Some(false), Some(true)) => false,
         _ => return TiltNest::Unstated,
     };
-    if outer_a { TiltNest::AOuter } else { TiltNest::Letters }
+    if outer_a {
+        TiltNest::AOuter
+    } else {
+        TiltNest::Letters
+    }
 }
 
 /// The solution of one pose.
@@ -192,8 +202,15 @@ fn principal(a: f64, b: f64) -> [f64; 2] {
     let (sb, cb) = b.to_radians().sin_cos();
     let v = [sb * ca, -sa, cb * ca];
     let b1 = v[0].clamp(-1.0, 1.0).asin();
-    let a1 = if b1.cos() < 1e-12 { 0.0 } else { (-v[1]).atan2(v[2]) };
-    [lattice_angle(snap(a1.to_degrees())), lattice_angle(snap(b1.to_degrees()))]
+    let a1 = if b1.cos() < 1e-12 {
+        0.0
+    } else {
+        (-v[1]).atan2(v[2])
+    };
+    [
+        lattice_angle(snap(a1.to_degrees())),
+        lattice_angle(snap(b1.to_degrees())),
+    ]
 }
 
 /// The tool axis of the joints [A, B] on the chain Rx(A)·Ry(B)·Z.
@@ -273,7 +290,12 @@ fn unwound(letters: [f64; 2], held: Option<[f64; 2]>, cut: bool) -> Step {
             )
         })
     });
-    Step { joints: [a, bj, 0.0], letters: false, held: Some(chosen), broken }
+    Step {
+        joints: [a, bj, 0.0],
+        letters: false,
+        held: Some(chosen),
+        broken,
+    }
 }
 
 impl Chain {
@@ -297,12 +319,18 @@ impl Chain {
     #[must_use]
     pub fn travel_refusal(&self, joints: [f64; 3]) -> Option<String> {
         let (ra, rb) = self.pair.as_ref()?;
-        [(ra, joints[0]), (rb, joints[1])].into_iter().find_map(|(r, v)| {
-            let (lo, hi) = r.travel?;
-            let w = word(r, v);
-            (!(lo..=hi).contains(&w))
-                .then(|| format!("tilted move commands {} {w} deg, outside rotary travel {lo}..{hi} deg", r.name))
-        })
+        [(ra, joints[0]), (rb, joints[1])]
+            .into_iter()
+            .find_map(|(r, v)| {
+                let (lo, hi) = r.travel?;
+                let w = word(r, v);
+                (!(lo..=hi).contains(&w)).then(|| {
+                    format!(
+                        "tilted move commands {} {w} deg, outside rotary travel {lo}..{hi} deg",
+                        r.name
+                    )
+                })
+            })
     }
 
     /// The joint angles for the pose-law `letters` (deg), chosen from the
@@ -325,9 +353,21 @@ impl Chain {
     ///
     /// # Errors
     /// A chain whose joints cannot be solved, in the post's words.
-    pub fn solve(&self, letters: [f64; 3], held: Option<[f64; 2]>, cut: bool) -> Result<Step, String> {
-        let same = |joints| Step { joints, letters: true, held, broken: None };
-        let Some((ra, rb)) = &self.pair else { return Ok(same(letters)) };
+    pub fn solve(
+        &self,
+        letters: [f64; 3],
+        held: Option<[f64; 2]>,
+        cut: bool,
+    ) -> Result<Step, String> {
+        let same = |joints| Step {
+            joints,
+            letters: true,
+            held,
+            broken: None,
+        };
+        let Some((ra, rb)) = &self.pair else {
+            return Ok(same(letters));
+        };
         if !letters.iter().all(|angle| angle.is_finite()) {
             return Err("tilted move has a non-finite pose angle".into());
         }
@@ -368,14 +408,30 @@ impl Chain {
             // Any A gives the tool axis of B = +-90: keep the held A.
             vec![[held.map_or(first[0], |h| h[0]), first[1]]]
         } else {
-            vec![first, [lattice_angle(wrap(first[0] + 180.0)), lattice_angle(wrap(180.0 - first[1]))]]
+            vec![
+                first,
+                [
+                    lattice_angle(wrap(first[0] + 180.0)),
+                    lattice_angle(wrap(180.0 - first[1])),
+                ],
+            ]
         };
-        let fits: Vec<[f64; 2]> = candidates.iter().copied().filter(|j| in_travel(ra, j[0]) && in_travel(rb, j[1])).collect();
+        let fits: Vec<[f64; 2]> = candidates
+            .iter()
+            .copied()
+            .filter(|j| in_travel(ra, j[0]) && in_travel(rb, j[1]))
+            .collect();
         let turn = |j: &[f64; 2], h: &[f64; 2]| (j[0] - h[0]).abs() + (j[1] - h[1]).abs();
         let chosen = match (held, fits.first()) {
             (_, None) => first,
             (None, Some(j)) => *j,
-            (Some(h), Some(j)) => fits.iter().copied().fold(*j, |best, x| if turn(&x, &h) < turn(&best, &h) { x } else { best }),
+            (Some(h), Some(j)) => fits.iter().copied().fold(*j, |best, x| {
+                if turn(&x, &h) < turn(&best, &h) {
+                    x
+                } else {
+                    best
+                }
+            }),
         };
         let broken = held.filter(|_| cut).and_then(|h| {
             let (da, db) = ((chosen[0] - h[0]).abs(), (chosen[1] - h[1]).abs());
@@ -391,6 +447,11 @@ impl Chain {
                 )
             })
         });
-        Ok(Step { joints: [chosen[0], chosen[1], c], letters: false, held: Some(chosen), broken })
+        Ok(Step {
+            joints: [chosen[0], chosen[1], c],
+            letters: false,
+            held: Some(chosen),
+            broken,
+        })
     }
 }

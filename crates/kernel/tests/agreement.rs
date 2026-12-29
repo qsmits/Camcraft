@@ -46,7 +46,15 @@ struct Fixture {
     curved_area: f64,
 }
 
-fn fx(name: &'static str, op: Op, stock: (P3, P3), tool: Tool, volume: f64, bbox: (P3, P3), curved_area: f64) -> Fixture {
+fn fx(
+    name: &'static str,
+    op: Op,
+    stock: (P3, P3),
+    tool: Tool,
+    volume: f64,
+    bbox: (P3, P3),
+    curved_area: f64,
+) -> Fixture {
     Fixture {
         want: Want { name, volume, bbox },
         op,
@@ -60,7 +68,15 @@ fn fixtures() -> Vec<Fixture> {
     use Op::*;
     let cube = ([0.0; 3], [10.0; 3]);
     vec![
-        fx("box-minus-box-corner", Subtract, cube, Tool::Box([5.0; 3], [10.0; 3]), 875.0, cube, 0.0),
+        fx(
+            "box-minus-box-corner",
+            Subtract,
+            cube,
+            Tool::Box([5.0; 3], [10.0; 3]),
+            875.0,
+            cube,
+            0.0,
+        ),
         fx(
             "box-minus-box-slot",
             Subtract,
@@ -89,7 +105,15 @@ fn fixtures() -> Vec<Fixture> {
             2.0 * PI * 3.0 * 5.0,
         ),
         // Union: 2 * 1000 minus the shared 5-cube.
-        fx("box-union-box-corner", Union, cube, Tool::Box([5.0; 3], [10.0; 3]), 1875.0, ([0.0; 3], [15.0; 3]), 0.0),
+        fx(
+            "box-union-box-corner",
+            Union,
+            cube,
+            Tool::Box([5.0; 3], [10.0; 3]),
+            1875.0,
+            ([0.0; 3], [15.0; 3]),
+            0.0,
+        ),
         // A r2 boss standing 5 above the top face.
         fx(
             "box-union-cylinder-boss",
@@ -100,7 +124,15 @@ fn fixtures() -> Vec<Fixture> {
             ([0.0; 3], [10.0, 10.0, 15.0]),
             2.0 * PI * 2.0 * 5.0,
         ),
-        fx("box-intersect-box-corner", Intersect, cube, Tool::Box([5.0; 3], [10.0; 3]), 125.0, ([5.0; 3], [10.0; 3]), 0.0),
+        fx(
+            "box-intersect-box-corner",
+            Intersect,
+            cube,
+            Tool::Box([5.0; 3], [10.0; 3]),
+            125.0,
+            ([5.0; 3], [10.0; 3]),
+            0.0,
+        ),
         // The cylinder clipped to the cube's height.
         fx(
             "box-intersect-cylinder",
@@ -151,7 +183,9 @@ fn bench(f: &Fixture, truck: &mut TruckKernel) -> Vec<String> {
         let dv = (a.volume - b.volume).abs();
         println!("{name:<26} cross     |V_sc - V_truck| = {dv:.3e}");
         if dv > tr_vol_tol + sc_tol || a.bbox_deviation(b) > tr_box_tol + 1e-6 {
-            findings.push(format!("{name}: engines disagree: solidcore {a:?} vs truck {b:?}"));
+            findings.push(format!(
+                "{name}: engines disagree: solidcore {a:?} vs truck {b:?}"
+            ));
         }
     }
     findings
@@ -160,8 +194,15 @@ fn bench(f: &Fixture, truck: &mut TruckKernel) -> Vec<String> {
 #[test]
 fn boolean_fixtures_agree_across_kernels() {
     let mut truck = TruckKernel::default();
-    let findings: Vec<String> = fixtures().iter().flat_map(|f| bench(f, &mut truck)).collect();
-    assert!(findings.is_empty(), "agreement findings:\n{}", findings.join("\n"));
+    let findings: Vec<String> = fixtures()
+        .iter()
+        .flat_map(|f| bench(f, &mut truck))
+        .collect();
+    assert!(
+        findings.is_empty(),
+        "agreement findings:\n{}",
+        findings.join("\n")
+    );
 }
 
 /// The convergence leg: truck at 10x finer tessellation must close on the
@@ -173,8 +214,15 @@ fn boolean_fixtures_agree_at_fine_tessellation() {
         boolean_tol: 0.001,
         mesh_tol: 0.0001,
     };
-    let findings: Vec<String> = fixtures().iter().flat_map(|f| bench(f, &mut truck)).collect();
-    assert!(findings.is_empty(), "agreement findings:\n{}", findings.join("\n"));
+    let findings: Vec<String> = fixtures()
+        .iter()
+        .flat_map(|f| bench(f, &mut truck))
+        .collect();
+    assert!(
+        findings.is_empty(),
+        "agreement findings:\n{}",
+        findings.join("\n")
+    );
 }
 
 /// Offset fixtures: truck offers no solid offset (Unsupported, asserted), so
@@ -204,7 +252,10 @@ fn offset_fixtures_match_closed_form() {
     let mut truck = TruckKernel::default();
     let mut tb = truck.make_box([0.0; 3], [a; 3]).ok();
     if let Some(b) = tb.as_mut() {
-        assert!(matches!(truck.offset(b, 1.0), Err(KernelError::Unsupported { .. })));
+        assert!(matches!(
+            truck.offset(b, 1.0),
+            Err(KernelError::Unsupported { .. })
+        ));
     }
     let mut findings = Vec::new();
     for (d, w) in cases {
@@ -214,11 +265,17 @@ fn offset_fixtures_match_closed_form() {
             .and_then(|mut b| sc.offset(&mut b, d))
             .and_then(|mut r| sc.measure(&mut r));
         match m {
-            Ok(m) => findings.extend(verdict("solidcore", &m, &w, REL_FLOOR * w.volume, 1e-6).err()),
+            Ok(m) => {
+                findings.extend(verdict("solidcore", &m, &w, REL_FLOOR * w.volume, 1e-6).err())
+            }
             Err(e) => findings.push(format!("{}: solidcore error: {e}", w.name)),
         }
     }
-    assert!(findings.is_empty(), "offset findings:\n{}", findings.join("\n"));
+    assert!(
+        findings.is_empty(),
+        "offset findings:\n{}",
+        findings.join("\n")
+    );
 }
 
 /// Offset of a holed plate (the hole grows as the walls shrink).

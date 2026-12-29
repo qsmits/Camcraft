@@ -24,7 +24,11 @@ impl Profile {
 
     /// The radius of the level part of the tip: none for a ball or a cone.
     pub(super) fn core(&self) -> f64 {
-        if self.ball || self.cone.is_some() { 0.0 } else { self.radius - self.corner.unwrap_or(0.0) }
+        if self.ball || self.cone.is_some() {
+            0.0
+        } else {
+            self.radius - self.corner.unwrap_or(0.0)
+        }
     }
 
     /// The corner radius of a bull or ball mill; `None` for each other cutter, and for a
@@ -56,20 +60,34 @@ impl Profile {
     }
 
     pub(super) fn new(op: &SimOp, motion: Move, chord_tol: f64) -> Self {
-        Self { motion, radius: op.radius, cone: op.cone, ball: op.ball, corner: op.corner, chord_tol }
+        Self {
+            motion,
+            radius: op.radius,
+            cone: op.cone,
+            ball: op.ball,
+            corner: op.corner,
+            chord_tol,
+        }
     }
 
     /// Read a ray parallel to the original cutter with the original atom.
     pub(super) fn floor(&self, x: f64, y: f64) -> f64 {
         let m = &self.motion;
-        if m.kind == MoveKind::Rapid || !m.is_finite() || !(self.radius.is_finite() && self.radius >= 0.0) {
+        if m.kind == MoveKind::Rapid
+            || !m.is_finite()
+            || !(self.radius.is_finite() && self.radius >= 0.0)
+        {
             return f64::INFINITY;
         }
         let r = self.radius;
         match m.arc {
             None => {
                 let (a, b) = (m.from, m.to);
-                if x < a.x.min(b.x) - r || x > a.x.max(b.x) + r || y < a.y.min(b.y) - r || y > a.y.max(b.y) + r {
+                if x < a.x.min(b.x) - r
+                    || x > a.x.max(b.x) + r
+                    || y < a.y.min(b.y) - r
+                    || y > a.y.max(b.y) + r
+                {
                     return f64::INFINITY;
                 }
                 if self.flat_endmill() {
@@ -89,7 +107,15 @@ impl Profile {
             }
             Some(_) => {}
         }
-        let mut d = Dexel::from_grid(x - 0.5, y - 0.5, 1.0, 1, 1, f64::INFINITY, vec![f64::INFINITY]);
+        let mut d = Dexel::from_grid(
+            x - 0.5,
+            y - 0.5,
+            1.0,
+            1,
+            1,
+            f64::INFINITY,
+            vec![f64::INFINITY],
+        );
         // #3371: a tapered tip is read as the columns cut it.
         let tip = super::taper_tip::TaperTip::from_parts(self.ball, self.cone, self.corner);
         match (tip, self.cone, self.corner) {
@@ -111,7 +137,11 @@ impl Profile {
             (rho - self.radius).max(rho * (cot / norm) - (p.z - a.z) / norm)
         };
         let m = &self.motion;
-        if let Some(sw) = m.arc.filter(|a| a.plane.is_xy()).and_then(|a| ArcSweep::of(m, a)) {
+        if let Some(sw) = m
+            .arc
+            .filter(|a| a.plane.is_xy())
+            .and_then(|a| ArcSweep::of(m, a))
+        {
             let at = |t: f64| {
                 Point3::new(
                     sw.ox + sw.rad * (sw.a0 + sw.dir * t).cos(),
@@ -120,7 +150,8 @@ impl Profile {
                 )
             };
             if sw.from.z == sw.to.z {
-                let t = (sw.dir * ((p.y - sw.oy).atan2(p.x - sw.ox) - sw.a0)).rem_euclid(std::f64::consts::TAU);
+                let t = (sw.dir * ((p.y - sw.oy).atan2(p.x - sw.ox) - sw.a0))
+                    .rem_euclid(std::f64::consts::TAU);
                 let mut d = pose(m.from).min(pose(m.to));
                 if t <= sw.span {
                     d = d.min(pose(at(t)));
@@ -140,8 +171,17 @@ impl Profile {
             let mut best = f64::INFINITY;
             let mut residual: f64 = 0.0;
             for (a, b) in chords {
-                let at = |t: f64| Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
-                best = best.min(pose(a)).min(pose(b)).min(super::dexel_bull::golden(&|t| pose(at(t)), 0.0, 1.0));
+                let at = |t: f64| {
+                    Point3::new(
+                        a.x + (b.x - a.x) * t,
+                        a.y + (b.y - a.y) * t,
+                        a.z + (b.z - a.z) * t,
+                    )
+                };
+                best = best
+                    .min(pose(a))
+                    .min(pose(b))
+                    .min(super::dexel_bull::golden(&|t| pose(at(t)), 0.0, 1.0));
                 residual = residual.max((b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z) * 1e-6);
             }
             (best, residual)

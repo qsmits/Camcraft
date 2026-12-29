@@ -60,7 +60,10 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     ui.separator();
     ui.label(RichText::new(name).strong());
     if let Some(warning) = crate::off_stock_memo::off_stock_warning(&state.world, u, name) {
-        ui.colored_label(super::colorvision::text_inks(ui, &state.session_prefs).warn, warning);
+        ui.colored_label(
+            super::colorvision::text_inks(ui, &state.session_prefs).warn,
+            warning,
+        );
     }
     if let Some(recipe) = profile.recipe {
         super::stock_quick_op::recipe_fields(ui, state, name, entity.0, recipe);
@@ -83,11 +86,29 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     }
     let hidden = state.hidden_models.iter().any(|n| n == name);
     ui.horizontal(|ui| {
-        if ui.add_enabled(draft != placed || numeric::editing(ui), egui::Button::new("Place profile")).clicked() {
+        if ui
+            .add_enabled(
+                draft != placed || numeric::editing(ui),
+                egui::Button::new("Place profile"),
+            )
+            .clicked()
+        {
             let [x, y, angle_deg] = draft;
-            state.pending.push_back(CommandKind::MoveSketch { name: name.to_owned(), x, y, angle_deg });
+            state.pending.push_back(CommandKind::MoveSketch {
+                name: name.to_owned(),
+                x,
+                y,
+                angle_deg,
+            });
         }
-        if ui.button(if hidden { "Show profile" } else { "Hide profile" }).clicked() {
+        if ui
+            .button(if hidden {
+                "Show profile"
+            } else {
+                "Hide profile"
+            })
+            .clicked()
+        {
             State::toggle_visibility(&mut state.hidden_models, name);
         }
         if ui.button("Delete profile").clicked() {
@@ -95,9 +116,9 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
         }
     });
     // #4476: this profile's circles as the hole pattern's points.
-    let fill = ui
-        .button("Use circle centres")
-        .on_hover_text("Fill the Hole pattern form with the centres and the diameter of this profile's circles");
+    let fill = ui.button("Use circle centres").on_hover_text(
+        "Fill the Hole pattern form with the centres and the diameter of this profile's circles",
+    );
     if fill.clicked() {
         super::stock_quick_op::hole_pattern_run::fill_from_sketch(ui.ctx(), state, name);
     }
@@ -112,15 +133,34 @@ const MAX_CHAIN_ROWS: usize = 100;
 /// refusal shows as the page's setup error.
 fn chain_edit(ui: &mut Ui, state: &mut State, name: &str, profile: &camcraft_app::schema::Sketch) {
     let chains = profile.data.chains();
-    let rows: Vec<_> = chains.all().take(MAX_CHAIN_ROWS).map(|c| (c.id(), c.is_closed(), c.layer().to_owned())).collect();
+    let rows: Vec<_> = chains
+        .all()
+        .take(MAX_CHAIN_ROWS)
+        .map(|c| (c.id(), c.is_closed(), c.layer().to_owned()))
+        .collect();
     let total = chains.closed.len() + chains.open.len();
     if total > rows.len() {
-        ui.label(RichText::new(format!("{name}: first {} of {total} chains listed", rows.len())).weak());
+        ui.label(
+            RichText::new(format!(
+                "{name}: first {} of {total} chains listed",
+                rows.len()
+            ))
+            .weak(),
+        );
     }
-    let mut picks = state.sketch_ui.chain_picks.get(name).cloned().unwrap_or_default();
+    let mut picks = state
+        .sketch_ui
+        .chain_picks
+        .get(name)
+        .cloned()
+        .unwrap_or_default();
     for (i, (id, closed, layer)) in rows.iter().enumerate() {
         let mut on = picks.contains(id);
-        let label = format!("{name} chain {} · {} · {layer}", i + 1, if *closed { "closed" } else { "open" });
+        let label = format!(
+            "{name} chain {} · {} · {layer}",
+            i + 1,
+            if *closed { "closed" } else { "open" }
+        );
         if ui.checkbox(&mut on, label).changed() {
             if on {
                 picks.insert(*id);
@@ -132,22 +172,40 @@ fn chain_edit(ui: &mut Ui, state: &mut State, name: &str, profile: &camcraft_app
     if picks.is_empty() {
         state.sketch_ui.chain_picks.remove(name);
     } else {
-        state.sketch_ui.chain_picks.insert(name.to_owned(), picks.clone());
+        state
+            .sketch_ui
+            .chain_picks
+            .insert(name.to_owned(), picks.clone());
     }
-    let mut layer = state.sketch_ui.layer_drafts.get(name).cloned().unwrap_or_default();
+    let mut layer = state
+        .sketch_ui
+        .layer_drafts
+        .get(name)
+        .cloned()
+        .unwrap_or_default();
     prop_grid(ui, &format!("stock_profile_layer_grid_{name}"), |ui| {
         let l = ui.label("Target layer");
-        ui.add(egui::TextEdit::singleline(&mut layer)).labelled_by(l.id);
+        ui.add(egui::TextEdit::singleline(&mut layer))
+            .labelled_by(l.id);
         ui.end_row();
     });
-    state.sketch_ui.layer_drafts.insert(name.to_owned(), layer.clone());
+    state
+        .sketch_ui
+        .layer_drafts
+        .insert(name.to_owned(), layer.clone());
     ui.horizontal(|ui| {
         if ui.button("Move chains to layer").clicked() {
             let chains = picks.iter().copied().collect();
-            state.pending.push_back(CommandKind::MoveChainsToLayer { name: name.to_owned(), chains, layer: layer.clone() });
+            state.pending.push_back(CommandKind::MoveChainsToLayer {
+                name: name.to_owned(),
+                chains,
+                layer: layer.clone(),
+            });
         }
         if ui.button("Split into parts").clicked() {
-            state.pending.push_back(CommandKind::SplitSketch { name: name.to_owned() });
+            state.pending.push_back(CommandKind::SplitSketch {
+                name: name.to_owned(),
+            });
         }
     });
 }

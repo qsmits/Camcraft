@@ -48,15 +48,49 @@ enum Back {
 fn sheet(dx: f64, dy: f64, gone: &[usize], back: Back) -> Vec<Triangle> {
     let p = |x: f64, y: f64, z: f64| Point3::new(x * dx * 0.5, y * dy * 0.5, z);
     let sides = [
-        [p(-1.0, -1.0, 0.0), p(-1.0, 1.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, -1.0, 0.0)],
-        [p(-1.0, -1.0, 30.0), p(1.0, -1.0, 30.0), p(1.0, 1.0, 30.0), p(-1.0, 1.0, 30.0)],
-        [p(-1.0, 1.0, 0.0), p(-1.0, -1.0, 0.0), p(-1.0, -1.0, 30.0), p(-1.0, 1.0, 30.0)],
-        [p(1.0, -1.0, 0.0), p(1.0, 1.0, 0.0), p(1.0, 1.0, 30.0), p(1.0, -1.0, 30.0)],
-        [p(-1.0, -1.0, 0.0), p(1.0, -1.0, 0.0), p(1.0, -1.0, 30.0), p(-1.0, -1.0, 30.0)],
-        [p(1.0, 1.0, 0.0), p(-1.0, 1.0, 0.0), p(-1.0, 1.0, 30.0), p(1.0, 1.0, 30.0)],
+        [
+            p(-1.0, -1.0, 0.0),
+            p(-1.0, 1.0, 0.0),
+            p(1.0, 1.0, 0.0),
+            p(1.0, -1.0, 0.0),
+        ],
+        [
+            p(-1.0, -1.0, 30.0),
+            p(1.0, -1.0, 30.0),
+            p(1.0, 1.0, 30.0),
+            p(-1.0, 1.0, 30.0),
+        ],
+        [
+            p(-1.0, 1.0, 0.0),
+            p(-1.0, -1.0, 0.0),
+            p(-1.0, -1.0, 30.0),
+            p(-1.0, 1.0, 30.0),
+        ],
+        [
+            p(1.0, -1.0, 0.0),
+            p(1.0, 1.0, 0.0),
+            p(1.0, 1.0, 30.0),
+            p(1.0, -1.0, 30.0),
+        ],
+        [
+            p(-1.0, -1.0, 0.0),
+            p(1.0, -1.0, 0.0),
+            p(1.0, -1.0, 30.0),
+            p(-1.0, -1.0, 30.0),
+        ],
+        [
+            p(1.0, 1.0, 0.0),
+            p(-1.0, 1.0, 0.0),
+            p(-1.0, 1.0, 30.0),
+            p(1.0, 1.0, 30.0),
+        ],
     ];
     let mut f = Vec::new();
-    for (_, [a, b, c, d]) in sides.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)) {
+    for (_, [a, b, c, d]) in sides
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !gone.contains(i))
+    {
         super::quad(a, b, c, d, &mut f);
         match back {
             Back::No => {}
@@ -71,16 +105,33 @@ fn sheet(dx: f64, dy: f64, gone: &[usize], back: Back) -> Vec<Triangle> {
 /// deleted, so only the stock is the question.
 fn declare(d: &mut Doc, facets: Vec<Triangle>) {
     let w = &d.world;
-    d.history.execute(w, ImportModel::from_mesh("fill", Mesh::from_facets(facets)));
-    d.history.execute(w, SetStock::new(w, StockShape::FromModel { source: "fill".into() }, Location::default()).expect("declared"));
-    d.history.execute(w, DeleteEntity::new(w, "fill").expect("the source model"));
+    d.history
+        .execute(w, ImportModel::from_mesh("fill", Mesh::from_facets(facets)));
+    d.history.execute(
+        w,
+        SetStock::new(
+            w,
+            StockShape::FromModel {
+                source: "fill".into(),
+            },
+            Location::default(),
+        )
+        .expect("declared"),
+    );
+    d.history
+        .execute(w, DeleteEntity::new(w, "fill").expect("the source model"));
 }
 
 /// The disc at `x`, `y` with its retract plane over the declared block, so no
 /// rapid of it crosses the bounds of that block.
 fn high_disc(x: f64, y: f64, retract: f64) -> OpParams {
     let mut p = disc_at(x, y);
-    if let OpParams::Circular { clearance_z, retract_z, .. } = &mut p {
+    if let OpParams::Circular {
+        clearance_z,
+        retract_z,
+        ..
+    } = &mut p
+    {
         (*clearance_z, *retract_z) = (Height::fixed(retract + 13.0), Some(Height::fixed(retract)));
     }
     p
@@ -88,7 +139,11 @@ fn high_disc(x: f64, y: f64, retract: f64) -> OpParams {
 
 /// The findings of this clause.
 fn named(d: &Doc) -> Vec<String> {
-    posting::verification_report(&d.world).problems.into_iter().filter(|p| p.contains(OPEN)).collect()
+    posting::verification_report(&d.world)
+        .problems
+        .into_iter()
+        .filter(|p| p.contains(OPEN))
+        .collect()
 }
 
 /// The post is held, with one line of this clause for each setup of `setups`.
@@ -96,7 +151,12 @@ fn held(what: &str, d: &Doc, setups: &[&str]) {
     let lines = named(d);
     assert_eq!(lines.len(), setups.len(), "{what}: {lines:?}");
     for setup in setups {
-        assert!(lines.iter().any(|l| l.contains(&format!("setup '{setup}'")) && l.contains("'fill'")), "{what}: {setup}: {lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(&format!("setup '{setup}'")) && l.contains("'fill'")),
+            "{what}: {setup}: {lines:?}"
+        );
     }
     assert!(d.verdict().2.is_err(), "{what}: the post must be refused");
 }
@@ -115,7 +175,9 @@ fn job(carried: &str, src: SrcRef, gone: &[usize], back: Back) -> Doc {
     declare(&mut d, sheet(100.0, dy, gone, back));
     let mut p = high_disc(at.0, at.1, retract);
     if carried == "a lying channel"
-        && let OpParams::Circular { top_z, bottom_z, .. } = &mut p
+        && let OpParams::Circular {
+            top_z, bottom_z, ..
+        } = &mut p
     {
         (*top_z, *bottom_z) = (Height::fixed(10.0), Height::fixed(7.0));
     }
@@ -128,22 +190,42 @@ fn job(carried: &str, src: SrcRef, gone: &[usize], back: Back) -> Doc {
 #[test]
 fn an_open_sheet_that_a_continued_setup_declares_holds_the_post() {
     let mut wrong = Vec::new();
-    for (carried, tube) in [("a round", [BOTTOM, TOP]), ("a stepped model", [BOTTOM, TOP]), ("a lying channel", [LEFT, RIGHT])] {
+    for (carried, tube) in [
+        ("a round", [BOTTOM, TOP]),
+        ("a stepped model", [BOTTOM, TOP]),
+        ("a lying channel", [LEFT, RIGHT]),
+    ] {
         for src in sources() {
             let closed = job(carried, src.clone(), &[], Back::No);
             refused(&format!("{carried}, {src:?}, closed"), &closed);
-            assert_eq!(named(&closed), Vec::<String>::new(), "{carried}: a closed block");
+            assert_eq!(
+                named(&closed),
+                Vec::<String>::new(),
+                "{carried}: a closed block"
+            );
             for (what, gone, back) in [
                 ("two ends open, two sides", tube, Back::Same),
-                ("two ends open, two sides, other diagonals", tube, Back::Other),
-                ("no top and no right side, two sides, other diagonals", [TOP, RIGHT], Back::Other),
+                (
+                    "two ends open, two sides, other diagonals",
+                    tube,
+                    Back::Other,
+                ),
+                (
+                    "no top and no right side, two sides, other diagonals",
+                    [TOP, RIGHT],
+                    Back::Other,
+                ),
                 ("two ends open, one side", tube, Back::No),
             ] {
                 let d = job(carried, src.clone(), &gone, back);
                 let (lines, posted) = (named(&d), d.verdict().2.is_ok());
-                let right = lines.len() == 1 && lines[0].contains("setup 'Setup2' declares") && lines[0].contains("'fill'");
+                let right = lines.len() == 1
+                    && lines[0].contains("setup 'Setup2' declares")
+                    && lines[0].contains("'fill'");
                 if posted || !right {
-                    wrong.push(format!("{carried}, {src:?}, {what}: posted {posted}, {lines:?}"));
+                    wrong.push(format!(
+                        "{carried}, {src:?}, {what}: posted {posted}, {lines:?}"
+                    ));
                 }
             }
         }
@@ -163,7 +245,10 @@ fn a_disc_clear_of_the_block_posts_with_a_closed_mesh_and_with_a_box() {
     };
     posts("a closed mesh", &clear(sheet(100.0, 100.0, &[], Back::No)));
     // Each face is there in the two directions, and none is missing.
-    posts("a closed mesh with two sides", &clear(sheet(100.0, 100.0, &[], Back::Same)));
+    posts(
+        "a closed mesh with two sides",
+        &clear(sheet(100.0, 100.0, &[], Back::Same)),
+    );
     let mut d = clear(sheet(100.0, 100.0, &[BOTTOM, TOP], Back::Same));
     held("an open mesh", &d, &["Setup2"]);
     d.declare(full(100.0, 100.0, 30.0));
@@ -198,7 +283,10 @@ fn an_open_sheet_before_an_unedited_copy_holds_the_post() {
         declare(&mut d, sheet(100.0, 40.0, &[BOTTOM, TOP], Back::Same));
         takes(&mut d, "Setup3", "Setup1");
         let w = &d.world;
-        d.history.execute(w, SetSetupStockSource::new(w, "Setup3", StockSource::Own).expect("own"));
+        d.history.execute(
+            w,
+            SetSetupStockSource::new(w, "Setup3", StockSource::Own).expect("own"),
+        );
         if cut_first {
             d.activate("Setup1");
             d.add("First", "Short", SrcRef::Stock, high_disc(25.0, 90.0, 32.0));
@@ -214,7 +302,11 @@ fn held_or_clear(is_held: bool, d: &Doc) {
     if is_held {
         held("the stock of Setup1 goes past the copy", d, &["Setup2"]);
     } else {
-        assert_eq!(named(d), Vec::<String>::new(), "the program starts on the copy");
+        assert_eq!(
+            named(d),
+            Vec::<String>::new(),
+            "the program starts on the copy"
+        );
     }
 }
 
@@ -223,8 +315,17 @@ fn held_or_clear(is_held: bool, d: &Doc) {
 #[test]
 fn an_unedited_copy_of_an_open_stock_is_not_named() {
     let open = Mesh::from_facets(sheet(100.0, 40.0, &[BOTTOM, TOP], Back::Same));
-    let mut d = Doc::carrying(Some(open), StockShape::FromModel { source: "blank".into() }, Location::default());
+    let mut d = Doc::carrying(
+        Some(open),
+        StockShape::FromModel {
+            source: "blank".into(),
+        },
+        Location::default(),
+    );
     d.add("Disc", "Short", SrcRef::Stock, high_disc(25.0, 60.0, 32.0));
     let lines = named(&d);
-    assert!(lines.len() == 1 && lines[0].contains("the stock of setup 'Setup1'"), "{lines:?}");
+    assert!(
+        lines.len() == 1 && lines[0].contains("the stock of setup 'Setup1'"),
+        "{lines:?}"
+    );
 }

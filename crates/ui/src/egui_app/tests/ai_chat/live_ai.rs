@@ -14,7 +14,9 @@ use std::time::Duration;
 
 use camcraft_app::ai::http::{Client, Timeouts, discover_ollama_cancellable, send_chat};
 use camcraft_app::ai::presets::default_model;
-use camcraft_app::ai::{ApiKey, ChatMessage, ChatRequest, Endpoint, KeySource, by_id, keychain, secret};
+use camcraft_app::ai::{
+    ApiKey, ChatMessage, ChatRequest, Endpoint, KeySource, by_id, keychain, secret,
+};
 use camcraft_app::mcp::Server;
 use camcraft_app::mcp::provider::{Provider, ToolSet, parse_calls, tools_in};
 use serde_json::{Value, json};
@@ -69,7 +71,13 @@ fn user(text: &str) -> ChatMessage {
 }
 
 /// Step 3: one short chat turn returns text.
-fn chat_turn(client: &Client, ep: &Endpoint, provider: Provider, model: &str, key: Option<&ApiKey>) {
+fn chat_turn(
+    client: &Client,
+    ep: &Endpoint,
+    provider: Provider,
+    model: &str,
+    key: Option<&ApiKey>,
+) {
     let messages = [user("Reply with the single word PONG.")];
     let request = ChatRequest {
         provider,
@@ -82,8 +90,14 @@ fn chat_turn(client: &Client, ep: &Endpoint, provider: Provider, model: &str, ke
     let reply = send_chat(client, ep, &request, key, &AtomicBool::new(false))
         .unwrap_or_else(|e| panic!("{model}: the chat turn failed: {e}"));
     let text = extract_assistant_text(provider, &reply, "");
-    assert!(!text.trim().is_empty(), "{model}: the chat turn returned no text: {reply}");
-    println!("{LANE}: {model}: chat turn returned {} characters", text.len());
+    assert!(
+        !text.trim().is_empty(),
+        "{model}: the chat turn returned no text: {reply}"
+    );
+    println!(
+        "{LANE}: {model}: chat turn returned {} characters",
+        text.len()
+    );
 }
 
 /// One MCP tool call on `server`; returns the structured result or the error text.
@@ -103,17 +117,33 @@ fn call(server: &mut Server, id: i64, name: &str, arguments: Value) -> Result<Va
 }
 
 /// Step 4: the model calls `get_job`, and the call succeeds on the fixture project.
-fn get_job_turn(client: &Client, ep: &Endpoint, provider: Provider, model: &str, key: Option<&ApiKey>) {
+fn get_job_turn(
+    client: &Client,
+    ep: &Endpoint,
+    provider: Provider,
+    model: &str,
+    key: Option<&ApiKey>,
+) {
     let dir = std::env::temp_dir().join(format!("camcraft-live-ai-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join(format!("{}-q08-start.camproj", model.replace(['/', ':'], "_")));
+    let path = dir.join(format!(
+        "{}-q08-start.camproj",
+        model.replace(['/', ':'], "_")
+    ));
     std::fs::write(&path, FIXTURE).expect("write fixture");
     let mut server = Server::new();
-    call(&mut server, 1, "open_project", json!({ "path": path.display().to_string() }))
-        .unwrap_or_else(|e| panic!("the fixture project does not open: {e}"));
+    call(
+        &mut server,
+        1,
+        "open_project",
+        json!({ "path": path.display().to_string() }),
+    )
+    .unwrap_or_else(|e| panic!("the fixture project does not open: {e}"));
 
     let tools = tools_in(provider, ToolSet::Core);
-    let messages = [user("Call the get_job tool one time, with no arguments. Do not answer in text.")];
+    let messages = [user(
+        "Call the get_job tool one time, with no arguments. Do not answer in text.",
+    )];
     let request = ChatRequest {
         provider,
         model,
@@ -148,12 +178,21 @@ fn run_cloud(test: &str, preset_id: &str) {
     let found = match secret::lookup(name, |v| std::env::var(v).ok(), keychain::load) {
         Ok(found) => found,
         Err(_) => {
-            skip(test, &format!("{} is not set and the OS keychain cannot be read", name.env_var()));
+            skip(
+                test,
+                &format!(
+                    "{} is not set and the OS keychain cannot be read",
+                    name.env_var()
+                ),
+            );
             return;
         }
     };
     let Some((key, source)) = found else {
-        skip(test, &format!("no key: set {} to run this test", name.env_var()));
+        skip(
+            test,
+            &format!("no key: set {} to run this test", name.env_var()),
+        );
         return;
     };
     let source = match source {
@@ -191,7 +230,10 @@ fn run_cloud(test: &str, preset_id: &str) {
         error.contains("the provider rejected the key"),
         "{test}: a wrong key did not give the key-rejected status: {error}"
     );
-    assert!(!error.contains(WRONG_KEY), "{test}: the error text holds the key");
+    assert!(
+        !error.contains(WRONG_KEY),
+        "{test}: the error text holds the key"
+    );
     println!("{LANE}: {test}: wrong key rejected");
 }
 
@@ -221,7 +263,10 @@ fn live_ai_ollama() {
     let ep = Endpoint::parse(endpoint.base_url).expect("endpoint");
     let addr = SocketAddr::from(([127, 0, 0, 1], 11434));
     if TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_err() {
-        skip(test, "the local Ollama server does not answer on port 11434");
+        skip(
+            test,
+            "the local Ollama server does not answer on port 11434",
+        );
         return;
     }
     let client = client();
@@ -247,7 +292,10 @@ fn live_ai_ollama() {
     let status = NativeSettings
         .run(&request, SettingsAction::Test)
         .unwrap_or_else(|e| panic!("{test}: the status is not Ready: {e}"));
-    assert!(status.starts_with("Ready (local model "), "{test}: {status}");
+    assert!(
+        status.starts_with("Ready (local model "),
+        "{test}: {status}"
+    );
     println!("{LANE}: {test}: status: {status}");
 
     chat_turn(&client, &ep, endpoint.provider, &model, None);

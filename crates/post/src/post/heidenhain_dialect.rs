@@ -14,10 +14,12 @@
 
 use crate::machine::ControllerIdentity;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-pub use super::heidenhain_profiles::{C200, Cycle247, Dwell, Flags, HscMode, Name247, TapNames, Tri};
-use super::heidenhain_profiles::{Ids, Rels, Row, PARAXIAL, ROWS};
+pub use super::heidenhain_profiles::{
+    C200, Cycle247, Dwell, Flags, HscMode, Name247, TapNames, Tri,
+};
+use super::heidenhain_profiles::{Ids, PARAXIAL, ROWS, Rels, Row};
 
 /// A canonical NC software identifier: 6 digits, `-`, 2 release digits,
 /// and an optional ` SP<n>` (`dialects.md` section 1).
@@ -67,7 +69,8 @@ pub fn parse_nc(text: &str) -> Result<NcSoftware, String> {
         )
     };
     let b = text.as_bytes();
-    let digits = |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
+    let digits =
+        |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
     if b.len() < 9 || !digits(0..6) || b[6] != b'-' || !digits(7..9) {
         return Err(bad());
     }
@@ -80,19 +83,29 @@ pub fn parse_nc(text: &str) -> Result<NcSoftware, String> {
         "" => None,
         rest => {
             let n = rest.strip_prefix(" SP").ok_or_else(bad)?;
-            if n.is_empty() || n.len() > 3 || n.starts_with('0') || !n.bytes().all(|c| c.is_ascii_digit()) {
+            if n.is_empty()
+                || n.len() > 3
+                || n.starts_with('0')
+                || !n.bytes().all(|c| c.is_ascii_digit())
+            {
                 return Err(bad());
             }
             Some(n.parse().map_err(|_| bad())?)
         }
     };
-    Ok(NcSoftware { id, release, service_pack })
+    Ok(NcSoftware {
+        id,
+        release,
+        service_pack,
+    })
 }
 
 /// Parse the installed options: HEIDENHAIN option numbers as decimal
 /// strings with no leading zero (`"0"`, `"8"`, `"19"`). Absent: unknown.
 pub fn parse_options(options: Option<&[String]>) -> Result<Option<Vec<u16>>, String> {
-    let Some(options) = options else { return Ok(None) };
+    let Some(options) = options else {
+        return Ok(None);
+    };
     let mut out = Vec::with_capacity(options.len());
     for o in options {
         let canonical = !o.is_empty()
@@ -110,7 +123,9 @@ pub fn parse_options(options: Option<&[String]>) -> Result<Option<Vec<u16>>, Str
 fn ids_match(ids: &Ids, nc: &NcSoftware) -> bool {
     match *ids {
         Ids::Exact(list) => list.contains(&nc.id),
-        Ids::Family { fam, vmin, vmax } => nc.family() == fam && (vmin..=vmax).contains(&nc.variant()),
+        Ids::Family { fam, vmin, vmax } => {
+            nc.family() == fam && (vmin..=vmax).contains(&nc.variant())
+        }
     }
 }
 
@@ -123,8 +138,9 @@ fn rels_match(rels: &Rels, release: u8) -> bool {
 }
 
 fn row_for(model: &str, nc: &NcSoftware) -> Option<&'static Row> {
-    ROWS.iter()
-        .find(|r| r.models.contains(&model) && ids_match(&r.ids, nc) && rels_match(&r.rels, nc.release))
+    ROWS.iter().find(|r| {
+        r.models.contains(&model) && ids_match(&r.ids, nc) && rels_match(&r.rels, nc.release)
+    })
 }
 
 /// Resolve one stated control. The error names the model and the NC
@@ -155,7 +171,12 @@ pub fn resolve(id: &ControllerIdentity) -> Result<Dialect, String> {
              for this model, NC software family and release"
         )
     })?;
-    Ok(Dialect { profile: row.profile, nc, options, flags: row.flags })
+    Ok(Dialect {
+        profile: row.profile,
+        nc,
+        options,
+        flags: row.flags,
+    })
 }
 
 /// The `machine.heidenhainDialect` value of a post script: the dialect, or

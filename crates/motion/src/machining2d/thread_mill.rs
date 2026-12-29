@@ -58,10 +58,11 @@ use crate::geometry::Point3;
 
 use super::face::GenError;
 use super::thread_depth_law::{lead_z, tip_floor};
-pub use super::thread_passes::{PassSchedule, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS};
+pub use super::thread_passes::{MAX_SPRING_PASSES, MAX_THREAD_STARTS, PassSchedule, ThreadPasses};
 
 pub use camcraft_tools::thread_mill::{
-    ThreadForm, EXTERNAL_DEPTH_PER_PITCH as EXTERNAL_THREAD_DEPTH_PER_PITCH, INTERNAL_DEPTH_PER_PITCH as THREAD_DEPTH_PER_PITCH,
+    EXTERNAL_DEPTH_PER_PITCH as EXTERNAL_THREAD_DEPTH_PER_PITCH,
+    INTERNAL_DEPTH_PER_PITCH as THREAD_DEPTH_PER_PITCH, ThreadForm,
 };
 
 /// One feature to thread, depths in world Z. On a hole `radius` is the
@@ -82,7 +83,9 @@ pub struct ThreadHole {
 
 impl ThreadHole {
     fn all_finite(&self) -> bool {
-        [self.xy.x, self.xy.y, self.radius, self.top_z, self.floor_z].into_iter().all(f64::is_finite)
+        [self.xy.x, self.xy.y, self.radius, self.top_z, self.floor_z]
+            .into_iter()
+            .all(f64::is_finite)
     }
 }
 
@@ -164,9 +167,16 @@ impl ThreadParams {
 
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let bad = |m: &str| Err(GenError::Invalid(m.into()));
-        let mut finite = [self.pitch, self.tool_diameter, self.infeed, self.clearance_z, self.feed, self.plunge_feed]
-            .into_iter()
-            .all(f64::is_finite);
+        let mut finite = [
+            self.pitch,
+            self.tool_diameter,
+            self.infeed,
+            self.clearance_z,
+            self.feed,
+            self.plunge_feed,
+        ]
+        .into_iter()
+        .all(f64::is_finite);
         finite &= self.retract_z.is_none_or(f64::is_finite);
         finite &= self.r_z.is_none_or(f64::is_finite);
         finite &= self.holes.iter().all(ThreadHole::all_finite);
@@ -183,7 +193,10 @@ impl ThreadParams {
         if self.pitch <= 0.0 {
             return bad("a thread mill needs a positive pitch to time its helix against");
         }
-        if self.through_run.is_some_and(|r| !(r.is_finite() && r >= 0.0)) {
+        if self
+            .through_run
+            .is_some_and(|r| !(r.is_finite() && r >= 0.0))
+        {
             return bad("the through-hole break-through must be zero or positive");
         }
         if self.tool_diameter <= 0.0 {
@@ -210,12 +223,18 @@ impl ThreadParams {
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return bad("feeds must be positive");
         }
-        let top = self.holes.iter().map(|x| x.top_z).fold(f64::NEG_INFINITY, f64::max);
+        let top = self
+            .holes
+            .iter()
+            .map(|x| x.top_z)
+            .fold(f64::NEG_INFINITY, f64::max);
         if self.clearance_z < top {
             return bad("clearance plane below a thread's entry");
         }
         if self.link_z() < top || self.link_z() > self.clearance_z {
-            return bad("retract plane must stand between the threads' entries and the clearance plane");
+            return bad(
+                "retract plane must stand between the threads' entries and the clearance plane",
+            );
         }
         if let Some(r) = self.r_z {
             if r > self.link_z() + 1e-9 {
@@ -245,7 +264,9 @@ impl ThreadParams {
             return Err(GenError::Invalid("thread radius must be positive".into()));
         }
         if x.floor_z >= x.top_z {
-            return Err(GenError::Invalid("a thread must have its floor below its entry".into()));
+            return Err(GenError::Invalid(
+                "a thread must have its floor below its entry".into(),
+            ));
         }
         // #261 part 2: a refusal about this feature points at its mouth.
         let mouth = Point3::new(x.xy.x, x.xy.y, x.top_z);
@@ -261,7 +282,15 @@ impl ThreadParams {
             }
             // #987: the lead arcs keep the form of the lead they ride.
             let depths = self.passes.depths(h, self.infeed);
-            let lead = super::boss_lead_refusal(self.form, self.pitch, self.passes.starts, self.tool_diameter, x.xy, x.radius, &depths);
+            let lead = super::boss_lead_refusal(
+                self.form,
+                self.pitch,
+                self.passes.starts,
+                self.tool_diameter,
+                x.xy,
+                x.radius,
+                &depths,
+            );
             return lead.map_or_else(|| super::thread_depth_law::deep_enough(self, x), at);
         }
         if x.stepped {
@@ -342,7 +371,12 @@ impl HolePlan {
                     (rho, rho / (rho + r), rho / (rho + 2.0 * r))
                 };
                 let feed = |share: f64| (p.feed * share * 1000.0).round() / 1000.0;
-                Pass { rho, lead_z: lead_z(p, rho), feed: feed(scale), lead_feed: feed(lead) }
+                Pass {
+                    rho,
+                    lead_z: lead_z(p, rho),
+                    feed: feed(scale),
+                    lead_feed: feed(lead),
+                }
             })
             .collect();
         let lead_max = passes.iter().map(|q| q.lead_z).fold(0.0, f64::max);
@@ -350,15 +384,29 @@ impl HolePlan {
         let span = x.top_z - floor - lead_max;
         let per_level = f64::from(p.rows) * p.pitch;
         let (turns, levels) = if p.rows == 1 {
-            (((span / lead) - 1e-9).ceil().clamp(1.0, 100_000.0) as u32, 1)
+            (
+                ((span / lead) - 1e-9).ceil().clamp(1.0, 100_000.0) as u32,
+                1,
+            )
         } else {
-            (1, ((span / per_level) - 1e-9).ceil().clamp(1.0, 100_000.0) as u32)
+            (
+                1,
+                ((span / per_level) - 1e-9).ceil().clamp(1.0, 100_000.0) as u32,
+            )
         };
-        let lows: Vec<f64> = (0..levels).map(|k| floor + f64::from(k) * per_level).collect();
+        let lows: Vec<f64> = (0..levels)
+            .map(|k| floor + f64::from(k) * per_level)
+            .collect();
         let last = lows.last().copied().unwrap_or(floor);
         let run_out = last + 2.0 * lead_max + f64::from(turns) * lead;
-        if !(run_out.is_finite() && passes.iter().all(|q| q.rho.is_finite() && q.rho > 0.0 && q.feed > 0.0 && q.lead_feed > 0.0)) {
-            return Err(GenError::Invalid("thread ride left the finite horizon".into()));
+        if !(run_out.is_finite()
+            && passes
+                .iter()
+                .all(|q| q.rho.is_finite() && q.rho > 0.0 && q.feed > 0.0 && q.lead_feed > 0.0))
+        {
+            return Err(GenError::Invalid(
+                "thread ride left the finite horizon".into(),
+            ));
         }
         if run_out > p.link_z() + 1e-9 {
             return Err(GenError::invalid_at(
@@ -371,7 +419,13 @@ impl HolePlan {
                 Point3::new(x.xy.x, x.xy.y, x.top_z),
             ));
         }
-        Ok(Self { passes, lead_max, lows, turns, rapid_z: p.r_z.unwrap_or(x.top_z).max(x.top_z).max(run_out) })
+        Ok(Self {
+            passes,
+            lead_max,
+            lows,
+            turns,
+            rapid_z: p.r_z.unwrap_or(x.top_z).max(x.top_z).max(run_out),
+        })
     }
 }
 

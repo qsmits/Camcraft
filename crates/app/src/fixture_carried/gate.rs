@@ -388,7 +388,10 @@ pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> Carri
             }
         }
     }
-    CarriedVerdicts { problems, mesh_judged }
+    CarriedVerdicts {
+        problems,
+        mesh_judged,
+    }
 }
 
 #[cfg(test)]

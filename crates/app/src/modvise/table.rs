@@ -124,7 +124,12 @@ pub const PRESETS: &[ModVisePreset] = &[
 /// The preset labelled `label` (case and spaces ignored).
 #[must_use]
 pub fn preset(label: &str) -> Option<&'static ModVisePreset> {
-    let key = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase()
+    };
     let want = key(label);
     PRESETS.iter().find(|p| key(p.label) == want)
 }

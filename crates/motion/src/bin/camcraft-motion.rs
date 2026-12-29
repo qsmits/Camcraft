@@ -6,7 +6,7 @@
 
 use camcraft_motion::cl::text;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{face, FaceHoles, FaceParams};
+use camcraft_motion::machining2d::{FaceHoles, FaceParams, face};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -99,7 +99,8 @@ fn main() -> ExitCode {
         feed,
         plunge_feed: feed / 3.0,
         climb: true,
-        blend_turns: false, blend_radius: None,
+        blend_turns: false,
+        blend_radius: None,
         holes: FaceHoles::default(),
         stock_top: None,
     };
@@ -138,5 +139,8 @@ fn log_init() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("CAMCRAFT_LOG")
         .or_else(|_| tracing_subscriber::EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .try_init();
 }

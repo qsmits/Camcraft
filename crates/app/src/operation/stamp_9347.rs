@@ -10,7 +10,13 @@ use flecs_ecs::prelude::World;
 use super::OpParams;
 
 /// Write the salt into `h` where the operation has copies or another folder shows a block (`beside`), and where [`super::plunge_copies`] reads the operation.
-pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, beside: bool, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(
+    world: &World,
+    tool_name: &str,
+    params: &OpParams,
+    beside: bool,
+    h: &mut std::hash::DefaultHasher,
+) {
     if beside && !skip_salt() && super::plunge_copies::reads_named(world, tool_name, params) {
         h.write(b"plunge-at-each-copy-9347");
     }
@@ -35,9 +41,14 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History, ImportModel, SetStock};
+    use crate::commands::{
+        AddTool, CreateOperation, CreatePatternFolder, GenerateOperation, History, ImportModel,
+        SetStock,
+    };
     use crate::geometry::{Point3, cube};
-    use crate::operation::{Height, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
+    use crate::operation::{
+        Height, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of,
+    };
     use crate::schema::PatternKind;
     use crate::stock::StockShape;
     use crate::tools::{Tool, catalog};
@@ -56,16 +67,63 @@ mod tests {
     fn world(kind: OpType, center_cutting: bool, folder: Folder) -> (World, History) {
         let w = crate::world::new_world();
         let mut h = History::default();
-        h.execute(&w, ImportModel::from_mesh("coupon", cube(Point3::new(-10.0, 75.0, 24.0), Point3::new(10.0, 85.0, 30.0))));
-        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 }, Default::default()).expect("stock"));
-        let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-        h.execute(&w, AddTool::new(&w, "Mill", Tool { center_cutting, ..mill }).expect("tool"));
+        h.execute(
+            &w,
+            ImportModel::from_mesh(
+                "coupon",
+                cube(
+                    Point3::new(-10.0, 75.0, 24.0),
+                    Point3::new(10.0, 85.0, 30.0),
+                ),
+            ),
+        );
+        h.execute(
+            &w,
+            SetStock::new(
+                &w,
+                StockShape::Box {
+                    dx: 100.0,
+                    dy: 40.0,
+                    dz: 30.0,
+                },
+                Default::default(),
+            )
+            .expect("stock"),
+        );
+        let mill = catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0600-4FL")
+            .map(|(_, t)| t)
+            .expect("catalog");
+        h.execute(
+            &w,
+            AddTool::new(
+                &w,
+                "Mill",
+                Tool {
+                    center_cutting,
+                    ..mill
+                },
+            )
+            .expect("tool"),
+        );
         let mut p = seed_params(kind.ordinal());
-        if let OpParams::Contour { top_z, bottom_z, retract_z, clearance_z, .. } = &mut p {
+        if let OpParams::Contour {
+            top_z,
+            bottom_z,
+            retract_z,
+            clearance_z,
+            ..
+        } = &mut p
+        {
             (*top_z, *bottom_z) = (Height::fixed(30.0), Height::fixed(27.0));
             (*retract_z, *clearance_z) = (Height::fixed(40.0), Height::fixed(55.0));
         }
-        h.execute(&w, CreateOperation::new(&w, "Op", "Mill", SrcRef::Entity("coupon".into()), p.clone()).expect("create"));
+        h.execute(
+            &w,
+            CreateOperation::new(&w, "Op", "Mill", SrcRef::Entity("coupon".into()), p.clone())
+                .expect("create"),
+        );
         let (member, dir, spacing) = match folder {
             Folder::None => return (w, h),
             // 10 mm of room between the 10 mm wide parts: the 6 mm mill goes round each copy and cuts no other one (#9434).
@@ -76,10 +134,22 @@ mod tests {
             if let OpParams::Contour { bottom_z, .. } = &mut p {
                 *bottom_z = Height::fixed(28.0);
             }
-            h.execute(&w, CreateOperation::new(&w, member, "Mill", SrcRef::Entity("coupon".into()), p).expect("create"));
+            h.execute(
+                &w,
+                CreateOperation::new(&w, member, "Mill", SrcRef::Entity("coupon".into()), p)
+                    .expect("create"),
+            );
         }
-        let row = PatternKind::Linear { dir: [0.0, dir, 0.0], count: 2, spacing };
-        h.execute(&w, CreatePatternFolder::new(&w, &row, Default::default(), &[member.to_owned()]).expect("folder"));
+        let row = PatternKind::Linear {
+            dir: [0.0, dir, 0.0],
+            count: 2,
+            spacing,
+        };
+        h.execute(
+            &w,
+            CreatePatternFolder::new(&w, &row, Default::default(), &[member.to_owned()])
+                .expect("folder"),
+        );
         (w, h)
     }
 
@@ -87,7 +157,11 @@ mod tests {
     fn stamps(w: &World) -> (u64, u64) {
         let e = crate::model::find_by_name(w, "Op").expect("Op");
         let op = crate::model::operation_of(w, &e).expect("operation");
-        let read = || current_stamp(w, &op.tool, &op.src, &op.params, "Op", op.setup.as_deref()).expect("stamp").0;
+        let read = || {
+            current_stamp(w, &op.tool, &op.src, &op.params, "Op", op.setup.as_deref())
+                .expect("stamp")
+                .0
+        };
         let now = read();
         SKIP_SALT.with(|c| c.set(true));
         let before = read();
@@ -110,7 +184,11 @@ mod tests {
             (OpType::Trace, false, Folder::Other, false),
         ] {
             let (now, before) = stamps(&world(kind, center_cutting, folder).0);
-            assert_eq!(now != before, moves, "{kind:?}, cuts at its centre {center_cutting}, folder {folder:?}");
+            assert_eq!(
+                now != before,
+                moves,
+                "{kind:?}, cuts at its centre {center_cutting}, folder {folder:?}"
+            );
         }
     }
 
@@ -128,11 +206,18 @@ mod tests {
             h.execute(&w, GenerateOperation::new(&w, "Other").expect("generate"));
         }
         let (now, before) = stamps(&w);
-        let path = std::env::temp_dir().join(format!("camcraft-9347-{folder:?}-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "camcraft-9347-{folder:?}-{}.camproj",
+            std::process::id()
+        ));
         crate::project::save(&w, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read");
         let stamp = format!("\"stamp\": {now}");
-        assert_eq!(text.matches(&stamp).count(), 1, "the file holds the stamp one time");
+        assert_eq!(
+            text.matches(&stamp).count(),
+            1,
+            "the file holds the stamp one time"
+        );
         let load = |text: &str| {
             std::fs::write(&path, text).expect("write");
             let back = crate::world::new_world();
@@ -140,11 +225,17 @@ mod tests {
             back
         };
         let status = |w: &World| status_of(w, &crate::model::find_by_name(w, "Op").expect("Op"));
-        assert_eq!(status(&load(&text)), OpStatus::Ok, "a cache of this build is current");
+        assert_eq!(
+            status(&load(&text)),
+            OpStatus::Ok,
+            "a cache of this build is current"
+        );
         let old = load(&text.replace(&stamp, &format!("\"stamp\": {before}")));
         let _ = std::fs::remove_file(&path);
         assert_eq!(status(&old), OpStatus::Stale);
-        let err = crate::posting::post_setup_unwritten(&old).map(|_| ()).expect_err("a stale path does not post");
+        let err = crate::posting::post_setup_unwritten(&old)
+            .map(|_| ())
+            .expect_err("a stale path does not post");
         assert!(err.contains("Op: inputs moved since generation"), "{err}");
         History::default().execute(&old, GenerateOperation::new(&old, "Op").expect("generate"));
         assert_eq!(status(&old), OpStatus::Ok, "one time");

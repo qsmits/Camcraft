@@ -56,7 +56,11 @@ pub fn sheet_mesh(
 /// [`OpenMesh::left_out`], not refused. A caller asks for it only after the
 /// strict mesh refused a face left out; a partial mesh that then leaves
 /// out no face cannot name the missing faces and is refused (#2909).
-pub fn partial_mesh(solid: &StepSolid, tol_mm: f64, stop: &CancelToken) -> Result<OpenMesh, MeshRefusal> {
+pub fn partial_mesh(
+    solid: &StepSolid,
+    tol_mm: f64,
+    stop: &CancelToken,
+) -> Result<OpenMesh, MeshRefusal> {
     let record = &solid.record;
     let planned = planned(record, tol_mm, stop, true)?;
     let (mesh, mut left_out) = evaluate(&planned.plan, record.faces.len(), true)?;

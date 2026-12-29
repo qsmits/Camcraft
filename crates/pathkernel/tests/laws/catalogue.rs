@@ -116,7 +116,9 @@ fn typed_ports_connect_along_the_kernel_chain() {
     let distance = for_stage(Stage::Distance);
     let distance_in_region = distance.input("region").expect("Distance.region");
     let distance_in_seed = distance.input("seed").expect("Distance.seed");
-    let distance_out = distance.output("distance_field").expect("Distance.distance_field");
+    let distance_out = distance
+        .output("distance_field")
+        .expect("Distance.distance_field");
     let guide_in_region = for_stage(Stage::Guide)
         .input("region")
         .expect("Guide.region")
@@ -148,7 +150,9 @@ fn typed_ports_connect_along_the_kernel_chain() {
         .port_type();
     let hairpin = for_stage(Stage::Hairpin);
     let hairpin_in_region = hairpin.input("region").expect("Hairpin.region");
-    let hairpin_in_distance = hairpin.input("distance_field").expect("Hairpin.distance_field");
+    let hairpin_in_distance = hairpin
+        .input("distance_field")
+        .expect("Hairpin.distance_field");
     let hairpin_in_order = hairpin.input("branch_order").expect("Hairpin.branch_order");
     let hairpin_out = hairpin.output("strokes").expect("Hairpin.strokes");
     let finish = for_stage(Stage::Finish);
@@ -169,21 +173,45 @@ fn typed_ports_connect_along_the_kernel_chain() {
     assert!(distance_in_seed.is_required());
     assert_eq!(distance_out.port_type(), PortType::DistanceField);
     assert!(distance_out.is_required());
-    assert!(for_stage(Stage::Entry).input("region").expect("Entry.region").is_required());
-    assert!(!for_stage(Stage::Entry).input("first_cut").expect("Entry.first_cut").is_required());
-    assert!(!for_stage(Stage::Entry).input("cleared").expect("Entry.cleared").is_required());
+    assert!(
+        for_stage(Stage::Entry)
+            .input("region")
+            .expect("Entry.region")
+            .is_required()
+    );
+    assert!(
+        !for_stage(Stage::Entry)
+            .input("first_cut")
+            .expect("Entry.first_cut")
+            .is_required()
+    );
+    assert!(
+        !for_stage(Stage::Entry)
+            .input("cleared")
+            .expect("Entry.cleared")
+            .is_required()
+    );
     assert!(can_wire(region_out, guide_in_region));
     assert!(can_wire(boundary_out, guide_in_field.port_type()));
     assert!(!guide_in_field.is_required());
     assert!(can_wire(guide_out, order_in_guides));
-    assert!(can_wire(distance_out.port_type(), order_in_distance.port_type()));
+    assert!(can_wire(
+        distance_out.port_type(),
+        order_in_distance.port_type()
+    ));
     assert!(!order_in_distance.is_required());
     assert!(can_wire(order_out, load_in_ordered));
     assert!(can_wire(region_out, hairpin_in_region.port_type()));
     assert!(hairpin_in_region.is_required());
-    assert!(can_wire(distance_out.port_type(), hairpin_in_distance.port_type()));
+    assert!(can_wire(
+        distance_out.port_type(),
+        hairpin_in_distance.port_type()
+    ));
     assert!(hairpin_in_distance.is_required());
-    assert!(can_wire(order_out_branches.port_type(), hairpin_in_order.port_type()));
+    assert!(can_wire(
+        order_out_branches.port_type(),
+        hairpin_in_order.port_type()
+    ));
     assert!(hairpin_in_order.is_required());
     assert_eq!(hairpin_out.port_type(), PortType::HairpinPlan);
     assert!(hairpin_out.is_required());

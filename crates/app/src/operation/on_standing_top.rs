@@ -39,10 +39,15 @@ pub(super) fn judge(
     (standing, carried): (&[Point3], &Carried<'_>),
     warns: &mut Vec<Warning>,
 ) {
-    if warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { .. })) {
+    if warns
+        .iter()
+        .any(|w| matches!(w, Warning::FirstTraverseLow { .. }))
+    {
         return;
     }
-    let Some(first) = path.moves.first() else { return };
+    let Some(first) = path.moves.first() else {
+        return;
+    };
     let with = |carried: Vec<Point3>| {
         let stock: Vec<Point3> = standing.iter().copied().chain(carried).collect();
         on(first, params, mill, frame, laws, &stock)
@@ -71,15 +76,30 @@ fn on(
     let height = |p: &Point3| frame.map_or(p.z, |f| f.z_local(*p));
     let clearance = over.clearance - POSTED_ROUNDING;
     let over = Over {
-        stock_top: standing.iter().map(height).fold(f64::NEG_INFINITY, f64::max),
+        stock_top: standing
+            .iter()
+            .map(height)
+            .fold(f64::NEG_INFINITY, f64::max),
         fixtures: &[],
         names: &[],
         rotaries: over.rotaries,
         z_stroke: over.z_stroke,
-        turned: over.turned.map(|t| Turned { axis: t.axis, rides: standing, turning: &[], fixed: &[] }),
+        turned: over.turned.map(|t| Turned {
+            axis: t.axis,
+            rides: standing,
+            turning: &[],
+            fixed: &[],
+        }),
         clearance,
     };
-    let posed = Posed { turn: posed.turn, rides: standing, fixtures: &[], names: &[], clearance, rotaries: posed.rotaries };
+    let posed = Posed {
+        turn: posed.turn,
+        rides: standing,
+        fixtures: &[],
+        names: &[],
+        clearance,
+        rotaries: posed.rotaries,
+    };
     let mut found = Vec::new();
     // The second read stays for a rotary kind: the tip law reads Z, and a start
     // with no tool axis, or beside a vertical rotary, is lower in Z only.
@@ -106,7 +126,11 @@ fn on(
 /// a move that states no axis.
 fn lower_along_axis(first: &Move) -> Option<Move> {
     let [x, y, z] = first.axis?;
-    let from = Point3::new(first.from.x - x * POSTED_ROUNDING, first.from.y - y * POSTED_ROUNDING, first.from.z - z * POSTED_ROUNDING);
+    let from = Point3::new(
+        first.from.x - x * POSTED_ROUNDING,
+        first.from.y - y * POSTED_ROUNDING,
+        first.from.z - z * POSTED_ROUNDING,
+    );
     Some(Move { from, ..*first })
 }
 
@@ -129,22 +153,72 @@ mod tests {
 
     /// The findings of a rotary start at `from`, over standing stock whose top is
     /// [`TOP`] at each angle of the work about `dir`. The clearance is far under it.
-    fn found(from: Point3, axis: Option<[f64; 3]>, dir: [f64; 3], rotaries: Option<&[AxisLimits]>) -> Vec<Warning> {
+    fn found(
+        from: Point3,
+        axis: Option<[f64; 3]>,
+        dir: [f64; 3],
+        rotaries: Option<&[AxisLimits]>,
+    ) -> Vec<Warning> {
         let params = OpParams::RotaryContour {
-            pass_lead: Default::default(), tolerance: 0.05, chord_tolerance: None, clearance_z: Height::fixed(5.0), retract_z: None,
-            top_z: Height::fixed(6.0), bottom_z: Height::fixed(-8.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None,
-            feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None,
+            pass_lead: Default::default(),
+            tolerance: 0.05,
+            chord_tolerance: None,
+            clearance_z: Height::fixed(5.0),
+            retract_z: None,
+            top_z: Height::fixed(6.0),
+            bottom_z: Height::fixed(-8.0),
+            clearance_r: None,
+            retract_r: None,
+            top_r: None,
+            bottom_r: None,
+            feed: 500.0,
+            plunge_feed: 100.0,
+            climb: true,
+            lead_deg: 0.0,
+            lag_deg: 0.0,
+            max_tilt_deg: 60.0,
+            stated_axis: None,
             picks: Default::default(),
         };
         let standing = [Point3::new(0.0, 0.0, TOP)];
-        let turned = Turned { axis: RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir }, rides: &[], turning: &[], fixed: &[] };
-        let over = Over { stock_top: TOP, fixtures: &[], names: &[], rotaries, z_stroke: None, turned: Some(turned), clearance: 5.0 };
-        let posed = Posed { turn: None, rides: &[], fixtures: &[], names: &[], clearance: 5.0, rotaries };
+        let turned = Turned {
+            axis: RotaryAxis {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir,
+            },
+            rides: &[],
+            turning: &[],
+            fixed: &[],
+        };
+        let over = Over {
+            stock_top: TOP,
+            fixtures: &[],
+            names: &[],
+            rotaries,
+            z_stroke: None,
+            turned: Some(turned),
+            clearance: 5.0,
+        };
+        let posed = Posed {
+            turn: None,
+            rides: &[],
+            fixtures: &[],
+            names: &[],
+            clearance: 5.0,
+            rotaries,
+        };
         let mut b = crate::cl::PathBuilder::new(from);
         b.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 6.0), None);
         let mut path = b.finish();
         path.moves[0].axis = axis;
-        on(&path.moves[0], &params, true, None, (&over, &posed), &standing)
+        on(
+            &path.moves[0],
+            &params,
+            true,
+            None,
+            (&over, &posed),
+            &standing,
+        )
     }
 
     /// #9329: at each angle of the first tool axis a start in the rounding is held,
@@ -158,18 +232,37 @@ mod tests {
             for (over, held) in [(0.0, true), (0.001, true), (0.0019, true), (0.01, false)] {
                 let r = TOP + over;
                 let start = Point3::new(3.0, r * s, r * c);
-                let table = [AxisLimits { name: "A".into(), rotary: true, axis: Some([1.0, 0.0, 0.0]), turns_part: Some(true), ..Default::default() }];
+                let table = [AxisLimits {
+                    name: "A".into(),
+                    rotary: true,
+                    axis: Some([1.0, 0.0, 0.0]),
+                    turns_part: Some(true),
+                    ..Default::default()
+                }];
                 let swept = found(start, Some([0.0, s, c]), [1.0, 0.0, 0.0], Some(&table));
                 match swept[..] {
-                    [Warning::FirstTraverseLow { height_mm, top_mm, fixture: false, .. }] if held => {
-                        assert!((height_mm - r).abs() < 1e-9 && (top_mm - TOP).abs() < 1e-9, "{deg} deg, {over} over: {swept:?}");
+                    [
+                        Warning::FirstTraverseLow {
+                            height_mm,
+                            top_mm,
+                            fixture: false,
+                            ..
+                        },
+                    ] if held => {
+                        assert!(
+                            (height_mm - r).abs() < 1e-9 && (top_mm - TOP).abs() < 1e-9,
+                            "{deg} deg, {over} over: {swept:?}"
+                        );
                     }
                     [] if !held => {}
                     _ => panic!("{deg} deg, {over} over: {swept:?}"),
                 }
                 // Without a machine the tip law reads a low start too: one finding.
                 let any = found(start, Some([0.0, s, c]), [1.0, 0.0, 0.0], None);
-                assert!(!held || any.len() == 1, "{deg} deg, {over} over, no machine: {any:?}");
+                assert!(
+                    !held || any.len() == 1,
+                    "{deg} deg, {over} over, no machine: {any:?}"
+                );
             }
         }
     }
@@ -178,17 +271,33 @@ mod tests {
     /// move with no tool axis, and a tool on its side beside a vertical rotary.
     #[test]
     fn a_rotary_start_that_is_read_in_z_is_still_held() {
-        let head = [AxisLimits { name: "B".into(), rotary: true, axis: Some([0.0, 1.0, 0.0]), turns_part: Some(false), ..Default::default() }];
+        let head = [AxisLimits {
+            name: "B".into(),
+            rotary: true,
+            axis: Some([0.0, 1.0, 0.0]),
+            turns_part: Some(false),
+            ..Default::default()
+        }];
         let (s, c) = 60.0_f64.to_radians().sin_cos();
         for (over, held) in [(0.0, true), (0.0013, true), (0.01, false)] {
             let from = Point3::new(3.0, 0.0, TOP + over);
             let rows = [
-                ("a head that tilts", found(from, Some([s, 0.0, c]), [1.0, 0.0, 0.0], Some(&head))),
+                (
+                    "a head that tilts",
+                    found(from, Some([s, 0.0, c]), [1.0, 0.0, 0.0], Some(&head)),
+                ),
                 ("no tool axis", found(from, None, [1.0, 0.0, 0.0], None)),
-                ("a vertical rotary", found(from, Some([1.0, 0.0, 0.0]), [0.0, 0.0, 1.0], None)),
+                (
+                    "a vertical rotary",
+                    found(from, Some([1.0, 0.0, 0.0]), [0.0, 0.0, 1.0], None),
+                ),
             ];
             for (row, warns) in rows {
-                assert_eq!(warns.len(), usize::from(held), "{row}, {over} over the top: {warns:?}");
+                assert_eq!(
+                    warns.len(),
+                    usize::from(held),
+                    "{row}, {over} over the top: {warns:?}"
+                );
             }
         }
     }

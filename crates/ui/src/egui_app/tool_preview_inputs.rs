@@ -84,7 +84,9 @@ fn cutter_outline(tool: &Tool, points: &[SpunPoint]) -> Outline {
         }
         let _span = crate::frame_cost::span("ui/properties.tool.cutter_outline");
         CHECKS.with(|c| c.set(c.get().saturating_add(1)));
-        let out = cutter_profile::check(tool, points.to_vec()).ok().map(|s| s.outline());
+        let out = cutter_profile::check(tool, points.to_vec())
+            .ok()
+            .map(|s| s.outline());
         *m = Some((tool.clone(), points.to_vec(), out.clone()));
         out
     })
@@ -103,9 +105,16 @@ pub(super) fn preview_inputs(state: &mut State, exists: bool) -> PreviewInputs {
     // #2007, also while a drawn holder draft shows.
     state.sync_tool_body_ui();
     let tool = state.tool_ui.to_tool();
-    let profile_tab = is_spun_kind(state.tool_ui.tool_kind()) && state.tool_profile_ui.column == ToolColumn::Profile;
+    let profile_tab = is_spun_kind(state.tool_ui.tool_kind())
+        && state.tool_profile_ui.column == ToolColumn::Profile;
     let geom = tool.geom();
-    let bands = |p: Option<&_>| tool_body::stack(&geom, p).bands.iter().map(|q| (q.above, q.len, q.r)).collect::<Vec<_>>();
+    let bands = |p: Option<&_>| {
+        tool_body::stack(&geom, p)
+            .bands
+            .iter()
+            .map(|q| (q.above, q.len, q.r))
+            .collect::<Vec<_>>()
+    };
     // #3894 (#93 leftover): a landed drawn cutter shows on every tab.
     let draw_cutter = profile_tab && state.tool_cutter_ui.shown;
     let steel = if draw_cutter || state.editor_tool_cutter().is_some() {

@@ -6,7 +6,7 @@ use crate::geometry::Triangle;
 use crate::stock_sim::Planned;
 use crate::stock_view::display_inputs_of;
 
-use super::{op_plan, PlayInputs, PlaySeed};
+use super::{PlayInputs, PlaySeed, op_plan};
 
 impl PlaySeed {
     /// A seed over `planned`, drawn on `setup`'s stock at `texels` cells,

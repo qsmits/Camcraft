@@ -24,10 +24,34 @@ fn square_holed_block() -> camcraft_app::geometry::Mesh {
     let mut f = Vec::new();
     for i in 0..4 {
         let j = i + 1;
-        quad(at(j, 8.0, 5.0), at(i, 8.0, 5.0), at(i, 20.0, 5.0), at(j, 20.0, 5.0), &mut f);
-        quad(at(i, 8.0, 0.0), at(j, 8.0, 0.0), at(j, 20.0, 0.0), at(i, 20.0, 0.0), &mut f);
-        quad(at(i, 8.0, 5.0), at(j, 8.0, 5.0), at(j, 8.0, 0.0), at(i, 8.0, 0.0), &mut f);
-        quad(at(j, 20.0, 5.0), at(i, 20.0, 5.0), at(i, 20.0, 0.0), at(j, 20.0, 0.0), &mut f);
+        quad(
+            at(j, 8.0, 5.0),
+            at(i, 8.0, 5.0),
+            at(i, 20.0, 5.0),
+            at(j, 20.0, 5.0),
+            &mut f,
+        );
+        quad(
+            at(i, 8.0, 0.0),
+            at(j, 8.0, 0.0),
+            at(j, 20.0, 0.0),
+            at(i, 20.0, 0.0),
+            &mut f,
+        );
+        quad(
+            at(i, 8.0, 5.0),
+            at(j, 8.0, 5.0),
+            at(j, 8.0, 0.0),
+            at(i, 8.0, 0.0),
+            &mut f,
+        );
+        quad(
+            at(j, 20.0, 5.0),
+            at(i, 20.0, 5.0),
+            at(i, 20.0, 0.0),
+            at(j, 20.0, 0.0),
+            &mut f,
+        );
     }
     camcraft_app::geometry::Mesh::from_facets(f)
 }
@@ -46,7 +70,10 @@ fn an_arc_lead_at_a_hole_corner_neither_gouges_nor_blocks_the_post() {
     // 8 mm retract plane, which must clear the stock.
     box_stock(&world, &mut history, 100.0, 100.0, 5.0);
     add_tool(&world, &mut history, "EM-0600-4FL");
-    history.execute(&world, ImportModel::from_mesh("holed", square_holed_block()));
+    history.execute(
+        &world,
+        ImportModel::from_mesh("holed", square_holed_block()),
+    );
     let mut params = contour_params();
     if let OpParams::Contour { lead, .. } = &mut params {
         *lead = Lead::Arc { radius: 3.0 };

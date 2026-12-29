@@ -51,7 +51,10 @@ fn a_steep_fillet_chord_keeps_the_ride_on_the_nose() {
     let pts = steep_chord();
     let ride = profile_offset(&pts, 1.0, TOL, 1.0, 9.0).expect("a ride");
     let top = ride.iter().fold(0.0f64, |m, q| m.max(q.1));
-    assert!(top <= 11.66 + 1.0 + 1e-9, "the ride leaves the bar: max r {top}");
+    assert!(
+        top <= 11.66 + 1.0 + 1e-9,
+        "the ride leaves the bar: max r {top}"
+    );
     assert_rides_at(&ride, &pts, 1.0, "steep chord");
 }
 
@@ -76,7 +79,10 @@ fn the_inside_ride_obeys_the_same_window() {
     let pts = vec![(0.0, 20.0), (5.0, 20.0), (5.1, 18.34), (10.0, 18.34)];
     let ride = profile_offset_in(&pts, 1.0, TOL, 1.0, 9.0).expect("an inside ride");
     let low = ride.iter().fold(f64::INFINITY, |m, q| m.min(q.1));
-    assert!(low >= 18.34 - 1.0 - 1e-9, "the inside ride dives: min r {low}");
+    assert!(
+        low >= 18.34 - 1.0 - 1e-9,
+        "the inside ride dives: min r {low}"
+    );
     assert_rides_at(&ride, &pts, 1.0, "inside steep chord");
     // A sloped inside corner of a bore.
     let pts = vec![(-10.0, 20.0), (0.0, 20.0), (10.0, 10.0), (20.0, 10.0)];

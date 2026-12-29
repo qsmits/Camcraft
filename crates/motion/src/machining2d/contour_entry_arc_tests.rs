@@ -44,7 +44,11 @@ fn test_params(side: Side, arc_radius: f64) -> ContourParams {
         links: Links {
             level: Link::Clearance,
             transition: Some(Entry3D::Arc),
-            approach: Approach { center_cutting: true, arc_radius, ..Approach::DEFAULT },
+            approach: Approach {
+                center_cutting: true,
+                arc_radius,
+                ..Approach::DEFAULT
+            },
             ..Links::PLANAR
         },
         picks: Default::default(),
@@ -59,24 +63,84 @@ fn wall_covers_filter_pre_steps_when_opened_lane_is_narrower_or_shifted() {
     let reg = rect(0.0, 0.0, 60.0, 60.0);
     let cert = Cert::Region(&reg);
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
-    let legal = Legal { region: &reg, inside: false, air_left: Some(true) };
-    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
+    let legal = Legal {
+        region: &reg,
+        inside: false,
+        air_left: Some(true),
+    };
+    let eng = Engage {
+        p: &p,
+        center: &reg,
+        cert: &cert,
+        plan: &[],
+        m: &m,
+        legal: &legal,
+        prior: &[],
+    };
     let e2 = Point2::new(-10.0, 30.0);
     let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
 
     // Case 1: earlier level opened a narrower lane (radius 2.0, start 2.0 behind e2).
     let mut b1 = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let mut opened = Some(OpenedArc { e2, start: Point2::new(-12.0, 30.0), radius: 2.0, top: 32.5, z: 28.5 });
-    wall_arc_to(&mut b1, &eng, &mut opened, e2, 24.5, 28.5, 2, p.retract_z, Some(&first)).expect("wall_arc_to");
-    let plunges1 = b1.moves().iter().filter(|mv| mv.kind == MoveKind::Plunge).count();
-    assert_eq!(plunges1, 3, "narrower opened lane must pre-step 36.5->32.5->28.5 before 28.5->24.5");
+    let mut opened = Some(OpenedArc {
+        e2,
+        start: Point2::new(-12.0, 30.0),
+        radius: 2.0,
+        top: 32.5,
+        z: 28.5,
+    });
+    wall_arc_to(
+        &mut b1,
+        &eng,
+        &mut opened,
+        e2,
+        24.5,
+        28.5,
+        2,
+        p.retract_z,
+        Some(&first),
+    )
+    .expect("wall_arc_to");
+    let plunges1 = b1
+        .moves()
+        .iter()
+        .filter(|mv| mv.kind == MoveKind::Plunge)
+        .count();
+    assert_eq!(
+        plunges1, 3,
+        "narrower opened lane must pre-step 36.5->32.5->28.5 before 28.5->24.5"
+    );
 
     // Case 2: earlier level opened at a shifted e2.
     let mut b2 = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let mut shifted = Some(OpenedArc { e2: Point2::new(-10.0, 20.0), start: Point2::new(-14.0, 20.0), radius: 4.0, top: 32.5, z: 28.5 });
-    wall_arc_to(&mut b2, &eng, &mut shifted, e2, 24.5, 28.5, 2, p.retract_z, Some(&first)).expect("wall_arc_to");
-    let plunges2 = b2.moves().iter().filter(|mv| mv.kind == MoveKind::Plunge).count();
-    assert_eq!(plunges2, 3, "shifted e2 must pre-step 36.5->32.5->28.5 before 28.5->24.5");
+    let mut shifted = Some(OpenedArc {
+        e2: Point2::new(-10.0, 20.0),
+        start: Point2::new(-14.0, 20.0),
+        radius: 4.0,
+        top: 32.5,
+        z: 28.5,
+    });
+    wall_arc_to(
+        &mut b2,
+        &eng,
+        &mut shifted,
+        e2,
+        24.5,
+        28.5,
+        2,
+        p.retract_z,
+        Some(&first),
+    )
+    .expect("wall_arc_to");
+    let plunges2 = b2
+        .moves()
+        .iter()
+        .filter(|mv| mv.kind == MoveKind::Plunge)
+        .count();
+    assert_eq!(
+        plunges2, 3,
+        "shifted e2 must pre-step 36.5->32.5->28.5 before 28.5->24.5"
+    );
 }
 
 /// The state of a tilted frame: stock to Z46 over Top Z 36.5, and no
@@ -92,13 +156,47 @@ fn the_drop_to_the_arc_in_a_tilted_frame_reads_the_top_of_the_stock() {
     let reg = rect(0.0, 0.0, 60.0, 60.0);
     let cert = Cert::Region(&reg);
     let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
-    let legal = Legal { region: &reg, inside: false, air_left: Some(true) };
-    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
+    let legal = Legal {
+        region: &reg,
+        inside: false,
+        air_left: Some(true),
+    };
+    let eng = Engage {
+        p: &p,
+        center: &reg,
+        cert: &cert,
+        plan: &[],
+        m: &m,
+        legal: &legal,
+        prior: &[],
+    };
     let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    wall_arc_to(&mut b, &eng, &mut None, Point2::new(-10.0, 30.0), 36.5, 40.5, 0, p.retract_z, Some(&first)).expect("wall_arc_to");
-    assert!(b.notes().iter().any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL)), "{:?}", b.notes());
-    let low = b.moves().iter().filter(|mv| mv.kind == MoveKind::Rapid).map(|mv| mv.to.z).fold(f64::INFINITY, f64::min);
+    wall_arc_to(
+        &mut b,
+        &eng,
+        &mut None,
+        Point2::new(-10.0, 30.0),
+        36.5,
+        40.5,
+        0,
+        p.retract_z,
+        Some(&first),
+    )
+    .expect("wall_arc_to");
+    assert!(
+        b.notes()
+            .iter()
+            .any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL)),
+        "{:?}",
+        b.notes()
+    );
+    let low = b
+        .moves()
+        .iter()
+        .filter(|mv| mv.kind == MoveKind::Rapid)
+        .map(|mv| mv.to.z)
+        .fold(f64::INFINITY, f64::min);
     assert!(low >= 46.0, "a rapid ends at Z{low}, in stock to Z46");
 }
 
@@ -109,20 +207,68 @@ fn bore_covers_filter_pre_steps_when_opened_lane_has_smaller_radius() {
     let e2 = Point2::new(50.0, 50.0);
     let first = Seg::Line(vec![Point2::new(60.0, 50.0)]);
     // Earlier level opened a narrower lane (radius 3.0 < step 4.0, so bore_arc_entry picks arc_radius 14.0).
-    let opened = Some(OpenedArc { e2, start: Point2::new(47.0, 50.0), radius: 3.0, top: 38.5, z: 28.5 });
+    let opened = Some(OpenedArc {
+        e2,
+        start: Point2::new(47.0, 50.0),
+        radius: 3.0,
+        top: 38.5,
+        z: 28.5,
+    });
     let mut b = PathBuilder::new(Point3::new(50.0, 50.0, p.clearance_z));
-    bore_arc_entry(&mut b, &p, &center, opened, e2, 24.5, 28.5, p.clearance_z, 38.5, 36.5, 36.5, false, 2, Some(&first))
-        .expect("bore_arc_entry");
-    let retract_rapids = b.moves().iter().filter(|mv| mv.kind == MoveKind::Rapid && (mv.to.z - p.clearance_z).abs() < 1e-6 && mv.from.z < mv.to.z).count();
-    assert_eq!(retract_rapids, 2, "larger bore arc (R=14 > 3) must emit 2 pre-step arcs before 38.5->24.5");
+    bore_arc_entry(
+        &mut b,
+        &p,
+        &center,
+        opened,
+        e2,
+        24.5,
+        28.5,
+        p.clearance_z,
+        38.5,
+        36.5,
+        36.5,
+        false,
+        2,
+        Some(&first),
+    )
+    .expect("bore_arc_entry");
+    let retract_rapids = b
+        .moves()
+        .iter()
+        .filter(|mv| {
+            mv.kind == MoveKind::Rapid
+                && (mv.to.z - p.clearance_z).abs() < 1e-6
+                && mv.from.z < mv.to.z
+        })
+        .count();
+    assert_eq!(
+        retract_rapids, 2,
+        "larger bore arc (R=14 > 3) must emit 2 pre-step arcs before 38.5->24.5"
+    );
 }
 
 #[test]
 fn covers_bore_keeps_shorter_uncapped_lower_arc_open() {
     let e2 = Point2::new(50.0, 50.0);
-    let opened = OpenedArc { e2, start: Point2::new(45.0, 50.0), radius: 4.0, top: 32.5, z: 28.5 };
-    let shorter_uncapped = ArcLead { start: Point2::new(46.0, 50.0), radius: 5.0, fan: vec![], top: 28.5 };
+    let opened = OpenedArc {
+        e2,
+        start: Point2::new(45.0, 50.0),
+        radius: 4.0,
+        top: 32.5,
+        z: 28.5,
+    };
+    let shorter_uncapped = ArcLead {
+        start: Point2::new(46.0, 50.0),
+        radius: 5.0,
+        fan: vec![],
+        top: 28.5,
+    };
     assert!(opened.covers_bore(e2, &shorter_uncapped, 36.5, 27.5, 4.0));
-    let shorter_capped = ArcLead { start: Point2::new(46.0, 50.0), radius: 5.0, fan: vec![], top: 28.0 };
+    let shorter_capped = ArcLead {
+        start: Point2::new(46.0, 50.0),
+        radius: 5.0,
+        fan: vec![],
+        top: 28.0,
+    };
     assert!(!opened.covers_bore(e2, &shorter_capped, 36.5, 27.5, 4.0));
 }

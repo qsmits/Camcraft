@@ -20,7 +20,9 @@ use flecs_ecs::prelude::World;
 use crate::commands::{History, ImportTools};
 use crate::data_dir::{MAX_LIBRARY_BYTES, check_written_size, read_bounded_text};
 use crate::machine::store::write_atomic;
-use crate::tool_library::{EXTENSION, LibraryTool, export_tool, export_tool_library, parse_tool_library};
+use crate::tool_library::{
+    EXTENSION, LibraryTool, export_tool, export_tool_library, parse_tool_library,
+};
 use crate::tools::Tool;
 
 mod landing;
@@ -80,7 +82,9 @@ fn save(path: &Path, tools: &[LibraryTool]) -> Result<(), String> {
 fn save_within(path: &Path, tools: &[LibraryTool], max_bytes: u64) -> Result<(), String> {
     if tools.is_empty() {
         return match std::fs::remove_file(path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("{}: {e}", path.display()))
+            }
             _ => Ok(()),
         };
     }
@@ -89,7 +93,10 @@ fn save_within(path: &Path, tools: &[LibraryTool], max_bytes: u64) -> Result<(),
     for t in tools {
         // A number belongs to a job: the empty world gives each tool a free one,
         // and no number of a job reaches the file's reader as a wish.
-        let mut t = LibraryTool { number: None, ..t.clone() };
+        let mut t = LibraryTool {
+            number: None,
+            ..t.clone()
+        };
         if let Some(a) = &t.assembly {
             t.assembly = Some(parts::fit(a, &mut table)?.0);
         }
@@ -109,13 +116,23 @@ fn save_within(path: &Path, tools: &[LibraryTool], max_bytes: u64) -> Result<(),
 /// Refuse by name when `back`, read from the text to write, is not `tools`.
 fn kept(tools: &[LibraryTool], back: &[LibraryTool]) -> Result<(), String> {
     for t in tools {
-        let same = back.iter().find(|b| b.name == t.name).map_or(Ok(false), |b| parts::same(t, b))?;
+        let same = back
+            .iter()
+            .find(|b| b.name == t.name)
+            .map_or(Ok(false), |b| parts::same(t, b))?;
         if !same {
-            return Err(format!("My tools would not give '{}' back as it is now; nothing is written", t.name));
+            return Err(format!(
+                "My tools would not give '{}' back as it is now; nothing is written",
+                t.name
+            ));
         }
     }
     if back.len() != tools.len() {
-        return Err(format!("My tools would hold {} tools in place of {}; nothing is written", back.len(), tools.len()));
+        return Err(format!(
+            "My tools would hold {} tools in place of {}; nothing is written",
+            back.len(),
+            tools.len()
+        ));
     }
     Ok(())
 }
@@ -123,7 +140,9 @@ fn kept(tools: &[LibraryTool], back: &[LibraryTool]) -> Result<(), String> {
 /// The document's tool `name` as the file would hold it. The other tools of
 /// the document are not read: one that the reader refuses stops nothing here.
 fn of_document(world: &World, name: &str) -> Result<LibraryTool, String> {
-    parse_tool_library(&export_tool(world, name)?)?.pop().ok_or_else(|| format!("the document has no tool '{name}'"))
+    parse_tool_library(&export_tool(world, name)?)?
+        .pop()
+        .ok_or_else(|| format!("the document has no tool '{name}'"))
 }
 
 /// `name`, or the first "name (2)", "name (3)"... that `tools` does not hold.
@@ -133,7 +152,10 @@ pub fn free_name(tools: &[LibraryTool], name: &str) -> Result<String, String> {
         return Ok(name.to_owned());
     }
     // A name twice would make the whole file unreadable.
-    (2..10_000).map(|k| format!("{name} ({k})")).find(|n| !taken(n)).ok_or_else(|| format!("My tools has no free name for another '{name}'"))
+    (2..10_000)
+        .map(|k| format!("{name} ({k})"))
+        .find(|n| !taken(n))
+        .ok_or_else(|| format!("My tools has no free name for another '{name}'"))
 }
 
 /// Put a copy of the document's tool `name` into the file. A name that the
@@ -176,13 +198,18 @@ mod tests {
     use crate::{model, tool_body};
 
     fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("camcraft_my_tools_{tag}_{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("camcraft_my_tools_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
 
     fn shipped(name: &str) -> Tool {
-        crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("shipped")
+        crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| t)
+            .expect("shipped")
     }
 
     /// A tool goes in with its holder and comes out the same; a taken name
@@ -191,8 +218,14 @@ mod tests {
     fn a_tool_of_the_document_goes_in_whole_and_never_replaces_one() {
         let path = library_path(&dir("whole"));
         let (w, mut h) = (crate::world::new_world(), History::default());
-        h.execute(&w, AddTool::new(&w, "Shop", shipped("EM-0600-4FL")).expect("tool"));
-        h.execute(&w, SetToolBody::library(&w, "Shop", "BT30 ER20", None, None).expect("holder"));
+        h.execute(
+            &w,
+            AddTool::new(&w, "Shop", shipped("EM-0600-4FL")).expect("tool"),
+        );
+        h.execute(
+            &w,
+            SetToolBody::library(&w, "Shop", "BT30 ER20", None, None).expect("holder"),
+        );
         let before = export_tool_library(&w).expect("export");
         assert!(load(&path).expect("no file yet").is_empty());
         assert_eq!(add_from(&w, "Shop", &path).as_deref(), Ok("Shop"));
@@ -200,12 +233,28 @@ mod tests {
         let tools = load(&path).expect("reads");
         let e = model::find_by_name(&w, "Shop").expect("tool");
         for t in &tools {
-            assert_eq!(Some(&t.tool), model::tool_of(&w, &e).as_ref(), "{}: the same definition", t.name);
-            let holder = |b: &crate::schema::ToolBody| b.library.as_ref().map(|r| (r.entry.clone(), r.projection));
-            assert_eq!(t.body.as_ref().and_then(holder), tool_body::body_of(&w, &e).as_ref().and_then(holder), "{}: the same holder", t.name);
+            assert_eq!(
+                Some(&t.tool),
+                model::tool_of(&w, &e).as_ref(),
+                "{}: the same definition",
+                t.name
+            );
+            let holder = |b: &crate::schema::ToolBody| {
+                b.library.as_ref().map(|r| (r.entry.clone(), r.projection))
+            };
+            assert_eq!(
+                t.body.as_ref().and_then(holder),
+                tool_body::body_of(&w, &e).as_ref().and_then(holder),
+                "{}: the same holder",
+                t.name
+            );
         }
         assert_eq!(tools.len(), 2);
-        assert_eq!(export_tool_library(&w).expect("export"), before, "the document does not change");
+        assert_eq!(
+            export_tool_library(&w).expect("export"),
+            before,
+            "the document does not change"
+        );
         assert!(add_from(&w, "Gone", &path).is_err_and(|why| why.contains("Gone")));
         let _ = std::fs::remove_dir_all(dir("whole"));
     }
@@ -221,12 +270,25 @@ mod tests {
         }
         assert!(remove(&path, "gone").is_err());
         remove(&path, "BN-0600").expect("removed");
-        assert_eq!(load(&path).expect("reads").iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["EM-0600-4FL"]);
+        assert_eq!(
+            load(&path)
+                .expect("reads")
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>(),
+            ["EM-0600-4FL"]
+        );
         remove(&path, "EM-0600-4FL").expect("removed");
         assert!(!path.exists() && load(&path).expect("none").is_empty());
         std::fs::write(&path, "{ not a library").expect("write");
-        assert!(add_tool("BN-0600", shipped("BN-0600"), &path).is_err_and(|why| why.contains("my-tools")));
-        assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("{ not a library"));
+        assert!(
+            add_tool("BN-0600", shipped("BN-0600"), &path)
+                .is_err_and(|why| why.contains("my-tools"))
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).ok().as_deref(),
+            Some("{ not a library")
+        );
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -238,13 +300,26 @@ mod tests {
         add_tool("BN-0600", shipped("BN-0600"), &path).expect("added");
         let text = std::fs::read(&path).expect("the file");
         let size = text.len() as u64;
-        assert_eq!(load_within(&path, size).map(|t| t.len()), Ok(1), "at the limit");
-        assert!(load_within(&path, size - 1).is_err_and(|why| why.contains("byte limit")), "over it");
+        assert_eq!(
+            load_within(&path, size).map(|t| t.len()),
+            Ok(1),
+            "at the limit"
+        );
+        assert!(
+            load_within(&path, size - 1).is_err_and(|why| why.contains("byte limit")),
+            "over it"
+        );
         let mut tools = load(&path).expect("reads");
         save_within(&path, &tools, size).expect("at the limit");
         tools.push(LibraryTool::bare("Two", shipped("EM-0600-4FL")));
-        assert!(save_within(&path, &tools, size).is_err_and(|why| why.contains("would not open again")));
-        assert_eq!(std::fs::read(&path).expect("the file"), text, "the file stays");
+        assert!(
+            save_within(&path, &tools, size).is_err_and(|why| why.contains("would not open again"))
+        );
+        assert_eq!(
+            std::fs::read(&path).expect("the file"),
+            text,
+            "the file stays"
+        );
         let _ = std::fs::remove_dir_all(dir("limit"));
     }
 
@@ -256,9 +331,15 @@ mod tests {
         for i in 0..2 {
             let mut back = tools.clone();
             back[i].tool.rpm += 1.0;
-            assert!(kept(&tools, &back).is_err_and(|why| why.contains(&tools[i].name)), "a changed one");
+            assert!(
+                kept(&tools, &back).is_err_and(|why| why.contains(&tools[i].name)),
+                "a changed one"
+            );
         }
-        assert!(kept(&tools, &tools[..1]).is_err_and(|why| why.contains("BN-0600")), "a lost one");
+        assert!(
+            kept(&tools, &tools[..1]).is_err_and(|why| why.contains("BN-0600")),
+            "a lost one"
+        );
         assert!(kept(&tools[..1], &tools).is_err(), "one too many");
     }
 
@@ -266,7 +347,8 @@ mod tests {
     fn a_name_without_a_free_number_is_refused_not_given_twice() {
         let one = shipped("EM-0600-4FL");
         let names = std::iter::once("X".to_owned()).chain((2..10_000).map(|k| format!("X ({k})")));
-        let mut tools: Vec<LibraryTool> = names.map(|n| LibraryTool::bare(&n, one.clone())).collect();
+        let mut tools: Vec<LibraryTool> =
+            names.map(|n| LibraryTool::bare(&n, one.clone())).collect();
         assert!(free_name(&tools, "X").is_err_and(|why| why.contains("'X'")));
         tools.pop();
         assert_eq!(free_name(&tools, "X").as_deref(), Ok("X (9999)"));

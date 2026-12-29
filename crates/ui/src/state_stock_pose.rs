@@ -35,9 +35,18 @@ impl StockUi {
     #[must_use]
     pub fn draft_shape(&self) -> StockShape {
         match self.shape {
-            1 => StockShape::Cylinder { diameter: self.diameter, height: self.height },
-            2 => StockShape::FromModel { source: self.source.clone() },
-            _ => StockShape::Box { dx: self.dx, dy: self.dy, dz: self.dz },
+            1 => StockShape::Cylinder {
+                diameter: self.diameter,
+                height: self.height,
+            },
+            2 => StockShape::FromModel {
+                source: self.source.clone(),
+            },
+            _ => StockShape::Box {
+                dx: self.dx,
+                dy: self.dy,
+                dz: self.dz,
+            },
         }
     }
 
@@ -54,8 +63,13 @@ impl StockUi {
     #[must_use]
     pub fn sim_note(&self) -> Option<&'static str> {
         let rot = self.draft_rot()?;
-        let loc = Location { pos: Point3::new(self.x, self.y, self.z), rot };
-        sim_frame(&self.draft_shape(), loc).err().map(|_| SIM_NOTE_TILTED)
+        let loc = Location {
+            pos: Point3::new(self.x, self.y, self.z),
+            rot,
+        };
+        sim_frame(&self.draft_shape(), loc)
+            .err()
+            .map(|_| SIM_NOTE_TILTED)
     }
 }
 
@@ -74,7 +88,11 @@ impl State {
     pub(super) fn sync_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
         let sides = camcraft_app::stock_fit::sides(&self.world, setup);
         if let Some(sides) = sides {
-            let first = self.stock_ui.fit_read.as_ref().is_none_or(|(id, name)| *id != self.history.identity() || name != stock_name);
+            let first = self
+                .stock_ui
+                .fit_read
+                .as_ref()
+                .is_none_or(|(id, name)| *id != self.history.identity() || name != stock_name);
             let moved = self.stock_ui.fit_sides[..4] != sides[..4];
             self.stock_ui.fit_sides = sides;
             if (first || moved) && !sides[..4].iter().all(|s| s == &sides[0]) {
@@ -89,8 +107,13 @@ impl State {
         }
         // A lathe's bar about the parts reads its own room, so an edit of one
         // field never changes another one.
-        let lathe = camcraft_app::part_in_spindle::work_kind(&self.world, setup) == camcraft_app::machine::Kind::Lathe;
-        let bar = if lathe { camcraft_app::stock_fit::bar(&self.world, setup) } else { None };
+        let lathe = camcraft_app::part_in_spindle::work_kind(&self.world, setup)
+            == camcraft_app::machine::Kind::Lathe;
+        let bar = if lathe {
+            camcraft_app::stock_fit::bar(&self.world, setup)
+        } else {
+            None
+        };
         // A bar that is laid along X or Y reads no room back; its clamp stays
         // what the draft had, or turning it back would give 0 mm to clamp.
         if let Some((margin, clamp)) = bar {
@@ -113,7 +136,12 @@ impl State {
     /// `quat_from_yaw` substitutes the identity for a non-finite angle, so
     /// before this a NaN yaw set the stock unrotated and still said "stock
     /// set" - the silent wrong answer, refused here by name instead.
-    pub(super) fn dispatch_set_stock_yaw(&mut self, shape: StockShape, pos: [f64; 3], yaw_deg: f64) {
+    pub(super) fn dispatch_set_stock_yaw(
+        &mut self,
+        shape: StockShape,
+        pos: [f64; 3],
+        yaw_deg: f64,
+    ) {
         match from_euler_degrees([0.0, 0.0, yaw_deg]) {
             Ok(rot) => self.dispatch_set_stock(shape, pos, rot),
             Err(err) => self.refuse(ErrorScope::Setup, format!("stock not set: {err}")),
@@ -123,7 +151,10 @@ impl State {
     /// One undoable `SetStock` for the active setup's stock at `pos`
     /// turned `rot`; a refusal is shown on the Setup scope.
     pub(super) fn dispatch_set_stock(&mut self, shape: StockShape, pos: [f64; 3], rot: [f64; 4]) {
-        let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
+        let location = Location {
+            pos: Point3::new(pos[0], pos[1], pos[2]),
+            rot,
+        };
         match SetStock::new(&self.world, shape, location) {
             Ok(command) => self.land_stock(command, "stock set"),
             Err(err) => self.refuse(ErrorScope::Setup, format!("stock not set: {err}")),
@@ -159,7 +190,13 @@ impl State {
     /// directly, not through the queue), naming the origins it carried.
     pub(crate) fn undo_ai_turn(&mut self, turn_id: u64) {
         let watch = OriginWatch::take(&self.world);
-        self.ai_chat.undo_turn(turn_id, &self.world, &mut self.history, &mut self.doc_version, &mut self.status);
+        self.ai_chat.undo_turn(
+            turn_id,
+            &self.world,
+            &mut self.history,
+            &mut self.doc_version,
+            &mut self.status,
+        );
         self.tell_moved_origins(&watch);
     }
 

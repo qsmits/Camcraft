@@ -23,7 +23,11 @@ fn fixture(name: &str) -> Value {
 /// A project of one operation, in a second setup that takes over the block of the first one.
 fn in_a_second_setup(mut file: Value, first: &str, second: &str) -> String {
     let entities = file["entities"].as_array_mut().expect("entities");
-    let mut stock = entities.iter().find(|e| e["kind"] == "stock").expect("a stock").clone();
+    let mut stock = entities
+        .iter()
+        .find(|e| e["kind"] == "stock")
+        .expect("a stock")
+        .clone();
     for e in entities.iter_mut() {
         if e["kind"] == "stock" {
             e["stock_material"] = json!(first);
@@ -52,9 +56,22 @@ fn held(text: &str) -> bool {
 
 #[test]
 fn a_laser_and_a_torch_cut_too() {
-    for name in ["broken_outline_6876456_laser_whole.camproj", "broken_outline_6876456_plasma_holes.camproj"] {
-        assert!(held(&in_a_second_setup(fixture(name), "mild_steel", "brass")), "{name}");
-        assert!(!held(&in_a_second_setup(fixture(name), "mild_steel", "mild_steel")), "{name}");
+    for name in [
+        "broken_outline_6876456_laser_whole.camproj",
+        "broken_outline_6876456_plasma_holes.camproj",
+    ] {
+        assert!(
+            held(&in_a_second_setup(fixture(name), "mild_steel", "brass")),
+            "{name}"
+        );
+        assert!(
+            !held(&in_a_second_setup(
+                fixture(name),
+                "mild_steel",
+                "mild_steel"
+            )),
+            "{name}"
+        );
     }
 }
 
@@ -64,7 +81,11 @@ fn wire(dir: &Path) -> Value {
     let (build, _) = source.split_once("cam.generate();").expect("the script");
     let model = json!(root().join("examples/agie/punch.obj").display().to_string()).to_string();
     let file = dir.join("wire.camproj");
-    let script = format!("{}\ncam.generate();\ncam.save({});", build.replace("\"examples/agie/punch.obj\"", &model), json!(file));
+    let script = format!(
+        "{}\ncam.generate();\ncam.save({});",
+        build.replace("\"examples/agie/punch.obj\"", &model),
+        json!(file)
+    );
     let out = script::run(&script);
     assert!(out.ok, "{:?}", out.errors);
     serde_json::from_str(&std::fs::read_to_string(file).expect("the project")).expect("json")
@@ -84,10 +105,29 @@ fn a_wire_cuts_too_and_the_agie_export_writes_no_job() {
     assert!(held(&two) && !held(&one));
     for text in [&two, &one] {
         let d = Doc::open(text);
-        let why = GenerateOperation::new(&d.w, "Punch1").err().expect("no path").to_string();
-        assert!(why.contains("not supported yet on a wire EDM machine"), "{why}");
-        let options = [("separationLengthMm".to_owned(), camcraft_app::post::options::OptionValue::Float(1.0))].into_iter().collect();
-        assert!(posting::post_script_with_script_options(&d.w, &dir.path().join("PUNCH"), AGIE, Some(&options)).is_err());
+        let why = GenerateOperation::new(&d.w, "Punch1")
+            .err()
+            .expect("no path")
+            .to_string();
+        assert!(
+            why.contains("not supported yet on a wire EDM machine"),
+            "{why}"
+        );
+        let options = [(
+            "separationLengthMm".to_owned(),
+            camcraft_app::post::options::OptionValue::Float(1.0),
+        )]
+        .into_iter()
+        .collect();
+        assert!(
+            posting::post_script_with_script_options(
+                &d.w,
+                &dir.path().join("PUNCH"),
+                AGIE,
+                Some(&options)
+            )
+            .is_err()
+        );
         assert!(!dir.path().join("PUNCH").exists());
     }
 }
@@ -97,7 +137,10 @@ fn a_wire_cuts_too_and_the_agie_export_writes_no_job() {
 #[test]
 fn the_agie_inspection_takes_no_setup_of_a_pair() {
     let source = include_str!("../../src/operation/agie_inspection.rs");
-    assert!(source.contains("Some(crate::setup_stock::StockSource::FromPrevious)") && source.contains("stock_material::in_force(world, declared).is_some()"));
+    assert!(
+        source.contains("Some(crate::setup_stock::StockSource::FromPrevious)")
+            && source.contains("stock_material::in_force(world, declared).is_some()")
+    );
     let dir = tempfile::tempdir().expect("a folder");
     let d = Doc::open(&in_a_second_setup(wire(dir.path()), "mild_steel", "brass"));
     let to = dir.path().join("inspect");
@@ -116,7 +159,11 @@ fn a_jet_cuts_too() {
             e["operation"]["params"] = json!({ "waterjet_profile": jet });
         }
     }
-    assert!(held(&in_a_second_setup(file.clone(), "mild_steel", "brass")));
+    assert!(held(&in_a_second_setup(
+        file.clone(),
+        "mild_steel",
+        "brass"
+    )));
     assert!(!held(&in_a_second_setup(file, "mild_steel", "mild_steel")));
 }
 
@@ -144,7 +191,12 @@ fn no_example_project_is_held() {
         let text = std::fs::read_to_string(path).expect("a project");
         let world = camcraft_app::world::new_world();
         project::open(&world, &text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(super::held::problems(&world), Vec::<String>::new(), "{}", path.display());
+        assert_eq!(
+            super::held::problems(&world),
+            Vec::<String>::new(),
+            "{}",
+            path.display()
+        );
         several += usize::from(camcraft_app::setup::names(&world).len() > 1);
     }
     println!("{} projects, {several} with several setups", all.len());

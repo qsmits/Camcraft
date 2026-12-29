@@ -100,7 +100,8 @@ const SPECS: [Spec; 7] = [
 ];
 
 fn shipped(name: &str) -> Machine {
-    let (_, text) = camcraft_app::posting::shipped_machines().expect("the shipped machines read")
+    let (_, text) = camcraft_app::posting::shipped_machines()
+        .expect("the shipped machines read")
         .iter()
         .find(|(n, _)| *n == name)
         .unwrap_or_else(|| panic!("{name} must appear in the machine picker"));
@@ -215,12 +216,14 @@ fn judged_from(
             area: Default::default(),
             coolant: Default::default(),
             after: Default::default(),
-            suppressed: false, spindle_rpm: None,
+            suppressed: false,
+            spindle_rpm: None,
             params: OpParams::Face {
                 floor_stock: 0.0,
                 holes: Default::default(),
                 tilt: None,
-                blend_turns: false, blend_radius: None,
+                blend_turns: false,
+                blend_radius: None,
                 stepover: 1.0,
                 clearance_z: Height::fixed(10.0),
                 cut_z: Height::fixed(0.0),
@@ -317,7 +320,11 @@ fn vf2_family_refuses_a_span_longer_than_the_slide() {
             long.problems
         );
         let fits = judged_from(&m, [-300.0, 0.0, 0.0], [300.0, 0.0, 0.0], feed, rpm);
-        assert!(fits.is_ok(), "{name}: a 600 mm X span fits: {:?}", fits.problems);
+        assert!(
+            fits.is_ok(),
+            "{name}: a 600 mm X span fits: {:?}",
+            fits.problems
+        );
     }
 }
 
